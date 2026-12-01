@@ -1,60 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- App name -->
-    <string name="app_name">mGBA エミュレータ</string>
+    <string name="app_name">mGBA</string>
 
-    <!-- GameLoaderActivity -->
-    <string name="btn_select_game">ゲームを選択</string>
-    <string name="toast_file_size_mb"> MB</string>
-    <string name="error_prefix">エラー: </string>
-    <string name="rom_added">ROMを追加しました</string>
+    <string name="add_rom">ROMを追加</string>
+    <string name="empty_list">ROM がありません。\n右下の「ROMを追加」から .gba / .gb / .gbc（zip も可）を選んでください。</string>
+    <string name="importing">取り込んでいます…</string>
+    <string name="import_failed">%1$d 個のファイルを取り込めませんでした（ROM ではないか、読めないファイルです）</string>
+    <string name="last_played">最後に遊んだ日時: %1$s</string>
+    <string name="never_played">まだ遊んでいません</string>
+    <string name="patch_label">パッチ: %1$s</string>
 
-    <!-- MainActivity -->
-    <string name="btn_pause">一時停止</string>
-    <string name="btn_resume">再開</string>
-    <string name="btn_save">セーブ</string>
-    <string name="btn_load">ロード</string>
-    <string name="emulation_started">エミュレーション開始</string>
-    <string name="emulation_failed">エミュレーション開始失敗</string>
-    <string name="rom_load_failed">ROMの読み込みに失敗しました</string>
-    <string name="game_saved">ゲームをセーブしました</string>
-    <string name="save_failed">セーブに失敗しました</string>
-    <string name="game_loaded">ゲームをロードしました</string>
-    <string name="load_failed">ロードに失敗しました</string>
+    <string name="rom_play">遊ぶ</string>
+    <string name="rom_set_patch">パッチを設定（ips / ups / bps）</string>
+    <string name="rom_remove_patch">パッチを外す</string>
+    <string name="rom_delete">削除</string>
+    <string name="rom_delete_confirm">「%1$s」を一覧から削除しますか？（電池セーブとステートセーブは残ります）</string>
+    <string name="patch_set">パッチを設定しました。起動するときに自動で当てます</string>
+    <string name="patch_failed">パッチを設定できませんでした（.ips / .ups / .bps を選んでください）</string>
 
-    <!-- SettingsFragment -->
+    <string name="menu_bios">GBA BIOS</string>
+    <string name="menu_about">このアプリについて</string>
+    <string name="bios_title">GBA BIOS（なくても動きます）</string>
+    <string name="bios_none">BIOS は設定されていません。内蔵の代わりの処理で動かします。\n自分の GBA から吸い出した gba_bios.bin（16KB）があれば設定できます。</string>
+    <string name="bios_installed">BIOS を設定済みです。</string>
+    <string name="bios_pick">BIOS を選ぶ</string>
+    <string name="bios_remove">BIOS を外す</string>
+    <string name="bios_set">BIOS を設定しました</string>
+    <string name="bios_failed">BIOS を設定できませんでした（16KB の gba_bios.bin を選んでください）</string>
+    <string name="about_text">バージョン %1$s\n\nmGBA 0.10.5（https://mgba.io/）のエミュレーション部分を使った Android 版です。\nmGBA は Mozilla Public License 2.0 で公開されています。\n\n対応: ゲームボーイアドバンス / ゲームボーイ / ゲームボーイカラー</string>
+
+    <string name="load_failed">ROM を起動できませんでした</string>
+    <string name="menu_save_state">ステートセーブ</string>
+    <string name="menu_load_state">ステートロード</string>
+    <string name="menu_ff_start">早送りする</string>
+    <string name="menu_ff_stop">早送りをやめる</string>
     <string name="menu_settings">設定</string>
-    <string name="video_settings">ビデオ設定</string>
-    <string name="audio_settings">オーディオ設定</string>
-    <string name="input_settings">入力設定</string>
-    <string name="aspect_ratio">アスペクト比</string>
-    <string name="aspect_ratio_desc">画面の比率</string>
-    <string name="frame_skip">フレームスキップ</string>
-    <string name="shader">シェーダー</string>
-    <string name="shader_default">デフォルト</string>
-    <string name="master_volume">マスターボリューム</string>
-    <string name="sample_rate">サンプルレート</string>
-    <string name="high_pass_filter">ハイパスフィルター</string>
-    <string name="high_pass_filter_desc">高周波ノイズを削除</string>
-    <string name="haptic_feedback">触覚フィードバック</string>
-    <string name="haptic_feedback_desc">ボタン押下時の振動</string>
+    <string name="menu_reset">リセット</string>
+    <string name="menu_quit">終了して一覧に戻る</string>
+    <string name="slot_label">スロット %1$d</string>
+    <string name="slot_empty">（空き）</string>
+    <string name="state_saved">スロット %1$d にセーブしました</string>
+    <string name="state_loaded">スロット %1$d をロードしました</string>
+    <string name="state_failed">失敗しました</string>
+    <string name="ff_on">早送り（%1$d倍）</string>
+    <string name="ff_off">早送りをやめました</string>
 
-    <!-- CheatsFragment -->
-    <string name="cheats">チート</string>
-    <string name="cheats_desc">GameSharkコードを管理</string>
-    <string name="cheat_code_hint">チートコードを入力</string>
-    <string name="add_cheat">追加</string>
-    <string name="cheat_added">チートを追加しました</string>
-    <string name="cheat_add_failed">チート追加に失敗</string>
-
-    <!-- SavesFragment -->
-    <string name="save_states">セーブスロット</string>
-    <string name="save_states_desc">複数のセーブスロットを管理</string>
-    <string name="slot">スロット</string>
-    <string name="save_slot_empty">空のスロット</string>
-    <string name="delete">削除</string>
-    <string name="delete_failed">削除に失敗しました</string>
-    <string name="save_slot_saved">スロット</string>
-    <string name="save_slot_loaded">スロット</string>
-    <string name="save_slot_deleted">スロット</string>
+    <string name="set_audio">音を出す</string>
+    <string name="set_show_pad">タッチパッドを表示する</string>
+    <string name="set_integer_scale">整数倍で拡大する（ドットがきれい）</string>
+    <string name="set_more">その他</string>
+    <string name="set_ff_speed">早送りの速さ: %1$d倍（押すと切り替え）</string>
+    <string name="set_pad_opacity">タッチパッドの濃さ: %1$d%%（押すと切り替え）</string>
 </resources>

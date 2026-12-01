@@ -1,8 +1,7 @@
 name: Build mGBA APK
 
+# 「ビルドして」と言われたときだけ手動で動かす（push では動かない）
 on:
-  push:
-    branches: [ main ]
   workflow_dispatch:
 
 permissions:
@@ -24,6 +23,19 @@ jobs:
         with:
           name: apk
           path: apk-out
+
+      - name: Checkout (with mGBA submodule)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          path: src
+
+      - name: Make source zip (Android Studio で開ける形)
+        run: |
+          cd src
+          zip -qr ../mgba-android-source.zip . -x '.git/*' -x 'external/mgba/.git' -x '*/.git/*'
+          cd ..
+          ls -l mgba-android-source.zip
 
       - name: Locate APK
         id: find
@@ -49,5 +61,11 @@ jobs:
             -H "Authorization: token $GH_TOKEN" \
             -H "Content-Type: application/vnd.android.package-archive" \
             --data-binary @release/mgba-emulator.apk "$UPLOAD_URL" > /dev/null
+          SRC_URL="https://uploads.github.com/repos/$REPO/releases/$REL/assets?name=mgba-android-source.zip"
+          curl -sSf -X POST \
+            -H "Authorization: token $GH_TOKEN" \
+            -H "Content-Type: application/zip" \
+            --data-binary @mgba-android-source.zip "$SRC_URL" > /dev/null
           echo "Release: https://github.com/$REPO/releases/tag/$TAG"
           echo "Direct APK: https://github.com/$REPO/releases/download/$TAG/mgba-emulator.apk"
+          echo "Source zip: https://github.com/$REPO/releases/download/$TAG/mgba-android-source.zip"

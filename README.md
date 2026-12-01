@@ -1,131 +1,54 @@
-# mGBA Android Porting Project
+# mGBA for Android
 
-Game Boy Advanceエミュレータ「mGBA」をAndroidアプリとして移植するプロジェクト。
+[mGBA](https://mgba.io/)（0.10.5）のエミュレーション部分をそのまま使った Android アプリです。
+ゲームボーイアドバンス / ゲームボーイ / ゲームボーイカラーのソフトが動きます。
 
-## プロジェクト構成
+## できること
+
+- ROM の取り込み（.gba / .gb / .gbc、zip の中の ROM も可、複数まとめて可）
+- ファイルマネージャーから ROM / zip を「開く」で直接起動
+- 電池セーブ（自動）とステートセーブ（6 スロット、画面写真つき）
+- ROM ごとにパッチ（.ips / .ups / .bps）を設定 → 起動時に自動で当てる（セーブは元の ROM と別）
+- 早送り（2〜8 倍）
+- タッチ操作パッド（複数の指で同時押し、縦画面・横画面どちらも）と、Bluetooth / USB ゲームパッド・キーボード
+- GBA BIOS（gba_bios.bin）の設定（なくても動きます）
+- 整数倍拡大、タッチパッドの表示切替・濃さの変更、音のオン・オフ
+
+## 仕組み
+
+| 部分 | 中身 |
+|---|---|
+| `external/mgba` | mGBA 本体（git サブモジュール、タグ 0.10.5） |
+| `app/src/main/cpp/mgba_jni.c` | mGBA を動かすネイティブ部。映像は ANativeWindow、音は AAudio、専用スレッドで実時間に合わせて進める |
+| `app/src/main/java/.../MainActivity.kt` | ROM 一覧・取り込み・パッチ・BIOS |
+| `app/src/main/java/.../EmulatorActivity.kt` | プレイ画面・メニュー・ステートセーブ・ゲームパッド入力 |
+| `app/src/main/java/.../GamepadView.kt` | タッチ操作パッド |
+| `app/src/main/java/.../RomStore.kt` | ROM・セーブ・ステート・パッチの置き場所 |
+
+## ビルド
+
+GitHub Actions の「Build mGBA APK」を手動で実行すると、
+共通ビルド環境（yyoossk/android-build-env）で APK を作り、リリースに APK 単体とソース zip を添付します。
+
+手元でビルドする場合:
 
 ```
-mgba-android/
-├── app/                          # Androidアプリメインモジュール
-│   ├── src/
-│   │   ├── main/
-│   │   │   ├── java/com/mgba/emulator/
-│   │   │   │   ├── MainActivity.kt
-│   │   │   │   ├── EmulatorCore.kt
-│   │   │   │   ├── GameLoaderActivity.kt
-│   │   │   │   └── SaveDataManager.kt
-│   │   │   ├── jni/
-│   │   │   │   ├── CMakeLists.txt
-│   │   │   │   └── mgba_jni.c
-│   │   │   ├── res/
-│   │   │   │   ├── layout/
-│   │   │   │   ├── values/
-│   │   │   │   └── drawable/
-│   │   │   └── AndroidManifest.xml
-│   │   └── test/
-│   ├── build.gradle.kts
-│   └── proguard-rules.pro
-├── build.gradle.kts              # ルートレベルのビルド設定
-├── settings.gradle.kts
-├── local.properties              # 環境設定（生成されるファイル）
-└── README.md
-
-## 開発環境要件
-
-### 必須ツール
-- **Android SDK**: API 31以上
-- **Android NDK**: r25c以上
-- **CMake**: 3.22.1以上
-- **JDK**: 17以上
-- **Gradle**: 8.0以上（Android Gradle Pluginと同期）
-
-### 推奨開発環境
-- Android Studio Hedgehog (2023.1.1)以上
-- Git
-- Make（オプション）
-
-## 実装フェーズ
-
-### フェーズ1: ネイティブコアビルド
-- mGBAコアのクロスコンパイル設定
-- CMakeLists.txtの作成
-- 依存ライブラリの統合（SDL2など不要、Androidネイティブに置き換え）
-
-### フェーズ2: JNIブリッジ
-- Java ↔ C/C++の通信層
-- エミュレータ状態管理
-- フレームバッファ共有
-
-### フェーズ3: 基本UIスケルトン
-- ゲーム選択画面
-- エミュレータ画面
-- 基本的なコントローラーUI
-
-### フェーズ4: 機能実装
-- ROM読み込み・管理
-- セーブデータ管理
-- タッチ入力マッピング
-- 画面出力（OpenGL ES）
-- オーディオ出力
-
-### フェーズ5: テスト・最適化
-- デバイステスト
-- パフォーマンス最適化
-- バグ修正
-
-## セットアップ手順
-
-```bash
-# 1. 環境変数設定
-export ANDROID_SDK_ROOT=/path/to/android-sdk
-export ANDROID_NDK_ROOT=/path/to/ndk/25.1.8937393
-export JAVA_HOME=/path/to/jdk17
-
-# 2. ビルド
-./gradlew build
-
-# 3. デバイスへのデプロイ
-./gradlew installDebug
+git clone --recursive https://github.com/yyoossk/mgba-android
 ```
 
-## 主要なコンポーネント詳細
+を Android Studio で開いてください（NDK 27.0.12077973、CMake 3.22.1）。
 
-### EmulatorCore.kt
-- mGBAコアの管理
-- ゲームロード・実行
-- フレーム処理
-- JNIメソッド呼び出し
+## キー割り当て（ゲームパッド・キーボード）
 
-### mgba_jni.c
-- ネイティブメソッド実装
-- GBA実行ループ
-- フレームバッファ出力
-- オーディオコールバック
+| GBA | ゲームパッド | キーボード |
+|---|---|---|
+| A | A / Y | X / Enter |
+| B | B / X | Z |
+| L / R | L1 / R1 | A / S |
+| START / SELECT | START / SELECT | Space / Backspace |
+| 早送り | R2 | Tab |
+| メニュー | MODE（ホーム） | Menu |
 
-### GameLoaderActivity.kt
-- ファイルピッカー
-- ROM情報表示
-- ゲーム起動
+## ライセンス
 
-### SaveDataManager.kt
-- セーブファイル管理
-- セーブスロット
-- クラウド同期対応設計
-
-## ビルド設定の主要項目
-
-- **minSdk**: 24（Android 7.0）
-- **targetSdk**: 34（Android 14）
-- **compileSdk**: 34
-- **Kotlin版**: 1.9.20
-
-## ライセンス・ソース
-
-- mGBA本体: MPL 2.0
-- このAndroidラッパー: MPL 2.0
-
-## 参考リンク
-
-- mGBA公式: https://mgba.io
-- Android NDK: https://developer.android.com/ndk
-- JNI/NDK開発ガイド: https://developer.android.com/ndk/guides
+mGBA は Mozilla Public License 2.0 です（`external/mgba/LICENSE`）。

@@ -1,0 +1,9 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- 携帯ゲーム機の形 -->
+    <path android:fillColor="#FFFFFF" android:pathData="M24,38h60a8,8 0 0 1 8,8v18a14,14 0 0 1 -14,14h-52a14,14 0 0 1 -14,-14v-18a8,8 0 0 1 8,-8z" />
+    <path android:fillColor="#3B2A7A" android:pathData="M38,44h32v24h-32z" />
+    <path android:fillColor="#3B2A7A" android:pathData="M26,53h4v-4h4v4h4v4h-4v4h-4v-4h-4z" />
+    <path android:fillColor="#3B2A7A" android:pathData="M80,51m-3,0a3,3 0 1 1 6,0a3,3 0 1 1 -6,0" />
+    <path android:fillColor="#3B2A7A" android:pathData="M74,58m-3,0a3,3 0 1 1 6,0a3,3 0 1 1 -6,0" />
+</vector>

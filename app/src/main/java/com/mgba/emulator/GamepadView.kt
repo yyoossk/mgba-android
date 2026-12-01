@@ -1,0 +1,241 @@
+package com.mgba.emulator
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.util.AttributeSet
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+import kotlin.math.atan2
+import kotlin.math.hypot
+import kotlin.math.min
+
+/**
+ * 画面上のタッチ操作パッド（十字キー・A・B・L・R・START・SELECT・早送り・メニュー）。
+ * 複数の指で同時に押せる。指を滑らせてボタンを移ることもできる。
+ */
+class GamepadView @JvmOverloads constructor(
+    context: Context, attrs: AttributeSet? = null
+) : View(context, attrs) {
+
+    /** キーが変わったとき（NativeLib.KEY_* の組み合わせ） */
+    var onKeysChanged: ((Int) -> Unit)? = null
+    /** 早送りボタン（押している間だけ）*/
+    var onFastForward: ((Boolean) -> Unit)? = null
+    /** メニューボタン */
+    var onMenu: (() -> Unit)? = null
+
+    var isGba = true
+        set(value) { field = value; requestLayout(); invalidate() }
+
+    /** ボタンの不透明度 0〜255 */
+    var opacity = 140
+        set(value) { field = value; invalidate() }
+
+    /** ゲーム画面の位置（縦画面ではその下にボタンを並べる） */
+    var screenRect = RectF()
+        set(value) { field = value; layoutButtons(); invalidate() }
+
+    private class Button(val key: Int, val label: String, val round: Boolean) {
+        val rect = RectF()
+    }
+
+    private val btnA = Button(NativeLib.KEY_A, "A", true)
+    private val btnB = Button(NativeLib.KEY_B, "B", true)
+    private val btnL = Button(NativeLib.KEY_L, "L", false)
+    private val btnR = Button(NativeLib.KEY_R, "R", false)
+    private val btnStart = Button(NativeLib.KEY_START, "START", false)
+    private val btnSelect = Button(NativeLib.KEY_SELECT, "SELECT", false)
+    private val btnFast = Button(KEY_FAST, "≫", false)
+    private val btnMenu = Button(KEY_MENU, "≡", false)
+    private val dpad = RectF()
+
+    private val buttons get() =
+        if (isGba) listOf(btnA, btnB, btnL, btnR, btnStart, btnSelect, btnFast, btnMenu)
+        else listOf(btnA, btnB, btnStart, btnSelect, btnFast, btnMenu)
+
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.DEFAULT_BOLD
+    }
+
+    private val pointerKeys = HashMap<Int, Int>()
+    private var currentKeys = 0
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        layoutButtons()
+    }
+
+    private fun layoutButtons() {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0 || h <= 0) return
+        val portrait = h > w
+        val unit = min(w, h) / (if (portrait) 9f else 7f)
+
+        if (portrait) {
+            // 画面の下の空き場所に並べる
+            val top = if (screenRect.height() > 0) screenRect.bottom else h * 0.45f
+            val area = h - top
+            val midY = top + area * 0.52f
+            place(dpad, unit * 2.1f, midY, unit * 1.5f)
+            place(btnA, w - unit * 1.1f, midY - unit * 0.55f, unit * 0.68f)
+            place(btnB, w - unit * 2.6f, midY + unit * 0.35f, unit * 0.68f)
+            val shoulderY = top + unit * 0.55f
+            placeRect(btnL, unit * 1.2f, shoulderY, unit * 1.7f, unit * 0.7f)
+            placeRect(btnR, w - unit * 1.2f, shoulderY, unit * 1.7f, unit * 0.7f)
+            val bottomY = h - unit * 0.7f
+            placeRect(btnSelect, w / 2 - unit * 1.0f, bottomY, unit * 1.6f, unit * 0.55f)
+            placeRect(btnStart, w / 2 + unit * 1.0f, bottomY, unit * 1.6f, unit * 0.55f)
+            placeRect(btnMenu, w / 2, shoulderY, unit * 1.0f, unit * 0.6f)
+            placeRect(btnFast, w / 2, bottomY - unit * 1.0f, unit * 1.0f, unit * 0.6f)
+        } else {
+            // 横画面：左右の端に並べる
+            val midY = h * 0.62f
+            place(dpad, unit * 1.75f, midY, unit * 1.4f)
+            place(btnA, w - unit * 0.95f, midY - unit * 0.5f, unit * 0.62f)
+            place(btnB, w - unit * 2.3f, midY + unit * 0.35f, unit * 0.62f)
+            placeRect(btnL, unit * 1.1f, unit * 0.55f, unit * 1.7f, unit * 0.7f)
+            placeRect(btnR, w - unit * 1.1f, unit * 0.55f, unit * 1.7f, unit * 0.7f)
+            val bottomY = h - unit * 0.45f
+            placeRect(btnSelect, unit * 1.2f, bottomY, unit * 1.6f, unit * 0.5f)
+            placeRect(btnStart, w - unit * 1.2f, bottomY, unit * 1.6f, unit * 0.5f)
+            placeRect(btnMenu, unit * 1.1f, unit * 1.5f, unit * 1.0f, unit * 0.55f)
+            placeRect(btnFast, w - unit * 1.1f, unit * 1.5f, unit * 1.0f, unit * 0.55f)
+        }
+    }
+
+    private fun place(target: Any, cx: Float, cy: Float, r: Float) {
+        val rect = if (target is Button) target.rect else target as RectF
+        rect.set(cx - r, cy - r, cx + r, cy + r)
+    }
+
+    private fun placeRect(b: Button, cx: Float, cy: Float, bw: Float, bh: Float) {
+        b.rect.set(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val base = Color.argb(opacity / 2, 255, 255, 255)
+        val pressed = Color.argb(min(255, opacity), 255, 255, 255)
+        stroke.color = Color.argb(opacity, 255, 255, 255)
+        stroke.strokeWidth = resources.displayMetrics.density * 1.5f
+        text.color = Color.argb(min(255, opacity + 60), 255, 255, 255)
+
+        // 十字キー
+        val cx = dpad.centerX()
+        val cy = dpad.centerY()
+        val r = dpad.width() / 2
+        val arm = r * 0.36f
+        drawDpadArm(canvas, RectF(cx - arm, cy - r, cx + arm, cy - arm), NativeLib.KEY_UP, base, pressed)
+        drawDpadArm(canvas, RectF(cx - arm, cy + arm, cx + arm, cy + r), NativeLib.KEY_DOWN, base, pressed)
+        drawDpadArm(canvas, RectF(cx - r, cy - arm, cx - arm, cy + arm), NativeLib.KEY_LEFT, base, pressed)
+        drawDpadArm(canvas, RectF(cx + arm, cy - arm, cx + r, cy + arm), NativeLib.KEY_RIGHT, base, pressed)
+        fill.color = base
+        canvas.drawRect(cx - arm, cy - arm, cx + arm, cy + arm, fill)
+
+        for (b in buttons) {
+            val on = (currentKeys and b.key) != 0
+            fill.color = if (on) pressed else base
+            if (b.round) {
+                canvas.drawOval(b.rect, fill)
+                canvas.drawOval(b.rect, stroke)
+            } else {
+                val rr = b.rect.height() / 2
+                canvas.drawRoundRect(b.rect, rr, rr, fill)
+                canvas.drawRoundRect(b.rect, rr, rr, stroke)
+            }
+            text.textSize = if (b.label.length > 2) b.rect.height() * 0.42f else b.rect.height() * 0.5f
+            canvas.drawText(b.label, b.rect.centerX(), b.rect.centerY() - (text.descent() + text.ascent()) / 2, text)
+        }
+    }
+
+    private fun drawDpadArm(canvas: Canvas, rect: RectF, key: Int, base: Int, pressed: Int) {
+        fill.color = if ((currentKeys and key) != 0) pressed else base
+        canvas.drawRoundRect(rect, rect.width() * 0.15f, rect.width() * 0.15f, fill)
+        canvas.drawRoundRect(rect, rect.width() * 0.15f, rect.width() * 0.15f, stroke)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                val i = event.actionIndex
+                val k = keysAt(event.getX(i), event.getY(i))
+                if (k and KEY_MENU != 0) {
+                    onMenu?.invoke()
+                    return true
+                }
+                pointerKeys[event.getPointerId(i)] = k
+            }
+            MotionEvent.ACTION_MOVE -> {
+                for (i in 0 until event.pointerCount) {
+                    val id = event.getPointerId(i)
+                    if (pointerKeys.containsKey(id)) {
+                        pointerKeys[id] = keysAt(event.getX(i), event.getY(i)) and KEY_MENU.inv()
+                    }
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> pointerKeys.remove(event.getPointerId(event.actionIndex))
+            MotionEvent.ACTION_CANCEL -> pointerKeys.clear()
+        }
+        update()
+        return true
+    }
+
+    fun releaseAll() {
+        pointerKeys.clear()
+        update()
+    }
+
+    private fun update() {
+        var k = 0
+        for (v in pointerKeys.values) k = k or v
+        if (k != currentKeys) {
+            val newlyPressed = k and currentKeys.inv()
+            val fastChanged = (k xor currentKeys) and KEY_FAST
+            currentKeys = k
+            if (newlyPressed != 0) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            if (fastChanged != 0) onFastForward?.invoke(k and KEY_FAST != 0)
+            onKeysChanged?.invoke(k and 0x3FF)
+            invalidate()
+        }
+    }
+
+    private fun keysAt(x: Float, y: Float): Int {
+        // 十字キー：中心からの角度で 8 方向を決める（少し外側まで反応させる）
+        val cx = dpad.centerX()
+        val cy = dpad.centerY()
+        val dist = hypot(x - cx, y - cy)
+        val r = dpad.width() / 2
+        if (dist <= r * 1.25f && dist > r * 0.15f) {
+            val deg = Math.toDegrees(atan2((cy - y).toDouble(), (x - cx).toDouble())).let { if (it < 0) it + 360 else it }
+            var k = 0
+            if (deg < 67.5 || deg >= 292.5) k = k or NativeLib.KEY_RIGHT
+            if (deg in 22.5..157.5) k = k or NativeLib.KEY_UP
+            if (deg in 112.5..247.5) k = k or NativeLib.KEY_LEFT
+            if (deg in 202.5..337.5) k = k or NativeLib.KEY_DOWN
+            return k
+        }
+        // A と B の間を押したら両方
+        var k = 0
+        for (b in buttons) {
+            val pad = b.rect.height() * 0.2f
+            if (x >= b.rect.left - pad && x <= b.rect.right + pad && y >= b.rect.top - pad && y <= b.rect.bottom + pad) {
+                k = k or b.key
+            }
+        }
+        return k
+    }
+
+    companion object {
+        const val KEY_FAST = 1 shl 16
+        const val KEY_MENU = 1 shl 17
+    }
+}
