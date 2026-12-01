@@ -24,6 +24,8 @@
 #include <android/native_window.h>
 #include <android/native_window_jni.h>
 #include <aaudio/AAudio.h>
+#include <EGL/egl.h>
+#include <GLES2/gl2.h>
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "mGBA", __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "mGBA", __VA_ARGS__)
 #else
@@ -63,10 +65,15 @@ static atomic_int fastForward = 0; /* 0 = 通常、2〜8 = 倍速 */
 static atomic_bool audioOn = true;
 
 #ifdef __ANDROID__
+/* 画面（Surface）の受け渡し。GL を使うのはエミュレーションのスレッドだけ */
 static pthread_mutex_t winLock = PTHREAD_MUTEX_INITIALIZER;
-static ANativeWindow* window = NULL;
-static unsigned winW = 0, winH = 0;
+static pthread_cond_t winCond = PTHREAD_COND_INITIALIZER;
+static ANativeWindow* window = NULL;        /* 今使っている画面 */
+static ANativeWindow* pendingWindow = NULL; /* 差し替え待ちの画面 */
 #endif
+static atomic_bool windowPending = false;
+static atomic_int filterMode = 1;  /* 0 = ドット、1 = くっきり、2 = なめらか */
+static atomic_bool powerSave = false; /* 省電力：画面の更新を半分にする */
 
 /* ---------- 音声リングバッファ（1 生産者 / 1 消費者） ---------- */
 static int16_t ring[RING_FRAMES * 2];
@@ -179,6 +186,21 @@ static void audioClose(void) {
 	}
 }
 
+/* 一時停止中・音を消しているときは音声出力自体を止める（電池の節約） */
+static void audioUpdateRunning(void) {
+	if (!audioStream) {
+		return;
+	}
+	bool want = !atomic_load(&paused) && atomic_load(&audioOn);
+	aaudio_stream_state_t st = AAudioStream_getState(audioStream);
+	bool isRunning = st == AAUDIO_STREAM_STATE_STARTED || st == AAUDIO_STREAM_STATE_STARTING;
+	if (want && !isRunning) {
+		AAudioStream_requestStart(audioStream);
+	} else if (!want && isRunning) {
+		AAudioStream_requestPause(audioStream);
+	}
+}
+
 static void* audioRestart(void* arg) {
 	(void) arg;
 	audioClose();
@@ -200,6 +222,7 @@ static void audioErrorCallback(AAudioStream* stream, void* user, aaudio_result_t
 #else
 static void audioOpen(void) {}
 static void audioClose(void) {}
+static void audioUpdateRunning(void) {}
 #endif
 
 /* ---------- ログ ---------- */
@@ -214,34 +237,258 @@ static void logCallback(struct mLogger* logger, int category, enum mLogLevel lev
 }
 static struct mLogger logger = { .log = logCallback, .filter = NULL };
 
-/* ---------- 映像 ---------- */
-static void presentFrame(void) {
+/* ---------- 映像（OpenGL ES 2） ---------- */
 #ifdef __ANDROID__
-	pthread_mutex_lock(&winLock);
-	if (window) {
-		if (winW != vidW || winH != vidH) {
-			ANativeWindow_setBuffersGeometry(window, (int32_t) vidW, (int32_t) vidH, WINDOW_FORMAT_RGBX_8888);
-			winW = vidW;
-			winH = vidH;
+#define TEX_W 256
+#define TEX_H 256
+static EGLDisplay eglDpy = EGL_NO_DISPLAY;
+static EGLConfig eglCfg;
+static EGLContext eglCtx = EGL_NO_CONTEXT;
+static EGLSurface eglSurf = EGL_NO_SURFACE;
+static GLuint glProg = 0, glTex = 0, glVbo = 0;
+static GLint locPos, locUv, locTex, locTexSize, locScale, locSharp, locMaxUv;
+static int glFilter = -1;
+
+static const char* VERT_SRC =
+	"attribute vec2 aPos;\n"
+	"attribute vec2 aUv;\n"
+	"varying vec2 vUv;\n"
+	"void main() { vUv = aUv; gl_Position = vec4(aPos, 0.0, 1.0); }\n";
+
+/* くっきり（sharp bilinear）：整数倍まではドットのまま拡大し、端数の部分だけなめらかにつなぐ */
+static const char* FRAG_SRC =
+	"#ifdef GL_FRAGMENT_PRECISION_HIGH\n"
+	"precision highp float;\n"
+	"#else\n"
+	"precision mediump float;\n"
+	"#endif\n"
+	"uniform sampler2D uTex;\n"
+	"uniform vec2 uTexSize;\n"
+	"uniform vec2 uScale;\n"
+	"uniform float uSharp;\n"
+	"uniform vec2 uMaxUv;\n"
+	"varying vec2 vUv;\n"
+	"void main() {\n"
+	"  vec2 uv = vUv;\n"
+	"  if (uSharp > 0.5) {\n"
+	"    vec2 texel = vUv * uTexSize;\n"
+	"    vec2 base = floor(texel);\n"
+	"    vec2 cd = fract(texel) - 0.5;\n"
+	"    vec2 rr = 0.5 - 0.5 / uScale;\n"
+	"    vec2 f = (cd - clamp(cd, -rr, rr)) * uScale + 0.5;\n"
+	"    uv = (base + f) / uTexSize;\n"
+	"  }\n"
+	"  uv = clamp(uv, 0.5 / uTexSize, uMaxUv);\n"
+	"  gl_FragColor = vec4(texture2D(uTex, uv).rgb, 1.0);\n"
+	"}\n";
+
+static GLuint compileShader(GLenum type, const char* src) {
+	GLuint sh = glCreateShader(type);
+	glShaderSource(sh, 1, &src, NULL);
+	glCompileShader(sh);
+	GLint ok = 0;
+	glGetShaderiv(sh, GL_COMPILE_STATUS, &ok);
+	if (!ok) {
+		char log[512];
+		glGetShaderInfoLog(sh, sizeof(log), NULL, log);
+		LOGE("shader: %s", log);
+	}
+	return sh;
+}
+
+static bool glCreateObjects(void) {
+	GLuint vs = compileShader(GL_VERTEX_SHADER, VERT_SRC);
+	GLuint fs = compileShader(GL_FRAGMENT_SHADER, FRAG_SRC);
+	glProg = glCreateProgram();
+	glAttachShader(glProg, vs);
+	glAttachShader(glProg, fs);
+	glLinkProgram(glProg);
+	glDeleteShader(vs);
+	glDeleteShader(fs);
+	GLint ok = 0;
+	glGetProgramiv(glProg, GL_LINK_STATUS, &ok);
+	if (!ok) {
+		LOGE("GL program link failed");
+		return false;
+	}
+	locPos = glGetAttribLocation(glProg, "aPos");
+	locUv = glGetAttribLocation(glProg, "aUv");
+	locTex = glGetUniformLocation(glProg, "uTex");
+	locTexSize = glGetUniformLocation(glProg, "uTexSize");
+	locScale = glGetUniformLocation(glProg, "uScale");
+	locSharp = glGetUniformLocation(glProg, "uSharp");
+	locMaxUv = glGetUniformLocation(glProg, "uMaxUv");
+
+	glGenTextures(1, &glTex);
+	glBindTexture(GL_TEXTURE_2D, glTex);
+	void* black = calloc(TEX_W * TEX_H, 4);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, TEX_W, TEX_H, 0, GL_RGBA, GL_UNSIGNED_BYTE, black);
+	free(black);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	glFilter = -1;
+
+	glGenBuffers(1, &glVbo);
+	return true;
+}
+
+static void glReleaseSurface(void) {
+	if (eglDpy == EGL_NO_DISPLAY) {
+		return;
+	}
+	eglMakeCurrent(eglDpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+	if (eglSurf != EGL_NO_SURFACE) {
+		eglDestroySurface(eglDpy, eglSurf);
+		eglSurf = EGL_NO_SURFACE;
+	}
+}
+
+static void glShutdown(void) {
+	glReleaseSurface();
+	if (eglDpy == EGL_NO_DISPLAY) {
+		return;
+	}
+	if (eglCtx != EGL_NO_CONTEXT) {
+		eglDestroyContext(eglDpy, eglCtx); /* テクスチャなども一緒に消える */
+		eglCtx = EGL_NO_CONTEXT;
+	}
+	glProg = glTex = glVbo = 0;
+	eglTerminate(eglDpy);
+	eglDpy = EGL_NO_DISPLAY;
+}
+
+static bool glAttach(ANativeWindow* win) {
+	if (eglDpy == EGL_NO_DISPLAY) {
+		eglDpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+		if (eglDpy == EGL_NO_DISPLAY || !eglInitialize(eglDpy, NULL, NULL)) {
+			LOGE("eglInitialize failed");
+			eglDpy = EGL_NO_DISPLAY;
+			return false;
 		}
-		ANativeWindow_Buffer buf;
-		if (ANativeWindow_lock(window, &buf, NULL) == 0) {
-			if ((unsigned) buf.width == vidW && (unsigned) buf.height == vidH) {
-				uint32_t* dst = buf.bits;
-				for (unsigned y = 0; y < vidH; ++y) {
-					uint32_t* row = dst + (size_t) y * buf.stride;
-					const color_t* src = videoBuffer + (size_t) y * MAX_W;
-					for (unsigned x = 0; x < vidW; ++x) {
-						row[x] = src[x] | 0xFF000000u;
-					}
-				}
-			}
-			ANativeWindow_unlockAndPost(window);
+		const EGLint cfgAttr[] = {
+			EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
+			EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
+			EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8,
+			EGL_NONE
+		};
+		EGLint n = 0;
+		if (!eglChooseConfig(eglDpy, cfgAttr, &eglCfg, 1, &n) || n < 1) {
+			LOGE("eglChooseConfig failed");
+			glShutdown();
+			return false;
 		}
 	}
-	pthread_mutex_unlock(&winLock);
-#endif
+	if (eglCtx == EGL_NO_CONTEXT) {
+		const EGLint ctxAttr[] = { EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE };
+		eglCtx = eglCreateContext(eglDpy, eglCfg, EGL_NO_CONTEXT, ctxAttr);
+		if (eglCtx == EGL_NO_CONTEXT) {
+			LOGE("eglCreateContext failed");
+			return false;
+		}
+	}
+	eglSurf = eglCreateWindowSurface(eglDpy, eglCfg, win, NULL);
+	if (eglSurf == EGL_NO_SURFACE) {
+		LOGE("eglCreateWindowSurface failed");
+		return false;
+	}
+	if (!eglMakeCurrent(eglDpy, eglSurf, eglSurf, eglCtx)) {
+		LOGE("eglMakeCurrent failed");
+		glReleaseSurface();
+		return false;
+	}
+	eglSwapInterval(eglDpy, 0); /* 画面の更新待ちで止まらない（速さは音に合わせて決める） */
+	if (!glProg && !glCreateObjects()) {
+		return false;
+	}
+	return true;
 }
+
+static void presentFrame(void) {
+	if (eglSurf == EGL_NO_SURFACE || !videoBuffer) {
+		return;
+	}
+	EGLint sw = 0, sh = 0;
+	eglQuerySurface(eglDpy, eglSurf, EGL_WIDTH, &sw);
+	eglQuerySurface(eglDpy, eglSurf, EGL_HEIGHT, &sh);
+	if (sw <= 0 || sh <= 0) {
+		return;
+	}
+	glViewport(0, 0, sw, sh);
+	glUseProgram(glProg);
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, glTex);
+
+	int mode = atomic_load(&filterMode);
+	if (mode != glFilter) {
+		GLint f = mode == 0 ? GL_NEAREST : GL_LINEAR;
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, f);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, f);
+		glFilter = mode;
+	}
+	glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, MAX_W, (GLsizei) vidH, GL_RGBA, GL_UNSIGNED_BYTE, videoBuffer);
+
+	float u = (float) vidW / TEX_W;
+	float v = (float) vidH / TEX_H;
+	const float quad[] = {
+		-1.f, 1.f, 0.f, 0.f,
+		1.f, 1.f, u, 0.f,
+		-1.f, -1.f, 0.f, v,
+		1.f, -1.f, u, v,
+	};
+	glBindBuffer(GL_ARRAY_BUFFER, glVbo);
+	glBufferData(GL_ARRAY_BUFFER, sizeof(quad), quad, GL_STREAM_DRAW);
+	glEnableVertexAttribArray((GLuint) locPos);
+	glVertexAttribPointer((GLuint) locPos, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (const void*) 0);
+	glEnableVertexAttribArray((GLuint) locUv);
+	glVertexAttribPointer((GLuint) locUv, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (const void*) (2 * sizeof(float)));
+
+	float sx = (float) (sw / (int) vidW);
+	float sy = (float) (sh / (int) vidH);
+	glUniform1i(locTex, 0);
+	glUniform2f(locTexSize, (float) TEX_W, (float) TEX_H);
+	glUniform2f(locScale, sx < 1.f ? 1.f : sx, sy < 1.f ? 1.f : sy);
+	glUniform1f(locSharp, mode == 1 ? 1.f : 0.f);
+	glUniform2f(locMaxUv, ((float) vidW - 0.5f) / TEX_W, ((float) vidH - 0.5f) / TEX_H);
+
+	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+	eglSwapBuffers(eglDpy, eglSurf);
+}
+
+/* 画面の差し替えを受け取る（エミュレーションのスレッドで呼ぶ） */
+static void applyPendingWindow(void) {
+	if (!atomic_load(&windowPending)) {
+		return;
+	}
+	pthread_mutex_lock(&winLock);
+	glReleaseSurface();
+	if (window) {
+		ANativeWindow_release(window);
+	}
+	window = pendingWindow;
+	pendingWindow = NULL;
+	if (window && glAttach(window)) {
+		presentFrame(); /* 一時停止中でも最後の画面を出す */
+	}
+	atomic_store(&windowPending, false);
+	pthread_cond_broadcast(&winCond);
+	pthread_mutex_unlock(&winLock);
+}
+
+static void glThreadStart(void) {
+	pthread_mutex_lock(&winLock);
+	if (window && !atomic_load(&windowPending)) {
+		glAttach(window);
+	}
+	pthread_mutex_unlock(&winLock);
+	applyPendingWindow();
+}
+#else
+static void presentFrame(void) {}
+static void applyPendingWindow(void) {}
+static void glThreadStart(void) {}
+static void glShutdown(void) {}
+#endif
 
 /* ---------- 1 フレーム実行 ---------- */
 static int16_t audioScratch[0x4000 * 2];
@@ -325,16 +572,19 @@ static void updateAutoFrameskip(void) {
 		return;
 	}
 	unsigned queued = ringAvail();
-	int want = autoSkip;
+	int floorSkip = atomic_load(&powerSave) ? 1 : 0;
+	int want = autoSkip < floorSkip ? floorSkip : autoSkip;
 	bool behind = queued < 1200 || atomic_load(&audioBuffering); /* 音が途切れた＝追いついていない */
 	if (behind && autoSkip < 2) {
 		want = autoSkip + 1;
-	} else if (!behind && queued > 2000 && autoSkip > 0) {
+	} else if (!behind && queued > 2000 && autoSkip > floorSkip) {
 		want = autoSkip - 1;
 	}
 	if (want != autoSkip) {
 		setFrameskip(want);
 		autoSkipHold = 60;
+	} else if (autoSkip < floorSkip) {
+		setFrameskip(floorSkip);
 	}
 }
 
@@ -342,14 +592,23 @@ static void* emuMain(void* arg) {
 	(void) arg;
 	/* エミュレーションのスレッドを優先させる（画面のカクつき・音の途切れを減らす）。失敗しても続行 */
 	setpriority(PRIO_PROCESS, (id_t) syscall(SYS_gettid), -8);
+	glThreadStart();
 	int64_t next = nowNs();
+	unsigned shown = 0;
 	while (atomic_load(&running)) {
 		pthread_mutex_lock(&stateLock);
 		while (atomic_load(&paused) && atomic_load(&running)) {
+			if (atomic_load(&windowPending)) {
+				pthread_mutex_unlock(&stateLock);
+				applyPendingWindow();
+				pthread_mutex_lock(&stateLock);
+				continue;
+			}
 			pthread_cond_wait(&stateCond, &stateLock);
 			next = nowNs();
 		}
 		pthread_mutex_unlock(&stateLock);
+		applyPendingWindow();
 		if (!atomic_load(&running)) {
 			break;
 		}
@@ -367,7 +626,10 @@ static void* emuMain(void* arg) {
 		}
 		pthread_mutex_unlock(&coreLock);
 
-		presentFrame();
+		/* フレームスキップ中は描いていないフレームを画面に送らない（電池の節約） */
+		if (autoSkip == 0 || ff > 1 || (shown++ % (unsigned) (autoSkip + 1)) == 0) {
+			presentFrame();
+		}
 
 		if (ff <= 1 && atomic_load(&audioOn) && atomic_load(&audioReady)) {
 			pthread_mutex_lock(&coreLock);
@@ -385,6 +647,11 @@ static void* emuMain(void* arg) {
 			}
 			next = nowNs();
 		} else {
+			if (ff <= 1) {
+				pthread_mutex_lock(&coreLock);
+				setFrameskip(atomic_load(&powerSave) ? 1 : 0); /* 音なしのときは省電力の分だけ */
+				pthread_mutex_unlock(&coreLock);
+			}
 			next += period;
 			int64_t now = nowNs();
 			if (next < now - period * 4) {
@@ -394,6 +661,7 @@ static void* emuMain(void* arg) {
 			}
 		}
 	}
+	glShutdown();
 	return NULL;
 }
 
@@ -549,6 +817,7 @@ JNIEXPORT void JNICALL JNI_FN(setPaused)(JNIEnv* env, jclass clazz, jboolean p) 
 	}
 	pthread_cond_broadcast(&stateCond);
 	pthread_mutex_unlock(&stateLock);
+	audioUpdateRunning();
 }
 
 JNIEXPORT void JNICALL JNI_FN(setKeys)(JNIEnv* env, jclass clazz, jint k) {
@@ -576,6 +845,20 @@ JNIEXPORT void JNICALL JNI_FN(setAudioEnabled)(JNIEnv* env, jclass clazz, jboole
 	(void) env;
 	(void) clazz;
 	atomic_store(&audioOn, on ? true : false);
+	ringClear();
+	audioUpdateRunning();
+}
+
+JNIEXPORT void JNICALL JNI_FN(setFilterMode)(JNIEnv* env, jclass clazz, jint mode) {
+	(void) env;
+	(void) clazz;
+	atomic_store(&filterMode, mode < 0 || mode > 2 ? 1 : mode);
+}
+
+JNIEXPORT void JNICALL JNI_FN(setPowerSave)(JNIEnv* env, jclass clazz, jboolean on) {
+	(void) env;
+	(void) clazz;
+	atomic_store(&powerSave, on ? true : false);
 }
 
 JNIEXPORT void JNICALL JNI_FN(reset)(JNIEnv* env, jclass clazz) {
@@ -689,18 +972,35 @@ JNIEXPORT jintArray JNICALL JNI_FN(getScreenshot)(JNIEnv* env, jclass clazz) {
 #ifdef __ANDROID__
 JNIEXPORT void JNICALL JNI_FN(setSurface)(JNIEnv* env, jclass clazz, jobject surface) {
 	(void) clazz;
+	ANativeWindow* w = surface ? ANativeWindow_fromSurface(env, surface) : NULL;
 	pthread_mutex_lock(&winLock);
-	if (window) {
-		ANativeWindow_release(window);
-		window = NULL;
+	if (pendingWindow) {
+		ANativeWindow_release(pendingWindow);
 	}
-	if (surface) {
-		window = ANativeWindow_fromSurface(env, surface);
-		winW = winH = 0;
-	}
+	pendingWindow = w;
+	atomic_store(&windowPending, true);
 	pthread_mutex_unlock(&winLock);
-	if (window && core) {
-		presentFrame(); /* 一時停止中でも最後の画面を出す */
+
+	if (threadStarted) {
+		/* エミュレーションのスレッドに差し替えてもらい、終わるまで待つ（消える画面を使い続けないため） */
+		pthread_mutex_lock(&stateLock);
+		pthread_cond_broadcast(&stateCond);
+		pthread_mutex_unlock(&stateLock);
+		pthread_mutex_lock(&winLock);
+		while (atomic_load(&windowPending)) {
+			pthread_cond_wait(&winCond, &winLock);
+		}
+		pthread_mutex_unlock(&winLock);
+	} else {
+		/* ゲームを動かしていないときは受け取るだけ（GL は使っていない） */
+		pthread_mutex_lock(&winLock);
+		if (window) {
+			ANativeWindow_release(window);
+		}
+		window = pendingWindow;
+		pendingWindow = NULL;
+		atomic_store(&windowPending, false);
+		pthread_mutex_unlock(&winLock);
 	}
 }
 #endif

@@ -51,4 +51,11 @@
     <string name="set_more">その他</string>
     <string name="set_ff_speed">早送りの速さ: %1$d倍（押すと切り替え）</string>
     <string name="set_pad_opacity">タッチパッドの濃さ: %1$d%%（押すと切り替え）</string>
+    <string name="set_power_save">省電力モード（画面の更新を半分にして電池を節約）</string>
+    <string name="set_filter">画質: %1$s（押すと切り替え）</string>
+    <string-array name="filter_names">
+        <item>ドット（そのまま拡大）</item>
+        <item>くっきり（おすすめ）</item>
+        <item>なめらか</item>
+    </string-array>
 </resources>

@@ -35,4 +35,7 @@ object NativeLib {
     @JvmStatic external fun getGameTitle(): String
     @JvmStatic external fun getScreenshot(): IntArray?
     @JvmStatic external fun setSurface(surface: Surface?)
+    /** 0 = ドット、1 = くっきり、2 = なめらか */
+    @JvmStatic external fun setFilterMode(mode: Int)
+    @JvmStatic external fun setPowerSave(on: Boolean)
 }

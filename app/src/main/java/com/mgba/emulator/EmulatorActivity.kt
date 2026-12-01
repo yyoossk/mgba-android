@@ -83,6 +83,8 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback {
         }
         store.markPlayed(rom)
         NativeLib.setAudioEnabled(prefs.getBoolean("audio", true))
+        NativeLib.setFilterMode(prefs.getInt("filter", 1))
+        NativeLib.setPowerSave(prefs.getBoolean("powerSave", false))
         pad.isGba = NativeLib.getPlatform() == 0
         updateVideoSize()
 
@@ -356,9 +358,10 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback {
             getString(R.string.set_audio),
             getString(R.string.set_show_pad),
             getString(R.string.set_integer_scale),
+            getString(R.string.set_power_save),
         )
-        val keys = arrayOf("audio", "showPad", "integerScale")
-        val defaults = booleanArrayOf(true, true, false)
+        val keys = arrayOf("audio", "showPad", "integerScale", "powerSave")
+        val defaults = booleanArrayOf(true, true, false, false)
         val checked = BooleanArray(keys.size) { prefs.getBoolean(keys[it], defaults[it]) }
         showDialog(AlertDialog.Builder(this)
             .setTitle(R.string.menu_settings)
@@ -368,6 +371,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 keys.forEachIndexed { i, k -> e.putBoolean(k, checked[i]) }
                 e.apply()
                 NativeLib.setAudioEnabled(checked[0])
+                NativeLib.setPowerSave(checked[3])
                 applyPadSettings()
                 relayout()
             }
@@ -377,9 +381,11 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private fun showMoreSettings() {
         val speeds = arrayOf(2, 3, 4, 6, 8)
         val opac = arrayOf(60, 100, 140, 200)
+        val filters = resources.getStringArray(R.array.filter_names)
         val items = arrayOf(
             getString(R.string.set_ff_speed, prefs.getInt("ffSpeed", 3)),
             getString(R.string.set_pad_opacity, prefs.getInt("padOpacity", 140) * 100 / 255),
+            getString(R.string.set_filter, filters[prefs.getInt("filter", 1).coerceIn(0, 2)]),
         )
         showDialog(AlertDialog.Builder(this)
             .setTitle(R.string.set_more)
@@ -390,6 +396,11 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback {
                     prefs.edit().putInt("ffSpeed", next).apply()
                     if (fastForward) NativeLib.setFastForward(next)
                     Toast.makeText(this, getString(R.string.set_ff_speed, next), Toast.LENGTH_SHORT).show()
+                } else if (which == 2) {
+                    val next = (prefs.getInt("filter", 1) + 1) % 3
+                    prefs.edit().putInt("filter", next).apply()
+                    NativeLib.setFilterMode(next)
+                    Toast.makeText(this, getString(R.string.set_filter, filters[next]), Toast.LENGTH_SHORT).show()
                 } else {
                     val cur = opac.indexOf(prefs.getInt("padOpacity", 140)).coerceAtLeast(0)
                     val next = opac[(cur + 1) % opac.size]
