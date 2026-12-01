@@ -11,6 +11,7 @@ endif()
 set(LIBMGBA_ONLY ON)
 set(M_CORE_GBA ON)
 set(M_CORE_GB ON)
+set(USE_LZMA ON) # 7z の ROM を読めるようにする（mGBA 同梱の LZMA SDK を使う）
 # 最適化：リンク時最適化（LTO）と、使わない関数の削除
 set(CMAKE_C_FLAGS_RELEASE "-O3 -DNDEBUG -flto=thin -ffunction-sections -fdata-sections")
 set(CMAKE_INTERPROCEDURAL_OPTIMIZATION OFF)
@@ -18,7 +19,12 @@ set(CMAKE_INTERPROCEDURAL_OPTIMIZATION OFF)
 add_subdirectory(${MGBA_DIR} ${CMAKE_CURRENT_BINARY_DIR}/mgba EXCLUDE_FROM_ALL)
 
 add_library(mgbadroid SHARED mgba_jni.c)
-target_compile_definitions(mgbadroid PRIVATE M_CORE_GBA M_CORE_GB)
+# mGBA 本体と同じ定義でコンパイルする（構造体の中身が定義によって変わるため、違うと壊れる）
+get_target_property(MGBA_DEFS mgba COMPILE_DEFINITIONS)
+get_directory_property(MGBA_DIR_DEFS DIRECTORY ${MGBA_DIR} COMPILE_DEFINITIONS)
+list(APPEND MGBA_DEFS ${MGBA_DIR_DEFS})
+target_compile_definitions(mgbadroid PRIVATE ${MGBA_DEFS})
+message(STATUS "mGBA の定義: ${MGBA_DEFS}")
 target_compile_options(mgbadroid PRIVATE -Wall)
 target_link_options(mgbadroid PRIVATE -flto=thin -O3 -Wl,--gc-sections)
 target_link_libraries(mgbadroid mgba android log aaudio m)

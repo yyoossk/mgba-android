@@ -1,12 +1,17 @@
 /*
  * mGBA for Android - ネイティブ部
  * mGBA 本体（external/mgba）を使って GBA / GB / GBC を動かす。
- *   映像 : ANativeWindow に直接書き込み（拡大は Android の合成に任せる）
- *   音声 : AAudio（48kHz ステレオ）
- *   進行 : 専用スレッドで 1 フレームずつ実行し、実時間に合わせて待つ
+ *   映像 : OpenGL ES 2（ドット・くっきり・なめらか、前フレーム合成、液晶の色の再現）
+ *   音声 : AAudio（48kHz ステレオ、低遅延）
+ *   進行 : 専用スレッドで 1 フレームずつ実行し、音の再生量に合わせて進める
+ *   その他: セーブ種類・時計の指定、チート、巻き戻し、ランアヘッド、センサー類、メモリ検索
  */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 #include <jni.h>
 #include <pthread.h>
+#include <sched.h>
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -16,6 +21,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <dlfcn.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
 
@@ -26,27 +32,61 @@
 #include <aaudio/AAudio.h>
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
-#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "mGBA", __VA_ARGS__)
-#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "mGBA", __VA_ARGS__)
+#define LOGI_RAW(...) __android_log_print(ANDROID_LOG_INFO, "mGBA", __VA_ARGS__)
 #else
-#define LOGI(...) (fprintf(stderr, __VA_ARGS__), fputc('\n', stderr))
-#define LOGE(...) (fprintf(stderr, __VA_ARGS__), fputc('\n', stderr))
+#define LOGI_RAW(...) (fprintf(stderr, __VA_ARGS__), fputc('\n', stderr))
 #endif
 
 #include <mgba/core/core.h>
 #include <mgba/core/config.h>
 #include <mgba/core/blip_buf.h>
+#include <mgba/core/cheats.h>
 #include <mgba/core/log.h>
+#include <mgba/core/rewind.h>
 #include <mgba/core/serialize.h>
+#include <mgba/gba/interface.h>
+#include <mgba/internal/gba/gba.h>
+#include <mgba/internal/gba/overrides.h>
+#include <mgba/internal/gba/savedata.h>
+#include <mgba/internal/gba/cart/gpio.h>
+#include <mgba/internal/gb/gb.h>
+#include <mgba/internal/gb/overrides.h>
+#include <mgba-util/patch.h>
 #include <mgba-util/vfs.h>
 
 #define SAMPLE_RATE 48000
 #define MAX_W 256
 #define MAX_H 224
 #define RING_FRAMES 8192 /* ステレオ 1 組 = 1 フレーム */
-#define AUDIO_SYNC_FRAMES 2400 /* 音がこれだけたまっていたら次のフレームを待つ（約 50ms） */
-#define AUDIO_PREFILL_FRAMES 1600 /* 音が途切れたら、これだけたまるまで無音で待ってから鳴らす */
 #define AUDIO_MAX_FRAMES 6000 /* これ以上たまったら古い分を捨てる（遅延防止） */
+
+/* ---------- ログ（アプリ内で見られるよう最近の分を残す） ---------- */
+#define LOG_LINES 300
+static char logLines[LOG_LINES][200];
+static unsigned logHead = 0, logCount = 0;
+static pthread_mutex_t logLock = PTHREAD_MUTEX_INITIALIZER;
+
+static void addLog(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+static void addLog(const char* fmt, ...) {
+	char buf[200];
+	va_list ap;
+	va_start(ap, fmt);
+	vsnprintf(buf, sizeof(buf), fmt, ap);
+	va_end(ap);
+	LOGI_RAW("%s", buf);
+	time_t t = time(NULL);
+	struct tm tmv;
+	localtime_r(&t, &tmv);
+	pthread_mutex_lock(&logLock);
+	snprintf(logLines[logHead], sizeof(logLines[0]), "%02d:%02d:%02d %s", tmv.tm_hour, tmv.tm_min, tmv.tm_sec, buf);
+	logHead = (logHead + 1) % LOG_LINES;
+	if (logCount < LOG_LINES) {
+		++logCount;
+	}
+	pthread_mutex_unlock(&logLock);
+}
+#define LOGI(...) addLog(__VA_ARGS__)
+#define LOGE(...) addLog(__VA_ARGS__)
 
 /* ---------- 状態 ---------- */
 static struct mCore* core = NULL;
@@ -72,15 +112,30 @@ static ANativeWindow* window = NULL;        /* 今使っている画面 */
 static ANativeWindow* pendingWindow = NULL; /* 差し替え待ちの画面 */
 #endif
 static atomic_bool windowPending = false;
-static atomic_int filterMode = 1;  /* 0 = ドット、1 = くっきり、2 = なめらか */
+static atomic_int filterMode = 1;     /* 0 = ドット、1 = くっきり、2 = なめらか */
+static atomic_int colorMode = 0;      /* 0 = そのまま、1 = 液晶の色を再現 */
+static atomic_bool frameBlend = false; /* 前のフレームと混ぜる（点滅表現のチラつき防止） */
 static atomic_bool powerSave = false; /* 省電力：画面の更新を半分にする */
+
+/* ゲームごとの設定（loadGame で受け取る） */
+static int userSaveType = SAVEDATA_AUTODETECT;
+static int userHardware = 0;          /* 追加する周辺機器（HW_*） */
+static int userRtcMode = 0;           /* 0 = 自動、1 = 時計を強制的に有効 */
+static int64_t userRtcOffsetMs = 0;
+static int runAhead = 0;              /* 0〜2 フレーム */
+static bool rewindEnabled = false;
+static atomic_bool rewinding = false;
+static int audioSyncFrames = 2400;    /* 音がこれだけたまっていたら次のフレームを待つ */
+static int audioPrefillFrames = 1600; /* 途切れたら、これだけたまるまで無音で待つ */
+static bool preferBigCores = true;
 
 /* ---------- 音声リングバッファ（1 生産者 / 1 消費者） ---------- */
 static int16_t ring[RING_FRAMES * 2];
 static atomic_uint ringRead = 0, ringWrite = 0;
 static atomic_bool audioBuffering = true; /* 途切れたあと、たまるのを待っている */
-static atomic_bool audioReady = false; /* 音声出力が動いている */
-static atomic_uint clearCount = 0; /* 一時停止の解除・ステートロードなどで音を捨てた回数 */
+static atomic_bool audioReady = false;    /* 音声出力が動いている */
+static atomic_uint clearCount = 0;        /* 一時停止の解除・ステートロードなどで音を捨てた回数 */
+static atomic_uint underruns = 0;
 
 static unsigned ringAvail(void) {
 	return atomic_load(&ringWrite) - atomic_load(&ringRead);
@@ -123,82 +178,115 @@ static void ringClear(void) {
 	atomic_fetch_add(&clearCount, 1);
 }
 
-/* ---------- AAudio ---------- */
-#ifdef __ANDROID__
-static AAudioStream* audioStream = NULL;
-
-static aaudio_data_callback_result_t audioCallback(AAudioStream* stream, void* user, void* data, int32_t numFrames) {
-	(void) stream;
-	(void) user;
-	int16_t* out = data;
+/* 音声出力のコールバックの中身（テストからも使う） */
+static void audioFill(int16_t* out, unsigned numFrames) {
 	unsigned got = 0;
-	if (atomic_load(&audioOn) && !atomic_load(&paused) && !atomic_load(&fastForward)) {
+	if (atomic_load(&audioOn) && !atomic_load(&paused) && !atomic_load(&fastForward) && !atomic_load(&rewinding)) {
 		if (atomic_load(&audioBuffering)) {
 			/* 途切れた直後は少したまるまで待つ（ブツ切れの連続を防ぐ） */
-			if (ringAvail() >= AUDIO_PREFILL_FRAMES) {
+			if (ringAvail() >= (unsigned) audioPrefillFrames) {
 				atomic_store(&audioBuffering, false);
 			}
 		}
 		if (!atomic_load(&audioBuffering)) {
-			got = ringPop(out, (unsigned) numFrames);
-			if (got < (unsigned) numFrames) {
+			got = ringPop(out, numFrames);
+			if (got < numFrames) {
 				atomic_store(&audioBuffering, true);
+				atomic_fetch_add(&underruns, 1);
 			}
 		}
 	}
-	if (got < (unsigned) numFrames) {
+	if (got < numFrames) {
 		memset(out + got * 2, 0, (numFrames - got) * 2 * sizeof(int16_t));
 	}
+}
+
+/* ---------- AAudio ---------- */
+#ifdef __ANDROID__
+static AAudioStream* audioStream = NULL;
+static pthread_mutex_t audioLock = PTHREAD_MUTEX_INITIALIZER;
+static int audioBurst = 0;
+
+static aaudio_data_callback_result_t audioCallback(AAudioStream* stream, void* user, void* data, int32_t numFrames) {
+	(void) stream;
+	(void) user;
+	audioFill(data, (unsigned) numFrames);
 	return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 
 static void audioErrorCallback(AAudioStream* stream, void* user, aaudio_result_t error);
 
-static void audioOpen(void) {
+static AAudioStream* audioTryOpen(aaudio_sharing_mode_t sharing) {
 	AAudioStreamBuilder* builder;
 	if (AAudio_createStreamBuilder(&builder) != AAUDIO_OK) {
-		LOGE("AAudio builder failed");
-		return;
+		return NULL;
 	}
 	AAudioStreamBuilder_setFormat(builder, AAUDIO_FORMAT_PCM_I16);
 	AAudioStreamBuilder_setChannelCount(builder, 2);
 	AAudioStreamBuilder_setSampleRate(builder, SAMPLE_RATE);
 	AAudioStreamBuilder_setPerformanceMode(builder, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
-	AAudioStreamBuilder_setSharingMode(builder, AAUDIO_SHARING_MODE_SHARED);
+	AAudioStreamBuilder_setSharingMode(builder, sharing);
 	AAudioStreamBuilder_setDataCallback(builder, audioCallback, NULL);
 	AAudioStreamBuilder_setErrorCallback(builder, audioErrorCallback, NULL);
-	if (AAudioStreamBuilder_openStream(builder, &audioStream) != AAUDIO_OK) {
-		LOGE("AAudio open failed");
-		audioStream = NULL;
-	} else {
-		AAudioStream_requestStart(audioStream);
-		atomic_store(&audioReady, true);
+	AAudioStream* s = NULL;
+	if (AAudioStreamBuilder_openStream(builder, &s) != AAUDIO_OK) {
+		s = NULL;
 	}
 	AAudioStreamBuilder_delete(builder);
+	return s;
+}
+
+static void audioOpen(void) {
+	pthread_mutex_lock(&audioLock);
+	/* 低遅延の「独占モード」を先に試し、だめなら共有モード */
+	audioStream = audioTryOpen(AAUDIO_SHARING_MODE_EXCLUSIVE);
+	bool exclusive = audioStream != NULL;
+	if (!audioStream) {
+		audioStream = audioTryOpen(AAUDIO_SHARING_MODE_SHARED);
+	}
+	if (!audioStream) {
+		LOGE("音声出力を開けませんでした");
+		pthread_mutex_unlock(&audioLock);
+		return;
+	}
+	/* 出力側の内部バッファはバースト 2 回分まで小さくする */
+	audioBurst = AAudioStream_getFramesPerBurst(audioStream);
+	if (audioBurst > 0) {
+		AAudioStream_setBufferSizeInFrames(audioStream, audioBurst * 2);
+	}
+	LOGI("音声出力: %s, %d Hz, バースト %d", exclusive ? "独占" : "共有", AAudioStream_getSampleRate(audioStream), audioBurst);
+	if (!atomic_load(&paused) && atomic_load(&audioOn)) {
+		AAudioStream_requestStart(audioStream);
+	}
+	atomic_store(&audioReady, true);
+	pthread_mutex_unlock(&audioLock);
 }
 
 static void audioClose(void) {
+	pthread_mutex_lock(&audioLock);
 	atomic_store(&audioReady, false);
 	if (audioStream) {
 		AAudioStream_requestStop(audioStream);
 		AAudioStream_close(audioStream);
 		audioStream = NULL;
 	}
+	pthread_mutex_unlock(&audioLock);
 }
 
 /* 一時停止中・音を消しているときは音声出力自体を止める（電池の節約） */
 static void audioUpdateRunning(void) {
-	if (!audioStream) {
-		return;
+	pthread_mutex_lock(&audioLock);
+	if (audioStream) {
+		bool want = !atomic_load(&paused) && atomic_load(&audioOn);
+		aaudio_stream_state_t st = AAudioStream_getState(audioStream);
+		bool isRunning = st == AAUDIO_STREAM_STATE_STARTED || st == AAUDIO_STREAM_STATE_STARTING;
+		if (want && !isRunning) {
+			AAudioStream_requestStart(audioStream);
+		} else if (!want && isRunning) {
+			AAudioStream_requestPause(audioStream);
+		}
 	}
-	bool want = !atomic_load(&paused) && atomic_load(&audioOn);
-	aaudio_stream_state_t st = AAudioStream_getState(audioStream);
-	bool isRunning = st == AAUDIO_STREAM_STATE_STARTED || st == AAUDIO_STREAM_STATE_STARTING;
-	if (want && !isRunning) {
-		AAudioStream_requestStart(audioStream);
-	} else if (!want && isRunning) {
-		AAudioStream_requestPause(audioStream);
-	}
+	pthread_mutex_unlock(&audioLock);
 }
 
 static void* audioRestart(void* arg) {
@@ -219,23 +307,64 @@ static void audioErrorCallback(AAudioStream* stream, void* user, aaudio_result_t
 		}
 	}
 }
+
+static int audioLatencyMs(void) {
+	int frames = (int) ringAvail();
+	pthread_mutex_lock(&audioLock);
+	if (audioStream) {
+		frames += AAudioStream_getBufferSizeInFrames(audioStream);
+	}
+	pthread_mutex_unlock(&audioLock);
+	return frames * 1000 / SAMPLE_RATE;
+}
 #else
 static void audioOpen(void) {}
 static void audioClose(void) {}
 static void audioUpdateRunning(void) {}
+static int audioLatencyMs(void) {
+	return (int) ringAvail() * 1000 / SAMPLE_RATE;
+}
 #endif
 
-/* ---------- ログ ---------- */
-static void logCallback(struct mLogger* logger, int category, enum mLogLevel level, const char* format, va_list args) {
-	(void) logger;
-	if (!(level & (mLOG_FATAL | mLOG_ERROR | mLOG_WARN))) {
+/* ---------- mGBA のログ ---------- */
+static void logCallback(struct mLogger* l, int category, enum mLogLevel level, const char* format, va_list args) {
+	(void) l;
+	if (!(level & (mLOG_FATAL | mLOG_ERROR | mLOG_WARN | mLOG_INFO))) {
 		return;
 	}
-	char buf[512];
+	char buf[180];
 	vsnprintf(buf, sizeof(buf), format, args);
-	LOGI("[%s] %s", mLogCategoryName(category), buf);
+	addLog("[%s] %s", mLogCategoryName(category), buf);
 }
 static struct mLogger logger = { .log = logCallback, .filter = NULL };
+
+/* ---------- 周辺機器（スマホのセンサーで代わりをする） ---------- */
+static atomic_int sensorTiltX = 0, sensorTiltY = 0, sensorGyroZ = 0;
+static atomic_int sensorLight = 0xE8; /* 0（明るい）〜 255（暗い） ※mGBA の太陽センサーは値が小さいほど明るい */
+static atomic_int rumbleOn = 0;
+static atomic_uint rumbleCount = 0;
+
+static void rumbleSet(struct mRumble* r, int enable) {
+	(void) r;
+	atomic_store(&rumbleOn, enable ? 1 : 0);
+	if (enable) {
+		atomic_fetch_add(&rumbleCount, 1);
+	}
+}
+static struct mRumble rumble = { .setRumble = rumbleSet };
+
+static void rotSample(struct mRotationSource* s) { (void) s; }
+static int32_t rotTiltX(struct mRotationSource* s) { (void) s; return atomic_load(&sensorTiltX); }
+static int32_t rotTiltY(struct mRotationSource* s) { (void) s; return atomic_load(&sensorTiltY); }
+static int32_t rotGyroZ(struct mRotationSource* s) { (void) s; return atomic_load(&sensorGyroZ); }
+static struct mRotationSource rotation = { .sample = rotSample, .readTiltX = rotTiltX, .readTiltY = rotTiltY, .readGyroZ = rotGyroZ };
+
+static void lumSample(struct GBALuminanceSource* s) { (void) s; }
+static uint8_t lumRead(struct GBALuminanceSource* s) { (void) s; return (uint8_t) atomic_load(&sensorLight); }
+static struct GBALuminanceSource luminance = { .sample = lumSample, .readLuminance = lumRead };
+
+static struct GBASIOBattlechipGate battlechip;
+static bool battlechipAttached = false;
 
 /* ---------- 映像（OpenGL ES 2） ---------- */
 #ifdef __ANDROID__
@@ -245,8 +374,9 @@ static EGLDisplay eglDpy = EGL_NO_DISPLAY;
 static EGLConfig eglCfg;
 static EGLContext eglCtx = EGL_NO_CONTEXT;
 static EGLSurface eglSurf = EGL_NO_SURFACE;
-static GLuint glProg = 0, glTex = 0, glVbo = 0;
-static GLint locPos, locUv, locTex, locTexSize, locScale, locSharp, locMaxUv;
+static GLuint glProg = 0, glTex[2] = { 0, 0 }, glVbo = 0;
+static int glCur = 0; /* 今のフレームのテクスチャ（もう一方は前のフレーム） */
+static GLint locPos, locUv, locTex, locPrev, locTexSize, locScale, locSharp, locMaxUv, locBlend, locColor;
 static int glFilter = -1;
 
 static const char* VERT_SRC =
@@ -255,7 +385,11 @@ static const char* VERT_SRC =
 	"varying vec2 vUv;\n"
 	"void main() { vUv = aUv; gl_Position = vec4(aPos, 0.0, 1.0); }\n";
 
-/* くっきり（sharp bilinear）：整数倍まではドットのまま拡大し、端数の部分だけなめらかにつなぐ */
+/*
+ * くっきり（sharp bilinear）：整数倍まではドットのまま拡大し、端数の部分だけなめらかにつなぐ
+ * 前フレーム合成：点滅で半透明を表すゲームのチラつきを抑える
+ * 液晶の色：GBA / GBC の画面の色味（暗め・淡め）を再現する
+ */
 static const char* FRAG_SRC =
 	"#ifdef GL_FRAGMENT_PRECISION_HIGH\n"
 	"precision highp float;\n"
@@ -263,9 +397,12 @@ static const char* FRAG_SRC =
 	"precision mediump float;\n"
 	"#endif\n"
 	"uniform sampler2D uTex;\n"
+	"uniform sampler2D uPrev;\n"
 	"uniform vec2 uTexSize;\n"
 	"uniform vec2 uScale;\n"
 	"uniform float uSharp;\n"
+	"uniform float uBlend;\n"
+	"uniform float uColor;\n"
 	"uniform vec2 uMaxUv;\n"
 	"varying vec2 vUv;\n"
 	"void main() {\n"
@@ -279,7 +416,18 @@ static const char* FRAG_SRC =
 	"    uv = (base + f) / uTexSize;\n"
 	"  }\n"
 	"  uv = clamp(uv, 0.5 / uTexSize, uMaxUv);\n"
-	"  gl_FragColor = vec4(texture2D(uTex, uv).rgb, 1.0);\n"
+	"  vec3 c = texture2D(uTex, uv).rgb;\n"
+	"  if (uBlend > 0.5) c = mix(c, texture2D(uPrev, uv).rgb, 0.5);\n"
+	"  if (uColor > 1.5) {\n"
+	"    vec3 l = pow(c, vec3(2.2));\n"
+	"    l = mat3(0.80, 0.135, 0.195, 0.275, 0.64, 0.155, -0.075, 0.225, 0.65) * l;\n"
+	"    c = pow(clamp(l * 0.95, 0.0, 1.0), vec3(1.0 / 2.2));\n"
+	"  } else if (uColor > 0.5) {\n"
+	"    vec3 l = pow(c, vec3(2.7));\n"
+	"    l = mat3(0.82, 0.125, 0.195, 0.24, 0.665, 0.075, -0.06, 0.21, 0.73) * l;\n"
+	"    c = pow(clamp(l * 0.94, 0.0, 1.0), vec3(1.0 / 2.2));\n"
+	"  }\n"
+	"  gl_FragColor = vec4(c, 1.0);\n"
 	"}\n";
 
 static GLuint compileShader(GLenum type, const char* src) {
@@ -291,7 +439,7 @@ static GLuint compileShader(GLenum type, const char* src) {
 	if (!ok) {
 		char log[512];
 		glGetShaderInfoLog(sh, sizeof(log), NULL, log);
-		LOGE("shader: %s", log);
+		LOGE("シェーダーのエラー: %s", log);
 	}
 	return sh;
 }
@@ -314,18 +462,23 @@ static bool glCreateObjects(void) {
 	locPos = glGetAttribLocation(glProg, "aPos");
 	locUv = glGetAttribLocation(glProg, "aUv");
 	locTex = glGetUniformLocation(glProg, "uTex");
+	locPrev = glGetUniformLocation(glProg, "uPrev");
 	locTexSize = glGetUniformLocation(glProg, "uTexSize");
 	locScale = glGetUniformLocation(glProg, "uScale");
 	locSharp = glGetUniformLocation(glProg, "uSharp");
 	locMaxUv = glGetUniformLocation(glProg, "uMaxUv");
+	locBlend = glGetUniformLocation(glProg, "uBlend");
+	locColor = glGetUniformLocation(glProg, "uColor");
 
-	glGenTextures(1, &glTex);
-	glBindTexture(GL_TEXTURE_2D, glTex);
+	glGenTextures(2, glTex);
 	void* black = calloc(TEX_W * TEX_H, 4);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, TEX_W, TEX_H, 0, GL_RGBA, GL_UNSIGNED_BYTE, black);
+	for (int i = 0; i < 2; ++i) {
+		glBindTexture(GL_TEXTURE_2D, glTex[i]);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, TEX_W, TEX_H, 0, GL_RGBA, GL_UNSIGNED_BYTE, black);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	}
 	free(black);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 	glFilter = -1;
 
 	glGenBuffers(1, &glVbo);
@@ -352,9 +505,28 @@ static void glShutdown(void) {
 		eglDestroyContext(eglDpy, eglCtx); /* テクスチャなども一緒に消える */
 		eglCtx = EGL_NO_CONTEXT;
 	}
-	glProg = glTex = glVbo = 0;
+	glProg = glVbo = 0;
+	glTex[0] = glTex[1] = 0;
 	eglTerminate(eglDpy);
 	eglDpy = EGL_NO_DISPLAY;
+}
+
+/* 画面に「約 59.73fps のゲーム」と伝える（可変リフレッシュレートの端末で滑らかになる。Android 11 以降） */
+static void setWindowFrameRate(ANativeWindow* win) {
+	typedef int32_t (*SetFrameRateFn)(ANativeWindow*, float, int8_t);
+	static SetFrameRateFn fn = NULL;
+	static bool looked = false;
+	if (!looked) {
+		looked = true;
+		void* lib = dlopen("libandroid.so", RTLD_NOW);
+		if (lib) {
+			fn = (SetFrameRateFn) dlsym(lib, "ANativeWindow_setFrameRate");
+		}
+	}
+	if (fn && core) {
+		float fps = (float) core->frequency(core) / (float) core->frameCycles(core);
+		fn(win, fps, 1 /* FIXED_SOURCE */);
+	}
 }
 
 static bool glAttach(ANativeWindow* win) {
@@ -397,13 +569,15 @@ static bool glAttach(ANativeWindow* win) {
 		return false;
 	}
 	eglSwapInterval(eglDpy, 0); /* 画面の更新待ちで止まらない（速さは音に合わせて決める） */
+	setWindowFrameRate(win);
 	if (!glProg && !glCreateObjects()) {
 		return false;
 	}
 	return true;
 }
 
-static void presentFrame(void) {
+/* newFrame = true なら新しいフレームを送る（false は同じ絵の描き直し） */
+static void presentFrameEx(bool newFrame) {
 	if (eglSurf == EGL_NO_SURFACE || !videoBuffer) {
 		return;
 	}
@@ -415,16 +589,23 @@ static void presentFrame(void) {
 	}
 	glViewport(0, 0, sw, sh);
 	glUseProgram(glProg);
-	glActiveTexture(GL_TEXTURE0);
-	glBindTexture(GL_TEXTURE_2D, glTex);
 
 	int mode = atomic_load(&filterMode);
-	if (mode != glFilter) {
-		GLint f = mode == 0 ? GL_NEAREST : GL_LINEAR;
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, f);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, f);
-		glFilter = mode;
+	if (newFrame) {
+		glCur ^= 1;
 	}
+	for (int i = 0; i < 2; ++i) {
+		glActiveTexture(GL_TEXTURE0 + i);
+		glBindTexture(GL_TEXTURE_2D, glTex[i == 0 ? glCur : glCur ^ 1]);
+		if (mode != glFilter) {
+			GLint f = mode == 0 ? GL_NEAREST : GL_LINEAR;
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, f);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, f);
+		}
+	}
+	glFilter = mode;
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, glTex[glCur]);
 	glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
 	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, MAX_W, (GLsizei) vidH, GL_RGBA, GL_UNSIGNED_BYTE, videoBuffer);
 
@@ -446,13 +627,25 @@ static void presentFrame(void) {
 	float sx = (float) (sw / (int) vidW);
 	float sy = (float) (sh / (int) vidH);
 	glUniform1i(locTex, 0);
+	glUniform1i(locPrev, 1);
 	glUniform2f(locTexSize, (float) TEX_W, (float) TEX_H);
 	glUniform2f(locScale, sx < 1.f ? 1.f : sx, sy < 1.f ? 1.f : sy);
 	glUniform1f(locSharp, mode == 1 ? 1.f : 0.f);
+	glUniform1f(locBlend, atomic_load(&frameBlend) ? 1.f : 0.f);
+	int cm = atomic_load(&colorMode);
+	float colorKind = 0.f;
+	if (cm) {
+		colorKind = (core && core->platform(core) == mPLATFORM_GBA) ? 1.f : 2.f;
+	}
+	glUniform1f(locColor, colorKind);
 	glUniform2f(locMaxUv, ((float) vidW - 0.5f) / TEX_W, ((float) vidH - 0.5f) / TEX_H);
 
 	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 	eglSwapBuffers(eglDpy, eglSurf);
+}
+
+static void presentFrame(void) {
+	presentFrameEx(true);
 }
 
 /* 画面の差し替えを受け取る（エミュレーションのスレッドで呼ぶ） */
@@ -468,7 +661,7 @@ static void applyPendingWindow(void) {
 	window = pendingWindow;
 	pendingWindow = NULL;
 	if (window && glAttach(window)) {
-		presentFrame(); /* 一時停止中でも最後の画面を出す */
+		presentFrameEx(false); /* 一時停止中でも最後の画面を出す */
 	}
 	atomic_store(&windowPending, false);
 	pthread_cond_broadcast(&winCond);
@@ -485,18 +678,107 @@ static void glThreadStart(void) {
 }
 #else
 static void presentFrame(void) {}
+static void presentFrameEx(bool newFrame) { (void) newFrame; }
 static void applyPendingWindow(void) {}
 static void glThreadStart(void) {}
 static void glShutdown(void) {}
 #endif
 
+/* ---------- CPU の性能を保つ ---------- */
+#ifdef __ANDROID__
+typedef struct APerformanceHintManager APerformanceHintManager;
+typedef struct APerformanceHintSession APerformanceHintSession;
+static APerformanceHintSession* hintSession = NULL;
+static int (*hintReport)(APerformanceHintSession*, int64_t) = NULL;
+static void (*hintClose)(APerformanceHintSession*) = NULL;
+
+/* Android 13 以降：1 フレームの目標時間を伝えて、CPU の速さを落とされにくくする */
+static void perfHintStart(int64_t targetNs) {
+	void* lib = dlopen("libandroid.so", RTLD_NOW);
+	if (!lib) {
+		return;
+	}
+	APerformanceHintManager* (*getManager)(void) = (APerformanceHintManager* (*)(void)) dlsym(lib, "APerformanceHint_getManager");
+	APerformanceHintSession* (*create)(APerformanceHintManager*, const int32_t*, size_t, int64_t) =
+		(APerformanceHintSession* (*)(APerformanceHintManager*, const int32_t*, size_t, int64_t)) dlsym(lib, "APerformanceHint_createSession");
+	hintReport = (int (*)(APerformanceHintSession*, int64_t)) dlsym(lib, "APerformanceHint_reportActualWorkDuration");
+	hintClose = (void (*)(APerformanceHintSession*)) dlsym(lib, "APerformanceHint_closeSession");
+	if (!getManager || !create || !hintReport) {
+		return;
+	}
+	APerformanceHintManager* mgr = getManager();
+	if (!mgr) {
+		return;
+	}
+	int32_t tid = (int32_t) syscall(SYS_gettid);
+	hintSession = create(mgr, &tid, 1, targetNs);
+	if (hintSession) {
+		LOGI("Performance Hint を使います");
+	}
+}
+
+static void perfHintReport(int64_t ns) {
+	if (hintSession && hintReport) {
+		hintReport(hintSession, ns);
+	}
+}
+
+static void perfHintStop(void) {
+	if (hintSession && hintClose) {
+		hintClose(hintSession);
+	}
+	hintSession = NULL;
+}
+#else
+static void perfHintStart(int64_t targetNs) { (void) targetNs; }
+static void perfHintReport(int64_t ns) { (void) ns; }
+static void perfHintStop(void) {}
+#endif
+
+/* 高性能な CPU コアだけで動かす（最大周波数がいちばん高いグループ） */
+static void pinToBigCores(void) {
+	long maxFreq[32];
+	long best = 0;
+	int n = 0;
+	for (int i = 0; i < 32; ++i) {
+		char path[96];
+		snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", i);
+		FILE* f = fopen(path, "r");
+		maxFreq[i] = 0;
+		if (!f) {
+			continue;
+		}
+		if (fscanf(f, "%ld", &maxFreq[i]) != 1) {
+			maxFreq[i] = 0;
+		}
+		fclose(f);
+		if (maxFreq[i] > best) {
+			best = maxFreq[i];
+		}
+		n = i + 1;
+	}
+	if (best <= 0) {
+		return;
+	}
+	cpu_set_t set;
+	CPU_ZERO(&set);
+	int count = 0;
+	for (int i = 0; i < n; ++i) {
+		/* 最大の 7 割以上のコア（大コア＋プライムコア）を使う */
+		if (maxFreq[i] >= best * 7 / 10) {
+			CPU_SET(i, &set);
+			++count;
+		}
+	}
+	if (count > 0 && sched_setaffinity(0, sizeof(set), &set) == 0) {
+		LOGI("高性能コア %d 個で動かします", count);
+	}
+}
+
 /* ---------- 1 フレーム実行 ---------- */
 static int16_t audioScratch[0x4000 * 2];
 
-static void runOneFrame(bool keepAudio) {
-	core->setKeys(core, atomic_load(&keys));
-	core->runFrame(core);
-
+static void drainAudio(bool keep) {
 	blip_t* left = core->getAudioChannel(core, 0);
 	blip_t* right = core->getAudioChannel(core, 1);
 	int avail = blip_samples_avail(left);
@@ -504,7 +786,7 @@ static void runOneFrame(bool keepAudio) {
 		int n = avail > 0x4000 ? 0x4000 : avail;
 		int got = blip_read_samples(left, audioScratch, n, true);
 		blip_read_samples(right, audioScratch + 1, n, true);
-		if (keepAudio && got > 0) {
+		if (keep && got > 0) {
 			ringPush(audioScratch, (unsigned) got);
 		}
 		avail -= n;
@@ -512,10 +794,44 @@ static void runOneFrame(bool keepAudio) {
 			break;
 		}
 	}
+}
+
+/* メモリの値を固定する（メモリ検索の「固定」） */
+#define MAX_FREEZE 64
+struct Freeze {
+	uint32_t address;
+	uint32_t value;
+	int size;
+};
+static struct Freeze freezes[MAX_FREEZE];
+static int freezeCount = 0;
+
+static void applyFreezes(void) {
+	for (int i = 0; i < freezeCount; ++i) {
+		struct Freeze* f = &freezes[i];
+		switch (f->size) {
+		case 1:
+			core->busWrite8(core, f->address, (uint8_t) f->value);
+			break;
+		case 2:
+			core->busWrite16(core, f->address, (uint16_t) f->value);
+			break;
+		default:
+			core->busWrite32(core, f->address, f->value);
+			break;
+		}
+	}
+}
+
+static void runOneFrame(bool keepAudio) {
+	core->setKeys(core, atomic_load(&keys));
+	applyFreezes();
+	core->runFrame(core);
+	drainAudio(keepAudio);
 	/* たまりすぎたら古い音を捨てて遅延を抑える（ふだんは起きない） */
 	unsigned queued = ringAvail();
 	if (queued > AUDIO_MAX_FRAMES) {
-		atomic_fetch_add(&ringRead, queued - AUDIO_SYNC_FRAMES);
+		atomic_fetch_add(&ringRead, queued - (unsigned) audioSyncFrames);
 	}
 
 	unsigned w, h;
@@ -524,6 +840,37 @@ static void runOneFrame(bool keepAudio) {
 		vidW = w;
 		vidH = h;
 	}
+}
+
+/*
+ * ランアヘッド：本当のフレームを進めたあと、状態を保存して数フレーム先まで計算し、
+ * その先の絵を見せてから元に戻す。ボタンを押してから画面が変わるまでが数フレーム短くなる。
+ */
+static void* runAheadState = NULL;
+static size_t runAheadSize = 0;
+
+static void runFrameWithRunAhead(bool keepAudio) {
+	runOneFrame(keepAudio);
+	if (runAhead <= 0) {
+		return;
+	}
+	size_t size = core->stateSize(core);
+	if (size != runAheadSize) {
+		free(runAheadState);
+		runAheadState = malloc(size);
+		runAheadSize = runAheadState ? size : 0;
+	}
+	if (!runAheadState || !core->saveState(core, runAheadState)) {
+		return;
+	}
+	int savedRumble = atomic_load(&rumbleOn);
+	for (int i = 0; i < runAhead; ++i) {
+		core->setKeys(core, atomic_load(&keys));
+		core->runFrame(core);
+		drainAudio(false); /* 先読みの分の音は使わない */
+	}
+	core->loadState(core, runAheadState);
+	atomic_store(&rumbleOn, savedRumble);
 }
 
 static int64_t nowNs(void) {
@@ -574,10 +921,10 @@ static void updateAutoFrameskip(void) {
 	unsigned queued = ringAvail();
 	int floorSkip = atomic_load(&powerSave) ? 1 : 0;
 	int want = autoSkip < floorSkip ? floorSkip : autoSkip;
-	bool behind = queued < 1200 || atomic_load(&audioBuffering); /* 音が途切れた＝追いついていない */
+	bool behind = queued < (unsigned) (audioSyncFrames / 2) || atomic_load(&audioBuffering); /* 音が途切れた＝追いついていない */
 	if (behind && autoSkip < 2) {
 		want = autoSkip + 1;
-	} else if (!behind && queued > 2000 && autoSkip > floorSkip) {
+	} else if (!behind && queued > (unsigned) (audioSyncFrames * 5 / 6) && autoSkip > floorSkip) {
 		want = autoSkip - 1;
 	}
 	if (want != autoSkip) {
@@ -588,13 +935,33 @@ static void updateAutoFrameskip(void) {
 	}
 }
 
+/* ---------- 巻き戻し ---------- */
+static struct mCoreRewindContext rewindCtx;
+static bool rewindInited = false;
+static unsigned rewindTick = 0;
+static unsigned rewindEntries = 0; /* 戻れる回数（最初の 1 つには戻らない：壊れた状態を読まないため） */
+#define REWIND_CAPACITY 900
+
+/* ---------- 統計（画面の隅に出す） ---------- */
+static atomic_int statFps10 = 0;     /* fps × 10 */
+static atomic_int statEmuUs = 0;     /* 1 フレームの計算時間（マイクロ秒） */
+
+/* ---------- メインループ ---------- */
 static void* emuMain(void* arg) {
 	(void) arg;
 	/* エミュレーションのスレッドを優先させる（画面のカクつき・音の途切れを減らす）。失敗しても続行 */
 	setpriority(PRIO_PROCESS, (id_t) syscall(SYS_gettid), -8);
+	if (preferBigCores) {
+		pinToBigCores();
+	}
 	glThreadStart();
 	int64_t next = nowNs();
 	unsigned shown = 0;
+	int64_t fpsStart = nowNs();
+	int fpsFrames = 0;
+	int64_t periodInit = (int64_t) ((double) core->frameCycles(core) * 1e9 / (double) core->frequency(core));
+	perfHintStart(periodInit);
+
 	while (atomic_load(&running)) {
 		pthread_mutex_lock(&stateLock);
 		while (atomic_load(&paused) && atomic_load(&running)) {
@@ -613,25 +980,51 @@ static void* emuMain(void* arg) {
 			break;
 		}
 
+		int64_t workStart = nowNs();
 		pthread_mutex_lock(&coreLock);
 		int64_t period = (int64_t) ((double) core->frameCycles(core) * 1e9 / (double) core->frequency(core));
 		int ff = atomic_load(&fastForward);
-		if (ff > 1) {
+		bool rw = atomic_load(&rewinding) && rewindInited;
+		if (rw) {
+			/* 巻き戻し：保存しておいた状態に 1 つ戻して 1 フレーム描く（等速で逆再生になる） */
+			if (rewindEntries > 1 && mCoreRewindRestore(&rewindCtx, core)) {
+				--rewindEntries;
+				core->setKeys(core, 0);
+				core->runFrame(core);
+				drainAudio(false);
+			}
+		} else if (ff > 1) {
 			/* 倍速：ff フレーム進めて最後の 1 枚だけ描く */
 			for (int i = 0; i < ff; ++i) {
 				runOneFrame(false);
 			}
 		} else {
-			runOneFrame(atomic_load(&audioOn));
+			runFrameWithRunAhead(atomic_load(&audioOn));
+		}
+		if (rewindInited && !rw && (++rewindTick & 1) == 0) {
+			mCoreRewindAppend(&rewindCtx, core);
+			if (rewindEntries < REWIND_CAPACITY) {
+				++rewindEntries;
+			}
 		}
 		pthread_mutex_unlock(&coreLock);
+		int64_t workNs = nowNs() - workStart;
+		perfHintReport(workNs);
+		atomic_store(&statEmuUs, (int) (workNs / 1000));
 
 		/* フレームスキップ中は描いていないフレームを画面に送らない（電池の節約） */
-		if (autoSkip == 0 || ff > 1 || (shown++ % (unsigned) (autoSkip + 1)) == 0) {
+		if (autoSkip == 0 || ff > 1 || rw || (shown++ % (unsigned) (autoSkip + 1)) == 0) {
 			presentFrame();
+			++fpsFrames;
+		}
+		int64_t now = nowNs();
+		if (now - fpsStart >= 1000000000LL) {
+			atomic_store(&statFps10, (int) (fpsFrames * 10000000000LL / (now - fpsStart)));
+			fpsStart = now;
+			fpsFrames = 0;
 		}
 
-		if (ff <= 1 && atomic_load(&audioOn) && atomic_load(&audioReady)) {
+		if (ff <= 1 && !rw && atomic_load(&audioOn) && atomic_load(&audioReady)) {
 			pthread_mutex_lock(&coreLock);
 			updateAutoFrameskip();
 			pthread_mutex_unlock(&coreLock);
@@ -641,8 +1034,8 @@ static void* emuMain(void* arg) {
 			 * 音の出力が止まっていても固まらないよう、待つのは 3 フレーム分まで。
 			 */
 			int64_t limit = nowNs() + period * 3;
-			while (ringAvail() > AUDIO_SYNC_FRAMES && atomic_load(&running) && !atomic_load(&paused) && nowNs() < limit) {
-				struct timespec ts = { 0, 1000000 };
+			while (ringAvail() > (unsigned) audioSyncFrames && atomic_load(&running) && !atomic_load(&paused) && nowNs() < limit) {
+				struct timespec ts = { 0, 500000 };
 				nanosleep(&ts, NULL);
 			}
 			next = nowNs();
@@ -653,7 +1046,7 @@ static void* emuMain(void* arg) {
 				pthread_mutex_unlock(&coreLock);
 			}
 			next += period;
-			int64_t now = nowNs();
+			now = nowNs();
 			if (next < now - period * 4) {
 				next = now; /* 大きく遅れたら追いつこうとせず仕切り直す */
 			} else if (next > now) {
@@ -661,6 +1054,7 @@ static void* emuMain(void* arg) {
 			}
 		}
 	}
+	perfHintStop();
 	glShutdown();
 	return NULL;
 }
@@ -682,6 +1076,10 @@ static void unloadCore(void) {
 	stopThread();
 	audioClose();
 	if (core) {
+		if (rewindInited) {
+			mCoreRewindContextDeinit(&rewindCtx);
+			rewindInited = false;
+		}
 		core->unloadROM(core); /* セーブデータはここで書き出される */
 		mCoreConfigDeinit(&core->config);
 		core->deinit(core);
@@ -689,6 +1087,11 @@ static void unloadCore(void) {
 	}
 	free(videoBuffer);
 	videoBuffer = NULL;
+	free(runAheadState);
+	runAheadState = NULL;
+	runAheadSize = 0;
+	freezeCount = 0;
+	battlechipAttached = false;
 	ringClear();
 }
 
@@ -702,28 +1105,235 @@ static char* dupString(JNIEnv* env, jstring s) {
 	return r;
 }
 
+/* ファイルを丸ごと読む */
+static void* readWholeFile(const char* path, size_t* sizeOut) {
+	struct VFile* vf = VFileOpen(path, O_RDONLY);
+	if (!vf) {
+		return NULL;
+	}
+	ssize_t size = vf->size(vf);
+	void* data = NULL;
+	if (size > 0) {
+		data = malloc((size_t) size);
+		vf->seek(vf, 0, SEEK_SET);
+		if (data && vf->read(vf, data, (size_t) size) != size) {
+			free(data);
+			data = NULL;
+		}
+	}
+	vf->close(vf);
+	*sizeOut = data ? (size_t) size : 0;
+	return data;
+}
+
+/* パッチを順番に当てた ROM をメモリ上に作る（複数パッチ対応） */
+static struct VFile* buildPatchedRom(const char* romPath, char** patches, int patchCount) {
+	size_t size = 0;
+	void* rom = readWholeFile(romPath, &size);
+	if (!rom) {
+		return NULL;
+	}
+	for (int i = 0; i < patchCount; ++i) {
+		struct VFile* pvf = VFileOpen(patches[i], O_RDONLY);
+		if (!pvf) {
+			LOGE("パッチを開けません: %s", patches[i]);
+			continue;
+		}
+		struct Patch patch;
+		if (!loadPatch(pvf, &patch)) {
+			LOGE("パッチの形式が分かりません: %s", patches[i]);
+			pvf->close(pvf);
+			continue;
+		}
+		size_t outSize = patch.outputSize(&patch, size);
+		void* out = malloc(outSize);
+		if (out && patch.applyPatch(&patch, rom, size, out, outSize)) {
+			free(rom);
+			rom = out;
+			size = outSize;
+			LOGI("パッチを当てました: %s", patches[i]);
+		} else {
+			LOGE("パッチを当てられませんでした（元の ROM が違う可能性）: %s", patches[i]);
+			free(out);
+		}
+		pvf->close(pvf);
+	}
+	struct VFile* vf = VFileMemChunk(rom, size);
+	free(rom);
+	return vf;
+}
+
+/* ゲームごとの上書き（セーブ種類・周辺機器）。リセットのたびに mGBA の既定値で上書きされるので毎回かける */
+static void applyUserOverrides(void) {
+	if (core->platform(core) != mPLATFORM_GBA) {
+		return;
+	}
+	struct GBA* gba = core->board;
+	struct GBACartridgeOverride ov;
+	memset(&ov, 0, sizeof(ov));
+	ov.savetype = (enum SavedataType) userSaveType;
+	ov.hardware = HW_NO_OVERRIDE;
+	ov.idleLoop = IDLE_LOOP_NONE;
+	ov.vbaBugCompat = gba->vbaBugCompat;
+	int extra = userHardware;
+	if (userRtcMode == 1) {
+		extra |= HW_RTC;
+	}
+	if (extra) {
+		/* 今ある周辺機器に足す */
+		ov.hardware = (gba->memory.hw.devices & (HW_RTC | HW_RUMBLE | HW_LIGHT_SENSOR | HW_GYRO | HW_TILT | HW_GB_PLAYER_DETECTION)) | extra;
+		if (gba->memory.ereader.p) {
+			ov.hardware |= HW_EREADER;
+		}
+	}
+	if (ov.savetype != SAVEDATA_AUTODETECT || ov.hardware != HW_NO_OVERRIDE) {
+		GBAOverrideApply(gba, &ov);
+	}
+}
+
+static void applyRtc(void) {
+	if (userRtcOffsetMs != 0) {
+		core->rtc.override = RTC_WALLCLOCK_OFFSET;
+		core->rtc.value = userRtcOffsetMs;
+	} else {
+		core->rtc.override = RTC_NO_OVERRIDE;
+	}
+}
+
+static void applyGbPalette(int preset) {
+	const struct GBColorPreset* presets;
+	size_t count = GBColorPresetList(&presets);
+	if (preset < 0 || (size_t) preset >= count) {
+		return;
+	}
+	for (int i = 0; i < 12; ++i) {
+		char key[16];
+		snprintf(key, sizeof(key), "gb.pal[%d]", i);
+		mCoreConfigSetUIntValue(&core->config, key, presets[preset].colors[i] & 0xFFFFFF);
+	}
+}
+
 /* ---------- JNI ---------- */
 #define JNI_FN(name) Java_com_mgba_emulator_NativeLib_##name
 
-JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring jRom, jstring jSave, jstring jBios, jstring jPatch) {
+static char** stringArray(JNIEnv* env, jobjectArray arr, int* countOut) {
+	*countOut = 0;
+	if (!arr) {
+		return NULL;
+	}
+	int n = (*env)->GetArrayLength(env, arr);
+	char** out = calloc((size_t) n + 1, sizeof(char*));
+	for (int i = 0; i < n; ++i) {
+		jstring s = (jstring) (*env)->GetObjectArrayElement(env, arr, i);
+		out[i] = dupString(env, s);
+		(*env)->DeleteLocalRef(env, s);
+	}
+	*countOut = n;
+	return out;
+}
+
+static void freeStringArray(char** a, int n) {
+	if (!a) {
+		return;
+	}
+	for (int i = 0; i < n; ++i) {
+		free(a[i]);
+	}
+	free(a);
+}
+
+/*
+ * ゲームを読み込む。
+ *   patches : 順番に当てるパッチ（.ips / .ups / .bps）
+ *   keys/vals : 設定。mGBA の設定名はそのまま渡す。android. で始まるものはこのアプリ独自
+ */
+JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring jRom, jstring jSave, jobjectArray jPatches, jobjectArray jKeys, jobjectArray jVals) {
 	(void) clazz;
 	unloadCore();
 	mLogSetDefaultLogger(&logger);
 
 	char* romPath = dupString(env, jRom);
 	char* savePath = dupString(env, jSave);
-	char* biosPath = dupString(env, jBios);
-	char* patchPath = dupString(env, jPatch);
+	int patchCount = 0, keyCount = 0, valCount = 0;
+	char** patches = stringArray(env, jPatches, &patchCount);
+	char** cfgKeys = stringArray(env, jKeys, &keyCount);
+	char** cfgVals = stringArray(env, jVals, &valCount);
+	int keyAlloc = keyCount;
+	if (valCount < keyCount) {
+		keyCount = valCount;
+	}
 	bool ok = false;
 
-	core = mCoreFind(romPath);
+	/* アプリ独自の設定を先に読む */
+	userSaveType = SAVEDATA_AUTODETECT;
+	userHardware = 0;
+	userRtcMode = 0;
+	userRtcOffsetMs = 0;
+	runAhead = 0;
+	rewindEnabled = false;
+	audioSyncFrames = 2400;
+	audioPrefillFrames = 1600;
+	preferBigCores = true;
+	int gbPalette = -1;
+	int battlechipId = 0;
+	int battlechipFlavor = GBA_FLAVOR_BATTLECHIP_GATE;
+	for (int i = 0; i < keyCount; ++i) {
+		const char* k = cfgKeys[i];
+		const char* v = cfgVals[i] ? cfgVals[i] : "";
+		if (strncmp(k, "android.", 8) != 0) {
+			continue;
+		}
+		k += 8;
+		if (!strcmp(k, "savetype")) {
+			userSaveType = atoi(v);
+		} else if (!strcmp(k, "hardware")) {
+			userHardware = atoi(v);
+		} else if (!strcmp(k, "rtcMode")) {
+			userRtcMode = atoi(v);
+		} else if (!strcmp(k, "rtcOffsetMs")) {
+			userRtcOffsetMs = strtoll(v, NULL, 10);
+		} else if (!strcmp(k, "runAhead")) {
+			runAhead = atoi(v);
+			if (runAhead < 0) runAhead = 0;
+			if (runAhead > 2) runAhead = 2;
+		} else if (!strcmp(k, "rewind")) {
+			rewindEnabled = atoi(v) != 0;
+		} else if (!strcmp(k, "lowLatency")) {
+			if (atoi(v)) {
+				audioSyncFrames = 1200; /* 約 25ms */
+				audioPrefillFrames = 800;
+			}
+		} else if (!strcmp(k, "bigCores")) {
+			preferBigCores = atoi(v) != 0;
+		} else if (!strcmp(k, "gbPalette")) {
+			gbPalette = atoi(v);
+		} else if (!strcmp(k, "battlechip")) {
+			battlechipId = atoi(v);
+		} else if (!strcmp(k, "battlechipFlavor")) {
+			battlechipFlavor = atoi(v);
+		}
+	}
+
+	struct VFile* rom = NULL;
+	if (patchCount > 0) {
+		rom = buildPatchedRom(romPath, patches, patchCount);
+	} else {
+		rom = VFileOpen(romPath, O_RDONLY);
+	}
+	if (!rom) {
+		LOGE("ROM を開けません: %s", romPath);
+		goto done;
+	}
+	core = mCoreFindVF(rom);
 	if (!core) {
 		LOGE("対応していない ROM: %s", romPath);
+		rom->close(rom);
 		goto done;
 	}
 	if (!core->init(core)) {
 		LOGE("core init failed");
 		core = NULL;
+		rom->close(rom);
 		goto done;
 	}
 	mCoreInitConfig(core, NULL);
@@ -736,6 +1346,14 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	};
 	mCoreConfigLoadDefaults(&core->config, &opts);
 	mCoreConfigSetDefaultValue(&core->config, "idleOptimization", "detect");
+	for (int i = 0; i < keyCount; ++i) {
+		if (strncmp(cfgKeys[i], "android.", 8) != 0 && cfgVals[i]) {
+			mCoreConfigSetValue(&core->config, cfgKeys[i], cfgVals[i]);
+		}
+	}
+	if (gbPalette >= 0) {
+		applyGbPalette(gbPalette);
+	}
 	mCoreLoadForeignConfig(core, &core->config);
 
 	videoBuffer = calloc(MAX_W * MAX_H, sizeof(color_t));
@@ -744,25 +1362,13 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), SAMPLE_RATE);
 	blip_set_rates(core->getAudioChannel(core, 1), core->frequency(core), SAMPLE_RATE);
 
-	struct VFile* rom = VFileOpen(romPath, O_RDONLY);
-	if (!rom || !core->loadROM(core, rom)) {
+	if (!core->loadROM(core, rom)) {
 		LOGE("ROM 読み込み失敗: %s", romPath);
-		if (rom) {
-			rom->close(rom);
-		}
+		rom->close(rom);
 		mCoreConfigDeinit(&core->config);
 		core->deinit(core);
 		core = NULL;
 		goto done;
-	}
-	if (patchPath && patchPath[0]) {
-		struct VFile* patch = VFileOpen(patchPath, O_RDONLY);
-		if (patch) {
-			if (!core->loadPatch(core, patch)) {
-				LOGE("パッチを当てられませんでした: %s", patchPath);
-			}
-			patch->close(patch);
-		}
 	}
 	if (savePath && savePath[0]) {
 		struct VFile* save = VFileOpen(savePath, O_CREAT | O_RDWR);
@@ -770,14 +1376,36 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			core->loadSave(core, save);
 		}
 	}
-	if (biosPath && biosPath[0] && access(biosPath, R_OK) == 0) {
-		struct VFile* bios = VFileOpen(biosPath, O_RDONLY);
-		if (bios) {
-			core->loadBIOS(core, bios, 0);
+
+	/* 周辺機器 */
+	core->setPeripheral(core, mPERIPH_RUMBLE, &rumble);
+	core->setPeripheral(core, mPERIPH_ROTATION, &rotation);
+	if (core->platform(core) == mPLATFORM_GBA) {
+		core->setPeripheral(core, mPERIPH_GBA_LUMINANCE, &luminance);
+		if (battlechipId > 0) {
+			GBASIOBattlechipGateCreate(&battlechip);
+			battlechip.chipId = (uint16_t) battlechipId;
+			battlechip.flavor = battlechipFlavor;
+			core->setPeripheral(core, mPERIPH_GBA_BATTLECHIP_GATE, &battlechip);
+			battlechipAttached = true;
 		}
 	}
+
 	core->reset(core);
+	applyUserOverrides();
+	applyRtc();
 	core->desiredVideoDimensions(core, &vidW, &vidH);
+	{
+		char title[17] = { 0 };
+		core->getGameTitle(core, title);
+		LOGI("起動: %s（%s）", title, core->platform(core) == mPLATFORM_GBA ? "GBA" : "GB/GBC");
+	}
+
+	if (rewindEnabled) {
+		mCoreRewindContextInit(&rewindCtx, REWIND_CAPACITY, false); /* 2 フレームごとに 900 回分 ≒ 30 秒 */
+		rewindInited = true;
+		rewindEntries = 0;
+	}
 	autoSkip = 0;
 	autoSkipHold = 0;
 	framesSinceClear = 0;
@@ -796,8 +1424,9 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 done:
 	free(romPath);
 	free(savePath);
-	free(biosPath);
-	free(patchPath);
+	freeStringArray(patches, patchCount);
+	freeStringArray(cfgKeys, keyAlloc);
+	freeStringArray(cfgVals, valCount);
 	return ok;
 }
 
@@ -841,6 +1470,21 @@ JNIEXPORT void JNICALL JNI_FN(setFastForward)(JNIEnv* env, jclass clazz, jint sp
 	}
 }
 
+JNIEXPORT void JNICALL JNI_FN(setRewinding)(JNIEnv* env, jclass clazz, jboolean on) {
+	(void) env;
+	(void) clazz;
+	atomic_store(&rewinding, on ? true : false);
+	if (!on) {
+		ringClear();
+	}
+}
+
+JNIEXPORT jboolean JNICALL JNI_FN(isRewindEnabled)(JNIEnv* env, jclass clazz) {
+	(void) env;
+	(void) clazz;
+	return rewindInited;
+}
+
 JNIEXPORT void JNICALL JNI_FN(setAudioEnabled)(JNIEnv* env, jclass clazz, jboolean on) {
 	(void) env;
 	(void) clazz;
@@ -855,6 +1499,18 @@ JNIEXPORT void JNICALL JNI_FN(setFilterMode)(JNIEnv* env, jclass clazz, jint mod
 	atomic_store(&filterMode, mode < 0 || mode > 2 ? 1 : mode);
 }
 
+JNIEXPORT void JNICALL JNI_FN(setColorCorrection)(JNIEnv* env, jclass clazz, jboolean on) {
+	(void) env;
+	(void) clazz;
+	atomic_store(&colorMode, on ? 1 : 0);
+}
+
+JNIEXPORT void JNICALL JNI_FN(setFrameBlend)(JNIEnv* env, jclass clazz, jboolean on) {
+	(void) env;
+	(void) clazz;
+	atomic_store(&frameBlend, on ? true : false);
+}
+
 JNIEXPORT void JNICALL JNI_FN(setPowerSave)(JNIEnv* env, jclass clazz, jboolean on) {
 	(void) env;
 	(void) clazz;
@@ -867,6 +1523,8 @@ JNIEXPORT void JNICALL JNI_FN(reset)(JNIEnv* env, jclass clazz) {
 	pthread_mutex_lock(&coreLock);
 	if (core) {
 		core->reset(core);
+		applyUserOverrides();
+		applyRtc();
 	}
 	pthread_mutex_unlock(&coreLock);
 }
@@ -898,11 +1556,50 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadState)(JNIEnv* env, jclass clazz, jstring 
 		if (vf) {
 			ok = mCoreLoadStateNamed(core, vf, SAVESTATE_RTC);
 			vf->close(vf);
+			rewindEntries = 0; /* ロード前の時点には巻き戻さない */
 		}
 	}
 	pthread_mutex_unlock(&coreLock);
 	ringClear();
 	free(path);
+	return ok;
+}
+
+/* 電池セーブを今すぐ書き出したファイルとして別の場所にコピーできるよう、中身を返す */
+JNIEXPORT jbyteArray JNICALL JNI_FN(getSaveData)(JNIEnv* env, jclass clazz) {
+	(void) clazz;
+	jbyteArray arr = NULL;
+	pthread_mutex_lock(&coreLock);
+	if (core) {
+		void* sram = NULL;
+		size_t size = core->savedataClone(core, &sram);
+		if (sram && size) {
+			arr = (*env)->NewByteArray(env, (jsize) size);
+			(*env)->SetByteArrayRegion(env, arr, 0, (jsize) size, sram);
+		}
+		free(sram);
+	}
+	pthread_mutex_unlock(&coreLock);
+	return arr;
+}
+
+/* 電池セーブを差し替える（読み込んだ .sav などを反映） */
+JNIEXPORT jboolean JNICALL JNI_FN(restoreSaveData)(JNIEnv* env, jclass clazz, jbyteArray data) {
+	(void) clazz;
+	bool ok = false;
+	jsize len = (*env)->GetArrayLength(env, data);
+	jbyte* bytes = (*env)->GetByteArrayElements(env, data, NULL);
+	pthread_mutex_lock(&coreLock);
+	if (core) {
+		ok = core->savedataRestore(core, bytes, (size_t) len, true);
+		if (ok) {
+			core->reset(core);
+			applyUserOverrides();
+			applyRtc();
+		}
+	}
+	pthread_mutex_unlock(&coreLock);
+	(*env)->ReleaseByteArrayElements(env, data, bytes, JNI_ABORT);
 	return ok;
 }
 
@@ -946,7 +1643,24 @@ JNIEXPORT jstring JNICALL JNI_FN(getGameTitle)(JNIEnv* env, jclass clazz) {
 	return (*env)->NewStringUTF(env, title);
 }
 
-/* 今の画面を ARGB 配列で返す（ステートセーブのサムネイル用） */
+JNIEXPORT jstring JNICALL JNI_FN(getGameCode)(JNIEnv* env, jclass clazz) {
+	(void) clazz;
+	char code[16] = { 0 };
+	pthread_mutex_lock(&coreLock);
+	if (core) {
+		core->getGameCode(core, code);
+	}
+	pthread_mutex_unlock(&coreLock);
+	code[sizeof(code) - 1] = 0;
+	for (char* c = code; *c; ++c) {
+		if ((unsigned char) *c < 0x20 || (unsigned char) *c > 0x7E) {
+			*c = ' ';
+		}
+	}
+	return (*env)->NewStringUTF(env, code);
+}
+
+/* 今の画面を ARGB 配列で返す（ステートセーブ・一覧のサムネイル用） */
 JNIEXPORT jintArray JNICALL JNI_FN(getScreenshot)(JNIEnv* env, jclass clazz) {
 	(void) clazz;
 	if (!videoBuffer) {
@@ -967,6 +1681,385 @@ JNIEXPORT jintArray JNICALL JNI_FN(getScreenshot)(JNIEnv* env, jclass clazz) {
 	(*env)->SetIntArrayRegion(env, arr, 0, (jsize) (w * h), px);
 	free(px);
 	return arr;
+}
+
+/* ---------- チート ---------- */
+/* mGBA 形式（.cheats）か libretro 形式（.cht）のファイルを読み込む。空のパスなら全部外す */
+JNIEXPORT jboolean JNICALL JNI_FN(loadCheats)(JNIEnv* env, jclass clazz, jstring jPath) {
+	(void) clazz;
+	char* path = dupString(env, jPath);
+	bool ok = false;
+	pthread_mutex_lock(&coreLock);
+	if (core) {
+		struct mCheatDevice* device = core->cheatDevice(core);
+		if (device) {
+			mCheatDeviceClear(device);
+			ok = true;
+			if (path && path[0]) {
+				struct VFile* vf = VFileOpen(path, O_RDONLY);
+				if (vf) {
+					size_t len = strlen(path);
+					if (len > 4 && !strcasecmp(path + len - 4, ".cht")) {
+						ok = mCheatParseLibretroFile(device, vf);
+					} else {
+						ok = mCheatParseFile(device, vf);
+					}
+					vf->close(vf);
+				} else {
+					ok = false;
+				}
+			}
+			LOGI("チート: %zu 組", mCheatSetsSize(&device->cheats));
+		}
+	}
+	pthread_mutex_unlock(&coreLock);
+	free(path);
+	return ok;
+}
+
+/* コードの形式が正しいか確かめる（チート入力画面用） */
+JNIEXPORT jboolean JNICALL JNI_FN(checkCheatCode)(JNIEnv* env, jclass clazz, jstring jCode) {
+	(void) clazz;
+	char* code = dupString(env, jCode);
+	bool ok = false;
+	pthread_mutex_lock(&coreLock);
+	if (core && code) {
+		struct mCheatDevice* device = core->cheatDevice(core);
+		if (device) {
+			struct mCheatSet* set = device->createSet(device, "check");
+			ok = true;
+			char* save = NULL;
+			for (char* line = strtok_r(code, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+				while (*line == ' ' || *line == '\t' || *line == '\r') {
+					++line;
+				}
+				if (!*line) {
+					continue;
+				}
+				char* end = line + strlen(line) - 1;
+				while (end > line && (*end == ' ' || *end == '\r')) {
+					*end-- = 0;
+				}
+				if (!mCheatAddLine(set, line, 0)) {
+					ok = false;
+				}
+			}
+			set->deinit(set);
+			free(set);
+		}
+	}
+	pthread_mutex_unlock(&coreLock);
+	free(code);
+	return ok;
+}
+
+/* ---------- センサー ---------- */
+JNIEXPORT void JNICALL JNI_FN(setTilt)(JNIEnv* env, jclass clazz, jint x, jint y) {
+	(void) env;
+	(void) clazz;
+	atomic_store(&sensorTiltX, x);
+	atomic_store(&sensorTiltY, y);
+}
+
+JNIEXPORT void JNICALL JNI_FN(setGyro)(JNIEnv* env, jclass clazz, jint z) {
+	(void) env;
+	(void) clazz;
+	atomic_store(&sensorGyroZ, z);
+}
+
+/* level: 0（真っ暗）〜 255（直射日光）。mGBA 側の値は逆向きなので変換する */
+JNIEXPORT void JNICALL JNI_FN(setLight)(JNIEnv* env, jclass clazz, jint level) {
+	(void) env;
+	(void) clazz;
+	if (level < 0) level = 0;
+	if (level > 255) level = 255;
+	atomic_store(&sensorLight, 0xFF - level);
+}
+
+/* 振動：今振動しているか（1 / 0）と、これまでに振動を始めた回数 */
+JNIEXPORT jint JNICALL JNI_FN(getRumble)(JNIEnv* env, jclass clazz) {
+	(void) env;
+	(void) clazz;
+	return atomic_load(&rumbleOn) | (jint) (atomic_load(&rumbleCount) << 1);
+}
+
+/* 周辺機器の有無（HW_* の組み合わせ。GB は振動カートリッジのとき HW_RUMBLE） */
+JNIEXPORT jint JNICALL JNI_FN(getHardware)(JNIEnv* env, jclass clazz) {
+	(void) env;
+	(void) clazz;
+	int hw = 0;
+	pthread_mutex_lock(&coreLock);
+	if (core && core->platform(core) == mPLATFORM_GBA) {
+		struct GBA* gba = core->board;
+		hw = gba->memory.hw.devices;
+		if (gba->memory.ereader.p) {
+			hw |= HW_EREADER;
+		}
+	} else if (core) {
+		struct GB* gb = core->board;
+		if (gb->memory.mbcType == GB_MBC5_RUMBLE) {
+			hw |= HW_RUMBLE;
+		}
+		if (gb->memory.mbcType == GB_POCKETCAM) {
+			hw |= 0x10000; /* ポケットカメラ */
+		}
+	}
+	pthread_mutex_unlock(&coreLock);
+	return hw;
+}
+
+/* カードeリーダー：カードのデータ（.raw / .bin）を読み取らせる */
+JNIEXPORT jboolean JNICALL JNI_FN(scanEReaderCard)(JNIEnv* env, jclass clazz, jbyteArray data) {
+	(void) clazz;
+	bool ok = false;
+	jsize len = (*env)->GetArrayLength(env, data);
+	jbyte* bytes = (*env)->GetByteArrayElements(env, data, NULL);
+	pthread_mutex_lock(&coreLock);
+	if (core && core->platform(core) == mPLATFORM_GBA) {
+		GBACartEReaderQueueCard(core->board, bytes, (size_t) len);
+		ok = true;
+	}
+	pthread_mutex_unlock(&coreLock);
+	(*env)->ReleaseByteArrayElements(env, data, bytes, JNI_ABORT);
+	return ok;
+}
+
+/* バトルチップゲート：差し込むチップの番号 */
+JNIEXPORT void JNICALL JNI_FN(setBattlechip)(JNIEnv* env, jclass clazz, jint chip) {
+	(void) env;
+	(void) clazz;
+	pthread_mutex_lock(&coreLock);
+	if (battlechipAttached) {
+		battlechip.chipId = (uint16_t) chip;
+	}
+	pthread_mutex_unlock(&coreLock);
+}
+
+/* ---------- メモリ検索 ---------- */
+static uint32_t* searchResults = NULL;
+static size_t searchCount = 0;
+static uint32_t* searchPrev = NULL; /* 前回の値（「増えた・減った」用） */
+
+static uint32_t readMem(uint32_t address, int size) {
+	switch (size) {
+	case 1:
+		return core->busRead8(core, address);
+	case 2:
+		return core->busRead16(core, address);
+	default:
+		return core->busRead32(core, address);
+	}
+}
+
+/* 検索する範囲（作業用 RAM） */
+static int memRanges(uint32_t starts[4], uint32_t ends[4]) {
+	if (core->platform(core) == mPLATFORM_GBA) {
+		starts[0] = 0x02000000; ends[0] = 0x02040000; /* WRAM 256KB */
+		starts[1] = 0x03000000; ends[1] = 0x03008000; /* IWRAM 32KB */
+		return 2;
+	}
+	starts[0] = 0xC000; ends[0] = 0xE000; /* WRAM */
+	starts[1] = 0xFF80; ends[1] = 0xFFFF; /* HRAM */
+	starts[2] = 0xA000; ends[2] = 0xC000; /* カートリッジ RAM */
+	return 3;
+}
+
+/*
+ * mode: 0 = 値が等しい（新規検索）、1 = 値が等しい（絞り込み）、2 = 前回より増えた、3 = 減った、4 = 変わった、5 = 変わらない
+ * 戻り値: 見つかった数
+ */
+JNIEXPORT jint JNICALL JNI_FN(memSearch)(JNIEnv* env, jclass clazz, jint mode, jint size, jlong value) {
+	(void) env;
+	(void) clazz;
+	if (size != 1 && size != 2 && size != 4) {
+		size = 1;
+	}
+	pthread_mutex_lock(&coreLock);
+	if (!core) {
+		pthread_mutex_unlock(&coreLock);
+		return 0;
+	}
+	uint32_t mask = size == 4 ? 0xFFFFFFFFu : ((1u << (size * 8)) - 1);
+	uint32_t v = (uint32_t) value & mask;
+	if (mode == 0 || !searchResults) {
+		free(searchResults);
+		free(searchPrev);
+		uint32_t starts[4], ends[4];
+		int nr = memRanges(starts, ends);
+		size_t cap = 0;
+		for (int r = 0; r < nr; ++r) {
+			cap += (ends[r] - starts[r]) / (unsigned) size;
+		}
+		searchResults = malloc(cap * sizeof(uint32_t));
+		searchPrev = malloc(cap * sizeof(uint32_t));
+		searchCount = 0;
+		for (int r = 0; r < nr; ++r) {
+			for (uint32_t a = starts[r]; a + (unsigned) size <= ends[r]; a += (unsigned) size) {
+				uint32_t cur = readMem(a, size) & mask;
+				if (mode == 0 ? cur == v : true) {
+					searchResults[searchCount] = a;
+					searchPrev[searchCount] = cur;
+					++searchCount;
+				}
+			}
+		}
+	} else {
+		size_t out = 0;
+		for (size_t i = 0; i < searchCount; ++i) {
+			uint32_t a = searchResults[i];
+			uint32_t cur = readMem(a, size) & mask;
+			uint32_t prev = searchPrev[i];
+			bool keep;
+			switch (mode) {
+			case 1: keep = cur == v; break;
+			case 2: keep = cur > prev; break;
+			case 3: keep = cur < prev; break;
+			case 4: keep = cur != prev; break;
+			default: keep = cur == prev; break;
+			}
+			if (keep) {
+				searchResults[out] = a;
+				searchPrev[out] = cur;
+				++out;
+			}
+		}
+		searchCount = out;
+	}
+	pthread_mutex_unlock(&coreLock);
+	return (jint) searchCount;
+}
+
+/* 検索結果の先頭 max 件を [アドレス, 今の値, アドレス, 今の値, ...] で返す */
+JNIEXPORT jlongArray JNICALL JNI_FN(memResults)(JNIEnv* env, jclass clazz, jint size, jint max) {
+	(void) clazz;
+	pthread_mutex_lock(&coreLock);
+	size_t n = searchCount < (size_t) max ? searchCount : (size_t) max;
+	jlong* buf = malloc(sizeof(jlong) * (n * 2 + 1));
+	for (size_t i = 0; i < n && core; ++i) {
+		buf[i * 2] = searchResults[i];
+		buf[i * 2 + 1] = readMem(searchResults[i], size);
+	}
+	pthread_mutex_unlock(&coreLock);
+	jlongArray arr = (*env)->NewLongArray(env, (jsize) (n * 2));
+	(*env)->SetLongArrayRegion(env, arr, 0, (jsize) (n * 2), buf);
+	free(buf);
+	return arr;
+}
+
+JNIEXPORT void JNICALL JNI_FN(memWrite)(JNIEnv* env, jclass clazz, jlong address, jint size, jlong value) {
+	(void) env;
+	(void) clazz;
+	pthread_mutex_lock(&coreLock);
+	if (core) {
+		switch (size) {
+		case 1: core->busWrite8(core, (uint32_t) address, (uint8_t) value); break;
+		case 2: core->busWrite16(core, (uint32_t) address, (uint16_t) value); break;
+		default: core->busWrite32(core, (uint32_t) address, (uint32_t) value); break;
+		}
+	}
+	pthread_mutex_unlock(&coreLock);
+}
+
+/* 値を固定する（enable = false で外す） */
+JNIEXPORT void JNICALL JNI_FN(memFreeze)(JNIEnv* env, jclass clazz, jlong address, jint size, jlong value, jboolean enable) {
+	(void) env;
+	(void) clazz;
+	pthread_mutex_lock(&coreLock);
+	for (int i = 0; i < freezeCount; ++i) {
+		if (freezes[i].address == (uint32_t) address) {
+			freezes[i] = freezes[--freezeCount];
+			break;
+		}
+	}
+	if (enable && freezeCount < MAX_FREEZE) {
+		freezes[freezeCount].address = (uint32_t) address;
+		freezes[freezeCount].size = size;
+		freezes[freezeCount].value = (uint32_t) value;
+		++freezeCount;
+	}
+	pthread_mutex_unlock(&coreLock);
+}
+
+/* ---------- 統計・ログ ---------- */
+/* [fps×10, 1 フレームの計算時間(µs), 音の遅延(ms), フレームスキップ, 音の途切れ回数, ランアヘッド] */
+JNIEXPORT jintArray JNICALL JNI_FN(getStats)(JNIEnv* env, jclass clazz) {
+	(void) clazz;
+	jint v[6] = {
+		atomic_load(&statFps10), atomic_load(&statEmuUs), audioLatencyMs(), autoSkip, (jint) atomic_load(&underruns), runAhead
+	};
+	jintArray arr = (*env)->NewIntArray(env, 6);
+	(*env)->SetIntArrayRegion(env, arr, 0, 6, v);
+	return arr;
+}
+
+JNIEXPORT jstring JNICALL JNI_FN(getLog)(JNIEnv* env, jclass clazz) {
+	(void) clazz;
+	pthread_mutex_lock(&logLock);
+	size_t cap = (size_t) logCount * 202 + 1;
+	char* out = malloc(cap);
+	out[0] = 0;
+	size_t len = 0;
+	unsigned start = (logHead + LOG_LINES - logCount) % LOG_LINES;
+	for (unsigned i = 0; i < logCount; ++i) {
+		const char* line = logLines[(start + i) % LOG_LINES];
+		size_t l = strlen(line);
+		memcpy(out + len, line, l);
+		len += l;
+		out[len++] = '\n';
+	}
+	out[len] = 0;
+	pthread_mutex_unlock(&logLock);
+	/* NewStringUTF は不正な UTF-8 で落ちることがあるので、念のため ASCII 以外の制御文字を除く */
+	for (size_t i = 0; i < len; ++i) {
+		if ((unsigned char) out[i] < 0x20 && out[i] != '\n') {
+			out[i] = ' ';
+		}
+	}
+	jstring s = (*env)->NewStringUTF(env, out);
+	free(out);
+	return s;
+}
+
+/* 7z / zip / gz などの圧縮ファイルから ROM を取り出す（mGBA が対応している形式） */
+JNIEXPORT jboolean JNICALL JNI_FN(extractRom)(JNIEnv* env, jclass clazz, jstring jArchive, jstring jOut) {
+	(void) clazz;
+	char* archivePath = dupString(env, jArchive);
+	char* outPath = dupString(env, jOut);
+	bool ok = false;
+	struct VDir* dir = VDirOpenArchive(archivePath);
+	if (dir) {
+		struct VDirEntry* e;
+		while ((e = dir->listNext(dir))) {
+			if (e->type(e) == VFS_DIRECTORY) {
+				continue;
+			}
+			struct VFile* vf = dir->openFile(dir, e->name(e), O_RDONLY);
+			if (!vf) {
+				continue;
+			}
+			if (mCoreIsCompatible(vf) != mPLATFORM_NONE) {
+				struct VFile* out = VFileOpen(outPath, O_CREAT | O_TRUNC | O_WRONLY);
+				if (out) {
+					char buf[65536];
+					ssize_t n;
+					vf->seek(vf, 0, SEEK_SET);
+					while ((n = vf->read(vf, buf, sizeof(buf))) > 0) {
+						out->write(out, buf, (size_t) n);
+					}
+					out->close(out);
+					ok = true;
+				}
+			}
+			vf->close(vf);
+			if (ok) {
+				break;
+			}
+		}
+		dir->close(dir);
+	}
+	free(archivePath);
+	free(outPath);
+	return ok;
 }
 
 #ifdef __ANDROID__
@@ -1004,3 +2097,28 @@ JNIEXPORT void JNICALL JNI_FN(setSurface)(JNIEnv* env, jclass clazz, jobject sur
 	}
 }
 #endif
+
+/* テスト用：音声出力の代わりに呼ぶ */
+void mgbaTestAudioFill(int16_t* out, unsigned frames);
+void mgbaTestAudioFill(int16_t* out, unsigned frames) {
+	audioFill(out, frames);
+}
+void mgbaTestSetAudioReady(bool ready);
+void mgbaTestSetAudioReady(bool ready) {
+	atomic_store(&audioReady, ready);
+}
+
+/* モノクロ GB の色（パレット）の名前一覧 */
+JNIEXPORT jobjectArray JNICALL JNI_FN(getGbPaletteNames)(JNIEnv* env, jclass clazz) {
+	(void) clazz;
+	const struct GBColorPreset* presets;
+	size_t count = GBColorPresetList(&presets);
+	jclass strClass = (*env)->FindClass(env, "java/lang/String");
+	jobjectArray arr = (*env)->NewObjectArray(env, (jsize) count, strClass, NULL);
+	for (size_t i = 0; i < count; ++i) {
+		jstring s = (*env)->NewStringUTF(env, presets[i].name);
+		(*env)->SetObjectArrayElement(env, arr, (jsize) i, s);
+		(*env)->DeleteLocalRef(env, s);
+	}
+	return arr;
+}
