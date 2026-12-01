@@ -39,7 +39,13 @@
 
 #include <mgba/core/core.h>
 #include <mgba/core/config.h>
+#ifdef MGBA_DEV
+/* mGBA 開発版（0.11 系）：音声は mAudioBuffer で受け取り、48kHz に変換する */
+#include <mgba-util/audio-buffer.h>
+#include <mgba-util/audio-resampler.h>
+#else
 #include <mgba/core/blip_buf.h>
+#endif
 #include <mgba/core/cheats.h>
 #include <mgba/core/log.h>
 #include <mgba/core/rewind.h>
@@ -53,6 +59,39 @@
 #include <mgba/internal/gb/overrides.h>
 #include <mgba-util/patch.h>
 #include <mgba-util/vfs.h>
+
+
+/* ---------- mGBA 安定版（0.10）と開発版（0.11 系）の違いを吸収する ---------- */
+#ifdef MGBA_DEV
+typedef mColor color_t;
+#define SAVEDATA_AUTODETECT GBA_SAVEDATA_AUTODETECT
+#define SavedataType GBASavedataType
+#define IDLE_LOOP_NONE GBA_IDLE_LOOP_NONE
+#define mPERIPH_GBA_BATTLECHIP_GATE mPERIPH_GBA_LINK_PORT
+#define CORE_VIDEO_SIZE(c, w, h) (c)->currentVideoSize((c), (w), (h))
+#define REWIND_RESTORE(ctx, c) mCoreRewindRestore((ctx), (c), 1)
+static void coreGetTitle(struct mCore* c, char* out) {
+	struct mGameInfo info;
+	memset(&info, 0, sizeof(info));
+	c->getGameInfo(c, &info);
+	memcpy(out, info.title, sizeof(info.title));
+}
+static void coreGetCode(struct mCore* c, char* out) {
+	struct mGameInfo info;
+	memset(&info, 0, sizeof(info));
+	c->getGameInfo(c, &info);
+	memcpy(out, info.code, sizeof(info.code));
+}
+#else
+#define CORE_VIDEO_SIZE(c, w, h) (c)->desiredVideoDimensions((c), (w), (h))
+#define REWIND_RESTORE(ctx, c) mCoreRewindRestore((ctx), (c))
+static void coreGetTitle(struct mCore* c, char* out) {
+	c->getGameTitle(c, out);
+}
+static void coreGetCode(struct mCore* c, char* out) {
+	c->getGameCode(c, out);
+}
+#endif
 
 #define SAMPLE_RATE 48000
 #define MAX_W 256
@@ -344,7 +383,12 @@ static atomic_int sensorLight = 0xE8; /* 0（明るい）〜 255（暗い） ※
 static atomic_int rumbleOn = 0;
 static atomic_uint rumbleCount = 0;
 
+#ifdef MGBA_DEV
+static void rumbleSet(struct mRumble* r, bool enable, uint32_t sinceLast) {
+	(void) sinceLast;
+#else
 static void rumbleSet(struct mRumble* r, int enable) {
+#endif
 	(void) r;
 	atomic_store(&rumbleOn, enable ? 1 : 0);
 	if (enable) {
@@ -365,6 +409,35 @@ static struct GBALuminanceSource luminance = { .sample = lumSample, .readLuminan
 
 static struct GBASIOBattlechipGate battlechip;
 static bool battlechipAttached = false;
+
+/* ポケットカメラ：スマホのカメラの映像（白黒）を渡す */
+#define CAM_MAX_W 256
+#define CAM_MAX_H 256
+static uint32_t camImage[CAM_MAX_W * CAM_MAX_H];
+static atomic_int camW = 0, camH = 0; /* 0 なら要求されていない */
+static pthread_mutex_t camLock = PTHREAD_MUTEX_INITIALIZER;
+
+static void camStart(struct mImageSource* s, unsigned w, unsigned h, int formats) {
+	(void) s;
+	(void) formats;
+	if (w > CAM_MAX_W) w = CAM_MAX_W;
+	if (h > CAM_MAX_H) h = CAM_MAX_H;
+	atomic_store(&camW, (int) w);
+	atomic_store(&camH, (int) h);
+	LOGI("カメラの映像を要求されました（%u×%u）", w, h);
+}
+static void camStop(struct mImageSource* s) {
+	(void) s;
+	atomic_store(&camW, 0);
+	atomic_store(&camH, 0);
+}
+static void camRequest(struct mImageSource* s, const void** buffer, size_t* stride, enum mColorFormat* format) {
+	(void) s;
+	*buffer = camImage;
+	*stride = (size_t) (atomic_load(&camW) ? atomic_load(&camW) : CAM_MAX_W);
+	*format = mCOLOR_XRGB8;
+}
+static struct mImageSource camSource = { .startRequestImage = camStart, .stopRequestImage = camStop, .requestImage = camRequest };
 
 /* ---------- 映像（OpenGL ES 2） ---------- */
 #ifdef __ANDROID__
@@ -778,6 +851,45 @@ static void pinToBigCores(void) {
 /* ---------- 1 フレーム実行 ---------- */
 static int16_t audioScratch[0x4000 * 2];
 
+#ifdef MGBA_DEV
+static struct mAudioResampler resampler;
+static struct mAudioBuffer resampled;
+static bool resamplerReady = false;
+static unsigned resamplerRate = 0;
+
+static void audioSetup(void) {
+	if (!resamplerReady) {
+		mAudioBufferInit(&resampled, 0x4000, 2);
+		mAudioResamplerInit(&resampler, mINTERPOLATOR_SINC);
+		resamplerReady = true;
+	}
+	mAudioBufferClear(&resampled);
+	resamplerRate = core->audioSampleRate(core);
+	mAudioResamplerSetSource(&resampler, core->getAudioBuffer(core), resamplerRate, true);
+	mAudioResamplerSetDestination(&resampler, &resampled, SAMPLE_RATE);
+}
+
+static void drainAudio(bool keep) {
+	unsigned rate = core->audioSampleRate(core);
+	if (rate != resamplerRate) {
+		/* ゲームが音の周波数を変えたとき */
+		resamplerRate = rate;
+		mAudioResamplerSetSource(&resampler, core->getAudioBuffer(core), rate, true);
+	}
+	mAudioResamplerProcess(&resampler);
+	size_t n;
+	while ((n = mAudioBufferRead(&resampled, audioScratch, 0x2000)) > 0) {
+		if (keep) {
+			ringPush(audioScratch, (unsigned) n);
+		}
+	}
+}
+#else
+static void audioSetup(void) {
+	blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), SAMPLE_RATE);
+	blip_set_rates(core->getAudioChannel(core, 1), core->frequency(core), SAMPLE_RATE);
+}
+
 static void drainAudio(bool keep) {
 	blip_t* left = core->getAudioChannel(core, 0);
 	blip_t* right = core->getAudioChannel(core, 1);
@@ -795,6 +907,7 @@ static void drainAudio(bool keep) {
 		}
 	}
 }
+#endif
 
 /* メモリの値を固定する（メモリ検索の「固定」） */
 #define MAX_FREEZE 64
@@ -835,7 +948,7 @@ static void runOneFrame(bool keepAudio) {
 	}
 
 	unsigned w, h;
-	core->desiredVideoDimensions(core, &w, &h);
+	CORE_VIDEO_SIZE(core, &w, &h);
 	if (w && h && w <= MAX_W && h <= MAX_H) {
 		vidW = w;
 		vidH = h;
@@ -987,7 +1100,7 @@ static void* emuMain(void* arg) {
 		bool rw = atomic_load(&rewinding) && rewindInited;
 		if (rw) {
 			/* 巻き戻し：保存しておいた状態に 1 つ戻して 1 フレーム描く（等速で逆再生になる） */
-			if (rewindEntries > 1 && mCoreRewindRestore(&rewindCtx, core)) {
+			if (rewindEntries > 1 && REWIND_RESTORE(&rewindCtx, core)) {
 				--rewindEntries;
 				core->setKeys(core, 0);
 				core->runFrame(core);
@@ -1359,8 +1472,6 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	videoBuffer = calloc(MAX_W * MAX_H, sizeof(color_t));
 	core->setVideoBuffer(core, videoBuffer, MAX_W);
 	core->setAudioBufferSize(core, 0x4000);
-	blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), SAMPLE_RATE);
-	blip_set_rates(core->getAudioChannel(core, 1), core->frequency(core), SAMPLE_RATE);
 
 	if (!core->loadROM(core, rom)) {
 		LOGE("ROM 読み込み失敗: %s", romPath);
@@ -1380,6 +1491,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	/* 周辺機器 */
 	core->setPeripheral(core, mPERIPH_RUMBLE, &rumble);
 	core->setPeripheral(core, mPERIPH_ROTATION, &rotation);
+	core->setPeripheral(core, mPERIPH_IMAGE_SOURCE, &camSource);
 	if (core->platform(core) == mPLATFORM_GBA) {
 		core->setPeripheral(core, mPERIPH_GBA_LUMINANCE, &luminance);
 		if (battlechipId > 0) {
@@ -1394,10 +1506,11 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	core->reset(core);
 	applyUserOverrides();
 	applyRtc();
-	core->desiredVideoDimensions(core, &vidW, &vidH);
+	audioSetup();
+	CORE_VIDEO_SIZE(core, &vidW, &vidH);
 	{
 		char title[17] = { 0 };
-		core->getGameTitle(core, title);
+		coreGetTitle(core, title);
 		LOGI("起動: %s（%s）", title, core->platform(core) == mPLATFORM_GBA ? "GBA" : "GB/GBC");
 	}
 
@@ -1630,7 +1743,7 @@ JNIEXPORT jstring JNICALL JNI_FN(getGameTitle)(JNIEnv* env, jclass clazz) {
 	char title[32] = { 0 };
 	pthread_mutex_lock(&coreLock);
 	if (core) {
-		core->getGameTitle(core, title);
+		coreGetTitle(core, title);
 	}
 	pthread_mutex_unlock(&coreLock);
 	title[sizeof(title) - 1] = 0;
@@ -1648,7 +1761,7 @@ JNIEXPORT jstring JNICALL JNI_FN(getGameCode)(JNIEnv* env, jclass clazz) {
 	char code[16] = { 0 };
 	pthread_mutex_lock(&coreLock);
 	if (core) {
-		core->getGameCode(core, code);
+		coreGetCode(core, code);
 	}
 	pthread_mutex_unlock(&coreLock);
 	code[sizeof(code) - 1] = 0;
@@ -1833,6 +1946,38 @@ JNIEXPORT void JNICALL JNI_FN(setBattlechip)(JNIEnv* env, jclass clazz, jint chi
 		battlechip.chipId = (uint16_t) chip;
 	}
 	pthread_mutex_unlock(&coreLock);
+}
+
+/* ---------- ポケットカメラ ---------- */
+/* 要求されている大きさ（幅 << 16 | 高さ）。要求されていなければ 0 */
+JNIEXPORT jint JNICALL JNI_FN(getCameraRequest)(JNIEnv* env, jclass clazz) {
+	(void) env;
+	(void) clazz;
+	return (atomic_load(&camW) << 16) | atomic_load(&camH);
+}
+
+/* 白黒の明るさ（0〜255）を w×h で渡す */
+JNIEXPORT void JNICALL JNI_FN(setCameraImage)(JNIEnv* env, jclass clazz, jbyteArray data, jint w, jint h) {
+	(void) clazz;
+	int cw = atomic_load(&camW);
+	int ch = atomic_load(&camH);
+	if (!cw || !ch || w <= 0 || h <= 0) {
+		return;
+	}
+	jsize len = (*env)->GetArrayLength(env, data);
+	if (len < w * h) {
+		return;
+	}
+	jbyte* px = (*env)->GetByteArrayElements(env, data, NULL);
+	pthread_mutex_lock(&camLock);
+	for (int y = 0; y < ch; ++y) {
+		for (int x = 0; x < cw; ++x) {
+			uint8_t v = (uint8_t) px[(y * h / ch) * w + (x * w / cw)];
+			camImage[y * cw + x] = 0xFF000000u | ((uint32_t) v << 16) | ((uint32_t) v << 8) | v;
+		}
+	}
+	pthread_mutex_unlock(&camLock);
+	(*env)->ReleaseByteArrayElements(env, data, px, JNI_ABORT);
 }
 
 /* ---------- メモリ検索 ---------- */

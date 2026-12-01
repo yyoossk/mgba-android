@@ -1,8 +1,15 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(mgbadroid C)
 
-# mGBA 本体（git サブモジュール external/mgba、0.10.5）
-set(MGBA_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../../external/mgba)
+# mGBA 本体（git サブモジュール）
+#   安定版 : external/mgba（0.10.5）
+#   開発版 : external/mgba-dev（master）… -DMGBA_DEV=ON のとき
+option(MGBA_DEV "mGBA の開発版を使う" OFF)
+if(MGBA_DEV)
+	set(MGBA_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../../external/mgba-dev)
+else()
+	set(MGBA_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../../external/mgba)
+endif()
 if(NOT EXISTS ${MGBA_DIR}/CMakeLists.txt)
 	message(FATAL_ERROR "mGBA のソースがありません。git submodule update --init を実行してください")
 endif()
@@ -24,6 +31,9 @@ get_target_property(MGBA_DEFS mgba COMPILE_DEFINITIONS)
 get_directory_property(MGBA_DIR_DEFS DIRECTORY ${MGBA_DIR} COMPILE_DEFINITIONS)
 list(APPEND MGBA_DEFS ${MGBA_DIR_DEFS})
 target_compile_definitions(mgbadroid PRIVATE ${MGBA_DEFS})
+if(MGBA_DEV)
+	target_compile_definitions(mgbadroid PRIVATE MGBA_DEV)
+endif()
 message(STATUS "mGBA の定義: ${MGBA_DEFS}")
 target_compile_options(mgbadroid PRIVATE -Wall)
 target_link_options(mgbadroid PRIVATE -flto=thin -O3 -Wl,--gc-sections)

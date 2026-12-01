@@ -74,6 +74,10 @@ object NativeLib {
     @JvmStatic external fun getHardware(): Int
     @JvmStatic external fun scanEReaderCard(data: ByteArray): Boolean
     @JvmStatic external fun setBattlechip(chip: Int)
+    /** ポケットカメラが要求している大きさ（幅 shl 16 or 高さ）。要求がなければ 0 */
+    @JvmStatic external fun getCameraRequest(): Int
+    /** 白黒の明るさ（0〜255）を w×h で渡す */
+    @JvmStatic external fun setCameraImage(gray: ByteArray, w: Int, h: Int)
 
     // メモリ検索
     /** mode: 0 = 新規（値が等しい）、1 = 等しい、2 = 増えた、3 = 減った、4 = 変わった、5 = 変わらない */

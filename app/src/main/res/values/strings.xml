@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">mGBA</string>
 
     <string name="add_rom">ROMを追加</string>
     <string name="empty_list">ROM がありません。\n右下の「ROMを追加」から .gba / .gb / .gbc（zip も可）を選んでください。</string>
@@ -145,4 +144,7 @@
     <string name="mem_freeze">固定する</string>
     <string name="mem_unfreeze">固定をやめる</string>
     <string name="mem_close">閉じる</string>
+    <string name="camera_denied">カメラを使えないため、ポケットカメラの映像は灰色になります</string>
+    <string name="camera_failed">カメラを起動できませんでした</string>
+    <string name="menu_camera_switch">カメラを切り替える（前・後ろ）</string>
 </resources>

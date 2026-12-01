@@ -83,6 +83,15 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
     private var useRumble = false
     private var lightAuto = true
 
+    // ポケットカメラ
+    private var cameraBound = false
+    private var cameraAsked = false
+    private var useFrontCamera = false
+    private val cameraExecutor by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
+    private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startCamera() else Toast.makeText(this, R.string.camera_denied, Toast.LENGTH_LONG).show()
+    }
+
     private val pickEReader = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val data = contentResolver.openInputStream(uri)?.use { it.readBytes() }
@@ -283,6 +292,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
                     pushKeys()
                 }
                 if (useRumble) updateRumble()
+                if (tick % 30 == 0 && hardware and NativeLib.HW_POCKETCAM != 0) checkCamera()
                 if (tick % 30 == 0) updateVideoSize()
                 if (tick % 30 == 0 && stats.visibility == View.VISIBLE) updateStats()
             }
@@ -406,6 +416,79 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         lastRumbleCount = count
     }
 
+    // ---------- ポケットカメラ ----------
+
+    /** ゲームがカメラを使い始めたら、スマホのカメラをつなぐ */
+    private fun checkCamera() {
+        if (cameraBound || NativeLib.getCameraRequest() == 0) return
+        if (androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            startCamera()
+        } else if (!cameraAsked) {
+            cameraAsked = true
+            cameraPermission.launch(android.Manifest.permission.CAMERA)
+        }
+    }
+
+    private fun startCamera() {
+        val future = androidx.camera.lifecycle.ProcessCameraProvider.getInstance(this)
+        future.addListener({
+            val provider = runCatching { future.get() }.getOrNull() ?: return@addListener
+            @Suppress("DEPRECATION")
+            val analysis = androidx.camera.core.ImageAnalysis.Builder()
+                .setTargetResolution(android.util.Size(320, 240))
+                .setBackpressureStrategy(androidx.camera.core.ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .build()
+            analysis.setAnalyzer(cameraExecutor) { image -> feedCamera(image) }
+            val selector = if (useFrontCamera) androidx.camera.core.CameraSelector.DEFAULT_FRONT_CAMERA else androidx.camera.core.CameraSelector.DEFAULT_BACK_CAMERA
+            runCatching {
+                provider.unbindAll()
+                provider.bindToLifecycle(this, selector, analysis)
+                cameraBound = true
+            }.onFailure { Toast.makeText(this, R.string.camera_failed, Toast.LENGTH_LONG).show() }
+        }, androidx.core.content.ContextCompat.getMainExecutor(this))
+    }
+
+    /** カメラの明るさ（Y）を、向きを直して真ん中を切り抜き、ゲームが求める大きさにして渡す */
+    private fun feedCamera(image: androidx.camera.core.ImageProxy) {
+        try {
+            val req = NativeLib.getCameraRequest()
+            val tw = req ushr 16
+            val th = req and 0xFFFF
+            if (tw == 0 || th == 0) return
+            val plane = image.planes[0]
+            val buf = plane.buffer
+            val rowStride = plane.rowStride
+            val pixStride = plane.pixelStride
+            val rot = image.imageInfo.rotationDegrees
+            val srcW = if (rot == 90 || rot == 270) image.height else image.width
+            val srcH = if (rot == 90 || rot == 270) image.width else image.height
+            // 縦横比を合わせて真ん中を切り抜く
+            val scale = minOf(srcW.toFloat() / tw, srcH.toFloat() / th)
+            val offX = (srcW - tw * scale) / 2
+            val offY = (srcH - th * scale) / 2
+            val out = ByteArray(tw * th)
+            for (y in 0 until th) {
+                for (x in 0 until tw) {
+                    var sx = (offX + x * scale).toInt()
+                    val sy = (offY + y * scale).toInt()
+                    if (useFrontCamera) sx = srcW - 1 - sx // 自分撮りは鏡写し
+                    val (px, py) = when (rot) {
+                        90 -> sy to (image.height - 1 - sx)
+                        180 -> (image.width - 1 - sx) to (image.height - 1 - sy)
+                        270 -> (image.width - 1 - sy) to sx
+                        else -> sx to sy
+                    }
+                    val i = py.coerceIn(0, image.height - 1) * rowStride + px.coerceIn(0, image.width - 1) * pixStride
+                    out[y * tw + x] = buf.get(i)
+                }
+            }
+            NativeLib.setCameraImage(out, tw, th)
+        } catch (_: Exception) {
+        } finally {
+            image.close()
+        }
+    }
+
     // ---------- 入力 ----------
 
     private fun pushKeys() {
@@ -524,6 +607,10 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         items += getString(R.string.menu_cheats) to { CheatsActivity.open(this, romName, inGame = true) }
         if (hardware and NativeLib.HW_EREADER != 0) items += getString(R.string.menu_ereader) to { pickEReader.launch(arrayOf("*/*")) }
         if ((config.game.getString("battlechip", "0")?.toIntOrNull() ?: 0) > 0) items += getString(R.string.menu_battlechip) to { showBattlechip() }
+        if (cameraBound) items += getString(R.string.menu_camera_switch) to {
+            useFrontCamera = !useFrontCamera
+            startCamera()
+        }
         items += getString(R.string.menu_memory) to { activeDialog = null; MemorySearchDialog(this) { closeMenu() }.show() }
         items += getString(R.string.menu_game_settings) to { SettingsActivity.open(this, romName) }
         items += getString(R.string.menu_settings) to { SettingsActivity.open(this, null) }

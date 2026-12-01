@@ -40,9 +40,12 @@ jobs:
       - name: Locate APK
         id: find
         run: |
-          APK=$(find apk-out -name '*.apk' | head -n 1)
-          if [ -z "$APK" ]; then echo "APK not found"; find apk-out; exit 1; fi
+          find apk-out -name '*.apk'
+          APK=$(find apk-out -name '*stable*.apk' | head -n 1)
+          DEV=$(find apk-out -name '*dev*.apk' | head -n 1)
+          if [ -z "$APK" ]; then echo "APK not found"; exit 1; fi
           mkdir -p release && cp "$APK" release/mgba-emulator.apk
+          if [ -n "$DEV" ]; then cp "$DEV" release/mgba-emulator-dev.apk; fi
           echo "tag=apk-${{ github.run_number }}" >> "$GITHUB_OUTPUT"
 
       - name: Create release with raw APK (REST API)
@@ -61,6 +64,14 @@ jobs:
             -H "Authorization: token $GH_TOKEN" \
             -H "Content-Type: application/vnd.android.package-archive" \
             --data-binary @release/mgba-emulator.apk "$UPLOAD_URL" > /dev/null
+          if [ -f release/mgba-emulator-dev.apk ]; then
+            curl -sSf -X POST \
+              -H "Authorization: token $GH_TOKEN" \
+              -H "Content-Type: application/vnd.android.package-archive" \
+              --data-binary @release/mgba-emulator-dev.apk \
+              "https://uploads.github.com/repos/$REPO/releases/$REL/assets?name=mgba-emulator-dev.apk" > /dev/null
+            echo "Direct dev APK: https://github.com/$REPO/releases/download/$TAG/mgba-emulator-dev.apk"
+          fi
           SRC_URL="https://uploads.github.com/repos/$REPO/releases/$REL/assets?name=mgba-android-source.zip"
           curl -sSf -X POST \
             -H "Authorization: token $GH_TOKEN" \

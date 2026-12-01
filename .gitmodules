@@ -1,3 +1,6 @@
 [submodule "external/mgba"]
 	path = external/mgba
 	url = https://github.com/mgba-emu/mgba.git
+[submodule "external/mgba-dev"]
+	path = external/mgba-dev
+	url = https://github.com/mgba-emu/mgba.git
