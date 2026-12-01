@@ -40,7 +40,9 @@
 #define MAX_W 256
 #define MAX_H 224
 #define RING_FRAMES 8192 /* ステレオ 1 組 = 1 フレーム */
-#define AUDIO_TARGET_FRAMES 3200 /* これ以上たまったら古い分を捨てる（遅延防止） */
+#define AUDIO_SYNC_FRAMES 2400 /* 音がこれだけたまっていたら次のフレームを待つ（約 50ms） */
+#define AUDIO_PREFILL_FRAMES 1600 /* 音が途切れたら、これだけたまるまで無音で待ってから鳴らす */
+#define AUDIO_MAX_FRAMES 6000 /* これ以上たまったら古い分を捨てる（遅延防止） */
 
 /* ---------- 状態 ---------- */
 static struct mCore* core = NULL;
@@ -67,6 +69,8 @@ static unsigned winW = 0, winH = 0;
 /* ---------- 音声リングバッファ（1 生産者 / 1 消費者） ---------- */
 static int16_t ring[RING_FRAMES * 2];
 static atomic_uint ringRead = 0, ringWrite = 0;
+static atomic_bool audioBuffering = true; /* 途切れたあと、たまるのを待っている */
+static atomic_bool audioReady = false; /* 音声出力が動いている */
 
 static unsigned ringAvail(void) {
 	return atomic_load(&ringWrite) - atomic_load(&ringRead);
@@ -105,6 +109,7 @@ static unsigned ringPop(int16_t* out, unsigned frames) {
 
 static void ringClear(void) {
 	atomic_store(&ringRead, atomic_load(&ringWrite));
+	atomic_store(&audioBuffering, true);
 }
 
 /* ---------- AAudio ---------- */
@@ -117,7 +122,18 @@ static aaudio_data_callback_result_t audioCallback(AAudioStream* stream, void* u
 	int16_t* out = data;
 	unsigned got = 0;
 	if (atomic_load(&audioOn) && !atomic_load(&paused) && !atomic_load(&fastForward)) {
-		got = ringPop(out, (unsigned) numFrames);
+		if (atomic_load(&audioBuffering)) {
+			/* 途切れた直後は少したまるまで待つ（ブツ切れの連続を防ぐ） */
+			if (ringAvail() >= AUDIO_PREFILL_FRAMES) {
+				atomic_store(&audioBuffering, false);
+			}
+		}
+		if (!atomic_load(&audioBuffering)) {
+			got = ringPop(out, (unsigned) numFrames);
+			if (got < (unsigned) numFrames) {
+				atomic_store(&audioBuffering, true);
+			}
+		}
 	}
 	if (got < (unsigned) numFrames) {
 		memset(out + got * 2, 0, (numFrames - got) * 2 * sizeof(int16_t));
@@ -145,11 +161,13 @@ static void audioOpen(void) {
 		audioStream = NULL;
 	} else {
 		AAudioStream_requestStart(audioStream);
+		atomic_store(&audioReady, true);
 	}
 	AAudioStreamBuilder_delete(builder);
 }
 
 static void audioClose(void) {
+	atomic_store(&audioReady, false);
 	if (audioStream) {
 		AAudioStream_requestStop(audioStream);
 		AAudioStream_close(audioStream);
@@ -243,10 +261,10 @@ static void runOneFrame(bool keepAudio) {
 			break;
 		}
 	}
-	/* たまりすぎたら古い音を捨てて遅延を抑える */
+	/* たまりすぎたら古い音を捨てて遅延を抑える（ふだんは起きない） */
 	unsigned queued = ringAvail();
-	if (queued > AUDIO_TARGET_FRAMES) {
-		atomic_fetch_add(&ringRead, queued - AUDIO_TARGET_FRAMES);
+	if (queued > AUDIO_MAX_FRAMES) {
+		atomic_fetch_add(&ringRead, queued - AUDIO_SYNC_FRAMES);
 	}
 
 	unsigned w, h;
@@ -298,12 +316,26 @@ static void* emuMain(void* arg) {
 
 		presentFrame();
 
-		next += period;
-		int64_t now = nowNs();
-		if (next < now - period * 4) {
-			next = now; /* 大きく遅れたら追いつこうとせず仕切り直す */
-		} else if (next > now) {
-			sleepUntil(next);
+		if (ff <= 1 && atomic_load(&audioOn) && atomic_load(&audioReady)) {
+			/*
+			 * 音に合わせて進める：音の出力が実際に再生した分だけ次のフレームを作る。
+			 * 時計で進めると、音の出力とわずかにずれて途切れ（プチプチ）が出るため。
+			 * 音の出力が止まっていても固まらないよう、待つのは 3 フレーム分まで。
+			 */
+			int64_t limit = nowNs() + period * 3;
+			while (ringAvail() > AUDIO_SYNC_FRAMES && atomic_load(&running) && !atomic_load(&paused) && nowNs() < limit) {
+				struct timespec ts = { 0, 1000000 };
+				nanosleep(&ts, NULL);
+			}
+			next = nowNs();
+		} else {
+			next += period;
+			int64_t now = nowNs();
+			if (next < now - period * 4) {
+				next = now; /* 大きく遅れたら追いつこうとせず仕切り直す */
+			} else if (next > now) {
+				sleepUntil(next);
+			}
 		}
 	}
 	return NULL;
