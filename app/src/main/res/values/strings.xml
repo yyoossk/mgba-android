@@ -147,4 +147,17 @@
     <string name="camera_denied">カメラを使えないため、ポケットカメラの映像は灰色になります</string>
     <string name="camera_failed">カメラを起動できませんでした</string>
     <string name="menu_camera_switch">カメラを切り替える（前・後ろ）</string>
+    <string name="rom_link">通信ケーブルで 2 本つないで遊ぶ（交換・対戦）</string>
+    <string name="link_choose">つなぐ相手（2P）のゲーム</string>
+    <string name="link_same">%1$s（同じゲーム・2P 用の別セーブ）</string>
+    <string name="link_failed">通信ケーブルでつなげませんでした（同じ機種どうしのゲームを選んでください）</string>
+    <string name="link_active_player">操作中：%1$dP（「1P⇄2P」で切り替え）</string>
+    <string name="rom_net_host">Wi-Fi で通信：部屋を作る（このスマホが 1P）</string>
+    <string name="rom_net_join">Wi-Fi で通信：部屋に入る（このスマホが 2P）</string>
+    <string name="net_join_title">部屋に入る</string>
+    <string name="net_join_help">相手のスマホ（部屋を作った側）の画面の上に出ている IP アドレスを入れてください。同じ Wi-Fi につないでおいてください。</string>
+    <string name="net_waiting_host">Wi-Fi：相手を待っています（このスマホの IP：%1$s　ポート %2$d）</string>
+    <string name="net_waiting_join">Wi-Fi：%1$s につないでいます…</string>
+    <string name="net_connected">Wi-Fi：つながっています（やりとり %1$d 回）</string>
+    <string name="net_unsupported">Wi-Fi の通信ケーブルを使えませんでした（開発版は未対応）</string>
 </resources>

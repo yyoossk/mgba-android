@@ -131,6 +131,9 @@ class MainActivity : AppCompatActivity() {
     private fun showRomMenu(entry: RomStore.RomEntry) {
         val items = listOf<Pair<String, () -> Unit>>(
             getString(R.string.rom_play) to { launch(entry) },
+            getString(R.string.rom_link) to { chooseLinkPartner(entry) },
+            getString(R.string.rom_net_host) to { launchNet(entry, 0, null) },
+            getString(R.string.rom_net_join) to { askNetHost(entry) },
             getString(R.string.rom_settings) to { SettingsActivity.open(this, entry.name) },
             getString(R.string.menu_cheats) to { CheatsActivity.open(this, entry.name) },
             getString(R.string.rom_delete) to { confirmDelete(entry) },
@@ -138,6 +141,65 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle(entry.name)
             .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() }
+            .show()
+    }
+
+    /** Wi-Fi の通信ケーブルで起動（mode 0 = 部屋を作る、1 = 入る） */
+    private fun launchNet(entry: RomStore.RomEntry, mode: Int, host: String?) {
+        io.execute {
+            val f = store.prepareForLaunch(entry)
+            runOnUiThread {
+                if (f == null) {
+                    Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                startActivity(EmulatorActivity.intent(this, f).apply {
+                    putExtra(EmulatorActivity.EXTRA_NET_MODE, mode)
+                    if (host != null) putExtra(EmulatorActivity.EXTRA_NET_HOST, host)
+                })
+            }
+        }
+    }
+
+    private fun askNetHost(entry: RomStore.RomEntry) {
+        val prefs = getSharedPreferences("net", MODE_PRIVATE)
+        val input = android.widget.EditText(this).apply {
+            setText(prefs.getString("lastHost", ""))
+            hint = "192.168.0.10"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.net_join_title)
+            .setMessage(R.string.net_join_help)
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val host = input.text.toString().trim()
+                if (host.isEmpty()) return@setPositiveButton
+                prefs.edit().putString("lastHost", host).apply()
+                launchNet(entry, 1, host)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** 通信ケーブルの相手（2P）のゲームを選ぶ。同じ機種（GBA どうし / GB・GBC どうし）だけ */
+    private fun chooseLinkPartner(first: RomStore.RomEntry) {
+        fun isGba(e: RomStore.RomEntry) = e.extension in setOf("gba", "agb", "mb")
+        val candidates = store.listRoms().filter { isGba(it) == isGba(first) }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.link_choose)
+            .setItems(candidates.map { if (it.name == first.name) getString(R.string.link_same, it.nameWithoutExtension) else it.nameWithoutExtension }.toTypedArray()) { _, which ->
+                val second = candidates[which]
+                io.execute {
+                    val f1 = store.prepareForLaunch(first)
+                    val f2 = store.prepareForLaunch(second)
+                    runOnUiThread {
+                        if (f1 == null || f2 == null) Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
+                        else startActivity(EmulatorActivity.intent(this, f1, f2))
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 

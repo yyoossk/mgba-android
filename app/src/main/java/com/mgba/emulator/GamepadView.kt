@@ -35,6 +35,10 @@ class GamepadView @JvmOverloads constructor(
     var showTurbo = false
         set(value) { field = value; layoutButtons(); invalidate() }
     var haptics = true
+    /** 通信ケーブルで 2 本動かしているとき、操作する側を切り替えるボタンを出す */
+    var showSwap = false
+        set(value) { field = value; layoutButtons(); invalidate() }
+    var onSwap: (() -> Unit)? = null
     /** メニューボタン */
     var onMenu: (() -> Unit)? = null
 
@@ -64,6 +68,7 @@ class GamepadView @JvmOverloads constructor(
     private val btnRewind = Button(KEY_REWIND, "◀◀", false)
     private val btnTurboA = Button(KEY_TURBO_A, "連A", true)
     private val btnTurboB = Button(KEY_TURBO_B, "連B", true)
+    private val btnSwap = Button(KEY_SWAP, "1P⇄2P", false)
     private val dpad = RectF()
 
     private val buttons: List<Button> get() {
@@ -71,6 +76,7 @@ class GamepadView @JvmOverloads constructor(
         if (isGba) list += listOf(btnL, btnR)
         if (showRewind) list += btnRewind
         if (showTurbo) list += listOf(btnTurboA, btnTurboB)
+        if (showSwap) list += btnSwap
         return list
     }
 
@@ -114,6 +120,7 @@ class GamepadView @JvmOverloads constructor(
             placeRect(btnRewind, w / 2 - unit * 0.6f, bottomY - unit * 1.0f, unit * 1.0f, unit * 0.6f)
             place(btnTurboA, w - unit * 1.1f, midY - unit * 1.95f, unit * 0.45f)
             place(btnTurboB, w - unit * 2.6f, midY - unit * 1.05f, unit * 0.45f)
+            placeRect(btnSwap, w / 2, shoulderY + unit * 0.8f, unit * 1.6f, unit * 0.6f)
         } else {
             // 横画面：左右の端に並べる
             val midY = h * 0.62f
@@ -130,6 +137,7 @@ class GamepadView @JvmOverloads constructor(
             placeRect(btnRewind, w - unit * 1.1f, unit * 2.25f, unit * 1.0f, unit * 0.55f)
             place(btnTurboA, w - unit * 0.95f, midY - unit * 1.75f, unit * 0.42f)
             place(btnTurboB, w - unit * 2.3f, midY - unit * 0.9f, unit * 0.42f)
+            placeRect(btnSwap, unit * 1.1f, unit * 2.25f, unit * 1.6f, unit * 0.55f)
         }
     }
 
@@ -197,13 +205,18 @@ class GamepadView @JvmOverloads constructor(
                     onMenu?.invoke()
                     return true
                 }
+                if (k and KEY_SWAP != 0) {
+                    releaseAll()
+                    onSwap?.invoke()
+                    return true
+                }
                 pointerKeys[event.getPointerId(i)] = k
             }
             MotionEvent.ACTION_MOVE -> {
                 for (i in 0 until event.pointerCount) {
                     val id = event.getPointerId(i)
                     if (pointerKeys.containsKey(id)) {
-                        pointerKeys[id] = keysAt(event.getX(i), event.getY(i)) and KEY_MENU.inv()
+                        pointerKeys[id] = keysAt(event.getX(i), event.getY(i)) and (KEY_MENU or KEY_SWAP).inv()
                     }
                 }
             }
@@ -267,5 +280,6 @@ class GamepadView @JvmOverloads constructor(
         const val KEY_TURBO_A = 1 shl 18
         const val KEY_TURBO_B = 1 shl 19
         const val KEY_REWIND = 1 shl 20
+        const val KEY_SWAP = 1 shl 21
     }
 }

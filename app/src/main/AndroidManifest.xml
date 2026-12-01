@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Wi-Fi の通信ケーブル用 -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- ポケットカメラのゲームのときだけ使う -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />

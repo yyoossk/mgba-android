@@ -86,6 +86,17 @@ object NativeLib {
     @JvmStatic external fun memWrite(address: Long, size: Int, value: Long)
     @JvmStatic external fun memFreeze(address: Long, size: Int, value: Long, enable: Boolean)
 
+    // 通信ケーブル（Wi-Fi）
+    /** 下位 16 ビット：0 = 使っていない、1 = 相手を待っている、2 = つながっている。上位：やりとりの回数 */
+    @JvmStatic external fun getNetStatus(): Int
+
+    // 通信ケーブル（2P）
+    @JvmStatic external fun isLinked(): Boolean
+    @JvmStatic external fun setKeys2(keys: Int)
+    /** 2P の画面の大きさ（幅 shl 16 or 高さ） */
+    @JvmStatic external fun getVideoSize2(): Int
+    @JvmStatic external fun setSurface2(surface: Surface?)
+
     // 統計・ログ・その他
     /** [fps×10, 1 フレームの計算時間(µs), 音の遅延(ms), フレームスキップ, 音の途切れ回数, ランアヘッド] */
     @JvmStatic external fun getStats(): IntArray

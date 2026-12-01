@@ -57,6 +57,13 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
     private lateinit var surface: SurfaceView
     private lateinit var pad: GamepadView
     private lateinit var stats: TextView
+    // 通信ケーブル（2 本目のゲーム）
+    private var rom2: File? = null
+    private var surface2: SurfaceView? = null
+    private var linked = false
+    private var activePlayer = 0
+    private var netMode = -1   // -1 = 使わない、0 = 部屋を作る、1 = 入る
+    private lateinit var playerLabel: TextView
     private val global by lazy { GameConfig.globalPrefs(this) }
 
     private var loaded = false
@@ -108,6 +115,8 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
 
         store = RomStore(this)
         rom = File(intent.getStringExtra(EXTRA_ROM) ?: run { finish(); return })
+        rom2 = intent.getStringExtra(EXTRA_ROM2)?.let(::File)
+        netMode = intent.getIntExtra(EXTRA_NET_MODE, -1)
         config = GameConfig(this, store, romName)
 
         val root = FrameLayout(this)
@@ -123,11 +132,28 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             visibility = View.GONE
         }
         root.addView(surface, FrameLayout.LayoutParams(1, 1))
+        if (rom2 != null) {
+            surface2 = SurfaceView(this).also { sv ->
+                sv.holder.addCallback(object : SurfaceHolder.Callback {
+                    override fun surfaceCreated(holder: SurfaceHolder) = NativeLib.setSurface2(holder.surface)
+                    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = NativeLib.setSurface2(holder.surface)
+                    override fun surfaceDestroyed(holder: SurfaceHolder) = NativeLib.setSurface2(null)
+                })
+                root.addView(sv, FrameLayout.LayoutParams(1, 1))
+            }
+        }
         root.addView(pad, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         root.addView(stats, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply {
             val m = (8 * resources.displayMetrics.density).toInt()
             setMargins(m, m, m, m)
         })
+        playerLabel = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            setShadowLayer(3f, 1f, 1f, Color.BLACK)
+            textSize = 13f
+            visibility = View.GONE
+        }
+        root.addView(playerLabel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         setContentView(root)
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> relayout() }
         if (Build.VERSION.SDK_INT >= 30) {
@@ -144,10 +170,21 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             pushKeys()
         }
         pad.onMenu = { showMenu() }
+        pad.onSwap = { swapPlayer() }
 
         // 電池セーブのバックアップを取ってから起動
         store.backupSave(romName)
-        val (keys, vals) = config.nativeConfig()
+        var (keys, vals) = config.nativeConfig()
+        rom2?.let { r2 ->
+            store.backupSave(r2.name)
+            val save2 = store.linkSaveFile(r2.name, r2.name == romName)
+            keys += arrayOf("android.link2Rom", "android.link2Save")
+            vals += arrayOf(r2.absolutePath, save2.absolutePath)
+        }
+        if (netMode >= 0) {
+            keys += arrayOf("android.netMode", "android.netHost", "android.netPort")
+            vals += arrayOf(netMode.toString(), intent.getStringExtra(EXTRA_NET_HOST) ?: "", NET_PORT.toString())
+        }
         val patches = store.patchesFor(romName).map { it.absolutePath }.toTypedArray()
         loaded = NativeLib.loadGame(rom.absolutePath, store.saveFile(romName).absolutePath, patches, keys, vals)
         if (!loaded) {
@@ -158,10 +195,22 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         store.markPlayed(rom)
         hardware = NativeLib.getHardware()
         pad.isGba = NativeLib.getPlatform() == 0
+        linked = NativeLib.isLinked()
+        if (rom2 != null && !linked) {
+            Toast.makeText(this, R.string.link_failed, Toast.LENGTH_LONG).show()
+        }
+        if (linked) {
+            pad.showSwap = true
+            updatePlayerLabel()
+        }
+        if (netMode >= 0) {
+            linked = true // 自動ステートなどを止める
+            updateNetLabel()
+        }
 
-        // 前回の続きから
+        // 前回の続きから（通信ケーブルのときは相手とずれるので使わない）
         val auto = store.stateFile(romName, 0)
-        if (config.bool("autoState", true) && auto.exists()) {
+        if (!linked && config.bool("autoState", true) && auto.exists()) {
             if (NativeLib.loadState(auto.absolutePath)) {
                 Toast.makeText(this, R.string.resumed, Toast.LENGTH_SHORT).show()
             }
@@ -252,7 +301,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
     override fun onDestroy() {
         super.onDestroy()
         if (loaded && isFinishing) {
-            if (config.bool("autoState", true)) {
+            if (!linked && config.bool("autoState", true)) {
                 NativeLib.saveState(store.stateFile(romName, 0).absolutePath)
                 runCatching { saveThumb(0) }
             }
@@ -294,6 +343,8 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
                 if (useRumble) updateRumble()
                 if (tick % 30 == 0 && hardware and NativeLib.HW_POCKETCAM != 0) checkCamera()
                 if (tick % 30 == 0) updateVideoSize()
+                if (tick % 30 == 0 && linked && netMode < 0) relayout()
+                if (tick % 30 == 0 && netMode >= 0) updateNetLabel()
                 if (tick % 30 == 0 && stats.visibility == View.VISIBLE) updateStats()
             }
             handler.postDelayed(this, 16)
@@ -323,6 +374,10 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         val aw = root.width
         val ah = root.height
         if (aw == 0 || ah == 0) return
+        if (surface2 != null) {
+            relayoutLinked(aw, ah)
+            return
+        }
         val portrait = ah > aw
         val integer = config.bool("integerScale", false)
         var scale = if (portrait) aw.toFloat() / videoW else min(aw.toFloat() / videoW, ah.toFloat() / videoH)
@@ -341,6 +396,70 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             surface.layoutParams = lp
         }
         pad.screenRect = RectF(left.toFloat(), top.toFloat(), (left + sw).toFloat(), (top + sh).toFloat())
+    }
+
+    /** 通信ケーブル：2 つの画面を左右に並べる */
+    private fun relayoutLinked(aw: Int, ah: Int) {
+        val portrait = ah > aw
+        val size2 = NativeLib.getVideoSize2()
+        val w2 = (size2 ushr 16).takeIf { it > 0 } ?: videoW
+        val h2 = (size2 and 0xFFFF).takeIf { it > 0 } ?: videoH
+        val halfW = aw / 2
+        val maxH = if (portrait) (ah * 0.5f).toInt() else ah
+        fun fit(w: Int, h: Int): Float {
+            var sc = min(halfW.toFloat() / w, maxH.toFloat() / h)
+            if (config.bool("integerScale", false) && sc >= 1f) sc = kotlin.math.floor(sc)
+            return sc
+        }
+        val s1 = fit(videoW, videoH)
+        val s2 = fit(w2, h2)
+        val sw1 = (videoW * s1).toInt()
+        val sh1 = (videoH * s1).toInt()
+        val sw2 = (w2 * s2).toInt()
+        val sh2 = (h2 * s2).toInt()
+        val top1 = if (portrait) 0 else (ah - sh1) / 2
+        val top2 = if (portrait) 0 else (ah - sh2) / 2
+        place(surface, (halfW - sw1) / 2, top1, sw1, sh1)
+        surface2?.let { place(it, halfW + (halfW - sw2) / 2, top2, sw2, sh2) }
+        pad.screenRect = RectF(0f, minOf(top1, top2).toFloat(), aw.toFloat(), maxOf(top1 + sh1, top2 + sh2).toFloat())
+    }
+
+    private fun place(v: View, left: Int, top: Int, w: Int, h: Int) {
+        val lp = v.layoutParams as FrameLayout.LayoutParams
+        if (lp.width != w || lp.height != h || lp.leftMargin != left || lp.topMargin != top) {
+            lp.width = w
+            lp.height = h
+            lp.leftMargin = left
+            lp.topMargin = top
+            v.layoutParams = lp
+        }
+    }
+
+    private fun swapPlayer() {
+        activePlayer = 1 - activePlayer
+        // 切り替えた瞬間に押しっぱなしにならないよう、両方のキーを離す
+        NativeLib.setKeys(0)
+        NativeLib.setKeys2(0)
+        hwKeys = 0
+        axisKeys = 0
+        updatePlayerLabel()
+        pushKeys()
+    }
+
+    private fun updateNetLabel() {
+        val st = NativeLib.getNetStatus()
+        playerLabel.visibility = View.VISIBLE
+        playerLabel.text = when (st and 0xFFFF) {
+            2 -> getString(R.string.net_connected, st ushr 16)
+            1 -> if (netMode == 0) getString(R.string.net_waiting_host, NetUtil.localIp() ?: "?", NET_PORT)
+                 else getString(R.string.net_waiting_join, intent.getStringExtra(EXTRA_NET_HOST) ?: "")
+            else -> getString(R.string.net_unsupported)
+        }
+    }
+
+    private fun updatePlayerLabel() {
+        playerLabel.visibility = View.VISIBLE
+        playerLabel.text = getString(R.string.link_active_player, activePlayer + 1)
     }
 
     // ---------- センサー・振動 ----------
@@ -494,7 +613,8 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
     private fun pushKeys() {
         val held = touchTurbo or hwTurbo
         val turbo = if (held != 0 && turboPhase < turboRate / 2) held else 0
-        NativeLib.setKeys(touchKeys or hwKeys or axisKeys or turbo)
+        val k = touchKeys or hwKeys or axisKeys or turbo
+        if (linked && activePlayer == 1) NativeLib.setKeys2(k) else NativeLib.setKeys(k)
     }
 
     private fun setRewind(on: Boolean) {
@@ -718,10 +838,28 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
 
     companion object {
         const val EXTRA_ROM = "rom"
+        const val EXTRA_ROM2 = "rom2"
+        const val EXTRA_NET_MODE = "netMode"
+        const val EXTRA_NET_HOST = "netHost"
+        const val NET_PORT = 7777
         const val SLOTS = 6
 
-        fun intent(context: Context, rom: File) = Intent(context, EmulatorActivity::class.java).putExtra(EXTRA_ROM, rom.absolutePath)
+        fun intent(context: Context, rom: File, rom2: File? = null) = Intent(context, EmulatorActivity::class.java).apply {
+            putExtra(EXTRA_ROM, rom.absolutePath)
+            if (rom2 != null) putExtra(EXTRA_ROM2, rom2.absolutePath)
+        }
     }
+}
+
+/** このスマホの IP アドレス（Wi-Fi の通信ケーブルで相手に伝える） */
+object NetUtil {
+    fun localIp(): String? = runCatching {
+        java.net.NetworkInterface.getNetworkInterfaces().toList()
+            .filter { it.isUp && !it.isLoopback }
+            .sortedBy { if (it.name.startsWith("wlan")) 0 else 1 }
+            .flatMap { it.inetAddresses.toList() }
+            .firstOrNull { it is java.net.Inet4Address && !it.isLoopbackAddress }?.hostAddress
+    }.getOrNull()
 }
 
 /** メモリ検索（値を探す・書き換える・固定する） */
