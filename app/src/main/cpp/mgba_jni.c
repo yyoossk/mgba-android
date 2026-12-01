@@ -16,6 +16,8 @@
 #include <time.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <sys/resource.h>
+#include <sys/syscall.h>
 
 #ifdef __ANDROID__
 #include <android/log.h>
@@ -71,6 +73,7 @@ static int16_t ring[RING_FRAMES * 2];
 static atomic_uint ringRead = 0, ringWrite = 0;
 static atomic_bool audioBuffering = true; /* 途切れたあと、たまるのを待っている */
 static atomic_bool audioReady = false; /* 音声出力が動いている */
+static atomic_uint clearCount = 0; /* 一時停止の解除・ステートロードなどで音を捨てた回数 */
 
 static unsigned ringAvail(void) {
 	return atomic_load(&ringWrite) - atomic_load(&ringRead);
@@ -110,6 +113,7 @@ static unsigned ringPop(int16_t* out, unsigned frames) {
 static void ringClear(void) {
 	atomic_store(&ringRead, atomic_load(&ringWrite));
 	atomic_store(&audioBuffering, true);
+	atomic_fetch_add(&clearCount, 1);
 }
 
 /* ---------- AAudio ---------- */
@@ -287,8 +291,57 @@ static void sleepUntil(int64_t target) {
 	}
 }
 
+/*
+ * 自動フレームスキップ：端末の処理が追いつかず音のたまりが減ってきたら、
+ * 絵を描く回数を減らして（ゲームの進み方はそのまま）音と速度を保つ。
+ * 速い端末では一度も働かない。
+ */
+static int autoSkip = 0;
+static int autoSkipHold = 0;
+static int framesSinceClear = 0;
+static unsigned lastClearCount = 0;
+
+static void setFrameskip(int skip) {
+	if (skip == autoSkip) {
+		return;
+	}
+	autoSkip = skip;
+	mCoreConfigSetIntValue(&core->config, "frameskip", skip);
+	core->reloadConfigOption(core, "frameskip", NULL);
+}
+
+static void updateAutoFrameskip(void) {
+	unsigned cc = atomic_load(&clearCount);
+	if (cc != lastClearCount) {
+		lastClearCount = cc;
+		framesSinceClear = 0;
+	}
+	if (framesSinceClear < 120) { /* 再開直後は音がたまっていないので判断しない */
+		++framesSinceClear;
+		return;
+	}
+	if (autoSkipHold > 0) {
+		--autoSkipHold;
+		return;
+	}
+	unsigned queued = ringAvail();
+	int want = autoSkip;
+	bool behind = queued < 1200 || atomic_load(&audioBuffering); /* 音が途切れた＝追いついていない */
+	if (behind && autoSkip < 2) {
+		want = autoSkip + 1;
+	} else if (!behind && queued > 2000 && autoSkip > 0) {
+		want = autoSkip - 1;
+	}
+	if (want != autoSkip) {
+		setFrameskip(want);
+		autoSkipHold = 60;
+	}
+}
+
 static void* emuMain(void* arg) {
 	(void) arg;
+	/* エミュレーションのスレッドを優先させる（画面のカクつき・音の途切れを減らす）。失敗しても続行 */
+	setpriority(PRIO_PROCESS, (id_t) syscall(SYS_gettid), -8);
 	int64_t next = nowNs();
 	while (atomic_load(&running)) {
 		pthread_mutex_lock(&stateLock);
@@ -317,6 +370,9 @@ static void* emuMain(void* arg) {
 		presentFrame();
 
 		if (ff <= 1 && atomic_load(&audioOn) && atomic_load(&audioReady)) {
+			pthread_mutex_lock(&coreLock);
+			updateAutoFrameskip();
+			pthread_mutex_unlock(&coreLock);
 			/*
 			 * 音に合わせて進める：音の出力が実際に再生した分だけ次のフレームを作る。
 			 * 時計で進めると、音の出力とわずかにずれて途切れ（プチプチ）が出るため。
@@ -454,6 +510,9 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	}
 	core->reset(core);
 	core->desiredVideoDimensions(core, &vidW, &vidH);
+	autoSkip = 0;
+	autoSkipHold = 0;
+	framesSinceClear = 0;
 
 	ringClear();
 	audioOpen();

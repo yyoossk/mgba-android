@@ -21,7 +21,6 @@ android {
         externalNativeBuild {
             cmake {
                 arguments '-DCMAKE_BUILD_TYPE=Release'
-                cFlags '-O2'
             }
         }
     }
