@@ -1,6 +1,7 @@
 package com.mgba.emulator
 
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -8,6 +9,7 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -16,7 +18,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -29,30 +30,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var adapter: RomAdapter
     private lateinit var empty: TextView
     private val io = Executors.newSingleThreadExecutor()
-    private var patchTarget: File? = null
 
     private val pickRoms = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) importRoms(uris)
-    }
-    private val pickPatch = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val rom = patchTarget ?: return@registerForActivityResult
-        if (uri != null) {
-            io.execute {
-                val ok = store.importPatch(rom, uri)
-                runOnUiThread {
-                    Toast.makeText(this, if (ok) R.string.patch_set else R.string.patch_failed, Toast.LENGTH_SHORT).show()
-                    refresh()
-                }
-            }
-        }
-    }
-    private val pickBios = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            io.execute {
-                val ok = store.importBios(uri)
-                runOnUiThread { Toast.makeText(this, if (ok) R.string.bios_set else R.string.bios_failed, Toast.LENGTH_LONG).show() }
-            }
-        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -89,6 +69,13 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refresh()
+        // ROM フォルダを選んでいれば、裏で調べ直す
+        if (store.romFolder() != null) {
+            io.execute {
+                store.scanRomFolder()
+                runOnUiThread { refresh() }
+            }
+        }
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -98,7 +85,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
-            R.id.action_bios -> showBiosDialog()
+            R.id.action_settings -> SettingsActivity.open(this, null)
+            R.id.action_log -> LogDialog.show(this)
             R.id.action_about -> showAbout()
             else -> return super.onOptionsItemSelected(item)
         }
@@ -119,59 +107,50 @@ class MainActivity : AppCompatActivity() {
                 val failed = uris.size - done.size
                 if (failed > 0) Toast.makeText(this, getString(R.string.import_failed, failed), Toast.LENGTH_LONG).show()
                 refresh()
-                if (launchAfter && done.size == 1) launch(done[0])
+                if (launchAfter && done.size == 1) startActivity(EmulatorActivity.intent(this, done[0]))
             }
         }
     }
 
-    private fun launch(rom: File) {
-        startActivity(Intent(this, EmulatorActivity::class.java).putExtra(EmulatorActivity.EXTRA_ROM, rom.absolutePath))
+    private fun launch(entry: RomStore.RomEntry) {
+        val file = entry.file
+        if (file != null) {
+            startActivity(EmulatorActivity.intent(this, file))
+            return
+        }
+        // フォルダの ROM は一時コピーを作ってから起動
+        io.execute {
+            val f = store.prepareForLaunch(entry)
+            runOnUiThread {
+                if (f == null) Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
+                else startActivity(EmulatorActivity.intent(this, f))
+            }
+        }
     }
 
-    private fun showRomMenu(rom: File) {
-        val hasPatch = store.patchFor(rom) != null
-        val items = mutableListOf(getString(R.string.rom_play), getString(R.string.rom_set_patch))
-        if (hasPatch) items += getString(R.string.rom_remove_patch)
-        items += getString(R.string.rom_delete)
+    private fun showRomMenu(entry: RomStore.RomEntry) {
+        val items = listOf<Pair<String, () -> Unit>>(
+            getString(R.string.rom_play) to { launch(entry) },
+            getString(R.string.rom_settings) to { SettingsActivity.open(this, entry.name) },
+            getString(R.string.menu_cheats) to { CheatsActivity.open(this, entry.name) },
+            getString(R.string.rom_delete) to { confirmDelete(entry) },
+        )
         AlertDialog.Builder(this)
-            .setTitle(rom.name)
-            .setItems(items.toTypedArray()) { _, which ->
-                when (items[which]) {
-                    getString(R.string.rom_play) -> launch(rom)
-                    getString(R.string.rom_set_patch) -> {
-                        patchTarget = rom
-                        pickPatch.launch(arrayOf("*/*"))
-                    }
-                    getString(R.string.rom_remove_patch) -> {
-                        store.removePatch(rom)
-                        refresh()
-                    }
-                    getString(R.string.rom_delete) -> confirmDelete(rom)
-                }
-            }
+            .setTitle(entry.name)
+            .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() }
             .show()
     }
 
-    private fun confirmDelete(rom: File) {
+    private fun confirmDelete(entry: RomStore.RomEntry) {
         AlertDialog.Builder(this)
             .setTitle(R.string.rom_delete)
-            .setMessage(getString(R.string.rom_delete_confirm, rom.name))
+            .setMessage(getString(if (entry.uri != null) R.string.rom_hide_confirm else R.string.rom_delete_confirm, entry.name))
             .setPositiveButton(R.string.rom_delete) { _, _ ->
-                store.deleteRom(rom)
+                store.deleteRom(entry)
                 refresh()
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
-    }
-
-    private fun showBiosDialog() {
-        val b = AlertDialog.Builder(this)
-            .setTitle(R.string.bios_title)
-            .setMessage(if (store.hasBios()) R.string.bios_installed else R.string.bios_none)
-            .setPositiveButton(R.string.bios_pick) { _, _ -> pickBios.launch(arrayOf("*/*")) }
-            .setNegativeButton(android.R.string.cancel, null)
-        if (store.hasBios()) b.setNeutralButton(R.string.bios_remove) { _, _ -> store.removeBios() }
-        b.show()
     }
 
     private fun showAbout() {
@@ -185,10 +164,10 @@ class MainActivity : AppCompatActivity() {
     // ---------- 一覧 ----------
 
     private inner class RomAdapter : RecyclerView.Adapter<RomHolder>() {
-        private var items: List<File> = emptyList()
+        private var items: List<RomStore.RomEntry> = emptyList()
         private val fmt = SimpleDateFormat("yyyy/M/d HH:mm", Locale.JAPAN)
 
-        fun submit(list: List<File>) {
+        fun submit(list: List<RomStore.RomEntry>) {
             items = list
             notifyDataSetChanged()
         }
@@ -201,16 +180,25 @@ class MainActivity : AppCompatActivity() {
         override fun onBindViewHolder(h: RomHolder, position: Int) {
             val rom = items[position]
             h.title.text = rom.nameWithoutExtension
-            val ext = rom.extension.lowercase()
-            h.badge.text = when (ext) {
-                "gba", "agb" -> "GBA"
+            h.badge.text = when (rom.extension) {
+                "gba", "agb", "mb" -> "GBA"
                 "gbc", "cgb" -> "GBC"
                 else -> "GB"
             }
-            val played = store.lastPlayed(rom)
+            val thumb = store.thumbFile(rom.name)
+            if (thumb.exists()) {
+                h.thumb.setImageBitmap(BitmapFactory.decodeFile(thumb.absolutePath))
+                h.thumb.visibility = View.VISIBLE
+            } else {
+                h.thumb.setImageDrawable(null)
+                h.thumb.visibility = View.GONE
+            }
+            val played = store.lastPlayed(rom.name)
             val parts = mutableListOf<String>()
             parts += if (played > 0) getString(R.string.last_played, fmt.format(Date(played))) else getString(R.string.never_played)
-            store.patchDisplayName(rom)?.let { parts += getString(R.string.patch_label, it) }
+            val patches = store.patchesFor(rom.name)
+            if (patches.isNotEmpty()) parts += getString(R.string.patch_label, patches.joinToString("・") { store.patchDisplayName(it) })
+            if (rom.uri != null) parts += getString(R.string.from_folder)
             h.sub.text = parts.joinToString("　")
             h.itemView.setOnClickListener { launch(rom) }
             h.itemView.setOnLongClickListener { showRomMenu(rom); true }
@@ -222,6 +210,7 @@ class RomHolder(v: View) : RecyclerView.ViewHolder(v) {
     val title: TextView = v.findViewById(R.id.title)
     val sub: TextView = v.findViewById(R.id.sub)
     val badge: TextView = v.findViewById(R.id.badge)
+    val thumb: ImageView = v.findViewById(R.id.thumb)
 }
 
 /** バージョン名の取得（BuildConfig を使わずに済ませる） */

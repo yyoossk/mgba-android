@@ -26,7 +26,7 @@
     <string name="bios_pick">BIOS を選ぶ</string>
     <string name="bios_remove">BIOS を外す</string>
     <string name="bios_set">BIOS を設定しました</string>
-    <string name="bios_failed">BIOS を設定できませんでした（16KB の gba_bios.bin を選んでください）</string>
+    <string name="bios_failed">BIOS を設定できませんでした（ファイルの大きさが違います）</string>
     <string name="about_text">バージョン %1$s\n\nmGBA 0.10.5（https://mgba.io/）のエミュレーション部分を使った Android 版です。\nmGBA は Mozilla Public License 2.0 で公開されています。\n\n対応: ゲームボーイアドバンス / ゲームボーイ / ゲームボーイカラー</string>
 
     <string name="load_failed">ROM を起動できませんでした</string>
@@ -58,4 +58,91 @@
         <item>くっきり（おすすめ）</item>
         <item>なめらか</item>
     </string-array>
+
+    <string name="settings_title">設定</string>
+    <string name="game_settings_title">%1$s の設定</string>
+    <string name="rom_settings">このゲームの設定（セーブの種類・パッチ・機種など）</string>
+    <string name="rom_hide_confirm">「%1$s」を一覧から外しますか？（フォルダの元のファイルは消しません）</string>
+    <string name="from_folder">フォルダ</string>
+    <string name="resumed">前回の続きから再開しました</string>
+
+    <string name="backup_title">電池セーブのバックアップ</string>
+    <string name="backup_none">バックアップはまだありません</string>
+    <string name="backup_confirm">%1$s の電池セーブに戻しますか？（今のセーブもバックアップに残します）</string>
+    <string name="backup_restored">戻しました。次に起動したときから使われます</string>
+    <string name="save_imported">電池セーブを読み込みました（前のセーブはバックアップに残しました）</string>
+    <string name="save_import_failed">読み込めませんでした</string>
+    <string name="save_exported">書き出しました</string>
+    <string name="save_export_failed">書き出せませんでした（まだセーブがありません）</string>
+
+    <string name="bios_state_set">設定済み（押すと変更・解除）</string>
+    <string name="bios_state_none">未設定（押して選ぶ）</string>
+
+    <string name="folder_title">ROM のフォルダ</string>
+    <string name="folder_none">未設定（押して選ぶ）</string>
+    <string name="folder_set">%1$s</string>
+    <string name="folder_change">別のフォルダを選ぶ</string>
+    <string name="folder_rescan">今すぐ調べ直す</string>
+    <string name="folder_clear">フォルダを使わない</string>
+    <string name="folder_scanned">フォルダに ROM が %1$d 個ありました</string>
+
+    <string name="patch_title">パッチ（上から順に当てる）</string>
+    <string name="patch_add">追加</string>
+    <string name="patch_remove_all">全部外す</string>
+    <string name="patch_none">なし</string>
+
+    <string name="cheat_title">チート</string>
+    <string name="cheat_add">追加</string>
+    <string name="cheat_edit">編集</string>
+    <string name="cheat_import">ファイルから読み込む</string>
+    <string name="cheat_imported">%1$d 個読み込みました</string>
+    <string name="cheat_name">名前（例：お金 999999）</string>
+    <string name="cheat_codes">コード（1 行に 1 つ）</string>
+    <string name="cheat_empty">コードを入れてください</string>
+    <string name="cheat_invalid">このゲームでは使えない形式のコードです</string>
+    <string name="cheat_default_name">チート %1$d</string>
+    <string name="cheat_count">%1$d 個（オン %2$d 個）</string>
+    <string name="cheat_help">使えるコード：GBA はプロアクションリプレイ（v1〜v3）・コードブレイカー・GameShark、GB / GBC はゲームシャーク・ゲームジニー。ファイルは mGBA 形式（.cheats）と libretro 形式（.cht）を読み込めます。チェックを外すとオフになります。</string>
+
+    <string name="menu_cheats">チート</string>
+    <string name="menu_ereader">カードeリーダーでカードを読む（.raw / .bin）</string>
+    <string name="ereader_ok">カードを読み取らせました</string>
+    <string name="ereader_failed">読み取らせられませんでした</string>
+    <string name="menu_battlechip">バトルチップを差し替える</string>
+    <string name="battlechip_help">差し込むチップの番号を入れてください</string>
+    <string name="menu_memory">メモリ検索</string>
+    <string name="menu_game_settings">このゲームの設定</string>
+    <string name="menu_log">ログを見る</string>
+    <string name="menu_restart_fresh">最初から（自動ステートを消して電池セーブから）</string>
+    <string name="restart_fresh_confirm">終了時の自動ステートセーブを消して、リセットします。電池セーブ（ゲーム内でセーブした内容）は残ります。</string>
+    <string name="slot_auto">自動（前回終了したところ）</string>
+
+    <string name="keymap_title">ボタン割り当て（押して変更）</string>
+    <string name="keymap_press">割り当てるボタン・キーを押してください（何個でも追加できます）</string>
+    <string name="keymap_clear">割り当てを消す</string>
+    <string name="keymap_reset">最初に戻す</string>
+
+    <string name="log_title">ログ</string>
+    <string name="log_empty">まだログはありません（ゲームを起動すると記録されます）</string>
+    <string name="log_share">共有</string>
+
+    <string name="palette_default">共通の設定に従う（灰色）</string>
+    <string name="stats_format">%1$.1f fps　計算 %2$.1f ms
+音の遅延 %3$d ms　スキップ %4$d
+音の途切れ %5$d 回　ランアヘッド %6$d</string>
+
+    <string name="mem_value_hint">探す値（10 進数）</string>
+    <string name="mem_help">ゲームの中の数字（お金など）を入れて「新しく探す」→ ゲームで数字を変える → 新しい数字で「等しい」…を繰り返すと、場所が絞り込めます。</string>
+    <string name="mem_found">%1$d 件見つかりました（200 件以下になると一覧が出ます。押すと書き換え・固定）</string>
+    <string name="mem_need_value">値を入れてください</string>
+    <string name="mem_new">新しく探す</string>
+    <string name="mem_equal">等しい</string>
+    <string name="mem_increased">増えた</string>
+    <string name="mem_decreased">減った</string>
+    <string name="mem_changed">変わった</string>
+    <string name="mem_unchanged">変わらない</string>
+    <string name="mem_write">書き換え</string>
+    <string name="mem_freeze">固定する</string>
+    <string name="mem_unfreeze">固定をやめる</string>
+    <string name="mem_close">閉じる</string>
 </resources>

@@ -1,0 +1,246 @@
+package com.mgba.emulator
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.text.InputType
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import java.io.File
+
+/** チートの 1 組（名前・コード・オンオフ） */
+data class Cheat(var name: String, var codes: String, var enabled: Boolean)
+
+/**
+ * mGBA 形式のチートファイル
+ *   !disabled      ← 次の組がオフ
+ *   # 名前
+ *   コード
+ */
+object CheatFile {
+    fun load(file: File): MutableList<Cheat> {
+        val list = ArrayList<Cheat>()
+        if (!file.exists()) return list
+        var disabledNext = false
+        var cur: Cheat? = null
+        for (raw in file.readLines()) {
+            val line = raw.trimEnd()
+            when {
+                line == "!disabled" -> disabledNext = true
+                line.startsWith("!") -> Unit
+                line.startsWith("#") -> {
+                    cur = Cheat(line.removePrefix("#").trim(), "", !disabledNext)
+                    list += cur
+                    disabledNext = false
+                }
+                line.isBlank() -> Unit
+                else -> {
+                    if (cur == null) {
+                        cur = Cheat("コード", "", !disabledNext)
+                        list += cur
+                        disabledNext = false
+                    }
+                    cur.codes = if (cur.codes.isEmpty()) line.trim() else cur.codes + "\n" + line.trim()
+                }
+            }
+        }
+        return list
+    }
+
+    fun save(file: File, list: List<Cheat>) {
+        val sb = StringBuilder()
+        for (c in list) {
+            if (!c.enabled) sb.append("!disabled\n")
+            sb.append("# ").append(c.name.replace('\n', ' ')).append('\n')
+            c.codes.lines().map { it.trim() }.filter { it.isNotEmpty() }.forEach { sb.append(it).append('\n') }
+        }
+        file.writeText(sb.toString())
+    }
+
+    /** libretro 形式（.cht）を読む */
+    fun parseCht(text: String): List<Cheat> {
+        val map = HashMap<String, String>()
+        for (line in text.lines()) {
+            val i = line.indexOf('=')
+            if (i > 0) map[line.substring(0, i).trim()] = line.substring(i + 1).trim().trim('"')
+        }
+        val n = map["cheats"]?.toIntOrNull() ?: 0
+        return (0 until n).mapNotNull { i ->
+            val code = map["cheat${i}_code"] ?: return@mapNotNull null
+            Cheat(
+                map["cheat${i}_desc"] ?: "チート ${i + 1}",
+                code.split('+').joinToString("\n") { it.trim() },
+                map["cheat${i}_enable"] == "true",
+            )
+        }
+    }
+}
+
+/** チートの一覧・追加・編集 */
+class CheatsActivity : AppCompatActivity() {
+    private lateinit var store: RomStore
+    private lateinit var romName: String
+    private lateinit var cheats: MutableList<Cheat>
+    private lateinit var adapter: RecyclerView.Adapter<RecyclerView.ViewHolder>
+    private val inGame get() = intent.getBooleanExtra(EXTRA_IN_GAME, false)
+
+    private val importFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val text = contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: return@registerForActivityResult
+            val name = store.displayName(uri)?.lowercase() ?: ""
+            val added = if (name.endsWith(".cht")) CheatFile.parseCht(text) else {
+                val tmp = File(cacheDir, "import.cheats").apply { writeText(text) }
+                CheatFile.load(tmp)
+            }
+            cheats.addAll(added)
+            saveAll()
+            Toast.makeText(this, getString(R.string.cheat_imported, added.size), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_settings)
+        val toolbar = findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar)
+        setSupportActionBar(toolbar)
+        supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        toolbar.setNavigationOnClickListener { finish() }
+        store = RomStore(this)
+        romName = intent.getStringExtra(EXTRA_ROM) ?: run { finish(); return }
+        title = getString(R.string.cheat_title)
+        cheats = CheatFile.load(store.cheatFile(romName))
+
+        val container = findViewById<ViewGroup>(R.id.container)
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val buttons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+        }
+        fun button(label: Int, onClick: () -> Unit) = com.google.android.material.button.MaterialButton(this).apply {
+            setText(label)
+            setOnClickListener { onClick() }
+        }
+        buttons.addView(button(R.string.cheat_import) { importFile.launch(arrayOf("*/*")) })
+        buttons.addView(button(R.string.cheat_add) { edit(null) })
+        root.addView(buttons)
+        val list = RecyclerView(this)
+        list.layoutManager = LinearLayoutManager(this)
+        adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+                val row = LinearLayout(parent.context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    val p = (12 * resources.displayMetrics.density).toInt()
+                    setPadding(p, p / 2, p, p / 2)
+                    layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    setBackgroundResource(android.R.drawable.list_selector_background)
+                    addView(CheckBox(parent.context))
+                    addView(TextView(parent.context).apply {
+                        textSize = 16f
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    })
+                }
+                return object : RecyclerView.ViewHolder(row) {}
+            }
+
+            override fun getItemCount() = cheats.size
+
+            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                val row = holder.itemView as LinearLayout
+                val check = row.getChildAt(0) as CheckBox
+                val text = row.getChildAt(1) as TextView
+                val c = cheats[position]
+                check.setOnCheckedChangeListener(null)
+                check.isChecked = c.enabled
+                check.setOnCheckedChangeListener { _, on -> c.enabled = on; saveAll(notify = false) }
+                text.text = c.name + "\n" + c.codes.lines().first() + if (c.codes.lines().size > 1) " …" else ""
+                row.setOnClickListener { edit(holder.bindingAdapterPosition) }
+            }
+        }
+        list.adapter = adapter
+        root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.addView(TextView(this).apply {
+            setText(R.string.cheat_help)
+            val p = (12 * resources.displayMetrics.density).toInt()
+            setPadding(p, p, p, p)
+            textSize = 12f
+        })
+        container.addView(root)
+    }
+
+    private fun saveAll(notify: Boolean = true) {
+        CheatFile.save(store.cheatFile(romName), cheats)
+        if (notify) adapter.notifyDataSetChanged()
+    }
+
+    private fun edit(index: Int?) {
+        val c = index?.let { cheats[it] }
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        val name = EditText(this).apply {
+            setHint(R.string.cheat_name)
+            setText(c?.name ?: "")
+            inputType = InputType.TYPE_CLASS_TEXT
+        }
+        val codes = EditText(this).apply {
+            setHint(R.string.cheat_codes)
+            setText(c?.codes ?: "")
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            minLines = 3
+            typeface = android.graphics.Typeface.MONOSPACE
+        }
+        form.addView(name)
+        form.addView(codes)
+        val b = AlertDialog.Builder(this)
+            .setTitle(if (c == null) R.string.cheat_add else R.string.cheat_edit)
+            .setView(form)
+            .setPositiveButton(android.R.string.ok, null)
+            .setNegativeButton(android.R.string.cancel, null)
+        if (index != null) b.setNeutralButton(R.string.rom_delete) { _, _ ->
+            cheats.removeAt(index)
+            saveAll()
+        }
+        val dialog = b.create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val code = codes.text.toString().trim()
+                if (code.isEmpty()) {
+                    codes.error = getString(R.string.cheat_empty)
+                    return@setOnClickListener
+                }
+                // ゲーム中ならコードの形式を確かめる
+                if (inGame && !runCatching { NativeLib.checkCheatCode(code) }.getOrDefault(true)) {
+                    codes.error = getString(R.string.cheat_invalid)
+                    return@setOnClickListener
+                }
+                val n = name.text.toString().trim().ifEmpty { getString(R.string.cheat_default_name, cheats.size + 1) }
+                if (c == null) cheats += Cheat(n, code, true) else { c.name = n; c.codes = code }
+                saveAll()
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
+    }
+
+    companion object {
+        const val EXTRA_ROM = "rom"
+        const val EXTRA_IN_GAME = "inGame"
+
+        fun open(context: Context, romName: String, inGame: Boolean = false) {
+            context.startActivity(Intent(context, CheatsActivity::class.java).putExtra(EXTRA_ROM, romName).putExtra(EXTRA_IN_GAME, inGame))
+        }
+    }
+}

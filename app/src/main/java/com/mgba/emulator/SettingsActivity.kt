@@ -1,0 +1,342 @@
+package com.mgba.emulator
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.text.InputType
+import android.view.KeyEvent
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.preference.EditTextPreference
+import androidx.preference.ListPreference
+import androidx.preference.Preference
+import androidx.preference.PreferenceFragmentCompat
+import java.util.concurrent.Executors
+
+/**
+ * 設定画面。
+ *   EXTRA_ROM なし : 共通の設定
+ *   EXTRA_ROM あり : そのゲームだけの設定
+ */
+class SettingsActivity : AppCompatActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_settings)
+        val toolbar = findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar)
+        setSupportActionBar(toolbar)
+        supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        toolbar.setNavigationOnClickListener { finish() }
+
+        val rom = intent.getStringExtra(EXTRA_ROM)
+        title = if (rom == null) getString(R.string.settings_title) else getString(R.string.game_settings_title, rom.substringBeforeLast('.'))
+        if (savedInstanceState == null) {
+            val f = if (rom == null) GlobalSettingsFragment() else GameSettingsFragment().apply {
+                arguments = Bundle().apply { putString(EXTRA_ROM, rom) }
+            }
+            supportFragmentManager.beginTransaction().replace(R.id.container, f).commit()
+        }
+    }
+
+    companion object {
+        const val EXTRA_ROM = "rom"
+
+        fun open(context: Context, romName: String?) {
+            context.startActivity(Intent(context, SettingsActivity::class.java).apply {
+                if (romName != null) putExtra(EXTRA_ROM, romName)
+            })
+        }
+    }
+}
+
+/** 共通の設定 */
+class GlobalSettingsFragment : PreferenceFragmentCompat() {
+    private lateinit var store: RomStore
+    private var biosTarget: RomStore.Bios? = null
+    private val io = Executors.newSingleThreadExecutor()
+
+    private val pickBios = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val b = biosTarget ?: return@registerForActivityResult
+        if (uri != null) {
+            val ok = store.importBios(b, uri)
+            Toast.makeText(requireContext(), if (ok) R.string.bios_set else R.string.bios_failed, Toast.LENGTH_LONG).show()
+            updateSummaries()
+        }
+    }
+
+    private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching {
+                requireContext().contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            store.setRomFolder(uri)
+            val ctx = requireContext().applicationContext
+            io.execute {
+                val n = store.scanRomFolder()
+                activity?.runOnUiThread {
+                    Toast.makeText(ctx, ctx.getString(R.string.folder_scanned, n), Toast.LENGTH_LONG).show()
+                    if (isAdded) updateSummaries()
+                }
+            }
+        }
+    }
+
+    override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+        preferenceManager.sharedPreferencesName = "prefs_v2"
+        setPreferencesFromResource(R.xml.prefs_global, rootKey)
+        store = RomStore(requireContext())
+        updateSummaries()
+    }
+
+    private fun updateSummaries() {
+        for (b in RomStore.Bios.values()) {
+            findPreference<Preference>("bios_" + b.name)?.summary =
+                getString(if (store.biosFile(b).exists()) R.string.bios_state_set else R.string.bios_state_none)
+        }
+        findPreference<Preference>("romFolder")?.summary = store.romFolder()?.let {
+            getString(R.string.folder_set, Uri.decode(it.lastPathSegment ?: it.toString()))
+        } ?: getString(R.string.folder_none)
+    }
+
+    override fun onPreferenceTreeClick(preference: Preference): Boolean {
+        val key = preference.key ?: return super.onPreferenceTreeClick(preference)
+        when {
+            key == "keymap" -> KeyMapDialog.show(requireContext())
+            key == "log" -> LogDialog.show(requireContext())
+            key == "romFolder" -> {
+                if (store.romFolder() == null) {
+                    pickFolder.launch(null)
+                } else {
+                    AlertDialog.Builder(requireContext())
+                        .setTitle(R.string.folder_title)
+                        .setItems(arrayOf(getString(R.string.folder_change), getString(R.string.folder_rescan), getString(R.string.folder_clear))) { _, which ->
+                            when (which) {
+                                0 -> pickFolder.launch(null)
+                                1 -> {
+                                    val ctx = requireContext().applicationContext
+                                    io.execute {
+                                        val n = store.scanRomFolder()
+                                        activity?.runOnUiThread { Toast.makeText(ctx, ctx.getString(R.string.folder_scanned, n), Toast.LENGTH_LONG).show() }
+                                    }
+                                }
+                                2 -> { store.setRomFolder(null); updateSummaries() }
+                            }
+                        }.show()
+                }
+            }
+            key.startsWith("bios_") -> {
+                val b = RomStore.Bios.valueOf(key.removePrefix("bios_"))
+                if (store.biosFile(b).exists()) {
+                    AlertDialog.Builder(requireContext())
+                        .setTitle(preference.title)
+                        .setItems(arrayOf(getString(R.string.bios_pick), getString(R.string.bios_remove))) { _, which ->
+                            if (which == 0) { biosTarget = b; pickBios.launch(arrayOf("*/*")) } else { store.biosFile(b).delete(); updateSummaries() }
+                        }.show()
+                } else {
+                    biosTarget = b
+                    pickBios.launch(arrayOf("*/*"))
+                }
+            }
+            else -> return super.onPreferenceTreeClick(preference)
+        }
+        return true
+    }
+}
+
+/** ゲームごとの設定 */
+class GameSettingsFragment : PreferenceFragmentCompat() {
+    private lateinit var store: RomStore
+    private lateinit var romName: String
+
+    private val pickPatch = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val ok = store.addPatch(romName, uri)
+            Toast.makeText(requireContext(), if (ok) R.string.patch_set else R.string.patch_failed, Toast.LENGTH_SHORT).show()
+            reopenForNewKey()
+        }
+    }
+    private val pickSave = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val ok = store.importSave(romName, uri)
+            Toast.makeText(requireContext(), if (ok) R.string.save_imported else R.string.save_import_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
+    private val exportSave = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null) {
+            val ok = store.exportSave(romName, uri)
+            Toast.makeText(requireContext(), if (ok) R.string.save_exported else R.string.save_export_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+        store = RomStore(requireContext())
+        romName = requireArguments().getString(SettingsActivity.EXTRA_ROM)!!
+        preferenceManager.sharedPreferencesName = GameConfig.gamePrefsName(store, romName)
+        setPreferencesFromResource(R.xml.prefs_game, rootKey)
+
+        // モノクロ GB の色の一覧は mGBA から取る
+        findPreference<ListPreference>("gbPalette")?.let { p ->
+            val names = runCatching { NativeLib.getGbPaletteNames() }.getOrDefault(emptyArray())
+            p.entries = arrayOf<CharSequence>(getString(R.string.palette_default)) + names
+            p.entryValues = arrayOf<CharSequence>("") + names.indices.map { it.toString() }
+        }
+        for (k in listOf("rtcOffsetHours", "battlechip")) {
+            findPreference<EditTextPreference>(k)?.setOnBindEditTextListener {
+                it.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            }
+        }
+        updateSummaries()
+    }
+
+    private fun updateSummaries() {
+        val patches = store.patchesFor(romName)
+        findPreference<Preference>("patches")?.summary =
+            if (patches.isEmpty()) getString(R.string.patch_none) else patches.joinToString(" → ") { store.patchDisplayName(it) }
+        val cheats = CheatFile.load(store.cheatFile(romName))
+        findPreference<Preference>("cheats")?.summary = getString(R.string.cheat_count, cheats.size, cheats.count { it.enabled })
+    }
+
+    /** パッチを変えるとセーブ名（＝設定の保存先）が変わるので開き直す */
+    private fun reopenForNewKey() {
+        activity?.let {
+            it.finish()
+            SettingsActivity.open(it, romName)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateSummaries()
+    }
+
+    override fun onPreferenceTreeClick(preference: Preference): Boolean {
+        when (preference.key) {
+            "patches" -> showPatches()
+            "cheats" -> CheatsActivity.open(requireContext(), romName)
+            "saveImport" -> pickSave.launch(arrayOf("*/*"))
+            "saveExport" -> exportSave.launch(store.saveKey(romName) + ".sav")
+            "saveBackup" -> showBackups()
+            else -> return super.onPreferenceTreeClick(preference)
+        }
+        return true
+    }
+
+    private fun showPatches() {
+        val patches = store.patchesFor(romName)
+        val items = patches.mapIndexed { i, f -> "${i + 1}. ${store.patchDisplayName(f)}（押すと外す）" }.toTypedArray()
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.patch_title)
+            .setItems(items) { _, which ->
+                store.removePatch(patches[which])
+                reopenForNewKey()
+            }
+            .setPositiveButton(R.string.patch_add) { _, _ -> pickPatch.launch(arrayOf("*/*")) }
+            .setNeutralButton(R.string.patch_remove_all) { _, _ ->
+                store.removeAllPatches(romName)
+                reopenForNewKey()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun showBackups() {
+        val list = store.backups(romName)
+        if (list.isEmpty()) {
+            Toast.makeText(requireContext(), R.string.backup_none, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val names = list.map {
+            val n = it.nameWithoutExtension // yyyyMMdd_HHmmss
+            "${n.substring(0, 4)}/${n.substring(4, 6)}/${n.substring(6, 8)} ${n.substring(9, 11)}:${n.substring(11, 13)}:${n.substring(13, 15)}"
+        }.toTypedArray()
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.backup_title)
+            .setItems(names) { _, which ->
+                AlertDialog.Builder(requireContext())
+                    .setMessage(getString(R.string.backup_confirm, names[which]))
+                    .setPositiveButton(android.R.string.ok) { _, _ ->
+                        store.restoreBackup(romName, list[which])
+                        Toast.makeText(requireContext(), R.string.backup_restored, Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
+            .show()
+    }
+}
+
+/** ボタン割り当ての画面（押してもらったキーを記録する） */
+object KeyMapDialog {
+    fun show(context: Context) {
+        val prefs = GameConfig.globalPrefs(context)
+        val actions = KeyMap.Action.values()
+        fun items() = actions.map { "${it.label}：${KeyMap.describe(KeyMap.codesFor(prefs, it))}" }.toTypedArray()
+        lateinit var dialog: AlertDialog
+        dialog = AlertDialog.Builder(context)
+            .setTitle(R.string.keymap_title)
+            .setItems(items()) { _, which -> capture(context, actions[which]) { show(context) } }
+            .setNeutralButton(R.string.keymap_reset) { _, _ ->
+                KeyMap.resetAll(prefs)
+                show(context)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+        dialog.show()
+    }
+
+    /** 次に押されたキーを、この操作に割り当てる（すでにほかの操作にあれば外す） */
+    private fun capture(context: Context, action: KeyMap.Action, done: () -> Unit) {
+        val prefs = GameConfig.globalPrefs(context)
+        AlertDialog.Builder(context)
+            .setTitle(action.label)
+            .setMessage(R.string.keymap_press)
+            .setNeutralButton(R.string.keymap_clear) { _, _ ->
+                KeyMap.setCodes(prefs, action, emptyList())
+                done()
+            }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> done() }
+            .setOnKeyListener { d, keyCode, event ->
+                if (event.action != KeyEvent.ACTION_UP || keyCode == KeyEvent.KEYCODE_BACK) return@setOnKeyListener false
+                for (other in KeyMap.Action.values()) {
+                    val codes = KeyMap.codesFor(prefs, other)
+                    if (keyCode in codes) KeyMap.setCodes(prefs, other, codes - keyCode)
+                }
+                KeyMap.setCodes(prefs, action, (KeyMap.codesFor(prefs, action) + keyCode).distinct())
+                d.dismiss()
+                done()
+                true
+            }
+            .show()
+    }
+}
+
+/** ログを見る・共有する */
+object LogDialog {
+    fun show(context: Context) {
+        val logText = runCatching { NativeLib.getLog() }.getOrDefault("").ifEmpty { context.getString(R.string.log_empty) }
+        val tv = android.widget.TextView(context).apply {
+            setTextIsSelectable(true)
+            textSize = 11f
+            typeface = android.graphics.Typeface.MONOSPACE
+            val p = (12 * resources.displayMetrics.density).toInt()
+            setPadding(p, p, p, p)
+            setText(logText)
+        }
+        AlertDialog.Builder(context)
+            .setTitle(R.string.log_title)
+            .setView(android.widget.ScrollView(context).apply { addView(tv) })
+            .setPositiveButton(R.string.log_share) { _, _ ->
+                val info = "mGBA for Android ${runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()}\n" +
+                    "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} / Android ${android.os.Build.VERSION.RELEASE}\n\n"
+                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, info + logText)
+                }, null))
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+}

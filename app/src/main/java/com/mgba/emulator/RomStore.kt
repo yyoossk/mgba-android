@@ -3,68 +3,189 @@ package com.mgba.emulator
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import java.io.File
 import java.io.InputStream
 import java.nio.charset.Charset
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.zip.GZIPInputStream
 import java.util.zip.ZipInputStream
 
 /**
- * アプリ内に取り込んだ ROM・セーブ・ステート・パッチ・BIOS の置き場所をまとめて扱う。
- *   files/roms/      ROM 本体
- *   files/saves/     電池セーブ（.sav）
- *   files/states/    ステートセーブ（.ssN）と画面写真（.ssN.png）
- *   files/patches/   ROM ごとのパッチ（.ips / .ups / .bps）
- *   files/bios/      gba_bios.bin
+ * アプリ内に取り込んだ ROM・セーブ・ステート・パッチ・BIOS などの置き場所をまとめて扱う。
+ *   files/roms/            ROM 本体（取り込んだもの）
+ *   cache/folder_roms/     フォルダから読み込んだ ROM の一時コピー（起動のたびに更新）
+ *   files/saves/           電池セーブ（.sav）
+ *   files/backups/<名前>/  電池セーブの自動バックアップ
+ *   files/states/          ステートセーブ（.ssN）と画面写真（.ssN.png）。ss0 は終了時の自動セーブ
+ *   files/thumbs/          一覧に出す画面写真
+ *   files/patches/<ROM>/   ROM ごとのパッチ（番号順に当てる）
+ *   files/cheats/          チート（mGBA 形式）
+ *   files/bios/            BIOS
  */
 class RomStore(private val context: Context) {
 
     val romDir = dir("roms")
+    private val folderCache = File(context.cacheDir, "folder_roms").apply { mkdirs() }
     private val saveDir = dir("saves")
+    private val backupDir = dir("backups")
     private val stateDir = dir("states")
+    private val thumbDir = dir("thumbs")
     private val patchDir = dir("patches")
+    private val cheatDir = dir("cheats")
     private val biosDir = dir("bios")
     private val prefs = context.getSharedPreferences("roms", Context.MODE_PRIVATE)
 
     private fun dir(name: String) = File(context.filesDir, name).apply { mkdirs() }
 
-    fun listRoms(): List<File> =
-        (romDir.listFiles() ?: emptyArray())
-            .filter { it.isFile && isRomName(it.name) }
-            .sortedWith(compareByDescending<File> { lastPlayed(it) }.thenBy { it.name.lowercase() })
+    /** 一覧の 1 件。フォルダから読み込んだものは uri を持つ */
+    data class RomEntry(val name: String, val file: File?, val uri: Uri?) {
+        val nameWithoutExtension get() = name.substringBeforeLast('.')
+        val extension get() = name.substringAfterLast('.', "").lowercase()
+    }
 
-    fun lastPlayed(rom: File): Long = prefs.getLong("played:" + rom.name, 0L)
+    fun listRoms(): List<RomEntry> {
+        val local = (romDir.listFiles() ?: emptyArray())
+            .filter { it.isFile && isRomName(it.name) }
+            .map { RomEntry(it.name, it, null) }
+        val names = local.map { it.name }.toHashSet()
+        val folder = folderRoms().filter { it.name !in names }
+        return (local + folder)
+            .sortedWith(compareByDescending<RomEntry> { lastPlayed(it.name) }.thenBy { it.name.lowercase() })
+    }
+
+    fun lastPlayed(name: String): Long = prefs.getLong("played:$name", 0L)
 
     fun markPlayed(rom: File) {
         prefs.edit().putLong("played:" + rom.name, System.currentTimeMillis()).apply()
     }
 
-    fun deleteRom(rom: File) {
-        rom.delete()
-        patchFor(rom)?.delete()
-        prefs.edit().remove("played:" + rom.name).apply()
+    fun deleteRom(entry: RomEntry) {
+        entry.file?.delete()
+        if (entry.uri != null) {
+            // フォルダのものは元のファイルを消さず、一覧から隠す
+            prefs.edit().putBoolean("hidden:" + entry.name, true).apply()
+        }
+        prefs.edit().remove("played:" + entry.name).apply()
+    }
+
+    // ---------- フォルダから読み込む（コピーしない） ----------
+
+    fun romFolder(): Uri? = prefs.getString("romFolder", null)?.let(Uri::parse)
+
+    fun setRomFolder(uri: Uri?) {
+        prefs.edit().putString("romFolder", uri?.toString()).apply()
+        if (uri == null) prefs.edit().remove("folderScan").apply()
+    }
+
+    /** 前回調べた結果（起動を速くするため保存しておく） */
+    private fun folderRoms(): List<RomEntry> {
+        val raw = prefs.getString("folderScan", "") ?: ""
+        return raw.lines().filter { it.isNotBlank() }.mapNotNull {
+            val i = it.indexOf('\t')
+            if (i <= 0) null else RomEntry(it.substring(0, i), null, Uri.parse(it.substring(i + 1)))
+        }.filter { !prefs.getBoolean("hidden:" + it.name, false) }
+    }
+
+    /** フォルダの中（2 階層まで）の ROM を調べ直す。時間がかかるので裏で呼ぶ */
+    fun scanRomFolder(): Int {
+        val tree = romFolder() ?: return 0
+        val found = ArrayList<Pair<String, Uri>>()
+        fun walk(docId: String, depth: Int) {
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
+            val cols = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+            )
+            runCatching {
+                context.contentResolver.query(children, cols, null, null, null)?.use { c ->
+                    while (c.moveToNext()) {
+                        val id = c.getString(0)
+                        val name = c.getString(1) ?: continue
+                        val mime = c.getString(2)
+                        if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                            if (depth < 2) walk(id, depth + 1)
+                        } else if (isRomName(name)) {
+                            found += name to DocumentsContract.buildDocumentUriUsingTree(tree, id)
+                        }
+                    }
+                }
+            }
+        }
+        walk(DocumentsContract.getTreeDocumentId(tree), 0)
+        prefs.edit().putString("folderScan", found.joinToString("\n") { it.first + "\t" + it.second }).apply()
+        return found.size
+    }
+
+    /** 起動用のファイルを用意する（フォルダのものは一時コピーを作る。中身が同じなら作り直さない） */
+    fun prepareForLaunch(entry: RomEntry): File? {
+        entry.file?.let { return it }
+        val uri = entry.uri ?: return null
+        val out = File(folderCache, entry.name)
+        val size = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getLong(0) else -1L
+            } ?: -1L
+        }.getOrDefault(-1L)
+        if (out.exists() && size > 0 && out.length() == size) return out
+        return runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
+            out
+        }.getOrNull()
     }
 
     // ---------- 取り込み ----------
 
-    /** Uri から ROM を取り込む。zip なら中の ROM を取り出す。成功したら取り込んだファイルを返す */
+    /** Uri から ROM を取り込む。zip / 7z / gz なら中の ROM を取り出す。成功したら取り込んだファイルを返す */
     fun importRom(uri: Uri): File? {
         val name = displayName(uri) ?: "game.gba"
-        if (name.lowercase().endsWith(".zip")) {
-            return extractRomFromZip(uri, Charsets.UTF_8) ?: extractRomFromZip(uri, Charset.forName("MS932"))
+        val lower = name.lowercase()
+        when {
+            lower.endsWith(".zip") ->
+                return extractRomFromZip(uri, Charsets.UTF_8) ?: extractRomFromZip(uri, Charset.forName("MS932"))
+            lower.endsWith(".7z") -> {
+                val tmp = File(context.cacheDir, "import.7z")
+                context.contentResolver.openInputStream(uri)?.use { input -> tmp.outputStream().use { input.copyTo(it) } } ?: return null
+                val raw = File(context.cacheDir, "import.bin")
+                val ok = NativeLib.extractRom(tmp.absolutePath, raw.absolutePath)
+                tmp.delete()
+                if (!ok) return null
+                return finishImport(raw, name.substringBeforeLast('.'))
+            }
+            lower.endsWith(".gz") -> {
+                val raw = File(context.cacheDir, "import.bin")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    GZIPInputStream(input).use { gz -> raw.outputStream().use { gz.copyTo(it) } }
+                } ?: return null
+                return finishImport(raw, name.substringBeforeLast('.'))
+            }
         }
         val out = uniqueFile(romDir, sanitize(name))
         context.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
             ?: return null
         if (isRomName(out.name)) return out
         // 拡張子が違っても中身が GBA / GB なら拡張子を付け直す
-        val type = out.inputStream().use { romType(it) }
+        return finishImport(out, out.name)
+    }
+
+    /** 取り出したファイルの中身を見て、正しい拡張子で ROM フォルダに置く */
+    private fun finishImport(raw: File, baseName: String): File? {
+        val type = raw.inputStream().use { romType(it) }
         if (type == null) {
-            out.delete()
+            raw.delete()
             return null
         }
-        val renamed = uniqueFile(romDir, out.name + "." + type)
-        return if (out.renameTo(renamed)) renamed else out
+        val base = if (isRomName(baseName)) baseName.substringBeforeLast('.') else baseName
+        val out = uniqueFile(romDir, sanitize("$base.$type"))
+        if (!raw.renameTo(out)) {
+            raw.copyTo(out, overwrite = true)
+            raw.delete()
+        }
+        return out
     }
 
     private fun extractRomFromZip(uri: Uri, charset: Charset): File? = try {
@@ -89,71 +210,150 @@ class RomStore(private val context: Context) {
         null // ファイル名の文字コードが違う → 別の文字コードで読み直す
     }
 
-    /** ROM にパッチを結びつける（起動時に自動で当てる） */
-    fun importPatch(rom: File, uri: Uri): Boolean {
+    // ---------- パッチ（複数可。番号順に当てる） ----------
+
+    private fun patchFolder(romName: String) = File(patchDir, sanitize(romName))
+
+    fun patchesFor(romName: String): List<File> {
+        val list = (patchFolder(romName).listFiles() ?: emptyArray()).filter { it.isFile }.sortedBy { it.name }.toMutableList()
+        // 前の版の置き方（patches/ROM名.ips）も読む
+        PATCH_EXTS.map { File(patchDir, "$romName.$it") }.firstOrNull { it.exists() }?.let { list.add(0, it) }
+        return list
+    }
+
+    /** 表示用の名前（先頭の番号を除く） */
+    fun patchDisplayName(f: File): String =
+        if (f.parentFile == patchDir) prefs.getString("patchName:" + f.name.substringBeforeLast('.'), f.name) ?: f.name
+        else f.name.substringAfter('_')
+
+    fun addPatch(romName: String, uri: Uri): Boolean {
         val name = displayName(uri) ?: return false
         val ext = name.substringAfterLast('.', "").lowercase()
         if (ext !in PATCH_EXTS) return false
-        patchFor(rom)?.delete()
-        val out = File(patchDir, rom.name + "." + ext)
+        val folder = patchFolder(romName).apply { mkdirs() }
+        val next = (folder.listFiles()?.size ?: 0) + 1
+        val out = File(folder, "%02d_%s".format(next, sanitize(name)))
         context.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
             ?: return false
-        prefs.edit().putString("patchName:" + rom.name, name).apply()
         return true
     }
 
-    fun patchFor(rom: File): File? =
-        PATCH_EXTS.map { File(patchDir, rom.name + "." + it) }.firstOrNull { it.exists() }
-
-    fun patchDisplayName(rom: File): String? =
-        if (patchFor(rom) != null) prefs.getString("patchName:" + rom.name, null) else null
-
-    fun removePatch(rom: File) {
-        patchFor(rom)?.delete()
-        prefs.edit().remove("patchName:" + rom.name).apply()
+    fun removePatch(f: File) {
+        f.delete()
+        // 番号を詰め直す
+        val folder = f.parentFile ?: return
+        if (folder == patchDir) return
+        (folder.listFiles() ?: emptyArray()).sortedBy { it.name }.forEachIndexed { i, p ->
+            val target = File(folder, "%02d_%s".format(i + 1, p.name.substringAfter('_')))
+            if (target != p) p.renameTo(target)
+        }
     }
 
-    fun importBios(uri: Uri): Boolean {
-        val out = biosFile()
+    fun removeAllPatches(romName: String) {
+        patchesFor(romName).forEach { it.delete() }
+    }
+
+    // ---------- BIOS ----------
+
+    enum class Bios(val fileName: String, val sizes: Set<Long>, val configKey: String) {
+        GBA("gba_bios.bin", setOf(16384L), "gba.bios"),
+        GB("gb_bios.bin", setOf(256L), "gb.bios"),
+        GBC("gbc_bios.bin", setOf(2048L, 2304L), "gbc.bios"),
+        SGB("sgb_bios.bin", setOf(256L), "sgb.bios"),
+    }
+
+    fun biosFile(b: Bios) = File(biosDir, b.fileName)
+
+    fun importBios(b: Bios, uri: Uri): Boolean {
+        val out = biosFile(b)
         context.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
             ?: return false
-        if (out.length() != 16384L) { // GBA BIOS は 16KB
+        if (out.length() !in b.sizes) {
             out.delete()
             return false
         }
         return true
     }
 
-    fun biosFile() = File(biosDir, "gba_bios.bin")
-    fun hasBios() = biosFile().exists()
-    fun removeBios() = biosFile().delete()
-
-    // ---------- セーブ・ステート ----------
+    // ---------- セーブ・ステート・バックアップ・チート ----------
 
     /** パッチを当てているときは元の ROM と別のセーブにする */
-    private fun saveKey(rom: File): String {
-        val patch = patchFor(rom)
-        val base = rom.name.substringBeforeLast('.')
-        return if (patch != null) base + "+" + (patchDisplayName(rom)?.substringBeforeLast('.') ?: "patch") else base
+    fun saveKey(romName: String): String {
+        val patches = patchesFor(romName)
+        val base = romName.substringBeforeLast('.')
+        if (patches.isEmpty()) return base
+        return base + "+" + patches.joinToString("+") { patchDisplayName(it).substringBeforeLast('.') }
     }
 
-    fun saveFile(rom: File) = File(saveDir, saveKey(rom) + ".sav")
-    fun stateFile(rom: File, slot: Int) = File(stateDir, saveKey(rom) + ".ss" + slot)
-    fun stateThumb(rom: File, slot: Int) = File(stateDir, saveKey(rom) + ".ss" + slot + ".png")
+    fun saveFile(romName: String) = File(saveDir, saveKey(romName) + ".sav")
+    fun stateFile(romName: String, slot: Int) = File(stateDir, saveKey(romName) + ".ss" + slot)
+    fun stateThumb(romName: String, slot: Int) = File(stateDir, saveKey(romName) + ".ss" + slot + ".png")
+    fun thumbFile(romName: String) = File(thumbDir, saveKey(romName) + ".png")
+    fun cheatFile(romName: String) = File(cheatDir, saveKey(romName) + ".cheats")
 
-    fun writeThumb(rom: File, slot: Int, pixels: IntArray, w: Int, h: Int) {
+    fun writePng(file: File, pixels: IntArray, w: Int, h: Int) {
         val bmp = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
-        stateThumb(rom, slot).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        file.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         bmp.recycle()
+    }
+
+    /** 起動前に電池セーブのバックアップを取る（新しい順に 10 個残す） */
+    fun backupSave(romName: String) {
+        val save = saveFile(romName)
+        if (!save.exists() || save.length() == 0L) return
+        val folder = File(backupDir, saveKey(romName)).apply { mkdirs() }
+        val latest = backups(romName).firstOrNull()
+        if (latest != null && latest.length() == save.length() && latest.readBytes().contentEquals(save.readBytes())) return
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.JAPAN).format(Date())
+        save.copyTo(File(folder, "$stamp.sav"), overwrite = true)
+        backups(romName).drop(10).forEach { it.delete() }
+    }
+
+    fun backups(romName: String): List<File> =
+        (File(backupDir, saveKey(romName)).listFiles() ?: emptyArray()).sortedByDescending { it.name }
+
+    fun restoreBackup(romName: String, backup: File) {
+        backupSave(romName)
+        backup.copyTo(saveFile(romName), overwrite = true)
+    }
+
+    /**
+     * ほかのエミュレーターのセーブを読み込む。
+     * .dsv（DeSmuME）は末尾の 122 バイトを取り除く。.srm / .sav / .sa1 などはそのまま。
+     */
+    fun importSave(romName: String, uri: Uri): Boolean {
+        val name = displayName(uri)?.lowercase() ?: ""
+        var data = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return false
+        if (name.endsWith(".dsv") && data.size > 122) {
+            val footer = String(data, data.size - 122, 122, Charsets.ISO_8859_1)
+            if (footer.contains("|-DESMUME SAVE-|")) data = data.copyOf(data.size - 122)
+        }
+        // 一部のエミュレーターが付ける余分な末尾（RTC など）を、よくあるサイズに切りそろえる
+        val sizes = intArrayOf(512, 8192, 32768, 65536, 131072)
+        if (data.size !in sizes) {
+            sizes.firstOrNull { data.size in (it + 1)..(it + 64) }?.let { data = data.copyOf(it) }
+        }
+        backupSave(romName)
+        saveFile(romName).writeBytes(data)
+        return true
+    }
+
+    fun exportSave(romName: String, uri: Uri): Boolean {
+        val save = saveFile(romName)
+        if (!save.exists()) return false
+        context.contentResolver.openOutputStream(uri, "w")?.use { out -> save.inputStream().use { it.copyTo(out) } } ?: return false
+        return true
     }
 
     // ---------- 小物 ----------
 
-    private fun displayName(uri: Uri): String? {
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst()) {
-                val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (i >= 0) return c.getString(i)
+    fun displayName(uri: Uri): String? {
+        runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (i >= 0) return c.getString(i)
+                }
             }
         }
         return uri.lastPathSegment?.substringAfterLast('/')
@@ -191,7 +391,7 @@ class RomStore(private val context: Context) {
     }
 
     companion object {
-        val ROM_EXTS = setOf("gba", "agb", "gb", "gbc", "cgb", "sgb", "dmg")
+        val ROM_EXTS = setOf("gba", "agb", "gb", "gbc", "cgb", "sgb", "dmg", "mb")
         val PATCH_EXTS = listOf("ips", "ups", "bps")
         fun isRomName(name: String) = name.substringAfterLast('.', "").lowercase() in ROM_EXTS
     }

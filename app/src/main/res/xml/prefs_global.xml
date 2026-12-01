@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <PreferenceCategory app:title="画面">
+        <ListPreference app:key="filter" app:title="画質" app:entries="@array/filter_entries" app:entryValues="@array/filter_values" app:defaultValue="1" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="integerScale" app:title="整数倍で拡大する" app:summary="ドットの大きさがそろう（画面は少し小さくなる）" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="colorCorrection" app:title="液晶の色を再現する" app:summary="GBA・GBC の画面の色味（少し暗め・淡め）にする" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="frameBlend" app:title="前のフレームと混ぜる" app:summary="点滅で半透明を表すゲーム（F-ZERO など）のチラつきを抑える" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="refresh60" app:title="画面のリフレッシュレートを 60Hz の倍数にする" app:summary="90Hz などの端末でカクつかないようにする" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="minimalPostProcessing" app:title="テレビなどの低遅延モードを使う" app:summary="映像の後処理を止めるよう画面に頼む（対応している画面のみ）" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="showStats" app:title="速さと遅延を画面の隅に出す" app:defaultValue="false" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="音">
+        <SwitchPreferenceCompat app:key="audio" app:title="音を出す" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="lowLatency" app:title="音の遅延を小さくする" app:summary="約 50ms → 約 25ms。遅い端末では音が途切れることがある" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="audioHle" app:title="GBA の高音質ミキサー" app:summary="GBA 標準の音源を使うゲーム（ポケモンなど）の音質が上がる" app:defaultValue="false" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="操作">
+        <SwitchPreferenceCompat app:key="showPad" app:title="タッチパッドを表示する" app:defaultValue="true" />
+        <ListPreference app:key="padOpacity" app:title="タッチパッドの濃さ" app:entries="@array/opacity_entries" app:entryValues="@array/opacity_values" app:defaultValue="140" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="turboButtons" app:title="連射ボタンを表示する" app:defaultValue="false" />
+        <ListPreference app:key="turboRate" app:title="連射の速さ" app:entries="@array/turbo_entries" app:entryValues="@array/turbo_values" app:defaultValue="4" app:useSimpleSummaryProvider="true" />
+        <Preference app:key="keymap" app:title="ゲームパッド・キーボードのボタン割り当て" />
+        <ListPreference app:key="deadzone" app:title="スティックの遊び" app:entries="@array/deadzone_entries" app:entryValues="@array/deadzone_values" app:defaultValue="0.35" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="allowOpposingDirections" app:title="左右・上下の同時押しを許す" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="vibrate" app:title="ボタンを押したときに振動する" app:defaultValue="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="速さ・遅延">
+        <ListPreference app:key="runAhead" app:title="ランアヘッド（ボタンの反応を早くする）" app:entries="@array/runahead_entries" app:entryValues="@array/runahead_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="ffSpeed" app:title="早送りの速さ" app:entries="@array/ff_entries" app:entryValues="@array/ff_values" app:defaultValue="3" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="powerSave" app:title="省電力モード" app:summary="画面の更新を半分にして電池を節約" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="bigCores" app:title="高性能な CPU コアで動かす" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="sustained" app:title="発熱で遅くならないモード" app:summary="最高速度を少し抑えて、長く遊んでも速さを保つ（対応端末のみ）" app:defaultValue="false" />
+        <ListPreference app:key="idleOptimization" app:title="待機処理の省略" app:entries="@array/idle_entries" app:entryValues="@array/idle_values" app:defaultValue="detect" app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="ゲーム">
+        <SwitchPreferenceCompat app:key="autoState" app:title="終了時に自動でステートセーブし、次回は続きから" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="rewind" app:title="巻き戻し（約 30 秒）" app:summary="少し重くなる。タッチパッドに巻き戻しボタンが出る" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="skipBios" app:title="BIOS の起動画面を飛ばす" app:summary="オフにすると BIOS を設定しているとき起動画面が出る" app:defaultValue="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="BIOS（なくても動きます）">
+        <SwitchPreferenceCompat app:key="useBiosFile" app:title="設定した BIOS を使う" app:defaultValue="true" />
+        <Preference app:key="bios_GBA" app:title="GBA BIOS（gba_bios.bin・16KB）" />
+        <Preference app:key="bios_GB" app:title="GB BIOS（dmg_boot.bin・256B）" />
+        <Preference app:key="bios_GBC" app:title="GBC BIOS（cgb_boot.bin・2KB）" />
+        <Preference app:key="bios_SGB" app:title="SGB BIOS（sgb_boot.bin・256B）" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="ROM">
+        <Preference app:key="romFolder" app:title="ROM のフォルダ" app:summary="選んだフォルダの ROM を自動で一覧に出す（コピーしない）" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="その他">
+        <Preference app:key="log" app:title="ログを見る（不具合の報告用）" />
+    </PreferenceCategory>
+</PreferenceScreen>

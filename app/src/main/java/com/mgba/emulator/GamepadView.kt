@@ -25,8 +25,16 @@ class GamepadView @JvmOverloads constructor(
 
     /** キーが変わったとき（NativeLib.KEY_* の組み合わせ） */
     var onKeysChanged: ((Int) -> Unit)? = null
-    /** 早送りボタン（押している間だけ）*/
+    /** 早送りボタン（押したとき true）*/
     var onFastForward: ((Boolean) -> Unit)? = null
+    /** 連射・巻き戻しなど、GBA のボタン以外の押し具合（KEY_TURBO_A などの組み合わせ） */
+    var onSpecialChanged: ((Int) -> Unit)? = null
+
+    var showRewind = false
+        set(value) { field = value; layoutButtons(); invalidate() }
+    var showTurbo = false
+        set(value) { field = value; layoutButtons(); invalidate() }
+    var haptics = true
     /** メニューボタン */
     var onMenu: (() -> Unit)? = null
 
@@ -53,11 +61,18 @@ class GamepadView @JvmOverloads constructor(
     private val btnSelect = Button(NativeLib.KEY_SELECT, "SELECT", false)
     private val btnFast = Button(KEY_FAST, "≫", false)
     private val btnMenu = Button(KEY_MENU, "≡", false)
+    private val btnRewind = Button(KEY_REWIND, "◀◀", false)
+    private val btnTurboA = Button(KEY_TURBO_A, "連A", true)
+    private val btnTurboB = Button(KEY_TURBO_B, "連B", true)
     private val dpad = RectF()
 
-    private val buttons get() =
-        if (isGba) listOf(btnA, btnB, btnL, btnR, btnStart, btnSelect, btnFast, btnMenu)
-        else listOf(btnA, btnB, btnStart, btnSelect, btnFast, btnMenu)
+    private val buttons: List<Button> get() {
+        val list = mutableListOf(btnA, btnB, btnStart, btnSelect, btnFast, btnMenu)
+        if (isGba) list += listOf(btnL, btnR)
+        if (showRewind) list += btnRewind
+        if (showTurbo) list += listOf(btnTurboA, btnTurboB)
+        return list
+    }
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -95,7 +110,10 @@ class GamepadView @JvmOverloads constructor(
             placeRect(btnSelect, w / 2 - unit * 1.0f, bottomY, unit * 1.6f, unit * 0.55f)
             placeRect(btnStart, w / 2 + unit * 1.0f, bottomY, unit * 1.6f, unit * 0.55f)
             placeRect(btnMenu, w / 2, shoulderY, unit * 1.0f, unit * 0.6f)
-            placeRect(btnFast, w / 2, bottomY - unit * 1.0f, unit * 1.0f, unit * 0.6f)
+            placeRect(btnFast, w / 2 + unit * 0.6f, bottomY - unit * 1.0f, unit * 1.0f, unit * 0.6f)
+            placeRect(btnRewind, w / 2 - unit * 0.6f, bottomY - unit * 1.0f, unit * 1.0f, unit * 0.6f)
+            place(btnTurboA, w - unit * 1.1f, midY - unit * 1.95f, unit * 0.45f)
+            place(btnTurboB, w - unit * 2.6f, midY - unit * 1.05f, unit * 0.45f)
         } else {
             // 横画面：左右の端に並べる
             val midY = h * 0.62f
@@ -109,6 +127,9 @@ class GamepadView @JvmOverloads constructor(
             placeRect(btnStart, w - unit * 1.2f, bottomY, unit * 1.6f, unit * 0.5f)
             placeRect(btnMenu, unit * 1.1f, unit * 1.5f, unit * 1.0f, unit * 0.55f)
             placeRect(btnFast, w - unit * 1.1f, unit * 1.5f, unit * 1.0f, unit * 0.55f)
+            placeRect(btnRewind, w - unit * 1.1f, unit * 2.25f, unit * 1.0f, unit * 0.55f)
+            place(btnTurboA, w - unit * 0.95f, midY - unit * 1.75f, unit * 0.42f)
+            place(btnTurboB, w - unit * 2.3f, midY - unit * 0.9f, unit * 0.42f)
         }
     }
 
@@ -166,6 +187,10 @@ class GamepadView @JvmOverloads constructor(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                if (event.actionMasked == MotionEvent.ACTION_DOWN && android.os.Build.VERSION.SDK_INT >= 30) {
+                    // タッチをまとめずにすぐ受け取る（反応が 1 フレームほど早くなる）
+                    requestUnbufferedDispatch(event)
+                }
                 val i = event.actionIndex
                 val k = keysAt(event.getX(i), event.getY(i))
                 if (k and KEY_MENU != 0) {
@@ -200,9 +225,11 @@ class GamepadView @JvmOverloads constructor(
         if (k != currentKeys) {
             val newlyPressed = k and currentKeys.inv()
             val fastChanged = (k xor currentKeys) and KEY_FAST
+            val specialChanged = (k xor currentKeys) and (KEY_REWIND or KEY_TURBO_A or KEY_TURBO_B)
             currentKeys = k
-            if (newlyPressed != 0) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            if (newlyPressed != 0 && haptics) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             if (fastChanged != 0) onFastForward?.invoke(k and KEY_FAST != 0)
+            if (specialChanged != 0) onSpecialChanged?.invoke(k and (KEY_REWIND or KEY_TURBO_A or KEY_TURBO_B))
             onKeysChanged?.invoke(k and 0x3FF)
             invalidate()
         }
@@ -237,5 +264,8 @@ class GamepadView @JvmOverloads constructor(
     companion object {
         const val KEY_FAST = 1 shl 16
         const val KEY_MENU = 1 shl 17
+        const val KEY_TURBO_A = 1 shl 18
+        const val KEY_TURBO_B = 1 shl 19
+        const val KEY_REWIND = 1 shl 20
     }
 }

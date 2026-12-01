@@ -1,0 +1,170 @@
+package com.mgba.emulator
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.view.KeyEvent
+
+/**
+ * 設定の読み出し。
+ *   共通の設定 : SharedPreferences "prefs_v2"（設定画面）
+ *   ゲームごと : SharedPreferences "game_<セーブ名>"。値が空なら共通の設定に従う
+ */
+class GameConfig(context: Context, val store: RomStore, val romName: String) {
+
+    val global: SharedPreferences = globalPrefs(context)
+    val game: SharedPreferences = gamePrefs(context, store, romName)
+
+    /** 文字列の設定（ゲームの設定 → 共通の設定 → 既定値の順） */
+    fun str(key: String, def: String): String {
+        val g = game.getString(key, null)
+        if (!g.isNullOrEmpty()) return g
+        return runCatching { global.getString(key, null) }.getOrNull() ?: def
+    }
+
+    fun int(key: String, def: Int): Int = str(key, def.toString()).toIntOrNull() ?: def
+
+    /** オン・オフの設定（ゲームの設定は "1" / "0" / ""＝共通に従う） */
+    fun bool(key: String, def: Boolean): Boolean {
+        when (game.getString(key, null)) {
+            "1" -> return true
+            "0" -> return false
+        }
+        return runCatching { global.getBoolean(key, def) }.getOrDefault(def)
+    }
+
+    /** mGBA に渡す設定を作る */
+    fun nativeConfig(): Pair<Array<String>, Array<String>> {
+        val k = ArrayList<String>()
+        val v = ArrayList<String>()
+        fun put(key: String, value: String) {
+            k += key
+            v += value
+        }
+        put("useBios", "1")
+        put("skipBios", if (bool("skipBios", true)) "1" else "0")
+        for (b in RomStore.Bios.values()) {
+            val f = store.biosFile(b)
+            if (f.exists() && bool("useBiosFile", true)) put(b.configKey, f.absolutePath)
+        }
+        put("idleOptimization", str("idleOptimization", "detect"))
+        put("allowOpposingDirections", if (bool("allowOpposingDirections", false)) "1" else "0")
+        put("gba.audioHle", if (bool("audioHle", false)) "1" else "0")
+        if (game.getBoolean("gbPlayer", false)) put("gba.forceGbp", "1")
+
+        // GB の機種（GB 専用・SGB 対応・GBC 対応・両対応、どのソフトでもこの機種で動かす）
+        val model = str("gbModel", "")
+        if (model.isNotEmpty()) {
+            for (key in listOf("gb.model", "sgb.model", "cgb.model", "cgb.hybridModel", "cgb.sgbModel")) put(key, model)
+        }
+        put("sgb.borders", if (bool("sgbBorders", true)) "1" else "0")
+        put("gb.colors", str("gbColors", "0"))
+        put("android.gbPalette", str("gbPalette", "-1"))
+
+        // セーブ・周辺機器・時計
+        put("android.savetype", game.getString("saveType", "-1") ?: "-1")
+        var hw = 0
+        if (game.getBoolean("hwRumble", false)) hw = hw or NativeLib.HW_RUMBLE
+        if (game.getBoolean("hwTilt", false)) hw = hw or NativeLib.HW_TILT
+        if (game.getBoolean("hwGyro", false)) hw = hw or NativeLib.HW_GYRO
+        if (game.getBoolean("hwLight", false)) hw = hw or NativeLib.HW_LIGHT_SENSOR
+        put("android.hardware", hw.toString())
+        put("android.rtcMode", if (game.getBoolean("rtcForce", false)) "1" else "0")
+        val offsetHours = game.getString("rtcOffsetHours", "0")?.toDoubleOrNull() ?: 0.0
+        put("android.rtcOffsetMs", (offsetHours * 3600_000).toLong().toString())
+
+        // 遅延・速さ
+        put("android.runAhead", str("runAhead", "0"))
+        put("android.rewind", if (bool("rewind", false)) "1" else "0")
+        put("android.lowLatency", if (bool("lowLatency", false)) "1" else "0")
+        put("android.bigCores", if (bool("bigCores", true)) "1" else "0")
+
+        // バトルチップゲート
+        val chip = game.getString("battlechip", "0")?.toIntOrNull() ?: 0
+        if (chip > 0) {
+            put("android.battlechip", chip.toString())
+            put("android.battlechipFlavor", game.getString("battlechipFlavor", "4") ?: "4")
+        }
+        return k.toTypedArray() to v.toTypedArray()
+    }
+
+    companion object {
+        fun globalPrefs(context: Context): SharedPreferences =
+            context.getSharedPreferences("prefs_v2", Context.MODE_PRIVATE)
+
+        fun gamePrefsName(store: RomStore, romName: String) =
+            "game_" + store.saveKey(romName).replace(Regex("[^A-Za-z0-9_\\-.]"), "_").take(80) + "_" +
+                Integer.toHexString(store.saveKey(romName).hashCode())
+
+        fun gamePrefs(context: Context, store: RomStore, romName: String): SharedPreferences =
+            context.getSharedPreferences(gamePrefsName(store, romName), Context.MODE_PRIVATE)
+    }
+}
+
+/** ゲームパッド・キーボードのボタン割り当て */
+object KeyMap {
+    /** 割り当てられる操作（GBA のボタン＋アプリの操作） */
+    enum class Action(val label: String, val bit: Int) {
+        A("A", NativeLib.KEY_A),
+        B("B", NativeLib.KEY_B),
+        L("L", NativeLib.KEY_L),
+        R("R", NativeLib.KEY_R),
+        START("START", NativeLib.KEY_START),
+        SELECT("SELECT", NativeLib.KEY_SELECT),
+        UP("↑", NativeLib.KEY_UP),
+        DOWN("↓", NativeLib.KEY_DOWN),
+        LEFT("←", NativeLib.KEY_LEFT),
+        RIGHT("→", NativeLib.KEY_RIGHT),
+        TURBO_A("連射 A", 0),
+        TURBO_B("連射 B", 0),
+        FAST("早送り", 0),
+        REWIND("巻き戻し（押している間）", 0),
+        MENU("メニュー", 0),
+        QUICK_SAVE("クイックセーブ（スロット 1）", 0),
+        QUICK_LOAD("クイックロード（スロット 1）", 0),
+    }
+
+    private val defaults: Map<Action, List<Int>> = mapOf(
+        Action.A to listOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_ENTER),
+        Action.B to listOf(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_Z),
+        Action.L to listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_A),
+        Action.R to listOf(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_S),
+        Action.START to listOf(KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_SPACE),
+        Action.SELECT to listOf(KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_DEL),
+        Action.UP to listOf(KeyEvent.KEYCODE_DPAD_UP),
+        Action.DOWN to listOf(KeyEvent.KEYCODE_DPAD_DOWN),
+        Action.LEFT to listOf(KeyEvent.KEYCODE_DPAD_LEFT),
+        Action.RIGHT to listOf(KeyEvent.KEYCODE_DPAD_RIGHT),
+        Action.TURBO_A to listOf(KeyEvent.KEYCODE_BUTTON_Y),
+        Action.TURBO_B to listOf(KeyEvent.KEYCODE_BUTTON_X),
+        Action.FAST to listOf(KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_TAB),
+        Action.REWIND to listOf(KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_GRAVE),
+        Action.MENU to listOf(KeyEvent.KEYCODE_BUTTON_MODE, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_ESCAPE),
+        Action.QUICK_SAVE to listOf(KeyEvent.KEYCODE_F5),
+        Action.QUICK_LOAD to listOf(KeyEvent.KEYCODE_F7),
+    )
+
+    fun codesFor(prefs: SharedPreferences, a: Action): List<Int> {
+        val s = prefs.getString("key_" + a.name, null) ?: return defaults[a] ?: emptyList()
+        return s.split(',').mapNotNull { it.trim().toIntOrNull() }
+    }
+
+    fun setCodes(prefs: SharedPreferences, a: Action, codes: List<Int>) {
+        prefs.edit().putString("key_" + a.name, codes.joinToString(",")).apply()
+    }
+
+    fun resetAll(prefs: SharedPreferences) {
+        val e = prefs.edit()
+        Action.values().forEach { e.remove("key_" + it.name) }
+        e.apply()
+    }
+
+    /** キーコード → 操作 の表 */
+    fun table(prefs: SharedPreferences): Map<Int, Action> {
+        val m = HashMap<Int, Action>()
+        for (a in Action.values()) for (c in codesFor(prefs, a)) m[c] = a
+        return m
+    }
+
+    fun describe(codes: List<Int>): String =
+        if (codes.isEmpty()) "（なし）" else codes.joinToString("、") { KeyEvent.keyCodeToString(it).removePrefix("KEYCODE_") }
+}

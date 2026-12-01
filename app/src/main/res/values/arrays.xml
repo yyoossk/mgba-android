@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="filter_entries">
+        <item>ドット（そのまま拡大）</item>
+        <item>くっきり（おすすめ）</item>
+        <item>なめらか</item>
+    </string-array>
+    <string-array name="filter_values"><item>0</item><item>1</item><item>2</item></string-array>
+
+    <string-array name="runahead_entries">
+        <item>使わない</item>
+        <item>1 フレーム（おすすめ）</item>
+        <item>2 フレーム（重い）</item>
+    </string-array>
+    <string-array name="runahead_values"><item>0</item><item>1</item><item>2</item></string-array>
+
+    <string-array name="ff_entries"><item>2 倍</item><item>3 倍</item><item>4 倍</item><item>6 倍</item><item>8 倍</item></string-array>
+    <string-array name="ff_values"><item>2</item><item>3</item><item>4</item><item>6</item><item>8</item></string-array>
+
+    <string-array name="opacity_entries"><item>うすい</item><item>ふつう</item><item>こい</item><item>とてもこい</item></string-array>
+    <string-array name="opacity_values"><item>60</item><item>140</item><item>200</item><item>255</item></string-array>
+
+    <string-array name="turbo_entries"><item>毎秒 7.5 回</item><item>毎秒 10 回</item><item>毎秒 15 回（おすすめ）</item><item>毎秒 30 回</item></string-array>
+    <string-array name="turbo_values"><item>8</item><item>6</item><item>4</item><item>2</item></string-array>
+
+    <string-array name="deadzone_entries"><item>小さい（20%）</item><item>ふつう（35%）</item><item>大きい（50%）</item></string-array>
+    <string-array name="deadzone_values"><item>0.2</item><item>0.35</item><item>0.5</item></string-array>
+
+    <string-array name="idle_entries">
+        <item>自動で見つけて省く（おすすめ）</item>
+        <item>見つかったものだけ省く</item>
+        <item>省かない（不具合が出るゲーム用）</item>
+    </string-array>
+    <string-array name="idle_values"><item>detect</item><item>remove</item><item>ignore</item></string-array>
+
+    <!-- ゲームごとの設定（先頭は「共通の設定に従う」） -->
+    <string-array name="g_filter_entries">
+        <item>共通の設定に従う</item>
+        <item>ドット（そのまま拡大）</item>
+        <item>くっきり</item>
+        <item>なめらか</item>
+    </string-array>
+    <string-array name="g_filter_values"><item></item><item>0</item><item>1</item><item>2</item></string-array>
+
+    <string-array name="g_bool_entries"><item>共通の設定に従う</item><item>オン</item><item>オフ</item></string-array>
+    <string-array name="g_bool_values"><item></item><item>1</item><item>0</item></string-array>
+
+    <string-array name="g_runahead_entries"><item>共通の設定に従う</item><item>使わない</item><item>1 フレーム</item><item>2 フレーム</item></string-array>
+    <string-array name="g_runahead_values"><item></item><item>0</item><item>1</item><item>2</item></string-array>
+
+    <string-array name="g_idle_entries">
+        <item>共通の設定に従う</item>
+        <item>自動で見つけて省く</item>
+        <item>見つかったものだけ省く</item>
+        <item>省かない</item>
+    </string-array>
+    <string-array name="g_idle_values"><item></item><item>detect</item><item>remove</item><item>ignore</item></string-array>
+
+    <string-array name="savetype_entries">
+        <item>自動（ふつうはこれ）</item>
+        <item>SRAM（32KB）</item>
+        <item>Flash 64KB</item>
+        <item>Flash 128KB（ポケモンの改造など）</item>
+        <item>EEPROM 8KB</item>
+        <item>EEPROM 512B</item>
+        <item>セーブなし</item>
+    </string-array>
+    <string-array name="savetype_values"><item>-1</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item><item>0</item></string-array>
+
+    <string-array name="gbmodel_entries">
+        <item>共通の設定に従う（自動）</item>
+        <item>ゲームボーイ</item>
+        <item>ゲームボーイポケット</item>
+        <item>ゲームボーイカラー</item>
+        <item>スーパーゲームボーイ</item>
+        <item>スーパーゲームボーイ2</item>
+        <item>ゲームボーイアドバンス</item>
+    </string-array>
+    <string-array name="gbmodel_values"><item></item><item>DMG</item><item>MGB</item><item>CGB</item><item>SGB</item><item>SGB2</item><item>AGB</item></string-array>
+
+    <string-array name="gbcolors_entries">
+        <item>共通の設定に従う</item>
+        <item>そのまま（色付けしない）</item>
+        <item>ゲームボーイカラー本体の自動色付け</item>
+        <item>スーパーゲームボーイの色</item>
+        <item>SGB の色（なければ GBC の色付け）</item>
+    </string-array>
+    <string-array name="gbcolors_values"><item></item><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
+
+    <string-array name="flavor_entries">
+        <item>バトルチップゲート（エグゼ4.5）</item>
+        <item>プログレスチップゲート（エグゼ5）</item>
+        <item>ビーストリンクゲート（エグゼ6）</item>
+        <item>ビーストリンクゲート（海外版エグゼ6）</item>
+    </string-array>
+    <string-array name="flavor_values"><item>4</item><item>5</item><item>6</item><item>7</item></string-array>
+    <string-array name="light_entries">
+        <item>自動（スマホの明るさセンサー）</item>
+        <item>暗い</item>
+        <item>くもり</item>
+        <item>晴れ</item>
+        <item>真夏の直射日光</item>
+    </string-array>
+    <string-array name="light_values"><item>auto</item><item>20</item><item>100</item><item>180</item><item>255</item></string-array>
+</resources>

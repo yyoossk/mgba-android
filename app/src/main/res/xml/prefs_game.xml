@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <PreferenceCategory app:title="セーブ・時計">
+        <ListPreference app:key="saveType" app:title="セーブの種類（GBA）" app:entries="@array/savetype_entries" app:entryValues="@array/savetype_values" app:defaultValue="-1" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="rtcForce" app:title="時計（RTC）を有効にする（GBA）" app:summary="自動で判定されない改造 ROM 用" app:defaultValue="false" />
+        <EditTextPreference app:key="rtcOffsetHours" app:title="時計をずらす（時間）" app:summary="例：24 で 1 日進む、-3 で 3 時間戻る" app:defaultValue="0" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="周辺機器（GBA）">
+        <SwitchPreferenceCompat app:key="hwRumble" app:title="振動カートリッジ" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="hwTilt" app:title="傾きセンサー" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="hwGyro" app:title="回転センサー" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="hwLight" app:title="太陽センサー" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="gbPlayer" app:title="ゲームボーイプレーヤーとして起動" app:summary="対応ゲームで振動が使える" app:defaultValue="false" />
+        <ListPreference app:key="lightMode" app:title="太陽センサーの明るさ" app:entries="@array/light_entries" app:entryValues="@array/light_values" app:defaultValue="auto" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="battlechip" app:title="バトルチップの番号" app:summary="0 で使わない。遊んでいる途中もメニューから差し替えられる" app:defaultValue="0" />
+        <ListPreference app:key="battlechipFlavor" app:title="チップゲートの種類" app:entries="@array/flavor_entries" app:entryValues="@array/flavor_values" app:defaultValue="4" app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="ゲームボーイ">
+        <ListPreference app:key="gbModel" app:title="機種" app:entries="@array/gbmodel_entries" app:entryValues="@array/gbmodel_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="sgbBorders" app:title="スーパーゲームボーイの枠" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="gbColors" app:title="モノクロのゲームの色付け" app:entries="@array/gbcolors_entries" app:entryValues="@array/gbcolors_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="gbPalette" app:title="モノクロのゲームの色（パレット）" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="画面・音・速さ（このゲームだけ変える）">
+        <ListPreference app:key="filter" app:title="画質" app:entries="@array/g_filter_entries" app:entryValues="@array/g_filter_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="colorCorrection" app:title="液晶の色を再現する" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="frameBlend" app:title="前のフレームと混ぜる" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="audioHle" app:title="GBA の高音質ミキサー" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="runAhead" app:title="ランアヘッド" app:entries="@array/g_runahead_entries" app:entryValues="@array/g_runahead_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="rewind" app:title="巻き戻し" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="skipBios" app:title="BIOS の起動画面を飛ばす" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="idleOptimization" app:title="待機処理の省略" app:entries="@array/g_idle_entries" app:entryValues="@array/g_idle_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="allowOpposingDirections" app:title="左右・上下の同時押しを許す" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="パッチ・チート・セーブ">
+        <Preference app:key="patches" app:title="パッチ（ips / ups / bps、複数可）" />
+        <Preference app:key="cheats" app:title="チート" />
+        <Preference app:key="saveImport" app:title="電池セーブを読み込む" app:summary=".sav / .srm / .dsv などほかのエミュレーターのセーブ" />
+        <Preference app:key="saveExport" app:title="電池セーブを書き出す" />
+        <Preference app:key="saveBackup" app:title="電池セーブのバックアップから戻す" app:summary="起動するたびに自動で取っている（10 個まで）" />
+    </PreferenceCategory>
+</PreferenceScreen>

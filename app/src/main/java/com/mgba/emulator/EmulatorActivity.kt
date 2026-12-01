@@ -1,11 +1,24 @@
 package com.mgba.emulator
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.graphics.RectF
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.text.InputType
+import android.view.Gravity
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -13,12 +26,14 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.view.WindowManager
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
@@ -28,16 +43,21 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.log10
 import kotlin.math.min
 
 /** ゲームを遊ぶ画面 */
-class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback {
+class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEventListener {
 
     private lateinit var store: RomStore
     private lateinit var rom: File
+    private val romName get() = rom.name
+    private lateinit var config: GameConfig
     private lateinit var surface: SurfaceView
     private lateinit var pad: GamepadView
-    private val prefs by lazy { getSharedPreferences("settings", Context.MODE_PRIVATE) }
+    private lateinit var stats: TextView
+    private val global by lazy { GameConfig.globalPrefs(this) }
 
     private var loaded = false
     private var menuOpen = false
@@ -45,9 +65,31 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private var touchKeys = 0
     private var hwKeys = 0
     private var axisKeys = 0
+    private var touchTurbo = 0     // タッチの連射ボタンで押している GBA のキー
+    private var hwTurbo = 0        // ゲームパッドの連射ボタンで押している GBA のキー
+    private var turboPhase = 0
+    private var turboRate = 4
+    private var rewindHeld = false
+    private var keyTable: Map<Int, KeyMap.Action> = emptyMap()
+    private var deadzone = 0.35f
     private var videoW = 240
     private var videoH = 160
+    private var hardware = 0
     private val handler = Handler(Looper.getMainLooper())
+
+    // センサー・振動
+    private var sensorManager: SensorManager? = null
+    private var vibrator: Vibrator? = null
+    private var useRumble = false
+    private var lightAuto = true
+
+    private val pickEReader = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val data = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            val ok = data != null && NativeLib.scanEReaderCard(data)
+            Toast.makeText(this, if (ok) R.string.ereader_ok else R.string.ereader_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,35 +99,65 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
         store = RomStore(this)
         rom = File(intent.getStringExtra(EXTRA_ROM) ?: run { finish(); return })
+        config = GameConfig(this, store, romName)
 
         val root = FrameLayout(this)
-        root.setBackgroundColor(0xFF000000.toInt())
+        root.setBackgroundColor(Color.BLACK)
         surface = SurfaceView(this)
         surface.holder.addCallback(this)
         pad = GamepadView(this)
+        stats = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            setShadowLayer(3f, 1f, 1f, Color.BLACK)
+            textSize = 11f
+            typeface = android.graphics.Typeface.MONOSPACE
+            visibility = View.GONE
+        }
         root.addView(surface, FrameLayout.LayoutParams(1, 1))
         root.addView(pad, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        root.addView(stats, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply {
+            val m = (8 * resources.displayMetrics.density).toInt()
+            setMargins(m, m, m, m)
+        })
         setContentView(root)
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> relayout() }
+        if (Build.VERSION.SDK_INT >= 30) {
+            // ゲームパッドの入力をまとめずにすぐ受け取る
+            root.requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_JOYSTICK or InputDevice.SOURCE_CLASS_BUTTON)
+        }
 
         pad.onKeysChanged = { touchKeys = it; pushKeys() }
         pad.onFastForward = { down -> if (down) toggleFastForward() }
+        pad.onSpecialChanged = { k ->
+            setRewind(k and GamepadView.KEY_REWIND != 0)
+            touchTurbo = (if (k and GamepadView.KEY_TURBO_A != 0) NativeLib.KEY_A else 0) or
+                (if (k and GamepadView.KEY_TURBO_B != 0) NativeLib.KEY_B else 0)
+            pushKeys()
+        }
         pad.onMenu = { showMenu() }
-        applyPadSettings()
 
-        val patch = store.patchFor(rom)
-        val bios = if (prefs.getBoolean("useBios", true) && store.hasBios()) store.biosFile().absolutePath else null
-        loaded = NativeLib.loadGame(rom.absolutePath, store.saveFile(rom).absolutePath, bios, patch?.absolutePath)
+        // 電池セーブのバックアップを取ってから起動
+        store.backupSave(romName)
+        val (keys, vals) = config.nativeConfig()
+        val patches = store.patchesFor(romName).map { it.absolutePath }.toTypedArray()
+        loaded = NativeLib.loadGame(rom.absolutePath, store.saveFile(romName).absolutePath, patches, keys, vals)
         if (!loaded) {
             Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
             finish()
             return
         }
         store.markPlayed(rom)
-        NativeLib.setAudioEnabled(prefs.getBoolean("audio", true))
-        NativeLib.setFilterMode(prefs.getInt("filter", 1))
-        NativeLib.setPowerSave(prefs.getBoolean("powerSave", false))
+        hardware = NativeLib.getHardware()
         pad.isGba = NativeLib.getPlatform() == 0
+
+        // 前回の続きから
+        val auto = store.stateFile(romName, 0)
+        if (config.bool("autoState", true) && auto.exists()) {
+            if (NativeLib.loadState(auto.absolutePath)) {
+                Toast.makeText(this, R.string.resumed, Toast.LENGTH_SHORT).show()
+            }
+        }
+        setupDisplay()
         updateVideoSize()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -93,23 +165,88 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback {
         })
     }
 
+    /** 遊んでいる途中でも変えられる設定を反映する */
+    private fun applySettings() {
+        NativeLib.setAudioEnabled(config.bool("audio", true))
+        NativeLib.setFilterMode(config.int("filter", 1))
+        NativeLib.setColorCorrection(config.bool("colorCorrection", false))
+        NativeLib.setFrameBlend(config.bool("frameBlend", false))
+        NativeLib.setPowerSave(config.bool("powerSave", false))
+        pad.visibility = if (config.bool("showPad", true)) View.VISIBLE else View.INVISIBLE
+        pad.opacity = config.int("padOpacity", 140)
+        pad.showTurbo = config.bool("turboButtons", false)
+        pad.showRewind = NativeLib.isRewindEnabled()
+        pad.haptics = config.bool("vibrate", true)
+        turboRate = config.int("turboRate", 4).coerceAtLeast(2)
+        deadzone = config.str("deadzone", "0.35").toFloatOrNull() ?: 0.35f
+        keyTable = KeyMap.table(global)
+        stats.visibility = if (config.bool("showStats", false)) View.VISIBLE else View.GONE
+        val lightMode = config.game.getString("lightMode", "auto") ?: "auto"
+        lightAuto = lightMode == "auto"
+        if (!lightAuto) NativeLib.setLight(lightMode.toIntOrNull() ?: 180)
+        if (Build.VERSION.SDK_INT >= 24) {
+            val pm = getSystemService(PowerManager::class.java)
+            if (pm?.isSustainedPerformanceModeSupported == true) window.setSustainedPerformanceMode(config.bool("sustained", false))
+        }
+        relayout()
+    }
+
+    /** 画面のリフレッシュレートと低遅延モード */
+    private fun setupDisplay() {
+        val lp = window.attributes
+        if (Build.VERSION.SDK_INT >= 30 && config.bool("minimalPostProcessing", true)) {
+            lp.preferMinimalPostProcessing = true
+        }
+        if (config.bool("refresh60", true)) {
+            @Suppress("DEPRECATION")
+            val disp = if (Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay
+            val current = disp?.mode
+            if (disp != null && current != null) {
+                // 解像度が同じで、60Hz の倍数のモードのうちいちばん高いもの（120Hz があればそれ、なければ 60Hz）
+                val best = disp.supportedModes
+                    .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+                    .filter { val r = it.refreshRate / 60f; abs(r - Math.round(r)) < 0.02f && Math.round(r) >= 1 }
+                    .maxByOrNull { it.refreshRate }
+                if (best != null) lp.preferredDisplayModeId = best.modeId
+            }
+        }
+        window.attributes = lp
+    }
+
     override fun onResume() {
         super.onResume()
         hideSystemBars()
-        if (loaded && !menuOpen) NativeLib.setPaused(false)
-        handler.post(sizeWatcher)
+        if (loaded) {
+            // 設定画面・チート画面から戻ってきたときのために、毎回読み直す
+            config = GameConfig(this, store, romName)
+            applySettings()
+            NativeLib.loadCheats(store.cheatFile(romName).let { if (it.exists()) it.absolutePath else "" })
+            if (!menuOpen) NativeLib.setPaused(false)
+            startSensors()
+        }
+        handler.post(ticker)
     }
 
     override fun onPause() {
         super.onPause()
-        handler.removeCallbacks(sizeWatcher)
+        handler.removeCallbacks(ticker)
         pad.releaseAll()
-        if (loaded) NativeLib.setPaused(true)
+        stopSensors()
+        vibrator?.cancel()
+        if (loaded) {
+            NativeLib.setPaused(true)
+            // 一覧に出す画面写真
+            NativeLib.getScreenshot()?.let { runCatching { store.writePng(store.thumbFile(romName), it, NativeLib.getVideoWidth(), NativeLib.getVideoHeight()) } }
+        }
     }
 
     override fun onDestroy() {
         super.onDestroy()
         if (loaded && isFinishing) {
+            if (config.bool("autoState", true)) {
+                NativeLib.saveState(store.stateFile(romName, 0).absolutePath)
+                runCatching { saveThumb(0) }
+            }
             NativeLib.setSurface(null)
             NativeLib.unloadGame() // ここで電池セーブが書き出される
             loaded = false
@@ -134,14 +271,31 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback {
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = NativeLib.setSurface(holder.surface)
     override fun surfaceDestroyed(holder: SurfaceHolder) = NativeLib.setSurface(null)
 
-    /** スーパーゲームボーイの枠などで画面サイズが変わったら並べ直す */
-    private val sizeWatcher = object : Runnable {
+    /** 定期的な処理：画面サイズの変化・連射・振動・統計 */
+    private var tick = 0
+    private val ticker = object : Runnable {
         override fun run() {
-            if (loaded) updateVideoSize()
-            handler.postDelayed(this, 500)
+            tick++
+            if (loaded) {
+                // 連射（turboRate フレームで 1 往復）
+                if ((touchTurbo or hwTurbo) != 0) {
+                    turboPhase = (turboPhase + 1) % turboRate
+                    pushKeys()
+                }
+                if (useRumble) updateRumble()
+                if (tick % 30 == 0) updateVideoSize()
+                if (tick % 30 == 0 && stats.visibility == View.VISIBLE) updateStats()
+            }
+            handler.postDelayed(this, 16)
         }
     }
 
+    private fun updateStats() {
+        val s = NativeLib.getStats()
+        stats.text = getString(R.string.stats_format, s[0] / 10f, s[1] / 1000f, s[2], s[3], s[4], s[5])
+    }
+
+    /** スーパーゲームボーイの枠などで画面サイズが変わったら並べ直す */
     private fun updateVideoSize() {
         val w = NativeLib.getVideoWidth()
         val h = NativeLib.getVideoHeight()
@@ -160,7 +314,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback {
         val ah = root.height
         if (aw == 0 || ah == 0) return
         val portrait = ah > aw
-        val integer = prefs.getBoolean("integerScale", false)
+        val integer = config.bool("integerScale", false)
         var scale = if (portrait) aw.toFloat() / videoW else min(aw.toFloat() / videoW, ah.toFloat() / videoH)
         if (portrait) scale = min(scale, ah * 0.55f / videoH)
         if (integer && scale >= 1f) scale = kotlin.math.floor(scale)
@@ -179,58 +333,134 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback {
         pad.screenRect = RectF(left.toFloat(), top.toFloat(), (left + sw).toFloat(), (top + sh).toFloat())
     }
 
-    private fun applyPadSettings() {
-        pad.visibility = if (prefs.getBoolean("showPad", true)) View.VISIBLE else View.INVISIBLE
-        pad.opacity = prefs.getInt("padOpacity", 140)
+    // ---------- センサー・振動 ----------
+
+    private fun startSensors() {
+        val sm = getSystemService(SensorManager::class.java) ?: return
+        sensorManager = sm
+        if (hardware and NativeLib.HW_TILT != 0) {
+            sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+        }
+        if (hardware and NativeLib.HW_GYRO != 0) {
+            sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+        }
+        if (hardware and NativeLib.HW_LIGHT_SENSOR != 0 && lightAuto) {
+            sm.getDefaultSensor(Sensor.TYPE_LIGHT)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
+        }
+        useRumble = hardware and NativeLib.HW_RUMBLE != 0 || config.game.getBoolean("gbPlayer", false)
+        if (useRumble && vibrator == null) {
+            vibrator = if (Build.VERSION.SDK_INT >= 31) getSystemService(VibratorManager::class.java)?.defaultVibrator
+            else @Suppress("DEPRECATION") getSystemService(Vibrator::class.java)
+        }
+    }
+
+    private fun stopSensors() {
+        sensorManager?.unregisterListener(this)
+    }
+
+    override fun onSensorChanged(event: SensorEvent) {
+        when (event.sensor.type) {
+            // 端末の向き（縦・横）に合わせて軸を入れ替える
+            Sensor.TYPE_ACCELEROMETER -> {
+                val (x, y) = rotateToScreen(event.values[0], event.values[1])
+                NativeLib.setTilt((x * -2e8f).coerceIn(-2.1e9f, 2.1e9f).toInt(), (y * 2e8f).coerceIn(-2.1e9f, 2.1e9f).toInt())
+            }
+            Sensor.TYPE_GYROSCOPE -> NativeLib.setGyro((event.values[2] * -5.5e8f).coerceIn(-2.1e9f, 2.1e9f).toInt())
+            Sensor.TYPE_LIGHT -> {
+                // 明るさ（ルクス）を 0〜255 に：室内 300 lx ≒ 130、晴れの屋外 30000 lx ≒ 240
+                val level = (log10(event.values[0] + 1f) / 4.8f * 255f).toInt().coerceIn(0, 255)
+                NativeLib.setLight(level)
+            }
+        }
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+
+    private fun rotateToScreen(x: Float, y: Float): Pair<Float, Float> {
+        @Suppress("DEPRECATION")
+        val rotation = if (Build.VERSION.SDK_INT >= 30) display?.rotation ?: 0 else windowManager.defaultDisplay.rotation
+        return when (rotation) {
+            android.view.Surface.ROTATION_90 -> -y to x
+            android.view.Surface.ROTATION_180 -> -x to -y
+            android.view.Surface.ROTATION_270 -> y to -x
+            else -> x to y
+        }
+    }
+
+    private var rumbleWasOn = false
+    private var lastRumbleCount = 0
+
+    private fun updateRumble() {
+        val r = NativeLib.getRumble()
+        val on = r and 1 != 0
+        val count = r ushr 1
+        val v = vibrator ?: return
+        if (on || count != lastRumbleCount) {
+            // 振動中は短い振動をつなげる
+            if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(40, VibrationEffect.DEFAULT_AMPLITUDE))
+            else @Suppress("DEPRECATION") v.vibrate(40)
+        } else if (rumbleWasOn) {
+            v.cancel()
+        }
+        rumbleWasOn = on
+        lastRumbleCount = count
     }
 
     // ---------- 入力 ----------
 
-    private fun pushKeys() = NativeLib.setKeys(touchKeys or hwKeys or axisKeys)
+    private fun pushKeys() {
+        val held = touchTurbo or hwTurbo
+        val turbo = if (held != 0 && turboPhase < turboRate / 2) held else 0
+        NativeLib.setKeys(touchKeys or hwKeys or axisKeys or turbo)
+    }
 
-    private fun mapKey(code: Int): Int = when (code) {
-        KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_ENTER -> NativeLib.KEY_A
-        KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_Z -> NativeLib.KEY_B
-        KeyEvent.KEYCODE_BUTTON_X -> NativeLib.KEY_B
-        KeyEvent.KEYCODE_BUTTON_Y -> NativeLib.KEY_A
-        KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_A -> NativeLib.KEY_L
-        KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_S -> NativeLib.KEY_R
-        KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_SPACE -> NativeLib.KEY_START
-        KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_DEL -> NativeLib.KEY_SELECT
-        KeyEvent.KEYCODE_DPAD_UP -> NativeLib.KEY_UP
-        KeyEvent.KEYCODE_DPAD_DOWN -> NativeLib.KEY_DOWN
-        KeyEvent.KEYCODE_DPAD_LEFT -> NativeLib.KEY_LEFT
-        KeyEvent.KEYCODE_DPAD_RIGHT -> NativeLib.KEY_RIGHT
-        else -> 0
+    private fun setRewind(on: Boolean) {
+        if (on == rewindHeld || !NativeLib.isRewindEnabled()) return
+        rewindHeld = on
+        NativeLib.setRewinding(on)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (menuOpen) return super.dispatchKeyEvent(event)
-        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE || event.keyCode == KeyEvent.KEYCODE_MENU) {
-            if (event.action == KeyEvent.ACTION_UP) showMenu()
-            return true
+        val action = keyTable[event.keyCode] ?: return super.dispatchKeyEvent(event)
+        val down = event.action == KeyEvent.ACTION_DOWN
+        val first = down && event.repeatCount == 0
+        when (action) {
+            KeyMap.Action.MENU -> if (event.action == KeyEvent.ACTION_UP) showMenu()
+            KeyMap.Action.FAST -> if (first) toggleFastForward()
+            KeyMap.Action.REWIND -> setRewind(down)
+            KeyMap.Action.QUICK_SAVE -> if (first) quickState(save = true)
+            KeyMap.Action.QUICK_LOAD -> if (first) quickState(save = false)
+            KeyMap.Action.TURBO_A, KeyMap.Action.TURBO_B -> {
+                val bit = if (action == KeyMap.Action.TURBO_A) NativeLib.KEY_A else NativeLib.KEY_B
+                hwTurbo = if (down) hwTurbo or bit else hwTurbo and bit.inv()
+                pushKeys()
+            }
+            else -> {
+                hwKeys = if (down) hwKeys or action.bit else hwKeys and action.bit.inv()
+                pushKeys()
+            }
         }
-        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_R2 || event.keyCode == KeyEvent.KEYCODE_TAB) {
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) toggleFastForward()
-            return true
-        }
-        val k = mapKey(event.keyCode)
-        if (k == 0) return super.dispatchKeyEvent(event)
-        hwKeys = if (event.action == KeyEvent.ACTION_DOWN) hwKeys or k else hwKeys and k.inv()
-        pushKeys()
         return true
     }
 
-    /** ゲームパッドのスティック・ハットスイッチ */
+    private var triggerFastHeld = false
+
+    /** ゲームパッドのスティック・ハットスイッチ・アナログのトリガー */
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE) {
             val x = event.getAxisValue(MotionEvent.AXIS_X) + event.getAxisValue(MotionEvent.AXIS_HAT_X)
             val y = event.getAxisValue(MotionEvent.AXIS_Y) + event.getAxisValue(MotionEvent.AXIS_HAT_Y)
             var k = 0
-            if (x < -0.5f) k = k or NativeLib.KEY_LEFT
-            if (x > 0.5f) k = k or NativeLib.KEY_RIGHT
-            if (y < -0.5f) k = k or NativeLib.KEY_UP
-            if (y > 0.5f) k = k or NativeLib.KEY_DOWN
+            if (x < -deadzone) k = k or NativeLib.KEY_LEFT
+            if (x > deadzone) k = k or NativeLib.KEY_RIGHT
+            if (y < -deadzone) k = k or NativeLib.KEY_UP
+            if (y > deadzone) k = k or NativeLib.KEY_DOWN
+            val lt = maxOf(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE))
+            val rt = maxOf(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS))
+            if (keyTable[KeyEvent.KEYCODE_BUTTON_L2] == KeyMap.Action.REWIND) setRewind(lt > 0.5f)
+            if (rt > 0.5f && !triggerFastHeld && keyTable[KeyEvent.KEYCODE_BUTTON_R2] == KeyMap.Action.FAST) toggleFastForward()
+            triggerFastHeld = rt > 0.5f
             if (k != axisKeys) {
                 axisKeys = k
                 pushKeys()
@@ -242,8 +472,25 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
     private fun toggleFastForward() {
         fastForward = !fastForward
-        NativeLib.setFastForward(if (fastForward) prefs.getInt("ffSpeed", 3) else 0)
-        Toast.makeText(this, if (fastForward) getString(R.string.ff_on, prefs.getInt("ffSpeed", 3)) else getString(R.string.ff_off), Toast.LENGTH_SHORT).show()
+        val speed = config.int("ffSpeed", 3)
+        NativeLib.setFastForward(if (fastForward) speed else 0)
+        Toast.makeText(this, if (fastForward) getString(R.string.ff_on, speed) else getString(R.string.ff_off), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun quickState(save: Boolean) {
+        val file = store.stateFile(romName, 1)
+        if (save) {
+            val ok = NativeLib.saveState(file.absolutePath)
+            if (ok) saveThumb(1)
+            Toast.makeText(this, if (ok) getString(R.string.state_saved, 1) else getString(R.string.state_failed), Toast.LENGTH_SHORT).show()
+        } else if (file.exists()) {
+            val ok = NativeLib.loadState(file.absolutePath)
+            Toast.makeText(this, if (ok) getString(R.string.state_loaded, 1) else getString(R.string.state_failed), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun saveThumb(slot: Int) {
+        NativeLib.getScreenshot()?.let { store.writePng(store.stateThumb(romName, slot), it, NativeLib.getVideoWidth(), NativeLib.getVideoHeight()) }
     }
 
     // ---------- メニュー ----------
@@ -268,34 +515,61 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback {
         if (menuOpen) return
         menuOpen = true
         pad.releaseAll()
+        setRewind(false)
         NativeLib.setPaused(true)
-        val items = arrayOf(
-            getString(R.string.menu_save_state),
-            getString(R.string.menu_load_state),
-            getString(if (fastForward) R.string.menu_ff_stop else R.string.menu_ff_start),
-            getString(R.string.menu_settings),
-            getString(R.string.menu_reset),
-            getString(R.string.menu_quit),
-        )
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        items += getString(R.string.menu_save_state) to { showStateSlots(save = true) }
+        items += getString(R.string.menu_load_state) to { showStateSlots(save = false) }
+        items += getString(if (fastForward) R.string.menu_ff_stop else R.string.menu_ff_start) to { toggleFastForward() }
+        items += getString(R.string.menu_cheats) to { CheatsActivity.open(this, romName, inGame = true) }
+        if (hardware and NativeLib.HW_EREADER != 0) items += getString(R.string.menu_ereader) to { pickEReader.launch(arrayOf("*/*")) }
+        if ((config.game.getString("battlechip", "0")?.toIntOrNull() ?: 0) > 0) items += getString(R.string.menu_battlechip) to { showBattlechip() }
+        items += getString(R.string.menu_memory) to { activeDialog = null; MemorySearchDialog(this) { closeMenu() }.show() }
+        items += getString(R.string.menu_game_settings) to { SettingsActivity.open(this, romName) }
+        items += getString(R.string.menu_settings) to { SettingsActivity.open(this, null) }
+        items += getString(R.string.menu_log) to { LogDialog.show(this) }
+        items += getString(R.string.menu_reset) to { NativeLib.reset() }
+        items += getString(R.string.menu_restart_fresh) to { confirmFresh() }
+        items += getString(R.string.menu_quit) to { finish() }
         showDialog(AlertDialog.Builder(this)
             .setTitle(NativeLib.getGameTitle().trim().ifEmpty { rom.nameWithoutExtension })
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> showStateSlots(save = true)
-                    1 -> showStateSlots(save = false)
-                    2 -> toggleFastForward()
-                    3 -> showSettings()
-                    4 -> NativeLib.reset()
-                    5 -> finish()
-                }
-            })
+            .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() })
     }
 
     private fun closeMenu() {
         menuOpen = false
         if (isFinishing) return
         hideSystemBars()
-        if (loaded) NativeLib.setPaused(false)
+        // 別の画面（設定・チート）に移ったときは、戻ってきた onResume で再開する
+        if (loaded && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) NativeLib.setPaused(false)
+    }
+
+    /** 自動ステートセーブを使わず、電池セーブから始め直す */
+    private fun confirmFresh() {
+        showDialog(AlertDialog.Builder(this)
+            .setMessage(R.string.restart_fresh_confirm)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                store.stateFile(romName, 0).delete()
+                NativeLib.reset()
+            }
+            .setNegativeButton(android.R.string.cancel, null))
+    }
+
+    private fun showBattlechip() {
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(config.game.getString("battlechip", "1"))
+        }
+        showDialog(AlertDialog.Builder(this)
+            .setTitle(R.string.menu_battlechip)
+            .setMessage(R.string.battlechip_help)
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val chip = input.text.toString().toIntOrNull() ?: return@setPositiveButton
+                NativeLib.setBattlechip(chip)
+                config.game.edit().putString("battlechip", chip.toString()).apply()
+            }
+            .setNegativeButton(android.R.string.cancel, null))
     }
 
     private fun showStateSlots(save: Boolean) {
@@ -306,11 +580,13 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback {
             setPadding((12 * d).toInt(), (8 * d).toInt(), (12 * d).toInt(), 0)
         }
         lateinit var dialog: AlertDialog
-        for (slot in 1..SLOTS) {
-            val file = store.stateFile(rom, slot)
+        val slots = if (save) (1..SLOTS) else (0..SLOTS)
+        for (slot in slots) {
+            val file = store.stateFile(romName, slot)
+            if (slot == 0 && !file.exists()) continue
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
                 setPadding((6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt())
                 isClickable = true
                 setBackgroundResource(android.R.drawable.list_selector_background)
@@ -319,13 +595,13 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 layoutParams = LinearLayout.LayoutParams((96 * d).toInt(), (64 * d).toInt())
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 setBackgroundColor(0xFF222222.toInt())
-                val t = store.stateThumb(rom, slot)
+                val t = store.stateThumb(romName, slot)
                 if (file.exists() && t.exists()) setImageBitmap(BitmapFactory.decodeFile(t.absolutePath))
             }
             val label = TextView(this).apply {
                 setPadding((12 * d).toInt(), 0, 0, 0)
                 textSize = 16f
-                text = getString(R.string.slot_label, slot) + "\n" +
+                text = (if (slot == 0) getString(R.string.slot_auto) else getString(R.string.slot_label, slot)) + "\n" +
                     if (file.exists()) fmt.format(Date(file.lastModified())) else getString(R.string.slot_empty)
             }
             row.addView(thumb)
@@ -333,7 +609,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback {
             row.setOnClickListener {
                 if (save) {
                     val ok = NativeLib.saveState(file.absolutePath)
-                    if (ok) NativeLib.getScreenshot()?.let { store.writeThumb(rom, slot, it, NativeLib.getVideoWidth(), NativeLib.getVideoHeight()) }
+                    if (ok) saveThumb(slot)
                     Toast.makeText(this, if (ok) getString(R.string.state_saved, slot) else getString(R.string.state_failed), Toast.LENGTH_SHORT).show()
                 } else {
                     if (!file.exists()) {
@@ -353,66 +629,122 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback {
             .setNegativeButton(android.R.string.cancel, null))
     }
 
-    private fun showSettings() {
-        val labels = arrayOf(
-            getString(R.string.set_audio),
-            getString(R.string.set_show_pad),
-            getString(R.string.set_integer_scale),
-            getString(R.string.set_power_save),
-        )
-        val keys = arrayOf("audio", "showPad", "integerScale", "powerSave")
-        val defaults = booleanArrayOf(true, true, false, false)
-        val checked = BooleanArray(keys.size) { prefs.getBoolean(keys[it], defaults[it]) }
-        showDialog(AlertDialog.Builder(this)
-            .setTitle(R.string.menu_settings)
-            .setMultiChoiceItems(labels, checked) { _, which, isChecked -> checked[which] = isChecked }
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                val e = prefs.edit()
-                keys.forEachIndexed { i, k -> e.putBoolean(k, checked[i]) }
-                e.apply()
-                NativeLib.setAudioEnabled(checked[0])
-                NativeLib.setPowerSave(checked[3])
-                applyPadSettings()
-                relayout()
-            }
-            .setNeutralButton(R.string.set_more) { _, _ -> showMoreSettings() })
-    }
-
-    private fun showMoreSettings() {
-        val speeds = arrayOf(2, 3, 4, 6, 8)
-        val opac = arrayOf(60, 100, 140, 200)
-        val filters = resources.getStringArray(R.array.filter_names)
-        val items = arrayOf(
-            getString(R.string.set_ff_speed, prefs.getInt("ffSpeed", 3)),
-            getString(R.string.set_pad_opacity, prefs.getInt("padOpacity", 140) * 100 / 255),
-            getString(R.string.set_filter, filters[prefs.getInt("filter", 1).coerceIn(0, 2)]),
-        )
-        showDialog(AlertDialog.Builder(this)
-            .setTitle(R.string.set_more)
-            .setItems(items) { _, which ->
-                if (which == 0) {
-                    val cur = speeds.indexOf(prefs.getInt("ffSpeed", 3)).coerceAtLeast(0)
-                    val next = speeds[(cur + 1) % speeds.size]
-                    prefs.edit().putInt("ffSpeed", next).apply()
-                    if (fastForward) NativeLib.setFastForward(next)
-                    Toast.makeText(this, getString(R.string.set_ff_speed, next), Toast.LENGTH_SHORT).show()
-                } else if (which == 2) {
-                    val next = (prefs.getInt("filter", 1) + 1) % 3
-                    prefs.edit().putInt("filter", next).apply()
-                    NativeLib.setFilterMode(next)
-                    Toast.makeText(this, getString(R.string.set_filter, filters[next]), Toast.LENGTH_SHORT).show()
-                } else {
-                    val cur = opac.indexOf(prefs.getInt("padOpacity", 140)).coerceAtLeast(0)
-                    val next = opac[(cur + 1) % opac.size]
-                    prefs.edit().putInt("padOpacity", next).apply()
-                    applyPadSettings()
-                    Toast.makeText(this, getString(R.string.set_pad_opacity, next * 100 / 255), Toast.LENGTH_SHORT).show()
-                }
-            })
-    }
-
     companion object {
         const val EXTRA_ROM = "rom"
         const val SLOTS = 6
+
+        fun intent(context: Context, rom: File) = Intent(context, EmulatorActivity::class.java).putExtra(EXTRA_ROM, rom.absolutePath)
+    }
+}
+
+/** メモリ検索（値を探す・書き換える・固定する） */
+class MemorySearchDialog(private val activity: AppCompatActivity, private val onClose: () -> Unit) {
+    private var size = 1
+    private val frozen = HashSet<Long>()
+
+    fun show() {
+        val ctx = activity
+        val d = ctx.resources.displayMetrics.density
+        val pad = (12 * d).toInt()
+        val root = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        val value = EditText(ctx).apply {
+            setHint(R.string.mem_value_hint)
+            inputType = InputType.TYPE_CLASS_NUMBER
+        }
+        val sizeGroup = android.widget.RadioGroup(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf(1 to "1 バイト", 2 to "2 バイト", 4 to "4 バイト").forEach { (s, label) ->
+            sizeGroup.addView(android.widget.RadioButton(ctx).apply {
+                text = label
+                id = s
+                isChecked = s == size
+            })
+        }
+        sizeGroup.setOnCheckedChangeListener { _, id -> size = id }
+        val status = TextView(ctx).apply { setText(R.string.mem_help) }
+        val results = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+
+        lateinit var refresh: (Int) -> Unit
+        refresh = { count ->
+            status.text = ctx.getString(R.string.mem_found, count)
+            results.removeAllViews()
+            if (count in 1..200) {
+                val r = NativeLib.memResults(size, 200)
+                for (i in 0 until r.size / 2) {
+                    val addr = r[i * 2]
+                    val cur = r[i * 2 + 1]
+                    results.addView(TextView(ctx).apply {
+                        textSize = 15f
+                        typeface = android.graphics.Typeface.MONOSPACE
+                        setPadding(0, pad / 2, 0, pad / 2)
+                        text = String.format(Locale.US, "%08X = %d%s", addr, cur, if (addr in frozen) "（固定中）" else "")
+                        setOnClickListener { editValue(addr, cur) { refresh(count) } }
+                    })
+                }
+            }
+        }
+
+        fun search(mode: Int) {
+            val v = value.text.toString().toLongOrNull()
+            if ((mode == 0 || mode == 1) && v == null) {
+                value.error = ctx.getString(R.string.mem_need_value)
+                return
+            }
+            refresh(NativeLib.memSearch(mode, size, v ?: 0))
+        }
+
+        val buttons = listOf(
+            R.string.mem_new to 0, R.string.mem_equal to 1, R.string.mem_increased to 2,
+            R.string.mem_decreased to 3, R.string.mem_changed to 4, R.string.mem_unchanged to 5,
+        )
+        val grid = android.widget.GridLayout(ctx).apply { columnCount = 3 }
+        for ((label, mode) in buttons) {
+            grid.addView(com.google.android.material.button.MaterialButton(ctx).apply {
+                setText(label)
+                textSize = 12f
+                setOnClickListener { search(mode) }
+            })
+        }
+        root.addView(value)
+        root.addView(sizeGroup)
+        root.addView(grid)
+        root.addView(status)
+        root.addView(results)
+        AlertDialog.Builder(ctx)
+            .setTitle(R.string.menu_memory)
+            .setView(android.widget.ScrollView(ctx).apply { addView(root) })
+            .setPositiveButton(R.string.mem_close, null)
+            .setOnDismissListener { onClose() }
+            .show()
+    }
+
+    private fun editValue(addr: Long, cur: Long, done: () -> Unit) {
+        val ctx = activity
+        val input = EditText(ctx).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(cur.toString())
+        }
+        AlertDialog.Builder(ctx)
+            .setTitle(String.format(Locale.US, "%08X", addr))
+            .setView(input)
+            .setPositiveButton(R.string.mem_write) { _, _ ->
+                input.text.toString().toLongOrNull()?.let { NativeLib.memWrite(addr, size, it) }
+                done()
+            }
+            .setNeutralButton(if (addr in frozen) R.string.mem_unfreeze else R.string.mem_freeze) { _, _ ->
+                val v = input.text.toString().toLongOrNull() ?: cur
+                if (addr in frozen) {
+                    frozen -= addr
+                    NativeLib.memFreeze(addr, size, v, false)
+                } else {
+                    frozen += addr
+                    NativeLib.memFreeze(addr, size, v, true)
+                }
+                done()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 }

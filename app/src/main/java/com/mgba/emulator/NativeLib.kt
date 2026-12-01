@@ -20,22 +20,72 @@ object NativeLib {
     const val KEY_R = 1 shl 8
     const val KEY_L = 1 shl 9
 
-    @JvmStatic external fun loadGame(romPath: String, savePath: String, biosPath: String?, patchPath: String?): Boolean
+    // 周辺機器（getHardware の戻り値）
+    const val HW_RTC = 1
+    const val HW_RUMBLE = 2
+    const val HW_LIGHT_SENSOR = 4
+    const val HW_GYRO = 8
+    const val HW_TILT = 16
+    const val HW_GB_PLAYER_DETECTION = 64
+    const val HW_EREADER = 128
+    const val HW_POCKETCAM = 0x10000
+
+    /**
+     * ゲームを読み込む。
+     * patches は順番に当てるパッチ。keys / vals は設定（mGBA の設定名、または android. で始まるアプリ独自の設定）
+     */
+    @JvmStatic external fun loadGame(romPath: String, savePath: String, patches: Array<String>?, keys: Array<String>?, vals: Array<String>?): Boolean
     @JvmStatic external fun unloadGame()
     @JvmStatic external fun setPaused(paused: Boolean)
     @JvmStatic external fun setKeys(keys: Int)
     @JvmStatic external fun setFastForward(speed: Int)
+    @JvmStatic external fun setRewinding(on: Boolean)
+    @JvmStatic external fun isRewindEnabled(): Boolean
     @JvmStatic external fun setAudioEnabled(on: Boolean)
     @JvmStatic external fun reset()
     @JvmStatic external fun saveState(path: String): Boolean
     @JvmStatic external fun loadState(path: String): Boolean
+    @JvmStatic external fun getSaveData(): ByteArray?
+    @JvmStatic external fun restoreSaveData(data: ByteArray): Boolean
     @JvmStatic external fun getPlatform(): Int
     @JvmStatic external fun getVideoWidth(): Int
     @JvmStatic external fun getVideoHeight(): Int
     @JvmStatic external fun getGameTitle(): String
+    @JvmStatic external fun getGameCode(): String
     @JvmStatic external fun getScreenshot(): IntArray?
     @JvmStatic external fun setSurface(surface: Surface?)
     /** 0 = ドット、1 = くっきり、2 = なめらか */
     @JvmStatic external fun setFilterMode(mode: Int)
+    @JvmStatic external fun setColorCorrection(on: Boolean)
+    @JvmStatic external fun setFrameBlend(on: Boolean)
     @JvmStatic external fun setPowerSave(on: Boolean)
+
+    // チート
+    @JvmStatic external fun loadCheats(path: String): Boolean
+    @JvmStatic external fun checkCheatCode(code: String): Boolean
+
+    // センサー・周辺機器
+    @JvmStatic external fun setTilt(x: Int, y: Int)
+    @JvmStatic external fun setGyro(z: Int)
+    /** 0（真っ暗）〜 255（直射日光） */
+    @JvmStatic external fun setLight(level: Int)
+    /** ビット 0 = 今振動中、それより上 = 振動を始めた回数 */
+    @JvmStatic external fun getRumble(): Int
+    @JvmStatic external fun getHardware(): Int
+    @JvmStatic external fun scanEReaderCard(data: ByteArray): Boolean
+    @JvmStatic external fun setBattlechip(chip: Int)
+
+    // メモリ検索
+    /** mode: 0 = 新規（値が等しい）、1 = 等しい、2 = 増えた、3 = 減った、4 = 変わった、5 = 変わらない */
+    @JvmStatic external fun memSearch(mode: Int, size: Int, value: Long): Int
+    @JvmStatic external fun memResults(size: Int, max: Int): LongArray
+    @JvmStatic external fun memWrite(address: Long, size: Int, value: Long)
+    @JvmStatic external fun memFreeze(address: Long, size: Int, value: Long, enable: Boolean)
+
+    // 統計・ログ・その他
+    /** [fps×10, 1 フレームの計算時間(µs), 音の遅延(ms), フレームスキップ, 音の途切れ回数, ランアヘッド] */
+    @JvmStatic external fun getStats(): IntArray
+    @JvmStatic external fun getLog(): String
+    @JvmStatic external fun extractRom(archivePath: String, outPath: String): Boolean
+    @JvmStatic external fun getGbPaletteNames(): Array<String>
 }
