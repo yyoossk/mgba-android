@@ -123,7 +123,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         val pro = context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_AUDIO_PRO)
         // USB の DAC・イヤホンは遅れが小さく安定しているので、バッファを最小にする
         put("android.audioBursts", if ((pro && bool("audioProMode", true)) || (bool("usbAudioFast", true) && AudioRoute.isUsb(context))) "1" else "2")
-        put("android.ffAudio", if (bool("ffSound", false)) "1" else "0") // 既定は早送り中は音を消す
+        put("android.ffAudio", if (bool("turboSound", true)) "1" else "0") // ターボ中も音を出す（設定で消せる）
         // 音の加工：補間の方式・ステレオ・音量そろえ・低音・ヘッドホン向けの広がり
         put("android.audioInterp", if (auto && game.getString("audioInterp", "").isNullOrEmpty()) AutoQuality.audioInterp(tier) else str("audioInterp", "0"))
         put("android.audioStereo", str("audioStereo", "0"))
@@ -279,33 +279,48 @@ object KeyMap {
         RIGHT("→", NativeLib.KEY_RIGHT),
         TURBO_A("連射 A", 0),
         TURBO_B("連射 B", 0),
-        FAST("早送り", 0),
+        FAST("ターボ（押すたびに入・切）", 0),
+        FAST_HOLD("ターボ（押している間だけ）", 0),
         REWIND("巻き戻し（押している間）", 0),
         MENU("メニュー", 0),
         QUICK_SAVE("クイックセーブ（スロット 1）", 0),
         QUICK_LOAD("クイックロード（スロット 1）", 0),
         SLOW("スローモーション（切り替え）", 0),
+        PAUSE("一時停止（切り替え）", 0),
+        RESET("リセット", 0),
+        SCREENSHOT("画面写真", 0),
+        MUTE("音を消す（切り替え）", 0),
     }
 
+    /*
+     * 最初の割り当ては RetroArch と同じ。
+     *   コントローラー：右のボタン（◯）が A、下のボタン（✕）が B、R2 は押している間だけターボ、L2 はターボの入・切
+     *   キーボード：RetroArch の既定（X＝A、Z＝B、Q＝L、W＝R、Enter＝START、右 Shift＝SELECT、矢印、
+     *               Space＝ターボの入・切、L＝押している間ターボ、R＝巻き戻し、E＝スロー、P＝一時停止、H＝リセット、
+     *               F1＝メニュー、F2＝ステートセーブ、F4＝ステートロード、F8＝画面写真、F9＝音を消す）
+     */
     private val defaults: Map<Action, List<Int>> = mapOf(
-        // RetroArch と同じ：右のボタン（PlayStation の ◯・Xbox の B）が A、下のボタン（✕・Xbox の A）が B
-        Action.A to listOf(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_ENTER),
+        Action.A to listOf(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_X),
         Action.B to listOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_Z),
-        Action.L to listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_A),
-        Action.R to listOf(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_S),
-        Action.START to listOf(KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_SPACE),
-        Action.SELECT to listOf(KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_DEL),
+        Action.L to listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_Q),
+        Action.R to listOf(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_W),
+        Action.START to listOf(KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_ENTER),
+        Action.SELECT to listOf(KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_SHIFT_RIGHT),
         Action.UP to listOf(KeyEvent.KEYCODE_DPAD_UP),
         Action.DOWN to listOf(KeyEvent.KEYCODE_DPAD_DOWN),
         Action.LEFT to listOf(KeyEvent.KEYCODE_DPAD_LEFT),
         Action.RIGHT to listOf(KeyEvent.KEYCODE_DPAD_RIGHT),
-        Action.TURBO_A to listOf(KeyEvent.KEYCODE_BUTTON_Y),
-        Action.TURBO_B to listOf(KeyEvent.KEYCODE_BUTTON_X),
-        Action.FAST to listOf(KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_TAB),
-        Action.REWIND to listOf(KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_GRAVE),
-        Action.MENU to listOf(KeyEvent.KEYCODE_BUTTON_MODE, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_ESCAPE),
-        Action.QUICK_SAVE to listOf(KeyEvent.KEYCODE_F5),
-        Action.QUICK_LOAD to listOf(KeyEvent.KEYCODE_F7),
+        Action.FAST to listOf(KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_SPACE),
+        Action.FAST_HOLD to listOf(KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_L),
+        Action.REWIND to listOf(KeyEvent.KEYCODE_R),
+        Action.SLOW to listOf(KeyEvent.KEYCODE_E),
+        Action.PAUSE to listOf(KeyEvent.KEYCODE_P),
+        Action.RESET to listOf(KeyEvent.KEYCODE_H),
+        Action.MENU to listOf(KeyEvent.KEYCODE_BUTTON_MODE, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_F1, KeyEvent.KEYCODE_ESCAPE),
+        Action.QUICK_SAVE to listOf(KeyEvent.KEYCODE_F2),
+        Action.QUICK_LOAD to listOf(KeyEvent.KEYCODE_F4),
+        Action.SCREENSHOT to listOf(KeyEvent.KEYCODE_F8),
+        Action.MUTE to listOf(KeyEvent.KEYCODE_F9),
     )
 
     /*

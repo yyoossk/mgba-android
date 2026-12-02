@@ -24,7 +24,7 @@
         <SwitchPreferenceCompat app:key="audioHle" app:title="GBA の高音質ミキサー" app:summary="GBA 標準の音源を使うゲーム（ポケモンなど）の音質が上がる" app:defaultValue="false" />
         <ListPreference app:key="audioGain" app:title="音量" app:entries="@array/gain_entries" app:entryValues="@array/gain_values" app:defaultValue="100" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="lowPass" app:title="高い音をやわらげる" app:entries="@array/lowpass_entries" app:entryValues="@array/lowpass_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
-        <SwitchPreferenceCompat app:key="ffSound" app:title="早送り中も音を出す" app:summary="オフ：早送りの間は音を消す。オン：音の高さを変えずに速めて鳴らす" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="turboSound" app:title="ターボ（早送り）中も音を出す" app:summary="オン：音の高さを変えずに速めて鳴らす。オフ：ターボの間は音を消す" app:defaultValue="true" />
         <SwitchPreferenceCompat app:key="autoQuality" app:title="音質・画質を自動で決める" app:summary="スマホの性能に余裕があれば、いちばんよい音（sinc の補間）と画質（GBA を GPU で細かく描く）にします。重かったら次から 1 段下げます。オフにすると下の設定を使います" app:defaultValue="true" />
         <ListPreference app:key="audioInterp" app:title="音の補間の方式" app:entries="@array/interp_entries" app:entryValues="@array/interp_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="audioStereo" app:title="ステレオ・モノラル" app:entries="@array/stereo_entries" app:entryValues="@array/stereo_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />

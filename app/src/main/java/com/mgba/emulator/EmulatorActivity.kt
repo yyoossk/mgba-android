@@ -1227,9 +1227,19 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             }
         }
         val first = down && event.repeatCount == 0
+        return runAction(action, down, first)
+    }
+
+    /** 割り当てた操作を行う（ボタン・キー・アナログのトリガーから） */
+    private fun runAction(action: KeyMap.Action, down: Boolean, first: Boolean): Boolean {
         when (action) {
-            KeyMap.Action.MENU -> if (event.action == KeyEvent.ACTION_UP) showMenu()
+            KeyMap.Action.MENU -> if (!down) showMenu()
             KeyMap.Action.FAST -> if (first) toggleFastForward()
+            KeyMap.Action.FAST_HOLD -> setFastHold(down)
+            KeyMap.Action.PAUSE -> if (first) toggleUserPause()
+            KeyMap.Action.RESET -> if (first) { NativeLib.reset(); NativeLib.guardSetEnabled(true) }
+            KeyMap.Action.SCREENSHOT -> if (first) takeScreenshot()
+            KeyMap.Action.MUTE -> if (first) { muted = !muted; NativeLib.setAudioEnabled(!muted && config.bool("audio", true)) }
             KeyMap.Action.REWIND -> setRewind(down)
             KeyMap.Action.QUICK_SAVE -> if (first) quickState(save = true)
             KeyMap.Action.QUICK_LOAD -> if (first) quickState(save = false)
@@ -1248,6 +1258,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     }
 
     private var triggerFastHeld = false
+    private var triggerLHeld = false
+    private var muted = false
+    private var userPaused = false
     private var sgbMultiPad = false
 
     /** ゲームパッドのスティック・ハットスイッチ・アナログのトリガー */
@@ -1262,9 +1275,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             if (y > deadzone) k = k or NativeLib.KEY_DOWN
             val lt = maxOf(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE))
             val rt = maxOf(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS))
-            if (keyTable[KeyEvent.KEYCODE_BUTTON_L2] == KeyMap.Action.REWIND) setRewind(lt > 0.5f)
-            if (rt > 0.5f && !triggerFastHeld && keyTable[KeyEvent.KEYCODE_BUTTON_R2] == KeyMap.Action.FAST) toggleFastForward()
-            triggerFastHeld = rt > 0.5f
+            // アナログのトリガー（L2・R2 がボタンとして届かないコントローラー）：押した・離したときに割り当ての操作を行う
+            val ltOn = lt > 0.5f
+            val rtOn = rt > 0.5f
+            if (ltOn != triggerLHeld) { triggerLHeld = ltOn; keyTable[KeyEvent.KEYCODE_BUTTON_L2]?.let { runAction(it, ltOn, ltOn) } }
+            if (rtOn != triggerFastHeld) { triggerFastHeld = rtOn; keyTable[KeyEvent.KEYCODE_BUTTON_R2]?.let { runAction(it, rtOn, rtOn) } }
             val localLink = linked && netMode < 0 && linkCount > 1
             if ((sgbMultiPad || localLink) && event.deviceId > 0) {
                 val player = multiPad.playerOf(event.deviceId)
@@ -1544,11 +1559,31 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (!menuOpen) NativeLib.setPaused(false)
     }
 
+    private var fastHold = false
+
+    /** ターボ（早送り）の入・切（L2・Space・画面の ≫ ボタン） */
     private fun toggleFastForward() {
         fastForward = !fastForward
+        applyFastForward()
+    }
+
+    /** 押している間だけターボ（R2・L キー） */
+    private fun setFastHold(on: Boolean) {
+        if (fastHold == on) return
+        fastHold = on
+        applyFastForward()
+    }
+
+    private fun applyFastForward() {
         val speed = config.int("turboSpeed", 99) // 99 = できるだけ速く
-        NativeLib.setFastForward(if (fastForward) speed else 0)
+        NativeLib.setFastForward(if (fastForward || fastHold) speed else 0)
         // 早送りの入り・切りは画面に出さない（RetroArch と同じ）
+    }
+
+    /** 一時停止の切り替え（P キーなど。メニューは出さない） */
+    private fun toggleUserPause() {
+        userPaused = !userPaused
+        NativeLib.setPaused(userPaused || menuOpen)
     }
 
     private fun quickState(save: Boolean) {

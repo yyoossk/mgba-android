@@ -169,6 +169,7 @@ static atomic_bool paused = true;
 static atomic_uint keys = 0;
 static atomic_int fastForward = 0; /* 0 = 通常、2〜8 = 倍速、FF_MAX = できるだけ速く（RetroArch のターボと同じ） */
 #define FF_MAX 99
+static atomic_bool ffSoundOn = true; /* 早送り（ターボ）中も音を出す（高さを変えずに速めて鳴らす） */
 static atomic_int slowPercent = 100; /* スローモーション：100 = 通常、50 = 半分の速さ、25 = 4 分の 1 */
 static atomic_bool audioOn = true;
 
@@ -334,7 +335,7 @@ static void ringClear(void) {
 /* 音声出力のコールバックの中身（テストからも使う） */
 static void audioFill(int16_t* out, unsigned numFrames) {
 	unsigned got = 0;
-	if (atomic_load(&audioOn) && !atomic_load(&paused) && !atomic_load(&fastForward) && !atomic_load(&rewinding)) {
+	if (atomic_load(&audioOn) && !atomic_load(&paused) && (!atomic_load(&fastForward) || atomic_load(&ffSoundOn)) && !atomic_load(&rewinding)) {
 		if (atomic_load(&audioBuffering)) {
 			/* 途切れた直後は少したまるまで待つ（ブツ切れの連続を防ぐ） */
 			if (ringAvail() >= (unsigned) audioPrefillFrames) {
@@ -2681,6 +2682,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	dirtyEnabled = true;
 	vkWanted = true;
 	ffAudio = true;
+	atomic_store(&ffSoundOn, true);
 	avSyncWanted = true;
 	audioBursts = 2;
 	threadBoost = true;
@@ -2790,6 +2792,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			audioBursts = atoi(v);
 		} else if (!strcmp(k, "ffAudio")) {
 			ffAudio = atoi(v) != 0;
+			atomic_store(&ffSoundOn, ffAudio);
 		} else if (!strcmp(k, "avSync")) {
 			avSyncWanted = atoi(v) != 0;
 		} else if (!strcmp(k, "audioBluetooth")) {
