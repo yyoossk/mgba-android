@@ -39,7 +39,11 @@ object MediaSaver {
     fun saveFile(context: Context, file: File, name: String, mime: String, dir: String): String? =
         save(context, name, mime, dir) { os -> file.inputStream().use { it.copyTo(os) } }
 
+    /** 最後に保存したものの場所（共有するとき用。Android 10 以降） */
+    var lastUri: android.net.Uri? = null
+
     private fun save(context: Context, name: String, mime: String, dir: String, write: (java.io.OutputStream) -> Unit): String? = runCatching {
+        lastUri = null
         if (Build.VERSION.SDK_INT >= 29) {
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -49,6 +53,7 @@ object MediaSaver {
             val collection = if (dir == Environment.DIRECTORY_MOVIES) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
             val uri = context.contentResolver.insert(collection, values) ?: return@runCatching null
             context.contentResolver.openOutputStream(uri)?.use(write)
+            lastUri = uri
             "$dir/mGBA/$name"
         } else {
             // Android 9 以前：アプリ専用のフォルダに置く

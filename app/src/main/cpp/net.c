@@ -55,6 +55,7 @@ enum {
 	NM_PONG = 'W',
 	NM_ENDPOINT = 'E',   /* 中継サーバー（UDP）→ 相手の住所（値 = IPv4、通し番号 = ポート） */
 	NM_PUNCH = 'Z',      /* 穴あけ：相手のルーターを通れるようにする空の送信 */
+	NM_UART = 'T',       /* GBA の UART モード：1 バイト */
 };
 
 /* つなぎ方 */
@@ -101,10 +102,12 @@ static bool netSpeculate = true; /* GB の先回り */
 static bool netMultiSpeculate = false; /* GBA マルチの先回り（実験的） */
 static bool netPunch = false;    /* 穴あけで直接つないでいる（netTransport は UDP として動く） */
 static int netAskedTransport = 0;  /* 選ばれたつなぎ方（自動・穴あけを含む） */
-static struct sockaddr_in netRelayAddr; /* 穴あけ：中継サーバー（UDP） */
+typedef struct sockaddr_storage NetAddr;
+static socklen_t netAddrLen(const NetAddr* a);
+static NetAddr netRelayAddr; /* 穴あけ：中継サーバー（UDP） */
 static bool netRelayAddrOk = false;
 static bool netEndpointKnown = false; /* 穴あけ（入る側）：ホストの住所が分かった */
-static struct sockaddr_in netPunchTargets[NET_MAX_PEERS]; /* 穴あけ（ホスト）：まだ入ってきていない相手 */
+static NetAddr netPunchTargets[NET_MAX_PEERS]; /* 穴あけ（ホスト）：まだ入ってきていない相手 */
 static bool netPunchTargetUsed[NET_MAX_PEERS];
 static atomic_int netPingUs[NET_MAX_PEERS]; /* 往復の時間（マイクロ秒、なめらかにした値）。0 = まだ */
 static int netAutoProbeUs = -1;      /* 自動：UDP で測った往復の時間（-1 = だめだった） */
@@ -115,7 +118,7 @@ static atomic_int netMyId = 0;
 struct NetPeer {
 	bool used;
 	int fd;                  /* TCP 直接のとき */
-	struct sockaddr_in addr; /* UDP のとき */
+	NetAddr addr; /* UDP のとき */
 	int64_t lastSeen;
 };
 static struct NetPeer netPeers[NET_MAX_PEERS];
@@ -180,7 +183,7 @@ static void netRawSend(int to, const struct NetMsg* m) {
 	pthread_mutex_lock(&netSendLock);
 	if (netTransport == 1) {
 		if (to >= 0 && to < NET_MAX_PEERS && netPeers[to].used && netMainFd >= 0) {
-			sendto(netMainFd, b, sizeof(b), 0, (struct sockaddr*) &netPeers[to].addr, sizeof(netPeers[to].addr));
+			sendto(netMainFd, b, sizeof(b), 0, (struct sockaddr*) &netPeers[to].addr, netAddrLen(&netPeers[to].addr));
 		}
 	} else if (netTransport == 2 || netRole == 1) {
 		if (netMainFd >= 0) {
@@ -258,18 +261,90 @@ static void netPeerLeft(int id) {
 	pthread_mutex_unlock(&netLock);
 }
 
-static bool netResolve(const char* host, int port, struct sockaddr_in* out) {
+/* ---------- 住所（IPv4・IPv6 のどちらも入る） ---------- */
+static bool netIpv6 = false; /* 設定：IPv6 も使う */
+
+static socklen_t netAddrLen(const NetAddr* a) {
+	return a->ss_family == AF_INET6 ? (socklen_t) sizeof(struct sockaddr_in6) : (socklen_t) sizeof(struct sockaddr_in);
+}
+
+/* IP だけ同じか */
+static bool netIpEq(const NetAddr* a, const NetAddr* b) {
+	if (a->ss_family != b->ss_family) return false;
+	if (a->ss_family == AF_INET6) {
+		return !memcmp(&((const struct sockaddr_in6*) a)->sin6_addr, &((const struct sockaddr_in6*) b)->sin6_addr, 16);
+	}
+	return ((const struct sockaddr_in*) a)->sin_addr.s_addr == ((const struct sockaddr_in*) b)->sin_addr.s_addr;
+}
+
+static uint16_t netAddrPort(const NetAddr* a) {
+	return a->ss_family == AF_INET6 ? ((const struct sockaddr_in6*) a)->sin6_port : ((const struct sockaddr_in*) a)->sin_port;
+}
+
+/* IP とポートが同じか */
+static bool netAddrEq(const NetAddr* a, const NetAddr* b) {
+	return netIpEq(a, b) && netAddrPort(a) == netAddrPort(b);
+}
+
+static const char* netAddrStr(const NetAddr* a, char* buf, size_t n) {
+	if (a->ss_family == AF_INET6) inet_ntop(AF_INET6, &((const struct sockaddr_in6*) a)->sin6_addr, buf, (socklen_t) n);
+	else inet_ntop(AF_INET, &((const struct sockaddr_in*) a)->sin_addr, buf, (socklen_t) n);
+	return buf;
+}
+
+/* 待ち受け用：どこからでも（IPv6 のときは IPv4 も受ける） */
+static int netListenSocket(int type, int port, NetAddr* out, bool v4only) {
+	bool v6 = netIpv6 && !v4only;
+	int fd = socket(v6 ? AF_INET6 : AF_INET, type, 0);
+	if (fd < 0 && v6) {
+		/* この端末・ネットワークでは IPv6 が使えない：IPv4 だけにする */
+		v6 = false;
+		fd = socket(AF_INET, type, 0);
+	}
+	if (fd < 0) return -1;
+	int one = 1;
+	setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+	memset(out, 0, sizeof(*out));
+	if (v6) {
+		int zero = 0;
+		setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &zero, sizeof(zero));
+		struct sockaddr_in6* a = (struct sockaddr_in6*) out;
+		a->sin6_family = AF_INET6;
+		a->sin6_addr = in6addr_any;
+		a->sin6_port = htons((uint16_t) port);
+	} else {
+		struct sockaddr_in* a = (struct sockaddr_in*) out;
+		a->sin_family = AF_INET;
+		a->sin_addr.s_addr = htonl(INADDR_ANY);
+		a->sin_port = htons((uint16_t) port);
+	}
+	return fd;
+}
+
+static bool netResolveEx(const char* host, int port, NetAddr* out, bool v4only) {
 	struct addrinfo hints, *res = NULL;
 	memset(&hints, 0, sizeof(hints));
-	hints.ai_family = AF_INET;
+	hints.ai_family = (netIpv6 && !v4only) ? AF_UNSPEC : AF_INET;
 	char ps[8];
 	snprintf(ps, sizeof(ps), "%d", port);
 	if (getaddrinfo(host, ps, &hints, &res) != 0 || !res) {
 		return false;
 	}
-	memcpy(out, res->ai_addr, sizeof(*out));
+	/* IPv6 を使うときは IPv6 の住所を先に選ぶ */
+	struct addrinfo* pick = res;
+	if (netIpv6 && !v4only) {
+		for (struct addrinfo* r = res; r; r = r->ai_next) {
+			if (r->ai_family == AF_INET6) { pick = r; break; }
+		}
+	}
+	memset(out, 0, sizeof(*out));
+	memcpy(out, pick->ai_addr, pick->ai_addrlen);
 	freeaddrinfo(res);
 	return true;
+}
+
+static bool netResolve(const char* host, int port, NetAddr* out) {
+	return netResolveEx(host, port, out, false);
 }
 
 static void netSetNoDelay(int fd) {
@@ -290,17 +365,17 @@ static bool netIsControl(uint8_t t) {
 	return t == NM_ACK || t == NM_HELLO || t == NM_PING || t == NM_PONG || t == NM_ENDPOINT || t == NM_PUNCH;
 }
 
-static void netSendTo(const struct sockaddr_in* a, const struct NetMsg* m) {
+static void netSendTo(const NetAddr* a, const struct NetMsg* m) {
 	uint8_t b[NET_MSG_SIZE];
 	netEncode(m, b);
 	pthread_mutex_lock(&netSendLock);
 	if (netMainFd >= 0) {
-		sendto(netMainFd, b, sizeof(b), 0, (const struct sockaddr*) a, sizeof(*a));
+		sendto(netMainFd, b, sizeof(b), 0, (const struct sockaddr*) a, netAddrLen(a));
 	}
 	pthread_mutex_unlock(&netSendLock);
 }
 
-static void netReceived(const struct NetMsg* m, const struct sockaddr_in* fromAddr) {
+static void netReceived(const struct NetMsg* m, const NetAddr* fromAddr) {
 	/* 往復の時間・穴あけ：ここで片づける */
 	switch (m->type) {
 	case NM_PING: {
@@ -318,21 +393,23 @@ static void netReceived(const struct NetMsg* m, const struct sockaddr_in* fromAd
 	case NM_PUNCH:
 		return;
 	case NM_ENDPOINT:
-		if (netPunch && fromAddr && netRelayAddrOk && fromAddr->sin_addr.s_addr == netRelayAddr.sin_addr.s_addr && fromAddr->sin_port == netRelayAddr.sin_port) {
-			struct sockaddr_in a;
+		if (netPunch && fromAddr && netRelayAddrOk && netAddrEq(fromAddr, &netRelayAddr)) {
+			NetAddr a;
 			memset(&a, 0, sizeof(a));
-			a.sin_family = AF_INET;
-			a.sin_addr.s_addr = htonl(m->value);
-			a.sin_port = htons(m->id);
+			struct sockaddr_in* a4 = (struct sockaddr_in*) &a;
+			a4->sin_family = AF_INET;
+			a4->sin_addr.s_addr = htonl(m->value);
+			a4->sin_port = htons(m->id);
+			char ab[64];
 			pthread_mutex_lock(&netLock);
 			if (netRole == 1) {
-				if (!netEndpointKnown) LOGI("ホストの住所が分かりました（%s:%u）。直接つなぎます", inet_ntoa(a.sin_addr), m->id);
+				if (!netEndpointKnown) LOGI("ホストの住所が分かりました（%s:%u）。直接つなぎます", netAddrStr(&a, ab, sizeof(ab)), m->id);
 				netPeers[0].addr = a;
 				netEndpointKnown = true;
 			} else if (m->from > 0 && m->from < NET_MAX_PEERS) {
 				netPunchTargets[m->from] = a;
 				netPunchTargetUsed[m->from] = true;
-				LOGI("%dP の住所が分かりました（%s:%u）。穴をあけます", m->from + 1, inet_ntoa(a.sin_addr), m->id);
+				LOGI("%dP の住所が分かりました（%s:%u）。穴をあけます", m->from + 1, netAddrStr(&a, ab, sizeof(ab)), m->id);
 			}
 			pthread_mutex_unlock(&netLock);
 		}
@@ -371,7 +448,7 @@ static void netReceived(const struct NetMsg* m, const struct sockaddr_in* fromAd
 			int id = -1;
 			pthread_mutex_lock(&netLock);
 			for (int i = 1; i < NET_MAX_PEERS; ++i) {
-				if (netPeers[i].used && netPeers[i].addr.sin_addr.s_addr == fromAddr->sin_addr.s_addr && netPeers[i].addr.sin_port == fromAddr->sin_port) {
+				if (netPeers[i].used && netAddrEq(&netPeers[i].addr, fromAddr)) {
 					id = i;
 				}
 			}
@@ -389,7 +466,7 @@ static void netReceived(const struct NetMsg* m, const struct sockaddr_in* fromAd
 			if (id > 0) {
 				netPeers[id].lastSeen = nowNs();
 				for (int i = 0; i < NET_MAX_PEERS; ++i) {
-					if (netPunchTargetUsed[i] && netPunchTargets[i].sin_addr.s_addr == fromAddr->sin_addr.s_addr && netPunchTargets[i].sin_port == fromAddr->sin_port) {
+					if (netPunchTargetUsed[i] && netAddrEq(&netPunchTargets[i], fromAddr)) {
 						netPunchTargetUsed[i] = false;
 					}
 				}
@@ -453,19 +530,19 @@ static bool netReadMsg(int fd, struct NetMsg* m) {
 
 /* 自動（入る側）：UDP で往復の時間を測り、届けば UDP、だめなら TCP にする */
 static void netAutoProbe(void) {
-	struct sockaddr_in a;
+	NetAddr a;
 	if (!netResolve(netAddr, netPort, &a)) {
 		usleep(1000000);
 		return;
 	}
-	int fd = socket(AF_INET, SOCK_DGRAM, 0);
+	int fd = socket(a.ss_family, SOCK_DGRAM, 0);
 	int got = 0;
 	int64_t sum = 0;
 	for (int i = 0; i < 6 && atomic_load(&netRunning); ++i) {
 		struct NetMsg q = { .type = NM_PING, .from = 0xFF, .value = (uint32_t) (nowNs() / 1000) };
 		uint8_t b[NET_MSG_SIZE];
 		netEncode(&q, b);
-		sendto(fd, b, sizeof(b), 0, (struct sockaddr*) &a, sizeof(a));
+		sendto(fd, b, sizeof(b), 0, (struct sockaddr*) &a, netAddrLen(&a));
 		int64_t until = nowNs() + 120000000LL;
 		while (nowNs() < until) {
 			struct pollfd pf = { .fd = fd, .events = POLLIN };
@@ -512,7 +589,7 @@ static void* netMain(void* arg) {
 			continue;
 		}
 		if (netPunch && !netRelayAddrOk) {
-			netRelayAddrOk = netResolve(netAddr, netPort, &netRelayAddr);
+			netRelayAddrOk = netResolveEx(netAddr, netPort, &netRelayAddr, true); /* 穴あけは IPv4 だけ */
 			if (!netRelayAddrOk) {
 				LOGE("中継サーバー（%s）が見つかりません", netAddr);
 				usleep(1000000);
@@ -521,15 +598,9 @@ static void* netMain(void* arg) {
 		}
 		if (netTransport == NET_T_AUTO && netRole == 0 && netMainFd < 0) {
 			/* 自動（ホスト）：TCP と UDP の両方で待ち、先に来たほうに決める */
-			int fd = socket(AF_INET, SOCK_DGRAM, 0);
-			struct sockaddr_in a;
-			memset(&a, 0, sizeof(a));
-			a.sin_family = AF_INET;
-			a.sin_addr.s_addr = htonl(INADDR_ANY);
-			a.sin_port = htons((uint16_t) netPort);
-			int one = 1;
-			setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-			if (bind(fd, (struct sockaddr*) &a, sizeof(a)) == 0) {
+			NetAddr a;
+			int fd = netListenSocket(SOCK_DGRAM, netPort, &a, false);
+			if (fd >= 0 && bind(fd, (struct sockaddr*) &a, netAddrLen(&a)) == 0) {
 				netMainFd = fd;
 				netMainDgram = true;
 			} else {
@@ -538,15 +609,9 @@ static void* netMain(void* arg) {
 		}
 		if ((netTransport == NET_T_TCP || netTransport == NET_T_AUTO) && netRole == 0) {
 			if (netListenFd < 0) {
-				int fd = socket(AF_INET, SOCK_STREAM, 0);
-				int one = 1;
-				setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-				struct sockaddr_in a;
-				memset(&a, 0, sizeof(a));
-				a.sin_family = AF_INET;
-				a.sin_addr.s_addr = htonl(INADDR_ANY);
-				a.sin_port = htons((uint16_t) netPort);
-				if (bind(fd, (struct sockaddr*) &a, sizeof(a)) < 0 || listen(fd, 3) < 0) {
+				NetAddr a;
+				int fd = netListenSocket(SOCK_STREAM, netPort, &a, false);
+				if (fd < 0 || bind(fd, (struct sockaddr*) &a, netAddrLen(&a)) < 0 || listen(fd, 3) < 0) {
 					LOGE("部屋を作れませんでした（ポート %d が使えません）", netPort);
 					close(fd);
 					usleep(1000000);
@@ -557,19 +622,15 @@ static void* netMain(void* arg) {
 			}
 		} else if (netMainFd < 0) {
 			if (netTransport == 1) {
-				int fd = socket(AF_INET, SOCK_DGRAM, 0);
+				int fd = -1;
 				if (netPunch) {
+					fd = socket(AF_INET, SOCK_DGRAM, 0); /* 穴あけは IPv4 */
 					/* 穴あけ：どのポートでもよい（中継サーバーが外から見た住所を教えてくれる） */
 					LOGI("中継サーバー（%s）で相手の住所を探しています（部屋 %u）", netAddr, netRoom);
 				} else if (netRole == 0) {
-					struct sockaddr_in a;
-					memset(&a, 0, sizeof(a));
-					a.sin_family = AF_INET;
-					a.sin_addr.s_addr = htonl(INADDR_ANY);
-					a.sin_port = htons((uint16_t) netPort);
-					int one = 1;
-					setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-					if (bind(fd, (struct sockaddr*) &a, sizeof(a)) < 0) {
+					NetAddr a;
+					fd = netListenSocket(SOCK_DGRAM, netPort, &a, false);
+					if (fd < 0 || bind(fd, (struct sockaddr*) &a, netAddrLen(&a)) < 0) {
 						LOGE("部屋を作れませんでした（UDP ポート %d が使えません）", netPort);
 						close(fd);
 						usleep(1000000);
@@ -579,24 +640,25 @@ static void* netMain(void* arg) {
 				} else {
 					pthread_mutex_lock(&netLock);
 					bool ok = netResolve(netAddr, netPort, &netPeers[0].addr);
+					int fam = netPeers[0].addr.ss_family;
 					pthread_mutex_unlock(&netLock);
 					if (!ok) {
-						close(fd);
 						usleep(1000000);
 						continue;
 					}
+					fd = socket(fam, SOCK_DGRAM, 0);
 				}
 				netMainFd = fd;
 				netMainDgram = true;
 			} else {
 				/* TCP で入る・中継サーバーにつなぐ */
-				struct sockaddr_in a;
+				NetAddr a;
 				if (!netResolve(netAddr, netPort, &a)) {
 					usleep(1000000);
 					continue;
 				}
-				int fd = socket(AF_INET, SOCK_STREAM, 0);
-				if (connect(fd, (struct sockaddr*) &a, sizeof(a)) != 0) {
+				int fd = socket(a.ss_family, SOCK_STREAM, 0);
+				if (connect(fd, (struct sockaddr*) &a, netAddrLen(&a)) != 0) {
 					close(fd);
 					usleep(1000000);
 					continue;
@@ -630,7 +692,7 @@ static void* netMain(void* arg) {
 				uint8_t b[NET_MSG_SIZE];
 				netEncode(&h, b);
 				pthread_mutex_lock(&netSendLock);
-				sendto(netMainFd, b, sizeof(b), 0, (struct sockaddr*) &netPeers[0].addr, sizeof(netPeers[0].addr));
+				sendto(netMainFd, b, sizeof(b), 0, (struct sockaddr*) &netPeers[0].addr, netAddrLen(&netPeers[0].addr));
 				pthread_mutex_unlock(&netSendLock);
 			}
 			lastHello = nowNs();
@@ -645,7 +707,7 @@ static void* netMain(void* arg) {
 				lastRegister = now;
 			}
 			if (netRole == 0 && now - lastPunch > 100000000LL) {
-				struct sockaddr_in t[NET_MAX_PEERS];
+				NetAddr t[NET_MAX_PEERS];
 				int nt = 0;
 				pthread_mutex_lock(&netLock);
 				for (int i = 0; i < NET_MAX_PEERS; ++i) {
@@ -763,7 +825,7 @@ static void* netMain(void* arg) {
 				LOGI("%dP が入りました", id + 1);
 			} else if (ids[k] == -1 && netMainDgram) {
 				uint8_t b[NET_MSG_SIZE];
-				struct sockaddr_in from;
+				NetAddr from;
 				socklen_t fl = sizeof(from);
 				ssize_t r = recvfrom(netMainFd, b, sizeof(b), 0, (struct sockaddr*) &from, &fl);
 				if (r == NET_MSG_SIZE) {
@@ -826,6 +888,7 @@ static struct NetWait netReply[NET_MAX_PEERS];
 static bool netGbReadyValid = false; /* GB：相手が先回りで送ってきた値 */
 static uint8_t netGbReadyValue = 0xFF;
 static uint8_t netSeq = 0;
+static bool netUartHave = false; /* UART：受け取ったバイトがある */
 /* GBA マルチ（入る側）：配られる全員の値 */
 static uint8_t multiFinalSeq = 0;
 static bool multiHaveA = false, multiHaveB = false;
@@ -935,6 +998,20 @@ static void netHandle(const struct NetMsg* m, bool* gbReceived, uint16_t* gbValu
 		netSlaveNormal(m);
 		if (gbReceived) *gbReceived = false;
 		break;
+#ifndef MGBA_DEV
+	case NM_UART:
+		if (core->platform(core) == mPLATFORM_GBA) {
+			struct GBA* gba = core->board;
+			if (gba->sio.mode == SIO_UART) {
+				gba->memory.io[REG_SIODATA8 >> 1] = (uint16_t) (m->value & 0xFF);
+				netUartHave = true;
+				gba->sio.siocnt &= ~0x0020; /* 受け取った（空ではない） */
+				gba->memory.io[REG_SIOCNT >> 1] = gba->sio.siocnt;
+				if (gba->sio.siocnt & 0x4000) GBARaiseIRQ(gba, GBA_IRQ_SIO, 0);
+			}
+		}
+		break;
+#endif
 	default:
 		break;
 	}
@@ -1267,6 +1344,23 @@ static bool netGbaUnload(struct GBASIODriver* d) {
 static uint16_t netGbaWriteRegister(struct GBASIODriver* d, uint32_t address, uint16_t value) {
 	struct GBASIO* sio = d->p;
 	struct GBA* gba = sio->p;
+#ifndef MGBA_DEV
+	if (sio->mode == SIO_UART) {
+		/* UART モード（簡易）：書いた 1 バイトをすぐ相手へ送る。送り終わりの割り込みも出す */
+		if (address == REG_SIODATA8) {
+			if (netConnectedCount() > 0) netSend(netPeerOf(), NM_UART, 0, value & 0xFF);
+			if (sio->siocnt & 0x4000) GBARaiseIRQ(gba, GBA_IRQ_SIO, 0);
+			return value;
+		}
+		if (address == REG_SIOCNT) {
+			/* 送る側はいつも空き（bit 4 = 0）、受け取った分があれば bit 5 = 0 */
+			value &= ~0x0010;
+			value = (value & ~0x0020) | (netUartHave ? 0 : 0x0020);
+			return value;
+		}
+		return value;
+	}
+#endif
 	if (address == REG_SIOMLT_SEND && sio->mode == SIO_MULTI) {
 		netMultiAnnounce(value); /* 先回り：書き込まれた値をすぐ知らせる */
 		return value;

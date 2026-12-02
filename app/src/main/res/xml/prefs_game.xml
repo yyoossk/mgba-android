@@ -22,6 +22,7 @@
         <SwitchPreferenceCompat app:key="mobileAdapter" app:title="モバイルアダプタ GB（GB / GBC）" app:summary="通信対応ゲーム（ポケモンクリスタルなど）でインターネットにつなぐ。つなぎ先は共通の設定で決める" app:defaultValue="false" />
         <SwitchPreferenceCompat app:key="printer" app:title="ポケットプリンター（GB）" app:summary="印刷した絵を写真に保存する" app:defaultValue="false" />
         <EditTextPreference app:key="dolphinHost" app:title="Dolphin（GC エミュレーター）とつなぐ" app:summary="GBA ケーブル対応ゲーム用。Dolphin を動かしている PC の IP（空なら使わない）" app:defaultValue="" />
+        <Preference app:key="dolphinSearch" app:title="同じ Wi-Fi の Dolphin を探す" app:summary="GBA ケーブル（ジョイバス）の待ち受け（ポート 54970）を探して、上のアドレスに入れる" />
         <ListPreference app:key="battlechipFlavor" app:title="チップゲートの種類" app:entries="@array/flavor_entries" app:entryValues="@array/flavor_values" app:defaultValue="4" app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 
@@ -50,6 +51,14 @@
         <SwitchPreferenceCompat app:key="vbaBugCompat" app:title="VBA の不具合に合わせる" app:summary="VisualBoyAdvance 向けに作られた改造 ROM 用" app:defaultValue="false" />
         <SwitchPreferenceCompat app:key="mirroring" app:title="ROM の折り返しを有効にする" app:summary="小さい ROM の続きを読みに行くゲーム（クラシック NES シリーズなど）" app:defaultValue="false" />
         <EditTextPreference app:key="idleLoop" app:title="待機ループのアドレス（16 進数）" app:summary="空なら自動。例：08000F1C" app:defaultValue="" />
+        <ListPreference app:key="gbMbc" app:title="GB のカートリッジの種類" app:entries="@array/mbc_entries" app:entryValues="@array/mbc_values" app:defaultValue="-1" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="flashId" app:title="GBA の Flash のメーカー" app:entries="@array/flashid_entries" app:entryValues="@array/flashid_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="romPad" app:title="GBA の ROM の大きさが半端なとき" app:entries="@array/g_rompad_entries" app:entryValues="@array/g_rompad_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="rtcAlign" app:title="GB の時計を起動のたびに今の時刻に合わせる" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="tiltSwap" app:title="傾き：縦と横を入れ替える" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="tiltInvX" app:title="傾き：左右を反対にする" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="tiltInvY" app:title="傾き：前後を反対にする" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="tiltGain" app:title="傾きの強さ（MBC7・コロコロカービィなど）" app:entries="@array/tiltgain_entries" app:entryValues="@array/tiltgain_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 
     <PreferenceCategory app:title="パッチ・チート・セーブ">

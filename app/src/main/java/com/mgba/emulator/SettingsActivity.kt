@@ -288,6 +288,22 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         }
         findPreference<EditTextPreference>("idleLoop")?.setOnBindEditTextListener { it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS }
         findPreference<EditTextPreference>("dolphinHost")?.setOnBindEditTextListener { it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI }
+        findPreference<Preference>("dolphinSearch")?.setOnPreferenceClickListener {
+            val ctx = requireContext().applicationContext
+            Toast.makeText(ctx, R.string.dolphin_searching, Toast.LENGTH_SHORT).show()
+            Thread {
+                val found = DolphinFinder.find()
+                activity?.runOnUiThread {
+                    if (found != null) {
+                        findPreference<EditTextPreference>("dolphinHost")?.text = found
+                        Toast.makeText(ctx, getString(R.string.dolphin_found, found), Toast.LENGTH_LONG).show()
+                    } else {
+                        Toast.makeText(ctx, R.string.dolphin_not_found, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }.start()
+            true
+        }
         for (k in listOf("rtcOffsetHours", "battlechip")) {
             findPreference<EditTextPreference>(k)?.setOnBindEditTextListener {
                 it.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL
@@ -502,5 +518,31 @@ object LogDialog {
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+}
+
+
+/** 同じネットワークで、Dolphin の GBA ケーブル（ジョイバス）の待ち受けを探す */
+object DolphinFinder {
+    const val PORT = 54970
+
+    fun find(): String? {
+        val ip = NetUtil.localIp() ?: return null
+        val base = ip.substringBeforeLast('.')
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(32)
+        val result = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        for (i in 1..254) {
+            val host = "$base.$i"
+            if (host == ip) continue
+            pool.execute {
+                if (result.get() != null) return@execute
+                runCatching {
+                    java.net.Socket().use { s -> s.connect(java.net.InetSocketAddress(host, PORT), 300); result.compareAndSet(null, host) }
+                }
+            }
+        }
+        pool.shutdown()
+        pool.awaitTermination(15, java.util.concurrent.TimeUnit.SECONDS)
+        return result.get()
     }
 }

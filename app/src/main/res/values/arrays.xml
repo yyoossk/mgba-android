@@ -150,4 +150,14 @@
     <string-array name="battery_values"><item>0</item><item>10</item><item>20</item><item>30</item></string-array>
     <string-array name="boot_entries"><item>BIOS があれば出す</item><item>いつも飛ばす</item></string-array>
     <string-array name="boot_values"><item>auto</item><item>skip</item></string-array>
+    <string-array name="mbc_entries"><item>自動（ヘッダーのとおり）</item><item>ROM のみ</item><item>MBC1</item><item>MBC2</item><item>MBC3</item><item>MBC3＋時計</item><item>MBC5</item><item>MBC5＋振動</item><item>MBC6</item><item>MBC7（傾き）</item><item>MMM01</item><item>HuC1（赤外線）</item><item>HuC3（時計）</item><item>ポケットカメラ</item><item>TAMA5（たまごっち）</item><item>非公式：Wisdom Tree</item><item>非公式：PKJD</item><item>非公式：NT（新）</item><item>非公式：BBD</item><item>非公式：Hitek</item><item>非公式：Sachen MMC1</item><item>非公式：Sachen MMC2</item><item>非公式：NT（旧 1）※開発版のみ</item><item>非公式：NT（旧 2）※開発版のみ</item><item>非公式：Li Cheng ※開発版のみ</item><item>非公式：GGB-81 ※開発版のみ</item><item>非公式：Sintax ※開発版のみ</item><item>M161 ※開発版のみ</item></string-array>
+    <string-array name="mbc_values"><item>-1</item><item>0</item><item>1</item><item>2</item><item>3</item><item>0x103</item><item>5</item><item>0x105</item><item>6</item><item>7</item><item>0x10</item><item>0x11</item><item>0x12</item><item>0x13</item><item>0x14</item><item>0x200</item><item>0x203</item><item>0x212</item><item>0x220</item><item>0x221</item><item>0x230</item><item>0x231</item><item>0x210</item><item>0x211</item><item>0x222</item><item>0x223</item><item>0x240</item><item>0x15</item></string-array>
+    <string-array name="flashid_entries"><item>自動（64KB はパナソニック、128KB は三洋）</item><item>パナソニック（64KB）</item><item>三洋（128KB）</item><item>マクロニクス（64KB）</item><item>マクロニクス（128KB）</item><item>アトメル（64KB）</item><item>SST（64KB）</item></string-array>
+    <string-array name="flashid_values"><item></item><item>1B32</item><item>1362</item><item>1CC2</item><item>09C2</item><item>3D1F</item><item>D4BF</item></string-array>
+    <string-array name="rompad_entries"><item>そのまま（mGBA の決まり）</item><item>残りを 0xFF で埋める</item><item>残りを 0x00 で埋める</item></string-array>
+    <string-array name="rompad_values"><item></item><item>ff</item><item>00</item></string-array>
+    <string-array name="g_rompad_entries"><item>共通の設定に従う</item><item>そのまま</item><item>残りを 0xFF で埋める</item><item>残りを 0x00 で埋める</item></string-array>
+    <string-array name="g_rompad_values"><item></item><item>none</item><item>ff</item><item>00</item></string-array>
+    <string-array name="tiltgain_entries"><item>共通（100%）</item><item>50%</item><item>75%</item><item>125%</item><item>150%</item><item>200%</item></string-array>
+    <string-array name="tiltgain_values"><item></item><item>50</item><item>75</item><item>125</item><item>150</item><item>200</item></string-array>
 </resources>

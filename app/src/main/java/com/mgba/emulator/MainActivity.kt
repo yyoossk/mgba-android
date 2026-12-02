@@ -140,6 +140,21 @@ class MainActivity : AppCompatActivity() {
                 refresh()
             }
             R.id.action_boxart -> fetchBoxArt(store.listRoms())
+            R.id.action_multiboot -> {
+                // マルチブート：ソフトを持っていない側が、通信ケーブルでゲームを受け取る（GBA の BIOS が要る）
+                val bios = store.biosFile(RomStore.Bios.GBA)
+                if (!bios.exists()) {
+                    Toast.makeText(this, R.string.multiboot_need_bios, Toast.LENGTH_LONG).show()
+                } else {
+                    NetDialog.show(this, ::withPermissions) { plan ->
+                        startActivity(EmulatorActivity.intent(this, bios).apply {
+                            plan.putInto(this)
+                            putExtra(EmulatorActivity.EXTRA_BOOT_BIOS, true)
+                            putExtra(EmulatorActivity.EXTRA_ROM_NAME, getString(R.string.multiboot_name))
+                        })
+                    }
+                }
+            }
             R.id.action_backup_export -> {
                 AlertDialog.Builder(this).setTitle(R.string.menu_backup_export)
                     .setMessage(R.string.backup_export_help)

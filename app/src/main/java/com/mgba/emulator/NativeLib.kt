@@ -97,6 +97,10 @@ object NativeLib {
     @JvmStatic external fun setSlowMotion(percent: Int)
     /** 音の出力先が Bluetooth か（音の遅れに絵を合わせる） */
     @JvmStatic external fun setAudioBluetooth(bt: Boolean)
+    /** 遊んでいる途中でセーブの種類を変えて保存し直す（GBA） */
+    @JvmStatic external fun changeSaveType(type: Int): Boolean
+    /** GB の時計（MBC3）を Android の時刻に合わせる */
+    @JvmStatic external fun alignRtc(): Boolean
     // ---- RetroAchievements ----
     @JvmStatic external fun raPollRequest(): Array<String>?
     @JvmStatic external fun raResponse(id: Int, status: Int, body: ByteArray?)

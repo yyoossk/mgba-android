@@ -321,6 +321,11 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             keys += arrayOf("android.link${player}Rom", "android.link${player}Save")
             vals += arrayOf(r.absolutePath, save.absolutePath)
         }
+        if (intent.getBooleanExtra(EXTRA_BOOT_BIOS, false)) {
+            // マルチブートで受け取る：ソフトなしで GBA の BIOS から起動
+            keys += arrayOf("android.bootBios")
+            vals += arrayOf("1")
+        }
         netPlan?.let { plan ->
             val (nk, nv) = plan.nativeKeys()
             keys += nk
@@ -407,6 +412,10 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         pad.haptics = config.bool("vibrate", true)
         turboRate = config.int("turboRate", 4).coerceAtLeast(2)
         deadzone = config.str("deadzone", "0.35").toFloatOrNull() ?: 0.35f
+        tiltSwap = config.bool("tiltSwap", false)
+        tiltInvX = config.bool("tiltInvX", false)
+        tiltInvY = config.bool("tiltInvY", false)
+        tiltGain = config.int("tiltGain", 100) / 100f
         socdMode = config.str("socd", if (config.bool("allowOpposingDirections", false)) "allow" else "last")
         keyTable = KeyMap.table(global)
         deviceTables.clear()
@@ -821,8 +830,13 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         if (plan?.method == NetMethod.ROLLBACK) {
             val r = NativeLib.getRollbackStats() ?: return
             playerLabel.text = when (r[0]) {
-                2 -> getString(R.string.rb_playing, r[2] / 1000.0, r[8], r[3], r[5])
-                1 -> if (netMode == 0) getString(R.string.rb_waiting_host, NetUtil.localIp() ?: "?", plan.port) else getString(R.string.rb_waiting_join, plan.host)
+                2 -> when {
+                    r.size > 9 && r[9] == 0 -> getString(R.string.rb_watching)
+                    r.size > 10 && r[10] > 2 -> getString(R.string.rb_playing_n, r[10], r[9], r[2] / 1000.0, r[8], r[3], r[5])
+                    else -> getString(R.string.rb_playing, r[2] / 1000.0, r[8], r[3], r[5])
+                }
+                1 -> if (netMode == 0) getString(R.string.rb_waiting_host_n, NetUtil.localIp(plan.ipv6) ?: "?", plan.port, r.getOrElse(11) { 0 }, plan.rbPlayers - 1)
+                     else getString(R.string.rb_waiting_join, plan.host)
                 else -> getString(R.string.net_unsupported)
             }
             return
@@ -847,7 +861,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             1 -> when {
                 plan != null && NetMethod.needsRelay(plan.method) -> getString(R.string.net_waiting_relay, method, plan.room)
                 netMode == 0 && (plan == null || NetMethod.needsIp(plan.method)) ->
-                    getString(R.string.net_waiting_host, NetUtil.localIp() ?: "?", port)
+                    getString(R.string.net_waiting_host, NetUtil.localIp(plan?.ipv6 == true) ?: "?", port)
                 netMode == 0 -> getString(R.string.net_waiting_host2, method)
                 else -> getString(R.string.net_waiting_join, plan?.host?.ifEmpty { method } ?: method)
             }
@@ -885,11 +899,22 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         sensorManager?.unregisterListener(this)
     }
 
+    private var tiltSwap = false
+    private var tiltInvX = false
+    private var tiltInvY = false
+    private var tiltGain = 1f
+
     override fun onSensorChanged(event: SensorEvent) {
         when (event.sensor.type) {
             // 端末の向き（縦・横）に合わせて軸を入れ替える
             Sensor.TYPE_ACCELEROMETER -> {
-                val (x, y) = rotateToScreen(event.values[0], event.values[1])
+                var (x, y) = rotateToScreen(event.values[0], event.values[1])
+                // 傾きの調整（ゲームごと）：入れ替え・反転・強さ
+                if (tiltSwap) { val t = x; x = y; y = t }
+                if (tiltInvX) x = -x
+                if (tiltInvY) y = -y
+                x *= tiltGain
+                y *= tiltGain
                 NativeLib.setTilt((x * -2e8f).coerceIn(-2.1e9f, 2.1e9f).toInt(), (y * 2e8f).coerceIn(-2.1e9f, 2.1e9f).toInt())
             }
             Sensor.TYPE_GYROSCOPE -> NativeLib.setGyro((event.values[2] * -5.5e8f).coerceIn(-2.1e9f, 2.1e9f).toInt())
@@ -1209,6 +1234,24 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             .setPositiveButton(android.R.string.ok, null))
     }
 
+    /** 遊んでいる途中でセーブの種類を変え、今のセーブの中身のまま保存し直す（GBA） */
+    private fun chooseSaveTypeNow() {
+        val names = resources.getStringArray(R.array.savetype_entries)
+        val values = resources.getStringArray(R.array.savetype_values)
+        // 「自動」は選べない（今の種類を変えるので）
+        val items = names.indices.filter { values[it] != "-1" }
+        showDialog(AlertDialog.Builder(this)
+            .setTitle(R.string.menu_change_save_type)
+            .setItems(items.map { names[it] }.toTypedArray()) { _, which ->
+                val v = values[items[which]]
+                store.backupSave(romName)
+                if (NativeLib.changeSaveType(v.toInt())) {
+                    config.game.edit().putString("saveType", v).apply() // 次からもこの種類
+                    Toast.makeText(this, R.string.save_type_changed, Toast.LENGTH_LONG).show()
+                }
+            })
+    }
+
     // ---- スローモーション ----
     private var slowPercent = 100
 
@@ -1513,7 +1556,20 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         val h = px.size / 160
         if (h <= 0) return
         val where = MediaSaver.savePng(this, "print_" + MediaSaver.stamp(), px, 160, h, 2)
-        Toast.makeText(this, if (where != null) getString(R.string.printer_saved, where) else getString(R.string.screenshot_failed), Toast.LENGTH_LONG).show()
+        val uri = MediaSaver.lastUri
+        if (where != null && uri != null && !menuOpen) {
+            // 印刷した写真をそのまま共有できるようにする
+            com.google.android.material.snackbar.Snackbar.make(pad, getString(R.string.printer_saved, where), com.google.android.material.snackbar.Snackbar.LENGTH_LONG)
+                .setAction(R.string.printer_share) {
+                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                        type = "image/png"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }, null))
+                }.show()
+        } else {
+            Toast.makeText(this, if (where != null) getString(R.string.printer_saved, where) else getString(R.string.screenshot_failed), Toast.LENGTH_LONG).show()
+        }
     }
 
     // ---- USB のゲームパッドを直接読む・Bluetooth の間隔・音の出力先 ----
@@ -1704,6 +1760,10 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             Toast.makeText(this, if (ok) R.string.undo_load_done else R.string.state_failed, Toast.LENGTH_SHORT).show()
         }
         if (!linked) items += getString(R.string.menu_swap_cart) to { chooseCartridge() }
+        if (NativeLib.getPlatform() == 0) items += getString(R.string.menu_change_save_type) to { chooseSaveTypeNow() }
+        if (NativeLib.getPlatform() == 1) items += getString(R.string.menu_align_rtc) to {
+            Toast.makeText(this, if (NativeLib.alignRtc()) R.string.rtc_aligned else R.string.rtc_not_mbc3, Toast.LENGTH_SHORT).show()
+        }
         items += getString(R.string.menu_diagnose) to { showDiagnosis() }
         if (hardware and NativeLib.HW_EREADER != 0) items += getString(R.string.menu_ereader_image) to { pickEReaderImage.launch(arrayOf("image/*")) }
         if (hardware and NativeLib.HW_POCKETCAM != 0) items += getString(if (cameraPicture == null) R.string.menu_camera_picture else R.string.menu_camera_live) to {
@@ -1830,6 +1890,8 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         const val NET_PORT = 7777
         const val SLOTS = 6
 
+        const val EXTRA_BOOT_BIOS = "bootBios"
+
         fun intent(context: Context, rom: File, rom2: File? = null) = Intent(context, EmulatorActivity::class.java).apply {
             putExtra(EXTRA_ROM, rom.absolutePath)
             if (rom2 != null) putExtra(EXTRA_ROM2, rom2.absolutePath)
@@ -1845,12 +1907,17 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
 
 /** このスマホの IP アドレス（Wi-Fi の通信ケーブルで相手に伝える） */
 object NetUtil {
-    fun localIp(): String? = runCatching {
-        java.net.NetworkInterface.getNetworkInterfaces().toList()
+    /** このスマホの IP アドレス（ipv6 = true なら、インターネットから届く IPv6 があればそれ） */
+    fun localIp(ipv6: Boolean = false): String? = runCatching {
+        val addrs = java.net.NetworkInterface.getNetworkInterfaces().toList()
             .filter { it.isUp && !it.isLoopback }
             .sortedBy { if (it.name.startsWith("wlan")) 0 else 1 }
             .flatMap { it.inetAddresses.toList() }
-            .firstOrNull { it is java.net.Inet4Address && !it.isLoopbackAddress }?.hostAddress
+        val v6 = if (ipv6) addrs.firstOrNull {
+            it is java.net.Inet6Address && !it.isLoopbackAddress && !it.isLinkLocalAddress && !it.isSiteLocalAddress &&
+                (it.address[0].toInt() and 0xFE) != 0xFC // fc00::/7（家の中だけの住所）は使わない
+        }?.hostAddress?.substringBefore('%') else null
+        v6 ?: addrs.firstOrNull { it is java.net.Inet4Address && !it.isLoopbackAddress }?.hostAddress
     }.getOrNull()
 }
 

@@ -59,3 +59,55 @@ function(mgba_patch_ereader MGBA_SRC_DIR)
 	set_target_properties(mgba PROPERTIES SOURCES "${NEW_SRCS}")
 	message(STATUS "eリーダーの画像読み取りを有効にしました")
 endfunction()
+
+# ソースの一部を書き換えた写しを使う（元のファイルは変えない）。FROM と TO を組で並べる
+function(mgba_replace_source MGBA_SRC_DIR REL OUTNAME)
+	set(SRC "${MGBA_SRC_DIR}/${REL}")
+	if(NOT EXISTS "${SRC}")
+		return()
+	endif()
+	file(READ "${SRC}" TEXT)
+	set(ORIG "${TEXT}")
+	set(ARGS ${ARGN})
+	list(LENGTH ARGS N)
+	math(EXPR LAST "${N} - 1")
+	foreach(I RANGE 0 ${LAST} 2)
+		math(EXPR J "${I} + 1")
+		list(GET ARGS ${I} FROM)
+		list(GET ARGS ${J} TO)
+		string(REPLACE "${FROM}" "${TO}" TEXT "${TEXT}")
+	endforeach()
+	if(TEXT STREQUAL ORIG)
+		message(WARNING "${REL} を書き換えられませんでした")
+		return()
+	endif()
+	set(OUT "${CMAKE_CURRENT_BINARY_DIR}/${OUTNAME}")
+	file(WRITE "${OUT}" "${TEXT}")
+	get_target_property(SRCS mgba SOURCES)
+	set(NEW_SRCS "")
+	foreach(S ${SRCS})
+		string(REGEX REPLACE "\\." "\\\\." RELRE "${REL}")
+		if(S MATCHES "${RELRE}$")
+			list(APPEND NEW_SRCS "${OUT}")
+		else()
+			list(APPEND NEW_SRCS "${S}")
+		endif()
+	endforeach()
+	set_target_properties(mgba PROPERTIES SOURCES "${NEW_SRCS}")
+	message(STATUS "${REL} を書き換えた写しを使います")
+endfunction()
+
+# GBA の Flash のメーカー（ID）を選べるように：mgbaAndroidFlashId が 0 でなければ、その ID を返す
+function(mgba_patch_flash MGBA_SRC_DIR)
+	mgba_replace_source(${MGBA_SRC_DIR} "src/gba/savedata.c" "gba_savedata_flashid.c"
+		"return FLASH_MFG_PANASONIC >> (address * 8);" "{ extern uint16_t mgbaAndroidFlashId; return (mgbaAndroidFlashId ? mgbaAndroidFlashId : FLASH_MFG_PANASONIC) >> (address * 8); }"
+		"return FLASH_MFG_SANYO >> (address * 8);" "{ extern uint16_t mgbaAndroidFlashId; return (mgbaAndroidFlashId ? mgbaAndroidFlashId : FLASH_MFG_SANYO) >> (address * 8); }"
+		"return FLASH_PANASONIC_MN63F805MNP >> (address * 8);" "{ extern uint16_t mgbaAndroidFlashId; return (mgbaAndroidFlashId ? mgbaAndroidFlashId : FLASH_PANASONIC_MN63F805MNP) >> (address * 8); }"
+		"return FLASH_SANYO_LE26FV10N1TS >> (address * 8);" "{ extern uint16_t mgbaAndroidFlashId; return (mgbaAndroidFlashId ? mgbaAndroidFlashId : FLASH_SANYO_LE26FV10N1TS) >> (address * 8); }")
+endfunction()
+
+# GBA の UART モード（安定版）：通信のドライバーを UART でも使う
+function(mgba_patch_uart MGBA_SRC_DIR)
+	mgba_replace_source(${MGBA_SRC_DIR} "src/gba/sio.c" "gba_sio_uart.c"
+		"	case SIO_NORMAL_32:\n		return sio->drivers.normal;" "	case SIO_NORMAL_32:\n	case SIO_UART:\n		return sio->drivers.normal;")
+endfunction()

@@ -86,6 +86,8 @@
         <SwitchPreferenceCompat app:key="autoState" app:title="終了時に自動でステートセーブし、次回は続きから" app:defaultValue="true" />
         <ListPreference app:key="rewindSeconds" app:title="巻き戻せる長さ" app:entries="@array/rewind_sec_entries" app:entryValues="@array/rewind_sec_values" app:defaultValue="30" app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat app:key="rewind" app:title="巻き戻し" app:summary="少し重くなる。タッチパッドに巻き戻しボタンが出る" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="repairHeader" app:title="ROM のヘッダーが壊れていたら種類を推測する" app:summary="GB の ROM のカートリッジの種類が正しくないとき、大きさから推測して動かす" app:defaultValue="true" />
+        <ListPreference app:key="romPad" app:title="GBA の ROM の大きさが半端なとき" app:entries="@array/rompad_entries" app:entryValues="@array/rompad_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="bootScreen" app:title="BIOS の起動画面" app:entries="@array/boot_entries" app:entryValues="@array/boot_values" app:defaultValue="auto" app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 

@@ -1,17 +1,21 @@
 /*
- * ロールバック通信（1 本のゲームを、離れた 2 人で一緒に遊ぶ）
+ * ロールバック通信（1 本のゲームを、離れた 2〜4 人で一緒に遊ぶ・観戦する）
  *
- *   通信ケーブルを使わないゲームでも、2 台が同じゲームを同じように動かし、
- *   ボタンだけを送り合う。1P（部屋を作る人）と 2P のボタンを合わせて 1 つのゲームに入れる
- *   （どのボタンを誰が受け持つかは選べる。両方とも全部にすると「2 人で 1 つのコントローラー」）。
+ *   通信ケーブルを使わないゲームでも、みんなが同じゲームを同じように動かし、
+ *   ボタンだけを送り合う。全員のボタンを合わせて 1 つのゲームに入れる
+ *   （どのボタンを誰が受け持つかは選べる。全員を全部にすると「みんなで 1 つのコントローラー」）。
  *
  *   相手のボタンが届くまで待つと遅くなるので、届いていない間は「前と同じ」と予想して進め、
  *   予想が外れていたら、保存しておいた状態に戻って正しいボタンで計算し直す（ロールバック）。
  *
- *   ・はじめに、部屋を作った側がゲームの状態（セーブデータ・時計を含む）を TCP で送る。
+ *   ・部屋を作った人（1P）が真ん中になる。2P〜4P のボタンは 1P を通して、ほかの全員に配られる。
+ *   ・はじめに 1P がゲームの状態（セーブデータ・時計を含む）を TCP で送る。
  *     入った側のセーブデータは上書きしない（メモリーの中だけで使う）。
  *   ・ボタンは毎フレーム UDP で送る（まだ届いたと言われていない分をまとめて送るので、なくなっても平気）。
- *   ・ときどき状態の CRC を比べ、ずれていたら部屋を作った側の状態に合わせ直す。
+ *   ・ときどき状態の CRC を比べ、ずれていたら 1P の状態に合わせ直す。
+ *   ・観戦する人は、確定したボタンだけを TCP で受け取って動かす（1P は観戦の人を待たない）。
+ *     遊んでいる途中からでも入れる。
+ *   ・遊んでいる人が抜けたら、その人のボタンは「何も押していない」として続ける。
  *
  * mgba_jni.c から #include される（net.c のあと）。
  */
@@ -22,17 +26,26 @@
 
 #define RB_RING 32        /* 保存しておく状態の数（戻れるのは RB_RING - 2 フレームまで） */
 #define RB_INPUTS 256     /* ボタンの記録（2 のべき乗） */
-#define RB_PACKET_MAX 32  /* 1 回の UDP で送るボタンの数 */
+#define RB_PACKET_MAX 32  /* 1 回の UDP で 1 人ぶん送るボタンの数 */
 #define RB_PORT_DEFAULT 7778
+#define RB_MAXP 4         /* 遊ぶ人の数の上限 */
+#define RB_MAXC 8         /* 1P につながる人（観戦を含む）の上限 */
+#define RB_UDP_HDR 36
+#define RB_UDP_MAX (RB_UDP_HDR + RB_MAXP * (6 + RB_PACKET_MAX * 2))
+#define RB_VERSION 2
+#define RB_SPECTATOR 0xFF
 
 static bool rbActive = false;
-static int rbRole = 0;                /* 0 = 部屋を作る（1P）、1 = 入る（2P） */
+static int rbRole = 0;                /* 0 = 部屋を作る（1P）、1 = 入る、2 = 観戦する */
 static char rbAddr[128];
 static int rbPort = RB_PORT_DEFAULT;
 static int rbDelay = 1;               /* 入力の遅れ（フレーム）。大きいほど巻き戻しが減る */
 static int rbMaxRollback = 10;        /* これより先には進まず相手を待つ */
-static uint16_t rbHostMask = 0x3FF;   /* 1P が受け持つボタン */
-static uint16_t rbGuestMask = 0x3FF;  /* 2P が受け持つボタン */
+static int rbPlayers = 2;             /* 1P：何人で遊ぶか（そろったら始める） */
+static uint16_t rbMask[RB_MAXP] = { 0x3FF, 0x3FF, 0x3FF, 0x3FF }; /* それぞれが受け持つボタン */
+static int rbNumP = 2;                /* 今の遊びの人数 */
+static int rbMe = 0;                  /* 自分は何人目か（0 = 1P）。観戦は -1 */
+static uint32_t rbToken = 0;          /* 1P からもらった合言葉（UDP で自分だと示す） */
 
 static pthread_t rbThread;
 static bool rbThreadStarted = false;
@@ -40,18 +53,33 @@ static atomic_bool rbRunning = false;
 static pthread_mutex_t rbLock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t rbTcpSendLock = PTHREAD_MUTEX_INITIALIZER;
 static int rbListenFd = -1, rbTcpFd = -1, rbUdpFd = -1;
-static struct sockaddr_in rbPeerUdp;
-static bool rbPeerUdpKnown = false;
-static atomic_bool rbPeerReady = false;   /* 1P：2P がつながり、同じゲームだと分かった */
 static atomic_bool rbDisconnected = false;
 
-/* エミュレーションのスレッドが使う */
+/* 1P：つながっている人 */
+struct RbClient {
+	int fd;              /* TCP（-1 = 空き） */
+	NetAddr udp;         /* UDP の送り先（最初の送信で分かる） */
+	bool udpKnown;
+	uint32_t token;
+	int player;          /* 1〜3 = 遊ぶ人、-1 = 観戦 */
+	bool ready;          /* 同じゲームだと分かった */
+	bool started;        /* はじめの状態を送った */
+	bool wantResync;
+	uint32_t ack[RB_MAXP];  /* この人は、それぞれのボタンをここより前まで持っている */
+	uint32_t echoUs;
+	int64_t echoAt;
+	int pingUs;
+	uint32_t specNext;   /* 観戦：次に送るフレーム */
+};
+static struct RbClient rbCli[RB_MAXC];
+static atomic_bool rbHostStarted = false;  /* 1P：始めた（このあと入る人は観戦になる） */
+static bool rbGone[RB_MAXP];               /* 1P：抜けた人（ボタンは何も押していないことにする） */
+
+/* フレームを動かすスレッドだけが使う */
 static bool rbSynced = false;
 static uint32_t rbFrame = 0;              /* 次に動かすフレーム */
-static uint32_t rbConfirmed = 0;          /* これより前のフレームは相手のボタンも確定 */
-static uint16_t rbLocal[RB_INPUTS];
-static uint32_t rbLocalNext = 0;          /* 次に記録する自分のボタンのフレーム */
-static uint16_t rbUsedRemote[RB_INPUTS];  /* 実際に使った相手のボタン（予想を含む） */
+static uint32_t rbConfirmed = 0;          /* これより前のフレームは全員のボタンが確定 */
+static uint16_t rbUsed[RB_MAXP][RB_INPUTS]; /* 実際に使ったボタン（予想を含む） */
 static void* rbStates[RB_RING];
 static uint32_t rbStateFrame[RB_RING];
 static size_t rbStateSize = 0;
@@ -59,27 +87,28 @@ static uint32_t rbStallCount = 0;
 static uint32_t rbLastCrcFrame = 0;
 static int rbPaceToggle = 0;
 
-/* 受け取り用スレッドが書き、エミュレーションのスレッドが読む（rbLock） */
-static uint16_t rbRemote[RB_INPUTS];
-static uint32_t rbRemoteNext = 0;   /* ここより前の相手のボタンはそろっている */
-static uint32_t rbPeerAck = 0;      /* 相手は自分のボタンをここより前まで受け取った */
-static uint32_t rbEchoUs = 0;       /* 相手が最後に送ってきた時刻 */
-static int64_t rbEchoAt = 0;        /* それを受け取った時刻 */
+/* 両方のスレッドが使う（rbLock） */
+static uint16_t rbIn[RB_MAXP][RB_INPUTS];  /* 全員のボタン（自分の分も） */
+static uint32_t rbNext[RB_MAXP];           /* ここより前のボタンはそろっている */
+static uint32_t rbPeerAck = 0;             /* 入る人：1P は自分のボタンをここより前まで受け取った */
+static uint32_t rbEchoUs = 0;              /* 入る人：1P が最後に送ってきた時刻 */
+static int64_t rbEchoAt = 0;
 static atomic_int rbPingUs = 0;
-static void* rbIncoming = NULL;     /* 2P：届いた状態（まだ使っていない） */
+static void* rbIncoming = NULL;            /* 入る人：届いた状態（まだ使っていない） */
 static size_t rbIncomingSize = 0;
 static uint32_t rbIncomingFrame = 0;
 static uint32_t rbIncomingRtc[2];
 static bool rbIncomingNamed = false;
-static uint32_t rbHostCrcFrame[8], rbHostCrc[8]; /* 2P：1P から届いた CRC */
+static uint32_t rbHostCrcFrame[8], rbHostCrc[8]; /* 入る人：1P から届いた CRC */
 static unsigned rbHostCrcPos = 0;
-static atomic_bool rbResyncWanted = false;      /* 1P：2P からずれたと言われた */
 static atomic_bool rbAcceptInputs = false;      /* 始めるまでは相手のボタンを受け取らない */
+static bool rbSpectFeed = false;                /* 観戦：1P からのボタンを記録してよい */
 
-/* 統計 */
+/* 数える */
 static atomic_uint rbRollbacks = 0, rbRolledFrames = 0, rbStalls = 0, rbDesyncs = 0, rbMaxRolled = 0;
+static atomic_int rbConnected = 0;  /* 1P：つながっている人の数（観戦を含む） */
 
-/* ---------- TCP：[種類][長さ 4 バイト][中身] ---------- */
+/* ---------- 小物 ---------- */
 static bool rbSendAll(int fd, const void* data, size_t len) {
 	const uint8_t* p = data;
 	while (len) {
@@ -108,10 +137,11 @@ static bool rbRecvAll(int fd, void* data, size_t len) {
 	return true;
 }
 
-static bool rbTcpSend(uint8_t type, const void* a, size_t alen, const void* b, size_t blen) {
+/* TCP で送る。ci = -1 は 1P へ（入る人・観戦）、0 以上は 1P からその人へ */
+static bool rbTcpSendTo(int ci, uint8_t type, const void* a, size_t alen, const void* b, size_t blen) {
 	uint8_t h[5] = { type, (uint8_t) (alen + blen), (uint8_t) ((alen + blen) >> 8), (uint8_t) ((alen + blen) >> 16), (uint8_t) ((alen + blen) >> 24) };
 	pthread_mutex_lock(&rbTcpSendLock);
-	int fd = rbTcpFd;
+	int fd = ci < 0 ? rbTcpFd : rbCli[ci].fd;
 	bool ok = fd >= 0 && rbSendAll(fd, h, sizeof(h)) && (!alen || rbSendAll(fd, a, alen)) && (!blen || rbSendAll(fd, b, blen));
 	pthread_mutex_unlock(&rbTcpSendLock);
 	return ok;
@@ -126,73 +156,181 @@ static uint32_t rbRomCrc(void) {
 	return crc ^ ((uint32_t) core->platform(core) << 28);
 }
 
-/* ---------- UDP：ボタンを送る ---------- */
-/* ['U'][数][予備 2][最後のフレーム 4][受け取った 4][時刻 4][相手の時刻 4][その経過 4][ボタン × 数] */
-static void rbSendInputs(uint32_t last, uint32_t first) {
-	if (rbUdpFd < 0) return;
-	uint8_t b[24 + RB_PACKET_MAX * 2];
+static uint32_t rbMakeToken(void) {
+	uint32_t t = (uint32_t) nowNs() ^ ((uint32_t) rand() << 8) ^ (uint32_t) (uintptr_t) &t;
+	return t ? t : 1;
+}
+
+/* ---------- UDP：ボタンを送る ----------
+ * ['U'][人の数][送った人（0xFF = 1P 以外の観戦）][予備][合言葉 4][時刻 4][相手の時刻 4][その経過 4]
+ * [持っているボタン × 4 人 各 4]
+ * 人ごとに：[何人目][数][最後のフレーム 4][ボタン × 数]
+ */
+static size_t rbPutSection(uint8_t* p, int player, uint32_t last, uint32_t first) {
 	if (last + 1 < first) first = last + 1;
 	uint32_t count = last + 1 - first;
 	if (count > RB_PACKET_MAX) count = RB_PACKET_MAX;
-	b[0] = 'U';
-	b[1] = (uint8_t) count;
-	b[2] = b[3] = 0;
-	pthread_mutex_lock(&rbLock);
-	uint32_t ack = rbRemoteNext;
-	uint32_t echo = rbEchoUs;
-	uint32_t age = rbEchoAt ? (uint32_t) ((nowNs() - rbEchoAt) / 1000) : 0xFFFFFFFFu;
-	struct sockaddr_in peer = rbPeerUdp;
-	bool known = rbPeerUdpKnown;
-	pthread_mutex_unlock(&rbLock);
-	rbPut32(b + 4, last);
-	rbPut32(b + 8, ack);
-	rbPut32(b + 12, (uint32_t) (nowNs() / 1000));
-	rbPut32(b + 16, echo);
-	rbPut32(b + 20, age);
+	p[0] = (uint8_t) player;
+	p[1] = (uint8_t) count;
+	rbPut32(p + 2, last);
 	for (uint32_t i = 0; i < count; ++i) {
-		uint16_t k = rbLocal[(last - count + 1 + i) & (RB_INPUTS - 1)];
-		b[24 + i * 2] = (uint8_t) k;
-		b[25 + i * 2] = (uint8_t) (k >> 8);
+		uint16_t k = rbIn[player][(last - count + 1 + i) & (RB_INPUTS - 1)];
+		p[6 + i * 2] = (uint8_t) k;
+		p[7 + i * 2] = (uint8_t) (k >> 8);
 	}
-	if (rbRole == 1) {
-		send(rbUdpFd, b, 24 + count * 2, MSG_NOSIGNAL);
-	} else if (known) {
-		sendto(rbUdpFd, b, 24 + count * 2, 0, (struct sockaddr*) &peer, sizeof(peer));
-	}
+	return 6 + count * 2;
 }
 
-static void rbUdpReceived(const uint8_t* b, size_t n) {
-	if (n < 24 || b[0] != 'U') return;
-	uint32_t count = b[1];
-	if (count > RB_PACKET_MAX || n < 24 + count * 2) return;
-	uint32_t last = rbGet32(b + 4);
-	uint32_t ack = rbGet32(b + 8);
-	uint32_t theirTime = rbGet32(b + 12);
-	uint32_t echo = rbGet32(b + 16);
-	uint32_t age = rbGet32(b + 20);
+static void rbPutHeader(uint8_t* b, uint32_t token, uint32_t echo, int64_t echoAt) {
+	b[0] = 'U';
+	b[1] = 0;
+	b[2] = rbMe >= 0 ? (uint8_t) rbMe : RB_SPECTATOR;
+	b[3] = 0;
+	rbPut32(b + 4, token);
+	rbPut32(b + 8, (uint32_t) (nowNs() / 1000));
+	rbPut32(b + 12, echo);
+	rbPut32(b + 16, echoAt ? (uint32_t) ((nowNs() - echoAt) / 1000) : 0xFFFFFFFFu);
+	for (int p = 0; p < RB_MAXP; ++p) rbPut32(b + 20 + p * 4, rbNext[p]);
+}
+
+/* 入る人：自分のボタンを 1P に送る（rbLock を持っていないこと） */
+static void rbGuestSend(void) {
+	if (rbUdpFd < 0 || !rbToken) return;
+	uint8_t b[RB_UDP_MAX];
 	pthread_mutex_lock(&rbLock);
-	if (count && atomic_load(&rbAcceptInputs)) {
-		uint32_t first = last + 1 - count;
-		/* そろっている所の続きだけ使う（その先は、間が届くまで待つ） */
-		if (first <= rbRemoteNext && last + 1 > rbRemoteNext && last + 1 - rbRemoteNext < RB_INPUTS / 2) {
-			for (uint32_t f = rbRemoteNext; f <= last; ++f) {
-				uint32_t i = f - first;
-				rbRemote[f & (RB_INPUTS - 1)] = (uint16_t) (b[24 + i * 2] | (b[25 + i * 2] << 8));
-			}
-			rbRemoteNext = last + 1;
-		}
+	rbPutHeader(b, rbToken, rbEchoUs, rbEchoAt);
+	size_t n = RB_UDP_HDR;
+	if (rbMe > 0 && rbNext[rbMe] > 0 && atomic_load(&rbAcceptInputs)) {
+		uint32_t last = rbNext[rbMe] - 1;
+		uint32_t first = last + 1 >= RB_PACKET_MAX ? last + 1 - RB_PACKET_MAX : 0;
+		if (rbPeerAck > first) first = rbPeerAck;
+		n += rbPutSection(b + n, rbMe, last, first);
+		b[1] = 1;
 	}
-	if (ack > rbPeerAck) rbPeerAck = ack;
-	rbEchoUs = theirTime;
-	rbEchoAt = nowNs();
 	pthread_mutex_unlock(&rbLock);
-	if (age != 0xFFFFFFFFu && echo) {
-		uint32_t rtt = (uint32_t) (nowNs() / 1000) - echo - age;
-		if (rtt < 5000000u) {
-			int old = atomic_load(&rbPingUs);
-			atomic_store(&rbPingUs, old ? (old * 7 + (int) rtt) / 8 : (int) rtt);
+	send(rbUdpFd, b, n, MSG_NOSIGNAL);
+}
+
+/* 1P：その人に、本人以外の全員のボタンを送る（rbLock を持っていること） */
+static void rbHostSendToLocked(int ci) {
+	struct RbClient* c = &rbCli[ci];
+	if (c->fd < 0 || !c->udpKnown || c->player <= 0 || rbUdpFd < 0) return;
+	uint8_t b[RB_UDP_MAX];
+	rbPutHeader(b, c->token, c->echoUs, c->echoAt);
+	size_t n = RB_UDP_HDR;
+	int sections = 0;
+	if (atomic_load(&rbAcceptInputs)) {
+		for (int p = 0; p < rbNumP; ++p) {
+			if (p == c->player || !rbNext[p]) continue;
+			uint32_t last = rbNext[p] - 1;
+			uint32_t first = last + 1 >= RB_PACKET_MAX ? last + 1 - RB_PACKET_MAX : 0;
+			if (c->ack[p] > first) first = c->ack[p];
+			if (first > last) continue;
+			n += rbPutSection(b + n, p, last, first);
+			++sections;
 		}
 	}
+	b[1] = (uint8_t) sections;
+	sendto(rbUdpFd, b, n, 0, (struct sockaddr*) &c->udp, netAddrLen(&c->udp));
+}
+
+static void rbHostSendAll(int except) {
+	pthread_mutex_lock(&rbLock);
+	for (int i = 0; i < RB_MAXC; ++i) {
+		if (i != except && rbCli[i].started) rbHostSendToLocked(i);
+	}
+	pthread_mutex_unlock(&rbLock);
+}
+
+static void rbMeasurePing(uint32_t echo, uint32_t age, int* store) {
+	if (age == 0xFFFFFFFFu || !echo) return;
+	uint32_t rtt = (uint32_t) (nowNs() / 1000) - echo - age;
+	if (rtt >= 5000000u) return;
+	*store = *store ? (*store * 7 + (int) rtt) / 8 : (int) rtt;
+}
+
+/* 届いたボタンを記録する（rbLock を持っていること）。そろっている所の続きだけ使う */
+static bool rbTakeSection(const uint8_t* s, size_t avail, size_t* used) {
+	if (avail < 6) return false;
+	int p = s[0];
+	uint32_t count = s[1];
+	if (count > RB_PACKET_MAX || avail < 6 + count * 2) return false;
+	*used = 6 + count * 2;
+	if (p >= RB_MAXP || !count) return true;
+	uint32_t last = rbGet32(s + 2);
+	uint32_t first = last + 1 - count;
+	if (first <= rbNext[p] && last + 1 > rbNext[p] && last + 1 - rbNext[p] < RB_INPUTS / 2) {
+		for (uint32_t f = rbNext[p]; f <= last; ++f) {
+			uint32_t i = f - first;
+			rbIn[p][f & (RB_INPUTS - 1)] = (uint16_t) (s[6 + i * 2] | (s[7 + i * 2] << 8));
+		}
+		rbNext[p] = last + 1;
+	}
+	return true;
+}
+
+/* 入る人：1P から届いた */
+static void rbGuestUdpReceived(const uint8_t* b, size_t n) {
+	if (n < RB_UDP_HDR || b[0] != 'U') return;
+	int sections = b[1];
+	pthread_mutex_lock(&rbLock);
+	if (rbMe >= 0) {
+		uint32_t ack = rbGet32(b + 20 + rbMe * 4);
+		if (ack > rbPeerAck) rbPeerAck = ack;
+	}
+	size_t off = RB_UDP_HDR;
+	for (int i = 0; i < sections && off + 6 <= n; ++i) {
+		size_t used = 6 + (size_t) b[off + 1] * 2;
+		/* 自分の分・始まる前の分は使わない */
+		if (b[off] != rbMe && atomic_load(&rbAcceptInputs) && !rbTakeSection(b + off, n - off, &used)) break;
+		off += used;
+	}
+	rbEchoUs = rbGet32(b + 8);
+	rbEchoAt = nowNs();
+	int ping = atomic_load(&rbPingUs);
+	rbMeasurePing(rbGet32(b + 12), rbGet32(b + 16), &ping);
+	atomic_store(&rbPingUs, ping);
+	pthread_mutex_unlock(&rbLock);
+}
+
+/* 1P：入った人から届いた */
+static void rbHostUdpReceived(const uint8_t* b, size_t n, const NetAddr* from) {
+	if (n < RB_UDP_HDR || b[0] != 'U') return;
+	uint32_t token = rbGet32(b + 4);
+	bool fresh = false;
+	int who = -1;
+	pthread_mutex_lock(&rbLock);
+	for (int i = 0; i < RB_MAXC; ++i) {
+		if (rbCli[i].fd >= 0 && rbCli[i].token == token) { who = i; break; }
+	}
+	if (who >= 0) {
+		struct RbClient* c = &rbCli[who];
+		if (!c->udpKnown || !netAddrEq(&c->udp, from)) {
+			c->udp = *from;
+			c->udpKnown = true;
+		}
+		for (int p = 0; p < RB_MAXP; ++p) {
+			uint32_t a = rbGet32(b + 20 + p * 4);
+			if (a > c->ack[p]) c->ack[p] = a;
+		}
+		if (b[1] >= 1 && c->player > 0 && n >= RB_UDP_HDR + 6 && b[RB_UDP_HDR] == c->player && atomic_load(&rbAcceptInputs) && !rbGone[c->player]) {
+			uint32_t before = rbNext[c->player];
+			size_t used;
+			rbTakeSection(b + RB_UDP_HDR, n - RB_UDP_HDR, &used);
+			fresh = rbNext[c->player] != before;
+		}
+		c->echoUs = rbGet32(b + 8);
+		c->echoAt = nowNs();
+		rbMeasurePing(rbGet32(b + 12), rbGet32(b + 16), &c->pingUs);
+		int worst = 0;
+		for (int i = 0; i < RB_MAXC; ++i) {
+			if (rbCli[i].fd >= 0 && rbCli[i].player > 0 && rbCli[i].pingUs > worst) worst = rbCli[i].pingUs;
+		}
+		atomic_store(&rbPingUs, worst);
+	}
+	pthread_mutex_unlock(&rbLock);
+	/* 新しいボタンは、すぐにほかの人へ配る（1P のフレームを待たない） */
+	if (fresh && rbNumP > 2) rbHostSendAll(who);
 }
 
 /* ---------- つなぐ・受け取る（専用のスレッド） ---------- */
@@ -205,43 +343,125 @@ static void rbCloseTcp(void) {
 	pthread_mutex_unlock(&rbTcpSendLock);
 }
 
-static void rbTcpMessage(uint8_t type, uint8_t* data, uint32_t len) {
+/* 1P：その人との接続を切る */
+static void rbDropClient(int ci, const char* why) {
+	pthread_mutex_lock(&rbTcpSendLock);
+	pthread_mutex_lock(&rbLock);
+	struct RbClient* c = &rbCli[ci];
+	if (c->fd >= 0) {
+		close(c->fd);
+		if (c->player > 0 && c->started) {
+			rbGone[c->player] = true;
+			LOGI("ロールバック通信：%dP が抜けました（%s）。何も押していないことにして続けます", c->player + 1, why);
+		} else {
+			LOGI("ロールバック通信：%s が抜けました（%s）", c->player > 0 ? "入る人" : "観戦の人", why);
+		}
+		atomic_fetch_sub(&rbConnected, 1);
+	}
+	memset(c, 0, sizeof(*c));
+	c->fd = -1;
+	pthread_mutex_unlock(&rbLock);
+	pthread_mutex_unlock(&rbTcpSendLock);
+}
+
+/* 1P：空いている「何人目」を探す（なければ観戦） */
+static int rbFreePlayer(bool wantSpectate) {
+	if (wantSpectate || atomic_load(&rbHostStarted)) return -1;
+	for (int p = 1; p < rbPlayers && p < RB_MAXP; ++p) {
+		bool used = false;
+		for (int i = 0; i < RB_MAXC; ++i) {
+			if (rbCli[i].fd >= 0 && rbCli[i].player == p) used = true;
+		}
+		if (!used) return p;
+	}
+	return -1;
+}
+
+static void rbHostTcpMessage(int ci, uint8_t type, uint8_t* data, uint32_t len) {
+	struct RbClient* c = &rbCli[ci];
 	switch (type) {
-	case 'R': /* 2P → 1P：あいさつ（ゲームの CRC） */
-		if (rbRole == 0 && len >= 4) {
+	case 'R': /* 入る人 → 1P：あいさつ [ゲームの CRC][版][観戦したい] */
+		if (len >= 8) {
 			uint32_t theirs = rbGet32(data);
-			if (theirs != rbRomCrc()) {
-				LOGE("ロールバック通信：相手のゲームが違います（同じ ROM を使ってください）");
-				rbTcpSend('X', NULL, 0, NULL, 0);
-				rbCloseTcp();
+			uint32_t ver = rbGet32(data + 4);
+			bool spect = len >= 9 && data[8];
+			if (theirs != rbRomCrc() || ver != RB_VERSION) {
+				LOGE("ロールバック通信：相手のゲーム（またはアプリの版）が違います（同じ ROM を使ってください）");
+				uint8_t r = 1;
+				rbTcpSendTo(ci, 'X', &r, 1, NULL, 0);
+				rbDropClient(ci, "ゲームが違う");
 				return;
 			}
-			LOGI("ロールバック通信：2P がつながりました。ゲームの状態を送ります");
-			atomic_store(&rbPeerReady, true);
+			pthread_mutex_lock(&rbLock);
+			int p = rbFreePlayer(spect);
+			c->player = p;
+			c->token = rbMakeToken();
+			c->ready = true;
+			uint8_t m[5];
+			m[0] = p > 0 ? (uint8_t) p : RB_SPECTATOR;
+			rbPut32(m + 1, c->token);
+			pthread_mutex_unlock(&rbLock);
+			rbTcpSendTo(ci, 'P', m, sizeof(m), NULL, 0);
+			if (p > 0) {
+				LOGI("ロールバック通信：%dP がつながりました", p + 1);
+			} else {
+				LOGI("ロールバック通信：観戦の人がつながりました");
+			}
+		}
+		break;
+	case 'D': /* 入る人 → 1P：ずれた */
+		pthread_mutex_lock(&rbLock);
+		c->wantResync = true;
+		pthread_mutex_unlock(&rbLock);
+		break;
+	default:
+		break;
+	}
+}
+
+static void rbGuestTcpMessage(uint8_t type, uint8_t* data, uint32_t len) {
+	switch (type) {
+	case 'P': /* 1P → 入る人：何人目か [何人目（0xFF = 観戦）][合言葉 4] */
+		if (len >= 5) {
+			pthread_mutex_lock(&rbLock);
+			rbMe = data[0] == RB_SPECTATOR ? -1 : data[0];
+			rbToken = rbGet32(data + 1);
+			pthread_mutex_unlock(&rbLock);
+			if (rbMe > 0) {
+				LOGI("ロールバック通信：%dP として入りました。全員がそろうのを待っています", rbMe + 1);
+			} else {
+				LOGI("ロールバック通信：観戦します。ゲームの状態を待っています");
+			}
 		}
 		break;
 	case 'X':
-		LOGE("ロールバック通信：相手のゲームが違うため、断られました");
+		LOGE("ロールバック通信：相手のゲーム（またはアプリの版）が違うため、断られました");
 		break;
-	case 'S': /* 1P → 2P：状態 [フレーム 4][時計 8][名前つき 1][遅れ 1][1P のボタン 2][2P のボタン 2][予備 1][状態] */
-		if (rbRole == 1 && len >= 20) {
+	case 'S': /* 1P → 入る人：状態 [フレーム 4][時計 8][名前つき 1][遅れ 1][人数 1][予備 1][ボタンの受け持ち 2 × 4][状態] */
+		if (len >= 24) {
 			pthread_mutex_lock(&rbLock);
 			free(rbIncoming);
-			rbIncomingSize = len - 20;
+			rbIncomingSize = len - 24;
 			rbIncoming = malloc(rbIncomingSize ? rbIncomingSize : 1);
-			if (rbIncoming) memcpy(rbIncoming, data + 20, rbIncomingSize);
+			if (rbIncoming) memcpy(rbIncoming, data + 24, rbIncomingSize);
 			rbIncomingFrame = rbGet32(data);
 			rbIncomingRtc[0] = rbGet32(data + 4);
 			rbIncomingRtc[1] = rbGet32(data + 8);
 			rbIncomingNamed = data[12] != 0;
 			rbDelay = data[13];
-			rbHostMask = (uint16_t) (data[14] | (data[15] << 8));
-			rbGuestMask = (uint16_t) (data[16] | (data[17] << 8));
+			rbNumP = data[14] >= 1 && data[14] <= RB_MAXP ? data[14] : 2;
+			for (int p = 0; p < RB_MAXP; ++p) rbMask[p] = (uint16_t) (data[16 + p * 2] | (data[17 + p * 2] << 8));
+			if (rbMe < 0 && rbIncomingNamed) {
+				/* 観戦：このすぐあとに届くボタンを受け取れるように、ここから記録する */
+				memset(rbIn, 0, sizeof(rbIn));
+				for (int p = 0; p < RB_MAXP; ++p) rbNext[p] = rbIncomingFrame;
+				rbSpectFeed = true;
+			}
 			pthread_mutex_unlock(&rbLock);
 		}
 		break;
-	case 'C': /* 1P → 2P：状態の CRC [フレーム][CRC] */
-		if (rbRole == 1 && len >= 8) {
+	case 'C': /* 1P → 入る人：状態の CRC [フレーム][CRC] */
+		if (len >= 8) {
 			pthread_mutex_lock(&rbLock);
 			rbHostCrcFrame[rbHostCrcPos & 7] = rbGet32(data);
 			rbHostCrc[rbHostCrcPos & 7] = rbGet32(data + 4);
@@ -249,8 +469,22 @@ static void rbTcpMessage(uint8_t type, uint8_t* data, uint32_t len) {
 			pthread_mutex_unlock(&rbLock);
 		}
 		break;
-	case 'D': /* 2P → 1P：ずれた */
-		if (rbRole == 0) atomic_store(&rbResyncWanted, true);
+	case 'I': /* 1P → 観戦：確定したボタン [最初のフレーム 4][数 2][人数 1][予備 1][ボタン（フレームごとに全員ぶん）] */
+		if (len >= 8 && rbMe < 0) {
+			uint32_t first = rbGet32(data);
+			uint32_t count = (uint32_t) (data[4] | (data[5] << 8));
+			int np = data[6];
+			if (np < 1 || np > RB_MAXP || len < 8 + count * (uint32_t) np * 2) break;
+			pthread_mutex_lock(&rbLock);
+			if (rbSpectFeed && first <= rbNext[0] && first + count > rbNext[0]) {
+				for (uint32_t f = rbNext[0]; f < first + count; ++f) {
+					const uint8_t* k = data + 8 + (f - first) * (uint32_t) np * 2;
+					for (int p = 0; p < np; ++p) rbIn[p][f & (RB_INPUTS - 1)] = (uint16_t) (k[p * 2] | (k[p * 2 + 1] << 8));
+				}
+				for (int p = 0; p < RB_MAXP; ++p) rbNext[p] = first + count;
+			}
+			pthread_mutex_unlock(&rbLock);
+		}
 		break;
 	default:
 		break;
@@ -261,24 +495,45 @@ static void rbTcpMessage(uint8_t type, uint8_t* data, uint32_t len) {
 static uint16_t rbTestKeys[4096];
 /* テスト用：届くのを遅らせる・なくす */
 static int rbTestLagMs = 0, rbTestDrop = 0;
-struct RbTestPkt { int64_t due; size_t n; uint8_t b[24 + RB_PACKET_MAX * 2]; };
+struct RbTestPkt { int64_t due; size_t n; NetAddr from; uint8_t b[RB_UDP_MAX]; };
 static struct RbTestPkt rbTestQ[512];
 static unsigned rbTestQh = 0, rbTestQt = 0;
-static void rbTestQueue(const uint8_t* b, size_t n) {
+static void rbTestQueue(const uint8_t* b, size_t n, const NetAddr* from) {
 	if (rbTestDrop > 0 && rand() % 100 < rbTestDrop) return;
 	if (rbTestQt - rbTestQh >= 512) return;
 	struct RbTestPkt* p = &rbTestQ[rbTestQt++ % 512];
 	p->due = nowNs() + (int64_t) rbTestLagMs * 1000000LL + (rand() % 3) * 1000000LL;
 	p->n = n;
+	p->from = *from;
 	memcpy(p->b, b, n);
 }
 static void rbTestDeliver(void) {
 	while (rbTestQh != rbTestQt && rbTestQ[rbTestQh % 512].due <= nowNs()) {
-		rbUdpReceived(rbTestQ[rbTestQh % 512].b, rbTestQ[rbTestQh % 512].n);
+		struct RbTestPkt* p = &rbTestQ[rbTestQh % 512];
+		if (rbRole == 0) rbHostUdpReceived(p->b, p->n, &p->from);
+		else rbGuestUdpReceived(p->b, p->n);
 		++rbTestQh;
 	}
 }
 #endif
+
+/* TCP の 1 つのメッセージを受け取る */
+static bool rbRecvMessage(int fd, uint8_t* type, uint8_t** buf, size_t* bufCap, uint32_t* outLen) {
+	uint8_t h[5];
+	if (!rbRecvAll(fd, h, 5)) return false;
+	uint32_t len = rbGet32(h + 1);
+	if (len > 64u * 1024 * 1024) return false;
+	if (len > *bufCap) {
+		uint8_t* nb = realloc(*buf, len);
+		if (!nb) return false;
+		*buf = nb;
+		*bufCap = len;
+	}
+	if (len && !rbRecvAll(fd, *buf, len)) return false;
+	*type = h[0];
+	*outLen = len;
+	return true;
+}
 
 static void* rbMain(void* arg) {
 	(void) arg;
@@ -289,56 +544,53 @@ static void* rbMain(void* arg) {
 		/* ---- つなぐ ---- */
 		if (rbRole == 0) {
 			if (rbListenFd < 0) {
-				int fd = socket(AF_INET, SOCK_STREAM, 0);
-				int one = 1;
-				setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-				struct sockaddr_in a;
-				memset(&a, 0, sizeof(a));
-				a.sin_family = AF_INET;
-				a.sin_addr.s_addr = htonl(INADDR_ANY);
-				a.sin_port = htons((uint16_t) rbPort);
-				int u = socket(AF_INET, SOCK_DGRAM, 0);
-				setsockopt(u, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-				if (bind(fd, (struct sockaddr*) &a, sizeof(a)) < 0 || listen(fd, 1) < 0 || bind(u, (struct sockaddr*) &a, sizeof(a)) < 0) {
+				NetAddr a;
+				int fd = netListenSocket(SOCK_STREAM, rbPort, &a, false);
+				int u = netListenSocket(SOCK_DGRAM, rbPort, &a, false);
+				if (fd < 0 || u < 0 || bind(fd, (struct sockaddr*) &a, netAddrLen(&a)) < 0 || listen(fd, RB_MAXC) < 0 || bind(u, (struct sockaddr*) &a, netAddrLen(&a)) < 0) {
 					LOGE("ロールバック通信：部屋を作れませんでした（ポート %d が使えません）", rbPort);
-					close(fd);
-					close(u);
+					if (fd >= 0) close(fd);
+					if (u >= 0) close(u);
 					usleep(1000000);
 					continue;
 				}
 				rbListenFd = fd;
 				rbUdpFd = u;
-				LOGI("ロールバック通信：部屋を作りました（ポート %d、TCP と UDP）。2P を待っています", rbPort);
+				LOGI("ロールバック通信：部屋を作りました（ポート %d、TCP と UDP、%d 人で遊ぶ）。入る人を待っています", rbPort, rbPlayers);
 			}
 		} else if (rbTcpFd < 0) {
-			struct sockaddr_in a;
+			NetAddr a;
 			if (!netResolve(rbAddr, rbPort, &a)) {
 				usleep(1000000);
 				continue;
 			}
-			int fd = socket(AF_INET, SOCK_STREAM, 0);
-			if (connect(fd, (struct sockaddr*) &a, sizeof(a)) != 0) {
-				close(fd);
+			int fd = socket(a.ss_family, SOCK_STREAM, 0);
+			if (fd < 0 || connect(fd, (struct sockaddr*) &a, netAddrLen(&a)) != 0) {
+				if (fd >= 0) close(fd);
 				usleep(1000000);
 				continue;
 			}
 			netSetNoDelay(fd);
 			if (rbUdpFd >= 0) close(rbUdpFd);
-			rbUdpFd = socket(AF_INET, SOCK_DGRAM, 0);
-			connect(rbUdpFd, (struct sockaddr*) &a, sizeof(a));
+			rbUdpFd = socket(a.ss_family, SOCK_DGRAM, 0);
+			connect(rbUdpFd, (struct sockaddr*) &a, netAddrLen(&a));
+			pthread_mutex_lock(&rbLock);
+			rbToken = 0;
+			pthread_mutex_unlock(&rbLock);
 			pthread_mutex_lock(&rbTcpSendLock);
 			rbTcpFd = fd;
 			pthread_mutex_unlock(&rbTcpSendLock);
-			uint8_t hello[8];
+			uint8_t hello[9];
 			rbPut32(hello, rbRomCrc());
-			rbPut32(hello + 4, 1); /* 版 */
-			rbTcpSend('R', hello, sizeof(hello), NULL, 0);
+			rbPut32(hello + 4, RB_VERSION);
+			hello[8] = rbRole == 2;
+			rbTcpSendTo(-1, 'R', hello, sizeof(hello), NULL, 0);
 			atomic_store(&rbDisconnected, false);
-			LOGI("ロールバック通信：部屋（%s）につながりました。ゲームの状態を待っています", rbAddr);
+			LOGI("ロールバック通信：部屋（%s）につながりました", rbAddr);
 		}
-		/* 2P：1P が UDP の住所を知るまで空の送信をする */
+		/* 入る人：1P が UDP の住所を知るまで空の送信をする */
 		if (rbRole == 1 && rbUdpFd >= 0 && !rbSynced && nowNs() - lastHello > 100000000LL) {
-			rbSendInputs(0, 1);
+			rbGuestSend();
 			lastHello = nowNs();
 		}
 
@@ -346,88 +598,88 @@ static void* rbMain(void* arg) {
 		rbTestDeliver();
 #endif
 		/* ---- 受け取る ---- */
-		struct pollfd pf[3];
-		int kinds[3];
+		struct pollfd pf[3 + RB_MAXC];
+		int kinds[3 + RB_MAXC];
 		int n = 0;
-		if (rbListenFd >= 0 && rbTcpFd < 0) { pf[n].fd = rbListenFd; pf[n].events = POLLIN; kinds[n++] = 0; }
-		if (rbTcpFd >= 0) { pf[n].fd = rbTcpFd; pf[n].events = POLLIN; kinds[n++] = 1; }
-		if (rbUdpFd >= 0) { pf[n].fd = rbUdpFd; pf[n].events = POLLIN; kinds[n++] = 2; }
+		if (rbListenFd >= 0) { pf[n].fd = rbListenFd; pf[n].events = POLLIN; kinds[n++] = -1; }
+		if (rbTcpFd >= 0) { pf[n].fd = rbTcpFd; pf[n].events = POLLIN; kinds[n++] = -2; }
+		if (rbUdpFd >= 0) { pf[n].fd = rbUdpFd; pf[n].events = POLLIN; kinds[n++] = -3; }
+		if (rbRole == 0) {
+			for (int i = 0; i < RB_MAXC; ++i) {
+				if (rbCli[i].fd >= 0) { pf[n].fd = rbCli[i].fd; pf[n].events = POLLIN; kinds[n++] = i; }
+			}
+		}
 		if (!n || poll(pf, (nfds_t) n, 1) <= 0) {
 			if (!n) usleep(20000);
 			continue;
 		}
 		for (int k = 0; k < n; ++k) {
 			if (!(pf[k].revents & (POLLIN | POLLHUP | POLLERR))) continue;
-			if (kinds[k] == 0) {
-				struct sockaddr_in from;
+			if (kinds[k] == -1) {
+				NetAddr from;
 				socklen_t fl = sizeof(from);
 				int fd = accept(rbListenFd, (struct sockaddr*) &from, &fl);
 				if (fd < 0) continue;
+				int slot = -1;
+				for (int i = 0; i < RB_MAXC; ++i) {
+					if (rbCli[i].fd < 0) { slot = i; break; }
+				}
+				if (slot < 0) {
+					LOGE("ロールバック通信：つながっている人が多すぎるため断りました");
+					close(fd);
+					continue;
+				}
 				netSetNoDelay(fd);
-				pthread_mutex_lock(&rbLock);
-				rbPeerUdpKnown = false;
-				rbPeerUdp = from; /* UDP のポートは最初の送信で分かる。IP だけ覚える */
-				pthread_mutex_unlock(&rbLock);
 				pthread_mutex_lock(&rbTcpSendLock);
-				rbTcpFd = fd;
+				pthread_mutex_lock(&rbLock);
+				memset(&rbCli[slot], 0, sizeof(rbCli[slot]));
+				rbCli[slot].fd = fd;
+				rbCli[slot].player = -1;
+				pthread_mutex_unlock(&rbLock);
 				pthread_mutex_unlock(&rbTcpSendLock);
-				atomic_store(&rbDisconnected, false);
-			} else if (kinds[k] == 1) {
-				uint8_t h[5];
-				if (!rbRecvAll(rbTcpFd, h, 5)) {
-					LOGI("ロールバック通信：相手との接続が切れました");
-					rbCloseTcp();
-					atomic_store(&rbPeerReady, false);
-					atomic_store(&rbDisconnected, true);
-					continue;
-				}
-				uint32_t len = rbGet32(h + 1);
-				if (len > 64u * 1024 * 1024) {
+				atomic_fetch_add(&rbConnected, 1);
+			} else if (kinds[k] == -2) {
+				uint8_t type;
+				uint32_t len;
+				if (!rbRecvMessage(rbTcpFd, &type, &buf, &bufCap, &len)) {
+					LOGI("ロールバック通信：部屋との接続が切れました");
 					rbCloseTcp();
 					atomic_store(&rbDisconnected, true);
 					continue;
 				}
-				if (len > bufCap) {
-					uint8_t* nb = realloc(buf, len);
-					if (!nb) { rbCloseTcp(); continue; }
-					buf = nb;
-					bufCap = len;
-				}
-				if (len && !rbRecvAll(rbTcpFd, buf, len)) {
-					rbCloseTcp();
-					atomic_store(&rbPeerReady, false);
-					atomic_store(&rbDisconnected, true);
-					continue;
-				}
-				rbTcpMessage(h[0], buf, len);
-			} else {
-				uint8_t b[24 + RB_PACKET_MAX * 2];
-				struct sockaddr_in from;
+				rbGuestTcpMessage(type, buf, len);
+			} else if (kinds[k] == -3) {
+				uint8_t b[RB_UDP_MAX];
+				NetAddr from;
 				socklen_t fl = sizeof(from);
 				ssize_t r = recvfrom(rbUdpFd, b, sizeof(b), 0, (struct sockaddr*) &from, &fl);
 				if (r <= 0) continue;
-				if (rbRole == 0) {
-					pthread_mutex_lock(&rbLock);
-					bool ok = rbTcpFd >= 0 && from.sin_addr.s_addr == rbPeerUdp.sin_addr.s_addr;
-					if (ok && (!rbPeerUdpKnown || rbPeerUdp.sin_port != from.sin_port)) {
-						rbPeerUdp = from;
-						rbPeerUdpKnown = true;
-					}
-					pthread_mutex_unlock(&rbLock);
-					if (!ok) continue;
-				}
 #ifdef MGBA_TEST_HOST
 				if (rbTestLagMs > 0 || rbTestDrop > 0) {
-					rbTestQueue(b, (size_t) r);
+					rbTestQueue(b, (size_t) r, &from);
 					continue;
 				}
 #endif
-				rbUdpReceived(b, (size_t) r);
+				if (rbRole == 0) rbHostUdpReceived(b, (size_t) r, &from);
+				else rbGuestUdpReceived(b, (size_t) r);
+			} else {
+				int ci = kinds[k];
+				if (rbCli[ci].fd < 0) continue;
+				uint8_t type;
+				uint32_t len;
+				if (!rbRecvMessage(rbCli[ci].fd, &type, &buf, &bufCap, &len)) {
+					rbDropClient(ci, "接続が切れた");
+					continue;
+				}
+				rbHostTcpMessage(ci, type, buf, len);
 			}
 		}
 	}
 	free(buf);
 	rbCloseTcp();
+	for (int i = 0; i < RB_MAXC; ++i) {
+		if (rbCli[i].fd >= 0) rbDropClient(i, "終わり");
+	}
 	if (rbListenFd >= 0) { close(rbListenFd); rbListenFd = -1; }
 	if (rbUdpFd >= 0) { close(rbUdpFd); rbUdpFd = -1; }
 	return NULL;
@@ -463,24 +715,25 @@ static bool rbHaveState(uint32_t f) {
 	return rbStateSize && rbStateFrame[f % RB_RING] == f;
 }
 
-static uint16_t rbCombine(uint16_t local, uint16_t remote) {
-	uint16_t host = rbRole == 0 ? local : remote;
-	uint16_t guest = rbRole == 0 ? remote : local;
-	return (uint16_t) ((host & rbHostMask) | (guest & rbGuestMask));
+static uint16_t rbCombine(const uint16_t* in) {
+	uint16_t k = 0;
+	for (int p = 0; p < rbNumP; ++p) k |= (uint16_t) (in[p] & rbMask[p]);
+	return k;
 }
 
-/* 同期の始まり：両方が同じフレーム番号・同じ入力の記録から始める */
+/* 同期の始まり：全員が同じフレーム番号・同じ入力の記録から始める */
 static void rbBegin(uint32_t frame) {
 	rbFrame = frame;
 	rbConfirmed = frame;
 	rbLastCrcFrame = frame;
-	memset(rbLocal, 0, sizeof(rbLocal));
-	rbLocalNext = frame + (uint32_t) rbDelay;
-	memset(rbUsedRemote, 0, sizeof(rbUsedRemote));
+	memset(rbUsed, 0, sizeof(rbUsed));
 	for (int i = 0; i < RB_RING; ++i) rbStateFrame[i] = 0xFFFFFFFFu;
 	pthread_mutex_lock(&rbLock);
-	memset(rbRemote, 0, sizeof(rbRemote));
-	rbRemoteNext = frame + (uint32_t) rbDelay; /* はじめの「遅れ」の分は、どちらもボタンなし */
+	if (rbMe >= 0) {
+		/* はじめの「遅れ」の分は、全員ボタンなし（観戦は 1P から全部もらうので、ここでは消さない） */
+		memset(rbIn, 0, sizeof(rbIn));
+		for (int p = 0; p < RB_MAXP; ++p) rbNext[p] = frame + (uint32_t) rbDelay;
+	}
 	rbPeerAck = frame;
 	rbHostCrcPos = 0;
 	atomic_store(&rbAcceptInputs, true);
@@ -488,79 +741,182 @@ static void rbBegin(uint32_t frame) {
 	rbSynced = true;
 }
 
-/* 1P：今の状態（セーブデータ・時計を含む）を送って始める */
+/* 1P：状態の前につける [フレーム 4][時計 8][名前つき 1][遅れ 1][人数 1][予備 1][受け持ち 2 × 4] */
+static void rbStateHeader(uint8_t* h, uint32_t frame, int64_t rtc, bool named) {
+	memset(h, 0, 24);
+	rbPut32(h, frame);
+	rbPut32(h + 4, (uint32_t) rtc);
+	rbPut32(h + 8, (uint32_t) ((uint64_t) rtc >> 32));
+	h[12] = named;
+	h[13] = (uint8_t) rbDelay;
+	h[14] = (uint8_t) rbNumP;
+	for (int p = 0; p < RB_MAXP; ++p) {
+		h[16 + p * 2] = (uint8_t) rbMask[p];
+		h[17 + p * 2] = (uint8_t) (rbMask[p] >> 8);
+	}
+}
+
+/* 今の状態を、セーブデータと時計を含めて取り出す */
+static void* rbNamedState(size_t* size) {
+	struct VFile* vf = VFileMemChunk(NULL, 0);
+	if (!vf) return NULL;
+	if (!mCoreSaveStateNamed(core, vf, SAVESTATE_SAVEDATA | SAVESTATE_RTC)) {
+		vf->close(vf);
+		return NULL;
+	}
+	*size = (size_t) vf->size(vf);
+	void* data = malloc(*size ? *size : 1);
+	vf->seek(vf, 0, SEEK_SET);
+	if (data) vf->read(vf, data, *size);
+	vf->close(vf);
+	return data;
+}
+
+/* 1P：全員がそろったので、今の状態を送って始める */
 static void rbHostSendInitial(void) {
-	/* 時計は「ゲームの中の時間で進む」にそろえる（両方で同じになるように） */
+	/* 時計は「ゲームの中の時間で進む」にそろえる（全員で同じになるように） */
 	int64_t epochMs = (int64_t) time(NULL) * 1000LL;
 	uint64_t frames = core->frameCounter(core);
 	epochMs -= (int64_t) (frames * (uint64_t) core->frameCycles(core) * 1000ULL / (uint64_t) core->frequency(core));
 	core->rtc.override = RTC_FAKE_EPOCH;
 	core->rtc.value = epochMs;
-	struct VFile* vf = VFileMemChunk(NULL, 0);
-	if (!vf) return;
-	if (!mCoreSaveStateNamed(core, vf, SAVESTATE_SAVEDATA | SAVESTATE_RTC)) {
-		vf->close(vf);
-		return;
-	}
-	size_t size = (size_t) vf->size(vf);
-	void* data = malloc(size ? size : 1);
-	vf->seek(vf, 0, SEEK_SET);
-	vf->read(vf, data, size);
-	vf->close(vf);
-	uint8_t h[20] = { 0 };
-	rbPut32(h, 0);
-	rbPut32(h + 4, (uint32_t) epochMs);
-	rbPut32(h + 8, (uint32_t) ((uint64_t) epochMs >> 32));
-	h[12] = 1;
-	h[13] = (uint8_t) rbDelay;
-	h[14] = (uint8_t) rbHostMask;
-	h[15] = (uint8_t) (rbHostMask >> 8);
-	h[16] = (uint8_t) rbGuestMask;
-	h[17] = (uint8_t) (rbGuestMask >> 8);
-	/* 送った瞬間の状態から始める（読み直して、2P と完全に同じにする。セーブデータには触れない） */
+	rbNumP = rbPlayers;
+	size_t size = 0;
+	void* data = rbNamedState(&size);
+	if (!data) return;
+	uint8_t h[24];
+	rbStateHeader(h, 0, epochMs, true);
+	/* 送った瞬間の状態から始める（読み直して、全員と完全に同じにする。セーブデータには触れない） */
 	if (rbEnsureStates() && core->saveState(core, rbStates[0])) {
 		core->loadState(core, rbStates[0]);
 	}
-	bool ok = rbTcpSend('S', h, sizeof(h), data, size);
+	memset(rbGone, 0, sizeof(rbGone));
+	/* 先に「始めた」にしておく（このあと入る人は観戦になる） */
+	atomic_store(&rbHostStarted, true);
+	int sent = 0;
+	for (int i = 0; i < RB_MAXC; ++i) {
+		pthread_mutex_lock(&rbLock);
+		bool go = rbCli[i].fd >= 0 && rbCli[i].ready && !rbCli[i].started;
+		pthread_mutex_unlock(&rbLock);
+		if (!go) continue;
+		if (rbTcpSendTo(i, 'S', h, sizeof(h), data, size)) {
+			pthread_mutex_lock(&rbLock);
+			rbCli[i].started = true;
+			memset(rbCli[i].ack, 0, sizeof(rbCli[i].ack));
+			rbCli[i].specNext = 0;
+			pthread_mutex_unlock(&rbLock);
+			++sent;
+		}
+	}
 	free(data);
-	if (ok) {
+	if (sent) {
 		rbBegin(0);
-		LOGI("ロールバック通信：始めました（入力の遅れ %d フレーム）", rbDelay);
+		LOGI("ロールバック通信：%d 人で始めました（入力の遅れ %d フレーム）", rbNumP, rbDelay);
+	} else {
+		atomic_store(&rbHostStarted, false);
 	}
 }
 
-/* 1P：ずれたと言われたので、確定している状態を送り直す */
+/* 1P：途中から観戦する人に、確定している状態を送る */
+static void rbHostSendSpectatorStart(int ci) {
+	uint32_t c = rbConfirmed;
+	void* data = NULL;
+	size_t size = 0;
+	if (c == rbFrame) {
+		data = rbNamedState(&size);
+	} else if (rbHaveState(c)) {
+		/* 確定したところに一度戻って取り出し、今の状態に戻す */
+		void* now = malloc(rbStateSize);
+		if (!now || !core->saveState(core, now)) {
+			free(now);
+			return;
+		}
+		core->loadState(core, rbStates[c % RB_RING]);
+		data = rbNamedState(&size);
+		core->loadState(core, now);
+		free(now);
+	}
+	if (!data) return;
+	uint8_t h[24];
+	rbStateHeader(h, c, core->rtc.value, true);
+	if (rbTcpSendTo(ci, 'S', h, sizeof(h), data, size)) {
+		pthread_mutex_lock(&rbLock);
+		rbCli[ci].started = true;
+		rbCli[ci].specNext = c;
+		pthread_mutex_unlock(&rbLock);
+		LOGI("ロールバック通信：観戦の人に、フレーム %u から見せます", c);
+	}
+	free(data);
+}
+
+/* 1P：観戦の人に、確定したボタンを送る */
+static void rbHostFeedSpectators(void) {
+	for (int i = 0; i < RB_MAXC; ++i) {
+		pthread_mutex_lock(&rbLock);
+		struct RbClient* c = &rbCli[i];
+		bool spect = c->fd >= 0 && c->ready && c->player < 0;
+		bool started = c->started;
+		uint32_t from = c->specNext;
+		pthread_mutex_unlock(&rbLock);
+		if (!spect) continue;
+		if (!started) {
+			rbHostSendSpectatorStart(i);
+			continue;
+		}
+		if (rbConfirmed <= from) continue;
+		uint32_t count = rbConfirmed - from;
+		if (count > RB_INPUTS / 2) count = RB_INPUTS / 2; /* 遅れすぎた分は次の回に */
+		uint8_t m[8 + RB_INPUTS / 2 * RB_MAXP * 2];
+		rbPut32(m, from);
+		m[4] = (uint8_t) count;
+		m[5] = (uint8_t) (count >> 8);
+		m[6] = (uint8_t) rbNumP;
+		m[7] = 0;
+		pthread_mutex_lock(&rbLock);
+		for (uint32_t f = 0; f < count; ++f) {
+			for (int p = 0; p < rbNumP; ++p) {
+				uint16_t k = rbIn[p][(from + f) & (RB_INPUTS - 1)];
+				m[8 + (f * (uint32_t) rbNumP + (uint32_t) p) * 2] = (uint8_t) k;
+				m[9 + (f * (uint32_t) rbNumP + (uint32_t) p) * 2] = (uint8_t) (k >> 8);
+			}
+		}
+		pthread_mutex_unlock(&rbLock);
+		if (rbTcpSendTo(i, 'I', m, 8 + count * (uint32_t) rbNumP * 2, NULL, 0)) {
+			pthread_mutex_lock(&rbLock);
+			rbCli[i].specNext = from + count;
+			pthread_mutex_unlock(&rbLock);
+		}
+	}
+}
+
+/* 1P：ずれたと言われた人に、確定している状態を送り直す */
 static void rbHostResync(void) {
 	uint32_t c = rbConfirmed;
-	if (!rbHaveState(c)) {
-		/* 確定した状態がもう残っていない：今の状態を確定させてから送る（次のフレームで） */
-		return;
+	if (!rbHaveState(c)) return; /* 確定した状態がもう残っていない：次のフレームで */
+	for (int i = 0; i < RB_MAXC; ++i) {
+		pthread_mutex_lock(&rbLock);
+		bool want = rbCli[i].fd >= 0 && rbCli[i].started && rbCli[i].wantResync;
+		rbCli[i].wantResync = false;
+		pthread_mutex_unlock(&rbLock);
+		if (!want) continue;
+		uint8_t h[24];
+		rbStateHeader(h, c, core->rtc.value, false);
+		rbTcpSendTo(i, 'S', h, sizeof(h), rbStates[c % RB_RING], rbStateSize);
+		LOGI("ロールバック通信：ずれた人に、フレーム %u の状態を送り直しました", c);
 	}
-	atomic_store(&rbResyncWanted, false);
-	uint8_t h[20] = { 0 };
-	rbPut32(h, c);
-	rbPut32(h + 4, (uint32_t) core->rtc.value);
-	rbPut32(h + 8, (uint32_t) ((uint64_t) core->rtc.value >> 32));
-	h[12] = 0;
-	h[13] = (uint8_t) rbDelay;
-	h[14] = (uint8_t) rbHostMask;
-	h[15] = (uint8_t) (rbHostMask >> 8);
-	h[16] = (uint8_t) rbGuestMask;
-	h[17] = (uint8_t) (rbGuestMask >> 8);
-	rbTcpSend('S', h, sizeof(h), rbStates[c % RB_RING], rbStateSize);
-	LOGI("ロールバック通信：2P とずれたので、フレーム %u の状態を送り直しました", c);
 }
 
 /* 1 フレームぶん動かす（巻き戻しのやり直し中は音を捨てる） */
-static void rbStep(uint32_t f, uint16_t remote, bool resim) {
+static void rbStep(uint32_t f, const uint16_t* in, bool resim) {
 	rbSaveAt(f);
 #ifdef MGBA_TEST_HOST
-	if (getenv("RBDUMP") && (f == 0 || f == 1 || f == 30)) { char n[64]; snprintf(n, sizeof n, "/tmp/rbs_%d_%u.bin", rbRole, f); FILE* fp = fopen(n, "wb"); fwrite(rbStates[f % RB_RING], 1, rbStateSize, fp); fclose(fp); }
+	if (getenv("RBDUMP") && (f == 0 || f == 1 || f == 30 || f == 60 || f == 90 || f == 120)) { char n[64]; snprintf(n, sizeof n, "/tmp/rbs_%d_%u.bin", rbMe, f); FILE* fp = fopen(n, "wb"); fwrite(rbStates[f % RB_RING], 1, rbStateSize, fp); fclose(fp); }
 #endif
-	rbUsedRemote[f & (RB_INPUTS - 1)] = remote;
-	core->setKeys(core, rbCombine(rbLocal[f & (RB_INPUTS - 1)], remote));
+	for (int p = 0; p < RB_MAXP; ++p) rbUsed[p][f & (RB_INPUTS - 1)] = in[p];
+	uint16_t k = rbCombine(in);
+	core->setKeys(core, k);
 #ifdef MGBA_TEST_HOST
-	if (f < 4096) rbTestKeys[f] = rbCombine(rbLocal[f & (RB_INPUTS - 1)], remote) | 0x8000;
+	if (f < 4096) rbTestKeys[f] = k | 0x8000;
 #endif
 	core->runFrame(core);
 	if (resim) {
@@ -568,13 +924,23 @@ static void rbStep(uint32_t f, uint16_t remote, bool resim) {
 	}
 }
 
-/* やり直す：from から rbFrame の手前まで、今わかっている相手のボタンで計算し直す */
-static void rbResimulate(uint32_t from, const uint16_t* remote, uint32_t remoteNext, uint16_t predicted) {
+/* フレーム f で使うボタン：分かっていればそれ、分からなければ最後に届いたものと同じと予想 */
+static void rbInputsFor(uint32_t f, uint16_t in[RB_MAXP], uint16_t (*all)[RB_INPUTS], const uint32_t* next) {
+	for (int p = 0; p < RB_MAXP; ++p) {
+		if (p >= rbNumP) in[p] = 0;
+		else if (f < next[p]) in[p] = all[p][f & (RB_INPUTS - 1)];
+		else in[p] = next[p] ? all[p][(next[p] - 1) & (RB_INPUTS - 1)] : 0;
+	}
+}
+
+/* やり直す：from から rbFrame の手前まで、今わかっているボタンで計算し直す */
+static void rbResimulate(uint32_t from, uint16_t (*all)[RB_INPUTS], const uint32_t* next) {
 	if (!rbHaveState(from)) return;
 	core->loadState(core, rbStates[from % RB_RING]);
 	for (uint32_t f = from; f < rbFrame; ++f) {
-		uint16_t r = f < remoteNext ? remote[f & (RB_INPUTS - 1)] : predicted;
-		rbStep(f, r, true);
+		uint16_t in[RB_MAXP];
+		rbInputsFor(f, in, all, next);
+		rbStep(f, in, true);
 	}
 	uint32_t n = rbFrame - from;
 	atomic_fetch_add(&rbRollbacks, 1);
@@ -586,7 +952,16 @@ static uint32_t rbStateCrc(uint32_t f) {
 	return (uint32_t) crc32(0L, rbStates[f % RB_RING], (uInt) rbStateSize);
 }
 
-/* 2P：届いた状態を使う（はじめ・合わせ直し） */
+static uint16_t rbCopyIn[RB_MAXP][RB_INPUTS];
+static uint32_t rbCopyNext[RB_MAXP];
+static void rbSnapshotInputs(void) {
+	pthread_mutex_lock(&rbLock);
+	memcpy(rbCopyIn, rbIn, sizeof(rbCopyIn));
+	memcpy(rbCopyNext, rbNext, sizeof(rbCopyNext));
+	pthread_mutex_unlock(&rbLock);
+}
+
+/* 入る人・観戦：届いた状態を使う（はじめ・合わせ直し） */
 static bool rbGuestApplyIncoming(void) {
 	pthread_mutex_lock(&rbLock);
 	void* data = rbIncoming;
@@ -601,30 +976,41 @@ static bool rbGuestApplyIncoming(void) {
 	core->rtc.override = RTC_FAKE_EPOCH;
 	core->rtc.value = rtc;
 	if (named) {
-		/* セーブデータはメモリーの中だけで使う（2P のセーブファイルは書き換えない） */
+		/* セーブデータはメモリーの中だけで使う（自分のセーブファイルは書き換えない） */
 		struct VFile* vf = VFileMemChunk(data, size);
 		ok = vf && mCoreLoadStateNamed(core, vf, SAVESTATE_RTC);
 		if (vf) vf->close(vf);
-		if (ok) {
+		if (ok && rbEnsureStates()) {
 			rbBegin(frame);
-			LOGI("ロールバック通信：始めました（入力の遅れ %d フレーム）", rbDelay);
+			if (rbMe >= 0) LOGI("ロールバック通信：%d 人で始めました（入力の遅れ %d フレーム）", rbNumP, rbDelay);
+			else LOGI("ロールバック通信：観戦を始めました（フレーム %u から）", frame);
 		}
 	} else {
 		/* 合わせ直し：その時点に戻って、手元のボタンの記録で今まで計算し直す */
-		ok = size == rbStateSize && core->loadState(core, data);
-		if (ok && rbSynced && frame <= rbFrame && rbFrame - frame < RB_INPUTS / 2) {
+		pthread_mutex_lock(&rbLock);
+		uint32_t have = rbNext[0];
+		pthread_mutex_unlock(&rbLock);
+		if (rbMe < 0) {
+			/* 観戦：その時点から、届いているボタンで追いつく */
+			ok = rbSynced && size == rbStateSize && frame <= have && have - frame < RB_INPUTS / 2 && core->loadState(core, data);
+			if (ok) {
+				rbFrame = frame;
+				rbConfirmed = frame;
+				LOGI("ロールバック通信：1P の状態に合わせ直しました（フレーム %u）", frame);
+			}
+			free(data);
+			return ok;
+		}
+		ok = rbSynced && size == rbStateSize && frame <= rbFrame && rbFrame - frame < RB_INPUTS / 2 && core->loadState(core, data);
+		if (ok) {
 			uint32_t now = rbFrame;
 			rbFrame = frame;
 			rbConfirmed = frame;
-			static uint16_t rem[RB_INPUTS];
-			pthread_mutex_lock(&rbLock);
-			uint32_t rn = rbRemoteNext;
-			memcpy(rem, rbRemote, sizeof(rem));
-			pthread_mutex_unlock(&rbLock);
-			uint16_t pred = rn ? rem[(rn - 1) & (RB_INPUTS - 1)] : 0;
+			rbSnapshotInputs();
 			while (rbFrame < now) {
-				uint32_t f = rbFrame;
-				rbStep(f, f < rn ? rem[f & (RB_INPUTS - 1)] : pred, true);
+				uint16_t in[RB_MAXP];
+				rbInputsFor(rbFrame, in, rbCopyIn, rbCopyNext);
+				rbStep(rbFrame, in, true);
 				++rbFrame;
 			}
 			LOGI("ロールバック通信：1P の状態に合わせ直しました（フレーム %u）", frame);
@@ -637,16 +1023,22 @@ static bool rbGuestApplyIncoming(void) {
 /* ずれていないか CRC で確かめる */
 static void rbCheckDesync(void) {
 	uint32_t c = rbConfirmed;
+	if (c && !rbHaveState(c)) --c; /* 観戦：今のフレームの状態はまだ作っていない */
 	if (c < rbLastCrcFrame + 60 || !rbHaveState(c)) return;
 	if (rbRole == 0) {
 		uint8_t m[8];
 		rbPut32(m, c);
 		rbPut32(m + 4, rbStateCrc(c));
-		rbTcpSend('C', m, sizeof(m), NULL, 0);
+		for (int i = 0; i < RB_MAXC; ++i) {
+			pthread_mutex_lock(&rbLock);
+			bool go = rbCli[i].fd >= 0 && rbCli[i].started;
+			pthread_mutex_unlock(&rbLock);
+			if (go) rbTcpSendTo(i, 'C', m, sizeof(m), NULL, 0);
+		}
 		rbLastCrcFrame = c;
 		return;
 	}
-	/* 2P：1P から届いた CRC のうち、手元に確定した状態があるものと比べる */
+	/* 入る人・観戦：1P から届いた CRC のうち、手元に確定した状態があるものと比べる */
 	pthread_mutex_lock(&rbLock);
 	uint32_t frames[8], crcs[8];
 	unsigned n = rbHostCrcPos < 8 ? rbHostCrcPos : 8;
@@ -662,7 +1054,7 @@ static void rbCheckDesync(void) {
 		if (rbStateCrc(f) != crcs[i]) {
 			atomic_fetch_add(&rbDesyncs, 1);
 			LOGI("ロールバック通信：1P とずれました（フレーム %u）。合わせ直します", f);
-			rbTcpSend('D', NULL, 0, NULL, 0);
+			rbTcpSendTo(-1, 'D', NULL, 0, NULL, 0);
 		}
 		break;
 	}
@@ -674,26 +1066,77 @@ static void rbStallFill(void) {
 	ringPush(silence, (unsigned) (SAMPLE_RATE / 60));
 }
 
+/* 観戦：確定したボタンで動かす（遅れていたら少し速く進めて追いつく） */
+static bool rbSpectatorFrame(void) {
+	pthread_mutex_lock(&rbLock);
+	uint32_t avail = rbNext[0];
+	pthread_mutex_unlock(&rbLock);
+	if (rbFrame >= avail) {
+		atomic_fetch_add(&rbStalls, 1);
+		rbStallFill();
+		return false;
+	}
+	uint32_t behind = avail - rbFrame;
+	int extra = behind > 30 ? 4 : behind > 6 ? 1 : 0;
+	rbSnapshotInputs();
+	for (int i = 0; i <= extra && rbFrame < avail; ++i) {
+		uint16_t in[RB_MAXP];
+		rbInputsFor(rbFrame, in, rbCopyIn, rbCopyNext);
+		rbStep(rbFrame, in, i < extra); /* 最後の 1 フレームだけ音を出す */
+		++rbFrame;
+	}
+	rbConfirmed = rbFrame;
+	rbCheckDesync();
+	return true;
+}
+
+/* 1P：まだ同期していない人・抜けた人を確かめる */
+static int rbHostCountPlaying(void) {
+	int n = 0;
+	pthread_mutex_lock(&rbLock);
+	for (int i = 0; i < RB_MAXC; ++i) {
+		if (rbCli[i].fd >= 0 && rbCli[i].started) ++n;
+	}
+	pthread_mutex_unlock(&rbLock);
+	return n;
+}
+
+static int rbHostCountReadyPlayers(void) {
+	int n = 0;
+	pthread_mutex_lock(&rbLock);
+	for (int i = 0; i < RB_MAXC; ++i) {
+		if (rbCli[i].fd >= 0 && rbCli[i].ready && rbCli[i].player > 0) ++n;
+	}
+	pthread_mutex_unlock(&rbLock);
+	return n;
+}
+
 /* 1 フレーム（runOneFrame から呼ばれる）。動かさなかったら false */
 static bool rbRunFrame(unsigned localKeys) {
-	if (atomic_load(&rbDisconnected) && rbSynced) {
+	if (rbRole != 0 && atomic_load(&rbDisconnected) && rbSynced) {
 		rbSynced = false;
 		atomic_store(&rbAcceptInputs, false);
 		LOGI("ロールバック通信：ひとりで続けます");
 	}
-	if (rbRole == 1) {
+	if (rbRole == 0 && rbSynced && rbHostCountPlaying() == 0) {
+		rbSynced = false;
+		atomic_store(&rbAcceptInputs, false);
+		atomic_store(&rbHostStarted, false);
+		LOGI("ロールバック通信：誰もいなくなったので、ひとりで続けます");
+	}
+	if (rbRole != 0) {
 		if (rbGuestApplyIncoming() && !rbSynced) {
 			return false;
 		}
 		if (!rbSynced) {
 			return false; /* 1P の状態が届くまで止まっている */
 		}
+		if (rbMe < 0) {
+			return rbSpectatorFrame();
+		}
 	} else if (!rbSynced) {
-		if (atomic_load(&rbPeerReady)) {
-			atomic_store(&rbPeerReady, false);
-			if (rbEnsureStates()) {
-				rbHostSendInitial();
-			}
+		if (rbHostCountReadyPlayers() >= rbPlayers - 1 && rbEnsureStates()) {
+			rbHostSendInitial();
 		}
 		if (!rbSynced) {
 			core->setKeys(core, (uint16_t) localKeys);
@@ -702,72 +1145,97 @@ static bool rbRunFrame(unsigned localKeys) {
 		}
 	}
 	if (!rbEnsureStates()) return false;
-	if (rbRole == 0 && atomic_load(&rbResyncWanted)) {
+	if (rbRole == 0) {
 		rbHostResync();
 	}
 
 	uint32_t F = rbFrame;
 	/* 1. 自分のボタンを「遅れ」の先のフレームに記録して送る */
 	uint32_t target = F + (uint32_t) rbDelay;
-	if (target >= rbLocalNext) {
-		/* 一度送ったボタンは変えない（待っていて同じフレームをもう一度通るときのため） */
-		rbLocal[target & (RB_INPUTS - 1)] = (uint16_t) localKeys;
-		rbLocalNext = target + 1;
-	}
 	pthread_mutex_lock(&rbLock);
-	uint32_t acked = rbPeerAck;
+	if (target >= rbNext[rbMe]) {
+		/* 一度送ったボタンは変えない（待っていて同じフレームをもう一度通るときのため） */
+		rbIn[rbMe][target & (RB_INPUTS - 1)] = (uint16_t) localKeys;
+		rbNext[rbMe] = target + 1;
+	}
+	if (rbRole == 0) {
+		/* 抜けた人の分は「何も押していない」を 1P が決めて配る */
+		for (int p = 1; p < rbNumP; ++p) {
+			if (!rbGone[p]) continue;
+			while (rbNext[p] <= target) {
+				rbIn[p][rbNext[p] & (RB_INPUTS - 1)] = 0;
+				++rbNext[p];
+			}
+		}
+	}
 	pthread_mutex_unlock(&rbLock);
-	uint32_t first = target + 1 >= RB_PACKET_MAX ? target + 1 - RB_PACKET_MAX : 0;
-	if (acked > first) first = acked;
-	rbSendInputs(target, first);
+	if (rbRole == 0) rbHostSendAll(-1);
+	else rbGuestSend();
 
-	/* 2. 相手より進みすぎたら待つ */
+	/* 2. ほかの人より進みすぎたら待つ */
 	int64_t waitUntil = nowNs() + 12000000LL;
-	uint32_t rn;
+	uint32_t minNext;
 	for (;;) {
+		minNext = 0xFFFFFFFFu;
 		pthread_mutex_lock(&rbLock);
-		rn = rbRemoteNext;
+		for (int p = 0; p < rbNumP; ++p) {
+			if (p != rbMe && rbNext[p] < minNext) minNext = rbNext[p];
+		}
 		pthread_mutex_unlock(&rbLock);
-		if (F < rn + (uint32_t) rbMaxRollback || !atomic_load(&running) || atomic_load(&paused) || nowNs() > waitUntil) break;
+		if (minNext == 0xFFFFFFFFu) minNext = F + 1;
+		if (F < minNext + (uint32_t) rbMaxRollback || !atomic_load(&running) || atomic_load(&paused) || nowNs() > waitUntil) break;
 		struct timespec ts = { 0, 500000 };
 		nanosleep(&ts, NULL);
 	}
-	if (F >= rn + (uint32_t) rbMaxRollback) {
+	if (F >= minNext + (uint32_t) rbMaxRollback) {
 		atomic_fetch_add(&rbStalls, 1);
 		++rbStallCount;
 		rbStallFill();
 		return false;
 	}
-	/* 少しだけ相手より先に進んでいるなら、ときどき 1 フレーム待って足並みをそろえる */
+	/* 少しだけ先に進んでいるなら、ときどき 1 フレーム待って足並みをそろえる */
 	int pingFrames = atomic_load(&rbPingUs) / 16742;
-	if (rn + 2 + (uint32_t) (pingFrames / 2) + (uint32_t) rbDelay < F && (rbPaceToggle++ & 3) == 0) {
+	if (minNext + 2 + (uint32_t) (pingFrames / 2) + (uint32_t) rbDelay < F && (rbPaceToggle++ & 3) == 0) {
 		atomic_fetch_add(&rbStalls, 1);
 		rbStallFill();
 		return false;
 	}
 
 #ifdef MGBA_TEST_HOST
-	if (getenv("RBDEBUG") && F % 30 == 0) printf("[%d] F=%u rn=%u ping=%d stalls=%u\n", rbRole, F, rn, atomic_load(&rbPingUs), atomic_load(&rbStalls));
+	if (getenv("RBDEBUG") && F % 30 == 0) printf("[%d] F=%u min=%u ping=%d stalls=%u\n", rbMe, F, minNext, atomic_load(&rbPingUs), atomic_load(&rbStalls));
 #endif
 	/* 3. 予想が外れていたら巻き戻す */
-	pthread_mutex_lock(&rbLock);
-	rn = rbRemoteNext;
-	uint16_t remoteCopy[RB_INPUTS];
-	memcpy(remoteCopy, rbRemote, sizeof(remoteCopy));
-	pthread_mutex_unlock(&rbLock);
-	uint32_t known = rn < F ? rn : F;
-	for (uint32_t f = rbConfirmed; f < known; ++f) {
-		if (rbUsedRemote[f & (RB_INPUTS - 1)] != remoteCopy[f & (RB_INPUTS - 1)]) {
-			uint16_t pred = rn ? remoteCopy[(rn - 1) & (RB_INPUTS - 1)] : 0;
-			rbResimulate(f, remoteCopy, rn, pred);
+	rbSnapshotInputs();
+	minNext = 0xFFFFFFFFu;
+	uint32_t maxNext = 0;
+	for (int p = 0; p < rbNumP; ++p) {
+		if (p == rbMe) continue;
+		if (rbCopyNext[p] < minNext) minNext = rbCopyNext[p];
+		if (rbCopyNext[p] > maxNext) maxNext = rbCopyNext[p];
+	}
+	if (minNext == 0xFFFFFFFFu) minNext = maxNext = F;
+	uint32_t upto = maxNext < F ? maxNext : F;
+	for (uint32_t f = rbConfirmed; f < upto; ++f) {
+		bool wrong = false;
+		for (int p = 0; p < rbNumP && !wrong; ++p) {
+			if (p == rbMe || f >= rbCopyNext[p]) continue;
+			if (rbUsed[p][f & (RB_INPUTS - 1)] != rbCopyIn[p][f & (RB_INPUTS - 1)]) wrong = true;
+		}
+		if (wrong) {
+			rbResimulate(f, rbCopyIn, rbCopyNext);
 			break;
 		}
 	}
+	uint32_t known = minNext < F ? minNext : F;
 	if (known > rbConfirmed) rbConfirmed = known;
 
-	/* 4. このフレームを動かす（相手のボタンが未着なら、最後に届いたものと同じと予想） */
-	uint16_t remote = F < rn ? remoteCopy[F & (RB_INPUTS - 1)] : (rn ? remoteCopy[(rn - 1) & (RB_INPUTS - 1)] : 0);
-	rbStep(F, remote, false);
+	/* 1P：観戦の人に確定した分を送る */
+	if (rbRole == 0) rbHostFeedSpectators();
+
+	/* 4. このフレームを動かす（未着のボタンは、最後に届いたものと同じと予想） */
+	uint16_t in[RB_MAXP];
+	rbInputsFor(F, in, rbCopyIn, rbCopyNext);
+	rbStep(F, in, false);
 	rbFrame = F + 1;
 
 	/* 5. ときどきずれを確かめる */
@@ -783,11 +1251,22 @@ static bool rbStart(int role, const char* addr, int port) {
 	if (rbDelay > 8) rbDelay = 8;
 	if (rbMaxRollback < 1) rbMaxRollback = 1;
 	if (rbMaxRollback > RB_RING - 4) rbMaxRollback = RB_RING - 4;
+	if (rbPlayers < 2) rbPlayers = 2;
+	if (rbPlayers > RB_MAXP) rbPlayers = RB_MAXP;
+	rbNumP = rbPlayers;
+	rbMe = role == 0 ? 0 : role == 1 ? 1 : -1;
+	rbToken = 0;
 	rbSynced = false;
-	rbPeerUdpKnown = false;
-	atomic_store(&rbPeerReady, false);
+	rbSpectFeed = false;
+	for (int i = 0; i < RB_MAXC; ++i) {
+		memset(&rbCli[i], 0, sizeof(rbCli[i]));
+		rbCli[i].fd = -1;
+	}
+	memset(rbGone, 0, sizeof(rbGone));
+	atomic_store(&rbHostStarted, false);
+	atomic_store(&rbConnected, 0);
+	atomic_store(&rbAcceptInputs, false);
 	atomic_store(&rbDisconnected, false);
-	atomic_store(&rbResyncWanted, false);
 	atomic_store(&rbRollbacks, 0);
 	atomic_store(&rbRolledFrames, 0);
 	atomic_store(&rbStalls, 0);

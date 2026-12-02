@@ -62,6 +62,10 @@ add_subdirectory(${MGBA_DIR} ${CMAKE_CURRENT_BINARY_DIR}/mgba EXCLUDE_FROM_ALL)
 include(${CMAKE_CURRENT_SOURCE_DIR}/sgb_patch.cmake)
 mgba_patch_sgb(${MGBA_DIR})
 mgba_patch_ereader(${MGBA_DIR})
+mgba_patch_flash(${MGBA_DIR})
+if(NOT MGBA_DEV)
+	mgba_patch_uart(${MGBA_DIR})
+endif()
 
 add_library(mgbadroid SHARED mgba_jni.c)
 # mGBA 本体と同じ定義でコンパイルする（構造体の中身が定義によって変わるため、違うと壊れる）

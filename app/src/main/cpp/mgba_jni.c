@@ -2375,7 +2375,10 @@ static struct VFile* buildPatchedRom(const char* romPath, char** patches, int pa
 }
 
 /* ゲームごとの上書き（セーブ種類・周辺機器）。リセットのたびに mGBA の既定値で上書きされるので毎回かける */
+#include "compat2.c"
+
 static void applyUserOverrides(void) {
+	compat2Apply(); /* GB：カートリッジの種類（手で選んだもの・ヘッダーが壊れているときの推測） */
 	if (core->platform(core) != mPLATFORM_GBA) {
 		return;
 	}
@@ -2494,21 +2497,24 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	const char* linkRoms[3] = { NULL, NULL, NULL };
 	const char* linkSaves[3] = { NULL, NULL, NULL };
 	int netMode = -1; /* -1 = 使わない、0 = 部屋を作る、1 = 入る */
+	bool bootBios = false; /* マルチブートで受け取る（ソフトなし） */
 	int rbMode = -1;  /* ロールバック通信：-1 = 使わない、0 = 部屋を作る、1 = 入る */
 	const char* rbHostCfg = NULL;
 	int rbPortCfg = 0;
 	rbDelay = 1;
 	rbMaxRollback = 10;
-	rbHostMask = 0x3FF;
-	rbGuestMask = 0x3FF;
+	rbPlayers = 2;
+	for (int p = 0; p < RB_MAXP; ++p) rbMask[p] = 0x3FF;
 	const char* netHost = NULL;
 	int netPortCfg = 0;
 	netTransport = 0;
 	netRoom = 0;
 	netSpeculate = true;
 	netMultiSpeculate = false;
+	netIpv6 = false;
 	atomic_store(&slowPercent, 100);
 	raReset();
+	compat2Reset();
 	vsyncTimed = false;
 	vsyncPacing = true;
 	dirtyEnabled = true;
@@ -2575,6 +2581,8 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			netRoom = (uint32_t) strtoul(v, NULL, 10);
 		} else if (!strcmp(k, "netSpeculate")) {
 			netSpeculate = atoi(v) != 0;
+		} else if (!strcmp(k, "netIpv6")) {
+			netIpv6 = atoi(v) != 0;
 		} else if (!strcmp(k, "netMultiSpec")) {
 			netMultiSpeculate = atoi(v) != 0;
 		} else if (!strcmp(k, "rbMode")) {
@@ -2588,9 +2596,15 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 		} else if (!strcmp(k, "rbMaxRollback")) {
 			rbMaxRollback = atoi(v);
 		} else if (!strcmp(k, "rbHostMask")) {
-			rbHostMask = (uint16_t) strtoul(v, NULL, 0);
+			rbMask[0] = (uint16_t) strtoul(v, NULL, 0);
 		} else if (!strcmp(k, "rbGuestMask")) {
-			rbGuestMask = (uint16_t) strtoul(v, NULL, 0);
+			rbMask[1] = (uint16_t) strtoul(v, NULL, 0);
+		} else if (!strcmp(k, "rbMask3")) {
+			rbMask[2] = (uint16_t) strtoul(v, NULL, 0);
+		} else if (!strcmp(k, "rbMask4")) {
+			rbMask[3] = (uint16_t) strtoul(v, NULL, 0);
+		} else if (!strcmp(k, "rbPlayers")) {
+			rbPlayers = atoi(v);
 		} else if (!strcmp(k, "netHost")) {
 			netHost = v;
 		} else if (!strcmp(k, "netPort")) {
@@ -2615,10 +2629,14 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			atomic_store(&avBluetooth, atoi(v) != 0);
 		} else if (!strcmp(k, "threadBoost")) {
 			threadBoost = atoi(v) != 0;
+		} else if (!strcmp(k, "bootBios")) {
+			bootBios = atoi(v) != 0;
 		} else if (!strcmp(k, "renderer")) {
 			vkWanted = strcmp(v, "gl") != 0; /* 既定は Vulkan（使えなければ自動で OpenGL） */
 		} else if (!strcmp(k, "screenGain")) {
 			atomic_store(&screenGainPct, atoi(v) > 0 ? atoi(v) : 100);
+		} else if (compat2Parse(k, v)) {
+			/* カートリッジまわりの互換性 */
 		} else if (raParse(k, v)) {
 			/* RetroAchievements */
 		} else if (!extrasParse(k, v) && !perfParse(k, v)) {
@@ -2632,11 +2650,13 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	} else {
 		rom = VFileOpen(romPath, O_RDONLY);
 	}
+	if (!bootBios) rom = compat2PadRom(rom); /* GBA の ROM の大きさが半端なら埋める（設定） */
 	if (!rom) {
 		LOGE("ROM を開けません: %s", romPath);
 		goto done;
 	}
-	core = mCoreFindVF(rom);
+	/* マルチブートで受け取る：ソフトなしで GBA の BIOS から起動する（romPath は BIOS） */
+	core = bootBios ? mCoreCreate(mPLATFORM_GBA) : mCoreFindVF(rom);
 	if (!core) {
 		LOGE("対応していない ROM: %s", romPath);
 		rom->close(rom);
@@ -2672,7 +2692,13 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	core->setVideoBuffer(core, videoBuffer, MAX_W);
 	core->setAudioBufferSize(core, 0x4000);
 
-	if (!core->loadROM(core, rom)) {
+	if (bootBios) {
+		mCoreConfigSetOverrideIntValue(&core->config, "useBios", 1);
+		mCoreConfigSetOverrideIntValue(&core->config, "skipBios", 0);
+		mCoreLoadForeignConfig(core, &core->config);
+		core->loadBIOS(core, rom, 0); /* ソフトなし：BIOS がケーブルからの受け取りを待つ */
+		LOGI("ソフトなしで GBA の BIOS から起動します（マルチブートの受け取り）");
+	} else if (!core->loadROM(core, rom)) {
 		LOGE("ROM 読み込み失敗: %s", romPath);
 		rom->close(rom);
 		mCoreConfigDeinit(&core->config);
@@ -2680,7 +2706,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 		core = NULL;
 		goto done;
 	}
-	if (savePath && savePath[0]) {
+	if (savePath && savePath[0] && !bootBios) {
 		struct VFile* save = VFileOpen(savePath, O_CREAT | O_RDWR);
 		if (save) {
 			core->loadSave(core, save);
@@ -2704,6 +2730,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 
 	core->reset(core);
 	applyUserOverrides();
+	if (rtcAlign) compat2AlignRtc();
 	extraApplyOverrides();
 	applyRtc();
 	audioSetup();
@@ -3255,7 +3282,7 @@ JNIEXPORT jintArray JNICALL JNI_FN(getNetDetail)(JNIEnv* env, jclass clazz) {
  *  巻き戻した回数, やり直したフレームの合計, いちばん長い巻き戻し, 待った回数, ずれた回数, 入力の遅れ] */
 JNIEXPORT jintArray JNICALL JNI_FN(getRollbackStats)(JNIEnv* env, jclass clazz) {
 	(void) clazz;
-	jint v[9] = { 0 };
+	jint v[12] = { 0 };
 	if (rbActive) {
 		v[0] = rbSynced ? 2 : 1;
 		v[1] = (jint) rbFrame;
@@ -3266,9 +3293,12 @@ JNIEXPORT jintArray JNICALL JNI_FN(getRollbackStats)(JNIEnv* env, jclass clazz) 
 		v[6] = (jint) atomic_load(&rbStalls);
 		v[7] = (jint) atomic_load(&rbDesyncs);
 		v[8] = rbDelay;
+		v[9] = rbMe + 1;      /* 自分は何人目か（0 = 観戦） */
+		v[10] = rbNumP;       /* 何人で遊んでいるか */
+		v[11] = rbRole == 0 ? atomic_load(&rbConnected) : 0; /* 1P：つながっている人（観戦を含む） */
 	}
-	jintArray arr = (*env)->NewIntArray(env, 9);
-	if (arr) (*env)->SetIntArrayRegion(env, arr, 0, 9, v);
+	jintArray arr = (*env)->NewIntArray(env, 12);
+	if (arr) (*env)->SetIntArrayRegion(env, arr, 0, 12, v);
 	return arr;
 }
 
@@ -3467,6 +3497,39 @@ JNIEXPORT void JNICALL JNI_FN(setAudioBluetooth)(JNIEnv* env, jclass clazz, jboo
 	(void) env;
 	(void) clazz;
 	atomic_store(&avBluetooth, bt ? true : false);
+}
+
+/* 遊んでいる途中でセーブの種類を変え、今の中身のまま保存し直す（GBA） */
+JNIEXPORT jboolean JNICALL JNI_FN(changeSaveType)(JNIEnv* env, jclass clazz, jint type) {
+	(void) env;
+	(void) clazz;
+	bool ok = false;
+	pthread_mutex_lock(&coreLock);
+	if (core && core->platform(core) == mPLATFORM_GBA) {
+		struct GBA* gba = core->board;
+		void* data = NULL;
+		size_t size = core->savedataClone(core, &data);
+		GBASavedataForceType(&gba->memory.savedata, (enum SavedataType) type);
+		if (data && size) {
+			core->savedataRestore(core, data, size, true);
+		}
+		free(data);
+		userSaveType = type;
+		ok = true;
+		LOGI("セーブの種類を変えて保存し直しました（%d）", type);
+	}
+	pthread_mutex_unlock(&coreLock);
+	return ok;
+}
+
+/* GB の時計（MBC3）を今の Android の時刻に合わせる */
+JNIEXPORT jboolean JNICALL JNI_FN(alignRtc)(JNIEnv* env, jclass clazz) {
+	(void) env;
+	(void) clazz;
+	pthread_mutex_lock(&coreLock);
+	bool ok = compat2AlignRtc();
+	pthread_mutex_unlock(&coreLock);
+	return ok;
 }
 
 JNIEXPORT jint JNICALL JNI_FN(getNetPlayerId)(JNIEnv* env, jclass clazz) {
