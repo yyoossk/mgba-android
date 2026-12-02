@@ -238,6 +238,27 @@ static void afxProcess(int16_t* s, unsigned frames) {
 	}
 }
 
+/* ---------- 巻き戻した直後の音のつなぎ目（ロールバック通信） ---------- */
+static bool afxSeamPending = false;
+static float afxLastOut[2];
+
+/* 出す音の頭を、前に出した最後の音から 2ms ほどでなめらかにつなぐ（プツッと鳴らない） */
+static void afxSeam(int16_t* s, unsigned frames) {
+	if (afxSeamPending && frames) {
+		afxSeamPending = false;
+		unsigned n = (unsigned) (SAMPLE_RATE / 500);
+		if (n > frames) n = frames;
+		for (unsigned i = 0; i < n; ++i) {
+			float t = (float) (i + 1) / (float) (n + 1);
+			for (int c = 0; c < 2; ++c) s[i * 2 + c] = afxClip(afxLastOut[c] * (1.f - t) + s[i * 2 + c] * t);
+		}
+	}
+	if (frames) {
+		afxLastOut[0] = s[(frames - 1) * 2];
+		afxLastOut[1] = s[(frames - 1) * 2 + 1];
+	}
+}
+
 /* 設定 */
 static bool afxParse(const char* k, const char* v) {
 	if (!strcmp(k, "audioInterp")) {

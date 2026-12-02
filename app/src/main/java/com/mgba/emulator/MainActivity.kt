@@ -263,6 +263,29 @@ class MainActivity : AppCompatActivity() {
 
     /** 通信プレイで起動 */
     private fun launchNet(entry: RomStore.RomEntry, plan: NetPlan) {
+        // 通信ケーブルのロールバック：相手のゲーム（GB・GBC）を選んでから起動
+        if (plan.method == NetMethod.ROLLBACK && plan.rbLink && plan.rbLinkRom.isEmpty()) {
+            fun isGb(e: RomStore.RomEntry) = e.extension in setOf("gb", "gbc", "sgb", "cgb", "dmg")
+            if (!isGb(entry)) {
+                Toast.makeText(this, R.string.rb_link_gb_only, Toast.LENGTH_LONG).show()
+                return
+            }
+            val candidates = store.listRoms().filter { isGb(it) }
+            AlertDialog.Builder(this)
+                .setTitle(if (plan.role == 0) R.string.rb_link_choose_host else R.string.rb_link_choose_join)
+                .setItems(candidates.map { it.nameWithoutExtension }.toTypedArray()) { _, which ->
+                    io.execute {
+                        val partner = store.prepareForLaunch(candidates[which])
+                        runOnUiThread {
+                            if (partner == null) Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
+                            else launchNet(entry, plan.copy(rbLinkRom = partner.absolutePath))
+                        }
+                    }
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+            return
+        }
         io.execute {
             val f = store.prepareForLaunch(entry)
             runOnUiThread {

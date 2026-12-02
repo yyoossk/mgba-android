@@ -1892,6 +1892,18 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             startCamera()
         }
         items += getString(R.string.menu_screenshot) to { takeScreenshot() }
+        // ロールバック通信の観戦中：空いた席に入る
+        if (netPlan?.method == NetMethod.ROLLBACK && (NativeLib.getRollbackStats()?.let { it.size > 9 && it[0] == 2 && it[9] == 0 } == true)) {
+            items += getString(R.string.rb_join_seat) to {
+                NativeLib.rbRequestJoin()
+                Toast.makeText(this, R.string.rb_join_asked, Toast.LENGTH_SHORT).show()
+                handler.postDelayed({
+                    val r = NativeLib.getRollbackStats()
+                    if (r != null && r.size > 14 && r[14] == 1) Toast.makeText(this, R.string.rb_join_none, Toast.LENGTH_LONG).show()
+                }, 2000)
+                Unit
+            }
+        }
         items += getString(if (recorder != null) R.string.menu_record_stop else R.string.menu_record_start) to { if (recorder != null) stopRecording() else startRecording() }
         items += getString(R.string.menu_movie) to { showMovieMenu() }
         items += getString(R.string.menu_state_export) to { exportState.launch(store.saveKey(romName) + "_" + MediaSaver.stamp() + ".ss") }

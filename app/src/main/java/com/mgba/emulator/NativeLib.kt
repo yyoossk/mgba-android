@@ -204,6 +204,8 @@ object NativeLib {
     @JvmStatic external fun getPresentLatency(): IntArray?
     /** Vulkan を使うか（画面を付け直すと切り替わる） */
     @JvmStatic external fun setRendererVulkan(on: Boolean)
+    /** ロールバック通信の観戦中：空いた席に入りたいと頼む */
+    @JvmStatic external fun rbRequestJoin()
     /** 今のゲームの CRC32（パッチを当てたあと） */
     @JvmStatic external fun getRomCrc(): Int
     /** 電源を入れたままカートリッジを差し替える */

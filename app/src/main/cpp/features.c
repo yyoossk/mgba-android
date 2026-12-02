@@ -113,6 +113,7 @@ JNIEXPORT jint JNICALL JNI_FN(readAudioCapture)(JNIEnv* env, jclass clazz, jshor
 static void audioPostProcessFx(int16_t* s, unsigned frames);
 static void audioPostProcess(int16_t* s, unsigned frames) {
 	afxProcess(s, frames); /* ステレオ・低音・広がり・音量そろえ */
+	afxSeam(s, frames);    /* ロールバックで巻き戻した直後のつなぎ目 */
 	audioPostProcessFx(s, frames);
 	if (atomic_load(&captureOn)) {
 		audioCapture(s, frames);

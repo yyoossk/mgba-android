@@ -110,6 +110,18 @@ static bool netEndpointKnown = false; /* 穴あけ（入る側）：ホストの
 static NetAddr netPunchTargets[NET_MAX_PEERS]; /* 穴あけ（ホスト）：まだ入ってきていない相手 */
 static bool netPunchTargetUsed[NET_MAX_PEERS];
 static atomic_int netPingUs[NET_MAX_PEERS]; /* 往復の時間（マイクロ秒、なめらかにした値）。0 = まだ */
+static atomic_int netJitterUs[NET_MAX_PEERS]; /* 往復の時間の揺れ（マイクロ秒） */
+
+/* UDP：届いていないものを送り直すまでの時間（往復＋揺れの 4 倍。8〜150ms） */
+static int64_t netResendAfterNs(int to) {
+	if (to < 0 || to >= NET_MAX_PEERS) return 30000000LL;
+	int p = atomic_load(&netPingUs[to]);
+	if (p <= 0) return 30000000LL;
+	int64_t t = ((int64_t) p + 4LL * atomic_load(&netJitterUs[to])) * 1000LL;
+	if (t < 8000000LL) t = 8000000LL;
+	if (t > 150000000LL) t = 150000000LL;
+	return t;
+}
 static int netAutoProbeUs = -1;      /* 自動：UDP で測った往復の時間（-1 = だめだった） */
 static char netAddr[128];
 static int netPort = NET_PORT_DEFAULT;
@@ -256,6 +268,7 @@ static void netPeerLeft(int id) {
 		netPeers[id].used = false;
 		netPeers[id].fd = -1;
 		atomic_store(&netPingUs[id], 0);
+		atomic_store(&netJitterUs[id], 0);
 		LOGI("通信相手（%dP）が抜けました", id + 1);
 	}
 	pthread_mutex_unlock(&netLock);
@@ -359,6 +372,11 @@ static void netPongReceived(int from, uint32_t sentUs) {
 	if (rtt > 5000000u) return;
 	int old = atomic_load(&netPingUs[from]);
 	atomic_store(&netPingUs[from], old ? (old * 3 + (int) rtt) / 4 : (int) rtt);
+	if (old) {
+		int j = atomic_load(&netJitterUs[from]);
+		int d = abs((int) rtt - old);
+		atomic_store(&netJitterUs[from], j ? (j * 3 + d) / 4 : d);
+	}
 }
 
 static bool netIsControl(uint8_t t) {
@@ -742,7 +760,7 @@ static void* netMain(void* arg) {
 				if (!netPending[i].used) continue;
 				if (now - netPending[i].firstAt > 2000000000LL) {
 					netPending[i].used = false;
-				} else if (now - netPending[i].sentAt > 30000000LL) {
+				} else if (now - netPending[i].sentAt > netResendAfterNs(netPending[i].to)) {
 					netPending[i].sentAt = now;
 					resend[nr++] = netPending[i];
 				}

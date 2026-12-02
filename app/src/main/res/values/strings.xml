@@ -192,6 +192,14 @@
     <string name="net_relay_none">どの中継サーバーにもつながりませんでした</string>
     <string name="cpu_headroom_on">CPU の余裕が少なくなりそうなので、重い設定を少し下げました</string>
     <string name="renderer_picked">画面に出す方式を %1$s にしました（Vulkan %2$.1fms・OpenGL %3$.1fms）</string>
+    <string name="rb_link">通信ケーブルでつなぐ（GB・GBC の 2 人。ポケモンの交換・対戦など）</string>
+    <string name="rb_delay_auto">入力の遅れを、往復時間と揺れから自動で決める（遊んでいる間も合わせ直す）</string>
+    <string name="rb_link_gb_only">通信ケーブルのロールバックは、GB・GBC のゲームだけで使えます</string>
+    <string name="rb_link_choose_host">2P（入る人）のゲームを選んでください（入る人も同じ ROM が必要です）</string>
+    <string name="rb_link_choose_join">1P（部屋を作った人）のゲームを選んでください（部屋を作った人も同じ ROM が必要です）</string>
+    <string name="rb_join_seat">空いている席に入る（観戦をやめて遊ぶ）</string>
+    <string name="rb_join_asked">部屋を作った人に頼みました</string>
+    <string name="rb_join_none">空いている席がありません</string>
     <string name="state_version_title">別の版のステートです</string>
     <string name="state_version_mismatch">このステートは、別の版（パッチ）のゲームで作られました。\n\n作ったとき：%1$s\n今：%2$s\n\n読み込むと、おかしくなることがあります。</string>
     <string name="state_version_no_patch">パッチなし</string>

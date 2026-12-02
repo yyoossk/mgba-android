@@ -2600,6 +2600,9 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	rbMaxRollback = 10;
 	rbPlayers = 2;
 	for (int p = 0; p < RB_MAXP; ++p) rbMask[p] = 0x3FF;
+	rbLinkRom[0] = 0;
+	rbSaveStride = 2;
+	rbDelayAuto = true;
 	const char* netHost = NULL;
 	int netPortCfg = 0;
 	netTransport = 0;
@@ -2706,6 +2709,12 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			rbMask[3] = (uint16_t) strtoul(v, NULL, 0);
 		} else if (!strcmp(k, "rbPlayers")) {
 			rbPlayers = atoi(v);
+		} else if (!strcmp(k, "rbLinkRom")) {
+			snprintf(rbLinkRom, sizeof(rbLinkRom), "%s", v);
+		} else if (!strcmp(k, "rbSaveStride")) {
+			rbSaveStride = atoi(v);
+		} else if (!strcmp(k, "rbDelayAuto")) {
+			rbDelayAuto = atoi(v) != 0;
 		} else if (!strcmp(k, "netHost")) {
 			netHost = v;
 		} else if (!strcmp(k, "netPort")) {
@@ -3389,7 +3398,7 @@ JNIEXPORT jintArray JNICALL JNI_FN(getNetDetail)(JNIEnv* env, jclass clazz) {
  *  巻き戻した回数, やり直したフレームの合計, いちばん長い巻き戻し, 待った回数, ずれた回数, 入力の遅れ] */
 JNIEXPORT jintArray JNICALL JNI_FN(getRollbackStats)(JNIEnv* env, jclass clazz) {
 	(void) clazz;
-	jint v[12] = { 0 };
+	jint v[15] = { 0 };
 	if (rbActive) {
 		v[0] = rbSynced ? 2 : 1;
 		v[1] = (jint) rbFrame;
@@ -3403,10 +3412,20 @@ JNIEXPORT jintArray JNICALL JNI_FN(getRollbackStats)(JNIEnv* env, jclass clazz) 
 		v[9] = rbMe + 1;      /* 自分は何人目か（0 = 観戦） */
 		v[10] = rbNumP;       /* 何人で遊んでいるか */
 		v[11] = rbRole == 0 ? atomic_load(&rbConnected) : 0; /* 1P：つながっている人（観戦を含む） */
+		v[12] = rbLink ? 1 : 0;                       /* 通信ケーブル */
+		v[13] = atomic_load(&rbJitterUs);             /* 往復時間の揺れ（µs） */
+		v[14] = atomic_load(&rbJoinRefused) ? 1 : 0;  /* 観戦：空いている席がなかった */
 	}
-	jintArray arr = (*env)->NewIntArray(env, 12);
-	if (arr) (*env)->SetIntArrayRegion(env, arr, 0, 12, v);
+	jintArray arr = (*env)->NewIntArray(env, 15);
+	if (arr) (*env)->SetIntArrayRegion(env, arr, 0, 15, v);
 	return arr;
+}
+
+/* 観戦：空いた席に入りたいと頼む */
+JNIEXPORT void JNICALL JNI_FN(rbRequestJoin)(JNIEnv* env, jclass clazz) {
+	(void) env;
+	(void) clazz;
+	rbRequestJoin();
 }
 
 /* ---------- RetroAchievements ---------- */

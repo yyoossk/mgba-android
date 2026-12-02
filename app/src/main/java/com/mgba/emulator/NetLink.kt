@@ -84,6 +84,9 @@ data class NetPlan(
     val rbPlayers: Int = 2,         // ロールバック：何人で遊ぶか（部屋を作る側）
     val rbSpectate: Boolean = false, // ロールバック：入る側が観戦だけする
     val ipv6: Boolean = false,      // IPv6 でもつなぐ
+    val rbLink: Boolean = false,    // ロールバック：通信ケーブルでつなぐ（GB・GBC。2 人）
+    val rbLinkRom: String = "",     // ロールバック：相手のゲームの ROM（起動の直前に選ぶ）
+    val rbDelayAuto: Boolean = true, // ロールバック：入力の遅れを自動で決める
 ) {
     fun putInto(i: Intent) {
         i.putExtra(EmulatorActivity.EXTRA_NET_MODE, role)
@@ -99,6 +102,9 @@ data class NetPlan(
         i.putExtra(EXTRA_RB_PLAYERS, rbPlayers)
         i.putExtra(EXTRA_RB_SPECTATE, rbSpectate)
         i.putExtra(EXTRA_IPV6, ipv6)
+        i.putExtra(EXTRA_RB_LINK, rbLink)
+        i.putExtra(EXTRA_RB_LINK_ROM, rbLinkRom)
+        i.putExtra(EXTRA_RB_DELAY_AUTO, rbDelayAuto)
     }
 
     /** QR コードに入れる文字（入る側が読み取ると、つなぎ方・アドレスなどがそのまま入る） */
@@ -120,9 +126,11 @@ data class NetPlan(
             val m = rbMasks(rbShare, rbPlayers)
             val mode = if (role == 1 && rbSpectate) 2 else role
             return arrayOf("android.rbMode", "android.rbHost", "android.rbPort", "android.rbDelay", "android.rbPlayers",
-                "android.rbHostMask", "android.rbGuestMask", "android.rbMask3", "android.rbMask4", "android.netIpv6") to
-                arrayOf(mode.toString(), host, port.toString(), rbDelay.toString(), rbPlayers.toString(),
-                    m[0].toString(), m[1].toString(), m[2].toString(), m[3].toString(), v6)
+                "android.rbHostMask", "android.rbGuestMask", "android.rbMask3", "android.rbMask4", "android.netIpv6",
+                "android.rbLinkRom", "android.rbDelayAuto") to
+                arrayOf(mode.toString(), host, port.toString(), rbDelay.toString(), if (rbLink) "2" else rbPlayers.toString(),
+                    m[0].toString(), m[1].toString(), m[2].toString(), m[3].toString(), v6,
+                    if (rbLink) rbLinkRom else "", if (rbDelayAuto) "1" else "0")
         }
         return arrayOf("android.netMode", "android.netHost", "android.netPort", "android.netTransport", "android.netRoom", "android.netSpeculate", "android.netMultiSpec", "android.netIpv6") to
             arrayOf(role.toString(), nativeHost, nativePort.toString(), NetMethod.transport(method).toString(), room.toString(), if (speculate) "1" else "0", if (multiSpec) "1" else "0", v6)
@@ -143,6 +151,9 @@ data class NetPlan(
         const val EXTRA_RB_PLAYERS = "rbPlayers"
         const val EXTRA_RB_SPECTATE = "rbSpectate"
         const val EXTRA_IPV6 = "netIpv6"
+        const val EXTRA_RB_LINK = "rbLink"
+        const val EXTRA_RB_LINK_ROM = "rbLinkRom"
+        const val EXTRA_RB_DELAY_AUTO = "rbDelayAuto"
         const val RB_SHARE_ALL = 0     // 全員が全部のボタン（1 つのコントローラーをみんなで）
         const val RB_SHARE_SPLIT = 1   // ボタンを分ける（2 人・3 人・4 人で分け方が変わる）
         const val RB_SHARE_WATCH = 2   // 1P だけが操作、ほかの人は見るだけ
@@ -185,6 +196,7 @@ data class NetPlan(
                 i.getBooleanExtra(EXTRA_SPEC, true), i.getStringExtra(EXTRA_BT),
                 i.getBooleanExtra(EXTRA_MSPEC, false), i.getIntExtra(EXTRA_RB_DELAY, 1), i.getIntExtra(EXTRA_RB_SHARE, 0),
                 i.getIntExtra(EXTRA_RB_PLAYERS, 2), i.getBooleanExtra(EXTRA_RB_SPECTATE, false), i.getBooleanExtra(EXTRA_IPV6, false),
+                i.getBooleanExtra(EXTRA_RB_LINK, false), i.getStringExtra(EXTRA_RB_LINK_ROM) ?: "", i.getBooleanExtra(EXTRA_RB_DELAY_AUTO, true),
             )
         }
     }
@@ -463,6 +475,14 @@ object NetDialog {
             setText(R.string.rb_spectate)
             isChecked = prefs.getBoolean("rbSpectate", false)
         }
+        val rbLink = CheckBox(activity).apply {
+            setText(R.string.rb_link)
+            isChecked = prefs.getBoolean("rbLink", false)
+        }
+        val rbDelayAuto = CheckBox(activity).apply {
+            setText(R.string.rb_delay_auto)
+            isChecked = prefs.getBoolean("rbDelayAuto", true)
+        }
         val ipv6 = CheckBox(activity).apply {
             setText(R.string.net_ipv6)
             isChecked = prefs.getBoolean("ipv6", false)
@@ -474,7 +494,7 @@ object NetDialog {
         root.addView(label(R.string.net_method_label))
         root.addView(methodGroup)
         root.addView(roleGroup)
-        listOf(hostLabel, host, portLabel, port, roomLabel, room, spec, mspec, delayLabel, delay, playersLabel, playersGroup, shareLabel, shareGroup, spectate, ipv6, qr, help).forEach { root.addView(it) }
+        listOf(hostLabel, host, portLabel, port, roomLabel, room, spec, mspec, delayLabel, delay, rbDelayAuto, rbLink, playersLabel, playersGroup, shareLabel, shareGroup, spectate, ipv6, qr, help).forEach { root.addView(it) }
 
         fun method() = methodGroup.checkedRadioButtonId - 1000
         fun role() = roleGroup.checkedRadioButtonId - 2000
@@ -494,7 +514,10 @@ object NetDialog {
             spec.visibility = if (rb) View.GONE else View.VISIBLE
             mspec.visibility = if (rb) View.GONE else View.VISIBLE
             listOf(delayLabel, delay, shareLabel, shareGroup, playersLabel, playersGroup).forEach { it.visibility = if (rb && (it === delayLabel || it === delay || r == 0)) View.VISIBLE else View.GONE }
-            spectate.visibility = if (rb && r == 1) View.VISIBLE else View.GONE
+            spectate.visibility = if (rb && r == 1 && !rbLink.isChecked) View.VISIBLE else View.GONE
+            rbLink.visibility = if (rb) View.VISIBLE else View.GONE
+            rbDelayAuto.visibility = if (rb) View.VISIBLE else View.GONE
+            if (rb && rbLink.isChecked) listOf(playersLabel, playersGroup, shareLabel, shareGroup).forEach { it.visibility = View.GONE }
             ipv6.visibility = if (NetMethod.needsIp(m) || relay) View.VISIBLE else View.GONE
             host.hint = if (relay) activity.getString(R.string.net_relay_hint) else "192.168.0.10"
             qr.visibility = if (NetMethod.needsIp(m) || relay) View.VISIBLE else View.GONE
@@ -515,7 +538,8 @@ object NetDialog {
             val rm = room.text.toString().toLongOrNull()?.coerceIn(0, 0xFFFFFFFFL) ?: 0
             return NetPlan(method(), role(), host.text.toString().trim(), p, rm, spec.isChecked, null,
                 mspec.isChecked, delay.progress, shareGroup.checkedRadioButtonId - 3000,
-                (playersGroup.checkedRadioButtonId - 4000).coerceIn(2, 4), spectate.isChecked, ipv6.isChecked)
+                (playersGroup.checkedRadioButtonId - 4000).coerceIn(2, 4), spectate.isChecked && !rbLink.isChecked, ipv6.isChecked,
+                rbLink.isChecked, "", rbDelayAuto.isChecked)
         }
         qr.setOnClickListener {
             if (role() == 0) {
@@ -541,6 +565,7 @@ object NetDialog {
             }
         }
         methodGroup.setOnCheckedChangeListener { _, _ -> update() }
+        rbLink.setOnCheckedChangeListener { _, _ -> update() }
         roleGroup.setOnCheckedChangeListener { _, _ -> update() }
         update()
 
@@ -565,6 +590,8 @@ object NetDialog {
                     putInt("rbPlayers", base.rbPlayers)
                     putBoolean("rbSpectate", base.rbSpectate)
                     putBoolean("ipv6", base.ipv6)
+                    putBoolean("rbLink", base.rbLink)
+                    putBoolean("rbDelayAuto", base.rbDelayAuto)
                     if (NetMethod.needsRelay(m)) putString("relayHost", h) else if (h.isNotEmpty()) putString("lastHost", h)
                 }.apply()
                 when (m) {
