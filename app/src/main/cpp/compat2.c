@@ -78,6 +78,8 @@ int mgbaAndroidClockPct = 100;      /* オーバークロック（100 = 実機�
 int mgbaAndroidClockRest = 0;       /* オーバークロックで割り切れなかった分（次に持ち越す） */
 int mgbaAndroidGbLineObj = 10;      /* GB の 1 行に描くスプライトの数（10 = 実機） */
 int mgbaAndroidNoSpriteLimit = 0;   /* GBA の 1 行の OBJ の処理時間の上限をなくす */
+int mgbaAndroidGbaHiRes = 0;        /* GBA の音をいつも最高の細かさ（262144Hz）で作る */
+int mgbaAndroidDsSmooth = 0;        /* GBA の 8bit の音をなめらかにつなぐ */
 
 static int userMbc = -1;          /* -1 = 自動 */
 static bool repairHeader = true;  /* 設定：ヘッダーが壊れていたら推測する */
@@ -99,6 +101,8 @@ static bool compat2Parse(const char* k, const char* v) {
 		mgbaAndroidNoSpriteLimit = atoi(v) != 0;
 		mgbaAndroidGbLineObj = mgbaAndroidNoSpriteLimit ? 40 : 10;
 	}
+	else if (!strcmp(k, "gbaHiRes")) mgbaAndroidGbaHiRes = atoi(v) != 0;
+	else if (!strcmp(k, "dsSmooth")) mgbaAndroidDsSmooth = atoi(v) != 0;
 	else if (!strcmp(k, "saveTiming")) {
 		bool real = atoi(v) != 0;
 		mgbaAndroidFlashEraseCycles = real ? 419430 : 30000;     /* 25ms */
@@ -123,6 +127,8 @@ static void compat2Reset(void) {
 	mgbaAndroidClockRest = 0;
 	mgbaAndroidGbLineObj = 10;
 	mgbaAndroidNoSpriteLimit = 0;
+	mgbaAndroidGbaHiRes = 0;
+	mgbaAndroidDsSmooth = 0;
 }
 
 /* GBA の ROM の大きさが 2 のべき乗でないとき、残りを埋めた写しを作る（読めなければ元のまま） */

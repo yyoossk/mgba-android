@@ -605,7 +605,7 @@ static void vkPresent(bool newFrame, bool black) {
 		int gl = atomic_load(&ghostLevel);
 		if (gl <= 0 && atomic_load(&frameBlend)) gl = 2;
 		pc.blend = gl >= 4 ? 0.f : ghost[gl < 0 ? 0 : gl]; /* 4 = 液晶の残像（CPU でやる） */
-		pc.fx = (float) atomic_load(&screenEffect);
+		{ int f_ = atomic_load(&screenEffect); pc.fx = f_ >= 7 ? 0.f : (float) f_; } /* 7 以上は OpenGL だけ */
 		pc.color = colorKindNow();
 		pc.gain = screenGain();
 		vkCmdPushConstants(vkCmd, vkLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pc), &pc);

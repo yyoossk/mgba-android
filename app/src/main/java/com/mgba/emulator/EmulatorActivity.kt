@@ -444,7 +444,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         NativeLib.setPowerSave(config.bool("powerSave", false) || batteryMode)
         // 残像：なし・少し・ふつう・強い（前のフレームと混ぜる）・GB の液晶の再現
         NativeLib.setGhosting(when (config.str("ghosting", "0")) { "30" -> 1; "50" -> 2; "70" -> 3; "lcd" -> 4; else -> 0 })
-        NativeLib.setScreenEffect(config.int("screenEffect", 0))
+        NativeLib.setScreenEffect(config.screenEffect())
         NativeLib.setAudioFilter(config.int("audioGain", 100), config.int("lowPass", 0))
         val muted = config.game.getStringSet("muteChannels", emptySet()) ?: emptySet()
         for (ch in 0..5) NativeLib.setAudioChannelEnabled(ch, ch.toString() !in muted)
@@ -2048,7 +2048,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private fun applyLightLevel(level: Int) {
         when (level) {
             0 -> {
-                NativeLib.setScreenEffect(config.int("screenEffect", 0))
+                NativeLib.setScreenEffect(config.screenEffect())
                 NativeLib.setRunAhead(config.int("runAhead", 0))
                 NativeLib.setPowerSave(config.bool("powerSave", false) || batterySaving)
             }

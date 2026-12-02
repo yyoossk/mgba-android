@@ -17,6 +17,14 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
     /** 起動し直すときに一時的に変える設定（止まったときの自動の試し直し）。ゲームの設定より先に見る */
     var overrides: Map<String, String> = emptyMap()
 
+    /** 画面効果の番号。「自動」なら端末の性能に合わせる（余裕あり：2 段の高精細拡大、ふつう：xBR、余裕なし：なし） */
+    fun screenEffect(): Int {
+        val v = str("screenEffect", "auto")
+        if (v != "auto") return v.toIntOrNull() ?: 0
+        if (!bool("autoQuality", true)) return 0
+        return when (AutoQuality.tier(context, global)) { 2 -> 8; 1 -> 7; else -> 0 }
+    }
+
     /** 文字列の設定（一時的な設定 → ゲームの設定 → 共通の設定 → 既定値の順） */
     fun str(key: String, def: String): String {
         overrides[key]?.let { return it }
@@ -110,7 +118,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         // 音質・画質を自動で決める（端末の性能に合わせる。ゲームごとに決めてあればそちら）
         val auto = bool("autoQuality", true)
         val tier = if (auto) AutoQuality.tier(context, global) else -1
-        val hwScale = if (auto && game.getString("hwScale", "").isNullOrEmpty()) AutoQuality.hwScale(tier, true) else str("hwScale", "0")
+        val hwScale = if (auto && game.getString("hwScale", "").isNullOrEmpty()) AutoQuality.hwScale(context, tier) else str("hwScale", "0")
         if (bool("threadedVideo", false) && (hwScale.toIntOrNull() ?: 0) <= 0) put("threadedVideo", "1")
         put("android.hwScale", hwScale)
         if (bool("frameRateAlways", false)) put("android.frameRateAlways", "1")
@@ -130,6 +138,31 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.audioNormalize", if (bool("audioNormalize", false)) "1" else "0")
         put("android.audioBass", str("audioBass", "0"))
         put("android.audioCrossfeed", if (bool("audioCrossfeed", false)) "1" else "0")
+        // 第24弾：イコライザー・ノイズ除去・リバーブ・GBA の音を細かく・8bit の音をなめらかに・浮動小数点・立体音響・ハイレゾ
+        val eq = when (str("eqPreset", "flat")) {
+            "bass" -> Triple(6, 0, 0)
+            "clear" -> Triple(-2, 0, 4)
+            "vocal" -> Triple(-2, 3, 1)
+            "earphone" -> Triple(3, -1, 2)
+            "speaker" -> Triple(-4, 2, 2)
+            "custom" -> Triple(int("eqLow", 0), int("eqMid", 0), int("eqHigh", 0))
+            else -> Triple(0, 0, 0)
+        }
+        put("android.eqLow", eq.first.toString())
+        put("android.eqMid", eq.second.toString())
+        put("android.eqHigh", eq.third.toString())
+        put("android.denoise", if (bool("denoise", false)) "1" else "0")
+        put("android.reverb", str("reverb", "0"))
+        val autoHi = auto && tier >= 2
+        put("android.gbaHiRes", if (bool("gbaHiRes", autoHi)) "1" else "0")
+        put("android.dsSmooth", if (bool("dsSmooth", autoHi)) "1" else "0")
+        put("android.audioFloat", if (bool("audioFloat", autoHi)) "1" else "0")
+        put("android.audioSpatial", if (bool("audioSpatial", true)) "1" else "0")
+        if (bool("hiResRate", autoHi)) AudioRoute.hiResRate(context)?.let { put("android.audioRate", it.toString()) }
+        // 画面効果（自動なら端末の性能に合わせて高精細の拡大）・120Hz の間の絵・HDR／広い色の画面で色鮮やかに
+        put("android.screenEffect", screenEffect().toString())
+        put("android.frameInterp", if (bool("frameInterp", false) && refreshRate >= 110f) "1" else "0")
+        put("android.vivid", if (bool("hdrAuto", true) && AutoQuality.wideScreen(context)) "1" else "0")
         // 電池セーブを一時ファイル → 入れ替えで安全に書く
         put("android.safeSave", if (bool("safeSave", true)) "1" else "0")
         // 色：GBC の起動時のボタンで色を選ぶ・SGB の色を覚えて使う・液晶の色の種類
@@ -443,6 +476,20 @@ object AudioRoute {
             it.type == android.media.AudioDeviceInfo.TYPE_USB_HEADSET || it.type == android.media.AudioDeviceInfo.TYPE_USB_DEVICE ||
                 it.type == android.media.AudioDeviceInfo.TYPE_USB_ACCESSORY
         }
+    }
+
+    /** USB の DAC・有線のイヤホンが 96kHz 以上に対応していれば、その周波数（192kHz まで）。なければ null */
+    fun hiResRate(context: Context): Int? {
+        val am = context.getSystemService(android.media.AudioManager::class.java) ?: return null
+        val wired = setOf(android.media.AudioDeviceInfo.TYPE_USB_HEADSET, android.media.AudioDeviceInfo.TYPE_USB_DEVICE,
+            android.media.AudioDeviceInfo.TYPE_USB_ACCESSORY, android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES)
+        val best = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
+            .filter { it.type in wired }
+            .flatMap { it.sampleRates.toList() }
+            .filter { it in 88200..192000 }
+            .maxOrNull()
+        return best
     }
 
     fun isBluetooth(context: Context): Boolean {

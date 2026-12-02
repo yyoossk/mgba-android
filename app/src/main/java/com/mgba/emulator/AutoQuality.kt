@@ -33,7 +33,21 @@ object AutoQuality {
         minOf(deviceTier(context), global.getInt("aqCap", 2))
 
     fun audioInterp(tier: Int) = when (tier) { 2 -> "4"; 1 -> "3"; else -> "0" }
-    fun hwScale(tier: Int, gba: Boolean) = if (tier >= 2 && gba) "2" else "0"
+    /** GBA を GPU で描く倍率：余裕がある端末なら、画面の大きさに合わせていちばん細かく（2〜4 倍） */
+    fun hwScale(context: Context, tier: Int): String {
+        if (tier < 2) return "0"
+        val dm = context.resources.displayMetrics
+        val long = maxOf(dm.widthPixels, dm.heightPixels)
+        val short = minOf(dm.widthPixels, dm.heightPixels)
+        val fit = minOf(long / 240, short / 160)
+        return fit.coerceIn(2, 4).toString()
+    }
+
+    /** HDR か広い色に対応した画面か */
+    fun wideScreen(context: Context): Boolean = runCatching {
+        val d = context.getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
+        d != null && (d.isHdr || d.isWideColorGamut || (d.hdrCapabilities?.supportedHdrTypes?.isNotEmpty() == true))
+    }.getOrDefault(false)
 
     /** 重かった：次からは 1 段下げる */
     fun lower(global: android.content.SharedPreferences, current: Int) {

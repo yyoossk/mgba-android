@@ -14,7 +14,8 @@
         <SwitchPreferenceCompat app:key="refresh60" app:title="画面のリフレッシュレートを 60Hz の倍数にする" app:summary="90Hz などの端末でカクつかないようにする" app:defaultValue="true" />
         <SwitchPreferenceCompat app:key="minimalPostProcessing" app:title="テレビなどの低遅延モードを使う" app:summary="映像の後処理を止めるよう画面に頼む（対応している画面のみ）" app:defaultValue="true" />
         <ListPreference app:key="ghosting" app:title="残像（昔の液晶のにじみ）" app:entries="@array/ghost_entries" app:entryValues="@array/ghost_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
-        <ListPreference app:key="screenEffect" app:title="画面効果" app:entries="@array/fx_entries" app:entryValues="@array/fx_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="screenEffect" app:title="画面効果" app:entries="@array/fx_entries" app:entryValues="@array/fx_values" app:defaultValue="auto" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="frameInterp" app:title="120Hz の画面で間の絵をはさむ" app:summary="前の絵と今の絵を混ぜた絵をはさんで、スクロールをなめらかにする（120Hz 以上の画面だけ。少しぼやける）" app:defaultValue="false" />
         <SwitchPreferenceCompat app:key="showStats" app:title="速さと遅延を画面の隅に出す" app:defaultValue="false" />
     </PreferenceCategory>
 
@@ -31,6 +32,17 @@
         <SwitchPreferenceCompat app:key="audioNormalize" app:title="音量をそろえる" app:summary="ゲームごとの音の大きさの違いをならす（ゆっくり合わせ、大きすぎる所はやわらかく抑える）" app:defaultValue="false" />
         <ListPreference app:key="audioBass" app:title="低音を強める" app:entries="@array/bass_entries" app:entryValues="@array/bass_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat app:key="audioCrossfeed" app:title="ヘッドホン向けの広がり" app:summary="左右の音を少しだけ反対側にも回して、頭の中に音がこもる感じを減らす（イヤホン・ヘッドホン用）" app:defaultValue="false" />
+        <ListPreference app:key="eqPreset" app:title="イコライザー" app:entries="@array/eq_entries" app:entryValues="@array/eq_values" app:defaultValue="flat" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="eqLow" app:title="イコライザー：低音（カスタムのとき）" app:entries="@array/eqdb_entries" app:entryValues="@array/eqdb_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="eqMid" app:title="イコライザー：中音（カスタムのとき）" app:entries="@array/eqdb_entries" app:entryValues="@array/eqdb_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="eqHigh" app:title="イコライザー：高音（カスタムのとき）" app:entries="@array/eqdb_entries" app:entryValues="@array/eqdb_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="denoise" app:title="ノイズ（サーという音）を消す" app:summary="とても小さい音だけを下げて、GB などの「サー」という雑音を消す。ふつうの音は変えない" app:defaultValue="false" />
+        <ListPreference app:key="reverb" app:title="リバーブ（部屋の響き）" app:entries="@array/reverb_entries" app:entryValues="@array/reverb_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="gbaHiRes" app:title="GBA の音をいちばん細かく作る" app:summary="ゲームが選んだ細かさより細かく（262144Hz で）作って、ざらつき・ゆがみを減らす。少し重くなる（音質・画質の自動がオンで余裕のある端末では自動でオン）" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="dsSmooth" app:title="GBA の 8bit の音をなめらかに" app:summary="ダイレクトサウンド（GBA の 8bit の音）の粗さ・キンキンした感じを減らす" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="audioFloat" app:title="32bit（浮動小数点）で出す" app:summary="ハイレゾ対応の端末・USB DAC で、丸めの雑音を減らして出す" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="hiResRate" app:title="ハイレゾの周波数で出す（USB DAC・有線イヤホン）" app:summary="96kHz・192kHz に対応した機器なら、その周波数で出す" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="audioSpatial" app:title="立体音響（スペーシャライザー）を使う" app:summary="Android 13 以降で、対応のイヤホン・端末なら立体的に聞こえる（端末の設定で立体音響がオンのとき）" app:defaultValue="true" />
         <SwitchPreferenceCompat app:key="avSync" app:title="Bluetooth のときは絵を音に合わせる" app:summary="Bluetooth のイヤホン・スピーカーは音が遅れて届くので、その分だけ絵も遅らせてずれをなくす（ボタンを押してから絵が変わるまでは長くなる）" app:defaultValue="true" />
         <SwitchPreferenceCompat app:key="usbAudioFast" app:title="USB の DAC・イヤホンでは音の遅れを最小に" app:summary="USB でつないだ音の機器は遅れが小さく安定しているので、音のバッファをいちばん小さくする" app:defaultValue="true" />
         <SwitchPreferenceCompat app:key="audioProMode" app:title="プロ用の低遅延の音を使う" app:summary="対応している端末では、音の出力のバッファをいちばん小さくする（途切れるときは切る）" app:defaultValue="true" />

@@ -175,3 +175,16 @@ function(mgba_patch_sprites MGBA_SRC_DIR)
 		"int spriteCyclesRemaining = GBARegisterDISPCNTIsHblankIntervalFree(glRenderer->dispcnt) ? OBJ_HBLANK_FREE_LENGTH : OBJ_LENGTH@SC@"
 		"extern int mgbaAndroidNoSpriteLimit@SC@ int spriteCyclesRemaining = mgbaAndroidNoSpriteLimit ? 0x3FFFFFF : GBARegisterDISPCNTIsHblankIntervalFree(glRenderer->dispcnt) ? OBJ_HBLANK_FREE_LENGTH : OBJ_LENGTH@SC@")
 endfunction()
+
+# GBA の音を細かく作る（第24弾）
+#   mgbaAndroidGbaHiRes：サウンドバイアスの細かさをいつも最高（262144Hz）にする（ゲームが選んだ周波数より細かく作る）
+#   mgbaAndroidDsSmooth：8bit の音（ダイレクトサウンド）を、1 次のフィルターでなめらかにつなぐ（キンキンした感じを減らす）
+function(mgba_patch_gba_audio MGBA_SRC_DIR)
+	mgba_replace_source(${MGBA_SRC_DIR} "src/gba/audio.c" "gba_audio_hq.c"
+		"	audio->soundbias = value@SC@"
+		"	{ extern int mgbaAndroidGbaHiRes@SC@ if (mgbaAndroidGbaHiRes) value = (uint16_t) ((value & ~0xC000) | 0xC000)@SC@ }\n	audio->soundbias = value@SC@"
+		"		int psgShift = 4 - audio->volume@SC@"
+		"		int psgShift = 4 - audio->volume@SC@\n		int dsA_ = audio->chA.samples[sample], dsB_ = audio->chB.samples[sample]@SC@\n		{ extern int mgbaAndroidDsSmooth@SC@ if (mgbaAndroidDsSmooth) { static int sA_, sB_@SC@ static const int k_[4] = { 200, 137, 81, 45 }@SC@ int kk_ = k_[GBARegisterSOUNDBIASGetResolution(audio->soundbias) & 3]@SC@ sA_ += (((dsA_ << 8) - sA_) * kk_) >> 8@SC@ sB_ += (((dsB_ << 8) - sB_) * kk_) >> 8@SC@ dsA_ = sA_ >> 8@SC@ dsB_ = sB_ >> 8@SC@ } }"
+		"(audio->chA.samples[sample] << 2)" "(dsA_ << 2)"
+		"(audio->chB.samples[sample] << 2)" "(dsB_ << 2)")
+endfunction()

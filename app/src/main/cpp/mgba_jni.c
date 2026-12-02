@@ -118,6 +118,8 @@ static void coreGetCode(struct mCore* c, char* out) {
 }
 #endif
 
+static bool audioSpatial = true; /* 立体音響（スペーシャライザー）を使ってよい */
+static bool audioFloatOut = false; /* 32bit の浮動小数点で出す（ハイレゾ対応の端末・USB DAC 向け） */
 static int outRate = 48000; /* 音の出力の周波数（端末のそのままの周波数に合わせる。違うと Android の中で変換されて遅れる） */
 #define SAMPLE_RATE outRate
 static int audioBursts = 2; /* 出力側のバッファ（バースト何回分か） */
@@ -203,7 +205,11 @@ static struct mCore* aheadCore;
 static color_t* aheadVideo;
 static bool aheadValid;
 static atomic_int ghostLevel;    /* 前のフレームと混ぜる強さ 0〜3 */
-static atomic_int screenEffect;  /* 0 = なし、1 = 液晶の格子、2 = 走査線、3 = 輪郭なめらか、4 = ブラウン管、5 = xBR 風、6 = HQ2x 風 */
+static atomic_int screenEffect;  /* 0 = なし、1 = 液晶の格子、2 = 走査線、3 = 輪郭なめらか、4 = ブラウン管、5 = xBR 風、6 = HQ2x 風、
+                                   7 = xBR（本格）、8 = 2 段の高精細拡大（xBR を 2 回）、9 = FSR 方式（拡大＋輪郭強調）、10 = 液晶（サブピクセル） */
+static bool frameInterp = false;  /* 120Hz の画面で、前の絵と今の絵の間の絵をはさむ */
+static bool vividWanted = false;  /* HDR・広い色の画面で色鮮やかに */
+static bool vividP3 = false;      /* 画面を Display P3 の色で出せた（色が自然に鮮やかになる） */
 static void audioPostProcess(int16_t* s, unsigned frames);
 static void audioSink(int16_t* s, unsigned frames, bool keep);
 static void audioReportMmap(void* s);
@@ -386,11 +392,54 @@ static pthread_mutex_t audioLock = PTHREAD_MUTEX_INITIALIZER;
 static int audioBurst = 0;
 static int32_t audioLastXruns = 0; /* 出力が間に合わなかった回数（前に見たとき） */
 
+static bool audioFloatNow = false;   /* 今の出力が浮動小数点か */
+
 static aaudio_data_callback_result_t audioCallback(AAudioStream* stream, void* user, void* data, int32_t numFrames) {
 	(void) stream;
 	(void) user;
+	if (audioFloatNow) {
+		/* 浮動小数点：いったん 16bit で作ってから変える（細かい所はディザで丸めの雑音をならす） */
+		static int16_t tmp[8192 * 2];
+		static uint32_t seed = 22222;
+		float* out = data;
+		unsigned left = (unsigned) numFrames;
+		while (left) {
+			unsigned n = left > 8192 ? 8192 : left;
+			audioFill(tmp, n);
+			for (unsigned i = 0; i < n * 2; ++i) {
+				seed = seed * 1664525u + 1013904223u;
+				float d = ((float) (seed >> 9) / 8388608.f - 0.5f) * (1.f / 32768.f); /* 1/2 LSB のディザ */
+				*out++ = tmp[i] * (1.f / 32768.f) + d;
+			}
+			left -= n;
+		}
+		return AAUDIO_CALLBACK_RESULT_CONTINUE;
+	}
 	audioFill(data, (unsigned) numFrames);
 	return AAUDIO_CALLBACK_RESULT_CONTINUE;
+}
+
+/* Android 9 以降の「ゲームの音」「音楽」の印、Android 12L 以降の立体音響（スペーシャライザー）を使ってよいという印 */
+static void audioBuilderExtras(AAudioStreamBuilder* builder) {
+	static void (*setUsage)(AAudioStreamBuilder*, int32_t) = NULL;
+	static void (*setContentType)(AAudioStreamBuilder*, int32_t) = NULL;
+	static void (*setSpatial)(AAudioStreamBuilder*, int32_t) = NULL;
+	static void (*setIsSpatialized)(AAudioStreamBuilder*, bool) = NULL;
+	static bool looked = false;
+	if (!looked) {
+		looked = true;
+		void* lib = dlopen("libaaudio.so", RTLD_NOW);
+		if (lib) {
+			setUsage = dlsym(lib, "AAudioStreamBuilder_setUsage");
+			setContentType = dlsym(lib, "AAudioStreamBuilder_setContentType");
+			setSpatial = dlsym(lib, "AAudioStreamBuilder_setSpatializationBehavior");
+			setIsSpatialized = dlsym(lib, "AAudioStreamBuilder_setIsContentSpatialized");
+		}
+	}
+	if (setUsage) setUsage(builder, 14 /* AAUDIO_USAGE_GAME */);
+	if (setContentType) setContentType(builder, 2 /* AAUDIO_CONTENT_TYPE_MUSIC */);
+	if (setSpatial) setSpatial(builder, audioSpatial ? 1 /* AUTO */ : 2 /* NEVER */);
+	if (setIsSpatialized) setIsSpatialized(builder, false);
 }
 
 static void audioErrorCallback(AAudioStream* stream, void* user, aaudio_result_t error);
@@ -400,7 +449,8 @@ static AAudioStream* audioTryOpen(aaudio_sharing_mode_t sharing) {
 	if (AAudio_createStreamBuilder(&builder) != AAUDIO_OK) {
 		return NULL;
 	}
-	AAudioStreamBuilder_setFormat(builder, AAUDIO_FORMAT_PCM_I16);
+	AAudioStreamBuilder_setFormat(builder, audioFloatOut ? AAUDIO_FORMAT_PCM_FLOAT : AAUDIO_FORMAT_PCM_I16);
+	audioBuilderExtras(builder);
 	AAudioStreamBuilder_setChannelCount(builder, 2);
 	AAudioStreamBuilder_setSampleRate(builder, SAMPLE_RATE);
 	AAudioStreamBuilder_setPerformanceMode(builder, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
@@ -428,6 +478,7 @@ static void audioOpen(void) {
 		pthread_mutex_unlock(&audioLock);
 		return;
 	}
+	audioFloatNow = AAudioStream_getFormat(audioStream) == AAUDIO_FORMAT_PCM_FLOAT;
 	/* 出力側の内部バッファはバースト 2 回分まで小さくする */
 	audioBurst = AAudioStream_getFramesPerBurst(audioStream);
 	audioLastXruns = AAudioStream_getXRunCount(audioStream);
@@ -672,7 +723,15 @@ static EGLContext eglCtx = EGL_NO_CONTEXT;
 static EGLSurface eglSurf = EGL_NO_SURFACE;
 static GLuint glProg = 0, glTex[2] = { 0, 0 }, glVbo = 0;
 static int glCur = 0; /* 今のフレームのテクスチャ（もう一方は前のフレーム） */
-static GLint locPos, locUv, locTex, locPrev, locTexSize, locScale, locSharp, locMaxUv, locBlend, locColor, locFx, locGain;
+static GLint locPos, locUv, locTex, locPrev, locTexSize, locScale, locSharp, locMaxUv, locBlend, locColor, locFx, locGain, locVivid;
+/* 高画質の拡大のプログラムと、途中の絵を入れておく所（2 倍・4 倍） */
+struct HqProg { GLuint prog; GLint pos, uv, tex, texSize, maxUv, outSize, color, gain, vivid, tail; };
+static struct HqProg hqXbr, hqFsr;
+static GLuint hqFbo[2] = { 0, 0 }, hqTex[2] = { 0, 0 };
+#define HQ_TEX_W0 512
+#define HQ_TEX_H0 512
+#define HQ_TEX_W1 1024
+#define HQ_TEX_H1 1024
 /* 画面の明るさ（HDR の画面でまぶしさを抑えるとき 100 未満） */
 static atomic_int screenGainPct = 100;
 static float screenGain(void) { return (float) atomic_load(&screenGainPct) / 100.f; }
@@ -705,6 +764,7 @@ static const char* FRAG_SRC =
 	"uniform float uColor;\n"
 	"uniform vec2 uMaxUv;\n"
 	"uniform float uGain;\n"
+	"uniform float uVivid;\n"
 	"varying vec2 vUv;\n"
 	"void main() {\n"
 	"  vec2 uv = vUv;\n"
@@ -795,6 +855,13 @@ static const char* FRAG_SRC =
 	"  } else if (uFx > 1.5 && uFx < 2.5) {\n"
 	"    /* 走査線：横の線を暗く */\n"
 	"    c *= 1.0 - 0.3 * smoothstep(0.5, 1.0, abs(fract(texel.y) - 0.5) * 2.0);\n"
+	"  } else if (uFx > 9.5 && uFx < 10.5) {\n"
+	"    /* 液晶（サブピクセル）：1 つの画素を赤・緑・青の縦じまに分け、すき間を少し暗く */\n"
+	"    vec2 fp = fract(texel);\n"
+	"    float sub = floor(fp.x * 3.0);\n"
+	"    vec3 mask = sub < 0.5 ? vec3(1.0, 0.35, 0.35) : (sub < 1.5 ? vec3(0.35, 1.0, 0.35) : vec3(0.35, 0.35, 1.0));\n"
+	"    float edge = smoothstep(0.82, 1.0, abs(fp.y - 0.5) * 2.0);\n"
+	"    c = min(c * mask * 1.7, vec3(1.0)) * (1.0 - 0.45 * edge);\n"
 	"  } else if (crt) {\n"
 	"    /* ブラウン管：走査線（明るい所ほど太く）と、赤・緑・青の縦じま */\n"
 	"    float lum = dot(c, vec3(0.3, 0.6, 0.1));\n"
@@ -813,7 +880,102 @@ static const char* FRAG_SRC =
 	"    l = mat3(0.82, 0.125, 0.195, 0.24, 0.665, 0.075, -0.06, 0.21, 0.73) * l;\n"
 	"    c = pow(clamp(l * 0.94, 0.0, 1.0), vec3(1.0 / 2.2));\n"
 	"  }\n"
+	"  if (uVivid > 0.5) {\n"
+	"    /* HDR・広い色の画面：色を鮮やかに（彩度を上げ、少しだけ締める） */\n"
+	"    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));\n"
+	"    c = clamp(mix(vec3(l), c, 1.25), 0.0, 1.0);\n"
+	"    c = pow(c, vec3(1.05));\n"
+	"  }\n"
 	"  gl_FragColor = vec4(c * uGain, 1.0);\n"
+	"}\n";
+
+/*
+ * 高画質の拡大（第24弾）
+ *   XBR_SRC：xBR（レベル 2）。まわり 21 画素から斜めの線の向きを調べ、45 度・浅い・急な線をなめらかにする。
+ *            2 段の高精細拡大（8）では、これを 2 回（2 倍 → 4 倍）かけてから、くっきり拡大で画面に出す。
+ *   FSR_SRC：FSR 方式。なめらかに拡大（Catmull-Rom の 3 次）したうえで、まわりとの差に合わせて輪郭を強める（RCAS と同じ考え方）。
+ *   どちらも、最後に液晶の色・鮮やかさ・明るさを合わせる（uTail が 1 のとき）。
+ */
+#define HQ_COMMON \
+	"#ifdef GL_FRAGMENT_PRECISION_HIGH\n" \
+	"precision highp float;\n" \
+	"#else\n" \
+	"precision mediump float;\n" \
+	"#endif\n" \
+	"uniform sampler2D uTex;\n" \
+	"uniform vec2 uTexSize;\n" \
+	"uniform vec2 uMaxUv;\n" \
+	"uniform vec2 uOutSize;\n" \
+	"uniform float uColor;\n" \
+	"uniform float uGain;\n" \
+	"uniform float uVivid;\n" \
+	"uniform float uTail;\n" \
+	"varying vec2 vUv;\n" \
+	"vec3 tx(vec2 p) { return texture2D(uTex, clamp(p, 0.5 / uTexSize, uMaxUv)).rgb; }\n" \
+	"vec3 tail(vec3 c) {\n" \
+	"  if (uTail < 0.5) return c;\n" \
+	"  if (uColor > 1.5) { vec3 l = pow(c, vec3(2.2)); l = mat3(0.80, 0.135, 0.195, 0.275, 0.64, 0.155, -0.075, 0.225, 0.65) * l; c = pow(clamp(l * 0.95, 0.0, 1.0), vec3(1.0 / 2.2)); }\n" \
+	"  else if (uColor > 0.5) { vec3 l = pow(c, vec3(2.7)); l = mat3(0.82, 0.125, 0.195, 0.24, 0.665, 0.075, -0.06, 0.21, 0.73) * l; c = pow(clamp(l * 0.94, 0.0, 1.0), vec3(1.0 / 2.2)); }\n" \
+	"  if (uVivid > 0.5) { float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = pow(clamp(mix(vec3(l), c, 1.25), 0.0, 1.0), vec3(1.05)); }\n" \
+	"  return c * uGain;\n" \
+	"}\n"
+
+static const char* XBR_SRC = HQ_COMMON
+	"float df(vec3 a, vec3 b) { vec3 d = abs(a - b); return dot(d, vec3(0.299, 0.587, 0.114)) * 3.0; }\n"
+	"bool ne(vec3 a, vec3 b) { return df(a, b) > 0.04; }\n"
+	"void main() {\n"
+	"  vec2 d = 1.0 / uTexSize;\n"
+	"  vec2 texel = vUv * uTexSize;\n"
+	"  vec2 fp = fract(texel);\n"
+	"  vec2 b0 = (floor(texel) + 0.5) * d;\n"
+	"  /* 画素の中のどの角に近いかで、見る向きを回す（右下の角として計算する） */\n"
+	"  vec2 sg = vec2(fp.x < 0.5 ? -1.0 : 1.0, fp.y < 0.5 ? -1.0 : 1.0);\n"
+	"  vec2 q = vec2(fp.x < 0.5 ? 1.0 - fp.x : fp.x, fp.y < 0.5 ? 1.0 - fp.y : fp.y);\n"
+	"  vec2 dx = vec2(sg.x * d.x, 0.0), dy = vec2(0.0, sg.y * d.y);\n"
+	"  vec3 E = tx(b0), F = tx(b0 + dx), H = tx(b0 + dy), I = tx(b0 + dx + dy);\n"
+	"  vec3 D = tx(b0 - dx), B = tx(b0 - dy), C = tx(b0 + dx - dy), G = tx(b0 - dx + dy);\n"
+	"  vec3 F4 = tx(b0 + 2.0 * dx), H5 = tx(b0 + 2.0 * dy), I4 = tx(b0 + 2.0 * dx + dy), I5 = tx(b0 + dx + 2.0 * dy);\n"
+	"  vec3 C4 = tx(b0 + 2.0 * dx - dy), G5 = tx(b0 - dx + 2.0 * dy);\n"
+	"  float wd1 = df(E, C) + df(E, G) + df(I, F4) + df(I, H5) + 4.0 * df(H, F);\n"
+	"  float wd2 = df(H, G5) + df(H, I5) + df(F, C4) + df(F, I4) + 4.0 * df(E, I);\n"
+	"  bool edr = wd1 < wd2 && ne(E, F) && ne(E, H);\n"
+	"  bool edrL = edr && (df(F, G) * 2.0 <= df(H, C)) && ne(E, G) && ne(D, G);\n"
+	"  bool edrU = edr && (df(H, C) * 2.0 <= df(F, G)) && ne(E, C) && ne(B, C);\n"
+	"  float a = 0.0;\n"
+	"  if (edr) a = smoothstep(1.25, 1.55, q.x + q.y);\n"
+	"  if (edrL) a = max(a, smoothstep(1.95, 2.35, q.x + 2.0 * q.y));\n"
+	"  if (edrU) a = max(a, smoothstep(1.95, 2.35, 2.0 * q.x + q.y));\n"
+	"  vec3 px = df(E, F) <= df(E, H) ? F : H;\n"
+	"  gl_FragColor = vec4(tail(mix(E, px, a)), 1.0);\n"
+	"}\n";
+
+static const char* FSR_SRC = HQ_COMMON
+	"vec4 cw(float x) { float x2 = x * x, x3 = x2 * x; return vec4(-0.5 * x3 + x2 - 0.5 * x, 1.5 * x3 - 2.5 * x2 + 1.0, -1.5 * x3 + 2.0 * x2 + 0.5 * x, 0.5 * x3 - 0.5 * x2); }\n"
+	"vec3 bic(vec2 uv) {\n"
+	"  vec2 p = uv * uTexSize - 0.5;\n"
+	"  vec2 f = fract(p);\n"
+	"  vec2 b = (floor(p) + 0.5) / uTexSize;\n"
+	"  vec2 d = 1.0 / uTexSize;\n"
+	"  vec4 wx = cw(f.x), wy = cw(f.y);\n"
+	"  vec3 r = vec3(0.0);\n"
+	"  for (int j = 0; j < 4; ++j) {\n"
+	"    vec3 row = tx(b + vec2(-d.x, float(j - 1) * d.y)) * wx.x + tx(b + vec2(0.0, float(j - 1) * d.y)) * wx.y\n"
+	"             + tx(b + vec2(d.x, float(j - 1) * d.y)) * wx.z + tx(b + vec2(2.0 * d.x, float(j - 1) * d.y)) * wx.w;\n"
+	"    r += row * (j == 0 ? wy.x : (j == 1 ? wy.y : (j == 2 ? wy.z : wy.w)));\n"
+	"  }\n"
+	"  return clamp(r, 0.0, 1.0);\n"
+	"}\n"
+	"void main() {\n"
+	"  vec2 o = 1.0 / uOutSize * (uMaxUv + 0.5 / uTexSize);\n"
+	"  vec3 e = bic(vUv);\n"
+	"  vec3 n = bic(vUv - vec2(0.0, o.y)), s = bic(vUv + vec2(0.0, o.y));\n"
+	"  vec3 w = bic(vUv - vec2(o.x, 0.0)), r = bic(vUv + vec2(o.x, 0.0));\n"
+	"  /* RCAS の考え方：まわりの明るさの幅に合わせて強さを決め、輪郭を強める（白飛び・黒つぶれしない範囲で） */\n"
+	"  vec3 mn = min(min(n, s), min(w, r)), mx = max(max(n, s), max(w, r));\n"
+	"  vec3 amp = clamp(min(mn, 1.0 - mx) / max(mx, 0.0001), 0.0, 1.0);\n"
+	"  float wgt = -0.2 * sqrt(dot(amp, vec3(0.299, 0.587, 0.114)));\n"
+	"  vec3 c = (e + (n + s + w + r) * wgt) / (1.0 + 4.0 * wgt);\n"
+	"  gl_FragColor = vec4(tail(clamp(c, 0.0, 1.0)), 1.0);\n"
 	"}\n";
 
 /* ---------- 画面に出た時刻（EGL_ANDROID_get_frame_timestamps） ---------- */
@@ -894,6 +1056,89 @@ static GLuint compileShader(GLenum type, const char* src) {
 	return sh;
 }
 
+static void hqCreate(struct HqProg* h, const char* src) {
+	memset(h, 0, sizeof(*h));
+	GLuint vs = compileShader(GL_VERTEX_SHADER, VERT_SRC);
+	GLuint fs = compileShader(GL_FRAGMENT_SHADER, src);
+	h->prog = glCreateProgram();
+	glAttachShader(h->prog, vs);
+	glAttachShader(h->prog, fs);
+	glLinkProgram(h->prog);
+	glDeleteShader(vs);
+	glDeleteShader(fs);
+	GLint ok = 0;
+	glGetProgramiv(h->prog, GL_LINK_STATUS, &ok);
+	if (!ok) {
+		LOGE("高画質の拡大のシェーダーを作れませんでした（ふつうの描き方にします）");
+		glDeleteProgram(h->prog);
+		h->prog = 0;
+		return;
+	}
+	h->pos = glGetAttribLocation(h->prog, "aPos");
+	h->uv = glGetAttribLocation(h->prog, "aUv");
+	h->tex = glGetUniformLocation(h->prog, "uTex");
+	h->texSize = glGetUniformLocation(h->prog, "uTexSize");
+	h->maxUv = glGetUniformLocation(h->prog, "uMaxUv");
+	h->outSize = glGetUniformLocation(h->prog, "uOutSize");
+	h->color = glGetUniformLocation(h->prog, "uColor");
+	h->gain = glGetUniformLocation(h->prog, "uGain");
+	h->vivid = glGetUniformLocation(h->prog, "uVivid");
+	h->tail = glGetUniformLocation(h->prog, "uTail");
+}
+
+/* 途中の絵を入れる所（はじめて使うときに作る） */
+static bool hqFboReady(void) {
+	if (hqFbo[0]) return true;
+	glGenFramebuffers(2, hqFbo);
+	glGenTextures(2, hqTex);
+	for (int i = 0; i < 2; ++i) {
+		glBindTexture(GL_TEXTURE_2D, hqTex[i]);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, i ? HQ_TEX_W1 : HQ_TEX_W0, i ? HQ_TEX_H1 : HQ_TEX_H0, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		glBindFramebuffer(GL_FRAMEBUFFER, hqFbo[i]);
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, hqTex[i], 0);
+		if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+			LOGE("途中の絵を入れる所を作れませんでした");
+			glBindFramebuffer(GL_FRAMEBUFFER, 0);
+			glDeleteFramebuffers(2, hqFbo);
+			glDeleteTextures(2, hqTex);
+			hqFbo[0] = hqFbo[1] = hqTex[0] = hqTex[1] = 0;
+			return false;
+		}
+	}
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	return true;
+}
+
+/* 高画質の拡大のプログラムで 1 回描く。flip = true は途中の絵（上下をそろえる）へ描くとき */
+static void hqDraw(struct HqProg* h, GLuint tex, float texW, float texH, float u, float v, float outW, float outH, bool flip, bool tail) {
+	glUseProgram(h->prog);
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, tex);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	const float quadScreen[] = { -1.f, 1.f, 0.f, 0.f, 1.f, 1.f, u, 0.f, -1.f, -1.f, 0.f, v, 1.f, -1.f, u, v };
+	const float quadFbo[] = { -1.f, -1.f, 0.f, 0.f, 1.f, -1.f, u, 0.f, -1.f, 1.f, 0.f, v, 1.f, 1.f, u, v };
+	glBindBuffer(GL_ARRAY_BUFFER, glVbo);
+	glBufferData(GL_ARRAY_BUFFER, sizeof(quadScreen), flip ? quadFbo : quadScreen, GL_STREAM_DRAW);
+	glEnableVertexAttribArray((GLuint) h->pos);
+	glVertexAttribPointer((GLuint) h->pos, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (const void*) 0);
+	glEnableVertexAttribArray((GLuint) h->uv);
+	glVertexAttribPointer((GLuint) h->uv, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (const void*) (2 * sizeof(float)));
+	glUniform1i(h->tex, 0);
+	glUniform2f(h->texSize, texW, texH);
+	glUniform2f(h->maxUv, u - 0.5f / texW, v - 0.5f / texH);
+	glUniform2f(h->outSize, outW, outH);
+	glUniform1f(h->color, colorKindNow());
+	glUniform1f(h->gain, screenGain());
+	glUniform1f(h->vivid, vividWanted && !vividP3 ? 1.f : 0.f);
+	glUniform1f(h->tail, tail ? 1.f : 0.f);
+	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+}
+
 static bool glCreateObjects(void) {
 	GLuint vs = compileShader(GL_VERTEX_SHADER, VERT_SRC);
 	GLuint fs = compileShader(GL_FRAGMENT_SHADER, FRAG_SRC);
@@ -921,6 +1166,9 @@ static bool glCreateObjects(void) {
 	locFx = glGetUniformLocation(glProg, "uFx");
 	locGain = glGetUniformLocation(glProg, "uGain");
 	locColor = glGetUniformLocation(glProg, "uColor");
+	locVivid = glGetUniformLocation(glProg, "uVivid");
+	hqCreate(&hqXbr, XBR_SRC);
+	hqCreate(&hqFsr, FSR_SRC);
 
 	glGenTextures(2, glTex);
 	void* black = calloc(TEX_W * TEX_H, 4);
@@ -978,6 +1226,8 @@ static void glShutdown(void) {
 	}
 	glProg = glVbo = 0;
 	glTex[0] = glTex[1] = 0;
+	hqXbr.prog = hqFsr.prog = 0;
+	hqFbo[0] = hqFbo[1] = hqTex[0] = hqTex[1] = 0;
 	eglTerminate(eglDpy);
 	eglDpy = EGL_NO_DISPLAY;
 }
@@ -1013,7 +1263,9 @@ static void setWindowFrameRate(ANativeWindow* win) {
 static bool glAttach(ANativeWindow* win) {
 	displayFeedbackReset(); /* 画面に出るまでの時間は、画面ごとに測り直す */
 	/* Vulkan を使う（GPU で GBA を描く・Swappy・フロントバッファ描画は OpenGL だけなので、そのときは OpenGL） */
-	if (!hwWanted() && !swappyOn && !extraFrontBuffer() && vkAttach(win)) {
+	/* 高画質の拡大（7〜10）・間の絵・鮮やかな色は OpenGL で描く */
+	bool needGl = atomic_load(&screenEffect) >= 7 || frameInterp || vividWanted;
+	if (!hwWanted() && !swappyOn && !extraFrontBuffer() && !needGl && vkAttach(win)) {
 		return true;
 	}
 	if (eglDpy == EGL_NO_DISPLAY) {
@@ -1056,7 +1308,19 @@ static bool glAttach(ANativeWindow* win) {
 			return false;
 		}
 	}
-	eglSurf = eglCreateWindowSurface(eglDpy, eglCfg, win, NULL);
+	vividP3 = false;
+	eglSurf = EGL_NO_SURFACE;
+	if (vividWanted) {
+		/* 広い色の画面：Display P3 の色で出す（GB・GBA の色がそのまま鮮やかに出る） */
+		const char* exts = eglQueryString(eglDpy, EGL_EXTENSIONS);
+		if (exts && strstr(exts, "EGL_EXT_gl_colorspace_display_p3")) {
+			const EGLint sa[] = { 0x309D /* EGL_GL_COLORSPACE_KHR */, 0x3363 /* EGL_GL_COLORSPACE_DISPLAY_P3_EXT */, EGL_NONE };
+			eglSurf = eglCreateWindowSurface(eglDpy, eglCfg, win, sa);
+			vividP3 = eglSurf != EGL_NO_SURFACE;
+			if (vividP3) LOGI("画面を Display P3 の色で出します");
+		}
+	}
+	if (eglSurf == EGL_NO_SURFACE) eglSurf = eglCreateWindowSurface(eglDpy, eglCfg, win, NULL);
 	if (eglSurf == EGL_NO_SURFACE) {
 		LOGE("eglCreateWindowSurface failed");
 		return false;
@@ -1068,7 +1332,7 @@ static bool glAttach(ANativeWindow* win) {
 	}
 	glTimingSetup(); /* 実際に画面に出た時刻を測る（描き始めの自動調整・方式の比べ方に使う） */
 	/* 普段は画面の更新待ちで止まらない（速さは音に合わせて決める）。画面同期モードでは切り替わりを待つ */
-	eglSwapInterval(eglDpy, extraVideoSync() > 0 ? extraVideoSync() : 0);
+	eglSwapInterval(eglDpy, extraVideoSync() > 0 ? extraVideoSync() : (frameInterp ? 1 : 0)); /* 間の絵をはさむときは、切り替わりごとに 1 枚 */
 	if (extraFrontBuffer()) {
 		/* フロントバッファ描画：描いたものをすぐ画面に出す（対応端末のみ） */
 		const char* exts = eglQueryString(eglDpy, EGL_EXTENSIONS);
@@ -1206,11 +1470,78 @@ static void presentFrameEx(bool newFrame) {
 		}
 		glUniform1f(locBlend, hw || gl >= 4 ? 0.f : ghost[gl < 0 ? 0 : gl]); /* 4 = 液晶の残像（CPU でやる） */
 	}
-	glUniform1f(locFx, (float) atomic_load(&screenEffect));
+	{
+		int f = atomic_load(&screenEffect);
+		glUniform1f(locFx, f >= 7 && f <= 9 ? 0.f : (float) f); /* 7〜9 は別のプログラムで描く（GPU で描いているときは使わない） */
+	}
 	glUniform1f(locGain, screenGain());
+	glUniform1f(locVivid, vividWanted && !vividP3 ? 1.f : 0.f);
 	glUniform1f(locColor, colorKindNow());
 	glUniform2f(locMaxUv, hw ? 1.f - 0.5f / texW : ((float) vidW - 0.5f) / TEX_W, hw ? 1.f - 0.5f / texH : ((float) vidH - 0.5f) / TEX_H);
 
+	int fxNow = atomic_load(&screenEffect);
+	if (!hw && fxNow >= 7 && fxNow <= 9 && hqXbr.prog && hqFsr.prog && (fxNow != 8 || hqFboReady())) {
+		/* 高画質の拡大（7・8・9） */
+		float uSrc = (float) vidW / TEX_W, vSrc = (float) vidH / TEX_H;
+		if (fxNow == 7) {
+			glViewport(0, 0, sw, sh);
+			hqDraw(&hqXbr, glTex[glCur], TEX_W, TEX_H, uSrc, vSrc, (float) sw, (float) sh, false, true);
+		} else if (fxNow == 9) {
+			glViewport(0, 0, sw, sh);
+			hqDraw(&hqFsr, glTex[glCur], TEX_W, TEX_H, uSrc, vSrc, (float) sw, (float) sh, false, true);
+		} else {
+			/* 2 段：xBR で 2 倍 → もう一度 xBR で 4 倍 → くっきり拡大で画面へ */
+			glBindFramebuffer(GL_FRAMEBUFFER, hqFbo[0]);
+			glViewport(0, 0, (GLsizei) vidW * 2, (GLsizei) vidH * 2);
+			hqDraw(&hqXbr, glTex[glCur], TEX_W, TEX_H, uSrc, vSrc, vidW * 2.f, vidH * 2.f, true, false);
+			glBindFramebuffer(GL_FRAMEBUFFER, hqFbo[1]);
+			glViewport(0, 0, (GLsizei) vidW * 4, (GLsizei) vidH * 4);
+			hqDraw(&hqXbr, hqTex[0], HQ_TEX_W0, HQ_TEX_H0, vidW * 2.f / HQ_TEX_W0, vidH * 2.f / HQ_TEX_H0, vidW * 4.f, vidH * 4.f, true, false);
+			glBindFramebuffer(GL_FRAMEBUFFER, 0);
+			glViewport(0, 0, sw, sh);
+			glUseProgram(glProg);
+			glActiveTexture(GL_TEXTURE0);
+			glBindTexture(GL_TEXTURE_2D, hqTex[1]);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+			glActiveTexture(GL_TEXTURE1);
+			glBindTexture(GL_TEXTURE_2D, hqTex[1]);
+			glActiveTexture(GL_TEXTURE0);
+			const float q2[] = { -1.f, 1.f, 0.f, 0.f, 1.f, 1.f, vidW * 4.f / HQ_TEX_W1, 0.f, -1.f, -1.f, 0.f, vidH * 4.f / HQ_TEX_H1, 1.f, -1.f, vidW * 4.f / HQ_TEX_W1, vidH * 4.f / HQ_TEX_H1 };
+			glBindBuffer(GL_ARRAY_BUFFER, glVbo);
+			glBufferData(GL_ARRAY_BUFFER, sizeof(q2), q2, GL_STREAM_DRAW);
+			glEnableVertexAttribArray((GLuint) locPos);
+			glVertexAttribPointer((GLuint) locPos, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (const void*) 0);
+			glEnableVertexAttribArray((GLuint) locUv);
+			glVertexAttribPointer((GLuint) locUv, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (const void*) (2 * sizeof(float)));
+			glUniform2f(locTexSize, HQ_TEX_W1, HQ_TEX_H1);
+			float s4x = (float) sw / (vidW * 4.f), s4y = (float) sh / (vidH * 4.f);
+			glUniform2f(locScale, s4x < 1.f ? 1.f : s4x, s4y < 1.f ? 1.f : s4y);
+			glUniform1f(locSharp, 1.f);
+			glUniform1f(locBlend, 0.f);
+			glUniform1f(locFx, 0.f);
+			glUniform2f(locMaxUv, (vidW * 4.f - 0.5f) / HQ_TEX_W1, (vidH * 4.f - 0.5f) / HQ_TEX_H1);
+			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+			glFilter = -1;
+		}
+		glUseProgram(glProg);
+		glFilter = -1; /* テクスチャの拡大方法を書き換えたので、次は設定し直す */
+		ahbAfterDraw();
+		swapBuffers();
+		return;
+	}
+	if (newFrame && frameInterp && !hw && extraVideoSync() <= 0) {
+		/* 120Hz の画面：まず前の絵と今の絵の間（半分ずつ混ぜた絵）を出し、次の切り替わりで今の絵を出す */
+		glUniform1f(locBlend, 0.5f);
+		glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+		swapBuffers();
+		{
+			static const float ghost[4] = { 0.f, 0.25f, 0.5f, 0.65f };
+			int gl = atomic_load(&ghostLevel);
+			if (gl <= 0 && atomic_load(&frameBlend)) gl = 2;
+			glUniform1f(locBlend, gl >= 4 ? 0.f : ghost[gl < 0 ? 0 : gl]);
+		}
+	}
 	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 	if (!hw) ahbAfterDraw();
 	swapBuffers();
@@ -2708,6 +3039,10 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	atomic_store(&ffSoundOn, true);
 	avSyncWanted = true;
 	audioBursts = 2;
+	audioFloatOut = false;
+	audioSpatial = true;
+	frameInterp = false;
+	vividWanted = false;
 	threadBoost = true;
 	ahbWanted = true;
 	atomic_store(&screenGainPct, 100);
@@ -2811,6 +3146,16 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			dirtyEnabled = atoi(v) != 0;
 		} else if (!strcmp(k, "audioRate")) {
 			outRate = atoi(v) >= 8000 && atoi(v) <= 192000 ? atoi(v) : 48000;
+		} else if (!strcmp(k, "screenEffect")) {
+			atomic_store(&screenEffect, atoi(v)); /* 画面につなぐ前に知っておく（OpenGL で描くか決めるため） */
+		} else if (!strcmp(k, "frameInterp")) {
+			frameInterp = atoi(v) != 0;
+		} else if (!strcmp(k, "vivid")) {
+			vividWanted = atoi(v) != 0;
+		} else if (!strcmp(k, "audioFloat")) {
+			audioFloatOut = atoi(v) != 0;
+		} else if (!strcmp(k, "audioSpatial")) {
+			audioSpatial = atoi(v) != 0;
 		} else if (!strcmp(k, "audioBursts")) {
 			audioBursts = atoi(v);
 		} else if (!strcmp(k, "ffAudio")) {

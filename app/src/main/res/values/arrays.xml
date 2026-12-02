@@ -118,10 +118,10 @@
     <string-array name="stereo_values"><item>0</item><item>1</item><item>2</item></string-array>
     <string-array name="bass_entries"><item>しない</item><item>少し（+4dB）</item><item>ふつう（+8dB）</item><item>強く（+12dB）</item></string-array>
     <string-array name="bass_values"><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
-    <string-array name="fx_entries"><item>なし</item><item>液晶の格子</item><item>走査線</item><item>輪郭をなめらかに（Scale2x）</item><item>ブラウン管（CRT）</item><item>斜めをなめらかに（xBR 風）</item><item>色をなじませる（HQ2x 風）</item></string-array>
-    <string-array name="fx_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item><item>6</item></string-array>
-    <string-array name="g_fx_entries"><item>共通の設定に従う</item><item>なし</item><item>液晶の格子</item><item>走査線</item><item>輪郭をなめらかに（Scale2x）</item><item>ブラウン管（CRT）</item><item>斜めをなめらかに（xBR 風）</item><item>色をなじませる（HQ2x 風）</item></string-array>
-    <string-array name="g_fx_values"><item></item><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item><item>6</item></string-array>
+    <string-array name="fx_entries"><item>自動（端末の性能に合わせて高精細に）</item><item>なし</item><item>液晶の格子</item><item>走査線</item><item>輪郭をなめらかに（Scale2x）</item><item>ブラウン管（CRT）</item><item>斜めをなめらかに（xBR 風・軽い）</item><item>色をなじませる（HQ2x 風）</item><item>xBR（本格・斜めの線をなめらかに）</item><item>2 段の高精細拡大（xBR を 2 回・4 倍）</item><item>FSR 方式（なめらかに拡大して輪郭を強める）</item><item>液晶（サブピクセル・赤緑青のしま）</item></string-array>
+    <string-array name="fx_values"><item>auto</item><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item><item>6</item><item>7</item><item>8</item><item>9</item><item>10</item></string-array>
+    <string-array name="g_fx_entries"><item>共通の設定に従う</item><item>自動（端末の性能に合わせて高精細に）</item><item>なし</item><item>液晶の格子</item><item>走査線</item><item>輪郭をなめらかに（Scale2x）</item><item>ブラウン管（CRT）</item><item>斜めをなめらかに（xBR 風・軽い）</item><item>色をなじませる（HQ2x 風）</item><item>xBR（本格・斜めの線をなめらかに）</item><item>2 段の高精細拡大（xBR を 2 回・4 倍）</item><item>FSR 方式（なめらかに拡大して輪郭を強める）</item><item>液晶（サブピクセル・赤緑青のしま）</item></string-array>
+    <string-array name="g_fx_values"><item></item><item>auto</item><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item><item>6</item><item>7</item><item>8</item><item>9</item><item>10</item></string-array>
     <string-array name="framedelay_entries"><item>自動（計算の速さに合わせる）</item><item>使わない</item><item>2ms</item><item>4ms</item><item>6ms</item><item>8ms</item><item>10ms</item></string-array>
     <string-array name="framedelay_values"><item>-1</item><item>0</item><item>2</item><item>4</item><item>6</item><item>8</item><item>10</item></string-array>
     <string-array name="gain_entries"><item>50%</item><item>75%</item><item>100%（そのまま）</item><item>125%</item><item>150%</item><item>200%</item></string-array>
@@ -136,7 +136,7 @@
     <string-array name="channel_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item></string-array>
     <string-array name="mobile_device_entries"><item>青（PDC・ドコモなど）</item><item>黄（cdmaOne・au）</item><item>赤（DDI・ツーカーなど）</item></string-array>
     <string-array name="mobile_device_values"><item>8</item><item>9</item><item>11</item></string-array>
-    <string-array name="hwscale_entries"><item>使わない（ふつう）</item><item>使う（等倍）</item><item>使う（2 倍・なめらか）</item><item>使う（3 倍）</item><item>使う（4 倍・重い）</item></string-array>
+    <string-array name="hwscale_entries"><item>使わない（ふつう。音質・画質の自動がオンなら、余裕のある端末では自動で使う）</item><item>使う（等倍）</item><item>使う（2 倍・なめらか）</item><item>使う（3 倍）</item><item>使う（4 倍・重い）</item></string-array>
     <string-array name="hwscale_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
     <string-array name="rewind_sec_entries"><item>10 秒</item><item>30 秒</item><item>1 分</item><item>2 分</item><item>5 分</item></string-array>
     <string-array name="rewind_sec_values"><item>10</item><item>30</item><item>60</item><item>120</item><item>300</item></string-array>
@@ -181,4 +181,10 @@
     <string-array name="g_orientation_values"><item></item><item>sensor</item><item>user</item><item>landscape</item><item>portrait</item></string-array>
     <string-array name="menu_confirm_entries"><item>自動（日本語なら国内式）</item><item>国内式（◯ で決定・✕ でキャンセル）</item><item>国外式（✕ で決定・◯ でキャンセル）</item></string-array>
     <string-array name="menu_confirm_values"><item>auto</item><item>circle</item><item>cross</item></string-array>
+    <string-array name="eq_entries"><item>フラット（変えない）</item><item>低音を強める</item><item>すっきり（高音を強める）</item><item>声・メロディを前に</item><item>イヤホン向け</item><item>スマホのスピーカー向け</item><item>カスタム（下の 3 つで決める）</item></string-array>
+    <string-array name="eq_values"><item>flat</item><item>bass</item><item>clear</item><item>vocal</item><item>earphone</item><item>speaker</item><item>custom</item></string-array>
+    <string-array name="eqdb_entries"><item>-12dB</item><item>-9dB</item><item>-6dB</item><item>-3dB</item><item>0dB</item><item>+3dB</item><item>+6dB</item><item>+9dB</item><item>+12dB</item></string-array>
+    <string-array name="eqdb_values"><item>-12</item><item>-9</item><item>-6</item><item>-3</item><item>0</item><item>3</item><item>6</item><item>9</item><item>12</item></string-array>
+    <string-array name="reverb_entries"><item>なし</item><item>少し</item><item>ふつう</item><item>多め</item></string-array>
+    <string-array name="reverb_values"><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
 </resources>

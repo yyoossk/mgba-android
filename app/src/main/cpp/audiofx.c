@@ -23,6 +23,10 @@ static int afxStereo = 0;       /* 0 = ステレオ、1 = モノラル、2 = 左
 static bool afxNormalize = false;
 static int afxBass = 0;         /* 0〜3 */
 static bool afxCrossfeed = false;
+/* 第24弾：イコライザー・ノイズ（ヒス）除去・リバーブ */
+static int afxEqLow = 0, afxEqMid = 0, afxEqHigh = 0; /* dB（-12〜+12） */
+static bool afxDenoise = false;
+static int afxReverb = 0;       /* 0 = なし、1〜3 = 響きの量 */
 
 /* ---------- 補間 ---------- */
 #define AFX_IN_MAX 0x4000
@@ -172,7 +176,104 @@ static void afxFxReset(void) {
 }
 
 static bool afxFxActive(void) {
-	return afxStereo != 0 || afxNormalize || afxBass > 0 || afxCrossfeed;
+	return afxStereo != 0 || afxNormalize || afxBass > 0 || afxCrossfeed || afxEqLow || afxEqMid || afxEqHigh || afxDenoise || afxReverb > 0;
+}
+
+/* ---------- イコライザー（低音 120Hz・中音 1kHz・高音 6kHz） ---------- */
+static struct AfxBiquad afxEqL, afxEqM, afxEqH;
+static int afxEqMade[4] = { -999, -999, -999, 0 };
+
+static void afxMakePeak(struct AfxBiquad* q, float freq, float gainDb, float qv, float rate) {
+	float A = powf(10.f, gainDb / 40.f);
+	float w0 = 2.f * (float) M_PI * freq / rate;
+	float alpha = sinf(w0) / (2.f * qv);
+	float cs = cosf(w0);
+	float a0 = 1.f + alpha / A;
+	q->b0 = (1.f + alpha * A) / a0;
+	q->b1 = -2.f * cs / a0;
+	q->b2 = (1.f - alpha * A) / a0;
+	q->a1 = -2.f * cs / a0;
+	q->a2 = (1.f - alpha / A) / a0;
+	q->z1[0] = q->z1[1] = q->z2[0] = q->z2[1] = 0.f;
+}
+
+static void afxMakeHighShelf(struct AfxBiquad* q, float freq, float gainDb, float rate) {
+	float A = powf(10.f, gainDb / 40.f);
+	float w0 = 2.f * (float) M_PI * freq / rate;
+	float cs = cosf(w0), sn = sinf(w0);
+	float alpha = sn / 2.f * sqrtf((A + 1.f / A) * (1.f / 0.8f - 1.f) + 2.f);
+	float sq = 2.f * sqrtf(A) * alpha;
+	float a0 = (A + 1.f) - (A - 1.f) * cs + sq;
+	q->b0 = A * ((A + 1.f) + (A - 1.f) * cs + sq) / a0;
+	q->b1 = -2.f * A * ((A - 1.f) + (A + 1.f) * cs) / a0;
+	q->b2 = A * ((A + 1.f) + (A - 1.f) * cs - sq) / a0;
+	q->a1 = 2.f * ((A - 1.f) - (A + 1.f) * cs) / a0;
+	q->a2 = ((A + 1.f) - (A - 1.f) * cs - sq) / a0;
+	q->z1[0] = q->z1[1] = q->z2[0] = q->z2[1] = 0.f;
+}
+
+static void afxEqPrepare(float rate) {
+	if (afxEqMade[0] == afxEqLow && afxEqMade[1] == afxEqMid && afxEqMade[2] == afxEqHigh && afxEqMade[3] == (int) rate) return;
+	afxMakeLowShelf(&afxEqL, 120.f, (float) afxEqLow, rate);
+	afxMakePeak(&afxEqM, 1000.f, (float) afxEqMid, 0.9f, rate);
+	afxMakeHighShelf(&afxEqH, 6000.f, (float) afxEqHigh, rate);
+	afxEqMade[0] = afxEqLow; afxEqMade[1] = afxEqMid; afxEqMade[2] = afxEqHigh; afxEqMade[3] = (int) rate;
+}
+
+/* ---------- ノイズ（ヒス）除去：とても小さい音だけを、ゆっくり下げる（ふつうの音は変えない） ---------- */
+static float afxDnEnv = 0.f, afxDnGain = 1.f;
+
+/* ---------- リバーブ（くし形 4 本＋全通過 2 本。部屋の響き） ---------- */
+#define AFX_RV_MAX 4096
+static float afxRvComb[4][AFX_RV_MAX];
+static int afxRvCombLen[4], afxRvCombPos[4];
+static float afxRvCombLp[4];
+static float afxRvAp[2][1024];
+static int afxRvApLen[2], afxRvApPos[2];
+static int afxRvRate = 0;
+
+static void afxReverbPrepare(int rate) {
+	if (afxRvRate == rate) return;
+	static const float combMs[4] = { 29.7f, 37.1f, 41.1f, 43.7f };
+	static const float apMs[2] = { 5.0f, 1.7f };
+	for (int i = 0; i < 4; ++i) {
+		int n = (int) (combMs[i] * rate / 1000.f);
+		afxRvCombLen[i] = n < 1 ? 1 : (n >= AFX_RV_MAX ? AFX_RV_MAX - 1 : n);
+		afxRvCombPos[i] = 0;
+		afxRvCombLp[i] = 0.f;
+		memset(afxRvComb[i], 0, sizeof(afxRvComb[i]));
+	}
+	for (int i = 0; i < 2; ++i) {
+		int n = (int) (apMs[i] * rate / 1000.f);
+		afxRvApLen[i] = n < 1 ? 1 : (n >= 1024 ? 1023 : n);
+		afxRvApPos[i] = 0;
+		memset(afxRvAp[i], 0, sizeof(afxRvAp[i]));
+	}
+	afxRvRate = rate;
+}
+
+static inline float afxReverbRun(float x) {
+	float out = 0.f;
+	for (int i = 0; i < 4; ++i) {
+		float* buf = afxRvComb[i];
+		int p = afxRvCombPos[i];
+		float y = buf[p];
+		afxRvCombLp[i] = y * 0.7f + afxRvCombLp[i] * 0.3f; /* 高い音ほど早く消える */
+		buf[p] = x + afxRvCombLp[i] * 0.78f;
+		afxRvCombPos[i] = (p + 1) % afxRvCombLen[i];
+		out += y;
+	}
+	out *= 0.25f;
+	for (int i = 0; i < 2; ++i) {
+		float* buf = afxRvAp[i];
+		int p = afxRvApPos[i];
+		float b = buf[p];
+		float y = -out + b;
+		buf[p] = out + b * 0.5f;
+		afxRvApPos[i] = (p + 1) % afxRvApLen[i];
+		out = y;
+	}
+	return out;
 }
 
 static void afxProcess(int16_t* s, unsigned frames) {
@@ -193,6 +294,13 @@ static void afxProcess(int16_t* s, unsigned frames) {
 	float envA = 1.f - expf(-1.f / (rate * 3.f));
 	float gainA = 1.f - expf(-1.f / (rate * 2.f));
 	const float target = 6000.f; /* ふつうのゲームの平均くらい */
+	if (afxEqLow || afxEqMid || afxEqHigh) afxEqPrepare(rate);
+	float dnEnvA = 1.f - expf(-1.f / (rate * 0.05f));
+	float dnDownA = 1.f - expf(-1.f / (rate * 0.15f)); /* 下げるのはゆっくり */
+	float dnUpA = 1.f - expf(-1.f / (rate * 0.002f));  /* 上げるのはすぐ（音の頭を削らない） */
+	if (afxReverb > 0) afxReverbPrepare((int) rate);
+	static const float rvMixes[4] = { 0.f, 0.12f, 0.2f, 0.3f };
+	float rvMix = rvMixes[afxReverb & 3];
 	for (unsigned i = 0; i < frames; ++i) {
 		float l = s[i * 2], r = s[i * 2 + 1];
 		if (afxStereo == 1) {
@@ -216,6 +324,25 @@ static void afxProcess(int16_t* s, unsigned frames) {
 			float nr = r * 0.85f + fromL * 0.3f;
 			l = nl;
 			r = nr;
+		}
+		if (afxEqLow || afxEqMid || afxEqHigh) {
+			if (afxEqLow) { l = afxBiquadRun(&afxEqL, l, 0); r = afxBiquadRun(&afxEqL, r, 1); }
+			if (afxEqMid) { l = afxBiquadRun(&afxEqM, l, 0); r = afxBiquadRun(&afxEqM, r, 1); }
+			if (afxEqHigh) { l = afxBiquadRun(&afxEqH, l, 0); r = afxBiquadRun(&afxEqH, r, 1); }
+		}
+		if (afxDenoise) {
+			/* 大きさ（約 50ms で追う）が 1% 未満の所だけ、ゆっくり下げる（GB の「サー」という音を消す） */
+			float m = fabsf(l) > fabsf(r) ? fabsf(l) : fabsf(r);
+			afxDnEnv += dnEnvA * (m - afxDnEnv);
+			float want = afxDnEnv < 120.f ? (afxDnEnv < 40.f ? 0.f : (afxDnEnv - 40.f) / 80.f) : 1.f;
+			afxDnGain += (want < afxDnGain ? dnDownA : dnUpA) * (want - afxDnGain);
+			l *= afxDnGain;
+			r *= afxDnGain;
+		}
+		if (afxReverb > 0) {
+			float wet = afxReverbRun((l + r) * 0.5f) * rvMix;
+			l = l * (1.f - rvMix * 0.3f) + wet;
+			r = r * (1.f - rvMix * 0.3f) + wet;
 		}
 		if (afxNormalize) {
 			float m = fabsf(l) > fabsf(r) ? fabsf(l) : fabsf(r);
@@ -274,6 +401,16 @@ static bool afxParse(const char* k, const char* v) {
 		if (afxBass < 0 || afxBass > 3) afxBass = 0;
 	} else if (!strcmp(k, "audioCrossfeed")) {
 		afxCrossfeed = atoi(v) != 0;
+	} else if (!strcmp(k, "eqLow")) {
+		afxEqLow = atoi(v) < -12 ? -12 : atoi(v) > 12 ? 12 : atoi(v);
+	} else if (!strcmp(k, "eqMid")) {
+		afxEqMid = atoi(v) < -12 ? -12 : atoi(v) > 12 ? 12 : atoi(v);
+	} else if (!strcmp(k, "eqHigh")) {
+		afxEqHigh = atoi(v) < -12 ? -12 : atoi(v) > 12 ? 12 : atoi(v);
+	} else if (!strcmp(k, "denoise")) {
+		afxDenoise = atoi(v) != 0;
+	} else if (!strcmp(k, "reverb")) {
+		afxReverb = atoi(v) < 0 ? 0 : atoi(v) > 3 ? 3 : atoi(v);
 	} else {
 		return false;
 	}
@@ -286,6 +423,13 @@ static void afxReset(void) {
 	afxNormalize = false;
 	afxBass = 0;
 	afxCrossfeed = false;
+	afxEqLow = afxEqMid = afxEqHigh = 0;
+	afxEqMade[0] = -999;
+	afxDenoise = false;
+	afxDnEnv = 0.f;
+	afxDnGain = 1.f;
+	afxReverb = 0;
+	afxRvRate = 0;
 	afxFxReset();
 }
 
