@@ -5,6 +5,10 @@
         <ListPreference app:key="filter" app:title="画質" app:entries="@array/filter_entries" app:entryValues="@array/filter_values" app:defaultValue="1" app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat app:key="integerScale" app:title="整数倍で拡大する" app:summary="ドットの大きさがそろう（画面は少し小さくなる）" app:defaultValue="false" />
         <SwitchPreferenceCompat app:key="colorCorrection" app:title="液晶の色を再現する" app:summary="GBA・GBC の画面の色味（少し暗め・淡め）にする" app:defaultValue="false" />
+        <ListPreference app:key="colorTarget" app:title="再現する液晶の種類" app:entries="@array/colortarget_entries" app:entryValues="@array/colortarget_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" app:dependency="colorCorrection" />
+        <SwitchPreferenceCompat app:key="gbcBootCombo" app:title="GBC の起動時のボタンで色を選ぶ" app:summary="モノクロのゲームを始めるとき（約 2 秒）、本物の GBC と同じく十字キー（＋A・B）を押したままにすると、その組み合わせの色になる（↑＋A＝赤、←＝青、→＝緑 など）" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="sgbRemember" app:title="SGB の色を覚えて GB・GBC でも使う" app:summary="スーパーゲームボーイで遊んだときにゲームが決めた色を覚えておき、GB・GBC の機種で遊ぶときにもその色にする（ゲームごと）" app:defaultValue="false" />
+        <ListPreference app:key="screenshotScale" app:title="画面写真の大きさ" app:entries="@array/shotscale_entries" app:entryValues="@array/shotscale_values" app:defaultValue="2" app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat app:key="frameBlend" app:title="前のフレームと混ぜる" app:summary="点滅で半透明を表すゲーム（F-ZERO など）のチラつきを抑える" app:defaultValue="false" />
         <SwitchPreferenceCompat app:key="refresh60" app:title="画面のリフレッシュレートを 60Hz の倍数にする" app:summary="90Hz などの端末でカクつかないようにする" app:defaultValue="true" />
         <SwitchPreferenceCompat app:key="minimalPostProcessing" app:title="テレビなどの低遅延モードを使う" app:summary="映像の後処理を止めるよう画面に頼む（対応している画面のみ）" app:defaultValue="true" />
@@ -20,6 +24,11 @@
         <ListPreference app:key="audioGain" app:title="音量" app:entries="@array/gain_entries" app:entryValues="@array/gain_values" app:defaultValue="100" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="lowPass" app:title="高い音をやわらげる" app:entries="@array/lowpass_entries" app:entryValues="@array/lowpass_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat app:key="ffAudio" app:title="早送り中も音を出す" app:summary="音の高さを変えずに速めて鳴らす" app:defaultValue="true" />
+        <ListPreference app:key="audioInterp" app:title="音の補間の方式" app:entries="@array/interp_entries" app:entryValues="@array/interp_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="audioStereo" app:title="ステレオ・モノラル" app:entries="@array/stereo_entries" app:entryValues="@array/stereo_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="audioNormalize" app:title="音量をそろえる" app:summary="ゲームごとの音の大きさの違いをならす（ゆっくり合わせ、大きすぎる所はやわらかく抑える）" app:defaultValue="false" />
+        <ListPreference app:key="audioBass" app:title="低音を強める" app:entries="@array/bass_entries" app:entryValues="@array/bass_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="audioCrossfeed" app:title="ヘッドホン向けの広がり" app:summary="左右の音を少しだけ反対側にも回して、頭の中に音がこもる感じを減らす（イヤホン・ヘッドホン用）" app:defaultValue="false" />
         <SwitchPreferenceCompat app:key="avSync" app:title="Bluetooth のときは絵を音に合わせる" app:summary="Bluetooth のイヤホン・スピーカーは音が遅れて届くので、その分だけ絵も遅らせてずれをなくす（ボタンを押してから絵が変わるまでは長くなる）" app:defaultValue="true" />
         <SwitchPreferenceCompat app:key="audioProMode" app:title="プロ用の低遅延の音を使う" app:summary="対応している端末では、音の出力のバッファをいちばん小さくする（途切れるときは切る）" app:defaultValue="true" />
         <SwitchPreferenceCompat app:key="audioAuto" app:title="音の遅延を自動で調整する" app:summary="途切れたら少し増やし、安定したら減らす" app:defaultValue="true" />
@@ -84,6 +93,7 @@
 
     <PreferenceCategory app:title="ゲーム">
         <SwitchPreferenceCompat app:key="autoState" app:title="終了時に自動でステートセーブし、次回は続きから" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="safeSave" app:title="電池セーブを安全に書く" app:summary="一時ファイルに書いて確定させてから入れ替える。書いている途中で電源が切れてもセーブが壊れない" app:defaultValue="true" />
         <ListPreference app:key="rewindSeconds" app:title="巻き戻せる長さ" app:entries="@array/rewind_sec_entries" app:entryValues="@array/rewind_sec_values" app:defaultValue="30" app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat app:key="rewind" app:title="巻き戻し" app:summary="少し重くなる。タッチパッドに巻き戻しボタンが出る" app:defaultValue="false" />
         <SwitchPreferenceCompat app:key="repairHeader" app:title="ROM のヘッダーが壊れていたら種類を推測する" app:summary="GB の ROM のカートリッジの種類が正しくないとき、大きさから推測して動かす" app:defaultValue="true" />

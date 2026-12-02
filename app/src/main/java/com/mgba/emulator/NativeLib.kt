@@ -198,8 +198,10 @@ object NativeLib {
     @JvmStatic external fun getLinkCount(): Int
     @JvmStatic external fun undoLoadState(): Boolean
     @JvmStatic external fun canUndoLoadState(): Boolean
-    /** 0 = 読める、1 = 別のゲーム、2 = 新しい版（読めない）、3 = 古い版、4 = ステートではない、5 = 機種が違う */
+    /** 0 = 読める、1 = 別のゲーム、2 = 新しい版（読めない）、3 = 古い版、4 = ステートではない、5 = 機種が違う、6 = 同じゲームの別の版（パッチの違い） */
     @JvmStatic external fun checkState(path: String): Int
+    /** 今のゲームの CRC32（パッチを当てたあと） */
+    @JvmStatic external fun getRomCrc(): Int
     /** 電源を入れたままカートリッジを差し替える */
     @JvmStatic external fun swapCartridge(romPath: String, savePath: String): Boolean
 }

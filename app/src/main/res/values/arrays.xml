@@ -106,8 +106,18 @@
     </string-array>
     <string-array name="light_values"><item>auto</item><item>20</item><item>100</item><item>180</item><item>255</item></string-array>
 
-    <string-array name="ghost_entries"><item>なし</item><item>少し</item><item>ふつう</item><item>強い</item></string-array>
-    <string-array name="ghost_values"><item>0</item><item>30</item><item>50</item><item>70</item></string-array>
+    <string-array name="ghost_entries"><item>なし</item><item>少し</item><item>ふつう</item><item>強い</item><item>GB の液晶を再現（黒くなるのは速く、白に戻るのは遅い）</item></string-array>
+    <string-array name="ghost_values"><item>0</item><item>30</item><item>50</item><item>70</item><item>lcd</item></string-array>
+    <string-array name="colortarget_entries"><item>ゲームの機種に合わせる</item><item>GBA の液晶（GB・GBC のゲームも）</item><item>GBC の液晶（GBA のゲームも）</item></string-array>
+    <string-array name="colortarget_values"><item>0</item><item>1</item><item>2</item></string-array>
+    <string-array name="shotscale_entries"><item>そのまま（1 倍）</item><item>2 倍</item><item>3 倍</item><item>4 倍</item><item>6 倍</item><item>画面に合わせる（収まるいちばん大きい整数倍）</item></string-array>
+    <string-array name="shotscale_values"><item>1</item><item>2</item><item>3</item><item>4</item><item>6</item><item>auto</item></string-array>
+    <string-array name="interp_entries"><item>標準（なめらか・帯域制限）</item><item>最も近い（昔の機械のようなざらつき）</item><item>線形</item><item>3 次</item><item>sinc（いちばん正確）</item></string-array>
+    <string-array name="interp_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
+    <string-array name="stereo_entries"><item>ステレオ</item><item>モノラル</item><item>左右を入れ替える</item></string-array>
+    <string-array name="stereo_values"><item>0</item><item>1</item><item>2</item></string-array>
+    <string-array name="bass_entries"><item>しない</item><item>少し（+4dB）</item><item>ふつう（+8dB）</item><item>強く（+12dB）</item></string-array>
+    <string-array name="bass_values"><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
     <string-array name="fx_entries"><item>なし</item><item>液晶の格子</item><item>走査線</item><item>輪郭をなめらかに（Scale2x）</item><item>ブラウン管（CRT）</item><item>斜めをなめらかに（xBR 風）</item><item>色をなじませる（HQ2x 風）</item></string-array>
     <string-array name="fx_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item><item>6</item></string-array>
     <string-array name="g_fx_entries"><item>共通の設定に従う</item><item>なし</item><item>液晶の格子</item><item>走査線</item><item>輪郭をなめらかに（Scale2x）</item><item>ブラウン管（CRT）</item><item>斜めをなめらかに（xBR 風）</item><item>色をなじませる（HQ2x 風）</item></string-array>

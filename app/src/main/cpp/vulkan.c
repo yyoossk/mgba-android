@@ -502,6 +502,7 @@ static void vkPresent(bool newFrame, bool black) {
 		vkCur ^= 1;
 		/* 絵を GPU から見えるメモリーに直接書く */
 		const color_t* src = (aheadCore && aheadValid && aheadVideo) ? aheadVideo : videoBuffer;
+		src = lcdGhost(src, true); /* GB の液晶の残像 */
 		src = avDelay(src); /* 音が遅れて届くときは、絵も遅らせる */
 		uint8_t* dst = vkTexMap[vkCur];
 		unsigned y0, y1;
@@ -571,9 +572,9 @@ static void vkPresent(bool newFrame, bool black) {
 		static const float ghost[4] = { 0.f, 0.25f, 0.5f, 0.65f };
 		int gl = atomic_load(&ghostLevel);
 		if (gl <= 0 && atomic_load(&frameBlend)) gl = 2;
-		pc.blend = ghost[gl < 0 ? 0 : gl > 3 ? 3 : gl];
+		pc.blend = gl >= 4 ? 0.f : ghost[gl < 0 ? 0 : gl]; /* 4 = 液晶の残像（CPU でやる） */
 		pc.fx = (float) atomic_load(&screenEffect);
-		pc.color = atomic_load(&colorMode) ? ((core && core->platform(core) == mPLATFORM_GBA) ? 1.f : 2.f) : 0.f;
+		pc.color = colorKindNow();
 		pc.gain = screenGain();
 		vkCmdPushConstants(vkCmd, vkLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pc), &pc);
 		vkCmdDraw(vkCmd, 4, 1, 0, 0);

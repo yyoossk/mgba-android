@@ -106,6 +106,18 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         val pro = context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_AUDIO_PRO)
         put("android.audioBursts", if (pro && bool("audioProMode", true)) "1" else "2")
         put("android.ffAudio", if (bool("ffAudio", true)) "1" else "0")
+        // 音の加工：補間の方式・ステレオ・音量そろえ・低音・ヘッドホン向けの広がり
+        put("android.audioInterp", str("audioInterp", "0"))
+        put("android.audioStereo", str("audioStereo", "0"))
+        put("android.audioNormalize", if (bool("audioNormalize", false)) "1" else "0")
+        put("android.audioBass", str("audioBass", "0"))
+        put("android.audioCrossfeed", if (bool("audioCrossfeed", false)) "1" else "0")
+        // 電池セーブを一時ファイル → 入れ替えで安全に書く
+        put("android.safeSave", if (bool("safeSave", true)) "1" else "0")
+        // 色：GBC の起動時のボタンで色を選ぶ・SGB の色を覚えて使う・液晶の色の種類
+        put("android.gbcBootCombo", if (bool("gbcBootCombo", true)) "1" else "0")
+        put("android.sgbRemember", if (bool("sgbRemember", false)) "1" else "0")
+        put("android.colorTarget", str("colorTarget", "0"))
         put("android.avSync", if (bool("avSync", true)) "1" else "0")
         put("android.audioBluetooth", if (AudioRoute.isBluetooth(context)) "1" else "0")
         put("android.threadBoost", if (bool("threadBoost", true)) "1" else "0")

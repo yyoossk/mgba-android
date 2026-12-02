@@ -1,0 +1,271 @@
+/*
+ * 音の加工（第18弾）
+ *
+ *   ・補間の方式：標準（帯域制限。今まで通り）／最も近い（昔の機械のようなざらつき）／線形／3 次／sinc
+ *     標準以外のときは、いったん 32768Hz（GB・GBA の音の作られ方に近い周波数）で受け取り、
+ *     ここで選んだ方式で端末の周波数に変える。
+ *   ・ステレオ／モノラル／左右を入れ替える
+ *   ・音量をそろえる（ゲームごとの音の大きさの違いをならす。ゆっくり合わせ、大きすぎる所は抑える）
+ *   ・低音を強める（低い音だけを持ち上げる）
+ *   ・ヘッドホン向けの広がり（左右の音を少しだけ反対側にも回して、頭の中に音がこもる感じを減らす）
+ *
+ * mgba_jni.c から #include される（drainAudio の前）。
+ */
+#ifndef AUDIOFX_C_INCLUDED
+#define AUDIOFX_C_INCLUDED
+
+#include <math.h>
+
+#define AFX_SRC_RATE 32768
+
+static int afxInterp = 0;       /* 0 = 標準、1 = 最も近い、2 = 線形、3 = 3 次、4 = sinc */
+static int afxStereo = 0;       /* 0 = ステレオ、1 = モノラル、2 = 左右を入れ替える */
+static bool afxNormalize = false;
+static int afxBass = 0;         /* 0〜3 */
+static bool afxCrossfeed = false;
+
+/* ---------- 補間 ---------- */
+#define AFX_IN_MAX 0x4000
+#define AFX_TAPS 4              /* sinc の片側 */
+static float afxIn[(AFX_IN_MAX + 16) * 2];
+static int afxInLen = 0;        /* たまったフレーム数（はじめの AFX_TAPS 個は前の残り） */
+static double afxPos = AFX_TAPS; /* 次に取り出す位置（afxIn の中） */
+static bool afxPrimed = false;
+
+static void afxResampleReset(void) {
+	memset(afxIn, 0, sizeof(afxIn));
+	afxInLen = AFX_TAPS;
+	afxPos = AFX_TAPS;
+	afxPrimed = true;
+}
+
+static bool afxUsesOwnResampler(void) {
+	return afxInterp > 0;
+}
+
+static unsigned afxSourceRate(void) {
+	return afxUsesOwnResampler() ? AFX_SRC_RATE : (unsigned) SAMPLE_RATE;
+}
+
+static inline float afxSinc(float x) {
+	if (fabsf(x) < 1e-5f) return 1.f;
+	float px = (float) M_PI * x;
+	return sinf(px) / px;
+}
+
+/* 1 チャンネルぶん：位置 i + f の値 */
+static inline float afxSample(const float* in, int i, float f, int ch) {
+	switch (afxInterp) {
+	case 1: /* 最も近い */
+		return in[(i + (f >= 0.5f)) * 2 + ch];
+	case 2: { /* 線形 */
+		float a = in[i * 2 + ch], b = in[(i + 1) * 2 + ch];
+		return a + (b - a) * f;
+	}
+	case 3: { /* 3 次（Catmull-Rom） */
+		float p0 = in[(i - 1) * 2 + ch], p1 = in[i * 2 + ch], p2 = in[(i + 1) * 2 + ch], p3 = in[(i + 2) * 2 + ch];
+		return p1 + 0.5f * f * (p2 - p0 + f * (2.f * p0 - 5.f * p1 + 4.f * p2 - p3 + f * (3.f * (p1 - p2) + p3 - p0)));
+	}
+	default: { /* sinc（Lanczos、片側 4 つ） */
+		float sum = 0.f, wsum = 0.f;
+		for (int k = -AFX_TAPS + 1; k <= AFX_TAPS; ++k) {
+			float x = (float) k - f;
+			float w = afxSinc(x) * afxSinc(x / AFX_TAPS);
+			sum += in[(i + k) * 2 + ch] * w;
+			wsum += w;
+		}
+		return wsum != 0.f ? sum / wsum : 0.f;
+	}
+	}
+}
+
+static inline int16_t afxClip(float v) {
+	if (v > 32767.f) return 32767;
+	if (v < -32768.f) return -32768;
+	return (int16_t) lrintf(v);
+}
+
+/* 32768Hz の音を受け取り、端末の周波数にして out に書く。書いたフレーム数を返す */
+static unsigned afxResample(const int16_t* s, unsigned frames, int16_t* out, unsigned outMax) {
+	if (!afxPrimed) afxResampleReset();
+	unsigned written = 0;
+	double step = (double) AFX_SRC_RATE / (double) SAMPLE_RATE;
+	unsigned done = 0;
+	while (done < frames) {
+		unsigned take = frames - done;
+		unsigned room = (unsigned) (AFX_IN_MAX - afxInLen);
+		if (take > room) take = room;
+		for (unsigned i = 0; i < take; ++i) {
+			afxIn[(afxInLen + i) * 2] = s[(done + i) * 2];
+			afxIn[(afxInLen + i) * 2 + 1] = s[(done + i) * 2 + 1];
+		}
+		afxInLen += (int) take;
+		done += take;
+		/* 右側に AFX_TAPS 個の余裕がある所まで取り出す */
+		while (written < outMax && afxPos + AFX_TAPS + 1 < afxInLen) {
+			int i = (int) afxPos;
+			float f = (float) (afxPos - i);
+			out[written * 2] = afxClip(afxSample(afxIn, i, f, 0));
+			out[written * 2 + 1] = afxClip(afxSample(afxIn, i, f, 1));
+			++written;
+			afxPos += step;
+		}
+		/* 使い終わった所を捨てる（左に AFX_TAPS 個は残す） */
+		int keepFrom = (int) afxPos - AFX_TAPS;
+		if (keepFrom > 0) {
+			memmove(afxIn, afxIn + keepFrom * 2, (size_t) (afxInLen - keepFrom) * 2 * sizeof(float));
+			afxInLen -= keepFrom;
+			afxPos -= keepFrom;
+		}
+		if (take == 0) break; /* 入れる所も出す所もない（呼ぶ側で小分けにしているので、ふつうは起きない） */
+	}
+	return written;
+}
+
+/* ---------- 低音・広がり・音量そろえ ---------- */
+struct AfxBiquad { float b0, b1, b2, a1, a2; float z1[2], z2[2]; };
+static struct AfxBiquad afxBassFilter;
+static int afxBassMade = -1;
+static int afxBassRate = 0;
+
+/* 低い音だけを持ち上げる（RBJ のローシェルフ） */
+static void afxMakeLowShelf(struct AfxBiquad* q, float freq, float gainDb, float rate) {
+	float A = powf(10.f, gainDb / 40.f);
+	float w0 = 2.f * (float) M_PI * freq / rate;
+	float cs = cosf(w0), sn = sinf(w0);
+	float alpha = sn / 2.f * sqrtf((A + 1.f / A) * (1.f / 0.8f - 1.f) + 2.f);
+	float sq = 2.f * sqrtf(A) * alpha;
+	float a0 = (A + 1.f) + (A - 1.f) * cs + sq;
+	q->b0 = A * ((A + 1.f) - (A - 1.f) * cs + sq) / a0;
+	q->b1 = 2.f * A * ((A - 1.f) - (A + 1.f) * cs) / a0;
+	q->b2 = A * ((A + 1.f) - (A - 1.f) * cs - sq) / a0;
+	q->a1 = -2.f * ((A - 1.f) + (A + 1.f) * cs) / a0;
+	q->a2 = ((A + 1.f) + (A - 1.f) * cs - sq) / a0;
+	q->z1[0] = q->z1[1] = q->z2[0] = q->z2[1] = 0.f;
+}
+
+static inline float afxBiquadRun(struct AfxBiquad* q, float x, int ch) {
+	float y = q->b0 * x + q->z1[ch];
+	q->z1[ch] = q->b1 * x - q->a1 * y + q->z2[ch];
+	q->z2[ch] = q->b2 * x - q->a2 * y;
+	return y;
+}
+
+/* 広がり：反対側の音を、こもらせて（低めだけ）少し遅らせて混ぜる */
+#define AFX_XF_DELAY_MAX 64
+static float afxXfLp[2];
+static float afxXfDelay[AFX_XF_DELAY_MAX * 2];
+static int afxXfPos = 0;
+
+/* 音量そろえ */
+static float afxEnv = 0.f;      /* 音の大きさ（ゆっくり追う） */
+static float afxGain = 1.f;
+
+static void afxFxReset(void) {
+	afxBassMade = -1;
+	afxXfLp[0] = afxXfLp[1] = 0.f;
+	memset(afxXfDelay, 0, sizeof(afxXfDelay));
+	afxXfPos = 0;
+	afxEnv = 0.f;
+	afxGain = 1.f;
+	afxPrimed = false;
+}
+
+static bool afxFxActive(void) {
+	return afxStereo != 0 || afxNormalize || afxBass > 0 || afxCrossfeed;
+}
+
+static void afxProcess(int16_t* s, unsigned frames) {
+	if (!afxFxActive()) return;
+	float rate = (float) SAMPLE_RATE;
+	if (afxBass > 0 && (afxBassMade != afxBass || afxBassRate != SAMPLE_RATE)) {
+		static const float db[4] = { 0.f, 4.f, 8.f, 12.f };
+		afxMakeLowShelf(&afxBassFilter, 140.f, db[afxBass & 3], rate);
+		afxBassMade = afxBass;
+		afxBassRate = SAMPLE_RATE;
+	}
+	/* 広がり：約 0.3ms 遅らせ、700Hz より上を落として 0.3 倍混ぜる */
+	int xfDelay = (int) (rate * 0.0003f);
+	if (xfDelay < 1) xfDelay = 1;
+	if (xfDelay >= AFX_XF_DELAY_MAX) xfDelay = AFX_XF_DELAY_MAX - 1;
+	float xfA = 1.f - expf(-2.f * (float) M_PI * 700.f / rate);
+	/* 音量そろえ：大きさは約 3 秒、合わせる速さは約 2 秒 */
+	float envA = 1.f - expf(-1.f / (rate * 3.f));
+	float gainA = 1.f - expf(-1.f / (rate * 2.f));
+	const float target = 6000.f; /* ふつうのゲームの平均くらい */
+	for (unsigned i = 0; i < frames; ++i) {
+		float l = s[i * 2], r = s[i * 2 + 1];
+		if (afxStereo == 1) {
+			l = r = (l + r) * 0.5f;
+		} else if (afxStereo == 2) {
+			float t = l; l = r; r = t;
+		}
+		if (afxBass > 0) {
+			l = afxBiquadRun(&afxBassFilter, l, 0);
+			r = afxBiquadRun(&afxBassFilter, r, 1);
+		}
+		if (afxCrossfeed && afxStereo != 1) {
+			afxXfLp[0] += xfA * (l - afxXfLp[0]);
+			afxXfLp[1] += xfA * (r - afxXfLp[1]);
+			afxXfDelay[afxXfPos * 2] = afxXfLp[0];
+			afxXfDelay[afxXfPos * 2 + 1] = afxXfLp[1];
+			int rd = (afxXfPos - xfDelay + AFX_XF_DELAY_MAX) % AFX_XF_DELAY_MAX;
+			float fromL = afxXfDelay[rd * 2], fromR = afxXfDelay[rd * 2 + 1];
+			afxXfPos = (afxXfPos + 1) % AFX_XF_DELAY_MAX;
+			float nl = l * 0.85f + fromR * 0.3f;
+			float nr = r * 0.85f + fromL * 0.3f;
+			l = nl;
+			r = nr;
+		}
+		if (afxNormalize) {
+			float m = fabsf(l) > fabsf(r) ? fabsf(l) : fabsf(r);
+			afxEnv += envA * (m * m - afxEnv);
+			float rms = sqrtf(afxEnv);
+			if (rms > 300.f) { /* 静かな所（無音）では変えない */
+				float want = target / rms;
+				if (want > 4.f) want = 4.f;
+				if (want < 0.35f) want = 0.35f;
+				afxGain += gainA * (want - afxGain);
+			}
+			l *= afxGain;
+			r *= afxGain;
+			/* 大きすぎる所はやわらかく抑える（割れないように） */
+			if (fabsf(l) > 24000.f) l = (l > 0 ? 1.f : -1.f) * (24000.f + 8767.f * tanhf((fabsf(l) - 24000.f) / 8767.f));
+			if (fabsf(r) > 24000.f) r = (r > 0 ? 1.f : -1.f) * (24000.f + 8767.f * tanhf((fabsf(r) - 24000.f) / 8767.f));
+		}
+		s[i * 2] = afxClip(l);
+		s[i * 2 + 1] = afxClip(r);
+	}
+}
+
+/* 設定 */
+static bool afxParse(const char* k, const char* v) {
+	if (!strcmp(k, "audioInterp")) {
+		afxInterp = atoi(v);
+		if (afxInterp < 0 || afxInterp > 4) afxInterp = 0;
+	} else if (!strcmp(k, "audioStereo")) {
+		afxStereo = atoi(v);
+		if (afxStereo < 0 || afxStereo > 2) afxStereo = 0;
+	} else if (!strcmp(k, "audioNormalize")) {
+		afxNormalize = atoi(v) != 0;
+	} else if (!strcmp(k, "audioBass")) {
+		afxBass = atoi(v);
+		if (afxBass < 0 || afxBass > 3) afxBass = 0;
+	} else if (!strcmp(k, "audioCrossfeed")) {
+		afxCrossfeed = atoi(v) != 0;
+	} else {
+		return false;
+	}
+	return true;
+}
+
+static void afxReset(void) {
+	afxInterp = 0;
+	afxStereo = 0;
+	afxNormalize = false;
+	afxBass = 0;
+	afxCrossfeed = false;
+	afxFxReset();
+}
+
+#endif

@@ -190,6 +190,11 @@
     <string name="net_relay_picking">%1$d 個の中継サーバーの速さを比べています…</string>
     <string name="net_relay_picked">中継サーバー %1$s を使います（%2$d ms）</string>
     <string name="net_relay_none">どの中継サーバーにもつながりませんでした</string>
+    <string name="state_version_title">別の版のステートです</string>
+    <string name="state_version_mismatch">このステートは、別の版（パッチ）のゲームで作られました。\n\n作ったとき：%1$s\n今：%2$s\n\n読み込むと、おかしくなることがあります。</string>
+    <string name="state_version_no_patch">パッチなし</string>
+    <string name="state_other_version">このステートは、同じゲームの別の版（パッチや改造が違うもの）で作られたようです。読み込むと、おかしくなることがあります。</string>
+    <string name="state_resume_other_version">ゲームの版（パッチ）が変わったので、続きからのステートは読み込みませんでした（メニューのステートから読み込めます）</string>
     <string name="rb_waiting_join">ロールバック：%1$s につないでいます…</string>
     <string name="rb_playing">ロールバック：一緒に遊んでいます（往復 %1$.1fms・遅れ %2$d・巻き戻し %3$d 回／最大 %4$d フレーム）</string>
     <string name="keymap_common">すべてのコントローラー共通</string>

@@ -112,6 +112,7 @@ JNIEXPORT jint JNICALL JNI_FN(readAudioCapture)(JNIEnv* env, jclass clazz, jshor
 
 static void audioPostProcessFx(int16_t* s, unsigned frames);
 static void audioPostProcess(int16_t* s, unsigned frames) {
+	afxProcess(s, frames); /* ステレオ・低音・広がり・音量そろえ */
 	audioPostProcessFx(s, frames);
 	if (atomic_load(&captureOn)) {
 		audioCapture(s, frames);
@@ -182,10 +183,10 @@ static void drcUpdate(void) {
 	double want = 1.0 + err * 0.005;
 	drcRatio = drcRatio * 0.9 + want * 0.1;
 #ifndef MGBA_DEV
-	blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), SAMPLE_RATE * drcRatio);
-	blip_set_rates(core->getAudioChannel(core, 1), core->frequency(core), SAMPLE_RATE * drcRatio);
+	blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), afxSourceRate() * drcRatio);
+	blip_set_rates(core->getAudioChannel(core, 1), core->frequency(core), afxSourceRate() * drcRatio);
 #else
-	mAudioResamplerSetDestination(&resampler, &resampled, (unsigned) (SAMPLE_RATE * drcRatio));
+	mAudioResamplerSetDestination(&resampler, &resampled, (unsigned) (afxSourceRate() * drcRatio));
 #endif
 }
 

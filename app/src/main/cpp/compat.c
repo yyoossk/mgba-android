@@ -70,7 +70,8 @@ JNIEXPORT jboolean JNICALL JNI_FN(canUndoLoadState)(JNIEnv* env, jclass clazz) {
 
 /* ---------- ステートのファイルを調べる ----------
  * 戻り値：0 = 読める、1 = 別のゲームのもの、2 = 新しい版の mGBA で作られた（読めない）、
- *         3 = 古い版（たぶん読める）、4 = ステートのファイルではない、5 = GB / GBA が違う */
+ *         3 = 古い版（たぶん読める）、4 = ステートのファイルではない、5 = GB / GBA が違う、
+ *         6 = 同じゲームの別の版（パッチ・改造の違い） */
 JNIEXPORT jint JNICALL JNI_FN(checkState)(JNIEnv* env, jclass clazz, jstring jPath) {
 	(void) clazz;
 	char* path = dupString(env, jPath);
@@ -95,7 +96,8 @@ JNIEXPORT jint JNICALL JNI_FN(checkState)(JNIEnv* env, jclass clazz, jstring jPa
 				} else if (magic > want) {
 					result = 2;
 				} else if (crc != gba->romCrc32) {
-					result = 1;
+					/* 名前が同じなら、同じゲームの別の版（パッチの違いなど） */
+					result = gba->memory.rom && !memcmp(st->title, &((const char*) gba->memory.rom)[0xA0], sizeof(st->title)) ? 6 : 1;
 				} else {
 					result = magic < want ? 3 : 0;
 				}
@@ -110,7 +112,9 @@ JNIEXPORT jint JNICALL JNI_FN(checkState)(JNIEnv* env, jclass clazz, jstring jPa
 				} else if (magic > want) {
 					result = 2;
 				} else if (crc != gb->romCrc32) {
-					result = 1;
+					char title[16] = { 0 };
+					if (gb->memory.rom && gb->memory.romSize >= 0x150) memcpy(title, &gb->memory.rom[0x134], sizeof(title));
+					result = gb->memory.rom && !memcmp(st->title, title, sizeof(title)) ? 6 : 1;
 				} else {
 					result = magic < want ? 3 : 0;
 				}
@@ -125,6 +129,19 @@ JNIEXPORT jint JNICALL JNI_FN(checkState)(JNIEnv* env, jclass clazz, jstring jPa
 	pthread_mutex_unlock(&coreLock);
 	free(path);
 	return result;
+}
+
+/* 今のゲームの CRC32（パッチを当てたあと）。ステートに版を書き添えるのに使う */
+JNIEXPORT jint JNICALL JNI_FN(getRomCrc)(JNIEnv* env, jclass clazz) {
+	(void) env;
+	(void) clazz;
+	jint crc = 0;
+	pthread_mutex_lock(&coreLock);
+	if (core) {
+		crc = (jint) (core->platform(core) == mPLATFORM_GBA ? ((struct GBA*) core->board)->romCrc32 : ((struct GB*) core->board)->romCrc32);
+	}
+	pthread_mutex_unlock(&coreLock);
+	return crc;
 }
 
 /* ---------- カートリッジの差し替え ----------

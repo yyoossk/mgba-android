@@ -219,6 +219,12 @@ static void gdbWake(void);
 static void scriptReset(void);
 static void raFrame(void);
 static bool raHardcoreBlocks(void);
+/* gbextra.c（起動時のボタンで色・SGB の色を覚える・液晶の残像・色の種類） */
+static void gbxFrame(unsigned rawKeys);
+static unsigned gbxKeys(unsigned k);
+static const color_t* lcdGhost(const color_t* src, bool newFrame);
+static float colorKindNow(void);
+static void gbxUnload(void);
 static bool hwWanted(void);
 static int64_t nowNs(void);
 static void sleepUntil(int64_t target);
@@ -1030,6 +1036,7 @@ static void presentFrameEx(bool newFrame) {
 	{
 		/* 2 本目のエミュレーターで先読みしているときは、その絵を見せる */
 		const color_t* src = (aheadCore && aheadValid && aheadVideo) ? aheadVideo : videoBuffer;
+		src = lcdGhost(src, newFrame); /* GB の液晶の残像 */
 		src = newFrame ? avDelay(src) : avCurrent(src); /* 音が遅れて届くときは、絵も遅らせる */
 		/* 前に入れた絵と違う行の範囲だけ送る */
 		unsigned y0, y1;
@@ -1064,16 +1071,11 @@ static void presentFrameEx(bool newFrame) {
 		if (gl <= 0 && atomic_load(&frameBlend)) {
 			gl = 2;
 		}
-		glUniform1f(locBlend, hw ? 0.f : ghost[gl < 0 ? 0 : gl > 3 ? 3 : gl]);
+		glUniform1f(locBlend, hw || gl >= 4 ? 0.f : ghost[gl < 0 ? 0 : gl]); /* 4 = 液晶の残像（CPU でやる） */
 	}
 	glUniform1f(locFx, (float) atomic_load(&screenEffect));
 	glUniform1f(locGain, screenGain());
-	int cm = atomic_load(&colorMode);
-	float colorKind = 0.f;
-	if (cm) {
-		colorKind = (core && core->platform(core) == mPLATFORM_GBA) ? 1.f : 2.f;
-	}
-	glUniform1f(locColor, colorKind);
+	glUniform1f(locColor, colorKindNow());
 	glUniform2f(locMaxUv, hw ? 1.f - 0.5f / texW : ((float) vidW - 0.5f) / TEX_W, hw ? 1.f - 0.5f / texH : ((float) vidH - 0.5f) / TEX_H);
 
 	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
@@ -1256,6 +1258,22 @@ static void pinToBigCores(void) {
 /* ---------- 1 フレーム実行 ---------- */
 static int16_t audioScratch[0x4000 * 2];
 
+#include "audiofx.c" /* 補間の方式・ステレオ・音量そろえ・低音・広がり */
+
+/* 作った音を出す（補間の方式を選んでいるときは、ここで端末の周波数に変える） */
+static void audioEmit(int16_t* s, unsigned frames, bool keep) {
+	if (!afxUsesOwnResampler()) {
+		audioSink(s, frames, keep);
+		return;
+	}
+	static int16_t out[2048 * 7 * 2];
+	for (unsigned off = 0; off < frames; off += 2048) {
+		unsigned n = frames - off > 2048 ? 2048 : frames - off;
+		unsigned got = afxResample(s + off * 2, n, out, 2048 * 7);
+		if (got) audioSink(out, got, keep);
+	}
+}
+
 #ifdef MGBA_DEV
 static struct mAudioResampler resampler;
 static struct mAudioBuffer resampled;
@@ -1271,7 +1289,8 @@ static void audioSetup(void) {
 	mAudioBufferClear(&resampled);
 	resamplerRate = core->audioSampleRate(core);
 	mAudioResamplerSetSource(&resampler, core->getAudioBuffer(core), resamplerRate, true);
-	mAudioResamplerSetDestination(&resampler, &resampled, SAMPLE_RATE);
+	mAudioResamplerSetDestination(&resampler, &resampled, afxSourceRate());
+	afxResampleReset();
 }
 
 static void drainAudio(bool keep) {
@@ -1284,13 +1303,14 @@ static void drainAudio(bool keep) {
 	mAudioResamplerProcess(&resampler);
 	size_t n;
 	while ((n = mAudioBufferRead(&resampled, audioScratch, 0x2000)) > 0) {
-		audioSink(audioScratch, (unsigned) n, keep);
+		audioEmit(audioScratch, (unsigned) n, keep);
 	}
 }
 #else
 static void audioSetup(void) {
-	blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), SAMPLE_RATE);
-	blip_set_rates(core->getAudioChannel(core, 1), core->frequency(core), SAMPLE_RATE);
+	blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), afxSourceRate());
+	blip_set_rates(core->getAudioChannel(core, 1), core->frequency(core), afxSourceRate());
+	afxResampleReset();
 }
 
 static void drainAudio(bool keep) {
@@ -1302,7 +1322,7 @@ static void drainAudio(bool keep) {
 		int got = blip_read_samples(left, audioScratch, n, true);
 		blip_read_samples(right, audioScratch + 1, n, true);
 		if (got > 0) {
-			audioSink(audioScratch, (unsigned) got, keep);
+			audioEmit(audioScratch, (unsigned) got, keep);
 		}
 		avail -= n;
 		if (got <= 0) {
@@ -1313,6 +1333,7 @@ static void drainAudio(bool keep) {
 #endif
 
 #include "audiox.c"
+#include "safesave.c" /* 電池セーブを一時ファイル → 入れ替えで安全に書く */
 
 /* メモリの値を固定する（メモリ検索の「固定」） */
 #define MAX_FREEZE 64
@@ -1353,7 +1374,8 @@ static bool rbActive;
 static bool rbRunFrame(unsigned localKeys);
 
 static void runOneFrame(bool keepAudio) {
-	unsigned k = inputHookKeys(atomic_load(&keys));
+	unsigned raw = atomic_load(&keys);
+	unsigned k = gbxKeys(inputHookKeys(raw)); /* 起動時に色を選んだボタンは、離すまでゲームに渡さない */
 	if (!rbActive) {
 		core->setKeys(core, k); /* ロールバック通信では、2 人のボタンを合わせてから入れる */
 	}
@@ -1372,6 +1394,7 @@ static void runOneFrame(bool keepAudio) {
 		latchFrameEnd();
 	}
 	extrasFrame(true);
+	gbxFrame(raw);
 	drainAudio(keepAudio);
 	/* たまりすぎたら古い音を捨てて遅延を抑える（ふだんは起きない） */
 	unsigned queued = ringAvail();
@@ -2082,7 +2105,7 @@ static bool linkLoadPlayer(int idx, const char* romPath, const char* savePath) {
 		return false;
 	}
 	if (savePath && savePath[0]) {
-		struct VFile* save = VFileOpen(savePath, O_CREAT | O_RDWR);
+		struct VFile* save = saveFileOpen(savePath);
 		if (save) {
 			p->core->loadSave(p->core, save);
 		}
@@ -2280,6 +2303,7 @@ static void unloadCore(void) {
 	rbStop();
 	raStop();
 	if (core) {
+		gbxUnload(); /* SGB の色を書き出す */
 		extrasUnload();
 		perfUnload();
 		undoForget();
@@ -2376,6 +2400,7 @@ static struct VFile* buildPatchedRom(const char* romPath, char** patches, int pa
 
 /* ゲームごとの上書き（セーブ種類・周辺機器）。リセットのたびに mGBA の既定値で上書きされるので毎回かける */
 #include "compat2.c"
+#include "gbextra.c"
 
 static void applyUserOverrides(void) {
 	compat2Apply(); /* GB：カートリッジの種類（手で選んだもの・ヘッダーが壊れているときの推測） */
@@ -2515,6 +2540,10 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	atomic_store(&slowPercent, 100);
 	raReset();
 	compat2Reset();
+	safeSaveEnabled = true;
+	afxReset();
+	gbxReset();
+	gbxSetSavePath(savePath);
 	vsyncTimed = false;
 	vsyncPacing = true;
 	dirtyEnabled = true;
@@ -2635,7 +2664,9 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			vkWanted = strcmp(v, "gl") != 0; /* 既定は Vulkan（使えなければ自動で OpenGL） */
 		} else if (!strcmp(k, "screenGain")) {
 			atomic_store(&screenGainPct, atoi(v) > 0 ? atoi(v) : 100);
-		} else if (compat2Parse(k, v)) {
+		} else if (!strcmp(k, "safeSave")) {
+			safeSaveEnabled = atoi(v) != 0;
+		} else if (compat2Parse(k, v) || afxParse(k, v) || gbxParse(k, v)) {
 			/* カートリッジまわりの互換性 */
 		} else if (raParse(k, v)) {
 			/* RetroAchievements */
@@ -2685,6 +2716,8 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	}
 	if (gbPalette >= 0) {
 		applyGbPalette(gbPalette);
+	} else if (core->platform(core) == mPLATFORM_GB) {
+		gbxSgbApplyConfig(); /* SGB で遊んだときの色を、GB・GBC でも使う */
 	}
 	mCoreLoadForeignConfig(core, &core->config);
 
@@ -2707,7 +2740,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 		goto done;
 	}
 	if (savePath && savePath[0] && !bootBios) {
-		struct VFile* save = VFileOpen(savePath, O_CREAT | O_RDWR);
+		struct VFile* save = saveFileOpen(savePath);
 		if (save) {
 			core->loadSave(core, save);
 		}
@@ -2730,6 +2763,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 
 	core->reset(core);
 	applyUserOverrides();
+	gbxComboStart(); /* GBC の起動時のボタンで色を選ぶ */
 	if (rtcAlign) compat2AlignRtc();
 	extraApplyOverrides();
 	applyRtc();
@@ -2926,6 +2960,7 @@ JNIEXPORT void JNICALL JNI_FN(reset)(JNIEnv* env, jclass clazz) {
 	if (core) {
 		core->reset(core);
 		applyUserOverrides();
+		gbxComboStart();
 		extraApplyOverrides();
 		applyRtc();
 		aheadValid = false;

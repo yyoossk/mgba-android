@@ -75,6 +75,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
     private val global by lazy { GameConfig.globalPrefs(this) }
 
     private var loaded = false
+    private var patchNames: List<String> = emptyList() // 当てたパッチ（ステートに版を書き添える）
     private var menuOpen = false
     private var fastForward = false
     private var touchKeys = 0
@@ -176,6 +177,8 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             when (NativeLib.checkState(tmp.absolutePath)) {
                 0 -> load()
                 1 -> showDialog(AlertDialog.Builder(this).setMessage(R.string.state_other_game)
+                    .setPositiveButton(R.string.state_load_anyway) { _, _ -> load() }.setNegativeButton(android.R.string.cancel, null))
+                6 -> showDialog(AlertDialog.Builder(this).setMessage(R.string.state_other_version)
                     .setPositiveButton(R.string.state_load_anyway) { _, _ -> load() }.setNegativeButton(android.R.string.cancel, null))
                 3 -> showDialog(AlertDialog.Builder(this).setMessage(R.string.state_older)
                     .setPositiveButton(R.string.state_load_anyway) { _, _ -> load() }.setNegativeButton(android.R.string.cancel, null))
@@ -336,6 +339,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         }
         store.lastPatchError?.let { Toast.makeText(this, getString(R.string.patch_apply_failed, it), Toast.LENGTH_LONG).show() }
         val patches = patchFiles.map { it.absolutePath }.toTypedArray()
+        patchNames = patchFiles.ifEmpty { if (romToLoad != rom) store.patchesFor(romName) else emptyList() }.map { it.name }
         loaded = NativeLib.loadGame(romToLoad.absolutePath, store.saveFile(romName).absolutePath, patches, keys, vals)
         if (!loaded) {
             Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
@@ -372,7 +376,10 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         // 前回の続きから（通信ケーブルのときは相手とずれるので使わない）
         val auto = store.stateFile(romName, 0)
         if (!linked && config.bool("autoState", true) && auto.exists()) {
-            if (NativeLib.loadState(auto.absolutePath)) {
+            if (StateVersion.differs(auto, NativeLib.getRomCrc()) != null) {
+                // パッチの版が変わった：続きからのステートは読み込まない（おかしくなることがあるため）
+                Toast.makeText(this, R.string.state_resume_other_version, Toast.LENGTH_LONG).show()
+            } else if (NativeLib.loadState(auto.absolutePath)) {
                 Toast.makeText(this, R.string.resumed, Toast.LENGTH_SHORT).show()
             }
         }
@@ -394,7 +401,8 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         val batteryMode = Build.VERSION.SDK_INT >= 31 &&
             getSystemService(android.app.GameManager::class.java)?.gameMode == android.app.GameManager.GAME_MODE_BATTERY
         NativeLib.setPowerSave(config.bool("powerSave", false) || batteryMode)
-        NativeLib.setGhosting(config.int("ghosting", 0))
+        // 残像：なし・少し・ふつう・強い（前のフレームと混ぜる）・GB の液晶の再現
+        NativeLib.setGhosting(when (config.str("ghosting", "0")) { "30" -> 1; "50" -> 2; "70" -> 3; "lcd" -> 4; else -> 0 })
         NativeLib.setScreenEffect(config.int("screenEffect", 0))
         NativeLib.setAudioFilter(config.int("audioGain", 100), config.int("lowPass", 0))
         val muted = config.game.getStringSet("muteChannels", emptySet()) ?: emptySet()
@@ -512,7 +520,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         if (isFinishing) stopRecording()
         if (loaded && isFinishing) {
             if (!linked && config.bool("autoState", true)) {
-                NativeLib.saveState(store.stateFile(romName, 0).absolutePath)
+                if (NativeLib.saveState(store.stateFile(romName, 0).absolutePath)) markStateVersion(store.stateFile(romName, 0))
                 runCatching { saveThumb(0) }
             }
             NativeLib.setSurface(null)
@@ -1324,12 +1332,35 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         val file = store.stateFile(romName, 1)
         if (save) {
             val ok = NativeLib.saveState(file.absolutePath)
-            if (ok) saveThumb(1)
+            if (ok) { saveThumb(1); markStateVersion(file) }
             Toast.makeText(this, if (ok) getString(R.string.state_saved, 1) else getString(R.string.state_failed), Toast.LENGTH_SHORT).show()
         } else if (file.exists()) {
-            val ok = NativeLib.loadState(file.absolutePath)
-            Toast.makeText(this, if (ok) getString(R.string.state_loaded, 1) else getString(R.string.state_failed), Toast.LENGTH_SHORT).show()
+            confirmStateVersion(file) {
+                val ok = NativeLib.loadState(file.absolutePath)
+                Toast.makeText(this, if (ok) getString(R.string.state_loaded, 1) else getString(R.string.state_failed), Toast.LENGTH_SHORT).show()
+            }
         }
+    }
+
+    /** ステートに、今のゲームの版（CRC とパッチ）を書き添える */
+    private fun markStateVersion(file: File) {
+        StateVersion.write(file, NativeLib.getRomCrc(), patchNames)
+    }
+
+    /** 別の版（パッチ）で作られたステートなら、読み込む前に確かめる */
+    private fun confirmStateVersion(file: File, load: () -> Unit) {
+        val crc = NativeLib.getRomCrc()
+        val old = StateVersion.differs(file, crc)
+        if (old == null) {
+            load()
+            return
+        }
+        val none = getString(R.string.state_version_no_patch)
+        showDialog(AlertDialog.Builder(this)
+            .setTitle(R.string.state_version_title)
+            .setMessage(getString(R.string.state_version_mismatch, StateVersion.describe(old.patches, old.crc, none), StateVersion.describe(patchNames, crc, none)))
+            .setPositiveButton(R.string.state_load_anyway) { _, _ -> load() }
+            .setNegativeButton(android.R.string.cancel, null))
     }
 
     private fun saveThumb(slot: Int) {
@@ -1490,7 +1521,17 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
 
     private fun takeScreenshot() {
         val px = NativeLib.getScreenshot() ?: return
-        val where = MediaSaver.savePng(this, romName.substringBeforeLast('.') + "_" + MediaSaver.stamp(), px, NativeLib.getVideoWidth(), NativeLib.getVideoHeight(), 2)
+        val w = NativeLib.getVideoWidth()
+        val h = NativeLib.getVideoHeight()
+        // 整数倍で拡大して保存（ドットがくずれない）。「画面に合わせる」は画面の短い辺に収まるいちばん大きい倍率
+        val scale = when (val s = config.str("screenshotScale", "2")) {
+            "auto" -> {
+                val dm = resources.displayMetrics
+                (minOf(dm.widthPixels, dm.heightPixels) / minOf(w, h).coerceAtLeast(1)).coerceIn(1, 10)
+            }
+            else -> s.toIntOrNull()?.coerceIn(1, 10) ?: 2
+        }
+        val where = MediaSaver.savePng(this, romName.substringBeforeLast('.') + "_" + MediaSaver.stamp(), px, w, h, scale)
         Toast.makeText(this, if (where != null) getString(R.string.screenshot_saved, where) else getString(R.string.screenshot_failed), Toast.LENGTH_LONG).show()
     }
 
@@ -1859,15 +1900,17 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             row.setOnClickListener {
                 if (save) {
                     val ok = NativeLib.saveState(file.absolutePath)
-                    if (ok) saveThumb(slot)
+                    if (ok) { saveThumb(slot); markStateVersion(file) }
                     Toast.makeText(this, if (ok) getString(R.string.state_saved, slot) else getString(R.string.state_failed), Toast.LENGTH_SHORT).show()
                 } else {
                     if (!file.exists()) {
                         Toast.makeText(this, R.string.slot_empty, Toast.LENGTH_SHORT).show()
                         return@setOnClickListener
                     }
-                    val ok = NativeLib.loadState(file.absolutePath)
-                    Toast.makeText(this, if (ok) getString(R.string.state_loaded, slot) else getString(R.string.state_failed), Toast.LENGTH_SHORT).show()
+                    confirmStateVersion(file) {
+                        val ok = NativeLib.loadState(file.absolutePath)
+                        Toast.makeText(this, if (ok) getString(R.string.state_loaded, slot) else getString(R.string.state_failed), Toast.LENGTH_SHORT).show()
+                    }
                 }
                 dialog.dismiss()
             }
