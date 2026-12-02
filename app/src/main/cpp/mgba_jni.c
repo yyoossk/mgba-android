@@ -332,6 +332,10 @@ static void ringClear(void) {
 	atomic_fetch_add(&clearCount, 1);
 }
 
+#define AUDIO_FADE 96 /* 途切れたあと、音を上げていくフレーム数（2ms） */
+static int16_t lastOutL = 0, lastOutR = 0;
+static int fadeInLeft = 0;
+
 /* 音声出力のコールバックの中身（テストからも使う） */
 static void audioFill(int16_t* out, unsigned numFrames) {
 	unsigned got = 0;
@@ -344,14 +348,33 @@ static void audioFill(int16_t* out, unsigned numFrames) {
 		}
 		if (!atomic_load(&audioBuffering)) {
 			got = ringPop(out, numFrames);
+			if (fadeInLeft > 0) {
+				/* 途切れたあとの再開：いきなり大きな音にせず、短く上げる（「プツ」を出さない） */
+				for (unsigned i = 0; i < got && fadeInLeft > 0; ++i, --fadeInLeft) {
+					int g = AUDIO_FADE - fadeInLeft;
+					out[i * 2] = (int16_t) (out[i * 2] * g / AUDIO_FADE);
+					out[i * 2 + 1] = (int16_t) (out[i * 2 + 1] * g / AUDIO_FADE);
+				}
+			}
 			if (got < numFrames) {
 				atomic_store(&audioBuffering, true);
 				atomic_fetch_add(&underruns, 1);
 			}
 		}
 	}
+	if (got > 0) {
+		lastOutL = out[(got - 1) * 2];
+		lastOutR = out[(got - 1) * 2 + 1];
+	}
 	if (got < numFrames) {
-		memset(out + got * 2, 0, (numFrames - got) * 2 * sizeof(int16_t));
+		/* 足りない分：最後の音から 0 へなめらかに下げる（いきなり 0 にすると「プツ」と鳴る） */
+		for (unsigned i = got; i < numFrames; ++i) {
+			lastOutL = (int16_t) (lastOutL * 15 / 16);
+			lastOutR = (int16_t) (lastOutR * 15 / 16);
+			out[i * 2] = lastOutL;
+			out[i * 2 + 1] = lastOutR;
+		}
+		fadeInLeft = AUDIO_FADE;
 	}
 	audioWakeFromCallback(); /* 音が減ったら、次のフレームを作るスレッドを起こす */
 }

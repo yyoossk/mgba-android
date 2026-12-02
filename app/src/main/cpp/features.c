@@ -167,7 +167,7 @@ JNIEXPORT void JNICALL JNI_FN(setAudioFilter)(JNIEnv* env, jclass clazz, jint ga
  * ====================================================================== */
 static bool drcEnabled = false;
 static bool audioAutoTune = false;
-static int audioAutoMin = 600;
+static int audioAutoMin = 1200; /* 自動で減らすときの下限（約 25ms） */
 static unsigned lastUnderruns = 0;
 static int stableFrames = 0;
 static double drcRatio = 1.0;
@@ -181,7 +181,7 @@ static void drcUpdate(void) {
 	double err = (target - fill) / target; /* たまりが少ない → 正（多めに作る） */
 	if (err > 1) err = 1;
 	if (err < -1) err = -1;
-	double want = 1.0 + err * 0.005;
+	double want = 1.0 + err * 0.01; /* 最大 ±1%（60Hz より少し速い画面でも追いつけるように） */
 	drcRatio = drcRatio * 0.9 + want * 0.1;
 #ifndef MGBA_DEV
 	blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), afxSourceRate() * drcRatio);
@@ -191,31 +191,39 @@ static void drcUpdate(void) {
 #endif
 }
 
+static int audioAutoFloor = 1200;      /* これより下げない（途切れた量 + ゆとり。途切れるたびに上がる） */
+static unsigned audioMinFill = 0xFFFFFFFFu; /* この 10 秒で、フレームを作る直前にたまっていた量のいちばん少ないとき */
+
 static void audioAutoTuneUpdate(void) {
 	unsigned u = atomic_load(&underruns);
-	if (!audioAutoTune) {
-		/* 自動調整がオフでも、音が途切れたら（プツプツしないよう）ためる量を増やす。減らすのはオンのときだけ */
-		if (u != lastUnderruns) {
-			lastUnderruns = u;
-			if (audioSyncFrames < 3600) {
-				audioSyncFrames += 240;
-				audioPrefillFrames = audioSyncFrames * 2 / 3;
-			}
+	unsigned fill = ringAvail();
+	if (fill < audioMinFill) audioMinFill = fill;
+	if (u != lastUnderruns) {
+		/* 途切れた：すぐに 10ms 増やし、この量より下には二度と下げない（下げては途切れる、のくり返しを防ぐ） */
+		lastUnderruns = u;
+		stableFrames = 0;
+		audioMinFill = 0xFFFFFFFFu;
+		if (audioSyncFrames + 480 > audioAutoFloor) audioAutoFloor = audioSyncFrames + 480;
+		if (audioAutoFloor > 4800) audioAutoFloor = 4800;
+		if (audioSyncFrames < 4800) {
+			audioSyncFrames += 480;
+			if (audioSyncFrames < audioAutoFloor) audioSyncFrames = audioAutoFloor;
+			audioPrefillFrames = audioSyncFrames * 2 / 3;
 		}
 		return;
 	}
-	if (u != lastUnderruns) {
-		lastUnderruns = u;
-		stableFrames = 0;
-		if (audioSyncFrames < 3600) {
-			audioSyncFrames += 240;
+	if (!audioAutoTune) {
+		return; /* 自動調整がオフ：増やすだけ（上）。減らさない */
+	}
+	if (++stableFrames > 600) {
+		/* 10 秒途切れず、そのあいだずっと十分たまっていたときだけ、少し減らす（下限より下げない） */
+		int floor = audioAutoFloor > audioAutoMin ? audioAutoFloor : audioAutoMin;
+		if (audioMinFill > 960 && audioSyncFrames - 120 >= floor) {
+			audioSyncFrames -= 120;
 			audioPrefillFrames = audioSyncFrames * 2 / 3;
 		}
-	} else if (++stableFrames > 600 && audioSyncFrames > audioAutoMin) {
-		/* 10 秒途切れなければ少し減らす */
 		stableFrames = 0;
-		audioSyncFrames -= 120;
-		audioPrefillFrames = audioSyncFrames * 2 / 3;
+		audioMinFill = 0xFFFFFFFFu;
 	}
 }
 
@@ -941,6 +949,8 @@ static void extraAfterLoad(const char* romPath, char** patches, int patchCount) 
 	audioAutoTune = extra.audioAuto;
 	lastUnderruns = atomic_load(&underruns);
 	stableFrames = 0;
+	audioAutoFloor = 1200;
+	audioMinFill = 0xFFFFFFFFu;
 	if (extra.printer) {
 		printerAttach();
 	}
