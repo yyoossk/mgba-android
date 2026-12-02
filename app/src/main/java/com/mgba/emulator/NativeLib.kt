@@ -89,6 +89,8 @@ object NativeLib {
     // 通信ケーブル（Wi-Fi）
     /** 下位 16 ビット：0 = 使っていない、1 = 相手を待っている、2 = つながっている。上位：やりとりの回数 */
     @JvmStatic external fun getNetStatus(): Int
+    /** 通信プレイで自分が何人目か（0 = 1P） */
+    @JvmStatic external fun getNetPlayerId(): Int
 
     // 通信ケーブル（2P）
     @JvmStatic external fun isLinked(): Boolean

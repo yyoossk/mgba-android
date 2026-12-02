@@ -132,8 +132,7 @@ class MainActivity : AppCompatActivity() {
         val items = listOf<Pair<String, () -> Unit>>(
             getString(R.string.rom_play) to { launch(entry) },
             getString(R.string.rom_link) to { chooseLinkPartner(entry) },
-            getString(R.string.rom_net_host) to { launchNet(entry, 0, null) },
-            getString(R.string.rom_net_join) to { askNetHost(entry) },
+            getString(R.string.rom_net) to { NetDialog.show(this, ::withPermissions) { plan -> launchNet(entry, plan) } },
             getString(R.string.rom_settings) to { SettingsActivity.open(this, entry.name) },
             getString(R.string.menu_cheats) to { CheatsActivity.open(this, entry.name) },
             getString(R.string.rom_delete) to { confirmDelete(entry) },
@@ -144,8 +143,8 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    /** Wi-Fi の通信ケーブルで起動（mode 0 = 部屋を作る、1 = 入る） */
-    private fun launchNet(entry: RomStore.RomEntry, mode: Int, host: String?) {
+    /** 通信プレイで起動 */
+    private fun launchNet(entry: RomStore.RomEntry, plan: NetPlan) {
         io.execute {
             val f = store.prepareForLaunch(entry)
             runOnUiThread {
@@ -153,33 +152,27 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
                     return@runOnUiThread
                 }
-                startActivity(EmulatorActivity.intent(this, f).apply {
-                    putExtra(EmulatorActivity.EXTRA_NET_MODE, mode)
-                    if (host != null) putExtra(EmulatorActivity.EXTRA_NET_HOST, host)
-                })
+                startActivity(EmulatorActivity.intent(this, f).apply { plan.putInto(this) })
             }
         }
     }
 
-    private fun askNetHost(entry: RomStore.RomEntry) {
-        val prefs = getSharedPreferences("net", MODE_PRIVATE)
-        val input = android.widget.EditText(this).apply {
-            setText(prefs.getString("lastHost", ""))
-            hint = "192.168.0.10"
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+    // ---------- 許可（Wi-Fi Direct・Bluetooth） ----------
+    private var afterPermission: (() -> Unit)? = null
+    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        val next = afterPermission
+        afterPermission = null
+        if (result.values.all { it }) next?.invoke()
+        else Toast.makeText(this, R.string.permission_denied, Toast.LENGTH_LONG).show()
+    }
+
+    private fun withPermissions(perms: Array<String>, then: () -> Unit) {
+        if (NetDialog.hasPermissions(this, perms)) {
+            then()
+        } else {
+            afterPermission = then
+            permissionLauncher.launch(perms)
         }
-        AlertDialog.Builder(this)
-            .setTitle(R.string.net_join_title)
-            .setMessage(R.string.net_join_help)
-            .setView(input)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                val host = input.text.toString().trim()
-                if (host.isEmpty()) return@setPositiveButton
-                prefs.edit().putString("lastHost", host).apply()
-                launchNet(entry, 1, host)
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
     }
 
     /** 通信ケーブルの相手（2P）のゲームを選ぶ。同じ機種（GBA どうし / GB・GBC どうし）だけ */

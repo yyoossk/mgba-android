@@ -64,11 +64,11 @@
 #ifndef MGBA_DEV
 #include <mgba/internal/gba/sio/lockstep.h>
 #include <mgba/internal/gb/sio/lockstep.h>
+#endif
 #include <mgba/internal/gba/sio.h>
 #include <mgba/internal/gb/sio.h>
 #include <mgba/internal/gb/io.h>
 #include <mgba/internal/gba/io.h>
-#endif
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
@@ -1572,11 +1572,94 @@ static void linkWaitAwake(struct LinkPlayer* p, atomic_bool* alive) {
 	pthread_mutex_unlock(&linkWaitLock);
 }
 
+/* ---- GBA ノーマルモード（8 / 32 ビット）：mGBA 0.10 の仕組みは送る側が値を受け取れないため自前で交換する ---- */
+struct LinkNormalBox {
+	atomic_bool pending;
+	uint32_t value;
+};
+static struct LinkNormalBox linkNormalBox[2];
+static struct GBASIODriver linkNormalDrv[2];
+
+static uint32_t linkNormalRead(struct GBA* gba, bool is32) {
+	return is32 ? ((uint32_t) gba->memory.io[REG_SIODATA32_LO >> 1] | ((uint32_t) gba->memory.io[REG_SIODATA32_HI >> 1] << 16))
+	            : (uint32_t) (gba->memory.io[REG_SIODATA8 >> 1] & 0xFF);
+}
+
+static void linkNormalWrite(struct GBA* gba, bool is32, uint32_t v) {
+	if (is32) {
+		gba->memory.io[REG_SIODATA32_LO >> 1] = (uint16_t) v;
+		gba->memory.io[REG_SIODATA32_HI >> 1] = (uint16_t) (v >> 16);
+	} else {
+		gba->memory.io[REG_SIODATA8 >> 1] = (uint16_t) (v & 0xFF);
+	}
+}
+
+static bool linkNormalInit(struct GBASIODriver* d) { (void) d; return true; }
+static void linkNormalDeinit(struct GBASIODriver* d) { (void) d; }
+static bool linkNormalLoad(struct GBASIODriver* d) { (void) d; return true; }
+static bool linkNormalUnload(struct GBASIODriver* d) { (void) d; return true; }
+
+static uint16_t linkNormalWriteRegister(struct GBASIODriver* d, uint32_t address, uint16_t value) {
+	if (address != REG_SIOCNT) {
+		return value;
+	}
+	struct GBASIO* sio = d->p;
+	struct GBA* gba = sio->p;
+	int me = d == &linkNormalDrv[1] ? 1 : 0;
+	value |= 0x0004;
+	if ((value & 0x0081) == 0x0081) {
+		/* 送る側：相手の値をもらい、相手には自分の値を渡す（相手のスレッドで反映） */
+		bool is32 = sio->mode == SIO_NORMAL_32;
+		uint32_t mine = linkNormalRead(gba, is32);
+		uint32_t theirs = is32 ? 0xFFFFFFFFu : 0xFF;
+		struct mCore* other = linkP[1 - me].core;
+		if (other && !linkTearingDown) {
+			struct GBA* og = other->board;
+			if (og->sio.mode == SIO_NORMAL_8 || og->sio.mode == SIO_NORMAL_32) {
+				theirs = linkNormalRead(og, og->sio.mode == SIO_NORMAL_32);
+				linkNormalBox[1 - me].value = mine;
+				atomic_store(&linkNormalBox[1 - me].pending, true);
+			}
+		}
+		linkNormalWrite(gba, is32, theirs);
+		value &= ~0x0080;
+		if (value & 0x4000) {
+			GBARaiseIRQ(gba, GBA_IRQ_SIO, 0);
+		}
+	}
+	return value;
+}
+
+/* 受ける側：届いた値を自分のスレッドで反映する */
+static void linkNormalService(int me) {
+	if (!linkIsGba || !atomic_load(&linkNormalBox[me].pending)) {
+		return;
+	}
+	atomic_store(&linkNormalBox[me].pending, false);
+	struct mCore* c = linkP[me].core;
+	if (!c) {
+		return;
+	}
+	struct GBA* gba = c->board;
+	struct GBASIO* sio = &gba->sio;
+	if (sio->mode != SIO_NORMAL_8 && sio->mode != SIO_NORMAL_32) {
+		return;
+	}
+	linkNormalWrite(gba, sio->mode == SIO_NORMAL_32, linkNormalBox[me].value);
+	bool started = GBASIONormalIsStart(sio->siocnt);
+	sio->siocnt = GBASIONormalClearStart(sio->siocnt);
+	gba->memory.io[REG_SIOCNT >> 1] = sio->siocnt;
+	if (started && GBASIONormalIsIrq(sio->siocnt)) {
+		GBARaiseIRQ(gba, GBA_IRQ_SIO, 0);
+	}
+}
+
 /* 1P の 1 フレーム：細かい区切り（runLoop）ごとに、相手を待つ必要があれば待つ */
 static void linkRunFrame(void) {
 	uint32_t start = core->frameCounter(core);
 	while (core->frameCounter(core) == start && atomic_load(&running)) {
 		linkWaitAwake(&linkP[0], &running);
+		linkNormalService(0);
 		core->runLoop(core);
 	}
 	pthread_mutex_lock(&linkWaitLock);
@@ -1649,6 +1732,7 @@ static void* link2Main(void* arg) {
 		pthread_mutex_lock(&core2Lock);
 		uint32_t before = p->core->frameCounter(p->core);
 		p->core->setKeys(p->core, atomic_load(&keys2));
+		linkNormalService(1);
 		p->core->runLoop(p->core);
 		bool newFrame = p->core->frameCounter(p->core) != before;
 		if (newFrame) {
@@ -1753,7 +1837,15 @@ static bool linkStart(const char* romPath, const char* savePath) {
 			GBASIOLockstepAttachNode(&gbaLockstep, &linkP[i].gbaNode);
 			struct GBA* gba = c->board;
 			GBASIOSetDriver(&gba->sio, &linkP[i].gbaNode.d, SIO_MULTI);
-			GBASIOSetDriver(&gba->sio, &linkP[i].gbaNode.d, SIO_NORMAL_32);
+			memset(&linkNormalDrv[i], 0, sizeof(linkNormalDrv[i]));
+			linkNormalDrv[i].init = linkNormalInit;
+			linkNormalDrv[i].deinit = linkNormalDeinit;
+			linkNormalDrv[i].load = linkNormalLoad;
+			linkNormalDrv[i].unload = linkNormalUnload;
+			linkNormalDrv[i].writeRegister = linkNormalWriteRegister;
+			atomic_store(&linkNormalBox[i].pending, false);
+			GBASIOSetDriver(&gba->sio, &linkNormalDrv[i], SIO_NORMAL_8);
+			GBASIOSetDriver(&gba->sio, &linkNormalDrv[i], SIO_NORMAL_32);
 		} else {
 			GBSIOLockstepNodeCreate(&linkP[i].gbNode);
 			GBSIOLockstepAttachNode(&gbLockstep, &linkP[i].gbNode);
@@ -1796,6 +1888,7 @@ static void linkStop(void) {
 		if (linkIsGba) {
 			struct GBA* gba = c->board;
 			GBASIOSetDriver(&gba->sio, NULL, SIO_MULTI);
+			GBASIOSetDriver(&gba->sio, NULL, SIO_NORMAL_8);
 			GBASIOSetDriver(&gba->sio, NULL, SIO_NORMAL_32);
 			GBASIOLockstepDetachNode(&gbaLockstep, &linkP[i].gbaNode);
 		} else {
@@ -1831,447 +1924,13 @@ static void linkStop(void) {}
 #endif
 
 
-/* ======================================================================
- * 通信ケーブル（Wi-Fi で 2 台をつなぐ）
- *   部屋を作る側（ホスト）が 1P（親）、入る側が 2P（子）。
- *   親が送信を始めると、相手の返事が届くまで親のゲームを止めて待つ。
- *   子は細かい区切りごとに届いた送信を処理して、すぐ返事をする。
- *   GB / GBC：シリアル通信（ポケモンの交換・対戦など）
- *   GBA     ：マルチプレイモード（2 人まで。ポケモンの交換・対戦など）
- *   メッセージは 4 バイト：[種類][番号][値の下位][値の上位]
- * ====================================================================== */
-#ifndef MGBA_DEV
-#define NET_PORT_DEFAULT 7777
-enum {
-	NET_GB_XFER = 'X', NET_GB_REPLY = 'R',
-	NET_MULTI_XFER = 'M', NET_MULTI_REPLY = 'N',
-	NET_PING = 'P',
-};
-
-static int netRole = 0; /* 0 = 部屋を作る（親）、1 = 入る（子） */
-static char netAddr[128];
-static int netPort = NET_PORT_DEFAULT;
-static int netSock = -1;
-static int netListen = -1;
-static pthread_t netThread;
-static bool netThreadStarted = false;
-static atomic_bool netRunning = false;
-static atomic_bool netConnected = false;
-static pthread_mutex_t netSendLock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_mutex_t netLock = PTHREAD_MUTEX_INITIALIZER;
-/* 届いた送信（相手が親として送ってきたもの） */
-static bool netInPending = false;
-static uint8_t netInType, netInSeq;
-static uint16_t netInValue;
-/* 自分の送信への返事 */
-static bool netReplyReady = false;
-static uint8_t netReplySeq;
-static uint16_t netReplyValue;
-static uint8_t netSeq = 0;
-static atomic_uint netExchanges = 0;
-
-static struct GBSIODriver netGbDriver;
-static struct GBASIODriver netGbaDriver;
-static struct mTimingEvent netGbaEvent;
-static uint16_t netGbaRecv[4];
-
-static void netSend(uint8_t type, uint8_t seq, uint16_t value) {
-	uint8_t msg[4] = { type, seq, (uint8_t) value, (uint8_t) (value >> 8) };
-	pthread_mutex_lock(&netSendLock);
-	if (netSock >= 0) {
-		ssize_t n = send(netSock, msg, sizeof(msg), MSG_NOSIGNAL);
-		(void) n;
-	}
-	pthread_mutex_unlock(&netSendLock);
-}
-
-static void netCloseSock(void) {
-	pthread_mutex_lock(&netSendLock);
-	if (netSock >= 0) {
-		close(netSock);
-		netSock = -1;
-	}
-	pthread_mutex_unlock(&netSendLock);
-	if (atomic_load(&netConnected)) {
-		LOGI("通信相手との接続が切れました");
-	}
-	atomic_store(&netConnected, false);
-}
-
-static void netSetupSock(int fd) {
-	int one = 1;
-	setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
-	pthread_mutex_lock(&netSendLock);
-	netSock = fd;
-	pthread_mutex_unlock(&netSendLock);
-	atomic_store(&netConnected, true);
-	LOGI("通信相手とつながりました");
-}
-
-/* 受け取り用スレッド：つなぐ・届いたメッセージを振り分ける */
-static void* netMain(void* arg) {
-	(void) arg;
-	while (atomic_load(&netRunning)) {
-		if (!atomic_load(&netConnected)) {
-			if (netRole == 0) {
-				if (netListen < 0) {
-					netListen = socket(AF_INET, SOCK_STREAM, 0);
-					int one = 1;
-					setsockopt(netListen, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-					struct sockaddr_in a;
-					memset(&a, 0, sizeof(a));
-					a.sin_family = AF_INET;
-					a.sin_addr.s_addr = htonl(INADDR_ANY);
-					a.sin_port = htons((uint16_t) netPort);
-					if (bind(netListen, (struct sockaddr*) &a, sizeof(a)) < 0 || listen(netListen, 1) < 0) {
-						LOGE("部屋を作れませんでした（ポート %d が使えません）", netPort);
-						close(netListen);
-						netListen = -1;
-						usleep(1000000);
-						continue;
-					}
-					LOGI("部屋を作りました（ポート %d）。相手を待っています", netPort);
-				}
-				struct pollfd pf = { .fd = netListen, .events = POLLIN };
-				if (poll(&pf, 1, 200) > 0) {
-					int fd = accept(netListen, NULL, NULL);
-					if (fd >= 0) {
-						netSetupSock(fd);
-					}
-				}
-			} else {
-				struct addrinfo hints, *res = NULL;
-				memset(&hints, 0, sizeof(hints));
-				hints.ai_family = AF_INET;
-				hints.ai_socktype = SOCK_STREAM;
-				char port[8];
-				snprintf(port, sizeof(port), "%d", netPort);
-				if (getaddrinfo(netAddr, port, &hints, &res) == 0 && res) {
-					int fd = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
-					if (fd >= 0 && connect(fd, res->ai_addr, res->ai_addrlen) == 0) {
-						netSetupSock(fd);
-					} else if (fd >= 0) {
-						close(fd);
-					}
-					freeaddrinfo(res);
-				}
-				if (!atomic_load(&netConnected)) {
-					usleep(1000000);
-				}
-			}
-			continue;
-		}
-		/* つながっている：メッセージを読む */
-		struct pollfd pf = { .fd = netSock, .events = POLLIN };
-		int r = poll(&pf, 1, 200);
-		if (r <= 0) {
-			continue;
-		}
-		uint8_t msg[4];
-		size_t got = 0;
-		while (got < sizeof(msg)) {
-			ssize_t n = recv(netSock, msg + got, sizeof(msg) - got, 0);
-			if (n <= 0) {
-				break;
-			}
-			got += (size_t) n;
-		}
-		if (got < sizeof(msg)) {
-			netCloseSock();
-			continue;
-		}
-		uint16_t value = (uint16_t) (msg[2] | (msg[3] << 8));
-		pthread_mutex_lock(&netLock);
-		switch (msg[0]) {
-		case NET_GB_XFER:
-		case NET_MULTI_XFER:
-			netInPending = true;
-			netInType = msg[0];
-			netInSeq = msg[1];
-			netInValue = value;
-			break;
-		case NET_GB_REPLY:
-		case NET_MULTI_REPLY:
-			netReplyReady = true;
-			netReplySeq = msg[1];
-			netReplyValue = value;
-			break;
-		default:
-			break;
-		}
-		pthread_mutex_unlock(&netLock);
-	}
-	netCloseSock();
-	if (netListen >= 0) {
-		close(netListen);
-		netListen = -1;
-	}
-	return NULL;
-}
-
-/* 相手から届いた送信（子として受ける）を処理して返事をする。エミュレーションのスレッドで呼ぶ */
-static bool netHandleIncoming(uint16_t* receivedOut) {
-	pthread_mutex_lock(&netLock);
-	if (!netInPending) {
-		pthread_mutex_unlock(&netLock);
-		return false;
-	}
-	netInPending = false;
-	uint8_t type = netInType, seq = netInSeq;
-	uint16_t value = netInValue;
-	pthread_mutex_unlock(&netLock);
-
-	if (type == NET_GB_XFER && core->platform(core) == mPLATFORM_GB) {
-		struct GB* gb = core->board;
-		uint8_t mine = gb->memory.io[GB_REG_SB];
-		uint8_t sc = gb->memory.io[GB_REG_SC];
-		netSend(NET_GB_REPLY, seq, mine);
-		gb->memory.io[GB_REG_SB] = (uint8_t) value;
-		if (GBRegisterSCIsEnable(sc) && !GBRegisterSCIsShiftClock(sc)) {
-			gb->memory.io[GB_REG_SC] = GBRegisterSCClearEnable(sc);
-			gb->memory.io[GB_REG_IF] |= (1 << GB_IRQ_SIO);
-			GBUpdateIRQs(gb);
-		}
-		if (receivedOut) {
-			*receivedOut = value;
-		}
-	} else if (type == NET_MULTI_XFER && core->platform(core) == mPLATFORM_GBA) {
-		struct GBA* gba = core->board;
-		struct GBASIO* sio = &gba->sio;
-		uint16_t mine = gba->memory.io[REG_SIOMLT_SEND >> 1];
-		netSend(NET_MULTI_REPLY, seq, sio->mode == SIO_MULTI ? mine : 0xFFFF);
-		if (sio->mode == SIO_MULTI) {
-			gba->memory.io[REG_SIOMULTI0 >> 1] = value;
-			gba->memory.io[REG_SIOMULTI1 >> 1] = mine;
-			gba->memory.io[REG_SIOMULTI2 >> 1] = 0xFFFF;
-			gba->memory.io[REG_SIOMULTI3 >> 1] = 0xFFFF;
-			sio->siocnt = GBASIOMultiplayerClearBusy(sio->siocnt);
-			sio->siocnt = GBASIOMultiplayerSetId(sio->siocnt, 1);
-			gba->memory.io[REG_SIOCNT >> 1] = sio->siocnt;
-			if (GBASIOMultiplayerIsIrq(sio->siocnt)) {
-				GBARaiseIRQ(gba, GBA_IRQ_SIO, 0);
-			}
-		}
-		if (receivedOut) {
-			*receivedOut = value;
-		}
-	} else {
-		netSend(type == NET_GB_XFER ? NET_GB_REPLY : NET_MULTI_REPLY, seq, 0xFFFF);
-	}
-	atomic_fetch_add(&netExchanges, 1);
-	return true;
-}
-
-/*
- * 親として送って、相手の返事を待つ（最大 1.5 秒）。
- * 待っている間に相手からも送信が届いたら（両方が親になった）、その値を受け取ったことにする。
- */
-static bool netExchange(uint8_t type, uint16_t mine, uint16_t* out) {
-	if (!atomic_load(&netConnected)) {
-		return false;
-	}
-	uint8_t seq = ++netSeq;
-	pthread_mutex_lock(&netLock);
-	netReplyReady = false;
-	pthread_mutex_unlock(&netLock);
-	netSend(type, seq, mine);
-	int64_t deadline = nowNs() + 1500000000LL;
-	while (nowNs() < deadline && atomic_load(&netConnected) && atomic_load(&running)) {
-		pthread_mutex_lock(&netLock);
-		if (netReplyReady && netReplySeq == seq) {
-			*out = netReplyValue;
-			netReplyReady = false;
-			pthread_mutex_unlock(&netLock);
-			atomic_fetch_add(&netExchanges, 1);
-			return true;
-		}
-		bool incoming = netInPending;
-		pthread_mutex_unlock(&netLock);
-		if (incoming) {
-			uint16_t v;
-			if (netHandleIncoming(&v)) {
-				*out = v;
-				return true;
-			}
-		}
-		struct timespec ts = { 0, 100000 };
-		nanosleep(&ts, NULL);
-	}
-	return false;
-}
-
-/* --- GB のドライバー --- */
-static bool netGbInit(struct GBSIODriver* d) { (void) d; return true; }
-static void netGbDeinit(struct GBSIODriver* d) { (void) d; }
-static void netGbWriteSB(struct GBSIODriver* d, uint8_t v) { (void) d; (void) v; }
-static uint8_t netGbWriteSC(struct GBSIODriver* d, uint8_t sc) {
-	if (GBRegisterSCIsEnable(sc) && GBRegisterSCIsShiftClock(sc)) {
-		/* 親として送る：相手の値が届くまで待ち、届いた値が 8 ビット後に入るようにする */
-		struct GB* gb = d->p->p;
-		uint16_t theirs = 0xFF;
-		if (netExchange(NET_GB_XFER, gb->memory.io[GB_REG_SB], &theirs)) {
-			d->p->pendingSB = (uint8_t) theirs;
-		} else {
-			d->p->pendingSB = 0xFF;
-		}
-	}
-	return sc;
-}
-
-/* --- GBA のドライバー（マルチプレイモード） --- */
-static void netGbaFinish(struct mTiming* timing, void* context, uint32_t cyclesLate) {
-	(void) timing;
-	(void) cyclesLate;
-	struct GBASIO* sio = context;
-	struct GBA* gba = sio->p;
-	for (int i = 0; i < 4; ++i) {
-		gba->memory.io[(REG_SIOMULTI0 >> 1) + i] = netGbaRecv[i];
-	}
-	sio->siocnt = GBASIOMultiplayerClearBusy(sio->siocnt);
-	sio->siocnt = GBASIOMultiplayerSetId(sio->siocnt, 0);
-	gba->memory.io[REG_SIOCNT >> 1] = sio->siocnt;
-	if (GBASIOMultiplayerIsIrq(sio->siocnt)) {
-		GBARaiseIRQ(gba, GBA_IRQ_SIO, 0);
-	}
-}
-
-static bool netGbaInit(struct GBASIODriver* d) { (void) d; return true; }
-static void netGbaDeinit(struct GBASIODriver* d) { (void) d; }
-static bool netGbaLoad(struct GBASIODriver* d) {
-	struct GBASIO* sio = d->p;
-	if (sio->mode == SIO_MULTI) {
-		sio->siocnt = GBASIOMultiplayerSetReady(sio->siocnt, atomic_load(&netConnected));
-		if (netRole) {
-			sio->rcnt |= 4;
-			sio->siocnt = GBASIOMultiplayerFillSlave(sio->siocnt);
-		} else {
-			sio->rcnt &= ~4;
-			sio->siocnt = GBASIOMultiplayerClearSlave(sio->siocnt);
-		}
-	}
-	return true;
-}
-static bool netGbaUnload(struct GBASIODriver* d) {
-	struct GBASIO* sio = d->p;
-	if (mTimingIsScheduled(&sio->p->timing, &netGbaEvent)) {
-		mTimingDeschedule(&sio->p->timing, &netGbaEvent);
-	}
-	return true;
-}
-static uint16_t netGbaWriteRegister(struct GBASIODriver* d, uint32_t address, uint16_t value) {
-	struct GBASIO* sio = d->p;
-	if (address == REG_SIOCNT && sio->mode == SIO_MULTI) {
-		bool connected = atomic_load(&netConnected);
-		sio->siocnt = GBASIOMultiplayerSetReady(sio->siocnt, connected);
-		sio->siocnt = GBASIOMultiplayerSetSlave(sio->siocnt, netRole || !connected);
-		if ((value & 0x0080) && !netRole && connected && !mTimingIsScheduled(&sio->p->timing, &netGbaEvent)) {
-			/* 親として送る：相手の値をもらってから、本物の転送時間のあとに終わらせる */
-			uint16_t mine = sio->p->memory.io[REG_SIOMLT_SEND >> 1];
-			uint16_t theirs = 0xFFFF;
-			if (!netExchange(NET_MULTI_XFER, mine, &theirs)) {
-				theirs = 0xFFFF;
-			}
-			netGbaRecv[0] = mine;
-			netGbaRecv[1] = theirs;
-			netGbaRecv[2] = 0xFFFF;
-			netGbaRecv[3] = 0xFFFF;
-			sio->siocnt = GBASIOMultiplayerFillBusy(sio->siocnt);
-			int cycles = GBASIOCyclesPerTransfer[GBASIOMultiplayerGetBaud(sio->siocnt)][1];
-			netGbaEvent.context = sio;
-			netGbaEvent.name = "GBA SIO Net";
-			netGbaEvent.callback = netGbaFinish;
-			netGbaEvent.priority = 0x80;
-			mTimingSchedule(&sio->p->timing, &netGbaEvent, cycles);
-			value |= 0x0080;
-		} else {
-			value &= ~0x0080;
-			if (mTimingIsScheduled(&sio->p->timing, &netGbaEvent)) {
-				value |= 0x0080;
-			}
-		}
-		value &= 0xFF83;
-		value |= sio->siocnt & 0x00FC;
-	}
-	return value;
-}
-
-/* 1 フレーム：細かい区切りごとに、相手から届いた送信を処理する */
-static void netRunFrame(void) {
-	uint32_t start = core->frameCounter(core);
-	while (core->frameCounter(core) == start && atomic_load(&running)) {
-		netHandleIncoming(NULL);
-		core->runLoop(core);
-	}
-}
-
-static bool netStart(int role, const char* addr, int port) {
-	netRole = role;
-	snprintf(netAddr, sizeof(netAddr), "%s", addr ? addr : "");
-	netPort = port > 0 ? port : NET_PORT_DEFAULT;
-	netInPending = false;
-	netReplyReady = false;
-	atomic_store(&netExchanges, 0);
-	if (core->platform(core) == mPLATFORM_GBA) {
-		memset(&netGbaDriver, 0, sizeof(netGbaDriver));
-		netGbaDriver.init = netGbaInit;
-		netGbaDriver.deinit = netGbaDeinit;
-		netGbaDriver.load = netGbaLoad;
-		netGbaDriver.unload = netGbaUnload;
-		netGbaDriver.writeRegister = netGbaWriteRegister;
-		struct GBA* gba = core->board;
-		GBASIOSetDriver(&gba->sio, &netGbaDriver, SIO_MULTI);
-	} else {
-		memset(&netGbDriver, 0, sizeof(netGbDriver));
-		netGbDriver.init = netGbInit;
-		netGbDriver.deinit = netGbDeinit;
-		netGbDriver.writeSB = netGbWriteSB;
-		netGbDriver.writeSC = netGbWriteSC;
-		struct GB* gb = core->board;
-		GBSIOSetDriver(&gb->sio, &netGbDriver);
-	}
-	atomic_store(&netRunning, true);
-	if (pthread_create(&netThread, NULL, netMain, NULL) != 0) {
-		atomic_store(&netRunning, false);
-		return false;
-	}
-	netThreadStarted = true;
-	netActive = true;
-	return true;
-}
-
-static void netStop(void) {
-	if (!netActive) {
-		return;
-	}
-	atomic_store(&netRunning, false);
-	if (netThreadStarted) {
-		pthread_join(netThread, NULL);
-		netThreadStarted = false;
-	}
-	if (core) {
-		if (core->platform(core) == mPLATFORM_GBA) {
-			struct GBA* gba = core->board;
-			GBASIOSetDriver(&gba->sio, NULL, SIO_MULTI);
-		} else {
-			struct GB* gb = core->board;
-			GBSIOSetDriver(&gb->sio, NULL);
-		}
-	}
-	netActive = false;
-}
-#else
-static void netRunFrame(void) {
-	core->runFrame(core);
-}
-static bool netStart(int role, const char* addr, int port) {
-	(void) role;
-	(void) addr;
-	(void) port;
-	LOGE("開発版では Wi-Fi の通信ケーブルにまだ対応していません");
-	return false;
-}
-static void netStop(void) {}
-#endif
+#include <poll.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <arpa/inet.h>
+#include <sys/socket.h>
+#include "net.c"
 
 /* ---------- 内部ヘルパー ---------- */
 static void stopThread(void) {
@@ -2509,6 +2168,9 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	int netMode = -1; /* -1 = 使わない、0 = 部屋を作る、1 = 入る */
 	const char* netHost = NULL;
 	int netPortCfg = 0;
+	netTransport = 0;
+	netRoom = 0;
+	netSpeculate = true;
 	int battlechipId = 0;
 	int battlechipFlavor = GBA_FLAVOR_BATTLECHIP_GATE;
 	for (int i = 0; i < keyCount; ++i) {
@@ -2551,6 +2213,12 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			link2Save = v;
 		} else if (!strcmp(k, "netMode")) {
 			netMode = atoi(v);
+		} else if (!strcmp(k, "netTransport")) {
+			netTransport = atoi(v);
+		} else if (!strcmp(k, "netRoom")) {
+			netRoom = (uint32_t) strtoul(v, NULL, 10);
+		} else if (!strcmp(k, "netSpeculate")) {
+			netSpeculate = atoi(v) != 0;
 		} else if (!strcmp(k, "netHost")) {
 			netHost = v;
 		} else if (!strcmp(k, "netPort")) {
@@ -3117,18 +2785,22 @@ JNIEXPORT void JNICALL JNI_FN(setBattlechip)(JNIEnv* env, jclass clazz, jint chi
 }
 
 /* ---------- Wi-Fi の通信ケーブル ---------- */
-/* 0 = 使っていない、1 = 相手を待っている、2 = つながっている。下位 16 ビットより上はやりとりの回数 */
+/* 下位 16 ビット：0 = 使っていない、1 = 相手を待っている、2 = つながっている。
+ * ビット 8〜11：つながっている人数。上位 16 ビット：やりとりの回数 */
 JNIEXPORT jint JNICALL JNI_FN(getNetStatus)(JNIEnv* env, jclass clazz) {
 	(void) env;
 	(void) clazz;
-#ifndef MGBA_DEV
 	if (!netActive) {
 		return 0;
 	}
-	return (atomic_load(&netConnected) ? 2 : 1) | (jint) ((atomic_load(&netExchanges) & 0x7FFF) << 16);
-#else
-	return 0;
-#endif
+	int peers = netConnectedCount();
+	return (peers > 0 ? 2 : 1) | (peers << 8) | (jint) ((atomic_load(&netExchanges) & 0x7FFF) << 16);
+}
+
+JNIEXPORT jint JNICALL JNI_FN(getNetPlayerId)(JNIEnv* env, jclass clazz) {
+	(void) env;
+	(void) clazz;
+	return atomic_load(&netMyId);
 }
 
 /* ---------- 通信ケーブルの 2P ---------- */

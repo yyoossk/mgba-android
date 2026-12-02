@@ -63,6 +63,8 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
     private var linked = false
     private var activePlayer = 0
     private var netMode = -1   // -1 = 使わない、0 = 部屋を作る、1 = 入る
+    private var netPlan: NetPlan? = null
+    private var btBridge: BluetoothBridge? = null
     private lateinit var playerLabel: TextView
     private val global by lazy { GameConfig.globalPrefs(this) }
 
@@ -117,6 +119,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         rom = File(intent.getStringExtra(EXTRA_ROM) ?: run { finish(); return })
         rom2 = intent.getStringExtra(EXTRA_ROM2)?.let(::File)
         netMode = intent.getIntExtra(EXTRA_NET_MODE, -1)
+        netPlan = NetPlan.from(intent)
         config = GameConfig(this, store, romName)
 
         val root = FrameLayout(this)
@@ -181,9 +184,13 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             keys += arrayOf("android.link2Rom", "android.link2Save")
             vals += arrayOf(r2.absolutePath, save2.absolutePath)
         }
-        if (netMode >= 0) {
-            keys += arrayOf("android.netMode", "android.netHost", "android.netPort")
-            vals += arrayOf(netMode.toString(), intent.getStringExtra(EXTRA_NET_HOST) ?: "", NET_PORT.toString())
+        netPlan?.let { plan ->
+            val (nk, nv) = plan.nativeKeys()
+            keys += nk
+            vals += nv
+            if (plan.method == NetMethod.BLUETOOTH) {
+                btBridge = BluetoothBridge(this, plan) { msg -> runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() } }.also { it.start() }
+            }
         }
         val patches = store.patchesFor(romName).map { it.absolutePath }.toTypedArray()
         loaded = NativeLib.loadGame(rom.absolutePath, store.saveFile(romName).absolutePath, patches, keys, vals)
@@ -308,6 +315,11 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             NativeLib.setSurface(null)
             NativeLib.unloadGame() // ここで電池セーブが書き出される
             loaded = false
+        }
+        if (isFinishing) {
+            btBridge?.close()
+            btBridge = null
+            if (netPlan?.method == NetMethod.WIFI_DIRECT) runCatching { WifiDirect(this).removeGroup() }
         }
     }
 
@@ -448,11 +460,25 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
 
     private fun updateNetLabel() {
         val st = NativeLib.getNetStatus()
+        val plan = netPlan
         playerLabel.visibility = View.VISIBLE
-        playerLabel.text = when (st and 0xFFFF) {
-            2 -> getString(R.string.net_connected, st ushr 16)
-            1 -> if (netMode == 0) getString(R.string.net_waiting_host, NetUtil.localIp() ?: "?", NET_PORT)
-                 else getString(R.string.net_waiting_join, intent.getStringExtra(EXTRA_NET_HOST) ?: "")
+        val method = getString(when (plan?.method) {
+            NetMethod.UDP -> R.string.net_short_udp
+            NetMethod.RELAY -> R.string.net_short_relay
+            NetMethod.WIFI_DIRECT -> R.string.net_short_wifidirect
+            NetMethod.BLUETOOTH -> R.string.net_short_bt
+            else -> R.string.net_short_tcp
+        })
+        val port = plan?.port ?: NET_PORT
+        playerLabel.text = when (st and 0xFF) {
+            2 -> getString(R.string.net_connected2, method, NativeLib.getNetPlayerId() + 1, (st ushr 8) and 0xFF, st ushr 16)
+            1 -> when {
+                plan?.method == NetMethod.RELAY -> getString(R.string.net_waiting_relay, method, plan.room)
+                netMode == 0 && (plan?.method == NetMethod.TCP || plan?.method == NetMethod.UDP || plan == null) ->
+                    getString(R.string.net_waiting_host, NetUtil.localIp() ?: "?", port)
+                netMode == 0 -> getString(R.string.net_waiting_host2, method)
+                else -> getString(R.string.net_waiting_join, plan?.host?.ifEmpty { method } ?: method)
+            }
             else -> getString(R.string.net_unsupported)
         }
     }
