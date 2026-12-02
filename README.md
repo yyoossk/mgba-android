@@ -98,3 +98,4 @@ git clone --recursive https://github.com/yyoossk/mgba-android
 ## ライセンス
 
 mGBA は Mozilla Public License 2.0 です（`external/mgba/LICENSE`）。
+Lua は MIT License（`external/lua`）、libmobile は LGPL-3.0（`external/libmobile`。ソースはこのリポジトリに含まれ、差し替えて組み直せます）です。
