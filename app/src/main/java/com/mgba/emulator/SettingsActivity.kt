@@ -21,7 +21,7 @@ import java.util.concurrent.Executors
  *   EXTRA_ROM なし : 共通の設定
  *   EXTRA_ROM あり : そのゲームだけの設定
  */
-class SettingsActivity : AppCompatActivity() {
+class SettingsActivity : AppCompatActivity(), androidx.preference.PreferenceFragmentCompat.OnPreferenceStartScreenCallback {
     /** コントローラーの ◯・✕ を、設定に合わせて決定・キャンセルにする */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean = super.dispatchKeyEvent(MenuKeys.translated(this, event))
 
@@ -32,16 +32,33 @@ class SettingsActivity : AppCompatActivity() {
         val toolbar = findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar)
         setSupportActionBar(toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        toolbar.setNavigationOnClickListener { finish() }
+        toolbar.setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
+        // 分類の画面から戻ったら、題名を戻す
+        supportFragmentManager.addOnBackStackChangedListener {
+            if (supportFragmentManager.backStackEntryCount == 0) title = baseTitle
+        }
 
         val rom = intent.getStringExtra(EXTRA_ROM)
         title = if (rom == null) getString(R.string.settings_title) else getString(R.string.game_settings_title, rom.substringBeforeLast('.'))
+        baseTitle = title
         if (savedInstanceState == null) {
             val f = if (rom == null) GlobalSettingsFragment() else GameSettingsFragment().apply {
                 arguments = Bundle().apply { putString(EXTRA_ROM, rom) }
             }
             supportFragmentManager.beginTransaction().replace(R.id.container, f).commit()
         }
+    }
+
+    private var baseTitle: CharSequence? = null
+
+    /** 分類（映像・音声・入力など）を押したら、その分類の画面を開く（RetroArch の設定と同じ） */
+    override fun onPreferenceStartScreen(caller: androidx.preference.PreferenceFragmentCompat, pref: androidx.preference.PreferenceScreen): Boolean {
+        val f = GlobalSettingsFragment().apply {
+            arguments = Bundle().apply { putString(androidx.preference.PreferenceFragmentCompat.ARG_PREFERENCE_ROOT, pref.key) }
+        }
+        supportFragmentManager.beginTransaction().replace(R.id.container, f).addToBackStack(pref.key).commit()
+        title = pref.title
+        return true
     }
 
     companion object {
