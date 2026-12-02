@@ -75,6 +75,13 @@
         <Preference app:key="overrides" app:title="overrides.ini を取り込む" app:summary="mGBA のゲームごとの設定（セーブの種類・周辺機器）" />
     </PreferenceCategory>
 
+    <PreferenceCategory app:title="モバイルアダプタ GB">
+        <ListPreference app:key="mobileDevice" app:title="アダプタの種類" app:entries="@array/mobile_device_entries" app:entryValues="@array/mobile_device_values" app:defaultValue="8" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="mobileDns1" app:title="DNS サーバー 1" app:summary="復活サービス（REON など）の案内にある DNS の IP アドレス" app:defaultValue="" />
+        <EditTextPreference app:key="mobileDns2" app:title="DNS サーバー 2" app:defaultValue="" />
+        <EditTextPreference app:key="mobileRelay" app:title="中継サーバー" app:summary="電話をかけ合う（通信対戦など）ときの中継サーバー（アドレス:ポート）" app:defaultValue="" />
+    </PreferenceCategory>
+
     <PreferenceCategory app:title="その他">
         <Preference app:key="log" app:title="ログを見る（不具合の報告用）" />
     </PreferenceCategory>

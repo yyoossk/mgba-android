@@ -114,6 +114,16 @@ class GameConfig(context: Context, val store: RomStore, val romName: String) {
         if (bool("frontBuffer", false)) put("android.frontBuffer", "1")
         if (bool("swappy", false)) put("android.swappy", "1")
 
+        // モバイルアダプタ GB（GB / GBC の通信対応ゲーム）
+        if (game.getBoolean("mobileAdapter", false)) {
+            put("android.mobile", "1")
+            put("android.mobileDevice", str("mobileDevice", "8"))
+            put("android.mobileDns1", str("mobileDns1", ""))
+            put("android.mobileDns2", str("mobileDns2", ""))
+            put("android.mobileRelay", str("mobileRelay", ""))
+            put("android.mobileConfig", store.mobileConfigFile().absolutePath)
+        }
+
         // バトルチップゲート
         val chip = game.getString("battlechip", "0")?.toIntOrNull() ?: 0
         if (chip > 0) {

@@ -23,6 +23,15 @@ set(USE_LZMA ON) # 7z の ROM を読めるようにする（mGBA 同梱の LZMA 
 set(CMAKE_C_FLAGS_RELEASE "-O3 -DNDEBUG -flto=thin -ffunction-sections -fdata-sections")
 set(CMAKE_INTERPROCEDURAL_OPTIMIZATION OFF)
 
+# Lua スクリプト・GDB（安定版のみ）・モバイルアダプタ GB
+set(EXTERNAL_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../../external)
+include(${CMAKE_CURRENT_SOURCE_DIR}/extras.cmake)
+if(MGBA_DEV)
+	mgba_setup_extras(${EXTERNAL_DIR}/lua ${EXTERNAL_DIR}/libmobile OFF)
+else()
+	mgba_setup_extras(${EXTERNAL_DIR}/lua ${EXTERNAL_DIR}/libmobile ON)
+endif()
+
 add_subdirectory(${MGBA_DIR} ${CMAKE_CURRENT_BINARY_DIR}/mgba EXCLUDE_FROM_ALL)
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/sgb_patch.cmake)
@@ -42,6 +51,7 @@ message(STATUS "mGBA の定義: ${MGBA_DEFS}")
 target_compile_options(mgbadroid PRIVATE -Wall)
 target_link_options(mgbadroid PRIVATE -flto=thin -O3 -Wl,--gc-sections)
 target_link_libraries(mgbadroid mgba android log aaudio m)
+mgba_add_extras(mgbadroid ${MGBA_DIR})
 
 # Android Frame Pacing（Swappy）。見つかったときだけ使う
 find_package(games-frame-pacing CONFIG)

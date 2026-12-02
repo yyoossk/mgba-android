@@ -33,7 +33,7 @@ jobs:
       - name: Make source zip (Android Studio で開ける形)
         run: |
           cd src
-          zip -qr ../mgba-android-source.zip . -x '.git/*' -x 'external/mgba/.git' -x '*/.git/*'
+          zip -qr ../mgba-android-source.zip . -x '.git/*' -x 'external/*/.git' -x '*/.git/*'
           cd ..
           ls -l mgba-android-source.zip
 

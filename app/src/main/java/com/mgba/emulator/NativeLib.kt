@@ -143,4 +143,17 @@ object NativeLib {
     @JvmStatic external fun setAudioCapture(on: Boolean)
     /** ステレオ 48kHz の音を読む。戻り値は読んだフレーム数 */
     @JvmStatic external fun readAudioCapture(out: ShortArray): Int
+
+    // ---- Lua スクリプト・GDB・モバイルアダプタ GB ----
+    @JvmStatic external fun loadScript(path: String): Boolean
+    @JvmStatic external fun stopScripts()
+    @JvmStatic external fun isScriptRunning(): Boolean
+    /** buffersOnly = true なら console:createBuffer の表示だけ */
+    @JvmStatic external fun getScriptOutput(buffersOnly: Boolean): String
+    /** GDB の待ち受けを始める（GBA のみ） */
+    @JvmStatic external fun startGdb(port: Int): Boolean
+    @JvmStatic external fun stopGdb()
+    @JvmStatic external fun isGdbActive(): Boolean
+    /** 「自分の番号\n相手の番号」。モバイルアダプタを使っていなければ空 */
+    @JvmStatic external fun getMobileNumbers(): String
 }

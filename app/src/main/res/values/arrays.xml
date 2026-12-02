@@ -123,4 +123,6 @@
     <string-array name="rtcmode_values"><item>offset</item><item>date</item><item>zone</item></string-array>
     <string-array name="channel_entries"><item>GB 音源 1（矩形波）</item><item>GB 音源 2（矩形波）</item><item>GB 音源 3（波形メモリ）</item><item>GB 音源 4（ノイズ）</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
     <string-array name="channel_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item></string-array>
+    <string-array name="mobile_device_entries"><item>青（PDC・ドコモなど）</item><item>黄（cdmaOne・au）</item><item>赤（DDI・ツーカーなど）</item></string-array>
+    <string-array name="mobile_device_values"><item>8</item><item>9</item><item>11</item></string-array>
 </resources>

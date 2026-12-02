@@ -66,6 +66,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
     private var netPlan: NetPlan? = null
     private var btBridge: BluetoothBridge? = null
     private lateinit var playerLabel: TextView
+    private lateinit var scriptOverlay: TextView
     private val global by lazy { GameConfig.globalPrefs(this) }
 
     private var loaded = false
@@ -112,6 +113,19 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
                 runCatching { androidx.camera.lifecycle.ProcessCameraProvider.getInstance(this).get().unbindAll() }
                 cameraBound = false
                 Toast.makeText(this, R.string.camera_picture_set, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    private val pickScript = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val name = store.displayName(uri) ?: "script.lua"
+            val f = File(store.scriptDir, name.replace(Regex("[\\\\/:*?\"<>|]"), "_"))
+            val copied = runCatching { contentResolver.openInputStream(uri)?.use { input -> f.outputStream().use { input.copyTo(it) } } != null }.getOrDefault(false)
+            val ok = copied && NativeLib.loadScript(f.absolutePath)
+            Toast.makeText(this, if (ok) getString(R.string.script_loaded, name) else getString(R.string.script_failed), Toast.LENGTH_LONG).show()
+            if (ok) {
+                config.game.edit().putString("lastScript", f.absolutePath).apply()
+                scriptOverlay.visibility = View.VISIBLE
             }
         }
     }
@@ -207,6 +221,16 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             visibility = View.GONE
         }
         root.addView(playerLabel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        // Lua スクリプトの表示（console:createBuffer の中身）
+        scriptOverlay = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            setShadowLayer(3f, 1f, 1f, Color.BLACK)
+            textSize = 11f
+            typeface = android.graphics.Typeface.MONOSPACE
+            setBackgroundColor(0x66000000)
+            visibility = View.GONE
+        }
+        root.addView(scriptOverlay, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
         setContentView(root)
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> relayout() }
         if (Build.VERSION.SDK_INT >= 30) {
@@ -434,6 +458,10 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
                 if (tick % 30 == 15 && config.game.getBoolean("printer", false)) checkPrinter()
                 if (tick % 300 == 100) checkThermal()
                 if (tick % 10 == 5 && cameraPicture != null) feedCameraPicture()
+                if (tick % 15 == 7 && scriptOverlay.visibility == View.VISIBLE) {
+                    val text = NativeLib.getScriptOutput(true).trimEnd()
+                    if (scriptOverlay.text.toString() != text) scriptOverlay.text = text
+                }
             }
             handler.postDelayed(this, 16)
         }
@@ -816,6 +844,73 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         NativeLib.getScreenshot()?.let { store.writePng(store.stateThumb(romName, slot), it, NativeLib.getVideoWidth(), NativeLib.getVideoHeight()) }
     }
 
+    // ---------- Lua スクリプト・GDB・モバイルアダプタ ----------
+
+    private fun showScriptMenu() {
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        items += getString(R.string.script_load) to { pickScript.launch(arrayOf("*/*")) }
+        val last = config.game.getString("lastScript", null)?.let(::File)
+        if (last != null && last.exists()) items += getString(R.string.script_reload, last.name) to {
+            val ok = NativeLib.loadScript(last.absolutePath)
+            Toast.makeText(this, if (ok) getString(R.string.script_loaded, last.name) else getString(R.string.script_failed), Toast.LENGTH_LONG).show()
+            if (ok) scriptOverlay.visibility = View.VISIBLE
+        }
+        items += getString(R.string.script_console) to { showScriptConsole() }
+        items += getString(if (scriptOverlay.visibility == View.VISIBLE) R.string.script_overlay_hide else R.string.script_overlay_show) to {
+            scriptOverlay.visibility = if (scriptOverlay.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+        if (NativeLib.isScriptRunning()) items += getString(R.string.script_stop) to {
+            NativeLib.stopScripts()
+            scriptOverlay.text = ""
+            scriptOverlay.visibility = View.GONE
+        }
+        showDialog(AlertDialog.Builder(this)
+            .setTitle(R.string.menu_script)
+            .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() })
+    }
+
+    private fun showScriptConsole() {
+        val text = TextView(this).apply {
+            typeface = android.graphics.Typeface.MONOSPACE
+            textSize = 12f
+            setTextIsSelectable(true)
+            val p = (12 * resources.displayMetrics.density).toInt()
+            setPadding(p, p, p, p)
+            text = NativeLib.getScriptOutput(false).ifEmpty { getString(R.string.script_no_output) }
+        }
+        showDialog(AlertDialog.Builder(this)
+            .setTitle(R.string.script_console)
+            .setView(android.widget.ScrollView(this).apply { addView(text) })
+            .setPositiveButton(R.string.mem_close, null))
+    }
+
+    private fun toggleGdb() {
+        if (NativeLib.isGdbActive()) {
+            NativeLib.stopGdb()
+            Toast.makeText(this, R.string.gdb_stopped, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val port = 2345
+        if (NativeLib.startGdb(port)) {
+            showDialog(AlertDialog.Builder(this)
+                .setTitle(R.string.menu_gdb_start)
+                .setMessage(getString(R.string.gdb_started, NetUtil.localIp() ?: "?", port))
+                .setPositiveButton(android.R.string.ok, null))
+        } else {
+            Toast.makeText(this, R.string.gdb_failed, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showMobileNumbers(numbers: String) {
+        val parts = numbers.split('\n')
+        val mine = parts.getOrNull(0).orEmpty().ifEmpty { getString(R.string.mobile_none) }
+        val peer = parts.getOrNull(1).orEmpty().ifEmpty { getString(R.string.mobile_none) }
+        showDialog(AlertDialog.Builder(this)
+            .setTitle(R.string.menu_mobile)
+            .setMessage(getString(R.string.mobile_numbers, mine, peer))
+            .setPositiveButton(android.R.string.ok, null))
+    }
+
     // ---------- 写真・録画・操作の記録 ----------
 
     private fun takeScreenshot() {
@@ -971,6 +1066,10 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         }
         items += getString(R.string.menu_memory) to { activeDialog = null; MemorySearchDialog(this, store.cheatFile(romName)) { closeMenu() }.show() }
         items += getString(R.string.menu_viewer) to { activeDialog = null; ViewerDialog(this) { closeMenu() }.show() }
+        items += getString(R.string.menu_script) to { showScriptMenu() }
+        if (NativeLib.getPlatform() == 0) items += getString(if (NativeLib.isGdbActive()) R.string.menu_gdb_stop else R.string.menu_gdb_start) to { toggleGdb() }
+        val numbers = NativeLib.getMobileNumbers()
+        if (numbers.isNotEmpty()) items += getString(R.string.menu_mobile) to { showMobileNumbers(numbers) }
         items += getString(R.string.menu_game_settings) to { SettingsActivity.open(this, romName) }
         items += getString(R.string.menu_settings) to { SettingsActivity.open(this, null) }
         items += getString(R.string.menu_log) to { LogDialog.show(this) }

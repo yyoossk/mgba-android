@@ -19,6 +19,7 @@
         <SwitchPreferenceCompat app:key="gbPlayer" app:title="ゲームボーイプレーヤーとして起動" app:summary="対応ゲームで振動が使える" app:defaultValue="false" />
         <ListPreference app:key="lightMode" app:title="太陽センサーの明るさ" app:entries="@array/light_entries" app:entryValues="@array/light_values" app:defaultValue="auto" app:useSimpleSummaryProvider="true" />
         <EditTextPreference app:key="battlechip" app:title="バトルチップの番号" app:summary="0 で使わない。遊んでいる途中もメニューから差し替えられる" app:defaultValue="0" />
+        <SwitchPreferenceCompat app:key="mobileAdapter" app:title="モバイルアダプタ GB（GB / GBC）" app:summary="通信対応ゲーム（ポケモンクリスタルなど）でインターネットにつなぐ。つなぎ先は共通の設定で決める" app:defaultValue="false" />
         <SwitchPreferenceCompat app:key="printer" app:title="ポケットプリンター（GB）" app:summary="印刷した絵を写真に保存する" app:defaultValue="false" />
         <EditTextPreference app:key="dolphinHost" app:title="Dolphin（GC エミュレーター）とつなぐ" app:summary="GBA ケーブル対応ゲーム用。Dolphin を動かしている PC の IP（空なら使わない）" app:defaultValue="" />
         <ListPreference app:key="battlechipFlavor" app:title="チップゲートの種類" app:entries="@array/flavor_entries" app:entryValues="@array/flavor_values" app:defaultValue="4" app:useSimpleSummaryProvider="true" />

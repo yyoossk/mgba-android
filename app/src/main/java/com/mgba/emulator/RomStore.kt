@@ -361,6 +361,9 @@ class RomStore(private val context: Context) {
     fun thumbFile(romName: String) = File(thumbDir, saveKey(romName) + ".png")
     fun cheatFile(romName: String) = File(cheatDir, saveKey(romName) + ".cheats")
     fun overridesFile() = File(context.filesDir, "overrides.ini")
+    /** モバイルアダプタ GB の設定（本体の記憶。番号の登録など） */
+    fun mobileConfigFile() = File(context.filesDir, "mobile_adapter.cfg")
+    val scriptDir get() = dir("scripts")
     val pictureDir get() = dir("pictures")
     val movieDir get() = dir("movies")
 

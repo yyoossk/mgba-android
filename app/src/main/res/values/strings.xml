@@ -248,4 +248,23 @@
     <string name="viewer_palette_n">パレット %1$d</string>
     <string name="viewer_refresh">更新</string>
     <string-array name="viewer_pages"><item>タイル</item><item>スプライト</item><item>パレット</item><item>IO レジスタ</item></string-array>
+    <!-- 第10弾 -->
+    <string name="menu_script">Lua スクリプト</string>
+    <string name="script_load">スクリプトを読み込んで動かす</string>
+    <string name="script_reload">もう一度動かす：%1$s</string>
+    <string name="script_console">スクリプトの出力を見る</string>
+    <string name="script_overlay_show">画面にスクリプトの表示を出す</string>
+    <string name="script_overlay_hide">画面のスクリプトの表示を消す</string>
+    <string name="script_stop">スクリプトを止める</string>
+    <string name="script_loaded">%1$s を動かしました</string>
+    <string name="script_failed">スクリプトを動かせませんでした（出力にエラーが出ています）</string>
+    <string name="script_no_output">（まだ何も出力されていません）</string>
+    <string name="menu_gdb_start">GDB でデバッグする</string>
+    <string name="menu_gdb_stop">GDB のデバッグを止める</string>
+    <string name="gdb_started">GDB の待ち受けを始めました。\n\nパソコンの arm-none-eabi-gdb などで\ntarget remote %1$s:%2$d\nとつないでください（同じ Wi-Fi のとき）。つないでいる間はゲームが止まります。</string>
+    <string name="gdb_failed">GDB を始められませんでした（GBA のゲームだけ・通信中は使えません）</string>
+    <string name="gdb_stopped">GDB のデバッグを止めました</string>
+    <string name="menu_mobile">モバイルアダプタの番号</string>
+    <string name="mobile_numbers">自分の番号：%1$s\n相手の番号：%2$s</string>
+    <string name="mobile_none">（まだありません）</string>
 </resources>

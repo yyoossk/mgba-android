@@ -201,6 +201,15 @@ static void audioAutoTuneUpdate(void);
 static void printerUpdate(void);
 static void aheadUpdate(void);
 static void extraParse(const char* k, const char* v);
+/* extras.c（Lua スクリプト・GDB・モバイルアダプタ GB） */
+static bool extrasParse(const char* k, const char* v);
+static void extrasReset(void);
+static void extrasFrame(bool shown);
+static void extrasAfterLoad(void);
+static void extrasUnload(void);
+static bool gdbRunFrame(void);
+static void gdbWake(void);
+static void scriptReset(void);
 static void extraReset(void);
 static void extraApplyOverrides(void);
 static void extraAfterLoad(const char* romPath, char** patches, int patchCount);
@@ -1128,9 +1137,10 @@ static void runOneFrame(bool keepAudio) {
 		linkRunFrame();
 	} else if (netActive) {
 		netRunFrame();
-	} else {
+	} else if (!gdbRunFrame()) {
 		core->runFrame(core);
 	}
+	extrasFrame(true);
 	drainAudio(keepAudio);
 	/* たまりすぎたら古い音を捨てて遅延を抑える（ふだんは起きない） */
 	unsigned queued = ringAvail();
@@ -1955,10 +1965,12 @@ static void unloadCore(void) {
 		pthread_mutex_unlock(&linkWaitLock);
 	}
 #endif
+	gdbWake(); /* GDB で止まっていても抜けられるようにする */
 	stopThread();
 	linkStop();
 	netStop();
 	if (core) {
+		extrasUnload();
 		extraUnload();
 	}
 	audioClose();
@@ -2151,6 +2163,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	}
 	bool ok = false;
 	extraReset();
+	extrasReset();
 
 	/* アプリ独自の設定を先に読む */
 	userSaveType = SAVEDATA_AUTODETECT;
@@ -2223,7 +2236,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			netHost = v;
 		} else if (!strcmp(k, "netPort")) {
 			netPortCfg = atoi(v);
-		} else {
+		} else if (!extrasParse(k, v)) {
 			extraParse(k, v);
 		}
 	}
@@ -2330,6 +2343,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	}
 	if (!linkActive && !netActive) {
 		extraAfterLoad(romPath, patches, patchCount);
+		extrasAfterLoad();
 	}
 	if (rewindEnabled) {
 		mCoreRewindContextInit(&rewindCtx, REWIND_CAPACITY, false); /* 2 フレームごとに 900 回分 ≒ 30 秒 */
@@ -2473,6 +2487,7 @@ JNIEXPORT void JNICALL JNI_FN(reset)(JNIEnv* env, jclass clazz) {
 		extraApplyOverrides();
 		applyRtc();
 		aheadValid = false;
+		scriptReset();
 	}
 	pthread_mutex_unlock(&coreLock);
 }
@@ -3186,6 +3201,7 @@ JNIEXPORT jobjectArray JNICALL JNI_FN(getGbPaletteNames)(JNIEnv* env, jclass cla
 
 /* 追加機能 */
 #include "features.c"
+#include "extras.c"
 
 static int extraVideoSync(void) { return extra.videoSync; }
 static int extraFrameDelay(void) { return extra.frameDelayMs; }
