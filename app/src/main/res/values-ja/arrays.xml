@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="filter_entries">
+        <item>ドット（そのまま拡大）</item>
+        <item>くっきり（おすすめ）</item>
+        <item>なめらか</item>
+    </string-array>
+
+    <string-array name="runahead_entries">
+        <item>自動（ゲームごとに測って決める）</item>
+        <item>使わない</item>
+        <item>1 フレーム（おすすめ）</item>
+        <item>2 フレーム（重い）</item>
+        <item>3 フレーム（2 つ目の mGBA で先読みするときだけ）</item>
+        <item>4 フレーム（2 つ目の mGBA で先読みするときだけ）</item>
+    </string-array>
+
+    <string-array name="ff_entries"><item>できるだけ速く（RetroArch のターボと同じ）</item><item>2 倍</item><item>3 倍</item><item>4 倍</item><item>6 倍</item><item>8 倍</item></string-array>
+
+    <string-array name="opacity_entries"><item>うすい</item><item>ふつう</item><item>こい</item><item>とてもこい</item></string-array>
+
+    <string-array name="turbo_entries"><item>毎秒 7.5 回</item><item>毎秒 10 回</item><item>毎秒 15 回（おすすめ）</item><item>毎秒 30 回</item></string-array>
+
+    <string-array name="deadzone_entries"><item>小さい（20%）</item><item>ふつう（35%）</item><item>大きい（50%）</item></string-array>
+
+    <string-array name="idle_entries">
+        <item>自動で見つけて省く（おすすめ）</item>
+        <item>見つかったものだけ省く</item>
+        <item>省かない（不具合が出るゲーム用）</item>
+    </string-array>
+    <string-array name="g_filter_entries">
+        <item>共通の設定に従う</item>
+        <item>ドット（そのまま拡大）</item>
+        <item>くっきり</item>
+        <item>なめらか</item>
+    </string-array>
+
+    <string-array name="g_bool_entries"><item>共通の設定に従う</item><item>オン</item><item>オフ</item></string-array>
+
+    <string-array name="g_runahead_entries"><item>共通の設定に従う</item><item>自動（測って決める）</item><item>使わない</item><item>1 フレーム</item><item>2 フレーム</item><item>3 フレーム</item><item>4 フレーム</item></string-array>
+
+    <string-array name="g_idle_entries">
+        <item>共通の設定に従う</item>
+        <item>自動で見つけて省く</item>
+        <item>見つかったものだけ省く</item>
+        <item>省かない</item>
+    </string-array>
+
+    <string-array name="savetype_entries">
+        <item>自動（ふつうはこれ）</item>
+        <item>SRAM（32KB）</item>
+        <item>Flash 64KB</item>
+        <item>Flash 128KB（ポケモンの改造など）</item>
+        <item>EEPROM 8KB</item>
+        <item>EEPROM 512B</item>
+        <item>セーブなし</item>
+    </string-array>
+
+    <string-array name="gbmodel_entries">
+        <item>共通の設定に従う（自動）</item>
+        <item>ゲームボーイ</item>
+        <item>ゲームボーイポケット</item>
+        <item>ゲームボーイカラー</item>
+        <item>スーパーゲームボーイ</item>
+        <item>スーパーゲームボーイ2</item>
+        <item>ゲームボーイアドバンス</item>
+    </string-array>
+
+    <string-array name="gbcolors_entries">
+        <item>共通の設定に従う</item>
+        <item>そのまま（色付けしない）</item>
+        <item>ゲームボーイカラー本体の自動色付け</item>
+        <item>スーパーゲームボーイの色</item>
+        <item>SGB の色（なければ GBC の色付け）</item>
+    </string-array>
+
+    <string-array name="flavor_entries">
+        <item>バトルチップゲート（エグゼ4.5）</item>
+        <item>プログレスチップゲート（エグゼ5）</item>
+        <item>ビーストリンクゲート（エグゼ6）</item>
+        <item>ビーストリンクゲート（海外版エグゼ6）</item>
+    </string-array>
+    <string-array name="light_entries">
+        <item>自動（スマホの明るさセンサー）</item>
+        <item>暗い</item>
+        <item>くもり</item>
+        <item>晴れ</item>
+        <item>真夏の直射日光</item>
+    </string-array>
+
+    <string-array name="ghost_entries"><item>なし</item><item>少し</item><item>ふつう</item><item>強い</item><item>GB の液晶を再現（黒くなるのは速く、白に戻るのは遅い）</item></string-array>
+    <string-array name="colortarget_entries"><item>ゲームの機種に合わせる</item><item>GBA の液晶（GB・GBC のゲームも）</item><item>GBC の液晶（GBA のゲームも）</item></string-array>
+    <string-array name="shotscale_entries"><item>そのまま（1 倍）</item><item>2 倍</item><item>3 倍</item><item>4 倍</item><item>6 倍</item><item>画面に合わせる（収まるいちばん大きい整数倍）</item></string-array>
+    <string-array name="interp_entries"><item>標準（なめらか・帯域制限）</item><item>最も近い（昔の機械のようなざらつき）</item><item>線形</item><item>3 次</item><item>sinc（いちばん正確）</item></string-array>
+    <string-array name="stereo_entries"><item>ステレオ</item><item>モノラル</item><item>左右を入れ替える</item></string-array>
+    <string-array name="bass_entries"><item>しない</item><item>少し（+4dB）</item><item>ふつう（+8dB）</item><item>強く（+12dB）</item></string-array>
+    <string-array name="fx_entries"><item>自動（端末の性能に合わせて高精細に）</item><item>なし</item><item>液晶の格子</item><item>走査線</item><item>輪郭をなめらかに（Scale2x）</item><item>ブラウン管（CRT）</item><item>斜めをなめらかに（xBR 風・軽い）</item><item>色をなじませる（HQ2x 風）</item><item>xBR（本格・斜めの線をなめらかに）</item><item>2 段の高精細拡大（xBR を 2 回・4 倍）</item><item>FSR 方式（なめらかに拡大して輪郭を強める）</item><item>液晶（サブピクセル・赤緑青のしま）</item></string-array>
+    <string-array name="g_fx_entries"><item>共通の設定に従う</item><item>自動（端末の性能に合わせて高精細に）</item><item>なし</item><item>液晶の格子</item><item>走査線</item><item>輪郭をなめらかに（Scale2x）</item><item>ブラウン管（CRT）</item><item>斜めをなめらかに（xBR 風・軽い）</item><item>色をなじませる（HQ2x 風）</item><item>xBR（本格・斜めの線をなめらかに）</item><item>2 段の高精細拡大（xBR を 2 回・4 倍）</item><item>FSR 方式（なめらかに拡大して輪郭を強める）</item><item>液晶（サブピクセル・赤緑青のしま）</item></string-array>
+    <string-array name="framedelay_entries"><item>自動（計算の速さに合わせる）</item><item>使わない</item><item>2ms</item><item>4ms</item><item>6ms</item><item>8ms</item><item>10ms</item></string-array>
+    <string-array name="gain_entries"><item>50%</item><item>75%</item><item>100%（そのまま）</item><item>125%</item><item>150%</item><item>200%</item></string-array>
+    <string-array name="lowpass_entries"><item>使わない</item><item>弱い</item><item>強い</item></string-array>
+    <string-array name="rumble_entries"><item>弱い</item><item>ふつう</item><item>強い（最大）</item></string-array>
+    <string-array name="rtcmode_entries"><item>今の時刻（ずらす時間を足す）</item><item>決めた日時から始める</item><item>別のタイムゾーンの時刻</item></string-array>
+    <string-array name="channel_entries"><item>GB 音源 1（矩形波）</item><item>GB 音源 2（矩形波）</item><item>GB 音源 3（波形メモリ）</item><item>GB 音源 4（ノイズ）</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
+    <string-array name="mobile_device_entries"><item>青（PDC・ドコモなど）</item><item>黄（cdmaOne・au）</item><item>赤（DDI・ツーカーなど）</item></string-array>
+    <string-array name="hwscale_entries"><item>使わない（ふつう。音質・画質の自動がオンなら、余裕のある端末では自動で使う）</item><item>使う（等倍）</item><item>使う（2 倍・なめらか）</item><item>使う（3 倍）</item><item>使う（4 倍・重い）</item></string-array>
+    <string-array name="rewind_sec_entries"><item>10 秒</item><item>30 秒</item><item>1 分</item><item>2 分</item><item>5 分</item></string-array>
+    <string-array name="skin_entries"><item>RetroArch と同じ（neo-retropad）</item><item>シンプル（白）</item><item>GBA 風（紫の A・B）</item><item>GB 風（えんじ色の A・B）</item><item>黒</item><item>ふちだけ</item></string-array>
+    <string-array name="dpad_entries"><item>ふつう</item><item>斜めを入れやすくする</item><item>スライド（指を置いた所が中心）</item></string-array>
+    <string-array name="padsize_entries"><item>小さい（70%）</item><item>少し小さい（85%）</item><item>ふつう</item><item>少し大きい（115%）</item><item>大きい（130%）</item><item>とても大きい（150%）</item></string-array>
+    <string-array name="slow_entries"><item>75%</item><item>50%（半分）</item><item>25%</item></string-array>
+    <string-array name="listimage_entries"><item>ボックスアート（なければ画面写真）</item><item>最後の画面写真</item></string-array>
+    <string-array name="renderer_entries"><item>自動（最初に Vulkan と OpenGL の遅延を測って、速いほう）</item><item>Vulkan（使えない端末は自動で OpenGL）</item><item>OpenGL ES</item></string-array>
+    <string-array name="socd_entries"><item>後から押したほうを優先（おすすめ）</item><item>両方とも離したことにする</item><item>そのまま両方入れる（ゲームによっては誤動作）</item></string-array>
+    <string-array name="g_socd_entries"><item>共通の設定に従う</item><item>後から押したほうを優先</item><item>両方とも離したことにする</item><item>そのまま両方入れる</item></string-array>
+    <string-array name="battery_entries"><item>使わない</item><item>残り 10% 以下</item><item>残り 20% 以下</item><item>残り 30% 以下</item></string-array>
+    <string-array name="boot_entries"><item>BIOS があれば出す</item><item>いつも飛ばす</item></string-array>
+    <string-array name="mbc_entries"><item>自動（ヘッダーのとおり）</item><item>ROM のみ</item><item>MBC1</item><item>MBC2</item><item>MBC3</item><item>MBC3＋時計</item><item>MBC5</item><item>MBC5＋振動</item><item>MBC6</item><item>MBC7（傾き）</item><item>MMM01</item><item>HuC1（赤外線）</item><item>HuC3（時計）</item><item>ポケットカメラ</item><item>TAMA5（たまごっち）</item><item>非公式：Wisdom Tree</item><item>非公式：PKJD</item><item>非公式：NT（新）</item><item>非公式：BBD</item><item>非公式：Hitek</item><item>非公式：Sachen MMC1</item><item>非公式：Sachen MMC2</item><item>非公式：NT（旧 1）※開発版のみ</item><item>非公式：NT（旧 2）※開発版のみ</item><item>非公式：Li Cheng ※開発版のみ</item><item>非公式：GGB-81 ※開発版のみ</item><item>非公式：Sintax ※開発版のみ</item><item>M161 ※開発版のみ</item></string-array>
+    <string-array name="flashid_entries"><item>自動（64KB はパナソニック、128KB は三洋）</item><item>パナソニック（64KB）</item><item>三洋（128KB）</item><item>マクロニクス（64KB）</item><item>マクロニクス（128KB）</item><item>アトメル（64KB）</item><item>SST（64KB）</item></string-array>
+    <string-array name="rompad_entries"><item>そのまま（mGBA の決まり）</item><item>残りを 0xFF で埋める</item><item>残りを 0x00 で埋める</item></string-array>
+    <string-array name="g_rompad_entries"><item>共通の設定に従う</item><item>そのまま</item><item>残りを 0xFF で埋める</item><item>残りを 0x00 で埋める</item></string-array>
+    <string-array name="tiltgain_entries"><item>共通（100%）</item><item>50%</item><item>75%</item><item>125%</item><item>150%</item><item>200%</item></string-array>
+
+    <string-array name="core_entries"><item>共通（安定版）</item><item>安定版（mGBA 0.10）</item><item>開発版（mGBA の最新）</item></string-array>
+    <string-array name="overclock_entries"><item>しない（実機と同じ）</item><item>1.25 倍</item><item>1.5 倍</item><item>2 倍</item><item>3 倍</item><item>4 倍</item></string-array>
+    <string-array name="orientation_entries"><item>自動回転（端末の回転ロックに関係なく回す）</item><item>端末の設定に従う</item><item>横（左右は自動）</item><item>縦（上下は自動）</item></string-array>
+    <string-array name="g_orientation_entries"><item>共通の設定に従う</item><item>自動回転（端末の回転ロックに関係なく回す）</item><item>端末の設定に従う</item><item>横（左右は自動）</item><item>縦（上下は自動）</item></string-array>
+    <string-array name="menu_confirm_entries"><item>自動（日本語なら国内式）</item><item>国内式（◯ で決定・✕ でキャンセル）</item><item>国外式（✕ で決定・◯ でキャンセル）</item></string-array>
+    <string-array name="eq_entries"><item>フラット（変えない）</item><item>低音を強める</item><item>すっきり（高音を強める）</item><item>声・メロディを前に</item><item>イヤホン向け</item><item>スマホのスピーカー向け</item><item>カスタム（下の 3 つで決める）</item></string-array>
+    <string-array name="eqdb_entries"><item>-12dB</item><item>-9dB</item><item>-6dB</item><item>-3dB</item><item>0dB</item><item>+3dB</item><item>+6dB</item><item>+9dB</item><item>+12dB</item></string-array>
+    <string-array name="reverb_entries"><item>なし</item><item>少し</item><item>ふつう</item><item>多め</item></string-array>
+    <string-array name="language_entries"><item>@string/lang_system</item><item>日本語</item><item>English</item><item>简体中文</item><item>繁體中文</item><item>한국어</item></string-array>
+</resources>

@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="filter_entries">
+        <item>像素（直接放大）</item>
+        <item>清晰（推薦）</item>
+        <item>平滑</item>
+    </string-array>
+
+    <string-array name="runahead_entries">
+        <item>自動（依遊戲測量後決定）</item>
+        <item>不使用</item>
+        <item>1 影格（推薦）</item>
+        <item>2 影格（吃效能）</item>
+        <item>3 影格（僅限以第二個 mGBA 預讀時）</item>
+        <item>4 影格（僅限以第二個 mGBA 預讀時）</item>
+    </string-array>
+
+    <string-array name="ff_entries"><item>盡可能快（與 RetroArch 的快轉相同）</item><item>2 倍</item><item>3 倍</item><item>4 倍</item><item>6 倍</item><item>8 倍</item></string-array>
+
+    <string-array name="opacity_entries"><item>淡</item><item>一般</item><item>濃</item><item>非常濃</item></string-array>
+
+    <string-array name="turbo_entries"><item>每秒 7.5 次</item><item>每秒 10 次</item><item>每秒 15 次（推薦）</item><item>每秒 30 次</item></string-array>
+
+    <string-array name="deadzone_entries"><item>小（20%）</item><item>一般（35%）</item><item>大（50%）</item></string-array>
+
+    <string-array name="idle_entries">
+        <item>自動偵測並省略（推薦）</item>
+        <item>只省略已偵測到的</item>
+        <item>不省略（用於會出問題的遊戲）</item>
+    </string-array>
+
+    <string-array name="g_filter_entries">
+        <item>依照共用設定</item>
+        <item>像素（直接放大）</item>
+        <item>清晰</item>
+        <item>平滑</item>
+    </string-array>
+
+    <string-array name="g_bool_entries"><item>依照共用設定</item><item>開啟</item><item>關閉</item></string-array>
+
+    <string-array name="g_runahead_entries"><item>依照共用設定</item><item>自動（測量後決定）</item><item>不使用</item><item>1 影格</item><item>2 影格</item><item>3 影格</item><item>4 影格</item></string-array>
+
+    <string-array name="g_idle_entries">
+        <item>依照共用設定</item>
+        <item>自動偵測並省略</item>
+        <item>只省略已偵測到的</item>
+        <item>不省略</item>
+    </string-array>
+
+    <string-array name="savetype_entries">
+        <item>自動（一般選這個）</item>
+        <item>SRAM（32KB）</item>
+        <item>Flash 64KB</item>
+        <item>Flash 128KB（寶可夢改版等）</item>
+        <item>EEPROM 8KB</item>
+        <item>EEPROM 512B</item>
+        <item>無存檔</item>
+    </string-array>
+
+    <string-array name="gbmodel_entries">
+        <item>依照共用設定（自動）</item>
+        <item>Game Boy</item>
+        <item>Game Boy Pocket</item>
+        <item>Game Boy Color</item>
+        <item>Super Game Boy</item>
+        <item>Super Game Boy 2</item>
+        <item>Game Boy Advance</item>
+    </string-array>
+
+    <string-array name="gbcolors_entries">
+        <item>依照共用設定</item>
+        <item>原樣（不上色）</item>
+        <item>Game Boy Color 主機的自動上色</item>
+        <item>Super Game Boy 的色彩</item>
+        <item>SGB 的色彩（沒有則用 GBC 上色）</item>
+    </string-array>
+
+    <string-array name="flavor_entries">
+        <item>Battle Chip Gate（洛克人 EXE 4.5）</item>
+        <item>Progress Chip Gate（洛克人 EXE 5）</item>
+        <item>Beast Link Gate（洛克人 EXE 6）</item>
+        <item>Beast Link Gate（海外版 EXE 6）</item>
+    </string-array>
+    <string-array name="light_entries">
+        <item>自動（手機的亮度感應器）</item>
+        <item>暗</item>
+        <item>陰天</item>
+        <item>晴天</item>
+        <item>盛夏的直射陽光</item>
+    </string-array>
+
+    <string-array name="ghost_entries"><item>無</item><item>少許</item><item>一般</item><item>強</item><item>重現 GB 液晶（變黑快，變回白色慢）</item></string-array>
+    <string-array name="colortarget_entries"><item>配合遊戲的機種</item><item>GBA 液晶（GB・GBC 遊戲也是）</item><item>GBC 液晶（GBA 遊戲也是）</item></string-array>
+    <string-array name="shotscale_entries"><item>原樣（1 倍）</item><item>2 倍</item><item>3 倍</item><item>4 倍</item><item>6 倍</item><item>配合畫面（可容納的最大整數倍）</item></string-array>
+    <string-array name="interp_entries"><item>標準（平滑・頻寬限制）</item><item>最近鄰（如舊機器般的粗糙感）</item><item>線性</item><item>三次</item><item>sinc（最精確）</item></string-array>
+    <string-array name="stereo_entries"><item>立體聲</item><item>單聲道</item><item>左右互換</item></string-array>
+    <string-array name="bass_entries"><item>不增強</item><item>少許（+4dB）</item><item>一般（+8dB）</item><item>強（+12dB）</item></string-array>
+    <string-array name="fx_entries"><item>自動（依裝置效能高畫質化）</item><item>無</item><item>液晶格線</item><item>掃描線</item><item>平滑輪廓（Scale2x）</item><item>映像管（CRT）</item><item>平滑斜線（類 xBR・輕量）</item><item>融合色彩（類 HQ2x）</item><item>xBR（正式版・平滑斜線）</item><item>兩段高畫質放大（xBR 兩次・4 倍）</item><item>FSR 方式（平滑放大並強化輪廓）</item><item>液晶（次像素・紅綠藍條紋）</item></string-array>
+    <string-array name="g_fx_entries"><item>依照共用設定</item><item>自動（依裝置效能高畫質化）</item><item>無</item><item>液晶格線</item><item>掃描線</item><item>平滑輪廓（Scale2x）</item><item>映像管（CRT）</item><item>平滑斜線（類 xBR・輕量）</item><item>融合色彩（類 HQ2x）</item><item>xBR（正式版・平滑斜線）</item><item>兩段高畫質放大（xBR 兩次・4 倍）</item><item>FSR 方式（平滑放大並強化輪廓）</item><item>液晶（次像素・紅綠藍條紋）</item></string-array>
+    <string-array name="framedelay_entries"><item>自動（配合運算速度）</item><item>不使用</item><item>2ms</item><item>4ms</item><item>6ms</item><item>8ms</item><item>10ms</item></string-array>
+    <string-array name="gain_entries"><item>50%</item><item>75%</item><item>100%（原樣）</item><item>125%</item><item>150%</item><item>200%</item></string-array>
+    <string-array name="lowpass_entries"><item>不使用</item><item>弱</item><item>強</item></string-array>
+    <string-array name="rumble_entries"><item>弱</item><item>一般</item><item>強（最大）</item></string-array>
+    <string-array name="rtcmode_entries"><item>目前時間（加上偏移時間）</item><item>從指定日期時間開始</item><item>其他時區的時間</item></string-array>
+    <string-array name="channel_entries"><item>GB 音源 1（方波）</item><item>GB 音源 2（方波）</item><item>GB 音源 3（波形記憶體）</item><item>GB 音源 4（雜訊）</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
+    <string-array name="mobile_device_entries"><item>藍（PDC・NTT docomo 等）</item><item>黃（cdmaOne・au）</item><item>紅（DDI・TU-KA 等）</item></string-array>
+    <string-array name="hwscale_entries"><item>不使用（一般。音質・畫質自動開啟時，有餘裕的裝置會自動使用）</item><item>使用（等倍）</item><item>使用（2 倍・平滑）</item><item>使用（3 倍）</item><item>使用（4 倍・吃效能）</item></string-array>
+    <string-array name="rewind_sec_entries"><item>10 秒</item><item>30 秒</item><item>1 分鐘</item><item>2 分鐘</item><item>5 分鐘</item></string-array>
+    <string-array name="skin_entries"><item>與 RetroArch 相同（neo-retropad）</item><item>簡約（白）</item><item>GBA 風格（紫色 A・B）</item><item>GB 風格（胭脂色 A・B）</item><item>黑</item><item>僅外框</item></string-array>
+    <string-array name="dpad_entries"><item>一般</item><item>較容易輸入斜向</item><item>滑動（手指放置處為中心）</item></string-array>
+    <string-array name="padsize_entries"><item>小（70%）</item><item>稍小（85%）</item><item>一般</item><item>稍大（115%）</item><item>大（130%）</item><item>非常大（150%）</item></string-array>
+    <string-array name="slow_entries"><item>75%</item><item>50%（一半）</item><item>25%</item></string-array>
+    <string-array name="listimage_entries"><item>封面圖（沒有則用螢幕截圖）</item><item>最後的螢幕截圖</item></string-array>
+    <string-array name="renderer_entries"><item>自動（首次測量 Vulkan 與 OpenGL 的延遲，選較快者）</item><item>Vulkan（不支援的裝置自動改用 OpenGL）</item><item>OpenGL ES</item></string-array>
+    <string-array name="socd_entries"><item>後按者優先（推薦）</item><item>視為兩者都放開</item><item>兩者都直接輸入（部分遊戲會誤動作）</item></string-array>
+    <string-array name="g_socd_entries"><item>依照共用設定</item><item>後按者優先</item><item>視為兩者都放開</item><item>兩者都直接輸入</item></string-array>
+    <string-array name="battery_entries"><item>不使用</item><item>剩餘 10% 以下</item><item>剩餘 20% 以下</item><item>剩餘 30% 以下</item></string-array>
+    <string-array name="boot_entries"><item>有 BIOS 時顯示</item><item>一律略過</item></string-array>
+    <string-array name="mbc_entries"><item>自動（依標頭）</item><item>僅 ROM</item><item>MBC1</item><item>MBC2</item><item>MBC3</item><item>MBC3＋時鐘</item><item>MBC5</item><item>MBC5＋震動</item><item>MBC6</item><item>MBC7（傾斜）</item><item>MMM01</item><item>HuC1（紅外線）</item><item>HuC3（時鐘）</item><item>Pocket Camera</item><item>TAMA5（電子雞）</item><item>非官方：Wisdom Tree</item><item>非官方：PKJD</item><item>非官方：NT（新）</item><item>非官方：BBD</item><item>非官方：Hitek</item><item>非官方：Sachen MMC1</item><item>非官方：Sachen MMC2</item><item>非官方：NT（舊 1）※僅開發版</item><item>非官方：NT（舊 2）※僅開發版</item><item>非官方：Li Cheng ※僅開發版</item><item>非官方：GGB-81 ※僅開發版</item><item>非官方：Sintax ※僅開發版</item><item>M161 ※僅開發版</item></string-array>
+    <string-array name="flashid_entries"><item>自動（64KB 為 Panasonic，128KB 為 Sanyo）</item><item>Panasonic（64KB）</item><item>Sanyo（128KB）</item><item>Macronix（64KB）</item><item>Macronix（128KB）</item><item>Atmel（64KB）</item><item>SST（64KB）</item></string-array>
+    <string-array name="rompad_entries"><item>原樣（mGBA 的預設）</item><item>剩餘部分以 0xFF 填滿</item><item>剩餘部分以 0x00 填滿</item></string-array>
+    <string-array name="g_rompad_entries"><item>依照共用設定</item><item>原樣</item><item>剩餘部分以 0xFF 填滿</item><item>剩餘部分以 0x00 填滿</item></string-array>
+    <string-array name="tiltgain_entries"><item>共用（100%）</item><item>50%</item><item>75%</item><item>125%</item><item>150%</item><item>200%</item></string-array>
+
+    <string-array name="core_entries"><item>共用（穩定版）</item><item>穩定版（mGBA 0.10）</item><item>開發版（mGBA 最新版）</item></string-array>
+    <string-array name="overclock_entries"><item>不超頻（與實機相同）</item><item>1.25 倍</item><item>1.5 倍</item><item>2 倍</item><item>3 倍</item><item>4 倍</item></string-array>
+    <string-array name="orientation_entries"><item>自動旋轉（無視裝置的旋轉鎖定）</item><item>依照裝置設定</item><item>橫向（左右自動）</item><item>直向（上下自動）</item></string-array>
+    <string-array name="g_orientation_entries"><item>依照共用設定</item><item>自動旋轉（無視裝置的旋轉鎖定）</item><item>依照裝置設定</item><item>橫向（左右自動）</item><item>直向（上下自動）</item></string-array>
+    <string-array name="menu_confirm_entries"><item>自動（日文時為日式）</item><item>日式（◯ 確認・✕ 取消）</item><item>歐美式（✕ 確認・◯ 取消）</item></string-array>
+    <string-array name="eq_entries"><item>平坦（不變更）</item><item>增強低音</item><item>清爽（增強高音）</item><item>突顯人聲・旋律</item><item>耳機用</item><item>手機喇叭用</item><item>自訂（由下方 3 項決定）</item></string-array>
+    <string-array name="eqdb_entries"><item>-12dB</item><item>-9dB</item><item>-6dB</item><item>-3dB</item><item>0dB</item><item>+3dB</item><item>+6dB</item><item>+9dB</item><item>+12dB</item></string-array>
+    <string-array name="reverb_entries"><item>無</item><item>少許</item><item>一般</item><item>較多</item></string-array>
+    <string-array name="language_entries"><item>@string/lang_system</item><item>日本語</item><item>English</item><item>简体中文</item><item>繁體中文</item><item>한국어</item></string-array>
+</resources>

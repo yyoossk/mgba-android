@@ -1,192 +1,194 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 既定（英語）。日本語は values-ja。_values は設定の値（訳さない） -->
 <resources>
     <string-array name="filter_entries">
-        <item>ドット（そのまま拡大）</item>
-        <item>くっきり（おすすめ）</item>
-        <item>なめらか</item>
+        <item>Pixel (nearest neighbor)</item>
+        <item>Sharp (recommended)</item>
+        <item>Smooth</item>
     </string-array>
-    <string-array name="filter_values"><item>0</item><item>1</item><item>2</item></string-array>
 
     <string-array name="runahead_entries">
-        <item>自動（ゲームごとに測って決める）</item>
-        <item>使わない</item>
-        <item>1 フレーム（おすすめ）</item>
-        <item>2 フレーム（重い）</item>
-        <item>3 フレーム（2 つ目の mGBA で先読みするときだけ）</item>
-        <item>4 フレーム（2 つ目の mGBA で先読みするときだけ）</item>
+        <item>Auto (measured per game)</item>
+        <item>Off</item>
+        <item>1 frame (recommended)</item>
+        <item>2 frames (heavy)</item>
+        <item>3 frames (second mGBA instance only)</item>
+        <item>4 frames (second mGBA instance only)</item>
     </string-array>
-    <string-array name="runahead_values"><item>-1</item><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
 
-    <string-array name="ff_entries"><item>できるだけ速く（RetroArch のターボと同じ）</item><item>2 倍</item><item>3 倍</item><item>4 倍</item><item>6 倍</item><item>8 倍</item></string-array>
-    <string-array name="ff_values"><item>99</item><item>2</item><item>3</item><item>4</item><item>6</item><item>8</item></string-array>
+    <string-array name="ff_entries"><item>As fast as possible (same as RetroArch\'s turbo)</item><item>2x</item><item>3x</item><item>4x</item><item>6x</item><item>8x</item></string-array>
 
-    <string-array name="opacity_entries"><item>うすい</item><item>ふつう</item><item>こい</item><item>とてもこい</item></string-array>
-    <string-array name="opacity_values"><item>60</item><item>140</item><item>200</item><item>255</item></string-array>
+    <string-array name="opacity_entries"><item>Light</item><item>Normal</item><item>Dark</item><item>Very dark</item></string-array>
 
-    <string-array name="turbo_entries"><item>毎秒 7.5 回</item><item>毎秒 10 回</item><item>毎秒 15 回（おすすめ）</item><item>毎秒 30 回</item></string-array>
-    <string-array name="turbo_values"><item>8</item><item>6</item><item>4</item><item>2</item></string-array>
+    <string-array name="turbo_entries"><item>7.5 per second</item><item>10 per second</item><item>15 per second (recommended)</item><item>30 per second</item></string-array>
 
-    <string-array name="deadzone_entries"><item>小さい（20%）</item><item>ふつう（35%）</item><item>大きい（50%）</item></string-array>
-    <string-array name="deadzone_values"><item>0.2</item><item>0.35</item><item>0.5</item></string-array>
+    <string-array name="deadzone_entries"><item>Small (20%)</item><item>Normal (35%)</item><item>Large (50%)</item></string-array>
 
     <string-array name="idle_entries">
-        <item>自動で見つけて省く（おすすめ）</item>
-        <item>見つかったものだけ省く</item>
-        <item>省かない（不具合が出るゲーム用）</item>
+        <item>Detect and remove automatically (recommended)</item>
+        <item>Remove known loops only</item>
+        <item>Don\'t remove (for games with issues)</item>
     </string-array>
-    <string-array name="idle_values"><item>detect</item><item>remove</item><item>ignore</item></string-array>
 
-    <!-- ゲームごとの設定（先頭は「共通の設定に従う」） -->
+    <!-- Per-game settings (the first item is "Use global setting") -->
     <string-array name="g_filter_entries">
-        <item>共通の設定に従う</item>
-        <item>ドット（そのまま拡大）</item>
-        <item>くっきり</item>
-        <item>なめらか</item>
+        <item>Use global setting</item>
+        <item>Pixel (nearest neighbor)</item>
+        <item>Sharp</item>
+        <item>Smooth</item>
     </string-array>
-    <string-array name="g_filter_values"><item></item><item>0</item><item>1</item><item>2</item></string-array>
 
-    <string-array name="g_bool_entries"><item>共通の設定に従う</item><item>オン</item><item>オフ</item></string-array>
-    <string-array name="g_bool_values"><item></item><item>1</item><item>0</item></string-array>
+    <string-array name="g_bool_entries"><item>Use global setting</item><item>On</item><item>Off</item></string-array>
 
-    <string-array name="g_runahead_entries"><item>共通の設定に従う</item><item>自動（測って決める）</item><item>使わない</item><item>1 フレーム</item><item>2 フレーム</item><item>3 フレーム</item><item>4 フレーム</item></string-array>
-    <string-array name="g_runahead_values"><item></item><item>-1</item><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
+    <string-array name="g_runahead_entries"><item>Use global setting</item><item>Auto (measured)</item><item>Off</item><item>1 frame</item><item>2 frames</item><item>3 frames</item><item>4 frames</item></string-array>
 
     <string-array name="g_idle_entries">
-        <item>共通の設定に従う</item>
-        <item>自動で見つけて省く</item>
-        <item>見つかったものだけ省く</item>
-        <item>省かない</item>
+        <item>Use global setting</item>
+        <item>Detect and remove automatically</item>
+        <item>Remove known loops only</item>
+        <item>Don\'t remove</item>
     </string-array>
-    <string-array name="g_idle_values"><item></item><item>detect</item><item>remove</item><item>ignore</item></string-array>
 
     <string-array name="savetype_entries">
-        <item>自動（ふつうはこれ）</item>
-        <item>SRAM（32KB）</item>
+        <item>Auto (usually this)</item>
+        <item>SRAM (32KB)</item>
         <item>Flash 64KB</item>
-        <item>Flash 128KB（ポケモンの改造など）</item>
+        <item>Flash 128KB (Pokémon hacks, etc.)</item>
         <item>EEPROM 8KB</item>
         <item>EEPROM 512B</item>
-        <item>セーブなし</item>
+        <item>No save</item>
     </string-array>
-    <string-array name="savetype_values"><item>-1</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item><item>0</item></string-array>
 
     <string-array name="gbmodel_entries">
-        <item>共通の設定に従う（自動）</item>
-        <item>ゲームボーイ</item>
-        <item>ゲームボーイポケット</item>
-        <item>ゲームボーイカラー</item>
-        <item>スーパーゲームボーイ</item>
-        <item>スーパーゲームボーイ2</item>
-        <item>ゲームボーイアドバンス</item>
+        <item>Use global setting (auto)</item>
+        <item>Game Boy</item>
+        <item>Game Boy Pocket</item>
+        <item>Game Boy Color</item>
+        <item>Super Game Boy</item>
+        <item>Super Game Boy 2</item>
+        <item>Game Boy Advance</item>
     </string-array>
-    <string-array name="gbmodel_values"><item></item><item>DMG</item><item>MGB</item><item>CGB</item><item>SGB</item><item>SGB2</item><item>AGB</item></string-array>
 
     <string-array name="gbcolors_entries">
-        <item>共通の設定に従う</item>
-        <item>そのまま（色付けしない）</item>
-        <item>ゲームボーイカラー本体の自動色付け</item>
-        <item>スーパーゲームボーイの色</item>
-        <item>SGB の色（なければ GBC の色付け）</item>
+        <item>Use global setting</item>
+        <item>Original (no colorization)</item>
+        <item>Game Boy Color built-in colorization</item>
+        <item>Super Game Boy colors</item>
+        <item>SGB colors (GBC colorization if none)</item>
     </string-array>
-    <string-array name="gbcolors_values"><item></item><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
 
     <string-array name="flavor_entries">
-        <item>バトルチップゲート（エグゼ4.5）</item>
-        <item>プログレスチップゲート（エグゼ5）</item>
-        <item>ビーストリンクゲート（エグゼ6）</item>
-        <item>ビーストリンクゲート（海外版エグゼ6）</item>
+        <item>Battle Chip Gate (Battle Network 4.5)</item>
+        <item>Progress Chip Gate (Battle Network 5)</item>
+        <item>Beast Link Gate (Battle Network 6, JP)</item>
+        <item>Beast Link Gate (Battle Network 6, overseas)</item>
     </string-array>
-    <string-array name="flavor_values"><item>4</item><item>5</item><item>6</item><item>7</item></string-array>
     <string-array name="light_entries">
-        <item>自動（スマホの明るさセンサー）</item>
-        <item>暗い</item>
-        <item>くもり</item>
-        <item>晴れ</item>
-        <item>真夏の直射日光</item>
+        <item>Auto (phone\'s light sensor)</item>
+        <item>Dark</item>
+        <item>Cloudy</item>
+        <item>Sunny</item>
+        <item>Midsummer direct sunlight</item>
     </string-array>
-    <string-array name="light_values"><item>auto</item><item>20</item><item>100</item><item>180</item><item>255</item></string-array>
 
-    <string-array name="ghost_entries"><item>なし</item><item>少し</item><item>ふつう</item><item>強い</item><item>GB の液晶を再現（黒くなるのは速く、白に戻るのは遅い）</item></string-array>
-    <string-array name="ghost_values"><item>0</item><item>30</item><item>50</item><item>70</item><item>lcd</item></string-array>
-    <string-array name="colortarget_entries"><item>ゲームの機種に合わせる</item><item>GBA の液晶（GB・GBC のゲームも）</item><item>GBC の液晶（GBA のゲームも）</item></string-array>
-    <string-array name="colortarget_values"><item>0</item><item>1</item><item>2</item></string-array>
-    <string-array name="shotscale_entries"><item>そのまま（1 倍）</item><item>2 倍</item><item>3 倍</item><item>4 倍</item><item>6 倍</item><item>画面に合わせる（収まるいちばん大きい整数倍）</item></string-array>
-    <string-array name="shotscale_values"><item>1</item><item>2</item><item>3</item><item>4</item><item>6</item><item>auto</item></string-array>
-    <string-array name="interp_entries"><item>標準（なめらか・帯域制限）</item><item>最も近い（昔の機械のようなざらつき）</item><item>線形</item><item>3 次</item><item>sinc（いちばん正確）</item></string-array>
-    <string-array name="interp_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
-    <string-array name="stereo_entries"><item>ステレオ</item><item>モノラル</item><item>左右を入れ替える</item></string-array>
-    <string-array name="stereo_values"><item>0</item><item>1</item><item>2</item></string-array>
-    <string-array name="bass_entries"><item>しない</item><item>少し（+4dB）</item><item>ふつう（+8dB）</item><item>強く（+12dB）</item></string-array>
-    <string-array name="bass_values"><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
-    <string-array name="fx_entries"><item>自動（端末の性能に合わせて高精細に）</item><item>なし</item><item>液晶の格子</item><item>走査線</item><item>輪郭をなめらかに（Scale2x）</item><item>ブラウン管（CRT）</item><item>斜めをなめらかに（xBR 風・軽い）</item><item>色をなじませる（HQ2x 風）</item><item>xBR（本格・斜めの線をなめらかに）</item><item>2 段の高精細拡大（xBR を 2 回・4 倍）</item><item>FSR 方式（なめらかに拡大して輪郭を強める）</item><item>液晶（サブピクセル・赤緑青のしま）</item></string-array>
-    <string-array name="fx_values"><item>auto</item><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item><item>6</item><item>7</item><item>8</item><item>9</item><item>10</item></string-array>
-    <string-array name="g_fx_entries"><item>共通の設定に従う</item><item>自動（端末の性能に合わせて高精細に）</item><item>なし</item><item>液晶の格子</item><item>走査線</item><item>輪郭をなめらかに（Scale2x）</item><item>ブラウン管（CRT）</item><item>斜めをなめらかに（xBR 風・軽い）</item><item>色をなじませる（HQ2x 風）</item><item>xBR（本格・斜めの線をなめらかに）</item><item>2 段の高精細拡大（xBR を 2 回・4 倍）</item><item>FSR 方式（なめらかに拡大して輪郭を強める）</item><item>液晶（サブピクセル・赤緑青のしま）</item></string-array>
-    <string-array name="g_fx_values"><item></item><item>auto</item><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item><item>6</item><item>7</item><item>8</item><item>9</item><item>10</item></string-array>
-    <string-array name="framedelay_entries"><item>自動（計算の速さに合わせる）</item><item>使わない</item><item>2ms</item><item>4ms</item><item>6ms</item><item>8ms</item><item>10ms</item></string-array>
-    <string-array name="framedelay_values"><item>-1</item><item>0</item><item>2</item><item>4</item><item>6</item><item>8</item><item>10</item></string-array>
-    <string-array name="gain_entries"><item>50%</item><item>75%</item><item>100%（そのまま）</item><item>125%</item><item>150%</item><item>200%</item></string-array>
-    <string-array name="gain_values"><item>50</item><item>75</item><item>100</item><item>125</item><item>150</item><item>200</item></string-array>
-    <string-array name="lowpass_entries"><item>使わない</item><item>弱い</item><item>強い</item></string-array>
-    <string-array name="lowpass_values"><item>0</item><item>1</item><item>2</item></string-array>
-    <string-array name="rumble_entries"><item>弱い</item><item>ふつう</item><item>強い（最大）</item></string-array>
-    <string-array name="rumble_values"><item>80</item><item>160</item><item>255</item></string-array>
-    <string-array name="rtcmode_entries"><item>今の時刻（ずらす時間を足す）</item><item>決めた日時から始める</item><item>別のタイムゾーンの時刻</item></string-array>
-    <string-array name="rtcmode_values"><item>offset</item><item>date</item><item>zone</item></string-array>
-    <string-array name="channel_entries"><item>GB 音源 1（矩形波）</item><item>GB 音源 2（矩形波）</item><item>GB 音源 3（波形メモリ）</item><item>GB 音源 4（ノイズ）</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
-    <string-array name="channel_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item></string-array>
-    <string-array name="mobile_device_entries"><item>青（PDC・ドコモなど）</item><item>黄（cdmaOne・au）</item><item>赤（DDI・ツーカーなど）</item></string-array>
-    <string-array name="mobile_device_values"><item>8</item><item>9</item><item>11</item></string-array>
-    <string-array name="hwscale_entries"><item>使わない（ふつう。音質・画質の自動がオンなら、余裕のある端末では自動で使う）</item><item>使う（等倍）</item><item>使う（2 倍・なめらか）</item><item>使う（3 倍）</item><item>使う（4 倍・重い）</item></string-array>
-    <string-array name="hwscale_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
-    <string-array name="rewind_sec_entries"><item>10 秒</item><item>30 秒</item><item>1 分</item><item>2 分</item><item>5 分</item></string-array>
-    <string-array name="rewind_sec_values"><item>10</item><item>30</item><item>60</item><item>120</item><item>300</item></string-array>
-    <string-array name="skin_entries"><item>RetroArch と同じ（neo-retropad）</item><item>シンプル（白）</item><item>GBA 風（紫の A・B）</item><item>GB 風（えんじ色の A・B）</item><item>黒</item><item>ふちだけ</item></string-array>
-    <string-array name="skin_values"><item>5</item><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
-    <string-array name="dpad_entries"><item>ふつう</item><item>斜めを入れやすくする</item><item>スライド（指を置いた所が中心）</item></string-array>
-    <string-array name="dpad_values"><item>0</item><item>1</item><item>2</item></string-array>
-    <string-array name="padsize_entries"><item>小さい（70%）</item><item>少し小さい（85%）</item><item>ふつう</item><item>少し大きい（115%）</item><item>大きい（130%）</item><item>とても大きい（150%）</item></string-array>
-    <string-array name="padsize_values"><item>70</item><item>85</item><item>100</item><item>115</item><item>130</item><item>150</item></string-array>
-    <string-array name="slow_entries"><item>75%</item><item>50%（半分）</item><item>25%</item></string-array>
-    <string-array name="slow_values"><item>75</item><item>50</item><item>25</item></string-array>
-    <string-array name="listimage_entries"><item>ボックスアート（なければ画面写真）</item><item>最後の画面写真</item></string-array>
-    <string-array name="listimage_values"><item>box</item><item>shot</item></string-array>
-    <string-array name="renderer_entries"><item>自動（最初に Vulkan と OpenGL の遅延を測って、速いほう）</item><item>Vulkan（使えない端末は自動で OpenGL）</item><item>OpenGL ES</item></string-array>
-    <string-array name="renderer_values"><item>auto</item><item>vulkan</item><item>gl</item></string-array>
-    <string-array name="socd_entries"><item>後から押したほうを優先（おすすめ）</item><item>両方とも離したことにする</item><item>そのまま両方入れる（ゲームによっては誤動作）</item></string-array>
-    <string-array name="socd_values"><item>last</item><item>cancel</item><item>allow</item></string-array>
-    <string-array name="g_socd_entries"><item>共通の設定に従う</item><item>後から押したほうを優先</item><item>両方とも離したことにする</item><item>そのまま両方入れる</item></string-array>
-    <string-array name="g_socd_values"><item></item><item>last</item><item>cancel</item><item>allow</item></string-array>
-    <string-array name="battery_entries"><item>使わない</item><item>残り 10% 以下</item><item>残り 20% 以下</item><item>残り 30% 以下</item></string-array>
-    <string-array name="battery_values"><item>0</item><item>10</item><item>20</item><item>30</item></string-array>
-    <string-array name="boot_entries"><item>BIOS があれば出す</item><item>いつも飛ばす</item></string-array>
-    <string-array name="boot_values"><item>auto</item><item>skip</item></string-array>
-    <string-array name="mbc_entries"><item>自動（ヘッダーのとおり）</item><item>ROM のみ</item><item>MBC1</item><item>MBC2</item><item>MBC3</item><item>MBC3＋時計</item><item>MBC5</item><item>MBC5＋振動</item><item>MBC6</item><item>MBC7（傾き）</item><item>MMM01</item><item>HuC1（赤外線）</item><item>HuC3（時計）</item><item>ポケットカメラ</item><item>TAMA5（たまごっち）</item><item>非公式：Wisdom Tree</item><item>非公式：PKJD</item><item>非公式：NT（新）</item><item>非公式：BBD</item><item>非公式：Hitek</item><item>非公式：Sachen MMC1</item><item>非公式：Sachen MMC2</item><item>非公式：NT（旧 1）※開発版のみ</item><item>非公式：NT（旧 2）※開発版のみ</item><item>非公式：Li Cheng ※開発版のみ</item><item>非公式：GGB-81 ※開発版のみ</item><item>非公式：Sintax ※開発版のみ</item><item>M161 ※開発版のみ</item></string-array>
-    <string-array name="mbc_values"><item>-1</item><item>0</item><item>1</item><item>2</item><item>3</item><item>0x103</item><item>5</item><item>0x105</item><item>6</item><item>7</item><item>0x10</item><item>0x11</item><item>0x12</item><item>0x13</item><item>0x14</item><item>0x200</item><item>0x203</item><item>0x212</item><item>0x220</item><item>0x221</item><item>0x230</item><item>0x231</item><item>0x210</item><item>0x211</item><item>0x222</item><item>0x223</item><item>0x240</item><item>0x15</item></string-array>
-    <string-array name="flashid_entries"><item>自動（64KB はパナソニック、128KB は三洋）</item><item>パナソニック（64KB）</item><item>三洋（128KB）</item><item>マクロニクス（64KB）</item><item>マクロニクス（128KB）</item><item>アトメル（64KB）</item><item>SST（64KB）</item></string-array>
-    <string-array name="flashid_values"><item></item><item>1B32</item><item>1362</item><item>1CC2</item><item>09C2</item><item>3D1F</item><item>D4BF</item></string-array>
-    <string-array name="rompad_entries"><item>そのまま（mGBA の決まり）</item><item>残りを 0xFF で埋める</item><item>残りを 0x00 で埋める</item></string-array>
-    <string-array name="rompad_values"><item></item><item>ff</item><item>00</item></string-array>
-    <string-array name="g_rompad_entries"><item>共通の設定に従う</item><item>そのまま</item><item>残りを 0xFF で埋める</item><item>残りを 0x00 で埋める</item></string-array>
-    <string-array name="g_rompad_values"><item></item><item>none</item><item>ff</item><item>00</item></string-array>
-    <string-array name="tiltgain_entries"><item>共通（100%）</item><item>50%</item><item>75%</item><item>125%</item><item>150%</item><item>200%</item></string-array>
-    <string-array name="tiltgain_values"><item></item><item>50</item><item>75</item><item>125</item><item>150</item><item>200</item></string-array>
+    <string-array name="ghost_entries"><item>None</item><item>Light</item><item>Normal</item><item>Strong</item><item>Emulate GB LCD (fast to darken, slow to return to white)</item></string-array>
+    <string-array name="colortarget_entries"><item>Match the game\'s system</item><item>GBA LCD (GB/GBC games too)</item><item>GBC LCD (GBA games too)</item></string-array>
+    <string-array name="shotscale_entries"><item>Original (1x)</item><item>2x</item><item>3x</item><item>4x</item><item>6x</item><item>Fit to screen (largest integer scale that fits)</item></string-array>
+    <string-array name="interp_entries"><item>Standard (smooth, band-limited)</item><item>Nearest (gritty, like old hardware)</item><item>Linear</item><item>Cubic</item><item>Sinc (most accurate)</item></string-array>
+    <string-array name="stereo_entries"><item>Stereo</item><item>Mono</item><item>Swap left/right</item></string-array>
+    <string-array name="bass_entries"><item>Off</item><item>Light (+4dB)</item><item>Normal (+8dB)</item><item>Strong (+12dB)</item></string-array>
+    <string-array name="fx_entries"><item>Auto (high quality based on device performance)</item><item>None</item><item>LCD grid</item><item>Scanlines</item><item>Smooth edges (Scale2x)</item><item>CRT</item><item>Smooth diagonals (xBR-like, light)</item><item>Blend colors (HQ2x-like)</item><item>xBR (full, smooth diagonal lines)</item><item>Two-pass high-res upscaling (xBR twice, 4x)</item><item>FSR-style (smooth upscaling with edge sharpening)</item><item>LCD (subpixel RGB stripes)</item></string-array>
+    <string-array name="g_fx_entries"><item>Use global setting</item><item>Auto (high quality based on device performance)</item><item>None</item><item>LCD grid</item><item>Scanlines</item><item>Smooth edges (Scale2x)</item><item>CRT</item><item>Smooth diagonals (xBR-like, light)</item><item>Blend colors (HQ2x-like)</item><item>xBR (full, smooth diagonal lines)</item><item>Two-pass high-res upscaling (xBR twice, 4x)</item><item>FSR-style (smooth upscaling with edge sharpening)</item><item>LCD (subpixel RGB stripes)</item></string-array>
+    <string-array name="framedelay_entries"><item>Auto (based on emulation speed)</item><item>Off</item><item>2ms</item><item>4ms</item><item>6ms</item><item>8ms</item><item>10ms</item></string-array>
+    <string-array name="gain_entries"><item>50%</item><item>75%</item><item>100% (unchanged)</item><item>125%</item><item>150%</item><item>200%</item></string-array>
+    <string-array name="lowpass_entries"><item>Off</item><item>Weak</item><item>Strong</item></string-array>
+    <string-array name="rumble_entries"><item>Weak</item><item>Normal</item><item>Strong (max)</item></string-array>
+    <string-array name="rtcmode_entries"><item>Current time (plus offset)</item><item>Start from a set date and time</item><item>Time in another time zone</item></string-array>
+    <string-array name="channel_entries"><item>GB channel 1 (square)</item><item>GB channel 2 (square)</item><item>GB channel 3 (wave)</item><item>GB channel 4 (noise)</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
+    <string-array name="mobile_device_entries"><item>Blue (PDC, docomo, etc.)</item><item>Yellow (cdmaOne, au)</item><item>Red (DDI, TU-KA, etc.)</item></string-array>
+    <string-array name="hwscale_entries"><item>Off (default. When automatic audio/video quality is on, used automatically on capable devices)</item><item>On (1x)</item><item>On (2x, smooth)</item><item>On (3x)</item><item>On (4x, heavy)</item></string-array>
+    <string-array name="rewind_sec_entries"><item>10 seconds</item><item>30 seconds</item><item>1 minute</item><item>2 minutes</item><item>5 minutes</item></string-array>
+    <string-array name="skin_entries"><item>Same as RetroArch (neo-retropad)</item><item>Simple (white)</item><item>GBA style (purple A/B)</item><item>GB style (maroon A/B)</item><item>Black</item><item>Outline only</item></string-array>
+    <string-array name="dpad_entries"><item>Normal</item><item>Easier diagonals</item><item>Floating (centered where you touch)</item></string-array>
+    <string-array name="padsize_entries"><item>Small (70%)</item><item>Slightly small (85%)</item><item>Normal</item><item>Slightly large (115%)</item><item>Large (130%)</item><item>Very large (150%)</item></string-array>
+    <string-array name="slow_entries"><item>75%</item><item>50% (half)</item><item>25%</item></string-array>
+    <string-array name="listimage_entries"><item>Box art (screenshot if none)</item><item>Last screenshot</item></string-array>
+    <string-array name="renderer_entries"><item>Auto (measures Vulkan and OpenGL latency first and uses the faster one)</item><item>Vulkan (falls back to OpenGL on unsupported devices)</item><item>OpenGL ES</item></string-array>
+    <string-array name="socd_entries"><item>Last pressed wins (recommended)</item><item>Neutral (treat both as released)</item><item>Allow both (may misbehave in some games)</item></string-array>
+    <string-array name="g_socd_entries"><item>Use global setting</item><item>Last pressed wins</item><item>Neutral (treat both as released)</item><item>Allow both</item></string-array>
+    <string-array name="battery_entries"><item>Off</item><item>At 10% or less</item><item>At 20% or less</item><item>At 30% or less</item></string-array>
+    <string-array name="boot_entries"><item>Show if BIOS is present</item><item>Always skip</item></string-array>
+    <string-array name="mbc_entries"><item>Auto (from header)</item><item>ROM only</item><item>MBC1</item><item>MBC2</item><item>MBC3</item><item>MBC3 + clock</item><item>MBC5</item><item>MBC5 + rumble</item><item>MBC6</item><item>MBC7 (tilt)</item><item>MMM01</item><item>HuC1 (infrared)</item><item>HuC3 (clock)</item><item>Pocket Camera</item><item>TAMA5 (Tamagotchi)</item><item>Unlicensed: Wisdom Tree</item><item>Unlicensed: PKJD</item><item>Unlicensed: NT (new)</item><item>Unlicensed: BBD</item><item>Unlicensed: Hitek</item><item>Unlicensed: Sachen MMC1</item><item>Unlicensed: Sachen MMC2</item><item>Unlicensed: NT (old 1) *dev build only</item><item>Unlicensed: NT (old 2) *dev build only</item><item>Unlicensed: Li Cheng *dev build only</item><item>Unlicensed: GGB-81 *dev build only</item><item>Unlicensed: Sintax *dev build only</item><item>M161 *dev build only</item></string-array>
+    <string-array name="flashid_entries"><item>Auto (Panasonic for 64KB, Sanyo for 128KB)</item><item>Panasonic (64KB)</item><item>Sanyo (128KB)</item><item>Macronix (64KB)</item><item>Macronix (128KB)</item><item>Atmel (64KB)</item><item>SST (64KB)</item></string-array>
+    <string-array name="rompad_entries"><item>As is (mGBA default)</item><item>Fill the rest with 0xFF</item><item>Fill the rest with 0x00</item></string-array>
+    <string-array name="g_rompad_entries"><item>Use global setting</item><item>As is</item><item>Fill the rest with 0xFF</item><item>Fill the rest with 0x00</item></string-array>
+    <string-array name="tiltgain_entries"><item>Global (100%)</item><item>50%</item><item>75%</item><item>125%</item><item>150%</item><item>200%</item></string-array>
 
-    <string-array name="core_entries"><item>共通（安定版）</item><item>安定版（mGBA 0.10）</item><item>開発版（mGBA の最新）</item></string-array>
-    <string-array name="core_values"><item></item><item>stable</item><item>dev</item></string-array>
-    <string-array name="overclock_entries"><item>しない（実機と同じ）</item><item>1.25 倍</item><item>1.5 倍</item><item>2 倍</item><item>3 倍</item><item>4 倍</item></string-array>
-    <string-array name="overclock_values"><item></item><item>125</item><item>150</item><item>200</item><item>300</item><item>400</item></string-array>
-    <string-array name="orientation_entries"><item>自動回転（端末の回転ロックに関係なく回す）</item><item>端末の設定に従う</item><item>横（左右は自動）</item><item>縦（上下は自動）</item></string-array>
-    <string-array name="orientation_values"><item>sensor</item><item>user</item><item>landscape</item><item>portrait</item></string-array>
-    <string-array name="g_orientation_entries"><item>共通の設定に従う</item><item>自動回転（端末の回転ロックに関係なく回す）</item><item>端末の設定に従う</item><item>横（左右は自動）</item><item>縦（上下は自動）</item></string-array>
-    <string-array name="g_orientation_values"><item></item><item>sensor</item><item>user</item><item>landscape</item><item>portrait</item></string-array>
-    <string-array name="menu_confirm_entries"><item>自動（日本語なら国内式）</item><item>国内式（◯ で決定・✕ でキャンセル）</item><item>国外式（✕ で決定・◯ でキャンセル）</item></string-array>
-    <string-array name="menu_confirm_values"><item>auto</item><item>circle</item><item>cross</item></string-array>
-    <string-array name="eq_entries"><item>フラット（変えない）</item><item>低音を強める</item><item>すっきり（高音を強める）</item><item>声・メロディを前に</item><item>イヤホン向け</item><item>スマホのスピーカー向け</item><item>カスタム（下の 3 つで決める）</item></string-array>
-    <string-array name="eq_values"><item>flat</item><item>bass</item><item>clear</item><item>vocal</item><item>earphone</item><item>speaker</item><item>custom</item></string-array>
+    <string-array name="core_entries"><item>Global (stable)</item><item>Stable (mGBA 0.10)</item><item>Development (latest mGBA)</item></string-array>
+    <string-array name="overclock_entries"><item>Off (same as real hardware)</item><item>1.25x</item><item>1.5x</item><item>2x</item><item>3x</item><item>4x</item></string-array>
+    <string-array name="orientation_entries"><item>Auto-rotate (ignores the device rotation lock)</item><item>Follow device setting</item><item>Landscape (auto flip)</item><item>Portrait (auto flip)</item></string-array>
+    <string-array name="g_orientation_entries"><item>Use global setting</item><item>Auto-rotate (ignores the device rotation lock)</item><item>Follow device setting</item><item>Landscape (auto flip)</item><item>Portrait (auto flip)</item></string-array>
+    <string-array name="menu_confirm_entries"><item>Auto (Japanese style when the language is Japanese)</item><item>Japanese style (◯ to confirm, ✕ to cancel)</item><item>Western style (✕ to confirm, ◯ to cancel)</item></string-array>
+    <string-array name="eq_entries"><item>Flat (unchanged)</item><item>Bass boost</item><item>Clear (treble boost)</item><item>Vocals/melody forward</item><item>For earphones</item><item>For phone speakers</item><item>Custom (set with the 3 below)</item></string-array>
     <string-array name="eqdb_entries"><item>-12dB</item><item>-9dB</item><item>-6dB</item><item>-3dB</item><item>0dB</item><item>+3dB</item><item>+6dB</item><item>+9dB</item><item>+12dB</item></string-array>
-    <string-array name="eqdb_values"><item>-12</item><item>-9</item><item>-6</item><item>-3</item><item>0</item><item>3</item><item>6</item><item>9</item><item>12</item></string-array>
-    <string-array name="reverb_entries"><item>なし</item><item>少し</item><item>ふつう</item><item>多め</item></string-array>
-    <string-array name="reverb_values"><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
+    <string-array name="reverb_entries"><item>None</item><item>Light</item><item>Normal</item><item>Heavy</item></string-array>
     <string-array name="language_entries"><item>@string/lang_system</item><item>日本語</item><item>English</item><item>简体中文</item><item>繁體中文</item><item>한국어</item></string-array>
+
+    <string-array name="filter_values"><item>0</item><item>1</item><item>2</item></string-array>
+    <string-array name="runahead_values"><item>-1</item><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
+    <string-array name="ff_values"><item>99</item><item>2</item><item>3</item><item>4</item><item>6</item><item>8</item></string-array>
+    <string-array name="opacity_values"><item>60</item><item>140</item><item>200</item><item>255</item></string-array>
+    <string-array name="turbo_values"><item>8</item><item>6</item><item>4</item><item>2</item></string-array>
+    <string-array name="deadzone_values"><item>0.2</item><item>0.35</item><item>0.5</item></string-array>
+    <string-array name="idle_values"><item>detect</item><item>remove</item><item>ignore</item></string-array>
+    <string-array name="g_filter_values"><item></item><item>0</item><item>1</item><item>2</item></string-array>
+    <string-array name="g_bool_values"><item></item><item>1</item><item>0</item></string-array>
+    <string-array name="g_runahead_values"><item></item><item>-1</item><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
+    <string-array name="g_idle_values"><item></item><item>detect</item><item>remove</item><item>ignore</item></string-array>
+    <string-array name="savetype_values"><item>-1</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item><item>0</item></string-array>
+    <string-array name="gbmodel_values"><item></item><item>DMG</item><item>MGB</item><item>CGB</item><item>SGB</item><item>SGB2</item><item>AGB</item></string-array>
+    <string-array name="gbcolors_values"><item></item><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
+    <string-array name="flavor_values"><item>4</item><item>5</item><item>6</item><item>7</item></string-array>
+    <string-array name="light_values"><item>auto</item><item>20</item><item>100</item><item>180</item><item>255</item></string-array>
+    <string-array name="ghost_values"><item>0</item><item>30</item><item>50</item><item>70</item><item>lcd</item></string-array>
+    <string-array name="colortarget_values"><item>0</item><item>1</item><item>2</item></string-array>
+    <string-array name="shotscale_values"><item>1</item><item>2</item><item>3</item><item>4</item><item>6</item><item>auto</item></string-array>
+    <string-array name="interp_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
+    <string-array name="stereo_values"><item>0</item><item>1</item><item>2</item></string-array>
+    <string-array name="bass_values"><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
+    <string-array name="fx_values"><item>auto</item><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item><item>6</item><item>7</item><item>8</item><item>9</item><item>10</item></string-array>
+    <string-array name="g_fx_values"><item></item><item>auto</item><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item><item>6</item><item>7</item><item>8</item><item>9</item><item>10</item></string-array>
+    <string-array name="framedelay_values"><item>-1</item><item>0</item><item>2</item><item>4</item><item>6</item><item>8</item><item>10</item></string-array>
+    <string-array name="gain_values"><item>50</item><item>75</item><item>100</item><item>125</item><item>150</item><item>200</item></string-array>
+    <string-array name="lowpass_values"><item>0</item><item>1</item><item>2</item></string-array>
+    <string-array name="rumble_values"><item>80</item><item>160</item><item>255</item></string-array>
+    <string-array name="rtcmode_values"><item>offset</item><item>date</item><item>zone</item></string-array>
+    <string-array name="channel_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item></string-array>
+    <string-array name="mobile_device_values"><item>8</item><item>9</item><item>11</item></string-array>
+    <string-array name="hwscale_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
+    <string-array name="rewind_sec_values"><item>10</item><item>30</item><item>60</item><item>120</item><item>300</item></string-array>
+    <string-array name="skin_values"><item>5</item><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
+    <string-array name="dpad_values"><item>0</item><item>1</item><item>2</item></string-array>
+    <string-array name="padsize_values"><item>70</item><item>85</item><item>100</item><item>115</item><item>130</item><item>150</item></string-array>
+    <string-array name="slow_values"><item>75</item><item>50</item><item>25</item></string-array>
+    <string-array name="listimage_values"><item>box</item><item>shot</item></string-array>
+    <string-array name="renderer_values"><item>auto</item><item>vulkan</item><item>gl</item></string-array>
+    <string-array name="socd_values"><item>last</item><item>cancel</item><item>allow</item></string-array>
+    <string-array name="g_socd_values"><item></item><item>last</item><item>cancel</item><item>allow</item></string-array>
+    <string-array name="battery_values"><item>0</item><item>10</item><item>20</item><item>30</item></string-array>
+    <string-array name="boot_values"><item>auto</item><item>skip</item></string-array>
+    <string-array name="mbc_values"><item>-1</item><item>0</item><item>1</item><item>2</item><item>3</item><item>0x103</item><item>5</item><item>0x105</item><item>6</item><item>7</item><item>0x10</item><item>0x11</item><item>0x12</item><item>0x13</item><item>0x14</item><item>0x200</item><item>0x203</item><item>0x212</item><item>0x220</item><item>0x221</item><item>0x230</item><item>0x231</item><item>0x210</item><item>0x211</item><item>0x222</item><item>0x223</item><item>0x240</item><item>0x15</item></string-array>
+    <string-array name="flashid_values"><item></item><item>1B32</item><item>1362</item><item>1CC2</item><item>09C2</item><item>3D1F</item><item>D4BF</item></string-array>
+    <string-array name="rompad_values"><item></item><item>ff</item><item>00</item></string-array>
+    <string-array name="g_rompad_values"><item></item><item>none</item><item>ff</item><item>00</item></string-array>
+    <string-array name="tiltgain_values"><item></item><item>50</item><item>75</item><item>125</item><item>150</item><item>200</item></string-array>
+    <string-array name="core_values"><item></item><item>stable</item><item>dev</item></string-array>
+    <string-array name="overclock_values"><item></item><item>125</item><item>150</item><item>200</item><item>300</item><item>400</item></string-array>
+    <string-array name="orientation_values"><item>sensor</item><item>user</item><item>landscape</item><item>portrait</item></string-array>
+    <string-array name="g_orientation_values"><item></item><item>sensor</item><item>user</item><item>landscape</item><item>portrait</item></string-array>
+    <string-array name="menu_confirm_values"><item>auto</item><item>circle</item><item>cross</item></string-array>
+    <string-array name="eq_values"><item>flat</item><item>bass</item><item>clear</item><item>vocal</item><item>earphone</item><item>speaker</item><item>custom</item></string-array>
+    <string-array name="eqdb_values"><item>-12</item><item>-9</item><item>-6</item><item>-3</item><item>0</item><item>3</item><item>6</item><item>9</item><item>12</item></string-array>
+    <string-array name="reverb_values"><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
     <string-array name="language_values" translatable="false"><item></item><item>ja</item><item>en</item><item>zh-CN</item><item>zh-TW</item><item>ko</item></string-array>
 </resources>

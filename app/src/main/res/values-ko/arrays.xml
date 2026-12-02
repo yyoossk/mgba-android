@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="filter_entries">
+        <item>도트(그대로 확대)</item>
+        <item>선명하게(추천)</item>
+        <item>부드럽게</item>
+    </string-array>
+
+    <string-array name="runahead_entries">
+        <item>자동(게임별로 측정해 결정)</item>
+        <item>사용 안 함</item>
+        <item>1프레임(추천)</item>
+        <item>2프레임(무거움)</item>
+        <item>3프레임(두 번째 mGBA로 미리 읽을 때만)</item>
+        <item>4프레임(두 번째 mGBA로 미리 읽을 때만)</item>
+    </string-array>
+
+    <string-array name="ff_entries"><item>최대한 빠르게(RetroArch의 터보와 같음)</item><item>2배</item><item>3배</item><item>4배</item><item>6배</item><item>8배</item></string-array>
+
+    <string-array name="opacity_entries"><item>옅게</item><item>보통</item><item>진하게</item><item>매우 진하게</item></string-array>
+
+    <string-array name="turbo_entries"><item>초당 7.5회</item><item>초당 10회</item><item>초당 15회(추천)</item><item>초당 30회</item></string-array>
+
+    <string-array name="deadzone_entries"><item>작게(20%)</item><item>보통(35%)</item><item>크게(50%)</item></string-array>
+
+    <string-array name="idle_entries">
+        <item>자동으로 찾아서 생략(추천)</item>
+        <item>찾은 것만 생략</item>
+        <item>생략 안 함(문제가 생기는 게임용)</item>
+    </string-array>
+
+    <!-- 게임별 설정(처음 항목은 "공통 설정 따르기") -->
+    <string-array name="g_filter_entries">
+        <item>공통 설정 따르기</item>
+        <item>도트(그대로 확대)</item>
+        <item>선명하게</item>
+        <item>부드럽게</item>
+    </string-array>
+
+    <string-array name="g_bool_entries"><item>공통 설정 따르기</item><item>켜기</item><item>끄기</item></string-array>
+
+    <string-array name="g_runahead_entries"><item>공통 설정 따르기</item><item>자동(측정해 결정)</item><item>사용 안 함</item><item>1프레임</item><item>2프레임</item><item>3프레임</item><item>4프레임</item></string-array>
+
+    <string-array name="g_idle_entries">
+        <item>공통 설정 따르기</item>
+        <item>자동으로 찾아서 생략</item>
+        <item>찾은 것만 생략</item>
+        <item>생략 안 함</item>
+    </string-array>
+
+    <string-array name="savetype_entries">
+        <item>자동(보통은 이것)</item>
+        <item>SRAM(32KB)</item>
+        <item>Flash 64KB</item>
+        <item>Flash 128KB(포켓몬 개조 등)</item>
+        <item>EEPROM 8KB</item>
+        <item>EEPROM 512B</item>
+        <item>세이브 없음</item>
+    </string-array>
+
+    <string-array name="gbmodel_entries">
+        <item>공통 설정 따르기(자동)</item>
+        <item>게임보이</item>
+        <item>게임보이 포켓</item>
+        <item>게임보이 컬러</item>
+        <item>슈퍼 게임보이</item>
+        <item>슈퍼 게임보이 2</item>
+        <item>게임보이 어드밴스</item>
+    </string-array>
+
+    <string-array name="gbcolors_entries">
+        <item>공통 설정 따르기</item>
+        <item>그대로(색 입히지 않음)</item>
+        <item>게임보이 컬러 본체의 자동 색 입히기</item>
+        <item>슈퍼 게임보이의 색</item>
+        <item>SGB의 색(없으면 GBC 색 입히기)</item>
+    </string-array>
+
+    <string-array name="flavor_entries">
+        <item>배틀칩 게이트(엑제 4.5)</item>
+        <item>프로그레스 칩 게이트(엑제 5)</item>
+        <item>비스트 링크 게이트(엑제 6)</item>
+        <item>비스트 링크 게이트(해외판 엑제 6)</item>
+    </string-array>
+    <string-array name="light_entries">
+        <item>자동(기기의 조도 센서)</item>
+        <item>어두움</item>
+        <item>흐림</item>
+        <item>맑음</item>
+        <item>한여름 직사광선</item>
+    </string-array>
+
+    <string-array name="ghost_entries"><item>없음</item><item>조금</item><item>보통</item><item>강하게</item><item>GB LCD 재현(검게 되는 것은 빠르고, 하얗게 돌아오는 것은 느림)</item></string-array>
+    <string-array name="colortarget_entries"><item>게임 기종에 맞추기</item><item>GBA LCD(GB·GBC 게임도)</item><item>GBC LCD(GBA 게임도)</item></string-array>
+    <string-array name="shotscale_entries"><item>그대로(1배)</item><item>2배</item><item>3배</item><item>4배</item><item>6배</item><item>화면에 맞추기(들어가는 가장 큰 정수배)</item></string-array>
+    <string-array name="interp_entries"><item>표준(부드러움·대역 제한)</item><item>최근접(옛날 기계 같은 거친 느낌)</item><item>선형</item><item>3차</item><item>sinc(가장 정확)</item></string-array>
+    <string-array name="stereo_entries"><item>스테레오</item><item>모노</item><item>좌우 바꾸기</item></string-array>
+    <string-array name="bass_entries"><item>안 함</item><item>조금(+4dB)</item><item>보통(+8dB)</item><item>강하게(+12dB)</item></string-array>
+    <string-array name="fx_entries"><item>자동(기기 성능에 맞춰 고해상도로)</item><item>없음</item><item>LCD 격자</item><item>주사선</item><item>윤곽을 부드럽게(Scale2x)</item><item>브라운관(CRT)</item><item>대각선을 부드럽게(xBR 풍·가벼움)</item><item>색을 자연스럽게(HQ2x 풍)</item><item>xBR(본격·대각선을 부드럽게)</item><item>2단 고해상도 확대(xBR 2회·4배)</item><item>FSR 방식(부드럽게 확대하고 윤곽 강조)</item><item>LCD(서브픽셀·RGB 줄무늬)</item></string-array>
+    <string-array name="g_fx_entries"><item>공통 설정 따르기</item><item>자동(기기 성능에 맞춰 고해상도로)</item><item>없음</item><item>LCD 격자</item><item>주사선</item><item>윤곽을 부드럽게(Scale2x)</item><item>브라운관(CRT)</item><item>대각선을 부드럽게(xBR 풍·가벼움)</item><item>색을 자연스럽게(HQ2x 풍)</item><item>xBR(본격·대각선을 부드럽게)</item><item>2단 고해상도 확대(xBR 2회·4배)</item><item>FSR 방식(부드럽게 확대하고 윤곽 강조)</item><item>LCD(서브픽셀·RGB 줄무늬)</item></string-array>
+    <string-array name="framedelay_entries"><item>자동(계산 속도에 맞춤)</item><item>사용 안 함</item><item>2ms</item><item>4ms</item><item>6ms</item><item>8ms</item><item>10ms</item></string-array>
+    <string-array name="gain_entries"><item>50%</item><item>75%</item><item>100%(그대로)</item><item>125%</item><item>150%</item><item>200%</item></string-array>
+    <string-array name="lowpass_entries"><item>사용 안 함</item><item>약하게</item><item>강하게</item></string-array>
+    <string-array name="rumble_entries"><item>약하게</item><item>보통</item><item>강하게(최대)</item></string-array>
+    <string-array name="rtcmode_entries"><item>현재 시각(어긋나게 할 시간을 더함)</item><item>정한 날짜와 시간부터 시작</item><item>다른 시간대의 시각</item></string-array>
+    <string-array name="channel_entries"><item>GB 음원 1(사각파)</item><item>GB 음원 2(사각파)</item><item>GB 음원 3(파형 메모리)</item><item>GB 음원 4(노이즈)</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
+    <string-array name="mobile_device_entries"><item>파랑(PDC·도코모 등)</item><item>노랑(cdmaOne·au)</item><item>빨강(DDI·투카 등)</item></string-array>
+    <string-array name="hwscale_entries"><item>사용 안 함(보통. 음질·화질 자동이 켜져 있으면 여유 있는 기기에서는 자동으로 사용)</item><item>사용(등배)</item><item>사용(2배·부드러움)</item><item>사용(3배)</item><item>사용(4배·무거움)</item></string-array>
+    <string-array name="rewind_sec_entries"><item>10초</item><item>30초</item><item>1분</item><item>2분</item><item>5분</item></string-array>
+    <string-array name="skin_entries"><item>RetroArch와 같음(neo-retropad)</item><item>심플(흰색)</item><item>GBA 풍(보라색 A·B)</item><item>GB 풍(자주색 A·B)</item><item>검정</item><item>테두리만</item></string-array>
+    <string-array name="dpad_entries"><item>보통</item><item>대각선을 넣기 쉽게</item><item>슬라이드(손가락을 놓은 곳이 중심)</item></string-array>
+    <string-array name="padsize_entries"><item>작게(70%)</item><item>조금 작게(85%)</item><item>보통</item><item>조금 크게(115%)</item><item>크게(130%)</item><item>매우 크게(150%)</item></string-array>
+    <string-array name="slow_entries"><item>75%</item><item>50%(절반)</item><item>25%</item></string-array>
+    <string-array name="listimage_entries"><item>박스 아트(없으면 스크린샷)</item><item>마지막 스크린샷</item></string-array>
+    <string-array name="renderer_entries"><item>자동(처음에 Vulkan과 OpenGL의 지연을 측정해 빠른 쪽)</item><item>Vulkan(사용할 수 없는 기기는 자동으로 OpenGL)</item><item>OpenGL ES</item></string-array>
+    <string-array name="socd_entries"><item>나중에 누른 쪽 우선(추천)</item><item>둘 다 뗀 것으로 처리</item><item>그대로 둘 다 입력(게임에 따라 오작동)</item></string-array>
+    <string-array name="g_socd_entries"><item>공통 설정 따르기</item><item>나중에 누른 쪽 우선</item><item>둘 다 뗀 것으로 처리</item><item>그대로 둘 다 입력</item></string-array>
+    <string-array name="battery_entries"><item>사용 안 함</item><item>남은 양 10% 이하</item><item>남은 양 20% 이하</item><item>남은 양 30% 이하</item></string-array>
+    <string-array name="boot_entries"><item>BIOS가 있으면 표시</item><item>항상 건너뛰기</item></string-array>
+    <string-array name="mbc_entries"><item>자동(헤더대로)</item><item>ROM만</item><item>MBC1</item><item>MBC2</item><item>MBC3</item><item>MBC3+시계</item><item>MBC5</item><item>MBC5+진동</item><item>MBC6</item><item>MBC7(기울기)</item><item>MMM01</item><item>HuC1(적외선)</item><item>HuC3(시계)</item><item>포켓 카메라</item><item>TAMA5(다마고치)</item><item>비공식: Wisdom Tree</item><item>비공식: PKJD</item><item>비공식: NT(신)</item><item>비공식: BBD</item><item>비공식: Hitek</item><item>비공식: Sachen MMC1</item><item>비공식: Sachen MMC2</item><item>비공식: NT(구 1) ※개발판만</item><item>비공식: NT(구 2) ※개발판만</item><item>비공식: Li Cheng ※개발판만</item><item>비공식: GGB-81 ※개발판만</item><item>비공식: Sintax ※개발판만</item><item>M161 ※개발판만</item></string-array>
+    <string-array name="flashid_entries"><item>자동(64KB는 파나소닉, 128KB는 산요)</item><item>파나소닉(64KB)</item><item>산요(128KB)</item><item>매크로닉스(64KB)</item><item>매크로닉스(128KB)</item><item>아트멜(64KB)</item><item>SST(64KB)</item></string-array>
+    <string-array name="rompad_entries"><item>그대로(mGBA 기본 동작)</item><item>나머지를 0xFF로 채우기</item><item>나머지를 0x00으로 채우기</item></string-array>
+    <string-array name="g_rompad_entries"><item>공통 설정 따르기</item><item>그대로</item><item>나머지를 0xFF로 채우기</item><item>나머지를 0x00으로 채우기</item></string-array>
+    <string-array name="tiltgain_entries"><item>공통(100%)</item><item>50%</item><item>75%</item><item>125%</item><item>150%</item><item>200%</item></string-array>
+
+    <string-array name="core_entries"><item>공통(안정판)</item><item>안정판(mGBA 0.10)</item><item>개발판(mGBA 최신)</item></string-array>
+    <string-array name="overclock_entries"><item>안 함(실기와 같음)</item><item>1.25배</item><item>1.5배</item><item>2배</item><item>3배</item><item>4배</item></string-array>
+    <string-array name="orientation_entries"><item>자동 회전(기기의 회전 잠금과 관계없이 회전)</item><item>기기 설정 따르기</item><item>가로(좌우는 자동)</item><item>세로(상하는 자동)</item></string-array>
+    <string-array name="g_orientation_entries"><item>공통 설정 따르기</item><item>자동 회전(기기의 회전 잠금과 관계없이 회전)</item><item>기기 설정 따르기</item><item>가로(좌우는 자동)</item><item>세로(상하는 자동)</item></string-array>
+    <string-array name="menu_confirm_entries"><item>자동(일본어면 일본식)</item><item>일본식(◯로 확인·✕로 취소)</item><item>해외식(✕로 확인·◯로 취소)</item></string-array>
+    <string-array name="eq_entries"><item>플랫(변경 안 함)</item><item>저음 강화</item><item>깔끔하게(고음 강화)</item><item>목소리·멜로디를 앞으로</item><item>이어폰용</item><item>기기 스피커용</item><item>사용자 지정(아래 3개로 결정)</item></string-array>
+    <string-array name="eqdb_entries"><item>-12dB</item><item>-9dB</item><item>-6dB</item><item>-3dB</item><item>0dB</item><item>+3dB</item><item>+6dB</item><item>+9dB</item><item>+12dB</item></string-array>
+    <string-array name="reverb_entries"><item>없음</item><item>조금</item><item>보통</item><item>많이</item></string-array>
+    <string-array name="language_entries"><item>@string/lang_system</item><item>日本語</item><item>English</item><item>简体中文</item><item>繁體中文</item><item>한국어</item></string-array>
+</resources>
