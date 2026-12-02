@@ -99,5 +99,8 @@ find_package(games-frame-pacing CONFIG)
 if(games-frame-pacing_FOUND)
 	target_compile_definitions(mgbadroid PRIVATE USE_SWAPPY)
 	target_link_libraries(mgbadroid games-frame-pacing::swappy_static)
+	# Swappy は C++ で書かれているので、C++ の標準ライブラリ（共有）と一緒につなぐ
+	enable_language(CXX)
+	set_target_properties(mgbadroid PROPERTIES LINKER_LANGUAGE CXX)
 	message(STATUS "Swappy を使います")
 endif()

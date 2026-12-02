@@ -41,16 +41,18 @@ class BtLatency(private val context: Context) {
     fun start(log: (String) -> Unit) {
         if (!hasPermission()) return
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return
-        val padNames = InputDevice.getDeviceIds().mapNotNull { InputDevice.getDevice(it) }
-            .filter { !it.isVirtual && (it.sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD }
-            .map { it.name }
+        val padNames = ArrayList<String>()
+        for (id in InputDevice.getDeviceIds()) {
+            val dev: InputDevice = InputDevice.getDevice(id) ?: continue
+            if (!dev.isVirtual && (dev.sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD) padNames += dev.name
+        }
         if (padNames.isEmpty()) return
         val devices = runCatching { adapter.bondedDevices }.getOrNull() ?: return
         for (d in devices) {
             val type = runCatching { d.type }.getOrDefault(BluetoothDevice.DEVICE_TYPE_UNKNOWN)
             if (type != BluetoothDevice.DEVICE_TYPE_LE && type != BluetoothDevice.DEVICE_TYPE_DUAL) continue
             val name = runCatching { d.name }.getOrNull() ?: continue
-            if (padNames.none { it.contains(name, ignoreCase = true) || name.contains(it, ignoreCase = true) }) continue
+            if (padNames.none { p: String -> p.contains(name, ignoreCase = true) || name.contains(p, ignoreCase = true) }) continue
             val g = runCatching {
                 d.connectGatt(context, false, object : BluetoothGattCallback() {
                     override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {

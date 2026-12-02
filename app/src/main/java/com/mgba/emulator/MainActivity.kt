@@ -115,7 +115,7 @@ class MainActivity : AppCompatActivity() {
             queryHint = getString(R.string.search_hint)
             setOnQueryTextListener(object : androidx.appcompat.widget.SearchView.OnQueryTextListener {
                 override fun onQueryTextSubmit(q: String) = true
-                override fun onQueryTextChange(q: String): Boolean { query = q; refresh(); return true }
+                override fun onQueryTextChange(q: String): Boolean { this@MainActivity.query = q; refresh(); return true }
             })
         }
         menu.findItem(R.id.action_only_fav)?.isChecked = lib.getBoolean("onlyFavorites", false)
