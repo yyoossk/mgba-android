@@ -427,6 +427,13 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     /** 遊んでいる途中でも変えられる設定を反映する */
     private fun applySettings() {
+        // 画面の向き：既定は自動回転（端末の回転ロックがかかっていても、本体の向きに合わせて回す）
+        requestedOrientation = when (config.str("orientation", "sensor")) {
+            "user" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+            "landscape" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            "portrait" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+        }
         NativeLib.setAudioEnabled(config.bool("audio", true))
         NativeLib.setFilterMode(config.int("filter", 1))
         NativeLib.setColorCorrection(config.bool("colorCorrection", false))

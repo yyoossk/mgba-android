@@ -34,6 +34,7 @@
     </PreferenceCategory>
 
     <PreferenceCategory app:title="画面・音・速さ（このゲームだけ変える）">
+        <ListPreference app:key="orientation" app:title="画面の向き" app:entries="@array/g_orientation_entries" app:entryValues="@array/g_orientation_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="filter" app:title="画質" app:entries="@array/g_filter_entries" app:entryValues="@array/g_filter_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="colorCorrection" app:title="液晶の色を再現する" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="frameBlend" app:title="前のフレームと混ぜる" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
