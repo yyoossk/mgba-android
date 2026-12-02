@@ -1,0 +1,11 @@
+# 使い方：このフォルダで  docker compose up -d
+services:
+  relay:
+    build:
+      context: ..
+      dockerfile: relay/Dockerfile
+    image: mgba-relay
+    restart: unless-stopped
+    ports:
+      - "7777:7777/tcp"
+      - "7777:7777/udp"

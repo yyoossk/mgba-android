@@ -13,6 +13,7 @@ import android.view.MotionEvent
 import android.view.View
 import kotlin.math.atan2
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.min
 
 /**
@@ -43,6 +44,11 @@ class GamepadView @JvmOverloads constructor(
     var onSwap: (() -> Unit)? = null
     /** メニューボタン */
     var onMenu: (() -> Unit)? = null
+    /** 隠す・出すアイコンを押したとき */
+    var onHideToggle: (() -> Unit)? = null
+    /** ボタンを隠している（隠す・出すアイコンだけを表示する） */
+    var collapsed = false
+        set(value) { if (field != value) { field = value; releaseAll(); invalidate() } }
 
     var isGba = true
         set(value) { field = value; requestLayout(); invalidate() }
@@ -71,6 +77,7 @@ class GamepadView @JvmOverloads constructor(
     private val btnTurboA = Button(KEY_TURBO_A, "連A", true)
     private val btnTurboB = Button(KEY_TURBO_B, "連B", true)
     private val btnSwap = Button(KEY_SWAP, "1P⇄2P", false)
+    private val btnHide = Button(KEY_HIDE, "", true)
     private val dpad = RectF()
 
     private val buttons: List<Button> get() {
@@ -79,6 +86,7 @@ class GamepadView @JvmOverloads constructor(
         if (showRewind) list += btnRewind
         if (showTurbo) list += listOf(btnTurboA, btnTurboB)
         if (showSwap) list += btnSwap
+        list += btnHide
         return list
     }
 
@@ -123,6 +131,7 @@ class GamepadView @JvmOverloads constructor(
             place(btnTurboA, w - unit * 1.1f, midY - unit * 1.95f, unit * 0.45f)
             place(btnTurboB, w - unit * 2.6f, midY - unit * 1.05f, unit * 0.45f)
             placeRect(btnSwap, w / 2, shoulderY + unit * 0.8f, unit * 1.6f, unit * 0.6f)
+            place(btnHide, w / 2 - unit * 1.05f, shoulderY, unit * 0.32f)
         } else {
             // 横画面：左右の端に並べる
             val midY = h * 0.62f
@@ -140,6 +149,7 @@ class GamepadView @JvmOverloads constructor(
             place(btnTurboA, w - unit * 0.95f, midY - unit * 1.75f, unit * 0.42f)
             place(btnTurboB, w - unit * 2.3f, midY - unit * 0.9f, unit * 0.42f)
             placeRect(btnSwap, unit * 1.1f, unit * 2.25f, unit * 1.6f, unit * 0.55f)
+            place(btnHide, unit * 2.35f, unit * 1.5f, unit * 0.3f)
         }
     }
 
@@ -157,7 +167,15 @@ class GamepadView @JvmOverloads constructor(
         val pressed = Color.argb(min(255, opacity), 255, 255, 255)
         stroke.color = Color.argb(opacity, 255, 255, 255)
         stroke.strokeWidth = resources.displayMetrics.density * 1.5f
-        text.color = Color.argb(min(255, opacity + 60), 255, 255, 255)
+        // 文字はボタンが薄くても読めるよう、いつも濃く・影つきで描く
+        text.color = Color.argb(max(225, min(255, opacity + 90)), 255, 255, 255)
+        text.setShadowLayer(resources.displayMetrics.density * 2f, 0f, 0f, Color.argb(200, 0, 0, 0))
+
+        if (collapsed) {
+            // 隠しているときは「出す」アイコンだけ
+            drawHideIcon(canvas, base, show = true)
+            return
+        }
 
         // 十字キー
         val cx = dpad.centerX()
@@ -170,8 +188,19 @@ class GamepadView @JvmOverloads constructor(
         drawDpadArm(canvas, RectF(cx + arm, cy - arm, cx + r, cy + arm), NativeLib.KEY_RIGHT, base, pressed)
         fill.color = base
         canvas.drawRect(cx - arm, cy - arm, cx + arm, cy + arm, fill)
+        // 十字キーの向き（▲▼◀▶）
+        val t = arm * 0.55f
+        val mid = (r + arm) / 2
+        drawArrow(canvas, cx, cy - mid, t, 0)
+        drawArrow(canvas, cx, cy + mid, t, 2)
+        drawArrow(canvas, cx - mid, cy, t, 3)
+        drawArrow(canvas, cx + mid, cy, t, 1)
 
         for (b in buttons) {
+            if (b === btnHide) {
+                drawHideIcon(canvas, base, show = false)
+                continue
+            }
             val on = (currentKeys and b.key) != 0
             fill.color = if (on) pressed else base
             if (b.round) {
@@ -182,8 +211,48 @@ class GamepadView @JvmOverloads constructor(
                 canvas.drawRoundRect(b.rect, rr, rr, fill)
                 canvas.drawRoundRect(b.rect, rr, rr, stroke)
             }
-            text.textSize = if (b.label.length > 2) b.rect.height() * 0.42f else b.rect.height() * 0.5f
+            // ボタンの名前（A・B・L・R・START・SELECT）を中に書く。はみ出すときは小さくする
+            text.textSize = if (b.label.length > 2) b.rect.height() * 0.42f else b.rect.height() * 0.55f
+            val maxW = b.rect.width() * 0.86f
+            val tw = text.measureText(b.label)
+            if (tw > maxW) text.textSize *= maxW / tw
             canvas.drawText(b.label, b.rect.centerX(), b.rect.centerY() - (text.descent() + text.ascent()) / 2, text)
+        }
+    }
+
+    private val arrowPath = android.graphics.Path()
+    private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+
+    /** 十字キーの矢印。dir：0 = 上、1 = 右、2 = 下、3 = 左 */
+    private fun drawArrow(canvas: Canvas, x: Float, y: Float, s: Float, dir: Int) {
+        arrowPath.reset()
+        when (dir) {
+            0 -> { arrowPath.moveTo(x, y - s * 0.6f); arrowPath.lineTo(x + s * 0.6f, y + s * 0.4f); arrowPath.lineTo(x - s * 0.6f, y + s * 0.4f) }
+            2 -> { arrowPath.moveTo(x, y + s * 0.6f); arrowPath.lineTo(x + s * 0.6f, y - s * 0.4f); arrowPath.lineTo(x - s * 0.6f, y - s * 0.4f) }
+            3 -> { arrowPath.moveTo(x - s * 0.6f, y); arrowPath.lineTo(x + s * 0.4f, y - s * 0.6f); arrowPath.lineTo(x + s * 0.4f, y + s * 0.6f) }
+            else -> { arrowPath.moveTo(x + s * 0.6f, y); arrowPath.lineTo(x - s * 0.4f, y - s * 0.6f); arrowPath.lineTo(x - s * 0.4f, y + s * 0.6f) }
+        }
+        arrowPath.close()
+        fill.color = text.color
+        canvas.drawPath(arrowPath, fill)
+    }
+
+    /** 隠す・出すアイコン（目の形。隠すときは斜線つき） */
+    private fun drawHideIcon(canvas: Canvas, base: Int, show: Boolean) {
+        val b = btnHide.rect
+        fill.color = base
+        canvas.drawOval(b, fill)
+        canvas.drawOval(b, stroke)
+        val cx = b.centerX()
+        val cy = b.centerY()
+        val rw = b.width() * 0.32f
+        val rh = b.height() * 0.2f
+        val icon = iconPaint.apply { color = text.color; strokeWidth = resources.displayMetrics.density * 1.8f }
+        canvas.drawOval(cx - rw, cy - rh, cx + rw, cy + rh, icon)
+        fill.color = text.color
+        canvas.drawCircle(cx, cy, rh * 0.6f, fill)
+        if (!show) {
+            canvas.drawLine(cx - rw, cy + rw * 0.8f, cx + rw, cy - rw * 0.8f, icon)
         }
     }
 
@@ -203,6 +272,12 @@ class GamepadView @JvmOverloads constructor(
                 }
                 val i = event.actionIndex
                 val k = keysAt(event.getX(i), event.getY(i))
+                if (k and KEY_HIDE != 0) {
+                    releaseAll()
+                    onHideToggle?.invoke()
+                    return true
+                }
+                if (collapsed) return false // 隠しているときは、アイコン以外のタッチは下に通す
                 if (k and KEY_MENU != 0) {
                     onMenu?.invoke()
                     return true
@@ -218,7 +293,7 @@ class GamepadView @JvmOverloads constructor(
                 for (i in 0 until event.pointerCount) {
                     val id = event.getPointerId(i)
                     if (pointerKeys.containsKey(id)) {
-                        pointerKeys[id] = keysAt(event.getX(i), event.getY(i)) and (KEY_MENU or KEY_SWAP).inv()
+                        pointerKeys[id] = keysAt(event.getX(i), event.getY(i)) and (KEY_MENU or KEY_SWAP or KEY_HIDE).inv()
                     }
                 }
             }
@@ -251,6 +326,13 @@ class GamepadView @JvmOverloads constructor(
     }
 
     private fun keysAt(x: Float, y: Float): Int {
+        // 隠す・出すアイコン（隠しているときはこれだけ）
+        run {
+            val b = btnHide.rect
+            val pad = b.height() * 0.25f
+            if (x >= b.left - pad && x <= b.right + pad && y >= b.top - pad && y <= b.bottom + pad) return KEY_HIDE
+        }
+        if (collapsed) return 0
         // 十字キー：中心からの角度で 8 方向を決める（少し外側まで反応させる）
         val cx = dpad.centerX()
         val cy = dpad.centerY()
@@ -283,5 +365,6 @@ class GamepadView @JvmOverloads constructor(
         const val KEY_TURBO_B = 1 shl 19
         const val KEY_REWIND = 1 shl 20
         const val KEY_SWAP = 1 shl 21
+        const val KEY_HIDE = 1 shl 22
     }
 }

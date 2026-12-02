@@ -271,6 +271,13 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             pushKeys()
         }
         pad.onMenu = { showMenu() }
+        pad.onHideToggle = {
+            // 手で隠す・出す（コントローラーをつないだり外したりするまで、この選び方を使う）
+            padManual = !pad.collapsed
+            updatePadCollapsed()
+        }
+        getSystemService(android.hardware.input.InputManager::class.java)?.registerInputDeviceListener(padDeviceListener, handler)
+        controllerAttached = hasExternalController()
         pad.onSwap = { swapPlayer() }
 
         // フレームペーシング（Swappy）は起動前に画面を教えておく
@@ -361,7 +368,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         for (ch in 0..5) NativeLib.setAudioChannelEnabled(ch, ch.toString() !in muted)
         rumbleAmp = config.int("rumbleStrength", 255).coerceIn(1, 255)
         pad.hapticHook = if (config.bool("hapticPrimitive", true)) ::clickHaptic else null
-        pad.visibility = if (config.bool("showPad", true)) View.VISIBLE else View.INVISIBLE
+        updatePadCollapsed()
         pad.opacity = config.int("padOpacity", 140)
         pad.showTurbo = config.bool("turboButtons", false)
         pad.showRewind = NativeLib.isRewindEnabled()
@@ -434,6 +441,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
 
     override fun onDestroy() {
         super.onDestroy()
+        getSystemService(android.hardware.input.InputManager::class.java)?.unregisterInputDeviceListener(padDeviceListener)
         if (isFinishing) stopRecording()
         if (loaded && isFinishing) {
             if (!linked && config.bool("autoState", true)) {
@@ -627,22 +635,37 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
     }
 
     private fun updateNetLabel() {
-        val st = NativeLib.getNetStatus()
         val plan = netPlan
         playerLabel.visibility = View.VISIBLE
-        val method = getString(when (plan?.method) {
+        if (plan?.method == NetMethod.ROLLBACK) {
+            val r = NativeLib.getRollbackStats() ?: return
+            playerLabel.text = when (r[0]) {
+                2 -> getString(R.string.rb_playing, r[2] / 1000.0, r[8], r[3], r[5])
+                1 -> if (netMode == 0) getString(R.string.rb_waiting_host, NetUtil.localIp() ?: "?", plan.port) else getString(R.string.rb_waiting_join, plan.host)
+                else -> getString(R.string.net_unsupported)
+            }
+            return
+        }
+        val st = NativeLib.getNetStatus()
+        val detail = NativeLib.getNetDetail()
+        // 今のつなぎ方（自動のときは、決まったほう）
+        val actual = when (detail?.getOrNull(1)) { 1 -> NetMethod.UDP; 2 -> NetMethod.RELAY; 4 -> NetMethod.PUNCH; 0 -> NetMethod.TCP; else -> plan?.method }
+        val method = getString(when (if (plan?.method == NetMethod.WIFI_DIRECT || plan?.method == NetMethod.BLUETOOTH) plan.method else actual) {
             NetMethod.UDP -> R.string.net_short_udp
             NetMethod.RELAY -> R.string.net_short_relay
+            NetMethod.PUNCH -> R.string.net_short_punch
+            NetMethod.AUTO -> R.string.net_short_auto
             NetMethod.WIFI_DIRECT -> R.string.net_short_wifidirect
             NetMethod.BLUETOOTH -> R.string.net_short_bt
             else -> R.string.net_short_tcp
         })
         val port = plan?.port ?: NET_PORT
+        val ping = detail?.getOrNull(0)?.takeIf { it > 0 }?.let { getString(R.string.net_ping, it / 1000.0) } ?: ""
         playerLabel.text = when (st and 0xFF) {
-            2 -> getString(R.string.net_connected2, method, NativeLib.getNetPlayerId() + 1, (st ushr 8) and 0xFF, st ushr 16)
+            2 -> getString(R.string.net_connected2, method, NativeLib.getNetPlayerId() + 1, (st ushr 8) and 0xFF, st ushr 16) + ping
             1 -> when {
-                plan?.method == NetMethod.RELAY -> getString(R.string.net_waiting_relay, method, plan.room)
-                netMode == 0 && (plan?.method == NetMethod.TCP || plan?.method == NetMethod.UDP || plan == null) ->
+                plan != null && NetMethod.needsRelay(plan.method) -> getString(R.string.net_waiting_relay, method, plan.room)
+                netMode == 0 && (plan == null || NetMethod.needsIp(plan.method)) ->
                     getString(R.string.net_waiting_host, NetUtil.localIp() ?: "?", port)
                 netMode == 0 -> getString(R.string.net_waiting_host2, method)
                 else -> getString(R.string.net_waiting_join, plan?.host?.ifEmpty { method } ?: method)
@@ -817,8 +840,57 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         NativeLib.setRewinding(on)
     }
 
+    // ---- 画面のボタン：隠す・出す ----
+    /** 手で選んだ表示（null = 自動）。true = 隠す */
+    private var padManual: Boolean? = null
+    /** スマホに付けるコントローラー（Backbone・Kishi など）やゲームパッドがつながっている */
+    private var controllerAttached = false
+
+    private val padDeviceListener = object : android.hardware.input.InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = controllerChanged()
+        override fun onInputDeviceRemoved(deviceId: Int) = controllerChanged()
+        override fun onInputDeviceChanged(deviceId: Int) = controllerChanged()
+    }
+
+    private fun isController(dev: InputDevice?): Boolean {
+        if (dev == null || dev.isVirtual) return false
+        val s = dev.sources
+        val pad = (s and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+            (s and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+        if (!pad) return false
+        // 本体のボタン（音量キーなど）は除く
+        return if (Build.VERSION.SDK_INT >= 29) dev.isExternal else true
+    }
+
+    private fun hasExternalController() = InputDevice.getDeviceIds().any { isController(InputDevice.getDevice(it)) }
+
+    private fun controllerChanged() {
+        val now = hasExternalController()
+        if (now == controllerAttached) return
+        controllerAttached = now
+        padManual = null // つないだ・外したら自動に戻す
+        val wasCollapsed = pad.collapsed
+        updatePadCollapsed()
+        if (config.bool("autoHidePad", true) && wasCollapsed != pad.collapsed) {
+            Toast.makeText(this, if (pad.collapsed) R.string.pad_auto_hidden else R.string.pad_auto_shown, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun updatePadCollapsed() {
+        pad.visibility = View.VISIBLE
+        pad.collapsed = padManual ?: (!config.bool("showPad", true) || (config.bool("autoHidePad", true) && controllerAttached))
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (menuOpen) return super.dispatchKeyEvent(event)
+        // つないだことが分からない機器でも、ボタンが押されたらコントローラーがあるとみなす
+        if (!controllerAttached && event.deviceId > 0 && isController(event.device) && event.action == KeyEvent.ACTION_DOWN) {
+            controllerAttached = true
+            if (padManual == null && config.bool("autoHidePad", true) && !pad.collapsed) {
+                updatePadCollapsed()
+                Toast.makeText(this, R.string.pad_auto_hidden, Toast.LENGTH_SHORT).show()
+            }
+        }
         val action = keyTable[event.keyCode] ?: return super.dispatchKeyEvent(event)
         val down = event.action == KeyEvent.ACTION_DOWN
         // ゲームパッドごとに 1P〜4P（スーパーゲームボーイ）

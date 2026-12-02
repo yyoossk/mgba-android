@@ -91,6 +91,10 @@ object NativeLib {
     @JvmStatic external fun getNetStatus(): Int
     /** 通信プレイで自分が何人目か（0 = 1P） */
     @JvmStatic external fun getNetPlayerId(): Int
+    /** 通信の詳しい様子 [往復(µs), 今のつなぎ方, 選んだつなぎ方, 先回り成功, 待った, 食い違い] */
+    @JvmStatic external fun getNetDetail(): IntArray?
+    /** ロールバック通信 [状態, フレーム, 往復(µs), 巻き戻し回数, やり直したフレーム, 最大, 待った, ずれ, 遅れ] */
+    @JvmStatic external fun getRollbackStats(): IntArray?
 
     // 通信ケーブル（2P）
     @JvmStatic external fun isLinked(): Boolean

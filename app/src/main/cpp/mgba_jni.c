@@ -1215,12 +1215,18 @@ static bool linkActive = false;
 static void linkRunFrame(void);
 static bool netActive = false;
 static void netRunFrame(void);
+static bool rbActive;
+static bool rbRunFrame(unsigned localKeys);
 
 static void runOneFrame(bool keepAudio) {
 	unsigned k = inputHookKeys(atomic_load(&keys));
-	core->setKeys(core, k);
+	if (!rbActive) {
+		core->setKeys(core, k); /* ロールバック通信では、2 人のボタンを合わせてから入れる */
+	}
 	applyFreezes();
-	if (linkActive) {
+	if (rbActive) {
+		rbRunFrame(k); /* ロールバック通信：相手を待つあいだは動かさない */
+	} else if (linkActive) {
 		linkRunFrame();
 	} else if (netActive) {
 		netRunFrame();
@@ -1256,7 +1262,7 @@ static size_t runAheadSize = 0;
 
 static void runFrameWithRunAhead(bool keepAudio) {
 	runOneFrame(keepAudio);
-	if (runAhead <= 0) {
+	if (runAhead <= 0 || rbActive) {
 		return;
 	}
 	size_t size = core->stateSize(core);
@@ -1412,7 +1418,7 @@ static void* emuMain(void* arg) {
 			}
 		} else {
 			runFrameWithRunAhead(atomic_load(&audioOn));
-			probeStepFrame();
+			if (!rbActive) probeStepFrame();
 			aheadUpdate();
 			drcUpdate();
 			audioAutoTuneUpdate();
@@ -2079,6 +2085,7 @@ static void linkStop(void) {}
 #include <arpa/inet.h>
 #include <sys/socket.h>
 #include "net.c"
+#include "rollback.c"
 
 /* ---------- 内部ヘルパー ---------- */
 static void stopThread(void) {
@@ -2107,6 +2114,7 @@ static void unloadCore(void) {
 	stopThread();
 	linkStop();
 	netStop();
+	rbStop();
 	if (core) {
 		extrasUnload();
 		perfUnload();
@@ -2322,11 +2330,19 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	const char* linkRoms[3] = { NULL, NULL, NULL };
 	const char* linkSaves[3] = { NULL, NULL, NULL };
 	int netMode = -1; /* -1 = 使わない、0 = 部屋を作る、1 = 入る */
+	int rbMode = -1;  /* ロールバック通信：-1 = 使わない、0 = 部屋を作る、1 = 入る */
+	const char* rbHostCfg = NULL;
+	int rbPortCfg = 0;
+	rbDelay = 1;
+	rbMaxRollback = 10;
+	rbHostMask = 0x3FF;
+	rbGuestMask = 0x3FF;
 	const char* netHost = NULL;
 	int netPortCfg = 0;
 	netTransport = 0;
 	netRoom = 0;
 	netSpeculate = true;
+	netMultiSpeculate = false;
 	int battlechipId = 0;
 	int battlechipFlavor = GBA_FLAVOR_BATTLECHIP_GATE;
 	for (int i = 0; i < keyCount; ++i) {
@@ -2383,6 +2399,22 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			netRoom = (uint32_t) strtoul(v, NULL, 10);
 		} else if (!strcmp(k, "netSpeculate")) {
 			netSpeculate = atoi(v) != 0;
+		} else if (!strcmp(k, "netMultiSpec")) {
+			netMultiSpeculate = atoi(v) != 0;
+		} else if (!strcmp(k, "rbMode")) {
+			rbMode = atoi(v);
+		} else if (!strcmp(k, "rbHost")) {
+			rbHostCfg = v;
+		} else if (!strcmp(k, "rbPort")) {
+			rbPortCfg = atoi(v);
+		} else if (!strcmp(k, "rbDelay")) {
+			rbDelay = atoi(v);
+		} else if (!strcmp(k, "rbMaxRollback")) {
+			rbMaxRollback = atoi(v);
+		} else if (!strcmp(k, "rbHostMask")) {
+			rbHostMask = (uint16_t) strtoul(v, NULL, 0);
+		} else if (!strcmp(k, "rbGuestMask")) {
+			rbGuestMask = (uint16_t) strtoul(v, NULL, 0);
 		} else if (!strcmp(k, "netHost")) {
 			netHost = v;
 		} else if (!strcmp(k, "netPort")) {
@@ -2484,6 +2516,11 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 		rewindEnabled = false;
 		runAhead = 0;
 		netStart(netMode, netHost, netPortCfg);
+	} else if (rbMode >= 0) {
+		/* ロールバック通信：巻き戻し・ランアヘッドは使えない（2 台の計算がずれるため） */
+		rewindEnabled = false;
+		runAhead = 0;
+		rbStart(rbMode, rbHostCfg, rbPortCfg);
 	} else if (link2Rom && link2Rom[0]) {
 		/* 通信ケーブル：巻き戻し・ランアヘッドは使えない（相手とずれるため） */
 		rewindEnabled = false;
@@ -2504,7 +2541,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	if (!linkActive && !netActive) {
 		extraAfterLoad(romPath, patches, patchCount);
 		extrasAfterLoad();
-		latchAttach();
+		if (!rbActive) latchAttach(); /* ボタンをフレームの途中で差し替えると相手とずれる */
 	}
 	if (rewindEnabled) {
 		mCoreRewindContextInit(&rewindCtx, (size_t) REWIND_CAPACITY, false); /* mGBA は前の状態との差分だけを覚える */
@@ -2585,6 +2622,9 @@ JNIEXPORT void JNICALL JNI_FN(setFastForward)(JNIEnv* env, jclass clazz, jint sp
 	if (speed > 8) {
 		speed = 8;
 	}
+	if (rbActive) {
+		speed = 0; /* ロールバック通信中は早送りしない（相手とずれるため） */
+	}
 	atomic_store(&fastForward, speed);
 	if (!speed) {
 		ringClear();
@@ -2594,7 +2634,7 @@ JNIEXPORT void JNICALL JNI_FN(setFastForward)(JNIEnv* env, jclass clazz, jint sp
 JNIEXPORT void JNICALL JNI_FN(setRewinding)(JNIEnv* env, jclass clazz, jboolean on) {
 	(void) env;
 	(void) clazz;
-	atomic_store(&rewinding, on ? true : false);
+	atomic_store(&rewinding, on && !rbActive ? true : false);
 	if (!on) {
 		ringClear();
 	}
@@ -2675,7 +2715,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadState)(JNIEnv* env, jclass clazz, jstring 
 	char* path = dupString(env, jPath);
 	bool ok = false;
 	pthread_mutex_lock(&coreLock);
-	if (core && path) {
+	if (core && path && !(rbActive && rbSynced)) { /* ロールバック通信中は読み込まない（相手とずれるため） */
 		struct VFile* vf = VFileOpen(path, O_RDONLY);
 		if (vf) {
 			undoRemember(); /* 読み込む前の状態を覚えておく（取り消し用） */
@@ -2972,6 +3012,48 @@ JNIEXPORT jint JNICALL JNI_FN(getNetStatus)(JNIEnv* env, jclass clazz) {
 	}
 	int peers = netConnectedCount();
 	return (peers > 0 ? 2 : 1) | (peers << 8) | (jint) ((atomic_load(&netExchanges) & 0x7FFF) << 16);
+}
+
+/* 通信の詳しい様子：[往復の時間（マイクロ秒、いちばん遅い相手）, 今のつなぎ方, 選んだつなぎ方,
+ *   GBA マルチの先回り：待たずに済んだ回数, 待った回数, 食い違い] */
+JNIEXPORT jintArray JNICALL JNI_FN(getNetDetail)(JNIEnv* env, jclass clazz) {
+	(void) clazz;
+	jint v[6] = { 0 };
+	if (netActive) {
+		for (int i = 0; i < NET_MAX_PEERS; ++i) {
+			int p = atomic_load(&netPingUs[i]);
+			if (p > v[0]) v[0] = p;
+		}
+		v[1] = netPunch ? NET_T_PUNCH : netTransport;
+		v[2] = netAskedTransport;
+		v[3] = (jint) atomic_load(&netSpecHits);
+		v[4] = (jint) atomic_load(&netSpecWaits);
+		v[5] = (jint) atomic_load(&netSpecMiss);
+	}
+	jintArray arr = (*env)->NewIntArray(env, 6);
+	if (arr) (*env)->SetIntArrayRegion(env, arr, 0, 6, v);
+	return arr;
+}
+
+/* [状態（0 = 使っていない、1 = 相手を待っている、2 = 一緒に遊んでいる）, フレーム, 往復（マイクロ秒）,
+ *  巻き戻した回数, やり直したフレームの合計, いちばん長い巻き戻し, 待った回数, ずれた回数, 入力の遅れ] */
+JNIEXPORT jintArray JNICALL JNI_FN(getRollbackStats)(JNIEnv* env, jclass clazz) {
+	(void) clazz;
+	jint v[9] = { 0 };
+	if (rbActive) {
+		v[0] = rbSynced ? 2 : 1;
+		v[1] = (jint) rbFrame;
+		v[2] = atomic_load(&rbPingUs);
+		v[3] = (jint) atomic_load(&rbRollbacks);
+		v[4] = (jint) atomic_load(&rbRolledFrames);
+		v[5] = (jint) atomic_load(&rbMaxRolled);
+		v[6] = (jint) atomic_load(&rbStalls);
+		v[7] = (jint) atomic_load(&rbDesyncs);
+		v[8] = rbDelay;
+	}
+	jintArray arr = (*env)->NewIntArray(env, 9);
+	if (arr) (*env)->SetIntArrayRegion(env, arr, 0, 9, v);
+	return arr;
 }
 
 JNIEXPORT jint JNICALL JNI_FN(getNetPlayerId)(JNIEnv* env, jclass clazz) {

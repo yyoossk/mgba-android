@@ -24,7 +24,8 @@
     </PreferenceCategory>
 
     <PreferenceCategory app:title="操作">
-        <SwitchPreferenceCompat app:key="showPad" app:title="タッチパッドを表示する" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="showPad" app:title="タッチパッドを表示する" app:summary="オフにしても、目のアイコンでいつでも出せます" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="autoHidePad" app:title="コントローラーをつないだらボタンを隠す" app:summary="スマホに付けるコントローラー（Backbone・Kishi など）や Bluetooth のゲームパッドを見つけたら、画面のボタンを自動で隠します。外すとまた出します" app:defaultValue="true" />
         <ListPreference app:key="padOpacity" app:title="タッチパッドの濃さ" app:entries="@array/opacity_entries" app:entryValues="@array/opacity_values" app:defaultValue="140" app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat app:key="turboButtons" app:title="連射ボタンを表示する" app:defaultValue="false" />
         <ListPreference app:key="turboRate" app:title="連射の速さ" app:entries="@array/turbo_entries" app:entryValues="@array/turbo_values" app:defaultValue="4" app:useSimpleSummaryProvider="true" />

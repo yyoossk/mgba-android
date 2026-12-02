@@ -50,7 +50,19 @@ enum {
 	NM_MULTI_FINAL_B = 'G', /* GBA マルチ：全員の値（2・3 番） */
 	NM_NORMAL_XFER = 'O',
 	NM_NORMAL_REPLY = 'P',
+	NM_MULTI_ANNOUNCE = 'A', /* GBA マルチ（先回り）：入る側 → ホスト：次に送る値 */
+	NM_PING = 'Q',       /* 往復の時間を測る（値 = 送った時刻） */
+	NM_PONG = 'W',
+	NM_ENDPOINT = 'E',   /* 中継サーバー（UDP）→ 相手の住所（値 = IPv4、通し番号 = ポート） */
+	NM_PUNCH = 'Z',      /* 穴あけ：相手のルーターを通れるようにする空の送信 */
 };
+
+/* つなぎ方 */
+#define NET_T_TCP 0
+#define NET_T_UDP 1
+#define NET_T_RELAY 2
+#define NET_T_AUTO 3   /* 自動：入る側が UDP を試して、だめなら TCP */
+#define NET_T_PUNCH 4  /* 穴あけ：中継サーバーで住所を交換して、あとは直接 UDP */
 
 struct NetMsg {
 	uint8_t type, seq, from, to;
@@ -86,6 +98,16 @@ static int netRole = 0;          /* 0 = 部屋を作る、1 = 入る */
 static int netTransport = 0;     /* 0 = TCP、1 = UDP、2 = 中継 */
 static uint32_t netRoom = 0;     /* 中継サーバーの部屋番号 */
 static bool netSpeculate = true; /* GB の先回り */
+static bool netMultiSpeculate = false; /* GBA マルチの先回り（実験的） */
+static bool netPunch = false;    /* 穴あけで直接つないでいる（netTransport は UDP として動く） */
+static int netAskedTransport = 0;  /* 選ばれたつなぎ方（自動・穴あけを含む） */
+static struct sockaddr_in netRelayAddr; /* 穴あけ：中継サーバー（UDP） */
+static bool netRelayAddrOk = false;
+static bool netEndpointKnown = false; /* 穴あけ（入る側）：ホストの住所が分かった */
+static struct sockaddr_in netPunchTargets[NET_MAX_PEERS]; /* 穴あけ（ホスト）：まだ入ってきていない相手 */
+static bool netPunchTargetUsed[NET_MAX_PEERS];
+static atomic_int netPingUs[NET_MAX_PEERS]; /* 往復の時間（マイクロ秒、なめらかにした値）。0 = まだ */
+static int netAutoProbeUs = -1;      /* 自動：UDP で測った往復の時間（-1 = だめだった） */
 static char netAddr[128];
 static int netPort = NET_PORT_DEFAULT;
 static atomic_int netMyId = 0;
@@ -99,6 +121,7 @@ struct NetPeer {
 static struct NetPeer netPeers[NET_MAX_PEERS];
 static int netMainFd = -1;   /* 入る側の TCP・中継・UDP のソケット */
 static int netListenFd = -1; /* ホストの TCP 待ち受け */
+static bool netMainDgram = false; /* netMainFd が UDP */
 static pthread_mutex_t netSendLock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t netLock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_t netThread;
@@ -211,6 +234,7 @@ static void netCloseAll(void) {
 		close(netMainFd);
 		netMainFd = -1;
 	}
+	netMainDgram = false;
 	if (netListenFd >= 0) {
 		close(netListenFd);
 		netListenFd = -1;
@@ -228,6 +252,7 @@ static void netPeerLeft(int id) {
 		}
 		netPeers[id].used = false;
 		netPeers[id].fd = -1;
+		atomic_store(&netPingUs[id], 0);
 		LOGI("通信相手（%dP）が抜けました", id + 1);
 	}
 	pthread_mutex_unlock(&netLock);
@@ -253,8 +278,69 @@ static void netSetNoDelay(int fd) {
 }
 
 /* 届いたメッセージを振り分ける（受け取り用スレッド） */
+static void netPongReceived(int from, uint32_t sentUs) {
+	if (from < 0 || from >= NET_MAX_PEERS) return;
+	uint32_t rtt = (uint32_t) (nowNs() / 1000) - sentUs;
+	if (rtt > 5000000u) return;
+	int old = atomic_load(&netPingUs[from]);
+	atomic_store(&netPingUs[from], old ? (old * 3 + (int) rtt) / 4 : (int) rtt);
+}
+
+static bool netIsControl(uint8_t t) {
+	return t == NM_ACK || t == NM_HELLO || t == NM_PING || t == NM_PONG || t == NM_ENDPOINT || t == NM_PUNCH;
+}
+
+static void netSendTo(const struct sockaddr_in* a, const struct NetMsg* m) {
+	uint8_t b[NET_MSG_SIZE];
+	netEncode(m, b);
+	pthread_mutex_lock(&netSendLock);
+	if (netMainFd >= 0) {
+		sendto(netMainFd, b, sizeof(b), 0, (const struct sockaddr*) a, sizeof(*a));
+	}
+	pthread_mutex_unlock(&netSendLock);
+}
+
 static void netReceived(const struct NetMsg* m, const struct sockaddr_in* fromAddr) {
-	if (netTransport == 1 && m->type != NM_ACK && m->type != NM_HELLO) {
+	/* 往復の時間・穴あけ：ここで片づける */
+	switch (m->type) {
+	case NM_PING: {
+		struct NetMsg w = { .type = NM_PONG, .from = (uint8_t) atomic_load(&netMyId), .to = m->from, .value = m->value };
+		if (fromAddr && netMainFd >= 0 && (netTransport == NET_T_UDP || netTransport == NET_T_AUTO)) {
+			netSendTo(fromAddr, &w);
+		} else {
+			netRawSend(m->from, &w);
+		}
+		return;
+	}
+	case NM_PONG:
+		netPongReceived(netTransport == NET_T_TCP && netRole == 1 ? 0 : m->from, m->value);
+		return;
+	case NM_PUNCH:
+		return;
+	case NM_ENDPOINT:
+		if (netPunch && fromAddr && netRelayAddrOk && fromAddr->sin_addr.s_addr == netRelayAddr.sin_addr.s_addr && fromAddr->sin_port == netRelayAddr.sin_port) {
+			struct sockaddr_in a;
+			memset(&a, 0, sizeof(a));
+			a.sin_family = AF_INET;
+			a.sin_addr.s_addr = htonl(m->value);
+			a.sin_port = htons(m->id);
+			pthread_mutex_lock(&netLock);
+			if (netRole == 1) {
+				if (!netEndpointKnown) LOGI("ホストの住所が分かりました（%s:%u）。直接つなぎます", inet_ntoa(a.sin_addr), m->id);
+				netPeers[0].addr = a;
+				netEndpointKnown = true;
+			} else if (m->from > 0 && m->from < NET_MAX_PEERS) {
+				netPunchTargets[m->from] = a;
+				netPunchTargetUsed[m->from] = true;
+				LOGI("%dP の住所が分かりました（%s:%u）。穴をあけます", m->from + 1, inet_ntoa(a.sin_addr), m->id);
+			}
+			pthread_mutex_unlock(&netLock);
+		}
+		return;
+	default:
+		break;
+	}
+	if (netTransport == 1 && !netIsControl(m->type)) {
 		/* UDP：受け取ったことを返し、同じものは捨てる */
 		struct NetMsg ack = { .type = NM_ACK, .from = (uint8_t) atomic_load(&netMyId), .to = m->from, .id = m->id };
 		netRawSend(m->from, &ack);
@@ -302,6 +388,11 @@ static void netReceived(const struct NetMsg* m, const struct sockaddr_in* fromAd
 			}
 			if (id > 0) {
 				netPeers[id].lastSeen = nowNs();
+				for (int i = 0; i < NET_MAX_PEERS; ++i) {
+					if (netPunchTargetUsed[i] && netPunchTargets[i].sin_addr.s_addr == fromAddr->sin_addr.s_addr && netPunchTargets[i].sin_port == fromAddr->sin_port) {
+						netPunchTargetUsed[i] = false;
+					}
+				}
 			}
 			pthread_mutex_unlock(&netLock);
 			if (id > 0) {
@@ -359,12 +450,93 @@ static bool netReadMsg(int fd, struct NetMsg* m) {
 	return true;
 }
 
+
+/* 自動（入る側）：UDP で往復の時間を測り、届けば UDP、だめなら TCP にする */
+static void netAutoProbe(void) {
+	struct sockaddr_in a;
+	if (!netResolve(netAddr, netPort, &a)) {
+		usleep(1000000);
+		return;
+	}
+	int fd = socket(AF_INET, SOCK_DGRAM, 0);
+	int got = 0;
+	int64_t sum = 0;
+	for (int i = 0; i < 6 && atomic_load(&netRunning); ++i) {
+		struct NetMsg q = { .type = NM_PING, .from = 0xFF, .value = (uint32_t) (nowNs() / 1000) };
+		uint8_t b[NET_MSG_SIZE];
+		netEncode(&q, b);
+		sendto(fd, b, sizeof(b), 0, (struct sockaddr*) &a, sizeof(a));
+		int64_t until = nowNs() + 120000000LL;
+		while (nowNs() < until) {
+			struct pollfd pf = { .fd = fd, .events = POLLIN };
+			if (poll(&pf, 1, 20) <= 0) continue;
+			struct NetMsg w;
+			if (recv(fd, b, sizeof(b), 0) == NET_MSG_SIZE) {
+				netDecode(b, &w);
+				if (w.type == NM_PONG) {
+					++got;
+					sum += (uint32_t) (nowNs() / 1000) - w.value;
+				}
+			}
+		}
+	}
+	close(fd);
+	if (got >= 4) {
+		netAutoProbeUs = (int) (sum / got);
+		netTransport = NET_T_UDP;
+		LOGI("自動：UDP を使います（往復 %.1fms・%d/6 回届いた）", netAutoProbeUs / 1000.0, got);
+	} else {
+		netAutoProbeUs = -1;
+		netTransport = NET_T_TCP;
+		LOGI("自動：UDP が届きにくいので TCP を使います（%d/6 回届いた）", got);
+	}
+}
+
+/* 穴あけ：中継サーバーに自分の住所を知らせる（UDP） */
+static void netPunchRegister(void) {
+	if (!netRelayAddrOk || netMainFd < 0) return;
+	struct NetMsg h = { .type = NM_HELLO, .to = (uint8_t) netRole, .value = netRoom };
+	netSendTo(&netRelayAddr, &h);
+}
+
 static void* netMain(void* arg) {
 	(void) arg;
 	int64_t lastHello = 0;
+	int64_t lastPing = 0;
+	int64_t lastRegister = 0;
+	int64_t lastPunch = 0;
 	while (atomic_load(&netRunning)) {
 		/* ---- つなぐ ---- */
-		if (netTransport == 0 && netRole == 0) {
+		if (netTransport == NET_T_AUTO && netRole == 1) {
+			netAutoProbe();
+			continue;
+		}
+		if (netPunch && !netRelayAddrOk) {
+			netRelayAddrOk = netResolve(netAddr, netPort, &netRelayAddr);
+			if (!netRelayAddrOk) {
+				LOGE("中継サーバー（%s）が見つかりません", netAddr);
+				usleep(1000000);
+				continue;
+			}
+		}
+		if (netTransport == NET_T_AUTO && netRole == 0 && netMainFd < 0) {
+			/* 自動（ホスト）：TCP と UDP の両方で待ち、先に来たほうに決める */
+			int fd = socket(AF_INET, SOCK_DGRAM, 0);
+			struct sockaddr_in a;
+			memset(&a, 0, sizeof(a));
+			a.sin_family = AF_INET;
+			a.sin_addr.s_addr = htonl(INADDR_ANY);
+			a.sin_port = htons((uint16_t) netPort);
+			int one = 1;
+			setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+			if (bind(fd, (struct sockaddr*) &a, sizeof(a)) == 0) {
+				netMainFd = fd;
+				netMainDgram = true;
+			} else {
+				close(fd);
+			}
+		}
+		if ((netTransport == NET_T_TCP || netTransport == NET_T_AUTO) && netRole == 0) {
 			if (netListenFd < 0) {
 				int fd = socket(AF_INET, SOCK_STREAM, 0);
 				int one = 1;
@@ -386,7 +558,10 @@ static void* netMain(void* arg) {
 		} else if (netMainFd < 0) {
 			if (netTransport == 1) {
 				int fd = socket(AF_INET, SOCK_DGRAM, 0);
-				if (netRole == 0) {
+				if (netPunch) {
+					/* 穴あけ：どのポートでもよい（中継サーバーが外から見た住所を教えてくれる） */
+					LOGI("中継サーバー（%s）で相手の住所を探しています（部屋 %u）", netAddr, netRoom);
+				} else if (netRole == 0) {
 					struct sockaddr_in a;
 					memset(&a, 0, sizeof(a));
 					a.sin_family = AF_INET;
@@ -412,6 +587,7 @@ static void* netMain(void* arg) {
 					}
 				}
 				netMainFd = fd;
+				netMainDgram = true;
 			} else {
 				/* TCP で入る・中継サーバーにつなぐ */
 				struct sockaddr_in a;
@@ -443,12 +619,13 @@ static void* netMain(void* arg) {
 		}
 
 		/* UDP で入る側：ID をもらうまであいさつを送る */
-		if (netTransport == 1 && netRole == 1 && netMainFd >= 0 && nowNs() - lastHello > 500000000LL) {
+		if (netTransport == 1 && netRole == 1 && netMainFd >= 0 && nowNs() - lastHello > (netPunch ? 150000000LL : 500000000LL)) {
 			bool assigned;
 			pthread_mutex_lock(&netLock);
 			assigned = netPeers[0].used;
+			bool canHello = !netPunch || netEndpointKnown;
 			pthread_mutex_unlock(&netLock);
-			if (!assigned) {
+			if (!assigned && canHello) {
 				struct NetMsg h = { .type = NM_HELLO };
 				uint8_t b[NET_MSG_SIZE];
 				netEncode(&h, b);
@@ -457,6 +634,40 @@ static void* netMain(void* arg) {
 				pthread_mutex_unlock(&netSendLock);
 			}
 			lastHello = nowNs();
+		}
+
+		/* 穴あけ：中継サーバーへの登録（はじめは早めに、つながってからはルーターの記憶が消えないよう時々） */
+		if (netPunch && netMainFd >= 0) {
+			int64_t now = nowNs();
+			bool waiting = netRole == 1 ? !netEndpointKnown : netConnectedCount() == 0;
+			if (now - lastRegister > (waiting ? 1000000000LL : 10000000000LL)) {
+				netPunchRegister();
+				lastRegister = now;
+			}
+			if (netRole == 0 && now - lastPunch > 100000000LL) {
+				struct sockaddr_in t[NET_MAX_PEERS];
+				int nt = 0;
+				pthread_mutex_lock(&netLock);
+				for (int i = 0; i < NET_MAX_PEERS; ++i) {
+					if (netPunchTargetUsed[i]) t[nt++] = netPunchTargets[i];
+				}
+				pthread_mutex_unlock(&netLock);
+				struct NetMsg z = { .type = NM_PUNCH };
+				for (int i = 0; i < nt; ++i) netSendTo(&t[i], &z);
+				lastPunch = now;
+			}
+		}
+
+		/* 往復の時間を 1 秒ごとに測る */
+		if (nowNs() - lastPing > 1000000000LL && netTransport != NET_T_AUTO) {
+			int me = atomic_load(&netMyId);
+			for (int i = 0; i < NET_MAX_PEERS; ++i) {
+				if (i != me && netPeerConnected(i)) {
+					struct NetMsg q = { .type = NM_PING, .from = (uint8_t) me, .to = (uint8_t) i, .value = (uint32_t) (nowNs() / 1000) };
+					netRawSend(i, &q);
+				}
+			}
+			lastPing = nowNs();
 		}
 
 		/* UDP：届いていないものを送り直す（2 秒であきらめる） */
@@ -521,6 +732,16 @@ static void* netMain(void* arg) {
 				int fd = accept(netListenFd, NULL, NULL);
 				if (fd < 0) continue;
 				netSetNoDelay(fd);
+				if (netTransport == NET_T_AUTO) {
+					/* 自動：TCP で来たので TCP に決める */
+					pthread_mutex_lock(&netSendLock);
+					if (netMainFd >= 0) close(netMainFd);
+					netMainFd = -1;
+					netMainDgram = false;
+					netTransport = NET_T_TCP;
+					pthread_mutex_unlock(&netSendLock);
+					LOGI("自動：相手が TCP で来たので TCP を使います");
+				}
 				int id = -1;
 				pthread_mutex_lock(&netLock);
 				for (int i = 1; i < NET_MAX_PEERS; ++i) {
@@ -540,7 +761,7 @@ static void* netMain(void* arg) {
 				struct NetMsg a = { .type = NM_ASSIGN, .from = 0, .to = (uint8_t) id };
 				netRawSend(id, &a);
 				LOGI("%dP が入りました", id + 1);
-			} else if (netTransport == 1) {
+			} else if (ids[k] == -1 && netMainDgram) {
 				uint8_t b[NET_MSG_SIZE];
 				struct sockaddr_in from;
 				socklen_t fl = sizeof(from);
@@ -548,6 +769,15 @@ static void* netMain(void* arg) {
 				if (r == NET_MSG_SIZE) {
 					struct NetMsg m;
 					netDecode(b, &m);
+					if (netTransport == NET_T_AUTO && m.type == NM_HELLO) {
+						/* 自動：UDP で来たので UDP に決める */
+						pthread_mutex_lock(&netSendLock);
+						if (netListenFd >= 0) close(netListenFd);
+						netListenFd = -1;
+						netTransport = NET_T_UDP;
+						pthread_mutex_unlock(&netSendLock);
+						LOGI("自動：相手が UDP で来たので UDP を使います");
+					}
 					netReceived(&m, &from);
 				}
 			} else {
@@ -600,6 +830,32 @@ static uint8_t netSeq = 0;
 static uint8_t multiFinalSeq = 0;
 static bool multiHaveA = false, multiHaveB = false;
 static uint16_t multiFinal[4];
+/* GBA マルチの先回り */
+static uint16_t netMultiAnn[NET_MAX_PEERS];      /* ホスト：入る側が知らせてきた次の値 */
+static bool netMultiAnnFresh[NET_MAX_PEERS];
+static uint8_t netAnnSeq = 0;
+static int netAnnLast = -1;                        /* 入る側：最後に知らせた値 */
+static bool netAnnAfterFinal = false;              /* 入る側：やりとりが終わってから、まだ知らせていない */
+static atomic_uint netSpecHits = 0, netSpecWaits = 0, netSpecMiss = 0;
+
+/* 入る側：次に送る値を先にホストへ知らせる */
+static void netMultiAnnounce(uint16_t v) {
+	if (!netMultiSpeculate || netRole != 1 || !netPeerConnected(0)) return;
+	netSend(0, NM_MULTI_ANNOUNCE, ++netAnnSeq, v);
+	netAnnLast = v;
+	netAnnAfterFinal = false;
+}
+
+/* 入る側：値が変わっていたら知らせる（開発版は書き込みを直接知れないので、こまめに見る） */
+static void netMultiPoll(bool frameEnd) {
+	if (!netMultiSpeculate || netRole != 1 || core->platform(core) != mPLATFORM_GBA) return;
+	struct GBA* gba = core->board;
+	if (gba->sio.mode != SIO_MULTI) return;
+	uint16_t v = gba->memory.io[REG_SIOMLT_SEND >> 1];
+	if ((int) v != netAnnLast || (frameEnd && netAnnAfterFinal)) {
+		netMultiAnnounce(v);
+	}
+}
 
 static bool netPop(struct NetMsg* m) {
 	pthread_mutex_lock(&netLock);
@@ -636,6 +892,12 @@ static void netHandle(const struct NetMsg* m, bool* gbReceived, uint16_t* gbValu
 			netReply[m->from].ready = true;
 			netReply[m->from].seq = m->seq;
 			netReply[m->from].value = m->value;
+		}
+		break;
+	case NM_MULTI_ANNOUNCE:
+		if (m->from < NET_MAX_PEERS) {
+			netMultiAnn[m->from] = (uint16_t) m->value;
+			netMultiAnnFresh[m->from] = true;
 		}
 		break;
 	case NM_MULTI_XFER:
@@ -815,6 +1077,16 @@ static void netApplyMultiFinal(void) {
 	if (sio->mode != SIO_MULTI) {
 		return;
 	}
+	if (netMultiSpeculate) {
+		/* 先回りの値がホストで使われた：今の値と違っていたら数える（取り消しはできない） */
+		int me = atomic_load(&netMyId);
+		if (me >= 0 && me < 4 && multiFinal[me] != gba->memory.io[REG_SIOMLT_SEND >> 1]) {
+			if (atomic_fetch_add(&netSpecMiss, 1) == 0) {
+				LOGI("GBA マルチの先回り：値が食い違いました（うまく動かないときは先回りを切ってください）");
+			}
+		}
+		netAnnAfterFinal = true;
+	}
 #ifndef MGBA_DEV
 	for (int i = 0; i < 4; ++i) {
 		gba->memory.io[(REG_SIOMULTI0 >> 1) + i] = multiFinal[i];
@@ -838,6 +1110,36 @@ static void netMultiMaster(uint16_t mine) {
 	for (int i = 1; i < 4; ++i) {
 		netGbaRecv[i] = 0xFFFF;
 		netReply[i].ready = false;
+	}
+	if (netMultiSpeculate) {
+		/* 全員が先に値を知らせてくれていれば、待たずに配る */
+		bool all = true;
+		int n = 0;
+		for (int i = 1; i < NET_MAX_PEERS; ++i) {
+			if (netPeerConnected(i)) {
+				++n;
+				if (!netMultiAnnFresh[i]) all = false;
+			}
+		}
+		if (all && n > 0) {
+			for (int i = 1; i < NET_MAX_PEERS; ++i) {
+				if (netPeerConnected(i)) {
+					netGbaRecv[i] = netMultiAnn[i];
+					netMultiAnnFresh[i] = false;
+				}
+			}
+			for (int i = 1; i < NET_MAX_PEERS; ++i) {
+				if (netPeerConnected(i)) {
+					netSend(i, NM_MULTI_FINAL_A, seq, (uint32_t) netGbaRecv[0] | ((uint32_t) netGbaRecv[1] << 16));
+					netSend(i, NM_MULTI_FINAL_B, seq, (uint32_t) netGbaRecv[2] | ((uint32_t) netGbaRecv[3] << 16));
+				}
+			}
+			atomic_fetch_add(&netSpecHits, 1);
+			atomic_fetch_add(&netExchanges, 1);
+			return;
+		}
+		atomic_fetch_add(&netSpecWaits, 1);
+		for (int i = 1; i < NET_MAX_PEERS; ++i) netMultiAnnFresh[i] = false;
 	}
 	for (int i = 1; i < NET_MAX_PEERS; ++i) {
 		if (netPeerConnected(i)) {
@@ -965,6 +1267,10 @@ static bool netGbaUnload(struct GBASIODriver* d) {
 static uint16_t netGbaWriteRegister(struct GBASIODriver* d, uint32_t address, uint16_t value) {
 	struct GBASIO* sio = d->p;
 	struct GBA* gba = sio->p;
+	if (address == REG_SIOMLT_SEND && sio->mode == SIO_MULTI) {
+		netMultiAnnounce(value); /* 先回り：書き込まれた値をすぐ知らせる */
+		return value;
+	}
 	if (address != REG_SIOCNT) {
 		return value;
 	}
@@ -1125,7 +1431,11 @@ static void netRunFrame(void) {
 	while (core->frameCounter(core) == start && atomic_load(&running)) {
 		netService();
 		core->runLoop(core);
+#ifdef MGBA_DEV
+		netMultiPoll(false);
+#endif
 	}
+	netMultiPoll(true);
 }
 
 static bool netStart(int role, const char* addr, int port) {
@@ -1144,6 +1454,23 @@ static bool netStart(int role, const char* addr, int port) {
 	netGbReadyValid = false;
 	netNormalPending = false;
 	atomic_store(&netExchanges, 0);
+	netAskedTransport = netTransport;
+	netPunch = netTransport == NET_T_PUNCH;
+	if (netPunch) {
+		netTransport = NET_T_UDP;
+	}
+	netRelayAddrOk = false;
+	netEndpointKnown = false;
+	netMainDgram = false;
+	netAutoProbeUs = -1;
+	memset(netPunchTargetUsed, 0, sizeof(netPunchTargetUsed));
+	memset(netMultiAnnFresh, 0, sizeof(netMultiAnnFresh));
+	netAnnLast = -1;
+	netAnnAfterFinal = false;
+	atomic_store(&netSpecHits, 0);
+	atomic_store(&netSpecWaits, 0);
+	atomic_store(&netSpecMiss, 0);
+	for (int i = 0; i < NET_MAX_PEERS; ++i) atomic_store(&netPingUs[i], 0);
 	if (core->platform(core) == mPLATFORM_GBA) {
 		netGbaAttach(core->board);
 	} else {

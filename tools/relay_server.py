@@ -6,7 +6,10 @@
 
 アプリの「Wi-Fi で通信 → 中継サーバー」で、このサーバーのアドレスと部屋番号を入れる。
 同じ部屋番号を入れた人どうしがつながる（部屋を作る人 1 人＋入る人 3 人まで）。
-ルーターでこのポート（TCP）を開けておくこと。
+ルーターでこのポート（TCP と UDP）を開けておくこと。
+
+穴あけ（UDP）：アプリの「穴あけ（中継サーバーで相手を探して直接つなぐ）」では、
+このサーバーは UDP で住所（外から見た IP とポート）を交換するだけで、ゲームのデータは通らない。
 
 メッセージは 12 バイト固定:
     [種類][番号][送り主][宛先][値 4 バイト][通し番号 2 バイト][予備 2 バイト]
@@ -99,10 +102,60 @@ async def handle(reader, writer):
         writer.close()
 
 
+class PunchRoom:
+    def __init__(self):
+        self.host = None     # (ip, port)
+        self.joiners = {}    # ID -> (ip, port)
+
+
+punch_rooms = {}
+
+
+def endpoint_msg(frm, to, addr):
+    ip = struct.unpack("!I", __import__("socket").inet_aton(addr[0]))[0]
+    return pack(ord("E"), 0, frm, to, ip, addr[1])
+
+
+class Rendezvous(asyncio.DatagramProtocol):
+    """穴あけ用：同じ部屋の人どうしに、お互いの住所を教える"""
+
+    def connection_made(self, transport):
+        self.t = transport
+
+    def datagram_received(self, data, addr):
+        if len(data) != MSG or data[0] != ord("H"):
+            return
+        role = data[3]
+        room_no = struct.unpack_from("<I", data, 4)[0]
+        room = punch_rooms.setdefault(room_no, PunchRoom())
+        if role == 0:
+            if room.host != addr:
+                print(f"穴あけ：部屋 {room_no} のホスト {addr}")
+            room.host = addr
+            for pid, a in room.joiners.items():
+                self.t.sendto(endpoint_msg(pid, 0, a), room.host)
+                self.t.sendto(endpoint_msg(0, pid, room.host), a)
+        else:
+            pid = next((i for i, a in room.joiners.items() if a == addr), None)
+            if pid is None:
+                free = [i for i in range(1, MAX_PLAYERS) if i not in room.joiners]
+                if not free:
+                    # いっぱい：いちばん古い人を入れ替える（抜けた人の住所が残っていることがあるため）
+                    free = [min(room.joiners)]
+                pid = free[0]
+                room.joiners[pid] = addr
+                print(f"穴あけ：部屋 {room_no} に {pid + 1}P {addr}")
+            if room.host:
+                self.t.sendto(endpoint_msg(pid, 0, addr), room.host)
+                self.t.sendto(endpoint_msg(0, pid, room.host), addr)
+
+
 async def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 7777
     server = await asyncio.start_server(handle, "0.0.0.0", port)
-    print(f"中継サーバーを起動しました（ポート {port}）")
+    loop = asyncio.get_running_loop()
+    await loop.create_datagram_endpoint(Rendezvous, local_addr=("0.0.0.0", port))
+    print(f"中継サーバーを起動しました（ポート {port}、TCP：中継／UDP：穴あけの住所交換）")
     async with server:
         await server.serve_forever()
 

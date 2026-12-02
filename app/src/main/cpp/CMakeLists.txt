@@ -75,7 +75,7 @@ endif()
 message(STATUS "mGBA の定義: ${MGBA_DEFS}")
 target_compile_options(mgbadroid PRIVATE -Wall)
 target_link_options(mgbadroid PRIVATE -flto=thin -O3 -Wl,--gc-sections)
-target_link_libraries(mgbadroid mgba android log aaudio EGL GLESv3 m)
+target_link_libraries(mgbadroid mgba android log aaudio EGL GLESv3 m z) # z：ロールバック通信の CRC
 mgba_add_extras(mgbadroid ${MGBA_DIR})
 
 # Android Frame Pacing（Swappy）。見つかったときだけ使う

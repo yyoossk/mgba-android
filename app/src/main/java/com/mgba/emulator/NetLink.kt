@@ -50,13 +50,23 @@ object NetMethod {
     const val RELAY = 2
     const val WIFI_DIRECT = 3
     const val BLUETOOTH = 4
+    const val AUTO = 5      // 同じ Wi-Fi（自動：UDP が届けば UDP、だめなら TCP）
+    const val PUNCH = 6     // インターネット（穴あけ：中継サーバーで相手を見つけて直接つなぐ）
+    const val ROLLBACK = 7  // 1 本のゲームを 2 人で（ロールバック）
 
-    /** ネイティブに渡す方式（0 = TCP、1 = UDP、2 = 中継） */
+    /** ネイティブに渡す方式（0 = TCP、1 = UDP、2 = 中継、3 = 自動、4 = 穴あけ） */
     fun transport(method: Int) = when (method) {
         UDP -> 1
         RELAY -> 2
+        AUTO -> 3
+        PUNCH -> 4
         else -> 0
     }
+
+    /** IP アドレスを入れて入る方式 */
+    fun needsIp(method: Int) = method == TCP || method == UDP || method == AUTO || method == ROLLBACK
+    /** 中継サーバーのアドレスと部屋番号を使う方式 */
+    fun needsRelay(method: Int) = method == RELAY || method == PUNCH
 }
 
 /** 通信プレイの設定（起動時に EmulatorActivity へ渡す） */
@@ -68,6 +78,9 @@ data class NetPlan(
     val room: Long,         // 中継サーバーの部屋番号
     val speculate: Boolean, // GB の先回り
     val btAddress: String?, // Bluetooth で入るときの相手
+    val multiSpec: Boolean = false, // GBA マルチの先回り（実験的）
+    val rbDelay: Int = 1,           // ロールバック：入力の遅れ（フレーム）
+    val rbShare: Int = 0,           // ロールバック：ボタンの分け方（RB_SHARE_*）
 ) {
     fun putInto(i: Intent) {
         i.putExtra(EmulatorActivity.EXTRA_NET_MODE, role)
@@ -77,6 +90,15 @@ data class NetPlan(
         i.putExtra(EXTRA_ROOM, room)
         i.putExtra(EXTRA_SPEC, speculate)
         i.putExtra(EXTRA_BT, btAddress)
+        i.putExtra(EXTRA_MSPEC, multiSpec)
+        i.putExtra(EXTRA_RB_DELAY, rbDelay)
+        i.putExtra(EXTRA_RB_SHARE, rbShare)
+    }
+
+    /** QR コードに入れる文字（入る側が読み取ると、つなぎ方・アドレスなどがそのまま入る） */
+    fun qrText(myIp: String?): String {
+        val h = if (NetMethod.needsRelay(method)) host else (myIp ?: host)
+        return "mgbanet://join?m=$method&h=${java.net.URLEncoder.encode(h, "UTF-8")}&p=$port&r=$room&d=$rbDelay&s=$rbShare"
     }
 
     /** ネイティブ（loadGame）に渡す設定 */
@@ -87,8 +109,13 @@ data class NetPlan(
             else -> host
         }
         val nativePort = if (method == NetMethod.BLUETOOTH && role == 1) BT_LOCAL_PORT else port
-        return arrayOf("android.netMode", "android.netHost", "android.netPort", "android.netTransport", "android.netRoom", "android.netSpeculate") to
-            arrayOf(role.toString(), nativeHost, nativePort.toString(), NetMethod.transport(method).toString(), room.toString(), if (speculate) "1" else "0")
+        if (method == NetMethod.ROLLBACK) {
+            val (hostMask, guestMask) = rbMasks(rbShare)
+            return arrayOf("android.rbMode", "android.rbHost", "android.rbPort", "android.rbDelay", "android.rbHostMask", "android.rbGuestMask") to
+                arrayOf(role.toString(), host, port.toString(), rbDelay.toString(), hostMask.toString(), guestMask.toString())
+        }
+        return arrayOf("android.netMode", "android.netHost", "android.netPort", "android.netTransport", "android.netRoom", "android.netSpeculate", "android.netMultiSpec") to
+            arrayOf(role.toString(), nativeHost, nativePort.toString(), NetMethod.transport(method).toString(), room.toString(), if (speculate) "1" else "0", if (multiSpec) "1" else "0")
     }
 
     companion object {
@@ -100,6 +127,31 @@ data class NetPlan(
         const val DEFAULT_PORT = 7777
         const val BT_LOCAL_PORT = 17777
         const val WIFI_DIRECT_OWNER = "192.168.49.1"
+        const val EXTRA_MSPEC = "netMultiSpec"
+        const val EXTRA_RB_DELAY = "rbDelay"
+        const val EXTRA_RB_SHARE = "rbShare"
+        const val RB_SHARE_ALL = 0     // 2 人とも全部のボタン（1 つのコントローラーを 2 人で）
+        const val RB_SHARE_SPLIT = 1   // 1P：十字キー・L・R／2P：A・B・START・SELECT
+        const val RB_SHARE_WATCH = 2   // 1P だけが操作、2P は見るだけ
+
+        /** ボタンの分け方 → (1P が受け持つボタン, 2P が受け持つボタン) */
+        fun rbMasks(share: Int): Pair<Int, Int> = when (share) {
+            RB_SHARE_SPLIT -> (NativeLib.KEY_UP or NativeLib.KEY_DOWN or NativeLib.KEY_LEFT or NativeLib.KEY_RIGHT or NativeLib.KEY_L or NativeLib.KEY_R) to
+                (NativeLib.KEY_A or NativeLib.KEY_B or NativeLib.KEY_START or NativeLib.KEY_SELECT)
+            RB_SHARE_WATCH -> 0x3FF to 0
+            else -> 0x3FF to 0x3FF
+        }
+
+        /** QR コードの中身を読む（method, host, port, room, delay, share）。違う形なら null */
+        fun parseQr(text: String): RoomInfo? = runCatching {
+            val u = android.net.Uri.parse(text)
+            if (u.scheme != "mgbanet") return null
+            RoomInfo(
+                u.getQueryParameter("m")!!.toInt(), u.getQueryParameter("h") ?: "",
+                u.getQueryParameter("p")?.toIntOrNull() ?: DEFAULT_PORT, u.getQueryParameter("r")?.toLongOrNull() ?: 0,
+                u.getQueryParameter("d")?.toIntOrNull() ?: 1, u.getQueryParameter("s")?.toIntOrNull() ?: 0,
+            )
+        }.getOrNull()
 
         fun from(i: Intent): NetPlan? {
             val role = i.getIntExtra(EmulatorActivity.EXTRA_NET_MODE, -1)
@@ -109,10 +161,14 @@ data class NetPlan(
                 i.getStringExtra(EmulatorActivity.EXTRA_NET_HOST) ?: "",
                 i.getIntExtra(EXTRA_PORT, DEFAULT_PORT), i.getLongExtra(EXTRA_ROOM, 0),
                 i.getBooleanExtra(EXTRA_SPEC, true), i.getStringExtra(EXTRA_BT),
+                i.getBooleanExtra(EXTRA_MSPEC, false), i.getIntExtra(EXTRA_RB_DELAY, 1), i.getIntExtra(EXTRA_RB_SHARE, 0),
             )
         }
     }
 }
+
+/** QR コードから読んだ部屋の情報 */
+data class RoomInfo(val method: Int, val host: String, val port: Int, val room: Long, val delay: Int, val share: Int)
 
 /** 2 本のつながりの間でデータを流し続ける（どちらかが切れたら両方閉じる） */
 private fun pump(a: InputStream, b: OutputStream, onEnd: () -> Unit) = thread(isDaemon = true, name = "net-pump") {
@@ -319,15 +375,18 @@ object NetDialog {
         fun label(res: Int) = TextView(activity).apply { setText(res); setPadding(0, pad / 2, 0, 0) }
 
         val methods = listOf(
+            NetMethod.AUTO to R.string.net_method_auto,
             NetMethod.TCP to R.string.net_method_tcp,
             NetMethod.UDP to R.string.net_method_udp,
             NetMethod.RELAY to R.string.net_method_relay,
+            NetMethod.PUNCH to R.string.net_method_punch,
             NetMethod.WIFI_DIRECT to R.string.net_method_wifidirect,
             NetMethod.BLUETOOTH to R.string.net_method_bt,
+            NetMethod.ROLLBACK to R.string.net_method_rollback,
         )
         val methodGroup = RadioGroup(activity)
         methods.forEach { (id, res) -> methodGroup.addView(RadioButton(activity).apply { this.id = 1000 + id; setText(res) }) }
-        methodGroup.check(1000 + prefs.getInt("method", NetMethod.TCP))
+        methodGroup.check(1000 + prefs.getInt("method", NetMethod.AUTO))
 
         val roleGroup = RadioGroup(activity).apply { orientation = RadioGroup.HORIZONTAL }
         roleGroup.addView(RadioButton(activity).apply { id = 2000; setText(R.string.net_role_host) })
@@ -354,32 +413,90 @@ object NetDialog {
             setText(R.string.net_speculate)
             isChecked = prefs.getBoolean("speculate", true)
         }
+        val mspec = CheckBox(activity).apply {
+            setText(R.string.net_multi_speculate)
+            isChecked = prefs.getBoolean("multiSpec", false)
+        }
+        // ロールバック：入力の遅れ・ボタンの分け方
+        val delayLabel = label(R.string.rb_delay_label)
+        val delay = android.widget.SeekBar(activity).apply { max = 4; progress = prefs.getInt("rbDelay", 1) }
+        delayLabel.text = activity.getString(R.string.rb_delay_value, delay.progress)
+        delay.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: android.widget.SeekBar, p: Int, fromUser: Boolean) { delayLabel.text = activity.getString(R.string.rb_delay_value, p) }
+            override fun onStartTrackingTouch(sb: android.widget.SeekBar) {}
+            override fun onStopTrackingTouch(sb: android.widget.SeekBar) {}
+        })
+        val shareLabel = label(R.string.rb_share_label)
+        val shareGroup = RadioGroup(activity)
+        listOf(R.string.rb_share_all, R.string.rb_share_split, R.string.rb_share_watch).forEachIndexed { i, res ->
+            shareGroup.addView(RadioButton(activity).apply { id = 3000 + i; setText(res) })
+        }
+        shareGroup.check(3000 + prefs.getInt("rbShare", 0))
         val help = TextView(activity).apply { setPadding(0, pad / 2, 0, 0) }
+        // QR コード：部屋を作る側は出す、入る側は読み取る
+        val qr = android.widget.Button(activity)
 
         root.addView(label(R.string.net_method_label))
         root.addView(methodGroup)
         root.addView(roleGroup)
-        listOf(hostLabel, host, portLabel, port, roomLabel, room, spec, help).forEach { root.addView(it) }
+        listOf(hostLabel, host, portLabel, port, roomLabel, room, spec, mspec, delayLabel, delay, shareLabel, shareGroup, qr, help).forEach { root.addView(it) }
 
         fun method() = methodGroup.checkedRadioButtonId - 1000
         fun role() = roleGroup.checkedRadioButtonId - 2000
+        var lastRelay: Boolean? = null
         fun update() {
             val m = method()
             val r = role()
-            val relay = m == NetMethod.RELAY
-            val ip = (m == NetMethod.TCP || m == NetMethod.UDP) && r == 1
+            val relay = NetMethod.needsRelay(m)
+            val ip = NetMethod.needsIp(m) && r == 1
             hostLabel.setText(if (relay) R.string.net_relay_label else R.string.net_host_label)
-            host.setText(prefs.getString(if (relay) "relayHost" else "lastHost", ""))
+            if (lastRelay != relay) host.setText(prefs.getString(if (relay) "relayHost" else "lastHost", ""))
+            lastRelay = relay
             listOf(hostLabel, host).forEach { it.visibility = if (relay || ip) View.VISIBLE else View.GONE }
-            listOf(portLabel, port).forEach { it.visibility = if (m == NetMethod.TCP || m == NetMethod.UDP || relay) View.VISIBLE else View.GONE }
+            listOf(portLabel, port).forEach { it.visibility = if (NetMethod.needsIp(m) || relay) View.VISIBLE else View.GONE }
             listOf(roomLabel, room).forEach { it.visibility = if (relay) View.VISIBLE else View.GONE }
+            val rb = m == NetMethod.ROLLBACK
+            spec.visibility = if (rb) View.GONE else View.VISIBLE
+            mspec.visibility = if (rb) View.GONE else View.VISIBLE
+            listOf(delayLabel, delay, shareLabel, shareGroup).forEach { it.visibility = if (rb && (it === delayLabel || it === delay || r == 0)) View.VISIBLE else View.GONE }
+            qr.visibility = if (NetMethod.needsIp(m) || relay) View.VISIBLE else View.GONE
+            qr.setText(if (r == 0) R.string.net_qr_show else R.string.net_qr_scan)
             help.setText(when (m) {
+                NetMethod.AUTO -> R.string.net_help_auto
                 NetMethod.TCP -> R.string.net_help_tcp
                 NetMethod.UDP -> R.string.net_help_udp
                 NetMethod.RELAY -> R.string.net_help_relay
+                NetMethod.PUNCH -> R.string.net_help_punch
                 NetMethod.WIFI_DIRECT -> R.string.net_help_wifidirect
+                NetMethod.ROLLBACK -> R.string.net_help_rollback
                 else -> R.string.net_help_bt
             })
+        }
+        fun currentPlan(): NetPlan {
+            val p = port.text.toString().toIntOrNull()?.takeIf { it in 1..65535 } ?: NetPlan.DEFAULT_PORT
+            val rm = room.text.toString().toLongOrNull()?.coerceIn(0, 0xFFFFFFFFL) ?: 0
+            return NetPlan(method(), role(), host.text.toString().trim(), p, rm, spec.isChecked, null,
+                mspec.isChecked, delay.progress, shareGroup.checkedRadioButtonId - 3000)
+        }
+        qr.setOnClickListener {
+            if (role() == 0) {
+                QrCode.show(activity, currentPlan().qrText(NetUtil.localIp()))
+            } else {
+                QrCode.scan(activity) { text ->
+                    val info = NetPlan.parseQr(text)
+                    if (info == null) {
+                        android.widget.Toast.makeText(activity, R.string.net_qr_bad, android.widget.Toast.LENGTH_LONG).show()
+                        return@scan
+                    }
+                    methodGroup.check(1000 + info.method)
+                    update()
+                    host.setText(info.host)
+                    port.setText(info.port.toString())
+                    if (info.room > 0) room.setText(info.room.toString())
+                    delay.progress = info.delay
+                    shareGroup.check(3000 + info.share)
+                }
+            }
         }
         methodGroup.setOnCheckedChangeListener { _, _ -> update() }
         roleGroup.setOnCheckedChangeListener { _, _ -> update() }
@@ -389,26 +506,28 @@ object NetDialog {
             .setTitle(R.string.net_title)
             .setView(android.widget.ScrollView(activity).apply { addView(root) })
             .setPositiveButton(android.R.string.ok) { _, _ ->
-                val m = method()
-                val r = role()
-                val h = host.text.toString().trim()
-                val p = port.text.toString().toIntOrNull()?.takeIf { it in 1..65535 } ?: NetPlan.DEFAULT_PORT
-                val rm = room.text.toString().toLongOrNull()?.coerceIn(0, 0xFFFFFFFFL) ?: 0
+                val base = currentPlan()
+                val m = base.method
+                val r = base.role
+                val h = base.host
+                val rm = base.room
                 prefs.edit().apply {
                     putInt("method", m)
                     putInt("role", r)
-                    putInt("port", p)
+                    putInt("port", base.port)
                     putLong("room", rm)
                     putBoolean("speculate", spec.isChecked)
-                    if (m == NetMethod.RELAY) putString("relayHost", h) else if (h.isNotEmpty()) putString("lastHost", h)
+                    putBoolean("multiSpec", mspec.isChecked)
+                    putInt("rbDelay", base.rbDelay)
+                    putInt("rbShare", base.rbShare)
+                    if (NetMethod.needsRelay(m)) putString("relayHost", h) else if (h.isNotEmpty()) putString("lastHost", h)
                 }.apply()
-                val base = NetPlan(m, r, h, p, rm, spec.isChecked, null)
                 when (m) {
-                    NetMethod.TCP, NetMethod.UDP -> {
+                    NetMethod.TCP, NetMethod.UDP, NetMethod.AUTO, NetMethod.ROLLBACK -> {
                         if (r == 1 && h.isEmpty()) return@setPositiveButton
                         onPlan(base)
                     }
-                    NetMethod.RELAY -> {
+                    NetMethod.RELAY, NetMethod.PUNCH -> {
                         if (h.isEmpty() || rm == 0L) {
                             android.widget.Toast.makeText(activity, R.string.net_relay_missing, android.widget.Toast.LENGTH_LONG).show()
                             return@setPositiveButton
