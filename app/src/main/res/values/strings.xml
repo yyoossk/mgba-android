@@ -230,6 +230,10 @@
     <string name="ra_password_summary">最初の 1 回だけ使います（ログインできたら消して、代わりの合い言葉を保存します）</string>
     <string name="ra_logged_out">ログアウトしました</string>
     <string name="pad_show">画面のボタンを出す</string>
+    <string name="usb_direct_on">USB のゲームパッド「%1$s」を直接読んでいます</string>
+    <string name="bt_latency_on">「%1$s」の通信の間隔を短くしました（入力が早く届きます）</string>
+    <string name="thermal_predict_on">端末が熱くなりそうなので、画面効果などを軽くしました</string>
+    <string name="battery_save_on">電池が残り %1$d%% なので、省電力にしました</string>
     <string name="pad_auto_hidden">コントローラーがつながったので、画面のボタンを隠しました（目のアイコンでまた出せます）</string>
     <string name="pad_auto_shown">コントローラーが外れたので、画面のボタンを出しました</string>
     <string name="net_method_label">つなぎ方</string>

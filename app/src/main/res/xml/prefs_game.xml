@@ -41,7 +41,7 @@
         <ListPreference app:key="rewind" app:title="巻き戻し" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="skipBios" app:title="BIOS の起動画面を飛ばす" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="idleOptimization" app:title="待機処理の省略" app:entries="@array/g_idle_entries" app:entryValues="@array/g_idle_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
-        <ListPreference app:key="allowOpposingDirections" app:title="左右・上下の同時押しを許す" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="socd" app:title="左右・上下を同時に押したとき" app:entries="@array/g_socd_entries" app:entryValues="@array/g_socd_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="screenEffect" app:title="画面効果" app:entries="@array/g_fx_entries" app:entryValues="@array/g_fx_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
         <MultiSelectListPreference app:key="muteChannels" app:title="鳴らさない音" app:entries="@array/channel_entries" app:entryValues="@array/channel_values" app:summary="選んだ音を消す（BGM だけ・効果音だけを聞くときなど）" />
     </PreferenceCategory>

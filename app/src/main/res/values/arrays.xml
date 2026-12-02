@@ -142,4 +142,12 @@
     <string-array name="listimage_values"><item>box</item><item>shot</item></string-array>
     <string-array name="renderer_entries"><item>Vulkan（おすすめ・使えない端末は自動で OpenGL）</item><item>OpenGL ES</item></string-array>
     <string-array name="renderer_values"><item>vulkan</item><item>gl</item></string-array>
+    <string-array name="socd_entries"><item>後から押したほうを優先（おすすめ）</item><item>両方とも離したことにする</item><item>そのまま両方入れる（ゲームによっては誤動作）</item></string-array>
+    <string-array name="socd_values"><item>last</item><item>cancel</item><item>allow</item></string-array>
+    <string-array name="g_socd_entries"><item>共通の設定に従う</item><item>後から押したほうを優先</item><item>両方とも離したことにする</item><item>そのまま両方入れる</item></string-array>
+    <string-array name="g_socd_values"><item></item><item>last</item><item>cancel</item><item>allow</item></string-array>
+    <string-array name="battery_entries"><item>使わない</item><item>残り 10% 以下</item><item>残り 20% 以下</item><item>残り 30% 以下</item></string-array>
+    <string-array name="battery_values"><item>0</item><item>10</item><item>20</item><item>30</item></string-array>
+    <string-array name="boot_entries"><item>BIOS があれば出す</item><item>いつも飛ばす</item></string-array>
+    <string-array name="boot_values"><item>auto</item><item>skip</item></string-array>
 </resources>

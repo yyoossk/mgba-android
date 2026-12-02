@@ -197,6 +197,9 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
     private var cameraAsked = false
     private var useFrontCamera = false
     private val cameraExecutor by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
+    private val btPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startBtLatency()
+    }
     private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startCamera() else Toast.makeText(this, R.string.camera_denied, Toast.LENGTH_LONG).show()
     }
@@ -355,6 +358,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
 
         if (netMode < 0 && !linked) offerRecommendations(romToLoad)
         if (NativeLib.raState() > 0) cheevos = Cheevos(this)
+        startControllers()
         // 外部ディスプレイにゲームの画面だけを映す（1 台で 2 本つないでいるときは使わない）
         if (linkRoms.isEmpty() && config.bool("externalDisplay", true)) {
             externalScreen = ExternalScreen(this, { videoW.toFloat() / videoH.coerceAtLeast(1) }) { s -> onExternalSurface(s) }.also { it.start() }
@@ -403,6 +407,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         pad.haptics = config.bool("vibrate", true)
         turboRate = config.int("turboRate", 4).coerceAtLeast(2)
         deadzone = config.str("deadzone", "0.35").toFloatOrNull() ?: 0.35f
+        socdMode = config.str("socd", if (config.bool("allowOpposingDirections", false)) "allow" else "last")
         keyTable = KeyMap.table(global)
         deviceTables.clear()
         val multi = config.bool("sgbMultiPad", false)
@@ -494,6 +499,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         externalScreen?.stop()
         foldWatcher?.stop()
         cheevos?.close()
+        stopControllers()
         if (isFinishing) stopRecording()
         if (loaded && isFinishing) {
             if (!linked && config.bool("autoState", true)) {
@@ -516,6 +522,62 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideSystemBars()
+        if (hasFocus) capturePointerIfMouse()
+    }
+
+    // ---- マウスを直接受け取る（ポインターキャプチャー） ----
+    private var mouseKeys = 0
+    private var mouseDx = 0f
+    private var mouseDy = 0f
+
+    private fun hasMouse() = InputDevice.getDeviceIds().any { id ->
+        InputDevice.getDevice(id)?.let { !it.isVirtual && it.supportsSource(InputDevice.SOURCE_MOUSE) } == true
+    }
+
+    /** マウスがつながっていれば、画面のカーソルを消して動きとボタンを直接受け取る（左＝A・右＝B・中＝START、動き＝十字キー） */
+    private fun capturePointerIfMouse() {
+        if (!loaded || menuOpen || !config.bool("mouseCapture", true) || !hasMouse()) return
+        val v = window.decorView
+        v.isFocusable = true
+        v.isFocusableInTouchMode = true
+        v.setOnCapturedPointerListener { _, e -> onMouse(e); true }
+        v.requestPointerCapture()
+    }
+
+    /** マウスを止めたら十字キーを離す（定期的に呼ぶ） */
+    private fun mouseDecay() {
+        val dirs = NativeLib.KEY_LEFT or NativeLib.KEY_RIGHT or NativeLib.KEY_UP or NativeLib.KEY_DOWN
+        if (mouseKeys and dirs == 0) return
+        mouseDx *= 0.5f
+        mouseDy *= 0.5f
+        var k = mouseKeys and dirs.inv()
+        if (mouseDx < -4f) k = k or NativeLib.KEY_LEFT
+        if (mouseDx > 4f) k = k or NativeLib.KEY_RIGHT
+        if (mouseDy < -4f) k = k or NativeLib.KEY_UP
+        if (mouseDy > 4f) k = k or NativeLib.KEY_DOWN
+        if (k != mouseKeys) { mouseKeys = k; pushKeys() }
+    }
+
+    private fun onMouse(e: MotionEvent): Boolean {
+        var k = 0
+        if (e.isButtonPressed(MotionEvent.BUTTON_PRIMARY)) k = k or NativeLib.KEY_A
+        if (e.isButtonPressed(MotionEvent.BUTTON_SECONDARY)) k = k or NativeLib.KEY_B
+        if (e.isButtonPressed(MotionEvent.BUTTON_TERTIARY)) k = k or NativeLib.KEY_START
+        if (e.isButtonPressed(MotionEvent.BUTTON_BACK)) k = k or NativeLib.KEY_L
+        if (e.isButtonPressed(MotionEvent.BUTTON_FORWARD)) k = k or NativeLib.KEY_R
+        // 動き：少し動かしたら、その向きを押したことにする（止めると離す）
+        mouseDx = mouseDx * 0.6f + e.getAxisValue(MotionEvent.AXIS_RELATIVE_X)
+        mouseDy = mouseDy * 0.6f + e.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)
+        val t = 4f
+        if (mouseDx < -t) k = k or NativeLib.KEY_LEFT
+        if (mouseDx > t) k = k or NativeLib.KEY_RIGHT
+        if (mouseDy < -t) k = k or NativeLib.KEY_UP
+        if (mouseDy > t) k = k or NativeLib.KEY_DOWN
+        if (k != mouseKeys) {
+            mouseKeys = k
+            pushKeys()
+        }
+        return true
     }
 
     private fun hideSystemBars() {
@@ -599,10 +661,13 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
                 if (tick % 30 == 0) updateVideoSize()
                 if (tick % 30 == 0 && linked && netMode < 0) relayout()
                 if (tick % 30 == 0 && netMode >= 0) updateNetLabel()
+                mouseDecay()
                 cheevos?.pump(menuOpen || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
                 if (tick % 30 == 0 && stats.visibility == View.VISIBLE) updateStats()
                 if (tick % 30 == 15 && config.game.getBoolean("printer", false)) checkPrinter()
                 if (tick % 300 == 100) checkThermal()
+                if (tick % 300 == 150) checkThermalForecast()
+                if (tick % 1800 == 200) checkBattery()
                 if (tick % 10 == 5 && cameraPicture != null) feedCameraPicture()
                 if (tick % 15 == 7 && scriptOverlay.visibility == View.VISIBLE) {
                     val text = NativeLib.getScriptOutput(true).trimEnd()
@@ -943,10 +1008,33 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
 
     // ---------- 入力 ----------
 
+    // ---- 反対向きの同時押し（左右・上下） ----
+    private var socdMode = "last"
+    private var prevDirs = 0
+    private var lastH = 0 // 後から押した左右
+    private var lastV = 0 // 後から押した上下
+
+    /** 左右・上下を両方押しているときの扱い：allow＝そのまま／cancel＝両方とも離す／last＝後から押したほう */
+    private fun resolveOpposing(k: Int): Int {
+        val lr = NativeLib.KEY_LEFT or NativeLib.KEY_RIGHT
+        val ud = NativeLib.KEY_UP or NativeLib.KEY_DOWN
+        val newly = k and prevDirs.inv()
+        prevDirs = k and (lr or ud)
+        if (newly and lr != 0) lastH = newly and lr
+        if (newly and ud != 0) lastV = newly and ud
+        if (socdMode == "allow") return k
+        var out = k
+        if (k and lr == lr) out = if (socdMode == "cancel") out and lr.inv() else (out and lr.inv()) or (lastH.takeIf { it != lr } ?: NativeLib.KEY_RIGHT)
+        if (k and ud == ud) out = if (socdMode == "cancel") out and ud.inv() else (out and ud.inv()) or (lastV.takeIf { it != ud } ?: NativeLib.KEY_UP)
+        return out
+    }
+
     private fun pushKeys() {
         val held = touchTurbo or hwTurbo
         val turbo = if (held != 0 && turboPhase < turboRate / 2) held else 0
-        val k = touchKeys or hwKeys or axisKeys or turbo
+        val base = resolveOpposing(touchKeys or hwKeys or axisKeys or mouseKeys or turbo)
+        lastUiKeys = base
+        val k = base or usbKeys
         if (linked && netMode < 0 && activePlayer > 0) NativeLib.setKeysN(activePlayer, k) else NativeLib.setKeys(k)
     }
 
@@ -982,6 +1070,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
 
     private fun controllerChanged() {
         deviceTables.clear()
+        if (loaded) startBtLatency()
         val now = hasExternalController()
         if (now == controllerAttached) return
         controllerAttached = now
@@ -1425,6 +1514,105 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         if (h <= 0) return
         val where = MediaSaver.savePng(this, "print_" + MediaSaver.stamp(), px, 160, h, 2)
         Toast.makeText(this, if (where != null) getString(R.string.printer_saved, where) else getString(R.string.screenshot_failed), Toast.LENGTH_LONG).show()
+    }
+
+    // ---- USB のゲームパッドを直接読む・Bluetooth の間隔・音の出力先 ----
+    @Volatile private var usbKeys = 0
+    @Volatile private var lastUiKeys = 0
+    private var usbPad: UsbPad? = null
+    private var btLatency: BtLatency? = null
+    private var audioRouteCb: android.media.AudioDeviceCallback? = null
+
+    private fun startControllers() {
+        if (config.bool("usbDirect", false)) {
+            usbPad = UsbPad(this, { k ->
+                // 入力の仕組みを通さず、すぐエミュレーターへ（画面のスレッドを待たない）
+                usbKeys = k
+                if (!(linked && netMode < 0 && activePlayer > 0)) NativeLib.setKeys(lastUiKeys or k)
+            }) { name -> runOnUiThread { Toast.makeText(this, getString(R.string.usb_direct_on, name), Toast.LENGTH_SHORT).show() } }
+                .also { it.start() }
+        }
+        startBtLatency()
+        // 音の出力先が Bluetooth に変わったら、絵を音に合わせる
+        val am = getSystemService(android.media.AudioManager::class.java)
+        audioRouteCb = object : android.media.AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>?) = NativeLib.setAudioBluetooth(AudioRoute.isBluetooth(this@EmulatorActivity))
+            override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>?) = NativeLib.setAudioBluetooth(AudioRoute.isBluetooth(this@EmulatorActivity))
+        }.also { am?.registerAudioDeviceCallback(it, handler) }
+    }
+
+    private fun startBtLatency() {
+        if (!config.bool("btLowLatency", true)) return
+        val bl = btLatency ?: BtLatency(this).also { btLatency = it }
+        if (!bl.hasPermission()) {
+            // 1 回だけ許可を求める（断られたら、もう聞かない）
+            if (Build.VERSION.SDK_INT >= 31 && !global.getBoolean("btLatencyAsked", false) && controllerAttached) {
+                global.edit().putBoolean("btLatencyAsked", true).apply()
+                btPermission.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
+            }
+            return
+        }
+        bl.stop()
+        bl.start { name -> runOnUiThread { Toast.makeText(this, getString(R.string.bt_latency_on, name), Toast.LENGTH_SHORT).show() } }
+    }
+
+    private fun stopControllers() {
+        usbPad?.stop()
+        usbPad = null
+        btLatency?.stop()
+        audioRouteCb?.let { getSystemService(android.media.AudioManager::class.java)?.unregisterAudioDeviceCallback(it) }
+        audioRouteCb = null
+    }
+
+    // ---- 温度・電池 ----
+    private var thermalLevel = 0 // 0 = ふつう、1 = 重い設定を少し下げた、2 = もっと下げた
+    private var batterySaving = false
+
+    /** 温度が上がる前に（30 秒先の予想で）重い設定を下げる。設定「温度が上がる前に軽くする」 */
+    private fun checkThermalForecast() {
+        if (Build.VERSION.SDK_INT < 30 || !config.bool("thermalPredict", true)) return
+        val pm = getSystemService(PowerManager::class.java) ?: return
+        val h = pm.getThermalHeadroom(30)
+        if (h.isNaN()) return
+        val level = when {
+            h > 0.9f -> 2
+            h > 0.8f -> 1
+            h < 0.6f -> 0
+            else -> thermalLevel
+        }
+        if (level == thermalLevel) return
+        thermalLevel = level
+        when (level) {
+            0 -> {
+                NativeLib.setScreenEffect(config.int("screenEffect", 0))
+                NativeLib.setRunAhead(config.int("runAhead", 0))
+                NativeLib.setPowerSave(config.bool("powerSave", false) || batterySaving)
+            }
+            1 -> {
+                NativeLib.setScreenEffect(0) // 画面効果（GPU の負担）を外す
+                NativeLib.setRunAhead(minOf(config.int("runAhead", 0), 1))
+            }
+            else -> {
+                NativeLib.setScreenEffect(0)
+                NativeLib.setRunAhead(0)
+                NativeLib.setPowerSave(true) // 絵を描く回数を減らす
+            }
+        }
+        if (level > 0) Toast.makeText(this, R.string.thermal_predict_on, Toast.LENGTH_SHORT).show()
+    }
+
+    /** 電池が少なくなったら省電力にする（充電中は使わない）。設定「電池が少ないときは省電力」 */
+    private fun checkBattery() {
+        val limit = config.int("batterySaveLevel", 0)
+        if (limit <= 0) return
+        val bm = getSystemService(android.os.BatteryManager::class.java) ?: return
+        val level = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val charging = bm.isCharging
+        val want = !charging && level in 1..limit
+        if (want == batterySaving) return
+        batterySaving = want
+        NativeLib.setPowerSave(want || config.bool("powerSave", false))
+        if (want) Toast.makeText(this, getString(R.string.battery_save_on, level), Toast.LENGTH_SHORT).show()
     }
 
     /** 端末が熱くなってきたらランアヘッドを減らす（Android 11 以降） */

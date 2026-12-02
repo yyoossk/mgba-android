@@ -9,7 +9,7 @@ import android.view.KeyEvent
  *   共通の設定 : SharedPreferences "prefs_v2"（設定画面）
  *   ゲームごと : SharedPreferences "game_<セーブ名>"。値が空なら共通の設定に従う
  */
-class GameConfig(context: Context, val store: RomStore, val romName: String) {
+class GameConfig(private val context: Context, val store: RomStore, val romName: String) {
 
     val global: SharedPreferences = globalPrefs(context)
     val game: SharedPreferences = gamePrefs(context, store, romName)
@@ -41,13 +41,23 @@ class GameConfig(context: Context, val store: RomStore, val romName: String) {
             v += value
         }
         put("useBios", "1")
-        put("skipBios", if (bool("skipBios", true)) "1" else "0")
+        // BIOS の起動画面：ゲームごとの設定があればそれ。なければ「BIOS があれば出す」（BIOS がなければ出しようがない）
+        val skip = when (game.getString("skipBios", null)) {
+            "1" -> true
+            "0" -> false
+            else -> when (str("bootScreen", "auto")) {
+                "skip" -> true
+                else -> false
+            }
+        }
+        put("skipBios", if (skip) "1" else "0")
         for (b in RomStore.Bios.values()) {
             val f = store.biosFile(b)
             if (f.exists() && bool("useBiosFile", true)) put(b.configKey, f.absolutePath)
         }
         put("idleOptimization", str("idleOptimization", "detect"))
-        put("allowOpposingDirections", if (bool("allowOpposingDirections", false)) "1" else "0")
+        // 反対向きの同時押し：mGBA には「両方とも入れる」で渡し、アプリの側で決める（socd）
+        put("allowOpposingDirections", if (str("socd", if (bool("allowOpposingDirections", false)) "allow" else "last") == "cancel") "0" else "1")
         put("gba.audioHle", if (bool("audioHle", false)) "1" else "0")
         if (game.getBoolean("gbPlayer", false)) put("gba.forceGbp", "1")
 
@@ -84,6 +94,15 @@ class GameConfig(context: Context, val store: RomStore, val romName: String) {
         if (bool("frameRateAlways", false)) put("android.frameRateAlways", "1")
         // 画面に出す方式（既定は Vulkan。使えない端末は自動で OpenGL）
         put("android.renderer", str("renderer", "vulkan"))
+        // 音：端末のそのままの周波数で出す（違うと Android の中で変換されて遅れる）。プロ用の低遅延の音に対応していればバッファを最小に
+        val am = context.getSystemService(android.media.AudioManager::class.java)
+        am?.getProperty(android.media.AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull()?.let { put("android.audioRate", it.toString()) }
+        val pro = context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_AUDIO_PRO)
+        put("android.audioBursts", if (pro && bool("audioProMode", true)) "1" else "2")
+        put("android.ffAudio", if (bool("ffAudio", true)) "1" else "0")
+        put("android.avSync", if (bool("avSync", true)) "1" else "0")
+        put("android.audioBluetooth", if (AudioRoute.isBluetooth(context)) "1" else "0")
+        put("android.threadBoost", if (bool("threadBoost", true)) "1" else "0")
         put("android.vsyncTimed", if (bool("vsyncTimed", false)) "1" else "0")
         put("android.vsyncPacing", if (bool("vsyncPacing", true)) "1" else "0")
         put("android.dirtyUpload", if (bool("dirtyUpload", true)) "1" else "0")
@@ -354,4 +373,16 @@ object Overrides {
 
     /** 取り込んだファイルに何本分の設定があるか */
     fun count(text: String) = parse(text).size
+}
+
+
+/** 音の出力先（Bluetooth のイヤホン・スピーカーかどうか） */
+object AudioRoute {
+    fun isBluetooth(context: Context): Boolean {
+        val am = context.getSystemService(android.media.AudioManager::class.java) ?: return false
+        return am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).any {
+            it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                (android.os.Build.VERSION.SDK_INT >= 31 && (it.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET || it.type == android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER))
+        } && !am.isWiredHeadsetOn
+    }
 }

@@ -433,6 +433,18 @@ class GamepadView @JvmOverloads constructor(
                 pointerKeys[event.getPointerId(i)] = k
             }
             MotionEvent.ACTION_MOVE -> {
+                // 前の画面更新からの指の動き（履歴）も順にたどる：素早く通り過ぎたボタンも押したことになる
+                for (hIdx in 0 until event.historySize) {
+                    for (i in 0 until event.pointerCount) {
+                        val id = event.getPointerId(i)
+                        if (!pointerKeys.containsKey(id)) continue
+                        val hx = event.getHistoricalX(i, hIdx)
+                        val hy = event.getHistoricalY(i, hIdx)
+                        pointerKeys[id] = if (id == floatPointer) keysAt(hx, hy, floating = true)
+                            else keysAt(hx, hy) and (KEY_MENU or KEY_SWAP or KEY_HIDE).inv()
+                    }
+                    update()
+                }
                 for (i in 0 until event.pointerCount) {
                     val id = event.getPointerId(i)
                     if (pointerKeys.containsKey(id)) {

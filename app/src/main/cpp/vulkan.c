@@ -502,6 +502,7 @@ static void vkPresent(bool newFrame, bool black) {
 		vkCur ^= 1;
 		/* 絵を GPU から見えるメモリーに直接書く */
 		const color_t* src = (aheadCore && aheadValid && aheadVideo) ? aheadVideo : videoBuffer;
+		src = avDelay(src); /* 音が遅れて届くときは、絵も遅らせる */
 		uint8_t* dst = vkTexMap[vkCur];
 		unsigned y0, y1;
 		if (dirtyRange(vkCur, src, vidW, vidH, &y0, &y1)) { /* 変わった行だけ */

@@ -95,6 +95,8 @@ object NativeLib {
     @JvmStatic external fun getNetDetail(): IntArray?
     /** スローモーション（100 = 通常、50 = 半分、25 = 4 分の 1） */
     @JvmStatic external fun setSlowMotion(percent: Int)
+    /** 音の出力先が Bluetooth か（音の遅れに絵を合わせる） */
+    @JvmStatic external fun setAudioBluetooth(bt: Boolean)
     // ---- RetroAchievements ----
     @JvmStatic external fun raPollRequest(): Array<String>?
     @JvmStatic external fun raResponse(id: Int, status: Int, body: ByteArray?)

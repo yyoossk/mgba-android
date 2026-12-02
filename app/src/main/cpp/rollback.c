@@ -670,8 +670,8 @@ static void rbCheckDesync(void) {
 
 /* 動かさなかったフレームの分、無音を入れる（音に合わせて進むので、こうしないと時間が止まらず足並みがそろわない） */
 static void rbStallFill(void) {
-	static int16_t silence[SAMPLE_RATE / 60 * 2];
-	ringPush(silence, SAMPLE_RATE / 60);
+	static int16_t silence[192000 / 60 * 2];
+	ringPush(silence, (unsigned) (SAMPLE_RATE / 60));
 }
 
 /* 1 フレーム（runOneFrame から呼ばれる）。動かさなかったら false */

@@ -112,7 +112,9 @@ static void coreGetCode(struct mCore* c, char* out) {
 }
 #endif
 
-#define SAMPLE_RATE 48000
+static int outRate = 48000; /* 音の出力の周波数（端末のそのままの周波数に合わせる。違うと Android の中で変換されて遅れる） */
+#define SAMPLE_RATE outRate
+static int audioBursts = 2; /* 出力側のバッファ（バースト何回分か） */
 #define MAX_W 256
 #define MAX_H 224
 #define RING_FRAMES 8192 /* ステレオ 1 組 = 1 フレーム */
@@ -195,6 +197,10 @@ static bool aheadValid;
 static atomic_int ghostLevel;    /* 前のフレームと混ぜる強さ 0〜3 */
 static atomic_int screenEffect;  /* 0 = なし、1 = 液晶の格子、2 = 走査線、3 = 輪郭なめらか、4 = ブラウン管、5 = xBR 風、6 = HQ2x 風 */
 static void audioPostProcess(int16_t* s, unsigned frames);
+static void audioSink(int16_t* s, unsigned frames, bool keep);
+static void audioReportMmap(void* s);
+static const color_t* avDelay(const color_t* src);
+static const color_t* avCurrent(const color_t* src);
 static unsigned inputHookKeys(unsigned k);
 static void inputHookPresented(void);
 static void drcUpdate(void);
@@ -378,8 +384,9 @@ static void audioOpen(void) {
 	/* 出力側の内部バッファはバースト 2 回分まで小さくする */
 	audioBurst = AAudioStream_getFramesPerBurst(audioStream);
 	if (audioBurst > 0) {
-		AAudioStream_setBufferSizeInFrames(audioStream, audioBurst * 2);
+		AAudioStream_setBufferSizeInFrames(audioStream, audioBurst * (audioBursts < 1 ? 1 : audioBursts));
 	}
+	audioReportMmap(audioStream);
 	LOGI("音声出力: %s, %d Hz, バースト %d", exclusive ? "独占" : "共有", AAudioStream_getSampleRate(audioStream), audioBurst);
 	if (!atomic_load(&paused) && atomic_load(&audioOn)) {
 		AAudioStream_requestStart(audioStream);
@@ -1023,6 +1030,7 @@ static void presentFrameEx(bool newFrame) {
 	{
 		/* 2 本目のエミュレーターで先読みしているときは、その絵を見せる */
 		const color_t* src = (aheadCore && aheadValid && aheadVideo) ? aheadVideo : videoBuffer;
+		src = newFrame ? avDelay(src) : avCurrent(src); /* 音が遅れて届くときは、絵も遅らせる */
 		/* 前に入れた絵と違う行の範囲だけ送る */
 		unsigned y0, y1;
 		if (dirtyRange(glCur, src, vidW, vidH, &y0, &y1) && !ahbUpload(glCur, src, vidW, y0, y1)) {
@@ -1186,6 +1194,26 @@ static void perfHintStop(void) {}
 #endif
 
 /* 高性能な CPU コアだけで動かす（最大周波数がいちばん高いグループ） */
+/* エミュレーションのスレッドを、端末が許すかぎり優先させる（リアルタイム → いちばん高い nice → 少し高い） */
+static bool threadBoost = true;
+static void boostThisThread(void) {
+	pid_t tid = (pid_t) syscall(SYS_gettid);
+	if (threadBoost) {
+		struct sched_param sp = { .sched_priority = 2 };
+		if (sched_setscheduler(tid, SCHED_FIFO, &sp) == 0) {
+			LOGI("エミュレーションのスレッドをリアルタイムの優先度で動かします");
+			return;
+		}
+		for (int nice = -19; nice <= -10; ++nice) {
+			if (setpriority(PRIO_PROCESS, (id_t) tid, nice) == 0) {
+				LOGI("エミュレーションのスレッドの優先度：%d", nice);
+				return;
+			}
+		}
+	}
+	setpriority(PRIO_PROCESS, (id_t) tid, -8);
+}
+
 static void pinToBigCores(void) {
 	long maxFreq[32];
 	long best = 0;
@@ -1256,10 +1284,7 @@ static void drainAudio(bool keep) {
 	mAudioResamplerProcess(&resampler);
 	size_t n;
 	while ((n = mAudioBufferRead(&resampled, audioScratch, 0x2000)) > 0) {
-		if (keep) {
-			audioPostProcess(audioScratch, (unsigned) n);
-			ringPush(audioScratch, (unsigned) n);
-		}
+		audioSink(audioScratch, (unsigned) n, keep);
 	}
 }
 #else
@@ -1276,9 +1301,8 @@ static void drainAudio(bool keep) {
 		int n = avail > 0x4000 ? 0x4000 : avail;
 		int got = blip_read_samples(left, audioScratch, n, true);
 		blip_read_samples(right, audioScratch + 1, n, true);
-		if (keep && got > 0) {
-			audioPostProcess(audioScratch, (unsigned) got);
-			ringPush(audioScratch, (unsigned) got);
+		if (got > 0) {
+			audioSink(audioScratch, (unsigned) got, keep);
 		}
 		avail -= n;
 		if (got <= 0) {
@@ -1287,6 +1311,8 @@ static void drainAudio(bool keep) {
 	}
 }
 #endif
+
+#include "audiox.c"
 
 /* メモリの値を固定する（メモリ検索の「固定」） */
 #define MAX_FREEZE 64
@@ -1470,7 +1496,7 @@ static atomic_int statEmuUs = 0;     /* 1 フレームの計算時間（マイ�
 static void* emuMain(void* arg) {
 	(void) arg;
 	/* エミュレーションのスレッドを優先させる（画面のカクつき・音の途切れを減らす）。失敗しても続行 */
-	setpriority(PRIO_PROCESS, (id_t) syscall(SYS_gettid), -8);
+	boostThisThread();
 	if (preferBigCores) {
 		pinToBigCores();
 	}
@@ -1522,11 +1548,18 @@ static void* emuMain(void* arg) {
 			}
 		} else if (ff > 1) {
 			/* 倍速：ff フレーム進めて最後の 1 枚だけ描く */
+			/* 早送りの音：全部のフレームの音を集めて、高さを変えずに縮めて鳴らす */
+			tsCapturing = ffAudio && atomic_load(&audioOn);
 			for (int i = 0; i < ff; ++i) {
 				runOneFrame(false);
 				raFrame();
 			}
+			if (tsCapturing) {
+				tsFlush(ff);
+				tsCapturing = false;
+			}
 		} else {
+			if (tsInLen) tsReset(); /* 早送りが終わった */
 			runFrameWithRunAhead(atomic_load(&audioOn) && atomic_load(&slowPercent) >= 100); /* スロー中は音を止める */
 			raFrame(); /* 実績の判定（本当に進めたフレームだけ） */
 			if (!rbActive) probeStepFrame();
@@ -1563,6 +1596,7 @@ static void* emuMain(void* arg) {
 		}
 		int64_t now = nowNs();
 		if (now - fpsStart >= 1000000000LL) {
+			avUpdate(period); /* 音の遅れに絵を合わせる（Bluetooth のとき） */
 			atomic_store(&statFps10, (int) (fpsFrames * 10000000000LL / (now - fpsStart)));
 			fpsStart = now;
 			fpsFrames = 0;
@@ -2479,6 +2513,10 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	vsyncPacing = true;
 	dirtyEnabled = true;
 	vkWanted = true;
+	ffAudio = true;
+	avSyncWanted = true;
+	audioBursts = 2;
+	threadBoost = true;
 	ahbWanted = true;
 	atomic_store(&screenGainPct, 100);
 	int battlechipId = 0;
@@ -2565,6 +2603,18 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			ahbWanted = atoi(v) != 0;
 		} else if (!strcmp(k, "dirtyUpload")) {
 			dirtyEnabled = atoi(v) != 0;
+		} else if (!strcmp(k, "audioRate")) {
+			outRate = atoi(v) >= 8000 && atoi(v) <= 192000 ? atoi(v) : 48000;
+		} else if (!strcmp(k, "audioBursts")) {
+			audioBursts = atoi(v);
+		} else if (!strcmp(k, "ffAudio")) {
+			ffAudio = atoi(v) != 0;
+		} else if (!strcmp(k, "avSync")) {
+			avSyncWanted = atoi(v) != 0;
+		} else if (!strcmp(k, "audioBluetooth")) {
+			atomic_store(&avBluetooth, atoi(v) != 0);
+		} else if (!strcmp(k, "threadBoost")) {
+			threadBoost = atoi(v) != 0;
 		} else if (!strcmp(k, "renderer")) {
 			vkWanted = strcmp(v, "gl") != 0; /* 既定は Vulkan（使えなければ自動で OpenGL） */
 		} else if (!strcmp(k, "screenGain")) {
@@ -3410,6 +3460,13 @@ JNIEXPORT jint JNICALL JNI_FN(raState)(JNIEnv* env, jclass clazz) {
 #else
 	return 0;
 #endif
+}
+
+/* 音の出力先が変わった（Bluetooth なら true：音の遅れに絵を合わせる） */
+JNIEXPORT void JNICALL JNI_FN(setAudioBluetooth)(JNIEnv* env, jclass clazz, jboolean bt) {
+	(void) env;
+	(void) clazz;
+	atomic_store(&avBluetooth, bt ? true : false);
 }
 
 JNIEXPORT jint JNICALL JNI_FN(getNetPlayerId)(JNIEnv* env, jclass clazz) {
