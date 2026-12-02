@@ -211,6 +211,8 @@ static void extrasUnload(void);
 static bool gdbRunFrame(void);
 static void gdbWake(void);
 static void scriptReset(void);
+static void raFrame(void);
+static bool raHardcoreBlocks(void);
 /* perf.c（遅延を減らす・軽くする） */
 static void latchAttach(void);
 static void latchFrameBegin(unsigned k);
@@ -1251,6 +1253,9 @@ static struct Freeze freezes[MAX_FREEZE];
 static int freezeCount = 0;
 
 static void applyFreezes(void) {
+	if (raHardcoreBlocks()) {
+		return; /* 実績のハードコアでは値の固定を使わない */
+	}
 	for (int i = 0; i < freezeCount; ++i) {
 		struct Freeze* f = &freezes[i];
 		switch (f->size) {
@@ -1472,9 +1477,11 @@ static void* emuMain(void* arg) {
 			/* 倍速：ff フレーム進めて最後の 1 枚だけ描く */
 			for (int i = 0; i < ff; ++i) {
 				runOneFrame(false);
+				raFrame();
 			}
 		} else {
 			runFrameWithRunAhead(atomic_load(&audioOn) && atomic_load(&slowPercent) >= 100); /* スロー中は音を止める */
+			raFrame(); /* 実績の判定（本当に進めたフレームだけ） */
 			if (!rbActive) probeStepFrame();
 			aheadUpdate();
 			drcUpdate();
@@ -2153,6 +2160,7 @@ static void linkStop(void) {}
 #include <sys/socket.h>
 #include "net.c"
 #include "rollback.c"
+#include "cheevos.c"
 
 /* ---------- 内部ヘルパー ---------- */
 static void stopThread(void) {
@@ -2182,6 +2190,7 @@ static void unloadCore(void) {
 	linkStop();
 	netStop();
 	rbStop();
+	raStop();
 	if (core) {
 		extrasUnload();
 		perfUnload();
@@ -2411,6 +2420,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	netSpeculate = true;
 	netMultiSpeculate = false;
 	atomic_store(&slowPercent, 100);
+	raReset();
 	int battlechipId = 0;
 	int battlechipFlavor = GBA_FLAVOR_BATTLECHIP_GATE;
 	for (int i = 0; i < keyCount; ++i) {
@@ -2487,6 +2497,8 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			netHost = v;
 		} else if (!strcmp(k, "netPort")) {
 			netPortCfg = atoi(v);
+		} else if (raParse(k, v)) {
+			/* RetroAchievements */
 		} else if (!extrasParse(k, v) && !perfParse(k, v)) {
 			extraParse(k, v);
 		}
@@ -2619,6 +2631,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	autoSkip = 0;
 	autoSkipHold = 0;
 	framesSinceClear = 0;
+	raStart(); /* RetroAchievements：ログインして、このゲームの実績を読み込む（通信はアプリが行う） */
 
 	ringClear();
 	audioOpen();
@@ -2703,7 +2716,7 @@ JNIEXPORT void JNICALL JNI_FN(setFastForward)(JNIEnv* env, jclass clazz, jint sp
 JNIEXPORT void JNICALL JNI_FN(setSlowMotion)(JNIEnv* env, jclass clazz, jint percent) {
 	(void) env;
 	(void) clazz;
-	if (percent <= 0 || percent > 100 || rbActive || netActive || linkActive) {
+	if (percent <= 0 || percent > 100 || rbActive || netActive || linkActive || raHardcoreBlocks()) {
 		percent = 100; /* 通信中はスローにしない（相手とずれるため） */
 	}
 	atomic_store(&slowPercent, percent);
@@ -2713,7 +2726,7 @@ JNIEXPORT void JNICALL JNI_FN(setSlowMotion)(JNIEnv* env, jclass clazz, jint per
 JNIEXPORT void JNICALL JNI_FN(setRewinding)(JNIEnv* env, jclass clazz, jboolean on) {
 	(void) env;
 	(void) clazz;
-	atomic_store(&rewinding, on && !rbActive ? true : false);
+	atomic_store(&rewinding, on && !rbActive && !raHardcoreBlocks() ? true : false);
 	if (!on) {
 		ringClear();
 	}
@@ -2768,6 +2781,7 @@ JNIEXPORT void JNICALL JNI_FN(reset)(JNIEnv* env, jclass clazz) {
 		applyRtc();
 		aheadValid = false;
 		scriptReset();
+		raAfterReset();
 	}
 	pthread_mutex_unlock(&coreLock);
 }
@@ -2794,7 +2808,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadState)(JNIEnv* env, jclass clazz, jstring 
 	char* path = dupString(env, jPath);
 	bool ok = false;
 	pthread_mutex_lock(&coreLock);
-	if (core && path && !(rbActive && rbSynced)) { /* ロールバック通信中は読み込まない（相手とずれるため） */
+	if (core && path && !(rbActive && rbSynced) && !raHardcoreBlocks()) { /* ロールバック通信中・実績のハードコアでは読み込まない */
 		struct VFile* vf = VFileOpen(path, O_RDONLY);
 		if (vf) {
 			undoRemember(); /* 読み込む前の状態を覚えておく（取り消し用） */
@@ -2802,6 +2816,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadState)(JNIEnv* env, jclass clazz, jstring 
 			vf->close(vf);
 			rewindEntries = 0; /* ロード前の時点には巻き戻さない */
 			aheadValid = false;
+			if (ok) raAfterLoadState();
 		}
 	}
 	pthread_mutex_unlock(&coreLock);
@@ -2940,7 +2955,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadCheats)(JNIEnv* env, jclass clazz, jstring
 		if (device) {
 			mCheatDeviceClear(device);
 			ok = true;
-			if (path && path[0]) {
+			if (path && path[0] && !raHardcoreBlocks()) { /* 実績のハードコアではチートを使わない */
 				struct VFile* vf = VFileOpen(path, O_RDONLY);
 				if (vf) {
 					size_t len = strlen(path);
@@ -3133,6 +3148,196 @@ JNIEXPORT jintArray JNICALL JNI_FN(getRollbackStats)(JNIEnv* env, jclass clazz) 
 	jintArray arr = (*env)->NewIntArray(env, 9);
 	if (arr) (*env)->SetIntArrayRegion(env, arr, 0, 9, v);
 	return arr;
+}
+
+/* ---------- RetroAchievements ---------- */
+/* アプリが送る通信を 1 つ取り出す：[番号, URL, POST の中身（なければ ""）, Content-Type]。なければ null */
+JNIEXPORT jobjectArray JNICALL JNI_FN(raPollRequest)(JNIEnv* env, jclass clazz) {
+	(void) clazz;
+#ifdef APP_CHEEVOS
+	char id[16];
+	char *url = NULL, *post = NULL, *type = NULL;
+	pthread_mutex_lock(&raLock);
+	for (int i = 0; i < RA_REQ_MAX; ++i) {
+		if (raReqs[i].used && !raReqs[i].sent) {
+			raReqs[i].sent = true;
+			snprintf(id, sizeof(id), "%d", raReqs[i].id);
+			url = raDup(raReqs[i].url);
+			post = raDup(raReqs[i].post ? raReqs[i].post : "");
+			type = raDup(raReqs[i].type ? raReqs[i].type : "");
+			break;
+		}
+	}
+	pthread_mutex_unlock(&raLock);
+	if (!url) return NULL;
+	jclass str = (*env)->FindClass(env, "java/lang/String");
+	jobjectArray arr = (*env)->NewObjectArray(env, 4, str, NULL);
+	const char* parts[4] = { id, url, post, type };
+	for (int i = 0; i < 4; ++i) {
+		jstring js = (*env)->NewStringUTF(env, parts[i] ? parts[i] : "");
+		(*env)->SetObjectArrayElement(env, arr, i, js);
+		(*env)->DeleteLocalRef(env, js);
+	}
+	free(url);
+	free(post);
+	free(type);
+	return arr;
+#else
+	(void) env;
+	return NULL;
+#endif
+}
+
+/* 通信の返事（status：HTTP の番号。つながらなかったら負の数） */
+JNIEXPORT void JNICALL JNI_FN(raResponse)(JNIEnv* env, jclass clazz, jint id, jint status, jbyteArray body) {
+	(void) clazz;
+#ifdef APP_CHEEVOS
+	struct RaResponse r = { .id = id, .status = status, .body = NULL, .len = 0 };
+	if (body) {
+		jsize n = (*env)->GetArrayLength(env, body);
+		r.body = malloc((size_t) n + 1);
+		if (r.body) {
+			(*env)->GetByteArrayRegion(env, body, 0, n, (jbyte*) r.body);
+			r.body[n] = 0;
+			r.len = (size_t) n;
+		}
+	}
+	pthread_mutex_lock(&raLock);
+	if (raRespTail - raRespHead < RA_REQ_MAX) {
+		raResps[raRespTail++ % RA_REQ_MAX] = r;
+		r.body = NULL;
+	}
+	pthread_mutex_unlock(&raLock);
+	free(r.body);
+#else
+	(void) env; (void) id; (void) status; (void) body;
+#endif
+}
+
+/* 一時停止中などに、届いた返事を処理する（アプリが時々呼ぶ） */
+JNIEXPORT void JNICALL JNI_FN(raIdle)(JNIEnv* env, jclass clazz) {
+	(void) env;
+	(void) clazz;
+#ifdef APP_CHEEVOS
+	pthread_mutex_lock(&coreLock);
+	if (raClient && core) {
+		raProcessResponses();
+		rc_client_idle(raClient);
+	}
+	pthread_mutex_unlock(&coreLock);
+#endif
+}
+
+/* 画面に出すお知らせを 1 つ取り出す（なければ null） */
+JNIEXPORT jstring JNICALL JNI_FN(raPollEvent)(JNIEnv* env, jclass clazz) {
+	(void) clazz;
+#ifdef APP_CHEEVOS
+	char buf[320];
+	bool have = false;
+	pthread_mutex_lock(&raLock);
+	if (raEvHead != raEvTail) {
+		snprintf(buf, sizeof(buf), "%s", raEvents[raEvHead++ % RA_EVENT_MAX]);
+		have = true;
+	}
+	pthread_mutex_unlock(&raLock);
+	return have ? (*env)->NewStringUTF(env, buf) : NULL;
+#else
+	(void) env;
+	return NULL;
+#endif
+}
+
+/* ログインできたときの合い言葉（トークン）。アプリが保存して、次からはパスワードを使わない */
+JNIEXPORT jstring JNICALL JNI_FN(raTakeToken)(JNIEnv* env, jclass clazz) {
+	(void) clazz;
+#ifdef APP_CHEEVOS
+	char buf[160];
+	bool have = false;
+	pthread_mutex_lock(&raLock);
+	if (raNewTokenReady) {
+		snprintf(buf, sizeof(buf), "%s", raNewToken);
+		raNewTokenReady = false;
+		have = true;
+	}
+	pthread_mutex_unlock(&raLock);
+	return have ? (*env)->NewStringUTF(env, buf) : NULL;
+#else
+	(void) env;
+	return NULL;
+#endif
+}
+
+/* 実績の一覧（1 行に 1 つ：達成したら「★」、まだなら「☆」） */
+JNIEXPORT jstring JNICALL JNI_FN(raAchievementList)(JNIEnv* env, jclass clazz) {
+	(void) clazz;
+#ifdef APP_CHEEVOS
+	size_t cap = 4096, len = 0;
+	char* out = malloc(cap);
+	if (!out) return NULL;
+	out[0] = 0;
+	pthread_mutex_lock(&coreLock);
+	if (raClient && rc_client_is_game_loaded(raClient)) {
+		const rc_client_game_t* g = rc_client_get_game_info(raClient);
+		rc_client_user_game_summary_t sum;
+		rc_client_get_user_game_summary(raClient, &sum);
+		char rp[256] = "";
+		rc_client_get_rich_presence_message(raClient, rp, sizeof(rp));
+		len += (size_t) snprintf(out + len, cap - len, "%s\n達成 %u / %u（%u / %u ポイント）%s\n%s\n\n", g ? g->title : "",
+		                         sum.num_unlocked_achievements, sum.num_core_achievements, sum.points_unlocked, sum.points_core,
+		                         rc_client_get_hardcore_enabled(raClient) ? "・ハードコア" : "", rp);
+		rc_client_achievement_list_t* list = rc_client_create_achievement_list(raClient, RC_CLIENT_ACHIEVEMENT_CATEGORY_CORE, RC_CLIENT_ACHIEVEMENT_LIST_GROUPING_LOCK_STATE);
+		if (list) {
+			for (uint32_t b = 0; b < list->num_buckets; ++b) {
+				for (uint32_t i = 0; i < list->buckets[b].num_achievements; ++i) {
+					const rc_client_achievement_t* a = list->buckets[b].achievements[i];
+					size_t need = strlen(a->title) + strlen(a->description) + 96;
+					if (len + need >= cap) {
+						cap = (cap + need) * 2;
+						char* n = realloc(out, cap);
+						if (!n) break;
+						out = n;
+					}
+					len += (size_t) snprintf(out + len, cap - len, "%s %s（%u）%s%s\n　%s\n", a->unlocked ? "★" : "☆", a->title, a->points,
+					                         a->measured_progress[0] ? "　" : "", a->measured_progress, a->description);
+				}
+			}
+			rc_client_destroy_achievement_list(list);
+		}
+	}
+	pthread_mutex_unlock(&coreLock);
+	jstring js = len ? (*env)->NewStringUTF(env, out) : NULL;
+	free(out);
+	return js;
+#else
+	(void) env;
+	return NULL;
+#endif
+}
+
+/* 通信に付ける名前（RetroAchievements の決まり） */
+JNIEXPORT jstring JNICALL JNI_FN(raUserAgent)(JNIEnv* env, jclass clazz) {
+	(void) clazz;
+#ifdef APP_CHEEVOS
+	char clause[64] = "";
+	if (raClient) rc_client_get_user_agent_clause(raClient, clause, sizeof(clause));
+	char buf[160];
+	snprintf(buf, sizeof(buf), "mGBAforAndroid/1.0 (Android) %s", clause);
+	return (*env)->NewStringUTF(env, buf);
+#else
+	return (*env)->NewStringUTF(env, "mGBAforAndroid/1.0");
+#endif
+}
+
+/* 実績が動いている：0 = いいえ、1 = はい、2 = ハードコア */
+JNIEXPORT jint JNICALL JNI_FN(raState)(JNIEnv* env, jclass clazz) {
+	(void) env;
+	(void) clazz;
+#ifdef APP_CHEEVOS
+	if (!raClient) return 0;
+	return raHardcoreBlocks() ? 2 : 1;
+#else
+	return 0;
+#endif
 }
 
 JNIEXPORT jint JNICALL JNI_FN(getNetPlayerId)(JNIEnv* env, jclass clazz) {
@@ -3370,7 +3575,7 @@ JNIEXPORT void JNICALL JNI_FN(memWrite)(JNIEnv* env, jclass clazz, jlong address
 	(void) env;
 	(void) clazz;
 	pthread_mutex_lock(&coreLock);
-	if (core) {
+	if (core && !raHardcoreBlocks()) {
 		switch (size) {
 		case 1: core->busWrite8(core, (uint32_t) address, (uint8_t) value); break;
 		case 2: core->busWrite16(core, (uint32_t) address, (uint16_t) value); break;

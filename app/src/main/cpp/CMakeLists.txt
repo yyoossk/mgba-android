@@ -77,6 +77,7 @@ target_compile_options(mgbadroid PRIVATE -Wall)
 target_link_options(mgbadroid PRIVATE -flto=thin -O3 -Wl,--gc-sections)
 target_link_libraries(mgbadroid mgba android log aaudio EGL GLESv3 m z) # z：ロールバック通信の CRC
 mgba_add_extras(mgbadroid ${MGBA_DIR})
+mgba_add_cheevos(mgbadroid ${EXTERNAL_DIR}/rcheevos)
 
 # Android Frame Pacing（Swappy）。見つかったときだけ使う
 find_package(games-frame-pacing CONFIG)

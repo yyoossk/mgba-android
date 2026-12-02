@@ -117,6 +117,27 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         setPreferencesFromResource(R.xml.prefs_global, rootKey)
         store = RomStore(requireContext())
         updateSummaries()
+        // RetroAchievements：パスワードは伏せ字。入れ直したら古いトークンは捨てる
+        findPreference<androidx.preference.EditTextPreference>("raPassword")?.apply {
+            setOnBindEditTextListener { it.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
+            summaryProvider = androidx.preference.Preference.SummaryProvider<androidx.preference.EditTextPreference> { p ->
+                val prefs = p.sharedPreferences
+                when {
+                    !prefs?.getString("raToken", "").isNullOrEmpty() -> getString(R.string.ra_logged_in)
+                    !p.text.isNullOrEmpty() -> "••••••"
+                    else -> getString(R.string.ra_password_summary)
+                }
+            }
+            setOnPreferenceChangeListener { p, _ -> p.sharedPreferences?.edit()?.remove("raToken")?.apply(); true }
+        }
+        findPreference<androidx.preference.EditTextPreference>("raUser")?.setOnPreferenceChangeListener { p, _ ->
+            p.sharedPreferences?.edit()?.remove("raToken")?.apply(); true
+        }
+        findPreference<Preference>("raLogout")?.setOnPreferenceClickListener { p ->
+            p.sharedPreferences?.edit()?.remove("raToken")?.remove("raPassword")?.apply()
+            Toast.makeText(requireContext(), R.string.ra_logged_out, Toast.LENGTH_SHORT).show()
+            true
+        }
     }
 
     private fun updateSummaries() {

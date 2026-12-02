@@ -86,6 +86,8 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
     private var turboRate = 4
     private var rewindHeld = false
     private var keyTable: Map<Int, KeyMap.Action> = emptyMap()
+    /** RetroAchievements の通信（使っているときだけ） */
+    private var cheevos: Cheevos? = null
     /** コントローラーごとの割り当て（専用のものがあれば自動で使う）。端末の ID → 表 */
     private val deviceTables = HashMap<Int, Map<Int, KeyMap.Action>>()
 
@@ -351,6 +353,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         }
 
         if (netMode < 0 && !linked) offerRecommendations(romToLoad)
+        if (NativeLib.raState() > 0) cheevos = Cheevos(this)
         // 外部ディスプレイにゲームの画面だけを映す（1 台で 2 本つないでいるときは使わない）
         if (linkRoms.isEmpty() && config.bool("externalDisplay", true)) {
             externalScreen = ExternalScreen(this, { videoW.toFloat() / videoH.coerceAtLeast(1) }) { s -> onExternalSurface(s) }.also { it.start() }
@@ -477,6 +480,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         getSystemService(android.hardware.input.InputManager::class.java)?.unregisterInputDeviceListener(padDeviceListener)
         externalScreen?.stop()
         foldWatcher?.stop()
+        cheevos?.close()
         if (isFinishing) stopRecording()
         if (loaded && isFinishing) {
             if (!linked && config.bool("autoState", true)) {
@@ -581,6 +585,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
                 if (tick % 30 == 0) updateVideoSize()
                 if (tick % 30 == 0 && linked && netMode < 0) relayout()
                 if (tick % 30 == 0 && netMode >= 0) updateNetLabel()
+                cheevos?.pump(menuOpen || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
                 if (tick % 30 == 0 && stats.visibility == View.VISIBLE) updateStats()
                 if (tick % 30 == 15 && config.game.getBoolean("printer", false)) checkPrinter()
                 if (tick % 300 == 100) checkThermal()
@@ -1059,6 +1064,21 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         return super.dispatchGenericMotionEvent(event)
     }
 
+    // ---- RetroAchievements ----
+    private fun showCheevos() {
+        val text = NativeLib.raAchievementList() ?: getString(R.string.ra_not_loaded)
+        val tv = TextView(this).apply {
+            setText(text)
+            setTextIsSelectable(true)
+            val p = (16 * resources.displayMetrics.density).toInt()
+            setPadding(p, p / 2, p, 0)
+        }
+        showDialog(AlertDialog.Builder(this)
+            .setTitle(if (NativeLib.raState() == 2) R.string.menu_cheevos_hardcore else R.string.menu_cheevos)
+            .setView(android.widget.ScrollView(this).apply { addView(tv) })
+            .setPositiveButton(android.R.string.ok, null))
+    }
+
     // ---- スローモーション ----
     private var slowPercent = 100
 
@@ -1437,6 +1457,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             items += getString(R.string.menu_pip) to { enterPip() }
         }
         items += getString(R.string.menu_pad_edit) to { startPadEdit() }
+        if (cheevos != null) items += getString(R.string.menu_cheevos) to { showCheevos() }
         items += getString(R.string.menu_cheats) to { CheatsActivity.open(this, romName, inGame = true) }
         if (hardware and NativeLib.HW_EREADER != 0) items += getString(R.string.menu_ereader) to { pickEReader.launch(arrayOf("*/*")) }
         if ((config.game.getString("battlechip", "0")?.toIntOrNull() ?: 0) > 0) items += getString(R.string.menu_battlechip) to { showBattlechip() }

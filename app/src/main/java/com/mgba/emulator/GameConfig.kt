@@ -146,6 +146,14 @@ class GameConfig(context: Context, val store: RomStore, val romName: String) {
             put("android.battlechip", chip.toString())
             put("android.battlechipFlavor", game.getString("battlechipFlavor", "4") ?: "4")
         }
+        // RetroAchievements（実績）
+        val raUser = global.getString("raUser", "")?.trim() ?: ""
+        if (bool("raEnabled", false) && raUser.isNotEmpty()) {
+            put("raUser", raUser)
+            put("raToken", global.getString("raToken", "") ?: "")
+            put("raPassword", global.getString("raPassword", "") ?: "")
+            put("raHardcore", if (bool("raHardcore", false)) "1" else "0")
+        }
         return k.toTypedArray() to v.toTypedArray()
     }
 

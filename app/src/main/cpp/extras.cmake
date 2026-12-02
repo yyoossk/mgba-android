@@ -41,3 +41,18 @@ macro(mgba_add_extras TARGET MGBA_SRC_DIR)
 	target_include_directories(${TARGET} PRIVATE ${_EXTRAS_LUA_DIR} ${MGBA_SRC_DIR}/src)
 	target_link_libraries(${TARGET} mgba_lua mgba_mobile)
 endmacro()
+
+# RetroAchievements（rcheevos）。ROM の MD5 はアプリ側で計算するので、rhash は md5 だけ使う
+macro(mgba_add_cheevos TARGET RCHEEVOS_DIR)
+	if(EXISTS ${RCHEEVOS_DIR}/include/rc_client.h)
+		file(GLOB _RC_SOURCES ${RCHEEVOS_DIR}/src/rcheevos/*.c ${RCHEEVOS_DIR}/src/rapi/*.c)
+		list(APPEND _RC_SOURCES ${RCHEEVOS_DIR}/src/rc_client.c ${RCHEEVOS_DIR}/src/rc_compat.c
+			${RCHEEVOS_DIR}/src/rc_util.c ${RCHEEVOS_DIR}/src/rc_version.c ${RCHEEVOS_DIR}/src/rhash/md5.c)
+		add_library(mgba_rcheevos STATIC ${_RC_SOURCES})
+		target_include_directories(mgba_rcheevos PUBLIC ${RCHEEVOS_DIR}/include ${RCHEEVOS_DIR}/src/rhash)
+		set_target_properties(mgba_rcheevos PROPERTIES POSITION_INDEPENDENT_CODE ON C_STANDARD 99)
+		target_compile_definitions(${TARGET} PRIVATE APP_CHEEVOS)
+		target_link_libraries(${TARGET} mgba_rcheevos)
+		message(STATUS "RetroAchievements（rcheevos）を使います")
+	endif()
+endmacro()

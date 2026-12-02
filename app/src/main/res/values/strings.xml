@@ -223,6 +223,12 @@
     <string name="backup_exported">%1$d 個のファイルを書き出しました</string>
     <string name="backup_imported">%1$d 個のファイルを戻しました</string>
     <string name="backup_failed">うまくいきませんでした</string>
+    <string name="menu_cheevos">実績（RetroAchievements）</string>
+    <string name="menu_cheevos_hardcore">実績（RetroAchievements・ハードコア）</string>
+    <string name="ra_not_loaded">このゲームの実績はまだ読み込まれていません（ログインできていないか、RetroAchievements に登録されていない ROM です）</string>
+    <string name="ra_logged_in">ログイン済み（パスワードは保存していません）</string>
+    <string name="ra_password_summary">最初の 1 回だけ使います（ログインできたら消して、代わりの合い言葉を保存します）</string>
+    <string name="ra_logged_out">ログアウトしました</string>
     <string name="pad_auto_hidden">コントローラーがつながったので、画面のボタンを隠しました（目のアイコンでまた出せます）</string>
     <string name="pad_auto_shown">コントローラーが外れたので、画面のボタンを出しました</string>
     <string name="net_method_label">つなぎ方</string>

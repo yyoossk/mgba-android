@@ -10,3 +10,6 @@
 [submodule "external/libmobile"]
 	path = external/libmobile
 	url = https://github.com/REONTeam/libmobile.git
+[submodule "external/rcheevos"]
+	path = external/rcheevos
+	url = https://github.com/RetroAchievements/rcheevos

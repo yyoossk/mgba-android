@@ -95,6 +95,16 @@ object NativeLib {
     @JvmStatic external fun getNetDetail(): IntArray?
     /** スローモーション（100 = 通常、50 = 半分、25 = 4 分の 1） */
     @JvmStatic external fun setSlowMotion(percent: Int)
+    // ---- RetroAchievements ----
+    @JvmStatic external fun raPollRequest(): Array<String>?
+    @JvmStatic external fun raResponse(id: Int, status: Int, body: ByteArray?)
+    @JvmStatic external fun raIdle()
+    @JvmStatic external fun raPollEvent(): String?
+    @JvmStatic external fun raTakeToken(): String?
+    @JvmStatic external fun raAchievementList(): String?
+    @JvmStatic external fun raUserAgent(): String
+    /** 0 = 使っていない、1 = 動いている、2 = ハードコア */
+    @JvmStatic external fun raState(): Int
     /** ロールバック通信 [状態, フレーム, 往復(µs), 巻き戻し回数, やり直したフレーム, 最大, 待った, ずれ, 遅れ] */
     @JvmStatic external fun getRollbackStats(): IntArray?
 

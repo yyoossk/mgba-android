@@ -96,6 +96,14 @@
         <EditTextPreference app:key="mobileRelay" app:title="中継サーバー" app:summary="電話をかけ合う（通信対戦など）ときの中継サーバー（アドレス:ポート）" app:defaultValue="" />
     </PreferenceCategory>
 
+    <PreferenceCategory app:title="実績（RetroAchievements）">
+        <SwitchPreferenceCompat app:key="raEnabled" app:title="RetroAchievements を使う" app:summary="ゲームの実績（トロフィー）を集めます。retroachievements.org のアカウントが必要です（無料）" app:defaultValue="false" />
+        <EditTextPreference app:key="raUser" app:title="ユーザー名" app:dependency="raEnabled" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="raPassword" app:title="パスワード" app:dependency="raEnabled" />
+        <SwitchPreferenceCompat app:key="raHardcore" app:title="ハードコア" app:dependency="raEnabled" app:summary="ステートの読み込み・チート・巻き戻し・スローを使わずに遊びます（実績がハードコアとして記録されます）。オンにすると、ゲームは最初からになります" app:defaultValue="false" />
+        <Preference app:key="raLogout" app:title="ログアウト" app:dependency="raEnabled" />
+    </PreferenceCategory>
+
     <PreferenceCategory app:title="その他">
         <Preference app:key="log" app:title="ログを見る（不具合の報告用）" />
     </PreferenceCategory>
