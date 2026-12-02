@@ -32,6 +32,9 @@
 #include <aaudio/AAudio.h>
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
+#ifdef USE_SWAPPY
+#include <swappy/swappyGL.h>
+#endif
 #define LOGI_RAW(...) __android_log_print(ANDROID_LOG_INFO, "mGBA", __VA_ARGS__)
 #else
 #define LOGI_RAW(...) (fprintf(stderr, __VA_ARGS__), fputc('\n', stderr))
@@ -183,6 +186,32 @@ static atomic_bool rewinding = false;
 static int audioSyncFrames = 2400;    /* 音がこれだけたまっていたら次のフレームを待つ */
 static int audioPrefillFrames = 1600; /* 途切れたら、これだけたまるまで無音で待つ */
 static bool preferBigCores = true;
+
+/* features.c（最後で読み込む）の前方宣言 */
+static struct mCore* aheadCore;
+static color_t* aheadVideo;
+static bool aheadValid;
+static atomic_int ghostLevel;    /* 前のフレームと混ぜる強さ 0〜3 */
+static atomic_int screenEffect;  /* 0 = なし、1 = 液晶の格子、2 = 走査線、3 = 輪郭なめらか */
+static void audioPostProcess(int16_t* s, unsigned frames);
+static unsigned inputHookKeys(unsigned k);
+static void inputHookPresented(void);
+static void drcUpdate(void);
+static void audioAutoTuneUpdate(void);
+static void printerUpdate(void);
+static void aheadUpdate(void);
+static void extraParse(const char* k, const char* v);
+static void extraReset(void);
+static void extraApplyOverrides(void);
+static void extraAfterLoad(const char* romPath, char** patches, int patchCount);
+static void extraUnload(void);
+struct ExtraConfig;
+static int extraVideoSync(void);
+static int extraFrameDelay(void);
+static bool extraBfi(void);
+static bool extraFrontBuffer(void);
+static atomic_llong inputChangedAt;
+static atomic_bool inputPending;
 
 /* ---------- 音声リングバッファ（1 生産者 / 1 消費者） ---------- */
 static int16_t ring[RING_FRAMES * 2];
@@ -457,6 +486,51 @@ static struct mImageSource camSource = { .startRequestImage = camStart, .stopReq
 
 /* ---------- 映像（OpenGL ES 2） ---------- */
 #ifdef __ANDROID__
+/* Android Frame Pacing（Swappy）：画面の切り替わりにぴったり合わせて出す */
+static JavaVM* javaVm = NULL;
+static jobject activityRef = NULL;
+static bool swappyOn = false;
+static bool extraSwappy(void);
+
+JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void* reserved) {
+	(void) reserved;
+	javaVm = vm;
+	return JNI_VERSION_1_6;
+}
+
+static void swappyStart(void) {
+#ifdef USE_SWAPPY
+	if (!extraSwappy() || !javaVm || !activityRef || swappyOn) {
+		return;
+	}
+	JNIEnv* env = NULL;
+	if ((*javaVm)->AttachCurrentThread(javaVm, (void*) &env, NULL) != JNI_OK) {
+		return;
+	}
+	if (SwappyGL_init(env, activityRef)) {
+		SwappyGL_setSwapIntervalNS(SWAPPY_SWAP_60FPS);
+		swappyOn = true;
+		LOGI("Android Frame Pacing（Swappy）を使います");
+	} else {
+		LOGE("Swappy を使えませんでした");
+	}
+#endif
+}
+
+static void swappyStop(void) {
+#ifdef USE_SWAPPY
+	if (swappyOn) {
+		SwappyGL_destroy();
+		swappyOn = false;
+	}
+	if (javaVm) {
+		(*javaVm)->DetachCurrentThread(javaVm);
+	}
+#endif
+}
+
+static void swapBuffers(void);
+
 #define TEX_W 256
 #define TEX_H 256
 static EGLDisplay eglDpy = EGL_NO_DISPLAY;
@@ -465,7 +539,7 @@ static EGLContext eglCtx = EGL_NO_CONTEXT;
 static EGLSurface eglSurf = EGL_NO_SURFACE;
 static GLuint glProg = 0, glTex[2] = { 0, 0 }, glVbo = 0;
 static int glCur = 0; /* 今のフレームのテクスチャ（もう一方は前のフレーム） */
-static GLint locPos, locUv, locTex, locPrev, locTexSize, locScale, locSharp, locMaxUv, locBlend, locColor;
+static GLint locPos, locUv, locTex, locPrev, locTexSize, locScale, locSharp, locMaxUv, locBlend, locColor, locFx;
 static int glFilter = -1;
 
 static const char* VERT_SRC =
@@ -491,6 +565,7 @@ static const char* FRAG_SRC =
 	"uniform vec2 uScale;\n"
 	"uniform float uSharp;\n"
 	"uniform float uBlend;\n"
+	"uniform float uFx;\n"
 	"uniform float uColor;\n"
 	"uniform vec2 uMaxUv;\n"
 	"varying vec2 vUv;\n"
@@ -506,7 +581,36 @@ static const char* FRAG_SRC =
 	"  }\n"
 	"  uv = clamp(uv, 0.5 / uTexSize, uMaxUv);\n"
 	"  vec3 c = texture2D(uTex, uv).rgb;\n"
-	"  if (uBlend > 0.5) c = mix(c, texture2D(uPrev, uv).rgb, 0.5);\n"
+	"  vec2 texel = vUv * uTexSize;\n"
+	"  if (uFx > 2.5) {\n"
+	"    /* 輪郭なめらか（Scale2x / EPX 方式）：となりの画素と比べて角を丸める */\n"
+	"    vec2 d = 1.0 / uTexSize;\n"
+	"    vec2 f = fract(texel);\n"
+	"    vec2 b = clamp((floor(texel) + 0.5) * d, 0.5 * d, uMaxUv);\n"
+	"    vec3 E = texture2D(uTex, b).rgb;\n"
+	"    vec3 B = texture2D(uTex, b - vec2(0.0, d.y)).rgb;\n"
+	"    vec3 D = texture2D(uTex, b - vec2(d.x, 0.0)).rgb;\n"
+	"    vec3 F = texture2D(uTex, b + vec2(d.x, 0.0)).rgb;\n"
+	"    vec3 H = texture2D(uTex, b + vec2(0.0, d.y)).rgb;\n"
+	"    float eDB = step(distance(D, B), 0.02);\n"
+	"    float eBF = step(distance(B, F), 0.02);\n"
+	"    float eDH = step(distance(D, H), 0.02);\n"
+	"    float eHF = step(distance(H, F), 0.02);\n"
+	"    c = E;\n"
+	"    if (f.x < 0.5 && f.y < 0.5) { if (eDB > 0.5 && eBF < 0.5 && eDH < 0.5) c = D; }\n"
+	"    else if (f.y < 0.5) { if (eBF > 0.5 && eDB < 0.5 && eHF < 0.5) c = F; }\n"
+	"    else if (f.x < 0.5) { if (eDH > 0.5 && eDB < 0.5 && eHF < 0.5) c = D; }\n"
+	"    else { if (eHF > 0.5 && eDH < 0.5 && eBF < 0.5) c = F; }\n"
+	"  }\n"
+	"  if (uBlend > 0.0) c = mix(c, texture2D(uPrev, uv).rgb, uBlend);\n"
+	"  if (uFx > 0.5 && uFx < 1.5) {\n"
+	"    /* 液晶の格子：画素のふちを少し暗く */\n"
+	"    vec2 g = abs(fract(texel) - 0.5) * 2.0;\n"
+	"    c *= 1.0 - 0.35 * smoothstep(0.6, 1.0, max(g.x, g.y));\n"
+	"  } else if (uFx > 1.5 && uFx < 2.5) {\n"
+	"    /* 走査線：横の線を暗く */\n"
+	"    c *= 1.0 - 0.3 * smoothstep(0.5, 1.0, abs(fract(texel.y) - 0.5) * 2.0);\n"
+	"  }\n"
 	"  if (uColor > 1.5) {\n"
 	"    vec3 l = pow(c, vec3(2.2));\n"
 	"    l = mat3(0.80, 0.135, 0.195, 0.275, 0.64, 0.155, -0.075, 0.225, 0.65) * l;\n"
@@ -518,6 +622,16 @@ static const char* FRAG_SRC =
 	"  }\n"
 	"  gl_FragColor = vec4(c, 1.0);\n"
 	"}\n";
+
+static void swapBuffers(void) {
+#ifdef USE_SWAPPY
+	if (swappyOn) {
+		SwappyGL_swap(eglDpy, eglSurf);
+		return;
+	}
+#endif
+	eglSwapBuffers(eglDpy, eglSurf);
+}
 
 static GLuint compileShader(GLenum type, const char* src) {
 	GLuint sh = glCreateShader(type);
@@ -557,6 +671,7 @@ static bool glCreateObjects(void) {
 	locSharp = glGetUniformLocation(glProg, "uSharp");
 	locMaxUv = glGetUniformLocation(glProg, "uMaxUv");
 	locBlend = glGetUniformLocation(glProg, "uBlend");
+	locFx = glGetUniformLocation(glProg, "uFx");
 	locColor = glGetUniformLocation(glProg, "uColor");
 
 	glGenTextures(2, glTex);
@@ -628,7 +743,7 @@ static bool glAttach(ANativeWindow* win) {
 		}
 		const EGLint cfgAttr[] = {
 			EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
-			EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
+			EGL_SURFACE_TYPE, EGL_WINDOW_BIT | (extraFrontBuffer() ? 0x1000 /* EGL_MUTABLE_RENDER_BUFFER_BIT_KHR */ : 0),
 			EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8,
 			EGL_NONE
 		};
@@ -657,8 +772,25 @@ static bool glAttach(ANativeWindow* win) {
 		glReleaseSurface();
 		return false;
 	}
-	eglSwapInterval(eglDpy, 0); /* 画面の更新待ちで止まらない（速さは音に合わせて決める） */
+	/* 普段は画面の更新待ちで止まらない（速さは音に合わせて決める）。画面同期モードでは切り替わりを待つ */
+	eglSwapInterval(eglDpy, extraVideoSync() > 0 ? extraVideoSync() : 0);
+	if (extraFrontBuffer()) {
+		/* フロントバッファ描画：描いたものをすぐ画面に出す（対応端末のみ） */
+		const char* exts = eglQueryString(eglDpy, EGL_EXTENSIONS);
+		if (exts && strstr(exts, "EGL_ANDROID_front_buffer_auto_refresh") && strstr(exts, "EGL_KHR_mutable_render_buffer")) {
+			eglSurfaceAttrib(eglDpy, eglSurf, EGL_RENDER_BUFFER, EGL_SINGLE_BUFFER);
+			eglSurfaceAttrib(eglDpy, eglSurf, 0x314C /* EGL_FRONT_BUFFER_AUTO_REFRESH_ANDROID */, EGL_TRUE);
+			LOGI("フロントバッファ描画を使います");
+		} else {
+			LOGI("この端末はフロントバッファ描画に対応していません");
+		}
+	}
 	setWindowFrameRate(win);
+#ifdef USE_SWAPPY
+	if (swappyOn) {
+		SwappyGL_setWindow(win);
+	}
+#endif
 	if (!glProg && !glCreateObjects()) {
 		return false;
 	}
@@ -696,7 +828,11 @@ static void presentFrameEx(bool newFrame) {
 	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(GL_TEXTURE_2D, glTex[glCur]);
 	glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, MAX_W, (GLsizei) vidH, GL_RGBA, GL_UNSIGNED_BYTE, videoBuffer);
+	{
+		/* 2 本目のエミュレーターで先読みしているときは、その絵を見せる */
+		const color_t* src = (aheadCore && aheadValid && aheadVideo) ? aheadVideo : videoBuffer;
+		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, MAX_W, (GLsizei) vidH, GL_RGBA, GL_UNSIGNED_BYTE, src);
+	}
 
 	float u = (float) vidW / TEX_W;
 	float v = (float) vidH / TEX_H;
@@ -720,7 +856,15 @@ static void presentFrameEx(bool newFrame) {
 	glUniform2f(locTexSize, (float) TEX_W, (float) TEX_H);
 	glUniform2f(locScale, sx < 1.f ? 1.f : sx, sy < 1.f ? 1.f : sy);
 	glUniform1f(locSharp, mode == 1 ? 1.f : 0.f);
-	glUniform1f(locBlend, atomic_load(&frameBlend) ? 1.f : 0.f);
+	{
+		static const float ghost[4] = { 0.f, 0.25f, 0.5f, 0.65f };
+		int gl = atomic_load(&ghostLevel);
+		if (gl <= 0 && atomic_load(&frameBlend)) {
+			gl = 2;
+		}
+		glUniform1f(locBlend, ghost[gl < 0 ? 0 : gl > 3 ? 3 : gl]);
+	}
+	glUniform1f(locFx, (float) atomic_load(&screenEffect));
 	int cm = atomic_load(&colorMode);
 	float colorKind = 0.f;
 	if (cm) {
@@ -730,11 +874,25 @@ static void presentFrameEx(bool newFrame) {
 	glUniform2f(locMaxUv, ((float) vidW - 0.5f) / TEX_W, ((float) vidH - 0.5f) / TEX_H);
 
 	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-	eglSwapBuffers(eglDpy, eglSurf);
+	swapBuffers();
+	if (newFrame && extraBfi()) {
+		/* 黒挿入：次の画面の切り替わりを黒にして、動きをくっきりさせる（120Hz の画面用） */
+		glClearColor(0.f, 0.f, 0.f, 1.f);
+		glClear(GL_COLOR_BUFFER_BIT);
+		swapBuffers();
+	}
 }
 
 static void presentFrame(void) {
 	presentFrameEx(true);
+}
+
+static bool eglSurfaceReady(void) {
+	return eglSurf != EGL_NO_SURFACE;
+}
+
+static bool swappyActive(void) {
+	return swappyOn;
 }
 
 /* 画面の差し替えを受け取る（エミュレーションのスレッドで呼ぶ） */
@@ -758,6 +916,7 @@ static void applyPendingWindow(void) {
 }
 
 static void glThreadStart(void) {
+	swappyStart();
 	pthread_mutex_lock(&winLock);
 	if (window && !atomic_load(&windowPending)) {
 		glAttach(window);
@@ -768,6 +927,8 @@ static void glThreadStart(void) {
 #else
 static void presentFrame(void) {}
 static void presentFrameEx(bool newFrame) { (void) newFrame; }
+static bool eglSurfaceReady(void) { return false; }
+static bool swappyActive(void) { return false; }
 static void applyPendingWindow(void) {}
 static void glThreadStart(void) {}
 static void glShutdown(void) {}
@@ -896,6 +1057,7 @@ static void drainAudio(bool keep) {
 	size_t n;
 	while ((n = mAudioBufferRead(&resampled, audioScratch, 0x2000)) > 0) {
 		if (keep) {
+			audioPostProcess(audioScratch, (unsigned) n);
 			ringPush(audioScratch, (unsigned) n);
 		}
 	}
@@ -915,6 +1077,7 @@ static void drainAudio(bool keep) {
 		int got = blip_read_samples(left, audioScratch, n, true);
 		blip_read_samples(right, audioScratch + 1, n, true);
 		if (keep && got > 0) {
+			audioPostProcess(audioScratch, (unsigned) got);
 			ringPush(audioScratch, (unsigned) got);
 		}
 		avail -= n;
@@ -959,7 +1122,7 @@ static bool netActive = false;
 static void netRunFrame(void);
 
 static void runOneFrame(bool keepAudio) {
-	core->setKeys(core, atomic_load(&keys));
+	core->setKeys(core, inputHookKeys(atomic_load(&keys)));
 	applyFreezes();
 	if (linkActive) {
 		linkRunFrame();
@@ -1141,7 +1304,11 @@ static void* emuMain(void* arg) {
 			}
 		} else {
 			runFrameWithRunAhead(atomic_load(&audioOn));
+			aheadUpdate();
+			drcUpdate();
+			audioAutoTuneUpdate();
 		}
+		printerUpdate();
 		if (rewindInited && !rw && (++rewindTick & 1) == 0) {
 			mCoreRewindAppend(&rewindCtx, core);
 			if (rewindEntries < REWIND_CAPACITY) {
@@ -1156,6 +1323,7 @@ static void* emuMain(void* arg) {
 		/* フレームスキップ中は描いていないフレームを画面に送らない（電池の節約） */
 		if (autoSkip == 0 || ff > 1 || rw || (shown++ % (unsigned) (autoSkip + 1)) == 0) {
 			presentFrame();
+			inputHookPresented();
 			++fpsFrames;
 		}
 		int64_t now = nowNs();
@@ -1165,7 +1333,15 @@ static void* emuMain(void* arg) {
 			fpsFrames = 0;
 		}
 
-		if (ff <= 1 && !rw && atomic_load(&audioOn) && atomic_load(&audioReady)) {
+		if (ff <= 1 && !rw && (extraVideoSync() > 0 || swappyActive()) && eglSurfaceReady()) {
+			/* 画面同期モード：画面の切り替わり（eglSwapBuffers の待ち）で速さが決まる。音は DRC で合わせる */
+			if (extraFrameDelay() > 0) {
+				/* フレーム遅延：切り替わり直後に少し待ってからボタンを読む（入力から表示までが短くなる） */
+				struct timespec ts = { 0, (long) extraFrameDelay() * 1000000L };
+				nanosleep(&ts, NULL);
+			}
+			next = nowNs();
+		} else if (ff <= 1 && !rw && atomic_load(&audioOn) && atomic_load(&audioReady)) {
 			pthread_mutex_lock(&coreLock);
 			updateAutoFrameskip();
 			pthread_mutex_unlock(&coreLock);
@@ -1197,6 +1373,9 @@ static void* emuMain(void* arg) {
 	}
 	perfHintStop();
 	glShutdown();
+#ifdef __ANDROID__
+	swappyStop();
+#endif
 	return NULL;
 }
 
@@ -2120,6 +2299,9 @@ static void unloadCore(void) {
 	stopThread();
 	linkStop();
 	netStop();
+	if (core) {
+		extraUnload();
+	}
 	audioClose();
 	if (core) {
 		if (rewindInited) {
@@ -2309,6 +2491,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 		keyCount = valCount;
 	}
 	bool ok = false;
+	extraReset();
 
 	/* アプリ独自の設定を先に読む */
 	userSaveType = SAVEDATA_AUTODETECT;
@@ -2372,6 +2555,8 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			netHost = v;
 		} else if (!strcmp(k, "netPort")) {
 			netPortCfg = atoi(v);
+		} else {
+			extraParse(k, v);
 		}
 	}
 
@@ -2453,6 +2638,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 
 	core->reset(core);
 	applyUserOverrides();
+	extraApplyOverrides();
 	applyRtc();
 	audioSetup();
 	CORE_VIDEO_SIZE(core, &vidW, &vidH);
@@ -2473,6 +2659,9 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 		if (!linkStart(link2Rom, link2Save)) {
 			LOGE("通信ケーブルでつなげませんでした");
 		}
+	}
+	if (!linkActive && !netActive) {
+		extraAfterLoad(romPath, patches, patchCount);
 	}
 	if (rewindEnabled) {
 		mCoreRewindContextInit(&rewindCtx, REWIND_CAPACITY, false); /* 2 フレームごとに 900 回分 ≒ 30 秒 */
@@ -2525,7 +2714,23 @@ JNIEXPORT void JNICALL JNI_FN(setPaused)(JNIEnv* env, jclass clazz, jboolean p) 
 JNIEXPORT void JNICALL JNI_FN(setKeys)(JNIEnv* env, jclass clazz, jint k) {
 	(void) env;
 	(void) clazz;
-	atomic_store(&keys, (unsigned) k);
+	unsigned old = atomic_exchange(&keys, (unsigned) k);
+	if (old != (unsigned) k && k != 0) {
+		atomic_store(&inputChangedAt, nowNs());
+		atomic_store(&inputPending, true);
+	}
+}
+
+JNIEXPORT void JNICALL JNI_FN(setGhosting)(JNIEnv* env, jclass clazz, jint level) {
+	(void) env;
+	(void) clazz;
+	atomic_store(&ghostLevel, level);
+}
+
+JNIEXPORT void JNICALL JNI_FN(setScreenEffect)(JNIEnv* env, jclass clazz, jint fx) {
+	(void) env;
+	(void) clazz;
+	atomic_store(&screenEffect, fx);
 }
 
 JNIEXPORT void JNICALL JNI_FN(setFastForward)(JNIEnv* env, jclass clazz, jint speed) {
@@ -2597,7 +2802,9 @@ JNIEXPORT void JNICALL JNI_FN(reset)(JNIEnv* env, jclass clazz) {
 	if (core) {
 		core->reset(core);
 		applyUserOverrides();
+		extraApplyOverrides();
 		applyRtc();
+		aheadValid = false;
 	}
 	pthread_mutex_unlock(&coreLock);
 }
@@ -2630,6 +2837,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadState)(JNIEnv* env, jclass clazz, jstring 
 			ok = mCoreLoadStateNamed(core, vf, SAVESTATE_RTC);
 			vf->close(vf);
 			rewindEntries = 0; /* ロード前の時点には巻き戻さない */
+			aheadValid = false;
 		}
 	}
 	pthread_mutex_unlock(&coreLock);
@@ -3232,6 +3440,18 @@ JNIEXPORT jboolean JNICALL JNI_FN(extractRom)(JNIEnv* env, jclass clazz, jstring
 }
 
 #ifdef __ANDROID__
+/* Swappy に渡す Activity（ゲーム画面を開いたときに呼ぶ） */
+JNIEXPORT void JNICALL JNI_FN(setActivity)(JNIEnv* env, jclass clazz, jobject activity) {
+	(void) clazz;
+	if (activityRef) {
+		(*env)->DeleteGlobalRef(env, activityRef);
+		activityRef = NULL;
+	}
+	if (activity) {
+		activityRef = (*env)->NewGlobalRef(env, activity);
+	}
+}
+
 JNIEXPORT void JNICALL JNI_FN(setSurface)(JNIEnv* env, jclass clazz, jobject surface) {
 	(void) clazz;
 	ANativeWindow* w = surface ? ANativeWindow_fromSurface(env, surface) : NULL;
@@ -3291,3 +3511,14 @@ JNIEXPORT jobjectArray JNICALL JNI_FN(getGbPaletteNames)(JNIEnv* env, jclass cla
 	}
 	return arr;
 }
+
+/* 追加機能 */
+#include "features.c"
+
+static int extraVideoSync(void) { return extra.videoSync; }
+static int extraFrameDelay(void) { return extra.frameDelayMs; }
+static bool extraBfi(void) { return extra.bfi; }
+static bool extraFrontBuffer(void) { return extra.frontBuffer; }
+#ifdef __ANDROID__
+__attribute__((unused)) static bool extraSwappy(void) { return extra.swappy; }
+#endif

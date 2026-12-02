@@ -1,0 +1,778 @@
+/*
+ * mGBA for Android - 追加機能（mgba_jni.c の最後で #include する）
+ *   互換性：VBA 互換・ミラーリング・待機場所の指定・ポケットプリンター・Dolphin 連動・
+ *           eリーダーの画像読み取り・音のチャンネルのミュート・音量・高音カット・
+ *           スーパーゲームボーイの 2〜4 人・操作の記録と再生・メモリ / VRAM / IO の読み出し
+ *   遅延  ：2 本目のエミュレーターでのランアヘッド（ボタンが変わったときだけ計算し直す）・
+ *           音の速さの自動調整（DRC）・音のたまりの自動最小化・画面の切り替わりに合わせるモード・
+ *           フレーム遅延・黒挿入・入力から表示までの計測
+ */
+
+#ifndef MGBA_DEV
+#include <mgba/internal/gb/sio/printer.h>
+#include <mgba/internal/gba/sio/dolphin.h>
+#include <mgba/internal/gba/cart/ereader.h>
+#endif
+
+/* ======================================================================
+ * スーパーゲームボーイの 2〜4 人（gb/io.c を少し書き換えたものを使う。CMakeLists.txt 参照）
+ * ====================================================================== */
+uint8_t mgbaAndroidSgbKeys[4];
+
+JNIEXPORT void JNICALL JNI_FN(setSgbKeys)(JNIEnv* env, jclass clazz, jint player, jint k) {
+	(void) env;
+	(void) clazz;
+	if (player >= 1 && player <= 3) {
+		mgbaAndroidSgbKeys[player] = (uint8_t) k;
+	}
+}
+
+/* mGBA の eリーダー読み取りが使う縮小処理（本来は FFmpeg）。明るさ（1 画素 1 バイト）を面積平均で縮める */
+void FFmpegScale(const void* input, int iwidth, int iheight, unsigned istride, void* output, int owidth, int oheight, unsigned ostride, enum mColorFormat format, int quality);
+void FFmpegScale(const void* input, int iwidth, int iheight, unsigned istride, void* output, int owidth, int oheight, unsigned ostride, enum mColorFormat format, int quality) {
+	(void) format;
+	(void) quality;
+	const uint8_t* in = input;
+	uint8_t* out = output;
+	for (int y = 0; y < oheight; ++y) {
+		int y0 = y * iheight / oheight;
+		int y1 = (y + 1) * iheight / oheight;
+		if (y1 <= y0) y1 = y0 + 1;
+		for (int x = 0; x < owidth; ++x) {
+			int x0 = x * iwidth / owidth;
+			int x1 = (x + 1) * iwidth / owidth;
+			if (x1 <= x0) x1 = x0 + 1;
+			unsigned sum = 0, n = 0;
+			for (int yy = y0; yy < y1 && yy < iheight; ++yy) {
+				for (int xx = x0; xx < x1 && xx < iwidth; ++xx) {
+					sum += in[(size_t) yy * istride + (size_t) xx];
+					++n;
+				}
+			}
+			out[(size_t) y * ostride + (size_t) x] = (uint8_t) (n ? sum / n : 0);
+		}
+	}
+}
+
+/* ======================================================================
+ * 音の後処理：音量・高音カット
+ * ====================================================================== */
+static int audioGainPercent = 100; /* 0〜400 */
+static int lowPassLevel = 0;       /* 0 = なし、1 = 弱、2 = 強 */
+static float lpL = 0.f, lpR = 0.f;
+
+static void audioPostProcess(int16_t* s, unsigned frames) {
+	if (audioGainPercent == 100 && lowPassLevel == 0) {
+		return;
+	}
+	float a = lowPassLevel == 2 ? 0.35f : lowPassLevel == 1 ? 0.6f : 1.f;
+	float g = (float) audioGainPercent / 100.f;
+	for (unsigned i = 0; i < frames; ++i) {
+		float l = s[i * 2] * g;
+		float r = s[i * 2 + 1] * g;
+		lpL += a * (l - lpL);
+		lpR += a * (r - lpR);
+		l = lpL;
+		r = lpR;
+		if (l > 32767.f) l = 32767.f;
+		if (l < -32768.f) l = -32768.f;
+		if (r > 32767.f) r = 32767.f;
+		if (r < -32768.f) r = -32768.f;
+		s[i * 2] = (int16_t) l;
+		s[i * 2 + 1] = (int16_t) r;
+	}
+}
+
+JNIEXPORT void JNICALL JNI_FN(setAudioChannelEnabled)(JNIEnv* env, jclass clazz, jint channel, jboolean enable) {
+	(void) env;
+	(void) clazz;
+	pthread_mutex_lock(&coreLock);
+	if (core && core->enableAudioChannel) {
+		core->enableAudioChannel(core, (size_t) channel, enable);
+	}
+	pthread_mutex_unlock(&coreLock);
+}
+
+JNIEXPORT void JNICALL JNI_FN(setAudioFilter)(JNIEnv* env, jclass clazz, jint gainPercent, jint lowPass) {
+	(void) env;
+	(void) clazz;
+	audioGainPercent = gainPercent < 0 ? 0 : gainPercent > 400 ? 400 : gainPercent;
+	lowPassLevel = lowPass;
+}
+
+/* ======================================================================
+ * 音の速さの自動調整（DRC）と、音のたまりの自動最小化
+ *   DRC：画面に合わせて進めるモードのとき、音のたまりが目標より多ければ少しだけ速く、
+ *        少なければ少しだけ遅く音を作る（最大 ±0.5%、耳では分からない）。
+ *   自動最小化：音が途切れたら少し増やし、しばらく途切れなければ少し減らす。
+ * ====================================================================== */
+static bool drcEnabled = false;
+static bool audioAutoTune = false;
+static int audioAutoMin = 600;
+static unsigned lastUnderruns = 0;
+static int stableFrames = 0;
+static double drcRatio = 1.0;
+
+static void drcUpdate(void) {
+	if (!drcEnabled) {
+		return;
+	}
+	double fill = (double) ringAvail();
+	double target = (double) audioSyncFrames;
+	double err = (target - fill) / target; /* たまりが少ない → 正（多めに作る） */
+	if (err > 1) err = 1;
+	if (err < -1) err = -1;
+	double want = 1.0 + err * 0.005;
+	drcRatio = drcRatio * 0.9 + want * 0.1;
+#ifndef MGBA_DEV
+	blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), SAMPLE_RATE * drcRatio);
+	blip_set_rates(core->getAudioChannel(core, 1), core->frequency(core), SAMPLE_RATE * drcRatio);
+#else
+	mAudioResamplerSetDestination(&resampler, &resampled, (unsigned) (SAMPLE_RATE * drcRatio));
+#endif
+}
+
+static void audioAutoTuneUpdate(void) {
+	if (!audioAutoTune) {
+		return;
+	}
+	unsigned u = atomic_load(&underruns);
+	if (u != lastUnderruns) {
+		lastUnderruns = u;
+		stableFrames = 0;
+		if (audioSyncFrames < 3600) {
+			audioSyncFrames += 240;
+			audioPrefillFrames = audioSyncFrames * 2 / 3;
+		}
+	} else if (++stableFrames > 600 && audioSyncFrames > audioAutoMin) {
+		/* 10 秒途切れなければ少し減らす */
+		stableFrames = 0;
+		audioSyncFrames -= 120;
+		audioPrefillFrames = audioSyncFrames * 2 / 3;
+	}
+}
+
+/* ======================================================================
+ * 操作の記録と再生（不具合の再現用）
+ *   記録：開始時にステートセーブし、以後のフレームごとのボタンを残す
+ *   再生：そのステートを読み、記録したボタンを順に入れる
+ * ====================================================================== */
+static uint16_t* movieKeys = NULL;
+static size_t movieLen = 0, movieCap = 0, moviePos = 0;
+static atomic_int movieMode = 0; /* 0 = なし、1 = 記録中、2 = 再生中 */
+
+/* 入力から表示までの計測 */
+static atomic_llong inputChangedAt = 0;
+static atomic_bool inputPending = false;
+static atomic_int statInputMs10 = 0;
+static unsigned lastKeysSeen = 0;
+
+static unsigned inputHookKeys(unsigned k) {
+	int mode = atomic_load(&movieMode);
+	if (mode == 1) {
+		if (movieLen == movieCap) {
+			movieCap = movieCap ? movieCap * 2 : 4096;
+			movieKeys = realloc(movieKeys, movieCap * sizeof(uint16_t));
+		}
+		movieKeys[movieLen++] = (uint16_t) k;
+	} else if (mode == 2) {
+		if (moviePos < movieLen) {
+			k = movieKeys[moviePos++];
+		} else {
+			atomic_store(&movieMode, 0);
+			LOGI("操作の再生が終わりました");
+		}
+	}
+	if (k != lastKeysSeen) {
+		lastKeysSeen = k;
+	}
+	return k;
+}
+
+/* このフレームの絵を画面に出したとき（入力から表示までを計る） */
+static void inputHookPresented(void) {
+	if (atomic_exchange(&inputPending, false)) {
+		int64_t dt = nowNs() - atomic_load(&inputChangedAt);
+		if (dt > 0 && dt < 1000000000LL) {
+			atomic_store(&statInputMs10, (int) (dt / 100000));
+		}
+	}
+}
+
+JNIEXPORT jboolean JNICALL JNI_FN(startRecording)(JNIEnv* env, jclass clazz, jstring jState) {
+	(void) clazz;
+	char* path = dupString(env, jState);
+	bool ok = false;
+	pthread_mutex_lock(&coreLock);
+	if (core && path) {
+		struct VFile* vf = VFileOpen(path, O_CREAT | O_TRUNC | O_RDWR);
+		if (vf) {
+			ok = mCoreSaveStateNamed(core, vf, SAVESTATE_RTC | SAVESTATE_SAVEDATA);
+			vf->close(vf);
+		}
+		movieLen = 0;
+		moviePos = 0;
+		if (ok) {
+			atomic_store(&movieMode, 1);
+		}
+	}
+	pthread_mutex_unlock(&coreLock);
+	free(path);
+	return ok;
+}
+
+JNIEXPORT jboolean JNICALL JNI_FN(stopRecording)(JNIEnv* env, jclass clazz, jstring jKeys) {
+	(void) clazz;
+	char* path = dupString(env, jKeys);
+	bool ok = false;
+	pthread_mutex_lock(&coreLock);
+	if (atomic_load(&movieMode) == 1 && path) {
+		FILE* f = fopen(path, "wb");
+		if (f) {
+			uint32_t n = (uint32_t) movieLen;
+			fwrite("MGBAKEYS", 1, 8, f);
+			fwrite(&n, sizeof(n), 1, f);
+			fwrite(movieKeys, sizeof(uint16_t), movieLen, f);
+			fclose(f);
+			ok = true;
+		}
+	}
+	atomic_store(&movieMode, 0);
+	pthread_mutex_unlock(&coreLock);
+	free(path);
+	return ok;
+}
+
+JNIEXPORT jboolean JNICALL JNI_FN(startPlayback)(JNIEnv* env, jclass clazz, jstring jState, jstring jKeys) {
+	(void) clazz;
+	char* statePath = dupString(env, jState);
+	char* keysPath = dupString(env, jKeys);
+	bool ok = false;
+	pthread_mutex_lock(&coreLock);
+	FILE* f = keysPath ? fopen(keysPath, "rb") : NULL;
+	if (core && f) {
+		char magic[8];
+		uint32_t n = 0;
+		if (fread(magic, 1, 8, f) == 8 && !memcmp(magic, "MGBAKEYS", 8) && fread(&n, sizeof(n), 1, f) == 1) {
+			free(movieKeys);
+			movieKeys = malloc((n ? n : 1) * sizeof(uint16_t));
+			movieCap = n;
+			movieLen = fread(movieKeys, sizeof(uint16_t), n, f);
+			moviePos = 0;
+			struct VFile* vf = VFileOpen(statePath, O_RDONLY);
+			if (vf) {
+				ok = mCoreLoadStateNamed(core, vf, SAVESTATE_RTC | SAVESTATE_SAVEDATA);
+				vf->close(vf);
+			}
+			if (ok) {
+				atomic_store(&movieMode, 2);
+			}
+		}
+	}
+	if (f) {
+		fclose(f);
+	}
+	pthread_mutex_unlock(&coreLock);
+	ringClear();
+	free(statePath);
+	free(keysPath);
+	return ok;
+}
+
+/* 0 = なし、1 = 記録中、2 = 再生中 */
+JNIEXPORT jint JNICALL JNI_FN(getMovieMode)(JNIEnv* env, jclass clazz) {
+	(void) env;
+	(void) clazz;
+	return atomic_load(&movieMode);
+}
+
+/* ======================================================================
+ * メモリ・VRAM・パレット・IO の読み出し（ビューア用）
+ * ====================================================================== */
+JNIEXPORT jbyteArray JNICALL JNI_FN(readMemory)(JNIEnv* env, jclass clazz, jlong address, jint size) {
+	(void) clazz;
+	if (size <= 0 || size > 0x40000) {
+		return NULL;
+	}
+	uint8_t* buf = malloc((size_t) size);
+	pthread_mutex_lock(&coreLock);
+	if (core) {
+		if (core->platform(core) == mPLATFORM_GBA && (address & 1) == 0 && (size & 1) == 0) {
+			/* VRAM などは 16 ビット単位で読む */
+			for (jint i = 0; i < size; i += 2) {
+				uint16_t v = (uint16_t) core->rawRead16(core, (uint32_t) (address + i), -1);
+				buf[i] = (uint8_t) v;
+				buf[i + 1] = (uint8_t) (v >> 8);
+			}
+		} else {
+			for (jint i = 0; i < size; ++i) {
+				buf[i] = (uint8_t) core->rawRead8(core, (uint32_t) (address + i), -1);
+			}
+		}
+	}
+	pthread_mutex_unlock(&coreLock);
+	jbyteArray arr = (*env)->NewByteArray(env, size);
+	(*env)->SetByteArrayRegion(env, arr, 0, size, (const jbyte*) buf);
+	free(buf);
+	return arr;
+}
+
+/* 色（パレット）を ARGB で返す。GBA は 512 色（背景 256 + スプライト 256）、GB は 64 色 */
+JNIEXPORT jintArray JNICALL JNI_FN(getPalettes)(JNIEnv* env, jclass clazz) {
+	(void) clazz;
+	jint out[512];
+	int n = 0;
+	pthread_mutex_lock(&coreLock);
+	if (core && core->platform(core) == mPLATFORM_GBA) {
+		for (int i = 0; i < 512; ++i) {
+			uint16_t c = (uint16_t) core->rawRead16(core, 0x05000000u + (uint32_t) i * 2, -1);
+			out[n++] = (jint) (0xFF000000u | ((uint32_t) ((c & 0x1F) << 3) << 16) | ((uint32_t) (((c >> 5) & 0x1F) << 3) << 8) | ((uint32_t) ((c >> 10) & 0x1F) << 3));
+		}
+	} else if (core) {
+		struct GB* gb = core->board;
+		for (int i = 0; i < 64; ++i) {
+			uint16_t c = gb->video.palette[i];
+			out[n++] = (jint) (0xFF000000u | ((uint32_t) ((c & 0x1F) << 3) << 16) | ((uint32_t) (((c >> 5) & 0x1F) << 3) << 8) | ((uint32_t) ((c >> 10) & 0x1F) << 3));
+		}
+	}
+	pthread_mutex_unlock(&coreLock);
+	jintArray arr = (*env)->NewIntArray(env, n);
+	(*env)->SetIntArrayRegion(env, arr, 0, n, out);
+	return arr;
+}
+
+/* IO レジスタ（GBA: 0x04000000〜0x040003FE を 16 ビットで、GB: 0xFF00〜0xFF7F と 0xFFFF を 8 ビットで） */
+JNIEXPORT jintArray JNICALL JNI_FN(getIoRegisters)(JNIEnv* env, jclass clazz) {
+	(void) clazz;
+	jint out[0x200];
+	int n = 0;
+	pthread_mutex_lock(&coreLock);
+	if (core && core->platform(core) == mPLATFORM_GBA) {
+		struct GBA* gba = core->board;
+		for (int i = 0; i < 0x200; ++i) {
+			out[n++] = gba->memory.io[i];
+		}
+	} else if (core) {
+		struct GB* gb = core->board;
+		for (int i = 0; i < 0x80; ++i) {
+			out[n++] = gb->memory.io[i];
+		}
+		out[n++] = gb->memory.ie;
+	}
+	pthread_mutex_unlock(&coreLock);
+	jintArray arr = (*env)->NewIntArray(env, n);
+	(*env)->SetIntArrayRegion(env, arr, 0, n, out);
+	return arr;
+}
+
+/* ======================================================================
+ * ポケットプリンター（GB）：印刷された絵を ARGB で受け取り、アプリが PNG に保存する
+ * ====================================================================== */
+#ifndef MGBA_DEV
+static struct GBPrinter printer;
+static bool printerAttached = false;
+static jint* printedPixels = NULL;
+static int printedHeight = 0;
+static bool printDonePending = false;
+static pthread_mutex_t printLock = PTHREAD_MUTEX_INITIALIZER;
+
+static void printerPrint(struct GBPrinter* p, int height, const uint8_t* data) {
+	(void) p;
+	static const uint32_t shades[4] = { 0xFFF8F8F8u, 0xFFA8A8A8u, 0xFF505050u, 0xFF000000u };
+	pthread_mutex_lock(&printLock);
+	int oldH = printedHeight;
+	printedPixels = realloc(printedPixels, sizeof(jint) * 160 * (size_t) (oldH + height));
+	for (int y = 0; y < height; ++y) {
+		for (int x = 0; x < 160; x += 4) {
+			uint8_t b = data[(x + y * 160) / 4];
+			jint* row = &printedPixels[(oldH + y) * 160 + x];
+			row[0] = (jint) shades[(b >> 6) & 3];
+			row[1] = (jint) shades[(b >> 4) & 3];
+			row[2] = (jint) shades[(b >> 2) & 3];
+			row[3] = (jint) shades[b & 3];
+		}
+	}
+	printedHeight = oldH + height;
+	printDonePending = true;
+	pthread_mutex_unlock(&printLock);
+	LOGI("ポケットプリンター：%d 行を印刷", height);
+}
+
+static void printerAttach(void) {
+	if (core->platform(core) != mPLATFORM_GB) {
+		return;
+	}
+	GBPrinterCreate(&printer);
+	printer.print = printerPrint;
+	struct GB* gb = core->board;
+	GBSIOSetDriver(&gb->sio, &printer.d);
+	printerAttached = true;
+	LOGI("ポケットプリンターをつなぎました");
+}
+
+/* 印刷のあと、プリンターを次の印刷を受け付けられる状態に戻す（毎フレーム呼ぶ） */
+static void printerUpdate(void) {
+	if (!printerAttached) {
+		return;
+	}
+	pthread_mutex_lock(&printLock);
+	bool done = printDonePending;
+	printDonePending = false;
+	pthread_mutex_unlock(&printLock);
+	if (done) {
+		GBPrinterDonePrinting(&printer);
+	}
+}
+
+static void printerDetach(void) {
+	if (printerAttached && core) {
+		struct GB* gb = core->board;
+		GBSIOSetDriver(&gb->sio, NULL);
+	}
+	printerAttached = false;
+}
+
+/* 印刷された絵（幅 160）。まだなければ null。受け取ったら消える */
+JNIEXPORT jintArray JNICALL JNI_FN(takePrintedImage)(JNIEnv* env, jclass clazz) {
+	(void) clazz;
+	jintArray arr = NULL;
+	pthread_mutex_lock(&printLock);
+	if (printedPixels && printedHeight > 0) {
+		arr = (*env)->NewIntArray(env, 160 * printedHeight);
+		(*env)->SetIntArrayRegion(env, arr, 0, 160 * printedHeight, printedPixels);
+		free(printedPixels);
+		printedPixels = NULL;
+		printedHeight = 0;
+	}
+	pthread_mutex_unlock(&printLock);
+	return arr;
+}
+
+/* ======================================================================
+ * ゲームキューブとの連動（Dolphin とつなぐ）：GBA の JOY BUS
+ * ====================================================================== */
+static struct GBASIODolphin dolphin;
+static bool dolphinCreated = false;
+static atomic_bool dolphinConnected = false;
+static char dolphinHost[64];
+
+static void* dolphinConnectMain(void* arg) {
+	(void) arg;
+	struct Address addr;
+	memset(&addr, 0, sizeof(addr));
+	addr.version = IPV4;
+	struct in_addr in;
+	if (inet_pton(AF_INET, dolphinHost, &in) != 1) {
+		LOGE("Dolphin の IP アドレスが正しくありません: %s", dolphinHost);
+		return NULL;
+	}
+	addr.ipv4 = ntohl(in.s_addr);
+	if (GBASIODolphinConnect(&dolphin, &addr, 0, 0)) {
+		pthread_mutex_lock(&coreLock);
+		if (core && core->platform(core) == mPLATFORM_GBA) {
+			struct GBA* gba = core->board;
+			GBASIOSetDriver(&gba->sio, &dolphin.d, SIO_JOYBUS);
+			atomic_store(&dolphinConnected, true);
+			LOGI("Dolphin（%s）とつながりました", dolphinHost);
+		}
+		pthread_mutex_unlock(&coreLock);
+	} else {
+		LOGE("Dolphin（%s）につなげませんでした。Dolphin 側で GBA（TCP）を有効にしてください", dolphinHost);
+	}
+	return NULL;
+}
+
+static void dolphinStart(const char* host) {
+	snprintf(dolphinHost, sizeof(dolphinHost), "%s", host);
+	GBASIODolphinCreate(&dolphin);
+	dolphinCreated = true;
+	pthread_t t;
+	if (pthread_create(&t, NULL, dolphinConnectMain, NULL) == 0) {
+		pthread_detach(t);
+	}
+}
+
+static void dolphinStop(void) {
+	if (!dolphinCreated) {
+		return;
+	}
+	if (atomic_load(&dolphinConnected) && core && core->platform(core) == mPLATFORM_GBA) {
+		struct GBA* gba = core->board;
+		GBASIOSetDriver(&gba->sio, NULL, SIO_JOYBUS);
+	}
+	GBASIODolphinDestroy(&dolphin);
+	dolphinCreated = false;
+	atomic_store(&dolphinConnected, false);
+}
+
+JNIEXPORT jboolean JNICALL JNI_FN(isDolphinConnected)(JNIEnv* env, jclass clazz) {
+	(void) env;
+	(void) clazz;
+	return atomic_load(&dolphinConnected);
+}
+
+/* ======================================================================
+ * カードeリーダー：カードの画像（ドットコード）を読み取る
+ * ====================================================================== */
+JNIEXPORT jboolean JNICALL JNI_FN(scanEReaderImage)(JNIEnv* env, jclass clazz, jintArray argb, jint w, jint h, jstring jTmp) {
+	(void) clazz;
+	char* tmp = dupString(env, jTmp);
+	bool ok = false;
+	jint* px = (*env)->GetIntArrayElements(env, argb, NULL);
+	/* EReaderScanLoadImageA は 1 画素 4 バイトの 3 番目（Android の ARGB を little endian で並べたときの R）を明るさに使う */
+	struct EReaderScan* scan = EReaderScanLoadImageA(px, (unsigned) w, (unsigned) h, (unsigned) w * 4);
+	(*env)->ReleaseIntArrayElements(env, argb, px, JNI_ABORT);
+	if (scan) {
+		if (EReaderScanCard(scan) && EReaderScanSaveRaw(scan, tmp, false)) {
+			size_t size = 0;
+			void* data = readWholeFile(tmp, &size);
+			if (data) {
+				pthread_mutex_lock(&coreLock);
+				if (core && core->platform(core) == mPLATFORM_GBA) {
+					GBACartEReaderQueueCard(core->board, data, size);
+					ok = true;
+				}
+				pthread_mutex_unlock(&coreLock);
+				free(data);
+			}
+		}
+		EReaderScanDestroy(scan);
+	}
+	if (!ok) {
+		LOGE("カードの画像を読み取れませんでした（まっすぐ・明るく・ドットコード全体が入るように撮ってください）");
+	}
+	free(tmp);
+	return ok;
+}
+#else
+static void printerAttach(void) {}
+static void printerUpdate(void) {}
+static void printerDetach(void) {}
+static void dolphinStart(const char* host) { (void) host; }
+static void dolphinStop(void) {}
+JNIEXPORT jintArray JNICALL JNI_FN(takePrintedImage)(JNIEnv* env, jclass clazz) { (void) env; (void) clazz; return NULL; }
+JNIEXPORT jboolean JNICALL JNI_FN(isDolphinConnected)(JNIEnv* env, jclass clazz) { (void) env; (void) clazz; return false; }
+JNIEXPORT jboolean JNICALL JNI_FN(scanEReaderImage)(JNIEnv* env, jclass clazz, jintArray argb, jint w, jint h, jstring jTmp) {
+	(void) env; (void) clazz; (void) argb; (void) w; (void) h; (void) jTmp;
+	return false;
+}
+#endif
+
+/* ======================================================================
+ * 2 本目のエミュレーターでのランアヘッド（先読み）
+ *   本体はいつもどおり 1 フレームずつ進め（音も本体から）、
+ *   2 本目は「今のボタンのまま N フレーム先」を計算して、その絵を見せる。
+ *   ボタンが変わったときだけ本体の状態を写して計算し直す（変わらなければ 1 フレーム進めるだけ）。
+ *   本体の状態を戻さないので、音が乱れない。
+ * ====================================================================== */
+static struct mCore* aheadCore = NULL;
+static color_t* aheadVideo = NULL;
+static bool aheadValid = false;
+static unsigned aheadKeys = 0;
+static int aheadFrames = 0;     /* 1〜4 */
+static void* aheadState = NULL;
+static size_t aheadStateSize = 0;
+
+static bool aheadStart(const char* romPath, char** patches, int patchCount, int frames) {
+	struct VFile* rom = patchCount > 0 ? buildPatchedRom(romPath, patches, patchCount) : VFileOpen(romPath, O_RDONLY);
+	if (!rom) {
+		return false;
+	}
+	aheadCore = mCoreFindVF(rom);
+	if (!aheadCore || !aheadCore->init(aheadCore)) {
+		aheadCore = NULL;
+		rom->close(rom);
+		return false;
+	}
+	mCoreInitConfig(aheadCore, NULL);
+	mCoreConfigCopyValue(&aheadCore->config, &core->config, "gb.model");
+	struct mCoreOptions opts = { .useBios = true, .skipBios = true, .volume = 0 };
+	mCoreConfigLoadDefaults(&aheadCore->config, &opts);
+	mCoreLoadForeignConfig(aheadCore, &core->config);
+	aheadVideo = calloc(MAX_W * MAX_H, sizeof(color_t));
+	aheadCore->setVideoBuffer(aheadCore, aheadVideo, MAX_W);
+	aheadCore->setAudioBufferSize(aheadCore, 0x4000);
+	if (!aheadCore->loadROM(aheadCore, rom)) {
+		mCoreConfigDeinit(&aheadCore->config);
+		aheadCore->deinit(aheadCore);
+		aheadCore = NULL;
+		free(aheadVideo);
+		aheadVideo = NULL;
+		return false;
+	}
+	aheadCore->reset(aheadCore);
+	aheadFrames = frames;
+	aheadValid = false;
+	LOGI("2 本目のエミュレーターで %d フレーム先読みします", frames);
+	return true;
+}
+
+static void aheadStop(void) {
+	if (aheadCore) {
+		aheadCore->unloadROM(aheadCore);
+		mCoreConfigDeinit(&aheadCore->config);
+		aheadCore->deinit(aheadCore);
+		aheadCore = NULL;
+	}
+	free(aheadVideo);
+	aheadVideo = NULL;
+	free(aheadState);
+	aheadState = NULL;
+	aheadStateSize = 0;
+	aheadValid = false;
+}
+
+static void aheadDropAudio(void) {
+#ifndef MGBA_DEV
+	blip_clear(aheadCore->getAudioChannel(aheadCore, 0));
+	blip_clear(aheadCore->getAudioChannel(aheadCore, 1));
+#else
+	mAudioBufferClear(aheadCore->getAudioBuffer(aheadCore));
+#endif
+}
+
+/* 本体の 1 フレームのあとに呼ぶ */
+static void aheadUpdate(void) {
+	if (!aheadCore) {
+		return;
+	}
+	unsigned k = lastKeysSeen;
+	if (!aheadValid || k != aheadKeys) {
+		size_t size = core->stateSize(core);
+		if (size != aheadStateSize) {
+			free(aheadState);
+			aheadState = malloc(size);
+			aheadStateSize = aheadState ? size : 0;
+		}
+		if (!aheadState || !core->saveState(core, aheadState) || !aheadCore->loadState(aheadCore, aheadState)) {
+			aheadValid = false;
+			return;
+		}
+		for (int i = 0; i < aheadFrames; ++i) {
+			aheadCore->setKeys(aheadCore, k);
+			aheadCore->runFrame(aheadCore);
+		}
+		aheadKeys = k;
+		aheadValid = true;
+	} else {
+		aheadCore->setKeys(aheadCore, k);
+		aheadCore->runFrame(aheadCore);
+	}
+	aheadDropAudio();
+}
+
+/* ======================================================================
+ * ゲームの読み込み時の追加の設定（loadGame から呼ぶ）
+ * ====================================================================== */
+struct ExtraConfig {
+	bool vbaBugCompat;
+	bool mirroring;
+	uint32_t idleLoop;
+	bool printer;
+	char dolphin[64];
+	int aheadFrames; /* 2 本目のランアヘッド */
+	int gain;
+	int lowPass;
+	bool drc;
+	bool audioAuto;
+	int videoSync;   /* 0 = 音に合わせる、1〜4 = 画面の切り替わり N 回ごとに 1 フレーム */
+	int frameDelayMs;
+	bool bfi;
+	bool frontBuffer;
+	bool swappy;
+};
+static struct ExtraConfig extra;
+
+static void extraParse(const char* k, const char* v) {
+	if (!strcmp(k, "vbaBugCompat")) extra.vbaBugCompat = atoi(v) != 0;
+	else if (!strcmp(k, "mirroring")) extra.mirroring = atoi(v) != 0;
+	else if (!strcmp(k, "idleLoop")) extra.idleLoop = (uint32_t) strtoul(v, NULL, 16);
+	else if (!strcmp(k, "printer")) extra.printer = atoi(v) != 0;
+	else if (!strcmp(k, "dolphin")) snprintf(extra.dolphin, sizeof(extra.dolphin), "%s", v);
+	else if (!strcmp(k, "aheadFrames")) extra.aheadFrames = atoi(v);
+	else if (!strcmp(k, "gain")) extra.gain = atoi(v);
+	else if (!strcmp(k, "lowPass")) extra.lowPass = atoi(v);
+	else if (!strcmp(k, "drc")) extra.drc = atoi(v) != 0;
+	else if (!strcmp(k, "audioAuto")) extra.audioAuto = atoi(v) != 0;
+	else if (!strcmp(k, "videoSync")) extra.videoSync = atoi(v);
+	else if (!strcmp(k, "frameDelay")) extra.frameDelayMs = atoi(v);
+	else if (!strcmp(k, "bfi")) extra.bfi = atoi(v) != 0;
+	else if (!strcmp(k, "frontBuffer")) extra.frontBuffer = atoi(v) != 0;
+	else if (!strcmp(k, "swappy")) extra.swappy = atoi(v) != 0;
+}
+
+static void extraReset(void) {
+	memset(&extra, 0, sizeof(extra));
+	extra.gain = 100;
+}
+
+/* GBA の上書き（applyUserOverrides のあとに呼ぶ） */
+static void extraApplyOverrides(void) {
+	if (core->platform(core) != mPLATFORM_GBA) {
+		return;
+	}
+	struct GBA* gba = core->board;
+	if (extra.vbaBugCompat) {
+		gba->vbaBugCompat = true;
+	}
+#ifndef MGBA_DEV
+	if (extra.mirroring) {
+		gba->memory.mirroring = true;
+	}
+#endif
+	if (extra.idleLoop) {
+		gba->idleLoop = extra.idleLoop;
+		gba->idleOptimization = IDLE_LOOP_REMOVE;
+	}
+}
+
+static void extraAfterLoad(const char* romPath, char** patches, int patchCount) {
+	audioGainPercent = extra.gain;
+	lowPassLevel = extra.lowPass;
+	drcEnabled = extra.drc || extra.videoSync > 0;
+	drcRatio = 1.0;
+	audioAutoTune = extra.audioAuto;
+	lastUnderruns = atomic_load(&underruns);
+	stableFrames = 0;
+	if (extra.printer) {
+		printerAttach();
+	}
+	if (extra.dolphin[0] && core->platform(core) == mPLATFORM_GBA) {
+		dolphinStart(extra.dolphin);
+	}
+	if (extra.aheadFrames > 0) {
+		int n = extra.aheadFrames > 4 ? 4 : extra.aheadFrames;
+		if (aheadStart(romPath, patches, patchCount, n)) {
+			runAhead = 0; /* 本体を戻すランアヘッドは使わない */
+		}
+	}
+}
+
+static void extraUnload(void) {
+	printerDetach();
+	dolphinStop();
+	aheadStop();
+	atomic_store(&movieMode, 0);
+	memset(mgbaAndroidSgbKeys, 0, sizeof(mgbaAndroidSgbKeys));
+}
+
+/* 遊んでいる途中でランアヘッドを変える（端末が熱いときに軽くするなど） */
+JNIEXPORT void JNICALL JNI_FN(setRunAhead)(JNIEnv* env, jclass clazz, jint frames) {
+	(void) env;
+	(void) clazz;
+	pthread_mutex_lock(&coreLock);
+	if (aheadCore) {
+		aheadFrames = frames < 1 ? 1 : frames > 4 ? 4 : frames;
+		aheadValid = false;
+	} else if (!linkActive && !netActive) {
+		runAhead = frames < 0 ? 0 : frames > 2 ? 2 : frames;
+	}
+	pthread_mutex_unlock(&coreLock);
+}
+
+/* 入力から表示まで（ms × 10）。統計の表示用 */
+JNIEXPORT jint JNICALL JNI_FN(getInputLatency)(JNIEnv* env, jclass clazz) {
+	(void) env;
+	(void) clazz;
+	return atomic_load(&statInputMs10);
+}

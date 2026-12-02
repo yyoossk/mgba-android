@@ -25,6 +25,10 @@ set(CMAKE_INTERPROCEDURAL_OPTIMIZATION OFF)
 
 add_subdirectory(${MGBA_DIR} ${CMAKE_CURRENT_BINARY_DIR}/mgba EXCLUDE_FROM_ALL)
 
+include(${CMAKE_CURRENT_SOURCE_DIR}/sgb_patch.cmake)
+mgba_patch_sgb(${MGBA_DIR})
+mgba_patch_ereader(${MGBA_DIR})
+
 add_library(mgbadroid SHARED mgba_jni.c)
 # mGBA 本体と同じ定義でコンパイルする（構造体の中身が定義によって変わるため、違うと壊れる）
 get_target_property(MGBA_DEFS mgba COMPILE_DEFINITIONS)
@@ -38,3 +42,11 @@ message(STATUS "mGBA の定義: ${MGBA_DEFS}")
 target_compile_options(mgbadroid PRIVATE -Wall)
 target_link_options(mgbadroid PRIVATE -flto=thin -O3 -Wl,--gc-sections)
 target_link_libraries(mgbadroid mgba android log aaudio m)
+
+# Android Frame Pacing（Swappy）。見つかったときだけ使う
+find_package(games-frame-pacing CONFIG)
+if(games-frame-pacing_FOUND)
+	target_compile_definitions(mgbadroid PRIVATE USE_SWAPPY)
+	target_link_libraries(mgbadroid games-frame-pacing::swappy_static)
+	message(STATUS "Swappy を使います")
+endif()
