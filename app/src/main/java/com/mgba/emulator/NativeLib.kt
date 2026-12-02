@@ -156,4 +156,14 @@ object NativeLib {
     @JvmStatic external fun isGdbActive(): Boolean
     /** 「自分の番号\n相手の番号」。モバイルアダプタを使っていなければ空 */
     @JvmStatic external fun getMobileNumbers(): String
+
+    // ---- 遅延・軽さ（第11弾） ----
+    /** 直近 1 秒で、ゲームがボタンを 1 回も読まなかったフレームの数 */
+    @JvmStatic external fun getLagFrames(): Int
+    /** 自動で決めたランアヘッド（-1 = 測っている途中、-2 = 自動ではない） */
+    @JvmStatic external fun getAutoRunAhead(): Int
+    /** 自動で決めたフレームディレイ（ms。-1 = 自動ではない） */
+    @JvmStatic external fun getAutoFrameDelay(): Int
+    /** GPU で描いているとき、毎フレーム絵を CPU 側に写す（録画用） */
+    @JvmStatic external fun setFrameReadback(on: Boolean)
 }

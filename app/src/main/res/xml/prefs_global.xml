@@ -39,12 +39,16 @@
 
     <PreferenceCategory app:title="速さ・遅延">
         <ListPreference app:key="runAhead" app:title="ランアヘッド（ボタンの反応を早くする）" app:entries="@array/runahead_entries" app:entryValues="@array/runahead_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="lateLatch" app:title="ゲームがボタンを読む瞬間の入力を使う" app:summary="フレームの途中で押したボタンも、そのフレームに間に合う" app:defaultValue="true" />
         <SwitchPreferenceCompat app:key="runAheadInstance" app:title="ランアヘッドを 2 つ目の mGBA で行う" app:summary="音が乱れず、ボタンを変えたときだけ計算するので軽い（3〜4 フレームも使える）" app:defaultValue="false" />
         <SwitchPreferenceCompat app:key="thermalGuard" app:title="熱くなったらランアヘッドを減らす" app:summary="端末が熱で遅くなりそうなときに自動で軽くする（Android 11 以降）" app:defaultValue="true" />
         <SwitchPreferenceCompat app:key="videoSync" app:title="画面の切り替わりに合わせてフレームを進める" app:summary="60Hz・120Hz の画面でカクつきが減る（音の速さは少しだけ調整される）" app:defaultValue="false" />
         <ListPreference app:key="frameDelay" app:title="表示の直前まで待ってから計算する（フレームディレイ）" app:entries="@array/framedelay_entries" app:entryValues="@array/framedelay_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat app:key="bfi" app:title="黒いフレームを挟む（120Hz の画面のみ）" app:summary="動きの残像が減る。画面は少し暗くなる" app:defaultValue="false" />
         <SwitchPreferenceCompat app:key="frontBuffer" app:title="表示の遅延をさらに小さくする（試験的）" app:summary="対応端末で画面に直接描く。ちらつく場合は切る" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="frameRateAlways" app:title="画面のリフレッシュレートを必ずゲームに合わせる" app:summary="Android 12 以降。切り替えの一瞬だけ画面がちらつくことがある" app:defaultValue="false" />
+        <ListPreference app:key="hwScale" app:title="GBA を GPU で描く（試験的）" app:entries="@array/hwscale_entries" app:entryValues="@array/hwscale_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="threadedVideo" app:title="GBA の画面を別のスレッドで描く" app:summary="計算と描画を同時に進めて軽くする（GPU で描くときは使われない）" app:defaultValue="false" />
         <SwitchPreferenceCompat app:key="swappy" app:title="Android のフレームペーシングを使う" app:summary="表示のタイミングをそろえる（Swappy）" app:defaultValue="false" />
         <ListPreference app:key="ffSpeed" app:title="早送りの速さ" app:entries="@array/ff_entries" app:entryValues="@array/ff_values" app:defaultValue="3" app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat app:key="powerSave" app:title="省電力モード" app:summary="画面の更新を半分にして電池を節約" app:defaultValue="false" />
@@ -55,7 +59,8 @@
 
     <PreferenceCategory app:title="ゲーム">
         <SwitchPreferenceCompat app:key="autoState" app:title="終了時に自動でステートセーブし、次回は続きから" app:defaultValue="true" />
-        <SwitchPreferenceCompat app:key="rewind" app:title="巻き戻し（約 30 秒）" app:summary="少し重くなる。タッチパッドに巻き戻しボタンが出る" app:defaultValue="false" />
+        <ListPreference app:key="rewindSeconds" app:title="巻き戻せる長さ" app:entries="@array/rewind_sec_entries" app:entryValues="@array/rewind_sec_values" app:defaultValue="30" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="rewind" app:title="巻き戻し" app:summary="少し重くなる。タッチパッドに巻き戻しボタンが出る" app:defaultValue="false" />
         <SwitchPreferenceCompat app:key="skipBios" app:title="BIOS の起動画面を飛ばす" app:summary="オフにすると BIOS を設定しているとき起動画面が出る" app:defaultValue="true" />
     </PreferenceCategory>
 

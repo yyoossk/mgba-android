@@ -77,6 +77,11 @@ class GameConfig(context: Context, val store: RomStore, val romName: String) {
         // 遅延・速さ
         put("android.runAhead", str("runAhead", "0"))
         put("android.rewind", if (bool("rewind", false)) "1" else "0")
+        put("android.rewindSeconds", str("rewindSeconds", "30"))
+        put("android.lateLatch", if (bool("lateLatch", true)) "1" else "0")
+        if (bool("threadedVideo", false) && int("hwScale", 0) <= 0) put("threadedVideo", "1")
+        put("android.hwScale", str("hwScale", "0"))
+        if (bool("frameRateAlways", false)) put("android.frameRateAlways", "1")
         put("android.lowLatency", if (bool("lowLatency", false)) "1" else "0")
         put("android.bigCores", if (bool("bigCores", true)) "1" else "0")
 
@@ -90,12 +95,21 @@ class GameConfig(context: Context, val store: RomStore, val romName: String) {
         if (dolphin.isNotEmpty()) put("android.dolphin", dolphin)
 
         // ランアヘッド（2 つ目の mGBA で先読みする方式は 1〜4 フレーム）
-        if (bool("runAheadInstance", false)) {
-            val n = int("runAhead", 0)
-            if (n > 0) {
-                put("android.aheadFrames", n.toString())
-                put("android.runAhead", "0")
+        val ra = int("runAhead", 0)
+        if (ra < 0) {
+            // 自動：ボタンを押してから画面が変わるまでを裏で測って決める
+            put("android.runAhead", "0")
+            if (bool("runAheadInstance", false)) {
+                put("android.aheadFrames", "1")
+                put("android.autoRunAhead", "2")
+                put("android.autoRunAheadLimit", "4")
+            } else {
+                put("android.autoRunAhead", "1")
+                put("android.autoRunAheadLimit", "2")
             }
+        } else if (bool("runAheadInstance", false) && ra > 0) {
+            put("android.aheadFrames", ra.toString())
+            put("android.runAhead", "0")
         }
 
         // 音
@@ -109,7 +123,9 @@ class GameConfig(context: Context, val store: RomStore, val romName: String) {
             val n = Math.round(refreshRate / 60f)
             if (n in 1..4 && kotlin.math.abs(refreshRate / 60f - n) < 0.03f) put("android.videoSync", n.toString())
         }
-        put("android.frameDelay", str("frameDelay", "0"))
+        val fd = int("frameDelay", 0)
+        put("android.frameDelay", if (fd < 0) "0" else fd.toString())
+        if (fd < 0) put("android.frameDelayAuto", "1")
         if (bool("bfi", false)) put("android.bfi", "1")
         if (bool("frontBuffer", false)) put("android.frontBuffer", "1")
         if (bool("swappy", false)) put("android.swappy", "1")

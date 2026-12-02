@@ -267,4 +267,9 @@
     <string name="menu_mobile">モバイルアダプタの番号</string>
     <string name="mobile_numbers">自分の番号：%1$s\n相手の番号：%2$s</string>
     <string name="mobile_none">（まだありません）</string>
+    <!-- 第11弾 -->
+    <string name="stats_lag">\n空振りフレーム %1$d/60</string>
+    <string name="stats_auto_ra_measuring">\nランアヘッド：測っています</string>
+    <string name="stats_auto_ra">\nランアヘッド：自動で %1$d</string>
+    <string name="stats_auto_fd">\nフレームディレイ：自動で %1$dms</string>
 </resources>

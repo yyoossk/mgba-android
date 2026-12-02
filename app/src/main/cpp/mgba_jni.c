@@ -210,6 +210,29 @@ static void extrasUnload(void);
 static bool gdbRunFrame(void);
 static void gdbWake(void);
 static void scriptReset(void);
+/* perf.c（遅延を減らす・軽くする） */
+static void latchAttach(void);
+static void latchFrameBegin(unsigned k);
+static void latchFrameEnd(void);
+static void probeStepFrame(void);
+static void frameDelayAutoUpdate(int64_t workNs);
+static void audioWakeFromCallback(void);
+static void audioWaitForRoom(int64_t timeoutNs);
+static void copyRowOpaque(uint32_t* dst, const uint32_t* src, unsigned n);
+static bool perfParse(const char* k, const char* v);
+static void perfReset(void);
+static void perfUnload(void);
+static void hwEnable(void);
+static void hwDisable(void);
+static void hwReadback(void);
+static bool hwActive(void);
+#if defined(__ANDROID__) && defined(BUILD_GLES3)
+static GLuint hwTexture(void);
+static int hwTexScale(void);
+static void hwRestoreState(void);
+static bool hwContextEs3;
+static atomic_bool hwReadbackWanted;
+#endif
 static void extraReset(void);
 static void extraApplyOverrides(void);
 static void extraAfterLoad(const char* romPath, char** patches, int patchCount);
@@ -292,6 +315,7 @@ static void audioFill(int16_t* out, unsigned numFrames) {
 	if (got < numFrames) {
 		memset(out + got * 2, 0, (numFrames - got) * 2 * sizeof(int16_t));
 	}
+	audioWakeFromCallback(); /* 音が減ったら、次のフレームを作るスレッドを起こす */
 }
 
 /* ---------- AAudio ---------- */
@@ -702,7 +726,10 @@ static void glReleaseSurface(void) {
 	if (eglDpy == EGL_NO_DISPLAY) {
 		return;
 	}
-	eglMakeCurrent(eglDpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+	/* GPU で描いているときは、画面がなくても GL を使えるようにしておく（できない端末では外す） */
+	if (!(hwActive() && eglMakeCurrent(eglDpy, EGL_NO_SURFACE, EGL_NO_SURFACE, eglCtx))) {
+		eglMakeCurrent(eglDpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+	}
 	if (eglSurf != EGL_NO_SURFACE) {
 		eglDestroySurface(eglDpy, eglSurf);
 		eglSurf = EGL_NO_SURFACE;
@@ -710,6 +737,13 @@ static void glReleaseSurface(void) {
 }
 
 static void glShutdown(void) {
+	if (hwActive() && eglDpy != EGL_NO_DISPLAY && eglCtx != EGL_NO_CONTEXT) {
+		/* ソフトウェアの描画に戻してから GL を片づける（GL の後片付けには文脈が要る） */
+		if (eglGetCurrentContext() != eglCtx) {
+			eglMakeCurrent(eglDpy, eglSurf, eglSurf, eglCtx);
+		}
+		hwDisable();
+	}
 	glReleaseSurface();
 	if (eglDpy == EGL_NO_DISPLAY) {
 		return;
@@ -725,19 +759,29 @@ static void glShutdown(void) {
 }
 
 /* 画面に「約 59.73fps のゲーム」と伝える（可変リフレッシュレートの端末で滑らかになる。Android 11 以降） */
+static bool frameRateAlways = false; /* 画面のリフレッシュレートを必ず切り替えてもらう */
 static void setWindowFrameRate(ANativeWindow* win) {
 	typedef int32_t (*SetFrameRateFn)(ANativeWindow*, float, int8_t);
+	typedef int32_t (*SetFrameRateStrategyFn)(ANativeWindow*, float, int8_t, int8_t);
 	static SetFrameRateFn fn = NULL;
+	static SetFrameRateStrategyFn fn2 = NULL;
 	static bool looked = false;
 	if (!looked) {
 		looked = true;
 		void* lib = dlopen("libandroid.so", RTLD_NOW);
 		if (lib) {
 			fn = (SetFrameRateFn) dlsym(lib, "ANativeWindow_setFrameRate");
+			fn2 = (SetFrameRateStrategyFn) dlsym(lib, "ANativeWindow_setFrameRateWithChangeStrategy");
 		}
 	}
-	if (fn && core) {
-		float fps = (float) core->frequency(core) / (float) core->frameCycles(core);
+	if (!core) {
+		return;
+	}
+	float fps = (float) core->frequency(core) / (float) core->frameCycles(core);
+	if (fn2 && frameRateAlways) {
+		/* Android 12 以降：途切れなく切り替えられなくても、ゲームに合ったリフレッシュレートにしてもらう */
+		fn2(win, fps, 1 /* FIXED_SOURCE */, 1 /* CHANGE_FRAME_RATE_ALWAYS */);
+	} else if (fn) {
 		fn(win, fps, 1 /* FIXED_SOURCE */);
 	}
 }
@@ -750,22 +794,34 @@ static bool glAttach(ANativeWindow* win) {
 			eglDpy = EGL_NO_DISPLAY;
 			return false;
 		}
-		const EGLint cfgAttr[] = {
-			EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
+		EGLint cfgAttr[] = {
+			EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT | 0x40 /* EGL_OPENGL_ES3_BIT */,
 			EGL_SURFACE_TYPE, EGL_WINDOW_BIT | (extraFrontBuffer() ? 0x1000 /* EGL_MUTABLE_RENDER_BUFFER_BIT_KHR */ : 0),
 			EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8,
 			EGL_NONE
 		};
 		EGLint n = 0;
 		if (!eglChooseConfig(eglDpy, cfgAttr, &eglCfg, 1, &n) || n < 1) {
+			cfgAttr[1] = EGL_OPENGL_ES2_BIT; /* OpenGL ES 3 がない古い端末 */
+			n = 0;
+		}
+		if (n < 1 && (!eglChooseConfig(eglDpy, cfgAttr, &eglCfg, 1, &n) || n < 1)) {
 			LOGE("eglChooseConfig failed");
 			glShutdown();
 			return false;
 		}
 	}
 	if (eglCtx == EGL_NO_CONTEXT) {
+		/* OpenGL ES 3 があれば使う（GPU で GBA を描くのに必要）。なければ 2 */
+		const EGLint ctxAttr3[] = { EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE };
 		const EGLint ctxAttr[] = { EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE };
-		eglCtx = eglCreateContext(eglDpy, eglCfg, EGL_NO_CONTEXT, ctxAttr);
+		eglCtx = eglCreateContext(eglDpy, eglCfg, EGL_NO_CONTEXT, ctxAttr3);
+#ifdef BUILD_GLES3
+		hwContextEs3 = eglCtx != EGL_NO_CONTEXT;
+#endif
+		if (eglCtx == EGL_NO_CONTEXT) {
+			eglCtx = eglCreateContext(eglDpy, eglCfg, EGL_NO_CONTEXT, ctxAttr);
+		}
 		if (eglCtx == EGL_NO_CONTEXT) {
 			LOGE("eglCreateContext failed");
 			return false;
@@ -803,6 +859,7 @@ static bool glAttach(ANativeWindow* win) {
 	if (!glProg && !glCreateObjects()) {
 		return false;
 	}
+	hwEnable();
 	return true;
 }
 
@@ -821,7 +878,16 @@ static void presentFrameEx(bool newFrame) {
 	glUseProgram(glProg);
 
 	int mode = atomic_load(&filterMode);
-	if (newFrame) {
+#ifdef BUILD_GLES3
+	bool hw = hwActive();
+	if (hw) {
+		hwRestoreState();
+		glUseProgram(glProg);
+	}
+#else
+	bool hw = false;
+#endif
+	if (newFrame && !hw) {
 		glCur ^= 1;
 	}
 	for (int i = 0; i < 2; ++i) {
@@ -835,6 +901,26 @@ static void presentFrameEx(bool newFrame) {
 	}
 	glFilter = mode;
 	glActiveTexture(GL_TEXTURE0);
+	float texW = TEX_W, texH = TEX_H, u = (float) vidW / TEX_W, v = (float) vidH / TEX_H;
+#ifdef BUILD_GLES3
+	if (hw) {
+		/* GPU で描いた絵（前のフレームの代わりにも同じものを使う） */
+		int sc = hwTexScale();
+		GLint f = mode == 0 ? GL_NEAREST : GL_LINEAR;
+		for (int i = 1; i >= 0; --i) {
+			glActiveTexture(GL_TEXTURE0 + i);
+			glBindTexture(GL_TEXTURE_2D, hwTexture());
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, f);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, f);
+		}
+		glFilter = -1;
+		texW = 240.f * sc;
+		texH = 160.f * sc;
+		u = 1.f;
+		v = 1.f;
+	} else
+#endif
+	{
 	glBindTexture(GL_TEXTURE_2D, glTex[glCur]);
 	glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
 	{
@@ -842,9 +928,7 @@ static void presentFrameEx(bool newFrame) {
 		const color_t* src = (aheadCore && aheadValid && aheadVideo) ? aheadVideo : videoBuffer;
 		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, MAX_W, (GLsizei) vidH, GL_RGBA, GL_UNSIGNED_BYTE, src);
 	}
-
-	float u = (float) vidW / TEX_W;
-	float v = (float) vidH / TEX_H;
+	}
 	const float quad[] = {
 		-1.f, 1.f, 0.f, 0.f,
 		1.f, 1.f, u, 0.f,
@@ -862,7 +946,7 @@ static void presentFrameEx(bool newFrame) {
 	float sy = (float) (sh / (int) vidH);
 	glUniform1i(locTex, 0);
 	glUniform1i(locPrev, 1);
-	glUniform2f(locTexSize, (float) TEX_W, (float) TEX_H);
+	glUniform2f(locTexSize, texW, texH);
 	glUniform2f(locScale, sx < 1.f ? 1.f : sx, sy < 1.f ? 1.f : sy);
 	glUniform1f(locSharp, mode == 1 ? 1.f : 0.f);
 	{
@@ -871,7 +955,7 @@ static void presentFrameEx(bool newFrame) {
 		if (gl <= 0 && atomic_load(&frameBlend)) {
 			gl = 2;
 		}
-		glUniform1f(locBlend, ghost[gl < 0 ? 0 : gl > 3 ? 3 : gl]);
+		glUniform1f(locBlend, hw ? 0.f : ghost[gl < 0 ? 0 : gl > 3 ? 3 : gl]);
 	}
 	glUniform1f(locFx, (float) atomic_load(&screenEffect));
 	int cm = atomic_load(&colorMode);
@@ -880,7 +964,7 @@ static void presentFrameEx(bool newFrame) {
 		colorKind = (core && core->platform(core) == mPLATFORM_GBA) ? 1.f : 2.f;
 	}
 	glUniform1f(locColor, colorKind);
-	glUniform2f(locMaxUv, ((float) vidW - 0.5f) / TEX_W, ((float) vidH - 0.5f) / TEX_H);
+	glUniform2f(locMaxUv, hw ? 1.f - 0.5f / texW : ((float) vidW - 0.5f) / TEX_W, hw ? 1.f - 0.5f / texH : ((float) vidH - 0.5f) / TEX_H);
 
 	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 	swapBuffers();
@@ -1131,14 +1215,19 @@ static bool netActive = false;
 static void netRunFrame(void);
 
 static void runOneFrame(bool keepAudio) {
-	core->setKeys(core, inputHookKeys(atomic_load(&keys)));
+	unsigned k = inputHookKeys(atomic_load(&keys));
+	core->setKeys(core, k);
 	applyFreezes();
 	if (linkActive) {
 		linkRunFrame();
 	} else if (netActive) {
 		netRunFrame();
-	} else if (!gdbRunFrame()) {
-		core->runFrame(core);
+	} else {
+		latchFrameBegin(k); /* ゲームがボタンを読んだ瞬間に最新の入力を渡す */
+		if (!gdbRunFrame()) {
+			core->runFrame(core);
+		}
+		latchFrameEnd();
 	}
 	extrasFrame(true);
 	drainAudio(keepAudio);
@@ -1254,7 +1343,8 @@ static struct mCoreRewindContext rewindCtx;
 static bool rewindInited = false;
 static unsigned rewindTick = 0;
 static unsigned rewindEntries = 0; /* 戻れる回数（最初の 1 つには戻らない：壊れた状態を読まないため） */
-#define REWIND_CAPACITY 900
+static int rewindCapacity = 900; /* 2 フレームごとに 1 回。900 回 ≒ 30 秒 */
+#define REWIND_CAPACITY rewindCapacity
 
 /* ---------- 統計（画面の隅に出す） ---------- */
 static atomic_int statFps10 = 0;     /* fps × 10 */
@@ -1277,6 +1367,12 @@ static void* emuMain(void* arg) {
 	perfHintStart(periodInit);
 
 	while (atomic_load(&running)) {
+		if (atomic_load(&paused) && hwActive()) {
+			/* 一時停止するとき：GPU の絵を CPU 側に写しておく（画面写真・メニューの縮小画像用） */
+			pthread_mutex_lock(&coreLock);
+			hwReadback();
+			pthread_mutex_unlock(&coreLock);
+		}
 		pthread_mutex_lock(&stateLock);
 		while (atomic_load(&paused) && atomic_load(&running)) {
 			if (atomic_load(&windowPending)) {
@@ -1314,11 +1410,17 @@ static void* emuMain(void* arg) {
 			}
 		} else {
 			runFrameWithRunAhead(atomic_load(&audioOn));
+			probeStepFrame();
 			aheadUpdate();
 			drcUpdate();
 			audioAutoTuneUpdate();
 		}
 		printerUpdate();
+#if defined(__ANDROID__) && defined(BUILD_GLES3)
+		if (hwActive() && atomic_load(&hwReadbackWanted)) {
+			hwReadback(); /* 録画中は毎フレーム写す */
+		}
+#endif
 		if (rewindInited && !rw && (++rewindTick & 1) == 0) {
 			mCoreRewindAppend(&rewindCtx, core);
 			if (rewindEntries < REWIND_CAPACITY) {
@@ -1328,6 +1430,7 @@ static void* emuMain(void* arg) {
 		pthread_mutex_unlock(&coreLock);
 		int64_t workNs = nowNs() - workStart;
 		perfHintReport(workNs);
+		frameDelayAutoUpdate(workNs);
 		atomic_store(&statEmuUs, (int) (workNs / 1000));
 
 		/* フレームスキップ中は描いていないフレームを画面に送らない（電池の節約） */
@@ -1362,8 +1465,8 @@ static void* emuMain(void* arg) {
 			 */
 			int64_t limit = nowNs() + period * 3;
 			while (ringAvail() > (unsigned) audioSyncFrames && atomic_load(&running) && !atomic_load(&paused) && nowNs() < limit) {
-				struct timespec ts = { 0, 500000 };
-				nanosleep(&ts, NULL);
+				/* 音の出力が「減った」と起こしてくれるまで眠る（最大 2ms ごとに見直す） */
+				audioWaitForRoom(2000000);
 			}
 			next = nowNs();
 		} else {
@@ -1693,11 +1796,7 @@ static void present2(void) {
 			if ((unsigned) buf.width == p->w && (unsigned) buf.height == p->h) {
 				uint32_t* dst = buf.bits;
 				for (unsigned y = 0; y < p->h; ++y) {
-					uint32_t* row = dst + (size_t) y * buf.stride;
-					const color_t* src = p->video + (size_t) y * MAX_W;
-					for (unsigned x = 0; x < p->w; ++x) {
-						row[x] = src[x] | 0xFF000000u;
-					}
+					copyRowOpaque(dst + (size_t) y * buf.stride, (const uint32_t*) (p->video + (size_t) y * MAX_W), p->w);
 				}
 			}
 			ANativeWindow_unlockAndPost(window2);
@@ -1971,6 +2070,7 @@ static void unloadCore(void) {
 	netStop();
 	if (core) {
 		extrasUnload();
+		perfUnload();
 		extraUnload();
 	}
 	audioClose();
@@ -2164,6 +2264,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	bool ok = false;
 	extraReset();
 	extrasReset();
+	perfReset();
 
 	/* アプリ独自の設定を先に読む */
 	userSaveType = SAVEDATA_AUTODETECT;
@@ -2236,7 +2337,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			netHost = v;
 		} else if (!strcmp(k, "netPort")) {
 			netPortCfg = atoi(v);
-		} else if (!extrasParse(k, v)) {
+		} else if (!extrasParse(k, v) && !perfParse(k, v)) {
 			extraParse(k, v);
 		}
 	}
@@ -2344,9 +2445,10 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	if (!linkActive && !netActive) {
 		extraAfterLoad(romPath, patches, patchCount);
 		extrasAfterLoad();
+		latchAttach();
 	}
 	if (rewindEnabled) {
-		mCoreRewindContextInit(&rewindCtx, REWIND_CAPACITY, false); /* 2 フレームごとに 900 回分 ≒ 30 秒 */
+		mCoreRewindContextInit(&rewindCtx, (size_t) REWIND_CAPACITY, false); /* mGBA は前の状態との差分だけを覚える */
 		rewindInited = true;
 		rewindEntries = 0;
 	}
@@ -3202,9 +3304,24 @@ JNIEXPORT jobjectArray JNICALL JNI_FN(getGbPaletteNames)(JNIEnv* env, jclass cla
 /* 追加機能 */
 #include "features.c"
 #include "extras.c"
+#include "perf.c"
+#if defined(__ANDROID__) && defined(BUILD_GLES3)
+/* 録画中は GPU の絵を毎フレーム CPU 側に写す */
+JNIEXPORT void JNICALL JNI_FN(setFrameReadback)(JNIEnv* env, jclass clazz, jboolean on) {
+	(void) env;
+	(void) clazz;
+	atomic_store(&hwReadbackWanted, on);
+}
+#else
+JNIEXPORT void JNICALL JNI_FN(setFrameReadback)(JNIEnv* env, jclass clazz, jboolean on) {
+	(void) env;
+	(void) clazz;
+	(void) on;
+}
+#endif
 
 static int extraVideoSync(void) { return extra.videoSync; }
-static int extraFrameDelay(void) { return extra.frameDelayMs; }
+static int extraFrameDelay(void) { return frameDelayAuto ? atomic_load(&fdAutoMs) : extra.frameDelayMs; }
 static bool extraBfi(void) { return extra.bfi; }
 static bool extraFrontBuffer(void) { return extra.frontBuffer; }
 #ifdef __ANDROID__

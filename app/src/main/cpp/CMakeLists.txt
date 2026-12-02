@@ -23,6 +23,31 @@ set(USE_LZMA ON) # 7z の ROM を読めるようにする（mGBA 同梱の LZMA 
 set(CMAKE_C_FLAGS_RELEASE "-O3 -DNDEBUG -flto=thin -ffunction-sections -fdata-sections")
 set(CMAKE_INTERPROCEDURAL_OPTIMIZATION OFF)
 
+# GBA を GPU で描く（mGBA の GL レンダラー。OpenGL ES 3）
+set(BUILD_GLES3 ON)
+
+include(CheckCCompilerFlag)
+# 新しい ARM の端末向けに命令の並べ方を合わせる（古い端末でも動く。命令の種類は変えない）
+if(CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a")
+	check_c_compiler_flag("-mtune=cortex-a76" HAS_MTUNE)
+	if(HAS_MTUNE)
+		set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -mtune=cortex-a76")
+	endif()
+endif()
+
+# PGO：実際に動かしたときの記録（pgo/mgba.profdata）を使って最適化する。
+#   記録は tools/make_pgo.sh で作る（安定版の mGBA 用）。読めないコンパイラーでは使わない
+set(PGO_PROFILE ${CMAKE_CURRENT_SOURCE_DIR}/pgo/mgba.profdata)
+if(EXISTS ${PGO_PROFILE} AND NOT MGBA_DEV AND CMAKE_BUILD_TYPE STREQUAL "Release")
+	set(CMAKE_REQUIRED_FLAGS "-fprofile-instr-use=${PGO_PROFILE}")
+	check_c_compiler_flag("-fprofile-instr-use=${PGO_PROFILE}" HAS_PGO)
+	unset(CMAKE_REQUIRED_FLAGS)
+	if(HAS_PGO)
+		set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -fprofile-instr-use=${PGO_PROFILE} -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date -Wno-backend-plugin")
+		message(STATUS "PGO を使います: ${PGO_PROFILE}")
+	endif()
+endif()
+
 # Lua スクリプト・GDB（安定版のみ）・モバイルアダプタ GB
 set(EXTERNAL_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../../external)
 include(${CMAKE_CURRENT_SOURCE_DIR}/extras.cmake)
@@ -50,7 +75,7 @@ endif()
 message(STATUS "mGBA の定義: ${MGBA_DEFS}")
 target_compile_options(mgbadroid PRIVATE -Wall)
 target_link_options(mgbadroid PRIVATE -flto=thin -O3 -Wl,--gc-sections)
-target_link_libraries(mgbadroid mgba android log aaudio m)
+target_link_libraries(mgbadroid mgba android log aaudio EGL GLESv3 m)
 mgba_add_extras(mgbadroid ${MGBA_DIR})
 
 # Android Frame Pacing（Swappy）。見つかったときだけ使う

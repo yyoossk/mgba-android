@@ -471,6 +471,9 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         val s = NativeLib.getStats()
         stats.text = getString(R.string.stats_format, s[0] / 10f, s[1] / 1000f, s[2], s[3], s[4], s[5]) +
             getString(R.string.stats_input, NativeLib.getInputLatency() / 10f) +
+            getString(R.string.stats_lag, NativeLib.getLagFrames()) +
+            NativeLib.getAutoRunAhead().let { if (it == -1) getString(R.string.stats_auto_ra_measuring) else if (it >= 0) getString(R.string.stats_auto_ra, it) else "" } +
+            NativeLib.getAutoFrameDelay().let { if (it >= 0) getString(R.string.stats_auto_fd, it) else "" } +
             (if (recorder != null) getString(R.string.stats_recording) else "")
     }
 
@@ -922,6 +925,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
     private fun startRecording() {
         val f = File(cacheDir, "record.mp4")
         val r = ScreenRecorder(f, NativeLib.getVideoWidth(), NativeLib.getVideoHeight())
+        NativeLib.setFrameReadback(true)
         if (r.start()) {
             recorder = r
             recordFile = f
@@ -933,6 +937,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         val r = recorder ?: return
         recorder = null
         r.stop()
+        NativeLib.setFrameReadback(false)
         val f = recordFile ?: return
         val err = r.error
         val where = if (err == null && f.length() > 0) MediaSaver.saveFile(this, f, romName.substringBeforeLast('.') + "_" + MediaSaver.stamp() + ".mp4", "video/mp4", android.os.Environment.DIRECTORY_MOVIES) else null
