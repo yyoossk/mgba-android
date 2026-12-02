@@ -166,4 +166,18 @@ object NativeLib {
     @JvmStatic external fun getAutoFrameDelay(): Int
     /** GPU で描いているとき、毎フレーム絵を CPU 側に写す（録画用） */
     @JvmStatic external fun setFrameReadback(on: Boolean)
+
+    // ---- 互換性（第12弾） ----
+    /** 通信ケーブルの 2P〜4P（player は 1〜3） */
+    @JvmStatic external fun setKeysN(player: Int, keys: Int)
+    @JvmStatic external fun setSurfaceN(player: Int, surface: android.view.Surface?)
+    @JvmStatic external fun getVideoSizeN(player: Int): Int
+    /** つないでいる台数（つないでいなければ 1） */
+    @JvmStatic external fun getLinkCount(): Int
+    @JvmStatic external fun undoLoadState(): Boolean
+    @JvmStatic external fun canUndoLoadState(): Boolean
+    /** 0 = 読める、1 = 別のゲーム、2 = 新しい版（読めない）、3 = 古い版、4 = ステートではない、5 = 機種が違う */
+    @JvmStatic external fun checkState(path: String): Int
+    /** 電源を入れたままカートリッジを差し替える */
+    @JvmStatic external fun swapCartridge(romPath: String, savePath: String): Boolean
 }

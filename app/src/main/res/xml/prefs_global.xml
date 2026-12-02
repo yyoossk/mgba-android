@@ -77,6 +77,7 @@
         <SwitchPreferenceCompat app:key="safDirect" app:title="フォルダの ROM を直接読む" app:summary="一時コピーを作らずに起動する（速い・容量を使わない）" app:defaultValue="true" />
         <SwitchPreferenceCompat app:key="autoPatch" app:title="ROM と同じ名前のパッチを自動で当てる" app:summary="例：ゲーム.gba と ゲーム.ips が同じ場所にあるとき" app:defaultValue="true" />
         <SwitchPreferenceCompat app:key="fixChecksum" app:title="ヘッダーのチェックサムを直す" app:summary="改造 ROM で BIOS の起動画面から進まないときに" app:defaultValue="false" />
+        <Preference app:key="dat" app:title="No-Intro の DAT を取り込む" app:summary="@string/dat_summary" />
         <Preference app:key="overrides" app:title="overrides.ini を取り込む" app:summary="mGBA のゲームごとの設定（セーブの種類・周辺機器）" />
     </PreferenceCategory>
 

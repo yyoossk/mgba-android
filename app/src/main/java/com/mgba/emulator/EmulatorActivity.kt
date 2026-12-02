@@ -60,6 +60,10 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
     // 通信ケーブル（2 本目のゲーム）
     private var rom2: File? = null
     private var surface2: SurfaceView? = null
+    /** 通信ケーブルの 2P〜4P の画面（[0] が 2P） */
+    private val linkSurfaces = ArrayList<SurfaceView>()
+    private var linkRoms = listOf<File>()
+    private var linkCount = 1
     private var linked = false
     private var activePlayer = 0
     private var netMode = -1   // -1 = 使わない、0 = 部屋を作る、1 = 入る
@@ -142,10 +146,27 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
     private val importState = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val tmp = File(cacheDir, "import.ss")
-            val ok = runCatching { contentResolver.openInputStream(uri)?.use { input -> tmp.outputStream().use { input.copyTo(it) } } != null }.getOrDefault(false) &&
-                NativeLib.loadState(tmp.absolutePath)
-            tmp.delete()
-            Toast.makeText(this, if (ok) R.string.state_imported else R.string.state_failed, Toast.LENGTH_SHORT).show()
+            val copied = runCatching { contentResolver.openInputStream(uri)?.use { input -> tmp.outputStream().use { input.copyTo(it) } } != null }.getOrDefault(false)
+            if (!copied) {
+                Toast.makeText(this, R.string.state_failed, Toast.LENGTH_SHORT).show()
+                return@registerForActivityResult
+            }
+            // 読み込む前に調べる（別のゲーム・新しい版の mGBA のステートなど）
+            fun load() {
+                val ok = NativeLib.loadState(tmp.absolutePath)
+                tmp.delete()
+                Toast.makeText(this, if (ok) R.string.state_imported else R.string.state_failed, Toast.LENGTH_SHORT).show()
+            }
+            when (NativeLib.checkState(tmp.absolutePath)) {
+                0 -> load()
+                1 -> showDialog(AlertDialog.Builder(this).setMessage(R.string.state_other_game)
+                    .setPositiveButton(R.string.state_load_anyway) { _, _ -> load() }.setNegativeButton(android.R.string.cancel, null))
+                3 -> showDialog(AlertDialog.Builder(this).setMessage(R.string.state_older)
+                    .setPositiveButton(R.string.state_load_anyway) { _, _ -> load() }.setNegativeButton(android.R.string.cancel, null))
+                2 -> showDialog(AlertDialog.Builder(this).setMessage(R.string.state_newer).setPositiveButton(android.R.string.ok, null))
+                5 -> showDialog(AlertDialog.Builder(this).setMessage(R.string.state_other_platform).setPositiveButton(android.R.string.ok, null))
+                else -> showDialog(AlertDialog.Builder(this).setMessage(R.string.state_not_state).setPositiveButton(android.R.string.ok, null))
+            }
         }
     }
 
@@ -182,6 +203,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         rom = File(intent.getStringExtra(EXTRA_ROM) ?: run { finish(); return })
         romName = intent.getStringExtra(EXTRA_ROM_NAME) ?: rom.name
         rom2 = intent.getStringExtra(EXTRA_ROM2)?.let(::File)
+        linkRoms = listOfNotNull(rom2, intent.getStringExtra(EXTRA_ROM3)?.let(::File), intent.getStringExtra(EXTRA_ROM4)?.let(::File))
         netMode = intent.getIntExtra(EXTRA_NET_MODE, -1)
         netPlan = NetPlan.from(intent)
         config = GameConfig(this, store, romName)
@@ -199,16 +221,18 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             visibility = View.GONE
         }
         root.addView(surface, FrameLayout.LayoutParams(1, 1))
-        if (rom2 != null) {
-            surface2 = SurfaceView(this).also { sv ->
-                sv.holder.addCallback(object : SurfaceHolder.Callback {
-                    override fun surfaceCreated(holder: SurfaceHolder) = NativeLib.setSurface2(holder.surface)
-                    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = NativeLib.setSurface2(holder.surface)
-                    override fun surfaceDestroyed(holder: SurfaceHolder) = NativeLib.setSurface2(null)
-                })
-                root.addView(sv, FrameLayout.LayoutParams(1, 1))
-            }
+        linkRoms.forEachIndexed { i, _ ->
+            val player = i + 1
+            val sv = SurfaceView(this)
+            sv.holder.addCallback(object : SurfaceHolder.Callback {
+                override fun surfaceCreated(holder: SurfaceHolder) = NativeLib.setSurfaceN(player, holder.surface)
+                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = NativeLib.setSurfaceN(player, holder.surface)
+                override fun surfaceDestroyed(holder: SurfaceHolder) = NativeLib.setSurfaceN(player, null)
+            })
+            root.addView(sv, FrameLayout.LayoutParams(1, 1))
+            linkSurfaces += sv
         }
+        surface2 = linkSurfaces.firstOrNull()
         root.addView(pad, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         root.addView(stats, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply {
             val m = (8 * resources.displayMetrics.density).toInt()
@@ -258,11 +282,15 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         @Suppress("DEPRECATION")
         val refresh = (if (Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay)?.refreshRate ?: 60f
         var (keys, vals) = config.nativeConfig(store.gameCode(romToLoad), refresh)
-        rom2?.let { r2 ->
-            store.backupSave(r2.name)
-            val save2 = store.linkSaveFile(r2.name, r2.name == romName)
-            keys += arrayOf("android.link2Rom", "android.link2Save")
-            vals += arrayOf(r2.absolutePath, save2.absolutePath)
+        // 通信ケーブル：2P〜4P。同じゲームが前の人と重なったら、別のセーブ（_2P など）を使う
+        val usedNames = mutableListOf(romName)
+        linkRoms.forEachIndexed { i, r ->
+            val player = i + 2
+            store.backupSave(r.name)
+            val save = store.linkSaveFile(r.name, player, r.name in usedNames)
+            usedNames += r.name
+            keys += arrayOf("android.link${player}Rom", "android.link${player}Save")
+            vals += arrayOf(r.absolutePath, save.absolutePath)
         }
         netPlan?.let { plan ->
             val (nk, nv) = plan.nativeKeys()
@@ -284,6 +312,9 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         hardware = NativeLib.getHardware()
         pad.isGba = NativeLib.getPlatform() == 0
         linked = NativeLib.isLinked()
+        linkCount = NativeLib.getLinkCount()
+        // GB は 2 人まで：使わない画面を隠す
+        linkSurfaces.forEachIndexed { i, sv -> if (i + 1 >= linkCount && linked) sv.visibility = View.GONE }
         if (rom2 != null && !linked) {
             Toast.makeText(this, R.string.link_failed, Toast.LENGTH_LONG).show()
         }
@@ -295,6 +326,8 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             linked = true // 自動ステートなどを止める
             updateNetLabel()
         }
+
+        if (netMode < 0 && !linked) offerRecommendations(romToLoad)
 
         // 前回の続きから（通信ケーブルのときは相手とずれるので使わない）
         val auto = store.stateFile(romName, 0)
@@ -519,8 +552,12 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         pad.screenRect = RectF(left.toFloat(), top.toFloat(), (left + sw).toFloat(), (top + sh).toFloat())
     }
 
-    /** 通信ケーブル：2 つの画面を左右に並べる */
+    /** 通信ケーブル：2 人は左右に、3〜4 人は 2×2 に並べる */
     private fun relayoutLinked(aw: Int, ah: Int) {
+        if (linkCount > 2) {
+            relayoutGrid(aw, ah)
+            return
+        }
         val portrait = ah > aw
         val size2 = NativeLib.getVideoSize2()
         val w2 = (size2 ushr 16).takeIf { it > 0 } ?: videoW
@@ -545,6 +582,28 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         pad.screenRect = RectF(0f, minOf(top1, top2).toFloat(), aw.toFloat(), maxOf(top1 + sh1, top2 + sh2).toFloat())
     }
 
+    private fun relayoutGrid(aw: Int, ah: Int) {
+        val portrait = ah > aw
+        val cellW = aw / 2
+        val cellH = if (portrait) (ah * 0.6f / 2).toInt() else ah / 2
+        val views = listOf(surface) + linkSurfaces.take(linkCount - 1)
+        var bottom = 0
+        views.forEachIndexed { i, v ->
+            val size = if (i == 0) (videoW shl 16) or videoH else NativeLib.getVideoSizeN(i)
+            val w = (size ushr 16).takeIf { it > 0 } ?: videoW
+            val h = (size and 0xFFFF).takeIf { it > 0 } ?: videoH
+            var sc = min(cellW.toFloat() / w, cellH.toFloat() / h)
+            if (config.bool("integerScale", false) && sc >= 1f) sc = kotlin.math.floor(sc)
+            val sw = (w * sc).toInt()
+            val sh = (h * sc).toInt()
+            val left = (i % 2) * cellW + (cellW - sw) / 2
+            val top = (i / 2) * cellH + (cellH - sh) / 2
+            place(v, left, top, sw, sh)
+            bottom = maxOf(bottom, top + sh)
+        }
+        pad.screenRect = RectF(0f, 0f, aw.toFloat(), bottom.toFloat())
+    }
+
     private fun place(v: View, left: Int, top: Int, w: Int, h: Int) {
         val lp = v.layoutParams as FrameLayout.LayoutParams
         if (lp.width != w || lp.height != h || lp.leftMargin != left || lp.topMargin != top) {
@@ -557,10 +616,10 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
     }
 
     private fun swapPlayer() {
-        activePlayer = 1 - activePlayer
-        // 切り替えた瞬間に押しっぱなしにならないよう、両方のキーを離す
+        activePlayer = (activePlayer + 1) % linkCount.coerceAtLeast(2)
+        // 切り替えた瞬間に押しっぱなしにならないよう、全員のキーを離す
         NativeLib.setKeys(0)
-        NativeLib.setKeys2(0)
+        for (p in 1 until linkCount.coerceAtLeast(2)) NativeLib.setKeysN(p, 0)
         hwKeys = 0
         axisKeys = 0
         updatePlayerLabel()
@@ -749,7 +808,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         val held = touchTurbo or hwTurbo
         val turbo = if (held != 0 && turboPhase < turboRate / 2) held else 0
         val k = touchKeys or hwKeys or axisKeys or turbo
-        if (linked && activePlayer == 1) NativeLib.setKeys2(k) else NativeLib.setKeys(k)
+        if (linked && netMode < 0 && activePlayer > 0) NativeLib.setKeysN(activePlayer, k) else NativeLib.setKeys(k)
     }
 
     private fun setRewind(on: Boolean) {
@@ -763,10 +822,13 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         val action = keyTable[event.keyCode] ?: return super.dispatchKeyEvent(event)
         val down = event.action == KeyEvent.ACTION_DOWN
         // ゲームパッドごとに 1P〜4P（スーパーゲームボーイ）
-        if (sgbMultiPad && action.bit != 0 && event.deviceId > 0 && event.isFromSource(InputDevice.SOURCE_GAMEPAD)) {
+        val localLink = linked && netMode < 0 && linkCount > 1
+        if ((sgbMultiPad || localLink) && action.bit != 0 && event.deviceId > 0 && event.isFromSource(InputDevice.SOURCE_GAMEPAD)) {
+            // ゲームパッドごとに 1P〜4P（通信ケーブルのときは、その人のゲームを動かす）
             val player = multiPad.playerOf(event.deviceId)
-            if (player > 0) {
-                NativeLib.setSgbKeys(player, multiPad.set(player, action.bit, down))
+            if (player > 0 && (!localLink || player < linkCount)) {
+                val k = multiPad.set(player, action.bit, down)
+                if (localLink) NativeLib.setKeysN(player, k) else NativeLib.setSgbKeys(player, k)
                 return true
             }
         }
@@ -808,10 +870,12 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             if (keyTable[KeyEvent.KEYCODE_BUTTON_L2] == KeyMap.Action.REWIND) setRewind(lt > 0.5f)
             if (rt > 0.5f && !triggerFastHeld && keyTable[KeyEvent.KEYCODE_BUTTON_R2] == KeyMap.Action.FAST) toggleFastForward()
             triggerFastHeld = rt > 0.5f
-            if (sgbMultiPad && event.deviceId > 0) {
+            val localLink = linked && netMode < 0 && linkCount > 1
+            if ((sgbMultiPad || localLink) && event.deviceId > 0) {
                 val player = multiPad.playerOf(event.deviceId)
-                if (player > 0) {
-                    NativeLib.setSgbKeys(player, multiPad.setAxis(player, k))
+                if (player > 0 && (!localLink || player < linkCount)) {
+                    val keys = multiPad.setAxis(player, k)
+                    if (localLink) NativeLib.setKeysN(player, keys) else NativeLib.setSgbKeys(player, keys)
                     return true
                 }
             }
@@ -912,6 +976,89 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             .setTitle(R.string.menu_mobile)
             .setMessage(getString(R.string.mobile_numbers, mine, peer))
             .setPositiveButton(android.R.string.ok, null))
+    }
+
+    // ---------- 互換性 ----------
+
+    /** 電源を入れたままカートリッジを差し替える（同じ機種のゲームから選ぶ） */
+    private fun chooseCartridge() {
+        val gba = NativeLib.getPlatform() == 0
+        val candidates = store.listRoms().filter { (it.extension in setOf("gba", "agb", "mb")) == gba && it.name != romName }
+        showDialog(AlertDialog.Builder(this)
+            .setTitle(R.string.menu_swap_cart)
+            .setItems(candidates.map { it.nameWithoutExtension }.toTypedArray()) { _, which ->
+                val entry = candidates[which]
+                Thread {
+                    val f = store.prepareForLaunch(entry)
+                    runOnUiThread {
+                        if (f == null) {
+                            Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
+                            return@runOnUiThread
+                        }
+                        store.backupSave(entry.name)
+                        val ok = NativeLib.swapCartridge(f.absolutePath, store.saveFile(entry.name).absolutePath)
+                        if (ok) {
+                            // これからのセーブ・ステート・チートは差し替えたゲームのものにする
+                            romName = entry.name
+                            NativeLib.loadCheats(store.cheatFile(romName).absolutePath)
+                            Toast.makeText(this, getString(R.string.swap_done, entry.nameWithoutExtension), Toast.LENGTH_LONG).show()
+                        } else {
+                            Toast.makeText(this, R.string.swap_failed, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }.start()
+            }
+            .setNegativeButton(android.R.string.cancel, null))
+    }
+
+    /** 動作の記録を見て、うまく動かない理由と直し方を挙げる */
+    private fun showDiagnosis() {
+        val lines = Diagnose.run(this, NativeLib.getLog(), NativeLib.getPlatform() == 0).toMutableList()
+        // 電池セーブの大きさと、今のセーブの種類の設定が合っているか
+        if (NativeLib.getPlatform() == 0) {
+            val save = store.saveFile(romName)
+            val guess = if (save.exists()) Diagnose.saveTypeBySize(save.length()) else null
+            val set = config.game.getString("saveType", "-1") ?: "-1"
+            if (guess != null && set != "-1" && set != guess.first) {
+                lines.add(0, getString(R.string.diag_save_mismatch, getString(guess.second)))
+            }
+        }
+        val lag = NativeLib.getLagFrames()
+        if (lag >= 30) lines += getString(R.string.diag_lag, lag)
+        showDialog(AlertDialog.Builder(this)
+            .setTitle(R.string.menu_diagnose)
+            .setMessage(lines.joinToString("\n\n") { "・$it" })
+            .setPositiveButton(android.R.string.ok, null)
+            .setNeutralButton(R.string.diag_open_log) { _, _ -> LogDialog.show(this) })
+    }
+
+    /** はじめて起動したゲームに、おすすめ設定があれば聞く */
+    private fun offerRecommendations(romFile: File) {
+        if (config.game.getBoolean("recommendAsked", false)) return
+        val items = Recommend.find(romFile).filter { item ->
+            when (val v = item.value) {
+                is Boolean -> config.game.getBoolean(item.key, false) != v
+                else -> config.game.getString(item.key, null) != v.toString()
+            }
+        }
+        config.game.edit().putBoolean("recommendAsked", true).apply()
+        if (items.isEmpty()) return
+        AlertDialog.Builder(this)
+            .setTitle(R.string.rec_title)
+            .setMessage(getString(R.string.rec_message, items.joinToString("\n") { "・" + getString(it.label) }))
+            .setPositiveButton(R.string.rec_apply) { _, _ ->
+                val e = config.game.edit()
+                items.forEach { item ->
+                    when (val v = item.value) {
+                        is Boolean -> e.putBoolean(item.key, v)
+                        else -> e.putString(item.key, v.toString())
+                    }
+                }
+                e.apply()
+                Toast.makeText(this, R.string.rec_applied, Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton(R.string.rec_skip, null)
+            .show()
     }
 
     // ---------- 写真・録画・操作の記録 ----------
@@ -1065,6 +1212,12 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         items += getString(R.string.menu_movie) to { showMovieMenu() }
         items += getString(R.string.menu_state_export) to { exportState.launch(store.saveKey(romName) + "_" + MediaSaver.stamp() + ".ss") }
         items += getString(R.string.menu_state_import) to { importState.launch(arrayOf("*/*")) }
+        if (NativeLib.canUndoLoadState()) items += getString(R.string.menu_undo_load) to {
+            val ok = NativeLib.undoLoadState()
+            Toast.makeText(this, if (ok) R.string.undo_load_done else R.string.state_failed, Toast.LENGTH_SHORT).show()
+        }
+        if (!linked) items += getString(R.string.menu_swap_cart) to { chooseCartridge() }
+        items += getString(R.string.menu_diagnose) to { showDiagnosis() }
         if (hardware and NativeLib.HW_EREADER != 0) items += getString(R.string.menu_ereader_image) to { pickEReaderImage.launch(arrayOf("image/*")) }
         if (hardware and NativeLib.HW_POCKETCAM != 0) items += getString(if (cameraPicture == null) R.string.menu_camera_picture else R.string.menu_camera_live) to {
             if (cameraPicture == null) pickCameraImage.launch(arrayOf("image/*")) else { cameraPicture = null; checkCamera() }
@@ -1182,6 +1335,8 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
     companion object {
         const val EXTRA_ROM = "rom"
         const val EXTRA_ROM2 = "rom2"
+        const val EXTRA_ROM3 = "rom3"
+        const val EXTRA_ROM4 = "rom4"
         const val EXTRA_ROM_NAME = "romName"
         const val EXTRA_NET_MODE = "netMode"
         const val EXTRA_NET_HOST = "netHost"
@@ -1191,6 +1346,12 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         fun intent(context: Context, rom: File, rom2: File? = null) = Intent(context, EmulatorActivity::class.java).apply {
             putExtra(EXTRA_ROM, rom.absolutePath)
             if (rom2 != null) putExtra(EXTRA_ROM2, rom2.absolutePath)
+        }
+
+        /** 通信ケーブルで 2〜4 人（partners は 2P〜4P） */
+        fun intentLinked(context: Context, rom: File, partners: List<File>) = Intent(context, EmulatorActivity::class.java).apply {
+            putExtra(EXTRA_ROM, rom.absolutePath)
+            listOf(EXTRA_ROM2, EXTRA_ROM3, EXTRA_ROM4).zip(partners).forEach { (k, f) -> putExtra(k, f.absolutePath) }
         }
     }
 }

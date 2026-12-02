@@ -356,6 +356,9 @@ class RomStore(private val context: Context) {
     /** 通信ケーブルの 2P のセーブ（1P と同じ ROM なら別のファイルにする） */
     fun linkSaveFile(romName: String, sameAsP1: Boolean) =
         if (sameAsP1) File(saveDir, saveKey(romName) + "_2P.sav") else saveFile(romName)
+    /** 通信ケーブルの 2P〜4P のセーブ。前の人と同じゲームなら「_3P」などの別ファイル */
+    fun linkSaveFile(romName: String, player: Int, sameAsEarlier: Boolean) =
+        if (sameAsEarlier) File(saveDir, saveKey(romName) + "_${player}P.sav") else saveFile(romName)
     fun stateFile(romName: String, slot: Int) = File(stateDir, saveKey(romName) + ".ss" + slot)
     fun stateThumb(romName: String, slot: Int) = File(stateDir, saveKey(romName) + ".ss" + slot + ".png")
     fun thumbFile(romName: String) = File(thumbDir, saveKey(romName) + ".png")

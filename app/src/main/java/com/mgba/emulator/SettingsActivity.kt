@@ -67,6 +67,19 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
+    private val pickDat = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            val ctx = requireContext()
+            var added = 0
+            for (u in uris) {
+                val text = runCatching { ctx.contentResolver.openInputStream(u)?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull() ?: continue
+                added += RomCheck.importDat(ctx, text)
+            }
+            Toast.makeText(ctx, getString(R.string.dat_imported, added, RomCheck.datCount(ctx)), Toast.LENGTH_LONG).show()
+            updateSummaries()
+        }
+    }
+
     private val pickOverrides = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val ctx = requireContext()
@@ -117,6 +130,9 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         if (store.overridesFile().exists()) {
             findPreference<Preference>("overrides")?.summary = getString(R.string.overrides_set)
         }
+        RomCheck.datCount(requireContext()).takeIf { it > 0 }?.let { n ->
+            findPreference<Preference>("dat")?.summary = getString(R.string.dat_summary_count, n)
+        }
     }
 
     override fun onPreferenceTreeClick(preference: Preference): Boolean {
@@ -124,6 +140,20 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         when {
             key == "keymap" -> KeyMapDialog.show(requireContext())
             key == "log" -> LogDialog.show(requireContext())
+            key == "dat" -> {
+                if (RomCheck.datCount(requireContext()) > 0) {
+                    AlertDialog.Builder(requireContext())
+                        .setTitle(preference.title)
+                        .setItems(arrayOf(getString(R.string.dat_add), getString(R.string.dat_clear))) { _, which ->
+                            if (which == 0) pickDat.launch(arrayOf("*/*")) else {
+                                RomCheck.clearDats(requireContext())
+                                findPreference<Preference>("dat")?.setSummary(R.string.dat_summary)
+                            }
+                        }.show()
+                } else {
+                    pickDat.launch(arrayOf("*/*"))
+                }
+            }
             key == "overrides" -> {
                 if (store.overridesFile().exists()) {
                     AlertDialog.Builder(requireContext())
@@ -191,6 +221,20 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         if (uri != null) {
             val ok = store.importSave(romName, uri)
             Toast.makeText(requireContext(), if (ok) R.string.save_imported else R.string.save_import_failed, Toast.LENGTH_SHORT).show()
+            // 電池セーブの大きさから GBA のセーブの種類が分かれば、合わせるか聞く
+            val size = store.saveFile(romName).length()
+            val guess = Diagnose.saveTypeBySize(size)
+            val current = preferenceManager.sharedPreferences?.getString("saveType", "-1") ?: "-1"
+            if (ok && guess != null && guess.first != current && romName.substringAfterLast('.').lowercase() in setOf("gba", "agb")) {
+                AlertDialog.Builder(requireContext())
+                    .setMessage(getString(R.string.save_size_hint, size / 1024.0, getString(guess.second)))
+                    .setPositiveButton(R.string.save_size_apply) { _, _ ->
+                        preferenceManager.sharedPreferences?.edit()?.putString("saveType", guess.first)?.apply()
+                        findPreference<ListPreference>("saveType")?.value = guess.first
+                    }
+                    .setNegativeButton(R.string.save_size_keep, null)
+                    .show()
+            }
         }
     }
     private val exportSave = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->

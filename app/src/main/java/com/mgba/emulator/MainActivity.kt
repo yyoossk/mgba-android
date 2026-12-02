@@ -140,6 +140,7 @@ class MainActivity : AppCompatActivity() {
             getString(R.string.rom_play) to { launch(entry) },
             getString(R.string.rom_link) to { chooseLinkPartner(entry) },
             getString(R.string.rom_net) to { NetDialog.show(this, ::withPermissions) { plan -> launchNet(entry, plan) } },
+            getString(R.string.rom_check) to { checkRom(entry) },
             getString(R.string.rom_settings) to { SettingsActivity.open(this, entry.name) },
             getString(R.string.menu_cheats) to { CheatsActivity.open(this, entry.name) },
             getString(R.string.rom_delete) to { confirmDelete(entry) },
@@ -189,18 +190,65 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle(R.string.link_choose)
             .setItems(candidates.map { if (it.name == first.name) getString(R.string.link_same, it.nameWithoutExtension) else it.nameWithoutExtension }.toTypedArray()) { _, which ->
-                val second = candidates[which]
-                io.execute {
-                    val f1 = store.prepareForLaunch(first)
-                    val f2 = store.prepareForLaunch(second)
-                    runOnUiThread {
-                        if (f1 == null || f2 == null) Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
-                        else startActivity(EmulatorActivity.intent(this, f1, f2))
+                val partners = arrayListOf(candidates[which])
+                // GBA は 4 人まで：続けて 3P・4P を選べる
+                fun next() {
+                    if (!isGba(first) || partners.size >= 3) {
+                        startLinked(first, partners)
+                        return
                     }
+                    AlertDialog.Builder(this)
+                        .setTitle(getString(R.string.link_choose_more, partners.size + 2))
+                        .setItems(candidates.map { it.nameWithoutExtension }.toTypedArray()) { _, w ->
+                            partners += candidates[w]
+                            next()
+                        }
+                        .setPositiveButton(getString(R.string.link_start_now, partners.size + 1)) { _, _ -> startLinked(first, partners) }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
                 }
+                next()
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    private fun startLinked(first: RomStore.RomEntry, partners: List<RomStore.RomEntry>) {
+        io.execute {
+            val f1 = store.prepareForLaunch(first)
+            val others = partners.map { store.prepareForLaunch(it) }
+            runOnUiThread {
+                if (f1 == null || others.any { it == null }) Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
+                else startActivity(EmulatorActivity.intentLinked(this, f1, others.filterNotNull()))
+            }
+        }
+    }
+
+    /** ROM を調べる（No-Intro の一覧・ヘッダー） */
+    private fun checkRom(entry: RomStore.RomEntry) {
+        io.execute {
+            val f = store.prepareForLaunch(entry)
+            val r = f?.let { runCatching { RomCheck.check(this, it, entry.name) }.getOrNull() }
+            runOnUiThread {
+                if (r == null) {
+                    Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                val sb = StringBuilder()
+                sb.append(getString(R.string.check_basic, r.platform, r.size / 1024, String.format(java.util.Locale.US, "%08X", r.crc))).append("\n\n")
+                sb.append(when {
+                    r.datName != null -> getString(R.string.check_dat_ok, r.datName)
+                    r.datLoaded -> getString(R.string.check_dat_missing)
+                    else -> getString(R.string.check_dat_none)
+                }).append("\n\n")
+                if (r.problems.isEmpty()) sb.append(getString(R.string.check_header_ok)) else r.problems.forEach { sb.append("・").append(it).append("\n") }
+                AlertDialog.Builder(this)
+                    .setTitle(entry.name)
+                    .setMessage(sb.toString().trim())
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show()
+            }
+        }
     }
 
     private fun confirmDelete(entry: RomStore.RomEntry) {

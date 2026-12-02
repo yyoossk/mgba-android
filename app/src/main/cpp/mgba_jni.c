@@ -222,6 +222,8 @@ static void copyRowOpaque(uint32_t* dst, const uint32_t* src, unsigned n);
 static bool perfParse(const char* k, const char* v);
 static void perfReset(void);
 static void perfUnload(void);
+static void undoRemember(void);
+static void undoForget(void);
 static void hwEnable(void);
 static void hwDisable(void);
 static void hwReadback(void);
@@ -1514,7 +1516,9 @@ struct LinkPlayer {
 	struct GBSIOLockstepNode gbNode;
 };
 
-static struct LinkPlayer linkP[2];
+#define LINK_MAX 4
+static struct LinkPlayer linkP[LINK_MAX];
+static int linkCount = 2; /* つないでいる台数（GBA は 4 台まで、GB は 2 台） */
 static struct GBASIOLockstep gbaLockstep;
 static struct GBSIOLockstep gbLockstep;
 static struct mLockstep* lockstepBase = NULL;
@@ -1522,19 +1526,19 @@ static bool linkIsGba = false;
 static pthread_mutex_t linkLock = PTHREAD_MUTEX_INITIALIZER;     /* lockstep の lock / unlock */
 static pthread_mutex_t linkWaitLock = PTHREAD_MUTEX_INITIALIZER; /* 待ち合わせ用 */
 static pthread_cond_t linkCond = PTHREAD_COND_INITIALIZER;
-static pthread_t link2Thread;
-static bool link2Started = false;
+static pthread_t linkThreads[LINK_MAX];
+static bool linkThreadStarted[LINK_MAX];
 static atomic_bool link2Running = false;
-static atomic_uint keys2 = 0;
-static pthread_mutex_t core2Lock = PTHREAD_MUTEX_INITIALIZER;
+static atomic_uint keysN[LINK_MAX];
+static pthread_mutex_t core2Lock = PTHREAD_MUTEX_INITIALIZER; /* 2P〜4P のエミュレーター */
 #ifdef __ANDROID__
 static pthread_mutex_t win2Lock = PTHREAD_MUTEX_INITIALIZER;
-static ANativeWindow* window2 = NULL;
-static unsigned win2W = 0, win2H = 0;
+static ANativeWindow* windowN[LINK_MAX];
+static unsigned winNW[LINK_MAX], winNH[LINK_MAX];
 #endif
 
 static struct LinkPlayer* linkPlayer(int id) {
-	return &linkP[id ? 1 : 0];
+	return &linkP[id > 0 && id < linkCount ? id : 0];
 }
 
 static void linkWake(struct LinkPlayer* p) {
@@ -1582,26 +1586,28 @@ static void lsAddCycles(struct mLockstep* l, int id, int32_t cycles) {
 	pthread_mutex_lock(&linkWaitLock);
 	struct LinkPlayer* p = linkPlayer(id);
 	if (!id) {
-		struct LinkPlayer* q = &linkP[1];
-		bool syncMode;
-		if (linkIsGba) {
-			syncMode = q->gbaNode.d.p && q->gbaNode.d.p->mode > SIO_MULTI;
-		} else {
-			syncMode = false;
-		}
-		if (syncMode) {
-			q->sync = true;
-		} else {
-			q->sync = false;
-			q->cyclesPosted += cycles;
-			if (q->awake < 1) {
-				if (linkIsGba) {
-					q->gbaNode.nextEvent += q->cyclesPosted;
-				} else {
-					q->gbNode.nextEvent += q->cyclesPosted;
-				}
+		for (int i = 1; i < linkCount; ++i) {
+			struct LinkPlayer* q = &linkP[i];
+			bool syncMode;
+			if (linkIsGba) {
+				syncMode = q->gbaNode.d.p && q->gbaNode.d.p->mode > SIO_MULTI;
+			} else {
+				syncMode = false;
 			}
-			linkWake(q);
+			if (syncMode) {
+				q->sync = true;
+			} else {
+				q->sync = false;
+				q->cyclesPosted += cycles;
+				if (q->awake < 1) {
+					if (linkIsGba) {
+						q->gbaNode.nextEvent += q->cyclesPosted;
+					} else {
+						q->gbNode.nextEvent += q->cyclesPosted;
+					}
+				}
+				linkWake(q);
+			}
 		}
 	} else {
 		p->sync = true;
@@ -1639,7 +1645,7 @@ static void lsUnload(struct mLockstep* l, int id) {
 	}
 	pthread_mutex_lock(&linkWaitLock);
 	if (id) {
-		struct LinkPlayer* p = &linkP[1];
+		struct LinkPlayer* p = linkPlayer(id);
 		p->sync = true;
 		p->cyclesPosted = 0;
 		struct LinkPlayer* m = &linkP[0];
@@ -1648,22 +1654,24 @@ static void lsUnload(struct mLockstep* l, int id) {
 			linkWake(m);
 		}
 	} else {
-		struct LinkPlayer* p = &linkP[1];
-		p->sync = true;
-		if (linkIsGba) {
-			struct GBASIOLockstepNode* n = ((struct GBASIOLockstep*) l)->players[0];
-			if (n) p->cyclesPosted += n->eventDiff;
-		} else {
-			struct GBSIOLockstepNode* n = ((struct GBSIOLockstep*) l)->players[0];
-			if (n) p->cyclesPosted += n->eventDiff;
-		}
-		if (p->awake < 1) {
+		for (int i = 1; i < linkCount; ++i) {
+			struct LinkPlayer* p = &linkP[i];
+			p->sync = true;
 			if (linkIsGba) {
-				p->gbaNode.nextEvent += p->cyclesPosted;
+				struct GBASIOLockstepNode* n = ((struct GBASIOLockstep*) l)->players[0];
+				if (n) p->cyclesPosted += n->eventDiff;
 			} else {
-				p->gbNode.nextEvent += p->cyclesPosted;
+				struct GBSIOLockstepNode* n = ((struct GBSIOLockstep*) l)->players[0];
+				if (n) p->cyclesPosted += n->eventDiff;
 			}
-			linkWake(p);
+			if (p->awake < 1) {
+				if (linkIsGba) {
+					p->gbaNode.nextEvent += p->cyclesPosted;
+				} else {
+					p->gbNode.nextEvent += p->cyclesPosted;
+				}
+				linkWake(p);
+			}
 		}
 	}
 	pthread_mutex_unlock(&linkWaitLock);
@@ -1745,7 +1753,7 @@ static uint16_t linkNormalWriteRegister(struct GBASIODriver* d, uint32_t address
 
 /* 受ける側：届いた値を自分のスレッドで反映する */
 static void linkNormalService(int me) {
-	if (!linkIsGba || !atomic_load(&linkNormalBox[me].pending)) {
+	if (me > 1 || !linkIsGba || !atomic_load(&linkNormalBox[me].pending)) {
 		return;
 	}
 	atomic_store(&linkNormalBox[me].pending, false);
@@ -1781,15 +1789,16 @@ static void linkRunFrame(void) {
 	pthread_mutex_unlock(&linkWaitLock);
 }
 
-static void present2(void) {
+static void presentN(int idx) {
 #ifdef __ANDROID__
 	pthread_mutex_lock(&win2Lock);
+	ANativeWindow* window2 = windowN[idx];
 	if (window2) {
-		struct LinkPlayer* p = &linkP[1];
-		if (win2W != p->w || win2H != p->h) {
+		struct LinkPlayer* p = &linkP[idx];
+		if (winNW[idx] != p->w || winNH[idx] != p->h) {
 			ANativeWindow_setBuffersGeometry(window2, (int32_t) p->w, (int32_t) p->h, WINDOW_FORMAT_RGBX_8888);
-			win2W = p->w;
-			win2H = p->h;
+			winNW[idx] = p->w;
+			winNH[idx] = p->h;
 		}
 		ANativeWindow_Buffer buf;
 		if (ANativeWindow_lock(window2, &buf, NULL) == 0) {
@@ -1808,8 +1817,8 @@ static void present2(void) {
 
 /* 2P のスレッド */
 static void* link2Main(void* arg) {
-	(void) arg;
-	struct LinkPlayer* p = &linkP[1];
+	int idx = (int) (intptr_t) arg;
+	struct LinkPlayer* p = &linkP[idx];
 	while (atomic_load(&link2Running)) {
 		/* 一時停止中（メニューなど） */
 		pthread_mutex_lock(&stateLock);
@@ -1840,8 +1849,8 @@ static void* link2Main(void* arg) {
 
 		pthread_mutex_lock(&core2Lock);
 		uint32_t before = p->core->frameCounter(p->core);
-		p->core->setKeys(p->core, atomic_load(&keys2));
-		linkNormalService(1);
+		p->core->setKeys(p->core, atomic_load(&keysN[idx]));
+		linkNormalService(idx);
 		p->core->runLoop(p->core);
 		bool newFrame = p->core->frameCounter(p->core) != before;
 		if (newFrame) {
@@ -1865,33 +1874,25 @@ static void* link2Main(void* arg) {
 			pthread_mutex_lock(&linkWaitLock);
 			p->frames++;
 			pthread_mutex_unlock(&linkWaitLock);
-			present2();
+			presentN(idx);
 		}
 	}
 	return NULL;
 }
 
 /* 2P のゲームを読み込んで、1P とつなぐ。1P を読み込んだあと、動かし始める前に呼ぶ */
-static bool linkStart(const char* romPath, const char* savePath) {
-	struct LinkPlayer* p = &linkP[1];
-	memset(linkP, 0, sizeof(linkP));
-	linkP[0].awake = 1;
-	linkP[1].awake = 1;
-	linkP[0].sync = true;
-	linkP[1].sync = true;
-	linkP[0].core = core;
-
+/* 2P〜4P のエミュレーターを用意する */
+static bool linkLoadPlayer(int idx, const char* romPath, const char* savePath) {
+	struct LinkPlayer* p = &linkP[idx];
 	struct VFile* rom = VFileOpen(romPath, O_RDONLY);
 	if (!rom) {
-		LOGE("2P の ROM を開けません");
+		LOGE("%dP の ROM を開けません", idx + 1);
 		return false;
 	}
 	p->core = mCoreFindVF(rom);
 	if (!p->core || p->core->platform(p->core) != core->platform(core)) {
-		LOGE("2P の ROM は 1P と同じ機種（GBA どうし / GB・GBC どうし）にしてください");
-		if (p->core) {
-			p->core = NULL;
-		}
+		LOGE("%dP の ROM は 1P と同じ機種（GBA どうし / GB・GBC どうし）にしてください", idx + 1);
+		p->core = NULL;
 		rom->close(rom);
 		return false;
 	}
@@ -1904,7 +1905,7 @@ static bool linkStart(const char* romPath, const char* savePath) {
 	p->core->setVideoBuffer(p->core, p->video, MAX_W);
 	p->core->setAudioBufferSize(p->core, 0x4000);
 	if (!p->core->loadROM(p->core, rom)) {
-		LOGE("2P の ROM を読み込めません");
+		LOGE("%dP の ROM を読み込めません", idx + 1);
 		mCoreConfigDeinit(&p->core->config);
 		p->core->deinit(p->core);
 		p->core = NULL;
@@ -1920,8 +1921,46 @@ static bool linkStart(const char* romPath, const char* savePath) {
 	}
 	p->core->reset(p->core);
 	CORE_VIDEO_SIZE(p->core, &p->w, &p->h);
+	return true;
+}
 
+static void linkUnloadPlayer(int idx) {
+	struct LinkPlayer* p = &linkP[idx];
+	if (p->core) {
+		p->core->unloadROM(p->core); /* 電池セーブを書き出す */
+		mCoreConfigDeinit(&p->core->config);
+		p->core->deinit(p->core);
+		p->core = NULL;
+	}
+	free(p->video);
+	p->video = NULL;
+}
+
+/* roms[0] が 2P、roms[1] が 3P、roms[2] が 4P */
+static bool linkStart(const char** roms, const char** saves, int extra) {
+	memset(linkP, 0, sizeof(linkP));
 	linkIsGba = core->platform(core) == mPLATFORM_GBA;
+	if (!linkIsGba && extra > 1) {
+		LOGI("GB / GBC の通信ケーブルは 2 人までです（3P・4P は使いません）");
+		extra = 1;
+	}
+	linkCount = 1 + extra;
+	for (int i = 0; i < linkCount; ++i) {
+		linkP[i].awake = 1;
+		linkP[i].sync = true;
+		atomic_store(&keysN[i], 0);
+	}
+	linkP[0].core = core;
+	for (int i = 1; i < linkCount; ++i) {
+		if (!linkLoadPlayer(i, roms[i - 1], saves[i - 1])) {
+			for (int j = 1; j < i; ++j) {
+				linkUnloadPlayer(j);
+			}
+			linkCount = 2;
+			return false;
+		}
+	}
+
 	if (linkIsGba) {
 		GBASIOLockstepInit(&gbaLockstep);
 		lockstepBase = &gbaLockstep.d;
@@ -1939,22 +1978,25 @@ static bool linkStart(const char* romPath, const char* savePath) {
 	lockstepBase->unload = lsUnload;
 	lockstepBase->context = NULL;
 
-	for (int i = 0; i < 2; ++i) {
+	for (int i = 0; i < linkCount; ++i) {
 		struct mCore* c = linkP[i].core;
 		if (linkIsGba) {
 			GBASIOLockstepNodeCreate(&linkP[i].gbaNode);
 			GBASIOLockstepAttachNode(&gbaLockstep, &linkP[i].gbaNode);
 			struct GBA* gba = c->board;
 			GBASIOSetDriver(&gba->sio, &linkP[i].gbaNode.d, SIO_MULTI);
-			memset(&linkNormalDrv[i], 0, sizeof(linkNormalDrv[i]));
-			linkNormalDrv[i].init = linkNormalInit;
-			linkNormalDrv[i].deinit = linkNormalDeinit;
-			linkNormalDrv[i].load = linkNormalLoad;
-			linkNormalDrv[i].unload = linkNormalUnload;
-			linkNormalDrv[i].writeRegister = linkNormalWriteRegister;
-			atomic_store(&linkNormalBox[i].pending, false);
-			GBASIOSetDriver(&gba->sio, &linkNormalDrv[i], SIO_NORMAL_8);
-			GBASIOSetDriver(&gba->sio, &linkNormalDrv[i], SIO_NORMAL_32);
+			if (i < 2) {
+				/* ノーマルモードは 2 人のあいだだけ */
+				memset(&linkNormalDrv[i], 0, sizeof(linkNormalDrv[i]));
+				linkNormalDrv[i].init = linkNormalInit;
+				linkNormalDrv[i].deinit = linkNormalDeinit;
+				linkNormalDrv[i].load = linkNormalLoad;
+				linkNormalDrv[i].unload = linkNormalUnload;
+				linkNormalDrv[i].writeRegister = linkNormalWriteRegister;
+				atomic_store(&linkNormalBox[i].pending, false);
+				GBASIOSetDriver(&gba->sio, &linkNormalDrv[i], SIO_NORMAL_8);
+				GBASIOSetDriver(&gba->sio, &linkNormalDrv[i], SIO_NORMAL_32);
+			}
 		} else {
 			GBSIOLockstepNodeCreate(&linkP[i].gbNode);
 			GBSIOLockstepAttachNode(&gbLockstep, &linkP[i].gbNode);
@@ -1964,10 +2006,10 @@ static bool linkStart(const char* romPath, const char* savePath) {
 	}
 	linkActive = true;
 	atomic_store(&link2Running, true);
-	if (pthread_create(&link2Thread, NULL, link2Main, NULL) == 0) {
-		link2Started = true;
+	for (int i = 1; i < linkCount; ++i) {
+		linkThreadStarted[i] = pthread_create(&linkThreads[i], NULL, link2Main, (void*) (intptr_t) i) == 0;
 	}
-	LOGI("通信ケーブルでつなぎました（%s）", linkIsGba ? "GBA" : "GB");
+	LOGI("通信ケーブルでつなぎました（%s・%d 人）", linkIsGba ? "GBA" : "GB", linkCount);
 	return true;
 }
 
@@ -1977,19 +2019,22 @@ static void linkStop(void) {
 	}
 	atomic_store(&link2Running, false);
 	pthread_mutex_lock(&linkWaitLock);
-	linkP[0].awake = 1;
-	linkP[1].awake = 1;
+	for (int i = 0; i < linkCount; ++i) {
+		linkP[i].awake = 1;
+	}
 	pthread_cond_broadcast(&linkCond);
 	pthread_mutex_unlock(&linkWaitLock);
 	pthread_mutex_lock(&stateLock);
 	pthread_cond_broadcast(&stateCond);
 	pthread_mutex_unlock(&stateLock);
-	if (link2Started) {
-		pthread_join(link2Thread, NULL);
-		link2Started = false;
+	for (int i = 1; i < linkCount; ++i) {
+		if (linkThreadStarted[i]) {
+			pthread_join(linkThreads[i], NULL);
+			linkThreadStarted[i] = false;
+		}
 	}
 	linkTearingDown = true;
-	for (int i = 1; i >= 0; --i) {
+	for (int i = linkCount - 1; i >= 0; --i) {
 		struct mCore* c = linkP[i].core;
 		if (!c) {
 			continue;
@@ -2006,26 +2051,20 @@ static void linkStop(void) {
 			GBSIOLockstepDetachNode(&gbLockstep, &linkP[i].gbNode);
 		}
 	}
-	struct LinkPlayer* p = &linkP[1];
-	if (p->core) {
-		p->core->unloadROM(p->core); /* 2P の電池セーブを書き出す */
-		mCoreConfigDeinit(&p->core->config);
-		p->core->deinit(p->core);
-		p->core = NULL;
+	for (int i = 1; i < linkCount; ++i) {
+		linkUnloadPlayer(i);
 	}
-	free(p->video);
-	p->video = NULL;
 	linkActive = false;
 	linkTearingDown = false;
 }
 #else
-/* 開発版の mGBA では通信の仕組みが作り直されているため、今は 1 台の通信に対応しない */
 static void linkRunFrame(void) {
 	core->runFrame(core);
 }
-static bool linkStart(const char* romPath, const char* savePath) {
-	(void) romPath;
-	(void) savePath;
+static bool linkStart(const char** roms, const char** saves, int extra) {
+	(void) roms;
+	(void) saves;
+	(void) extra;
 	LOGE("開発版では通信ケーブルにまだ対応していません");
 	return false;
 }
@@ -2071,6 +2110,7 @@ static void unloadCore(void) {
 	if (core) {
 		extrasUnload();
 		perfUnload();
+		undoForget();
 		extraUnload();
 	}
 	audioClose();
@@ -2279,6 +2319,8 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	int gbPalette = -1;
 	const char* link2Rom = NULL;
 	const char* link2Save = NULL;
+	const char* linkRoms[3] = { NULL, NULL, NULL };
+	const char* linkSaves[3] = { NULL, NULL, NULL };
 	int netMode = -1; /* -1 = 使わない、0 = 部屋を作る、1 = 入る */
 	const char* netHost = NULL;
 	int netPortCfg = 0;
@@ -2321,6 +2363,14 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			battlechipId = atoi(v);
 		} else if (!strcmp(k, "battlechipFlavor")) {
 			battlechipFlavor = atoi(v);
+		} else if (!strcmp(k, "link3Rom")) {
+			linkRoms[1] = v;
+		} else if (!strcmp(k, "link3Save")) {
+			linkSaves[1] = v;
+		} else if (!strcmp(k, "link4Rom")) {
+			linkRoms[2] = v;
+		} else if (!strcmp(k, "link4Save")) {
+			linkSaves[2] = v;
 		} else if (!strcmp(k, "link2Rom")) {
 			link2Rom = v;
 		} else if (!strcmp(k, "link2Save")) {
@@ -2438,7 +2488,16 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 		/* 通信ケーブル：巻き戻し・ランアヘッドは使えない（相手とずれるため） */
 		rewindEnabled = false;
 		runAhead = 0;
-		if (!linkStart(link2Rom, link2Save)) {
+		linkRoms[0] = link2Rom;
+		linkSaves[0] = link2Save;
+		int extraPlayers = 1;
+		if (linkRoms[1] && linkRoms[1][0]) {
+			extraPlayers = 2;
+			if (linkRoms[2] && linkRoms[2][0]) {
+				extraPlayers = 3;
+			}
+		}
+		if (!linkStart(linkRoms, linkSaves, extraPlayers)) {
 			LOGE("通信ケーブルでつなげませんでした");
 		}
 	}
@@ -2619,6 +2678,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadState)(JNIEnv* env, jclass clazz, jstring 
 	if (core && path) {
 		struct VFile* vf = VFileOpen(path, O_RDONLY);
 		if (vf) {
+			undoRemember(); /* 読み込む前の状態を覚えておく（取り消し用） */
 			ok = mCoreLoadStateNamed(core, vf, SAVESTATE_RTC);
 			vf->close(vf);
 			rewindEntries = 0; /* ロード前の時点には巻き戻さない */
@@ -2927,45 +2987,78 @@ JNIEXPORT jboolean JNICALL JNI_FN(isLinked)(JNIEnv* env, jclass clazz) {
 	return linkActive;
 }
 
-JNIEXPORT void JNICALL JNI_FN(setKeys2)(JNIEnv* env, jclass clazz, jint k) {
+/* 2P〜4P のボタン（player は 1〜3） */
+JNIEXPORT void JNICALL JNI_FN(setKeysN)(JNIEnv* env, jclass clazz, jint player, jint k) {
 	(void) env;
 	(void) clazz;
 #ifndef MGBA_DEV
-	atomic_store(&keys2, (unsigned) k);
+	if (player > 0 && player < LINK_MAX) {
+		atomic_store(&keysN[player], (unsigned) k);
+	}
 #else
+	(void) player;
 	(void) k;
 #endif
 }
 
-JNIEXPORT jint JNICALL JNI_FN(getVideoSize2)(JNIEnv* env, jclass clazz) {
+JNIEXPORT void JNICALL JNI_FN(setKeys2)(JNIEnv* env, jclass clazz, jint k) {
+	JNI_FN(setKeysN)(env, clazz, 1, k);
+}
+
+JNIEXPORT jint JNICALL JNI_FN(getVideoSizeN)(JNIEnv* env, jclass clazz, jint player) {
 	(void) env;
 	(void) clazz;
 #ifndef MGBA_DEV
-	if (linkActive) {
-		return (jint) ((linkP[1].w << 16) | linkP[1].h);
+	if (linkActive && player > 0 && player < linkCount) {
+		return (jint) ((linkP[player].w << 16) | linkP[player].h);
 	}
+#else
+	(void) player;
 #endif
 	return 0;
 }
 
-#ifdef __ANDROID__
-JNIEXPORT void JNICALL JNI_FN(setSurface2)(JNIEnv* env, jclass clazz, jobject surface) {
+JNIEXPORT jint JNICALL JNI_FN(getVideoSize2)(JNIEnv* env, jclass clazz) {
+	return JNI_FN(getVideoSizeN)(env, clazz, 1);
+}
+
+/* つないでいる台数（つないでいなければ 1） */
+JNIEXPORT jint JNICALL JNI_FN(getLinkCount)(JNIEnv* env, jclass clazz) {
+	(void) env;
 	(void) clazz;
 #ifndef MGBA_DEV
+	return linkActive ? linkCount : 1;
+#else
+	return 1;
+#endif
+}
+
+#ifdef __ANDROID__
+JNIEXPORT void JNICALL JNI_FN(setSurfaceN)(JNIEnv* env, jclass clazz, jint player, jobject surface) {
+	(void) clazz;
+#ifndef MGBA_DEV
+	if (player <= 0 || player >= LINK_MAX) {
+		return;
+	}
 	pthread_mutex_lock(&win2Lock);
-	if (window2) {
-		ANativeWindow_release(window2);
-		window2 = NULL;
+	if (windowN[player]) {
+		ANativeWindow_release(windowN[player]);
+		windowN[player] = NULL;
 	}
 	if (surface) {
-		window2 = ANativeWindow_fromSurface(env, surface);
-		win2W = win2H = 0;
+		windowN[player] = ANativeWindow_fromSurface(env, surface);
+		winNW[player] = winNH[player] = 0;
 	}
 	pthread_mutex_unlock(&win2Lock);
 #else
 	(void) env;
+	(void) player;
 	(void) surface;
 #endif
+}
+
+JNIEXPORT void JNICALL JNI_FN(setSurface2)(JNIEnv* env, jclass clazz, jobject surface) {
+	JNI_FN(setSurfaceN)(env, clazz, 1, surface);
 }
 #endif
 
@@ -3305,6 +3398,7 @@ JNIEXPORT jobjectArray JNICALL JNI_FN(getGbPaletteNames)(JNIEnv* env, jclass cla
 #include "features.c"
 #include "extras.c"
 #include "perf.c"
+#include "compat.c"
 #if defined(__ANDROID__) && defined(BUILD_GLES3)
 /* 録画中は GPU の絵を毎フレーム CPU 側に写す */
 JNIEXPORT void JNICALL JNI_FN(setFrameReadback)(JNIEnv* env, jclass clazz, jboolean on) {

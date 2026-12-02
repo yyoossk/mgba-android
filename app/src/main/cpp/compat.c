@@ -1,0 +1,176 @@
+/*
+ * mGBA for Android - 互換性まわり（第12弾）。mgba_jni.c の最後で #include する
+ *   ・ステートを読み込む前の状態を覚えておき、取り消せるようにする
+ *   ・ステートのファイルを調べる（別のゲーム・新しい版の mGBA で作られたものか）
+ *   ・電源を入れたままカートリッジを差し替える
+ */
+
+#ifndef COMPAT_C_INCLUDED
+#define COMPAT_C_INCLUDED
+
+#include <mgba/core/serialize.h>
+#include <mgba/internal/gba/serialize.h>
+#include <mgba/internal/gb/serialize.h>
+#include <mgba/internal/gba/overrides.h>
+#include <mgba-util/memory.h>
+
+/* ---------- 読み込みの取り消し ---------- */
+static void* undoState = NULL;
+static size_t undoSize = 0;
+static bool undoValid = false;
+
+/* ステートを読み込む直前に呼ぶ（coreLock を持っていること） */
+static void undoRemember(void) {
+	if (!core) {
+		return;
+	}
+	size_t size = core->stateSize(core);
+	if (size != undoSize) {
+		free(undoState);
+		undoState = malloc(size);
+		undoSize = undoState ? size : 0;
+	}
+	undoValid = undoState && core->saveState(core, undoState);
+}
+
+static void undoForget(void) {
+	free(undoState);
+	undoState = NULL;
+	undoSize = 0;
+	undoValid = false;
+}
+
+JNIEXPORT jboolean JNICALL JNI_FN(undoLoadState)(JNIEnv* env, jclass clazz) {
+	(void) env;
+	(void) clazz;
+	pthread_mutex_lock(&coreLock);
+	bool ok = false;
+	if (core && undoValid && undoSize == core->stateSize(core)) {
+		/* 取り消したあとでもう一度取り消せるよう、今の状態と入れ替える */
+		void* now = malloc(undoSize);
+		bool haveNow = now && core->saveState(core, now);
+		ok = core->loadState(core, undoState);
+		if (ok && haveNow) {
+			memcpy(undoState, now, undoSize);
+		}
+		free(now);
+		rewindEntries = 0;
+		aheadValid = false;
+	}
+	pthread_mutex_unlock(&coreLock);
+	ringClear();
+	return ok;
+}
+
+JNIEXPORT jboolean JNICALL JNI_FN(canUndoLoadState)(JNIEnv* env, jclass clazz) {
+	(void) env;
+	(void) clazz;
+	return undoValid;
+}
+
+/* ---------- ステートのファイルを調べる ----------
+ * 戻り値：0 = 読める、1 = 別のゲームのもの、2 = 新しい版の mGBA で作られた（読めない）、
+ *         3 = 古い版（たぶん読める）、4 = ステートのファイルではない、5 = GB / GBA が違う */
+JNIEXPORT jint JNICALL JNI_FN(checkState)(JNIEnv* env, jclass clazz, jstring jPath) {
+	(void) clazz;
+	char* path = dupString(env, jPath);
+	int result = 4;
+	pthread_mutex_lock(&coreLock);
+	struct VFile* vf = path ? VFileOpen(path, O_RDONLY) : NULL;
+	if (core && vf) {
+		struct mStateExtdata ext;
+		mStateExtdataInit(&ext);
+		void* state = mCoreExtractState(core, vf, &ext);
+		if (state) {
+			uint32_t magic;
+			LOAD_32LE(magic, 0, state);
+			if (core->platform(core) == mPLATFORM_GBA) {
+				struct GBASerializedState* st = state;
+				struct GBA* gba = core->board;
+				uint32_t want = GBASavestateMagic + GBASavestateVersion;
+				uint32_t crc;
+				LOAD_32LE(crc, 0, &st->romCrc32);
+				if ((magic & 0xFF000000) != GBASavestateMagic) {
+					result = (magic & 0xFFF00000) == 0x00400000 ? 5 : 4;
+				} else if (magic > want) {
+					result = 2;
+				} else if (crc != gba->romCrc32) {
+					result = 1;
+				} else {
+					result = magic < want ? 3 : 0;
+				}
+			} else {
+				struct GBSerializedState* st = state;
+				struct GB* gb = core->board;
+				uint32_t want = GBSavestateMagic + GBSavestateVersion;
+				uint32_t crc;
+				LOAD_32LE(crc, 0, &st->romCrc32);
+				if ((magic & 0xFFF00000) != GBSavestateMagic) {
+					result = (magic & 0xFF000000) == 0x01000000 ? 5 : 4;
+				} else if (magic > want) {
+					result = 2;
+				} else if (crc != gb->romCrc32) {
+					result = 1;
+				} else {
+					result = magic < want ? 3 : 0;
+				}
+			}
+			mappedMemoryFree(state, core->stateSize(core));
+		}
+		mStateExtdataDeinit(&ext);
+	}
+	if (vf) {
+		vf->close(vf);
+	}
+	pthread_mutex_unlock(&coreLock);
+	free(path);
+	return result;
+}
+
+/* ---------- カートリッジの差し替え ----------
+ * 電源を入れたまま ROM と電池セーブを入れ替える（リセットしない）。
+ * 本物と同じく、差し替えたあとの動きはゲームしだい（止まることもある） */
+JNIEXPORT jboolean JNICALL JNI_FN(swapCartridge)(JNIEnv* env, jclass clazz, jstring jRom, jstring jSave) {
+	(void) clazz;
+	char* romPath = dupString(env, jRom);
+	char* savePath = dupString(env, jSave);
+	bool ok = false;
+	pthread_mutex_lock(&coreLock);
+	if (core && romPath && !linkActive && !netActive) {
+		struct VFile* rom = VFileOpen(romPath, O_RDONLY);
+		if (rom && mCoreIsCompatible(rom) == core->platform(core)) {
+			if (core->loadROM(core, rom)) {
+				if (savePath && savePath[0]) {
+					struct VFile* save = VFileOpen(savePath, O_CREAT | O_RDWR);
+					if (save) {
+						core->loadSave(core, save);
+					}
+				}
+				if (core->platform(core) == mPLATFORM_GBA) {
+					/* 新しいゲームの周辺機器（時計など）を合わせる */
+					GBAOverrideApplyDefaults(core->board, NULL);
+				}
+				rewindEntries = 0;
+				aheadStop(); /* 2 つ目の mGBA（先読み）は前のゲームのままなので止める */
+				aheadValid = false;
+				undoValid = false;
+				ok = true;
+				LOGI("カートリッジを差し替えました: %s", romPath);
+			} else {
+				LOGE("差し替える ROM を読み込めませんでした");
+			}
+		} else {
+			if (rom) {
+				rom->close(rom);
+			}
+			LOGE("差し替える ROM は同じ機種（GBA どうし / GB・GBC どうし）にしてください");
+		}
+	}
+	pthread_mutex_unlock(&coreLock);
+	ringClear();
+	free(romPath);
+	free(savePath);
+	return ok;
+}
+
+#endif

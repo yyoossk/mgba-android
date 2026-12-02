@@ -1,0 +1,205 @@
+package com.mgba.emulator
+
+import android.content.Context
+import java.io.File
+import java.util.zip.CRC32
+
+/**
+ * ROM を調べる：CRC32 を No-Intro の一覧（DAT）と照らし合わせ、ヘッダーのおかしな所を見つける。
+ *   DAT は設定の「No-Intro の DAT を取り込む」で入れる（何個でも）。CRC と名前だけを覚える。
+ */
+object RomCheck {
+    class Result(
+        val crc: Long,
+        val size: Long,
+        val datName: String?,  // 一覧で見つかった名前（なければ null）
+        val datLoaded: Boolean,
+        val problems: List<String>,
+        val platform: String,
+    )
+
+    private fun indexFile(context: Context) = File(context.filesDir, "dat_index.txt")
+
+    /** 取り込んである DAT の本数（ゲームの数） */
+    fun datCount(context: Context): Int =
+        runCatching { indexFile(context).useLines { lines -> lines.count { it.isNotBlank() } } }.getOrDefault(0)
+
+    /** DAT（No-Intro の XML か clrmamepro の形式）を取り込む。戻り値は増えたゲームの数 */
+    fun importDat(context: Context, text: String): Int {
+        val found = LinkedHashMap<String, String>()
+        // XML：<game name="…"> … <rom … crc="…"/>
+        val xmlGame = Regex("""<(?:game|machine)\s+name="([^"]*)"[^>]*>(.*?)</(?:game|machine)>""", RegexOption.DOT_MATCHES_ALL)
+        val xmlCrc = Regex("""crc="([0-9A-Fa-f]{8})"""")
+        for (m in xmlGame.findAll(text)) {
+            val name = unescape(m.groupValues[1])
+            xmlCrc.findAll(m.groupValues[2]).forEach { found[it.groupValues[1].uppercase()] = name }
+        }
+        // clrmamepro：game ( name "…" … rom ( name "…" size 123 crc ABCD1234 … ) )
+        if (found.isEmpty()) {
+            val cmpGame = Regex("""game\s*\(\s*name\s+"([^"]*)"(.*?)\n\)""", RegexOption.DOT_MATCHES_ALL)
+            val cmpCrc = Regex("""crc\s+([0-9A-Fa-f]{8})""")
+            for (m in cmpGame.findAll(text)) {
+                val name = m.groupValues[1]
+                cmpCrc.findAll(m.groupValues[2]).forEach { found[it.groupValues[1].uppercase()] = name }
+            }
+        }
+        if (found.isEmpty()) return 0
+        val f = indexFile(context)
+        val existing = HashMap<String, String>()
+        if (f.exists()) f.forEachLine { line -> line.split('\t', limit = 2).takeIf { it.size == 2 }?.let { existing[it[0]] = it[1] } }
+        val before = existing.size
+        existing.putAll(found)
+        f.writeText(existing.entries.joinToString("\n") { it.key + "\t" + it.value.replace('\t', ' ').replace('\n', ' ') })
+        return existing.size - before
+    }
+
+    fun clearDats(context: Context) {
+        indexFile(context).delete()
+    }
+
+    private fun unescape(s: String) = s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'")
+
+    private fun lookup(context: Context, crc: String): String? {
+        val f = indexFile(context)
+        if (!f.exists()) return null
+        return f.useLines { lines -> lines.firstOrNull { it.startsWith("$crc\t") }?.substringAfter('\t') }
+    }
+
+    fun check(context: Context, rom: File, name: String = rom.name): Result {
+        val data = rom.readBytes()
+        val crc = CRC32().apply { update(data) }.value
+        val crcText = String.format(java.util.Locale.US, "%08X", crc)
+        val problems = ArrayList<String>()
+        val ext = name.substringAfterLast('.', "").lowercase()
+        val isGba = (data.size >= 0xC0 && (data[0xB2].toInt() and 0xFF) == 0x96) || ext in setOf("gba", "agb", "mb")
+        if (isGba && data.size >= 0xC0 && (data[0xB2].toInt() and 0xFF) != 0x96) problems += context.getString(R.string.check_gba_fixed)
+        val platform: String
+        if (isGba) {
+            platform = "GBA"
+            var c = 0
+            for (k in 0xA0..0xBC) c -= data[k].toInt() and 0xFF
+            if (((c - 0x19) and 0xFF) != (data[0xBD].toInt() and 0xFF)) problems += context.getString(R.string.check_gba_complement)
+            val logoSum = (0x04 until 0xA0).sumOf { data[it].toInt() and 0xFF }
+            if (logoSum == 0 || (0x04 until 0xA0).all { data[it] == data[0x04] }) problems += context.getString(R.string.check_logo)
+            if (data.size > 32 * 1024 * 1024) problems += context.getString(R.string.check_too_big)
+            val pow2 = data.size and (data.size - 1) == 0
+            if (!pow2) problems += context.getString(R.string.check_odd_size, data.size / 1024)
+        } else if (data.size >= 0x150) {
+            platform = if ((data[0x143].toInt() and 0x80) != 0) "GBC" else "GB"
+            var x = 0
+            for (k in 0x134..0x14C) x = x - (data[k].toInt() and 0xFF) - 1
+            if ((x and 0xFF) != (data[0x14D].toInt() and 0xFF)) problems += context.getString(R.string.check_gb_header)
+            var sum = 0
+            for (k in data.indices) if (k != 0x14E && k != 0x14F) sum += data[k].toInt() and 0xFF
+            val want = ((data[0x14E].toInt() and 0xFF) shl 8) or (data[0x14F].toInt() and 0xFF)
+            if ((sum and 0xFFFF) != want) problems += context.getString(R.string.check_gb_global)
+            val romSizeCode = data[0x148].toInt() and 0xFF
+            if (romSizeCode <= 8) {
+                val expected = 32 * 1024 shl romSizeCode
+                if (expected != data.size) problems += context.getString(R.string.check_gb_size, data.size / 1024, expected / 1024)
+            }
+        } else {
+            platform = "?"
+            problems += context.getString(R.string.check_not_rom)
+        }
+        return Result(crc, data.size.toLong(), lookup(context, crcText), datCount(context) > 0, problems, platform)
+    }
+}
+
+/**
+ * ゲームごとのおすすめ設定（アプリに入れてある一覧）。
+ *   GBA はゲームコードの先頭 3 文字、GB はヘッダーの名前で探す。
+ *   周辺機器（時計・振動・センサー）は mGBA 本体が自動で合わせるので、ここではアプリの設定だけを扱う。
+ */
+object Recommend {
+    class Item(val key: String, val value: Any, val label: Int)
+
+    private val gba: Map<String, List<Item>> = mapOf(
+        // 傾き（コロコロパズル ハッピィパネッチュ！・ヨッシーの万有引力）
+        "KHP" to listOf(Item("hwTilt", true, R.string.rec_tilt)),
+        "KYG" to listOf(Item("hwTilt", true, R.string.rec_tilt)),
+        // 回転（まわるメイドインワリオ）
+        "RZW" to listOf(Item("hwGyro", true, R.string.rec_gyro), Item("hwRumble", true, R.string.rec_rumble)),
+        // 振動（ドリルドーザー）
+        "V49" to listOf(Item("hwRumble", true, R.string.rec_rumble)),
+        // 太陽センサー（ボクらの太陽シリーズ）
+        "U3I" to listOf(Item("hwLight", true, R.string.rec_light)),
+        "U32" to listOf(Item("hwLight", true, R.string.rec_light)),
+        "U33" to listOf(Item("hwLight", true, R.string.rec_light)),
+        // ファミコンミニ（ROM の折り返し）
+        "FBM" to listOf(Item("mirroring", true, R.string.rec_mirroring)),
+        "FSM" to listOf(Item("mirroring", true, R.string.rec_mirroring)),
+        "FZL" to listOf(Item("mirroring", true, R.string.rec_mirroring)),
+        "FMR" to listOf(Item("mirroring", true, R.string.rec_mirroring)),
+        "FDK" to listOf(Item("mirroring", true, R.string.rec_mirroring)),
+        "FDM" to listOf(Item("mirroring", true, R.string.rec_mirroring)),
+        "FXV" to listOf(Item("mirroring", true, R.string.rec_mirroring)),
+        "FLB" to listOf(Item("mirroring", true, R.string.rec_mirroring)),
+    )
+
+    private val gb: Map<String, List<Item>> = mapOf(
+        // ポケットプリンター対応
+        "POKEMON YELLOW" to listOf(Item("printer", true, R.string.rec_printer)),
+        "POKEMON_GLDAAUJ" to listOf(Item("printer", true, R.string.rec_printer)),
+        "POKEMON_SLVAAXJ" to listOf(Item("printer", true, R.string.rec_printer)),
+        "GAMEBOYCAMERA" to listOf(Item("printer", true, R.string.rec_printer)),
+        "POCKETCAMERA" to listOf(Item("printer", true, R.string.rec_printer)),
+        // モバイルアダプタ GB 対応（ポケモンクリスタル 日本版）
+        "PM_CRYSTAL" to listOf(Item("mobileAdapter", true, R.string.rec_mobile), Item("printer", true, R.string.rec_printer)),
+        // コロコロカービィ（傾き）
+        "KIRBY TNT" to listOf(Item("hwTilt", true, R.string.rec_tilt)),
+        "KORO2 KIRBY" to listOf(Item("hwTilt", true, R.string.rec_tilt)),
+    )
+
+    /** ROM から探す。見つからなければ空 */
+    fun find(rom: File): List<Item> {
+        val head = runCatching {
+            java.io.RandomAccessFile(rom, "r").use { f ->
+                val b = ByteArray(minOf(0x150L, f.length()).toInt())
+                f.readFully(b)
+                b
+            }
+        }.getOrNull() ?: return emptyList()
+        if (head.size >= 0xC0 && (head[0xB2].toInt() and 0xFF) == 0x96) {
+            val code = String(head, 0xAC, 3, Charsets.US_ASCII)
+            return gba[code].orEmpty()
+        }
+        if (head.size >= 0x144) {
+            val title = String(head, 0x134, 16, Charsets.US_ASCII).trimEnd { it <= ' ' || it == '\u0000' }
+            gb[title]?.let { return it }
+            // GBC のゲームは名前が 11 文字＋ゲームコードのこともある
+            return gb.entries.firstOrNull { title.startsWith(it.key) }?.value.orEmpty()
+        }
+        return emptyList()
+    }
+}
+
+/** 動作の記録（ログ）を見て、うまく動かない理由と直し方を挙げる */
+object Diagnose {
+    fun run(context: Context, log: String, isGba: Boolean): List<String> {
+        val out = ArrayList<String>()
+        fun has(s: String) = log.contains(s, ignoreCase = true)
+        if (has("Savedata: Switching save types") || has("Unknown save")) out += context.getString(R.string.diag_savetype)
+        if (has("Couldn't map ROM") || has("ROM 読み込み失敗")) out += context.getString(R.string.diag_rom)
+        if (has("Bad memory") || has("Bad cartridge") || has("Unhandled")) out += context.getString(R.string.diag_badmem)
+        if (has("illegal opcode") || has("Undefined instruction") || has("Hit illegal")) out += context.getString(R.string.diag_illegal)
+        if (has("Invalid DMA")) out += context.getString(R.string.diag_dma)
+        if (has("BIOS") && (has("checksum") || has("Couldn't"))) out += context.getString(R.string.diag_bios)
+        if (has("Unknown MBC") || has("unknown mapper") || has("MBC: Unknown")) out += context.getString(R.string.diag_mbc)
+        if (has("RTC") && has("dead")) out += context.getString(R.string.diag_rtc)
+        if (has("SIO") && (has("Unknown") || has("not implemented"))) out += context.getString(R.string.diag_sio)
+        if (has("Stub") || has("unimplemented")) out += context.getString(R.string.diag_stub)
+        if (out.isEmpty()) out += context.getString(R.string.diag_nothing)
+        return out.distinct()
+    }
+
+    /** 電池セーブの大きさから GBA のセーブの種類を言い当てる（mGBA の設定の値。分からなければ null） */
+    fun saveTypeBySize(size: Long): Pair<String, Int>? = when (size) {
+        512L -> "5" to R.string.savetype_eeprom512
+        8192L -> "4" to R.string.savetype_eeprom
+        32768L -> "1" to R.string.savetype_sram
+        65536L -> "2" to R.string.savetype_flash512
+        131072L -> "3" to R.string.savetype_flash1m
+        else -> null
+    }
+}
