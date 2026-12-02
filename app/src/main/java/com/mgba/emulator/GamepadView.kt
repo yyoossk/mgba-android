@@ -82,8 +82,8 @@ class GamepadView @JvmOverloads constructor(
     private val btnFast = Button(KEY_FAST, "≫", false, "fast")
     private val btnMenu = Button(KEY_MENU, "≡", false, "menu")
     private val btnRewind = Button(KEY_REWIND, "◀◀", false, "rewind")
-    private val btnTurboA = Button(KEY_TURBO_A, "連A", true, "turboA")
-    private val btnTurboB = Button(KEY_TURBO_B, "連B", true, "turboB")
+    private val btnTurboA = Button(KEY_TURBO_A, context.getString(R.string.pad_turbo_a), true, "turboA")
+    private val btnTurboB = Button(KEY_TURBO_B, context.getString(R.string.pad_turbo_b), true, "turboB")
     private val btnSwap = Button(KEY_SWAP, "1P⇄2P", false, "swap")
     private val btnHide = Button(KEY_HIDE, "", true, "hide")
     private val btnMenu2 = Button(KEY_MENU, "≡", false, "menu2") // 使っていない（メニューは 1 つだけ）

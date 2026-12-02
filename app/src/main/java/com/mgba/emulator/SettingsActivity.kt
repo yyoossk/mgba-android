@@ -138,6 +138,16 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         setPreferencesFromResource(R.xml.prefs_global, rootKey)
         store = RomStore(requireContext())
         updateSummaries()
+        // アプリの言語（端末の言語に合わせる・日本語・English・中文・한국어）
+        findPreference<androidx.preference.ListPreference>("language")?.apply {
+            value = androidx.appcompat.app.AppCompatDelegate.getApplicationLocales().toLanguageTags().let { tag ->
+                listOf("ja", "en", "zh-CN", "zh-TW", "ko").firstOrNull { tag.startsWith(it) } ?: (if (tag.startsWith("zh")) "zh-CN" else "")
+            }
+            setOnPreferenceChangeListener { _, v ->
+                androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags(v as String))
+                true
+            }
+        }
         // RetroAchievements：パスワードは伏せ字。入れ直したら古いトークンは捨てる
         findPreference<androidx.preference.EditTextPreference>("raPassword")?.apply {
             setOnBindEditTextListener { it.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
@@ -280,8 +290,8 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
     private fun importKindLabel(k: SaveConvert.Kind): String? = when (k) {
         SaveConvert.Kind.DESMUME -> "DeSmuME"
         SaveConvert.Kind.NOCASH -> "NO\$GBA"
-        SaveConvert.Kind.GB_RTC_GAMBATTE -> "Gambatte など（時計つき）"
-        SaveConvert.Kind.TRIMMED -> "末尾に余分なデータがある電池セーブ"
+        SaveConvert.Kind.GB_RTC_GAMBATTE -> getString(R.string.kind_gambatte)
+        SaveConvert.Kind.TRIMMED -> getString(R.string.kind_trimmed)
         SaveConvert.Kind.SHARKPORT -> "GameShark（SharkPort）"
         SaveConvert.Kind.GSV -> "Action Replay（GSV）"
         else -> null
@@ -400,7 +410,7 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
 
     private fun showPatches() {
         val patches = store.patchesFor(romName)
-        val items = patches.mapIndexed { i, f -> "${i + 1}. ${store.patchDisplayName(f)}（押すと外す）" }.toTypedArray()
+        val items = patches.mapIndexed { i, f -> getString(R.string.patch_item_remove, i + 1, store.patchDisplayName(f)) }.toTypedArray()
         PadDialog(requireContext())
             .setTitle(R.string.patch_title)
             .setItems(items) { _, which ->
@@ -505,7 +515,7 @@ object KeyMapDialog {
     private fun showFor(context: Context, profile: String?) {
         val prefs = GameConfig.globalPrefs(context)
         val actions = KeyMap.Action.values()
-        fun items() = actions.map { "${it.label}：${KeyMap.describe(KeyMap.codesFor(prefs, it, profile))}" }.toTypedArray()
+        fun items() = actions.map { "${it.label(requireContext())}：${KeyMap.describe(requireContext(), KeyMap.codesFor(prefs, it, profile))}" }.toTypedArray()
         lateinit var dialog: AlertDialog
         dialog = PadDialog(context)
             .setTitle(if (profile == null) context.getString(R.string.keymap_title) else KeyMap.profileName(prefs, profile))
@@ -523,7 +533,7 @@ object KeyMapDialog {
     private fun capture(context: Context, action: KeyMap.Action, profile: String?, done: () -> Unit) {
         val prefs = GameConfig.globalPrefs(context)
         PadDialog(context)
-            .setTitle(action.label)
+            .setTitle(action.label(requireContext()))
             .setMessage(R.string.keymap_press)
             .setNeutralButton(R.string.keymap_clear) { _, _ ->
                 KeyMap.setCodes(prefs, action, emptyList(), profile)

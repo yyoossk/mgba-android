@@ -299,30 +299,32 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
 /** ゲームパッド・キーボードのボタン割り当て */
 object KeyMap {
     /** 割り当てられる操作（GBA のボタン＋アプリの操作） */
-    enum class Action(val label: String, val bit: Int) {
-        A("A", NativeLib.KEY_A),
-        B("B", NativeLib.KEY_B),
-        L("L", NativeLib.KEY_L),
-        R("R", NativeLib.KEY_R),
-        START("START", NativeLib.KEY_START),
-        SELECT("SELECT", NativeLib.KEY_SELECT),
-        UP("↑", NativeLib.KEY_UP),
-        DOWN("↓", NativeLib.KEY_DOWN),
-        LEFT("←", NativeLib.KEY_LEFT),
-        RIGHT("→", NativeLib.KEY_RIGHT),
-        TURBO_A("連射 A", 0),
-        TURBO_B("連射 B", 0),
-        FAST("ターボ（押すたびに入・切）", 0),
-        FAST_HOLD("ターボ（押している間だけ）", 0),
-        REWIND("巻き戻し（押している間）", 0),
-        MENU("メニュー", 0),
-        QUICK_SAVE("クイックセーブ（スロット 1）", 0),
-        QUICK_LOAD("クイックロード（スロット 1）", 0),
-        SLOW("スローモーション（切り替え）", 0),
-        PAUSE("一時停止（切り替え）", 0),
-        RESET("リセット", 0),
-        SCREENSHOT("画面写真", 0),
-        MUTE("音を消す（切り替え）", 0),
+    enum class Action(val labelRes: Int, val bit: Int) {
+        A(R.string.act_a, NativeLib.KEY_A),
+        B(R.string.act_b, NativeLib.KEY_B),
+        L(R.string.act_l, NativeLib.KEY_L),
+        R(R.string.act_r, NativeLib.KEY_R),
+        START(R.string.act_start, NativeLib.KEY_START),
+        SELECT(R.string.act_select, NativeLib.KEY_SELECT),
+        UP(R.string.act_up, NativeLib.KEY_UP),
+        DOWN(R.string.act_down, NativeLib.KEY_DOWN),
+        LEFT(R.string.act_left, NativeLib.KEY_LEFT),
+        RIGHT(R.string.act_right, NativeLib.KEY_RIGHT),
+        TURBO_A(R.string.act_turbo_a, 0),
+        TURBO_B(R.string.act_turbo_b, 0),
+        FAST(R.string.act_fast, 0),
+        FAST_HOLD(R.string.act_fast_hold, 0),
+        REWIND(R.string.act_rewind, 0),
+        MENU(R.string.act_menu, 0),
+        QUICK_SAVE(R.string.act_quick_save, 0),
+        QUICK_LOAD(R.string.act_quick_load, 0),
+        SLOW(R.string.act_slow, 0),
+        PAUSE(R.string.act_pause, 0),
+        RESET(R.string.act_reset, 0),
+        SCREENSHOT(R.string.act_screenshot, 0),
+        MUTE(R.string.act_mute, 0);
+
+        fun label(context: Context): String = context.getString(labelRes)
     }
 
     /*
@@ -414,8 +416,8 @@ object KeyMap {
         prefs.edit().putString("kpn_$profile", name).apply()
     }
 
-    fun describe(codes: List<Int>): String =
-        if (codes.isEmpty()) "（なし）" else codes.joinToString("、") { KeyEvent.keyCodeToString(it).removePrefix("KEYCODE_") }
+    fun describe(context: Context, codes: List<Int>): String =
+        if (codes.isEmpty()) context.getString(R.string.key_none) else codes.joinToString(context.getString(R.string.list_sep)) { KeyEvent.keyCodeToString(it).removePrefix("KEYCODE_") }
 }
 
 /** mGBA の overrides.ini（ゲームごとのセーブの種類・周辺機器・待機ループ） */

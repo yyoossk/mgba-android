@@ -47,7 +47,7 @@ object CheatFile {
                 line.isBlank() -> Unit
                 else -> {
                     if (cur == null) {
-                        cur = Cheat("コード", "", !disabledNext)
+                        cur = Cheat("#", "", !disabledNext)
                         list += cur
                         disabledNext = false
                     }
@@ -79,7 +79,7 @@ object CheatFile {
         return (0 until n).mapNotNull { i ->
             val code = map["cheat${i}_code"] ?: return@mapNotNull null
             Cheat(
-                map["cheat${i}_desc"] ?: "チート ${i + 1}",
+                map["cheat${i}_desc"] ?: "#${i + 1}",
                 code.split('+').joinToString("\n") { it.trim() },
                 map["cheat${i}_enable"] == "true",
             )

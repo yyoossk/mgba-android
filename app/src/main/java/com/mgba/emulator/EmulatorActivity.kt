@@ -2363,7 +2363,7 @@ class MemorySearchDialog(private val activity: AppCompatActivity, private val ch
             inputType = InputType.TYPE_CLASS_NUMBER
         }
         val sizeGroup = android.widget.RadioGroup(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf(1 to "1 バイト", 2 to "2 バイト", 4 to "4 バイト").forEach { (s, label) ->
+        listOf(1 to getString(R.string.bytes_n, 1), 2 to getString(R.string.bytes_n, 2), 4 to getString(R.string.bytes_n, 4)).forEach { (s, label) ->
             sizeGroup.addView(android.widget.RadioButton(ctx).apply {
                 text = label
                 id = s
@@ -2387,7 +2387,7 @@ class MemorySearchDialog(private val activity: AppCompatActivity, private val ch
                         textSize = 15f
                         typeface = android.graphics.Typeface.MONOSPACE
                         setPadding(0, pad / 2, 0, pad / 2)
-                        text = String.format(Locale.US, "%08X = %d%s", addr, cur, if (addr in frozen) "（固定中）" else "")
+                        text = String.format(Locale.US, "%08X = %d%s", addr, cur, if (addr in frozen) getString(R.string.mem_frozen) else "")
                         setOnClickListener { editValue(addr, cur) { refresh(count) } }
                     })
                 }
