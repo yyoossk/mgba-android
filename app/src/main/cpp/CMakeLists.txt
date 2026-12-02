@@ -64,6 +64,8 @@ mgba_patch_sgb(${MGBA_DIR})
 mgba_patch_ereader(${MGBA_DIR})
 mgba_patch_flash(${MGBA_DIR})
 mgba_patch_mbc6(${MGBA_DIR})
+mgba_patch_overclock(${MGBA_DIR})
+mgba_patch_sprites(${MGBA_DIR})
 if(NOT MGBA_DEV)
 	mgba_patch_uart(${MGBA_DIR})
 endif()
@@ -76,6 +78,13 @@ list(APPEND MGBA_DEFS ${MGBA_DIR_DEFS})
 target_compile_definitions(mgbadroid PRIVATE ${MGBA_DEFS})
 if(MGBA_DEV)
 	target_compile_definitions(mgbadroid PRIVATE MGBA_DEV)
+	# 開発版のコアは libmgbadroid_dev.so という名前にする（安定版のアプリにも入れて、ゲームごとに選べるようにする）
+	set_target_properties(mgbadroid PROPERTIES OUTPUT_NAME mgbadroid_dev)
+	# 安定版のアプリに入れるための写し（app/build/devcore/<ABI>/）
+	set(DEVCORE_OUT ${CMAKE_CURRENT_SOURCE_DIR}/../../../build/devcore/${CMAKE_ANDROID_ARCH_ABI})
+	add_custom_command(TARGET mgbadroid POST_BUILD
+		COMMAND ${CMAKE_COMMAND} -E make_directory ${DEVCORE_OUT}
+		COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:mgbadroid> ${DEVCORE_OUT}/libmgbadroid_dev.so)
 endif()
 message(STATUS "mGBA の定義: ${MGBA_DEFS}")
 target_compile_options(mgbadroid PRIVATE -Wall)

@@ -273,8 +273,24 @@ class RomStore(private val context: Context) {
     fun preparePatched(rom: File, romName: String, autoPatch: Boolean, fixChecksum: Boolean): Pair<File, List<File>> {
         val patches = patchesFor(romName).toMutableList()
         if (autoPatch) sameNamePatches(romName).forEach { p -> if (patches.none { it.name == p.name }) patches += p }
+        lastPatchWarning = null
+        // UPS・BPS が別の版の ROM 用でないか確かめる（大きさを直せば合うなら、アプリの側で直して当てる）
+        var needAppSide = false
+        if (patches.any { it.extension.lowercase() in setOf("ups", "bps") }) runCatching {
+            val data = rom.readBytes()
+            val notes = ArrayList<String>()
+            for (p in patches.filter { it.extension.lowercase() in setOf("ups", "bps") }) {
+                val c = PatchEngine.checkSource(data, p.readBytes())
+                when (c.state) {
+                    PatchEngine.SourceState.FIXED_SIZE -> needAppSide = true
+                    PatchEngine.SourceState.WRONG_ROM, PatchEngine.SourceState.ALREADY_PATCHED -> notes += patchSourceMessage(p.name, c, data)
+                    else -> Unit
+                }
+            }
+            if (notes.isNotEmpty()) lastPatchWarning = notes.joinToString("\n")
+        }
         val allNative = patches.all { it.extension.lowercase() in PatchEngine.NATIVE_EXTS }
-        if (allNative && !fixChecksum) return rom to patches
+        if (allNative && !fixChecksum && !needAppSide) return rom to patches
         val out = File(context.cacheDir, "patched_" + sanitize(romName))
         return runCatching {
             PatchEngine.applyAll(rom, patches, out, fixChecksum)
@@ -287,6 +303,38 @@ class RomStore(private val context: Context) {
     }
 
     var lastPatchError: String? = null
+    /** パッチが別の版の ROM 用らしいときの知らせ（起動するときに出す） */
+    var lastPatchWarning: String? = null
+
+    /** パッチの元の ROM が合わないときの説明 */
+    fun patchSourceMessage(name: String, c: PatchEngine.SourceCheck, rom: ByteArray): String {
+        val e = c.expect ?: return ""
+        return when (c.state) {
+            PatchEngine.SourceState.ALREADY_PATCHED -> context.getString(R.string.patch_already, name)
+            PatchEngine.SourceState.FIXED_SIZE -> context.getString(R.string.patch_fixed_size, name, e.srcSize / 1024, rom.size / 1024)
+            PatchEngine.SourceState.WRONG_ROM -> context.getString(R.string.patch_wrong_rom, name,
+                String.format(java.util.Locale.US, "%08X", e.srcCrc), e.srcSize / 1024,
+                String.format(java.util.Locale.US, "%08X", c.actualCrc), rom.size / 1024, PatchEngine.romLabel(rom))
+            else -> ""
+        }
+    }
+
+    /** パッチを足したときの確かめ：元の ROM が合うか・ほかのパッチと同じ場所を書き換えていないか */
+    fun checkPatches(romFile: File, romName: String): List<String> {
+        val rom = runCatching { romFile.readBytes() }.getOrNull() ?: return emptyList()
+        val patches = patchesFor(romName)
+        val out = ArrayList<String>()
+        for (p in patches) {
+            val c = PatchEngine.checkSource(rom, p.readBytes())
+            if (c.state != PatchEngine.SourceState.OK) out += patchSourceMessage(patchDisplayName(p), c, rom)
+        }
+        if (patches.size >= 2) {
+            for ((a, b, n) in PatchEngine.conflicts(rom, patches.map { patchDisplayName(it) to it.readBytes() })) {
+                out += context.getString(R.string.patch_conflict, a, b, n)
+            }
+        }
+        return out
+    }
 
     /** 表示用の名前（先頭の番号を除く） */
     fun patchDisplayName(f: File): String =

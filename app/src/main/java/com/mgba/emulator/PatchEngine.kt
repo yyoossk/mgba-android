@@ -32,7 +32,11 @@ object PatchEngine {
     /** ROM にパッチを順番に当てて out に書き出す */
     fun applyAll(romFile: File, patches: List<File>, out: File, fixChecksum: Boolean) {
         var data = romFile.readBytes()
-        for (p in patches) data = apply(data, p.readBytes(), p.name)
+        for (p in patches) {
+            val bytes = p.readBytes()
+            checkSource(data, bytes).fixedRom?.let { data = it } // 大きさを直せば合う ROM
+            data = apply(data, bytes, p.name)
+        }
         if (fixChecksum) fixHeaderChecksum(data)
         out.writeBytes(data)
     }
@@ -406,6 +410,87 @@ object PatchEngine {
             target.write(out, 0, o)
         }
         return target.toByteArray()
+    }
+
+    // ---------------- 当てる前の確かめ（第22弾） ----------------
+
+    /** UPS・BPS に書いてある、元の ROM と当てたあとの ROM の大きさ・CRC32 */
+    class Expect(val format: String, val srcSize: Long, val dstSize: Long, val srcCrc: Long, val dstCrc: Long)
+
+    fun expectOf(patch: ByteArray): Expect? {
+        fun magic(s: String) = patch.size >= s.length && s.indices.all { patch[it] == s[it].code.toByte() }
+        if (patch.size < 4 + 12) return null
+        val fmt = when { magic("UPS1") -> "UPS"; magic("BPS1") -> "BPS"; else -> return null }
+        return runCatching {
+            val r = Reader(patch, 4)
+            val src = r.varint()
+            val dst = r.varint()
+            val end = patch.size - 12
+            Expect(fmt, src, dst, le32(patch, end), le32(patch, end + 4))
+        }.getOrNull()
+    }
+
+    fun crc32(b: ByteArray, size: Int = b.size): Long {
+        val c = java.util.zip.CRC32()
+        c.update(b, 0, minOf(size, b.size))
+        return c.value
+    }
+
+    enum class SourceState { OK, ALREADY_PATCHED, FIXED_SIZE, WRONG_ROM }
+
+    /** 元の ROM が合っているか。大きさを直せば合うなら、直した ROM も返す */
+    class SourceCheck(val state: SourceState, val expect: Expect?, val actualCrc: Long, val fixedRom: ByteArray? = null)
+
+    fun checkSource(rom: ByteArray, patch: ByteArray): SourceCheck {
+        val e = expectOf(patch) ?: return SourceCheck(SourceState.OK, null, 0)
+        val crc = crc32(rom)
+        if (crc == e.srcCrc) return SourceCheck(SourceState.OK, e, crc)
+        if (crc == e.dstCrc) return SourceCheck(SourceState.ALREADY_PATCHED, e, crc)
+        // 大きさだけ違う（末尾を切った・0xFF や 0x00 で埋めた ROM）なら、合わせると合うことがある
+        if (e.srcSize in 1..(64L shl 20) && e.srcSize != rom.size.toLong()) {
+            val n = e.srcSize.toInt()
+            for (fill in listOf(0xFF.toByte(), 0.toByte())) {
+                val r = rom.copyOf(n)
+                if (n > rom.size) r.fill(fill, rom.size, n)
+                if (crc32(r) == e.srcCrc) return SourceCheck(SourceState.FIXED_SIZE, e, crc, r)
+            }
+        }
+        return SourceCheck(SourceState.WRONG_ROM, e, crc)
+    }
+
+    /** ROM の見出し（名前・ゲームの番号・版） */
+    fun romLabel(rom: ByteArray): String {
+        fun ascii(from: Int, until: Int) = (from until minOf(until, rom.size)).map { rom[it].toInt() and 0xFF }
+            .takeWhile { it != 0 }.filter { it in 0x20..0x7E }.map { it.toChar() }.joinToString("").trim()
+        return if (rom.size >= 0xC0 && (rom[0xB2].toInt() and 0xFF) == 0x96) {
+            "${ascii(0xA0, 0xAC)}（${ascii(0xAC, 0xB0)}、版 1.${rom[0xBC].toInt() and 0xFF}）"
+        } else if (rom.size >= 0x150) {
+            "${ascii(0x134, 0x144)}（版 1.${rom[0x14C].toInt() and 0xFF}）"
+        } else ""
+    }
+
+    /** パッチどうしで同じ場所を書き換えているか：(名前 1, 名前 2, 重なったバイト数) */
+    fun conflicts(rom: ByteArray, patches: List<Pair<String, ByteArray>>): List<Triple<String, String, Int>> {
+        val changed = patches.mapNotNull { (name, p) ->
+            runCatching {
+                val src = checkSource(rom, p).let { it.fixedRom ?: rom }
+                val out = apply(src, p, name)
+                val bits = java.util.BitSet(maxOf(out.size, src.size))
+                for (i in 0 until maxOf(out.size, src.size)) {
+                    val a = if (i < src.size) src[i] else 0
+                    val b = if (i < out.size) out[i] else 0
+                    if (a != b) bits.set(i)
+                }
+                name to bits
+            }.getOrNull()
+        }
+        val out = ArrayList<Triple<String, String, Int>>()
+        for (i in changed.indices) for (j in i + 1 until changed.size) {
+            val x = changed[i].second.clone() as java.util.BitSet
+            x.and(changed[j].second)
+            if (!x.isEmpty) out += Triple(changed[i].first, changed[j].first, x.cardinality())
+        }
+        return out
     }
 
     // ---------------- ヘッダーのチェックサム ----------------

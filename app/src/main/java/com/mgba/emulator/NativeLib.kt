@@ -4,9 +4,31 @@ import android.view.Surface
 
 /** mGBA 本体（libmgbadroid.so）への入口 */
 object NativeLib {
+    /** 開発版のコア（libmgbadroid_dev.so）を使っているか */
+    val isDevCore: Boolean
+
     init {
-        System.loadLibrary("mgbadroid")
+        // 開発版のコアを動かす別のプロセス（:devcore）、または開発版のアプリでは libmgbadroid_dev.so を使う
+        val wantDev = CoreSwitch.inDevProcess()
+        isDevCore = if (wantDev) {
+            System.loadLibrary("mgbadroid_dev"); true
+        } else try {
+            System.loadLibrary("mgbadroid"); false
+        } catch (e: UnsatisfiedLinkError) {
+            System.loadLibrary("mgbadroid_dev"); true
+        }
     }
+
+    // 止まったことを見つける（guard.c）
+    const val GUARD_HALT_NO_IRQ = 1
+    const val GUARD_LOOP_NO_IRQ = 2
+    const val GUARD_BAD_JUMP = 3
+    const val GUARD_ILLEGAL = 4
+    const val GUARD_BIOS_STUB = 5
+    const val GUARD_NO_PICTURE = 6
+    /** [理由, PC, 起動からの秒数, 一度でも画面が描かれたか]。理由 0 = 動いている */
+    @JvmStatic external fun guardPoll(): IntArray
+    @JvmStatic external fun guardSetEnabled(on: Boolean)
 
     // キーのビット（GBA / GB 共通）
     const val KEY_A = 1 shl 0

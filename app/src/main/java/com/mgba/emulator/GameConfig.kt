@@ -14,8 +14,12 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
     val global: SharedPreferences = globalPrefs(context)
     val game: SharedPreferences = gamePrefs(context, store, romName)
 
-    /** 文字列の設定（ゲームの設定 → 共通の設定 → 既定値の順） */
+    /** 起動し直すときに一時的に変える設定（止まったときの自動の試し直し）。ゲームの設定より先に見る */
+    var overrides: Map<String, String> = emptyMap()
+
+    /** 文字列の設定（一時的な設定 → ゲームの設定 → 共通の設定 → 既定値の順） */
     fun str(key: String, def: String): String {
+        overrides[key]?.let { return it }
         val g = game.getString(key, null)
         if (!g.isNullOrEmpty()) return g
         return runCatching { global.getString(key, null) }.getOrNull() ?: def
@@ -25,6 +29,10 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
 
     /** オン・オフの設定（ゲームの設定は "1" / "0" / ""＝共通に従う） */
     fun bool(key: String, def: Boolean): Boolean {
+        when (overrides[key]) {
+            "1" -> return true
+            "0" -> return false
+        }
         when (game.getString(key, null)) {
             "1" -> return true
             "0" -> return false
@@ -73,7 +81,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         // セーブ・周辺機器・時計
         // overrides.ini（取り込んだもの）の設定。ゲームの設定で決めたものが優先
         val ov = Overrides.find(store.overridesFile(), gameCode)
-        val saveType = game.getString("saveType", "-1") ?: "-1"
+        val saveType = overrides["saveType"] ?: game.getString("saveType", "-1") ?: "-1"
         put("android.savetype", if (saveType == "-1" && ov?.saveType != null) ov.saveType.toString() else saveType)
         // カートリッジまわりの互換性
         put("android.gbMbc", game.getString("gbMbc", "-1")?.ifEmpty { "-1" } ?: "-1")
@@ -82,6 +90,9 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.repairHeader", if (bool("repairHeader", true)) "1" else "0")
         put("android.rtcAlign", if (bool("rtcAlign", false)) "1" else "0")
         put("android.saveTiming", if (bool("saveTiming", false)) "1" else "0")
+        // オーバークロック（%）・スプライトの数の上限をなくす（見た目だけ）
+        put("android.overclock", str("overclock", "100"))
+        put("android.noSpriteLimit", if (bool("noSpriteLimit", false)) "1" else "0")
         var hw = ov?.hardware ?: 0
         if (game.getBoolean("hwRumble", false)) hw = hw or NativeLib.HW_RUMBLE
         if (game.getBoolean("hwTilt", false)) hw = hw or NativeLib.HW_TILT
@@ -237,14 +248,14 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
 
     companion object {
         fun globalPrefs(context: Context): SharedPreferences =
-            context.getSharedPreferences("prefs_v2", Context.MODE_PRIVATE)
+            context.getSharedPreferences("prefs_v2", CoreSwitch.prefsMode())
 
         fun gamePrefsName(store: RomStore, romName: String) =
             "game_" + store.saveKey(romName).replace(Regex("[^A-Za-z0-9_\\-.]"), "_").take(80) + "_" +
                 Integer.toHexString(store.saveKey(romName).hashCode())
 
         fun gamePrefs(context: Context, store: RomStore, romName: String): SharedPreferences =
-            context.getSharedPreferences(gamePrefsName(store, romName), Context.MODE_PRIVATE)
+            context.getSharedPreferences(gamePrefsName(store, romName), CoreSwitch.prefsMode())
     }
 }
 

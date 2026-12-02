@@ -74,6 +74,11 @@ void mgbaAndroidMbc6Write(struct GB* gb, uint16_t address, uint8_t value) {
 	}
 }
 
+int mgbaAndroidClockPct = 100;      /* オーバークロック（100 = 実機と同じ） */
+int mgbaAndroidClockRest = 0;       /* オーバークロックで割り切れなかった分（次に持ち越す） */
+int mgbaAndroidGbLineObj = 10;      /* GB の 1 行に描くスプライトの数（10 = 実機） */
+int mgbaAndroidNoSpriteLimit = 0;   /* GBA の 1 行の OBJ の処理時間の上限をなくす */
+
 static int userMbc = -1;          /* -1 = 自動 */
 static bool repairHeader = true;  /* 設定：ヘッダーが壊れていたら推測する */
 static int romPad = 0;            /* 0 = そのまま、1 = 0xFF で埋める、2 = 0x00 で埋める */
@@ -85,6 +90,15 @@ static bool compat2Parse(const char* k, const char* v) {
 	else if (!strcmp(k, "romPad")) romPad = !strcmp(v, "ff") ? 1 : !strcmp(v, "00") ? 2 : 0;
 	else if (!strcmp(k, "flashId")) mgbaAndroidFlashId = (uint16_t) strtoul(v, NULL, 16);
 	else if (!strcmp(k, "rtcAlign")) rtcAlign = atoi(v) != 0;
+	else if (!strcmp(k, "overclock")) {
+		int p = atoi(v);
+		mgbaAndroidClockPct = p < 100 ? 100 : p > 400 ? 400 : p;
+		mgbaAndroidClockRest = 0;
+	}
+	else if (!strcmp(k, "noSpriteLimit")) {
+		mgbaAndroidNoSpriteLimit = atoi(v) != 0;
+		mgbaAndroidGbLineObj = mgbaAndroidNoSpriteLimit ? 40 : 10;
+	}
 	else if (!strcmp(k, "saveTiming")) {
 		bool real = atoi(v) != 0;
 		mgbaAndroidFlashEraseCycles = real ? 419430 : 30000;     /* 25ms */
@@ -105,6 +119,10 @@ static void compat2Reset(void) {
 	mgbaAndroidFlashChipCycles = 0;
 	mgbaAndroidEepromSettleCycles = 115000;
 	mbc6Step = 0;
+	mgbaAndroidClockPct = 100;
+	mgbaAndroidClockRest = 0;
+	mgbaAndroidGbLineObj = 10;
+	mgbaAndroidNoSpriteLimit = 0;
 }
 
 /* GBA の ROM の大きさが 2 のべき乗でないとき、残りを埋めた写しを作る（読めなければ元のまま） */

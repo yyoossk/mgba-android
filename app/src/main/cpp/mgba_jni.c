@@ -481,10 +481,27 @@ static int audioLatencyMs(void) {
 #endif
 
 /* ---------- mGBA のログ ---------- */
+static void guardLog(const char* format);
+static void guardFrameDone(void);
+static void guardReset(void);
 static void logCallback(struct mLogger* l, int category, enum mLogLevel level, const char* format, va_list args) {
 	(void) l;
+	if (level & (mLOG_GAME_ERROR | mLOG_STUB | mLOG_WARN)) guardLog(format); /* 止まる原因になりそうなもの */
 	if (!(level & (mLOG_FATAL | mLOG_ERROR | mLOG_WARN | mLOG_INFO))) {
 		return;
+	}
+	/* 同じログが続けて出るとき（知らない命令を毎回など）は、50 回目から先を書かない（重くなるため） */
+	/*   2〜4 種類が交互に出るとき（おかしな番地に飛ぶ → 知らない命令、の繰り返しなど）も同じように扱う */
+	static const char* recent[4];
+	static unsigned recentPos = 0, repeat = 0;
+	bool seen = false;
+	for (int i = 0; i < 4; ++i) if (recent[i] == format) seen = true;
+	if (seen) {
+		if (++repeat == 50) addLog("（同じログが続くので、しばらく省きます）");
+		if (repeat >= 50) return;
+	} else {
+		recent[recentPos++ & 3] = format;
+		repeat = 0;
 	}
 	char buf[180];
 	vsnprintf(buf, sizeof(buf), format, args);
@@ -1650,6 +1667,7 @@ static void* emuMain(void* arg) {
 			for (int i = 0; i < ff; ++i) {
 				runOneFrame(false);
 				raFrame();
+				guardFrameDone();
 			}
 			if (tsCapturing) {
 				tsFlush(ff);
@@ -1660,6 +1678,7 @@ static void* emuMain(void* arg) {
 			aheadBegin(); /* 2 本目のランアヘッドを別のコアで同時に動かす */
 			runFrameWithRunAhead(atomic_load(&audioOn) && atomic_load(&slowPercent) >= 100); /* スロー中は音を止める */
 			raFrame(); /* 実績の判定（本当に進めたフレームだけ） */
+			guardFrameDone(); /* 止まっていないか見る */
 			if (!rbActive) probeStepFrame();
 			aheadUpdate();
 			drcUpdate();
@@ -2619,6 +2638,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	atomic_store(&slowPercent, 100);
 	raReset();
 	compat2Reset();
+	guardReset();
 	safeSaveEnabled = true;
 	afxReset();
 	gbxReset();
@@ -4107,6 +4127,7 @@ JNIEXPORT jobjectArray JNICALL JNI_FN(getGbPaletteNames)(JNIEnv* env, jclass cla
 #include "perf.c"
 #include "latency.c"
 #include "compat.c"
+#include "guard.c" /* 止まったことを見つける */
 #if defined(__ANDROID__) && defined(BUILD_GLES3)
 /* 録画中は GPU の絵を毎フレーム CPU 側に写す */
 JNIEXPORT void JNICALL JNI_FN(setFrameReadback)(JNIEnv* env, jclass clazz, jboolean on) {

@@ -110,6 +110,9 @@
 
     <PreferenceCategory app:title="BIOS（なくても動きます）">
         <SwitchPreferenceCompat app:key="useBiosFile" app:title="設定した BIOS を使う" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="autoRetry" app:title="起動してすぐ止まったら、設定を変えて自動で起動し直す" app:summary="BIOS・待機処理の省略・機種・セーブの種類・mGBA の版などを順に試します" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="guardHang" app:title="ゲームが止まったら知らせる（理由と直し方）" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="noSpriteLimit" app:title="スプライトのちらつきをなくす（1 行の数の上限をなくす）" app:summary="見た目だけ変わります（ゲームごとにも変えられます）" app:defaultValue="false" />
         <Preference app:key="bios_GBA" app:title="GBA BIOS（gba_bios.bin・16KB）" />
         <Preference app:key="bios_GB" app:title="GB BIOS（dmg_boot.bin・256B）" />
         <Preference app:key="bios_GBC" app:title="GBC BIOS（cgb_boot.bin・2KB）" />

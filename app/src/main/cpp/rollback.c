@@ -1663,6 +1663,7 @@ static bool rbStart(int role, const char* addr, int port) {
 	}
 	rbThreadStarted = true;
 	rbActive = true;
+	{ extern int mgbaAndroidClockPct; mgbaAndroidClockPct = 100; } /* オーバークロックの端数は状態に残らないので、2 台がずれないよう使わない */
 	return true;
 }
 

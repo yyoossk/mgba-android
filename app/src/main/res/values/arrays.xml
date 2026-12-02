@@ -170,4 +170,9 @@
     <string-array name="g_rompad_values"><item></item><item>none</item><item>ff</item><item>00</item></string-array>
     <string-array name="tiltgain_entries"><item>共通（100%）</item><item>50%</item><item>75%</item><item>125%</item><item>150%</item><item>200%</item></string-array>
     <string-array name="tiltgain_values"><item></item><item>50</item><item>75</item><item>125</item><item>150</item><item>200</item></string-array>
+
+    <string-array name="core_entries"><item>共通（安定版）</item><item>安定版（mGBA 0.10）</item><item>開発版（mGBA の最新）</item></string-array>
+    <string-array name="core_values"><item></item><item>stable</item><item>dev</item></string-array>
+    <string-array name="overclock_entries"><item>しない（実機と同じ）</item><item>1.25 倍</item><item>1.5 倍</item><item>2 倍</item><item>3 倍</item><item>4 倍</item></string-array>
+    <string-array name="overclock_values"><item></item><item>125</item><item>150</item><item>200</item><item>300</item><item>400</item></string-array>
 </resources>

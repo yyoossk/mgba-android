@@ -49,7 +49,7 @@ import kotlin.math.log10
 import kotlin.math.min
 
 /** ゲームを遊ぶ画面 */
-class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEventListener {
+open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEventListener {
 
     private lateinit var store: RomStore
     private lateinit var rom: File
@@ -75,6 +75,15 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
     private val global by lazy { GameConfig.globalPrefs(this) }
 
     private var loaded = false
+    /** 開発版のコアで動いている画面か（EmulatorDevActivity） */
+    open val runsDevCore: Boolean get() = false
+    // 止まったときの自動の試し直し（第22弾）
+    private var retryStep = -1                       // この起動で試している設定の番号（-1 = ふだんの設定）
+    private var retryOverrides: Map<String, String> = emptyMap()
+    private var hangReported = false                  // 今の止まり方はもう知らせた
+    private var hungNow = false                       // 止まっている（このまま閉じても続きのステートを残さない）
+    private var retryOkTicks = 0
+    private var retryAsked = false
     private var pressLayer: PadPressLayer? = null
     private var patchNames: List<String> = emptyList() // 当てたパッチ（ステートに版を書き添える）
     private var menuOpen = false
@@ -229,7 +238,16 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         linkRoms = listOfNotNull(rom2, intent.getStringExtra(EXTRA_ROM3)?.let(::File), intent.getStringExtra(EXTRA_ROM4)?.let(::File))
         netMode = intent.getIntExtra(EXTRA_NET_MODE, -1)
         netPlan = NetPlan.from(intent)
-        config = GameConfig(this, store, romName)
+        retryStep = intent.getIntExtra(EXTRA_RETRY_STEP, -1)
+        retryOverrides = intent.getStringArrayExtra(EXTRA_RETRY_KEYS)?.zip(intent.getStringArrayExtra(EXTRA_RETRY_VALS) ?: emptyArray())?.toMap() ?: emptyMap()
+        config = GameConfig(this, store, romName).also { it.overrides = retryOverrides }
+        // ゲームごとに選んだ mGBA の版（安定版・開発版）で動かす画面に切り替える
+        val wantDev = CoreSwitch.devCoreAvailable(this) && config.str("core", "") == "dev"
+        if (wantDev != runsDevCore && CoreSwitch.devCoreAvailable(this)) {
+            startActivity(Intent(intent).setClass(this, if (wantDev) EmulatorDevActivity::class.java else EmulatorActivity::class.java))
+            finish()
+            return
+        }
 
         val root = FrameLayout(this)
         root.setBackgroundColor(Color.BLACK)
@@ -348,6 +366,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             }
         }
         store.lastPatchError?.let { Toast.makeText(this, getString(R.string.patch_apply_failed, it), Toast.LENGTH_LONG).show() }
+        store.lastPatchWarning?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
         val patches = patchFiles.map { it.absolutePath }.toTypedArray()
         patchNames = patchFiles.ifEmpty { if (romToLoad != rom) store.patchesFor(romName) else emptyList() }.map { it.name }
         loaded = NativeLib.loadGame(romToLoad.absolutePath, store.saveFile(romName).absolutePath, patches, keys, vals)
@@ -387,7 +406,10 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
 
         // 前回の続きから（通信ケーブルのときは相手とずれるので使わない）
         val auto = store.stateFile(romName, 0)
-        if (!linked && config.bool("autoState", true) && auto.exists()) {
+        if (retryStep >= 0) {
+            // 設定を変えて起動し直したとき：最初から動かす（続きのステートが止まる原因のこともあるため）
+            Toast.makeText(this, getString(R.string.hang_retrying, retryLabel(retryStep)), Toast.LENGTH_LONG).show()
+        } else if (!linked && config.bool("autoState", true) && auto.exists()) {
             if (StateVersion.differs(auto, NativeLib.getRomCrc()) != null) {
                 // パッチの版が変わった：続きからのステートは読み込まない（おかしくなることがあるため）
                 Toast.makeText(this, R.string.state_resume_other_version, Toast.LENGTH_LONG).show()
@@ -492,7 +514,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         hideSystemBars()
         if (loaded) {
             // 設定画面・チート画面から戻ってきたときのために、毎回読み直す
-            config = GameConfig(this, store, romName)
+            config = GameConfig(this, store, romName).also { it.overrides = retryOverrides }
             applySettings()
             NativeLib.loadCheats(store.cheatFile(romName).let { if (it.exists()) it.absolutePath else "" })
             if (!menuOpen) NativeLib.setPaused(false)
@@ -532,7 +554,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         stopControllers()
         if (isFinishing) stopRecording()
         if (loaded && isFinishing) {
-            if (!linked && config.bool("autoState", true)) {
+            if (!linked && !hungNow && config.bool("autoState", true)) {
                 if (NativeLib.saveState(store.stateFile(romName, 0).absolutePath)) markStateVersion(store.stateFile(romName, 0))
                 runCatching { saveThumb(0) }
             }
@@ -688,6 +710,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
                 }
                 if (useRumble) updateRumble()
                 if (tick % 30 == 0 && hardware and NativeLib.HW_POCKETCAM != 0) checkCamera()
+                if (tick % 60 == 30 && netMode < 0) checkHang()
                 if (tick % 30 == 0) updateVideoSize()
                 if (tick % 30 == 0 && linked && netMode < 0) relayout()
                 if (tick % 30 == 0 && netMode >= 0) updateNetLabel()
@@ -1326,12 +1349,164 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         padEditBar = bar
     }
 
+    // ---------- 止まったことを見つけて、理由と直し方を知らせる・自動で起動し直す（第22弾） ----------
+
+    /** 試す設定の一覧（順番に 1 つずつ試す）。いつも同じ順になるよう、ふだんの設定から作る */
+    private fun retrySteps(): List<Pair<Map<String, String>, String>> {
+        val base = GameConfig(this, store, romName)
+        val out = ArrayList<Pair<Map<String, String>, String>>()
+        val gba = NativeLib.getPlatform() == 0
+        val biosKinds = if (gba) listOf(RomStore.Bios.GBA) else RomStore.Bios.values().filter { it != RomStore.Bios.GBA }
+        val haveBios = biosKinds.any { store.biosFile(it).exists() }
+        val usingBios = base.bool("useBiosFile", true)
+        if (haveBios) out += if (usingBios) mapOf("useBiosFile" to "0") to getString(R.string.retry_no_bios)
+            else mapOf("useBiosFile" to "1") to getString(R.string.retry_bios)
+        if (base.str("idleOptimization", "detect") != "ignore") out += mapOf("idleOptimization" to "ignore") to getString(R.string.retry_idle)
+        if (gba) {
+            val cur = base.game.getString("saveType", "-1") ?: "-1"
+            for ((v, label) in listOf("3" to R.string.retry_save_flash, "4" to R.string.retry_save_eeprom, "1" to R.string.retry_save_sram)) {
+                if (cur != v) out += mapOf("saveType" to v) to getString(label)
+            }
+        } else {
+            val cur = base.str("gbModel", "")
+            for ((v, label) in listOf("CGB" to R.string.retry_model_cgb, "DMG" to R.string.retry_model_dmg, "AGB" to R.string.retry_model_agb)) {
+                if (cur != v) out += mapOf("gbModel" to v) to getString(label)
+            }
+        }
+        if (base.str("overclock", "100").let { it.isNotEmpty() && it != "100" }) out += mapOf("overclock" to "100") to getString(R.string.retry_no_overclock)
+        if (CoreSwitch.devCoreAvailable(this)) {
+            // ふだんの設定から決める（安定版・開発版のどちらのプロセスで数えても同じ順になるように）
+            out += if (base.str("core", "") == "dev") mapOf("core" to "stable") to getString(R.string.retry_core_stable)
+                else mapOf("core" to "dev") to getString(R.string.retry_core_dev)
+        }
+        return out
+    }
+
+    private fun retryLabel(step: Int): String = retrySteps().getOrNull(step)?.second ?: ""
+
+    /** 設定を 1 つ変えて、最初から起動し直す */
+    private fun restartWithStep(step: Int) {
+        val steps = retrySteps()
+        val st = steps.getOrNull(step) ?: return
+        hungNow = true // 止まったままのステートを残さない
+        val next = Intent(intent).setClass(this, EmulatorActivity::class.java)
+            .putExtra(EXTRA_RETRY_STEP, step)
+            .putExtra(EXTRA_RETRY_KEYS, st.first.keys.toTypedArray())
+            .putExtra(EXTRA_RETRY_VALS, st.first.values.toTypedArray())
+        startActivity(next)
+        finish()
+    }
+
+    private fun hasEnabledCheats(): Boolean {
+        val f = store.cheatFile(romName)
+        return f.exists() && runCatching { CheatFile.load(f).any { it.enabled } }.getOrDefault(false)
+    }
+
+    /** チートをすべて切る（ファイルにも書く。チートの画面でまた入れられる） */
+    private fun disableCheats() {
+        val f = store.cheatFile(romName)
+        runCatching {
+            val list = CheatFile.load(f)
+            list.forEach { it.enabled = false }
+            CheatFile.save(f, list)
+        }
+        NativeLib.loadCheats("")
+    }
+
+    private fun checkHang() {
+        if (!config.bool("guardHang", true) || linked) return
+        val g = NativeLib.guardPoll()
+        if (g[0] == 0) {
+            if (hangReported) { hangReported = false; hungNow = false }
+            // 設定を変えて起動し直し、しばらく止まらずに動いた：この設定を残すか聞く
+            if (retryStep >= 0 && !retryAsked && !menuOpen && g[3] != 0 && ++retryOkTicks >= 45) {
+                retryAsked = true
+                val label = retryLabel(retryStep)
+                AlertDialog.Builder(this)
+                    .setMessage(getString(R.string.retry_keep, label))
+                    .setPositiveButton(R.string.retry_keep_yes) { _, _ ->
+                        val e = config.game.edit()
+                        retryOverrides.forEach { (k, v) -> e.putString(k, v) }
+                        e.apply()
+                        Toast.makeText(this, R.string.retry_kept, Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton(R.string.retry_keep_no, null)
+                    .show()
+            }
+            return
+        }
+        if (hangReported || menuOpen) return
+        hangReported = true
+        hungNow = true
+        val cause = g[0]
+        val sec = g[2]
+        val atBoot = sec <= 60
+        // チートが入っていたら、まずチートを疑う（切って知らせる）
+        if (hasEnabledCheats()) {
+            disableCheats()
+            Toast.makeText(this, R.string.hang_cheats_off, Toast.LENGTH_LONG).show()
+            if (atBoot && config.bool("autoRetry", true)) {
+                // 起動してすぐ：チートなしで最初からやり直す
+                NativeLib.reset()
+                NativeLib.guardSetEnabled(true) // 見張りを最初からやり直す
+                hangReported = false
+                hungNow = false
+                return
+            }
+        } else if (atBoot && config.bool("autoRetry", true) && retrySteps().size > retryStep + 1) {
+            restartWithStep(retryStep + 1)
+            return
+        }
+        showHangDialog(cause, g[1], atBoot)
+    }
+
+    private fun hangCauseText(cause: Int): String = getString(when (cause) {
+        NativeLib.GUARD_HALT_NO_IRQ -> R.string.hang_cause_halt
+        NativeLib.GUARD_LOOP_NO_IRQ -> R.string.hang_cause_loop
+        NativeLib.GUARD_BAD_JUMP -> R.string.hang_cause_jump
+        NativeLib.GUARD_ILLEGAL -> R.string.hang_cause_illegal
+        NativeLib.GUARD_BIOS_STUB -> R.string.hang_cause_bios
+        else -> R.string.hang_cause_picture
+    })
+
+    private fun hangTips(cause: Int): String {
+        val gba = NativeLib.getPlatform() == 0
+        val tips = ArrayList<String>()
+        store.lastPatchWarning?.let { tips += it } // パッチが別の版の ROM 用らしい（いちばん疑わしい）
+        when (cause) {
+            NativeLib.GUARD_BIOS_STUB -> tips += getString(R.string.hang_tip_bios)
+            NativeLib.GUARD_BAD_JUMP, NativeLib.GUARD_ILLEGAL -> { tips += getString(R.string.hang_tip_rom); tips += getString(R.string.hang_tip_patch) }
+            NativeLib.GUARD_LOOP_NO_IRQ -> { if (gba) tips += getString(R.string.hang_tip_save); tips += getString(R.string.hang_tip_bios) }
+            NativeLib.GUARD_NO_PICTURE -> { tips += getString(R.string.hang_tip_bios); if (!gba) tips += getString(R.string.hang_tip_mbc); tips += getString(R.string.hang_tip_rom) }
+            else -> { tips += getString(R.string.hang_tip_bios); if (gba) tips += getString(R.string.hang_tip_save) }
+        }
+        if (config.str("overclock", "100").let { it.isNotEmpty() && it != "100" }) tips += getString(R.string.hang_tip_overclock)
+        if (CoreSwitch.devCoreAvailable(this)) tips += getString(R.string.hang_tip_core)
+        tips += getString(R.string.hang_tip_state)
+        return tips.joinToString("\n") { "・$it" }
+    }
+
+    private fun showHangDialog(cause: Int, pc: Int, atBoot: Boolean) {
+        val tried = if (retryStep >= 0) "\n\n" + getString(R.string.hang_tried, retryStep + 1) else ""
+        val msg = hangCauseText(cause) + "\n" + getString(R.string.hang_pc, pc) + "\n\n" + getString(R.string.hang_tips_title) + "\n" + hangTips(cause) + tried
+        val b = AlertDialog.Builder(this)
+            .setTitle(R.string.hang_title)
+            .setMessage(msg)
+            .setPositiveButton(R.string.hang_reset) { _, _ -> NativeLib.reset(); NativeLib.guardSetEnabled(true) }
+            .setNegativeButton(R.string.hang_ignore, null)
+        val steps = retrySteps()
+        if (steps.isNotEmpty() && retryStep + 1 < steps.size) {
+            b.setNeutralButton(getString(R.string.hang_retry, steps[retryStep + 1].second)) { _, _ -> restartWithStep(retryStep + 1) }
+        }
+        b.show()
+    }
+
     private fun finishPadEdit() {
         pad.editMode = false
         padEditBar?.let { (it.parent as? ViewGroup)?.removeView(it) }
         padEditBar = null
         PadLayout.save(global, pad.layoutOverrides)
-        config = GameConfig(this, store, romName)
+        config = GameConfig(this, store, romName).also { it.overrides = retryOverrides }
         if (!menuOpen) NativeLib.setPaused(false)
     }
 
@@ -2067,6 +2242,9 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         const val SLOTS = 6
 
         const val EXTRA_BOOT_BIOS = "bootBios"
+        const val EXTRA_RETRY_STEP = "retryStep"
+        const val EXTRA_RETRY_KEYS = "retryKeys"
+        const val EXTRA_RETRY_VALS = "retryVals"
 
         fun intent(context: Context, rom: File, rom2: File? = null) = Intent(context, EmulatorActivity::class.java).apply {
             putExtra(EXTRA_ROM, rom.absolutePath)

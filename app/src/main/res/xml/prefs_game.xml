@@ -48,6 +48,9 @@
     </PreferenceCategory>
 
     <PreferenceCategory app:title="互換性（うまく動かないときに）">
+        <ListPreference app:key="core" app:title="mGBA の版（このゲームだけ）" app:summary="開発版のほうがよく動くゲーム向け。開発版はアプリの中で別に動かします（試験的）" app:entries="@array/core_entries" app:entryValues="@array/core_values" app:defaultValue="" />
+        <ListPreference app:key="overclock" app:title="オーバークロック（CPU を速くする）" app:summary="処理落ちするゲームが軽くなることがあります。動きがおかしくなるゲームもあります" app:entries="@array/overclock_entries" app:entryValues="@array/overclock_values" app:defaultValue="" />
+        <ListPreference app:key="noSpriteLimit" app:title="スプライトのちらつきをなくす（1 行の数の上限をなくす）" app:summary="見た目だけ変わります。ゲームの動きは実機のまま" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" />
         <SwitchPreferenceCompat app:key="vbaBugCompat" app:title="VBA の不具合に合わせる" app:summary="VisualBoyAdvance 向けに作られた改造 ROM 用" app:defaultValue="false" />
         <SwitchPreferenceCompat app:key="mirroring" app:title="ROM の折り返しを有効にする" app:summary="小さい ROM の続きを読みに行くゲーム（クラシック NES シリーズなど）" app:defaultValue="false" />
         <EditTextPreference app:key="idleLoop" app:title="待機ループのアドレス（16 進数）" app:summary="空なら自動。例：08000F1C" app:defaultValue="" />

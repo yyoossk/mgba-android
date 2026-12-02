@@ -114,6 +114,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         preferenceManager.sharedPreferencesName = "prefs_v2"
+        preferenceManager.sharedPreferencesMode = CoreSwitch.prefsMode()
         setPreferencesFromResource(R.xml.prefs_global, rootKey)
         store = RomStore(requireContext())
         updateSummaries()
@@ -235,6 +236,24 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         if (uri != null) {
             val ok = store.addPatch(romName, uri)
             Toast.makeText(requireContext(), if (ok) R.string.patch_set else R.string.patch_failed, Toast.LENGTH_SHORT).show()
+            if (ok) {
+                // 元の ROM の版が合っているか・ほかのパッチと同じ場所を書き換えていないかを確かめる（裏で）
+                val act = requireActivity()
+                Thread {
+                    val notes = runCatching {
+                        val entry = store.listRoms().firstOrNull { it.name == romName }
+                        val rom = entry?.let { store.prepareForLaunch(it) }
+                        if (rom != null) store.checkPatches(rom, romName) else emptyList()
+                    }.getOrDefault(emptyList())
+                    if (notes.isNotEmpty()) act.runOnUiThread {
+                        if (!act.isFinishing) AlertDialog.Builder(act)
+                            .setTitle(R.string.patch_check_title)
+                            .setMessage(notes.joinToString("\n\n"))
+                            .setPositiveButton(android.R.string.ok, null)
+                            .show()
+                    }
+                }.start()
+            }
             reopenForNewKey()
         }
     }
@@ -279,7 +298,10 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         store = RomStore(requireContext())
         romName = requireArguments().getString(SettingsActivity.EXTRA_ROM)!!
         preferenceManager.sharedPreferencesName = GameConfig.gamePrefsName(store, romName)
+        preferenceManager.sharedPreferencesMode = CoreSwitch.prefsMode() // 開発版のコアは別のプロセスで動くので、毎回読み直す
         setPreferencesFromResource(R.xml.prefs_game, rootKey)
+        // mGBA の版を選べるのは、安定版のアプリ（開発版のコアも入っている）だけ
+        findPreference<ListPreference>("core")?.isVisible = CoreSwitch.devCoreAvailable(requireContext())
 
         // モノクロ GB の色の一覧は mGBA から取る
         findPreference<ListPreference>("gbPalette")?.let { p ->

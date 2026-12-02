@@ -79,6 +79,16 @@
             android:screenOrientation="fullUser"
             android:resizeableActivity="true"
             android:supportsPictureInPicture="true" />
+        <!-- 開発版の mGBA で動かす画面（ゲームごとに選べる。別のプロセスで動かす） -->
+        <activity
+            android:name=".EmulatorDevActivity"
+            android:process=":devcore"
+            android:exported="false"
+            android:theme="@style/Theme.MGBA.Game"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
+            android:screenOrientation="fullUser"
+            android:resizeableActivity="true"
+            android:supportsPictureInPicture="true" />
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".CheatsActivity" android:exported="false" />
     </application>

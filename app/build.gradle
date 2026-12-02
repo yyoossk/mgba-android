@@ -90,6 +90,17 @@ android {
     }
 }
 
+// 安定版のアプリに、開発版のコア（libmgbadroid_dev.so）も入れる（ゲームごとに安定版・開発版を選べるように）。
+//   開発版のネイティブ部を先に作り、その写し（build/devcore/<ABI>/）を安定版の jniLibs として入れる
+android.sourceSets.stable.jniLibs.srcDirs += "$buildDir/devcore"
+tasks.configureEach { t ->
+    def m = t.name =~ /^merge(Stable)(Debug|Release)(JniLibFolders|NativeLibs)$/
+    if (m.matches()) {
+        def bt = m.group(2)
+        t.dependsOn(tasks.matching { it.name == "externalNativeBuildDev${bt}" })
+    }
+}
+
 dependencies {
     implementation 'androidx.core:core-ktx:1.13.1'
     implementation 'androidx.appcompat:appcompat:1.7.0'

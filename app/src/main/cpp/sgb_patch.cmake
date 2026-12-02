@@ -130,3 +130,48 @@ function(mgba_patch_mbc6 MGBA_SRC_DIR)
 		"mLOG(GB_MBC, STUB, \"MBC6 unimplemented flash OE write: %04X:%02X\", address, value)@SC@" "{ extern void mgbaAndroidMbc6Write(struct GB*, uint16_t, uint8_t)@SC@ mgbaAndroidMbc6Write(gb, address, value)@SC@ }"
 		"mLOG(GB_MBC, STUB, \"MBC6 unimplemented flash WE write: %04X:%02X\", address, value)@SC@" "{ extern void mgbaAndroidMbc6Write(struct GB*, uint16_t, uint8_t)@SC@ mgbaAndroidMbc6Write(gb, address, value)@SC@ }\n		break@SC@\n	case 0x10: case 0x11: case 0x12: case 0x13: case 0x14: case 0x15: case 0x16: case 0x17:\n	case 0x18: case 0x19: case 0x1A: case 0x1B: case 0x1C: case 0x1D: case 0x1E: case 0x1F:\n		{ extern void mgbaAndroidMbc6Write(struct GB*, uint16_t, uint8_t)@SC@ mgbaAndroidMbc6Write(gb, address, value)@SC@ }")
 endfunction()
+
+# オーバークロック（GBA・GB）：CPU が進めたサイクルを、ほかの部品（画面・音・タイマー）には少なく渡す。
+#   mgbaAndroidClockPct が 100 より大きいとき、1 フレームのあいだに CPU がその割合だけ多く動く
+#   割り切れない分は mgbaAndroidClockRest に持ち越す（ステートには残らないので、ロールバック通信では使わない）
+function(mgba_patch_overclock MGBA_SRC_DIR)
+	mgba_replace_source(${MGBA_SRC_DIR} "src/gba/gba.c" "gba_gba_oc.c"
+		"nextEvent = mTimingTick(&gba->timing, cycles < nextEvent ? nextEvent : cycles)@SC@"
+		"{ extern int mgbaAndroidClockPct@SC@ extern int mgbaAndroidClockRest@SC@ int32_t t_ = cycles < nextEvent ? nextEvent : cycles@SC@ int pct_ = mgbaAndroidClockPct@SC@ if (pct_ > 100) { int64_t a_ = (int64_t) t_ * 100 + mgbaAndroidClockRest@SC@ t_ = (int32_t) (a_ / pct_)@SC@ mgbaAndroidClockRest = (int) (a_ - (int64_t) t_ * pct_)@SC@ } nextEvent = mTimingTick(&gba->timing, t_)@SC@ if (pct_ > 100 && nextEvent > 0) { int64_t c_ = ((int64_t) nextEvent * pct_ - mgbaAndroidClockRest + 99) / 100@SC@ if (c_ < 1) c_ = 1@SC@ nextEvent = c_ > 0x3FFFFFFF ? 0x3FFFFFFF : (int32_t) c_@SC@ } }")
+	mgba_replace_source(${MGBA_SRC_DIR} "src/gb/gb.c" "gb_gb_oc.c"
+		"nextEvent = cycles@SC@"
+		"nextEvent = cycles@SC@ { extern int mgbaAndroidClockPct@SC@ extern int mgbaAndroidClockRest@SC@ if (mgbaAndroidClockPct > 100) { int64_t a_ = (int64_t) cycles * 100 + mgbaAndroidClockRest@SC@ nextEvent = (int32_t) (a_ / mgbaAndroidClockPct)@SC@ mgbaAndroidClockRest = (int) (a_ - (int64_t) nextEvent * mgbaAndroidClockPct)@SC@ } }"
+		"// This loop cannot early exit until the SM83 run loop properly handles mid-M-cycle-exits\n			cpu->nextEvent = nextEvent@SC@"
+		"{ extern int mgbaAndroidClockPct@SC@ extern int mgbaAndroidClockRest@SC@ if (mgbaAndroidClockPct > 100 && nextEvent > 0) { int64_t c_ = ((int64_t) nextEvent * mgbaAndroidClockPct - mgbaAndroidClockRest + 99) / 100@SC@ if (c_ < 1) c_ = 1@SC@ nextEvent = c_ > 0x3FFFFFFF ? 0x3FFFFFFF : (int32_t) c_@SC@ } }\n			cpu->nextEvent = nextEvent@SC@")
+	# GB：フレームの終わりを命令の区切りまで待つ処理は、CPU と画面の進み方の比がずれると待ち続けてしまうので、オーバークロック中は待たない
+	mgba_replace_source(${MGBA_SRC_DIR} "src/gb/video.c" "gb_video_oc.c"
+		"	if (video->p->cpu->executionState != SM83_CORE_FETCH) {\n		mTimingSchedule(timing, &video->frameEvent,"
+		"	extern int mgbaAndroidClockPct@SC@\n	if (video->p->cpu->executionState != SM83_CORE_FETCH && mgbaAndroidClockPct <= 100) {\n		mTimingSchedule(timing, &video->frameEvent,")
+endfunction()
+
+# スプライトの 1 行あたりの数の上限をなくす（見た目だけ。ゲームの動きのタイミングは変えない）
+#   GB：描く側（ソフトウェア描画）だけ 40 個まで並べる。GBA：1 行の OBJ の処理時間の上限をなくす
+function(mgba_patch_sprites MGBA_SRC_DIR)
+	set(HDR "${MGBA_SRC_DIR}/include/mgba/internal/gb/renderers/software.h")
+	if(EXISTS "${HDR}")
+		file(READ "${HDR}" H)
+		string(REPLACE "struct GBVideoRendererSprite obj[GB_VIDEO_MAX_LINE_OBJ];" "struct GBVideoRendererSprite obj[GB_VIDEO_MAX_OBJ];" H2 "${H}")
+		if(NOT H2 STREQUAL H)
+			set(OVR "${CMAKE_CURRENT_BINARY_DIR}/override")
+			file(WRITE "${OVR}/mgba/internal/gb/renderers/software.h" "${H2}")
+			target_include_directories(mgba BEFORE PRIVATE "${OVR}")
+			mgba_replace_source(${MGBA_SRC_DIR} "src/gb/renderers/software.c" "gb_renderers_software_spr.c"
+				"for (i = 0@SC@ i < GB_VIDEO_MAX_OBJ && o < GB_VIDEO_MAX_LINE_OBJ@SC@ ++i) {"
+				"extern int mgbaAndroidGbLineObj@SC@ int lineMax_ = mgbaAndroidGbLineObj > GB_VIDEO_MAX_LINE_OBJ ? GB_VIDEO_MAX_OBJ : GB_VIDEO_MAX_LINE_OBJ@SC@\n	for (i = 0@SC@ i < GB_VIDEO_MAX_OBJ && o < lineMax_@SC@ ++i) {"
+				"if (o == 10) {" "if (o == lineMax_) {"
+				"int16_t ids[GB_VIDEO_MAX_LINE_OBJ]@SC@" "int16_t ids[GB_VIDEO_MAX_OBJ]@SC@"
+				"int16_t ids2[GB_VIDEO_MAX_LINE_OBJ]@SC@" "int16_t ids2[GB_VIDEO_MAX_OBJ]@SC@")
+		endif()
+	endif()
+	mgba_replace_source(${MGBA_SRC_DIR} "src/gba/renderers/video-software.c" "gba_renderers_video_software_spr.c"
+		"softwareRenderer->spriteCyclesRemaining = GBARegisterDISPCNTIsHblankIntervalFree(softwareRenderer->dispcnt) ? OBJ_HBLANK_FREE_LENGTH : OBJ_LENGTH@SC@"
+		"{ extern int mgbaAndroidNoSpriteLimit@SC@ softwareRenderer->spriteCyclesRemaining = mgbaAndroidNoSpriteLimit ? 0x3FFFFFFF : GBARegisterDISPCNTIsHblankIntervalFree(softwareRenderer->dispcnt) ? OBJ_HBLANK_FREE_LENGTH : OBJ_LENGTH@SC@ }")
+	mgba_replace_source(${MGBA_SRC_DIR} "src/gba/renderers/gl.c" "gba_renderers_gl_spr.c"
+		"int spriteCyclesRemaining = GBARegisterDISPCNTIsHblankIntervalFree(glRenderer->dispcnt) ? OBJ_HBLANK_FREE_LENGTH : OBJ_LENGTH@SC@"
+		"extern int mgbaAndroidNoSpriteLimit@SC@ int spriteCyclesRemaining = mgbaAndroidNoSpriteLimit ? 0x3FFFFFF : GBARegisterDISPCNTIsHblankIntervalFree(glRenderer->dispcnt) ? OBJ_HBLANK_FREE_LENGTH : OBJ_LENGTH@SC@")
+endfunction()
