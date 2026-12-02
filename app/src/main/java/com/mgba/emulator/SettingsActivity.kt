@@ -238,10 +238,20 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
             reopenForNewKey()
         }
     }
+    private fun importKindLabel(k: SaveConvert.Kind): String? = when (k) {
+        SaveConvert.Kind.DESMUME -> "DeSmuME"
+        SaveConvert.Kind.NOCASH -> "NO\$GBA"
+        SaveConvert.Kind.GB_RTC_GAMBATTE -> "Gambatte など（時計つき）"
+        SaveConvert.Kind.TRIMMED -> "末尾に余分なデータがある電池セーブ"
+        SaveConvert.Kind.SHARKPORT -> "GameShark（SharkPort）"
+        SaveConvert.Kind.GSV -> "Action Replay（GSV）"
+        else -> null
+    }
     private val pickSave = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val ok = store.importSave(romName, uri)
             Toast.makeText(requireContext(), if (ok) R.string.save_imported else R.string.save_import_failed, Toast.LENGTH_SHORT).show()
+            if (ok) importKindLabel(store.lastImportKind)?.let { Toast.makeText(requireContext(), getString(R.string.save_import_kind, it), Toast.LENGTH_LONG).show() }
             // 電池セーブの大きさから GBA のセーブの種類が分かれば、合わせるか聞く
             val size = store.saveFile(romName).length()
             val guess = Diagnose.saveTypeBySize(size)

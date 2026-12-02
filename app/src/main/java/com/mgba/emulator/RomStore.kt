@@ -393,6 +393,8 @@ class RomStore(private val context: Context) {
     fun backupSave(romName: String) {
         val save = saveFile(romName)
         if (!save.exists() || save.length() == 0L) return
+        // 空（全部同じ値）に見えるセーブは、中身のあるバックアップを押し出さないよう残さない
+        if (runCatching { SaveConvert.looksEmpty(save.readBytes()) }.getOrDefault(false) && backups(romName).isNotEmpty()) return
         val folder = File(backupDir, saveKey(romName)).apply { mkdirs() }
         val latest = backups(romName).firstOrNull()
         if (latest != null && latest.length() == save.length() && latest.readBytes().contentEquals(save.readBytes())) return
@@ -410,24 +412,45 @@ class RomStore(private val context: Context) {
     }
 
     /**
-     * ほかのエミュレーターのセーブを読み込む。
-     * .dsv（DeSmuME）は末尾の 122 バイトを取り除く。.srm / .sav / .sa1 などはそのまま。
+     * ほかのエミュレーター・機器のセーブを読み込む（SaveConvert で mGBA の形にそろえる）。
+     * GameShark・アクションリプレイのセーブは、ゲームの ROM と合わせて mGBA に読んでもらう。
      */
     fun importSave(romName: String, uri: Uri): Boolean {
         val name = displayName(uri)?.lowercase() ?: ""
-        var data = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return false
-        if (name.endsWith(".dsv") && data.size > 122) {
-            val footer = String(data, data.size - 122, 122, Charsets.ISO_8859_1)
-            if (footer.contains("|-DESMUME SAVE-|")) data = data.copyOf(data.size - 122)
+        val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return false
+        val isGb = romName.substringAfterLast('.').lowercase() in setOf("gb", "gbc", "sgb", "cgb", "dmg")
+        val r = SaveConvert.convert(name, raw, isGb)
+        var data = r.data
+        if (r.kind == SaveConvert.Kind.SHARKPORT || r.kind == SaveConvert.Kind.GSV) {
+            if (isGb) return false
+            val entry = listRoms().firstOrNull { it.name == romName } ?: return false
+            val rom = prepareForLaunch(entry) ?: return false
+            val tmpIn = File(context.cacheDir, "import_shark.bin")
+            val tmpOut = File(context.cacheDir, "import_shark.sav")
+            tmpIn.writeBytes(data)
+            tmpOut.delete()
+            val ok = NativeLib.convertSharkSave(rom.absolutePath, tmpIn.absolutePath, tmpOut.absolutePath)
+            tmpIn.delete()
+            if (!ok || !tmpOut.exists()) return false
+            data = tmpOut.readBytes()
+            tmpOut.delete()
         }
-        // 一部のエミュレーターが付ける余分な末尾（RTC など）を、よくあるサイズに切りそろえる
-        val sizes = intArrayOf(512, 8192, 32768, 65536, 131072)
-        if (data.size !in sizes) {
-            sizes.firstOrNull { data.size in (it + 1)..(it + 64) }?.let { data = data.copyOf(it) }
-        }
+        lastImportKind = r.kind
         backupSave(romName)
         saveFile(romName).writeBytes(data)
         return true
+    }
+
+    /** 最後に読み込んだセーブの形（知らせる用） */
+    var lastImportKind: SaveConvert.Kind = SaveConvert.Kind.RAW
+
+    /** 電池セーブが空・壊れているように見えて、中身のあるバックアップがあれば、いちばん新しいものを返す */
+    fun brokenSaveBackup(romName: String): File? {
+        val save = saveFile(romName)
+        if (!save.exists()) return null
+        val data = runCatching { save.readBytes() }.getOrNull() ?: return null
+        if (!SaveConvert.looksEmpty(data)) return null
+        return backups(romName).firstOrNull { b -> runCatching { !SaveConvert.looksEmpty(b.readBytes()) }.getOrDefault(false) }
     }
 
     fun exportSave(romName: String, uri: Uri): Boolean {

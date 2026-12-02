@@ -11,7 +11,68 @@
 #ifndef COMPAT2_C_INCLUDED
 #define COMPAT2_C_INCLUDED
 
+#include <mgba/internal/defines.h>
+
 uint16_t mgbaAndroidFlashId = 0; /* 0 = mGBA の決まり（64KB はパナソニック、128KB は三洋） */
+
+/* GBA の Flash・EEPROM の書き込みにかかる時間（CMake で savedata.c の決まった値をこれに差し替える。第21弾）
+ *   mGBA の決まり：セクター消去 30000 サイクル（約 1.8ms）・全体の消去は一瞬・EEPROM 115000 サイクル（約 6.9ms）
+ *   本物どおり　 ：セクター消去 約 25ms・全体の消去 約 100ms（待ち時間を頼りにしているゲーム用） */
+int mgbaAndroidFlashEraseCycles = 30000;
+int mgbaAndroidFlashChipCycles = 0;
+int mgbaAndroidEepromSettleCycles = 115000;
+
+/* ---------- GB の MBC6（ネットでゲット）のフラッシュへの書き込み（第21弾） ----------
+ * CMake で mbc.c の「まだない」書き込みをここへ回す。フラッシュは電池セーブの後ろにつながっている。
+ * 書き込みの手順（JEDEC）：AA→5555、55→2AAA のあと、A0（1 バイト書く）／80・AA・55 のあと 30（セクター消去）・10（全部消去）／F0（戻す） */
+static int mbc6Step = 0;
+#define MBC6_SECTOR 0x10000
+void mgbaAndroidMbc6Write(struct GB* gb, uint16_t address, uint8_t value);
+void mgbaAndroidMbc6Write(struct GB* gb, uint16_t address, uint8_t value) {
+	if (address < 0x4000 || address >= 0x8000) return; /* 書き込みを許す・出す側のレジスタ：いつも許すことにする */
+	int half = (address & 0x2000) ? 1 : 0;
+	bool isFlash = half ? gb->memory.mbcState.mbc6.flashBank1 : gb->memory.mbcState.mbc6.flashBank0;
+	if (!isFlash || gb->sramSize < GB_SIZE_MBC6_FLASH) return;
+	uint8_t* base = gb->memory.sram + gb->sramSize - GB_SIZE_MBC6_FLASH;
+	uint8_t* bank = half ? gb->memory.romBank1 : gb->memory.romBank;
+	if (bank < base || bank >= base + GB_SIZE_MBC6_FLASH) return;
+	size_t chip = (size_t) (bank - base) + (address & 0x1FFF);
+	if (chip >= GB_SIZE_MBC6_FLASH) return;
+	unsigned cmd = (unsigned) (chip & 0x7FFF);
+	if (value == 0xF0) {
+		mbc6Step = 0;
+		return;
+	}
+	switch (mbc6Step) {
+	case 0: mbc6Step = (cmd == 0x5555 && value == 0xAA) ? 1 : 0; break;
+	case 1: mbc6Step = (cmd == 0x2AAA && value == 0x55) ? 2 : 0; break;
+	case 2:
+		if (cmd == 0x5555 && value == 0xA0) mbc6Step = 10;
+		else if (cmd == 0x5555 && value == 0x80) mbc6Step = 3;
+		else mbc6Step = 0;
+		break;
+	case 3: mbc6Step = (cmd == 0x5555 && value == 0xAA) ? 4 : 0; break;
+	case 4: mbc6Step = (cmd == 0x2AAA && value == 0x55) ? 5 : 0; break;
+	case 5:
+		if (value == 0x10 && cmd == 0x5555) {
+			memset(base, 0xFF, GB_SIZE_MBC6_FLASH);
+			gb->sramDirty |= mSAVEDATA_DIRT_NEW;
+		} else if (value == 0x30) {
+			memset(base + (chip & ~(size_t) (MBC6_SECTOR - 1)), 0xFF, MBC6_SECTOR);
+			gb->sramDirty |= mSAVEDATA_DIRT_NEW;
+		}
+		mbc6Step = 0;
+		break;
+	case 10:
+		base[chip] &= value; /* フラッシュは 1 を 0 にしかできない */
+		gb->sramDirty |= mSAVEDATA_DIRT_NEW;
+		mbc6Step = 0;
+		break;
+	default:
+		mbc6Step = 0;
+		break;
+	}
+}
 
 static int userMbc = -1;          /* -1 = 自動 */
 static bool repairHeader = true;  /* 設定：ヘッダーが壊れていたら推測する */
@@ -24,6 +85,12 @@ static bool compat2Parse(const char* k, const char* v) {
 	else if (!strcmp(k, "romPad")) romPad = !strcmp(v, "ff") ? 1 : !strcmp(v, "00") ? 2 : 0;
 	else if (!strcmp(k, "flashId")) mgbaAndroidFlashId = (uint16_t) strtoul(v, NULL, 16);
 	else if (!strcmp(k, "rtcAlign")) rtcAlign = atoi(v) != 0;
+	else if (!strcmp(k, "saveTiming")) {
+		bool real = atoi(v) != 0;
+		mgbaAndroidFlashEraseCycles = real ? 419430 : 30000;     /* 25ms */
+		mgbaAndroidFlashChipCycles = real ? 1677722 : 0;         /* 100ms */
+		mgbaAndroidEepromSettleCycles = real ? 140000 : 115000;  /* 約 8.3ms */
+	}
 	else return false;
 	return true;
 }
@@ -34,6 +101,10 @@ static void compat2Reset(void) {
 	romPad = 0;
 	mgbaAndroidFlashId = 0;
 	rtcAlign = false;
+	mgbaAndroidFlashEraseCycles = 30000;
+	mgbaAndroidFlashChipCycles = 0;
+	mgbaAndroidEepromSettleCycles = 115000;
+	mbc6Step = 0;
 }
 
 /* GBA の ROM の大きさが 2 のべき乗でないとき、残りを埋めた写しを作る（読めなければ元のまま） */

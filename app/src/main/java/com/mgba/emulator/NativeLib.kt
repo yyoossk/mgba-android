@@ -206,6 +206,8 @@ object NativeLib {
     @JvmStatic external fun setRendererVulkan(on: Boolean)
     /** ロールバック通信の観戦中：空いた席に入りたいと頼む */
     @JvmStatic external fun rbRequestJoin()
+    /** GameShark・アクションリプレイのセーブ（.sps・.xps・.gsv）を、ゲームの ROM と合わせて mGBA の電池セーブにする */
+    @JvmStatic external fun convertSharkSave(romPath: String, inPath: String, outPath: String): Boolean
     /** 今のゲームの CRC32（パッチを当てたあと） */
     @JvmStatic external fun getRomCrc(): Int
     /** 電源を入れたままカートリッジを差し替える */

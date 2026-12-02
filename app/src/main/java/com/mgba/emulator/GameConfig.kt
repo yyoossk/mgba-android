@@ -81,6 +81,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.romPad", str("romPad", "").let { if (it == "none") "" else it })
         put("android.repairHeader", if (bool("repairHeader", true)) "1" else "0")
         put("android.rtcAlign", if (bool("rtcAlign", false)) "1" else "0")
+        put("android.saveTiming", if (bool("saveTiming", false)) "1" else "0")
         var hw = ov?.hardware ?: 0
         if (game.getBoolean("hwRumble", false)) hw = hw or NativeLib.HW_RUMBLE
         if (game.getBoolean("hwTilt", false)) hw = hw or NativeLib.HW_TILT

@@ -190,4 +190,67 @@ JNIEXPORT jboolean JNICALL JNI_FN(swapCartridge)(JNIEnv* env, jclass clazz, jstr
 	return ok;
 }
 
+/* ---------- GameShark・アクションリプレイのセーブ（第21弾） ----------
+ * ゲームの ROM を別に読み込み（遊んでいるゲームとは別）、mGBA の読み込み機能で電池セーブにして書き出す */
+#include <mgba/internal/gba/sharkport.h>
+
+static int compat2GuessSaveType(int size) {
+	/* 中身の前に小さな見出しが付いていることがあるので、少し余裕を見る */
+	if (size <= 512 + 64) return SAVEDATA_EEPROM512;
+	if (size <= 8192 + 64) return SAVEDATA_EEPROM;
+	if (size <= 32768 + 64) return SAVEDATA_SRAM;
+	if (size <= 65536 + 64) return SAVEDATA_FLASH512;
+	return SAVEDATA_FLASH1M;
+}
+
+JNIEXPORT jboolean JNICALL JNI_FN(convertSharkSave)(JNIEnv* env, jclass clazz, jstring jRom, jstring jIn, jstring jOut) {
+	(void) clazz;
+	char* romPath = dupString(env, jRom);
+	char* inPath = dupString(env, jIn);
+	char* outPath = dupString(env, jOut);
+	bool ok = false;
+	struct mCore* c = NULL;
+	struct VFile* rom = romPath ? VFileOpen(romPath, O_RDONLY) : NULL;
+	struct VFile* in = inPath ? VFileOpen(inPath, O_RDONLY) : NULL;
+	if (rom && in) {
+		c = mCoreFindVF(rom);
+		if (c && c->platform(c) == mPLATFORM_GBA && c->init(c)) {
+			mCoreInitConfig(c, NULL);
+			if (c->loadROM(c, rom)) {
+				rom = NULL; /* コアが閉じる */
+				c->loadSave(c, VFileMemChunk(NULL, 0));
+				c->reset(c);
+				struct GBA* gba = c->board;
+				bool shark = GBASavedataSharkPortPayloadSize(in) > 0;
+				in->seek(in, 0, SEEK_SET);
+				int psize = shark ? GBASavedataSharkPortPayloadSize(in) : GBASavedataGSVPayloadSize(in);
+				in->seek(in, 0, SEEK_SET);
+				if (psize > 0 && (gba->memory.savedata.type == SAVEDATA_AUTODETECT || gba->memory.savedata.type == SAVEDATA_FORCE_NONE)) {
+					GBASavedataForceType(&gba->memory.savedata, compat2GuessSaveType(psize));
+				}
+				ok = shark ? GBASavedataImportSharkPort(gba, in, false) : GBASavedataImportGSV(gba, in, false);
+				if (ok) {
+					void* data = NULL;
+					size_t size = c->savedataClone(c, &data);
+					FILE* f = size ? fopen(outPath, "wb") : NULL;
+					ok = f && fwrite(data, 1, size, f) == size;
+					if (f) fclose(f);
+					free(data);
+				}
+				c->unloadROM(c);
+			}
+			mCoreConfigDeinit(&c->config);
+			c->deinit(c);
+		} else if (c) {
+			c->deinit(c);
+		}
+	}
+	if (rom) rom->close(rom);
+	if (in) in->close(in);
+	free(romPath);
+	free(inPath);
+	free(outPath);
+	return ok;
+}
+
 #endif

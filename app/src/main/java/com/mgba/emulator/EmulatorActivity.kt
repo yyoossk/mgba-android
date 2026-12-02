@@ -316,6 +316,8 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         // フレームペーシング（Swappy）は起動前に画面を教えておく
         if (config.bool("swappy", false)) NativeLib.setActivity(this)
 
+        // 電池セーブが空・壊れているように見えたら、あとでバックアップから戻すか聞く
+        val brokenBackup = store.brokenSaveBackup(romName)
         // 電池セーブのバックアップを取ってから起動
         store.backupSave(romName)
         val (romToLoad, patchFiles) = store.preparePatched(rom, romName, config.bool("autoPatch", true), config.bool("fixChecksum", false))
@@ -356,6 +358,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         }
         store.markPlayed(romName)
         startRendererProbe()
+        brokenBackup?.let { offerSaveRepair(it) }
         hardware = NativeLib.getHardware()
         pad.isGba = NativeLib.getPlatform() == 0
         linked = NativeLib.isLinked()
@@ -1351,6 +1354,24 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
                 Toast.makeText(this, if (ok) getString(R.string.state_loaded, 1) else getString(R.string.state_failed), Toast.LENGTH_SHORT).show()
             }
         }
+    }
+
+    /** 電池セーブが空・壊れているように見える：中身のあるバックアップから戻すか聞く */
+    private fun offerSaveRepair(backup: File) {
+        val when_ = backup.nameWithoutExtension.let { n ->
+            runCatching { java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.JAPAN).format(java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.JAPAN).parse(n)!!) }.getOrDefault(n)
+        }
+        NativeLib.setPaused(true)
+        showDialog(AlertDialog.Builder(this)
+            .setTitle(R.string.save_repair_title)
+            .setMessage(getString(R.string.save_repair_message, when_))
+            .setPositiveButton(R.string.save_repair_yes) { _, _ ->
+                val ok = runCatching { NativeLib.restoreSaveData(backup.readBytes()) }.getOrDefault(false)
+                if (ok) store.restoreBackup(romName, backup)
+                Toast.makeText(this, if (ok) R.string.save_repair_done else R.string.save_import_failed, Toast.LENGTH_LONG).show()
+                if (!menuOpen) NativeLib.setPaused(false)
+            }
+            .setNegativeButton(R.string.save_repair_no) { _, _ -> if (!menuOpen) NativeLib.setPaused(false) })
     }
 
     /** ステートに、今のゲームの版（CRC とパッチ）を書き添える */

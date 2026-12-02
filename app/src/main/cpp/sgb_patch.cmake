@@ -75,6 +75,9 @@ function(mgba_replace_source MGBA_SRC_DIR REL OUTNAME)
 		math(EXPR J "${I} + 1")
 		list(GET ARGS ${I} FROM)
 		list(GET ARGS ${J} TO)
+		# CMake のリストは「;」で区切られるので、置き換えの文字列の中の「;」は @SC@ と書く
+		string(REPLACE "@SC@" ";" FROM "${FROM}")
+		string(REPLACE "@SC@" ";" TO "${TO}")
 		string(REPLACE "${FROM}" "${TO}" TEXT "${TEXT}")
 	endforeach()
 	if(TEXT STREQUAL ORIG)
@@ -99,15 +102,31 @@ endfunction()
 
 # GBA の Flash のメーカー（ID）を選べるように：mgbaAndroidFlashId が 0 でなければ、その ID を返す
 function(mgba_patch_flash MGBA_SRC_DIR)
+	# Flash のメーカーを選べるように・Flash や EEPROM の書き込みにかかる時間を本物どおりにできるように（第21弾）
 	mgba_replace_source(${MGBA_SRC_DIR} "src/gba/savedata.c" "gba_savedata_flashid.c"
-		"return FLASH_MFG_PANASONIC >> (address * 8);" "{ extern uint16_t mgbaAndroidFlashId; return (mgbaAndroidFlashId ? mgbaAndroidFlashId : FLASH_MFG_PANASONIC) >> (address * 8); }"
-		"return FLASH_MFG_SANYO >> (address * 8);" "{ extern uint16_t mgbaAndroidFlashId; return (mgbaAndroidFlashId ? mgbaAndroidFlashId : FLASH_MFG_SANYO) >> (address * 8); }"
-		"return FLASH_PANASONIC_MN63F805MNP >> (address * 8);" "{ extern uint16_t mgbaAndroidFlashId; return (mgbaAndroidFlashId ? mgbaAndroidFlashId : FLASH_PANASONIC_MN63F805MNP) >> (address * 8); }"
-		"return FLASH_SANYO_LE26FV10N1TS >> (address * 8);" "{ extern uint16_t mgbaAndroidFlashId; return (mgbaAndroidFlashId ? mgbaAndroidFlashId : FLASH_SANYO_LE26FV10N1TS) >> (address * 8); }")
+		"return FLASH_MFG_PANASONIC >> (address * 8)@SC@" "{ extern uint16_t mgbaAndroidFlashId@SC@ return (mgbaAndroidFlashId ? mgbaAndroidFlashId : FLASH_MFG_PANASONIC) >> (address * 8)@SC@ }"
+		"return FLASH_MFG_SANYO >> (address * 8)@SC@" "{ extern uint16_t mgbaAndroidFlashId@SC@ return (mgbaAndroidFlashId ? mgbaAndroidFlashId : FLASH_MFG_SANYO) >> (address * 8)@SC@ }"
+		"return FLASH_PANASONIC_MN63F805MNP >> (address * 8)@SC@" "{ extern uint16_t mgbaAndroidFlashId@SC@ return (mgbaAndroidFlashId ? mgbaAndroidFlashId : FLASH_PANASONIC_MN63F805MNP) >> (address * 8)@SC@ }"
+		"return FLASH_SANYO_LE26FV10N1TS >> (address * 8)@SC@" "{ extern uint16_t mgbaAndroidFlashId@SC@ return (mgbaAndroidFlashId ? mgbaAndroidFlashId : FLASH_SANYO_LE26FV10N1TS) >> (address * 8)@SC@ }"
+		"#define FLASH_ERASE_CYCLES 30000" "extern int mgbaAndroidFlashEraseCycles@SC@\n#define FLASH_ERASE_CYCLES mgbaAndroidFlashEraseCycles"
+		"#define EEPROM_SETTLE_CYCLES 115000" "extern int mgbaAndroidEepromSettleCycles@SC@\n#define EEPROM_SETTLE_CYCLES mgbaAndroidEepromSettleCycles"
+		"if (mTimingIsScheduled(savedata->timing, &savedata->dust) && (address >> 12) == savedata->settling) {" "\n#define MGBA_ANDROID_SAVE_TIMING (savedata->timing)\n	if (mTimingIsScheduled(savedata->timing, &savedata->dust) && ((address >> 12) == savedata->settling || savedata->settling == 0xFFFF)) {"
+		"if (mTimingIsScheduled(&savedata->p->timing, &savedata->dust) && (address >> 12) == savedata->settling) {" "\n#define MGBA_ANDROID_SAVE_TIMING (&savedata->p->timing)\n	if (mTimingIsScheduled(&savedata->p->timing, &savedata->dust) && ((address >> 12) == savedata->settling || savedata->settling == 0xFFFF)) {"
+		"mLOG(GBA_SAVE, DEBUG, \"Performing flash chip erase\")@SC@" "mLOG(GBA_SAVE, DEBUG, \"Performing flash chip erase\")@SC@ { extern int mgbaAndroidFlashChipCycles@SC@ if (mgbaAndroidFlashChipCycles > 0) { savedata->settling = 0xFFFF@SC@ mTimingDeschedule(MGBA_ANDROID_SAVE_TIMING, &savedata->dust)@SC@ mTimingSchedule(MGBA_ANDROID_SAVE_TIMING, &savedata->dust, mgbaAndroidFlashChipCycles)@SC@ } }")
 endfunction()
 
-# GBA の UART モード（安定版）：通信のドライバーを UART でも使う
+# 安定版の GBA の UART：ふつうの通信の仕組みに流す（ドライバーがないと何もしない）
 function(mgba_patch_uart MGBA_SRC_DIR)
 	mgba_replace_source(${MGBA_SRC_DIR} "src/gba/sio.c" "gba_sio_uart.c"
-		"	case SIO_NORMAL_32:\n		return sio->drivers.normal;" "	case SIO_NORMAL_32:\n	case SIO_UART:\n		return sio->drivers.normal;")
+		"	case SIO_NORMAL_32:\n		return sio->drivers.normal@SC@" "	case SIO_NORMAL_32:\n	case SIO_UART:\n		return sio->drivers.normal@SC@")
+endfunction()
+
+# GB の MBC6（ネットでゲット）：フラッシュへの書き込み（第21弾）
+function(mgba_patch_mbc6 MGBA_SRC_DIR)
+	mgba_replace_source(${MGBA_SRC_DIR} "src/gb/mbc.c" "gb_mbc_mbc6.c"
+		"mLOG(GB_MBC, STUB, \"MBC6 unimplemented flash OE write: %04X:%02X\", address, value)@SC@" "{ extern void mgbaAndroidMbc6Write(struct GB*, uint16_t, uint8_t)@SC@ mgbaAndroidMbc6Write(gb, address, value)@SC@ }"
+		"mLOG(GB_MBC, STUB, \"MBC6 unimplemented flash WE write: %04X:%02X\", address, value)@SC@" "{ extern void mgbaAndroidMbc6Write(struct GB*, uint16_t, uint8_t)@SC@ mgbaAndroidMbc6Write(gb, address, value)@SC@ }\n		break@SC@\n	case 0x10: case 0x11: case 0x12: case 0x13: case 0x14: case 0x15: case 0x16: case 0x17:\n	case 0x18: case 0x19: case 0x1A: case 0x1B: case 0x1C: case 0x1D: case 0x1E: case 0x1F:\n		{ extern void mgbaAndroidMbc6Write(struct GB*, uint16_t, uint8_t)@SC@ mgbaAndroidMbc6Write(gb, address, value)@SC@ }")
+	mgba_replace_source(${MGBA_SRC_DIR} "src/gb/mbc/mbc.c" "gb_mbc_mbc_mbc6.c"
+		"mLOG(GB_MBC, STUB, \"MBC6 unimplemented flash OE write: %04X:%02X\", address, value)@SC@" "{ extern void mgbaAndroidMbc6Write(struct GB*, uint16_t, uint8_t)@SC@ mgbaAndroidMbc6Write(gb, address, value)@SC@ }"
+		"mLOG(GB_MBC, STUB, \"MBC6 unimplemented flash WE write: %04X:%02X\", address, value)@SC@" "{ extern void mgbaAndroidMbc6Write(struct GB*, uint16_t, uint8_t)@SC@ mgbaAndroidMbc6Write(gb, address, value)@SC@ }\n		break@SC@\n	case 0x10: case 0x11: case 0x12: case 0x13: case 0x14: case 0x15: case 0x16: case 0x17:\n	case 0x18: case 0x19: case 0x1A: case 0x1B: case 0x1C: case 0x1D: case 0x1E: case 0x1F:\n		{ extern void mgbaAndroidMbc6Write(struct GB*, uint16_t, uint8_t)@SC@ mgbaAndroidMbc6Write(gb, address, value)@SC@ }")
 endfunction()

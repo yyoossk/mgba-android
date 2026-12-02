@@ -55,6 +55,7 @@
         <ListPreference app:key="flashId" app:title="GBA の Flash のメーカー" app:entries="@array/flashid_entries" app:entryValues="@array/flashid_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="romPad" app:title="GBA の ROM の大きさが半端なとき" app:entries="@array/g_rompad_entries" app:entryValues="@array/g_rompad_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="rtcAlign" app:title="GB の時計を起動のたびに今の時刻に合わせる" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="saveTiming" app:title="セーブの書き込みにかかる時間を実機に近づける（Flash・EEPROM）" app:summary="書き込み直後にすぐ読み直して失敗するゲーム向け。ふつうは「既定」のままで大丈夫です" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" />
         <ListPreference app:key="tiltSwap" app:title="傾き：縦と横を入れ替える" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="tiltInvX" app:title="傾き：左右を反対にする" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="tiltInvY" app:title="傾き：前後を反対にする" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />

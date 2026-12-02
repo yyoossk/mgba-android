@@ -217,6 +217,18 @@ class MainActivity : AppCompatActivity() {
         GameShortcuts.pushRecent(this, store, entry.name)
         val file = entry.file
         if (file != null) {
+            // GB メモリカートリッジのまとめ ROM なら、中のゲームを選ぶ
+            if (entry.extension in setOf("gb", "gbc") && file.length() in 0x80000L..0x800000L) {
+                io.execute {
+                    val data = runCatching { file.readBytes() }.getOrNull()
+                    val games = data?.let { GbMemory.find(it) } ?: emptyList()
+                    runOnUiThread {
+                        if (games.isEmpty() || data == null) startActivity(EmulatorActivity.intent(this, file))
+                        else chooseGbMemoryGame(entry, file, data, games)
+                    }
+                }
+                return
+            }
             startActivity(EmulatorActivity.intent(this, file))
             return
         }
@@ -235,6 +247,28 @@ class MainActivity : AppCompatActivity() {
                 else startActivity(EmulatorActivity.intent(this, f))
             }
         }
+    }
+
+    /** GB メモリカートリッジ：メニューのまま動かすか、中のゲームを取り出して動かすか */
+    private fun chooseGbMemoryGame(entry: RomStore.RomEntry, file: java.io.File, data: ByteArray, games: List<GbMemory.Game>) {
+        val names = listOf(getString(R.string.gbmem_menu)) + games.map { it.title }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.gbmem_choose)
+            .setItems(names.toTypedArray()) { _, which ->
+                if (which == 0) {
+                    startActivity(EmulatorActivity.intent(this, file))
+                    return@setItems
+                }
+                val g = games[which - 1]
+                val safe = g.title.replace(Regex("[^A-Za-z0-9 _-]"), "_")
+                val dir = java.io.File(cacheDir, "gbmemory").apply { mkdirs() }
+                val out = java.io.File(dir, entry.nameWithoutExtension + "_" + safe + ".gbc")
+                runCatching { out.writeBytes(GbMemory.extract(data, g)) }
+                // セーブはゲームごとに分ける
+                startActivity(EmulatorActivity.intent(this, out).putExtra(EmulatorActivity.EXTRA_ROM_NAME, entry.nameWithoutExtension + " - " + safe + ".gbc"))
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun showRomMenu(entry: RomStore.RomEntry) {

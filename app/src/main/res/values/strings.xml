@@ -200,6 +200,14 @@
     <string name="rb_join_seat">空いている席に入る（観戦をやめて遊ぶ）</string>
     <string name="rb_join_asked">部屋を作った人に頼みました</string>
     <string name="rb_join_none">空いている席がありません</string>
+    <string name="gbmem_choose">GB メモリカートリッジ：遊ぶゲームを選んでください</string>
+    <string name="gbmem_menu">メニューのまま動かす（ゲームの切り替えは動きません）</string>
+    <string name="save_repair_title">電池セーブが空になっています</string>
+    <string name="save_repair_message">電池セーブの中身が空（または壊れている）ようです。%1$s の自動バックアップから戻しますか？\n（戻すとゲームが最初からになります）</string>
+    <string name="save_repair_yes">バックアップから戻す</string>
+    <string name="save_repair_no">このまま遊ぶ</string>
+    <string name="save_repair_done">バックアップから戻しました</string>
+    <string name="save_import_kind">%1$s の形として読み込みました</string>
     <string name="state_version_title">別の版のステートです</string>
     <string name="state_version_mismatch">このステートは、別の版（パッチ）のゲームで作られました。\n\n作ったとき：%1$s\n今：%2$s\n\n読み込むと、おかしくなることがあります。</string>
     <string name="state_version_no_patch">パッチなし</string>
@@ -400,7 +408,7 @@
     <string name="check_gba_complement">ヘッダーのチェックサムが合いません（BIOS の起動画面で止まることがあります。設定の「ヘッダーのチェックサムを直す」で直せます）</string>
     <string name="check_gba_fixed">ヘッダーの決まった値（0xB2 = 0x96）が違います（自作ソフト・改造 ROM に多い）</string>
     <string name="check_logo">任天堂のロゴの部分が空です（改造 ROM・自作ソフトに多い。BIOS の起動画面を飛ばせば動きます）</string>
-    <string name="check_too_big">32MB より大きい ROM です（GBA の上限を超えています）</string>
+    <string name="check_too_big">32MB より大きい ROM です。GBA で読める先頭 32MB だけで動かします（GBA ビデオの ROM は専用の切り替えで全体を読みます）</string>
     <string name="check_odd_size">大きさが半端です（%1$d KB）。吸い出しの途中で切れているか、改造で大きさが変わっています</string>
     <string name="check_gb_header">GB のヘッダーのチェックサムが合いません（本物の起動画面では止まります）</string>
     <string name="check_gb_global">GB の全体のチェックサムが合いません（改造 ROM ではよくあること。動きには関係しないことがほとんど）</string>
