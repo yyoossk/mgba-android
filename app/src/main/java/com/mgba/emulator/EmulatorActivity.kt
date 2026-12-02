@@ -1174,7 +1174,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val collapsed = padManual ?: (!config.bool("showPad", true) || (config.bool("autoHidePad", true) && controllerAttached))
         pad.collapsed = collapsed
         // 隠しているときは、画面いっぱいの透明な層を外して小さな目のアイコンだけにする（画面の合成が軽くなる）
-        val light = collapsed && config.bool("lightOverlay", true) && !pad.editMode
+        // RetroArch と同じ見た目のときは、隠しても「出す」ボタンを同じ場所（右下）に残す（上の目のアイコンは使わない）
+        val light = collapsed && config.bool("lightOverlay", true) && !pad.editMode && config.int("padStyle", 5) != 5
         pad.visibility = if (light) View.GONE else View.VISIBLE
         eyeButton?.visibility = if (light) View.VISIBLE else View.GONE
     }

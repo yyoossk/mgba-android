@@ -4,6 +4,7 @@ package com.mgba.emulator
  * RetroArch の標準の画面ボタン（neo-retropad）の配置。
  *   座標は libretro/common-overlays の gamepads/neo-retropad/neo-retropad.cfg（横：landscape-digital、縦：portrait-digital）から。
  *   画像（res/drawable-nodpi/ra_*.png）も同じところのもの（CC-BY 4.0、作者 libretro）。
+ *   メニューは RetroArch のロゴのボタンの場所に、このアプリのメニュー（≡）を 1 つだけ置く
  *   (x, y) はボタンの中心、(w, h) は半分の幅・高さ。どれも overlay の縦横比の枠に対する割合
  */
 object RetroPadLayout {
@@ -38,8 +39,7 @@ object RetroPadLayout {
         Item("analog", "hotkey_analog", 0.02473118f, 0.95602294f, 0.02150538f, 0.03824092f),
         Item("fast", "hotkey_fast_forward", 0.1f, 0.95602294f, 0.02150538f, 0.03824092f),
         Item("hide", "hotkey_hide", 0.97526882f, 0.95602294f, 0.02150538f, 0.03824092f),
-        Item("menu", "hotkey_menu", 0.9f, 0.956f, 0.0215f, 0.0382f),
-        Item("menu2", "menu_hamburger", 0.1f, 0.044f, 0.0215f, 0.0382f),
+        Item("menu", "menu_hamburger", 0.9f, 0.956f, 0.0215f, 0.0382f),
     )
 
     val portrait = listOf(
@@ -62,7 +62,6 @@ object RetroPadLayout {
         Item("analog", "hotkey_analog", 0.05353728f, 0.89354839f, 0.03824092f, 0.02150538f),
         Item("fast", "hotkey_fast_forward", 0.94646272f, 0.89354839f, 0.03824092f, 0.02150538f),
         Item("hide", "hotkey_hide", 0.94646272f, 0.96989247f, 0.03824092f, 0.02150538f),
-        Item("menu", "hotkey_menu", 0.5f, 0.56452f, 0.03824092f, 0.02150538f),
-        Item("menu2", "menu_hamburger", 0.0536f, 0.9698924f, 0.03824f, 0.021505f),
+        Item("menu", "menu_hamburger", 0.5f, 0.56452f, 0.03824092f, 0.02150538f),
     )
 }

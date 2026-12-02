@@ -86,7 +86,7 @@ class GamepadView @JvmOverloads constructor(
     private val btnTurboB = Button(KEY_TURBO_B, "連B", true, "turboB")
     private val btnSwap = Button(KEY_SWAP, "1P⇄2P", false, "swap")
     private val btnHide = Button(KEY_HIDE, "", true, "hide")
-    private val btnMenu2 = Button(KEY_MENU, "≡", false, "menu2") // RetroArch の左上（横）・左下（縦）のメニュー
+    private val btnMenu2 = Button(KEY_MENU, "≡", false, "menu2") // 使っていない（メニューは 1 つだけ）
 
     // ---- RetroArch と同じ見た目（neo-retropad の画像と配置） ----
     private class RaPart(val id: String, val image: String) {
@@ -212,7 +212,6 @@ class GamepadView @JvmOverloads constructor(
         if (showRewind) list += btnRewind
         if (showTurbo) list += listOf(btnTurboA, btnTurboB)
         if (showSwap) list += btnSwap
-        if (retroArch && foldY <= 0f) list += btnMenu2
         list += btnHide
         return list
     }
