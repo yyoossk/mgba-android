@@ -119,7 +119,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         val pro = context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_AUDIO_PRO)
         // USB の DAC・イヤホンは遅れが小さく安定しているので、バッファを最小にする
         put("android.audioBursts", if ((pro && bool("audioProMode", true)) || (bool("usbAudioFast", true) && AudioRoute.isUsb(context))) "1" else "2")
-        put("android.ffAudio", if (bool("ffAudio", true)) "1" else "0")
+        put("android.ffAudio", if (bool("ffSound", false)) "1" else "0") // 既定は早送り中は音を消す
         // 音の加工：補間の方式・ステレオ・音量そろえ・低音・ヘッドホン向けの広がり
         put("android.audioInterp", str("audioInterp", "0"))
         put("android.audioStereo", str("audioStereo", "0"))

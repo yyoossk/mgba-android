@@ -192,10 +192,18 @@ static void drcUpdate(void) {
 }
 
 static void audioAutoTuneUpdate(void) {
+	unsigned u = atomic_load(&underruns);
 	if (!audioAutoTune) {
+		/* 自動調整がオフでも、音が途切れたら（プツプツしないよう）ためる量を増やす。減らすのはオンのときだけ */
+		if (u != lastUnderruns) {
+			lastUnderruns = u;
+			if (audioSyncFrames < 3600) {
+				audioSyncFrames += 240;
+				audioPrefillFrames = audioSyncFrames * 2 / 3;
+			}
+		}
 		return;
 	}
-	unsigned u = atomic_load(&underruns);
 	if (u != lastUnderruns) {
 		lastUnderruns = u;
 		stableFrames = 0;

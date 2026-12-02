@@ -359,6 +359,7 @@ static void audioFill(int16_t* out, unsigned numFrames) {
 static AAudioStream* audioStream = NULL;
 static pthread_mutex_t audioLock = PTHREAD_MUTEX_INITIALIZER;
 static int audioBurst = 0;
+static int32_t audioLastXruns = 0; /* 出力が間に合わなかった回数（前に見たとき） */
 
 static aaudio_data_callback_result_t audioCallback(AAudioStream* stream, void* user, void* data, int32_t numFrames) {
 	(void) stream;
@@ -404,6 +405,7 @@ static void audioOpen(void) {
 	}
 	/* 出力側の内部バッファはバースト 2 回分まで小さくする */
 	audioBurst = AAudioStream_getFramesPerBurst(audioStream);
+	audioLastXruns = AAudioStream_getXRunCount(audioStream);
 	if (audioBurst > 0) {
 		AAudioStream_setBufferSizeInFrames(audioStream, audioBurst * (audioBursts < 1 ? 1 : audioBursts));
 	}
@@ -462,6 +464,23 @@ static void audioErrorCallback(AAudioStream* stream, void* user, aaudio_result_t
 	}
 }
 
+/* 音が途切れたら（端末の出力が間に合わなかったら）、出力側のバッファを 1 バーストずつ大きくする（8 バーストまで） */
+static void audioXrunTune(void) {
+	pthread_mutex_lock(&audioLock);
+	if (audioStream && audioBurst > 0) {
+		int32_t x = AAudioStream_getXRunCount(audioStream);
+		if (x > audioLastXruns) {
+			int32_t size = AAudioStream_getBufferSizeInFrames(audioStream);
+			if (size < audioBurst * 8) {
+				int32_t got = AAudioStream_setBufferSizeInFrames(audioStream, size + audioBurst);
+				LOGI("音が途切れたので、出力のバッファを %d フレームにしました", got);
+			}
+		}
+		audioLastXruns = x;
+	}
+	pthread_mutex_unlock(&audioLock);
+}
+
 static int audioLatencyMs(void) {
 	int frames = (int) ringAvail();
 	pthread_mutex_lock(&audioLock);
@@ -472,6 +491,7 @@ static int audioLatencyMs(void) {
 	return frames * 1000 / SAMPLE_RATE;
 }
 #else
+static void audioXrunTune(void) {}
 static void audioOpen(void) {}
 static void audioClose(void) {}
 static void audioUpdateRunning(void) {}
@@ -1714,6 +1734,7 @@ static void* emuMain(void* arg) {
 		int64_t now = nowNs();
 		if (now - fpsStart >= 1000000000LL) {
 			avUpdate(period); /* 音の遅れに絵を合わせる（Bluetooth のとき） */
+			audioXrunTune(); /* 音が途切れたら出力のバッファを大きくする */
 			atomic_store(&statFps10, (int) (fpsFrames * 10000000000LL / (now - fpsStart)));
 			fpsStart = now;
 			fpsFrames = 0;

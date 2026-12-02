@@ -23,7 +23,7 @@
         <SwitchPreferenceCompat app:key="audioHle" app:title="GBA の高音質ミキサー" app:summary="GBA 標準の音源を使うゲーム（ポケモンなど）の音質が上がる" app:defaultValue="false" />
         <ListPreference app:key="audioGain" app:title="音量" app:entries="@array/gain_entries" app:entryValues="@array/gain_values" app:defaultValue="100" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="lowPass" app:title="高い音をやわらげる" app:entries="@array/lowpass_entries" app:entryValues="@array/lowpass_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
-        <SwitchPreferenceCompat app:key="ffAudio" app:title="早送り中も音を出す" app:summary="音の高さを変えずに速めて鳴らす" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="ffSound" app:title="早送り中も音を出す" app:summary="オフ：早送りの間は音を消す。オン：音の高さを変えずに速めて鳴らす" app:defaultValue="false" />
         <ListPreference app:key="audioInterp" app:title="音の補間の方式" app:entries="@array/interp_entries" app:entryValues="@array/interp_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="audioStereo" app:title="ステレオ・モノラル" app:entries="@array/stereo_entries" app:entryValues="@array/stereo_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat app:key="audioNormalize" app:title="音量をそろえる" app:summary="ゲームごとの音の大きさの違いをならす（ゆっくり合わせ、大きすぎる所はやわらかく抑える）" app:defaultValue="false" />
