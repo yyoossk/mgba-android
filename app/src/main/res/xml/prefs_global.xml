@@ -57,6 +57,7 @@
         <SwitchPreferenceCompat app:key="frameRateAlways" app:title="画面のリフレッシュレートを必ずゲームに合わせる" app:summary="Android 12 以降。切り替えの一瞬だけ画面がちらつくことがある" app:defaultValue="false" />
         <ListPreference app:key="renderer" app:title="画面に出す方式" app:entries="@array/renderer_entries" app:entryValues="@array/renderer_values" app:defaultValue="vulkan" app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat app:key="vsyncTimed" app:title="切り替わりの直前に描き終わるよう計算を始める" app:summary="「画面の切り替わりに合わせてフレームを進める」のとき。切り替わりの時刻を測って、ぎりぎりまで待ってからボタンを読む（フレームディレイの代わり）" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="vrrMatch" app:title="可変リフレッシュレートの画面をゲームの 59.73Hz に合わせる" app:summary="VRR（LTPO など）の画面で、リフレッシュレートを固定せず、ゲームの速さに合わせてもらう（Android 12 以降）" app:defaultValue="true" />
         <SwitchPreferenceCompat app:key="vsyncPacing" app:title="120Hz・144Hz の画面で表示の間隔をそろえる" app:summary="ゲームの 1 フレームが毎回同じ長さで表示されるようにして、カクつきを減らす" app:defaultValue="true" />
         <SwitchPreferenceCompat app:key="dirtyUpload" app:title="変わった所だけ GPU に送る" app:summary="前のフレームと同じ行は送らない（止まった画面が多いゲームで軽くなる）" app:defaultValue="true" />
         <SwitchPreferenceCompat app:key="ahb" app:title="絵をコピーせずに GPU に渡す（OpenGL のとき）" app:summary="AHardwareBuffer を使う。画面がおかしいときは切る" app:defaultValue="true" />

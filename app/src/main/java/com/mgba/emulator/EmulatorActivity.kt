@@ -425,7 +425,15 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         if (Build.VERSION.SDK_INT >= 30 && config.bool("minimalPostProcessing", true)) {
             lp.preferMinimalPostProcessing = true
         }
-        if (config.bool("refresh60", true)) {
+        @Suppress("DEPRECATION")
+        val dispNow = if (Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay
+        // 可変リフレッシュレート（VRR）の画面：速さを固定せず、ゲームの 59.73Hz を伝えて合わせてもらう
+        val adaptive = Build.VERSION.SDK_INT >= 31 && config.bool("vrrMatch", true) &&
+            (dispNow?.mode?.alternativeRefreshRates?.isNotEmpty() == true)
+        if (adaptive) {
+            lp.preferredDisplayModeId = 0
+            lp.preferredRefreshRate = 59.7275f
+        } else if (config.bool("refresh60", true)) {
             @Suppress("DEPRECATION")
             val disp = if (Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay
             val current = disp?.mode
