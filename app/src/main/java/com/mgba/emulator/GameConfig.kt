@@ -209,6 +209,7 @@ object KeyMap {
         MENU("メニュー", 0),
         QUICK_SAVE("クイックセーブ（スロット 1）", 0),
         QUICK_LOAD("クイックロード（スロット 1）", 0),
+        SLOW("スローモーション（切り替え）", 0),
     }
 
     private val defaults: Map<Action, List<Int>> = mapOf(
@@ -231,26 +232,60 @@ object KeyMap {
         Action.QUICK_LOAD to listOf(KeyEvent.KEYCODE_F7),
     )
 
-    fun codesFor(prefs: SharedPreferences, a: Action): List<Int> {
-        val s = prefs.getString("key_" + a.name, null) ?: return defaults[a] ?: emptyList()
+    /*
+     * コントローラーごとの割り当て（profile = コントローラーの識別子から作った名前。null = 共通）。
+     * そのコントローラー用の割り当てがあれば、つないだときに自動でそちらを使う。
+     */
+    private fun prefix(profile: String?) = if (profile == null) "key_" else "kp_${profile}_"
+
+    fun codesFor(prefs: SharedPreferences, a: Action, profile: String? = null): List<Int> {
+        val s = prefs.getString(prefix(profile) + a.name, null)
+            ?: return if (profile != null) codesFor(prefs, a, null) else defaults[a] ?: emptyList()
         return s.split(',').mapNotNull { it.trim().toIntOrNull() }
     }
 
-    fun setCodes(prefs: SharedPreferences, a: Action, codes: List<Int>) {
-        prefs.edit().putString("key_" + a.name, codes.joinToString(",")).apply()
+    fun setCodes(prefs: SharedPreferences, a: Action, codes: List<Int>, profile: String? = null) {
+        val e = prefs.edit().putString(prefix(profile) + a.name, codes.joinToString(","))
+        if (profile != null) {
+            // コントローラーの一覧に加える
+            val set = HashSet(prefs.getStringSet("padProfiles", emptySet()) ?: emptySet())
+            set += profile
+            e.putStringSet("padProfiles", set)
+        }
+        e.apply()
     }
 
-    fun resetAll(prefs: SharedPreferences) {
+    fun resetAll(prefs: SharedPreferences, profile: String? = null) {
         val e = prefs.edit()
-        Action.values().forEach { e.remove("key_" + it.name) }
+        Action.values().forEach { e.remove(prefix(profile) + it.name) }
+        if (profile != null) {
+            val set = HashSet(prefs.getStringSet("padProfiles", emptySet()) ?: emptySet())
+            set -= profile
+            e.putStringSet("padProfiles", set)
+            e.remove("kpn_$profile")
+        }
         e.apply()
     }
 
     /** キーコード → 操作 の表 */
-    fun table(prefs: SharedPreferences): Map<Int, Action> {
+    fun table(prefs: SharedPreferences, profile: String? = null): Map<Int, Action> {
         val m = HashMap<Int, Action>()
-        for (a in Action.values()) for (c in codesFor(prefs, a)) m[c] = a
+        for (a in Action.values()) for (c in codesFor(prefs, a, profile)) m[c] = a
         return m
+    }
+
+    /** コントローラーの識別子 → 割り当ての名前 */
+    fun profileOf(dev: android.view.InputDevice?): String? =
+        dev?.descriptor?.let { Integer.toHexString(it.hashCode()) }
+
+    /** このコントローラー用の割り当てがある */
+    fun hasProfile(prefs: SharedPreferences, profile: String?) =
+        profile != null && (prefs.getStringSet("padProfiles", emptySet())?.contains(profile) == true)
+
+    fun profileName(prefs: SharedPreferences, profile: String) = prefs.getString("kpn_$profile", profile) ?: profile
+
+    fun setProfileName(prefs: SharedPreferences, profile: String, name: String) {
+        prefs.edit().putString("kpn_$profile", name).apply()
     }
 
     fun describe(codes: List<Int>): String =

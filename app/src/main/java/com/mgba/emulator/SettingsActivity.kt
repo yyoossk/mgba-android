@@ -382,17 +382,48 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
 
 /** ボタン割り当ての画面（押してもらったキーを記録する） */
 object KeyMapDialog {
+    /** まず、どのコントローラーの割り当てを変えるか選ぶ（共通・つないでいるコントローラー・前に作ったもの） */
     fun show(context: Context) {
         val prefs = GameConfig.globalPrefs(context)
+        val choices = ArrayList<Pair<String?, String>>()
+        choices += null to context.getString(R.string.keymap_common)
+        for (id in android.view.InputDevice.getDeviceIds()) {
+            val dev = android.view.InputDevice.getDevice(id) ?: continue
+            if (dev.isVirtual) continue
+            val src = dev.sources
+            if ((src and android.view.InputDevice.SOURCE_GAMEPAD) != android.view.InputDevice.SOURCE_GAMEPAD &&
+                (src and android.view.InputDevice.SOURCE_KEYBOARD) != android.view.InputDevice.SOURCE_KEYBOARD) continue
+            val p = KeyMap.profileOf(dev) ?: continue
+            if (choices.none { it.first == p }) {
+                KeyMap.setProfileName(prefs, p, dev.name)
+                choices += p to context.getString(R.string.keymap_device, dev.name)
+            }
+        }
+        for (p in prefs.getStringSet("padProfiles", emptySet()) ?: emptySet()) {
+            if (choices.none { it.first == p }) choices += p to context.getString(R.string.keymap_device_saved, KeyMap.profileName(prefs, p))
+        }
+        if (choices.size == 1) {
+            showFor(context, null)
+            return
+        }
+        AlertDialog.Builder(context)
+            .setTitle(R.string.keymap_choose)
+            .setItems(choices.map { it.second }.toTypedArray()) { _, which -> showFor(context, choices[which].first) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun showFor(context: Context, profile: String?) {
+        val prefs = GameConfig.globalPrefs(context)
         val actions = KeyMap.Action.values()
-        fun items() = actions.map { "${it.label}：${KeyMap.describe(KeyMap.codesFor(prefs, it))}" }.toTypedArray()
+        fun items() = actions.map { "${it.label}：${KeyMap.describe(KeyMap.codesFor(prefs, it, profile))}" }.toTypedArray()
         lateinit var dialog: AlertDialog
         dialog = AlertDialog.Builder(context)
-            .setTitle(R.string.keymap_title)
-            .setItems(items()) { _, which -> capture(context, actions[which]) { show(context) } }
-            .setNeutralButton(R.string.keymap_reset) { _, _ ->
-                KeyMap.resetAll(prefs)
-                show(context)
+            .setTitle(if (profile == null) context.getString(R.string.keymap_title) else KeyMap.profileName(prefs, profile))
+            .setItems(items()) { _, which -> capture(context, actions[which], profile) { showFor(context, profile) } }
+            .setNeutralButton(if (profile == null) R.string.keymap_reset else R.string.keymap_profile_delete) { _, _ ->
+                KeyMap.resetAll(prefs, profile)
+                if (profile == null) showFor(context, null)
             }
             .setNegativeButton(android.R.string.cancel, null)
             .create()
@@ -400,23 +431,23 @@ object KeyMapDialog {
     }
 
     /** 次に押されたキーを、この操作に割り当てる（すでにほかの操作にあれば外す） */
-    private fun capture(context: Context, action: KeyMap.Action, done: () -> Unit) {
+    private fun capture(context: Context, action: KeyMap.Action, profile: String?, done: () -> Unit) {
         val prefs = GameConfig.globalPrefs(context)
         AlertDialog.Builder(context)
             .setTitle(action.label)
             .setMessage(R.string.keymap_press)
             .setNeutralButton(R.string.keymap_clear) { _, _ ->
-                KeyMap.setCodes(prefs, action, emptyList())
+                KeyMap.setCodes(prefs, action, emptyList(), profile)
                 done()
             }
             .setNegativeButton(android.R.string.cancel) { _, _ -> done() }
             .setOnKeyListener { d, keyCode, event ->
                 if (event.action != KeyEvent.ACTION_UP || keyCode == KeyEvent.KEYCODE_BACK) return@setOnKeyListener false
                 for (other in KeyMap.Action.values()) {
-                    val codes = KeyMap.codesFor(prefs, other)
-                    if (keyCode in codes) KeyMap.setCodes(prefs, other, codes - keyCode)
+                    val codes = KeyMap.codesFor(prefs, other, profile)
+                    if (keyCode in codes || profile != null) KeyMap.setCodes(prefs, other, codes - keyCode, profile)
                 }
-                KeyMap.setCodes(prefs, action, (KeyMap.codesFor(prefs, action) + keyCode).distinct())
+                KeyMap.setCodes(prefs, action, (KeyMap.codesFor(prefs, action, profile) + keyCode).distinct(), profile)
                 d.dismiss()
                 done()
                 true

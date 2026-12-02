@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android TV のホーム画面に出る横長の画像（320×180） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp" android:height="180dp" android:viewportWidth="320" android:viewportHeight="180">
+    <path android:fillColor="#3B2A7A" android:pathData="M0,0h320v180h-320z" />
+    <group android:translateX="106" android:translateY="36" android:scaleX="1.0" android:scaleY="1.0">
+        <path android:fillColor="#FFFFFF" android:pathData="M24,38h60a8,8 0 0 1 8,8v18a14,14 0 0 1 -14,14h-52a14,14 0 0 1 -14,-14v-18a8,8 0 0 1 8,-8z" />
+        <path android:fillColor="#3B2A7A" android:pathData="M38,44h32v24h-32z" />
+        <path android:fillColor="#3B2A7A" android:pathData="M26,53h4v-4h4v4h4v4h-4v4h-4v-4h-4z" />
+        <path android:fillColor="#3B2A7A" android:pathData="M80,51m-3,0a3,3 0 1 1 6,0a3,3 0 1 1 -6,0" />
+        <path android:fillColor="#3B2A7A" android:pathData="M74,58m-3,0a3,3 0 1 1 6,0a3,3 0 1 1 -6,0" />
+    </group>
+</vector>

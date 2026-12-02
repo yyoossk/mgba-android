@@ -34,6 +34,24 @@ class MainActivity : AppCompatActivity() {
     private val pickRoms = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) importRoms(uris)
     }
+    private var query = ""
+    private val lib by lazy { Library.prefs(this) }
+    private var exportWithStates = true
+    private val exportBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) io.execute {
+            val n = runCatching { SaveBackup.export(this, uri, exportWithStates) }.getOrDefault(-1)
+            runOnUiThread { Toast.makeText(this, if (n >= 0) getString(R.string.backup_exported, n) else getString(R.string.backup_failed), Toast.LENGTH_LONG).show() }
+        }
+    }
+    private val importBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) io.execute {
+            val n = runCatching { SaveBackup.import(this, uri) }.getOrDefault(-1)
+            runOnUiThread {
+                Toast.makeText(this, if (n >= 0) getString(R.string.backup_imported, n) else getString(R.string.backup_failed), Toast.LENGTH_LONG).show()
+                refresh()
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,6 +79,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleViewIntent(intent: Intent?) {
+        if (intent?.action == GameShortcuts.ACTION_PLAY) {
+            // ホーム画面のショートカットから
+            val name = intent.getStringExtra(GameShortcuts.EXTRA_ROM_NAME) ?: return
+            setIntent(Intent())
+            io.execute {
+                if (store.romFolder() != null) store.scanRomFolder()
+                val entry = store.listRoms().firstOrNull { it.name == name }
+                runOnUiThread {
+                    if (entry == null) Toast.makeText(this, getString(R.string.shortcut_missing, name), Toast.LENGTH_LONG).show() else launch(entry)
+                }
+            }
+            return
+        }
         if (intent?.action == Intent.ACTION_VIEW) {
             intent.data?.let { importRoms(listOf(it), launchAfter = true) }
         }
@@ -80,11 +111,50 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.main, menu)
+        (menu.findItem(R.id.action_search)?.actionView as? androidx.appcompat.widget.SearchView)?.apply {
+            queryHint = getString(R.string.search_hint)
+            setOnQueryTextListener(object : androidx.appcompat.widget.SearchView.OnQueryTextListener {
+                override fun onQueryTextSubmit(q: String) = true
+                override fun onQueryTextChange(q: String): Boolean { query = q; refresh(); return true }
+            })
+        }
+        menu.findItem(R.id.action_only_fav)?.isChecked = lib.getBoolean("onlyFavorites", false)
         return true
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
+            R.id.action_sort -> {
+                val labels = arrayOf(getString(R.string.sort_recent), getString(R.string.sort_name), getString(R.string.sort_platform), getString(R.string.sort_added))
+                AlertDialog.Builder(this).setTitle(R.string.menu_sort)
+                    .setSingleChoiceItems(labels, lib.getInt("sort", Library.SORT_RECENT)) { d, which ->
+                        lib.edit().putInt("sort", which).apply()
+                        refresh()
+                        d.dismiss()
+                    }.show()
+            }
+            R.id.action_only_fav -> {
+                val on = !item.isChecked
+                item.isChecked = on
+                lib.edit().putBoolean("onlyFavorites", on).apply()
+                refresh()
+            }
+            R.id.action_boxart -> fetchBoxArt(store.listRoms())
+            R.id.action_backup_export -> {
+                AlertDialog.Builder(this).setTitle(R.string.menu_backup_export)
+                    .setMessage(R.string.backup_export_help)
+                    .setPositiveButton(R.string.backup_with_states) { _, _ -> exportWithStates = true; exportBackup.launch("mgba_backup_" + MediaSaver.stamp() + ".zip") }
+                    .setNeutralButton(R.string.backup_saves_only) { _, _ -> exportWithStates = false; exportBackup.launch("mgba_saves_" + MediaSaver.stamp() + ".zip") }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
+            R.id.action_backup_import -> {
+                AlertDialog.Builder(this).setTitle(R.string.menu_backup_import)
+                    .setMessage(R.string.backup_import_help)
+                    .setPositiveButton(android.R.string.ok) { _, _ -> importBackup.launch(arrayOf("application/zip", "application/octet-stream")) }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
             R.id.action_settings -> SettingsActivity.open(this, null)
             R.id.action_log -> LogDialog.show(this)
             R.id.action_about -> showAbout()
@@ -94,9 +164,25 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refresh() {
-        val roms = store.listRoms()
+        val all = store.listRoms()
+        val roms = Library.arrange(store, lib, all, query)
         adapter.submit(roms)
-        empty.visibility = if (roms.isEmpty()) View.VISIBLE else View.GONE
+        empty.visibility = if (all.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    /** ボックスアートを裏で取ってくる（取れたものから一覧に出る） */
+    private fun fetchBoxArt(list: List<RomStore.RomEntry>) {
+        Toast.makeText(this, R.string.boxart_fetching, Toast.LENGTH_SHORT).show()
+        io.execute {
+            var got = 0
+            for (e in list) {
+                if (runCatching { BoxArt.fetch(this, store, e) }.getOrDefault(false)) {
+                    ++got
+                    runOnUiThread { adapter.notifyDataSetChanged() }
+                }
+            }
+            runOnUiThread { Toast.makeText(this, getString(R.string.boxart_done, got, list.size), Toast.LENGTH_LONG).show() }
+        }
     }
 
     private fun importRoms(uris: List<Uri>, launchAfter: Boolean = false) {
@@ -113,6 +199,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun launch(entry: RomStore.RomEntry) {
+        GameShortcuts.pushRecent(this, store, entry.name)
         val file = entry.file
         if (file != null) {
             startActivity(EmulatorActivity.intent(this, file))
@@ -138,6 +225,14 @@ class MainActivity : AppCompatActivity() {
     private fun showRomMenu(entry: RomStore.RomEntry) {
         val items = listOf<Pair<String, () -> Unit>>(
             getString(R.string.rom_play) to { launch(entry) },
+            getString(if (entry.name in Library.favorites(lib)) R.string.rom_unfavorite else R.string.rom_favorite) to {
+                Library.toggleFavorite(lib, entry.name)
+                refresh()
+            },
+            getString(R.string.rom_shortcut) to {
+                if (!GameShortcuts.pin(this, store, entry.name)) Toast.makeText(this, R.string.shortcut_unsupported, Toast.LENGTH_LONG).show()
+            },
+            getString(R.string.rom_boxart) to { fetchBoxArt(listOf(entry)) },
             getString(R.string.rom_link) to { chooseLinkPartner(entry) },
             getString(R.string.rom_net) to { NetDialog.show(this, ::withPermissions) { plan -> launchNet(entry, plan) } },
             getString(R.string.rom_check) to { checkRom(entry) },
@@ -289,13 +384,17 @@ class MainActivity : AppCompatActivity() {
 
         override fun onBindViewHolder(h: RomHolder, position: Int) {
             val rom = items[position]
-            h.title.text = rom.nameWithoutExtension
+            h.title.text = (if (rom.name in Library.favorites(lib)) "★ " else "") + rom.nameWithoutExtension
             h.badge.text = when (rom.extension) {
                 "gba", "agb", "mb" -> "GBA"
                 "gbc", "cgb" -> "GBC"
                 else -> "GB"
             }
-            val thumb = store.thumbFile(rom.name)
+            // 一覧の画像：ボックスアートがあればそれ（設定で画面写真を優先にもできる）
+            val box = BoxArt.file(store, rom.name)
+            val preferShot = GameConfig.globalPrefs(this@MainActivity).getString("listImage", "box") == "shot"
+            val shot = store.thumbFile(rom.name)
+            val thumb = if (box.exists() && !(preferShot && shot.exists())) box else shot
             if (thumb.exists()) {
                 h.thumb.setImageBitmap(BitmapFactory.decodeFile(thumb.absolutePath))
                 h.thumb.visibility = View.VISIBLE

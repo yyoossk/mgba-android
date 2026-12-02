@@ -108,10 +108,10 @@
 
     <string-array name="ghost_entries"><item>なし</item><item>少し</item><item>ふつう</item><item>強い</item></string-array>
     <string-array name="ghost_values"><item>0</item><item>30</item><item>50</item><item>70</item></string-array>
-    <string-array name="fx_entries"><item>なし</item><item>液晶の格子</item><item>走査線</item><item>輪郭をなめらかに（Scale2x）</item></string-array>
-    <string-array name="fx_values"><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
-    <string-array name="g_fx_entries"><item>共通の設定に従う</item><item>なし</item><item>液晶の格子</item><item>走査線</item><item>輪郭をなめらかに（Scale2x）</item></string-array>
-    <string-array name="g_fx_values"><item></item><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
+    <string-array name="fx_entries"><item>なし</item><item>液晶の格子</item><item>走査線</item><item>輪郭をなめらかに（Scale2x）</item><item>ブラウン管（CRT）</item><item>斜めをなめらかに（xBR 風）</item><item>色をなじませる（HQ2x 風）</item></string-array>
+    <string-array name="fx_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item><item>6</item></string-array>
+    <string-array name="g_fx_entries"><item>共通の設定に従う</item><item>なし</item><item>液晶の格子</item><item>走査線</item><item>輪郭をなめらかに（Scale2x）</item><item>ブラウン管（CRT）</item><item>斜めをなめらかに（xBR 風）</item><item>色をなじませる（HQ2x 風）</item></string-array>
+    <string-array name="g_fx_values"><item></item><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item><item>6</item></string-array>
     <string-array name="framedelay_entries"><item>自動（計算の速さに合わせる）</item><item>使わない</item><item>2ms</item><item>4ms</item><item>6ms</item><item>8ms</item><item>10ms</item></string-array>
     <string-array name="framedelay_values"><item>-1</item><item>0</item><item>2</item><item>4</item><item>6</item><item>8</item><item>10</item></string-array>
     <string-array name="gain_entries"><item>50%</item><item>75%</item><item>100%（そのまま）</item><item>125%</item><item>150%</item><item>200%</item></string-array>
@@ -130,4 +130,14 @@
     <string-array name="hwscale_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
     <string-array name="rewind_sec_entries"><item>10 秒</item><item>30 秒</item><item>1 分</item><item>2 分</item><item>5 分</item></string-array>
     <string-array name="rewind_sec_values"><item>10</item><item>30</item><item>60</item><item>120</item><item>300</item></string-array>
+    <string-array name="skin_entries"><item>シンプル（白）</item><item>GBA 風（紫の A・B）</item><item>GB 風（えんじ色の A・B）</item><item>黒</item><item>ふちだけ</item></string-array>
+    <string-array name="skin_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
+    <string-array name="dpad_entries"><item>ふつう</item><item>斜めを入れやすくする</item><item>スライド（指を置いた所が中心）</item></string-array>
+    <string-array name="dpad_values"><item>0</item><item>1</item><item>2</item></string-array>
+    <string-array name="padsize_entries"><item>小さい（70%）</item><item>少し小さい（85%）</item><item>ふつう</item><item>少し大きい（115%）</item><item>大きい（130%）</item><item>とても大きい（150%）</item></string-array>
+    <string-array name="padsize_values"><item>70</item><item>85</item><item>100</item><item>115</item><item>130</item><item>150</item></string-array>
+    <string-array name="slow_entries"><item>75%</item><item>50%（半分）</item><item>25%</item></string-array>
+    <string-array name="slow_values"><item>75</item><item>50</item><item>25</item></string-array>
+    <string-array name="listimage_entries"><item>ボックスアート（なければ画面写真）</item><item>最後の画面写真</item></string-array>
+    <string-array name="listimage_values"><item>box</item><item>shot</item></string-array>
 </resources>

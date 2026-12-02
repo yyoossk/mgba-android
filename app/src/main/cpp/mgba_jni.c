@@ -160,6 +160,7 @@ static atomic_bool running = false;
 static atomic_bool paused = true;
 static atomic_uint keys = 0;
 static atomic_int fastForward = 0; /* 0 = 通常、2〜8 = 倍速 */
+static atomic_int slowPercent = 100; /* スローモーション：100 = 通常、50 = 半分の速さ、25 = 4 分の 1 */
 static atomic_bool audioOn = true;
 
 #ifdef __ANDROID__
@@ -192,7 +193,7 @@ static struct mCore* aheadCore;
 static color_t* aheadVideo;
 static bool aheadValid;
 static atomic_int ghostLevel;    /* 前のフレームと混ぜる強さ 0〜3 */
-static atomic_int screenEffect;  /* 0 = なし、1 = 液晶の格子、2 = 走査線、3 = 輪郭なめらか */
+static atomic_int screenEffect;  /* 0 = なし、1 = 液晶の格子、2 = 走査線、3 = 輪郭なめらか、4 = ブラウン管、5 = xBR 風、6 = HQ2x 風 */
 static void audioPostProcess(int16_t* s, unsigned frames);
 static unsigned inputHookKeys(unsigned k);
 static void inputHookPresented(void);
@@ -614,10 +615,58 @@ static const char* FRAG_SRC =
 	"    vec2 f = (cd - clamp(cd, -rr, rr)) * uScale + 0.5;\n"
 	"    uv = (base + f) / uTexSize;\n"
 	"  }\n"
+	"  bool crt = uFx > 3.5 && uFx < 4.5;\n"
+	"  if (crt) {\n"
+	"    /* ブラウン管：画面のふちを少し丸く曲げる */\n"
+	"    vec2 full = uMaxUv + 0.5 / uTexSize;\n"
+	"    vec2 n = vUv / full * 2.0 - 1.0;\n"
+	"    n *= 1.0 + n.yx * n.yx * vec2(0.035, 0.045);\n"
+	"    if (abs(n.x) > 1.0 || abs(n.y) > 1.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }\n"
+	"    uv = (n * 0.5 + 0.5) * full;\n"
+	"  }\n"
 	"  uv = clamp(uv, 0.5 / uTexSize, uMaxUv);\n"
 	"  vec3 c = texture2D(uTex, uv).rgb;\n"
-	"  vec2 texel = vUv * uTexSize;\n"
-	"  if (uFx > 2.5) {\n"
+	"  vec2 texel = crt ? uv * uTexSize : vUv * uTexSize;\n"
+	"  if (uFx > 4.5) {\n"
+	"    /* xBR 風（5）・HQ2x 風（6）：まわり 8 画素を見て、斜めの線をなめらかにする */\n"
+	"    vec2 d = 1.0 / uTexSize;\n"
+	"    vec2 f = fract(texel);\n"
+	"    vec2 sg = sign(f - 0.5 + 0.0001);\n"
+	"    vec2 q = sg.x > 0.0 ? vec2(f.x, 0.0) : vec2(1.0 - f.x, 0.0);\n"
+	"    q.y = sg.y > 0.0 ? f.y : 1.0 - f.y;\n"
+	"    vec2 b = clamp((floor(texel) + 0.5) * d, 0.5 * d, uMaxUv);\n"
+	"    vec2 dx = vec2(sg.x * d.x, 0.0);\n"
+	"    vec2 dy = vec2(0.0, sg.y * d.y);\n"
+	"    vec3 E = texture2D(uTex, b).rgb;\n"
+	"    vec3 P1 = texture2D(uTex, b + dx).rgb;\n"
+	"    vec3 P2 = texture2D(uTex, b + dy).rgb;\n"
+	"    vec3 PC = texture2D(uTex, b + dx + dy).rgb;\n"
+	"    vec3 A1 = texture2D(uTex, b + dx - dy).rgb;\n"
+	"    vec3 A2 = texture2D(uTex, b - dx + dy).rgb;\n"
+	"    vec3 O1 = texture2D(uTex, b - dx).rgb;\n"
+	"    vec3 O2 = texture2D(uTex, b - dy).rgb;\n"
+	"    c = E;\n"
+	"    if (uFx < 5.5) {\n"
+	"      float wd1 = distance(E, A1) + distance(E, A2) + 4.0 * distance(P2, P1);\n"
+	"      float wd2 = distance(P2, O1) + distance(P1, O2) + 4.0 * distance(E, PC);\n"
+	"      if (wd1 < wd2 && distance(E, P1) > 0.02 && distance(E, P2) > 0.02) {\n"
+	"        vec3 px = distance(E, P1) <= distance(E, P2) ? P1 : P2;\n"
+	"        c = mix(E, px, smoothstep(1.25, 1.55, q.x + q.y));\n"
+	"      }\n"
+	"    } else {\n"
+	"      vec3 yuv = vec3(0.299, 0.587, 0.114);\n"
+	"      float s12 = step(abs(dot(P1 - P2, yuv)), 0.19) * step(distance(P1, P2), 0.12);\n"
+	"      float se1 = step(abs(dot(E - P1, yuv)), 0.19) * step(distance(E, P1), 0.12);\n"
+	"      float se2 = step(abs(dot(E - P2, yuv)), 0.19) * step(distance(E, P2), 0.12);\n"
+	"      if (s12 > 0.5 && se1 < 0.5 && se2 < 0.5) {\n"
+	"        c = mix(E, (P1 + P2) * 0.5, 0.75 * smoothstep(0.9, 1.6, q.x + q.y));\n"
+	"      } else {\n"
+	"        vec3 n1 = mix(E, P1, 0.25 * se1 * smoothstep(0.5, 1.0, q.x));\n"
+	"        c = mix(n1, P2, 0.25 * se2 * smoothstep(0.5, 1.0, q.y));\n"
+	"      }\n"
+	"    }\n"
+	"  }\n"
+	"  if (uFx > 2.5 && uFx < 3.5) {\n"
 	"    /* 輪郭なめらか（Scale2x / EPX 方式）：となりの画素と比べて角を丸める */\n"
 	"    vec2 d = 1.0 / uTexSize;\n"
 	"    vec2 f = fract(texel);\n"
@@ -645,6 +694,14 @@ static const char* FRAG_SRC =
 	"  } else if (uFx > 1.5 && uFx < 2.5) {\n"
 	"    /* 走査線：横の線を暗く */\n"
 	"    c *= 1.0 - 0.3 * smoothstep(0.5, 1.0, abs(fract(texel.y) - 0.5) * 2.0);\n"
+	"  } else if (crt) {\n"
+	"    /* ブラウン管：走査線（明るい所ほど太く）と、赤・緑・青の縦じま */\n"
+	"    float lum = dot(c, vec3(0.3, 0.6, 0.1));\n"
+	"    float dy2 = (fract(texel.y) - 0.5) * 2.0;\n"
+	"    c *= exp(-dy2 * dy2 * mix(2.6, 1.2, lum));\n"
+	"    float m = mod(floor(gl_FragCoord.x), 3.0);\n"
+	"    c *= m < 0.5 ? vec3(1.0, 0.78, 0.78) : (m < 1.5 ? vec3(0.78, 1.0, 0.78) : vec3(0.78, 0.78, 1.0));\n"
+	"    c = min(c * 1.45, vec3(1.0));\n"
 	"  }\n"
 	"  if (uColor > 1.5) {\n"
 	"    vec3 l = pow(c, vec3(2.2));\n"
@@ -1417,7 +1474,7 @@ static void* emuMain(void* arg) {
 				runOneFrame(false);
 			}
 		} else {
-			runFrameWithRunAhead(atomic_load(&audioOn));
+			runFrameWithRunAhead(atomic_load(&audioOn) && atomic_load(&slowPercent) >= 100); /* スロー中は音を止める */
 			if (!rbActive) probeStepFrame();
 			aheadUpdate();
 			drcUpdate();
@@ -1454,7 +1511,17 @@ static void* emuMain(void* arg) {
 			fpsFrames = 0;
 		}
 
-		if (ff <= 1 && !rw && (extraVideoSync() > 0 || swappyActive()) && eglSurfaceReady()) {
+		int slow = atomic_load(&slowPercent);
+		if (slow < 100 && ff <= 1 && !rw) {
+			/* スローモーション：時計で、ふだんより長い間隔で進める */
+			next += period * 100 / (slow < 10 ? 10 : slow);
+			now = nowNs();
+			if (next < now - period * 4) {
+				next = now;
+			} else if (next > now) {
+				sleepUntil(next);
+			}
+		} else if (ff <= 1 && !rw && (extraVideoSync() > 0 || swappyActive()) && eglSurfaceReady()) {
 			/* 画面同期モード：画面の切り替わり（eglSwapBuffers の待ち）で速さが決まる。音は DRC で合わせる */
 			if (extraFrameDelay() > 0) {
 				/* フレーム遅延：切り替わり直後に少し待ってからボタンを読む（入力から表示までが短くなる） */
@@ -2343,6 +2410,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	netRoom = 0;
 	netSpeculate = true;
 	netMultiSpeculate = false;
+	atomic_store(&slowPercent, 100);
 	int battlechipId = 0;
 	int battlechipFlavor = GBA_FLAVOR_BATTLECHIP_GATE;
 	for (int i = 0; i < keyCount; ++i) {
@@ -2629,6 +2697,17 @@ JNIEXPORT void JNICALL JNI_FN(setFastForward)(JNIEnv* env, jclass clazz, jint sp
 	if (!speed) {
 		ringClear();
 	}
+}
+
+/* スローモーション（percent：100 = 通常、50 = 半分、25 = 4 分の 1） */
+JNIEXPORT void JNICALL JNI_FN(setSlowMotion)(JNIEnv* env, jclass clazz, jint percent) {
+	(void) env;
+	(void) clazz;
+	if (percent <= 0 || percent > 100 || rbActive || netActive || linkActive) {
+		percent = 100; /* 通信中はスローにしない（相手とずれるため） */
+	}
+	atomic_store(&slowPercent, percent);
+	ringClear();
 }
 
 JNIEXPORT void JNICALL JNI_FN(setRewinding)(JNIEnv* env, jclass clazz, jboolean on) {

@@ -93,6 +93,8 @@ object NativeLib {
     @JvmStatic external fun getNetPlayerId(): Int
     /** 通信の詳しい様子 [往復(µs), 今のつなぎ方, 選んだつなぎ方, 先回り成功, 待った, 食い違い] */
     @JvmStatic external fun getNetDetail(): IntArray?
+    /** スローモーション（100 = 通常、50 = 半分、25 = 4 分の 1） */
+    @JvmStatic external fun setSlowMotion(percent: Int)
     /** ロールバック通信 [状態, フレーム, 往復(µs), 巻き戻し回数, やり直したフレーム, 最大, 待った, ずれ, 遅れ] */
     @JvmStatic external fun getRollbackStats(): IntArray?
 

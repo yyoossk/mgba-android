@@ -57,27 +57,54 @@ class GamepadView @JvmOverloads constructor(
     var opacity = 140
         set(value) { field = value; invalidate() }
 
+    /** 折りたたみ（テーブルトップ）：折り目の y。0 でなければ、その下にボタンを並べる */
+    var foldY = 0f
+        set(value) { if (field != value) { field = value; layoutButtons(); invalidate() } }
+
     /** ゲーム画面の位置（縦画面ではその下にボタンを並べる） */
     var screenRect = RectF()
         set(value) { field = value; layoutButtons(); invalidate() }
 
-    private class Button(val key: Int, val label: String, val round: Boolean) {
+    private class Button(val key: Int, val label: String, val round: Boolean, val id: String) {
         val rect = RectF()
     }
 
-    private val btnA = Button(NativeLib.KEY_A, "A", true)
-    private val btnB = Button(NativeLib.KEY_B, "B", true)
-    private val btnL = Button(NativeLib.KEY_L, "L", false)
-    private val btnR = Button(NativeLib.KEY_R, "R", false)
-    private val btnStart = Button(NativeLib.KEY_START, "START", false)
-    private val btnSelect = Button(NativeLib.KEY_SELECT, "SELECT", false)
-    private val btnFast = Button(KEY_FAST, "≫", false)
-    private val btnMenu = Button(KEY_MENU, "≡", false)
-    private val btnRewind = Button(KEY_REWIND, "◀◀", false)
-    private val btnTurboA = Button(KEY_TURBO_A, "連A", true)
-    private val btnTurboB = Button(KEY_TURBO_B, "連B", true)
-    private val btnSwap = Button(KEY_SWAP, "1P⇄2P", false)
-    private val btnHide = Button(KEY_HIDE, "", true)
+    private val btnA = Button(NativeLib.KEY_A, "A", true, "a")
+    private val btnB = Button(NativeLib.KEY_B, "B", true, "b")
+    private val btnL = Button(NativeLib.KEY_L, "L", false, "l")
+    private val btnR = Button(NativeLib.KEY_R, "R", false, "r")
+    private val btnStart = Button(NativeLib.KEY_START, "START", false, "start")
+    private val btnSelect = Button(NativeLib.KEY_SELECT, "SELECT", false, "select")
+    private val btnFast = Button(KEY_FAST, "≫", false, "fast")
+    private val btnMenu = Button(KEY_MENU, "≡", false, "menu")
+    private val btnRewind = Button(KEY_REWIND, "◀◀", false, "rewind")
+    private val btnTurboA = Button(KEY_TURBO_A, "連A", true, "turboA")
+    private val btnTurboB = Button(KEY_TURBO_B, "連B", true, "turboB")
+    private val btnSwap = Button(KEY_SWAP, "1P⇄2P", false, "swap")
+    private val btnHide = Button(KEY_HIDE, "", true, "hide")
+
+    // ---- 配置の変更・見た目・十字キーの方式 ----
+    /** 動かした位置と大きさ（"p:a" のように 縦 p／横 l ＋部品の名前 → [中心 x の割合, 中心 y の割合, 大きさ]） */
+    var layoutOverrides: MutableMap<String, FloatArray> = HashMap()
+        set(value) { field = value; layoutButtons(); invalidate() }
+    /** 配置を変えたとき（保存する） */
+    var onLayoutChanged: ((Map<String, FloatArray>) -> Unit)? = null
+    /** 配置を変える画面：ドラッグで動かす・2 本指で大きさを変える */
+    var editMode = false
+        set(value) { field = value; releaseAll(); editId = null; invalidate() }
+    /** ボタン全体の大きさ（1.0 = ふつう） */
+    var padScale = 1f
+        set(value) { field = value; layoutButtons(); invalidate() }
+    /** 見た目：0 = シンプル（白）、1 = GBA 風、2 = GB 風、3 = 黒、4 = ふちだけ */
+    var skin = 0
+        set(value) { field = value; invalidate() }
+    /** 十字キー：0 = ふつう、1 = 斜めを入れやすく、2 = 指を置いた所が中心（スライド） */
+    var dpadMode = 0
+        set(value) { field = value; layoutButtons(); invalidate() }
+    private var editId: String? = null
+    private var editStartDist = 0f
+    private var editStartScale = 1f
+    private var floatPointer = -1
     private val dpad = RectF()
 
     private val buttons: List<Button> get() {
@@ -108,12 +135,12 @@ class GamepadView @JvmOverloads constructor(
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0 || h <= 0) return
-        val portrait = h > w
-        val unit = min(w, h) / (if (portrait) 9f else 7f)
+        val portrait = h > w || foldY > 0f
+        val unit = if (foldY > 0f) min(w / 9f, (h - foldY) / 5f) else min(w, h) / (if (portrait) 9f else 7f)
 
         if (portrait) {
             // 画面の下の空き場所に並べる
-            val top = if (screenRect.height() > 0) screenRect.bottom else h * 0.45f
+            val top = if (foldY > 0f) foldY else if (screenRect.height() > 0) screenRect.bottom else h * 0.45f
             val area = h - top
             val midY = top + area * 0.52f
             place(dpad, unit * 2.1f, midY, unit * 1.5f)
@@ -151,6 +178,98 @@ class GamepadView @JvmOverloads constructor(
             placeRect(btnSwap, unit * 1.1f, unit * 2.25f, unit * 1.6f, unit * 0.55f)
             place(btnHide, unit * 2.35f, unit * 1.5f, unit * 0.3f)
         }
+        applyOverrides(portrait, w, h)
+    }
+
+    private fun orientKey() = if (height > width) "p" else "l"
+
+    /** 動かした位置・大きさを当てはめる */
+    private fun applyOverrides(portrait: Boolean, w: Float, h: Float) {
+        val o = if (portrait) "p" else "l"
+        fun apply(id: String, r: RectF) {
+            val ov = layoutOverrides["$o:$id"]
+            val cx = ov?.get(0)?.times(w) ?: r.centerX()
+            val cy = ov?.get(1)?.times(h) ?: r.centerY()
+            val sc = (ov?.get(2) ?: 1f) * (if (id == "hide" || id == "menu") 1f else padScale)
+            val hw = r.width() / 2 * sc
+            val hh = r.height() / 2 * sc
+            r.set(cx - hw, cy - hh, cx + hw, cy + hh)
+        }
+        apply("dpad", dpad)
+        for (b in allButtons) apply(b.id, b.rect)
+    }
+
+    private val allButtons get() = listOf(btnA, btnB, btnL, btnR, btnStart, btnSelect, btnFast, btnMenu, btnRewind, btnTurboA, btnTurboB, btnSwap, btnHide)
+
+    /** 配置を元に戻す（今の向きだけ） */
+    fun resetLayout() {
+        val o = orientKey() + ":"
+        layoutOverrides.keys.removeAll { it.startsWith(o) }
+        layoutButtons()
+        invalidate()
+        onLayoutChanged?.invoke(layoutOverrides)
+    }
+
+    /** 配置を変える画面：指の下の部品を探す */
+    private fun controlAt(x: Float, y: Float): String? {
+        for (b in buttons.reversed()) {
+            if (b.rect.contains(x, y)) return b.id
+        }
+        if (hypot(x - dpad.centerX(), y - dpad.centerY()) <= dpad.width() / 2) return "dpad"
+        return null
+    }
+
+    private fun rectOf(id: String): RectF = if (id == "dpad") dpad else allButtons.first { it.id == id }.rect
+
+    private fun handleEdit(event: MotionEvent) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                editId = controlAt(event.x, event.y)
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                val id = editId ?: return
+                if (event.pointerCount >= 2) {
+                    editStartDist = hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1))
+                    editStartScale = layoutOverrides["${orientKey()}:$id"]?.get(2) ?: 1f
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val id = editId ?: return
+                val key = "${orientKey()}:$id"
+                val r = rectOf(id)
+                val cur = layoutOverrides[key] ?: floatArrayOf(r.centerX() / w, r.centerY() / h, 1f)
+                if (event.pointerCount >= 2 && editStartDist > 0f) {
+                    val d = hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1))
+                    cur[2] = (editStartScale * d / editStartDist).coerceIn(0.5f, 2.5f)
+                } else {
+                    cur[0] = (event.x / w).coerceIn(0.02f, 0.98f)
+                    cur[1] = (event.y / h).coerceIn(0.02f, 0.98f)
+                }
+                layoutOverrides[key] = cur
+                layoutButtons()
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (editId != null) onLayoutChanged?.invoke(layoutOverrides)
+                editId = null
+                editStartDist = 0f
+            }
+        }
+        invalidate()
+    }
+
+    // ---- 見た目（スキン） ----
+    private fun skinFill(b: Button?, on: Boolean): Int {
+        val a = if (on) min(255, opacity) else opacity / 2
+        val face = b === btnA || b === btnB || b === btnTurboA || b === btnTurboB
+        return when (skin) {
+            1 -> if (face) Color.argb(a, 120, 100, 200) else Color.argb(a, 170, 170, 185)   // GBA 風：紫の A・B と灰色
+            2 -> if (face) Color.argb(a, 160, 30, 90) else Color.argb(a, 60, 60, 70)        // GB 風：えんじ色の A・B と黒っぽい十字キー
+            3 -> Color.argb(a, 20, 20, 20)                                                   // 黒
+            4 -> Color.argb(if (on) a / 2 else 0, 255, 255, 255)                             // ふちだけ
+            else -> Color.argb(a, 255, 255, 255)
+        }
     }
 
     private fun place(target: Any, cx: Float, cy: Float, r: Float) {
@@ -163,9 +282,9 @@ class GamepadView @JvmOverloads constructor(
     }
 
     override fun onDraw(canvas: Canvas) {
-        val base = Color.argb(opacity / 2, 255, 255, 255)
-        val pressed = Color.argb(min(255, opacity), 255, 255, 255)
-        stroke.color = Color.argb(opacity, 255, 255, 255)
+        val base = skinFill(null, false)
+        val pressed = skinFill(null, true)
+        stroke.color = if (skin == 3) Color.argb(opacity, 200, 200, 200) else Color.argb(opacity, 255, 255, 255)
         stroke.strokeWidth = resources.displayMetrics.density * 1.5f
         // 文字はボタンが薄くても読めるよう、いつも濃く・影つきで描く
         text.color = Color.argb(max(225, min(255, opacity + 90)), 255, 255, 255)
@@ -202,7 +321,7 @@ class GamepadView @JvmOverloads constructor(
                 continue
             }
             val on = (currentKeys and b.key) != 0
-            fill.color = if (on) pressed else base
+            fill.color = skinFill(b, on)
             if (b.round) {
                 canvas.drawOval(b.rect, fill)
                 canvas.drawOval(b.rect, stroke)
@@ -217,6 +336,16 @@ class GamepadView @JvmOverloads constructor(
             val tw = text.measureText(b.label)
             if (tw > maxW) text.textSize *= maxW / tw
             canvas.drawText(b.label, b.rect.centerX(), b.rect.centerY() - (text.descent() + text.ascent()) / 2, text)
+        }
+        if (editMode) {
+            // 配置を変える画面：選んでいる部品を黄色で囲み、使い方を出す
+            editId?.let { id ->
+                val r = rectOf(id)
+                val hl = Paint(stroke).apply { color = Color.YELLOW; strokeWidth = resources.displayMetrics.density * 3f }
+                canvas.drawRect(r, hl)
+            }
+            text.textSize = resources.displayMetrics.density * 15f
+            canvas.drawText(context.getString(R.string.pad_edit_hint), width / 2f, height * 0.08f, text)
         }
     }
 
@@ -264,6 +393,10 @@ class GamepadView @JvmOverloads constructor(
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (editMode) {
+            handleEdit(event)
+            return true
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 if (event.actionMasked == MotionEvent.ACTION_DOWN && android.os.Build.VERSION.SDK_INT >= 30) {
@@ -287,18 +420,33 @@ class GamepadView @JvmOverloads constructor(
                     onSwap?.invoke()
                     return true
                 }
+                // スライド式の十字キー：左側のボタンのない所に触れたら、そこを十字キーの中心にする
+                if (dpadMode == 2 && floatPointer < 0 && event.getX(i) < width * 0.45f &&
+                    (k == 0 || k and (NativeLib.KEY_UP or NativeLib.KEY_DOWN or NativeLib.KEY_LEFT or NativeLib.KEY_RIGHT) == k)) {
+                    val r = dpad.width() / 2
+                    dpad.set(event.getX(i) - r, event.getY(i) - r, event.getX(i) + r, event.getY(i) + r)
+                    floatPointer = event.getPointerId(i)
+                    pointerKeys[floatPointer] = 0
+                    update()
+                    return true
+                }
                 pointerKeys[event.getPointerId(i)] = k
             }
             MotionEvent.ACTION_MOVE -> {
                 for (i in 0 until event.pointerCount) {
                     val id = event.getPointerId(i)
                     if (pointerKeys.containsKey(id)) {
-                        pointerKeys[id] = keysAt(event.getX(i), event.getY(i)) and (KEY_MENU or KEY_SWAP or KEY_HIDE).inv()
+                        pointerKeys[id] = if (id == floatPointer) keysAt(event.getX(i), event.getY(i), floating = true)
+                            else keysAt(event.getX(i), event.getY(i)) and (KEY_MENU or KEY_SWAP or KEY_HIDE).inv()
                     }
                 }
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> pointerKeys.remove(event.getPointerId(event.actionIndex))
-            MotionEvent.ACTION_CANCEL -> pointerKeys.clear()
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                val id = event.getPointerId(event.actionIndex)
+                pointerKeys.remove(id)
+                if (id == floatPointer) { floatPointer = -1; layoutButtons() }
+            }
+            MotionEvent.ACTION_CANCEL -> { pointerKeys.clear(); if (floatPointer >= 0) { floatPointer = -1; layoutButtons() } }
         }
         update()
         return true
@@ -325,9 +473,9 @@ class GamepadView @JvmOverloads constructor(
         }
     }
 
-    private fun keysAt(x: Float, y: Float): Int {
+    private fun keysAt(x: Float, y: Float, floating: Boolean = false): Int {
         // 隠す・出すアイコン（隠しているときはこれだけ）
-        run {
+        if (!floating) run {
             val b = btnHide.rect
             val pad = b.height() * 0.25f
             if (x >= b.left - pad && x <= b.right + pad && y >= b.top - pad && y <= b.bottom + pad) return KEY_HIDE
@@ -338,13 +486,16 @@ class GamepadView @JvmOverloads constructor(
         val cy = dpad.centerY()
         val dist = hypot(x - cx, y - cy)
         val r = dpad.width() / 2
-        if (dist <= r * 1.25f && dist > r * 0.15f) {
+        if (floating && dist <= r * 0.2f) return 0
+        if ((floating || dist <= r * 1.25f) && dist > r * 0.15f) {
             val deg = Math.toDegrees(atan2((cy - y).toDouble(), (x - cx).toDouble())).let { if (it < 0) it + 360 else it }
+            // 斜めを入れやすくするときは、上下左右の受け持ちを広げて斜めの範囲を 45° → 60° にする
+            val half = if (dpadMode == 1) 75.0 else 67.5
             var k = 0
-            if (deg < 67.5 || deg >= 292.5) k = k or NativeLib.KEY_RIGHT
-            if (deg in 22.5..157.5) k = k or NativeLib.KEY_UP
-            if (deg in 112.5..247.5) k = k or NativeLib.KEY_LEFT
-            if (deg in 202.5..337.5) k = k or NativeLib.KEY_DOWN
+            if (deg < half || deg >= 360 - half) k = k or NativeLib.KEY_RIGHT
+            if (deg in (90 - half)..(90 + half)) k = k or NativeLib.KEY_UP
+            if (deg in (180 - half)..(180 + half)) k = k or NativeLib.KEY_LEFT
+            if (deg in (270 - half)..(270 + half)) k = k or NativeLib.KEY_DOWN
             return k
         }
         // A と B の間を押したら両方
@@ -366,5 +517,23 @@ class GamepadView @JvmOverloads constructor(
         const val KEY_REWIND = 1 shl 20
         const val KEY_SWAP = 1 shl 21
         const val KEY_HIDE = 1 shl 22
+    }
+}
+
+/** 画面のボタンの配置（動かした位置・大きさ）を保存する */
+object PadLayout {
+    fun load(prefs: android.content.SharedPreferences): MutableMap<String, FloatArray> {
+        val m = HashMap<String, FloatArray>()
+        for (item in (prefs.getString("padLayout", "") ?: "").split(';')) {
+            val kv = item.split('=')
+            if (kv.size != 2) continue
+            val v = kv[1].split(',').mapNotNull { it.toFloatOrNull() }
+            if (v.size == 3) m[kv[0]] = v.toFloatArray()
+        }
+        return m
+    }
+
+    fun save(prefs: android.content.SharedPreferences, m: Map<String, FloatArray>) {
+        prefs.edit().putString("padLayout", m.entries.joinToString(";") { (k, v) -> "$k=${v[0]},${v[1]},${v[2]}" }).apply()
     }
 }

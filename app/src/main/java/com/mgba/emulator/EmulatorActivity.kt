@@ -19,6 +19,7 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.text.InputType
 import android.view.Gravity
+import android.view.ViewGroup
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -85,6 +86,19 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
     private var turboRate = 4
     private var rewindHeld = false
     private var keyTable: Map<Int, KeyMap.Action> = emptyMap()
+    /** コントローラーごとの割り当て（専用のものがあれば自動で使う）。端末の ID → 表 */
+    private val deviceTables = HashMap<Int, Map<Int, KeyMap.Action>>()
+
+    private fun tableFor(event: KeyEvent): Map<Int, KeyMap.Action> {
+        if (event.deviceId <= 0) return keyTable
+        return deviceTables.getOrPut(event.deviceId) {
+            val profile = KeyMap.profileOf(event.device)
+            if (KeyMap.hasProfile(global, profile)) {
+                Toast.makeText(this, getString(R.string.keymap_profile_used, KeyMap.profileName(global, profile!!)), Toast.LENGTH_SHORT).show()
+                KeyMap.table(global, profile)
+            } else keyTable
+        }
+    }
     private var deadzone = 0.35f
     private var videoW = 240
     private var videoH = 160
@@ -257,6 +271,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         root.addView(scriptOverlay, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
         setContentView(root)
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> relayout() }
+        foldWatcher = FoldWatcher(this) { y -> if (y != foldY) { foldY = y; relayout() } }.also { it.start() }
         if (Build.VERSION.SDK_INT >= 30) {
             // ゲームパッドの入力をまとめずにすぐ受け取る
             root.requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_JOYSTICK or InputDevice.SOURCE_CLASS_BUTTON)
@@ -271,6 +286,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             pushKeys()
         }
         pad.onMenu = { showMenu() }
+        pad.onLayoutChanged = { PadLayout.save(global, it) }
         pad.onHideToggle = {
             // 手で隠す・出す（コントローラーをつないだり外したりするまで、この選び方を使う）
             padManual = !pad.collapsed
@@ -335,6 +351,10 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         }
 
         if (netMode < 0 && !linked) offerRecommendations(romToLoad)
+        // 外部ディスプレイにゲームの画面だけを映す（1 台で 2 本つないでいるときは使わない）
+        if (linkRoms.isEmpty() && config.bool("externalDisplay", true)) {
+            externalScreen = ExternalScreen(this, { videoW.toFloat() / videoH.coerceAtLeast(1) }) { s -> onExternalSurface(s) }.also { it.start() }
+        }
 
         // 前回の続きから（通信ケーブルのときは相手とずれるので使わない）
         val auto = store.stateFile(romName, 0)
@@ -370,12 +390,17 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         pad.hapticHook = if (config.bool("hapticPrimitive", true)) ::clickHaptic else null
         updatePadCollapsed()
         pad.opacity = config.int("padOpacity", 140)
+        pad.skin = config.int("padSkin", 0)
+        pad.dpadMode = config.int("dpadMode", 0)
+        pad.padScale = config.int("padSize", 100) / 100f
+        pad.layoutOverrides = PadLayout.load(global)
         pad.showTurbo = config.bool("turboButtons", false)
         pad.showRewind = NativeLib.isRewindEnabled()
         pad.haptics = config.bool("vibrate", true)
         turboRate = config.int("turboRate", 4).coerceAtLeast(2)
         deadzone = config.str("deadzone", "0.35").toFloatOrNull() ?: 0.35f
         keyTable = KeyMap.table(global)
+        deviceTables.clear()
         val multi = config.bool("sgbMultiPad", false)
         if (sgbMultiPad && !multi) multiPad.reset()
         sgbMultiPad = multi
@@ -428,6 +453,8 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
 
     override fun onPause() {
         super.onPause()
+        // 小さい画面（ピクチャー・イン・ピクチャー）では止めずに動かし続ける
+        if (isInPictureInPictureMode) return
         handler.removeCallbacks(ticker)
         pad.releaseAll()
         stopSensors()
@@ -439,9 +466,17 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        // 小さい画面を閉じたとき（onPause を飛ばしているので、ここで止める）
+        if (loaded && !isChangingConfigurations) NativeLib.setPaused(true)
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         getSystemService(android.hardware.input.InputManager::class.java)?.unregisterInputDeviceListener(padDeviceListener)
+        externalScreen?.stop()
+        foldWatcher?.stop()
         if (isFinishing) stopRecording()
         if (loaded && isFinishing) {
             if (!linked && config.bool("autoState", true)) {
@@ -475,9 +510,60 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
 
     // ---------- 画面 ----------
 
-    override fun surfaceCreated(holder: SurfaceHolder) = NativeLib.setSurface(holder.surface)
-    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = NativeLib.setSurface(holder.surface)
-    override fun surfaceDestroyed(holder: SurfaceHolder) = NativeLib.setSurface(null)
+    override fun surfaceCreated(holder: SurfaceHolder) { if (externalSurface == null) NativeLib.setSurface(holder.surface) }
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) { if (externalSurface == null) NativeLib.setSurface(holder.surface) }
+    override fun surfaceDestroyed(holder: SurfaceHolder) { if (externalSurface == null) NativeLib.setSurface(null) }
+
+    // ---- 外部ディスプレイ・折りたたみ・小さい画面 ----
+    private var externalScreen: ExternalScreen? = null
+    private var externalSurface: android.view.Surface? = null
+    private var foldWatcher: FoldWatcher? = null
+    private var foldY = 0
+
+    /** 外部ディスプレイの画面ができた・なくなった */
+    private fun onExternalSurface(s: android.view.Surface?) {
+        val was = externalSurface
+        externalSurface = s
+        if (s != null) {
+            NativeLib.setSurface(s)
+            if (was == null) Toast.makeText(this, R.string.external_display_on, Toast.LENGTH_SHORT).show()
+        } else {
+            val main = surface.holder.surface
+            NativeLib.setSurface(if (main != null && main.isValid) main else null)
+        }
+        relayout()
+    }
+
+    private fun enterPip() {
+        val w = videoW.coerceAtLeast(1)
+        val h = videoH.coerceAtLeast(1)
+        val params = android.app.PictureInPictureParams.Builder()
+            .setAspectRatio(android.util.Rational(w, h))
+            .build()
+        runCatching { enterPictureInPictureMode(params) }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        // ホームに戻ったら自動で小さい画面に（設定でオンのとき）
+        if (loaded && !menuOpen && config.bool("pipAuto", false) &&
+            packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) enterPip()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        if (isInPictureInPictureMode) {
+            pad.releaseAll()
+            pad.visibility = View.GONE
+            stats.visibility = View.GONE
+            playerLabel.visibility = View.GONE
+        } else {
+            updatePadCollapsed()
+            stats.visibility = if (config.bool("showStats", false)) View.VISIBLE else View.GONE
+            hideSystemBars()
+        }
+        relayout()
+    }
 
     /** 定期的な処理：画面サイズの変化・連射・振動・統計 */
     private var tick = 0
@@ -540,15 +626,26 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             relayoutLinked(aw, ah)
             return
         }
-        val portrait = ah > aw
+        if (externalSurface != null && !isInPictureInPictureMode) {
+            // 外部ディスプレイに映しているときは、スマホの画面はボタンだけ
+            pad.foldY = 0f
+            pad.screenRect = RectF()
+            return
+        }
+        val folded = foldY > 0 && !isInPictureInPictureMode
+        val portrait = ah > aw || folded
         val integer = config.bool("integerScale", false)
+        val areaH = if (folded) foldY else ah
         var scale = if (portrait) aw.toFloat() / videoW else min(aw.toFloat() / videoW, ah.toFloat() / videoH)
-        if (portrait) scale = min(scale, ah * 0.55f / videoH)
+        if (folded) scale = min(scale, areaH.toFloat() / videoH)
+        else if (portrait && !isInPictureInPictureMode) scale = min(scale, ah * 0.55f / videoH)
+        else if (isInPictureInPictureMode) scale = min(aw.toFloat() / videoW, ah.toFloat() / videoH)
         if (integer && scale >= 1f) scale = kotlin.math.floor(scale)
         val sw = (videoW * scale).toInt()
         val sh = (videoH * scale).toInt()
         val left = (aw - sw) / 2
-        val top = if (portrait) 0 else (ah - sh) / 2
+        val top = if (folded) (areaH - sh) / 2 else if (portrait && !isInPictureInPictureMode) 0 else (ah - sh) / 2
+        pad.foldY = if (folded) foldY.toFloat() else 0f
         val lp = surface.layoutParams as FrameLayout.LayoutParams
         if (lp.width != sw || lp.height != sh || lp.leftMargin != left || lp.topMargin != top) {
             lp.width = sw
@@ -865,6 +962,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
     private fun hasExternalController() = InputDevice.getDeviceIds().any { isController(InputDevice.getDevice(it)) }
 
     private fun controllerChanged() {
+        deviceTables.clear()
         val now = hasExternalController()
         if (now == controllerAttached) return
         controllerAttached = now
@@ -891,7 +989,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
                 Toast.makeText(this, R.string.pad_auto_hidden, Toast.LENGTH_SHORT).show()
             }
         }
-        val action = keyTable[event.keyCode] ?: return super.dispatchKeyEvent(event)
+        val action = tableFor(event)[event.keyCode] ?: return super.dispatchKeyEvent(event)
         val down = event.action == KeyEvent.ACTION_DOWN
         // ゲームパッドごとに 1P〜4P（スーパーゲームボーイ）
         val localLink = linked && netMode < 0 && linkCount > 1
@@ -911,6 +1009,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             KeyMap.Action.REWIND -> setRewind(down)
             KeyMap.Action.QUICK_SAVE -> if (first) quickState(save = true)
             KeyMap.Action.QUICK_LOAD -> if (first) quickState(save = false)
+            KeyMap.Action.SLOW -> if (first && !linked) toggleSlowMotion()
             KeyMap.Action.TURBO_A, KeyMap.Action.TURBO_B -> {
                 val bit = if (action == KeyMap.Action.TURBO_A) NativeLib.KEY_A else NativeLib.KEY_B
                 hwTurbo = if (down) hwTurbo or bit else hwTurbo and bit.inv()
@@ -958,6 +1057,67 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             return true
         }
         return super.dispatchGenericMotionEvent(event)
+    }
+
+    // ---- スローモーション ----
+    private var slowPercent = 100
+
+    private fun setSlow(percent: Int) {
+        slowPercent = percent
+        NativeLib.setSlowMotion(percent)
+        Toast.makeText(this, if (percent >= 100) getString(R.string.slow_off) else getString(R.string.slow_on, percent), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun toggleSlowMotion() = setSlow(if (slowPercent < 100) 100 else config.int("slowSpeed", 50))
+
+    private fun chooseSlowMotion() {
+        val values = intArrayOf(100, 75, 50, 25)
+        showDialog(AlertDialog.Builder(this)
+            .setTitle(R.string.menu_slow)
+            .setItems(values.map { if (it == 100) getString(R.string.slow_off) else "$it%" }.toTypedArray()) { _, which -> setSlow(values[which]) })
+    }
+
+    // ---- ボタンの配置を変える ----
+    private var padEditBar: View? = null
+
+    private fun startPadEdit() {
+        if (pad.collapsed) { padManual = false; updatePadCollapsed() }
+        pad.editMode = true
+        handler.post { NativeLib.setPaused(true) } // 配置を変えている間は止めておく
+        val d = resources.displayMetrics.density
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(0xCC202020.toInt())
+            val p = (8 * d).toInt()
+            setPadding(p, p / 2, p, p / 2)
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        bar.addView(TextView(this).apply { setText(R.string.pad_edit_size); setTextColor(Color.WHITE) })
+        bar.addView(android.widget.SeekBar(this).apply {
+            max = 100 // 50%〜150%
+            progress = (config.int("padSize", 100) - 50).coerceIn(0, 100)
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: android.widget.SeekBar, p: Int, fromUser: Boolean) {
+                    pad.padScale = (p + 50) / 100f
+                    global.edit().putString("padSize", (p + 50).toString()).apply()
+                }
+                override fun onStartTrackingTouch(sb: android.widget.SeekBar) {}
+                override fun onStopTrackingTouch(sb: android.widget.SeekBar) {}
+            })
+        }, LinearLayout.LayoutParams((160 * d).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT))
+        bar.addView(android.widget.Button(this).apply { setText(R.string.pad_edit_reset); setOnClickListener { pad.resetLayout() } })
+        bar.addView(android.widget.Button(this).apply { setText(R.string.pad_edit_done); setOnClickListener { finishPadEdit() } })
+        (pad.parent as ViewGroup).addView(bar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        padEditBar = bar
+    }
+
+    private fun finishPadEdit() {
+        pad.editMode = false
+        padEditBar?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        padEditBar = null
+        PadLayout.save(global, pad.layoutOverrides)
+        config = GameConfig(this, store, romName)
+        if (!menuOpen) NativeLib.setPaused(false)
     }
 
     private fun toggleFastForward() {
@@ -1272,6 +1432,11 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         items += getString(R.string.menu_save_state) to { showStateSlots(save = true) }
         items += getString(R.string.menu_load_state) to { showStateSlots(save = false) }
         items += getString(if (fastForward) R.string.menu_ff_stop else R.string.menu_ff_start) to { toggleFastForward() }
+        if (!linked) items += getString(R.string.menu_slow) to { chooseSlowMotion() }
+        if (Build.VERSION.SDK_INT >= 26 && packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            items += getString(R.string.menu_pip) to { enterPip() }
+        }
+        items += getString(R.string.menu_pad_edit) to { startPadEdit() }
         items += getString(R.string.menu_cheats) to { CheatsActivity.open(this, romName, inGame = true) }
         if (hardware and NativeLib.HW_EREADER != 0) items += getString(R.string.menu_ereader) to { pickEReader.launch(arrayOf("*/*")) }
         if ((config.game.getString("battlechip", "0")?.toIntOrNull() ?: 0) > 0) items += getString(R.string.menu_battlechip) to { showBattlechip() }

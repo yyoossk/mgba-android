@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android の自動バックアップ（Google ドライブ）に入れるもの：電池セーブ・チート・パッチ・設定。
+     ROM・BIOS・ステート・画面写真は入れない（大きい・権利のため） -->
+<full-backup-content>
+    <include domain="file" path="saves/" />
+    <include domain="file" path="cheats/" />
+    <include domain="file" path="patches/" />
+    <include domain="file" path="scripts/" />
+    <include domain="file" path="overrides.ini" />
+    <include domain="sharedpref" path="." />
+</full-backup-content>

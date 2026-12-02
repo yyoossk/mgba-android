@@ -25,8 +25,15 @@
 
     <PreferenceCategory app:title="操作">
         <SwitchPreferenceCompat app:key="showPad" app:title="タッチパッドを表示する" app:summary="オフにしても、目のアイコンでいつでも出せます" app:defaultValue="true" />
+        <ListPreference app:key="listImage" app:title="ROM 一覧の画像" app:entries="@array/listimage_entries" app:entryValues="@array/listimage_values" app:defaultValue="box" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="externalDisplay" app:title="外部ディスプレイにゲームだけを映す" app:summary="HDMI・USB-C でテレビなどにつないだとき、テレビにゲームの画面、スマホにボタンを出します" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="pipAuto" app:title="ホームに戻ったら小さい画面にする" app:summary="ピクチャー・イン・ピクチャー。メニューの「小さい画面にする」でも切り替えられます" app:defaultValue="false" />
         <SwitchPreferenceCompat app:key="autoHidePad" app:title="コントローラーをつないだらボタンを隠す" app:summary="スマホに付けるコントローラー（Backbone・Kishi など）や Bluetooth のゲームパッドを見つけたら、画面のボタンを自動で隠します。外すとまた出します" app:defaultValue="true" />
         <ListPreference app:key="padOpacity" app:title="タッチパッドの濃さ" app:entries="@array/opacity_entries" app:entryValues="@array/opacity_values" app:defaultValue="140" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="padSkin" app:title="ボタンの見た目" app:entries="@array/skin_entries" app:entryValues="@array/skin_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="dpadMode" app:title="十字キーの方式" app:entries="@array/dpad_entries" app:entryValues="@array/dpad_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="padSize" app:title="ボタンの大きさ" app:entries="@array/padsize_entries" app:entryValues="@array/padsize_values" app:defaultValue="100" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="slowSpeed" app:title="スローモーションの速さ（ボタン・キーで切り替えたとき）" app:entries="@array/slow_entries" app:entryValues="@array/slow_values" app:defaultValue="50" app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat app:key="turboButtons" app:title="連射ボタンを表示する" app:defaultValue="false" />
         <ListPreference app:key="turboRate" app:title="連射の速さ" app:entries="@array/turbo_entries" app:entryValues="@array/turbo_values" app:defaultValue="4" app:useSimpleSummaryProvider="true" />
         <Preference app:key="keymap" app:title="ゲームパッド・キーボードのボタン割り当て" />
