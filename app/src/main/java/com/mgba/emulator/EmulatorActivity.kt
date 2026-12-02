@@ -75,6 +75,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
     private val global by lazy { GameConfig.globalPrefs(this) }
 
     private var loaded = false
+    private var pressLayer: PadPressLayer? = null
     private var patchNames: List<String> = emptyList() // 当てたパッチ（ステートに版を書き添える）
     private var menuOpen = false
     private var fastForward = false
@@ -256,6 +257,13 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         }
         surface2 = linkSurfaces.firstOrNull()
         root.addView(pad, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        // 押した光り方をすぐ出す層（フロントバッファ。Android 10 以降）
+        if (Build.VERSION.SDK_INT >= 29 && config.bool("padFrontBuffer", true)) {
+            val layer = PadPressLayer(this)
+            root.addView(layer, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            pressLayer = layer
+            pad.onPressVisual = { layer.show(it) }
+        }
         root.addView(stats, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply {
             val m = (8 * resources.displayMetrics.density).toInt()
             setMargins(m, m, m, m)
@@ -347,6 +355,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             return
         }
         store.markPlayed(romName)
+        startRendererProbe()
         hardware = NativeLib.getHardware()
         pad.isGba = NativeLib.getPlatform() == 0
         linked = NativeLib.isLinked()
@@ -512,6 +521,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
 
     override fun onDestroy() {
         super.onDestroy()
+        pressLayer?.release()
         getSystemService(android.hardware.input.InputManager::class.java)?.unregisterInputDeviceListener(padDeviceListener)
         externalScreen?.stop()
         foldWatcher?.stop()
@@ -684,6 +694,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
                 if (tick % 30 == 15 && config.game.getBoolean("printer", false)) checkPrinter()
                 if (tick % 300 == 100) checkThermal()
                 if (tick % 300 == 150) checkThermalForecast()
+                if (tick % 120 == 60) checkCpuHeadroom()
                 if (tick % 1800 == 200) checkBattery()
                 if (tick % 10 == 5 && cameraPicture != null) feedCameraPicture()
                 if (tick % 15 == 7 && scriptOverlay.visibility == View.VISIBLE) {
@@ -1661,6 +1672,60 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         audioRouteCb = null
     }
 
+    // ---- 画面に出す方式を自動で選ぶ ----
+    // 最初の 1 回だけ、Vulkan と OpenGL で「出してから画面に出るまで」を測り、短いほうを覚える
+    private var rendererProbeStep = 0
+    private var rendererProbeTries = 0
+    private var rendererProbeVk = -1
+
+    private fun startRendererProbe() {
+        if (config.str("renderer", "auto") != "auto" || config.global.contains("rendererPicked") || linkRoms.isNotEmpty()) return
+        rendererProbeStep = 1
+        handler.postDelayed({ rendererProbeTick() }, 6000)
+    }
+
+    private fun rendererProbeTick() {
+        if (isFinishing || !loaded || rendererProbeStep == 0) return
+        val r = NativeLib.getPresentLatency() ?: return
+        if (r[1] < 60) {
+            // まだ測れていない（止めている・メニューを開いている）：少し待って、もう一度
+            if (++rendererProbeTries < 20) handler.postDelayed({ rendererProbeTick() }, 3000)
+            else rendererPick(if (rendererProbeStep == 2) "vulkan" else null)
+            return
+        }
+        rendererProbeTries = 0
+        if (rendererProbeStep == 1) {
+            if (r[2] != 1) { rendererPick("gl"); return } // Vulkan が使えない端末
+            rendererProbeVk = r[0]
+            NativeLib.setRendererVulkan(false)
+            reattachSurface()
+            rendererProbeStep = 2
+            handler.postDelayed({ rendererProbeTick() }, 6000)
+        } else {
+            val gl = if (r[2] == 0) r[0] else -1
+            // OpenGL が 0.5ms 以上はっきり速いときだけ OpenGL（それ以外は Vulkan）
+            rendererPick(if (gl in 1 until rendererProbeVk - 500) "gl" else "vulkan", rendererProbeVk, gl)
+        }
+    }
+
+    private fun rendererPick(pick: String?, vkUs: Int = -1, glUs: Int = -1) {
+        rendererProbeStep = 0
+        if (pick == null) return // 測れなかった：次に遊ぶときにもう一度
+        config.global.edit().putString("rendererPicked", pick).apply()
+        val vk = pick == "vulkan"
+        NativeLib.setRendererVulkan(vk)
+        reattachSurface()
+        if (vkUs > 0 && glUs > 0) Toast.makeText(this, getString(R.string.renderer_picked, if (vk) "Vulkan" else "OpenGL", vkUs / 1000f, glUs / 1000f), Toast.LENGTH_LONG).show()
+    }
+
+    /** 画面を付け直す（描き方を切り替えたとき） */
+    private fun reattachSurface() {
+        val s = externalSurface ?: surface.holder.surface
+        if (s == null || !s.isValid) return
+        NativeLib.setSurface(null)
+        NativeLib.setSurface(s)
+    }
+
     // ---- 温度・電池 ----
     private var thermalLevel = 0 // 0 = ふつう、1 = 重い設定を少し下げた、2 = もっと下げた
     private var batterySaving = false
@@ -1679,6 +1744,42 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         }
         if (level == thermalLevel) return
         thermalLevel = level
+        applyLightLevel(maxOf(thermalLevel, cpuLevel))
+        if (level > 0) Toast.makeText(this, R.string.thermal_predict_on, Toast.LENGTH_SHORT).show()
+    }
+
+    private var cpuLevel = 0
+    private var cpuLowCount = 0
+
+    /** CPU の余裕が少なくなりそうなら、遅くなる前に重い設定を下げる（Android 16 以降。設定「CPU の余裕を見て軽くする」） */
+    private fun checkCpuHeadroom() {
+        if (Build.VERSION.SDK_INT < 36 || !config.bool("cpuHeadroom", true)) return
+        val h = cpuHeadroom() ?: return
+        val level = when {
+            h < 8f -> { cpuLowCount++; if (cpuLowCount >= 2) 2 else cpuLevel }
+            h < 18f -> { cpuLowCount++; if (cpuLowCount >= 2) maxOf(1, cpuLevel) else cpuLevel }
+            h > 35f -> { cpuLowCount = 0; 0 }
+            else -> cpuLevel
+        }
+        if (level == cpuLevel) return
+        cpuLevel = level
+        applyLightLevel(maxOf(thermalLevel, cpuLevel))
+        if (level > 0) Toast.makeText(this, R.string.cpu_headroom_on, Toast.LENGTH_SHORT).show()
+    }
+
+    /** CPU の余裕（0〜100）。使えない端末では null（Android 16 の SystemHealthManager.getCpuHeadroom） */
+    private fun cpuHeadroom(): Float? = runCatching {
+        val shm = getSystemService(Class.forName("android.os.health.SystemHealthManager")) ?: return null
+        val m = shm.javaClass.methods.firstOrNull { it.name == "getCpuHeadroom" && it.parameterTypes.size == 1 } ?: return null
+        val params = runCatching {
+            val b = Class.forName("android.os.CpuHeadroomParams\$Builder").getConstructor().newInstance()
+            b.javaClass.getMethod("build").invoke(b)
+        }.getOrNull()
+        (m.invoke(shm, params) as? Float)?.takeIf { !it.isNaN() }
+    }.getOrNull()
+
+    /** 0 = ふつう、1 = 少し軽く、2 = もっと軽く */
+    private fun applyLightLevel(level: Int) {
         when (level) {
             0 -> {
                 NativeLib.setScreenEffect(config.int("screenEffect", 0))
@@ -1695,7 +1796,6 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
                 NativeLib.setPowerSave(true) // 絵を描く回数を減らす
             }
         }
-        if (level > 0) Toast.makeText(this, R.string.thermal_predict_on, Toast.LENGTH_SHORT).show()
     }
 
     /** 電池が少なくなったら省電力にする（充電中は使わない）。設定「電池が少ないときは省電力」 */

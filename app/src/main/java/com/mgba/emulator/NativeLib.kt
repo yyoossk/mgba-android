@@ -200,6 +200,10 @@ object NativeLib {
     @JvmStatic external fun canUndoLoadState(): Boolean
     /** 0 = 読める、1 = 別のゲーム、2 = 新しい版（読めない）、3 = 古い版、4 = ステートではない、5 = 機種が違う、6 = 同じゲームの別の版（パッチの違い） */
     @JvmStatic external fun checkState(path: String): Int
+    /** [出してから画面に出るまで（µs、-1 = 測れない）, 測った枚数, 今 Vulkan か（1/0）, 描き始めの自動調整（µs）] */
+    @JvmStatic external fun getPresentLatency(): IntArray?
+    /** Vulkan を使うか（画面を付け直すと切り替わる） */
+    @JvmStatic external fun setRendererVulkan(on: Boolean)
     /** 今のゲームの CRC32（パッチを当てたあと） */
     @JvmStatic external fun getRomCrc(): Int
     /** 電源を入れたままカートリッジを差し替える */

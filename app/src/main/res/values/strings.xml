@@ -190,6 +190,8 @@
     <string name="net_relay_picking">%1$d 個の中継サーバーの速さを比べています…</string>
     <string name="net_relay_picked">中継サーバー %1$s を使います（%2$d ms）</string>
     <string name="net_relay_none">どの中継サーバーにもつながりませんでした</string>
+    <string name="cpu_headroom_on">CPU の余裕が少なくなりそうなので、重い設定を少し下げました</string>
+    <string name="renderer_picked">画面に出す方式を %1$s にしました（Vulkan %2$.1fms・OpenGL %3$.1fms）</string>
     <string name="state_version_title">別の版のステートです</string>
     <string name="state_version_mismatch">このステートは、別の版（パッチ）のゲームで作られました。\n\n作ったとき：%1$s\n今：%2$s\n\n読み込むと、おかしくなることがあります。</string>
     <string name="state_version_no_patch">パッチなし</string>

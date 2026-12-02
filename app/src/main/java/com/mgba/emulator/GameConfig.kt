@@ -99,12 +99,14 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.hwScale", str("hwScale", "0"))
         if (bool("frameRateAlways", false)) put("android.frameRateAlways", "1")
         // 画面に出す方式（既定は Vulkan。使えない端末は自動で OpenGL）
-        put("android.renderer", str("renderer", "vulkan"))
+        // 「自動」は、最初に測って決めたほう（まだなら Vulkan で始めて測る）
+        put("android.renderer", str("renderer", "auto").let { if (it == "auto") (runCatching { global.getString("rendererPicked", null) }.getOrNull() ?: "vulkan") else it })
         // 音：端末のそのままの周波数で出す（違うと Android の中で変換されて遅れる）。プロ用の低遅延の音に対応していればバッファを最小に
         val am = context.getSystemService(android.media.AudioManager::class.java)
         am?.getProperty(android.media.AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull()?.let { put("android.audioRate", it.toString()) }
         val pro = context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_AUDIO_PRO)
-        put("android.audioBursts", if (pro && bool("audioProMode", true)) "1" else "2")
+        // USB の DAC・イヤホンは遅れが小さく安定しているので、バッファを最小にする
+        put("android.audioBursts", if ((pro && bool("audioProMode", true)) || (bool("usbAudioFast", true) && AudioRoute.isUsb(context))) "1" else "2")
         put("android.ffAudio", if (bool("ffAudio", true)) "1" else "0")
         // 音の加工：補間の方式・ステレオ・音量そろえ・低音・ヘッドホン向けの広がり
         put("android.audioInterp", str("audioInterp", "0"))
@@ -122,6 +124,11 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.audioBluetooth", if (AudioRoute.isBluetooth(context)) "1" else "0")
         put("android.threadBoost", if (bool("threadBoost", true)) "1" else "0")
         put("android.vsyncTimed", if (bool("vsyncTimed", false)) "1" else "0")
+        // 第19弾：ランアヘッドの 2 本目を同時に・見せない絵は描かない・重い場面を覚える・半フレーム入力
+        put("android.aheadParallel", if (bool("aheadParallel", true)) "1" else "0")
+        put("android.aheadSkipDraw", if (bool("aheadSkipDraw", true)) "1" else "0")
+        put("android.heavyScenes", if (bool("heavyScenes", true)) "1" else "0")
+        put("android.halfFrameInput", if (bool("halfFrameInput", false)) "1" else "0")
         put("android.vsyncPacing", if (bool("vsyncPacing", true)) "1" else "0")
         put("android.dirtyUpload", if (bool("dirtyUpload", true)) "1" else "0")
         put("android.ahb", if (bool("ahb", true)) "1" else "0")
@@ -396,6 +403,14 @@ object Overrides {
 
 /** 音の出力先（Bluetooth のイヤホン・スピーカーかどうか） */
 object AudioRoute {
+    fun isUsb(context: Context): Boolean {
+        val am = context.getSystemService(android.media.AudioManager::class.java) ?: return false
+        return am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).any {
+            it.type == android.media.AudioDeviceInfo.TYPE_USB_HEADSET || it.type == android.media.AudioDeviceInfo.TYPE_USB_DEVICE ||
+                it.type == android.media.AudioDeviceInfo.TYPE_USB_ACCESSORY
+        }
+    }
+
     fun isBluetooth(context: Context): Boolean {
         val am = context.getSystemService(android.media.AudioManager::class.java) ?: return false
         return am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).any {

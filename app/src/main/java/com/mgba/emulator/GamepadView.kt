@@ -26,6 +26,8 @@ class GamepadView @JvmOverloads constructor(
 
     /** キーが変わったとき（NativeLib.KEY_* の組み合わせ） */
     var onKeysChanged: ((Int) -> Unit)? = null
+    /** 押されているボタンの場所が変わったとき（押した光り方をすぐ出すため。PadPressLayer） */
+    var onPressVisual: ((List<RectF>) -> Unit)? = null
     /** 早送りボタン（押したとき true）*/
     var onFastForward: ((Boolean) -> Unit)? = null
     /** 連射・巻き戻しなど、GBA のボタン以外の押し具合（KEY_TURBO_A などの組み合わせ） */
@@ -217,6 +219,21 @@ class GamepadView @JvmOverloads constructor(
         }
         if (hypot(x - dpad.centerX(), y - dpad.centerY()) <= dpad.width() / 2) return "dpad"
         return null
+    }
+
+    /** 十字キーの押されている向きのあたり */
+    private fun pressedDpadRect(k: Int): RectF {
+        val cx = dpad.centerX()
+        val cy = dpad.centerY()
+        val r = dpad.width() / 2
+        val s = r * 0.42f
+        var dx = 0f
+        var dy = 0f
+        if (k and NativeLib.KEY_UP != 0) dy -= r * 0.6f
+        if (k and NativeLib.KEY_DOWN != 0) dy += r * 0.6f
+        if (k and NativeLib.KEY_LEFT != 0) dx -= r * 0.6f
+        if (k and NativeLib.KEY_RIGHT != 0) dx += r * 0.6f
+        return RectF(cx + dx - s, cy + dy - s, cx + dx + s, cy + dy + s)
     }
 
     private fun rectOf(id: String): RectF = if (id == "dpad") dpad else allButtons.first { it.id == id }.rect
@@ -481,6 +498,12 @@ class GamepadView @JvmOverloads constructor(
             if (fastChanged != 0) onFastForward?.invoke(k and KEY_FAST != 0)
             if (specialChanged != 0) onSpecialChanged?.invoke(k and (KEY_REWIND or KEY_TURBO_A or KEY_TURBO_B))
             onKeysChanged?.invoke(k and 0x3FF)
+            onPressVisual?.let { cb ->
+                val list = ArrayList<RectF>()
+                if (k and (NativeLib.KEY_UP or NativeLib.KEY_DOWN or NativeLib.KEY_LEFT or NativeLib.KEY_RIGHT) != 0) list += pressedDpadRect(k)
+                for (b in allButtons) if (b.key != 0 && k and b.key == b.key && b.key and 0x3FF != 0) list += b.rect
+                cb(list)
+            }
             invalidate()
         }
     }

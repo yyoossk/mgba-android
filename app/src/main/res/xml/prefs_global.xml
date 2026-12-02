@@ -30,6 +30,7 @@
         <ListPreference app:key="audioBass" app:title="低音を強める" app:entries="@array/bass_entries" app:entryValues="@array/bass_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat app:key="audioCrossfeed" app:title="ヘッドホン向けの広がり" app:summary="左右の音を少しだけ反対側にも回して、頭の中に音がこもる感じを減らす（イヤホン・ヘッドホン用）" app:defaultValue="false" />
         <SwitchPreferenceCompat app:key="avSync" app:title="Bluetooth のときは絵を音に合わせる" app:summary="Bluetooth のイヤホン・スピーカーは音が遅れて届くので、その分だけ絵も遅らせてずれをなくす（ボタンを押してから絵が変わるまでは長くなる）" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="usbAudioFast" app:title="USB の DAC・イヤホンでは音の遅れを最小に" app:summary="USB でつないだ音の機器は遅れが小さく安定しているので、音のバッファをいちばん小さくする" app:defaultValue="true" />
         <SwitchPreferenceCompat app:key="audioProMode" app:title="プロ用の低遅延の音を使う" app:summary="対応している端末では、音の出力のバッファをいちばん小さくする（途切れるときは切る）" app:defaultValue="true" />
         <SwitchPreferenceCompat app:key="audioAuto" app:title="音の遅延を自動で調整する" app:summary="途切れたら少し増やし、安定したら減らす" app:defaultValue="true" />
         <SwitchPreferenceCompat app:key="drc" app:title="音の速さを少しだけ調整する（DRC）" app:summary="音が途切れたりたまりすぎたりしないよう、0.5% の範囲で合わせる" app:defaultValue="false" />
@@ -64,6 +65,10 @@
         <ListPreference app:key="runAhead" app:title="ランアヘッド（ボタンの反応を早くする）" app:entries="@array/runahead_entries" app:entryValues="@array/runahead_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat app:key="lateLatch" app:title="ゲームがボタンを読む瞬間の入力を使う" app:summary="フレームの途中で押したボタンも、そのフレームに間に合う" app:defaultValue="true" />
         <SwitchPreferenceCompat app:key="runAheadInstance" app:title="ランアヘッドを 2 つ目の mGBA で行う" app:summary="音が乱れず、ボタンを変えたときだけ計算するので軽い（3〜4 フレームも使える）" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="aheadParallel" app:title="2 つ目の mGBA を別のコアで同時に動かす" app:summary="ランアヘッドを 2 つ目の mGBA で行うとき、本体と同時に計算して待ち時間を減らす（計算が短いゲームでは自動で順番に戻す）" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="aheadSkipDraw" app:title="ランアヘッドで見せない絵は描かない" app:summary="先読みの途中のフレームは絵を描かずに計算だけする（軽くなる）" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="heavyScenes" app:title="重い場面を覚えて先に CPU を上げる" app:summary="計算が重かった場面をゲームごとに覚えておき、その場面に入ったら遅れる前に CPU を上げてもらう" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="halfFrameInput" app:title="半フレーム入力（120Hz 以上の画面）" app:summary="フレームの途中で画面の切り替わりまで待ち、ボタンを読み直してから後半を計算する。画面を描いている途中でボタンを読むゲームで反応が早くなる" app:defaultValue="false" />
         <SwitchPreferenceCompat app:key="thermalGuard" app:title="熱くなったらランアヘッドを減らす" app:summary="端末が熱で遅くなりそうなときに自動で軽くする（Android 11 以降）" app:defaultValue="true" />
         <SwitchPreferenceCompat app:key="videoSync" app:title="画面の切り替わりに合わせてフレームを進める" app:summary="60Hz・120Hz の画面でカクつきが減る（音の速さは少しだけ調整される）" app:defaultValue="false" />
         <ListPreference app:key="frameDelay" app:title="表示の直前まで待ってから計算する（フレームディレイ）" app:entries="@array/framedelay_entries" app:entryValues="@array/framedelay_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
@@ -73,8 +78,10 @@
         <SwitchPreferenceCompat app:key="threadBoost" app:title="エミュレーションを最優先で動かす" app:summary="端末が許す範囲で、いちばん高い優先度にする" app:defaultValue="true" />
         <SwitchPreferenceCompat app:key="thermalPredict" app:title="温度が上がる前に軽くする" app:summary="30 秒先の温度を予想して、熱くなりそうなら画面効果・ランアヘッドを外し、さらに熱いときは省電力にする（Android 11 以降）" app:defaultValue="true" />
         <ListPreference app:key="batterySaveLevel" app:title="電池が少ないときは省電力" app:entries="@array/battery_entries" app:entryValues="@array/battery_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
-        <ListPreference app:key="renderer" app:title="画面に出す方式" app:entries="@array/renderer_entries" app:entryValues="@array/renderer_values" app:defaultValue="vulkan" app:useSimpleSummaryProvider="true" />
-        <SwitchPreferenceCompat app:key="vsyncTimed" app:title="切り替わりの直前に描き終わるよう計算を始める" app:summary="「画面の切り替わりに合わせてフレームを進める」のとき。切り替わりの時刻を測って、ぎりぎりまで待ってからボタンを読む（フレームディレイの代わり）" app:defaultValue="false" />
+        <ListPreference app:key="renderer" app:title="画面に出す方式" app:entries="@array/renderer_entries" app:entryValues="@array/renderer_values" app:defaultValue="auto" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="padFrontBuffer" app:title="ボタンを押した光り方をすぐ出す" app:summary="画面に出ている絵に直接描いて、押したことがすぐ見えるようにする（Android 10 以降）" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="cpuHeadroom" app:title="CPU の余裕を見て軽くする" app:summary="CPU の余裕が少なくなりそうなら、遅くなる前に重い設定（画面効果・ランアヘッド）を下げる（Android 16 以降）" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="vsyncTimed" app:title="切り替わりの直前に描き終わるよう計算を始める" app:summary="「画面の切り替わりに合わせてフレームを進める」のとき。切り替わりの時刻を測って、ぎりぎりまで待ってからボタンを読む（フレームディレイの代わり）。実際に画面に出た時刻を測って、間に合うかぎり少しずつ遅らせる（自動）" app:defaultValue="false" />
         <SwitchPreferenceCompat app:key="vrrMatch" app:title="可変リフレッシュレートの画面をゲームの 59.73Hz に合わせる" app:summary="VRR（LTPO など）の画面で、リフレッシュレートを固定せず、ゲームの速さに合わせてもらう（Android 12 以降）" app:defaultValue="true" />
         <SwitchPreferenceCompat app:key="vsyncPacing" app:title="120Hz・144Hz の画面で表示の間隔をそろえる" app:summary="ゲームの 1 フレームが毎回同じ長さで表示されるようにして、カクつきを減らす" app:defaultValue="true" />
         <SwitchPreferenceCompat app:key="dirtyUpload" app:title="変わった所だけ GPU に送る" app:summary="前のフレームと同じ行は送らない（止まった画面が多いゲームで軽くなる）" app:defaultValue="true" />

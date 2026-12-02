@@ -207,6 +207,15 @@ static void drcUpdate(void);
 static void audioAutoTuneUpdate(void);
 static void printerUpdate(void);
 static void aheadUpdate(void);
+static void aheadBegin(void);
+static void skipNextFrameDraw(struct mCore* c);
+/* latency.c（重い場面を覚える・半フレーム入力） */
+static int64_t hsFrame(int64_t workNs);
+static bool halfFrameRun(void);
+static bool latParse(const char* k, const char* v);
+static void latReset(void);
+static void hsLoad(const char* savePath);
+static void hsSave(void);
 static void extraParse(const char* k, const char* v);
 /* extras.c（Lua スクリプト・GDB・モバイルアダプタ GB） */
 static bool extrasParse(const char* k, const char* v);
@@ -739,6 +748,58 @@ static const char* FRAG_SRC =
 	"  gl_FragColor = vec4(c * uGain, 1.0);\n"
 	"}\n";
 
+/* ---------- 画面に出た時刻（EGL_ANDROID_get_frame_timestamps） ---------- */
+#if defined(__ANDROID__)
+typedef EGLBoolean (*EglNextFrameIdFn)(EGLDisplay, EGLSurface, uint64_t*);
+typedef EGLBoolean (*EglFrameTimestampsFn)(EGLDisplay, EGLSurface, uint64_t, EGLint, const EGLint*, int64_t*);
+static EglNextFrameIdFn eglNextFrameId = NULL;
+static EglFrameTimestampsFn eglFrameTimestamps = NULL;
+static bool glTimingOn = false;
+#define GL_TIMING_RING 64
+static uint64_t glTimingIds[GL_TIMING_RING];
+static int64_t glTimingAt[GL_TIMING_RING];
+static unsigned glTimingPos = 0;
+
+static void glTimingSetup(void) {
+	glTimingOn = false;
+	const char* exts = eglQueryString(eglDpy, EGL_EXTENSIONS);
+	if (!exts || !strstr(exts, "EGL_ANDROID_get_frame_timestamps")) return;
+	eglNextFrameId = (EglNextFrameIdFn) eglGetProcAddress("eglGetNextFrameIdANDROID");
+	eglFrameTimestamps = (EglFrameTimestampsFn) eglGetProcAddress("eglGetFrameTimestampsANDROID");
+	if (!eglNextFrameId || !eglFrameTimestamps) return;
+	if (!eglSurfaceAttrib(eglDpy, eglSurf, 0x3430 /* EGL_TIMESTAMPS_ANDROID */, EGL_TRUE)) return;
+	memset(glTimingIds, 0, sizeof(glTimingIds));
+	glTimingOn = true;
+}
+
+/* 出す直前：この絵の番号と時刻を覚える */
+static void glTimingBeforeSwap(void) {
+	if (!glTimingOn) return;
+	uint64_t id = 0;
+	if (!eglNextFrameId(eglDpy, eglSurf, &id)) return;
+	glTimingIds[glTimingPos % GL_TIMING_RING] = id;
+	glTimingAt[glTimingPos % GL_TIMING_RING] = nowNs();
+	++glTimingPos;
+}
+
+/* 出したあと：数枚前の絵が実際に画面に出た時刻を聞く */
+static void glTimingAfterSwap(void) {
+	if (!glTimingOn || glTimingPos < 6) return;
+	unsigned i = (glTimingPos - 6) % GL_TIMING_RING;
+	if (!glTimingIds[i]) return;
+	const EGLint names[1] = { 0x343A /* EGL_DISPLAY_PRESENT_TIME_ANDROID */ };
+	int64_t v[1] = { -1 };
+	if (eglFrameTimestamps(eglDpy, eglSurf, glTimingIds[i], 1, names, v) && v[0] > 0) {
+		displayFeedback(glTimingAt[i], v[0]);
+	}
+	glTimingIds[i] = 0;
+}
+#else
+static void glTimingSetup(void) {}
+static void glTimingBeforeSwap(void) {}
+static void glTimingAfterSwap(void) {}
+#endif
+
 static void swapBuffers(void) {
 #ifdef USE_SWAPPY
 	if (swappyOn) {
@@ -746,7 +807,9 @@ static void swapBuffers(void) {
 		return;
 	}
 #endif
+	glTimingBeforeSwap();
 	eglSwapBuffers(eglDpy, eglSurf);
+	glTimingAfterSwap();
 }
 
 static GLuint compileShader(GLenum type, const char* src) {
@@ -880,6 +943,7 @@ static void setWindowFrameRate(ANativeWindow* win) {
 }
 
 static bool glAttach(ANativeWindow* win) {
+	displayFeedbackReset(); /* 画面に出るまでの時間は、画面ごとに測り直す */
 	/* Vulkan を使う（GPU で GBA を描く・Swappy・フロントバッファ描画は OpenGL だけなので、そのときは OpenGL） */
 	if (!hwWanted() && !swappyOn && !extraFrontBuffer() && vkAttach(win)) {
 		return true;
@@ -934,6 +998,7 @@ static bool glAttach(ANativeWindow* win) {
 		glReleaseSurface();
 		return false;
 	}
+	glTimingSetup(); /* 実際に画面に出た時刻を測る（描き始めの自動調整・方式の比べ方に使う） */
 	/* 普段は画面の更新待ちで止まらない（速さは音に合わせて決める）。画面同期モードでは切り替わりを待つ */
 	eglSwapInterval(eglDpy, extraVideoSync() > 0 ? extraVideoSync() : 0);
 	if (extraFrontBuffer()) {
@@ -1388,7 +1453,7 @@ static void runOneFrame(bool keepAudio) {
 		netRunFrame();
 	} else {
 		latchFrameBegin(k); /* ゲームがボタンを読んだ瞬間に最新の入力を渡す */
-		if (!gdbRunFrame()) {
+		if (!gdbRunFrame() && !halfFrameRun()) {
 			core->runFrame(core);
 		}
 		latchFrameEnd();
@@ -1418,8 +1483,10 @@ static void* runAheadState = NULL;
 static size_t runAheadSize = 0;
 
 static void runFrameWithRunAhead(bool keepAudio) {
+	bool ahead = runAhead > 0 && !rbActive;
+	if (ahead) skipNextFrameDraw(core); /* 本体のこのフレームの絵は見せない（先読みの最後の絵を見せる） */
 	runOneFrame(keepAudio);
-	if (runAhead <= 0 || rbActive) {
+	if (!ahead) {
 		return;
 	}
 	size_t size = core->stateSize(core);
@@ -1433,6 +1500,7 @@ static void runFrameWithRunAhead(bool keepAudio) {
 	}
 	int savedRumble = atomic_load(&rumbleOn);
 	for (int i = 0; i < runAhead; ++i) {
+		if (i < runAhead - 1) skipNextFrameDraw(core); /* 見せるのは最後の 1 枚だけ */
 		core->setKeys(core, atomic_load(&keys));
 		core->runFrame(core);
 		drainAudio(false); /* 先読みの分の音は使わない */
@@ -1583,6 +1651,7 @@ static void* emuMain(void* arg) {
 			}
 		} else {
 			if (tsInLen) tsReset(); /* 早送りが終わった */
+			aheadBegin(); /* 2 本目のランアヘッドを別のコアで同時に動かす */
 			runFrameWithRunAhead(atomic_load(&audioOn) && atomic_load(&slowPercent) >= 100); /* スロー中は音を止める */
 			raFrame(); /* 実績の判定（本当に進めたフレームだけ） */
 			if (!rbActive) probeStepFrame();
@@ -1604,7 +1673,7 @@ static void* emuMain(void* arg) {
 		}
 		pthread_mutex_unlock(&coreLock);
 		int64_t workNs = nowNs() - workStart;
-		perfHintReport(workNs);
+		perfHintReport(hsFrame(workNs)); /* 重かった場面に入ったら、遅れる前に CPU を上げてもらう */
 		frameDelayAutoUpdate(workNs);
 		atomic_store(&statEmuUs, (int) (workNs / 1000));
 
@@ -2304,6 +2373,7 @@ static void unloadCore(void) {
 	raStop();
 	if (core) {
 		gbxUnload(); /* SGB の色を書き出す */
+		hsSave();    /* 重かった場面を書き出す */
 		extrasUnload();
 		perfUnload();
 		undoForget();
@@ -2543,7 +2613,9 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	safeSaveEnabled = true;
 	afxReset();
 	gbxReset();
+	latReset();
 	gbxSetSavePath(savePath);
+	hsLoad(savePath);
 	vsyncTimed = false;
 	vsyncPacing = true;
 	dirtyEnabled = true;
@@ -2666,7 +2738,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			atomic_store(&screenGainPct, atoi(v) > 0 ? atoi(v) : 100);
 		} else if (!strcmp(k, "safeSave")) {
 			safeSaveEnabled = atoi(v) != 0;
-		} else if (compat2Parse(k, v) || afxParse(k, v) || gbxParse(k, v)) {
+		} else if (compat2Parse(k, v) || afxParse(k, v) || gbxParse(k, v) || latParse(k, v)) {
 			/* カートリッジまわりの互換性 */
 		} else if (raParse(k, v)) {
 			/* RetroAchievements */
@@ -3972,6 +4044,23 @@ void mgbaTestSetAudioReady(bool ready) {
 	atomic_store(&audioReady, ready);
 }
 
+/* 画面に出るまでの時間：[出してから画面に出るまで（マイクロ秒、-1 = 測れない）, 測った枚数, 今 Vulkan か, 描き始めの自動調整（マイクロ秒）] */
+JNIEXPORT jintArray JNICALL JNI_FN(getPresentLatency)(JNIEnv* env, jclass clazz) {
+	(void) clazz;
+	int64_t l = atomic_load(&presentLatencyNs);
+	jint v[4] = { l < 0 ? -1 : (jint) (l / 1000), atomic_load(&presentSamples), vkActive ? 1 : 0, (jint) (atomic_load(&vtAdjustNs) / 1000) };
+	jintArray arr = (*env)->NewIntArray(env, 4);
+	if (arr) (*env)->SetIntArrayRegion(env, arr, 0, 4, v);
+	return arr;
+}
+
+/* Vulkan を使うか（画面を付け直すと切り替わる） */
+JNIEXPORT void JNICALL JNI_FN(setRendererVulkan)(JNIEnv* env, jclass clazz, jboolean on) {
+	(void) env;
+	(void) clazz;
+	vkWanted = on ? true : false;
+}
+
 /* モノクロ GB の色（パレット）の名前一覧 */
 JNIEXPORT jobjectArray JNICALL JNI_FN(getGbPaletteNames)(JNIEnv* env, jclass clazz) {
 	(void) clazz;
@@ -3991,6 +4080,7 @@ JNIEXPORT jobjectArray JNICALL JNI_FN(getGbPaletteNames)(JNIEnv* env, jclass cla
 #include "features.c"
 #include "extras.c"
 #include "perf.c"
+#include "latency.c"
 #include "compat.c"
 #if defined(__ANDROID__) && defined(BUILD_GLES3)
 /* 録画中は GPU の絵を毎フレーム CPU 側に写す */

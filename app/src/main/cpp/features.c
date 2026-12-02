@@ -665,7 +665,9 @@ static bool aheadStart(const char* romPath, char** patches, int patchCount, int 
 	return true;
 }
 
+static void aheadThreadStop(void);
 static void aheadStop(void) {
+	aheadThreadStop();
 	if (aheadCore) {
 		aheadCore->unloadROM(aheadCore);
 		mCoreConfigDeinit(&aheadCore->config);
@@ -689,12 +691,148 @@ static void aheadDropAudio(void) {
 #endif
 }
 
+/* 見せない途中の絵は描かない（次の 1 フレームだけ描くのを省く。軽くなる） */
+static bool aheadSkipDraw = true;
+static void skipNextFrameDraw(struct mCore* c) {
+	if (!aheadSkipDraw || !c) return;
+	if (c->platform(c) == mPLATFORM_GBA) {
+		((struct GBA*) c->board)->video.frameskipCounter = 1;
+	} else if (c->platform(c) == mPLATFORM_GB) {
+		((struct GB*) c->board)->video.frameskipCounter = 1;
+	}
+}
+
+/* ---------- 2 本目を別のコアで同時に動かす ----------
+ *   本体がフレーム t を計算するのと同時に、2 本目は「フレーム t の始まりの状態」から N + 1 フレーム先を計算する。
+ *   （ボタンが変わっていなければ、2 本目は 1 フレーム進めるだけ）。待ち時間は長いほうだけになる */
+static bool aheadParallel = true;
+static pthread_t aheadThread;
+static bool aheadThreadStarted = false;
+static pthread_mutex_t aheadMutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t aheadCond = PTHREAD_COND_INITIALIZER;
+static int aheadJobFrames = 0;      /* 0 = 仕事なし */
+static bool aheadJobLoad = false;   /* 先に aheadState を読み込む */
+static unsigned aheadJobKeys = 0;
+static bool aheadJobDone = true;
+static bool aheadQuit = false;
+static bool aheadPending = false;   /* aheadBegin で仕事を出した */
+static int64_t aheadWorkEma = 0;    /* 2 本目の 1 回の計算時間（短いときは、同時に動かすと受け渡しのほうが高くつく） */
+static int aheadRecheck = 0;
+static void aheadMeasure(int64_t dt) { aheadWorkEma = aheadWorkEma ? (aheadWorkEma * 15 + dt) / 16 : dt; }
+static unsigned aheadBeginKeys = 0;
+
+static void aheadRunJob(bool load, int frames, unsigned k) {
+	int64_t t0 = nowNs();
+	if (load && !aheadCore->loadState(aheadCore, aheadState)) {
+		aheadValid = false;
+		return;
+	}
+	for (int i = 0; i < frames; ++i) {
+		if (i < frames - 1) skipNextFrameDraw(aheadCore); /* 見せるのは最後の 1 枚だけ */
+		aheadCore->setKeys(aheadCore, k);
+		aheadCore->runFrame(aheadCore);
+	}
+	aheadDropAudio();
+	aheadMeasure(nowNs() - t0);
+}
+
+static void* aheadMain(void* arg) {
+	(void) arg;
+	boostThisThread();
+	pthread_mutex_lock(&aheadMutex);
+	for (;;) {
+		while (!aheadQuit && aheadJobFrames == 0) pthread_cond_wait(&aheadCond, &aheadMutex);
+		if (aheadQuit) break;
+		int frames = aheadJobFrames;
+		bool load = aheadJobLoad;
+		unsigned k = aheadJobKeys;
+		pthread_mutex_unlock(&aheadMutex);
+		aheadRunJob(load, frames, k);
+		pthread_mutex_lock(&aheadMutex);
+		aheadJobFrames = 0;
+		aheadJobDone = true;
+		pthread_cond_broadcast(&aheadCond);
+	}
+	pthread_mutex_unlock(&aheadMutex);
+	return NULL;
+}
+
+static void aheadThreadStop(void) {
+	aheadWorkEma = 0;
+	aheadRecheck = 0;
+	if (!aheadThreadStarted) return;
+	pthread_mutex_lock(&aheadMutex);
+	aheadQuit = true;
+	pthread_cond_broadcast(&aheadCond);
+	pthread_mutex_unlock(&aheadMutex);
+	pthread_join(aheadThread, NULL);
+	aheadThreadStarted = false;
+	aheadQuit = false;
+	aheadPending = false;
+	aheadJobFrames = 0;
+	aheadJobDone = true;
+}
+
+/* 本体の 1 フレームの前に呼ぶ（同時に動かすとき） */
+static void aheadBegin(void) {
+	aheadPending = false;
+	if (!aheadCore || !aheadParallel || atomic_load(&movieMode) != 0) return;
+	/* 2 本目の計算が短い（1ms 未満）なら、順番に動かしたほうが速い。ときどき測り直す */
+	if (aheadWorkEma > 0 && aheadWorkEma < 1000000 && ++aheadRecheck % 120 != 0) return;
+	if (!aheadThreadStarted) {
+		aheadQuit = false;
+		if (pthread_create(&aheadThread, NULL, aheadMain, NULL) != 0) {
+			aheadParallel = false;
+			return;
+		}
+		aheadThreadStarted = true;
+	}
+	unsigned k = gbxKeys(atomic_load(&keys));
+	bool load = !aheadValid || k != aheadKeys;
+	int frames = 1;
+	if (load) {
+		size_t size = core->stateSize(core);
+		if (size != aheadStateSize) {
+			free(aheadState);
+			aheadState = malloc(size);
+			aheadStateSize = aheadState ? size : 0;
+		}
+		if (!aheadState || !core->saveState(core, aheadState)) {
+			aheadValid = false;
+			return;
+		}
+		frames = aheadFrames + 1; /* 本体がこれから 1 フレーム進むので、その分も */
+	}
+	pthread_mutex_lock(&aheadMutex);
+	aheadJobLoad = load;
+	aheadJobKeys = k;
+	aheadJobDone = false;
+	aheadJobFrames = frames;
+	pthread_cond_broadcast(&aheadCond);
+	pthread_mutex_unlock(&aheadMutex);
+	aheadBeginKeys = k;
+	aheadPending = true;
+}
+
 /* 本体の 1 フレームのあとに呼ぶ */
 static void aheadUpdate(void) {
 	if (!aheadCore) {
 		return;
 	}
+	if (aheadPending) {
+		/* 同時に動かした分が終わるのを待つ */
+		pthread_mutex_lock(&aheadMutex);
+		while (!aheadJobDone) pthread_cond_wait(&aheadCond, &aheadMutex);
+		pthread_mutex_unlock(&aheadMutex);
+		aheadPending = false;
+		aheadKeys = aheadBeginKeys;
+		aheadValid = true;
+		/* フレームの途中でボタンが変わっていたら、次は計算し直す */
+		if (lastKeysSeen != aheadBeginKeys) aheadValid = false;
+		return;
+	}
 	unsigned k = lastKeysSeen;
+	int64_t t0 = nowNs();
 	if (!aheadValid || k != aheadKeys) {
 		size_t size = core->stateSize(core);
 		if (size != aheadStateSize) {
@@ -707,6 +845,7 @@ static void aheadUpdate(void) {
 			return;
 		}
 		for (int i = 0; i < aheadFrames; ++i) {
+			if (i < aheadFrames - 1) skipNextFrameDraw(aheadCore); /* 見せるのは最後の 1 枚だけ */
 			aheadCore->setKeys(aheadCore, k);
 			aheadCore->runFrame(aheadCore);
 		}
@@ -717,6 +856,7 @@ static void aheadUpdate(void) {
 		aheadCore->runFrame(aheadCore);
 	}
 	aheadDropAudio();
+	aheadMeasure(nowNs() - t0);
 }
 
 /* ======================================================================

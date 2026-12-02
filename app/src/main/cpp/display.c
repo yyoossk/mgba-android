@@ -100,6 +100,57 @@ static int64_t vsyncNextAfter(int64_t now) {
 static int64_t vtWork[60];
 static int vtPos = 0, vtFilled = 0;
 
+/* ---------- 実際に画面に出た時刻から、描き始めを自動で合わせる ---------- */
+/* 出してから画面に出るまで（ns・ゆっくり追う）。-1 = 測れていない */
+static atomic_llong presentLatencyNs = -1;
+static atomic_int presentSamples = 0;
+static atomic_llong vtAdjustNs = 0;     /* 描き始めをどれだけ遅らせてよいか（自動。間に合わなくなったら戻す） */
+static int vtLateMin = 1 << 30;         /* 最近いちばん早く出たときの「何回目の切り替わりか」 */
+static int vtLateAge = 0;
+static int vtOnTime = 0;
+static int vtHold = 0;
+
+static void displayFeedbackReset(void) {
+	atomic_store(&presentLatencyNs, -1);
+	atomic_store(&presentSamples, 0);
+	atomic_store(&vtAdjustNs, 0);
+	vtLateMin = 1 << 30;
+	vtLateAge = vtOnTime = vtHold = 0;
+}
+
+/* 1 枚ぶんの結果：出した時刻、画面に出た時刻 */
+static void displayFeedback(int64_t submitNs, int64_t presentNs) {
+	if (submitNs <= 0 || presentNs <= submitNs || presentNs - submitNs > 500000000LL) return;
+	int64_t lat = presentNs - submitNs;
+	int64_t old = atomic_load(&presentLatencyNs);
+	atomic_store(&presentLatencyNs, old < 0 ? lat : (old * 15 + lat) / 16);
+	atomic_fetch_add(&presentSamples, 1);
+	int64_t p = atomic_load(&vsyncPeriod);
+	if (!vsyncTimed || p <= 0) return;
+	/* 何回目の切り替わりで出たか。いつもより遅ければ「間に合わなかった」 */
+	int late = (int) ((lat + p / 2) / p);
+	if (late < vtLateMin || ++vtLateAge > 600) {
+		vtLateMin = late;
+		vtLateAge = 0;
+	}
+	int64_t adj = atomic_load(&vtAdjustNs);
+	if (late > vtLateMin) {
+		/* 間に合わなかった：早めに描き始めるよう戻し、しばらく増やさない */
+		adj -= 1000000;
+		vtOnTime = 0;
+		vtHold = 240;
+	} else if (vtHold > 0) {
+		--vtHold;
+	} else if (++vtOnTime >= 30) {
+		/* ずっと間に合っている：少しずつ遅らせる（ボタンから画面までが短くなる） */
+		adj += 250000;
+		vtOnTime = 0;
+	}
+	if (adj < -4000000) adj = -4000000;
+	if (adj > p / 2) adj = p / 2;
+	atomic_store(&vtAdjustNs, adj);
+}
+
 static void vsyncTimedSleep(int64_t workNs) {
 	if (!vsyncTimed) return;
 	vtWork[vtPos] = workNs;
@@ -111,7 +162,7 @@ static void vsyncTimedSleep(int64_t workNs) {
 	int64_t next = vsyncNextAfter(now);
 	if (!next) return;
 	/* 次の切り替わりに間に合うぎりぎり（いちばん遅かったフレームの 1.25 倍＋2ms の余裕）まで待つ */
-	int64_t start = next - worst * 5 / 4 - 2000000;
+	int64_t start = next - worst * 5 / 4 - 2000000 + atomic_load(&vtAdjustNs);
 	if (start - now > 0 && start - now < 20000000) sleepUntil(start);
 }
 

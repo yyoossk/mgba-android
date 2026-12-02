@@ -383,6 +383,23 @@ static void vkShutdownAll(void) {
 	vkActive = false;
 }
 
+/* 画面に出た時刻（VK_GOOGLE_display_timing） */
+#define VK_TIMING_RING 64
+static bool vkHasTiming = false;
+static PFN_vkGetPastPresentationTimingGOOGLE vkPastTiming = NULL;
+static uint32_t vkPresentId = 0;
+static int64_t vkSubmitAt[VK_TIMING_RING];
+
+static void vkCollectTiming(void) {
+	VkPastPresentationTimingGOOGLE t[8];
+	uint32_t n = 8;
+	if (vkPastTiming(vkDev, vkSwap, &n, t) != VK_SUCCESS && n == 0) return;
+	for (uint32_t i = 0; i < n; ++i) {
+		if (vkPresentId - t[i].presentID >= VK_TIMING_RING) continue;
+		displayFeedback(vkSubmitAt[t[i].presentID % VK_TIMING_RING], (int64_t) t[i].actualPresentTime);
+	}
+}
+
 /* 画面を Vulkan で使えるようにする。できなければ false（OpenGL を使う） */
 static bool vkAttach(ANativeWindow* win) {
 	if (!vkWanted || vkBroken) return false;
@@ -435,9 +452,24 @@ static bool vkAttach(ANativeWindow* win) {
 		if (!found) goto fail;
 		float prio = 1.f;
 		VkDeviceQueueCreateInfo qi = { .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueFamilyIndex = vkQueueFamily, .queueCount = 1, .pQueuePriorities = &prio };
-		const char* dext[] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME };
-		VkDeviceCreateInfo di = { .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .queueCreateInfoCount = 1, .pQueueCreateInfos = &qi, .enabledExtensionCount = 1, .ppEnabledExtensionNames = dext };
+		/* 画面に出た時刻を教えてもらえるか（VK_GOOGLE_display_timing。Android の多くの端末にある） */
+		vkHasTiming = false;
+		{
+			uint32_t en = 0;
+			vkEnumerateDeviceExtensionProperties(vkPhys, NULL, &en, NULL);
+			VkExtensionProperties* ep = en ? calloc(en, sizeof(*ep)) : NULL;
+			if (ep && vkEnumerateDeviceExtensionProperties(vkPhys, NULL, &en, ep) == VK_SUCCESS) {
+				for (uint32_t i = 0; i < en; ++i) {
+					if (!strcmp(ep[i].extensionName, "VK_GOOGLE_display_timing")) vkHasTiming = true;
+				}
+			}
+			free(ep);
+		}
+		const char* dext[] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME, "VK_GOOGLE_display_timing" };
+		VkDeviceCreateInfo di = { .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .queueCreateInfoCount = 1, .pQueueCreateInfos = &qi, .enabledExtensionCount = vkHasTiming ? 2 : 1, .ppEnabledExtensionNames = dext };
 		if (vkCreateDevice(vkPhys, &di, NULL, &vkDev) != VK_SUCCESS) goto fail;
+		vkPastTiming = vkHasTiming ? (PFN_vkGetPastPresentationTimingGOOGLE) vkGetDeviceProcAddr(vkDev, "vkGetPastPresentationTimingGOOGLE") : NULL;
+		if (!vkPastTiming) vkHasTiming = false;
 		vkGetDeviceQueue(vkDev, vkQueueFamily, 0, &vkQueue);
 
 		/* 画面の形式：RGBA か BGRA */
@@ -594,7 +626,15 @@ static void vkPresent(bool newFrame, bool black) {
 		.waitSemaphoreCount = 1, .pWaitSemaphores = &vkRendered,
 		.swapchainCount = 1, .pSwapchains = &vkSwap, .pImageIndices = &idx,
 	};
+	/* 出した時刻を覚えておき、あとで「実際に画面に出た時刻」と比べる */
+	VkPresentTimeGOOGLE pt = { .presentID = ++vkPresentId, .desiredPresentTime = 0 };
+	VkPresentTimesInfoGOOGLE pti = { .sType = VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE, .swapchainCount = 1, .pTimes = &pt };
+	if (vkHasTiming) {
+		pi.pNext = &pti;
+		vkSubmitAt[vkPresentId % VK_TIMING_RING] = nowNs();
+	}
 	r = vkQueuePresentKHR(vkQueue, &pi);
+	if (vkHasTiming) vkCollectTiming();
 	if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) vkSwapDirty = true;
 #ifdef VK_HOSTTEST
 	vkLastIndex = idx;
