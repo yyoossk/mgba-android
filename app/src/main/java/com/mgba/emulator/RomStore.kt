@@ -90,7 +90,7 @@ class RomStore(private val context: Context) {
         }.filter { !prefs.getBoolean("hidden:" + it.name, false) }
     }
 
-    /** フォルダの中（2 階層まで）の ROM を調べ直す。時間がかかるので裏で呼ぶ */
+    /** フォルダの中（4 階層まで）の ROM を調べ直す。時間がかかるので裏で呼ぶ */
     fun scanRomFolder(): Int {
         val tree = romFolder() ?: return 0
         val found = ArrayList<Pair<String, Uri>>()
@@ -109,7 +109,7 @@ class RomStore(private val context: Context) {
                         val name = c.getString(1) ?: continue
                         val mime = c.getString(2)
                         if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-                            if (depth < 2) walk(id, depth + 1)
+                            if (depth < 4) walk(id, depth + 1)
                         } else if (isRomName(name)) {
                             found += name to DocumentsContract.buildDocumentUriUsingTree(tree, id)
                         } else if (name.substringAfterLast('.', "").lowercase() in PATCH_EXTS) {

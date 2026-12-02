@@ -33,7 +33,7 @@ object QrCode {
             addView(ImageView(activity).apply { setImageBitmap(bitmap(text, size)) }, LinearLayout.LayoutParams(size, size))
             addView(TextView(activity).apply { setText(R.string.net_qr_hint); setPadding(0, (8 * d).toInt(), 0, 0) })
         }
-        AlertDialog.Builder(activity)
+        PadDialog(activity)
             .setTitle(R.string.net_qr_show)
             .setView(box)
             .setPositiveButton(android.R.string.ok, null)

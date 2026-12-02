@@ -22,6 +22,9 @@ import java.util.concurrent.Executors
  *   EXTRA_ROM あり : そのゲームだけの設定
  */
 class SettingsActivity : AppCompatActivity() {
+    /** コントローラーの ◯・✕ を、設定に合わせて決定・キャンセルにする */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = super.dispatchKeyEvent(MenuKeys.translated(this, event))
+
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -164,7 +167,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             key == "log" -> LogDialog.show(requireContext())
             key == "dat" -> {
                 if (RomCheck.datCount(requireContext()) > 0) {
-                    AlertDialog.Builder(requireContext())
+                    PadDialog(requireContext())
                         .setTitle(preference.title)
                         .setItems(arrayOf(getString(R.string.dat_add), getString(R.string.dat_clear))) { _, which ->
                             if (which == 0) pickDat.launch(arrayOf("*/*")) else {
@@ -178,7 +181,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             }
             key == "overrides" -> {
                 if (store.overridesFile().exists()) {
-                    AlertDialog.Builder(requireContext())
+                    PadDialog(requireContext())
                         .setTitle(preference.title)
                         .setItems(arrayOf(getString(R.string.overrides_pick), getString(R.string.overrides_remove))) { _, which ->
                             if (which == 0) pickOverrides.launch(arrayOf("*/*")) else { store.overridesFile().delete(); updateSummaries(); findPreference<Preference>("overrides")?.setSummary(R.string.overrides_summary) }
@@ -191,7 +194,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                 if (store.romFolder() == null) {
                     pickFolder.launch(null)
                 } else {
-                    AlertDialog.Builder(requireContext())
+                    PadDialog(requireContext())
                         .setTitle(R.string.folder_title)
                         .setItems(arrayOf(getString(R.string.folder_change), getString(R.string.folder_rescan), getString(R.string.folder_clear))) { _, which ->
                             when (which) {
@@ -211,7 +214,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             key.startsWith("bios_") -> {
                 val b = RomStore.Bios.valueOf(key.removePrefix("bios_"))
                 if (store.biosFile(b).exists()) {
-                    AlertDialog.Builder(requireContext())
+                    PadDialog(requireContext())
                         .setTitle(preference.title)
                         .setItems(arrayOf(getString(R.string.bios_pick), getString(R.string.bios_remove))) { _, which ->
                             if (which == 0) { biosTarget = b; pickBios.launch(arrayOf("*/*")) } else { store.biosFile(b).delete(); updateSummaries() }
@@ -246,7 +249,7 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
                         if (rom != null) store.checkPatches(rom, romName) else emptyList()
                     }.getOrDefault(emptyList())
                     if (notes.isNotEmpty()) act.runOnUiThread {
-                        if (!act.isFinishing) AlertDialog.Builder(act)
+                        if (!act.isFinishing) PadDialog(act)
                             .setTitle(R.string.patch_check_title)
                             .setMessage(notes.joinToString("\n\n"))
                             .setPositiveButton(android.R.string.ok, null)
@@ -276,7 +279,7 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
             val guess = Diagnose.saveTypeBySize(size)
             val current = preferenceManager.sharedPreferences?.getString("saveType", "-1") ?: "-1"
             if (ok && guess != null && guess.first != current && romName.substringAfterLast('.').lowercase() in setOf("gba", "agb")) {
-                AlertDialog.Builder(requireContext())
+                PadDialog(requireContext())
                     .setMessage(getString(R.string.save_size_hint, size / 1024.0, getString(guess.second)))
                     .setPositiveButton(R.string.save_size_apply) { _, _ ->
                         preferenceManager.sharedPreferences?.edit()?.putString("saveType", guess.first)?.apply()
@@ -381,7 +384,7 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
     private fun showPatches() {
         val patches = store.patchesFor(romName)
         val items = patches.mapIndexed { i, f -> "${i + 1}. ${store.patchDisplayName(f)}（押すと外す）" }.toTypedArray()
-        AlertDialog.Builder(requireContext())
+        PadDialog(requireContext())
             .setTitle(R.string.patch_title)
             .setItems(items) { _, which ->
                 store.removePatch(patches[which])
@@ -403,7 +406,7 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
             Toast.makeText(requireContext(), R.string.save_none, Toast.LENGTH_SHORT).show()
             return
         }
-        AlertDialog.Builder(requireContext())
+        PadDialog(requireContext())
             .setTitle(getString(R.string.save_convert_title, f.length() / 1024))
             .setItems(arrayOf(getString(R.string.save_convert_64), getString(R.string.save_convert_128))) { _, which ->
                 store.backupSave(romName)
@@ -433,10 +436,10 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
             val n = it.nameWithoutExtension // yyyyMMdd_HHmmss
             "${n.substring(0, 4)}/${n.substring(4, 6)}/${n.substring(6, 8)} ${n.substring(9, 11)}:${n.substring(11, 13)}:${n.substring(13, 15)}"
         }.toTypedArray()
-        AlertDialog.Builder(requireContext())
+        PadDialog(requireContext())
             .setTitle(R.string.backup_title)
             .setItems(names) { _, which ->
-                AlertDialog.Builder(requireContext())
+                PadDialog(requireContext())
                     .setMessage(getString(R.string.backup_confirm, names[which]))
                     .setPositiveButton(android.R.string.ok) { _, _ ->
                         store.restoreBackup(romName, list[which])
@@ -475,7 +478,7 @@ object KeyMapDialog {
             showFor(context, null)
             return
         }
-        AlertDialog.Builder(context)
+        PadDialog(context)
             .setTitle(R.string.keymap_choose)
             .setItems(choices.map { it.second }.toTypedArray()) { _, which -> showFor(context, choices[which].first) }
             .setNegativeButton(android.R.string.cancel, null)
@@ -487,7 +490,7 @@ object KeyMapDialog {
         val actions = KeyMap.Action.values()
         fun items() = actions.map { "${it.label}：${KeyMap.describe(KeyMap.codesFor(prefs, it, profile))}" }.toTypedArray()
         lateinit var dialog: AlertDialog
-        dialog = AlertDialog.Builder(context)
+        dialog = PadDialog(context)
             .setTitle(if (profile == null) context.getString(R.string.keymap_title) else KeyMap.profileName(prefs, profile))
             .setItems(items()) { _, which -> capture(context, actions[which], profile) { showFor(context, profile) } }
             .setNeutralButton(if (profile == null) R.string.keymap_reset else R.string.keymap_profile_delete) { _, _ ->
@@ -502,7 +505,7 @@ object KeyMapDialog {
     /** 次に押されたキーを、この操作に割り当てる（すでにほかの操作にあれば外す） */
     private fun capture(context: Context, action: KeyMap.Action, profile: String?, done: () -> Unit) {
         val prefs = GameConfig.globalPrefs(context)
-        AlertDialog.Builder(context)
+        PadDialog(context)
             .setTitle(action.label)
             .setMessage(R.string.keymap_press)
             .setNeutralButton(R.string.keymap_clear) { _, _ ->
@@ -537,7 +540,7 @@ object LogDialog {
             setPadding(p, p, p, p)
             setText(logText)
         }
-        AlertDialog.Builder(context)
+        PadDialog(context)
             .setTitle(R.string.log_title)
             .setView(android.widget.ScrollView(context).apply { addView(tv) })
             .setPositiveButton(R.string.log_share) { _, _ ->

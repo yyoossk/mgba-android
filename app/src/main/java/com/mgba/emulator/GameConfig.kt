@@ -294,7 +294,7 @@ object KeyMap {
 
     /*
      * 最初の割り当ては RetroArch と同じ。
-     *   コントローラー：右のボタン（◯）が A、下のボタン（✕）が B、R2 は押している間だけターボ、L2 はターボの入・切
+     *   コントローラー：右のボタン（◯）が A、下のボタン（✕）が B、△ が A の連射、□ が B の連射、R2 は押している間だけターボ、L2 はターボの入・切
      *   キーボード：RetroArch の既定（X＝A、Z＝B、Q＝L、W＝R、Enter＝START、右 Shift＝SELECT、矢印、
      *               Space＝ターボの入・切、L＝押している間ターボ、R＝巻き戻し、E＝スロー、P＝一時停止、H＝リセット、
      *               F1＝メニュー、F2＝ステートセーブ、F4＝ステートロード、F8＝画面写真、F9＝音を消す）
@@ -312,6 +312,8 @@ object KeyMap {
         Action.RIGHT to listOf(KeyEvent.KEYCODE_DPAD_RIGHT),
         Action.FAST to listOf(KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_SPACE),
         Action.FAST_HOLD to listOf(KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_L),
+        Action.TURBO_A to listOf(KeyEvent.KEYCODE_BUTTON_Y), // △（上のボタン）＝ A の連射
+        Action.TURBO_B to listOf(KeyEvent.KEYCODE_BUTTON_X), // □（左のボタン）＝ B の連射
         Action.REWIND to listOf(KeyEvent.KEYCODE_R),
         Action.SLOW to listOf(KeyEvent.KEYCODE_E),
         Action.PAUSE to listOf(KeyEvent.KEYCODE_P),

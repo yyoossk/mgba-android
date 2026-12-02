@@ -186,15 +186,15 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             }
             when (NativeLib.checkState(tmp.absolutePath)) {
                 0 -> load()
-                1 -> showDialog(AlertDialog.Builder(this).setMessage(R.string.state_other_game)
+                1 -> showDialog(PadDialog(this).setMessage(R.string.state_other_game)
                     .setPositiveButton(R.string.state_load_anyway) { _, _ -> load() }.setNegativeButton(android.R.string.cancel, null))
-                6 -> showDialog(AlertDialog.Builder(this).setMessage(R.string.state_other_version)
+                6 -> showDialog(PadDialog(this).setMessage(R.string.state_other_version)
                     .setPositiveButton(R.string.state_load_anyway) { _, _ -> load() }.setNegativeButton(android.R.string.cancel, null))
-                3 -> showDialog(AlertDialog.Builder(this).setMessage(R.string.state_older)
+                3 -> showDialog(PadDialog(this).setMessage(R.string.state_older)
                     .setPositiveButton(R.string.state_load_anyway) { _, _ -> load() }.setNegativeButton(android.R.string.cancel, null))
-                2 -> showDialog(AlertDialog.Builder(this).setMessage(R.string.state_newer).setPositiveButton(android.R.string.ok, null))
-                5 -> showDialog(AlertDialog.Builder(this).setMessage(R.string.state_other_platform).setPositiveButton(android.R.string.ok, null))
-                else -> showDialog(AlertDialog.Builder(this).setMessage(R.string.state_not_state).setPositiveButton(android.R.string.ok, null))
+                2 -> showDialog(PadDialog(this).setMessage(R.string.state_newer).setPositiveButton(android.R.string.ok, null))
+                5 -> showDialog(PadDialog(this).setMessage(R.string.state_other_platform).setPositiveButton(android.R.string.ok, null))
+                else -> showDialog(PadDialog(this).setMessage(R.string.state_not_state).setPositiveButton(android.R.string.ok, null))
             }
         }
     }
@@ -1307,7 +1307,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             val p = (16 * resources.displayMetrics.density).toInt()
             setPadding(p, p / 2, p, 0)
         }
-        showDialog(AlertDialog.Builder(this)
+        showDialog(PadDialog(this)
             .setTitle(if (NativeLib.raState() == 2) R.string.menu_cheevos_hardcore else R.string.menu_cheevos)
             .setView(android.widget.ScrollView(this).apply { addView(tv) })
             .setPositiveButton(android.R.string.ok, null))
@@ -1319,7 +1319,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val values = resources.getStringArray(R.array.savetype_values)
         // 「自動」は選べない（今の種類を変えるので）
         val items = names.indices.filter { values[it] != "-1" }
-        showDialog(AlertDialog.Builder(this)
+        showDialog(PadDialog(this)
             .setTitle(R.string.menu_change_save_type)
             .setItems(items.map { names[it] }.toTypedArray()) { _, which ->
                 val v = values[items[which]]
@@ -1344,7 +1344,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     private fun chooseSlowMotion() {
         val values = intArrayOf(100, 75, 50, 25)
-        showDialog(AlertDialog.Builder(this)
+        showDialog(PadDialog(this)
             .setTitle(R.string.menu_slow)
             .setItems(values.map { if (it == 100) getString(R.string.slow_off) else "$it%" }.toTypedArray()) { _, which -> setSlow(values[which]) })
     }
@@ -1471,7 +1471,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             if (retryStep >= 0 && !retryAsked && !menuOpen && g[3] != 0 && ++retryOkTicks >= 45) {
                 retryAsked = true
                 val label = retryLabel(retryStep)
-                AlertDialog.Builder(this)
+                PadDialog(this)
                     .setMessage(getString(R.string.retry_keep, label))
                     .setPositiveButton(R.string.retry_keep_yes) { _, _ ->
                         val e = config.game.edit()
@@ -1538,7 +1538,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private fun showHangDialog(cause: Int, pc: Int, atBoot: Boolean) {
         val tried = if (retryStep >= 0) "\n\n" + getString(R.string.hang_tried, retryStep + 1) else ""
         val msg = hangCauseText(cause) + "\n" + getString(R.string.hang_pc, pc) + "\n\n" + getString(R.string.hang_tips_title) + "\n" + hangTips(cause) + tried
-        val b = AlertDialog.Builder(this)
+        val b = PadDialog(this)
             .setTitle(R.string.hang_title)
             .setMessage(msg)
             .setPositiveButton(R.string.hang_reset) { _, _ -> NativeLib.reset(); NativeLib.guardSetEnabled(true) }
@@ -1606,7 +1606,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             runCatching { java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.JAPAN).format(java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.JAPAN).parse(n)!!) }.getOrDefault(n)
         }
         NativeLib.setPaused(true)
-        showDialog(AlertDialog.Builder(this)
+        showDialog(PadDialog(this)
             .setTitle(R.string.save_repair_title)
             .setMessage(getString(R.string.save_repair_message, when_))
             .setPositiveButton(R.string.save_repair_yes) { _, _ ->
@@ -1632,7 +1632,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             return
         }
         val none = getString(R.string.state_version_no_patch)
-        showDialog(AlertDialog.Builder(this)
+        showDialog(PadDialog(this)
             .setTitle(R.string.state_version_title)
             .setMessage(getString(R.string.state_version_mismatch, StateVersion.describe(old.patches, old.crc, none), StateVersion.describe(patchNames, crc, none)))
             .setPositiveButton(R.string.state_load_anyway) { _, _ -> load() }
@@ -1663,7 +1663,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             scriptOverlay.text = ""
             scriptOverlay.visibility = View.GONE
         }
-        showDialog(AlertDialog.Builder(this)
+        showDialog(PadDialog(this)
             .setTitle(R.string.menu_script)
             .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() })
     }
@@ -1677,7 +1677,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             setPadding(p, p, p, p)
             text = NativeLib.getScriptOutput(false).ifEmpty { getString(R.string.script_no_output) }
         }
-        showDialog(AlertDialog.Builder(this)
+        showDialog(PadDialog(this)
             .setTitle(R.string.script_console)
             .setView(android.widget.ScrollView(this).apply { addView(text) })
             .setPositiveButton(R.string.mem_close, null))
@@ -1691,7 +1691,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
         val port = 2345
         if (NativeLib.startGdb(port)) {
-            showDialog(AlertDialog.Builder(this)
+            showDialog(PadDialog(this)
                 .setTitle(R.string.menu_gdb_start)
                 .setMessage(getString(R.string.gdb_started, NetUtil.localIp() ?: "?", port))
                 .setPositiveButton(android.R.string.ok, null))
@@ -1704,7 +1704,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val parts = numbers.split('\n')
         val mine = parts.getOrNull(0).orEmpty().ifEmpty { getString(R.string.mobile_none) }
         val peer = parts.getOrNull(1).orEmpty().ifEmpty { getString(R.string.mobile_none) }
-        showDialog(AlertDialog.Builder(this)
+        showDialog(PadDialog(this)
             .setTitle(R.string.menu_mobile)
             .setMessage(getString(R.string.mobile_numbers, mine, peer))
             .setPositiveButton(android.R.string.ok, null))
@@ -1716,7 +1716,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private fun chooseCartridge() {
         val gba = NativeLib.getPlatform() == 0
         val candidates = store.listRoms().filter { (it.extension in setOf("gba", "agb", "mb")) == gba && it.name != romName }
-        showDialog(AlertDialog.Builder(this)
+        showDialog(PadDialog(this)
             .setTitle(R.string.menu_swap_cart)
             .setItems(candidates.map { it.nameWithoutExtension }.toTypedArray()) { _, which ->
                 val entry = candidates[which]
@@ -1757,7 +1757,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
         val lag = NativeLib.getLagFrames()
         if (lag >= 30) lines += getString(R.string.diag_lag, lag)
-        showDialog(AlertDialog.Builder(this)
+        showDialog(PadDialog(this)
             .setTitle(R.string.menu_diagnose)
             .setMessage(lines.joinToString("\n\n") { "・$it" })
             .setPositiveButton(android.R.string.ok, null)
@@ -1775,9 +1775,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
         config.game.edit().putBoolean("recommendAsked", true).apply()
         if (items.isEmpty()) return
-        AlertDialog.Builder(this)
-            .setTitle(R.string.rec_title)
-            .setMessage(getString(R.string.rec_message, items.joinToString("\n") { "・" + getString(it.label) }))
+        val game = romName.substringBeforeLast(".")
+        PadDialog(this)
+            .setTitle(getString(R.string.rec_title, game))
+            .setMessage(getString(R.string.rec_message, game, items.joinToString("\n\n") { "・" + getString(it.label) }))
             .setPositiveButton(R.string.rec_apply) { _, _ ->
                 val e = config.game.edit()
                 items.forEach { item ->
@@ -1862,7 +1863,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 Toast.makeText(this, if (ok) R.string.movie_playing else R.string.movie_failed, Toast.LENGTH_SHORT).show()
             }
         }
-        showDialog(AlertDialog.Builder(this)
+        showDialog(PadDialog(this)
             .setTitle(R.string.menu_movie)
             .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() })
     }
@@ -2199,7 +2200,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         items += getString(R.string.menu_reset) to { NativeLib.reset() }
         items += getString(R.string.menu_restart_fresh) to { confirmFresh() }
         items += getString(R.string.menu_quit) to { finish() }
-        showDialog(AlertDialog.Builder(this)
+        showDialog(PadDialog(this)
             .setTitle(NativeLib.getGameTitle().trim().ifEmpty { romName.substringBeforeLast('.') })
             .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() })
     }
@@ -2214,7 +2215,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     /** 自動ステートセーブを使わず、電池セーブから始め直す */
     private fun confirmFresh() {
-        showDialog(AlertDialog.Builder(this)
+        showDialog(PadDialog(this)
             .setMessage(R.string.restart_fresh_confirm)
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 store.stateFile(romName, 0).delete()
@@ -2228,7 +2229,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             inputType = InputType.TYPE_CLASS_NUMBER
             setText(config.game.getString("battlechip", "1"))
         }
-        showDialog(AlertDialog.Builder(this)
+        showDialog(PadDialog(this)
             .setTitle(R.string.menu_battlechip)
             .setMessage(R.string.battlechip_help)
             .setView(input)
@@ -2293,7 +2294,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             }
             list.addView(row)
         }
-        dialog = showDialog(AlertDialog.Builder(this)
+        dialog = showDialog(PadDialog(this)
             .setTitle(if (save) R.string.menu_save_state else R.string.menu_load_state)
             .setView(android.widget.ScrollView(this).apply { addView(list) })
             .setNegativeButton(android.R.string.cancel, null))
@@ -2419,7 +2420,7 @@ class MemorySearchDialog(private val activity: AppCompatActivity, private val ch
         root.addView(grid)
         root.addView(status)
         root.addView(results)
-        AlertDialog.Builder(ctx)
+        PadDialog(ctx)
             .setTitle(R.string.menu_memory)
             .setView(android.widget.ScrollView(ctx).apply { addView(root) })
             .setPositiveButton(R.string.mem_close, null)
@@ -2433,7 +2434,7 @@ class MemorySearchDialog(private val activity: AppCompatActivity, private val ch
             inputType = InputType.TYPE_CLASS_NUMBER
             setText(cur.toString())
         }
-        AlertDialog.Builder(ctx)
+        PadDialog(ctx)
             .setTitle(String.format(Locale.US, "%08X", addr))
             .setView(input)
             .setPositiveButton(R.string.mem_write) { _, _ ->

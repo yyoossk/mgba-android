@@ -254,7 +254,7 @@ class ViewerDialog(private val activity: androidx.appcompat.app.AppCompatActivit
             override fun onItemSelected(p: AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) { bank = pos; refresh() }
             override fun onNothingSelected(p: AdapterView<*>?) = Unit
         }
-        AlertDialog.Builder(ctx)
+        PadDialog(ctx)
             .setTitle(R.string.menu_viewer)
             .setView(ScrollView(ctx).apply { addView(root) })
             .setPositiveButton(R.string.mem_close, null)

@@ -1,5 +1,6 @@
 package com.mgba.emulator
 
+import android.view.KeyEvent
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -88,6 +89,9 @@ object CheatFile {
 
 /** チートの一覧・追加・編集 */
 class CheatsActivity : AppCompatActivity() {
+    /** コントローラーの ◯・✕ を、設定に合わせて決定・キャンセルにする */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = super.dispatchKeyEvent(MenuKeys.translated(this, event))
+
     private lateinit var store: RomStore
     private lateinit var romName: String
     private lateinit var cheats: MutableList<Cheat>
@@ -192,7 +196,7 @@ class CheatsActivity : AppCompatActivity() {
     private fun searchDatabase() {
         val folder = getSharedPreferences("cheatdb", MODE_PRIVATE).getString("folder", null)?.let(android.net.Uri::parse)
         if (folder == null) {
-            AlertDialog.Builder(this)
+            PadDialog(this)
                 .setTitle(R.string.cheat_db)
                 .setMessage(R.string.cheat_db_help)
                 .setPositiveButton(R.string.cheat_db_pick) { _, _ -> pickDbFolder.launch(null) }
@@ -229,14 +233,14 @@ class CheatsActivity : AppCompatActivity() {
             .sortedByDescending { it.third }
             .take(30)
         if (ranked.isEmpty()) {
-            AlertDialog.Builder(this)
+            PadDialog(this)
                 .setMessage(getString(R.string.cheat_db_none, found.size))
                 .setPositiveButton(R.string.cheat_db_pick) { _, _ -> pickDbFolder.launch(null) }
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()
             return
         }
-        AlertDialog.Builder(this)
+        PadDialog(this)
             .setTitle(R.string.cheat_db)
             .setItems(ranked.map { it.first.substringBeforeLast('.') }.toTypedArray()) { _, which ->
                 val uri = ranked[which].second
@@ -281,7 +285,7 @@ class CheatsActivity : AppCompatActivity() {
         }
         form.addView(name)
         form.addView(codes)
-        val b = AlertDialog.Builder(this)
+        val b = PadDialog(this)
             .setTitle(if (c == null) R.string.cheat_add else R.string.cheat_edit)
             .setView(form)
             .setPositiveButton(android.R.string.ok, null)

@@ -455,18 +455,18 @@
     <string name="state_other_platform">GB と GBA が違うので読めません</string>
     <string name="state_not_state">ステートのファイルではありません</string>
     <string name="state_load_anyway">それでも読み込む</string>
-    <string name="rec_title">このゲームのおすすめ設定</string>
-    <string name="rec_message">このゲームでは、次の設定にするとよく動きます（次に起動したときから）。\n\n%1$s</string>
+    <string name="rec_title">おすすめ設定（%1$s）</string>
+    <string name="rec_message">「%1$s」は、次の周辺機器・機能に対応しているソフトです。使うには、次の設定を入れてください（次に起動したときから使えます）。使わないなら「使わない」で大丈夫です（遊ぶのに困ることはありません）。\n\n%2$s</string>
     <string name="rec_apply">使う</string>
     <string name="rec_skip">使わない</string>
     <string name="rec_applied">おすすめ設定にしました。次に起動したときから使われます</string>
-    <string name="rec_tilt">傾きセンサー（スマホを傾けて操作）</string>
-    <string name="rec_gyro">回転センサー（スマホを回して操作）</string>
-    <string name="rec_rumble">振動カートリッジ</string>
-    <string name="rec_light">太陽センサー</string>
-    <string name="rec_mirroring">ROM の折り返し（ファミコンミニ）</string>
-    <string name="rec_printer">ポケットプリンター</string>
-    <string name="rec_mobile">モバイルアダプタ GB（設定で DNS を入れると使える）</string>
+    <string name="rec_tilt">傾きセンサー：カートリッジを傾けて操作するソフトです。スマホを傾けて操作できるようにします</string>
+    <string name="rec_gyro">回転センサー：カートリッジを回して操作するソフトです。スマホを回して操作できるようにします</string>
+    <string name="rec_rumble">振動：カートリッジが震えるソフトです。スマホを震わせます</string>
+    <string name="rec_light">太陽センサー：日の光で遊ぶソフトです。明るさを画面やスマホの光センサーで変えられるようにします</string>
+    <string name="rec_mirroring">ROM の折り返し：ファミコンミニのソフトは、これがないと正しく動きません</string>
+    <string name="rec_printer">ポケットプリンター：ゲームの中から絵を印刷できるソフトです（ポケモンなら図鑑など）。印刷した絵は画像として保存します</string>
+    <string name="rec_mobile">モバイルアダプタ GB：携帯電話でつなぐ機能があるソフトです（設定で DNS を入れると使えます）</string>
     <!-- 止まったとき（第22弾） -->
     <string name="hang_title">ゲームが止まったようです</string>
     <string name="hang_cause_halt">CPU が割り込みを待って眠ったまま、起こすものが 1 つもない状態です（二度と動きません）。</string>
@@ -512,4 +512,7 @@
     <string name="patch_fixed_size">「%1$s」：ROM の大きさが違います（パッチは %2$d KB、この ROM は %3$d KB）。大きさを合わせると合うので、合わせてから当てます</string>
     <string name="patch_wrong_rom">「%1$s」は別の版の ROM 用のようです。\nパッチが求める ROM：CRC32 %2$s・%3$d KB\nこの ROM：CRC32 %4$s・%5$d KB %6$s\n（版 1.0 と 1.1・国の違い・改造済みの ROM などで起きます。当てても動かないことがあります）</string>
     <string name="patch_conflict">「%1$s」と「%2$s」が同じ場所（%3$d バイト）を書き換えています。後に当てるほうが優先されるので、組み合わせによっては動かなくなります</string>
+    <string name="add_title">ゲームを追加</string>
+    <string name="add_files">ファイルを選ぶ（アプリにコピー）</string>
+    <string name="add_folder">フォルダを指定する（中のゲームを全部、コピーせずに読み込む）</string>
 </resources>

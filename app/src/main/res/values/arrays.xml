@@ -179,4 +179,6 @@
     <string-array name="orientation_values"><item>sensor</item><item>user</item><item>landscape</item><item>portrait</item></string-array>
     <string-array name="g_orientation_entries"><item>共通の設定に従う</item><item>自動回転（端末の回転ロックに関係なく回す）</item><item>端末の設定に従う</item><item>横（左右は自動）</item><item>縦（上下は自動）</item></string-array>
     <string-array name="g_orientation_values"><item></item><item>sensor</item><item>user</item><item>landscape</item><item>portrait</item></string-array>
+    <string-array name="menu_confirm_entries"><item>自動（日本語なら国内式）</item><item>国内式（◯ で決定・✕ でキャンセル）</item><item>国外式（✕ で決定・◯ でキャンセル）</item></string-array>
+    <string-array name="menu_confirm_values"><item>auto</item><item>circle</item><item>cross</item></string-array>
 </resources>

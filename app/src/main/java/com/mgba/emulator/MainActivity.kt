@@ -1,5 +1,6 @@
 package com.mgba.emulator
 
+import android.view.KeyEvent
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -25,6 +26,9 @@ import java.util.concurrent.Executors
 
 /** ROM の一覧画面 */
 class MainActivity : AppCompatActivity() {
+    /** コントローラーの ◯・✕ を、設定に合わせて決定・キャンセルにする */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = super.dispatchKeyEvent(MenuKeys.translated(this, event))
+
 
     private lateinit var store: RomStore
     private lateinit var adapter: RomAdapter
@@ -43,6 +47,21 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread { Toast.makeText(this, if (n >= 0) getString(R.string.backup_exported, n) else getString(R.string.backup_failed), Toast.LENGTH_LONG).show() }
         }
     }
+    /** ゲームのフォルダを指定する（中のゲームをコピーせずに読み込む。中身が変わったら開くたびに読み直す） */
+    private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            store.setRomFolder(uri)
+            io.execute {
+                val n = store.scanRomFolder()
+                runOnUiThread {
+                    Toast.makeText(this, getString(R.string.folder_scanned, n), Toast.LENGTH_LONG).show()
+                    refresh()
+                }
+            }
+        }
+    }
+
     private val importBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) io.execute {
             val n = runCatching { SaveBackup.import(this, uri) }.getOrDefault(-1)
@@ -65,8 +84,14 @@ class MainActivity : AppCompatActivity() {
         adapter = RomAdapter()
         list.adapter = adapter
 
+        // 「追加」：ファイルを選ぶか、フォルダを指定する（フォルダの中のゲームを全部、自動で読み込む）
         findViewById<ExtendedFloatingActionButton>(R.id.add).setOnClickListener {
-            pickRoms.launch(arrayOf("*/*"))
+            PadDialog(this)
+                .setTitle(R.string.add_title)
+                .setItems(arrayOf(getString(R.string.add_files), getString(R.string.add_folder))) { _, which ->
+                    if (which == 0) pickRoms.launch(arrayOf("*/*")) else pickFolder.launch(null)
+                }
+                .show()
         }
 
         // ファイルマネージャーなどから「開く」で渡されたとき
@@ -126,7 +151,7 @@ class MainActivity : AppCompatActivity() {
         when (item.itemId) {
             R.id.action_sort -> {
                 val labels = arrayOf(getString(R.string.sort_recent), getString(R.string.sort_name), getString(R.string.sort_platform), getString(R.string.sort_added))
-                AlertDialog.Builder(this).setTitle(R.string.menu_sort)
+                PadDialog(this).setTitle(R.string.menu_sort)
                     .setSingleChoiceItems(labels, lib.getInt("sort", Library.SORT_RECENT)) { d, which ->
                         lib.edit().putInt("sort", which).apply()
                         refresh()
@@ -156,7 +181,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             R.id.action_backup_export -> {
-                AlertDialog.Builder(this).setTitle(R.string.menu_backup_export)
+                PadDialog(this).setTitle(R.string.menu_backup_export)
                     .setMessage(R.string.backup_export_help)
                     .setPositiveButton(R.string.backup_with_states) { _, _ -> exportWithStates = true; exportBackup.launch("mgba_backup_" + MediaSaver.stamp() + ".zip") }
                     .setNeutralButton(R.string.backup_saves_only) { _, _ -> exportWithStates = false; exportBackup.launch("mgba_saves_" + MediaSaver.stamp() + ".zip") }
@@ -164,7 +189,7 @@ class MainActivity : AppCompatActivity() {
                     .show()
             }
             R.id.action_backup_import -> {
-                AlertDialog.Builder(this).setTitle(R.string.menu_backup_import)
+                PadDialog(this).setTitle(R.string.menu_backup_import)
                     .setMessage(R.string.backup_import_help)
                     .setPositiveButton(android.R.string.ok) { _, _ -> importBackup.launch(arrayOf("application/zip", "application/octet-stream")) }
                     .setNegativeButton(android.R.string.cancel, null)
@@ -252,7 +277,7 @@ class MainActivity : AppCompatActivity() {
     /** GB メモリカートリッジ：メニューのまま動かすか、中のゲームを取り出して動かすか */
     private fun chooseGbMemoryGame(entry: RomStore.RomEntry, file: java.io.File, data: ByteArray, games: List<GbMemory.Game>) {
         val names = listOf(getString(R.string.gbmem_menu)) + games.map { it.title }
-        AlertDialog.Builder(this)
+        PadDialog(this)
             .setTitle(R.string.gbmem_choose)
             .setItems(names.toTypedArray()) { _, which ->
                 if (which == 0) {
@@ -289,7 +314,7 @@ class MainActivity : AppCompatActivity() {
             getString(R.string.menu_cheats) to { CheatsActivity.open(this, entry.name) },
             getString(R.string.rom_delete) to { confirmDelete(entry) },
         )
-        AlertDialog.Builder(this)
+        PadDialog(this)
             .setTitle(entry.name)
             .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() }
             .show()
@@ -305,7 +330,7 @@ class MainActivity : AppCompatActivity() {
                 return
             }
             val candidates = store.listRoms().filter { isGb(it) }
-            AlertDialog.Builder(this)
+            PadDialog(this)
                 .setTitle(if (plan.role == 0) R.string.rb_link_choose_host else R.string.rb_link_choose_join)
                 .setItems(candidates.map { it.nameWithoutExtension }.toTypedArray()) { _, which ->
                     io.execute {
@@ -354,7 +379,7 @@ class MainActivity : AppCompatActivity() {
     private fun chooseLinkPartner(first: RomStore.RomEntry) {
         fun isGba(e: RomStore.RomEntry) = e.extension in setOf("gba", "agb", "mb")
         val candidates = store.listRoms().filter { isGba(it) == isGba(first) }
-        AlertDialog.Builder(this)
+        PadDialog(this)
             .setTitle(R.string.link_choose)
             .setItems(candidates.map { if (it.name == first.name) getString(R.string.link_same, it.nameWithoutExtension) else it.nameWithoutExtension }.toTypedArray()) { _, which ->
                 val partners = arrayListOf(candidates[which])
@@ -364,7 +389,7 @@ class MainActivity : AppCompatActivity() {
                         startLinked(first, partners)
                         return
                     }
-                    AlertDialog.Builder(this)
+                    PadDialog(this)
                         .setTitle(getString(R.string.link_choose_more, partners.size + 2))
                         .setItems(candidates.map { it.nameWithoutExtension }.toTypedArray()) { _, w ->
                             partners += candidates[w]
@@ -409,7 +434,7 @@ class MainActivity : AppCompatActivity() {
                     else -> getString(R.string.check_dat_none)
                 }).append("\n\n")
                 if (r.problems.isEmpty()) sb.append(getString(R.string.check_header_ok)) else r.problems.forEach { sb.append("・").append(it).append("\n") }
-                AlertDialog.Builder(this)
+                PadDialog(this)
                     .setTitle(entry.name)
                     .setMessage(sb.toString().trim())
                     .setPositiveButton(android.R.string.ok, null)
@@ -419,7 +444,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun confirmDelete(entry: RomStore.RomEntry) {
-        AlertDialog.Builder(this)
+        PadDialog(this)
             .setTitle(R.string.rom_delete)
             .setMessage(getString(if (entry.uri != null) R.string.rom_hide_confirm else R.string.rom_delete_confirm, entry.name))
             .setPositiveButton(R.string.rom_delete) { _, _ ->
@@ -431,7 +456,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showAbout() {
-        AlertDialog.Builder(this)
+        PadDialog(this)
             .setTitle(R.string.app_name)
             .setMessage(getString(R.string.about_text, BuildConfigInfo.versionName(this)))
             .setPositiveButton(android.R.string.ok, null)

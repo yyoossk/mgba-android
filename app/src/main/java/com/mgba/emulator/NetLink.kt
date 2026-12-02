@@ -569,7 +569,7 @@ object NetDialog {
         roleGroup.setOnCheckedChangeListener { _, _ -> update() }
         update()
 
-        AlertDialog.Builder(activity)
+        PadDialog(activity)
             .setTitle(R.string.net_title)
             .setView(android.widget.ScrollView(activity).apply { addView(root) })
             .setPositiveButton(android.R.string.ok) { _, _ ->
@@ -650,7 +650,7 @@ object NetDialog {
         val adapter = android.widget.ArrayAdapter<String>(activity, android.R.layout.simple_list_item_1)
         var launched = false
         lateinit var dialog: AlertDialog
-        dialog = AlertDialog.Builder(activity)
+        dialog = PadDialog(activity)
             .setTitle(R.string.wd_searching)
             .setAdapter(adapter) { _, which ->
                 names.getOrNull(which)?.let { wd.connect(it) }
@@ -685,10 +685,10 @@ object NetDialog {
         }
         val devices = BluetoothBridge.bonded(activity)
         if (devices.isEmpty()) {
-            AlertDialog.Builder(activity).setMessage(R.string.bt_no_paired).setPositiveButton(android.R.string.ok, null).show()
+            PadDialog(activity).setMessage(R.string.bt_no_paired).setPositiveButton(android.R.string.ok, null).show()
             return
         }
-        AlertDialog.Builder(activity)
+        PadDialog(activity)
             .setTitle(R.string.bt_choose)
             .setItems(devices.map { (it.name ?: it.address) }.toTypedArray()) { _, which ->
                 onPlan(base.copy(port = NetPlan.DEFAULT_PORT, btAddress = devices[which].address))
