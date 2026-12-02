@@ -67,6 +67,21 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
+    private val pickOverrides = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val ctx = requireContext()
+            val text = runCatching { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
+            val n = text?.let { Overrides.count(it) } ?: 0
+            if (text != null && n > 0) {
+                store.overridesFile().writeText(text)
+                Toast.makeText(ctx, getString(R.string.overrides_imported, n), Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(ctx, R.string.overrides_failed, Toast.LENGTH_LONG).show()
+            }
+            updateSummaries()
+        }
+    }
+
     private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching {
@@ -99,6 +114,9 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         findPreference<Preference>("romFolder")?.summary = store.romFolder()?.let {
             getString(R.string.folder_set, Uri.decode(it.lastPathSegment ?: it.toString()))
         } ?: getString(R.string.folder_none)
+        if (store.overridesFile().exists()) {
+            findPreference<Preference>("overrides")?.summary = getString(R.string.overrides_set)
+        }
     }
 
     override fun onPreferenceTreeClick(preference: Preference): Boolean {
@@ -106,6 +124,17 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         when {
             key == "keymap" -> KeyMapDialog.show(requireContext())
             key == "log" -> LogDialog.show(requireContext())
+            key == "overrides" -> {
+                if (store.overridesFile().exists()) {
+                    AlertDialog.Builder(requireContext())
+                        .setTitle(preference.title)
+                        .setItems(arrayOf(getString(R.string.overrides_pick), getString(R.string.overrides_remove))) { _, which ->
+                            if (which == 0) pickOverrides.launch(arrayOf("*/*")) else { store.overridesFile().delete(); updateSummaries(); findPreference<Preference>("overrides")?.setSummary(R.string.overrides_summary) }
+                        }.show()
+                } else {
+                    pickOverrides.launch(arrayOf("*/*"))
+                }
+            }
             key == "romFolder" -> {
                 if (store.romFolder() == null) {
                     pickFolder.launch(null)
@@ -183,6 +212,17 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
             p.entries = arrayOf<CharSequence>(getString(R.string.palette_default)) + names
             p.entryValues = arrayOf<CharSequence>("") + names.indices.map { it.toString() }
         }
+        // タイムゾーンの一覧
+        findPreference<ListPreference>("rtcZone")?.let { p ->
+            val ids = java.util.TimeZone.getAvailableIDs().filter { it.contains('/') && !it.startsWith("Etc/") && !it.startsWith("SystemV/") }.sorted()
+            p.entries = arrayOf<CharSequence>(getString(R.string.rtc_zone_none)) + ids.map { id ->
+                val off = java.util.TimeZone.getTimeZone(id).rawOffset / 60000
+                String.format(java.util.Locale.US, "%s（UTC%+d:%02d）", id, off / 60, kotlin.math.abs(off % 60))
+            }
+            p.entryValues = arrayOf<CharSequence>("") + ids
+        }
+        findPreference<EditTextPreference>("idleLoop")?.setOnBindEditTextListener { it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS }
+        findPreference<EditTextPreference>("dolphinHost")?.setOnBindEditTextListener { it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI }
         for (k in listOf("rtcOffsetHours", "battlechip")) {
             findPreference<EditTextPreference>(k)?.setOnBindEditTextListener {
                 it.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL
@@ -219,6 +259,7 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
             "saveImport" -> pickSave.launch(arrayOf("*/*"))
             "saveExport" -> exportSave.launch(store.saveKey(romName) + ".sav")
             "saveBackup" -> showBackups()
+            "saveConvert" -> showSaveConvert()
             else -> return super.onPreferenceTreeClick(preference)
         }
         return true
@@ -237,6 +278,33 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
             .setNeutralButton(R.string.patch_remove_all) { _, _ ->
                 store.removeAllPatches(romName)
                 reopenForNewKey()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** Flash 64KB ⇔ 128KB（ほかのエミュレーターのセーブを合わせる） */
+    private fun showSaveConvert() {
+        val f = store.saveFile(romName)
+        if (!f.exists()) {
+            Toast.makeText(requireContext(), R.string.save_none, Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(requireContext())
+            .setTitle(getString(R.string.save_convert_title, f.length() / 1024))
+            .setItems(arrayOf(getString(R.string.save_convert_64), getString(R.string.save_convert_128))) { _, which ->
+                store.backupSave(romName)
+                val data = f.readBytes()
+                val out = if (which == 0) {
+                    data.copyOf(0x10000)
+                } else {
+                    // 足りない分は 0xFF（消去済み）で埋める
+                    ByteArray(0x20000) { i -> if (i < data.size) data[i] else 0xFF.toByte() }
+                }
+                f.writeBytes(out)
+                preferenceManager.sharedPreferences?.edit()?.putString("saveType", if (which == 0) "2" else "3")?.apply()
+                findPreference<ListPreference>("saveType")?.value = if (which == 0) "2" else "3"
+                Toast.makeText(requireContext(), R.string.save_converted, Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()

@@ -61,7 +61,64 @@ static int audioGainPercent = 100; /* 0〜400 */
 static int lowPassLevel = 0;       /* 0 = なし、1 = 弱、2 = 強 */
 static float lpL = 0.f, lpR = 0.f;
 
+/* 録画用：出した音を写しておく（録画しているときだけ） */
+#define CAPTURE_FRAMES 65536
+static int16_t captureBuf[CAPTURE_FRAMES * 2];
+static atomic_uint captureHead = 0, captureTail = 0;
+static atomic_bool captureOn = false;
+
+static void audioCapture(const int16_t* s, unsigned frames) {
+	unsigned head = atomic_load(&captureHead);
+	unsigned tail = atomic_load(&captureTail);
+	for (unsigned i = 0; i < frames; ++i) {
+		if (head - tail >= CAPTURE_FRAMES) {
+			break; /* 読まれていない：あふれた分は捨てる */
+		}
+		unsigned p = head % CAPTURE_FRAMES;
+		captureBuf[p * 2] = s[i * 2];
+		captureBuf[p * 2 + 1] = s[i * 2 + 1];
+		++head;
+	}
+	atomic_store(&captureHead, head);
+}
+
+JNIEXPORT void JNICALL JNI_FN(setAudioCapture)(JNIEnv* env, jclass clazz, jboolean on) {
+	(void) env;
+	(void) clazz;
+	atomic_store(&captureTail, atomic_load(&captureHead));
+	atomic_store(&captureOn, on);
+}
+
+/* 写しておいた音を読む（ステレオ 48kHz。戻り値は読んだフレーム数） */
+JNIEXPORT jint JNICALL JNI_FN(readAudioCapture)(JNIEnv* env, jclass clazz, jshortArray out) {
+	(void) clazz;
+	jsize len = (*env)->GetArrayLength(env, out) / 2;
+	unsigned head = atomic_load(&captureHead);
+	unsigned tail = atomic_load(&captureTail);
+	unsigned n = head - tail;
+	if (n > (unsigned) len) {
+		n = (unsigned) len;
+	}
+	jshort* dst = (*env)->GetShortArrayElements(env, out, NULL);
+	for (unsigned i = 0; i < n; ++i) {
+		unsigned p = (tail + i) % CAPTURE_FRAMES;
+		dst[i * 2] = captureBuf[p * 2];
+		dst[i * 2 + 1] = captureBuf[p * 2 + 1];
+	}
+	(*env)->ReleaseShortArrayElements(env, out, dst, 0);
+	atomic_store(&captureTail, tail + n);
+	return (jint) n;
+}
+
+static void audioPostProcessFx(int16_t* s, unsigned frames);
 static void audioPostProcess(int16_t* s, unsigned frames) {
+	audioPostProcessFx(s, frames);
+	if (atomic_load(&captureOn)) {
+		audioCapture(s, frames);
+	}
+}
+
+static void audioPostProcessFx(int16_t* s, unsigned frames) {
 	if (audioGainPercent == 100 && lowPassLevel == 0) {
 		return;
 	}

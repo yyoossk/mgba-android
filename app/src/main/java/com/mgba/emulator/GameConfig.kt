@@ -33,7 +33,7 @@ class GameConfig(context: Context, val store: RomStore, val romName: String) {
     }
 
     /** mGBA に渡す設定を作る */
-    fun nativeConfig(): Pair<Array<String>, Array<String>> {
+    fun nativeConfig(gameCode: String = "", refreshRate: Float = 60f): Pair<Array<String>, Array<String>> {
         val k = ArrayList<String>()
         val v = ArrayList<String>()
         fun put(key: String, value: String) {
@@ -61,22 +61,58 @@ class GameConfig(context: Context, val store: RomStore, val romName: String) {
         put("android.gbPalette", str("gbPalette", "-1"))
 
         // セーブ・周辺機器・時計
-        put("android.savetype", game.getString("saveType", "-1") ?: "-1")
-        var hw = 0
+        // overrides.ini（取り込んだもの）の設定。ゲームの設定で決めたものが優先
+        val ov = Overrides.find(store.overridesFile(), gameCode)
+        val saveType = game.getString("saveType", "-1") ?: "-1"
+        put("android.savetype", if (saveType == "-1" && ov?.saveType != null) ov.saveType.toString() else saveType)
+        var hw = ov?.hardware ?: 0
         if (game.getBoolean("hwRumble", false)) hw = hw or NativeLib.HW_RUMBLE
         if (game.getBoolean("hwTilt", false)) hw = hw or NativeLib.HW_TILT
         if (game.getBoolean("hwGyro", false)) hw = hw or NativeLib.HW_GYRO
         if (game.getBoolean("hwLight", false)) hw = hw or NativeLib.HW_LIGHT_SENSOR
         put("android.hardware", hw.toString())
         put("android.rtcMode", if (game.getBoolean("rtcForce", false)) "1" else "0")
-        val offsetHours = game.getString("rtcOffsetHours", "0")?.toDoubleOrNull() ?: 0.0
-        put("android.rtcOffsetMs", (offsetHours * 3600_000).toLong().toString())
+        put("android.rtcOffsetMs", rtcOffsetMs().toString())
 
         // 遅延・速さ
         put("android.runAhead", str("runAhead", "0"))
         put("android.rewind", if (bool("rewind", false)) "1" else "0")
         put("android.lowLatency", if (bool("lowLatency", false)) "1" else "0")
         put("android.bigCores", if (bool("bigCores", true)) "1" else "0")
+
+        // 互換性
+        if (game.getBoolean("vbaBugCompat", false)) put("android.vbaBugCompat", "1")
+        if (game.getBoolean("mirroring", false)) put("android.mirroring", "1")
+        val idle = (game.getString("idleLoop", "") ?: "").trim().removePrefix("0x").ifEmpty { ov?.idleLoop ?: "" }
+        if (idle.isNotEmpty()) put("android.idleLoop", idle)
+        if (game.getBoolean("printer", false)) put("android.printer", "1")
+        val dolphin = (game.getString("dolphinHost", "") ?: "").trim()
+        if (dolphin.isNotEmpty()) put("android.dolphin", dolphin)
+
+        // ランアヘッド（2 つ目の mGBA で先読みする方式は 1〜4 フレーム）
+        if (bool("runAheadInstance", false)) {
+            val n = int("runAhead", 0)
+            if (n > 0) {
+                put("android.aheadFrames", n.toString())
+                put("android.runAhead", "0")
+            }
+        }
+
+        // 音
+        put("android.gain", str("audioGain", "100"))
+        put("android.lowPass", str("lowPass", "0"))
+        if (bool("drc", false)) put("android.drc", "1")
+        if (bool("audioAuto", true)) put("android.audioAuto", "1")
+
+        // 画面に合わせてフレームを進める（60Hz の倍数の画面だけ）
+        if (bool("videoSync", false)) {
+            val n = Math.round(refreshRate / 60f)
+            if (n in 1..4 && kotlin.math.abs(refreshRate / 60f - n) < 0.03f) put("android.videoSync", n.toString())
+        }
+        put("android.frameDelay", str("frameDelay", "0"))
+        if (bool("bfi", false)) put("android.bfi", "1")
+        if (bool("frontBuffer", false)) put("android.frontBuffer", "1")
+        if (bool("swappy", false)) put("android.swappy", "1")
 
         // バトルチップゲート
         val chip = game.getString("battlechip", "0")?.toIntOrNull() ?: 0
@@ -85,6 +121,32 @@ class GameConfig(context: Context, val store: RomStore, val romName: String) {
             put("android.battlechipFlavor", game.getString("battlechipFlavor", "4") ?: "4")
         }
         return k.toTypedArray() to v.toTypedArray()
+    }
+
+    /**
+     * 時計のずれ（ミリ秒）。
+     *   rtcMode = "offset"：時間でずらす / "date"：決めた日時から始める / "zone"：別のタイムゾーンの時刻にする
+     */
+    fun rtcOffsetMs(): Long {
+        val now = System.currentTimeMillis()
+        return when (game.getString("rtcMode", "offset")) {
+            "date" -> {
+                val text = (game.getString("rtcDate", "") ?: "").trim()
+                val t = runCatching { java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).parse(text)?.time }.getOrNull()
+                if (t == null) 0L else t - now
+            }
+            "zone" -> {
+                val id = game.getString("rtcZone", "") ?: ""
+                if (id.isEmpty()) 0L else {
+                    val tz = java.util.TimeZone.getTimeZone(id)
+                    (tz.getOffset(now) - java.util.TimeZone.getDefault().getOffset(now)).toLong()
+                }
+            }
+            else -> {
+                val offsetHours = game.getString("rtcOffsetHours", "0")?.toDoubleOrNull() ?: 0.0
+                (offsetHours * 3600_000).toLong()
+            }
+        }
     }
 
     companion object {
@@ -167,4 +229,53 @@ object KeyMap {
 
     fun describe(codes: List<Int>): String =
         if (codes.isEmpty()) "（なし）" else codes.joinToString("、") { KeyEvent.keyCodeToString(it).removePrefix("KEYCODE_") }
+}
+
+/** mGBA の overrides.ini（ゲームごとのセーブの種類・周辺機器・待機ループ） */
+object Overrides {
+    class Entry(val saveType: Int?, val hardware: Int?, val idleLoop: String?)
+
+    private var cacheFile: java.io.File? = null
+    private var cacheTime = 0L
+    private var cache: Map<String, Map<String, String>> = emptyMap()
+
+    /** [gba.override.XXXX] の節を読む */
+    fun parse(text: String): Map<String, Map<String, String>> {
+        val out = HashMap<String, HashMap<String, String>>()
+        var cur: HashMap<String, String>? = null
+        for (raw in text.lines()) {
+            val line = raw.trim()
+            if (line.startsWith("[") && line.endsWith("]")) {
+                val name = line.substring(1, line.length - 1)
+                cur = if (name.startsWith("gba.override.")) out.getOrPut(name.removePrefix("gba.override.").uppercase()) { HashMap() } else null
+            } else if (cur != null) {
+                val i = line.indexOf('=')
+                if (i > 0) cur[line.substring(0, i).trim()] = line.substring(i + 1).trim()
+            }
+        }
+        return out
+    }
+
+    fun find(file: java.io.File, code: String): Entry? {
+        if (code.isEmpty() || !file.exists()) return null
+        if (file != cacheFile || file.lastModified() != cacheTime) {
+            cache = runCatching { parse(file.readText()) }.getOrDefault(emptyMap())
+            cacheFile = file
+            cacheTime = file.lastModified()
+        }
+        val m = cache[code.uppercase()] ?: return null
+        val save = when (m["savetype"]?.uppercase()) {
+            "SRAM" -> 1
+            "FLASH512" -> 2
+            "FLASH1M" -> 3
+            "EEPROM" -> 4
+            "EEPROM512" -> 5
+            "NONE" -> 0
+            else -> null
+        }
+        return Entry(save, m["hardware"]?.let { it.toIntOrNull() ?: it.removePrefix("0x").toIntOrNull(16) }, m["idleLoop"]?.removePrefix("0x"))
+    }
+
+    /** 取り込んだファイルに何本分の設定があるか */
+    fun count(text: String) = parse(text).size
 }

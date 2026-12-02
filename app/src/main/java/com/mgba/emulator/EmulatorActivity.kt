@@ -52,7 +52,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
 
     private lateinit var store: RomStore
     private lateinit var rom: File
-    private val romName get() = rom.name
+    private var romName = ""
     private lateinit var config: GameConfig
     private lateinit var surface: SurfaceView
     private lateinit var pad: GamepadView
@@ -86,6 +86,55 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
     private var hardware = 0
     private val handler = Handler(Looper.getMainLooper())
 
+    // 録画・多人数・画像
+    private var recorder: ScreenRecorder? = null
+    private var recordFile: File? = null
+    private val multiPad = MultiPad()
+    private var cameraPicture: android.graphics.Bitmap? = null
+    private var thermalReduced = false
+    private var rumbleAmp = 255
+
+    private val pickEReaderImage = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val bmp = runCatching { contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } }.getOrNull()
+            val ok = bmp != null && run {
+                val px = IntArray(bmp.width * bmp.height)
+                bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+                NativeLib.scanEReaderImage(px, bmp.width, bmp.height, File(cacheDir, "ereader.raw").absolutePath)
+            }
+            Toast.makeText(this, if (ok) R.string.ereader_ok else R.string.ereader_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
+    private val pickCameraImage = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            cameraPicture = runCatching { contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } }.getOrNull()
+            if (cameraPicture != null) {
+                runCatching { androidx.camera.lifecycle.ProcessCameraProvider.getInstance(this).get().unbindAll() }
+                cameraBound = false
+                Toast.makeText(this, R.string.camera_picture_set, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    private val exportState = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null) {
+            val tmp = File(cacheDir, "export.ss")
+            val ok = NativeLib.saveState(tmp.absolutePath) && runCatching {
+                contentResolver.openOutputStream(uri)?.use { os -> tmp.inputStream().use { it.copyTo(os) } } != null
+            }.getOrDefault(false)
+            tmp.delete()
+            Toast.makeText(this, if (ok) R.string.state_exported else R.string.state_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
+    private val importState = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val tmp = File(cacheDir, "import.ss")
+            val ok = runCatching { contentResolver.openInputStream(uri)?.use { input -> tmp.outputStream().use { input.copyTo(it) } } != null }.getOrDefault(false) &&
+                NativeLib.loadState(tmp.absolutePath)
+            tmp.delete()
+            Toast.makeText(this, if (ok) R.string.state_imported else R.string.state_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     // センサー・振動
     private var sensorManager: SensorManager? = null
     private var vibrator: Vibrator? = null
@@ -117,6 +166,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
 
         store = RomStore(this)
         rom = File(intent.getStringExtra(EXTRA_ROM) ?: run { finish(); return })
+        romName = intent.getStringExtra(EXTRA_ROM_NAME) ?: rom.name
         rom2 = intent.getStringExtra(EXTRA_ROM2)?.let(::File)
         netMode = intent.getIntExtra(EXTRA_NET_MODE, -1)
         netPlan = NetPlan.from(intent)
@@ -175,9 +225,15 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         pad.onMenu = { showMenu() }
         pad.onSwap = { swapPlayer() }
 
+        // フレームペーシング（Swappy）は起動前に画面を教えておく
+        if (config.bool("swappy", false)) NativeLib.setActivity(this)
+
         // 電池セーブのバックアップを取ってから起動
         store.backupSave(romName)
-        var (keys, vals) = config.nativeConfig()
+        val (romToLoad, patchFiles) = store.preparePatched(rom, romName, config.bool("autoPatch", true), config.bool("fixChecksum", false))
+        @Suppress("DEPRECATION")
+        val refresh = (if (Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay)?.refreshRate ?: 60f
+        var (keys, vals) = config.nativeConfig(store.gameCode(romToLoad), refresh)
         rom2?.let { r2 ->
             store.backupSave(r2.name)
             val save2 = store.linkSaveFile(r2.name, r2.name == romName)
@@ -192,14 +248,15 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
                 btBridge = BluetoothBridge(this, plan) { msg -> runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() } }.also { it.start() }
             }
         }
-        val patches = store.patchesFor(romName).map { it.absolutePath }.toTypedArray()
-        loaded = NativeLib.loadGame(rom.absolutePath, store.saveFile(romName).absolutePath, patches, keys, vals)
+        store.lastPatchError?.let { Toast.makeText(this, getString(R.string.patch_apply_failed, it), Toast.LENGTH_LONG).show() }
+        val patches = patchFiles.map { it.absolutePath }.toTypedArray()
+        loaded = NativeLib.loadGame(romToLoad.absolutePath, store.saveFile(romName).absolutePath, patches, keys, vals)
         if (!loaded) {
             Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
             finish()
             return
         }
-        store.markPlayed(rom)
+        store.markPlayed(romName)
         hardware = NativeLib.getHardware()
         pad.isGba = NativeLib.getPlatform() == 0
         linked = NativeLib.isLinked()
@@ -236,7 +293,17 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         NativeLib.setFilterMode(config.int("filter", 1))
         NativeLib.setColorCorrection(config.bool("colorCorrection", false))
         NativeLib.setFrameBlend(config.bool("frameBlend", false))
-        NativeLib.setPowerSave(config.bool("powerSave", false))
+        // ゲームモードが「バッテリー節約」なら省電力モードにする（Android 12 以降）
+        val batteryMode = Build.VERSION.SDK_INT >= 31 &&
+            getSystemService(android.app.GameManager::class.java)?.gameMode == android.app.GameManager.GAME_MODE_BATTERY
+        NativeLib.setPowerSave(config.bool("powerSave", false) || batteryMode)
+        NativeLib.setGhosting(config.int("ghosting", 0))
+        NativeLib.setScreenEffect(config.int("screenEffect", 0))
+        NativeLib.setAudioFilter(config.int("audioGain", 100), config.int("lowPass", 0))
+        val muted = config.game.getStringSet("muteChannels", emptySet()) ?: emptySet()
+        for (ch in 0..5) NativeLib.setAudioChannelEnabled(ch, ch.toString() !in muted)
+        rumbleAmp = config.int("rumbleStrength", 255).coerceIn(1, 255)
+        pad.hapticHook = if (config.bool("hapticPrimitive", true)) ::clickHaptic else null
         pad.visibility = if (config.bool("showPad", true)) View.VISIBLE else View.INVISIBLE
         pad.opacity = config.int("padOpacity", 140)
         pad.showTurbo = config.bool("turboButtons", false)
@@ -245,6 +312,9 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         turboRate = config.int("turboRate", 4).coerceAtLeast(2)
         deadzone = config.str("deadzone", "0.35").toFloatOrNull() ?: 0.35f
         keyTable = KeyMap.table(global)
+        val multi = config.bool("sgbMultiPad", false)
+        if (sgbMultiPad && !multi) multiPad.reset()
+        sgbMultiPad = multi
         stats.visibility = if (config.bool("showStats", false)) View.VISIBLE else View.GONE
         val lightMode = config.game.getString("lightMode", "auto") ?: "auto"
         lightAuto = lightMode == "auto"
@@ -307,6 +377,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
 
     override fun onDestroy() {
         super.onDestroy()
+        if (isFinishing) stopRecording()
         if (loaded && isFinishing) {
             if (!linked && config.bool("autoState", true)) {
                 NativeLib.saveState(store.stateFile(romName, 0).absolutePath)
@@ -314,9 +385,11 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             }
             NativeLib.setSurface(null)
             NativeLib.unloadGame() // ここで電池セーブが書き出される
+            NativeLib.setActivity(null)
             loaded = false
         }
         if (isFinishing) {
+            DirectRom.release()
             btBridge?.close()
             btBridge = null
             if (netPlan?.method == NetMethod.WIFI_DIRECT) runCatching { WifiDirect(this).removeGroup() }
@@ -358,6 +431,9 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
                 if (tick % 30 == 0 && linked && netMode < 0) relayout()
                 if (tick % 30 == 0 && netMode >= 0) updateNetLabel()
                 if (tick % 30 == 0 && stats.visibility == View.VISIBLE) updateStats()
+                if (tick % 30 == 15 && config.game.getBoolean("printer", false)) checkPrinter()
+                if (tick % 300 == 100) checkThermal()
+                if (tick % 10 == 5 && cameraPicture != null) feedCameraPicture()
             }
             handler.postDelayed(this, 16)
         }
@@ -365,7 +441,9 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
 
     private fun updateStats() {
         val s = NativeLib.getStats()
-        stats.text = getString(R.string.stats_format, s[0] / 10f, s[1] / 1000f, s[2], s[3], s[4], s[5])
+        stats.text = getString(R.string.stats_format, s[0] / 10f, s[1] / 1000f, s[2], s[3], s[4], s[5]) +
+            getString(R.string.stats_input, NativeLib.getInputLatency() / 10f) +
+            (if (recorder != null) getString(R.string.stats_recording) else "")
     }
 
     /** スーパーゲームボーイの枠などで画面サイズが変わったら並べ直す */
@@ -552,7 +630,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         val v = vibrator ?: return
         if (on || count != lastRumbleCount) {
             // 振動中は短い振動をつなげる
-            if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(40, VibrationEffect.DEFAULT_AMPLITUDE))
+            if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(40, if (v.hasAmplitudeControl()) rumbleAmp else VibrationEffect.DEFAULT_AMPLITUDE))
             else @Suppress("DEPRECATION") v.vibrate(40)
         } else if (rumbleWasOn) {
             v.cancel()
@@ -565,7 +643,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
 
     /** ゲームがカメラを使い始めたら、スマホのカメラをつなぐ */
     private fun checkCamera() {
-        if (cameraBound || NativeLib.getCameraRequest() == 0) return
+        if (cameraBound || cameraPicture != null || NativeLib.getCameraRequest() == 0) return
         if (androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
             startCamera()
         } else if (!cameraAsked) {
@@ -653,6 +731,14 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         if (menuOpen) return super.dispatchKeyEvent(event)
         val action = keyTable[event.keyCode] ?: return super.dispatchKeyEvent(event)
         val down = event.action == KeyEvent.ACTION_DOWN
+        // ゲームパッドごとに 1P〜4P（スーパーゲームボーイ）
+        if (sgbMultiPad && action.bit != 0 && event.deviceId > 0 && event.isFromSource(InputDevice.SOURCE_GAMEPAD)) {
+            val player = multiPad.playerOf(event.deviceId)
+            if (player > 0) {
+                NativeLib.setSgbKeys(player, multiPad.set(player, action.bit, down))
+                return true
+            }
+        }
         val first = down && event.repeatCount == 0
         when (action) {
             KeyMap.Action.MENU -> if (event.action == KeyEvent.ACTION_UP) showMenu()
@@ -674,6 +760,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
     }
 
     private var triggerFastHeld = false
+    private var sgbMultiPad = false
 
     /** ゲームパッドのスティック・ハットスイッチ・アナログのトリガー */
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
@@ -690,6 +777,13 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             if (keyTable[KeyEvent.KEYCODE_BUTTON_L2] == KeyMap.Action.REWIND) setRewind(lt > 0.5f)
             if (rt > 0.5f && !triggerFastHeld && keyTable[KeyEvent.KEYCODE_BUTTON_R2] == KeyMap.Action.FAST) toggleFastForward()
             triggerFastHeld = rt > 0.5f
+            if (sgbMultiPad && event.deviceId > 0) {
+                val player = multiPad.playerOf(event.deviceId)
+                if (player > 0) {
+                    NativeLib.setSgbKeys(player, multiPad.setAxis(player, k))
+                    return true
+                }
+            }
             if (k != axisKeys) {
                 axisKeys = k
                 pushKeys()
@@ -720,6 +814,115 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
 
     private fun saveThumb(slot: Int) {
         NativeLib.getScreenshot()?.let { store.writePng(store.stateThumb(romName, slot), it, NativeLib.getVideoWidth(), NativeLib.getVideoHeight()) }
+    }
+
+    // ---------- 写真・録画・操作の記録 ----------
+
+    private fun takeScreenshot() {
+        val px = NativeLib.getScreenshot() ?: return
+        val where = MediaSaver.savePng(this, romName.substringBeforeLast('.') + "_" + MediaSaver.stamp(), px, NativeLib.getVideoWidth(), NativeLib.getVideoHeight(), 2)
+        Toast.makeText(this, if (where != null) getString(R.string.screenshot_saved, where) else getString(R.string.screenshot_failed), Toast.LENGTH_LONG).show()
+    }
+
+    private fun startRecording() {
+        val f = File(cacheDir, "record.mp4")
+        val r = ScreenRecorder(f, NativeLib.getVideoWidth(), NativeLib.getVideoHeight())
+        if (r.start()) {
+            recorder = r
+            recordFile = f
+            Toast.makeText(this, R.string.record_started, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun stopRecording() {
+        val r = recorder ?: return
+        recorder = null
+        r.stop()
+        val f = recordFile ?: return
+        val err = r.error
+        val where = if (err == null && f.length() > 0) MediaSaver.saveFile(this, f, romName.substringBeforeLast('.') + "_" + MediaSaver.stamp() + ".mp4", "video/mp4", android.os.Environment.DIRECTORY_MOVIES) else null
+        f.delete()
+        Toast.makeText(this, if (where != null) getString(R.string.record_saved, where) else getString(R.string.record_failed, err ?: ""), Toast.LENGTH_LONG).show()
+    }
+
+    /** 操作の記録・再生（ステートと押したボタンを保存する） */
+    private fun showMovieMenu() {
+        val base = File(store.movieDir, store.saveKey(romName))
+        val mode = NativeLib.getMovieMode()
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        if (mode == 1) {
+            items += getString(R.string.movie_stop_record) to {
+                val stamp = MediaSaver.stamp()
+                File(base.path + ".rec.state").renameTo(File(base.path + "_" + stamp + ".state"))
+                val ok = NativeLib.stopRecording(base.path + "_" + stamp + ".keys")
+                Toast.makeText(this, if (ok) R.string.movie_saved else R.string.movie_failed, Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            items += getString(R.string.movie_start_record) to {
+                val ok = NativeLib.startRecording(base.path + ".rec.state")
+                Toast.makeText(this, if (ok) R.string.movie_recording else R.string.movie_failed, Toast.LENGTH_SHORT).show()
+            }
+        }
+        val movies = (store.movieDir.listFiles() ?: emptyArray())
+            .filter { it.name.startsWith(base.name + "_") && it.name.endsWith(".keys") }
+            .sortedByDescending { it.lastModified() }
+        for (m in movies.take(10)) {
+            val stamp = m.name.removePrefix(base.name + "_").removeSuffix(".keys")
+            items += getString(R.string.movie_play, stamp) to {
+                val ok = NativeLib.startPlayback(File(store.movieDir, base.name + "_" + stamp + ".state").absolutePath, m.absolutePath)
+                Toast.makeText(this, if (ok) R.string.movie_playing else R.string.movie_failed, Toast.LENGTH_SHORT).show()
+            }
+        }
+        showDialog(AlertDialog.Builder(this)
+            .setTitle(R.string.menu_movie)
+            .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() })
+    }
+
+    /** ポケットプリンターで印刷されたら写真に保存する */
+    private fun checkPrinter() {
+        val px = NativeLib.takePrintedImage() ?: return
+        val h = px.size / 160
+        if (h <= 0) return
+        val where = MediaSaver.savePng(this, "print_" + MediaSaver.stamp(), px, 160, h, 2)
+        Toast.makeText(this, if (where != null) getString(R.string.printer_saved, where) else getString(R.string.screenshot_failed), Toast.LENGTH_LONG).show()
+    }
+
+    /** 端末が熱くなってきたらランアヘッドを減らす（Android 11 以降） */
+    private fun checkThermal() {
+        if (Build.VERSION.SDK_INT < 30 || !config.bool("thermalGuard", true)) return
+        val runAhead = config.int("runAhead", 0)
+        if (runAhead <= 0) return
+        val pm = getSystemService(PowerManager::class.java) ?: return
+        val headroom = pm.getThermalHeadroom(10)
+        if (headroom.isNaN()) return
+        if (!thermalReduced && headroom > 0.95f) {
+            thermalReduced = true
+            NativeLib.setRunAhead(if (config.bool("runAheadInstance", false)) 1 else 0)
+            Toast.makeText(this, R.string.thermal_reduced, Toast.LENGTH_SHORT).show()
+        } else if (thermalReduced && headroom < 0.75f) {
+            thermalReduced = false
+            NativeLib.setRunAhead(runAhead)
+        }
+    }
+
+    /** カメラの代わりの画像を渡し続ける */
+    private fun feedCameraPicture() {
+        val bmp = cameraPicture ?: return
+        val req = NativeLib.getCameraRequest()
+        val tw = req ushr 16
+        val th = req and 0xFFFF
+        if (tw > 0 && th > 0) NativeLib.setCameraImage(CameraImage.gray(bmp, tw, th), tw, th)
+    }
+
+    /** くっきりした振動（Android 11 以降で対応している端末） */
+    private var clickVibrator: Vibrator? = null
+    private fun clickHaptic(): Boolean {
+        if (Build.VERSION.SDK_INT < 30) return false
+        val v = clickVibrator ?: (if (Build.VERSION.SDK_INT >= 31) getSystemService(VibratorManager::class.java)?.defaultVibrator
+            else @Suppress("DEPRECATION") getSystemService(Vibrator::class.java))?.also { clickVibrator = it } ?: return false
+        if (!v.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK)) return false
+        v.vibrate(VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.7f).compose())
+        return true
     }
 
     // ---------- メニュー ----------
@@ -757,7 +960,17 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             useFrontCamera = !useFrontCamera
             startCamera()
         }
-        items += getString(R.string.menu_memory) to { activeDialog = null; MemorySearchDialog(this) { closeMenu() }.show() }
+        items += getString(R.string.menu_screenshot) to { takeScreenshot() }
+        items += getString(if (recorder != null) R.string.menu_record_stop else R.string.menu_record_start) to { if (recorder != null) stopRecording() else startRecording() }
+        items += getString(R.string.menu_movie) to { showMovieMenu() }
+        items += getString(R.string.menu_state_export) to { exportState.launch(store.saveKey(romName) + "_" + MediaSaver.stamp() + ".ss") }
+        items += getString(R.string.menu_state_import) to { importState.launch(arrayOf("*/*")) }
+        if (hardware and NativeLib.HW_EREADER != 0) items += getString(R.string.menu_ereader_image) to { pickEReaderImage.launch(arrayOf("image/*")) }
+        if (hardware and NativeLib.HW_POCKETCAM != 0) items += getString(if (cameraPicture == null) R.string.menu_camera_picture else R.string.menu_camera_live) to {
+            if (cameraPicture == null) pickCameraImage.launch(arrayOf("image/*")) else { cameraPicture = null; checkCamera() }
+        }
+        items += getString(R.string.menu_memory) to { activeDialog = null; MemorySearchDialog(this, store.cheatFile(romName)) { closeMenu() }.show() }
+        items += getString(R.string.menu_viewer) to { activeDialog = null; ViewerDialog(this) { closeMenu() }.show() }
         items += getString(R.string.menu_game_settings) to { SettingsActivity.open(this, romName) }
         items += getString(R.string.menu_settings) to { SettingsActivity.open(this, null) }
         items += getString(R.string.menu_log) to { LogDialog.show(this) }
@@ -765,7 +978,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         items += getString(R.string.menu_restart_fresh) to { confirmFresh() }
         items += getString(R.string.menu_quit) to { finish() }
         showDialog(AlertDialog.Builder(this)
-            .setTitle(NativeLib.getGameTitle().trim().ifEmpty { rom.nameWithoutExtension })
+            .setTitle(NativeLib.getGameTitle().trim().ifEmpty { romName.substringBeforeLast('.') })
             .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() })
     }
 
@@ -865,6 +1078,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
     companion object {
         const val EXTRA_ROM = "rom"
         const val EXTRA_ROM2 = "rom2"
+        const val EXTRA_ROM_NAME = "romName"
         const val EXTRA_NET_MODE = "netMode"
         const val EXTRA_NET_HOST = "netHost"
         const val NET_PORT = 7777
@@ -889,7 +1103,7 @@ object NetUtil {
 }
 
 /** メモリ検索（値を探す・書き換える・固定する） */
-class MemorySearchDialog(private val activity: AppCompatActivity, private val onClose: () -> Unit) {
+class MemorySearchDialog(private val activity: AppCompatActivity, private val cheatFile: File? = null, private val onClose: () -> Unit) {
     private var size = 1
     private val frozen = HashSet<Long>()
 
@@ -995,7 +1209,37 @@ class MemorySearchDialog(private val activity: AppCompatActivity, private val on
                 }
                 done()
             }
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.mem_make_cheat) { _, _ ->
+                val v = input.text.toString().toLongOrNull() ?: cur
+                makeCheat(addr, v)
+            }
             .show()
+    }
+
+    /** 見つけた値をずっとその値にするチートを作る（GBA は CodeBreaker、GB は GameShark 形式） */
+    private fun makeCheat(addr: Long, value: Long) {
+        val file = cheatFile ?: return
+        val gba = NativeLib.getPlatform() == 0
+        val codes = ArrayList<String>()
+        if (gba) {
+            when (size) {
+                1 -> codes += String.format(Locale.US, "3%07X %04X", addr and 0x0FFFFFFF, value and 0xFF)
+                2 -> codes += String.format(Locale.US, "8%07X %04X", addr and 0x0FFFFFFF, value and 0xFFFF)
+                else -> {
+                    codes += String.format(Locale.US, "8%07X %04X", addr and 0x0FFFFFFF, value and 0xFFFF)
+                    codes += String.format(Locale.US, "8%07X %04X", (addr + 2) and 0x0FFFFFFF, (value shr 16) and 0xFFFF)
+                }
+            }
+        } else {
+            for (i in 0 until size) {
+                val a = addr + i
+                codes += String.format(Locale.US, "01%02X%02X%02X", (value shr (8 * i)) and 0xFF, a and 0xFF, (a shr 8) and 0xFF)
+            }
+        }
+        val list = CheatFile.load(file)
+        list += Cheat(activity.getString(R.string.mem_cheat_name, String.format(Locale.US, "%08X", addr), value), codes.joinToString("\n"), true)
+        CheatFile.save(file, list)
+        NativeLib.loadCheats(file.absolutePath)
+        Toast.makeText(activity, R.string.mem_cheat_made, Toast.LENGTH_SHORT).show()
     }
 }

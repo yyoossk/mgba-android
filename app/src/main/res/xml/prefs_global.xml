@@ -8,6 +8,8 @@
         <SwitchPreferenceCompat app:key="frameBlend" app:title="前のフレームと混ぜる" app:summary="点滅で半透明を表すゲーム（F-ZERO など）のチラつきを抑える" app:defaultValue="false" />
         <SwitchPreferenceCompat app:key="refresh60" app:title="画面のリフレッシュレートを 60Hz の倍数にする" app:summary="90Hz などの端末でカクつかないようにする" app:defaultValue="true" />
         <SwitchPreferenceCompat app:key="minimalPostProcessing" app:title="テレビなどの低遅延モードを使う" app:summary="映像の後処理を止めるよう画面に頼む（対応している画面のみ）" app:defaultValue="true" />
+        <ListPreference app:key="ghosting" app:title="残像（昔の液晶のにじみ）" app:entries="@array/ghost_entries" app:entryValues="@array/ghost_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="screenEffect" app:title="画面効果" app:entries="@array/fx_entries" app:entryValues="@array/fx_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat app:key="showStats" app:title="速さと遅延を画面の隅に出す" app:defaultValue="false" />
     </PreferenceCategory>
 
@@ -15,6 +17,10 @@
         <SwitchPreferenceCompat app:key="audio" app:title="音を出す" app:defaultValue="true" />
         <SwitchPreferenceCompat app:key="lowLatency" app:title="音の遅延を小さくする" app:summary="約 50ms → 約 25ms。遅い端末では音が途切れることがある" app:defaultValue="false" />
         <SwitchPreferenceCompat app:key="audioHle" app:title="GBA の高音質ミキサー" app:summary="GBA 標準の音源を使うゲーム（ポケモンなど）の音質が上がる" app:defaultValue="false" />
+        <ListPreference app:key="audioGain" app:title="音量" app:entries="@array/gain_entries" app:entryValues="@array/gain_values" app:defaultValue="100" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="lowPass" app:title="高い音をやわらげる" app:entries="@array/lowpass_entries" app:entryValues="@array/lowpass_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="audioAuto" app:title="音の遅延を自動で調整する" app:summary="途切れたら少し増やし、安定したら減らす" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="drc" app:title="音の速さを少しだけ調整する（DRC）" app:summary="音が途切れたりたまりすぎたりしないよう、0.5% の範囲で合わせる" app:defaultValue="false" />
     </PreferenceCategory>
 
     <PreferenceCategory app:title="操作">
@@ -26,10 +32,20 @@
         <ListPreference app:key="deadzone" app:title="スティックの遊び" app:entries="@array/deadzone_entries" app:entryValues="@array/deadzone_values" app:defaultValue="0.35" app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat app:key="allowOpposingDirections" app:title="左右・上下の同時押しを許す" app:defaultValue="false" />
         <SwitchPreferenceCompat app:key="vibrate" app:title="ボタンを押したときに振動する" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="hapticPrimitive" app:title="くっきりした振動にする" app:summary="対応端末（Android 11 以降）でカチッとした振動を使う" app:defaultValue="true" />
+        <ListPreference app:key="rumbleStrength" app:title="振動カートリッジの強さ" app:entries="@array/rumble_entries" app:entryValues="@array/rumble_values" app:defaultValue="255" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="sgbMultiPad" app:title="ゲームパッドごとに 1P〜4P を分ける" app:summary="スーパーゲームボーイの多人数対応ゲーム用。最初に押したパッドが 1P" app:defaultValue="false" />
     </PreferenceCategory>
 
     <PreferenceCategory app:title="速さ・遅延">
         <ListPreference app:key="runAhead" app:title="ランアヘッド（ボタンの反応を早くする）" app:entries="@array/runahead_entries" app:entryValues="@array/runahead_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="runAheadInstance" app:title="ランアヘッドを 2 つ目の mGBA で行う" app:summary="音が乱れず、ボタンを変えたときだけ計算するので軽い（3〜4 フレームも使える）" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="thermalGuard" app:title="熱くなったらランアヘッドを減らす" app:summary="端末が熱で遅くなりそうなときに自動で軽くする（Android 11 以降）" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="videoSync" app:title="画面の切り替わりに合わせてフレームを進める" app:summary="60Hz・120Hz の画面でカクつきが減る（音の速さは少しだけ調整される）" app:defaultValue="false" />
+        <ListPreference app:key="frameDelay" app:title="表示の直前まで待ってから計算する（フレームディレイ）" app:entries="@array/framedelay_entries" app:entryValues="@array/framedelay_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="bfi" app:title="黒いフレームを挟む（120Hz の画面のみ）" app:summary="動きの残像が減る。画面は少し暗くなる" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="frontBuffer" app:title="表示の遅延をさらに小さくする（試験的）" app:summary="対応端末で画面に直接描く。ちらつく場合は切る" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="swappy" app:title="Android のフレームペーシングを使う" app:summary="表示のタイミングをそろえる（Swappy）" app:defaultValue="false" />
         <ListPreference app:key="ffSpeed" app:title="早送りの速さ" app:entries="@array/ff_entries" app:entryValues="@array/ff_values" app:defaultValue="3" app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat app:key="powerSave" app:title="省電力モード" app:summary="画面の更新を半分にして電池を節約" app:defaultValue="false" />
         <SwitchPreferenceCompat app:key="bigCores" app:title="高性能な CPU コアで動かす" app:defaultValue="true" />
@@ -53,6 +69,10 @@
 
     <PreferenceCategory app:title="ROM">
         <Preference app:key="romFolder" app:title="ROM のフォルダ" app:summary="選んだフォルダの ROM を自動で一覧に出す（コピーしない）" />
+        <SwitchPreferenceCompat app:key="safDirect" app:title="フォルダの ROM を直接読む" app:summary="一時コピーを作らずに起動する（速い・容量を使わない）" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="autoPatch" app:title="ROM と同じ名前のパッチを自動で当てる" app:summary="例：ゲーム.gba と ゲーム.ips が同じ場所にあるとき" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="fixChecksum" app:title="ヘッダーのチェックサムを直す" app:summary="改造 ROM で BIOS の起動画面から進まないときに" app:defaultValue="false" />
+        <Preference app:key="overrides" app:title="overrides.ini を取り込む" app:summary="mGBA のゲームごとの設定（セーブの種類・周辺機器）" />
     </PreferenceCategory>
 
     <PreferenceCategory app:title="その他">

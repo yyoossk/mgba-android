@@ -1,0 +1,443 @@
+package com.mgba.emulator
+
+import java.io.File
+
+/**
+ * パッチを当てる（アプリの中で処理する）。
+ *   IPS / UPS / BPS / APS（GBA）/ PPF（1〜3）/ RUP（NINJA 2.0）/ xdelta（VCDIFF・二次圧縮なし）
+ *   ヘッダーのチェックサム直しもここで行う。
+ */
+object PatchEngine {
+    class PatchException(message: String) : Exception(message)
+
+    val EXTS = listOf("ips", "ups", "bps", "aps", "ppf", "rup", "xdelta", "vcdiff", "xdelta3", "delta")
+
+    /** mGBA 本体が当てられる形式（それ以外はアプリで当てる） */
+    val NATIVE_EXTS = setOf("ips", "ups", "bps")
+
+    fun apply(rom: ByteArray, patch: ByteArray, nameHint: String = ""): ByteArray {
+        fun magic(s: String) = patch.size >= s.length && s.indices.all { patch[it] == s[it].code.toByte() }
+        return when {
+            magic("PATCH") -> ips(rom, patch)
+            magic("UPS1") -> ups(rom, patch)
+            magic("BPS1") -> bps(rom, patch)
+            magic("APS1") -> apsGba(rom, patch)
+            magic("PPF") -> ppf(rom, patch)
+            magic("NINJA2") -> rup(rom, patch)
+            patch.size >= 4 && (patch[0].toInt() and 0xFF) == 0xD6 && (patch[1].toInt() and 0xFF) == 0xC3 && (patch[2].toInt() and 0xFF) == 0xC4 -> vcdiff(rom, patch)
+            else -> throw PatchException("対応していない形式です: $nameHint")
+        }
+    }
+
+    /** ROM にパッチを順番に当てて out に書き出す */
+    fun applyAll(romFile: File, patches: List<File>, out: File, fixChecksum: Boolean) {
+        var data = romFile.readBytes()
+        for (p in patches) data = apply(data, p.readBytes(), p.name)
+        if (fixChecksum) fixHeaderChecksum(data)
+        out.writeBytes(data)
+    }
+
+    // ---------------- IPS ----------------
+    private fun ips(rom: ByteArray, p: ByteArray): ByteArray {
+        var out = rom.copyOf()
+        var i = 5
+        fun ensure(n: Int) {
+            if (n > out.size) out = out.copyOf(n)
+        }
+        while (i + 3 <= p.size) {
+            if (p[i] == 'E'.code.toByte() && p[i + 1] == 'O'.code.toByte() && p[i + 2] == 'F'.code.toByte()) {
+                i += 3
+                if (i + 3 <= p.size) {
+                    val trunc = u8(p, i) shl 16 or (u8(p, i + 1) shl 8) or u8(p, i + 2)
+                    if (trunc < out.size) out = out.copyOf(trunc)
+                }
+                return out
+            }
+            val off = u8(p, i) shl 16 or (u8(p, i + 1) shl 8) or u8(p, i + 2)
+            val size = u8(p, i + 3) shl 8 or u8(p, i + 4)
+            i += 5
+            if (size == 0) {
+                val run = u8(p, i) shl 8 or u8(p, i + 1)
+                val v = p[i + 2]
+                i += 3
+                ensure(off + run)
+                out.fill(v, off, off + run)
+            } else {
+                ensure(off + size)
+                System.arraycopy(p, i, out, off, size)
+                i += size
+            }
+        }
+        return out
+    }
+
+    // ---------------- UPS / BPS ----------------
+    private class Reader(val p: ByteArray, var pos: Int) {
+        fun byte() = p[pos++].toInt() and 0xFF
+        /** beat 形式の可変長整数 */
+        fun varint(): Long {
+            var data = 0L
+            var shift = 1L
+            while (true) {
+                val x = byte()
+                data += (x and 0x7F) * shift
+                if (x and 0x80 != 0) break
+                shift = shift shl 7
+                data += shift
+            }
+            return data
+        }
+    }
+
+    private fun ups(rom: ByteArray, p: ByteArray): ByteArray {
+        val r = Reader(p, 4)
+        val srcSize = r.varint().toInt()
+        val dstSize = r.varint().toInt()
+        // 逆向き（当てたあとの ROM に当てた）ときは元に戻す
+        val outSize = if (rom.size == dstSize && srcSize != dstSize) srcSize else dstSize
+        val out = rom.copyOf(outSize)
+        var pos = 0
+        val end = p.size - 12
+        while (r.pos < end) {
+            pos += r.varint().toInt()
+            while (r.pos < end) {
+                val x = r.byte()
+                if (x == 0) {
+                    pos++
+                    break
+                }
+                if (pos < out.size) out[pos] = ((if (pos < rom.size) rom[pos].toInt() else 0) xor x).toByte()
+                pos++
+            }
+        }
+        return out
+    }
+
+    private fun bps(rom: ByteArray, p: ByteArray): ByteArray {
+        val r = Reader(p, 4)
+        r.varint() // 元の大きさ
+        val dstSize = r.varint().toInt()
+        val meta = r.varint().toInt()
+        r.pos += meta
+        val out = ByteArray(dstSize)
+        var outPos = 0
+        var srcRel = 0
+        var dstRel = 0
+        val end = p.size - 12
+        while (r.pos < end) {
+            val data = r.varint()
+            val cmd = (data and 3).toInt()
+            val len = ((data shr 2) + 1).toInt()
+            when (cmd) {
+                0 -> { // SourceRead
+                    for (k in 0 until len) {
+                        out[outPos] = if (outPos < rom.size) rom[outPos] else 0
+                        outPos++
+                    }
+                }
+                1 -> { // TargetRead
+                    System.arraycopy(p, r.pos, out, outPos, len)
+                    r.pos += len
+                    outPos += len
+                }
+                2 -> { // SourceCopy
+                    val d = r.varint()
+                    srcRel += (if (d and 1L != 0L) -1 else 1) * (d shr 1).toInt()
+                    for (k in 0 until len) {
+                        out[outPos++] = if (srcRel < rom.size) rom[srcRel] else 0
+                        srcRel++
+                    }
+                }
+                3 -> { // TargetCopy
+                    val d = r.varint()
+                    dstRel += (if (d and 1L != 0L) -1 else 1) * (d shr 1).toInt()
+                    for (k in 0 until len) out[outPos++] = out[dstRel++]
+                }
+            }
+        }
+        return out
+    }
+
+    // ---------------- APS（GBA 用） ----------------
+    private fun apsGba(rom: ByteArray, p: ByteArray): ByteArray {
+        val newSize = le32(p, 8).toInt()
+        val out = rom.copyOf(maxOf(newSize, 0))
+        var i = 12
+        while (i + 8 + 0x10000 <= p.size) {
+            val off = le32(p, i).toInt()
+            i += 8 // オフセット・CRC16 ×2
+            for (k in 0 until 0x10000) {
+                val at = off + k
+                if (at >= out.size) break
+                val src = if (at < rom.size) rom[at].toInt() else 0
+                out[at] = (src xor p[i + k].toInt()).toByte()
+            }
+            i += 0x10000
+        }
+        return out
+    }
+
+    // ---------------- PPF ----------------
+    private fun ppf(rom: ByteArray, p: ByteArray): ByteArray {
+        if (p.size < 56) throw PatchException("PPF が壊れています")
+        val version = p[3].toInt() - '0'.code
+        var out = rom.copyOf()
+        var i: Int
+        var undo = false
+        var off64 = false
+        when (version) {
+            1 -> i = 56
+            2 -> i = 56 + 4 + 1024
+            3 -> {
+                val blockCheck = p[57].toInt() != 0
+                undo = p[58].toInt() != 0
+                off64 = true
+                i = 60 + if (blockCheck) 1024 else 0
+            }
+            else -> throw PatchException("PPF の版（$version）に対応していません")
+        }
+        var end = p.size
+        // 最後に説明文（file_id.diz）がついていることがある
+        val marker = "@BEGIN_FILE_ID.DIZ".toByteArray()
+        for (k in i until p.size - marker.size + 1) {
+            if (marker.indices.all { p[k + it] == marker[it] }) {
+                end = k
+                break
+            }
+        }
+        while (i < end) {
+            val off: Long
+            if (off64) {
+                off = le32(p, i) or (le32(p, i + 4) shl 32)
+                i += 8
+            } else {
+                off = le32(p, i)
+                i += 4
+            }
+            if (i >= end) break
+            val len = u8(p, i++)
+            val o = off.toInt()
+            if (o + len > out.size) out = out.copyOf(o + len)
+            System.arraycopy(p, i, out, o, len)
+            i += len
+            if (undo) i += len
+        }
+        return out
+    }
+
+    // ---------------- RUP（NINJA 2.0） ----------------
+    private fun rup(rom: ByteArray, p: ByteArray): ByteArray {
+        var i = 0x800
+        fun num(): Long {
+            val n = u8(p, i++)
+            var v = 0L
+            for (k in 0 until n) v = v or (u8(p, i + k).toLong() shl (8 * k))
+            i += n
+            return v
+        }
+        var out = rom.copyOf()
+        var first = true
+        while (i < p.size) {
+            when (u8(p, i++)) {
+                0x00 -> return out
+                0x01 -> {
+                    if (!first) return out // 複数ファイルのパッチは最初の 1 つだけ
+                    first = false
+                    val nameLen = num().toInt()
+                    i += nameLen
+                    i++ // ROM の種類
+                    val srcSize = num().toInt()
+                    val dstSize = num().toInt()
+                    i += 32 // MD5 ×2
+                    if (srcSize != dstSize) {
+                        val mode = p[i++].toInt().toChar()
+                        val n = num().toInt()
+                        out = out.copyOf(dstSize)
+                        if (mode == 'A') {
+                            // 増えた部分（0xFF と XOR してある）
+                            for (k in 0 until n) {
+                                val at = srcSize + k
+                                if (at < out.size) out[at] = (p[i + k].toInt() xor 0xFF).toByte()
+                            }
+                        }
+                        i += n
+                    }
+                }
+                0x02 -> {
+                    val off = num().toInt()
+                    val len = num().toInt()
+                    if (off + len > out.size) out = out.copyOf(off + len)
+                    for (k in 0 until len) out[off + k] = (out[off + k].toInt() xor p[i + k].toInt()).toByte()
+                    i += len
+                }
+                else -> throw PatchException("RUP が壊れています")
+            }
+        }
+        return out
+    }
+
+    // ---------------- xdelta（VCDIFF） ----------------
+    private const val NOOP = 0
+    private const val ADD = 1
+    private const val RUN = 2
+    private const val COPY = 3
+
+    private class Inst(val type1: Int, val size1: Int, val mode1: Int, val type2: Int, val size2: Int, val mode2: Int)
+
+    /** RFC 3284 の標準の命令表 */
+    private val codeTable: Array<Inst> by lazy {
+        val t = ArrayList<Inst>(256)
+        t += Inst(RUN, 0, 0, NOOP, 0, 0)
+        for (s in 0..17) t += Inst(ADD, s, 0, NOOP, 0, 0)
+        for (m in 0..8) {
+            t += Inst(COPY, 0, m, NOOP, 0, 0)
+            for (s in 4..18) t += Inst(COPY, s, m, NOOP, 0, 0)
+        }
+        for (m in 0..5) for (a in 1..4) for (c in 4..6) t += Inst(ADD, a, 0, COPY, c, m)
+        for (m in 6..8) for (a in 1..4) t += Inst(ADD, a, 0, COPY, 4, m)
+        for (m in 0..8) t += Inst(COPY, 4, m, ADD, 1, 0)
+        t.toTypedArray()
+    }
+
+    private fun vcdiff(src: ByteArray, p: ByteArray): ByteArray {
+        var i = 4
+        fun int(): Long {
+            var v = 0L
+            while (true) {
+                val b = u8(p, i++)
+                v = (v shl 7) or (b and 0x7F).toLong()
+                if (b and 0x80 == 0) return v
+            }
+        }
+        val hdr = u8(p, i++)
+        if (hdr and 0x01 != 0) throw PatchException("二次圧縮した xdelta には対応していません（xdelta3 -S none で作り直してください）")
+        if (hdr and 0x02 != 0) throw PatchException("独自の命令表を使う xdelta には対応していません")
+        if (hdr and 0x04 != 0) i += int().toInt()
+        val target = java.io.ByteArrayOutputStream(src.size)
+        var targetSoFar = ByteArray(0)
+        while (i < p.size) {
+            val win = u8(p, i++)
+            var segLen = 0
+            var segPos = 0L
+            var segFromTarget = false
+            if (win and 0x03 != 0) {
+                segLen = int().toInt()
+                segPos = int()
+                segFromTarget = win and 0x02 != 0
+            }
+            int() // 差分の長さ
+            val winLen = int().toInt()
+            val deltaInd = u8(p, i++)
+            if (deltaInd != 0) throw PatchException("圧縮した xdelta には対応していません")
+            val dataLen = int().toInt()
+            val instLen = int().toInt()
+            val addrLen = int().toInt()
+            if (win and 0x04 != 0) i += 4 // adler32
+            var dataPos = i
+            var instPos = i + dataLen
+            val instEnd = instPos + instLen
+            var addrPos = instEnd
+            i = addrPos + addrLen
+
+            if (segFromTarget && targetSoFar.size != target.size()) targetSoFar = target.toByteArray()
+            val segment = if (segFromTarget) targetSoFar else src
+            val seg = segPos.toInt()
+            val out = ByteArray(winLen)
+            var o = 0
+            val near = IntArray(4)
+            var nextNear = 0
+            val same = IntArray(3 * 256)
+
+            fun addrInt(): Int {
+                var v = 0
+                while (true) {
+                    val b = u8(p, addrPos++)
+                    v = (v shl 7) or (b and 0x7F)
+                    if (b and 0x80 == 0) return v
+                }
+            }
+            fun decodeAddr(here: Int, mode: Int): Int {
+                val addr = when (mode) {
+                    0 -> addrInt()
+                    1 -> here - addrInt()
+                    in 2..5 -> near[mode - 2] + addrInt()
+                    else -> same[(mode - 6) * 256 + u8(p, addrPos++)]
+                }
+                near[nextNear] = addr
+                nextNear = (nextNear + 1) % 4
+                same[addr % (3 * 256)] = addr
+                return addr
+            }
+            fun instSize(): Int {
+                var v = 0
+                while (true) {
+                    val b = u8(p, instPos++)
+                    v = (v shl 7) or (b and 0x7F)
+                    if (b and 0x80 == 0) return v
+                }
+            }
+            fun exec(type: Int, size0: Int, mode: Int) {
+                if (type == NOOP) return
+                val size = if (size0 == 0) instSize() else size0
+                when (type) {
+                    ADD -> {
+                        System.arraycopy(p, dataPos, out, o, size)
+                        dataPos += size
+                        o += size
+                    }
+                    RUN -> {
+                        out.fill(p[dataPos++], o, o + size)
+                        o += size
+                    }
+                    COPY -> {
+                        val addr = decodeAddr(segLen + o, mode)
+                        for (k in 0 until size) {
+                            val a = addr + k
+                            out[o++] = if (a < segLen) segment[seg + a] else out[a - segLen]
+                        }
+                    }
+                }
+            }
+            while (instPos < instEnd) {
+                val e = codeTable[u8(p, instPos++)]
+                exec(e.type1, e.size1, e.mode1)
+                exec(e.type2, e.size2, e.mode2)
+            }
+            target.write(out, 0, o)
+        }
+        return target.toByteArray()
+    }
+
+    // ---------------- ヘッダーのチェックサム ----------------
+    /** GBA（0xBD の補数）と GB（0x14D のヘッダー・0x14E の全体）を直す。直したら true */
+    fun fixHeaderChecksum(rom: ByteArray): Boolean {
+        if (rom.size >= 0xC0 && (rom[0xB2].toInt() and 0xFF) == 0x96) {
+            var c = 0
+            for (k in 0xA0..0xBC) c -= rom[k].toInt() and 0xFF
+            val v = ((c - 0x19) and 0xFF).toByte()
+            val changed = rom[0xBD] != v
+            rom[0xBD] = v
+            return changed
+        }
+        if (rom.size >= 0x150) {
+            var x = 0
+            for (k in 0x134..0x14C) x = x - (rom[k].toInt() and 0xFF) - 1
+            val hv = (x and 0xFF).toByte()
+            var changed = rom[0x14D] != hv
+            rom[0x14D] = hv
+            var sum = 0
+            for (k in rom.indices) if (k != 0x14E && k != 0x14F) sum += rom[k].toInt() and 0xFF
+            val hi = ((sum shr 8) and 0xFF).toByte()
+            val lo = (sum and 0xFF).toByte()
+            if (rom[0x14E] != hi || rom[0x14F] != lo) changed = true
+            rom[0x14E] = hi
+            rom[0x14F] = lo
+            return changed
+        }
+        return false
+    }
+
+    private fun u8(b: ByteArray, i: Int) = b[i].toInt() and 0xFF
+    private fun le32(b: ByteArray, i: Int): Long =
+        (u8(b, i).toLong()) or (u8(b, i + 1).toLong() shl 8) or (u8(b, i + 2).toLong() shl 16) or (u8(b, i + 3).toLong() shl 24)
+}

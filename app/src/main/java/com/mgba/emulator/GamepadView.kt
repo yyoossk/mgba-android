@@ -35,6 +35,8 @@ class GamepadView @JvmOverloads constructor(
     var showTurbo = false
         set(value) { field = value; layoutButtons(); invalidate() }
     var haptics = true
+    /** 自前の振動（くっきりした振動）。振動させたら true */
+    var hapticHook: (() -> Boolean)? = null
     /** 通信ケーブルで 2 本動かしているとき、操作する側を切り替えるボタンを出す */
     var showSwap = false
         set(value) { field = value; layoutButtons(); invalidate() }
@@ -240,7 +242,7 @@ class GamepadView @JvmOverloads constructor(
             val fastChanged = (k xor currentKeys) and KEY_FAST
             val specialChanged = (k xor currentKeys) and (KEY_REWIND or KEY_TURBO_A or KEY_TURBO_B)
             currentKeys = k
-            if (newlyPressed != 0 && haptics) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            if (newlyPressed != 0 && haptics && hapticHook?.invoke() != true) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             if (fastChanged != 0) onFastForward?.invoke(k and KEY_FAST != 0)
             if (specialChanged != 0) onSpecialChanged?.invoke(k and (KEY_REWIND or KEY_TURBO_A or KEY_TURBO_B))
             onKeysChanged?.invoke(k and 0x3FF)

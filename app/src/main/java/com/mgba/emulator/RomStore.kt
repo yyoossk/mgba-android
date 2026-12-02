@@ -59,8 +59,8 @@ class RomStore(private val context: Context) {
 
     fun lastPlayed(name: String): Long = prefs.getLong("played:$name", 0L)
 
-    fun markPlayed(rom: File) {
-        prefs.edit().putLong("played:" + rom.name, System.currentTimeMillis()).apply()
+    fun markPlayed(name: String) {
+        prefs.edit().putLong("played:$name", System.currentTimeMillis()).apply()
     }
 
     fun deleteRom(entry: RomEntry) {
@@ -94,6 +94,7 @@ class RomStore(private val context: Context) {
     fun scanRomFolder(): Int {
         val tree = romFolder() ?: return 0
         val found = ArrayList<Pair<String, Uri>>()
+        val patches = ArrayList<Pair<String, Uri>>()
         fun walk(docId: String, depth: Int) {
             val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
             val cols = arrayOf(
@@ -111,14 +112,36 @@ class RomStore(private val context: Context) {
                             if (depth < 2) walk(id, depth + 1)
                         } else if (isRomName(name)) {
                             found += name to DocumentsContract.buildDocumentUriUsingTree(tree, id)
+                        } else if (name.substringAfterLast('.', "").lowercase() in PATCH_EXTS) {
+                            patches += name to DocumentsContract.buildDocumentUriUsingTree(tree, id)
                         }
                     }
                 }
             }
         }
         walk(DocumentsContract.getTreeDocumentId(tree), 0)
-        prefs.edit().putString("folderScan", found.joinToString("\n") { it.first + "\t" + it.second }).apply()
+        prefs.edit()
+            .putString("folderScan", found.joinToString("\n") { it.first + "\t" + it.second })
+            .putString("folderPatches", patches.joinToString("\n") { it.first + "\t" + it.second })
+            .apply()
         return found.size
+    }
+
+    /**
+     * フォルダの ROM をコピーせずに開く（/proc/self/fd/N の形で mGBA に渡す）。
+     * 開けなければ null（そのときは prepareForLaunch でコピーする）
+     */
+    fun openDirect(entry: RomEntry): File? {
+        val uri = entry.uri ?: return null
+        return runCatching {
+            val pfd = context.contentResolver.openFileDescriptor(uri, "r") ?: return null
+            if (pfd.statSize <= 0) {
+                pfd.close()
+                return null
+            }
+            DirectRom.hold(pfd)
+            File("/proc/self/fd/" + pfd.fd)
+        }.getOrNull()
     }
 
     /** 起動用のファイルを用意する（フォルダのものは一時コピーを作る。中身が同じなら作り直さない） */
@@ -221,6 +244,50 @@ class RomStore(private val context: Context) {
         return list
     }
 
+    /** ROM と同じ名前のパッチ（例：ゲーム.gba と ゲーム.ips）。自動で当てる */
+    fun sameNamePatches(romName: String): List<File> {
+        val base = romName.substringBeforeLast('.')
+        val list = ArrayList<File>()
+        PATCH_EXTS.map { File(romDir, "$base.$it") }.filter { it.exists() }.forEach { list += it }
+        val raw = prefs.getString("folderPatches", "") ?: ""
+        for (line in raw.lines()) {
+            val i = line.indexOf('\t')
+            if (i <= 0) continue
+            val name = line.substring(0, i)
+            if (name.substringBeforeLast('.') != base) continue
+            val out = File(folderCache, "patch_" + sanitize(name))
+            val ok = runCatching {
+                context.contentResolver.openInputStream(Uri.parse(line.substring(i + 1)))?.use { input -> out.outputStream().use { input.copyTo(it) } }
+            }.getOrNull() != null
+            if (ok) list += out
+        }
+        return list
+    }
+
+    /**
+     * 起動する ROM とパッチを決める。
+     *   mGBA が当てられる形式（IPS / UPS / BPS）だけならそのまま渡す。
+     *   ほかの形式やヘッダー直しがあれば、アプリで当てたコピーを作る。
+     *   戻り値：（起動する ROM, mGBA に当ててもらうパッチ）
+     */
+    fun preparePatched(rom: File, romName: String, autoPatch: Boolean, fixChecksum: Boolean): Pair<File, List<File>> {
+        val patches = patchesFor(romName).toMutableList()
+        if (autoPatch) sameNamePatches(romName).forEach { p -> if (patches.none { it.name == p.name }) patches += p }
+        val allNative = patches.all { it.extension.lowercase() in PatchEngine.NATIVE_EXTS }
+        if (allNative && !fixChecksum) return rom to patches
+        val out = File(context.cacheDir, "patched_" + sanitize(romName))
+        return runCatching {
+            PatchEngine.applyAll(rom, patches, out, fixChecksum)
+            out to emptyList<File>()
+        }.getOrElse { e ->
+            android.util.Log.e("mGBA", "パッチを当てられませんでした", e)
+            lastPatchError = e.message
+            rom to patches.filter { it.extension.lowercase() in PatchEngine.NATIVE_EXTS }
+        }
+    }
+
+    var lastPatchError: String? = null
+
     /** 表示用の名前（先頭の番号を除く） */
     fun patchDisplayName(f: File): String =
         if (f.parentFile == patchDir) prefs.getString("patchName:" + f.name.substringBeforeLast('.'), f.name) ?: f.name
@@ -293,6 +360,22 @@ class RomStore(private val context: Context) {
     fun stateThumb(romName: String, slot: Int) = File(stateDir, saveKey(romName) + ".ss" + slot + ".png")
     fun thumbFile(romName: String) = File(thumbDir, saveKey(romName) + ".png")
     fun cheatFile(romName: String) = File(cheatDir, saveKey(romName) + ".cheats")
+    fun overridesFile() = File(context.filesDir, "overrides.ini")
+    val pictureDir get() = dir("pictures")
+    val movieDir get() = dir("movies")
+
+    /** ROM のゲームコード（GBA は 0xAC の 4 文字。GB は空） */
+    fun gameCode(rom: File): String {
+        return runCatching {
+            java.io.RandomAccessFile(rom, "r").use { f ->
+                if (f.length() < 0xC0) return ""
+                val b = ByteArray(0xC0)
+                f.readFully(b)
+                if ((b[0xB2].toInt() and 0xFF) != 0x96) return ""
+                String(b, 0xAC, 4, Charsets.US_ASCII).trim { it <= ' ' }
+            }
+        }.getOrDefault("")
+    }
 
     fun writePng(file: File, pixels: IntArray, w: Int, h: Int) {
         val bmp = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
@@ -395,7 +478,22 @@ class RomStore(private val context: Context) {
 
     companion object {
         val ROM_EXTS = setOf("gba", "agb", "gb", "gbc", "cgb", "sgb", "dmg", "mb")
-        val PATCH_EXTS = listOf("ips", "ups", "bps")
+        val PATCH_EXTS = PatchEngine.EXTS
         fun isRomName(name: String) = name.substringAfterLast('.', "").lowercase() in ROM_EXTS
+    }
+}
+
+/** コピーせずに開いたフォルダの ROM（遊んでいる間だけ開いておく） */
+object DirectRom {
+    private var pfd: android.os.ParcelFileDescriptor? = null
+
+    fun hold(p: android.os.ParcelFileDescriptor) {
+        release()
+        pfd = p
+    }
+
+    fun release() {
+        runCatching { pfd?.close() }
+        pfd = null
     }
 }

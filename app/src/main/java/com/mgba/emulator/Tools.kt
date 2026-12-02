@@ -1,0 +1,475 @@
+package com.mgba.emulator
+
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaFormat
+import android.media.MediaMuxer
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import java.io.File
+import java.util.Locale
+import kotlin.concurrent.thread
+
+/** 写真・動画をギャラリー（Pictures/mGBA・Movies/mGBA）に保存する */
+object MediaSaver {
+    /** 保存できたら保存先の説明を返す */
+    fun savePng(context: Context, name: String, pixels: IntArray, w: Int, h: Int, scale: Int = 1): String? {
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        bmp.setPixels(pixels.map { it or (0xFF shl 24) }.toIntArray(), 0, w, 0, 0, w, h)
+        val out = if (scale > 1) Bitmap.createScaledBitmap(bmp, w * scale, h * scale, false) else bmp
+        return save(context, "$name.png", "image/png", Environment.DIRECTORY_PICTURES) { os -> out.compress(Bitmap.CompressFormat.PNG, 100, os) }
+    }
+
+    fun saveFile(context: Context, file: File, name: String, mime: String, dir: String): String? =
+        save(context, name, mime, dir) { os -> file.inputStream().use { it.copyTo(os) } }
+
+    private fun save(context: Context, name: String, mime: String, dir: String, write: (java.io.OutputStream) -> Unit): String? = runCatching {
+        if (Build.VERSION.SDK_INT >= 29) {
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "$dir/mGBA")
+            }
+            val collection = if (dir == Environment.DIRECTORY_MOVIES) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            val uri = context.contentResolver.insert(collection, values) ?: return@runCatching null
+            context.contentResolver.openOutputStream(uri)?.use(write)
+            "$dir/mGBA/$name"
+        } else {
+            // Android 9 以前：アプリ専用のフォルダに置く
+            val folder = File(context.getExternalFilesDir(dir), "mGBA").apply { mkdirs() }
+            val f = File(folder, name)
+            f.outputStream().use(write)
+            f.absolutePath
+        }
+    }.getOrNull()
+
+    fun stamp(): String = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(java.util.Date())
+}
+
+/**
+ * 録画（MP4：映像 H.264・音 AAC）。
+ *   映像は画面写真を 2 倍に拡大して 60fps で、音はアプリが出している音をそのまま記録する。
+ */
+class ScreenRecorder(private val out: File, private val srcW: Int, private val srcH: Int) {
+    @Volatile private var running = false
+    private var worker: Thread? = null
+    var error: String? = null
+        private set
+
+    fun start(): Boolean {
+        if (running) return true
+        running = true
+        worker = thread(name = "mgba-record") { runCatching { loop() }.onFailure { error = it.message ?: it.toString() } }
+        return true
+    }
+
+    fun stop() {
+        running = false
+        worker?.join(3000)
+        worker = null
+    }
+
+    private fun loop() {
+        val w = (srcW * 2 + 15) / 16 * 16
+        val h = (srcH * 2 + 15) / 16 * 16
+        val video = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+        val vf = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h).apply {
+            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+            setInteger(MediaFormat.KEY_BIT_RATE, 6_000_000)
+            setInteger(MediaFormat.KEY_FRAME_RATE, 60)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+        }
+        video.configure(vf, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        val surface = video.createInputSurface()
+        video.start()
+
+        val audio = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+        val af = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, 48000, 2).apply {
+            setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+            setInteger(MediaFormat.KEY_BIT_RATE, 160_000)
+            setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384)
+        }
+        audio.configure(af, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        audio.start()
+
+        val muxer = MediaMuxer(out.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        var videoTrack = -1
+        var audioTrack = -1
+        var muxing = false
+        val info = MediaCodec.BufferInfo()
+
+        fun drain(codec: MediaCodec, isVideo: Boolean, endOfStream: Boolean) {
+            while (true) {
+                val idx = codec.dequeueOutputBuffer(info, if (endOfStream) 10_000 else 0)
+                if (idx == MediaCodec.INFO_TRY_AGAIN_LATER) {
+                    if (!endOfStream) return else continue
+                }
+                if (idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    if (isVideo) videoTrack = muxer.addTrack(codec.outputFormat) else audioTrack = muxer.addTrack(codec.outputFormat)
+                    if (videoTrack >= 0 && audioTrack >= 0 && !muxing) {
+                        muxer.start()
+                        muxing = true
+                    }
+                    continue
+                }
+                if (idx < 0) continue
+                val buf = codec.getOutputBuffer(idx)
+                if (buf != null && info.size > 0 && muxing && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
+                    buf.position(info.offset)
+                    buf.limit(info.offset + info.size)
+                    muxer.writeSampleData(if (isVideo) videoTrack else audioTrack, buf, info)
+                }
+                codec.releaseOutputBuffer(idx, false)
+                if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
+            }
+        }
+
+        val bmp = Bitmap.createBitmap(srcW, srcH, Bitmap.Config.ARGB_8888)
+        val paint = Paint().apply { isFilterBitmap = false }
+        val dst = Rect(0, 0, w, h)
+        val pcm = ShortArray(4096 * 2)
+        val startUs = System.nanoTime() / 1000
+        var samples = 0L
+        NativeLib.setAudioCapture(true)
+        try {
+            var next = System.nanoTime()
+            while (running) {
+                // 映像
+                NativeLib.getScreenshot()?.let { px ->
+                    if (px.size >= srcW * srcH) {
+                        bmp.setPixels(px, 0, srcW, 0, 0, srcW, srcH)
+                        val c: Canvas = if (Build.VERSION.SDK_INT >= 23) surface.lockHardwareCanvas() else surface.lockCanvas(null)
+                        c.drawColor(Color.BLACK)
+                        c.drawBitmap(bmp, null, dst, paint)
+                        surface.unlockCanvasAndPost(c)
+                    }
+                }
+                // 音
+                while (true) {
+                    val n = NativeLib.readAudioCapture(pcm)
+                    if (n <= 0) break
+                    val idx = audio.dequeueInputBuffer(5_000)
+                    if (idx < 0) break
+                    val ib = audio.getInputBuffer(idx) ?: break
+                    ib.clear()
+                    val frames = minOf(n, ib.capacity() / 4)
+                    for (i in 0 until frames * 2) ib.putShort(pcm[i])
+                    audio.queueInputBuffer(idx, 0, frames * 4, startUs + samples * 1_000_000 / 48000, 0)
+                    samples += frames
+                }
+                drain(video, true, false)
+                drain(audio, false, false)
+                next += 16_666_667L
+                val wait = next - System.nanoTime()
+                if (wait > 0) Thread.sleep(wait / 1_000_000, (wait % 1_000_000).toInt()) else next = System.nanoTime()
+            }
+        } finally {
+            NativeLib.setAudioCapture(false)
+            runCatching {
+                video.signalEndOfInputStream()
+                val idx = audio.dequeueInputBuffer(10_000)
+                if (idx >= 0) audio.queueInputBuffer(idx, 0, 0, startUs + samples * 1_000_000 / 48000, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                drain(video, true, true)
+                drain(audio, false, true)
+            }
+            runCatching { video.stop() }
+            runCatching { audio.stop() }
+            video.release()
+            audio.release()
+            surface.release()
+            if (muxing) runCatching { muxer.stop() }
+            muxer.release()
+        }
+    }
+}
+
+/** タイル・スプライト・パレット・IO レジスタを見る */
+class ViewerDialog(private val activity: androidx.appcompat.app.AppCompatActivity, private val onClose: () -> Unit) {
+    private val gba = NativeLib.getPlatform() == 0
+    private var page = 0
+    private var bank = 0
+
+    fun show() {
+        val ctx = activity
+        val d = ctx.resources.displayMetrics.density
+        val root = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((12 * d).toInt(), (8 * d).toInt(), (12 * d).toInt(), 0)
+        }
+        val pages = Spinner(ctx).apply {
+            adapter = ArrayAdapter(ctx, android.R.layout.simple_spinner_dropdown_item, ctx.resources.getStringArray(R.array.viewer_pages))
+        }
+        val banks = Spinner(ctx).apply {
+            adapter = ArrayAdapter(ctx, android.R.layout.simple_spinner_dropdown_item, (0 until 16).map { ctx.getString(R.string.viewer_palette_n, it) })
+        }
+        val image = ImageView(ctx).apply {
+            adjustViewBounds = true
+            scaleType = ImageView.ScaleType.FIT_START
+        }
+        val text = TextView(ctx).apply {
+            typeface = android.graphics.Typeface.MONOSPACE
+            textSize = 12f
+        }
+        root.addView(pages)
+        root.addView(banks)
+        root.addView(image, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        root.addView(text)
+        fun refresh() {
+            banks.visibility = if (page == 0 && gba) android.view.View.VISIBLE else android.view.View.GONE
+            text.text = ""
+            image.setImageBitmap(null)
+            when (page) {
+                0 -> image.setImageBitmap(scale(tiles()))
+                1 -> image.setImageBitmap(scale(sprites()))
+                2 -> image.setImageBitmap(scale(palettes()))
+                3 -> text.text = ioText()
+            }
+        }
+        pages.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) { page = pos; refresh() }
+            override fun onNothingSelected(p: AdapterView<*>?) = Unit
+        }
+        banks.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) { bank = pos; refresh() }
+            override fun onNothingSelected(p: AdapterView<*>?) = Unit
+        }
+        AlertDialog.Builder(ctx)
+            .setTitle(R.string.menu_viewer)
+            .setView(ScrollView(ctx).apply { addView(root) })
+            .setPositiveButton(R.string.mem_close, null)
+            .setNeutralButton(R.string.viewer_refresh, null)
+            .setOnDismissListener { onClose() }
+            .show().also { dlg ->
+                dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { refresh() }
+            }
+    }
+
+    private fun scale(b: Bitmap?): Bitmap? {
+        b ?: return null
+        val f = maxOf(1, 512 / maxOf(b.width, 1))
+        return Bitmap.createScaledBitmap(b, b.width * f, b.height * f, false)
+    }
+
+    private fun colors(): IntArray = NativeLib.getPalettes() ?: IntArray(512)
+
+    private fun mem(addr: Long, size: Int) = NativeLib.readMemory(addr, size) ?: ByteArray(size)
+
+    private fun u8(b: ByteArray, i: Int) = b[i].toInt() and 0xFF
+
+    /** 4bpp（GBA）／2bpp（GB）のタイルを並べる */
+    private fun tiles(): Bitmap {
+        val pal = colors()
+        if (gba) {
+            // 背景 64KB（2048 枚）＋スプライト 32KB（1024 枚）を 32 枚ずつ並べる
+            val vram = mem(0x06000000, 0x18000)
+            val count = 0x18000 / 32
+            val cols = 32
+            val rows = count / cols
+            val bmp = Bitmap.createBitmap(cols * 8, rows * 8, Bitmap.Config.ARGB_8888)
+            val px = IntArray(cols * 8 * rows * 8)
+            for (t in 0 until count) {
+                val obj = t >= 2048
+                val base = (if (obj) 256 else 0) + bank * 16
+                for (y in 0 until 8) for (x in 0 until 8) {
+                    val b = u8(vram, t * 32 + y * 4 + x / 2)
+                    val c = if (x and 1 == 0) b and 15 else b shr 4
+                    px[((t / cols) * 8 + y) * cols * 8 + (t % cols) * 8 + x] = if (c == 0) 0xFF202020.toInt() else pal[base + c] or (0xFF shl 24)
+                }
+            }
+            bmp.setPixels(px, 0, cols * 8, 0, 0, cols * 8, rows * 8)
+            return bmp
+        }
+        val vram = mem(0x8000, 0x1800)
+        val count = 384
+        val cols = 16
+        val rows = count / cols
+        val bmp = Bitmap.createBitmap(cols * 8, rows * 8, Bitmap.Config.ARGB_8888)
+        val px = IntArray(cols * 8 * rows * 8)
+        for (t in 0 until count) for (y in 0 until 8) {
+            val lo = u8(vram, t * 16 + y * 2)
+            val hi = u8(vram, t * 16 + y * 2 + 1)
+            for (x in 0 until 8) {
+                val c = ((lo shr (7 - x)) and 1) or (((hi shr (7 - x)) and 1) shl 1)
+                px[((t / cols) * 8 + y) * cols * 8 + (t % cols) * 8 + x] = pal[c] or (0xFF shl 24)
+            }
+        }
+        bmp.setPixels(px, 0, cols * 8, 0, 0, cols * 8, rows * 8)
+        return bmp
+    }
+
+    /** スプライト（GBA 128 個・GB 40 個）を 1 つずつ枠に描く */
+    private fun sprites(): Bitmap {
+        val pal = colors()
+        val cell = if (gba) 64 else 16
+        val n = if (gba) 128 else 40
+        val cols = if (gba) 8 else 8
+        val rows = (n + cols - 1) / cols
+        val bmp = Bitmap.createBitmap(cols * cell, rows * cell, Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(0xFF202020.toInt())
+        if (gba) {
+            val oam = mem(0x07000000, 1024)
+            val vram = mem(0x06010000, 0x8000)
+            val io = mem(0x04000000, 2)
+            val oneD = u8(io, 0) and 0x40 != 0
+            val sizes = arrayOf(
+                arrayOf(8 to 8, 16 to 16, 32 to 32, 64 to 64),
+                arrayOf(16 to 8, 32 to 8, 32 to 16, 64 to 32),
+                arrayOf(8 to 16, 8 to 32, 16 to 32, 32 to 64),
+            )
+            for (i in 0 until n) {
+                val a0 = u8(oam, i * 8) or (u8(oam, i * 8 + 1) shl 8)
+                val a1 = u8(oam, i * 8 + 2) or (u8(oam, i * 8 + 3) shl 8)
+                val a2 = u8(oam, i * 8 + 4) or (u8(oam, i * 8 + 5) shl 8)
+                val shape = (a0 shr 14) and 3
+                if (shape == 3) continue
+                val (w, h) = sizes[shape][(a1 shr 14) and 3]
+                val bpp8 = a0 and 0x2000 != 0
+                val tile = a2 and 0x3FF
+                val palBank = (a2 shr 12) and 15
+                val ox = (i % cols) * cell
+                val oy = (i / cols) * cell
+                val tw = w / 8
+                for (ty in 0 until h / 8) for (tx in 0 until tw) {
+                    val t = if (oneD) tile + (ty * tw + tx) * (if (bpp8) 2 else 1) else tile + ty * 32 + tx * (if (bpp8) 2 else 1)
+                    for (y in 0 until 8) for (x in 0 until 8) {
+                        val c = if (bpp8) {
+                            val addr = (t and 0x3FF) * 32 + y * 8 + x
+                            if (addr < vram.size) u8(vram, addr) else 0
+                        } else {
+                            val addr = (t and 0x3FF) * 32 + y * 4 + x / 2
+                            val b = if (addr < vram.size) u8(vram, addr) else 0
+                            val v = if (x and 1 == 0) b and 15 else b shr 4
+                            if (v == 0) 0 else palBank * 16 + v
+                        }
+                        val px = ox + tx * 8 + x
+                        val py = oy + ty * 8 + y
+                        if (c != 0 && px < bmp.width && py < bmp.height) bmp.setPixel(px, py, pal[256 + c] or (0xFF shl 24))
+                    }
+                }
+            }
+        } else {
+            val oam = mem(0xFE00, 160)
+            val vram = mem(0x8000, 0x1000)
+            val lcdc = u8(mem(0xFF40, 1), 0)
+            val tall = lcdc and 4 != 0
+            for (i in 0 until n) {
+                val tile = u8(oam, i * 4 + 2) and (if (tall) 0xFE else 0xFF)
+                val attr = u8(oam, i * 4 + 3)
+                val palBase = 32 + (if (attr and 0x10 != 0) 4 else 0) + (attr and 7) * 4
+                val ox = (i % cols) * cell
+                val oy = (i / cols) * cell
+                for (y in 0 until if (tall) 16 else 8) {
+                    val addr = tile * 16 + y * 2
+                    val lo = u8(vram, addr)
+                    val hi = u8(vram, addr + 1)
+                    for (x in 0 until 8) {
+                        val c = ((lo shr (7 - x)) and 1) or (((hi shr (7 - x)) and 1) shl 1)
+                        if (c != 0) bmp.setPixel(ox + x + 4, oy + y, pal[(palBase + c).coerceAtMost(pal.size - 1)] or (0xFF shl 24))
+                    }
+                }
+            }
+        }
+        return bmp
+    }
+
+    private fun palettes(): Bitmap {
+        val pal = colors()
+        val cols = 16
+        val rows = (pal.size + cols - 1) / cols
+        val bmp = Bitmap.createBitmap(cols * 8, rows * 8, Bitmap.Config.ARGB_8888)
+        for (i in pal.indices) for (y in 0 until 7) for (x in 0 until 7) bmp.setPixel((i % cols) * 8 + x, (i / cols) * 8 + y, pal[i] or (0xFF shl 24))
+        return bmp
+    }
+
+    private val gbaNames = mapOf(
+        0x000 to "DISPCNT", 0x004 to "DISPSTAT", 0x006 to "VCOUNT", 0x008 to "BG0CNT", 0x00A to "BG1CNT", 0x00C to "BG2CNT", 0x00E to "BG3CNT",
+        0x050 to "BLDCNT", 0x052 to "BLDALPHA", 0x060 to "SOUND1CNT_L", 0x080 to "SOUNDCNT_L", 0x082 to "SOUNDCNT_H", 0x084 to "SOUNDCNT_X",
+        0x0B8 to "DMA0CNT_H", 0x0C4 to "DMA1CNT_H", 0x0D0 to "DMA2CNT_H", 0x0DC to "DMA3CNT_H",
+        0x100 to "TM0CNT_L", 0x102 to "TM0CNT_H", 0x104 to "TM1CNT_L", 0x106 to "TM1CNT_H", 0x108 to "TM2CNT_L", 0x10A to "TM2CNT_H", 0x10C to "TM3CNT_L", 0x10E to "TM3CNT_H",
+        0x120 to "SIODATA32_L", 0x122 to "SIODATA32_H", 0x128 to "SIOCNT", 0x12A to "SIODATA8", 0x130 to "KEYINPUT", 0x132 to "KEYCNT", 0x134 to "RCNT",
+        0x200 to "IE", 0x202 to "IF", 0x204 to "WAITCNT", 0x208 to "IME",
+    )
+    private val gbNames = mapOf(
+        0x00 to "P1", 0x01 to "SB", 0x02 to "SC", 0x04 to "DIV", 0x05 to "TIMA", 0x06 to "TMA", 0x07 to "TAC", 0x0F to "IF",
+        0x10 to "NR10", 0x11 to "NR11", 0x12 to "NR12", 0x14 to "NR14", 0x24 to "NR50", 0x25 to "NR51", 0x26 to "NR52",
+        0x40 to "LCDC", 0x41 to "STAT", 0x42 to "SCY", 0x43 to "SCX", 0x44 to "LY", 0x45 to "LYC", 0x47 to "BGP", 0x48 to "OBP0", 0x49 to "OBP1",
+        0x4A to "WY", 0x4B to "WX", 0x4D to "KEY1", 0x4F to "VBK", 0x55 to "HDMA5", 0x68 to "BCPS", 0x6A to "OCPS", 0x70 to "SVBK", 0xFF to "IE",
+    )
+
+    private fun ioText(): String {
+        val regs = NativeLib.getIoRegisters() ?: return ""
+        val sb = StringBuilder()
+        if (gba) {
+            for (i in regs.indices) {
+                val off = i * 2
+                val name = gbaNames[off] ?: continue
+                sb.append(String.format(Locale.US, "%08X %-12s %04X\n", 0x04000000 + off, name, regs[i] and 0xFFFF))
+            }
+        } else {
+            for (i in regs.indices) {
+                val off = if (i < 0x80) i else 0xFF
+                val name = gbNames[off] ?: continue
+                sb.append(String.format(Locale.US, "FF%02X %-6s %02X\n", off, name, regs[i] and 0xFF))
+            }
+        }
+        return sb.toString()
+    }
+}
+
+/** ゲームパッドごとに 1P〜4P を分ける（スーパーゲームボーイの多人数用） */
+class MultiPad {
+    private val players = LinkedHashMap<Int, Int>()
+    private val keys = IntArray(4)
+
+    /** その機器が何 P か（初めて押した順に 0〜3） */
+    fun playerOf(deviceId: Int): Int = players.getOrPut(deviceId) { players.size.coerceAtMost(3) }
+
+    fun set(player: Int, bit: Int, down: Boolean): Int {
+        keys[player] = if (down) keys[player] or bit else keys[player] and bit.inv()
+        return keys[player]
+    }
+
+    fun setAxis(player: Int, axisBits: Int): Int {
+        val dir = NativeLib.KEY_UP or NativeLib.KEY_DOWN or NativeLib.KEY_LEFT or NativeLib.KEY_RIGHT
+        keys[player] = (keys[player] and dir.inv()) or axisBits
+        return keys[player]
+    }
+
+    fun reset() {
+        keys.fill(0)
+        for (p in 1..3) NativeLib.setSgbKeys(p, 0)
+    }
+}
+
+/** 画像を白黒にしてポケットカメラに渡す（カメラの代わり） */
+object CameraImage {
+    fun gray(src: Bitmap, tw: Int, th: Int): ByteArray {
+        // 縦横比を合わせて真ん中を切り抜く
+        val scale = minOf(src.width.toFloat() / tw, src.height.toFloat() / th)
+        val offX = (src.width - tw * scale) / 2
+        val offY = (src.height - th * scale) / 2
+        val out = ByteArray(tw * th)
+        for (y in 0 until th) for (x in 0 until tw) {
+            val c = src.getPixel((offX + x * scale).toInt().coerceIn(0, src.width - 1), (offY + y * scale).toInt().coerceIn(0, src.height - 1))
+            val g = (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000
+            out[y * tw + x] = g.toByte()
+        }
+        return out
+    }
+}

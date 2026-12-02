@@ -4,7 +4,11 @@
     <PreferenceCategory app:title="セーブ・時計">
         <ListPreference app:key="saveType" app:title="セーブの種類（GBA）" app:entries="@array/savetype_entries" app:entryValues="@array/savetype_values" app:defaultValue="-1" app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat app:key="rtcForce" app:title="時計（RTC）を有効にする（GBA）" app:summary="自動で判定されない改造 ROM 用" app:defaultValue="false" />
+        <ListPreference app:key="rtcMode" app:title="時計の合わせ方" app:entries="@array/rtcmode_entries" app:entryValues="@array/rtcmode_values" app:defaultValue="offset" app:useSimpleSummaryProvider="true" />
         <EditTextPreference app:key="rtcOffsetHours" app:title="時計をずらす（時間）" app:summary="例：24 で 1 日進む、-3 で 3 時間戻る" app:defaultValue="0" />
+        <EditTextPreference app:key="rtcDate" app:title="始める日時" app:summary="例：2004-11-21 09:00（起動した時点でこの日時になる）" app:defaultValue="" />
+        <ListPreference app:key="rtcZone" app:title="タイムゾーン" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <Preference app:key="saveConvert" app:title="セーブの大きさを変える（Flash 64KB ⇔ 128KB）" app:summary="ほかのエミュレーターのセーブが読めないときに" />
     </PreferenceCategory>
 
     <PreferenceCategory app:title="周辺機器（GBA）">
@@ -15,6 +19,8 @@
         <SwitchPreferenceCompat app:key="gbPlayer" app:title="ゲームボーイプレーヤーとして起動" app:summary="対応ゲームで振動が使える" app:defaultValue="false" />
         <ListPreference app:key="lightMode" app:title="太陽センサーの明るさ" app:entries="@array/light_entries" app:entryValues="@array/light_values" app:defaultValue="auto" app:useSimpleSummaryProvider="true" />
         <EditTextPreference app:key="battlechip" app:title="バトルチップの番号" app:summary="0 で使わない。遊んでいる途中もメニューから差し替えられる" app:defaultValue="0" />
+        <SwitchPreferenceCompat app:key="printer" app:title="ポケットプリンター（GB）" app:summary="印刷した絵を写真に保存する" app:defaultValue="false" />
+        <EditTextPreference app:key="dolphinHost" app:title="Dolphin（GC エミュレーター）とつなぐ" app:summary="GBA ケーブル対応ゲーム用。Dolphin を動かしている PC の IP（空なら使わない）" app:defaultValue="" />
         <ListPreference app:key="battlechipFlavor" app:title="チップゲートの種類" app:entries="@array/flavor_entries" app:entryValues="@array/flavor_values" app:defaultValue="4" app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 
@@ -35,10 +41,18 @@
         <ListPreference app:key="skipBios" app:title="BIOS の起動画面を飛ばす" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="idleOptimization" app:title="待機処理の省略" app:entries="@array/g_idle_entries" app:entryValues="@array/g_idle_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="allowOpposingDirections" app:title="左右・上下の同時押しを許す" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="screenEffect" app:title="画面効果" app:entries="@array/g_fx_entries" app:entryValues="@array/g_fx_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <MultiSelectListPreference app:key="muteChannels" app:title="鳴らさない音" app:entries="@array/channel_entries" app:entryValues="@array/channel_values" app:summary="選んだ音を消す（BGM だけ・効果音だけを聞くときなど）" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="互換性（うまく動かないときに）">
+        <SwitchPreferenceCompat app:key="vbaBugCompat" app:title="VBA の不具合に合わせる" app:summary="VisualBoyAdvance 向けに作られた改造 ROM 用" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="mirroring" app:title="ROM の折り返しを有効にする" app:summary="小さい ROM の続きを読みに行くゲーム（クラシック NES シリーズなど）" app:defaultValue="false" />
+        <EditTextPreference app:key="idleLoop" app:title="待機ループのアドレス（16 進数）" app:summary="空なら自動。例：08000F1C" app:defaultValue="" />
     </PreferenceCategory>
 
     <PreferenceCategory app:title="パッチ・チート・セーブ">
-        <Preference app:key="patches" app:title="パッチ（ips / ups / bps、複数可）" />
+        <Preference app:key="patches" app:title="パッチ（ips / ups / bps / xdelta / aps / ppf / rup、複数可）" />
         <Preference app:key="cheats" app:title="チート" />
         <Preference app:key="saveImport" app:title="電池セーブを読み込む" app:summary=".sav / .srm / .dsv などほかのエミュレーターのセーブ" />
         <Preference app:key="saveExport" app:title="電池セーブを書き出す" />

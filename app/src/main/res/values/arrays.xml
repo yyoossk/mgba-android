@@ -11,8 +11,10 @@
         <item>使わない</item>
         <item>1 フレーム（おすすめ）</item>
         <item>2 フレーム（重い）</item>
+        <item>3 フレーム（2 つ目の mGBA で先読みするときだけ）</item>
+        <item>4 フレーム（2 つ目の mGBA で先読みするときだけ）</item>
     </string-array>
-    <string-array name="runahead_values"><item>0</item><item>1</item><item>2</item></string-array>
+    <string-array name="runahead_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
 
     <string-array name="ff_entries"><item>2 倍</item><item>3 倍</item><item>4 倍</item><item>6 倍</item><item>8 倍</item></string-array>
     <string-array name="ff_values"><item>2</item><item>3</item><item>4</item><item>6</item><item>8</item></string-array>
@@ -45,8 +47,8 @@
     <string-array name="g_bool_entries"><item>共通の設定に従う</item><item>オン</item><item>オフ</item></string-array>
     <string-array name="g_bool_values"><item></item><item>1</item><item>0</item></string-array>
 
-    <string-array name="g_runahead_entries"><item>共通の設定に従う</item><item>使わない</item><item>1 フレーム</item><item>2 フレーム</item></string-array>
-    <string-array name="g_runahead_values"><item></item><item>0</item><item>1</item><item>2</item></string-array>
+    <string-array name="g_runahead_entries"><item>共通の設定に従う</item><item>使わない</item><item>1 フレーム</item><item>2 フレーム</item><item>3 フレーム</item><item>4 フレーム</item></string-array>
+    <string-array name="g_runahead_values"><item></item><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
 
     <string-array name="g_idle_entries">
         <item>共通の設定に従う</item>
@@ -102,4 +104,23 @@
         <item>真夏の直射日光</item>
     </string-array>
     <string-array name="light_values"><item>auto</item><item>20</item><item>100</item><item>180</item><item>255</item></string-array>
+
+    <string-array name="ghost_entries"><item>なし</item><item>少し</item><item>ふつう</item><item>強い</item></string-array>
+    <string-array name="ghost_values"><item>0</item><item>30</item><item>50</item><item>70</item></string-array>
+    <string-array name="fx_entries"><item>なし</item><item>液晶の格子</item><item>走査線</item><item>輪郭をなめらかに（Scale2x）</item></string-array>
+    <string-array name="fx_values"><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
+    <string-array name="g_fx_entries"><item>共通の設定に従う</item><item>なし</item><item>液晶の格子</item><item>走査線</item><item>輪郭をなめらかに（Scale2x）</item></string-array>
+    <string-array name="g_fx_values"><item></item><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
+    <string-array name="framedelay_entries"><item>使わない</item><item>2ms</item><item>4ms</item><item>6ms</item><item>8ms</item><item>10ms</item></string-array>
+    <string-array name="framedelay_values"><item>0</item><item>2</item><item>4</item><item>6</item><item>8</item><item>10</item></string-array>
+    <string-array name="gain_entries"><item>50%</item><item>75%</item><item>100%（そのまま）</item><item>125%</item><item>150%</item><item>200%</item></string-array>
+    <string-array name="gain_values"><item>50</item><item>75</item><item>100</item><item>125</item><item>150</item><item>200</item></string-array>
+    <string-array name="lowpass_entries"><item>使わない</item><item>弱い</item><item>強い</item></string-array>
+    <string-array name="lowpass_values"><item>0</item><item>1</item><item>2</item></string-array>
+    <string-array name="rumble_entries"><item>弱い</item><item>ふつう</item><item>強い（最大）</item></string-array>
+    <string-array name="rumble_values"><item>80</item><item>160</item><item>255</item></string-array>
+    <string-array name="rtcmode_entries"><item>今の時刻（ずらす時間を足す）</item><item>決めた日時から始める</item><item>別のタイムゾーンの時刻</item></string-array>
+    <string-array name="rtcmode_values"><item>offset</item><item>date</item><item>zone</item></string-array>
+    <string-array name="channel_entries"><item>GB 音源 1（矩形波）</item><item>GB 音源 2（矩形波）</item><item>GB 音源 3（波形メモリ）</item><item>GB 音源 4（ノイズ）</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
+    <string-array name="channel_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item></string-array>
 </resources>

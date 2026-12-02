@@ -105,4 +105,42 @@ object NativeLib {
     @JvmStatic external fun getLog(): String
     @JvmStatic external fun extractRom(archivePath: String, outPath: String): Boolean
     @JvmStatic external fun getGbPaletteNames(): Array<String>
+
+    // ---- 追加機能 ----
+    /** スーパーゲームボーイの 2〜4P（player 1〜3） */
+    @JvmStatic external fun setSgbKeys(player: Int, keys: Int)
+    /** 音のチャンネル（GB 音源 0〜3、GBA の Direct Sound A=4・B=5）を鳴らす／止める */
+    @JvmStatic external fun setAudioChannelEnabled(channel: Int, enable: Boolean)
+    /** 音量（%）と高音を抑えるフィルター（0 = なし、1 = 弱、2 = 強） */
+    @JvmStatic external fun setAudioFilter(gainPercent: Int, lowPass: Int)
+    /** 残像（0 = なし〜100） */
+    @JvmStatic external fun setGhosting(level: Int)
+    /** 画面効果（0 = なし、1 = 液晶の格子、2 = 走査線、3 = 輪郭をなめらかに） */
+    @JvmStatic external fun setScreenEffect(fx: Int)
+    @JvmStatic external fun setRunAhead(frames: Int)
+    // 操作の記録・再生
+    @JvmStatic external fun startRecording(statePath: String): Boolean
+    @JvmStatic external fun stopRecording(keysPath: String): Boolean
+    @JvmStatic external fun startPlayback(statePath: String, keysPath: String): Boolean
+    /** 0 = なし、1 = 記録中、2 = 再生中 */
+    @JvmStatic external fun getMovieMode(): Int
+    /** 入力から表示まで（ms × 10） */
+    @JvmStatic external fun getInputLatency(): Int
+    // ビューアー
+    @JvmStatic external fun readMemory(address: Long, size: Int): ByteArray?
+    /** GBA は 512 色（背景 256 + スプライト 256）、GB は 64 色。ARGB */
+    @JvmStatic external fun getPalettes(): IntArray?
+    @JvmStatic external fun getIoRegisters(): IntArray?
+    // 周辺機器
+    /** ポケットプリンターで印刷された絵（幅 160、ARGB）。なければ null */
+    @JvmStatic external fun takePrintedImage(): IntArray?
+    @JvmStatic external fun isDolphinConnected(): Boolean
+    /** e-カードの写真（ARGB）を読み取る */
+    @JvmStatic external fun scanEReaderImage(argb: IntArray, w: Int, h: Int, tmpPath: String): Boolean
+    /** フレームペーシング（Swappy）用 */
+    @JvmStatic external fun setActivity(activity: android.app.Activity?)
+    // 録画用の音
+    @JvmStatic external fun setAudioCapture(on: Boolean)
+    /** ステレオ 48kHz の音を読む。戻り値は読んだフレーム数 */
+    @JvmStatic external fun readAudioCapture(out: ShortArray): Int
 }

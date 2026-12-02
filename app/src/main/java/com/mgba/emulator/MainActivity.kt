@@ -118,7 +118,14 @@ class MainActivity : AppCompatActivity() {
             startActivity(EmulatorActivity.intent(this, file))
             return
         }
-        // フォルダの ROM は一時コピーを作ってから起動
+        // フォルダの ROM：コピーせずに開けるならそのまま（設定で切り替え）
+        if (GameConfig.globalPrefs(this).getBoolean("safDirect", true)) {
+            store.openDirect(entry)?.let { direct ->
+                startActivity(EmulatorActivity.intent(this, direct).putExtra(EmulatorActivity.EXTRA_ROM_NAME, entry.name))
+                return
+            }
+        }
+        // 開けなければ一時コピーを作ってから起動
         io.execute {
             val f = store.prepareForLaunch(entry)
             runOnUiThread {
