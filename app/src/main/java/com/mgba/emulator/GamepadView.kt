@@ -2,6 +2,8 @@ package com.mgba.emulator
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -84,6 +86,99 @@ class GamepadView @JvmOverloads constructor(
     private val btnTurboB = Button(KEY_TURBO_B, "連B", true, "turboB")
     private val btnSwap = Button(KEY_SWAP, "1P⇄2P", false, "swap")
     private val btnHide = Button(KEY_HIDE, "", true, "hide")
+    private val btnMenu2 = Button(KEY_MENU, "≡", false, "menu2") // RetroArch の左上（横）・左下（縦）のメニュー
+
+    // ---- RetroArch と同じ見た目（neo-retropad の画像と配置） ----
+    private class RaPart(val id: String, val image: String) {
+        val rect = RectF()
+        // 十字キーの絵は、十字キーの中心からの位置と大きさ（十字キーの半径に対する割合）で持つ（動かしても付いていくように）
+        var dx = 0f; var dy = 0f; var hw = 0f; var hh = 0f
+    }
+    private var raDpad: List<RaPart> = emptyList()
+    private var raInert: List<RaPart> = emptyList()   // GBA にないボタン（X・Y・L2・R2・L3・R3・アナログ）。RetroArch と同じく、絵だけ出す
+    private val raImage = HashMap<String, String>()    // ボタンの id → 絵の名前
+    private val raBitmaps = HashMap<String, Bitmap?>()
+    private val raPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+    private fun raBitmap(name: String): Bitmap? = raBitmaps.getOrPut(name) {
+        val id = resources.getIdentifier("ra_$name", "drawable", context.packageName)
+        if (id == 0) null else BitmapFactory.decodeResource(resources, id, BitmapFactory.Options().apply { inScaled = false })
+    }
+
+    /** RetroArch の neo-retropad と同じ場所に並べる（overlay の縦横比を保ち、左半分は左端・右半分は右端にそろえる） */
+    private fun layoutRetroArch(w: Float, h: Float, portrait: Boolean) {
+        val aspect = if (portrait) RetroPadLayout.PORTRAIT_ASPECT else RetroPadLayout.LANDSCAPE_ASPECT
+        val bw: Float
+        val bh: Float
+        if (w / h > aspect) { bh = h; bw = h * aspect } else { bw = w; bh = w / aspect }
+        fun place(it: RetroPadLayout.Item, out: RectF) {
+            val cx = if (it.x < 0.5f) it.x * bw else w - (1f - it.x) * bw
+            val cy = if (it.y < 0.5f) it.y * bh else h - (1f - it.y) * bh
+            val hw = it.w * bw
+            val hh = it.h * bh
+            out.set(cx - hw, cy - hh, cx + hw, cy + hh)
+        }
+        val items = if (portrait) RetroPadLayout.portrait else RetroPadLayout.landscape
+        val dpadItem = if (portrait) RetroPadLayout.portraitDpad else RetroPadLayout.landscapeDpad
+        val area = RectF()
+        place(dpadItem, area)
+        val r = max(area.width(), area.height()) / 2
+        dpad.set(area.centerX() - r, area.centerY() - r, area.centerX() + r, area.centerY() + r)
+        val byId = mapOf("a" to btnA, "b" to btnB, "l" to btnL, "r" to btnR, "start" to btnStart, "select" to btnSelect,
+            "fast" to btnFast, "menu" to btnMenu, "menu2" to btnMenu2, "hide" to btnHide)
+        val dp = ArrayList<RaPart>()
+        val inert = ArrayList<RaPart>()
+        raImage.clear()
+        for (it in items) {
+            val b = byId[it.id]
+            if (b != null) {
+                place(it, b.rect)
+                raImage[it.id] = it.image
+                continue
+            }
+            val part = RaPart(it.id, it.image)
+            place(it, part.rect)
+            if (it.id in setOf("up", "down", "left", "right")) {
+                part.dx = (part.rect.centerX() - dpad.centerX()) / r
+                part.dy = (part.rect.centerY() - dpad.centerY()) / r
+                part.hw = part.rect.width() / 2 / r
+                part.hh = part.rect.height() / 2 / r
+                dp += part
+            } else inert += part
+        }
+        raDpad = dp
+        raInert = inert
+    }
+
+    private fun drawRetroArch(canvas: Canvas) {
+        val base = opacity
+        val on = min(255, opacity * 2) // 押している間は濃く（RetroArch の alpha_mod と同じ）
+        fun draw(name: String, r: RectF, a: Int) {
+            val bmp = raBitmap(name) ?: return
+            raPaint.alpha = a
+            canvas.drawBitmap(bmp, null, r, raPaint)
+        }
+        if (collapsed) {
+            draw("hotkey_show", btnHide.rect, base)
+            return
+        }
+        val rad = dpad.width() / 2
+        val tmp = RectF()
+        for (p in raDpad) {
+            val cx = dpad.centerX() + p.dx * rad
+            val cy = dpad.centerY() + p.dy * rad
+            tmp.set(cx - p.hw * rad, cy - p.hh * rad, cx + p.hw * rad, cy + p.hh * rad)
+            val key = when (p.id) { "up" -> NativeLib.KEY_UP; "down" -> NativeLib.KEY_DOWN; "left" -> NativeLib.KEY_LEFT; else -> NativeLib.KEY_RIGHT }
+            draw(p.image, tmp, if (currentKeys and key != 0) on else base)
+        }
+        for (p in raInert) draw(p.image, p.rect, base)
+        for (b in listOf(btnA, btnB, btnL, btnR, btnStart, btnSelect, btnFast, btnMenu, btnMenu2, btnHide)) {
+            val img = raImage[b.id] ?: continue
+            draw(img, b.rect, if (b.key and 0x3FF != 0 && currentKeys and b.key != 0) on else base)
+        }
+        // RetroArch にない、このアプリのボタン（巻き戻し・連射・1P⇄2P）はふつうの見た目で
+        for (b in listOf(btnRewind, btnTurboA, btnTurboB, btnSwap)) if (b in buttons) drawPlainButton(canvas, b)
+    }
 
     // ---- 配置の変更・見た目・十字キーの方式 ----
     /** 動かした位置と大きさ（"p:a" のように 縦 p／横 l ＋部品の名前 → [中心 x の割合, 中心 y の割合, 大きさ]） */
@@ -97,9 +192,10 @@ class GamepadView @JvmOverloads constructor(
     /** ボタン全体の大きさ（1.0 = ふつう） */
     var padScale = 1f
         set(value) { field = value; layoutButtons(); invalidate() }
-    /** 見た目：0 = シンプル（白）、1 = GBA 風、2 = GB 風、3 = 黒、4 = ふちだけ */
-    var skin = 0
-        set(value) { field = value; invalidate() }
+    /** 見た目：0 = シンプル（白）、1 = GBA 風、2 = GB 風、3 = 黒、4 = ふちだけ、5 = RetroArch と同じ（neo-retropad） */
+    var skin = 5
+        set(value) { field = value; layoutButtons(); invalidate() }
+    private val retroArch get() = skin == 5
     /** 十字キー：0 = ふつう、1 = 斜めを入れやすく、2 = 指を置いた所が中心（スライド） */
     var dpadMode = 0
         set(value) { field = value; layoutButtons(); invalidate() }
@@ -115,6 +211,7 @@ class GamepadView @JvmOverloads constructor(
         if (showRewind) list += btnRewind
         if (showTurbo) list += listOf(btnTurboA, btnTurboB)
         if (showSwap) list += btnSwap
+        if (retroArch && foldY <= 0f) list += btnMenu2
         list += btnHide
         return list
     }
@@ -180,14 +277,15 @@ class GamepadView @JvmOverloads constructor(
             placeRect(btnSwap, unit * 1.1f, unit * 2.25f, unit * 1.6f, unit * 0.55f)
             place(btnHide, unit * 2.35f, unit * 1.5f, unit * 0.3f)
         }
+        if (retroArch && foldY <= 0f) layoutRetroArch(w, h, h > w)
         applyOverrides(portrait, w, h)
     }
 
-    private fun orientKey() = if (height > width) "p" else "l"
+    private fun orientKey() = (if (retroArch) "ra" else "") + (if (height > width) "p" else "l")
 
     /** 動かした位置・大きさを当てはめる */
     private fun applyOverrides(portrait: Boolean, w: Float, h: Float) {
-        val o = if (portrait) "p" else "l"
+        val o = (if (retroArch) "ra" else "") + (if (portrait) "p" else "l")
         fun apply(id: String, r: RectF) {
             val ov = layoutOverrides["$o:$id"]
             val cx = ov?.get(0)?.times(w) ?: r.centerX()
@@ -201,7 +299,7 @@ class GamepadView @JvmOverloads constructor(
         for (b in allButtons) apply(b.id, b.rect)
     }
 
-    private val allButtons get() = listOf(btnA, btnB, btnL, btnR, btnStart, btnSelect, btnFast, btnMenu, btnRewind, btnTurboA, btnTurboB, btnSwap, btnHide)
+    private val allButtons get() = listOf(btnA, btnB, btnL, btnR, btnStart, btnSelect, btnFast, btnMenu, btnRewind, btnTurboA, btnTurboB, btnSwap, btnHide, btnMenu2)
 
     /** 配置を元に戻す（今の向きだけ） */
     fun resetLayout() {
@@ -307,6 +405,11 @@ class GamepadView @JvmOverloads constructor(
         text.color = Color.argb(max(225, min(255, opacity + 90)), 255, 255, 255)
         text.setShadowLayer(resources.displayMetrics.density * 2f, 0f, 0f, Color.argb(200, 0, 0, 0))
 
+        if (retroArch && foldY <= 0f) {
+            drawRetroArch(canvas)
+            if (editMode) drawEditOverlay(canvas)
+            return
+        }
         if (collapsed) {
             // 隠しているときは「出す」アイコンだけ
             drawHideIcon(canvas, base, show = true)
@@ -337,6 +440,13 @@ class GamepadView @JvmOverloads constructor(
                 drawHideIcon(canvas, base, show = false)
                 continue
             }
+            drawPlainButton(canvas, b)
+        }
+        if (editMode) drawEditOverlay(canvas)
+    }
+
+    private fun drawPlainButton(canvas: Canvas, b: Button) {
+        run {
             val on = (currentKeys and b.key) != 0
             fill.color = skinFill(b, on)
             if (b.round) {
@@ -354,7 +464,10 @@ class GamepadView @JvmOverloads constructor(
             if (tw > maxW) text.textSize *= maxW / tw
             canvas.drawText(b.label, b.rect.centerX(), b.rect.centerY() - (text.descent() + text.ascent()) / 2, text)
         }
-        if (editMode) {
+    }
+
+    private fun drawEditOverlay(canvas: Canvas) {
+        run {
             // 配置を変える画面：選んでいる部品を黄色で囲み、使い方を出す
             editId?.let { id ->
                 val r = rectOf(id)

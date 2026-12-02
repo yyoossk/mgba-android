@@ -1,0 +1,42 @@
+package com.mgba.emulator
+
+import android.app.ActivityManager
+import android.content.Context
+import android.os.Build
+
+/**
+ * 端末の性能に合わせて音質・画質を自動で決める（設定「音質・画質を自動で決める」）。
+ *   2 = 余裕がある端末：音は sinc（いちばん正確）、GBA は GPU で 2 倍の細かさで描く
+ *   1 = ふつう：音は 3 次の補間、描き方はふつう
+ *   0 = 余裕がない：どちらも軽い方式
+ * 遊んでいて計算が重かったら、次からは 1 段下げる（その端末で覚えておく）
+ */
+object AutoQuality {
+    fun deviceTier(context: Context): Int {
+        val cores = Runtime.getRuntime().availableProcessors()
+        val ram = runCatching {
+            val mi = ActivityManager.MemoryInfo()
+            context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(mi)
+            mi.totalMem
+        }.getOrDefault(0L)
+        val gb = 1024L * 1024 * 1024
+        val pc = if (Build.VERSION.SDK_INT >= 31) Build.VERSION.MEDIA_PERFORMANCE_CLASS else 0
+        return when {
+            pc >= 33 || (cores >= 8 && ram >= 6 * gb) -> 2
+            pc >= 30 || (cores >= 6 && ram >= 4 * gb) -> 1
+            else -> 0
+        }
+    }
+
+    /** 今使う段（端末の段と、重かったときに下げた上限の小さいほう） */
+    fun tier(context: Context, global: android.content.SharedPreferences): Int =
+        minOf(deviceTier(context), global.getInt("aqCap", 2))
+
+    fun audioInterp(tier: Int) = when (tier) { 2 -> "4"; 1 -> "3"; else -> "0" }
+    fun hwScale(tier: Int, gba: Boolean) = if (tier >= 2 && gba) "2" else "0"
+
+    /** 重かった：次からは 1 段下げる */
+    fun lower(global: android.content.SharedPreferences, current: Int) {
+        if (current > 0) global.edit().putInt("aqCap", current - 1).apply()
+    }
+}

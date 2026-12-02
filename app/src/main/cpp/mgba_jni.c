@@ -167,7 +167,8 @@ static pthread_cond_t stateCond = PTHREAD_COND_INITIALIZER;
 static atomic_bool running = false;
 static atomic_bool paused = true;
 static atomic_uint keys = 0;
-static atomic_int fastForward = 0; /* 0 = 通常、2〜8 = 倍速 */
+static atomic_int fastForward = 0; /* 0 = 通常、2〜8 = 倍速、FF_MAX = できるだけ速く（RetroArch のターボと同じ） */
+#define FF_MAX 99
 static atomic_int slowPercent = 100; /* スローモーション：100 = 通常、50 = 半分の速さ、25 = 4 分の 1 */
 static atomic_bool audioOn = true;
 
@@ -1684,13 +1685,22 @@ static void* emuMain(void* arg) {
 			/* 倍速：ff フレーム進めて最後の 1 枚だけ描く */
 			/* 早送りの音：全部のフレームの音を集めて、高さを変えずに縮めて鳴らす */
 			tsCapturing = ffAudio && atomic_load(&audioOn);
-			for (int i = 0; i < ff; ++i) {
+			/* できるだけ速く：1 フレームの時間の 9 割を使い切るまで進める（最低 2 フレーム、最大 60 フレーム） */
+			int n = 0;
+			int64_t budget = workStart + period * 9 / 10;
+			for (;;) {
 				runOneFrame(false);
 				raFrame();
 				guardFrameDone();
+				++n;
+				if (ff != FF_MAX) {
+					if (n >= ff) break;
+				} else if (n >= 60 || (n >= 2 && nowNs() >= budget)) {
+					break;
+				}
 			}
 			if (tsCapturing) {
-				tsFlush(ff);
+				tsFlush(n);
 				tsCapturing = false;
 			}
 		} else {
@@ -3011,7 +3021,7 @@ JNIEXPORT void JNICALL JNI_FN(setFastForward)(JNIEnv* env, jclass clazz, jint sp
 	if (speed < 2) {
 		speed = 0;
 	}
-	if (speed > 8) {
+	if (speed > 8 && speed != FF_MAX) {
 		speed = 8;
 	}
 	if (rbActive) {

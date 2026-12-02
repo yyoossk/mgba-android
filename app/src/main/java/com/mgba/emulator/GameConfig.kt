@@ -107,8 +107,12 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.rewind", if (bool("rewind", false)) "1" else "0")
         put("android.rewindSeconds", str("rewindSeconds", "30"))
         put("android.lateLatch", if (bool("lateLatch", true)) "1" else "0")
-        if (bool("threadedVideo", false) && int("hwScale", 0) <= 0) put("threadedVideo", "1")
-        put("android.hwScale", str("hwScale", "0"))
+        // 音質・画質を自動で決める（端末の性能に合わせる。ゲームごとに決めてあればそちら）
+        val auto = bool("autoQuality", true)
+        val tier = if (auto) AutoQuality.tier(context, global) else -1
+        val hwScale = if (auto && game.getString("hwScale", "").isNullOrEmpty()) AutoQuality.hwScale(tier, true) else str("hwScale", "0")
+        if (bool("threadedVideo", false) && (hwScale.toIntOrNull() ?: 0) <= 0) put("threadedVideo", "1")
+        put("android.hwScale", hwScale)
         if (bool("frameRateAlways", false)) put("android.frameRateAlways", "1")
         // 画面に出す方式（既定は Vulkan。使えない端末は自動で OpenGL）
         // 「自動」は、最初に測って決めたほう（まだなら Vulkan で始めて測る）
@@ -121,7 +125,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.audioBursts", if ((pro && bool("audioProMode", true)) || (bool("usbAudioFast", true) && AudioRoute.isUsb(context))) "1" else "2")
         put("android.ffAudio", if (bool("ffSound", false)) "1" else "0") // 既定は早送り中は音を消す
         // 音の加工：補間の方式・ステレオ・音量そろえ・低音・ヘッドホン向けの広がり
-        put("android.audioInterp", str("audioInterp", "0"))
+        put("android.audioInterp", if (auto && game.getString("audioInterp", "").isNullOrEmpty()) AutoQuality.audioInterp(tier) else str("audioInterp", "0"))
         put("android.audioStereo", str("audioStereo", "0"))
         put("android.audioNormalize", if (bool("audioNormalize", false)) "1" else "0")
         put("android.audioBass", str("audioBass", "0"))
@@ -284,8 +288,9 @@ object KeyMap {
     }
 
     private val defaults: Map<Action, List<Int>> = mapOf(
-        Action.A to listOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_ENTER),
-        Action.B to listOf(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_Z),
+        // RetroArch と同じ：右のボタン（PlayStation の ◯・Xbox の B）が A、下のボタン（✕・Xbox の A）が B
+        Action.A to listOf(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_ENTER),
+        Action.B to listOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_Z),
         Action.L to listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_A),
         Action.R to listOf(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_S),
         Action.START to listOf(KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_SPACE),

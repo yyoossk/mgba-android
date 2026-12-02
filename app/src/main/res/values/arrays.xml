@@ -17,8 +17,8 @@
     </string-array>
     <string-array name="runahead_values"><item>-1</item><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
 
-    <string-array name="ff_entries"><item>2 倍</item><item>3 倍</item><item>4 倍</item><item>6 倍</item><item>8 倍</item></string-array>
-    <string-array name="ff_values"><item>2</item><item>3</item><item>4</item><item>6</item><item>8</item></string-array>
+    <string-array name="ff_entries"><item>できるだけ速く（RetroArch のターボと同じ）</item><item>2 倍</item><item>3 倍</item><item>4 倍</item><item>6 倍</item><item>8 倍</item></string-array>
+    <string-array name="ff_values"><item>99</item><item>2</item><item>3</item><item>4</item><item>6</item><item>8</item></string-array>
 
     <string-array name="opacity_entries"><item>うすい</item><item>ふつう</item><item>こい</item><item>とてもこい</item></string-array>
     <string-array name="opacity_values"><item>60</item><item>140</item><item>200</item><item>255</item></string-array>
@@ -140,8 +140,8 @@
     <string-array name="hwscale_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
     <string-array name="rewind_sec_entries"><item>10 秒</item><item>30 秒</item><item>1 分</item><item>2 分</item><item>5 分</item></string-array>
     <string-array name="rewind_sec_values"><item>10</item><item>30</item><item>60</item><item>120</item><item>300</item></string-array>
-    <string-array name="skin_entries"><item>シンプル（白）</item><item>GBA 風（紫の A・B）</item><item>GB 風（えんじ色の A・B）</item><item>黒</item><item>ふちだけ</item></string-array>
-    <string-array name="skin_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
+    <string-array name="skin_entries"><item>RetroArch と同じ（neo-retropad）</item><item>シンプル（白）</item><item>GBA 風（紫の A・B）</item><item>GB 風（えんじ色の A・B）</item><item>黒</item><item>ふちだけ</item></string-array>
+    <string-array name="skin_values"><item>5</item><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
     <string-array name="dpad_entries"><item>ふつう</item><item>斜めを入れやすくする</item><item>スライド（指を置いた所が中心）</item></string-array>
     <string-array name="dpad_values"><item>0</item><item>1</item><item>2</item></string-array>
     <string-array name="padsize_entries"><item>小さい（70%）</item><item>少し小さい（85%）</item><item>ふつう</item><item>少し大きい（115%）</item><item>大きい（130%）</item><item>とても大きい（150%）</item></string-array>

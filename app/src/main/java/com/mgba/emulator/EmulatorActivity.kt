@@ -452,7 +452,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         pad.hapticHook = if (config.bool("hapticPrimitive", true)) ::clickHaptic else null
         updatePadCollapsed()
         pad.opacity = config.int("padOpacity", 140)
-        pad.skin = config.int("padSkin", 0)
+        pad.skin = config.int("padStyle", 5) // 既定は RetroArch と同じ見た目・配置
         pad.dpadMode = config.int("dpadMode", 0)
         pad.padScale = config.int("padSize", 100) / 100f
         pad.layoutOverrides = PadLayout.load(global)
@@ -510,6 +510,16 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             }
         }
         window.attributes = lp
+        // HDR 対応の画面なら、自動で HDR の表示にする（広い色・明るさの余裕を使える状態にする）
+        @Suppress("DEPRECATION")
+        val hdrScreen = runCatching { dispNow?.isHdr == true || (dispNow?.hdrCapabilities?.supportedHdrTypes?.isNotEmpty() == true) }.getOrDefault(false)
+        val wide = runCatching { dispNow?.isWideColorGamut == true }.getOrDefault(false)
+        window.colorMode = when {
+            !config.bool("hdrAuto", true) -> android.content.pm.ActivityInfo.COLOR_MODE_DEFAULT
+            hdrScreen -> android.content.pm.ActivityInfo.COLOR_MODE_HDR
+            wide -> android.content.pm.ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
+            else -> android.content.pm.ActivityInfo.COLOR_MODE_DEFAULT
+        }
         // HDR の画面でまぶしさを抑える（Android 15 以降：HDR の明るさの余裕を使わない）
         if (Build.VERSION.SDK_INT >= 35) {
             runCatching { window.setDesiredHdrHeadroom(if (config.bool("hdrTame", false)) 1f else 0f) }
@@ -718,6 +728,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 if (useRumble) updateRumble()
                 if (tick % 30 == 0 && hardware and NativeLib.HW_POCKETCAM != 0) checkCamera()
                 if (tick % 60 == 30 && netMode < 0) checkHang()
+                if (tick % 60 == 45) checkQualityLoad()
                 if (tick % 30 == 0) updateVideoSize()
                 if (tick % 30 == 0 && linked && netMode < 0) relayout()
                 if (tick % 30 == 0 && netMode >= 0) updateNetLabel()
@@ -1356,6 +1367,21 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         padEditBar = bar
     }
 
+    // ---------- 音質・画質の自動：重すぎたら次から 1 段下げる ----------
+    private var qualitySamples = 0
+    private var qualityHeavy = 0
+    private fun checkQualityLoad() {
+        if (!config.bool("autoQuality", true) || fastForward || menuOpen || qualitySamples < 0) return
+        val emuUs = NativeLib.getStats().getOrNull(1) ?: return
+        if (++qualitySamples < 10) return // 起動直後は数えない
+        if (emuUs > 10000) qualityHeavy++ // 1 フレーム（16.7ms）の 6 割を超える
+        if (qualitySamples >= 40) {
+            // 30 秒のうち半分以上が重かったら、次から 1 段下げる（今は切り替えない。音や絵が途中で変わらないように）
+            if (qualityHeavy >= 15) AutoQuality.lower(global, AutoQuality.tier(this, global))
+            qualitySamples = -1
+        }
+    }
+
     // ---------- 止まったことを見つけて、理由と直し方を知らせる・自動で起動し直す（第22弾） ----------
 
     /** 試す設定の一覧（順番に 1 つずつ試す）。いつも同じ順になるよう、ふだんの設定から作る */
@@ -1519,9 +1545,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     private fun toggleFastForward() {
         fastForward = !fastForward
-        val speed = config.int("ffSpeed", 3)
+        val speed = config.int("turboSpeed", 99) // 99 = できるだけ速く
         NativeLib.setFastForward(if (fastForward) speed else 0)
-        Toast.makeText(this, if (fastForward) getString(R.string.ff_on, speed) else getString(R.string.ff_off), Toast.LENGTH_SHORT).show()
+        // 早送りの入り・切りは画面に出さない（RetroArch と同じ）
     }
 
     private fun quickState(save: Boolean) {
