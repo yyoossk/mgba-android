@@ -1,0 +1,185 @@
+/*
+ * 画面の切り替わり（vsync）に合わせる
+ *
+ *   ・切り替わりの時刻を Choreographer で測り、次の切り替わりの直前に描き終わるよう、
+ *     描き始める時刻を逆算する（画面同期モード）。入力から表示までが短くなる。
+ *   ・120Hz・144Hz の画面では、ゲームの 1 フレームが毎回同じ回数ずつ表示されるよう、
+ *     出す時刻を切り替わりにそろえる（カクつき防止）。
+ *   ・前と変わっていない行は GPU に送らない（変わった行の範囲だけ送る）。
+ *
+ * mgba_jni.c から #include される。
+ */
+#ifndef DISPLAY_C_INCLUDED
+#define DISPLAY_C_INCLUDED
+
+/* ---------- 切り替わりの時刻 ---------- */
+static atomic_llong vsyncLast = 0;    /* 最後の切り替わり（CLOCK_MONOTONIC の ns） */
+static atomic_llong vsyncPeriod = 0;  /* 切り替わりの間隔（ns） */
+static bool vsyncTimed = false;       /* 設定：切り替わりの直前に描き終わるよう、描き始めを遅らせる */
+static bool vsyncPacing = true;       /* 設定：高いリフレッシュレートで出す時刻をそろえる */
+
+#ifdef __ANDROID__
+#include <android/looper.h>
+typedef struct AChoreographer AChoreographer;
+typedef void (*ChoreoCb64)(int64_t frameTimeNanos, void* data);
+typedef void (*ChoreoCb)(long frameTimeNanos, void* data);
+static AChoreographer* (*choreoGet)(void);
+static void (*choreoPost64)(AChoreographer*, ChoreoCb64, void*);
+static void (*choreoPost)(AChoreographer*, ChoreoCb, void*);
+static pthread_t vsyncThread;
+static atomic_bool vsyncRunning = false;
+static AChoreographer* vsyncChoreo = NULL;
+
+static void vsyncTick(int64_t t);
+static void vsyncCb64(int64_t t, void* d) { (void) d; vsyncTick(t); }
+static void vsyncCb(long t, void* d) { (void) d; vsyncTick((int64_t) t); }
+
+static void vsyncTick(int64_t t) {
+	int64_t last = atomic_load(&vsyncLast);
+	if (last) {
+		int64_t iv = t - last;
+		if (iv > 3000000 && iv < 40000000) {
+			int64_t p = atomic_load(&vsyncPeriod);
+			atomic_store(&vsyncPeriod, p ? (p * 7 + iv) / 8 : iv);
+		}
+	}
+	atomic_store(&vsyncLast, t);
+	if (atomic_load(&vsyncRunning)) {
+		if (choreoPost64) choreoPost64(vsyncChoreo, vsyncCb64, NULL);
+		else if (choreoPost) choreoPost(vsyncChoreo, vsyncCb, NULL);
+	}
+}
+
+static void* vsyncMain(void* arg) {
+	(void) arg;
+	ALooper_prepare(0);
+	vsyncChoreo = choreoGet ? choreoGet() : NULL;
+	if (!vsyncChoreo) return NULL;
+	if (choreoPost64) choreoPost64(vsyncChoreo, vsyncCb64, NULL);
+	else choreoPost(vsyncChoreo, vsyncCb, NULL);
+	while (atomic_load(&vsyncRunning)) {
+		ALooper_pollOnce(100, NULL, NULL, NULL);
+	}
+	return NULL;
+}
+
+static void vsyncStart(void) {
+	if (atomic_load(&vsyncRunning)) return;
+	void* lib = dlopen("libandroid.so", RTLD_NOW);
+	if (!lib) return;
+	choreoGet = (AChoreographer * (*)(void)) dlsym(lib, "AChoreographer_getInstance");
+	choreoPost64 = (void (*)(AChoreographer*, ChoreoCb64, void*)) dlsym(lib, "AChoreographer_postFrameCallback64");
+	choreoPost = (void (*)(AChoreographer*, ChoreoCb, void*)) dlsym(lib, "AChoreographer_postFrameCallback");
+	if (!choreoGet || (!choreoPost64 && !choreoPost)) return;
+	atomic_store(&vsyncRunning, true);
+	if (pthread_create(&vsyncThread, NULL, vsyncMain, NULL) != 0) {
+		atomic_store(&vsyncRunning, false);
+	}
+}
+
+static void vsyncStop(void) {
+	if (!atomic_load(&vsyncRunning)) return;
+	atomic_store(&vsyncRunning, false);
+	pthread_join(vsyncThread, NULL);
+}
+#else
+static void vsyncStart(void) {}
+static void vsyncStop(void) {}
+#endif
+
+/* now より後の、いちばん近い切り替わりの時刻（分からなければ 0） */
+static int64_t vsyncNextAfter(int64_t now) {
+	int64_t last = atomic_load(&vsyncLast);
+	int64_t p = atomic_load(&vsyncPeriod);
+	if (!last || p <= 0 || now - last > 1000000000LL) return 0;
+	int64_t n = (now - last) / p + 1;
+	return last + n * p;
+}
+
+/* ---------- 描き始めを、切り替わりの直前に描き終わる時刻まで遅らせる（画面同期モード） ---------- */
+static int64_t vtWork[60];
+static int vtPos = 0, vtFilled = 0;
+
+static void vsyncTimedSleep(int64_t workNs) {
+	if (!vsyncTimed) return;
+	vtWork[vtPos] = workNs;
+	vtPos = (vtPos + 1) % 60;
+	if (vtFilled < 60) ++vtFilled;
+	int64_t worst = 0;
+	for (int i = 0; i < vtFilled; ++i) if (vtWork[i] > worst) worst = vtWork[i];
+	int64_t now = nowNs();
+	int64_t next = vsyncNextAfter(now);
+	if (!next) return;
+	/* 次の切り替わりに間に合うぎりぎり（いちばん遅かったフレームの 1.25 倍＋2ms の余裕）まで待つ */
+	int64_t start = next - worst * 5 / 4 - 2000000;
+	if (start - now > 0 && start - now < 20000000) sleepUntil(start);
+}
+
+/* ---------- 120Hz・144Hz：出す時刻を切り替わりにそろえる ---------- */
+static int64_t pacedLastVsync = 0;
+
+static void vsyncPaceBeforePresent(int64_t gamePeriod) {
+	if (!vsyncPacing) return;
+	int64_t p = atomic_load(&vsyncPeriod);
+	if (p <= 0 || p > 12000000) return; /* 80Hz 未満の画面では要らない */
+	int64_t now = nowNs();
+	int64_t next = vsyncNextAfter(now);
+	if (!next) return;
+	/* ゲームの 1 フレームが何回の切り替わりに当たるか（120Hz なら 2 回） */
+	int64_t per = (gamePeriod + p / 2) / p;
+	if (per < 1) per = 1;
+	if (pacedLastVsync) {
+		int64_t target = pacedLastVsync + per * p;
+		/* 早すぎるときだけ待つ（遅れたら、そのまま次の切り替わりへ） */
+		if (target > next && target - next <= p) {
+			sleepUntil(target - p + p / 8);
+			next = target;
+		}
+	}
+	pacedLastVsync = next;
+}
+
+/* ---------- 変わった行だけ送る ---------- */
+static color_t* dirtyShadow[2];       /* GPU の 2 枚の絵に、今入っている中身 */
+static bool dirtyValid[2];
+static bool dirtyEnabled = true;
+
+/* tex 番の絵に src を入れるとき、変わった行の範囲を返す（全部同じなら false） */
+static bool dirtyRange(int tex, const color_t* src, unsigned w, unsigned h, unsigned* y0, unsigned* y1) {
+	if (!dirtyEnabled) {
+		*y0 = 0;
+		*y1 = h;
+		return true;
+	}
+	if (!dirtyShadow[tex]) {
+		dirtyShadow[tex] = calloc((size_t) MAX_W * MAX_H, sizeof(color_t));
+		dirtyValid[tex] = false;
+		if (!dirtyShadow[tex]) {
+			*y0 = 0;
+			*y1 = h;
+			return true;
+		}
+	}
+	color_t* sh = dirtyShadow[tex];
+	unsigned first = h, last = 0;
+	for (unsigned y = 0; y < h; ++y) {
+		const color_t* a = src + (size_t) y * MAX_W;
+		color_t* b = sh + (size_t) y * MAX_W;
+		if (!dirtyValid[tex] || memcmp(a, b, w * sizeof(color_t))) {
+			memcpy(b, a, w * sizeof(color_t));
+			if (y < first) first = y;
+			last = y + 1;
+		}
+	}
+	dirtyValid[tex] = true;
+	if (first >= last) return false;
+	*y0 = first;
+	*y1 = last;
+	return true;
+}
+
+static void dirtyReset(void) {
+	dirtyValid[0] = dirtyValid[1] = false;
+}
+
+#endif

@@ -271,6 +271,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             visibility = View.GONE
         }
         root.addView(scriptOverlay, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
+        makeEyeButton(root)
         setContentView(root)
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> relayout() }
         foldWatcher = FoldWatcher(this) { y -> if (y != foldY) { foldY = y; relayout() } }.also { it.start() }
@@ -438,6 +439,10 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
             }
         }
         window.attributes = lp
+        // HDR の画面でまぶしさを抑える（Android 15 以降：HDR の明るさの余裕を使わない）
+        if (Build.VERSION.SDK_INT >= 35) {
+            runCatching { window.setDesiredHdrHeadroom(if (config.bool("hdrTame", false)) 1f else 0f) }
+        }
     }
 
     override fun onResume() {
@@ -559,6 +564,7 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
         if (isInPictureInPictureMode) {
             pad.releaseAll()
             pad.visibility = View.GONE
+            eyeButton?.visibility = View.GONE
             stats.visibility = View.GONE
             playerLabel.visibility = View.GONE
         } else {
@@ -980,8 +986,35 @@ class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, SensorEven
     }
 
     private fun updatePadCollapsed() {
-        pad.visibility = View.VISIBLE
-        pad.collapsed = padManual ?: (!config.bool("showPad", true) || (config.bool("autoHidePad", true) && controllerAttached))
+        val collapsed = padManual ?: (!config.bool("showPad", true) || (config.bool("autoHidePad", true) && controllerAttached))
+        pad.collapsed = collapsed
+        // 隠しているときは、画面いっぱいの透明な層を外して小さな目のアイコンだけにする（画面の合成が軽くなる）
+        val light = collapsed && config.bool("lightOverlay", true) && !pad.editMode
+        pad.visibility = if (light) View.GONE else View.VISIBLE
+        eyeButton?.visibility = if (light) View.VISIBLE else View.GONE
+    }
+
+    /** 画面のボタンを隠しているときの、出すためのアイコン */
+    private var eyeButton: TextView? = null
+
+    private fun makeEyeButton(root: FrameLayout) {
+        val d = resources.displayMetrics.density
+        eyeButton = TextView(this).apply {
+            text = "◉"
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setTextColor(Color.argb(200, 255, 255, 255))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(Color.argb(70, 255, 255, 255))
+            }
+            contentDescription = getString(R.string.pad_show)
+            visibility = View.GONE
+            setOnClickListener { padManual = false; updatePadCollapsed() }
+        }
+        root.addView(eyeButton, FrameLayout.LayoutParams((40 * d).toInt(), (40 * d).toInt(), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            topMargin = (8 * d).toInt()
+        })
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

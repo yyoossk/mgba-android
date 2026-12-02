@@ -326,6 +326,7 @@ static bool hwOn = false;
 static int hwScale = 0;            /* 0 = 使わない、1〜4 = 倍率 */
 static bool hwContextEs3 = false;
 static atomic_bool hwReadbackWanted = false;
+static bool hwWanted(void) { return hwScale > 0; }
 
 static void hwEnable(void) {
 	if (hwOn || hwScale <= 0 || !hwContextEs3 || !core || core->platform(core) != mPLATFORM_GBA || linkActive) {
@@ -392,6 +393,7 @@ static bool hwActive(void) { return hwOn; }
 static GLuint hwTexture(void) { return hwTex; }
 static int hwTexScale(void) { return hwRen.scale > 0 ? hwRen.scale : 1; }
 #else
+static bool hwWanted(void) { return false; }
 static void hwEnable(void) {}
 static void hwDisable(void) {}
 static void hwReadback(void) {}

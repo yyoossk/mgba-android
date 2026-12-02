@@ -55,6 +55,13 @@
         <SwitchPreferenceCompat app:key="bfi" app:title="黒いフレームを挟む（120Hz の画面のみ）" app:summary="動きの残像が減る。画面は少し暗くなる" app:defaultValue="false" />
         <SwitchPreferenceCompat app:key="frontBuffer" app:title="表示の遅延をさらに小さくする（試験的）" app:summary="対応端末で画面に直接描く。ちらつく場合は切る" app:defaultValue="false" />
         <SwitchPreferenceCompat app:key="frameRateAlways" app:title="画面のリフレッシュレートを必ずゲームに合わせる" app:summary="Android 12 以降。切り替えの一瞬だけ画面がちらつくことがある" app:defaultValue="false" />
+        <ListPreference app:key="renderer" app:title="画面に出す方式" app:entries="@array/renderer_entries" app:entryValues="@array/renderer_values" app:defaultValue="vulkan" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="vsyncTimed" app:title="切り替わりの直前に描き終わるよう計算を始める" app:summary="「画面の切り替わりに合わせてフレームを進める」のとき。切り替わりの時刻を測って、ぎりぎりまで待ってからボタンを読む（フレームディレイの代わり）" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="vsyncPacing" app:title="120Hz・144Hz の画面で表示の間隔をそろえる" app:summary="ゲームの 1 フレームが毎回同じ長さで表示されるようにして、カクつきを減らす" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="dirtyUpload" app:title="変わった所だけ GPU に送る" app:summary="前のフレームと同じ行は送らない（止まった画面が多いゲームで軽くなる）" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="ahb" app:title="絵をコピーせずに GPU に渡す（OpenGL のとき）" app:summary="AHardwareBuffer を使う。画面がおかしいときは切る" app:defaultValue="true" />
+        <SwitchPreferenceCompat app:key="hdrTame" app:title="HDR の画面でまぶしさを抑える" app:summary="HDR 対応の画面で明るくなりすぎないようにする（少し暗めに表示）" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="lightOverlay" app:title="画面に重ねる表示を減らす" app:summary="画面のボタンを隠しているときや、小さい画面のとき、ゲームの上に重なる層を外して、表示を速く・軽くする" app:defaultValue="true" />
         <ListPreference app:key="hwScale" app:title="GBA を GPU で描く（試験的）" app:entries="@array/hwscale_entries" app:entryValues="@array/hwscale_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat app:key="threadedVideo" app:title="GBA の画面を別のスレッドで描く" app:summary="計算と描画を同時に進めて軽くする（GPU で描くときは使われない）" app:defaultValue="false" />
         <SwitchPreferenceCompat app:key="swappy" app:title="Android のフレームペーシングを使う" app:summary="表示のタイミングをそろえる（Swappy）" app:defaultValue="false" />

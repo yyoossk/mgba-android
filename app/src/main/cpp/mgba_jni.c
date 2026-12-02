@@ -213,6 +213,10 @@ static void gdbWake(void);
 static void scriptReset(void);
 static void raFrame(void);
 static bool raHardcoreBlocks(void);
+static bool hwWanted(void);
+static int64_t nowNs(void);
+static void sleepUntil(int64_t target);
+static void dirtyReset(void);
 /* perf.c（遅延を減らす・軽くする） */
 static void latchAttach(void);
 static void latchFrameBegin(unsigned k);
@@ -523,6 +527,7 @@ static void camRequest(struct mImageSource* s, const void** buffer, size_t* stri
 static struct mImageSource camSource = { .startRequestImage = camStart, .stopRequestImage = camStop, .requestImage = camRequest };
 
 /* ---------- 映像（OpenGL ES 2） ---------- */
+#include "display.c" /* 画面の切り替わりの時刻・変わった行だけ送る */
 #ifdef __ANDROID__
 /* Android Frame Pacing（Swappy）：画面の切り替わりにぴったり合わせて出す */
 static JavaVM* javaVm = NULL;
@@ -577,7 +582,10 @@ static EGLContext eglCtx = EGL_NO_CONTEXT;
 static EGLSurface eglSurf = EGL_NO_SURFACE;
 static GLuint glProg = 0, glTex[2] = { 0, 0 }, glVbo = 0;
 static int glCur = 0; /* 今のフレームのテクスチャ（もう一方は前のフレーム） */
-static GLint locPos, locUv, locTex, locPrev, locTexSize, locScale, locSharp, locMaxUv, locBlend, locColor, locFx;
+static GLint locPos, locUv, locTex, locPrev, locTexSize, locScale, locSharp, locMaxUv, locBlend, locColor, locFx, locGain;
+/* 画面の明るさ（HDR の画面でまぶしさを抑えるとき 100 未満） */
+static atomic_int screenGainPct = 100;
+static float screenGain(void) { return (float) atomic_load(&screenGainPct) / 100.f; }
 static int glFilter = -1;
 
 static const char* VERT_SRC =
@@ -606,6 +614,7 @@ static const char* FRAG_SRC =
 	"uniform float uFx;\n"
 	"uniform float uColor;\n"
 	"uniform vec2 uMaxUv;\n"
+	"uniform float uGain;\n"
 	"varying vec2 vUv;\n"
 	"void main() {\n"
 	"  vec2 uv = vUv;\n"
@@ -714,7 +723,7 @@ static const char* FRAG_SRC =
 	"    l = mat3(0.82, 0.125, 0.195, 0.24, 0.665, 0.075, -0.06, 0.21, 0.73) * l;\n"
 	"    c = pow(clamp(l * 0.94, 0.0, 1.0), vec3(1.0 / 2.2));\n"
 	"  }\n"
-	"  gl_FragColor = vec4(c, 1.0);\n"
+	"  gl_FragColor = vec4(c * uGain, 1.0);\n"
 	"}\n";
 
 static void swapBuffers(void) {
@@ -766,6 +775,7 @@ static bool glCreateObjects(void) {
 	locMaxUv = glGetUniformLocation(glProg, "uMaxUv");
 	locBlend = glGetUniformLocation(glProg, "uBlend");
 	locFx = glGetUniformLocation(glProg, "uFx");
+	locGain = glGetUniformLocation(glProg, "uGain");
 	locColor = glGetUniformLocation(glProg, "uColor");
 
 	glGenTextures(2, glTex);
@@ -783,7 +793,14 @@ static bool glCreateObjects(void) {
 	return true;
 }
 
+#include "ahb.c"
+static void vkDetach(void);
+static void vkShutdownAll(void);
+static bool vkAttach(ANativeWindow* win);
+static bool vkActive;
+static bool vkWanted;
 static void glReleaseSurface(void) {
+	vkDetach();
 	if (eglDpy == EGL_NO_DISPLAY) {
 		return;
 	}
@@ -798,6 +815,7 @@ static void glReleaseSurface(void) {
 }
 
 static void glShutdown(void) {
+	vkShutdownAll();
 	if (hwActive() && eglDpy != EGL_NO_DISPLAY && eglCtx != EGL_NO_CONTEXT) {
 		/* ソフトウェアの描画に戻してから GL を片づける（GL の後片付けには文脈が要る） */
 		if (eglGetCurrentContext() != eglCtx) {
@@ -810,6 +828,7 @@ static void glShutdown(void) {
 		return;
 	}
 	if (eglCtx != EGL_NO_CONTEXT) {
+		ahbRelease();
 		eglDestroyContext(eglDpy, eglCtx); /* テクスチャなども一緒に消える */
 		eglCtx = EGL_NO_CONTEXT;
 	}
@@ -848,6 +867,10 @@ static void setWindowFrameRate(ANativeWindow* win) {
 }
 
 static bool glAttach(ANativeWindow* win) {
+	/* Vulkan を使う（GPU で GBA を描く・Swappy・フロントバッファ描画は OpenGL だけなので、そのときは OpenGL） */
+	if (!hwWanted() && !swappyOn && !extraFrontBuffer() && vkAttach(win)) {
+		return true;
+	}
 	if (eglDpy == EGL_NO_DISPLAY) {
 		eglDpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
 		if (eglDpy == EGL_NO_DISPLAY || !eglInitialize(eglDpy, NULL, NULL)) {
@@ -917,15 +940,28 @@ static bool glAttach(ANativeWindow* win) {
 		SwappyGL_setWindow(win);
 	}
 #endif
-	if (!glProg && !glCreateObjects()) {
-		return false;
+	dirtyReset(); /* 新しい画面：絵は全部送り直す */
+	if (!glProg) {
+		if (!glCreateObjects()) {
+			return false;
+		}
+		ahbSetup(); /* 使えれば、絵をコピーせず GPU に渡す */
 	}
 	hwEnable();
 	return true;
 }
 
+#include "vulkan.c"
+
 /* newFrame = true なら新しいフレームを送る（false は同じ絵の描き直し） */
 static void presentFrameEx(bool newFrame) {
+	if (vkActive) {
+		vkPresent(newFrame, false);
+		if (newFrame && extraBfi()) {
+			vkPresent(false, true); /* 黒挿入 */
+		}
+		return;
+	}
 	if (eglSurf == EGL_NO_SURFACE || !videoBuffer) {
 		return;
 	}
@@ -987,7 +1023,11 @@ static void presentFrameEx(bool newFrame) {
 	{
 		/* 2 本目のエミュレーターで先読みしているときは、その絵を見せる */
 		const color_t* src = (aheadCore && aheadValid && aheadVideo) ? aheadVideo : videoBuffer;
-		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, MAX_W, (GLsizei) vidH, GL_RGBA, GL_UNSIGNED_BYTE, src);
+		/* 前に入れた絵と違う行の範囲だけ送る */
+		unsigned y0, y1;
+		if (dirtyRange(glCur, src, vidW, vidH, &y0, &y1) && !ahbUpload(glCur, src, vidW, y0, y1)) {
+			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, (GLint) y0, MAX_W, (GLsizei) (y1 - y0), GL_RGBA, GL_UNSIGNED_BYTE, src + (size_t) y0 * MAX_W);
+		}
 	}
 	}
 	const float quad[] = {
@@ -1019,6 +1059,7 @@ static void presentFrameEx(bool newFrame) {
 		glUniform1f(locBlend, hw ? 0.f : ghost[gl < 0 ? 0 : gl > 3 ? 3 : gl]);
 	}
 	glUniform1f(locFx, (float) atomic_load(&screenEffect));
+	glUniform1f(locGain, screenGain());
 	int cm = atomic_load(&colorMode);
 	float colorKind = 0.f;
 	if (cm) {
@@ -1028,6 +1069,7 @@ static void presentFrameEx(bool newFrame) {
 	glUniform2f(locMaxUv, hw ? 1.f - 0.5f / texW : ((float) vidW - 0.5f) / TEX_W, hw ? 1.f - 0.5f / texH : ((float) vidH - 0.5f) / TEX_H);
 
 	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+	if (!hw) ahbAfterDraw();
 	swapBuffers();
 	if (newFrame && extraBfi()) {
 		/* 黒挿入：次の画面の切り替わりを黒にして、動きをくっきりさせる（120Hz の画面用） */
@@ -1042,7 +1084,7 @@ static void presentFrame(void) {
 }
 
 static bool eglSurfaceReady(void) {
-	return eglSurf != EGL_NO_SURFACE;
+	return eglSurf != EGL_NO_SURFACE || vkActive;
 }
 
 static bool swappyActive(void) {
@@ -1079,6 +1121,10 @@ static void glThreadStart(void) {
 	applyPendingWindow();
 }
 #else
+static atomic_int screenGainPct = 100;
+static float screenGain(void) { return (float) atomic_load(&screenGainPct) / 100.f; }
+#include "ahb.c"
+#include "vulkan.c"
 static void presentFrame(void) {}
 static void presentFrameEx(bool newFrame) { (void) newFrame; }
 static bool eglSurfaceReady(void) { return false; }
@@ -1429,6 +1475,7 @@ static void* emuMain(void* arg) {
 		pinToBigCores();
 	}
 	glThreadStart();
+	if (vsyncTimed || vsyncPacing) vsyncStart(); /* 画面の切り替わりの時刻を測る */
 	int64_t next = nowNs();
 	unsigned shown = 0;
 	int64_t fpsStart = nowNs();
@@ -1507,6 +1554,9 @@ static void* emuMain(void* arg) {
 
 		/* フレームスキップ中は描いていないフレームを画面に送らない（電池の節約） */
 		if (autoSkip == 0 || ff > 1 || rw || (shown++ % (unsigned) (autoSkip + 1)) == 0) {
+			if (ff <= 1 && !rw && extraVideoSync() <= 0 && !swappyActive()) {
+				vsyncPaceBeforePresent(period); /* 120Hz などで、出す時刻を切り替わりにそろえる */
+			}
 			presentFrame();
 			inputHookPresented();
 			++fpsFrames;
@@ -1530,7 +1580,10 @@ static void* emuMain(void* arg) {
 			}
 		} else if (ff <= 1 && !rw && (extraVideoSync() > 0 || swappyActive()) && eglSurfaceReady()) {
 			/* 画面同期モード：画面の切り替わり（eglSwapBuffers の待ち）で速さが決まる。音は DRC で合わせる */
-			if (extraFrameDelay() > 0) {
+			if (vsyncTimed) {
+				/* 次の切り替わりの直前に描き終わるよう、描き始めを遅らせる */
+				vsyncTimedSleep(workNs);
+			} else if (extraFrameDelay() > 0) {
 				/* フレーム遅延：切り替わり直後に少し待ってからボタンを読む（入力から表示までが短くなる） */
 				struct timespec ts = { 0, (long) extraFrameDelay() * 1000000L };
 				nanosleep(&ts, NULL);
@@ -1568,6 +1621,7 @@ static void* emuMain(void* arg) {
 	}
 	perfHintStop();
 	glShutdown();
+	vsyncStop();
 #ifdef __ANDROID__
 	swappyStop();
 #endif
@@ -2421,6 +2475,12 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	netMultiSpeculate = false;
 	atomic_store(&slowPercent, 100);
 	raReset();
+	vsyncTimed = false;
+	vsyncPacing = true;
+	dirtyEnabled = true;
+	vkWanted = true;
+	ahbWanted = true;
+	atomic_store(&screenGainPct, 100);
 	int battlechipId = 0;
 	int battlechipFlavor = GBA_FLAVOR_BATTLECHIP_GATE;
 	for (int i = 0; i < keyCount; ++i) {
@@ -2497,6 +2557,18 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			netHost = v;
 		} else if (!strcmp(k, "netPort")) {
 			netPortCfg = atoi(v);
+		} else if (!strcmp(k, "vsyncTimed")) {
+			vsyncTimed = atoi(v) != 0;
+		} else if (!strcmp(k, "vsyncPacing")) {
+			vsyncPacing = atoi(v) != 0;
+		} else if (!strcmp(k, "ahb")) {
+			ahbWanted = atoi(v) != 0;
+		} else if (!strcmp(k, "dirtyUpload")) {
+			dirtyEnabled = atoi(v) != 0;
+		} else if (!strcmp(k, "renderer")) {
+			vkWanted = strcmp(v, "gl") != 0; /* 既定は Vulkan（使えなければ自動で OpenGL） */
+		} else if (!strcmp(k, "screenGain")) {
+			atomic_store(&screenGainPct, atoi(v) > 0 ? atoi(v) : 100);
 		} else if (raParse(k, v)) {
 			/* RetroAchievements */
 		} else if (!extrasParse(k, v) && !perfParse(k, v)) {

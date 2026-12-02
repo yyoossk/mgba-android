@@ -140,4 +140,6 @@
     <string-array name="slow_values"><item>75</item><item>50</item><item>25</item></string-array>
     <string-array name="listimage_entries"><item>ボックスアート（なければ画面写真）</item><item>最後の画面写真</item></string-array>
     <string-array name="listimage_values"><item>box</item><item>shot</item></string-array>
+    <string-array name="renderer_entries"><item>Vulkan（おすすめ・使えない端末は自動で OpenGL）</item><item>OpenGL ES</item></string-array>
+    <string-array name="renderer_values"><item>vulkan</item><item>gl</item></string-array>
 </resources>

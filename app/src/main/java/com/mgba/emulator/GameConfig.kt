@@ -82,6 +82,13 @@ class GameConfig(context: Context, val store: RomStore, val romName: String) {
         if (bool("threadedVideo", false) && int("hwScale", 0) <= 0) put("threadedVideo", "1")
         put("android.hwScale", str("hwScale", "0"))
         if (bool("frameRateAlways", false)) put("android.frameRateAlways", "1")
+        // 画面に出す方式（既定は Vulkan。使えない端末は自動で OpenGL）
+        put("android.renderer", str("renderer", "vulkan"))
+        put("android.vsyncTimed", if (bool("vsyncTimed", false)) "1" else "0")
+        put("android.vsyncPacing", if (bool("vsyncPacing", true)) "1" else "0")
+        put("android.dirtyUpload", if (bool("dirtyUpload", true)) "1" else "0")
+        put("android.ahb", if (bool("ahb", true)) "1" else "0")
+        put("android.screenGain", if (bool("hdrTame", false)) "88" else "100")
         put("android.lowLatency", if (bool("lowLatency", false)) "1" else "0")
         put("android.bigCores", if (bool("bigCores", true)) "1" else "0")
 

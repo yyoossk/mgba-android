@@ -1,0 +1,655 @@
+/*
+ * Vulkan で画面に出す（設定で OpenGL と選べる。既定は Vulkan、使えない端末では自動で OpenGL）
+ *
+ *   ゲームの絵（ソフトウェアで描いた 256×256 の中の部分）を GPU に送り、OpenGL と同じシェーダー
+ *   （tools/make_vk_shaders.py で SPIR-V にしたもの）で拡大して出す。
+ *   ・送る絵は「GPU からも見えるメモリー」に直接書き、コピーの手間を省く（画像を 2 枚交互に使う）
+ *   ・待たずに出せる方式（MAILBOX）を優先。画面同期モードでは FIFO（切り替わりを待つ）
+ *   ・同時に描くのは 1 枚だけ（先に描きためないので、入力から表示までが短い）
+ *
+ * mgba_jni.c から #include される（GL の部分のすぐあと）。
+ */
+#ifndef VULKAN_C_INCLUDED
+#define VULKAN_C_INCLUDED
+
+#if (defined(__ANDROID__) && defined(USE_VULKAN)) || defined(VK_HOSTTEST)
+#ifdef VK_HOSTTEST
+/* パソコンで試すとき：画面の代わりに「画面なし」の Vulkan の出口を使う（SwiftShader） */
+#include <vulkan/vulkan.h>
+typedef struct ANativeWindow ANativeWindow;
+static uint32_t vkTestW = 720, vkTestH = 480;
+static int32_t vkTestWinW(ANativeWindow* w) { (void) w; return (int32_t) vkTestW; }
+static int32_t vkTestWinH(ANativeWindow* w) { (void) w; return (int32_t) vkTestH; }
+#define ANativeWindow_getWidth vkTestWinW
+#define ANativeWindow_getHeight vkTestWinH
+#define setWindowFrameRate(w) ((void) (w))
+static uint32_t vkLastIndex = 0;
+#else
+#define VK_USE_PLATFORM_ANDROID_KHR
+#include <vulkan/vulkan.h>
+#endif
+#include "vk_shaders.h"
+#ifndef TEX_W
+#define TEX_W 256
+#define TEX_H 256
+#endif
+
+#define VK_MAX_IMAGES 6
+
+struct VkPush {
+	float uvMax[2], texSize[2], scale[2], maxUv[2];
+	float sharp, blend, fx, color;
+	float gain, pad[3];
+};
+
+static bool vkWanted = true;       /* 設定：Vulkan を使う */
+static bool vkActive = false;      /* 今 Vulkan で出している */
+static bool vkBroken = false;      /* 一度失敗した：この起動中は OpenGL にする */
+static VkInstance vkInst = VK_NULL_HANDLE;
+static VkPhysicalDevice vkPhys = VK_NULL_HANDLE;
+static VkDevice vkDev = VK_NULL_HANDLE;
+static VkQueue vkQueue = VK_NULL_HANDLE;
+static uint32_t vkQueueFamily = 0;
+static VkSurfaceKHR vkSurf = VK_NULL_HANDLE;
+static VkSwapchainKHR vkSwap = VK_NULL_HANDLE;
+static VkFormat vkSwapFormat;
+static VkExtent2D vkExtent;
+static uint32_t vkImageCount = 0;
+static VkImage vkSwapImages[VK_MAX_IMAGES];
+static VkImageView vkSwapViews[VK_MAX_IMAGES];
+static VkFramebuffer vkFbs[VK_MAX_IMAGES];
+static VkRenderPass vkPass = VK_NULL_HANDLE;
+static VkPipelineLayout vkLayout = VK_NULL_HANDLE;
+static VkPipeline vkPipe = VK_NULL_HANDLE;
+static VkDescriptorSetLayout vkSetLayout = VK_NULL_HANDLE;
+static VkDescriptorPool vkPool = VK_NULL_HANDLE;
+static VkDescriptorSet vkSets[2][2]; /* [今の絵の番号][0 = ドット・1 = なめらか] */
+static VkSampler vkSamplers[2];
+static VkImage vkTex[2];
+static VkDeviceMemory vkTexMem[2];
+static VkImageView vkTexView[2];
+static void* vkTexMap[2];
+static VkDeviceSize vkTexRowPitch[2];
+static bool vkTexReady[2];
+static int vkCur = 0;
+static VkCommandPool vkCmdPool = VK_NULL_HANDLE;
+static VkCommandBuffer vkCmd = VK_NULL_HANDLE;
+static VkFence vkFence = VK_NULL_HANDLE;
+static VkSemaphore vkAcquired = VK_NULL_HANDLE, vkRendered = VK_NULL_HANDLE;
+static ANativeWindow* vkWindow = NULL;
+static bool vkSwapDirty = false;
+
+static void vkDestroySwapchain(void) {
+	if (vkDev) vkDeviceWaitIdle(vkDev);
+	for (uint32_t i = 0; i < vkImageCount; ++i) {
+		if (vkFbs[i]) vkDestroyFramebuffer(vkDev, vkFbs[i], NULL);
+		if (vkSwapViews[i]) vkDestroyImageView(vkDev, vkSwapViews[i], NULL);
+		vkFbs[i] = VK_NULL_HANDLE;
+		vkSwapViews[i] = VK_NULL_HANDLE;
+	}
+	vkImageCount = 0;
+	if (vkSwap) vkDestroySwapchainKHR(vkDev, vkSwap, NULL);
+	vkSwap = VK_NULL_HANDLE;
+}
+
+static bool vkCreateSwapchainNow(void) {
+	VkSurfaceCapabilitiesKHR caps;
+	if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(vkPhys, vkSurf, &caps) != VK_SUCCESS) return false;
+	vkExtent = caps.currentExtent;
+	if (vkExtent.width == 0xFFFFFFFFu || vkExtent.width == 0) {
+		vkExtent.width = (uint32_t) ANativeWindow_getWidth(vkWindow);
+		vkExtent.height = (uint32_t) ANativeWindow_getHeight(vkWindow);
+	}
+	if (!vkExtent.width || !vkExtent.height) return false;
+
+	/* 待たずに出せる方式を選ぶ（画面同期モードのときは切り替わりを待つ FIFO） */
+	uint32_t n = 0;
+	VkPresentModeKHR modes[8];
+	vkGetPhysicalDeviceSurfacePresentModesKHR(vkPhys, vkSurf, &n, NULL);
+	if (n > 8) n = 8;
+	vkGetPhysicalDeviceSurfacePresentModesKHR(vkPhys, vkSurf, &n, modes);
+	VkPresentModeKHR mode = VK_PRESENT_MODE_FIFO_KHR;
+	if (extraVideoSync() <= 0) {
+		for (uint32_t i = 0; i < n; ++i) if (modes[i] == VK_PRESENT_MODE_MAILBOX_KHR) mode = VK_PRESENT_MODE_MAILBOX_KHR;
+		if (mode == VK_PRESENT_MODE_FIFO_KHR) {
+			for (uint32_t i = 0; i < n; ++i) if (modes[i] == VK_PRESENT_MODE_IMMEDIATE_KHR) mode = VK_PRESENT_MODE_IMMEDIATE_KHR;
+		}
+	}
+
+	uint32_t count = caps.minImageCount + (mode == VK_PRESENT_MODE_MAILBOX_KHR ? 1 : 0);
+	if (caps.maxImageCount && count > caps.maxImageCount) count = caps.maxImageCount;
+	if (count > VK_MAX_IMAGES) count = VK_MAX_IMAGES;
+
+	VkSwapchainCreateInfoKHR sci = {
+		.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
+		.surface = vkSurf,
+		.minImageCount = count,
+		.imageFormat = vkSwapFormat,
+		.imageColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR,
+		.imageExtent = vkExtent,
+		.imageArrayLayers = 1,
+#ifdef VK_HOSTTEST
+		.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+#else
+		.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+#endif
+		.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE,
+		/* 画面の向きは Android に回してもらう（どの端末でも正しく出るように） */
+		.preTransform = (caps.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR) ? VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR : caps.currentTransform,
+		.compositeAlpha = (caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR) ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR : VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR,
+		.presentMode = mode,
+		.clipped = VK_TRUE,
+	};
+	if (vkCreateSwapchainKHR(vkDev, &sci, NULL, &vkSwap) != VK_SUCCESS) return false;
+	vkGetSwapchainImagesKHR(vkDev, vkSwap, &vkImageCount, NULL);
+	if (vkImageCount > VK_MAX_IMAGES) vkImageCount = VK_MAX_IMAGES;
+	vkGetSwapchainImagesKHR(vkDev, vkSwap, &vkImageCount, vkSwapImages);
+	for (uint32_t i = 0; i < vkImageCount; ++i) {
+		VkImageViewCreateInfo vi = {
+			.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+			.image = vkSwapImages[i],
+			.viewType = VK_IMAGE_VIEW_TYPE_2D,
+			.format = vkSwapFormat,
+			.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
+		};
+		if (vkCreateImageView(vkDev, &vi, NULL, &vkSwapViews[i]) != VK_SUCCESS) return false;
+		VkFramebufferCreateInfo fi = {
+			.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,
+			.renderPass = vkPass,
+			.attachmentCount = 1,
+			.pAttachments = &vkSwapViews[i],
+			.width = vkExtent.width,
+			.height = vkExtent.height,
+			.layers = 1,
+		};
+		if (vkCreateFramebuffer(vkDev, &fi, NULL, &vkFbs[i]) != VK_SUCCESS) return false;
+	}
+	LOGI("Vulkan：%ux%u・%s・%u 枚", vkExtent.width, vkExtent.height,
+	     mode == VK_PRESENT_MODE_MAILBOX_KHR ? "MAILBOX" : mode == VK_PRESENT_MODE_IMMEDIATE_KHR ? "IMMEDIATE" : "FIFO", vkImageCount);
+	vkSwapDirty = false;
+	return true;
+}
+
+static uint32_t vkMemType(uint32_t bits, VkMemoryPropertyFlags want) {
+	VkPhysicalDeviceMemoryProperties mp;
+	vkGetPhysicalDeviceMemoryProperties(vkPhys, &mp);
+	for (uint32_t i = 0; i < mp.memoryTypeCount; ++i) {
+		if ((bits & (1u << i)) && (mp.memoryTypes[i].propertyFlags & want) == want) return i;
+	}
+	return 0xFFFFFFFFu;
+}
+
+/* ゲームの絵を置く画像：CPU から直接書ける（線形の並び）。コピーの手間がない */
+static bool vkCreateTextures(void) {
+	for (int i = 0; i < 2; ++i) {
+		VkImageCreateInfo ii = {
+			.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+			.imageType = VK_IMAGE_TYPE_2D,
+			.format = VK_FORMAT_R8G8B8A8_UNORM,
+			.extent = { TEX_W, TEX_H, 1 },
+			.mipLevels = 1,
+			.arrayLayers = 1,
+			.samples = VK_SAMPLE_COUNT_1_BIT,
+			.tiling = VK_IMAGE_TILING_LINEAR,
+			.usage = VK_IMAGE_USAGE_SAMPLED_BIT,
+			.sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+			.initialLayout = VK_IMAGE_LAYOUT_PREINITIALIZED,
+		};
+		if (vkCreateImage(vkDev, &ii, NULL, &vkTex[i]) != VK_SUCCESS) return false;
+		VkMemoryRequirements mr;
+		vkGetImageMemoryRequirements(vkDev, vkTex[i], &mr);
+		uint32_t type = vkMemType(mr.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+		if (type == 0xFFFFFFFFu) return false;
+		VkMemoryAllocateInfo ai = { .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .allocationSize = mr.size, .memoryTypeIndex = type };
+		if (vkAllocateMemory(vkDev, &ai, NULL, &vkTexMem[i]) != VK_SUCCESS) return false;
+		vkBindImageMemory(vkDev, vkTex[i], vkTexMem[i], 0);
+		VkImageSubresource sub = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0 };
+		VkSubresourceLayout lay;
+		vkGetImageSubresourceLayout(vkDev, vkTex[i], &sub, &lay);
+		if (vkMapMemory(vkDev, vkTexMem[i], 0, VK_WHOLE_SIZE, 0, &vkTexMap[i]) != VK_SUCCESS) return false;
+		vkTexMap[i] = (uint8_t*) vkTexMap[i] + lay.offset;
+		vkTexRowPitch[i] = lay.rowPitch;
+		memset(vkTexMap[i], 0, (size_t) lay.rowPitch * TEX_H);
+		VkImageViewCreateInfo vi = {
+			.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+			.image = vkTex[i],
+			.viewType = VK_IMAGE_VIEW_TYPE_2D,
+			.format = VK_FORMAT_R8G8B8A8_UNORM,
+			.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
+		};
+		if (vkCreateImageView(vkDev, &vi, NULL, &vkTexView[i]) != VK_SUCCESS) return false;
+		vkTexReady[i] = false;
+	}
+	dirtyReset();
+	for (int f = 0; f < 2; ++f) {
+		VkSamplerCreateInfo si = {
+			.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+			.magFilter = f ? VK_FILTER_LINEAR : VK_FILTER_NEAREST,
+			.minFilter = f ? VK_FILTER_LINEAR : VK_FILTER_NEAREST,
+			.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST,
+			.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+			.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+			.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+			.maxLod = 0.f,
+		};
+		if (vkCreateSampler(vkDev, &si, NULL, &vkSamplers[f]) != VK_SUCCESS) return false;
+	}
+	return true;
+}
+
+static bool vkCreatePipelineNow(void) {
+	VkAttachmentDescription att = {
+		.format = vkSwapFormat,
+		.samples = VK_SAMPLE_COUNT_1_BIT,
+		.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+		.storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+		.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+		.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
+		.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+		.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+	};
+	VkAttachmentReference ref = { 0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL };
+	VkSubpassDescription sub = { .pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS, .colorAttachmentCount = 1, .pColorAttachments = &ref };
+	VkSubpassDependency dep = {
+		.srcSubpass = VK_SUBPASS_EXTERNAL,
+		.dstSubpass = 0,
+		.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+		.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+		.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+	};
+	VkRenderPassCreateInfo rpi = {
+		.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO,
+		.attachmentCount = 1, .pAttachments = &att,
+		.subpassCount = 1, .pSubpasses = &sub,
+		.dependencyCount = 1, .pDependencies = &dep,
+	};
+	if (vkCreateRenderPass(vkDev, &rpi, NULL, &vkPass) != VK_SUCCESS) return false;
+
+	VkDescriptorSetLayoutBinding b[2] = {
+		{ 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL },
+		{ 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL },
+	};
+	VkDescriptorSetLayoutCreateInfo dli = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 2, .pBindings = b };
+	if (vkCreateDescriptorSetLayout(vkDev, &dli, NULL, &vkSetLayout) != VK_SUCCESS) return false;
+	VkPushConstantRange pr = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(struct VkPush) };
+	VkPipelineLayoutCreateInfo pli = {
+		.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+		.setLayoutCount = 1, .pSetLayouts = &vkSetLayout,
+		.pushConstantRangeCount = 1, .pPushConstantRanges = &pr,
+	};
+	if (vkCreatePipelineLayout(vkDev, &pli, NULL, &vkLayout) != VK_SUCCESS) return false;
+
+	VkShaderModule vs, fs;
+	VkShaderModuleCreateInfo smi = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = sizeof(vkVertSpv), .pCode = vkVertSpv };
+	if (vkCreateShaderModule(vkDev, &smi, NULL, &vs) != VK_SUCCESS) return false;
+	smi.codeSize = sizeof(vkFragSpv);
+	smi.pCode = vkFragSpv;
+	if (vkCreateShaderModule(vkDev, &smi, NULL, &fs) != VK_SUCCESS) {
+		vkDestroyShaderModule(vkDev, vs, NULL);
+		return false;
+	}
+	VkPipelineShaderStageCreateInfo st[2] = {
+		{ .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_VERTEX_BIT, .module = vs, .pName = "main" },
+		{ .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = fs, .pName = "main" },
+	};
+	VkPipelineVertexInputStateCreateInfo vin = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO };
+	VkPipelineInputAssemblyStateCreateInfo ia = { .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO, .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP };
+	VkPipelineViewportStateCreateInfo vp = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO, .viewportCount = 1, .scissorCount = 1 };
+	VkPipelineRasterizationStateCreateInfo rs = {
+		.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
+		.polygonMode = VK_POLYGON_MODE_FILL, .cullMode = VK_CULL_MODE_NONE, .frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE, .lineWidth = 1.f,
+	};
+	VkPipelineMultisampleStateCreateInfo ms = { .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO, .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT };
+	VkPipelineColorBlendAttachmentState cba = { .colorWriteMask = 0xF };
+	VkPipelineColorBlendStateCreateInfo cb = { .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO, .attachmentCount = 1, .pAttachments = &cba };
+	VkDynamicState dyn[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
+	VkPipelineDynamicStateCreateInfo ds = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, .dynamicStateCount = 2, .pDynamicStates = dyn };
+	VkGraphicsPipelineCreateInfo gpi = {
+		.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
+		.stageCount = 2, .pStages = st,
+		.pVertexInputState = &vin, .pInputAssemblyState = &ia, .pViewportState = &vp,
+		.pRasterizationState = &rs, .pMultisampleState = &ms, .pColorBlendState = &cb, .pDynamicState = &ds,
+		.layout = vkLayout, .renderPass = vkPass, .subpass = 0,
+	};
+	VkResult r = vkCreateGraphicsPipelines(vkDev, VK_NULL_HANDLE, 1, &gpi, NULL, &vkPipe);
+	vkDestroyShaderModule(vkDev, vs, NULL);
+	vkDestroyShaderModule(vkDev, fs, NULL);
+	if (r != VK_SUCCESS) return false;
+
+	VkDescriptorPoolSize ps = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 8 };
+	VkDescriptorPoolCreateInfo dpi = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = 4, .poolSizeCount = 1, .pPoolSizes = &ps };
+	if (vkCreateDescriptorPool(vkDev, &dpi, NULL, &vkPool) != VK_SUCCESS) return false;
+	VkDescriptorSetLayout lays[4] = { vkSetLayout, vkSetLayout, vkSetLayout, vkSetLayout };
+	VkDescriptorSetAllocateInfo dsa = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, .descriptorPool = vkPool, .descriptorSetCount = 4, .pSetLayouts = lays };
+	VkDescriptorSet sets[4];
+	if (vkAllocateDescriptorSets(vkDev, &dsa, sets) != VK_SUCCESS) return false;
+	for (int cur = 0; cur < 2; ++cur) {
+		for (int f = 0; f < 2; ++f) {
+			VkDescriptorSet s = sets[cur * 2 + f];
+			vkSets[cur][f] = s;
+			VkDescriptorImageInfo img[2] = {
+				{ vkSamplers[f], vkTexView[cur], VK_IMAGE_LAYOUT_GENERAL },
+				{ vkSamplers[f], vkTexView[cur ^ 1], VK_IMAGE_LAYOUT_GENERAL },
+			};
+			VkWriteDescriptorSet w[2] = {
+				{ .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = s, .dstBinding = 0, .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &img[0] },
+				{ .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = s, .dstBinding = 1, .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &img[1] },
+			};
+			vkUpdateDescriptorSets(vkDev, 2, w, 0, NULL);
+		}
+	}
+	return true;
+}
+
+static void vkShutdownAll(void) {
+	if (vkDev) {
+		vkDeviceWaitIdle(vkDev);
+		vkDestroySwapchain();
+		if (vkPipe) vkDestroyPipeline(vkDev, vkPipe, NULL);
+		if (vkLayout) vkDestroyPipelineLayout(vkDev, vkLayout, NULL);
+		if (vkPool) vkDestroyDescriptorPool(vkDev, vkPool, NULL);
+		if (vkSetLayout) vkDestroyDescriptorSetLayout(vkDev, vkSetLayout, NULL);
+		if (vkPass) vkDestroyRenderPass(vkDev, vkPass, NULL);
+		for (int i = 0; i < 2; ++i) {
+			if (vkSamplers[i]) vkDestroySampler(vkDev, vkSamplers[i], NULL);
+			if (vkTexView[i]) vkDestroyImageView(vkDev, vkTexView[i], NULL);
+			if (vkTex[i]) vkDestroyImage(vkDev, vkTex[i], NULL);
+			if (vkTexMem[i]) vkFreeMemory(vkDev, vkTexMem[i], NULL);
+			vkSamplers[i] = VK_NULL_HANDLE;
+			vkTexView[i] = VK_NULL_HANDLE;
+			vkTex[i] = VK_NULL_HANDLE;
+			vkTexMem[i] = VK_NULL_HANDLE;
+		}
+		if (vkFence) vkDestroyFence(vkDev, vkFence, NULL);
+		if (vkAcquired) vkDestroySemaphore(vkDev, vkAcquired, NULL);
+		if (vkRendered) vkDestroySemaphore(vkDev, vkRendered, NULL);
+		if (vkCmdPool) vkDestroyCommandPool(vkDev, vkCmdPool, NULL);
+		vkDestroyDevice(vkDev, NULL);
+	}
+	if (vkSurf) vkDestroySurfaceKHR(vkInst, vkSurf, NULL);
+	if (vkInst) vkDestroyInstance(vkInst, NULL);
+	vkPipe = VK_NULL_HANDLE;
+	vkLayout = VK_NULL_HANDLE;
+	vkPool = VK_NULL_HANDLE;
+	vkSetLayout = VK_NULL_HANDLE;
+	vkPass = VK_NULL_HANDLE;
+	vkFence = VK_NULL_HANDLE;
+	vkAcquired = vkRendered = VK_NULL_HANDLE;
+	vkCmdPool = VK_NULL_HANDLE;
+	vkCmd = VK_NULL_HANDLE;
+	vkDev = VK_NULL_HANDLE;
+	vkSurf = VK_NULL_HANDLE;
+	vkInst = VK_NULL_HANDLE;
+	vkActive = false;
+}
+
+/* 画面を Vulkan で使えるようにする。できなければ false（OpenGL を使う） */
+static bool vkAttach(ANativeWindow* win) {
+	if (!vkWanted || vkBroken) return false;
+	vkWindow = win;
+	if (!vkInst) {
+#ifdef VK_HOSTTEST
+		const char* exts[] = { VK_KHR_SURFACE_EXTENSION_NAME, "VK_EXT_headless_surface" };
+#else
+		const char* exts[] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_ANDROID_SURFACE_EXTENSION_NAME };
+#endif
+		VkApplicationInfo app = { .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .pApplicationName = "mGBA for Android", .apiVersion = VK_API_VERSION_1_0 };
+		VkInstanceCreateInfo ii = { .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .pApplicationInfo = &app, .enabledExtensionCount = 2, .ppEnabledExtensionNames = exts };
+		if (vkCreateInstance(&ii, NULL, &vkInst) != VK_SUCCESS) goto fail;
+	}
+	if (vkSurf) {
+		vkDestroySwapchain();
+		vkDestroySurfaceKHR(vkInst, vkSurf, NULL);
+		vkSurf = VK_NULL_HANDLE;
+	}
+#ifdef VK_HOSTTEST
+	VkHeadlessSurfaceCreateInfoEXT hsi = { .sType = VK_STRUCTURE_TYPE_HEADLESS_SURFACE_CREATE_INFO_EXT };
+	PFN_vkCreateHeadlessSurfaceEXT mk = (PFN_vkCreateHeadlessSurfaceEXT) vkGetInstanceProcAddr(vkInst, "vkCreateHeadlessSurfaceEXT");
+	if (!mk || mk(vkInst, &hsi, NULL, &vkSurf) != VK_SUCCESS) goto fail;
+#else
+	VkAndroidSurfaceCreateInfoKHR asi = { .sType = VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR, .window = win };
+	if (vkCreateAndroidSurfaceKHR(vkInst, &asi, NULL, &vkSurf) != VK_SUCCESS) goto fail;
+#endif
+	if (!vkDev) {
+		uint32_t n = 0;
+		vkEnumeratePhysicalDevices(vkInst, &n, NULL);
+		if (!n) goto fail;
+		VkPhysicalDevice devs[4];
+		if (n > 4) n = 4;
+		vkEnumeratePhysicalDevices(vkInst, &n, devs);
+		vkPhys = devs[0];
+		uint32_t qn = 0;
+		vkGetPhysicalDeviceQueueFamilyProperties(vkPhys, &qn, NULL);
+		VkQueueFamilyProperties qp[8];
+		if (qn > 8) qn = 8;
+		vkGetPhysicalDeviceQueueFamilyProperties(vkPhys, &qn, qp);
+		bool found = false;
+		for (uint32_t i = 0; i < qn && !found; ++i) {
+			VkBool32 present = VK_FALSE;
+			vkGetPhysicalDeviceSurfaceSupportKHR(vkPhys, i, vkSurf, &present);
+			if ((qp[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) && present) {
+				vkQueueFamily = i;
+				found = true;
+			}
+		}
+		if (!found) goto fail;
+		float prio = 1.f;
+		VkDeviceQueueCreateInfo qi = { .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueFamilyIndex = vkQueueFamily, .queueCount = 1, .pQueuePriorities = &prio };
+		const char* dext[] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME };
+		VkDeviceCreateInfo di = { .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .queueCreateInfoCount = 1, .pQueueCreateInfos = &qi, .enabledExtensionCount = 1, .ppEnabledExtensionNames = dext };
+		if (vkCreateDevice(vkPhys, &di, NULL, &vkDev) != VK_SUCCESS) goto fail;
+		vkGetDeviceQueue(vkDev, vkQueueFamily, 0, &vkQueue);
+
+		/* 画面の形式：RGBA か BGRA */
+		uint32_t fn = 0;
+		vkGetPhysicalDeviceSurfaceFormatsKHR(vkPhys, vkSurf, &fn, NULL);
+		VkSurfaceFormatKHR fmts[16];
+		if (fn > 16) fn = 16;
+		vkGetPhysicalDeviceSurfaceFormatsKHR(vkPhys, vkSurf, &fn, fmts);
+		if (!fn) goto fail;
+		vkSwapFormat = fmts[0].format;
+		for (uint32_t i = 0; i < fn; ++i) {
+			if (fmts[i].format == VK_FORMAT_R8G8B8A8_UNORM || fmts[i].format == VK_FORMAT_B8G8R8A8_UNORM) {
+				vkSwapFormat = fmts[i].format;
+				break;
+			}
+		}
+		VkCommandPoolCreateInfo cpi = { .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT, .queueFamilyIndex = vkQueueFamily };
+		if (vkCreateCommandPool(vkDev, &cpi, NULL, &vkCmdPool) != VK_SUCCESS) goto fail;
+		VkCommandBufferAllocateInfo cai = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = vkCmdPool, .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY, .commandBufferCount = 1 };
+		if (vkAllocateCommandBuffers(vkDev, &cai, &vkCmd) != VK_SUCCESS) goto fail;
+		VkFenceCreateInfo fci = { .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, .flags = VK_FENCE_CREATE_SIGNALED_BIT };
+		VkSemaphoreCreateInfo sci = { .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
+		if (vkCreateFence(vkDev, &fci, NULL, &vkFence) != VK_SUCCESS) goto fail;
+		if (vkCreateSemaphore(vkDev, &sci, NULL, &vkAcquired) != VK_SUCCESS) goto fail;
+		if (vkCreateSemaphore(vkDev, &sci, NULL, &vkRendered) != VK_SUCCESS) goto fail;
+		if (!vkCreateTextures() || !vkCreatePipelineNow()) goto fail;
+		VkPhysicalDeviceProperties pp;
+		vkGetPhysicalDeviceProperties(vkPhys, &pp);
+		LOGI("Vulkan で画面に出します（%s）", pp.deviceName);
+	}
+	if (!vkCreateSwapchainNow()) goto fail;
+	setWindowFrameRate(win);
+	vkActive = true;
+	return true;
+fail:
+	LOGE("Vulkan を使えないので OpenGL にします");
+	vkShutdownAll();
+	vkBroken = true;
+	return false;
+}
+
+/* 画面がなくなる・変わる */
+static void vkDetach(void) {
+	if (!vkDev) return;
+	vkDestroySwapchain();
+	if (vkSurf) vkDestroySurfaceKHR(vkInst, vkSurf, NULL);
+	vkSurf = VK_NULL_HANDLE;
+	vkActive = false;
+}
+
+/* 1 枚出す（GL の presentFrameEx と同じ働き） */
+static void vkPresent(bool newFrame, bool black) {
+	if (!vkActive || !videoBuffer) return;
+	if (vkSwapDirty || !vkSwap) {
+		vkDestroySwapchain();
+		if (!vkCreateSwapchainNow()) return;
+	}
+	/* 前の 1 枚が描き終わるのを待つ（描きためない） */
+	vkWaitForFences(vkDev, 1, &vkFence, VK_TRUE, UINT64_MAX);
+
+	if (newFrame && !black) {
+		vkCur ^= 1;
+		/* 絵を GPU から見えるメモリーに直接書く */
+		const color_t* src = (aheadCore && aheadValid && aheadVideo) ? aheadVideo : videoBuffer;
+		uint8_t* dst = vkTexMap[vkCur];
+		unsigned y0, y1;
+		if (dirtyRange(vkCur, src, vidW, vidH, &y0, &y1)) { /* 変わった行だけ */
+			for (unsigned y = y0; y < y1 && y < TEX_H; ++y) {
+				memcpy(dst + (size_t) y * vkTexRowPitch[vkCur], src + (size_t) y * MAX_W, (size_t) vidW * 4);
+			}
+		}
+	}
+
+	uint32_t idx = 0;
+	VkResult r = vkAcquireNextImageKHR(vkDev, vkSwap, UINT64_MAX, vkAcquired, VK_NULL_HANDLE, &idx);
+	if (r == VK_ERROR_OUT_OF_DATE_KHR) {
+		vkSwapDirty = true;
+		return;
+	}
+	if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) return;
+	vkResetFences(vkDev, 1, &vkFence);
+	vkResetCommandBuffer(vkCmd, 0);
+	VkCommandBufferBeginInfo bi = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT };
+	vkBeginCommandBuffer(vkCmd, &bi);
+	/* 絵の画像を「シェーダーで読める」状態にする（CPU が書いた分を見せる） */
+	for (int i = 0; i < 2; ++i) {
+		VkImageMemoryBarrier b = {
+			.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+			.srcAccessMask = VK_ACCESS_HOST_WRITE_BIT,
+			.dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
+			.oldLayout = vkTexReady[i] ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_PREINITIALIZED,
+			.newLayout = VK_IMAGE_LAYOUT_GENERAL,
+			.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+			.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+			.image = vkTex[i],
+			.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
+		};
+		vkCmdPipelineBarrier(vkCmd, VK_PIPELINE_STAGE_HOST_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, NULL, 0, NULL, 1, &b);
+		vkTexReady[i] = true;
+	}
+	VkClearValue clear = { .color = { { 0.f, 0.f, 0.f, 1.f } } };
+	VkRenderPassBeginInfo rbi = {
+		.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
+		.renderPass = vkPass,
+		.framebuffer = vkFbs[idx],
+		.renderArea = { { 0, 0 }, vkExtent },
+		.clearValueCount = 1, .pClearValues = &clear,
+	};
+	vkCmdBeginRenderPass(vkCmd, &rbi, VK_SUBPASS_CONTENTS_INLINE);
+	if (!black) {
+		int mode = atomic_load(&filterMode);
+		VkViewport vp = { 0.f, 0.f, (float) vkExtent.width, (float) vkExtent.height, 0.f, 1.f };
+		VkRect2D sc = { { 0, 0 }, vkExtent };
+		vkCmdSetViewport(vkCmd, 0, 1, &vp);
+		vkCmdSetScissor(vkCmd, 0, 1, &sc);
+		vkCmdBindPipeline(vkCmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vkPipe);
+		vkCmdBindDescriptorSets(vkCmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vkLayout, 0, 1, &vkSets[vkCur][mode == 0 ? 0 : 1], 0, NULL);
+		struct VkPush pc;
+		memset(&pc, 0, sizeof(pc));
+		pc.uvMax[0] = (float) vidW / TEX_W;
+		pc.uvMax[1] = (float) vidH / TEX_H;
+		pc.texSize[0] = TEX_W;
+		pc.texSize[1] = TEX_H;
+		float sx = (float) (vkExtent.width / vidW), sy = (float) (vkExtent.height / vidH);
+		pc.scale[0] = sx < 1.f ? 1.f : sx;
+		pc.scale[1] = sy < 1.f ? 1.f : sy;
+		pc.maxUv[0] = ((float) vidW - 0.5f) / TEX_W;
+		pc.maxUv[1] = ((float) vidH - 0.5f) / TEX_H;
+		pc.sharp = mode == 1 ? 1.f : 0.f;
+		static const float ghost[4] = { 0.f, 0.25f, 0.5f, 0.65f };
+		int gl = atomic_load(&ghostLevel);
+		if (gl <= 0 && atomic_load(&frameBlend)) gl = 2;
+		pc.blend = ghost[gl < 0 ? 0 : gl > 3 ? 3 : gl];
+		pc.fx = (float) atomic_load(&screenEffect);
+		pc.color = atomic_load(&colorMode) ? ((core && core->platform(core) == mPLATFORM_GBA) ? 1.f : 2.f) : 0.f;
+		pc.gain = screenGain();
+		vkCmdPushConstants(vkCmd, vkLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pc), &pc);
+		vkCmdDraw(vkCmd, 4, 1, 0, 0);
+	}
+	vkCmdEndRenderPass(vkCmd);
+	vkEndCommandBuffer(vkCmd);
+	VkPipelineStageFlags wait = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+	VkSubmitInfo si = {
+		.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
+		.waitSemaphoreCount = 1, .pWaitSemaphores = &vkAcquired, .pWaitDstStageMask = &wait,
+		.commandBufferCount = 1, .pCommandBuffers = &vkCmd,
+		.signalSemaphoreCount = 1, .pSignalSemaphores = &vkRendered,
+	};
+	if (vkQueueSubmit(vkQueue, 1, &si, vkFence) != VK_SUCCESS) return;
+	VkPresentInfoKHR pi = {
+		.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
+		.waitSemaphoreCount = 1, .pWaitSemaphores = &vkRendered,
+		.swapchainCount = 1, .pSwapchains = &vkSwap, .pImageIndices = &idx,
+	};
+	r = vkQueuePresentKHR(vkQueue, &pi);
+	if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) vkSwapDirty = true;
+#ifdef VK_HOSTTEST
+	vkLastIndex = idx;
+#endif
+}
+
+#ifdef VK_HOSTTEST
+/* テスト用：最後に出した絵を読み出す（RGBA） */
+static bool vkTestReadback(uint8_t* out) {
+	vkDeviceWaitIdle(vkDev);
+	VkDeviceSize size = (VkDeviceSize) vkExtent.width * vkExtent.height * 4;
+	VkBufferCreateInfo bi = { .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = size, .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT };
+	VkBuffer buf;
+	if (vkCreateBuffer(vkDev, &bi, NULL, &buf) != VK_SUCCESS) return false;
+	VkMemoryRequirements mr;
+	vkGetBufferMemoryRequirements(vkDev, buf, &mr);
+	VkMemoryAllocateInfo ai = { .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .allocationSize = mr.size, .memoryTypeIndex = vkMemType(mr.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) };
+	VkDeviceMemory mem;
+	vkAllocateMemory(vkDev, &ai, NULL, &mem);
+	vkBindBufferMemory(vkDev, buf, mem, 0);
+	vkResetCommandBuffer(vkCmd, 0);
+	VkCommandBufferBeginInfo cbi = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
+	vkBeginCommandBuffer(vkCmd, &cbi);
+	VkImageMemoryBarrier b = {
+		.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .srcAccessMask = 0, .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
+		.oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, .newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+		.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+		.image = vkSwapImages[vkLastIndex], .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
+	};
+	vkCmdPipelineBarrier(vkCmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 1, &b);
+	VkBufferImageCopy c = { .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, .imageExtent = { vkExtent.width, vkExtent.height, 1 } };
+	vkCmdCopyImageToBuffer(vkCmd, vkSwapImages[vkLastIndex], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buf, 1, &c);
+	vkEndCommandBuffer(vkCmd);
+	VkSubmitInfo si = { .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &vkCmd };
+	vkResetFences(vkDev, 1, &vkFence);
+	vkQueueSubmit(vkQueue, 1, &si, vkFence);
+	vkWaitForFences(vkDev, 1, &vkFence, VK_TRUE, UINT64_MAX);
+	void* p;
+	vkMapMemory(vkDev, mem, 0, size, 0, &p);
+	memcpy(out, p, (size_t) size);
+	if (vkSwapFormat == VK_FORMAT_B8G8R8A8_UNORM) {
+		for (size_t i = 0; i < (size_t) size; i += 4) { uint8_t t = out[i]; out[i] = out[i + 2]; out[i + 2] = t; }
+	}
+	vkUnmapMemory(vkDev, mem);
+	vkDestroyBuffer(vkDev, buf, NULL);
+	vkFreeMemory(vkDev, mem, NULL);
+	return true;
+}
+#endif
+
+#else
+static bool vkWanted = false;
+static bool vkActive = false;
+static bool vkAttach(void* win) { (void) win; return false; }
+static void vkDetach(void) {}
+static void vkShutdownAll(void) {}
+static void vkPresent(bool newFrame, bool black) { (void) newFrame; (void) black; }
+#endif
+
+#endif
