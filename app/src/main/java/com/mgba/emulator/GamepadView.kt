@@ -95,7 +95,7 @@ class GamepadView @JvmOverloads constructor(
         var dx = 0f; var dy = 0f; var hw = 0f; var hh = 0f
     }
     private var raDpad: List<RaPart> = emptyList()
-    private var raInert: List<RaPart> = emptyList()   // GBA にないボタン（X・Y・L2・R2・L3・R3・アナログ）。RetroArch と同じく、絵だけ出す
+    private var raInert: List<RaPart> = emptyList()   // GB・GBA にないボタン（X・Y・L2・R2・L3・R3・アナログ）。出さない
     private val raImage = HashMap<String, String>()    // ボタンの id → 絵の名前
     private val raBitmaps = HashMap<String, Bitmap?>()
     private val raPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -171,8 +171,9 @@ class GamepadView @JvmOverloads constructor(
             val key = when (p.id) { "up" -> NativeLib.KEY_UP; "down" -> NativeLib.KEY_DOWN; "left" -> NativeLib.KEY_LEFT; else -> NativeLib.KEY_RIGHT }
             draw(p.image, tmp, if (currentKeys and key != 0) on else base)
         }
-        for (p in raInert) draw(p.image, p.rect, base)
+        // GB・GBA にないボタン（X・Y・L2・R2・L3・R3・アナログ）は出さない。GB では L・R も出さない
         for (b in listOf(btnA, btnB, btnL, btnR, btnStart, btnSelect, btnFast, btnMenu, btnMenu2, btnHide)) {
+            if (!isGba && (b === btnL || b === btnR)) continue
             val img = raImage[b.id] ?: continue
             draw(img, b.rect, if (b.key and 0x3FF != 0 && currentKeys and b.key != 0) on else base)
         }
