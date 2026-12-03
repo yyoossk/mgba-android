@@ -130,7 +130,7 @@ static int audioLearnedBursts = 0; /* この出力先で前に覚えた、出力
 static int audioLearnedFloor = 0;  /* この出力先で前に覚えた、音のたまりの下限 */
 #define MAX_W 256
 #define MAX_H 224
-#define RING_FRAMES 8192 /* ステレオ 1 組 = 1 フレーム */
+#define RING_FRAMES 16384 /* ステレオ 1 組 = 1 フレーム（外部ディスプレイの遅れ合わせで多めにためることがある） */
 #define AUDIO_MAX_FRAMES 6000 /* これ以上たまったら古い分を捨てる（遅延防止） */
 
 /* ---------- ログ（アプリ内で見られるよう最近の分を残す） ---------- */
@@ -212,6 +212,7 @@ static bool aheadValid;
 static atomic_int ghostLevel;    /* 前のフレームと混ぜる強さ 0〜3 */
 static atomic_int screenEffect;  /* 0 = なし、1 = 液晶の格子、2 = 走査線、3 = 輪郭なめらか、4 = ブラウン管、5 = xBR 風、6 = HQ2x 風、
                                    7 = xBR（本格）、8 = 2 段の高精細拡大（xBR を 2 回）、9 = FSR 方式（拡大＋輪郭強調）、10 = 液晶（サブピクセル） */
+static atomic_int lcdOverdrive = 0; /* 設定：液晶のオーバードライブ（0 = なし、1 = 弱、2 = 強） */
 static atomic_int fxLightLeft = 0;         /* 重い場面：この数のフレームのあいだ、高画質の拡大（7〜9）を外す */
 static atomic_bool fxAutoLight = true;      /* 設定：重い場面では画面効果を軽くする */
 static unsigned fxLightUnderruns = 0;
@@ -1033,7 +1034,7 @@ static EGLContext eglCtx = EGL_NO_CONTEXT;
 static EGLSurface eglSurf = EGL_NO_SURFACE;
 static GLuint glProg = 0, glTex[2] = { 0, 0 }, glVbo = 0;
 static int glCur = 0; /* 今のフレームのテクスチャ（もう一方は前のフレーム） */
-static GLint locPos, locUv, locTex, locPrev, locTexSize, locScale, locSharp, locMaxUv, locBlend, locColor, locFx, locGain, locVivid;
+static GLint locPos, locUv, locTex, locPrev, locTexSize, locScale, locSharp, locMaxUv, locBlend, locColor, locFx, locGain, locVivid, locOver;
 /* 高画質の拡大のプログラムと、途中の絵を入れておく所（2 倍・4 倍） */
 struct HqProg { GLuint prog; GLint pos, uv, tex, texSize, maxUv, outSize, color, gain, vivid, tail; };
 static struct HqProg hqXbr, hqFsr;
@@ -1070,6 +1071,7 @@ static const char* FRAG_SRC =
 	"uniform vec2 uScale;\n"
 	"uniform float uSharp;\n"
 	"uniform float uBlend;\n"
+	"uniform float uOver;\n"
 	"uniform float uFx;\n"
 	"uniform float uColor;\n"
 	"uniform vec2 uMaxUv;\n"
@@ -1157,6 +1159,7 @@ static const char* FRAG_SRC =
 	"    else if (f.x < 0.5) { if (eDH > 0.5 && eDB < 0.5 && eHF < 0.5) c = D; }\n"
 	"    else { if (eHF > 0.5 && eDH < 0.5 && eBF < 0.5) c = F; }\n"
 	"  }\n"
+	"  if (uOver > 0.0) c = clamp(c + uOver * (c - texture2D(uPrev, uv).rgb), 0.0, 1.0);\n" /* 液晶のオーバードライブ：変わった分を強めて、にじみ（見た目の遅れ）を減らす */
 	"  if (uBlend > 0.0) c = mix(c, texture2D(uPrev, uv).rgb, uBlend);\n"
 	"  if (uFx > 0.5 && uFx < 1.5) {\n"
 	"    /* 液晶の格子：画素のふちを少し暗く */\n"
@@ -1348,6 +1351,17 @@ static void swapBuffers(void) {
 	}
 #endif
 	glTimingBeforeSwap();
+	if (presentTimeWanted) {
+		/* 出したい時刻：次の切り替わり（EGL_ANDROID_presentation_time） */
+		static EGLBoolean (*presTime)(EGLDisplay, EGLSurface, int64_t) = NULL;
+		static bool presLooked = false;
+		if (!presLooked) {
+			presLooked = true;
+			presTime = (EGLBoolean (*)(EGLDisplay, EGLSurface, int64_t)) eglGetProcAddress("eglPresentationTimeANDROID");
+		}
+		int64_t t = vsyncNextAfter(nowNs() + 2000000);
+		if (presTime && t > 0) presTime(eglDpy, eglSurf, t);
+	}
 	eglSwapBuffers(eglDpy, eglSurf);
 	glTimingAfterSwap();
 }
@@ -1473,6 +1487,7 @@ static bool glCreateObjects(void) {
 	locSharp = glGetUniformLocation(glProg, "uSharp");
 	locMaxUv = glGetUniformLocation(glProg, "uMaxUv");
 	locBlend = glGetUniformLocation(glProg, "uBlend");
+	locOver = glGetUniformLocation(glProg, "uOver");
 	locFx = glGetUniformLocation(glProg, "uFx");
 	locGain = glGetUniformLocation(glProg, "uGain");
 	locColor = glGetUniformLocation(glProg, "uColor");
@@ -1574,7 +1589,7 @@ static bool glAttach(ANativeWindow* win) {
 	displayFeedbackReset(); /* 画面に出るまでの時間は、画面ごとに測り直す */
 	/* Vulkan を使う（GPU で GBA を描く・Swappy・フロントバッファ描画は OpenGL だけなので、そのときは OpenGL） */
 	/* 高画質の拡大（7〜10）・間の絵・鮮やかな色は OpenGL で描く */
-	bool needGl = atomic_load(&screenEffect) >= 7 || frameInterp || vividWanted;
+	bool needGl = atomic_load(&screenEffect) >= 7 || frameInterp || vividWanted || atomic_load(&lcdOverdrive) > 0;
 	if (!hwWanted() && !swappyOn && !extraFrontBuffer() && !needGl && vkAttach(win)) {
 		return true;
 	}
@@ -1779,6 +1794,9 @@ static void presentFrameEx(bool newFrame) {
 			gl = 2;
 		}
 		glUniform1f(locBlend, hw || gl >= 4 ? 0.f : ghost[gl < 0 ? 0 : gl]); /* 4 = 液晶の残像（CPU でやる） */
+		/* オーバードライブは新しい絵のときだけ（残像と一緒には使わない） */
+		int od = atomic_load(&lcdOverdrive);
+		glUniform1f(locOver, newFrame && gl <= 0 && !hw && od > 0 ? (od == 1 ? 0.25f : 0.5f) : 0.f);
 	}
 	{
 		int f = fxEffective();
@@ -1829,6 +1847,7 @@ static void presentFrameEx(bool newFrame) {
 			glUniform2f(locScale, s4x < 1.f ? 1.f : s4x, s4y < 1.f ? 1.f : s4y);
 			glUniform1f(locSharp, 1.f);
 			glUniform1f(locBlend, 0.f);
+			glUniform1f(locOver, 0.f);
 			glUniform1f(locFx, 0.f);
 			glUniform2f(locMaxUv, (vidW * 4.f - 0.5f) / HQ_TEX_W1, (vidH * 4.f - 0.5f) / HQ_TEX_H1);
 			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
@@ -1843,6 +1862,7 @@ static void presentFrameEx(bool newFrame) {
 	if (newFrame && frameInterp && !hw && extraVideoSync() <= 0) {
 		/* 120Hz の画面：まず前の絵と今の絵の間（半分ずつ混ぜた絵）を出し、次の切り替わりで今の絵を出す */
 		glUniform1f(locBlend, 0.5f);
+		glUniform1f(locOver, 0.f);
 		glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 		swapBuffers();
 		{
@@ -2200,7 +2220,7 @@ static void runOneFrame(bool keepAudio) {
 	drainAudio(keepAudio);
 	/* たまりすぎたら古い音を捨てて遅延を抑える（ふだんは起きない） */
 	unsigned queued = ringAvail();
-	if (queued > AUDIO_MAX_FRAMES) {
+	if (queued > (unsigned) (audioSyncFrames + 2400 > AUDIO_MAX_FRAMES ? audioSyncFrames + 2400 : AUDIO_MAX_FRAMES)) {
 		atomic_fetch_add(&ringRead, queued - (unsigned) audioSyncFrames);
 	}
 
@@ -2219,7 +2239,78 @@ static void runOneFrame(bool keepAudio) {
 static void* runAheadState = NULL;
 static size_t runAheadSize = 0;
 
+/*
+ * 先読みの軽い方式（Preemptive frames。RetroArch と同じ考え方）：
+ *   ふだんは普通に 1 フレームずつ進め、直前 N フレームの始まりの状態を覚えておく。
+ *   ボタンが変わったときだけ N フレーム前に戻り、新しいボタンで今まで計算し直す。
+ *   見え方は先読み N フレームと同じで、ボタンが変わらないあいだは 1 フレーム分の計算で済む。
+ */
+static atomic_bool preemptive = false; /* 設定 */
+#define PRE_MAX 4
+static void* preState[PRE_MAX];
+static size_t preSize = 0;
+static int preCount = 0;   /* 覚えている状態の数 */
+static int prePos = 0;     /* 次に書く場所 */
+static unsigned preKeys = 0;
+static atomic_int preRollbacks = 0;
+
+static void preemptiveReset(void) {
+	for (int i = 0; i < PRE_MAX; ++i) {
+		free(preState[i]);
+		preState[i] = NULL;
+	}
+	preSize = 0;
+	preCount = 0;
+	prePos = 0;
+}
+
+static bool preemptiveFrame(bool keepAudio) {
+	int n = runAhead > PRE_MAX ? PRE_MAX : runAhead;
+	size_t size = core->stateSize(core);
+	if (size != preSize) {
+		preemptiveReset();
+		for (int i = 0; i < PRE_MAX; ++i) {
+			preState[i] = malloc(size);
+			if (!preState[i]) {
+				preemptiveReset();
+				return false;
+			}
+		}
+		preSize = size;
+	}
+	unsigned k = atomic_load(&keys);
+	if (k != preKeys && preCount >= n) {
+		/* ボタンが変わった：N フレーム前に戻り、新しいボタンで今まで計算し直す（絵と音は使わない） */
+		int oldest = (prePos - n + PRE_MAX * 2) % PRE_MAX;
+		int savedRumble = atomic_load(&rumbleOn);
+		if (core->loadState(core, preState[oldest])) {
+			unsigned gk = gbxKeys(inputHookKeys(k));
+			for (int i = 0; i < n; ++i) {
+				int slot = (oldest + i) % PRE_MAX;
+				core->saveState(core, preState[slot]);
+				core->setKeys(core, gk);
+				skipNextFrameDraw(core);
+				core->runFrame(core);
+				drainAudio(false);
+			}
+			atomic_fetch_add(&preRollbacks, 1);
+		}
+		atomic_store(&rumbleOn, savedRumble);
+	}
+	preKeys = k;
+	/* このフレームの始まりを覚えてから、ふつうに進める */
+	if (core->saveState(core, preState[prePos])) {
+		prePos = (prePos + 1) % PRE_MAX;
+		if (preCount < PRE_MAX) ++preCount;
+	}
+	runOneFrame(keepAudio);
+	return true;
+}
+
 static void runFrameWithRunAhead(bool keepAudio) {
+	if (atomic_load(&preemptive) && runAhead > 0 && !rbActive && !netActive && !linkActive && preemptiveFrame(keepAudio)) {
+		return;
+	}
 	bool ahead = runAhead > 0 && !rbActive;
 	if (ahead) skipNextFrameDraw(core); /* 本体のこのフレームの絵は見せない（先読みの最後の絵を見せる） */
 	runOneFrame(keepAudio);
@@ -3151,6 +3242,7 @@ static void unloadCore(void) {
 	free(runAheadState);
 	runAheadState = NULL;
 	runAheadSize = 0;
+	preemptiveReset();
 	freezeCount = 0;
 	battlechipAttached = false;
 	ringClear();
@@ -3386,6 +3478,11 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	vkPresentPref = 0;
 	atomic_store(&keepTaps, true);
 	atomic_store(&keysTapped, 0);
+	atomic_store(&preemptive, false);
+	atomic_store(&netRedundant, true);
+	vkWantPresentWait = false;
+	presentTimeWanted = false;
+	atomic_store(&lcdOverdrive, 0);
 	ffAudio = true;
 	atomic_store(&ffSoundOn, true);
 	avSyncWanted = true;
@@ -3545,6 +3642,16 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			bootBios = atoi(v) != 0;
 		} else if (!strcmp(k, "renderer")) {
 			vkWanted = strcmp(v, "gl") != 0; /* 既定は Vulkan（使えなければ自動で OpenGL） */
+		} else if (!strcmp(k, "netRedundant")) {
+			atomic_store(&netRedundant, atoi(v) != 0);
+		} else if (!strcmp(k, "vkPresentWait")) {
+			vkWantPresentWait = atoi(v) != 0;
+		} else if (!strcmp(k, "presentTime")) {
+			presentTimeWanted = atoi(v) != 0;
+		} else if (!strcmp(k, "preemptive")) {
+			atomic_store(&preemptive, atoi(v) != 0);
+		} else if (!strcmp(k, "lcdOverdrive")) {
+			atomic_store(&lcdOverdrive, atoi(v));
 		} else if (!strcmp(k, "keepTaps")) {
 			atomic_store(&keepTaps, atoi(v) != 0);
 		} else if (!strcmp(k, "vkPresent")) {
@@ -5122,4 +5229,18 @@ JNIEXPORT jboolean JNICALL JNI_FN(barcodeScan)(JNIEnv* env, jclass clazz, jstrin
 	bool ok = d && bcActive && bcScan(d);
 	free(d);
 	return ok;
+}
+
+/* ゲームがボタンを読む行（フレームの始まりから。-1 = まだ分からない） */
+JNIEXPORT jint JNICALL JNI_FN(getInputReadLine)(JNIEnv* env, jclass clazz) {
+	(void) env;
+	(void) clazz;
+	return atomic_load(&inputReadLine);
+}
+
+/* 外部ディスプレイに映していて、音はスマホから出ているとき：表示の遅れの分だけ音を遅らせる */
+JNIEXPORT void JNICALL JNI_FN(setExternalDisplayAv)(JNIEnv* env, jclass clazz, jboolean on) {
+	(void) env;
+	(void) clazz;
+	atomic_store(&extDisplayAv, on ? true : false);
 }

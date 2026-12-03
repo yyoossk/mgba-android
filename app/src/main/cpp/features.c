@@ -194,11 +194,43 @@ static void drcUpdate(void) {
 static int audioAutoFloor = 1200;      /* これより下げない（途切れた量 + ゆとり。途切れるたびに上がる） */
 static unsigned audioMinFill = 0xFFFFFFFFu; /* この 10 秒で、フレームを作る直前にたまっていた量のいちばん少ないとき */
 
+/* 外部ディスプレイ（HDMI・ミラー）の表示が遅れるとき、音もその分遅らせて合わせる（第26弾）
+ *   画面に出た時刻から測った「出してから映るまで」が長いぶん、音のたまりを増やす（最大 200ms） */
+static atomic_bool extDisplayAv = false;
+static int extAvExtra = 0; /* 今足している量（フレーム） */
+
+static void extAvUpdate(void) {
+	int want = 0;
+	if (atomic_load(&extDisplayAv)) {
+		int64_t lat = atomic_load(&presentLatencyNs);
+		if (lat > 40000000LL) {
+			int64_t ms = (lat - 20000000LL) / 1000000LL;
+			if (ms > 200) ms = 200;
+			want = (int) (ms * 48);
+		}
+	}
+	if (want == extAvExtra) return;
+	/* 音のたまりの下限と目標を、増やした分だけ動かす */
+	audioAutoFloor += want - extAvExtra;
+	if (audioAutoFloor < 1200) audioAutoFloor = 1200;
+	audioSyncFrames += want - extAvExtra;
+	if (audioSyncFrames < 600) audioSyncFrames = 600;
+	if (audioSyncFrames > 13000) audioSyncFrames = 13000;
+	audioPrefillFrames = audioSyncFrames * 2 / 3;
+	if (want != 0 || extAvExtra != 0) LOGI("外部ディスプレイの遅れに合わせて、音を %d ms 遅らせます", want / 48);
+	extAvExtra = want;
+}
+
 static int audioAutoFloorNow(void) {
 	return audioAutoFloor;
 }
 
 static void audioAutoTuneUpdate(void) {
+	static int extTick = 0;
+	if (++extTick >= 60) {
+		extTick = 0;
+		extAvUpdate();
+	}
 	unsigned u = atomic_load(&underruns);
 	unsigned fill = ringAvail();
 	if (fill < audioMinFill) audioMinFill = fill;
@@ -955,6 +987,7 @@ static void extraAfterLoad(const char* romPath, char** patches, int patchCount) 
 	stableFrames = 0;
 	audioAutoFloor = 1200;
 	audioMinFill = 0xFFFFFFFFu;
+	extAvExtra = 0;
 	if (audioLearnedFloor > audioAutoFloor && audioLearnedFloor <= 4800) {
 		/* この端末・この出力先で、前に途切れなくなった量から始める（最初の数回の途切れをなくす） */
 		audioAutoFloor = audioLearnedFloor;

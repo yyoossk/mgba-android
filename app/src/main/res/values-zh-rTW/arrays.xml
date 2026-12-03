@@ -141,4 +141,5 @@
     <string-array name="g_gb_raminit_entries"><item>依照共用設定</item><item>保持 mGBA 預設</item><item>全部 00</item><item>全部 FF</item><item>隨機</item><item>類似實機（00/FF 條紋）</item></string-array>
     <string-array name="gba_raminit_entries"><item>保持 mGBA 預設（00）</item><item>全部 FF</item><item>隨機</item></string-array>
     <string-array name="g_gba_raminit_entries"><item>依照共用設定</item><item>保持 mGBA 預設（00）</item><item>全部 FF</item><item>隨機</item></string-array>
+    <string-array name="overdrive_entries"><item>關閉</item><item>弱</item><item>強</item></string-array>
 </resources>

@@ -142,14 +142,51 @@ static int hfLine(void) {
 	return ((struct GB*) core->board)->video.ly;
 }
 
+/* ---------- ゲームがボタンを読む行を覚える（第26弾） ----------
+ *   フレームの中のどの行でボタンを読むかを数え、いちばん多い行を「読む行」とする。
+ *   半フレーム入力は、その少し前で区切って読み直す（ゲームごとにファイルに残して次から使う）。 */
+static unsigned ilHist[320];
+static unsigned ilFrames = 0;
+static atomic_int inputReadLine = -1;  /* フレームの始まり（V ブランク）から数えた行。-1 = まだ */
+static int ilLearnedInit = -1;         /* 前に覚えた値（設定から） */
+
+static int ilTotalLines(void) { return core->platform(core) == mPLATFORM_GBA ? 228 : 154; }
+static int ilFirstLine(void) { return core->platform(core) == mPLATFORM_GBA ? 160 : 144; }
+
+static void ilRecord(void) {
+	if (!core) return;
+	int total = ilTotalLines();
+	int line = hfLine();
+	int pos = (line - ilFirstLine() + total) % total; /* フレームの始まりから何行目か */
+	if (pos >= 0 && pos < 320) ++ilHist[pos];
+	if (++ilFrames >= 300) {
+		int best = -1;
+		unsigned bestN = 0, sum = 0;
+		for (int i = 0; i < total && i < 320; ++i) {
+			sum += ilHist[i];
+			if (ilHist[i] > bestN) { bestN = ilHist[i]; best = i; }
+		}
+		if (best >= 0 && bestN * 2 >= sum) atomic_store(&inputReadLine, best); /* 半分以上が同じ行なら決める */
+		memset(ilHist, 0, sizeof(ilHist));
+		ilFrames = 0;
+	}
+}
+
 /* 1 フレームを、途中で切り替わりを待ってボタンを読み直しながら動かす。使わないときは false */
 static bool halfFrameRun(void) {
 	if (!halfFrameInput || !core || rbActive || linkActive || netActive) return false;
+	int learned = atomic_load(&inputReadLine);
+	if (learned < 0) learned = ilLearnedInit;
+	if (learned >= 0 && learned < 12) return false; /* フレームのすぐ初めに読むゲーム：区切っても早くならない */
 	int64_t p = atomic_load(&vsyncPeriod);
 	if (p <= 0 || p > 10000000) return false; /* 100Hz 未満の画面では使わない */
 	int64_t gamePeriod = (int64_t) ((double) core->frameCycles(core) * 1e9 / (double) core->frequency(core));
 	/* フレームは見えない部分（V ブランク）から始まる。見えている所の半分あたりで区切る */
 	int mid = core->platform(core) == mPLATFORM_GBA ? 80 : 72;
+	if (learned >= 12) {
+		/* 覚えた「読む行」の少し前で区切る（行は、フレームの始まりからの数を画面の行に直す） */
+		mid = (learned - 6 + ilFirstLine()) % ilTotalLines();
+	}
 	uint32_t fc = core->frameCounter(core);
 	bool sawTop = false;
 	int guard = 0;
@@ -176,6 +213,7 @@ static bool halfFrameRun(void) {
 static bool latParse(const char* k, const char* v) {
 	if (!strcmp(k, "heavyScenes")) hsEnabled = atoi(v) != 0;
 	else if (!strcmp(k, "halfFrameInput")) halfFrameInput = atoi(v) != 0;
+	else if (!strcmp(k, "inputReadLine")) ilLearnedInit = atoi(v);
 	else if (!strcmp(k, "aheadParallel")) aheadParallel = atoi(v) != 0;
 	else if (!strcmp(k, "aheadSkipDraw")) aheadSkipDraw = atoi(v) != 0;
 	else return false;
@@ -188,6 +226,10 @@ static void latReset(void) {
 	aheadParallel = true;
 	aheadSkipDraw = true;
 	atomic_store(&halfFrameWaits, 0);
+	ilLearnedInit = -1;
+	atomic_store(&inputReadLine, -1);
+	memset(ilHist, 0, sizeof(ilHist));
+	ilFrames = 0;
 }
 
 #endif

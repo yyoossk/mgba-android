@@ -262,6 +262,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         root.setBackgroundColor(Color.BLACK)
         surface = SurfaceView(this)
         surface.holder.addCallback(this)
+        // Android 15：ゲーム中は画面のリフレッシュレートを下げさせない
+        if (Build.VERSION.SDK_INT >= 35 && config.bool("frameRateHigh", true)) runCatching {
+            root.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_HIGH)
+            surface.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_HIGH)
+        }
         pad = GamepadView(this)
         stats = TextView(this).apply {
             setTextColor(Color.WHITE)
@@ -466,6 +471,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         pad.opacity = config.int("padOpacity", 140)
         pad.skin = config.int("padStyle", 5) // 既定は RetroArch と同じ見た目・配置
         pad.dpadMode = config.int("dpadMode", 0)
+        pad.touchPredict = config.bool("touchPredict", false)
         pad.padScale = config.int("padSize", 100) / 100f
         pad.layoutOverrides = PadLayout.load(global)
         pad.showTurbo = config.bool("turboButtons", false)
@@ -568,6 +574,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             NativeLib.setPaused(true)
             runCatching { rememberAudio() }
             runCatching { rememberIdleLoop() }
+            runCatching { NativeLib.getInputReadLine().takeIf { it >= 0 }?.let { config.game.edit().putString("inputReadLine", it.toString()).apply() } }
             // 一覧に出す画面写真
             NativeLib.getScreenshot()?.let { runCatching { store.writePng(store.thumbFile(romName), it, NativeLib.getVideoWidth(), NativeLib.getVideoHeight()) } }
         }
@@ -690,6 +697,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private fun onExternalSurface(s: android.view.Surface?) {
         val was = externalSurface
         externalSurface = s
+        // 外部ディスプレイの表示の遅れに、スマホから出る音を合わせる（音も HDMI に出ているときは要らない）
+        NativeLib.setExternalDisplayAv(s != null && config.bool("extDisplayAv", true) && !AudioRoute.isHdmi(this))
         if (s != null) {
             NativeLib.setSurface(s)
             if (was == null) Toast.makeText(this, R.string.external_display_on, Toast.LENGTH_SHORT).show()
@@ -734,39 +743,51 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     /** 定期的な処理：画面サイズの変化・連射・振動・統計 */
     private var tick = 0
+    private var prevTick = 0
+    private var tickStep = 1
+    /** この回の間（前の回の次〜今回）に、n で割って k 余る回が入っていたか（間隔を変えても同じ頻度で動く） */
+    private fun every(n: Int, k: Int): Boolean {
+        for (t in prevTick + 1..tick) if (t % n == k) return true
+        return false
+    }
     private val ticker = object : Runnable {
         override fun run() {
-            tick++
+            prevTick = tick
+            // 速く動かす必要があるとき（連射・振動・マウス・カメラ・スクリプトの表示）だけ 16ms ごと。ほかは 48ms ごと（UI の仕事と GC を減らす）
+            val fast = !config.bool("tickerAdaptive", true) || (touchTurbo or hwTurbo) != 0 || useRumble || mouseKeys != 0 ||
+                cameraPicture != null || scriptOverlay.visibility == View.VISIBLE || !loaded
+            tickStep = if (fast) 1 else 3
+            tick += tickStep
             if (loaded) {
                 // 連射（turboRate フレームで 1 往復）
                 if ((touchTurbo or hwTurbo) != 0) {
-                    turboPhase = (turboPhase + 1) % turboRate
+                    turboPhase = (turboPhase + tickStep) % turboRate
                     pushKeys()
                 }
                 if (useRumble) updateRumble()
-                if (tick % 30 == 0 && hardware and NativeLib.HW_POCKETCAM != 0) checkCamera()
-                if (tick % 60 == 30 && netMode < 0) checkHang()
-                if (tick % 60 == 45) checkQualityLoad()
-                if (tick % 30 == 0) updateVideoSize()
-                if (tick % 30 == 0 && linked && netMode < 0) relayout()
-                if (tick % 30 == 0 && netMode >= 0) updateNetLabel()
+                if (every(30, 0) && hardware and NativeLib.HW_POCKETCAM != 0) checkCamera()
+                if (every(60, 30) && netMode < 0) checkHang()
+                if (every(60, 45)) checkQualityLoad()
+                if (every(30, 0)) updateVideoSize()
+                if (every(30, 0) && linked && netMode < 0) relayout()
+                if (every(30, 0) && netMode >= 0) updateNetLabel()
                 mouseDecay()
                 cheevos?.pump(menuOpen || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
-                if (tick % 30 == 0 && stats.visibility == View.VISIBLE) updateStats()
-                if (tick % 30 == 15 && config.game.getBoolean("printer", false)) checkPrinter()
-                if (tick % 300 == 100) checkThermal()
-                if (tick % 300 == 150) checkThermalForecast()
-                if (tick % 120 == 60) checkCpuHeadroom()
-                if (tick % 30 == 10) checkSleeping()
-                if (tick % 60 == 20) checkSaveTypeChange()
-                if (tick % 1800 == 200) checkBattery()
-                if (tick % 10 == 5 && cameraPicture != null) feedCameraPicture()
-                if (tick % 15 == 7 && scriptOverlay.visibility == View.VISIBLE) {
+                if (every(30, 0) && stats.visibility == View.VISIBLE) updateStats()
+                if (every(30, 15) && config.game.getBoolean("printer", false)) checkPrinter()
+                if (every(300, 100)) checkThermal()
+                if (every(300, 150)) checkThermalForecast()
+                if (every(120, 60)) checkCpuHeadroom()
+                if (every(30, 10)) checkSleeping()
+                if (every(60, 20)) checkSaveTypeChange()
+                if (every(1800, 200)) checkBattery()
+                if (every(10, 5) && cameraPicture != null) feedCameraPicture()
+                if (every(15, 7) && scriptOverlay.visibility == View.VISIBLE) {
                     val text = NativeLib.getScriptOutput(true).trimEnd()
                     if (scriptOverlay.text.toString() != text) scriptOverlay.text = text
                 }
             }
-            handler.postDelayed(this, 16)
+            handler.postDelayed(this, 16L * tickStep)
         }
     }
 
@@ -1038,6 +1059,19 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var rumbleWasOn = false
     private var lastRumbleCount = 0
 
+    // 振動の形は 1 回だけ作って使い回す（震え始めるまでを短く・GC を減らす）
+    private var rumbleEffectCache: VibrationEffect? = null
+    private var rumbleEffectAmp = -1
+    private var hasAmpCache: Boolean? = null
+
+    @androidx.annotation.RequiresApi(26)
+    private fun rumbleEffect(v: android.os.Vibrator): VibrationEffect {
+        val hasAmp = hasAmpCache ?: v.hasAmplitudeControl().also { hasAmpCache = it }
+        val amp = if (hasAmp) rumbleAmp else VibrationEffect.DEFAULT_AMPLITUDE
+        rumbleEffectCache?.let { if (amp == rumbleEffectAmp) return it }
+        return VibrationEffect.createOneShot(40, amp).also { rumbleEffectCache = it; rumbleEffectAmp = amp }
+    }
+
     private fun updateRumble() {
         val r = NativeLib.getRumble()
         val on = r and 1 != 0
@@ -1045,7 +1079,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val v = vibrator ?: return
         if (on || count != lastRumbleCount) {
             // 振動中は短い振動をつなげる
-            if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(40, if (v.hasAmplitudeControl()) rumbleAmp else VibrationEffect.DEFAULT_AMPLITUDE))
+            if (Build.VERSION.SDK_INT >= 26) v.vibrate(rumbleEffect(v))
             else @Suppress("DEPRECATION") v.vibrate(40)
         } else if (rumbleWasOn) {
             v.cancel()
@@ -2325,10 +2359,14 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (Build.VERSION.SDK_INT < 30) return false
         val v = clickVibrator ?: (if (Build.VERSION.SDK_INT >= 31) getSystemService(VibratorManager::class.java)?.defaultVibrator
             else @Suppress("DEPRECATION") getSystemService(Vibrator::class.java))?.also { clickVibrator = it } ?: return false
-        if (!v.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK)) return false
-        v.vibrate(VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.7f).compose())
+        if (clickSupported == null) clickSupported = v.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK)
+        if (clickSupported != true) return false
+        val e = clickEffect ?: VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.7f).compose().also { clickEffect = it }
+        v.vibrate(e)
         return true
     }
+    private var clickSupported: Boolean? = null
+    private var clickEffect: VibrationEffect? = null
 
     // ---------- メニュー ----------
 

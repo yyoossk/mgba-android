@@ -67,4 +67,5 @@
     <string-array name="g_gb_raminit_entries"><item>使用通用设置</item><item>保持 mGBA 默认</item><item>全部 00</item><item>全部 FF</item><item>随机</item><item>类似真机（00/FF 条纹）</item></string-array>
     <string-array name="gba_raminit_entries"><item>保持 mGBA 默认（00）</item><item>全部 FF</item><item>随机</item></string-array>
     <string-array name="g_gba_raminit_entries"><item>使用通用设置</item><item>保持 mGBA 默认（00）</item><item>全部 FF</item><item>随机</item></string-array>
+    <string-array name="overdrive_entries"><item>关闭</item><item>弱</item><item>强</item></string-array>
 </resources>

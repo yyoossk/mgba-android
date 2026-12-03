@@ -8,6 +8,7 @@
         <PreferenceCategory app:title="@string/pg_cat_39707">
             <ListPreference app:key="renderer" app:title="@string/pg_renderer_title" app:entries="@array/renderer_entries" app:entryValues="@array/renderer_values" app:defaultValue="auto" app:useSimpleSummaryProvider="true" />
             <ListPreference app:key="vkPresent" app:title="@string/pg_vkPresent_title" app:entries="@array/vk_present_entries" app:entryValues="@array/vk_present_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
+            <ListPreference app:key="lcdOverdrive" app:title="@string/pg_lcdOverdrive_title" app:entries="@array/overdrive_entries" app:entryValues="@array/overdrive_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
             <ListPreference app:key="hwScale" app:title="@string/pg_hwScale_title" app:entries="@array/hwscale_entries" app:entryValues="@array/hwscale_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
             <SwitchPreferenceCompat app:key="threadedVideo" app:title="@string/pg_threadedVideo_title" app:summary="@string/pg_threadedVideo_summary" app:defaultValue="false" />
             <SwitchPreferenceCompat app:key="swappy" app:title="@string/pg_swappy_title" app:summary="@string/pg_swappy_summary" app:defaultValue="false" />
@@ -148,6 +149,13 @@
             <SwitchPreferenceCompat app:key="lateLatch" app:title="@string/pg_lateLatch_title" app:summary="@string/pg_lateLatch_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="keepTaps" app:title="@string/pg_keepTaps_title" app:summary="@string/pg_keepTaps_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="btPadRunAhead" app:title="@string/pg_btPadRunAhead_title" app:summary="@string/pg_btPadRunAhead_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="preemptive" app:title="@string/pg_preemptive_title" app:summary="@string/pg_preemptive_summary" app:defaultValue="false" />
+            <SwitchPreferenceCompat app:key="touchPredict" app:title="@string/pg_touchPredict_title" app:summary="@string/pg_touchPredict_summary" app:defaultValue="false" />
+            <SwitchPreferenceCompat app:key="presentTime" app:title="@string/pg_presentTime_title" app:summary="@string/pg_presentTime_summary" app:defaultValue="false" />
+            <SwitchPreferenceCompat app:key="vkPresentWait" app:title="@string/pg_vkPresentWait_title" app:summary="@string/pg_vkPresentWait_summary" app:defaultValue="false" />
+            <SwitchPreferenceCompat app:key="frameRateHigh" app:title="@string/pg_frameRateHigh_title" app:summary="@string/pg_frameRateHigh_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="tickerAdaptive" app:title="@string/pg_tickerAdaptive_title" app:summary="@string/pg_tickerAdaptive_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="extDisplayAv" app:title="@string/pg_extDisplayAv_title" app:summary="@string/pg_extDisplayAv_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="halfFrameInput" app:title="@string/pg_halfFrameInput_title" app:summary="@string/pg_halfFrameInput_summary" app:defaultValue="false" />
         </PreferenceCategory>
         <PreferenceCategory app:title="@string/pg_cat_40787">
@@ -235,6 +243,7 @@
     <PreferenceScreen app:key="scr_network" app:title="@string/pg_scr_network_title" app:summary="@string/pg_scr_network_summary">
         <PreferenceCategory app:title="@string/pg_cat_19955">
             <SwitchPreferenceCompat app:key="wifiLowLatency" app:title="@string/pg_wifiLowLatency_title" app:summary="@string/pg_wifiLowLatency_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="netRedundant" app:title="@string/pg_netRedundant_title" app:summary="@string/pg_netRedundant_summary" app:defaultValue="true" />
             <EditTextPreference app:key="bgbLink" app:title="@string/pg_bgbLink_title" app:summary="@string/pg_bgbLink_summary" app:defaultValue="" />
             <ListPreference app:key="mobileDevice" app:title="@string/pg_mobileDevice_title" app:entries="@array/mobile_device_entries" app:entryValues="@array/mobile_device_values" app:defaultValue="8" app:useSimpleSummaryProvider="true" />
             <EditTextPreference app:key="mobileDns1" app:title="@string/pg_mobileDns1_title" app:summary="@string/pg_mobileDns1_summary" app:defaultValue="" />

@@ -244,6 +244,13 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.audioPlc", if (bool("audioPlc", true)) "1" else "0")
         put("android.fxAutoLight", if (bool("fxAutoLight", true)) "1" else "0")
         put("android.vkPresent", str("vkPresent", "0"))
+        // 遅延（第26弾）
+        put("android.preemptive", if (bool("preemptive", false)) "1" else "0")
+        put("android.lcdOverdrive", str("lcdOverdrive", "0"))
+        put("android.presentTime", if (bool("presentTime", false)) "1" else "0")
+        put("android.vkPresentWait", if (bool("vkPresentWait", false)) "1" else "0")
+        put("android.netRedundant", if (bool("netRedundant", true)) "1" else "0")
+        game.getString("inputReadLine", null)?.let { put("android.inputReadLine", it) }
         // 互換性（第25弾）
         put("android.gbaPrefetch", str("gbaPrefetch", "-1"))
         if (bool("noHaltBug", false)) put("android.noHaltBug", "1")
@@ -606,6 +613,15 @@ object AudioRoute {
             b = if (b > 0) maxOf(1, minOf(b, old.second)) else old.second
         }
         prefs.edit().putString("audioLearn_" + routeKey(context), "$f,$b").apply()
+    }
+
+    /** 音が HDMI（外部ディスプレイ）から出ているか */
+    fun isHdmi(context: Context): Boolean {
+        val am = context.getSystemService(android.media.AudioManager::class.java) ?: return false
+        return am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).any {
+            it.type == android.media.AudioDeviceInfo.TYPE_HDMI || it.type == android.media.AudioDeviceInfo.TYPE_HDMI_ARC ||
+                (android.os.Build.VERSION.SDK_INT >= 31 && it.type == android.media.AudioDeviceInfo.TYPE_HDMI_EARC)
+        }
     }
 
     fun isBluetooth(context: Context): Boolean {

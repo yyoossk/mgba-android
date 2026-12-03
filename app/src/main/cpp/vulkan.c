@@ -45,6 +45,13 @@ struct VkPush {
 static bool vkWanted = true;       /* 設定：Vulkan を使う */
 static int vkPresentPref = 0;      /* 設定：出し方。0 = 自動、1 = MAILBOX、2 = FIFO_LATEST_READY、3 = FIFO、4 = IMMEDIATE */
 static bool vkHasFifoLatest = false; /* VK_EXT_present_mode_fifo_latest_ready が使える */
+static bool vkWantPresentWait = false; /* 設定：画面に出たのを確かめてから次の絵を作る（present_wait） */
+static bool vkHasPresentWait = false;
+static bool vkInstApi11 = false;
+static uint64_t vkWaitId = 0;          /* present_id で付けた番号 */
+#ifdef VK_KHR_present_wait
+static PFN_vkWaitForPresentKHR vkWaitForPresentFn = NULL;
+#endif
 /* 古い NDK の Vulkan のヘッダーにはないので、自分で決める（値は Vulkan の決まりと同じ） */
 #ifndef VK_EXT_present_mode_fifo_latest_ready
 #define VK_PRESENT_MODE_FIFO_LATEST_READY_EXT ((VkPresentModeKHR) 1000361000)
@@ -92,6 +99,7 @@ static ANativeWindow* vkWindow = NULL;
 static bool vkSwapDirty = false;
 
 static void vkDestroySwapchain(void) {
+	vkWaitId = 0; /* 作り直した画面では番号を数え直す */
 	if (vkDev) vkDeviceWaitIdle(vkDev);
 	for (uint32_t i = 0; i < vkImageCount; ++i) {
 		if (vkFbs[i]) vkDestroyFramebuffer(vkDev, vkFbs[i], NULL);
@@ -444,7 +452,14 @@ static bool vkAttach(ANativeWindow* win) {
 #else
 		const char* exts[] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_ANDROID_SURFACE_EXTENSION_NAME };
 #endif
-		VkApplicationInfo app = { .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .pApplicationName = "mGBA for Android", .apiVersion = VK_API_VERSION_1_0 };
+		/* Vulkan 1.1 が使えれば 1.1 で作る（present_wait の機能を調べるため） */
+		uint32_t instVer = VK_API_VERSION_1_0;
+		{
+			PFN_vkEnumerateInstanceVersion ev = (PFN_vkEnumerateInstanceVersion) vkGetInstanceProcAddr(NULL, "vkEnumerateInstanceVersion");
+			if (ev && ev(&instVer) != VK_SUCCESS) instVer = VK_API_VERSION_1_0;
+		}
+		vkInstApi11 = instVer >= VK_API_VERSION_1_1;
+		VkApplicationInfo app = { .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .pApplicationName = "mGBA for Android", .apiVersion = vkInstApi11 ? VK_API_VERSION_1_1 : VK_API_VERSION_1_0 };
 		VkInstanceCreateInfo ii = { .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .pApplicationInfo = &app, .enabledExtensionCount = 2, .ppEnabledExtensionNames = exts };
 		if (vkCreateInstance(&ii, NULL, &vkInst) != VK_SUCCESS) goto fail;
 	}
@@ -489,6 +504,8 @@ static bool vkAttach(ANativeWindow* win) {
 		/* 画面に出た時刻を教えてもらえるか（VK_GOOGLE_display_timing。Android の多くの端末にある） */
 		vkHasTiming = false;
 		vkHasFifoLatest = false;
+		vkHasPresentWait = false;
+		bool extPresentId = false, extPresentWait = false;
 		{
 			uint32_t en = 0;
 			vkEnumerateDeviceExtensionProperties(vkPhys, NULL, &en, NULL);
@@ -497,26 +514,59 @@ static bool vkAttach(ANativeWindow* win) {
 				for (uint32_t i = 0; i < en; ++i) {
 					if (!strcmp(ep[i].extensionName, "VK_GOOGLE_display_timing")) vkHasTiming = true;
 					if (!strcmp(ep[i].extensionName, "VK_EXT_present_mode_fifo_latest_ready")) vkHasFifoLatest = true;
+					if (!strcmp(ep[i].extensionName, "VK_KHR_present_id")) extPresentId = true;
+					if (!strcmp(ep[i].extensionName, "VK_KHR_present_wait")) extPresentWait = true;
 				}
 			}
 			free(ep);
 		}
-		const char* dext[3] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME };
+		const char* dext[5] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME };
 		uint32_t dn = 1;
 		if (vkHasTiming) dext[dn++] = "VK_GOOGLE_display_timing";
 		if (vkHasFifoLatest) dext[dn++] = "VK_EXT_present_mode_fifo_latest_ready";
 		VkPhysicalDevicePresentModeFifoLatestReadyFeaturesEXT fifoLatest = {
 			.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_MODE_FIFO_LATEST_READY_FEATURES_EXT, .presentModeFifoLatestReady = VK_TRUE
 		};
-		VkDeviceCreateInfo di = { .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .pNext = vkHasFifoLatest ? &fifoLatest : NULL, .queueCreateInfoCount = 1, .pQueueCreateInfos = &qi, .enabledExtensionCount = dn, .ppEnabledExtensionNames = dext };
+		void* chain = vkHasFifoLatest ? (void*) &fifoLatest : NULL;
+#ifdef VK_KHR_present_wait
+		/* 画面に出たのを待てるか（present_id・present_wait。機能も調べる） */
+		VkPhysicalDevicePresentIdFeaturesKHR pidF = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR };
+		VkPhysicalDevicePresentWaitFeaturesKHR pwF = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR, .pNext = &pidF };
+		if (vkWantPresentWait && extPresentId && extPresentWait && vkInstApi11) {
+			PFN_vkGetPhysicalDeviceFeatures2 gf = (PFN_vkGetPhysicalDeviceFeatures2) vkGetInstanceProcAddr(vkInst, "vkGetPhysicalDeviceFeatures2");
+			if (gf) {
+				VkPhysicalDeviceFeatures2 f2 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &pwF };
+				gf(vkPhys, &f2);
+				if (pwF.presentWait && pidF.presentId) {
+					vkHasPresentWait = true;
+					dext[dn++] = "VK_KHR_present_id";
+					dext[dn++] = "VK_KHR_present_wait";
+					pwF.pNext = &pidF;
+					pidF.pNext = chain;
+					chain = &pwF;
+				}
+			}
+		}
+#else
+		(void) extPresentId;
+		(void) extPresentWait;
+#endif
+		VkDeviceCreateInfo di = { .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .pNext = chain, .queueCreateInfoCount = 1, .pQueueCreateInfos = &qi, .enabledExtensionCount = dn, .ppEnabledExtensionNames = dext };
 		if (vkCreateDevice(vkPhys, &di, NULL, &vkDev) != VK_SUCCESS) {
-			if (!vkHasFifoLatest) goto fail;
-			/* 新しい出し方の拡張をつけると作れない端末：外してもう一度 */
+			if (!vkHasFifoLatest && !vkHasPresentWait) goto fail;
+			/* 新しい拡張をつけると作れない端末：外してもう一度 */
 			vkHasFifoLatest = false;
+			vkHasPresentWait = false;
 			di.pNext = NULL;
 			di.enabledExtensionCount = vkHasTiming ? 2 : 1;
 			if (vkCreateDevice(vkPhys, &di, NULL, &vkDev) != VK_SUCCESS) goto fail;
 		}
+#ifdef VK_KHR_present_wait
+		vkWaitForPresentFn = vkHasPresentWait ? (PFN_vkWaitForPresentKHR) vkGetDeviceProcAddr(vkDev, "vkWaitForPresentKHR") : NULL;
+		if (!vkWaitForPresentFn) vkHasPresentWait = false;
+		if (vkHasPresentWait) LOGI("Vulkan：画面に出たのを確かめてから次を作ります（present_wait）");
+#endif
+		vkWaitId = 0;
 		vkPastTiming = vkHasTiming ? (PFN_vkGetPastPresentationTimingGOOGLE) vkGetDeviceProcAddr(vkDev, "vkGetPastPresentationTimingGOOGLE") : NULL;
 		if (!vkPastTiming) vkHasTiming = false;
 		vkGetDeviceQueue(vkDev, vkQueueFamily, 0, &vkQueue);
@@ -578,6 +628,13 @@ static void vkPresent(bool newFrame, bool black) {
 	}
 	/* 前の 1 枚が描き終わるのを待つ（描きためない） */
 	vkWaitForFences(vkDev, 1, &vkFence, VK_TRUE, UINT64_MAX);
+#ifdef VK_KHR_present_wait
+	/* 前の絵が画面に出るまで待つ（たまった絵の分の遅れをなくす。待ちすぎないよう 1 回の切り替わりまで） */
+	if (vkHasPresentWait && vkWaitId > 0) {
+		int64_t wp = atomic_load(&vsyncPeriod);
+		vkWaitForPresentFn(vkDev, vkSwap, vkWaitId, (uint64_t) (wp > 0 ? wp : 16666667));
+	}
+#endif
 
 	if (newFrame && !black) {
 		vkCur ^= 1;
@@ -681,8 +738,21 @@ static void vkPresent(bool newFrame, bool black) {
 	if (vkHasTiming) {
 		pi.pNext = &pti;
 		vkSubmitAt[vkPresentId % VK_TIMING_RING] = nowNs();
+		/* 出したい時刻：次の切り替わり（出る時刻をそろえ、早すぎる出し方を防ぐ） */
+		if (presentTimeWanted) pt.desiredPresentTime = (uint64_t) vsyncNextAfter(nowNs() + 2000000);
 	}
+#ifdef VK_KHR_present_wait
+	uint64_t myId = vkWaitId + 1;
+	VkPresentIdKHR pid = { .sType = VK_STRUCTURE_TYPE_PRESENT_ID_KHR, .swapchainCount = 1, .pPresentIds = &myId };
+	if (vkHasPresentWait) {
+		pid.pNext = pi.pNext;
+		pi.pNext = &pid;
+	}
+#endif
 	r = vkQueuePresentKHR(vkQueue, &pi);
+#ifdef VK_KHR_present_wait
+	if (vkHasPresentWait && (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR)) vkWaitId = myId;
+#endif
 	if (vkHasTiming) vkCollectTiming();
 	if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) vkSwapDirty = true;
 #ifdef VK_HOSTTEST
@@ -737,6 +807,7 @@ static bool vkTestReadback(uint8_t* out) {
 #else
 static bool vkWanted = false;
 static int vkPresentPref = 0;
+static bool vkWantPresentWait = false;
 static bool vkActive = false;
 static bool vkAttach(void* win) { (void) win; return false; }
 static void vkDetach(void) {}

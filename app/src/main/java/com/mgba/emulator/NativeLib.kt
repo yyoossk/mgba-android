@@ -166,6 +166,10 @@ object NativeLib {
     @JvmStatic external fun detectCheatType(code: String): Int
     /** バーコードボーイ：読み取ったバーコード（数字 13 けた・8 けた）を送る */
     @JvmStatic external fun barcodeScan(digits: String): Boolean
+    /** ゲームがボタンを読む行（フレームの始まりから。-1 = まだ） */
+    @JvmStatic external fun getInputReadLine(): Int
+    /** 外部ディスプレイの表示の遅れに、音を合わせる */
+    @JvmStatic external fun setExternalDisplayAv(on: Boolean)
     @JvmStatic external fun getLog(): String
     @JvmStatic external fun extractRom(archivePath: String, outPath: String): Boolean
     @JvmStatic external fun getGbPaletteNames(): Array<String>

@@ -142,4 +142,5 @@
     <string-array name="g_gb_raminit_entries"><item>공통 설정 따르기</item><item>mGBA 그대로</item><item>모두 00</item><item>모두 FF</item><item>무작위</item><item>실기풍(00/FF 줄무늬)</item></string-array>
     <string-array name="gba_raminit_entries"><item>mGBA 그대로(00)</item><item>모두 FF</item><item>무작위</item></string-array>
     <string-array name="g_gba_raminit_entries"><item>공통 설정 따르기</item><item>mGBA 그대로(00)</item><item>모두 FF</item><item>무작위</item></string-array>
+    <string-array name="overdrive_entries"><item>끔</item><item>약</item><item>강</item></string-array>
 </resources>

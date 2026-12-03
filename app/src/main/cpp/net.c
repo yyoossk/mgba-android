@@ -209,6 +209,8 @@ static void netRawSend(int to, const struct NetMsg* m) {
 	pthread_mutex_unlock(&netSendLock);
 }
 
+static atomic_bool netRedundant = true; /* 設定：UDP で同じものを 2 回送る */
+
 static void netSend(int to, uint8_t type, uint8_t seq, uint32_t value) {
 	struct NetMsg m = { .type = type, .seq = seq, .from = (uint8_t) atomic_load(&netMyId), .to = (uint8_t) to, .value = value };
 	pthread_mutex_lock(&netLock);
@@ -232,6 +234,10 @@ static void netSend(int to, uint8_t type, uint8_t seq, uint32_t value) {
 	}
 	pthread_mutex_unlock(&netLock);
 	netRawSend(to, &m);
+	/* UDP：同じものをすぐもう 1 回送る（片方がなくなっても、送り直しを待たずに届く。受け取る側は同じ番号を捨てる） */
+	if (netTransport == 1 && atomic_load(&netRedundant) && type != NM_ACK && type != NM_HELLO) {
+		netRawSend(to, &m);
+	}
 }
 
 /* ---------- つなぐ・切る ---------- */

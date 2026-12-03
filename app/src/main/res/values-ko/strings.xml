@@ -968,4 +968,21 @@
     <string name="pg_rtcTzFix_summary">GBA: 여행이나 서머타임 변경으로 게임 내 시간이 바뀌지 않게 합니다(처음 플레이한 시간대 사용)</string>
     <string name="pgm_barcodeBoy_title">바코드 보이</string>
     <string name="pgm_barcodeBoy_summary">통신 포트에 바코드 보이를 연결합니다(배틀 스페이스, 몬스터 메이커 바코드 사가, 패미스타 3 등). 게임 메뉴에서 읽습니다</string>
+    <string name="pg_preemptive_title">가벼운 런어헤드(Preemptive frames)</string>
+    <string name="pg_preemptive_summary">런어헤드와 같은 효과지만 버튼이 바뀔 때만 다시 계산합니다(CPU 부담이 적음). 프레임 수는 런어헤드 설정을 사용</string>
+    <string name="pg_lcdOverdrive_title">LCD 오버드라이브</string>
+    <string name="pg_presentTime_title">표시할 시각을 화면에 알리기</string>
+    <string name="pg_presentTime_summary">다음 새로고침에 표시하도록 요청합니다(90~144Hz 화면에서 타이밍이 일정해짐)</string>
+    <string name="pg_vkPresentWait_title">Vulkan: 화면에 표시된 뒤 다음 프레임 만들기</string>
+    <string name="pg_vkPresentWait_summary">present_wait로 프레임이 쌓이지 않게 합니다(지원 기기만). 느린 기기에서는 프레임이 떨어질 수 있음</string>
+    <string name="pg_netRedundant_title">넷플레이: 같은 메시지를 두 번 보내기(UDP)</string>
+    <string name="pg_netRedundant_summary">하나가 손실되어도 재전송을 기다리지 않고 도착합니다(데이터가 조금 늘어남)</string>
+    <string name="pg_tickerAdaptive_title">백그라운드 정기 처리 가볍게</string>
+    <string name="pg_tickerAdaptive_summary">연사·진동 등을 쓰지 않을 때 앱의 정기 처리를 16ms마다에서 48ms마다로 바꿉니다(GC와 UI 작업 감소)</string>
+    <string name="pg_frameRateHigh_title">높은 주사율 유지</string>
+    <string name="pg_frameRateHigh_summary">Android 15 이상: 플레이 중 주사율을 낮추지 않도록 시스템에 요청</string>
+    <string name="pg_touchPredict_title">십자키 슬라이드 예측</string>
+    <string name="pg_touchPredict_summary">Android 14 이상: 다음 프레임의 손가락 위치를 예측해 십자키 방향만 먼저 바꿉니다(버튼은 예측으로 누르지 않음)</string>
+    <string name="pg_extDisplayAv_title">외부 디스플레이 지연에 소리 맞추기</string>
+    <string name="pg_extDisplayAv_summary">화면은 TV·모니터에, 소리는 폰에서 나올 때 측정한 표시 지연만큼 소리를 늦춥니다(최대 200ms)</string>
 </resources>

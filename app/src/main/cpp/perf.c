@@ -27,8 +27,10 @@ static int latchReadsThisFrame = 0;
 static atomic_int lagFrames = 0;     /* 空振りフレーム（直近 1 秒） */
 static int lagCount = 0, lagWindow = 0;
 
+static void ilRecord(void);
 static void latchKeysRead(void* context) {
 	(void) context;
+	if (latchInFrame && latchReadsThisFrame == 0) ilRecord(); /* このフレームで最初に読んだ行を数える */
 	++latchReadsThisFrame;
 	if (!latchInFrame || !atomic_load(&latchEnabled) || atomic_load(&movieMode) != 0) {
 		return;

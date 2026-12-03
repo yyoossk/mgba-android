@@ -199,6 +199,12 @@ class GamepadView @JvmOverloads constructor(
     private val retroArch get() = skin == 5
     /** 十字キー：0 = ふつう、1 = 斜めを入れやすく、2 = 指を置いた所が中心（スライド） */
     var dpadMode = 0
+
+    /** 十字キーのスライドを少し先読みする（Android 14 の MotionPredictor。設定「タッチの先読み」） */
+    var touchPredict = false
+    private val predictor: Any? by lazy {
+        if (android.os.Build.VERSION.SDK_INT >= 34) runCatching { android.view.MotionPredictor(context) }.getOrNull() else null
+    }
         set(value) { field = value; layoutButtons(); invalidate() }
     private var editId: String? = null
     private var editStartDist = 0f
@@ -527,6 +533,7 @@ class GamepadView @JvmOverloads constructor(
             handleEdit(event)
             return true
         }
+        if (touchPredict && android.os.Build.VERSION.SDK_INT >= 34) (predictor as? android.view.MotionPredictor)?.record(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 if (event.actionMasked == MotionEvent.ACTION_DOWN && android.os.Build.VERSION.SDK_INT >= 30) {
@@ -582,6 +589,7 @@ class GamepadView @JvmOverloads constructor(
                             else keysAt(event.getX(i), event.getY(i)) and (KEY_MENU or KEY_SWAP or KEY_HIDE).inv()
                     }
                 }
+                if (touchPredict && android.os.Build.VERSION.SDK_INT >= 34) applyPrediction(event)
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 val id = event.getPointerId(event.actionIndex)
@@ -592,6 +600,21 @@ class GamepadView @JvmOverloads constructor(
         }
         update()
         return true
+    }
+
+    /** 指が 1 フレーム先にいる所を予想し、十字キーの向きだけ先に変える（ボタンは予想で押さない） */
+    @androidx.annotation.RequiresApi(34)
+    private fun applyPrediction(event: MotionEvent) {
+        val p = (predictor as? android.view.MotionPredictor)?.predict(event.eventTimeNanos + 16_000_000L) ?: return
+        val dirs = NativeLib.KEY_UP or NativeLib.KEY_DOWN or NativeLib.KEY_LEFT or NativeLib.KEY_RIGHT
+        for (i in 0 until p.pointerCount) {
+            val id = p.getPointerId(i)
+            val cur = pointerKeys[id] ?: continue
+            if (cur and dirs.inv() != 0 && id != floatPointer) continue // 十字キー以外を押している指は使わない
+            val k = if (id == floatPointer) keysAt(p.getX(i), p.getY(i), floating = true) else keysAt(p.getX(i), p.getY(i))
+            if (k != 0 && k and dirs.inv() == 0) pointerKeys[id] = k
+        }
+        p.recycle()
     }
 
     fun releaseAll() {

@@ -17,6 +17,7 @@ static atomic_llong vsyncLast = 0;    /* 最後の切り替わり（CLOCK_MONOTO
 static atomic_llong vsyncPeriod = 0;  /* 切り替わりの間隔（ns） */
 static bool vsyncTimed = false;       /* 設定：切り替わりの直前に描き終わるよう、描き始めを遅らせる */
 static bool vsyncPacing = true;       /* 設定：高いリフレッシュレートで出す時刻をそろえる */
+static bool presentTimeWanted = false; /* 設定：出したい時刻（次の切り替わり）を伝える（GL・Vulkan） */
 
 #ifdef __ANDROID__
 #include <android/looper.h>

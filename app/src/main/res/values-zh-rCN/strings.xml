@@ -968,4 +968,21 @@
     <string name="pg_rtcTzFix_summary">GBA：旅行或夏令时变化时游戏内时间不会跳动（使用首次游玩时的时区）</string>
     <string name="pgm_barcodeBoy_title">Barcode Boy</string>
     <string name="pgm_barcodeBoy_summary">在连接端口接上 Barcode Boy（Battle Space、Monster Maker Barcode Saga、Famista 3 等）。从游戏菜单读取</string>
+    <string name="pg_preemptive_title">轻量预运行（Preemptive frames）</string>
+    <string name="pg_preemptive_summary">效果与预运行相同，但只在按键变化时重新计算（更省 CPU）。帧数使用预运行设置</string>
+    <string name="pg_lcdOverdrive_title">液晶加速（Overdrive）</string>
+    <string name="pg_presentTime_title">告知显示时间</string>
+    <string name="pg_presentTime_summary">要求在下一次刷新时显示（在 90–144Hz 屏幕上时间更稳定）</string>
+    <string name="pg_vkPresentWait_title">Vulkan：确认画面显示后再制作下一帧</string>
+    <string name="pg_vkPresentWait_summary">使用 present_wait 防止画面堆积（仅支持的设备）。在慢设备上可能降低帧率</string>
+    <string name="pg_netRedundant_title">联机：每条消息发送两次（UDP）</string>
+    <string name="pg_netRedundant_summary">即使丢失一个，另一个也能不等重发就到达（流量略增）</string>
+    <string name="pg_tickerAdaptive_title">减轻后台定时处理</string>
+    <string name="pg_tickerAdaptive_summary">未使用连发、震动等时，将定期处理从每 16ms 改为每 48ms（减少 GC 和 UI 工作）</string>
+    <string name="pg_frameRateHigh_title">保持高刷新率</string>
+    <string name="pg_frameRateHigh_summary">Android 15 及以上：要求系统在游戏中不降低刷新率</string>
+    <string name="pg_touchPredict_title">预测十字键滑动</string>
+    <string name="pg_touchPredict_summary">Android 14 及以上：预测下一帧手指位置，提前改变十字键方向（不会通过预测按下按钮）</string>
+    <string name="pg_extDisplayAv_title">声音配合外接显示器延迟</string>
+    <string name="pg_extDisplayAv_summary">画面输出到电视/显示器而声音来自手机时，按测得的显示延迟延后声音（最多 200ms）</string>
 </resources>

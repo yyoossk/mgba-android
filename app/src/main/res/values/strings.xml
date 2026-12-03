@@ -968,4 +968,21 @@ audio underruns %5$d　run-ahead %6$d</string>
     <string name="pg_rtcTzFix_summary">GBA: the in-game clock won\'t jump when you travel or when daylight saving time changes (uses the time zone of the first play)</string>
     <string name="pgm_barcodeBoy_title">Barcode Boy</string>
     <string name="pgm_barcodeBoy_summary">Connects a Barcode Boy to the link port (Battle Space, Monster Maker Barcode Saga, Famista 3, etc.). Read barcodes from the in-game menu</string>
+    <string name="pg_preemptive_title">Lightweight run-ahead (preemptive frames)</string>
+    <string name="pg_preemptive_summary">Same effect as run-ahead, but only recalculates when a button changes (less CPU). Uses the run-ahead frame count</string>
+    <string name="pg_lcdOverdrive_title">LCD overdrive</string>
+    <string name="pg_presentTime_title">Tell the display when to show each frame</string>
+    <string name="pg_presentTime_summary">Asks the display to show each frame at the next refresh (steadier timing on 90–144 Hz screens)</string>
+    <string name="pg_vkPresentWait_title">Vulkan: wait until the frame is on screen</string>
+    <string name="pg_vkPresentWait_summary">Uses present_wait so frames don\'t pile up (on supported devices). May lower the frame rate on slow devices</string>
+    <string name="pg_netRedundant_title">Netplay: send each message twice (UDP)</string>
+    <string name="pg_netRedundant_summary">If one is lost, the other arrives without waiting for a resend (uses a little more data)</string>
+    <string name="pg_tickerAdaptive_title">Light background work</string>
+    <string name="pg_tickerAdaptive_summary">Runs the app\'s periodic checks every 48 ms instead of 16 ms when turbo, rumble, etc. aren\'t in use (less GC and UI work)</string>
+    <string name="pg_frameRateHigh_title">Keep a high refresh rate</string>
+    <string name="pg_frameRateHigh_summary">Android 15+: asks the system not to lower the refresh rate during play</string>
+    <string name="pg_touchPredict_title">Predict D-pad slides</string>
+    <string name="pg_touchPredict_summary">Android 14+: predicts where your finger will be next frame and changes the D-pad direction early (buttons are never pressed by prediction)</string>
+    <string name="pg_extDisplayAv_title">Match sound to external display delay</string>
+    <string name="pg_extDisplayAv_summary">When the picture is on a TV/monitor but the sound comes from the phone, delays the sound by the measured display delay (up to 200 ms)</string>
 </resources>

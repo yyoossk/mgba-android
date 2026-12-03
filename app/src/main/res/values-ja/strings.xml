@@ -968,4 +968,21 @@
     <string name="pg_rtcTzFix_summary">GBA：旅行や夏時間で、ゲームの中の時刻が動かないようにします（最初に遊んだときのタイムゾーンを使います）</string>
     <string name="pgm_barcodeBoy_title">バーコードボーイ</string>
     <string name="pgm_barcodeBoy_summary">通信ポートにバーコードボーイをつなぎます（バトルスペース・モンスターメーカー バーコードサーガ・ファミスタ3 など）。ゲームのメニューから読みます</string>
+    <string name="pg_preemptive_title">先読みの軽い方式（Preemptive frames）</string>
+    <string name="pg_preemptive_summary">ランアヘッドと同じ効果で、ボタンが変わったときだけ計算し直します（CPU が軽い）。フレーム数はランアヘッドの設定を使います</string>
+    <string name="pg_lcdOverdrive_title">液晶のオーバードライブ</string>
+    <string name="pg_presentTime_title">出す時刻を画面に伝える</string>
+    <string name="pg_presentTime_summary">次の切り替わりで出すよう画面に伝えます（90〜144Hz の画面で出る時刻がそろいます）</string>
+    <string name="pg_vkPresentWait_title">Vulkan：画面に出たのを確かめてから次を作る</string>
+    <string name="pg_vkPresentWait_summary">present_wait で、絵がたまらないようにします（対応端末だけ）。遅い端末ではコマ数が下がることがあります</string>
+    <string name="pg_netRedundant_title">通信プレイ：同じものを 2 回送る（UDP）</string>
+    <string name="pg_netRedundant_summary">片方がなくなっても、送り直しを待たずに届きます（通信量が少し増えます）</string>
+    <string name="pg_tickerAdaptive_title">裏の定期処理を軽くする</string>
+    <string name="pg_tickerAdaptive_summary">連射・振動などを使っていないときは、アプリの定期処理を 16ms ごとから 48ms ごとにします（GC と UI の仕事が減ります）</string>
+    <string name="pg_frameRateHigh_title">画面のリフレッシュレートを下げさせない</string>
+    <string name="pg_frameRateHigh_summary">Android 15 以降：ゲーム中にリフレッシュレートを下げないようシステムに伝えます</string>
+    <string name="pg_touchPredict_title">十字キーのスライドを先読みする</string>
+    <string name="pg_touchPredict_summary">Android 14 以降：1 フレーム先の指の位置を予想して、十字キーの向きだけ先に変えます（ボタンは予想で押しません）</string>
+    <string name="pg_extDisplayAv_title">外部ディスプレイの遅れに音を合わせる</string>
+    <string name="pg_extDisplayAv_summary">絵をテレビ・モニターに映し、音はスマホから出しているとき、測った表示の遅れの分だけ音を遅らせます（200ms まで）</string>
 </resources>
