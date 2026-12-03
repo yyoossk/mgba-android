@@ -89,7 +89,7 @@
     <string-array name="rtcmode_entries"><item>Aktuelle Zeit (plus Versatz)</item><item>Ab festgelegtem Datum und Uhrzeit starten</item><item>Zeit in einer anderen Zeitzone</item></string-array>
     <string-array name="channel_entries"><item>GB-Kanal 1 (Rechteck)</item><item>GB-Kanal 2 (Rechteck)</item><item>GB-Kanal 3 (Welle)</item><item>GB-Kanal 4 (Rauschen)</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
     <string-array name="mobile_device_entries"><item>Blau (PDC, docomo usw.)</item><item>Gelb (cdmaOne, au)</item><item>Rot (DDI, TU-KA usw.)</item></string-array>
-    <string-array name="hwscale_entries"><item>Aus (Standard. Bei automatischer Audio-/Videoqualität auf leistungsfähigen Geräten automatisch genutzt)</item><item>An (1x)</item><item>An (2x, weich)</item><item>An (3x)</item><item>An (4x, aufwendig)</item></string-array>
+    <string-array name="hwscale_entries"><item>Aus (Standard)</item><item>An (1x)</item><item>An (2x, weich)</item><item>An (3x)</item><item>An (4x, aufwendig)</item></string-array>
     <string-array name="rewind_sec_entries"><item>10 Sekunden</item><item>30 Sekunden</item><item>1 Minute</item><item>2 Minuten</item><item>5 Minuten</item></string-array>
     <string-array name="skin_entries"><item>Wie RetroArch (neo-retropad)</item><item>Einfach (weiß)</item><item>GBA-Stil (lila A/B)</item><item>GB-Stil (weinrot A/B)</item><item>Schwarz</item><item>Nur Umriss</item></string-array>
     <string-array name="dpad_entries"><item>Normal</item><item>Leichtere Diagonalen</item><item>Schwebend (zentriert an der Berührungsstelle)</item></string-array>

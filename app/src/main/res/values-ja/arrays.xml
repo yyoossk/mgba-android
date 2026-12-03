@@ -103,7 +103,7 @@
     <string-array name="rtcmode_entries"><item>今の時刻（ずらす時間を足す）</item><item>決めた日時から始める</item><item>別のタイムゾーンの時刻</item></string-array>
     <string-array name="channel_entries"><item>GB 音源 1（矩形波）</item><item>GB 音源 2（矩形波）</item><item>GB 音源 3（波形メモリ）</item><item>GB 音源 4（ノイズ）</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
     <string-array name="mobile_device_entries"><item>青（PDC・ドコモなど）</item><item>黄（cdmaOne・au）</item><item>赤（DDI・ツーカーなど）</item></string-array>
-    <string-array name="hwscale_entries"><item>使わない（ふつう。音質・画質の自動がオンなら、余裕のある端末では自動で使う）</item><item>使う（等倍）</item><item>使う（2 倍・なめらか）</item><item>使う（3 倍）</item><item>使う（4 倍・重い）</item></string-array>
+    <string-array name="hwscale_entries"><item>使わない（ふつう）</item><item>使う（等倍）</item><item>使う（2 倍・なめらか）</item><item>使う（3 倍）</item><item>使う（4 倍・重い）</item></string-array>
     <string-array name="rewind_sec_entries"><item>10 秒</item><item>30 秒</item><item>1 分</item><item>2 分</item><item>5 分</item></string-array>
     <string-array name="skin_entries"><item>RetroArch と同じ（neo-retropad）</item><item>シンプル（白）</item><item>GBA 風（紫の A・B）</item><item>GB 風（えんじ色の A・B）</item><item>黒</item><item>ふちだけ</item></string-array>
     <string-array name="dpad_entries"><item>ふつう</item><item>斜めを入れやすくする</item><item>スライド（指を置いた所が中心）</item></string-array>

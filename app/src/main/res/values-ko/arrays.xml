@@ -105,7 +105,7 @@
     <string-array name="rtcmode_entries"><item>현재 시각(어긋나게 할 시간을 더함)</item><item>정한 날짜와 시간부터 시작</item><item>다른 시간대의 시각</item></string-array>
     <string-array name="channel_entries"><item>GB 음원 1(사각파)</item><item>GB 음원 2(사각파)</item><item>GB 음원 3(파형 메모리)</item><item>GB 음원 4(노이즈)</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
     <string-array name="mobile_device_entries"><item>파랑(PDC·도코모 등)</item><item>노랑(cdmaOne·au)</item><item>빨강(DDI·투카 등)</item></string-array>
-    <string-array name="hwscale_entries"><item>사용 안 함(보통. 음질·화질 자동이 켜져 있으면 여유 있는 기기에서는 자동으로 사용)</item><item>사용(등배)</item><item>사용(2배·부드러움)</item><item>사용(3배)</item><item>사용(4배·무거움)</item></string-array>
+    <string-array name="hwscale_entries"><item>사용 안 함(기본)</item><item>사용(등배)</item><item>사용(2배·부드러움)</item><item>사용(3배)</item><item>사용(4배·무거움)</item></string-array>
     <string-array name="rewind_sec_entries"><item>10초</item><item>30초</item><item>1분</item><item>2분</item><item>5분</item></string-array>
     <string-array name="skin_entries"><item>RetroArch와 같음(neo-retropad)</item><item>심플(흰색)</item><item>GBA 풍(보라색 A·B)</item><item>GB 풍(자주색 A·B)</item><item>검정</item><item>테두리만</item></string-array>
     <string-array name="dpad_entries"><item>보통</item><item>대각선을 넣기 쉽게</item><item>슬라이드(손가락을 놓은 곳이 중심)</item></string-array>

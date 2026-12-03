@@ -511,7 +511,7 @@
     <string name="pg_scr_video_summary">화질·화면 효과·색·HDR·주사율</string>
     <string name="pg_cat_98299">자동</string>
     <string name="pg_autoQuality_title">음질·화질 자동 결정</string>
-    <string name="pg_autoQuality_summary">기기 성능에 여유가 있으면 가장 좋은 소리(sinc 보간)와 화질(GBA를 GPU로 세밀하게 렌더링)로 합니다. 무거우면 다음부터 한 단계 낮춥니다. 끄면 아래 설정을 사용합니다</string>
+    <string name="pg_autoQuality_summary">폰 성능에 여유가 있으면 최고의 음질(sinc 보간)과 화질(고화질 확대)을 사용합니다. 무거우면 다음부터 한 단계 낮춥니다. 끄면 아래 설정을 사용합니다</string>
     <string name="pg_cat_57028">확대</string>
     <string name="pg_filter_title">화질</string>
     <string name="pg_integerScale_title">정수배로 확대</string>

@@ -89,7 +89,7 @@
     <string-array name="rtcmode_entries"><item>เวลาปัจจุบัน (บวกค่าชดเชย)</item><item>เริ่มจากวันและเวลาที่ตั้งไว้</item><item>เวลาในเขตเวลาอื่น</item></string-array>
     <string-array name="channel_entries"><item>GB ช่อง 1 (คลื่นสี่เหลี่ยม)</item><item>GB ช่อง 2 (คลื่นสี่เหลี่ยม)</item><item>GB ช่อง 3 (wave)</item><item>GB ช่อง 4 (noise)</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
     <string-array name="mobile_device_entries"><item>น้ำเงิน (PDC, docomo ฯลฯ)</item><item>เหลือง (cdmaOne, au)</item><item>แดง (DDI, TU-KA ฯลฯ)</item></string-array>
-    <string-array name="hwscale_entries"><item>ปิด (ค่าเริ่มต้น เมื่อเปิดคุณภาพเสียง/ภาพอัตโนมัติ จะใช้อัตโนมัติบนอุปกรณ์ที่รองรับ)</item><item>เปิด (1x)</item><item>เปิด (2x นุ่มนวล)</item><item>เปิด (3x)</item><item>เปิด (4x หนัก)</item></string-array>
+    <string-array name="hwscale_entries"><item>ไม่ใช้ (ค่าเริ่มต้น)</item><item>เปิด (1x)</item><item>เปิด (2x นุ่มนวล)</item><item>เปิด (3x)</item><item>เปิด (4x หนัก)</item></string-array>
     <string-array name="rewind_sec_entries"><item>10 วินาที</item><item>30 วินาที</item><item>1 นาที</item><item>2 นาที</item><item>5 นาที</item></string-array>
     <string-array name="skin_entries"><item>เหมือน RetroArch (neo-retropad)</item><item>เรียบง่าย (ขาว)</item><item>สไตล์ GBA (A/B สีม่วง)</item><item>สไตล์ GB (A/B สีแดงเลือดหมู)</item><item>ดำ</item><item>เฉพาะเส้นขอบ</item></string-array>
     <string-array name="dpad_entries"><item>ปกติ</item><item>กดทแยงง่ายขึ้น</item><item>ลอย (กึ่งกลางอยู่ที่จุดที่แตะ)</item></string-array>

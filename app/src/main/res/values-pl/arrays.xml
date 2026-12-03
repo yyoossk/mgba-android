@@ -89,7 +89,7 @@
     <string-array name="rtcmode_entries"><item>Bieżący czas (plus przesunięcie)</item><item>Start od ustalonej daty i godziny</item><item>Czas w innej strefie czasowej</item></string-array>
     <string-array name="channel_entries"><item>Kanał GB 1 (prostokątny)</item><item>Kanał GB 2 (prostokątny)</item><item>Kanał GB 3 (falowy)</item><item>Kanał GB 4 (szum)</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
     <string-array name="mobile_device_entries"><item>Niebieski (PDC, docomo itp.)</item><item>Żółty (cdmaOne, au)</item><item>Czerwony (DDI, TU-KA itp.)</item></string-array>
-    <string-array name="hwscale_entries"><item>Wył. (domyślnie. Przy automatycznej jakości dźwięku/obrazu używane automatycznie na wydajnych urządzeniach)</item><item>Wł. (1x)</item><item>Wł. (2x, gładko)</item><item>Wł. (3x)</item><item>Wł. (4x, wymagające)</item></string-array>
+    <string-array name="hwscale_entries"><item>Nie (domyślnie)</item><item>Wł. (1x)</item><item>Wł. (2x, gładko)</item><item>Wł. (3x)</item><item>Wł. (4x, wymagające)</item></string-array>
     <string-array name="rewind_sec_entries"><item>10 sekund</item><item>30 sekund</item><item>1 minuta</item><item>2 minuty</item><item>5 minut</item></string-array>
     <string-array name="skin_entries"><item>Jak w RetroArch (neo-retropad)</item><item>Prosty (biały)</item><item>W stylu GBA (fioletowe A/B)</item><item>W stylu GB (bordowe A/B)</item><item>Czarny</item><item>Tylko kontur</item></string-array>
     <string-array name="dpad_entries"><item>Normalny</item><item>Łatwiejsze ukosy</item><item>Pływający (środek tam, gdzie dotkniesz)</item></string-array>

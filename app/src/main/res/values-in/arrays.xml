@@ -89,7 +89,7 @@
     <string-array name="rtcmode_entries"><item>Waktu sekarang (plus selisih)</item><item>Mulai dari tanggal dan waktu tertentu</item><item>Waktu di zona waktu lain</item></string-array>
     <string-array name="channel_entries"><item>Kanal GB 1 (square)</item><item>Kanal GB 2 (square)</item><item>Kanal GB 3 (wave)</item><item>Kanal GB 4 (noise)</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
     <string-array name="mobile_device_entries"><item>Biru (PDC, docomo, dll.)</item><item>Kuning (cdmaOne, au)</item><item>Merah (DDI, TU-KA, dll.)</item></string-array>
-    <string-array name="hwscale_entries"><item>Mati (default. Saat kualitas audio/video otomatis aktif, dipakai otomatis di perangkat yang mampu)</item><item>Aktif (1x)</item><item>Aktif (2x, halus)</item><item>Aktif (3x)</item><item>Aktif (4x, berat)</item></string-array>
+    <string-array name="hwscale_entries"><item>Tidak (bawaan)</item><item>Aktif (1x)</item><item>Aktif (2x, halus)</item><item>Aktif (3x)</item><item>Aktif (4x, berat)</item></string-array>
     <string-array name="rewind_sec_entries"><item>10 detik</item><item>30 detik</item><item>1 menit</item><item>2 menit</item><item>5 menit</item></string-array>
     <string-array name="skin_entries"><item>Sama seperti RetroArch (neo-retropad)</item><item>Sederhana (putih)</item><item>Gaya GBA (A/B ungu)</item><item>Gaya GB (A/B merah marun)</item><item>Hitam</item><item>Garis luar saja</item></string-array>
     <string-array name="dpad_entries"><item>Normal</item><item>Diagonal lebih mudah</item><item>Mengambang (berpusat di titik sentuh)</item></string-array>

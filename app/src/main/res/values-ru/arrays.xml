@@ -89,7 +89,7 @@
     <string-array name="rtcmode_entries"><item>Текущее время (плюс сдвиг)</item><item>Начать с заданных даты и времени</item><item>Время в другом часовом поясе</item></string-array>
     <string-array name="channel_entries"><item>GB канал 1 (прямоугольная волна)</item><item>GB канал 2 (прямоугольная волна)</item><item>GB канал 3 (волновой)</item><item>GB канал 4 (шум)</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
     <string-array name="mobile_device_entries"><item>Синий (PDC, docomo и др.)</item><item>Жёлтый (cdmaOne, au)</item><item>Красный (DDI, TU-KA и др.)</item></string-array>
-    <string-array name="hwscale_entries"><item>Выкл. (по умолчанию. При автоматическом качестве звука и видео включается на мощных устройствах)</item><item>Вкл. (1x)</item><item>Вкл. (2x, гладко)</item><item>Вкл. (3x)</item><item>Вкл. (4x, тяжело)</item></string-array>
+    <string-array name="hwscale_entries"><item>Не использовать (по умолчанию)</item><item>Вкл. (1x)</item><item>Вкл. (2x, гладко)</item><item>Вкл. (3x)</item><item>Вкл. (4x, тяжело)</item></string-array>
     <string-array name="rewind_sec_entries"><item>10 секунд</item><item>30 секунд</item><item>1 минута</item><item>2 минуты</item><item>5 минут</item></string-array>
     <string-array name="skin_entries"><item>Как в RetroArch (neo-retropad)</item><item>Простой (белый)</item><item>В стиле GBA (фиолетовые A/B)</item><item>В стиле GB (бордовые A/B)</item><item>Чёрный</item><item>Только контур</item></string-array>
     <string-array name="dpad_entries"><item>Обычный</item><item>Проще диагонали</item><item>Плавающий (центр там, где коснулись)</item></string-array>

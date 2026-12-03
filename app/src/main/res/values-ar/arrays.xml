@@ -89,7 +89,7 @@
     <string-array name="rtcmode_entries"><item>الوقت الحالي (مع الإزاحة)</item><item>البدء من تاريخ ووقت محددين</item><item>الوقت في منطقة زمنية أخرى</item></string-array>
     <string-array name="channel_entries"><item>قناة GB 1 (مربعة)</item><item>قناة GB 2 (مربعة)</item><item>قناة GB 3 (موجية)</item><item>قناة GB 4 (ضوضاء)</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
     <string-array name="mobile_device_entries"><item>أزرق (PDC، docomo، إلخ)</item><item>أصفر (cdmaOne، au)</item><item>أحمر (DDI، TU-KA، إلخ)</item></string-array>
-    <string-array name="hwscale_entries"><item>متوقف (افتراضي. عند تفعيل جودة الصوت/الفيديو التلقائية يُستخدم تلقائيًا على الأجهزة القادرة)</item><item>مفعّل (1x)</item><item>مفعّل (2x، ناعم)</item><item>مفعّل (3x)</item><item>مفعّل (4x، ثقيل)</item></string-array>
+    <string-array name="hwscale_entries"><item>عدم الاستخدام (افتراضي)</item><item>مفعّل (1x)</item><item>مفعّل (2x، ناعم)</item><item>مفعّل (3x)</item><item>مفعّل (4x، ثقيل)</item></string-array>
     <string-array name="rewind_sec_entries"><item>10 ثوانٍ</item><item>30 ثانية</item><item>دقيقة واحدة</item><item>دقيقتان</item><item>5 دقائق</item></string-array>
     <string-array name="skin_entries"><item>مثل RetroArch ‏(neo-retropad)</item><item>بسيط (أبيض)</item><item>بنمط GBA ‏(A/B بنفسجي)</item><item>بنمط GB ‏(A/B عنابي)</item><item>أسود</item><item>حدود فقط</item></string-array>
     <string-array name="dpad_entries"><item>عادي</item><item>أقطار أسهل</item><item>عائم (يتمركز حيث تلمس)</item></string-array>

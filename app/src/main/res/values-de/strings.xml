@@ -484,7 +484,7 @@
     <string name="pg_scr_video_summary">Bildqualität, Bildeffekte, Farbe, HDR, Bildwiederholrate</string>
     <string name="pg_cat_98299">Automatisch</string>
     <string name="pg_autoQuality_title">Automatische Audio-/Videoqualität</string>
-    <string name="pg_autoQuality_summary">Hat das Gerät genug Leistung, wird die beste Audio- (Sinc-Interpolation) und Videoqualität (hochauflösendes GBA-Rendering auf der GPU) genutzt. Ist es zu aufwendig, wird beim nächsten Mal eine Stufe heruntergeschaltet. Wenn aus, gelten die Einstellungen unten</string>
+    <string name="pg_autoQuality_summary">Hat das Gerät genug Leistung, werden bester Ton (Sinc-Interpolation) und bestes Bild (hochwertige Skalierung) genutzt. Ist es zu schwer, wird beim nächsten Mal eine Stufe gesenkt. Aus: die Einstellungen unten gelten</string>
     <string name="pg_cat_57028">Skalierung</string>
     <string name="pg_filter_title">Bildqualität</string>
     <string name="pg_integerScale_title">Ganzzahlige Skalierung</string>

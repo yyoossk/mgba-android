@@ -89,7 +89,7 @@
     <string-array name="rtcmode_entries"><item>Поточний час (плюс зсув)</item><item>Почати із заданих дати й часу</item><item>Час в іншому часовому поясі</item></string-array>
     <string-array name="channel_entries"><item>Канал GB 1 (прямокутний)</item><item>Канал GB 2 (прямокутний)</item><item>Канал GB 3 (хвильовий)</item><item>Канал GB 4 (шум)</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
     <string-array name="mobile_device_entries"><item>Синій (PDC, docomo тощо)</item><item>Жовтий (cdmaOne, au)</item><item>Червоний (DDI, TU-KA тощо)</item></string-array>
-    <string-array name="hwscale_entries"><item>Вимк. (типово. Коли ввімкнено автоматичну якість звуку й відео, вмикається автоматично на потужних пристроях)</item><item>Увімк. (1x)</item><item>Увімк. (2x, плавно)</item><item>Увімк. (3x)</item><item>Увімк. (4x, важко)</item></string-array>
+    <string-array name="hwscale_entries"><item>Не використовувати (типово)</item><item>Увімк. (1x)</item><item>Увімк. (2x, плавно)</item><item>Увімк. (3x)</item><item>Увімк. (4x, важко)</item></string-array>
     <string-array name="rewind_sec_entries"><item>10 секунд</item><item>30 секунд</item><item>1 хвилина</item><item>2 хвилини</item><item>5 хвилин</item></string-array>
     <string-array name="skin_entries"><item>Як у RetroArch (neo-retropad)</item><item>Простий (білий)</item><item>У стилі GBA (фіолетові A/B)</item><item>У стилі GB (бордові A/B)</item><item>Чорний</item><item>Лише контур</item></string-array>
     <string-array name="dpad_entries"><item>Звичайний</item><item>Легші діагоналі</item><item>Плаваючий (центр там, де торкнулися)</item></string-array>

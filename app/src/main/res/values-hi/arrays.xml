@@ -89,7 +89,7 @@
     <string-array name="rtcmode_entries"><item>मौजूदा समय (अंतर जोड़कर)</item><item>तय तारीख और समय से शुरू करें</item><item>दूसरे टाइम ज़ोन का समय</item></string-array>
     <string-array name="channel_entries"><item>GB चैनल 1 (स्क्वेयर)</item><item>GB चैनल 2 (स्क्वेयर)</item><item>GB चैनल 3 (वेव)</item><item>GB चैनल 4 (नॉइज़)</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
     <string-array name="mobile_device_entries"><item>नीला (PDC, docomo आदि)</item><item>पीला (cdmaOne, au)</item><item>लाल (DDI, TU-KA आदि)</item></string-array>
-    <string-array name="hwscale_entries"><item>बंद (डिफ़ॉल्ट। ऑडियो/वीडियो क्वालिटी अपने-आप चालू हो तो सक्षम डिवाइस पर अपने-आप इस्तेमाल होता है)</item><item>चालू (1x)</item><item>चालू (2x, स्मूद)</item><item>चालू (3x)</item><item>चालू (4x, भारी)</item></string-array>
+    <string-array name="hwscale_entries"><item>इस्तेमाल न करें (डिफ़ॉल्ट)</item><item>चालू (1x)</item><item>चालू (2x, स्मूद)</item><item>चालू (3x)</item><item>चालू (4x, भारी)</item></string-array>
     <string-array name="rewind_sec_entries"><item>10 सेकंड</item><item>30 सेकंड</item><item>1 मिनट</item><item>2 मिनट</item><item>5 मिनट</item></string-array>
     <string-array name="skin_entries"><item>RetroArch जैसा (neo-retropad)</item><item>सादा (सफ़ेद)</item><item>GBA स्टाइल (बैंगनी A/B)</item><item>GB स्टाइल (मरून A/B)</item><item>काला</item><item>सिर्फ़ आउटलाइन</item></string-array>
     <string-array name="dpad_entries"><item>सामान्य</item><item>तिरछा दबाना आसान</item><item>फ़्लोटिंग (जहाँ छुएँ वहीं केंद्र)</item></string-array>

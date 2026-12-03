@@ -137,7 +137,8 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         // 音質・画質を自動で決める（端末の性能に合わせる。ゲームごとに決めてあればそちら）
         val auto = bool("autoQuality", true)
         val tier = if (auto) AutoQuality.tier(context, global) else -1
-        val hwScale = if (auto && game.getString("hwScale", "").isNullOrEmpty()) AutoQuality.hwScale(context, tier) else str("hwScale", "0")
+        // GBA を GPU で描くのは、設定で選んだときだけ（音質・画質の自動では使わない。端末によっては画面が真っ黒になるため）
+        val hwScale = str("hwScale", "0")
         if (bool("threadedVideo", false) && (hwScale.toIntOrNull() ?: 0) <= 0) put("threadedVideo", "1")
         put("android.hwScale", hwScale)
         if (bool("frameRateAlways", false)) put("android.frameRateAlways", "1")

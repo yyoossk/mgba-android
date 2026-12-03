@@ -484,7 +484,7 @@
     <string name="pg_scr_video_summary">جودة الصورة، مؤثرات الشاشة، الألوان، HDR، معدل التحديث</string>
     <string name="pg_cat_98299">تلقائي</string>
     <string name="pg_autoQuality_title">جودة الصوت/الفيديو التلقائية</string>
-    <string name="pg_autoQuality_summary">إذا كان لدى هاتفك أداء فائض، يستخدم أفضل صوت (استيفاء sinc) وفيديو (عرض GBA عالي الدقة على GPU). إذا كان ثقيلًا جدًا ينخفض مستوى واحدًا في المرة التالية. عند إيقافه تُستخدم الإعدادات أدناه</string>
+    <string name="pg_autoQuality_summary">إذا كان أداء الهاتف كافيًا، يُستخدم أفضل صوت (استيفاء sinc) وأفضل صورة (تكبير عالي الجودة). إذا كان ثقيلًا يُخفَّض مستوى واحد في المرة التالية. عند الإيقاف تُستخدم الإعدادات أدناه</string>
     <string name="pg_cat_57028">التحجيم</string>
     <string name="pg_filter_title">جودة الصورة</string>
     <string name="pg_integerScale_title">تحجيم بأعداد صحيحة</string>

@@ -89,7 +89,7 @@
     <string-array name="rtcmode_entries"><item>Giờ hiện tại (cộng độ lệch)</item><item>Bắt đầu từ ngày giờ đã đặt</item><item>Giờ ở múi giờ khác</item></string-array>
     <string-array name="channel_entries"><item>Kênh GB 1 (sóng vuông)</item><item>Kênh GB 2 (sóng vuông)</item><item>Kênh GB 3 (dạng sóng)</item><item>Kênh GB 4 (nhiễu)</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
     <string-array name="mobile_device_entries"><item>Xanh dương (PDC, docomo, v.v.)</item><item>Vàng (cdmaOne, au)</item><item>Đỏ (DDI, TU-KA, v.v.)</item></string-array>
-    <string-array name="hwscale_entries"><item>Tắt (mặc định. Khi bật tự động chọn chất lượng âm thanh/hình ảnh, sẽ tự động dùng trên thiết bị đủ mạnh)</item><item>Bật (1x)</item><item>Bật (2x, mượt)</item><item>Bật (3x)</item><item>Bật (4x, nặng)</item></string-array>
+    <string-array name="hwscale_entries"><item>Không dùng (mặc định)</item><item>Bật (1x)</item><item>Bật (2x, mượt)</item><item>Bật (3x)</item><item>Bật (4x, nặng)</item></string-array>
     <string-array name="rewind_sec_entries"><item>10 giây</item><item>30 giây</item><item>1 phút</item><item>2 phút</item><item>5 phút</item></string-array>
     <string-array name="skin_entries"><item>Giống RetroArch (neo-retropad)</item><item>Đơn giản (trắng)</item><item>Kiểu GBA (A/B màu tím)</item><item>Kiểu GB (A/B màu đỏ sẫm)</item><item>Đen</item><item>Chỉ viền</item></string-array>
     <string-array name="dpad_entries"><item>Bình thường</item><item>Dễ bấm chéo hơn</item><item>Nổi (lấy chỗ chạm làm tâm)</item></string-array>

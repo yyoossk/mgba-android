@@ -405,7 +405,7 @@ static int hwBlackRun = 0;
 static atomic_int hwBlackFallbacks = 0;
 static void hwBlackCheck(int sw, int sh) {
 	if (!hwOn || !core || core->platform(core) != mPLATFORM_GBA || sw < 8 || sh < 8) return;
-	if (++hwBlackFrames % 60 != 0) return;
+	if (++hwBlackFrames % 30 != 0) return; /* 0.5 秒ごと */
 	struct GBA* gba = core->board;
 	uint16_t dispcnt = gba->memory.io[0x000 >> 1];
 	uint16_t bldcnt = gba->memory.io[0x050 >> 1];
@@ -425,7 +425,7 @@ static void hwBlackCheck(int sw, int sh) {
 		if (px[0] > 8 || px[1] > 8 || px[2] > 8) black = false;
 	}
 	if (!black) { hwBlackRun = 0; return; }
-	if (++hwBlackRun < 4) return;
+	if (++hwBlackRun < 3) return; /* 1.5 秒続けて真っ黒 */
 	hwBlackRun = 0;
 	atomic_fetch_add(&hwBlackFallbacks, 1);
 	LOGI("GPU で描いた絵が真っ黒のままなので、ソフトウェアで描きます（この端末とは相性が悪いようです）");

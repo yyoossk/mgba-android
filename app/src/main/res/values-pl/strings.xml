@@ -484,7 +484,7 @@
     <string name="pg_scr_video_summary">Jakość obrazu, efekty ekranu, kolory, HDR, częstotliwość odświeżania</string>
     <string name="pg_cat_98299">Auto</string>
     <string name="pg_autoQuality_title">Automatyczna jakość dźwięku/obrazu</string>
-    <string name="pg_autoQuality_summary">Jeśli telefon ma zapas mocy, używa najlepszego dźwięku (interpolacja sinc) i obrazu (renderowanie GBA w wysokiej rozdzielczości na GPU). Jeśli jest za ciężko, następnym razem obniża o jeden poziom. Gdy wyłączone, używane są poniższe ustawienia</string>
+    <string name="pg_autoQuality_summary">Jeśli telefon ma zapas mocy, używa najlepszego dźwięku (interpolacja sinc) i obrazu (wysokiej jakości skalowanie). Gdy jest za ciężko, następnym razem obniża poziom. Wył.: używane są ustawienia poniżej</string>
     <string name="pg_cat_57028">Skalowanie</string>
     <string name="pg_filter_title">Jakość obrazu</string>
     <string name="pg_integerScale_title">Skalowanie całkowite</string>

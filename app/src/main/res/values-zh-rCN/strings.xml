@@ -511,7 +511,7 @@
     <string name="pg_scr_video_summary">画质、画面效果、色彩、HDR、刷新率</string>
     <string name="pg_cat_98299">自动</string>
     <string name="pg_autoQuality_title">自动决定音质与画质</string>
-    <string name="pg_autoQuality_summary">手机性能有余量时，使用最佳音质（sinc 插值）和画质（用 GPU 精细绘制 GBA）。负载过高时下次降低一级。关闭后使用下方的设置</string>
+    <string name="pg_autoQuality_summary">手机性能有余量时，使用最佳音质（sinc 插值）和画质（高画质放大）。太重时下次降低一级。关闭时使用下面的设置</string>
     <string name="pg_cat_57028">缩放</string>
     <string name="pg_filter_title">画质</string>
     <string name="pg_integerScale_title">整数倍缩放</string>

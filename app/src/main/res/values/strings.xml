@@ -511,7 +511,7 @@
     <string name="pg_scr_video_summary">Image quality, screen effects, color, HDR, refresh rate</string>
     <string name="pg_cat_98299">Auto</string>
     <string name="pg_autoQuality_title">Automatic audio/video quality</string>
-    <string name="pg_autoQuality_summary">If your phone has performance to spare, uses the best audio (sinc interpolation) and video (high-resolution GBA rendering on GPU). If it\'s too heavy, it steps down one level next time. When off, the settings below are used</string>
+    <string name="pg_autoQuality_summary">If your phone has performance to spare, uses the best audio (sinc interpolation) and video (high-quality upscaling). If it\'s too heavy, it steps down one level next time. When off, the settings below are used</string>
     <string name="pg_cat_57028">Scaling</string>
     <string name="pg_filter_title">Image quality</string>
     <string name="pg_integerScale_title">Integer scaling</string>

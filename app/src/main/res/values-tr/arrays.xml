@@ -89,7 +89,7 @@
     <string-array name="rtcmode_entries"><item>Şimdiki zaman (artı fark)</item><item>Belirlenen tarih ve saatten başla</item><item>Başka bir saat dilimindeki zaman</item></string-array>
     <string-array name="channel_entries"><item>GB kanal 1 (kare dalga)</item><item>GB kanal 2 (kare dalga)</item><item>GB kanal 3 (dalga)</item><item>GB kanal 4 (gürültü)</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
     <string-array name="mobile_device_entries"><item>Mavi (PDC, docomo vb.)</item><item>Sarı (cdmaOne, au)</item><item>Kırmızı (DDI, TU-KA vb.)</item></string-array>
-    <string-array name="hwscale_entries"><item>Kapalı (varsayılan. Otomatik ses/görüntü kalitesi açıkken yeterli cihazlarda otomatik kullanılır)</item><item>Açık (1x)</item><item>Açık (2x, yumuşak)</item><item>Açık (3x)</item><item>Açık (4x, ağır)</item></string-array>
+    <string-array name="hwscale_entries"><item>Kullanma (varsayılan)</item><item>Açık (1x)</item><item>Açık (2x, yumuşak)</item><item>Açık (3x)</item><item>Açık (4x, ağır)</item></string-array>
     <string-array name="rewind_sec_entries"><item>10 saniye</item><item>30 saniye</item><item>1 dakika</item><item>2 dakika</item><item>5 dakika</item></string-array>
     <string-array name="skin_entries"><item>RetroArch ile aynı (neo-retropad)</item><item>Sade (beyaz)</item><item>GBA tarzı (mor A/B)</item><item>GB tarzı (bordo A/B)</item><item>Siyah</item><item>Yalnızca çerçeve</item></string-array>
     <string-array name="dpad_entries"><item>Normal</item><item>Daha kolay çaprazlar</item><item>Yüzen (dokunduğunuz yerde ortalanır)</item></string-array>

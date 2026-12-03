@@ -106,7 +106,7 @@
     <string-array name="rtcmode_entries"><item>Current time (plus offset)</item><item>Start from a set date and time</item><item>Time in another time zone</item></string-array>
     <string-array name="channel_entries"><item>GB channel 1 (square)</item><item>GB channel 2 (square)</item><item>GB channel 3 (wave)</item><item>GB channel 4 (noise)</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
     <string-array name="mobile_device_entries"><item>Blue (PDC, docomo, etc.)</item><item>Yellow (cdmaOne, au)</item><item>Red (DDI, TU-KA, etc.)</item></string-array>
-    <string-array name="hwscale_entries"><item>Off (default. When automatic audio/video quality is on, used automatically on capable devices)</item><item>On (1x)</item><item>On (2x, smooth)</item><item>On (3x)</item><item>On (4x, heavy)</item></string-array>
+    <string-array name="hwscale_entries"><item>Off (default)</item><item>On (1x)</item><item>On (2x, smooth)</item><item>On (3x)</item><item>On (4x, heavy)</item></string-array>
     <string-array name="rewind_sec_entries"><item>10 seconds</item><item>30 seconds</item><item>1 minute</item><item>2 minutes</item><item>5 minutes</item></string-array>
     <string-array name="skin_entries"><item>Same as RetroArch (neo-retropad)</item><item>Simple (white)</item><item>GBA style (purple A/B)</item><item>GB style (maroon A/B)</item><item>Black</item><item>Outline only</item></string-array>
     <string-array name="dpad_entries"><item>Normal</item><item>Easier diagonals</item><item>Floating (centered where you touch)</item></string-array>

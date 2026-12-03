@@ -484,7 +484,7 @@
     <string name="pg_scr_video_summary">Görüntü kalitesi, ekran efektleri, renk, HDR, yenileme hızı</string>
     <string name="pg_cat_98299">Otomatik</string>
     <string name="pg_autoQuality_title">Otomatik ses/görüntü kalitesi</string>
-    <string name="pg_autoQuality_summary">Telefonunuzun yeterli performansı varsa en iyi sesi (sinc ara değerleme) ve görüntüyü (GPU\'da yüksek çözünürlüklü GBA oluşturma) kullanır. Çok ağır gelirse bir sonraki sefer bir seviye düşer. Kapalıyken aşağıdaki ayarlar kullanılır</string>
+    <string name="pg_autoQuality_summary">Telefonun gücü yeterliyse en iyi sesi (sinc ara değerleme) ve görüntüyü (yüksek kaliteli büyütme) kullanır. Ağır gelirse bir sonraki sefer bir seviye düşürür. Kapalı: aşağıdaki ayarlar kullanılır</string>
     <string name="pg_cat_57028">Ölçekleme</string>
     <string name="pg_filter_title">Görüntü kalitesi</string>
     <string name="pg_integerScale_title">Tam sayı ölçekleme</string>

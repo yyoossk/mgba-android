@@ -484,7 +484,7 @@
     <string name="pg_scr_video_summary">Calidad de imagen, efectos de pantalla, color, HDR, frecuencia de actualización</string>
     <string name="pg_cat_98299">Automático</string>
     <string name="pg_autoQuality_title">Calidad de audio/vídeo automática</string>
-    <string name="pg_autoQuality_summary">Si tu teléfono va sobrado, usa el mejor audio (interpolación sinc) y vídeo (renderizado GBA en alta resolución en la GPU). Si es demasiado exigente, baja un nivel la próxima vez. Si está desactivado, se usan los ajustes de abajo</string>
+    <string name="pg_autoQuality_summary">Si el móvil va sobrado, usa el mejor audio (interpolación sinc) y vídeo (escalado de alta calidad). Si va pesado, baja un nivel la próxima vez. Desactivado: se usan los ajustes de abajo</string>
     <string name="pg_cat_57028">Escalado</string>
     <string name="pg_filter_title">Calidad de imagen</string>
     <string name="pg_integerScale_title">Escalado entero</string>

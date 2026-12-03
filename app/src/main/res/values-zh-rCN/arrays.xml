@@ -31,7 +31,7 @@
     <string-array name="rtcmode_entries"><item>当前时间（加上偏移时间）</item><item>从指定日期时间开始</item><item>其他时区的时间</item></string-array>
     <string-array name="channel_entries"><item>GB 声道 1（方波）</item><item>GB 声道 2（方波）</item><item>GB 声道 3（波形存储器）</item><item>GB 声道 4（噪声）</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
     <string-array name="mobile_device_entries"><item>蓝（PDC・NTT docomo 等）</item><item>黄（cdmaOne・au）</item><item>红（DDI・TU-KA 等）</item></string-array>
-    <string-array name="hwscale_entries"><item>不使用（普通。开启自动音质画质时，性能有余量的设备会自动使用）</item><item>使用（1 倍）</item><item>使用（2 倍・平滑）</item><item>使用（3 倍）</item><item>使用（4 倍・负载高）</item></string-array>
+    <string-array name="hwscale_entries"><item>不使用（默认）</item><item>使用（1 倍）</item><item>使用（2 倍・平滑）</item><item>使用（3 倍）</item><item>使用（4 倍・负载高）</item></string-array>
     <string-array name="rewind_sec_entries"><item>10 秒</item><item>30 秒</item><item>1 分钟</item><item>2 分钟</item><item>5 分钟</item></string-array>
     <string-array name="skin_entries"><item>与 RetroArch 相同（neo-retropad）</item><item>简约（白）</item><item>GBA 风格（紫色 A・B）</item><item>GB 风格（酒红色 A・B）</item><item>黑</item><item>仅边框</item></string-array>
     <string-array name="dpad_entries"><item>普通</item><item>更容易输入斜向</item><item>滑动（手指按下处为中心）</item></string-array>
