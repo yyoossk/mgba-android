@@ -126,9 +126,7 @@
     <string name="log_share">Share</string>
 
     <string name="palette_default">Use global setting (gray)</string>
-    <string name="stats_format">%1$.1f fps　emu %2$.1f ms
-audio latency %3$d ms　skipped %4$d
-audio underruns %5$d　run-ahead %6$d</string>
+    <string name="stats_format">%1$.1f fps　emu %2$.1f ms\naudio latency %3$d ms　skipped %4$d\naudio underruns %5$d　run-ahead %6$d</string>
 
     <string name="mem_value_hint">Value to search (decimal)</string>
     <string name="mem_help">Enter a number from the game (money, etc.) and tap \"New search\" → change the number in the game → search \"Equal\" with the new number… Repeat to narrow down the address.</string>
@@ -908,12 +906,7 @@ audio underruns %5$d　run-ahead %6$d</string>
     <string name="pg_btAudioTip_title">Show Bluetooth audio tips</string>
     <string name="pg_btAudioTip_summary">Shows once per device how to reduce Bluetooth audio delay</string>
     <string name="bt_audio_tip_title">Bluetooth audio delay</string>
-    <string name="bt_audio_tip">Bluetooth audio usually arrives 0.1–0.3 s late. This app delays the picture to match, but you can reduce the delay itself:
-
-• Turn on the earbuds\' \"game mode\" / \"low latency mode\" (in the maker\'s app)
-• If both support it, use LE Audio (LC3) or aptX Adaptive / aptX Low Latency
-• In Developer options › \"Bluetooth audio codec\", avoid LDAC \"best quality\" (it adds delay)
-• Wired or USB earphones have almost no delay</string>
+    <string name="bt_audio_tip">Bluetooth audio usually arrives 0.1–0.3 s late. This app delays the picture to match, but you can reduce the delay itself:\n\n• Turn on the earbuds\' \"game mode\" / \"low latency mode\" (in the maker\'s app)\n• If both support it, use LE Audio (LC3) or aptX Adaptive / aptX Low Latency\n• In Developer options › \"Bluetooth audio codec\", avoid LDAC \"best quality\" (it adds delay)\n• Wired or USB earphones have almost no delay</string>
     <string name="pg_vkPresent_title">Vulkan present mode</string>
     <string name="pg_keepTaps_title">Never miss short taps</string>
     <string name="pg_keepTaps_summary">A button pressed and released between two frames still counts as pressed for one frame</string>
@@ -985,4 +978,31 @@ audio underruns %5$d　run-ahead %6$d</string>
     <string name="pg_touchPredict_summary">Android 14+: predicts where your finger will be next frame and changes the D-pad direction early (buttons are never pressed by prediction)</string>
     <string name="pg_extDisplayAv_title">Match sound to external display delay</string>
     <string name="pg_extDisplayAv_summary">When the picture is on a TV/monitor but the sound comes from the phone, delays the sound by the measured display delay (up to 200 ms)</string>
+    <string name="stats_underrun_causes">\nDropouts: CPU %1$d / output %2$d / switching %3$d / other %4$d</string>
+    <string name="usb_bit_perfect_on">USB DAC: playing without Android\'s processing (bit-perfect)</string>
+    <string name="pg_cat_dropout2">Dropout prevention (more)</string>
+    <string name="pg_slowSound_title">Sound during slow motion</string>
+    <string name="pg_slowSound_summary">Plays slowly without changing the pitch</string>
+    <string name="pg_rewindSound_title">Reverse sound while rewinding</string>
+    <string name="pg_dcCut_title">Cut DC offset</string>
+    <string name="pg_dcCut_summary">Removes the DC offset in GB sound that causes clicks when sound starts and stops</string>
+    <string name="pg_audioStartBoost_title">Extra buffer right after starting</string>
+    <string name="pg_audioStartBoost_summary">Buffers 30 ms more for the first 5 seconds (prevents dropouts while things load)</string>
+    <string name="pg_drcAlways_title">Always match sound speed slightly</string>
+    <string name="pg_drcAlways_summary">Adjusts the sound speed by up to ±0.3% (inaudible) to absorb the difference between 59.73 Hz and the screen</string>
+    <string name="pg_audioWatchdog_title">Restart sound output if it stops</string>
+    <string name="pg_audioWorker_title">Process sound on a separate thread</string>
+    <string name="pg_audioWorker_summary">Moves resampling, EQ and reverb off the emulation thread (helps when effects are heavy)</string>
+    <string name="pg_saveBoost_title">Buffer more before saving a state</string>
+    <string name="pg_audioFixDevice_title">Keep the current output device</string>
+    <string name="pg_audioFixDevice_summary">Prevents short gaps when the system switches the output (e.g. for notifications)</string>
+    <string name="pg_usbBitPerfect_title">USB DAC: bit-perfect output</string>
+    <string name="pg_usbBitPerfect_summary">Android 14+: sends the sound to a USB DAC without Android\'s mixing (other apps\' sounds won\'t play meanwhile)</string>
+    <string name="pg_audioPowerSaveLow_title">Power-saving sound when the battery is low</string>
+    <string name="pg_audioReopenOnRoute_title">Reopen sound when the output changes</string>
+    <string name="pg_audioReopenOnRoute_summary">E.g. when Bluetooth earphones reconnect (doesn\'t wait for an error)</string>
+    <string name="pg_focusDuck_title">Keep playing quietly while other apps play sound</string>
+    <string name="pg_focusDuck_summary">Instead of muting, plays the game sound at 1/4 volume</string>
+    <string name="pg_skipWhenSilent_title">Don\'t make sound when the volume is 0</string>
+    <string name="pg_skipWhenSilent_summary">Saves CPU when the media volume is 0</string>
 </resources>

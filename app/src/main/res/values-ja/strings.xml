@@ -126,9 +126,7 @@
     <string name="log_share">共有</string>
 
     <string name="palette_default">共通の設定に従う（灰色）</string>
-    <string name="stats_format">%1$.1f fps　計算 %2$.1f ms
-音の遅延 %3$d ms　スキップ %4$d
-音の途切れ %5$d 回　ランアヘッド %6$d</string>
+    <string name="stats_format">%1$.1f fps　計算 %2$.1f ms\n音の遅延 %3$d ms　スキップ %4$d\n音の途切れ %5$d 回　ランアヘッド %6$d</string>
 
     <string name="mem_value_hint">探す値（10 進数）</string>
     <string name="mem_help">ゲームの中の数字（お金など）を入れて「新しく探す」→ ゲームで数字を変える → 新しい数字で「等しい」…を繰り返すと、場所が絞り込めます。</string>
@@ -908,12 +906,7 @@
     <string name="pg_btAudioTip_title">Bluetooth の音のコツを出す</string>
     <string name="pg_btAudioTip_summary">Bluetooth の機器ごとに 1 回だけ、音の遅れを減らすコツを出します</string>
     <string name="bt_audio_tip_title">Bluetooth の音の遅れ</string>
-    <string name="bt_audio_tip">Bluetooth の音は、ふつう 0.1〜0.3 秒遅れて届きます。このアプリは絵を遅らせて合わせますが、遅れそのものを減らすには：
-
-・イヤホンの「ゲームモード」「低遅延モード」をオンにする（メーカーのアプリで）
-・両方が対応していれば LE Audio（LC3）や aptX Adaptive・aptX Low Latency を使う
-・開発者向けオプションの「Bluetooth オーディオ コーデック」で LDAC の「音質優先」を避ける（遅れが増えます）
-・有線や USB のイヤホンなら遅れはほとんどありません</string>
+    <string name="bt_audio_tip">Bluetooth の音は、ふつう 0.1〜0.3 秒遅れて届きます。このアプリは絵を遅らせて合わせますが、遅れそのものを減らすには：\n\n・イヤホンの「ゲームモード」「低遅延モード」をオンにする（メーカーのアプリで）\n・両方が対応していれば LE Audio（LC3）や aptX Adaptive・aptX Low Latency を使う\n・開発者向けオプションの「Bluetooth オーディオ コーデック」で LDAC の「音質優先」を避ける（遅れが増えます）\n・有線や USB のイヤホンなら遅れはほとんどありません</string>
     <string name="pg_vkPresent_title">Vulkan の出し方</string>
     <string name="pg_keepTaps_title">短い押しを取りこぼさない</string>
     <string name="pg_keepTaps_summary">フレームとフレームのあいだに押して離したボタンも、1 フレームは押したことにします</string>
@@ -985,4 +978,31 @@
     <string name="pg_touchPredict_summary">Android 14 以降：1 フレーム先の指の位置を予想して、十字キーの向きだけ先に変えます（ボタンは予想で押しません）</string>
     <string name="pg_extDisplayAv_title">外部ディスプレイの遅れに音を合わせる</string>
     <string name="pg_extDisplayAv_summary">絵をテレビ・モニターに映し、音はスマホから出しているとき、測った表示の遅れの分だけ音を遅らせます（200ms まで）</string>
+    <string name="stats_underrun_causes">\n途切れ：計算 %1$d・出力 %2$d・切り替え %3$d・そのほか %4$d</string>
+    <string name="usb_bit_perfect_on">USB DAC：Android の中で手を加えずにそのまま出します</string>
+    <string name="pg_cat_dropout2">途切れ対策（追加）</string>
+    <string name="pg_slowSound_title">スロー中も音を鳴らす</string>
+    <string name="pg_slowSound_summary">音の高さを変えずにゆっくり鳴らします</string>
+    <string name="pg_rewindSound_title">巻き戻し中に逆再生の音を鳴らす</string>
+    <string name="pg_dcCut_title">直流を切る</string>
+    <string name="pg_dcCut_summary">GB の音に乗っている直流を切り、鳴り始め・止まりの「プツ」を減らします</string>
+    <string name="pg_audioStartBoost_title">起動直後は音を多めにためる</string>
+    <string name="pg_audioStartBoost_summary">起動して 5 秒は 30ms 多めにためます（読み込みで重い時期の途切れを防ぎます）</string>
+    <string name="pg_drcAlways_title">いつも音の速さを少しだけ合わせる</string>
+    <string name="pg_drcAlways_summary">画面と 59.73Hz の差を、音の速さを最大 ±0.3%（耳では分からない）変えて吸収します</string>
+    <string name="pg_audioWatchdog_title">音の出力が止まったら開き直す</string>
+    <string name="pg_audioWorker_title">音の加工を別のスレッドで</string>
+    <string name="pg_audioWorker_summary">補間・イコライザー・リバーブを、エミュレーションのスレッドから外します（効果が重いときに）</string>
+    <string name="pg_saveBoost_title">ステートセーブの前に音を多めにためる</string>
+    <string name="pg_audioFixDevice_title">音の出力先を固定する</string>
+    <string name="pg_audioFixDevice_summary">通知などで出力先が切り替わるときの瞬断を防ぎます</string>
+    <string name="pg_usbBitPerfect_title">USB DAC でそのまま出す（ビットパーフェクト）</string>
+    <string name="pg_usbBitPerfect_summary">Android 14 以降：USB DAC に Android の中で混ぜずにそのまま送ります（そのあいだ、ほかのアプリの音は鳴りません）</string>
+    <string name="pg_audioPowerSaveLow_title">電池が少ないときは音も省電力に</string>
+    <string name="pg_audioReopenOnRoute_title">出力先が変わったらすぐ開き直す</string>
+    <string name="pg_audioReopenOnRoute_summary">Bluetooth のイヤホンがつながり直したときなど（エラーを待ちません）</string>
+    <string name="pg_focusDuck_title">ほかのアプリの音のあいだも小さく鳴らす</string>
+    <string name="pg_focusDuck_summary">消す代わりに、ゲームの音を 4 分の 1 の音量で鳴らします</string>
+    <string name="pg_skipWhenSilent_title">音量 0 のときは音を作らない</string>
+    <string name="pg_skipWhenSilent_summary">端末の音量が 0 のとき、CPU の余裕を増やします</string>
 </resources>

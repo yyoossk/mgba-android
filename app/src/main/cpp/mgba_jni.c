@@ -178,6 +178,18 @@ static atomic_int fastForward = 0; /* 0 = 通常、2〜8 = 倍速、FF_MAX = で
 #define FF_MAX 99
 static atomic_bool ffSoundOn = true; /* 早送り（ターボ）中も音を出す（高さを変えずに速めて鳴らす） */
 static atomic_int slowPercent = 100; /* スローモーション：100 = 通常、50 = 半分の速さ、25 = 4 分の 1 */
+static atomic_bool slowSoundOn = true; /* 設定：スロー中も音を鳴らす（高さを変えずにゆっくり） */
+static atomic_bool rewindSound = false; /* 設定：巻き戻し中に逆再生の音を鳴らす */
+static atomic_bool dcCutOn = true;      /* 設定：直流を切る */
+static atomic_bool audioStartBoost = true; /* 設定：起動直後は音を多めにためる */
+static atomic_bool drcAlways = true;    /* 設定：いつも音の速さを少しだけ合わせる */
+static atomic_bool audioWatchdog = true; /* 設定：音の出力が止まったら開き直す */
+static atomic_bool audioPowerSaving = false; /* 電池が少ないとき：省電力の出し方 */
+static atomic_int audioDeviceId = 0;    /* 出力先を固定（0 = 固定しない） */
+static atomic_bool audioUsageMedia = false; /* USB DAC でそのまま出すとき（Android が手を加えないのはメディアの音だけ） */
+static atomic_int audioXrunTotal = 0;
+static atomic_llong audioCbLastNs = 0;  /* 音の出力のコールバックが最後に呼ばれた時刻 */
+static atomic_bool saveBoostOn = true;  /* 設定：ステートセーブの前に音を多めにためる */
 static atomic_bool audioOn = true;
 
 #ifdef __ANDROID__
@@ -237,7 +249,9 @@ static void inputHookPresented(void);
 static void drcUpdate(void);
 static void audioAutoTuneUpdate(void);
 static void fxLoadCheck(void);
+static void audioWatchdogCheck(void);
 static int audioAutoFloorNow(void);
+static void audioTempBoost(int amount, int frames);
 static void printerUpdate(void);
 static void aheadUpdate(void);
 static void aheadBegin(void);
@@ -398,6 +412,7 @@ static atomic_int plcCount = 0;       /* 途切れを埋めた回数（統計）
 static atomic_int stretchCount = 0;   /* たまりが少なくて、少しゆっくり鳴らした回数（統計） */
 static double stretchFrac = 0;        /* ゆっくり鳴らすときの、次に読む位置の端数 */
 static bool stretchOn = false;
+static bool shrinkOn = false;
 static atomic_bool audioStretchEnabled = true; /* 設定：たまりが少ないとき、少しゆっくり鳴らして途切れを防ぐ */
 static atomic_bool audioPlcEnabled = true;     /* 設定：途切れたとき、直前の音でなめらかに埋める */
 
@@ -468,11 +483,10 @@ static void plcStart(void) {
 }
 
 /* たまりが少ないとき：2% ゆっくり読んで（耳では分からない）、途切れる前に追いつく時間をかせぐ */
-static unsigned ringPopStretch(int16_t* out, unsigned frames) {
+static unsigned ringPopStretch(int16_t* out, unsigned frames, double step) {
 	unsigned r = atomic_load(&ringRead);
 	unsigned w = atomic_load(&ringWrite);
 	unsigned avail = w - r;
-	const double step = 0.98;
 	unsigned made = 0;
 	double pos = stretchFrac;
 	while (made < frames) {
@@ -499,7 +513,7 @@ static unsigned ringPopStretch(int16_t* out, unsigned frames) {
 /* 音声出力のコールバックの中身（テストからも使う） */
 static void audioFill(int16_t* out, unsigned numFrames) {
 	unsigned got = 0;
-	if (atomic_load(&audioOn) && !atomic_load(&paused) && (!atomic_load(&fastForward) || atomic_load(&ffSoundOn)) && !atomic_load(&rewinding)) {
+	if (atomic_load(&audioOn) && !atomic_load(&paused) && (!atomic_load(&fastForward) || atomic_load(&ffSoundOn)) && (!atomic_load(&rewinding) || atomic_load(&rewindSound))) {
 		if (atomic_load(&audioBuffering)) {
 			/* 途切れた直後は少したまるまで待つ（ブツ切れの連続を防ぐ） */
 			if (ringAvail() >= (unsigned) audioPrefillFrames) {
@@ -517,7 +531,16 @@ static void audioFill(int16_t* out, unsigned numFrames) {
 			} else if (stretchOn && avail > numFrames * 3) {
 				stretchOn = false;
 			}
-			got = stretchOn ? ringPopStretch(out, numFrames) : ringPop(out, numFrames);
+			/* たまりすぎ（遅れが増えた）：2% 速く鳴らして、聞こえないように少しずつ減らす */
+			bool high = atomic_load(&audioStretchEnabled) && !atomic_load(&fastForward) && !stretchOn &&
+				avail > (unsigned) (audioSyncFrames * 3 / 2) + numFrames * 2;
+			if (high && !shrinkOn) {
+				shrinkOn = true;
+				stretchFrac = 0;
+			} else if (shrinkOn && avail < (unsigned) audioSyncFrames + numFrames) {
+				shrinkOn = false;
+			}
+			got = stretchOn ? ringPopStretch(out, numFrames, 0.98) : shrinkOn ? ringPopStretch(out, numFrames, 1.02) : ringPop(out, numFrames);
 			if (fadeInLeft > 0) {
 				/* 途切れたあとの再開：いきなり大きな音にせず、短く上げる。埋めていた音とは重ねて入れ替える */
 				for (unsigned i = 0; i < got && fadeInLeft > 0; ++i, --fadeInLeft) {
@@ -574,6 +597,7 @@ static bool audioFloatNow = false;   /* 今の出力が浮動小数点か */
 
 /* Oboe（oboe_out.cpp）の関数 */
 int oboeOutOpen(int rate, int useFloat);
+void oboeOutOptions(int powerSave, int deviceId, int usageMedia);
 void oboeOutClose(void);
 int oboeOutIsOpen(void);
 int oboeOutIsFloat(void);
@@ -590,6 +614,7 @@ int oboeOutXruns(void);
 #ifndef USE_OBOE
 /* Oboe をつないでいないとき（ビルドで見つからなかった）：開けない扱い → AAudio を直接使う */
 int oboeOutOpen(int rate, int useFloat) { (void) rate; (void) useFloat; return 0; }
+void oboeOutOptions(int powerSave, int deviceId, int usageMedia) { (void) powerSave; (void) deviceId; (void) usageMedia; }
 void oboeOutClose(void) {}
 int oboeOutIsOpen(void) { return 0; }
 int oboeOutIsFloat(void) { return 0; }
@@ -636,6 +661,7 @@ void mgbaOboeDisconnected(void) {
 }
 
 static void audioRender(void* data, int32_t numFrames) {
+	atomic_store(&audioCbLastNs, nowNs());
 	if (!atomic_load(&audioCbTid)) {
 		atomic_store(&audioCbTid, (int) syscall(SYS_gettid));
 	}
@@ -691,7 +717,7 @@ static void audioBuilderExtras(AAudioStreamBuilder* builder) {
 			setIsSpatialized = dlsym(lib, "AAudioStreamBuilder_setIsContentSpatialized");
 		}
 	}
-	if (setUsage) setUsage(builder, 14 /* AAUDIO_USAGE_GAME */);
+	if (setUsage) setUsage(builder, atomic_load(&audioUsageMedia) ? 1 /* AAUDIO_USAGE_MEDIA */ : 14 /* AAUDIO_USAGE_GAME */);
 	if (setContentType) setContentType(builder, 2 /* AAUDIO_CONTENT_TYPE_MUSIC */);
 	if (setSpatial) setSpatial(builder, audioSpatial ? 1 /* AUTO */ : 2 /* NEVER */);
 	if (setIsSpatialized) setIsSpatialized(builder, false);
@@ -708,7 +734,8 @@ static AAudioStream* audioTryOpen(aaudio_sharing_mode_t sharing) {
 	audioBuilderExtras(builder);
 	AAudioStreamBuilder_setChannelCount(builder, 2);
 	AAudioStreamBuilder_setSampleRate(builder, SAMPLE_RATE);
-	AAudioStreamBuilder_setPerformanceMode(builder, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+	AAudioStreamBuilder_setPerformanceMode(builder, atomic_load(&audioPowerSaving) ? AAUDIO_PERFORMANCE_MODE_POWER_SAVING : AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+	if (atomic_load(&audioDeviceId) > 0) AAudioStreamBuilder_setDeviceId(builder, atomic_load(&audioDeviceId)); /* 出力先を固定 */
 	AAudioStreamBuilder_setSharingMode(builder, sharing);
 	AAudioStreamBuilder_setDataCallback(builder, audioCallback, NULL);
 	AAudioStreamBuilder_setErrorCallback(builder, audioErrorCallback, NULL);
@@ -727,6 +754,7 @@ static void audioOpen(void) {
 		/* Oboe：古い端末の AAudio の不具合をよけてくれる（8.0 では OpenSL ES を使う） */
 		atomic_store(&audioCbTid, 0);
 		audioFloatNow = audioFloatOut;
+		oboeOutOptions(atomic_load(&audioPowerSaving), atomic_load(&audioDeviceId), atomic_load(&audioUsageMedia));
 		if (oboeOutOpen(SAMPLE_RATE, audioFloatOut ? 1 : 0)) {
 			audioFloatNow = oboeOutIsFloat() != 0;
 			audioBurst = oboeOutBurst();
@@ -839,6 +867,7 @@ static void audioXrunTune(void) {
 	if (outOpen() && audioBurst > 0) {
 		int32_t x = outXruns();
 		if (x > audioLastXruns) {
+			atomic_fetch_add(&audioXrunTotal, x - audioLastXruns);
 			int32_t size = outBufferSize();
 			if (size < audioBurst * 8) {
 				int32_t got = outSetBufferSize(size + audioBurst);
@@ -850,6 +879,21 @@ static void audioXrunTune(void) {
 	pthread_mutex_unlock(&audioLock);
 }
 
+/* 音の出力が止まったまま戻らないとき（一部の端末の不具合）、開き直す */
+static void audioWatchdogCheck(void) {
+	static int tick = 0;
+	if (++tick < 30) return;
+	tick = 0;
+	if (!atomic_load(&audioWatchdog) || !atomic_load(&audioReady) || atomic_load(&paused) || !atomic_load(&audioOn)) return;
+	int64_t last = atomic_load(&audioCbLastNs);
+	if (last && nowNs() - last > 500000000LL) {
+		LOGI("音の出力が 0.5 秒止まっていたので、開き直します");
+		atomic_store(&audioCbLastNs, nowNs());
+		pthread_t t;
+		if (pthread_create(&t, NULL, audioRestart, NULL) == 0) pthread_detach(t);
+	}
+}
+
 static int audioLatencyMs(void) {
 	int frames = (int) ringAvail();
 	pthread_mutex_lock(&audioLock);
@@ -858,6 +902,7 @@ static int audioLatencyMs(void) {
 	return frames * 1000 / SAMPLE_RATE;
 }
 #else
+static void audioWatchdogCheck(void) {}
 static void audioXrunTune(void) {}
 static void audioOpen(void) {}
 static void audioClose(void) {}
@@ -2468,8 +2513,18 @@ static void* emuMain(void* arg) {
 			if (rewindEntries > 1 && REWIND_RESTORE(&rewindCtx, core)) {
 				--rewindEntries;
 				core->setKeys(core, 0);
+				/* 巻き戻しの音：このフレームの音を逆向きに鳴らす（設定） */
+				bool rwSound = atomic_load(&rewindSound) && atomic_load(&audioOn);
+				if (rwSound) {
+					tsReset();
+					tsCapturing = true;
+				}
 				core->runFrame(core);
 				drainAudio(false);
+				if (rwSound) {
+					tsCapturing = false;
+					tsFlushReversed();
+				}
 			}
 		} else if (ff > 1) {
 			/* 倍速：ff フレーム進めて最後の 1 枚だけ描く */
@@ -2490,13 +2545,23 @@ static void* emuMain(void* arg) {
 				}
 			}
 			if (tsCapturing) {
-				tsFlush(n);
+				tsFlush((double) n);
 				tsCapturing = false;
 			}
 		} else {
-			if (tsInLen) tsReset(); /* 早送りが終わった */
+			int slowNow = atomic_load(&slowPercent);
+			bool slowSound = slowNow < 100 && atomic_load(&slowSoundOn) && atomic_load(&audioOn);
+			if (tsInLen && !slowSound) tsReset(); /* 早送り・スローが終わった */
 			aheadBegin(); /* 2 本目のランアヘッドを別のコアで同時に動かす */
-			runFrameWithRunAhead(atomic_load(&audioOn) && atomic_load(&slowPercent) >= 100); /* スロー中は音を止める */
+			if (slowSound) {
+				/* スロー中も、音の高さを変えずにゆっくり鳴らす（WSOLA で伸ばす） */
+				tsCapturing = true;
+				runFrameWithRunAhead(false);
+				tsCapturing = false;
+				tsFlush((double) slowNow / 100.0);
+			} else {
+				runFrameWithRunAhead(atomic_load(&audioOn) && slowNow >= 100); /* スロー中（音の設定がオフ）は音を止める */
+			}
 			raFrame(); /* 実績の判定（本当に進めたフレームだけ） */
 			guardFrameDone(); /* 止まっていないか見る */
 			if (!rbActive) probeStepFrame();
@@ -2504,6 +2569,7 @@ static void* emuMain(void* arg) {
 			drcUpdate();
 			audioAutoTuneUpdate();
 			fxLoadCheck();
+			audioWatchdogCheck();
 		}
 		printerUpdate();
 #if defined(__ANDROID__) && defined(BUILD_GLES3)
@@ -3203,6 +3269,7 @@ static void stopThread(void) {
 }
 
 static void unloadCore(void) {
+	audioWorkerStop();
 #ifndef MGBA_DEV
 	if (linkActive) {
 		/* 1P が相手を待っていても抜けられるようにする */
@@ -3480,6 +3547,17 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	atomic_store(&keysTapped, 0);
 	atomic_store(&preemptive, false);
 	atomic_store(&netRedundant, true);
+	atomic_store(&slowSoundOn, true);
+	atomic_store(&rewindSound, false);
+	atomic_store(&dcCutOn, true);
+	atomic_store(&audioStartBoost, true);
+	atomic_store(&drcAlways, true);
+	atomic_store(&audioWatchdog, true);
+	atomic_store(&audioWorkerWanted, false);
+	atomic_store(&audioDeviceId, 0);
+	atomic_store(&audioUsageMedia, false);
+	atomic_store(&audioPowerSaving, false);
+	atomic_store(&saveBoostOn, true);
 	vkWantPresentWait = false;
 	presentTimeWanted = false;
 	atomic_store(&lcdOverdrive, 0);
@@ -3642,6 +3720,28 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			bootBios = atoi(v) != 0;
 		} else if (!strcmp(k, "renderer")) {
 			vkWanted = strcmp(v, "gl") != 0; /* 既定は Vulkan（使えなければ自動で OpenGL） */
+		} else if (!strcmp(k, "slowSound")) {
+			atomic_store(&slowSoundOn, atoi(v) != 0);
+		} else if (!strcmp(k, "rewindSound")) {
+			atomic_store(&rewindSound, atoi(v) != 0);
+		} else if (!strcmp(k, "dcCut")) {
+			atomic_store(&dcCutOn, atoi(v) != 0);
+		} else if (!strcmp(k, "audioStartBoost")) {
+			atomic_store(&audioStartBoost, atoi(v) != 0);
+		} else if (!strcmp(k, "drcAlways")) {
+			atomic_store(&drcAlways, atoi(v) != 0);
+		} else if (!strcmp(k, "audioWatchdog")) {
+			atomic_store(&audioWatchdog, atoi(v) != 0);
+		} else if (!strcmp(k, "audioWorker")) {
+			atomic_store(&audioWorkerWanted, atoi(v) != 0);
+		} else if (!strcmp(k, "audioDeviceId")) {
+			atomic_store(&audioDeviceId, atoi(v));
+		} else if (!strcmp(k, "audioUsageMedia")) {
+			atomic_store(&audioUsageMedia, atoi(v) != 0);
+		} else if (!strcmp(k, "audioPowerSaving")) {
+			atomic_store(&audioPowerSaving, atoi(v) != 0);
+		} else if (!strcmp(k, "saveBoost")) {
+			atomic_store(&saveBoostOn, atoi(v) != 0);
 		} else if (!strcmp(k, "netRedundant")) {
 			atomic_store(&netRedundant, atoi(v) != 0);
 		} else if (!strcmp(k, "vkPresentWait")) {
@@ -3763,6 +3863,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	applyRtc();
 	c3AfterLoad();
 	audioSetup();
+	audioWorkerStart(); /* 設定：音の加工を別のスレッドで */
 	CORE_VIDEO_SIZE(core, &vidW, &vidH);
 	{
 		char title[17] = { 0 };
@@ -3909,9 +4010,9 @@ JNIEXPORT void JNICALL JNI_FN(setSlowMotion)(JNIEnv* env, jclass clazz, jint per
 JNIEXPORT void JNICALL JNI_FN(setRewinding)(JNIEnv* env, jclass clazz, jboolean on) {
 	(void) env;
 	(void) clazz;
-	atomic_store(&rewinding, on && !rbActive && !raHardcoreBlocks() ? true : false);
-	if (!on) {
-		ringClear();
+	bool was = atomic_exchange(&rewinding, on && !rbActive && !raHardcoreBlocks() ? true : false);
+	if (!on || (!was && atomic_load(&rewindSound))) {
+		ringClear(); /* 逆再生の音に切り替える・戻すときは、なめらかに入れ替える */
 	}
 }
 
@@ -3975,15 +4076,32 @@ JNIEXPORT jboolean JNICALL JNI_FN(saveState)(JNIEnv* env, jclass clazz, jstring 
 	(void) clazz;
 	char* path = dupString(env, jPath);
 	bool ok = false;
+	/* 重い仕事の前に、音を少し多めにためてもらう（最大 100ms 待つ。止まっているときは待たない） */
+	if (atomic_load(&saveBoostOn) && core && !atomic_load(&paused) && atomic_load(&audioOn) && !atomic_load(&fastForward)) {
+		unsigned want = (unsigned) audioSyncFrames + 1200;
+		audioTempBoost(2400, 120);
+		int64_t until = nowNs() + 100000000LL;
+		while (ringAvail() < want && nowNs() < until) usleep(2000);
+	}
+	/* メモリーに書いてからファイルへ（ファイルに書くあいだはゲームを止めない） */
+	struct VFile* mem = VFileMemChunk(NULL, 0);
 	pthread_mutex_lock(&coreLock);
-	if (core && path) {
+	if (core && path && mem) {
+		ok = mCoreSaveStateNamed(core, mem, SAVESTATE_RTC | SAVESTATE_METADATA);
+	}
+	pthread_mutex_unlock(&coreLock);
+	if (ok) {
+		ok = false;
 		struct VFile* vf = VFileOpen(path, O_CREAT | O_TRUNC | O_RDWR);
 		if (vf) {
-			ok = mCoreSaveStateNamed(core, vf, SAVESTATE_RTC | SAVESTATE_METADATA);
+			ssize_t size = mem->size(mem);
+			void* data = mem->map(mem, (size_t) size, MAP_READ);
+			ok = data && vf->write(vf, data, (size_t) size) == size;
+			if (data) mem->unmap(mem, data, (size_t) size);
 			vf->close(vf);
 		}
 	}
-	pthread_mutex_unlock(&coreLock);
+	if (mem) mem->close(mem);
 	free(path);
 	return ok;
 }
@@ -5243,4 +5361,32 @@ JNIEXPORT void JNICALL JNI_FN(setExternalDisplayAv)(JNIEnv* env, jclass clazz, j
 	(void) env;
 	(void) clazz;
 	atomic_store(&extDisplayAv, on ? true : false);
+}
+
+/* 音の出力を開き直す（Bluetooth がつながり直したときなど。別のスレッドで） */
+JNIEXPORT void JNICALL JNI_FN(audioReopen)(JNIEnv* env, jclass clazz) {
+	(void) env;
+	(void) clazz;
+#ifdef __ANDROID__
+	if (!atomic_load(&audioReady)) return;
+	pthread_t t;
+	if (pthread_create(&t, NULL, audioRestart, NULL) == 0) pthread_detach(t);
+#endif
+}
+
+/* 電池が少ないとき：音の出し方を省電力にする（開き直す） */
+JNIEXPORT void JNICALL JNI_FN(setAudioPowerSaving)(JNIEnv* env, jclass clazz, jboolean on) {
+	bool v = on ? true : false;
+	if (atomic_exchange(&audioPowerSaving, v) == v) return;
+	JNI_FN(audioReopen)(env, clazz);
+}
+
+/* 途切れの原因の回数：{ 計算が間に合わない, 音の出力, 切り替え, そのほか } */
+JNIEXPORT jintArray JNICALL JNI_FN(getUnderrunCauses)(JNIEnv* env, jclass clazz) {
+	(void) clazz;
+	jint v[4];
+	for (int i = 0; i < 4; ++i) v[i] = atomic_load(&underrunCause[i]);
+	jintArray arr = (*env)->NewIntArray(env, 4);
+	(*env)->SetIntArrayRegion(env, arr, 0, 4, v);
+	return arr;
 }

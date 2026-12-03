@@ -211,17 +211,20 @@ object Diagnose {
  */
 object CompatTable {
     private const val UPDATE_URL = "https://raw.githubusercontent.com/yyoossk/mgba-android/main/app/src/main/assets/compat.json"
-    private var cache: List<Pair<String, Map<String, String>>>? = null // (キー, 設定)。キーは "gba:XXXX" / "gb:NAME"
+    private var cache: List<Pair<String, Map<String, String>>>? = null // (キー, 設定)。キーは "gba:XXXX" / "gb:NAME" / "device:メーカー/機種"
 
     private fun updateFile(context: Context) = File(context.filesDir, "compat_update.json")
 
     private fun parse(text: String): Pair<Int, List<Pair<String, Map<String, String>>>> {
         val root = org.json.JSONObject(text)
         val out = ArrayList<Pair<String, Map<String, String>>>()
-        val games = root.optJSONArray("games") ?: return root.optInt("version") to out
+        val games = org.json.JSONArray()
+        root.optJSONArray("games")?.let { for (i in 0 until it.length()) games.put(it.get(i)) }
+        root.optJSONArray("devices")?.let { for (i in 0 until it.length()) games.put(it.get(i)) } // 端末ごと（途切れやすい端末の安全な設定など）
         for (i in 0 until games.length()) {
             val g = games.optJSONObject(i) ?: continue
-            val key = g.optString("gba").takeIf { it.isNotEmpty() }?.let { "gba:" + it.uppercase() }
+            val key = g.optString("device").takeIf { it.isNotEmpty() }?.let { "device:" + it.uppercase() }
+                ?: g.optString("gba").takeIf { it.isNotEmpty() }?.let { "gba:" + it.uppercase() }
                 ?: g.optString("gbaTitle").takeIf { it.isNotEmpty() }?.let { "gbatitle:" + it.uppercase() }
                 ?: g.optString("gb").takeIf { it.isNotEmpty() }?.let { "gb:" + it.uppercase() } ?: continue
             val set = g.optJSONObject("set") ?: continue
@@ -267,8 +270,12 @@ object CompatTable {
             keys += "gb:" + String(head, 0x134, 16, Charsets.US_ASCII).trimEnd { it <= ' ' || it == '\u0000' }.uppercase()
         }
         val t = table(context)
-        for (k in keys) t.firstOrNull { it.first == k }?.let { return it.second }
-        return emptyMap()
+        // 端末ごとの設定（「メーカー/機種」の前の方が合えば当てる）を下に敷き、ゲームの設定を上に重ねる
+        val dev = (android.os.Build.MANUFACTURER + "/" + android.os.Build.MODEL).uppercase()
+        val out = HashMap<String, String>()
+        t.filter { it.first.startsWith("device:") && dev.startsWith(it.first.removePrefix("device:")) }.forEach { out.putAll(it.second) }
+        for (k in keys) t.firstOrNull { it.first == k }?.let { out.putAll(it.second); return out }
+        return out
     }
 
     /** 週に 1 回、新しい表を取ってくる（裏のスレッドで。失敗しても何もしない） */

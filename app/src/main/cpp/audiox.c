@@ -9,6 +9,87 @@
 #ifndef AUDIOX_C_INCLUDED
 #define AUDIOX_C_INCLUDED
 
+/* ---------- 音の加工を別のスレッドで（第26弾） ----------
+ *   設定「音の加工を別のスレッドで」がオンなら、加工（補間・イコライザー・リバーブ・音量）と出力への書き込みを
+ *   専用のスレッドで行い、エミュレーションのスレッドを軽くする。オフなら、その場で加工して書く。 */
+#define AW_FRAMES 16384
+static atomic_bool audioWorkerWanted = false;
+static int16_t awBuf[AW_FRAMES * 2];
+static atomic_uint awWrite = 0, awRead = 0;
+static pthread_t awThread;
+static atomic_bool awRunning = false;
+static pthread_mutex_t awLock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t awCond = PTHREAD_COND_INITIALIZER;
+
+static void* awMain(void* arg) {
+	(void) arg;
+	int16_t chunk[1024 * 2];
+	while (atomic_load(&awRunning)) {
+		unsigned r = atomic_load(&awRead), w = atomic_load(&awWrite);
+		if (r == w) {
+			pthread_mutex_lock(&awLock);
+			while (atomic_load(&awRunning) && atomic_load(&awRead) == atomic_load(&awWrite)) {
+				pthread_cond_wait(&awCond, &awLock);
+			}
+			pthread_mutex_unlock(&awLock);
+			continue;
+		}
+		unsigned n = w - r;
+		if (n > 1024) n = 1024;
+		for (unsigned i = 0; i < n; ++i) {
+			unsigned idx = (r + i) % AW_FRAMES;
+			chunk[i * 2] = awBuf[idx * 2];
+			chunk[i * 2 + 1] = awBuf[idx * 2 + 1];
+		}
+		atomic_store(&awRead, r + n);
+		audioPostProcess(chunk, n);
+		ringPush(chunk, n);
+	}
+	return NULL;
+}
+
+static void audioWorkerStart(void) {
+	if (atomic_load(&awRunning) || !atomic_load(&audioWorkerWanted)) return;
+	atomic_store(&awRead, 0);
+	atomic_store(&awWrite, 0);
+	atomic_store(&awRunning, true);
+	if (pthread_create(&awThread, NULL, awMain, NULL) != 0) {
+		atomic_store(&awRunning, false);
+		return;
+	}
+	LOGI("音の加工を別のスレッドで行います");
+}
+
+static void audioWorkerStop(void) {
+	if (!atomic_load(&awRunning)) return;
+	pthread_mutex_lock(&awLock);
+	atomic_store(&awRunning, false);
+	pthread_cond_broadcast(&awCond);
+	pthread_mutex_unlock(&awLock);
+	pthread_join(awThread, NULL);
+}
+
+/* 加工して出力へ（別のスレッドがあればそちらに渡す） */
+static void audioOut(int16_t* s, unsigned frames) {
+	if (atomic_load(&awRunning)) {
+		unsigned w = atomic_load(&awWrite), r = atomic_load(&awRead);
+		unsigned space = AW_FRAMES - (w - r);
+		if (frames > space) frames = space;
+		for (unsigned i = 0; i < frames; ++i) {
+			unsigned idx = (w + i) % AW_FRAMES;
+			awBuf[idx * 2] = s[i * 2];
+			awBuf[idx * 2 + 1] = s[i * 2 + 1];
+		}
+		atomic_store(&awWrite, w + frames);
+		pthread_mutex_lock(&awLock);
+		pthread_cond_signal(&awCond);
+		pthread_mutex_unlock(&awLock);
+		return;
+	}
+	audioPostProcess(s, frames);
+	ringPush(s, frames);
+}
+
 /* ---------- 早送りの音（WSOLA） ---------- */
 #define TS_W 1024          /* 1 回に重ねる長さ（約 21ms） */
 #define TS_HO (TS_W / 2)   /* 出す側の進み */
@@ -54,14 +135,14 @@ static float tsMatch(int c, int natural) {
 	return sum;
 }
 
-/* 集めた音を speed 倍に縮めて、出力に送る */
-static void tsFlush(int speed) {
+/* 集めた音を speed 倍に縮めて（1 より小さければ伸ばして）、出力に送る */
+static void tsFlush(double speed) {
 	if (!tsWinReady) {
 		for (int i = 0; i < TS_W; ++i) tsWin[i] = 0.5f - 0.5f * cosf(2.f * 3.14159265f * (float) i / (float) TS_W);
 		tsWinReady = true;
 	}
 	int16_t out[TS_HO * 2];
-	double ha = (double) TS_HO * (speed < 1 ? 1 : speed);
+	double ha = (double) TS_HO * (speed < 0.2 ? 0.2 : speed);
 	for (;;) {
 		int p = (int) tsPos;
 		if (p + TS_W + TS_SEARCH >= tsInLen) break;
@@ -90,8 +171,7 @@ static void tsFlush(int speed) {
 		}
 		tsHaveTail = true;
 		tsPrevStart = best;
-		audioPostProcess(out, TS_HO);
-		ringPush(out, TS_HO);
+		audioOut(out, TS_HO);
 		tsPos += ha;
 	}
 	/* 使い終わった分を前に詰める（探す幅の分は残す） */
@@ -105,11 +185,30 @@ static void tsFlush(int speed) {
 	}
 }
 
+/* 巻き戻しの音：集めた 1 フレーム分を逆向きにして出力へ（第26弾） */
+static void tsFlushReversed(void) {
+	int16_t out[512 * 2];
+	int n = 0;
+	for (int i = tsInLen - 1; i >= 0; --i) {
+		for (int ch = 0; ch < 2; ++ch) {
+			float v = tsIn[i * 2 + ch];
+			out[n * 2 + ch] = (int16_t) (v > 32767.f ? 32767.f : v < -32768.f ? -32768.f : v);
+		}
+		if (++n == 512) {
+			audioOut(out, (unsigned) n);
+			n = 0;
+		}
+	}
+	if (n) {
+		audioOut(out, (unsigned) n);
+	}
+	tsReset();
+}
+
 /* drainAudio の出口：ふつうは出力へ、早送り中は集める */
 static void audioSink(int16_t* s, unsigned frames, bool keep) {
 	if (keep) {
-		audioPostProcess(s, frames);
-		ringPush(s, frames);
+		audioOut(s, frames);
 	} else if (tsCapturing) {
 		tsCapture(s, frames);
 	}

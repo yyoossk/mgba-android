@@ -211,9 +211,43 @@
 - RetroArch の圧縮したステート（RZIP）を取り込める
 - BGB の通信のやり方（1.4）で、BGB・Emulicious などパソコンのエミュレーターと GB の通信ケーブルでつなぐ（つなぐ・待ち受け）
 
+**互換性（第26弾）**
+- mGBA 開発版の不具合の直しを安定版に移した（app/src/main/cpp/backport/）：DMA のラッチ（#2105）・回数（#3619）、半透明（#2722）、ウィンドウ（#1945）、OBJ ウィンドウ（#2809）、スプライトの処理時間（#3081・#2824）、VCOUNT（#1873）、GB のウィンドウ（#2640）、ARM 命令（#3586・#3544）。ステートの形は 0.10 のまま
+- GB の WRAM・HRAM、GBA の EWRAM・IWRAM の初期値を選べる（0・FF・ランダム・実機風）
+- BIOS の起動画面を見えないところで先に済ませる設定（最初はオフ＝起動画面を出す）
+- ゲームの時計のタイムゾーンを固定（旅行・夏時間で動かない）
+- RAR（RAR4 まで）の中の ROM を取り込める
+- パッチの元の ROM がライブラリにあれば教える
+- ゲームコードが壊れた改造 ROM でも、名前から元のゲームを推定して互換性の表を当てる
+- セーブの種類がゲームの途中で変わったら、その場でバックアップ
+- 新しい版の mGBA のステートも、版の印を合わせて読める（取り消しできる）
+- チートの形式（GameShark・Action Replay）を自動で見分け、マスターコードは外す
+- バーコードボーイ（カメラで JAN を読む・数字を入れる）
+
+**遅延（第26弾）**
+- 先読みの軽い方式（Preemptive frames）：ボタンが変わったときだけ巻き戻して計算し直す
+- 液晶のオーバードライブ（にじみを減らす画面効果）
+- Android 15 でリフレッシュレートを下げさせない、出す時刻を画面に伝える（EGL・Vulkan）、Vulkan の present_wait
+- 通信プレイの UDP で同じものを 2 回送る
+- 裏の定期処理を必要なときだけ 16ms ごとに、振動の形を作り置き
+- ゲームがボタンを読む行を覚えて、半フレーム入力の区切りを合わせる
+- 十字キーのスライドの先読み（Android 14 の MotionPredictor）
+- 外部ディスプレイの表示の遅れに、スマホから出る音を合わせる
+
+**音のブツブツ（第26弾）**
+- 出力先を固定、USB DAC でビットパーフェクト（Android 14）、電池が少ないときは省電力の出し方
+- 途切れの原因を数えて統計とログに出す（計算・出力・切り替え・そのほか）
+- 直流カット、音の加工を別のスレッドで（設定）
+- スロー中も高さを変えずにゆっくり鳴らす、巻き戻し中に逆再生の音（設定）
+- ステートセーブの前に音を多めにためる（ファイルに書くあいだはゲームを止めない）、起動直後は多めにためる
+- いつも音の速さを ±0.3% で合わせる、たまりすぎたら 2% 速く鳴らして減らす
+- 音の出力が止まったら自動で開き直す、出力先が変わったらすぐ開き直す
+- ほかのアプリの音のあいだも小さく鳴らす設定、端末の音量 0 のときは音を作らない
+- 互換性の表に端末ごとの設定を書けるようにした
+
 ### 使わせてもらっているもの
 
-- [Cult-of-GBA BIOS](https://github.com/Cult-of-GBA/BIOS)（MIT）・[SameBoy](https://github.com/LIJI32/SameBoy) の起動 ROM（MIT）・[Oboe](https://github.com/google/oboe)（Apache 2.0）
+- [junrar](https://github.com/junrar/junrar)（RAR の取り出し）・[Cult-of-GBA BIOS](https://github.com/Cult-of-GBA/BIOS)（MIT）・[SameBoy](https://github.com/LIJI32/SameBoy) の起動 ROM（MIT）・[Oboe](https://github.com/google/oboe)（Apache 2.0）
 - 画面のボタンの画像（`res/drawable-nodpi/ra_*.png`）と配置：[libretro/common-overlays](https://github.com/libretro/common-overlays) の neo-retropad（CC-BY 4.0、作者 libretro）
 
 ## 仕組み

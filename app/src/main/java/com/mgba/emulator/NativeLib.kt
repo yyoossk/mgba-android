@@ -170,6 +170,12 @@ object NativeLib {
     @JvmStatic external fun getInputReadLine(): Int
     /** 外部ディスプレイの表示の遅れに、音を合わせる */
     @JvmStatic external fun setExternalDisplayAv(on: Boolean)
+    /** 音の出力を開き直す */
+    @JvmStatic external fun audioReopen()
+    /** 電池が少ないとき：音の出し方を省電力に */
+    @JvmStatic external fun setAudioPowerSaving(on: Boolean)
+    /** 途切れの原因の回数：{ 計算, 出力, 切り替え, そのほか } */
+    @JvmStatic external fun getUnderrunCauses(): IntArray
     @JvmStatic external fun getLog(): String
     @JvmStatic external fun extractRom(archivePath: String, outPath: String): Boolean
     @JvmStatic external fun getGbPaletteNames(): Array<String>

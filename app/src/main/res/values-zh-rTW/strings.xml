@@ -126,9 +126,7 @@
     <string name="log_share">分享</string>
 
     <string name="palette_default">依照共用設定（灰色）</string>
-    <string name="stats_format">%1$.1f fps　運算 %2$.1f ms
-聲音延遲 %3$d ms　跳過 %4$d
-聲音中斷 %5$d 次　預先執行 %6$d</string>
+    <string name="stats_format">%1$.1f fps　運算 %2$.1f ms\n聲音延遲 %3$d ms　跳過 %4$d\n聲音中斷 %5$d 次　預先執行 %6$d</string>
 
     <string name="mem_value_hint">要搜尋的值（十進位）</string>
     <string name="mem_help">輸入遊戲中的數字（如金錢）並按「重新搜尋」→ 在遊戲中改變數字 → 用新數字按「等於」…重複幾次即可縮小位置範圍。</string>
@@ -909,12 +907,7 @@
     <string name="pg_btAudioTip_title">顯示藍牙音訊提示</string>
     <string name="pg_btAudioTip_summary">每個藍牙裝置只顯示一次減少聲音延遲的方法</string>
     <string name="bt_audio_tip_title">藍牙聲音延遲</string>
-    <string name="bt_audio_tip">藍牙聲音通常會延遲 0.1–0.3 秒到達。本應用程式會延遲畫面來配合，但要減少延遲本身：
-
-• 開啟耳機的「遊戲模式」「低延遲模式」（在廠商應用程式中）
-• 若雙方都支援，使用 LE Audio（LC3）或 aptX Adaptive、aptX Low Latency
-• 在開發人員選項的「藍牙音訊轉碼器」中避免 LDAC「音質優先」（會增加延遲）
-• 有線或 USB 耳機幾乎沒有延遲</string>
+    <string name="bt_audio_tip">藍牙聲音通常會延遲 0.1–0.3 秒到達。本應用程式會延遲畫面來配合，但要減少延遲本身：\n\n• 開啟耳機的「遊戲模式」「低延遲模式」（在廠商應用程式中）\n• 若雙方都支援，使用 LE Audio（LC3）或 aptX Adaptive、aptX Low Latency\n• 在開發人員選項的「藍牙音訊轉碼器」中避免 LDAC「音質優先」（會增加延遲）\n• 有線或 USB 耳機幾乎沒有延遲</string>
     <string name="pg_vkPresent_title">Vulkan 呈現方式</string>
     <string name="pg_keepTaps_title">不漏掉短按</string>
     <string name="pg_keepTaps_summary">在兩幀之間按下又放開的按鍵，也會算作按下一幀</string>
@@ -986,4 +979,31 @@
     <string name="pg_touchPredict_summary">Android 14 以上：預測下一幀手指位置，提前改變十字鍵方向（不會透過預測按下按鈕）</string>
     <string name="pg_extDisplayAv_title">聲音配合外接顯示器延遲</string>
     <string name="pg_extDisplayAv_summary">畫面輸出到電視/顯示器而聲音來自手機時，按測得的顯示延遲延後聲音（最多 200ms）</string>
+    <string name="stats_underrun_causes">\n斷音：計算 %1$d・輸出 %2$d・切換 %3$d・其他 %4$d</string>
+    <string name="usb_bit_perfect_on">USB DAC：不經 Android 處理直接輸出（bit-perfect）</string>
+    <string name="pg_cat_dropout2">防斷音（更多）</string>
+    <string name="pg_slowSound_title">慢動作時也播放聲音</string>
+    <string name="pg_slowSound_summary">不改變音高地慢速播放</string>
+    <string name="pg_rewindSound_title">倒帶時播放倒放聲音</string>
+    <string name="pg_dcCut_title">去除直流偏移</string>
+    <string name="pg_dcCut_summary">去除 GB 聲音中的直流偏移，減少開始和停止時的「噗」聲</string>
+    <string name="pg_audioStartBoost_title">啟動後先多緩衝</string>
+    <string name="pg_audioStartBoost_summary">啟動後 5 秒內多緩衝 30ms（防止載入時斷音）</string>
+    <string name="pg_drcAlways_title">始終微調聲音速度</string>
+    <string name="pg_drcAlways_summary">以最多 ±0.3%（聽不出來）調整聲音速度，吸收螢幕與 59.73Hz 的差異</string>
+    <string name="pg_audioWatchdog_title">聲音輸出停止時重新開啟</string>
+    <string name="pg_audioWorker_title">在獨立執行緒處理聲音</string>
+    <string name="pg_audioWorker_summary">將重新取樣、等化器和混響移出模擬執行緒（效果較重時有幫助）</string>
+    <string name="pg_saveBoost_title">即時存檔前多緩衝</string>
+    <string name="pg_audioFixDevice_title">固定目前輸出裝置</string>
+    <string name="pg_audioFixDevice_summary">防止系統切換輸出（如通知時）造成的短暫中斷</string>
+    <string name="pg_usbBitPerfect_title">USB DAC：bit-perfect 輸出</string>
+    <string name="pg_usbBitPerfect_summary">Android 14 以上：不經 Android 混音直接送至 USB DAC（期間其他應用程式的聲音不會播放）</string>
+    <string name="pg_audioPowerSaveLow_title">電量低時聲音也省電</string>
+    <string name="pg_audioReopenOnRoute_title">輸出改變時立即重新開啟</string>
+    <string name="pg_audioReopenOnRoute_summary">例如藍牙耳機重新連線時（不等待錯誤）</string>
+    <string name="pg_focusDuck_title">其他應用程式播放聲音時仍小聲播放</string>
+    <string name="pg_focusDuck_summary">以 1/4 音量播放遊戲聲音，而不是靜音</string>
+    <string name="pg_skipWhenSilent_title">音量為 0 時不產生聲音</string>
+    <string name="pg_skipWhenSilent_summary">媒體音量為 0 時節省 CPU</string>
 </resources>

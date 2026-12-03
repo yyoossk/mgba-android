@@ -1,6 +1,6 @@
 {
-  "version": 2,
-  "about": "mGBA for Android の互換性の表。ゲームの設定で決めたものが優先。gba = ゲームコード（4 文字。3 文字なら地域を問わない）、gb = ヘッダーの名前",
+  "version": 3,
+  "about": "mGBA for Android の互換性の表。ゲームの設定で決めたものが優先。gba = ゲームコード（4 文字。3 文字なら地域を問わない）、gb = ヘッダーの名前。devices = 端末ごと（\"device\": \"メーカー/機種\" の前の方。例 \"SAMSUNG/SM-A\"）",
   "games": [
     {
       "gba": "2GBP",
@@ -62,5 +62,6 @@
       },
       "why": "Pokémon FRLG hacks with a broken game code: Flash 1M"
     }
-  ]
+  ],
+  "devices": []
 }

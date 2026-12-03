@@ -33,10 +33,12 @@ Callback gCallback;
 std::shared_ptr<oboe::AudioStream> gStream;
 std::mutex gLock;
 
+int gPowerSave = 0, gDeviceId = 0, gUsageMedia = 0;
+
 bool tryOpen(int rate, bool useFloat, oboe::SharingMode sharing) {
 	oboe::AudioStreamBuilder b;
 	b.setDirection(oboe::Direction::Output)
-		->setPerformanceMode(oboe::PerformanceMode::LowLatency)
+		->setPerformanceMode(gPowerSave ? oboe::PerformanceMode::PowerSaving : oboe::PerformanceMode::LowLatency)
 		->setSharingMode(sharing)
 		->setFormat(useFloat ? oboe::AudioFormat::Float : oboe::AudioFormat::I16)
 		->setChannelCount(oboe::ChannelCount::Stereo)
@@ -44,16 +46,24 @@ bool tryOpen(int rate, bool useFloat, oboe::SharingMode sharing) {
 		->setSampleRateConversionQuality(oboe::SampleRateConversionQuality::Medium)
 		->setFormatConversionAllowed(true)
 		->setChannelConversionAllowed(true)
-		->setUsage(oboe::Usage::Game)
+		->setUsage(gUsageMedia ? oboe::Usage::Media : oboe::Usage::Game)
 		->setContentType(oboe::ContentType::Music)
 		->setDataCallback(&gCallback)
 		->setErrorCallback(&gCallback);
+	if (gDeviceId > 0) b.setDeviceId(gDeviceId);
 	return b.openStream(gStream) == oboe::Result::OK && gStream;
 }
 
 } // namespace
 
 extern "C" {
+
+/* 開き方の設定（省電力・出力先の固定・メディアの音として出す） */
+void oboeOutOptions(int powerSave, int deviceId, int usageMedia) {
+	gPowerSave = powerSave;
+	gDeviceId = deviceId;
+	gUsageMedia = usageMedia;
+}
 
 /* 開く。1 = 開けた（独占モードを先に試す） */
 int oboeOutOpen(int rate, int useFloat) {

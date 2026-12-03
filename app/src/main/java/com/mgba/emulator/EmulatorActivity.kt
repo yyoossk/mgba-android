@@ -451,7 +451,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             "portrait" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
             else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
         }
-        NativeLib.setAudioEnabled(config.bool("audio", true))
+        applyAudioEnabled()
         NativeLib.setFilterMode(config.int("filter", 1))
         NativeLib.setColorCorrection(config.bool("colorCorrection", false))
         NativeLib.setFrameBlend(config.bool("frameBlend", false))
@@ -555,6 +555,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             if (!menuOpen) NativeLib.setPaused(false)
             startSensors()
             requestAudioFocus()
+            setupBitPerfect()
             if (netMode >= 0) holdWifiLowLatency(true)
         }
         handler.post(ticker)
@@ -569,6 +570,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         stopSensors()
         vibrator?.cancel()
         abandonAudioFocus()
+        clearBitPerfect()
         holdWifiLowLatency(false)
         if (loaded) {
             NativeLib.setPaused(true)
@@ -779,6 +781,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 if (every(300, 150)) checkThermalForecast()
                 if (every(120, 60)) checkCpuHeadroom()
                 if (every(30, 10)) checkSleeping()
+                if (every(60, 40)) checkVolumeZero()
                 if (every(60, 20)) checkSaveTypeChange()
                 if (every(1800, 200)) checkBattery()
                 if (every(10, 5) && cameraPicture != null) feedCameraPicture()
@@ -811,6 +814,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             getString(R.string.stats_lag, NativeLib.getLagFrames()) +
             NativeLib.getAutoRunAhead().let { if (it == -1) getString(R.string.stats_auto_ra_measuring) else if (it >= 0) getString(R.string.stats_auto_ra, it) else "" } +
             NativeLib.getAutoFrameDelay().let { if (it >= 0) getString(R.string.stats_auto_fd, it) else "" } +
+            underrunCauseText() +
             (if (recorder != null) getString(R.string.stats_recording) else "")
     }
 
@@ -1322,7 +1326,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             KeyMap.Action.PAUSE -> if (first) toggleUserPause()
             KeyMap.Action.RESET -> if (first) { NativeLib.reset(); NativeLib.guardSetEnabled(true) }
             KeyMap.Action.SCREENSHOT -> if (first) takeScreenshot()
-            KeyMap.Action.MUTE -> if (first) { muted = !muted; NativeLib.setAudioEnabled(!muted && config.bool("audio", true)) }
+            KeyMap.Action.MUTE -> if (first) { muted = !muted; applyAudioEnabled() }
             KeyMap.Action.REWIND -> setRewind(down)
             KeyMap.Action.QUICK_SAVE -> if (first) quickState(save = true)
             KeyMap.Action.QUICK_LOAD -> if (first) quickState(save = false)
@@ -2000,9 +2004,13 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>?) {
                 NativeLib.setAudioBluetooth(AudioRoute.isBluetooth(this@EmulatorActivity))
                 btAudioTip()
+                reopenAudioSoon()
             }
-            override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>?) = NativeLib.setAudioBluetooth(AudioRoute.isBluetooth(this@EmulatorActivity))
-        }.also { am?.registerAudioDeviceCallback(it, handler) }
+            override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>?) {
+                NativeLib.setAudioBluetooth(AudioRoute.isBluetooth(this@EmulatorActivity))
+                reopenAudioSoon()
+            }
+        }.also { audioRouteStarted = android.os.SystemClock.uptimeMillis(); am?.registerAudioDeviceCallback(it, handler) }
     }
 
     private fun startBtLatency() {
@@ -2126,6 +2134,58 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     // ---- 音の出力の取り合い（電話・ほかのアプリの音） ----
     private var focusRequest: android.media.AudioFocusRequest? = null
     private var focusMuted = false
+    private var focusDucked = false
+    private var volumeMuted = false
+
+    /** 音を出すか（設定・ミュート・ほかのアプリ・端末の音量 0 をまとめて決める） */
+    private fun applyAudioEnabled() {
+        NativeLib.setAudioEnabled(config.bool("audio", true) && !muted && !focusMuted && !volumeMuted)
+    }
+
+    /** 端末の音量が 0 なら、音の計算と出力を休む（CPU の余裕を増やす。設定「音量 0 のときは音を作らない」） */
+    private fun checkVolumeZero() {
+        val am = getSystemService(android.media.AudioManager::class.java) ?: return
+        val zero = config.bool("skipWhenSilent", true) && am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) == 0
+        if (zero == volumeMuted) return
+        volumeMuted = zero
+        applyAudioEnabled()
+    }
+
+    /** 途切れの原因（統計の表示用） */
+    private fun underrunCauseText(): String = runCatching {
+        val c = NativeLib.getUnderrunCauses()
+        if (c.sum() == 0) "" else getString(R.string.stats_underrun_causes, c[0], c[1], c[2], c[3])
+    }.getOrDefault("")
+
+    // ---- USB DAC で、Android の中で手を加えずにそのまま出す（Android 14 以降） ----
+    private var bitPerfectDevice: android.media.AudioDeviceInfo? = null
+
+    private fun setupBitPerfect() {
+        if (Build.VERSION.SDK_INT < 34 || !config.bool("usbBitPerfect", false)) return
+        runCatching {
+            val am = getSystemService(android.media.AudioManager::class.java) ?: return
+            val dev = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).firstOrNull {
+                it.type == android.media.AudioDeviceInfo.TYPE_USB_HEADSET || it.type == android.media.AudioDeviceInfo.TYPE_USB_DEVICE
+            } ?: return
+            val mix = am.getSupportedMixerAttributes(dev).firstOrNull { it.mixerBehavior == android.media.AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT } ?: return
+            val attrs = android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).build()
+            if (am.setPreferredMixerAttributes(attrs, dev, mix)) {
+                bitPerfectDevice = dev
+                NativeLib.audioReopen() // 新しい出し方で開き直す
+                Toast.makeText(this, R.string.usb_bit_perfect_on, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun clearBitPerfect() {
+        val dev = bitPerfectDevice ?: return
+        bitPerfectDevice = null
+        if (Build.VERSION.SDK_INT < 34) return
+        runCatching {
+            val attrs = android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).build()
+            getSystemService(android.media.AudioManager::class.java)?.clearPreferredMixerAttributes(attrs, dev)
+        }
+    }
 
     /** ほかのアプリが音を出したら消し、戻ったら鳴らす（設定「ほかのアプリの音に合わせる」） */
     private fun requestAudioFocus() {
@@ -2139,15 +2199,22 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             .setOnAudioFocusChangeListener({ change ->
                 when (change) {
                     android.media.AudioManager.AUDIOFOCUS_LOSS, android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                        focusMuted = true
-                        NativeLib.setAudioEnabled(false) // 電話・ほかのアプリの音のあいだは消す（ゲームは止めない）
+                        if (config.bool("focusDuck", false)) {
+                            // 設定：消さずに小さく混ぜて鳴らす
+                            focusDucked = true
+                            NativeLib.setAudioFilter(config.int("audioGain", 100) / 4, config.int("lowPass", 0))
+                        } else {
+                            focusMuted = true
+                            applyAudioEnabled() // 電話・ほかのアプリの音のあいだは消す（ゲームは止めない）
+                        }
                     }
                     android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> NativeLib.setAudioFilter(config.int("audioGain", 100) / 3, config.int("lowPass", 0))
                     android.media.AudioManager.AUDIOFOCUS_GAIN -> {
                         NativeLib.setAudioFilter(config.int("audioGain", 100), config.int("lowPass", 0))
+                        focusDucked = false
                         if (focusMuted) {
                             focusMuted = false
-                            NativeLib.setAudioEnabled(!muted && config.bool("audio", true))
+                            applyAudioEnabled()
                         }
                     }
                 }
@@ -2159,9 +2226,13 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val req = focusRequest ?: return
         getSystemService(android.media.AudioManager::class.java)?.abandonAudioFocusRequest(req)
         focusRequest = null
+        if (focusDucked) {
+            focusDucked = false
+            NativeLib.setAudioFilter(config.int("audioGain", 100), config.int("lowPass", 0))
+        }
         if (focusMuted) {
             focusMuted = false
-            NativeLib.setAudioEnabled(!muted && config.bool("audio", true))
+            applyAudioEnabled()
         }
     }
 
@@ -2173,6 +2244,16 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         global.edit().putBoolean(key, true).apply()
         showDialog(PadDialog(this).setTitle(R.string.bt_audio_tip_title).setMessage(R.string.bt_audio_tip)
             .setPositiveButton(android.R.string.ok, null))
+    }
+
+    /** 音の出力先が変わったら（Bluetooth がつながり直した等）、すぐ開き直す（エラーを待たない）。続けて来ても 1 回だけ */
+    private val reopenAudio = Runnable { if (loaded) NativeLib.audioReopen() }
+    private var audioRouteStarted = 0L
+    private fun reopenAudioSoon() {
+        if (!config.bool("audioReopenOnRoute", true)) return
+        if (android.os.SystemClock.uptimeMillis() - audioRouteStarted < 1500) return // 登録した直後に今の機器が通知されるので無視
+        handler.removeCallbacks(reopenAudio)
+        handler.postDelayed(reopenAudio, 300)
     }
 
     private fun stopControllers() {
@@ -2322,6 +2403,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val want = !charging && level in 1..limit
         if (want == batterySaving) return
         batterySaving = want
+        NativeLib.setAudioPowerSaving(want && config.bool("audioPowerSaveLow", true)) // 電池が少ないときは、音も省電力の出し方に
         NativeLib.setPowerSave(want || config.bool("powerSave", false))
         if (want) Toast.makeText(this, getString(R.string.battery_save_on, level), Toast.LENGTH_SHORT).show()
     }

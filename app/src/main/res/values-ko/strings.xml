@@ -126,9 +126,7 @@
     <string name="log_share">공유</string>
 
     <string name="palette_default">공통 설정 따르기(회색)</string>
-    <string name="stats_format">%1$.1f fps　연산 %2$.1f ms
-소리 지연 %3$d ms　스킵 %4$d
-소리 끊김 %5$d회　런어헤드 %6$d</string>
+    <string name="stats_format">%1$.1f fps　연산 %2$.1f ms\n소리 지연 %3$d ms　스킵 %4$d\n소리 끊김 %5$d회　런어헤드 %6$d</string>
 
     <string name="mem_value_hint">찾을 값(10진수)</string>
     <string name="mem_help">게임 속 숫자(돈 등)를 입력하고 \"새로 찾기\" → 게임에서 숫자를 바꿈 → 새 숫자로 \"같음\"…을 반복하면 위치를 좁힐 수 있습니다.</string>
@@ -908,12 +906,7 @@
     <string name="pg_btAudioTip_title">블루투스 오디오 팁 표시</string>
     <string name="pg_btAudioTip_summary">블루투스 기기마다 한 번만 소리 지연을 줄이는 요령을 표시합니다</string>
     <string name="bt_audio_tip_title">블루투스 소리 지연</string>
-    <string name="bt_audio_tip">블루투스 소리는 보통 0.1~0.3초 늦게 도착합니다. 이 앱은 화면을 늦춰 맞추지만, 지연 자체를 줄이려면:
-
-• 이어폰의 \'게임 모드\'·\'저지연 모드\'를 켜기(제조사 앱에서)
-• 양쪽이 지원하면 LE Audio(LC3)나 aptX Adaptive·aptX Low Latency 사용
-• 개발자 옵션의 \'블루투스 오디오 코덱\'에서 LDAC \'음질 우선\'은 피하기(지연이 늘어남)
-• 유선이나 USB 이어폰은 지연이 거의 없습니다</string>
+    <string name="bt_audio_tip">블루투스 소리는 보통 0.1~0.3초 늦게 도착합니다. 이 앱은 화면을 늦춰 맞추지만, 지연 자체를 줄이려면:\n\n• 이어폰의 \'게임 모드\'·\'저지연 모드\'를 켜기(제조사 앱에서)\n• 양쪽이 지원하면 LE Audio(LC3)나 aptX Adaptive·aptX Low Latency 사용\n• 개발자 옵션의 \'블루투스 오디오 코덱\'에서 LDAC \'음질 우선\'은 피하기(지연이 늘어남)\n• 유선이나 USB 이어폰은 지연이 거의 없습니다</string>
     <string name="pg_vkPresent_title">Vulkan 표시 방식</string>
     <string name="pg_keepTaps_title">짧은 입력 놓치지 않기</string>
     <string name="pg_keepTaps_summary">두 프레임 사이에 눌렀다 뗀 버튼도 1프레임 동안 누른 것으로 처리합니다</string>
@@ -985,4 +978,31 @@
     <string name="pg_touchPredict_summary">Android 14 이상: 다음 프레임의 손가락 위치를 예측해 십자키 방향만 먼저 바꿉니다(버튼은 예측으로 누르지 않음)</string>
     <string name="pg_extDisplayAv_title">외부 디스플레이 지연에 소리 맞추기</string>
     <string name="pg_extDisplayAv_summary">화면은 TV·모니터에, 소리는 폰에서 나올 때 측정한 표시 지연만큼 소리를 늦춥니다(최대 200ms)</string>
+    <string name="stats_underrun_causes">\n끊김: 계산 %1$d · 출력 %2$d · 전환 %3$d · 기타 %4$d</string>
+    <string name="usb_bit_perfect_on">USB DAC: Android 처리 없이 그대로 출력합니다</string>
+    <string name="pg_cat_dropout2">끊김 방지(추가)</string>
+    <string name="pg_slowSound_title">슬로모션 중에도 소리 재생</string>
+    <string name="pg_slowSound_summary">음높이를 바꾸지 않고 천천히 재생합니다</string>
+    <string name="pg_rewindSound_title">되감기 중 역재생 소리</string>
+    <string name="pg_dcCut_title">직류 성분 제거</string>
+    <string name="pg_dcCut_summary">GB 소리에 섞인 직류 성분을 없애 시작·정지 때의 \'툭\' 소리를 줄입니다</string>
+    <string name="pg_audioStartBoost_title">시작 직후 버퍼 늘리기</string>
+    <string name="pg_audioStartBoost_summary">시작 후 5초 동안 30ms 더 버퍼링합니다(로딩 중 끊김 방지)</string>
+    <string name="pg_drcAlways_title">항상 소리 속도를 조금 맞추기</string>
+    <string name="pg_drcAlways_summary">소리 속도를 최대 ±0.3%(들리지 않음) 바꿔 화면과 59.73Hz의 차이를 흡수합니다</string>
+    <string name="pg_audioWatchdog_title">소리 출력이 멈추면 다시 열기</string>
+    <string name="pg_audioWorker_title">별도 스레드에서 소리 처리</string>
+    <string name="pg_audioWorker_summary">보간·이퀄라이저·리버브를 에뮬레이션 스레드에서 분리합니다(효과가 무거울 때)</string>
+    <string name="pg_saveBoost_title">스테이트 저장 전 버퍼 늘리기</string>
+    <string name="pg_audioFixDevice_title">현재 출력 장치 고정</string>
+    <string name="pg_audioFixDevice_summary">알림 등으로 출력이 바뀔 때의 순간 끊김을 막습니다</string>
+    <string name="pg_usbBitPerfect_title">USB DAC: 비트퍼펙트 출력</string>
+    <string name="pg_usbBitPerfect_summary">Android 14 이상: Android에서 섞지 않고 USB DAC로 그대로 보냅니다(그동안 다른 앱 소리는 나지 않음)</string>
+    <string name="pg_audioPowerSaveLow_title">배터리가 적을 때 소리도 절전</string>
+    <string name="pg_audioReopenOnRoute_title">출력이 바뀌면 바로 다시 열기</string>
+    <string name="pg_audioReopenOnRoute_summary">예: 블루투스 이어폰이 다시 연결될 때(오류를 기다리지 않음)</string>
+    <string name="pg_focusDuck_title">다른 앱 소리 중에도 작게 재생</string>
+    <string name="pg_focusDuck_summary">음소거 대신 게임 소리를 1/4 음량으로 재생합니다</string>
+    <string name="pg_skipWhenSilent_title">볼륨 0일 때 소리 만들지 않기</string>
+    <string name="pg_skipWhenSilent_summary">미디어 볼륨이 0이면 CPU를 아낍니다</string>
 </resources>

@@ -77,6 +77,22 @@
             <SwitchPreferenceCompat app:key="fxAutoLight" app:title="@string/pg_fxAutoLight_title" app:summary="@string/pg_fxAutoLight_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="btAudioTip" app:title="@string/pg_btAudioTip_title" app:summary="@string/pg_btAudioTip_summary" app:defaultValue="true" />
         </PreferenceCategory>
+        <PreferenceCategory app:title="@string/pg_cat_dropout2">
+            <SwitchPreferenceCompat app:key="slowSound" app:title="@string/pg_slowSound_title" app:summary="@string/pg_slowSound_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="rewindSound" app:title="@string/pg_rewindSound_title" app:defaultValue="false" />
+            <SwitchPreferenceCompat app:key="dcCut" app:title="@string/pg_dcCut_title" app:summary="@string/pg_dcCut_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="audioStartBoost" app:title="@string/pg_audioStartBoost_title" app:summary="@string/pg_audioStartBoost_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="drcAlways" app:title="@string/pg_drcAlways_title" app:summary="@string/pg_drcAlways_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="saveBoost" app:title="@string/pg_saveBoost_title" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="audioWatchdog" app:title="@string/pg_audioWatchdog_title" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="audioReopenOnRoute" app:title="@string/pg_audioReopenOnRoute_title" app:summary="@string/pg_audioReopenOnRoute_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="skipWhenSilent" app:title="@string/pg_skipWhenSilent_title" app:summary="@string/pg_skipWhenSilent_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="focusDuck" app:title="@string/pg_focusDuck_title" app:summary="@string/pg_focusDuck_summary" app:defaultValue="false" />
+            <SwitchPreferenceCompat app:key="audioFixDevice" app:title="@string/pg_audioFixDevice_title" app:summary="@string/pg_audioFixDevice_summary" app:defaultValue="false" />
+            <SwitchPreferenceCompat app:key="audioPowerSaveLow" app:title="@string/pg_audioPowerSaveLow_title" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="audioWorker" app:title="@string/pg_audioWorker_title" app:summary="@string/pg_audioWorker_summary" app:defaultValue="false" />
+            <SwitchPreferenceCompat app:key="usbBitPerfect" app:title="@string/pg_usbBitPerfect_title" app:summary="@string/pg_usbBitPerfect_summary" app:defaultValue="false" />
+        </PreferenceCategory>
         <PreferenceCategory app:title="@string/pg_cat_94228">
             <SwitchPreferenceCompat app:key="audioAuto" app:title="@string/pg_audioAuto_title" app:summary="@string/pg_audioAuto_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="lowLatency" app:title="@string/pg_lowLatency_title" app:summary="@string/pg_lowLatency_summary" app:defaultValue="false" />

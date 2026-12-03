@@ -111,7 +111,26 @@ JNIEXPORT jint JNICALL JNI_FN(readAudioCapture)(JNIEnv* env, jclass clazz, jshor
 }
 
 static void audioPostProcessFx(int16_t* s, unsigned frames);
+/* 直流を切る（GB の音は直流が乗っていて、鳴り始め・止まりに「プツ」と鳴る。約 10Hz より下を切る） */
+static float dcPrevInL = 0, dcPrevInR = 0, dcOutL = 0, dcOutR = 0;
+static void audioDcCut(int16_t* s, unsigned frames) {
+	if (!atomic_load(&dcCutOn)) return;
+	const float r = 0.9987f; /* 48kHz で約 10Hz */
+	for (unsigned i = 0; i < frames; ++i) {
+		float l = s[i * 2], rr = s[i * 2 + 1];
+		dcOutL = l - dcPrevInL + r * dcOutL;
+		dcOutR = rr - dcPrevInR + r * dcOutR;
+		dcPrevInL = l;
+		dcPrevInR = rr;
+		float ol = dcOutL > 32767.f ? 32767.f : dcOutL < -32768.f ? -32768.f : dcOutL;
+		float or_ = dcOutR > 32767.f ? 32767.f : dcOutR < -32768.f ? -32768.f : dcOutR;
+		s[i * 2] = (int16_t) ol;
+		s[i * 2 + 1] = (int16_t) or_;
+	}
+}
+
 static void audioPostProcess(int16_t* s, unsigned frames) {
+	audioDcCut(s, frames);
 	afxProcess(s, frames); /* ステレオ・低音・広がり・音量そろえ */
 	afxSeam(s, frames);    /* ロールバックで巻き戻した直後のつなぎ目 */
 	audioPostProcessFx(s, frames);
@@ -166,6 +185,7 @@ JNIEXPORT void JNICALL JNI_FN(setAudioFilter)(JNIEnv* env, jclass clazz, jint ga
  *   自動最小化：音が途切れたら少し増やし、しばらく途切れなければ少し減らす。
  * ====================================================================== */
 static bool drcEnabled = false;
+static bool drcGentle = false;
 static bool audioAutoTune = false;
 static int audioAutoMin = 1200; /* 自動で減らすときの下限（約 25ms） */
 static unsigned lastUnderruns = 0;
@@ -181,7 +201,7 @@ static void drcUpdate(void) {
 	double err = (target - fill) / target; /* たまりが少ない → 正（多めに作る） */
 	if (err > 1) err = 1;
 	if (err < -1) err = -1;
-	double want = 1.0 + err * 0.01; /* 最大 ±1%（60Hz より少し速い画面でも追いつけるように） */
+	double want = 1.0 + err * (drcGentle ? 0.003 : 0.01); /* 最大 ±1%（60Hz より少し速い画面でも追いつけるように）。いつも使うときは ±0.3% */
 	drcRatio = drcRatio * 0.9 + want * 0.1;
 #ifndef MGBA_DEV
 	blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), afxSourceRate() * drcRatio);
@@ -225,16 +245,54 @@ static int audioAutoFloorNow(void) {
 	return audioAutoFloor;
 }
 
+/* 途切れの原因を数える（第26弾）：0 = 計算が間に合わない、1 = 音の出力（端末）、2 = 切り替え（早送り・スローなど）、3 = そのほか（GC・温度・ほかのアプリ） */
+static atomic_int underrunCause[4];
+static unsigned ucLastClear = 0;
+static int32_t ucLastXruns = 0;
+
+static void underrunClassify(void) {
+	int cause = 3;
+	unsigned cc = atomic_load(&clearCount);
+	if (atomic_load(&statEmuUs) > 15000) cause = 0;
+	else if (atomic_load(&audioXrunTotal) != ucLastXruns) cause = 1;
+	else if (cc != ucLastClear) cause = 2;
+	ucLastXruns = atomic_load(&audioXrunTotal);
+	ucLastClear = cc;
+	atomic_fetch_add(&underrunCause[cause], 1);
+	static const char* names[4] = { "計算が間に合わない", "音の出力（端末）", "切り替え（早送り・スローなど）", "そのほか（GC・温度・ほかのアプリ）" };
+	LOGI("音が途切れました（原因：%s）", names[cause]);
+}
+
+/* 起動した直後の数秒は、音を多めにためておく（読み込みで重い時期の途切れを防ぐ） */
+static int startBoostLeft = 0;
+static int startBoostAmount = 0;
+
+/* 少しのあいだ音を多めにためる（ステートセーブなど、重い仕事の前に） */
+static void audioTempBoost(int amount, int frames) {
+	if (startBoostAmount) return; /* もう増やしている */
+	startBoostAmount = amount;
+	startBoostLeft = frames;
+	audioSyncFrames += amount;
+	audioPrefillFrames = audioSyncFrames * 2 / 3;
+}
+
 static void audioAutoTuneUpdate(void) {
 	static int extTick = 0;
 	if (++extTick >= 60) {
 		extTick = 0;
 		extAvUpdate();
 	}
+	if (startBoostLeft > 0 && --startBoostLeft == 0 && startBoostAmount) {
+		audioSyncFrames -= startBoostAmount;
+		if (audioSyncFrames < audioAutoFloor) audioSyncFrames = audioAutoFloor;
+		audioPrefillFrames = audioSyncFrames * 2 / 3;
+		startBoostAmount = 0;
+	}
 	unsigned u = atomic_load(&underruns);
 	unsigned fill = ringAvail();
 	if (fill < audioMinFill) audioMinFill = fill;
 	if (u != lastUnderruns) {
+		underrunClassify();
 		/* 途切れた：すぐに 10ms 増やし、この量より下には二度と下げない（下げては途切れる、のくり返しを防ぐ） */
 		lastUnderruns = u;
 		stableFrames = 0;
@@ -981,6 +1039,7 @@ static void extraAfterLoad(const char* romPath, char** patches, int patchCount) 
 	audioGainPercent = extra.gain;
 	lowPassLevel = extra.lowPass;
 	drcEnabled = extra.drc || extra.videoSync > 0;
+	drcGentle = false;
 	drcRatio = 1.0;
 	audioAutoTune = extra.audioAuto;
 	lastUnderruns = atomic_load(&underruns);
@@ -988,6 +1047,9 @@ static void extraAfterLoad(const char* romPath, char** patches, int patchCount) 
 	audioAutoFloor = 1200;
 	audioMinFill = 0xFFFFFFFFu;
 	extAvExtra = 0;
+	for (int i = 0; i < 4; ++i) atomic_store(&underrunCause[i], 0);
+	ucLastClear = atomic_load(&clearCount);
+	ucLastXruns = atomic_load(&audioXrunTotal);
 	if (audioLearnedFloor > audioAutoFloor && audioLearnedFloor <= 4800) {
 		/* この端末・この出力先で、前に途切れなくなった量から始める（最初の数回の途切れをなくす） */
 		audioAutoFloor = audioLearnedFloor;
@@ -995,6 +1057,15 @@ static void extraAfterLoad(const char* romPath, char** patches, int patchCount) 
 			audioSyncFrames = audioAutoFloor;
 			audioPrefillFrames = audioSyncFrames * 2 / 3;
 		}
+	}
+	startBoostAmount = 0;
+	startBoostLeft = 0;
+	if (atomic_load(&audioStartBoost)) {
+		audioTempBoost(1440, 300); /* 起動して 5 秒は 30ms 多めに */
+	}
+	if (atomic_load(&drcAlways) && !drcEnabled) {
+		drcEnabled = true; /* 画面同期モード以外でも、音のたまりに合わせて少しだけ速さを変える（±0.3%） */
+		drcGentle = true;
 	}
 	if (extra.printer) {
 		printerAttach();

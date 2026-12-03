@@ -243,6 +243,17 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.audioStretch", if (bool("audioStretch", true)) "1" else "0")
         put("android.audioPlc", if (bool("audioPlc", true)) "1" else "0")
         put("android.fxAutoLight", if (bool("fxAutoLight", true)) "1" else "0")
+        // 音のブツブツ（第26弾）
+        put("android.slowSound", if (bool("slowSound", true)) "1" else "0")
+        put("android.rewindSound", if (bool("rewindSound", false)) "1" else "0")
+        put("android.dcCut", if (bool("dcCut", true)) "1" else "0")
+        put("android.audioStartBoost", if (bool("audioStartBoost", true)) "1" else "0")
+        put("android.drcAlways", if (bool("drcAlways", true)) "1" else "0")
+        put("android.audioWatchdog", if (bool("audioWatchdog", true)) "1" else "0")
+        put("android.audioWorker", if (bool("audioWorker", false)) "1" else "0")
+        put("android.saveBoost", if (bool("saveBoost", true)) "1" else "0")
+        if (bool("usbBitPerfect", false) && android.os.Build.VERSION.SDK_INT >= 34 && AudioRoute.isUsb(context)) put("android.audioUsageMedia", "1")
+        if (bool("audioFixDevice", false)) AudioRoute.currentDeviceId(context)?.let { put("android.audioDeviceId", it.toString()) }
         put("android.vkPresent", str("vkPresent", "0"))
         // 遅延（第26弾）
         put("android.preemptive", if (bool("preemptive", false)) "1" else "0")
@@ -579,6 +590,18 @@ object AudioRoute {
             .filter { it in 88200..192000 }
             .maxOrNull()
         return best
+    }
+
+    /** 今の出力先の機器の番号（AAudio で出力先を固定するため。スピーカーなら内蔵スピーカーの番号） */
+    fun currentDeviceId(context: Context): Int? {
+        val am = context.getSystemService(android.media.AudioManager::class.java) ?: return null
+        val outs = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
+        val order = listOf(
+            android.media.AudioDeviceInfo.TYPE_USB_HEADSET, android.media.AudioDeviceInfo.TYPE_USB_DEVICE,
+            android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, 26, 27, android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+        for (t in order) outs.firstOrNull { it.type == t }?.let { return it.id }
+        return null
     }
 
     /** 今の出力先を表す名前（スピーカー・有線・USB・Bluetooth と機器名）。出力先ごとに覚えるため */
