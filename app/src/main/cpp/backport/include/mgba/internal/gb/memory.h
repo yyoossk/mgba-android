@@ -233,6 +233,20 @@ struct GBHuC3State {
 	uint8_t registers[256];
 };
 
+struct GBNTOldState {
+	bool swapped;
+	uint8_t baseBank;
+	uint8_t bankCount;
+	bool rumble;
+};
+
+struct GBSintaxState {
+	uint8_t mode;
+	uint8_t xorValues[4];
+	uint8_t bankNo;
+	uint8_t romBankXor;
+};
+
 struct GBM161State {
 	bool locked;
 	uint8_t bank;
@@ -268,6 +282,8 @@ union GBMBCState {
 	struct GBTAMA5State tama5;
 	struct GBHuC3State huc3;
 	struct GBM161State m161;
+	struct GBNTOldState ntOld;
+	struct GBSintaxState sintax;
 	struct GBNTNewState ntNew;
 	struct GBPKJDState pkjd;
 	struct GBBBDState bbd;

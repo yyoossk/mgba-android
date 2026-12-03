@@ -211,6 +211,11 @@
 - RetroArch の圧縮したステート（RZIP）を取り込める
 - BGB の通信のやり方（1.4）で、BGB・Emulicious などパソコンのエミュレーターと GB の通信ケーブルでつなぐ（つなぐ・待ち受け）
 
+**互換性（第28弾）**
+- 開発版の残りの直しを安定版へ：e-カードの読み取り（0 件の一覧・幾何平均・厳しい判定を外す）、巻き戻しの最初の空の状態を残さない、GBA のコプロセッサー（CP0：Wii U VC・CP14：DCC。DCC に書いた文字はログに出す）、MCR と MRC の命令表の直し
+- 開発版だけだった GB の非公式カートリッジ（NT 旧 1・旧 2、Li Cheng、GGB-81、Sintax）を安定版でも使える（自動で見分ける・ステートも）
+- 開発版の直しを移すとき、ヘッダーが古いほうを読んでしまう問題を直した（app/src/main/cpp/backport/include に ARM のヘッダーをそろえた）
+
 **互換性（第27弾）**
 - mGBA 開発版の直しをさらに安定版へ移した：GB の DMG 式のスプライトの重なり順、MBC3 の SRAM を開く値、RAM で動くときのカートリッジのバス、GBC で BIOS を飛ばしたときの WRAM の模様（#2704）と HRAM（#3420）、互換機の BIOS（Fortune・Game Fighter・Kong Feng・Max Station）、機種に合わない BIOS は使わない、M161（Mani 4-in-1）、ポケットカメラ・MBC6・NT（新）のステート
 - GBA：DMA のアドレスの折り返し、CPSR を書いたときのパイプライン、cmn/cmp/teq/tst pc、bkpt を未定義命令に、VRAM を待たされる時間の見積もり、リセットで VRAM を消す（#3690）、OpenGL の背景の切り替え（#2475）・円形ウィンドウ・等倍での補間なし（#1810）、SoftReset を BIOS 側で（DACS 対応・CpuSet の直しも）、壊れたデバッグ BIOS は使わない、マルチブート ROM の名前・CRC、ELF の入口の確認、SGB の色の範囲、ステートの細かい抜け（バスの値・音の DMA 元）

@@ -270,6 +270,10 @@ DECL_BITFIELD(GBSerializedMBC6Flags, uint8_t);
 DECL_BIT(GBSerializedMBC6Flags, FlashBank0, 0);
 DECL_BIT(GBSerializedMBC6Flags, FlashBank1, 1);
 
+DECL_BITFIELD(GBSerializedNTOldFlags, uint8_t);
+DECL_BIT(GBSerializedNTOldFlags, Swapped, 0);
+DECL_BIT(GBSerializedNTOldFlags, Rumble, 1);
+
 DECL_BITFIELD(GBSerializedMBC7Flags, uint8_t);
 DECL_BITS(GBSerializedMBC7Flags, Command, 0, 2);
 DECL_BIT(GBSerializedMBC7Flags, Writable, 2);
@@ -432,6 +436,17 @@ struct GBSerializedState {
 				uint8_t bank;
 				uint8_t locked;
 			} m161;
+			struct {
+				GBSerializedNTOldFlags flags;
+				uint8_t baseBank;
+				uint8_t bankCount;
+			} ntOld;
+			struct {
+				uint8_t mode;
+				uint8_t xorValues[4];
+				uint8_t bankNo;
+				uint8_t romBankXor;
+			} sintax;
 			struct {
 				uint8_t dataSwapMode;
 				uint8_t bankSwapMode;
