@@ -31,7 +31,7 @@ open class BgPlayService : Service() {
             .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pi = PendingIntent.getActivity(this, 0, back, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n: Notification = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_fg)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(R.string.bg_play_title))
             .setContentText(intent?.getStringExtra(EXTRA_NAME) ?: "")
             .setContentIntent(pi)
