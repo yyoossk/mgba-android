@@ -456,10 +456,23 @@ static bool netResolve(const char* host, int port, NetAddr* out) {
 	return netResolveEx(host, port, out, false);
 }
 
+/* 第31弾：受け取ったら確認の返事（ACK）をすぐ返す（まとめて遅らせない）。受け取るたびに付け直す */
+static bool netQuickAckOn = true; /* 設定 */
+static void netQuickAck(int fd) {
+#ifdef TCP_QUICKACK
+	if (!netQuickAckOn || fd < 0) return;
+	int one = 1;
+	setsockopt(fd, IPPROTO_TCP, TCP_QUICKACK, &one, sizeof(one));
+#else
+	(void) fd;
+#endif
+}
+
 static void netSetNoDelay(int fd) {
 	int one = 1;
 	setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
 	netTune(fd);
+	netQuickAck(fd);
 }
 
 /* 届いたメッセージを振り分ける（受け取り用スレッド） */
@@ -639,6 +652,7 @@ static bool netReadMsg(int fd, struct NetMsg* m) {
 		}
 		got += (size_t) n;
 	}
+	netQuickAck(fd); /* 第31弾 */
 	netDecode(b, m);
 	return true;
 }

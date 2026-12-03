@@ -142,6 +142,12 @@ static atomic_bool audioReopenFade = false;
 static atomic_bool audioBackendFallback = true; /* 設定：止まり続けるなら AAudio ⇔ Oboe を切り替える（第29弾） */
 static atomic_int audioBackendSwitches = 0;
 static atomic_bool audioMlockWanted = true;     /* 設定：音のバッファをメモリーに固定する（第29弾） */
+static atomic_bool volumeRamp = true;       /* 設定：音量・チャンネルの入切をなめらかに（第31弾） */
+static atomic_bool huc3BeepWanted = true;   /* 設定：HuC3 のブザーを鳴らす（第31弾） */
+static atomic_int huc3BeepLeft = 0, huc3BeepTone = 0, huc3Beeps = 0;
+static atomic_uint turboHeld = 0;          /* 第31弾：連射のボタン（エミュの中でフレームに合わせて切り替える） */
+static atomic_int turboRateFrames = 4;
+static unsigned turboFrame = 0;
 static atomic_llong gpuFrameNs = 0;          /* 第29弾：最後に測った GPU の時間（ns） */
 static atomic_bool hintGpuWanted = true;     /* 設定：GPU の時間も Performance Hint に伝える */
 static atomic_bool thermalLight = false;    /* 第29弾：端末が熱い（画面効果・音の補間・音の効果を軽く） */
@@ -2691,6 +2697,17 @@ static void runOneFrame(bool keepAudio) {
 	c3BeforeFrame();
 	tapThisFrame = atomic_exchange(&keysTapped, 0);
 	unsigned raw = atomic_load(&keys) | tapThisFrame; /* フレームのあいだに押して離した短い押しも取りこぼさない */
+	/* 第31弾：連射をフレームに合わせて（rate フレームで 1 往復。前半は押す） */
+	{
+		unsigned tm = atomic_load(&turboHeld);
+		if (tm) {
+			int r = atomic_load(&turboRateFrames);
+			if (r < 2) r = 2;
+			if ((turboFrame++ % (unsigned) r) < (unsigned) (r / 2)) raw |= tm;
+		} else {
+			turboFrame = 0;
+		}
+	}
 	unsigned k = gbxKeys(inputHookKeys(raw)); /* 起動時に色を選んだボタンは、離すまでゲームに渡さない */
 	if (!rbActive) {
 		core->setKeys(core, k); /* ロールバック通信では、2 人のボタンを合わせてから入れる */
@@ -4257,6 +4274,12 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			atomic_store(&stateAsync, atoi(v) != 0);
 		} else if (!strcmp(k, "audioSameCluster")) {
 			audioSameCluster = atoi(v) != 0;
+		} else if (!strcmp(k, "volumeRamp")) {
+			atomic_store(&volumeRamp, atoi(v) != 0);
+		} else if (!strcmp(k, "netQuickAck")) {
+			netQuickAckOn = atoi(v) != 0;
+		} else if (!strcmp(k, "huc3Beep")) {
+			atomic_store(&huc3BeepWanted, atoi(v) != 0);
 		} else if (!strcmp(k, "timerSlack")) {
 			atomic_store(&timerSlackMin, atoi(v) != 0);
 		} else if (!strcmp(k, "audioBackendFallback")) {
@@ -4805,6 +4828,14 @@ stateQueued:
  *   アプリを止められたり、ほかのアプリのせいで端末全体が重くなって音が途切れたりしないよう、
  *   すぐに作り直せるもの（先読みの状態・記録用の音）を捨て、ひどいときは巻き戻しの長さを 1/4 にする。
  *   level：10 = 少ない、15 = とても少ない、80 = 裏にいて真っ先に止められる */
+/* 第31弾：連射のボタンと速さ（rate フレームで 1 往復） */
+JNIEXPORT void JNICALL JNI_FN(setTurbo)(JNIEnv* env, jclass clazz, jint mask, jint rate) {
+	(void) env;
+	(void) clazz;
+	atomic_store(&turboRateFrames, rate);
+	atomic_store(&turboHeld, (unsigned) mask);
+}
+
 /* 第29弾：端末が熱い（Kotlin が熱の余裕を見て知らせる）。高画質の拡大・音の補間・重い音の効果を軽くする */
 JNIEXPORT void JNICALL JNI_FN(setThermalLight)(JNIEnv* env, jclass clazz, jboolean on) {
 	(void) env;

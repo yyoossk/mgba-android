@@ -1179,4 +1179,18 @@
     <string name="pg_fxAutoLightAudio_summary">前に重かった場面や音が途切れた直後は、10 秒だけリバーブと広がりを外します。</string>
     <string name="pg_badHeaderSkipBios_title">ヘッダーが壊れた ROM は BIOS の起動画面を飛ばす</string>
     <string name="pg_badHeaderSkipBios_summary">ロゴやチェックサムが壊れた ROM（改造 ROM に多い）は本物の BIOS・起動 ROM で止まるので、起動画面を自動で飛ばします。</string>
+    <string name="dat_download">ネットから取る（libretro-database）</string>
+    <string name="dat_downloading">No-Intro の照合表（GB・GBC・GBA）を取ってきています…</string>
+    <string name="dat_download_failed">照合表を取ってこられませんでした。</string>
+    <string name="upnp_ok">ルーターのポートを自動で開けました（%1$s）。外からは %2$s:%3$d で入れます。</string>
+    <string name="pg_upnp_title">ルーターのポートを自動で開ける（UPnP・NAT-PMP）</string>
+    <string name="pg_upnp_summary">部屋を作るとき、家のルーターにポートを開けるよう頼み、インターネットから中継なしで直接入れるようにします。遊び終わったら閉じます。</string>
+    <string name="pg_netQuickAck_title">TCP の確認の返事をすぐ返す（QUICKACK）</string>
+    <string name="pg_netQuickAck_summary">TCP の通信プレイで、受け取った確認の返事をまとめて遅らせずにすぐ返し、往復を少し短くします。</string>
+    <string name="pg_volumeRamp_title">音量・チャンネルの切り替えをなめらかに</string>
+    <string name="pg_volumeRamp_summary">音量は約 10ms かけて変え、音のチャンネルの入・切は短くなめらかにつなぎます（「ジジッ」「プツッ」を防ぐ）。</string>
+    <string name="pg_huc3Beep_title">HuC3 のブザーを鳴らす</string>
+    <string name="pg_huc3Beep_summary">HuC3 カートリッジのゲーム（ロボポン など）がカートリッジのブザーを鳴らしたら、短い「ピッ」を混ぜます（本物の音の高さは近いものにしています）。</string>
+    <string name="pg_turboNative_title">連射をフレームに合わせる</string>
+    <string name="pg_turboNative_summary">連射をエミュの中で 1 フレームごとに切り替え、タイミングを正確にして遅れないようにします（画面側の 16ms のタイマーではなく）。</string>
 </resources>

@@ -1179,4 +1179,18 @@
     <string name="pg_fxAutoLightAudio_summary">예전에 무거웠던 장면이나 끊긴 직후에는 10초 동안 리버브와 넓힘을 끕니다.</string>
     <string name="pg_badHeaderSkipBios_title">헤더가 망가진 ROM은 BIOS 부팅 화면 건너뛰기</string>
     <string name="pg_badHeaderSkipBios_summary">로고나 체크섬이 망가진 ROM(개조 ROM에 많음)은 진짜 BIOS/부팅 ROM에서 멈추므로 부팅 화면을 자동으로 건너뜁니다.</string>
+    <string name="dat_download">네트워크에서 가져오기(libretro-database)</string>
+    <string name="dat_downloading">No-Intro 대조표(GB·GBC·GBA)를 가져오는 중…</string>
+    <string name="dat_download_failed">대조표를 가져올 수 없습니다.</string>
+    <string name="upnp_ok">공유기 포트를 자동으로 열었습니다(%1$s). 밖에서는 %2$s:%3$d 로 들어올 수 있습니다.</string>
+    <string name="pg_upnp_title">공유기 포트 자동 열기(UPnP·NAT-PMP)</string>
+    <string name="pg_upnp_summary">방을 만들 때 집 공유기에 포트를 열도록 요청해, 인터넷에서 중계 없이 바로 들어올 수 있게 합니다. 끝나면 닫습니다.</string>
+    <string name="pg_netQuickAck_title">TCP 확인 응답 즉시 보내기(QUICKACK)</string>
+    <string name="pg_netQuickAck_summary">TCP 통신 플레이에서 확인 응답을 미루지 않고 바로 보내 왕복을 조금 줄입니다.</string>
+    <string name="pg_volumeRamp_title">음량·채널 전환을 부드럽게</string>
+    <string name="pg_volumeRamp_summary">음량은 약 10ms에 걸쳐 바꾸고 채널 켜기/끄기는 부드럽게 이어 지직·딱 소리를 막습니다.</string>
+    <string name="pg_huc3Beep_title">HuC3 버저 소리</string>
+    <string name="pg_huc3Beep_summary">HuC3 카트리지 게임(로보폰 등)이 버저를 울리면 짧은 삐 소리를 섞습니다(실제 음높이는 근사치).</string>
+    <string name="pg_turboNative_title">연사를 프레임에 맞추기</string>
+    <string name="pg_turboNative_summary">연사를 에뮬 안에서 프레임마다 바꿔 박자가 정확하고 늦지 않습니다(화면 쪽 16ms 타이머 대신).</string>
 </resources>

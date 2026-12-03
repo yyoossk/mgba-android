@@ -1180,4 +1180,18 @@
     <string name="pg_fxAutoLightAudio_summary">之前繁重的場景或剛中斷後，在 10 秒內去掉殘響和聲場擴展。</string>
     <string name="pg_badHeaderSkipBios_title">標頭損壞的 ROM 跳過 BIOS 開機畫面</string>
     <string name="pg_badHeaderSkipBios_summary">Logo 或校驗和損壞的 ROM（多為改版）在真實 BIOS/開機 ROM 上會卡住，因此自動跳過開機畫面。</string>
+    <string name="dat_download">從網路取得（libretro-database）</string>
+    <string name="dat_downloading">正在取得 No-Intro 對照表（GB/GBC/GBA）…</string>
+    <string name="dat_download_failed">無法取得對照表。</string>
+    <string name="upnp_ok">已自動開啟路由器連接埠（%1$s）。外部可透過 %2$s:%3$d 加入。</string>
+    <string name="pg_upnp_title">自動開啟路由器連接埠（UPnP/NAT-PMP）</string>
+    <string name="pg_upnp_summary">建立房間時請求家用路由器開啟連接埠，讓別人無需中繼即可從網際網路直接加入。結束後關閉。</string>
+    <string name="pg_netQuickAck_title">立即回覆 TCP 確認（QUICKACK）</string>
+    <string name="pg_netQuickAck_summary">TCP 連線時，不延遲合併確認而是立即回覆，略微縮短往返時間。</string>
+    <string name="pg_volumeRamp_title">平滑切換音量和聲道</string>
+    <string name="pg_volumeRamp_summary">音量約 10ms 內平滑變化，聲道開關也平滑銜接，防止雜音和噗聲。</string>
+    <string name="pg_huc3Beep_title">HuC3 蜂鳴器發聲</string>
+    <string name="pg_huc3Beep_summary">HuC3 卡帶的遊戲（Robopon 等）響起卡帶蜂鳴器時，混入短促的嗶聲（音高為近似值）。</string>
+    <string name="pg_turboNative_title">連發與幀同步</string>
+    <string name="pg_turboNative_summary">連發在模擬器內部按幀切換，節奏準確且不延遲（不再使用介面的 16ms 計時器）。</string>
 </resources>

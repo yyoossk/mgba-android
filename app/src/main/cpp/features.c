@@ -131,6 +131,24 @@ static void audioDcCut(int16_t* s, unsigned frames) {
 
 static void audioPostProcess(int16_t* s, unsigned frames) {
 	audioDcCut(s, frames);
+	/* 第31弾：HuC3 のブザー */
+	int left = atomic_load(&huc3BeepLeft);
+	if (left > 0) {
+		static const float freq[4] = { 2093.f, 2637.f, 3136.f, 4186.f };
+		static float phase = 0;
+		float step = freq[atomic_load(&huc3BeepTone) & 3] / (float) SAMPLE_RATE;
+		unsigned n = frames < (unsigned) left ? frames : (unsigned) left;
+		for (unsigned i = 0; i < n; ++i) {
+			phase += step;
+			if (phase >= 1.f) phase -= 1.f;
+			int v = phase < 0.5f ? 5000 : -5000;
+			for (int c = 0; c < 2; ++c) {
+				int x = s[i * 2 + c] + v;
+				s[i * 2 + c] = (int16_t) (x > 32767 ? 32767 : x < -32768 ? -32768 : x);
+			}
+		}
+		atomic_fetch_sub(&huc3BeepLeft, (int) n);
+	}
 	afxProcess(s, frames); /* ステレオ・低音・広がり・音量そろえ */
 	afxSeam(s, frames);    /* ロールバックで巻き戻した直後のつなぎ目 */
 	audioPostProcessFx(s, frames);
@@ -140,12 +158,19 @@ static void audioPostProcess(int16_t* s, unsigned frames) {
 }
 
 static void audioPostProcessFx(int16_t* s, unsigned frames) {
-	if (audioGainPercent == 100 && lowPassLevel == 0) {
+	/* 第31弾：音量を変えたときは、約 10ms かけてなめらかに変える（いきなり変えると「ジジッ」と鳴る） */
+	static float gCur = 1.f;
+	float gWant = (float) audioGainPercent / 100.f;
+	if (!atomic_load(&volumeRamp)) gCur = gWant;
+	if (audioGainPercent == 100 && lowPassLevel == 0 && fabsf(gCur - 1.f) < 0.0005f) {
+		gCur = 1.f;
 		return;
 	}
 	float a = lowPassLevel == 2 ? 0.35f : lowPassLevel == 1 ? 0.6f : 1.f;
-	float g = (float) audioGainPercent / 100.f;
+	float gStep = 1.f - expf(-1.f / ((float) SAMPLE_RATE * 0.01f));
 	for (unsigned i = 0; i < frames; ++i) {
+		gCur += gStep * (gWant - gCur);
+		float g = gCur;
 		float l = s[i * 2] * g;
 		float r = s[i * 2 + 1] * g;
 		lpL += a * (l - lpL);
@@ -167,6 +192,7 @@ JNIEXPORT void JNICALL JNI_FN(setAudioChannelEnabled)(JNIEnv* env, jclass clazz,
 	pthread_mutex_lock(&coreLock);
 	if (core && core->enableAudioChannel) {
 		core->enableAudioChannel(core, (size_t) channel, enable);
+		if (atomic_load(&volumeRamp)) afxSeamPending = true; /* 第31弾：入・切の段差を短くなめらかにつなぐ */
 	}
 	pthread_mutex_unlock(&coreLock);
 }

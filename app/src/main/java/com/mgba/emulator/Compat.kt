@@ -53,6 +53,20 @@ object RomCheck {
         return existing.size - before
     }
 
+    /** 第31弾：No-Intro の照合表を libretro-database（metadat/no-intro）から取ってきて取り込む。戻り値は増えた数（取れなければ -1） */
+    fun downloadDats(context: Context): Int {
+        var added = 0
+        var any = false
+        for (system in listOf("Nintendo - Game Boy Advance", "Nintendo - Game Boy Color", "Nintendo - Game Boy")) {
+            val url = "https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/no-intro/" +
+                java.net.URLEncoder.encode(system, "UTF-8").replace("+", "%20") + ".dat"
+            val text = runCatching { CheatsActivity.httpGet(url) }.getOrNull() ?: continue
+            any = true
+            added += importDat(context, text)
+        }
+        return if (any) added else -1
+    }
+
     fun clearDats(context: Context) {
         indexFile(context).delete()
     }

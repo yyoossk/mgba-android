@@ -484,6 +484,17 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             val (nk, nv) = plan.nativeKeys()
             keys += nk
             vals += nv
+            // 第31弾：部屋を作る側は、家のルーターのポートを自動で開ける（UPnP・NAT-PMP。裏で）
+            if (plan.role == 0 && plan.method in setOf(NetMethod.TCP, NetMethod.UDP, NetMethod.AUTO, NetMethod.ROLLBACK) && config.bool("upnp", true)) {
+                val app = applicationContext
+                Thread {
+                    val m = runCatching { PortMapper.map(app, plan.port) }.getOrNull()
+                    runOnUiThread {
+                        if (isFinishing) return@runOnUiThread
+                        if (m != null) Toast.makeText(this, getString(R.string.upnp_ok, m.how, if (m.external.isNullOrEmpty()) "?" else m.external, m.port), Toast.LENGTH_LONG).show()
+                    }
+                }.apply { isDaemon = true }.start()
+            }
             if (plan.method == NetMethod.BLUETOOTH) {
                 btBridge = BluetoothBridge(this, plan) { msg -> runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() } }.also { it.start() }
             }
@@ -778,6 +789,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             btBridge?.close()
             btBridge = null
             if (netPlan?.method == NetMethod.WIFI_DIRECT) runCatching { WifiDirect(this).removeGroup() }
+            Thread { runCatching { PortMapper.unmap() } }.apply { isDaemon = true }.start() // 第31弾：開けたポートを閉じる
         }
     }
 
@@ -922,7 +934,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var tickAdaptive = true
     private var tickPrinter = false
     private var tickZoid = false
+    private var turboNative = true
+    private var sentTurbo = -1
     private fun cacheTickSettings() {
+        turboNative = config.bool("turboNative", true)
+        sentTurbo = -1
         tickAdaptive = config.bool("tickerAdaptive", true)
         tickPrinter = config.game.getBoolean("printer", false)
         tickZoid = config.str("gbaGpioDevice", "0") == "3"
@@ -932,13 +948,13 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         override fun run() {
             prevTick = tick
             // 速く動かす必要があるとき（連射・振動・マウス・カメラ・スクリプトの表示）だけ 16ms ごと。ほかは 48ms ごと（UI の仕事と GC を減らす）
-            val fast = !tickAdaptive || (touchTurbo or hwTurbo) != 0 || useRumble || mouseKeys != 0 ||
+            val fast = !tickAdaptive || (!turboNative && (touchTurbo or hwTurbo) != 0) || useRumble || mouseKeys != 0 ||
                 cameraPicture != null || scriptOverlay.visibility == View.VISIBLE || !loaded
             tickStep = if (fast) 1 else 3
             tick += tickStep
             if (loaded) {
                 // 連射（turboRate フレームで 1 往復）
-                if ((touchTurbo or hwTurbo) != 0) {
+                if (!turboNative && (touchTurbo or hwTurbo) != 0) {
                     turboPhase = (turboPhase + tickStep) % turboRate
                     pushKeys()
                 }
@@ -1633,7 +1649,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             NativeLib.noteInputTime(lastInputEventMs)
         }
         val held = touchTurbo or hwTurbo
-        val turbo = if (held != 0 && turboPhase < turboRate / 2) held else 0
+        // 第31弾：連射はエミュの中でフレームに合わせて切り替える（画面側のタイマーより正確で遅れない）
+        if (turboNative) {
+            if (held != sentTurbo) { sentTurbo = held; NativeLib.setTurbo(held, turboRate) }
+        }
+        val turbo = if (!turboNative && held != 0 && turboPhase < turboRate / 2) held else 0
         val base = resolveOpposing(touchKeys or hwKeys or axisKeys or mouseKeys or turbo)
         lastUiKeys = base
         val k = base or usbKeys

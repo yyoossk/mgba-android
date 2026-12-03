@@ -187,24 +187,41 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
+    /** 第31弾：No-Intro の照合表をネットから取る（裏で） */
+    private fun downloadDats() {
+        val ctx = requireContext().applicationContext
+        Toast.makeText(ctx, R.string.dat_downloading, Toast.LENGTH_SHORT).show()
+        Thread {
+            val added = runCatching { RomCheck.downloadDats(ctx) }.getOrDefault(-1)
+            activity?.runOnUiThread {
+                if (added < 0) Toast.makeText(ctx, R.string.dat_download_failed, Toast.LENGTH_LONG).show()
+                else Toast.makeText(ctx, ctx.getString(R.string.dat_imported, added, RomCheck.datCount(ctx)), Toast.LENGTH_LONG).show()
+                if (isAdded) updateSummaries()
+            }
+        }.apply { isDaemon = true }.start()
+    }
+
     override fun onPreferenceTreeClick(preference: Preference): Boolean {
         val key = preference.key ?: return super.onPreferenceTreeClick(preference)
         when {
             key == "keymap" -> KeyMapDialog.show(requireContext())
             key == "log" -> LogDialog.show(requireContext())
             key == "dat" -> {
-                if (RomCheck.datCount(requireContext()) > 0) {
-                    PadDialog(requireContext())
-                        .setTitle(preference.title)
-                        .setItems(arrayOf(getString(R.string.dat_add), getString(R.string.dat_clear))) { _, which ->
-                            if (which == 0) pickDat.launch(arrayOf("*/*")) else {
+                // 第31弾：ネットから取る（libretro-database）・ファイルから足す・消す
+                val items = arrayListOf(getString(R.string.dat_download), getString(R.string.dat_add))
+                if (RomCheck.datCount(requireContext()) > 0) items += getString(R.string.dat_clear)
+                PadDialog(requireContext())
+                    .setTitle(preference.title)
+                    .setItems(items.toTypedArray()) { _, which ->
+                        when (which) {
+                            0 -> downloadDats()
+                            1 -> pickDat.launch(arrayOf("*/*"))
+                            else -> {
                                 RomCheck.clearDats(requireContext())
                                 findPreference<Preference>("dat")?.setSummary(R.string.dat_summary)
                             }
-                        }.show()
-                } else {
-                    pickDat.launch(arrayOf("*/*"))
-                }
+                        }
+                    }.show()
             }
             key == "overrides" -> {
                 if (store.overridesFile().exists()) {

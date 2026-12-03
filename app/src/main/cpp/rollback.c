@@ -653,6 +653,7 @@ static bool rbRecvMessage(int fd, uint8_t* type, uint8_t** buf, size_t* bufCap, 
 		*bufCap = len;
 	}
 	if (len && !rbRecvAll(fd, *buf, len)) return false;
+	netQuickAck(fd); /* 第31弾 */
 	*type = h[0];
 	*outLen = len;
 	return true;
@@ -680,6 +681,7 @@ static void* rbMain(void* arg) {
 				}
 				rbListenFd = fd;
 				rbUdpFd = u;
+				netTune(rbUdpFd); /* 第31弾：速さ優先の印・小さい送信バッファ */
 				LOGI("ロールバック通信：部屋を作りました（ポート %d、TCP と UDP、%d 人で遊ぶ）。入る人を待っています", rbPort, rbPlayers);
 			}
 		} else if (rbTcpFd < 0) {
@@ -697,6 +699,7 @@ static void* rbMain(void* arg) {
 			netSetNoDelay(fd);
 			if (rbUdpFd >= 0) close(rbUdpFd);
 			rbUdpFd = socket(a.ss_family, SOCK_DGRAM, 0);
+			netTune(rbUdpFd); /* 第31弾 */
 			connect(rbUdpFd, (struct sockaddr*) &a, netAddrLen(&a));
 			rbHostUdpAddr = a;
 			rbHostUdpAddrOk = true;
@@ -761,6 +764,7 @@ static void* rbMain(void* arg) {
 				socklen_t fl = sizeof(from);
 				int fd = accept(rbListenFd, (struct sockaddr*) &from, &fl);
 				if (fd < 0) continue;
+				netSetNoDelay(fd); /* 第31弾：入ってきた人の TCP にも */
 				int slot = -1;
 				for (int i = 0; i < RB_MAXC; ++i) {
 					if (rbCli[i].fd < 0) { slot = i; break; }

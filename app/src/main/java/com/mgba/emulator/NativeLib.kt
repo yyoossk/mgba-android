@@ -283,6 +283,9 @@ object NativeLib {
     /** Vulkan を使うか（画面を付け直すと切り替わる） */
     @JvmStatic external fun setRendererVulkan(on: Boolean)
 
+    /** 第31弾：連射のボタン（mask）と速さ（rate フレームで 1 往復）。エミュの中でフレームに合わせて切り替える */
+    @JvmStatic external fun setTurbo(mask: Int, rate: Int)
+
     /** 第29弾：端末が熱い（高画質の拡大・音の補間・重い音の効果を軽くする） */
     @JvmStatic external fun setThermalLight(on: Boolean)
 

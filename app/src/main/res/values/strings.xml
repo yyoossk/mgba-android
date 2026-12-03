@@ -1179,4 +1179,18 @@
     <string name="pg_fxAutoLightAudio_summary">In scenes that were heavy before and right after a dropout, reverb and the stereo widener are skipped for 10 seconds.</string>
     <string name="pg_badHeaderSkipBios_title">Skip the BIOS intro for broken headers</string>
     <string name="pg_badHeaderSkipBios_summary">ROMs (often hacks) with a broken logo or checksum would freeze on the real BIOS / boot ROM, so its intro is skipped automatically.</string>
+    <string name="dat_download">Download from the network (libretro-database)</string>
+    <string name="dat_downloading">Downloading the No-Intro lists (GB, GBC, GBA)…</string>
+    <string name="dat_download_failed">Couldn\'t download the lists.</string>
+    <string name="upnp_ok">Opened the router port automatically (%1$s). From outside, join at %2$s:%3$d.</string>
+    <string name="pg_upnp_title">Open the router port automatically (UPnP / NAT-PMP)</string>
+    <string name="pg_upnp_summary">When you create a room, asks the home router to open the port so others can join directly from the internet (no relay or hole punching). It is closed when you finish.</string>
+    <string name="pg_netQuickAck_title">Reply to TCP data immediately (QUICKACK)</string>
+    <string name="pg_netQuickAck_summary">In TCP netplay, acknowledgements are sent right away instead of being delayed, shortening the round trip a little.</string>
+    <string name="pg_volumeRamp_title">Smooth volume and channel changes</string>
+    <string name="pg_volumeRamp_summary">Volume changes glide over about 10 ms, and turning a sound channel on/off is joined smoothly, so there\'s no zipper noise or click.</string>
+    <string name="pg_huc3Beep_title">HuC3 buzzer sound</string>
+    <string name="pg_huc3Beep_summary">Games on HuC3 cartridges (Robopon etc.) can sound the cartridge buzzer; a short beep is mixed in (the real pitch is approximated).</string>
+    <string name="pg_turboNative_title">Turbo in step with frames</string>
+    <string name="pg_turboNative_summary">Turbo buttons are toggled inside the emulator every frame, so the rhythm is exact and never delayed (instead of a 16 ms UI timer).</string>
 </resources>
