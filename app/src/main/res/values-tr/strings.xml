@@ -1207,20 +1207,6 @@
     <string name="other_save_ask_choose">Klasör seç</string>
     <string name="other_save_ask_later">Şimdi değil</string>
     <string name="shell_none">Yok (normal düzen)</string>
-    <string name="shell_builtin_name">%1$s · %2$s</string>
-    <string name="shell_style_standard">Standart</string>
-    <string name="shell_style_slim">İnce</string>
-    <string name="shell_style_round">Yuvarlak</string>
-    <string name="shell_color_grey">Gri</string>
-    <string name="shell_color_black">Siyah</string>
-    <string name="shell_color_white">Beyaz</string>
-    <string name="shell_color_red">Kırmızı</string>
-    <string name="shell_color_yellow">Sarı</string>
-    <string name="shell_color_green">Yeşil</string>
-    <string name="shell_color_blue">Mavi</string>
-    <string name="shell_color_purple">Mor</string>
-    <string name="shell_color_pink">Pembe</string>
-    <string name="shell_color_clear">Şeffaf</string>
     <string name="shell_pick_title_gb">Cihaz çerçevesi (GB / GBC, dikey)</string>
     <string name="shell_pick_title_gba">Cihaz çerçevesi (GBA, dikey)</string>
     <string name="menu_shell">Cihaz çerçevesi (kaplama)</string>
@@ -1239,4 +1225,12 @@
     <string name="pg_shellImportFolder_title">Klasörden kaplama içe aktar</string>
     <string name="pg_shellImportFolder_summary">RetroArch kaplama klasörü (.cfg ve resimler)</string>
     <string name="pg_shellDelete_title">İçe aktarılan kaplamaları sil</string>
+    <string name="shell_browse_button">Kaplama bul</string>
+    <string name="shell_browse_title">Kaplama bul</string>
+    <string name="shell_browse_hint">Kaplama sayfasını açıp indire basın: içe aktarılır ve çerçeve olur (yalnızca GB / GBC / GBA).</string>
+    <string name="shell_browse_downloading">%1$s indiriliyor…</string>
+    <string name="shell_browse_unsupported">Bu indirme burada alınamaz. Tarayıcıda indirip \"Kaplama içe aktar\"ı kullanın.</string>
+    <string name="shell_browse_failed">İndirilemedi. Bağlantıyı kontrol edip tekrar deneyin.</string>
+    <string name="pg_shellBrowse_title">Kaplama bul ve indir</string>
+    <string name="pg_shellBrowse_summary">Skins4Delta, DeltaStyles, Delta Skins, LitRitt, itch.io\'daki Pizza Boy kaplamaları, RetroArch kaplamaları</string>
 </resources>

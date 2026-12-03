@@ -1207,20 +1207,6 @@
     <string name="other_save_ask_choose">Chọn thư mục</string>
     <string name="other_save_ask_later">Để sau</string>
     <string name="shell_none">Không (bố cục thường)</string>
-    <string name="shell_builtin_name">%1$s · %2$s</string>
-    <string name="shell_style_standard">Tiêu chuẩn</string>
-    <string name="shell_style_slim">Mỏng</string>
-    <string name="shell_style_round">Bo tròn</string>
-    <string name="shell_color_grey">Xám</string>
-    <string name="shell_color_black">Đen</string>
-    <string name="shell_color_white">Trắng</string>
-    <string name="shell_color_red">Đỏ</string>
-    <string name="shell_color_yellow">Vàng</string>
-    <string name="shell_color_green">Xanh lá</string>
-    <string name="shell_color_blue">Xanh dương</string>
-    <string name="shell_color_purple">Tím</string>
-    <string name="shell_color_pink">Hồng</string>
-    <string name="shell_color_clear">Trong suốt</string>
     <string name="shell_pick_title_gb">Khung máy (GB / GBC, dọc)</string>
     <string name="shell_pick_title_gba">Khung máy (GBA, dọc)</string>
     <string name="menu_shell">Khung máy (skin)</string>
@@ -1239,4 +1225,12 @@
     <string name="pg_shellImportFolder_title">Nhập skin từ thư mục</string>
     <string name="pg_shellImportFolder_summary">Thư mục overlay RetroArch (.cfg và hình)</string>
     <string name="pg_shellDelete_title">Xóa skin đã nhập</string>
+    <string name="shell_browse_button">Tìm skin</string>
+    <string name="shell_browse_title">Tìm skin</string>
+    <string name="shell_browse_hint">Mở trang skin và nhấn tải xuống: skin sẽ được nhập và dùng làm khung máy (chỉ GB / GBC / GBA).</string>
+    <string name="shell_browse_downloading">Đang tải %1$s…</string>
+    <string name="shell_browse_unsupported">Không nhận được tệp này ở đây. Hãy tải bằng trình duyệt rồi dùng \"Nhập skin\".</string>
+    <string name="shell_browse_failed">Tải xuống thất bại. Hãy kiểm tra kết nối và thử lại.</string>
+    <string name="pg_shellBrowse_title">Tìm và tải skin</string>
+    <string name="pg_shellBrowse_summary">Skins4Delta, DeltaStyles, Delta Skins, LitRitt, skin Pizza Boy trên itch.io, overlay RetroArch</string>
 </resources>

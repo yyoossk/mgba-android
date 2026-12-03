@@ -1234,20 +1234,6 @@
     <string name="other_save_ask_choose">폴더 선택</string>
     <string name="other_save_ask_later">나중에</string>
     <string name="shell_none">없음(일반 화면)</string>
-    <string name="shell_builtin_name">%1$s · %2$s</string>
-    <string name="shell_style_standard">스탠다드</string>
-    <string name="shell_style_slim">슬림</string>
-    <string name="shell_style_round">라운드</string>
-    <string name="shell_color_grey">그레이</string>
-    <string name="shell_color_black">블랙</string>
-    <string name="shell_color_white">화이트</string>
-    <string name="shell_color_red">레드</string>
-    <string name="shell_color_yellow">옐로</string>
-    <string name="shell_color_green">그린</string>
-    <string name="shell_color_blue">블루</string>
-    <string name="shell_color_purple">퍼플</string>
-    <string name="shell_color_pink">핑크</string>
-    <string name="shell_color_clear">클리어</string>
     <string name="shell_pick_title_gb">본체 프레임(GB·GBC, 세로)</string>
     <string name="shell_pick_title_gba">본체 프레임(GBA, 세로)</string>
     <string name="menu_shell">본체 프레임(스킨)</string>
@@ -1266,4 +1252,12 @@
     <string name="pg_shellImportFolder_title">폴더에서 스킨 불러오기</string>
     <string name="pg_shellImportFolder_summary">RetroArch 오버레이 폴더(.cfg와 이미지)</string>
     <string name="pg_shellDelete_title">불러온 스킨 지우기</string>
+    <string name="shell_browse_button">스킨 찾기</string>
+    <string name="shell_browse_title">스킨 찾기</string>
+    <string name="shell_browse_hint">스킨 페이지에서 다운로드를 누르면 불러와 본체 프레임으로 씁니다(GB·GBC·GBA용만).</string>
+    <string name="shell_browse_downloading">%1$s 다운로드 중…</string>
+    <string name="shell_browse_unsupported">여기서는 이 다운로드를 받을 수 없습니다. 브라우저로 받은 뒤 \'스킨 불러오기\'를 쓰세요.</string>
+    <string name="shell_browse_failed">다운로드하지 못했습니다. 연결을 확인하고 다시 시도하세요.</string>
+    <string name="pg_shellBrowse_title">스킨 찾아 다운로드</string>
+    <string name="pg_shellBrowse_summary">Skins4Delta·DeltaStyles·Delta Skins·LitRitt·itch.io의 Pizza Boy 스킨·RetroArch 오버레이</string>
 </resources>

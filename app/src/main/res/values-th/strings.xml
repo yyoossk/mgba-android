@@ -1207,20 +1207,6 @@
     <string name="other_save_ask_choose">เลือกโฟลเดอร์</string>
     <string name="other_save_ask_later">ไว้ก่อน</string>
     <string name="shell_none">ไม่ใช้ (หน้าจอปกติ)</string>
-    <string name="shell_builtin_name">%1$s · %2$s</string>
-    <string name="shell_style_standard">มาตรฐาน</string>
-    <string name="shell_style_slim">บาง</string>
-    <string name="shell_style_round">มน</string>
-    <string name="shell_color_grey">เทา</string>
-    <string name="shell_color_black">ดำ</string>
-    <string name="shell_color_white">ขาว</string>
-    <string name="shell_color_red">แดง</string>
-    <string name="shell_color_yellow">เหลือง</string>
-    <string name="shell_color_green">เขียว</string>
-    <string name="shell_color_blue">น้ำเงิน</string>
-    <string name="shell_color_purple">ม่วง</string>
-    <string name="shell_color_pink">ชมพู</string>
-    <string name="shell_color_clear">ใส</string>
     <string name="shell_pick_title_gb">กรอบตัวเครื่อง (GB / GBC แนวตั้ง)</string>
     <string name="shell_pick_title_gba">กรอบตัวเครื่อง (GBA แนวตั้ง)</string>
     <string name="menu_shell">กรอบตัวเครื่อง (สกิน)</string>
@@ -1239,4 +1225,12 @@
     <string name="pg_shellImportFolder_title">นำเข้าสกินจากโฟลเดอร์</string>
     <string name="pg_shellImportFolder_summary">โฟลเดอร์โอเวอร์เลย์ RetroArch (.cfg และรูป)</string>
     <string name="pg_shellDelete_title">ลบสกินที่นำเข้า</string>
+    <string name="shell_browse_button">หาสกิน</string>
+    <string name="shell_browse_title">หาสกิน</string>
+    <string name="shell_browse_hint">เปิดหน้าสกินแล้วกดดาวน์โหลด จะนำเข้าและตั้งเป็นกรอบให้ (เฉพาะ GB / GBC / GBA)</string>
+    <string name="shell_browse_downloading">กำลังดาวน์โหลด %1$s…</string>
+    <string name="shell_browse_unsupported">รับไฟล์นี้ที่นี่ไม่ได้ ให้ดาวน์โหลดในเบราว์เซอร์แล้วใช้ \"นำเข้าสกิน\"</string>
+    <string name="shell_browse_failed">ดาวน์โหลดไม่สำเร็จ ตรวจการเชื่อมต่อแล้วลองใหม่</string>
+    <string name="pg_shellBrowse_title">หาและดาวน์โหลดสกิน</string>
+    <string name="pg_shellBrowse_summary">Skins4Delta, DeltaStyles, Delta Skins, LitRitt, สกิน Pizza Boy บน itch.io, โอเวอร์เลย์ RetroArch</string>
 </resources>

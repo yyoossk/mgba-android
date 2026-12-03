@@ -1207,20 +1207,6 @@
     <string name="other_save_ask_choose">اختيار المجلد</string>
     <string name="other_save_ask_later">ليس الآن</string>
     <string name="shell_none">بدون (التخطيط العادي)</string>
-    <string name="shell_builtin_name">%1$s · %2$s</string>
-    <string name="shell_style_standard">قياسي</string>
-    <string name="shell_style_slim">نحيف</string>
-    <string name="shell_style_round">دائري</string>
-    <string name="shell_color_grey">رمادي</string>
-    <string name="shell_color_black">أسود</string>
-    <string name="shell_color_white">أبيض</string>
-    <string name="shell_color_red">أحمر</string>
-    <string name="shell_color_yellow">أصفر</string>
-    <string name="shell_color_green">أخضر</string>
-    <string name="shell_color_blue">أزرق</string>
-    <string name="shell_color_purple">بنفسجي</string>
-    <string name="shell_color_pink">وردي</string>
-    <string name="shell_color_clear">شفاف</string>
     <string name="shell_pick_title_gb">إطار الجهاز (GB / GBC، عمودي)</string>
     <string name="shell_pick_title_gba">إطار الجهاز (GBA، عمودي)</string>
     <string name="menu_shell">إطار الجهاز (السمة)</string>
@@ -1239,4 +1225,12 @@
     <string name="pg_shellImportFolder_title">استيراد سمة من مجلد</string>
     <string name="pg_shellImportFolder_summary">مجلد طبقة RetroArch (‏.cfg والصور)</string>
     <string name="pg_shellDelete_title">حذف السمات المستوردة</string>
+    <string name="shell_browse_button">البحث عن سمات</string>
+    <string name="shell_browse_title">البحث عن سمات</string>
+    <string name="shell_browse_hint">افتح صفحة السمة واضغط التنزيل: ستُستورد وتُستخدم إطارًا (GB / GBC / GBA فقط).</string>
+    <string name="shell_browse_downloading">جارٍ تنزيل %1$s…</string>
+    <string name="shell_browse_unsupported">لا يمكن استلام هذا التنزيل هنا. نزّله في المتصفح ثم استخدم «استيراد سمة».</string>
+    <string name="shell_browse_failed">فشل التنزيل. تحقق من الاتصال وحاول مجددًا.</string>
+    <string name="pg_shellBrowse_title">ابحث عن سمات ونزّلها</string>
+    <string name="pg_shellBrowse_summary">Skins4Delta وDeltaStyles وDelta Skins وLitRitt وسمات Pizza Boy على itch.io وطبقات RetroArch</string>
 </resources>

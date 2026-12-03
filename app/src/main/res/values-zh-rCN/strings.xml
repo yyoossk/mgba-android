@@ -1234,20 +1234,6 @@
     <string name="other_save_ask_choose">选择文件夹</string>
     <string name="other_save_ask_later">暂不</string>
     <string name="shell_none">无（普通布局）</string>
-    <string name="shell_builtin_name">%1$s · %2$s</string>
-    <string name="shell_style_standard">标准</string>
-    <string name="shell_style_slim">纤薄</string>
-    <string name="shell_style_round">圆润</string>
-    <string name="shell_color_grey">灰色</string>
-    <string name="shell_color_black">黑色</string>
-    <string name="shell_color_white">白色</string>
-    <string name="shell_color_red">红色</string>
-    <string name="shell_color_yellow">黄色</string>
-    <string name="shell_color_green">绿色</string>
-    <string name="shell_color_blue">蓝色</string>
-    <string name="shell_color_purple">紫色</string>
-    <string name="shell_color_pink">粉色</string>
-    <string name="shell_color_clear">透明</string>
     <string name="shell_pick_title_gb">机身外框（GB / GBC，竖屏）</string>
     <string name="shell_pick_title_gba">机身外框（GBA，竖屏）</string>
     <string name="menu_shell">机身外框（皮肤）</string>
@@ -1266,4 +1252,12 @@
     <string name="pg_shellImportFolder_title">从文件夹导入皮肤</string>
     <string name="pg_shellImportFolder_summary">RetroArch 覆盖层文件夹（.cfg 和图片）</string>
     <string name="pg_shellDelete_title">删除已导入的皮肤</string>
+    <string name="shell_browse_button">查找皮肤</string>
+    <string name="shell_browse_title">查找皮肤</string>
+    <string name="shell_browse_hint">打开皮肤页面并点下载，即可导入并设为机身外框（仅限 GB / GBC / GBA 皮肤）。</string>
+    <string name="shell_browse_downloading">正在下载 %1$s…</string>
+    <string name="shell_browse_unsupported">此处无法接收该下载。请在浏览器中下载后使用“导入皮肤”。</string>
+    <string name="shell_browse_failed">下载失败。请检查网络后重试。</string>
+    <string name="pg_shellBrowse_title">查找并下载皮肤</string>
+    <string name="pg_shellBrowse_summary">Skins4Delta、DeltaStyles、Delta Skins、LitRitt、itch.io 的 Pizza Boy 皮肤、RetroArch 覆盖层</string>
 </resources>

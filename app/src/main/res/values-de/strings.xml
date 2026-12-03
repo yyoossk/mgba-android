@@ -1207,20 +1207,6 @@
     <string name="other_save_ask_choose">Ordner wählen</string>
     <string name="other_save_ask_later">Nicht jetzt</string>
     <string name="shell_none">Keiner (normales Layout)</string>
-    <string name="shell_builtin_name">%1$s · %2$s</string>
-    <string name="shell_style_standard">Standard</string>
-    <string name="shell_style_slim">Schmal</string>
-    <string name="shell_style_round">Rund</string>
-    <string name="shell_color_grey">Grau</string>
-    <string name="shell_color_black">Schwarz</string>
-    <string name="shell_color_white">Weiß</string>
-    <string name="shell_color_red">Rot</string>
-    <string name="shell_color_yellow">Gelb</string>
-    <string name="shell_color_green">Grün</string>
-    <string name="shell_color_blue">Blau</string>
-    <string name="shell_color_purple">Lila</string>
-    <string name="shell_color_pink">Rosa</string>
-    <string name="shell_color_clear">Transparent</string>
     <string name="shell_pick_title_gb">Gehäuserahmen (GB / GBC, Hochformat)</string>
     <string name="shell_pick_title_gba">Gehäuserahmen (GBA, Hochformat)</string>
     <string name="menu_shell">Gehäuserahmen (Skin)</string>
@@ -1239,4 +1225,12 @@
     <string name="pg_shellImportFolder_title">Skin aus Ordner importieren</string>
     <string name="pg_shellImportFolder_summary">RetroArch-Overlay-Ordner (.cfg und Bilder)</string>
     <string name="pg_shellDelete_title">Importierte Skins löschen</string>
+    <string name="shell_browse_button">Skins suchen</string>
+    <string name="shell_browse_title">Skins suchen</string>
+    <string name="shell_browse_hint">Skin-Seite öffnen und Download tippen: Der Skin wird importiert und als Rahmen genutzt (nur GB / GBC / GBA).</string>
+    <string name="shell_browse_downloading">%1$s wird geladen…</string>
+    <string name="shell_browse_unsupported">Dieser Download geht hier nicht. Im Browser laden und „Skin importieren“ nutzen.</string>
+    <string name="shell_browse_failed">Download fehlgeschlagen. Verbindung prüfen und erneut versuchen.</string>
+    <string name="pg_shellBrowse_title">Skins suchen und laden</string>
+    <string name="pg_shellBrowse_summary">Skins4Delta, DeltaStyles, Delta Skins, LitRitt, Pizza-Boy-Skins auf itch.io, RetroArch-Overlays</string>
 </resources>

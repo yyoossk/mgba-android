@@ -1235,20 +1235,6 @@
     <string name="other_save_ask_choose">選擇資料夾</string>
     <string name="other_save_ask_later">暫不</string>
     <string name="shell_none">無（一般版面）</string>
-    <string name="shell_builtin_name">%1$s · %2$s</string>
-    <string name="shell_style_standard">標準</string>
-    <string name="shell_style_slim">纖薄</string>
-    <string name="shell_style_round">圓潤</string>
-    <string name="shell_color_grey">灰色</string>
-    <string name="shell_color_black">黑色</string>
-    <string name="shell_color_white">白色</string>
-    <string name="shell_color_red">紅色</string>
-    <string name="shell_color_yellow">黃色</string>
-    <string name="shell_color_green">綠色</string>
-    <string name="shell_color_blue">藍色</string>
-    <string name="shell_color_purple">紫色</string>
-    <string name="shell_color_pink">粉色</string>
-    <string name="shell_color_clear">透明</string>
     <string name="shell_pick_title_gb">機身外框（GB / GBC，直向）</string>
     <string name="shell_pick_title_gba">機身外框（GBA，直向）</string>
     <string name="menu_shell">機身外框（外觀）</string>
@@ -1267,4 +1253,12 @@
     <string name="pg_shellImportFolder_title">從資料夾匯入外觀</string>
     <string name="pg_shellImportFolder_summary">RetroArch 覆蓋層資料夾（.cfg 和圖片）</string>
     <string name="pg_shellDelete_title">刪除已匯入的外觀</string>
+    <string name="shell_browse_button">尋找外觀</string>
+    <string name="shell_browse_title">尋找外觀</string>
+    <string name="shell_browse_hint">打開外觀頁面並點下載，即可匯入並設為機身外框（僅限 GB / GBC / GBA 外觀）。</string>
+    <string name="shell_browse_downloading">正在下載 %1$s…</string>
+    <string name="shell_browse_unsupported">此處無法接收該下載。請在瀏覽器中下載後使用「匯入外觀」。</string>
+    <string name="shell_browse_failed">下載失敗。請檢查網路後重試。</string>
+    <string name="pg_shellBrowse_title">尋找並下載外觀</string>
+    <string name="pg_shellBrowse_summary">Skins4Delta、DeltaStyles、Delta Skins、LitRitt、itch.io 的 Pizza Boy 外觀、RetroArch 覆蓋層</string>
 </resources>

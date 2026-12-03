@@ -1234,20 +1234,6 @@
     <string name="other_save_ask_choose">Choose folder</string>
     <string name="other_save_ask_later">Not now</string>
     <string name="shell_none">None (normal layout)</string>
-    <string name="shell_builtin_name">%1$s · %2$s</string>
-    <string name="shell_style_standard">Standard</string>
-    <string name="shell_style_slim">Slim</string>
-    <string name="shell_style_round">Round</string>
-    <string name="shell_color_grey">Grey</string>
-    <string name="shell_color_black">Black</string>
-    <string name="shell_color_white">White</string>
-    <string name="shell_color_red">Red</string>
-    <string name="shell_color_yellow">Yellow</string>
-    <string name="shell_color_green">Green</string>
-    <string name="shell_color_blue">Blue</string>
-    <string name="shell_color_purple">Purple</string>
-    <string name="shell_color_pink">Pink</string>
-    <string name="shell_color_clear">Clear</string>
     <string name="shell_pick_title_gb">Device frame (GB / GBC, portrait)</string>
     <string name="shell_pick_title_gba">Device frame (GBA, portrait)</string>
     <string name="menu_shell">Device frame (skin)</string>
@@ -1266,4 +1252,12 @@
     <string name="pg_shellImportFolder_title">Import skin from folder</string>
     <string name="pg_shellImportFolder_summary">A RetroArch overlay folder (.cfg and pictures)</string>
     <string name="pg_shellDelete_title">Delete imported skins</string>
+    <string name="shell_browse_button">Find skins</string>
+    <string name="shell_browse_title">Find skins</string>
+    <string name="shell_browse_hint">Open a skin page and press its download link. The skin is imported and used as the device frame (GB / GBC / GBA skins only).</string>
+    <string name="shell_browse_downloading">Downloading %1$s…</string>
+    <string name="shell_browse_unsupported">This download cannot be received here. Download it in your browser and use \"Import skin\".</string>
+    <string name="shell_browse_failed">Download failed. Check the connection and try again.</string>
+    <string name="pg_shellBrowse_title">Find and download skins</string>
+    <string name="pg_shellBrowse_summary">Skins4Delta, DeltaStyles, Delta Skins, LitRitt, Pizza Boy skins on itch.io, RetroArch overlays</string>
 </resources>

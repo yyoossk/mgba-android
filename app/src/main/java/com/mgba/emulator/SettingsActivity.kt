@@ -131,12 +131,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                     Toast.makeText(ctx, r.error ?: R.string.shell_import_failed, Toast.LENGTH_LONG).show()
                     return@runOnUiThread
                 }
-                // 読み込んだスキンをすぐ使う（GB 用・GBA 用のうち、使えるほう）
-                val skin = Shell.imported(ctx).firstOrNull { it.first == r.id }
-                val e = GameConfig.globalPrefs(ctx).edit()
-                if (skin?.third?.first != false) e.putString(Shell.prefKey(false), r.id)
-                if (skin?.third?.second != false) e.putString(Shell.prefKey(true), r.id)
-                e.apply()
+                ShellImport.useImported(ctx, r.id)
                 Toast.makeText(ctx, ctx.getString(R.string.shell_imported, r.name ?: ""), Toast.LENGTH_LONG).show()
                 if (isAdded) updateSummaries()
             }
@@ -243,6 +238,11 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        updateSummaries() // スキンを探す画面から戻ったときなど
+    }
+
     /** 第31弾：No-Intro の照合表をネットから取る（裏で） */
     private fun downloadDats() {
         val ctx = requireContext().applicationContext
@@ -262,6 +262,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         when {
             key == "keymap" -> KeyMapDialog.show(requireContext())
             key == "shellGb" || key == "shellGba" -> ShellPicker.show(requireContext(), key == "shellGba", { updateSummaries() })
+            key == "shellBrowse" -> SkinBrowserActivity.open(requireContext())
             key == "shellImport" -> pickShellFile.launch(arrayOf("*/*"))
             key == "shellImportFolder" -> pickShellFolder.launch(null)
             key == "shellDelete" -> {

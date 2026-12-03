@@ -26,6 +26,16 @@ import kotlin.math.min
 object ShellImport {
     class Result(val id: String?, val name: String?, val error: Int?)
 
+    /** 読み込んだスキンをすぐ使う（GB 用・GBA 用のうち、使えるほう） */
+    fun useImported(context: Context, id: String) {
+        Shell.forget(id)
+        val skin = Shell.imported(context).firstOrNull { it.first == id }
+        val e = GameConfig.globalPrefs(context).edit()
+        if (skin?.third?.first != false) e.putString(Shell.prefKey(false), id)
+        if (skin?.third?.second != false) e.putString(Shell.prefKey(true), id)
+        e.apply()
+    }
+
     private val IMAGE_EXT = setOf("png", "jpg", "jpeg", "webp")
     private const val MAX_TOTAL = 300L * 1024 * 1024
 

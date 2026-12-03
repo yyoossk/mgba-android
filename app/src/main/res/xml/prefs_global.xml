@@ -188,6 +188,7 @@
         <PreferenceCategory app:title="@string/pg_cat_shell">
             <Preference app:key="shellGb" app:title="@string/pg_shellGb_title" />
             <Preference app:key="shellGba" app:title="@string/pg_shellGba_title" />
+            <Preference app:key="shellBrowse" app:title="@string/pg_shellBrowse_title" app:summary="@string/pg_shellBrowse_summary" />
             <Preference app:key="shellImport" app:title="@string/pg_shellImport_title" app:summary="@string/pg_shellImport_summary" />
             <Preference app:key="shellImportFolder" app:title="@string/pg_shellImportFolder_title" app:summary="@string/pg_shellImportFolder_summary" />
             <Preference app:key="shellDelete" app:title="@string/pg_shellDelete_title" />

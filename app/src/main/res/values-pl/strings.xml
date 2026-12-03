@@ -1207,20 +1207,6 @@
     <string name="other_save_ask_choose">Wybierz folder</string>
     <string name="other_save_ask_later">Nie teraz</string>
     <string name="shell_none">Brak (zwykły układ)</string>
-    <string name="shell_builtin_name">%1$s · %2$s</string>
-    <string name="shell_style_standard">Standard</string>
-    <string name="shell_style_slim">Smukły</string>
-    <string name="shell_style_round">Zaokrąglony</string>
-    <string name="shell_color_grey">Szary</string>
-    <string name="shell_color_black">Czarny</string>
-    <string name="shell_color_white">Biały</string>
-    <string name="shell_color_red">Czerwony</string>
-    <string name="shell_color_yellow">Żółty</string>
-    <string name="shell_color_green">Zielony</string>
-    <string name="shell_color_blue">Niebieski</string>
-    <string name="shell_color_purple">Fioletowy</string>
-    <string name="shell_color_pink">Różowy</string>
-    <string name="shell_color_clear">Przezroczysty</string>
     <string name="shell_pick_title_gb">Ramka obudowy (GB / GBC, pion)</string>
     <string name="shell_pick_title_gba">Ramka obudowy (GBA, pion)</string>
     <string name="menu_shell">Ramka obudowy (skórka)</string>
@@ -1239,4 +1225,12 @@
     <string name="pg_shellImportFolder_title">Importuj skórkę z folderu</string>
     <string name="pg_shellImportFolder_summary">Folder nakładki RetroArch (.cfg i obrazy)</string>
     <string name="pg_shellDelete_title">Usuń zaimportowane skórki</string>
+    <string name="shell_browse_button">Szukaj skórek</string>
+    <string name="shell_browse_title">Szukaj skórek</string>
+    <string name="shell_browse_hint">Otwórz stronę skórki i stuknij pobieranie: zostanie zaimportowana jako ramka (tylko GB / GBC / GBA).</string>
+    <string name="shell_browse_downloading">Pobieranie %1$s…</string>
+    <string name="shell_browse_unsupported">Tego pobierania nie można tu odebrać. Pobierz w przeglądarce i użyj „Importuj skórkę”.</string>
+    <string name="shell_browse_failed">Pobieranie nie powiodło się. Sprawdź połączenie i spróbuj ponownie.</string>
+    <string name="pg_shellBrowse_title">Szukaj i pobierz skórki</string>
+    <string name="pg_shellBrowse_summary">Skins4Delta, DeltaStyles, Delta Skins, LitRitt, skórki Pizza Boy na itch.io, nakładki RetroArch</string>
 </resources>

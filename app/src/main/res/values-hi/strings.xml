@@ -1207,20 +1207,6 @@
     <string name="other_save_ask_choose">फ़ोल्डर चुनें</string>
     <string name="other_save_ask_later">अभी नहीं</string>
     <string name="shell_none">कोई नहीं (सामान्य लेआउट)</string>
-    <string name="shell_builtin_name">%1$s · %2$s</string>
-    <string name="shell_style_standard">स्टैंडर्ड</string>
-    <string name="shell_style_slim">स्लिम</string>
-    <string name="shell_style_round">गोल</string>
-    <string name="shell_color_grey">ग्रे</string>
-    <string name="shell_color_black">काला</string>
-    <string name="shell_color_white">सफ़ेद</string>
-    <string name="shell_color_red">लाल</string>
-    <string name="shell_color_yellow">पीला</string>
-    <string name="shell_color_green">हरा</string>
-    <string name="shell_color_blue">नीला</string>
-    <string name="shell_color_purple">बैंगनी</string>
-    <string name="shell_color_pink">गुलाबी</string>
-    <string name="shell_color_clear">पारदर्शी</string>
     <string name="shell_pick_title_gb">डिवाइस फ़्रेम (GB / GBC, पोर्ट्रेट)</string>
     <string name="shell_pick_title_gba">डिवाइस फ़्रेम (GBA, पोर्ट्रेट)</string>
     <string name="menu_shell">डिवाइस फ़्रेम (स्किन)</string>
@@ -1239,4 +1225,12 @@
     <string name="pg_shellImportFolder_title">फ़ोल्डर से स्किन इम्पोर्ट</string>
     <string name="pg_shellImportFolder_summary">RetroArch ओवरले फ़ोल्डर (.cfg और चित्र)</string>
     <string name="pg_shellDelete_title">इम्पोर्ट की गई स्किन हटाएँ</string>
+    <string name="shell_browse_button">स्किन खोजें</string>
+    <string name="shell_browse_title">स्किन खोजें</string>
+    <string name="shell_browse_hint">स्किन का पेज खोलकर डाउनलोड दबाएँ: स्किन इम्पोर्ट होकर फ़्रेम बन जाएगी (केवल GB / GBC / GBA)।</string>
+    <string name="shell_browse_downloading">%1$s डाउनलोड हो रहा है…</string>
+    <string name="shell_browse_unsupported">यह डाउनलोड यहाँ नहीं लिया जा सकता। ब्राउज़र में डाउनलोड कर \"स्किन इम्पोर्ट करें\" इस्तेमाल करें।</string>
+    <string name="shell_browse_failed">डाउनलोड नहीं हुआ। कनेक्शन जाँचकर फिर कोशिश करें।</string>
+    <string name="pg_shellBrowse_title">स्किन खोजें और डाउनलोड करें</string>
+    <string name="pg_shellBrowse_summary">Skins4Delta, DeltaStyles, Delta Skins, LitRitt, itch.io पर Pizza Boy स्किन, RetroArch ओवरले</string>
 </resources>

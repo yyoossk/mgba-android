@@ -1207,20 +1207,6 @@
     <string name="other_save_ask_choose">Вибрати теку</string>
     <string name="other_save_ask_later">Не зараз</string>
     <string name="shell_none">Немає (звичайний вигляд)</string>
-    <string name="shell_builtin_name">%1$s · %2$s</string>
-    <string name="shell_style_standard">Стандарт</string>
-    <string name="shell_style_slim">Тонкий</string>
-    <string name="shell_style_round">Заокруглений</string>
-    <string name="shell_color_grey">Сірий</string>
-    <string name="shell_color_black">Чорний</string>
-    <string name="shell_color_white">Білий</string>
-    <string name="shell_color_red">Червоний</string>
-    <string name="shell_color_yellow">Жовтий</string>
-    <string name="shell_color_green">Зелений</string>
-    <string name="shell_color_blue">Синій</string>
-    <string name="shell_color_purple">Фіолетовий</string>
-    <string name="shell_color_pink">Рожевий</string>
-    <string name="shell_color_clear">Прозорий</string>
     <string name="shell_pick_title_gb">Рамка корпусу (GB / GBC, портрет)</string>
     <string name="shell_pick_title_gba">Рамка корпусу (GBA, портрет)</string>
     <string name="menu_shell">Рамка корпусу (скін)</string>
@@ -1239,4 +1225,12 @@
     <string name="pg_shellImportFolder_title">Імпорт скіна з теки</string>
     <string name="pg_shellImportFolder_summary">Тека оверлея RetroArch (.cfg і картинки)</string>
     <string name="pg_shellDelete_title">Видалити імпортовані скіни</string>
+    <string name="shell_browse_button">Знайти скіни</string>
+    <string name="shell_browse_title">Знайти скіни</string>
+    <string name="shell_browse_hint">Відкрийте сторінку скіна й натисніть завантаження: його буде імпортовано й вибрано як рамку (лише GB / GBC / GBA).</string>
+    <string name="shell_browse_downloading">Завантаження %1$s…</string>
+    <string name="shell_browse_unsupported">Це завантаження не можна прийняти тут. Завантажте в браузері й скористайтеся «Імпорт скіна».</string>
+    <string name="shell_browse_failed">Не вдалося завантажити. Перевірте з’єднання й повторіть.</string>
+    <string name="pg_shellBrowse_title">Знайти й завантажити скіни</string>
+    <string name="pg_shellBrowse_summary">Skins4Delta, DeltaStyles, Delta Skins, LitRitt, скіни Pizza Boy на itch.io, оверлеї RetroArch</string>
 </resources>

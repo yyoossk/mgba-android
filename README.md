@@ -25,7 +25,7 @@ Requires Android 8.0 or later. The app checks for updates and can install new ve
 - Automatic patching (.ips / .ups / .bps / .xdelta and more), cheats
 - Link cable: two games on one device, local Wi-Fi, internet, Wi-Fi Direct, Bluetooth, rollback netplay
 - Automatic import of existing saves from RetroArch and other emulators
-- Device frames in portrait: the game appears inside the screen of a handheld-style frame, and the buttons drawn on the frame can be pressed. 3 original designs × 10 colors for GB / GBC and for GBA, plus skin import: Delta (.deltaskin), RetroArch overlays (zip or folder) and picture skins such as Pizza Boy backgrounds
+- Device frames (skins) in portrait: the game appears inside the screen of a skin, and the buttons drawn on the skin can be pressed. Find and download skins inside the app (Skins4Delta, DeltaStyles, Delta Skins, LitRitt, Pizza Boy skins on itch.io, RetroArch overlays), or import files: Delta (.deltaskin), RetroArch overlays (zip or folder) and picture skins such as Pizza Boy backgrounds. No skins are included in the app
 - 19 interface languages (defaults to the system language)
 
 ### Reporting bugs
@@ -66,19 +66,19 @@ Before reporting: problems caused by old devices, specific models or the device 
 
 Android 8.0 以上で動きます。新しい版はアプリが自動で確かめて入れられます（⋮ →「設定」→「アプリの更新」）。
 
-## 本体の枠（縦画面）
+## 本体の枠（スキン・縦画面）
 
-縦画面のとき、ゲームの画面を携帯ゲーム機ふうの本体の画面の中に出し、本体に描かれたボタンをそのまま押して遊べます。
+縦画面のとき、ゲームの画面をスキン（本体の絵）の画面の中に出し、スキンに描かれたボタンをそのまま押して遊べます。スキンはアプリには入っていません。作った人が配っているものを、自分でダウンロードして使います。
 
-- **選び方**：ゲーム中のメニュー →「設定・ボタンの配置」→「本体の枠（スキン）」で、見本の絵を見ながら選べます。⋮ →「設定」→「画面のボタン」→「本体の枠（縦画面）」の「GB・GBC の枠」「GBA の枠」でも選べます（GB・GBC と GBA で別々に選べます）。
-- **アプリに入っている枠**：オリジナルのデザイン 3 種（スタンダード・スリム・ラウンド）× 10 色（グレー・ブラック・ホワイト・レッド・イエロー・グリーン・ブルー・パープル・ピンク・クリア）。GB・GBC 用と GBA 用（L・R つき）があります。本体の「≡」でメニュー、「≫」でターボの入・切です。
-- **スキンを読み込む**：「本体の枠（縦画面）」の「スキンを読み込む」で、次のファイルを選べます。読み込むとすぐその枠になります。
-  - Delta（iPhone のエミュレーター）のスキン（.deltaskin）：ボタンと画面の場所もそのまま使います（GB・GBC 用、GBA 用）
+- **スキンを探してダウンロードする**：⋮ →「設定」→「画面のボタン」→「本体の枠（縦画面）」→「スキンを探してダウンロードする」。アプリの中でスキンを配っているサイト（Skins4Delta・DeltaStyles・Delta Skins・LitRitt・itch.io の Pizza Boy 用スキン・RetroArch のオーバーレイ）が開きます。ほしいスキンのダウンロードを押すと、そのまま読み込んで本体の枠になります（GB・GBC・GBA 用のスキンだけ使えます）。ゲーム中のメニュー →「設定・ボタンの配置」→「本体の枠（スキン）」の一覧の「スキンを探す」からも開けます。
+- **選ぶ・切り替える**：ゲーム中のメニュー →「設定・ボタンの配置」→「本体の枠（スキン）」で、見本の絵を見ながら選べます。⋮ →「設定」→「画面のボタン」→「本体の枠（縦画面）」の「GB・GBC の枠」「GBA の枠」でも選べます（GB・GBC と GBA で別々に選べます）。
+- **ファイルから読み込む**：「スキンを読み込む」で、ダウンロード済みのファイルを選べます。
+  - Delta のスキン（.deltaskin）：絵・ボタンの場所・画面の場所をそのまま使います（GB・GBC 用、GBA 用）
   - RetroArch のオーバーレイ（.cfg と画像を zip にまとめたもの）：フォルダのままなら「フォルダからスキンを読み込む」で選びます。ゲームの画面は、絵の透明な所（または真っ黒な所）に出します
-  - Pizza Boy などの画像のスキン（zip）・ただの画像：絵を背景にして、いつもの画面のボタンを上に重ねます
-- **消す**：「読み込んだスキンを消す」。いつもの画面に戻すときは、枠の一覧で「なし（いつもの画面）」を選びます。
-- 横画面のときは、読み込んだスキンに横画面用の絵があればそれを使い、なければいつもの画面です。
-- 本体の枠のボタンは動かせません（「ボタンの配置を変える」はいつもの画面のボタン用です）。
+  - Pizza Boy などの画像のスキン（zip）・ただの画像：絵を背景にして、いつもの画面のボタンを上に重ねます（Pizza Boy のスキンは中身の仕様が公開されていないため、ボタンの場所は読み取れません）
+- **消す・元に戻す**：「読み込んだスキンを消す」で消せます。いつもの画面に戻すときは、一覧で「なし（いつもの画面）」を選びます。
+- 横画面のときは、スキンに横画面用の絵があればそれを使い、なければいつもの画面です。
+- スキンのボタンは動かせません（「ボタンの配置を変える」はいつもの画面のボタン用です）。
 
 ## 不具合の報告
 

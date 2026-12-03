@@ -1207,20 +1207,6 @@
     <string name="other_save_ask_choose">Choisir le dossier</string>
     <string name="other_save_ask_later">Pas maintenant</string>
     <string name="shell_none">Aucun (disposition normale)</string>
-    <string name="shell_builtin_name">%1$s · %2$s</string>
-    <string name="shell_style_standard">Standard</string>
-    <string name="shell_style_slim">Fin</string>
-    <string name="shell_style_round">Arrondi</string>
-    <string name="shell_color_grey">Gris</string>
-    <string name="shell_color_black">Noir</string>
-    <string name="shell_color_white">Blanc</string>
-    <string name="shell_color_red">Rouge</string>
-    <string name="shell_color_yellow">Jaune</string>
-    <string name="shell_color_green">Vert</string>
-    <string name="shell_color_blue">Bleu</string>
-    <string name="shell_color_purple">Violet</string>
-    <string name="shell_color_pink">Rose</string>
-    <string name="shell_color_clear">Transparent</string>
     <string name="shell_pick_title_gb">Cadre de console (GB / GBC, portrait)</string>
     <string name="shell_pick_title_gba">Cadre de console (GBA, portrait)</string>
     <string name="menu_shell">Cadre de console (skin)</string>
@@ -1239,4 +1225,12 @@
     <string name="pg_shellImportFolder_title">Importer un skin depuis un dossier</string>
     <string name="pg_shellImportFolder_summary">Dossier d’overlay RetroArch (.cfg et images)</string>
     <string name="pg_shellDelete_title">Supprimer les skins importés</string>
+    <string name="shell_browse_button">Trouver des skins</string>
+    <string name="shell_browse_title">Trouver des skins</string>
+    <string name="shell_browse_hint">Ouvrez la page d’un skin et touchez le téléchargement : il est importé et utilisé comme cadre (GB / GBC / GBA).</string>
+    <string name="shell_browse_downloading">Téléchargement de %1$s…</string>
+    <string name="shell_browse_unsupported">Ce téléchargement n’est pas possible ici. Téléchargez-le dans le navigateur puis « Importer un skin ».</string>
+    <string name="shell_browse_failed">Échec du téléchargement. Vérifiez la connexion et réessayez.</string>
+    <string name="pg_shellBrowse_title">Trouver et télécharger des skins</string>
+    <string name="pg_shellBrowse_summary">Skins4Delta, DeltaStyles, Delta Skins, LitRitt, skins Pizza Boy sur itch.io, overlays RetroArch</string>
 </resources>

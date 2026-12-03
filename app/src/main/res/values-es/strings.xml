@@ -1207,20 +1207,6 @@
     <string name="other_save_ask_choose">Elegir carpeta</string>
     <string name="other_save_ask_later">Ahora no</string>
     <string name="shell_none">Ninguno (diseño normal)</string>
-    <string name="shell_builtin_name">%1$s · %2$s</string>
-    <string name="shell_style_standard">Estándar</string>
-    <string name="shell_style_slim">Delgado</string>
-    <string name="shell_style_round">Redondeado</string>
-    <string name="shell_color_grey">Gris</string>
-    <string name="shell_color_black">Negro</string>
-    <string name="shell_color_white">Blanco</string>
-    <string name="shell_color_red">Rojo</string>
-    <string name="shell_color_yellow">Amarillo</string>
-    <string name="shell_color_green">Verde</string>
-    <string name="shell_color_blue">Azul</string>
-    <string name="shell_color_purple">Morado</string>
-    <string name="shell_color_pink">Rosa</string>
-    <string name="shell_color_clear">Transparente</string>
     <string name="shell_pick_title_gb">Marco de consola (GB / GBC, vertical)</string>
     <string name="shell_pick_title_gba">Marco de consola (GBA, vertical)</string>
     <string name="menu_shell">Marco de consola (skin)</string>
@@ -1239,4 +1225,12 @@
     <string name="pg_shellImportFolder_title">Importar skin desde carpeta</string>
     <string name="pg_shellImportFolder_summary">Carpeta de superposición de RetroArch (.cfg e imágenes)</string>
     <string name="pg_shellDelete_title">Borrar skins importados</string>
+    <string name="shell_browse_button">Buscar skins</string>
+    <string name="shell_browse_title">Buscar skins</string>
+    <string name="shell_browse_hint">Abre la página de un skin y pulsa descargar: se importa y se usa como marco (solo GB / GBC / GBA).</string>
+    <string name="shell_browse_downloading">Descargando %1$s…</string>
+    <string name="shell_browse_unsupported">Esta descarga no se puede recibir aquí. Descárgala en el navegador y usa «Importar skin».</string>
+    <string name="shell_browse_failed">No se pudo descargar. Revisa la conexión y vuelve a intentarlo.</string>
+    <string name="pg_shellBrowse_title">Buscar y descargar skins</string>
+    <string name="pg_shellBrowse_summary">Skins4Delta, DeltaStyles, Delta Skins, LitRitt, skins de Pizza Boy en itch.io, superposiciones de RetroArch</string>
 </resources>

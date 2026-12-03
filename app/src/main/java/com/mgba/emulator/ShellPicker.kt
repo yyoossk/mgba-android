@@ -48,6 +48,7 @@ object ShellPicker {
                 prefs.edit().putString(key, id).apply()
                 onPicked(id)
             }
+            .setNeutralButton(R.string.shell_browse_button) { _, _ -> SkinBrowserActivity.open(context) }
             .setNegativeButton(android.R.string.cancel) { _, _ -> onCancel?.invoke() }
             .create()
         onCancel?.let { cb -> dialog.setOnCancelListener { cb() } }
