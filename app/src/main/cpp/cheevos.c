@@ -49,7 +49,6 @@ static unsigned raEvHead = 0, raEvTail = 0;
 static char raNewToken[160];      /* ログインできた：アプリが保存する */
 static bool raNewTokenReady = false;
 static atomic_bool raHardcoreOn = false;
-static bool raGameLoaded = false;
 
 /* 設定 */
 static char raUser[96], raToken[160], raPassword[160];
@@ -231,7 +230,6 @@ static void RC_CCONV raGameDone(int result, const char* error, rc_client_t* clie
 		raEvent("実績を読み込めませんでした：%s", error ? error : "");
 		return;
 	}
-	raGameLoaded = true;
 	const rc_client_game_t* g = rc_client_get_game_info(client);
 	rc_client_user_game_summary_t sum;
 	rc_client_get_user_game_summary(client, &sum);
@@ -253,7 +251,6 @@ static void raStart(void) {
 	rc_client_set_event_handler(raClient, raEventHandler);
 	rc_client_set_hardcore_enabled(raClient, raHardcore ? 1 : 0);
 	atomic_store(&raHardcoreOn, raHardcore);
-	raGameLoaded = false;
 	if (raToken[0]) {
 		rc_client_begin_login_with_token(raClient, raUser, raToken, raLoginDone, NULL);
 	} else if (raPassword[0]) {
@@ -293,7 +290,6 @@ static void raStop(void) {
 	rc_client_unload_game(raClient);
 	rc_client_destroy(raClient);
 	raClient = NULL;
-	raGameLoaded = false;
 	atomic_store(&raHardcoreOn, false);
 	pthread_mutex_lock(&raLock);
 	for (int i = 0; i < RA_REQ_MAX; ++i) {

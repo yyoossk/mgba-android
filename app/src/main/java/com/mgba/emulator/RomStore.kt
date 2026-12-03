@@ -451,7 +451,6 @@ class RomStore(private val context: Context) {
     /** モバイルアダプタ GB の設定（本体の記憶。番号の登録など） */
     fun mobileConfigFile() = File(context.filesDir, "mobile_adapter.cfg")
     val scriptDir get() = dir("scripts")
-    val pictureDir get() = dir("pictures")
     val movieDir get() = dir("movies")
 
     /** ROM のゲームコード（GBA は 0xAC の 4 文字。GB は空） */

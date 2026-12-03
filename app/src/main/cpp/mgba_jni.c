@@ -136,7 +136,6 @@ static bool audioSplitCore = true; /* 音の出力のスレッドを、エミュ
 static atomic_int emuCpuNow = -1;
 static atomic_int audioCoreMoves = 0;
 static atomic_bool drcOutputWanted = true;   /* 設定：出力側に残っている音も見て速さを合わせる（第29弾） */
-static atomic_int drcOutputDev = 0;
 static atomic_bool audioReopenFadeWanted = true; /* 設定：出力を開き直したら、なめらかにつなぐ（第29弾） */
 static atomic_bool audioReopenFade = false;
 static atomic_bool audioShared = false;          /* 今の出力が共有（独占で開けなかった） */
@@ -2507,7 +2506,6 @@ static bool threadBoost = true;
 /* 第28弾：このスレッドの「最低これだけの速さで動かす」目安（uclamp の util_min）を上げる。
  *   CPU の周波数が下がりすぎて 1 フレームの計算が間に合わない（音のブツブツ・遅れ）のを防ぐ。0〜1024 */
 static atomic_int uclampMin = 512;
-static atomic_int uclampOk = 0;
 struct mgbaSchedAttr {
 	uint32_t size, policy;
 	uint64_t flags;
@@ -2525,7 +2523,6 @@ static bool uclampThisThread(int utilMin) {
 	a.utilMin = (uint32_t) (utilMin < 0 ? 0 : utilMin > 1024 ? 1024 : utilMin);
 	a.utilMax = 1024;
 	if (syscall(__NR_sched_setattr, 0, &a, 0) == 0) {
-		atomic_store(&uclampOk, 1);
 		return true;
 	}
 #else
@@ -4100,7 +4097,6 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	atomic_store(&audioWorkerWanted, false);
 	atomic_store(&audioDeviceId, 0);
 	atomic_store(&audioUsageMedia, false);
-	atomic_store(&audioPowerSaving, false);
 	atomic_store(&saveBoostOn, true);
 	vkWantPresentWait = false;
 	vkWantPresentFence = true;
@@ -4372,8 +4368,6 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			atomic_store(&audioDeviceId, atoi(v));
 		} else if (!strcmp(k, "audioUsageMedia")) {
 			atomic_store(&audioUsageMedia, atoi(v) != 0);
-		} else if (!strcmp(k, "audioPowerSaving")) {
-			atomic_store(&audioPowerSaving, atoi(v) != 0);
 		} else if (!strcmp(k, "saveBoost")) {
 			atomic_store(&saveBoostOn, atoi(v) != 0);
 		} else if (!strcmp(k, "netRedundant")) {

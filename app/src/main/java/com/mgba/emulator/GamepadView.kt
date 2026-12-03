@@ -95,7 +95,6 @@ class GamepadView @JvmOverloads constructor(
         var dx = 0f; var dy = 0f; var hw = 0f; var hh = 0f
     }
     private var raDpad: List<RaPart> = emptyList()
-    private var raInert: List<RaPart> = emptyList()   // GB・GBA にないボタン（X・Y・L2・R2・L3・R3・アナログ）。出さない
     private val raImage = HashMap<String, String>()    // ボタンの id → 絵の名前
     private val raBitmaps = HashMap<String, Bitmap?>()
     private val raPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -127,7 +126,6 @@ class GamepadView @JvmOverloads constructor(
         val byId = mapOf("a" to btnA, "b" to btnB, "l" to btnL, "r" to btnR, "start" to btnStart, "select" to btnSelect,
             "fast" to btnFast, "menu" to btnMenu, "menu2" to btnMenu2, "hide" to btnHide)
         val dp = ArrayList<RaPart>()
-        val inert = ArrayList<RaPart>()
         raImage.clear()
         for (it in items) {
             val b = byId[it.id]
@@ -144,10 +142,9 @@ class GamepadView @JvmOverloads constructor(
                 part.hw = part.rect.width() / 2 / r
                 part.hh = part.rect.height() / 2 / r
                 dp += part
-            } else inert += part
+            } // GB・GBA にないボタン（X・Y・L2・R2・L3・R3・アナログ）は出さない
         }
         raDpad = dp
-        raInert = inert
     }
 
     private fun drawRetroArch(canvas: Canvas) {

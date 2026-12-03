@@ -26,7 +26,6 @@ class ExternalScreen(
 ) : DisplayManager.DisplayListener {
     private val dm = activity.getSystemService(DisplayManager::class.java)
     private var presentation: GamePresentation? = null
-    val active get() = presentation != null
 
     fun start() {
         dm?.registerDisplayListener(this, Handler(Looper.getMainLooper()))

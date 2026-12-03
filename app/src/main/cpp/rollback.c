@@ -108,7 +108,6 @@ static uint32_t rbStallCount = 0;
 static pthread_cond_t rbArrive = PTHREAD_COND_INITIALIZER; /* 第29弾：相手のボタンが届いたら知らせる */
 static atomic_bool rbTimeSync = true;      /* 設定：GGPO 式の時間合わせ（第29弾） */
 static double rbAdvAvg = 0;                /* 相手より進んでいるフレーム数（ならした値） */
-static atomic_int rbAdvantage100 = 0;      /* 表示用（×100） */
 static atomic_uint rbSyncSlows = 0;        /* 少しゆっくりにした回数 */
 static uint32_t rbLastCrcFrame = 0;
 static int rbPaceToggle = 0;
@@ -1790,7 +1789,6 @@ static bool rbRunFrame(unsigned localKeys) {
 	if (atomic_load(&rbTimeSync)) {
 		double adv = (double) F - ((double) minNext + pingFrames / 2.0 + rbDelay);
 		rbAdvAvg = rbAdvAvg * 0.9 + adv * 0.1;
-		atomic_store(&rbAdvantage100, (int) (rbAdvAvg * 100));
 		if (rbAdvAvg > 0.5) {
 			int64_t extra = (int64_t) ((rbAdvAvg - 0.5) * 1000000.0); /* 1 フレーム進みすぎ → 0.5ms */
 			if (extra > 1000000) extra = 1000000;

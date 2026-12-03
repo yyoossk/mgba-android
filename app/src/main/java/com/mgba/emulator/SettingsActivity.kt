@@ -138,10 +138,10 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         setPreferencesFromResource(R.xml.prefs_global, rootKey)
         store = RomStore(requireContext())
         updateSummaries()
-        // アプリの言語（端末の言語に合わせる・日本語・English・中文・한국어）
+        // アプリの言語（端末の言語に合わせる・日本語・English・中文・한국어 ほか 14 言語）
         findPreference<androidx.preference.ListPreference>("language")?.apply {
             value = androidx.appcompat.app.AppCompatDelegate.getApplicationLocales().toLanguageTags().let { tag ->
-                listOf("ja", "en", "zh-CN", "zh-TW", "ko").firstOrNull { tag.startsWith(it) } ?: (if (tag.startsWith("zh")) "zh-CN" else "")
+                listOf("ja", "en", "zh-CN", "zh-TW", "ko", "es", "pt-BR", "fr", "de", "it", "ru", "uk", "pl", "tr", "ar", "id", "vi", "th", "hi").firstOrNull { tag.startsWith(it) || (it == "id" && tag.startsWith("in")) } ?: (if (tag.startsWith("zh")) "zh-CN" else "")
             }
             setOnPreferenceChangeListener { _, v ->
                 androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags(v as String))

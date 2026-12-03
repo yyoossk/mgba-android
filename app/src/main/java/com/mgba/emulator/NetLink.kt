@@ -82,7 +82,7 @@ data class NetPlan(
     val btAddress: String?, // Bluetooth で入るときの相手
     val multiSpec: Boolean = false, // GBA マルチの先回り（実験的）
     val rbDelay: Int = 1,           // ロールバック：入力の遅れ（フレーム）
-    val rbShare: Int = 0,           // ロールバック：ボタンの分け方（RB_SHARE_*）
+    val rbShare: Int = RB_SHARE_ALL,           // ロールバック：ボタンの分け方（RB_SHARE_*）
     val rbPlayers: Int = 2,         // ロールバック：何人で遊ぶか（部屋を作る側）
     val rbSpectate: Boolean = false, // ロールバック：入る側が観戦だけする
     val ipv6: Boolean = false,      // IPv6 でもつなぐ

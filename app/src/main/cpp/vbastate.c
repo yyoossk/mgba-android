@@ -27,7 +27,6 @@ enum {
 	VR8_FIQ = 37, VSPSR_FIQ = 44,
 };
 
-static int vbaImportLast = 0; /* 取り込んだ所の目安（テスト用。0 = 失敗） */
 
 /* 読んだ .sgm の中身から、mGBA に入れる */
 static bool vbaApply(const uint8_t* d, size_t n) {
@@ -112,7 +111,6 @@ static bool vbaApply(const uint8_t* d, size_t n) {
 	if (thumb) ThumbWritePC(cpu);
 	else ARMWritePC(cpu);
 	cpu->irqh.readCPSR(cpu);
-	vbaImportLast = (int) base;
 	LOGI("VBA-M のステート（版 %u）を取り込みました", (unsigned) version);
 	return true;
 }

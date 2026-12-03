@@ -15,7 +15,6 @@
 #define GQ_RESULT_AVAILABLE 0x8867
 #define GQ_RING 4
 
-static atomic_int gpuHeadroomPct = -1;   /* 最後に測った GPU の余裕（0〜100。-1 = 測れない） */
 static atomic_int gpuFxTimeUs = 0;       /* 高画質の拡大 1 回の GPU 時間（µs、ならした値） */
 static atomic_int gpuLightCount = 0;     /* 先に軽くした回数 */
 
@@ -55,7 +54,6 @@ static void gpuHeadroomPoll(void) {
 	ghLast = now;
 	float h = -1.f;
 	if (ghGet(NULL, &h) != 0 || h != h || h < 0.f) return;
-	atomic_store(&gpuHeadroomPct, (int) h);
 	/* 余裕が 10% を切ることが 2 回続いたら軽くする */
 	if (h < 10.f) {
 		if (++ghLowRun >= 2) gpuGoLight("GPU の余裕がほとんどない");

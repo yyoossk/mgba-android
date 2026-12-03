@@ -43,12 +43,10 @@ object NativeLib {
     const val KEY_L = 1 shl 9
 
     // 周辺機器（getHardware の戻り値）
-    const val HW_RTC = 1
     const val HW_RUMBLE = 2
     const val HW_LIGHT_SENSOR = 4
     const val HW_GYRO = 8
     const val HW_TILT = 16
-    const val HW_GB_PLAYER_DETECTION = 64
     const val HW_EREADER = 128
     const val HW_POCKETCAM = 0x10000
 

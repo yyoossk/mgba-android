@@ -223,7 +223,6 @@ static double drcRatio = 1.0;
  *   たまりだけを見て合わせると、ずれの分だけいつも少し足りない／多い状態になり、ゆれて途切れやすい。
  *   本当の速さをかけてから、たまりで細かく合わせる。 */
 static double drcClock = 1.0;             /* 本当の速さ ÷ 48000（ならした値） */
-static atomic_int drcClockPpm = 0;        /* 表示用：ずれ（百万分率） */
 static int64_t drcTsPos0 = -1, drcTsTime0 = 0, drcTsLast = 0;
 
 static void drcClockUpdate(void) {
@@ -254,7 +253,6 @@ static void drcClockUpdate(void) {
 	drcTsTime0 = t;
 	if (rate < 0.995 || rate > 1.005) return; /* 途切れ・止まりのあいだは使わない */
 	drcClock = drcClock * 0.7 + rate * 0.3;
-	atomic_store(&drcClockPpm, (int) ((drcClock - 1.0) * 1e6));
 #endif
 }
 
@@ -276,7 +274,6 @@ static void drcUpdate(void) {
 				double dev = (double) (backlog - bufSize);
 				avgDev = avgDev * 0.8 + dev * 0.2;
 				fill += avgDev;
-				atomic_store(&drcOutputDev, (int) avgDev);
 			}
 		}
 		pthread_mutex_unlock(&audioLock);

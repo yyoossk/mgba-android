@@ -56,7 +56,7 @@
     <string-array name="eq_entries"><item>平直（不改变）</item><item>增强低音</item><item>清亮（增强高音）</item><item>突出人声与旋律</item><item>适合耳机</item><item>适合手机扬声器</item><item>自定义（用下方 3 项设定）</item></string-array>
     <string-array name="eqdb_entries"><item>-12dB</item><item>-9dB</item><item>-6dB</item><item>-3dB</item><item>0dB</item><item>+3dB</item><item>+6dB</item><item>+9dB</item><item>+12dB</item></string-array>
     <string-array name="reverb_entries"><item>无</item><item>少许</item><item>普通</item><item>较多</item></string-array>
-    <string-array name="language_entries"><item>@string/lang_system</item><item>日本語</item><item>English</item><item>简体中文</item><item>繁體中文</item><item>한국어</item></string-array>
+    <string-array name="language_entries"><item>@string/lang_system</item><item>日本語</item><item>English</item><item>简体中文</item><item>繁體中文</item><item>한국어</item><item>Español</item><item>Português (Brasil)</item><item>Français</item><item>Deutsch</item><item>Italiano</item><item>Русский</item><item>Українська</item><item>Polski</item><item>Türkçe</item><item>العربية</item><item>Bahasa Indonesia</item><item>Tiếng Việt</item><item>ไทย</item><item>हिन्दी</item></string-array>
     <string-array name="audio_backend_entries"><item>自动（Android 8.1 及更早使用 Oboe）</item><item>AAudio（直接）</item><item>Oboe</item></string-array>
     <string-array name="vk_present_entries"><item>自动（MAILBOX → FIFO 最新 → IMMEDIATE）</item><item>MAILBOX（不等待・最新画面）</item><item>FIFO 最新（等待刷新・最新画面）</item><item>FIFO（总是等待）</item><item>IMMEDIATE（不等待・可能撕裂）</item><item>前台缓冲（直接画到正在显示的画面上，可能撕裂）</item></string-array>
     <string-array name="prefetch_entries"><item>按游戏设置</item><item>强制开启</item><item>强制关闭</item></string-array>

@@ -132,7 +132,7 @@
     <string-array name="eq_entries"><item>Flat (unchanged)</item><item>Bass boost</item><item>Clear (treble boost)</item><item>Vocals/melody forward</item><item>For earphones</item><item>For phone speakers</item><item>Custom (set with the 3 below)</item></string-array>
     <string-array name="eqdb_entries"><item>-12dB</item><item>-9dB</item><item>-6dB</item><item>-3dB</item><item>0dB</item><item>+3dB</item><item>+6dB</item><item>+9dB</item><item>+12dB</item></string-array>
     <string-array name="reverb_entries"><item>None</item><item>Light</item><item>Normal</item><item>Heavy</item></string-array>
-    <string-array name="language_entries"><item>@string/lang_system</item><item>日本語</item><item>English</item><item>简体中文</item><item>繁體中文</item><item>한국어</item></string-array>
+    <string-array name="language_entries"><item>@string/lang_system</item><item>日本語</item><item>English</item><item>简体中文</item><item>繁體中文</item><item>한국어</item><item>Español</item><item>Português (Brasil)</item><item>Français</item><item>Deutsch</item><item>Italiano</item><item>Русский</item><item>Українська</item><item>Polski</item><item>Türkçe</item><item>العربية</item><item>Bahasa Indonesia</item><item>Tiếng Việt</item><item>ไทย</item><item>हिन्दी</item></string-array>
 
     <string-array name="filter_values"><item>0</item><item>1</item><item>2</item></string-array>
     <string-array name="runahead_values"><item>-1</item><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
@@ -190,7 +190,7 @@
     <string-array name="eq_values"><item>flat</item><item>bass</item><item>clear</item><item>vocal</item><item>earphone</item><item>speaker</item><item>custom</item></string-array>
     <string-array name="eqdb_values"><item>-12</item><item>-9</item><item>-6</item><item>-3</item><item>0</item><item>3</item><item>6</item><item>9</item><item>12</item></string-array>
     <string-array name="reverb_values"><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
-    <string-array name="language_values" translatable="false"><item></item><item>ja</item><item>en</item><item>zh-CN</item><item>zh-TW</item><item>ko</item></string-array>
+    <string-array name="language_values" translatable="false"><item></item><item>ja</item><item>en</item><item>zh-CN</item><item>zh-TW</item><item>ko</item><item>es</item><item>pt-BR</item><item>fr</item><item>de</item><item>it</item><item>ru</item><item>uk</item><item>pl</item><item>tr</item><item>ar</item><item>id</item><item>vi</item><item>th</item><item>hi</item></string-array>
     <string-array name="audio_backend_entries"><item>Auto (Oboe on Android 8.1 and older)</item><item>AAudio (direct)</item><item>Oboe</item></string-array>
     <string-array name="audio_backend_values"><item>0</item><item>1</item><item>2</item></string-array>
     <string-array name="vk_present_entries"><item>Auto (MAILBOX → FIFO latest ready → IMMEDIATE)</item><item>MAILBOX (no wait, newest frame)</item><item>FIFO latest ready (waits for refresh, newest frame)</item><item>FIFO (always wait)</item><item>IMMEDIATE (no wait, may tear)</item><item>Front buffer (draws straight into the shown image; may tear)</item></string-array>
