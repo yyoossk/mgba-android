@@ -561,6 +561,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             // 第27弾：ゲーム中は画面の（UI の）スレッドを「画面表示に急ぐ」優先度にして、入力を早く受け取る
             if (config.bool("uiPriority", true)) runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY) }
             checkPowerSave()
+            rememberRouteEq()
+            startScreenRecordingWatch()
+            checkBtWifiInterference()
         }
         handler.post(ticker)
     }
@@ -580,6 +583,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (loaded) {
             NativeLib.setPaused(true)
             runCatching { rememberAudio() }
+            runCatching { rememberAudioGame() }
             runCatching { rememberIdleLoop() }
             runCatching { NativeLib.getInputReadLine().takeIf { it >= 0 }?.let { config.game.edit().putString("inputReadLine", it.toString()).apply() } }
             // 一覧に出す画面写真
@@ -594,6 +598,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     }
 
     override fun onDestroy() {
+        stopScreenRecordingWatch()
         powerSaveReceiver?.let { runCatching { unregisterReceiver(it) } }
         powerSaveReceiver = null
         super.onDestroy()
@@ -789,6 +794,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 if (every(120, 60)) checkCpuHeadroom()
                 if (every(30, 10)) checkSleeping()
                 if (every(60, 40)) checkVolumeZero()
+                if (every(30, 25)) reportGcCount()
                 if (every(60, 20)) checkSaveTypeChange()
                 if (every(1800, 200)) checkBattery()
                 if (every(10, 5) && cameraPicture != null) feedCameraPicture()
@@ -813,6 +819,20 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         AudioRoute.remember(this, global, l[0], l[1], statsBuf[4] > underrunBase)
         underrunBase = statsBuf[4]
     }
+
+    /** このゲームで途切れなくなった量と、覚えた重い場面を残す（第27弾） */
+    private fun rememberAudioGame() {
+        if (!config.bool("audioLearn", true)) return
+        val l = NativeLib.getAudioLearned()
+        val old = config.game.getString("audioLearnFloor", null)?.toIntOrNull()
+        NativeLib.getStatsInto(statsBuf)
+        val f = if (statsBuf[4] > underrunBaseGame || old == null) l[0] else maxOf(1200, minOf(l[0], old) - 120)
+        underrunBaseGame = statsBuf[4]
+        val e = config.game.edit().putString("audioLearnFloor", f.toString())
+        if (config.bool("audioHeavyLearn", true)) e.putString("audioHeavyKeys", NativeLib.getAudioHeavyKeys())
+        e.apply()
+    }
+    private var underrunBaseGame = 0
 
     private fun updateStats() {
         val s = statsBuf.also { NativeLib.getStatsInto(it) }
@@ -1217,6 +1237,73 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             runCatching { registerReceiver(r, android.content.IntentFilter(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)) }
             powerSaveReceiver = r
         }
+    }
+
+    // ---- 第27弾：音のブツブツ ----
+
+    /** 出力先ごとのイコライザー：出力先が変わったら、その出力先で前に使った設定に切り替える */
+    private var eqRouteNow: String? = null
+    private fun eqPack() = listOf(global.getString("eqPreset", "flat") ?: "flat", global.getString("eqLow", "0") ?: "0", global.getString("eqMid", "0") ?: "0", global.getString("eqHigh", "0") ?: "0").joinToString(",")
+    private fun applyRouteEq() {
+        if (!config.bool("eqPerRoute", false)) return
+        val route = AudioRoute.routeKey(this)
+        if (route == eqRouteNow) return
+        eqRouteNow = route
+        val saved = global.getString("eq@$route", null)
+        if (saved == null) {
+            global.edit().putString("eq@$route", eqPack()).apply()
+            return
+        }
+        val p = saved.split(',')
+        if (p.size != 4 || saved == eqPack()) return
+        global.edit().putString("eqPreset", p[0]).putString("eqLow", p[1]).putString("eqMid", p[2]).putString("eqHigh", p[3]).apply()
+        config = GameConfig(this, store, romName).also { it.overrides = retryOverrides; it.known = knownCompat }
+        applySettings()
+        Toast.makeText(this, getString(R.string.eq_route_switched, p[0]), Toast.LENGTH_SHORT).show()
+    }
+    /** 設定画面から戻ったら、今の出力先の設定として覚え直す */
+    private fun rememberRouteEq() {
+        if (!config.bool("eqPerRoute", false)) return
+        val route = AudioRoute.routeKey(this)
+        eqRouteNow = route
+        global.edit().putString("eq@$route", eqPack()).apply()
+    }
+
+    /** Bluetooth の音と 2.4GHz の Wi-Fi で通信プレイ：電波がぶつかって音も通信も途切れやすいので知らせる（1 回） */
+    private var btWifiWarned = false
+    private fun checkBtWifiInterference() {
+        if (btWifiWarned || netMode < 0 || !config.bool("btWifiWarn", true) || !AudioRoute.isBluetooth(this)) return
+        val freq = runCatching {
+            @Suppress("DEPRECATION")
+            (applicationContext.getSystemService(android.content.Context.WIFI_SERVICE) as? android.net.wifi.WifiManager)?.connectionInfo?.frequency ?: 0
+        }.getOrDefault(0)
+        if (freq in 2400..2500) {
+            btWifiWarned = true
+            showDialog(PadDialog(this).setTitle(R.string.bt_wifi_warn_title).setMessage(R.string.bt_wifi_warn).setPositiveButton(android.R.string.ok, null))
+        }
+    }
+
+    /** 画面の録画（Android 15）：録画中は音を多めにためる */
+    private var screenRecCb: java.util.function.Consumer<Int>? = null
+    private fun startScreenRecordingWatch() {
+        if (Build.VERSION.SDK_INT < 35 || screenRecCb != null || !config.bool("audioExtras", true)) return
+        runCatching {
+            val cb = java.util.function.Consumer<Int> { state -> NativeLib.setAudioCondition(1, state == android.view.WindowManager.SCREEN_RECORDING_STATE_VISIBLE) }
+            val st = windowManager.addScreenRecordingCallback(mainExecutor, cb)
+            NativeLib.setAudioCondition(1, st == android.view.WindowManager.SCREEN_RECORDING_STATE_VISIBLE)
+            screenRecCb = cb
+        }
+    }
+    private fun stopScreenRecordingWatch() {
+        val cb = screenRecCb ?: return
+        if (Build.VERSION.SDK_INT >= 35) runCatching { windowManager.removeScreenRecordingCallback(cb) }
+        screenRecCb = null
+    }
+
+    /** Java の GC の回数を伝える（音が途切れた原因に「GC」を出す） */
+    private fun reportGcCount() {
+        val n = runCatching { android.os.Debug.getRuntimeStat("art.gc.gc-count")?.toInt() }.getOrNull() ?: return
+        NativeLib.setGcCount(n)
     }
 
     /** 最後に届いた入力の時刻（SystemClock.uptimeMillis。先読みの軽い方式で、何フレーム前に戻るかを決める） */
@@ -2051,10 +2138,13 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 NativeLib.setAudioBluetooth(AudioRoute.isBluetooth(this@EmulatorActivity))
                 btAudioTip()
                 reopenAudioSoon()
+                applyRouteEq()
+                checkBtWifiInterference()
             }
             override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>?) {
                 NativeLib.setAudioBluetooth(AudioRoute.isBluetooth(this@EmulatorActivity))
                 reopenAudioSoon()
+                applyRouteEq()
             }
         }.also { audioRouteStarted = android.os.SystemClock.uptimeMillis(); am?.registerAudioDeviceCallback(it, handler) }
     }
@@ -2210,7 +2300,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     /** 途切れの原因（統計の表示用） */
     private fun underrunCauseText(): String = runCatching {
         val c = NativeLib.getUnderrunCauses()
-        if (c.sum() == 0) "" else getString(R.string.stats_underrun_causes, c[0], c[1], c[2], c[3])
+        if (c.sum() == 0) "" else getString(R.string.stats_underrun_causes, c[0], c[1], c[2], c[3]) +
+            (if (c.size > 4 && c[4] > 0) getString(R.string.stats_underrun_gc, c[4]) else "")
     }.getOrDefault("")
 
     // ---- USB DAC で、Android の中で手を加えずにそのまま出す（Android 14 以降） ----
@@ -2409,6 +2500,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             h > 35f -> { cpuLowCount = 0; 0 }
             else -> cpuLevel
         }
+        NativeLib.setAudioCondition(2, h < 18f) // 余裕がないあいだは音を多めにためる（第27弾）
         if (level == cpuLevel) return
         cpuLevel = level
         applyLightLevel(maxOf(thermalLevel, cpuLevel))

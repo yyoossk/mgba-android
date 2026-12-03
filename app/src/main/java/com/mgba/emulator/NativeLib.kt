@@ -98,6 +98,14 @@ object NativeLib {
     @JvmStatic external fun noteInputTime(uptimeMs: Long)
     /** Android のバッテリーセーバー中か（音の余裕を増やす） */
     @JvmStatic external fun setOsPowerSave(on: Boolean)
+    /** 音が途切れやすいとき（1 = 画面の録画、2 = CPU の余裕がない） */
+    @JvmStatic external fun setAudioCondition(id: Int, on: Boolean)
+    /** Java の GC の回数 */
+    @JvmStatic external fun setGcCount(n: Int)
+    /** 覚えた重い場面（ゲームごとに保存） */
+    @JvmStatic external fun getAudioHeavyKeys(): String
+    /** 今、音を多めにためている理由（ビット） */
+    @JvmStatic external fun getAudioExtraReason(): Int
     @JvmStatic external fun getHardware(): Int
     @JvmStatic external fun scanEReaderCard(data: ByteArray): Boolean
     @JvmStatic external fun setBattlechip(chip: Int)

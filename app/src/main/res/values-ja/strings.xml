@@ -1035,4 +1035,20 @@
     <string name="pg_netSmallSndBuf_title">通信プレイ：送る入れ物を小さく</string>
     <string name="pg_netSmallSndBuf_summary">送るデータがたまって遅れないようにする</string>
     <string name="power_save_warn">バッテリーセーバーがオンです。遅れや音のブツブツの原因になります</string>
+    <string name="pg_audioExtras_title">途切れやすいときだけ音を多めにためる</string>
+    <string name="pg_audioExtras_summary">バッテリーセーバー中・画面の録画中・通信の相手を待つとき・CPU に余裕がないとき</string>
+    <string name="pg_audioHeavyLearn_title">重い場面を覚える</string>
+    <string name="pg_audioHeavyLearn_summary">重くなった・途切れた場面を覚えておき、次にその場面に入るとき前もって音をためる（ゲームごと）</string>
+    <string name="pg_audioSplitCore_title">音の出力を別の CPU で</string>
+    <string name="pg_audioSplitCore_summary">音の出力がエミュレーションと同じ CPU で動いていたら、別の CPU に移して取り合わないようにする</string>
+    <string name="pg_eqPerRoute_title">イコライザーを出力先ごとに</string>
+    <string name="pg_eqPerRoute_summary">スピーカー・有線・USB・Bluetooth の機器ごとにイコライザーを覚えて、自動で切り替える</string>
+    <string name="pg_btWifiWarn_title">Bluetooth の音と 2.4GHz の Wi-Fi の通信プレイを知らせる</string>
+    <string name="pg_btWifiWarn_summary">同じ電波の帯域を使うので、音も通信も途切れやすい</string>
+    <string name="pg_audioCbBursts_title">1 回に作る音の量</string>
+    <string name="pg_audioCbBursts_summary">端末のバーストの倍数ずつ作る（AAudio）。規則的にブツブツするときに試す</string>
+    <string name="bt_wifi_warn_title">Bluetooth の音と 2.4GHz の Wi-Fi</string>
+    <string name="bt_wifi_warn">Bluetooth と 2.4GHz の Wi-Fi は同じ電波の帯域を使うので、音も通信プレイも途切れやすくなります。できれば 5GHz の Wi-Fi につなぐか、有線・スピーカーの音にしてください</string>
+    <string name="eq_route_switched">この出力先のイコライザーにしました：%1$s</string>
+    <string name="stats_underrun_gc">・GC %1$d</string>
 </resources>

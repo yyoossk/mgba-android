@@ -141,4 +141,6 @@
     <string-array name="gba_raminit_entries"><item>mGBA のまま（00）</item><item>すべて FF</item><item>ランダム</item></string-array>
     <string-array name="g_gba_raminit_entries"><item>共通の設定に従う</item><item>mGBA のまま（00）</item><item>すべて FF</item><item>ランダム</item></string-array>
     <string-array name="overdrive_entries"><item>なし</item><item>弱</item><item>強</item></string-array>
+    <string-array name="audio_cb_bursts_entries"><item>自動（端末まかせ）</item><item>バースト 1 回分</item><item>バースト 2 回分</item></string-array>
+    <string-array name="audio_cb_bursts_values"><item>0</item><item>1</item><item>2</item></string-array>
 </resources>

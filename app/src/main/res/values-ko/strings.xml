@@ -1035,4 +1035,20 @@
     <string name="pg_netSmallSndBuf_title">통신 플레이: 작은 송신 버퍼</string>
     <string name="pg_netSmallSndBuf_summary">보낼 데이터가 쌓여 늦어지지 않게 함</string>
     <string name="power_save_warn">배터리 세이버가 켜져 있습니다. 지연·소리 끊김의 원인이 됩니다</string>
+    <string name="pg_audioExtras_title">끊기기 쉬울 때만 소리를 더 버퍼링</string>
+    <string name="pg_audioExtras_summary">배터리 세이버·화면 녹화·통신 상대 대기·CPU 여유 부족 시</string>
+    <string name="pg_audioHeavyLearn_title">무거운 장면 기억</string>
+    <string name="pg_audioHeavyLearn_summary">느려지거나 끊긴 장면을 기억해 다음에 들어갈 때 미리 버퍼링 (게임별)</string>
+    <string name="pg_audioSplitCore_title">소리 출력을 다른 CPU 코어에서</string>
+    <string name="pg_audioSplitCore_summary">소리 스레드가 에뮬레이션과 같은 코어면 다른 코어로 옮겨 경쟁을 피함</string>
+    <string name="pg_eqPerRoute_title">출력 장치별 이퀄라이저</string>
+    <string name="pg_eqPerRoute_summary">스피커·유선·USB·블루투스 기기별로 이퀄라이저를 기억해 자동 전환</string>
+    <string name="pg_btWifiWarn_title">블루투스 오디오와 2.4GHz Wi-Fi 통신 플레이 경고</string>
+    <string name="pg_btWifiWarn_summary">같은 주파수 대역을 써서 소리와 연결이 모두 끊기기 쉬움</string>
+    <string name="pg_audioCbBursts_title">콜백당 소리 양</string>
+    <string name="pg_audioCbBursts_summary">기기 버스트의 배수로 생성 (AAudio). 규칙적으로 끊길 때 시도</string>
+    <string name="bt_wifi_warn_title">블루투스 오디오와 2.4GHz Wi-Fi</string>
+    <string name="bt_wifi_warn">블루투스와 2.4GHz Wi-Fi는 같은 대역을 써서 소리와 통신 플레이가 끊기기 쉽습니다. 가능하면 5GHz Wi-Fi에 연결하거나 유선·스피커를 쓰세요</string>
+    <string name="eq_route_switched">이 출력 장치의 이퀄라이저로 전환: %1$s</string>
+    <string name="stats_underrun_gc"> GC %1$d</string>
 </resources>

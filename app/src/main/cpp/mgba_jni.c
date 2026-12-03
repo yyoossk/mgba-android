@@ -128,6 +128,14 @@ static int outRate = 48000; /* 音の出力の周波数（端末のそのまま�
 static int audioBursts = 2; /* 出力側のバッファ（バースト何回分か） */
 static int audioLearnedBursts = 0; /* この出力先で前に覚えた、出力側のバッファ（バースト何回分か） */
 static int audioLearnedFloor = 0;  /* この出力先で前に覚えた、音のたまりの下限 */
+static int audioLearnedFloorGame = 0; /* このゲームで前に覚えた、音のたまりの下限（第27弾） */
+static int audioCbBursts = 0;      /* 1 回の呼び出しで作る量（バースト何回分。0 = 端末まかせ。第27弾） */
+static int audioCbFrames = 0;      /* 実際に頼んだ量（フレーム） */
+static bool audioSplitCore = true; /* 音の出力のスレッドを、エミュレーションと別の CPU に（第27弾） */
+static atomic_int emuCpuNow = -1;
+static atomic_int audioCoreMoves = 0;
+static bool audioExtrasOn = true;    /* 設定：途切れやすいときだけ音を多めにためる（第27弾） */
+static bool audioHeavyLearn = true;  /* 設定：重い場面を覚える（第27弾） */
 #define MAX_W 256
 #define MAX_H 224
 #define RING_FRAMES 16384 /* ステレオ 1 組 = 1 フレーム（外部ディスプレイの遅れ合わせで多めにためることがある） */
@@ -252,6 +260,8 @@ static void fxLoadCheck(void);
 static void audioWatchdogCheck(void);
 static int audioAutoFloorNow(void);
 static void audioTempBoost(int amount, int frames);
+static void audioExtrasReset(void);
+static void heavyKeysFromString(const char* s);
 static void printerUpdate(void);
 static void aheadUpdate(void);
 static void aheadBegin(void);
@@ -660,11 +670,31 @@ void mgbaOboeDisconnected(void) {
 	}
 }
 
+/* 第27弾：音の出力のスレッドが、エミュレーションと同じ CPU で動いていたら、別の CPU に移す（取り合って遅れないように） */
+static void audioCbAffinity(void) {
+#if defined(__linux__) && defined(CPU_SET)
+	static int64_t last = 0;
+	if (!audioSplitCore) return;
+	int64_t now = nowNs();
+	if (now - last < 500000000LL) return;
+	last = now;
+	int ec = atomic_load(&emuCpuNow);
+	if (ec < 0 || sched_getcpu() != ec) return;
+	long n = sysconf(_SC_NPROCESSORS_CONF);
+	if (n < 2) return;
+	cpu_set_t set;
+	CPU_ZERO(&set);
+	for (long i = 0; i < n && i < CPU_SETSIZE; ++i) if (i != ec) CPU_SET((int) i, &set);
+	if (sched_setaffinity(0, sizeof(set), &set) == 0) atomic_fetch_add(&audioCoreMoves, 1);
+#endif
+}
+
 static void audioRender(void* data, int32_t numFrames) {
 	atomic_store(&audioCbLastNs, nowNs());
 	if (!atomic_load(&audioCbTid)) {
 		atomic_store(&audioCbTid, (int) syscall(SYS_gettid));
 	}
+	audioCbAffinity();
 	if (audioFloatNow) {
 		/* 浮動小数点：いったん 16bit で作ってから変える（細かい所はディザで丸めの雑音をならす） */
 		static int16_t tmp[8192 * 2];
@@ -738,6 +768,7 @@ static AAudioStream* audioTryOpen(aaudio_sharing_mode_t sharing) {
 	if (atomic_load(&audioDeviceId) > 0) AAudioStreamBuilder_setDeviceId(builder, atomic_load(&audioDeviceId)); /* 出力先を固定 */
 	AAudioStreamBuilder_setSharingMode(builder, sharing);
 	AAudioStreamBuilder_setDataCallback(builder, audioCallback, NULL);
+	if (audioCbFrames > 0) AAudioStreamBuilder_setFramesPerDataCallback(builder, audioCbFrames); /* 1 回に作る量をバーストの倍数にそろえる（第27弾） */
 	AAudioStreamBuilder_setErrorCallback(builder, audioErrorCallback, NULL);
 	AAudioStream* s = NULL;
 	if (AAudioStreamBuilder_openStream(builder, &s) != AAUDIO_OK) {
@@ -784,6 +815,25 @@ static void audioOpen(void) {
 		LOGE("音声出力を開けませんでした");
 		pthread_mutex_unlock(&audioLock);
 		return;
+	}
+	if (audioCbBursts > 0 && audioCbFrames == 0) {
+		/* バーストの大きさが分かったので、1 回に作る量をその倍数にして開き直す */
+		int32_t b = AAudioStream_getFramesPerBurst(audioStream);
+		if (b > 0) {
+			audioCbFrames = b * (audioCbBursts > 4 ? 4 : audioCbBursts);
+			AAudioStream_close(audioStream);
+			audioStream = audioTryOpen(exclusive ? AAUDIO_SHARING_MODE_EXCLUSIVE : AAUDIO_SHARING_MODE_SHARED);
+			if (!audioStream) {
+				audioCbFrames = 0;
+				audioStream = audioTryOpen(AAUDIO_SHARING_MODE_SHARED);
+				if (!audioStream) {
+					LOGE("音声出力を開けませんでした");
+					pthread_mutex_unlock(&audioLock);
+					return;
+				}
+			}
+			LOGI("1 回に作る音の量を %d フレームにしました", audioCbFrames);
+		}
 	}
 	audioFloatNow = AAudioStream_getFormat(audioStream) == AAUDIO_FORMAT_PCM_FLOAT;
 	/* 出力側の内部バッファはバースト 2 回分まで小さくする */
@@ -2663,6 +2713,9 @@ static void* emuMain(void* arg) {
 		perfHintReport(hsFrame(workNs)); /* 重かった場面に入ったら、遅れる前に CPU を上げてもらう */
 		frameDelayAutoUpdate(workNs);
 		atomic_store(&statEmuUs, (int) (workNs / 1000));
+#ifdef __linux__
+		atomic_store(&emuCpuNow, sched_getcpu());
+#endif
 
 		/* フレームスキップ中は描いていないフレームを画面に送らない（電池の節約） */
 		if (autoSkip == 0 || ff > 1 || rw || (shown++ % (unsigned) (autoSkip + 1)) == 0) {
@@ -3607,6 +3660,11 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	atomic_store(&slowPercent, 100);
 	raReset();
 	compat2Reset();
+	audioExtrasReset();
+	audioLearnedFloorGame = 0;
+	audioCbBursts = 0;
+	audioCbFrames = 0;
+	audioSplitCore = true;
 	c3Reset();
 	guardReset();
 	safeSaveEnabled = true;
@@ -3784,6 +3842,18 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			audioBursts = atoi(v);
 		} else if (!strcmp(k, "audioLearnBursts")) {
 			audioLearnedBursts = atoi(v);
+		} else if (!strcmp(k, "audioLearnFloorGame")) {
+			audioLearnedFloorGame = atoi(v);
+		} else if (!strcmp(k, "audioHeavyKeys")) {
+			heavyKeysFromString(v);
+		} else if (!strcmp(k, "audioExtras")) {
+			audioExtrasOn = atoi(v) != 0;
+		} else if (!strcmp(k, "audioHeavyLearn")) {
+			audioHeavyLearn = atoi(v) != 0;
+		} else if (!strcmp(k, "audioCbBursts")) {
+			audioCbBursts = atoi(v);
+		} else if (!strcmp(k, "audioSplitCore")) {
+			audioSplitCore = atoi(v) != 0;
 		} else if (!strcmp(k, "audioLearnFloor")) {
 			audioLearnedFloor = atoi(v);
 		} else if (!strcmp(k, "audioBackend")) {
@@ -5500,9 +5570,40 @@ JNIEXPORT void JNICALL JNI_FN(setAudioPowerSaving)(JNIEnv* env, jclass clazz, jb
 /* 途切れの原因の回数：{ 計算が間に合わない, 音の出力, 切り替え, そのほか } */
 JNIEXPORT jintArray JNICALL JNI_FN(getUnderrunCauses)(JNIEnv* env, jclass clazz) {
 	(void) clazz;
-	jint v[4];
-	for (int i = 0; i < 4; ++i) v[i] = atomic_load(&underrunCause[i]);
-	jintArray arr = (*env)->NewIntArray(env, 4);
-	(*env)->SetIntArrayRegion(env, arr, 0, 4, v);
+	jint v[5];
+	for (int i = 0; i < 5; ++i) v[i] = atomic_load(&underrunCause[i]);
+	jintArray arr = (*env)->NewIntArray(env, 5);
+	(*env)->SetIntArrayRegion(env, arr, 0, 5, v);
 	return arr;
+}
+
+/* 第27弾：音が途切れやすいとき（0 = バッテリーセーバー（未使用：setOsPowerSave）、1 = 画面の録画、2 = CPU の余裕がない） */
+JNIEXPORT void JNICALL JNI_FN(setAudioCondition)(JNIEnv* env, jclass clazz, jint id, jboolean on) {
+	(void) env;
+	(void) clazz;
+	if (id >= 0 && id < AC_COUNT) atomic_store(&audioCond[id], on ? true : false);
+}
+
+/* 第27弾：Java の GC の回数（増えた時刻を覚え、途切れの原因に使う） */
+JNIEXPORT void JNICALL JNI_FN(setGcCount)(JNIEnv* env, jclass clazz, jint n) {
+	(void) env;
+	(void) clazz;
+	if (atomic_exchange(&gcCountNow, n) != n) atomic_store(&gcChangedAt, nowNs());
+}
+
+/* 第27弾：覚えた重い場面（ゲームごとに保存する） */
+JNIEXPORT jstring JNICALL JNI_FN(getAudioHeavyKeys)(JNIEnv* env, jclass clazz) {
+	(void) clazz;
+	char buf[HEAVY_MAX * 9 + 8];
+	pthread_mutex_lock(&coreLock);
+	heavyKeysToString(buf, sizeof(buf));
+	pthread_mutex_unlock(&coreLock);
+	return (*env)->NewStringUTF(env, buf);
+}
+
+/* 第27弾：今、音を多めにためている理由（ビット：1 バッテリーセーバー・2 録画・4 通信待ち・8 CPU・16 重い場面） */
+JNIEXPORT jint JNICALL JNI_FN(getAudioExtraReason)(JNIEnv* env, jclass clazz) {
+	(void) env;
+	(void) clazz;
+	return atomic_load(&audioExtraReason);
 }

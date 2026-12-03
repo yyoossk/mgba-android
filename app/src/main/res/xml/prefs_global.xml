@@ -73,6 +73,12 @@
             <SwitchPreferenceCompat app:key="audioPlc" app:title="@string/pg_audioPlc_title" app:summary="@string/pg_audioPlc_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="audioStretch" app:title="@string/pg_audioStretch_title" app:summary="@string/pg_audioStretch_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="audioLearn" app:title="@string/pg_audioLearn_title" app:summary="@string/pg_audioLearn_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="audioExtras" app:title="@string/pg_audioExtras_title" app:summary="@string/pg_audioExtras_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="audioHeavyLearn" app:title="@string/pg_audioHeavyLearn_title" app:summary="@string/pg_audioHeavyLearn_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="audioSplitCore" app:title="@string/pg_audioSplitCore_title" app:summary="@string/pg_audioSplitCore_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="eqPerRoute" app:title="@string/pg_eqPerRoute_title" app:summary="@string/pg_eqPerRoute_summary" app:defaultValue="false" />
+            <SwitchPreferenceCompat app:key="btWifiWarn" app:title="@string/pg_btWifiWarn_title" app:summary="@string/pg_btWifiWarn_summary" app:defaultValue="true" />
+            <ListPreference app:key="audioCbBursts" app:title="@string/pg_audioCbBursts_title" app:summary="@string/pg_audioCbBursts_summary" app:entries="@array/audio_cb_bursts_entries" app:entryValues="@array/audio_cb_bursts_values" app:defaultValue="0" />
             <SwitchPreferenceCompat app:key="audioFocus" app:title="@string/pg_audioFocus_title" app:summary="@string/pg_audioFocus_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="fxAutoLight" app:title="@string/pg_fxAutoLight_title" app:summary="@string/pg_fxAutoLight_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="btAudioTip" app:title="@string/pg_btAudioTip_title" app:summary="@string/pg_btAudioTip_summary" app:defaultValue="true" />

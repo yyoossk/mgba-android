@@ -1035,4 +1035,20 @@
     <string name="pg_netSmallSndBuf_title">Online play: small send buffer</string>
     <string name="pg_netSmallSndBuf_summary">Data doesn\'t pile up waiting to be sent</string>
     <string name="power_save_warn">Battery Saver is on. It can cause delay and crackling sound</string>
+    <string name="pg_audioExtras_title">Buffer more sound only when it tends to crackle</string>
+    <string name="pg_audioExtras_summary">During Battery Saver, screen recording, waiting for an online partner, or when the CPU is short</string>
+    <string name="pg_audioHeavyLearn_title">Learn heavy scenes</string>
+    <string name="pg_audioHeavyLearn_summary">Remember scenes where it got slow or crackled, and buffer more sound before entering them next time (per game)</string>
+    <string name="pg_audioSplitCore_title">Sound output on a different CPU core</string>
+    <string name="pg_audioSplitCore_summary">If the sound thread runs on the same core as the emulator, move it so they don\'t compete</string>
+    <string name="pg_eqPerRoute_title">Equalizer per output</string>
+    <string name="pg_eqPerRoute_summary">Remember the equalizer for each output (speaker, wired, USB, Bluetooth device) and switch automatically</string>
+    <string name="pg_btWifiWarn_title">Warn about Bluetooth audio + 2.4 GHz Wi-Fi online play</string>
+    <string name="pg_btWifiWarn_summary">They share the same radio band, so sound and connection can both break up</string>
+    <string name="pg_audioCbBursts_title">Sound per callback</string>
+    <string name="pg_audioCbBursts_summary">Make the sound in fixed multiples of the device\'s burst (AAudio). Try this if sound crackles regularly</string>
+    <string name="bt_wifi_warn_title">Bluetooth audio and 2.4 GHz Wi-Fi</string>
+    <string name="bt_wifi_warn">Bluetooth and 2.4 GHz Wi-Fi use the same radio band, so sound and online play can both break up. Connect to 5 GHz Wi-Fi or use wired / speaker sound if possible</string>
+    <string name="eq_route_switched">Equalizer for this output: %1$s</string>
+    <string name="stats_underrun_gc"> GC %1$d</string>
 </resources>

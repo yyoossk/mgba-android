@@ -1082,7 +1082,17 @@ static void netService(void) {
 }
 
 /* 相手の返事を待つ（最大 1.5 秒）。待っている間も届いたものは処理する */
+/* 第27弾：相手を待った時間（音を多めにためる目安） */
+static atomic_llong netWaitTotalNs = 0;
+static bool netWaitReplyInner(int from, uint8_t seq, uint32_t* out, uint8_t gbMine, bool* gbConflict, uint16_t* gbConflictValue);
 static bool netWaitReply(int from, uint8_t seq, uint32_t* out, uint8_t gbMine, bool* gbConflict, uint16_t* gbConflictValue) {
+	int64_t t0 = nowNs();
+	bool r = netWaitReplyInner(from, seq, out, gbMine, gbConflict, gbConflictValue);
+	atomic_fetch_add(&netWaitTotalNs, nowNs() - t0);
+	return r;
+}
+
+static bool netWaitReplyInner(int from, uint8_t seq, uint32_t* out, uint8_t gbMine, bool* gbConflict, uint16_t* gbConflictValue) {
 	int64_t deadline = nowNs() + 1500000000LL;
 	while (nowNs() < deadline && atomic_load(&running) && netPeerConnected(from)) {
 		if (netReply[from].ready && netReply[from].seq == seq) {

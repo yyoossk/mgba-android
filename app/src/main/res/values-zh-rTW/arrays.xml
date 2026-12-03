@@ -142,4 +142,6 @@
     <string-array name="gba_raminit_entries"><item>保持 mGBA 預設（00）</item><item>全部 FF</item><item>隨機</item></string-array>
     <string-array name="g_gba_raminit_entries"><item>依照共用設定</item><item>保持 mGBA 預設（00）</item><item>全部 FF</item><item>隨機</item></string-array>
     <string-array name="overdrive_entries"><item>關閉</item><item>弱</item><item>強</item></string-array>
+    <string-array name="audio_cb_bursts_entries"><item>自動（裝置）</item><item>1 個 burst</item><item>2 個 burst</item></string-array>
+    <string-array name="audio_cb_bursts_values"><item>0</item><item>1</item><item>2</item></string-array>
 </resources>

@@ -213,4 +213,6 @@
     <string-array name="g_gba_raminit_values"><item></item><item>0</item><item>2</item><item>3</item></string-array>
     <string-array name="overdrive_entries"><item>Off</item><item>Weak</item><item>Strong</item></string-array>
     <string-array name="overdrive_values"><item>0</item><item>1</item><item>2</item></string-array>
+    <string-array name="audio_cb_bursts_entries"><item>Auto (device)</item><item>1 burst</item><item>2 bursts</item></string-array>
+    <string-array name="audio_cb_bursts_values"><item>0</item><item>1</item><item>2</item></string-array>
 </resources>

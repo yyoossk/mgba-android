@@ -245,8 +245,140 @@ static int audioAutoFloorNow(void) {
 	return audioAutoFloor;
 }
 
+/* ======================================================================
+ * 第27弾：音が途切れやすい「とき」を見つけて、その間だけ音を多めにためる
+ *   ・バッテリーセーバー中（Android の設定）
+ *   ・画面を録画しているとき（Android 15 で分かる）
+ *   ・通信プレイで相手を待つことがあるとき
+ *   ・CPU に余裕がないとき（Android 16 の CPU の余裕・計算時間）
+ *   ・前に重くなった場面に入ったとき（場面を覚える）
+ * ====================================================================== */
+enum { AC_POWER_SAVE = 0, AC_SCREEN_REC = 1, AC_CPU_LOW = 2, AC_COUNT = 3 };
+static atomic_bool audioCond[AC_COUNT];
+static int audioExtraNow = 0;        /* 今足している量（フレーム） */
+static int64_t netWaitSeenAt = 0;    /* 通信で待った最後の時刻 */
+static int64_t netWaitLastTotal = 0;
+static int emuUsAvg = 0;             /* 計算時間のならし（マイクロ秒） */
+static atomic_int audioExtraReason = 0; /* 足している理由（ビット。表示・テスト用） */
+
+/* 重い場面：場面の印（画面の設定など）を覚え、同じ印が出たら前もってためる */
+#define HEAVY_MAX 128
+static uint32_t heavyKeys[HEAVY_MAX];
+static int heavyCount = 0;
+static uint32_t heavyRecent[32];      /* 直近のフレームの印 */
+static int heavyRecentPos = 0;
+static int heavyBoostLeft = 0;        /* 前もってためている残りフレーム */
+static atomic_int heavyHits = 0;
+
+static uint32_t sceneKey(void) {
+	if (!core) return 0;
+	uint32_t k = 2166136261u;
+#define HK(v) do { k ^= (uint32_t) (v); k *= 16777619u; } while (0)
+	if (core->platform(core) == mPLATFORM_GBA) {
+		HK(core->busRead16(core, 0x04000000)); /* DISPCNT：BG の方式・出しているもの */
+		HK(core->busRead16(core, 0x04000050)); /* BLDCNT：半透明 */
+		HK(core->busRead16(core, 0x04000048)); /* WININ */
+	} else {
+		struct GB* gb = core->board;
+		HK(core->busRead8(core, 0xFF40)); /* LCDC */
+		HK(gb->memory.currentBank);
+	}
+#undef HK
+	return k ? k : 1;
+}
+
+static bool heavyKnown(uint32_t key) {
+	for (int i = 0; i < heavyCount; ++i) if (heavyKeys[i] == key) return true;
+	return false;
+}
+
+static void heavyRemember(uint32_t key) {
+	if (!key || heavyKnown(key)) return;
+	if (heavyCount < HEAVY_MAX) heavyKeys[heavyCount++] = key;
+	else { memmove(heavyKeys, heavyKeys + 1, sizeof(heavyKeys[0]) * (HEAVY_MAX - 1)); heavyKeys[HEAVY_MAX - 1] = key; }
+}
+
+/* 毎フレーム：場面の印を覚え、重かったら少し前までの印を「重い場面」に入れる */
+static void heavyFrame(bool heavyNow) {
+	if (!audioHeavyLearn) return;
+	uint32_t key = sceneKey();
+	heavyRecent[heavyRecentPos] = key;
+	heavyRecentPos = (heavyRecentPos + 1) & 31;
+	if (heavyNow) {
+		/* 重くなる 0.1〜0.5 秒前の場面を覚える（同じ場面に入ったら前もってためる） */
+		for (int i = 6; i < 30; i += 6) heavyRemember(heavyRecent[(heavyRecentPos - i + 64) & 31]);
+		heavyRemember(key);
+	}
+	if (key && heavyKnown(key)) {
+		if (heavyBoostLeft == 0) atomic_fetch_add(&heavyHits, 1);
+		heavyBoostLeft = 180; /* 3 秒 */
+	} else if (heavyBoostLeft > 0) {
+		--heavyBoostLeft;
+	}
+}
+
+static void audioExtraUpdate(void) {
+	int want = 0, why = 0;
+	if (audioExtrasOn) {
+		if (atomic_load(&powerSaveOn)) { want += 960; why |= 1; }
+		if (atomic_load(&audioCond[AC_SCREEN_REC])) { want += 960; why |= 2; }
+		int64_t now = nowNs();
+		int64_t wt = atomic_load(&netWaitTotalNs);
+		if (wt - netWaitLastTotal > 2000000LL) netWaitSeenAt = now; /* この 1 秒で 2ms 以上待った */
+		netWaitLastTotal = wt;
+		if (netActive && netWaitSeenAt && now - netWaitSeenAt < 10000000000LL) { want += 1440; why |= 4; }
+		if (atomic_load(&audioCond[AC_CPU_LOW]) || emuUsAvg > 13000) { want += 960; why |= 8; }
+		if (heavyBoostLeft > 0) { want += 1440; why |= 16; }
+	}
+	if (want > 3840) want = 3840;
+	atomic_store(&audioExtraReason, why);
+	if (want == audioExtraNow) return;
+	audioAutoFloor += want - audioExtraNow;
+	if (audioAutoFloor < 1200) audioAutoFloor = 1200;
+	audioSyncFrames += want - audioExtraNow;
+	if (audioSyncFrames < 600) audioSyncFrames = 600;
+	if (audioSyncFrames > 13000) audioSyncFrames = 13000;
+	audioPrefillFrames = audioSyncFrames * 2 / 3;
+	LOGI("音のたまりを %+d ms（理由 %x）", (want - audioExtraNow) / 48, why);
+	audioExtraNow = want;
+}
+
+static void audioExtrasReset(void) {
+	audioExtraNow = 0;
+	netWaitSeenAt = 0;
+	netWaitLastTotal = atomic_load(&netWaitTotalNs);
+	emuUsAvg = 0;
+	heavyCount = 0;
+	heavyRecentPos = 0;
+	memset(heavyRecent, 0, sizeof(heavyRecent));
+	heavyBoostLeft = 0;
+	audioExtrasOn = true;
+	audioHeavyLearn = true;
+	atomic_store(&audioExtraReason, 0);
+}
+
+/* 重い場面の印を、文字にして返す・読み込む（ゲームごとに覚えておく） */
+static void heavyKeysToString(char* out, size_t n) {
+	size_t pos = 0;
+	out[0] = 0;
+	for (int i = 0; i < heavyCount && pos + 10 < n; ++i) pos += (size_t) snprintf(out + pos, n - pos, "%s%08x", i ? "," : "", heavyKeys[i]);
+}
+
+static void heavyKeysFromString(const char* s) {
+	heavyCount = 0;
+	while (s && *s && heavyCount < HEAVY_MAX) {
+		char* end = NULL;
+		unsigned long v = strtoul(s, &end, 16);
+		if (end == s) break;
+		if (v) heavyKeys[heavyCount++] = (uint32_t) v;
+		s = *end == ',' ? end + 1 : end;
+	}
+}
+
 /* 途切れの原因を数える（第26弾）：0 = 計算が間に合わない、1 = 音の出力（端末）、2 = 切り替え（早送り・スローなど）、3 = そのほか（GC・温度・ほかのアプリ） */
-static atomic_int underrunCause[4];
+static atomic_int underrunCause[5];
+static atomic_int gcCountNow = 0;      /* Kotlin から：Java のゴミ集め（GC）の回数 */
+static atomic_llong gcChangedAt = 0;   /* GC の回数が増えた時刻 */
 static unsigned ucLastClear = 0;
 static int32_t ucLastXruns = 0;
 
@@ -256,10 +388,11 @@ static void underrunClassify(void) {
 	if (atomic_load(&statEmuUs) > 15000) cause = 0;
 	else if (atomic_load(&audioXrunTotal) != ucLastXruns) cause = 1;
 	else if (cc != ucLastClear) cause = 2;
+	if (cause == 3 && nowNs() - atomic_load(&gcChangedAt) < 1500000000LL) cause = 4; /* 直前に GC があった */
 	ucLastXruns = atomic_load(&audioXrunTotal);
 	ucLastClear = cc;
 	atomic_fetch_add(&underrunCause[cause], 1);
-	static const char* names[4] = { "計算が間に合わない", "音の出力（端末）", "切り替え（早送り・スローなど）", "そのほか（GC・温度・ほかのアプリ）" };
+	static const char* names[5] = { "計算が間に合わない", "音の出力（端末）", "切り替え（早送り・スローなど）", "そのほか（温度・ほかのアプリ）", "Java のゴミ集め（GC）" };
 	LOGI("音が途切れました（原因：%s）", names[cause]);
 }
 
@@ -278,9 +411,17 @@ static void audioTempBoost(int amount, int frames) {
 
 static void audioAutoTuneUpdate(void) {
 	static int extTick = 0;
+	{
+		int us = atomic_load(&statEmuUs);
+		emuUsAvg = emuUsAvg ? (emuUsAvg * 15 + us) / 16 : us;
+		heavyFrame(us > 14000);
+	}
 	if (++extTick >= 60) {
 		extTick = 0;
 		extAvUpdate();
+		audioExtraUpdate();
+	} else if (heavyBoostLeft == 180 && audioExtraNow < 1440) {
+		audioExtraUpdate(); /* 重い場面に入った：すぐためる */
 	}
 	if (startBoostLeft > 0 && --startBoostLeft == 0 && startBoostAmount) {
 		audioSyncFrames -= startBoostAmount;
@@ -293,6 +434,7 @@ static void audioAutoTuneUpdate(void) {
 	if (fill < audioMinFill) audioMinFill = fill;
 	if (u != lastUnderruns) {
 		underrunClassify();
+		if (audioHeavyLearn) heavyFrame(true); /* 途切れた場面も「重い場面」として覚える */
 		/* 途切れた：すぐに 10ms 増やし、この量より下には二度と下げない（下げては途切れる、のくり返しを防ぐ） */
 		lastUnderruns = u;
 		stableFrames = 0;
@@ -1047,9 +1189,11 @@ static void extraAfterLoad(const char* romPath, char** patches, int patchCount) 
 	audioAutoFloor = 1200;
 	audioMinFill = 0xFFFFFFFFu;
 	extAvExtra = 0;
-	for (int i = 0; i < 4; ++i) atomic_store(&underrunCause[i], 0);
+	audioExtraNow = 0;
+	for (int i = 0; i < 5; ++i) atomic_store(&underrunCause[i], 0);
 	ucLastClear = atomic_load(&clearCount);
 	ucLastXruns = atomic_load(&audioXrunTotal);
+	if (audioLearnedFloorGame > audioLearnedFloor) audioLearnedFloor = audioLearnedFloorGame; /* このゲームで覚えた量のほうが多ければ、そちら（第27弾） */
 	if (audioLearnedFloor > audioAutoFloor && audioLearnedFloor <= 4800) {
 		/* この端末・この出力先で、前に途切れなくなった量から始める（最初の数回の途切れをなくす） */
 		audioAutoFloor = audioLearnedFloor;

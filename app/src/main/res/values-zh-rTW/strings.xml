@@ -1036,4 +1036,20 @@
     <string name="pg_netSmallSndBuf_title">連線：小傳送緩衝</string>
     <string name="pg_netSmallSndBuf_summary">避免待傳送資料堆積造成延遲</string>
     <string name="power_save_warn">省電模式已開啟，可能導致延遲和聲音斷續</string>
+    <string name="pg_audioExtras_title">僅在容易斷續時多緩衝聲音</string>
+    <string name="pg_audioExtras_summary">省電模式、螢幕錄影、等待連線對手、CPU 不足時</string>
+    <string name="pg_audioHeavyLearn_title">記住繁重場景</string>
+    <string name="pg_audioHeavyLearn_summary">記住變慢或斷續的場景，下次進入前預先緩衝（每個遊戲）</string>
+    <string name="pg_audioSplitCore_title">聲音輸出使用其他 CPU 核心</string>
+    <string name="pg_audioSplitCore_summary">若聲音執行緒與模擬在同一核心，則移到其他核心以免爭搶</string>
+    <string name="pg_eqPerRoute_title">依輸出裝置分別設定等化器</string>
+    <string name="pg_eqPerRoute_summary">為揚聲器、有線、USB、藍牙裝置分別記住等化器並自動切換</string>
+    <string name="pg_btWifiWarn_title">提示藍牙音訊與 2.4GHz Wi-Fi 連線衝突</string>
+    <string name="pg_btWifiWarn_summary">兩者使用相同頻段，聲音和連線都容易斷續</string>
+    <string name="pg_audioCbBursts_title">每次回呼產生的聲音量</string>
+    <string name="pg_audioCbBursts_summary">依裝置 burst 的倍數產生（AAudio）。有規律斷續時嘗試</string>
+    <string name="bt_wifi_warn_title">藍牙音訊與 2.4GHz Wi-Fi</string>
+    <string name="bt_wifi_warn">藍牙與 2.4GHz Wi-Fi 使用相同頻段，聲音和連線都容易斷續。請盡量連接 5GHz Wi-Fi，或使用有線／揚聲器</string>
+    <string name="eq_route_switched">已切換到此輸出的等化器：%1$s</string>
+    <string name="stats_underrun_gc"> GC %1$d</string>
 </resources>

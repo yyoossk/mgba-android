@@ -143,4 +143,6 @@
     <string-array name="gba_raminit_entries"><item>mGBA 그대로(00)</item><item>모두 FF</item><item>무작위</item></string-array>
     <string-array name="g_gba_raminit_entries"><item>공통 설정 따르기</item><item>mGBA 그대로(00)</item><item>모두 FF</item><item>무작위</item></string-array>
     <string-array name="overdrive_entries"><item>끔</item><item>약</item><item>강</item></string-array>
+    <string-array name="audio_cb_bursts_entries"><item>자동 (기기)</item><item>버스트 1회분</item><item>버스트 2회분</item></string-array>
+    <string-array name="audio_cb_bursts_values"><item>0</item><item>1</item><item>2</item></string-array>
 </resources>

@@ -1035,4 +1035,20 @@
     <string name="pg_netSmallSndBuf_title">联机：小发送缓冲</string>
     <string name="pg_netSmallSndBuf_summary">避免待发送数据堆积造成延迟</string>
     <string name="power_save_warn">省电模式已开启，可能导致延迟和声音断续</string>
+    <string name="pg_audioExtras_title">仅在容易断续时多缓冲声音</string>
+    <string name="pg_audioExtras_summary">省电模式、录屏、等待联机对手、CPU 不足时</string>
+    <string name="pg_audioHeavyLearn_title">记住繁重场景</string>
+    <string name="pg_audioHeavyLearn_summary">记住变慢或断续的场景，下次进入前预先缓冲（每个游戏）</string>
+    <string name="pg_audioSplitCore_title">声音输出使用其他 CPU 核心</string>
+    <string name="pg_audioSplitCore_summary">若声音线程与模拟在同一核心，则移到其他核心以免争抢</string>
+    <string name="pg_eqPerRoute_title">按输出设备分别设置均衡器</string>
+    <string name="pg_eqPerRoute_summary">为扬声器、有线、USB、蓝牙设备分别记住均衡器并自动切换</string>
+    <string name="pg_btWifiWarn_title">提示蓝牙音频与 2.4GHz Wi-Fi 联机冲突</string>
+    <string name="pg_btWifiWarn_summary">两者使用相同频段，声音和连接都容易断续</string>
+    <string name="pg_audioCbBursts_title">每次回调生成的声音量</string>
+    <string name="pg_audioCbBursts_summary">按设备 burst 的倍数生成（AAudio）。有规律断续时尝试</string>
+    <string name="bt_wifi_warn_title">蓝牙音频与 2.4GHz Wi-Fi</string>
+    <string name="bt_wifi_warn">蓝牙与 2.4GHz Wi-Fi 使用相同频段，声音和联机都容易断续。请尽量连接 5GHz Wi-Fi，或使用有线／扬声器</string>
+    <string name="eq_route_switched">已切换到此输出的均衡器：%1$s</string>
+    <string name="stats_underrun_gc"> GC %1$d</string>
 </resources>

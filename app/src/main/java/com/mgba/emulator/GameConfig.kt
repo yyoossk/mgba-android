@@ -304,6 +304,13 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
             put("android.audioLearnFloor", floor.toString())
             put("android.audioLearnBursts", bursts.toString())
         }
+        // 第27弾：このゲームで覚えた量・重い場面・途切れやすいときだけ多めにためる・1 回に作る量・別の CPU
+        if (bool("audioLearn", true)) game.getString("audioLearnFloor", null)?.let { put("android.audioLearnFloorGame", it) }
+        put("android.audioExtras", if (bool("audioExtras", true)) "1" else "0")
+        put("android.audioHeavyLearn", if (bool("audioHeavyLearn", true)) "1" else "0")
+        if (bool("audioHeavyLearn", true)) game.getString("audioHeavyKeys", null)?.let { put("android.audioHeavyKeys", it) }
+        put("android.audioCbBursts", str("audioCbBursts", "0"))
+        put("android.audioSplitCore", if (bool("audioSplitCore", true)) "1" else "0")
 
         // 画面に合わせてフレームを進める（60Hz の倍数の画面だけ）
         if (bool("videoSync", false)) {
