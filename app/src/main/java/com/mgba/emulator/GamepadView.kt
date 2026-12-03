@@ -65,6 +65,21 @@ class GamepadView @JvmOverloads constructor(
     var foldY = 0f
         set(value) { if (field != value) { field = value; layoutButtons(); invalidate() } }
 
+    /** 本体の枠（スキン）。null = 使わない */
+    var shellSkin: Shell.Skin? = null
+        set(value) { field = value; layoutButtons(); invalidate() }
+    /** 枠のボタンのうち、押したときに 1 回だけ動くもの（ターボの入・切・ステートセーブ・ロード） */
+    var onShellAction: ((Int) -> Unit)? = null
+    private var shellLayout: Shell.Layout? = null
+    /** 枠のボタンで操作する（いつもの画面のボタンは出さない） */
+    val shellActive get() = shellLayout?.overlayPad == false
+
+    /** この大きさ・向きのときに、枠がゲームの画面を出す場所（枠を使わないなら null） */
+    fun shellScreen(w: Float, h: Float, portrait: Boolean): RectF? {
+        val l = shellSkin?.layoutFor(portrait) ?: return null
+        return Shell.screenRect(l, w, h)
+    }
+
     /** ゲーム画面の位置（縦画面ではその下にボタンを並べる） */
     var screenRect = RectF()
         set(value) { field = value; layoutButtons(); invalidate() }
@@ -238,6 +253,7 @@ class GamepadView @JvmOverloads constructor(
         val h = height.toFloat()
         if (w <= 0 || h <= 0) return
         val portrait = h > w || foldY > 0f
+        shellLayout = if (foldY > 0f) null else shellSkin?.layoutFor(h > w)
         val unit = if (foldY > 0f) min(w / 9f, (h - foldY) / 5f) else min(w, h) / (if (portrait) 9f else 7f)
 
         if (portrait) {
@@ -408,6 +424,10 @@ class GamepadView @JvmOverloads constructor(
         text.color = Color.argb(max(225, min(255, opacity + 90)), 255, 255, 255)
         text.setShadowLayer(resources.displayMetrics.density * 2f, 0f, 0f, Color.argb(200, 0, 0, 0))
 
+        shellLayout?.let { l ->
+            Shell.draw(canvas, l, width.toFloat(), height.toFloat(), currentKeys, screenRect.takeIf { it.width() > 0f })
+            if (!l.overlayPad) return
+        }
         if (retroArch && foldY <= 0f) {
             drawRetroArch(canvas)
             if (editMode) drawEditOverlay(canvas)
@@ -530,6 +550,7 @@ class GamepadView @JvmOverloads constructor(
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (editMode) {
+            if (shellActive) return true
             handleEdit(event)
             return true
         }
@@ -547,7 +568,13 @@ class GamepadView @JvmOverloads constructor(
                     onHideToggle?.invoke()
                     return true
                 }
-                if (collapsed) return false // 隠しているときは、アイコン以外のタッチは下に通す
+                if (collapsed && !shellActive) return false // 隠しているときは、アイコン以外のタッチは下に通す
+                val once = k and (Shell.KEY_FAST_TOGGLE or Shell.KEY_QUICK_SAVE or Shell.KEY_QUICK_LOAD)
+                if (once != 0) {
+                    onShellAction?.invoke(once)
+                    if (haptics && hapticHook?.invoke() != true) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    return true
+                }
                 if (k and KEY_MENU != 0) {
                     onMenu?.invoke()
                     return true
@@ -578,7 +605,7 @@ class GamepadView @JvmOverloads constructor(
                         val hx = event.getHistoricalX(i, hIdx)
                         val hy = event.getHistoricalY(i, hIdx)
                         pointerKeys[id] = if (id == floatPointer) keysAt(hx, hy, floating = true)
-                            else keysAt(hx, hy) and (KEY_MENU or KEY_SWAP or KEY_HIDE).inv()
+                            else keysAt(hx, hy) and ONCE_KEYS.inv()
                     }
                     update()
                 }
@@ -586,7 +613,7 @@ class GamepadView @JvmOverloads constructor(
                     val id = event.getPointerId(i)
                     if (pointerKeys.containsKey(id)) {
                         pointerKeys[id] = if (id == floatPointer) keysAt(event.getX(i), event.getY(i), floating = true)
-                            else keysAt(event.getX(i), event.getY(i)) and (KEY_MENU or KEY_SWAP or KEY_HIDE).inv()
+                            else keysAt(event.getX(i), event.getY(i)) and ONCE_KEYS.inv()
                     }
                 }
                 if (touchPredict && android.os.Build.VERSION.SDK_INT >= 34) applyPrediction(event)
@@ -636,6 +663,11 @@ class GamepadView @JvmOverloads constructor(
             onKeysChanged?.invoke(k and 0x3FF)
             onPressVisual?.let { cb ->
                 val list = ArrayList<RectF>()
+                val sl = shellLayout
+                if (sl != null && !sl.overlayPad) {
+                    cb(Shell.pressedRects(sl, width.toFloat(), height.toFloat(), k))
+                    return@let
+                }
                 if (k and (NativeLib.KEY_UP or NativeLib.KEY_DOWN or NativeLib.KEY_LEFT or NativeLib.KEY_RIGHT) != 0) list += pressedDpadRect(k)
                 for (b in allButtons) if (b.key != 0 && k and b.key == b.key && b.key and 0x3FF != 0) list += b.rect
                 cb(list)
@@ -645,6 +677,7 @@ class GamepadView @JvmOverloads constructor(
     }
 
     private fun keysAt(x: Float, y: Float, floating: Boolean = false): Int {
+        shellLayout?.let { l -> if (!l.overlayPad) return Shell.keysAt(l, width.toFloat(), height.toFloat(), x, y) }
         // 隠す・出すアイコン（隠しているときはこれだけ）
         if (!floating) run {
             val b = btnHide.rect
@@ -688,6 +721,8 @@ class GamepadView @JvmOverloads constructor(
         const val KEY_REWIND = 1 shl 20
         const val KEY_SWAP = 1 shl 21
         const val KEY_HIDE = 1 shl 22
+        /** 押したときだけ動き、指をすべらせても押さないもの */
+        val ONCE_KEYS = KEY_MENU or KEY_SWAP or KEY_HIDE or Shell.KEY_FAST_TOGGLE or Shell.KEY_QUICK_SAVE or Shell.KEY_QUICK_LOAD
     }
 }
 

@@ -443,6 +443,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             pushKeys()
         }
         pad.onMenu = { showMenu() }
+        pad.onShellAction = { bits ->
+            if (bits and Shell.KEY_FAST_TOGGLE != 0) toggleFastForward()
+            if (bits and Shell.KEY_QUICK_SAVE != 0) quickState(save = true)
+            if (bits and Shell.KEY_QUICK_LOAD != 0) quickState(save = false)
+        }
         pad.onLayoutChanged = { PadLayout.save(global, it) }
         pad.onHideToggle = {
             // 手で隠す・出す（コントローラーをつないだり外したりするまで、この選び方を使う）
@@ -522,6 +527,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         brokenBackup?.let { offerSaveRepair(it) }
         hardware = NativeLib.getHardware()
         pad.isGba = NativeLib.getPlatform() == 0
+        applyShell()
         linked = NativeLib.isLinked()
         linkCount = NativeLib.getLinkCount()
         // GB は 2 人まで：使わない画面を隠す
@@ -602,6 +608,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         updatePadCollapsed()
         pad.opacity = config.int("padOpacity", 140)
         pad.skin = config.int("padStyle", 5) // 既定は RetroArch と同じ見た目・配置
+        applyShell()
         pad.dpadMode = config.int("dpadMode", 0)
         pad.touchPredict = config.bool("touchPredict", false)
         pad.padScale = config.int("padSize", 100) / 100f
@@ -1061,6 +1068,22 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
         val folded = foldY > 0 && !isInPictureInPictureMode
         val portrait = ah > aw || folded
+        // 本体の枠：枠の画面の中に、ゲームの縦横比を保って入れる
+        if (!folded && !isInPictureInPictureMode) pad.shellScreen(aw.toFloat(), ah.toFloat(), ah > aw)?.let { box ->
+            val sc = min(box.width() / videoW, box.height() / videoH)
+            val sw = (videoW * sc).toInt().coerceAtLeast(1)
+            val sh = (videoH * sc).toInt().coerceAtLeast(1)
+            val left = (box.centerX() - sw / 2f).toInt()
+            val top = (box.centerY() - sh / 2f).toInt()
+            pad.foldY = 0f
+            val lp = surface.layoutParams as FrameLayout.LayoutParams
+            if (lp.width != sw || lp.height != sh || lp.leftMargin != left || lp.topMargin != top) {
+                lp.width = sw; lp.height = sh; lp.leftMargin = left; lp.topMargin = top
+                surface.layoutParams = lp
+            }
+            pad.screenRect = RectF(left.toFloat(), top.toFloat(), (left + sw).toFloat(), (top + sh).toFloat())
+            return
+        }
         val integer = config.bool("integerScale", false)
         val areaH = if (folded) foldY else ah
         var scale = if (portrait) aw.toFloat() / videoW else min(aw.toFloat() / videoW, ah.toFloat() / videoH)
@@ -1918,7 +1941,19 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     // ---- ボタンの配置を変える ----
     private var padEditBar: View? = null
 
+    /** 本体の枠（スキン）を当てはめる。通信ケーブルで 2 画面のときは使わない */
+    private fun applyShell() {
+        val gba = NativeLib.getPlatform() == 0
+        val id = global.getString(Shell.prefKey(gba), "") ?: ""
+        pad.shellSkin = if (surface2 != null) null else Shell.load(this, id, gba)
+        relayout()
+    }
+
     private fun startPadEdit() {
+        if (pad.shellActive) {
+            Toast.makeText(this, R.string.shell_no_edit, Toast.LENGTH_LONG).show()
+            return
+        }
         if (pad.collapsed) { padManual = false; updatePadCollapsed() }
         pad.editMode = true
         handler.post { NativeLib.setPaused(true) } // 配置を変えている間は止めておく
@@ -3229,6 +3264,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         items += getString(R.string.menu_game_settings) to { SettingsActivity.open(this, romName) }
         items += getString(R.string.menu_settings) to { SettingsActivity.open(this, null) }
         items += getString(R.string.menu_pad_edit) to { startPadEdit() }
+        items += getString(R.string.menu_shell) to {
+            ShellPicker.show(this, NativeLib.getPlatform() == 0, { applyShell() }, ::showSettingsMenu)
+        }
         showItems(getString(R.string.menu_cat_settings), items, ::showMainMenu)
     }
 

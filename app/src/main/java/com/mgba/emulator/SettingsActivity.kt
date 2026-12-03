@@ -117,6 +117,32 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
+    /** 本体の枠：スキンのファイル（.deltaskin・zip・画像）・フォルダ（RetroArch のオーバーレイ）を読み込む */
+    private val pickShellFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) importShell { ShellImport.importFile(it, uri) } }
+    private val pickShellFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) importShell { ShellImport.importFolder(it, uri) } }
+
+    private fun importShell(work: (android.content.Context) -> ShellImport.Result) {
+        val ctx = requireContext().applicationContext
+        Toast.makeText(ctx, R.string.shell_importing, Toast.LENGTH_SHORT).show()
+        io.execute {
+            val r = runCatching { work(ctx) }.getOrDefault(ShellImport.Result(null, null, R.string.shell_import_failed))
+            activity?.runOnUiThread {
+                if (r.id == null) {
+                    Toast.makeText(ctx, r.error ?: R.string.shell_import_failed, Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                // 読み込んだスキンをすぐ使う（GB 用・GBA 用のうち、使えるほう）
+                val skin = Shell.imported(ctx).firstOrNull { it.first == r.id }
+                val e = GameConfig.globalPrefs(ctx).edit()
+                if (skin?.third?.first != false) e.putString(Shell.prefKey(false), r.id)
+                if (skin?.third?.second != false) e.putString(Shell.prefKey(true), r.id)
+                e.apply()
+                Toast.makeText(ctx, ctx.getString(R.string.shell_imported, r.name ?: ""), Toast.LENGTH_LONG).show()
+                if (isAdded) updateSummaries()
+            }
+        }
+    }
+
     /** ほかのエミュレーター（RetroArch など）のセーブのフォルダ */
     private val pickOtherSaves = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -208,6 +234,10 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         if (store.overridesFile().exists()) {
             findPreference<Preference>("overrides")?.summary = getString(R.string.overrides_set)
         }
+        for (gba in listOf(false, true)) findPreference<Preference>(Shell.prefKey(gba))?.let { pref ->
+            val id = pref.sharedPreferences?.getString(Shell.prefKey(gba), "") ?: ""
+            pref.summary = Shell.choices(requireContext(), gba).firstOrNull { it.first == id }?.second ?: getString(R.string.shell_none)
+        }
         RomCheck.datCount(requireContext()).takeIf { it > 0 }?.let { n ->
             findPreference<Preference>("dat")?.summary = getString(R.string.dat_summary_count, n)
         }
@@ -231,6 +261,23 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         val key = preference.key ?: return super.onPreferenceTreeClick(preference)
         when {
             key == "keymap" -> KeyMapDialog.show(requireContext())
+            key == "shellGb" || key == "shellGba" -> ShellPicker.show(requireContext(), key == "shellGba", { updateSummaries() })
+            key == "shellImport" -> pickShellFile.launch(arrayOf("*/*"))
+            key == "shellImportFolder" -> pickShellFolder.launch(null)
+            key == "shellDelete" -> {
+                val list = Shell.imported(requireContext())
+                if (list.isEmpty()) Toast.makeText(requireContext(), R.string.shell_none_imported, Toast.LENGTH_SHORT).show()
+                else PadDialog(requireContext())
+                    .setTitle(preference.title)
+                    .setItems(list.map { it.second }.toTypedArray()) { _, which ->
+                        val id = list[which].first
+                        Shell.delete(requireContext(), id)
+                        val e = GameConfig.globalPrefs(requireContext()).edit()
+                        for (gba in listOf(false, true)) if (GameConfig.globalPrefs(requireContext()).getString(Shell.prefKey(gba), "") == id) e.putString(Shell.prefKey(gba), "")
+                        e.apply()
+                        updateSummaries()
+                    }.show()
+            }
             key == "log" -> LogDialog.show(requireContext())
             key == "dat" -> {
                 // 第31弾：ネットから取る（libretro-database）・ファイルから足す・消す

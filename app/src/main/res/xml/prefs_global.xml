@@ -185,6 +185,13 @@
             <SwitchPreferenceCompat app:key="turboButtons" app:title="@string/pg_turboButtons_title" app:defaultValue="false" />
             <Preference app:key="raCredit" app:title="@string/pg_raCredit_title" app:summary="@string/pg_raCredit_summary" app:selectable="false" />
         </PreferenceCategory>
+        <PreferenceCategory app:title="@string/pg_cat_shell">
+            <Preference app:key="shellGb" app:title="@string/pg_shellGb_title" />
+            <Preference app:key="shellGba" app:title="@string/pg_shellGba_title" />
+            <Preference app:key="shellImport" app:title="@string/pg_shellImport_title" app:summary="@string/pg_shellImport_summary" />
+            <Preference app:key="shellImportFolder" app:title="@string/pg_shellImportFolder_title" app:summary="@string/pg_shellImportFolder_summary" />
+            <Preference app:key="shellDelete" app:title="@string/pg_shellDelete_title" />
+        </PreferenceCategory>
     </PreferenceScreen>
 
     <PreferenceScreen app:key="scr_latency" app:title="@string/pg_scr_latency_title" app:summary="@string/pg_scr_latency_summary">

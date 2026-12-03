@@ -25,6 +25,7 @@ Requires Android 8.0 or later. The app checks for updates and can install new ve
 - Automatic patching (.ips / .ups / .bps / .xdelta and more), cheats
 - Link cable: two games on one device, local Wi-Fi, internet, Wi-Fi Direct, Bluetooth, rollback netplay
 - Automatic import of existing saves from RetroArch and other emulators
+- Device frames in portrait: the game appears inside the screen of a handheld-style frame, and the buttons drawn on the frame can be pressed. 3 original designs × 10 colors for GB / GBC and for GBA, plus skin import: Delta (.deltaskin), RetroArch overlays (zip or folder) and picture skins such as Pizza Boy backgrounds
 - 19 interface languages (defaults to the system language)
 
 ### Reporting bugs
@@ -51,7 +52,7 @@ Before reporting: problems caused by old devices, specific models or the device 
 
 > **注意：** 機能がとても多いため、**すべての機能をまだ試しきれていません**。うまく動かない機能があれば、下の「不具合の報告」のとおり教えてください。
 
-**版：v1.0.0（初期バージョン）**　これまでに作った機能をすべて含む最初の公開版です。版の付け方：不具合の直しだけなら 3 桁目（1.0.1）、機能を足したら 2 桁目（1.1.0）を上げます。
+**版：v1.1.0**（v1.0.0 が最初の公開版です）。版の付け方：不具合の直しだけなら 3 桁目（1.0.1）、機能を足したら 2 桁目（1.1.0）を上げます。
 
 ## ダウンロード
 
@@ -64,6 +65,20 @@ Before reporting: problems caused by old devices, specific models or the device 
 | `mgba-android-source.zip` | ソースコード（Android Studio で開けます） |
 
 Android 8.0 以上で動きます。新しい版はアプリが自動で確かめて入れられます（⋮ →「設定」→「アプリの更新」）。
+
+## 本体の枠（縦画面）
+
+縦画面のとき、ゲームの画面を携帯ゲーム機ふうの本体の画面の中に出し、本体に描かれたボタンをそのまま押して遊べます。
+
+- **選び方**：ゲーム中のメニュー →「設定・ボタンの配置」→「本体の枠（スキン）」で、見本の絵を見ながら選べます。⋮ →「設定」→「画面のボタン」→「本体の枠（縦画面）」の「GB・GBC の枠」「GBA の枠」でも選べます（GB・GBC と GBA で別々に選べます）。
+- **アプリに入っている枠**：オリジナルのデザイン 3 種（スタンダード・スリム・ラウンド）× 10 色（グレー・ブラック・ホワイト・レッド・イエロー・グリーン・ブルー・パープル・ピンク・クリア）。GB・GBC 用と GBA 用（L・R つき）があります。本体の「≡」でメニュー、「≫」でターボの入・切です。
+- **スキンを読み込む**：「本体の枠（縦画面）」の「スキンを読み込む」で、次のファイルを選べます。読み込むとすぐその枠になります。
+  - Delta（iPhone のエミュレーター）のスキン（.deltaskin）：ボタンと画面の場所もそのまま使います（GB・GBC 用、GBA 用）
+  - RetroArch のオーバーレイ（.cfg と画像を zip にまとめたもの）：フォルダのままなら「フォルダからスキンを読み込む」で選びます。ゲームの画面は、絵の透明な所（または真っ黒な所）に出します
+  - Pizza Boy などの画像のスキン（zip）・ただの画像：絵を背景にして、いつもの画面のボタンを上に重ねます
+- **消す**：「読み込んだスキンを消す」。いつもの画面に戻すときは、枠の一覧で「なし（いつもの画面）」を選びます。
+- 横画面のときは、読み込んだスキンに横画面用の絵があればそれを使い、なければいつもの画面です。
+- 本体の枠のボタンは動かせません（「ボタンの配置を変える」はいつもの画面のボタン用です）。
 
 ## 不具合の報告
 
