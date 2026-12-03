@@ -342,6 +342,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         @Suppress("DEPRECATION")
         val refresh = (if (Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay)?.refreshRate ?: 60f
         var (keys, vals) = config.nativeConfig(store.gameCode(romToLoad), refresh)
+        baseAudioInterp = keys.indexOf("android.audioInterp").let { if (it >= 0) vals[it].toIntOrNull() ?: 0 else 0 }
         // 通信ケーブル：2P〜4P。同じゲームが前の人と重なったら、別のセーブ（_2P など）を使う
         val usedNames = mutableListOf(romName)
         linkRoms.forEachIndexed { i, r ->
@@ -376,6 +377,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             return
         }
         store.markPlayed(romName)
+        underrunBase = NativeLib.getStatsInto(statsBuf).let { statsBuf[4] }
         startRendererProbe()
         brokenBackup?.let { offerSaveRepair(it) }
         hardware = NativeLib.getHardware()
@@ -536,6 +538,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             NativeLib.loadCheats(store.cheatFile(romName).let { if (it.exists()) it.absolutePath else "" })
             if (!menuOpen) NativeLib.setPaused(false)
             startSensors()
+            requestAudioFocus()
         }
         handler.post(ticker)
     }
@@ -548,8 +551,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         pad.releaseAll()
         stopSensors()
         vibrator?.cancel()
+        abandonAudioFocus()
         if (loaded) {
             NativeLib.setPaused(true)
+            runCatching { rememberAudio() }
             // 一覧に出す画面写真
             NativeLib.getScreenshot()?.let { runCatching { store.writePng(store.thumbFile(romName), it, NativeLib.getVideoWidth(), NativeLib.getVideoHeight()) } }
         }
@@ -750,8 +755,21 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
     }
 
+    // 統計を受け取る配列（毎回作らない：ガベージコレクションで音や絵が止まらないように）
+    private val statsBuf = IntArray(6)
+    private var underrunBase = 0
+
+    /** この出力先で途切れなくなった量を覚える（次に起動したとき、そこから始める） */
+    private fun rememberAudio() {
+        if (!config.bool("audioLearn", true)) return
+        val l = NativeLib.getAudioLearned()
+        NativeLib.getStatsInto(statsBuf)
+        AudioRoute.remember(this, global, l[0], l[1], statsBuf[4] > underrunBase)
+        underrunBase = statsBuf[4]
+    }
+
     private fun updateStats() {
-        val s = NativeLib.getStats()
+        val s = statsBuf.also { NativeLib.getStatsInto(it) }
         stats.text = getString(R.string.stats_format, s[0] / 10f, s[1] / 1000f, s[2], s[3], s[4], s[5]) +
             getString(R.string.stats_input, NativeLib.getInputLatency() / 10f) +
             getString(R.string.stats_lag, NativeLib.getLagFrames()) +
@@ -1388,7 +1406,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var qualityHeavy = 0
     private fun checkQualityLoad() {
         if (!config.bool("autoQuality", true) || fastForward || menuOpen || qualitySamples < 0) return
-        val emuUs = NativeLib.getStats().getOrNull(1) ?: return
+        NativeLib.getStatsInto(statsBuf)
+        val emuUs = statsBuf[1]
         if (++qualitySamples < 10) return // 起動直後は数えない
         if (emuUs > 10000) qualityHeavy++ // 1 フレーム（16.7ms）の 6 割を超える
         if (qualitySamples >= 40) {
@@ -1910,7 +1929,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         // 音の出力先が Bluetooth に変わったら、絵を音に合わせる
         val am = getSystemService(android.media.AudioManager::class.java)
         audioRouteCb = object : android.media.AudioDeviceCallback() {
-            override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>?) = NativeLib.setAudioBluetooth(AudioRoute.isBluetooth(this@EmulatorActivity))
+            override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>?) {
+                NativeLib.setAudioBluetooth(AudioRoute.isBluetooth(this@EmulatorActivity))
+                btAudioTip()
+            }
             override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>?) = NativeLib.setAudioBluetooth(AudioRoute.isBluetooth(this@EmulatorActivity))
         }.also { am?.registerAudioDeviceCallback(it, handler) }
     }
@@ -1928,6 +1950,61 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
         bl.stop()
         bl.start { name -> runOnUiThread { Toast.makeText(this, getString(R.string.bt_latency_on, name), Toast.LENGTH_SHORT).show() } }
+    }
+
+    /** 起動したときの音の補間の方式（自動のときは端末の性能で決めた値） */
+    private var baseAudioInterp = 0
+
+    // ---- 音の出力の取り合い（電話・ほかのアプリの音） ----
+    private var focusRequest: android.media.AudioFocusRequest? = null
+    private var focusMuted = false
+
+    /** ほかのアプリが音を出したら消し、戻ったら鳴らす（設定「ほかのアプリの音に合わせる」） */
+    private fun requestAudioFocus() {
+        if (!config.bool("audioFocus", true) || focusRequest != null) return
+        val am = getSystemService(android.media.AudioManager::class.java) ?: return
+        val attrs = android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_GAME)
+            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build()
+        val req = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(attrs)
+            .setWillPauseWhenDucked(false)
+            .setOnAudioFocusChangeListener({ change ->
+                when (change) {
+                    android.media.AudioManager.AUDIOFOCUS_LOSS, android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                        focusMuted = true
+                        NativeLib.setAudioEnabled(false) // 電話・ほかのアプリの音のあいだは消す（ゲームは止めない）
+                    }
+                    android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> NativeLib.setAudioFilter(config.int("audioGain", 100) / 3, config.int("lowPass", 0))
+                    android.media.AudioManager.AUDIOFOCUS_GAIN -> {
+                        NativeLib.setAudioFilter(config.int("audioGain", 100), config.int("lowPass", 0))
+                        if (focusMuted) {
+                            focusMuted = false
+                            NativeLib.setAudioEnabled(!muted && config.bool("audio", true))
+                        }
+                    }
+                }
+            }, handler).build()
+        if (am.requestAudioFocus(req) != android.media.AudioManager.AUDIOFOCUS_REQUEST_FAILED) focusRequest = req
+    }
+
+    private fun abandonAudioFocus() {
+        val req = focusRequest ?: return
+        getSystemService(android.media.AudioManager::class.java)?.abandonAudioFocusRequest(req)
+        focusRequest = null
+        if (focusMuted) {
+            focusMuted = false
+            NativeLib.setAudioEnabled(!muted && config.bool("audio", true))
+        }
+    }
+
+    /** Bluetooth の音に変わったら、遅れを減らすコツを 1 回だけ出す（機器ごと） */
+    private fun btAudioTip() {
+        if (!config.bool("btAudioTip", true) || !AudioRoute.isBluetooth(this)) return
+        val key = "btTip_" + AudioRoute.routeKey(this)
+        if (global.getBoolean(key, false)) return
+        global.edit().putBoolean(key, true).apply()
+        showDialog(PadDialog(this).setTitle(R.string.bt_audio_tip_title).setMessage(R.string.bt_audio_tip)
+            .setPositiveButton(android.R.string.ok, null))
     }
 
     private fun stopControllers() {
@@ -2046,6 +2123,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     /** 0 = ふつう、1 = 少し軽く、2 = もっと軽く */
     private fun applyLightLevel(level: Int) {
+        // 音の計算をまず軽くする（sinc → 3 次 → 線形。標準（0）のときは変えない）
+        val interp = baseAudioInterp
+        if (interp > 0) NativeLib.setAudioInterp(if (level == 0) interp else minOf(interp, if (level == 1) 3 else 2))
         when (level) {
             0 -> {
                 NativeLib.setScreenEffect(config.screenEffect())

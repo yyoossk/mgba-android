@@ -894,4 +894,25 @@
     <string name="pref_language">語言（Language）</string>
     <string name="lang_system">依照裝置語言</string>
 
+    <string name="pg_cat_dropout">防斷音</string>
+    <string name="pg_audioBackend_title">音訊輸出方式</string>
+    <string name="pg_audioStretch_title">緩衝不足時稍微放慢播放</string>
+    <string name="pg_audioStretch_summary">即將斷音時放慢 2%（聽不出來）以爭取時間</string>
+    <string name="pg_audioPlc_title">平滑填補斷音</string>
+    <string name="pg_audioPlc_summary">聲音不足時不發出「噗」聲，而是重複前一段波形並逐漸減弱。暫停、讀取即時存檔、加速或倒帶結束時也會使用</string>
+    <string name="pg_audioLearn_title">依輸出裝置記憶</string>
+    <string name="pg_audioLearn_summary">為揚聲器、有線、USB 和每個藍牙裝置記住不再斷音的緩衝量，下次從該值開始</string>
+    <string name="pg_audioFocus_title">配合其他應用程式的聲音</string>
+    <string name="pg_audioFocus_summary">通話中或其他應用程式播放聲音時靜音，通知時降低音量，結束後恢復</string>
+    <string name="pg_fxAutoLight_title">繁重場景時減輕畫面效果</string>
+    <string name="pg_fxAutoLight_summary">使用高畫質放大（xBR、兩段、FSR）時若斷音，暫時關閉 30 秒以優先保證聲音</string>
+    <string name="pg_btAudioTip_title">顯示藍牙音訊提示</string>
+    <string name="pg_btAudioTip_summary">每個藍牙裝置只顯示一次減少聲音延遲的方法</string>
+    <string name="bt_audio_tip_title">藍牙聲音延遲</string>
+    <string name="bt_audio_tip">藍牙聲音通常會延遲 0.1–0.3 秒到達。本應用程式會延遲畫面來配合，但要減少延遲本身：
+
+• 開啟耳機的「遊戲模式」「低延遲模式」（在廠商應用程式中）
+• 若雙方都支援，使用 LE Audio（LC3）或 aptX Adaptive、aptX Low Latency
+• 在開發人員選項的「藍牙音訊轉碼器」中避免 LDAC「音質優先」（會增加延遲）
+• 有線或 USB 耳機幾乎沒有延遲</string>
 </resources>

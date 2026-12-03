@@ -66,6 +66,15 @@
             <SwitchPreferenceCompat app:key="audioSpatial" app:title="@string/pg_audioSpatial_title" app:summary="@string/pg_audioSpatial_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="avSync" app:title="@string/pg_avSync_title" app:summary="@string/pg_avSync_summary" app:defaultValue="true" />
         </PreferenceCategory>
+        <PreferenceCategory app:title="@string/pg_cat_dropout">
+            <ListPreference app:key="audioBackend" app:title="@string/pg_audioBackend_title" app:entries="@array/audio_backend_entries" app:entryValues="@array/audio_backend_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
+            <SwitchPreferenceCompat app:key="audioPlc" app:title="@string/pg_audioPlc_title" app:summary="@string/pg_audioPlc_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="audioStretch" app:title="@string/pg_audioStretch_title" app:summary="@string/pg_audioStretch_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="audioLearn" app:title="@string/pg_audioLearn_title" app:summary="@string/pg_audioLearn_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="audioFocus" app:title="@string/pg_audioFocus_title" app:summary="@string/pg_audioFocus_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="fxAutoLight" app:title="@string/pg_fxAutoLight_title" app:summary="@string/pg_fxAutoLight_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="btAudioTip" app:title="@string/pg_btAudioTip_title" app:summary="@string/pg_btAudioTip_summary" app:defaultValue="true" />
+        </PreferenceCategory>
         <PreferenceCategory app:title="@string/pg_cat_94228">
             <SwitchPreferenceCompat app:key="audioAuto" app:title="@string/pg_audioAuto_title" app:summary="@string/pg_audioAuto_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="lowLatency" app:title="@string/pg_lowLatency_title" app:summary="@string/pg_lowLatency_summary" app:defaultValue="false" />

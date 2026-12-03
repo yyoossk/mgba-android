@@ -893,4 +893,25 @@ audio underruns %5$d　run-ahead %6$d</string>
     <string name="pad_turbo_b">T-B</string>
     <string name="pref_language">Language</string>
     <string name="lang_system">System default</string>
+    <string name="pg_cat_dropout">Dropout prevention</string>
+    <string name="pg_audioBackend_title">Audio output method</string>
+    <string name="pg_audioStretch_title">Slow down slightly when the buffer runs low</string>
+    <string name="pg_audioStretch_summary">Plays 2% slower (inaudible) just before a dropout to buy time</string>
+    <string name="pg_audioPlc_title">Fill dropouts smoothly</string>
+    <string name="pg_audioPlc_summary">If the sound runs out, repeats the last waveform while fading out instead of a click. Also used when pausing, loading a state and after Turbo/rewind</string>
+    <string name="pg_audioLearn_title">Remember settings per output</string>
+    <string name="pg_audioLearn_summary">Remembers the buffer size that stopped dropouts for each output (speaker, wired, USB, each Bluetooth device) and starts from it next time</string>
+    <string name="pg_audioFocus_title">Follow other apps\' sound</string>
+    <string name="pg_audioFocus_summary">Mutes during calls or when another app plays sound, lowers the volume for notifications, and restores it afterwards</string>
+    <string name="pg_fxAutoLight_title">Lighten screen effects in heavy scenes</string>
+    <string name="pg_fxAutoLight_summary">If the sound drops out while using a high-quality upscaler (xBR / 2-pass / FSR), turns it off for 30 seconds to keep the sound smooth</string>
+    <string name="pg_btAudioTip_title">Show Bluetooth audio tips</string>
+    <string name="pg_btAudioTip_summary">Shows once per device how to reduce Bluetooth audio delay</string>
+    <string name="bt_audio_tip_title">Bluetooth audio delay</string>
+    <string name="bt_audio_tip">Bluetooth audio usually arrives 0.1–0.3 s late. This app delays the picture to match, but you can reduce the delay itself:
+
+• Turn on the earbuds\' \"game mode\" / \"low latency mode\" (in the maker\'s app)
+• If both support it, use LE Audio (LC3) or aptX Adaptive / aptX Low Latency
+• In Developer options › \"Bluetooth audio codec\", avoid LDAC \"best quality\" (it adds delay)
+• Wired or USB earphones have almost no delay</string>
 </resources>

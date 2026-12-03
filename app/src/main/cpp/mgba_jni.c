@@ -24,6 +24,9 @@
 #include <dlfcn.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
+#ifdef __ANDROID__
+#include <sys/system_properties.h>
+#endif
 
 #ifdef __ANDROID__
 #include <android/log.h>
@@ -123,6 +126,8 @@ static bool audioFloatOut = false; /* 32bit の浮動小数点で出す（ハイ
 static int outRate = 48000; /* 音の出力の周波数（端末のそのままの周波数に合わせる。違うと Android の中で変換されて遅れる） */
 #define SAMPLE_RATE outRate
 static int audioBursts = 2; /* 出力側のバッファ（バースト何回分か） */
+static int audioLearnedBursts = 0; /* この出力先で前に覚えた、出力側のバッファ（バースト何回分か） */
+static int audioLearnedFloor = 0;  /* この出力先で前に覚えた、音のたまりの下限 */
 #define MAX_W 256
 #define MAX_H 224
 #define RING_FRAMES 8192 /* ステレオ 1 組 = 1 フレーム */
@@ -207,6 +212,17 @@ static bool aheadValid;
 static atomic_int ghostLevel;    /* 前のフレームと混ぜる強さ 0〜3 */
 static atomic_int screenEffect;  /* 0 = なし、1 = 液晶の格子、2 = 走査線、3 = 輪郭なめらか、4 = ブラウン管、5 = xBR 風、6 = HQ2x 風、
                                    7 = xBR（本格）、8 = 2 段の高精細拡大（xBR を 2 回）、9 = FSR 方式（拡大＋輪郭強調）、10 = 液晶（サブピクセル） */
+static atomic_int fxLightLeft = 0;         /* 重い場面：この数のフレームのあいだ、高画質の拡大（7〜9）を外す */
+static atomic_bool fxAutoLight = true;      /* 設定：重い場面では画面効果を軽くする */
+static unsigned fxLightUnderruns = 0;
+/* 今使う画面効果（重い場面では 7〜9 を外す） */
+static int fxEffective(void) {
+	int f = atomic_load(&screenEffect);
+	if (f >= 7 && f <= 9 && atomic_load(&fxLightLeft) > 0) {
+		return 0;
+	}
+	return f;
+}
 static bool frameInterp = false;  /* 120Hz の画面で、前の絵と今の絵の間の絵をはさむ */
 static bool vividWanted = false;  /* HDR・広い色の画面で色鮮やかに */
 static bool vividP3 = false;      /* 画面を Display P3 の色で出せた（色が自然に鮮やかになる） */
@@ -219,6 +235,8 @@ static unsigned inputHookKeys(unsigned k);
 static void inputHookPresented(void);
 static void drcUpdate(void);
 static void audioAutoTuneUpdate(void);
+static void fxLoadCheck(void);
+static int audioAutoFloorNow(void);
 static void printerUpdate(void);
 static void aheadUpdate(void);
 static void aheadBegin(void);
@@ -338,9 +356,136 @@ static void ringClear(void) {
 	atomic_fetch_add(&clearCount, 1);
 }
 
-#define AUDIO_FADE 96 /* 途切れたあと、音を上げていくフレーム数（2ms） */
+/* 高画質の拡大（7〜9）を使っていて音が途切れたら、30 秒だけ外して軽くする（音を優先） */
+static void fxLoadCheck(void) {
+	int left = atomic_load(&fxLightLeft);
+	if (left > 0) {
+		atomic_store(&fxLightLeft, left - 1);
+	}
+	unsigned u = atomic_load(&underruns);
+	if (u != fxLightUnderruns) {
+		fxLightUnderruns = u;
+		int f = atomic_load(&screenEffect);
+		if (atomic_load(&fxAutoLight) && f >= 7 && f <= 9 && !atomic_load(&fastForward)) {
+			if (left <= 0) {
+				LOGI("重い場面なので、しばらく高画質の拡大を外します");
+			}
+			atomic_store(&fxLightLeft, 1800);
+		}
+	}
+}
+
+#define AUDIO_FADE 240 /* 途切れたあと、音を上げていくフレーム数（5ms） */
+#define PLC_HIST 1024  /* 途切れたときに続けて鳴らすための、直前の音（約 21ms） */
+#define PLC_LEN 480    /* 途切れたとき、直前の波をくり返しながら 0 まで下げる長さ（10ms） */
 static int16_t lastOutL = 0, lastOutR = 0;
 static int fadeInLeft = 0;
+static int16_t plcHist[PLC_HIST * 2]; /* 出した音の最後の部分（輪になっている） */
+static unsigned plcHistPos = 0;       /* 次に書く位置 */
+static unsigned plcPeriod = 0;        /* くり返す長さ（波の周期に合わせる。0 = まだ決めていない） */
+static unsigned plcPhase = 0;
+static int plcLeft = 0;               /* 下げ終わるまでの残り */
+static atomic_int plcCount = 0;       /* 途切れを埋めた回数（統計） */
+static atomic_int stretchCount = 0;   /* たまりが少なくて、少しゆっくり鳴らした回数（統計） */
+static double stretchFrac = 0;        /* ゆっくり鳴らすときの、次に読む位置の端数 */
+static bool stretchOn = false;
+static atomic_bool audioStretchEnabled = true; /* 設定：たまりが少ないとき、少しゆっくり鳴らして途切れを防ぐ */
+static atomic_bool audioPlcEnabled = true;     /* 設定：途切れたとき、直前の音でなめらかに埋める */
+
+static void plcRemember(const int16_t* s, unsigned n) {
+	for (unsigned i = 0; i < n; ++i) {
+		plcHist[plcHistPos * 2] = s[i * 2];
+		plcHist[plcHistPos * 2 + 1] = s[i * 2 + 1];
+		plcHistPos = (plcHistPos + 1) % PLC_HIST;
+	}
+}
+
+/* 直前の音で、波の形がいちばん合うくり返しの長さ（2.5ms〜10ms）を探す */
+static unsigned plcFindPeriod(void) {
+	const unsigned win = 256;
+	unsigned best = 480;
+	int64_t bestScore = INT64_MIN;
+	for (unsigned p = 120; p <= 480; p += 4) {
+		int64_t sc = 0;
+		for (unsigned i = 0; i < win; i += 2) {
+			unsigned a = (plcHistPos + PLC_HIST - 1 - i) % PLC_HIST;
+			unsigned b = (plcHistPos + PLC_HIST - 1 - i - p) % PLC_HIST;
+			sc += (int64_t) plcHist[a * 2] * plcHist[b * 2] + (int64_t) plcHist[a * 2 + 1] * plcHist[b * 2 + 1];
+		}
+		if (sc > bestScore) {
+			bestScore = sc;
+			best = p;
+		}
+	}
+	return best;
+}
+
+/* 途切れた分を埋める 1 フレーム（直前の 1 周期をくり返しながら下げる。使えないときは 0 へなめらかに） */
+static void plcNext(int16_t* l, int16_t* r) {
+	if (plcLeft > 0 && plcPeriod) {
+		unsigned idx = (plcHistPos + PLC_HIST - plcPeriod + plcPhase) % PLC_HIST;
+		int g = plcLeft; /* PLC_LEN → 0 */
+		int sl = plcHist[idx * 2], sr = plcHist[idx * 2 + 1];
+		/* つなぎ目の最初の 32 フレームは、最後に出した音から少しずつ移る */
+		int k = PLC_LEN - plcLeft;
+		if (k < 32) {
+			sl = (lastOutL * (32 - k) + sl * k) / 32;
+			sr = (lastOutR * (32 - k) + sr * k) / 32;
+		}
+		*l = (int16_t) (sl * g / PLC_LEN);
+		*r = (int16_t) (sr * g / PLC_LEN);
+		plcPhase = (plcPhase + 1) % plcPeriod;
+		--plcLeft;
+		return;
+	}
+	lastOutL = (int16_t) (lastOutL * 15 / 16);
+	lastOutR = (int16_t) (lastOutR * 15 / 16);
+	*l = lastOutL;
+	*r = lastOutR;
+}
+
+static void plcStart(void) {
+	if (plcLeft > 0 || fadeInLeft > 0) {
+		return; /* もう埋めている／上げている途中：続ける */
+	}
+	if (atomic_load(&audioPlcEnabled)) {
+		plcPeriod = plcFindPeriod();
+		plcPhase = 0;
+		plcLeft = PLC_LEN;
+		atomic_fetch_add(&plcCount, 1);
+	} else {
+		plcLeft = 0;
+	}
+}
+
+/* たまりが少ないとき：2% ゆっくり読んで（耳では分からない）、途切れる前に追いつく時間をかせぐ */
+static unsigned ringPopStretch(int16_t* out, unsigned frames) {
+	unsigned r = atomic_load(&ringRead);
+	unsigned w = atomic_load(&ringWrite);
+	unsigned avail = w - r;
+	const double step = 0.98;
+	unsigned made = 0;
+	double pos = stretchFrac;
+	while (made < frames) {
+		unsigned i0 = (unsigned) pos;
+		if (i0 + 1 >= avail) {
+			break;
+		}
+		double f = pos - i0;
+		unsigned a = (r + i0) % RING_FRAMES, b = (r + i0 + 1) % RING_FRAMES;
+		out[made * 2] = (int16_t) (ring[a * 2] * (1 - f) + ring[b * 2] * f);
+		out[made * 2 + 1] = (int16_t) (ring[a * 2 + 1] * (1 - f) + ring[b * 2 + 1] * f);
+		++made;
+		pos += step;
+	}
+	unsigned used = (unsigned) pos;
+	if (used > avail) {
+		used = avail;
+	}
+	stretchFrac = pos - used;
+	atomic_store(&ringRead, r + used);
+	return made;
+}
 
 /* 音声出力のコールバックの中身（テストからも使う） */
 static void audioFill(int16_t* out, unsigned numFrames) {
@@ -353,13 +498,30 @@ static void audioFill(int16_t* out, unsigned numFrames) {
 			}
 		}
 		if (!atomic_load(&audioBuffering)) {
-			got = ringPop(out, numFrames);
+			unsigned avail = ringAvail();
+			/* たまりが 1 回分の 2 倍より少ない：少しゆっくり鳴らす（足りるようになったら戻す） */
+			bool low = atomic_load(&audioStretchEnabled) && !atomic_load(&fastForward) && avail < numFrames * 2 + 96;
+			if (low && !stretchOn) {
+				stretchOn = true;
+				stretchFrac = 0;
+				atomic_fetch_add(&stretchCount, 1);
+			} else if (stretchOn && avail > numFrames * 3) {
+				stretchOn = false;
+			}
+			got = stretchOn ? ringPopStretch(out, numFrames) : ringPop(out, numFrames);
 			if (fadeInLeft > 0) {
-				/* 途切れたあとの再開：いきなり大きな音にせず、短く上げる（「プツ」を出さない） */
+				/* 途切れたあとの再開：いきなり大きな音にせず、短く上げる。埋めていた音とは重ねて入れ替える */
 				for (unsigned i = 0; i < got && fadeInLeft > 0; ++i, --fadeInLeft) {
 					int g = AUDIO_FADE - fadeInLeft;
-					out[i * 2] = (int16_t) (out[i * 2] * g / AUDIO_FADE);
-					out[i * 2 + 1] = (int16_t) (out[i * 2 + 1] * g / AUDIO_FADE);
+					int16_t pl = 0, pr = 0;
+					if (plcLeft > 0) {
+						plcNext(&pl, &pr);
+					}
+					out[i * 2] = (int16_t) ((out[i * 2] * g + pl * (AUDIO_FADE - g)) / AUDIO_FADE);
+					out[i * 2 + 1] = (int16_t) ((out[i * 2 + 1] * g + pr * (AUDIO_FADE - g)) / AUDIO_FADE);
+				}
+				if (fadeInLeft == 0) {
+					plcLeft = 0;
 				}
 			}
 			if (got < numFrames) {
@@ -369,17 +531,23 @@ static void audioFill(int16_t* out, unsigned numFrames) {
 		}
 	}
 	if (got > 0) {
+		if (fadeInLeft == 0) {
+			plcRemember(out, got);
+		}
 		lastOutL = out[(got - 1) * 2];
 		lastOutR = out[(got - 1) * 2 + 1];
 	}
 	if (got < numFrames) {
-		/* 足りない分：最後の音から 0 へなめらかに下げる（いきなり 0 にすると「プツ」と鳴る） */
-		for (unsigned i = got; i < numFrames; ++i) {
-			lastOutL = (int16_t) (lastOutL * 15 / 16);
-			lastOutR = (int16_t) (lastOutR * 15 / 16);
-			out[i * 2] = lastOutL;
-			out[i * 2 + 1] = lastOutR;
+		/* 足りない分：直前の波をくり返しながら 0 へ下げる（いきなり 0 にすると「プツ」と鳴る） */
+		if (fadeInLeft > 0 && got > 0) {
+			fadeInLeft = 0; /* 上げている途中で、また足りなくなった */
 		}
+		plcStart();
+		for (unsigned i = got; i < numFrames; ++i) {
+			plcNext(&out[i * 2], &out[i * 2 + 1]);
+		}
+		lastOutL = out[(numFrames - 1) * 2];
+		lastOutR = out[(numFrames - 1) * 2 + 1];
 		fadeInLeft = AUDIO_FADE;
 	}
 	audioWakeFromCallback(); /* 音が減ったら、次のフレームを作るスレッドを起こす */
@@ -390,13 +558,78 @@ static void audioFill(int16_t* out, unsigned numFrames) {
 static AAudioStream* audioStream = NULL;
 static pthread_mutex_t audioLock = PTHREAD_MUTEX_INITIALIZER;
 static int audioBurst = 0;
+static atomic_int audioCbTid = 0; /* 音声出力のスレッド（CPU の性能のヒントに入れる） */
 static int32_t audioLastXruns = 0; /* 出力が間に合わなかった回数（前に見たとき） */
 
 static bool audioFloatNow = false;   /* 今の出力が浮動小数点か */
 
+/* Oboe（oboe_out.cpp）の関数 */
+int oboeOutOpen(int rate, int useFloat);
+void oboeOutClose(void);
+int oboeOutIsOpen(void);
+int oboeOutIsFloat(void);
+int oboeOutExclusive(void);
+int oboeOutRate(void);
+int oboeOutBurst(void);
+int oboeOutIsOpenSL(void);
+void oboeOutStart(void);
+void oboeOutPause(void);
+int oboeOutRunning(void);
+int oboeOutBufferSize(void);
+int oboeOutSetBufferSize(int frames);
+int oboeOutXruns(void);
+#ifndef USE_OBOE
+/* Oboe をつないでいないとき（ビルドで見つからなかった）：開けない扱い → AAudio を直接使う */
+int oboeOutOpen(int rate, int useFloat) { (void) rate; (void) useFloat; return 0; }
+void oboeOutClose(void) {}
+int oboeOutIsOpen(void) { return 0; }
+int oboeOutIsFloat(void) { return 0; }
+int oboeOutExclusive(void) { return 0; }
+int oboeOutRate(void) { return 0; }
+int oboeOutBurst(void) { return 0; }
+int oboeOutIsOpenSL(void) { return 0; }
+void oboeOutStart(void) {}
+void oboeOutPause(void) {}
+int oboeOutRunning(void) { return 0; }
+int oboeOutBufferSize(void) { return 0; }
+int oboeOutSetBufferSize(int frames) { (void) frames; return 0; }
+int oboeOutXruns(void) { return -1; }
+#endif
+static int audioBackend = 0;   /* 設定：0 = 自動（Android 8.1 以前は Oboe）、1 = AAudio、2 = Oboe */
+static bool oboeNow = false;   /* 今 Oboe で出している */
+static int sdkLevel(void) {
+	char v[PROP_VALUE_MAX] = { 0 };
+	__system_property_get("ro.build.version.sdk", v);
+	return atoi(v);
+}
+
+static void audioRender(void* data, int32_t numFrames);
 static aaudio_data_callback_result_t audioCallback(AAudioStream* stream, void* user, void* data, int32_t numFrames) {
 	(void) stream;
 	(void) user;
+	audioRender(data, numFrames);
+	return AAUDIO_CALLBACK_RESULT_CONTINUE;
+}
+
+static void* audioRestart(void* arg);
+void mgbaOboeData(void* data, int frames, int isFloat);
+void mgbaOboeData(void* data, int frames, int isFloat) {
+	audioFloatNow = isFloat != 0;
+	audioRender(data, frames);
+}
+
+void mgbaOboeDisconnected(void);
+void mgbaOboeDisconnected(void) {
+	pthread_t t;
+	if (pthread_create(&t, NULL, audioRestart, NULL) == 0) {
+		pthread_detach(t);
+	}
+}
+
+static void audioRender(void* data, int32_t numFrames) {
+	if (!atomic_load(&audioCbTid)) {
+		atomic_store(&audioCbTid, (int) syscall(SYS_gettid));
+	}
 	if (audioFloatNow) {
 		/* 浮動小数点：いったん 16bit で作ってから変える（細かい所はディザで丸めの雑音をならす） */
 		static int16_t tmp[8192 * 2];
@@ -413,11 +646,24 @@ static aaudio_data_callback_result_t audioCallback(AAudioStream* stream, void* u
 			}
 			left -= n;
 		}
-		return AAUDIO_CALLBACK_RESULT_CONTINUE;
+		return;
 	}
 	audioFill(data, (unsigned) numFrames);
-	return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
+
+/* ---- 出し方（AAudio を直接・Oboe）の違いをまとめる（audioLock の中で呼ぶ） ---- */
+static bool outOpen(void) { return oboeNow ? oboeOutIsOpen() != 0 : audioStream != NULL; }
+static void outStart(void) { if (oboeNow) oboeOutStart(); else if (audioStream) AAudioStream_requestStart(audioStream); }
+static void outPause(void) { if (oboeNow) oboeOutPause(); else if (audioStream) AAudioStream_requestPause(audioStream); }
+static bool outRunning(void) {
+	if (oboeNow) return oboeOutRunning() != 0;
+	if (!audioStream) return false;
+	aaudio_stream_state_t st = AAudioStream_getState(audioStream);
+	return st == AAUDIO_STREAM_STATE_STARTED || st == AAUDIO_STREAM_STATE_STARTING;
+}
+static int32_t outBufferSize(void) { return oboeNow ? oboeOutBufferSize() : audioStream ? AAudioStream_getBufferSizeInFrames(audioStream) : 0; }
+static int32_t outSetBufferSize(int32_t f) { return oboeNow ? oboeOutSetBufferSize(f) : audioStream ? AAudioStream_setBufferSizeInFrames(audioStream, f) : 0; }
+static int32_t outXruns(void) { return oboeNow ? oboeOutXruns() : audioStream ? AAudioStream_getXRunCount(audioStream) : -1; }
 
 /* Android 9 以降の「ゲームの音」「音楽」の印、Android 12L 以降の立体音響（スペーシャライザー）を使ってよいという印 */
 static void audioBuilderExtras(AAudioStreamBuilder* builder) {
@@ -467,6 +713,30 @@ static AAudioStream* audioTryOpen(aaudio_sharing_mode_t sharing) {
 
 static void audioOpen(void) {
 	pthread_mutex_lock(&audioLock);
+	oboeNow = audioBackend == 2 || (audioBackend == 0 && sdkLevel() <= 27);
+	if (oboeNow) {
+		/* Oboe：古い端末の AAudio の不具合をよけてくれる（8.0 では OpenSL ES を使う） */
+		atomic_store(&audioCbTid, 0);
+		audioFloatNow = audioFloatOut;
+		if (oboeOutOpen(SAMPLE_RATE, audioFloatOut ? 1 : 0)) {
+			audioFloatNow = oboeOutIsFloat() != 0;
+			audioBurst = oboeOutBurst();
+			audioLastXruns = oboeOutXruns();
+			if (audioBurst > 0) {
+				int nb = audioBursts < 1 ? 1 : audioBursts;
+				if (audioLearnedBursts > nb && audioLearnedBursts <= 8) nb = audioLearnedBursts;
+				oboeOutSetBufferSize(audioBurst * nb);
+			}
+			LOGI("音声出力（Oboe・%s）: %s, %d Hz, バースト %d", oboeOutIsOpenSL() ? "OpenSL ES" : "AAudio",
+			     oboeOutExclusive() ? "独占" : "共有", oboeOutRate(), audioBurst);
+			if (!atomic_load(&paused) && atomic_load(&audioOn)) oboeOutStart();
+			atomic_store(&audioReady, true);
+			pthread_mutex_unlock(&audioLock);
+			return;
+		}
+		LOGI("Oboe で開けなかったので、AAudio を直接使います");
+		oboeNow = false;
+	}
 	/* 低遅延の「独占モード」を先に試し、だめなら共有モード */
 	audioStream = audioTryOpen(AAUDIO_SHARING_MODE_EXCLUSIVE);
 	bool exclusive = audioStream != NULL;
@@ -480,10 +750,15 @@ static void audioOpen(void) {
 	}
 	audioFloatNow = AAudioStream_getFormat(audioStream) == AAUDIO_FORMAT_PCM_FLOAT;
 	/* 出力側の内部バッファはバースト 2 回分まで小さくする */
+	atomic_store(&audioCbTid, 0);
 	audioBurst = AAudioStream_getFramesPerBurst(audioStream);
 	audioLastXruns = AAudioStream_getXRunCount(audioStream);
 	if (audioBurst > 0) {
-		AAudioStream_setBufferSizeInFrames(audioStream, audioBurst * (audioBursts < 1 ? 1 : audioBursts));
+		int nb = audioBursts < 1 ? 1 : audioBursts;
+		if (audioLearnedBursts > nb && audioLearnedBursts <= 8) {
+			nb = audioLearnedBursts; /* この端末・この出力先で、前に途切れなくなった大きさから始める */
+		}
+		AAudioStream_setBufferSizeInFrames(audioStream, audioBurst * nb);
 	}
 	audioReportMmap(audioStream);
 	LOGI("音声出力: %s, %d Hz, バースト %d", exclusive ? "独占" : "共有", AAudioStream_getSampleRate(audioStream), audioBurst);
@@ -497,6 +772,10 @@ static void audioOpen(void) {
 static void audioClose(void) {
 	pthread_mutex_lock(&audioLock);
 	atomic_store(&audioReady, false);
+	if (oboeNow) {
+		oboeOutClose();
+		oboeNow = false;
+	}
 	if (audioStream) {
 		AAudioStream_requestStop(audioStream);
 		AAudioStream_close(audioStream);
@@ -508,14 +787,19 @@ static void audioClose(void) {
 /* 一時停止中・音を消しているときは音声出力自体を止める（電池の節約） */
 static void audioUpdateRunning(void) {
 	pthread_mutex_lock(&audioLock);
-	if (audioStream) {
+	if (outOpen()) {
 		bool want = !atomic_load(&paused) && atomic_load(&audioOn);
-		aaudio_stream_state_t st = AAudioStream_getState(audioStream);
-		bool isRunning = st == AAUDIO_STREAM_STATE_STARTED || st == AAUDIO_STREAM_STATE_STARTING;
+		bool isRunning = outRunning();
 		if (want && !isRunning) {
-			AAudioStream_requestStart(audioStream);
+			outStart();
 		} else if (!want && isRunning) {
-			AAudioStream_requestPause(audioStream);
+			/* すぐ止めると「プツ」と鳴る：止める前に、音を 0 まで下げる時間（約 12ms）だけ待つ */
+			pthread_mutex_unlock(&audioLock);
+			usleep(12000);
+			pthread_mutex_lock(&audioLock);
+			if (outOpen() && !(!atomic_load(&paused) && atomic_load(&audioOn))) {
+				outPause();
+			}
 		}
 	}
 	pthread_mutex_unlock(&audioLock);
@@ -543,12 +827,12 @@ static void audioErrorCallback(AAudioStream* stream, void* user, aaudio_result_t
 /* 音が途切れたら（端末の出力が間に合わなかったら）、出力側のバッファを 1 バーストずつ大きくする（8 バーストまで） */
 static void audioXrunTune(void) {
 	pthread_mutex_lock(&audioLock);
-	if (audioStream && audioBurst > 0) {
-		int32_t x = AAudioStream_getXRunCount(audioStream);
+	if (outOpen() && audioBurst > 0) {
+		int32_t x = outXruns();
 		if (x > audioLastXruns) {
-			int32_t size = AAudioStream_getBufferSizeInFrames(audioStream);
+			int32_t size = outBufferSize();
 			if (size < audioBurst * 8) {
-				int32_t got = AAudioStream_setBufferSizeInFrames(audioStream, size + audioBurst);
+				int32_t got = outSetBufferSize(size + audioBurst);
 				LOGI("音が途切れたので、出力のバッファを %d フレームにしました", got);
 			}
 		}
@@ -560,9 +844,7 @@ static void audioXrunTune(void) {
 static int audioLatencyMs(void) {
 	int frames = (int) ringAvail();
 	pthread_mutex_lock(&audioLock);
-	if (audioStream) {
-		frames += AAudioStream_getBufferSizeInFrames(audioStream);
-	}
+	frames += outBufferSize();
 	pthread_mutex_unlock(&audioLock);
 	return frames * 1000 / SAMPLE_RATE;
 }
@@ -1471,7 +1753,7 @@ static void presentFrameEx(bool newFrame) {
 		glUniform1f(locBlend, hw || gl >= 4 ? 0.f : ghost[gl < 0 ? 0 : gl]); /* 4 = 液晶の残像（CPU でやる） */
 	}
 	{
-		int f = atomic_load(&screenEffect);
+		int f = fxEffective();
 		glUniform1f(locFx, f >= 7 && f <= 9 ? 0.f : (float) f); /* 7〜9 は別のプログラムで描く（GPU で描いているときは使わない） */
 	}
 	glUniform1f(locGain, screenGain());
@@ -1479,7 +1761,7 @@ static void presentFrameEx(bool newFrame) {
 	glUniform1f(locColor, colorKindNow());
 	glUniform2f(locMaxUv, hw ? 1.f - 0.5f / texW : ((float) vidW - 0.5f) / TEX_W, hw ? 1.f - 0.5f / texH : ((float) vidH - 0.5f) / TEX_H);
 
-	int fxNow = atomic_load(&screenEffect);
+	int fxNow = fxEffective();
 	if (!hw && fxNow >= 7 && fxNow <= 9 && hqXbr.prog && hqFsr.prog && (fxNow != 8 || hqFboReady())) {
 		/* 高画質の拡大（7・8・9） */
 		float uSrc = (float) vidW / TEX_W, vSrc = (float) vidH / TEX_H;
@@ -1615,6 +1897,9 @@ typedef struct APerformanceHintSession APerformanceHintSession;
 static APerformanceHintSession* hintSession = NULL;
 static int (*hintReport)(APerformanceHintSession*, int64_t) = NULL;
 static void (*hintClose)(APerformanceHintSession*) = NULL;
+static int (*hintSetThreads)(APerformanceHintSession*, const int32_t*, size_t) = NULL;
+static int32_t hintEmuTid = 0;
+static int hintAudioTid = 0; /* ヒントに入れた音声出力のスレッド（開き直すと変わる） */
 
 /* Android 13 以降：1 フレームの目標時間を伝えて、CPU の速さを落とされにくくする */
 static void perfHintStart(int64_t targetNs) {
@@ -1635,13 +1920,33 @@ static void perfHintStart(int64_t targetNs) {
 		return;
 	}
 	int32_t tid = (int32_t) syscall(SYS_gettid);
+	hintEmuTid = tid;
+	hintAudioTid = 0;
+	hintSetThreads = (int (*)(APerformanceHintSession*, const int32_t*, size_t)) dlsym(lib, "APerformanceHint_setThreads");
 	hintSession = create(mgr, &tid, 1, targetNs);
 	if (hintSession) {
 		LOGI("Performance Hint を使います");
 	}
 }
 
+/* 音声出力のスレッドも同じヒントに入れる（Android 14 以降。音を作る側と出す側の両方の CPU を落とされにくくする） */
+static void perfHintAddAudio(void) {
+	if (!hintSession || !hintSetThreads) {
+		return;
+	}
+	int at = atomic_load(&audioCbTid);
+	if (!at || at == hintAudioTid) {
+		return;
+	}
+	int32_t tids[2] = { hintEmuTid, at };
+	hintAudioTid = at;
+	if (hintSetThreads(hintSession, tids, 2) == 0) {
+		LOGI("音声出力のスレッドも Performance Hint に入れました");
+	}
+}
+
 static void perfHintReport(int64_t ns) {
+	perfHintAddAudio();
 	if (hintSession && hintReport) {
 		hintReport(hintSession, ns);
 	}
@@ -2068,6 +2373,7 @@ static void* emuMain(void* arg) {
 			aheadUpdate();
 			drcUpdate();
 			audioAutoTuneUpdate();
+			fxLoadCheck();
 		}
 		printerUpdate();
 #if defined(__ANDROID__) && defined(BUILD_GLES3)
@@ -3039,6 +3345,15 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	atomic_store(&ffSoundOn, true);
 	avSyncWanted = true;
 	audioBursts = 2;
+#ifdef __ANDROID__
+	audioBackend = 0;
+#endif
+	audioLearnedBursts = 0;
+	audioLearnedFloor = 0;
+	atomic_store(&audioStretchEnabled, true);
+	atomic_store(&audioPlcEnabled, true);
+	atomic_store(&fxAutoLight, true);
+	atomic_store(&fxLightLeft, 0);
 	audioFloatOut = false;
 	audioSpatial = true;
 	frameInterp = false;
@@ -3158,6 +3473,20 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			audioSpatial = atoi(v) != 0;
 		} else if (!strcmp(k, "audioBursts")) {
 			audioBursts = atoi(v);
+		} else if (!strcmp(k, "audioLearnBursts")) {
+			audioLearnedBursts = atoi(v);
+		} else if (!strcmp(k, "audioLearnFloor")) {
+			audioLearnedFloor = atoi(v);
+		} else if (!strcmp(k, "audioBackend")) {
+#ifdef __ANDROID__
+			audioBackend = atoi(v);
+#endif
+		} else if (!strcmp(k, "audioStretch")) {
+			atomic_store(&audioStretchEnabled, atoi(v) != 0);
+		} else if (!strcmp(k, "fxAutoLight")) {
+			atomic_store(&fxAutoLight, atoi(v) != 0);
+		} else if (!strcmp(k, "audioPlc")) {
+			atomic_store(&audioPlcEnabled, atoi(v) != 0);
 		} else if (!strcmp(k, "ffAudio")) {
 			ffAudio = atoi(v) != 0;
 			atomic_store(&ffSoundOn, ffAudio);
@@ -4360,6 +4689,40 @@ JNIEXPORT jintArray JNICALL JNI_FN(getStats)(JNIEnv* env, jclass clazz) {
 	};
 	jintArray arr = (*env)->NewIntArray(env, 6);
 	(*env)->SetIntArrayRegion(env, arr, 0, 6, v);
+	return arr;
+}
+
+/* 音の補間の方式を変える（温度が上がったら、まず音の計算を軽くする） */
+JNIEXPORT void JNICALL JNI_FN(setAudioInterp)(JNIEnv* env, jclass clazz, jint mode) {
+	(void) env;
+	(void) clazz;
+	afxInterp = mode < 0 || mode > 4 ? 0 : mode;
+}
+
+/* 統計を、用意された配列に書く（毎回新しい配列を作らない：ガベージコレクションを起こさない） */
+JNIEXPORT void JNICALL JNI_FN(getStatsInto)(JNIEnv* env, jclass clazz, jintArray arr) {
+	(void) clazz;
+	jint v[6] = {
+		atomic_load(&statFps10), atomic_load(&statEmuUs), audioLatencyMs(), autoSkip, (jint) atomic_load(&underruns), runAhead
+	};
+	jsize n = (*env)->GetArrayLength(env, arr);
+	(*env)->SetIntArrayRegion(env, arr, 0, n < 6 ? n : 6, v);
+}
+
+/* 覚えておく音の設定：{ 音のたまりの下限, 出力側のバッファ（バースト何回分）, 途切れを埋めた回数, ゆっくり鳴らした回数 } */
+JNIEXPORT jintArray JNICALL JNI_FN(getAudioLearned)(JNIEnv* env, jclass clazz) {
+	(void) clazz;
+	jint bursts = 0;
+#ifdef __ANDROID__
+	pthread_mutex_lock(&audioLock);
+	if (outOpen() && audioBurst > 0) {
+		bursts = outBufferSize() / audioBurst;
+	}
+	pthread_mutex_unlock(&audioLock);
+#endif
+	jint v[4] = { audioAutoFloorNow(), bursts, atomic_load(&plcCount), atomic_load(&stretchCount) };
+	jintArray arr = (*env)->NewIntArray(env, 4);
+	(*env)->SetIntArrayRegion(env, arr, 0, 4, v);
 	return arr;
 }
 

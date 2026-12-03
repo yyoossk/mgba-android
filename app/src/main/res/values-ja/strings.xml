@@ -893,4 +893,25 @@
     <string name="pad_turbo_b">連B</string>
     <string name="pref_language">言語（Language）</string>
     <string name="lang_system">端末の言語に合わせる</string>
+    <string name="pg_cat_dropout">途切れ対策</string>
+    <string name="pg_audioBackend_title">音声出力の方式</string>
+    <string name="pg_audioStretch_title">たまりが少ないとき少しゆっくり鳴らす</string>
+    <string name="pg_audioStretch_summary">途切れそうなときだけ 2% ゆっくり鳴らして（耳では分からない）、間に合わせます</string>
+    <string name="pg_audioPlc_title">途切れをなめらかに埋める</string>
+    <string name="pg_audioPlc_summary">音が足りなくなったら「プツ」ではなく、直前の波をくり返しながら小さくします。一時停止・ステートロード・ターボや巻き戻しの終わりにも使います</string>
+    <string name="pg_audioLearn_title">出力先ごとに覚える</string>
+    <string name="pg_audioLearn_summary">スピーカー・有線・USB・Bluetooth の機器ごとに、途切れなくなった量を覚えて次はそこから始めます</string>
+    <string name="pg_audioFocus_title">ほかのアプリの音に合わせる</string>
+    <string name="pg_audioFocus_summary">電話中・ほかのアプリが鳴らしたときは消し、通知のときは小さくして、終わったら戻します</string>
+    <string name="pg_fxAutoLight_title">重い場面では画面効果を軽くする</string>
+    <string name="pg_fxAutoLight_summary">高画質の拡大（xBR・2 段・FSR）を使っていて音が途切れたら、30 秒だけ外して音を優先します</string>
+    <string name="pg_btAudioTip_title">Bluetooth の音のコツを出す</string>
+    <string name="pg_btAudioTip_summary">Bluetooth の機器ごとに 1 回だけ、音の遅れを減らすコツを出します</string>
+    <string name="bt_audio_tip_title">Bluetooth の音の遅れ</string>
+    <string name="bt_audio_tip">Bluetooth の音は、ふつう 0.1〜0.3 秒遅れて届きます。このアプリは絵を遅らせて合わせますが、遅れそのものを減らすには：
+
+・イヤホンの「ゲームモード」「低遅延モード」をオンにする（メーカーのアプリで）
+・両方が対応していれば LE Audio（LC3）や aptX Adaptive・aptX Low Latency を使う
+・開発者向けオプションの「Bluetooth オーディオ コーデック」で LDAC の「音質優先」を避ける（遅れが増えます）
+・有線や USB のイヤホンなら遅れはほとんどありません</string>
 </resources>

@@ -146,6 +146,12 @@ object NativeLib {
     // 統計・ログ・その他
     /** [fps×10, 1 フレームの計算時間(µs), 音の遅延(ms), フレームスキップ, 音の途切れ回数, ランアヘッド] */
     @JvmStatic external fun getStats(): IntArray
+    /** 統計を arr に書く（毎回配列を作らない） */
+    @JvmStatic external fun getStatsInto(arr: IntArray)
+    /** 覚えておく音の設定：{ 音のたまりの下限, 出力側のバッファ（バースト数）, 途切れを埋めた回数, ゆっくり鳴らした回数 } */
+    @JvmStatic external fun getAudioLearned(): IntArray
+    /** 音の補間の方式を変える（温度が上がったとき） */
+    @JvmStatic external fun setAudioInterp(mode: Int)
     @JvmStatic external fun getLog(): String
     @JvmStatic external fun extractRom(archivePath: String, outPath: String): Boolean
     @JvmStatic external fun getGbPaletteNames(): Array<String>

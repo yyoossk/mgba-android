@@ -217,6 +217,16 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.lowPass", str("lowPass", "0"))
         if (bool("drc", false)) put("android.drc", "1")
         if (bool("audioAuto", true)) put("android.audioAuto", "1")
+        // 音の出し方・途切れ対策（第25弾）
+        put("android.audioBackend", str("audioBackend", "0"))
+        put("android.audioStretch", if (bool("audioStretch", true)) "1" else "0")
+        put("android.audioPlc", if (bool("audioPlc", true)) "1" else "0")
+        put("android.fxAutoLight", if (bool("fxAutoLight", true)) "1" else "0")
+        // この端末・この出力先で前に覚えた量から始める（最初の途切れをなくす）
+        if (bool("audioLearn", true)) AudioRoute.learned(context, global)?.let { (floor, bursts) ->
+            put("android.audioLearnFloor", floor.toString())
+            put("android.audioLearnBursts", bursts.toString())
+        }
 
         // 画面に合わせてフレームを進める（60Hz の倍数の画面だけ）
         if (bool("videoSync", false)) {
@@ -492,6 +502,40 @@ object AudioRoute {
             .filter { it in 88200..192000 }
             .maxOrNull()
         return best
+    }
+
+    /** 今の出力先を表す名前（スピーカー・有線・USB・Bluetooth と機器名）。出力先ごとに覚えるため */
+    fun routeKey(context: Context): String {
+        val am = context.getSystemService(android.media.AudioManager::class.java) ?: return "speaker"
+        val outs = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
+        val order = listOf(
+            android.media.AudioDeviceInfo.TYPE_USB_HEADSET, android.media.AudioDeviceInfo.TYPE_USB_DEVICE,
+            android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, 26 /* BLE_HEADSET */, 27 /* BLE_SPEAKER */)
+        for (t in order) {
+            outs.firstOrNull { it.type == t }?.let { return "t$t-" + it.productName.toString().filter { c -> c.isLetterOrDigit() }.take(24) }
+        }
+        return "speaker"
+    }
+
+    /** 覚えた量（音のたまりの下限, 出力側のバッファのバースト数）。まだなければ null */
+    fun learned(context: Context, prefs: SharedPreferences): Pair<Int, Int>? {
+        val v = prefs.getString("audioLearn_" + routeKey(context), null) ?: return null
+        val p = v.split(',').mapNotNull { it.toIntOrNull() }
+        return if (p.size == 2) p[0] to p[1] else null
+    }
+
+    /** 覚える。このゲーム中に途切れなかったら、次は少し減らして試す（増えっぱなしにしない） */
+    fun remember(context: Context, prefs: SharedPreferences, floor: Int, bursts: Int, hadUnderrun: Boolean) {
+        if (floor <= 0) return
+        val old = learned(context, prefs)
+        var f = floor
+        var b = bursts
+        if (!hadUnderrun && old != null) {
+            f = maxOf(1200, minOf(f, old.first) - 120)
+            b = if (b > 0) maxOf(1, minOf(b, old.second)) else old.second
+        }
+        prefs.edit().putString("audioLearn_" + routeKey(context), "$f,$b").apply()
     }
 
     fun isBluetooth(context: Context): Boolean {

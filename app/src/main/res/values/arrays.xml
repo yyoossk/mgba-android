@@ -191,4 +191,6 @@
     <string-array name="eqdb_values"><item>-12</item><item>-9</item><item>-6</item><item>-3</item><item>0</item><item>3</item><item>6</item><item>9</item><item>12</item></string-array>
     <string-array name="reverb_values"><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
     <string-array name="language_values" translatable="false"><item></item><item>ja</item><item>en</item><item>zh-CN</item><item>zh-TW</item><item>ko</item></string-array>
+    <string-array name="audio_backend_entries"><item>Auto (Oboe on Android 8.1 and older)</item><item>AAudio (direct)</item><item>Oboe</item></string-array>
+    <string-array name="audio_backend_values"><item>0</item><item>1</item><item>2</item></string-array>
 </resources>

@@ -194,6 +194,10 @@ static void drcUpdate(void) {
 static int audioAutoFloor = 1200;      /* これより下げない（途切れた量 + ゆとり。途切れるたびに上がる） */
 static unsigned audioMinFill = 0xFFFFFFFFu; /* この 10 秒で、フレームを作る直前にたまっていた量のいちばん少ないとき */
 
+static int audioAutoFloorNow(void) {
+	return audioAutoFloor;
+}
+
 static void audioAutoTuneUpdate(void) {
 	unsigned u = atomic_load(&underruns);
 	unsigned fill = ringAvail();
@@ -951,6 +955,14 @@ static void extraAfterLoad(const char* romPath, char** patches, int patchCount) 
 	stableFrames = 0;
 	audioAutoFloor = 1200;
 	audioMinFill = 0xFFFFFFFFu;
+	if (audioLearnedFloor > audioAutoFloor && audioLearnedFloor <= 4800) {
+		/* この端末・この出力先で、前に途切れなくなった量から始める（最初の数回の途切れをなくす） */
+		audioAutoFloor = audioLearnedFloor;
+		if (audioSyncFrames < audioAutoFloor) {
+			audioSyncFrames = audioAutoFloor;
+			audioPrefillFrames = audioSyncFrames * 2 / 3;
+		}
+	}
 	if (extra.printer) {
 		printerAttach();
 	}

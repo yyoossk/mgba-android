@@ -893,4 +893,25 @@
     <string name="pad_turbo_b">연B</string>
     <string name="pref_language">언어(Language)</string>
     <string name="lang_system">기기 언어 따르기</string>
+    <string name="pg_cat_dropout">끊김 방지</string>
+    <string name="pg_audioBackend_title">오디오 출력 방식</string>
+    <string name="pg_audioStretch_title">버퍼가 부족할 때 조금 느리게 재생</string>
+    <string name="pg_audioStretch_summary">끊기기 직전에만 2% 느리게 재생해(들리지 않음) 시간을 법니다</string>
+    <string name="pg_audioPlc_title">끊김을 부드럽게 메우기</string>
+    <string name="pg_audioPlc_summary">소리가 모자라면 \'툭\' 소리 대신 직전 파형을 반복하며 작게 줄입니다. 일시정지·스테이트 로드·터보/되감기 종료 때도 사용합니다</string>
+    <string name="pg_audioLearn_title">출력 장치별로 기억</string>
+    <string name="pg_audioLearn_summary">스피커·유선·USB·블루투스 기기마다 끊기지 않게 된 양을 기억해 다음에는 그 값부터 시작합니다</string>
+    <string name="pg_audioFocus_title">다른 앱의 소리에 맞추기</string>
+    <string name="pg_audioFocus_summary">통화 중이나 다른 앱이 소리를 낼 때는 음소거하고, 알림 때는 볼륨을 낮췄다가 끝나면 되돌립니다</string>
+    <string name="pg_fxAutoLight_title">무거운 장면에서는 화면 효과를 가볍게</string>
+    <string name="pg_fxAutoLight_summary">고화질 확대(xBR·2단·FSR) 사용 중 소리가 끊기면 30초 동안 꺼서 소리를 우선합니다</string>
+    <string name="pg_btAudioTip_title">블루투스 오디오 팁 표시</string>
+    <string name="pg_btAudioTip_summary">블루투스 기기마다 한 번만 소리 지연을 줄이는 요령을 표시합니다</string>
+    <string name="bt_audio_tip_title">블루투스 소리 지연</string>
+    <string name="bt_audio_tip">블루투스 소리는 보통 0.1~0.3초 늦게 도착합니다. 이 앱은 화면을 늦춰 맞추지만, 지연 자체를 줄이려면:
+
+• 이어폰의 \'게임 모드\'·\'저지연 모드\'를 켜기(제조사 앱에서)
+• 양쪽이 지원하면 LE Audio(LC3)나 aptX Adaptive·aptX Low Latency 사용
+• 개발자 옵션의 \'블루투스 오디오 코덱\'에서 LDAC \'음질 우선\'은 피하기(지연이 늘어남)
+• 유선이나 USB 이어폰은 지연이 거의 없습니다</string>
 </resources>
