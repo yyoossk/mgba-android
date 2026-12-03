@@ -66,7 +66,6 @@ static void gpuHeadroomPoll(void) {
 static bool gqTried = false, gqOk = false;
 static GLuint gqIds[GQ_RING];
 static bool gqUsed[GQ_RING];
-static bool gqFx[GQ_RING];      /* 高画質の拡大を測ったもの（ほかは 1 フレーム全体の絵を描いた時間） */
 static int gqCur = 0;
 static int gqHighRun = 0;
 static void (*gqGetU64)(GLuint, GLenum, uint64_t*) = NULL;
@@ -106,7 +105,6 @@ static void gqCollect(void) {
 		gqUsed[i] = false;
 		if (disjoint) continue;
 		atomic_store(&gpuFrameNs, (long long) ns); /* 第29弾：Performance Hint に GPU の時間も伝える */
-		if (!gqFx[i]) continue;
 		int us = (int) (ns / 1000);
 		int old = atomic_load(&gpuFxTimeUs);
 		atomic_store(&gpuFxTimeUs, old ? (old * 7 + us) / 8 : us);
@@ -124,18 +122,16 @@ static void gqCollect(void) {
 	}
 }
 
-static bool gqBeginEx(bool fx) {
+static bool gqBegin(void) {
 	gqInit();
-	if (!gqOk || (fx && !atomic_load(&fxAutoLight)) || (!fx && !atomic_load(&hintGpuWanted))) return false;
+	if (!gqOk || !atomic_load(&fxAutoLight)) return false;
 	gqCollect();
 	gqCur = (gqCur + 1) % GQ_RING;
 	if (gqUsed[gqCur]) return false; /* まだ結果が出ていない：今回は測らない */
-	gqFx[gqCur] = fx;
 	gqBeginQ(GQ_TIME_ELAPSED, gqIds[gqCur]);
 	return true;
 }
 
-static bool gqBegin(void) { return gqBeginEx(true); }
 
 static void gqEnd(bool began) {
 	if (!began) return;

@@ -366,6 +366,7 @@ static void hwEnable(void);
 static void hwDisable(void);
 static void hwReadback(void);
 static bool hwActive(void);
+static void hwBlackCheck(int sw, int sh);
 #if defined(__ANDROID__) && defined(BUILD_GLES3)
 static GLuint hwTexture(void);
 static int hwTexScale(void);
@@ -2296,9 +2297,12 @@ static void presentFrameEx(bool newFrame) {
 			glUniform1f(locBlend, gl >= 4 ? 0.f : ghost[gl < 0 ? 0 : gl]);
 		}
 	}
-	bool gqMain = gqBeginEx(false); /* 第29弾：絵を描いた GPU の時間を測る */
+	/* 第29弾の「絵を描いた GPU の時間を測る」は、GBA を GPU で描くとき画面が真っ黒になる端末があったのでやめた。
+	 *   GPU の時間は、高画質の拡大を測ったときだけ伝える */
 	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-	gqEnd(gqMain);
+#ifdef BUILD_GLES3
+	if (hw && newFrame) hwBlackCheck(sw, sh); /* GPU で描いた絵が真っ黒のままなら、ソフトウェアで描く */
+#endif
 	if (!hw) ahbAfterDraw();
 	/* 変わった所だけを知らせる（GPU で GBA を描くとき・間の絵・黒挿入・高画質の拡大のときは全体） */
 	glDamageNext[3] = 0;

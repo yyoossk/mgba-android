@@ -397,6 +397,42 @@ static void hwRestoreState(void) {
 	glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
 }
 
+/* GPU で描いた絵が、映っているはずなのに真っ黒のままなら（GL レンダラーと端末の相性）、ソフトウェアで描く。
+ *   1 秒ごとに、画面の真ん中あたりの 5 点を読む。ゲームが画面を出している（強制ブランクでない・背景が出ている・
+ *   色が入っている・暗転していない）のに 4 回続けて真っ黒なら、このゲームのあいだは GPU で描かない */
+static unsigned hwBlackFrames = 0;
+static int hwBlackRun = 0;
+static atomic_int hwBlackFallbacks = 0;
+static void hwBlackCheck(int sw, int sh) {
+	if (!hwOn || !core || core->platform(core) != mPLATFORM_GBA || sw < 8 || sh < 8) return;
+	if (++hwBlackFrames % 60 != 0) return;
+	struct GBA* gba = core->board;
+	uint16_t dispcnt = gba->memory.io[0x000 >> 1];
+	uint16_t bldcnt = gba->memory.io[0x050 >> 1];
+	uint16_t bldy = gba->memory.io[0x054 >> 1];
+	bool expectVisible = !(dispcnt & 0x0080) && (dispcnt & 0x1F00) && !(((bldcnt >> 6) & 3) == 3 && (bldy & 0x1F) >= 16);
+	if (expectVisible) {
+		bool anyColor = false;
+		for (int i = 1; i < 256 && !anyColor; ++i) anyColor = (gba->video.palette[i] & 0x7FFF) != 0;
+		expectVisible = anyColor;
+	}
+	if (!expectVisible) { hwBlackRun = 0; return; }
+	static const float pts[5][2] = { { 0.5f, 0.5f }, { 0.35f, 0.4f }, { 0.65f, 0.4f }, { 0.35f, 0.6f }, { 0.65f, 0.6f } };
+	bool black = true;
+	for (int i = 0; i < 5 && black; ++i) {
+		uint8_t px[4] = { 0, 0, 0, 0 };
+		glReadPixels((GLint) (sw * pts[i][0]), (GLint) (sh * pts[i][1]), 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
+		if (px[0] > 8 || px[1] > 8 || px[2] > 8) black = false;
+	}
+	if (!black) { hwBlackRun = 0; return; }
+	if (++hwBlackRun < 4) return;
+	hwBlackRun = 0;
+	atomic_fetch_add(&hwBlackFallbacks, 1);
+	LOGI("GPU で描いた絵が真っ黒のままなので、ソフトウェアで描きます（この端末とは相性が悪いようです）");
+	hwDisable();
+	hwScale = 0; /* このゲームのあいだは戻さない */
+}
+
 static bool hwActive(void) { return hwOn; }
 static GLuint hwTexture(void) { return hwTex; }
 static int hwTexScale(void) { return hwRen.scale > 0 ? hwRen.scale : 1; }
@@ -406,6 +442,7 @@ static void hwEnable(void) {}
 static void hwDisable(void) {}
 static void hwReadback(void) {}
 static bool hwActive(void) { return false; }
+static void hwBlackCheck(int sw, int sh) { (void) sw; (void) sh; }
 #endif
 
 /* ======================================================================
