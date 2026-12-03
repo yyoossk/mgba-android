@@ -102,6 +102,19 @@ object NativeLib {
     @JvmStatic external fun setAudioCondition(id: Int, on: Boolean)
     /** Java の GC の回数 */
     @JvmStatic external fun setGcCount(n: Int)
+    /** フルチェンジャー：コズミックキャラクターの番号（1〜70）の光を送る */
+    @JvmStatic external fun fullChangerSend(id: Int)
+    /** マルチプラストオンシステムのプラスターの番号 */
+    @JvmStatic external fun setMposId(id: Int)
+    /** AGB-006 でゾイドが受け取った動き（-1 = なし） */
+    @JvmStatic external fun getZoidAction(): Int
+    /** ソウルドールのファイルを読み直す・書き出す前に書く */
+    @JvmStatic external fun soulDollReload()
+    /** 見えないところで ROM を動かして確かめる（0 = 動いた） */
+    @JvmStatic external fun bootTest(path: String, frames: Int): Int
+    /** VBA-M のステート（.sgm）を取り込む */
+    @JvmStatic external fun importVbaState(path: String): Boolean
+    @JvmStatic external fun soulDollFlush()
     /** 覚えた重い場面（ゲームごとに保存） */
     @JvmStatic external fun getAudioHeavyKeys(): String
     /** 今、音を多めにためている理由（ビット） */

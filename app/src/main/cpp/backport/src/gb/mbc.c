@@ -1,3 +1,4 @@
+#include <stddef.h>
 /* Copyright (c) 2013-2016 Jeffrey Pfau
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -1232,6 +1233,14 @@ void _GBMMM01(struct GB* gb, uint16_t address, uint8_t value) {
 	}
 }
 
+/* mGBA for Android：HuC1・HuC3 の赤外線（ir.c。0xE を書くと赤外線モード） */
+extern uint8_t mgbaAndroidIrCartRead(struct GB* gb);
+extern void mgbaAndroidIrCartWrite(struct GB* gb, uint8_t value);
+static uint8_t _GBHuC1IrRead(struct GBMemory* memory, uint16_t address) {
+	UNUSED(address);
+	return mgbaAndroidIrCartRead((struct GB*) ((char*) memory - offsetof(struct GB, memory)));
+}
+
 void _GBHuC1(struct GB* gb, uint16_t address, uint8_t value) {
 	struct GBMemory* memory = &gb->memory;
 	int bank = value & 0x3F;
@@ -1240,11 +1249,18 @@ void _GBHuC1(struct GB* gb, uint16_t address, uint8_t value) {
 		switch (value) {
 		case 0xE:
 			memory->sramAccess = false;
+			memory->mbcRead = _GBHuC1IrRead;
 			break;
 		default:
 			memory->sramAccess = true;
+			memory->mbcRead = NULL;
 			GBMBCSwitchSramBank(gb, memory->sramCurrentBank);
 			break;
+		}
+		break;
+	case 0x5:
+		if (memory->mbcRead == _GBHuC1IrRead) {
+			mgbaAndroidIrCartWrite(gb, value);
 		}
 		break;
 	case 0x1:
@@ -1408,6 +1424,9 @@ void _GBHuC3(struct GB* gb, uint16_t address, uint8_t value) {
 		case GBHUC3_MODE_COMMIT:
 			_huc3Commit(gb, state);
 			break;
+		case 0xE:
+			mgbaAndroidIrCartWrite(gb, value); /* 赤外線 */
+			break;
 		default:
 			mLOG(GB_MBC, STUB, "HuC-3 unknown mode write: %02X:%02X", state->mode, value);
 		}
@@ -1428,6 +1447,8 @@ uint8_t _GBHuC3Read(struct GBMemory* memory, uint16_t address) {
 	case GBHUC3_MODE_IN:
 	case GBHUC3_MODE_OUT:
 		return 0x80 | state->value;
+	case 0xE:
+		return mgbaAndroidIrCartRead((struct GB*) ((char*) memory - offsetof(struct GB, memory)));
 	default:
 		return 0xFF;
 	}

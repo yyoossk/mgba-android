@@ -269,6 +269,7 @@ static void skipNextFrameDraw(struct mCore* c);
 /* compat3.c（スリープ・プリフェッチ・HALT バグ・時計の進み方など） */
 static bool c3Parse(const char* k, const char* v);
 static void c3Reset(void);
+static void rfSave(void);
 static void c3AfterLoad(void);
 static void c3BeforeFrame(void);
 static bool c3SleepWait(void);
@@ -3414,6 +3415,7 @@ static void unloadCore(void) {
 	rbStop();
 	raStop();
 	if (core) {
+		rfSave(); /* ROM の中のセーブを残す（バッテリーレス化した ROM） */
 		gbxUnload(); /* SGB の色を書き出す */
 		hsSave();    /* 重かった場面を書き出す */
 		extrasUnload();
@@ -3672,6 +3674,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	gbxReset();
 	latReset();
 	gbxSetSavePath(savePath);
+	c3SetSavePath(savePath);
 	hsLoad(savePath);
 	vsyncTimed = false;
 	vsyncTimeline = true;
@@ -4101,6 +4104,7 @@ JNIEXPORT void JNICALL JNI_FN(unloadGame)(JNIEnv* env, jclass clazz) {
 	unloadCore();
 	bcStop();
 	tfStop(); /* ターボファイルの中身を書いてから切る */
+	gpStop(); /* ソウルドールの中身を書く */
 	bgbStop(); /* BGB の通信を切る（エミュレーションのスレッドが止まってから） */
 }
 
@@ -4115,6 +4119,80 @@ JNIEXPORT void JNICALL JNI_FN(setPaused)(JNIEnv* env, jclass clazz, jboolean p) 
 	pthread_cond_broadcast(&stateCond);
 	pthread_mutex_unlock(&stateLock);
 	audioUpdateRunning();
+}
+
+/* 第28弾：フルチェンジャー（ズックズックヒーローズ）：コズミックキャラクターの番号（1〜70）の光を送る */
+JNIEXPORT void JNICALL JNI_FN(fullChangerSend)(JNIEnv* env, jclass clazz, jint id) {
+	(void) env;
+	(void) clazz;
+	if (id < 1 || id > 0x46) return;
+	pthread_mutex_lock(&coreLock);
+	fcStart = 0;
+	atomic_store(&fcPending, id);
+	pthread_mutex_unlock(&coreLock);
+}
+
+/* 第28弾：マルチプラストオンシステムのプラスターを変える（16 ビットの番号） */
+JNIEXPORT void JNICALL JNI_FN(setMposId)(JNIEnv* env, jclass clazz, jint id) {
+	(void) env;
+	(void) clazz;
+#ifndef MGBA_DEV
+	mposId = (uint16_t) id;
+#else
+	(void) id;
+#endif
+}
+
+/* 第28弾：見えないところで ROM を数秒動かして、止まらないか確かめる（結果の番号は boottest.c） */
+JNIEXPORT jint JNICALL JNI_FN(bootTest)(JNIEnv* env, jclass clazz, jstring jpath, jint frames) {
+	(void) clazz;
+	const char* path = (*env)->GetStringUTFChars(env, jpath, NULL);
+	int r = bootTestRun(path, frames);
+	(*env)->ReleaseStringUTFChars(env, jpath, path);
+	return r;
+}
+
+/* 第28弾：VBA-M のステート（.sgm）を取り込む */
+JNIEXPORT jboolean JNICALL JNI_FN(importVbaState)(JNIEnv* env, jclass clazz, jstring jpath) {
+	(void) clazz;
+	const char* path = (*env)->GetStringUTFChars(env, jpath, NULL);
+	pthread_mutex_lock(&coreLock);
+	bool ok = vbaImportFile(path);
+	pthread_mutex_unlock(&coreLock);
+	(*env)->ReleaseStringUTFChars(env, jpath, path);
+	return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+/* 第28弾：ソウルドールのファイルを読み直す・今の中身をファイルに書く */
+JNIEXPORT void JNICALL JNI_FN(soulDollReload)(JNIEnv* env, jclass clazz) {
+	(void) env;
+	(void) clazz;
+#ifndef MGBA_DEV
+	pthread_mutex_lock(&coreLock);
+	if (gpDevice == GP_SOUL_DOLL) { sdaReset(); sdaLoad(); }
+	pthread_mutex_unlock(&coreLock);
+#endif
+}
+
+JNIEXPORT void JNICALL JNI_FN(soulDollFlush)(JNIEnv* env, jclass clazz) {
+	(void) env;
+	(void) clazz;
+#ifndef MGBA_DEV
+	pthread_mutex_lock(&coreLock);
+	if (gpDevice == GP_SOUL_DOLL) sdaSave();
+	pthread_mutex_unlock(&coreLock);
+#endif
+}
+
+/* 第28弾：AGB-006 でゾイドが受け取った動き（-1 = まだ。0 合わせる・1 撃つ・2 跳ぶ・3 前・6 後ろ。0x100 = ID2） */
+JNIEXPORT jint JNICALL JNI_FN(getZoidAction)(JNIEnv* env, jclass clazz) {
+	(void) env;
+	(void) clazz;
+#ifndef MGBA_DEV
+	return atomic_exchange(&irgLastAction, -1);
+#else
+	return -1;
+#endif
 }
 
 /* 入力が起きた時刻（SystemClock.uptimeMillis = CLOCK_MONOTONIC のミリ秒） */

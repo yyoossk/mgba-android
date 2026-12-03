@@ -276,6 +276,7 @@
             <SwitchPreferenceCompat app:key="netRedundant" app:title="@string/pg_netRedundant_title" app:summary="@string/pg_netRedundant_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="netDscp" app:title="@string/pg_netDscp_title" app:summary="@string/pg_netDscp_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="netSmallSndBuf" app:title="@string/pg_netSmallSndBuf_title" app:summary="@string/pg_netSmallSndBuf_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="irLink" app:title="@string/pg_irLink_title" app:summary="@string/pg_irLink_summary" app:defaultValue="true" />
             <EditTextPreference app:key="bgbLink" app:title="@string/pg_bgbLink_title" app:summary="@string/pg_bgbLink_summary" app:defaultValue="" />
             <ListPreference app:key="mobileDevice" app:title="@string/pg_mobileDevice_title" app:entries="@array/mobile_device_entries" app:entryValues="@array/mobile_device_values" app:defaultValue="8" app:useSimpleSummaryProvider="true" />
             <EditTextPreference app:key="mobileDns1" app:title="@string/pg_mobileDns1_title" app:summary="@string/pg_mobileDns1_summary" app:defaultValue="" />

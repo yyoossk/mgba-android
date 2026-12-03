@@ -23,6 +23,7 @@
 mLOG_DEFINE_CATEGORY(GBA_MEM, "GBA Memory", "gba.memory");
 
 static void _pristineCow(struct GBA* gba);
+bool mgbaAndroidRomFlashWrite(struct GBA* gba, uint32_t address, uint16_t value);
 static void _agbPrintStore(struct GBA* gba, uint32_t address, int16_t value);
 static int16_t  _agbPrintLoad(struct GBA* gba, uint32_t address);
 static uint8_t _deadbeef[4] = { 0x10, 0xB7, 0x10, 0xE7 }; // Illegal instruction on both ARM and Thumb
@@ -935,6 +936,9 @@ void GBAStore16(struct ARMCore* cpu, uint32_t address, int16_t value, int* cycle
 		}
 		// Fall through
 	case REGION_CART0_EX:
+		if (mgbaAndroidRomFlashWrite(gba, address, (uint16_t) value)) {
+			break; /* mGBA for Android：バッテリーレス化した ROM が、ROM のフラッシュにセーブを書く */
+		}
 		if ((address & 0x00FFFFFF) >= AGB_PRINT_BASE) {
 			uint32_t agbPrintAddr = address & 0x00FFFFFF;
 			if (agbPrintAddr == AGB_PRINT_PROTECT) {
@@ -1875,6 +1879,139 @@ void _pristineCow(struct GBA* gba) {
 	gba->memory.hw.gpioBase = &((uint16_t*) gba->memory.rom)[GPIO_REG_DATA >> 1];
 #endif
 	gba->isPristine = false;
+}
+
+/* ======================================================================
+ * mGBA for Android（第28弾）：バッテリーレス化した ROM（リピカート・バッテリーレスパッチ）の
+ * 「ROM のフラッシュにセーブを書く」命令（AMD 式：AAA=AA・554=55・AAA=A0 で 1 つ書く、
+ * AAA=AA・554=55・AAA=80・AAA=AA・554=55・番地=30 で 64KB 消す。Intel 式：40/10 で書く、20→D0 で消す）。
+ * 書いた所は 4KB ごとに印を付け、アプリが別のファイルに残す（mgbaAndroidRomFlash*）。
+ * ====================================================================== */
+#define RF_PAGE 0x1000
+static int rfStep = 0;          /* AMD の命令の何番目か */
+static bool rfProgram = false;  /* 次の書き込みは 1 つ書く */
+static bool rfEraseArmed = false;
+static int rfIntel = 0;         /* 1 = 次は書く、2 = 消す（D0 待ち） */
+static uint8_t rfDirty[SIZE_CART0 / RF_PAGE / 8];
+static bool rfAny = false;
+int mgbaAndroidRomFlashWrites = 0;
+int mgbaAndroidRomFlashIntel = 0; /* 設定：Intel 式のフラッシュの命令も受ける */
+
+static void rfMark(uint32_t off, uint32_t len) {
+	for (uint32_t p = off / RF_PAGE; p <= (off + len - 1) / RF_PAGE && p < SIZE_CART0 / RF_PAGE; ++p) {
+		rfDirty[p >> 3] |= (uint8_t) (1 << (p & 7));
+	}
+	rfAny = true;
+}
+
+static void rfStore(struct GBA* gba, uint32_t off, uint16_t value) {
+	_pristineCow(gba);
+	off &= SIZE_CART0 - 2;
+	if (off >= gba->memory.romSize) {
+		gba->memory.romSize = off + 2;
+		gba->memory.romMask = toPow2(gba->memory.romSize) - 1;
+	}
+	STORE_16(value, off, gba->memory.rom);
+	rfMark(off, 2);
+	++mgbaAndroidRomFlashWrites;
+}
+
+static void rfErase(struct GBA* gba, uint32_t off, uint32_t size) {
+	_pristineCow(gba);
+	off &= (SIZE_CART0 - 1) & ~(size - 1);
+	if (off + size > SIZE_CART0) return;
+	if (off + size > gba->memory.romSize) {
+		gba->memory.romSize = off + size;
+		gba->memory.romMask = toPow2(gba->memory.romSize) - 1;
+	}
+	memset(((uint8_t*) gba->memory.rom) + off, 0xFF, size);
+	rfMark(off, size);
+	++mgbaAndroidRomFlashWrites;
+}
+
+bool mgbaAndroidRomFlashWrite(struct GBA* gba, uint32_t address, uint16_t value) {
+	uint32_t off = address & (SIZE_CART0 - 1);
+	uint32_t a = off & 0xFFF;
+	uint8_t v = (uint8_t) value;
+	if (rfProgram) {
+		rfProgram = false;
+		rfStep = 0;
+		rfStore(gba, off, value);
+		return true;
+	}
+	if (rfIntel == 1) {
+		rfIntel = 0;
+		rfStore(gba, off, value);
+		return true;
+	}
+	if (rfIntel == 2) {
+		rfIntel = 0;
+		if (v == 0xD0) {
+			rfErase(gba, off, 0x20000);
+			return true;
+		}
+	}
+	bool isA = a == 0xAAA || a == 0x555;
+	bool isB = a == 0x554 || a == 0x2AA;
+	switch (rfStep) {
+	case 0:
+		if (isA && v == 0xAA) { rfStep = 1; return true; }
+		break;
+	case 1:
+		if (isB && v == 0x55) { rfStep = 2; return true; }
+		break;
+	case 2:
+		if (rfEraseArmed && v == 0x30) {
+			rfEraseArmed = false;
+			rfStep = 0;
+			rfErase(gba, off, 0x10000);
+			return true;
+		}
+		if (isA && v == 0x10 && rfEraseArmed) { rfEraseArmed = false; rfStep = 0; return true; } /* 全部消す：セーブの所だけ消える前提なので何もしない */
+		if (isA && v == 0xA0) { rfProgram = true; rfStep = 0; return true; }
+		if (isA && v == 0x80) { rfEraseArmed = true; rfStep = 0; return true; }
+		if (isA && v == 0xF0) { rfStep = 0; return true; }
+		if (isA && v == 0x90) { rfStep = 0; return true; } /* ID を読む：ROM のまま返す */
+		break;
+	}
+	rfStep = 0;
+	/* Intel 式（設定でオンのときだけ。ふつうのゲームが間違えて ROM に書いたときに書き換えないように） */
+	if (!mgbaAndroidRomFlashIntel) return false;
+	if (v == 0x40 || v == 0x10) { rfIntel = 1; return true; }
+	if (v == 0x20) { rfIntel = 2; return true; }
+	if (v == 0xFF || v == 0x50 || v == 0x70) { return true; }
+	if (v == 0xF0) { return true; }
+	return false;
+}
+
+/* アプリから：書いた 4KB の数と、i 番目の書いた場所（-1 = もうない） */
+int mgbaAndroidRomFlashDirtyPage(int after) {
+	if (!rfAny) return -1;
+	for (int p = after + 1; p < SIZE_CART0 / RF_PAGE; ++p) {
+		if (rfDirty[p >> 3] & (1 << (p & 7))) return p;
+	}
+	return -1;
+}
+
+void mgbaAndroidRomFlashReset(void) {
+	memset(rfDirty, 0, sizeof(rfDirty));
+	rfAny = false;
+	rfStep = 0;
+	rfProgram = rfEraseArmed = false;
+	rfIntel = 0;
+	mgbaAndroidRomFlashWrites = 0;
+}
+
+/* アプリから：残しておいた中身を ROM に戻す */
+void mgbaAndroidRomFlashApply(struct GBA* gba, uint32_t off, const void* data, uint32_t len) {
+	if (off + len > SIZE_CART0) return;
+	_pristineCow(gba);
+	if (off + len > gba->memory.romSize) {
+		gba->memory.romSize = off + len;
+		gba->memory.romMask = toPow2(gba->memory.romSize) - 1;
+	}
+	memcpy(((uint8_t*) gba->memory.rom) + off, data, len);
+	rfMark(off, len);
 }
 
 void GBAPrintFlush(struct GBA* gba) {

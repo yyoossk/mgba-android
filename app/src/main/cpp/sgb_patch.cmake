@@ -13,6 +13,18 @@ function(mgba_patch_sgb MGBA_SRC_DIR)
 		message(WARNING "gb/io.c を書き換えられませんでした（SGB の 2〜4 人は使えません）")
 		return()
 	endif()
+	# 第28弾：GBC の赤外線（RP レジスタ）を ir.c につなぐ
+	string(REPLACE "			case GB_REG_SVBK:\n				GBMemorySwitchWramBank(&gb->memory, value);\n				value &= 7;\n				break;"
+		"			case GB_REG_SVBK:\n				GBMemorySwitchWramBank(&gb->memory, value);\n				value &= 7;\n				break;\n			case GB_REG_RP: {\n				extern void mgbaAndroidIrWrite(struct GB*, uint8_t);\n				mgbaAndroidIrWrite(gb, value);\n				break;\n			}"
+		GB_IO_PATCHED2 "${GB_IO_PATCHED}")
+	string(REPLACE "	case GB_REG_KEY1:\n	case GB_REG_VBK:\n	case GB_REG_HDMA1:"
+		"	case GB_REG_RP:\n		if (gb->model >= GB_MODEL_CGB) {\n			extern uint8_t mgbaAndroidIrRead(struct GB*);\n			return mgbaAndroidIrRead(gb);\n		}\n		break;\n	case GB_REG_KEY1:\n	case GB_REG_VBK:\n	case GB_REG_HDMA1:"
+		GB_IO_PATCHED3 "${GB_IO_PATCHED2}")
+	if(GB_IO_PATCHED3 STREQUAL GB_IO_PATCHED2 OR GB_IO_PATCHED2 STREQUAL GB_IO_PATCHED)
+		message(WARNING "gb/io.c の赤外線を書き換えられませんでした")
+	else()
+		set(GB_IO_PATCHED "${GB_IO_PATCHED3}")
+	endif()
 	set(OUT "${CMAKE_CURRENT_BINARY_DIR}/gb_io_sgb.c")
 	file(WRITE "${OUT}" "${GB_IO_PATCHED}")
 	get_target_property(SRCS mgba SOURCES)
@@ -125,7 +137,9 @@ endfunction()
 # 安定版の GBA の UART：ふつうの通信の仕組みに流す（ドライバーがないと何もしない）
 function(mgba_patch_uart MGBA_SRC_DIR)
 	mgba_replace_source(${MGBA_SRC_DIR} "src/gba/sio.c" "gba_sio_uart.c"
-		"	case SIO_NORMAL_32:\n		return sio->drivers.normal@SC@" "	case SIO_NORMAL_32:\n	case SIO_UART:\n		return sio->drivers.normal@SC@")
+		"	case SIO_NORMAL_32:\n		return sio->drivers.normal@SC@" "	case SIO_NORMAL_32:\n	case SIO_UART:\n		return sio->drivers.normal@SC@"
+		# 第28弾：汎用（GPIO）モードの RCNT を周辺機器（ソウルドールアダプタ・プラストオン・AGB-006）につなぐ
+		"	sio->rcnt &= 0xF@SC@\n	sio->rcnt |= value & ~0xF@SC@" "	{ extern uint16_t mgbaAndroidRcntHook(struct GBASIO*, uint16_t, uint16_t)@SC@ sio->rcnt = mgbaAndroidRcntHook(sio, value, (uint16_t) ((sio->rcnt & 0xF) | (value & ~0xF)))@SC@ }")
 endfunction()
 
 # GB の MBC6（ネットでゲット）：フラッシュへの書き込み（第21弾）

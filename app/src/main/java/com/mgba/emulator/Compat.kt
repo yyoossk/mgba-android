@@ -304,11 +304,40 @@ object CompatTable {
     }
 }
 
-/** RetroArch の圧縮したステート（RZIP）をふつうのステートに戻す。RZIP でなければそのまま */
+/** RetroArch の圧縮したステート（RZIP）・RetroArch 1.17 以降の入れ物（RASTATE）をふつうのステートに戻す。どちらでもなければそのまま */
 object StateImport {
+    /** RASTATE：「RASTATE」＋版、そのあと [4 文字の種類][大きさ 4 バイト][中身（8 バイトにそろえる）] のくり返し。"MEM " がコアのステート */
+    private fun unwrapRaState(file: File): Boolean {
+        val data = file.readBytes()
+        if (data.size < 16 || String(data, 0, 7, Charsets.US_ASCII) != "RASTATE") return false
+        val bb = java.nio.ByteBuffer.wrap(data).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        bb.position(8)
+        while (bb.remaining() >= 8) {
+            val tag = String(data, bb.position(), 4, Charsets.US_ASCII)
+            bb.position(bb.position() + 4)
+            val len = bb.int
+            if (len < 0 || len > bb.remaining()) return false
+            if (tag == "MEM ") {
+                file.writeBytes(data.copyOfRange(bb.position(), bb.position() + len))
+                // 中身がさらに RZIP のこともある
+                unwrapRzipOnly(file)
+                return true
+            }
+            if (tag == "END ") return false
+            bb.position(bb.position() + ((len + 7) and 7.inv()))
+        }
+        return false
+    }
+    private fun unwrapRzipOnly(file: File) { runCatching { unwrapRzip(file) } }
+
     private val MAGIC = byteArrayOf('#'.code.toByte(), 'R'.code.toByte(), 'Z'.code.toByte(), 'I'.code.toByte(), 'P'.code.toByte(), 'v'.code.toByte(), 1, '#'.code.toByte())
 
     fun unwrap(file: File): Boolean {
+        if (unwrapRaState(file)) return true
+        return unwrapRzip(file)
+    }
+
+    private fun unwrapRzip(file: File): Boolean {
         val data = file.readBytes()
         if (data.size < 20 || !data.copyOfRange(0, 8).contentEquals(MAGIC)) return false
         val bb = java.nio.ByteBuffer.wrap(data).order(java.nio.ByteOrder.LITTLE_ENDIAN)

@@ -41,6 +41,13 @@ uint32_t mgbaAndroidBiosAlias(uint32_t crc) {
 #include "bgb.c"
 #include "barcode.c"
 #include "turbofile.c"
+#include "ir.c"
+#include "gbagpio.c"
+#include "romflash.c"
+#include "vbastate.c"
+#include "boottest.c"
+static char c3SavePath[512];
+static void c3SetSavePath(const char* p) { snprintf(c3SavePath, sizeof(c3SavePath), "%s", p ? p : ""); }
 
 static int c3Prefetch = -1;      /* -1 = ゲームのとおり、0 = 切、1 = 入 */
 static int c3RtcSpeed = 100;     /* 時計の進み方（100 = ふつう、0 = 止める） */
@@ -67,6 +74,13 @@ static bool c3Parse(const char* k, const char* v) {
 	else if (!strcmp(k, "barcodeBoy")) bcEnabled = atoi(v) != 0;
 	else if (!strcmp(k, "turboFile")) tfEnabled = atoi(v) != 0;
 	else if (!strcmp(k, "dmg07")) d7Enabled = atoi(v) != 0;
+	else if (!strcmp(k, "irLink")) irEnabled = atoi(v) != 0;
+#ifndef MGBA_DEV
+	else if (!strcmp(k, "gbaGpioDevice")) gpDevice = atoi(v);
+	else if (!strcmp(k, "soulDollPath")) snprintf(sdaPath, sizeof(sdaPath), "%s", v);
+	else if (!strcmp(k, "mposId")) mposId = (uint16_t) strtoul(v, NULL, 0);
+	else if (!strcmp(k, "romFlashIntel")) mgbaAndroidRomFlashIntel = atoi(v) != 0;
+#endif
 	else if (!strcmp(k, "turboFileCard")) tfCard = atoi(v) != 0;
 	else if (!strcmp(k, "turboFileProtect")) tfProtect = atoi(v) != 0;
 	else if (!strcmp(k, "turboFilePath")) snprintf(tfBase, sizeof(tfBase), "%s", v);
@@ -178,6 +192,7 @@ static int c3LastSaveType = -1;
 static atomic_int c3SaveTypeChanges = 0; /* セーブの種類がゲームの途中で変わった回数（アプリがバックアップを取る） */
 
 static void c3BeforeFrame(void) {
+	rfFrame();
 	bgbPoll();
 	if (core->platform(core) == mPLATFORM_GBA) {
 		struct GBA* gba = core->board;
@@ -300,6 +315,10 @@ static void c3AfterLoad(void) {
 	} else if (tfEnabled && !linkActive && !netActive && !rbActive) {
 		tfStart();
 	}
+	if (core->platform(core) == mPLATFORM_GBA) {
+		gpStart();
+		rfLoad(c3SavePath); /* バッテリーレス化した ROM の「ROM の中のセーブ」を戻す */
+	}
 }
 
 /* 「リセット」のあと */
@@ -314,6 +333,11 @@ static void c3Reset(void) {
 	bcEnabled = false;
 	tfStop();
 	tfEnabled = false;
+	irReset();
+	gpReset();
+#ifndef MGBA_DEV
+	mgbaAndroidRomFlashIntel = 0;
+#endif
 	d7Enabled = false;
 	tfCard = true;
 	tfProtect = false;

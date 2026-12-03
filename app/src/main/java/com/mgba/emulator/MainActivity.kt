@@ -148,6 +148,47 @@ class MainActivity : AppCompatActivity() {
         return true
     }
 
+    private val pickSyncFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            SaveSync.setFolder(this, uri)
+            Toast.makeText(this, R.string.save_sync_set, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** 第28弾：ROM 一覧の全部を見えないところで数秒ずつ起動して、止まるものを一覧にする */
+    private fun runBootTest() {
+        val roms = store.listRoms().filter { it.extension in setOf("gba", "gb", "gbc", "sgb", "agb", "cgb", "bin") }
+        if (roms.isEmpty()) return
+        val label = android.widget.TextView(this).apply { setPadding(48, 32, 48, 32); text = getString(R.string.boot_test_progress, 0, roms.size, "") }
+        var cancelled = false
+        val dlg = PadDialog(this).setTitle(R.string.menu_boot_test).setView(label)
+            .setNegativeButton(android.R.string.cancel) { _, _ -> cancelled = true }.show()
+        Thread {
+            val bad = ArrayList<Pair<String, Int>>()
+            for ((i, r) in roms.withIndex()) {
+                if (cancelled) break
+                runOnUiThread { label.text = getString(R.string.boot_test_progress, i + 1, roms.size, r.name) }
+                var tmp: java.io.File? = null
+                val path = r.file?.absolutePath ?: runCatching {
+                    val t = java.io.File(cacheDir, "boottest." + r.extension)
+                    contentResolver.openInputStream(r.uri!!)?.use { input -> t.outputStream().use { input.copyTo(it) } }
+                    tmp = t
+                    t.absolutePath
+                }.getOrNull() ?: continue
+                val code = runCatching { NativeLib.bootTest(path, 600) }.getOrDefault(2)
+                tmp?.delete()
+                if (code != 0) bad += r.name to code
+            }
+            runOnUiThread {
+                runCatching { dlg.dismiss() }
+                val names = resources.getStringArray(R.array.boot_test_results)
+                val msg = if (bad.isEmpty()) getString(R.string.boot_test_all_ok, roms.size)
+                    else bad.joinToString("\n") { (n, c) -> "・" + n + "：" + (names.getOrNull(c) ?: c.toString()) }
+                PadDialog(this).setTitle(R.string.menu_boot_test).setMessage(msg).setPositiveButton(android.R.string.ok, null).show()
+            }
+        }.apply { isDaemon = true }.start()
+    }
+
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
             R.id.action_sort -> {
@@ -195,6 +236,13 @@ class MainActivity : AppCompatActivity() {
                     .setPositiveButton(android.R.string.ok) { _, _ -> importBackup.launch(arrayOf("application/zip", "application/octet-stream")) }
                     .setNegativeButton(android.R.string.cancel, null)
                     .show()
+            }
+            R.id.action_boot_test -> runBootTest()
+            R.id.action_save_sync -> {
+                PadDialog(this).setTitle(R.string.menu_save_sync).setMessage(R.string.save_sync_help)
+                    .setPositiveButton(R.string.save_sync_choose) { _, _ -> pickSyncFolder.launch(null) }
+                    .setNeutralButton(R.string.save_sync_off) { _, _ -> SaveSync.setFolder(this, null) }
+                    .setNegativeButton(android.R.string.cancel, null).show()
             }
             R.id.action_settings -> SettingsActivity.open(this, null)
             R.id.action_log -> LogDialog.show(this)

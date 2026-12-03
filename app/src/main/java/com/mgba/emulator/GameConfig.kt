@@ -282,6 +282,16 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.gbaRamInit", str("gbaRamInit", "0"))
         if (bool("biosFast", false)) put("android.biosFast", "1")
         if (bool("barcodeBoy", false)) put("android.barcodeBoy", "1")
+        // 第28弾：GBA の汎用モードの周辺機器（1 = ソウルドールアダプタ、2 = マルチプラストオン、3 = AGB-006）
+        str("gbaGpioDevice", "0").takeIf { it != "0" }?.let { dev ->
+            put("android.gbaGpioDevice", dev)
+            put("android.soulDollPath", java.io.File(java.io.File(context.filesDir, "souldoll").apply { mkdirs() }, romName.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".bin").absolutePath)
+            put("android.mposId", game.getString("mposId", "0") ?: "0")
+        }
+        // 第28弾：バッテリーレス化した ROM の Intel 式のフラッシュ（AMD 式はいつも受ける）
+        if (bool("romFlashIntel", false)) put("android.romFlashIntel", "1")
+        // 第28弾：赤外線（1 台で 2 本のとき）
+        put("android.irLink", if (bool("irLink", true)) "1" else "0")
         // 第27弾：4 人用アダプタ（DMG-07）。通信プレイのときに使う
         if (bool("dmg07", false)) put("android.dmg07", "1")
         // 第27弾：ターボファイル（GB・アドバンス）。中身はゲームをまたいで 1 つ（アプリのフォルダ）

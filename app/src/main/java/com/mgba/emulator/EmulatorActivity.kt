@@ -170,12 +170,41 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             Toast.makeText(this, if (ok) R.string.state_exported else R.string.state_failed, Toast.LENGTH_SHORT).show()
         }
     }
+    // 第28弾：ソウルドール（1KB の EEPROM の中身）を取り込む・書き出す
+    private fun soulDollFile() = File(File(filesDir, "souldoll").apply { mkdirs() }, romName.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".bin")
+    private val importSoulDoll = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val bytes = runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+            if (bytes == null || bytes.size != 1024) {
+                Toast.makeText(this, R.string.soul_doll_bad, Toast.LENGTH_LONG).show()
+            } else {
+                soulDollFile().writeBytes(bytes)
+                NativeLib.soulDollReload()
+                Toast.makeText(this, R.string.soul_doll_loaded, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    private val exportSoulDoll = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null) {
+            NativeLib.soulDollFlush()
+            val ok = runCatching { contentResolver.openOutputStream(uri)?.use { os -> soulDollFile().inputStream().use { it.copyTo(os) } } != null }.getOrDefault(false)
+            Toast.makeText(this, if (ok) R.string.state_exported else R.string.state_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
     private val importState = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val tmp = File(cacheDir, "import.ss")
             val copied = runCatching { contentResolver.openInputStream(uri)?.use { input -> tmp.outputStream().use { input.copyTo(it) } } != null }.getOrDefault(false)
             if (!copied) {
                 Toast.makeText(this, R.string.state_failed, Toast.LENGTH_SHORT).show()
+                return@registerForActivityResult
+            }
+            // VBA-M のステート（.sgm。gzip で縮めてある）なら、中身を mGBA に入れる（第28弾）
+            val head = runCatching { tmp.inputStream().use { val b = ByteArray(2); it.read(b); b } }.getOrNull()
+            if (head != null && head[0] == 0x1F.toByte() && head[1] == 0x8B.toByte()) {
+                val ok = NativeLib.importVbaState(tmp.absolutePath)
+                tmp.delete()
+                Toast.makeText(this, if (ok) R.string.vba_state_imported else R.string.state_failed, Toast.LENGTH_LONG).show()
                 return@registerForActivityResult
             }
             // RetroArch の圧縮したステート（RZIP）なら戻す
@@ -385,6 +414,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         store.lastPatchWarning?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
         val patches = patchFiles.map { it.absolutePath }.toTypedArray()
         patchNames = patchFiles.ifEmpty { if (romToLoad != rom) store.patchesFor(romName) else emptyList() }.map { it.name }
+        // 第28弾：パソコンの mGBA・RetroArch と共有するフォルダのセーブのほうが新しければ使う
+        if (SaveSync.syncIn(this, romName, store.saveFile(romName))) Toast.makeText(this, R.string.save_sync_in, Toast.LENGTH_SHORT).show()
         loaded = NativeLib.loadGame(romToLoad.absolutePath, store.saveFile(romName).absolutePath, patches, keys, vals)
         if (!loaded) {
             Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
@@ -586,6 +617,13 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             runCatching { rememberAudioGame() }
             runCatching { rememberIdleLoop() }
             runCatching { NativeLib.getInputReadLine().takeIf { it >= 0 }?.let { config.game.edit().putString("inputReadLine", it.toString()).apply() } }
+            // 第28弾：共有するフォルダにセーブを書く（裏で）
+            if (SaveSync.folder(this) != null) {
+                val data = runCatching { NativeLib.getSaveData() }.getOrNull()
+                val app = applicationContext
+                val name = romName
+                Thread { SaveSync.syncOut(app, name, data) }.apply { isDaemon = true }.start()
+            }
             // 一覧に出す画面写真
             NativeLib.getScreenshot()?.let { runCatching { store.writePng(store.thumbFile(romName), it, NativeLib.getVideoWidth(), NativeLib.getVideoHeight()) } }
         }
@@ -795,6 +833,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 if (every(30, 10)) checkSleeping()
                 if (every(60, 40)) checkVolumeZero()
                 if (every(30, 25)) reportGcCount()
+                if (every(10, 3) && config.str("gbaGpioDevice", "0") == "3") showZoidAction()
                 if (every(60, 20)) checkSaveTypeChange()
                 if (every(1800, 200)) checkBattery()
                 if (every(10, 5) && cameraPicture != null) feedCameraPicture()
@@ -2183,6 +2222,78 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var sleepShown = false
 
     /** バーコードボーイ：カメラで JAN を読むか、数字を入れて、ゲームに送る */
+    /** AGB-006：ゾイドのおもちゃが受け取った動きを出す */
+    private fun showZoidAction() {
+        val a = NativeLib.getZoidAction()
+        if (a < 0) return
+        val names = resources.getStringArray(R.array.zoid_actions)
+        val name = names.getOrNull((a and 0xFF).coerceIn(0, 6)) ?: return
+        Toast.makeText(this, getString(R.string.zoid_action, if (a and 0x100 != 0) 2 else 1, name), Toast.LENGTH_SHORT).show()
+    }
+
+    /** 第28弾：このゲームで動いた設定を、互換性の表（compat.json）の形にして GitHub の Issue に送る */
+    private fun shareCompatEntry() {
+        // ゲームの設定画面にある項目だけ（ボタンの配置・覚えた値などは入れない）
+        val keys = HashSet<String>()
+        runCatching {
+            val xp = resources.getXml(R.xml.prefs_game)
+            while (xp.next() != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                if (xp.eventType == org.xmlpull.v1.XmlPullParser.START_TAG) {
+                    for (i in 0 until xp.attributeCount) if (xp.getAttributeName(i) == "key") keys += xp.getAttributeValue(i)
+                }
+            }
+        }
+        val set = org.json.JSONObject()
+        for ((k, v) in config.game.all) {
+            if (k !in keys) continue
+            val str = v?.toString() ?: continue
+            if (str.isEmpty() || str == "-1") continue
+            set.put(k, str)
+        }
+        if (set.length() == 0) {
+            Toast.makeText(this, R.string.compat_share_none, Toast.LENGTH_LONG).show()
+            return
+        }
+        val code = NativeLib.getGameCode().removePrefix("AGB-").removePrefix("CGB-").removePrefix("DMG-").trim()
+        val title = NativeLib.getGameTitle().trim()
+        val entry = org.json.JSONObject()
+        if (NativeLib.getPlatform() == 0 && code.length == 4) entry.put("gba", code) else entry.put(if (NativeLib.getPlatform() == 0) "gbaTitle" else "gb", title.uppercase())
+        entry.put("set", set)
+        entry.put("why", title + ": " + getString(R.string.compat_share_why))
+        val json = entry.toString(2)
+        val device = android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL + " / Android " + android.os.Build.VERSION.RELEASE
+        val body = getString(R.string.compat_share_body, title, code, device) + "\n\n```json\n" + json + "\n```\n"
+        (getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager)?.setPrimaryClip(android.content.ClipData.newPlainText("compat.json", json))
+        val url = "https://github.com/yyoossk/mgba-android/issues/new?title=" + java.net.URLEncoder.encode("[compat] $title ($code)", "UTF-8") + "&body=" + java.net.URLEncoder.encode(body, "UTF-8")
+        showDialog(PadDialog(this).setTitle(R.string.menu_compat_share).setMessage(getString(R.string.compat_share_msg) + "\n\n" + json)
+            .setPositiveButton(R.string.compat_share_open) { _, _ -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) } }
+            .setNegativeButton(android.R.string.cancel, null))
+    }
+
+    /** マルチプラストオンシステム：プラスターの番号（16 ビット。0x のあとに 16 進でも）を入れる */
+    private fun chooseMpos() {
+        val input = EditText(this).apply { setText(config.game.getString("mposId", "0")); setHint(R.string.mpos_hint) }
+        showDialog(PadDialog(this).setTitle(R.string.menu_mpos).setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val t = input.text.toString().trim()
+                val v = (if (t.startsWith("0x", true)) t.drop(2).toIntOrNull(16) else t.toIntOrNull()) ?: return@setPositiveButton
+                config.game.edit().putString("mposId", (v and 0xFFFF).toString()).apply()
+                NativeLib.setMposId(v and 0xFFFF)
+                closeMenu()
+            }.setNegativeButton(android.R.string.cancel, null))
+    }
+
+    /** フルチェンジャー（ズックズックヒーローズ）：コズミックキャラクターの番号を選んで、光を送る（第28弾） */
+    private fun sendFullChanger() {
+        val names = Array(70) { getString(R.string.full_changer_item, it + 1) }
+        showDialog(PadDialog(this).setTitle(R.string.menu_full_changer)
+            .setItems(names) { _, which ->
+                NativeLib.fullChangerSend(which + 1)
+                Toast.makeText(this, getString(R.string.full_changer_sent, which + 1), Toast.LENGTH_SHORT).show()
+                closeMenu()
+            })
+    }
+
     private fun readBarcode() {
         fun send(text: String) {
             val ok = NativeLib.barcodeScan(text)
@@ -2655,6 +2766,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         items += getString(if (recorder != null) R.string.menu_record_stop else R.string.menu_record_start) to { if (recorder != null) stopRecording() else startRecording() }
         items += getString(R.string.menu_movie) to { showMovieMenu() }
         items += getString(R.string.menu_state_export) to { exportState.launch(store.saveKey(romName) + "_" + MediaSaver.stamp() + ".ss") }
+        items += getString(R.string.menu_compat_share) to { shareCompatEntry() }
+        items += getString(R.string.menu_state_export_ra) to { exportState.launch(store.saveKey(romName) + ".state") } // RetroArch（mGBA コア）はこの形をそのまま読める
         items += getString(R.string.menu_state_import) to { importState.launch(arrayOf("*/*")) }
         if (NativeLib.canUndoLoadState()) items += getString(R.string.menu_undo_load) to {
             val ok = NativeLib.undoLoadState()
@@ -2666,6 +2779,12 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             Toast.makeText(this, if (NativeLib.alignRtc()) R.string.rtc_aligned else R.string.rtc_not_mbc3, Toast.LENGTH_SHORT).show()
         }
         if (NativeLib.getPlatform() == 1 && config.bool("barcodeBoy", false)) items += getString(R.string.menu_barcode) to { readBarcode() }
+        if (NativeLib.getPlatform() == 1 && config.bool("fullChanger", false)) items += getString(R.string.menu_full_changer) to { sendFullChanger() }
+        if (NativeLib.getPlatform() == 0 && config.str("gbaGpioDevice", "0") == "1") {
+            items += getString(R.string.menu_soul_doll_import) to { importSoulDoll.launch(arrayOf("*/*")) }
+            items += getString(R.string.menu_soul_doll_export) to { exportSoulDoll.launch("souldoll.bin") }
+        }
+        if (NativeLib.getPlatform() == 0 && config.str("gbaGpioDevice", "0") == "2") items += getString(R.string.menu_mpos) to { chooseMpos() }
         items += getString(R.string.menu_diagnose) to { showDiagnosis() }
         items += getString(if (config.game.getString("compatMode", "") == "1") R.string.menu_compat_off else R.string.menu_compat_on) to { toggleCompatMode() }
         if (hardware and NativeLib.HW_EREADER != 0) items += getString(R.string.menu_ereader_image) to { pickEReaderImage.launch(arrayOf("image/*")) }

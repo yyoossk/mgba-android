@@ -70,4 +70,8 @@
     <string-array name="overdrive_entries"><item>关闭</item><item>弱</item><item>强</item></string-array>
     <string-array name="audio_cb_bursts_entries"><item>自动（设备）</item><item>1 个 burst</item><item>2 个 burst</item></string-array>
     <string-array name="audio_cb_bursts_values"><item>0</item><item>1</item><item>2</item></string-array>
+    <string-array name="gba_gpio_entries"><item>无</item><item>灵魂人偶适配器（Legendz）</item><item>Multi Plust On System（Pluster World）</item><item>AGB-006 红外线（Cyber Drive Zoids）</item></string-array>
+    <string-array name="gba_gpio_values"><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
+    <string-array name="zoid_actions"><item>同步</item><item>射击</item><item>跳跃</item><item>前进</item><item>前进＋射击</item><item>前进＋跳跃</item><item>后退</item></string-array>
+    <string-array name="boot_test_results"><item>正常</item><item>没有画面</item><item>无法载入</item><item>跳转到错误地址</item><item>无中断休眠</item><item>画面一直不变（可能卡住）</item></string-array>
 </resources>

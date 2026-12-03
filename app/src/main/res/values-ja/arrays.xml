@@ -143,4 +143,8 @@
     <string-array name="overdrive_entries"><item>なし</item><item>弱</item><item>強</item></string-array>
     <string-array name="audio_cb_bursts_entries"><item>自動（端末まかせ）</item><item>バースト 1 回分</item><item>バースト 2 回分</item></string-array>
     <string-array name="audio_cb_bursts_values"><item>0</item><item>1</item><item>2</item></string-array>
+    <string-array name="gba_gpio_entries"><item>なし</item><item>ソウルドールアダプタ（レジェンズ）</item><item>マルチプラストオンシステム（プラストワールド）</item><item>AGB-006 赤外線（サイバードライブゾイド）</item></string-array>
+    <string-array name="gba_gpio_values"><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
+    <string-array name="zoid_actions"><item>合わせる</item><item>撃つ</item><item>跳ぶ</item><item>前へ</item><item>前へ＋撃つ</item><item>前へ＋跳ぶ</item><item>後ろへ</item></string-array>
+    <string-array name="boot_test_results"><item>動いた</item><item>何も描かれない</item><item>読み込めない</item><item>おかしな番地に飛んだ</item><item>割り込みなしで眠ったまま</item><item>絵がずっと変わらない（止まっているかも）</item></string-array>
 </resources>
