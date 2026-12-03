@@ -33,7 +33,7 @@
         <PreferenceCategory app:title="@string/pg_cat_57028">
             <ListPreference app:key="filter" app:title="@string/pg_filter_title" app:entries="@array/filter_entries" app:entryValues="@array/filter_values" app:defaultValue="1" app:useSimpleSummaryProvider="true" />
             <SwitchPreferenceCompat app:key="integerScale" app:title="@string/pg_integerScale_title" app:summary="@string/pg_integerScale_summary" app:defaultValue="false" />
-            <ListPreference app:key="screenEffect" app:title="@string/pg_screenEffect_title" app:entries="@array/fx_entries" app:entryValues="@array/fx_values" app:defaultValue="auto" app:useSimpleSummaryProvider="true" />
+            <ListPreference app:key="screenEffect" app:title="@string/pg_screenEffect_title" app:entries="@array/fx_entries" app:entryValues="@array/fx_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
         </PreferenceCategory>
         <PreferenceCategory app:title="@string/pg_cat_63194">
             <ListPreference app:key="orientation" app:title="@string/pg_orientation_title" app:entries="@array/orientation_entries" app:entryValues="@array/orientation_values" app:defaultValue="sensor" app:useSimpleSummaryProvider="true" />
@@ -43,7 +43,7 @@
             <SwitchPreferenceCompat app:key="minimalPostProcessing" app:title="@string/pg_minimalPostProcessing_title" app:summary="@string/pg_minimalPostProcessing_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="externalDisplay" app:title="@string/pg_externalDisplay_title" app:summary="@string/pg_externalDisplay_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="externalBuiltIn" app:title="@string/pg_externalBuiltIn_title" app:summary="@string/pg_externalBuiltIn_summary" app:defaultValue="false" app:dependency="externalDisplay" />
-            <SwitchPreferenceCompat app:key="hdrAuto" app:title="@string/pg_hdrAuto_title" app:summary="@string/pg_hdrAuto_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="hdrAuto" app:title="@string/pg_hdrAuto_title" app:summary="@string/pg_hdrAuto_summary" app:defaultValue="false" />
             <SwitchPreferenceCompat app:key="hdrTame" app:title="@string/pg_hdrTame_title" app:summary="@string/pg_hdrTame_summary" app:defaultValue="false" />
         </PreferenceCategory>
         <PreferenceCategory app:title="@string/pg_cat_94563">

@@ -484,7 +484,7 @@
     <string name="pg_scr_video_summary">คุณภาพภาพ เอฟเฟกต์หน้าจอ สี HDR อัตรารีเฟรช</string>
     <string name="pg_cat_98299">อัตโนมัติ</string>
     <string name="pg_autoQuality_title">คุณภาพเสียง/ภาพอัตโนมัติ</string>
-    <string name="pg_autoQuality_summary">ถ้าเครื่องมีประสิทธิภาพเหลือ จะใช้เสียงดีที่สุด (การประมาณค่า sinc) และภาพดีที่สุด (ขยายคุณภาพสูง) ถ้าหนักเกินไปจะลดลงหนึ่งระดับในครั้งถัดไป ปิด: ใช้การตั้งค่าด้านล่าง</string>
+    <string name="pg_autoQuality_summary">ถ้าเครื่องมีประสิทธิภาพเหลือ จะใช้เสียงดีที่สุด (การประมาณค่า sinc) เมื่อตั้งเอฟเฟกต์หน้าจอเป็นอัตโนมัติ ภาพก็จะปรับตามประสิทธิภาพด้วย ถ้าหนักเกินไปจะลดลงหนึ่งระดับในครั้งถัดไป ปิด: ใช้การตั้งค่าด้านล่าง</string>
     <string name="pg_cat_57028">การปรับขนาด</string>
     <string name="pg_filter_title">คุณภาพภาพ</string>
     <string name="pg_integerScale_title">ขยายแบบจำนวนเต็ม</string>

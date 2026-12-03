@@ -484,7 +484,7 @@
     <string name="pg_scr_video_summary">Qualidade de imagem, efeitos de tela, cor, HDR, taxa de atualização</string>
     <string name="pg_cat_98299">Automático</string>
     <string name="pg_autoQuality_title">Qualidade de áudio/vídeo automática</string>
-    <string name="pg_autoQuality_summary">Se o celular tiver desempenho de sobra, usa o melhor áudio (interpolação sinc) e vídeo (ampliação de alta qualidade). Se ficar pesado, reduz um nível na próxima vez. Desligado: usa as configurações abaixo</string>
+    <string name="pg_autoQuality_summary">Se o celular tiver desempenho de sobra, usa o melhor áudio (interpolação sinc). Com o efeito de tela em Automático, a imagem também se ajusta ao desempenho. Se ficar pesado, reduz um nível na próxima vez. Desligado: usa as configurações abaixo</string>
     <string name="pg_cat_57028">Escala</string>
     <string name="pg_filter_title">Qualidade de imagem</string>
     <string name="pg_integerScale_title">Escala inteira</string>

@@ -484,7 +484,7 @@
     <string name="pg_scr_video_summary">Chất lượng hình, hiệu ứng màn hình, màu sắc, HDR, tần số quét</string>
     <string name="pg_cat_98299">Tự động</string>
     <string name="pg_autoQuality_title">Tự động chọn chất lượng âm thanh/hình ảnh</string>
-    <string name="pg_autoQuality_summary">Nếu máy còn dư hiệu năng, dùng âm thanh tốt nhất (nội suy sinc) và hình ảnh tốt nhất (phóng to chất lượng cao). Nếu quá nặng, lần sau hạ một mức. Tắt: dùng các cài đặt bên dưới</string>
+    <string name="pg_autoQuality_summary">Nếu máy còn dư hiệu năng, dùng âm thanh tốt nhất (nội suy sinc). Khi hiệu ứng màn hình là Tự động, hình ảnh cũng theo hiệu năng. Nếu quá nặng, lần sau hạ một mức. Tắt: dùng các cài đặt bên dưới</string>
     <string name="pg_cat_57028">Tỉ lệ</string>
     <string name="pg_filter_title">Chất lượng hình</string>
     <string name="pg_integerScale_title">Phóng to theo số nguyên</string>

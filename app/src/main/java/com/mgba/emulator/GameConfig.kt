@@ -21,9 +21,9 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
     /** 互換性の表（CompatTable）で見つかった、このゲームの既定。ゲームの設定がないときに使う */
     var known: Map<String, String> = emptyMap()
 
-    /** 画面効果の番号。「自動」なら端末の性能に合わせる（余裕あり：2 段の高精細拡大、ふつう：xBR、余裕なし：なし） */
+    /** 画面効果の番号。既定は「なし」（ドットのまま。拡大の効果で絵がおかしく見えるため）。「自動」を選んだときは端末の性能に合わせる（余裕あり：2 段の高精細拡大、ふつう：xBR、余裕なし：なし） */
     fun screenEffect(): Int {
-        val v = str("screenEffect", "auto")
+        val v = str("screenEffect", "0")
         if (v != "auto") return v.toIntOrNull() ?: 0
         if (!bool("autoQuality", true)) return 0
         return when (AutoQuality.tier(context, global)) { 2 -> 8; 1 -> 7; else -> 0 }
@@ -182,7 +182,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         // 画面効果（自動なら端末の性能に合わせて高精細の拡大）・120Hz の間の絵・HDR／広い色の画面で色鮮やかに
         put("android.screenEffect", screenEffect().toString())
         put("android.frameInterp", if (bool("frameInterp", false) && refreshRate >= 110f) "1" else "0")
-        put("android.vivid", if (bool("hdrAuto", true) && AutoQuality.wideScreen(context)) "1" else "0")
+        put("android.vivid", if (bool("hdrAuto", false) && AutoQuality.wideScreen(context)) "1" else "0")
         // 電池セーブを一時ファイル → 入れ替えで安全に書く
         put("android.safeSave", if (bool("safeSave", true)) "1" else "0")
         // 色：GBC の起動時のボタンで色を選ぶ・SGB の色を覚えて使う・液晶の色の種類

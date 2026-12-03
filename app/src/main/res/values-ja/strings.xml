@@ -511,7 +511,7 @@
     <string name="pg_scr_video_summary">画質・画面効果・色・HDR・リフレッシュレート</string>
     <string name="pg_cat_98299">自動</string>
     <string name="pg_autoQuality_title">音質・画質を自動で決める</string>
-    <string name="pg_autoQuality_summary">スマホの性能に余裕があれば、いちばんよい音（sinc の補間）と画質（高画質の拡大）にします。重かったら次から 1 段下げます。オフにすると下の設定を使います</string>
+    <string name="pg_autoQuality_summary">スマホの性能に余裕があれば、いちばんよい音（sinc の補間）にします。画面効果を「自動」にしたときは、画質も性能に合わせます。重かったら次から 1 段下げます。オフにすると下の設定を使います</string>
     <string name="pg_cat_57028">拡大</string>
     <string name="pg_filter_title">画質</string>
     <string name="pg_integerScale_title">整数倍で拡大する</string>

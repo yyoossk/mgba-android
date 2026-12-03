@@ -484,7 +484,7 @@
     <string name="pg_scr_video_summary">इमेज क्वालिटी, स्क्रीन इफ़ेक्ट, रंग, HDR, रिफ़्रेश रेट</string>
     <string name="pg_cat_98299">ऑटो</string>
     <string name="pg_autoQuality_title">ऑडियो/वीडियो क्वालिटी अपने-आप</string>
-    <string name="pg_autoQuality_summary">अगर फ़ोन में क्षमता बची हो, तो सबसे अच्छी आवाज़ (sinc इंटरपोलेशन) और तस्वीर (हाई-क्वालिटी अपस्केलिंग) इस्तेमाल होती है। भारी हो तो अगली बार एक स्तर घटाता है। बंद: नीचे की सेटिंग्स इस्तेमाल होती हैं</string>
+    <string name="pg_autoQuality_summary">अगर फ़ोन में क्षमता बची हो, तो सबसे अच्छी आवाज़ (sinc इंटरपोलेशन) इस्तेमाल होती है। स्क्रीन इफ़ेक्ट «ऑटो» हो तो तस्वीर भी क्षमता के अनुसार होती है। भारी हो तो अगली बार एक स्तर घटाता है। बंद: नीचे की सेटिंग्स इस्तेमाल होती हैं</string>
     <string name="pg_cat_57028">स्केलिंग</string>
     <string name="pg_filter_title">इमेज क्वालिटी</string>
     <string name="pg_integerScale_title">इंटीजर स्केलिंग</string>

@@ -663,7 +663,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val hdrScreen = runCatching { dispNow?.isHdr == true || (dispNow?.hdrCapabilities?.supportedHdrTypes?.isNotEmpty() == true) }.getOrDefault(false)
         val wide = runCatching { dispNow?.isWideColorGamut == true }.getOrDefault(false)
         window.colorMode = when {
-            !config.bool("hdrAuto", true) -> android.content.pm.ActivityInfo.COLOR_MODE_DEFAULT
+            !config.bool("hdrAuto", false) -> android.content.pm.ActivityInfo.COLOR_MODE_DEFAULT
             hdrScreen -> android.content.pm.ActivityInfo.COLOR_MODE_HDR
             wide -> android.content.pm.ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
             else -> android.content.pm.ActivityInfo.COLOR_MODE_DEFAULT
@@ -880,7 +880,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         // 外部ディスプレイの表示の遅れに、スマホから出る音を合わせる（音も HDMI に出ているときは要らない）
         NativeLib.setExternalDisplayAv(s != null && config.bool("extDisplayAv", true) && !AudioRoute.isHdmi(this))
         // 色鮮やか（Display P3）は、映す画面が広い色に対応しているときだけ（対応していない画面では色がおかしくなる）
-        val vivid = config.bool("hdrAuto", true) && AutoQuality.wideScreen(this)
+        val vivid = config.bool("hdrAuto", false) && AutoQuality.wideScreen(this)
         NativeLib.setVivid(if (s != null) vivid && externalScreen?.wideColor == true else vivid)
         if (s != null) {
             NativeLib.setSurface(s)

@@ -484,7 +484,7 @@
     <string name="pg_scr_video_summary">Qualité d\'image, effets d\'écran, couleurs, HDR, fréquence d\'affichage</string>
     <string name="pg_cat_98299">Auto</string>
     <string name="pg_autoQuality_title">Qualité audio/vidéo automatique</string>
-    <string name="pg_autoQuality_summary">Si le téléphone a de la marge, utilise le meilleur son (interpolation sinc) et la meilleure image (agrandissement haute qualité). Si c\'est trop lourd, baisse d\'un niveau la fois suivante. Désactivé : les réglages ci-dessous sont utilisés</string>
+    <string name="pg_autoQuality_summary">Si le téléphone a de la marge, utilise le meilleur son (interpolation sinc). Avec l\'effet d\'écran sur Auto, l\'image s\'adapte aussi aux performances. Si c\'est trop lourd, baisse d\'un niveau la fois suivante. Désactivé : les réglages ci-dessous sont utilisés</string>
     <string name="pg_cat_57028">Mise à l\'échelle</string>
     <string name="pg_filter_title">Qualité d\'image</string>
     <string name="pg_integerScale_title">Mise à l\'échelle entière</string>

@@ -484,7 +484,7 @@
     <string name="pg_scr_video_summary">Kualitas gambar, efek layar, warna, HDR, refresh rate</string>
     <string name="pg_cat_98299">Otomatis</string>
     <string name="pg_autoQuality_title">Kualitas audio/video otomatis</string>
-    <string name="pg_autoQuality_summary">Jika performa ponsel masih longgar, memakai audio terbaik (interpolasi sinc) dan gambar terbaik (pembesaran berkualitas tinggi). Jika terlalu berat, turun satu tingkat di lain waktu. Mati: memakai setelan di bawah</string>
+    <string name="pg_autoQuality_summary">Jika performa ponsel masih longgar, memakai audio terbaik (interpolasi sinc). Jika efek layar diatur Otomatis, gambar juga menyesuaikan performa. Jika terlalu berat, turun satu tingkat di lain waktu. Mati: memakai setelan di bawah</string>
     <string name="pg_cat_57028">Skala</string>
     <string name="pg_filter_title">Kualitas gambar</string>
     <string name="pg_integerScale_title">Skala bilangan bulat</string>
