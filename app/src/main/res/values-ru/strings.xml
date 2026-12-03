@@ -1182,4 +1182,5 @@
     <string name="update_current">Текущая версия: %1$s</string>
     <string name="update_latest">Установлена последняя версия (%1$s)</string>
     <string name="update_message">%1$s → %2$s (%3$s МБ)\n\n%4$s</string>
+    <string name="pg_builtinPadLayout_title">Встроенные кнопки (AYN Thor и др.)</string>
 </resources>

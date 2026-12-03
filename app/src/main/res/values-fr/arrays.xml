@@ -131,4 +131,5 @@
     <string-array name="zoid_actions"><item>Synchro</item><item>Tir</item><item>Saut</item><item>Avant</item><item>Avant+Tir</item><item>Avant+Saut</item><item>Arrière</item></string-array>
     <string-array name="boot_test_results"><item>OK</item><item>Rien n\'est affiché</item><item>Chargement impossible</item><item>Saut vers une adresse invalide</item><item>En veille sans interruptions</item><item>L\'image ne change jamais (peut-être bloqué)</item></string-array>
     <string-array name="uclamp_entries"><item>Désactivé</item><item>Faible (25 %)</item><item>Moyen (50 %, par défaut)</item><item>Élevé (75 %)</item><item>Max (100 %)</item></string-array>
+    <string-array name="builtin_pad_entries"><item>Comme les manettes externes (par position)</item><item>Inverser A/B et X/Y</item><item>Tel que signalé par l’appareil</item></string-array>
 </resources>

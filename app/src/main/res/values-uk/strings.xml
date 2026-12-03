@@ -1182,4 +1182,5 @@
     <string name="update_current">Поточна версія: %1$s</string>
     <string name="update_latest">Встановлено останню версію (%1$s)</string>
     <string name="update_message">%1$s → %2$s (%3$s МБ)\n\n%4$s</string>
+    <string name="pg_builtinPadLayout_title">Вбудовані кнопки (AYN Thor тощо)</string>
 </resources>

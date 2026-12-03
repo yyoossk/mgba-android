@@ -1182,4 +1182,5 @@
     <string name="update_current">الإصدار الحالي: %1$s</string>
     <string name="update_latest">لديك أحدث إصدار (%1$s)</string>
     <string name="update_message">%1$s ← %2$s (%3$s ميغابايت)\n\n%4$s</string>
+    <string name="pg_builtinPadLayout_title">الأزرار المدمجة (AYN Thor وغيره)</string>
 </resources>

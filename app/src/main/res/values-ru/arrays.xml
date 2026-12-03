@@ -131,4 +131,5 @@
     <string-array name="zoid_actions"><item>Синхронизация</item><item>Огонь</item><item>Прыжок</item><item>Вперёд</item><item>Вперёд+Огонь</item><item>Вперёд+Прыжок</item><item>Назад</item></string-array>
     <string-array name="boot_test_results"><item>OK</item><item>Ничего не отрисовано</item><item>Не загружается</item><item>Переход по неверному адресу</item><item>Сон без прерываний</item><item>Изображение не меняется (возможно, зависла)</item></string-array>
     <string-array name="uclamp_entries"><item>Выкл.</item><item>Низкая (25%)</item><item>Средняя (50%, по умолчанию)</item><item>Высокая (75%)</item><item>Макс. (100%)</item></string-array>
+    <string-array name="builtin_pad_entries"><item>Как у внешних контроллеров (по положению)</item><item>Поменять A/B и X/Y</item><item>Как сообщает устройство</item></string-array>
 </resources>

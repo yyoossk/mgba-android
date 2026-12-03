@@ -1209,4 +1209,5 @@
     <string name="update_current">Current version: %1$s</string>
     <string name="update_latest">You have the latest version (%1$s)</string>
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
+    <string name="pg_builtinPadLayout_title">Built-in buttons (AYN Thor etc.)</string>
 </resources>

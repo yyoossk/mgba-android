@@ -593,8 +593,9 @@ object KeyMapDialog {
                 done()
             }
             .setNegativeButton(android.R.string.cancel) { _, _ -> done() }
-            .setOnKeyListener { d, keyCode, event ->
-                if (event.action != KeyEvent.ACTION_UP || keyCode == KeyEvent.KEYCODE_BACK) return@setOnKeyListener false
+            .setOnKeyListener { d, rawCode, event ->
+                if (event.action != KeyEvent.ACTION_UP || rawCode == KeyEvent.KEYCODE_BACK) return@setOnKeyListener false
+                val keyCode = MenuKeys.padKey(context, event) // 本体のボタンも外付けと同じ番号で覚える
                 for (other in KeyMap.Action.values()) {
                     val codes = KeyMap.codesFor(prefs, other, profile)
                     if (keyCode in codes || profile != null) KeyMap.setCodes(prefs, other, codes - keyCode, profile)

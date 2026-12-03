@@ -1209,4 +1209,5 @@
     <string name="update_current">현재 버전: %1$s</string>
     <string name="update_latest">최신 버전입니다(%1$s)</string>
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
+    <string name="pg_builtinPadLayout_title">본체 버튼(AYN Thor 등)</string>
 </resources>

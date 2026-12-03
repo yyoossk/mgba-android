@@ -1770,7 +1770,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 Toast.makeText(this, R.string.pad_auto_hidden, Toast.LENGTH_SHORT).show()
             }
         }
-        val action = tableFor(event)[event.keyCode] ?: return super.dispatchKeyEvent(event)
+        val action = tableFor(event)[MenuKeys.padKey(this, event)] ?: return super.dispatchKeyEvent(event)
         val down = event.action == KeyEvent.ACTION_DOWN
         // ゲームパッドごとに 1P〜4P（スーパーゲームボーイ）
         val localLink = linked && netMode < 0 && linkCount > 1

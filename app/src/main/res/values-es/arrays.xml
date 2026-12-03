@@ -131,4 +131,5 @@
     <string-array name="zoid_actions"><item>Sincronizar</item><item>Disparar</item><item>Saltar</item><item>Avanzar</item><item>Avanzar+Disparar</item><item>Avanzar+Saltar</item><item>Retroceder</item></string-array>
     <string-array name="boot_test_results"><item>OK</item><item>No se dibuja nada</item><item>No se puede cargar</item><item>Saltó a una dirección incorrecta</item><item>En reposo sin interrupciones</item><item>La imagen nunca cambia (puede estar bloqueado)</item></string-array>
     <string-array name="uclamp_entries"><item>Desactivado</item><item>Bajo (25%)</item><item>Medio (50%, predeterminado)</item><item>Alto (75%)</item><item>Máximo (100%)</item></string-array>
+    <string-array name="builtin_pad_entries"><item>Igual que los mandos externos (por posición)</item><item>Intercambiar A/B y X/Y</item><item>Como lo indica el dispositivo</item></string-array>
 </resources>

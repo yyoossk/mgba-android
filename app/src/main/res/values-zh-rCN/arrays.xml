@@ -75,4 +75,5 @@
     <string-array name="zoid_actions"><item>同步</item><item>射击</item><item>跳跃</item><item>前进</item><item>前进＋射击</item><item>前进＋跳跃</item><item>后退</item></string-array>
     <string-array name="boot_test_results"><item>正常</item><item>没有画面</item><item>无法载入</item><item>跳转到错误地址</item><item>无中断休眠</item><item>画面一直不变（可能卡住）</item></string-array>
     <string-array name="uclamp_entries"><item>不使用</item><item>较低（25%）</item><item>中等（50%，默认）</item><item>较高（75%）</item><item>最高（100%）</item></string-array>
+    <string-array name="builtin_pad_entries"><item>与外接手柄相同（按位置）</item><item>交换 A/B 和 X/Y</item><item>按设备报告</item></string-array>
 </resources>

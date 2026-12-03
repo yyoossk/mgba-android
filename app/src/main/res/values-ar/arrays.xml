@@ -131,4 +131,5 @@
     <string-array name="zoid_actions"><item>مزامنة</item><item>إطلاق</item><item>قفز</item><item>للأمام</item><item>للأمام+إطلاق</item><item>للأمام+قفز</item><item>للخلف</item></string-array>
     <string-array name="boot_test_results"><item>OK</item><item>لا يُرسم شيء</item><item>تعذّر التحميل</item><item>قفز إلى عنوان خاطئ</item><item>سكون دون مقاطعات</item><item>الصورة لا تتغيّر أبدًا (قد تكون عالقة)</item></string-array>
     <string-array name="uclamp_entries"><item>متوقف</item><item>منخفض (25%)</item><item>متوسط (50%، افتراضي)</item><item>مرتفع (75%)</item><item>الحد الأقصى (100%)</item></string-array>
+    <string-array name="builtin_pad_entries"><item>مثل وحدات التحكم الخارجية (حسب الموضع)</item><item>تبديل A/B وX/Y</item><item>كما يبلغ الجهاز</item></string-array>
 </resources>
