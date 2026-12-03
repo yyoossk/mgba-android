@@ -1027,7 +1027,7 @@
     <string name="bt_wifi_warn_title">Bluetooth audio and 2.4 GHz Wi-Fi</string>
     <string name="bt_wifi_warn">Bluetooth and 2.4 GHz Wi-Fi use the same radio band, so sound and online play can both break up. Connect to 5 GHz Wi-Fi or use wired / speaker sound if possible</string>
     <string name="eq_route_switched">Equalizer for this output: %1$s</string>
-    <string name="stats_underrun_gc"> GC %1$d</string>
+    <string name="stats_underrun_gc">" GC %1$d"</string>
     <string name="menu_full_changer">Full Changer</string>
     <string name="full_changer_item">Cosmic Character No. %1$d</string>
     <string name="full_changer_sent">Sending Cosmic Character No. %1$d (do it while the game is waiting for the Full Changer)</string>

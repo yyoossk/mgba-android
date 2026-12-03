@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="filter_entries">
+        <item>पिक्सेल (nearest neighbor)</item>
+        <item>शार्प (सुझाया गया)</item>
+        <item>स्मूद</item>
+    </string-array>
+    <string-array name="runahead_entries">
+        <item>ऑटो (हर गेम के लिए मापा गया)</item>
+        <item>बंद</item>
+        <item>1 फ़्रेम (सुझाया गया)</item>
+        <item>2 फ़्रेम (भारी)</item>
+        <item>3 फ़्रेम (सिर्फ़ दूसरा mGBA इंस्टेंस)</item>
+        <item>4 फ़्रेम (सिर्फ़ दूसरा mGBA इंस्टेंस)</item>
+    </string-array>
+    <string-array name="ff_entries"><item>जितना तेज़ हो सके (RetroArch के टर्बो जैसा)</item><item>2x</item><item>3x</item><item>4x</item><item>6x</item><item>8x</item></string-array>
+    <string-array name="opacity_entries"><item>हल्का</item><item>सामान्य</item><item>गहरा</item><item>बहुत गहरा</item></string-array>
+    <string-array name="turbo_entries"><item>7.5 प्रति सेकंड</item><item>10 प्रति सेकंड</item><item>15 प्रति सेकंड (सुझाया गया)</item><item>30 प्रति सेकंड</item></string-array>
+    <string-array name="deadzone_entries"><item>छोटा (20%)</item><item>सामान्य (35%)</item><item>बड़ा (50%)</item></string-array>
+    <string-array name="idle_entries">
+        <item>अपने-आप पहचानकर हटाएँ (सुझाया गया)</item>
+        <item>सिर्फ़ जाने-पहचाने लूप हटाएँ</item>
+        <item>न हटाएँ (समस्या वाले गेम के लिए)</item>
+    </string-array>
+    <string-array name="g_filter_entries">
+        <item>ग्लोबल सेटिंग इस्तेमाल करें</item>
+        <item>पिक्सेल (nearest neighbor)</item>
+        <item>शार्प</item>
+        <item>स्मूद</item>
+    </string-array>
+    <string-array name="g_bool_entries"><item>ग्लोबल सेटिंग इस्तेमाल करें</item><item>चालू</item><item>बंद</item></string-array>
+    <string-array name="g_runahead_entries"><item>ग्लोबल सेटिंग इस्तेमाल करें</item><item>ऑटो (मापा गया)</item><item>बंद</item><item>1 फ़्रेम</item><item>2 फ़्रेम</item><item>3 फ़्रेम</item><item>4 फ़्रेम</item></string-array>
+    <string-array name="g_idle_entries">
+        <item>ग्लोबल सेटिंग इस्तेमाल करें</item>
+        <item>अपने-आप पहचानकर हटाएँ</item>
+        <item>सिर्फ़ जाने-पहचाने लूप हटाएँ</item>
+        <item>न हटाएँ</item>
+    </string-array>
+    <string-array name="savetype_entries">
+        <item>ऑटो (आमतौर पर यही)</item>
+        <item>SRAM (32KB)</item>
+        <item>Flash 64KB</item>
+        <item>Flash 128KB (Pokémon हैक आदि)</item>
+        <item>EEPROM 8KB</item>
+        <item>EEPROM 512B</item>
+        <item>सेव नहीं</item>
+    </string-array>
+    <string-array name="gbmodel_entries">
+        <item>ग्लोबल सेटिंग इस्तेमाल करें (ऑटो)</item>
+        <item>Game Boy</item>
+        <item>Game Boy Pocket</item>
+        <item>Game Boy Color</item>
+        <item>Super Game Boy</item>
+        <item>Super Game Boy 2</item>
+        <item>Game Boy Advance</item>
+    </string-array>
+    <string-array name="gbcolors_entries">
+        <item>ग्लोबल सेटिंग इस्तेमाल करें</item>
+        <item>मूल (रंग नहीं भरे)</item>
+        <item>Game Boy Color का बिल्ट-इन रंग</item>
+        <item>Super Game Boy के रंग</item>
+        <item>SGB के रंग (न हों तो GBC का रंग)</item>
+    </string-array>
+    <string-array name="flavor_entries">
+        <item>Battle Chip Gate (Battle Network 4.5)</item>
+        <item>Progress Chip Gate (Battle Network 5)</item>
+        <item>Beast Link Gate (Battle Network 6, जापानी)</item>
+        <item>Beast Link Gate (Battle Network 6, विदेशी)</item>
+    </string-array>
+    <string-array name="light_entries">
+        <item>ऑटो (फ़ोन का लाइट सेंसर)</item>
+        <item>अँधेरा</item>
+        <item>बादल</item>
+        <item>धूप</item>
+        <item>गर्मियों की सीधी धूप</item>
+    </string-array>
+    <string-array name="ghost_entries"><item>कोई नहीं</item><item>हल्का</item><item>सामान्य</item><item>तेज़</item><item>GB LCD एमुलेट करें (जल्दी गहरा, सफ़ेद पर धीरे लौटता है)</item></string-array>
+    <string-array name="colortarget_entries"><item>गेम के सिस्टम से मिलाएँ</item><item>GBA LCD (GB/GBC गेम भी)</item><item>GBC LCD (GBA गेम भी)</item></string-array>
+    <string-array name="shotscale_entries"><item>मूल (1x)</item><item>2x</item><item>3x</item><item>4x</item><item>6x</item><item>स्क्रीन में फ़िट (फ़िट होने वाला सबसे बड़ा इंटीजर स्केल)</item></string-array>
+    <string-array name="interp_entries"><item>स्टैंडर्ड (स्मूद, बैंड-लिमिटेड)</item><item>Nearest (खुरदरा, पुराने हार्डवेयर जैसा)</item><item>Linear</item><item>Cubic</item><item>Sinc (सबसे सटीक)</item></string-array>
+    <string-array name="stereo_entries"><item>स्टीरियो</item><item>मोनो</item><item>बायाँ/दायाँ अदला-बदली</item></string-array>
+    <string-array name="bass_entries"><item>बंद</item><item>हल्का (+4dB)</item><item>सामान्य (+8dB)</item><item>तेज़ (+12dB)</item></string-array>
+    <string-array name="fx_entries"><item>ऑटो (डिवाइस परफ़ॉर्मेंस के हिसाब से हाई क्वालिटी)</item><item>कोई नहीं</item><item>LCD ग्रिड</item><item>स्कैनलाइन</item><item>स्मूद किनारे (Scale2x)</item><item>CRT</item><item>स्मूद तिरछी रेखाएँ (xBR जैसा, हल्का)</item><item>रंग मिलाएँ (HQ2x जैसा)</item><item>xBR (पूरा, स्मूद तिरछी रेखाएँ)</item><item>दो-पास हाई-रेज़ अपस्केलिंग (xBR दो बार, 4x)</item><item>FSR स्टाइल (किनारे शार्प करके स्मूद अपस्केलिंग)</item><item>LCD (सबपिक्सेल RGB पट्टियाँ)</item></string-array>
+    <string-array name="g_fx_entries"><item>ग्लोबल सेटिंग इस्तेमाल करें</item><item>ऑटो (डिवाइस परफ़ॉर्मेंस के हिसाब से हाई क्वालिटी)</item><item>कोई नहीं</item><item>LCD ग्रिड</item><item>स्कैनलाइन</item><item>स्मूद किनारे (Scale2x)</item><item>CRT</item><item>स्मूद तिरछी रेखाएँ (xBR जैसा, हल्का)</item><item>रंग मिलाएँ (HQ2x जैसा)</item><item>xBR (पूरा, स्मूद तिरछी रेखाएँ)</item><item>दो-पास हाई-रेज़ अपस्केलिंग (xBR दो बार, 4x)</item><item>FSR स्टाइल (किनारे शार्प करके स्मूद अपस्केलिंग)</item><item>LCD (सबपिक्सेल RGB पट्टियाँ)</item></string-array>
+    <string-array name="framedelay_entries"><item>ऑटो (एमुलेशन स्पीड के हिसाब से)</item><item>बंद</item><item>2ms</item><item>4ms</item><item>6ms</item><item>8ms</item><item>10ms</item></string-array>
+    <string-array name="gain_entries"><item>50%</item><item>75%</item><item>100% (बिना बदलाव)</item><item>125%</item><item>150%</item><item>200%</item></string-array>
+    <string-array name="lowpass_entries"><item>बंद</item><item>कमज़ोर</item><item>तेज़</item></string-array>
+    <string-array name="rumble_entries"><item>कमज़ोर</item><item>सामान्य</item><item>तेज़ (अधिकतम)</item></string-array>
+    <string-array name="rtcmode_entries"><item>मौजूदा समय (अंतर जोड़कर)</item><item>तय तारीख और समय से शुरू करें</item><item>दूसरे टाइम ज़ोन का समय</item></string-array>
+    <string-array name="channel_entries"><item>GB चैनल 1 (स्क्वेयर)</item><item>GB चैनल 2 (स्क्वेयर)</item><item>GB चैनल 3 (वेव)</item><item>GB चैनल 4 (नॉइज़)</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
+    <string-array name="mobile_device_entries"><item>नीला (PDC, docomo आदि)</item><item>पीला (cdmaOne, au)</item><item>लाल (DDI, TU-KA आदि)</item></string-array>
+    <string-array name="hwscale_entries"><item>बंद (डिफ़ॉल्ट। ऑडियो/वीडियो क्वालिटी अपने-आप चालू हो तो सक्षम डिवाइस पर अपने-आप इस्तेमाल होता है)</item><item>चालू (1x)</item><item>चालू (2x, स्मूद)</item><item>चालू (3x)</item><item>चालू (4x, भारी)</item></string-array>
+    <string-array name="rewind_sec_entries"><item>10 सेकंड</item><item>30 सेकंड</item><item>1 मिनट</item><item>2 मिनट</item><item>5 मिनट</item></string-array>
+    <string-array name="skin_entries"><item>RetroArch जैसा (neo-retropad)</item><item>सादा (सफ़ेद)</item><item>GBA स्टाइल (बैंगनी A/B)</item><item>GB स्टाइल (मरून A/B)</item><item>काला</item><item>सिर्फ़ आउटलाइन</item></string-array>
+    <string-array name="dpad_entries"><item>सामान्य</item><item>तिरछा दबाना आसान</item><item>फ़्लोटिंग (जहाँ छुएँ वहीं केंद्र)</item></string-array>
+    <string-array name="padsize_entries"><item>छोटा (70%)</item><item>थोड़ा छोटा (85%)</item><item>सामान्य</item><item>थोड़ा बड़ा (115%)</item><item>बड़ा (130%)</item><item>बहुत बड़ा (150%)</item></string-array>
+    <string-array name="slow_entries"><item>75%</item><item>50% (आधा)</item><item>25%</item></string-array>
+    <string-array name="listimage_entries"><item>बॉक्स आर्ट (न हो तो स्क्रीनशॉट)</item><item>आखिरी स्क्रीनशॉट</item></string-array>
+    <string-array name="renderer_entries"><item>ऑटो (पहले Vulkan और OpenGL की देरी मापकर तेज़ वाला इस्तेमाल करता है)</item><item>Vulkan (सपोर्ट न होने पर OpenGL पर जाता है)</item><item>OpenGL ES</item><item>SurfaceControl डायरेक्ट (सबसे कम देरी, Android 10+, स्क्रीन इफ़ेक्ट नहीं)</item></string-array>
+    <string-array name="socd_entries"><item>आखिरी दबाया जीतेगा (सुझाया गया)</item><item>न्यूट्रल (दोनों को छोड़ा हुआ मानें)</item><item>दोनों की अनुमति (कुछ गेम में गड़बड़ हो सकती है)</item></string-array>
+    <string-array name="g_socd_entries"><item>ग्लोबल सेटिंग इस्तेमाल करें</item><item>आखिरी दबाया जीतेगा</item><item>न्यूट्रल (दोनों को छोड़ा हुआ मानें)</item><item>दोनों की अनुमति</item></string-array>
+    <string-array name="battery_entries"><item>बंद</item><item>10% या कम पर</item><item>20% या कम पर</item><item>30% या कम पर</item></string-array>
+    <string-array name="boot_entries"><item>BIOS हो तो दिखाएँ</item><item>हमेशा छोड़ें</item></string-array>
+    <string-array name="mbc_entries"><item>ऑटो (हेडर से)</item><item>सिर्फ़ ROM</item><item>MBC1</item><item>MBC2</item><item>MBC3</item><item>MBC3 + घड़ी</item><item>MBC5</item><item>MBC5 + रंबल</item><item>MBC6</item><item>MBC7 (टिल्ट)</item><item>MMM01</item><item>HuC1 (इंफ़्रारेड)</item><item>HuC3 (घड़ी)</item><item>Pocket Camera</item><item>TAMA5 (Tamagotchi)</item><item>बिना लाइसेंस: Wisdom Tree</item><item>बिना लाइसेंस: PKJD</item><item>बिना लाइसेंस: NT (नया)</item><item>बिना लाइसेंस: BBD</item><item>बिना लाइसेंस: Hitek</item><item>बिना लाइसेंस: Sachen MMC1</item><item>बिना लाइसेंस: Sachen MMC2</item><item>बिना लाइसेंस: NT (पुराना 1)</item><item>बिना लाइसेंस: NT (पुराना 2)</item><item>बिना लाइसेंस: Li Cheng</item><item>बिना लाइसेंस: GGB-81</item><item>बिना लाइसेंस: Sintax</item><item>M161</item></string-array>
+    <string-array name="flashid_entries"><item>ऑटो (64KB के लिए Panasonic, 128KB के लिए Sanyo)</item><item>Panasonic (64KB)</item><item>Sanyo (128KB)</item><item>Macronix (64KB)</item><item>Macronix (128KB)</item><item>Atmel (64KB)</item><item>SST (64KB)</item></string-array>
+    <string-array name="rompad_entries"><item>जैसा है वैसा (mGBA डिफ़ॉल्ट)</item><item>बाकी हिस्सा 0xFF से भरें</item><item>बाकी हिस्सा 0x00 से भरें</item></string-array>
+    <string-array name="g_rompad_entries"><item>ग्लोबल सेटिंग इस्तेमाल करें</item><item>जैसा है वैसा</item><item>बाकी हिस्सा 0xFF से भरें</item><item>बाकी हिस्सा 0x00 से भरें</item></string-array>
+    <string-array name="tiltgain_entries"><item>ग्लोबल (100%)</item><item>50%</item><item>75%</item><item>125%</item><item>150%</item><item>200%</item></string-array>
+    <string-array name="core_entries"><item>ग्लोबल (स्टेबल)</item><item>स्टेबल (mGBA 0.10)</item><item>डेवलपमेंट (नया mGBA)</item></string-array>
+    <string-array name="overclock_entries"><item>बंद (असली हार्डवेयर जैसा)</item><item>1.25x</item><item>1.5x</item><item>2x</item><item>3x</item><item>4x</item></string-array>
+    <string-array name="orientation_entries"><item>ऑटो-रोटेट (डिवाइस का रोटेशन लॉक अनदेखा करता है)</item><item>डिवाइस सेटिंग के अनुसार</item><item>लैंडस्केप (अपने-आप पलटे)</item><item>पोर्ट्रेट (अपने-आप पलटे)</item></string-array>
+    <string-array name="g_orientation_entries"><item>ग्लोबल सेटिंग इस्तेमाल करें</item><item>ऑटो-रोटेट (डिवाइस का रोटेशन लॉक अनदेखा करता है)</item><item>डिवाइस सेटिंग के अनुसार</item><item>लैंडस्केप (अपने-आप पलटे)</item><item>पोर्ट्रेट (अपने-आप पलटे)</item></string-array>
+    <string-array name="menu_confirm_entries"><item>ऑटो (भाषा जापानी हो तो जापानी स्टाइल)</item><item>जापानी स्टाइल (◯ से कन्फ़र्म, ✕ से रद्द)</item><item>पश्चिमी स्टाइल (✕ से कन्फ़र्म, ◯ से रद्द)</item></string-array>
+    <string-array name="eq_entries"><item>फ़्लैट (बिना बदलाव)</item><item>बेस बूस्ट</item><item>साफ़ (ट्रेबल बूस्ट)</item><item>आवाज़/धुन आगे</item><item>इयरफ़ोन के लिए</item><item>फ़ोन स्पीकर के लिए</item><item>कस्टम (नीचे के 3 से सेट करें)</item></string-array>
+    <string-array name="eqdb_entries"><item>-12dB</item><item>-9dB</item><item>-6dB</item><item>-3dB</item><item>0dB</item><item>+3dB</item><item>+6dB</item><item>+9dB</item><item>+12dB</item></string-array>
+    <string-array name="reverb_entries"><item>कोई नहीं</item><item>हल्का</item><item>सामान्य</item><item>भारी</item></string-array>
+    <string-array name="language_entries"><item>@string/lang_system</item><item>日本語</item><item>English</item><item>简体中文</item><item>繁體中文</item><item>한국어</item><item>Español</item><item>Português (Brasil)</item><item>Français</item><item>Deutsch</item><item>Italiano</item><item>Русский</item><item>Українська</item><item>Polski</item><item>Türkçe</item><item>العربية</item><item>Bahasa Indonesia</item><item>Tiếng Việt</item><item>ไทย</item><item>हिन्दी</item></string-array>
+    <string-array name="audio_backend_entries"><item>ऑटो (Android 8.1 और पुराने पर Oboe)</item><item>AAudio (डायरेक्ट)</item><item>Oboe</item></string-array>
+    <string-array name="vk_present_entries"><item>ऑटो (MAILBOX → FIFO latest ready → IMMEDIATE)</item><item>MAILBOX (बिना इंतज़ार, सबसे नया फ़्रेम)</item><item>FIFO latest ready (रिफ़्रेश का इंतज़ार, सबसे नया फ़्रेम)</item><item>FIFO (हमेशा इंतज़ार)</item><item>IMMEDIATE (बिना इंतज़ार, टियरिंग हो सकती है)</item><item>फ़्रंट बफ़र (दिख रही इमेज पर सीधे बनाता है; टियरिंग हो सकती है)</item></string-array>
+    <string-array name="prefetch_entries"><item>जैसा गेम सेट करे</item><item>ज़बरदस्ती चालू</item><item>ज़बरदस्ती बंद</item></string-array>
+    <string-array name="g_prefetch_entries"><item>ग्लोबल सेटिंग इस्तेमाल करें</item><item>जैसा गेम सेट करे</item><item>ज़बरदस्ती चालू</item><item>ज़बरदस्ती बंद</item></string-array>
+    <string-array name="rtcspeed_entries"><item>सामान्य</item><item>रुकी हुई</item><item>×2</item><item>×10</item><item>×60 (हर सेकंड 1 मिनट)</item></string-array>
+    <string-array name="g_rtcspeed_entries"><item>ग्लोबल सेटिंग इस्तेमाल करें</item><item>सामान्य</item><item>रुकी हुई</item><item>×2</item><item>×10</item><item>×60 (हर सेकंड 1 मिनट)</item></string-array>
+    <string-array name="gb_raminit_entries"><item>जैसा mGBA करता है</item><item>सब 00</item><item>सब FF</item><item>रैंडम</item><item>असली हार्डवेयर जैसा (00/FF पट्टियाँ)</item></string-array>
+    <string-array name="g_gb_raminit_entries"><item>ग्लोबल सेटिंग इस्तेमाल करें</item><item>जैसा mGBA करता है</item><item>सब 00</item><item>सब FF</item><item>रैंडम</item><item>असली हार्डवेयर जैसा (00/FF पट्टियाँ)</item></string-array>
+    <string-array name="gba_raminit_entries"><item>जैसा mGBA करता है (00)</item><item>सब FF</item><item>रैंडम</item></string-array>
+    <string-array name="g_gba_raminit_entries"><item>ग्लोबल सेटिंग इस्तेमाल करें</item><item>जैसा mGBA करता है (00)</item><item>सब FF</item><item>रैंडम</item></string-array>
+    <string-array name="overdrive_entries"><item>बंद</item><item>कमज़ोर</item><item>तेज़</item></string-array>
+    <string-array name="audio_cb_bursts_entries"><item>ऑटो (डिवाइस)</item><item>1 बर्स्ट</item><item>2 बर्स्ट</item></string-array>
+    <string-array name="gba_gpio_entries"><item>कोई नहीं</item><item>Soul Doll Adapter (Legendz)</item><item>Multi Plust On System (Pluster World)</item><item>AGB-006 इंफ़्रारेड (Cyber Drive Zoids)</item></string-array>
+    <string-array name="zoid_actions"><item>सिंक</item><item>फ़ायर</item><item>जंप</item><item>आगे</item><item>आगे+फ़ायर</item><item>आगे+जंप</item><item>पीछे</item></string-array>
+    <string-array name="boot_test_results"><item>OK</item><item>कुछ नहीं बनता</item><item>लोड नहीं हो सकता</item><item>गलत पते पर पहुँचा</item><item>बिना इंटरप्ट के स्लीप में</item><item>तस्वीर कभी नहीं बदलती (अटका हो सकता है)</item></string-array>
+    <string-array name="uclamp_entries"><item>बंद</item><item>कम (25%)</item><item>मध्यम (50%, डिफ़ॉल्ट)</item><item>ऊँचा (75%)</item><item>अधिकतम (100%)</item></string-array>
+</resources>

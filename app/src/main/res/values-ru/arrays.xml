@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="filter_entries">
+        <item>Пиксели (ближайший сосед)</item>
+        <item>Чёткое (рекомендуется)</item>
+        <item>Сглаженное</item>
+    </string-array>
+    <string-array name="runahead_entries">
+        <item>Авто (измеряется для каждой игры)</item>
+        <item>Выкл.</item>
+        <item>1 кадр (рекомендуется)</item>
+        <item>2 кадра (тяжело)</item>
+        <item>3 кадра (только второй экземпляр mGBA)</item>
+        <item>4 кадра (только второй экземпляр mGBA)</item>
+    </string-array>
+    <string-array name="ff_entries"><item>Максимально быстро (как турбо в RetroArch)</item><item>2x</item><item>3x</item><item>4x</item><item>6x</item><item>8x</item></string-array>
+    <string-array name="opacity_entries"><item>Светлая</item><item>Обычная</item><item>Тёмная</item><item>Очень тёмная</item></string-array>
+    <string-array name="turbo_entries"><item>7,5 в секунду</item><item>10 в секунду</item><item>15 в секунду (рекомендуется)</item><item>30 в секунду</item></string-array>
+    <string-array name="deadzone_entries"><item>Малая (20%)</item><item>Обычная (35%)</item><item>Большая (50%)</item></string-array>
+    <string-array name="idle_entries">
+        <item>Находить и убирать автоматически (рекомендуется)</item>
+        <item>Убирать только известные циклы</item>
+        <item>Не убирать (для проблемных игр)</item>
+    </string-array>
+    <string-array name="g_filter_entries">
+        <item>Общая настройка</item>
+        <item>Пиксели (ближайший сосед)</item>
+        <item>Чёткое</item>
+        <item>Сглаженное</item>
+    </string-array>
+    <string-array name="g_bool_entries"><item>Общая настройка</item><item>Вкл.</item><item>Выкл.</item></string-array>
+    <string-array name="g_runahead_entries"><item>Общая настройка</item><item>Авто (по измерению)</item><item>Выкл.</item><item>1 кадр</item><item>2 кадра</item><item>3 кадра</item><item>4 кадра</item></string-array>
+    <string-array name="g_idle_entries">
+        <item>Общая настройка</item>
+        <item>Находить и убирать автоматически</item>
+        <item>Убирать только известные циклы</item>
+        <item>Не убирать</item>
+    </string-array>
+    <string-array name="savetype_entries">
+        <item>Авто (обычно это)</item>
+        <item>SRAM (32 КБ)</item>
+        <item>Flash 64 КБ</item>
+        <item>Flash 128 КБ (хаки Pokémon и др.)</item>
+        <item>EEPROM 8 КБ</item>
+        <item>EEPROM 512 Б</item>
+        <item>Без сохранения</item>
+    </string-array>
+    <string-array name="gbmodel_entries">
+        <item>Общая настройка (авто)</item>
+        <item>Game Boy</item>
+        <item>Game Boy Pocket</item>
+        <item>Game Boy Color</item>
+        <item>Super Game Boy</item>
+        <item>Super Game Boy 2</item>
+        <item>Game Boy Advance</item>
+    </string-array>
+    <string-array name="gbcolors_entries">
+        <item>Общая настройка</item>
+        <item>Оригинал (без раскраски)</item>
+        <item>Встроенная раскраска Game Boy Color</item>
+        <item>Цвета Super Game Boy</item>
+        <item>Цвета SGB (если нет — раскраска GBC)</item>
+    </string-array>
+    <string-array name="flavor_entries">
+        <item>Battle Chip Gate (Battle Network 4.5)</item>
+        <item>Progress Chip Gate (Battle Network 5)</item>
+        <item>Beast Link Gate (Battle Network 6, Япония)</item>
+        <item>Beast Link Gate (Battle Network 6, зарубежная)</item>
+    </string-array>
+    <string-array name="light_entries">
+        <item>Авто (датчик освещённости телефона)</item>
+        <item>Темно</item>
+        <item>Облачно</item>
+        <item>Солнечно</item>
+        <item>Прямое летнее солнце</item>
+    </string-array>
+    <string-array name="ghost_entries"><item>Нет</item><item>Слабый</item><item>Обычный</item><item>Сильный</item><item>Эмуляция LCD GB (быстро темнеет, медленно светлеет)</item></string-array>
+    <string-array name="colortarget_entries"><item>По системе игры</item><item>LCD GBA (и для игр GB/GBC)</item><item>LCD GBC (и для игр GBA)</item></string-array>
+    <string-array name="shotscale_entries"><item>Оригинал (1x)</item><item>2x</item><item>3x</item><item>4x</item><item>6x</item><item>По экрану (наибольший целый масштаб)</item></string-array>
+    <string-array name="interp_entries"><item>Стандартная (гладкая, с ограничением полосы)</item><item>Ближайшая (зернистая, как на старом железе)</item><item>Линейная</item><item>Кубическая</item><item>Sinc (самая точная)</item></string-array>
+    <string-array name="stereo_entries"><item>Стерео</item><item>Моно</item><item>Поменять левый/правый</item></string-array>
+    <string-array name="bass_entries"><item>Выкл.</item><item>Слабое (+4 дБ)</item><item>Обычное (+8 дБ)</item><item>Сильное (+12 дБ)</item></string-array>
+    <string-array name="fx_entries"><item>Авто (высокое качество по производительности устройства)</item><item>Нет</item><item>Сетка LCD</item><item>Строки развёртки</item><item>Сглаженные края (Scale2x)</item><item>ЭЛТ</item><item>Сглаженные диагонали (как xBR, лёгкий)</item><item>Смешивание цветов (как HQ2x)</item><item>xBR (полный, гладкие диагонали)</item><item>Двухпроходный апскейл (xBR дважды, 4x)</item><item>В стиле FSR (гладкий апскейл с повышением резкости)</item><item>LCD (субпиксельные полосы RGB)</item></string-array>
+    <string-array name="g_fx_entries"><item>Общая настройка</item><item>Авто (высокое качество по производительности устройства)</item><item>Нет</item><item>Сетка LCD</item><item>Строки развёртки</item><item>Сглаженные края (Scale2x)</item><item>ЭЛТ</item><item>Сглаженные диагонали (как xBR, лёгкий)</item><item>Смешивание цветов (как HQ2x)</item><item>xBR (полный, гладкие диагонали)</item><item>Двухпроходный апскейл (xBR дважды, 4x)</item><item>В стиле FSR (гладкий апскейл с повышением резкости)</item><item>LCD (субпиксельные полосы RGB)</item></string-array>
+    <string-array name="framedelay_entries"><item>Авто (по скорости эмуляции)</item><item>Выкл.</item><item>2 мс</item><item>4 мс</item><item>6 мс</item><item>8 мс</item><item>10 мс</item></string-array>
+    <string-array name="gain_entries"><item>50%</item><item>75%</item><item>100% (без изменений)</item><item>125%</item><item>150%</item><item>200%</item></string-array>
+    <string-array name="lowpass_entries"><item>Выкл.</item><item>Слабо</item><item>Сильно</item></string-array>
+    <string-array name="rumble_entries"><item>Слабая</item><item>Обычная</item><item>Сильная (макс.)</item></string-array>
+    <string-array name="rtcmode_entries"><item>Текущее время (плюс сдвиг)</item><item>Начать с заданных даты и времени</item><item>Время в другом часовом поясе</item></string-array>
+    <string-array name="channel_entries"><item>GB канал 1 (прямоугольная волна)</item><item>GB канал 2 (прямоугольная волна)</item><item>GB канал 3 (волновой)</item><item>GB канал 4 (шум)</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
+    <string-array name="mobile_device_entries"><item>Синий (PDC, docomo и др.)</item><item>Жёлтый (cdmaOne, au)</item><item>Красный (DDI, TU-KA и др.)</item></string-array>
+    <string-array name="hwscale_entries"><item>Выкл. (по умолчанию. При автоматическом качестве звука и видео включается на мощных устройствах)</item><item>Вкл. (1x)</item><item>Вкл. (2x, гладко)</item><item>Вкл. (3x)</item><item>Вкл. (4x, тяжело)</item></string-array>
+    <string-array name="rewind_sec_entries"><item>10 секунд</item><item>30 секунд</item><item>1 минута</item><item>2 минуты</item><item>5 минут</item></string-array>
+    <string-array name="skin_entries"><item>Как в RetroArch (neo-retropad)</item><item>Простой (белый)</item><item>В стиле GBA (фиолетовые A/B)</item><item>В стиле GB (бордовые A/B)</item><item>Чёрный</item><item>Только контур</item></string-array>
+    <string-array name="dpad_entries"><item>Обычный</item><item>Проще диагонали</item><item>Плавающий (центр там, где коснулись)</item></string-array>
+    <string-array name="padsize_entries"><item>Маленький (70%)</item><item>Чуть меньше (85%)</item><item>Обычный</item><item>Чуть больше (115%)</item><item>Большой (130%)</item><item>Очень большой (150%)</item></string-array>
+    <string-array name="slow_entries"><item>75%</item><item>50% (вдвое)</item><item>25%</item></string-array>
+    <string-array name="listimage_entries"><item>Обложка (если нет — скриншот)</item><item>Последний скриншот</item></string-array>
+    <string-array name="renderer_entries"><item>Авто (сначала измеряет задержку Vulkan и OpenGL и выбирает быстрее)</item><item>Vulkan (на неподдерживаемых устройствах — OpenGL)</item><item>OpenGL ES</item><item>SurfaceControl напрямую (минимальная задержка, Android 10+, без эффектов экрана)</item></string-array>
+    <string-array name="socd_entries"><item>Приоритет последнего нажатия (рекомендуется)</item><item>Нейтраль (считать оба отпущенными)</item><item>Разрешить оба (в некоторых играх возможны сбои)</item></string-array>
+    <string-array name="g_socd_entries"><item>Общая настройка</item><item>Приоритет последнего нажатия</item><item>Нейтраль (считать оба отпущенными)</item><item>Разрешить оба</item></string-array>
+    <string-array name="battery_entries"><item>Выкл.</item><item>При 10% и ниже</item><item>При 20% и ниже</item><item>При 30% и ниже</item></string-array>
+    <string-array name="boot_entries"><item>Показывать, если есть BIOS</item><item>Всегда пропускать</item></string-array>
+    <string-array name="mbc_entries"><item>Авто (по заголовку)</item><item>Только ROM</item><item>MBC1</item><item>MBC2</item><item>MBC3</item><item>MBC3 + часы</item><item>MBC5</item><item>MBC5 + вибрация</item><item>MBC6</item><item>MBC7 (наклон)</item><item>MMM01</item><item>HuC1 (инфракрасный)</item><item>HuC3 (часы)</item><item>Pocket Camera</item><item>TAMA5 (Tamagotchi)</item><item>Нелицензионный: Wisdom Tree</item><item>Нелицензионный: PKJD</item><item>Нелицензионный: NT (новый)</item><item>Нелицензионный: BBD</item><item>Нелицензионный: Hitek</item><item>Нелицензионный: Sachen MMC1</item><item>Нелицензионный: Sachen MMC2</item><item>Нелицензионный: NT (старый 1)</item><item>Нелицензионный: NT (старый 2)</item><item>Нелицензионный: Li Cheng</item><item>Нелицензионный: GGB-81</item><item>Нелицензионный: Sintax</item><item>M161</item></string-array>
+    <string-array name="flashid_entries"><item>Авто (Panasonic для 64 КБ, Sanyo для 128 КБ)</item><item>Panasonic (64 КБ)</item><item>Sanyo (128 КБ)</item><item>Macronix (64 КБ)</item><item>Macronix (128 КБ)</item><item>Atmel (64 КБ)</item><item>SST (64 КБ)</item></string-array>
+    <string-array name="rompad_entries"><item>Как есть (по умолчанию mGBA)</item><item>Заполнить остаток 0xFF</item><item>Заполнить остаток 0x00</item></string-array>
+    <string-array name="g_rompad_entries"><item>Общая настройка</item><item>Как есть</item><item>Заполнить остаток 0xFF</item><item>Заполнить остаток 0x00</item></string-array>
+    <string-array name="tiltgain_entries"><item>Общая (100%)</item><item>50%</item><item>75%</item><item>125%</item><item>150%</item><item>200%</item></string-array>
+    <string-array name="core_entries"><item>Общая (стабильная)</item><item>Стабильная (mGBA 0.10)</item><item>Для разработки (последняя mGBA)</item></string-array>
+    <string-array name="overclock_entries"><item>Выкл. (как на настоящем железе)</item><item>1,25x</item><item>1,5x</item><item>2x</item><item>3x</item><item>4x</item></string-array>
+    <string-array name="orientation_entries"><item>Автоповорот (игнорирует блокировку поворота)</item><item>Как в настройках устройства</item><item>Альбомная (автопереворот)</item><item>Книжная (автопереворот)</item></string-array>
+    <string-array name="g_orientation_entries"><item>Общая настройка</item><item>Автоповорот (игнорирует блокировку поворота)</item><item>Как в настройках устройства</item><item>Альбомная (автопереворот)</item><item>Книжная (автопереворот)</item></string-array>
+    <string-array name="menu_confirm_entries"><item>Авто (японский стиль, если язык японский)</item><item>Японский стиль (◯ — подтвердить, ✕ — отмена)</item><item>Западный стиль (✕ — подтвердить, ◯ — отмена)</item></string-array>
+    <string-array name="eq_entries"><item>Ровный (без изменений)</item><item>Усиление басов</item><item>Чистый (усиление высоких)</item><item>Акцент на вокале/мелодии</item><item>Для наушников</item><item>Для динамиков телефона</item><item>Свой (задаётся тремя пунктами ниже)</item></string-array>
+    <string-array name="eqdb_entries"><item>-12 дБ</item><item>-9 дБ</item><item>-6 дБ</item><item>-3 дБ</item><item>0 дБ</item><item>+3 дБ</item><item>+6 дБ</item><item>+9 дБ</item><item>+12 дБ</item></string-array>
+    <string-array name="reverb_entries"><item>Нет</item><item>Слабая</item><item>Обычная</item><item>Сильная</item></string-array>
+    <string-array name="language_entries"><item>@string/lang_system</item><item>日本語</item><item>English</item><item>简体中文</item><item>繁體中文</item><item>한국어</item><item>Español</item><item>Português (Brasil)</item><item>Français</item><item>Deutsch</item><item>Italiano</item><item>Русский</item><item>Українська</item><item>Polski</item><item>Türkçe</item><item>العربية</item><item>Bahasa Indonesia</item><item>Tiếng Việt</item><item>ไทย</item><item>हिन्दी</item></string-array>
+    <string-array name="audio_backend_entries"><item>Авто (Oboe на Android 8.1 и ниже)</item><item>AAudio (напрямую)</item><item>Oboe</item></string-array>
+    <string-array name="vk_present_entries"><item>Авто (MAILBOX → FIFO latest ready → IMMEDIATE)</item><item>MAILBOX (без ожидания, новейший кадр)</item><item>FIFO latest ready (ждёт обновления, новейший кадр)</item><item>FIFO (всегда ждать)</item><item>IMMEDIATE (без ожидания, возможны разрывы)</item><item>Передний буфер (рисует прямо в показываемое изображение; возможны разрывы)</item></string-array>
+    <string-array name="prefetch_entries"><item>Как задаёт игра</item><item>Всегда вкл.</item><item>Всегда выкл.</item></string-array>
+    <string-array name="g_prefetch_entries"><item>Общая настройка</item><item>Как задаёт игра</item><item>Всегда вкл.</item><item>Всегда выкл.</item></string-array>
+    <string-array name="rtcspeed_entries"><item>Обычная</item><item>Остановлены</item><item>×2</item><item>×10</item><item>×60 (1 мин в секунду)</item></string-array>
+    <string-array name="g_rtcspeed_entries"><item>Общая настройка</item><item>Обычная</item><item>Остановлены</item><item>×2</item><item>×10</item><item>×60 (1 мин в секунду)</item></string-array>
+    <string-array name="gb_raminit_entries"><item>Как в mGBA</item><item>Все 00</item><item>Все FF</item><item>Случайно</item><item>Как на настоящем железе (полосы 00/FF)</item></string-array>
+    <string-array name="g_gb_raminit_entries"><item>Общая настройка</item><item>Как в mGBA</item><item>Все 00</item><item>Все FF</item><item>Случайно</item><item>Как на настоящем железе (полосы 00/FF)</item></string-array>
+    <string-array name="gba_raminit_entries"><item>Как в mGBA (00)</item><item>Все FF</item><item>Случайно</item></string-array>
+    <string-array name="g_gba_raminit_entries"><item>Общая настройка</item><item>Как в mGBA (00)</item><item>Все FF</item><item>Случайно</item></string-array>
+    <string-array name="overdrive_entries"><item>Выкл.</item><item>Слабый</item><item>Сильный</item></string-array>
+    <string-array name="audio_cb_bursts_entries"><item>Авто (устройство)</item><item>1 burst</item><item>2 burst</item></string-array>
+    <string-array name="gba_gpio_entries"><item>Нет</item><item>Soul Doll Adapter (Legendz)</item><item>Multi Plust On System (Pluster World)</item><item>Инфракрасный AGB-006 (Cyber Drive Zoids)</item></string-array>
+    <string-array name="zoid_actions"><item>Синхронизация</item><item>Огонь</item><item>Прыжок</item><item>Вперёд</item><item>Вперёд+Огонь</item><item>Вперёд+Прыжок</item><item>Назад</item></string-array>
+    <string-array name="boot_test_results"><item>OK</item><item>Ничего не отрисовано</item><item>Не загружается</item><item>Переход по неверному адресу</item><item>Сон без прерываний</item><item>Изображение не меняется (возможно, зависла)</item></string-array>
+    <string-array name="uclamp_entries"><item>Выкл.</item><item>Низкая (25%)</item><item>Средняя (50%, по умолчанию)</item><item>Высокая (75%)</item><item>Макс. (100%)</item></string-array>
+</resources>

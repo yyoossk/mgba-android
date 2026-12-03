@@ -1027,7 +1027,7 @@
     <string name="bt_wifi_warn_title">蓝牙音频与 2.4GHz Wi-Fi</string>
     <string name="bt_wifi_warn">蓝牙与 2.4GHz Wi-Fi 使用相同频段，声音和联机都容易断续。请尽量连接 5GHz Wi-Fi，或使用有线／扬声器</string>
     <string name="eq_route_switched">已切换到此输出的均衡器：%1$s</string>
-    <string name="stats_underrun_gc"> GC %1$d</string>
+    <string name="stats_underrun_gc">" GC %1$d"</string>
     <string name="menu_full_changer">Full Changer</string>
     <string name="full_changer_item">宇宙角色 No.%1$d</string>
     <string name="full_changer_sent">发送宇宙角色 No.%1$d（请在游戏等待 Full Changer 时进行）</string>

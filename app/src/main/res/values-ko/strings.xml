@@ -1027,7 +1027,7 @@
     <string name="bt_wifi_warn_title">블루투스 오디오와 2.4GHz Wi-Fi</string>
     <string name="bt_wifi_warn">블루투스와 2.4GHz Wi-Fi는 같은 대역을 써서 소리와 통신 플레이가 끊기기 쉽습니다. 가능하면 5GHz Wi-Fi에 연결하거나 유선·스피커를 쓰세요</string>
     <string name="eq_route_switched">이 출력 장치의 이퀄라이저로 전환: %1$s</string>
-    <string name="stats_underrun_gc"> GC %1$d</string>
+    <string name="stats_underrun_gc">" GC %1$d"</string>
     <string name="menu_full_changer">풀 체인저</string>
     <string name="full_changer_item">코스믹 캐릭터 No.%1$d</string>
     <string name="full_changer_sent">코스믹 캐릭터 No.%1$d 전송 (게임이 풀 체인저를 기다릴 때)</string>

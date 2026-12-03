@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="filter_entries">
+        <item>Pixel (plus proche voisin)</item>
+        <item>Net (recommandé)</item>
+        <item>Lisse</item>
+    </string-array>
+    <string-array name="runahead_entries">
+        <item>Auto (mesuré par jeu)</item>
+        <item>Désactivé</item>
+        <item>1 image (recommandé)</item>
+        <item>2 images (lourd)</item>
+        <item>3 images (seconde instance de mGBA uniquement)</item>
+        <item>4 images (seconde instance de mGBA uniquement)</item>
+    </string-array>
+    <string-array name="ff_entries"><item>Aussi vite que possible (comme le turbo de RetroArch)</item><item>2x</item><item>3x</item><item>4x</item><item>6x</item><item>8x</item></string-array>
+    <string-array name="opacity_entries"><item>Clair</item><item>Normal</item><item>Foncé</item><item>Très foncé</item></string-array>
+    <string-array name="turbo_entries"><item>7,5 par seconde</item><item>10 par seconde</item><item>15 par seconde (recommandé)</item><item>30 par seconde</item></string-array>
+    <string-array name="deadzone_entries"><item>Petite (20 %)</item><item>Normale (35 %)</item><item>Grande (50 %)</item></string-array>
+    <string-array name="idle_entries">
+        <item>Détecter et supprimer automatiquement (recommandé)</item>
+        <item>Supprimer les boucles connues uniquement</item>
+        <item>Ne pas supprimer (pour les jeux à problèmes)</item>
+    </string-array>
+    <string-array name="g_filter_entries">
+        <item>Utiliser le réglage global</item>
+        <item>Pixel (plus proche voisin)</item>
+        <item>Net</item>
+        <item>Lisse</item>
+    </string-array>
+    <string-array name="g_bool_entries"><item>Utiliser le réglage global</item><item>Activé</item><item>Désactivé</item></string-array>
+    <string-array name="g_runahead_entries"><item>Utiliser le réglage global</item><item>Auto (mesuré)</item><item>Désactivé</item><item>1 image</item><item>2 images</item><item>3 images</item><item>4 images</item></string-array>
+    <string-array name="g_idle_entries">
+        <item>Utiliser le réglage global</item>
+        <item>Détecter et supprimer automatiquement</item>
+        <item>Supprimer les boucles connues uniquement</item>
+        <item>Ne pas supprimer</item>
+    </string-array>
+    <string-array name="savetype_entries">
+        <item>Auto (généralement ceci)</item>
+        <item>SRAM (32 Ko)</item>
+        <item>Flash 64 Ko</item>
+        <item>Flash 128 Ko (hacks Pokémon, etc.)</item>
+        <item>EEPROM 8 Ko</item>
+        <item>EEPROM 512 o</item>
+        <item>Pas de sauvegarde</item>
+    </string-array>
+    <string-array name="gbmodel_entries">
+        <item>Utiliser le réglage global (auto)</item>
+        <item>Game Boy</item>
+        <item>Game Boy Pocket</item>
+        <item>Game Boy Color</item>
+        <item>Super Game Boy</item>
+        <item>Super Game Boy 2</item>
+        <item>Game Boy Advance</item>
+    </string-array>
+    <string-array name="gbcolors_entries">
+        <item>Utiliser le réglage global</item>
+        <item>Original (sans colorisation)</item>
+        <item>Colorisation intégrée de la Game Boy Color</item>
+        <item>Couleurs Super Game Boy</item>
+        <item>Couleurs SGB (colorisation GBC à défaut)</item>
+    </string-array>
+    <string-array name="flavor_entries">
+        <item>Battle Chip Gate (Battle Network 4.5)</item>
+        <item>Progress Chip Gate (Battle Network 5)</item>
+        <item>Beast Link Gate (Battle Network 6, JP)</item>
+        <item>Beast Link Gate (Battle Network 6, international)</item>
+    </string-array>
+    <string-array name="light_entries">
+        <item>Auto (capteur de lumière du téléphone)</item>
+        <item>Sombre</item>
+        <item>Nuageux</item>
+        <item>Ensoleillé</item>
+        <item>Plein soleil d\'été</item>
+    </string-array>
+    <string-array name="ghost_entries"><item>Aucune</item><item>Légère</item><item>Normale</item><item>Forte</item><item>Émuler le LCD GB (s\'assombrit vite, revient lentement au blanc)</item></string-array>
+    <string-array name="colortarget_entries"><item>Selon le système du jeu</item><item>LCD GBA (aussi pour les jeux GB/GBC)</item><item>LCD GBC (aussi pour les jeux GBA)</item></string-array>
+    <string-array name="shotscale_entries"><item>Originale (1x)</item><item>2x</item><item>3x</item><item>4x</item><item>6x</item><item>Adapter à l\'écran (plus grand facteur entier possible)</item></string-array>
+    <string-array name="interp_entries"><item>Standard (lisse, bande limitée)</item><item>Plus proche (granuleux, comme les anciennes consoles)</item><item>Linéaire</item><item>Cubique</item><item>Sinc (le plus précis)</item></string-array>
+    <string-array name="stereo_entries"><item>Stéréo</item><item>Mono</item><item>Inverser gauche/droite</item></string-array>
+    <string-array name="bass_entries"><item>Désactivé</item><item>Léger (+4dB)</item><item>Normal (+8dB)</item><item>Fort (+12dB)</item></string-array>
+    <string-array name="fx_entries"><item>Auto (haute qualité selon les performances de l\'appareil)</item><item>Aucun</item><item>Grille LCD</item><item>Scanlines</item><item>Bords lissés (Scale2x)</item><item>CRT</item><item>Diagonales lissées (type xBR, léger)</item><item>Mélange des couleurs (type HQ2x)</item><item>xBR (complet, diagonales lisses)</item><item>Upscaling haute résolution en deux passes (xBR deux fois, 4x)</item><item>Style FSR (upscaling lisse avec netteté des contours)</item><item>LCD (bandes RGB sous-pixel)</item></string-array>
+    <string-array name="g_fx_entries"><item>Utiliser le réglage global</item><item>Auto (haute qualité selon les performances de l\'appareil)</item><item>Aucun</item><item>Grille LCD</item><item>Scanlines</item><item>Bords lissés (Scale2x)</item><item>CRT</item><item>Diagonales lissées (type xBR, léger)</item><item>Mélange des couleurs (type HQ2x)</item><item>xBR (complet, diagonales lisses)</item><item>Upscaling haute résolution en deux passes (xBR deux fois, 4x)</item><item>Style FSR (upscaling lisse avec netteté des contours)</item><item>LCD (bandes RGB sous-pixel)</item></string-array>
+    <string-array name="framedelay_entries"><item>Auto (selon la vitesse d\'émulation)</item><item>Désactivé</item><item>2ms</item><item>4ms</item><item>6ms</item><item>8ms</item><item>10ms</item></string-array>
+    <string-array name="gain_entries"><item>50%</item><item>75%</item><item>100% (inchangé)</item><item>125%</item><item>150%</item><item>200%</item></string-array>
+    <string-array name="lowpass_entries"><item>Désactivé</item><item>Faible</item><item>Fort</item></string-array>
+    <string-array name="rumble_entries"><item>Faible</item><item>Normale</item><item>Forte (max)</item></string-array>
+    <string-array name="rtcmode_entries"><item>Heure actuelle (plus décalage)</item><item>Partir d\'une date et heure définies</item><item>Heure d\'un autre fuseau horaire</item></string-array>
+    <string-array name="channel_entries"><item>Canal GB 1 (carré)</item><item>Canal GB 2 (carré)</item><item>Canal GB 3 (onde)</item><item>Canal GB 4 (bruit)</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
+    <string-array name="mobile_device_entries"><item>Bleu (PDC, docomo, etc.)</item><item>Jaune (cdmaOne, au)</item><item>Rouge (DDI, TU-KA, etc.)</item></string-array>
+    <string-array name="hwscale_entries"><item>Désactivé (par défaut. Avec la qualité audio/vidéo automatique, utilisé automatiquement sur les appareils capables)</item><item>Activé (1x)</item><item>Activé (2x, lisse)</item><item>Activé (3x)</item><item>Activé (4x, lourd)</item></string-array>
+    <string-array name="rewind_sec_entries"><item>10 secondes</item><item>30 secondes</item><item>1 minute</item><item>2 minutes</item><item>5 minutes</item></string-array>
+    <string-array name="skin_entries"><item>Comme RetroArch (neo-retropad)</item><item>Simple (blanc)</item><item>Style GBA (A/B violets)</item><item>Style GB (A/B bordeaux)</item><item>Noir</item><item>Contours uniquement</item></string-array>
+    <string-array name="dpad_entries"><item>Normal</item><item>Diagonales plus faciles</item><item>Flottant (centré là où vous touchez)</item></string-array>
+    <string-array name="padsize_entries"><item>Petite (70 %)</item><item>Un peu petite (85 %)</item><item>Normale</item><item>Un peu grande (115 %)</item><item>Grande (130 %)</item><item>Très grande (150 %)</item></string-array>
+    <string-array name="slow_entries"><item>75%</item><item>50% (moitié)</item><item>25%</item></string-array>
+    <string-array name="listimage_entries"><item>Jaquette (capture d\'écran à défaut)</item><item>Dernière capture d\'écran</item></string-array>
+    <string-array name="renderer_entries"><item>Auto (mesure d\'abord la latence de Vulkan et OpenGL et utilise le plus rapide)</item><item>Vulkan (repasse en OpenGL sur les appareils non compatibles)</item><item>OpenGL ES</item><item>SurfaceControl direct (latence minimale, Android 10+, sans effets d\'écran)</item></string-array>
+    <string-array name="socd_entries"><item>Le dernier appuyé l\'emporte (recommandé)</item><item>Neutre (les deux considérés relâchés)</item><item>Autoriser les deux (peut poser problème dans certains jeux)</item></string-array>
+    <string-array name="g_socd_entries"><item>Utiliser le réglage global</item><item>Le dernier appuyé l\'emporte</item><item>Neutre (les deux considérés relâchés)</item><item>Autoriser les deux</item></string-array>
+    <string-array name="battery_entries"><item>Désactivé</item><item>À 10 % ou moins</item><item>À 20 % ou moins</item><item>À 30 % ou moins</item></string-array>
+    <string-array name="boot_entries"><item>Afficher si un BIOS est présent</item><item>Toujours passer</item></string-array>
+    <string-array name="mbc_entries"><item>Auto (d\'après l\'en-tête)</item><item>ROM seule</item><item>MBC1</item><item>MBC2</item><item>MBC3</item><item>MBC3 + horloge</item><item>MBC5</item><item>MBC5 + vibration</item><item>MBC6</item><item>MBC7 (inclinaison)</item><item>MMM01</item><item>HuC1 (infrarouge)</item><item>HuC3 (horloge)</item><item>Pocket Camera</item><item>TAMA5 (Tamagotchi)</item><item>Sans licence : Wisdom Tree</item><item>Sans licence : PKJD</item><item>Sans licence : NT (nouveau)</item><item>Sans licence : BBD</item><item>Sans licence : Hitek</item><item>Sans licence : Sachen MMC1</item><item>Sans licence : Sachen MMC2</item><item>Sans licence : NT (ancien 1)</item><item>Sans licence : NT (ancien 2)</item><item>Sans licence : Li Cheng</item><item>Sans licence : GGB-81</item><item>Sans licence : Sintax</item><item>M161</item></string-array>
+    <string-array name="flashid_entries"><item>Auto (Panasonic pour 64 Ko, Sanyo pour 128 Ko)</item><item>Panasonic (64 Ko)</item><item>Sanyo (128 Ko)</item><item>Macronix (64 Ko)</item><item>Macronix (128 Ko)</item><item>Atmel (64 Ko)</item><item>SST (64 Ko)</item></string-array>
+    <string-array name="rompad_entries"><item>Tel quel (par défaut de mGBA)</item><item>Remplir le reste avec 0xFF</item><item>Remplir le reste avec 0x00</item></string-array>
+    <string-array name="g_rompad_entries"><item>Utiliser le réglage global</item><item>Tel quel</item><item>Remplir le reste avec 0xFF</item><item>Remplir le reste avec 0x00</item></string-array>
+    <string-array name="tiltgain_entries"><item>Global (100 %)</item><item>50%</item><item>75%</item><item>125%</item><item>150%</item><item>200%</item></string-array>
+    <string-array name="core_entries"><item>Global (stable)</item><item>Stable (mGBA 0.10)</item><item>Développement (dernier mGBA)</item></string-array>
+    <string-array name="overclock_entries"><item>Désactivé (comme la vraie console)</item><item>1.25x</item><item>1.5x</item><item>2x</item><item>3x</item><item>4x</item></string-array>
+    <string-array name="orientation_entries"><item>Rotation auto (ignore le verrouillage de rotation)</item><item>Suivre le réglage de l\'appareil</item><item>Paysage (retournement auto)</item><item>Portrait (retournement auto)</item></string-array>
+    <string-array name="g_orientation_entries"><item>Utiliser le réglage global</item><item>Rotation auto (ignore le verrouillage de rotation)</item><item>Suivre le réglage de l\'appareil</item><item>Paysage (retournement auto)</item><item>Portrait (retournement auto)</item></string-array>
+    <string-array name="menu_confirm_entries"><item>Auto (style japonais si la langue est le japonais)</item><item>Style japonais (◯ pour valider, ✕ pour annuler)</item><item>Style occidental (✕ pour valider, ◯ pour annuler)</item></string-array>
+    <string-array name="eq_entries"><item>Plat (inchangé)</item><item>Graves renforcés</item><item>Clair (aigus renforcés)</item><item>Voix/mélodie en avant</item><item>Pour écouteurs</item><item>Pour haut-parleurs de téléphone</item><item>Personnalisé (réglé avec les 3 ci-dessous)</item></string-array>
+    <string-array name="eqdb_entries"><item>-12dB</item><item>-9dB</item><item>-6dB</item><item>-3dB</item><item>0dB</item><item>+3dB</item><item>+6dB</item><item>+9dB</item><item>+12dB</item></string-array>
+    <string-array name="reverb_entries"><item>Aucune</item><item>Légère</item><item>Normale</item><item>Forte</item></string-array>
+    <string-array name="language_entries"><item>@string/lang_system</item><item>日本語</item><item>English</item><item>简体中文</item><item>繁體中文</item><item>한국어</item><item>Español</item><item>Português (Brasil)</item><item>Français</item><item>Deutsch</item><item>Italiano</item><item>Русский</item><item>Українська</item><item>Polski</item><item>Türkçe</item><item>العربية</item><item>Bahasa Indonesia</item><item>Tiếng Việt</item><item>ไทย</item><item>हिन्दी</item></string-array>
+    <string-array name="audio_backend_entries"><item>Auto (Oboe sur Android 8.1 et antérieur)</item><item>AAudio (direct)</item><item>Oboe</item></string-array>
+    <string-array name="vk_present_entries"><item>Auto (MAILBOX → FIFO latest ready → IMMEDIATE)</item><item>MAILBOX (sans attente, image la plus récente)</item><item>FIFO latest ready (attend le rafraîchissement, image la plus récente)</item><item>FIFO (attend toujours)</item><item>IMMEDIATE (sans attente, déchirement possible)</item><item>Front buffer (dessine directement dans l\'image affichée ; déchirement possible)</item></string-array>
+    <string-array name="prefetch_entries"><item>Selon le jeu</item><item>Forcer l\'activation</item><item>Forcer la désactivation</item></string-array>
+    <string-array name="g_prefetch_entries"><item>Utiliser le réglage global</item><item>Selon le jeu</item><item>Forcer l\'activation</item><item>Forcer la désactivation</item></string-array>
+    <string-array name="rtcspeed_entries"><item>Normale</item><item>Arrêtée</item><item>×2</item><item>×10</item><item>×60 (1 min par seconde)</item></string-array>
+    <string-array name="g_rtcspeed_entries"><item>Utiliser le réglage global</item><item>Normale</item><item>Arrêtée</item><item>×2</item><item>×10</item><item>×60 (1 min par seconde)</item></string-array>
+    <string-array name="gb_raminit_entries"><item>Comme mGBA</item><item>Tout à 00</item><item>Tout à FF</item><item>Aléatoire</item><item>Comme la vraie console (bandes 00/FF)</item></string-array>
+    <string-array name="g_gb_raminit_entries"><item>Utiliser le réglage global</item><item>Comme mGBA</item><item>Tout à 00</item><item>Tout à FF</item><item>Aléatoire</item><item>Comme la vraie console (bandes 00/FF)</item></string-array>
+    <string-array name="gba_raminit_entries"><item>Comme mGBA (00)</item><item>Tout à FF</item><item>Aléatoire</item></string-array>
+    <string-array name="g_gba_raminit_entries"><item>Utiliser le réglage global</item><item>Comme mGBA (00)</item><item>Tout à FF</item><item>Aléatoire</item></string-array>
+    <string-array name="overdrive_entries"><item>Désactivé</item><item>Faible</item><item>Fort</item></string-array>
+    <string-array name="audio_cb_bursts_entries"><item>Auto (appareil)</item><item>1 burst</item><item>2 bursts</item></string-array>
+    <string-array name="gba_gpio_entries"><item>Aucun</item><item>Soul Doll Adapter (Legendz)</item><item>Multi Plust On System (Pluster World)</item><item>Infrarouge AGB-006 (Cyber Drive Zoids)</item></string-array>
+    <string-array name="zoid_actions"><item>Synchro</item><item>Tir</item><item>Saut</item><item>Avant</item><item>Avant+Tir</item><item>Avant+Saut</item><item>Arrière</item></string-array>
+    <string-array name="boot_test_results"><item>OK</item><item>Rien n\'est affiché</item><item>Chargement impossible</item><item>Saut vers une adresse invalide</item><item>En veille sans interruptions</item><item>L\'image ne change jamais (peut-être bloqué)</item></string-array>
+    <string-array name="uclamp_entries"><item>Désactivé</item><item>Faible (25 %)</item><item>Moyen (50 %, par défaut)</item><item>Élevé (75 %)</item><item>Max (100 %)</item></string-array>
+</resources>
