@@ -216,9 +216,4 @@ static bool compat2AlignRtc(void) {
 	return true;
 }
 
-static void compat2AfterLoad(void) {
-	compat2Apply();
-	if (rtcAlign) compat2AlignRtc();
-}
-
 #endif

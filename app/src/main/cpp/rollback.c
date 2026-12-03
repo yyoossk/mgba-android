@@ -1078,18 +1078,7 @@ static void rbStateHeader(uint8_t* h, uint32_t frame, int64_t rtc, int kind) {
 
 /* 今の状態を、セーブデータと時計を含めて取り出す */
 static void* rbNamedState(size_t* size) {
-	struct VFile* vf = VFileMemChunk(NULL, 0);
-	if (!vf) return NULL;
-	if (!mCoreSaveStateNamed(core, vf, SAVESTATE_SAVEDATA | SAVESTATE_RTC)) {
-		vf->close(vf);
-		return NULL;
-	}
-	*size = (size_t) vf->size(vf);
-	void* data = malloc(*size ? *size : 1);
-	vf->seek(vf, 0, SEEK_SET);
-	if (data) vf->read(vf, data, *size);
-	vf->close(vf);
-	return data;
+	return rbNamedStateOf(core, size); /* rblink.c の同じ処理を使う */
 }
 
 /* 1P：全員がそろったので、今の状態を送って始める */

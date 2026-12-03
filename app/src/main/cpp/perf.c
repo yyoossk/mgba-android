@@ -298,7 +298,7 @@ static void audioWaitForRoom(int64_t timeoutNs) {
  * ====================================================================== */
 #if defined(__aarch64__) || defined(__ARM_NEON)
 #include <arm_neon.h>
-static void copyRowOpaque(uint32_t* dst, const uint32_t* src, unsigned n) {
+static inline void copyRowOpaque(uint32_t* dst, const uint32_t* src, unsigned n) {
 	const uint32x4_t alpha = vdupq_n_u32(0xFF000000u);
 	unsigned i = 0;
 	for (; i + 8 <= n; i += 8) {
@@ -312,7 +312,7 @@ static void copyRowOpaque(uint32_t* dst, const uint32_t* src, unsigned n) {
 	}
 }
 #else
-static void copyRowOpaque(uint32_t* dst, const uint32_t* src, unsigned n) {
+static inline void copyRowOpaque(uint32_t* dst, const uint32_t* src, unsigned n) {
 	for (unsigned i = 0; i < n; ++i) {
 		dst[i] = src[i] | 0xFF000000u;
 	}

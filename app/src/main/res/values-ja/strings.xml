@@ -10,18 +10,12 @@
     <string name="patch_label">パッチ: %1$s</string>
 
     <string name="rom_play">遊ぶ</string>
-    <string name="rom_set_patch">パッチを設定（ips / ups / bps）</string>
-    <string name="rom_remove_patch">パッチを外す</string>
     <string name="rom_delete">削除</string>
     <string name="rom_delete_confirm">「%1$s」を一覧から削除しますか？（電池セーブとステートセーブは残ります）</string>
     <string name="patch_set">パッチを設定しました。起動するときに自動で当てます</string>
     <string name="patch_failed">パッチを設定できませんでした（.ips / .ups / .bps を選んでください）</string>
 
-    <string name="menu_bios">GBA BIOS</string>
     <string name="menu_about">このアプリについて</string>
-    <string name="bios_title">GBA BIOS（なくても動きます）</string>
-    <string name="bios_none">BIOS は設定されていません。内蔵の代わりの処理で動かします。\n自分の GBA から吸い出した gba_bios.bin（16KB）があれば設定できます。</string>
-    <string name="bios_installed">BIOS を設定済みです。</string>
     <string name="bios_pick">BIOS を選ぶ</string>
     <string name="bios_remove">BIOS を外す</string>
     <string name="bios_set">BIOS を設定しました</string>
@@ -41,17 +35,7 @@
     <string name="state_saved">スロット %1$d にセーブしました</string>
     <string name="state_loaded">スロット %1$d をロードしました</string>
     <string name="state_failed">失敗しました</string>
-    <string name="ff_on">早送り（%1$d倍）</string>
-    <string name="ff_off">早送りをやめました</string>
 
-    <string name="set_audio">音を出す</string>
-    <string name="set_show_pad">タッチパッドを表示する</string>
-    <string name="set_integer_scale">整数倍で拡大する（ドットがきれい）</string>
-    <string name="set_more">その他</string>
-    <string name="set_ff_speed">早送りの速さ: %1$d倍（押すと切り替え）</string>
-    <string name="set_pad_opacity">タッチパッドの濃さ: %1$d%%（押すと切り替え）</string>
-    <string name="set_power_save">省電力モード（画面の更新を半分にして電池を節約）</string>
-    <string name="set_filter">画質: %1$s（押すと切り替え）</string>
     <string-array name="filter_names">
         <item>ドット（そのまま拡大）</item>
         <item>くっきり（おすすめ）</item>
@@ -174,9 +158,7 @@
     <string name="net_help_rollback">通信ケーブルを使わないゲームを、離れた 2〜4 人で 1 本のゲームとして遊びます。部屋を作った人が真ん中になり、決めた人数がそろうと始まります。始まったあとに入った人や「観戦だけする」にした人は、見るだけになります（遊んでいる人を待たせません）。全員で同じゲームを動かし、ボタンだけを送り合います。相手のボタンが届く前は予想して進め、外れていたら一瞬で計算し直します（ロールバック）。全員同じ ROM を使ってください。途中で抜けた人のボタンは「何も押していない」として続きます。部屋を作った側のセーブデータで始まり、入った側のセーブファイルは書き換えません。早送り・巻き戻し・ステートの読み込みは使えません。</string>
     <string name="net_short_auto">自動</string>
     <string name="net_short_punch">穴あけ</string>
-    <string name="net_short_rollback">ロールバック</string>
     <string name="net_ping">　往復 %1$.1fms</string>
-    <string name="rb_waiting_host">ロールバック：2P を待っています（このスマホの IP：%1$s　ポート %2$d）</string>
     <string name="rb_waiting_host_n">ロールバック：入る人を待っています（%3$d／%4$d 人。このスマホの IP：%1$s　ポート %2$d）</string>
     <string name="rb_playing_n">ロールバック：%1$d 人で遊んでいます（あなたは %2$dP・往復 %3$.1fms・遅れ %4$d・巻き戻し %5$d 回／最大 %6$d フレーム）</string>
     <string name="rb_watching">ロールバック：観戦しています</string>
@@ -449,7 +431,6 @@
     <string name="save_size_keep">このまま</string>
     <string name="state_other_game">別のゲームのステートのようです。読み込むと止まったり画面が乱れたりすることがあります</string>
     <string name="state_older">古い版の mGBA で作られたステートです。たいていは読めます</string>
-    <string name="state_newer">新しい版の mGBA（開発版のアプリなど）で作られたステートなので読めません</string>
     <string name="state_other_platform">GB と GBA が違うので読めません</string>
     <string name="state_not_state">ステートのファイルではありません</string>
     <string name="state_load_anyway">それでも読み込む</string>
@@ -883,7 +864,6 @@
     <string name="patch_item_remove">%1$d. %2$s（押すと外す）</string>
     <string name="bytes_n">%1$d バイト</string>
     <string name="mem_frozen">（固定中）</string>
-    <string name="cheat_n">チート %1$d</string>
     <string name="pad_turbo_a">連A</string>
     <string name="pad_turbo_b">連B</string>
     <string name="pref_language">言語（Language）</string>
@@ -1201,4 +1181,6 @@
     <string name="pg_rbResimSkipDraw_summary">巻き戻して計算し直すとき、最後の 1 フレームだけ絵を描きます。巻き戻しが軽くなり、引っかかりが減ります。</string>
     <string name="pg_rbStallSmooth_title">ロールバック：待つときに無音を入れない</string>
     <string name="pg_rbStallSmooth_summary">相手を待って止まるとき、無音を入れません。音が足りないときは直前の音をのばして小さくしていくので「ブツッ」と鳴りません。</string>
+    <string name="pg_exclusiveRetry_title">独占（遅れの少ない出し方）を試し直す</string>
+    <string name="pg_exclusiveRetry_summary">音の出力が共有でしか開けなかったとき（ほかのアプリが使っていたなど）、30 秒ごとに独占で開けるか試し、開けるようになったら開き直します。</string>
 </resources>

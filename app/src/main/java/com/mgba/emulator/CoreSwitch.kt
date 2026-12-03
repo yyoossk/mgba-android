@@ -48,8 +48,6 @@ object CoreSwitch {
         return ok
     }
 
-    /** 開発版で動かす画面への切り替え（同じ中身の Intent で開き直す） */
-    fun toDev(context: Context, from: Intent): Intent = Intent(from).setClass(context, EmulatorDevActivity::class.java)
 }
 
 /**

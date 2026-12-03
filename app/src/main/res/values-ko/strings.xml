@@ -10,18 +10,12 @@
     <string name="patch_label">패치: %1$s</string>
 
     <string name="rom_play">플레이</string>
-    <string name="rom_set_patch">패치 설정(ips / ups / bps)</string>
-    <string name="rom_remove_patch">패치 해제</string>
     <string name="rom_delete">삭제</string>
     <string name="rom_delete_confirm">\"%1$s\"을(를) 목록에서 삭제할까요? (배터리 세이브와 상태 저장은 남습니다)</string>
     <string name="patch_set">패치를 설정했습니다. 실행할 때 자동으로 적용합니다</string>
     <string name="patch_failed">패치를 설정하지 못했습니다(.ips / .ups / .bps를 선택하세요)</string>
 
-    <string name="menu_bios">GBA BIOS</string>
     <string name="menu_about">이 앱에 대하여</string>
-    <string name="bios_title">GBA BIOS(없어도 작동합니다)</string>
-    <string name="bios_none">BIOS가 설정되어 있지 않습니다. 내장된 대체 처리로 작동합니다.\n자신의 GBA에서 추출한 gba_bios.bin(16KB)이 있으면 설정할 수 있습니다.</string>
-    <string name="bios_installed">BIOS가 설정되어 있습니다.</string>
     <string name="bios_pick">BIOS 선택</string>
     <string name="bios_remove">BIOS 해제</string>
     <string name="bios_set">BIOS를 설정했습니다</string>
@@ -41,17 +35,7 @@
     <string name="state_saved">슬롯 %1$d에 저장했습니다</string>
     <string name="state_loaded">슬롯 %1$d을(를) 불러왔습니다</string>
     <string name="state_failed">실패했습니다</string>
-    <string name="ff_on">빨리 감기(%1$d배)</string>
-    <string name="ff_off">빨리 감기를 중지했습니다</string>
 
-    <string name="set_audio">소리 출력</string>
-    <string name="set_show_pad">터치 패드 표시</string>
-    <string name="set_integer_scale">정수배로 확대(도트가 깔끔함)</string>
-    <string name="set_more">기타</string>
-    <string name="set_ff_speed">빨리 감기 속도: %1$d배(눌러서 전환)</string>
-    <string name="set_pad_opacity">터치 패드 불투명도: %1$d%%(눌러서 전환)</string>
-    <string name="set_power_save">절전 모드(화면 갱신을 절반으로 줄여 배터리 절약)</string>
-    <string name="set_filter">화질: %1$s(눌러서 전환)</string>
     <string-array name="filter_names">
         <item>도트(그대로 확대)</item>
         <item>선명하게(추천)</item>
@@ -174,9 +158,7 @@
     <string name="net_help_rollback">통신 케이블을 사용하지 않는 게임을 멀리 있는 2~4명이 게임 하나로 플레이합니다. 방을 만든 사람이 중심이 되며, 정한 인원이 모이면 시작합니다. 시작한 뒤에 들어온 사람이나 \"관전만 하기\"를 선택한 사람은 보기만 합니다(플레이 중인 사람을 기다리게 하지 않습니다). 모두가 같은 게임을 실행하고 버튼 입력만 주고받습니다. 상대의 입력이 도착하기 전에는 예측해서 진행하고, 틀렸으면 순식간에 다시 계산합니다(롤백). 모두 같은 ROM을 사용하세요. 도중에 나간 사람의 입력은 \"아무것도 누르지 않음\"으로 계속됩니다. 방을 만든 쪽의 세이브 데이터로 시작하며, 참가한 쪽의 세이브 파일은 덮어쓰지 않습니다. 빨리 감기·되감기·상태 불러오기는 사용할 수 없습니다.</string>
     <string name="net_short_auto">자동</string>
     <string name="net_short_punch">홀 펀칭</string>
-    <string name="net_short_rollback">롤백</string>
     <string name="net_ping">　왕복 %1$.1fms</string>
-    <string name="rb_waiting_host">롤백: 2P를 기다리는 중(이 기기의 IP: %1$s　포트 %2$d)</string>
     <string name="rb_waiting_host_n">롤백: 참가자를 기다리는 중(%3$d / %4$d명. 이 기기의 IP: %1$s　포트 %2$d)</string>
     <string name="rb_playing_n">롤백: %1$d명이서 플레이 중(당신은 %2$dP·왕복 %3$.1fms·지연 %4$d·되감기 %5$d회 / 최대 %6$d프레임)</string>
     <string name="rb_watching">롤백: 관전 중</string>
@@ -449,7 +431,6 @@
     <string name="save_size_keep">그대로</string>
     <string name="state_other_game">다른 게임의 상태 저장인 것 같습니다. 불러오면 멈추거나 화면이 깨질 수 있습니다</string>
     <string name="state_older">이전 버전의 mGBA로 만든 상태 저장입니다. 대개는 불러올 수 있습니다</string>
-    <string name="state_newer">새 버전의 mGBA(개발판 앱 등)로 만든 상태 저장이라 불러올 수 없습니다</string>
     <string name="state_other_platform">GB와 GBA가 달라서 불러올 수 없습니다</string>
     <string name="state_not_state">상태 저장 파일이 아닙니다</string>
     <string name="state_load_anyway">그래도 불러오기</string>
@@ -883,7 +864,6 @@
     <string name="patch_item_remove">%1$d. %2$s(누르면 해제)</string>
     <string name="bytes_n">%1$d바이트</string>
     <string name="mem_frozen">(고정 중)</string>
-    <string name="cheat_n">치트 %1$d</string>
     <string name="pad_turbo_a">연A</string>
     <string name="pad_turbo_b">연B</string>
     <string name="pref_language">언어(Language)</string>
@@ -1201,4 +1181,6 @@
     <string name="pg_rbResimSkipDraw_summary">되감아 다시 계산할 때 마지막 한 프레임만 그립니다. 롤백이 가벼워지고 끊김이 줄어듭니다.</string>
     <string name="pg_rbStallSmooth_title">롤백: 기다릴 때 무음 넣지 않기</string>
     <string name="pg_rbStallSmooth_summary">상대를 기다릴 때 무음을 넣지 않습니다. 소리가 부족하면 직전 소리를 늘려 작게 해 딱 소리가 나지 않습니다.</string>
+    <string name="pg_exclusiveRetry_title">독점(저지연) 출력 다시 시도</string>
+    <string name="pg_exclusiveRetry_summary">소리 출력이 공유로만 열렸을 때(다른 앱이 쓰던 경우 등) 30초마다 독점으로 열 수 있는지 시도하고, 가능해지면 다시 엽니다.</string>
 </resources>

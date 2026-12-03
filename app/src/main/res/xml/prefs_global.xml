@@ -96,6 +96,7 @@
             <SwitchPreferenceCompat app:key="audioMlock" app:title="@string/pg_audioMlock_title" app:summary="@string/pg_audioMlock_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="volumeRamp" app:title="@string/pg_volumeRamp_title" app:summary="@string/pg_volumeRamp_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="audioBackendFallback" app:title="@string/pg_audioBackendFallback_title" app:summary="@string/pg_audioBackendFallback_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="exclusiveRetry" app:title="@string/pg_exclusiveRetry_title" app:summary="@string/pg_exclusiveRetry_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="fxAutoLightAudio" app:title="@string/pg_fxAutoLightAudio_title" app:summary="@string/pg_fxAutoLightAudio_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="audioEarly" app:title="@string/pg_audioEarly_title" app:summary="@string/pg_audioEarly_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="audioSameCluster" app:title="@string/pg_audioSameCluster_title" app:summary="@string/pg_audioSameCluster_summary" app:defaultValue="true" />

@@ -61,7 +61,8 @@ static void irRecord(struct IrPort* p, int64_t t, bool on) {
 	atomic_store(&p->led, on);
 }
 
-/* 時刻 t に、この相手の光は点いていたか */
+/* 時刻 t に、この相手の光は点いていたか（開発版では 2 本つないだときの赤外線は使わない） */
+#ifndef MGBA_DEV
 static bool irLedAt(struct IrPort* p, int64_t t) {
 	bool on = false;
 	pthread_mutex_lock(&p->lock);
@@ -72,6 +73,7 @@ static bool irLedAt(struct IrPort* p, int64_t t) {
 	pthread_mutex_unlock(&p->lock);
 	return on;
 }
+#endif
 
 /* フルチェンジャーの光（このゲームの時間 t で点いているか） */
 static bool fcLightAt(struct GB* gb, int64_t t) {

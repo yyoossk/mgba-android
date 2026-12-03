@@ -901,12 +901,6 @@ static void dolphinStop(void) {
 	atomic_store(&dolphinConnected, false);
 }
 
-JNIEXPORT jboolean JNICALL JNI_FN(isDolphinConnected)(JNIEnv* env, jclass clazz) {
-	(void) env;
-	(void) clazz;
-	return atomic_load(&dolphinConnected);
-}
-
 /* ======================================================================
  * カードeリーダー：カードの画像（ドットコード）を読み取る
  * ====================================================================== */
@@ -947,7 +941,6 @@ static void printerDetach(void) {}
 static void dolphinStart(const char* host) { (void) host; }
 static void dolphinStop(void) {}
 JNIEXPORT jintArray JNICALL JNI_FN(takePrintedImage)(JNIEnv* env, jclass clazz) { (void) env; (void) clazz; return NULL; }
-JNIEXPORT jboolean JNICALL JNI_FN(isDolphinConnected)(JNIEnv* env, jclass clazz) { (void) env; (void) clazz; return false; }
 JNIEXPORT jboolean JNICALL JNI_FN(scanEReaderImage)(JNIEnv* env, jclass clazz, jintArray argb, jint w, jint h, jstring jTmp) {
 	(void) env; (void) clazz; (void) argb; (void) w; (void) h; (void) jTmp;
 	return false;

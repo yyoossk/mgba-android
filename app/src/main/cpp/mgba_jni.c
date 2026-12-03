@@ -139,6 +139,10 @@ static atomic_bool drcOutputWanted = true;   /* 設定：出力側に残って�
 static atomic_int drcOutputDev = 0;
 static atomic_bool audioReopenFadeWanted = true; /* 設定：出力を開き直したら、なめらかにつなぐ（第29弾） */
 static atomic_bool audioReopenFade = false;
+static atomic_bool audioShared = false;          /* 今の出力が共有（独占で開けなかった） */
+static atomic_bool audioExclusiveRetry = true;  /* 設定：共有なら 30 秒ごとに独占を試し直す（第32弾） */
+static atomic_bool audioProbeRunning = false;
+static atomic_int audioExclusiveRetries = 0;
 static atomic_bool audioBackendFallback = true; /* 設定：止まり続けるなら AAudio ⇔ Oboe を切り替える（第29弾） */
 static atomic_int audioBackendSwitches = 0;
 static atomic_bool audioMlockWanted = true;     /* 設定：音のバッファをメモリーに固定する（第29弾） */
@@ -353,7 +357,7 @@ static void probeStepFrame(void);
 static void frameDelayAutoUpdate(int64_t workNs);
 static void audioWakeFromCallback(void);
 static void audioWaitForRoom(int64_t timeoutNs);
-static void copyRowOpaque(uint32_t* dst, const uint32_t* src, unsigned n);
+static inline void copyRowOpaque(uint32_t* dst, const uint32_t* src, unsigned n);
 static bool perfParse(const char* k, const char* v);
 static void perfReset(void);
 static void perfUnload(void);
@@ -865,6 +869,7 @@ static void audioOpen(void) {
 	audioLockBuffers(); /* 第29弾 */
 	pthread_mutex_lock(&audioLock);
 	oboeNow = audioBackend == 2 || (audioBackend == 0 && sdkLevel() <= 27);
+	atomic_store(&audioShared, false); /* Oboe のときは試し直さない */
 	if (oboeNow) {
 		/* Oboe：古い端末の AAudio の不具合をよけてくれる（8.0 では OpenSL ES を使う） */
 		atomic_store(&audioCbTid, 0);
@@ -932,6 +937,9 @@ static void audioOpen(void) {
 		AAudioStream_setBufferSizeInFrames(audioStream, audioBurst * nb);
 	}
 	audioReportMmap(audioStream);
+	/* 独占を頼んでも、端末が共有にすることがある（開けた・開けないでは分からない）ので、実際の方式を見る */
+	exclusive = AAudioStream_getSharingMode(audioStream) == AAUDIO_SHARING_MODE_EXCLUSIVE;
+	atomic_store(&audioShared, !exclusive);
 	LOGI("音声出力: %s, %d Hz, バースト %d", exclusive ? "独占" : "共有", AAudioStream_getSampleRate(audioStream), audioBurst);
 	if (!atomic_load(&paused) && atomic_load(&audioOn)) {
 		AAudioStream_requestStart(audioStream);
@@ -1040,10 +1048,34 @@ static void audioXrunTune(void) {
 }
 
 /* 音の出力が止まったまま戻らないとき（一部の端末の不具合）、開き直す */
+/* 第32弾：共有で開いていたら、ときどき独占で開けるか試す（ほかのアプリが手放したら、遅れの少ない出し方に戻す） */
+static void* audioExclusiveProbe(void* arg) {
+	(void) arg;
+	AAudioStream* s = audioTryOpen(AAUDIO_SHARING_MODE_EXCLUSIVE);
+	bool ok = s && AAudioStream_getSharingMode(s) == AAUDIO_SHARING_MODE_EXCLUSIVE;
+	if (s) AAudioStream_close(s);
+	if (ok && atomic_load(&audioShared) && atomic_load(&audioReady)) {
+		LOGI("独占で開けるようになったので、音の出力を開き直します");
+		atomic_fetch_add(&audioExclusiveRetries, 1);
+		audioRestart(NULL);
+	}
+	atomic_store(&audioProbeRunning, false);
+	return NULL;
+}
+
 static void audioWatchdogCheck(void) {
 	static int tick = 0;
 	if (++tick < 30) return;
 	tick = 0;
+	static int64_t lastProbe = 0;
+	int64_t nowP = nowNs();
+	if (atomic_load(&audioExclusiveRetry) && atomic_load(&audioShared) && atomic_load(&audioReady) && !atomic_load(&paused) &&
+	    nowP - lastProbe > 30000000000LL && !atomic_exchange(&audioProbeRunning, true)) {
+		lastProbe = nowP;
+		pthread_t t;
+		if (pthread_create(&t, NULL, audioExclusiveProbe, NULL) == 0) pthread_detach(t);
+		else atomic_store(&audioProbeRunning, false);
+	}
 	if (!atomic_load(&audioWatchdog) || !atomic_load(&audioReady) || atomic_load(&paused) || !atomic_load(&audioOn)) return;
 	int64_t last = atomic_load(&audioCbLastNs);
 	if (last && nowNs() - last > 500000000LL) {
@@ -4274,6 +4306,8 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			atomic_store(&stateAsync, atoi(v) != 0);
 		} else if (!strcmp(k, "audioSameCluster")) {
 			audioSameCluster = atoi(v) != 0;
+		} else if (!strcmp(k, "exclusiveRetry")) {
+			atomic_store(&audioExclusiveRetry, atoi(v) != 0);
 		} else if (!strcmp(k, "rbMesh")) {
 			atomic_store(&rbMeshWanted, atoi(v) != 0);
 		} else if (!strcmp(k, "rbSgbMulti")) {
@@ -5060,42 +5094,6 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadCheats)(JNIEnv* env, jclass clazz, jstring
 	return ok;
 }
 
-/* コードの形式が正しいか確かめる（チート入力画面用） */
-JNIEXPORT jboolean JNICALL JNI_FN(checkCheatCode)(JNIEnv* env, jclass clazz, jstring jCode) {
-	(void) clazz;
-	char* code = dupString(env, jCode);
-	bool ok = false;
-	pthread_mutex_lock(&coreLock);
-	if (core && code) {
-		struct mCheatDevice* device = core->cheatDevice(core);
-		if (device) {
-			struct mCheatSet* set = device->createSet(device, "check");
-			ok = true;
-			char* save = NULL;
-			for (char* line = strtok_r(code, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
-				while (*line == ' ' || *line == '\t' || *line == '\r') {
-					++line;
-				}
-				if (!*line) {
-					continue;
-				}
-				char* end = line + strlen(line) - 1;
-				while (end > line && (*end == ' ' || *end == '\r')) {
-					*end-- = 0;
-				}
-				if (!mCheatAddLine(set, line, 0)) {
-					ok = false;
-				}
-			}
-			set->deinit(set);
-			free(set);
-		}
-	}
-	pthread_mutex_unlock(&coreLock);
-	free(code);
-	return ok;
-}
-
 /* コードの形式を見分ける（第26弾）
  *   戻り値：下位 8 ビット = 使える形式（0 = 自動で読める、2 = GameShark、3 = Action Replay など。-1 = だめ）、
  *          0x100 = 1 行目（マスターコード）を外すと読める */
@@ -5566,10 +5564,6 @@ JNIEXPORT void JNICALL JNI_FN(setKeysN)(JNIEnv* env, jclass clazz, jint player, 
 #endif
 }
 
-JNIEXPORT void JNICALL JNI_FN(setKeys2)(JNIEnv* env, jclass clazz, jint k) {
-	JNI_FN(setKeysN)(env, clazz, 1, k);
-}
-
 JNIEXPORT jint JNICALL JNI_FN(getVideoSizeN)(JNIEnv* env, jclass clazz, jint player) {
 	(void) env;
 	(void) clazz;
@@ -5622,9 +5616,6 @@ JNIEXPORT void JNICALL JNI_FN(setSurfaceN)(JNIEnv* env, jclass clazz, jint playe
 #endif
 }
 
-JNIEXPORT void JNICALL JNI_FN(setSurface2)(JNIEnv* env, jclass clazz, jobject surface) {
-	JNI_FN(setSurfaceN)(env, clazz, 1, surface);
-}
 #endif
 
 /* ---------- ポケットカメラ ---------- */
@@ -5804,18 +5795,6 @@ JNIEXPORT void JNICALL JNI_FN(memFreeze)(JNIEnv* env, jclass clazz, jlong addres
 	pthread_mutex_unlock(&coreLock);
 }
 
-/* ---------- 統計・ログ ---------- */
-/* [fps×10, 1 フレームの計算時間(µs), 音の遅延(ms), フレームスキップ, 音の途切れ回数, ランアヘッド] */
-JNIEXPORT jintArray JNICALL JNI_FN(getStats)(JNIEnv* env, jclass clazz) {
-	(void) clazz;
-	jint v[6] = {
-		atomic_load(&statFps10), atomic_load(&statEmuUs), audioLatencyMs(), autoSkip, (jint) atomic_load(&underruns), runAhead
-	};
-	jintArray arr = (*env)->NewIntArray(env, 6);
-	(*env)->SetIntArrayRegion(env, arr, 0, 6, v);
-	return arr;
-}
-
 /* 音の補間の方式を変える（温度が上がったら、まず音の計算を軽くする） */
 JNIEXPORT void JNICALL JNI_FN(setAudioInterp)(JNIEnv* env, jclass clazz, jint mode) {
 	(void) env;
@@ -5824,7 +5803,9 @@ JNIEXPORT void JNICALL JNI_FN(setAudioInterp)(JNIEnv* env, jclass clazz, jint mo
 	afxInterpEff = afxInterp;
 }
 
-/* 統計を、用意された配列に書く（毎回新しい配列を作らない：ガベージコレクションを起こさない） */
+/* ---------- 統計・ログ ---------- */
+/* 統計を、用意された配列に書く：[fps×10, 1 フレームの計算時間(µs), 音の遅延(ms), フレームスキップ, 音の途切れ回数, ランアヘッド]
+ *   （毎回新しい配列を作らない：ガベージコレクションを起こさない） */
 JNIEXPORT void JNICALL JNI_FN(getStatsInto)(JNIEnv* env, jclass clazz, jintArray arr) {
 	(void) clazz;
 	jint v[6] = {
@@ -5994,27 +5975,6 @@ JNIEXPORT void JNICALL JNI_FN(setCellNetwork)(JNIEnv* env, jclass clazz, jlong h
 	(void) env;
 	(void) clazz;
 	atomic_store(&netCellHandle, (long long) handle);
-}
-
-/* 第28弾：遅延の工夫の様子 */
-JNIEXPORT jintArray JNICALL JNI_FN(getLatency28Stats)(JNIEnv* env, jclass clazz) {
-	(void) clazz;
-	jint v[8] = { 0 };
-	v[0] = (jint) atomic_load(&netCellSent);
-	v[1] = (jint) atomic_load(&netCellRecv);
-#ifdef __ANDROID__
-	v[2] = atomic_load(&gpuHeadroomPct);
-	v[3] = atomic_load(&gpuFxTimeUs);
-	v[4] = atomic_load(&gpuLightCount);
-#else
-	v[2] = -1;
-#endif
-	v[5] = atomic_load(&damageRowsAvg);
-	v[6] = atomic_load(&uclampOk);
-	v[7] = 0;
-	jintArray arr = (*env)->NewIntArray(env, 8);
-	if (arr) (*env)->SetIntArrayRegion(env, arr, 0, 8, v);
-	return arr;
 }
 
 /* Vulkan を使うか（画面を付け直すと切り替わる） */
@@ -6234,9 +6194,3 @@ JNIEXPORT jstring JNICALL JNI_FN(getAudioHeavyKeys)(JNIEnv* env, jclass clazz) {
 	return (*env)->NewStringUTF(env, buf);
 }
 
-/* 第27弾：今、音を多めにためている理由（ビット：1 バッテリーセーバー・2 録画・4 通信待ち・8 CPU・16 重い場面） */
-JNIEXPORT jint JNICALL JNI_FN(getAudioExtraReason)(JNIEnv* env, jclass clazz) {
-	(void) env;
-	(void) clazz;
-	return atomic_load(&audioExtraReason);
-}

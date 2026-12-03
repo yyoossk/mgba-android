@@ -84,7 +84,6 @@ object NativeLib {
 
     // チート
     @JvmStatic external fun loadCheats(path: String): Boolean
-    @JvmStatic external fun checkCheatCode(code: String): Boolean
 
     // センサー・周辺機器
     @JvmStatic external fun setTilt(x: Int, y: Int)
@@ -117,8 +116,6 @@ object NativeLib {
     @JvmStatic external fun soulDollFlush()
     /** 覚えた重い場面（ゲームごとに保存） */
     @JvmStatic external fun getAudioHeavyKeys(): String
-    /** 今、音を多めにためている理由（ビット） */
-    @JvmStatic external fun getAudioExtraReason(): Int
     @JvmStatic external fun getHardware(): Int
     @JvmStatic external fun scanEReaderCard(data: ByteArray): Boolean
     @JvmStatic external fun setBattlechip(chip: Int)
@@ -164,15 +161,11 @@ object NativeLib {
 
     // 通信ケーブル（2P）
     @JvmStatic external fun isLinked(): Boolean
-    @JvmStatic external fun setKeys2(keys: Int)
     /** 2P の画面の大きさ（幅 shl 16 or 高さ） */
     @JvmStatic external fun getVideoSize2(): Int
-    @JvmStatic external fun setSurface2(surface: Surface?)
 
     // 統計・ログ・その他
-    /** [fps×10, 1 フレームの計算時間(µs), 音の遅延(ms), フレームスキップ, 音の途切れ回数, ランアヘッド] */
-    @JvmStatic external fun getStats(): IntArray
-    /** 統計を arr に書く（毎回配列を作らない） */
+    /** 統計を arr に書く：[fps×10, 1 フレームの計算時間(µs), 音の遅延(ms), フレームスキップ, 音の途切れ回数, ランアヘッド]（毎回配列を作らない） */
     @JvmStatic external fun getStatsInto(arr: IntArray)
     /** 覚えておく音の設定：{ 音のたまりの下限, 出力側のバッファ（バースト数）, 途切れを埋めた回数, ゆっくり鳴らした回数 } */
     @JvmStatic external fun getAudioLearned(): IntArray
@@ -234,7 +227,6 @@ object NativeLib {
     // 周辺機器
     /** ポケットプリンターで印刷された絵（幅 160、ARGB）。なければ null */
     @JvmStatic external fun takePrintedImage(): IntArray?
-    @JvmStatic external fun isDolphinConnected(): Boolean
     /** e-カードの写真（ARGB）を読み取る */
     @JvmStatic external fun scanEReaderImage(argb: IntArray, w: Int, h: Int, tmpPath: String): Boolean
     /** フレームペーシング（Swappy）用 */
@@ -298,8 +290,6 @@ object NativeLib {
     /** 第28弾：モバイル回線の Network の番号（0 = なし）。通信プレイで両方の回線から送る */
     @JvmStatic external fun setCellNetwork(handle: Long)
 
-    /** 第28弾：[モバイル回線から送った数, 受け取った数, GPU の余裕 %, 高画質の拡大の GPU 時間 µs, 先に軽くした回数, 知らせた行の数, uclamp が効いた] */
-    @JvmStatic external fun getLatency28Stats(): IntArray?
     /** ロールバック通信の観戦中：空いた席に入りたいと頼む */
     @JvmStatic external fun rbRequestJoin()
     /** GameShark・アクションリプレイのセーブ（.sps・.xps・.gsv）を、ゲームの ROM と合わせて mGBA の電池セーブにする */

@@ -10,18 +10,12 @@
     <string name="patch_label">补丁：%1$s</string>
 
     <string name="rom_play">开始游戏</string>
-    <string name="rom_set_patch">设置补丁（ips / ups / bps）</string>
-    <string name="rom_remove_patch">移除补丁</string>
     <string name="rom_delete">删除</string>
     <string name="rom_delete_confirm">要从列表中删除“%1$s”吗？（电池存档和即时存档会保留）</string>
     <string name="patch_set">已设置补丁，启动时会自动应用</string>
     <string name="patch_failed">无法设置补丁（请选择 .ips / .ups / .bps）</string>
 
-    <string name="menu_bios">GBA BIOS</string>
     <string name="menu_about">关于本应用</string>
-    <string name="bios_title">GBA BIOS（没有也能运行）</string>
-    <string name="bios_none">未设置 BIOS，将使用内置的替代实现运行。\n如果有从自己的 GBA 提取的 gba_bios.bin（16KB），可以在此设置。</string>
-    <string name="bios_installed">已设置 BIOS。</string>
     <string name="bios_pick">选择 BIOS</string>
     <string name="bios_remove">移除 BIOS</string>
     <string name="bios_set">已设置 BIOS</string>
@@ -41,17 +35,7 @@
     <string name="state_saved">已保存到存档位 %1$d</string>
     <string name="state_loaded">已读取存档位 %1$d</string>
     <string name="state_failed">失败</string>
-    <string name="ff_on">快进（%1$d 倍）</string>
-    <string name="ff_off">已停止快进</string>
 
-    <string name="set_audio">播放声音</string>
-    <string name="set_show_pad">显示触屏按键</string>
-    <string name="set_integer_scale">整数倍缩放（像素更清晰）</string>
-    <string name="set_more">其他</string>
-    <string name="set_ff_speed">快进速度：%1$d 倍（点击切换）</string>
-    <string name="set_pad_opacity">触屏按键不透明度：%1$d%%（点击切换）</string>
-    <string name="set_power_save">省电模式（画面刷新减半以节省电量）</string>
-    <string name="set_filter">画质：%1$s（点击切换）</string>
     <string-array name="filter_names">
         <item>像素（直接放大）</item>
         <item>清晰（推荐）</item>
@@ -174,9 +158,7 @@
     <string name="net_help_rollback">将不使用通信线的游戏，由身处各地的 2～4 人作为同一个游戏来游玩。创建房间的人作为中心，凑齐设定人数后开始。开始后才加入的人或选择了“仅观战”的人只能观看（不会让正在游玩的人等待）。所有人运行同一个游戏，只互相发送按键。在对方按键到达前先预测并继续运行，预测错误时瞬间重新计算（回滚）。请所有人使用相同的 ROM。中途离开的人的按键会视为“什么都没按”并继续。使用创建房间一方的存档开始，不会改写加入方的存档文件。无法使用快进、倒带和读取即时存档。</string>
     <string name="net_short_auto">自动</string>
     <string name="net_short_punch">打洞</string>
-    <string name="net_short_rollback">回滚</string>
     <string name="net_ping">　往返 %1$.1fms</string>
-    <string name="rb_waiting_host">回滚：正在等待 2P（本机 IP：%1$s　端口 %2$d）</string>
     <string name="rb_waiting_host_n">回滚：正在等待加入者（%3$d／%4$d 人。本机 IP：%1$s　端口 %2$d）</string>
     <string name="rb_playing_n">回滚：%1$d 人游戏中（你是 %2$dP，往返 %3$.1fms，延迟 %4$d，回滚 %5$d 次／最多 %6$d 帧）</string>
     <string name="rb_watching">回滚：观战中</string>
@@ -449,7 +431,6 @@
     <string name="save_size_keep">保持不变</string>
     <string name="state_other_game">这似乎是其他游戏的即时存档。读取后可能会卡死或画面错乱</string>
     <string name="state_older">这是旧版 mGBA 创建的即时存档，通常可以读取</string>
-    <string name="state_newer">这是新版 mGBA（开发版应用等）创建的即时存档，无法读取</string>
     <string name="state_other_platform">GB 与 GBA 不同，无法读取</string>
     <string name="state_not_state">不是即时存档文件</string>
     <string name="state_load_anyway">仍然读取</string>
@@ -883,7 +864,6 @@
     <string name="patch_item_remove">%1$d. %2$s（点击移除）</string>
     <string name="bytes_n">%1$d 字节</string>
     <string name="mem_frozen">（已锁定）</string>
-    <string name="cheat_n">金手指 %1$d</string>
     <string name="pad_turbo_a">连A</string>
     <string name="pad_turbo_b">连B</string>
     <string name="pref_language">语言（Language）</string>
@@ -1201,4 +1181,6 @@
     <string name="pg_rbResimSkipDraw_summary">回滚重算时只绘制最后一帧，回滚更轻，卡顿更少。</string>
     <string name="pg_rbStallSmooth_title">回滚：等待时不插入静音</string>
     <string name="pg_rbStallSmooth_summary">等待对方时不插入静音；声音不足时延长并淡出之前的声音，不会噗的一声。</string>
+    <string name="pg_exclusiveRetry_title">重试独占（低延迟）输出</string>
+    <string name="pg_exclusiveRetry_summary">若声音输出只能以共享模式打开（其他应用占用时），每 30 秒尝试独占模式，可用时重新打开。</string>
 </resources>

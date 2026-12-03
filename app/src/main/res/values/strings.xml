@@ -10,18 +10,12 @@
     <string name="patch_label">Patch: %1$s</string>
 
     <string name="rom_play">Play</string>
-    <string name="rom_set_patch">Set patch (ips / ups / bps)</string>
-    <string name="rom_remove_patch">Remove patch</string>
     <string name="rom_delete">Delete</string>
     <string name="rom_delete_confirm">Remove \"%1$s\" from the list? (Battery saves and save states are kept)</string>
     <string name="patch_set">Patch set. It will be applied automatically at launch</string>
     <string name="patch_failed">Could not set the patch (choose an .ips / .ups / .bps file)</string>
 
-    <string name="menu_bios">GBA BIOS</string>
     <string name="menu_about">About</string>
-    <string name="bios_title">GBA BIOS (optional)</string>
-    <string name="bios_none">No BIOS set. The built-in replacement (HLE BIOS) is used.\nIf you have gba_bios.bin (16KB) dumped from your own GBA, you can set it here.</string>
-    <string name="bios_installed">BIOS is set.</string>
     <string name="bios_pick">Choose BIOS</string>
     <string name="bios_remove">Remove BIOS</string>
     <string name="bios_set">BIOS set</string>
@@ -41,17 +35,7 @@
     <string name="state_saved">Saved to slot %1$d</string>
     <string name="state_loaded">Loaded slot %1$d</string>
     <string name="state_failed">Failed</string>
-    <string name="ff_on">Fast-forward (%1$dx)</string>
-    <string name="ff_off">Fast-forward stopped</string>
 
-    <string name="set_audio">Enable sound</string>
-    <string name="set_show_pad">Show touch controls</string>
-    <string name="set_integer_scale">Integer scaling (sharp pixels)</string>
-    <string name="set_more">More</string>
-    <string name="set_ff_speed">Fast-forward speed: %1$dx (tap to change)</string>
-    <string name="set_pad_opacity">Touch controls opacity: %1$d%% (tap to change)</string>
-    <string name="set_power_save">Power saving mode (halves screen updates to save battery)</string>
-    <string name="set_filter">Image quality: %1$s (tap to change)</string>
     <string-array name="filter_names">
         <item>Pixel (nearest neighbor)</item>
         <item>Sharp (recommended)</item>
@@ -174,9 +158,7 @@
     <string name="net_help_rollback">Lets 2–4 players far apart play a game that doesn\'t use the link cable as one shared game. The host is the hub, and the game starts once the chosen number of players has joined. Anyone who joins after the start, or who chose \"Spectate only\", can only watch (players are never kept waiting). Everyone runs the same game and only button inputs are exchanged. Before the other players\' inputs arrive, the game predicts them and instantly recalculates if the prediction was wrong (rollback). Everyone must use the same ROM. If someone leaves, their input continues as \"no buttons pressed\". The game starts from the host\'s save data; joiners\' save files are not modified. Fast-forward, rewind and loading states are unavailable.</string>
     <string name="net_short_auto">Auto</string>
     <string name="net_short_punch">Hole punching</string>
-    <string name="net_short_rollback">Rollback</string>
     <string name="net_ping">　Ping %1$.1fms</string>
-    <string name="rb_waiting_host">Rollback: waiting for 2P (this phone\'s IP: %1$s　port %2$d)</string>
     <string name="rb_waiting_host_n">Rollback: waiting for players (%3$d/%4$d. This phone\'s IP: %1$s　port %2$d)</string>
     <string name="rb_playing_n">Rollback: playing with %1$d players (you are %2$dP, ping %3$.1fms, delay %4$d, rollbacks %5$d / max %6$d frames)</string>
     <string name="rb_watching">Rollback: spectating</string>
@@ -449,7 +431,6 @@
     <string name="save_size_keep">Keep as is</string>
     <string name="state_other_game">This state seems to be from a different game. Loading it may freeze or glitch the screen</string>
     <string name="state_older">This state was made by an older version of mGBA. It can usually be loaded</string>
-    <string name="state_newer">This state was made by a newer version of mGBA (e.g. a development build) and can\'t be loaded</string>
     <string name="state_other_platform">Can\'t be loaded because the system differs (GB vs. GBA)</string>
     <string name="state_not_state">This is not a save state file</string>
     <string name="state_load_anyway">Load anyway</string>
@@ -883,7 +864,6 @@
     <string name="patch_item_remove">%1$d. %2$s (tap to remove)</string>
     <string name="bytes_n">%1$d bytes</string>
     <string name="mem_frozen">(Frozen)</string>
-    <string name="cheat_n">Cheat %1$d</string>
     <string name="pad_turbo_a">T-A</string>
     <string name="pad_turbo_b">T-B</string>
     <string name="pref_language">Language</string>
@@ -1201,4 +1181,6 @@
     <string name="pg_rbResimSkipDraw_summary">When rolling back, only the last re-simulated frame is drawn, so rollbacks are lighter and cause fewer hitches.</string>
     <string name="pg_rbStallSmooth_title">Rollback: no silence while waiting</string>
     <string name="pg_rbStallSmooth_summary">When waiting for the other player, no silence is inserted; if sound runs short, the last sound is stretched and faded so there\'s no click.</string>
+    <string name="pg_exclusiveRetry_title">Retry exclusive (low-latency) output</string>
+    <string name="pg_exclusiveRetry_summary">If the sound output could only open in shared mode (another app was using it), exclusive mode is tried again every 30 seconds and the output is reopened when it becomes available.</string>
 </resources>
