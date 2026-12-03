@@ -465,8 +465,10 @@ static void mobDebugLog(void* user, const char* line) {
 	(void) user;
 	LOGI("モバイルアダプタ: %s", line);
 }
-static void mobSerialDisable(void* user) { (void) user; }
-static void mobSerialEnable(void* user, bool mode32) { (void) user; (void) mode32; }
+static atomic_bool mobileSerialOn = false; /* アダプタが通信を受けてよい状態（これより前に mobile_transfer を呼ばない） */
+static atomic_bool mobileMode32 = false;   /* 第29弾：GBA の 32bit モード */
+static void mobSerialDisable(void* user) { (void) user; atomic_store(&mobileSerialOn, false); }
+static void mobSerialEnable(void* user, bool mode32) { (void) user; atomic_store(&mobileMode32, mode32); atomic_store(&mobileSerialOn, true); }
 
 static bool mobConfigRead(void* user, void* dest, uintptr_t offset, size_t size) {
 	(void) user;
@@ -703,10 +705,73 @@ static uint8_t mobGbWriteSC(struct GBSIODriver* d, uint8_t sc) {
 	struct GB* gb = d->p->p;
 	if (GBRegisterSCIsEnable(sc) && GBRegisterSCIsShiftClock(sc)) {
 		d->p->pendingSB = mobileNextByte;
-		mobileNextByte = mobile_transfer(mobileAdapter, gb->memory.io[GB_REG_SB]);
+		mobileNextByte = atomic_load(&mobileSerialOn) ? mobile_transfer(mobileAdapter, gb->memory.io[GB_REG_SB]) : MOBILE_SERIAL_IDLE_BYTE;
 	}
 	return sc;
 }
+
+/* 第29弾：GBA の通信対応ソフト用（ノーマルモード 8bit・32bit。GBA が親で送るたびにアダプタと交換する） */
+static struct GBASIODriver mobileGbaDriver;
+static uint32_t mobileNextWord = MOBILE_SERIAL_IDLE_WORD;
+/* 送った値を渡すと、アダプタから受け取る値を返す（1 回ぶん遅れ） */
+static uint32_t mobGbaExchange(bool is32, uint32_t mine) {
+	if (is32) {
+		uint32_t theirs = mobileNextWord;
+		if (!atomic_load(&mobileSerialOn)) mobileNextWord = MOBILE_SERIAL_IDLE_WORD;
+		else if (atomic_load(&mobileMode32)) mobileNextWord = mobile_transfer_32bit(mobileAdapter, mine);
+		else mobileNextWord = 0xFFFFFF00u | mobile_transfer(mobileAdapter, (uint8_t) mine);
+		return theirs;
+	}
+	uint8_t theirs = mobileNextByte;
+	mobileNextByte = atomic_load(&mobileSerialOn) ? mobile_transfer(mobileAdapter, (uint8_t) mine) : MOBILE_SERIAL_IDLE_BYTE;
+	return theirs;
+}
+#ifdef MGBA_DEV
+/* 開発版の SIO：開始で交換して、終わりで値を渡す */
+static uint32_t mobGbaRecv = 0;
+static bool mobGbaHandles(struct GBASIODriver* d, enum GBASIOMode mode) {
+	(void) d;
+	return mode == GBA_SIO_NORMAL_8 || mode == GBA_SIO_NORMAL_32;
+}
+static int mobGbaConnected(struct GBASIODriver* d) { (void) d; return 1; }
+static bool mobGbaStart(struct GBASIODriver* d) {
+	struct GBASIO* sio = d->p;
+	struct GBA* gba = sio->p;
+	if (!GBASIONormalGetSc(sio->siocnt)) return false; /* 親のときだけ */
+	bool is32 = sio->mode == GBA_SIO_NORMAL_32;
+	uint32_t mine = is32 ? ((uint32_t) gba->memory.io[GBA_REG(SIODATA32_LO)] | ((uint32_t) gba->memory.io[GBA_REG(SIODATA32_HI)] << 16))
+	                     : gba->memory.io[GBA_REG(SIODATA8)] & 0xFF;
+	mobGbaRecv = mobGbaExchange(is32, mine);
+	return true;
+}
+static uint8_t mobGbaFinish8(struct GBASIODriver* d) { (void) d; return (uint8_t) mobGbaRecv; }
+static uint32_t mobGbaFinish32(struct GBASIODriver* d) { (void) d; return mobGbaRecv; }
+#else
+static bool mobGbaInit(struct GBASIODriver* d) { (void) d; return true; }
+static void mobGbaDeinit(struct GBASIODriver* d) { (void) d; }
+static bool mobGbaLoad(struct GBASIODriver* d) { (void) d; return true; }
+static bool mobGbaUnload(struct GBASIODriver* d) { (void) d; return true; }
+static uint16_t mobGbaWriteRegister(struct GBASIODriver* d, uint32_t address, uint16_t value) {
+	struct GBASIO* sio = d->p;
+	struct GBA* gba = sio->p;
+	if (address != REG_SIOCNT || (sio->mode != SIO_NORMAL_8 && sio->mode != SIO_NORMAL_32)) return value;
+	value |= 0x0004; /* SI：アダプタがつながっている */
+	if ((value & 0x0081) != 0x0081) return value; /* 親（内部クロック）で開始したときだけ */
+	bool is32 = sio->mode == SIO_NORMAL_32;
+	if (is32) {
+		uint32_t mine = (uint32_t) gba->memory.io[REG_SIODATA32_LO >> 1] | ((uint32_t) gba->memory.io[REG_SIODATA32_HI >> 1] << 16);
+		uint32_t theirs = mobGbaExchange(true, mine);
+		gba->memory.io[REG_SIODATA32_LO >> 1] = (uint16_t) theirs;
+		gba->memory.io[REG_SIODATA32_HI >> 1] = (uint16_t) (theirs >> 16);
+	} else {
+		uint8_t theirs = (uint8_t) mobGbaExchange(false, gba->memory.io[REG_SIODATA8 >> 1] & 0xFF);
+		gba->memory.io[REG_SIODATA8 >> 1] = (uint16_t) ((gba->memory.io[REG_SIODATA8 >> 1] & 0xFF00) | theirs);
+	}
+	value &= ~0x0080; /* すぐ終わる */
+	if (value & 0x4000) GBARaiseIRQ(gba, GBA_IRQ_SIO, 0);
+	return value;
+}
+#endif
 
 /* 文字列の IP アドレス（IPv4 / IPv6）を libmobile の形にする */
 static bool mobParseAddr(const char* text, unsigned defPort, struct mobile_addr* out) {
@@ -767,7 +832,7 @@ struct MobileSettings {
 static struct MobileSettings mobileSettings;
 
 static void mobileStart(void) {
-	if (!mobileSettings.enabled || core->platform(core) != mPLATFORM_GB || linkActive || netActive) {
+	if (!mobileSettings.enabled || (core->platform(core) != mPLATFORM_GB && core->platform(core) != mPLATFORM_GBA) || linkActive || netActive) {
 		return;
 	}
 	snprintf(mobileConfigPath, sizeof(mobileConfigPath), "%s", mobileSettings.configPath);
@@ -806,17 +871,39 @@ static void mobileStart(void) {
 	if (mobParseAddr(mobileSettings.relay, MOBILE_DEFAULT_RELAY_PORT, &a)) mobile_config_set_relay(mobileAdapter, &a);
 	mobile_start(mobileAdapter);
 
-	struct GB* gb = core->board;
 	mobileNextByte = MOBILE_SERIAL_IDLE_BYTE;
-	memset(&mobileGbDriver, 0, sizeof(mobileGbDriver));
-	mobileGbDriver.init = mobGbInit;
-	mobileGbDriver.deinit = mobGbDeinit;
-	mobileGbDriver.writeSB = mobGbWriteSB;
-	mobileGbDriver.writeSC = mobGbWriteSC;
-	GBSIOSetDriver(&gb->sio, &mobileGbDriver);
+	mobileNextWord = MOBILE_SERIAL_IDLE_WORD;
+	if (core->platform(core) == mPLATFORM_GBA) {
+		struct GBA* gba = core->board;
+		memset(&mobileGbaDriver, 0, sizeof(mobileGbaDriver));
+#ifdef MGBA_DEV
+		mobileGbaDriver.handlesMode = mobGbaHandles;
+		mobileGbaDriver.connectedDevices = mobGbaConnected;
+		mobileGbaDriver.start = mobGbaStart;
+		mobileGbaDriver.finishNormal8 = mobGbaFinish8;
+		mobileGbaDriver.finishNormal32 = mobGbaFinish32;
+		GBASIOSetDriver(&gba->sio, &mobileGbaDriver);
+#else
+		mobileGbaDriver.init = mobGbaInit;
+		mobileGbaDriver.deinit = mobGbaDeinit;
+		mobileGbaDriver.load = mobGbaLoad;
+		mobileGbaDriver.unload = mobGbaUnload;
+		mobileGbaDriver.writeRegister = mobGbaWriteRegister;
+		GBASIOSetDriver(&gba->sio, &mobileGbaDriver, SIO_NORMAL_8);
+		GBASIOSetDriver(&gba->sio, &mobileGbaDriver, SIO_NORMAL_32);
+#endif
+	} else {
+		struct GB* gb = core->board;
+		memset(&mobileGbDriver, 0, sizeof(mobileGbDriver));
+		mobileGbDriver.init = mobGbInit;
+		mobileGbDriver.deinit = mobGbDeinit;
+		mobileGbDriver.writeSB = mobGbWriteSB;
+		mobileGbDriver.writeSC = mobGbWriteSC;
+		GBSIOSetDriver(&gb->sio, &mobileGbDriver);
+	}
 	mobileActive = true;
 	runAhead = 0; /* 先読みで同じバイトを 2 回送らないようにする */
-	LOGI("モバイルアダプタ GB をつなぎました");
+	LOGI("モバイルアダプタ GB をつなぎました（%s）", core->platform(core) == mPLATFORM_GBA ? "GBA" : "GB");
 }
 
 static void mobileFrame(void) {
@@ -835,7 +922,16 @@ static void mobileStop(void) {
 	if (core && core->platform(core) == mPLATFORM_GB) {
 		struct GB* gb = core->board;
 		GBSIOSetDriver(&gb->sio, NULL);
+	} else if (core && core->platform(core) == mPLATFORM_GBA) {
+		struct GBA* gba = core->board;
+#ifdef MGBA_DEV
+		GBASIOSetDriver(&gba->sio, NULL);
+#else
+		GBASIOSetDriver(&gba->sio, NULL, SIO_NORMAL_8);
+		GBASIOSetDriver(&gba->sio, NULL, SIO_NORMAL_32);
+#endif
 	}
+	atomic_store(&mobileSerialOn, false);
 	mobile_stop(mobileAdapter);
 	mobileConfigSave();
 	for (int i = 0; i < MOBILE_MAX_CONNECTIONS; ++i) {

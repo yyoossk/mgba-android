@@ -8,12 +8,12 @@ import java.io.File
  *   読み込むときに今のゲームと比べ、違っていたら知らせる（パッチの版が変わると、ステートがおかしくなることがある）。
  */
 object StateVersion {
-    data class Info(val crc: Int, val patches: List<String>)
+    data class Info(val crc: Int, val patches: List<String>, val core: String? = null)
 
     fun file(state: File) = File(state.path + ".ver")
 
-    fun write(state: File, crc: Int, patches: List<String>) {
-        runCatching { file(state).writeText("crc=%08x\npatches=%s\n".format(crc, patches.joinToString("|"))) }
+    fun write(state: File, crc: Int, patches: List<String>, core: String? = null) {
+        runCatching { file(state).writeText("crc=%08x\npatches=%s\n".format(crc, patches.joinToString("|")) + (core?.let { "core=$it\n" } ?: "")) }
     }
 
     fun read(state: File): Info? = runCatching {
@@ -21,13 +21,15 @@ object StateVersion {
         if (!f.exists()) return null
         var crc: Int? = null
         var patches = emptyList<String>()
+        var core: String? = null
         f.readLines().forEach { line ->
             when {
+                line.startsWith("core=") -> core = line.substring(5).trim()
                 line.startsWith("crc=") -> crc = line.substring(4).trim().toLong(16).toInt()
                 line.startsWith("patches=") -> patches = line.substring(8).split('|').map { it.trim() }.filter { it.isNotEmpty() }
             }
         }
-        crc?.let { Info(it, patches) }
+        crc?.let { Info(it, patches, core) }
     }.getOrNull()
 
     /** 今のゲームと違う版か（書き添えがなければ分からないので false） */

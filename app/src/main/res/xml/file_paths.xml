@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- 第29弾：カメラで e-カードを写すときの一時ファイル -->
+    <cache-path name="camera" path="camera/" />
+</paths>

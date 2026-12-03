@@ -272,6 +272,11 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.audioShrink", if (bool("audioShrink", true)) "1" else "0")
         put("android.interpAutoLight", if (bool("interpAutoLight", true)) "1" else "0")
         put("android.underrunDump", if (bool("underrunDump", false)) "1" else "0")
+        // 第29弾
+        for ((key29, def29) in listOf("romPrefault" to true, "hintSpike" to true, "audioEarly" to true, "gfxWarm" to true, "audioSameCluster" to true,
+                "drcOutput" to true, "softLimit" to true, "reopenFade" to true, "rbTimeSync" to true)) {
+            put("android.$key29", if (bool(key29, def29)) "1" else "0")
+        }
         put("android.reportDir", java.io.File(context.getExternalFilesDir(null) ?: context.filesDir, "reports").absolutePath)
         // 第27弾：遅延
         put("android.vsyncTimeline", if (bool("vsyncTimeline", true)) "1" else "0")

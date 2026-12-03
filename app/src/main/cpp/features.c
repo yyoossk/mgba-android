@@ -150,8 +150,8 @@ static void audioPostProcessFx(int16_t* s, unsigned frames) {
 		float r = s[i * 2 + 1] * g;
 		lpL += a * (l - lpL);
 		lpR += a * (r - lpR);
-		l = lpL;
-		r = lpR;
+		l = afxSoft(lpL); /* 第29弾：大きすぎる音はなめらかに抑える */
+		r = afxSoft(lpR);
 		if (l > 32767.f) l = 32767.f;
 		if (l < -32768.f) l = -32768.f;
 		if (r > 32767.f) r = 32767.f;
@@ -238,6 +238,24 @@ static void drcUpdate(void) {
 	}
 	drcClockUpdate();
 	double fill = (double) ringAvail();
+#if defined(__ANDROID__)
+	/* 第29弾：出力側にまだ残っている音（書いた量 − 読まれた量）が、いつもより多い・少ない分も足して見る */
+	if (atomic_load(&drcOutputWanted)) {
+		pthread_mutex_lock(&audioLock);
+		if (audioStream && !oboeNow) {
+			int64_t backlog = AAudioStream_getFramesWritten(audioStream) - AAudioStream_getFramesRead(audioStream);
+			int32_t bufSize = AAudioStream_getBufferSizeInFrames(audioStream);
+			if (backlog >= 0 && backlog < 48000 && bufSize > 0) {
+				static double avgDev = 0;
+				double dev = (double) (backlog - bufSize);
+				avgDev = avgDev * 0.8 + dev * 0.2;
+				fill += avgDev;
+				atomic_store(&drcOutputDev, (int) avgDev);
+			}
+		}
+		pthread_mutex_unlock(&audioLock);
+	}
+#endif
 	double target = (double) audioSyncFrames;
 	double err = (target - fill) / target; /* たまりが少ない → 正（多めに作る） */
 	if (err > 1) err = 1;

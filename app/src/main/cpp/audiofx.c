@@ -104,7 +104,21 @@ static inline float afxSample(const float* in, int i, float f, int ch) {
 	}
 }
 
+/* 第29弾：音が大きすぎるとき、いきなり切らず（バリバリ鳴る）なめらかに抑える（ソフトクリップ）。
+ *   27000 までは何もしない。そこから上は tanh で 32767 に近づける */
+static atomic_bool afxSoftLimit = true; /* 設定 */
+static atomic_uint afxLimitHits = 0;
+static inline float afxSoft(float v) {
+	const float t = 27000.f, room = 32767.f - 27000.f;
+	float a = fabsf(v);
+	if (a <= t || !atomic_load_explicit(&afxSoftLimit, memory_order_relaxed)) return v;
+	atomic_fetch_add_explicit(&afxLimitHits, 1, memory_order_relaxed);
+	float y = t + room * tanhf((a - t) / room);
+	return v < 0 ? -y : y;
+}
+
 static inline int16_t afxClip(float v) {
+	v = afxSoft(v);
 	if (v > 32767.f) return 32767;
 	if (v < -32768.f) return -32768;
 	return (int16_t) lrintf(v);

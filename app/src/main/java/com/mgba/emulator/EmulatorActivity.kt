@@ -127,15 +127,41 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var rumbleAmp = 255
 
     private val pickEReaderImage = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            val bmp = runCatching { contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } }.getOrNull()
-            val ok = bmp != null && run {
-                val px = IntArray(bmp.width * bmp.height)
-                bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
-                NativeLib.scanEReaderImage(px, bmp.width, bmp.height, File(cacheDir, "ereader.raw").absolutePath)
-            }
-            Toast.makeText(this, if (ok) R.string.ereader_ok else R.string.ereader_failed, Toast.LENGTH_SHORT).show()
+        if (uri != null) scanEReaderUri(uri)
+    }
+
+    /** e-カードの写真（画像）からドットコードを読む */
+    private fun scanEReaderUri(uri: android.net.Uri) {
+        // 大きすぎる写真は、長い辺が 4000 くらいまで縮めて読む（メモリーが足りなくならないように）
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        runCatching { contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } }
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 4000) sample *= 2
+        val bmp = runCatching { contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) } }.getOrNull()
+        val ok = bmp != null && run {
+            val px = IntArray(bmp.width * bmp.height)
+            bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+            NativeLib.scanEReaderImage(px, bmp.width, bmp.height, File(cacheDir, "ereader.raw").absolutePath)
         }
+        Toast.makeText(this, if (ok) R.string.ereader_ok else R.string.ereader_failed, Toast.LENGTH_SHORT).show()
+    }
+
+    /** 第29弾：カメラで e-カードを写して読む（端末のカメラのアプリで撮る） */
+    private var eReaderPhotoUri: android.net.Uri? = null
+    private val takeEReaderPhoto = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val uri = eReaderPhotoUri
+        if (ok && uri != null) scanEReaderUri(uri)
+        else Toast.makeText(this, R.string.ereader_photo_cancel, Toast.LENGTH_SHORT).show()
+    }
+    private fun shootEReader() {
+        runCatching {
+            val dir = File(cacheDir, "camera").apply { mkdirs() }
+            val f = File(dir, "ereader.jpg")
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", f)
+            eReaderPhotoUri = uri
+            Toast.makeText(this, R.string.ereader_photo_hint, Toast.LENGTH_LONG).show()
+            takeEReaderPhoto.launch(uri)
+        }.onFailure { Toast.makeText(this, R.string.ereader_failed, Toast.LENGTH_SHORT).show() }
     }
     private val pickCameraImage = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -282,7 +308,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         // 第28弾：通信プレイで Wi-Fi とモバイル回線の両方から送る（設定が入っているとき）
         if (config.bool("netDualPath", false)) CellNet.start(applicationContext) else CellNet.stop(applicationContext)
         // ゲームごとに選んだ mGBA の版（安定版・開発版）で動かす画面に切り替える
-        val wantDev = CoreSwitch.devCoreAvailable(this) && config.str("core", "") == "dev"
+        val forced = intent.getStringExtra(EXTRA_FORCE_CORE) // 第29弾：別の版で作ったステートを読むために、その版で起動し直したとき
+        val wantDev = CoreSwitch.devCoreAvailable(this) && (forced ?: config.str("core", "")) == "dev"
         if (wantDev != runsDevCore && CoreSwitch.devCoreAvailable(this)) {
             startActivity(Intent(intent).setClass(this, if (wantDev) EmulatorDevActivity::class.java else EmulatorActivity::class.java))
             finish()
@@ -418,7 +445,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         patchNames = patchFiles.ifEmpty { if (romToLoad != rom) store.patchesFor(romName) else emptyList() }.map { it.name }
         // 第28弾：パソコンの mGBA・RetroArch と共有するフォルダのセーブのほうが新しければ使う
         if (SaveSync.syncIn(this, romName, store.saveFile(romName))) Toast.makeText(this, R.string.save_sync_in, Toast.LENGTH_SHORT).show()
+        setGameState(loading = true, playing = false)
         loaded = NativeLib.loadGame(romToLoad.absolutePath, store.saveFile(romName).absolutePath, patches, keys, vals)
+        setGameState(loading = false, playing = loaded)
         if (!loaded) {
             Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
             finish()
@@ -460,6 +489,12 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (retryStep >= 0) {
             // 設定を変えて起動し直したとき：最初から動かす（続きのステートが止まる原因のこともあるため）
             Toast.makeText(this, getString(R.string.hang_retrying, retryLabel(retryStep)), Toast.LENGTH_LONG).show()
+        } else if (intent.getStringExtra(EXTRA_LOAD_STATE) != null) {
+            // 第29弾：別の版（安定版・開発版）で作ったステートを読むために起動し直した
+            val path = intent.getStringExtra(EXTRA_LOAD_STATE)!!
+            intent.removeExtra(EXTRA_LOAD_STATE)
+            val ok = NativeLib.loadState(path)
+            Toast.makeText(this, if (ok) R.string.state_core_switched else R.string.state_failed, Toast.LENGTH_LONG).show()
         } else if (!linked && config.bool("autoState", true) && auto.exists()) {
             if (StateVersion.differs(auto, NativeLib.getRomCrc()) != null) {
                 // パッチの版が変わった：続きからのステートは読み込まない（おかしくなることがあるため）
@@ -586,7 +621,17 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             config = GameConfig(this, store, romName).also { it.overrides = retryOverrides; it.known = knownCompat }
             applySettings()
             NativeLib.loadCheats(store.cheatFile(romName).let { if (it.exists()) it.absolutePath else "" })
+            if (bgPlaying) { BgPlayService.stop(applicationContext); bgPlaying = false }
             if (!menuOpen) NativeLib.setPaused(false)
+            setGameState(loading = false, playing = true)
+            // 第29弾：画面を消しても動かし続ける設定なら、通知を出してよいか聞く（Android 13 以上・1 回だけ）
+            if (Build.VERSION.SDK_INT >= 33 && config.bool("bgPlay", false) && !notifAsked &&
+                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                notifAsked = true
+                runCatching { requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 2901) }
+            }
+            applyMinimalPostProcessing()
+            checkLeAudio()
             startSensors()
             requestAudioFocus()
             setupBitPerfect()
@@ -605,6 +650,14 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         super.onPause()
         // 小さい画面（ピクチャー・イン・ピクチャー）では止めずに動かし続ける
         if (isInPictureInPictureMode) return
+        // 第29弾：画面を消しても・ほかのアプリに移っても動かし続ける（設定）
+        if (bgPlayWanted()) {
+            pad.releaseAll()
+            BgPlayService.start(applicationContext, romName)
+            bgPlaying = true
+            setGameState(loading = false, playing = false)
+            return
+        }
         handler.removeCallbacks(ticker)
         pad.releaseAll()
         stopSensors()
@@ -634,7 +687,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     override fun onStop() {
         super.onStop()
         // 小さい画面を閉じたとき（onPause を飛ばしているので、ここで止める）
-        if (loaded && !isChangingConfigurations) NativeLib.setPaused(true)
+        if (loaded && !isChangingConfigurations && !bgPlaying) NativeLib.setPaused(true)
     }
 
     /** 第28弾：メモリーが足りないとき、作り直せるもの（先読み・巻き戻しの一部）を捨てる（設定） */
@@ -646,6 +699,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     override fun onDestroy() {
         CellNet.stop(applicationContext)
+        if (bgPlaying) { BgPlayService.stop(applicationContext); bgPlaying = false }
+        setGameState(loading = false, playing = false)
         if (isFinishing) WifiAwareLink.close()
         stopScreenRecordingWatch()
         powerSaveReceiver?.let { runCatching { unregisterReceiver(it) } }
@@ -1321,6 +1376,49 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     /** Bluetooth の音と 2.4GHz の Wi-Fi で通信プレイ：電波がぶつかって音も通信も途切れやすいので知らせる（1 回） */
     private var btWifiWarned = false
+    // ---------- 第29弾 ----------
+    private var bgPlaying = false
+    private var notifAsked = false
+
+    /** 画面を消しても動かし続けるか（設定。通信プレイ・終わるときは使わない） */
+    private fun bgPlayWanted(): Boolean = loaded && !isFinishing && !isChangingConfigurations && config.bool("bgPlay", false)
+
+    /** Android 13：遊んでいる最中・読み込み中を端末に知らせる（ゲームとして性能を出してもらう） */
+    private fun setGameState(loading: Boolean, playing: Boolean) {
+        if (Build.VERSION.SDK_INT < 33 || !::config.isInitialized || !config.bool("gameState", true)) return
+        runCatching {
+            val gm = getSystemService(android.app.GameManager::class.java) ?: return
+            val mode = if (playing) android.app.GameState.MODE_GAMEPLAY_UNINTERRUPTIBLE else android.app.GameState.MODE_CONTENT
+            gm.setGameState(android.app.GameState(loading, mode))
+        }
+    }
+
+    /** テレビ・外部ディスプレイ：画質の処理を減らす「ゲームモード（ALLM）」を頼む */
+    private fun applyMinimalPostProcessing() {
+        if (Build.VERSION.SDK_INT < 30) return
+        runCatching { window.setPreferMinimalPostProcessing(config.bool("minimalPostProcessing", true)) }
+    }
+
+    /** Bluetooth LE Audio（LC3）・従来の Bluetooth の、どちらで鳴っているかを知らせる（出力先が変わったときだけ） */
+    private var lastRouteKind = -1
+    private fun checkLeAudio() {
+        if (!config.bool("leAudioInfo", true)) return
+        val am = getSystemService(android.media.AudioManager::class.java) ?: return
+        val outs = runCatching { am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).map { it.type } }.getOrDefault(emptyList())
+        // 26 = BLE ヘッドセット、27 = BLE スピーカー、30 = BLE ブロードキャスト（Android 12 以上の値）
+        val kind = when {
+            outs.any { it == 26 || it == 27 || it == 30 } -> 2
+            outs.any { it == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP } -> 1
+            else -> 0
+        }
+        if (kind == lastRouteKind) return
+        lastRouteKind = kind
+        when (kind) {
+            2 -> Toast.makeText(this, R.string.le_audio_on, Toast.LENGTH_LONG).show()
+            1 -> Toast.makeText(this, R.string.le_audio_classic, Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun checkBtWifiInterference() {
         if (btWifiWarned || netMode < 0 || !config.bool("btWifiWarn", true) || !AudioRoute.isBluetooth(this)) return
         val freq = runCatching {
@@ -1867,10 +1965,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             if (ok) { saveThumb(1); markStateVersion(file) }
             Toast.makeText(this, if (ok) getString(R.string.state_saved, 1) else getString(R.string.state_failed), Toast.LENGTH_SHORT).show()
         } else if (file.exists()) {
-            confirmStateVersion(file) {
-                val ok = NativeLib.loadState(file.absolutePath)
-                Toast.makeText(this, if (ok) getString(R.string.state_loaded, 1) else getString(R.string.state_failed), Toast.LENGTH_SHORT).show()
-            }
+            confirmStateVersion(file) { loadStateOrSwitch(file, getString(R.string.state_loaded, 1)) }
         }
     }
 
@@ -1894,7 +1989,31 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     /** ステートに、今のゲームの版（CRC とパッチ）を書き添える */
     private fun markStateVersion(file: File) {
-        StateVersion.write(file, NativeLib.getRomCrc(), patchNames)
+        StateVersion.write(file, NativeLib.getRomCrc(), patchNames, if (runsDevCore) "dev" else "stable")
+    }
+
+    /** 第29弾：ステートを読む。読めず、別の版（安定版・開発版）で作られたものなら、その版で起動し直して読むか聞く */
+    private fun loadStateOrSwitch(file: File, slotLabel: String) {
+        val ok = NativeLib.loadState(file.absolutePath)
+        if (ok) {
+            Toast.makeText(this, slotLabel, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val made = StateVersion.read(file)?.core
+        val mine = if (runsDevCore) "dev" else "stable"
+        if (made == null || made == mine || !CoreSwitch.devCoreAvailable(this) || netMode >= 0) {
+            Toast.makeText(this, R.string.state_failed, Toast.LENGTH_SHORT).show()
+            return
+        }
+        showDialog(PadDialog(this)
+            .setTitle(R.string.state_core_title)
+            .setMessage(getString(R.string.state_core_message, getString(if (made == "dev") R.string.core_dev_name else R.string.core_stable_name)))
+            .setPositiveButton(R.string.state_core_restart) { _, _ ->
+                startActivity(Intent(intent).setClass(this, if (made == "dev") EmulatorDevActivity::class.java else EmulatorActivity::class.java)
+                    .putExtra(EXTRA_FORCE_CORE, made).putExtra(EXTRA_LOAD_STATE, file.absolutePath))
+                finish()
+            }
+            .setNegativeButton(android.R.string.cancel, null))
     }
 
     /** 別の版（パッチ）で作られたステートなら、読み込む前に確かめる */
@@ -2799,6 +2918,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         items += getString(R.string.menu_diagnose) to { showDiagnosis() }
         items += getString(if (config.game.getString("compatMode", "") == "1") R.string.menu_compat_off else R.string.menu_compat_on) to { toggleCompatMode() }
         if (hardware and NativeLib.HW_EREADER != 0) items += getString(R.string.menu_ereader_image) to { pickEReaderImage.launch(arrayOf("image/*")) }
+        if (hardware and NativeLib.HW_EREADER != 0) items += getString(R.string.menu_ereader_camera) to { shootEReader() }
         if (hardware and NativeLib.HW_POCKETCAM != 0) items += getString(if (cameraPicture == null) R.string.menu_camera_picture else R.string.menu_camera_live) to {
             if (cameraPicture == null) pickCameraImage.launch(arrayOf("image/*")) else { cameraPicture = null; checkCamera() }
         }
@@ -2899,10 +3019,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                         Toast.makeText(this, R.string.slot_empty, Toast.LENGTH_SHORT).show()
                         return@setOnClickListener
                     }
-                    confirmStateVersion(file) {
-                        val ok = NativeLib.loadState(file.absolutePath)
-                        Toast.makeText(this, if (ok) getString(R.string.state_loaded, slot) else getString(R.string.state_failed), Toast.LENGTH_SHORT).show()
-                    }
+                    confirmStateVersion(file) { loadStateOrSwitch(file, getString(R.string.state_loaded, slot)) }
                 }
                 dialog.dismiss()
             }
@@ -2926,6 +3043,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         const val SLOTS = 6
 
         const val EXTRA_BOOT_BIOS = "bootBios"
+        const val EXTRA_FORCE_CORE = "forceCore"   // 第29弾：この版（dev・stable）で起動する
+        const val EXTRA_LOAD_STATE = "loadState"   // 第29弾：起動したらこのステートを読む
         const val EXTRA_RETRY_STEP = "retryStep"
         const val EXTRA_RETRY_KEYS = "retryKeys"
         const val EXTRA_RETRY_VALS = "retryVals"

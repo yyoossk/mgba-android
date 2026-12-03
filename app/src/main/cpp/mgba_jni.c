@@ -134,6 +134,15 @@ static int audioCbFrames = 0;      /* 実際に頼んだ量（フレーム） */
 static bool audioSplitCore = true; /* 音の出力のスレッドを、エミュレーションと別の CPU に（第27弾） */
 static atomic_int emuCpuNow = -1;
 static atomic_int audioCoreMoves = 0;
+static atomic_bool drcOutputWanted = true;   /* 設定：出力側に残っている音も見て速さを合わせる（第29弾） */
+static atomic_int drcOutputDev = 0;
+static atomic_bool audioReopenFadeWanted = true; /* 設定：出力を開き直したら、なめらかにつなぐ（第29弾） */
+static atomic_bool audioReopenFade = false;
+static atomic_bool gfxWarmWanted = true;     /* 設定：ROM を読むあいだに GPU のドライバーを読み込む（第29弾） */
+static atomic_bool romPrefaultWanted = true; /* 設定：ROM を先にメモリーへ読む（第29弾） */
+static atomic_bool hintSpikeWanted = true;   /* 設定：急に重くなる前に CPU を上げてもらう（第29弾） */
+static atomic_bool audioEarlyWanted = true;  /* 設定：音の出力を先に開く（第29弾） */
+static bool audioSameCluster = true; /* 設定：音のスレッドはエミュと同じクラスターの別のコアへ（第29弾） */
 static bool audioExtrasOn = true;    /* 設定：途切れやすいときだけ音を多めにためる（第27弾） */
 static bool audioHeavyLearn = true;  /* 設定：重い場面を覚える（第27弾） */
 #define MAX_W 256
@@ -258,6 +267,15 @@ static bool frameInterp = false;  /* 120Hz の画面で、前の絵と今の絵�
 static bool vividWanted = false;  /* HDR・広い色の画面で色鮮やかに */
 static bool vividP3 = false;      /* 画面を Display P3 の色で出せた（色が自然に鮮やかになる） */
 static void audioPostProcess(int16_t* s, unsigned frames);
+/* lat29.c（第29弾） */
+static void romPrefaultStart(void);
+static void romPrefaultStop(void);
+static void hintSpike(const char* why);
+static void audioEarlyStart(void);
+static void audioEarlyFinish(void);
+static void audioEarlyAbort(void);
+static void gfxWarmStart(void);
+static void gfxWarmJoin(void);
 static void audioSink(int16_t* s, unsigned frames, bool keep);
 static void audioReportMmap(void* s);
 static const color_t* avDelay(const color_t* src);
@@ -538,6 +556,11 @@ static void udCapture(const int16_t* out, unsigned n);
 static void udFrame(int64_t workNs);
 static void audioFill(int16_t* out, unsigned numFrames) {
 	unsigned got = 0;
+	if (atomic_exchange(&audioReopenFade, false)) {
+		/* 第29弾：出力を開き直した直後：前の出力の最後の波をくり返しながら、新しい音へ短く入れ替える */
+		plcStart();
+		fadeInLeft = AUDIO_FADE;
+	}
 	if (atomic_load(&audioOn) && !atomic_load(&paused) && (!atomic_load(&fastForward) || atomic_load(&ffSoundOn)) && (!atomic_load(&rewinding) || atomic_load(&rewindSound))) {
 		if (atomic_load(&audioBuffering)) {
 			/* 途切れた直後は少したまるまで待つ（ブツ切れの連続を防ぐ） */
@@ -698,9 +721,37 @@ static void audioCbAffinity(void) {
 	if (ec < 0 || sched_getcpu() != ec) return;
 	long n = sysconf(_SC_NPROCESSORS_CONF);
 	if (n < 2) return;
+	/* 第29弾：同じ集まり（クラスター：最大周波数が同じコア）の別のコアを選ぶ（キャッシュを共有して速い。小さいコアに落ちない） */
+	static long freq[64];
+	static bool freqRead = false;
+	if (!freqRead) {
+		freqRead = true;
+		for (int i = 0; i < 64 && i < n; ++i) {
+			char path[96];
+			snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", i);
+			FILE* f = fopen(path, "r");
+			freq[i] = 0;
+			if (f) {
+				if (fscanf(f, "%ld", &freq[i]) != 1) freq[i] = 0;
+				fclose(f);
+			}
+		}
+	}
 	cpu_set_t set;
 	CPU_ZERO(&set);
-	for (long i = 0; i < n && i < CPU_SETSIZE; ++i) if (i != ec) CPU_SET((int) i, &set);
+	int same = 0;
+	if (audioSameCluster && ec < 64 && freq[ec] > 0) {
+		for (long i = 0; i < n && i < 64; ++i) {
+			if (i != ec && freq[i] == freq[ec]) {
+				CPU_SET((int) i, &set);
+				++same;
+			}
+		}
+	}
+	if (!same) {
+		CPU_ZERO(&set);
+		for (long i = 0; i < n && i < CPU_SETSIZE; ++i) if (i != ec) CPU_SET((int) i, &set);
+	}
 	if (sched_setaffinity(0, sizeof(set), &set) == 0) atomic_fetch_add(&audioCoreMoves, 1);
 #endif
 }
@@ -911,6 +962,7 @@ static void audioUpdateRunning(void) {
 static void* audioRestart(void* arg) {
 	(void) arg;
 	audioClose();
+	if (atomic_load(&audioReopenFadeWanted)) atomic_store(&audioReopenFade, true); /* 第29弾：前の出力の最後の音からなめらかにつなぐ */
 	audioOpen();
 	return NULL;
 }
@@ -3645,6 +3697,7 @@ static void unloadCore(void) {
 		undoForget();
 		extraUnload();
 	}
+	romPrefaultStop();
 	audioClose();
 	if (core) {
 		if (rewindInited) {
@@ -3922,6 +3975,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	atomic_store(&audioShrinkWanted, true);
 	atomic_store(&afxAutoLight, true);
 	atomic_store(&udWanted, false);
+	audioSameCluster = true;
 	rewindCapacity = 900; /* メモリー不足で短くしていたら戻す */
 	atomic_store(&audioWatchdog, true);
 	atomic_store(&audioWorkerWanted, false);
@@ -4131,6 +4185,24 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 		} else if (!strcmp(k, "saveAsync")) {
 			atomic_store(&safeSaveAsync, atoi(v) != 0);
 			atomic_store(&stateAsync, atoi(v) != 0);
+		} else if (!strcmp(k, "audioSameCluster")) {
+			audioSameCluster = atoi(v) != 0;
+		} else if (!strcmp(k, "gfxWarm")) {
+			atomic_store(&gfxWarmWanted, atoi(v) != 0);
+		} else if (!strcmp(k, "rbTimeSync")) {
+			atomic_store(&rbTimeSync, atoi(v) != 0);
+		} else if (!strcmp(k, "reopenFade")) {
+			atomic_store(&audioReopenFadeWanted, atoi(v) != 0);
+		} else if (!strcmp(k, "softLimit")) {
+			atomic_store(&afxSoftLimit, atoi(v) != 0);
+		} else if (!strcmp(k, "drcOutput")) {
+			atomic_store(&drcOutputWanted, atoi(v) != 0);
+		} else if (!strcmp(k, "romPrefault")) {
+			atomic_store(&romPrefaultWanted, atoi(v) != 0);
+		} else if (!strcmp(k, "hintSpike")) {
+			atomic_store(&hintSpikeWanted, atoi(v) != 0);
+		} else if (!strcmp(k, "audioEarly")) {
+			atomic_store(&audioEarlyWanted, atoi(v) != 0);
 		} else if (!strcmp(k, "underrunDump")) {
 			atomic_store(&udWanted, atoi(v) != 0);
 		} else if (!strcmp(k, "reportDir")) {
@@ -4198,6 +4270,8 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 		}
 	}
 
+	audioEarlyStart(); /* 第29弾：ROM を読み込むあいだに音の出力を開いておく */
+	gfxWarmStart();   /* 第29弾：画面（GPU のドライバー）の準備も先に始める */
 	struct VFile* rom = NULL;
 	if (patchCount > 0) {
 		rom = buildPatchedRom(romPath, patches, patchCount);
@@ -4343,7 +4417,8 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	raStart(); /* RetroAchievements：ログインして、このゲームの実績を読み込む（通信はアプリが行う） */
 
 	ringClear();
-	audioOpen();
+	audioEarlyFinish(); /* 第29弾：先に開いていれば待つだけ */
+	romPrefaultStart(); /* 第29弾：ROM を先にメモリーへ */
 	atomic_store(&paused, true);
 	atomic_store(&running, true);
 	if (pthread_create(&emuThread, NULL, emuMain, NULL) == 0) {
@@ -4354,6 +4429,8 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	}
 
 done:
+	if (!ok) audioEarlyAbort(); /* 読み込めなかった：先に開いた音を閉じる */
+	gfxWarmJoin();
 	free(romPath);
 	free(savePath);
 	freeStringArray(patches, patchCount);
@@ -4377,9 +4454,10 @@ JNIEXPORT void JNICALL JNI_FN(setPaused)(JNIEnv* env, jclass clazz, jboolean p) 
 	(void) env;
 	(void) clazz;
 	pthread_mutex_lock(&stateLock);
-	atomic_store(&paused, p ? true : false);
+	bool wasPaused = atomic_exchange(&paused, p ? true : false);
 	if (!p) {
 		ringClear();
+		if (wasPaused) hintSpike("mgba-resume"); /* 第29弾：再開の直後に CPU を上げてもらう */
 	}
 	pthread_cond_broadcast(&stateCond);
 	pthread_mutex_unlock(&stateLock);
@@ -4513,7 +4591,7 @@ JNIEXPORT void JNICALL JNI_FN(setFastForward)(JNIEnv* env, jclass clazz, jint sp
 	if (rbActive) {
 		speed = 0; /* ロールバック通信中は早送りしない（相手とずれるため） */
 	}
-	atomic_store(&fastForward, speed);
+	if (atomic_exchange(&fastForward, speed) != speed) hintSpike("mgba-fastforward"); /* 第29弾 */
 	if (!speed) {
 		ringClear();
 	}
@@ -4534,6 +4612,7 @@ JNIEXPORT void JNICALL JNI_FN(setRewinding)(JNIEnv* env, jclass clazz, jboolean 
 	(void) env;
 	(void) clazz;
 	bool was = atomic_exchange(&rewinding, on && !rbActive && !raHardcoreBlocks() ? true : false);
+	if (on && !was) hintSpike("mgba-rewind"); /* 第29弾：巻き戻しは重いので、先に CPU を上げてもらう */
 	if (!on || (!was && atomic_load(&rewindSound))) {
 		ringClear(); /* 逆再生の音に切り替える・戻すときは、なめらかに入れ替える */
 	}
@@ -4681,6 +4760,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadState)(JNIEnv* env, jclass clazz, jstring 
 	char* path = dupString(env, jPath);
 	bool ok = false;
 	safeSaveFlush(); /* 書きかけのステートを読まないように */
+	hintSpike("mgba-loadstate"); /* 第29弾：読み込んだ直後は重いので、先に CPU を上げてもらう */
 	pthread_mutex_lock(&coreLock);
 	if (core && path && !(rbActive && rbSynced) && !raHardcoreBlocks()) { /* ロールバック通信中・実績のハードコアでは読み込まない */
 		struct VFile* vf = VFileOpen(path, O_RDONLY);
@@ -5837,6 +5917,7 @@ JNIEXPORT jobjectArray JNICALL JNI_FN(getGbPaletteNames)(JNIEnv* env, jclass cla
 #include "compat.c"
 #include "guard.c" /* 止まったことを見つける */
 #include "uddump.c" /* 音が途切れたときの前後を記録する */
+#include "lat29.c"  /* 第29弾：ROM を先に読む・CPU を先に上げる・音を先に開く */
 #if defined(__ANDROID__) && defined(BUILD_GLES3)
 /* 録画中は GPU の絵を毎フレーム CPU 側に写す */
 JNIEXPORT void JNICALL JNI_FN(setFrameReadback)(JNIEnv* env, jclass clazz, jboolean on) {
