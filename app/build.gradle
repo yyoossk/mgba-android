@@ -3,6 +3,9 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+// GitHub Actions の実行番号（= リリースの apk-番号）。手元のビルドは 0（自動更新しない）
+def buildNumber = (System.getenv('GITHUB_RUN_NUMBER') ?: '0').toInteger()
+
 android {
     namespace 'com.mgba.emulator'
     compileSdk 35
@@ -12,7 +15,8 @@ android {
         applicationId 'com.mgba.emulator'
         minSdk 26
         targetSdk 35
-        versionCode 3
+        versionCode buildNumber > 0 ? 100 + buildNumber : 3 // 新しい版ほど大きく（上書きで更新できるように）
+        buildConfigField 'int', 'BUILD_NUMBER', "${buildNumber}"
         versionName '2.1.0'
 
         ndk {
@@ -43,6 +47,13 @@ android {
 
     // GitHub Actions で署名鍵が渡されたときだけリリース署名する
     signingConfigs {
+        // いつも同じ鍵で署名する（ビルドごとに鍵が変わると、上書きで更新できない）
+        debug {
+            storeFile file('update-signing.keystore')
+            storePassword 'android'
+            keyAlias 'mgba'
+            keyPassword 'android'
+        }
         release {
             def storePath = System.getenv('SIGNING_STORE_FILE')
             if (storePath) {
@@ -56,6 +67,7 @@ android {
 
     buildTypes {
         debug {
+            signingConfig signingConfigs.debug
             // ネイティブ部はデバッグ版でも最適化して速度を出す
             externalNativeBuild { cmake { arguments '-DCMAKE_BUILD_TYPE=Release' } }
         }
@@ -83,6 +95,7 @@ android {
     }
     buildFeatures {
         prefab true // Android Frame Pacing（Swappy）のため
+        buildConfig true // 自動更新：BuildConfig.BUILD_NUMBER
     }
     lint {
         abortOnError false

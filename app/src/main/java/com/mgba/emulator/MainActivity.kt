@@ -77,6 +77,7 @@ class MainActivity : AppCompatActivity() {
         setSupportActionBar(findViewById(R.id.toolbar))
         store = RomStore(this)
         runCatching { CompatTable.updateIfOld(this, GameConfig.globalPrefs(this)) } // 互換性の表を週に 1 回新しくする
+        runCatching { Updater.checkIfDue(this) } // アプリの新しい版（6 時間に 1 回まで）
 
         empty = findViewById(R.id.empty)
         val list = findViewById<RecyclerView>(R.id.list)

@@ -427,8 +427,8 @@ object NetDialog {
         methodGroup.check(1000 + prefs.getInt("method", NetMethod.AUTO))
 
         val roleGroup = RadioGroup(activity).apply { orientation = RadioGroup.HORIZONTAL }
-        roleGroup.addView(RadioButton(activity).apply { id = 2000; setText(R.string.net_role_host) })
-        roleGroup.addView(RadioButton(activity).apply { id = 2001; setText(R.string.net_role_join) })
+        roleGroup.addView(RadioButton(activity).apply { id = 2000; setText(R.string.net_role_host) }, RadioGroup.LayoutParams(0, RadioGroup.LayoutParams.WRAP_CONTENT, 1f)) // 幅を等分（長い言語は折り返す）
+        roleGroup.addView(RadioButton(activity).apply { id = 2001; setText(R.string.net_role_join) }, RadioGroup.LayoutParams(0, RadioGroup.LayoutParams.WRAP_CONTENT, 1f))
         roleGroup.check(2000 + prefs.getInt("role", 0))
 
         val hostLabel = label(R.string.net_host_label)
@@ -472,7 +472,7 @@ object NetDialog {
         shareGroup.check(3000 + prefs.getInt("rbShare", 0))
         val playersLabel = label(R.string.rb_players_label)
         val playersGroup = RadioGroup(activity).apply { orientation = RadioGroup.HORIZONTAL }
-        (2..4).forEach { n -> playersGroup.addView(RadioButton(activity).apply { id = 4000 + n; text = activity.getString(R.string.rb_players_n, n) }) }
+        (2..4).forEach { n -> playersGroup.addView(RadioButton(activity).apply { id = 4000 + n; text = activity.getString(R.string.rb_players_n, n) }, RadioGroup.LayoutParams(0, RadioGroup.LayoutParams.WRAP_CONTENT, 1f)) }
         playersGroup.check(4000 + prefs.getInt("rbPlayers", 2).coerceIn(2, 4))
         val spectate = CheckBox(activity).apply {
             setText(R.string.rb_spectate)

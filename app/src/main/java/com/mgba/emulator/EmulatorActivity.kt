@@ -1910,15 +1910,19 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         pad.editMode = true
         handler.post { NativeLib.setPaused(true) } // 配置を変えている間は止めておく
         val d = resources.displayMetrics.density
+        // 縦向きは 2 段（大きさの段・ボタンの段）。長い言語でもボタンが切れないように
+        val portrait = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
         val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = if (portrait) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             setBackgroundColor(0xCC202020.toInt())
             val p = (8 * d).toInt()
             setPadding(p, p / 2, p, p / 2)
             gravity = Gravity.CENTER_VERTICAL
         }
-        bar.addView(TextView(this).apply { setText(R.string.pad_edit_size); setTextColor(Color.WHITE) })
-        bar.addView(android.widget.SeekBar(this).apply {
+        val sizeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val buttonRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END or Gravity.CENTER_VERTICAL }
+        sizeRow.addView(TextView(this).apply { setText(R.string.pad_edit_size); setTextColor(Color.WHITE) })
+        sizeRow.addView(android.widget.SeekBar(this).apply {
             max = 100 // 50%〜150%
             progress = (config.int("padSize", 100) - 50).coerceIn(0, 100)
             setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
@@ -1929,10 +1933,12 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 override fun onStartTrackingTouch(sb: android.widget.SeekBar) {}
                 override fun onStopTrackingTouch(sb: android.widget.SeekBar) {}
             })
-        }, LinearLayout.LayoutParams((160 * d).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT))
-        bar.addView(android.widget.Button(this).apply { setText(R.string.pad_edit_reset); setOnClickListener { pad.resetLayout() } })
-        bar.addView(android.widget.Button(this).apply { setText(R.string.pad_edit_done); setOnClickListener { finishPadEdit() } })
-        (pad.parent as ViewGroup).addView(bar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        }, if (portrait) LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) else LinearLayout.LayoutParams((160 * d).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT))
+        buttonRow.addView(android.widget.Button(this).apply { setText(R.string.pad_edit_reset); setOnClickListener { pad.resetLayout() } })
+        buttonRow.addView(android.widget.Button(this).apply { setText(R.string.pad_edit_done); setOnClickListener { finishPadEdit() } })
+        bar.addView(sizeRow, LinearLayout.LayoutParams(if (portrait) LinearLayout.LayoutParams.MATCH_PARENT else LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        bar.addView(buttonRow, LinearLayout.LayoutParams(if (portrait) LinearLayout.LayoutParams.MATCH_PARENT else LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        (pad.parent as ViewGroup).addView(bar, FrameLayout.LayoutParams(if (portrait) FrameLayout.LayoutParams.MATCH_PARENT else FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
         padEditBar = bar
     }
 
@@ -3299,7 +3305,7 @@ class MemorySearchDialog(private val activity: AppCompatActivity, private val ch
                 text = label
                 id = s
                 isChecked = s == size
-            })
+            }, android.widget.RadioGroup.LayoutParams(0, android.widget.RadioGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
         sizeGroup.setOnCheckedChangeListener { _, id -> size = id }
         val status = TextView(ctx).apply { setText(R.string.mem_help) }
@@ -3338,12 +3344,19 @@ class MemorySearchDialog(private val activity: AppCompatActivity, private val ch
             R.string.mem_new to 0, R.string.mem_equal to 1, R.string.mem_increased to 2,
             R.string.mem_decreased to 3, R.string.mem_changed to 4, R.string.mem_unchanged to 5,
         )
-        val grid = android.widget.GridLayout(ctx).apply { columnCount = 3 }
+        // 2 列で幅を等分（長い言語でも右の列が切れないように。文字は 2 行まで）
+        val grid = android.widget.GridLayout(ctx).apply { columnCount = 2 }
         for ((label, mode) in buttons) {
             grid.addView(com.google.android.material.button.MaterialButton(ctx).apply {
                 setText(label)
                 textSize = 12f
+                maxLines = 2
                 setOnClickListener { search(mode) }
+            }, android.widget.GridLayout.LayoutParams(
+                android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED),
+                android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)).apply {
+                width = 0
+                setMargins((2 * d).toInt(), 0, (2 * d).toInt(), 0)
             })
         }
         root.addView(value)

@@ -43,7 +43,6 @@
     </string-array>
 
     <string name="settings_title">Settings</string>
-    <string name="game_settings_title">Settings for %1$s</string>
     <string name="rom_settings">Game settings (save type, patches, system, etc.)</string>
     <string name="rom_hide_confirm">Remove \"%1$s\" from the list? (The original file in the folder is not deleted)</string>
     <string name="from_folder">Folder</string>
@@ -228,8 +227,6 @@
     <string name="menu_boxart_all">Download all box art</string>
     <string name="boxart_fetching">Searching for box art (from the libretro thumbnails; runs in the background)</string>
     <string name="boxart_done">Box art: found %1$d / %2$d (easier to find if file names follow No-Intro naming. If you imported a DAT for \"Check ROM\", those names are searched too)</string>
-    <string name="menu_backup_export">Export all saves (backup)</string>
-    <string name="menu_backup_import">Restore from backup</string>
     <string name="backup_export_help">Battery saves, cheats, patches and scripts (and save states) are packed into one zip. Choose Google Drive as the destination to store it in the cloud directly.\n\nBattery saves, cheats and settings are also included in Android\'s automatic backup (Google Drive) at all times.</string>
     <string name="backup_with_states">Include save states</string>
     <string name="backup_saves_only">Saves only</string>
@@ -257,7 +254,6 @@
     <string name="dolphin_found">Found Dolphin (%1$s)</string>
     <string name="dolphin_not_found">Not found. In Dolphin, set a controller to GBA (TCP), start the game, then search again</string>
     <string name="printer_share">Share</string>
-    <string name="menu_multiboot">Receive via Multiboot (GBA, no cartridge)</string>
     <string name="multiboot_need_bios">Multiboot requires a GBA BIOS (Settings → BIOS)</string>
     <string name="multiboot_name">Multiboot</string>
     <string name="pad_auto_hidden">Controller connected, so on-screen buttons were hidden (tap the eye icon to show them again)</string>
@@ -629,7 +625,6 @@
     <string name="pg_hapticPrimitive_title">Crisp vibration</string>
     <string name="pg_hapticPrimitive_summary">Uses a crisp, click-like vibration on supported devices (Android 11+)</string>
     <string name="pg_rumbleStrength_title">Rumble cartridge strength</string>
-    <string name="pg_scr_overlay_title">On-screen buttons (overlay)</string>
     <string name="pg_scr_overlay_summary">Style, size, opacity, hiding</string>
     <string name="pg_cat_29958">On-screen buttons</string>
     <string name="pg_showPad_title">Show touch controls</string>
@@ -665,14 +660,12 @@
     <string name="pg_vsyncTimed_summary">When \"Advance frames in sync with screen refresh\" is on. Measures the refresh timing and waits as long as possible before reading buttons (instead of frame delay). Measures when frames actually appear and gradually delays as much as possible while still making it (automatic)</string>
     <string name="pg_vsyncPacing_title">Even out frame pacing on 120Hz/144Hz displays</string>
     <string name="pg_vsyncPacing_summary">Displays every game frame for the same duration to reduce stutter</string>
-    <string name="pg_scr_throttle_title">Speed (frame throttle)</string>
     <string name="pg_scr_throttle_summary">Turbo, rewind</string>
     <string name="pg_cat_25467">Speed</string>
     <string name="pg_turboSpeed_title">Fast-forward speed</string>
     <string name="pg_rewind_title">Rewind</string>
     <string name="pg_rewind_summary">Slightly heavier. A rewind button appears on the touch controls</string>
     <string name="pg_rewindSeconds_title">Rewind length</string>
-    <string name="pg_scr_power_title">Power / performance</string>
     <string name="pg_scr_power_summary">Power saving, heat, CPU</string>
     <string name="pg_cat_35708">Power / performance</string>
     <string name="pg_powerSave_title">Power saving mode</string>
@@ -1045,7 +1038,6 @@
     <string name="zoid_action">Zoid (ID%1$d): %2$s</string>
     <string name="vba_state_imported">VBA-M state imported (timers and sound continue from about the same point)</string>
     <string name="menu_state_export_ra">Export state for RetroArch (mGBA core)</string>
-    <string name="menu_boot_test">Test-boot all games</string>
     <string name="boot_test_progress">Checking %1$d / %2$d\n%3$s\n(each game runs for 10 seconds out of sight)</string>
     <string name="boot_test_all_ok">All %1$d games started and drew pictures</string>
     <string name="menu_compat_share">Share working settings (compatibility table)</string>
@@ -1054,7 +1046,6 @@
     <string name="compat_share_body">Game: %1$s (%2$s)\nDevice: %3$s\nThe game works with these per-game settings:</string>
     <string name="compat_share_msg">The entry was copied. Open GitHub to send it as an issue (a GitHub account is needed).</string>
     <string name="compat_share_open">Open GitHub</string>
-    <string name="menu_save_sync">Share saves with a PC (folder)</string>
     <string name="save_sync_help">Choose a folder (e.g. one synced by Google Drive / Syncthing) that also holds the saves of mGBA or RetroArch on your PC. When a game starts, the newer save (ROM name .sav or .srm) is used; when you leave the game, the save is written back.</string>
     <string name="save_sync_choose">Choose folder</string>
     <string name="save_sync_off">Stop sharing</string>
@@ -1183,4 +1174,37 @@
     <string name="pg_rbStallSmooth_summary">When waiting for the other player, no silence is inserted; if sound runs short, the last sound is stretched and faded so there\'s no click.</string>
     <string name="pg_exclusiveRetry_title">Retry exclusive (low-latency) output</string>
     <string name="pg_exclusiveRetry_summary">If the sound output could only open in shared mode (another app was using it), exclusive mode is tried again every 30 seconds and the output is reopened when it becomes available.</string>
+    <string name="pg_scr_update_title">App updates</string>
+    <string name="pg_scr_update_summary">Check for and download new versions automatically</string>
+    <string name="pg_updateCheck_title">Check for updates now</string>
+    <string name="pg_updateAuto_title">Check for updates on startup</string>
+    <string name="pg_updateAuto_summary">Looks at GitHub at most once every 6 hours. A new version is downloaded in the background, then you\'re asked before it\'s installed</string>
+    <string name="pg_updateWifiOnly_title">Download automatically only on Wi-Fi</string>
+    <string name="pg_updateWifiOnly_summary">On mobile data, you\'re only told that a new version exists</string>
+    <string name="update_current">Current version: build %1$d</string>
+    <string name="update_local_build">This copy was built locally, so it can\'t update itself</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_latest">You have the latest version (build %1$d)</string>
+    <string name="update_failed">Couldn\'t check for updates: %1$s</string>
+    <string name="update_title">Update available</string>
+    <string name="update_ready_title">Update downloaded</string>
+    <string name="update_message">Build %1$d → build %2$d (%3$s MB)\n\n%4$s</string>
+    <string name="update_install">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_skip">Skip</string>
+    <string name="update_downloading">Downloading… %1$d%%</string>
+    <string name="update_download_failed">Download failed: %1$s</string>
+    <string name="update_allow_install">To update, allow “Install unknown apps” for this app, then tap Update again.</string>
+    <string name="update_open_settings">Open settings</string>
+    <string name="update_open_page">Open download page</string>
+    <string name="update_sign_mismatch">This version is signed with a different key, so it can\'t be installed over the current one (this happens once, for versions made before auto-update). Back up your saves first (game list ⋮ → %1$s), uninstall the app, install the new version, then restore the backup.</string>
+    <string name="update_install_failed">Update failed: %1$s</string>
+    <string name="menu_multiboot">Multiboot receive (GBA)</string>
+    <string name="menu_backup_export">Back up all saves</string>
+    <string name="menu_backup_import">Restore from backup</string>
+    <string name="menu_boot_test">Test-boot all games</string>
+    <string name="menu_save_sync">Share saves with PC</string>
+    <string name="pg_scr_throttle_title">Speed</string>
+    <string name="pg_scr_overlay_title">On-screen buttons</string>
+    <string name="pg_scr_power_title">Power / performance</string>
 </resources>

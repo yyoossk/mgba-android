@@ -39,7 +39,9 @@ class SettingsActivity : AppCompatActivity(), androidx.preference.PreferenceFrag
         }
 
         val rom = intent.getStringExtra(EXTRA_ROM)
-        title = if (rom == null) getString(R.string.settings_title) else getString(R.string.game_settings_title, rom.substringBeforeLast('.'))
+        // ゲームの設定は、ゲームの名前を副題に（長い名前・長い言語でも題名が切れないように）
+        title = getString(R.string.settings_title)
+        if (rom != null) supportActionBar?.subtitle = rom.substringBeforeLast('.')
         baseTitle = title
         if (savedInstanceState == null) {
             val f = if (rom == null) GlobalSettingsFragment() else GameSettingsFragment().apply {
@@ -136,6 +138,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         preferenceManager.sharedPreferencesName = "prefs_v2"
         preferenceManager.sharedPreferencesMode = CoreSwitch.prefsMode()
         setPreferencesFromResource(R.xml.prefs_global, rootKey)
+        preferenceScreen.allowMultiLineTitles()
         store = RomStore(requireContext())
         updateSummaries()
         // アプリの言語（端末の言語に合わせる・日本語・English・中文・한국어 ほか 14 言語）
@@ -163,6 +166,11 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         }
         findPreference<androidx.preference.EditTextPreference>("raUser")?.setOnPreferenceChangeListener { p, _ ->
             p.sharedPreferences?.edit()?.remove("raToken")?.apply(); true
+        }
+        // アプリの更新：いまの版を出し、押したらすぐ確かめる
+        findPreference<Preference>("updateCheck")?.apply {
+            summary = if (Updater.buildNumber > 0) getString(R.string.update_current, Updater.buildNumber) else getString(R.string.update_local_build)
+            setOnPreferenceClickListener { activity?.let { Updater.checkNow(it) }; true }
         }
         findPreference<Preference>("raLogout")?.setOnPreferenceClickListener { p ->
             p.sharedPreferences?.edit()?.remove("raToken")?.remove("raPassword")?.apply()
@@ -347,6 +355,7 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         preferenceManager.sharedPreferencesName = GameConfig.gamePrefsName(store, romName)
         preferenceManager.sharedPreferencesMode = CoreSwitch.prefsMode() // 開発版のコアは別のプロセスで動くので、毎回読み直す
         setPreferencesFromResource(R.xml.prefs_game, rootKey)
+        preferenceScreen.allowMultiLineTitles()
         // mGBA の版を選べるのは、安定版のアプリ（開発版のコアも入っている）だけ
         findPreference<ListPreference>("core")?.isVisible = CoreSwitch.devCoreAvailable(requireContext())
 
@@ -623,5 +632,15 @@ object DolphinFinder {
         pool.shutdown()
         pool.awaitTermination(15, java.util.concurrent.TimeUnit.SECONDS)
         return result.get()
+    }
+}
+
+/** 設定の項目名を 1 行に限らない（長い言語でも切れないように、折り返して全部出す） */
+fun androidx.preference.PreferenceGroup.allowMultiLineTitles() {
+    isSingleLineTitle = false
+    for (i in 0 until preferenceCount) {
+        val p = getPreference(i)
+        p.isSingleLineTitle = false
+        if (p is androidx.preference.PreferenceGroup) p.allowMultiLineTitles()
     }
 }

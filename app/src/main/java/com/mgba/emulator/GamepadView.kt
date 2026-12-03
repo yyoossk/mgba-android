@@ -478,7 +478,10 @@ class GamepadView @JvmOverloads constructor(
                 canvas.drawRect(r, hl)
             }
             text.textSize = resources.displayMetrics.density * 15f
-            canvas.drawText(context.getString(R.string.pad_edit_hint), width / 2f, height * 0.08f, text)
+            val hint = context.getString(R.string.pad_edit_hint)
+            val w = text.measureText(hint)
+            if (w > width * 0.94f) text.textSize *= width * 0.94f / w // 長い言語は画面の幅に収まるよう小さく
+            canvas.drawText(hint, width / 2f, height * 0.08f, text)
         }
     }
 

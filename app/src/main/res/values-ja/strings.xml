@@ -43,7 +43,6 @@
     </string-array>
 
     <string name="settings_title">設定</string>
-    <string name="game_settings_title">%1$s の設定</string>
     <string name="rom_settings">このゲームの設定（セーブの種類・パッチ・機種など）</string>
     <string name="rom_hide_confirm">「%1$s」を一覧から外しますか？（フォルダの元のファイルは消しません）</string>
     <string name="from_folder">フォルダ</string>
@@ -228,8 +227,6 @@
     <string name="menu_boxart_all">ボックスアートをまとめて取ってくる</string>
     <string name="boxart_fetching">ボックスアートを探しています（libretro の画像集から。裏で動きます）</string>
     <string name="boxart_done">ボックスアート：%1$d / %2$d 本見つかりました（ファイル名が No-Intro の名前だと見つかりやすい。「ROM を調べる」用の DAT を取り込んでいると、その名前でも探します）</string>
-    <string name="menu_backup_export">セーブをまとめて書き出す（バックアップ）</string>
-    <string name="menu_backup_import">バックアップから戻す</string>
     <string name="backup_export_help">電池セーブ・チート・パッチ・スクリプト（とステート）を 1 つの zip にします。保存先に Google ドライブを選べば、そのままクラウドに置けます。\n\nふだんから、電池セーブ・チート・設定は Android の自動バックアップ（Google ドライブ）にも入ります。</string>
     <string name="backup_with_states">ステートも入れる</string>
     <string name="backup_saves_only">セーブだけ</string>
@@ -257,7 +254,6 @@
     <string name="dolphin_found">Dolphin が見つかりました（%1$s）</string>
     <string name="dolphin_not_found">見つかりませんでした。Dolphin で GBA（TCP）をコントローラーに選んで、ゲームを始めてから探してください</string>
     <string name="printer_share">共有</string>
-    <string name="menu_multiboot">マルチブートで受け取る（GBA・ソフトなし）</string>
     <string name="multiboot_need_bios">マルチブートには GBA の BIOS が必要です（設定 → BIOS）</string>
     <string name="multiboot_name">マルチブート</string>
     <string name="pad_auto_hidden">コントローラーがつながったので、画面のボタンを隠しました（目のアイコンでまた出せます）</string>
@@ -629,7 +625,6 @@
     <string name="pg_hapticPrimitive_title">くっきりした振動にする</string>
     <string name="pg_hapticPrimitive_summary">対応端末（Android 11 以降）でカチッとした振動を使う</string>
     <string name="pg_rumbleStrength_title">振動カートリッジの強さ</string>
-    <string name="pg_scr_overlay_title">画面のボタン（オーバーレイ）</string>
     <string name="pg_scr_overlay_summary">見た目・大きさ・濃さ・隠し方</string>
     <string name="pg_cat_29958">画面のボタン</string>
     <string name="pg_showPad_title">タッチパッドを表示する</string>
@@ -665,14 +660,12 @@
     <string name="pg_vsyncTimed_summary">「画面の切り替わりに合わせてフレームを進める」のとき。切り替わりの時刻を測って、ぎりぎりまで待ってからボタンを読む（フレームディレイの代わり）。実際に画面に出た時刻を測って、間に合うかぎり少しずつ遅らせる（自動）</string>
     <string name="pg_vsyncPacing_title">120Hz・144Hz の画面で表示の間隔をそろえる</string>
     <string name="pg_vsyncPacing_summary">ゲームの 1 フレームが毎回同じ長さで表示されるようにして、カクつきを減らす</string>
-    <string name="pg_scr_throttle_title">速さ（フレームスロットル）</string>
     <string name="pg_scr_throttle_summary">ターボ・巻き戻し</string>
     <string name="pg_cat_25467">速さ</string>
     <string name="pg_turboSpeed_title">早送りの速さ</string>
     <string name="pg_rewind_title">巻き戻し</string>
     <string name="pg_rewind_summary">少し重くなる。タッチパッドに巻き戻しボタンが出る</string>
     <string name="pg_rewindSeconds_title">巻き戻せる長さ</string>
-    <string name="pg_scr_power_title">電源・性能</string>
     <string name="pg_scr_power_summary">省電力・発熱・CPU</string>
     <string name="pg_cat_35708">電源・性能</string>
     <string name="pg_powerSave_title">省電力モード</string>
@@ -1045,7 +1038,6 @@
     <string name="zoid_action">ゾイド（ID%1$d）：%2$s</string>
     <string name="vba_state_imported">VBA-M のステートを取り込みました（タイマー・音は、ほぼ同じところから続きます）</string>
     <string name="menu_state_export_ra">ステートを RetroArch 用に書き出す（mGBA コア）</string>
-    <string name="menu_boot_test">全部のゲームを起動して確かめる</string>
     <string name="boot_test_progress">確かめています %1$d / %2$d\n%3$s\n（見えないところで 1 本 10 秒ずつ動かします）</string>
     <string name="boot_test_all_ok">%1$d 本とも起動して絵が出ました</string>
     <string name="menu_compat_share">動いた設定を互換性の表に送る</string>
@@ -1054,7 +1046,6 @@
     <string name="compat_share_body">ゲーム：%1$s（%2$s）\n端末：%3$s\nこのゲームごとの設定で動きました：</string>
     <string name="compat_share_msg">互換性の表の形にしてコピーしました。GitHub を開いて Issue として送れます（GitHub のアカウントが要ります）。</string>
     <string name="compat_share_open">GitHub を開く</string>
-    <string name="menu_save_sync">セーブをパソコンと共有するフォルダ</string>
     <string name="save_sync_help">パソコンの mGBA・RetroArch のセーブが入っているフォルダ（Google ドライブ・Syncthing などで同期しているもの）を選びます。起動するときに新しいほう（ROM の名前.sav・.srm）を使い、ゲームを離れたときにセーブを書き戻します。</string>
     <string name="save_sync_choose">フォルダを選ぶ</string>
     <string name="save_sync_off">共有をやめる</string>
@@ -1183,4 +1174,37 @@
     <string name="pg_rbStallSmooth_summary">相手を待って止まるとき、無音を入れません。音が足りないときは直前の音をのばして小さくしていくので「ブツッ」と鳴りません。</string>
     <string name="pg_exclusiveRetry_title">独占（遅れの少ない出し方）を試し直す</string>
     <string name="pg_exclusiveRetry_summary">音の出力が共有でしか開けなかったとき（ほかのアプリが使っていたなど）、30 秒ごとに独占で開けるか試し、開けるようになったら開き直します。</string>
+    <string name="pg_scr_update_title">アプリの更新</string>
+    <string name="pg_scr_update_summary">新しい版を自動で確かめて、ダウンロードする</string>
+    <string name="pg_updateCheck_title">今すぐ新しい版を確かめる</string>
+    <string name="pg_updateAuto_title">起動したときに新しい版を確かめる</string>
+    <string name="pg_updateAuto_summary">GitHub を見に行く（6 時間に 1 回まで）。新しい版は裏でダウンロードし、入れる前に確認する</string>
+    <string name="pg_updateWifiOnly_title">自動のダウンロードは Wi-Fi のときだけ</string>
+    <string name="pg_updateWifiOnly_summary">モバイルデータのときは、新しい版があることを知らせるだけ</string>
+    <string name="update_current">いまの版：%1$d 番</string>
+    <string name="update_local_build">手元でビルドした版なので、自動更新はできません</string>
+    <string name="update_checking">新しい版を確かめています…</string>
+    <string name="update_latest">最新の版です（%1$d 番）</string>
+    <string name="update_failed">新しい版を確かめられませんでした：%1$s</string>
+    <string name="update_title">新しい版があります</string>
+    <string name="update_ready_title">新しい版をダウンロードしました</string>
+    <string name="update_message">%1$d 番 → %2$d 番（%3$s MB）\n\n%4$s</string>
+    <string name="update_install">更新する</string>
+    <string name="update_later">あとで</string>
+    <string name="update_skip">この版は飛ばす</string>
+    <string name="update_downloading">ダウンロードしています… %1$d%%</string>
+    <string name="update_download_failed">ダウンロードできませんでした：%1$s</string>
+    <string name="update_allow_install">更新するには、このアプリに「不明なアプリのインストール」を許可してから、もう一度「更新する」を押してください。</string>
+    <string name="update_open_settings">設定を開く</string>
+    <string name="update_open_page">ダウンロードのページを開く</string>
+    <string name="update_sign_mismatch">署名の鍵が違うため、上書きで更新できません（自動更新が入る前の版からの 1 回だけです）。先にセーブを書き出し（ゲーム一覧の ⋮ →「%1$s」）、アプリを一度消して新しい版を入れ、バックアップから戻してください。</string>
+    <string name="update_install_failed">更新できませんでした：%1$s</string>
+    <string name="menu_multiboot">マルチブート受信（GBA）</string>
+    <string name="menu_backup_export">セーブを一括で書き出す</string>
+    <string name="menu_backup_import">バックアップから戻す</string>
+    <string name="menu_boot_test">全部のゲームを起動して確かめる</string>
+    <string name="menu_save_sync">セーブをパソコンと共有</string>
+    <string name="pg_scr_throttle_title">速さ</string>
+    <string name="pg_scr_overlay_title">画面のボタン</string>
+    <string name="pg_scr_power_title">電源・性能</string>
 </resources>

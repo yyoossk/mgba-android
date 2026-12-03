@@ -43,7 +43,6 @@
     </string-array>
 
     <string name="settings_title">設定</string>
-    <string name="game_settings_title">%1$s 的設定</string>
     <string name="rom_settings">此遊戲的設定（存檔類型・修正檔・機種等）</string>
     <string name="rom_hide_confirm">要將「%1$s」從清單中移除嗎？（不會刪除資料夾中的原始檔案）</string>
     <string name="from_folder">資料夾</string>
@@ -228,8 +227,6 @@
     <string name="menu_boxart_all">一次取得所有封面圖</string>
     <string name="boxart_fetching">正在搜尋封面圖（從 libretro 圖庫。於背景執行）</string>
     <string name="boxart_done">封面圖：找到 %1$d / %2$d 款（檔名為 No-Intro 名稱時較容易找到。若已匯入「檢查 ROM」用的 DAT，也會以該名稱搜尋）</string>
-    <string name="menu_backup_export">一次匯出存檔（備份）</string>
-    <string name="menu_backup_import">從備份還原</string>
     <string name="backup_export_help">將電池存檔・金手指・修正檔・腳本（與即時存檔）打包成一個 zip。儲存位置選擇 Google 雲端硬碟，即可直接放到雲端。\n\n平時電池存檔・金手指・設定也會包含在 Android 的自動備份（Google 雲端硬碟）中。</string>
     <string name="backup_with_states">也包含即時存檔</string>
     <string name="backup_saves_only">只有存檔</string>
@@ -257,7 +254,6 @@
     <string name="dolphin_found">找到 Dolphin（%1$s）</string>
     <string name="dolphin_not_found">找不到。請在 Dolphin 中將 GBA（TCP）設為控制器，開始遊戲後再搜尋</string>
     <string name="printer_share">分享</string>
-    <string name="menu_multiboot">透過多重開機接收（GBA・無卡帶）</string>
     <string name="multiboot_need_bios">多重開機需要 GBA 的 BIOS（設定 → BIOS）</string>
     <string name="multiboot_name">多重開機</string>
     <string name="pad_auto_hidden">已連接控制器，因此隱藏畫面按鍵（可用眼睛圖示再次顯示）</string>
@@ -629,7 +625,6 @@
     <string name="pg_hapticPrimitive_title">使用清脆的震動</string>
     <string name="pg_hapticPrimitive_summary">在支援的裝置（Android 11 以上）上使用喀嚓感的震動</string>
     <string name="pg_rumbleStrength_title">震動卡帶的強度</string>
-    <string name="pg_scr_overlay_title">畫面按鍵（覆蓋層）</string>
     <string name="pg_scr_overlay_summary">外觀・大小・濃度・隱藏方式</string>
     <string name="pg_cat_29958">畫面按鍵</string>
     <string name="pg_showPad_title">顯示觸控按鍵</string>
@@ -665,14 +660,12 @@
     <string name="pg_vsyncTimed_summary">用於「配合畫面切換推進影格」時。測量切換時刻，等到最後一刻再讀取按鍵（取代影格延遲）。測量實際顯示在畫面上的時刻，在來得及的範圍內逐步延後（自動）</string>
     <string name="pg_vsyncPacing_title">在 120Hz・144Hz 畫面統一顯示間隔</string>
     <string name="pg_vsyncPacing_summary">讓遊戲的每一影格都以相同長度顯示，減少卡頓</string>
-    <string name="pg_scr_throttle_title">速度（影格節流）</string>
     <string name="pg_scr_throttle_summary">快轉・倒轉</string>
     <string name="pg_cat_25467">速度</string>
     <string name="pg_turboSpeed_title">快轉速度</string>
     <string name="pg_rewind_title">倒轉</string>
     <string name="pg_rewind_summary">會稍微吃效能。觸控按鍵上會出現倒轉按鍵</string>
     <string name="pg_rewindSeconds_title">可倒轉的長度</string>
-    <string name="pg_scr_power_title">電源・效能</string>
     <string name="pg_scr_power_summary">省電・發熱・CPU</string>
     <string name="pg_cat_35708">電源・效能</string>
     <string name="pg_powerSave_title">省電模式</string>
@@ -1046,7 +1039,6 @@
     <string name="zoid_action">機獸（ID%1$d）：%2$s</string>
     <string name="vba_state_imported">已匯入 VBA-M 即時存檔（計時器與聲音從大致相同處繼續）</string>
     <string name="menu_state_export_ra">匯出 RetroArch 用即時存檔（mGBA 核心）</string>
-    <string name="menu_boot_test">測試啟動所有遊戲</string>
     <string name="boot_test_progress">正在檢查 %1$d / %2$d\n%3$s\n（在背景每個遊戲執行 10 秒）</string>
     <string name="boot_test_all_ok">%1$d 個遊戲都已啟動並顯示畫面</string>
     <string name="menu_compat_share">分享可用設定（相容性表）</string>
@@ -1055,7 +1047,6 @@
     <string name="compat_share_body">遊戲：%1$s（%2$s）\n裝置：%3$s\n使用以下個別設定可執行：</string>
     <string name="compat_share_msg">已複製。開啟 GitHub 以 Issue 傳送（需要 GitHub 帳號）。</string>
     <string name="compat_share_open">開啟 GitHub</string>
-    <string name="menu_save_sync">與電腦共享存檔的資料夾</string>
     <string name="save_sync_help">選擇也存放電腦上 mGBA／RetroArch 存檔的資料夾（例如用 Google 雲端硬碟／Syncthing 同步）。啟動時使用較新的存檔（ROM 名.sav／.srm），離開遊戲時寫回。</string>
     <string name="save_sync_choose">選擇資料夾</string>
     <string name="save_sync_off">停止共享</string>
@@ -1184,4 +1175,37 @@
     <string name="pg_rbStallSmooth_summary">等待對方時不插入靜音；聲音不足時延長並淡出之前的聲音，不會噗的一聲。</string>
     <string name="pg_exclusiveRetry_title">重試獨佔（低延遲）輸出</string>
     <string name="pg_exclusiveRetry_summary">若聲音輸出只能以共享模式開啟（其他應用佔用時），每 30 秒嘗試獨佔模式，可用時重新開啟。</string>
+    <string name="pg_scr_update_title">應用程式更新</string>
+    <string name="pg_scr_update_summary">自動檢查並下載新版本</string>
+    <string name="pg_updateCheck_title">立即檢查更新</string>
+    <string name="pg_updateAuto_title">啟動時檢查更新</string>
+    <string name="pg_updateAuto_summary">最多每 6 小時查看一次 GitHub。新版本在背景下載，安裝前會詢問</string>
+    <string name="pg_updateWifiOnly_title">僅在 Wi-Fi 下自動下載</string>
+    <string name="pg_updateWifiOnly_summary">使用行動數據時只提示有新版本</string>
+    <string name="update_current">目前版本：第 %1$d 版</string>
+    <string name="update_local_build">這是本機建置的版本，無法自動更新</string>
+    <string name="update_checking">正在檢查更新…</string>
+    <string name="update_latest">已是最新版本（第 %1$d 版）</string>
+    <string name="update_failed">無法檢查更新：%1$s</string>
+    <string name="update_title">有可用的更新</string>
+    <string name="update_ready_title">更新已下載</string>
+    <string name="update_message">第 %1$d 版 → 第 %2$d 版（%3$s MB）\n\n%4$s</string>
+    <string name="update_install">更新</string>
+    <string name="update_later">稍後</string>
+    <string name="update_skip">略過此版</string>
+    <string name="update_downloading">正在下載… %1$d%%</string>
+    <string name="update_download_failed">下載失敗：%1$s</string>
+    <string name="update_allow_install">要更新，請允許此應用程式「安裝不明應用程式」，然後再次輕觸「更新」。</string>
+    <string name="update_open_settings">開啟設定</string>
+    <string name="update_open_page">開啟下載頁面</string>
+    <string name="update_sign_mismatch">此版本使用了不同的簽署金鑰，無法覆蓋安裝（僅從加入自動更新之前的版本升級時出現一次）。請先匯出存檔（遊戲清單 ⋮ → %1$s），解除安裝後安裝新版本，再從備份還原。</string>
+    <string name="update_install_failed">更新失敗：%1$s</string>
+    <string name="menu_multiboot">多重開機接收（GBA）</string>
+    <string name="menu_backup_export">一次匯出存檔</string>
+    <string name="menu_backup_import">從備份還原</string>
+    <string name="menu_boot_test">測試啟動所有遊戲</string>
+    <string name="menu_save_sync">與電腦共享存檔</string>
+    <string name="pg_scr_throttle_title">速度</string>
+    <string name="pg_scr_overlay_title">畫面按鍵</string>
+    <string name="pg_scr_power_title">電源・效能</string>
 </resources>

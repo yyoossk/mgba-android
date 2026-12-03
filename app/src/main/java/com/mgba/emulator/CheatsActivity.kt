@@ -129,18 +129,20 @@ class CheatsActivity : AppCompatActivity() {
 
         val container = findViewById<ViewGroup>(R.id.container)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val buttons = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END
-        }
+        // ボタンは 2 つずつ 2 段（長い言語でも切れないように。幅は等分、文字は 2 行まで）
+        val buttons = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun button(label: Int, onClick: () -> Unit) = com.google.android.material.button.MaterialButton(this).apply {
             setText(label)
+            maxLines = 2
             setOnClickListener { onClick() }
         }
-        buttons.addView(button(R.string.cheat_online) { searchOnline() })
-        buttons.addView(button(R.string.cheat_db) { searchDatabase() })
-        buttons.addView(button(R.string.cheat_import) { importFile.launch(arrayOf("*/*")) })
-        buttons.addView(button(R.string.cheat_add) { edit(null) })
+        val m = (4 * resources.displayMetrics.density).toInt()
+        fun row(vararg b: android.view.View) = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            b.forEach { addView(it, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(m, 0, m, 0) }) }
+        }
+        buttons.addView(row(button(R.string.cheat_online) { searchOnline() }, button(R.string.cheat_db) { searchDatabase() }))
+        buttons.addView(row(button(R.string.cheat_import) { importFile.launch(arrayOf("*/*")) }, button(R.string.cheat_add) { edit(null) }))
         root.addView(buttons)
         val list = RecyclerView(this)
         list.layoutManager = LinearLayoutManager(this)

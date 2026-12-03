@@ -29,6 +29,7 @@ jobs:
         with:
           submodules: recursive
           path: src
+          fetch-depth: 0 # 前のリリースからの変更点をリリースの説明に書くため
 
       - name: Make source zip (Android Studio で開ける形)
         run: |
@@ -55,9 +56,15 @@ jobs:
         run: |
           set -euo pipefail
           REPO="${{ github.repository }}"
+          # アプリの自動更新の画面に出す「変更点」：前のリリース（apk-番号のタグ）からのコミットの 1 行目
+          PREV=$(git -C src tag -l 'apk-*' --sort=-v:refname | head -n 1)
+          if [ -n "$PREV" ]; then BODY=$(git -C src log --format='- %s' "$PREV..HEAD" | head -n 30); else BODY=$(git -C src log -1 --format='- %s'); fi
+          BODY="$BODY
+
+          Commit: ${{ github.sha }}"
           REL=$(gh api -X POST "repos/$REPO/releases" \
             -f tag_name="$TAG" -f target_commitish="${{ github.sha }}" \
-            -f name="mGBA APK $TAG" -f body="Commit: ${{ github.sha }}" \
+            -f name="mGBA APK $TAG" -f body="$BODY" \
             --jq '.id')
           UPLOAD_URL="https://uploads.github.com/repos/$REPO/releases/$REL/assets?name=mgba-emulator.apk"
           curl -sSf -X POST \

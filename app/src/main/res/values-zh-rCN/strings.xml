@@ -43,7 +43,6 @@
     </string-array>
 
     <string name="settings_title">设置</string>
-    <string name="game_settings_title">%1$s 的设置</string>
     <string name="rom_settings">本游戏的设置（存档类型、补丁、机型等）</string>
     <string name="rom_hide_confirm">要将“%1$s”从列表中移除吗？（不会删除文件夹中的原文件）</string>
     <string name="from_folder">文件夹</string>
@@ -228,8 +227,6 @@
     <string name="menu_boxart_all">批量获取封面图</string>
     <string name="boxart_fetching">正在搜索封面图（来自 libretro 图库，在后台进行）</string>
     <string name="boxart_done">封面图：找到 %1$d / %2$d 个（文件名为 No-Intro 名称时更容易找到。如果已导入“检查 ROM”用的 DAT，也会按其中的名称搜索）</string>
-    <string name="menu_backup_export">批量导出存档（备份）</string>
-    <string name="menu_backup_import">从备份恢复</string>
     <string name="backup_export_help">将电池存档、金手指、补丁、脚本（以及即时存档）打包成一个 zip。保存位置选择 Google 云端硬盘即可直接存到云端。\n\n平时电池存档、金手指和设置也会包含在 Android 自动备份（Google 云端硬盘）中。</string>
     <string name="backup_with_states">包含即时存档</string>
     <string name="backup_saves_only">仅存档</string>
@@ -257,7 +254,6 @@
     <string name="dolphin_found">找到 Dolphin（%1$s）</string>
     <string name="dolphin_not_found">未找到。请在 Dolphin 中将 GBA（TCP）设为手柄并开始游戏后再搜索</string>
     <string name="printer_share">分享</string>
-    <string name="menu_multiboot">通过多重启动接收（GBA，无需卡带）</string>
     <string name="multiboot_need_bios">多重启动需要 GBA BIOS（设置 → BIOS）</string>
     <string name="multiboot_name">多重启动</string>
     <string name="pad_auto_hidden">已连接手柄，屏幕按键已隐藏（可点击眼睛图标重新显示）</string>
@@ -629,7 +625,6 @@
     <string name="pg_hapticPrimitive_title">使用清脆的震动</string>
     <string name="pg_hapticPrimitive_summary">在支持的设备（Android 11 及以上）上使用干脆的震动</string>
     <string name="pg_rumbleStrength_title">震动卡带的强度</string>
-    <string name="pg_scr_overlay_title">屏幕按键（叠加层）</string>
     <string name="pg_scr_overlay_summary">外观、大小、不透明度、隐藏方式</string>
     <string name="pg_cat_29958">屏幕按键</string>
     <string name="pg_showPad_title">显示触屏按键</string>
@@ -665,14 +660,12 @@
     <string name="pg_vsyncTimed_summary">适用于“配合屏幕刷新推进帧”时。测量刷新时刻，等到最后一刻再读取按键（代替帧延迟）。测量实际显示到屏幕的时刻，在来得及的范围内逐步推迟（自动）</string>
     <string name="pg_vsyncPacing_title">在 120Hz、144Hz 屏幕上统一显示间隔</string>
     <string name="pg_vsyncPacing_summary">让游戏的每一帧都以相同时长显示，减少卡顿</string>
-    <string name="pg_scr_throttle_title">速度（帧率限制）</string>
     <string name="pg_scr_throttle_summary">快进、倒带</string>
     <string name="pg_cat_25467">速度</string>
     <string name="pg_turboSpeed_title">快进速度</string>
     <string name="pg_rewind_title">倒带</string>
     <string name="pg_rewind_summary">负载稍高。触屏按键上会出现倒带按钮</string>
     <string name="pg_rewindSeconds_title">可倒带的时长</string>
-    <string name="pg_scr_power_title">电源与性能</string>
     <string name="pg_scr_power_summary">省电、发热、CPU</string>
     <string name="pg_cat_35708">电源与性能</string>
     <string name="pg_powerSave_title">省电模式</string>
@@ -1045,7 +1038,6 @@
     <string name="zoid_action">机兽（ID%1$d）：%2$s</string>
     <string name="vba_state_imported">已导入 VBA-M 即时存档（计时器与声音从大致相同处继续）</string>
     <string name="menu_state_export_ra">导出 RetroArch 用即时存档（mGBA 核心）</string>
-    <string name="menu_boot_test">测试启动所有游戏</string>
     <string name="boot_test_progress">正在检查 %1$d / %2$d\n%3$s\n（在后台每个游戏运行 10 秒）</string>
     <string name="boot_test_all_ok">%1$d 个游戏都已启动并显示画面</string>
     <string name="menu_compat_share">分享可用设置（兼容性表）</string>
@@ -1054,7 +1046,6 @@
     <string name="compat_share_body">游戏：%1$s（%2$s）\n设备：%3$s\n使用以下单独设置可运行：</string>
     <string name="compat_share_msg">已复制。打开 GitHub 以 Issue 发送（需要 GitHub 账号）。</string>
     <string name="compat_share_open">打开 GitHub</string>
-    <string name="menu_save_sync">与电脑共享存档的文件夹</string>
     <string name="save_sync_help">选择也存放电脑上 mGBA／RetroArch 存档的文件夹（例如用 Google 云端硬盘／Syncthing 同步）。启动时使用较新的存档（ROM 名.sav／.srm），离开游戏时写回。</string>
     <string name="save_sync_choose">选择文件夹</string>
     <string name="save_sync_off">停止共享</string>
@@ -1183,4 +1174,37 @@
     <string name="pg_rbStallSmooth_summary">等待对方时不插入静音；声音不足时延长并淡出之前的声音，不会噗的一声。</string>
     <string name="pg_exclusiveRetry_title">重试独占（低延迟）输出</string>
     <string name="pg_exclusiveRetry_summary">若声音输出只能以共享模式打开（其他应用占用时），每 30 秒尝试独占模式，可用时重新打开。</string>
+    <string name="pg_scr_update_title">应用更新</string>
+    <string name="pg_scr_update_summary">自动检查并下载新版本</string>
+    <string name="pg_updateCheck_title">立即检查更新</string>
+    <string name="pg_updateAuto_title">启动时检查更新</string>
+    <string name="pg_updateAuto_summary">最多每 6 小时查看一次 GitHub。新版本在后台下载，安装前会询问</string>
+    <string name="pg_updateWifiOnly_title">仅在 Wi-Fi 下自动下载</string>
+    <string name="pg_updateWifiOnly_summary">使用移动数据时只提示有新版本</string>
+    <string name="update_current">当前版本：第 %1$d 版</string>
+    <string name="update_local_build">这是本地构建的版本，无法自动更新</string>
+    <string name="update_checking">正在检查更新…</string>
+    <string name="update_latest">已是最新版本（第 %1$d 版）</string>
+    <string name="update_failed">无法检查更新：%1$s</string>
+    <string name="update_title">有可用更新</string>
+    <string name="update_ready_title">更新已下载</string>
+    <string name="update_message">第 %1$d 版 → 第 %2$d 版（%3$s MB）\n\n%4$s</string>
+    <string name="update_install">更新</string>
+    <string name="update_later">以后</string>
+    <string name="update_skip">跳过此版</string>
+    <string name="update_downloading">正在下载… %1$d%%</string>
+    <string name="update_download_failed">下载失败：%1$s</string>
+    <string name="update_allow_install">要更新，请允许此应用“安装未知应用”，然后再次点按“更新”。</string>
+    <string name="update_open_settings">打开设置</string>
+    <string name="update_open_page">打开下载页面</string>
+    <string name="update_sign_mismatch">此版本使用了不同的签名密钥，无法覆盖安装（仅从加入自动更新之前的版本升级时出现一次）。请先导出存档（游戏列表 ⋮ → %1$s），卸载应用后安装新版本，再从备份恢复。</string>
+    <string name="update_install_failed">更新失败：%1$s</string>
+    <string name="menu_multiboot">多重启动接收（GBA）</string>
+    <string name="menu_backup_export">批量导出存档</string>
+    <string name="menu_backup_import">从备份恢复</string>
+    <string name="menu_boot_test">测试启动所有游戏</string>
+    <string name="menu_save_sync">与电脑共享存档</string>
+    <string name="pg_scr_throttle_title">速度</string>
+    <string name="pg_scr_overlay_title">屏幕按键</string>
+    <string name="pg_scr_power_title">电源与性能</string>
 </resources>
