@@ -1193,4 +1193,12 @@
     <string name="pg_huc3Beep_summary">HuC3 カートリッジのゲーム（ロボポン など）がカートリッジのブザーを鳴らしたら、短い「ピッ」を混ぜます（本物の音の高さは近いものにしています）。</string>
     <string name="pg_turboNative_title">連射をフレームに合わせる</string>
     <string name="pg_turboNative_summary">連射をエミュの中で 1 フレームごとに切り替え、タイミングを正確にして遅れないようにします（画面側の 16ms のタイマーではなく）。</string>
+    <string name="pg_rbMesh_title">ロールバック：入る人どうしも直接送り合う</string>
+    <string name="pg_rbMesh_summary">3〜4 人のとき、入る人どうしもボタンを直接送り合います（1P を経由する分の遅れがなくなります。1P の中継も念のため続けます）。</string>
+    <string name="pg_rbSgbMulti_title">ロールバック：SGB の 2〜4 人プレイ</string>
+    <string name="pg_rbSgbMulti_summary">スーパーゲームボーイのゲームが人数を増やしたとき（ボンバーマン GB など）、それぞれの人のボタンをその人の SGB のコントローラーに渡します。</string>
+    <string name="pg_rbResimSkipDraw_title">ロールバック：やり直し中は絵を描かない</string>
+    <string name="pg_rbResimSkipDraw_summary">巻き戻して計算し直すとき、最後の 1 フレームだけ絵を描きます。巻き戻しが軽くなり、引っかかりが減ります。</string>
+    <string name="pg_rbStallSmooth_title">ロールバック：待つときに無音を入れない</string>
+    <string name="pg_rbStallSmooth_summary">相手を待って止まるとき、無音を入れません。音が足りないときは直前の音をのばして小さくしていくので「ブツッ」と鳴りません。</string>
 </resources>

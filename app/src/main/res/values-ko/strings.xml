@@ -1193,4 +1193,12 @@
     <string name="pg_huc3Beep_summary">HuC3 카트리지 게임(로보폰 등)이 버저를 울리면 짧은 삐 소리를 섞습니다(실제 음높이는 근사치).</string>
     <string name="pg_turboNative_title">연사를 프레임에 맞추기</string>
     <string name="pg_turboNative_summary">연사를 에뮬 안에서 프레임마다 바꿔 박자가 정확하고 늦지 않습니다(화면 쪽 16ms 타이머 대신).</string>
+    <string name="pg_rbMesh_title">롤백: 들어온 사람끼리 직접 주고받기</string>
+    <string name="pg_rbMesh_summary">3~4명일 때 들어온 사람끼리도 버튼을 직접 주고받습니다(1P를 거치는 지연이 없어지며, 1P의 중계도 예비로 계속합니다).</string>
+    <string name="pg_rbSgbMulti_title">롤백: SGB 2~4인 플레이</string>
+    <string name="pg_rbSgbMulti_summary">슈퍼 게임보이 게임이 인원을 늘리면(봄버맨 GB 등) 각자의 버튼을 각자의 SGB 컨트롤러에 넘깁니다.</string>
+    <string name="pg_rbResimSkipDraw_title">롤백: 다시 계산하는 동안 그리지 않기</string>
+    <string name="pg_rbResimSkipDraw_summary">되감아 다시 계산할 때 마지막 한 프레임만 그립니다. 롤백이 가벼워지고 끊김이 줄어듭니다.</string>
+    <string name="pg_rbStallSmooth_title">롤백: 기다릴 때 무음 넣지 않기</string>
+    <string name="pg_rbStallSmooth_summary">상대를 기다릴 때 무음을 넣지 않습니다. 소리가 부족하면 직전 소리를 늘려 작게 해 딱 소리가 나지 않습니다.</string>
 </resources>

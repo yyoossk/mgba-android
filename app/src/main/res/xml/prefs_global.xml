@@ -310,6 +310,10 @@
             <SwitchPreferenceCompat app:key="netRedundant" app:title="@string/pg_netRedundant_title" app:summary="@string/pg_netRedundant_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="netDualPath" app:title="@string/pg_netDualPath_title" app:summary="@string/pg_netDualPath_summary" app:defaultValue="false" />
             <SwitchPreferenceCompat app:key="rbTimeSync" app:title="@string/pg_rbTimeSync_title" app:summary="@string/pg_rbTimeSync_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="rbMesh" app:title="@string/pg_rbMesh_title" app:summary="@string/pg_rbMesh_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="rbSgbMulti" app:title="@string/pg_rbSgbMulti_title" app:summary="@string/pg_rbSgbMulti_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="rbResimSkipDraw" app:title="@string/pg_rbResimSkipDraw_title" app:summary="@string/pg_rbResimSkipDraw_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="rbStallSmooth" app:title="@string/pg_rbStallSmooth_title" app:summary="@string/pg_rbStallSmooth_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="upnp" app:title="@string/pg_upnp_title" app:summary="@string/pg_upnp_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="netQuickAck" app:title="@string/pg_netQuickAck_title" app:summary="@string/pg_netQuickAck_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="netDscp" app:title="@string/pg_netDscp_title" app:summary="@string/pg_netDscp_summary" app:defaultValue="true" />

@@ -76,7 +76,21 @@ struct RbClient {
 	int pingUs;
 	uint32_t specNext;   /* 観戦：次に送るフレーム */
 	bool wantJoin;       /* 観戦：空いた席に入りたい */
+	NetAddr mesh;        /* 第31弾：この人の「直接送り合う」ソケットの住所（H で分かる） */
+	bool meshKnown;
 };
+/* 第31弾：3〜4 人のとき、入る人どうしもボタンを直接送り合う（1P を経由しない）。1P の中継もそのまま続ける */
+static atomic_bool rbMeshWanted = true;   /* 設定 */
+static atomic_bool rbSgbMulti = true;     /* 設定：SGB の 2〜4 人プレイ（第31弾） */
+static atomic_bool rbResimSkipDraw = true;/* 設定：やり直し中は絵を描かない（第31弾） */
+static atomic_bool rbStallSmooth = true;  /* 設定：待つときに無音を入れない（第31弾） */
+static atomic_uint rbStallSmoothed = 0;
+static bool rbMeshDirty = false;          /* 1P：住所の一覧を配り直す */
+static int rbMeshFd = -1;                 /* 入る人：直接送り合うソケット */
+static NetAddr rbMeshPeer[RB_MAXP];       /* 入る人：ほかの人の住所 */
+static bool rbMeshPeerOk[RB_MAXP];
+static int64_t rbMeshHelloAt = 0;
+static atomic_uint rbMeshSent = 0, rbMeshRecv = 0;
 static struct RbClient rbCli[RB_MAXC];
 static atomic_bool rbHostStarted = false;  /* 1P：始めた（このあと入る人は観戦になる） */
 static bool rbGone[RB_MAXP];               /* 1P：抜けた人（ボタンは何も押していないことにする） */
@@ -239,6 +253,7 @@ static void rbPutHeader(uint8_t* b, uint32_t token, uint32_t echo, int64_t echoA
 	for (int p = 0; p < RB_MAXP; ++p) rbPut32(b + 20 + p * 4, rbNext[p]);
 }
 
+static void rbMeshSendLocked(void);
 /* 入る人：自分のボタンを 1P に送る（rbLock を持っていないこと） */
 static void rbGuestSend(void) {
 	if (rbUdpFd < 0 || !rbToken) return;
@@ -253,6 +268,7 @@ static void rbGuestSend(void) {
 		n += rbPutSection(b + n, rbMe, last, first);
 		b[1] = 1;
 	}
+	rbMeshSendLocked(); /* 第31弾：ほかの入る人へも直接 */
 	pthread_mutex_unlock(&rbLock);
 	send(rbUdpFd, b, n, MSG_NOSIGNAL);
 	if (rbCellFd >= 0 && send(rbCellFd, b, n, MSG_NOSIGNAL) == (ssize_t) n) atomic_fetch_add(&netCellSent, 1);
@@ -368,6 +384,21 @@ static void rbGuestUdpReceived(const uint8_t* b, size_t n) {
 
 /* 1P：入った人から届いた */
 static void rbHostUdpReceived(const uint8_t* b, size_t n, const NetAddr* from) {
+	if (n >= 8 && b[0] == 'H') {
+		/* 第31弾：入る人の「直接送り合う」ソケットの住所を覚える [H][予備 3][合言葉 4] */
+		uint32_t token = rbGet32(b + 4);
+		pthread_mutex_lock(&rbLock);
+		for (int i = 0; i < RB_MAXC; ++i) {
+			struct RbClient* c = &rbCli[i];
+			if (c->fd >= 0 && c->token == token && c->player > 0 && (!c->meshKnown || !netAddrEq(&c->mesh, from))) {
+				c->mesh = *from;
+				c->meshKnown = true;
+				rbMeshDirty = true;
+			}
+		}
+		pthread_mutex_unlock(&rbLock);
+		return;
+	}
 	if (n < RB_UDP_HDR || b[0] != 'U') return;
 	uint32_t token = rbGet32(b + 4);
 	bool fresh = false;
@@ -410,6 +441,89 @@ static void rbHostUdpReceived(const uint8_t* b, size_t n, const NetAddr* from) {
 	pthread_mutex_unlock(&rbLock);
 	/* 新しいボタンは、すぐにほかの人へ配る（1P のフレームを待たない） */
 	if (fresh && rbNumP > 2) rbHostSendAll(who);
+}
+
+/* 第31弾：1P：入る人の「直接送り合う」住所の一覧を全員に配る [人数 1]（[何人目 1][住所の長さ 1][住所]）× 人数 */
+static void rbHostSendMesh(void) {
+	uint8_t list[1 + RB_MAXP * (2 + sizeof(NetAddr))];
+	size_t n = 1;
+	int count = 0;
+	int targets[RB_MAXC];
+	int nt = 0;
+	pthread_mutex_lock(&rbLock);
+	if (!rbMeshDirty) {
+		pthread_mutex_unlock(&rbLock);
+		return;
+	}
+	rbMeshDirty = false;
+	for (int i = 0; i < RB_MAXC; ++i) {
+		struct RbClient* c = &rbCli[i];
+		if (c->fd < 0 || c->player <= 0) continue;
+		targets[nt++] = i;
+		if (!c->meshKnown || count >= RB_MAXP) continue;
+		socklen_t al = netAddrLen(&c->mesh);
+		list[n++] = (uint8_t) c->player;
+		list[n++] = (uint8_t) al;
+		memcpy(list + n, &c->mesh, al);
+		n += al;
+		++count;
+	}
+	pthread_mutex_unlock(&rbLock);
+	list[0] = (uint8_t) count;
+	if (count < 2) return; /* 2 人以上いないと送り合う相手がいない */
+	for (int i = 0; i < nt; ++i) rbTcpSendTo(targets[i], 'A', list, n, NULL, 0);
+}
+
+/* 第31弾：入る人：自分のボタンを、ほかの入る人へ直接送る（rbLock を持っていること） */
+static void rbMeshSendLocked(void) {
+	if (rbMeshFd < 0 || rbMe <= 0 || !rbNext[rbMe] || !atomic_load(&rbAcceptInputs)) return;
+	uint8_t b[RB_UDP_MAX];
+	b[0] = 'M';
+	b[1] = 1;
+	b[2] = (uint8_t) rbMe;
+	b[3] = 0;
+	rbPut32(b + 4, rbToken);
+	size_t n = 8;
+	uint32_t last = rbNext[rbMe] - 1;
+	uint32_t first = last + 1 >= RB_PACKET_MAX ? last + 1 - RB_PACKET_MAX : 0;
+	n += rbPutSection(b + n, rbMe, last, first);
+	for (int p = 1; p < RB_MAXP; ++p) {
+		if (p == rbMe || !rbMeshPeerOk[p]) continue;
+		if (sendto(rbMeshFd, b, n, 0, (struct sockaddr*) &rbMeshPeer[p], netAddrLen(&rbMeshPeer[p])) == (ssize_t) n) atomic_fetch_add(&rbMeshSent, 1);
+	}
+}
+
+/* 第31弾：入る人：ほかの入る人から直接届いた */
+static void rbMeshReceived(const uint8_t* b, size_t n) {
+	if (n < 8 + 6 || b[0] != 'M') return;
+	int who = b[2];
+	pthread_mutex_lock(&rbLock);
+	if (who > 0 && who < RB_MAXP && who != rbMe && b[8] == who && atomic_load(&rbAcceptInputs)) {
+		size_t used;
+		rbTakeSection(b + 8, n - 8, &used);
+		if (atomic_fetch_add(&rbMeshRecv, 1) == 0) LOGI("ロールバック通信：ほかの入る人（%dP）から直接届きました", who + 1);
+	}
+	pthread_mutex_unlock(&rbLock);
+}
+
+/* 第31弾：入る人：直接送り合うソケットを用意し、1P にその住所を知らせる（1 秒ごと） */
+static void rbMeshUpdate(void) {
+	if (rbRole != 1 || !atomic_load(&rbMeshWanted) || rbNumP <= 2 || !rbHostUdpAddrOk || !rbToken) return;
+	if (rbMeshFd < 0) {
+		rbMeshFd = socket(rbHostUdpAddr.ss_family, SOCK_DGRAM, 0);
+		if (rbMeshFd < 0) return;
+		netTune(rbMeshFd);
+	}
+	int64_t now = nowNs();
+	if (now - rbMeshHelloAt < 1000000000LL) return;
+	rbMeshHelloAt = now;
+	uint8_t h[8] = { 'H', 0, 0, 0 };
+	rbPut32(h + 4, rbToken);
+	sendto(rbMeshFd, h, sizeof(h), 0, (struct sockaddr*) &rbHostUdpAddr, netAddrLen(&rbHostUdpAddr));
+	/* 相手の NAT に穴をあけておく（届かなくてもよい） */
+	pthread_mutex_lock(&rbLock);
+	rbMeshSendLocked();
+	pthread_mutex_unlock(&rbLock);
 }
 
 /* ---------- つなぐ・受け取る（専用のスレッド） ---------- */
@@ -530,6 +644,26 @@ static void rbHostTcpMessage(int ci, uint8_t type, uint8_t* data, uint32_t len) 
 
 static void rbGuestTcpMessage(uint8_t type, uint8_t* data, uint32_t len) {
 	switch (type) {
+	case 'A': /* 第31弾：1P → 入る人：直接送り合う住所の一覧 */
+		if (len >= 1) {
+			pthread_mutex_lock(&rbLock);
+			memset(rbMeshPeerOk, 0, sizeof(rbMeshPeerOk));
+			size_t off = 1;
+			for (int i = 0; i < data[0] && off + 2 <= len; ++i) {
+				int p = data[off];
+				size_t al = data[off + 1];
+				off += 2;
+				if (off + al > len || al > sizeof(NetAddr)) break;
+				if (p > 0 && p < RB_MAXP) {
+					memset(&rbMeshPeer[p], 0, sizeof(NetAddr));
+					memcpy(&rbMeshPeer[p], data + off, al);
+					rbMeshPeerOk[p] = p != rbMe;
+				}
+				off += al;
+			}
+			pthread_mutex_unlock(&rbLock);
+		}
+		break;
 	case 'P': /* 1P → 入る人：何人目か [何人目（0xFF = 観戦）][合言葉 4] */
 		if (len >= 5) {
 			pthread_mutex_lock(&rbLock);
@@ -741,9 +875,12 @@ static void* rbMain(void* arg) {
 #endif
 		/* ---- 受け取る ---- */
 		rbCellUpdate();
-		struct pollfd pf[4 + RB_MAXC];
-		int kinds[4 + RB_MAXC];
+		rbMeshUpdate();
+		if (rbRole == 0) rbHostSendMesh();
+		struct pollfd pf[5 + RB_MAXC];
+		int kinds[5 + RB_MAXC];
 		int n = 0;
+		if (rbMeshFd >= 0) { pf[n].fd = rbMeshFd; pf[n].events = POLLIN; kinds[n++] = -5; }
 		if (rbCellFd >= 0) { pf[n].fd = rbCellFd; pf[n].events = POLLIN; kinds[n++] = -4; }
 		if (rbListenFd >= 0) { pf[n].fd = rbListenFd; pf[n].events = POLLIN; kinds[n++] = -1; }
 		if (rbTcpFd >= 0) { pf[n].fd = rbTcpFd; pf[n].events = POLLIN; kinds[n++] = -2; }
@@ -794,6 +931,10 @@ static void* rbMain(void* arg) {
 					continue;
 				}
 				rbGuestTcpMessage(type, buf, len);
+			} else if (kinds[k] == -5) {
+				uint8_t b[RB_UDP_MAX];
+				ssize_t r = recv(rbMeshFd, b, sizeof(b), 0);
+				if (r > 0) rbMeshReceived(b, (size_t) r);
 			} else if (kinds[k] == -4) {
 				/* モバイル回線のソケットに届いた 1P の返事 */
 				uint8_t b[RB_UDP_MAX];
@@ -837,6 +978,9 @@ static void* rbMain(void* arg) {
 	if (rbListenFd >= 0) { close(rbListenFd); rbListenFd = -1; }
 	if (rbUdpFd >= 0) { close(rbUdpFd); rbUdpFd = -1; }
 	if (rbCellFd >= 0) { close(rbCellFd); rbCellFd = -1; }
+	if (rbMeshFd >= 0) { close(rbMeshFd); rbMeshFd = -1; }
+	memset(rbMeshPeerOk, 0, sizeof(rbMeshPeerOk));
+	rbMeshHelloAt = 0;
 	rbCellBound = 0;
 	rbHostUdpAddrOk = false;
 	return NULL;
@@ -1148,6 +1292,14 @@ static void rbStep(uint32_t f, const uint16_t* in, bool resim) {
 		rbP[1]->setKeys(rbP[1], in[1]);
 		rbLinkRunFrame();
 	} else {
+		/* 第31弾：SGB の 2〜4 人プレイ（ゲームが人数を増やしたとき）：それぞれの人のボタンを、その人の番の SGB に渡す */
+		if (atomic_load(&rbSgbMulti) && core->platform(core) == mPLATFORM_GB && ((struct GB*) core->board)->sgbControllers > 0) {
+			extern uint8_t mgbaAndroidSgbKeys[4];
+			for (int p = 1; p < 4; ++p) mgbaAndroidSgbKeys[p] = (uint8_t) (p < rbNumP ? in[p] : 0);
+			k = in[0];
+		}
+		/* 第31弾：やり直し中は、最後の 1 フレーム以外は絵を描かない（軽くして、巻き戻しの引っかかりを減らす） */
+		if (resim && f + 1 < rbFrame && atomic_load(&rbResimSkipDraw)) skipNextFrameDraw(core);
 		core->setKeys(core, k);
 		core->runFrame(core);
 	}
@@ -1383,7 +1535,27 @@ static void rbCheckDesync(void) {
 /* 動かさなかったフレームの分、無音を入れる（音に合わせて進むので、こうしないと時間が止まらず足並みがそろわない） */
 static void rbStallFill(void) {
 	static int16_t silence[192000 / 60 * 2];
-	ringPush(silence, (unsigned) (SAMPLE_RATE / 60));
+	unsigned n = (unsigned) (SAMPLE_RATE / 60);
+	if (!atomic_load(&rbStallSmooth)) {
+		ringPush(silence, n);
+		return;
+	}
+	/* 第31弾：無音を入れると「ブツッ」と途切れる。まだ音がたまっていれば何も足さない（たまりで間に合う）。
+	 *   足りないときは、直前に出した音を逆向きにたどりながら小さくしていく（つなぎ目が段にならない） */
+	if (ringAvail() > n * 2) return;
+	static int16_t fill[192000 / 60 * 2];
+	unsigned w = atomic_load(&ringWrite);
+	for (unsigned i = 0; i < n; ++i) {
+		unsigned idx = (w - 1 - (i % n) + RING_FRAMES * 4) % RING_FRAMES;
+		float g = 1.f - (float) i / (float) n;
+		fill[i * 2] = (int16_t) (ring[idx * 2] * g);
+		fill[i * 2 + 1] = (int16_t) (ring[idx * 2 + 1] * g);
+	}
+	ringPush(fill, n);
+	afxLastOut[0] = fill[(n - 1) * 2];
+	afxLastOut[1] = fill[(n - 1) * 2 + 1];
+	afxSeamPending = true; /* 次の本物の音の頭を、ここからなめらかにつなぐ */
+	atomic_fetch_add(&rbStallSmoothed, 1);
 }
 
 /* 観戦：確定したボタンで動かす（遅れていたら少し速く進めて追いつく） */

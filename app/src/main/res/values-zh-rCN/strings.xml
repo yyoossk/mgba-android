@@ -1193,4 +1193,12 @@
     <string name="pg_huc3Beep_summary">HuC3 卡带的游戏（Robopon 等）响起卡带蜂鸣器时，混入短促的哔声（音高为近似值）。</string>
     <string name="pg_turboNative_title">连发与帧同步</string>
     <string name="pg_turboNative_summary">连发在模拟器内部按帧切换，节奏准确且不延迟（不再使用界面的 16ms 计时器）。</string>
+    <string name="pg_rbMesh_title">回滚：加入者之间直接互传</string>
+    <string name="pg_rbMesh_summary">3～4 人时，加入者之间也直接发送按键（省去经由 1P 的延迟；1P 的中继也照常进行作为备份）。</string>
+    <string name="pg_rbSgbMulti_title">回滚：SGB 2～4 人游戏</string>
+    <string name="pg_rbSgbMulti_summary">超级 Game Boy 游戏开启多人时（炸弹人 GB 等），每个人的按键交给各自的 SGB 手柄。</string>
+    <string name="pg_rbResimSkipDraw_title">回滚：重算时不绘制画面</string>
+    <string name="pg_rbResimSkipDraw_summary">回滚重算时只绘制最后一帧，回滚更轻，卡顿更少。</string>
+    <string name="pg_rbStallSmooth_title">回滚：等待时不插入静音</string>
+    <string name="pg_rbStallSmooth_summary">等待对方时不插入静音；声音不足时延长并淡出之前的声音，不会噗的一声。</string>
 </resources>

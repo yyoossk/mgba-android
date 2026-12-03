@@ -4274,6 +4274,14 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			atomic_store(&stateAsync, atoi(v) != 0);
 		} else if (!strcmp(k, "audioSameCluster")) {
 			audioSameCluster = atoi(v) != 0;
+		} else if (!strcmp(k, "rbMesh")) {
+			atomic_store(&rbMeshWanted, atoi(v) != 0);
+		} else if (!strcmp(k, "rbSgbMulti")) {
+			atomic_store(&rbSgbMulti, atoi(v) != 0);
+		} else if (!strcmp(k, "rbResimSkipDraw")) {
+			atomic_store(&rbResimSkipDraw, atoi(v) != 0);
+		} else if (!strcmp(k, "rbStallSmooth")) {
+			atomic_store(&rbStallSmooth, atoi(v) != 0);
 		} else if (!strcmp(k, "volumeRamp")) {
 			atomic_store(&volumeRamp, atoi(v) != 0);
 		} else if (!strcmp(k, "netQuickAck")) {

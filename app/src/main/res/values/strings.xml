@@ -1193,4 +1193,12 @@
     <string name="pg_huc3Beep_summary">Games on HuC3 cartridges (Robopon etc.) can sound the cartridge buzzer; a short beep is mixed in (the real pitch is approximated).</string>
     <string name="pg_turboNative_title">Turbo in step with frames</string>
     <string name="pg_turboNative_summary">Turbo buttons are toggled inside the emulator every frame, so the rhythm is exact and never delayed (instead of a 16 ms UI timer).</string>
+    <string name="pg_rbMesh_title">Rollback: players send to each other directly</string>
+    <string name="pg_rbMesh_summary">With 3–4 players, joining players also send their buttons straight to each other instead of only through player 1 (player 1 still relays as a backup).</string>
+    <string name="pg_rbSgbMulti_title">Rollback: Super Game Boy 2–4 players</string>
+    <string name="pg_rbSgbMulti_summary">When a Super Game Boy game turns on multiplayer (Bomberman GB etc.), each player\'s buttons go to their own SGB controller.</string>
+    <string name="pg_rbResimSkipDraw_title">Rollback: don\'t draw while re-simulating</string>
+    <string name="pg_rbResimSkipDraw_summary">When rolling back, only the last re-simulated frame is drawn, so rollbacks are lighter and cause fewer hitches.</string>
+    <string name="pg_rbStallSmooth_title">Rollback: no silence while waiting</string>
+    <string name="pg_rbStallSmooth_summary">When waiting for the other player, no silence is inserted; if sound runs short, the last sound is stretched and faded so there\'s no click.</string>
 </resources>
