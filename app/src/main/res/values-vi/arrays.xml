@@ -131,5 +131,5 @@
     <string-array name="zoid_actions"><item>Đồng bộ</item><item>Bắn</item><item>Nhảy</item><item>Tiến</item><item>Tiến+Bắn</item><item>Tiến+Nhảy</item><item>Lùi</item></string-array>
     <string-array name="boot_test_results"><item>OK</item><item>Không vẽ được gì</item><item>Không tải được</item><item>Nhảy tới địa chỉ sai</item><item>Ngủ mà không có ngắt</item><item>Hình không bao giờ thay đổi (có thể bị kẹt)</item></string-array>
     <string-array name="uclamp_entries"><item>Tắt</item><item>Thấp (25%)</item><item>Trung bình (50%, mặc định)</item><item>Cao (75%)</item><item>Tối đa (100%)</item></string-array>
-    <string-array name="builtin_pad_entries"><item>Giống tay cầm rời (theo vị trí)</item><item>Đổi A/B và X/Y</item><item>Theo thiết bị báo</item></string-array>
+    <string-array name="builtin_pad_entries"><item>Tự động (AYN Thor: theo tên nút, máy khác: theo vị trí)</item><item>Đổi A/B và X/Y</item><item>Theo thiết bị báo</item></string-array>
 </resources>

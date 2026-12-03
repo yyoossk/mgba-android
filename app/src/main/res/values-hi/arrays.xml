@@ -131,5 +131,5 @@
     <string-array name="zoid_actions"><item>सिंक</item><item>फ़ायर</item><item>जंप</item><item>आगे</item><item>आगे+फ़ायर</item><item>आगे+जंप</item><item>पीछे</item></string-array>
     <string-array name="boot_test_results"><item>OK</item><item>कुछ नहीं बनता</item><item>लोड नहीं हो सकता</item><item>गलत पते पर पहुँचा</item><item>बिना इंटरप्ट के स्लीप में</item><item>तस्वीर कभी नहीं बदलती (अटका हो सकता है)</item></string-array>
     <string-array name="uclamp_entries"><item>बंद</item><item>कम (25%)</item><item>मध्यम (50%, डिफ़ॉल्ट)</item><item>ऊँचा (75%)</item><item>अधिकतम (100%)</item></string-array>
-    <string-array name="builtin_pad_entries"><item>बाहरी कंट्रोलर जैसा (स्थान के अनुसार)</item><item>A/B और X/Y बदलें</item><item>डिवाइस जैसा बताए</item></string-array>
+    <string-array name="builtin_pad_entries"><item>स्वचालित (AYN Thor: बटन के नाम से, अन्य: स्थान से)</item><item>A/B और X/Y बदलें</item><item>डिवाइस जैसा बताए</item></string-array>
 </resources>

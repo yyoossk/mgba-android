@@ -131,5 +131,5 @@
     <string-array name="zoid_actions"><item>Synchronisieren</item><item>Feuern</item><item>Springen</item><item>Vorwärts</item><item>Vorwärts+Feuern</item><item>Vorwärts+Springen</item><item>Zurück</item></string-array>
     <string-array name="boot_test_results"><item>OK</item><item>Nichts wird gezeichnet</item><item>Laden nicht möglich</item><item>Zu ungültiger Adresse gesprungen</item><item>Schläft ohne Interrupts</item><item>Bild ändert sich nie (hängt eventuell)</item></string-array>
     <string-array name="uclamp_entries"><item>Aus</item><item>Niedrig (25%)</item><item>Mittel (50%, Standard)</item><item>Hoch (75%)</item><item>Max. (100%)</item></string-array>
-    <string-array name="builtin_pad_entries"><item>Wie externe Controller (nach Position)</item><item>A/B und X/Y tauschen</item><item>Wie vom Gerät gemeldet</item></string-array>
+    <string-array name="builtin_pad_entries"><item>Automatisch (AYN Thor: nach Beschriftung, sonst nach Position)</item><item>A/B und X/Y tauschen</item><item>Wie vom Gerät gemeldet</item></string-array>
 </resources>

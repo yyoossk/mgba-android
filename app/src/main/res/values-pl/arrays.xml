@@ -131,5 +131,5 @@
     <string-array name="zoid_actions"><item>Synchronizuj</item><item>Strzał</item><item>Skok</item><item>Naprzód</item><item>Naprzód+Strzał</item><item>Naprzód+Skok</item><item>Wstecz</item></string-array>
     <string-array name="boot_test_results"><item>OK</item><item>Nic nie jest rysowane</item><item>Nie można wczytać</item><item>Skok pod zły adres</item><item>Uśpienie bez przerwań</item><item>Obraz się nie zmienia (może być zawieszona)</item></string-array>
     <string-array name="uclamp_entries"><item>Wył.</item><item>Niski (25%)</item><item>Średni (50%, domyślnie)</item><item>Wysoki (75%)</item><item>Maks. (100%)</item></string-array>
-    <string-array name="builtin_pad_entries"><item>Jak zewnętrzne kontrolery (wg położenia)</item><item>Zamień A/B i X/Y</item><item>Tak jak zgłasza urządzenie</item></string-array>
+    <string-array name="builtin_pad_entries"><item>Automatycznie (AYN Thor: wg oznaczeń, inne: wg położenia)</item><item>Zamień A/B i X/Y</item><item>Tak jak zgłasza urządzenie</item></string-array>
 </resources>

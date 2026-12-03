@@ -131,5 +131,5 @@
     <string-array name="zoid_actions"><item>Синхронізація</item><item>Вогонь</item><item>Стрибок</item><item>Уперед</item><item>Уперед+Вогонь</item><item>Уперед+Стрибок</item><item>Назад</item></string-array>
     <string-array name="boot_test_results"><item>OK</item><item>Нічого не малюється</item><item>Не завантажується</item><item>Перехід на хибну адресу</item><item>Сон без переривань</item><item>Зображення не змінюється (можливо, зависла)</item></string-array>
     <string-array name="uclamp_entries"><item>Вимк.</item><item>Низька (25%)</item><item>Середня (50%, типово)</item><item>Висока (75%)</item><item>Макс. (100%)</item></string-array>
-    <string-array name="builtin_pad_entries"><item>Як у зовнішніх контролерів (за розташуванням)</item><item>Поміняти A/B і X/Y</item><item>Як повідомляє пристрій</item></string-array>
+    <string-array name="builtin_pad_entries"><item>Авто (AYN Thor: за написами, інші: за розташуванням)</item><item>Поміняти A/B і X/Y</item><item>Як повідомляє пристрій</item></string-array>
 </resources>

@@ -131,5 +131,5 @@
     <string-array name="zoid_actions"><item>ซิงค์</item><item>ยิง</item><item>กระโดด</item><item>เดินหน้า</item><item>เดินหน้า+ยิง</item><item>เดินหน้า+กระโดด</item><item>ถอยหลัง</item></string-array>
     <string-array name="boot_test_results"><item>OK</item><item>ไม่มีอะไรถูกวาด</item><item>โหลดไม่ได้</item><item>กระโดดไปแอดเดรสที่ผิด</item><item>สลีปโดยไม่มีการขัดจังหวะ</item><item>ภาพไม่เปลี่ยนเลย (อาจค้าง)</item></string-array>
     <string-array name="uclamp_entries"><item>ปิด</item><item>ต่ำ (25%)</item><item>กลาง (50% ค่าเริ่มต้น)</item><item>สูง (75%)</item><item>สูงสุด (100%)</item></string-array>
-    <string-array name="builtin_pad_entries"><item>เหมือนจอยภายนอก (ตามตำแหน่ง)</item><item>สลับ A/B และ X/Y</item><item>ตามที่อุปกรณ์รายงาน</item></string-array>
+    <string-array name="builtin_pad_entries"><item>อัตโนมัติ (AYN Thor: ตามชื่อปุ่ม อื่นๆ: ตามตำแหน่ง)</item><item>สลับ A/B และ X/Y</item><item>ตามที่อุปกรณ์รายงาน</item></string-array>
 </resources>

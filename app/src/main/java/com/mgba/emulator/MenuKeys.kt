@@ -18,14 +18,22 @@ object MenuKeys {
         when (GameConfig.globalPrefs(context).getString("menuConfirm", "auto")) {
             "circle" -> true
             "cross" -> false
-            else -> Locale.getDefault().language == "ja"
+            else -> Locale.getDefault().language == "ja" || isAynThor()
         }
+
+    /** AYN Thor（ボタンの名前が任天堂式：右 = A、下 = B、上 = X、左 = Y） */
+    fun isAynThor(): Boolean {
+        val m = (android.os.Build.MANUFACTURER + " " + android.os.Build.BRAND + " " + android.os.Build.MODEL + " " + android.os.Build.DEVICE).lowercase(Locale.ROOT)
+        return m.contains("thor") && m.contains("ayn")
+    }
 
     /**
      * ゲーム機の本体のボタン（AYN Thor など）を、外付けのコントローラーと同じ番号にする。
      * 外付けは「押した場所」で番号が決まる（右 = B、下 = A）が、本体のボタンには「ボタンの名前」で番号を付けている機種がある。
      * 押した場所（スキャンコード：下 304・右 305・上 307・左 308）から番号を決め直す。
      * 設定「本体のボタンの A・B」：auto = 場所で決める、swap = さらに A⇔B・X⇔Y を入れ替える、off = そのまま
+     * AYN Thor（auto のとき）：ボタンの名前どおりに動かす。本体の A ＝ GBA の A、B ＝ GBA の B、X ＝ A の連射、Y ＝ B の連射。
+     *   Thor は名前で番号を付けて届けるので、A・B だけ入れ替えて、既定の割り当て（右 = A）に合わせる。
      */
     fun padKey(context: Context, event: KeyEvent): Int {
         val code = event.keyCode
@@ -34,6 +42,11 @@ object MenuKeys {
         if (!face || dev.isVirtual || (android.os.Build.VERSION.SDK_INT >= 29 && dev.isExternal)) return code
         val mode = GameConfig.globalPrefs(context).getString("builtinPadLayout", "auto") ?: "auto"
         if (mode == "off") return code
+        if (mode == "auto" && isAynThor()) return when (code) {
+            KeyEvent.KEYCODE_BUTTON_A -> KeyEvent.KEYCODE_BUTTON_B
+            KeyEvent.KEYCODE_BUTTON_B -> KeyEvent.KEYCODE_BUTTON_A
+            else -> code
+        }
         val byPlace = when (event.scanCode) {
             304 -> KeyEvent.KEYCODE_BUTTON_A
             305 -> KeyEvent.KEYCODE_BUTTON_B

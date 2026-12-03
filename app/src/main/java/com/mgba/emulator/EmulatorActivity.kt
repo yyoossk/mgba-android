@@ -1772,7 +1772,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 Toast.makeText(this, R.string.pad_auto_hidden, Toast.LENGTH_SHORT).show()
             }
         }
-        val action = tableFor(event)[MenuKeys.padKey(this, event)] ?: return super.dispatchKeyEvent(event)
+        val padCode = MenuKeys.padKey(this, event)
+        // L2・R2 をボタンとしても届ける機器では、アナログのトリガーの側は使わない（両方で入・切して元に戻るのを防ぐ）
+        if (padCode == KeyEvent.KEYCODE_BUTTON_L2) triggerKeyDevsL += event.deviceId
+        if (padCode == KeyEvent.KEYCODE_BUTTON_R2) triggerKeyDevsR += event.deviceId
+        val action = tableFor(event)[padCode] ?: return super.dispatchKeyEvent(event)
         val down = event.action == KeyEvent.ACTION_DOWN
         // ゲームパッドごとに 1P〜4P（スーパーゲームボーイ）
         val localLink = linked && netMode < 0 && linkCount > 1
@@ -1818,6 +1822,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     private var triggerFastHeld = false
     private var triggerLHeld = false
+    private val triggerKeyDevsL = HashSet<Int>()
+    private val triggerKeyDevsR = HashSet<Int>()
     private var muted = false
     private var userPaused = false
     private var sgbMultiPad = false
@@ -1838,8 +1844,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             // アナログのトリガー（L2・R2 がボタンとして届かないコントローラー）：押した・離したときに割り当ての操作を行う
             val ltOn = lt > 0.5f
             val rtOn = rt > 0.5f
-            if (ltOn != triggerLHeld) { triggerLHeld = ltOn; keyTable[KeyEvent.KEYCODE_BUTTON_L2]?.let { runAction(it, ltOn, ltOn) } }
-            if (rtOn != triggerFastHeld) { triggerFastHeld = rtOn; keyTable[KeyEvent.KEYCODE_BUTTON_R2]?.let { runAction(it, rtOn, rtOn) } }
+            if (ltOn != triggerLHeld && event.deviceId !in triggerKeyDevsL) { triggerLHeld = ltOn; keyTable[KeyEvent.KEYCODE_BUTTON_L2]?.let { runAction(it, ltOn, ltOn) } }
+            if (rtOn != triggerFastHeld && event.deviceId !in triggerKeyDevsR) { triggerFastHeld = rtOn; keyTable[KeyEvent.KEYCODE_BUTTON_R2]?.let { runAction(it, rtOn, rtOn) } }
             val localLink = linked && netMode < 0 && linkCount > 1
             if ((sgbMultiPad || localLink) && event.deviceId > 0) {
                 val player = multiPad.playerOf(event.deviceId)
