@@ -171,4 +171,16 @@ static void gfxWarmJoin(void) {
 	gwStarted = false;
 }
 
+/* ---------- 音のバッファをメモリーに固定する ----------
+ *   音を出すスレッドは急ぎの仕事。使うメモリーが追い出されていると、読み戻すあいだ止まって音が途切れる。 */
+static bool audioBuffersLocked = false;
+static void audioLockBuffers(void) {
+	if (audioBuffersLocked || !atomic_load(&audioMlockWanted)) return;
+	bool ok = mlock(ring, sizeof(ring)) == 0;
+	ok = (mlock(audioScratch, sizeof(audioScratch)) == 0) && ok;
+	ok = (mlock(awBuf, sizeof(awBuf)) == 0) && ok;
+	audioBuffersLocked = true;
+	LOGI("音のバッファをメモリーに固定しました%s", ok ? "" : "（一部できませんでした）");
+}
+
 #endif

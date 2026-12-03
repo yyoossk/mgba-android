@@ -228,7 +228,8 @@ object CompatTable {
             val key = g.optString("device").takeIf { it.isNotEmpty() }?.let { "device:" + it.uppercase() }
                 ?: g.optString("gba").takeIf { it.isNotEmpty() }?.let { "gba:" + it.uppercase() }
                 ?: g.optString("gbaTitle").takeIf { it.isNotEmpty() }?.let { "gbatitle:" + it.uppercase() }
-                ?: g.optString("gb").takeIf { it.isNotEmpty() }?.let { "gb:" + it.uppercase() } ?: continue
+                ?: g.optString("gb").takeIf { it.isNotEmpty() }?.let { "gb:" + it.uppercase() }
+                ?: g.optString("gbPrefix").takeIf { it.isNotEmpty() }?.let { "gbprefix:" + it.uppercase() } ?: continue
             val set = g.optJSONObject("set") ?: continue
             val m = HashMap<String, String>()
             set.keys().forEach { k -> m[k] = set.optString(k) }
@@ -278,6 +279,9 @@ object CompatTable {
         val out = HashMap<String, String>()
         val whys = ArrayList<String>()
         t.filter { it.first.startsWith("device:") && dev.startsWith(it.first.removePrefix("device:")) }.forEach { out.putAll(it.second); it.second[WHY]?.let(whys::add) }
+        // 第29弾：GB のヘッダーの名前の前の方で合わせる（GBC のソフトは名前のうしろにメーカーの番号などが続くため）
+        val gbName = keys.firstOrNull { it.startsWith("gb:") }?.removePrefix("gb:")
+        if (gbName != null) t.filter { it.first.startsWith("gbprefix:") && gbName.startsWith(it.first.removePrefix("gbprefix:")) }.forEach { out.putAll(it.second); it.second[WHY]?.let(whys::add) }
         for (k in keys) {
             val e = t.firstOrNull { it.first == k } ?: continue
             out.putAll(e.second)

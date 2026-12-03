@@ -149,6 +149,7 @@ static uint16_t netNextId = 1;
 #define NET_QUEUE 128
 static struct NetMsg netQueue[NET_QUEUE];
 static unsigned netQHead = 0, netQTail = 0;
+static pthread_cond_t netArrive = PTHREAD_COND_INITIALIZER; /* 第29弾：メッセージが届いたら知らせる */
 
 /* UDP：届いたか分からないメッセージ（送り直す） */
 #define NET_PENDING 64
@@ -623,6 +624,7 @@ static void netReceived(const struct NetMsg* m, const NetAddr* fromAddr) {
 	if (netQTail - netQHead < NET_QUEUE) {
 		netQueue[netQTail++ % NET_QUEUE] = *m;
 	}
+	pthread_cond_broadcast(&netArrive); /* 第29弾：返事を待っているエミュのスレッドをすぐ起こす */
 	pthread_mutex_unlock(&netLock);
 }
 
@@ -692,6 +694,7 @@ static void netPunchRegister(void) {
 
 static void* netMain(void* arg) {
 	(void) arg;
+	timerSlackThisThread(); /* 第29弾 */
 	int64_t lastHello = 0;
 	int64_t lastPing = 0;
 	int64_t lastRegister = 0;
@@ -1201,8 +1204,19 @@ static bool netWaitReplyInner(int from, uint8_t seq, uint32_t* out, uint8_t gbMi
 				return true;
 			}
 		}
-		struct timespec ts = { 0, 100000 };
-		nanosleep(&ts, NULL);
+		/* 第29弾：届くまで眠り、届いたらすぐ起きる（念のため 1ms で見直す） */
+		pthread_mutex_lock(&netLock);
+		if (netQHead == netQTail) {
+			struct timespec ts;
+			clock_gettime(CLOCK_REALTIME, &ts);
+			ts.tv_nsec += 1000000;
+			if (ts.tv_nsec >= 1000000000L) {
+				ts.tv_nsec -= 1000000000L;
+				ts.tv_sec += 1;
+			}
+			pthread_cond_timedwait(&netArrive, &netLock, &ts);
+		}
+		pthread_mutex_unlock(&netLock);
 	}
 	return false;
 }

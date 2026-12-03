@@ -24,6 +24,17 @@ static pthread_cond_t awCond = PTHREAD_COND_INITIALIZER;
 static void* awMain(void* arg) {
 	(void) arg;
 	int16_t chunk[1024 * 2];
+	/* 第29弾：音の加工のスレッドも急ぎの仕事として動かす（リアルタイム → 高い nice）。速さの目安も付ける */
+	timerSlackThisThread();
+	{
+		struct sched_param sp = { .sched_priority = 1 };
+		if (sched_setscheduler(0, SCHED_FIFO, &sp) != 0) {
+			for (int nice = -19; nice <= -10; ++nice) {
+				if (setpriority(PRIO_PROCESS, 0, nice) == 0) break;
+			}
+		}
+		if (atomic_load(&uclampMin) > 0) uclampThisThread(atomic_load(&uclampMin));
+	}
 	while (atomic_load(&awRunning)) {
 		unsigned r = atomic_load(&awRead), w = atomic_load(&awWrite);
 		if (r == w) {

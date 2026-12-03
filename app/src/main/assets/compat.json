@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "about": "mGBA for Android の互換性の表。ゲームの設定で決めたものが優先。gba = ゲームコード（4 文字。3 文字なら地域を問わない）、gb = ヘッダーの名前。devices = 端末ごと（\"device\": \"メーカー/機種\" の前の方。例 \"SAMSUNG/SM-A\"）",
   "games": [
     {
@@ -61,6 +61,34 @@
         "saveType": "3"
       },
       "why": "Pokémon FRLG hacks with a broken game code: Flash 1M"
+    },
+    {
+      "gbPrefix": "ZELDA DIN",
+      "set": {
+        "gbModel": "AGB"
+      },
+      "why": "The Legend of Zelda: Oracle of Seasons — extra shop when run on a GBA"
+    },
+    {
+      "gbPrefix": "ZELDA NAYRU",
+      "set": {
+        "gbModel": "AGB"
+      },
+      "why": "The Legend of Zelda: Oracle of Ages — extra shop when run on a GBA"
+    },
+    {
+      "gbPrefix": "SHANTAE",
+      "set": {
+        "gbModel": "AGB"
+      },
+      "why": "Shantae — extra content when run on a GBA"
+    },
+    {
+      "gbPrefix": "WENDY",
+      "set": {
+        "gbModel": "AGB"
+      },
+      "why": "Wendy: Every Witch Way — extra content when run on a GBA"
     }
   ],
   "devices": []

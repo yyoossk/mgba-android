@@ -124,6 +124,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private val multiPad = MultiPad()
     private var cameraPicture: android.graphics.Bitmap? = null
     private var thermalReduced = false
+    private var thermalLightOn = false
     private var rumbleAmp = 255
 
     private val pickEReaderImage = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -150,8 +151,56 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var eReaderPhotoUri: android.net.Uri? = null
     private val takeEReaderPhoto = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val uri = eReaderPhotoUri
-        if (ok && uri != null) scanEReaderUri(uri)
-        else Toast.makeText(this, R.string.ereader_photo_cancel, Toast.LENGTH_SHORT).show()
+        if (ok && uri != null) {
+            scanEReaderUri(uri)
+            // 第29弾：続けて読む：次の 1 枚（裏面・次のカード）を撮るか聞く
+            if (eReaderBurst) {
+                eReaderBurstCount++
+                showDialog(PadDialog(this)
+                    .setMessage(getString(R.string.ereader_burst_next, eReaderBurstCount))
+                    .setPositiveButton(R.string.ereader_burst_shoot) { _, _ -> shootEReader() }
+                    .setNegativeButton(R.string.ereader_burst_done) { _, _ -> eReaderBurst = false })
+            }
+        } else {
+            eReaderBurst = false
+            Toast.makeText(this, R.string.ereader_photo_cancel, Toast.LENGTH_SHORT).show()
+        }
+    }
+    private var eReaderBurst = false
+    private var eReaderBurstCount = 0
+
+    /** 第29弾：ポケットカメラの電池セーブから撮った写真（最大 30 枚）を取り出して、ギャラリーに PNG で保存する */
+    private fun exportCameraAlbum() {
+        val sram = runCatching { NativeLib.getSaveData() }.getOrNull()
+        if (sram == null || sram.size < 0x20000) {
+            Toast.makeText(this, R.string.camera_album_none, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val shades = intArrayOf(0xFFFFFF, 0xAAAAAA, 0x555555, 0x000000)
+        val stamp = MediaSaver.stamp()
+        var saved = 0
+        for (slot in 0 until 30) {
+            // 0x11B2 から 30 バイト：使っている枠（0xFF は空き・消したもの）
+            if ((sram[0x11B2 + slot].toInt() and 0xFF) == 0xFF) continue
+            val base = 0x2000 + slot * 0x1000
+            val px = IntArray(128 * 112)
+            var any = false
+            for (ty in 0 until 14) for (tx in 0 until 16) {
+                val t = base + (ty * 16 + tx) * 16
+                for (row in 0 until 8) {
+                    val lo = sram[t + row * 2].toInt() and 0xFF
+                    val hi = sram[t + row * 2 + 1].toInt() and 0xFF
+                    for (bit in 0 until 8) {
+                        val c = ((lo shr (7 - bit)) and 1) or (((hi shr (7 - bit)) and 1) shl 1)
+                        if (c != 0) any = true
+                        px[(ty * 8 + row) * 128 + tx * 8 + bit] = shades[c]
+                    }
+                }
+            }
+            if (!any) continue
+            if (MediaSaver.savePng(this, "pocketcamera_${stamp}_%02d".format(slot + 1), px, 128, 112, 4) != null) saved++
+        }
+        Toast.makeText(this, if (saved > 0) getString(R.string.camera_album_saved, saved) else getString(R.string.camera_album_none), Toast.LENGTH_LONG).show()
     }
     private fun shootEReader() {
         runCatching {
@@ -513,6 +562,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     /** 遊んでいる途中でも変えられる設定を反映する */
     private fun applySettings() {
+        cacheTickSettings()
         // 画面の向き：既定は自動回転（端末の回転ロックがかかっていても、本体の向きに合わせて回す）
         requestedOrientation = when (config.str("orientation", "sensor")) {
             "user" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
@@ -868,11 +918,21 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         for (t in prevTick + 1..tick) if (t % n == k) return true
         return false
     }
+    // 第29弾：ゲーム中に毎回読む設定は、設定を反映するときに 1 回だけ読んでおく（毎回の読み出し・ゴミを減らす）
+    private var tickAdaptive = true
+    private var tickPrinter = false
+    private var tickZoid = false
+    private fun cacheTickSettings() {
+        tickAdaptive = config.bool("tickerAdaptive", true)
+        tickPrinter = config.game.getBoolean("printer", false)
+        tickZoid = config.str("gbaGpioDevice", "0") == "3"
+    }
+
     private val ticker = object : Runnable {
         override fun run() {
             prevTick = tick
             // 速く動かす必要があるとき（連射・振動・マウス・カメラ・スクリプトの表示）だけ 16ms ごと。ほかは 48ms ごと（UI の仕事と GC を減らす）
-            val fast = !config.bool("tickerAdaptive", true) || (touchTurbo or hwTurbo) != 0 || useRumble || mouseKeys != 0 ||
+            val fast = !tickAdaptive || (touchTurbo or hwTurbo) != 0 || useRumble || mouseKeys != 0 ||
                 cameraPicture != null || scriptOverlay.visibility == View.VISIBLE || !loaded
             tickStep = if (fast) 1 else 3
             tick += tickStep
@@ -892,14 +952,14 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 mouseDecay()
                 cheevos?.pump(menuOpen || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
                 if (every(30, 0) && stats.visibility == View.VISIBLE) updateStats()
-                if (every(30, 15) && config.game.getBoolean("printer", false)) checkPrinter()
+                if (every(30, 15) && tickPrinter) checkPrinter()
                 if (every(300, 100)) checkThermal()
                 if (every(300, 150)) checkThermalForecast()
                 if (every(120, 60)) checkCpuHeadroom()
                 if (every(30, 10)) checkSleeping()
                 if (every(60, 40)) checkVolumeZero()
                 if (every(30, 25)) reportGcCount()
-                if (every(10, 3) && config.str("gbaGpioDevice", "0") == "3") showZoidAction()
+                if (every(10, 3) && tickZoid) showZoidAction()
                 if (every(60, 20)) checkSaveTypeChange()
                 if (every(1800, 200)) checkBattery()
                 if (every(10, 5) && cameraPicture != null) feedCameraPicture()
@@ -1139,7 +1199,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
         }
         if (hardware and NativeLib.HW_LIGHT_SENSOR != 0 && lightAuto) {
-            sm.getDefaultSensor(Sensor.TYPE_LIGHT)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
+            val light = sm.getDefaultSensor(Sensor.TYPE_LIGHT)
+            if (light != null) sm.registerListener(this, light, SensorManager.SENSOR_DELAY_NORMAL)
+            else if (config.bool("solarCamera", true)) startSolarCamera() // 第29弾：光センサーがない端末はカメラの明るさで
         }
         useRumble = hardware and NativeLib.HW_RUMBLE != 0 || config.game.getBoolean("gbPlayer", false)
         if (useRumble && vibrator == null) {
@@ -1150,6 +1212,77 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     private fun stopSensors() {
         sensorManager?.unregisterListener(this)
+        stopSolarCamera()
+    }
+
+    // ---------- 第29弾：光センサーがない端末では、カメラの明るさを太陽センサーの代わりに ----------
+    private var solarCameraOn = false
+    private var solarAsked = false
+    private val solarPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startSolarCamera()
+    }
+    private fun startSolarCamera() {
+        if (solarCameraOn || cameraBound) return
+        if (androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            if (!solarAsked) {
+                solarAsked = true
+                Toast.makeText(this, R.string.solar_camera_ask, Toast.LENGTH_LONG).show()
+                solarPermission.launch(android.Manifest.permission.CAMERA)
+            }
+            return
+        }
+        val future = androidx.camera.lifecycle.ProcessCameraProvider.getInstance(this)
+        future.addListener({
+            val provider = runCatching { future.get() }.getOrNull() ?: return@addListener
+            @Suppress("DEPRECATION")
+            val analysis = androidx.camera.core.ImageAnalysis.Builder()
+                .setTargetResolution(android.util.Size(160, 120))
+                .setBackpressureStrategy(androidx.camera.core.ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .build()
+            var lastAt = 0L
+            analysis.setAnalyzer(cameraExecutor) { image ->
+                try {
+                    val now = android.os.SystemClock.uptimeMillis()
+                    if (now - lastAt >= 250) {
+                        lastAt = now
+                        // 明るさ（Y）の平均を 8 画素おきに測る
+                        val plane = image.planes[0]
+                        val buf = plane.buffer
+                        var sum = 0L
+                        var n = 0
+                        var y = 0
+                        while (y < image.height) {
+                            var x = 0
+                            while (x < image.width) {
+                                val i = y * plane.rowStride + x * plane.pixelStride
+                                if (i < buf.limit()) { sum += (buf.get(i).toInt() and 0xFF); n++ }
+                                x += 8
+                            }
+                            y += 8
+                        }
+                        if (n > 0) {
+                            // カメラは明るさを自動で合わせるので、明るいほど強めに伸ばす（屋外の日なた ≒ 240）
+                            val avg = sum.toFloat() / n / 255f
+                            NativeLib.setLight((Math.pow(avg.toDouble(), 0.6) * 255).toInt().coerceIn(0, 255))
+                        }
+                    }
+                } finally {
+                    image.close()
+                }
+            }
+            runCatching {
+                provider.bindToLifecycle(this, androidx.camera.core.CameraSelector.DEFAULT_BACK_CAMERA, analysis)
+                solarCameraOn = true
+                solarAnalysis = analysis
+            }
+        }, androidx.core.content.ContextCompat.getMainExecutor(this))
+    }
+    private var solarAnalysis: androidx.camera.core.ImageAnalysis? = null
+    private fun stopSolarCamera() {
+        val a = solarAnalysis ?: return
+        runCatching { androidx.camera.lifecycle.ProcessCameraProvider.getInstance(this).get().unbind(a) }
+        solarAnalysis = null
+        solarCameraOn = false
     }
 
     private var tiltSwap = false
@@ -1215,16 +1348,47 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val duty = NativeLib.getRumbleDuty()
         val on = r and 1 != 0 || duty > 0
         val count = r ushr 1
-        val v = vibrator ?: return
+        // 第29弾：つないだゲームパッドも振動させる（本体と一緒に）
+        val pads = padVibrators()
+        val v = vibrator
+        if (v == null && pads.isEmpty()) return
         if (on || count != lastRumbleCount) {
             // 振動中は短い振動をつなげる
-            if (Build.VERSION.SDK_INT >= 26) v.vibrate(rumbleEffect(v, if (duty > 0) duty else 255))
-            else @Suppress("DEPRECATION") v.vibrate(40)
+            if (v != null) {
+                if (Build.VERSION.SDK_INT >= 26) v.vibrate(rumbleEffect(v, if (duty > 0) duty else 255))
+                else @Suppress("DEPRECATION") v.vibrate(40)
+            }
+            for (p in pads) runCatching {
+                if (Build.VERSION.SDK_INT >= 26) p.vibrate(VibrationEffect.createOneShot(40, if (p.hasAmplitudeControl()) (rumbleAmp * ((duty.takeIf { it > 0 } ?: 255) + 32) / 256).coerceIn(1, 255) else VibrationEffect.DEFAULT_AMPLITUDE))
+                else @Suppress("DEPRECATION") p.vibrate(40)
+            }
         } else if (rumbleWasOn) {
-            v.cancel()
+            v?.cancel()
+            for (p in pads) runCatching { p.cancel() }
         }
         rumbleWasOn = on
         lastRumbleCount = count
+    }
+
+    /** 第29弾：振動できるゲームパッド（2 秒ごとに見直す） */
+    private var padVibCache: List<android.os.Vibrator> = emptyList()
+    private var padVibAt = 0L
+    private fun padVibrators(): List<android.os.Vibrator> {
+        if (!config.bool("padRumble", true)) return emptyList()
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - padVibAt < 2000) return padVibCache
+        padVibAt = now
+        padVibCache = runCatching {
+            android.view.InputDevice.getDeviceIds().mapNotNull { id ->
+                val d = android.view.InputDevice.getDevice(id) ?: return@mapNotNull null
+                val pad = d.sources and android.view.InputDevice.SOURCE_GAMEPAD == android.view.InputDevice.SOURCE_GAMEPAD ||
+                    d.sources and android.view.InputDevice.SOURCE_JOYSTICK == android.view.InputDevice.SOURCE_JOYSTICK
+                if (!pad) return@mapNotNull null
+                val vib = if (Build.VERSION.SDK_INT >= 31) d.vibratorManager.defaultVibrator else @Suppress("DEPRECATION") d.vibrator
+                vib.takeIf { it.hasVibrator() }
+            }
+        }.getOrDefault(emptyList())
+        return padVibCache
     }
 
     // ---------- ポケットカメラ ----------
@@ -2800,11 +2964,22 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     /** 端末が熱くなってきたらランアヘッドを減らす（Android 11 以降） */
     private fun checkThermal() {
         if (Build.VERSION.SDK_INT < 30 || !config.bool("thermalGuard", true)) return
-        val runAhead = config.int("runAhead", 0)
-        if (runAhead <= 0) return
         val pm = getSystemService(PowerManager::class.java) ?: return
         val headroom = pm.getThermalHeadroom(10)
         if (headroom.isNaN()) return
+        // 第29弾：熱くなってきたら、高画質の拡大・音の補間・重い音の効果も軽くする（ランアヘッドがなくても）
+        if (config.bool("thermalLight", true)) {
+            if (!thermalLightOn && headroom > 0.9f) {
+                thermalLightOn = true
+                NativeLib.setThermalLight(true)
+                Toast.makeText(this, R.string.thermal_light_on, Toast.LENGTH_SHORT).show()
+            } else if (thermalLightOn && headroom < 0.7f) {
+                thermalLightOn = false
+                NativeLib.setThermalLight(false)
+            }
+        }
+        val runAhead = config.int("runAhead", 0)
+        if (runAhead <= 0) return
         if (!thermalReduced && headroom > 0.95f) {
             thermalReduced = true
             NativeLib.setRunAhead(if (config.bool("runAheadInstance", false)) 1 else 0)
@@ -2918,7 +3093,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         items += getString(R.string.menu_diagnose) to { showDiagnosis() }
         items += getString(if (config.game.getString("compatMode", "") == "1") R.string.menu_compat_off else R.string.menu_compat_on) to { toggleCompatMode() }
         if (hardware and NativeLib.HW_EREADER != 0) items += getString(R.string.menu_ereader_image) to { pickEReaderImage.launch(arrayOf("image/*")) }
-        if (hardware and NativeLib.HW_EREADER != 0) items += getString(R.string.menu_ereader_camera) to { shootEReader() }
+        if (hardware and NativeLib.HW_EREADER != 0) items += getString(R.string.menu_ereader_camera) to { eReaderBurst = false; shootEReader() }
+        if (hardware and NativeLib.HW_EREADER != 0) items += getString(R.string.menu_ereader_camera_burst) to { eReaderBurst = true; eReaderBurstCount = 0; shootEReader() }
+        if (hardware and NativeLib.HW_POCKETCAM != 0) items += getString(R.string.menu_camera_album) to { exportCameraAlbum() }
         if (hardware and NativeLib.HW_POCKETCAM != 0) items += getString(if (cameraPicture == null) R.string.menu_camera_picture else R.string.menu_camera_live) to {
             if (cameraPicture == null) pickCameraImage.launch(arrayOf("image/*")) else { cameraPicture = null; checkCamera() }
         }

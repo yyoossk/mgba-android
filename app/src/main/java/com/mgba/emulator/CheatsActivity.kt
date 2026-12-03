@@ -137,6 +137,7 @@ class CheatsActivity : AppCompatActivity() {
             setText(label)
             setOnClickListener { onClick() }
         }
+        buttons.addView(button(R.string.cheat_online) { searchOnline() })
         buttons.addView(button(R.string.cheat_db) { searchDatabase() })
         buttons.addView(button(R.string.cheat_import) { importFile.launch(arrayOf("*/*")) })
         buttons.addView(button(R.string.cheat_add) { edit(null) })
@@ -262,6 +263,60 @@ class CheatsActivity : AppCompatActivity() {
             .show()
     }
 
+    /** 第29弾：チートの一覧（libretro-database の cht フォルダ）をネットから探して取り込む */
+    private fun searchOnline() {
+        val ext = romName.substringAfterLast('.', "").lowercase()
+        val system = when (ext) {
+            "gb", "dmg", "sgb" -> "Nintendo - Game Boy"
+            "gbc", "cgb" -> "Nintendo - Game Boy Color"
+            else -> "Nintendo - Game Boy Advance"
+        }
+        Toast.makeText(this, R.string.cheat_online_loading, Toast.LENGTH_SHORT).show()
+        val app = applicationContext
+        Thread {
+            val list = runCatching { onlineList(app, system) }.getOrNull()
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                if (list == null) {
+                    Toast.makeText(this, R.string.cheat_online_failed, Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                val words = romName.substringBeforeLast('.').lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }
+                val ranked = list.map { (n, u) -> Triple(n, u, words.count { n.lowercase().contains(it) }) }
+                    .filter { it.third > 0 }
+                    .sortedByDescending { it.third }
+                    .take(40)
+                if (ranked.isEmpty()) {
+                    Toast.makeText(this, getString(R.string.cheat_db_none, list.size), Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                PadDialog(this)
+                    .setTitle(R.string.cheat_online)
+                    .setItems(ranked.map { it.first.substringBeforeLast('.') }.toTypedArray()) { _, which -> downloadCht(ranked[which].second) }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
+        }.apply { isDaemon = true }.start()
+    }
+
+    private fun downloadCht(url: String) {
+        Thread {
+            val text = runCatching { httpGet(url) }.getOrNull()
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                if (text == null) {
+                    Toast.makeText(this, R.string.cheat_online_failed, Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                val added = CheatFile.parseCht(text)
+                added.forEach { it.enabled = false }
+                cheats.addAll(added)
+                saveAll()
+                Toast.makeText(this, getString(R.string.cheat_imported, added.size), Toast.LENGTH_SHORT).show()
+            }
+        }.apply { isDaemon = true }.start()
+    }
+
     private fun saveAll(notify: Boolean = true) {
         CheatFile.save(store.cheatFile(romName), cheats)
         if (notify) adapter.notifyDataSetChanged()
@@ -330,6 +385,38 @@ class CheatsActivity : AppCompatActivity() {
     }
 
     companion object {
+        /** 一覧（名前 → ダウンロード先）。1 日のあいだは覚えておいたものを使う */
+        fun onlineList(context: Context, system: String): List<Pair<String, String>> {
+            val cache = File(context.cacheDir, "cht_" + system.replace(Regex("[^A-Za-z0-9]"), "_") + ".json")
+            val json = if (cache.exists() && System.currentTimeMillis() - cache.lastModified() < 24L * 3600 * 1000) cache.readText() else {
+                val url = "https://api.github.com/repos/libretro/libretro-database/contents/cht/" + java.net.URLEncoder.encode(system, "UTF-8").replace("+", "%20")
+                httpGet(url).also { cache.writeText(it) }
+            }
+            val arr = org.json.JSONArray(json)
+            val out = ArrayList<Pair<String, String>>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val name = o.optString("name")
+                val dl = o.optString("download_url")
+                if (name.lowercase().endsWith(".cht") && dl.startsWith("https://")) out += name to dl
+            }
+            return out
+        }
+
+        fun httpGet(url: String): String {
+            val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+            c.connectTimeout = 10000
+            c.readTimeout = 20000
+            c.setRequestProperty("User-Agent", "mGBA-Android")
+            c.setRequestProperty("Accept", "application/vnd.github+json")
+            try {
+                if (c.responseCode !in 200..299) throw java.io.IOException("HTTP " + c.responseCode)
+                return c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+            } finally {
+                c.disconnect()
+            }
+        }
+
         const val EXTRA_ROM = "rom"
         const val EXTRA_IN_GAME = "inGame"
 

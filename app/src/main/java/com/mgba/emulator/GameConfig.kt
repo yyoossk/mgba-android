@@ -274,7 +274,8 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.underrunDump", if (bool("underrunDump", false)) "1" else "0")
         // 第29弾
         for ((key29, def29) in listOf("romPrefault" to true, "hintSpike" to true, "audioEarly" to true, "gfxWarm" to true, "audioSameCluster" to true,
-                "drcOutput" to true, "softLimit" to true, "reopenFade" to true, "rbTimeSync" to true)) {
+                "drcOutput" to true, "softLimit" to true, "reopenFade" to true, "rbTimeSync" to true,
+                "badHeaderSkipBios" to true, "timerSlack" to true, "audioBackendFallback" to true, "audioMlock" to true, "hintGpu" to true, "fxAutoLightAudio" to true)) {
             put("android.$key29", if (bool(key29, def29)) "1" else "0")
         }
         put("android.reportDir", java.io.File(context.getExternalFilesDir(null) ?: context.filesDir, "reports").absolutePath)

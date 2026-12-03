@@ -93,6 +93,9 @@
             <SwitchPreferenceCompat app:key="drcOutput" app:title="@string/pg_drcOutput_title" app:summary="@string/pg_drcOutput_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="softLimit" app:title="@string/pg_softLimit_title" app:summary="@string/pg_softLimit_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="reopenFade" app:title="@string/pg_reopenFade_title" app:summary="@string/pg_reopenFade_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="audioMlock" app:title="@string/pg_audioMlock_title" app:summary="@string/pg_audioMlock_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="audioBackendFallback" app:title="@string/pg_audioBackendFallback_title" app:summary="@string/pg_audioBackendFallback_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="fxAutoLightAudio" app:title="@string/pg_fxAutoLightAudio_title" app:summary="@string/pg_fxAutoLightAudio_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="audioEarly" app:title="@string/pg_audioEarly_title" app:summary="@string/pg_audioEarly_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="audioSameCluster" app:title="@string/pg_audioSameCluster_title" app:summary="@string/pg_audioSameCluster_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="leAudioInfo" app:title="@string/pg_leAudioInfo_title" app:summary="@string/pg_leAudioInfo_summary" app:defaultValue="true" />
@@ -227,6 +230,9 @@
             <SwitchPreferenceCompat app:key="sustained" app:title="@string/pg_sustained_title" app:summary="@string/pg_sustained_summary" app:defaultValue="false" />
             <SwitchPreferenceCompat app:key="threadBoost" app:title="@string/pg_threadBoost_title" app:summary="@string/pg_threadBoost_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="romPrefault" app:title="@string/pg_romPrefault_title" app:summary="@string/pg_romPrefault_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="timerSlack" app:title="@string/pg_timerSlack_title" app:summary="@string/pg_timerSlack_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="hintGpu" app:title="@string/pg_hintGpu_title" app:summary="@string/pg_hintGpu_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="thermalLight" app:title="@string/pg_thermalLight_title" app:summary="@string/pg_thermalLight_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="hintSpike" app:title="@string/pg_hintSpike_title" app:summary="@string/pg_hintSpike_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="gfxWarm" app:title="@string/pg_gfxWarm_title" app:summary="@string/pg_gfxWarm_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="gameState" app:title="@string/pg_gameState_title" app:summary="@string/pg_gameState_summary" app:defaultValue="true" />
@@ -262,6 +268,8 @@
             <SwitchPreferenceCompat app:key="gbSramMax" app:title="@string/pg_gbSramMax_title" app:summary="@string/pg_gbSramMax_summary" app:defaultValue="false" />
             <SwitchPreferenceCompat app:key="gameDebugLog" app:title="@string/pg_gameDebugLog_title" app:summary="@string/pg_gameDebugLog_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="hangReport" app:title="@string/pg_hangReport_title" app:summary="@string/pg_hangReport_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="padRumble" app:title="@string/pg_padRumble_title" app:summary="@string/pg_padRumble_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="solarCamera" app:title="@string/pg_solarCamera_title" app:summary="@string/pg_solarCamera_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="compatUpdate" app:title="@string/pg_compatUpdate_title" app:summary="@string/pg_compatUpdate_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="compatWhyToast" app:title="@string/pg_compatWhyToast_title" app:summary="@string/pg_compatWhyToast_summary" app:defaultValue="true" />
         </PreferenceCategory>
@@ -271,6 +279,7 @@
         <PreferenceCategory app:title="@string/pg_cat_51934">
             <SwitchPreferenceCompat app:key="autoState" app:title="@string/pg_autoState_title" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="safeSave" app:title="@string/pg_safeSave_title" app:summary="@string/pg_safeSave_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="badHeaderSkipBios" app:title="@string/pg_badHeaderSkipBios_title" app:summary="@string/pg_badHeaderSkipBios_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="saveAsync" app:title="@string/pg_saveAsync_title" app:summary="@string/pg_saveAsync_summary" app:defaultValue="true" />
         </PreferenceCategory>
     </PreferenceScreen>

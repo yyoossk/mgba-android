@@ -22,6 +22,7 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <dlfcn.h>
+#include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
 #ifdef __ANDROID__
@@ -138,6 +139,12 @@ static atomic_bool drcOutputWanted = true;   /* 設定：出力側に残って�
 static atomic_int drcOutputDev = 0;
 static atomic_bool audioReopenFadeWanted = true; /* 設定：出力を開き直したら、なめらかにつなぐ（第29弾） */
 static atomic_bool audioReopenFade = false;
+static atomic_bool audioBackendFallback = true; /* 設定：止まり続けるなら AAudio ⇔ Oboe を切り替える（第29弾） */
+static atomic_int audioBackendSwitches = 0;
+static atomic_bool audioMlockWanted = true;     /* 設定：音のバッファをメモリーに固定する（第29弾） */
+static atomic_llong gpuFrameNs = 0;          /* 第29弾：最後に測った GPU の時間（ns） */
+static atomic_bool hintGpuWanted = true;     /* 設定：GPU の時間も Performance Hint に伝える */
+static atomic_bool thermalLight = false;    /* 第29弾：端末が熱い（画面効果・音の補間・音の効果を軽く） */
 static atomic_bool gfxWarmWanted = true;     /* 設定：ROM を読むあいだに GPU のドライバーを読み込む（第29弾） */
 static atomic_bool romPrefaultWanted = true; /* 設定：ROM を先にメモリーへ読む（第29弾） */
 static atomic_bool hintSpikeWanted = true;   /* 設定：急に重くなる前に CPU を上げてもらう（第29弾） */
@@ -258,7 +265,7 @@ static unsigned fxLightUnderruns = 0;
 /* 今使う画面効果（重い場面では 7〜9 を外す） */
 static int fxEffective(void) {
 	int f = atomic_load(&screenEffect);
-	if (f >= 7 && f <= 9 && atomic_load(&fxLightLeft) > 0) {
+	if (f >= 7 && f <= 9 && (atomic_load(&fxLightLeft) > 0 || atomic_load(&thermalLight))) {
 		return 0;
 	}
 	return f;
@@ -756,10 +763,12 @@ static void audioCbAffinity(void) {
 #endif
 }
 
+static void timerSlackThisThread(void);
 static void audioRender(void* data, int32_t numFrames) {
 	atomic_store(&audioCbLastNs, nowNs());
 	if (!atomic_load(&audioCbTid)) {
 		atomic_store(&audioCbTid, (int) syscall(SYS_gettid));
+		timerSlackThisThread(); /* 第29弾 */
 	}
 	audioCbAffinity();
 	if (audioFloatNow) {
@@ -845,7 +854,9 @@ static AAudioStream* audioTryOpen(aaudio_sharing_mode_t sharing) {
 	return s;
 }
 
+static void audioLockBuffers(void);
 static void audioOpen(void) {
+	audioLockBuffers(); /* 第29弾 */
 	pthread_mutex_lock(&audioLock);
 	oboeNow = audioBackend == 2 || (audioBackend == 0 && sdkLevel() <= 27);
 	if (oboeNow) {
@@ -1030,6 +1041,21 @@ static void audioWatchdogCheck(void) {
 	if (!atomic_load(&audioWatchdog) || !atomic_load(&audioReady) || atomic_load(&paused) || !atomic_load(&audioOn)) return;
 	int64_t last = atomic_load(&audioCbLastNs);
 	if (last && nowNs() - last > 500000000LL) {
+		/* 第29弾：開き直しても 10 秒のうちに 3 回止まるなら、出し方（AAudio ⇔ Oboe）を切り替える */
+		static int64_t firstRestart = 0;
+		static int restarts = 0;
+		int64_t now = nowNs();
+		if (!firstRestart || now - firstRestart > 10000000000LL) {
+			firstRestart = now;
+			restarts = 0;
+		}
+		if (++restarts >= 3 && atomic_load(&audioBackendFallback)) {
+			audioBackend = oboeNow ? 1 : 2;
+			restarts = 0;
+			firstRestart = 0;
+			atomic_fetch_add(&audioBackendSwitches, 1);
+			LOGI("開き直しても音が止まるので、出し方を %s に切り替えます", audioBackend == 2 ? "Oboe" : "AAudio");
+		}
 		LOGI("音の出力が 0.5 秒止まっていたので、開き直します");
 		atomic_store(&audioCbLastNs, nowNs());
 		pthread_t t;
@@ -2233,7 +2259,9 @@ static void presentFrameEx(bool newFrame) {
 			glUniform1f(locBlend, gl >= 4 ? 0.f : ghost[gl < 0 ? 0 : gl]);
 		}
 	}
+	bool gqMain = gqBeginEx(false); /* 第29弾：絵を描いた GPU の時間を測る */
 	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+	gqEnd(gqMain);
 	if (!hw) ahbAfterDraw();
 	/* 変わった所だけを知らせる（GPU で GBA を描くとき・間の絵・黒挿入・高画質の拡大のときは全体） */
 	glDamageNext[3] = 0;
@@ -2387,6 +2415,37 @@ static void perfHintAddAudio(void) {
 
 static void perfHintReport(int64_t ns) {
 	perfHintAddAudio();
+	/* 第29弾：Android 15 以上では、GPU にかかった時間も一緒に伝える（GPU の速さも上げてもらう） */
+	static bool looked2 = false;
+	static void* (*wdCreate)(void) = NULL;
+	static void (*wdStart)(void*, int64_t) = NULL;
+	static void (*wdTotal)(void*, int64_t) = NULL;
+	static void (*wdCpu)(void*, int64_t) = NULL;
+	static void (*wdGpu)(void*, int64_t) = NULL;
+	static int (*report2)(APerformanceHintSession*, void*) = NULL;
+	static void* wd = NULL;
+	if (!looked2) {
+		looked2 = true;
+		void* lib = dlopen("libandroid.so", RTLD_NOW);
+		if (lib) {
+			wdCreate = (void* (*)(void)) dlsym(lib, "AWorkDuration_create");
+			wdStart = (void (*)(void*, int64_t)) dlsym(lib, "AWorkDuration_setWorkPeriodStartTimestampNanos");
+			wdTotal = (void (*)(void*, int64_t)) dlsym(lib, "AWorkDuration_setActualTotalDurationNanos");
+			wdCpu = (void (*)(void*, int64_t)) dlsym(lib, "AWorkDuration_setActualCpuDurationNanos");
+			wdGpu = (void (*)(void*, int64_t)) dlsym(lib, "AWorkDuration_setActualGpuDurationNanos");
+			report2 = (int (*)(APerformanceHintSession*, void*)) dlsym(lib, "APerformanceHint_reportActualWorkDuration2");
+			if (wdCreate && wdStart && wdTotal && wdCpu && wdGpu && report2) wd = wdCreate();
+		}
+	}
+	int64_t gpu = atomic_load(&gpuFrameNs);
+	if (hintSession && wd && gpu > 0 && ns > 0 && atomic_load(&hintGpuWanted)) {
+		int64_t now = nowNs();
+		wdStart(wd, now - ns);
+		wdTotal(wd, ns + gpu);
+		wdCpu(wd, ns);
+		wdGpu(wd, gpu);
+		if (report2(hintSession, wd) == 0) return;
+	}
 	if (hintSession && hintReport) {
 		hintReport(hintSession, ns);
 	}
@@ -2436,8 +2495,18 @@ static bool uclampThisThread(int utilMin) {
 #endif
 	return false;
 }
+/* 第29弾：タイマーの遅れの許し幅（timer slack）を最小にする。眠ったあと、決めた時刻ちょうどに起きる
+ *   （Android はふつう 50µs、裏に回ると 50ms までずらしてまとめて起こすことがある） */
+static atomic_bool timerSlackMin = true; /* 設定 */
+static void timerSlackThisThread(void) {
+#ifdef PR_SET_TIMERSLACK
+	if (atomic_load(&timerSlackMin)) prctl(PR_SET_TIMERSLACK, 1UL, 0, 0, 0);
+#endif
+}
+
 static void boostThisThread(void) {
 	pid_t tid = (pid_t) syscall(SYS_gettid);
+	timerSlackThisThread();
 	if (threadBoost && atomic_load(&uclampMin) > 0 && uclampThisThread(atomic_load(&uclampMin))) {
 		LOGI("エミュレーションのスレッドの最低の速さの目安：%d / 1024", atomic_load(&uclampMin));
 	}
@@ -2575,6 +2644,7 @@ static void drainAudio(bool keep) {
 
 #include "audiox.c"
 #include "safesave.c" /* 電池セーブを一時ファイル → 入れ替えで安全に書く */
+#include "compat29.c" /* 第29弾：ヘッダーが壊れた ROM */
 
 /* メモリの値を固定する（メモリ検索の「固定」） */
 #define MAX_FREEZE 64
@@ -4187,6 +4257,18 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			atomic_store(&stateAsync, atoi(v) != 0);
 		} else if (!strcmp(k, "audioSameCluster")) {
 			audioSameCluster = atoi(v) != 0;
+		} else if (!strcmp(k, "timerSlack")) {
+			atomic_store(&timerSlackMin, atoi(v) != 0);
+		} else if (!strcmp(k, "audioBackendFallback")) {
+			atomic_store(&audioBackendFallback, atoi(v) != 0);
+		} else if (!strcmp(k, "audioMlock")) {
+			atomic_store(&audioMlockWanted, atoi(v) != 0);
+		} else if (!strcmp(k, "hintGpu")) {
+			atomic_store(&hintGpuWanted, atoi(v) != 0);
+		} else if (!strcmp(k, "fxAutoLightAudio")) {
+			atomic_store(&afxFxAutoLight, atoi(v) != 0);
+		} else if (!strcmp(k, "badHeaderSkipBios")) {
+			atomic_store(&badHeaderSkip, atoi(v) != 0);
 		} else if (!strcmp(k, "gfxWarm")) {
 			atomic_store(&gfxWarmWanted, atoi(v) != 0);
 		} else if (!strcmp(k, "rbTimeSync")) {
@@ -4316,6 +4398,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	} else if (core->platform(core) == mPLATFORM_GB) {
 		gbxSgbApplyConfig(); /* SGB で遊んだときの色を、GB・GBC でも使う */
 	}
+	if (!bootBios) romHeaderCheck(rom); /* 第29弾：ヘッダーが壊れた ROM は BIOS の起動画面を飛ばす */
 	mCoreLoadForeignConfig(core, &core->config);
 
 	videoBuffer = calloc(MAX_W * MAX_H, sizeof(color_t));
@@ -4722,6 +4805,13 @@ stateQueued:
  *   アプリを止められたり、ほかのアプリのせいで端末全体が重くなって音が途切れたりしないよう、
  *   すぐに作り直せるもの（先読みの状態・記録用の音）を捨て、ひどいときは巻き戻しの長さを 1/4 にする。
  *   level：10 = 少ない、15 = とても少ない、80 = 裏にいて真っ先に止められる */
+/* 第29弾：端末が熱い（Kotlin が熱の余裕を見て知らせる）。高画質の拡大・音の補間・重い音の効果を軽くする */
+JNIEXPORT void JNICALL JNI_FN(setThermalLight)(JNIEnv* env, jclass clazz, jboolean on) {
+	(void) env;
+	(void) clazz;
+	atomic_store(&thermalLight, on ? true : false);
+}
+
 static atomic_int trimCount = 0;
 JNIEXPORT void JNICALL JNI_FN(trimMemory)(JNIEnv* env, jclass clazz, jint level) {
 	(void) env;
@@ -5248,7 +5338,8 @@ JNIEXPORT void JNICALL JNI_FN(raIdle)(JNIEnv* env, jclass clazz) {
 	(void) env;
 	(void) clazz;
 #ifdef APP_CHEEVOS
-	pthread_mutex_lock(&coreLock);
+	/* 第29弾：エミュレーションが 1 フレームを計算中なら待たずに次の回へ（エミュのスレッドを待たせない） */
+	if (pthread_mutex_trylock(&coreLock) != 0) return;
 	if (raClient && core) {
 		raProcessResponses();
 		rc_client_idle(raClient);

@@ -91,6 +91,7 @@ static void* rbStates[RB_RING];
 static uint32_t rbStateFrame[RB_RING];
 static size_t rbStateSize = 0;
 static uint32_t rbStallCount = 0;
+static pthread_cond_t rbArrive = PTHREAD_COND_INITIALIZER; /* 第29弾：相手のボタンが届いたら知らせる */
 static atomic_bool rbTimeSync = true;      /* 設定：GGPO 式の時間合わせ（第29弾） */
 static double rbAdvAvg = 0;                /* 相手より進んでいるフレーム数（ならした値） */
 static atomic_int rbAdvantage100 = 0;      /* 表示用（×100） */
@@ -330,6 +331,7 @@ static bool rbTakeSection(const uint8_t* s, size_t avail, size_t* used) {
 			rbIn[p][f & (RB_INPUTS - 1)] = (uint16_t) (s[6 + i * 2] | (s[7 + i * 2] << 8));
 		}
 		rbNext[p] = last + 1;
+		pthread_cond_broadcast(&rbArrive); /* 第29弾：待っているエミュのスレッドをすぐ起こす */
 	}
 	return true;
 }
@@ -657,6 +659,7 @@ static bool rbRecvMessage(int fd, uint8_t* type, uint8_t** buf, size_t* bufCap, 
 }
 
 static void* rbMain(void* arg) {
+	timerSlackThisThread(); /* 第29弾 */
 	(void) arg;
 	uint8_t* buf = NULL;
 	size_t bufCap = 0;
@@ -1592,11 +1595,21 @@ static bool rbRunFrame(unsigned localKeys) {
 		for (int p = 0; p < rbNumP; ++p) {
 			if (p != rbMe && rbNext[p] < minNext) minNext = rbNext[p];
 		}
-		pthread_mutex_unlock(&rbLock);
 		if (minNext == 0xFFFFFFFFu) minNext = F + 1;
-		if (F < minNext + (uint32_t) rbMaxRollback || !atomic_load(&running) || atomic_load(&paused) || nowNs() > waitUntil) break;
-		struct timespec ts = { 0, 500000 };
-		nanosleep(&ts, NULL);
+		if (F < minNext + (uint32_t) rbMaxRollback || !atomic_load(&running) || atomic_load(&paused) || nowNs() > waitUntil) {
+			pthread_mutex_unlock(&rbLock);
+			break;
+		}
+		/* 第29弾：届くまで眠り、届いたらすぐ起きる（念のため 0.5ms で見直す） */
+		struct timespec ts;
+		clock_gettime(CLOCK_REALTIME, &ts);
+		ts.tv_nsec += 500000;
+		if (ts.tv_nsec >= 1000000000L) {
+			ts.tv_nsec -= 1000000000L;
+			ts.tv_sec += 1;
+		}
+		pthread_cond_timedwait(&rbArrive, &rbLock, &ts);
+		pthread_mutex_unlock(&rbLock);
 	}
 	if (F >= minNext + (uint32_t) rbMaxRollback) {
 		atomic_fetch_add(&rbStalls, 1);

@@ -25,6 +25,8 @@ static int afxInterpEff = 0;            /* 今使う方式（0 = afxInterp の�
 static int afxLightFrames = 0;
 static unsigned afxLastUnder = 0;
 static atomic_int afxLightCount = 0;
+static atomic_bool afxFxAutoLight = true; /* 設定（第29弾） */
+static bool afxFxLight = false;           /* 今、重い効果を外している */
 
 /* 1 フレームごと（エミュレーションのスレッド）。heavy = 前に重かった場面に入った */
 static void afxFrameTick(bool heavy) {
@@ -33,12 +35,15 @@ static void afxFrameTick(bool heavy) {
 		afxLastUnder = u;
 		heavy = true;
 	}
-	if (heavy && afxInterp == 4 && atomic_load(&afxAutoLight)) {
+	if (atomic_load(&thermalLight)) heavy = true; /* 第29弾：端末が熱いあいだはずっと軽く */
+	if (heavy && atomic_load(&afxAutoLight)) {
 		if (afxLightFrames <= 0) atomic_fetch_add(&afxLightCount, 1);
 		afxLightFrames = 600;
 	}
 	if (afxLightFrames > 0) --afxLightFrames;
 	afxInterpEff = (afxInterp == 4 && afxLightFrames > 0) ? 3 : afxInterp;
+	/* 第29弾：重い場面では、音の効果のうち重いもの（リバーブ・広がり）も外す */
+	afxFxLight = afxLightFrames > 0 && atomic_load(&afxFxAutoLight);
 }
 static int afxStereo = 0;       /* 0 = ステレオ、1 = モノラル、2 = 左右を入れ替える */
 static bool afxNormalize = false;
@@ -347,7 +352,7 @@ static void afxProcess(int16_t* s, unsigned frames) {
 			l = afxBiquadRun(&afxBassFilter, l, 0);
 			r = afxBiquadRun(&afxBassFilter, r, 1);
 		}
-		if (afxCrossfeed && afxStereo != 1) {
+		if (afxCrossfeed && afxStereo != 1 && !afxFxLight) {
 			afxXfLp[0] += xfA * (l - afxXfLp[0]);
 			afxXfLp[1] += xfA * (r - afxXfLp[1]);
 			afxXfDelay[afxXfPos * 2] = afxXfLp[0];
@@ -374,7 +379,7 @@ static void afxProcess(int16_t* s, unsigned frames) {
 			l *= afxDnGain;
 			r *= afxDnGain;
 		}
-		if (afxReverb > 0) {
+		if (afxReverb > 0 && !afxFxLight) {
 			float wet = afxReverbRun((l + r) * 0.5f) * rvMix;
 			l = l * (1.f - rvMix * 0.3f) + wet;
 			r = r * (1.f - rvMix * 0.3f) + wet;
