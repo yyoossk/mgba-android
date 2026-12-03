@@ -2532,7 +2532,7 @@ class MemorySearchDialog(private val activity: AppCompatActivity, private val ch
             inputType = InputType.TYPE_CLASS_NUMBER
         }
         val sizeGroup = android.widget.RadioGroup(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf(1 to getString(R.string.bytes_n, 1), 2 to getString(R.string.bytes_n, 2), 4 to getString(R.string.bytes_n, 4)).forEach { (s, label) ->
+        listOf(1 to ctx.getString(R.string.bytes_n, 1), 2 to ctx.getString(R.string.bytes_n, 2), 4 to ctx.getString(R.string.bytes_n, 4)).forEach { (s, label) ->
             sizeGroup.addView(android.widget.RadioButton(ctx).apply {
                 text = label
                 id = s

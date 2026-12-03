@@ -45,6 +45,16 @@ struct VkPush {
 static bool vkWanted = true;       /* 設定：Vulkan を使う */
 static int vkPresentPref = 0;      /* 設定：出し方。0 = 自動、1 = MAILBOX、2 = FIFO_LATEST_READY、3 = FIFO、4 = IMMEDIATE */
 static bool vkHasFifoLatest = false; /* VK_EXT_present_mode_fifo_latest_ready が使える */
+/* 古い NDK の Vulkan のヘッダーにはないので、自分で決める（値は Vulkan の決まりと同じ） */
+#ifndef VK_EXT_present_mode_fifo_latest_ready
+#define VK_PRESENT_MODE_FIFO_LATEST_READY_EXT ((VkPresentModeKHR) 1000361000)
+#define VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_MODE_FIFO_LATEST_READY_FEATURES_EXT ((VkStructureType) 1000361000)
+typedef struct VkPhysicalDevicePresentModeFifoLatestReadyFeaturesEXT {
+	VkStructureType sType;
+	void* pNext;
+	VkBool32 presentModeFifoLatestReady;
+} VkPhysicalDevicePresentModeFifoLatestReadyFeaturesEXT;
+#endif
 static bool vkActive = false;      /* 今 Vulkan で出している */
 static bool vkBroken = false;      /* 一度失敗した：この起動中は OpenGL にする */
 static VkInstance vkInst = VK_NULL_HANDLE;
