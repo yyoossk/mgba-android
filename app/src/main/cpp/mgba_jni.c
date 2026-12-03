@@ -241,6 +241,13 @@ static void printerUpdate(void);
 static void aheadUpdate(void);
 static void aheadBegin(void);
 static void skipNextFrameDraw(struct mCore* c);
+/* compat3.c（スリープ・プリフェッチ・HALT バグ・時計の進み方など） */
+static bool c3Parse(const char* k, const char* v);
+static void c3Reset(void);
+static void c3AfterLoad(void);
+static void c3BeforeFrame(void);
+static bool c3SleepWait(void);
+static void c3RtcApply(void);
 /* latency.c（重い場面を覚える・半フレーム入力） */
 static int64_t hsFrame(int64_t workNs);
 static bool halfFrameRun(void);
@@ -862,9 +869,29 @@ static int audioLatencyMs(void) {
 static void guardLog(const char* format);
 static void guardFrameDone(void);
 static void guardReset(void);
+static atomic_bool gameDebugLog = true; /* 設定：ゲームのデバッグ出力をログに残す */
+static int64_t nowNs(void);
 static void logCallback(struct mLogger* l, int category, enum mLogLevel level, const char* format, va_list args) {
 	(void) l;
 	if (level & (mLOG_GAME_ERROR | mLOG_STUB | mLOG_WARN)) guardLog(format); /* 止まる原因になりそうなもの */
+	if (atomic_load(&gameDebugLog) && !strcmp(mLogCategoryName(category), "GBA Debug")) {
+		/* ゲーム（自作・改造ソフト）が mGBA のデバッグ出力に書いた文字：どの重さでも残す（1 秒に 100 行まで） */
+		static int64_t winStart = 0;
+		static int winCount = 0;
+		int64_t t = nowNs();
+		if (t - winStart > 1000000000LL) {
+			winStart = t;
+			winCount = 0;
+		}
+		if (++winCount <= 100) {
+			char gbuf[200];
+			vsnprintf(gbuf, sizeof(gbuf), format, args);
+			addLog("[ゲームの出力] %s", gbuf);
+		} else if (winCount == 101) {
+			addLog("[ゲームの出力]（多すぎるので、この 1 秒の残りは省きます）");
+		}
+		return;
+	}
 	if (!(level & (mLOG_FATAL | mLOG_ERROR | mLOG_WARN | mLOG_INFO))) {
 		return;
 	}
@@ -2146,6 +2173,7 @@ static bool rbActive;
 static bool rbRunFrame(unsigned localKeys);
 
 static void runOneFrame(bool keepAudio) {
+	c3BeforeFrame();
 	tapThisFrame = atomic_exchange(&keysTapped, 0);
 	unsigned raw = atomic_load(&keys) | tapThisFrame; /* フレームのあいだに押して離した短い押しも取りこぼさない */
 	unsigned k = gbxKeys(inputHookKeys(raw)); /* 起動時に色を選んだボタンは、離すまでゲームに渡さない */
@@ -2330,6 +2358,12 @@ static void* emuMain(void* arg) {
 		applyPendingWindow();
 		if (!atomic_load(&running)) {
 			break;
+		}
+		if (c3SleepWait()) {
+			/* ゲームがスリープ中：起こすボタンが押されるまで進めない */
+			usleep(16000);
+			next = nowNs();
+			continue;
 		}
 
 		int64_t workStart = nowNs();
@@ -3191,6 +3225,7 @@ static struct VFile* buildPatchedRom(const char* romPath, char** patches, int pa
 
 /* ゲームごとの上書き（セーブ種類・周辺機器）。リセットのたびに mGBA の既定値で上書きされるので毎回かける */
 #include "compat2.c"
+#include "compat3.c"
 #include "gbextra.c"
 
 static void applyUserOverrides(void) {
@@ -3228,6 +3263,7 @@ static void applyRtc(void) {
 	} else {
 		core->rtc.override = RTC_NO_OVERRIDE;
 	}
+	c3RtcApply();
 }
 
 static void applyGbPalette(int preset) {
@@ -3334,6 +3370,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	atomic_store(&slowPercent, 100);
 	raReset();
 	compat2Reset();
+	c3Reset();
 	guardReset();
 	safeSaveEnabled = true;
 	afxReset();
@@ -3515,7 +3552,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			atomic_store(&screenGainPct, atoi(v) > 0 ? atoi(v) : 100);
 		} else if (!strcmp(k, "safeSave")) {
 			safeSaveEnabled = atoi(v) != 0;
-		} else if (compat2Parse(k, v) || afxParse(k, v) || gbxParse(k, v) || latParse(k, v)) {
+		} else if (compat2Parse(k, v) || c3Parse(k, v) || afxParse(k, v) || gbxParse(k, v) || latParse(k, v)) {
 			/* カートリッジまわりの互換性 */
 		} else if (raParse(k, v)) {
 			/* RetroAchievements */
@@ -3616,6 +3653,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	if (rtcAlign) compat2AlignRtc();
 	extraApplyOverrides();
 	applyRtc();
+	c3AfterLoad();
 	audioSetup();
 	CORE_VIDEO_SIZE(core, &vidW, &vidH);
 	{
@@ -3689,6 +3727,7 @@ JNIEXPORT void JNICALL JNI_FN(unloadGame)(JNIEnv* env, jclass clazz) {
 	(void) env;
 	(void) clazz;
 	unloadCore();
+	bgbStop(); /* BGB の通信を切る（エミュレーションのスレッドが止まってから） */
 }
 
 JNIEXPORT void JNICALL JNI_FN(setPaused)(JNIEnv* env, jclass clazz, jboolean p) {
@@ -4945,3 +4984,25 @@ JNIEXPORT void JNICALL JNI_FN(setPadExtraLag)(JNIEnv* env, jclass clazz, jint fr
 	pthread_mutex_unlock(&coreLock);
 }
 
+/* 見つけた待機ループ（GBA）。なければ 0 */
+JNIEXPORT jint JNICALL JNI_FN(getIdleLoop)(JNIEnv* env, jclass clazz) {
+	(void) env;
+	(void) clazz;
+	jint r = 0;
+	pthread_mutex_lock(&coreLock);
+	if (core && core->platform(core) == mPLATFORM_GBA) {
+		struct GBA* gba = core->board;
+		if (gba->idleLoop != IDLE_LOOP_NONE && gba->idleOptimization == IDLE_LOOP_REMOVE) {
+			r = (jint) gba->idleLoop;
+		}
+	}
+	pthread_mutex_unlock(&coreLock);
+	return r;
+}
+
+/* 眠っているか（画面に「スリープ中」と出すため） */
+JNIEXPORT jboolean JNICALL JNI_FN(isSleeping)(JNIEnv* env, jclass clazz) {
+	(void) env;
+	(void) clazz;
+	return atomic_load(&c3Sleeping);
+}

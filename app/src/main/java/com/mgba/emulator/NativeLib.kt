@@ -154,6 +154,10 @@ object NativeLib {
     @JvmStatic external fun setAudioInterp(mode: Int)
     /** Bluetooth のコントローラーの遅れ（フレーム）。自動のランアヘッドに足す */
     @JvmStatic external fun setPadExtraLag(frames: Int)
+    /** 見つけた待機ループ（GBA）。なければ 0 */
+    @JvmStatic external fun getIdleLoop(): Int
+    /** ゲームがスリープ中か */
+    @JvmStatic external fun isSleeping(): Boolean
     @JvmStatic external fun getLog(): String
     @JvmStatic external fun extractRom(archivePath: String, outPath: String): Boolean
     @JvmStatic external fun getGbPaletteNames(): Array<String>

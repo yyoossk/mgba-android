@@ -203,3 +203,116 @@ object Diagnose {
         else -> null
     }
 }
+
+/**
+ * 互換性の表（assets/compat.json と、ネットから取った新しい版）。
+ *   ゲームコード・ヘッダーの名前で探し、見つかった設定を「ゲームの設定がないときの既定」にする。
+ *   新しい版は GitHub のこのアプリの置き場から週に 1 回取る（設定でオフにできる）。
+ */
+object CompatTable {
+    private const val UPDATE_URL = "https://raw.githubusercontent.com/yyoossk/mgba-android/main/app/src/main/assets/compat.json"
+    private var cache: List<Pair<String, Map<String, String>>>? = null // (キー, 設定)。キーは "gba:XXXX" / "gb:NAME"
+
+    private fun updateFile(context: Context) = File(context.filesDir, "compat_update.json")
+
+    private fun parse(text: String): Pair<Int, List<Pair<String, Map<String, String>>>> {
+        val root = org.json.JSONObject(text)
+        val out = ArrayList<Pair<String, Map<String, String>>>()
+        val games = root.optJSONArray("games") ?: return root.optInt("version") to out
+        for (i in 0 until games.length()) {
+            val g = games.optJSONObject(i) ?: continue
+            val key = g.optString("gba").takeIf { it.isNotEmpty() }?.let { "gba:" + it.uppercase() }
+                ?: g.optString("gb").takeIf { it.isNotEmpty() }?.let { "gb:" + it.uppercase() } ?: continue
+            val set = g.optJSONObject("set") ?: continue
+            val m = HashMap<String, String>()
+            set.keys().forEach { k -> m[k] = set.optString(k) }
+            out += key to m
+        }
+        return root.optInt("version") to out
+    }
+
+    private fun table(context: Context): List<Pair<String, Map<String, String>>> {
+        cache?.let { return it }
+        val builtIn = runCatching { parse(context.assets.open("compat.json").bufferedReader().readText()) }.getOrNull()
+        val updated = runCatching { parse(updateFile(context).readText()) }.getOrNull()
+        // 新しいほう（version が大きいほう）を使う
+        val t = (if (updated != null && (builtIn == null || updated.first >= builtIn.first)) updated else builtIn)?.second ?: emptyList()
+        cache = t
+        return t
+    }
+
+    /** ROM から探す。見つからなければ空 */
+    fun lookup(context: Context, rom: File): Map<String, String> {
+        val head = runCatching {
+            java.io.RandomAccessFile(rom, "r").use { f ->
+                val b = ByteArray(minOf(0x150L, f.length()).toInt())
+                f.readFully(b)
+                b
+            }
+        }.getOrNull() ?: return emptyMap()
+        val keys = ArrayList<String>()
+        if (head.size >= 0xC0 && (head[0xB2].toInt() and 0xFF) == 0x96) {
+            val code = String(head, 0xAC, 4, Charsets.US_ASCII).uppercase()
+            keys += "gba:$code"
+            keys += "gba:" + code.take(3)
+        } else if (head.size >= 0x144) {
+            keys += "gb:" + String(head, 0x134, 16, Charsets.US_ASCII).trimEnd { it <= ' ' || it == '\u0000' }.uppercase()
+        }
+        val t = table(context)
+        for (k in keys) t.firstOrNull { it.first == k }?.let { return it.second }
+        return emptyMap()
+    }
+
+    /** 週に 1 回、新しい表を取ってくる（裏のスレッドで。失敗しても何もしない） */
+    fun updateIfOld(context: Context, prefs: android.content.SharedPreferences) {
+        if (!prefs.getBoolean("compatUpdate", true)) return
+        val last = prefs.getLong("compatUpdatedAt", 0L)
+        if (System.currentTimeMillis() - last < 7L * 24 * 3600 * 1000) return
+        val app = context.applicationContext
+        Thread {
+            runCatching {
+                val c = java.net.URL(UPDATE_URL).openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 8000
+                c.readTimeout = 8000
+                val text = c.inputStream.bufferedReader().use { it.readText() }
+                parse(text) // 読めることを確かめてから置く
+                updateFile(app).writeText(text)
+                cache = null
+            }
+            prefs.edit().putLong("compatUpdatedAt", System.currentTimeMillis()).apply()
+        }.apply { isDaemon = true }.start()
+    }
+}
+
+/** RetroArch の圧縮したステート（RZIP）をふつうのステートに戻す。RZIP でなければそのまま */
+object StateImport {
+    private val MAGIC = byteArrayOf('#'.code.toByte(), 'R'.code.toByte(), 'Z'.code.toByte(), 'I'.code.toByte(), 'P'.code.toByte(), 'v'.code.toByte(), 1, '#'.code.toByte())
+
+    fun unwrap(file: File): Boolean {
+        val data = file.readBytes()
+        if (data.size < 20 || !data.copyOfRange(0, 8).contentEquals(MAGIC)) return false
+        val bb = java.nio.ByteBuffer.wrap(data).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        bb.position(8)
+        bb.int // 1 つの塊の大きさ
+        val total = bb.long
+        if (total <= 0 || total > 64L * 1024 * 1024) return false
+        val out = java.io.ByteArrayOutputStream(total.toInt())
+        val buf = ByteArray(1 shl 16)
+        while (bb.remaining() >= 4 && out.size() < total) {
+            val len = bb.int
+            if (len <= 0 || len > bb.remaining()) break
+            val inf = java.util.zip.Inflater()
+            inf.setInput(data, bb.position(), len)
+            while (!inf.finished()) {
+                val n = inf.inflate(buf)
+                if (n == 0 && (inf.needsInput() || inf.needsDictionary())) break
+                out.write(buf, 0, n)
+            }
+            inf.end()
+            bb.position(bb.position() + len)
+        }
+        if (out.size().toLong() != total) return false
+        file.writeBytes(out.toByteArray())
+        return true
+    }
+}

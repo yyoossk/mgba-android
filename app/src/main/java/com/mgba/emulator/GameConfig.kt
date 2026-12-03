@@ -11,11 +11,15 @@ import android.view.KeyEvent
  */
 class GameConfig(private val context: Context, val store: RomStore, val romName: String) {
 
+
     val global: SharedPreferences = globalPrefs(context)
     val game: SharedPreferences = gamePrefs(context, store, romName)
 
     /** 起動し直すときに一時的に変える設定（止まったときの自動の試し直し）。ゲームの設定より先に見る */
     var overrides: Map<String, String> = emptyMap()
+
+    /** 互換性の表（CompatTable）で見つかった、このゲームの既定。ゲームの設定がないときに使う */
+    var known: Map<String, String> = emptyMap()
 
     /** 画面効果の番号。「自動」なら端末の性能に合わせる（余裕あり：2 段の高精細拡大、ふつう：xBR、余裕なし：なし） */
     fun screenEffect(): Int {
@@ -25,11 +29,16 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         return when (AutoQuality.tier(context, global)) { 2 -> 8; 1 -> 7; else -> 0 }
     }
 
-    /** 文字列の設定（一時的な設定 → ゲームの設定 → 共通の設定 → 既定値の順） */
+    /** 互換性モード（ゲームのメニューから 1 タップ）：速さ・見た目より、正しく動くことを優先する設定 */
+    private val compatOn: Boolean get() = game.getString("compatMode", "") == "1"
+
+    /** 文字列の設定（一時的な設定 → 互換性モード → ゲームの設定 → 互換性の表 → 共通の設定 → 既定値の順） */
     fun str(key: String, def: String): String {
         overrides[key]?.let { return it }
+        if (compatOn) COMPAT_MODE[key]?.let { return it }
         val g = game.getString(key, null)
         if (!g.isNullOrEmpty()) return g
+        known[key]?.let { return it }
         return runCatching { global.getString(key, null) }.getOrNull() ?: def
     }
 
@@ -41,7 +50,15 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
             "1" -> return true
             "0" -> return false
         }
+        if (compatOn) when (COMPAT_MODE[key]) {
+            "1" -> return true
+            "0" -> return false
+        }
         when (game.getString(key, null)) {
+            "1" -> return true
+            "0" -> return false
+        }
+        when (known[key]) {
             "1" -> return true
             "0" -> return false
         }
@@ -70,6 +87,11 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         for (b in RomStore.Bios.values()) {
             val f = store.biosFile(b)
             if (f.exists() && bool("useBiosFile", true)) put(b.configKey, f.absolutePath)
+            // 自由に使える BIOS・起動 ROM（Cult-of-GBA BIOS・SameBoy、MIT ライセンス）。本物を入れていないときだけ
+            else if (bool("openBios", false)) OpenBios.file(context, b)?.let {
+                put(b.configKey, it.absolutePath)
+                if (game.getString("skipBios", null) == null && str("bootScreen", "auto") == "auto" && b == RomStore.Bios.GBA) put("skipBios", "1")
+            }
         }
         put("idleOptimization", str("idleOptimization", "detect"))
         // 反対向きの同時押し：mGBA には「両方とも入れる」で渡し、アプリの側で決める（socd）
@@ -89,7 +111,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         // セーブ・周辺機器・時計
         // overrides.ini（取り込んだもの）の設定。ゲームの設定で決めたものが優先
         val ov = Overrides.find(store.overridesFile(), gameCode)
-        val saveType = overrides["saveType"] ?: game.getString("saveType", "-1") ?: "-1"
+        val saveType = (overrides["saveType"] ?: game.getString("saveType", "-1") ?: "-1").let { if (it == "-1") known["saveType"] ?: it else it }
         put("android.savetype", if (saveType == "-1" && ov?.saveType != null) ov.saveType.toString() else saveType)
         // カートリッジまわりの互換性
         put("android.gbMbc", game.getString("gbMbc", "-1")?.ifEmpty { "-1" } ?: "-1")
@@ -102,7 +124,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.overclock", str("overclock", "100"))
         put("android.noSpriteLimit", if (bool("noSpriteLimit", false)) "1" else "0")
         var hw = ov?.hardware ?: 0
-        if (game.getBoolean("hwRumble", false)) hw = hw or NativeLib.HW_RUMBLE
+        if (game.getBoolean("hwRumble", false) || known["hwRumble"] == "1") hw = hw or NativeLib.HW_RUMBLE
         if (game.getBoolean("hwTilt", false)) hw = hw or NativeLib.HW_TILT
         if (game.getBoolean("hwGyro", false)) hw = hw or NativeLib.HW_GYRO
         if (game.getBoolean("hwLight", false)) hw = hw or NativeLib.HW_LIGHT_SENSOR
@@ -188,7 +210,9 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         // 互換性
         if (game.getBoolean("vbaBugCompat", false)) put("android.vbaBugCompat", "1")
         if (game.getBoolean("mirroring", false)) put("android.mirroring", "1")
+        // 待機ループ：ゲームの設定 → 取り込んだ overrides.ini → 前に見つけたもの（設定「見つけた待機ループを覚える」）
         val idle = (game.getString("idleLoop", "") ?: "").trim().removePrefix("0x").ifEmpty { ov?.idleLoop ?: "" }
+            .ifEmpty { if (bool("rememberIdle", true) && str("idleOptimization", "detect") == "detect") game.getString("idleLoopAuto", "") ?: "" else "" }
         if (idle.isNotEmpty()) put("android.idleLoop", idle)
         if (game.getBoolean("printer", false)) put("android.printer", "1")
         val dolphin = (game.getString("dolphinHost", "") ?: "").trim()
@@ -223,6 +247,14 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.audioPlc", if (bool("audioPlc", true)) "1" else "0")
         put("android.fxAutoLight", if (bool("fxAutoLight", true)) "1" else "0")
         put("android.vkPresent", str("vkPresent", "0"))
+        // 互換性（第25弾）
+        put("android.gbaPrefetch", str("gbaPrefetch", "-1"))
+        if (bool("noHaltBug", false)) put("android.noHaltBug", "1")
+        if (bool("gbSramMax", false)) put("android.gbSramMax", "1")
+        put("android.rtcSpeed", str("rtcSpeed", "100"))
+        put("android.sleepMode", if (bool("sleepMode", true)) "1" else "0")
+        put("android.gameDebugLog", if (bool("gameDebugLog", true)) "1" else "0")
+        str("bgbLink", "").trim().takeIf { it.isNotEmpty() }?.let { put("android.bgbLink", it) }
         put("android.keepTaps", if (bool("keepTaps", true)) "1" else "0")
         // この端末・この出力先で前に覚えた量から始める（最初の途切れをなくす）
         if (bool("audioLearn", true)) AudioRoute.learned(context, global)?.let { (floor, bursts) ->
@@ -296,6 +328,15 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
     }
 
     companion object {
+        /** 互換性モードで使う設定 */
+        val COMPAT_MODE = mapOf(
+            "renderer" to "gl", "hwScale" to "0", "threadedVideo" to "0", "screenEffect" to "0", "frameInterp" to "0",
+            "runAhead" to "0", "runAheadInstance" to "0", "halfFrameInput" to "0", "lateLatch" to "0", "keepTaps" to "0",
+            "overclock" to "100", "noSpriteLimit" to "0", "gbaHiRes" to "0", "dsSmooth" to "0", "gbaPrefetch" to "-1",
+            "idleOptimization" to "ignore", "rememberIdle" to "0", "openBios" to "1", "audioInterp" to "0",
+            "ahb" to "0", "autoQuality" to "0", "dirtyUpload" to "0", "frameDelay" to "0", "videoSync" to "0", "noHaltBug" to "0",
+        )
+
         fun globalPrefs(context: Context): SharedPreferences =
             context.getSharedPreferences("prefs_v2", CoreSwitch.prefsMode())
 
@@ -430,6 +471,25 @@ object KeyMap {
 
     fun describe(context: Context, codes: List<Int>): String =
         if (codes.isEmpty()) context.getString(R.string.key_none) else codes.joinToString(context.getString(R.string.list_sep)) { KeyEvent.keyCodeToString(it).removePrefix("KEYCODE_") }
+}
+
+/** 自由に使える BIOS・起動 ROM（アプリに入れてある。使うときに 1 回だけ取り出す） */
+object OpenBios {
+    fun file(context: Context, b: RomStore.Bios): java.io.File? {
+        val name = when (b) {
+            RomStore.Bios.GBA -> "gba_cultofgba.bin"
+            RomStore.Bios.GB -> "sameboy_dmg.bin"
+            RomStore.Bios.GBC -> "sameboy_cgb.bin"
+            RomStore.Bios.SGB -> "sameboy_sgb.bin"
+        }
+        val dir = java.io.File(context.filesDir, "openbios").apply { mkdirs() }
+        val f = java.io.File(dir, name)
+        if (!f.exists() || f.length() == 0L) {
+            runCatching { context.assets.open("openbios/$name").use { input -> f.outputStream().use { input.copyTo(it) } } }
+                .onFailure { f.delete(); return null }
+        }
+        return f
+    }
 }
 
 /** mGBA の overrides.ini（ゲームごとのセーブの種類・周辺機器・待機ループ） */

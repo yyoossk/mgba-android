@@ -133,4 +133,8 @@
     <string-array name="language_entries"><item>@string/lang_system</item><item>日本語</item><item>English</item><item>简体中文</item><item>繁體中文</item><item>한국어</item></string-array>
     <string-array name="audio_backend_entries"><item>自動（Android 8.1 及更早使用 Oboe）</item><item>AAudio（直接）</item><item>Oboe</item></string-array>
     <string-array name="vk_present_entries"><item>自動（MAILBOX → FIFO 最新 → IMMEDIATE）</item><item>MAILBOX（不等待・最新畫面）</item><item>FIFO 最新（等待更新・最新畫面）</item><item>FIFO（總是等待）</item><item>IMMEDIATE（不等待・可能撕裂）</item></string-array>
+    <string-array name="prefetch_entries"><item>依遊戲設定</item><item>強制開啟</item><item>強制關閉</item></string-array>
+    <string-array name="g_prefetch_entries"><item>依照共用設定</item><item>依遊戲設定</item><item>強制開啟</item><item>強制關閉</item></string-array>
+    <string-array name="rtcspeed_entries"><item>正常</item><item>停止</item><item>2 倍</item><item>10 倍</item><item>60 倍（1 秒 1 分鐘）</item></string-array>
+    <string-array name="g_rtcspeed_entries"><item>依照共用設定</item><item>正常</item><item>停止</item><item>2 倍</item><item>10 倍</item><item>60 倍（1 秒 1 分鐘）</item></string-array>
 </resources>

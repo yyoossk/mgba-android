@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "about": "mGBA for Android の互換性の表。ゲームの設定で決めたものが優先。gba = ゲームコード（4 文字。3 文字なら地域を問わない）、gb = ヘッダーの名前",
+  "games": [
+    { "gba": "2GBP", "set": { "saveType": "1", "hwRumble": "1" }, "why": "Goodboy Galaxy: SRAM + rumble (mGBA dev overrides)" },
+    { "gba": "ASLE", "set": { "saveType": "0" }, "why": "Stuart Little 2: no save chip (mGBA dev overrides)" },
+    { "gba": "ASLF", "set": { "saveType": "0" }, "why": "Stuart Little 2 (FR): no save chip (mGBA dev overrides)" }
+  ]
+}

@@ -142,7 +142,11 @@ function(mgba_patch_overclock MGBA_SRC_DIR)
 		"nextEvent = cycles@SC@"
 		"nextEvent = cycles@SC@ { extern int mgbaAndroidClockPct@SC@ extern int mgbaAndroidClockRest@SC@ if (mgbaAndroidClockPct > 100) { int64_t a_ = (int64_t) cycles * 100 + mgbaAndroidClockRest@SC@ nextEvent = (int32_t) (a_ / mgbaAndroidClockPct)@SC@ mgbaAndroidClockRest = (int) (a_ - (int64_t) nextEvent * mgbaAndroidClockPct)@SC@ } }"
 		"// This loop cannot early exit until the SM83 run loop properly handles mid-M-cycle-exits\n			cpu->nextEvent = nextEvent@SC@"
-		"{ extern int mgbaAndroidClockPct@SC@ extern int mgbaAndroidClockRest@SC@ if (mgbaAndroidClockPct > 100 && nextEvent > 0) { int64_t c_ = ((int64_t) nextEvent * mgbaAndroidClockPct - mgbaAndroidClockRest + 99) / 100@SC@ if (c_ < 1) c_ = 1@SC@ nextEvent = c_ > 0x3FFFFFFF ? 0x3FFFFFFF : (int32_t) c_@SC@ } }\n			cpu->nextEvent = nextEvent@SC@")
+		"{ extern int mgbaAndroidClockPct@SC@ extern int mgbaAndroidClockRest@SC@ if (mgbaAndroidClockPct > 100 && nextEvent > 0) { int64_t c_ = ((int64_t) nextEvent * mgbaAndroidClockPct - mgbaAndroidClockRest + 99) / 100@SC@ if (c_ < 1) c_ = 1@SC@ nextEvent = c_ > 0x3FFFFFFF ? 0x3FFFFFFF : (int32_t) c_@SC@ } }\n			cpu->nextEvent = nextEvent@SC@"
+		"		cpu->executionState = SM83_CORE_HALT_BUG@SC@"
+		"		{ extern int mgbaAndroidNoHaltBug@SC@ if (!mgbaAndroidNoHaltBug) cpu->executionState = SM83_CORE_HALT_BUG@SC@ }"
+		"	return biosCrc@SC@"
+		"	{ extern uint32_t mgbaAndroidBiosAlias(uint32_t)@SC@ return mgbaAndroidBiosAlias(biosCrc)@SC@ }")
 	# GB：フレームの終わりを命令の区切りまで待つ処理は、CPU と画面の進み方の比がずれると待ち続けてしまうので、オーバークロック中は待たない
 	mgba_replace_source(${MGBA_SRC_DIR} "src/gb/video.c" "gb_video_oc.c"
 		"	if (video->p->cpu->executionState != SM83_CORE_FETCH) {\n		mTimingSchedule(timing, &video->frameEvent,"

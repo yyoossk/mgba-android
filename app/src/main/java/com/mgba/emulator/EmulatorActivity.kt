@@ -178,6 +178,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 Toast.makeText(this, R.string.state_failed, Toast.LENGTH_SHORT).show()
                 return@registerForActivityResult
             }
+            // RetroArch の圧縮したステート（RZIP）なら戻す
+            runCatching { StateImport.unwrap(tmp) }
             // 読み込む前に調べる（別のゲーム・新しい版の mGBA のステートなど）
             fun load() {
                 val ok = NativeLib.loadState(tmp.absolutePath)
@@ -240,7 +242,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         netPlan = NetPlan.from(intent)
         retryStep = intent.getIntExtra(EXTRA_RETRY_STEP, -1)
         retryOverrides = intent.getStringArrayExtra(EXTRA_RETRY_KEYS)?.zip(intent.getStringArrayExtra(EXTRA_RETRY_VALS) ?: emptyArray())?.toMap() ?: emptyMap()
-        config = GameConfig(this, store, romName).also { it.overrides = retryOverrides }
+        knownCompat = runCatching { CompatTable.lookup(this, rom) }.getOrDefault(emptyMap())
+        config = GameConfig(this, store, romName).also { it.overrides = retryOverrides; it.known = knownCompat }
         // ゲームごとに選んだ mGBA の版（安定版・開発版）で動かす画面に切り替える
         val wantDev = CoreSwitch.devCoreAvailable(this) && config.str("core", "") == "dev"
         if (wantDev != runsDevCore && CoreSwitch.devCoreAvailable(this)) {
@@ -534,7 +537,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         hideSystemBars()
         if (loaded) {
             // 設定画面・チート画面から戻ってきたときのために、毎回読み直す
-            config = GameConfig(this, store, romName).also { it.overrides = retryOverrides }
+            config = GameConfig(this, store, romName).also { it.overrides = retryOverrides; it.known = knownCompat }
             applySettings()
             NativeLib.loadCheats(store.cheatFile(romName).let { if (it.exists()) it.absolutePath else "" })
             if (!menuOpen) NativeLib.setPaused(false)
@@ -558,6 +561,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (loaded) {
             NativeLib.setPaused(true)
             runCatching { rememberAudio() }
+            runCatching { rememberIdleLoop() }
             // 一覧に出す画面写真
             NativeLib.getScreenshot()?.let { runCatching { store.writePng(store.thumbFile(romName), it, NativeLib.getVideoWidth(), NativeLib.getVideoHeight()) } }
         }
@@ -747,6 +751,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 if (tick % 300 == 100) checkThermal()
                 if (tick % 300 == 150) checkThermalForecast()
                 if (tick % 120 == 60) checkCpuHeadroom()
+                if (tick % 30 == 10) checkSleeping()
                 if (tick % 1800 == 200) checkBattery()
                 if (tick % 10 == 5 && cameraPicture != null) feedCameraPicture()
                 if (tick % 15 == 7 && scriptOverlay.visibility == View.VISIBLE) {
@@ -1448,6 +1453,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val usingBios = base.bool("useBiosFile", true)
         if (haveBios) out += if (usingBios) mapOf("useBiosFile" to "0") to getString(R.string.retry_no_bios)
             else mapOf("useBiosFile" to "1") to getString(R.string.retry_bios)
+        // 本物の BIOS がないとき：自由に使える BIOS・起動 ROM（Cult-of-GBA・SameBoy）で試す
+        if (!haveBios && !base.bool("openBios", false)) out += mapOf("openBios" to "1") to getString(R.string.retry_open_bios)
         if (base.str("idleOptimization", "detect") != "ignore") out += mapOf("idleOptimization" to "ignore") to getString(R.string.retry_idle)
         if (gba) {
             val cur = base.game.getString("saveType", "-1") ?: "-1"
@@ -1528,6 +1535,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val cause = g[0]
         val sec = g[2]
         val atBoot = sec <= 60
+        if (atBoot) saveHangReport(cause, g[1])
         // チートが入っていたら、まずチートを疑う（切って知らせる）
         if (hasEnabledCheats()) {
             disableCheats()
@@ -1593,7 +1601,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         padEditBar?.let { (it.parent as? ViewGroup)?.removeView(it) }
         padEditBar = null
         PadLayout.save(global, pad.layoutOverrides)
-        config = GameConfig(this, store, romName).also { it.overrides = retryOverrides }
+        config = GameConfig(this, store, romName).also { it.overrides = retryOverrides; it.known = knownCompat }
         if (!menuOpen) NativeLib.setPaused(false)
     }
 
@@ -1987,6 +1995,51 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         wifiLock = runCatching { wm.createWifiLock(mode, "mgba:netplay").apply { setReferenceCounted(false); acquire() } }.getOrNull()
     }
 
+    private var sleepShown = false
+
+    /** ゲームがスリープしたら、起こし方を出す（1 回のスリープに 1 回） */
+    private fun checkSleeping() {
+        val s = NativeLib.isSleeping()
+        if (s && !sleepShown) Toast.makeText(this, R.string.sleeping_label, Toast.LENGTH_LONG).show()
+        sleepShown = s
+    }
+
+    /** 互換性の表で見つかった、このゲームの既定 */
+    private var knownCompat: Map<String, String> = emptyMap()
+
+    /** 見つけた待機ループを覚える（次の起動から最初から軽く動かす） */
+    private fun rememberIdleLoop() {
+        if (!config.bool("rememberIdle", true)) return
+        val a = NativeLib.getIdleLoop()
+        if (a == 0) return
+        val hex = Integer.toHexString(a)
+        if (config.game.getString("idleLoopAuto", "") != hex) config.game.edit().putString("idleLoopAuto", hex).apply()
+    }
+
+    /** 起動してすぐ止まったとき：その場のステートとログを残す（不具合の報告に使える） */
+    private fun saveHangReport(cause: Int, pc: Int) {
+        if (!config.bool("hangReport", true)) return
+        runCatching {
+            val dir = File(getExternalFilesDir(null) ?: filesDir, "reports").apply { mkdirs() }
+            val base = store.saveKey(romName) + "_" + MediaSaver.stamp()
+            NativeLib.saveState(File(dir, "$base.ss").absolutePath)
+            File(dir, "$base.txt").writeText("cause=$cause pc=0x${Integer.toHexString(pc)} core=${if (runsDevCore) "dev" else "stable"}\n" + NativeLib.getLog())
+            // 古いものは 20 組まで
+            dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(40)?.forEach { it.delete() }
+            Toast.makeText(this, getString(R.string.hang_report_saved, dir.absolutePath), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** 互換性モード（ゲームのメニューから）。入れる・切ると、ゲームを起動し直す */
+    private fun toggleCompatMode() {
+        val on = config.game.getString("compatMode", "") != "1"
+        config.game.edit().putString("compatMode", if (on) "1" else "").apply()
+        Toast.makeText(this, if (on) R.string.compat_mode_on else R.string.compat_mode_off, Toast.LENGTH_LONG).show()
+        if (loaded && !hungNow && config.bool("autoState", true)) NativeLib.saveState(store.stateFile(romName, 0).absolutePath)
+        startActivity(Intent(intent).setClass(this, EmulatorActivity::class.java))
+        finish()
+    }
+
     /** 起動したときの音の補間の方式（自動のときは端末の性能で決めた値） */
     private var baseAudioInterp = 0
 
@@ -2299,6 +2352,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             Toast.makeText(this, if (NativeLib.alignRtc()) R.string.rtc_aligned else R.string.rtc_not_mbc3, Toast.LENGTH_SHORT).show()
         }
         items += getString(R.string.menu_diagnose) to { showDiagnosis() }
+        items += getString(if (config.game.getString("compatMode", "") == "1") R.string.menu_compat_off else R.string.menu_compat_on) to { toggleCompatMode() }
         if (hardware and NativeLib.HW_EREADER != 0) items += getString(R.string.menu_ereader_image) to { pickEReaderImage.launch(arrayOf("image/*")) }
         if (hardware and NativeLib.HW_POCKETCAM != 0) items += getString(if (cameraPicture == null) R.string.menu_camera_picture else R.string.menu_camera_live) to {
             if (cameraPicture == null) pickCameraImage.launch(arrayOf("image/*")) else { cameraPicture = null; checkCamera() }

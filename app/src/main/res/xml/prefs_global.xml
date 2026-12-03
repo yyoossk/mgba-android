@@ -190,6 +190,18 @@
             <SwitchPreferenceCompat app:key="repairHeader" app:title="@string/pg_repairHeader_title" app:summary="@string/pg_repairHeader_summary" app:defaultValue="true" />
             <ListPreference app:key="romPad" app:title="@string/pg_romPad_title" app:entries="@array/rompad_entries" app:entryValues="@array/rompad_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
         </PreferenceCategory>
+        <PreferenceCategory app:title="@string/pg_cat_compat25">
+            <SwitchPreferenceCompat app:key="openBios" app:title="@string/pg_openBios_title" app:summary="@string/pg_openBios_summary" app:defaultValue="false" />
+            <SwitchPreferenceCompat app:key="rememberIdle" app:title="@string/pg_rememberIdle_title" app:summary="@string/pg_rememberIdle_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="sleepMode" app:title="@string/pg_sleepMode_title" app:summary="@string/pg_sleepMode_summary" app:defaultValue="true" />
+            <ListPreference app:key="gbaPrefetch" app:title="@string/pg_gbaPrefetch_title" app:entries="@array/prefetch_entries" app:entryValues="@array/prefetch_values" app:defaultValue="-1" app:useSimpleSummaryProvider="true" />
+            <ListPreference app:key="rtcSpeed" app:title="@string/pg_rtcSpeed_title" app:entries="@array/rtcspeed_entries" app:entryValues="@array/rtcspeed_values" app:defaultValue="100" app:useSimpleSummaryProvider="true" />
+            <SwitchPreferenceCompat app:key="noHaltBug" app:title="@string/pg_noHaltBug_title" app:summary="@string/pg_noHaltBug_summary" app:defaultValue="false" />
+            <SwitchPreferenceCompat app:key="gbSramMax" app:title="@string/pg_gbSramMax_title" app:summary="@string/pg_gbSramMax_summary" app:defaultValue="false" />
+            <SwitchPreferenceCompat app:key="gameDebugLog" app:title="@string/pg_gameDebugLog_title" app:summary="@string/pg_gameDebugLog_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="hangReport" app:title="@string/pg_hangReport_title" app:summary="@string/pg_hangReport_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="compatUpdate" app:title="@string/pg_compatUpdate_title" app:summary="@string/pg_compatUpdate_summary" app:defaultValue="true" />
+        </PreferenceCategory>
     </PreferenceScreen>
 
     <PreferenceScreen app:key="scr_saving" app:title="@string/pg_scr_saving_title" app:summary="@string/pg_scr_saving_summary">
@@ -219,6 +231,7 @@
     <PreferenceScreen app:key="scr_network" app:title="@string/pg_scr_network_title" app:summary="@string/pg_scr_network_summary">
         <PreferenceCategory app:title="@string/pg_cat_19955">
             <SwitchPreferenceCompat app:key="wifiLowLatency" app:title="@string/pg_wifiLowLatency_title" app:summary="@string/pg_wifiLowLatency_summary" app:defaultValue="true" />
+            <EditTextPreference app:key="bgbLink" app:title="@string/pg_bgbLink_title" app:summary="@string/pg_bgbLink_summary" app:defaultValue="" />
             <ListPreference app:key="mobileDevice" app:title="@string/pg_mobileDevice_title" app:entries="@array/mobile_device_entries" app:entryValues="@array/mobile_device_values" app:defaultValue="8" app:useSimpleSummaryProvider="true" />
             <EditTextPreference app:key="mobileDns1" app:title="@string/pg_mobileDns1_title" app:summary="@string/pg_mobileDns1_summary" app:defaultValue="" />
             <EditTextPreference app:key="mobileDns2" app:title="@string/pg_mobileDns2_title" app:defaultValue="" />

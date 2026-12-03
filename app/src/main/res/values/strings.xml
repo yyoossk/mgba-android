@@ -921,4 +921,32 @@ audio underruns %5$d　run-ahead %6$d</string>
     <string name="pg_btPadRunAhead_summary">When run-ahead is Auto and a Bluetooth controller is connected, adds 1 frame to cover the wireless delay (only for games that have input lag)</string>
     <string name="pg_wifiLowLatency_title">Low-latency Wi-Fi during netplay</string>
     <string name="pg_wifiLowLatency_summary">Keeps the Wi-Fi radio from power-saving while playing online (fewer lag spikes)</string>
+    <string name="pg_cat_compat25">Compatibility (more)</string>
+    <string name="pg_openBios_title">Use free BIOS / boot ROMs</string>
+    <string name="pg_openBios_summary">When you haven\'t added the real ones, uses the Cult-of-GBA BIOS (GBA) and SameBoy boot ROMs (GB/GBC/SGB), both MIT-licensed, instead of the built-in imitation</string>
+    <string name="pg_rememberIdle_title">Remember detected idle loops</string>
+    <string name="pg_rememberIdle_summary">GBA: remembers the idle loop found while playing, so the game runs lighter from the start next time</string>
+    <string name="pg_sleepMode_title">Game sleep mode</string>
+    <string name="pg_sleepMode_summary">When a game goes to sleep (e.g. L+R+SELECT), stops until you press the wake buttons</string>
+    <string name="pg_gameDebugLog_title">Log game debug output</string>
+    <string name="pg_gameDebugLog_summary">Shows text that homebrew/hacks print with mGBA\'s debug output in the log</string>
+    <string name="pg_hangReport_title">Save a report when a game freezes at startup</string>
+    <string name="pg_hangReport_summary">Saves a save state and the log to the app\'s reports folder (useful for bug reports)</string>
+    <string name="pg_compatUpdate_title">Update the compatibility table</string>
+    <string name="pg_compatUpdate_summary">Once a week, downloads the latest per-game fixes from this app\'s GitHub</string>
+    <string name="pg_gbaPrefetch_title">GBA prefetch</string>
+    <string name="pg_noHaltBug_title">Disable GB HALT bug</string>
+    <string name="pg_noHaltBug_summary">For hacks/homebrew that only work on emulators without it</string>
+    <string name="pg_gbSramMax_title">Max GB save size</string>
+    <string name="pg_gbSramMax_summary">For hacks that use more save banks than the header says (MBC5: 128 KB, MBC3: 64 KB)</string>
+    <string name="pg_rtcSpeed_title">Clock speed</string>
+    <string name="hang_report_saved">Saved a report (state and log) to %1$s</string>
+    <string name="compat_mode_on">Compatibility mode ON: restarting with the most accurate settings</string>
+    <string name="compat_mode_off">Compatibility mode OFF: restarting with your settings</string>
+    <string name="menu_compat_on">Compatibility mode (one tap)</string>
+    <string name="menu_compat_off">Turn off compatibility mode</string>
+    <string name="sleeping_label">Sleeping — press the wake buttons (e.g. L+R+SELECT)</string>
+    <string name="pg_bgbLink_title">BGB link (other emulators)</string>
+    <string name="pg_bgbLink_summary">GB link cable with PC emulators that support the BGB protocol (BGB, Emulicious, etc.). \"address:port\" to connect, \":port\" to wait (usually 8765). Empty = off</string>
+    <string name="retry_open_bios">Use the free BIOS / boot ROM</string>
 </resources>

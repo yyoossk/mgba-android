@@ -198,7 +198,22 @@
 - Bluetooth のコントローラーをつないでいて、ランアヘッドが「自動」なら、遅れのあるゲームだけ 1 フレーム多く先読み
 - 通信プレイ中は Wi-Fi を低遅延モードに（WIFI_MODE_FULL_LOW_LATENCY）
 
+**互換性（第25弾）**
+- 自由に使える BIOS・起動 ROM をアプリに入れた：GBA は Cult-of-GBA BIOS、GB・GBC・SGB は SameBoy の起動 ROM（どちらも MIT ライセンス。assets/openbios/LICENSES.txt）。本物を入れていないときに設定で使える（止まったときの自動の試し直しにも入る）
+- 互換性の表（assets/compat.json）：ゲームコード・名前ごとの直し方を既定にする。週に 1 回 GitHub から新しい版を取る。mGBA 開発版で増えた直し方（Goodboy Galaxy・Stuart Little 2）を安定版でも使う
+- 見つけた待機ループをゲームごとに覚えて、次から最初から軽く動かす
+- ゲームのスリープ（L+R+SELECT など）：起こすボタン（KEYCNT の条件）を押すまで止める
+- GBA の先読み（プリフェッチ）を強制で入・切、GB の HALT バグを再現しない設定、GB の電池セーブを最大に（容量を増やした改造ソフト向け）
+- 時計の進み方：ふつう・止める・2 倍・10 倍・60 倍
+- 互換性モード（ゲームのメニューから 1 タップ）：速さ・見た目より正しく動くことを優先した設定で起動し直す
+- 起動してすぐ止まったら、その場のステートとログを reports フォルダに残す
+- ゲーム（自作・改造ソフト）が mGBA のデバッグ出力に書いた文字をログに出す
+- RetroArch の圧縮したステート（RZIP）を取り込める
+- BGB の通信のやり方（1.4）で、BGB・Emulicious などパソコンのエミュレーターと GB の通信ケーブルでつなぐ（つなぐ・待ち受け）
+
 ### 使わせてもらっているもの
+
+- [Cult-of-GBA BIOS](https://github.com/Cult-of-GBA/BIOS)（MIT）・[SameBoy](https://github.com/LIJI32/SameBoy) の起動 ROM（MIT）・[Oboe](https://github.com/google/oboe)（Apache 2.0）
 - 画面のボタンの画像（`res/drawable-nodpi/ra_*.png`）と配置：[libretro/common-overlays](https://github.com/libretro/common-overlays) の neo-retropad（CC-BY 4.0、作者 libretro）
 
 ## 仕組み

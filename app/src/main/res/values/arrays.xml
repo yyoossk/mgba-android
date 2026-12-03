@@ -195,4 +195,12 @@
     <string-array name="audio_backend_values"><item>0</item><item>1</item><item>2</item></string-array>
     <string-array name="vk_present_entries"><item>Auto (MAILBOX → FIFO latest ready → IMMEDIATE)</item><item>MAILBOX (no wait, newest frame)</item><item>FIFO latest ready (waits for refresh, newest frame)</item><item>FIFO (always wait)</item><item>IMMEDIATE (no wait, may tear)</item></string-array>
     <string-array name="vk_present_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
+    <string-array name="prefetch_entries"><item>As the game sets</item><item>Force on</item><item>Force off</item></string-array>
+    <string-array name="g_prefetch_entries"><item>Use global setting</item><item>As the game sets</item><item>Force on</item><item>Force off</item></string-array>
+    <string-array name="rtcspeed_entries"><item>Normal</item><item>Stopped</item><item>×2</item><item>×10</item><item>×60 (1 min per second)</item></string-array>
+    <string-array name="g_rtcspeed_entries"><item>Use global setting</item><item>Normal</item><item>Stopped</item><item>×2</item><item>×10</item><item>×60 (1 min per second)</item></string-array>
+    <string-array name="prefetch_values"><item>-1</item><item>1</item><item>0</item></string-array>
+    <string-array name="g_prefetch_values"><item></item><item>-1</item><item>1</item><item>0</item></string-array>
+    <string-array name="rtcspeed_values"><item>100</item><item>0</item><item>200</item><item>1000</item><item>6000</item></string-array>
+    <string-array name="g_rtcspeed_values"><item></item><item>100</item><item>0</item><item>200</item><item>1000</item><item>6000</item></string-array>
 </resources>
