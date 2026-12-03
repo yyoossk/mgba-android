@@ -193,4 +193,6 @@
     <string-array name="language_values" translatable="false"><item></item><item>ja</item><item>en</item><item>zh-CN</item><item>zh-TW</item><item>ko</item></string-array>
     <string-array name="audio_backend_entries"><item>Auto (Oboe on Android 8.1 and older)</item><item>AAudio (direct)</item><item>Oboe</item></string-array>
     <string-array name="audio_backend_values"><item>0</item><item>1</item><item>2</item></string-array>
+    <string-array name="vk_present_entries"><item>Auto (MAILBOX → FIFO latest ready → IMMEDIATE)</item><item>MAILBOX (no wait, newest frame)</item><item>FIFO latest ready (waits for refresh, newest frame)</item><item>FIFO (always wait)</item><item>IMMEDIATE (no wait, may tear)</item></string-array>
+    <string-array name="vk_present_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
 </resources>

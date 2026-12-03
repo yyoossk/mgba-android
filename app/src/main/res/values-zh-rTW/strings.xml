@@ -915,4 +915,11 @@
 • 若雙方都支援，使用 LE Audio（LC3）或 aptX Adaptive、aptX Low Latency
 • 在開發人員選項的「藍牙音訊轉碼器」中避免 LDAC「音質優先」（會增加延遲）
 • 有線或 USB 耳機幾乎沒有延遲</string>
+    <string name="pg_vkPresent_title">Vulkan 呈現方式</string>
+    <string name="pg_keepTaps_title">不漏掉短按</string>
+    <string name="pg_keepTaps_summary">在兩幀之間按下又放開的按鍵，也會算作按下一幀</string>
+    <string name="pg_btPadRunAhead_title">藍牙手把增加預執行</string>
+    <string name="pg_btPadRunAhead_summary">預執行為「自動」且連接藍牙手把時，為無線延遲增加 1 幀（僅限有輸入延遲的遊戲）</string>
+    <string name="pg_wifiLowLatency_title">連線時 Wi-Fi 低延遲</string>
+    <string name="pg_wifiLowLatency_summary">連線期間停止 Wi-Fi 省電，減少延遲波動</string>
 </resources>

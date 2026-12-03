@@ -914,4 +914,11 @@ audio underruns %5$d　run-ahead %6$d</string>
 • If both support it, use LE Audio (LC3) or aptX Adaptive / aptX Low Latency
 • In Developer options › \"Bluetooth audio codec\", avoid LDAC \"best quality\" (it adds delay)
 • Wired or USB earphones have almost no delay</string>
+    <string name="pg_vkPresent_title">Vulkan present mode</string>
+    <string name="pg_keepTaps_title">Never miss short taps</string>
+    <string name="pg_keepTaps_summary">A button pressed and released between two frames still counts as pressed for one frame</string>
+    <string name="pg_btPadRunAhead_title">More run-ahead for Bluetooth controllers</string>
+    <string name="pg_btPadRunAhead_summary">When run-ahead is Auto and a Bluetooth controller is connected, adds 1 frame to cover the wireless delay (only for games that have input lag)</string>
+    <string name="pg_wifiLowLatency_title">Low-latency Wi-Fi during netplay</string>
+    <string name="pg_wifiLowLatency_summary">Keeps the Wi-Fi radio from power-saving while playing online (fewer lag spikes)</string>
 </resources>

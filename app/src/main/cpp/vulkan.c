@@ -43,6 +43,8 @@ struct VkPush {
 };
 
 static bool vkWanted = true;       /* 設定：Vulkan を使う */
+static int vkPresentPref = 0;      /* 設定：出し方。0 = 自動、1 = MAILBOX、2 = FIFO_LATEST_READY、3 = FIFO、4 = IMMEDIATE */
+static bool vkHasFifoLatest = false; /* VK_EXT_present_mode_fifo_latest_ready が使える */
 static bool vkActive = false;      /* 今 Vulkan で出している */
 static bool vkBroken = false;      /* 一度失敗した：この起動中は OpenGL にする */
 static VkInstance vkInst = VK_NULL_HANDLE;
@@ -110,9 +112,30 @@ static bool vkCreateSwapchainNow(void) {
 	vkGetPhysicalDeviceSurfacePresentModesKHR(vkPhys, vkSurf, &n, modes);
 	VkPresentModeKHR mode = VK_PRESENT_MODE_FIFO_KHR;
 	if (extraVideoSync() <= 0) {
-		for (uint32_t i = 0; i < n; ++i) if (modes[i] == VK_PRESENT_MODE_MAILBOX_KHR) mode = VK_PRESENT_MODE_MAILBOX_KHR;
-		if (mode == VK_PRESENT_MODE_FIFO_KHR) {
-			for (uint32_t i = 0; i < n; ++i) if (modes[i] == VK_PRESENT_MODE_IMMEDIATE_KHR) mode = VK_PRESENT_MODE_IMMEDIATE_KHR;
+		/* 選んだ順に、使えるものを探す。
+		 *   MAILBOX：待たずに出す（いちばん新しい絵だけ出る）
+		 *   FIFO_LATEST_READY：切り替わりは待つが、たまった中からいちばん新しい絵を出す（ずれ・ちらつきなし）
+		 *   IMMEDIATE：待たずにすぐ出す（画面の途中で切り替わることがある） */
+		static const VkPresentModeKHR orderAuto[] = { VK_PRESENT_MODE_MAILBOX_KHR, VK_PRESENT_MODE_FIFO_LATEST_READY_EXT, VK_PRESENT_MODE_IMMEDIATE_KHR };
+		VkPresentModeKHR want[3];
+		int wn = 0;
+		switch (vkPresentPref) {
+		case 1: want[wn++] = VK_PRESENT_MODE_MAILBOX_KHR; break;
+		case 2: want[wn++] = VK_PRESENT_MODE_FIFO_LATEST_READY_EXT; want[wn++] = VK_PRESENT_MODE_MAILBOX_KHR; break;
+		case 3: break;
+		case 4: want[wn++] = VK_PRESENT_MODE_IMMEDIATE_KHR; break;
+		default: for (int k = 0; k < 3; ++k) want[wn++] = orderAuto[k]; break;
+		}
+		bool picked = false;
+		for (int k = 0; k < wn && !picked; ++k) {
+			if (want[k] == VK_PRESENT_MODE_FIFO_LATEST_READY_EXT && !vkHasFifoLatest) continue;
+			for (uint32_t i = 0; i < n; ++i) {
+				if (modes[i] == want[k]) {
+					mode = want[k];
+					picked = true;
+					break;
+				}
+			}
 		}
 	}
 
@@ -165,7 +188,8 @@ static bool vkCreateSwapchainNow(void) {
 		if (vkCreateFramebuffer(vkDev, &fi, NULL, &vkFbs[i]) != VK_SUCCESS) return false;
 	}
 	LOGI("Vulkan：%ux%u・%s・%u 枚", vkExtent.width, vkExtent.height,
-	     mode == VK_PRESENT_MODE_MAILBOX_KHR ? "MAILBOX" : mode == VK_PRESENT_MODE_IMMEDIATE_KHR ? "IMMEDIATE" : "FIFO", vkImageCount);
+	     mode == VK_PRESENT_MODE_MAILBOX_KHR ? "MAILBOX" : mode == VK_PRESENT_MODE_IMMEDIATE_KHR ? "IMMEDIATE" :
+	     mode == VK_PRESENT_MODE_FIFO_LATEST_READY_EXT ? "FIFO_LATEST_READY" : "FIFO", vkImageCount);
 	vkSwapDirty = false;
 	return true;
 }
@@ -454,6 +478,7 @@ static bool vkAttach(ANativeWindow* win) {
 		VkDeviceQueueCreateInfo qi = { .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueFamilyIndex = vkQueueFamily, .queueCount = 1, .pQueuePriorities = &prio };
 		/* 画面に出た時刻を教えてもらえるか（VK_GOOGLE_display_timing。Android の多くの端末にある） */
 		vkHasTiming = false;
+		vkHasFifoLatest = false;
 		{
 			uint32_t en = 0;
 			vkEnumerateDeviceExtensionProperties(vkPhys, NULL, &en, NULL);
@@ -461,13 +486,27 @@ static bool vkAttach(ANativeWindow* win) {
 			if (ep && vkEnumerateDeviceExtensionProperties(vkPhys, NULL, &en, ep) == VK_SUCCESS) {
 				for (uint32_t i = 0; i < en; ++i) {
 					if (!strcmp(ep[i].extensionName, "VK_GOOGLE_display_timing")) vkHasTiming = true;
+					if (!strcmp(ep[i].extensionName, "VK_EXT_present_mode_fifo_latest_ready")) vkHasFifoLatest = true;
 				}
 			}
 			free(ep);
 		}
-		const char* dext[] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME, "VK_GOOGLE_display_timing" };
-		VkDeviceCreateInfo di = { .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .queueCreateInfoCount = 1, .pQueueCreateInfos = &qi, .enabledExtensionCount = vkHasTiming ? 2 : 1, .ppEnabledExtensionNames = dext };
-		if (vkCreateDevice(vkPhys, &di, NULL, &vkDev) != VK_SUCCESS) goto fail;
+		const char* dext[3] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME };
+		uint32_t dn = 1;
+		if (vkHasTiming) dext[dn++] = "VK_GOOGLE_display_timing";
+		if (vkHasFifoLatest) dext[dn++] = "VK_EXT_present_mode_fifo_latest_ready";
+		VkPhysicalDevicePresentModeFifoLatestReadyFeaturesEXT fifoLatest = {
+			.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_MODE_FIFO_LATEST_READY_FEATURES_EXT, .presentModeFifoLatestReady = VK_TRUE
+		};
+		VkDeviceCreateInfo di = { .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .pNext = vkHasFifoLatest ? &fifoLatest : NULL, .queueCreateInfoCount = 1, .pQueueCreateInfos = &qi, .enabledExtensionCount = dn, .ppEnabledExtensionNames = dext };
+		if (vkCreateDevice(vkPhys, &di, NULL, &vkDev) != VK_SUCCESS) {
+			if (!vkHasFifoLatest) goto fail;
+			/* 新しい出し方の拡張をつけると作れない端末：外してもう一度 */
+			vkHasFifoLatest = false;
+			di.pNext = NULL;
+			di.enabledExtensionCount = vkHasTiming ? 2 : 1;
+			if (vkCreateDevice(vkPhys, &di, NULL, &vkDev) != VK_SUCCESS) goto fail;
+		}
 		vkPastTiming = vkHasTiming ? (PFN_vkGetPastPresentationTimingGOOGLE) vkGetDeviceProcAddr(vkDev, "vkGetPastPresentationTimingGOOGLE") : NULL;
 		if (!vkPastTiming) vkHasTiming = false;
 		vkGetDeviceQueue(vkDev, vkQueueFamily, 0, &vkQueue);
@@ -687,6 +726,7 @@ static bool vkTestReadback(uint8_t* out) {
 
 #else
 static bool vkWanted = false;
+static int vkPresentPref = 0;
 static bool vkActive = false;
 static bool vkAttach(void* win) { (void) win; return false; }
 static void vkDetach(void) {}

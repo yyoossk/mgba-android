@@ -222,6 +222,8 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.audioStretch", if (bool("audioStretch", true)) "1" else "0")
         put("android.audioPlc", if (bool("audioPlc", true)) "1" else "0")
         put("android.fxAutoLight", if (bool("fxAutoLight", true)) "1" else "0")
+        put("android.vkPresent", str("vkPresent", "0"))
+        put("android.keepTaps", if (bool("keepTaps", true)) "1" else "0")
         // この端末・この出力先で前に覚えた量から始める（最初の途切れをなくす）
         if (bool("audioLearn", true)) AudioRoute.learned(context, global)?.let { (floor, bursts) ->
             put("android.audioLearnFloor", floor.toString())

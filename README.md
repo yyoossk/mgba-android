@@ -192,6 +192,12 @@
 - Bluetooth の音に変わったら、機器ごとに 1 回だけ遅れを減らすコツ（ゲームモード・LE Audio・aptX・LDAC の設定）を出す
 - 統計を毎回新しい配列で受け取らない（ガベージコレクションを減らす）
 
+**遅延を減らす（第25弾）**
+- Vulkan の出し方を選べる：自動（MAILBOX → FIFO 最新（VK_EXT_present_mode_fifo_latest_ready）→ IMMEDIATE）・MAILBOX・FIFO 最新・FIFO・IMMEDIATE
+- 短い押しを取りこぼさない：フレームのあいだに押して離したボタンも 1 フレームは押したことにする
+- Bluetooth のコントローラーをつないでいて、ランアヘッドが「自動」なら、遅れのあるゲームだけ 1 フレーム多く先読み
+- 通信プレイ中は Wi-Fi を低遅延モードに（WIFI_MODE_FULL_LOW_LATENCY）
+
 ### 使わせてもらっているもの
 - 画面のボタンの画像（`res/drawable-nodpi/ra_*.png`）と配置：[libretro/common-overlays](https://github.com/libretro/common-overlays) の neo-retropad（CC-BY 4.0、作者 libretro）
 

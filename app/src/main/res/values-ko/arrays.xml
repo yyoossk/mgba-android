@@ -133,4 +133,5 @@
     <string-array name="reverb_entries"><item>없음</item><item>조금</item><item>보통</item><item>많이</item></string-array>
     <string-array name="language_entries"><item>@string/lang_system</item><item>日本語</item><item>English</item><item>简体中文</item><item>繁體中文</item><item>한국어</item></string-array>
     <string-array name="audio_backend_entries"><item>자동(Android 8.1 이하는 Oboe)</item><item>AAudio(직접)</item><item>Oboe</item></string-array>
+    <string-array name="vk_present_entries"><item>자동(MAILBOX → FIFO 최신 → IMMEDIATE)</item><item>MAILBOX(대기 없음·최신 화면)</item><item>FIFO 최신(새로고침 대기·최신 화면)</item><item>FIFO(항상 대기)</item><item>IMMEDIATE(대기 없음·찢어짐 가능)</item></string-array>
 </resources>

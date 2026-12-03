@@ -33,7 +33,7 @@ static void latchKeysRead(void* context) {
 	if (!latchInFrame || !atomic_load(&latchEnabled) || atomic_load(&movieMode) != 0) {
 		return;
 	}
-	unsigned k = atomic_load(&keys);
+	unsigned k = atomic_load(&keys) | tapThisFrame;
 	if (k != latchKeys) {
 		latchKeys = k;
 		core->setKeys(core, k);
@@ -124,8 +124,14 @@ static void probeFree(void) {
 	probeSize = 0;
 }
 
+static atomic_int autoAheadPadLag = 0; /* Bluetooth のコントローラーの遅れ（フレーム）。その分だけ多めに先読みする */
+static int autoAheadLastLag = -1;
+
 static void autoAheadApply(int lag) {
-	int n = lag > autoAheadLimit ? autoAheadLimit : lag;
+	autoAheadLastLag = lag;
+	int extra = atomic_load(&autoAheadPadLag);
+	int n = lag + (lag > 0 ? extra : 0); /* ゲーム自体に遅れがあるときだけ足す（ないゲームで先読みしすぎると絵が飛ぶ） */
+	if (n > autoAheadLimit) n = autoAheadLimit;
 	atomic_store(&autoAheadResult, n);
 	if (autoAheadMode == 2) {
 		aheadFrames = n < 1 ? 1 : n; /* 2 つ目の mGBA の方式は 1 フレーム以上 */
@@ -133,7 +139,7 @@ static void autoAheadApply(int lag) {
 	} else {
 		runAhead = n;
 	}
-	LOGI("ランアヘッドを自動で %d フレームにしました（測った遅れ %d フレーム）", n, lag);
+	LOGI("ランアヘッドを自動で %d フレームにしました（測った遅れ %d フレーム%s）", n, lag, extra > 0 && lag > 0 ? "・Bluetooth のコントローラーの分を足した" : "");
 }
 
 static void probeEvaluate(void) {
@@ -423,6 +429,7 @@ static bool perfParse(const char* k, const char* v) {
 }
 
 static void perfReset(void) {
+	autoAheadLastLag = -1;
 	rewindCapacity = 900;
 	atomic_store(&latchEnabled, true);
 	autoAheadMode = 0;

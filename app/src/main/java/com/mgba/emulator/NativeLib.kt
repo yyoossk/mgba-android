@@ -152,6 +152,8 @@ object NativeLib {
     @JvmStatic external fun getAudioLearned(): IntArray
     /** 音の補間の方式を変える（温度が上がったとき） */
     @JvmStatic external fun setAudioInterp(mode: Int)
+    /** Bluetooth のコントローラーの遅れ（フレーム）。自動のランアヘッドに足す */
+    @JvmStatic external fun setPadExtraLag(frames: Int)
     @JvmStatic external fun getLog(): String
     @JvmStatic external fun extractRom(archivePath: String, outPath: String): Boolean
     @JvmStatic external fun getGbPaletteNames(): Array<String>

@@ -378,6 +378,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
         store.markPlayed(romName)
         underrunBase = NativeLib.getStatsInto(statsBuf).let { statsBuf[4] }
+        updatePadLag()
         startRendererProbe()
         brokenBackup?.let { offerSaveRepair(it) }
         hardware = NativeLib.getHardware()
@@ -539,6 +540,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             if (!menuOpen) NativeLib.setPaused(false)
             startSensors()
             requestAudioFocus()
+            if (netMode >= 0) holdWifiLowLatency(true)
         }
         handler.post(ticker)
     }
@@ -552,6 +554,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         stopSensors()
         vibrator?.cancel()
         abandonAudioFocus()
+        holdWifiLowLatency(false)
         if (loaded) {
             NativeLib.setPaused(true)
             runCatching { rememberAudio() }
@@ -1174,9 +1177,25 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     private fun hasExternalController() = InputDevice.getDeviceIds().any { isController(InputDevice.getDevice(it)) }
 
+    /** Bluetooth のコントローラーか（USB の機器一覧にないゲームパッド） */
+    private fun hasBluetoothController(): Boolean {
+        val usb = runCatching { getSystemService(android.hardware.usb.UsbManager::class.java)?.deviceList?.values?.map { it.vendorId to it.productId } }.getOrNull() ?: emptyList()
+        return InputDevice.getDeviceIds().any { id ->
+            val d = InputDevice.getDevice(id)
+            d != null && isController(d) && (d.vendorId to d.productId) !in usb
+        }
+    }
+
+    /** Bluetooth のコントローラーの遅れの分、自動のランアヘッドを 1 フレーム多くする（設定「Bluetooth のコントローラーは先読みを増やす」） */
+    private fun updatePadLag() {
+        if (!loaded) return
+        NativeLib.setPadExtraLag(if (config.int("runAhead", 0) < 0 && config.bool("btPadRunAhead", true) && hasBluetoothController()) 1 else 0)
+    }
+
     private fun controllerChanged() {
         deviceTables.clear()
         if (loaded) startBtLatency()
+        updatePadLag()
         val now = hasExternalController()
         if (now == controllerAttached) return
         controllerAttached = now
@@ -1950,6 +1969,22 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
         bl.stop()
         bl.start { name -> runOnUiThread { Toast.makeText(this, getString(R.string.bt_latency_on, name), Toast.LENGTH_SHORT).show() } }
+    }
+
+    // ---- 通信プレイ中は Wi-Fi を低遅延に（省電力で電波を休ませない） ----
+    private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
+
+    @Suppress("DEPRECATION")
+    private fun holdWifiLowLatency(on: Boolean) {
+        if (!on) {
+            runCatching { wifiLock?.takeIf { it.isHeld }?.release() }
+            wifiLock = null
+            return
+        }
+        if (wifiLock != null || !config.bool("wifiLowLatency", true)) return
+        val wm = applicationContext.getSystemService(android.net.wifi.WifiManager::class.java) ?: return
+        val mode = if (Build.VERSION.SDK_INT >= 29) android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY else android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
+        wifiLock = runCatching { wm.createWifiLock(mode, "mgba:netplay").apply { setReferenceCounted(false); acquire() } }.getOrNull()
     }
 
     /** 起動したときの音の補間の方式（自動のときは端末の性能で決めた値） */

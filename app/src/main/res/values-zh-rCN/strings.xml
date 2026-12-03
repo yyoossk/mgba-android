@@ -914,4 +914,11 @@
 • 若双方都支持，使用 LE Audio（LC3）或 aptX Adaptive、aptX Low Latency
 • 在开发者选项的“蓝牙音频编解码器”中避免 LDAC“音质优先”（会增加延迟）
 • 有线或 USB 耳机几乎没有延迟</string>
+    <string name="pg_vkPresent_title">Vulkan 呈现方式</string>
+    <string name="pg_keepTaps_title">不漏掉短按</string>
+    <string name="pg_keepTaps_summary">在两帧之间按下又松开的按键，也会算作按下一帧</string>
+    <string name="pg_btPadRunAhead_title">蓝牙手柄增加预运行</string>
+    <string name="pg_btPadRunAhead_summary">预运行为“自动”且连接蓝牙手柄时，为无线延迟增加 1 帧（仅限有输入延迟的游戏）</string>
+    <string name="pg_wifiLowLatency_title">联机时 Wi-Fi 低延迟</string>
+    <string name="pg_wifiLowLatency_summary">联机期间停止 Wi-Fi 省电，减少延迟波动</string>
 </resources>

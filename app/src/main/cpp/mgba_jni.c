@@ -2138,12 +2138,16 @@ static void applyFreezes(void) {
 static bool linkActive = false;
 static void linkRunFrame(void);
 static bool netActive = false;
+static atomic_uint keysTapped = 0;  /* 前のフレームのあとで押されたボタン */
+static unsigned tapThisFrame = 0;   /* このフレームで「押した」ことにするボタン */
+static atomic_bool keepTaps = true; /* 設定：短い押しを取りこぼさない */
 static void netRunFrame(void);
 static bool rbActive;
 static bool rbRunFrame(unsigned localKeys);
 
 static void runOneFrame(bool keepAudio) {
-	unsigned raw = atomic_load(&keys);
+	tapThisFrame = atomic_exchange(&keysTapped, 0);
+	unsigned raw = atomic_load(&keys) | tapThisFrame; /* フレームのあいだに押して離した短い押しも取りこぼさない */
 	unsigned k = gbxKeys(inputHookKeys(raw)); /* 起動時に色を選んだボタンは、離すまでゲームに渡さない */
 	if (!rbActive) {
 		core->setKeys(core, k); /* ロールバック通信では、2 人のボタンを合わせてから入れる */
@@ -3341,6 +3345,9 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	vsyncPacing = true;
 	dirtyEnabled = true;
 	vkWanted = true;
+	vkPresentPref = 0;
+	atomic_store(&keepTaps, true);
+	atomic_store(&keysTapped, 0);
 	ffAudio = true;
 	atomic_store(&ffSoundOn, true);
 	avSyncWanted = true;
@@ -3500,6 +3507,10 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			bootBios = atoi(v) != 0;
 		} else if (!strcmp(k, "renderer")) {
 			vkWanted = strcmp(v, "gl") != 0; /* 既定は Vulkan（使えなければ自動で OpenGL） */
+		} else if (!strcmp(k, "keepTaps")) {
+			atomic_store(&keepTaps, atoi(v) != 0);
+		} else if (!strcmp(k, "vkPresent")) {
+			vkPresentPref = atoi(v);
 		} else if (!strcmp(k, "screenGain")) {
 			atomic_store(&screenGainPct, atoi(v) > 0 ? atoi(v) : 100);
 		} else if (!strcmp(k, "safeSave")) {
@@ -3697,6 +3708,9 @@ JNIEXPORT void JNICALL JNI_FN(setKeys)(JNIEnv* env, jclass clazz, jint k) {
 	(void) env;
 	(void) clazz;
 	unsigned old = atomic_exchange(&keys, (unsigned) k);
+	if (atomic_load(&keepTaps)) {
+		atomic_fetch_or(&keysTapped, (unsigned) k & ~old); /* 押した瞬間を覚える（次のフレームまでに離しても、1 フレームは押したことにする） */
+	}
 	if (old != (unsigned) k && k != 0) {
 		atomic_store(&inputChangedAt, nowNs());
 		atomic_store(&inputPending, true);
@@ -4915,3 +4929,19 @@ static bool extraFrontBuffer(void) { return extra.frontBuffer; }
 #ifdef __ANDROID__
 __attribute__((unused)) static bool extraSwappy(void) { return extra.swappy; }
 #endif
+
+/* Bluetooth のコントローラーをつないだ／外した：自動のランアヘッドに、その遅れ（フレーム）を足す */
+JNIEXPORT void JNICALL JNI_FN(setPadExtraLag)(JNIEnv* env, jclass clazz, jint frames) {
+	(void) env;
+	(void) clazz;
+	int f = frames < 0 ? 0 : frames > 2 ? 2 : frames;
+	if (atomic_exchange(&autoAheadPadLag, f) == f) {
+		return;
+	}
+	pthread_mutex_lock(&coreLock);
+	if (core && autoAheadMode && autoAheadLastLag >= 0) {
+		autoAheadApply(autoAheadLastLag);
+	}
+	pthread_mutex_unlock(&coreLock);
+}
+

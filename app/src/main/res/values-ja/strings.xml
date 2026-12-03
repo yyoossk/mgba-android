@@ -914,4 +914,11 @@
 ・両方が対応していれば LE Audio（LC3）や aptX Adaptive・aptX Low Latency を使う
 ・開発者向けオプションの「Bluetooth オーディオ コーデック」で LDAC の「音質優先」を避ける（遅れが増えます）
 ・有線や USB のイヤホンなら遅れはほとんどありません</string>
+    <string name="pg_vkPresent_title">Vulkan の出し方</string>
+    <string name="pg_keepTaps_title">短い押しを取りこぼさない</string>
+    <string name="pg_keepTaps_summary">フレームとフレームのあいだに押して離したボタンも、1 フレームは押したことにします</string>
+    <string name="pg_btPadRunAhead_title">Bluetooth のコントローラーは先読みを増やす</string>
+    <string name="pg_btPadRunAhead_summary">ランアヘッドが「自動」で Bluetooth のコントローラーをつないでいるとき、無線の遅れの分 1 フレーム増やします（遅れのあるゲームだけ）</string>
+    <string name="pg_wifiLowLatency_title">通信プレイ中は Wi-Fi を低遅延に</string>
+    <string name="pg_wifiLowLatency_summary">通信プレイのあいだ Wi-Fi の省電力を止めて、遅れの波を減らします</string>
 </resources>
