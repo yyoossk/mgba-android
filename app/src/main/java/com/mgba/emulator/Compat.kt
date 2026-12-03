@@ -222,6 +222,7 @@ object CompatTable {
         for (i in 0 until games.length()) {
             val g = games.optJSONObject(i) ?: continue
             val key = g.optString("gba").takeIf { it.isNotEmpty() }?.let { "gba:" + it.uppercase() }
+                ?: g.optString("gbaTitle").takeIf { it.isNotEmpty() }?.let { "gbatitle:" + it.uppercase() }
                 ?: g.optString("gb").takeIf { it.isNotEmpty() }?.let { "gb:" + it.uppercase() } ?: continue
             val set = g.optJSONObject("set") ?: continue
             val m = HashMap<String, String>()
@@ -252,9 +253,16 @@ object CompatTable {
         }.getOrNull() ?: return emptyMap()
         val keys = ArrayList<String>()
         if (head.size >= 0xC0 && (head[0xB2].toInt() and 0xFF) == 0x96) {
-            val code = String(head, 0xAC, 4, Charsets.US_ASCII).uppercase()
-            keys += "gba:$code"
-            keys += "gba:" + code.take(3)
+            val code = String(head, 0xAC, 4, Charsets.ISO_8859_1).uppercase()
+            val title = String(head, 0xA0, 12, Charsets.ISO_8859_1).trimEnd { it <= ' ' || it == '\u0000' }.uppercase()
+            // 改造 ROM でゲームコードが壊れている（英数字でない）ときは、名前から元のゲームを推定する
+            val codeOk = code.all { it in 'A'..'Z' || it in '0'..'9' }
+            if (codeOk) {
+                keys += "gba:$code"
+                keys += "gba:" + code.take(3)
+            }
+            if (title.isNotEmpty()) keys += "gbatitle:$title"
+            if (!codeOk) RomTitles.guessCode(title)?.let { keys += "gba:$it"; keys += "gba:" + it.take(3) }
         } else if (head.size >= 0x144) {
             keys += "gb:" + String(head, 0x134, 16, Charsets.US_ASCII).trimEnd { it <= ' ' || it == '\u0000' }.uppercase()
         }
@@ -315,4 +323,16 @@ object StateImport {
         file.writeBytes(out.toByteArray())
         return true
     }
+}
+
+
+/** 名前（ヘッダーの 12 文字）からゲームコードを推定する（ゲームコードが壊れた改造 ROM 用）。
+ *  互換性の表とおすすめ設定に載っているゲームの、よく知られた名前だけ */
+object RomTitles {
+    private val known = mapOf(
+        "POKEMON RUBY" to "AXVJ", "POKEMON SAPP" to "AXPJ", "POKEMON EMER" to "BPEJ",
+        "POKEMON FIRE" to "BPRJ", "POKEMON LEAF" to "BPGJ",
+    )
+
+    fun guessCode(title: String): String? = known[title] ?: known.entries.firstOrNull { title.startsWith(it.key) }?.value
 }

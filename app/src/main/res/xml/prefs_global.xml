@@ -192,6 +192,10 @@
         </PreferenceCategory>
         <PreferenceCategory app:title="@string/pg_cat_compat25">
             <SwitchPreferenceCompat app:key="openBios" app:title="@string/pg_openBios_title" app:summary="@string/pg_openBios_summary" app:defaultValue="false" />
+            <SwitchPreferenceCompat app:key="biosFast" app:title="@string/pg_biosFast_title" app:summary="@string/pg_biosFast_summary" app:defaultValue="false" />
+            <ListPreference app:key="gbRamInit" app:title="@string/pg_gbRamInit_title" app:entries="@array/gb_raminit_entries" app:entryValues="@array/gb_raminit_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
+            <ListPreference app:key="gbaRamInit" app:title="@string/pg_gbaRamInit_title" app:entries="@array/gba_raminit_entries" app:entryValues="@array/gba_raminit_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
+            <SwitchPreferenceCompat app:key="rtcTzFix" app:title="@string/pg_rtcTzFix_title" app:summary="@string/pg_rtcTzFix_summary" app:defaultValue="false" />
             <SwitchPreferenceCompat app:key="rememberIdle" app:title="@string/pg_rememberIdle_title" app:summary="@string/pg_rememberIdle_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="sleepMode" app:title="@string/pg_sleepMode_title" app:summary="@string/pg_sleepMode_summary" app:defaultValue="true" />
             <ListPreference app:key="gbaPrefetch" app:title="@string/pg_gbaPrefetch_title" app:entries="@array/prefetch_entries" app:entryValues="@array/prefetch_values" app:defaultValue="-1" app:useSimpleSummaryProvider="true" />

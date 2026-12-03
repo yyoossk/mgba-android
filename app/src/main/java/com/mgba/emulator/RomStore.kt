@@ -59,6 +59,22 @@ class RomStore(private val context: Context) {
 
     fun lastPlayed(name: String): Long = prefs.getLong("played:$name", 0L)
 
+    /** ライブラリの ROM から CRC32 で探す（大きさが合うものだけ計算する。結果は覚えておく） */
+    fun findRomByCrc(crc: Long, size: Long): RomEntry? {
+        for (r in listRoms()) {
+            val f = r.file ?: continue
+            if (size > 0 && f.length() != size) continue
+            val key = "crc:" + f.name + ":" + f.length() + ":" + f.lastModified()
+            val c = prefs.getLong(key, -1L).takeIf { it >= 0 } ?: runCatching {
+                val crc32 = java.util.zip.CRC32()
+                f.inputStream().use { input -> val buf = ByteArray(1 shl 16); while (true) { val n = input.read(buf); if (n <= 0) break; crc32.update(buf, 0, n) } }
+                crc32.value.also { prefs.edit().putLong(key, it).apply() }
+            }.getOrNull() ?: continue
+            if (c == crc) return r
+        }
+        return null
+    }
+
     fun markPlayed(name: String) {
         prefs.edit().putLong("played:$name", System.currentTimeMillis()).apply()
     }
@@ -178,6 +194,24 @@ class RomStore(private val context: Context) {
                 tmp.delete()
                 if (!ok) return null
                 return finishImport(raw, name.substringBeforeLast('.'))
+            }
+            lower.endsWith(".rar") -> {
+                // RAR（RAR4 まで。RAR5 は読めない）の中の ROM を取り出す
+                val tmp = File(context.cacheDir, "import.rar")
+                context.contentResolver.openInputStream(uri)?.use { input -> tmp.outputStream().use { input.copyTo(it) } } ?: return null
+                val raw = File(context.cacheDir, "import.bin")
+                var inner: String? = null
+                val ok = runCatching {
+                    com.github.junrar.Archive(tmp).use { ar ->
+                        val h = ar.fileHeaders.firstOrNull { !it.isDirectory && isRomName(it.fileName) } ?: return@use false
+                        inner = h.fileName.substringAfterLast('\\').substringAfterLast('/')
+                        raw.outputStream().use { ar.extractFile(h, it) }
+                        true
+                    }
+                }.getOrDefault(false)
+                tmp.delete()
+                if (!ok) return null
+                return finishImport(raw, (inner ?: name).substringBeforeLast('.'))
             }
             lower.endsWith(".gz") -> {
                 val raw = File(context.cacheDir, "import.bin")
@@ -314,7 +348,9 @@ class RomStore(private val context: Context) {
             PatchEngine.SourceState.FIXED_SIZE -> context.getString(R.string.patch_fixed_size, name, e.srcSize / 1024, rom.size / 1024)
             PatchEngine.SourceState.WRONG_ROM -> context.getString(R.string.patch_wrong_rom, name,
                 String.format(java.util.Locale.US, "%08X", e.srcCrc), e.srcSize / 1024,
-                String.format(java.util.Locale.US, "%08X", c.actualCrc), rom.size / 1024, PatchEngine.romLabel(rom))
+                String.format(java.util.Locale.US, "%08X", c.actualCrc), rom.size / 1024, PatchEngine.romLabel(rom)) +
+                // ライブラリの中に、このパッチの元の ROM があれば教える
+                (findRomByCrc(e.srcCrc, e.srcSize)?.let { "\n" + context.getString(R.string.patch_found_rom, it.name) } ?: "")
             else -> ""
         }
     }

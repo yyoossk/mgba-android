@@ -949,4 +949,23 @@ audio underruns %5$d　run-ahead %6$d</string>
     <string name="pg_bgbLink_title">BGB link (other emulators)</string>
     <string name="pg_bgbLink_summary">GB link cable with PC emulators that support the BGB protocol (BGB, Emulicious, etc.). \"address:port\" to connect, \":port\" to wait (usually 8765). Empty = off</string>
     <string name="retry_open_bios">Use the free BIOS / boot ROM</string>
+    <string name="state_newer_try">This save state was made by a newer version of mGBA. Try loading it anyway? (Parts this version doesn\'t know are ignored. If something goes wrong, use \"Undo load\".)</string>
+    <string name="state_try_load">Try loading</string>
+    <string name="save_type_changed_backup">The save type changed during play, so the save was backed up</string>
+    <string name="cheat_master_removed">Removed the first line (master code). It isn\'t needed in this emulator</string>
+    <string name="patch_found_rom">The right ROM for this patch is in your library: %1$s</string>
+    <string name="menu_barcode">Barcode Boy: read a barcode</string>
+    <string name="barcode_sent">Sent barcode %1$s</string>
+    <string name="barcode_bad">Couldn\'t send (13- or 8-digit JAN only; turn on Barcode Boy in the game settings)</string>
+    <string name="barcode_camera">Scan with the camera</string>
+    <string name="barcode_type">Type the numbers</string>
+    <string name="barcode_hint">13 digits (e.g. 4901234567894)</string>
+    <string name="pg_gbRamInit_title">GB: initial WRAM/HRAM contents</string>
+    <string name="pg_gbaRamInit_title">GBA: initial EWRAM/IWRAM contents</string>
+    <string name="pg_biosFast_title">Run the BIOS startup screen invisibly</string>
+    <string name="pg_biosFast_summary">Runs the real BIOS startup instantly before the game starts (same state as the real thing, no waiting). Off: shows the BIOS screen</string>
+    <string name="pg_rtcTzFix_title">Keep the game clock\'s time zone fixed</string>
+    <string name="pg_rtcTzFix_summary">GBA: the in-game clock won\'t jump when you travel or when daylight saving time changes (uses the time zone of the first play)</string>
+    <string name="pgm_barcodeBoy_title">Barcode Boy</string>
+    <string name="pgm_barcodeBoy_summary">Connects a Barcode Boy to the link port (Battle Space, Monster Maker Barcode Saga, Famista 3, etc.). Read barcodes from the in-game menu</string>
 </resources>

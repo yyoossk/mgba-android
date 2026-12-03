@@ -136,4 +136,8 @@
     <string-array name="g_prefetch_entries"><item>共通の設定に従う</item><item>ゲームのとおり</item><item>強制で入</item><item>強制で切</item></string-array>
     <string-array name="rtcspeed_entries"><item>ふつう</item><item>止める</item><item>2 倍</item><item>10 倍</item><item>60 倍（1 秒で 1 分）</item></string-array>
     <string-array name="g_rtcspeed_entries"><item>共通の設定に従う</item><item>ふつう</item><item>止める</item><item>2 倍</item><item>10 倍</item><item>60 倍（1 秒で 1 分）</item></string-array>
+    <string-array name="gb_raminit_entries"><item>mGBA のまま</item><item>すべて 00</item><item>すべて FF</item><item>ランダム</item><item>実機風（00 と FF の縞）</item></string-array>
+    <string-array name="g_gb_raminit_entries"><item>共通の設定に従う</item><item>mGBA のまま</item><item>すべて 00</item><item>すべて FF</item><item>ランダム</item><item>実機風（00 と FF の縞）</item></string-array>
+    <string-array name="gba_raminit_entries"><item>mGBA のまま（00）</item><item>すべて FF</item><item>ランダム</item></string-array>
+    <string-array name="g_gba_raminit_entries"><item>共通の設定に従う</item><item>mGBA のまま（00）</item><item>すべて FF</item><item>ランダム</item></string-array>
 </resources>

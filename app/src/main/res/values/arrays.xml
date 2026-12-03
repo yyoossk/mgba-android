@@ -203,4 +203,12 @@
     <string-array name="g_prefetch_values"><item></item><item>-1</item><item>1</item><item>0</item></string-array>
     <string-array name="rtcspeed_values"><item>100</item><item>0</item><item>200</item><item>1000</item><item>6000</item></string-array>
     <string-array name="g_rtcspeed_values"><item></item><item>100</item><item>0</item><item>200</item><item>1000</item><item>6000</item></string-array>
+    <string-array name="gb_raminit_entries"><item>As mGBA does</item><item>All 00</item><item>All FF</item><item>Random</item><item>Like real hardware (00/FF stripes)</item></string-array>
+    <string-array name="g_gb_raminit_entries"><item>Use global setting</item><item>As mGBA does</item><item>All 00</item><item>All FF</item><item>Random</item><item>Like real hardware (00/FF stripes)</item></string-array>
+    <string-array name="gba_raminit_entries"><item>As mGBA does (00)</item><item>All FF</item><item>Random</item></string-array>
+    <string-array name="g_gba_raminit_entries"><item>Use global setting</item><item>As mGBA does (00)</item><item>All FF</item><item>Random</item></string-array>
+    <string-array name="gb_raminit_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
+    <string-array name="g_gb_raminit_values"><item></item><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
+    <string-array name="gba_raminit_values"><item>0</item><item>2</item><item>3</item></string-array>
+    <string-array name="g_gba_raminit_values"><item></item><item>0</item><item>2</item><item>3</item></string-array>
 </resources>

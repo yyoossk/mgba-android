@@ -949,4 +949,23 @@
     <string name="pg_bgbLink_title">BGB 连接（其他模拟器）</string>
     <string name="pg_bgbLink_summary">与支持 BGB 协议的电脑模拟器（BGB、Emulicious 等）进行 GB 连线。“地址:端口”为连接，“:端口”为等待（通常 8765）。留空为关闭</string>
     <string name="retry_open_bios">使用免费 BIOS/启动 ROM</string>
+    <string name="state_newer_try">此即时存档由较新版本的 mGBA 创建。仍要尝试读取吗？（本版本不认识的部分会被忽略。如有问题可用“撤销读取”恢复）</string>
+    <string name="state_try_load">尝试读取</string>
+    <string name="save_type_changed_backup">游戏中存档类型发生变化，已备份存档</string>
+    <string name="cheat_master_removed">已移除第一行（主代码）。本模拟器不需要</string>
+    <string name="patch_found_rom">您的游戏库中有此补丁对应的原始 ROM：%1$s</string>
+    <string name="menu_barcode">Barcode Boy：读取条形码</string>
+    <string name="barcode_sent">已发送条形码 %1$s</string>
+    <string name="barcode_bad">无法发送（仅限 13 位或 8 位 JAN；请在游戏设置中开启 Barcode Boy）</string>
+    <string name="barcode_camera">用相机扫描</string>
+    <string name="barcode_type">输入数字</string>
+    <string name="barcode_hint">13 位数字（例：4901234567894）</string>
+    <string name="pg_gbRamInit_title">GB：WRAM/HRAM 初始值</string>
+    <string name="pg_gbaRamInit_title">GBA：EWRAM/IWRAM 初始值</string>
+    <string name="pg_biosFast_title">在后台先运行 BIOS 启动画面</string>
+    <string name="pg_biosFast_summary">在游戏开始前瞬间执行真实 BIOS 启动（状态与真机相同，无需等待）。关闭：显示 BIOS 画面</string>
+    <string name="pg_rtcTzFix_title">固定游戏时钟的时区</string>
+    <string name="pg_rtcTzFix_summary">GBA：旅行或夏令时变化时游戏内时间不会跳动（使用首次游玩时的时区）</string>
+    <string name="pgm_barcodeBoy_title">Barcode Boy</string>
+    <string name="pgm_barcodeBoy_summary">在连接端口接上 Barcode Boy（Battle Space、Monster Maker Barcode Saga、Famista 3 等）。从游戏菜单读取</string>
 </resources>

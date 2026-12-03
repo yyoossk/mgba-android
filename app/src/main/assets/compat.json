@@ -1,9 +1,66 @@
 {
-  "version": 1,
+  "version": 2,
   "about": "mGBA for Android の互換性の表。ゲームの設定で決めたものが優先。gba = ゲームコード（4 文字。3 文字なら地域を問わない）、gb = ヘッダーの名前",
   "games": [
-    { "gba": "2GBP", "set": { "saveType": "1", "hwRumble": "1" }, "why": "Goodboy Galaxy: SRAM + rumble (mGBA dev overrides)" },
-    { "gba": "ASLE", "set": { "saveType": "0" }, "why": "Stuart Little 2: no save chip (mGBA dev overrides)" },
-    { "gba": "ASLF", "set": { "saveType": "0" }, "why": "Stuart Little 2 (FR): no save chip (mGBA dev overrides)" }
+    {
+      "gba": "2GBP",
+      "set": {
+        "saveType": "1",
+        "hwRumble": "1"
+      },
+      "why": "Goodboy Galaxy: SRAM + rumble (mGBA dev overrides)"
+    },
+    {
+      "gba": "ASLE",
+      "set": {
+        "saveType": "0"
+      },
+      "why": "Stuart Little 2: no save chip (mGBA dev overrides)"
+    },
+    {
+      "gba": "ASLF",
+      "set": {
+        "saveType": "0"
+      },
+      "why": "Stuart Little 2 (FR): no save chip (mGBA dev overrides)"
+    },
+    {
+      "gbaTitle": "POKEMON RUBY",
+      "set": {
+        "saveType": "3",
+        "rtcForce": "1"
+      },
+      "why": "Pokémon RSE hacks with a broken game code: Flash 1M + RTC"
+    },
+    {
+      "gbaTitle": "POKEMON SAPP",
+      "set": {
+        "saveType": "3",
+        "rtcForce": "1"
+      },
+      "why": "Pokémon RSE hacks with a broken game code: Flash 1M + RTC"
+    },
+    {
+      "gbaTitle": "POKEMON EMER",
+      "set": {
+        "saveType": "3",
+        "rtcForce": "1"
+      },
+      "why": "Pokémon RSE hacks with a broken game code: Flash 1M + RTC"
+    },
+    {
+      "gbaTitle": "POKEMON FIRE",
+      "set": {
+        "saveType": "3"
+      },
+      "why": "Pokémon FRLG hacks with a broken game code: Flash 1M"
+    },
+    {
+      "gbaTitle": "POKEMON LEAF",
+      "set": {
+        "saveType": "3"
+      },
+      "why": "Pokémon FRLG hacks with a broken game code: Flash 1M"
+    }
   ]
 }

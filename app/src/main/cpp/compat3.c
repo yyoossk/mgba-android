@@ -39,11 +39,16 @@ uint32_t mgbaAndroidBiosAlias(uint32_t crc) {
 }
 
 #include "bgb.c"
+#include "barcode.c"
 
 static int c3Prefetch = -1;      /* -1 = ゲームのとおり、0 = 切、1 = 入 */
 static int c3RtcSpeed = 100;     /* 時計の進み方（100 = ふつう、0 = 止める） */
 static bool c3SramMax = false;
 static bool c3SleepEnabled = true;
+static int c3GbRamInit = 0;      /* GB の WRAM・HRAM の初期値：0 = mGBA のまま、1 = 00、2 = FF、3 = ランダム、4 = 実機風（00 と FF の縞） */
+static int c3GbaRamInit = 0;     /* GBA の EWRAM・IWRAM の初期値：0 = mGBA のまま（00）、2 = FF、3 = ランダム */
+static bool c3BiosFast = false;  /* BIOS の起動画面を見えないところで一瞬で走らせる */
+static int64_t c3RtcTzFixed = INT64_MIN; /* 時計を固定したときの、最初のタイムゾーン（秒。GBA の時計用） */
 static atomic_bool c3Sleeping = false;
 static struct mCoreCallbacks c3Callbacks;
 static struct mCore* c3CallbacksCore = NULL;
@@ -54,6 +59,11 @@ static bool c3Parse(const char* k, const char* v) {
 	else if (!strcmp(k, "gbSramMax")) c3SramMax = atoi(v) != 0;
 	else if (!strcmp(k, "rtcSpeed")) c3RtcSpeed = atoi(v);
 	else if (!strcmp(k, "sleepMode")) c3SleepEnabled = atoi(v) != 0;
+	else if (!strcmp(k, "gbRamInit")) c3GbRamInit = atoi(v);
+	else if (!strcmp(k, "gbaRamInit")) c3GbaRamInit = atoi(v);
+	else if (!strcmp(k, "biosFast")) c3BiosFast = atoi(v) != 0;
+	else if (!strcmp(k, "rtcTzFixed")) c3RtcTzFixed = strtoll(v, NULL, 10);
+	else if (!strcmp(k, "barcodeBoy")) bcEnabled = atoi(v) != 0;
 	else if (!strcmp(k, "bgbLink")) snprintf(bgbTarget, sizeof(bgbTarget), "%s", v);
 	else if (!strcmp(k, "gameDebugLog")) atomic_store(&gameDebugLog, atoi(v) != 0);
 	else return false;
@@ -70,17 +80,30 @@ struct C3Rtc {
 static struct C3Rtc c3Rtc;
 static bool c3RtcStarted = false;
 
+/* 今のタイムゾーン（UTC から東へ何秒） */
+static int64_t c3TzNow(time_t t) {
+	struct tm lt;
+	localtime_r(&t, &lt);
+	return (int64_t) lt.tm_gmtoff;
+}
+
 static time_t c3RtcUnixTime(struct mRTCSource* s) {
 	struct C3Rtc* r = (struct C3Rtc*) s;
 	int64_t elapsedMs = (nowNs() - r->startNs) / 1000000;
-	return (time_t) ((r->baseMs + elapsedMs * r->speed / 100) / 1000);
+	time_t t = (time_t) ((r->baseMs + elapsedMs * r->speed / 100) / 1000);
+	if (c3RtcTzFixed != INT64_MIN) {
+		/* タイムゾーン・夏時間が変わっても、ゲームの中の時刻は動かさない（GBA の時計は端末の地域の時刻で数えるため） */
+		t += (time_t) (c3RtcTzFixed - c3TzNow(t));
+	}
+	return t;
 }
 
 /* applyRtc のあとに呼ぶ（ステートを読んだあとも呼ばれる） */
 static void c3RtcApply(void) {
-	if (!core || c3RtcSpeed == 100 || c3RtcSpeed < 0) {
+	if (!core || ((c3RtcSpeed == 100 || c3RtcSpeed < 0) && c3RtcTzFixed == INT64_MIN)) {
 		return;
 	}
+	if (c3RtcSpeed < 0) c3RtcSpeed = 100;
 	if (!c3RtcStarted) {
 		struct timespec ts;
 		clock_gettime(CLOCK_REALTIME, &ts);
@@ -92,6 +115,8 @@ static void c3RtcApply(void) {
 		c3RtcStarted = true;
 		if (c3RtcSpeed == 0) {
 			LOGI("時計を止めます（ゲームの中の時間が進みません）");
+		} else if (c3RtcSpeed == 100) {
+			LOGI("時計のタイムゾーンを固定します");
 		} else {
 			LOGI("時計を %d.%02d 倍の速さで進めます", c3RtcSpeed / 100, c3RtcSpeed % 100);
 		}
@@ -143,8 +168,20 @@ static bool c3SleepWait(void) {
 }
 
 /* ---------- 毎フレーム（runOneFrame の最初） ---------- */
+static int c3LastSaveType = -1;
+static atomic_int c3SaveTypeChanges = 0; /* セーブの種類がゲームの途中で変わった回数（アプリがバックアップを取る） */
+
 static void c3BeforeFrame(void) {
 	bgbPoll();
+	if (core->platform(core) == mPLATFORM_GBA) {
+		struct GBA* gba = core->board;
+		int t = (int) gba->memory.savedata.type;
+		if (c3LastSaveType >= 0 && t != c3LastSaveType && c3LastSaveType != (int) SAVEDATA_AUTODETECT) {
+			LOGI("セーブの種類がゲームの途中で変わりました（%d → %d）", c3LastSaveType, t);
+			atomic_fetch_add(&c3SaveTypeChanges, 1);
+		}
+		c3LastSaveType = t;
+	}
 	if (c3Prefetch < 0 || core->platform(core) != mPLATFORM_GBA) {
 		return;
 	}
@@ -157,6 +194,74 @@ static void c3BeforeFrame(void) {
 	}
 }
 
+/* ---------- メモリーの初期値 ---------- */
+#ifdef MGBA_DEV
+#define C3_EWRAM_SIZE GBA_SIZE_EWRAM
+#define C3_IWRAM_SIZE GBA_SIZE_IWRAM
+#else
+#define C3_EWRAM_SIZE SIZE_WORKING_RAM
+#define C3_IWRAM_SIZE SIZE_WORKING_IRAM
+#endif
+static void c3Fill(uint8_t* p, size_t n, int mode) {
+	uint32_t seed = (uint32_t) nowNs() | 1;
+	for (size_t i = 0; i < n; ++i) {
+		switch (mode) {
+		case 1: p[i] = 0x00; break;
+		case 2: p[i] = 0xFF; break;
+		case 3: seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; p[i] = (uint8_t) seed; break;
+		case 4: p[i] = ((i >> 3) & 1) ? 0xFF : 0x00; break; /* 8 バイトごとの縞（DMG の実機によくある形） */
+		default: return;
+		}
+	}
+}
+
+static void c3MemInit(void) {
+	if (core->platform(core) == mPLATFORM_GB && c3GbRamInit > 0) {
+		struct GB* gb = core->board;
+		c3Fill(gb->memory.wram, GB_SIZE_WORKING_RAM, c3GbRamInit);
+		c3Fill(gb->memory.hram, GB_SIZE_HRAM, c3GbRamInit);
+		LOGI("GB の WRAM・HRAM の初期値を変えました（%d）", c3GbRamInit);
+	} else if (core->platform(core) == mPLATFORM_GBA && c3GbaRamInit > 0) {
+		struct GBA* gba = core->board;
+		c3Fill((uint8_t*) gba->memory.wram, C3_EWRAM_SIZE, c3GbaRamInit);
+		/* IWRAM の最後（割り込みの入口などを BIOS が使う所）は 0 のままにする */
+		c3Fill((uint8_t*) gba->memory.iwram, C3_IWRAM_SIZE - 0x100, c3GbaRamInit);
+		LOGI("GBA の EWRAM・IWRAM の初期値を変えました（%d）", c3GbaRamInit);
+	}
+}
+
+/* BIOS の起動画面を見えないところで走らせ、ゲームの始まりまで進める（本物どおりの状態で、待ち時間なし） */
+static void c3BiosFastRun(void) {
+	if (!c3BiosFast) {
+		return;
+	}
+	bool inBios = false;
+	if (core->platform(core) == mPLATFORM_GBA) {
+		struct GBA* gba = core->board;
+		inBios = gba->memory.fullBios && (uint32_t) gba->cpu->gprs[ARM_PC] < 0x02000000;
+	} else {
+		struct GB* gb = core->board;
+		inBios = gb->biosVf && !(gb->memory.romBase >= gb->memory.rom && gb->memory.romBase < gb->memory.rom + gb->memory.romSize);
+	}
+	if (!inBios) {
+		return;
+	}
+	int n = 0;
+	for (; n < 900; ++n) {
+		core->runFrame(core);
+		drainAudio(false);
+		if (core->platform(core) == mPLATFORM_GBA) {
+			struct GBA* gba = core->board;
+			if ((uint32_t) gba->cpu->gprs[ARM_PC] >= 0x02000000) break;
+		} else {
+			struct GB* gb = core->board;
+			/* 起動 ROM が外れた（ROM の先頭がカートリッジに戻った） */
+			if (gb->memory.romBase >= gb->memory.rom && gb->memory.romBase < gb->memory.rom + gb->memory.romSize) break;
+		}
+	}
+	LOGI("BIOS の起動画面を %d フレームで先に済ませました", n);
+}
+
 /* ---------- 起動したあと ---------- */
 static void c3AfterLoad(void) {
 	if (c3CallbacksCore != core) {
@@ -166,6 +271,8 @@ static void c3AfterLoad(void) {
 		c3CallbacksCore = core;
 	}
 	atomic_store(&c3Sleeping, false);
+	c3MemInit();
+	c3BiosFastRun();
 	if (core->platform(core) == mPLATFORM_GB && c3SramMax) {
 		struct GB* gb = core->board;
 		size_t want = 0;
@@ -182,18 +289,33 @@ static void c3AfterLoad(void) {
 	c3RtcApply();
 	if (bgbTarget[0] && !linkActive && !netActive && !rbActive) {
 		bgbStart();
+	} else if (bcEnabled && !linkActive && !netActive && !rbActive) {
+		bcStart();
 	}
+}
+
+/* 「リセット」のあと */
+static void c3AfterReset(void) {
+	c3MemInit();
+	c3BiosFastRun();
 }
 
 static void c3Reset(void) {
 	bgbStop();
+	bcStop();
+	bcEnabled = false;
 	bgbTarget[0] = 0;
 	c3Prefetch = -1;
 	c3RtcSpeed = 100;
 	c3SramMax = false;
 	c3SleepEnabled = true;
 	mgbaAndroidNoHaltBug = 0;
+	c3GbRamInit = 0;
+	c3GbaRamInit = 0;
+	c3BiosFast = false;
+	c3RtcTzFixed = INT64_MIN;
 	c3RtcStarted = false;
+	c3LastSaveType = -1;
 	atomic_store(&c3Sleeping, false);
 	c3CallbacksCore = NULL;
 }

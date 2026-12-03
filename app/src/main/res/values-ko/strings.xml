@@ -949,4 +949,23 @@
     <string name="pg_bgbLink_title">BGB 링크(다른 에뮬레이터)</string>
     <string name="pg_bgbLink_summary">BGB 프로토콜을 지원하는 PC 에뮬레이터(BGB, Emulicious 등)와 GB 통신 케이블로 연결합니다. \'주소:포트\'는 연결, \':포트\'는 대기(보통 8765). 비우면 끔</string>
     <string name="retry_open_bios">무료 BIOS·부트 ROM 사용</string>
+    <string name="state_newer_try">이 스테이트는 더 새로운 mGBA로 만들어졌습니다. 그래도 불러올까요? (이 버전이 모르는 부분은 무시합니다. 문제가 생기면 \'불러오기 취소\'로 되돌릴 수 있습니다)</string>
+    <string name="state_try_load">불러와 보기</string>
+    <string name="save_type_changed_backup">플레이 중 세이브 종류가 바뀌어 세이브를 백업했습니다</string>
+    <string name="cheat_master_removed">첫 줄(마스터 코드)을 제거했습니다. 이 에뮬레이터에서는 필요 없습니다</string>
+    <string name="patch_found_rom">이 패치의 원본 ROM이 라이브러리에 있습니다: %1$s</string>
+    <string name="menu_barcode">바코드 보이: 바코드 읽기</string>
+    <string name="barcode_sent">바코드 %1$s 를 보냈습니다</string>
+    <string name="barcode_bad">보낼 수 없습니다(13자리 또는 8자리 JAN만; 게임 설정에서 바코드 보이를 켜세요)</string>
+    <string name="barcode_camera">카메라로 읽기</string>
+    <string name="barcode_type">숫자 입력</string>
+    <string name="barcode_hint">13자리 숫자(예: 4901234567894)</string>
+    <string name="pg_gbRamInit_title">GB: WRAM·HRAM 초기값</string>
+    <string name="pg_gbaRamInit_title">GBA: EWRAM·IWRAM 초기값</string>
+    <string name="pg_biosFast_title">BIOS 시작 화면을 보이지 않게 먼저 끝내기</string>
+    <string name="pg_biosFast_summary">게임 시작 전에 실제 BIOS 부팅을 순식간에 실행합니다(상태는 실기와 같고 대기 없음). 끔: BIOS 화면 표시</string>
+    <string name="pg_rtcTzFix_title">게임 시계의 시간대 고정</string>
+    <string name="pg_rtcTzFix_summary">GBA: 여행이나 서머타임 변경으로 게임 내 시간이 바뀌지 않게 합니다(처음 플레이한 시간대 사용)</string>
+    <string name="pgm_barcodeBoy_title">바코드 보이</string>
+    <string name="pgm_barcodeBoy_summary">통신 포트에 바코드 보이를 연결합니다(배틀 스페이스, 몬스터 메이커 바코드 사가, 패미스타 3 등). 게임 메뉴에서 읽습니다</string>
 </resources>

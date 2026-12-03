@@ -158,6 +158,14 @@ object NativeLib {
     @JvmStatic external fun getIdleLoop(): Int
     /** ゲームがスリープ中か */
     @JvmStatic external fun isSleeping(): Boolean
+    /** セーブの種類がゲームの途中で変わった回数 */
+    @JvmStatic external fun getSaveTypeChanges(): Int
+    /** 新しい版の mGBA のステートを、版の印を合わせて読んでみる */
+    @JvmStatic external fun loadStateForce(path: String): Boolean
+    /** チートの形式を見分ける（下位 8 ビット：形式、0x100：1 行目を外すと読める、-1：だめ） */
+    @JvmStatic external fun detectCheatType(code: String): Int
+    /** バーコードボーイ：読み取ったバーコード（数字 13 けた・8 けた）を送る */
+    @JvmStatic external fun barcodeScan(digits: String): Boolean
     @JvmStatic external fun getLog(): String
     @JvmStatic external fun extractRom(archivePath: String, outPath: String): Boolean
     @JvmStatic external fun getGbPaletteNames(): Array<String>

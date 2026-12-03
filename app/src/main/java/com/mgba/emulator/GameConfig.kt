@@ -88,10 +88,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
             val f = store.biosFile(b)
             if (f.exists() && bool("useBiosFile", true)) put(b.configKey, f.absolutePath)
             // 自由に使える BIOS・起動 ROM（Cult-of-GBA BIOS・SameBoy、MIT ライセンス）。本物を入れていないときだけ
-            else if (bool("openBios", false)) OpenBios.file(context, b)?.let {
-                put(b.configKey, it.absolutePath)
-                if (game.getString("skipBios", null) == null && str("bootScreen", "auto") == "auto" && b == RomStore.Bios.GBA) put("skipBios", "1")
-            }
+            else if (bool("openBios", false)) OpenBios.file(context, b)?.let { put(b.configKey, it.absolutePath) }
         }
         put("idleOptimization", str("idleOptimization", "detect"))
         // 反対向きの同時押し：mGBA には「両方とも入れる」で渡し、アプリの側で決める（socd）
@@ -129,7 +126,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         if (game.getBoolean("hwGyro", false)) hw = hw or NativeLib.HW_GYRO
         if (game.getBoolean("hwLight", false)) hw = hw or NativeLib.HW_LIGHT_SENSOR
         put("android.hardware", hw.toString())
-        put("android.rtcMode", if (game.getBoolean("rtcForce", false)) "1" else "0")
+        put("android.rtcMode", if (game.getBoolean("rtcForce", false) || known["rtcForce"] == "1") "1" else "0")
         put("android.rtcOffsetMs", rtcOffsetMs().toString())
 
         // 遅延・速さ
@@ -254,6 +251,17 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.rtcSpeed", str("rtcSpeed", "100"))
         put("android.sleepMode", if (bool("sleepMode", true)) "1" else "0")
         put("android.gameDebugLog", if (bool("gameDebugLog", true)) "1" else "0")
+        // 第26弾：メモリーの初期値・BIOS の起動画面を先に済ませる・時計のタイムゾーンを固定
+        put("android.gbRamInit", str("gbRamInit", "0"))
+        put("android.gbaRamInit", str("gbaRamInit", "0"))
+        if (bool("biosFast", false)) put("android.biosFast", "1")
+        if (bool("barcodeBoy", false)) put("android.barcodeBoy", "1")
+        if (bool("rtcTzFix", false)) {
+            // 最初に遊んだときのタイムゾーンを、ゲームごとに覚えておく
+            val saved = game.getString("rtcTz", null)?.toLongOrNull()
+            val tz = saved ?: (java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 1000L).also { game.edit().putString("rtcTz", it.toString()).apply() }
+            put("android.rtcTzFixed", tz.toString())
+        }
         str("bgbLink", "").trim().takeIf { it.isNotEmpty() }?.let { put("android.bgbLink", it) }
         put("android.keepTaps", if (bool("keepTaps", true)) "1" else "0")
         // この端末・この出力先で前に覚えた量から始める（最初の途切れをなくす）

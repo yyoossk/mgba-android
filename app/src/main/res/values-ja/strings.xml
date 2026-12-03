@@ -949,4 +949,23 @@
     <string name="pg_bgbLink_title">BGB の通信（ほかのエミュレーター）</string>
     <string name="pg_bgbLink_summary">BGB のやり方に対応したパソコンのエミュレーター（BGB・Emulicious など）と GB の通信ケーブルでつなぎます。「アドレス:ポート」でつなぐ、「:ポート」で待ち受け（ふつうは 8765）。空ならオフ</string>
     <string name="retry_open_bios">自由に使える BIOS・起動 ROM を使う</string>
+    <string name="state_newer_try">このステートは新しい版の mGBA で作られています。読んでみますか？（この版が知らない部分は使いません。おかしくなったら「ロードの取り消し」で戻せます）</string>
+    <string name="state_try_load">読んでみる</string>
+    <string name="save_type_changed_backup">セーブの種類がゲームの途中で変わったので、電池セーブのバックアップを取りました</string>
+    <string name="cheat_master_removed">1 行目（マスターコード）を外しました。このエミュレーターでは要りません</string>
+    <string name="patch_found_rom">このパッチの元の ROM がライブラリにあります：%1$s</string>
+    <string name="menu_barcode">バーコードボーイ：バーコードを読む</string>
+    <string name="barcode_sent">バーコード %1$s を送りました</string>
+    <string name="barcode_bad">送れませんでした（13 けたか 8 けたの JAN だけ。ゲームの設定でバーコードボーイをオンに）</string>
+    <string name="barcode_camera">カメラで読む</string>
+    <string name="barcode_type">数字を入れる</string>
+    <string name="barcode_hint">13 けたの数字（例：4901234567894）</string>
+    <string name="pg_gbRamInit_title">GB の WRAM・HRAM の初期値</string>
+    <string name="pg_gbaRamInit_title">GBA の EWRAM・IWRAM の初期値</string>
+    <string name="pg_biosFast_title">BIOS の起動画面を見えないところで先に済ませる</string>
+    <string name="pg_biosFast_summary">本物の BIOS の起動を、ゲームが始まる前に一瞬で走らせます（状態は本物どおり、待ち時間なし）。オフ：BIOS の画面を出します</string>
+    <string name="pg_rtcTzFix_title">ゲームの時計のタイムゾーンを固定する</string>
+    <string name="pg_rtcTzFix_summary">GBA：旅行や夏時間で、ゲームの中の時刻が動かないようにします（最初に遊んだときのタイムゾーンを使います）</string>
+    <string name="pgm_barcodeBoy_title">バーコードボーイ</string>
+    <string name="pgm_barcodeBoy_summary">通信ポートにバーコードボーイをつなぎます（バトルスペース・モンスターメーカー バーコードサーガ・ファミスタ3 など）。ゲームのメニューから読みます</string>
 </resources>

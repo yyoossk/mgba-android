@@ -194,7 +194,13 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                     .setPositiveButton(R.string.state_load_anyway) { _, _ -> load() }.setNegativeButton(android.R.string.cancel, null))
                 3 -> showDialog(PadDialog(this).setMessage(R.string.state_older)
                     .setPositiveButton(R.string.state_load_anyway) { _, _ -> load() }.setNegativeButton(android.R.string.cancel, null))
-                2 -> showDialog(PadDialog(this).setMessage(R.string.state_newer).setPositiveButton(android.R.string.ok, null))
+                2 -> showDialog(PadDialog(this).setMessage(R.string.state_newer_try)
+                    .setPositiveButton(R.string.state_try_load) { _, _ ->
+                        // 新しい版のステート：版の印だけ合わせて読んでみる（だめなら「ロードの取り消し」で戻せる）
+                        val ok = NativeLib.loadStateForce(tmp.absolutePath)
+                        tmp.delete()
+                        Toast.makeText(this, if (ok) R.string.state_imported else R.string.state_failed, Toast.LENGTH_SHORT).show()
+                    }.setNegativeButton(android.R.string.cancel, null))
                 5 -> showDialog(PadDialog(this).setMessage(R.string.state_other_platform).setPositiveButton(android.R.string.ok, null))
                 else -> showDialog(PadDialog(this).setMessage(R.string.state_not_state).setPositiveButton(android.R.string.ok, null))
             }
@@ -752,6 +758,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 if (tick % 300 == 150) checkThermalForecast()
                 if (tick % 120 == 60) checkCpuHeadroom()
                 if (tick % 30 == 10) checkSleeping()
+                if (tick % 60 == 20) checkSaveTypeChange()
                 if (tick % 1800 == 200) checkBattery()
                 if (tick % 10 == 5 && cameraPicture != null) feedCameraPicture()
                 if (tick % 15 == 7 && scriptOverlay.visibility == View.VISIBLE) {
@@ -1997,6 +2004,45 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     private var sleepShown = false
 
+    /** バーコードボーイ：カメラで JAN を読むか、数字を入れて、ゲームに送る */
+    private fun readBarcode() {
+        fun send(text: String) {
+            val ok = NativeLib.barcodeScan(text)
+            Toast.makeText(this, if (ok) getString(R.string.barcode_sent, text) else getString(R.string.barcode_bad), Toast.LENGTH_SHORT).show()
+            closeMenu()
+        }
+        showDialog(PadDialog(this).setTitle(R.string.menu_barcode)
+            .setItems(arrayOf(getString(R.string.barcode_camera), getString(R.string.barcode_type))) { _, which ->
+                if (which == 0) {
+                    val options = com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
+                        .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_EAN_13, com.google.mlkit.vision.barcode.common.Barcode.FORMAT_EAN_8).build()
+                    runCatching {
+                        com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(this, options).startScan()
+                            .addOnSuccessListener { code -> code.rawValue?.let { send(it) } }
+                            .addOnFailureListener { Toast.makeText(this, R.string.net_qr_unavailable, Toast.LENGTH_LONG).show() }
+                    }.onFailure { Toast.makeText(this, R.string.net_qr_unavailable, Toast.LENGTH_LONG).show() }
+                } else {
+                    val input = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER; setHint(R.string.barcode_hint) }
+                    showDialog(PadDialog(this).setTitle(R.string.barcode_type).setView(input)
+                        .setPositiveButton(android.R.string.ok) { _, _ -> send(input.text.toString()) }
+                        .setNegativeButton(android.R.string.cancel, null))
+                }
+            })
+    }
+    private var saveTypeChanges = 0
+
+    /** セーブの種類がゲームの途中で変わったら、その場で電池セーブのバックアップを取る（壊れたときに戻せるように） */
+    private fun checkSaveTypeChange() {
+        if (NativeLib.getPlatform() != 0) return
+        val n = NativeLib.getSaveTypeChanges()
+        if (n == saveTypeChanges) return
+        saveTypeChanges = n
+        runCatching {
+            store.backupSave(romName)
+            Toast.makeText(this, R.string.save_type_changed_backup, Toast.LENGTH_LONG).show()
+        }
+    }
+
     /** ゲームがスリープしたら、起こし方を出す（1 回のスリープに 1 回） */
     private fun checkSleeping() {
         val s = NativeLib.isSleeping()
@@ -2351,6 +2397,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (NativeLib.getPlatform() == 1) items += getString(R.string.menu_align_rtc) to {
             Toast.makeText(this, if (NativeLib.alignRtc()) R.string.rtc_aligned else R.string.rtc_not_mbc3, Toast.LENGTH_SHORT).show()
         }
+        if (NativeLib.getPlatform() == 1 && config.bool("barcodeBoy", false)) items += getString(R.string.menu_barcode) to { readBarcode() }
         items += getString(R.string.menu_diagnose) to { showDiagnosis() }
         items += getString(if (config.game.getString("compatMode", "") == "1") R.string.menu_compat_off else R.string.menu_compat_on) to { toggleCompatMode() }
         if (hardware and NativeLib.HW_EREADER != 0) items += getString(R.string.menu_ereader_image) to { pickEReaderImage.launch(arrayOf("image/*")) }

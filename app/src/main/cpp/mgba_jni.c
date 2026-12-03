@@ -248,6 +248,7 @@ static void c3AfterLoad(void);
 static void c3BeforeFrame(void);
 static bool c3SleepWait(void);
 static void c3RtcApply(void);
+static void c3AfterReset(void);
 /* latency.c（重い場面を覚える・半フレーム入力） */
 static int64_t hsFrame(int64_t workNs);
 static bool halfFrameRun(void);
@@ -3727,6 +3728,7 @@ JNIEXPORT void JNICALL JNI_FN(unloadGame)(JNIEnv* env, jclass clazz) {
 	(void) env;
 	(void) clazz;
 	unloadCore();
+	bcStop();
 	bgbStop(); /* BGB の通信を切る（エミュレーションのスレッドが止まってから） */
 }
 
@@ -3854,6 +3856,7 @@ JNIEXPORT void JNICALL JNI_FN(reset)(JNIEnv* env, jclass clazz) {
 		gbxComboStart();
 		extraApplyOverrides();
 		applyRtc();
+		c3AfterReset();
 		aheadValid = false;
 		scriptReset();
 		raAfterReset();
@@ -4086,6 +4089,61 @@ JNIEXPORT jboolean JNICALL JNI_FN(checkCheatCode)(JNIEnv* env, jclass clazz, jst
 	pthread_mutex_unlock(&coreLock);
 	free(code);
 	return ok;
+}
+
+/* コードの形式を見分ける（第26弾）
+ *   戻り値：下位 8 ビット = 使える形式（0 = 自動で読める、2 = GameShark、3 = Action Replay など。-1 = だめ）、
+ *          0x100 = 1 行目（マスターコード）を外すと読める */
+static bool cheatTry(struct mCheatDevice* device, const char* code, int type, bool skipFirst) {
+	struct mCheatSet* set = device->createSet(device, "check");
+	char* copy = strdup(code);
+	bool ok = true, any = false, first = true;
+	char* save = NULL;
+	for (char* line = strtok_r(copy, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+		while (*line == ' ' || *line == '\t' || *line == '\r') ++line;
+		if (!*line) continue;
+		char* end = line + strlen(line) - 1;
+		while (end > line && (*end == ' ' || *end == '\r')) *end-- = 0;
+		if (first && skipFirst) {
+			first = false;
+			continue;
+		}
+		first = false;
+		any = true;
+		if (!mCheatAddLine(set, line, type)) {
+			ok = false;
+			break;
+		}
+	}
+	set->deinit(set);
+	free(set);
+	free(copy);
+	return ok && any;
+}
+
+JNIEXPORT jint JNICALL JNI_FN(detectCheatType)(JNIEnv* env, jclass clazz, jstring jCode) {
+	(void) clazz;
+	char* code = dupString(env, jCode);
+	int result = 0; /* ゲームを動かしていない（別のプロセスの開発版で動かしている）ときは確かめられないので、そのまま受け付ける */
+	pthread_mutex_lock(&coreLock);
+	if (core && code) {
+		struct mCheatDevice* device = core->cheatDevice(core);
+		if (device) {
+			result = -1;
+			/* GBA：1 = CodeBreaker、2 = GameShark、3 = Action Replay、4 = VBA ／ GB：1 = GameShark、2 = Game Genie、3 = VBA */
+			int types = core->platform(core) == mPLATFORM_GBA ? 4 : 3;
+			for (int skip = 0; skip <= 1 && result < 0; ++skip) {
+				for (int t = 0; t <= types && result < 0; ++t) {
+					if (cheatTry(device, code, t, skip != 0)) {
+						result = t | (skip ? 0x100 : 0);
+					}
+				}
+			}
+		}
+	}
+	pthread_mutex_unlock(&coreLock);
+	free(code);
+	return result;
 }
 
 /* ---------- センサー ---------- */
@@ -5005,4 +5063,63 @@ JNIEXPORT jboolean JNICALL JNI_FN(isSleeping)(JNIEnv* env, jclass clazz) {
 	(void) env;
 	(void) clazz;
 	return atomic_load(&c3Sleeping);
+}
+
+/* セーブの種類がゲームの途中で変わった回数 */
+JNIEXPORT jint JNICALL JNI_FN(getSaveTypeChanges)(JNIEnv* env, jclass clazz) {
+	(void) env;
+	(void) clazz;
+	return atomic_load(&c3SaveTypeChanges);
+}
+
+/* 新しい版の mGBA で作ったステートを、版の印だけ今の版にして読んでみる（知らない部分は使わない。取り消しできる） */
+JNIEXPORT jboolean JNICALL JNI_FN(loadStateForce)(JNIEnv* env, jclass clazz, jstring jPath) {
+	(void) clazz;
+	char* path = dupString(env, jPath);
+	bool ok = false;
+	pthread_mutex_lock(&coreLock);
+	if (core && path && !(rbActive && rbSynced) && !raHardcoreBlocks()) {
+		struct VFile* vf = VFileOpen(path, O_RDONLY);
+		if (vf) {
+			struct mStateExtdata ext;
+			mStateExtdataInit(&ext);
+			void* state = mCoreExtractState(core, vf, &ext);
+			if (state) {
+				uint32_t want = core->platform(core) == mPLATFORM_GBA ? GBASavestateMagic + GBASavestateVersion : GBSavestateMagic + GBSavestateVersion;
+				uint32_t magic;
+				LOAD_32LE(magic, 0, state);
+				if (magic > want && (magic & 0xFFF00000) == (want & 0xFFF00000)) {
+					STORE_32LE(want, 0, state);
+				}
+				undoRemember();
+				ok = core->loadState(core, state);
+				if (ok) {
+					struct mStateExtdataItem item;
+					if (mStateExtdataGet(&ext, EXTDATA_RTC, &item) && core->rtc.d.deserialize) {
+						core->rtc.d.deserialize(&core->rtc.d, &item);
+					}
+					rewindEntries = 0;
+					aheadValid = false;
+					raAfterLoadState();
+					LOGI("新しい版のステートを読みました（版 %08X）", magic);
+				}
+				mappedMemoryFree(state, core->stateSize(core));
+			}
+			mStateExtdataDeinit(&ext);
+			vf->close(vf);
+		}
+	}
+	pthread_mutex_unlock(&coreLock);
+	ringClear();
+	free(path);
+	return ok;
+}
+
+/* バーコードボーイ：読み取ったバーコード（数字）を送る。つないでいなければ false */
+JNIEXPORT jboolean JNICALL JNI_FN(barcodeScan)(JNIEnv* env, jclass clazz, jstring jDigits) {
+	(void) clazz;
+	char* d = dupString(env, jDigits);
+	bool ok = d && bcActive && bcScan(d);
+	free(d);
+	return ok;
 }

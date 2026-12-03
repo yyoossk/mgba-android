@@ -63,4 +63,8 @@
     <string-array name="g_prefetch_entries"><item>使用通用设置</item><item>按游戏设置</item><item>强制开启</item><item>强制关闭</item></string-array>
     <string-array name="rtcspeed_entries"><item>正常</item><item>停止</item><item>2 倍</item><item>10 倍</item><item>60 倍（1 秒 1 分钟）</item></string-array>
     <string-array name="g_rtcspeed_entries"><item>使用通用设置</item><item>正常</item><item>停止</item><item>2 倍</item><item>10 倍</item><item>60 倍（1 秒 1 分钟）</item></string-array>
+    <string-array name="gb_raminit_entries"><item>保持 mGBA 默认</item><item>全部 00</item><item>全部 FF</item><item>随机</item><item>类似真机（00/FF 条纹）</item></string-array>
+    <string-array name="g_gb_raminit_entries"><item>使用通用设置</item><item>保持 mGBA 默认</item><item>全部 00</item><item>全部 FF</item><item>随机</item><item>类似真机（00/FF 条纹）</item></string-array>
+    <string-array name="gba_raminit_entries"><item>保持 mGBA 默认（00）</item><item>全部 FF</item><item>随机</item></string-array>
+    <string-array name="g_gba_raminit_entries"><item>使用通用设置</item><item>保持 mGBA 默认（00）</item><item>全部 FF</item><item>随机</item></string-array>
 </resources>

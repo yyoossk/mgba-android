@@ -112,6 +112,7 @@ dependencies {
     implementation 'androidx.camera:camera-lifecycle:1.3.4'
     implementation 'androidx.games:games-frame-pacing:1.10.0'
     implementation 'com.google.oboe:oboe:1.9.3'                            // 音声出力（古い端末の AAudio の不具合をよける）
+    implementation 'com.github.junrar:junrar:7.5.5'                       // RAR の中の ROM を取り出す（RAR4 まで）
     implementation 'androidx.window:window:1.3.0'       // 折りたたみスマホ（テーブルトップ）
     implementation 'androidx.window:window-java:1.3.0'
     implementation 'androidx.graphics:graphics-core:1.0.1'          // ボタンを押した光り方をすぐ出す（フロントバッファ）

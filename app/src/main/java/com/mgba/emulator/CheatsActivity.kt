@@ -20,7 +20,7 @@ import androidx.recyclerview.widget.RecyclerView
 import java.io.File
 
 /** チートの 1 組（名前・コード・オンオフ） */
-data class Cheat(var name: String, var codes: String, var enabled: Boolean)
+data class Cheat(var name: String, var codes: String, var enabled: Boolean, var directive: String = "")
 
 /**
  * mGBA 形式のチートファイル
@@ -33,16 +33,18 @@ object CheatFile {
         val list = ArrayList<Cheat>()
         if (!file.exists()) return list
         var disabledNext = false
+        var directiveNext = ""
         var cur: Cheat? = null
         for (raw in file.readLines()) {
             val line = raw.trimEnd()
             when {
                 line == "!disabled" -> disabledNext = true
-                line.startsWith("!") -> Unit
+                line.startsWith("!") -> directiveNext = line.removePrefix("!") // コードの形式（GSAv1・PARv3 など）
                 line.startsWith("#") -> {
-                    cur = Cheat(line.removePrefix("#").trim(), "", !disabledNext)
+                    cur = Cheat(line.removePrefix("#").trim(), "", !disabledNext, directiveNext)
                     list += cur
                     disabledNext = false
+                    directiveNext = ""
                 }
                 line.isBlank() -> Unit
                 else -> {
@@ -62,6 +64,7 @@ object CheatFile {
         val sb = StringBuilder()
         for (c in list) {
             if (!c.enabled) sb.append("!disabled\n")
+            if (c.directive.isNotEmpty()) sb.append('!').append(c.directive).append('\n')
             sb.append("# ").append(c.name.replace('\n', ' ')).append('\n')
             c.codes.lines().map { it.trim() }.filter { it.isNotEmpty() }.forEach { sb.append(it).append('\n') }
         }
@@ -302,13 +305,23 @@ class CheatsActivity : AppCompatActivity() {
                     codes.error = getString(R.string.cheat_empty)
                     return@setOnClickListener
                 }
-                // ゲーム中ならコードの形式を確かめる
-                if (inGame && !runCatching { NativeLib.checkCheatCode(code) }.getOrDefault(true)) {
-                    codes.error = getString(R.string.cheat_invalid)
-                    return@setOnClickListener
+                // ゲーム中ならコードの形式を見分ける（GameShark・Action Replay を自動で。マスターコードは外す）
+                var finalCode = code
+                var directive = c?.directive ?: ""
+                if (inGame) {
+                    val t = runCatching { NativeLib.detectCheatType(code) }.getOrDefault(0)
+                    if (t < 0) {
+                        codes.error = getString(R.string.cheat_invalid)
+                        return@setOnClickListener
+                    }
+                    if (t and 0x100 != 0) {
+                        finalCode = code.lines().filter { it.isNotBlank() }.drop(1).joinToString("\n")
+                        Toast.makeText(this, R.string.cheat_master_removed, Toast.LENGTH_LONG).show()
+                    }
+                    directive = if (NativeLib.getPlatform() == 0) when (t and 0xFF) { 2 -> "GSAv1"; 3 -> "PARv3"; else -> "" } else ""
                 }
                 val n = name.text.toString().trim().ifEmpty { getString(R.string.cheat_default_name, cheats.size + 1) }
-                if (c == null) cheats += Cheat(n, code, true) else { c.name = n; c.codes = code }
+                if (c == null) cheats += Cheat(n, finalCode, true, directive) else { c.name = n; c.codes = finalCode; c.directive = directive }
                 saveAll()
                 dialog.dismiss()
             }
