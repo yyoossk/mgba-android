@@ -3194,6 +3194,35 @@ static void* emuMain(void* arg) {
  *   通信の途中で相手を待つ必要があれば、そのスレッドを止めて待つ。
  *   2P の画面はソフトウェアで描く（GL は 1P だけ）。音は 1P だけ。
  * ====================================================================== */
+#ifdef MGBA_DEV
+/* 開発版の名前に合わせる */
+#define REG_SIOCNT GBA_REG_SIOCNT
+#define REG_SIOMLT_SEND GBA_REG_SIOMLT_SEND
+#define REG_SIOMULTI0 GBA_REG_SIOMULTI0
+#define REG_SIODATA32_LO GBA_REG_SIODATA32_LO
+#define REG_SIODATA32_HI GBA_REG_SIODATA32_HI
+#define REG_SIODATA8 GBA_REG_SIODATA8
+#define SIO_MULTI GBA_SIO_MULTI
+#define SIO_NORMAL_8 GBA_SIO_NORMAL_8
+#define SIO_NORMAL_32 GBA_SIO_NORMAL_32
+#endif
+/* ノーマルモードの送受信の値（通信ケーブル・ネット・開発版でも共通） */
+static inline uint32_t linkNormalRead(struct GBA* gba, bool is32) {
+	return is32 ? ((uint32_t) gba->memory.io[REG_SIODATA32_LO >> 1] | ((uint32_t) gba->memory.io[REG_SIODATA32_HI >> 1] << 16))
+	            : (uint32_t) (gba->memory.io[REG_SIODATA8 >> 1] & 0xFF);
+}
+
+#ifndef MGBA_DEV
+static void linkNormalWrite(struct GBA* gba, bool is32, uint32_t v) {
+	if (is32) {
+		gba->memory.io[REG_SIODATA32_LO >> 1] = (uint16_t) v;
+		gba->memory.io[REG_SIODATA32_HI >> 1] = (uint16_t) (v >> 16);
+	} else {
+		gba->memory.io[REG_SIODATA8 >> 1] = (uint16_t) (v & 0xFF);
+	}
+}
+#endif
+
 #ifndef MGBA_DEV
 struct LinkPlayer {
 	struct mCore* core;
@@ -3393,17 +3422,14 @@ struct LinkNormalBox {
 static struct LinkNormalBox linkNormalBox[2];
 static struct GBASIODriver linkNormalDrv[2];
 
-static uint32_t linkNormalRead(struct GBA* gba, bool is32) {
-	return is32 ? ((uint32_t) gba->memory.io[REG_SIODATA32_LO >> 1] | ((uint32_t) gba->memory.io[REG_SIODATA32_HI >> 1] << 16))
-	            : (uint32_t) (gba->memory.io[REG_SIODATA8 >> 1] & 0xFF);
-}
 
-static void linkNormalWrite(struct GBA* gba, bool is32, uint32_t v) {
-	if (is32) {
-		gba->memory.io[REG_SIODATA32_LO >> 1] = (uint16_t) v;
-		gba->memory.io[REG_SIODATA32_HI >> 1] = (uint16_t) (v >> 16);
-	} else {
-		gba->memory.io[REG_SIODATA8 >> 1] = (uint16_t) (v & 0xFF);
+/* 受けた値を入れたあと：送信中の印を消し、割り込みを入れる（通信ケーブル・ネット共通） */
+static void linkNormalFinish(struct GBA* gba, struct GBASIO* sio) {
+	bool started = GBASIONormalIsStart(sio->siocnt);
+	sio->siocnt = GBASIONormalClearStart(sio->siocnt);
+	gba->memory.io[REG_SIOCNT >> 1] = sio->siocnt;
+	if (started && GBASIONormalIsIrq(sio->siocnt)) {
+		GBARaiseIRQ(gba, GBA_IRQ_SIO, 0);
 	}
 }
 
@@ -3459,12 +3485,7 @@ static void linkNormalService(int me) {
 		return;
 	}
 	linkNormalWrite(gba, sio->mode == SIO_NORMAL_32, linkNormalBox[me].value);
-	bool started = GBASIONormalIsStart(sio->siocnt);
-	sio->siocnt = GBASIONormalClearStart(sio->siocnt);
-	gba->memory.io[REG_SIOCNT >> 1] = sio->siocnt;
-	if (started && GBASIONormalIsIrq(sio->siocnt)) {
-		GBARaiseIRQ(gba, GBA_IRQ_SIO, 0);
-	}
+	linkNormalFinish(gba, sio);
 }
 
 /* 1P の 1 フレーム：細かい区切り（runLoop）ごとに、相手を待つ必要があれば待つ */

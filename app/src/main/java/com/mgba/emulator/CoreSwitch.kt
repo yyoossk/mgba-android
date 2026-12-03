@@ -1,7 +1,6 @@
 package com.mgba.emulator
 
 import android.content.Context
-import android.content.Intent
 import android.os.Build
 import java.io.File
 import java.util.zip.ZipFile

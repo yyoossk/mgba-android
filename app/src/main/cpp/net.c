@@ -17,18 +17,7 @@
 #ifndef NET_C_INCLUDED
 #define NET_C_INCLUDED
 
-#ifdef MGBA_DEV
-/* 開発版の名前に合わせる */
-#define REG_SIOCNT GBA_REG_SIOCNT
-#define REG_SIOMLT_SEND GBA_REG_SIOMLT_SEND
-#define REG_SIOMULTI0 GBA_REG_SIOMULTI0
-#define REG_SIODATA32_LO GBA_REG_SIODATA32_LO
-#define REG_SIODATA32_HI GBA_REG_SIODATA32_HI
-#define REG_SIODATA8 GBA_REG_SIODATA8
-#define SIO_MULTI GBA_SIO_MULTI
-#define SIO_NORMAL_8 GBA_SIO_NORMAL_8
-#define SIO_NORMAL_32 GBA_SIO_NORMAL_32
-#endif
+/* 開発版の名前に合わせる定義は mgba_jni.c（ノーマルモードの共通の読み書きの前） */
 
 #define NET_PORT_DEFAULT 7777
 #define NET_MAX_PEERS 4
@@ -1438,8 +1427,7 @@ static void netSlaveNormal(const struct NetMsg* m) {
 	struct GBA* gba = core->board;
 	struct GBASIO* sio = &gba->sio;
 	bool is32 = sio->mode == SIO_NORMAL_32;
-	uint32_t mine = is32 ? ((uint32_t) gba->memory.io[REG_SIODATA32_LO >> 1] | ((uint32_t) gba->memory.io[REG_SIODATA32_HI >> 1] << 16))
-	                     : gba->memory.io[REG_SIODATA8 >> 1] & 0xFF;
+	uint32_t mine = linkNormalRead(gba, is32);
 	if (sio->mode != SIO_NORMAL_32 && sio->mode != SIO_NORMAL_8) {
 		netSend(m->from, NM_NORMAL_REPLY, m->seq, 0xFFFFFFFFu);
 		return;
@@ -1453,18 +1441,8 @@ static void netSlaveNormal(const struct NetMsg* m) {
 	}
 	netNormalPending = false;
 #ifndef MGBA_DEV
-	if (is32) {
-		gba->memory.io[REG_SIODATA32_LO >> 1] = (uint16_t) m->value;
-		gba->memory.io[REG_SIODATA32_HI >> 1] = (uint16_t) (m->value >> 16);
-	} else {
-		gba->memory.io[REG_SIODATA8 >> 1] = (uint16_t) (m->value & 0xFF);
-	}
-	bool started = GBASIONormalIsStart(sio->siocnt);
-	sio->siocnt = GBASIONormalClearStart(sio->siocnt);
-	gba->memory.io[REG_SIOCNT >> 1] = sio->siocnt;
-	if (started && GBASIONormalIsIrq(sio->siocnt)) {
-		GBARaiseIRQ(gba, GBA_IRQ_SIO, 0);
-	}
+	linkNormalWrite(gba, is32, m->value);
+	linkNormalFinish(gba, sio);
 #else
 	if (is32) {
 		GBASIONormal32FinishTransfer(sio, m->value, 0);
@@ -1576,15 +1554,7 @@ static uint16_t netGbaWriteRegister(struct GBASIODriver* d, uint32_t address, ui
 		if ((value & 0x0081) == 0x0081 && connected) {
 			netService();
 			bool is32 = sio->mode == SIO_NORMAL_32;
-			uint32_t mine = is32 ? ((uint32_t) gba->memory.io[REG_SIODATA32_LO >> 1] | ((uint32_t) gba->memory.io[REG_SIODATA32_HI >> 1] << 16))
-			                     : gba->memory.io[REG_SIODATA8 >> 1] & 0xFF;
-			uint32_t theirs = netNormalMaster(mine);
-			if (is32) {
-				gba->memory.io[REG_SIODATA32_LO >> 1] = (uint16_t) theirs;
-				gba->memory.io[REG_SIODATA32_HI >> 1] = (uint16_t) (theirs >> 16);
-			} else {
-				gba->memory.io[REG_SIODATA8 >> 1] = (uint16_t) (theirs & 0xFF);
-			}
+			linkNormalWrite(gba, is32, netNormalMaster(linkNormalRead(gba, is32)));
 			value &= ~0x0080;
 			if (value & 0x4000) {
 				GBARaiseIRQ(gba, GBA_IRQ_SIO, 0);
@@ -1592,12 +1562,7 @@ static uint16_t netGbaWriteRegister(struct GBASIODriver* d, uint32_t address, ui
 		} else if ((value & 0x0081) == 0x0080 && netNormalPending) {
 			/* 受ける側：先に届いていた値で、すぐ終わらせる */
 			netNormalPending = false;
-			if (sio->mode == SIO_NORMAL_32) {
-				gba->memory.io[REG_SIODATA32_LO >> 1] = (uint16_t) netNormalPendingValue;
-				gba->memory.io[REG_SIODATA32_HI >> 1] = (uint16_t) (netNormalPendingValue >> 16);
-			} else {
-				gba->memory.io[REG_SIODATA8 >> 1] = (uint16_t) (netNormalPendingValue & 0xFF);
-			}
+			linkNormalWrite(gba, sio->mode == SIO_NORMAL_32, netNormalPendingValue);
 			value &= ~0x0080;
 			if (value & 0x4000) {
 				GBARaiseIRQ(gba, GBA_IRQ_SIO, 0);
