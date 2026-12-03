@@ -18,6 +18,7 @@ static atomic_llong vsyncPeriod = 0;  /* 切り替わりの間隔（ns） */
 static bool vsyncTimed = false;       /* 設定：切り替わりの直前に描き終わるよう、描き始めを遅らせる */
 static bool vsyncPacing = true;       /* 設定：高いリフレッシュレートで出す時刻をそろえる */
 static bool presentTimeWanted = false; /* 設定：出したい時刻（次の切り替わり）を伝える（GL・Vulkan） */
+static bool vsyncTimeline = true;      /* 設定：Android 13 の「画面に出る予定の時刻」を使う（第27弾） */
 
 #ifdef __ANDROID__
 #include <android/looper.h>
@@ -35,6 +36,50 @@ static void vsyncTick(int64_t t);
 static void vsyncCb64(int64_t t, void* d) { (void) d; vsyncTick(t); }
 static void vsyncCb(long t, void* d) { (void) d; vsyncTick((int64_t) t); }
 
+/* Android 13 以上：Choreographer が「画面に出る予定の時刻」と「それに間に合う締め切り」を教えてくれる（第27弾） */
+typedef struct AChoreographerFrameCallbackData AChoreographerFrameCallbackData;
+typedef void (*ChoreoVsyncCb)(const AChoreographerFrameCallbackData* data, void* user);
+static int (*choreoPostVsync)(AChoreographer*, ChoreoVsyncCb, void*);
+static int64_t (*fcdFrameTime)(const AChoreographerFrameCallbackData*);
+static size_t (*fcdLength)(const AChoreographerFrameCallbackData*);
+static int64_t (*fcdPresent)(const AChoreographerFrameCallbackData*, size_t);
+static int64_t (*fcdDeadline)(const AChoreographerFrameCallbackData*, size_t);
+#define VT_LINES 8
+static pthread_mutex_t vtlLock = PTHREAD_MUTEX_INITIALIZER;
+static int64_t vtlPresent[VT_LINES], vtlDeadline[VT_LINES];
+static int vtlCount = 0;
+static int64_t vtlAt = 0;
+static atomic_int vtlUsed = 0; /* 予定の時刻を使った回数（テスト・表示用） */
+
+static void vsyncCbData(const AChoreographerFrameCallbackData* data, void* user) {
+	(void) user;
+	size_t n = fcdLength(data);
+	if (n > VT_LINES) n = VT_LINES;
+	pthread_mutex_lock(&vtlLock);
+	for (size_t i = 0; i < n; ++i) {
+		vtlPresent[i] = fcdPresent(data, i);
+		vtlDeadline[i] = fcdDeadline(data, i);
+	}
+	vtlCount = (int) n;
+	vtlAt = fcdFrameTime(data);
+	pthread_mutex_unlock(&vtlLock);
+	vsyncTick(fcdFrameTime(data));
+}
+
+/* 締め切りが now より後で、いちばん早く画面に出る予定の時刻（分からなければ 0） */
+static int64_t vsyncTimelineAfter(int64_t now) {
+	int64_t best = 0;
+	pthread_mutex_lock(&vtlLock);
+	if (vtlCount > 0 && now - vtlAt < 100000000LL) {
+		for (int i = 0; i < vtlCount; ++i) {
+			if (vtlDeadline[i] > now && (!best || vtlPresent[i] < best)) best = vtlPresent[i];
+		}
+	}
+	pthread_mutex_unlock(&vtlLock);
+	if (best) atomic_fetch_add(&vtlUsed, 1);
+	return best;
+}
+
 static void vsyncTick(int64_t t) {
 	int64_t last = atomic_load(&vsyncLast);
 	if (last) {
@@ -46,7 +91,8 @@ static void vsyncTick(int64_t t) {
 	}
 	atomic_store(&vsyncLast, t);
 	if (atomic_load(&vsyncRunning)) {
-		if (choreoPost64) choreoPost64(vsyncChoreo, vsyncCb64, NULL);
+		if (choreoPostVsync) choreoPostVsync(vsyncChoreo, vsyncCbData, NULL);
+		else if (choreoPost64) choreoPost64(vsyncChoreo, vsyncCb64, NULL);
 		else if (choreoPost) choreoPost(vsyncChoreo, vsyncCb, NULL);
 	}
 }
@@ -56,7 +102,8 @@ static void* vsyncMain(void* arg) {
 	ALooper_prepare(0);
 	vsyncChoreo = choreoGet ? choreoGet() : NULL;
 	if (!vsyncChoreo) return NULL;
-	if (choreoPost64) choreoPost64(vsyncChoreo, vsyncCb64, NULL);
+	if (choreoPostVsync) choreoPostVsync(vsyncChoreo, vsyncCbData, NULL);
+	else if (choreoPost64) choreoPost64(vsyncChoreo, vsyncCb64, NULL);
 	else choreoPost(vsyncChoreo, vsyncCb, NULL);
 	while (atomic_load(&vsyncRunning)) {
 		ALooper_pollOnce(100, NULL, NULL, NULL);
@@ -71,7 +118,13 @@ static void vsyncStart(void) {
 	choreoGet = (AChoreographer * (*)(void)) dlsym(lib, "AChoreographer_getInstance");
 	choreoPost64 = (void (*)(AChoreographer*, ChoreoCb64, void*)) dlsym(lib, "AChoreographer_postFrameCallback64");
 	choreoPost = (void (*)(AChoreographer*, ChoreoCb, void*)) dlsym(lib, "AChoreographer_postFrameCallback");
-	if (!choreoGet || (!choreoPost64 && !choreoPost)) return;
+	choreoPostVsync = (int (*)(AChoreographer*, ChoreoVsyncCb, void*)) dlsym(lib, "AChoreographer_postVsyncCallback");
+	fcdFrameTime = (int64_t (*)(const AChoreographerFrameCallbackData*)) dlsym(lib, "AChoreographerFrameCallbackData_getFrameTimeNanos");
+	fcdLength = (size_t (*)(const AChoreographerFrameCallbackData*)) dlsym(lib, "AChoreographerFrameCallbackData_getFrameTimelinesLength");
+	fcdPresent = (int64_t (*)(const AChoreographerFrameCallbackData*, size_t)) dlsym(lib, "AChoreographerFrameCallbackData_getFrameTimelineExpectedPresentationTimeNanos");
+	fcdDeadline = (int64_t (*)(const AChoreographerFrameCallbackData*, size_t)) dlsym(lib, "AChoreographerFrameCallbackData_getFrameTimelineDeadlineNanos");
+	if (!vsyncTimeline || !fcdFrameTime || !fcdLength || !fcdPresent || !fcdDeadline) choreoPostVsync = NULL;
+	if (!choreoGet || (!choreoPost64 && !choreoPost && !choreoPostVsync)) return;
 	atomic_store(&vsyncRunning, true);
 	if (pthread_create(&vsyncThread, NULL, vsyncMain, NULL) != 0) {
 		atomic_store(&vsyncRunning, false);
@@ -86,6 +139,7 @@ static void vsyncStop(void) {
 #else
 static void vsyncStart(void) {}
 static void vsyncStop(void) {}
+static int64_t vsyncTimelineAfter(int64_t now) { (void) now; return 0; }
 #endif
 
 /* now より後の、いちばん近い切り替わりの時刻（分からなければ 0） */
@@ -95,6 +149,15 @@ static int64_t vsyncNextAfter(int64_t now) {
 	if (!last || p <= 0 || now - last > 1000000000LL) return 0;
 	int64_t n = (now - last) / p + 1;
 	return last + n * p;
+}
+
+/* 出す時刻として伝える値：Android 13 以上なら、締め切りに間に合う「画面に出る予定の時刻」。なければ次の切り替わり */
+static int64_t vsyncPresentTarget(int64_t now) {
+	if (vsyncTimeline) {
+		int64_t t = vsyncTimelineAfter(now);
+		if (t) return t;
+	}
+	return vsyncNextAfter(now);
 }
 
 /* ---------- 描き始めを、切り替わりの直前に描き終わる時刻まで遅らせる（画面同期モード） ---------- */

@@ -1016,4 +1016,23 @@
     <string name="pgm_turboFileProtect_summary">与实机的写保护开关相同（默认关闭）</string>
     <string name="pgm_dmg07_title">通信对战使用 4 人适配器（DMG-07）</string>
     <string name="pgm_dmg07_summary">通过 Wi-Fi／网络最多连接 4 台 GB，如同使用 4 人适配器（F-1 Race、Wave Race、耀西饼干等）。所有人都要开启，建房者为 1P</string>
+    <string name="pg_vkPresentFence_title">Vulkan：等待屏幕接收每一帧</string>
+    <string name="pg_vkPresentFence_summary">在不支持 present_wait 的设备上使用 VK_EXT_swapchain_maintenance1，避免画面堆积（减少延迟）</string>
+    <string name="pg_vsyncTimeline_title">使用预计显示时间（Android 13 以上）</string>
+    <string name="pg_vsyncTimeline_summary">根据 Choreographer 的帧时间线告知画面的显示时间</string>
+    <string name="pg_preUseTimestamp_title">抢先帧：使用输入时间</string>
+    <string name="pg_preUseTimestamp_summary">按键传来较晚时，按延迟的帧数再多回退几帧重新计算</string>
+    <string name="pg_hintNoPowerEff_title">不优先省电（Android 15）</string>
+    <string name="pg_hintNoPowerEff_summary">请 Performance Hint 优先速度</string>
+    <string name="pg_uiPriority_title">游戏中提高界面线程优先级</string>
+    <string name="pg_uiPriority_summary">更快接收触摸与按键输入</string>
+    <string name="pg_powerSaveWarn_title">省电模式开启时提示</string>
+    <string name="pg_powerSaveWarn_summary">省电模式会降低 CPU 速度，可能导致延迟和声音断续</string>
+    <string name="pg_powerSaveAudio_title">省电模式下增加声音缓冲</string>
+    <string name="pg_powerSaveAudio_summary">加大声音缓冲以免断续</string>
+    <string name="pg_netDscp_title">联机：标记为低延迟数据包</string>
+    <string name="pg_netDscp_summary">为连接设置 DSCP EF，让路由器优先发送</string>
+    <string name="pg_netSmallSndBuf_title">联机：小发送缓冲</string>
+    <string name="pg_netSmallSndBuf_summary">避免待发送数据堆积造成延迟</string>
+    <string name="power_save_warn">省电模式已开启，可能导致延迟和声音断续</string>
 </resources>

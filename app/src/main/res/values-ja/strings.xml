@@ -1016,4 +1016,23 @@
     <string name="pgm_turboFileProtect_summary">本物の書き込み禁止スイッチと同じ（最初はオフ）</string>
     <string name="pgm_dmg07_title">4 人用アダプタ（DMG-07）で通信プレイ</string>
     <string name="pgm_dmg07_summary">Wi-Fi・ネットで GB を 4 台まで、4 人用アダプタでつないだのと同じに遊べる（F-1 RACE・ウェーブレース・ヨッシーのクッキー など）。全員オンにする。部屋を作った人が 1P</string>
+    <string name="pg_vkPresentFence_title">Vulkan：出した絵を画面側が受け取るまで待つ</string>
+    <string name="pg_vkPresentFence_summary">present_wait がない端末で、VK_EXT_swapchain_maintenance1 を使って絵がたまらないようにする（遅れが減る）</string>
+    <string name="pg_vsyncTimeline_title">画面に出る予定の時刻を使う（Android 13 以上）</string>
+    <string name="pg_vsyncTimeline_summary">Choreographer が教える「出る予定の時刻と締め切り」から、絵を出す時刻を伝える</string>
+    <string name="pg_preUseTimestamp_title">先読みの軽い方式：入力した時刻を使う</string>
+    <string name="pg_preUseTimestamp_summary">ボタンが届くのが遅れたら、遅れたフレームの分だけさらに前に戻して計算し直す</string>
+    <string name="pg_hintNoPowerEff_title">省電力を優先させない（Android 15）</string>
+    <string name="pg_hintNoPowerEff_summary">Performance Hint に「速さを優先して」と伝える</string>
+    <string name="pg_uiPriority_title">ゲーム中は画面のスレッドの優先度を上げる</string>
+    <string name="pg_uiPriority_summary">タッチ・ボタンの入力を早く受け取る</string>
+    <string name="pg_powerSaveWarn_title">バッテリーセーバーがオンなら知らせる</string>
+    <string name="pg_powerSaveWarn_summary">バッテリーセーバーは CPU を遅くするので、遅れや音のブツブツの原因になる</string>
+    <string name="pg_powerSaveAudio_title">バッテリーセーバー中は音の余裕を増やす</string>
+    <string name="pg_powerSaveAudio_summary">音のたまりを多めにして、ブツブツしないようにする</string>
+    <string name="pg_netDscp_title">通信プレイ：速さ優先の印を付ける</string>
+    <string name="pg_netDscp_summary">通信に DSCP EF（遅れに弱いもの）の印を付け、対応するルーターで先に送ってもらう</string>
+    <string name="pg_netSmallSndBuf_title">通信プレイ：送る入れ物を小さく</string>
+    <string name="pg_netSmallSndBuf_summary">送るデータがたまって遅れないようにする</string>
+    <string name="power_save_warn">バッテリーセーバーがオンです。遅れや音のブツブツの原因になります</string>
 </resources>

@@ -261,6 +261,14 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.presentTime", if (bool("presentTime", false)) "1" else "0")
         put("android.vkPresentWait", if (bool("vkPresentWait", false)) "1" else "0")
         put("android.netRedundant", if (bool("netRedundant", true)) "1" else "0")
+        // 第27弾：遅延
+        put("android.vsyncTimeline", if (bool("vsyncTimeline", true)) "1" else "0")
+        put("android.hintNoPowerEff", if (bool("hintNoPowerEff", true)) "1" else "0")
+        put("android.netDscp", if (bool("netDscp", true)) "1" else "0")
+        put("android.netSmallSndBuf", if (bool("netSmallSndBuf", true)) "1" else "0")
+        put("android.preUseTimestamp", if (bool("preUseTimestamp", true)) "1" else "0")
+        put("android.vkPresentFence", if (bool("vkPresentFence", true)) "1" else "0")
+        put("android.vkCachePath", java.io.File(context.cacheDir, "vk_pipeline.bin").absolutePath)
         game.getString("inputReadLine", null)?.let { put("android.inputReadLine", it) }
         // 互換性（第25弾）
         put("android.gbaPrefetch", str("gbaPrefetch", "-1"))

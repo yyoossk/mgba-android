@@ -1016,4 +1016,23 @@
     <string name="pgm_turboFileProtect_summary">Same as the switch on the real unit (default off)</string>
     <string name="pgm_dmg07_title">4 Player Adapter (DMG-07) for online play</string>
     <string name="pgm_dmg07_summary">Up to 4 Game Boys over Wi-Fi/internet as if connected with the 4 Player Adapter (F-1 Race, Wave Race, Yoshi\'s Cookie, etc.). Turn it on for every player; the room creator is player 1</string>
+    <string name="pg_vkPresentFence_title">Vulkan: wait until the screen takes each picture</string>
+    <string name="pg_vkPresentFence_summary">On devices without present_wait, uses VK_EXT_swapchain_maintenance1 so pictures don\'t pile up (less delay)</string>
+    <string name="pg_vsyncTimeline_title">Use the expected display time (Android 13+)</string>
+    <string name="pg_vsyncTimeline_summary">Tell the display when each picture should appear, from Choreographer\'s frame timelines</string>
+    <string name="pg_preUseTimestamp_title">Preemptive frames: use the input time</string>
+    <string name="pg_preUseTimestamp_summary">If a button press arrives late, go back as many extra frames as it was delayed</string>
+    <string name="pg_hintNoPowerEff_title">Don\'t prefer power efficiency (Android 15)</string>
+    <string name="pg_hintNoPowerEff_summary">Ask the Performance Hint session to favor speed</string>
+    <string name="pg_uiPriority_title">Raise the screen thread priority while playing</string>
+    <string name="pg_uiPriority_summary">Touch and button events are handled sooner</string>
+    <string name="pg_powerSaveWarn_title">Warn when Battery Saver is on</string>
+    <string name="pg_powerSaveWarn_summary">Battery Saver slows the CPU, which can cause delay and crackling sound</string>
+    <string name="pg_powerSaveAudio_title">More sound headroom during Battery Saver</string>
+    <string name="pg_powerSaveAudio_summary">Use a bigger sound buffer so it doesn\'t crackle</string>
+    <string name="pg_netDscp_title">Online play: mark packets as low-latency</string>
+    <string name="pg_netDscp_summary">Sets DSCP EF on the connection so routers can send it first</string>
+    <string name="pg_netSmallSndBuf_title">Online play: small send buffer</string>
+    <string name="pg_netSmallSndBuf_summary">Data doesn\'t pile up waiting to be sent</string>
+    <string name="power_save_warn">Battery Saver is on. It can cause delay and crackling sound</string>
 </resources>

@@ -1453,7 +1453,7 @@ static void swapBuffers(void) {
 			presLooked = true;
 			presTime = (EGLBoolean (*)(EGLDisplay, EGLSurface, int64_t)) eglGetProcAddress("eglPresentationTimeANDROID");
 		}
-		int64_t t = vsyncNextAfter(nowNs() + 2000000);
+		int64_t t = vsyncPresentTarget(nowNs() + 2000000);
 		if (presTime && t > 0) presTime(eglDpy, eglSurf, t);
 	}
 	eglSwapBuffers(eglDpy, eglSurf);
@@ -2033,6 +2033,7 @@ static void glShutdown(void) {}
 #endif
 
 /* ---------- CPU の性能を保つ ---------- */
+static bool hintNoPowerEff = true; /* 設定：Android 15 で「省電力を優先しない」と伝える（第27弾） */
 #ifdef __ANDROID__
 typedef struct APerformanceHintManager APerformanceHintManager;
 typedef struct APerformanceHintSession APerformanceHintSession;
@@ -2068,6 +2069,11 @@ static void perfHintStart(int64_t targetNs) {
 	hintSession = create(mgr, &tid, 1, targetNs);
 	if (hintSession) {
 		LOGI("Performance Hint を使います");
+		/* Android 15：省電力よりも速さを優先してもらう（第27弾） */
+		int (*preferEff)(APerformanceHintSession*, bool) = (int (*)(APerformanceHintSession*, bool)) dlsym(lib, "APerformanceHint_setPreferPowerEfficiency");
+		if (preferEff && hintNoPowerEff && preferEff(hintSession, false) == 0) {
+			LOGI("Performance Hint：省電力を優先しないように伝えました");
+		}
 	}
 }
 
@@ -2347,6 +2353,11 @@ static int preCount = 0;   /* 覚えている状態の数 */
 static int prePos = 0;     /* 次に書く場所 */
 static unsigned preKeys = 0;
 static atomic_int preRollbacks = 0;
+/* 第27弾：入力が起きた時刻で、何フレーム前に戻るかを決める（届くのが遅れた分だけ戻す） */
+static int64_t preStartNs[PRE_MAX];
+static atomic_llong inputEventNs = 0;
+static bool preUseTimestamp = true; /* 設定 */
+static atomic_int preLastDepth = 0;  /* 最後に戻ったフレーム数（テスト・表示用） */
 
 static void preemptiveReset(void) {
 	for (int i = 0; i < PRE_MAX; ++i) {
@@ -2375,13 +2386,27 @@ static bool preemptiveFrame(bool keepAudio) {
 	unsigned k = atomic_load(&keys);
 	if (k != preKeys && preCount >= n) {
 		/* ボタンが変わった：N フレーム前に戻り、新しいボタンで今まで計算し直す（絵と音は使わない） */
+		int64_t ev = atomic_load(&inputEventNs);
+		if (preUseTimestamp && ev > 0) {
+			/* 入力が届くのが遅れた分（入力のあとに始まったフレームの数）だけ、さらに前に戻す（覚えている数まで） */
+			int late = 0;
+			for (int i = 1; i <= preCount; ++i) {
+				int slot = (prePos - i + PRE_MAX * 2) % PRE_MAX;
+				if (preStartNs[slot] >= ev) late = i;
+				else break;
+			}
+			if (nowNs() - ev > 200000000LL) late = 0; /* 時刻が古すぎる：いつもどおり */
+			n += late;
+			if (n > preCount) n = preCount;
+		}
+		atomic_store(&preLastDepth, n);
 		int oldest = (prePos - n + PRE_MAX * 2) % PRE_MAX;
 		int savedRumble = rumbleSpecBegin();
 		if (core->loadState(core, preState[oldest])) {
 			unsigned gk = gbxKeys(inputHookKeys(k));
 			for (int i = 0; i < n; ++i) {
 				int slot = (oldest + i) % PRE_MAX;
-				core->saveState(core, preState[slot]);
+				core->saveState(core, preState[slot]); /* 始まりの時刻（preStartNs）は前のまま */
 				core->setKeys(core, gk);
 				skipNextFrameDraw(core);
 				core->runFrame(core);
@@ -2394,6 +2419,7 @@ static bool preemptiveFrame(bool keepAudio) {
 	preKeys = k;
 	/* このフレームの始まりを覚えてから、ふつうに進める */
 	if (core->saveState(core, preState[prePos])) {
+		preStartNs[prePos] = nowNs();
 		prePos = (prePos + 1) % PRE_MAX;
 		if (preCount < PRE_MAX) ++preCount;
 	}
@@ -2514,7 +2540,7 @@ static void* emuMain(void* arg) {
 		pinToBigCores();
 	}
 	glThreadStart();
-	if (vsyncTimed || vsyncPacing) vsyncStart(); /* 画面の切り替わりの時刻を測る */
+	if (vsyncTimed || vsyncPacing || presentTimeWanted) vsyncStart(); /* 画面の切り替わりの時刻を測る */
 	int64_t next = nowNs();
 	unsigned shown = 0;
 	int64_t fpsStart = nowNs();
@@ -3576,6 +3602,8 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	netSpeculate = true;
 	netMultiSpeculate = false;
 	netIpv6 = false;
+	netDscp = true;
+	netSmallSndBuf = true;
 	atomic_store(&slowPercent, 100);
 	raReset();
 	compat2Reset();
@@ -3588,6 +3616,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	gbxSetSavePath(savePath);
 	hsLoad(savePath);
 	vsyncTimed = false;
+	vsyncTimeline = true;
 	vsyncPacing = true;
 	dirtyEnabled = true;
 	vkWanted = true;
@@ -3608,6 +3637,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	atomic_store(&audioPowerSaving, false);
 	atomic_store(&saveBoostOn, true);
 	vkWantPresentWait = false;
+	vkWantPresentFence = true;
 	presentTimeWanted = false;
 	atomic_store(&lcdOverdrive, 0);
 	ffAudio = true;
@@ -3686,6 +3716,10 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			netRoom = (uint32_t) strtoul(v, NULL, 10);
 		} else if (!strcmp(k, "netSpeculate")) {
 			netSpeculate = atoi(v) != 0;
+		} else if (!strcmp(k, "netDscp")) {
+			netDscp = atoi(v) != 0;
+		} else if (!strcmp(k, "netSmallSndBuf")) {
+			netSmallSndBuf = atoi(v) != 0;
 		} else if (!strcmp(k, "netIpv6")) {
 			netIpv6 = atoi(v) != 0;
 		} else if (!strcmp(k, "netMultiSpec")) {
@@ -3722,6 +3756,12 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			netPortCfg = atoi(v);
 		} else if (!strcmp(k, "vsyncTimed")) {
 			vsyncTimed = atoi(v) != 0;
+		} else if (!strcmp(k, "preUseTimestamp")) {
+			preUseTimestamp = atoi(v) != 0;
+		} else if (!strcmp(k, "hintNoPowerEff")) {
+			hintNoPowerEff = atoi(v) != 0;
+		} else if (!strcmp(k, "vsyncTimeline")) {
+			vsyncTimeline = atoi(v) != 0;
 		} else if (!strcmp(k, "vsyncPacing")) {
 			vsyncPacing = atoi(v) != 0;
 		} else if (!strcmp(k, "ahb")) {
@@ -3793,6 +3833,10 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			atomic_store(&saveBoostOn, atoi(v) != 0);
 		} else if (!strcmp(k, "netRedundant")) {
 			atomic_store(&netRedundant, atoi(v) != 0);
+		} else if (!strcmp(k, "vkPresentFence")) {
+			vkWantPresentFence = atoi(v) != 0;
+		} else if (!strcmp(k, "vkCachePath")) {
+			snprintf(vkCachePath, sizeof(vkCachePath), "%s", v);
 		} else if (!strcmp(k, "vkPresentWait")) {
 			vkWantPresentWait = atoi(v) != 0;
 		} else if (!strcmp(k, "presentTime")) {
@@ -4001,6 +4045,21 @@ JNIEXPORT void JNICALL JNI_FN(setPaused)(JNIEnv* env, jclass clazz, jboolean p) 
 	pthread_cond_broadcast(&stateCond);
 	pthread_mutex_unlock(&stateLock);
 	audioUpdateRunning();
+}
+
+/* 入力が起きた時刻（SystemClock.uptimeMillis = CLOCK_MONOTONIC のミリ秒） */
+JNIEXPORT void JNICALL JNI_FN(noteInputTime)(JNIEnv* env, jclass clazz, jlong uptimeMs) {
+	(void) env;
+	(void) clazz;
+	atomic_store(&inputEventNs, (long long) uptimeMs * 1000000LL);
+}
+
+/* Android のバッテリーセーバー中か（音の余裕を増やす） */
+static atomic_bool powerSaveOn = false;
+JNIEXPORT void JNICALL JNI_FN(setOsPowerSave)(JNIEnv* env, jclass clazz, jboolean on) {
+	(void) env;
+	(void) clazz;
+	atomic_store(&powerSaveOn, on ? true : false);
 }
 
 JNIEXPORT void JNICALL JNI_FN(setKeys)(JNIEnv* env, jclass clazz, jint k) {

@@ -94,6 +94,10 @@ object NativeLib {
     /** ビット 0 = 今振動中、それより上 = 振動を始めた回数 */
     @JvmStatic external fun getRumble(): Int
     @JvmStatic external fun getRumbleDuty(): Int
+    /** 入力が起きた時刻（SystemClock.uptimeMillis）を伝える */
+    @JvmStatic external fun noteInputTime(uptimeMs: Long)
+    /** Android のバッテリーセーバー中か（音の余裕を増やす） */
+    @JvmStatic external fun setOsPowerSave(on: Boolean)
     @JvmStatic external fun getHardware(): Int
     @JvmStatic external fun scanEReaderCard(data: ByteArray): Boolean
     @JvmStatic external fun setBattlechip(chip: Int)

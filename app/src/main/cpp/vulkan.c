@@ -49,6 +49,17 @@ static bool vkWantPresentWait = false; /* 設定：画面に出たのを確か�
 static bool vkHasPresentWait = false;
 static bool vkInstApi11 = false;
 static uint64_t vkWaitId = 0;          /* present_id で付けた番号 */
+/* 第27弾：VK_EXT_swapchain_maintenance1（出した絵を画面側が受け取ったら知らせる印） */
+static bool vkWantPresentFence = true;  /* 設定 */
+static bool vkInstSurfMaint = false;    /* インスタンスに surface_maintenance1 を入れた */
+static bool vkHasPresentFence = false;
+static VkFence vkPresFence[2] = { VK_NULL_HANDLE, VK_NULL_HANDLE };
+static bool vkPresFenceUsed[2] = { false, false };
+static int vkPresFenceCur = 0;
+/* 第27弾：パイプラインキャッシュをファイルに残す（2 回目からの起動を速く） */
+static char vkCachePath[512] = "";
+static VkPipelineCache vkCache = VK_NULL_HANDLE;
+static atomic_int vkCacheLoaded = 0; /* 読めたキャッシュのバイト数（テスト用） */
 #ifdef VK_KHR_present_wait
 static PFN_vkWaitForPresentKHR vkWaitForPresentFn = NULL;
 #endif
@@ -101,6 +112,10 @@ static bool vkSwapDirty = false;
 static void vkDestroySwapchain(void) {
 	vkWaitId = 0; /* 作り直した画面では番号を数え直す */
 	if (vkDev) vkDeviceWaitIdle(vkDev);
+	for (int i = 0; i < 2; ++i) {
+		if (vkPresFenceUsed[i] && vkPresFence[i]) vkWaitForFences(vkDev, 1, &vkPresFence[i], VK_TRUE, 100000000ULL);
+		vkPresFenceUsed[i] = false;
+	}
 	for (uint32_t i = 0; i < vkImageCount; ++i) {
 		if (vkFbs[i]) vkDestroyFramebuffer(vkDev, vkFbs[i], NULL);
 		if (vkSwapViews[i]) vkDestroyImageView(vkDev, vkSwapViews[i], NULL);
@@ -353,7 +368,51 @@ static bool vkCreatePipelineNow(void) {
 		.pRasterizationState = &rs, .pMultisampleState = &ms, .pColorBlendState = &cb, .pDynamicState = &ds,
 		.layout = vkLayout, .renderPass = vkPass, .subpass = 0,
 	};
-	VkResult r = vkCreateGraphicsPipelines(vkDev, VK_NULL_HANDLE, 1, &gpi, NULL, &vkPipe);
+	if (!vkCache) {
+		/* 前に残したキャッシュを読む（ドライバーが合わないものは自分で捨てる） */
+		void* data = NULL;
+		size_t len = 0;
+		FILE* f = vkCachePath[0] ? fopen(vkCachePath, "rb") : NULL;
+		if (f) {
+			fseek(f, 0, SEEK_END);
+			long sz = ftell(f);
+			fseek(f, 0, SEEK_SET);
+			if (sz > 32 && sz < 16 * 1024 * 1024) {
+				data = malloc((size_t) sz);
+				if (data && fread(data, 1, (size_t) sz, f) == (size_t) sz) len = (size_t) sz;
+			}
+			fclose(f);
+		}
+		VkPipelineCacheCreateInfo pci = { .sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO, .initialDataSize = len, .pInitialData = len ? data : NULL };
+		if (vkCreatePipelineCache(vkDev, &pci, NULL, &vkCache) != VK_SUCCESS) {
+			pci.initialDataSize = 0;
+			pci.pInitialData = NULL;
+			if (vkCreatePipelineCache(vkDev, &pci, NULL, &vkCache) != VK_SUCCESS) vkCache = VK_NULL_HANDLE;
+		} else if (len) {
+			atomic_store(&vkCacheLoaded, (int) len);
+			LOGI("Vulkan のパイプラインキャッシュを読みました（%u バイト）", (unsigned) len);
+		}
+		free(data);
+	}
+	VkResult r = vkCreateGraphicsPipelines(vkDev, vkCache, 1, &gpi, NULL, &vkPipe);
+	if (r == VK_SUCCESS && vkCache && vkCachePath[0]) {
+		/* 作ったものを含めてファイルに残す（一時ファイル → 入れ替え） */
+		size_t len = 0;
+		if (vkGetPipelineCacheData(vkDev, vkCache, &len, NULL) == VK_SUCCESS && len > 0 && len < 16 * 1024 * 1024) {
+			void* data = malloc(len);
+			if (data && vkGetPipelineCacheData(vkDev, vkCache, &len, data) == VK_SUCCESS) {
+				char tmp[540];
+				snprintf(tmp, sizeof(tmp), "%s.tmp", vkCachePath);
+				FILE* f = fopen(tmp, "wb");
+				if (f) {
+					bool ok = fwrite(data, 1, len, f) == len;
+					fclose(f);
+					if (ok) rename(tmp, vkCachePath);
+				}
+			}
+			free(data);
+		}
+	}
 	vkDestroyShaderModule(vkDev, vs, NULL);
 	vkDestroyShaderModule(vkDev, fs, NULL);
 	if (r != VK_SUCCESS) return false;
@@ -403,6 +462,13 @@ static void vkShutdownAll(void) {
 			vkTexMem[i] = VK_NULL_HANDLE;
 		}
 		if (vkFence) vkDestroyFence(vkDev, vkFence, NULL);
+		for (int i = 0; i < 2; ++i) {
+			if (vkPresFence[i]) vkDestroyFence(vkDev, vkPresFence[i], NULL);
+			vkPresFence[i] = VK_NULL_HANDLE;
+			vkPresFenceUsed[i] = false;
+		}
+		if (vkCache) vkDestroyPipelineCache(vkDev, vkCache, NULL);
+		vkCache = VK_NULL_HANDLE;
 		if (vkAcquired) vkDestroySemaphore(vkDev, vkAcquired, NULL);
 		if (vkRendered) vkDestroySemaphore(vkDev, vkRendered, NULL);
 		if (vkCmdPool) vkDestroyCommandPool(vkDev, vkCmdPool, NULL);
@@ -452,6 +518,30 @@ static bool vkAttach(ANativeWindow* win) {
 #else
 		const char* exts[] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_ANDROID_SURFACE_EXTENSION_NAME };
 #endif
+		/* swapchain_maintenance1 に要る surface_maintenance1 などがあれば足す */
+		const char* iext[6];
+		uint32_t ien = 0;
+		iext[ien++] = exts[0];
+		iext[ien++] = exts[1];
+		vkInstSurfMaint = false;
+		{
+			uint32_t en = 0;
+			vkEnumerateInstanceExtensionProperties(NULL, &en, NULL);
+			VkExtensionProperties* ep = en ? calloc(en, sizeof(*ep)) : NULL;
+			bool caps2 = false, sm1 = false;
+			if (ep && vkEnumerateInstanceExtensionProperties(NULL, &en, ep) == VK_SUCCESS) {
+				for (uint32_t i = 0; i < en; ++i) {
+					if (!strcmp(ep[i].extensionName, "VK_KHR_get_surface_capabilities2")) caps2 = true;
+					if (!strcmp(ep[i].extensionName, "VK_EXT_surface_maintenance1")) sm1 = true;
+				}
+			}
+			free(ep);
+			if (vkWantPresentFence && caps2 && sm1) {
+				iext[ien++] = "VK_KHR_get_surface_capabilities2";
+				iext[ien++] = "VK_EXT_surface_maintenance1";
+				vkInstSurfMaint = true;
+			}
+		}
 		/* Vulkan 1.1 が使えれば 1.1 で作る（present_wait の機能を調べるため） */
 		uint32_t instVer = VK_API_VERSION_1_0;
 		{
@@ -460,8 +550,14 @@ static bool vkAttach(ANativeWindow* win) {
 		}
 		vkInstApi11 = instVer >= VK_API_VERSION_1_1;
 		VkApplicationInfo app = { .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .pApplicationName = "mGBA for Android", .apiVersion = vkInstApi11 ? VK_API_VERSION_1_1 : VK_API_VERSION_1_0 };
-		VkInstanceCreateInfo ii = { .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .pApplicationInfo = &app, .enabledExtensionCount = 2, .ppEnabledExtensionNames = exts };
-		if (vkCreateInstance(&ii, NULL, &vkInst) != VK_SUCCESS) goto fail;
+		VkInstanceCreateInfo ii = { .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .pApplicationInfo = &app, .enabledExtensionCount = ien, .ppEnabledExtensionNames = iext };
+		if (vkCreateInstance(&ii, NULL, &vkInst) != VK_SUCCESS) {
+			/* 足した拡張で作れない：元の 2 つで */
+			vkInstSurfMaint = false;
+			ii.enabledExtensionCount = 2;
+			ii.ppEnabledExtensionNames = exts;
+			if (vkCreateInstance(&ii, NULL, &vkInst) != VK_SUCCESS) goto fail;
+		}
 	}
 	if (vkSurf) {
 		vkDestroySwapchain();
@@ -505,7 +601,8 @@ static bool vkAttach(ANativeWindow* win) {
 		vkHasTiming = false;
 		vkHasFifoLatest = false;
 		vkHasPresentWait = false;
-		bool extPresentId = false, extPresentWait = false;
+		bool extPresentId = false, extPresentWait = false, extSwapMaint = false;
+		vkHasPresentFence = false;
 		{
 			uint32_t en = 0;
 			vkEnumerateDeviceExtensionProperties(vkPhys, NULL, &en, NULL);
@@ -516,11 +613,12 @@ static bool vkAttach(ANativeWindow* win) {
 					if (!strcmp(ep[i].extensionName, "VK_EXT_present_mode_fifo_latest_ready")) vkHasFifoLatest = true;
 					if (!strcmp(ep[i].extensionName, "VK_KHR_present_id")) extPresentId = true;
 					if (!strcmp(ep[i].extensionName, "VK_KHR_present_wait")) extPresentWait = true;
+					if (!strcmp(ep[i].extensionName, "VK_EXT_swapchain_maintenance1")) extSwapMaint = true;
 				}
 			}
 			free(ep);
 		}
-		const char* dext[5] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME };
+		const char* dext[6] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME };
 		uint32_t dn = 1;
 		if (vkHasTiming) dext[dn++] = "VK_GOOGLE_display_timing";
 		if (vkHasFifoLatest) dext[dn++] = "VK_EXT_present_mode_fifo_latest_ready";
@@ -551,12 +649,32 @@ static bool vkAttach(ANativeWindow* win) {
 		(void) extPresentId;
 		(void) extPresentWait;
 #endif
+#ifdef VK_EXT_swapchain_maintenance1
+		/* 出した絵を画面側が受け取ったら知らせる印（present_wait がない端末で、たまりすぎを防ぐ） */
+		VkPhysicalDeviceSwapchainMaintenance1FeaturesEXT smF = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SWAPCHAIN_MAINTENANCE_1_FEATURES_EXT };
+		if (vkWantPresentFence && extSwapMaint && vkInstSurfMaint && vkInstApi11) {
+			PFN_vkGetPhysicalDeviceFeatures2 gf = (PFN_vkGetPhysicalDeviceFeatures2) vkGetInstanceProcAddr(vkInst, "vkGetPhysicalDeviceFeatures2");
+			if (gf) {
+				VkPhysicalDeviceFeatures2 f2 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &smF };
+				gf(vkPhys, &f2);
+				if (smF.swapchainMaintenance1) {
+					vkHasPresentFence = true;
+					dext[dn++] = "VK_EXT_swapchain_maintenance1";
+					smF.pNext = chain;
+					chain = &smF;
+				}
+			}
+		}
+#else
+		(void) extSwapMaint;
+#endif
 		VkDeviceCreateInfo di = { .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .pNext = chain, .queueCreateInfoCount = 1, .pQueueCreateInfos = &qi, .enabledExtensionCount = dn, .ppEnabledExtensionNames = dext };
 		if (vkCreateDevice(vkPhys, &di, NULL, &vkDev) != VK_SUCCESS) {
-			if (!vkHasFifoLatest && !vkHasPresentWait) goto fail;
+			if (!vkHasFifoLatest && !vkHasPresentWait && !vkHasPresentFence) goto fail;
 			/* 新しい拡張をつけると作れない端末：外してもう一度 */
 			vkHasFifoLatest = false;
 			vkHasPresentWait = false;
+			vkHasPresentFence = false;
 			di.pNext = NULL;
 			di.enabledExtensionCount = vkHasTiming ? 2 : 1;
 			if (vkCreateDevice(vkPhys, &di, NULL, &vkDev) != VK_SUCCESS) goto fail;
@@ -567,6 +685,14 @@ static bool vkAttach(ANativeWindow* win) {
 		if (vkHasPresentWait) LOGI("Vulkan：画面に出たのを確かめてから次を作ります（present_wait）");
 #endif
 		vkWaitId = 0;
+		if (vkHasPresentFence) {
+			VkFenceCreateInfo fci = { .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
+			for (int i = 0; i < 2; ++i) {
+				if (vkCreateFence(vkDev, &fci, NULL, &vkPresFence[i]) != VK_SUCCESS) vkHasPresentFence = false;
+				vkPresFenceUsed[i] = false;
+			}
+			if (vkHasPresentFence) LOGI("Vulkan：出した絵を画面側が受け取ったのを確かめてから次を出します（swapchain_maintenance1）");
+		}
 		vkPastTiming = vkHasTiming ? (PFN_vkGetPastPresentationTimingGOOGLE) vkGetDeviceProcAddr(vkDev, "vkGetPastPresentationTimingGOOGLE") : NULL;
 		if (!vkPastTiming) vkHasTiming = false;
 		vkGetDeviceQueue(vkDev, vkQueueFamily, 0, &vkQueue);
@@ -635,6 +761,14 @@ static void vkPresent(bool newFrame, bool black) {
 		vkWaitForPresentFn(vkDev, vkSwap, vkWaitId, (uint64_t) (wp > 0 ? wp : 16666667));
 	}
 #endif
+	/* present_wait がないとき：前に出した絵を画面側が受け取るまで待つ（待ちすぎないよう 1 回の切り替わりまで） */
+	if (vkHasPresentFence && !vkHasPresentWait) {
+		int prev = vkPresFenceCur ^ 1;
+		if (vkPresFenceUsed[prev]) {
+			int64_t wp = atomic_load(&vsyncPeriod);
+			vkWaitForFences(vkDev, 1, &vkPresFence[prev], VK_TRUE, (uint64_t) (wp > 0 ? wp : 16666667));
+		}
+	}
 
 	if (newFrame && !black) {
 		vkCur ^= 1;
@@ -739,7 +873,7 @@ static void vkPresent(bool newFrame, bool black) {
 		pi.pNext = &pti;
 		vkSubmitAt[vkPresentId % VK_TIMING_RING] = nowNs();
 		/* 出したい時刻：次の切り替わり（出る時刻をそろえ、早すぎる出し方を防ぐ） */
-		if (presentTimeWanted) pt.desiredPresentTime = (uint64_t) vsyncNextAfter(nowNs() + 2000000);
+		if (presentTimeWanted) pt.desiredPresentTime = (uint64_t) vsyncPresentTarget(nowNs() + 2000000);
 	}
 #ifdef VK_KHR_present_wait
 	uint64_t myId = vkWaitId + 1;
@@ -749,7 +883,30 @@ static void vkPresent(bool newFrame, bool black) {
 		pi.pNext = &pid;
 	}
 #endif
+#ifdef VK_EXT_swapchain_maintenance1
+	VkSwapchainPresentFenceInfoEXT pfi = { .sType = VK_STRUCTURE_TYPE_SWAPCHAIN_PRESENT_FENCE_INFO_EXT, .swapchainCount = 1 };
+	int pfSlot = vkPresFenceCur;
+	bool pfOk = false;
+	if (vkHasPresentFence) {
+		/* この印を前に使っていたら、終わっているのを確かめてから使い直す */
+		if (vkPresFenceUsed[pfSlot] && vkWaitForFences(vkDev, 1, &vkPresFence[pfSlot], VK_TRUE, 50000000ULL) != VK_SUCCESS) {
+			pfOk = false;
+		} else {
+			vkResetFences(vkDev, 1, &vkPresFence[pfSlot]);
+			pfi.pFences = &vkPresFence[pfSlot];
+			pfi.pNext = pi.pNext;
+			pi.pNext = &pfi;
+			pfOk = true;
+		}
+	}
+#endif
 	r = vkQueuePresentKHR(vkQueue, &pi);
+#ifdef VK_EXT_swapchain_maintenance1
+	if (pfOk && (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR)) {
+		vkPresFenceUsed[pfSlot] = true;
+		vkPresFenceCur ^= 1;
+	}
+#endif
 #ifdef VK_KHR_present_wait
 	if (vkHasPresentWait && (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR)) vkWaitId = myId;
 #endif
@@ -808,6 +965,8 @@ static bool vkTestReadback(uint8_t* out) {
 static bool vkWanted = false;
 static int vkPresentPref = 0;
 static bool vkWantPresentWait = false;
+static bool vkWantPresentFence = false;
+static char vkCachePath[512] = "";
 static bool vkActive = false;
 static bool vkAttach(void* win) { (void) win; return false; }
 static void vkDetach(void) {}

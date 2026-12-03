@@ -1016,4 +1016,23 @@
     <string name="pgm_turboFileProtect_summary">실기의 쓰기 금지 스위치와 같음 (기본 끔)</string>
     <string name="pgm_dmg07_title">4인용 어댑터 (DMG-07)로 통신 플레이</string>
     <string name="pgm_dmg07_summary">Wi-Fi·인터넷으로 GB를 4대까지 4인용 어댑터처럼 연결 (F-1 Race, 웨이브 레이스, 요시의 쿠키 등). 모두 켜야 하며 방을 만든 사람이 1P</string>
+    <string name="pg_vkPresentFence_title">Vulkan: 화면이 그림을 받을 때까지 대기</string>
+    <string name="pg_vkPresentFence_summary">present_wait가 없는 기기에서 VK_EXT_swapchain_maintenance1으로 그림이 쌓이지 않게 함 (지연 감소)</string>
+    <string name="pg_vsyncTimeline_title">화면 표시 예정 시각 사용 (Android 13 이상)</string>
+    <string name="pg_vsyncTimeline_summary">Choreographer의 프레임 타임라인으로 그림을 낼 시각을 전달</string>
+    <string name="pg_preUseTimestamp_title">선행 프레임: 입력 시각 사용</string>
+    <string name="pg_preUseTimestamp_summary">버튼 입력이 늦게 도착하면 늦은 프레임만큼 더 되돌려 다시 계산</string>
+    <string name="pg_hintNoPowerEff_title">절전 우선 안 함 (Android 15)</string>
+    <string name="pg_hintNoPowerEff_summary">Performance Hint에 속도를 우선하도록 요청</string>
+    <string name="pg_uiPriority_title">게임 중 화면 스레드 우선순위 올리기</string>
+    <string name="pg_uiPriority_summary">터치·버튼 입력을 더 빨리 받음</string>
+    <string name="pg_powerSaveWarn_title">배터리 세이버가 켜져 있으면 알림</string>
+    <string name="pg_powerSaveWarn_summary">배터리 세이버는 CPU를 느리게 해 지연·소리 끊김의 원인이 됨</string>
+    <string name="pg_powerSaveAudio_title">배터리 세이버 중 소리 여유 늘리기</string>
+    <string name="pg_powerSaveAudio_summary">소리 버퍼를 늘려 끊기지 않게 함</string>
+    <string name="pg_netDscp_title">통신 플레이: 저지연 표시</string>
+    <string name="pg_netDscp_summary">연결에 DSCP EF를 설정해 라우터가 먼저 보내게 함</string>
+    <string name="pg_netSmallSndBuf_title">통신 플레이: 작은 송신 버퍼</string>
+    <string name="pg_netSmallSndBuf_summary">보낼 데이터가 쌓여 늦어지지 않게 함</string>
+    <string name="power_save_warn">배터리 세이버가 켜져 있습니다. 지연·소리 끊김의 원인이 됩니다</string>
 </resources>

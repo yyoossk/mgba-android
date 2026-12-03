@@ -312,6 +312,28 @@ static const char* netAddrStr(const NetAddr* a, char* buf, size_t n) {
 }
 
 /* 待ち受け用：どこからでも（IPv6 のときは IPv4 も受ける） */
+/* 第27弾：通信の速さ優先の印（DSCP EF）と、送る側の入れ物を小さくする（たまって遅れないように） */
+static bool netDscp = true;
+static bool netSmallSndBuf = true;
+static void netTune(int fd) {
+	if (fd < 0) return;
+	if (netDscp) {
+		int tos = 0xB8; /* DSCP 46（EF：音声・ゲームなど遅れに弱いもの） */
+		setsockopt(fd, IPPROTO_IP, IP_TOS, &tos, sizeof(tos));
+#ifdef IPV6_TCLASS
+		setsockopt(fd, IPPROTO_IPV6, IPV6_TCLASS, &tos, sizeof(tos));
+#endif
+#ifdef SO_PRIORITY
+		int prio = 6;
+		setsockopt(fd, SOL_SOCKET, SO_PRIORITY, &prio, sizeof(prio));
+#endif
+	}
+	if (netSmallSndBuf) {
+		int sz = 16384;
+		setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &sz, sizeof(sz));
+	}
+}
+
 static int netListenSocket(int type, int port, NetAddr* out, bool v4only) {
 	bool v6 = netIpv6 && !v4only;
 	int fd = socket(v6 ? AF_INET6 : AF_INET, type, 0);
@@ -323,6 +345,7 @@ static int netListenSocket(int type, int port, NetAddr* out, bool v4only) {
 	if (fd < 0) return -1;
 	int one = 1;
 	setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+	netTune(fd);
 	memset(out, 0, sizeof(*out));
 	if (v6) {
 		int zero = 0;
@@ -369,6 +392,7 @@ static bool netResolve(const char* host, int port, NetAddr* out) {
 static void netSetNoDelay(int fd) {
 	int one = 1;
 	setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+	netTune(fd);
 }
 
 /* 届いたメッセージを振り分ける（受け取り用スレッド） */
@@ -649,6 +673,7 @@ static void* netMain(void* arg) {
 				int fd = -1;
 				if (netPunch) {
 					fd = socket(AF_INET, SOCK_DGRAM, 0); /* 穴あけは IPv4 */
+					netTune(fd);
 					/* 穴あけ：どのポートでもよい（中継サーバーが外から見た住所を教えてくれる） */
 					LOGI("中継サーバー（%s）で相手の住所を探しています（部屋 %u）", netAddr, netRoom);
 				} else if (netRole == 0) {
@@ -671,6 +696,7 @@ static void* netMain(void* arg) {
 						continue;
 					}
 					fd = socket(fam, SOCK_DGRAM, 0);
+					netTune(fd);
 				}
 				netMainFd = fd;
 				netMainDgram = true;

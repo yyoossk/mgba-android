@@ -558,6 +558,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             requestAudioFocus()
             setupBitPerfect()
             if (netMode >= 0) holdWifiLowLatency(true)
+            // 第27弾：ゲーム中は画面の（UI の）スレッドを「画面表示に急ぐ」優先度にして、入力を早く受け取る
+            if (config.bool("uiPriority", true)) runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY) }
+            checkPowerSave()
         }
         handler.post(ticker)
     }
@@ -573,6 +576,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         abandonAudioFocus()
         clearBitPerfect()
         holdWifiLowLatency(false)
+        runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DEFAULT) }
         if (loaded) {
             NativeLib.setPaused(true)
             runCatching { rememberAudio() }
@@ -590,6 +594,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     }
 
     override fun onDestroy() {
+        powerSaveReceiver?.let { runCatching { unregisterReceiver(it) } }
+        powerSaveReceiver = null
         super.onDestroy()
         pressLayer?.release()
         getSystemService(android.hardware.input.InputManager::class.java)?.unregisterInputDeviceListener(padDeviceListener)
@@ -1192,7 +1198,41 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         return out
     }
 
+    /** 第27弾：バッテリーセーバーを見つけたら知らせ、音の余裕を増やす（切り替えたときも） */
+    private var powerSaveWarned = false
+    private var powerSaveReceiver: android.content.BroadcastReceiver? = null
+    private fun checkPowerSave() {
+        val pm = getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager ?: return
+        val on = pm.isPowerSaveMode
+        NativeLib.setOsPowerSave(on && config.bool("powerSaveAudio", true))
+        if (on && !powerSaveWarned && config.bool("powerSaveWarn", true)) {
+            powerSaveWarned = true
+            Toast.makeText(this, R.string.power_save_warn, Toast.LENGTH_LONG).show()
+        }
+        if (!on) powerSaveWarned = false
+        if (powerSaveReceiver == null) {
+            val r = object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: android.content.Context?, i: Intent?) { if (loaded) checkPowerSave() }
+            }
+            runCatching { registerReceiver(r, android.content.IntentFilter(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)) }
+            powerSaveReceiver = r
+        }
+    }
+
+    /** 最後に届いた入力の時刻（SystemClock.uptimeMillis。先読みの軽い方式で、何フレーム前に戻るかを決める） */
+    private var lastInputEventMs = 0L
+    private var sentInputEventMs = 0L
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        lastInputEventMs = ev.eventTime
+        return super.dispatchTouchEvent(ev)
+    }
+
     private fun pushKeys() {
+        if (lastInputEventMs != sentInputEventMs) {
+            sentInputEventMs = lastInputEventMs
+            NativeLib.noteInputTime(lastInputEventMs)
+        }
         val held = touchTurbo or hwTurbo
         val turbo = if (held != 0 && turboPhase < turboRate / 2) held else 0
         val base = resolveOpposing(touchKeys or hwKeys or axisKeys or mouseKeys or turbo)
@@ -1295,6 +1335,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        lastInputEventMs = event.eventTime
         if (menuOpen) return super.dispatchKeyEvent(event)
         // つないだことが分からない機器でも、ボタンが押されたらコントローラーがあるとみなす
         if (!controllerAttached && event.deviceId > 0 && isController(event.device) && event.action == KeyEvent.ACTION_DOWN) {
@@ -1356,6 +1397,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     /** ゲームパッドのスティック・ハットスイッチ・アナログのトリガー */
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        lastInputEventMs = event.eventTime
         if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE) {
             val x = event.getAxisValue(MotionEvent.AXIS_X) + event.getAxisValue(MotionEvent.AXIS_HAT_X)
             val y = event.getAxisValue(MotionEvent.AXIS_Y) + event.getAxisValue(MotionEvent.AXIS_HAT_Y)
