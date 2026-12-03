@@ -113,7 +113,7 @@
     <string-array name="padsize_entries"><item>Small (70%)</item><item>Slightly small (85%)</item><item>Normal</item><item>Slightly large (115%)</item><item>Large (130%)</item><item>Very large (150%)</item></string-array>
     <string-array name="slow_entries"><item>75%</item><item>50% (half)</item><item>25%</item></string-array>
     <string-array name="listimage_entries"><item>Box art (screenshot if none)</item><item>Last screenshot</item></string-array>
-    <string-array name="renderer_entries"><item>Auto (measures Vulkan and OpenGL latency first and uses the faster one)</item><item>Vulkan (falls back to OpenGL on unsupported devices)</item><item>OpenGL ES</item></string-array>
+    <string-array name="renderer_entries"><item>Auto (measures Vulkan and OpenGL latency first and uses the faster one)</item><item>Vulkan (falls back to OpenGL on unsupported devices)</item><item>OpenGL ES</item><item>SurfaceControl direct (lowest latency, Android 10+, no screen effects)</item></string-array>
     <string-array name="socd_entries"><item>Last pressed wins (recommended)</item><item>Neutral (treat both as released)</item><item>Allow both (may misbehave in some games)</item></string-array>
     <string-array name="g_socd_entries"><item>Use global setting</item><item>Last pressed wins</item><item>Neutral (treat both as released)</item><item>Allow both</item></string-array>
     <string-array name="battery_entries"><item>Off</item><item>At 10% or less</item><item>At 20% or less</item><item>At 30% or less</item></string-array>
@@ -172,7 +172,7 @@
     <string-array name="padsize_values"><item>70</item><item>85</item><item>100</item><item>115</item><item>130</item><item>150</item></string-array>
     <string-array name="slow_values"><item>75</item><item>50</item><item>25</item></string-array>
     <string-array name="listimage_values"><item>box</item><item>shot</item></string-array>
-    <string-array name="renderer_values"><item>auto</item><item>vulkan</item><item>gl</item></string-array>
+    <string-array name="renderer_values"><item>auto</item><item>vulkan</item><item>gl</item><item>sc</item></string-array>
     <string-array name="socd_values"><item>last</item><item>cancel</item><item>allow</item></string-array>
     <string-array name="g_socd_values"><item></item><item>last</item><item>cancel</item><item>allow</item></string-array>
     <string-array name="battery_values"><item>0</item><item>10</item><item>20</item><item>30</item></string-array>
@@ -193,8 +193,8 @@
     <string-array name="language_values" translatable="false"><item></item><item>ja</item><item>en</item><item>zh-CN</item><item>zh-TW</item><item>ko</item></string-array>
     <string-array name="audio_backend_entries"><item>Auto (Oboe on Android 8.1 and older)</item><item>AAudio (direct)</item><item>Oboe</item></string-array>
     <string-array name="audio_backend_values"><item>0</item><item>1</item><item>2</item></string-array>
-    <string-array name="vk_present_entries"><item>Auto (MAILBOX → FIFO latest ready → IMMEDIATE)</item><item>MAILBOX (no wait, newest frame)</item><item>FIFO latest ready (waits for refresh, newest frame)</item><item>FIFO (always wait)</item><item>IMMEDIATE (no wait, may tear)</item></string-array>
-    <string-array name="vk_present_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
+    <string-array name="vk_present_entries"><item>Auto (MAILBOX → FIFO latest ready → IMMEDIATE)</item><item>MAILBOX (no wait, newest frame)</item><item>FIFO latest ready (waits for refresh, newest frame)</item><item>FIFO (always wait)</item><item>IMMEDIATE (no wait, may tear)</item><item>Front buffer (draws straight into the shown image; may tear)</item></string-array>
+    <string-array name="vk_present_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item></string-array>
     <string-array name="prefetch_entries"><item>As the game sets</item><item>Force on</item><item>Force off</item></string-array>
     <string-array name="g_prefetch_entries"><item>Use global setting</item><item>As the game sets</item><item>Force on</item><item>Force off</item></string-array>
     <string-array name="rtcspeed_entries"><item>Normal</item><item>Stopped</item><item>×2</item><item>×10</item><item>×60 (1 min per second)</item></string-array>
@@ -219,4 +219,6 @@
     <string-array name="gba_gpio_values"><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
     <string-array name="zoid_actions"><item>Sync</item><item>Fire</item><item>Jump</item><item>Forward</item><item>Forward+Fire</item><item>Forward+Jump</item><item>Back</item></string-array>
     <string-array name="boot_test_results"><item>OK</item><item>Nothing is drawn</item><item>Can\'t load</item><item>Jumped to a bad address</item><item>Sleeping without interrupts</item><item>The picture never changes (may be stuck)</item></string-array>
+    <string-array name="uclamp_entries"><item>Off</item><item>Low (25%)</item><item>Medium (50%, default)</item><item>High (75%)</item><item>Max (100%)</item></string-array>
+    <string-array name="uclamp_values"><item>0</item><item>256</item><item>512</item><item>768</item><item>1024</item></string-array>
 </resources>

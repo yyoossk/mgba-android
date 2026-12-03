@@ -188,6 +188,69 @@ static bool netPeerConnected(int id) {
 	return c;
 }
 
+/* 第28弾：Wi-Fi とモバイル回線の両方から送る（片方が途切れても、もう片方で届く）
+ *   Kotlin がモバイル回線の Network を見つけたら、その番号（getNetworkHandle）を渡す。
+ *   2 本目の UDP のソケットをモバイル回線に結び、UDP で送るものを同じ相手へもう一度送る。
+ *   受け取る側は通し番号で 2 回目を捨てる（netSeen）。 */
+static atomic_bool netDualPath = false;   /* 設定 */
+static atomic_llong netCellHandle = 0;   /* モバイル回線（0 = なし） */
+static int netCellFd = -1;
+static long long netCellBound = 0;
+static atomic_uint netCellSent = 0, netCellRecv = 0;
+
+static void netCellClose(void) {
+	if (netCellFd >= 0) close(netCellFd);
+	netCellFd = -1;
+	netCellBound = 0;
+}
+
+/* モバイル回線に結んだ UDP のソケットを作る（できなければ -1） */
+static int netCellSocket(int fam, long long h) {
+	static int (*setNet)(uint64_t, int) = NULL;
+	static bool looked = false;
+	if (!looked) {
+		looked = true;
+		void* lib = dlopen("libandroid.so", RTLD_NOW);
+		if (lib) setNet = (int (*)(uint64_t, int)) dlsym(lib, "android_setsocknetwork");
+	}
+	if (!setNet || !h) return -1;
+	int fd = socket(fam, SOCK_DGRAM, 0);
+	if (fd < 0) return -1;
+	if (setNet((uint64_t) h, fd) != 0) {
+		close(fd);
+		LOGE("モバイル回線にソケットを結べませんでした");
+		atomic_store(&netCellHandle, 0);
+		return -1;
+	}
+	int fl = fcntl(fd, F_GETFL, 0);
+	fcntl(fd, F_SETFL, fl | O_NONBLOCK);
+	return fd;
+}
+
+/* 通信のスレッドから呼ぶ：モバイル回線のソケットを用意する・片づける */
+static void netCellUpdate(void) {
+	long long h = atomic_load(&netCellHandle);
+	if (!atomic_load(&netDualPath) || netTransport != 1 || netMainFd < 0 || h == 0) {
+		pthread_mutex_lock(&netSendLock);
+		netCellClose();
+		pthread_mutex_unlock(&netSendLock);
+		return;
+	}
+	if (netCellFd >= 0 && netCellBound == h) return;
+	struct sockaddr_storage me;
+	socklen_t ml = sizeof(me);
+	int fam = AF_INET;
+	if (getsockname(netMainFd, (struct sockaddr*) &me, &ml) == 0) fam = me.ss_family;
+	int fd = netCellSocket(fam, h);
+	if (fd < 0) return;
+	pthread_mutex_lock(&netSendLock);
+	netCellClose();
+	netCellFd = fd;
+	netCellBound = h;
+	pthread_mutex_unlock(&netSendLock);
+	LOGI("Wi-Fi とモバイル回線の両方から送ります");
+}
+
 /* ---------- 送る ---------- */
 static void netRawSend(int to, const struct NetMsg* m) {
 	uint8_t b[NET_MSG_SIZE];
@@ -196,6 +259,9 @@ static void netRawSend(int to, const struct NetMsg* m) {
 	if (netTransport == 1) {
 		if (to >= 0 && to < NET_MAX_PEERS && netPeers[to].used && netMainFd >= 0) {
 			sendto(netMainFd, b, sizeof(b), 0, (struct sockaddr*) &netPeers[to].addr, netAddrLen(&netPeers[to].addr));
+			if (netCellFd >= 0 && sendto(netCellFd, b, sizeof(b), 0, (struct sockaddr*) &netPeers[to].addr, netAddrLen(&netPeers[to].addr)) == (ssize_t) sizeof(b)) {
+				atomic_fetch_add(&netCellSent, 1);
+			}
 		}
 	} else if (netTransport == 2 || netRole == 1) {
 		if (netMainFd >= 0) {
@@ -804,9 +870,15 @@ static void* netMain(void* arg) {
 		}
 
 		/* ---- 読む ---- */
-		struct pollfd pf[NET_MAX_PEERS + 2];
-		int ids[NET_MAX_PEERS + 2];
+		netCellUpdate();
+		struct pollfd pf[NET_MAX_PEERS + 3];
+		int ids[NET_MAX_PEERS + 3];
 		int n = 0;
+		if (netCellFd >= 0) {
+			pf[n].fd = netCellFd;
+			pf[n].events = POLLIN;
+			ids[n++] = -3;
+		}
 		if (netListenFd >= 0) {
 			pf[n].fd = netListenFd;
 			pf[n].events = POLLIN;
@@ -873,6 +945,18 @@ static void* netMain(void* arg) {
 				struct NetMsg a = { .type = NM_ASSIGN, .from = 0, .to = (uint8_t) id };
 				netRawSend(id, &a);
 				LOGI("%dP が入りました", id + 1);
+			} else if (ids[k] == -3) {
+				/* モバイル回線のソケットに届いたもの（相手の返事など）。住所を覚える種類のものは使わない */
+				uint8_t b[NET_MSG_SIZE];
+				ssize_t r = recv(netCellFd, b, sizeof(b), 0);
+				if (r == NET_MSG_SIZE) {
+					struct NetMsg m;
+					netDecode(b, &m);
+					if (m.type != NM_HELLO && m.type != NM_ENDPOINT && m.type != NM_PUNCH && m.type != NM_PING) {
+						atomic_fetch_add(&netCellRecv, 1);
+						netReceived(&m, NULL);
+					}
+				}
 			} else if (ids[k] == -1 && netMainDgram) {
 				uint8_t b[NET_MSG_SIZE];
 				NetAddr from;
@@ -1666,6 +1750,7 @@ static void netStop(void) {
 		pthread_join(netThread, NULL);
 		netThreadStarted = false;
 	}
+	netCellClose();
 	if (core) {
 		if (core->platform(core) == mPLATFORM_GBA) {
 			netGbaDetach(core->board);

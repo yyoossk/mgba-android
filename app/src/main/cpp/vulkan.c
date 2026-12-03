@@ -52,6 +52,7 @@ static uint64_t vkWaitId = 0;          /* present_id で付けた番号 */
 /* 第27弾：VK_EXT_swapchain_maintenance1（出した絵を画面側が受け取ったら知らせる印） */
 static bool vkWantPresentFence = true;  /* 設定 */
 static bool vkInstSurfMaint = false;    /* インスタンスに surface_maintenance1 を入れた */
+static bool vkInstCaps2 = false;        /* インスタンスに get_surface_capabilities2 を入れた */
 static bool vkHasPresentFence = false;
 static VkFence vkPresFence[2] = { VK_NULL_HANDLE, VK_NULL_HANDLE };
 static bool vkPresFenceUsed[2] = { false, false };
@@ -108,6 +109,26 @@ static VkFence vkFence = VK_NULL_HANDLE;
 static VkSemaphore vkAcquired = VK_NULL_HANDLE, vkRendered = VK_NULL_HANDLE;
 static ANativeWindow* vkWindow = NULL;
 static bool vkSwapDirty = false;
+/* フロントバッファ（共有の 1 枚：VK_KHR_shared_presentable_image）。画面に出ている 1 枚へ直接描く */
+#define VK_PRESENT_MODE_SHARED_DEMAND_REFRESH_X ((VkPresentModeKHR) 1000111000)
+#define VK_IMAGE_LAYOUT_SHARED_PRESENT_X ((VkImageLayout) 1000111000)
+static bool vkHasShared = false;     /* 端末が対応していて、拡張を入れた */
+static bool vkSharedMode = false;    /* 今の画面はフロントバッファ */
+static bool vkSharedAcquired = false;
+static VkRenderPass vkPassShared = VK_NULL_HANDLE;
+static bool vkHasIncr = false;       /* 変わった所だけ知らせる（VK_KHR_incremental_present） */
+static struct DamageState vkDamage;
+/* 新しい「出す時刻」の拡張（VK_EXT_present_timing）。決めた時刻に出してもらい、実際に光った時刻も教えてもらう */
+#ifdef VK_EXT_present_timing
+static bool vkHasPt = false;         /* 拡張を入れた */
+static bool vkPtOn = false;          /* 今の画面で使える */
+static uint64_t vkPtDomain = 0;      /* CLOCK_MONOTONIC の時計の番号 */
+static VkPresentStageFlagsEXT vkPtStage = 0;
+static uint64_t vkPtId = 0;
+static PFN_vkSetSwapchainPresentTimingQueueSizeEXT vkPtQueueSize = NULL;
+static PFN_vkGetSwapchainTimeDomainPropertiesEXT vkPtDomains = NULL;
+static PFN_vkGetPastPresentationTimingEXT vkPtPast = NULL;
+#endif
 
 static void vkDestroySwapchain(void) {
 	vkWaitId = 0; /* 作り直した画面では番号を数え直す */
@@ -123,6 +144,9 @@ static void vkDestroySwapchain(void) {
 		vkSwapViews[i] = VK_NULL_HANDLE;
 	}
 	vkImageCount = 0;
+	vkSharedMode = false;
+	vkSharedAcquired = false;
+	damageReset(&vkDamage);
 	if (vkSwap) vkDestroySwapchainKHR(vkDev, vkSwap, NULL);
 	vkSwap = VK_NULL_HANDLE;
 }
@@ -144,7 +168,14 @@ static bool vkCreateSwapchainNow(void) {
 	if (n > 8) n = 8;
 	vkGetPhysicalDeviceSurfacePresentModesKHR(vkPhys, vkSurf, &n, modes);
 	VkPresentModeKHR mode = VK_PRESENT_MODE_FIFO_KHR;
-	if (extraVideoSync() <= 0) {
+	bool wantShared = vkPresentPref == 5 && vkHasShared && vkPassShared;
+	if (wantShared) {
+		for (uint32_t i = 0; i < n; ++i) {
+			if (modes[i] == VK_PRESENT_MODE_SHARED_DEMAND_REFRESH_X) mode = VK_PRESENT_MODE_SHARED_DEMAND_REFRESH_X;
+		}
+		if (mode != VK_PRESENT_MODE_SHARED_DEMAND_REFRESH_X) wantShared = false;
+	}
+	if (!wantShared && extraVideoSync() <= 0) {
 		/* 選んだ順に、使えるものを探す。
 		 *   MAILBOX：待たずに出す（いちばん新しい絵だけ出る）
 		 *   FIFO_LATEST_READY：切り替わりは待つが、たまった中からいちばん新しい絵を出す（ずれ・ちらつきなし）
@@ -173,6 +204,7 @@ static bool vkCreateSwapchainNow(void) {
 	}
 
 	uint32_t count = caps.minImageCount + (mode == VK_PRESENT_MODE_MAILBOX_KHR ? 1 : 0);
+	if (wantShared) count = 1; /* フロントバッファは 1 枚だけ */
 	if (caps.maxImageCount && count > caps.maxImageCount) count = caps.maxImageCount;
 	if (count > VK_MAX_IMAGES) count = VK_MAX_IMAGES;
 
@@ -196,7 +228,41 @@ static bool vkCreateSwapchainNow(void) {
 		.presentMode = mode,
 		.clipped = VK_TRUE,
 	};
-	if (vkCreateSwapchainKHR(vkDev, &sci, NULL, &vkSwap) != VK_SUCCESS) return false;
+#ifdef VK_EXT_present_timing
+	vkPtOn = false;
+	if (vkHasPt && !wantShared) sci.flags |= VK_SWAPCHAIN_CREATE_PRESENT_TIMING_BIT_EXT | VK_SWAPCHAIN_CREATE_PRESENT_ID_2_BIT_KHR;
+	if (sci.flags && vkCreateSwapchainKHR(vkDev, &sci, NULL, &vkSwap) == VK_SUCCESS) {
+		/* 時刻の拡張つきで作れた：CLOCK_MONOTONIC の時計を探す */
+		vkPtQueueSize(vkDev, vkSwap, 8);
+		VkTimeDomainKHR doms[8];
+		uint64_t ids[8];
+		VkSwapchainTimeDomainPropertiesEXT dp = { .sType = VK_STRUCTURE_TYPE_SWAPCHAIN_TIME_DOMAIN_PROPERTIES_EXT, .timeDomainCount = 8, .pTimeDomains = doms, .pTimeDomainIds = ids };
+		uint64_t counter = 0;
+		if (vkPtDomains(vkDev, vkSwap, &dp, &counter) == VK_SUCCESS || dp.timeDomainCount) {
+			for (uint32_t i = 0; i < dp.timeDomainCount && i < 8; ++i) {
+				if (doms[i] == VK_TIME_DOMAIN_CLOCK_MONOTONIC_KHR) {
+					vkPtDomain = ids[i];
+					vkPtOn = true;
+				}
+			}
+		}
+		if (vkPtOn) LOGI("Vulkan：出す時刻を決めて出し、光った時刻を測ります（present_timing）");
+		goto swapMade;
+	}
+	sci.flags = 0;
+#endif
+
+	if (vkCreateSwapchainKHR(vkDev, &sci, NULL, &vkSwap) != VK_SUCCESS) {
+		if (!wantShared) return false;
+		/* フロントバッファを作れない端末：ふつうの出し方で作り直す */
+		vkHasShared = false;
+		return vkCreateSwapchainNow();
+	}
+#ifdef VK_EXT_present_timing
+swapMade:
+#endif
+	vkSharedMode = wantShared;
+	vkSharedAcquired = false;
 	vkGetSwapchainImagesKHR(vkDev, vkSwap, &vkImageCount, NULL);
 	if (vkImageCount > VK_MAX_IMAGES) vkImageCount = VK_MAX_IMAGES;
 	vkGetSwapchainImagesKHR(vkDev, vkSwap, &vkImageCount, vkSwapImages);
@@ -221,7 +287,7 @@ static bool vkCreateSwapchainNow(void) {
 		if (vkCreateFramebuffer(vkDev, &fi, NULL, &vkFbs[i]) != VK_SUCCESS) return false;
 	}
 	LOGI("Vulkan：%ux%u・%s・%u 枚", vkExtent.width, vkExtent.height,
-	     mode == VK_PRESENT_MODE_MAILBOX_KHR ? "MAILBOX" : mode == VK_PRESENT_MODE_IMMEDIATE_KHR ? "IMMEDIATE" :
+	     vkSharedMode ? "SHARED（フロントバッファ）" : mode == VK_PRESENT_MODE_MAILBOX_KHR ? "MAILBOX" : mode == VK_PRESENT_MODE_IMMEDIATE_KHR ? "IMMEDIATE" :
 	     mode == VK_PRESENT_MODE_FIFO_LATEST_READY_EXT ? "FIFO_LATEST_READY" : "FIFO", vkImageCount);
 	vkSwapDirty = false;
 	return true;
@@ -321,6 +387,18 @@ static bool vkCreatePipelineNow(void) {
 		.dependencyCount = 1, .pDependencies = &dep,
 	};
 	if (vkCreateRenderPass(vkDev, &rpi, NULL, &vkPass) != VK_SUCCESS) return false;
+	if (vkHasShared) {
+		/* フロントバッファ用：描いたあとも「共有して出している」状態のまま */
+		att.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+		att.finalLayout = VK_IMAGE_LAYOUT_SHARED_PRESENT_X;
+		ref.layout = VK_IMAGE_LAYOUT_SHARED_PRESENT_X;
+		if (vkCreateRenderPass(vkDev, &rpi, NULL, &vkPassShared) != VK_SUCCESS) {
+			vkPassShared = VK_NULL_HANDLE;
+			vkHasShared = false;
+		}
+		att.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+		ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+	}
 
 	VkDescriptorSetLayoutBinding b[2] = {
 		{ 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL },
@@ -451,6 +529,8 @@ static void vkShutdownAll(void) {
 		if (vkPool) vkDestroyDescriptorPool(vkDev, vkPool, NULL);
 		if (vkSetLayout) vkDestroyDescriptorSetLayout(vkDev, vkSetLayout, NULL);
 		if (vkPass) vkDestroyRenderPass(vkDev, vkPass, NULL);
+		if (vkPassShared) vkDestroyRenderPass(vkDev, vkPassShared, NULL);
+		vkPassShared = VK_NULL_HANDLE;
 		for (int i = 0; i < 2; ++i) {
 			if (vkSamplers[i]) vkDestroySampler(vkDev, vkSamplers[i], NULL);
 			if (vkTexView[i]) vkDestroyImageView(vkDev, vkTexView[i], NULL);
@@ -508,6 +588,29 @@ static void vkCollectTiming(void) {
 	}
 }
 
+#ifdef VK_EXT_present_timing
+/* 新しい拡張で：実際に光った時刻を集める */
+static void vkCollectTimingExt(void) {
+	VkPresentStageTimeEXT st[8][1];
+	VkPastPresentationTimingEXT t[8];
+	for (int i = 0; i < 8; ++i) {
+		memset(&t[i], 0, sizeof(t[i]));
+		t[i].sType = VK_STRUCTURE_TYPE_PAST_PRESENTATION_TIMING_EXT;
+		t[i].presentStageCount = 1;
+		t[i].pPresentStages = st[i];
+	}
+	VkPastPresentationTimingInfoEXT ii = { .sType = VK_STRUCTURE_TYPE_PAST_PRESENTATION_TIMING_INFO_EXT, .flags = VK_PAST_PRESENTATION_TIMING_ALLOW_OUT_OF_ORDER_RESULTS_BIT_EXT, .swapchain = vkSwap };
+	VkPastPresentationTimingPropertiesEXT pp = { .sType = VK_STRUCTURE_TYPE_PAST_PRESENTATION_TIMING_PROPERTIES_EXT, .presentationTimingCount = 8, .pPresentationTimings = t };
+	VkResult r = vkPtPast(vkDev, &ii, &pp);
+	if (r != VK_SUCCESS && r != VK_INCOMPLETE) return;
+	for (uint32_t i = 0; i < pp.presentationTimingCount && i < 8; ++i) {
+		if (!t[i].reportComplete || !t[i].presentStageCount || !st[i][0].time) continue;
+		if (vkPtId - t[i].presentId >= VK_TIMING_RING) continue;
+		displayFeedback(vkSubmitAt[t[i].presentId % VK_TIMING_RING], (int64_t) st[i][0].time);
+	}
+}
+#endif
+
 /* 画面を Vulkan で使えるようにする。できなければ false（OpenGL を使う） */
 static bool vkAttach(ANativeWindow* win) {
 	if (!vkWanted || vkBroken) return false;
@@ -540,7 +643,10 @@ static bool vkAttach(ANativeWindow* win) {
 				iext[ien++] = "VK_KHR_get_surface_capabilities2";
 				iext[ien++] = "VK_EXT_surface_maintenance1";
 				vkInstSurfMaint = true;
+			} else if (caps2) {
+				iext[ien++] = "VK_KHR_get_surface_capabilities2"; /* フロントバッファ・出す時刻の拡張に要る */
 			}
+			vkInstCaps2 = caps2;
 		}
 		/* Vulkan 1.1 が使えれば 1.1 で作る（present_wait の機能を調べるため） */
 		uint32_t instVer = VK_API_VERSION_1_0;
@@ -554,6 +660,7 @@ static bool vkAttach(ANativeWindow* win) {
 		if (vkCreateInstance(&ii, NULL, &vkInst) != VK_SUCCESS) {
 			/* 足した拡張で作れない：元の 2 つで */
 			vkInstSurfMaint = false;
+			vkInstCaps2 = false;
 			ii.enabledExtensionCount = 2;
 			ii.ppEnabledExtensionNames = exts;
 			if (vkCreateInstance(&ii, NULL, &vkInst) != VK_SUCCESS) goto fail;
@@ -601,7 +708,9 @@ static bool vkAttach(ANativeWindow* win) {
 		vkHasTiming = false;
 		vkHasFifoLatest = false;
 		vkHasPresentWait = false;
-		bool extPresentId = false, extPresentWait = false, extSwapMaint = false;
+		bool extPresentId = false, extPresentWait = false, extSwapMaint = false, extShared = false, extPt = false, extPid2 = false;
+		vkHasShared = false;
+		vkHasIncr = false;
 		vkHasPresentFence = false;
 		{
 			uint32_t en = 0;
@@ -614,11 +723,15 @@ static bool vkAttach(ANativeWindow* win) {
 					if (!strcmp(ep[i].extensionName, "VK_KHR_present_id")) extPresentId = true;
 					if (!strcmp(ep[i].extensionName, "VK_KHR_present_wait")) extPresentWait = true;
 					if (!strcmp(ep[i].extensionName, "VK_EXT_swapchain_maintenance1")) extSwapMaint = true;
+					if (!strcmp(ep[i].extensionName, "VK_KHR_shared_presentable_image")) extShared = true;
+					if (!strcmp(ep[i].extensionName, "VK_EXT_present_timing")) extPt = true;
+					if (!strcmp(ep[i].extensionName, "VK_KHR_incremental_present")) vkHasIncr = true;
+					if (!strcmp(ep[i].extensionName, "VK_KHR_present_id2")) extPid2 = true;
 				}
 			}
 			free(ep);
 		}
-		const char* dext[6] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME };
+		const char* dext[12] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME };
 		uint32_t dn = 1;
 		if (vkHasTiming) dext[dn++] = "VK_GOOGLE_display_timing";
 		if (vkHasFifoLatest) dext[dn++] = "VK_EXT_present_mode_fifo_latest_ready";
@@ -668,9 +781,47 @@ static bool vkAttach(ANativeWindow* win) {
 #else
 		(void) extSwapMaint;
 #endif
+#ifdef VK_EXT_present_timing
+		/* 新しい出す時刻の拡張（present_wait を使わないとき。present_id2 も要る） */
+		vkHasPt = false;
+		VkPhysicalDevicePresentTimingFeaturesEXT ptF = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_TIMING_FEATURES_EXT };
+		VkPhysicalDevicePresentId2FeaturesKHR pid2F = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_2_FEATURES_KHR, .pNext = &ptF };
+		if (extPt && extPid2 && !vkHasPresentWait && vkInstApi11 && vkInstCaps2) {
+			PFN_vkGetPhysicalDeviceFeatures2 gf = (PFN_vkGetPhysicalDeviceFeatures2) vkGetInstanceProcAddr(vkInst, "vkGetPhysicalDeviceFeatures2");
+			if (gf) {
+				VkPhysicalDeviceFeatures2 f2 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &pid2F };
+				gf(vkPhys, &f2);
+				if (ptF.presentTiming && ptF.presentAtAbsoluteTime && pid2F.presentId2) {
+					vkHasPt = true;
+					dext[dn++] = "VK_KHR_present_id2";
+					dext[dn++] = "VK_EXT_present_timing";
+					ptF.presentAtRelativeTime = VK_FALSE;
+					ptF.pNext = chain;
+					chain = &pid2F;
+				}
+			}
+		}
+#else
+		(void) extPt;
+		(void) extPid2;
+#endif
+		if (vkHasIncr && damageWanted) dext[dn++] = "VK_KHR_incremental_present";
+		else vkHasIncr = false;
+		if (vkPresentPref == 5 && extShared && vkInstCaps2 && vkInstApi11) {
+			vkHasShared = true;
+			dext[dn++] = "VK_KHR_shared_presentable_image";
+		}
 		VkDeviceCreateInfo di = { .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .pNext = chain, .queueCreateInfoCount = 1, .pQueueCreateInfos = &qi, .enabledExtensionCount = dn, .ppEnabledExtensionNames = dext };
 		if (vkCreateDevice(vkPhys, &di, NULL, &vkDev) != VK_SUCCESS) {
-			if (!vkHasFifoLatest && !vkHasPresentWait && !vkHasPresentFence) goto fail;
+			bool any = vkHasFifoLatest || vkHasPresentWait || vkHasPresentFence || vkHasShared;
+#ifdef VK_EXT_present_timing
+			any = any || vkHasPt;
+			vkHasPt = false;
+#endif
+			any = any || vkHasIncr;
+			vkHasIncr = false;
+			if (!any) goto fail;
+			vkHasShared = false;
 			/* 新しい拡張をつけると作れない端末：外してもう一度 */
 			vkHasFifoLatest = false;
 			vkHasPresentWait = false;
@@ -693,6 +844,14 @@ static bool vkAttach(ANativeWindow* win) {
 			}
 			if (vkHasPresentFence) LOGI("Vulkan：出した絵を画面側が受け取ったのを確かめてから次を出します（swapchain_maintenance1）");
 		}
+#ifdef VK_EXT_present_timing
+		if (vkHasPt) {
+			vkPtQueueSize = (PFN_vkSetSwapchainPresentTimingQueueSizeEXT) vkGetDeviceProcAddr(vkDev, "vkSetSwapchainPresentTimingQueueSizeEXT");
+			vkPtDomains = (PFN_vkGetSwapchainTimeDomainPropertiesEXT) vkGetDeviceProcAddr(vkDev, "vkGetSwapchainTimeDomainPropertiesEXT");
+			vkPtPast = (PFN_vkGetPastPresentationTimingEXT) vkGetDeviceProcAddr(vkDev, "vkGetPastPresentationTimingEXT");
+			if (!vkPtQueueSize || !vkPtDomains || !vkPtPast) vkHasPt = false;
+		}
+#endif
 		vkPastTiming = vkHasTiming ? (PFN_vkGetPastPresentationTimingGOOGLE) vkGetDeviceProcAddr(vkDev, "vkGetPastPresentationTimingGOOGLE") : NULL;
 		if (!vkPastTiming) vkHasTiming = false;
 		vkGetDeviceQueue(vkDev, vkQueueFamily, 0, &vkQueue);
@@ -745,6 +904,7 @@ static void vkDetach(void) {
 	vkActive = false;
 }
 
+static const color_t* vkDamageSrc = NULL;
 /* 1 枚出す（GL の presentFrameEx と同じ働き） */
 static void vkPresent(bool newFrame, bool black) {
 	if (!vkActive || !videoBuffer) return;
@@ -776,6 +936,7 @@ static void vkPresent(bool newFrame, bool black) {
 		const color_t* src = (aheadCore && aheadValid && aheadVideo) ? aheadVideo : videoBuffer;
 		src = lcdGhost(src, true); /* GB の液晶の残像 */
 		src = avDelay(src); /* 音が遅れて届くときは、絵も遅らせる */
+		vkDamageSrc = src;
 		uint8_t* dst = vkTexMap[vkCur];
 		unsigned y0, y1;
 		if (dirtyRange(vkCur, src, vidW, vidH, &y0, &y1)) { /* 変わった行だけ */
@@ -786,12 +947,19 @@ static void vkPresent(bool newFrame, bool black) {
 	}
 
 	uint32_t idx = 0;
-	VkResult r = vkAcquireNextImageKHR(vkDev, vkSwap, UINT64_MAX, vkAcquired, VK_NULL_HANDLE, &idx);
-	if (r == VK_ERROR_OUT_OF_DATE_KHR) {
-		vkSwapDirty = true;
-		return;
+	VkResult r = VK_SUCCESS;
+	bool waitAcquire = true;
+	if (vkSharedMode && vkSharedAcquired) {
+		waitAcquire = false; /* フロントバッファ：一度受け取った 1 枚をずっと使う */
+	} else {
+		r = vkAcquireNextImageKHR(vkDev, vkSwap, UINT64_MAX, vkAcquired, VK_NULL_HANDLE, &idx);
+		if (r == VK_ERROR_OUT_OF_DATE_KHR) {
+			vkSwapDirty = true;
+			return;
+		}
+		if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) return;
+		if (vkSharedMode) vkSharedAcquired = true;
 	}
-	if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) return;
 	vkResetFences(vkDev, 1, &vkFence);
 	vkResetCommandBuffer(vkCmd, 0);
 	VkCommandBufferBeginInfo bi = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT };
@@ -815,7 +983,7 @@ static void vkPresent(bool newFrame, bool black) {
 	VkClearValue clear = { .color = { { 0.f, 0.f, 0.f, 1.f } } };
 	VkRenderPassBeginInfo rbi = {
 		.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
-		.renderPass = vkPass,
+		.renderPass = vkSharedMode ? vkPassShared : vkPass,
 		.framebuffer = vkFbs[idx],
 		.renderArea = { { 0, 0 }, vkExtent },
 		.clearValueCount = 1, .pClearValues = &clear,
@@ -856,7 +1024,7 @@ static void vkPresent(bool newFrame, bool black) {
 	VkPipelineStageFlags wait = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
 	VkSubmitInfo si = {
 		.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
-		.waitSemaphoreCount = 1, .pWaitSemaphores = &vkAcquired, .pWaitDstStageMask = &wait,
+		.waitSemaphoreCount = waitAcquire ? 1 : 0, .pWaitSemaphores = &vkAcquired, .pWaitDstStageMask = &wait,
 		.commandBufferCount = 1, .pCommandBuffers = &vkCmd,
 		.signalSemaphoreCount = 1, .pSignalSemaphores = &vkRendered,
 	};
@@ -875,6 +1043,24 @@ static void vkPresent(bool newFrame, bool black) {
 		/* 出したい時刻：次の切り替わり（出る時刻をそろえ、早すぎる出し方を防ぐ） */
 		if (presentTimeWanted) pt.desiredPresentTime = (uint64_t) vsyncPresentTarget(nowNs() + 2000000);
 	}
+#ifdef VK_EXT_present_timing
+	/* 新しい拡張：出したい時刻（いちばん近い切り替わり）と、光った時刻を測る頼み */
+	uint64_t ptId = vkPtId + 1;
+	VkPresentId2KHR pid2 = { .sType = VK_STRUCTURE_TYPE_PRESENT_ID_2_KHR, .swapchainCount = 1, .pPresentIds = &ptId };
+	VkPresentTimingInfoEXT pti2 = { .sType = VK_STRUCTURE_TYPE_PRESENT_TIMING_INFO_EXT, .timeDomainId = vkPtDomain,
+		.presentStageQueries = VK_PRESENT_STAGE_IMAGE_FIRST_PIXEL_VISIBLE_BIT_EXT, .targetTimeDomainPresentStage = VK_PRESENT_STAGE_IMAGE_FIRST_PIXEL_VISIBLE_BIT_EXT };
+	VkPresentTimingsInfoEXT ptis = { .sType = VK_STRUCTURE_TYPE_PRESENT_TIMINGS_INFO_EXT, .swapchainCount = 1, .pTimingInfos = &pti2 };
+	if (vkPtOn && !vkHasTiming) {
+		if (presentTimeWanted) {
+			pti2.targetTime = (uint64_t) vsyncPresentTarget(nowNs() + 2000000);
+			pti2.flags = VK_PRESENT_TIMING_INFO_PRESENT_AT_NEAREST_REFRESH_CYCLE_BIT_EXT;
+		}
+		vkSubmitAt[ptId % VK_TIMING_RING] = nowNs();
+		pid2.pNext = pi.pNext;
+		ptis.pNext = &pid2;
+		pi.pNext = &ptis;
+	}
+#endif
 #ifdef VK_KHR_present_wait
 	uint64_t myId = vkWaitId + 1;
 	VkPresentIdKHR pid = { .sType = VK_STRUCTURE_TYPE_PRESENT_ID_KHR, .swapchainCount = 1, .pPresentIds = &myId };
@@ -900,6 +1086,35 @@ static void vkPresent(bool newFrame, bool black) {
 		}
 	}
 #endif
+	/* 変わった所だけを知らせる（黒挿入・フロントバッファのときは全体） */
+	VkRectLayerKHR dmgRect;
+	VkPresentRegionKHR dmgRegion = { .rectangleCount = 1, .pRectangles = &dmgRect };
+	VkPresentRegionsKHR dmgInfo = { .sType = VK_STRUCTURE_TYPE_PRESENT_REGIONS_KHR, .swapchainCount = 1, .pRegions = &dmgRegion };
+	if (vkHasIncr && damageWanted && !black && !vkSharedMode && !extraBfi() && vkDamageSrc) {
+		int f_ = atomic_load(&screenEffect);
+		uint64_t key = (uint64_t) vkExtent.width * 7919u + (uint64_t) vkExtent.height * 104729u + (uint64_t) f_ * 31u + (uint64_t) atomic_load(&filterMode) * 131u +
+			(uint64_t) atomic_load(&ghostLevel) * 17u + (uint64_t) atomic_load(&frameBlend) * 19u + (uint64_t) (colorKindNow() * 1000.f) * 23u +
+			(uint64_t) (screenGain() * 1000.f) * 29u + (uint64_t) vidW * 43u + (uint64_t) vidH * 47u;
+		unsigned y0 = 0, y1 = 1;
+		if (!damageCompute(&vkDamage, vkDamageSrc, vidW, vidH, key, &y0, &y1)) {
+			y0 = 0;
+			y1 = 1;
+		}
+		if (!(y0 == 0 && y1 == vidH)) {
+			int top, bottom;
+			damageToScreen(y0, y1, vidH, (int) vkExtent.height, &top, &bottom);
+			dmgRect.offset.x = 0;
+			dmgRect.offset.y = top;
+			dmgRect.extent.width = vkExtent.width;
+			dmgRect.extent.height = (uint32_t) (bottom - top > 0 ? bottom - top : 1);
+			dmgRect.layer = 0;
+			dmgInfo.pNext = pi.pNext;
+			pi.pNext = &dmgInfo;
+		}
+	} else if (newFrame || black) {
+		damageReset(&vkDamage); /* 新しい絵を比べられなかった：次は全体 */
+	}
+	vkDamageSrc = NULL;
 	r = vkQueuePresentKHR(vkQueue, &pi);
 #ifdef VK_EXT_swapchain_maintenance1
 	if (pfOk && (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR)) {
@@ -911,6 +1126,12 @@ static void vkPresent(bool newFrame, bool black) {
 	if (vkHasPresentWait && (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR)) vkWaitId = myId;
 #endif
 	if (vkHasTiming) vkCollectTiming();
+#ifdef VK_EXT_present_timing
+	if (vkPtOn && !vkHasTiming && (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR)) {
+		vkPtId = ptId;
+		vkCollectTimingExt();
+	}
+#endif
 	if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) vkSwapDirty = true;
 #ifdef VK_HOSTTEST
 	vkLastIndex = idx;

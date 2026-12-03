@@ -261,6 +261,18 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.presentTime", if (bool("presentTime", false)) "1" else "0")
         put("android.vkPresentWait", if (bool("vkPresentWait", false)) "1" else "0")
         put("android.netRedundant", if (bool("netRedundant", true)) "1" else "0")
+        put("android.netDualPath", if (bool("netDualPath", false)) "1" else "0")
+        put("android.uclampMin", str("uclampMin", "512"))
+        put("android.damageRegion", if (bool("damageRegion", true)) "1" else "0")
+        // 第28弾：音
+        put("android.drcClock", if (bool("drcClock", true)) "1" else "0")
+        put("android.saveAsync", if (bool("saveAsync", true)) "1" else "0")
+        put("android.rewindThread", if (bool("rewindThread", true)) "1" else "0")
+        put("android.glBinCache", if (bool("glBinCache", true)) "1" else "0")
+        put("android.audioShrink", if (bool("audioShrink", true)) "1" else "0")
+        put("android.interpAutoLight", if (bool("interpAutoLight", true)) "1" else "0")
+        put("android.underrunDump", if (bool("underrunDump", false)) "1" else "0")
+        put("android.reportDir", java.io.File(context.getExternalFilesDir(null) ?: context.filesDir, "reports").absolutePath)
         // 第27弾：遅延
         put("android.vsyncTimeline", if (bool("vsyncTimeline", true)) "1" else "0")
         put("android.hintNoPowerEff", if (bool("hintNoPowerEff", true)) "1" else "0")

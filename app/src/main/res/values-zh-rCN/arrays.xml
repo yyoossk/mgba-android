@@ -38,7 +38,7 @@
     <string-array name="padsize_entries"><item>小（70%）</item><item>稍小（85%）</item><item>普通</item><item>稍大（115%）</item><item>大（130%）</item><item>很大（150%）</item></string-array>
     <string-array name="slow_entries"><item>75%</item><item>50%（一半）</item><item>25%</item></string-array>
     <string-array name="listimage_entries"><item>封面图（没有则用截图）</item><item>最后的截图</item></string-array>
-    <string-array name="renderer_entries"><item>自动（首次测量 Vulkan 和 OpenGL 的延迟，选更快的）</item><item>Vulkan（不支持的设备自动用 OpenGL）</item><item>OpenGL ES</item></string-array>
+    <string-array name="renderer_entries"><item>自动（首次测量 Vulkan 和 OpenGL 的延迟，选更快的）</item><item>Vulkan（不支持的设备自动用 OpenGL）</item><item>OpenGL ES</item><item>SurfaceControl 直接输出（延迟最低，Android 10+，无画面效果）</item></string-array>
     <string-array name="socd_entries"><item>后按的优先（推荐）</item><item>视为两个都松开</item><item>两个都输入（部分游戏会误动作）</item></string-array>
     <string-array name="g_socd_entries"><item>使用通用设置</item><item>后按的优先</item><item>视为两个都松开</item><item>两个都输入</item></string-array>
     <string-array name="battery_entries"><item>不使用</item><item>剩余 10% 以下</item><item>剩余 20% 以下</item><item>剩余 30% 以下</item></string-array>
@@ -58,7 +58,7 @@
     <string-array name="reverb_entries"><item>无</item><item>少许</item><item>普通</item><item>较多</item></string-array>
     <string-array name="language_entries"><item>@string/lang_system</item><item>日本語</item><item>English</item><item>简体中文</item><item>繁體中文</item><item>한국어</item></string-array>
     <string-array name="audio_backend_entries"><item>自动（Android 8.1 及更早使用 Oboe）</item><item>AAudio（直接）</item><item>Oboe</item></string-array>
-    <string-array name="vk_present_entries"><item>自动（MAILBOX → FIFO 最新 → IMMEDIATE）</item><item>MAILBOX（不等待・最新画面）</item><item>FIFO 最新（等待刷新・最新画面）</item><item>FIFO（总是等待）</item><item>IMMEDIATE（不等待・可能撕裂）</item></string-array>
+    <string-array name="vk_present_entries"><item>自动（MAILBOX → FIFO 最新 → IMMEDIATE）</item><item>MAILBOX（不等待・最新画面）</item><item>FIFO 最新（等待刷新・最新画面）</item><item>FIFO（总是等待）</item><item>IMMEDIATE（不等待・可能撕裂）</item><item>前台缓冲（直接画到正在显示的画面上，可能撕裂）</item></string-array>
     <string-array name="prefetch_entries"><item>按游戏设置</item><item>强制开启</item><item>强制关闭</item></string-array>
     <string-array name="g_prefetch_entries"><item>使用通用设置</item><item>按游戏设置</item><item>强制开启</item><item>强制关闭</item></string-array>
     <string-array name="rtcspeed_entries"><item>正常</item><item>停止</item><item>2 倍</item><item>10 倍</item><item>60 倍（1 秒 1 分钟）</item></string-array>
@@ -74,4 +74,5 @@
     <string-array name="gba_gpio_values"><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
     <string-array name="zoid_actions"><item>同步</item><item>射击</item><item>跳跃</item><item>前进</item><item>前进＋射击</item><item>前进＋跳跃</item><item>后退</item></string-array>
     <string-array name="boot_test_results"><item>正常</item><item>没有画面</item><item>无法载入</item><item>跳转到错误地址</item><item>无中断休眠</item><item>画面一直不变（可能卡住）</item></string-array>
+    <string-array name="uclamp_entries"><item>不使用</item><item>较低（25%）</item><item>中等（50%，默认）</item><item>较高（75%）</item><item>最高（100%）</item></string-array>
 </resources>

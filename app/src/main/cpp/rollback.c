@@ -54,6 +54,10 @@ static atomic_bool rbRunning = false;
 static pthread_mutex_t rbLock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t rbTcpSendLock = PTHREAD_MUTEX_INITIALIZER;
 static int rbListenFd = -1, rbTcpFd = -1, rbUdpFd = -1;
+static int rbCellFd = -1;            /* 第28弾：入る人がモバイル回線からも送るソケット */
+static long long rbCellBound = 0;
+static NetAddr rbHostUdpAddr;
+static bool rbHostUdpAddrOk = false;
 static atomic_bool rbDisconnected = false;
 
 /* 1P：つながっている人 */
@@ -246,6 +250,26 @@ static void rbGuestSend(void) {
 	}
 	pthread_mutex_unlock(&rbLock);
 	send(rbUdpFd, b, n, MSG_NOSIGNAL);
+	if (rbCellFd >= 0 && send(rbCellFd, b, n, MSG_NOSIGNAL) == (ssize_t) n) atomic_fetch_add(&netCellSent, 1);
+}
+
+/* 入る人：Wi-Fi とモバイル回線の両方から送る準備（設定が入っていて、モバイル回線があるとき） */
+static void rbCellUpdate(void) {
+	long long h = atomic_load(&netCellHandle);
+	if (rbRole != 1 || rbUdpFd < 0 || !rbHostUdpAddrOk || !atomic_load(&netDualPath) || !h) {
+		if (rbCellFd >= 0) close(rbCellFd);
+		rbCellFd = -1;
+		rbCellBound = 0;
+		return;
+	}
+	if (rbCellFd >= 0 && rbCellBound == h) return;
+	if (rbCellFd >= 0) close(rbCellFd);
+	rbCellFd = netCellSocket(rbHostUdpAddr.ss_family, h);
+	rbCellBound = rbCellFd >= 0 ? h : 0;
+	if (rbCellFd >= 0) {
+		connect(rbCellFd, (struct sockaddr*) &rbHostUdpAddr, netAddrLen(&rbHostUdpAddr));
+		LOGI("ロールバック通信：Wi-Fi とモバイル回線の両方から送ります");
+	}
 }
 
 /* 1P：その人に、本人以外の全員のボタンを送る（rbLock を持っていること） */
@@ -667,6 +691,8 @@ static void* rbMain(void* arg) {
 			if (rbUdpFd >= 0) close(rbUdpFd);
 			rbUdpFd = socket(a.ss_family, SOCK_DGRAM, 0);
 			connect(rbUdpFd, (struct sockaddr*) &a, netAddrLen(&a));
+			rbHostUdpAddr = a;
+			rbHostUdpAddrOk = true;
 			pthread_mutex_lock(&rbLock);
 			rbToken = 0;
 			pthread_mutex_unlock(&rbLock);
@@ -704,9 +730,11 @@ static void* rbMain(void* arg) {
 		rbTestDeliver();
 #endif
 		/* ---- 受け取る ---- */
-		struct pollfd pf[3 + RB_MAXC];
-		int kinds[3 + RB_MAXC];
+		rbCellUpdate();
+		struct pollfd pf[4 + RB_MAXC];
+		int kinds[4 + RB_MAXC];
 		int n = 0;
+		if (rbCellFd >= 0) { pf[n].fd = rbCellFd; pf[n].events = POLLIN; kinds[n++] = -4; }
 		if (rbListenFd >= 0) { pf[n].fd = rbListenFd; pf[n].events = POLLIN; kinds[n++] = -1; }
 		if (rbTcpFd >= 0) { pf[n].fd = rbTcpFd; pf[n].events = POLLIN; kinds[n++] = -2; }
 		if (rbUdpFd >= 0) { pf[n].fd = rbUdpFd; pf[n].events = POLLIN; kinds[n++] = -3; }
@@ -755,6 +783,14 @@ static void* rbMain(void* arg) {
 					continue;
 				}
 				rbGuestTcpMessage(type, buf, len);
+			} else if (kinds[k] == -4) {
+				/* モバイル回線のソケットに届いた 1P の返事 */
+				uint8_t b[RB_UDP_MAX];
+				ssize_t r = recv(rbCellFd, b, sizeof(b), 0);
+				if (r > 0 && rbRole == 1) {
+					atomic_fetch_add(&netCellRecv, 1);
+					rbGuestUdpReceived(b, (size_t) r);
+				}
 			} else if (kinds[k] == -3) {
 				uint8_t b[RB_UDP_MAX];
 				NetAddr from;
@@ -789,6 +825,9 @@ static void* rbMain(void* arg) {
 	}
 	if (rbListenFd >= 0) { close(rbListenFd); rbListenFd = -1; }
 	if (rbUdpFd >= 0) { close(rbUdpFd); rbUdpFd = -1; }
+	if (rbCellFd >= 0) { close(rbCellFd); rbCellFd = -1; }
+	rbCellBound = 0;
+	rbHostUdpAddrOk = false;
 	return NULL;
 }
 

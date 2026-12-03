@@ -19,6 +19,27 @@
 #define AFX_SRC_RATE 32768
 
 static int afxInterp = 0;       /* 0 = 標準、1 = 最も近い、2 = 線形、3 = 3 次、4 = sinc */
+/* 第28弾：重い場面（前に重かった場面・音が途切れた直後）は、sinc の代わりに軽い 3 次で作る（10 秒） */
+static atomic_bool afxAutoLight = true; /* 設定 */
+static int afxInterpEff = 0;            /* 今使う方式（0 = afxInterp のまま） */
+static int afxLightFrames = 0;
+static unsigned afxLastUnder = 0;
+static atomic_int afxLightCount = 0;
+
+/* 1 フレームごと（エミュレーションのスレッド）。heavy = 前に重かった場面に入った */
+static void afxFrameTick(bool heavy) {
+	unsigned u = atomic_load(&underruns);
+	if (u != afxLastUnder) {
+		afxLastUnder = u;
+		heavy = true;
+	}
+	if (heavy && afxInterp == 4 && atomic_load(&afxAutoLight)) {
+		if (afxLightFrames <= 0) atomic_fetch_add(&afxLightCount, 1);
+		afxLightFrames = 600;
+	}
+	if (afxLightFrames > 0) --afxLightFrames;
+	afxInterpEff = (afxInterp == 4 && afxLightFrames > 0) ? 3 : afxInterp;
+}
 static int afxStereo = 0;       /* 0 = ステレオ、1 = モノラル、2 = 左右を入れ替える */
 static bool afxNormalize = false;
 static int afxBass = 0;         /* 0〜3 */
@@ -59,7 +80,7 @@ static inline float afxSinc(float x) {
 
 /* 1 チャンネルぶん：位置 i + f の値 */
 static inline float afxSample(const float* in, int i, float f, int ch) {
-	switch (afxInterp) {
+	switch (afxInterpEff ? afxInterpEff : afxInterp) {
 	case 1: /* 最も近い */
 		return in[(i + (f >= 0.5f)) * 2 + ch];
 	case 2: { /* 線形 */
@@ -391,6 +412,7 @@ static bool afxParse(const char* k, const char* v) {
 	if (!strcmp(k, "audioInterp")) {
 		afxInterp = atoi(v);
 		if (afxInterp < 0 || afxInterp > 4) afxInterp = 0;
+		afxInterpEff = afxInterp;
 	} else if (!strcmp(k, "audioStereo")) {
 		afxStereo = atoi(v);
 		if (afxStereo < 0 || afxStereo > 2) afxStereo = 0;

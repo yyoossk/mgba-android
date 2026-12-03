@@ -282,6 +282,18 @@ object NativeLib {
     @JvmStatic external fun getPresentLatency(): IntArray?
     /** Vulkan を使うか（画面を付け直すと切り替わる） */
     @JvmStatic external fun setRendererVulkan(on: Boolean)
+
+    /** 第28弾：メモリーが足りないとき（onTrimMemory の level） */
+    @JvmStatic external fun trimMemory(level: Int)
+
+    /** 第28弾：別のスレッドで書いているセーブ・ステートが書き終わるまで待つ */
+    @JvmStatic external fun flushWrites()
+
+    /** 第28弾：モバイル回線の Network の番号（0 = なし）。通信プレイで両方の回線から送る */
+    @JvmStatic external fun setCellNetwork(handle: Long)
+
+    /** 第28弾：[モバイル回線から送った数, 受け取った数, GPU の余裕 %, 高画質の拡大の GPU 時間 µs, 先に軽くした回数, 知らせた行の数, uclamp が効いた] */
+    @JvmStatic external fun getLatency28Stats(): IntArray?
     /** ロールバック通信の観戦中：空いた席に入りたいと頼む */
     @JvmStatic external fun rbRequestJoin()
     /** GameShark・アクションリプレイのセーブ（.sps・.xps・.gsv）を、ゲームの ROM と合わせて mGBA の電池セーブにする */

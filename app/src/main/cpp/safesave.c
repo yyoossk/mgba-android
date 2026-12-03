@@ -75,13 +75,97 @@ static bool safeSaveWriteFile(const char* path, const void* data, size_t size) {
 	return ok;
 }
 
-static bool safeSavePersist(struct VFileSafe* v) {
+/* 第28弾：ディスクへの書き込み（fsync）を別のスレッドで行う。
+ *   fsync は端末によって数十ミリ秒かかることがあり、エミュレーションのスレッドで待つと 1〜2 フレーム遅れて
+ *   音がブツッと途切れる。中身を写してから書き込み係に渡し、エミュレーションはすぐ続ける。
+ *   続けて書くときは、いちばん新しい中身だけを書く。ゲームを閉じるときは書き終わるまで待つ。 */
+static atomic_bool safeSaveAsync = true; /* 設定 */
+static pthread_mutex_t ssLock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t ssCond = PTHREAD_COND_INITIALIZER;
+static char* ssPath = NULL;   /* 書くのを待っているもの */
+static void* ssData = NULL;
+static size_t ssSize = 0;
+static bool ssBusy = false;   /* 書き込み係が書いている */
+static bool ssStarted = false;
+static atomic_uint ssAsyncWrites = 0;
+
+static void* ssThread(void* arg) {
+	(void) arg;
+	pthread_mutex_lock(&ssLock);
+	for (;;) {
+		while (!ssPath) pthread_cond_wait(&ssCond, &ssLock);
+		char* path = ssPath;
+		void* data = ssData;
+		size_t size = ssSize;
+		ssPath = NULL;
+		ssData = NULL;
+		ssBusy = true;
+		pthread_mutex_unlock(&ssLock);
+		if (!safeSaveWriteFile(path, data, size)) LOGE("セーブを書けませんでした: %s", path);
+		else atomic_fetch_add(&ssAsyncWrites, 1);
+		free(path);
+		free(data);
+		pthread_mutex_lock(&ssLock);
+		ssBusy = false;
+		pthread_cond_broadcast(&ssCond);
+	}
+	return NULL;
+}
+
+/* 書くのを待っているもの・書いているものが終わるまで待つ */
+static void safeSaveFlush(void) {
+	pthread_mutex_lock(&ssLock);
+	while (ssPath || ssBusy) pthread_cond_wait(&ssCond, &ssLock);
+	pthread_mutex_unlock(&ssLock);
+}
+
+static bool safeSaveQueue(const char* path, const void* data, size_t size) {
+	char* p = strdup(path);
+	void* d = size ? malloc(size) : NULL;
+	if (!p || (size && !d)) {
+		free(p);
+		free(d);
+		return false;
+	}
+	if (size) memcpy(d, data, size);
+	pthread_mutex_lock(&ssLock);
+	if (!ssStarted) {
+		pthread_t t;
+		if (pthread_create(&t, NULL, ssThread, NULL) != 0) {
+			pthread_mutex_unlock(&ssLock);
+			free(p);
+			free(d);
+			return false;
+		}
+		pthread_detach(t);
+		ssStarted = true;
+	}
+	/* 別のファイルを待っていたら、それが係に渡るまで待つ（同じファイルなら新しい中身に置きかえる） */
+	while (ssPath && strcmp(ssPath, p) != 0) pthread_cond_wait(&ssCond, &ssLock);
+	free(ssPath);
+	free(ssData);
+	ssPath = p;
+	ssData = d;
+	ssSize = size;
+	pthread_cond_broadcast(&ssCond);
+	pthread_mutex_unlock(&ssLock);
+	return true;
+}
+
+static bool safeSavePersistEx(struct VFileSafe* v, bool async) {
 	ssize_t size = v->mem->size(v->mem);
 	if (size < 0) return false;
 	void* data = size ? v->mem->map(v->mem, (size_t) size, MAP_READ) : NULL;
 	if (size && !data) return false;
 	uint32_t crc = size ? (uint32_t) crc32(0L, data, (uInt) size) : 0;
 	if (crc == v->lastCrc && size == v->lastSize) return true; /* 変わっていない */
+	if (async && atomic_load(&safeSaveAsync) && safeSaveQueue(v->path, data, (size_t) size)) {
+		v->lastCrc = crc;
+		v->lastSize = size;
+		++v->writes;
+		return true;
+	}
+	safeSaveFlush(); /* 前に頼んだ古い中身があとから書かれないように */
 	if (!safeSaveWriteFile(v->path, data, (size_t) size)) {
 		LOGE("セーブを書けませんでした: %s", v->path);
 		return false;
@@ -92,8 +176,13 @@ static bool safeSavePersist(struct VFileSafe* v) {
 	return true;
 }
 
+static bool safeSavePersist(struct VFileSafe* v) {
+	return safeSavePersistEx(v, false);
+}
+
 static bool _vfsClose(struct VFile* vf) {
 	struct VFileSafe* v = (struct VFileSafe*) vf;
+	safeSaveFlush();
 	safeSavePersist(v);
 	v->mem->close(v->mem);
 	free(v->path);
@@ -123,7 +212,8 @@ static void* _vfsMap(struct VFile* vf, size_t size, int flags) {
 static void _vfsUnmap(struct VFile* vf, void* memory, size_t size) {
 	struct VFileSafe* v = (struct VFileSafe*) vf;
 	v->mem->unmap(v->mem, memory, size);
-	safeSavePersist(v); /* 対応づけをやめるとき（ゲームを閉じるときなど）も書く */
+	safeSaveFlush();
+	safeSavePersist(v); /* 対応づけをやめるとき（ゲームを閉じるときなど）も書く。書き終わるまで待つ */
 }
 static void _vfsTruncate(struct VFile* vf, size_t size) {
 	struct VFileSafe* v = (struct VFileSafe*) vf;
@@ -136,7 +226,7 @@ static ssize_t _vfsSize(struct VFile* vf) {
 static bool _vfsSync(struct VFile* vf, void* buffer, size_t size) {
 	(void) buffer;
 	(void) size;
-	return safeSavePersist((struct VFileSafe*) vf);
+	return safeSavePersistEx((struct VFileSafe*) vf, true); /* ゲームの中のセーブ：別のスレッドで書く */
 }
 
 /* セーブのファイルを開く（なければ空で始める） */

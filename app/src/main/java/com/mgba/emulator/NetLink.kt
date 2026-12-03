@@ -53,10 +53,12 @@ object NetMethod {
     const val AUTO = 5      // 同じ Wi-Fi（自動：UDP が届けば UDP、だめなら TCP）
     const val PUNCH = 6     // インターネット（穴あけ：中継サーバーで相手を見つけて直接つなぐ）
     const val ROLLBACK = 7  // 1 本のゲームを 2 人で（ロールバック）
+    const val WIFI_AWARE = 8 // 第28弾：Wi-Fi Aware（近くの端末と直接。Android 10 以上）
 
     /** ネイティブに渡す方式（0 = TCP、1 = UDP、2 = 中継、3 = 自動、4 = 穴あけ） */
     fun transport(method: Int) = when (method) {
         UDP -> 1
+        WIFI_AWARE -> 1
         RELAY -> 2
         AUTO -> 3
         PUNCH -> 4
@@ -416,6 +418,7 @@ object NetDialog {
             NetMethod.RELAY to R.string.net_method_relay,
             NetMethod.PUNCH to R.string.net_method_punch,
             NetMethod.WIFI_DIRECT to R.string.net_method_wifidirect,
+            NetMethod.WIFI_AWARE to R.string.net_method_aware,
             NetMethod.BLUETOOTH to R.string.net_method_bt,
             NetMethod.ROLLBACK to R.string.net_method_rollback,
         )
@@ -529,6 +532,7 @@ object NetDialog {
                 NetMethod.RELAY -> R.string.net_help_relay
                 NetMethod.PUNCH -> R.string.net_help_punch
                 NetMethod.WIFI_DIRECT -> R.string.net_help_wifidirect
+                NetMethod.WIFI_AWARE -> R.string.net_help_aware
                 NetMethod.ROLLBACK -> R.string.net_help_rollback
                 else -> R.string.net_help_bt
             })
@@ -625,6 +629,7 @@ object NetDialog {
                         }
                     }
                     NetMethod.WIFI_DIRECT -> requestPermissions(WifiDirect.permissions()) { wifiDirect(activity, base, onPlan) }
+                    NetMethod.WIFI_AWARE -> requestPermissions(WifiAwareLink.permissions()) { wifiAware(activity, base, onPlan) }
                     NetMethod.BLUETOOTH -> requestPermissions(BluetoothBridge.permissions()) { bluetooth(activity, base, onPlan) }
                 }
             }
@@ -675,6 +680,41 @@ object NetDialog {
             }
         })
         dialog.show()
+    }
+
+    /** 第28弾：Wi-Fi Aware でつなぐ（通り道ができてから起動する） */
+    private fun wifiAware(activity: androidx.appcompat.app.AppCompatActivity, base: NetPlan, onPlan: (NetPlan) -> Unit) {
+        if (!WifiAwareLink.available(activity)) {
+            android.widget.Toast.makeText(activity, R.string.aware_unavailable, android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        var launched = false
+        val wait = PadDialog(activity)
+            .setMessage(if (base.role == 0) R.string.aware_waiting else R.string.aware_searching)
+            .setNegativeButton(android.R.string.cancel) { _, _ -> if (!launched) WifiAwareLink.close() }
+            .create()
+        val fail = {
+            runCatching { wait.dismiss() }
+            if (!launched) android.widget.Toast.makeText(activity, R.string.aware_failed, android.widget.Toast.LENGTH_LONG).show()
+        }
+        if (base.role == 0) {
+            WifiAwareLink.host(activity, NetPlan.DEFAULT_PORT, onReady = {
+                if (!launched) {
+                    launched = true
+                    runCatching { wait.dismiss() }
+                    onPlan(base.copy(port = NetPlan.DEFAULT_PORT, ipv6 = true))
+                }
+            }, onFail = fail)
+        } else {
+            WifiAwareLink.join(activity, onReady = { host, port ->
+                if (!launched) {
+                    launched = true
+                    runCatching { wait.dismiss() }
+                    onPlan(base.copy(host = host, port = port, ipv6 = true))
+                }
+            }, onFail = fail)
+        }
+        wait.show()
     }
 
     @SuppressLint("MissingPermission")

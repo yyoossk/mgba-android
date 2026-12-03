@@ -192,16 +192,57 @@ static unsigned lastUnderruns = 0;
 static int stableFrames = 0;
 static double drcRatio = 1.0;
 
+/* 第28弾：音の出口の本当の速さを測る（AAudio の getTimestamp）。
+ *   端末の音の時計は 48000Hz ちょうどではなく、少しだけずれていることが多い（±0.1% くらい）。
+ *   たまりだけを見て合わせると、ずれの分だけいつも少し足りない／多い状態になり、ゆれて途切れやすい。
+ *   本当の速さをかけてから、たまりで細かく合わせる。 */
+static double drcClock = 1.0;             /* 本当の速さ ÷ 48000（ならした値） */
+static atomic_int drcClockPpm = 0;        /* 表示用：ずれ（百万分率） */
+static int64_t drcTsPos0 = -1, drcTsTime0 = 0, drcTsLast = 0;
+
+static void drcClockUpdate(void) {
+#if defined(__ANDROID__)
+	if (!atomic_load(&drcClockWanted)) {
+		drcClock = 1.0;
+		drcTsPos0 = -1;
+		return;
+	}
+	int64_t now = nowNs();
+	if (now - drcTsLast < 500000000LL) return; /* 0.5 秒ごと */
+	drcTsLast = now;
+	int64_t pos = 0, t = 0;
+	bool ok = false;
+	pthread_mutex_lock(&audioLock);
+	if (audioStream) ok = AAudioStream_getTimestamp(audioStream, CLOCK_MONOTONIC, &pos, &t) == AAUDIO_OK && t > 0;
+	pthread_mutex_unlock(&audioLock);
+	if (!ok) return;
+	if (drcTsPos0 < 0 || pos < drcTsPos0 || t <= drcTsTime0) {
+		drcTsPos0 = pos;
+		drcTsTime0 = t;
+		return;
+	}
+	int64_t dt = t - drcTsTime0;
+	if (dt < 4000000000LL) return; /* 4 秒以上あけて測る（細かいゆれを消す） */
+	double rate = (double) (pos - drcTsPos0) * 1e9 / (double) dt / (double) SAMPLE_RATE;
+	drcTsPos0 = pos;
+	drcTsTime0 = t;
+	if (rate < 0.995 || rate > 1.005) return; /* 途切れ・止まりのあいだは使わない */
+	drcClock = drcClock * 0.7 + rate * 0.3;
+	atomic_store(&drcClockPpm, (int) ((drcClock - 1.0) * 1e6));
+#endif
+}
+
 static void drcUpdate(void) {
 	if (!drcEnabled) {
 		return;
 	}
+	drcClockUpdate();
 	double fill = (double) ringAvail();
 	double target = (double) audioSyncFrames;
 	double err = (target - fill) / target; /* たまりが少ない → 正（多めに作る） */
 	if (err > 1) err = 1;
 	if (err < -1) err = -1;
-	double want = 1.0 + err * (drcGentle ? 0.003 : 0.01); /* 最大 ±1%（60Hz より少し速い画面でも追いつけるように）。いつも使うときは ±0.3% */
+	double want = drcClock * (1.0 + err * (drcGentle ? 0.003 : 0.01)); /* 本当の速さ × たまりの調整 */ /* 最大 ±1%（60Hz より少し速い画面でも追いつけるように）。いつも使うときは ±0.3% */
 	drcRatio = drcRatio * 0.9 + want * 0.1;
 #ifndef MGBA_DEV
 	blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), afxSourceRate() * drcRatio);

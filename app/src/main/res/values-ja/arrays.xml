@@ -110,7 +110,7 @@
     <string-array name="padsize_entries"><item>小さい（70%）</item><item>少し小さい（85%）</item><item>ふつう</item><item>少し大きい（115%）</item><item>大きい（130%）</item><item>とても大きい（150%）</item></string-array>
     <string-array name="slow_entries"><item>75%</item><item>50%（半分）</item><item>25%</item></string-array>
     <string-array name="listimage_entries"><item>ボックスアート（なければ画面写真）</item><item>最後の画面写真</item></string-array>
-    <string-array name="renderer_entries"><item>自動（最初に Vulkan と OpenGL の遅延を測って、速いほう）</item><item>Vulkan（使えない端末は自動で OpenGL）</item><item>OpenGL ES</item></string-array>
+    <string-array name="renderer_entries"><item>自動（最初に Vulkan と OpenGL の遅延を測って、速いほう）</item><item>Vulkan（使えない端末は自動で OpenGL）</item><item>OpenGL ES</item><item>SurfaceControl で直接（いちばん遅延が少ない。Android 10 以上・画面効果なし）</item></string-array>
     <string-array name="socd_entries"><item>後から押したほうを優先（おすすめ）</item><item>両方とも離したことにする</item><item>そのまま両方入れる（ゲームによっては誤動作）</item></string-array>
     <string-array name="g_socd_entries"><item>共通の設定に従う</item><item>後から押したほうを優先</item><item>両方とも離したことにする</item><item>そのまま両方入れる</item></string-array>
     <string-array name="battery_entries"><item>使わない</item><item>残り 10% 以下</item><item>残り 20% 以下</item><item>残り 30% 以下</item></string-array>
@@ -131,7 +131,7 @@
     <string-array name="reverb_entries"><item>なし</item><item>少し</item><item>ふつう</item><item>多め</item></string-array>
     <string-array name="language_entries"><item>@string/lang_system</item><item>日本語</item><item>English</item><item>简体中文</item><item>繁體中文</item><item>한국어</item></string-array>
     <string-array name="audio_backend_entries"><item>自動（Android 8.1 以前は Oboe）</item><item>AAudio（直接）</item><item>Oboe</item></string-array>
-    <string-array name="vk_present_entries"><item>自動（MAILBOX → FIFO 最新 → IMMEDIATE）</item><item>MAILBOX（待たない・いちばん新しい絵）</item><item>FIFO 最新（切り替わりを待つ・いちばん新しい絵）</item><item>FIFO（いつも待つ）</item><item>IMMEDIATE（待たない・画面がずれることがある）</item></string-array>
+    <string-array name="vk_present_entries"><item>自動（MAILBOX → FIFO 最新 → IMMEDIATE）</item><item>MAILBOX（待たない・いちばん新しい絵）</item><item>FIFO 最新（切り替わりを待つ・いちばん新しい絵）</item><item>FIFO（いつも待つ）</item><item>IMMEDIATE（待たない・画面がずれることがある）</item><item>フロントバッファ（画面に出ている 1 枚へ直接描く。ずれることがある）</item></string-array>
     <string-array name="prefetch_entries"><item>ゲームのとおり</item><item>強制で入</item><item>強制で切</item></string-array>
     <string-array name="g_prefetch_entries"><item>共通の設定に従う</item><item>ゲームのとおり</item><item>強制で入</item><item>強制で切</item></string-array>
     <string-array name="rtcspeed_entries"><item>ふつう</item><item>止める</item><item>2 倍</item><item>10 倍</item><item>60 倍（1 秒で 1 分）</item></string-array>
@@ -147,4 +147,5 @@
     <string-array name="gba_gpio_values"><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
     <string-array name="zoid_actions"><item>合わせる</item><item>撃つ</item><item>跳ぶ</item><item>前へ</item><item>前へ＋撃つ</item><item>前へ＋跳ぶ</item><item>後ろへ</item></string-array>
     <string-array name="boot_test_results"><item>動いた</item><item>何も描かれない</item><item>読み込めない</item><item>おかしな番地に飛んだ</item><item>割り込みなしで眠ったまま</item><item>絵がずっと変わらない（止まっているかも）</item></string-array>
+    <string-array name="uclamp_entries"><item>使わない</item><item>低め（25%）</item><item>中くらい（50%・標準）</item><item>高め（75%）</item><item>いちばん高い（100%）</item></string-array>
 </resources>

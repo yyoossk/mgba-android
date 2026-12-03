@@ -191,6 +191,16 @@ static atomic_bool rewindSound = false; /* 設定：巻き戻し中に逆再生�
 static atomic_bool dcCutOn = true;      /* 設定：直流を切る */
 static atomic_bool audioStartBoost = true; /* 設定：起動直後は音を多めにためる */
 static atomic_bool drcAlways = true;    /* 設定：いつも音の速さを少しだけ合わせる */
+static atomic_bool audioShrinkWanted = true; /* 設定：しばらく途切れなければ出力のバッファを小さく戻す（第28弾） */
+static atomic_bool udWanted = false;      /* 設定：音が途切れたときの前後を記録する（第28弾） */
+static char udDir[512] = "";              /* 記録を書き出す場所 */
+static int16_t* udAudio = NULL;           /* 出した音（ステレオ） */
+static char glCacheDir[512] = "";          /* GL のプログラムを覚えておく場所（第28弾） */
+static atomic_bool glBinCache = true;      /* 設定 */
+static atomic_int glBinHits = 0;
+static atomic_bool rewindThreaded = true;  /* 設定：巻き戻しの差分を別のスレッドで作る（第28弾） */
+static atomic_bool stateAsync = true;     /* 設定：ステートのファイルへの書き込みを別のスレッドで（第28弾） */
+static atomic_bool drcClockWanted = true; /* 設定：音の出口の本当の速さに合わせる（第28弾） */
 static atomic_bool audioWatchdog = true; /* 設定：音の出力が止まったら開き直す */
 static atomic_bool audioPowerSaving = false; /* 電池が少ないとき：省電力の出し方 */
 static atomic_int audioDeviceId = 0;    /* 出力先を固定（0 = 固定しない） */
@@ -390,8 +400,10 @@ static void ringClear(void) {
 	atomic_fetch_add(&clearCount, 1);
 }
 
+static void gpuHeadroomPoll(void);
 /* 高画質の拡大（7〜9）を使っていて音が途切れたら、30 秒だけ外して軽くする（音を優先） */
 static void fxLoadCheck(void) {
+	gpuHeadroomPoll(); /* Android 16：GPU の余裕が少なければ先に軽くする */
 	int left = atomic_load(&fxLightLeft);
 	if (left > 0) {
 		atomic_store(&fxLightLeft, left - 1);
@@ -522,6 +534,8 @@ static unsigned ringPopStretch(int16_t* out, unsigned frames, double step) {
 }
 
 /* 音声出力のコールバックの中身（テストからも使う） */
+static void udCapture(const int16_t* out, unsigned n);
+static void udFrame(int64_t workNs);
 static void audioFill(int16_t* out, unsigned numFrames) {
 	unsigned got = 0;
 	if (atomic_load(&audioOn) && !atomic_load(&paused) && (!atomic_load(&fastForward) || atomic_load(&ffSoundOn)) && (!atomic_load(&rewinding) || atomic_load(&rewindSound))) {
@@ -593,6 +607,7 @@ static void audioFill(int16_t* out, unsigned numFrames) {
 		lastOutR = out[(numFrames - 1) * 2 + 1];
 		fadeInLeft = AUDIO_FADE;
 	}
+	udCapture(out, numFrames); /* 第28弾：途切れたときの前後を記録する（設定） */
 	audioWakeFromCallback(); /* 音が減ったら、次のフレームを作るスレッドを起こす */
 }
 
@@ -912,18 +927,43 @@ static void audioErrorCallback(AAudioStream* stream, void* user, aaudio_result_t
 	}
 }
 
+/* 第28弾：しばらく途切れなければ、出力のバッファを 1 バーストずつ小さく戻す（Oboe の LatencyTuner は大きくするだけ）。
+ *   読み込み・画面の回転などで一時的に大きくなったままにならないようにする。
+ *   小さくしてすぐ（10 秒以内）に途切れたら、その大きさを下限にして、それ以上は小さくしない。 */
+static int64_t audioXrunLastNs = 0, audioShrinkAt = 0;
+static int32_t audioShrinkFloor = 0;
+static atomic_int audioShrinks = 0;
+
 /* 音が途切れたら（端末の出力が間に合わなかったら）、出力側のバッファを 1 バーストずつ大きくする（8 バーストまで） */
 static void audioXrunTune(void) {
 	pthread_mutex_lock(&audioLock);
 	if (outOpen() && audioBurst > 0) {
 		int32_t x = outXruns();
+		int64_t now = nowNs();
+		if (!audioXrunLastNs) audioXrunLastNs = now;
 		if (x > audioLastXruns) {
 			atomic_fetch_add(&audioXrunTotal, x - audioLastXruns);
 			int32_t size = outBufferSize();
+			if (audioShrinkAt && now - audioShrinkAt < 10000000000LL) {
+				audioShrinkFloor = size + audioBurst; /* 小さくしすぎた：ここより下げない */
+			}
+			audioShrinkAt = 0;
+			audioXrunLastNs = now;
 			if (size < audioBurst * 8) {
 				int32_t got = outSetBufferSize(size + audioBurst);
 				LOGI("音が途切れたので、出力のバッファを %d フレームにしました", got);
 			}
+		} else if (atomic_load(&audioShrinkWanted) && now - audioXrunLastNs > 60000000000LL) {
+			int32_t size = outBufferSize();
+			int32_t minSize = audioBurst * (audioBursts < 1 ? 1 : audioBursts);
+			if (audioShrinkFloor > minSize) minSize = audioShrinkFloor;
+			if (size - audioBurst >= minSize) {
+				int32_t got = outSetBufferSize(size - audioBurst);
+				audioShrinkAt = now;
+				atomic_fetch_add(&audioShrinks, 1);
+				LOGI("1 分間途切れなかったので、出力のバッファを %d フレームに戻しました", got);
+			}
+			audioXrunLastNs = now; /* 次に小さくするのは、また 1 分たってから */
 		}
 		audioLastXruns = x;
 	}
@@ -1125,6 +1165,7 @@ static struct mImageSource camSource = { .startRequestImage = camStart, .stopReq
 
 /* ---------- 映像（OpenGL ES 2） ---------- */
 #include "display.c" /* 画面の切り替わりの時刻・変わった行だけ送る */
+#include "damage.c" /* 変わった所だけを画面の合成に知らせる */
 #ifdef __ANDROID__
 /* Android Frame Pacing（Swappy）：画面の切り替わりにぴったり合わせて出す */
 static JavaVM* javaVm = NULL;
@@ -1170,6 +1211,9 @@ static void swappyStop(void) {
 }
 
 static void swapBuffers(void);
+static EGLint glDamageNext[4];
+static const color_t* glDamageSrc = NULL; /* 今回テクスチャに送った絵 */ /* 次の swapBuffers で知らせる変わった所（x・y・幅・高さ。高さ 0 = 全体） */
+static struct DamageState glDamage;
 
 #define TEX_W 256
 #define TEX_H 256
@@ -1507,6 +1551,24 @@ static void swapBuffers(void) {
 		int64_t t = vsyncPresentTarget(nowNs() + 2000000);
 		if (presTime && t > 0) presTime(eglDpy, eglSurf, t);
 	}
+	if (glDamageNext[3] > 0) {
+		/* 変わった所だけを知らせる（EGL_KHR_swap_buffers_with_damage） */
+		static EGLBoolean (*swapDamage)(EGLDisplay, EGLSurface, const EGLint*, EGLint) = NULL;
+		static bool swapDamageLooked = false;
+		if (!swapDamageLooked) {
+			swapDamageLooked = true;
+			const char* ext = eglQueryString(eglDpy, EGL_EXTENSIONS);
+			if (ext && strstr(ext, "EGL_KHR_swap_buffers_with_damage")) {
+				swapDamage = (EGLBoolean (*)(EGLDisplay, EGLSurface, const EGLint*, EGLint)) eglGetProcAddress("eglSwapBuffersWithDamageKHR");
+			}
+		}
+		EGLint rect[4] = { glDamageNext[0], glDamageNext[1], glDamageNext[2], glDamageNext[3] };
+		glDamageNext[3] = 0;
+		if (swapDamage && swapDamage(eglDpy, eglSurf, rect, 1)) {
+			glTimingAfterSwap();
+			return;
+		}
+	}
 	eglSwapBuffers(eglDpy, eglSurf);
 	glTimingAfterSwap();
 }
@@ -1525,16 +1587,109 @@ static GLuint compileShader(GLenum type, const char* src) {
 	return sh;
 }
 
-static void hqCreate(struct HqProg* h, const char* src) {
-	memset(h, 0, sizeof(*h));
-	GLuint vs = compileShader(GL_VERTEX_SHADER, VERT_SRC);
-	GLuint fs = compileShader(GL_FRAGMENT_SHADER, src);
-	h->prog = glCreateProgram();
-	glAttachShader(h->prog, vs);
-	glAttachShader(h->prog, fs);
-	glLinkProgram(h->prog);
+/* 第28弾：作ったプログラム（シェーダー）をファイルに覚えておき、次からは作り直さない（glProgramBinary）。
+ *   シェーダーを作るのは端末によって数十〜数百ミリ秒かかり、画面を付け直したとき（向きを変えた・戻ってきた）に
+ *   止まって音がブツッとなることがある。GPU・ドライバーが変わったら名前が変わるので、古いものは使わない。 */
+static uint64_t glHashStr(uint64_t h, const char* s) {
+	while (s && *s) {
+		h ^= (uint8_t) *s++;
+		h *= 1099511628211ULL;
+	}
+	return h;
+}
+
+static GLuint glBuildProgram(const char* vsSrc, const char* fsSrc) {
+	static void (*getBin)(GLuint, GLsizei, GLsizei*, GLenum*, void*) = NULL;
+	static void (*putBin)(GLuint, GLenum, const void*, GLint) = NULL;
+	static void (*progParam)(GLuint, GLenum, GLint) = NULL;
+	static bool looked = false;
+	if (!looked) {
+		looked = true;
+		getBin = (void (*)(GLuint, GLsizei, GLsizei*, GLenum*, void*)) eglGetProcAddress("glGetProgramBinary");
+		putBin = (void (*)(GLuint, GLenum, const void*, GLint)) eglGetProcAddress("glProgramBinary");
+		progParam = (void (*)(GLuint, GLenum, GLint)) eglGetProcAddress("glProgramParameteri");
+		if (!getBin || !putBin) {
+			getBin = (void (*)(GLuint, GLsizei, GLsizei*, GLenum*, void*)) eglGetProcAddress("glGetProgramBinaryOES");
+			putBin = (void (*)(GLuint, GLenum, const void*, GLint)) eglGetProcAddress("glProgramBinaryOES");
+		}
+	}
+	char path[640] = "";
+	bool useCache = atomic_load(&glBinCache) && glCacheDir[0] && getBin && putBin;
+	if (useCache) {
+		uint64_t h = 1469598103934665603ULL;
+		h = glHashStr(h, (const char*) glGetString(GL_RENDERER));
+		h = glHashStr(h, (const char*) glGetString(GL_VERSION));
+		h = glHashStr(h, vsSrc);
+		h = glHashStr(h, "|");
+		h = glHashStr(h, fsSrc);
+		snprintf(path, sizeof(path), "%s/glprog_%016llx.bin", glCacheDir, (unsigned long long) h);
+		FILE* f = fopen(path, "rb");
+		if (f) {
+			uint32_t fmt = 0;
+			long len = 0;
+			if (fread(&fmt, 4, 1, f) == 1 && fseek(f, 0, SEEK_END) == 0 && (len = ftell(f) - 4) > 0 && len < 4 * 1024 * 1024 && fseek(f, 4, SEEK_SET) == 0) {
+				void* buf = malloc((size_t) len);
+				if (buf && fread(buf, 1, (size_t) len, f) == (size_t) len) {
+					GLuint prog = glCreateProgram();
+					putBin(prog, (GLenum) fmt, buf, (GLint) len);
+					GLint ok = 0;
+					glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+					while (glGetError() != GL_NO_ERROR) {}
+					if (ok) {
+						free(buf);
+						fclose(f);
+						atomic_fetch_add(&glBinHits, 1);
+						return prog;
+					}
+					glDeleteProgram(prog); /* ドライバーが変わった：作り直す */
+				}
+				free(buf);
+			}
+			fclose(f);
+		}
+	}
+	GLuint vs = compileShader(GL_VERTEX_SHADER, vsSrc);
+	GLuint fs = compileShader(GL_FRAGMENT_SHADER, fsSrc);
+	GLuint prog = glCreateProgram();
+	glAttachShader(prog, vs);
+	glAttachShader(prog, fs);
+	if (useCache && progParam) progParam(prog, 0x8257 /* GL_PROGRAM_BINARY_RETRIEVABLE_HINT */, GL_TRUE);
+	glLinkProgram(prog);
 	glDeleteShader(vs);
 	glDeleteShader(fs);
+	GLint ok = 0;
+	glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+	if (ok && useCache) {
+		GLint len = 0;
+		glGetProgramiv(prog, 0x8741 /* GL_PROGRAM_BINARY_LENGTH */, &len);
+		if (len > 0 && len < 4 * 1024 * 1024) {
+			void* buf = malloc((size_t) len);
+			GLenum fmt = 0;
+			GLsizei got = 0;
+			if (buf) {
+				getBin(prog, len, &got, &fmt, buf);
+				if (got > 0) {
+					char tmp[660];
+					snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+					FILE* f = fopen(tmp, "wb");
+					if (f) {
+						uint32_t f32 = (uint32_t) fmt;
+						bool w = fwrite(&f32, 4, 1, f) == 1 && fwrite(buf, 1, (size_t) got, f) == (size_t) got;
+						if (fclose(f) == 0 && w) rename(tmp, path);
+						else unlink(tmp);
+					}
+				}
+				free(buf);
+			}
+		}
+		while (glGetError() != GL_NO_ERROR) {}
+	}
+	return prog;
+}
+
+static void hqCreate(struct HqProg* h, const char* src) {
+	memset(h, 0, sizeof(*h));
+	h->prog = glBuildProgram(VERT_SRC, src);
 	GLint ok = 0;
 	glGetProgramiv(h->prog, GL_LINK_STATUS, &ok);
 	if (!ok) {
@@ -1609,14 +1764,7 @@ static void hqDraw(struct HqProg* h, GLuint tex, float texW, float texH, float u
 }
 
 static bool glCreateObjects(void) {
-	GLuint vs = compileShader(GL_VERTEX_SHADER, VERT_SRC);
-	GLuint fs = compileShader(GL_FRAGMENT_SHADER, FRAG_SRC);
-	glProg = glCreateProgram();
-	glAttachShader(glProg, vs);
-	glAttachShader(glProg, fs);
-	glLinkProgram(glProg);
-	glDeleteShader(vs);
-	glDeleteShader(fs);
+	glProg = glBuildProgram(VERT_SRC, FRAG_SRC);
 	GLint ok = 0;
 	glGetProgramiv(glProg, GL_LINK_STATUS, &ok);
 	if (!ok) {
@@ -1656,6 +1804,8 @@ static bool glCreateObjects(void) {
 }
 
 #include "ahb.c"
+#include "sc.c"
+#include "gpuload.c" /* GPU の重さを先に知って高画質の拡大を軽くする */
 static void vkDetach(void);
 static void vkShutdownAll(void);
 static bool vkAttach(ANativeWindow* win);
@@ -1663,6 +1813,7 @@ static bool vkActive;
 static bool vkWanted;
 static void glReleaseSurface(void) {
 	vkDetach();
+	scDetach();
 	if (eglDpy == EGL_NO_DISPLAY) {
 		return;
 	}
@@ -1692,6 +1843,7 @@ static void glShutdown(void) {
 	if (eglCtx != EGL_NO_CONTEXT) {
 		ahbRelease();
 		eglDestroyContext(eglDpy, eglCtx); /* テクスチャなども一緒に消える */
+		gqReset();
 		eglCtx = EGL_NO_CONTEXT;
 	}
 	glProg = glVbo = 0;
@@ -1732,9 +1884,14 @@ static void setWindowFrameRate(ANativeWindow* win) {
 
 static bool glAttach(ANativeWindow* win) {
 	displayFeedbackReset(); /* 画面に出るまでの時間は、画面ごとに測り直す */
+	damageReset(&glDamage); /* 新しい画面では、最初は全体を知らせる */
 	/* Vulkan を使う（GPU で GBA を描く・Swappy・フロントバッファ描画は OpenGL だけなので、そのときは OpenGL） */
 	/* 高画質の拡大（7〜10）・間の絵・鮮やかな色は OpenGL で描く */
 	bool needGl = atomic_load(&screenEffect) >= 7 || frameInterp || vividWanted || atomic_load(&lcdOverdrive) > 0;
+	/* SurfaceControl で直接出す（画面効果なし・間の絵なしのときだけ） */
+	if (scWanted && !hwWanted() && !swappyOn && !extraFrontBuffer() && !needGl && atomic_load(&screenEffect) == 0 && !extraBfi() && scAttach(win)) {
+		return true;
+	}
 	if (!hwWanted() && !swappyOn && !extraFrontBuffer() && !needGl && vkAttach(win)) {
 		return true;
 	}
@@ -1835,6 +1992,10 @@ static bool glAttach(ANativeWindow* win) {
 
 /* newFrame = true なら新しいフレームを送る（false は同じ絵の描き直し） */
 static void presentFrameEx(bool newFrame) {
+	if (scActive) {
+		scPresent(newFrame);
+		return;
+	}
 	if (vkActive) {
 		vkPresent(newFrame, false);
 		if (newFrame && extraBfi()) {
@@ -1905,6 +2066,7 @@ static void presentFrameEx(bool newFrame) {
 		const color_t* src = (aheadCore && aheadValid && aheadVideo) ? aheadVideo : videoBuffer;
 		src = lcdGhost(src, newFrame); /* GB の液晶の残像 */
 		src = newFrame ? avDelay(src) : avCurrent(src); /* 音が遅れて届くときは、絵も遅らせる */
+		glDamageSrc = src;
 		/* 前に入れた絵と違う行の範囲だけ送る */
 		unsigned y0, y1;
 		if (dirtyRange(glCur, src, vidW, vidH, &y0, &y1) && !ahbUpload(glCur, src, vidW, y0, y1)) {
@@ -1955,6 +2117,7 @@ static void presentFrameEx(bool newFrame) {
 	int fxNow = fxEffective();
 	if (!hw && fxNow >= 7 && fxNow <= 9 && hqXbr.prog && hqFsr.prog && (fxNow != 8 || hqFboReady())) {
 		/* 高画質の拡大（7・8・9） */
+		bool gqOn = gqBegin(); /* GPU の時間を測る */
 		float uSrc = (float) vidW / TEX_W, vSrc = (float) vidH / TEX_H;
 		if (fxNow == 7) {
 			glViewport(0, 0, sw, sh);
@@ -1998,6 +2161,7 @@ static void presentFrameEx(bool newFrame) {
 			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 			glFilter = -1;
 		}
+		gqEnd(gqOn);
 		glUseProgram(glProg);
 		glFilter = -1; /* テクスチャの拡大方法を書き換えたので、次は設定し直す */
 		ahbAfterDraw();
@@ -2019,6 +2183,29 @@ static void presentFrameEx(bool newFrame) {
 	}
 	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 	if (!hw) ahbAfterDraw();
+	/* 変わった所だけを知らせる（GPU で GBA を描くとき・間の絵・黒挿入・高画質の拡大のときは全体） */
+	glDamageNext[3] = 0;
+	if (damageWanted && !hw && glDamageSrc && !frameInterp && !extraBfi() && extraVideoSync() <= 0) {
+		uint64_t key = (uint64_t) sw * 7919u + (uint64_t) sh * 104729u + (uint64_t) fxEffective() * 31u + (uint64_t) mode * 131u +
+			(uint64_t) atomic_load(&ghostLevel) * 17u + (uint64_t) atomic_load(&frameBlend) * 19u + (uint64_t) (colorKindNow() * 1000.f) * 23u +
+			(uint64_t) (screenGain() * 1000.f) * 29u + (uint64_t) vividWanted * 37u + (uint64_t) atomic_load(&lcdOverdrive) * 41u + (uint64_t) vidW * 43u + (uint64_t) vidH * 47u;
+		unsigned y0, y1;
+		if (!damageCompute(&glDamage, glDamageSrc, vidW, vidH, key, &y0, &y1)) {
+			y0 = 0;
+			y1 = 1; /* 何も変わっていない：いちばん小さい所だけ */
+		}
+		int top, bottom;
+		damageToScreen(y0, y1, vidH, sh, &top, &bottom);
+		if (!(y0 == 0 && y1 == vidH)) {
+			glDamageNext[0] = 0;
+			glDamageNext[1] = sh - bottom; /* EGL は下から数える */
+			glDamageNext[2] = sw;
+			glDamageNext[3] = bottom - top > 0 ? bottom - top : 1;
+		}
+	} else {
+		damageReset(&glDamage);
+	}
+	glDamageSrc = NULL;
 	swapBuffers();
 	if (newFrame && extraBfi()) {
 		/* 黒挿入：次の画面の切り替わりを黒にして、動きをくっきりさせる（120Hz の画面用） */
@@ -2033,7 +2220,7 @@ static void presentFrame(void) {
 }
 
 static bool eglSurfaceReady(void) {
-	return eglSurf != EGL_NO_SURFACE || vkActive;
+	return eglSurf != EGL_NO_SURFACE || vkActive || scActive;
 }
 
 static bool swappyActive(void) {
@@ -2072,6 +2259,8 @@ static void glThreadStart(void) {
 #else
 static atomic_int screenGainPct = 100;
 static float screenGain(void) { return (float) atomic_load(&screenGainPct) / 100.f; }
+static bool scWanted = false;
+static void gpuHeadroomPoll(void) {}
 #include "ahb.c"
 #include "vulkan.c"
 static void presentFrame(void) {}
@@ -2166,8 +2355,40 @@ static void perfHintStop(void) {}
 /* 高性能な CPU コアだけで動かす（最大周波数がいちばん高いグループ） */
 /* エミュレーションのスレッドを、端末が許すかぎり優先させる（リアルタイム → いちばん高い nice → 少し高い） */
 static bool threadBoost = true;
+/* 第28弾：このスレッドの「最低これだけの速さで動かす」目安（uclamp の util_min）を上げる。
+ *   CPU の周波数が下がりすぎて 1 フレームの計算が間に合わない（音のブツブツ・遅れ）のを防ぐ。0〜1024 */
+static atomic_int uclampMin = 512;
+static atomic_int uclampOk = 0;
+struct mgbaSchedAttr {
+	uint32_t size, policy;
+	uint64_t flags;
+	int32_t nice;
+	uint32_t priority;
+	uint64_t runtime, deadline, period;
+	uint32_t utilMin, utilMax;
+};
+static bool uclampThisThread(int utilMin) {
+#ifdef __NR_sched_setattr
+	struct mgbaSchedAttr a;
+	memset(&a, 0, sizeof(a));
+	a.size = sizeof(a);
+	a.flags = 0x08 | 0x10 | 0x20; /* KEEP_POLICY・KEEP_PARAMS・UTIL_CLAMP_MIN */
+	a.utilMin = (uint32_t) (utilMin < 0 ? 0 : utilMin > 1024 ? 1024 : utilMin);
+	a.utilMax = 1024;
+	if (syscall(__NR_sched_setattr, 0, &a, 0) == 0) {
+		atomic_store(&uclampOk, 1);
+		return true;
+	}
+#else
+	(void) utilMin;
+#endif
+	return false;
+}
 static void boostThisThread(void) {
 	pid_t tid = (pid_t) syscall(SYS_gettid);
+	if (threadBoost && atomic_load(&uclampMin) > 0 && uclampThisThread(atomic_load(&uclampMin))) {
+		LOGI("エミュレーションのスレッドの最低の速さの目安：%d / 1024", atomic_load(&uclampMin));
+	}
 	if (threadBoost) {
 		struct sched_param sp = { .sched_priority = 2 };
 		if (sched_setscheduler(tid, SCHED_FIFO, &sp) == 0) {
@@ -2712,6 +2933,7 @@ static void* emuMain(void* arg) {
 		pthread_mutex_unlock(&coreLock);
 		int64_t workNs = nowNs() - workStart;
 		perfHintReport(hsFrame(workNs)); /* 重かった場面に入ったら、遅れる前に CPU を上げてもらう */
+		udFrame(workNs);
 		frameDelayAutoUpdate(workNs);
 		atomic_store(&statEmuUs, (int) (workNs / 1000));
 #ifdef __linux__
@@ -3681,16 +3903,26 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	vsyncPacing = true;
 	dirtyEnabled = true;
 	vkWanted = true;
+	scWanted = false;
 	vkPresentPref = 0;
 	atomic_store(&keepTaps, true);
 	atomic_store(&keysTapped, 0);
 	atomic_store(&preemptive, false);
 	atomic_store(&netRedundant, true);
+	atomic_store(&netDualPath, false);
+	damageWanted = true;
 	atomic_store(&slowSoundOn, true);
 	atomic_store(&rewindSound, false);
 	atomic_store(&dcCutOn, true);
 	atomic_store(&audioStartBoost, true);
 	atomic_store(&drcAlways, true);
+	atomic_store(&drcClockWanted, true);
+	atomic_store(&safeSaveAsync, true);
+	atomic_store(&rewindThreaded, true);
+	atomic_store(&audioShrinkWanted, true);
+	atomic_store(&afxAutoLight, true);
+	atomic_store(&udWanted, false);
+	rewindCapacity = 900; /* メモリー不足で短くしていたら戻す */
 	atomic_store(&audioWatchdog, true);
 	atomic_store(&audioWorkerWanted, false);
 	atomic_store(&audioDeviceId, 0);
@@ -3719,6 +3951,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	frameInterp = false;
 	vividWanted = false;
 	threadBoost = true;
+	atomic_store(&uclampMin, 512);
 	ahbWanted = true;
 	atomic_store(&screenGainPct, 100);
 	int battlechipId = 0;
@@ -3878,10 +4111,13 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			atomic_store(&avBluetooth, atoi(v) != 0);
 		} else if (!strcmp(k, "threadBoost")) {
 			threadBoost = atoi(v) != 0;
+		} else if (!strcmp(k, "uclampMin")) {
+			atomic_store(&uclampMin, atoi(v));
 		} else if (!strcmp(k, "bootBios")) {
 			bootBios = atoi(v) != 0;
 		} else if (!strcmp(k, "renderer")) {
 			vkWanted = strcmp(v, "gl") != 0; /* 既定は Vulkan（使えなければ自動で OpenGL） */
+			scWanted = !strcmp(v, "sc"); /* SurfaceControl で直接出す（使えなければ Vulkan → OpenGL） */
 		} else if (!strcmp(k, "slowSound")) {
 			atomic_store(&slowSoundOn, atoi(v) != 0);
 		} else if (!strcmp(k, "rewindSound")) {
@@ -3892,6 +4128,23 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			atomic_store(&audioStartBoost, atoi(v) != 0);
 		} else if (!strcmp(k, "drcAlways")) {
 			atomic_store(&drcAlways, atoi(v) != 0);
+		} else if (!strcmp(k, "saveAsync")) {
+			atomic_store(&safeSaveAsync, atoi(v) != 0);
+			atomic_store(&stateAsync, atoi(v) != 0);
+		} else if (!strcmp(k, "underrunDump")) {
+			atomic_store(&udWanted, atoi(v) != 0);
+		} else if (!strcmp(k, "reportDir")) {
+			snprintf(udDir, sizeof(udDir), "%s", v);
+		} else if (!strcmp(k, "interpAutoLight")) {
+			atomic_store(&afxAutoLight, atoi(v) != 0);
+		} else if (!strcmp(k, "audioShrink")) {
+			atomic_store(&audioShrinkWanted, atoi(v) != 0);
+		} else if (!strcmp(k, "glBinCache")) {
+			atomic_store(&glBinCache, atoi(v) != 0);
+		} else if (!strcmp(k, "rewindThread")) {
+			atomic_store(&rewindThreaded, atoi(v) != 0);
+		} else if (!strcmp(k, "drcClock")) {
+			atomic_store(&drcClockWanted, atoi(v) != 0);
 		} else if (!strcmp(k, "audioWatchdog")) {
 			atomic_store(&audioWatchdog, atoi(v) != 0);
 		} else if (!strcmp(k, "audioWorker")) {
@@ -3906,10 +4159,20 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			atomic_store(&saveBoostOn, atoi(v) != 0);
 		} else if (!strcmp(k, "netRedundant")) {
 			atomic_store(&netRedundant, atoi(v) != 0);
+		} else if (!strcmp(k, "damageRegion")) {
+			damageWanted = atoi(v) != 0;
+		} else if (!strcmp(k, "netDualPath")) {
+			atomic_store(&netDualPath, atoi(v) != 0);
 		} else if (!strcmp(k, "vkPresentFence")) {
 			vkWantPresentFence = atoi(v) != 0;
 		} else if (!strcmp(k, "vkCachePath")) {
 			snprintf(vkCachePath, sizeof(vkCachePath), "%s", v);
+			snprintf(glCacheDir, sizeof(glCacheDir), "%s", v);
+			{
+				char* slash = strrchr(glCacheDir, '/');
+				if (slash) *slash = 0;
+				else glCacheDir[0] = 0;
+			}
 		} else if (!strcmp(k, "vkPresentWait")) {
 			vkWantPresentWait = atoi(v) != 0;
 		} else if (!strcmp(k, "presentTime")) {
@@ -4069,7 +4332,8 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 		if (!rbActive) latchAttach(); /* ボタンをフレームの途中で差し替えると相手とずれる */
 	}
 	if (rewindEnabled) {
-		mCoreRewindContextInit(&rewindCtx, (size_t) REWIND_CAPACITY, false); /* mGBA は前の状態との差分だけを覚える */
+		/* mGBA は前の状態との差分だけを覚える。第28弾：差分を作るのは別のスレッドで（エミュレーションのスレッドを軽くして音を途切れにくく） */
+		mCoreRewindContextInit(&rewindCtx, (size_t) REWIND_CAPACITY, atomic_load(&rewindThreaded));
 		rewindInited = true;
 		rewindEntries = 0;
 	}
@@ -4102,6 +4366,7 @@ JNIEXPORT void JNICALL JNI_FN(unloadGame)(JNIEnv* env, jclass clazz) {
 	(void) env;
 	(void) clazz;
 	unloadCore();
+	safeSaveFlush(); /* 別のスレッドで書いているセーブ・ステートを書き終える */
 	bcStop();
 	tfStop(); /* ターボファイルの中身を書いてから切る */
 	gpStop(); /* ソウルドールの中身を書く */
@@ -4119,6 +4384,7 @@ JNIEXPORT void JNICALL JNI_FN(setPaused)(JNIEnv* env, jclass clazz, jboolean p) 
 	pthread_cond_broadcast(&stateCond);
 	pthread_mutex_unlock(&stateLock);
 	audioUpdateRunning();
+	if (p) safeSaveFlush(); /* 止めるときは、別のスレッドで書いているセーブが書き終わるまで待つ（ほかのアプリへ移る前に確定させる） */
 }
 
 /* 第28弾：フルチェンジャー（ズックズックヒーローズ）：コズミックキャラクターの番号（1〜70）の光を送る */
@@ -4347,6 +4613,15 @@ JNIEXPORT jboolean JNICALL JNI_FN(saveState)(JNIEnv* env, jclass clazz, jstring 
 		ok = mCoreSaveStateNamed(core, mem, SAVESTATE_RTC | SAVESTATE_METADATA);
 	}
 	pthread_mutex_unlock(&coreLock);
+	if (ok && atomic_load(&stateAsync)) {
+		/* 第28弾：ファイルへの書き込みは書き込み係（別のスレッド）に任せる。一時ファイル → 入れ替えで、途中で落ちても壊れない */
+		ssize_t size = mem->size(mem);
+		void* data = size > 0 ? mem->map(mem, (size_t) size, MAP_READ) : NULL;
+		ok = data && safeSaveQueue(path, data, (size_t) size);
+		if (data) mem->unmap(mem, data, (size_t) size);
+		if (ok) goto stateQueued;
+		ok = true; /* 渡せなかった：ここで書く */
+	}
 	if (ok) {
 		ok = false;
 		struct VFile* vf = VFileOpen(path, O_CREAT | O_TRUNC | O_RDWR);
@@ -4358,15 +4633,54 @@ JNIEXPORT jboolean JNICALL JNI_FN(saveState)(JNIEnv* env, jclass clazz, jstring 
 			vf->close(vf);
 		}
 	}
+stateQueued:
 	if (mem) mem->close(mem);
 	free(path);
 	return ok;
+}
+
+/* 第28弾：Android からメモリーが足りないと言われたとき（onTrimMemory）。
+ *   アプリを止められたり、ほかのアプリのせいで端末全体が重くなって音が途切れたりしないよう、
+ *   すぐに作り直せるもの（先読みの状態・記録用の音）を捨て、ひどいときは巻き戻しの長さを 1/4 にする。
+ *   level：10 = 少ない、15 = とても少ない、80 = 裏にいて真っ先に止められる */
+static atomic_int trimCount = 0;
+JNIEXPORT void JNICALL JNI_FN(trimMemory)(JNIEnv* env, jclass clazz, jint level) {
+	(void) env;
+	(void) clazz;
+	if (level < 10) return;
+	pthread_mutex_lock(&coreLock);
+	preemptiveReset(); /* 次のフレームで作り直す */
+	free(runAheadState);
+	runAheadState = NULL;
+	runAheadSize = 0;
+	if (!atomic_load(&udWanted) && udAudio) {
+		free(udAudio);
+		udAudio = NULL;
+	}
+	if ((level >= 15) && core && rewindInited && rewindCapacity > 225) {
+		mCoreRewindContextDeinit(&rewindCtx);
+		rewindCapacity = 225; /* 30 秒 → 7.5 秒 */
+		mCoreRewindContextInit(&rewindCtx, (size_t) REWIND_CAPACITY, atomic_load(&rewindThreaded));
+		rewindEntries = 0;
+		LOGI("メモリーが足りないので、巻き戻せる長さを短くしました");
+	}
+	pthread_mutex_unlock(&coreLock);
+	atomic_fetch_add(&trimCount, 1);
+	LOGI("メモリーが足りない（%d）：作り直せるものを捨てました", level);
+}
+
+/* 第28弾：別のスレッドで書いているセーブ・ステートが書き終わるまで待つ（すぐにファイルを読むとき） */
+JNIEXPORT void JNICALL JNI_FN(flushWrites)(JNIEnv* env, jclass clazz) {
+	(void) env;
+	(void) clazz;
+	safeSaveFlush();
 }
 
 JNIEXPORT jboolean JNICALL JNI_FN(loadState)(JNIEnv* env, jclass clazz, jstring jPath) {
 	(void) clazz;
 	char* path = dupString(env, jPath);
 	bool ok = false;
+	safeSaveFlush(); /* 書きかけのステートを読まないように */
 	pthread_mutex_lock(&coreLock);
 	if (core && path && !(rbActive && rbSynced) && !raHardcoreBlocks()) { /* ロールバック通信中・実績のハードコアでは読み込まない */
 		struct VFile* vf = VFileOpen(path, O_RDONLY);
@@ -5297,6 +5611,7 @@ JNIEXPORT void JNICALL JNI_FN(setAudioInterp)(JNIEnv* env, jclass clazz, jint mo
 	(void) env;
 	(void) clazz;
 	afxInterp = mode < 0 || mode > 4 ? 0 : mode;
+	afxInterpEff = afxInterp;
 }
 
 /* 統計を、用意された配列に書く（毎回新しい配列を作らない：ガベージコレクションを起こさない） */
@@ -5464,6 +5779,34 @@ JNIEXPORT jintArray JNICALL JNI_FN(getPresentLatency)(JNIEnv* env, jclass clazz)
 	return arr;
 }
 
+/* 第28弾：モバイル回線の Network の番号（0 = なし） */
+JNIEXPORT void JNICALL JNI_FN(setCellNetwork)(JNIEnv* env, jclass clazz, jlong handle) {
+	(void) env;
+	(void) clazz;
+	atomic_store(&netCellHandle, (long long) handle);
+}
+
+/* 第28弾：遅延の工夫の様子 */
+JNIEXPORT jintArray JNICALL JNI_FN(getLatency28Stats)(JNIEnv* env, jclass clazz) {
+	(void) clazz;
+	jint v[8] = { 0 };
+	v[0] = (jint) atomic_load(&netCellSent);
+	v[1] = (jint) atomic_load(&netCellRecv);
+#ifdef __ANDROID__
+	v[2] = atomic_load(&gpuHeadroomPct);
+	v[3] = atomic_load(&gpuFxTimeUs);
+	v[4] = atomic_load(&gpuLightCount);
+#else
+	v[2] = -1;
+#endif
+	v[5] = atomic_load(&damageRowsAvg);
+	v[6] = atomic_load(&uclampOk);
+	v[7] = 0;
+	jintArray arr = (*env)->NewIntArray(env, 8);
+	if (arr) (*env)->SetIntArrayRegion(env, arr, 0, 8, v);
+	return arr;
+}
+
 /* Vulkan を使うか（画面を付け直すと切り替わる） */
 JNIEXPORT void JNICALL JNI_FN(setRendererVulkan)(JNIEnv* env, jclass clazz, jboolean on) {
 	(void) env;
@@ -5493,6 +5836,7 @@ JNIEXPORT jobjectArray JNICALL JNI_FN(getGbPaletteNames)(JNIEnv* env, jclass cla
 #include "latency.c"
 #include "compat.c"
 #include "guard.c" /* 止まったことを見つける */
+#include "uddump.c" /* 音が途切れたときの前後を記録する */
 #if defined(__ANDROID__) && defined(BUILD_GLES3)
 /* 録画中は GPU の絵を毎フレーム CPU 側に写す */
 JNIEXPORT void JNICALL JNI_FN(setFrameReadback)(JNIEnv* env, jclass clazz, jboolean on) {

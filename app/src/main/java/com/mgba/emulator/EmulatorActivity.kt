@@ -163,7 +163,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private val exportState = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) {
             val tmp = File(cacheDir, "export.ss")
-            val ok = NativeLib.saveState(tmp.absolutePath) && runCatching {
+            val ok = NativeLib.saveState(tmp.absolutePath).also { NativeLib.flushWrites() } && runCatching {
                 contentResolver.openOutputStream(uri)?.use { os -> tmp.inputStream().use { it.copyTo(os) } } != null
             }.getOrDefault(false)
             tmp.delete()
@@ -279,6 +279,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         retryOverrides = intent.getStringArrayExtra(EXTRA_RETRY_KEYS)?.zip(intent.getStringArrayExtra(EXTRA_RETRY_VALS) ?: emptyArray())?.toMap() ?: emptyMap()
         knownCompat = runCatching { CompatTable.lookup(this, rom) }.getOrDefault(emptyMap())
         config = GameConfig(this, store, romName).also { it.overrides = retryOverrides; it.known = knownCompat }
+        // 第28弾：通信プレイで Wi-Fi とモバイル回線の両方から送る（設定が入っているとき）
+        if (config.bool("netDualPath", false)) CellNet.start(applicationContext) else CellNet.stop(applicationContext)
         // ゲームごとに選んだ mGBA の版（安定版・開発版）で動かす画面に切り替える
         val wantDev = CoreSwitch.devCoreAvailable(this) && config.str("core", "") == "dev"
         if (wantDev != runsDevCore && CoreSwitch.devCoreAvailable(this)) {
@@ -635,7 +637,16 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (loaded && !isChangingConfigurations) NativeLib.setPaused(true)
     }
 
+    /** 第28弾：メモリーが足りないとき、作り直せるもの（先読み・巻き戻しの一部）を捨てる（設定） */
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (loaded && config.bool("trimMemory", true)) runCatching { NativeLib.trimMemory(level) }
+    }
+
     override fun onDestroy() {
+        CellNet.stop(applicationContext)
+        if (isFinishing) WifiAwareLink.close()
         stopScreenRecordingWatch()
         powerSaveReceiver?.let { runCatching { unregisterReceiver(it) } }
         powerSaveReceiver = null
