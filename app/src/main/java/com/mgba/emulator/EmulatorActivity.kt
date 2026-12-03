@@ -1688,8 +1688,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val pad = (s and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
             (s and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
         if (!pad) return false
-        // 本体のボタン（音量キーなど）は除く
-        return if (Build.VERSION.SDK_INT >= 29) dev.isExternal else true
+        // 外付けのコントローラーと、AYN Thor・Odin・Retroid などゲーム機の本体のボタンを同じに扱う。
+        // 本体の音量キーなど（ゲームパッドのボタンを持たない）は除く
+        if (Build.VERSION.SDK_INT >= 29 && dev.isExternal) return true
+        return dev.hasKeys(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B).all { it }
     }
 
     private fun hasExternalController() = InputDevice.getDeviceIds().any { isController(InputDevice.getDevice(it)) }
@@ -1699,7 +1701,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val usb = runCatching { getSystemService(android.hardware.usb.UsbManager::class.java)?.deviceList?.values?.map { it.vendorId to it.productId } }.getOrNull() ?: emptyList()
         return InputDevice.getDeviceIds().any { id ->
             val d = InputDevice.getDevice(id)
-            d != null && isController(d) && (d.vendorId to d.productId) !in usb
+            d != null && isController(d) && (Build.VERSION.SDK_INT < 29 || d.isExternal) && (d.vendorId to d.productId) !in usb // 本体のボタンは Bluetooth ではない
         }
     }
 
