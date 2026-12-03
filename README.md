@@ -1,10 +1,82 @@
-# mGBA for Android
+# mGBA for Android (Unofficial)
 
-[mGBA](https://mgba.io/)（0.10.5）のエミュレーション部分をそのまま使った Android アプリです。
+**English**
+
+An **unofficial** Android app that runs Game Boy Advance, Game Boy and Game Boy Color games, built on the emulation core of [mGBA](https://mgba.io/) (0.10.5). It is not affiliated with Nintendo or the mGBA developers.
+
+> **Note:** The app has a very large number of features, and **not all of them have been fully tested yet**. If something does not work, please report it (see "Reporting bugs" below).
+
+### Download
+
+Get the app from the [Releases page](https://github.com/yyoossk/mgba-android/releases/latest). Open the page and download a file from **Assets** at the bottom:
+
+| File | Contents |
+|---|---|
+| `mgba-emulator.apk` | Stable version (recommended) |
+| `mgba-emulator-dev.apk` | Development version (mGBA master core) |
+| `mgba-android-source.zip` | Source code (opens in Android Studio) |
+
+Requires Android 8.0 or later. The app checks for updates and can install new versions itself (Settings → App updates).
+
+### Main features
+
+- GBA / GB / GBC, touch controls, game controllers (including the built-in controls of handhelds such as the AYN Thor)
+- Save states (RetroArch-style quick menu with slots), rewind, fast forward, slow motion
+- Automatic patching (.ips / .ups / .bps / .xdelta and more), cheats
+- Link cable: two games on one device, local Wi-Fi, internet, Wi-Fi Direct, Bluetooth, rollback netplay
+- Automatic import of existing saves from RetroArch and other emulators
+- 19 interface languages (defaults to the system language)
+
+### Reporting bugs
+
+Please open an issue on [GitHub Issues](https://github.com/yyoossk/mgba-android/issues) (press **New issue** at the top right; a GitHub account is required) and include:
+
+1. Your **device name** (e.g. Pixel, Galaxy, AYN Thor) and **Android version**
+2. The **app version** (shown in ⋮ → Settings → App updates) and whether you use the stable or development version
+3. The **game name**, and **where / what you did** when the problem happened
+4. If possible, the **log**: in the game list, ⋮ → View log → Share (best taken right after the problem happens)
+5. If possible, **screenshots**
+6. For save-related problems, the **save file**: long-press the game → Game settings → Patches / cheats / saves → Export battery save
+
+Before reporting: problems caused by old devices, specific models or the device itself may not be fixable. **If you can also send your save data, we may be able to fix it.** Upload the save file to a file-sharing service such as [GigaFile](https://gigafile.nu/) and send the link.
+
+---
+
+# mGBA for Android（非公式）
+
+**日本語**
+
+[mGBA](https://mgba.io/)（0.10.5）のエミュレーション部分をそのまま使った、**非公式**の Android アプリです。任天堂株式会社・mGBA の開発者とは関係ありません。
 ゲームボーイアドバンス / ゲームボーイ / ゲームボーイカラーのソフトが動きます。
 
+> **注意：** 機能がとても多いため、**すべての機能をまだ試しきれていません**。うまく動かない機能があれば、下の「不具合の報告」のとおり教えてください。
+
 **版：v1.0.0（初期バージョン）**　これまでに作った機能をすべて含む最初の公開版です。版の付け方：不具合の直しだけなら 3 桁目（1.0.1）、機能を足したら 2 桁目（1.1.0）を上げます。
-ダウンロード：[Releases](https://github.com/yyoossk/mgba-android/releases/latest)
+
+## ダウンロード
+
+[リリースページ](https://github.com/yyoossk/mgba-android/releases/latest)を開き、いちばん下の **「Assets」** から入れたいファイルを押してダウンロードします。
+
+| ファイル名 | 中身 |
+|---|---|
+| `mgba-emulator.apk` | 安定版のアプリ（ふつうはこれ） |
+| `mgba-emulator-dev.apk` | 開発版のアプリ（mGBA の開発中のもの） |
+| `mgba-android-source.zip` | ソースコード（Android Studio で開けます） |
+
+Android 8.0 以上で動きます。新しい版はアプリが自動で確かめて入れられます（⋮ →「設定」→「アプリの更新」）。
+
+## 不具合の報告
+
+[GitHub の Issues](https://github.com/yyoossk/mgba-android/issues) を開き、右上の **「New issue」** を押して書いてください（GitHub のアカウントが必要です）。次のことを書いていただけると、直しやすくなります。
+
+1. **端末の名前**（例：Pixel ○、Galaxy S○○、AYN Thor など）と **Android の版**
+2. **アプリの版**（⋮ →「設定」→「アプリの更新」に出ます）と、安定版・開発版のどちらか
+3. **ゲームの名前**と、**どこで・何をしたら**起きたか
+4. できれば **ログ**：ゲーム一覧の右上 ⋮ →「ログを見る」→「共有」で、内容を貼り付けてください（起きた直後に取ると原因が分かりやすくなります）
+5. できれば **スクリーンショット**
+6. セーブで起きる不具合なら **セーブデータ**：ゲームを長押し →「このゲームの設定」→「パッチ・チート・セーブ」→「電池セーブを書き出す」で保存したファイル
+
+報告前の注意：古い端末や一部の機種、端末そのものの不具合が原因のものは、直せない可能性があります。**セーブデータも送っていただければ対応できるかもしれません。** セーブデータは [ギガファイル便（https://gigafile.nu/）](https://gigafile.nu/) にアップロードして、リンクを送ってください。
 
 ## できること
 
