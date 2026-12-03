@@ -278,7 +278,12 @@ object CompatTable {
         val out = HashMap<String, String>()
         val whys = ArrayList<String>()
         t.filter { it.first.startsWith("device:") && dev.startsWith(it.first.removePrefix("device:")) }.forEach { out.putAll(it.second); it.second[WHY]?.let(whys::add) }
-        for (k in keys) t.firstOrNull { it.first == k }?.let { out.putAll(it.second); it.second[WHY]?.let(whys::add); break }
+        for (k in keys) {
+            val e = t.firstOrNull { it.first == k } ?: continue
+            out.putAll(e.second)
+            e.second[WHY]?.let(whys::add)
+            break
+        }
         if (whys.isNotEmpty()) out[WHY] = whys.distinct().joinToString(" / ") else out.remove(WHY)
         return out
     }

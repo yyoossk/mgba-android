@@ -199,13 +199,13 @@ class GamepadView @JvmOverloads constructor(
     private val retroArch get() = skin == 5
     /** 十字キー：0 = ふつう、1 = 斜めを入れやすく、2 = 指を置いた所が中心（スライド） */
     var dpadMode = 0
+        set(value) { field = value; layoutButtons(); invalidate() }
 
     /** 十字キーのスライドを少し先読みする（Android 14 の MotionPredictor。設定「タッチの先読み」） */
     var touchPredict = false
     private val predictor: Any? by lazy {
         if (android.os.Build.VERSION.SDK_INT >= 34) runCatching { android.view.MotionPredictor(context) }.getOrNull() else null
     }
-        set(value) { field = value; layoutButtons(); invalidate() }
     private var editId: String? = null
     private var editStartDist = 0f
     private var editStartScale = 1f
