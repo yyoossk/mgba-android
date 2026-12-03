@@ -584,7 +584,13 @@ object KeyMapDialog {
 /** ログを見る・共有する */
 object LogDialog {
     fun show(context: Context) {
-        val logText = runCatching { NativeLib.getLog() }.getOrDefault("").ifEmpty { context.getString(R.string.log_empty) }
+        // エミュの記録に、端末の記録（このアプリの分だけ。開発版のプロセス・Kotlin の例外も入る）を足す
+        val native = runCatching { NativeLib.getLog() }.getOrDefault("")
+        val sys = runCatching {
+            val p = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "time", "-t", "600"))
+            p.inputStream.bufferedReader().use { it.readText() }.also { p.waitFor() }
+        }.getOrDefault("")
+        val logText = (native + if (sys.isNotBlank()) "\n\n----- logcat -----\n$sys" else "").ifBlank { context.getString(R.string.log_empty) }
         val tv = android.widget.TextView(context).apply {
             setTextIsSelectable(true)
             textSize = 11f
@@ -597,7 +603,7 @@ object LogDialog {
             .setTitle(R.string.log_title)
             .setView(android.widget.ScrollView(context).apply { addView(tv) })
             .setPositiveButton(R.string.log_share) { _, _ ->
-                val info = "mGBA for Android ${runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()}\n" +
+                val info = "mGBA for Android ${runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()} (build ${BuildConfig.BUILD_NUMBER}, ${BuildConfig.FLAVOR})\n" +
                     "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} / Android ${android.os.Build.VERSION.RELEASE}\n\n"
                 context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
