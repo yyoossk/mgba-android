@@ -203,7 +203,7 @@ static void probeStepFrame(void) {
 		return;
 	}
 	memcpy(probeVideo, videoBuffer, sizeof(color_t) * MAX_W * h);
-	int savedRumble = atomic_load(&rumbleOn);
+	int savedRumble = rumbleSpecBegin();
 	bool wasLatch = latchInFrame;
 	latchInFrame = false;
 	core->loadState(core, probeCur);
@@ -216,7 +216,7 @@ static void probeStepFrame(void) {
 	core->setKeys(core, latchKeys);
 	latchInFrame = wasLatch;
 	memcpy(videoBuffer, probeVideo, sizeof(color_t) * MAX_W * h);
-	atomic_store(&rumbleOn, savedRumble);
+	rumbleSpecEnd(savedRumble);
 
 	if (++probeStep >= PROBE_FRAMES) {
 		probeStep = 0;

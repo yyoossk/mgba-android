@@ -32,6 +32,7 @@ static void GBAVideoDummyRendererPutPixels(struct GBAVideoRenderer* renderer, si
 
 static void _startHblank(struct mTiming*, void* context, uint32_t cyclesLate);
 static void _startHdraw(struct mTiming*, void* context, uint32_t cyclesLate);
+static unsigned _calculateStallMask(struct GBA* gba, unsigned dispcnt);
 
 MGBA_EXPORT const int GBAVideoObjSizes[16][2] = {
 	{ 8, 8 },
@@ -69,7 +70,7 @@ void GBAVideoReset(struct GBAVideo* video) {
 	} else {
 		// TODO: Verify exact scanline on hardware
 		video->vcount = 0x7E;
-		nextEvent = 117;
+		nextEvent = 120;
 	}
 	video->p->memory.io[REG_VCOUNT >> 1] = video->vcount;
 
@@ -78,10 +79,11 @@ void GBAVideoReset(struct GBAVideo* video) {
 
 	video->frameCounter = 0;
 	video->frameskipCounter = 0;
-	video->shouldStall = 0;
+	video->stallMask = 0;
 
 	memset(video->palette, 0, sizeof(video->palette));
 	memset(video->oam.raw, 0, sizeof(video->oam.raw));
+	memset(video->vram, 0, SIZE_VRAM);
 
 	if (!video->renderer) {
 		mLOG(GBA_VIDEO, FATAL, "No renderer associated");
@@ -149,7 +151,8 @@ void _startHdraw(struct mTiming* timing, void* context, uint32_t cyclesLate) {
 	video->p->memory.io[REG_VCOUNT >> 1] = video->vcount;
 
 	if (video->vcount < GBA_VIDEO_VERTICAL_PIXELS) {
-		video->shouldStall = 1;
+		unsigned dispcnt = video->p->memory.io[REG_DISPCNT >> 1];
+		video->stallMask = _calculateStallMask(video->p, dispcnt);
 	}
 
 	GBARegisterDISPSTAT dispstat = video->p->memory.io[REG_DISPSTAT >> 1];
@@ -214,7 +217,7 @@ void _startHblank(struct mTiming* timing, void* context, uint32_t cyclesLate) {
 	if (GBARegisterDISPSTATIsHblankIRQ(dispstat)) {
 		GBARaiseIRQ(video->p, GBA_IRQ_HBLANK, cyclesLate - 6); // TODO: Where does this fudge factor come from?
 	}
-	video->shouldStall = 0;
+	video->stallMask = 0;
 	video->p->memory.io[REG_DISPSTAT >> 1] = dispstat;
 }
 
@@ -232,6 +235,84 @@ uint16_t GBAVideoWriteDISPSTAT(struct GBAVideo* video, uint16_t value) {
 		dispstat = GBARegisterDISPSTATClearVcounter(dispstat);
 	}
 	return dispstat;
+}
+
+static unsigned _calculateStallMask(struct GBA* gba, unsigned dispcnt) {
+	unsigned mask = 0;
+
+	if (GBARegisterDISPCNTIsForcedBlank(dispcnt)) {
+		return 0;
+	}
+
+	switch (GBARegisterDISPCNTGetMode(dispcnt)) {
+	case 0:
+		if (GBARegisterDISPCNTIsBg0Enable(dispcnt)) {
+			if (GBARegisterBGCNTIs256Color(gba->memory.io[REG_BG0CNT >> 1])) {
+				mask |= GBA_VSTALL_T8(0);
+			} else {
+				mask |= GBA_VSTALL_T4(0);
+			}
+		}
+		if (GBARegisterDISPCNTIsBg1Enable(dispcnt)) {
+			if (GBARegisterBGCNTIs256Color(gba->memory.io[REG_BG1CNT >> 1])) {
+				mask |= GBA_VSTALL_T8(1);
+			} else {
+				mask |= GBA_VSTALL_T4(1);
+			}
+		}
+		if (GBARegisterDISPCNTIsBg2Enable(dispcnt)) {
+			if (GBARegisterBGCNTIs256Color(gba->memory.io[REG_BG2CNT >> 1])) {
+				mask |= GBA_VSTALL_T8(2);
+			} else {
+				mask |= GBA_VSTALL_T4(2);
+			}
+		}
+		if (GBARegisterDISPCNTIsBg3Enable(dispcnt)) {
+			if (GBARegisterBGCNTIs256Color(gba->memory.io[REG_BG3CNT >> 1])) {
+				mask |= GBA_VSTALL_T8(3);
+			} else {
+				mask |= GBA_VSTALL_T4(3);
+			}
+		}
+		break;
+	case 1:
+		if (GBARegisterDISPCNTIsBg0Enable(dispcnt)) {
+			if (GBARegisterBGCNTIs256Color(gba->memory.io[REG_BG0CNT >> 1])) {
+				mask |= GBA_VSTALL_T8(0);
+			} else {
+				mask |= GBA_VSTALL_T4(0);
+			}
+		}
+		if (GBARegisterDISPCNTIsBg1Enable(dispcnt)) {
+			if (GBARegisterBGCNTIs256Color(gba->memory.io[REG_BG1CNT >> 1])) {
+				mask |= GBA_VSTALL_T8(1);
+			} else {
+				mask |= GBA_VSTALL_T4(1);
+			}
+		}
+		if (GBARegisterDISPCNTIsBg2Enable(dispcnt)) {
+			mask |= GBA_VSTALL_A2;
+		}
+		break;
+	case 2:
+		if (GBARegisterDISPCNTIsBg2Enable(dispcnt)) {
+			mask |= GBA_VSTALL_A2;
+		}
+		if (GBARegisterDISPCNTIsBg3Enable(dispcnt)) {
+			mask |= GBA_VSTALL_A3;
+		}
+		break;
+	case 3:
+	case 4:
+	case 5:
+		if (GBARegisterDISPCNTIsBg2Enable(dispcnt)) {
+			mask |= GBA_VSTALL_B;
+		}
+		break;
+	default:
+		break;
+	}
+	return mask;
 }
 
 static void GBAVideoDummyRendererInit(struct GBAVideoRenderer* renderer) {
@@ -363,7 +444,7 @@ void GBAVideoDeserialize(struct GBAVideo* video, const struct GBASerializedState
 	}
 	LOAD_32(video->frameCounter, 0, &state->video.frameCounter);
 
-	video->shouldStall = 0;
+	video->stallMask = 0;
 	int32_t flags;
 	LOAD_32(flags, 0, &state->video.flags);
 	GBARegisterDISPSTAT dispstat = state->io[REG_DISPSTAT >> 1];
@@ -380,7 +461,7 @@ void GBAVideoDeserialize(struct GBAVideo* video, const struct GBASerializedState
 		break;
 	case 2:
 		video->event.callback = _startHblank;
-		video->shouldStall = 1;
+		video->stallMask = _calculateStallMask(video->p, state->io[REG_DISPCNT >> 1]);
 		break;
 	case 3:
 		video->event.callback = _startHdraw;

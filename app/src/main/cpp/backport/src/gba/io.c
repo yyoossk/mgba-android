@@ -1087,6 +1087,7 @@ void GBAIOSerialize(struct GBA* gba, struct GBASerializedState* state) {
 	}
 	STORE_32(0x50424441, 0, &state->androidBackportMagic); /* "ADBP" */
 	STORE_32(gba->dmaPC, 0, &state->dmaBlockPC);
+	STORE_32(gba->bus, 0, &state->bus);
 
 	GBAHardwareSerialize(&gba->memory.hw, state);
 }
@@ -1165,6 +1166,13 @@ void GBAIODeserialize(struct GBA* gba, const struct GBASerializedState* state) {
 		}
 	}
 	LOAD_32(gba->dmaPC, 0, &state->dmaBlockPC);
+	{
+		uint32_t bpMagic2;
+		LOAD_32(bpMagic2, 0, &state->androidBackportMagic);
+		if (bpMagic2 == 0x50424441) {
+			LOAD_32(gba->bus, 0, &state->bus);
+		}
+	}
 
 	GBADMAUpdate(gba);
 	GBAHardwareDeserialize(&gba->memory.hw, state);

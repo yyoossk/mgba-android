@@ -966,6 +966,10 @@ static atomic_int sensorTiltX = 0, sensorTiltY = 0, sensorGyroZ = 0;
 static atomic_int sensorLight = 0xE8; /* 0（明るい）〜 255（暗い） ※mGBA の太陽センサーは値が小さいほど明るい */
 static atomic_int rumbleOn = 0;
 static atomic_uint rumbleCount = 0;
+static atomic_int rumbleSpec = 0;
+static pthread_mutex_t rumbleLock = PTHREAD_MUTEX_INITIALIZER;
+static uint64_t rumbleLastT = 0, rumbleReadT = 0, rumbleOnCycles = 0;
+static int rumbleLastOn = 0;
 
 #ifdef MGBA_DEV
 static void rumbleSet(struct mRumble* r, bool enable, uint32_t sinceLast) {
@@ -974,12 +978,57 @@ static void rumbleSet(struct mRumble* r, bool enable, uint32_t sinceLast) {
 static void rumbleSet(struct mRumble* r, int enable) {
 #endif
 	(void) r;
+	/* 開発版の「1 フレームの間の振動の割合で強さを決める」(#3232) を、こちらで計る */
+	if (!atomic_load(&rumbleSpec) && core && core->timing) {
+		uint64_t now = mTimingGlobalTime(core->timing);
+		pthread_mutex_lock(&rumbleLock);
+		if (rumbleLastOn && now > rumbleLastT) rumbleOnCycles += now - rumbleLastT;
+		rumbleLastT = now;
+		rumbleLastOn = enable ? 1 : 0;
+		pthread_mutex_unlock(&rumbleLock);
+	}
 	atomic_store(&rumbleOn, enable ? 1 : 0);
 	if (enable) {
 		atomic_fetch_add(&rumbleCount, 1);
 	}
 }
 static struct mRumble rumble = { .setRumble = rumbleSet };
+
+/* 先読み・やり直しで余分に動かすフレームの間は、振動の割合を数えない */
+static int rumbleSpecBegin(void) {
+	atomic_fetch_add(&rumbleSpec, 1);
+	return atomic_load(&rumbleOn);
+}
+static void rumbleSpecEnd(int saved) {
+	atomic_store(&rumbleOn, saved);
+	if (core && core->timing) {
+		pthread_mutex_lock(&rumbleLock);
+		rumbleLastT = mTimingGlobalTime(core->timing);
+		rumbleLastOn = saved;
+		rumbleReadT = rumbleReadT > rumbleLastT ? rumbleLastT : rumbleReadT;
+		pthread_mutex_unlock(&rumbleLock);
+	}
+	atomic_fetch_sub(&rumbleSpec, 1);
+}
+
+/* 前に読んだときから今までに、振動していた割合（0〜255） */
+static int rumbleDutyRead(void) {
+	if (!core || !core->timing) return atomic_load(&rumbleOn) ? 255 : 0;
+	uint64_t now = mTimingGlobalTime(core->timing);
+	pthread_mutex_lock(&rumbleLock);
+	if (now < rumbleLastT) rumbleLastT = now;
+	if (now < rumbleReadT) rumbleReadT = now;
+	uint64_t on = rumbleOnCycles;
+	if (rumbleLastOn) on += now - rumbleLastT;
+	uint64_t span = now - rumbleReadT;
+	rumbleOnCycles = 0;
+	rumbleLastT = now;
+	rumbleReadT = now;
+	pthread_mutex_unlock(&rumbleLock);
+	if (span == 0) return atomic_load(&rumbleOn) ? 255 : 0;
+	if (on > span) on = span;
+	return (int) (on * 255 / span);
+}
 
 static void rotSample(struct mRotationSource* s) { (void) s; }
 static int32_t rotTiltX(struct mRotationSource* s) { (void) s; return atomic_load(&sensorTiltX); }
@@ -2327,7 +2376,7 @@ static bool preemptiveFrame(bool keepAudio) {
 	if (k != preKeys && preCount >= n) {
 		/* ボタンが変わった：N フレーム前に戻り、新しいボタンで今まで計算し直す（絵と音は使わない） */
 		int oldest = (prePos - n + PRE_MAX * 2) % PRE_MAX;
-		int savedRumble = atomic_load(&rumbleOn);
+		int savedRumble = rumbleSpecBegin();
 		if (core->loadState(core, preState[oldest])) {
 			unsigned gk = gbxKeys(inputHookKeys(k));
 			for (int i = 0; i < n; ++i) {
@@ -2340,7 +2389,7 @@ static bool preemptiveFrame(bool keepAudio) {
 			}
 			atomic_fetch_add(&preRollbacks, 1);
 		}
-		atomic_store(&rumbleOn, savedRumble);
+		rumbleSpecEnd(savedRumble);
 	}
 	preKeys = k;
 	/* このフレームの始まりを覚えてから、ふつうに進める */
@@ -2371,7 +2420,7 @@ static void runFrameWithRunAhead(bool keepAudio) {
 	if (!runAheadState || !core->saveState(core, runAheadState)) {
 		return;
 	}
-	int savedRumble = atomic_load(&rumbleOn);
+	int savedRumble = rumbleSpecBegin();
 	for (int i = 0; i < runAhead; ++i) {
 		if (i < runAhead - 1) skipNextFrameDraw(core); /* 見せるのは最後の 1 枚だけ */
 		core->setKeys(core, atomic_load(&keys));
@@ -2379,7 +2428,7 @@ static void runFrameWithRunAhead(bool keepAudio) {
 		drainAudio(false); /* 先読みの分の音は使わない */
 	}
 	core->loadState(core, runAheadState);
-	atomic_store(&rumbleOn, savedRumble);
+	rumbleSpecEnd(savedRumble);
 }
 
 static int64_t nowNs(void) {
@@ -4399,6 +4448,13 @@ JNIEXPORT jint JNICALL JNI_FN(getRumble)(JNIEnv* env, jclass clazz) {
 	(void) env;
 	(void) clazz;
 	return atomic_load(&rumbleOn) | (jint) (atomic_load(&rumbleCount) << 1);
+}
+
+/* 振動：前に読んだときから今までの、振動していた割合（0〜255）。開発版 #3232 の平均の振動 */
+JNIEXPORT jint JNICALL JNI_FN(getRumbleDuty)(JNIEnv* env, jclass clazz) {
+	(void) env;
+	(void) clazz;
+	return rumbleDutyRead();
 }
 
 /* 周辺機器の有無（HW_* の組み合わせ。GB は振動カートリッジのとき HW_RUMBLE） */

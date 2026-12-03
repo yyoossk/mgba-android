@@ -93,6 +93,7 @@ object NativeLib {
     @JvmStatic external fun setLight(level: Int)
     /** ビット 0 = 今振動中、それより上 = 振動を始めた回数 */
     @JvmStatic external fun getRumble(): Int
+    @JvmStatic external fun getRumbleDuty(): Int
     @JvmStatic external fun getHardware(): Int
     @JvmStatic external fun scanEReaderCard(data: ByteArray): Boolean
     @JvmStatic external fun setBattlechip(chip: Int)

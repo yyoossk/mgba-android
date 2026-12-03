@@ -16,6 +16,20 @@ static void GBADMAService(struct GBA* gba, int number, struct GBADMA* info);
 
 static const int DMA_OFFSET[] = { 1, -1, 0, 1 };
 
+static const uint32_t DMA_SRC_MASK[] = {
+	0x07FFFFFE,
+	0x0FFFFFFE,
+	0x0FFFFFFE,
+	0x0FFFFFFE,
+};
+
+static const uint32_t DMA_DST_MASK[] = {
+	0x07FFFFFE,
+	0x07FFFFFE,
+	0x07FFFFFE,
+	0x0FFFFFFE,
+};
+
 void GBADMAInit(struct GBA* gba) {
 	gba->memory.dmaEvent.name = "GBA DMA";
 	gba->memory.dmaEvent.callback = _dmaEvent;
@@ -46,23 +60,19 @@ static bool _isValidDMADAD(int dma, uint32_t address) {
 
 uint32_t GBADMAWriteSAD(struct GBA* gba, int dma, uint32_t address) {
 	struct GBAMemory* memory = &gba->memory;
-	if (_isValidDMASAD(dma, address)) {
-		memory->dma[dma].source = address & 0x0FFFFFFE;
-	} else {
+	if (!_isValidDMASAD(dma, address)) {
 		mLOG(GBA_DMA, GAME_ERROR, "Invalid DMA source address: 0x%08X", address);
-		memory->dma[dma].source = 0;
 	}
+	memory->dma[dma].source = address & DMA_SRC_MASK[dma];
 	return memory->dma[dma].source;
 }
 
 uint32_t GBADMAWriteDAD(struct GBA* gba, int dma, uint32_t address) {
 	struct GBAMemory* memory = &gba->memory;
-	address &= 0x0FFFFFFE;
-	if (_isValidDMADAD(dma, address)) {
-		memory->dma[dma].dest = address;
-	} else {
+	if (!_isValidDMADAD(dma, address)) {
 		mLOG(GBA_DMA, GAME_ERROR, "Invalid DMA destination address: 0x%08X", address);
 	}
+	memory->dma[dma].dest = address & DMA_DST_MASK[dma];
 	return memory->dma[dma].dest;
 }
 
@@ -279,7 +289,7 @@ void GBADMAService(struct GBA* gba, int number, struct GBADMA* info) {
 	gba->performingDMA = 1 | (number << 1);
 	/* mgba #2105: each DMA channel has its own latch */
 	if (width == 4) {
-		if (source) {
+		if (source >= BASE_WORKING_RAM) {
 			info->latch = cpu->memory.load32(cpu, source, 0);
 		}
 		gba->bus = info->latch;
@@ -288,7 +298,7 @@ void GBADMAService(struct GBA* gba, int number, struct GBADMA* info) {
 		if (sourceRegion == REGION_CART2_EX && (memory->savedata.type == SAVEDATA_EEPROM || memory->savedata.type == SAVEDATA_EEPROM512)) {
 			info->latch = GBASavedataReadEEPROM(&memory->savedata);
 			info->latch |= info->latch << 16;
-		} else if (source) {
+		} else if (source >= BASE_WORKING_RAM) {
 			info->latch = cpu->memory.load16(cpu, source, 0);
 			info->latch |= info->latch << 16;
 		}
@@ -313,9 +323,7 @@ void GBADMAService(struct GBA* gba, int number, struct GBADMA* info) {
 		sourceOffset = DMA_OFFSET[GBADMARegisterGetSrcControl(info->reg)] * width;
 	}
 	int destOffset = DMA_OFFSET[GBADMARegisterGetDestControl(info->reg)] * width;
-	if (source) {
-		source += sourceOffset;
-	}
+	source += sourceOffset;
 	dest += destOffset;
 	--wordsRemaining;
 	gba->performingDMA = 0;

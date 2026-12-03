@@ -1069,21 +1069,24 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var hasAmpCache: Boolean? = null
 
     @androidx.annotation.RequiresApi(26)
-    private fun rumbleEffect(v: android.os.Vibrator): VibrationEffect {
+    private fun rumbleEffect(v: android.os.Vibrator, duty: Int = 255): VibrationEffect {
         val hasAmp = hasAmpCache ?: v.hasAmplitudeControl().also { hasAmpCache = it }
-        val amp = if (hasAmp) rumbleAmp else VibrationEffect.DEFAULT_AMPLITUDE
+        // 1 フレームの間に振動していた割合で強さを変える（4 段階にまとめて、形を使い回す）
+        val q = ((duty + 32) / 64).coerceIn(1, 4)
+        val amp = if (hasAmp) (rumbleAmp * q / 4).coerceIn(1, 255) else VibrationEffect.DEFAULT_AMPLITUDE
         rumbleEffectCache?.let { if (amp == rumbleEffectAmp) return it }
         return VibrationEffect.createOneShot(40, amp).also { rumbleEffectCache = it; rumbleEffectAmp = amp }
     }
 
     private fun updateRumble() {
         val r = NativeLib.getRumble()
-        val on = r and 1 != 0
+        val duty = NativeLib.getRumbleDuty()
+        val on = r and 1 != 0 || duty > 0
         val count = r ushr 1
         val v = vibrator ?: return
         if (on || count != lastRumbleCount) {
             // 振動中は短い振動をつなげる
-            if (Build.VERSION.SDK_INT >= 26) v.vibrate(rumbleEffect(v))
+            if (Build.VERSION.SDK_INT >= 26) v.vibrate(rumbleEffect(v, if (duty > 0) duty else 255))
             else @Suppress("DEPRECATION") v.vibrate(40)
         } else if (rumbleWasOn) {
             v.cancel()
