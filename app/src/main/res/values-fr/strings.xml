@@ -1183,4 +1183,27 @@
     <string name="update_latest">Vous avez la dernière version (%1$s)</string>
     <string name="update_message">%1$s → %2$s (%3$s Mo)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">Boutons intégrés (AYN Thor, etc.)</string>
+    <string name="menu_resume">Reprendre</string>
+    <string name="menu_save_slot">Sauvegarder l’état (emplacement %1$d)</string>
+    <string name="menu_load_slot">Charger l’état (emplacement %1$d)</string>
+    <string name="menu_slot_choose">Emplacement : %1$d</string>
+    <string name="menu_slot_title">Choisir l’emplacement</string>
+    <string name="menu_save_pick">Sauvegarder dans un emplacement…</string>
+    <string name="menu_load_pick">Charger depuis un emplacement…</string>
+    <string name="menu_cat_state">États et fichiers</string>
+    <string name="menu_cat_record">Captures et enregistrement</string>
+    <string name="menu_cat_tools">Triches et outils</string>
+    <string name="menu_cat_devices">Accessoires et cartouche</string>
+    <string name="menu_cat_settings">Réglages et boutons</string>
+    <string name="menu_cat_help">Dépannage</string>
+    <string name="pg_autoImportSaves_title">Importer les sauvegardes d’autres émulateurs</string>
+    <string name="pg_autoImportSaves_summary">Si un jeu n’a pas de sauvegarde, celle de RetroArch, My Boy!, John GBA, Pizza Boy, etc. est importée (même nom que la ROM, .srm / .sav)</string>
+    <string name="pg_otherSaveFolder_title">Dossier des sauvegardes d’autres émulateurs</string>
+    <string name="other_save_folder_none">Non choisi (seules les sauvegardes à côté des ROM sont utilisées). Touchez pour choisir, ex. RetroArch/saves</string>
+    <string name="other_save_scanned">%1$d sauvegardes trouvées</string>
+    <string name="other_save_imported">Sauvegarde d’un autre émulateur importée (%1$s)</string>
+    <string name="other_save_ask_title">Utiliser les sauvegardes d’autres émulateurs ?</string>
+    <string name="other_save_ask_message">Si vous jouiez avec RetroArch ou un autre émulateur, choisissez son dossier de sauvegardes (ex. RetroArch → saves). Désormais, si un jeu n’a pas de sauvegarde, elle sera importée automatiquement. Modifiable dans Réglages → Fichiers et dossiers.</string>
+    <string name="other_save_ask_choose">Choisir le dossier</string>
+    <string name="other_save_ask_later">Pas maintenant</string>
 </resources>

@@ -1183,4 +1183,27 @@
     <string name="update_latest">Anda memakai versi terbaru (%1$s)</string>
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">Tombol bawaan (AYN Thor dll.)</string>
+    <string name="menu_resume">Kembali ke game</string>
+    <string name="menu_save_slot">Simpan state (slot %1$d)</string>
+    <string name="menu_load_slot">Muat state (slot %1$d)</string>
+    <string name="menu_slot_choose">Slot state: %1$d</string>
+    <string name="menu_slot_title">Pilih slot state</string>
+    <string name="menu_save_pick">Simpan ke slot…</string>
+    <string name="menu_load_pick">Muat dari slot…</string>
+    <string name="menu_cat_state">State &amp; file</string>
+    <string name="menu_cat_record">Tangkapan layar &amp; rekam</string>
+    <string name="menu_cat_tools">Cheat &amp; alat</string>
+    <string name="menu_cat_devices">Aksesori &amp; kartrid</string>
+    <string name="menu_cat_settings">Setelan &amp; tombol</string>
+    <string name="menu_cat_help">Pemecahan masalah</string>
+    <string name="pg_autoImportSaves_title">Impor save dari emulator lain</string>
+    <string name="pg_autoImportSaves_summary">Jika game belum punya save, save dari RetroArch, My Boy!, John GBA, Pizza Boy, dll. diimpor otomatis (nama sama dengan ROM, .srm / .sav)</string>
+    <string name="pg_otherSaveFolder_title">Folder save emulator lain</string>
+    <string name="other_save_folder_none">Belum dipilih (hanya save di samping ROM). Ketuk untuk memilih, mis. RetroArch/saves</string>
+    <string name="other_save_scanned">Ditemukan %1$d save</string>
+    <string name="other_save_imported">Save dari emulator lain diimpor (%1$s)</string>
+    <string name="other_save_ask_title">Pakai save dari emulator lain?</string>
+    <string name="other_save_ask_message">Jika Anda bermain di RetroArch atau emulator lain, pilih folder save-nya (mis. RetroArch → saves). Mulai sekarang, jika game belum punya save, save akan diimpor otomatis. Bisa diubah di Setelan → File &amp; folder.</string>
+    <string name="other_save_ask_choose">Pilih folder</string>
+    <string name="other_save_ask_later">Nanti saja</string>
 </resources>

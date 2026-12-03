@@ -1183,4 +1183,27 @@
     <string name="update_latest">En son sürüm yüklü (%1$s)</string>
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">Dahili tuşlar (AYN Thor vb.)</string>
+    <string name="menu_resume">Oyuna dön</string>
+    <string name="menu_save_slot">Durumu kaydet (yuva %1$d)</string>
+    <string name="menu_load_slot">Durumu yükle (yuva %1$d)</string>
+    <string name="menu_slot_choose">Durum yuvası: %1$d</string>
+    <string name="menu_slot_title">Durum yuvası seç</string>
+    <string name="menu_save_pick">Bir yuvaya kaydet…</string>
+    <string name="menu_load_pick">Bir yuvadan yükle…</string>
+    <string name="menu_cat_state">Durumlar ve dosyalar</string>
+    <string name="menu_cat_record">Ekran görüntüsü ve kayıt</string>
+    <string name="menu_cat_tools">Hileler ve araçlar</string>
+    <string name="menu_cat_devices">Aksesuarlar ve kartuş</string>
+    <string name="menu_cat_settings">Ayarlar ve düğmeler</string>
+    <string name="menu_cat_help">Sorun giderme</string>
+    <string name="pg_autoImportSaves_title">Diğer emülatörlerin kayıtlarını al</string>
+    <string name="pg_autoImportSaves_summary">Oyunun kaydı yoksa RetroArch, My Boy!, John GBA, Pizza Boy vb. kaydı otomatik alınır (ROM ile aynı adlı .srm / .sav)</string>
+    <string name="pg_otherSaveFolder_title">Diğer emülatörlerin kayıt klasörü</string>
+    <string name="other_save_folder_none">Seçilmedi (yalnızca ROM\'ların yanındaki kayıtlar). Seçmek için dokunun, ör. RetroArch/saves</string>
+    <string name="other_save_scanned">%1$d kayıt bulundu</string>
+    <string name="other_save_imported">Başka bir emülatörün kaydı alındı (%1$s)</string>
+    <string name="other_save_ask_title">Diğer emülatörlerin kayıtları kullanılsın mı?</string>
+    <string name="other_save_ask_message">RetroArch veya başka bir emülatörde oynadıysanız kayıt klasörünü seçin (ör. RetroArch → saves). Artık kaydı olmayan bir oyunu başlatınca kayıt otomatik alınır. Daha sonra Ayarlar → Dosyalar ve klasörler\'den değiştirebilirsiniz.</string>
+    <string name="other_save_ask_choose">Klasör seç</string>
+    <string name="other_save_ask_later">Şimdi değil</string>
 </resources>

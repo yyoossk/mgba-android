@@ -1183,4 +1183,27 @@
     <string name="update_latest">Masz najnowszą wersję (%1$s)</string>
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">Wbudowane przyciski (AYN Thor itp.)</string>
+    <string name="menu_resume">Wróć do gry</string>
+    <string name="menu_save_slot">Zapisz stan (slot %1$d)</string>
+    <string name="menu_load_slot">Wczytaj stan (slot %1$d)</string>
+    <string name="menu_slot_choose">Slot stanu: %1$d</string>
+    <string name="menu_slot_title">Wybierz slot stanu</string>
+    <string name="menu_save_pick">Zapisz w slocie…</string>
+    <string name="menu_load_pick">Wczytaj ze slotu…</string>
+    <string name="menu_cat_state">Stany i pliki</string>
+    <string name="menu_cat_record">Zrzuty i nagrywanie</string>
+    <string name="menu_cat_tools">Kody i narzędzia</string>
+    <string name="menu_cat_devices">Akcesoria i kartridż</string>
+    <string name="menu_cat_settings">Ustawienia i przyciski</string>
+    <string name="menu_cat_help">Rozwiązywanie problemów</string>
+    <string name="pg_autoImportSaves_title">Importuj zapisy z innych emulatorów</string>
+    <string name="pg_autoImportSaves_summary">Gdy gra nie ma zapisu, importuje zapis z RetroArch, My Boy!, John GBA, Pizza Boy itp. (ta sama nazwa co ROM, .srm / .sav)</string>
+    <string name="pg_otherSaveFolder_title">Folder zapisów innych emulatorów</string>
+    <string name="other_save_folder_none">Nie wybrano (tylko zapisy obok ROM-ów). Dotknij, by wybrać, np. RetroArch/saves</string>
+    <string name="other_save_scanned">Znaleziono zapisów: %1$d</string>
+    <string name="other_save_imported">Zaimportowano zapis z innego emulatora (%1$s)</string>
+    <string name="other_save_ask_title">Użyć zapisów z innych emulatorów?</string>
+    <string name="other_save_ask_message">Jeśli grałeś w RetroArch lub innym emulatorze, wybierz jego folder zapisów (np. RetroArch → saves). Odtąd, gdy gra nie ma zapisu, zostanie on zaimportowany automatycznie. Można to zmienić w Ustawienia → Pliki i foldery.</string>
+    <string name="other_save_ask_choose">Wybierz folder</string>
+    <string name="other_save_ask_later">Nie teraz</string>
 </resources>

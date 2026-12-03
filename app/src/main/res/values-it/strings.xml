@@ -1183,4 +1183,27 @@
     <string name="update_latest">Hai l’ultima versione (%1$s)</string>
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">Tasti integrati (AYN Thor ecc.)</string>
+    <string name="menu_resume">Riprendi</string>
+    <string name="menu_save_slot">Salva stato (slot %1$d)</string>
+    <string name="menu_load_slot">Carica stato (slot %1$d)</string>
+    <string name="menu_slot_choose">Slot stato: %1$d</string>
+    <string name="menu_slot_title">Scegli slot stato</string>
+    <string name="menu_save_pick">Salva stato in uno slot…</string>
+    <string name="menu_load_pick">Carica stato da uno slot…</string>
+    <string name="menu_cat_state">Stati e file</string>
+    <string name="menu_cat_record">Screenshot e registrazione</string>
+    <string name="menu_cat_tools">Trucchi e strumenti</string>
+    <string name="menu_cat_devices">Accessori e cartuccia</string>
+    <string name="menu_cat_settings">Impostazioni e tasti</string>
+    <string name="menu_cat_help">Risoluzione problemi</string>
+    <string name="pg_autoImportSaves_title">Importa salvataggi da altri emulatori</string>
+    <string name="pg_autoImportSaves_summary">Se un gioco non ha salvataggi, viene importato quello di RetroArch, My Boy!, John GBA, Pizza Boy ecc. (stesso nome della ROM, .srm / .sav)</string>
+    <string name="pg_otherSaveFolder_title">Cartella dei salvataggi di altri emulatori</string>
+    <string name="other_save_folder_none">Non scelta (solo salvataggi accanto alle ROM). Tocca per scegliere, es. RetroArch/saves</string>
+    <string name="other_save_scanned">Trovati %1$d salvataggi</string>
+    <string name="other_save_imported">Importato il salvataggio di un altro emulatore (%1$s)</string>
+    <string name="other_save_ask_title">Usare i salvataggi di altri emulatori?</string>
+    <string name="other_save_ask_message">Se giocavi con RetroArch o un altro emulatore, scegli la sua cartella dei salvataggi (es. RetroArch → saves). D’ora in poi, se un gioco non ha salvataggi, verranno importati in automatico. Puoi cambiarlo in Impostazioni → File e cartelle.</string>
+    <string name="other_save_ask_choose">Scegli cartella</string>
+    <string name="other_save_ask_later">Non ora</string>
 </resources>

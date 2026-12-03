@@ -1211,4 +1211,27 @@
     <string name="update_latest">已是最新版本（%1$s）</string>
     <string name="update_message">%1$s → %2$s（%3$s MB）\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">機身按鍵（AYN Thor 等）</string>
+    <string name="menu_resume">返回遊戲</string>
+    <string name="menu_save_slot">即時存檔（槽 %1$d）</string>
+    <string name="menu_load_slot">讀取即時存檔（槽 %1$d）</string>
+    <string name="menu_slot_choose">存檔槽：%1$d</string>
+    <string name="menu_slot_title">選擇存檔槽</string>
+    <string name="menu_save_pick">選擇槽進行即時存檔…</string>
+    <string name="menu_load_pick">從槽讀取即時存檔…</string>
+    <string name="menu_cat_state">即時存檔（槽・檔案）</string>
+    <string name="menu_cat_record">截圖・錄影・記錄</string>
+    <string name="menu_cat_tools">金手指・工具</string>
+    <string name="menu_cat_devices">周邊裝置・卡帶</string>
+    <string name="menu_cat_settings">設定・按鍵配置</string>
+    <string name="menu_cat_help">疑難排解</string>
+    <string name="pg_autoImportSaves_title">自動匯入其他模擬器的存檔</string>
+    <string name="pg_autoImportSaves_summary">遊戲沒有存檔時，自動匯入 RetroArch、My Boy!、John GBA、Pizza Boy 等的存檔（與 ROM 同名的 .srm / .sav）</string>
+    <string name="pg_otherSaveFolder_title">其他模擬器的存檔資料夾</string>
+    <string name="other_save_folder_none">未選擇（只使用 ROM 資料夾中 ROM 旁邊的存檔）。點按選擇，如 RetroArch/saves</string>
+    <string name="other_save_scanned">找到 %1$d 個存檔</string>
+    <string name="other_save_imported">已匯入其他模擬器的存檔（%1$s）</string>
+    <string name="other_save_ask_title">使用其他模擬器的存檔？</string>
+    <string name="other_save_ask_message">如果之前用 RetroArch 或其他模擬器玩過，請選擇其存檔資料夾（例如 RetroArch → saves）。之後遊戲沒有存檔時會自動匯入。也可在「設定」→「檔案與資料夾」中變更。</string>
+    <string name="other_save_ask_choose">選擇資料夾</string>
+    <string name="other_save_ask_later">暫不</string>
 </resources>

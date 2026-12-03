@@ -117,6 +117,21 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
+    /** ほかのエミュレーター（RetroArch など）のセーブのフォルダ */
+    private val pickOtherSaves = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            OtherSaves.setFolder(requireContext(), uri)
+            val ctx = requireContext().applicationContext
+            io.execute {
+                val n = OtherSaves.scan(ctx)
+                activity?.runOnUiThread {
+                    Toast.makeText(ctx, ctx.getString(R.string.other_save_scanned, n), Toast.LENGTH_LONG).show()
+                    if (isAdded) updateSummaries()
+                }
+            }
+        }
+    }
+
     private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching {
@@ -184,6 +199,9 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             findPreference<Preference>("bios_" + b.name)?.summary =
                 getString(if (store.biosFile(b).exists()) R.string.bios_state_set else R.string.bios_state_none)
         }
+        findPreference<Preference>("otherSaveFolder")?.summary = OtherSaves.folder(requireContext())?.let {
+            getString(R.string.folder_set, Uri.decode(it.lastPathSegment ?: it.toString()))
+        } ?: getString(R.string.other_save_folder_none)
         findPreference<Preference>("romFolder")?.summary = store.romFolder()?.let {
             getString(R.string.folder_set, Uri.decode(it.lastPathSegment ?: it.toString()))
         } ?: getString(R.string.folder_none)
@@ -241,6 +259,16 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                 } else {
                     pickOverrides.launch(arrayOf("*/*"))
                 }
+            }
+            key == "otherSaveFolder" -> {
+                if (OtherSaves.folder(requireContext()) == null) pickOtherSaves.launch(OtherSaves.retroArchUri)
+                else PadDialog(requireContext())
+                    .setTitle(R.string.pg_otherSaveFolder_title)
+                    .setItems(arrayOf(getString(R.string.folder_change), getString(R.string.folder_clear))) { _, which ->
+                        if (which == 0) pickOtherSaves.launch(OtherSaves.retroArchUri)
+                        else { OtherSaves.setFolder(requireContext(), null); updateSummaries() }
+                    }
+                    .show()
             }
             key == "romFolder" -> {
                 if (store.romFolder() == null) {

@@ -1183,4 +1183,27 @@
     <string name="update_latest">Tienes la última versión (%1$s)</string>
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">Botones integrados (AYN Thor, etc.)</string>
+    <string name="menu_resume">Volver al juego</string>
+    <string name="menu_save_slot">Guardar estado (ranura %1$d)</string>
+    <string name="menu_load_slot">Cargar estado (ranura %1$d)</string>
+    <string name="menu_slot_choose">Ranura de estado: %1$d</string>
+    <string name="menu_slot_title">Elegir ranura de estado</string>
+    <string name="menu_save_pick">Guardar estado en una ranura…</string>
+    <string name="menu_load_pick">Cargar estado de una ranura…</string>
+    <string name="menu_cat_state">Estados y archivos</string>
+    <string name="menu_cat_record">Capturas y grabación</string>
+    <string name="menu_cat_tools">Trucos y herramientas</string>
+    <string name="menu_cat_devices">Accesorios y cartucho</string>
+    <string name="menu_cat_settings">Ajustes y botones</string>
+    <string name="menu_cat_help">Solución de problemas</string>
+    <string name="pg_autoImportSaves_title">Importar partidas de otros emuladores</string>
+    <string name="pg_autoImportSaves_summary">Si un juego no tiene partida, se importa la de RetroArch, My Boy!, John GBA, Pizza Boy, etc. (mismo nombre que la ROM, .srm / .sav)</string>
+    <string name="pg_otherSaveFolder_title">Carpeta de partidas de otros emuladores</string>
+    <string name="other_save_folder_none">Sin elegir (solo se usan las partidas junto a las ROM). Toca para elegir, p. ej. RetroArch/saves</string>
+    <string name="other_save_scanned">Se encontraron %1$d partidas</string>
+    <string name="other_save_imported">Se importó la partida de otro emulador (%1$s)</string>
+    <string name="other_save_ask_title">¿Usar partidas de otros emuladores?</string>
+    <string name="other_save_ask_message">Si jugabas con RetroArch u otro emulador, elige su carpeta de partidas (p. ej. RetroArch → saves). A partir de ahora, si un juego no tiene partida, se importará sola. Puedes cambiarlo en Ajustes → Archivos y carpetas.</string>
+    <string name="other_save_ask_choose">Elegir carpeta</string>
+    <string name="other_save_ask_later">Ahora no</string>
 </resources>

@@ -1210,4 +1210,27 @@
     <string name="update_latest">最新の版です（%1$s）</string>
     <string name="update_message">%1$s → %2$s（%3$s MB）\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">本体のボタン（AYN Thor など）</string>
+    <string name="menu_resume">ゲームに戻る</string>
+    <string name="menu_save_slot">ステートセーブ（スロット %1$d）</string>
+    <string name="menu_load_slot">ステートロード（スロット %1$d）</string>
+    <string name="menu_slot_choose">ステートのスロット：%1$d</string>
+    <string name="menu_slot_title">ステートのスロットを選ぶ</string>
+    <string name="menu_save_pick">スロットを選んでステートセーブ</string>
+    <string name="menu_load_pick">スロットを選んでステートロード</string>
+    <string name="menu_cat_state">ステート（スロット・ファイル）</string>
+    <string name="menu_cat_record">画面写真・録画・記録</string>
+    <string name="menu_cat_tools">チート・ツール</string>
+    <string name="menu_cat_devices">周辺機器・カートリッジ</string>
+    <string name="menu_cat_settings">設定・ボタンの配置</string>
+    <string name="menu_cat_help">困ったとき（診断・互換性・ログ）</string>
+    <string name="pg_autoImportSaves_title">ほかのエミュレーターのセーブを自動で取り込む</string>
+    <string name="pg_autoImportSaves_summary">セーブがないゲームを始めるとき、RetroArch・My Boy!・John GBA・Pizza Boy などのセーブ（ROM と同じ名前の .srm / .sav）を自動で取り込みます</string>
+    <string name="pg_otherSaveFolder_title">ほかのエミュレーターのセーブのフォルダ</string>
+    <string name="other_save_folder_none">選んでいません（ROM フォルダの ROM の隣にあるセーブだけ使います）。押して RetroArch の saves などを選びます</string>
+    <string name="other_save_scanned">セーブを %1$d 個見つけました</string>
+    <string name="other_save_imported">ほかのエミュレーターのセーブを取り込みました（%1$s）</string>
+    <string name="other_save_ask_title">ほかのエミュレーターのセーブを使いますか？</string>
+    <string name="other_save_ask_message">RetroArch やほかのエミュレーターで遊んでいたなら、そのセーブのフォルダ（例：RetroArch の中の saves）を選んでください。これから、セーブがないゲームを始めるときに自動で取り込みます。あとから「設定」→「ファイル・フォルダ」でも変えられます。</string>
+    <string name="other_save_ask_choose">フォルダを選ぶ</string>
+    <string name="other_save_ask_later">今はしない</string>
 </resources>

@@ -111,12 +111,15 @@ class RomStore(private val context: Context) {
         val tree = romFolder() ?: return 0
         val found = ArrayList<Pair<String, Uri>>()
         val patches = ArrayList<Pair<String, Uri>>()
+        val saves = ArrayList<OtherSaves.Found>() // ほかのエミュレーターが ROM の隣に作ったセーブ
         fun walk(docId: String, depth: Int) {
             val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
             val cols = arrayOf(
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                 DocumentsContract.Document.COLUMN_DISPLAY_NAME,
                 DocumentsContract.Document.COLUMN_MIME_TYPE,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                DocumentsContract.Document.COLUMN_SIZE,
             )
             runCatching {
                 context.contentResolver.query(children, cols, null, null, null)?.use { c ->
@@ -130,6 +133,8 @@ class RomStore(private val context: Context) {
                             found += name to DocumentsContract.buildDocumentUriUsingTree(tree, id)
                         } else if (name.substringAfterLast('.', "").lowercase() in PATCH_EXTS) {
                             patches += name to DocumentsContract.buildDocumentUriUsingTree(tree, id)
+                        } else if (OtherSaves.isSaveName(name) && c.getLong(4) > 0) {
+                            saves += OtherSaves.Found(name, c.getLong(3), DocumentsContract.buildDocumentUriUsingTree(tree, id))
                         }
                     }
                 }
@@ -139,6 +144,7 @@ class RomStore(private val context: Context) {
         prefs.edit()
             .putString("folderScan", found.joinToString("\n") { it.first + "\t" + it.second })
             .putString("folderPatches", patches.joinToString("\n") { it.first + "\t" + it.second })
+            .putString("folderSaves", OtherSaves.encode(saves))
             .apply()
         return found.size
     }
@@ -522,6 +528,18 @@ class RomStore(private val context: Context) {
         backupSave(romName)
         saveFile(romName).writeBytes(data)
         return true
+    }
+
+    /**
+     * このゲームのセーブがない（または空っぽ）とき、ほかのエミュレーター（RetroArch・My Boy! など）のセーブを取り込む。
+     * 取り込んだらそのファイル名を返す
+     */
+    fun autoImportSave(romName: String): String? {
+        if (!OtherSaves.enabled(context)) return null
+        val local = saveFile(romName)
+        if (local.exists() && local.length() > 0 && !SaveConvert.looksEmpty(local.readBytes())) return null
+        val found = OtherSaves.find(context, prefs.getString("folderSaves", null), romName) ?: return null
+        return if (runCatching { importSave(romName, found.uri) }.getOrDefault(false)) found.name else null
     }
 
     /** 最後に読み込んだセーブの形（知らせる用） */

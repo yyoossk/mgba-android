@@ -300,6 +300,8 @@
     <PreferenceScreen app:key="scr_files" app:title="@string/pg_scr_files_title" app:summary="@string/pg_scr_files_summary">
         <PreferenceCategory app:title="@string/pg_cat_31591">
             <Preference app:key="romFolder" app:title="@string/pg_romFolder_title" app:summary="@string/pg_romFolder_summary" />
+            <SwitchPreferenceCompat app:key="autoImportSaves" app:title="@string/pg_autoImportSaves_title" app:summary="@string/pg_autoImportSaves_summary" app:defaultValue="true" />
+            <Preference app:key="otherSaveFolder" app:title="@string/pg_otherSaveFolder_title" app:dependency="autoImportSaves" />
             <SwitchPreferenceCompat app:key="safDirect" app:title="@string/pg_safDirect_title" app:summary="@string/pg_safDirect_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="autoPatch" app:title="@string/pg_autoPatch_title" app:summary="@string/pg_autoPatch_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="fixChecksum" app:title="@string/pg_fixChecksum_title" app:summary="@string/pg_fixChecksum_summary" app:defaultValue="false" />

@@ -1183,4 +1183,27 @@
     <string name="update_latest">Bạn đang dùng bản mới nhất (%1$s)</string>
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">Nút tích hợp (AYN Thor…)</string>
+    <string name="menu_resume">Quay lại trò chơi</string>
+    <string name="menu_save_slot">Lưu trạng thái (ô %1$d)</string>
+    <string name="menu_load_slot">Tải trạng thái (ô %1$d)</string>
+    <string name="menu_slot_choose">Ô trạng thái: %1$d</string>
+    <string name="menu_slot_title">Chọn ô trạng thái</string>
+    <string name="menu_save_pick">Lưu vào ô…</string>
+    <string name="menu_load_pick">Tải từ ô…</string>
+    <string name="menu_cat_state">Trạng thái &amp; tệp</string>
+    <string name="menu_cat_record">Chụp màn hình &amp; quay</string>
+    <string name="menu_cat_tools">Mã gian lận &amp; công cụ</string>
+    <string name="menu_cat_devices">Phụ kiện &amp; băng game</string>
+    <string name="menu_cat_settings">Cài đặt &amp; nút</string>
+    <string name="menu_cat_help">Khắc phục sự cố</string>
+    <string name="pg_autoImportSaves_title">Nhập dữ liệu lưu từ trình giả lập khác</string>
+    <string name="pg_autoImportSaves_summary">Khi game chưa có dữ liệu lưu, tự nhập từ RetroArch, My Boy!, John GBA, Pizza Boy… (cùng tên với ROM, .srm / .sav)</string>
+    <string name="pg_otherSaveFolder_title">Thư mục lưu của trình giả lập khác</string>
+    <string name="other_save_folder_none">Chưa chọn (chỉ dùng dữ liệu lưu cạnh ROM). Nhấn để chọn, vd. RetroArch/saves</string>
+    <string name="other_save_scanned">Tìm thấy %1$d dữ liệu lưu</string>
+    <string name="other_save_imported">Đã nhập dữ liệu lưu từ trình giả lập khác (%1$s)</string>
+    <string name="other_save_ask_title">Dùng dữ liệu lưu của trình giả lập khác?</string>
+    <string name="other_save_ask_message">Nếu bạn từng chơi bằng RetroArch hoặc trình giả lập khác, hãy chọn thư mục lưu của nó (vd. RetroArch → saves). Từ giờ, khi game chưa có dữ liệu lưu, sẽ tự nhập. Có thể đổi trong Cài đặt → Tệp &amp; thư mục.</string>
+    <string name="other_save_ask_choose">Chọn thư mục</string>
+    <string name="other_save_ask_later">Để sau</string>
 </resources>

@@ -1183,4 +1183,27 @@
     <string name="update_latest">لديك أحدث إصدار (%1$s)</string>
     <string name="update_message">%1$s ← %2$s (%3$s ميغابايت)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">الأزرار المدمجة (AYN Thor وغيره)</string>
+    <string name="menu_resume">العودة إلى اللعبة</string>
+    <string name="menu_save_slot">حفظ الحالة (الخانة %1$d)</string>
+    <string name="menu_load_slot">تحميل الحالة (الخانة %1$d)</string>
+    <string name="menu_slot_choose">خانة الحالة: %1$d</string>
+    <string name="menu_slot_title">اختر خانة الحالة</string>
+    <string name="menu_save_pick">الحفظ في خانة…</string>
+    <string name="menu_load_pick">التحميل من خانة…</string>
+    <string name="menu_cat_state">الحالات والملفات</string>
+    <string name="menu_cat_record">لقطات الشاشة والتسجيل</string>
+    <string name="menu_cat_tools">الغش والأدوات</string>
+    <string name="menu_cat_devices">الملحقات والخرطوشة</string>
+    <string name="menu_cat_settings">الإعدادات والأزرار</string>
+    <string name="menu_cat_help">استكشاف المشكلات</string>
+    <string name="pg_autoImportSaves_title">استيراد الحفظ من محاكيات أخرى</string>
+    <string name="pg_autoImportSaves_summary">إذا لم يكن للعبة حفظ، يُستورد حفظ RetroArch أو My Boy! أو John GBA أو Pizza Boy وغيرها تلقائيًا (بنفس اسم ROM، ‏.srm / .sav)</string>
+    <string name="pg_otherSaveFolder_title">مجلد حفظ المحاكيات الأخرى</string>
+    <string name="other_save_folder_none">غير محدد (يُستخدم الحفظ بجوار ملفات ROM فقط). اضغط للاختيار، مثل RetroArch/saves</string>
+    <string name="other_save_scanned">تم العثور على %1$d حفظ</string>
+    <string name="other_save_imported">تم استيراد الحفظ من محاكٍ آخر (%1$s)</string>
+    <string name="other_save_ask_title">استخدام حفظ المحاكيات الأخرى؟</string>
+    <string name="other_save_ask_message">إذا كنت تلعب على RetroArch أو محاكٍ آخر، فاختر مجلد الحفظ الخاص به (مثل RetroArch ← saves). من الآن، إذا لم يكن للعبة حفظ فسيُستورد تلقائيًا. يمكنك تغيير ذلك لاحقًا من الإعدادات ← الملفات والمجلدات.</string>
+    <string name="other_save_ask_choose">اختيار المجلد</string>
+    <string name="other_save_ask_later">ليس الآن</string>
 </resources>

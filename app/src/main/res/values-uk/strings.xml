@@ -1183,4 +1183,27 @@
     <string name="update_latest">Встановлено останню версію (%1$s)</string>
     <string name="update_message">%1$s → %2$s (%3$s МБ)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">Вбудовані кнопки (AYN Thor тощо)</string>
+    <string name="menu_resume">Повернутися до гри</string>
+    <string name="menu_save_slot">Зберегти стан (слот %1$d)</string>
+    <string name="menu_load_slot">Завантажити стан (слот %1$d)</string>
+    <string name="menu_slot_choose">Слот стану: %1$d</string>
+    <string name="menu_slot_title">Виберіть слот стану</string>
+    <string name="menu_save_pick">Зберегти в слот…</string>
+    <string name="menu_load_pick">Завантажити зі слота…</string>
+    <string name="menu_cat_state">Стани й файли</string>
+    <string name="menu_cat_record">Знімки й запис</string>
+    <string name="menu_cat_tools">Чити й інструменти</string>
+    <string name="menu_cat_devices">Аксесуари й картридж</string>
+    <string name="menu_cat_settings">Налаштування й кнопки</string>
+    <string name="menu_cat_help">Усунення несправностей</string>
+    <string name="pg_autoImportSaves_title">Імпорт збережень з інших емуляторів</string>
+    <string name="pg_autoImportSaves_summary">Якщо в гри немає збереження, автоматично береться збереження RetroArch, My Boy!, John GBA, Pizza Boy тощо (з тією ж назвою, що й ROM, .srm / .sav)</string>
+    <string name="pg_otherSaveFolder_title">Тека зі збереженнями інших емуляторів</string>
+    <string name="other_save_folder_none">Не вибрано (лише збереження поруч із ROM). Торкніться, щоб вибрати, напр. RetroArch/saves</string>
+    <string name="other_save_scanned">Знайдено збережень: %1$d</string>
+    <string name="other_save_imported">Імпортовано збереження іншого емулятора (%1$s)</string>
+    <string name="other_save_ask_title">Використати збереження інших емуляторів?</string>
+    <string name="other_save_ask_message">Якщо ви грали в RetroArch чи іншому емуляторі, виберіть теку з його збереженнями (напр., RetroArch → saves). Тепер, якщо в гри немає збереження, воно братиметься автоматично. Змінити можна в «Налаштування» → «Файли й теки».</string>
+    <string name="other_save_ask_choose">Вибрати теку</string>
+    <string name="other_save_ask_later">Не зараз</string>
 </resources>

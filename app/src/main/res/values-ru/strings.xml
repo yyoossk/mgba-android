@@ -1183,4 +1183,27 @@
     <string name="update_latest">Установлена последняя версия (%1$s)</string>
     <string name="update_message">%1$s → %2$s (%3$s МБ)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">Встроенные кнопки (AYN Thor и др.)</string>
+    <string name="menu_resume">Вернуться в игру</string>
+    <string name="menu_save_slot">Сохранить состояние (слот %1$d)</string>
+    <string name="menu_load_slot">Загрузить состояние (слот %1$d)</string>
+    <string name="menu_slot_choose">Слот состояния: %1$d</string>
+    <string name="menu_slot_title">Выберите слот состояния</string>
+    <string name="menu_save_pick">Сохранить в слот…</string>
+    <string name="menu_load_pick">Загрузить из слота…</string>
+    <string name="menu_cat_state">Состояния и файлы</string>
+    <string name="menu_cat_record">Снимки и запись</string>
+    <string name="menu_cat_tools">Читы и инструменты</string>
+    <string name="menu_cat_devices">Аксессуары и картридж</string>
+    <string name="menu_cat_settings">Настройки и кнопки</string>
+    <string name="menu_cat_help">Устранение неполадок</string>
+    <string name="pg_autoImportSaves_title">Импорт сохранений из других эмуляторов</string>
+    <string name="pg_autoImportSaves_summary">Если у игры нет сохранения, автоматически берётся сохранение RetroArch, My Boy!, John GBA, Pizza Boy и др. (с тем же именем, что ROM, .srm / .sav)</string>
+    <string name="pg_otherSaveFolder_title">Папка с сохранениями других эмуляторов</string>
+    <string name="other_save_folder_none">Не выбрана (только сохранения рядом с ROM). Нажмите, чтобы выбрать, напр. RetroArch/saves</string>
+    <string name="other_save_scanned">Найдено сохранений: %1$d</string>
+    <string name="other_save_imported">Импортировано сохранение другого эмулятора (%1$s)</string>
+    <string name="other_save_ask_title">Использовать сохранения других эмуляторов?</string>
+    <string name="other_save_ask_message">Если вы играли в RetroArch или другом эмуляторе, выберите папку с его сохранениями (например, RetroArch → saves). Теперь, если у игры нет сохранения, оно будет взято автоматически. Изменить можно в «Настройки» → «Файлы и папки».</string>
+    <string name="other_save_ask_choose">Выбрать папку</string>
+    <string name="other_save_ask_later">Не сейчас</string>
 </resources>

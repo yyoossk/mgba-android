@@ -1183,4 +1183,27 @@
     <string name="update_latest">Você tem a versão mais recente (%1$s)</string>
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">Botões integrados (AYN Thor etc.)</string>
+    <string name="menu_resume">Voltar ao jogo</string>
+    <string name="menu_save_slot">Salvar estado (slot %1$d)</string>
+    <string name="menu_load_slot">Carregar estado (slot %1$d)</string>
+    <string name="menu_slot_choose">Slot de estado: %1$d</string>
+    <string name="menu_slot_title">Escolher slot de estado</string>
+    <string name="menu_save_pick">Salvar estado em um slot…</string>
+    <string name="menu_load_pick">Carregar estado de um slot…</string>
+    <string name="menu_cat_state">Estados e arquivos</string>
+    <string name="menu_cat_record">Capturas e gravação</string>
+    <string name="menu_cat_tools">Trapaças e ferramentas</string>
+    <string name="menu_cat_devices">Acessórios e cartucho</string>
+    <string name="menu_cat_settings">Configurações e botões</string>
+    <string name="menu_cat_help">Solução de problemas</string>
+    <string name="pg_autoImportSaves_title">Importar saves de outros emuladores</string>
+    <string name="pg_autoImportSaves_summary">Se o jogo não tiver save, importa o do RetroArch, My Boy!, John GBA, Pizza Boy etc. (mesmo nome da ROM, .srm / .sav)</string>
+    <string name="pg_otherSaveFolder_title">Pasta de saves de outros emuladores</string>
+    <string name="other_save_folder_none">Não escolhida (só usa saves ao lado das ROMs). Toque para escolher, ex.: RetroArch/saves</string>
+    <string name="other_save_scanned">%1$d saves encontrados</string>
+    <string name="other_save_imported">Save de outro emulador importado (%1$s)</string>
+    <string name="other_save_ask_title">Usar saves de outros emuladores?</string>
+    <string name="other_save_ask_message">Se você jogava no RetroArch ou outro emulador, escolha a pasta de saves (ex.: RetroArch → saves). A partir de agora, se um jogo não tiver save, ele será importado automaticamente. Dá para mudar em Configurações → Arquivos e pastas.</string>
+    <string name="other_save_ask_choose">Escolher pasta</string>
+    <string name="other_save_ask_later">Agora não</string>
 </resources>

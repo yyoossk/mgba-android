@@ -1183,4 +1183,27 @@
     <string name="update_latest">เป็นเวอร์ชันล่าสุดแล้ว (%1$s)</string>
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">ปุ่มในตัวเครื่อง (AYN Thor ฯลฯ)</string>
+    <string name="menu_resume">กลับไปที่เกม</string>
+    <string name="menu_save_slot">บันทึกสถานะ (ช่อง %1$d)</string>
+    <string name="menu_load_slot">โหลดสถานะ (ช่อง %1$d)</string>
+    <string name="menu_slot_choose">ช่องสถานะ: %1$d</string>
+    <string name="menu_slot_title">เลือกช่องสถานะ</string>
+    <string name="menu_save_pick">บันทึกลงช่อง…</string>
+    <string name="menu_load_pick">โหลดจากช่อง…</string>
+    <string name="menu_cat_state">สถานะและไฟล์</string>
+    <string name="menu_cat_record">ภาพหน้าจอและการบันทึก</string>
+    <string name="menu_cat_tools">สูตรโกงและเครื่องมือ</string>
+    <string name="menu_cat_devices">อุปกรณ์เสริมและตลับ</string>
+    <string name="menu_cat_settings">การตั้งค่าและปุ่ม</string>
+    <string name="menu_cat_help">แก้ไขปัญหา</string>
+    <string name="pg_autoImportSaves_title">นำเข้าเซฟจากอีมูเลเตอร์อื่น</string>
+    <string name="pg_autoImportSaves_summary">เมื่อเกมยังไม่มีเซฟ จะนำเข้าเซฟจาก RetroArch, My Boy!, John GBA, Pizza Boy ฯลฯ อัตโนมัติ (ชื่อเดียวกับ ROM, .srm / .sav)</string>
+    <string name="pg_otherSaveFolder_title">โฟลเดอร์เซฟของอีมูเลเตอร์อื่น</string>
+    <string name="other_save_folder_none">ยังไม่ได้เลือก (ใช้เฉพาะเซฟข้าง ROM) แตะเพื่อเลือก เช่น RetroArch/saves</string>
+    <string name="other_save_scanned">พบเซฟ %1$d รายการ</string>
+    <string name="other_save_imported">นำเข้าเซฟจากอีมูเลเตอร์อื่นแล้ว (%1$s)</string>
+    <string name="other_save_ask_title">ใช้เซฟจากอีมูเลเตอร์อื่นไหม</string>
+    <string name="other_save_ask_message">ถ้าเคยเล่นด้วย RetroArch หรืออีมูเลเตอร์อื่น ให้เลือกโฟลเดอร์เซฟ (เช่น RetroArch → saves) ต่อไปเมื่อเกมยังไม่มีเซฟจะนำเข้าอัตโนมัติ เปลี่ยนได้ภายหลังที่ การตั้งค่า → ไฟล์และโฟลเดอร์</string>
+    <string name="other_save_ask_choose">เลือกโฟลเดอร์</string>
+    <string name="other_save_ask_later">ไว้ก่อน</string>
 </resources>

@@ -1183,4 +1183,27 @@
     <string name="update_latest">आपके पास नवीनतम संस्करण है (%1$s)</string>
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">बिल्ट-इन बटन (AYN Thor आदि)</string>
+    <string name="menu_resume">गेम पर लौटें</string>
+    <string name="menu_save_slot">स्टेट सेव करें (स्लॉट %1$d)</string>
+    <string name="menu_load_slot">स्टेट लोड करें (स्लॉट %1$d)</string>
+    <string name="menu_slot_choose">स्टेट स्लॉट: %1$d</string>
+    <string name="menu_slot_title">स्टेट स्लॉट चुनें</string>
+    <string name="menu_save_pick">स्लॉट चुनकर सेव करें…</string>
+    <string name="menu_load_pick">स्लॉट चुनकर लोड करें…</string>
+    <string name="menu_cat_state">स्टेट और फ़ाइलें</string>
+    <string name="menu_cat_record">स्क्रीनशॉट और रिकॉर्डिंग</string>
+    <string name="menu_cat_tools">चीट और टूल</string>
+    <string name="menu_cat_devices">एक्सेसरी और कार्ट्रिज</string>
+    <string name="menu_cat_settings">सेटिंग्स और बटन</string>
+    <string name="menu_cat_help">समस्या समाधान</string>
+    <string name="pg_autoImportSaves_title">दूसरे एमुलेटर के सेव लाएँ</string>
+    <string name="pg_autoImportSaves_summary">जिस गेम का सेव नहीं है, उसके लिए RetroArch, My Boy!, John GBA, Pizza Boy आदि का सेव अपने-आप लाया जाता है (ROM जैसा ही नाम, .srm / .sav)</string>
+    <string name="pg_otherSaveFolder_title">दूसरे एमुलेटर के सेव का फ़ोल्डर</string>
+    <string name="other_save_folder_none">नहीं चुना (केवल ROM के बगल वाले सेव)। चुनने के लिए टैप करें, जैसे RetroArch/saves</string>
+    <string name="other_save_scanned">%1$d सेव मिले</string>
+    <string name="other_save_imported">दूसरे एमुलेटर का सेव लाया गया (%1$s)</string>
+    <string name="other_save_ask_title">दूसरे एमुलेटर के सेव इस्तेमाल करें?</string>
+    <string name="other_save_ask_message">अगर आप RetroArch या किसी दूसरे एमुलेटर पर खेलते थे, तो उसका सेव फ़ोल्डर चुनें (जैसे RetroArch → saves)। अब से जिस गेम का सेव नहीं होगा, उसका सेव अपने-आप लाया जाएगा। बाद में सेटिंग्स → फ़ाइलें और फ़ोल्डर में बदल सकते हैं।</string>
+    <string name="other_save_ask_choose">फ़ोल्डर चुनें</string>
+    <string name="other_save_ask_later">अभी नहीं</string>
 </resources>

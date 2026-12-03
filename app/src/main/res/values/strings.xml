@@ -1210,4 +1210,27 @@
     <string name="update_latest">You have the latest version (%1$s)</string>
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">Built-in buttons (AYN Thor etc.)</string>
+    <string name="menu_resume">Resume</string>
+    <string name="menu_save_slot">Save state (slot %1$d)</string>
+    <string name="menu_load_slot">Load state (slot %1$d)</string>
+    <string name="menu_slot_choose">State slot: %1$d</string>
+    <string name="menu_slot_title">Choose a state slot</string>
+    <string name="menu_save_pick">Save state to a slot…</string>
+    <string name="menu_load_pick">Load state from a slot…</string>
+    <string name="menu_cat_state">States &amp; files</string>
+    <string name="menu_cat_record">Screenshots &amp; recording</string>
+    <string name="menu_cat_tools">Cheats &amp; tools</string>
+    <string name="menu_cat_devices">Accessories &amp; cartridge</string>
+    <string name="menu_cat_settings">Settings &amp; button layout</string>
+    <string name="menu_cat_help">Troubleshooting</string>
+    <string name="pg_autoImportSaves_title">Import saves from other emulators</string>
+    <string name="pg_autoImportSaves_summary">When a game has no save, its save from RetroArch, My Boy!, John GBA, Pizza Boy etc. is imported automatically (same file name as the ROM, .srm / .sav)</string>
+    <string name="pg_otherSaveFolder_title">Folder with other emulators’ saves</string>
+    <string name="other_save_folder_none">Not chosen (only saves next to the ROMs in the ROM folder are used). Tap to choose, e.g. RetroArch/saves</string>
+    <string name="other_save_scanned">Found %1$d saves</string>
+    <string name="other_save_imported">Imported the save from another emulator (%1$s)</string>
+    <string name="other_save_ask_title">Use saves from other emulators?</string>
+    <string name="other_save_ask_message">If you played with RetroArch or another emulator, choose its save folder (e.g. RetroArch → saves). From now on, when a game has no save, its save is imported automatically. You can change this later in Settings → Files &amp; folders.</string>
+    <string name="other_save_ask_choose">Choose folder</string>
+    <string name="other_save_ask_later">Not now</string>
 </resources>

@@ -126,6 +126,8 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refresh()
+        // ほかのエミュレーターのセーブのフォルダも、裏で調べ直す
+        if (OtherSaves.folder(this) != null) io.execute { OtherSaves.scan(applicationContext) }
         // ROM フォルダを選んでいれば、裏で調べ直す
         if (store.romFolder() != null) {
             io.execute {
@@ -287,7 +289,35 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** 第一回：セーブのないゲームを始めるとき、RetroArch などのセーブのフォルダを選ぶか聞く（1 回だけ） */
+    private var pendingLaunch: RomStore.RomEntry? = null
+    private val pickOtherSaves = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        val entry = pendingLaunch
+        pendingLaunch = null
+        if (uri == null) { entry?.let { launchNow(it) }; return@registerForActivityResult }
+        OtherSaves.setFolder(this, uri)
+        io.execute {
+            OtherSaves.scan(applicationContext)
+            runOnUiThread { entry?.let { launchNow(it) } }
+        }
+    }
+
     private fun launch(entry: RomStore.RomEntry) {
+        if (OtherSaves.shouldAsk(this) && !store.saveFile(entry.name).exists()) {
+            OtherSaves.markAsked(this)
+            PadDialog(this)
+                .setTitle(R.string.other_save_ask_title)
+                .setMessage(R.string.other_save_ask_message)
+                .setPositiveButton(R.string.other_save_ask_choose) { _, _ -> pendingLaunch = entry; pickOtherSaves.launch(OtherSaves.retroArchUri) }
+                .setNegativeButton(R.string.other_save_ask_later) { _, _ -> launchNow(entry) }
+                .setOnCancelListener { launchNow(entry) }
+                .show()
+            return
+        }
+        launchNow(entry)
+    }
+
+    private fun launchNow(entry: RomStore.RomEntry) {
         GameShortcuts.pushRecent(this, store, entry.name)
         val file = entry.file
         if (file != null) {

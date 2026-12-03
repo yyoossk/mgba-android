@@ -505,6 +505,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         patchNames = patchFiles.ifEmpty { if (romToLoad != rom) store.patchesFor(romName) else emptyList() }.map { it.name }
         // 第28弾：パソコンの mGBA・RetroArch と共有するフォルダのセーブのほうが新しければ使う
         if (SaveSync.syncIn(this, romName, store.saveFile(romName))) Toast.makeText(this, R.string.save_sync_in, Toast.LENGTH_SHORT).show()
+        // セーブがなければ、ほかのエミュレーター（RetroArch・My Boy! など）のセーブを自動で取り込む
+        store.autoImportSave(romName)?.let { Toast.makeText(this, getString(R.string.other_save_imported, it), Toast.LENGTH_LONG).show() }
         setGameState(loading = true, playing = false)
         loaded = NativeLib.loadGame(romToLoad.absolutePath, store.saveFile(romName).absolutePath, patches, keys, vals)
         setGameState(loading = false, playing = loaded)
@@ -2154,16 +2156,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         NativeLib.setPaused(userPaused || menuOpen)
     }
 
-    private fun quickState(save: Boolean) {
-        val file = store.stateFile(romName, 1)
-        if (save) {
-            val ok = NativeLib.saveState(file.absolutePath)
-            if (ok) { saveThumb(1); markStateVersion(file) }
-            Toast.makeText(this, if (ok) getString(R.string.state_saved, 1) else getString(R.string.state_failed), Toast.LENGTH_SHORT).show()
-        } else if (file.exists()) {
-            confirmStateVersion(file) { loadStateOrSwitch(file, getString(R.string.state_loaded, 1)) }
-        }
-    }
+    /** ステートのセーブ・ロードのボタン（キー）：今のスロットへ（メニューの「ステートのスロット」で選ぶ） */
+    private fun quickState(save: Boolean) = if (save) saveSlot(stateSlot) else loadSlot(stateSlot)
 
     /** 電池セーブが空・壊れているように見える：中身のあるバックアップから戻すか聞く */
     private fun offerSaveRepair(backup: File) {
@@ -3070,23 +3064,54 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         pad.releaseAll()
         setRewind(false)
         NativeLib.setPaused(true)
+        showMainMenu()
+    }
+
+    /** 今のステートのスロット（RetroArch のように、メニューの上から選んだスロットへすぐセーブ・ロード） */
+    private var stateSlot: Int
+        get() = config.game.getInt("stateSlot", 1).coerceIn(1, SLOTS)
+        set(v) { config.game.edit().putInt("stateSlot", v).apply() }
+
+    private fun saveSlot(slot: Int) {
+        val file = store.stateFile(romName, slot)
+        val ok = NativeLib.saveState(file.absolutePath)
+        if (ok) { saveThumb(slot); markStateVersion(file) }
+        Toast.makeText(this, if (ok) getString(R.string.state_saved, slot) else getString(R.string.state_failed), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun loadSlot(slot: Int) {
+        val file = store.stateFile(romName, slot)
+        if (!file.exists()) {
+            Toast.makeText(this, R.string.slot_empty, Toast.LENGTH_SHORT).show()
+            return
+        }
+        confirmStateVersion(file) { loadStateOrSwitch(file, getString(R.string.state_loaded, slot)) }
+    }
+
+    /** 項目の一覧を出す。戻るで閉じたら、parent があればそこへ戻る（RetroArch のメニューと同じ） */
+    private fun showItems(title: String, items: List<Pair<String, () -> Unit>>, parent: (() -> Unit)?) {
+        val d = showDialog(PadDialog(this)
+            .setTitle(title)
+            .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() })
+        if (parent != null) d.setOnCancelListener { parent() }
+    }
+
+    private fun sub(label: Int) = getString(label) + "  ›"
+
+    /** ゲーム中のメニュー（よく使うものを上に、ほかは分類ごとの中へ） */
+    private fun showMainMenu() {
         val items = ArrayList<Pair<String, () -> Unit>>()
-        items += getString(R.string.menu_save_state) to { showStateSlots(save = true) }
-        items += getString(R.string.menu_load_state) to { showStateSlots(save = false) }
+        val slot = stateSlot
+        items += getString(R.string.menu_resume) to { } // 閉じればゲームに戻る
+        items += getString(R.string.menu_save_slot, slot) to { saveSlot(slot) }
+        items += getString(R.string.menu_load_slot, slot) to { loadSlot(slot) }
+        items += getString(R.string.menu_slot_choose, slot) to { chooseStateSlot() }
+        if (NativeLib.canUndoLoadState()) items += getString(R.string.menu_undo_load) to {
+            val ok = NativeLib.undoLoadState()
+            Toast.makeText(this, if (ok) R.string.undo_load_done else R.string.state_failed, Toast.LENGTH_SHORT).show()
+        }
         items += getString(if (fastForward) R.string.menu_ff_stop else R.string.menu_ff_start) to { toggleFastForward() }
         if (!linked) items += getString(R.string.menu_slow) to { chooseSlowMotion() }
-        if (Build.VERSION.SDK_INT >= 26 && packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
-            items += getString(R.string.menu_pip) to { enterPip() }
-        }
-        items += getString(R.string.menu_pad_edit) to { startPadEdit() }
-        if (cheevos != null) items += getString(R.string.menu_cheevos) to { showCheevos() }
-        items += getString(R.string.menu_cheats) to { CheatsActivity.open(this, romName, inGame = true) }
-        if (hardware and NativeLib.HW_EREADER != 0) items += getString(R.string.menu_ereader) to { pickEReader.launch(arrayOf("*/*")) }
-        if ((config.game.getString("battlechip", "0")?.toIntOrNull() ?: 0) > 0) items += getString(R.string.menu_battlechip) to { showBattlechip() }
-        if (cameraBound) items += getString(R.string.menu_camera_switch) to {
-            useFrontCamera = !useFrontCamera
-            startCamera()
-        }
         items += getString(R.string.menu_screenshot) to { takeScreenshot() }
         // ロールバック通信の観戦中：空いた席に入る
         if (netPlan?.method == NetMethod.ROLLBACK && (NativeLib.getRollbackStats()?.let { it.size > 9 && it[0] == 2 && it[9] == 0 } == true)) {
@@ -3100,20 +3125,79 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 Unit
             }
         }
+        items += sub(R.string.menu_cat_state) to { showStateMenu() }
+        items += sub(R.string.menu_cat_record) to { showRecordMenu() }
+        items += sub(R.string.menu_cat_tools) to { showToolsMenu() }
+        if (deviceMenuItems().isNotEmpty()) items += sub(R.string.menu_cat_devices) to { showDeviceMenu() }
+        items += sub(R.string.menu_cat_settings) to { showSettingsMenu() }
+        items += sub(R.string.menu_cat_help) to { showHelpMenu() }
+        items += getString(R.string.menu_reset) to { NativeLib.reset() }
+        items += getString(R.string.menu_quit) to { finish() }
+        showItems(NativeLib.getGameTitle().trim().ifEmpty { romName.substringBeforeLast('.') }, items, null)
+    }
+
+    /** スロットを選ぶ（スロットごとの絵と日時つき） */
+    private fun chooseStateSlot() {
+        val fmt = SimpleDateFormat("M/d HH:mm", Locale.JAPAN)
+        val labels = (1..SLOTS).map { n ->
+            val f = store.stateFile(romName, n)
+            getString(R.string.slot_label, n) + "　" + (if (f.exists()) fmt.format(Date(f.lastModified())) else getString(R.string.slot_empty)) + (if (n == stateSlot) "  ◀" else "")
+        }
+        showItems(getString(R.string.menu_slot_title), labels.mapIndexed { i, l -> l to { stateSlot = i + 1; showMainMenu() } }, ::showMainMenu)
+    }
+
+    private fun showStateMenu() {
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        items += getString(R.string.menu_save_pick) to { showStateSlots(save = true) }
+        items += getString(R.string.menu_load_pick) to { showStateSlots(save = false) }
+        items += getString(R.string.menu_state_export) to { exportState.launch(store.saveKey(romName) + "_" + MediaSaver.stamp() + ".ss") }
+        items += getString(R.string.menu_state_import) to { importState.launch(arrayOf("*/*")) }
+        items += getString(R.string.menu_state_export_ra) to { exportState.launch(store.saveKey(romName) + ".state") } // RetroArch（mGBA コア）はこの形をそのまま読める
+        items += getString(R.string.menu_restart_fresh) to { confirmFresh() }
+        showItems(getString(R.string.menu_cat_state), items, ::showMainMenu)
+    }
+
+    private fun showRecordMenu() {
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        items += getString(R.string.menu_screenshot) to { takeScreenshot() }
         items += getString(if (recorder != null) R.string.menu_record_stop else R.string.menu_record_start) to { if (recorder != null) stopRecording() else startRecording() }
         items += getString(R.string.menu_movie) to { showMovieMenu() }
-        items += getString(R.string.menu_state_export) to { exportState.launch(store.saveKey(romName) + "_" + MediaSaver.stamp() + ".ss") }
-        items += getString(R.string.menu_compat_share) to { shareCompatEntry() }
-        items += getString(R.string.menu_state_export_ra) to { exportState.launch(store.saveKey(romName) + ".state") } // RetroArch（mGBA コア）はこの形をそのまま読める
-        items += getString(R.string.menu_state_import) to { importState.launch(arrayOf("*/*")) }
-        if (NativeLib.canUndoLoadState()) items += getString(R.string.menu_undo_load) to {
-            val ok = NativeLib.undoLoadState()
-            Toast.makeText(this, if (ok) R.string.undo_load_done else R.string.state_failed, Toast.LENGTH_SHORT).show()
+        if (Build.VERSION.SDK_INT >= 26 && packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            items += getString(R.string.menu_pip) to { enterPip() }
         }
-        if (!linked) items += getString(R.string.menu_swap_cart) to { chooseCartridge() }
-        if (NativeLib.getPlatform() == 0) items += getString(R.string.menu_change_save_type) to { chooseSaveTypeNow() }
-        if (NativeLib.getPlatform() == 1) items += getString(R.string.menu_align_rtc) to {
-            Toast.makeText(this, if (NativeLib.alignRtc()) R.string.rtc_aligned else R.string.rtc_not_mbc3, Toast.LENGTH_SHORT).show()
+        showItems(getString(R.string.menu_cat_record), items, ::showMainMenu)
+    }
+
+    private fun showToolsMenu() {
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        items += getString(R.string.menu_cheats) to { CheatsActivity.open(this, romName, inGame = true) }
+        if (cheevos != null) items += getString(R.string.menu_cheevos) to { showCheevos() }
+        items += getString(R.string.menu_memory) to { activeDialog = null; MemorySearchDialog(this, store.cheatFile(romName)) { closeMenu() }.show() }
+        items += getString(R.string.menu_viewer) to { activeDialog = null; ViewerDialog(this) { closeMenu() }.show() }
+        items += getString(R.string.menu_script) to { showScriptMenu() }
+        if (NativeLib.getPlatform() == 0) items += getString(if (NativeLib.isGdbActive()) R.string.menu_gdb_stop else R.string.menu_gdb_start) to { toggleGdb() }
+        showItems(getString(R.string.menu_cat_tools), items, ::showMainMenu)
+    }
+
+    /** 周辺機器・カートリッジ（このゲームで使うものだけ） */
+    private fun deviceMenuItems(): List<Pair<String, () -> Unit>> {
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        if (hardware and NativeLib.HW_EREADER != 0) {
+            items += getString(R.string.menu_ereader) to { pickEReader.launch(arrayOf("*/*")) }
+            items += getString(R.string.menu_ereader_image) to { pickEReaderImage.launch(arrayOf("image/*")) }
+            items += getString(R.string.menu_ereader_camera) to { eReaderBurst = false; shootEReader() }
+            items += getString(R.string.menu_ereader_camera_burst) to { eReaderBurst = true; eReaderBurstCount = 0; shootEReader() }
+        }
+        if ((config.game.getString("battlechip", "0")?.toIntOrNull() ?: 0) > 0) items += getString(R.string.menu_battlechip) to { showBattlechip() }
+        if (cameraBound) items += getString(R.string.menu_camera_switch) to {
+            useFrontCamera = !useFrontCamera
+            startCamera()
+        }
+        if (hardware and NativeLib.HW_POCKETCAM != 0) {
+            items += getString(R.string.menu_camera_album) to { exportCameraAlbum() }
+            items += getString(if (cameraPicture == null) R.string.menu_camera_picture else R.string.menu_camera_live) to {
+                if (cameraPicture == null) pickCameraImage.launch(arrayOf("image/*")) else { cameraPicture = null; checkCamera() }
+            }
         }
         if (NativeLib.getPlatform() == 1 && config.bool("barcodeBoy", false)) items += getString(R.string.menu_barcode) to { readBarcode() }
         if (NativeLib.getPlatform() == 1 && config.bool("fullChanger", false)) items += getString(R.string.menu_full_changer) to { sendFullChanger() }
@@ -3122,30 +3206,33 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             items += getString(R.string.menu_soul_doll_export) to { exportSoulDoll.launch("souldoll.bin") }
         }
         if (NativeLib.getPlatform() == 0 && config.str("gbaGpioDevice", "0") == "2") items += getString(R.string.menu_mpos) to { chooseMpos() }
-        items += getString(R.string.menu_diagnose) to { showDiagnosis() }
-        items += getString(if (config.game.getString("compatMode", "") == "1") R.string.menu_compat_off else R.string.menu_compat_on) to { toggleCompatMode() }
-        if (hardware and NativeLib.HW_EREADER != 0) items += getString(R.string.menu_ereader_image) to { pickEReaderImage.launch(arrayOf("image/*")) }
-        if (hardware and NativeLib.HW_EREADER != 0) items += getString(R.string.menu_ereader_camera) to { eReaderBurst = false; shootEReader() }
-        if (hardware and NativeLib.HW_EREADER != 0) items += getString(R.string.menu_ereader_camera_burst) to { eReaderBurst = true; eReaderBurstCount = 0; shootEReader() }
-        if (hardware and NativeLib.HW_POCKETCAM != 0) items += getString(R.string.menu_camera_album) to { exportCameraAlbum() }
-        if (hardware and NativeLib.HW_POCKETCAM != 0) items += getString(if (cameraPicture == null) R.string.menu_camera_picture else R.string.menu_camera_live) to {
-            if (cameraPicture == null) pickCameraImage.launch(arrayOf("image/*")) else { cameraPicture = null; checkCamera() }
-        }
-        items += getString(R.string.menu_memory) to { activeDialog = null; MemorySearchDialog(this, store.cheatFile(romName)) { closeMenu() }.show() }
-        items += getString(R.string.menu_viewer) to { activeDialog = null; ViewerDialog(this) { closeMenu() }.show() }
-        items += getString(R.string.menu_script) to { showScriptMenu() }
-        if (NativeLib.getPlatform() == 0) items += getString(if (NativeLib.isGdbActive()) R.string.menu_gdb_stop else R.string.menu_gdb_start) to { toggleGdb() }
         val numbers = NativeLib.getMobileNumbers()
         if (numbers.isNotEmpty()) items += getString(R.string.menu_mobile) to { showMobileNumbers(numbers) }
+        if (!linked) items += getString(R.string.menu_swap_cart) to { chooseCartridge() }
+        if (NativeLib.getPlatform() == 0) items += getString(R.string.menu_change_save_type) to { chooseSaveTypeNow() }
+        if (NativeLib.getPlatform() == 1) items += getString(R.string.menu_align_rtc) to {
+            Toast.makeText(this, if (NativeLib.alignRtc()) R.string.rtc_aligned else R.string.rtc_not_mbc3, Toast.LENGTH_SHORT).show()
+        }
+        return items
+    }
+
+    private fun showDeviceMenu() = showItems(getString(R.string.menu_cat_devices), deviceMenuItems(), ::showMainMenu)
+
+    private fun showSettingsMenu() {
+        val items = ArrayList<Pair<String, () -> Unit>>()
         items += getString(R.string.menu_game_settings) to { SettingsActivity.open(this, romName) }
         items += getString(R.string.menu_settings) to { SettingsActivity.open(this, null) }
+        items += getString(R.string.menu_pad_edit) to { startPadEdit() }
+        showItems(getString(R.string.menu_cat_settings), items, ::showMainMenu)
+    }
+
+    private fun showHelpMenu() {
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        items += getString(R.string.menu_diagnose) to { showDiagnosis() }
+        items += getString(if (config.game.getString("compatMode", "") == "1") R.string.menu_compat_off else R.string.menu_compat_on) to { toggleCompatMode() }
+        items += getString(R.string.menu_compat_share) to { shareCompatEntry() }
         items += getString(R.string.menu_log) to { LogDialog.show(this) }
-        items += getString(R.string.menu_reset) to { NativeLib.reset() }
-        items += getString(R.string.menu_restart_fresh) to { confirmFresh() }
-        items += getString(R.string.menu_quit) to { finish() }
-        showDialog(PadDialog(this)
-            .setTitle(NativeLib.getGameTitle().trim().ifEmpty { romName.substringBeforeLast('.') })
-            .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() })
+        showItems(getString(R.string.menu_cat_help), items, ::showMainMenu)
     }
 
     private fun closeMenu() {
@@ -3219,6 +3306,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             row.addView(thumb)
             row.addView(label)
             row.setOnClickListener {
+                if (slot >= 1) stateSlot = slot // 選んだスロットを、メニューの上のセーブ・ロードでも使う
                 if (save) {
                     val ok = NativeLib.saveState(file.absolutePath)
                     if (ok) { saveThumb(slot); markStateVersion(file) }
@@ -3237,7 +3325,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         dialog = showDialog(PadDialog(this)
             .setTitle(if (save) R.string.menu_save_state else R.string.menu_load_state)
             .setView(android.widget.ScrollView(this).apply { addView(list) })
-            .setNegativeButton(android.R.string.cancel, null))
+            .setNegativeButton(android.R.string.cancel) { _, _ -> showStateMenu() })
+        dialog.setOnCancelListener { showStateMenu() } // 戻るで「ステート」の中へ戻る
     }
 
     companion object {
