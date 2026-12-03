@@ -2556,7 +2556,7 @@ class MemorySearchDialog(private val activity: AppCompatActivity, private val ch
                         textSize = 15f
                         typeface = android.graphics.Typeface.MONOSPACE
                         setPadding(0, pad / 2, 0, pad / 2)
-                        text = String.format(Locale.US, "%08X = %d%s", addr, cur, if (addr in frozen) getString(R.string.mem_frozen) else "")
+                        text = String.format(Locale.US, "%08X = %d%s", addr, cur, if (addr in frozen) activity.getString(R.string.mem_frozen) else "")
                         setOnClickListener { editValue(addr, cur) { refresh(count) } }
                     })
                 }

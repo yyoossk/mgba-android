@@ -515,7 +515,7 @@ object KeyMapDialog {
     private fun showFor(context: Context, profile: String?) {
         val prefs = GameConfig.globalPrefs(context)
         val actions = KeyMap.Action.values()
-        fun items() = actions.map { "${it.label(requireContext())}：${KeyMap.describe(requireContext(), KeyMap.codesFor(prefs, it, profile))}" }.toTypedArray()
+        fun items() = actions.map { "${it.label(context)}：${KeyMap.describe(context, KeyMap.codesFor(prefs, it, profile))}" }.toTypedArray()
         lateinit var dialog: AlertDialog
         dialog = PadDialog(context)
             .setTitle(if (profile == null) context.getString(R.string.keymap_title) else KeyMap.profileName(prefs, profile))
@@ -533,7 +533,7 @@ object KeyMapDialog {
     private fun capture(context: Context, action: KeyMap.Action, profile: String?, done: () -> Unit) {
         val prefs = GameConfig.globalPrefs(context)
         PadDialog(context)
-            .setTitle(action.label(requireContext()))
+            .setTitle(action.label(context))
             .setMessage(R.string.keymap_press)
             .setNeutralButton(R.string.keymap_clear) { _, _ ->
                 KeyMap.setCodes(prefs, action, emptyList(), profile)
