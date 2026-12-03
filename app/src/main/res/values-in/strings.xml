@@ -1180,4 +1180,6 @@
     <string name="pg_scr_throttle_title">Kecepatan</string>
     <string name="pg_scr_overlay_title">Tombol di layar</string>
     <string name="pg_scr_power_title">Daya / performa</string>
+    <string name="pg_externalBuiltIn_title">Gunakan juga layar kedua bawaan</string>
+    <string name="pg_externalBuiltIn_summary">Pada perangkat dua layar seperti AYN Thor, tampilkan game di layar bawah. Mati: main di layar utama</string>
 </resources>

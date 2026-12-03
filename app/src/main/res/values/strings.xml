@@ -1207,4 +1207,6 @@
     <string name="pg_scr_throttle_title">Speed</string>
     <string name="pg_scr_overlay_title">On-screen buttons</string>
     <string name="pg_scr_power_title">Power / performance</string>
+    <string name="pg_externalBuiltIn_title">Also use a built-in second screen</string>
+    <string name="pg_externalBuiltIn_summary">For dual-screen devices such as the AYN Thor: show the game on the lower screen. Off: play on the main screen</string>
 </resources>

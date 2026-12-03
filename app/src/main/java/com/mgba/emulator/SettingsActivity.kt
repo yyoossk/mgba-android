@@ -284,6 +284,16 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
 
 /** ゲームごとの設定 */
 class GameSettingsFragment : PreferenceFragmentCompat() {
+    companion object {
+        /** GBA のゲームだけで使う設定 */
+        private val GBA_ONLY = setOf("saveType", "rtcForce", "saveConvert", "hwRumble", "hwTilt", "hwGyro", "hwLight", "gbPlayer", "lightMode",
+            "battlechip", "battlechipFlavor", "dolphinHost", "dolphinSearch", "audioHle", "vbaBugCompat", "mirroring", "idleLoop", "flashId",
+            "romPad", "gbaPrefetch", "gbaRamInit", "rtcTzFix", "gbaGpioDevice", "romFlashIntel", "saveTiming")
+        /** GB・GBC のゲームだけで使う設定 */
+        private val GB_ONLY = setOf("gbModel", "sgbBorders", "gbColors", "gbPalette", "gbMbc", "gbSramMax", "gbRamInit", "noHaltBug", "rtcAlign",
+            "barcodeBoy", "turboFile", "turboFileCard", "turboFileProtect", "dmg07", "fullChanger", "printer")
+    }
+
     private lateinit var store: RomStore
     private lateinit var romName: String
 
@@ -356,6 +366,7 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         preferenceManager.sharedPreferencesMode = CoreSwitch.prefsMode() // 開発版のコアは別のプロセスで動くので、毎回読み直す
         setPreferencesFromResource(R.xml.prefs_game, rootKey)
         preferenceScreen.allowMultiLineTitles()
+        hideOtherPlatform()
         // mGBA の版を選べるのは、安定版のアプリ（開発版のコアも入っている）だけ
         findPreference<ListPreference>("core")?.isVisible = CoreSwitch.devCoreAvailable(requireContext())
 
@@ -398,6 +409,22 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
             }
         }
         updateSummaries()
+    }
+
+    /** GBA のゲームでは GB だけの設定を、GB・GBC のゲームでは GBA だけの設定を出さない（拡張子で分からないとき＝zip などは全部出す） */
+    private fun hideOtherPlatform() {
+        val ext = romName.substringAfterLast('.', "").lowercase()
+        val gba = ext in setOf("gba", "agb", "mb")
+        val gb = ext in setOf("gb", "gbc", "sgb", "cgb", "dmg")
+        if (!gba && !gb) return
+        val hide = if (gba) GB_ONLY else GBA_ONLY
+        hide.forEach { findPreference<Preference>(it)?.isVisible = false }
+        // 中身が全部隠れた分類は、見出しごと隠す
+        val root = preferenceScreen
+        for (i in 0 until root.preferenceCount) {
+            val g = root.getPreference(i) as? androidx.preference.PreferenceGroup ?: continue
+            g.isVisible = (0 until g.preferenceCount).any { g.getPreference(it).isVisible }
+        }
     }
 
     private fun updateSummaries() {

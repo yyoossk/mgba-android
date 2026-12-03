@@ -1180,4 +1180,6 @@
     <string name="pg_scr_throttle_title">Hız</string>
     <string name="pg_scr_overlay_title">Ekran düğmeleri</string>
     <string name="pg_scr_power_title">Güç / performans</string>
+    <string name="pg_externalBuiltIn_title">Dahili 2. ekranı da kullan</string>
+    <string name="pg_externalBuiltIn_summary">AYN Thor gibi çift ekranlı cihazlarda oyunu alt ekranda göster. Kapalı: ana ekranda oyna</string>
 </resources>

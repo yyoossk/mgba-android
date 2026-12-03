@@ -1180,4 +1180,6 @@
     <string name="pg_scr_throttle_title">Velocidade</string>
     <string name="pg_scr_overlay_title">Botões na tela</string>
     <string name="pg_scr_power_title">Energia / desempenho</string>
+    <string name="pg_externalBuiltIn_title">Usar também a segunda tela integrada</string>
+    <string name="pg_externalBuiltIn_summary">Em aparelhos de duas telas como o AYN Thor, mostra o jogo embaixo. Desligado: joga na tela principal</string>
 </resources>

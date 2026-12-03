@@ -22,8 +22,17 @@ import androidx.appcompat.app.AppCompatActivity
 class ExternalScreen(
     private val activity: AppCompatActivity,
     private val aspect: () -> Float,
+    private val builtInToo: Boolean = false,
     private val onSurface: (Surface?) -> Unit,
 ) : DisplayManager.DisplayListener {
+    /** 今映している画面が広い色（Display P3 など）に対応しているか */
+    val wideColor: Boolean get() = presentation?.display?.isWideColorGamut == true
+
+    /** 本体に付いている 2 つ目の画面（AYN Thor の下の画面など）か。分からなければ false（外部の画面として扱う） */
+    private fun isBuiltIn(d: Display): Boolean = runCatching {
+        (Display::class.java.getMethod("getType").invoke(d) as Int) == 1 // Display.TYPE_INTERNAL
+    }.getOrDefault(false)
+
     private val dm = activity.getSystemService(DisplayManager::class.java)
     private var presentation: GamePresentation? = null
 
@@ -38,7 +47,8 @@ class ExternalScreen(
     }
 
     private fun update() {
-        val d = dm?.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)?.firstOrNull()
+        // 本体の 2 つ目の画面には、設定で選んだときだけ映す（ふつうは手元の画面で遊ぶ）
+        val d = dm?.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)?.firstOrNull { builtInToo || !isBuiltIn(it) }
         if (d == null) {
             dismiss()
             return

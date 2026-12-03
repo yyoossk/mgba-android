@@ -1208,4 +1208,6 @@
     <string name="pg_scr_throttle_title">速度</string>
     <string name="pg_scr_overlay_title">畫面按鍵</string>
     <string name="pg_scr_power_title">電源・效能</string>
+    <string name="pg_externalBuiltIn_title">也使用機身的第二塊螢幕</string>
+    <string name="pg_externalBuiltIn_summary">適用於 AYN Thor 等雙螢幕裝置：在下方螢幕顯示遊戲。關閉：在主螢幕上玩</string>
 </resources>

@@ -1207,4 +1207,6 @@
     <string name="pg_scr_throttle_title">速度</string>
     <string name="pg_scr_overlay_title">屏幕按键</string>
     <string name="pg_scr_power_title">电源与性能</string>
+    <string name="pg_externalBuiltIn_title">也使用机身的第二块屏幕</string>
+    <string name="pg_externalBuiltIn_summary">适用于 AYN Thor 等双屏设备：在下方屏幕显示游戏。关闭：在主屏幕上玩</string>
 </resources>

@@ -1180,4 +1180,6 @@
     <string name="pg_scr_throttle_title">Швидкість</string>
     <string name="pg_scr_overlay_title">Екранні кнопки</string>
     <string name="pg_scr_power_title">Живлення й швидкість</string>
+    <string name="pg_externalBuiltIn_title">Також використовувати вбудований 2-й екран</string>
+    <string name="pg_externalBuiltIn_summary">На пристроях із двома екранами (AYN Thor) показувати гру на нижньому. Вимк.: грати на основному екрані</string>
 </resources>

@@ -541,7 +541,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         startControllers()
         // 外部ディスプレイにゲームの画面だけを映す（1 台で 2 本つないでいるときは使わない）
         if (linkRoms.isEmpty() && config.bool("externalDisplay", true)) {
-            externalScreen = ExternalScreen(this, { videoW.toFloat() / videoH.coerceAtLeast(1) }) { s -> onExternalSurface(s) }.also { it.start() }
+            externalScreen = ExternalScreen(this, { videoW.toFloat() / videoH.coerceAtLeast(1) }, config.bool("externalBuiltIn", false)) { s -> onExternalSurface(s) }.also { it.start() }
         }
 
         // 前回の続きから（通信ケーブルのときは相手とずれるので使わない）
@@ -879,6 +879,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         externalSurface = s
         // 外部ディスプレイの表示の遅れに、スマホから出る音を合わせる（音も HDMI に出ているときは要らない）
         NativeLib.setExternalDisplayAv(s != null && config.bool("extDisplayAv", true) && !AudioRoute.isHdmi(this))
+        // 色鮮やか（Display P3）は、映す画面が広い色に対応しているときだけ（対応していない画面では色がおかしくなる）
+        val vivid = config.bool("hdrAuto", true) && AutoQuality.wideScreen(this)
+        NativeLib.setVivid(if (s != null) vivid && externalScreen?.wideColor == true else vivid)
         if (s != null) {
             NativeLib.setSurface(s)
             if (was == null) Toast.makeText(this, R.string.external_display_on, Toast.LENGTH_SHORT).show()

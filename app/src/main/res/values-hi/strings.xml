@@ -1180,4 +1180,6 @@
     <string name="pg_scr_throttle_title">स्पीड</string>
     <string name="pg_scr_overlay_title">स्क्रीन के बटन</string>
     <string name="pg_scr_power_title">पावर / परफ़ॉर्मेंस</string>
+    <string name="pg_externalBuiltIn_title">बिल्ट-इन दूसरी स्क्रीन भी इस्तेमाल करें</string>
+    <string name="pg_externalBuiltIn_summary">AYN Thor जैसे दो-स्क्रीन डिवाइस पर गेम नीचे की स्क्रीन पर दिखाएँ। बंद: मुख्य स्क्रीन पर खेलें</string>
 </resources>

@@ -1180,4 +1180,6 @@
     <string name="pg_scr_throttle_title">السرعة</string>
     <string name="pg_scr_overlay_title">أزرار الشاشة</string>
     <string name="pg_scr_power_title">الطاقة / الأداء</string>
+    <string name="pg_externalBuiltIn_title">استخدام الشاشة الثانية المدمجة أيضًا</string>
+    <string name="pg_externalBuiltIn_summary">في الأجهزة ذات الشاشتين مثل AYN Thor تُعرض اللعبة على الشاشة السفلية. عند الإيقاف: اللعب على الشاشة الرئيسية</string>
 </resources>

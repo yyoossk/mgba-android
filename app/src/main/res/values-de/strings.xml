@@ -1180,4 +1180,6 @@
     <string name="pg_scr_throttle_title">Geschwindigkeit</string>
     <string name="pg_scr_overlay_title">Bildschirmtasten</string>
     <string name="pg_scr_power_title">Energie / Leistung</string>
+    <string name="pg_externalBuiltIn_title">Auch den eingebauten 2. Bildschirm nutzen</string>
+    <string name="pg_externalBuiltIn_summary">Bei Geräten mit zwei Bildschirmen (AYN Thor) das Spiel unten zeigen. Aus: auf dem Hauptbildschirm spielen</string>
 </resources>

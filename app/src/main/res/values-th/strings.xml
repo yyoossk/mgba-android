@@ -1180,4 +1180,6 @@
     <string name="pg_scr_throttle_title">ความเร็ว</string>
     <string name="pg_scr_overlay_title">ปุ่มบนหน้าจอ</string>
     <string name="pg_scr_power_title">พลังงาน / ประสิทธิภาพ</string>
+    <string name="pg_externalBuiltIn_title">ใช้หน้าจอที่ 2 ในตัวเครื่องด้วย</string>
+    <string name="pg_externalBuiltIn_summary">สำหรับเครื่องสองจอ เช่น AYN Thor แสดงเกมบนจอล่าง ปิด: เล่นบนจอหลัก</string>
 </resources>

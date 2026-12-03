@@ -1180,4 +1180,6 @@
     <string name="pg_scr_throttle_title">Tốc độ</string>
     <string name="pg_scr_overlay_title">Nút trên màn hình</string>
     <string name="pg_scr_power_title">Năng lượng / hiệu năng</string>
+    <string name="pg_externalBuiltIn_title">Dùng cả màn hình thứ 2 tích hợp</string>
+    <string name="pg_externalBuiltIn_summary">Trên máy hai màn hình như AYN Thor, hiện game ở màn hình dưới. Tắt: chơi trên màn hình chính</string>
 </resources>

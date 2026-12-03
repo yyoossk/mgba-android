@@ -30,7 +30,7 @@ static void gpuGoLight(const char* why) {
 
 /* ---- 1) Android 16 の GPU の余裕 ---- */
 static int (*ghGet)(const void* params, float* out) = NULL;
-static int64_t (*ghMinInterval)(void) = NULL;
+static int (*ghMinInterval)(int64_t* outMillis) = NULL; /* int ASystemHealth_getGpuHeadroomMinIntervalMillis(int64_t* out)（out は NULL 不可） */
 static bool ghLoaded = false;
 static int64_t ghLast = 0;
 static int ghLowRun = 0;
@@ -41,14 +41,18 @@ static void gpuHeadroomPoll(void) {
 		void* lib = dlopen("libandroid.so", RTLD_NOW);
 		if (lib) {
 			ghGet = (int (*)(const void*, float*)) dlsym(lib, "ASystemHealth_getGpuHeadroom");
-			ghMinInterval = (int64_t (*)(void)) dlsym(lib, "ASystemHealth_getGpuHeadroomMinIntervalMillis");
+			ghMinInterval = (int (*)(int64_t*)) dlsym(lib, "ASystemHealth_getGpuHeadroomMinIntervalMillis");
 		}
 	}
 	if (!ghGet) return;
 	int f = atomic_load(&screenEffect);
 	if (f < 7 || f > 9) return; /* 軽い画面効果のときは測らなくてよい */
 	int64_t now = nowNs();
-	int64_t minMs = ghMinInterval ? ghMinInterval() : 1000;
+	int64_t minMs = 1000;
+	if (ghMinInterval) {
+		int64_t v = 0;
+		if (ghMinInterval(&v) == 0 && v > 0) minMs = v; /* 前は引数なしで呼んでいて、Android 17 で落ちていた */
+	}
 	if (minMs < 1000) minMs = 1000;
 	if (now - ghLast < minMs * 1000000LL) return;
 	ghLast = now;

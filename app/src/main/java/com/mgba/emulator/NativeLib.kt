@@ -279,6 +279,9 @@ object NativeLib {
     /** 第29弾：端末が熱い（高画質の拡大・音の補間・重い音の効果を軽くする） */
     @JvmStatic external fun setThermalLight(on: Boolean)
 
+    /** 色鮮やか（Display P3）にするか。次に画面をつないだときから */
+    @JvmStatic external fun setVivid(on: Boolean)
+
     /** 第28弾：メモリーが足りないとき（onTrimMemory の level） */
     @JvmStatic external fun trimMemory(level: Int)
 

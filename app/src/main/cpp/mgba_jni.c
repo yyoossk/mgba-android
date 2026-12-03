@@ -4897,6 +4897,13 @@ JNIEXPORT void JNICALL JNI_FN(setTurbo)(JNIEnv* env, jclass clazz, jint mask, ji
 	atomic_store(&turboHeld, (unsigned) mask);
 }
 
+/* 色鮮やか（Display P3）にするか。次に画面をつないだときから（外部の画面が広い色に対応していないとき切る） */
+JNIEXPORT void JNICALL JNI_FN(setVivid)(JNIEnv* env, jclass clazz, jboolean on) {
+	(void) env;
+	(void) clazz;
+	vividWanted = on ? true : false;
+}
+
 /* 第29弾：端末が熱い（Kotlin が熱の余裕を見て知らせる）。高画質の拡大・音の補間・重い音の効果を軽くする */
 JNIEXPORT void JNICALL JNI_FN(setThermalLight)(JNIEnv* env, jclass clazz, jboolean on) {
 	(void) env;

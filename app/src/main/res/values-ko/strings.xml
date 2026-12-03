@@ -1207,4 +1207,6 @@
     <string name="pg_scr_throttle_title">속도</string>
     <string name="pg_scr_overlay_title">화면 버튼</string>
     <string name="pg_scr_power_title">전원·성능</string>
+    <string name="pg_externalBuiltIn_title">본체의 두 번째 화면에도 표시</string>
+    <string name="pg_externalBuiltIn_summary">AYN Thor 같은 2화면 기기에서 아래 화면에 게임을 표시합니다. 끄면 기본 화면에서 플레이</string>
 </resources>
