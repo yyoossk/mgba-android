@@ -1394,14 +1394,15 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val now = android.os.SystemClock.uptimeMillis()
         if (now - padVibAt < 2000) return padVibCache
         padVibAt = now
-        padVibCache = runCatching {
-            android.view.InputDevice.getDeviceIds().mapNotNull { id ->
+        padVibCache = runCatching<List<android.os.Vibrator>> {
+            android.view.InputDevice.getDeviceIds().toList().mapNotNull { id: Int ->
                 val d = android.view.InputDevice.getDevice(id) ?: return@mapNotNull null
                 val pad = d.sources and android.view.InputDevice.SOURCE_GAMEPAD == android.view.InputDevice.SOURCE_GAMEPAD ||
                     d.sources and android.view.InputDevice.SOURCE_JOYSTICK == android.view.InputDevice.SOURCE_JOYSTICK
                 if (!pad) return@mapNotNull null
                 val vib = if (Build.VERSION.SDK_INT >= 31) d.vibratorManager.defaultVibrator else @Suppress("DEPRECATION") d.vibrator
-                vib.takeIf { it.hasVibrator() }
+                val v: android.os.Vibrator? = vib
+                v?.takeIf { it.hasVibrator() }
             }
         }.getOrDefault(emptyList())
         return padVibCache
