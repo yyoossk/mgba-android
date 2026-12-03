@@ -1,3 +1,6 @@
+# mGBA 開発版の不具合の直しを安定版に移した写し（backport/。安定版のときだけ使う）
+set(MGBA_BACKPORT_DIR "${CMAKE_CURRENT_LIST_DIR}/backport")
+
 # スーパーゲームボーイの 2〜4 人用：mGBA の gb/io.c の一部を書き換えた写しを使う
 # （元のファイルは変えない。2〜4 人目のボタンを mgbaAndroidSgbKeys から読む）
 function(mgba_patch_sgb MGBA_SRC_DIR)
@@ -63,6 +66,10 @@ endfunction()
 # ソースの一部を書き換えた写しを使う（元のファイルは変えない）。FROM と TO を組で並べる
 function(mgba_replace_source MGBA_SRC_DIR REL OUTNAME)
 	set(SRC "${MGBA_SRC_DIR}/${REL}")
+	# 安定版で、開発版の直しを移した写しがあれば、そちらを書き換える
+	if(NOT MGBA_SRC_DIR MATCHES "mgba-dev" AND EXISTS "${MGBA_BACKPORT_DIR}/${REL}")
+		set(SRC "${MGBA_BACKPORT_DIR}/${REL}")
+	endif()
 	if(NOT EXISTS "${SRC}")
 		return()
 	endif()
@@ -191,4 +198,28 @@ function(mgba_patch_gba_audio MGBA_SRC_DIR)
 		"		int psgShift = 4 - audio->volume@SC@\n		int dsA_ = audio->chA.samples[sample], dsB_ = audio->chB.samples[sample]@SC@\n		{ extern int mgbaAndroidDsSmooth@SC@ if (mgbaAndroidDsSmooth) { static int sA_, sB_@SC@ static const int k_[4] = { 200, 137, 81, 45 }@SC@ int kk_ = k_[GBARegisterSOUNDBIASGetResolution(audio->soundbias) & 3]@SC@ sA_ += (((dsA_ << 8) - sA_) * kk_) >> 8@SC@ sB_ += (((dsB_ << 8) - sB_) * kk_) >> 8@SC@ dsA_ = sA_ >> 8@SC@ dsB_ = sB_ >> 8@SC@ } }"
 		"(audio->chA.samples[sample] << 2)" "(dsA_ << 2)"
 		"(audio->chB.samples[sample] << 2)" "(dsB_ << 2)")
+endfunction()
+
+# 開発版の直しを移した写し（backport/）を安定版で使う。ほかの書き換えのあとに呼ぶ
+#   ヘッダー（構造体が変わる）も差し替えるので、mGBA 本体と、mGBA の中身を使うターゲットの両方に呼ぶ
+function(mgba_apply_backports MGBA_SRC_DIR)
+	if(MGBA_SRC_DIR MATCHES "mgba-dev")
+		return()
+	endif()
+	file(GLOB_RECURSE BP_SRCS RELATIVE "${MGBA_BACKPORT_DIR}" "${MGBA_BACKPORT_DIR}/src/*.c")
+	get_target_property(SRCS mgba SOURCES)
+	set(NEW_SRCS "")
+	foreach(S ${SRCS})
+		set(R "${S}")
+		foreach(B ${BP_SRCS})
+			string(REGEX REPLACE "\\." "\\\\." BRE "${B}")
+			if(S MATCHES "${BRE}$")
+				set(R "${MGBA_BACKPORT_DIR}/${B}")
+			endif()
+		endforeach()
+		list(APPEND NEW_SRCS "${R}")
+	endforeach()
+	set_target_properties(mgba PROPERTIES SOURCES "${NEW_SRCS}")
+	target_include_directories(mgba BEFORE PRIVATE "${MGBA_BACKPORT_DIR}/include")
+	message(STATUS "開発版の不具合の直しを安定版に移した写しを使います（${MGBA_BACKPORT_DIR}）")
 endfunction()

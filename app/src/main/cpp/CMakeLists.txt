@@ -70,8 +70,12 @@ mgba_patch_gba_audio(${MGBA_DIR})
 if(NOT MGBA_DEV)
 	mgba_patch_uart(${MGBA_DIR})
 endif()
+mgba_apply_backports(${MGBA_DIR}) # 安定版：開発版の不具合の直しを移す（最後に）
 
 add_library(mgbadroid SHARED mgba_jni.c)
+if(NOT MGBA_DEV)
+	target_include_directories(mgbadroid BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/backport/include) # mGBA 本体と同じ構造体を見る
+endif()
 # mGBA 本体と同じ定義でコンパイルする（構造体の中身が定義によって変わるため、違うと壊れる）
 get_target_property(MGBA_DEFS mgba COMPILE_DEFINITIONS)
 get_directory_property(MGBA_DIR_DEFS DIRECTORY ${MGBA_DIR} COMPILE_DEFINITIONS)
