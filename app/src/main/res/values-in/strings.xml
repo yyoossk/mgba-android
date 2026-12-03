@@ -1154,14 +1154,11 @@
     <string name="pg_updateAuto_summary">Memeriksa GitHub paling sering 6 jam sekali. Versi baru diunduh di latar belakang, lalu diminta konfirmasi sebelum dipasang</string>
     <string name="pg_updateWifiOnly_title">Unduh hanya lewat Wi-Fi</string>
     <string name="pg_updateWifiOnly_summary">Saat memakai data seluler, hanya memberi tahu ada versi baru</string>
-    <string name="update_current">Versi saat ini: build %1$d</string>
     <string name="update_local_build">Salinan ini dibuat secara lokal sehingga tidak bisa memperbarui sendiri</string>
     <string name="update_checking">Memeriksa pembaruan…</string>
-    <string name="update_latest">Anda memakai versi terbaru (build %1$d)</string>
     <string name="update_failed">Gagal memeriksa pembaruan: %1$s</string>
     <string name="update_title">Pembaruan tersedia</string>
     <string name="update_ready_title">Pembaruan sudah diunduh</string>
-    <string name="update_message">Build %1$d → build %2$d (%3$s MB)\n\n%4$s</string>
     <string name="update_install">Perbarui</string>
     <string name="update_later">Nanti</string>
     <string name="update_skip">Lewati</string>
@@ -1182,4 +1179,7 @@
     <string name="pg_scr_power_title">Daya / performa</string>
     <string name="pg_externalBuiltIn_title">Gunakan juga layar kedua bawaan</string>
     <string name="pg_externalBuiltIn_summary">Pada perangkat dua layar seperti AYN Thor, tampilkan game di layar bawah. Mati: main di layar utama</string>
+    <string name="update_current">Versi saat ini: %1$s</string>
+    <string name="update_latest">Anda memakai versi terbaru (%1$s)</string>
+    <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
 </resources>

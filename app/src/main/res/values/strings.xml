@@ -1181,14 +1181,11 @@
     <string name="pg_updateAuto_summary">Looks at GitHub at most once every 6 hours. A new version is downloaded in the background, then you\'re asked before it\'s installed</string>
     <string name="pg_updateWifiOnly_title">Download automatically only on Wi-Fi</string>
     <string name="pg_updateWifiOnly_summary">On mobile data, you\'re only told that a new version exists</string>
-    <string name="update_current">Current version: build %1$d</string>
     <string name="update_local_build">This copy was built locally, so it can\'t update itself</string>
     <string name="update_checking">Checking for updates…</string>
-    <string name="update_latest">You have the latest version (build %1$d)</string>
     <string name="update_failed">Couldn\'t check for updates: %1$s</string>
     <string name="update_title">Update available</string>
     <string name="update_ready_title">Update downloaded</string>
-    <string name="update_message">Build %1$d → build %2$d (%3$s MB)\n\n%4$s</string>
     <string name="update_install">Update</string>
     <string name="update_later">Later</string>
     <string name="update_skip">Skip</string>
@@ -1209,4 +1206,7 @@
     <string name="pg_scr_power_title">Power / performance</string>
     <string name="pg_externalBuiltIn_title">Also use a built-in second screen</string>
     <string name="pg_externalBuiltIn_summary">For dual-screen devices such as the AYN Thor: show the game on the lower screen. Off: play on the main screen</string>
+    <string name="update_current">Current version: %1$s</string>
+    <string name="update_latest">You have the latest version (%1$s)</string>
+    <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
 </resources>

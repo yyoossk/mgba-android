@@ -1154,14 +1154,11 @@
     <string name="pg_updateAuto_summary">يتحقق من GitHub مرة كل 6 ساعات على الأكثر. يُنزَّل الإصدار الجديد في الخلفية ثم يُطلب التأكيد قبل التثبيت</string>
     <string name="pg_updateWifiOnly_title">التنزيل عبر Wi-Fi فقط</string>
     <string name="pg_updateWifiOnly_summary">عند استخدام بيانات الجوّال يُكتفى بالإعلام بوجود إصدار جديد</string>
-    <string name="update_current">الإصدار الحالي: البناء %1$d</string>
     <string name="update_local_build">هذه النسخة مبنية محليًا ولا يمكنها التحديث تلقائيًا</string>
     <string name="update_checking">جارٍ التحقق من التحديثات…</string>
-    <string name="update_latest">لديك أحدث إصدار (البناء %1$d)</string>
     <string name="update_failed">تعذّر التحقق من التحديثات: %1$s</string>
     <string name="update_title">يتوفر تحديث</string>
     <string name="update_ready_title">تم تنزيل التحديث</string>
-    <string name="update_message">البناء %1$d ← البناء %2$d (%3$s ميغابايت)\n\n%4$s</string>
     <string name="update_install">تحديث</string>
     <string name="update_later">لاحقًا</string>
     <string name="update_skip">تخطٍّ</string>
@@ -1182,4 +1179,7 @@
     <string name="pg_scr_power_title">الطاقة / الأداء</string>
     <string name="pg_externalBuiltIn_title">استخدام الشاشة الثانية المدمجة أيضًا</string>
     <string name="pg_externalBuiltIn_summary">في الأجهزة ذات الشاشتين مثل AYN Thor تُعرض اللعبة على الشاشة السفلية. عند الإيقاف: اللعب على الشاشة الرئيسية</string>
+    <string name="update_current">الإصدار الحالي: %1$s</string>
+    <string name="update_latest">لديك أحدث إصدار (%1$s)</string>
+    <string name="update_message">%1$s ← %2$s (%3$s ميغابايت)\n\n%4$s</string>
 </resources>

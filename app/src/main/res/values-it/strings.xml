@@ -1154,14 +1154,11 @@
     <string name="pg_updateAuto_summary">Controlla GitHub al massimo ogni 6 ore. La nuova versione viene scaricata in background e viene chiesta conferma prima dell’installazione</string>
     <string name="pg_updateWifiOnly_title">Scarica solo con Wi-Fi</string>
     <string name="pg_updateWifiOnly_summary">Con i dati mobili viene solo segnalata la nuova versione</string>
-    <string name="update_current">Versione attuale: build %1$d</string>
     <string name="update_local_build">Questa copia è stata compilata in locale e non può aggiornarsi</string>
     <string name="update_checking">Ricerca aggiornamenti…</string>
-    <string name="update_latest">Hai l’ultima versione (build %1$d)</string>
     <string name="update_failed">Impossibile controllare gli aggiornamenti: %1$s</string>
     <string name="update_title">Aggiornamento disponibile</string>
     <string name="update_ready_title">Aggiornamento scaricato</string>
-    <string name="update_message">Build %1$d → build %2$d (%3$s MB)\n\n%4$s</string>
     <string name="update_install">Aggiorna</string>
     <string name="update_later">Più tardi</string>
     <string name="update_skip">Salta</string>
@@ -1182,4 +1179,7 @@
     <string name="pg_scr_power_title">Energia / prestazioni</string>
     <string name="pg_externalBuiltIn_title">Usa anche il secondo schermo integrato</string>
     <string name="pg_externalBuiltIn_summary">Sui dispositivi a due schermi come AYN Thor, mostra il gioco in basso. Disattivato: gioca sullo schermo principale</string>
+    <string name="update_current">Versione attuale: %1$s</string>
+    <string name="update_latest">Hai l’ultima versione (%1$s)</string>
+    <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
 </resources>

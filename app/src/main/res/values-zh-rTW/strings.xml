@@ -1182,14 +1182,11 @@
     <string name="pg_updateAuto_summary">最多每 6 小時查看一次 GitHub。新版本在背景下載，安裝前會詢問</string>
     <string name="pg_updateWifiOnly_title">僅在 Wi-Fi 下自動下載</string>
     <string name="pg_updateWifiOnly_summary">使用行動數據時只提示有新版本</string>
-    <string name="update_current">目前版本：第 %1$d 版</string>
     <string name="update_local_build">這是本機建置的版本，無法自動更新</string>
     <string name="update_checking">正在檢查更新…</string>
-    <string name="update_latest">已是最新版本（第 %1$d 版）</string>
     <string name="update_failed">無法檢查更新：%1$s</string>
     <string name="update_title">有可用的更新</string>
     <string name="update_ready_title">更新已下載</string>
-    <string name="update_message">第 %1$d 版 → 第 %2$d 版（%3$s MB）\n\n%4$s</string>
     <string name="update_install">更新</string>
     <string name="update_later">稍後</string>
     <string name="update_skip">略過此版</string>
@@ -1210,4 +1207,7 @@
     <string name="pg_scr_power_title">電源・效能</string>
     <string name="pg_externalBuiltIn_title">也使用機身的第二塊螢幕</string>
     <string name="pg_externalBuiltIn_summary">適用於 AYN Thor 等雙螢幕裝置：在下方螢幕顯示遊戲。關閉：在主螢幕上玩</string>
+    <string name="update_current">目前版本：%1$s</string>
+    <string name="update_latest">已是最新版本（%1$s）</string>
+    <string name="update_message">%1$s → %2$s（%3$s MB）\n\n%4$s</string>
 </resources>

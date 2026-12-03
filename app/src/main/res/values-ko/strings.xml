@@ -1181,14 +1181,11 @@
     <string name="pg_updateAuto_summary">GitHub을 최대 6시간에 한 번 확인합니다. 새 버전은 백그라운드에서 받고, 설치 전에 묻습니다</string>
     <string name="pg_updateWifiOnly_title">Wi-Fi에서만 자동 다운로드</string>
     <string name="pg_updateWifiOnly_summary">모바일 데이터에서는 새 버전이 있다는 것만 알립니다</string>
-    <string name="update_current">현재 버전: 빌드 %1$d</string>
     <string name="update_local_build">로컬에서 빌드한 버전이라 자동 업데이트할 수 없습니다</string>
     <string name="update_checking">업데이트 확인 중…</string>
-    <string name="update_latest">최신 버전입니다(빌드 %1$d)</string>
     <string name="update_failed">업데이트를 확인하지 못했습니다: %1$s</string>
     <string name="update_title">업데이트 가능</string>
     <string name="update_ready_title">업데이트를 다운로드했습니다</string>
-    <string name="update_message">빌드 %1$d → 빌드 %2$d (%3$s MB)\n\n%4$s</string>
     <string name="update_install">업데이트</string>
     <string name="update_later">나중에</string>
     <string name="update_skip">건너뛰기</string>
@@ -1209,4 +1206,7 @@
     <string name="pg_scr_power_title">전원·성능</string>
     <string name="pg_externalBuiltIn_title">본체의 두 번째 화면에도 표시</string>
     <string name="pg_externalBuiltIn_summary">AYN Thor 같은 2화면 기기에서 아래 화면에 게임을 표시합니다. 끄면 기본 화면에서 플레이</string>
+    <string name="update_current">현재 버전: %1$s</string>
+    <string name="update_latest">최신 버전입니다(%1$s)</string>
+    <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
 </resources>

@@ -1154,14 +1154,11 @@
     <string name="pg_updateAuto_summary">ตรวจ GitHub อย่างมาก 6 ชั่วโมงครั้ง ดาวน์โหลดเวอร์ชันใหม่เบื้องหลัง แล้วถามก่อนติดตั้ง</string>
     <string name="pg_updateWifiOnly_title">ดาวน์โหลดผ่าน Wi-Fi เท่านั้น</string>
     <string name="pg_updateWifiOnly_summary">เมื่อใช้เน็ตมือถือ จะแจ้งเพียงว่ามีเวอร์ชันใหม่</string>
-    <string name="update_current">เวอร์ชันปัจจุบัน: บิลด์ %1$d</string>
     <string name="update_local_build">สำเนานี้บิลด์ในเครื่อง จึงอัปเดตเองไม่ได้</string>
     <string name="update_checking">กำลังตรวจหาอัปเดต…</string>
-    <string name="update_latest">เป็นเวอร์ชันล่าสุดแล้ว (บิลด์ %1$d)</string>
     <string name="update_failed">ตรวจหาอัปเดตไม่ได้: %1$s</string>
     <string name="update_title">มีอัปเดต</string>
     <string name="update_ready_title">ดาวน์โหลดอัปเดตแล้ว</string>
-    <string name="update_message">บิลด์ %1$d → บิลด์ %2$d (%3$s MB)\n\n%4$s</string>
     <string name="update_install">อัปเดต</string>
     <string name="update_later">ภายหลัง</string>
     <string name="update_skip">ข้าม</string>
@@ -1182,4 +1179,7 @@
     <string name="pg_scr_power_title">พลังงาน / ประสิทธิภาพ</string>
     <string name="pg_externalBuiltIn_title">ใช้หน้าจอที่ 2 ในตัวเครื่องด้วย</string>
     <string name="pg_externalBuiltIn_summary">สำหรับเครื่องสองจอ เช่น AYN Thor แสดงเกมบนจอล่าง ปิด: เล่นบนจอหลัก</string>
+    <string name="update_current">เวอร์ชันปัจจุบัน: %1$s</string>
+    <string name="update_latest">เป็นเวอร์ชันล่าสุดแล้ว (%1$s)</string>
+    <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
 </resources>

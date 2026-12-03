@@ -1154,14 +1154,11 @@
     <string name="pg_updateAuto_summary">GitHub en fazla 6 saatte bir denetlenir. Yeni sürüm arka planda indirilir, kurmadan önce sorulur</string>
     <string name="pg_updateWifiOnly_title">Yalnızca Wi-Fi\'da indir</string>
     <string name="pg_updateWifiOnly_summary">Mobil veride yalnızca yeni sürüm olduğu bildirilir</string>
-    <string name="update_current">Geçerli sürüm: derleme %1$d</string>
     <string name="update_local_build">Bu kopya yerelde derlendi, kendini güncelleyemez</string>
     <string name="update_checking">Güncellemeler denetleniyor…</string>
-    <string name="update_latest">En son sürüm yüklü (derleme %1$d)</string>
     <string name="update_failed">Güncellemeler denetlenemedi: %1$s</string>
     <string name="update_title">Güncelleme var</string>
     <string name="update_ready_title">Güncelleme indirildi</string>
-    <string name="update_message">Derleme %1$d → derleme %2$d (%3$s MB)\n\n%4$s</string>
     <string name="update_install">Güncelle</string>
     <string name="update_later">Sonra</string>
     <string name="update_skip">Atla</string>
@@ -1182,4 +1179,7 @@
     <string name="pg_scr_power_title">Güç / performans</string>
     <string name="pg_externalBuiltIn_title">Dahili 2. ekranı da kullan</string>
     <string name="pg_externalBuiltIn_summary">AYN Thor gibi çift ekranlı cihazlarda oyunu alt ekranda göster. Kapalı: ana ekranda oyna</string>
+    <string name="update_current">Geçerli sürüm: %1$s</string>
+    <string name="update_latest">En son sürüm yüklü (%1$s)</string>
+    <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
 </resources>

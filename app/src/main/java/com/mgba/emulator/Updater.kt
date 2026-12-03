@@ -33,9 +33,11 @@ object Updater {
     private const val INTERVAL_MS = 6L * 3600 * 1000
     private const val ACTION_STATUS = "com.mgba.emulator.UPDATE_STATUS"
 
-    class Release(val number: Int, val apkUrl: String, val size: Long, val notes: String)
+    class Release(val number: Int, val apkUrl: String, val size: Long, val notes: String, val version: String)
 
     val buildNumber: Int get() = BuildConfig.BUILD_NUMBER
+    /** 表示用の版の名前（例：v1.0.0） */
+    val versionLabel: String get() = "v" + BuildConfig.VERSION_NAME
     private val assetName get() = if (BuildConfig.FLAVOR == "dev") "mgba-emulator-dev.apk" else "mgba-emulator.apk"
 
     @Volatile private var busy = false
@@ -52,13 +54,17 @@ object Updater {
         try {
             if (c.responseCode != 200) throw java.io.IOException("HTTP ${c.responseCode}")
             val j = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
-            val n = j.optString("tag_name").removePrefix("apk-").toIntOrNull() ?: return null
+            // ビルドの番号：説明の「Build: 番号」（v1.0.0 のような版の名前のタグ）。前のリリースはタグの「apk-番号」
+            val body = j.optString("body")
+            val n = Regex("""(?m)^Build: (\d+)""").find(body)?.groupValues?.get(1)?.toIntOrNull()
+                ?: j.optString("tag_name").removePrefix("apk-").toIntOrNull() ?: return null
+            val version = j.optString("tag_name").removePrefix("v")
             val assets = j.optJSONArray("assets") ?: return null
             for (i in 0 until assets.length()) {
                 val a = assets.getJSONObject(i)
                 if (a.optString("name") == assetName) {
-                    val notes = j.optString("body").lines().filter { it.startsWith("- ") }.take(15).joinToString("\n")
-                    return Release(n, a.optString("browser_download_url"), a.optLong("size"), notes)
+                    val notes = body.lines().filter { it.startsWith("- ") }.take(15).joinToString("\n")
+                    return Release(n, a.optString("browser_download_url"), a.optLong("size"), notes, version)
                 }
             }
             return null
@@ -109,7 +115,7 @@ object Updater {
                 val rel = r.getOrNull()
                 when {
                     r.isFailure -> toast(activity, activity.getString(R.string.update_failed, r.exceptionOrNull()?.message ?: ""))
-                    rel == null || rel.number <= buildNumber -> toast(activity, activity.getString(R.string.update_latest, buildNumber))
+                    rel == null || rel.number <= buildNumber -> toast(activity, activity.getString(R.string.update_latest, versionLabel))
                     else -> if (!activity.isFinishing) offer(activity, rel)
                 }
             }
@@ -122,16 +128,16 @@ object Updater {
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
     }
 
-    private fun message(c: Context, n: Int, sizeBytes: Long, notes: String): String {
+    private fun message(c: Context, version: String, sizeBytes: Long, notes: String): String {
         val mb = if (sizeBytes > 0) String.format(java.util.Locale.ROOT, "%.1f", sizeBytes / 1048576.0) else "?"
-        return c.getString(R.string.update_message, buildNumber, n, mb, notes).trimEnd()
+        return c.getString(R.string.update_message, versionLabel, "v" + version.removePrefix("v"), mb, notes).trimEnd()
     }
 
     /** まだダウンロードしていない新しい版：ダウンロードして入れるか聞く */
     private fun offer(activity: Activity, rel: Release) {
         PadDialog(activity)
             .setTitle(R.string.update_title)
-            .setMessage(message(activity, rel.number, rel.size, rel.notes))
+            .setMessage(message(activity, rel.version, rel.size, rel.notes))
             .setPositiveButton(R.string.update_install) { _, _ -> downloadWithProgress(activity, rel) }
             .setNeutralButton(R.string.update_skip) { _, _ -> prefs(activity).edit().putInt("updateSkip", rel.number).apply() }
             .setNegativeButton(R.string.update_later, null)
@@ -141,9 +147,10 @@ object Updater {
     /** ダウンロード済みの新しい版：入れるか聞く */
     private fun offerInstall(activity: Activity, n: Int, notes: String) {
         val f = apkFile(activity, n)
+        val version = prefs(activity).getString("updateVersion", "") ?: ""
         PadDialog(activity)
             .setTitle(R.string.update_ready_title)
-            .setMessage(message(activity, n, f.length(), notes))
+            .setMessage(message(activity, version, f.length(), notes))
             .setPositiveButton(R.string.update_install) { _, _ -> install(activity, f) }
             .setNeutralButton(R.string.update_skip) { _, _ -> prefs(activity).edit().putInt("updateSkip", n).apply() }
             .setNegativeButton(R.string.update_later, null)
@@ -216,7 +223,7 @@ object Updater {
             conn.disconnect()
             part.delete()
         }
-        prefs(c).edit().putInt("updateReady", rel.number).putString("updateNotes", rel.notes).apply()
+        prefs(c).edit().putInt("updateReady", rel.number).putString("updateNotes", rel.notes).putString("updateVersion", rel.version).apply()
     }
 
     /** 署名の鍵のかたまり（SHA-256）。読めなければ null */

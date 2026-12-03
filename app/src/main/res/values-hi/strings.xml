@@ -1154,14 +1154,11 @@
     <string name="pg_updateAuto_summary">GitHub को अधिकतम हर 6 घंटे में एक बार देखता है। नया संस्करण बैकग्राउंड में डाउनलोड होता है और इंस्टॉल से पहले पूछा जाता है</string>
     <string name="pg_updateWifiOnly_title">केवल Wi-Fi पर डाउनलोड करें</string>
     <string name="pg_updateWifiOnly_summary">मोबाइल डेटा पर केवल नए संस्करण की सूचना दी जाती है</string>
-    <string name="update_current">वर्तमान संस्करण: बिल्ड %1$d</string>
     <string name="update_local_build">यह प्रति स्थानीय रूप से बनी है, इसलिए खुद अपडेट नहीं हो सकती</string>
     <string name="update_checking">अपडेट जाँचे जा रहे हैं…</string>
-    <string name="update_latest">आपके पास नवीनतम संस्करण है (बिल्ड %1$d)</string>
     <string name="update_failed">अपडेट जाँच नहीं सके: %1$s</string>
     <string name="update_title">अपडेट उपलब्ध है</string>
     <string name="update_ready_title">अपडेट डाउनलोड हो गया</string>
-    <string name="update_message">बिल्ड %1$d → बिल्ड %2$d (%3$s MB)\n\n%4$s</string>
     <string name="update_install">अपडेट करें</string>
     <string name="update_later">बाद में</string>
     <string name="update_skip">छोड़ें</string>
@@ -1182,4 +1179,7 @@
     <string name="pg_scr_power_title">पावर / परफ़ॉर्मेंस</string>
     <string name="pg_externalBuiltIn_title">बिल्ट-इन दूसरी स्क्रीन भी इस्तेमाल करें</string>
     <string name="pg_externalBuiltIn_summary">AYN Thor जैसे दो-स्क्रीन डिवाइस पर गेम नीचे की स्क्रीन पर दिखाएँ। बंद: मुख्य स्क्रीन पर खेलें</string>
+    <string name="update_current">वर्तमान संस्करण: %1$s</string>
+    <string name="update_latest">आपके पास नवीनतम संस्करण है (%1$s)</string>
+    <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
 </resources>

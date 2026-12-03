@@ -1154,14 +1154,11 @@
     <string name="pg_updateAuto_summary">Kiểm tra GitHub tối đa 6 giờ một lần. Bản mới được tải ngầm và sẽ hỏi trước khi cài</string>
     <string name="pg_updateWifiOnly_title">Chỉ tự tải qua Wi-Fi</string>
     <string name="pg_updateWifiOnly_summary">Khi dùng dữ liệu di động, chỉ báo có bản mới</string>
-    <string name="update_current">Phiên bản hiện tại: bản %1$d</string>
     <string name="update_local_build">Bản này được dựng cục bộ nên không tự cập nhật được</string>
     <string name="update_checking">Đang kiểm tra cập nhật…</string>
-    <string name="update_latest">Bạn đang dùng bản mới nhất (bản %1$d)</string>
     <string name="update_failed">Không kiểm tra được cập nhật: %1$s</string>
     <string name="update_title">Có bản cập nhật</string>
     <string name="update_ready_title">Đã tải bản cập nhật</string>
-    <string name="update_message">Bản %1$d → bản %2$d (%3$s MB)\n\n%4$s</string>
     <string name="update_install">Cập nhật</string>
     <string name="update_later">Để sau</string>
     <string name="update_skip">Bỏ qua</string>
@@ -1182,4 +1179,7 @@
     <string name="pg_scr_power_title">Năng lượng / hiệu năng</string>
     <string name="pg_externalBuiltIn_title">Dùng cả màn hình thứ 2 tích hợp</string>
     <string name="pg_externalBuiltIn_summary">Trên máy hai màn hình như AYN Thor, hiện game ở màn hình dưới. Tắt: chơi trên màn hình chính</string>
+    <string name="update_current">Phiên bản hiện tại: %1$s</string>
+    <string name="update_latest">Bạn đang dùng bản mới nhất (%1$s)</string>
+    <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
 </resources>

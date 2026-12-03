@@ -1154,14 +1154,11 @@
     <string name="pg_updateAuto_summary">Перевіряє GitHub не частіше ніж раз на 6 годин. Нова версія завантажується у фоні, перед встановленням буде запит</string>
     <string name="pg_updateWifiOnly_title">Завантажувати лише через Wi-Fi</string>
     <string name="pg_updateWifiOnly_summary">Через мобільний інтернет лише повідомляє про нову версію</string>
-    <string name="update_current">Поточна версія: збірка %1$d</string>
     <string name="update_local_build">Цю копію зібрано локально, вона не може оновлюватися сама</string>
     <string name="update_checking">Перевірка оновлень…</string>
-    <string name="update_latest">Встановлено останню версію (збірка %1$d)</string>
     <string name="update_failed">Не вдалося перевірити оновлення: %1$s</string>
     <string name="update_title">Доступне оновлення</string>
     <string name="update_ready_title">Оновлення завантажено</string>
-    <string name="update_message">Збірка %1$d → збірка %2$d (%3$s МБ)\n\n%4$s</string>
     <string name="update_install">Оновити</string>
     <string name="update_later">Пізніше</string>
     <string name="update_skip">Пропустити</string>
@@ -1182,4 +1179,7 @@
     <string name="pg_scr_power_title">Живлення й швидкість</string>
     <string name="pg_externalBuiltIn_title">Також використовувати вбудований 2-й екран</string>
     <string name="pg_externalBuiltIn_summary">На пристроях із двома екранами (AYN Thor) показувати гру на нижньому. Вимк.: грати на основному екрані</string>
+    <string name="update_current">Поточна версія: %1$s</string>
+    <string name="update_latest">Встановлено останню версію (%1$s)</string>
+    <string name="update_message">%1$s → %2$s (%3$s МБ)\n\n%4$s</string>
 </resources>

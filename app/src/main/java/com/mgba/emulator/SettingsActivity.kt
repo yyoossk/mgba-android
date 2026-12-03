@@ -169,7 +169,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         }
         // アプリの更新：いまの版を出し、押したらすぐ確かめる
         findPreference<Preference>("updateCheck")?.apply {
-            summary = if (Updater.buildNumber > 0) getString(R.string.update_current, Updater.buildNumber) else getString(R.string.update_local_build)
+            summary = if (Updater.buildNumber > 0) getString(R.string.update_current, Updater.versionLabel) else getString(R.string.update_local_build)
             setOnPreferenceClickListener { activity?.let { Updater.checkNow(it) }; true }
         }
         findPreference<Preference>("raLogout")?.setOnPreferenceClickListener { p ->
