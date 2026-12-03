@@ -229,6 +229,7 @@
             <SwitchPreferenceCompat app:key="gameDebugLog" app:title="@string/pg_gameDebugLog_title" app:summary="@string/pg_gameDebugLog_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="hangReport" app:title="@string/pg_hangReport_title" app:summary="@string/pg_hangReport_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="compatUpdate" app:title="@string/pg_compatUpdate_title" app:summary="@string/pg_compatUpdate_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="compatWhyToast" app:title="@string/pg_compatWhyToast_title" app:summary="@string/pg_compatWhyToast_summary" app:defaultValue="true" />
         </PreferenceCategory>
     </PreferenceScreen>
 

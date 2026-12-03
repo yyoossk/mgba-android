@@ -1005,4 +1005,15 @@
     <string name="pg_focusDuck_summary">Instead of muting, plays the game sound at 1/4 volume</string>
     <string name="pg_skipWhenSilent_title">Don\'t make sound when the volume is 0</string>
     <string name="pg_skipWhenSilent_summary">Saves CPU when the media volume is 0</string>
+    <string name="compat_why_toast">Compatibility table applied: %1$s</string>
+    <string name="pg_compatWhyToast_title">Tell why the compatibility table changed settings</string>
+    <string name="pg_compatWhyToast_summary">When a game gets settings from the compatibility table, show the reason once at start</string>
+    <string name="pgm_turboFile_title">Turbo File (external storage)</string>
+    <string name="pgm_turboFile_summary">Connect ASCII Turbo File GB / Sammy Turbo File Advance to the link port (RPG Tsukuru GB/GB2, RPG Tsukuru Advance, Derby Stallion Advance). Data is shared across games</string>
+    <string name="pgm_turboFileCard_title">Turbo File: memory card inserted</string>
+    <string name="pgm_turboFileCard_summary">Adds 1 MB on top of the 1 MB inside the unit (default on)</string>
+    <string name="pgm_turboFileProtect_title">Turbo File: write protect</string>
+    <string name="pgm_turboFileProtect_summary">Same as the switch on the real unit (default off)</string>
+    <string name="pgm_dmg07_title">4 Player Adapter (DMG-07) for online play</string>
+    <string name="pgm_dmg07_summary">Up to 4 Game Boys over Wi-Fi/internet as if connected with the 4 Player Adapter (F-1 Race, Wave Race, Yoshi\'s Cookie, etc.). Turn it on for every player; the room creator is player 1</string>
 </resources>

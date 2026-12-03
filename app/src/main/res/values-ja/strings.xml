@@ -1005,4 +1005,15 @@
     <string name="pg_focusDuck_summary">消す代わりに、ゲームの音を 4 分の 1 の音量で鳴らします</string>
     <string name="pg_skipWhenSilent_title">音量 0 のときは音を作らない</string>
     <string name="pg_skipWhenSilent_summary">端末の音量が 0 のとき、CPU の余裕を増やします</string>
+    <string name="compat_why_toast">互換性の表の設定を使います：%1$s</string>
+    <string name="pg_compatWhyToast_title">互換性の表の理由を知らせる</string>
+    <string name="pg_compatWhyToast_summary">互換性の表から設定を当てたゲームは、起動したときに理由を 1 回だけ表示</string>
+    <string name="pgm_turboFile_title">ターボファイル（外部記憶）</string>
+    <string name="pgm_turboFile_summary">通信ポートにターボファイル GB／ターボファイルアドバンスをつなぐ（RPGツクールGB・GB2、RPGツクールアドバンス、ダービースタリオンアドバンス）。中身はゲームをまたいで共通</string>
+    <string name="pgm_turboFileCard_title">ターボファイル：メモリーカードを差す</string>
+    <string name="pgm_turboFileCard_summary">本体の 1MB に加えて、もう 1MB 使える（最初はオン）</string>
+    <string name="pgm_turboFileProtect_title">ターボファイル：書き込み禁止</string>
+    <string name="pgm_turboFileProtect_summary">本物の書き込み禁止スイッチと同じ（最初はオフ）</string>
+    <string name="pgm_dmg07_title">4 人用アダプタ（DMG-07）で通信プレイ</string>
+    <string name="pgm_dmg07_summary">Wi-Fi・ネットで GB を 4 台まで、4 人用アダプタでつないだのと同じに遊べる（F-1 RACE・ウェーブレース・ヨッシーのクッキー など）。全員オンにする。部屋を作った人が 1P</string>
 </resources>

@@ -3986,6 +3986,7 @@ JNIEXPORT void JNICALL JNI_FN(unloadGame)(JNIEnv* env, jclass clazz) {
 	(void) clazz;
 	unloadCore();
 	bcStop();
+	tfStop(); /* ターボファイルの中身を書いてから切る */
 	bgbStop(); /* BGB の通信を切る（エミュレーションのスレッドが止まってから） */
 }
 

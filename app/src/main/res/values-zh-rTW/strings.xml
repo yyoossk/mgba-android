@@ -1006,4 +1006,15 @@
     <string name="pg_focusDuck_summary">以 1/4 音量播放遊戲聲音，而不是靜音</string>
     <string name="pg_skipWhenSilent_title">音量為 0 時不產生聲音</string>
     <string name="pg_skipWhenSilent_summary">媒體音量為 0 時節省 CPU</string>
+    <string name="compat_why_toast">已套用相容性表：%1$s</string>
+    <string name="pg_compatWhyToast_title">提示相容性表的原因</string>
+    <string name="pg_compatWhyToast_summary">遊戲套用相容性表的設定時，在啟動時顯示一次原因</string>
+    <string name="pgm_turboFile_title">Turbo File（外部儲存）</string>
+    <string name="pgm_turboFile_summary">在通訊埠連接 Turbo File GB／Turbo File Advance（RPG 製作大師 GB/GB2、RPG 製作大師 Advance、Derby Stallion Advance）。資料在各遊戲間共用</string>
+    <string name="pgm_turboFileCard_title">Turbo File：插入記憶卡</string>
+    <string name="pgm_turboFileCard_summary">在本體 1MB 之外再加 1MB（預設開啟）</string>
+    <string name="pgm_turboFileProtect_title">Turbo File：防寫</string>
+    <string name="pgm_turboFileProtect_summary">與實機的防寫開關相同（預設關閉）</string>
+    <string name="pgm_dmg07_title">連線遊玩使用 4 人轉接器（DMG-07）</string>
+    <string name="pgm_dmg07_summary">透過 Wi-Fi／網路最多連接 4 台 GB，如同使用 4 人轉接器（F-1 Race、Wave Race、耀西餅乾等）。所有人都要開啟，建房者為 1P</string>
 </resources>

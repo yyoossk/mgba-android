@@ -274,6 +274,15 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.gbaRamInit", str("gbaRamInit", "0"))
         if (bool("biosFast", false)) put("android.biosFast", "1")
         if (bool("barcodeBoy", false)) put("android.barcodeBoy", "1")
+        // 第27弾：4 人用アダプタ（DMG-07）。通信プレイのときに使う
+        if (bool("dmg07", false)) put("android.dmg07", "1")
+        // 第27弾：ターボファイル（GB・アドバンス）。中身はゲームをまたいで 1 つ（アプリのフォルダ）
+        if (bool("turboFile", false)) {
+            put("android.turboFile", "1")
+            put("android.turboFileCard", if (bool("turboFileCard", true)) "1" else "0")
+            put("android.turboFileProtect", if (bool("turboFileProtect", false)) "1" else "0")
+            put("android.turboFilePath", java.io.File(context.filesDir, "turbofile").absolutePath)
+        }
         if (bool("rtcTzFix", false)) {
             // 最初に遊んだときのタイムゾーンを、ゲームごとに覚えておく
             val saved = game.getString("rtcTz", null)?.toLongOrNull()

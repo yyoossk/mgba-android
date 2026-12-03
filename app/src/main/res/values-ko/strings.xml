@@ -1005,4 +1005,15 @@
     <string name="pg_focusDuck_summary">음소거 대신 게임 소리를 1/4 음량으로 재생합니다</string>
     <string name="pg_skipWhenSilent_title">볼륨 0일 때 소리 만들지 않기</string>
     <string name="pg_skipWhenSilent_summary">미디어 볼륨이 0이면 CPU를 아낍니다</string>
+    <string name="compat_why_toast">호환성 표 설정 적용: %1$s</string>
+    <string name="pg_compatWhyToast_title">호환성 표의 이유 알림</string>
+    <string name="pg_compatWhyToast_summary">호환성 표의 설정을 쓰는 게임은 시작할 때 이유를 한 번 표시</string>
+    <string name="pgm_turboFile_title">터보 파일 (외부 기억)</string>
+    <string name="pgm_turboFile_summary">통신 포트에 터보 파일 GB／터보 파일 어드밴스를 연결 (RPG 쯔꾸르 GB/GB2, RPG 쯔꾸르 어드밴스, 더비 스탈리온 어드밴스). 데이터는 게임 간 공통</string>
+    <string name="pgm_turboFileCard_title">터보 파일: 메모리 카드 삽입</string>
+    <string name="pgm_turboFileCard_summary">본체 1MB에 더해 1MB 추가 (기본 켬)</string>
+    <string name="pgm_turboFileProtect_title">터보 파일: 쓰기 금지</string>
+    <string name="pgm_turboFileProtect_summary">실기의 쓰기 금지 스위치와 같음 (기본 끔)</string>
+    <string name="pgm_dmg07_title">4인용 어댑터 (DMG-07)로 통신 플레이</string>
+    <string name="pgm_dmg07_summary">Wi-Fi·인터넷으로 GB를 4대까지 4인용 어댑터처럼 연결 (F-1 Race, 웨이브 레이스, 요시의 쿠키 등). 모두 켜야 하며 방을 만든 사람이 1P</string>
 </resources>

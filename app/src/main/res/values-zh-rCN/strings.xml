@@ -1005,4 +1005,15 @@
     <string name="pg_focusDuck_summary">以 1/4 音量播放游戏声音，而不是静音</string>
     <string name="pg_skipWhenSilent_title">音量为 0 时不生成声音</string>
     <string name="pg_skipWhenSilent_summary">媒体音量为 0 时节省 CPU</string>
+    <string name="compat_why_toast">已应用兼容性表：%1$s</string>
+    <string name="pg_compatWhyToast_title">提示兼容性表的原因</string>
+    <string name="pg_compatWhyToast_summary">游戏使用兼容性表的设置时，在启动时显示一次原因</string>
+    <string name="pgm_turboFile_title">Turbo File（外部存储）</string>
+    <string name="pgm_turboFile_summary">在通信端口连接 Turbo File GB／Turbo File Advance（RPG Maker GB/GB2、RPG Maker Advance、Derby Stallion Advance）。数据在各游戏间共用</string>
+    <string name="pgm_turboFileCard_title">Turbo File：插入记忆卡</string>
+    <string name="pgm_turboFileCard_summary">在本体 1MB 之外再加 1MB（默认开启）</string>
+    <string name="pgm_turboFileProtect_title">Turbo File：写保护</string>
+    <string name="pgm_turboFileProtect_summary">与实机的写保护开关相同（默认关闭）</string>
+    <string name="pgm_dmg07_title">通信对战使用 4 人适配器（DMG-07）</string>
+    <string name="pgm_dmg07_summary">通过 Wi-Fi／网络最多连接 4 台 GB，如同使用 4 人适配器（F-1 Race、Wave Race、耀西饼干等）。所有人都要开启，建房者为 1P</string>
 </resources>

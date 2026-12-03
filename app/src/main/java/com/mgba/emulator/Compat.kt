@@ -210,6 +210,8 @@ object Diagnose {
  *   新しい版は GitHub のこのアプリの置き場から週に 1 回取る（設定でオフにできる）。
  */
 object CompatTable {
+    /** 設定に混ぜて持つ「理由」のキー（設定としては使わない） */
+    const val WHY = "_why"
     private const val UPDATE_URL = "https://raw.githubusercontent.com/yyoossk/mgba-android/main/app/src/main/assets/compat.json"
     private var cache: List<Pair<String, Map<String, String>>>? = null // (キー, 設定)。キーは "gba:XXXX" / "gb:NAME" / "device:メーカー/機種"
 
@@ -230,6 +232,7 @@ object CompatTable {
             val set = g.optJSONObject("set") ?: continue
             val m = HashMap<String, String>()
             set.keys().forEach { k -> m[k] = set.optString(k) }
+            g.optString("why").takeIf { it.isNotEmpty() }?.let { m[WHY] = it } // なぜその設定にしたか（起動時に知らせる）
             out += key to m
         }
         return root.optInt("version") to out
@@ -273,8 +276,10 @@ object CompatTable {
         // 端末ごとの設定（「メーカー/機種」の前の方が合えば当てる）を下に敷き、ゲームの設定を上に重ねる
         val dev = (android.os.Build.MANUFACTURER + "/" + android.os.Build.MODEL).uppercase()
         val out = HashMap<String, String>()
-        t.filter { it.first.startsWith("device:") && dev.startsWith(it.first.removePrefix("device:")) }.forEach { out.putAll(it.second) }
-        for (k in keys) t.firstOrNull { it.first == k }?.let { out.putAll(it.second); return out }
+        val whys = ArrayList<String>()
+        t.filter { it.first.startsWith("device:") && dev.startsWith(it.first.removePrefix("device:")) }.forEach { out.putAll(it.second); it.second[WHY]?.let(whys::add) }
+        for (k in keys) t.firstOrNull { it.first == k }?.let { out.putAll(it.second); it.second[WHY]?.let(whys::add); break }
+        if (whys.isNotEmpty()) out[WHY] = whys.distinct().joinToString(" / ") else out.remove(WHY)
         return out
     }
 

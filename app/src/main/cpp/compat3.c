@@ -40,6 +40,7 @@ uint32_t mgbaAndroidBiosAlias(uint32_t crc) {
 
 #include "bgb.c"
 #include "barcode.c"
+#include "turbofile.c"
 
 static int c3Prefetch = -1;      /* -1 = ゲームのとおり、0 = 切、1 = 入 */
 static int c3RtcSpeed = 100;     /* 時計の進み方（100 = ふつう、0 = 止める） */
@@ -64,6 +65,11 @@ static bool c3Parse(const char* k, const char* v) {
 	else if (!strcmp(k, "biosFast")) c3BiosFast = atoi(v) != 0;
 	else if (!strcmp(k, "rtcTzFixed")) c3RtcTzFixed = strtoll(v, NULL, 10);
 	else if (!strcmp(k, "barcodeBoy")) bcEnabled = atoi(v) != 0;
+	else if (!strcmp(k, "turboFile")) tfEnabled = atoi(v) != 0;
+	else if (!strcmp(k, "dmg07")) d7Enabled = atoi(v) != 0;
+	else if (!strcmp(k, "turboFileCard")) tfCard = atoi(v) != 0;
+	else if (!strcmp(k, "turboFileProtect")) tfProtect = atoi(v) != 0;
+	else if (!strcmp(k, "turboFilePath")) snprintf(tfBase, sizeof(tfBase), "%s", v);
 	else if (!strcmp(k, "bgbLink")) snprintf(bgbTarget, sizeof(bgbTarget), "%s", v);
 	else if (!strcmp(k, "gameDebugLog")) atomic_store(&gameDebugLog, atoi(v) != 0);
 	else return false;
@@ -291,6 +297,8 @@ static void c3AfterLoad(void) {
 		bgbStart();
 	} else if (bcEnabled && !linkActive && !netActive && !rbActive) {
 		bcStart();
+	} else if (tfEnabled && !linkActive && !netActive && !rbActive) {
+		tfStart();
 	}
 }
 
@@ -304,6 +312,11 @@ static void c3Reset(void) {
 	bgbStop();
 	bcStop();
 	bcEnabled = false;
+	tfStop();
+	tfEnabled = false;
+	d7Enabled = false;
+	tfCard = true;
+	tfProtect = false;
 	bgbTarget[0] = 0;
 	c3Prefetch = -1;
 	c3RtcSpeed = 100;

@@ -260,6 +260,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
         val root = FrameLayout(this)
         root.setBackgroundColor(Color.BLACK)
+        showCompatWhy()
         surface = SurfaceView(this)
         surface.holder.addCallback(this)
         // Android 15：ゲーム中は画面のリフレッシュレートを下げさせない
@@ -2097,6 +2098,16 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     /** 互換性の表で見つかった、このゲームの既定 */
     private var knownCompat: Map<String, String> = emptyMap()
+
+    /** 互換性の表から設定を当てたとき、その理由を知らせる（ゲームごと・理由が変わったときだけ） */
+    private fun showCompatWhy() {
+        val why = knownCompat[CompatTable.WHY] ?: return
+        if (!global.getBoolean("compatWhyToast", true)) return
+        val key = "compatWhy_$romName"
+        if (global.getString(key, null) == why) return
+        global.edit().putString(key, why).apply()
+        handler.postDelayed({ Toast.makeText(this, getString(R.string.compat_why_toast, why), Toast.LENGTH_LONG).show() }, 1200)
+    }
 
     /** 見つけた待機ループを覚える（次の起動から最初から軽く動かす） */
     private fun rememberIdleLoop() {
