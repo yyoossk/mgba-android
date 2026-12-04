@@ -1278,4 +1278,6 @@
     <string name="other_save_mode_use">यह फ़ोल्डर इस्तेमाल करें (इसके सेव से खेलें और रुकने पर इसी में लिखें)</string>
     <string name="other_save_using">इस्तेमाल में: %1$s</string>
     <string name="other_save_importing">यहाँ से इम्पोर्ट: %1$s</string>
+    <string name="pg_autoBoxArt_title">बॉक्स आर्ट अपने-आप लाएँ</string>
+    <string name="pg_autoBoxArt_summary">जिन गेम का बॉक्स आर्ट नहीं है उसे पीछे से ढूँढकर सूची में दिखाता है (न मिले तो 7 दिन तक दोबारा नहीं ढूँढता)</string>
 </resources>

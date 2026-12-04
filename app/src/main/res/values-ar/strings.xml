@@ -1278,4 +1278,6 @@
     <string name="other_save_mode_use">استخدام هذا المجلد (اللعب بحفظه والكتابة إليه عند الإيقاف)</string>
     <string name="other_save_using">قيد الاستخدام: %1$s</string>
     <string name="other_save_importing">استيراد من: %1$s</string>
+    <string name="pg_autoBoxArt_title">جلب صور العلب تلقائيًا</string>
+    <string name="pg_autoBoxArt_summary">يبحث في الخلفية عن صور العلب الناقصة ويعرضها في القائمة (ما لم يُعثر عليه لا يُبحث عنه 7 أيام)</string>
 </resources>

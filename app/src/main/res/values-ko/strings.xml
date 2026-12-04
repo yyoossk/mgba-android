@@ -1305,4 +1305,6 @@
     <string name="other_save_mode_use">이 폴더 사용(이 폴더의 세이브로 플레이하고, 멈출 때 이 폴더에 다시 저장)</string>
     <string name="other_save_using">사용: %1$s</string>
     <string name="other_save_importing">가져오기: %1$s</string>
+    <string name="pg_autoBoxArt_title">박스아트 자동으로 가져오기</string>
+    <string name="pg_autoBoxArt_summary">박스아트가 없는 게임을 뒤에서 찾아 목록에 표시(찾지 못한 것은 7일간 다시 찾지 않음)</string>
 </resources>

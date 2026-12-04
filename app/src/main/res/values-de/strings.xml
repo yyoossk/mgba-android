@@ -1278,4 +1278,6 @@
     <string name="other_save_mode_use">Diesen Ordner verwenden (mit seinen Spielständen spielen und beim Beenden dorthin schreiben)</string>
     <string name="other_save_using">Verwendet: %1$s</string>
     <string name="other_save_importing">Importieren aus: %1$s</string>
+    <string name="pg_autoBoxArt_title">Cover automatisch laden</string>
+    <string name="pg_autoBoxArt_summary">Sucht im Hintergrund fehlende Cover und zeigt sie in der Liste (nicht gefundene werden 7 Tage lang nicht erneut gesucht)</string>
 </resources>

@@ -1278,4 +1278,6 @@
     <string name="other_save_mode_use">Dùng thư mục này (chơi bằng save trong đó và ghi lại khi dừng)</string>
     <string name="other_save_using">Đang dùng: %1$s</string>
     <string name="other_save_importing">Nhập từ: %1$s</string>
+    <string name="pg_autoBoxArt_title">Tự động tải ảnh bìa</string>
+    <string name="pg_autoBoxArt_summary">Tìm ảnh bìa còn thiếu trong nền và hiện trong danh sách (không tìm thấy thì 7 ngày không tìm lại)</string>
 </resources>

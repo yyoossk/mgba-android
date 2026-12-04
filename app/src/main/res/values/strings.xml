@@ -1305,4 +1305,6 @@
     <string name="other_save_mode_use">Use this folder (play with its saves and write back to it when you stop)</string>
     <string name="other_save_using">Using: %1$s</string>
     <string name="other_save_importing">Import from: %1$s</string>
+    <string name="pg_autoBoxArt_title">Get box art automatically</string>
+    <string name="pg_autoBoxArt_summary">Searches in the background for games without box art and shows them in the list (games not found are not searched again for 7 days)</string>
 </resources>

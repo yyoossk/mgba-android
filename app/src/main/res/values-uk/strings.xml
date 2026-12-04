@@ -1278,4 +1278,6 @@
     <string name="other_save_mode_use">Використовувати цю теку (грати з її збереженнями й записувати туди при зупинці)</string>
     <string name="other_save_using">Використовується: %1$s</string>
     <string name="other_save_importing">Імпорт з: %1$s</string>
+    <string name="pg_autoBoxArt_title">Завантажувати обкладинки автоматично</string>
+    <string name="pg_autoBoxArt_summary">Шукає у фоні відсутні обкладинки й показує їх у списку (не знайдені не шукаються 7 днів)</string>
 </resources>

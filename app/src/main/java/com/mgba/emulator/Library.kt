@@ -106,6 +106,35 @@ object BoxArt {
 
     fun file(store: RomStore, romName: String): File = File(store.thumbFile(romName).parentFile, store.saveKey(romName) + ".box.png")
 
+    /** 探したのに見つからなかった印（何度も探しに行かないように） */
+    private fun missFile(store: RomStore, romName: String) = File(store.thumbFile(romName).parentFile, store.saveKey(romName) + ".box.none")
+
+    /** 自動で探しに行くか：まだ無くて、最近（7日以内）探して見つからなかったのでもない */
+    fun shouldTry(store: RomStore, romName: String): Boolean {
+        if (file(store, romName).exists()) return false
+        val m = missFile(store, romName)
+        return !m.exists() || System.currentTimeMillis() - m.lastModified() > 7L * 24 * 3600 * 1000
+    }
+
+    /** 一覧に出す小さい画像（縦横の比はそのまま）。読み込んだものは覚えておく */
+    private val cache = object : android.util.LruCache<String, android.graphics.Bitmap>(8 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: android.graphics.Bitmap) = value.byteCount
+    }
+
+    fun thumb(f: File, maxPx: Int): android.graphics.Bitmap? {
+        if (!f.exists()) return null
+        val key = f.absolutePath + "@" + f.lastModified() + "@" + maxPx
+        cache.get(key)?.let { return it }
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(f.absolutePath, o)
+        if (o.outWidth <= 0 || o.outHeight <= 0) return null
+        var sample = 1
+        while (maxOf(o.outWidth, o.outHeight) / (sample * 2) >= maxPx) sample *= 2
+        val bmp = BitmapFactory.decodeFile(f.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        cache.put(key, bmp)
+        return bmp
+    }
+
     private fun system(e: RomStore.RomEntry) = when (Library.platformOf(e)) {
         0 -> "Nintendo - Game Boy Advance"
         1 -> "Nintendo - Game Boy Color"
@@ -121,6 +150,13 @@ object BoxArt {
     fun fetch(context: Context, store: RomStore, e: RomStore.RomEntry): Boolean {
         val out = file(store, e.name)
         if (out.exists()) return true
+        val ok = fetchNow(context, store, e, out)
+        val miss = missFile(store, e.name)
+        if (ok) miss.delete() else runCatching { miss.parentFile?.mkdirs(); miss.writeText(""); miss.setLastModified(System.currentTimeMillis()) }
+        return ok
+    }
+
+    private fun fetchNow(context: Context, store: RomStore, e: RomStore.RomEntry, out: File): Boolean {
         val names = linkedSetOf(e.nameWithoutExtension)
         // No-Intro の DAT を取り込んでいれば、その正しい名前でも探す
         if (RomCheck.datCount(context) > 0) {
@@ -131,6 +167,7 @@ object BoxArt {
                 val url = BASE + enc(system(e)) + "/" + kind + "/" + enc(libretroName(n)) + ".png"
                 val bytes = runCatching { download(url) }.getOrNull() ?: continue
                 if (BitmapFactory.decodeByteArray(bytes, 0, bytes.size) == null) continue
+                out.parentFile?.mkdirs()
                 out.writeBytes(bytes)
                 return true
             }

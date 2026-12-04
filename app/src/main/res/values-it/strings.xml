@@ -1278,4 +1278,6 @@
     <string name="other_save_mode_use">Usa questa cartella (gioca con i suoi salvataggi e riscrive lì quando ti fermi)</string>
     <string name="other_save_using">In uso: %1$s</string>
     <string name="other_save_importing">Importa da: %1$s</string>
+    <string name="pg_autoBoxArt_title">Scarica le copertine automaticamente</string>
+    <string name="pg_autoBoxArt_summary">Cerca in background le copertine mancanti e le mostra nell’elenco (se non trovate, non le cerca di nuovo per 7 giorni)</string>
 </resources>

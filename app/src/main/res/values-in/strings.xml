@@ -1278,4 +1278,6 @@
     <string name="other_save_mode_use">Pakai folder ini (main dengan save-nya dan tulis kembali saat berhenti)</string>
     <string name="other_save_using">Dipakai: %1$s</string>
     <string name="other_save_importing">Impor dari: %1$s</string>
+    <string name="pg_autoBoxArt_title">Ambil box art otomatis</string>
+    <string name="pg_autoBoxArt_summary">Mencari box art yang belum ada di latar belakang dan menampilkannya di daftar (yang tidak ketemu tidak dicari lagi selama 7 hari)</string>
 </resources>

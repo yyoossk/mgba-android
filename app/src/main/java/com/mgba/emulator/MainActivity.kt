@@ -296,6 +296,24 @@ class MainActivity : AppCompatActivity() {
             for (e in todo) runCatching { CartColors.detect(applicationContext, lib, e) }
             runOnUiThread { shelf.refreshArt() }
         }
+        autoBoxArt(roms)
+    }
+
+    /** ボックスアートを裏で自動で取ってくる（まだ無いものだけ。見つからなかったものは7日間は探し直さない） */
+    private val net = Executors.newSingleThreadExecutor()
+    private val boxQueued = HashSet<String>()
+    private fun autoBoxArt(roms: List<RomStore.RomEntry>) {
+        if (!GameConfig.globalPrefs(this).getBoolean("autoBoxArt", true)) return
+        val todo = roms.filter { it.name !in boxQueued && BoxArt.shouldTry(store, it.name) }
+        if (todo.isEmpty()) return
+        boxQueued += todo.map { it.name }
+        net.execute {
+            for (e in todo) {
+                if (isFinishing || isDestroyed) break
+                if (runCatching { BoxArt.fetch(applicationContext, store, e) }.getOrDefault(false))
+                    runOnUiThread { adapter.notifyDataSetChanged(); shelf.refreshArt() }
+            }
+        }
     }
 
     private lateinit var shelf: CartShelfView
@@ -641,13 +659,10 @@ class MainActivity : AppCompatActivity() {
             val preferShot = GameConfig.globalPrefs(this@MainActivity).getString("listImage", "box") == "shot"
             val shot = store.thumbFile(rom.name)
             val thumb = if (box.exists() && !(preferShot && shot.exists())) box else shot
-            if (thumb.exists()) {
-                h.thumb.setImageBitmap(BitmapFactory.decodeFile(thumb.absolutePath))
-                h.thumb.visibility = View.VISIBLE
-            } else {
-                h.thumb.setImageDrawable(null)
-                h.thumb.visibility = View.GONE
-            }
+            val px = (88 * resources.displayMetrics.density).toInt()
+            val bmp = BoxArt.thumb(thumb, px)
+            if (bmp != null) h.thumb.setImageBitmap(bmp)
+            else h.thumb.setImageResource(R.drawable.ic_no_boxart) // データベースに無いときは「無い」アイコン
             val played = store.lastPlayed(rom.name)
             val parts = mutableListOf<String>()
             parts += if (played > 0) getString(R.string.last_played, fmt.format(Date(played))) else getString(R.string.never_played)

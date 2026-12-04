@@ -1278,4 +1278,6 @@
     <string name="other_save_mode_use">ใช้โฟลเดอร์นี้ (เล่นด้วยเซฟในโฟลเดอร์ และเขียนกลับเมื่อหยุด)</string>
     <string name="other_save_using">ใช้อยู่: %1$s</string>
     <string name="other_save_importing">นำเข้าจาก: %1$s</string>
+    <string name="pg_autoBoxArt_title">ดึงภาพกล่องเกมอัตโนมัติ</string>
+    <string name="pg_autoBoxArt_summary">ค้นหาภาพกล่องที่ยังไม่มีเบื้องหลังและแสดงในรายการ (ที่หาไม่เจอจะไม่ค้นซ้ำ 7 วัน)</string>
 </resources>

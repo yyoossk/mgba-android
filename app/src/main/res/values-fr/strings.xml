@@ -1278,4 +1278,6 @@
     <string name="other_save_mode_use">Utiliser ce dossier (joue avec ses sauvegardes et y réécrit à l’arrêt)</string>
     <string name="other_save_using">Utilisé : %1$s</string>
     <string name="other_save_importing">Importer depuis : %1$s</string>
+    <string name="pg_autoBoxArt_title">Récupérer les jaquettes automatiquement</string>
+    <string name="pg_autoBoxArt_summary">Cherche en arrière-plan les jaquettes manquantes et les affiche dans la liste (non trouvées : pas de nouvelle recherche pendant 7 jours)</string>
 </resources>

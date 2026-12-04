@@ -1306,4 +1306,6 @@
     <string name="other_save_mode_use">使用此資料夾（用其中的存檔遊玩，停止時寫回此資料夾）</string>
     <string name="other_save_using">使用：%1$s</string>
     <string name="other_save_importing">匯入自：%1$s</string>
+    <string name="pg_autoBoxArt_title">自動取得封面</string>
+    <string name="pg_autoBoxArt_summary">在背景為沒有封面的遊戲尋找封面並顯示在清單中（找不到的 7 天內不再尋找）</string>
 </resources>

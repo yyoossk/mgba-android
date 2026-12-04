@@ -1278,4 +1278,6 @@
     <string name="other_save_mode_use">Usar esta carpeta (juega con sus partidas y guarda en ella al parar)</string>
     <string name="other_save_using">En uso: %1$s</string>
     <string name="other_save_importing">Importar de: %1$s</string>
+    <string name="pg_autoBoxArt_title">Obtener carátulas automáticamente</string>
+    <string name="pg_autoBoxArt_summary">Busca en segundo plano las carátulas que faltan y las muestra en la lista (si no se encuentra, no se vuelve a buscar en 7 días)</string>
 </resources>

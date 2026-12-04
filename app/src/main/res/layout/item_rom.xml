@@ -11,14 +11,23 @@
     android:paddingEnd="16dp"
     android:paddingBottom="8dp">
 
-    <ImageView
-        android:id="@+id/thumb"
-        android:layout_width="72dp"
-        android:layout_height="48dp"
-        android:layout_marginEnd="8dp"
-        android:background="#222222"
-        android:scaleType="fitCenter"
-        android:visibility="gone" />
+    <!-- ボックスアート：枠の中で本当の縦横の比のまま出す（無いときは「無い」アイコン） -->
+    <FrameLayout
+        android:layout_width="88dp"
+        android:layout_height="72dp"
+        android:layout_marginEnd="8dp">
+
+        <ImageView
+            android:id="@+id/thumb"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:adjustViewBounds="true"
+            android:maxWidth="88dp"
+            android:maxHeight="72dp"
+            android:scaleType="fitCenter"
+            android:importantForAccessibility="no" />
+    </FrameLayout>
 
     <TextView
         android:id="@+id/badge"

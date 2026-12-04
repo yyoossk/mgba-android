@@ -1305,4 +1305,6 @@
     <string name="other_save_mode_use">このフォルダを使う（このフォルダのセーブで遊び、止めたときにこのフォルダへ書き戻す）</string>
     <string name="other_save_using">使う：%1$s</string>
     <string name="other_save_importing">取り込む：%1$s</string>
+    <string name="pg_autoBoxArt_title">ボックスアートを自動で取ってくる</string>
+    <string name="pg_autoBoxArt_summary">ボックスアートのないゲームを裏で探して一覧に出す（見つからなかったものは7日間探し直さない）</string>
 </resources>

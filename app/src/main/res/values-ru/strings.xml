@@ -1278,4 +1278,6 @@
     <string name="other_save_mode_use">Использовать эту папку (играть с её сохранениями и записывать туда при остановке)</string>
     <string name="other_save_using">Используется: %1$s</string>
     <string name="other_save_importing">Импорт из: %1$s</string>
+    <string name="pg_autoBoxArt_title">Загружать обложки автоматически</string>
+    <string name="pg_autoBoxArt_summary">Ищет в фоне недостающие обложки и показывает их в списке (не найденные не ищутся 7 дней)</string>
 </resources>

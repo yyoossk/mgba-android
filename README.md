@@ -25,6 +25,7 @@ Requires Android 8.0 or later. The app checks for updates and can install new ve
 - Automatic patching (.ips / .ups / .bps / .xdelta and more), cheats
 - Link cable: two games on one device, local Wi-Fi, internet, Wi-Fi Direct, Bluetooth, rollback netplay
 - Saves of RetroArch and other emulators: import them, or use that folder directly (saves are written back to it)
+- Box art in the game list (fetched automatically, shown in its real aspect ratio; an icon is shown when none is found)
 - Any folder can be chosen, including Download and the top of the storage (after allowing All files access)
 - Device frames (skins) in portrait: the game appears inside the screen of a skin, and the buttons drawn on the skin can be pressed. Find and download skins inside the app (Skins4Delta, DeltaStyles, Delta Skins, LitRitt, Pizza Boy skins on itch.io, RetroArch overlays), or import files: Delta (.deltaskin), RetroArch overlays (zip or folder) and picture skins such as Pizza Boy backgrounds. No skins are included in the app
 - Cartridge view: the game list can also be shown as 3D cartridges with the real shapes (Game Boy / Game Boy Advance) and the real cartridge colors (gray, black, clear, Pokémon colors and more); swipe to choose and tap to insert and play (⋮ → Show as cartridges)
@@ -96,6 +97,13 @@ Android 8.0 以上で動きます。新しい版はアプリが自動で確か�
 - **消す・元に戻す**：「読み込んだスキンを消す」で消せます。いつもの画面に戻すときは、一覧で「なし（いつもの画面）」を選びます。
 - 横画面のときは、スキンに横画面用の絵があればそれを使い、なければいつもの画面です。
 - スキンのボタンは動かせません（「ボタンの配置を変える」はいつもの画面のボタン用です）。
+
+## ボックスアート（一覧の画像）
+
+- いつもの一覧（シンプルな表示）に、ゲームごとのボックスアートを出します。まだ無いものは裏で自動で libretro の画像集から探します
+- 画像は本当の縦横の比のまま出します（切り抜いたり引き伸ばしたりしない）
+- 見つからないゲームには「画像なし」のアイコンを出します。見つからなかったものは 7 日間は探し直しません（長押し → ボックスアートを取ってくる で、すぐ探し直せます）
+- 自動で探すのを止めるには：⋮ → 設定 → ユーザーインターフェース → ボックスアートを自動で取ってくる をオフ
 
 ## フォルダの指定（取り込む／そのまま使う）
 
