@@ -2,6 +2,7 @@ name: カートリッジのラベルの索引を更新
 
 # geon さんの Game Boy labels（https://github.com/geon/gameboy-cartridge-labels ）は今も増えているので、
 # 週に 1 回、アプリが使う索引（app/src/main/assets/cart_labels.json）を作り直す。画像そのものは置かない。
+# ROM の CRC32 → ラベルの表は、libretro-database の metadat/serial（CRC32 → 型番）から作る。
 on:
   schedule:
     - cron: '27 20 * * 0' # 毎週月曜 5:27（日本時間）
@@ -18,7 +19,12 @@ jobs:
       - name: 索引を作る
         run: |
           curl -sSfL -o /tmp/index.json https://geon.github.io/gameboy-cartridge-labels/index.json
-          python3 tools/cart-labels/make_index.py /tmp/index.json app/src/main/assets/cart_labels.json
+          # ROM の CRC32 → 型番（libretro-database）。これで CRC から直接ラベルを引ける
+          base=https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/serial
+          curl -sSfL -o /tmp/gb.dat  "$base/Nintendo%20-%20Game%20Boy.dat"
+          curl -sSfL -o /tmp/gbc.dat "$base/Nintendo%20-%20Game%20Boy%20Color.dat"
+          curl -sSfL -o /tmp/gba.dat "$base/Nintendo%20-%20Game%20Boy%20Advance.dat"
+          python3 tools/cart-labels/make_index.py /tmp/index.json app/src/main/assets/cart_labels.json /tmp/gb.dat /tmp/gbc.dat /tmp/gba.dat
       - name: 変わっていれば commit
         run: |
           if git diff --quiet -- app/src/main/assets/cart_labels.json; then echo "変更なし"; exit 0; fi

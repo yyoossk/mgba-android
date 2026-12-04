@@ -548,7 +548,7 @@ Android 8.0 以上で動きます。新しい版はアプリが自動で確か�
 
 - [junrar](https://github.com/junrar/junrar)（RAR の取り出し）・[Cult-of-GBA BIOS](https://github.com/Cult-of-GBA/BIOS)（MIT）・[SameBoy](https://github.com/LIJI32/SameBoy) の起動 ROM（MIT）・[Oboe](https://github.com/google/oboe)（Apache 2.0）
 - 画面のボタンの画像（`res/drawable-nodpi/ra_*.png`）と配置：[libretro/common-overlays](https://github.com/libretro/common-overlays) の neo-retropad（CC-BY 4.0、作者 libretro）
-- カートリッジ表示のラベルの画像：geon さんの [Game Boy labels](https://github.com/geon/gameboy-cartridge-labels)（実物のカートリッジの写真から作り直したラベル。アプリは索引 `assets/cart_labels.json` だけを持ち、画像はそのサイトから取ってくる）
+- カートリッジ表示のラベルの画像：geon さんの [Game Boy labels](https://github.com/geon/gameboy-cartridge-labels)（実物のカートリッジの写真から作り直したラベル。アプリは索引 `assets/cart_labels.json` だけを持ち、画像はそのサイトから取ってくる）。ROM の CRC32 → 型番は [libretro-database](https://github.com/libretro/libretro-database) の metadat/serial
 - ボックスアート：[libretro の画像集](https://github.com/libretro-thumbnails/libretro-thumbnails)
 
 ## 仕組み

@@ -16,8 +16,9 @@ import java.net.URL
  *   索引（型番 → 画像）は assets/cart_labels.json。週に 1 回 GitHub Actions が作り直し、アプリも週に 1 回取り直す。
  *
  *   照らし合わせ方：
- *     GBA      … ヘッダーのゲームコード（0xAC〜）→ 型番 AGB-xxxx
- *     GB / GBC … ヘッダーのゲームコード（新しいソフトだけ）→ CGB-xxxx / DMG-xxxx。無ければゲーム名（No-Intro の名前・ファイル名）
+ *     GB / GBC … ROM の CRC32 → 型番 → ラベル（索引の crc の表。libretro-database の型番の DAT から作る）
+ *                それで無ければヘッダーのゲームコード（新しいソフト）→ ゲーム名（No-Intro の名前・ファイル名）
+ *     GBA      … ヘッダーのゲームコード（0xAC〜）→ 型番 AGB-xxxx。無ければ CRC32 → ゲーム名
  *   画像は AVIF なので、表示できるのは Android 12 以上（それより前はボックスアートのまま）。
  */
 object CartLabels {
@@ -26,7 +27,7 @@ object CartLabels {
 
     private class Label(val release: String, val region: String, val title: String, val image: String)
 
-    private class Index(val base: String, val byRelease: Map<String, List<Label>>, val byTitle: Map<String, List<Label>>)
+    private class Index(val base: String, val byRelease: Map<String, List<Label>>, val byTitle: Map<String, List<Label>>, val byCrc: Map<String, Label>)
 
     private var index: Index? = null
     private var checkedAt = 0L
@@ -49,7 +50,8 @@ object CartLabels {
             }
         }
         index?.let { return it }
-        val text = runCatching { if (f.exists()) f.readText() else null }.getOrNull()
+        // 前の形（crc の表が無い）の索引を持っていたら、アプリに入っているほうを使う
+        val text = runCatching { if (f.exists()) f.readText().takeIf { it.contains("\"crc\"") } else null }.getOrNull()
             ?: runCatching { context.assets.open("cart_labels.json").use { String(it.readBytes()) } }.getOrNull()
             ?: return null
         return runCatching { parse(text) }.getOrNull()?.also { index = it }
@@ -60,14 +62,22 @@ object CartLabels {
         val arr = o.getJSONArray("labels")
         val byRelease = HashMap<String, MutableList<Label>>()
         val byTitle = HashMap<String, MutableList<Label>>()
+        val all = ArrayList<Label>(arr.length())
         for (i in 0 until arr.length()) {
             val j = arr.getJSONObject(i)
             val l = Label(j.optString("r"), j.optString("g"), j.optString("t"), j.optString("i"))
+            all += l
             byRelease.getOrPut(l.release) { ArrayList() } += l
             val key = norm(l.title)
             if (key.isNotEmpty()) byTitle.getOrPut(key) { ArrayList() } += l
         }
-        return Index(o.optString("base", "https://geon.github.io/gameboy-cartridge-labels/"), byRelease, byTitle)
+        // ROM の CRC32 → ラベル（libretro-database の型番の表から作ったもの）
+        val byCrc = HashMap<String, Label>()
+        o.optJSONObject("crc")?.let { c ->
+            val it = c.keys()
+            while (it.hasNext()) { val k = it.next(); all.getOrNull(c.optInt(k, -1))?.let { l -> byCrc[k] = l } }
+        }
+        return Index(o.optString("base", "https://geon.github.io/gameboy-cartridge-labels/"), byRelease, byTitle, byCrc)
     }
 
     /** 名前を比べやすい形に：（地域）などを外し、英数字だけ小文字で */
@@ -110,11 +120,21 @@ object CartLabels {
         return list.firstOrNull()
     }
 
+    /** ROM の CRC32 */
+    private fun crcOf(context: Context, e: RomStore.RomEntry): String? = runCatching {
+        val input: InputStream = e.file?.inputStream() ?: e.uri?.let { context.contentResolver.openInputStream(it) } ?: return null
+        val crc = java.util.zip.CRC32()
+        input.use { s -> val buf = ByteArray(1 shl 16); while (true) { val n = s.read(buf); if (n <= 0) break; crc.update(buf, 0, n) } }
+        String.format(java.util.Locale.US, "%08X", crc.value)
+    }.getOrNull()
+
     /** ROM に合うラベルの画像の URL（見つからなければ null） */
     fun findUrl(context: Context, e: RomStore.RomEntry, datName: String?): String? {
         val idx = index(context) ?: return null
         val head = header(context, e)
         val gba = Library.platformOf(e) == 0
+        // GB・GBC はまず CRC32 から、どのソフトかを決めてそのラベルへ（ファイル名が何でも見つかる）
+        if (!gba) crcOf(context, e)?.let { c -> idx.byCrc[c]?.let { return idx.base + it.image } }
         val regions = regionOrder(context, e, datName, head, gba)
         val byCode: Label? = if (gba) {
             head?.let { code(it, 0xAC) }?.let { c -> idx.byRelease["AGB-$c"]?.let { pickRegion(it, regions) } }
@@ -123,7 +143,8 @@ object CartLabels {
             val c = head?.takeIf { (it[0x14B].toInt() and 0xFF) == 0x33 }?.let { code(it, 0x13F) }
             c?.let { (idx.byRelease["CGB-$it"] ?: idx.byRelease["DMG-$it"])?.let { l -> pickRegion(l, regions) } }
         }
-        val label: Label? = byCode ?: run {
+        // GBA は ヘッダーのゲームコード → CRC32 の順（GBA の ROM は大きいので CRC は後で）
+        val label: Label? = byCode ?: (if (gba) crcOf(context, e)?.let { idx.byCrc[it] } else null) ?: run {
             // ゲーム名で探す（No-Intro の名前 → ファイル名）
             val prefix = if (gba) "AGB" else null
             for (n in listOfNotNull(datName, e.nameWithoutExtension)) {
