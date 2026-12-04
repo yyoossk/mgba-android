@@ -1263,4 +1263,19 @@
     <string name="cart_color_auto">Otomatis (kartrid asli): %1$s</string>
     <string name="menu_view_cart">Tampilkan sebagai kartrid</string>
     <string name="menu_view_list">Tampilkan sebagai daftar</string>
+    <string name="add_folder_import">Pilih folder lalu impor (salin semua game ke aplikasi)</string>
+    <string name="folder_pick_how">Cara memilih folder</string>
+    <string name="folder_pick_system">Dengan pemilih Android (biasa)</string>
+    <string name="folder_pick_any">Folder apa pun, termasuk Download (perlu izin)</string>
+    <string name="folder_perm_title">Izinkan akses ke semua file</string>
+    <string name="folder_perm_message">Pemilih Android tidak bisa memilih beberapa folder, seperti Download atau bagian teratas penyimpanan. Jika di layar berikutnya Anda mengizinkan aplikasi ini \"akses semua file\", Anda bisa memilih folder apa pun dari daftar di aplikasi. Nyalakan sakelar lalu tekan Kembali.</string>
+    <string name="folder_perm_open">Buka layar izin</string>
+    <string name="folder_perm_denied">Akses tidak diizinkan, folder tidak bisa dipilih</string>
+    <string name="folder_browse_title">Pilih folder</string>
+    <string name="folder_browse_use">Pakai folder ini</string>
+    <string name="other_save_mode_title">Cara memakai save di folder ini</string>
+    <string name="other_save_mode_import">Impor (salin ke aplikasi jika game belum punya save; folder tidak berubah)</string>
+    <string name="other_save_mode_use">Pakai folder ini (main dengan save-nya dan tulis kembali saat berhenti)</string>
+    <string name="other_save_using">Dipakai: %1$s</string>
+    <string name="other_save_importing">Impor dari: %1$s</string>
 </resources>

@@ -46,17 +46,33 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread { Toast.makeText(this, if (n >= 0) getString(R.string.backup_exported, n) else getString(R.string.backup_failed), Toast.LENGTH_LONG).show() }
         }
     }
-    /** ゲームのフォルダを指定する（中のゲームをコピーせずに読み込む。中身が変わったら開くたびに読み直す） */
-    private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-            runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            store.setRomFolder(uri)
-            io.execute {
-                val n = store.scanRomFolder()
-                runOnUiThread {
-                    Toast.makeText(this, getString(R.string.folder_scanned, n), Toast.LENGTH_LONG).show()
-                    refresh()
-                }
+    /** フォルダを選ぶ（Android の画面か、許可をもらってどのフォルダでも） */
+    private val folderPicker = FolderPicker(this) { this }
+
+    /** ゲームのフォルダをそのまま使う（中のゲームをコピーせずに読み込む。中身が変わったら開くたびに読み直す） */
+    private fun useRomFolder(uri: Uri) {
+        store.setRomFolder(uri)
+        io.execute {
+            val n = store.scanRomFolder()
+            runOnUiThread {
+                Toast.makeText(this, getString(R.string.folder_scanned, n), Toast.LENGTH_LONG).show()
+                refresh()
+            }
+        }
+    }
+
+    /** フォルダの中のゲームを全部このアプリに取り込む（コピーする） */
+    private fun importRomFolder(uri: Uri) {
+        Toast.makeText(this, R.string.importing, Toast.LENGTH_SHORT).show()
+        io.execute {
+            val list = ArrayList<Uri>()
+            Folders.walk(applicationContext, uri, 4) { e ->
+                val ext = e.name.substringAfterLast('.', "").lowercase()
+                if (RomStore.isRomName(e.name) || ext in setOf("zip", "7z", "gz")) list += e.uri
+            }
+            runOnUiThread {
+                if (list.isEmpty()) Toast.makeText(this, getString(R.string.folder_scanned, 0), Toast.LENGTH_LONG).show()
+                else importRoms(list)
             }
         }
     }
@@ -96,8 +112,12 @@ class MainActivity : AppCompatActivity() {
         findViewById<ExtendedFloatingActionButton>(R.id.add).setOnClickListener {
             PadDialog(this)
                 .setTitle(R.string.add_title)
-                .setItems(arrayOf(getString(R.string.add_files), getString(R.string.add_folder))) { _, which ->
-                    if (which == 0) pickRoms.launch(arrayOf("*/*")) else pickFolder.launch(null)
+                .setItems(arrayOf(getString(R.string.add_files), getString(R.string.add_folder_import), getString(R.string.add_folder))) { _, which ->
+                    when (which) {
+                        0 -> pickRoms.launch(arrayOf("*/*"))
+                        1 -> folderPicker.pick { importRomFolder(it) }
+                        else -> folderPicker.pick { useRomFolder(it) }
+                    }
                 }
                 .show()
         }
@@ -158,11 +178,9 @@ class MainActivity : AppCompatActivity() {
         return true
     }
 
-    private val pickSyncFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-            SaveSync.setFolder(this, uri)
-            Toast.makeText(this, R.string.save_sync_set, Toast.LENGTH_SHORT).show()
-        }
+    private fun pickSyncFolder() = folderPicker.pick { uri ->
+        SaveSync.setFolder(this, uri)
+        Toast.makeText(this, R.string.save_sync_set, Toast.LENGTH_SHORT).show()
     }
 
     /** 第28弾：ROM 一覧の全部を見えないところで数秒ずつ起動して、止まるものを一覧にする */
@@ -254,7 +272,7 @@ class MainActivity : AppCompatActivity() {
             R.id.action_boot_test -> runBootTest()
             R.id.action_save_sync -> {
                 PadDialog(this).setTitle(R.string.menu_save_sync).setMessage(R.string.save_sync_help)
-                    .setPositiveButton(R.string.save_sync_choose) { _, _ -> pickSyncFolder.launch(null) }
+                    .setPositiveButton(R.string.save_sync_choose) { _, _ -> pickSyncFolder() }
                     .setNeutralButton(R.string.save_sync_off) { _, _ -> SaveSync.setFolder(this, null) }
                     .setNegativeButton(android.R.string.cancel, null).show()
             }
@@ -341,15 +359,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** 第一回：セーブのないゲームを始めるとき、RetroArch などのセーブのフォルダを選ぶか聞く（1 回だけ） */
-    private var pendingLaunch: RomStore.RomEntry? = null
-    private val pickOtherSaves = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        val entry = pendingLaunch
-        pendingLaunch = null
-        if (uri == null) { entry?.let { launchNow(it) }; return@registerForActivityResult }
-        OtherSaves.setFolder(this, uri)
-        io.execute {
-            OtherSaves.scan(applicationContext)
-            runOnUiThread { entry?.let { launchNow(it) } }
+    /** ほかのエミュレーターのセーブのフォルダを選び、取り込むか・そのまま使うかを決めてから始める */
+    private fun pickOtherSavesThenLaunch(entry: RomStore.RomEntry) {
+        folderPicker.pick(OtherSaves.retroArchUri, onCancel = { launchNow(entry) }) { uri ->
+            OtherSaves.chooseMode(this, uri) {
+                io.execute {
+                    if (OtherSaves.folder(applicationContext) != null) OtherSaves.scan(applicationContext)
+                    runOnUiThread { launchNow(entry) }
+                }
+            }
         }
     }
 
@@ -359,7 +377,7 @@ class MainActivity : AppCompatActivity() {
             PadDialog(this)
                 .setTitle(R.string.other_save_ask_title)
                 .setMessage(R.string.other_save_ask_message)
-                .setPositiveButton(R.string.other_save_ask_choose) { _, _ -> pendingLaunch = entry; pickOtherSaves.launch(OtherSaves.retroArchUri) }
+                .setPositiveButton(R.string.other_save_ask_choose) { _, _ -> pickOtherSavesThenLaunch(entry) }
                 .setNegativeButton(R.string.other_save_ask_later) { _, _ -> launchNow(entry) }
                 .setOnCancelListener { launchNow(entry) }
                 .show()

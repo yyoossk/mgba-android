@@ -1263,4 +1263,19 @@
     <string name="cart_color_auto">Automático (cartucho real): %1$s</string>
     <string name="menu_view_cart">Ver como cartuchos</string>
     <string name="menu_view_list">Ver como lista</string>
+    <string name="add_folder_import">Escolher uma pasta e importar (copia todos os jogos para o app)</string>
+    <string name="folder_pick_how">Como escolher a pasta</string>
+    <string name="folder_pick_system">Com o seletor do Android (normal)</string>
+    <string name="folder_pick_any">Qualquer pasta, incluindo Download (requer permissão)</string>
+    <string name="folder_perm_title">Permitir acesso a todos os arquivos</string>
+    <string name="folder_perm_message">O seletor do Android não permite escolher algumas pastas, como Download ou a raiz do armazenamento. Se na próxima tela você permitir \"acesso a todos os arquivos\" para este app, poderá escolher qualquer pasta numa lista no app. Ative a chave e toque em Voltar.</string>
+    <string name="folder_perm_open">Abrir a tela de permissão</string>
+    <string name="folder_perm_denied">O acesso não foi permitido; não foi possível escolher a pasta</string>
+    <string name="folder_browse_title">Escolher pasta</string>
+    <string name="folder_browse_use">Usar esta pasta</string>
+    <string name="other_save_mode_title">Como usar os saves desta pasta</string>
+    <string name="other_save_mode_import">Importar (copia para o app quando o jogo não tem save; a pasta não muda)</string>
+    <string name="other_save_mode_use">Usar esta pasta (joga com os saves dela e grava nela ao parar)</string>
+    <string name="other_save_using">Em uso: %1$s</string>
+    <string name="other_save_importing">Importar de: %1$s</string>
 </resources>

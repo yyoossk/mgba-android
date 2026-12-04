@@ -1263,4 +1263,19 @@
     <string name="cart_color_auto">อัตโนมัติ (ตลับจริง): %1$s</string>
     <string name="menu_view_cart">แสดงเป็นตลับ</string>
     <string name="menu_view_list">แสดงเป็นรายการ</string>
+    <string name="add_folder_import">เลือกโฟลเดอร์แล้วนำเข้า (คัดลอกเกมทั้งหมดเข้าแอป)</string>
+    <string name="folder_pick_how">วิธีเลือกโฟลเดอร์</string>
+    <string name="folder_pick_system">ด้วยหน้าจอเลือกของ Android (ปกติ)</string>
+    <string name="folder_pick_any">โฟลเดอร์ใดก็ได้ รวมถึง Download (ต้องอนุญาต)</string>
+    <string name="folder_perm_title">อนุญาตให้เข้าถึงไฟล์ทั้งหมด</string>
+    <string name="folder_perm_message">หน้าจอเลือกของ Android เลือกบางโฟลเดอร์ไม่ได้ เช่น Download หรือชั้นบนสุดของที่เก็บข้อมูล ถ้าอนุญาตให้แอปนี้ \"เข้าถึงไฟล์ทั้งหมด\" ในหน้าจอถัดไป จะเลือกโฟลเดอร์ใดก็ได้จากรายการในแอป เปิดสวิตช์แล้วกดย้อนกลับ</string>
+    <string name="folder_perm_open">เปิดหน้าจออนุญาต</string>
+    <string name="folder_perm_denied">ไม่ได้รับอนุญาต จึงเลือกโฟลเดอร์ไม่ได้</string>
+    <string name="folder_browse_title">เลือกโฟลเดอร์</string>
+    <string name="folder_browse_use">ใช้โฟลเดอร์นี้</string>
+    <string name="other_save_mode_title">วิธีใช้เซฟในโฟลเดอร์นี้</string>
+    <string name="other_save_mode_import">นำเข้า (คัดลอกเข้าแอปเมื่อเกมยังไม่มีเซฟ ไม่เปลี่ยนโฟลเดอร์เดิม)</string>
+    <string name="other_save_mode_use">ใช้โฟลเดอร์นี้ (เล่นด้วยเซฟในโฟลเดอร์ และเขียนกลับเมื่อหยุด)</string>
+    <string name="other_save_using">ใช้อยู่: %1$s</string>
+    <string name="other_save_importing">นำเข้าจาก: %1$s</string>
 </resources>

@@ -18,9 +18,7 @@ object SaveSync {
 
     fun setFolder(context: Context, uri: Uri?) {
         GameConfig.globalPrefs(context).edit().apply { if (uri == null) remove(KEY) else putString(KEY, uri.toString()) }.apply()
-        if (uri != null) runCatching {
-            context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-        }
+        if (uri != null) Folders.keep(context, uri, write = true)
     }
 
     private fun baseName(romName: String) = romName.substringBeforeLast('.')
@@ -31,7 +29,7 @@ object SaveSync {
     /** 起動する前：フォルダのほうが新しければ取り込む。取り込んだら true */
     fun syncIn(context: Context, romName: String, local: File): Boolean = runCatching {
         val tree = folder(context) ?: return false
-        val dir = DocumentFile.fromTreeUri(context, tree) ?: return false
+        val dir = Folders.docFile(context, tree) ?: return false
         val base = baseName(romName)
         val remote = listOfNotNull(find(dir, "$base.sav"), find(dir, "$base.srm")).maxByOrNull { it.lastModified() } ?: return false
         if (remote.length() <= 0) return false
@@ -48,7 +46,7 @@ object SaveSync {
     fun syncOut(context: Context, romName: String, data: ByteArray?): Boolean = runCatching {
         if (data == null || data.isEmpty()) return false
         val tree = folder(context) ?: return false
-        val dir = DocumentFile.fromTreeUri(context, tree) ?: return false
+        val dir = Folders.docFile(context, tree) ?: return false
         val base = baseName(romName)
         val targets = ArrayList<DocumentFile>()
         (find(dir, "$base.sav") ?: dir.createFile("application/octet-stream", "$base.sav"))?.let { targets += it }

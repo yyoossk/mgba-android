@@ -1263,4 +1263,19 @@
     <string name="cart_color_auto">Otomatik (gerçek kartuş): %1$s</string>
     <string name="menu_view_cart">Kartuş olarak göster</string>
     <string name="menu_view_list">Liste olarak göster</string>
+    <string name="add_folder_import">Klasör seç ve içe aktar (tüm oyunları uygulamaya kopyalar)</string>
+    <string name="folder_pick_how">Klasör nasıl seçilsin</string>
+    <string name="folder_pick_system">Android seçicisiyle (normal)</string>
+    <string name="folder_pick_any">Herhangi bir klasör, Download dahil (izin gerekir)</string>
+    <string name="folder_perm_title">Tüm dosyalara erişime izin ver</string>
+    <string name="folder_perm_message">Android seçicisi Download veya depolamanın en üstü gibi bazı klasörleri seçemez. Sonraki ekranda bu uygulamaya \"tüm dosyalara erişim\" izni verirseniz, uygulamadaki listeden herhangi bir klasörü seçebilirsiniz. Anahtarı açıp Geri\'ye basın.</string>
+    <string name="folder_perm_open">İzin ekranını aç</string>
+    <string name="folder_perm_denied">Erişime izin verilmedi, klasör seçilemedi</string>
+    <string name="folder_browse_title">Klasör seç</string>
+    <string name="folder_browse_use">Bu klasörü kullan</string>
+    <string name="other_save_mode_title">Bu klasördeki kayıtlar nasıl kullanılsın</string>
+    <string name="other_save_mode_import">İçe aktar (oyunun kaydı yoksa uygulamaya kopyala; klasör değişmez)</string>
+    <string name="other_save_mode_use">Bu klasörü kullan (kayıtlarıyla oyna, durunca bu klasöre yaz)</string>
+    <string name="other_save_using">Kullanılıyor: %1$s</string>
+    <string name="other_save_importing">Şuradan içe aktar: %1$s</string>
 </resources>

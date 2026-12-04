@@ -24,7 +24,8 @@ Requires Android 8.0 or later. The app checks for updates and can install new ve
 - Save states (RetroArch-style quick menu with slots), rewind, fast forward, slow motion
 - Automatic patching (.ips / .ups / .bps / .xdelta and more), cheats
 - Link cable: two games on one device, local Wi-Fi, internet, Wi-Fi Direct, Bluetooth, rollback netplay
-- Automatic import of existing saves from RetroArch and other emulators
+- Saves of RetroArch and other emulators: import them, or use that folder directly (saves are written back to it)
+- Any folder can be chosen, including Download and the top of the storage (after allowing All files access)
 - Device frames (skins) in portrait: the game appears inside the screen of a skin, and the buttons drawn on the skin can be pressed. Find and download skins inside the app (Skins4Delta, DeltaStyles, Delta Skins, LitRitt, Pizza Boy skins on itch.io, RetroArch overlays), or import files: Delta (.deltaskin), RetroArch overlays (zip or folder) and picture skins such as Pizza Boy backgrounds. No skins are included in the app
 - Cartridge view: the game list can also be shown as 3D cartridges with the real shapes (Game Boy / Game Boy Advance) and the real cartridge colors (gray, black, clear, Pokémon colors and more); swipe to choose and tap to insert and play (⋮ → Show as cartridges)
 - 19 interface languages (defaults to the system language)
@@ -95,6 +96,17 @@ Android 8.0 以上で動きます。新しい版はアプリが自動で確か�
 - **消す・元に戻す**：「読み込んだスキンを消す」で消せます。いつもの画面に戻すときは、一覧で「なし（いつもの画面）」を選びます。
 - 横画面のときは、スキンに横画面用の絵があればそれを使い、なければいつもの画面です。
 - スキンのボタンは動かせません（「ボタンの配置を変える」はいつもの画面のボタン用です）。
+
+## フォルダの指定（取り込む／そのまま使う）
+
+- **ゲームを追加**（一覧の右下の ＋）で 3 つから選べます
+  - ファイルを選ぶ（アプリにコピー）
+  - フォルダを指定して取り込む（中のゲームを全部アプリにコピー）
+  - フォルダを指定する（コピーせずにそのまま使う）
+- **ほかのエミュレーターのセーブのフォルダ**（⋮ → 設定 → ファイル・フォルダ → ほかのエミュレーターのセーブのフォルダ、または初めてゲームを始めるときの質問）は、フォルダを選んだあとに使い方を選べます
+  - 取り込む：セーブのないゲームを始めるとき、そのフォルダのセーブをアプリにコピー（元のフォルダは変えない）
+  - このフォルダを使う：そのフォルダのセーブで遊び、止めたときにそのフォルダへ書き戻す
+- **Download などが選べないとき**：フォルダの選び方で「どのフォルダでも選ぶ」を押すと許可の画面が開きます。「すべてのファイルへのアクセス」のスイッチをオンにして戻ると、アプリの中の一覧から Download やストレージのいちばん上など、どのフォルダでも選べます（Android 10 以前はストレージの許可を聞きます）
 
 ## 不具合の報告
 

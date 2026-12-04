@@ -1263,4 +1263,19 @@
     <string name="cart_color_auto">Automatisch (echtes Modul): %1$s</string>
     <string name="menu_view_cart">Als Module anzeigen</string>
     <string name="menu_view_list">Als Liste anzeigen</string>
+    <string name="add_folder_import">Ordner wählen und importieren (kopiert alle Spiele in die App)</string>
+    <string name="folder_pick_how">Ordner auswählen über</string>
+    <string name="folder_pick_system">Mit der Android-Auswahl (normal)</string>
+    <string name="folder_pick_any">Jeder Ordner, auch Download (Berechtigung nötig)</string>
+    <string name="folder_perm_title">Zugriff auf alle Dateien erlauben</string>
+    <string name="folder_perm_message">Die Android-Auswahl kann manche Ordner nicht wählen, z. B. Download oder die oberste Speicherebene. Wenn du der App im nächsten Bildschirm „Zugriff auf alle Dateien“ erlaubst, kannst du jeden Ordner aus einer Liste in der App wählen. Schalter einschalten und dann Zurück drücken.</string>
+    <string name="folder_perm_open">Berechtigungsseite öffnen</string>
+    <string name="folder_perm_denied">Zugriff nicht erlaubt – Ordner konnte nicht gewählt werden</string>
+    <string name="folder_browse_title">Ordner wählen</string>
+    <string name="folder_browse_use">Diesen Ordner nehmen</string>
+    <string name="other_save_mode_title">Spielstände dieses Ordners verwenden als</string>
+    <string name="other_save_mode_import">Importieren (in die App kopieren, wenn kein Spielstand da ist; Ordner bleibt unverändert)</string>
+    <string name="other_save_mode_use">Diesen Ordner verwenden (mit seinen Spielständen spielen und beim Beenden dorthin schreiben)</string>
+    <string name="other_save_using">Verwendet: %1$s</string>
+    <string name="other_save_importing">Importieren aus: %1$s</string>
 </resources>

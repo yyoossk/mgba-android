@@ -1290,4 +1290,19 @@
     <string name="cart_color_auto">Automatic (real cartridge): %1$s</string>
     <string name="menu_view_cart">Show as cartridges</string>
     <string name="menu_view_list">Show as list</string>
+    <string name="add_folder_import">Choose a folder (copies all games in it into the app)</string>
+    <string name="folder_pick_how">How to choose the folder</string>
+    <string name="folder_pick_system">With Android\'s file picker (usual)</string>
+    <string name="folder_pick_any">Any folder, including Download (needs All files access)</string>
+    <string name="folder_perm_title">Allow access to all files</string>
+    <string name="folder_perm_message">Android\'s file picker cannot choose some folders, such as Download or the top of the storage. If you allow \"All files access\" for this app on the next screen, you can choose any folder from a list in the app. Turn on the switch on the next screen, then press Back.</string>
+    <string name="folder_perm_open">Open the permission screen</string>
+    <string name="folder_perm_denied">Access was not allowed, so the folder could not be chosen</string>
+    <string name="folder_browse_title">Choose a folder</string>
+    <string name="folder_browse_use">Use this folder</string>
+    <string name="other_save_mode_title">How to use this folder\'s saves</string>
+    <string name="other_save_mode_import">Import (copy into this app when a game has no save; the folder is not changed)</string>
+    <string name="other_save_mode_use">Use this folder (play with its saves and write back to it when you stop)</string>
+    <string name="other_save_using">Using: %1$s</string>
+    <string name="other_save_importing">Import from: %1$s</string>
 </resources>

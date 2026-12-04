@@ -2,7 +2,6 @@ package com.mgba.emulator
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
 import android.view.KeyEvent
@@ -138,12 +137,15 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
-    /** ほかのエミュレーター（RetroArch など）のセーブのフォルダ */
-    private val pickOtherSaves = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-            OtherSaves.setFolder(requireContext(), uri)
-            val ctx = requireContext().applicationContext
-            io.execute {
+    /** フォルダを選ぶ（Android の画面か、許可をもらってどのフォルダでも） */
+    private val folderPicker = FolderPicker(this) { requireContext() }
+
+    /** ほかのエミュレーター（RetroArch など）のセーブのフォルダ：選んでから、取り込むか・そのまま使うかを決める */
+    private fun pickOtherSaves() = folderPicker.pick(OtherSaves.retroArchUri) { uri ->
+        val ctx = requireContext().applicationContext
+        OtherSaves.chooseMode(requireContext(), uri) {
+            if (isAdded) updateSummaries()
+            if (OtherSaves.folder(ctx) != null) io.execute {
                 val n = OtherSaves.scan(ctx)
                 activity?.runOnUiThread {
                     Toast.makeText(ctx, ctx.getString(R.string.other_save_scanned, n), Toast.LENGTH_LONG).show()
@@ -153,19 +155,15 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
-    private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-            runCatching {
-                requireContext().contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            store.setRomFolder(uri)
-            val ctx = requireContext().applicationContext
-            io.execute {
-                val n = store.scanRomFolder()
-                activity?.runOnUiThread {
-                    Toast.makeText(ctx, ctx.getString(R.string.folder_scanned, n), Toast.LENGTH_LONG).show()
-                    if (isAdded) updateSummaries()
-                }
+    /** ゲームのフォルダ（コピーせずにそのまま使う） */
+    private fun pickFolder() = folderPicker.pick { uri ->
+        store.setRomFolder(uri)
+        val ctx = requireContext().applicationContext
+        io.execute {
+            val n = store.scanRomFolder()
+            activity?.runOnUiThread {
+                Toast.makeText(ctx, ctx.getString(R.string.folder_scanned, n), Toast.LENGTH_LONG).show()
+                if (isAdded) updateSummaries()
             }
         }
     }
@@ -220,12 +218,8 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             findPreference<Preference>("bios_" + b.name)?.summary =
                 getString(if (store.biosFile(b).exists()) R.string.bios_state_set else R.string.bios_state_none)
         }
-        findPreference<Preference>("otherSaveFolder")?.summary = OtherSaves.folder(requireContext())?.let {
-            getString(R.string.folder_set, Uri.decode(it.lastPathSegment ?: it.toString()))
-        } ?: getString(R.string.other_save_folder_none)
-        findPreference<Preference>("romFolder")?.summary = store.romFolder()?.let {
-            getString(R.string.folder_set, Uri.decode(it.lastPathSegment ?: it.toString()))
-        } ?: getString(R.string.folder_none)
+        findPreference<Preference>("otherSaveFolder")?.summary = OtherSaves.summary(requireContext()) ?: getString(R.string.other_save_folder_none)
+        findPreference<Preference>("romFolder")?.summary = store.romFolder()?.let { getString(R.string.folder_set, Folders.label(it)) } ?: getString(R.string.folder_none)
         if (store.overridesFile().exists()) {
             findPreference<Preference>("overrides")?.summary = getString(R.string.overrides_set)
         }
@@ -309,24 +303,24 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                 }
             }
             key == "otherSaveFolder" -> {
-                if (OtherSaves.folder(requireContext()) == null) pickOtherSaves.launch(OtherSaves.retroArchUri)
+                if (OtherSaves.summary(requireContext()) == null) pickOtherSaves()
                 else PadDialog(requireContext())
                     .setTitle(R.string.pg_otherSaveFolder_title)
                     .setItems(arrayOf(getString(R.string.folder_change), getString(R.string.folder_clear))) { _, which ->
-                        if (which == 0) pickOtherSaves.launch(OtherSaves.retroArchUri)
-                        else { OtherSaves.setFolder(requireContext(), null); updateSummaries() }
+                        if (which == 0) pickOtherSaves()
+                        else { OtherSaves.setFolder(requireContext(), null); SaveSync.setFolder(requireContext(), null); updateSummaries() }
                     }
                     .show()
             }
             key == "romFolder" -> {
                 if (store.romFolder() == null) {
-                    pickFolder.launch(null)
+                    pickFolder()
                 } else {
                     PadDialog(requireContext())
                         .setTitle(R.string.folder_title)
                         .setItems(arrayOf(getString(R.string.folder_change), getString(R.string.folder_rescan), getString(R.string.folder_clear))) { _, which ->
                             when (which) {
-                                0 -> pickFolder.launch(null)
+                                0 -> pickFolder()
                                 1 -> {
                                     val ctx = requireContext().applicationContext
                                     io.execute {

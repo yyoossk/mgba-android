@@ -1263,4 +1263,19 @@
     <string name="cart_color_auto">تلقائي (الخرطوشة الحقيقية): %1$s</string>
     <string name="menu_view_cart">عرض كخراطيش</string>
     <string name="menu_view_list">عرض كقائمة</string>
+    <string name="add_folder_import">اختر مجلدًا واستورد (ينسخ كل ألعابه إلى التطبيق)</string>
+    <string name="folder_pick_how">طريقة اختيار المجلد</string>
+    <string name="folder_pick_system">بأداة اختيار أندرويد (المعتاد)</string>
+    <string name="folder_pick_any">أي مجلد بما فيه Download (يتطلب إذنًا)</string>
+    <string name="folder_perm_title">السماح بالوصول إلى كل الملفات</string>
+    <string name="folder_perm_message">لا تستطيع أداة اختيار أندرويد اختيار بعض المجلدات مثل Download أو أعلى وحدة التخزين. إذا سمحت لهذا التطبيق في الشاشة التالية بـ«الوصول إلى كل الملفات» فستختار أي مجلد من قائمة داخل التطبيق. شغّل المفتاح ثم اضغط رجوع.</string>
+    <string name="folder_perm_open">فتح شاشة الإذن</string>
+    <string name="folder_perm_denied">لم يُسمح بالوصول، فتعذّر اختيار المجلد</string>
+    <string name="folder_browse_title">اختيار مجلد</string>
+    <string name="folder_browse_use">استخدام هذا المجلد</string>
+    <string name="other_save_mode_title">طريقة استخدام حفظ هذا المجلد</string>
+    <string name="other_save_mode_import">استيراد (نسخ إلى التطبيق عند عدم وجود حفظ؛ لا يتغير المجلد)</string>
+    <string name="other_save_mode_use">استخدام هذا المجلد (اللعب بحفظه والكتابة إليه عند الإيقاف)</string>
+    <string name="other_save_using">قيد الاستخدام: %1$s</string>
+    <string name="other_save_importing">استيراد من: %1$s</string>
 </resources>

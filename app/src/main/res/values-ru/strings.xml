@@ -1263,4 +1263,19 @@
     <string name="cart_color_auto">Авто (настоящий картридж): %1$s</string>
     <string name="menu_view_cart">Показать картриджами</string>
     <string name="menu_view_list">Показать списком</string>
+    <string name="add_folder_import">Выбрать папку и импортировать (скопировать все игры в приложение)</string>
+    <string name="folder_pick_how">Как выбрать папку</string>
+    <string name="folder_pick_system">Через выбор Android (обычно)</string>
+    <string name="folder_pick_any">Любая папка, включая Download (нужно разрешение)</string>
+    <string name="folder_perm_title">Разрешить доступ ко всем файлам</string>
+    <string name="folder_perm_message">Выбор Android не позволяет выбрать некоторые папки, например Download или корень хранилища. Если на следующем экране разрешить приложению «доступ ко всем файлам», любую папку можно выбрать из списка в приложении. Включите переключатель и нажмите «Назад».</string>
+    <string name="folder_perm_open">Открыть экран разрешений</string>
+    <string name="folder_perm_denied">Доступ не разрешён, папку выбрать нельзя</string>
+    <string name="folder_browse_title">Выбор папки</string>
+    <string name="folder_browse_use">Выбрать эту папку</string>
+    <string name="other_save_mode_title">Как использовать сохранения из этой папки</string>
+    <string name="other_save_mode_import">Импорт (копировать в приложение, если у игры нет сохранения; папка не меняется)</string>
+    <string name="other_save_mode_use">Использовать эту папку (играть с её сохранениями и записывать туда при остановке)</string>
+    <string name="other_save_using">Используется: %1$s</string>
+    <string name="other_save_importing">Импорт из: %1$s</string>
 </resources>

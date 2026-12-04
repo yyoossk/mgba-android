@@ -1263,4 +1263,19 @@
     <string name="cart_color_auto">Automático (cartucho real): %1$s</string>
     <string name="menu_view_cart">Ver como cartuchos</string>
     <string name="menu_view_list">Ver como lista</string>
+    <string name="add_folder_import">Elegir una carpeta e importar (copia todos sus juegos a la app)</string>
+    <string name="folder_pick_how">Cómo elegir la carpeta</string>
+    <string name="folder_pick_system">Con el selector de Android (normal)</string>
+    <string name="folder_pick_any">Cualquier carpeta, incluida Download (requiere permiso)</string>
+    <string name="folder_perm_title">Permitir acceso a todos los archivos</string>
+    <string name="folder_perm_message">El selector de Android no permite elegir algunas carpetas, como Download o la raíz del almacenamiento. Si en la siguiente pantalla permites a esta app el «acceso a todos los archivos», podrás elegir cualquier carpeta desde una lista en la app. Activa el interruptor y pulsa Atrás.</string>
+    <string name="folder_perm_open">Abrir la pantalla de permisos</string>
+    <string name="folder_perm_denied">No se concedió el acceso; no se pudo elegir la carpeta</string>
+    <string name="folder_browse_title">Elegir carpeta</string>
+    <string name="folder_browse_use">Usar esta carpeta</string>
+    <string name="other_save_mode_title">Cómo usar las partidas de esta carpeta</string>
+    <string name="other_save_mode_import">Importar (copia a la app si el juego no tiene partida; la carpeta no cambia)</string>
+    <string name="other_save_mode_use">Usar esta carpeta (juega con sus partidas y guarda en ella al parar)</string>
+    <string name="other_save_using">En uso: %1$s</string>
+    <string name="other_save_importing">Importar de: %1$s</string>
 </resources>

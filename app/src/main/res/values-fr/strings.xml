@@ -1263,4 +1263,19 @@
     <string name="cart_color_auto">Auto (vraie cartouche) : %1$s</string>
     <string name="menu_view_cart">Afficher en cartouches</string>
     <string name="menu_view_list">Afficher en liste</string>
+    <string name="add_folder_import">Choisir un dossier et importer (copie tous ses jeux dans l’appli)</string>
+    <string name="folder_pick_how">Comment choisir le dossier</string>
+    <string name="folder_pick_system">Avec le sélecteur d’Android (habituel)</string>
+    <string name="folder_pick_any">N’importe quel dossier, Download compris (autorisation requise)</string>
+    <string name="folder_perm_title">Autoriser l’accès à tous les fichiers</string>
+    <string name="folder_perm_message">Le sélecteur d’Android ne permet pas de choisir certains dossiers, comme Download ou la racine du stockage. Si vous autorisez « l’accès à tous les fichiers » sur l’écran suivant, vous pourrez choisir n’importe quel dossier dans une liste de l’appli. Activez l’interrupteur puis revenez.</string>
+    <string name="folder_perm_open">Ouvrir l’écran d’autorisation</string>
+    <string name="folder_perm_denied">Accès non autorisé : impossible de choisir le dossier</string>
+    <string name="folder_browse_title">Choisir un dossier</string>
+    <string name="folder_browse_use">Utiliser ce dossier</string>
+    <string name="other_save_mode_title">Utilisation des sauvegardes de ce dossier</string>
+    <string name="other_save_mode_import">Importer (copie dans l’appli si le jeu n’a pas de sauvegarde ; le dossier ne change pas)</string>
+    <string name="other_save_mode_use">Utiliser ce dossier (joue avec ses sauvegardes et y réécrit à l’arrêt)</string>
+    <string name="other_save_using">Utilisé : %1$s</string>
+    <string name="other_save_importing">Importer depuis : %1$s</string>
 </resources>

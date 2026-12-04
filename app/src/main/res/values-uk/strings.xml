@@ -1263,4 +1263,19 @@
     <string name="cart_color_auto">Авто (справжній картридж): %1$s</string>
     <string name="menu_view_cart">Показати картриджами</string>
     <string name="menu_view_list">Показати списком</string>
+    <string name="add_folder_import">Вибрати теку й імпортувати (скопіювати всі ігри в застосунок)</string>
+    <string name="folder_pick_how">Як вибрати теку</string>
+    <string name="folder_pick_system">Через вибір Android (звичайно)</string>
+    <string name="folder_pick_any">Будь-яка тека, зокрема Download (потрібен дозвіл)</string>
+    <string name="folder_perm_title">Дозволити доступ до всіх файлів</string>
+    <string name="folder_perm_message">Вибір Android не дозволяє вибрати деякі теки, наприклад Download або корінь сховища. Якщо на наступному екрані дозволити застосунку «доступ до всіх файлів», будь-яку теку можна вибрати зі списку в застосунку. Увімкніть перемикач і натисніть «Назад».</string>
+    <string name="folder_perm_open">Відкрити екран дозволів</string>
+    <string name="folder_perm_denied">Доступ не дозволено, теку вибрати не можна</string>
+    <string name="folder_browse_title">Вибір теки</string>
+    <string name="folder_browse_use">Вибрати цю теку</string>
+    <string name="other_save_mode_title">Як використовувати збереження з цієї теки</string>
+    <string name="other_save_mode_import">Імпорт (копіювати в застосунок, якщо в гри немає збереження; тека не змінюється)</string>
+    <string name="other_save_mode_use">Використовувати цю теку (грати з її збереженнями й записувати туди при зупинці)</string>
+    <string name="other_save_using">Використовується: %1$s</string>
+    <string name="other_save_importing">Імпорт з: %1$s</string>
 </resources>

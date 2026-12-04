@@ -1291,4 +1291,19 @@
     <string name="cart_color_auto">自動（真實卡帶）：%1$s</string>
     <string name="menu_view_cart">以卡帶顯示</string>
     <string name="menu_view_list">以清單顯示</string>
+    <string name="add_folder_import">選擇資料夾並匯入（將其中所有遊戲複製到應用程式）</string>
+    <string name="folder_pick_how">選擇資料夾的方式</string>
+    <string name="folder_pick_system">用 Android 的選擇畫面（一般）</string>
+    <string name="folder_pick_any">任意資料夾（包括 Download，需要授權）</string>
+    <string name="folder_perm_title">允許存取所有檔案</string>
+    <string name="folder_perm_message">Android 的選擇畫面無法選擇 Download 或儲存空間最上層等部分資料夾。在下一個畫面允許本應用程式「存取所有檔案」後，即可在應用程式內的清單中選擇任意資料夾。請在下一個畫面開啟開關，然後按返回。</string>
+    <string name="folder_perm_open">開啟授權畫面</string>
+    <string name="folder_perm_denied">未獲授權，無法選擇資料夾</string>
+    <string name="folder_browse_title">選擇資料夾</string>
+    <string name="folder_browse_use">使用此資料夾</string>
+    <string name="other_save_mode_title">如何使用此資料夾中的存檔</string>
+    <string name="other_save_mode_import">匯入（遊戲沒有存檔時複製到本應用程式；不變更原資料夾）</string>
+    <string name="other_save_mode_use">使用此資料夾（用其中的存檔遊玩，停止時寫回此資料夾）</string>
+    <string name="other_save_using">使用：%1$s</string>
+    <string name="other_save_importing">匯入自：%1$s</string>
 </resources>

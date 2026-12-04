@@ -3,7 +3,6 @@ package com.mgba.emulator
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
-import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import java.io.File
 import java.io.InputStream
@@ -93,6 +92,7 @@ class RomStore(private val context: Context) {
     fun romFolder(): Uri? = prefs.getString("romFolder", null)?.let(Uri::parse)
 
     fun setRomFolder(uri: Uri?) {
+        if (uri != null) Folders.keep(context, uri, write = false)
         prefs.edit().putString("romFolder", uri?.toString()).apply()
         if (uri == null) prefs.edit().remove("folderScan").apply()
     }
@@ -112,35 +112,13 @@ class RomStore(private val context: Context) {
         val found = ArrayList<Pair<String, Uri>>()
         val patches = ArrayList<Pair<String, Uri>>()
         val saves = ArrayList<OtherSaves.Found>() // ほかのエミュレーターが ROM の隣に作ったセーブ
-        fun walk(docId: String, depth: Int) {
-            val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
-            val cols = arrayOf(
-                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                DocumentsContract.Document.COLUMN_MIME_TYPE,
-                DocumentsContract.Document.COLUMN_LAST_MODIFIED,
-                DocumentsContract.Document.COLUMN_SIZE,
-            )
-            runCatching {
-                context.contentResolver.query(children, cols, null, null, null)?.use { c ->
-                    while (c.moveToNext()) {
-                        val id = c.getString(0)
-                        val name = c.getString(1) ?: continue
-                        val mime = c.getString(2)
-                        if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-                            if (depth < 4) walk(id, depth + 1)
-                        } else if (isRomName(name)) {
-                            found += name to DocumentsContract.buildDocumentUriUsingTree(tree, id)
-                        } else if (name.substringAfterLast('.', "").lowercase() in PATCH_EXTS) {
-                            patches += name to DocumentsContract.buildDocumentUriUsingTree(tree, id)
-                        } else if (OtherSaves.isSaveName(name) && c.getLong(4) > 0) {
-                            saves += OtherSaves.Found(name, c.getLong(3), DocumentsContract.buildDocumentUriUsingTree(tree, id))
-                        }
-                    }
-                }
+        Folders.walk(context, tree, 4) { e ->
+            when {
+                isRomName(e.name) -> found += e.name to e.uri
+                e.name.substringAfterLast('.', "").lowercase() in PATCH_EXTS -> patches += e.name to e.uri
+                OtherSaves.isSaveName(e.name) && e.size > 0 -> saves += OtherSaves.Found(e.name, e.modified, e.uri)
             }
         }
-        walk(DocumentsContract.getTreeDocumentId(tree), 0)
         prefs.edit()
             .putString("folderScan", found.joinToString("\n") { it.first + "\t" + it.second })
             .putString("folderPatches", patches.joinToString("\n") { it.first + "\t" + it.second })
@@ -171,11 +149,7 @@ class RomStore(private val context: Context) {
         entry.file?.let { return it }
         val uri = entry.uri ?: return null
         val out = File(folderCache, entry.name)
-        val size = runCatching {
-            context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
-                if (c.moveToFirst()) c.getLong(0) else -1L
-            } ?: -1L
-        }.getOrDefault(-1L)
+        val size = Folders.fileSize(context, uri)
         if (out.exists() && size > 0 && out.length() == size) return out
         return runCatching {
             context.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
@@ -564,6 +538,7 @@ class RomStore(private val context: Context) {
     // ---------- 小物 ----------
 
     fun displayName(uri: Uri): String? {
+        if (Folders.isFile(uri)) return Folders.fileName(context, uri)
         runCatching {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                 if (c.moveToFirst()) {

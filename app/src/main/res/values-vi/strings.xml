@@ -1263,4 +1263,19 @@
     <string name="cart_color_auto">Tự động (băng thật): %1$s</string>
     <string name="menu_view_cart">Hiển thị dạng băng</string>
     <string name="menu_view_list">Hiển thị dạng danh sách</string>
+    <string name="add_folder_import">Chọn thư mục và nhập (sao chép mọi trò chơi vào ứng dụng)</string>
+    <string name="folder_pick_how">Cách chọn thư mục</string>
+    <string name="folder_pick_system">Bằng trình chọn của Android (thông thường)</string>
+    <string name="folder_pick_any">Bất kỳ thư mục nào, kể cả Download (cần cấp quyền)</string>
+    <string name="folder_perm_title">Cho phép truy cập mọi tệp</string>
+    <string name="folder_perm_message">Trình chọn của Android không chọn được một số thư mục như Download hay gốc bộ nhớ. Nếu ở màn hình tiếp theo bạn cho ứng dụng \"quyền truy cập mọi tệp\", bạn có thể chọn bất kỳ thư mục nào từ danh sách trong ứng dụng. Bật công tắc rồi nhấn Quay lại.</string>
+    <string name="folder_perm_open">Mở màn hình cấp quyền</string>
+    <string name="folder_perm_denied">Chưa được cấp quyền nên không chọn được thư mục</string>
+    <string name="folder_browse_title">Chọn thư mục</string>
+    <string name="folder_browse_use">Dùng thư mục này</string>
+    <string name="other_save_mode_title">Cách dùng save trong thư mục này</string>
+    <string name="other_save_mode_import">Nhập (sao chép vào ứng dụng khi trò chơi chưa có save; thư mục không đổi)</string>
+    <string name="other_save_mode_use">Dùng thư mục này (chơi bằng save trong đó và ghi lại khi dừng)</string>
+    <string name="other_save_using">Đang dùng: %1$s</string>
+    <string name="other_save_importing">Nhập từ: %1$s</string>
 </resources>

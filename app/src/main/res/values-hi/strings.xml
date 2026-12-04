@@ -1263,4 +1263,19 @@
     <string name="cart_color_auto">स्वचालित (असली कार्ट्रिज): %1$s</string>
     <string name="menu_view_cart">कार्ट्रिज के रूप में दिखाएँ</string>
     <string name="menu_view_list">सूची के रूप में दिखाएँ</string>
+    <string name="add_folder_import">फ़ोल्डर चुनकर इम्पोर्ट करें (सारे गेम ऐप में कॉपी)</string>
+    <string name="folder_pick_how">फ़ोल्डर कैसे चुनें</string>
+    <string name="folder_pick_system">Android के चयन स्क्रीन से (सामान्य)</string>
+    <string name="folder_pick_any">कोई भी फ़ोल्डर, Download सहित (अनुमति ज़रूरी)</string>
+    <string name="folder_perm_title">सभी फ़ाइलों तक पहुँच की अनुमति</string>
+    <string name="folder_perm_message">Android के चयन स्क्रीन से कुछ फ़ोल्डर नहीं चुने जा सकते, जैसे Download या स्टोरेज का सबसे ऊपरी फ़ोल्डर। अगली स्क्रीन पर इस ऐप को \"सभी फ़ाइलों तक पहुँच\" देने पर ऐप की सूची से कोई भी फ़ोल्डर चुन सकेंगे। स्विच चालू करके वापस दबाएँ।</string>
+    <string name="folder_perm_open">अनुमति स्क्रीन खोलें</string>
+    <string name="folder_perm_denied">अनुमति नहीं मिली, इसलिए फ़ोल्डर नहीं चुना जा सका</string>
+    <string name="folder_browse_title">फ़ोल्डर चुनें</string>
+    <string name="folder_browse_use">यही फ़ोल्डर</string>
+    <string name="other_save_mode_title">इस फ़ोल्डर के सेव कैसे इस्तेमाल हों</string>
+    <string name="other_save_mode_import">इम्पोर्ट (गेम का सेव न हो तो ऐप में कॉपी; फ़ोल्डर नहीं बदलता)</string>
+    <string name="other_save_mode_use">यह फ़ोल्डर इस्तेमाल करें (इसके सेव से खेलें और रुकने पर इसी में लिखें)</string>
+    <string name="other_save_using">इस्तेमाल में: %1$s</string>
+    <string name="other_save_importing">यहाँ से इम्पोर्ट: %1$s</string>
 </resources>

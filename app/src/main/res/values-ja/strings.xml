@@ -1290,4 +1290,19 @@
     <string name="cart_color_auto">自動（本物のカートリッジ）：%1$s</string>
     <string name="menu_view_cart">カートリッジで表示</string>
     <string name="menu_view_list">一覧で表示</string>
+    <string name="add_folder_import">フォルダを指定して取り込む（中のゲームを全部アプリにコピー）</string>
+    <string name="folder_pick_how">フォルダの選び方</string>
+    <string name="folder_pick_system">Android の選択画面で選ぶ（ふつう）</string>
+    <string name="folder_pick_any">どのフォルダでも選ぶ（Download なども。許可が必要）</string>
+    <string name="folder_perm_title">すべてのファイルへのアクセスの許可</string>
+    <string name="folder_perm_message">Android の選択画面では、Download やストレージのいちばん上など、一部のフォルダを選べません。次の画面でこのアプリに「すべてのファイルへのアクセス」を許可すると、アプリの中の一覧からどのフォルダでも選べます。次の画面でスイッチをオンにしてから、戻るを押してください。</string>
+    <string name="folder_perm_open">許可の画面を開く</string>
+    <string name="folder_perm_denied">許可されなかったので、フォルダを選べませんでした</string>
+    <string name="folder_browse_title">フォルダを選ぶ</string>
+    <string name="folder_browse_use">このフォルダにする</string>
+    <string name="other_save_mode_title">このフォルダのセーブの使い方</string>
+    <string name="other_save_mode_import">取り込む（セーブのないゲームを始めるときにこのアプリへコピー。元のフォルダは変えない）</string>
+    <string name="other_save_mode_use">このフォルダを使う（このフォルダのセーブで遊び、止めたときにこのフォルダへ書き戻す）</string>
+    <string name="other_save_using">使う：%1$s</string>
+    <string name="other_save_importing">取り込む：%1$s</string>
 </resources>

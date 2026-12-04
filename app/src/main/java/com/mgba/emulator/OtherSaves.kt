@@ -1,7 +1,6 @@
 package com.mgba.emulator
 
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 
@@ -27,7 +26,37 @@ object OtherSaves {
     fun setFolder(context: Context, uri: Uri?) {
         val p = GameConfig.globalPrefs(context)
         p.edit().apply { if (uri == null) remove(KEY_TREE).remove(KEY_SCAN) else putString(KEY_TREE, uri.toString()) }.putBoolean(KEY_ASKED, true).apply()
-        if (uri != null) runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        if (uri != null) Folders.keep(context, uri, write = false)
+    }
+
+    /**
+     * 選んだフォルダの使い方を聞いて決める：
+     *   取り込む：セーブのないゲームを始めるとき、そのフォルダのセーブをこのアプリにコピーする（元のフォルダには書かない）
+     *   使う：そのフォルダのセーブで遊び、止めたときにそのフォルダへ書き戻す（SaveSync）
+     */
+    fun chooseMode(context: Context, uri: Uri, done: () -> Unit) {
+        PadDialog(context)
+            .setTitle(R.string.other_save_mode_title)
+            .setItems(arrayOf(context.getString(R.string.other_save_mode_import), context.getString(R.string.other_save_mode_use))) { _, which ->
+                if (which == 0) {
+                    setFolder(context, uri)
+                    SaveSync.setFolder(context, null)
+                } else {
+                    SaveSync.setFolder(context, uri)
+                    setFolder(context, null)
+                    markAsked(context)
+                }
+                done()
+            }
+            .setOnCancelListener { done() }
+            .show()
+    }
+
+    /** 今の設定の説明（設定の画面に出す） */
+    fun summary(context: Context): String? {
+        SaveSync.folder(context)?.let { return context.getString(R.string.other_save_using, Folders.label(it)) }
+        folder(context)?.let { return context.getString(R.string.other_save_importing, Folders.label(it)) }
+        return null
     }
 
     /** フォルダを選ぶ画面を、RetroArch のフォルダから開く（ないときは端末の一番上） */
@@ -50,34 +79,9 @@ object OtherSaves {
     fun scan(context: Context): Int {
         val tree = folder(context) ?: return 0
         val found = ArrayList<Found>()
-        walk(context, tree, DocumentsContract.getTreeDocumentId(tree), 0, found)
+        Folders.walk(context, tree, 5) { e -> if (isSaveName(e.name) && e.size > 0) found += Found(e.name, e.modified, e.uri) }
         GameConfig.globalPrefs(context).edit().putString(KEY_SCAN, encode(found)).apply()
         return found.size
-    }
-
-    /** フォルダの木を下りながら、セーブのファイルを集める（RomStore の ROM フォルダの調べ直しからも使う） */
-    fun walk(context: Context, tree: Uri, docId: String, depth: Int, out: MutableList<Found>) {
-        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
-        val cols = arrayOf(
-            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-            DocumentsContract.Document.COLUMN_MIME_TYPE,
-            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
-            DocumentsContract.Document.COLUMN_SIZE,
-        )
-        runCatching {
-            context.contentResolver.query(children, cols, null, null, null)?.use { c ->
-                while (c.moveToNext()) {
-                    val id = c.getString(0)
-                    val name = c.getString(1) ?: continue
-                    if (c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
-                        if (depth < 5) walk(context, tree, id, depth + 1, out)
-                    } else if (isSaveName(name) && c.getLong(4) > 0) {
-                        out += Found(name, c.getLong(3), DocumentsContract.buildDocumentUriUsingTree(tree, id))
-                    }
-                }
-            }
-        }
     }
 
     /** このゲームのセーブを探す（いちばん新しいもの） */
