@@ -98,10 +98,9 @@ class CartShelfView @JvmOverloads constructor(context: Context, attrs: Attribute
     private fun colorOf(e: RomStore.RomEntry) = CartColors.colorFor(lib, e)
 
     private fun labelFor(e: RomStore.RomEntry): Bitmap? {
-        val label = BoxArt.labelFile(store, e.name) // ScreenScraper のカートリッジのラベルがあれば、それをいちばんに
         val box = BoxArt.file(store, e.name)
         val shot = store.thumbFile(e.name)
-        val f = if (label.exists()) label else if (box.exists()) box else if (shot.exists()) shot else return null
+        val f = if (box.exists()) box else if (shot.exists()) shot else return null
         return runCatching {
             val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(f.path, o)

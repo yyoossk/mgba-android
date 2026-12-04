@@ -360,7 +360,6 @@
     <PreferenceScreen app:key="scr_ui" app:title="@string/pg_scr_ui_title" app:summary="@string/pg_scr_ui_summary">
         <PreferenceCategory app:title="@string/pg_cat_95569">
             <SwitchPreferenceCompat app:key="autoBoxArt" app:title="@string/pg_autoBoxArt_title" app:summary="@string/pg_autoBoxArt_summary" app:defaultValue="true" />
-            <ListPreference app:key="boxArtType" app:title="@string/pg_boxArtType_title" app:entries="@array/boxarttype_entries" app:entryValues="@array/boxarttype_values" app:defaultValue="box-2D" app:useSimpleSummaryProvider="true" />
             <ListPreference app:key="listImage" app:title="@string/pg_listImage_title" app:entries="@array/listimage_entries" app:entryValues="@array/listimage_values" app:defaultValue="box" app:useSimpleSummaryProvider="true" />
             <SwitchPreferenceCompat app:key="pipAuto" app:title="@string/pg_pipAuto_title" app:summary="@string/pg_pipAuto_summary" app:defaultValue="false" />
             <Preference app:key="log" app:title="@string/pg_log_title" />

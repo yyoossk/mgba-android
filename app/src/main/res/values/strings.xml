@@ -225,7 +225,7 @@
     <string name="shortcut_missing">\"%1$s\" was not found in the list</string>
     <string name="rom_boxart">Download box art</string>
     <string name="menu_boxart_all">Download all box art</string>
-    <string name="boxart_fetching">Searching for box art (from the ScreenScraper image collection, then libretro; runs in the background)</string>
+    <string name="boxart_fetching">Searching for box art (from the libretro thumbnails; runs in the background)</string>
     <string name="boxart_done">Box art: found %1$d / %2$d (easier to find if file names follow No-Intro naming. If you imported a DAT for \"Check ROM\", those names are searched too)</string>
     <string name="backup_export_help">Battery saves, cheats, patches and scripts (and save states) are packed into one zip. Choose Google Drive as the destination to store it in the cloud directly.\n\nBattery saves, cheats and settings are also included in Android\'s automatic backup (Google Drive) at all times.</string>
     <string name="backup_with_states">Include save states</string>
@@ -1307,14 +1307,4 @@
     <string name="other_save_importing">Import from: %1$s</string>
     <string name="pg_autoBoxArt_title">Get box art automatically</string>
     <string name="pg_autoBoxArt_summary">Searches in the background for games without box art and shows them in the list (games not found are not searched again for 7 days)</string>
-    <!-- ScreenScraper image collection -->
-    <string name="rom_ss_images">Choose an image (ScreenScraper)</string>
-    <string name="ss_images_loading">Looking up this game in the image collection…</string>
-    <string name="ss_images_none">This game is not in the ScreenScraper image collection yet (it grows every day)</string>
-    <string name="ss_images_auto">Back to automatic</string>
-    <string name="ss_use_boxart">Use as the game list image</string>
-    <string name="ss_use_label">Use as the cartridge label</string>
-    <string name="ss_use_done">Image changed</string>
-    <string name="ss_use_failed">Could not download the image</string>
-    <string name="pg_boxArtType_title">Box art type</string>
 </resources>

@@ -225,7 +225,7 @@
     <string name="shortcut_missing">「%1$s」が一覧に見つかりません</string>
     <string name="rom_boxart">ボックスアートを取ってくる</string>
     <string name="menu_boxart_all">ボックスアートをまとめて取ってくる</string>
-    <string name="boxart_fetching">ボックスアートを探しています（ScreenScraper の画像集、無ければ libretro から。裏で動きます）</string>
+    <string name="boxart_fetching">ボックスアートを探しています（libretro の画像集から。裏で動きます）</string>
     <string name="boxart_done">ボックスアート：%1$d / %2$d 本見つかりました（ファイル名が No-Intro の名前だと見つかりやすい。「ROM を調べる」用の DAT を取り込んでいると、その名前でも探します）</string>
     <string name="backup_export_help">電池セーブ・チート・パッチ・スクリプト（とステート）を 1 つの zip にします。保存先に Google ドライブを選べば、そのままクラウドに置けます。\n\nふだんから、電池セーブ・チート・設定は Android の自動バックアップ（Google ドライブ）にも入ります。</string>
     <string name="backup_with_states">ステートも入れる</string>
@@ -1307,14 +1307,4 @@
     <string name="other_save_importing">取り込む：%1$s</string>
     <string name="pg_autoBoxArt_title">ボックスアートを自動で取ってくる</string>
     <string name="pg_autoBoxArt_summary">ボックスアートのないゲームを裏で探して一覧に出す（見つからなかったものは7日間探し直さない）</string>
-    <!-- ScreenScraper の画像集 -->
-    <string name="rom_ss_images">画像を選ぶ（ScreenScraper）</string>
-    <string name="ss_images_loading">画像集からこのゲームを探しています…</string>
-    <string name="ss_images_none">このゲームは ScreenScraper の画像集にまだありません（画像集は毎日増えます）</string>
-    <string name="ss_images_auto">自動に戻す</string>
-    <string name="ss_use_boxart">一覧の画像にする</string>
-    <string name="ss_use_label">カートリッジのラベルにする</string>
-    <string name="ss_use_done">画像を変えました</string>
-    <string name="ss_use_failed">画像を取ってこられませんでした</string>
-    <string name="pg_boxArtType_title">ボックスアートの種類</string>
 </resources>
