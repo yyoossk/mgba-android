@@ -43,8 +43,6 @@
             <SwitchPreferenceCompat app:key="minimalPostProcessing" app:title="@string/pg_minimalPostProcessing_title" app:summary="@string/pg_minimalPostProcessing_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="externalDisplay" app:title="@string/pg_externalDisplay_title" app:summary="@string/pg_externalDisplay_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="externalBuiltIn" app:title="@string/pg_externalBuiltIn_title" app:summary="@string/pg_externalBuiltIn_summary" app:defaultValue="false" app:dependency="externalDisplay" />
-            <SwitchPreferenceCompat app:key="hdrAuto" app:title="@string/pg_hdrAuto_title" app:summary="@string/pg_hdrAuto_summary" app:defaultValue="false" />
-            <SwitchPreferenceCompat app:key="hdrTame" app:title="@string/pg_hdrTame_title" app:summary="@string/pg_hdrTame_summary" app:defaultValue="false" />
         </PreferenceCategory>
         <PreferenceCategory app:title="@string/pg_cat_94563">
             <SwitchPreferenceCompat app:key="colorCorrection" app:title="@string/pg_colorCorrection_title" app:summary="@string/pg_colorCorrection_summary" app:defaultValue="false" />

@@ -508,7 +508,7 @@
     <string name="pg_padFrontBuffer_title">버튼 누름 표시를 즉시 보여 주기</string>
     <string name="pg_padFrontBuffer_summary">화면에 표시된 그림에 직접 그려서 누른 것이 바로 보이게 함(Android 10 이상)</string>
     <string name="pg_scr_video_title">비디오</string>
-    <string name="pg_scr_video_summary">화질·화면 효과·색·HDR·주사율</string>
+    <string name="pg_scr_video_summary">화질·화면 효과·색·주사율</string>
     <string name="pg_cat_98299">자동</string>
     <string name="pg_autoQuality_title">음질·화질 자동 결정</string>
     <string name="pg_autoQuality_summary">폰 성능에 여유가 있으면 최고의 음질(sinc 보간)을 사용합니다. 화면 효과를 \'자동\'으로 하면 화질도 성능에 맞춥니다. 무거우면 다음부터 한 단계 낮춥니다. 끄면 아래 설정을 사용합니다</string>
@@ -527,10 +527,6 @@
     <string name="pg_vrrMatch_summary">VRR(LTPO 등) 화면에서 주사율을 고정하지 않고 게임 속도에 맞추도록 함(Android 12 이상)</string>
     <string name="pg_externalDisplay_title">외부 디스플레이에 게임만 표시</string>
     <string name="pg_externalDisplay_summary">HDMI·USB-C로 TV 등에 연결했을 때 TV에는 게임 화면, 기기에는 버튼을 표시합니다</string>
-    <string name="pg_hdrAuto_title">HDR 지원 화면에서는 자동으로 HDR 표시</string>
-    <string name="pg_hdrAuto_summary">넓은 색역의 화면이면 넓은 색역으로 표시합니다</string>
-    <string name="pg_hdrTame_title">HDR 화면에서 눈부심 줄이기</string>
-    <string name="pg_hdrTame_summary">HDR 지원 화면에서 너무 밝아지지 않도록 함(조금 어둡게 표시)</string>
     <string name="pg_cat_94563">색·잔상</string>
     <string name="pg_colorCorrection_title">LCD 색 재현</string>
     <string name="pg_colorCorrection_summary">GBA·GBC 화면의 색감(조금 어둡고 옅게)으로 함</string>

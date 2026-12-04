@@ -179,10 +179,9 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.audioFloat", if (bool("audioFloat", autoHi)) "1" else "0")
         put("android.audioSpatial", if (bool("audioSpatial", true)) "1" else "0")
         if (bool("hiResRate", autoHi)) AudioRoute.hiResRate(context)?.let { put("android.audioRate", it.toString()) }
-        // 画面効果（自動なら端末の性能に合わせて高精細の拡大）・120Hz の間の絵・HDR／広い色の画面で色鮮やかに
+        // 画面効果（自動なら端末の性能に合わせて高精細の拡大）・120Hz の間の絵
         put("android.screenEffect", screenEffect().toString())
         put("android.frameInterp", if (bool("frameInterp", false) && refreshRate >= 110f) "1" else "0")
-        put("android.vivid", if (bool("hdrAuto", false) && AutoQuality.wideScreen(context)) "1" else "0")
         // 電池セーブを一時ファイル → 入れ替えで安全に書く
         put("android.safeSave", if (bool("safeSave", true)) "1" else "0")
         // 色：GBC の起動時のボタンで色を選ぶ・SGB の色を覚えて使う・液晶の色の種類
@@ -201,7 +200,6 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.vsyncPacing", if (bool("vsyncPacing", true)) "1" else "0")
         put("android.dirtyUpload", if (bool("dirtyUpload", true)) "1" else "0")
         put("android.ahb", if (bool("ahb", true)) "1" else "0")
-        put("android.screenGain", if (bool("hdrTame", false)) "88" else "100")
         put("android.lowLatency", if (bool("lowLatency", false)) "1" else "0")
         put("android.bigCores", if (bool("bigCores", true)) "1" else "0")
 

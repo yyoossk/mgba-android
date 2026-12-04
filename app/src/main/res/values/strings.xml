@@ -508,7 +508,7 @@
     <string name="pg_padFrontBuffer_title">Show button press highlights instantly</string>
     <string name="pg_padFrontBuffer_summary">Draws directly onto the displayed image so presses are visible immediately (Android 10+)</string>
     <string name="pg_scr_video_title">Video</string>
-    <string name="pg_scr_video_summary">Image quality, screen effects, color, HDR, refresh rate</string>
+    <string name="pg_scr_video_summary">Image quality, screen effects, color, refresh rate</string>
     <string name="pg_cat_98299">Auto</string>
     <string name="pg_autoQuality_title">Automatic audio/video quality</string>
     <string name="pg_autoQuality_summary">If your phone has performance to spare, uses the best audio (sinc interpolation). When Screen effect is set to Auto, video quality is also matched to performance. If it\'s too heavy, it steps down one level next time. When off, the settings below are used</string>
@@ -527,10 +527,6 @@
     <string name="pg_vrrMatch_summary">On VRR (LTPO etc.) displays, the refresh rate follows the game speed instead of being fixed (Android 12+)</string>
     <string name="pg_externalDisplay_title">Show only the game on the external display</string>
     <string name="pg_externalDisplay_summary">When connected to a TV etc. via HDMI/USB-C, the TV shows the game and the phone shows the buttons</string>
-    <string name="pg_hdrAuto_title">Use HDR output automatically on HDR displays</string>
-    <string name="pg_hdrAuto_summary">Uses wide color output on wide-gamut displays</string>
-    <string name="pg_hdrTame_title">Reduce glare on HDR displays</string>
-    <string name="pg_hdrTame_summary">Prevents excessive brightness on HDR displays (slightly darker output)</string>
     <string name="pg_cat_94563">Color / ghosting</string>
     <string name="pg_colorCorrection_title">LCD color correction</string>
     <string name="pg_colorCorrection_summary">Reproduces the GBA/GBC screen colors (slightly darker and paler)</string>

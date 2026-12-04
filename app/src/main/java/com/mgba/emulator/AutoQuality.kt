@@ -34,12 +34,6 @@ object AutoQuality {
 
     fun audioInterp(tier: Int) = when (tier) { 2 -> "4"; 1 -> "3"; else -> "0" }
 
-    /** HDR か広い色に対応した画面か */
-    fun wideScreen(context: Context): Boolean = runCatching {
-        val d = context.getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
-        d != null && (d.isHdr || d.isWideColorGamut || (d.hdrCapabilities?.supportedHdrTypes?.isNotEmpty() == true))
-    }.getOrDefault(false)
-
     /** 重かった：次からは 1 段下げる */
     fun lower(global: android.content.SharedPreferences, current: Int) {
         if (current > 0) global.edit().putInt("aqCap", current - 1).apply()

@@ -39,7 +39,7 @@ static uint32_t vkLastIndex = 0;
 struct VkPush {
 	float uvMax[2], texSize[2], scale[2], maxUv[2];
 	float sharp, blend, fx, color;
-	float gain, pad[3];
+	float one, pad[3]; /* 前に明るさを入れていた所（作り済みのシェーダーの並びに合わせて、いつも 1） */
 };
 
 static bool vkWanted = true;       /* 設定：Vulkan を使う */
@@ -1015,7 +1015,7 @@ static void vkPresent(bool newFrame, bool black) {
 		pc.blend = gl >= 4 ? 0.f : ghost[gl < 0 ? 0 : gl]; /* 4 = 液晶の残像（CPU でやる） */
 		{ int f_ = atomic_load(&screenEffect); pc.fx = f_ >= 7 ? 0.f : (float) f_; } /* 7 以上は OpenGL だけ */
 		pc.color = colorKindNow();
-		pc.gain = screenGain();
+		pc.one = 1.f;
 		vkCmdPushConstants(vkCmd, vkLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pc), &pc);
 		vkCmdDraw(vkCmd, 4, 1, 0, 0);
 	}
@@ -1094,7 +1094,7 @@ static void vkPresent(bool newFrame, bool black) {
 		int f_ = atomic_load(&screenEffect);
 		uint64_t key = (uint64_t) vkExtent.width * 7919u + (uint64_t) vkExtent.height * 104729u + (uint64_t) f_ * 31u + (uint64_t) atomic_load(&filterMode) * 131u +
 			(uint64_t) atomic_load(&ghostLevel) * 17u + (uint64_t) atomic_load(&frameBlend) * 19u + (uint64_t) (colorKindNow() * 1000.f) * 23u +
-			(uint64_t) (screenGain() * 1000.f) * 29u + (uint64_t) vidW * 43u + (uint64_t) vidH * 47u;
+			(uint64_t) vidW * 43u + (uint64_t) vidH * 47u;
 		unsigned y0 = 0, y1 = 1;
 		if (!damageCompute(&vkDamage, vkDamageSrc, vidW, vidH, key, &y0, &y1)) {
 			y0 = 0;

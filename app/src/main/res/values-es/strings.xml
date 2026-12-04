@@ -481,7 +481,7 @@
     <string name="pg_padFrontBuffer_title">Resaltar al instante los botones pulsados</string>
     <string name="pg_padFrontBuffer_summary">Dibuja directamente sobre la imagen mostrada para que las pulsaciones se vean de inmediato (Android 10+)</string>
     <string name="pg_scr_video_title">Vídeo</string>
-    <string name="pg_scr_video_summary">Calidad de imagen, efectos de pantalla, color, HDR, frecuencia de actualización</string>
+    <string name="pg_scr_video_summary">Calidad de imagen, efectos de pantalla, color, frecuencia de actualización</string>
     <string name="pg_cat_98299">Automático</string>
     <string name="pg_autoQuality_title">Calidad de audio/vídeo automática</string>
     <string name="pg_autoQuality_summary">Si el móvil va sobrado, usa el mejor audio (interpolación sinc). Con el efecto de pantalla en Automático, la imagen también se ajusta al rendimiento. Si va pesado, baja un nivel la próxima vez. Desactivado: se usan los ajustes de abajo</string>
@@ -500,10 +500,6 @@
     <string name="pg_vrrMatch_summary">En pantallas VRR (LTPO, etc.), la frecuencia sigue la velocidad del juego en lugar de ser fija (Android 12+)</string>
     <string name="pg_externalDisplay_title">Mostrar solo el juego en la pantalla externa</string>
     <string name="pg_externalDisplay_summary">Al conectar a una TV, etc., por HDMI/USB-C, la TV muestra el juego y el teléfono muestra los botones</string>
-    <string name="pg_hdrAuto_title">Usar salida HDR automáticamente en pantallas HDR</string>
-    <string name="pg_hdrAuto_summary">Usa salida de color amplio en pantallas de gama amplia</string>
-    <string name="pg_hdrTame_title">Reducir el deslumbramiento en pantallas HDR</string>
-    <string name="pg_hdrTame_summary">Evita un brillo excesivo en pantallas HDR (imagen algo más oscura)</string>
     <string name="pg_cat_94563">Color / estela</string>
     <string name="pg_colorCorrection_title">Corrección de color LCD</string>
     <string name="pg_colorCorrection_summary">Reproduce los colores de la pantalla de GBA/GBC (algo más oscuros y pálidos)</string>

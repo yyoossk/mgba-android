@@ -481,7 +481,7 @@
     <string name="pg_padFrontBuffer_title">Pokazuj podświetlenie wciśnięć natychmiast</string>
     <string name="pg_padFrontBuffer_summary">Rysuje bezpośrednio na wyświetlanym obrazie, więc wciśnięcia widać od razu (Android 10+)</string>
     <string name="pg_scr_video_title">Obraz</string>
-    <string name="pg_scr_video_summary">Jakość obrazu, efekty ekranu, kolory, HDR, częstotliwość odświeżania</string>
+    <string name="pg_scr_video_summary">Jakość obrazu, efekty ekranu, kolory, częstotliwość odświeżania</string>
     <string name="pg_cat_98299">Auto</string>
     <string name="pg_autoQuality_title">Automatyczna jakość dźwięku/obrazu</string>
     <string name="pg_autoQuality_summary">Jeśli telefon ma zapas mocy, używa najlepszego dźwięku (interpolacja sinc). Gdy efekt ekranu to Auto, obraz też dopasowuje się do wydajności. Gdy jest za ciężko, następnym razem obniża poziom. Wył.: używane są ustawienia poniżej</string>
@@ -500,10 +500,6 @@
     <string name="pg_vrrMatch_summary">Na ekranach VRR (LTPO itp.) odświeżanie podąża za prędkością gry zamiast być stałe (Android 12+)</string>
     <string name="pg_externalDisplay_title">Pokazuj tylko grę na zewnętrznym ekranie</string>
     <string name="pg_externalDisplay_summary">Po podłączeniu do TV itp. przez HDMI/USB-C telewizor pokazuje grę, a telefon przyciski</string>
-    <string name="pg_hdrAuto_title">Automatycznie używaj wyjścia HDR na ekranach HDR</string>
-    <string name="pg_hdrAuto_summary">Na ekranach o szerokiej gamie używa szerokiej przestrzeni barw</string>
-    <string name="pg_hdrTame_title">Ogranicz oślepianie na ekranach HDR</string>
-    <string name="pg_hdrTame_summary">Zapobiega nadmiernej jasności na ekranach HDR (obraz nieco ciemniejszy)</string>
     <string name="pg_cat_94563">Kolory / smużenie</string>
     <string name="pg_colorCorrection_title">Korekcja kolorów LCD</string>
     <string name="pg_colorCorrection_summary">Odtwarza kolory ekranu GBA/GBC (nieco ciemniejsze i bledsze)</string>

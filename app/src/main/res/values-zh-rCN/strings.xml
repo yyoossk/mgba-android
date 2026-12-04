@@ -508,7 +508,7 @@
     <string name="pg_padFrontBuffer_title">立即显示按键按下的高亮</string>
     <string name="pg_padFrontBuffer_summary">直接绘制到屏幕上显示的画面，让按下立即可见（Android 10 及以上）</string>
     <string name="pg_scr_video_title">视频</string>
-    <string name="pg_scr_video_summary">画质、画面效果、色彩、HDR、刷新率</string>
+    <string name="pg_scr_video_summary">画质、画面效果、色彩、刷新率</string>
     <string name="pg_cat_98299">自动</string>
     <string name="pg_autoQuality_title">自动决定音质与画质</string>
     <string name="pg_autoQuality_summary">手机性能有余量时，使用最佳音质（sinc 插值）。画面效果设为“自动”时，画质也会按性能调整。太重时下次降低一级。关闭时使用下面的设置</string>
@@ -527,10 +527,6 @@
     <string name="pg_vrrMatch_summary">在 VRR（LTPO 等）屏幕上不固定刷新率，而是跟随游戏的速度（Android 12 及以上）</string>
     <string name="pg_externalDisplay_title">外接显示器仅显示游戏画面</string>
     <string name="pg_externalDisplay_summary">通过 HDMI、USB-C 连接电视等时，电视显示游戏画面，手机显示按键</string>
-    <string name="pg_hdrAuto_title">在支持 HDR 的屏幕上自动使用 HDR 显示</string>
-    <string name="pg_hdrAuto_summary">广色域屏幕会使用广色域显示</string>
-    <string name="pg_hdrTame_title">在 HDR 屏幕上抑制刺眼亮度</string>
-    <string name="pg_hdrTame_summary">在支持 HDR 的屏幕上避免过亮（显示稍暗）</string>
     <string name="pg_cat_94563">色彩与残影</string>
     <string name="pg_colorCorrection_title">还原液晶屏色彩</string>
     <string name="pg_colorCorrection_summary">使用 GBA、GBC 屏幕的色调（稍暗、稍淡）</string>

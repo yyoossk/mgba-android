@@ -667,20 +667,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             }
         }
         window.attributes = lp
-        // HDR 対応の画面なら、自動で HDR の表示にする（広い色・明るさの余裕を使える状態にする）
-        @Suppress("DEPRECATION")
-        val hdrScreen = runCatching { dispNow?.isHdr == true || (dispNow?.hdrCapabilities?.supportedHdrTypes?.isNotEmpty() == true) }.getOrDefault(false)
-        val wide = runCatching { dispNow?.isWideColorGamut == true }.getOrDefault(false)
-        window.colorMode = when {
-            !config.bool("hdrAuto", false) -> android.content.pm.ActivityInfo.COLOR_MODE_DEFAULT
-            hdrScreen -> android.content.pm.ActivityInfo.COLOR_MODE_HDR
-            wide -> android.content.pm.ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
-            else -> android.content.pm.ActivityInfo.COLOR_MODE_DEFAULT
-        }
-        // HDR の画面でまぶしさを抑える（Android 15 以降：HDR の明るさの余裕を使わない）
-        if (Build.VERSION.SDK_INT >= 35) {
-            runCatching { window.setDesiredHdrHeadroom(if (config.bool("hdrTame", false)) 1f else 0f) }
-        }
     }
 
     override fun onResume() {
@@ -888,9 +874,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         externalSurface = s
         // 外部ディスプレイの表示の遅れに、スマホから出る音を合わせる（音も HDMI に出ているときは要らない）
         NativeLib.setExternalDisplayAv(s != null && config.bool("extDisplayAv", true) && !AudioRoute.isHdmi(this))
-        // 色鮮やか（Display P3）は、映す画面が広い色に対応しているときだけ（対応していない画面では色がおかしくなる）
-        val vivid = config.bool("hdrAuto", false) && AutoQuality.wideScreen(this)
-        NativeLib.setVivid(if (s != null) vivid && externalScreen?.wideColor == true else vivid)
         if (s != null) {
             NativeLib.setSurface(s)
             if (was == null) Toast.makeText(this, R.string.external_display_on, Toast.LENGTH_SHORT).show()

@@ -481,7 +481,7 @@
     <string name="pg_padFrontBuffer_title">बटन दबाने की हाइलाइट तुरंत दिखाएँ</string>
     <string name="pg_padFrontBuffer_summary">दिख रही इमेज पर सीधे बनाता है ताकि दबाना तुरंत दिखे (Android 10+)</string>
     <string name="pg_scr_video_title">वीडियो</string>
-    <string name="pg_scr_video_summary">इमेज क्वालिटी, स्क्रीन इफ़ेक्ट, रंग, HDR, रिफ़्रेश रेट</string>
+    <string name="pg_scr_video_summary">इमेज क्वालिटी, स्क्रीन इफ़ेक्ट, रंग, रिफ़्रेश रेट</string>
     <string name="pg_cat_98299">ऑटो</string>
     <string name="pg_autoQuality_title">ऑडियो/वीडियो क्वालिटी अपने-आप</string>
     <string name="pg_autoQuality_summary">अगर फ़ोन में क्षमता बची हो, तो सबसे अच्छी आवाज़ (sinc इंटरपोलेशन) इस्तेमाल होती है। स्क्रीन इफ़ेक्ट «ऑटो» हो तो तस्वीर भी क्षमता के अनुसार होती है। भारी हो तो अगली बार एक स्तर घटाता है। बंद: नीचे की सेटिंग्स इस्तेमाल होती हैं</string>
@@ -500,10 +500,6 @@
     <string name="pg_vrrMatch_summary">VRR (LTPO आदि) डिस्प्ले पर रिफ़्रेश रेट तय रहने की जगह गेम की स्पीड के साथ चलता है (Android 12+)</string>
     <string name="pg_externalDisplay_title">बाहरी डिस्प्ले पर सिर्फ़ गेम दिखाएँ</string>
     <string name="pg_externalDisplay_summary">HDMI/USB-C से TV आदि से जुड़ने पर TV पर गेम और फ़ोन पर बटन दिखते हैं</string>
-    <string name="pg_hdrAuto_title">HDR डिस्प्ले पर अपने-आप HDR आउटपुट इस्तेमाल करें</string>
-    <string name="pg_hdrAuto_summary">वाइड-गैमट डिस्प्ले पर वाइड कलर आउटपुट इस्तेमाल करता है</string>
-    <string name="pg_hdrTame_title">HDR डिस्प्ले पर चकाचौंध घटाएँ</string>
-    <string name="pg_hdrTame_summary">HDR डिस्प्ले पर ज़्यादा चमक रोकता है (आउटपुट थोड़ा गहरा)</string>
     <string name="pg_cat_94563">रंग / घोस्टिंग</string>
     <string name="pg_colorCorrection_title">LCD रंग सुधार</string>
     <string name="pg_colorCorrection_summary">GBA/GBC स्क्रीन के रंग दिखाता है (थोड़े गहरे और फीके)</string>

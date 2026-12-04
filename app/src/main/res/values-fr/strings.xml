@@ -481,7 +481,7 @@
     <string name="pg_padFrontBuffer_title">Surbrillance instantanée des boutons appuyés</string>
     <string name="pg_padFrontBuffer_summary">Dessine directement sur l\'image affichée pour voir les appuis immédiatement (Android 10+)</string>
     <string name="pg_scr_video_title">Vidéo</string>
-    <string name="pg_scr_video_summary">Qualité d\'image, effets d\'écran, couleurs, HDR, fréquence d\'affichage</string>
+    <string name="pg_scr_video_summary">Qualité d\'image, effets d\'écran, couleurs, fréquence d\'affichage</string>
     <string name="pg_cat_98299">Auto</string>
     <string name="pg_autoQuality_title">Qualité audio/vidéo automatique</string>
     <string name="pg_autoQuality_summary">Si le téléphone a de la marge, utilise le meilleur son (interpolation sinc). Avec l\'effet d\'écran sur Auto, l\'image s\'adapte aussi aux performances. Si c\'est trop lourd, baisse d\'un niveau la fois suivante. Désactivé : les réglages ci-dessous sont utilisés</string>
@@ -500,10 +500,6 @@
     <string name="pg_vrrMatch_summary">Sur les écrans VRR (LTPO, etc.), la fréquence suit la vitesse du jeu au lieu d\'être fixe (Android 12+)</string>
     <string name="pg_externalDisplay_title">N\'afficher que le jeu sur l\'écran externe</string>
     <string name="pg_externalDisplay_summary">Branché à une TV, etc. en HDMI/USB-C, la TV affiche le jeu et le téléphone les boutons</string>
-    <string name="pg_hdrAuto_title">Sortie HDR automatique sur les écrans HDR</string>
-    <string name="pg_hdrAuto_summary">Utilise une sortie à gamme de couleurs étendue sur les écrans compatibles</string>
-    <string name="pg_hdrTame_title">Réduire l\'éblouissement sur les écrans HDR</string>
-    <string name="pg_hdrTame_summary">Évite une luminosité excessive sur les écrans HDR (rendu un peu plus sombre)</string>
     <string name="pg_cat_94563">Couleurs / rémanence</string>
     <string name="pg_colorCorrection_title">Correction des couleurs LCD</string>
     <string name="pg_colorCorrection_summary">Reproduit les couleurs de l\'écran GBA/GBC (un peu plus sombres et pâles)</string>

@@ -481,7 +481,7 @@
     <string name="pg_padFrontBuffer_title">แสดงไฮไลต์การกดปุ่มทันที</string>
     <string name="pg_padFrontBuffer_summary">วาดลงบนภาพที่แสดงโดยตรงเพื่อให้เห็นการกดทันที (Android 10 ขึ้นไป)</string>
     <string name="pg_scr_video_title">วิดีโอ</string>
-    <string name="pg_scr_video_summary">คุณภาพภาพ เอฟเฟกต์หน้าจอ สี HDR อัตรารีเฟรช</string>
+    <string name="pg_scr_video_summary">คุณภาพภาพ เอฟเฟกต์หน้าจอ สี อัตรารีเฟรช</string>
     <string name="pg_cat_98299">อัตโนมัติ</string>
     <string name="pg_autoQuality_title">คุณภาพเสียง/ภาพอัตโนมัติ</string>
     <string name="pg_autoQuality_summary">ถ้าเครื่องมีประสิทธิภาพเหลือ จะใช้เสียงดีที่สุด (การประมาณค่า sinc) เมื่อตั้งเอฟเฟกต์หน้าจอเป็นอัตโนมัติ ภาพก็จะปรับตามประสิทธิภาพด้วย ถ้าหนักเกินไปจะลดลงหนึ่งระดับในครั้งถัดไป ปิด: ใช้การตั้งค่าด้านล่าง</string>
@@ -500,10 +500,6 @@
     <string name="pg_vrrMatch_summary">บนจอ VRR (LTPO ฯลฯ) อัตรารีเฟรชจะเปลี่ยนตามความเร็วเกมแทนที่จะคงที่ (Android 12 ขึ้นไป)</string>
     <string name="pg_externalDisplay_title">แสดงเฉพาะเกมบนจอภายนอก</string>
     <string name="pg_externalDisplay_summary">เมื่อเชื่อมต่อกับทีวี ฯลฯ ผ่าน HDMI/USB-C ทีวีจะแสดงเกม และโทรศัพท์จะแสดงปุ่ม</string>
-    <string name="pg_hdrAuto_title">ใช้เอาต์พุต HDR อัตโนมัติบนจอ HDR</string>
-    <string name="pg_hdrAuto_summary">ใช้เอาต์พุตสีกว้างบนจอที่รองรับขอบเขตสีกว้าง</string>
-    <string name="pg_hdrTame_title">ลดแสงจ้าบนจอ HDR</string>
-    <string name="pg_hdrTame_summary">ป้องกันความสว่างเกินไปบนจอ HDR (ภาพจะมืดลงเล็กน้อย)</string>
     <string name="pg_cat_94563">สี / ภาพซ้อน</string>
     <string name="pg_colorCorrection_title">แก้สี LCD</string>
     <string name="pg_colorCorrection_summary">จำลองสีหน้าจอ GBA/GBC (มืดลงและซีดลงเล็กน้อย)</string>

@@ -481,7 +481,7 @@
     <string name="pg_padFrontBuffer_title">Mostra subito l\'evidenziazione dei tasti premuti</string>
     <string name="pg_padFrontBuffer_summary">Disegna direttamente sull\'immagine visualizzata, così le pressioni si vedono subito (Android 10+)</string>
     <string name="pg_scr_video_title">Video</string>
-    <string name="pg_scr_video_summary">Qualità immagine, effetti video, colore, HDR, frequenza di aggiornamento</string>
+    <string name="pg_scr_video_summary">Qualità immagine, effetti video, colore, frequenza di aggiornamento</string>
     <string name="pg_cat_98299">Automatico</string>
     <string name="pg_autoQuality_title">Qualità audio/video automatica</string>
     <string name="pg_autoQuality_summary">Se il telefono ha prestazioni in eccesso, usa l\'audio migliore (interpolazione sinc). Con l\'effetto schermo su Automatico, anche l\'immagine si adatta alle prestazioni. Se è troppo pesante, la volta successiva scende di un livello. Disattivato: si usano le impostazioni sotto</string>
@@ -500,10 +500,6 @@
     <string name="pg_vrrMatch_summary">Sugli schermi VRR (LTPO ecc.), la frequenza segue la velocità del gioco invece di restare fissa (Android 12+)</string>
     <string name="pg_externalDisplay_title">Mostra solo il gioco sul display esterno</string>
     <string name="pg_externalDisplay_summary">Se collegato a una TV ecc. via HDMI/USB-C, la TV mostra il gioco e il telefono i tasti</string>
-    <string name="pg_hdrAuto_title">Usa automaticamente l\'uscita HDR sugli schermi HDR</string>
-    <string name="pg_hdrAuto_summary">Usa un\'uscita a gamma colori estesa sugli schermi che la supportano</string>
-    <string name="pg_hdrTame_title">Riduci l\'abbagliamento sugli schermi HDR</string>
-    <string name="pg_hdrTame_summary">Evita una luminosità eccessiva sugli schermi HDR (immagine leggermente più scura)</string>
     <string name="pg_cat_94563">Colore / scia</string>
     <string name="pg_colorCorrection_title">Correzione colore LCD</string>
     <string name="pg_colorCorrection_summary">Riproduce i colori dello schermo GBA/GBC (leggermente più scuri e tenui)</string>

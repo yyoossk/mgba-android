@@ -41,7 +41,6 @@ layout(push_constant) uniform P {
 #define uFx pc.fx
 #define uColor pc.color
 #define uMaxUv pc.maxUv
-#define uGain pc.gain
 """ + body
 
 vert450 = """#version 450

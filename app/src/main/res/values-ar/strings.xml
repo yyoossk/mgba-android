@@ -481,7 +481,7 @@
     <string name="pg_padFrontBuffer_title">إظهار تمييز ضغط الأزرار فورًا</string>
     <string name="pg_padFrontBuffer_summary">يرسم مباشرة على الصورة المعروضة لتظهر الضغطات فورًا (Android 10+)</string>
     <string name="pg_scr_video_title">الفيديو</string>
-    <string name="pg_scr_video_summary">جودة الصورة، مؤثرات الشاشة، الألوان، HDR، معدل التحديث</string>
+    <string name="pg_scr_video_summary">جودة الصورة، مؤثرات الشاشة، الألوان، معدل التحديث</string>
     <string name="pg_cat_98299">تلقائي</string>
     <string name="pg_autoQuality_title">جودة الصوت/الفيديو التلقائية</string>
     <string name="pg_autoQuality_summary">إذا كان أداء الهاتف كافيًا، يُستخدم أفضل صوت (استيفاء sinc). عند ضبط تأثير الشاشة على «تلقائي» تُضبط الصورة أيضًا حسب الأداء. إذا كان ثقيلًا يُخفَّض مستوى واحد في المرة التالية. عند الإيقاف تُستخدم الإعدادات أدناه</string>
@@ -500,10 +500,6 @@
     <string name="pg_vrrMatch_summary">على شاشات VRR (مثل LTPO) يتبع معدل التحديث سرعة اللعبة بدلًا من أن يكون ثابتًا (Android 12+)</string>
     <string name="pg_externalDisplay_title">عرض اللعبة فقط على الشاشة الخارجية</string>
     <string name="pg_externalDisplay_summary">عند التوصيل بتلفاز أو غيره عبر HDMI/USB-C يعرض التلفاز اللعبة ويعرض الهاتف الأزرار</string>
-    <string name="pg_hdrAuto_title">استخدام إخراج HDR تلقائيًا على شاشات HDR</string>
-    <string name="pg_hdrAuto_summary">يستخدم إخراج ألوان واسع على الشاشات ذات النطاق اللوني الواسع</string>
-    <string name="pg_hdrTame_title">تقليل الوهج على شاشات HDR</string>
-    <string name="pg_hdrTame_summary">يمنع السطوع المفرط على شاشات HDR (إخراج أغمق قليلًا)</string>
     <string name="pg_cat_94563">الألوان / الظلال</string>
     <string name="pg_colorCorrection_title">تصحيح ألوان LCD</string>
     <string name="pg_colorCorrection_summary">يحاكي ألوان شاشة GBA/GBC (أغمق وأبهت قليلًا)</string>

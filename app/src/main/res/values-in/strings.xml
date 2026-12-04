@@ -481,7 +481,7 @@
     <string name="pg_padFrontBuffer_title">Tampilkan sorotan tombol yang ditekan seketika</string>
     <string name="pg_padFrontBuffer_summary">Menggambar langsung di atas gambar yang tampil agar tekanan langsung terlihat (Android 10+)</string>
     <string name="pg_scr_video_title">Video</string>
-    <string name="pg_scr_video_summary">Kualitas gambar, efek layar, warna, HDR, refresh rate</string>
+    <string name="pg_scr_video_summary">Kualitas gambar, efek layar, warna, refresh rate</string>
     <string name="pg_cat_98299">Otomatis</string>
     <string name="pg_autoQuality_title">Kualitas audio/video otomatis</string>
     <string name="pg_autoQuality_summary">Jika performa ponsel masih longgar, memakai audio terbaik (interpolasi sinc). Jika efek layar diatur Otomatis, gambar juga menyesuaikan performa. Jika terlalu berat, turun satu tingkat di lain waktu. Mati: memakai setelan di bawah</string>
@@ -500,10 +500,6 @@
     <string name="pg_vrrMatch_summary">Di layar VRR (LTPO dll.), refresh rate mengikuti kecepatan game, bukan tetap (Android 12+)</string>
     <string name="pg_externalDisplay_title">Tampilkan hanya game di layar eksternal</string>
     <string name="pg_externalDisplay_summary">Saat terhubung ke TV dll. via HDMI/USB-C, TV menampilkan game dan ponsel menampilkan tombol</string>
-    <string name="pg_hdrAuto_title">Pakai output HDR otomatis di layar HDR</string>
-    <string name="pg_hdrAuto_summary">Memakai output warna luas di layar wide-gamut</string>
-    <string name="pg_hdrTame_title">Kurangi silau di layar HDR</string>
-    <string name="pg_hdrTame_summary">Mencegah kecerahan berlebihan di layar HDR (output sedikit lebih gelap)</string>
     <string name="pg_cat_94563">Warna / ghosting</string>
     <string name="pg_colorCorrection_title">Koreksi warna LCD</string>
     <string name="pg_colorCorrection_summary">Meniru warna layar GBA/GBC (sedikit lebih gelap dan pucat)</string>

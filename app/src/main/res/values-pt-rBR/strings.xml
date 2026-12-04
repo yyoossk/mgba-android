@@ -481,7 +481,7 @@
     <string name="pg_padFrontBuffer_title">Mostrar o destaque dos botões pressionados na hora</string>
     <string name="pg_padFrontBuffer_summary">Desenha direto sobre a imagem exibida para que os toques apareçam imediatamente (Android 10+)</string>
     <string name="pg_scr_video_title">Vídeo</string>
-    <string name="pg_scr_video_summary">Qualidade de imagem, efeitos de tela, cor, HDR, taxa de atualização</string>
+    <string name="pg_scr_video_summary">Qualidade de imagem, efeitos de tela, cor, taxa de atualização</string>
     <string name="pg_cat_98299">Automático</string>
     <string name="pg_autoQuality_title">Qualidade de áudio/vídeo automática</string>
     <string name="pg_autoQuality_summary">Se o celular tiver desempenho de sobra, usa o melhor áudio (interpolação sinc). Com o efeito de tela em Automático, a imagem também se ajusta ao desempenho. Se ficar pesado, reduz um nível na próxima vez. Desligado: usa as configurações abaixo</string>
@@ -500,10 +500,6 @@
     <string name="pg_vrrMatch_summary">Em telas VRR (LTPO etc.), a taxa de atualização acompanha a velocidade do jogo em vez de ficar fixa (Android 12+)</string>
     <string name="pg_externalDisplay_title">Mostrar só o jogo na tela externa</string>
     <string name="pg_externalDisplay_summary">Ao conectar a uma TV etc. via HDMI/USB-C, a TV mostra o jogo e o celular mostra os botões</string>
-    <string name="pg_hdrAuto_title">Usar saída HDR automaticamente em telas HDR</string>
-    <string name="pg_hdrAuto_summary">Usa saída de cores ampla em telas com gama ampla</string>
-    <string name="pg_hdrTame_title">Reduzir o ofuscamento em telas HDR</string>
-    <string name="pg_hdrTame_summary">Evita brilho excessivo em telas HDR (saída um pouco mais escura)</string>
     <string name="pg_cat_94563">Cor / rastro</string>
     <string name="pg_colorCorrection_title">Correção de cor do LCD</string>
     <string name="pg_colorCorrection_summary">Reproduz as cores da tela do GBA/GBC (um pouco mais escuras e pálidas)</string>

@@ -508,7 +508,7 @@
     <string name="pg_padFrontBuffer_title">ボタンを押した光り方をすぐ出す</string>
     <string name="pg_padFrontBuffer_summary">画面に出ている絵に直接描いて、押したことがすぐ見えるようにする（Android 10 以降）</string>
     <string name="pg_scr_video_title">映像</string>
-    <string name="pg_scr_video_summary">画質・画面効果・色・HDR・リフレッシュレート</string>
+    <string name="pg_scr_video_summary">画質・画面効果・色・リフレッシュレート</string>
     <string name="pg_cat_98299">自動</string>
     <string name="pg_autoQuality_title">音質・画質を自動で決める</string>
     <string name="pg_autoQuality_summary">スマホの性能に余裕があれば、いちばんよい音（sinc の補間）にします。画面効果を「自動」にしたときは、画質も性能に合わせます。重かったら次から 1 段下げます。オフにすると下の設定を使います</string>
@@ -527,10 +527,6 @@
     <string name="pg_vrrMatch_summary">VRR（LTPO など）の画面で、リフレッシュレートを固定せず、ゲームの速さに合わせてもらう（Android 12 以降）</string>
     <string name="pg_externalDisplay_title">外部ディスプレイにゲームだけを映す</string>
     <string name="pg_externalDisplay_summary">HDMI・USB-C でテレビなどにつないだとき、テレビにゲームの画面、スマホにボタンを出します</string>
-    <string name="pg_hdrAuto_title">HDR 対応の画面では自動で HDR の表示にする</string>
-    <string name="pg_hdrAuto_summary">広い色の画面なら広い色の表示にします</string>
-    <string name="pg_hdrTame_title">HDR の画面でまぶしさを抑える</string>
-    <string name="pg_hdrTame_summary">HDR 対応の画面で明るくなりすぎないようにする（少し暗めに表示）</string>
     <string name="pg_cat_94563">色・残像</string>
     <string name="pg_colorCorrection_title">液晶の色を再現する</string>
     <string name="pg_colorCorrection_summary">GBA・GBC の画面の色味（少し暗め・淡め）にする</string>

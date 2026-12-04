@@ -280,8 +280,6 @@ static int fxEffective(void) {
 	return f;
 }
 static bool frameInterp = false;  /* 120Hz の画面で、前の絵と今の絵の間の絵をはさむ */
-static bool vividWanted = false;  /* HDR・広い色の画面で色鮮やかに */
-static bool vividP3 = false;      /* 画面を Display P3 の色で出せた（色が自然に鮮やかになる） */
 static void audioPostProcess(int16_t* s, unsigned frames);
 /* lat29.c（第29弾） */
 static void romPrefaultStart(void);
@@ -1339,18 +1337,15 @@ static EGLContext eglCtx = EGL_NO_CONTEXT;
 static EGLSurface eglSurf = EGL_NO_SURFACE;
 static GLuint glProg = 0, glTex[2] = { 0, 0 }, glVbo = 0;
 static int glCur = 0; /* 今のフレームのテクスチャ（もう一方は前のフレーム） */
-static GLint locPos, locUv, locTex, locPrev, locTexSize, locScale, locSharp, locMaxUv, locBlend, locColor, locFx, locGain, locVivid, locOver;
+static GLint locPos, locUv, locTex, locPrev, locTexSize, locScale, locSharp, locMaxUv, locBlend, locColor, locFx, locOver;
 /* 高画質の拡大のプログラムと、途中の絵を入れておく所（2 倍・4 倍） */
-struct HqProg { GLuint prog; GLint pos, uv, tex, texSize, maxUv, outSize, color, gain, vivid, tail; };
+struct HqProg { GLuint prog; GLint pos, uv, tex, texSize, maxUv, outSize, color, tail; };
 static struct HqProg hqXbr, hqFsr;
 static GLuint hqFbo[2] = { 0, 0 }, hqTex[2] = { 0, 0 };
 #define HQ_TEX_W0 512
 #define HQ_TEX_H0 512
 #define HQ_TEX_W1 1024
 #define HQ_TEX_H1 1024
-/* 画面の明るさ（HDR の画面でまぶしさを抑えるとき 100 未満） */
-static atomic_int screenGainPct = 100;
-static float screenGain(void) { return (float) atomic_load(&screenGainPct) / 100.f; }
 static int glFilter = -1;
 
 static const char* VERT_SRC =
@@ -1380,8 +1375,6 @@ static const char* FRAG_SRC =
 	"uniform float uFx;\n"
 	"uniform float uColor;\n"
 	"uniform vec2 uMaxUv;\n"
-	"uniform float uGain;\n"
-	"uniform float uVivid;\n"
 	"varying vec2 vUv;\n"
 	"void main() {\n"
 	"  vec2 uv = vUv;\n"
@@ -1498,13 +1491,7 @@ static const char* FRAG_SRC =
 	"    l = mat3(0.82, 0.125, 0.195, 0.24, 0.665, 0.075, -0.06, 0.21, 0.73) * l;\n"
 	"    c = pow(clamp(l * 0.94, 0.0, 1.0), vec3(1.0 / 2.2));\n"
 	"  }\n"
-	"  if (uVivid > 0.5) {\n"
-	"    /* HDR・広い色の画面：色を鮮やかに（彩度を上げ、少しだけ締める） */\n"
-	"    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));\n"
-	"    c = clamp(mix(vec3(l), c, 1.25), 0.0, 1.0);\n"
-	"    c = pow(c, vec3(1.05));\n"
-	"  }\n"
-	"  gl_FragColor = vec4(c * uGain, 1.0);\n"
+	"  gl_FragColor = vec4(c, 1.0);\n"
 	"}\n";
 
 /*
@@ -1512,7 +1499,7 @@ static const char* FRAG_SRC =
  *   XBR_SRC：xBR（レベル 2）。まわり 21 画素から斜めの線の向きを調べ、45 度・浅い・急な線をなめらかにする。
  *            2 段の高精細拡大（8）では、これを 2 回（2 倍 → 4 倍）かけてから、くっきり拡大で画面に出す。
  *   FSR_SRC：FSR 方式。なめらかに拡大（Catmull-Rom の 3 次）したうえで、まわりとの差に合わせて輪郭を強める（RCAS と同じ考え方）。
- *   どちらも、最後に液晶の色・鮮やかさ・明るさを合わせる（uTail が 1 のとき）。
+ *   どちらも、最後に液晶の色を合わせる（uTail が 1 のとき）。
  */
 #define HQ_COMMON \
 	"#ifdef GL_FRAGMENT_PRECISION_HIGH\n" \
@@ -1525,8 +1512,6 @@ static const char* FRAG_SRC =
 	"uniform vec2 uMaxUv;\n" \
 	"uniform vec2 uOutSize;\n" \
 	"uniform float uColor;\n" \
-	"uniform float uGain;\n" \
-	"uniform float uVivid;\n" \
 	"uniform float uTail;\n" \
 	"varying vec2 vUv;\n" \
 	"vec3 tx(vec2 p) { return texture2D(uTex, clamp(p, 0.5 / uTexSize, uMaxUv)).rgb; }\n" \
@@ -1534,8 +1519,7 @@ static const char* FRAG_SRC =
 	"  if (uTail < 0.5) return c;\n" \
 	"  if (uColor > 1.5) { vec3 l = pow(c, vec3(2.2)); l = mat3(0.80, 0.135, 0.195, 0.275, 0.64, 0.155, -0.075, 0.225, 0.65) * l; c = pow(clamp(l * 0.95, 0.0, 1.0), vec3(1.0 / 2.2)); }\n" \
 	"  else if (uColor > 0.5) { vec3 l = pow(c, vec3(2.7)); l = mat3(0.82, 0.125, 0.195, 0.24, 0.665, 0.075, -0.06, 0.21, 0.73) * l; c = pow(clamp(l * 0.94, 0.0, 1.0), vec3(1.0 / 2.2)); }\n" \
-	"  if (uVivid > 0.5) { float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = pow(clamp(mix(vec3(l), c, 1.25), 0.0, 1.0), vec3(1.05)); }\n" \
-	"  return c * uGain;\n" \
+	"  return c;\n" \
 	"}\n"
 
 static const char* XBR_SRC = HQ_COMMON
@@ -1821,8 +1805,6 @@ static void hqCreate(struct HqProg* h, const char* src) {
 	h->maxUv = glGetUniformLocation(h->prog, "uMaxUv");
 	h->outSize = glGetUniformLocation(h->prog, "uOutSize");
 	h->color = glGetUniformLocation(h->prog, "uColor");
-	h->gain = glGetUniformLocation(h->prog, "uGain");
-	h->vivid = glGetUniformLocation(h->prog, "uVivid");
 	h->tail = glGetUniformLocation(h->prog, "uTail");
 }
 
@@ -1873,8 +1855,6 @@ static void hqDraw(struct HqProg* h, GLuint tex, float texW, float texH, float u
 	glUniform2f(h->maxUv, u - 0.5f / texW, v - 0.5f / texH);
 	glUniform2f(h->outSize, outW, outH);
 	glUniform1f(h->color, colorKindNow());
-	glUniform1f(h->gain, screenGain());
-	glUniform1f(h->vivid, vividWanted && !vividP3 ? 1.f : 0.f);
 	glUniform1f(h->tail, tail ? 1.f : 0.f);
 	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 }
@@ -1898,9 +1878,7 @@ static bool glCreateObjects(void) {
 	locBlend = glGetUniformLocation(glProg, "uBlend");
 	locOver = glGetUniformLocation(glProg, "uOver");
 	locFx = glGetUniformLocation(glProg, "uFx");
-	locGain = glGetUniformLocation(glProg, "uGain");
 	locColor = glGetUniformLocation(glProg, "uColor");
-	locVivid = glGetUniformLocation(glProg, "uVivid");
 	hqCreate(&hqXbr, XBR_SRC);
 	hqCreate(&hqFsr, FSR_SRC);
 
@@ -2002,8 +1980,8 @@ static bool glAttach(ANativeWindow* win) {
 	displayFeedbackReset(); /* 画面に出るまでの時間は、画面ごとに測り直す */
 	damageReset(&glDamage); /* 新しい画面では、最初は全体を知らせる */
 	/* Vulkan を使う（GPU で GBA を描く・Swappy・フロントバッファ描画は OpenGL だけなので、そのときは OpenGL） */
-	/* 高画質の拡大（7〜10）・間の絵・鮮やかな色は OpenGL で描く */
-	bool needGl = atomic_load(&screenEffect) >= 7 || frameInterp || vividWanted || atomic_load(&lcdOverdrive) > 0;
+	/* 高画質の拡大（7〜10）・間の絵は OpenGL で描く */
+	bool needGl = atomic_load(&screenEffect) >= 7 || frameInterp || atomic_load(&lcdOverdrive) > 0;
 	/* SurfaceControl で直接出す（画面効果なし・間の絵なしのときだけ） */
 	if (scWanted && !hwWanted() && !swappyOn && !extraFrontBuffer() && !needGl && atomic_load(&screenEffect) == 0 && !extraBfi() && scAttach(win)) {
 		return true;
@@ -2051,19 +2029,7 @@ static bool glAttach(ANativeWindow* win) {
 			return false;
 		}
 	}
-	vividP3 = false;
-	eglSurf = EGL_NO_SURFACE;
-	if (vividWanted) {
-		/* 広い色の画面：Display P3 の色で出す（GB・GBA の色がそのまま鮮やかに出る） */
-		const char* exts = eglQueryString(eglDpy, EGL_EXTENSIONS);
-		if (exts && strstr(exts, "EGL_EXT_gl_colorspace_display_p3")) {
-			const EGLint sa[] = { 0x309D /* EGL_GL_COLORSPACE_KHR */, 0x3363 /* EGL_GL_COLORSPACE_DISPLAY_P3_EXT */, EGL_NONE };
-			eglSurf = eglCreateWindowSurface(eglDpy, eglCfg, win, sa);
-			vividP3 = eglSurf != EGL_NO_SURFACE;
-			if (vividP3) LOGI("画面を Display P3 の色で出します");
-		}
-	}
-	if (eglSurf == EGL_NO_SURFACE) eglSurf = eglCreateWindowSurface(eglDpy, eglCfg, win, NULL);
+	eglSurf = eglCreateWindowSurface(eglDpy, eglCfg, win, NULL);
 	if (eglSurf == EGL_NO_SURFACE) {
 		LOGE("eglCreateWindowSurface failed");
 		return false;
@@ -2225,8 +2191,6 @@ static void presentFrameEx(bool newFrame) {
 		int f = fxEffective();
 		glUniform1f(locFx, f >= 7 && f <= 9 ? 0.f : (float) f); /* 7〜9 は別のプログラムで描く（GPU で描いているときは使わない） */
 	}
-	glUniform1f(locGain, screenGain());
-	glUniform1f(locVivid, vividWanted && !vividP3 ? 1.f : 0.f);
 	glUniform1f(locColor, colorKindNow());
 	glUniform2f(locMaxUv, hw ? 1.f - 0.5f / texW : ((float) vidW - 0.5f) / TEX_W, hw ? 1.f - 0.5f / texH : ((float) vidH - 0.5f) / TEX_H);
 
@@ -2309,7 +2273,7 @@ static void presentFrameEx(bool newFrame) {
 	if (damageWanted && !hw && glDamageSrc && !frameInterp && !extraBfi() && extraVideoSync() <= 0) {
 		uint64_t key = (uint64_t) sw * 7919u + (uint64_t) sh * 104729u + (uint64_t) fxEffective() * 31u + (uint64_t) mode * 131u +
 			(uint64_t) atomic_load(&ghostLevel) * 17u + (uint64_t) atomic_load(&frameBlend) * 19u + (uint64_t) (colorKindNow() * 1000.f) * 23u +
-			(uint64_t) (screenGain() * 1000.f) * 29u + (uint64_t) vividWanted * 37u + (uint64_t) atomic_load(&lcdOverdrive) * 41u + (uint64_t) vidW * 43u + (uint64_t) vidH * 47u;
+			(uint64_t) atomic_load(&lcdOverdrive) * 41u + (uint64_t) vidW * 43u + (uint64_t) vidH * 47u;
 		unsigned y0, y1;
 		if (!damageCompute(&glDamage, glDamageSrc, vidW, vidH, key, &y0, &y1)) {
 			y0 = 0;
@@ -2378,8 +2342,6 @@ static void glThreadStart(void) {
 	applyPendingWindow();
 }
 #else
-static atomic_int screenGainPct = 100;
-static float screenGain(void) { return (float) atomic_load(&screenGainPct) / 100.f; }
 static bool scWanted = false;
 static void gpuHeadroomPoll(void) {}
 #include "ahb.c"
@@ -4143,11 +4105,9 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	audioFloatOut = false;
 	audioSpatial = true;
 	frameInterp = false;
-	vividWanted = false;
 	threadBoost = true;
 	atomic_store(&uclampMin, 512);
 	ahbWanted = true;
-	atomic_store(&screenGainPct, 100);
 	int battlechipId = 0;
 	int battlechipFlavor = GBA_FLAVOR_BATTLECHIP_GATE;
 	for (int i = 0; i < keyCount; ++i) {
@@ -4262,8 +4222,6 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			atomic_store(&screenEffect, atoi(v)); /* 画面につなぐ前に知っておく（OpenGL で描くか決めるため） */
 		} else if (!strcmp(k, "frameInterp")) {
 			frameInterp = atoi(v) != 0;
-		} else if (!strcmp(k, "vivid")) {
-			vividWanted = atoi(v) != 0;
 		} else if (!strcmp(k, "audioFloat")) {
 			audioFloatOut = atoi(v) != 0;
 		} else if (!strcmp(k, "audioSpatial")) {
@@ -4423,8 +4381,6 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			atomic_store(&keepTaps, atoi(v) != 0);
 		} else if (!strcmp(k, "vkPresent")) {
 			vkPresentPref = atoi(v);
-		} else if (!strcmp(k, "screenGain")) {
-			atomic_store(&screenGainPct, atoi(v) > 0 ? atoi(v) : 100);
 		} else if (!strcmp(k, "safeSave")) {
 			safeSaveEnabled = atoi(v) != 0;
 		} else if (compat2Parse(k, v) || c3Parse(k, v) || afxParse(k, v) || gbxParse(k, v) || latParse(k, v)) {
@@ -4895,13 +4851,6 @@ JNIEXPORT void JNICALL JNI_FN(setTurbo)(JNIEnv* env, jclass clazz, jint mask, ji
 	(void) clazz;
 	atomic_store(&turboRateFrames, rate);
 	atomic_store(&turboHeld, (unsigned) mask);
-}
-
-/* 色鮮やか（Display P3）にするか。次に画面をつないだときから（外部の画面が広い色に対応していないとき切る） */
-JNIEXPORT void JNICALL JNI_FN(setVivid)(JNIEnv* env, jclass clazz, jboolean on) {
-	(void) env;
-	(void) clazz;
-	vividWanted = on ? true : false;
 }
 
 /* 第29弾：端末が熱い（Kotlin が熱の余裕を見て知らせる）。高画質の拡大・音の補間・重い音の効果を軽くする */

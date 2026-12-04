@@ -481,7 +481,7 @@
     <string name="pg_padFrontBuffer_title">Tastendruck-Hervorhebung sofort anzeigen</string>
     <string name="pg_padFrontBuffer_summary">Zeichnet direkt auf das angezeigte Bild, sodass Tastendrücke sofort sichtbar sind (Android 10+)</string>
     <string name="pg_scr_video_title">Video</string>
-    <string name="pg_scr_video_summary">Bildqualität, Bildeffekte, Farbe, HDR, Bildwiederholrate</string>
+    <string name="pg_scr_video_summary">Bildqualität, Bildeffekte, Farbe, Bildwiederholrate</string>
     <string name="pg_cat_98299">Automatisch</string>
     <string name="pg_autoQuality_title">Automatische Audio-/Videoqualität</string>
     <string name="pg_autoQuality_summary">Hat das Gerät genug Leistung, wird der beste Ton (Sinc-Interpolation) genutzt. Steht der Bildschirmeffekt auf Automatisch, passt sich auch das Bild an. Ist es zu schwer, wird beim nächsten Mal eine Stufe gesenkt. Aus: die Einstellungen unten gelten</string>
@@ -500,10 +500,6 @@
     <string name="pg_vrrMatch_summary">Auf VRR-Displays (LTPO usw.) folgt die Bildwiederholrate der Spielgeschwindigkeit statt fest zu sein (Android 12+)</string>
     <string name="pg_externalDisplay_title">Nur das Spiel auf dem externen Display anzeigen</string>
     <string name="pg_externalDisplay_summary">Bei Verbindung mit einem Fernseher o. Ä. per HDMI/USB-C zeigt der Fernseher das Spiel und das Gerät die Tasten</string>
-    <string name="pg_hdrAuto_title">HDR-Ausgabe auf HDR-Displays automatisch verwenden</string>
-    <string name="pg_hdrAuto_summary">Nutzt erweiterte Farbausgabe auf Displays mit großem Farbraum</string>
-    <string name="pg_hdrTame_title">Blendung auf HDR-Displays verringern</string>
-    <string name="pg_hdrTame_summary">Verhindert übermäßige Helligkeit auf HDR-Displays (etwas dunklere Ausgabe)</string>
     <string name="pg_cat_94563">Farbe / Nachzieheffekt</string>
     <string name="pg_colorCorrection_title">LCD-Farbkorrektur</string>
     <string name="pg_colorCorrection_summary">Bildet die Bildschirmfarben von GBA/GBC nach (etwas dunkler und blasser)</string>

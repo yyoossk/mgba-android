@@ -481,7 +481,7 @@
     <string name="pg_padFrontBuffer_title">Мгновенная подсветка нажатых кнопок</string>
     <string name="pg_padFrontBuffer_summary">Рисует прямо поверх выводимого изображения, чтобы нажатия были видны сразу (Android 10+)</string>
     <string name="pg_scr_video_title">Видео</string>
-    <string name="pg_scr_video_summary">Качество изображения, эффекты экрана, цвет, HDR, частота обновления</string>
+    <string name="pg_scr_video_summary">Качество изображения, эффекты экрана, цвет, частота обновления</string>
     <string name="pg_cat_98299">Авто</string>
     <string name="pg_autoQuality_title">Автоматическое качество звука и видео</string>
     <string name="pg_autoQuality_summary">Если у телефона есть запас мощности, используется лучший звук (sinc-интерполяция). Если эффект экрана «Авто», изображение тоже подстраивается под мощность. Если тяжело, в следующий раз уровень снижается. Выкл.: используются настройки ниже</string>
@@ -500,10 +500,6 @@
     <string name="pg_vrrMatch_summary">На дисплеях VRR (LTPO и др.) частота обновления следует за скоростью игры, а не фиксирована (Android 12+)</string>
     <string name="pg_externalDisplay_title">Показывать на внешнем дисплее только игру</string>
     <string name="pg_externalDisplay_summary">При подключении к ТВ и т. п. по HDMI/USB-C на ТВ показывается игра, а на телефоне — кнопки</string>
-    <string name="pg_hdrAuto_title">Автоматически включать HDR на HDR-дисплеях</string>
-    <string name="pg_hdrAuto_summary">Использует расширенный цветовой охват на дисплеях с широкой гаммой</string>
-    <string name="pg_hdrTame_title">Снизить слепящую яркость на HDR-дисплеях</string>
-    <string name="pg_hdrTame_summary">Не допускает чрезмерной яркости на HDR-дисплеях (изображение чуть темнее)</string>
     <string name="pg_cat_94563">Цвет / шлейф</string>
     <string name="pg_colorCorrection_title">Цветокоррекция LCD</string>
     <string name="pg_colorCorrection_summary">Воспроизводит цвета экрана GBA/GBC (чуть темнее и бледнее)</string>

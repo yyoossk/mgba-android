@@ -481,7 +481,7 @@
     <string name="pg_padFrontBuffer_title">Hiện ngay hiệu ứng khi nhấn nút</string>
     <string name="pg_padFrontBuffer_summary">Vẽ thẳng lên hình đang hiển thị để thấy ngay khi nhấn (Android 10 trở lên)</string>
     <string name="pg_scr_video_title">Hình ảnh</string>
-    <string name="pg_scr_video_summary">Chất lượng hình, hiệu ứng màn hình, màu sắc, HDR, tần số quét</string>
+    <string name="pg_scr_video_summary">Chất lượng hình, hiệu ứng màn hình, màu sắc, tần số quét</string>
     <string name="pg_cat_98299">Tự động</string>
     <string name="pg_autoQuality_title">Tự động chọn chất lượng âm thanh/hình ảnh</string>
     <string name="pg_autoQuality_summary">Nếu máy còn dư hiệu năng, dùng âm thanh tốt nhất (nội suy sinc). Khi hiệu ứng màn hình là Tự động, hình ảnh cũng theo hiệu năng. Nếu quá nặng, lần sau hạ một mức. Tắt: dùng các cài đặt bên dưới</string>
@@ -500,10 +500,6 @@
     <string name="pg_vrrMatch_summary">Trên màn hình VRR (LTPO, v.v.), tần số quét theo tốc độ game thay vì cố định (Android 12 trở lên)</string>
     <string name="pg_externalDisplay_title">Chỉ hiện game trên màn hình ngoài</string>
     <string name="pg_externalDisplay_summary">Khi kết nối với TV v.v. qua HDMI/USB-C, TV hiện game còn điện thoại hiện các nút</string>
-    <string name="pg_hdrAuto_title">Tự động xuất HDR trên màn hình HDR</string>
-    <string name="pg_hdrAuto_summary">Xuất dải màu rộng trên màn hình có gam màu rộng</string>
-    <string name="pg_hdrTame_title">Giảm chói trên màn hình HDR</string>
-    <string name="pg_hdrTame_summary">Tránh quá sáng trên màn hình HDR (hình tối hơn một chút)</string>
     <string name="pg_cat_94563">Màu sắc / bóng mờ</string>
     <string name="pg_colorCorrection_title">Hiệu chỉnh màu LCD</string>
     <string name="pg_colorCorrection_summary">Tái hiện màu màn hình GBA/GBC (tối và nhạt hơn một chút)</string>

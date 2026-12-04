@@ -481,7 +481,7 @@
     <string name="pg_padFrontBuffer_title">Düğme basma vurgusunu anında göster</string>
     <string name="pg_padFrontBuffer_summary">Basışların hemen görünmesi için doğrudan gösterilen görüntünün üstüne çizer (Android 10+)</string>
     <string name="pg_scr_video_title">Görüntü</string>
-    <string name="pg_scr_video_summary">Görüntü kalitesi, ekran efektleri, renk, HDR, yenileme hızı</string>
+    <string name="pg_scr_video_summary">Görüntü kalitesi, ekran efektleri, renk, yenileme hızı</string>
     <string name="pg_cat_98299">Otomatik</string>
     <string name="pg_autoQuality_title">Otomatik ses/görüntü kalitesi</string>
     <string name="pg_autoQuality_summary">Telefonun gücü yeterliyse en iyi sesi (sinc ara değerleme) kullanır. Ekran efekti Otomatik ise görüntü de performansa göre ayarlanır. Ağır gelirse bir sonraki sefer bir seviye düşürür. Kapalı: aşağıdaki ayarlar kullanılır</string>
@@ -500,10 +500,6 @@
     <string name="pg_vrrMatch_summary">VRR (LTPO vb.) ekranlarda yenileme hızı sabit kalmak yerine oyun hızını izler (Android 12+)</string>
     <string name="pg_externalDisplay_title">Harici ekranda yalnızca oyunu göster</string>
     <string name="pg_externalDisplay_summary">HDMI/USB-C ile TV vb. bağlıyken TV oyunu, telefon düğmeleri gösterir</string>
-    <string name="pg_hdrAuto_title">HDR ekranlarda HDR çıkışını otomatik kullan</string>
-    <string name="pg_hdrAuto_summary">Geniş renk gamlı ekranlarda geniş renk çıkışı kullanır</string>
-    <string name="pg_hdrTame_title">HDR ekranlarda parlamayı azalt</string>
-    <string name="pg_hdrTame_summary">HDR ekranlarda aşırı parlaklığı önler (çıkış biraz daha koyu olur)</string>
     <string name="pg_cat_94563">Renk / gölgelenme</string>
     <string name="pg_colorCorrection_title">LCD renk düzeltme</string>
     <string name="pg_colorCorrection_summary">GBA/GBC ekran renklerini yeniden üretir (biraz daha koyu ve soluk)</string>
