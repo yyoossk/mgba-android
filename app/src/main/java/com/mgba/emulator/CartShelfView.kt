@@ -9,7 +9,6 @@ import android.graphics.LinearGradient
 import android.graphics.LightingColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
@@ -45,7 +44,6 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 /**
  * ゲーム一覧の「カートリッジ表示」：ゲームを 3D のカートリッジにして並べ、左右に送って選ぶ。
@@ -92,7 +90,7 @@ class CartShelfView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
 
     // ---- 絵の用意（カートリッジの表・裏） ----
-    private val art = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+    private val art = object : LruCache<String, Bitmap>(40 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
 
@@ -112,128 +110,46 @@ class CartShelfView @JvmOverloads constructor(context: Context, attrs: Attribute
         }.getOrNull()
     }
 
-    private fun frontOf(e: RomStore.RomEntry): Bitmap {
+    /** カートリッジの絵（本物の写真に色とラベル） */
+    private fun photoOf(e: RomStore.RomEntry): Bitmap {
         val c = colorOf(e)
-        val key = "f|${e.name}|${c.id}"
+        val key = "p|${e.name}|${c.id}"
         art.get(key)?.let { return it }
-        val b = CartArt.front(c, gbaShape(e), labelFor(e), e.nameWithoutExtension, Library.platformOf(e) != 1)
+        val full = CartPhoto.render(context, gbaShape(e), c, labelFor(e), e.nameWithoutExtension)
+        // 画面に出す大きさに合わせて小さくしておく（たくさん並べてもメモリが足りるように）
+        val b = if (full.width > 720) Bitmap.createScaledBitmap(full, 720, full.height * 720 / full.width, true) else full
         art.put(key, b)
         return b
     }
 
-    private fun backOf(e: RomStore.RomEntry): Bitmap {
-        val c = colorOf(e)
-        val key = "b|${c.id}|${gbaShape(e)}"
-        art.get(key)?.let { return it }
-        val b = CartArt.back(c, gbaShape(e))
-        art.put(key, b)
-        return b
-    }
-
-    // ---- 3D ----
-    private class V(var x: Float, var y: Float, var z: Float)
-
+    // ---- 3D（写真の板を傾けて描く） ----
     private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val glossPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val facePaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val path = Path()
+    private val camera = android.graphics.Camera()
     private val mtx = Matrix()
-    private val src = FloatArray(8)
-    private val dst = FloatArray(8)
-    private val light = floatArrayOf(-0.35f, -0.65f, -0.67f).let { l -> val n = sqrt(l[0] * l[0] + l[1] * l[1] + l[2] * l[2]); floatArrayOf(l[0] / n, l[1] / n, l[2] / n) }
 
     /**
      * カートリッジを 1 本描く。
-     * (ox, oy)：画面の中心、w・h・dep：大きさ（px）、yaw・pitch：向き（度）
+     * (ox, oy)：画面の中心、w・h：大きさ（px）、yaw・pitch：向き（度）
      */
-    private fun drawCart(c: Canvas, e: RomStore.RomEntry, ox: Float, oy: Float, w: Float, h: Float, dep: Float, yaw: Float, pitch: Float, alpha: Int) {
-        val cy = cos(Math.toRadians(yaw.toDouble())).toFloat(); val sy = sin(Math.toRadians(yaw.toDouble())).toFloat()
-        val cp = cos(Math.toRadians(pitch.toDouble())).toFloat(); val sp = sin(Math.toRadians(pitch.toDouble())).toFloat()
-        val persp = max(w, h) * 3.2f
-        fun rot(x: Float, y: Float, z: Float): V {
-            val x1 = x * cy + z * sy
-            val z1 = -x * sy + z * cy
-            val y2 = y * cp - z1 * sp
-            val z2 = y * sp + z1 * cp
-            return V(x1, y2, z2)
-        }
-        fun proj(v: V, out: FloatArray, i: Int) {
-            val k = persp / (persp + v.z)
-            out[i] = ox + v.x * k; out[i + 1] = oy + v.y * k
-        }
-        val hw = w / 2; val hh = h / 2; val hd = dep / 2
-        val col = colorOf(e)
-        fun shadeOf(nx: Float, ny: Float, nz: Float): Float {
-            val n = rot(nx, ny, nz)
-            val dot = n.x * light[0] + n.y * light[1] + n.z * light[2]
-            return (0.45f + 0.55f * max(0f, dot)).coerceIn(0.3f, 1f)
-        }
-        fun visible(nx: Float, ny: Float, nz: Float, px: Float, py: Float, pz: Float): Boolean {
-            val n = rot(nx, ny, nz); val p = rot(px, py, pz)
-            // カメラ（手前の z = -persp）から面の点へ向かう向きと、面の向き
-            return n.x * p.x + n.y * p.y + n.z * (p.z + persp) < 0f
-        }
-        fun quad(a: V, b: V, cc: V, dd: V, color: Int, shade: Float) {
-            proj(a, dst, 0); proj(b, dst, 2); proj(cc, dst, 4); proj(dd, dst, 6)
-            path.reset()
-            path.moveTo(dst[0], dst[1]); path.lineTo(dst[2], dst[3]); path.lineTo(dst[4], dst[5]); path.lineTo(dst[6], dst[7]); path.close()
-            val a0 = Color.alpha(color)
-            facePaint.color = Color.argb(a0 * alpha / 255, (Color.red(color) * shade).toInt().coerceIn(0, 255), (Color.green(color) * shade).toInt().coerceIn(0, 255), (Color.blue(color) * shade).toInt().coerceIn(0, 255))
-            c.drawPath(path, facePaint)
-        }
-        fun bitmapFace(b: Bitmap, p0: V, p1: V, p2: V, p3: V, shade: Float, outline: Path, gloss: Float) {
-            src[0] = 0f; src[1] = 0f; src[2] = b.width.toFloat(); src[3] = 0f
-            src[4] = b.width.toFloat(); src[5] = b.height.toFloat(); src[6] = 0f; src[7] = b.height.toFloat()
-            proj(p0, dst, 0); proj(p1, dst, 2); proj(p2, dst, 4); proj(p3, dst, 6)
-            mtx.setPolyToPoly(src, 0, dst, 0, 4)
-            c.save()
-            c.concat(mtx)
-            bmpPaint.alpha = alpha
-            // 光の当たり方：絵そのものを暗くする（まわりの背景には色を付けない）
-            val m = (255 * (1f - (1f - shade) * 0.6f)).toInt().coerceIn(0, 255)
-            bmpPaint.colorFilter = if (m < 255) LightingColorFilter(Color.rgb(m, m, m), 0) else null
-            c.drawBitmap(b, 0f, 0f, bmpPaint)
-            bmpPaint.colorFilter = null
-            // つや：向きに合わせて光の帯が動く（カートリッジの形の中だけ）
-            if (gloss > 0f) {
-                c.clipPath(outline)
-                val bw = b.width.toFloat(); val bh = b.height.toFloat()
-                val cx = bw * (0.5f - yaw / 70f)
-                glossPaint.shader = LinearGradient(cx - bw * 0.45f, 0f, cx + bw * 0.25f, bh,
-                    intArrayOf(Color.argb(0, 255, 255, 255), Color.argb((gloss * 80 * alpha / 255).toInt(), 255, 255, 255), Color.argb(0, 255, 255, 255)),
-                    floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
-                c.drawRect(0f, 0f, bw, bh, glossPaint)
-            }
-            c.restore()
-        }
-        // 面：表・裏・左右・上下。カメラから見えるものだけ、奥から順に
-        data class Face(val depth: Float, val draw: () -> Unit)
-        val faces = ArrayList<Face>(6)
-        val v = { x: Float, y: Float, z: Float -> rot(x, y, z) }
-        // 表（ラベルの面）：z = -hd
-        if (visible(0f, 0f, -1f, 0f, 0f, -hd)) faces += Face(rot(0f, 0f, -hd).z) {
-            bitmapFace(frontOf(e), v(-hw, -hh, -hd), v(hw, -hh, -hd), v(hw, hh, -hd), v(-hw, hh, -hd), shadeOf(0f, 0f, -1f), CartArt.outlineFor(gbaShape(e), Library.platformOf(e) != 1), 1f)
-        }
-        if (visible(0f, 0f, 1f, 0f, 0f, hd)) faces += Face(rot(0f, 0f, hd).z) {
-            // 裏：左右が逆になる
-            bitmapFace(backOf(e), v(hw, -hh, hd), v(-hw, -hh, hd), v(-hw, hh, hd), v(hw, hh, hd), shadeOf(0f, 0f, 1f), CartArt.outlineFor(gbaShape(e), true), 0.6f)
-        }
-        // 側面：2 色のものは表側の半分・裏側の半分で色を分ける
-        // 側面：角が丸く面取りしてあるように、表側・裏側のふちを明るく・暗くする。2 色のものは表と裏で色を分ける
-        fun side(nx: Float, ny: Float, a: (Float) -> V, b: (Float) -> V) {
-            val s = shadeOf(nx, ny, 0f)
-            // 丸みのある角：表側のふちがいちばん明るく、裏側へ向かって暗くなる
-            val zs = floatArrayOf(-hd, -hd * 0.8f, -hd * 0.45f, 0f, hd * 0.45f, hd * 0.8f, hd)
-            val k = floatArrayOf(1.22f, 1.06f, 0.96f, 0.9f, 0.82f, 0.7f)
-            for (i in 0 until 6) quad(a(zs[i]), b(zs[i]), b(zs[i + 1]), a(zs[i + 1]), if (i < 3) col.front else col.back, s * k[i])
-        }
-        if (visible(1f, 0f, 0f, hw, 0f, 0f)) faces += Face(rot(hw, 0f, 0f).z) { side(1f, 0f, { z -> v(hw, -hh, z) }, { z -> v(hw, hh, z) }) }
-        if (visible(-1f, 0f, 0f, -hw, 0f, 0f)) faces += Face(rot(-hw, 0f, 0f).z) { side(-1f, 0f, { z -> v(-hw, -hh, z) }, { z -> v(-hw, hh, z) }) }
-        if (visible(0f, -1f, 0f, 0f, -hh, 0f)) faces += Face(rot(0f, -hh, 0f).z) { side(0f, -1f, { z -> v(-hw, -hh, z) }, { z -> v(hw, -hh, z) }) }
-        if (visible(0f, 1f, 0f, 0f, hh, 0f)) faces += Face(rot(0f, hh, 0f).z) { side(0f, 1f, { z -> v(-hw, hh, z) }, { z -> v(hw, hh, z) }) }
-        faces.sortByDescending { it.depth }
-        for (f in faces) f.draw()
+    private fun drawCart(c: Canvas, e: RomStore.RomEntry, ox: Float, oy: Float, w: Float, h: Float, yaw: Float, pitch: Float, alpha: Int) {
+        val b = photoOf(e)
+        camera.save()
+        camera.setLocation(0f, 0f, -max(w, h) * 3.2f / 72f)
+        camera.rotateY(yaw)
+        camera.rotateX(pitch)
+        camera.getMatrix(mtx)
+        camera.restore()
+        mtx.preScale(w / b.width, h / b.height)
+        mtx.preTranslate(-b.width / 2f, -b.height / 2f)
+        mtx.postTranslate(ox, oy)
+        bmpPaint.alpha = alpha
+        // 横を向くほど少し暗く
+        val m = (255 * (1f - abs(yaw) / 180f)).toInt().coerceIn(0, 255)
+        bmpPaint.colorFilter = if (m < 255) LightingColorFilter(Color.rgb(m, m, m), 0) else null
+        c.drawBitmap(b, mtx, bmpPaint)
+        bmpPaint.colorFilter = null
     }
 
     // ---- 並べ方 ----
@@ -254,16 +170,17 @@ class CartShelfView @JvmOverloads constructor(context: Context, attrs: Attribute
             val ao = abs(o)
             val x = if (ao < 1f) cx + o * width * 0.30f else cx + sign(o) * (width * 0.30f + (ao - 1f) * width * 0.15f)
             val scale = if (ao < 1f) 1f - 0.38f * ao else max(0.35f, 0.62f - 0.08f * (ao - 1f))
-            val yaw = -sign(o) * min(ao, 1f) * 40f
+            val yaw = -sign(o) * min(ao, 1f) * 35f
             out += Slot(items[i], o, x, cy, scale, yaw)
         }
         return out
     }
 
     private fun cartSize(e: RomStore.RomEntry, scale: Float): Triple<Float, Float, Float> {
-        // 真ん中の GBA 型がだいたい画面の幅の 6 割、GB 型の高さが棚の高さに収まる大きさ
-        val mm = min(width * 0.62f / 57f, baseH() / 65f) * scale
-        return if (gbaShape(e)) Triple(57f * mm, 35f * mm, 8f * mm) else Triple(57f * mm, 65f * mm, 8f * mm)
+        // 写真の幅：真ん中で画面の幅の 7 割（高さが棚に収まらなければ縮める）。3 つ目は床の影の大きさ用
+        val asp = CartPhoto.aspect(context, gbaShape(e), colorOf(e))
+        val w = min(width * 0.70f, baseH() / asp) * scale
+        return Triple(w, w * asp, w * 0.12f)
     }
 
     // ---- 描く ----
@@ -292,13 +209,13 @@ class CartShelfView @JvmOverloads constructor(context: Context, attrs: Attribute
         val layer = canvas.saveLayer(0f, floorY, w, h, null)
         for (s in slots) {
             if (ins != null && s.e == ins) continue
-            val (cw, ch, cd) = cartSize(s.e, s.scale)
+            val (cw, ch, _) = cartSize(s.e, s.scale)
             val bottom = s.y + baseH() / 2f
             val y = bottom - ch / 2f
             canvas.save()
             canvas.scale(1f, -1f, 0f, bottom)
             canvas.translate(0f, bottom - floorY)
-            drawCart(canvas, s.e, s.x, y, cw, ch, cd, s.yaw, 0f, 60)
+            drawCart(canvas, s.e, s.x, y, cw, ch, s.yaw, 0f, 60)
             canvas.restore()
         }
         bgPaint.shader = LinearGradient(0f, floorY, 0f, floorY + baseH() * 0.22f, Color.argb(255, 0, 0, 0), Color.argb(0, 0, 0, 0), Shader.TileMode.CLAMP)
@@ -312,14 +229,14 @@ class CartShelfView @JvmOverloads constructor(context: Context, attrs: Attribute
             val (cw, _, cd) = cartSize(s.e, s.scale)
             canvas.save()
             canvas.translate(s.x, floorY)
-            canvas.scale(cw * 0.62f, cd * 1.6f + 6 * d)
+            canvas.scale(cw * 0.5f, cd + 6 * d)
             shadowPaint.shader = RadialGradient(0f, 0f, 1f, intArrayOf(Color.argb(150, 0, 0, 0), Color.argb(0, 0, 0, 0)), null, Shader.TileMode.CLAMP)
             canvas.drawCircle(0f, 0f, 1f, shadowPaint)
             canvas.restore()
         }
         // カートリッジ
         for (s in slots) {
-            val (cw, ch, cd) = cartSize(s.e, s.scale)
+            val (cw, ch, _) = cartSize(s.e, s.scale)
             val bottom = s.y + baseH() / 2f
             var y = bottom - ch / 2f
             var yaw = s.yaw
@@ -327,8 +244,8 @@ class CartShelfView @JvmOverloads constructor(context: Context, attrs: Attribute
             if (abs(s.off) < 0.5f && ins == null) {
                 // 真ん中のカートリッジはゆっくり揺れる
                 // 真ん中は少し斜めに向けて、厚みが見えるようにする
-                yaw += -24f + sin(t * 1.1f) * 10f
-                pitch = -14f + cos(t * 0.8f) * 3f
+                yaw += sin(t * 1.1f) * 8f
+                pitch = cos(t * 0.8f) * 4f
                 y -= (4f + sin(t * 1.6f) * 3f) * d
             }
             if (ins != null && s.e == ins) {
@@ -339,12 +256,12 @@ class CartShelfView @JvmOverloads constructor(context: Context, attrs: Attribute
                 drawSlot(canvas, floorY + 30 * d, cw * 1.18f, ip)
                 canvas.save()
                 canvas.clipRect(0f, 0f, w, floorY + 30 * d)
-                drawCart(canvas, s.e, s.x, y, cw, ch, cd, yaw, pitch, 255)
+                drawCart(canvas, s.e, s.x, y, cw, ch, yaw, pitch, 255)
                 canvas.restore()
                 continue
             }
             val a = if (ins != null) (255 * (1f - ip)).toInt() else 255
-            drawCart(canvas, s.e, s.x, y, cw, ch, cd, yaw, pitch, a)
+            drawCart(canvas, s.e, s.x, y, cw, ch, yaw, pitch, a)
         }
         // 選んでいるゲームの名前など
         items.getOrNull(pos.roundToInt())?.let { e -> drawInfo(canvas, e, floorY + 44 * d) }
@@ -553,176 +470,6 @@ class CartShelfView @JvmOverloads constructor(context: Context, attrs: Attribute
         val on = runCatching { Settings.System.getInt(context.contentResolver, Settings.System.SOUND_EFFECTS_ENABLED, 1) != 0 }.getOrDefault(true)
         if (!on || !GameConfig.globalPrefs(context).getBoolean("cartSound", true)) return
         pool?.play(sounds[which], if (which == 0) 0.35f else 0.8f, if (which == 0) 0.35f else 0.8f, 1, 0, 1f)
-    }
-}
-
-/** カートリッジの絵（表・裏）を描く。大きさは 1 mm = 10 px */
-object CartArt {
-    private fun withAlpha(c: Int, a: Int) = Color.argb(a, Color.red(c), Color.green(c), Color.blue(c))
-    private fun shade(c: Int, f: Float) = Color.argb(Color.alpha(c), (Color.red(c) * f).toInt().coerceIn(0, 255), (Color.green(c) * f).toInt().coerceIn(0, 255), (Color.blue(c) * f).toInt().coerceIn(0, 255))
-
-    private val outlines = HashMap<String, Path>()
-
-    /** 表・裏の絵の大きさ（570 × 350・650）での外の形（使い回す） */
-    fun outlineFor(gba: Boolean, notch: Boolean): Path =
-        outlines.getOrPut("$gba$notch") { outline(gba, 570f, if (gba) 350f else 650f, notch && !gba) }
-
-    /** 外の形。GB 型は右上の角が斜めに欠けている（notch）。GBA 型は上の角が丸い */
-    private fun outline(gba: Boolean, w: Float, h: Float, notch: Boolean): Path = Path().apply {
-        if (gba) {
-            // 上の角は大きく丸く、下のほうは左右が少しだけ細くなる（本体に差し込む部分）
-            val r = 34f; val step = 8f; val sy = h - 64f
-            moveTo(r, 0f); lineTo(w - r, 0f); quadTo(w, 0f, w, r)
-            lineTo(w, sy); lineTo(w - step, sy + step); lineTo(w - step, h - 10f); quadTo(w - step, h, w - step - 10f, h)
-            lineTo(step + 10f, h); quadTo(step, h, step, h - 10f); lineTo(step, sy + step); lineTo(0f, sy)
-            lineTo(0f, r); quadTo(0f, 0f, r, 0f); close()
-        } else {
-            val r = 14f
-            moveTo(r, 0f)
-            if (notch) { lineTo(w - 46f, 0f); lineTo(w, 46f) } else { lineTo(w - r, 0f); quadTo(w, 0f, w, r) }
-            lineTo(w, h - r); quadTo(w, h, w - r, h)
-            lineTo(r, h); quadTo(0f, h, 0f, h - r)
-            lineTo(0f, r); quadTo(0f, 0f, r, 0f)
-            close()
-        }
-    }
-
-    /** 透けているカートリッジの中に見える基板 */
-    private fun board(c: Canvas, gba: Boolean, w: Float, h: Float) {
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        p.color = 0xFF2F6B3B.toInt()
-        val b = if (gba) RectF(40f, 72f, w - 40f, h - 6f) else RectF(48f, 110f, w - 48f, h - 6f)
-        c.drawRect(b, p)
-        p.color = 0xFF1A1A1C.toInt()
-        c.drawRect(b.left + 30f, b.top + 40f, b.left + 210f, b.top + 150f, p)
-        c.drawRect(b.left + 250f, b.top + 50f, b.left + 360f, b.top + 120f, p)
-        p.color = 0xFFB0B4B8.toInt()
-        c.drawCircle(b.right - 80f, b.top + 90f, 34f, p) // 電池
-        p.color = 0xFFD7B24A.toInt()
-        val n = 32
-        val cw = (b.width() - 20f) / n
-        for (i in 0 until n) c.drawRect(b.left + 10f + i * cw + 2f, b.bottom - 40f, b.left + 10f + (i + 1) * cw - 2f, b.bottom - 4f, p)
-    }
-
-    private fun sparkle(c: Canvas, w: Float, h: Float, seed: Long) {
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        val r = Random(seed)
-        for (i in 0 until 420) {
-            p.color = Color.argb(60 + r.nextInt(140), 255, 255, 240)
-            c.drawCircle(r.nextFloat() * w, r.nextFloat() * h, 0.8f + r.nextFloat() * 2.2f, p)
-        }
-    }
-
-    fun front(col: CartColors.Color, gba: Boolean, label: Bitmap?, title: String, notch: Boolean): Bitmap {
-        val w = 570; val h = if (gba) 350 else 650
-        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val c = Canvas(b)
-        val shape = outline(gba, w.toFloat(), h.toFloat(), notch && !gba)
-        c.save()
-        c.clipPath(shape)
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        // 透けているものは、奥（裏側のふた）と中の基板が見える
-        if (col.clear) { p.color = shade(withAlpha(col.back, 255), 0.6f); c.drawPath(shape, p); board(c, gba, w.toFloat(), h.toFloat()) }
-        p.color = col.front
-        c.drawPath(shape, p)
-        // 上から下へのやわらかい陰
-        p.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), Color.argb(46, 255, 255, 255), Color.argb(46, 0, 0, 0), Shader.TileMode.CLAMP)
-        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
-        p.shader = null
-        if (col.sparkle) sparkle(c, w.toFloat(), h.toFloat(), col.id.hashCode().toLong())
-        // 上の滑り止めの筋
-        val dark = Color.argb(70, 0, 0, 0); val lite = Color.argb(55, 255, 255, 255)
-        if (gba) {
-            // 上の指をかける所：丸く盛り上がった形（上は光が当たって明るく、下のふちで段になる）
-            p.shader = LinearGradient(0f, 0f, 0f, 66f, intArrayOf(Color.argb(0, 255, 255, 255), Color.argb(80, 255, 255, 255), Color.argb(0, 255, 255, 255), Color.argb(50, 0, 0, 0)),
-                floatArrayOf(0f, 0.25f, 0.6f, 1f), Shader.TileMode.CLAMP)
-            c.drawRect(0f, 0f, w.toFloat(), 66f, p)
-            p.shader = null
-            p.color = Color.argb(60, 0, 0, 0); c.drawRect(14f, 64f, w - 14f, 67f, p)
-            p.color = Color.argb(40, 255, 255, 255); c.drawRect(14f, 67f, w - 14f, 69f, p)
-        } else {
-            for (i in 0 until 6) {
-                val y = 28f + i * 15f
-                p.color = dark; c.drawRect(60f, y, w - 90f, y + 5f, p)
-                p.color = lite; c.drawRect(60f, y + 5f, w - 90f, y + 7f, p)
-            }
-            // 差し込む向きの矢印
-            val ap = Path().apply { moveTo(w / 2f - 22f, 140f); lineTo(w / 2f + 22f, 140f); lineTo(w / 2f, 168f); close() }
-            p.color = dark; c.drawPath(ap, p)
-        }
-        // ラベルを貼るくぼみ
-        val lr = if (gba) RectF(26f, 78f, w - 26f, h - 74f + 60f) else RectF(42f, 186f, w - 42f, h - 26f)
-        // ラベルのまわりの細い影（シールが少しくぼみに貼ってある）
-        p.color = Color.argb(60, 0, 0, 0)
-        c.drawRoundRect(RectF(lr.left - 3f, lr.top - 3f, lr.right + 3f, lr.bottom + 3f), 10f, 10f, p)
-        // ラベル
-        val inner = RectF(lr.left, lr.top, lr.right, lr.bottom)
-        c.save()
-        c.clipPath(Path().apply { addRoundRect(inner, 8f, 8f, Path.Direction.CW) })
-        if (label != null) {
-            // 隙間ができないように切り取って貼る
-            val s = max(inner.width() / label.width, inner.height() / label.height)
-            val dw = label.width * s; val dh = label.height * s
-            val left = inner.centerX() - dw / 2; val top = inner.top + min(0f, (inner.height() - dh) * 0.2f)
-            c.drawBitmap(label, null, RectF(left, top, left + dw, top + dh), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
-        } else {
-            p.shader = LinearGradient(0f, inner.top, 0f, inner.bottom, 0xFF3A3570.toInt(), 0xFF17152E.toInt(), Shader.TileMode.CLAMP)
-            c.drawRect(inner, p)
-            p.shader = null
-            val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = if (gba) 34f else 40f; typeface = Typeface.DEFAULT_BOLD }
-            val lay = StaticLayout.Builder.obtain(title, 0, title.length, tp, (inner.width() - 40f).toInt()).setAlignment(Layout.Alignment.ALIGN_CENTER)
-                .setMaxLines(4).setEllipsize(TextUtils.TruncateAt.END).build()
-            c.save(); c.translate(inner.left + 20f, inner.centerY() - lay.height / 2f); lay.draw(c); c.restore()
-        }
-        // ラベルのつや
-        p.shader = LinearGradient(inner.left, inner.top, inner.right, inner.bottom,
-            intArrayOf(Color.argb(60, 255, 255, 255), Color.argb(0, 255, 255, 255), Color.argb(0, 255, 255, 255), Color.argb(25, 255, 255, 255)),
-            floatArrayOf(0f, 0.35f, 0.7f, 1f), Shader.TileMode.CLAMP)
-        c.drawRect(inner, p)
-        p.shader = null
-        c.restore()
-        c.restore()
-        // 面取り：上と左のふちは明るく、下と右のふちは暗く（光が左上から当たる）
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = 10f
-        p.shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), Color.argb(90, 255, 255, 255), Color.argb(90, 0, 0, 0), Shader.TileMode.CLAMP)
-        c.save(); c.clipPath(shape); c.drawPath(shape, p); c.restore()
-        p.shader = null
-        // ふち
-        p.strokeWidth = 4f
-        p.color = withAlpha(shade(col.front, 0.55f), max(140, Color.alpha(col.front)))
-        c.drawPath(shape, p)
-        return b
-    }
-
-    fun back(col: CartColors.Color, gba: Boolean): Bitmap {
-        val w = 570; val h = if (gba) 350 else 650
-        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val c = Canvas(b)
-        // 裏から見ると、欠けた角は左上になる（描いたあとで左右を入れ替えて貼るので、ここでは表と同じ向き）
-        val shape = outline(gba, w.toFloat(), h.toFloat(), !gba)
-        c.save()
-        c.clipPath(shape)
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        if (col.clear) { p.color = shade(withAlpha(col.front, 255), 0.6f); c.drawPath(shape, p); board(c, gba, w.toFloat(), h.toFloat()) }
-        p.color = col.back
-        c.drawPath(shape, p)
-        p.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), Color.argb(30, 255, 255, 255), Color.argb(50, 0, 0, 0), Shader.TileMode.CLAMP)
-        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
-        p.shader = null
-        if (col.sparkle) sparkle(c, w.toFloat(), h.toFloat(), col.id.hashCode() * 31L)
-        // ねじ・端子の窓
-        p.color = Color.argb(90, 0, 0, 0)
-        c.drawCircle(w / 2f, if (gba) h * 0.45f else h * 0.42f, 18f, p)
-        val win = if (gba) RectF(40f, h - 46f, w - 40f, h.toFloat()) else RectF(40f, h - 70f, w - 40f, h.toFloat())
-        p.color = Color.argb(160, 20, 20, 20)
-        c.drawRect(win, p)
-        p.color = 0xFFD7B24A.toInt()
-        val n = 32
-        val cw = (win.width() - 20f) / n
-        for (i in 0 until n) c.drawRect(win.left + 10f + i * cw + 2f, win.top + 10f, win.left + 10f + (i + 1) * cw - 2f, win.bottom - 2f, p)
-        c.restore()
-        return b
     }
 }
 
