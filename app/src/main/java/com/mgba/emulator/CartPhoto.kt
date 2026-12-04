@@ -17,25 +17,27 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import org.json.JSONObject
-import java.util.Random
 import kotlin.math.hypot
 import kotlin.math.max
 
 /**
- * 本物のカートリッジの写真（Evan-Amos さん撮影、パブリックドメイン）からカートリッジの絵を作る。
- *   assets/carts/<種類>.webp：背景を切り抜いた写真（GBA・GB グレー・GB ブラック・GBC クリア）
- *   assets/carts/<種類>_label.png：ラベルを貼る所（白いほど貼る）
+ * カートリッジの写真からカートリッジの絵を作る。写真はすべて真正面を向くように直してある（向きがそろう）。
+ *   assets/carts/<色の id>.webp：その色のカートリッジの写真（背景を切り抜いたもの）
+ *   assets/carts/<色の id>_label.png：ラベルを貼る所（白いほど貼る）
  *   assets/carts/carts.json：ラベルの四すみ（左上・右上・右下・左下）と、本体の明るさの真ん中の値
- * ほかの色は写真の明るさを保ったまま色を塗り替え、透けている色はクリアの写真に色を付ける。
+ * 写真のない色は、同じ形の写真の明るさを保ったまま色を塗り替える（透けている色はクリアの写真に色を付ける）。
  * ラベルの所には、ゲームの絵（ボックスアート・画面写真）を写真の傾きに合わせて貼る。
  */
 object CartPhoto {
     private class Base(val body: Bitmap, val mask: Bitmap, val quad: FloatArray, val lb: Float)
 
     private val bases = HashMap<String, Base>()
+    private var metaAll: JSONObject? = null
+
+    private fun meta(context: Context): JSONObject = metaAll ?: JSONObject(context.assets.open("carts/carts.json").bufferedReader().readText()).also { metaAll = it }
 
     private fun base(context: Context, kind: String): Base = bases.getOrPut(kind) {
-        val meta = JSONObject(context.assets.open("carts/carts.json").bufferedReader().readText()).getJSONObject(kind)
+        val meta = meta(context).getJSONObject(kind)
         val q = meta.getJSONArray("label")
         val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
         val body = context.assets.open("carts/$kind.webp").use { BitmapFactory.decodeStream(it, null, opts) }!!
@@ -43,31 +45,28 @@ object CartPhoto {
         Base(body, mask, FloatArray(8) { q.getDouble(it).toFloat() }, meta.getDouble("lb").toFloat())
     }
 
-    /** どの写真を使うか */
-    private fun kindOf(gba: Boolean, c: CartColors.Color) = when {
-        gba -> "gba"
-        c.clear -> "gbc_clear"
-        c.id == "gb_black" -> "gb_black"
+    /** どの写真を使うか：その色の写真があればそれ、なければ同じ形の写真（あとで色を塗り替える） */
+    private fun kindOf(context: Context, gba: Boolean, c: CartColors.Color) = when {
+        meta(context).has(c.id) -> c.id
+        gba -> "gba_gray"
+        c.clear -> "gb_clear"
         else -> "gb_gray"
     }
 
-    /** 写真のまま使う色 */
-    private val AS_IS = setOf("gba_gray", "gb_gray", "gb_black", "gb_clear")
-
     /** 写真の縦横比（高さ ÷ 幅） */
-    fun aspect(context: Context, gba: Boolean, c: CartColors.Color): Float = base(context, kindOf(gba, c)).let { it.body.height.toFloat() / it.body.width }
+    fun aspect(context: Context, gba: Boolean, c: CartColors.Color): Float = base(context, kindOf(context, gba, c)).let { it.body.height.toFloat() / it.body.width }
 
     fun render(context: Context, gba: Boolean, c: CartColors.Color, label: Bitmap?, title: String): Bitmap {
-        val kind = kindOf(gba, c)
+        val kind = kindOf(context, gba, c)
         val b = base(context, kind)
         val w = b.body.width; val h = b.body.height
         val px = IntArray(w * h)
         b.body.getPixels(px, 0, w, 0, 0, w, h)
-        if (c.id !in AS_IS) {
+        if (kind != c.id) {
             val m = IntArray(w * h)
             b.mask.getPixels(m, 0, w, 0, 0, w, h)
             val cr = Color.red(c.front) / 255f; val cg = Color.green(c.front) / 255f; val cb = Color.blue(c.front) / 255f
-            val tint = kind == "gbc_clear"
+            val tint = kind == "gb_clear"
             val lb = b.lb
             for (i in px.indices) {
                 val p = px[i]
@@ -93,7 +92,6 @@ object CartPhoto {
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         out.setPixels(px, 0, w, 0, 0, w, h)
         val canvas = Canvas(out)
-        if (c.sparkle) sparkle(canvas, out, b.mask, c.id.hashCode().toLong())
         // ラベル：四すみを少し外へ広げてから（角の丸みの外まで）、写真の傾きに合わせて貼る
         val q = b.quad.copyOf()
         val cx = (q[0] + q[2] + q[4] + q[6]) / 4f; val cy = (q[1] + q[3] + q[5] + q[7]) / 4f
@@ -143,18 +141,5 @@ object CartPhoto {
             .setMaxLines(4).setEllipsize(TextUtils.TruncateAt.END).build()
         c.save(); c.translate(30f, (h - lay.height) / 2f); lay.draw(c); c.restore()
         return b
-    }
-
-    /** ラメ（金・銀・クリスタル） */
-    private fun sparkle(c: Canvas, out: Bitmap, mask: Bitmap, seed: Long) {
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        val r = Random(seed)
-        repeat(700) {
-            val x = r.nextInt(out.width); val y = r.nextInt(out.height)
-            if ((out.getPixel(x, y) ushr 24) > 200 && (mask.getPixel(x, y) and 255) < 128) {
-                p.color = Color.argb(60 + r.nextInt(140), 255, 255, 240)
-                c.drawCircle(x.toFloat(), y.toFloat(), 0.8f + r.nextFloat() * 2f, p)
-            }
-        }
     }
 }

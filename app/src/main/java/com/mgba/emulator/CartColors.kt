@@ -11,12 +11,11 @@ import java.util.Locale
  *   ・ゲームごとに好きな色に変えられる（一覧の長押し →「カートリッジの色」）
  */
 object CartColors {
-    /** words：色の名前（下の WORD_* の番号）。clear：透けている。sparkle：ラメ入り。back：裏側の色（2 色のもの） */
+    /** words：色の名前（下の WORD_* の番号）。clear：透けている。sparkle：ラメ入り */
     class Color(
         val id: String,
         val gba: Boolean,
         val front: Int,
-        val back: Int = front,
         val clear: Boolean = false,
         val sparkle: Boolean = false,
         val words: IntArray,
@@ -49,8 +48,8 @@ object CartColors {
         Color("gb_gold", false, 0xFFC9A443.toInt(), sparkle = true, words = w(GOLD), exampleJa = "ポケモン 金（海外版）", exampleEn = "Pokémon Gold"),
         Color("gb_silver", false, 0xFFB9BDC2.toInt(), sparkle = true, words = w(SILVER), exampleJa = "ポケモン 銀（海外版）", exampleEn = "Pokémon Silver"),
         Color("gb_crystal", false, 0x9988C8F0.toInt(), clear = true, sparkle = true, words = w(CLEAR, LIGHTBLUE), exampleJa = "ポケモン クリスタル", exampleEn = "Pokémon Crystal"),
-        Color("gb_gray_blue", false, 0xFF8F8D8B.toInt(), back = 0xFF3B62B8.toInt(), words = w(GRAY, BLUE), exampleJa = "ポケモン 金（日本版）", exampleEn = "Pokémon Gold (Japan)"),
-        Color("gb_blue_gray", false, 0xFF3B62B8.toInt(), back = 0xFF8F8D8B.toInt(), words = w(BLUE, GRAY), exampleJa = "ポケモン 銀（日本版）", exampleEn = "Pokémon Silver (Japan)"),
+        Color("gb_gray_blue", false, 0xFF8F8D8B.toInt(), words = w(GRAY, BLUE), exampleJa = "ポケモン 金（日本版）", exampleEn = "Pokémon Gold (Japan)"),
+        Color("gb_blue_gray", false, 0xFF3B62B8.toInt(), words = w(BLUE, GRAY), exampleJa = "ポケモン 銀（日本版）", exampleEn = "Pokémon Silver (Japan)"),
         Color("gb_white", false, 0xFFEDEDEA.toInt(), words = w(WHITE), exampleJa = "たまごっち・GB メモリカートリッジ", exampleEn = "Tamagotchi, GB Memory"),
         Color("gb_pink", false, 0xFFE98DB1.toInt(), words = w(PINK), exampleJa = "たまごっち など", exampleEn = "Tamagotchi and others"),
         Color("gb_lightblue", false, 0xFF92CBEA.toInt(), words = w(LIGHTBLUE), exampleJa = "たまごっち（音の出るもの）", exampleEn = "Tamagotchi with sound"),
@@ -58,7 +57,7 @@ object CartColors {
         Color("gb_clear_pink", false, 0x88F08DC2.toInt(), clear = true, words = w(CLEAR, PINK), exampleJa = "コロコロカービィ", exampleEn = "Kirby Tilt 'n' Tumble"),
         Color("gb_clear_blue", false, 0x885A9BE2.toInt(), clear = true, words = w(CLEAR, BLUE), exampleJa = "モバイルアダプタ GB 対応ソフト", exampleEn = "Mobile Adapter GB games"),
         Color("gb_clear_purple", false, 0x887B50C9.toInt(), clear = true, words = w(CLEAR, PURPLE), exampleJa = "ポケットカメラ（日本）", exampleEn = "Pocket Camera (Japan)"),
-        Color("gb_clear_orange", false, 0x88F08B30.toInt(), back = 0x88303034.toInt(), clear = true, words = w(CLEAR, ORANGE, BLACK), exampleJa = "", exampleEn = "Chee-Chai Alien"),
+        Color("gb_clear_orange", false, 0x88F08B30.toInt(), clear = true, words = w(CLEAR, ORANGE, BLACK), exampleJa = "", exampleEn = "Chee-Chai Alien"),
         Color("gb_brown", false, 0xFF6C4B2F.toInt(), words = w(BROWN), exampleJa = "", exampleEn = "Wisdom Tree"),
         // ---- GBA 型 ----
         Color("gba_gray", true, 0xFF807F84.toInt(), words = w(GRAY), exampleJa = "ふつうの GBA のソフト", exampleEn = "Most Game Boy Advance games"),
@@ -66,7 +65,7 @@ object CartColors {
         Color("gba_clear", true, 0x66D9DDE2, clear = true, words = w(CLEAR), exampleJa = "ボクらの太陽", exampleEn = "Boktai"),
         Color("gba_mgray", true, 0xFF9C9B9F.toInt(), words = w(MGRAY), exampleJa = "ファミコンミニ（海外版）", exampleEn = "Classic NES Series"),
         Color("gba_yellow", true, 0xFFEAC33C.toInt(), words = w(YELLOW), exampleJa = "ファミコンミニ（一部）", exampleEn = "Famicom Mini (Japan, some)"),
-        Color("gba_darkred_white", true, 0xFF8F1F24.toInt(), back = 0xFFF0EEE8.toInt(), words = w(DARKRED, WHITE), exampleJa = "ファミコンミニ", exampleEn = "Famicom Mini (Japan)"),
+        Color("gba_darkred_white", true, 0xFF8F1F24.toInt(), words = w(DARKRED, WHITE), exampleJa = "ファミコンミニ", exampleEn = "Famicom Mini (Japan)"),
         Color("gba_lgray", true, 0xFFC3C3C6.toInt(), words = w(LGRAY), exampleJa = "", exampleEn = "Game Boy Advance Video"),
         Color("gba_brown", true, 0xFF6F4C2F.toInt(), words = w(BROWN), exampleJa = "スクリューブレイカー 轟振どりるれろ", exampleEn = "Drill Dozer"),
         Color("gba_emerald", true, 0xAA1F8D4B.toInt(), clear = true, words = w(CLEAR, GREEN), exampleJa = "ポケモン エメラルド", exampleEn = "Pokémon Emerald"),
@@ -79,7 +78,7 @@ object CartColors {
         Color("gba_teal", true, 0xFF2A9B9B.toInt(), words = w(TEAL), exampleJa = "ロックマンエグゼ5 チーム オブ カーネル", exampleEn = "Mega Man Battle Network 5 Team Colonel"),
         Color("gba_clear_gray", true, 0x99717176.toInt(), clear = true, words = w(CLEAR, GRAY), exampleJa = "", exampleEn = "WarioWare: Twisted!"),
         Color("gba_clear_white", true, 0xAAF1F1F1.toInt(), clear = true, words = w(CLEAR, WHITE), exampleJa = "まわるメイドインワリオ", exampleEn = "Mawaru Made in Wario (Japan)"),
-        Color("gba_green_white", true, 0xFF40A64B.toInt(), back = 0xFFF0EEE8.toInt(), words = w(GREEN, WHITE), exampleJa = "ヨッシーの万有引力", exampleEn = "Yoshi Topsy-Turvy"),
+        Color("gba_green_white", true, 0xFF40A64B.toInt(), words = w(GREEN, WHITE), exampleJa = "ヨッシーの万有引力", exampleEn = "Yoshi Topsy-Turvy"),
         Color("gba_white", true, 0xFFF3F3F1.toInt(), words = w(WHITE), exampleJa = "", exampleEn = "GBA Cleaner"),
     )
 
