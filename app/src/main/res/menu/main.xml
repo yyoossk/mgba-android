@@ -4,6 +4,7 @@
     <item android:id="@+id/action_search" android:title="@string/menu_search"
         app:showAsAction="ifRoom|collapseActionView"
         app:actionViewClass="androidx.appcompat.widget.SearchView" />
+    <item android:id="@+id/action_view_mode" android:title="@string/menu_view_cart" />
     <item android:id="@+id/action_sort" android:title="@string/menu_sort" />
     <item android:id="@+id/action_only_fav" android:title="@string/menu_only_fav" android:checkable="true" />
     <item android:id="@+id/action_boxart" android:title="@string/menu_boxart_all" />

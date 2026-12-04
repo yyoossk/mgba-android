@@ -84,6 +84,13 @@ class MainActivity : AppCompatActivity() {
         list.layoutManager = LinearLayoutManager(this)
         adapter = RomAdapter()
         list.adapter = adapter
+        // カートリッジ表示（3D のカートリッジから選ぶ）
+        shelf = findViewById(R.id.cart_shelf)
+        shelf.store = store
+        shelf.lib = lib
+        shelf.onLaunch = { launch(it) }
+        shelf.onMenu = { showRomMenu(it) }
+        applyViewMode()
 
         // 「追加」：ファイルを選ぶか、フォルダを指定する（フォルダの中のゲームを全部、自動で読み込む）
         findViewById<ExtendedFloatingActionButton>(R.id.add).setOnClickListener {
@@ -147,6 +154,7 @@ class MainActivity : AppCompatActivity() {
             })
         }
         menu.findItem(R.id.action_only_fav)?.isChecked = lib.getBoolean("onlyFavorites", false)
+        menu.findItem(R.id.action_view_mode)?.setTitle(if (cartMode()) R.string.menu_view_list else R.string.menu_view_cart)
         return true
     }
 
@@ -201,6 +209,10 @@ class MainActivity : AppCompatActivity() {
                         refresh()
                         d.dismiss()
                     }.show()
+            }
+            R.id.action_view_mode -> {
+                GameConfig.globalPrefs(this).edit().putString("libraryStyle", if (cartMode()) "list" else "cart").apply()
+                applyViewMode()
             }
             R.id.action_only_fav -> {
                 val on = !item.isChecked
@@ -258,7 +270,46 @@ class MainActivity : AppCompatActivity() {
         val all = store.listRoms()
         val roms = Library.arrange(store, lib, all, query)
         adapter.submit(roms)
+        shelf.submit(roms)
         empty.visibility = if (all.isEmpty()) View.VISIBLE else View.GONE
+        // まだ調べていないゲームのカートリッジの色を、裏で ROM の中から決める
+        val todo = roms.filter { CartColors.needsAuto(lib, it) }
+        if (todo.isNotEmpty()) io.execute {
+            for (e in todo) runCatching { CartColors.detect(applicationContext, lib, e) }
+            runOnUiThread { shelf.refreshArt() }
+        }
+    }
+
+    private lateinit var shelf: CartShelfView
+
+    /** ゲーム一覧の表示：一覧（いつもの）かカートリッジか */
+    private fun cartMode() = GameConfig.globalPrefs(this).getString("libraryStyle", "list") == "cart"
+
+    private fun applyViewMode() {
+        val cart = cartMode()
+        findViewById<View>(R.id.list).visibility = if (cart) View.GONE else View.VISIBLE
+        shelf.visibility = if (cart) View.VISIBLE else View.GONE
+        if (cart) shelf.requestFocus()
+        invalidateOptionsMenu()
+    }
+
+    /** ゲームごとのカートリッジの色（実際にあった色から選ぶ） */
+    private fun chooseCartColor(entry: RomStore.RomEntry) {
+        val colors = CartColors.forType(Library.platformOf(entry) == 0)
+        val current = CartColors.userChoice(lib, entry.name)
+        val names = ArrayList<String>()
+        names += (if (current == null) "✓ " else "") + getString(R.string.cart_color_auto, CartColors.name(this, CartColors.autoColor(lib, entry)))
+        for (c in colors) {
+            val ex = CartColors.example(c)
+            names += (if (current == c.id) "✓ " else "") + CartColors.name(this, c) + if (ex.isNotEmpty()) "（$ex）" else ""
+        }
+        PadDialog(this)
+            .setTitle(R.string.cart_color_title)
+            .setItems(names.toTypedArray()) { _, which ->
+                CartColors.setUser(lib, entry.name, if (which == 0) null else colors[which - 1].id)
+                shelf.refreshArt()
+            }
+            .show()
     }
 
     /** ボックスアートを裏で取ってくる（取れたものから一覧に出る） */
@@ -269,7 +320,7 @@ class MainActivity : AppCompatActivity() {
             for (e in list) {
                 if (runCatching { BoxArt.fetch(this, store, e) }.getOrDefault(false)) {
                     ++got
-                    runOnUiThread { adapter.notifyDataSetChanged() }
+                    runOnUiThread { adapter.notifyDataSetChanged(); shelf.refreshArt() }
                 }
             }
             runOnUiThread { Toast.makeText(this, getString(R.string.boxart_done, got, list.size), Toast.LENGTH_LONG).show() }
@@ -386,6 +437,7 @@ class MainActivity : AppCompatActivity() {
                 if (!GameShortcuts.pin(this, store, entry.name)) Toast.makeText(this, R.string.shortcut_unsupported, Toast.LENGTH_LONG).show()
             },
             getString(R.string.rom_boxart) to { fetchBoxArt(listOf(entry)) },
+            getString(R.string.cart_color_title) to { chooseCartColor(entry) },
             getString(R.string.rom_link) to { chooseLinkPartner(entry) },
             getString(R.string.rom_net) to { NetDialog.show(this, ::withPermissions) { plan -> launchNet(entry, plan) } },
             getString(R.string.rom_check) to { checkRom(entry) },

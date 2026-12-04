@@ -23,6 +23,13 @@
         android:paddingBottom="96dp"
         app:layout_behavior="@string/appbar_scrolling_view_behavior" />
 
+    <com.mgba.emulator.CartShelfView
+        android:id="@+id/cart_shelf"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior" />
+
     <TextView
         android:id="@+id/empty"
         android:layout_width="match_parent"

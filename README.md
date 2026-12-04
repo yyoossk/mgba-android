@@ -26,6 +26,7 @@ Requires Android 8.0 or later. The app checks for updates and can install new ve
 - Link cable: two games on one device, local Wi-Fi, internet, Wi-Fi Direct, Bluetooth, rollback netplay
 - Automatic import of existing saves from RetroArch and other emulators
 - Device frames (skins) in portrait: the game appears inside the screen of a skin, and the buttons drawn on the skin can be pressed. Find and download skins inside the app (Skins4Delta, DeltaStyles, Delta Skins, LitRitt, Pizza Boy skins on itch.io, RetroArch overlays), or import files: Delta (.deltaskin), RetroArch overlays (zip or folder) and picture skins such as Pizza Boy backgrounds. No skins are included in the app
+- Cartridge view: the game list can also be shown as 3D cartridges with the real shapes (Game Boy / Game Boy Advance) and the real cartridge colors (gray, black, clear, Pokémon colors and more); swipe to choose and tap to insert and play (⋮ → Show as cartridges)
 - 19 interface languages (defaults to the system language)
 
 ### Reporting bugs
@@ -52,7 +53,7 @@ Before reporting: problems caused by old devices, specific models or the device 
 
 > **注意：** 機能がとても多いため、**すべての機能をまだ試しきれていません**。うまく動かない機能があれば、下の「不具合の報告」のとおり教えてください。
 
-**版：v1.1.0**（v1.0.0 が最初の公開版です）。版の付け方：不具合の直しだけなら 3 桁目（1.0.1）、機能を足したら 2 桁目（1.1.0）を上げます。
+**版：v1.2.0**（v1.0.0 が最初の公開版です）。版の付け方：不具合の直しだけなら 3 桁目（1.0.1）、機能を足したら 2 桁目（1.1.0）を上げます。
 
 ## ダウンロード
 
@@ -65,6 +66,21 @@ Before reporting: problems caused by old devices, specific models or the device 
 | `mgba-android-source.zip` | ソースコード（Android Studio で開けます） |
 
 Android 8.0 以上で動きます。新しい版はアプリが自動で確かめて入れられます（⋮ →「設定」→「アプリの更新」）。
+
+## カートリッジ表示（3D のカートリッジから選ぶ）
+
+ゲーム一覧を、いつもの一覧のほかに、3D のカートリッジを並べた棚にもできます。
+
+- **切り替え**：ゲーム一覧の右上 ⋮ →「カートリッジで表示」。元に戻すときは ⋮ →「一覧で表示」。
+- **選ぶ・遊ぶ**：左右にスワイプしてカートリッジを送り、真ん中のカートリッジを押すと、差し込む動き（音と振動つき）のあとでゲームが始まります。長押しで、いつものゲームのメニュー（設定・チート・お気に入りなど）が開きます。上の「すべて・GB・GBC・GBA」で絞り込めます。コントローラーでは、十字キーの左右で送り、決定で遊ぶ、X・Y でメニュー、L・R で絞り込みの切り替えです。
+- **カートリッジの形と大きさ**：実際の大きさで描きます（GB・GBC 用 57×65 mm、GBA 用 57×35 mm、厚さ 8 mm）。GB と GB・GBC 両対応のソフトは右上の角が欠けた形、GBC 専用のソフトは欠けていない形です。ロゴや刻印は入れていません。
+- **カートリッジの色**：ROM の中の情報から、実際に出ていたカートリッジの色を自動で選びます。
+  - GB のふつうのソフトはグレー、GB・GBC 両対応のソフトはブラック、GBC 専用のソフトはクリア
+  - ポケモン（海外版の赤・青・ピカチュウ＝レッド・ブルー・イエロー、金・銀＝ゴールド・シルバー、日本版の金・銀＝グレーとブルーの 2 色、クリスタル＝透明の水色）、ポケモンカード GB・ピンボール＝ブラック、コロコロカービィ＝透明のピンク、ドンキーコングランド＝イエロー
+  - GBA：ルビー＝透明のレッド、サファイア＝透明のブルー、エメラルド＝透明のグリーン、ファイアレッド・リーフグリーン、ボクらの太陽＝クリア、まわるメイドインワリオ、ヨッシーの万有引力、ロックマンエグゼ4・5 など
+  - ゲームごとに変えるときは、カートリッジを長押し →「カートリッジの色」で、実際にあった色（GB 型 20 色・GBA 型 20 色）から選べます。
+- **ラベル**：ボックスアートを取ってあればそれ、なければ最後に遊んだときの画面写真、どちらもなければゲームの名前を表示します（ボックスアートは ⋮ →「ボックスアートをまとめて取ってくる」で取れます）。
+- 音は、端末の「タッチ操作音」が切ってあると鳴りません。
 
 ## 本体の枠（スキン・縦画面）
 
