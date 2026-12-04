@@ -1307,4 +1307,6 @@
     <string name="other_save_importing">取り込む：%1$s</string>
     <string name="pg_autoBoxArt_title">ボックスアートを自動で取ってくる</string>
     <string name="pg_autoBoxArt_summary">ボックスアートのないゲームを裏で探して一覧に出す（見つからなかったものは7日間探し直さない）</string>
+    <string name="pg_imageCredit_title">画像について</string>
+    <string name="pg_imageCredit_summary">カートリッジのラベル：geon さんの「Game Boy labels」（github.com/geon/gameboy-cartridge-labels。実物のカートリッジの写真から作り直したもの）。ボックスアート：libretro の画像集（github.com/libretro-thumbnails）。押すとラベルのプロジェクトのページを開きます</string>
 </resources>

@@ -56,7 +56,7 @@ object CartPhoto {
     /** 写真の縦横比（高さ ÷ 幅） */
     fun aspect(context: Context, gba: Boolean, c: CartColors.Color): Float = base(context, kindOf(context, gba, c)).let { it.body.height.toFloat() / it.body.width }
 
-    fun render(context: Context, gba: Boolean, c: CartColors.Color, label: Bitmap?, title: String): Bitmap {
+    fun render(context: Context, gba: Boolean, c: CartColors.Color, label: Bitmap?, title: String, wholeLabel: Boolean = false): Bitmap {
         val kind = kindOf(context, gba, c)
         val b = base(context, kind)
         val w = b.body.width; val h = b.body.height
@@ -98,7 +98,7 @@ object CartPhoto {
         for (i in 0 until 4) { q[i * 2] = cx + (q[i * 2] - cx) * 1.03f; q[i * 2 + 1] = cy + (q[i * 2 + 1] - cy) * 1.03f }
         val lw = (hypot(q[2] - q[0], q[3] - q[1]) + hypot(q[4] - q[6], q[5] - q[7])) / 2f
         val lh = (hypot(q[6] - q[0], q[7] - q[1]) + hypot(q[4] - q[2], q[5] - q[3])) / 2f
-        val art = fit(label, lw / lh, title, gba)
+        val art = if (wholeLabel && label != null) label else fit(label, lw / lh, title, gba) // 本物のラベルは切り取らずにそのまま貼る
         val layer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
         val mtx = Matrix()
         mtx.setPolyToPoly(floatArrayOf(0f, 0f, art.width.toFloat(), 0f, art.width.toFloat(), art.height.toFloat(), 0f, art.height.toFloat()), 0, q, 0, 4)

@@ -1307,4 +1307,6 @@
     <string name="other_save_importing">Import from: %1$s</string>
     <string name="pg_autoBoxArt_title">Get box art automatically</string>
     <string name="pg_autoBoxArt_summary">Searches in the background for games without box art and shows them in the list (games not found are not searched again for 7 days)</string>
+    <string name="pg_imageCredit_title">About the images</string>
+    <string name="pg_imageCredit_summary">Cartridge labels: \"Game Boy labels\" by geon (github.com/geon/gameboy-cartridge-labels), recreated from photos of real cartridges. Box art: libretro thumbnails (github.com/libretro-thumbnails). Tap to open the label project page</string>
 </resources>

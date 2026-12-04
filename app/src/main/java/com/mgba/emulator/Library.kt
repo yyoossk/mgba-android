@@ -106,6 +106,13 @@ object BoxArt {
 
     fun file(store: RomStore, romName: String): File = File(store.thumbFile(romName).parentFile, store.saveKey(romName) + ".box.png")
 
+    /** カートリッジのラベル（CartLabels が取ってくる。カートリッジ表示に使う） */
+    fun labelFile(store: RomStore, romName: String): File = File(store.thumbFile(romName).parentFile, store.saveKey(romName) + ".label.png")
+
+    /** No-Intro の DAT を取り込んでいれば、その正しい名前 */
+    fun datName(context: Context, e: RomStore.RomEntry): String? =
+        if (RomCheck.datCount(context) > 0) e.file?.let { f -> runCatching { RomCheck.check(context, f, e.name).datName }.getOrNull() } else null
+
     /** 探したのに見つからなかった印（何度も探しに行かないように） */
     private fun missFile(store: RomStore, romName: String) = File(store.thumbFile(romName).parentFile, store.saveKey(romName) + ".box.none")
 
@@ -159,9 +166,7 @@ object BoxArt {
     private fun fetchNow(context: Context, store: RomStore, e: RomStore.RomEntry, out: File): Boolean {
         val names = linkedSetOf(e.nameWithoutExtension)
         // No-Intro の DAT を取り込んでいれば、その正しい名前でも探す
-        if (RomCheck.datCount(context) > 0) {
-            e.file?.let { f -> runCatching { RomCheck.check(context, f, e.name).datName }.getOrNull()?.let { names += it } }
-        }
+        datName(context, e)?.let { names += it }
         for (n in names) {
             for (kind in listOf("Named_Boxarts", "Named_Titles")) {
                 val url = BASE + enc(system(e)) + "/" + kind + "/" + enc(libretroName(n)) + ".png"

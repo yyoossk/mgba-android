@@ -101,6 +101,7 @@ Android 8.0 以上で動きます。新しい版はアプリが自動で確か�
 ## ボックスアート（一覧の画像）
 
 - いつもの一覧（シンプルな表示）に、ゲームごとのボックスアートを出します。まだ無いものは裏で自動で libretro の画像集から探します
+- カートリッジ表示には、本物のカートリッジのラベルの画像（geon さんの Game Boy labels）を貼ります。日本版は GB 約330本・GBC 約160本・GBA 約500本。Android 12 以上（画像が AVIF のため）
 - 画像は本当の縦横の比のまま出します（切り抜いたり引き伸ばしたりしない）
 - 見つからないゲームには「画像なし」のアイコンを出します。見つからなかったものは 7 日間は探し直しません（長押し → ボックスアートを取ってくる で、すぐ探し直せます）
 - 自動で探すのを止めるには：⋮ → 設定 → ユーザーインターフェース → ボックスアートを自動で取ってくる をオフ
@@ -547,6 +548,8 @@ Android 8.0 以上で動きます。新しい版はアプリが自動で確か�
 
 - [junrar](https://github.com/junrar/junrar)（RAR の取り出し）・[Cult-of-GBA BIOS](https://github.com/Cult-of-GBA/BIOS)（MIT）・[SameBoy](https://github.com/LIJI32/SameBoy) の起動 ROM（MIT）・[Oboe](https://github.com/google/oboe)（Apache 2.0）
 - 画面のボタンの画像（`res/drawable-nodpi/ra_*.png`）と配置：[libretro/common-overlays](https://github.com/libretro/common-overlays) の neo-retropad（CC-BY 4.0、作者 libretro）
+- カートリッジ表示のラベルの画像：geon さんの [Game Boy labels](https://github.com/geon/gameboy-cartridge-labels)（実物のカートリッジの写真から作り直したラベル。アプリは索引 `assets/cart_labels.json` だけを持ち、画像はそのサイトから取ってくる）
+- ボックスアート：[libretro の画像集](https://github.com/libretro-thumbnails/libretro-thumbnails)
 
 ## 仕組み
 

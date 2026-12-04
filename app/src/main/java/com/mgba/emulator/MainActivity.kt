@@ -304,14 +304,17 @@ class MainActivity : AppCompatActivity() {
     private val boxQueued = HashSet<String>()
     private fun autoBoxArt(roms: List<RomStore.RomEntry>) {
         if (!GameConfig.globalPrefs(this).getBoolean("autoBoxArt", true)) return
-        val todo = roms.filter { it.name !in boxQueued && BoxArt.shouldTry(store, it.name) }
+        // ボックスアートと、カートリッジのラベル（CartLabels）
+        val todo = roms.filter { it.name !in boxQueued && (BoxArt.shouldTry(store, it.name) || CartLabels.shouldTry(store, it.name)) }
         if (todo.isEmpty()) return
         boxQueued += todo.map { it.name }
         net.execute {
             for (e in todo) {
                 if (isFinishing || isDestroyed) break
-                if (runCatching { BoxArt.fetch(applicationContext, store, e) }.getOrDefault(false))
-                    runOnUiThread { adapter.notifyDataSetChanged(); shelf.refreshArt() }
+                var changed = false
+                if (BoxArt.shouldTry(store, e.name) && runCatching { BoxArt.fetch(applicationContext, store, e) }.getOrDefault(false)) changed = true
+                if (CartLabels.shouldTry(store, e.name) && runCatching { CartLabels.fetch(applicationContext, store, e) }.getOrDefault(false)) changed = true
+                if (changed) runOnUiThread { adapter.notifyDataSetChanged(); shelf.refreshArt() }
             }
         }
     }
@@ -354,10 +357,10 @@ class MainActivity : AppCompatActivity() {
         io.execute {
             var got = 0
             for (e in list) {
-                if (runCatching { BoxArt.fetch(this, store, e) }.getOrDefault(false)) {
-                    ++got
-                    runOnUiThread { adapter.notifyDataSetChanged(); shelf.refreshArt() }
-                }
+                val box = runCatching { BoxArt.fetch(this, store, e) }.getOrDefault(false)
+                val label = runCatching { CartLabels.fetch(this, store, e) }.getOrDefault(false)
+                if (box) ++got
+                if (box || label) runOnUiThread { adapter.notifyDataSetChanged(); shelf.refreshArt() }
             }
             runOnUiThread { Toast.makeText(this, getString(R.string.boxart_done, got, list.size), Toast.LENGTH_LONG).show() }
         }

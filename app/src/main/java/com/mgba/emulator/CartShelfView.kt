@@ -98,9 +98,10 @@ class CartShelfView @JvmOverloads constructor(context: Context, attrs: Attribute
     private fun colorOf(e: RomStore.RomEntry) = CartColors.colorFor(lib, e)
 
     private fun labelFor(e: RomStore.RomEntry): Bitmap? {
+        val label = BoxArt.labelFile(store, e.name) // 本物のラベルの画像があれば、それをいちばんに
         val box = BoxArt.file(store, e.name)
         val shot = store.thumbFile(e.name)
-        val f = if (box.exists()) box else if (shot.exists()) shot else return null
+        val f = if (label.exists()) label else if (box.exists()) box else if (shot.exists()) shot else return null
         return runCatching {
             val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(f.path, o)
@@ -115,7 +116,7 @@ class CartShelfView @JvmOverloads constructor(context: Context, attrs: Attribute
         val c = colorOf(e)
         val key = "p|${e.name}|${c.id}"
         art.get(key)?.let { return it }
-        val full = CartPhoto.render(context, gbaShape(e), c, labelFor(e), e.nameWithoutExtension)
+        val full = CartPhoto.render(context, gbaShape(e), c, labelFor(e), e.nameWithoutExtension, BoxArt.labelFile(store, e.name).exists())
         // 画面に出す大きさに合わせて小さくしておく（たくさん並べてもメモリが足りるように）
         val b = if (full.width > 720) Bitmap.createScaledBitmap(full, 720, full.height * 720 / full.width, true) else full
         art.put(key, b)
