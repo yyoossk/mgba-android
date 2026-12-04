@@ -304,7 +304,7 @@ class MainActivity : AppCompatActivity() {
     private val boxQueued = HashSet<String>()
     private fun autoBoxArt(roms: List<RomStore.RomEntry>) {
         if (!GameConfig.globalPrefs(this).getBoolean("autoBoxArt", true)) return
-        val todo = roms.filter { it.name !in boxQueued && BoxArt.shouldTry(store, it.name) }
+        val todo = roms.filter { it.name !in boxQueued && BoxArt.shouldTry(this, store, it.name) }
         if (todo.isEmpty()) return
         boxQueued += todo.map { it.name }
         net.execute {
@@ -361,6 +361,104 @@ class MainActivity : AppCompatActivity() {
             }
             runOnUiThread { Toast.makeText(this, getString(R.string.boxart_done, got, list.size), Toast.LENGTH_LONG).show() }
         }
+    }
+
+    /** ScreenScraper の画像集にある、そのゲームの画像を全部（種類・地域ごと）見せて、一覧やカートリッジに使う画像を選ぶ */
+    private fun chooseSsImage(entry: RomStore.RomEntry) {
+        Toast.makeText(this, R.string.ss_images_loading, Toast.LENGTH_SHORT).show()
+        io.execute {
+            val dat = BoxArt.datName(applicationContext, entry)
+            val game = runCatching { SsMedia.findGame(applicationContext, entry, dat) }.getOrNull()
+            val regions = SsMedia.regionOrder(applicationContext, entry, dat)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (game == null || game.files.isEmpty()) {
+                    Toast.makeText(this, R.string.ss_images_none, Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                showSsImages(entry, game, regions)
+            }
+        }
+    }
+
+    private fun showSsImages(entry: RomStore.RomEntry, game: SsMedia.Game, regions: List<String>) {
+        val platform = Library.platformOf(entry)
+        val typeOrder = resources.getStringArray(R.array.ss_type_keys).toList()
+        val media = game.files.map { SsMedia.Media(game, it) }.sortedWith(
+            compareBy<SsMedia.Media> { typeOrder.indexOf(it.type).let { i -> if (i < 0) 999 else i } }
+                .thenBy { it.type }
+                .thenBy { regions.indexOf(it.region).let { i -> if (i < 0) 999 else i } })
+        val dp = resources.displayMetrics.density
+        val list = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding((16 * dp).toInt(), (8 * dp).toInt(), (16 * dp).toInt(), (8 * dp).toInt())
+        }
+        val scroll = android.widget.ScrollView(this).apply { addView(list) }
+        val dialog = PadDialog(this)
+            .setTitle(game.name.ifEmpty { entry.nameWithoutExtension })
+            .setView(scroll)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setNeutralButton(R.string.ss_images_auto) { _, _ ->
+                BoxArt.setSource(store, entry.name, "")
+                BoxArt.file(store, entry.name).delete()
+                BoxArt.labelFile(store, entry.name).delete()
+                fetchBoxArt(listOf(entry))
+            }
+            .create()
+        val thumbDir = java.io.File(cacheDir, "ssthumb").apply { mkdirs() }
+        val loader = Executors.newFixedThreadPool(3)
+        dialog.setOnDismissListener { loader.shutdownNow() }
+        for (m in media) {
+            val row = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                isFocusable = true
+                isClickable = true
+                setBackgroundResource(android.R.drawable.list_selector_background)
+                setPadding(0, (6 * dp).toInt(), 0, (6 * dp).toInt())
+            }
+            val img = android.widget.ImageView(this).apply {
+                layoutParams = android.widget.LinearLayout.LayoutParams((96 * dp).toInt(), (96 * dp).toInt())
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                setImageResource(R.drawable.ic_no_boxart)
+            }
+            val text = android.widget.TextView(this).apply {
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = (12 * dp).toInt() }
+                textSize = 15f
+                this.text = SsMedia.typeLabel(this@MainActivity, m.type) + "\n" + SsMedia.regionLabel(this@MainActivity, m.region)
+            }
+            row.addView(img)
+            row.addView(text)
+            row.setOnClickListener { useSsImage(entry, platform, m, dialog) }
+            list.addView(row)
+            val cached = java.io.File(thumbDir, game.id + "_" + m.file)
+            loader.execute {
+                if (!cached.exists()) SsMedia.save(platform, m, cached)
+                val bmp = BoxArt.thumb(cached, (96 * dp).toInt())
+                if (bmp != null) runOnUiThread { img.setImageBitmap(bmp) }
+            }
+        }
+        dialog.show()
+    }
+
+    /** 選んだ画像を、一覧の画像かカートリッジのラベルにする */
+    private fun useSsImage(entry: RomStore.RomEntry, platform: Int, m: SsMedia.Media, parent: android.app.Dialog) {
+        val choices = arrayOf(getString(R.string.ss_use_boxart), getString(R.string.ss_use_label))
+        PadDialog(this)
+            .setTitle(SsMedia.typeLabel(this, m.type) + "・" + SsMedia.regionLabel(this, m.region))
+            .setItems(choices) { _, which ->
+                parent.dismiss()
+                io.execute {
+                    val out = if (which == 0) BoxArt.file(store, entry.name) else BoxArt.labelFile(store, entry.name)
+                    val ok = SsMedia.save(platform, m, out)
+                    if (ok && which == 0) BoxArt.setSource(store, entry.name, BoxArt.MANUAL)
+                    runOnUiThread {
+                        if (ok) { adapter.notifyDataSetChanged(); shelf.refreshArt() }
+                        Toast.makeText(this, if (ok) R.string.ss_use_done else R.string.ss_use_failed, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .show()
     }
 
     private fun importRoms(uris: List<Uri>, launchAfter: Boolean = false) {
@@ -473,6 +571,7 @@ class MainActivity : AppCompatActivity() {
                 if (!GameShortcuts.pin(this, store, entry.name)) Toast.makeText(this, R.string.shortcut_unsupported, Toast.LENGTH_LONG).show()
             },
             getString(R.string.rom_boxart) to { fetchBoxArt(listOf(entry)) },
+            getString(R.string.rom_ss_images) to { chooseSsImage(entry) },
             getString(R.string.cart_color_title) to { chooseCartColor(entry) },
             getString(R.string.rom_link) to { chooseLinkPartner(entry) },
             getString(R.string.rom_net) to { NetDialog.show(this, ::withPermissions) { plan -> launchNet(entry, plan) } },

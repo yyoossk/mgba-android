@@ -1,0 +1,115 @@
+name: ScreenScraper 画像集め（GB / GBC / GBA）
+
+# ScreenScraper から画像を集めて、画像集リポジトリ（ss-media-gb / ss-media-gbc / ss-media-gba）に入れる。
+# 1 日の上限まで進めて止まり、毎日自動で続きから進む（全部そろうまで数日かかる）。
+#
+# 必要な Secrets（このリポジトリの Settings → Secrets and variables → Actions）：
+#   SS_DEVID / SS_DEVPASSWORD … ScreenScraper の開発者 ID とパスワード
+#   SS_USER / SS_PASSWORD     … ScreenScraper のユーザー名とパスワード
+#   MEDIA_TOKEN               … GitHub のトークン（classic、public_repo にチェック）。画像集リポジトリを作って push する
+on:
+  schedule:
+    - cron: '43 18 * * *' # 毎日 3:43（日本時間）。ScreenScraper の 1 日の数え直しのあと
+  workflow_dispatch:
+    inputs:
+      systems:
+        description: '集める機種（gb gbc gba から空白区切り）'
+        default: 'gb gbc gba'
+      hours:
+        description: '1 回に動かす時間（時間。最大 5.6）'
+        default: '5.5'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ss-media
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      SS_DEVID: ${{ secrets.SS_DEVID }}
+      SS_DEVPASSWORD: ${{ secrets.SS_DEVPASSWORD }}
+      SS_USER: ${{ secrets.SS_USER }}
+      SS_PASSWORD: ${{ secrets.SS_PASSWORD }}
+      MEDIA_TOKEN: ${{ secrets.MEDIA_TOKEN }}
+      OWNER: ${{ github.repository_owner }}
+    steps:
+      - name: Secrets があるか確かめる
+        id: ok
+        run: |
+          missing=""
+          for k in SS_DEVID SS_DEVPASSWORD SS_USER SS_PASSWORD MEDIA_TOKEN; do
+            [ -n "${!k}" ] || missing="$missing $k"
+          done
+          if [ -n "$missing" ]; then
+            echo "::warning::Secrets が足りません：$missing（設定するまで画像集めはしません）"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.ok.outputs.run == 'true'
+        with:
+          sparse-checkout: tools/ss-media
+          path: app
+
+      - uses: actions/setup-python@v5
+        if: steps.ok.outputs.run == 'true'
+        with:
+          python-version: '3.12'
+
+      - name: Pillow を入れる
+        if: steps.ok.outputs.run == 'true'
+        run: pip install --quiet pillow
+
+      - name: 画像を集める
+        if: steps.ok.outputs.run == 'true'
+        run: |
+          set -u
+          HOURS="${{ github.event.inputs.hours || '5.5' }}"
+          SYSTEMS="${{ github.event.inputs.systems || 'gb gbc gba' }}"
+          DEADLINE=$(python3 -c "import time; print(time.time() + float('$HOURS') * 3600)")
+          git config --global user.name  "ss-media bot"
+          git config --global user.email "ss-media-bot@users.noreply.github.com"
+          git config --global http.postBuffer 524288000
+          api() { curl -sS -H "Authorization: Bearer $MEDIA_TOKEN" -H "Accept: application/vnd.github+json" "$@"; }
+          declare -A DATNAME=( [gb]="Nintendo - Game Boy" [gbc]="Nintendo - Game Boy Color" [gba]="Nintendo - Game Boy Advance" )
+          for SYS in $SYSTEMS; do
+            REPO="ss-media-$SYS"
+            echo "::group::$SYS（$OWNER/$REPO）"
+            # 画像集リポジトリが無ければ作る
+            code=$(api -o /dev/null -w '%{http_code}' "https://api.github.com/repos/$OWNER/$REPO")
+            if [ "$code" = "404" ]; then
+              echo "$OWNER/$REPO を作ります"
+              api -X POST https://api.github.com/user/repos \
+                -d "{\"name\":\"$REPO\",\"description\":\"${DATNAME[$SYS]} の画像集（ScreenScraper から。mGBA for Android 用）\",\"auto_init\":true,\"has_issues\":false,\"has_wiki\":false}" > /dev/null
+              sleep 5
+            fi
+            # 画像そのものは取ってこない（index.json と db/ だけ）。新しい画像は足して push する
+            rm -rf "$REPO"
+            git clone -q --filter=blob:none --no-checkout "https://x-access-token:${MEDIA_TOKEN}@github.com/$OWNER/$REPO.git" "$REPO"
+            git -C "$REPO" sparse-checkout set --no-cone '/index.json' '/db/' '/README.md' '/LICENSE.md'
+            git -C "$REPO" checkout -q
+            if [ ! -f "$REPO/LICENSE.md" ]; then
+              cp app/tools/ss-media/media-repo-README.md "$REPO/README.md"
+              cp app/tools/ss-media/media-repo-LICENSE.md "$REPO/LICENSE.md"
+              git -C "$REPO" add README.md LICENSE.md
+              git -C "$REPO" commit -q -m "説明とライセンス"
+              git -C "$REPO" push -q origin HEAD
+            fi
+            # No-Intro の DAT（libretro-database）
+            curl -sSfL -o dat.dat "https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/no-intro/$(python3 -c "import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1]))" "${DATNAME[$SYS]}").dat"
+            set +e
+            python3 app/tools/ss-media/scrape.py --system "$SYS" --repo-dir "$REPO" --dat dat.dat --deadline "$DEADLINE"
+            rc=$?
+            set -e
+            echo "::endgroup::"
+            if [ $rc -eq 3 ]; then echo "今日はここまで（明日続きから）"; break; fi
+            if [ $rc -ne 0 ]; then echo "::error::$SYS でエラー（$rc）"; exit $rc; fi
+            if python3 -c "import time,sys; sys.exit(0 if time.time() > float('$DEADLINE') else 1)"; then echo "時間切れ（明日続きから）"; break; fi
+          done

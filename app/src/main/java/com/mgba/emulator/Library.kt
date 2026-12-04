@@ -100,21 +100,56 @@ object GameShortcuts {
     }
 }
 
-/** ボックスアート（パッケージの画像）を libretro の画像集から取ってくる */
+/**
+ * ボックスアート（パッケージの画像）を取ってくる。
+ *   まず ScreenScraper の画像集（GitHub の ss-media-*。設定で選んだ種類・ROM に合う地域）、無ければ libretro の画像集から。
+ *   ScreenScraper にカートリッジのラベルの画像があれば、それも取ってカートリッジ表示に使う。
+ */
 object BoxArt {
     private const val BASE = "https://thumbnails.libretro.com/"
+    const val MANUAL = "manual"
 
     fun file(store: RomStore, romName: String): File = File(store.thumbFile(romName).parentFile, store.saveKey(romName) + ".box.png")
+
+    /** カートリッジのラベル（ScreenScraper の support-texture） */
+    fun labelFile(store: RomStore, romName: String): File = File(store.thumbFile(romName).parentFile, store.saveKey(romName) + ".label.png")
+
+    /** 今の画像を、どの設定（画像の種類）で取ってきたか。manual は自分で選んだもの */
+    private fun srcFile(store: RomStore, romName: String) = File(store.thumbFile(romName).parentFile, store.saveKey(romName) + ".box.src")
+
+    fun source(store: RomStore, romName: String): String = runCatching { srcFile(store, romName).readText().trim() }.getOrDefault("")
+
+    fun setSource(store: RomStore, romName: String, src: String) {
+        runCatching { srcFile(store, romName).apply { parentFile?.mkdirs() }.writeText(src) }
+    }
+
+    /** 設定の「ボックスアートの種類」（libretro なら ScreenScraper を使わない） */
+    fun wanted(context: Context): String = GameConfig.globalPrefs(context).getString("boxArtType", "box-2D") ?: "box-2D"
 
     /** 探したのに見つからなかった印（何度も探しに行かないように） */
     private fun missFile(store: RomStore, romName: String) = File(store.thumbFile(romName).parentFile, store.saveKey(romName) + ".box.none")
 
-    /** 自動で探しに行くか：まだ無くて、最近（7日以内）探して見つからなかったのでもない */
-    fun shouldTry(store: RomStore, romName: String): Boolean {
-        if (file(store, romName).exists()) return false
+    /**
+     * 自動で探しに行くか：今の設定の画像がまだ無くて、最近（7日以内）探して見つからなかったのでもない。
+     * libretro の画像で間に合わせているものは、7日ごとに ScreenScraper の画像集に増えていないか見直す。
+     */
+    fun shouldTry(context: Context, store: RomStore, romName: String): Boolean {
+        val src = source(store, romName)
+        val want = wanted(context)
+        val week = 7L * 24 * 3600 * 1000
+        if (file(store, romName).exists()) {
+            if (src == MANUAL || src == want) return false
+            if (want == "libretro") return !(src.isEmpty() || src.endsWith(LR))
+            if (src == want + LR) return System.currentTimeMillis() - srcFile(store, romName).lastModified() > week
+            return true
+        }
         val m = missFile(store, romName)
-        return !m.exists() || System.currentTimeMillis() - m.lastModified() > 7L * 24 * 3600 * 1000
+        val missFor = runCatching { m.readText().trim() }.getOrDefault("")
+        return !m.exists() || missFor != want || System.currentTimeMillis() - m.lastModified() > week
     }
+
+    /** 印：libretro の画像で間に合わせている */
+    private const val LR = "|lr"
 
     /** 一覧に出す小さい画像（縦横の比はそのまま）。読み込んだものは覚えておく */
     private val cache = object : android.util.LruCache<String, android.graphics.Bitmap>(8 * 1024 * 1024) {
@@ -146,22 +181,41 @@ object BoxArt {
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
-    /** 取ってこられたら true（裏のスレッドで呼ぶ） */
+    /** 取ってこられたら true（裏のスレッドで呼ぶ）。自分で選んだ画像はそのまま */
     fun fetch(context: Context, store: RomStore, e: RomStore.RomEntry): Boolean {
         val out = file(store, e.name)
-        if (out.exists()) return true
-        val ok = fetchNow(context, store, e, out)
+        if (!shouldTry(context, store, e.name) && out.exists()) return true
+        val want = wanted(context)
         val miss = missFile(store, e.name)
-        if (ok) miss.delete() else runCatching { miss.parentFile?.mkdirs(); miss.writeText(""); miss.setLastModified(System.currentTimeMillis()) }
+        val dat = datName(context, e)
+        if (want != "libretro" && fetchScreenScraper(context, store, e, out, want, dat)) {
+            miss.delete()
+            setSource(store, e.name, want)
+            return true
+        }
+        val lrSource = if (want == "libretro") want else want + LR
+        // 前の画像（libretro）があれば、取り直さずにそのまま使う
+        if (out.exists()) {
+            setSource(store, e.name, lrSource)
+            return true
+        }
+        val ok = fetchLibretro(e, out, dat)
+        if (ok) {
+            miss.delete()
+            setSource(store, e.name, lrSource)
+        } else {
+            runCatching { miss.parentFile?.mkdirs(); miss.writeText(want); miss.setLastModified(System.currentTimeMillis()) }
+        }
         return ok
     }
 
-    private fun fetchNow(context: Context, store: RomStore, e: RomStore.RomEntry, out: File): Boolean {
+    /** No-Intro の DAT を取り込んでいれば、その正しい名前 */
+    fun datName(context: Context, e: RomStore.RomEntry): String? =
+        if (RomCheck.datCount(context) > 0) e.file?.let { f -> runCatching { RomCheck.check(context, f, e.name).datName }.getOrNull() } else null
+
+    private fun fetchLibretro(e: RomStore.RomEntry, out: File, dat: String?): Boolean {
         val names = linkedSetOf(e.nameWithoutExtension)
-        // No-Intro の DAT を取り込んでいれば、その正しい名前でも探す
-        if (RomCheck.datCount(context) > 0) {
-            e.file?.let { f -> runCatching { RomCheck.check(context, f, e.name).datName }.getOrNull()?.let { names += it } }
-        }
+        dat?.let { names += it }
         for (n in names) {
             for (kind in listOf("Named_Boxarts", "Named_Titles")) {
                 val url = BASE + enc(system(e)) + "/" + kind + "/" + enc(libretroName(n)) + ".png"
@@ -171,6 +225,20 @@ object BoxArt {
                 out.writeBytes(bytes)
                 return true
             }
+        }
+        return false
+    }
+
+    private fun fetchScreenScraper(context: Context, store: RomStore, e: RomStore.RomEntry, out: File, want: String, dat: String?): Boolean {
+        val game = runCatching { SsMedia.findGame(context, e, dat) }.getOrNull() ?: return false
+        val platform = Library.platformOf(e)
+        val regions = SsMedia.regionOrder(context, e, dat)
+        // カートリッジのラベル（まだ無ければ）
+        val label = labelFile(store, e.name)
+        if (!label.exists()) SsMedia.pick(game, "support-texture", regions)?.let { SsMedia.save(platform, it, label) }
+        for (type in linkedSetOf(want, "box-2D", "box-3D", "mixrbv2", "support-2D", "sstitle", "ss")) {
+            val m = SsMedia.pick(game, type, regions) ?: continue
+            if (SsMedia.save(platform, m, out)) return true
         }
         return false
     }
