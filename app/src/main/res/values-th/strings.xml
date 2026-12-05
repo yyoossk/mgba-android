@@ -1293,4 +1293,6 @@
     <string name="border_imported">นำเข้ากรอบแล้ว: %1$s</string>
     <string name="border_no_hole">หาตำแหน่งวางหน้าจอเกมไม่พบ เลือกภาพที่ส่วนหน้าจอโปร่งใสหรือดำสนิท (ภาพ 256×224 แบบ Super Game Boy ก็ใช้ได้)</string>
     <string name="border_no_image">อ่านภาพไม่ได้</string>
+    <string name="rom_boxart_pick">เลือกภาพกล่องจากรูปภาพ</string>
+    <string name="boxart_set">เปลี่ยนภาพกล่องแล้ว</string>
 </resources>

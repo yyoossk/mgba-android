@@ -1320,4 +1320,6 @@
     <string name="border_imported">已导入边框：%1$s</string>
     <string name="border_no_hole">找不到放置游戏画面的位置。请使用画面区域为透明或纯黑的图片（256×224 的超级 Game Boy 边框形式也可以）</string>
     <string name="border_no_image">无法读取图片</string>
+    <string name="rom_boxart_pick">从图片选择封面</string>
+    <string name="boxart_set">已更换封面</string>
 </resources>

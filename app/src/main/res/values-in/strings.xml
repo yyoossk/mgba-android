@@ -1293,4 +1293,6 @@
     <string name="border_imported">Bingkai diimpor: %1$s</string>
     <string name="border_no_hole">Tempat layar game tidak ditemukan. Pilih gambar dengan area layar transparan atau hitam pekat (gambar 256×224 gaya Super Game Boy juga bisa)</string>
     <string name="border_no_image">Gambar tidak bisa dibaca</string>
+    <string name="rom_boxart_pick">Pilih box art dari gambar</string>
+    <string name="boxart_set">Box art diganti</string>
 </resources>

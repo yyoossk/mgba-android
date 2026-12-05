@@ -1322,4 +1322,6 @@
     <string name="border_imported">枠を取り込みました：%1$s</string>
     <string name="border_no_hole">ゲームの画面を入れる場所が見つかりませんでした。画面の部分を透明か真っ黒にした画像を選んでください（256×224 のスーパーゲームボーイの枠の形の画像でも使えます）</string>
     <string name="border_no_image">画像を読めませんでした</string>
+    <string name="rom_boxart_pick">ボックスアートを画像から選ぶ</string>
+    <string name="boxart_set">ボックスアートを変えました</string>
 </resources>

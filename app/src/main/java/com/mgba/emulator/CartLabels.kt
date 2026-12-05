@@ -19,7 +19,7 @@ import java.net.URL
  *     GB / GBC … ROM の CRC32 → 型番 → ラベル（索引の crc の表。libretro-database の型番の DAT から作る）
  *                それで無ければヘッダーのゲームコード（新しいソフト）→ ゲーム名（No-Intro の名前・ファイル名）
  *     GBA      … ヘッダーのゲームコード（0xAC〜）→ 型番 AGB-xxxx。無ければ CRC32 → ゲーム名
- *   画像は AVIF なので、表示できるのは Android 12 以上（それより前はボックスアートのまま）。
+ *   画像は AVIF。Android 12 より前など AVIF を読めない端末では、アプリの中で PNG に変換して使う（元の AVIF とキャッシュは変換後に消す）。
  */
 object CartLabels {
     private const val UPDATE_URL = "https://raw.githubusercontent.com/yyoossk/mgba-android/main/app/src/main/assets/cart_labels.json"
@@ -159,6 +159,14 @@ object CartLabels {
 
     private fun missFile(store: RomStore, romName: String) = File(store.thumbFile(romName).parentFile, store.saveKey(romName) + ".label.none")
 
+    /** AVIF をアプリの中で変換できるようになったので、前に「読めなかった」として探すのをやめていたものを 1 回だけ探し直す */
+    fun resetMissOnce(context: Context, store: RomStore) {
+        val p = context.getSharedPreferences("cart_labels", Context.MODE_PRIVATE)
+        if (p.getBoolean("avifRetry", false)) return
+        store.thumbFile("x").parentFile?.listFiles { f -> f.name.endsWith(".label.none") }?.forEach { it.delete() }
+        p.edit().putBoolean("avifRetry", true).apply()
+    }
+
     /** 自動で探しに行くか：まだ無くて、最近（7日以内）探して見つからなかったのでもない */
     fun shouldTry(store: RomStore, romName: String): Boolean {
         if (BoxArt.labelFile(store, romName).exists()) return false
@@ -173,16 +181,35 @@ object CartLabels {
         val ok = runCatching {
             val url = findUrl(context, e, BoxArt.datName(context, e)) ?: return@runCatching false
             val bytes = download(url, 20000) ?: return@runCatching false
-            // AVIF を読んで PNG で保存（Android 12 より前は読めない）
-            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching false
-            out.parentFile?.mkdirs()
-            val tmp = File(out.path + ".tmp")
-            tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            tmp.renameTo(out)
+            // いったん AVIF のままキャッシュに置き、PNG に変換して保存。変換したら元の AVIF とキャッシュは消す
+            val dl = File(context.cacheDir, "label_dl").apply { mkdirs() }
+            val src = File(dl, store.saveKey(e.name) + ".avif")
+            try {
+                src.writeBytes(bytes)
+                val bmp = decodeAvif(src) ?: return@runCatching false
+                out.parentFile?.mkdirs()
+                val tmp = File(out.path + ".tmp")
+                tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                bmp.recycle()
+                tmp.renameTo(out)
+            } finally {
+                src.delete()
+                dl.listFiles()?.forEach { it.delete() }
+                dl.delete()
+            }
         }.getOrDefault(false)
         val miss = missFile(store, e.name)
         if (ok) miss.delete() else runCatching { miss.parentFile?.mkdirs(); miss.writeText(""); miss.setLastModified(System.currentTimeMillis()) }
         return ok
+    }
+
+    /**
+     * AVIF を読む：Android 12 以降は Android の機能で。読めない端末（Android 11 以前など）は
+     * アプリに入れた AVIF の部品（avif-coder）で読む
+     */
+    private fun decodeAvif(f: File): Bitmap? {
+        BitmapFactory.decodeFile(f.absolutePath)?.let { return it }
+        return runCatching { AvifDecode.decode(f.readBytes()) }.getOrNull()
     }
 
     private fun download(url: String, readTimeout: Int): ByteArray? {

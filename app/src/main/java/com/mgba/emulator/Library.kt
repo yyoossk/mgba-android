@@ -123,6 +123,25 @@ object BoxArt {
         return !m.exists() || System.currentTimeMillis() - m.lastModified() > 7L * 24 * 3600 * 1000
     }
 
+    /** 自分で選んだ画像をボックスアートにする（縦横の比はそのまま。大きすぎる画像は 1024 に縮める） */
+    fun setFromImage(context: Context, store: RomStore, romName: String, uri: android.net.Uri): Boolean = runCatching {
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return false
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+        var sample = 1
+        while (o.outWidth > 0 && maxOf(o.outWidth, o.outHeight) / (sample * 2) >= 1024) sample *= 2
+        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: runCatching { AvifDecode.decode(bytes) }.getOrNull() // AVIF・HEIC を読めない端末
+            ?: return false
+        val out = file(store, romName)
+        out.parentFile?.mkdirs()
+        val tmp = File(out.path + ".tmp")
+        tmp.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        if (!tmp.renameTo(out)) { out.delete(); tmp.renameTo(out) }
+        missFile(store, romName).delete()
+        out.exists()
+    }.getOrDefault(false)
+
     /** 一覧に出す小さい画像（縦横の比はそのまま）。読み込んだものは覚えておく */
     private val cache = object : android.util.LruCache<String, android.graphics.Bitmap>(8 * 1024 * 1024) {
         override fun sizeOf(key: String, value: android.graphics.Bitmap) = value.byteCount

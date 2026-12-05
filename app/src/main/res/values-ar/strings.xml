@@ -1293,4 +1293,6 @@
     <string name="border_imported">تم استيراد الإطار: %1$s</string>
     <string name="border_no_hole">تعذر العثور على مكان شاشة اللعبة. اختر صورة منطقة الشاشة فيها شفافة أو سوداء (تصلح أيضًا صورة 256×224 بنمط Super Game Boy)</string>
     <string name="border_no_image">تعذرت قراءة الصورة</string>
+    <string name="rom_boxart_pick">اختيار صورة العلبة من صورة</string>
+    <string name="boxart_set">تم تغيير صورة العلبة</string>
 </resources>

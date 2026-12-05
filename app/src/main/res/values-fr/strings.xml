@@ -1293,4 +1293,6 @@
     <string name="border_imported">Cadre importé : %1$s</string>
     <string name="border_no_hole">Emplacement de l’écran du jeu introuvable. Utilisez une image dont la zone d’écran est transparente ou noire (une image 256×224 façon Super Game Boy convient aussi)</string>
     <string name="border_no_image">Impossible de lire l’image</string>
+    <string name="rom_boxart_pick">Choisir la jaquette depuis une image</string>
+    <string name="boxart_set">Jaquette modifiée</string>
 </resources>

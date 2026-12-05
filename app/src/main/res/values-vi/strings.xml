@@ -1293,4 +1293,6 @@
     <string name="border_imported">Đã nhập khung: %1$s</string>
     <string name="border_no_hole">Không tìm thấy chỗ đặt màn hình trò chơi. Hãy chọn ảnh có vùng màn hình trong suốt hoặc đen hẳn (ảnh 256×224 kiểu Super Game Boy cũng được)</string>
     <string name="border_no_image">Không đọc được ảnh</string>
+    <string name="rom_boxart_pick">Chọn ảnh bìa từ ảnh</string>
+    <string name="boxart_set">Đã đổi ảnh bìa</string>
 </resources>

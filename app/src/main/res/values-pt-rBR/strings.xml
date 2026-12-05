@@ -1293,4 +1293,6 @@
     <string name="border_imported">Moldura importada: %1$s</string>
     <string name="border_no_hole">Não foi possível achar onde fica a tela do jogo. Use uma imagem com a área da tela transparente ou preta (uma imagem 256×224 estilo Super Game Boy também serve)</string>
     <string name="border_no_image">Não foi possível ler a imagem</string>
+    <string name="rom_boxart_pick">Escolher capa de uma imagem</string>
+    <string name="boxart_set">Capa alterada</string>
 </resources>

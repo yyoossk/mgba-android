@@ -1293,4 +1293,6 @@
     <string name="border_imported">Zaimportowano ramkę: %1$s</string>
     <string name="border_no_hole">Nie znaleziono miejsca na ekran gry. Wybierz obraz z przezroczystym lub czarnym obszarem ekranu (obraz 256×224 w stylu Super Game Boy też działa)</string>
     <string name="border_no_image">Nie udało się odczytać obrazu</string>
+    <string name="rom_boxart_pick">Wybierz okładkę z obrazu</string>
+    <string name="boxart_set">Zmieniono okładkę</string>
 </resources>

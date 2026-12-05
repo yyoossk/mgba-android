@@ -34,6 +34,21 @@ class MainActivity : AppCompatActivity() {
     private lateinit var empty: TextView
     private val io = Executors.newSingleThreadExecutor()
 
+    /** ボックスアートを自分で選んだ画像にする */
+    private var pendingBoxArt: RomStore.RomEntry? = null
+    private val pickBoxArt = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val entry = pendingBoxArt
+        pendingBoxArt = null
+        if (uri == null || entry == null) return@registerForActivityResult
+        io.execute {
+            val ok = BoxArt.setFromImage(applicationContext, store, entry.name, uri)
+            runOnUiThread {
+                Toast.makeText(this, if (ok) R.string.boxart_set else R.string.border_no_image, Toast.LENGTH_SHORT).show()
+                if (ok) { adapter.notifyDataSetChanged(); shelf.refreshArt() }
+            }
+        }
+    }
+
     private val pickRoms = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) importRoms(uris)
     }
@@ -304,6 +319,7 @@ class MainActivity : AppCompatActivity() {
     private val boxQueued = HashSet<String>()
     private fun autoBoxArt(roms: List<RomStore.RomEntry>) {
         if (!GameConfig.globalPrefs(this).getBoolean("autoBoxArt", true)) return
+        CartLabels.resetMissOnce(this, store)
         // ボックスアートと、カートリッジのラベル（CartLabels）
         val todo = roms.filter { it.name !in boxQueued && (BoxArt.shouldTry(store, it.name) || CartLabels.shouldTry(store, it.name)) }
         if (todo.isEmpty()) return
@@ -476,6 +492,7 @@ class MainActivity : AppCompatActivity() {
                 if (!GameShortcuts.pin(this, store, entry.name)) Toast.makeText(this, R.string.shortcut_unsupported, Toast.LENGTH_LONG).show()
             },
             getString(R.string.rom_boxart) to { fetchBoxArt(listOf(entry)) },
+            getString(R.string.rom_boxart_pick) to { pendingBoxArt = entry; pickBoxArt.launch(arrayOf("image/*")) },
             getString(R.string.cart_color_title) to { chooseCartColor(entry) },
             getString(R.string.rom_link) to { chooseLinkPartner(entry) },
             getString(R.string.rom_net) to { NetDialog.show(this, ::withPermissions) { plan -> launchNet(entry, plan) } },

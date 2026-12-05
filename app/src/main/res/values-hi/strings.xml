@@ -1293,4 +1293,6 @@
     <string name="border_imported">फ़्रेम इम्पोर्ट हुआ: %1$s</string>
     <string name="border_no_hole">गेम स्क्रीन की जगह नहीं मिली। ऐसी इमेज चुनें जिसमें स्क्रीन वाला हिस्सा पारदर्शी या काला हो (256×224 Super Game Boy जैसी इमेज भी चलेगी)</string>
     <string name="border_no_image">इमेज पढ़ी नहीं जा सकी</string>
+    <string name="rom_boxart_pick">इमेज से बॉक्स आर्ट चुनें</string>
+    <string name="boxart_set">बॉक्स आर्ट बदल दिया</string>
 </resources>

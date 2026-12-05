@@ -1293,4 +1293,6 @@
     <string name="border_imported">Рамка импортирована: %1$s</string>
     <string name="border_no_hole">Не удалось найти место для экрана игры. Выберите изображение с прозрачной или чёрной областью экрана (подойдёт и 256×224 в стиле Super Game Boy)</string>
     <string name="border_no_image">Не удалось прочитать изображение</string>
+    <string name="rom_boxart_pick">Выбрать обложку из изображения</string>
+    <string name="boxart_set">Обложка изменена</string>
 </resources>

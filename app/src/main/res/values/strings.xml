@@ -1322,4 +1322,6 @@
     <string name="border_imported">Imported the border: %1$s</string>
     <string name="border_no_hole">Could not find where the game screen goes. Use an image whose screen area is transparent or solid black (a 256×224 Super Game Boy–style image also works)</string>
     <string name="border_no_image">Could not read the image</string>
+    <string name="rom_boxart_pick">Choose box art from an image</string>
+    <string name="boxart_set">Box art changed</string>
 </resources>
