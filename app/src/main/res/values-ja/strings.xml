@@ -1313,4 +1313,13 @@
     <string name="model_dmg">ゲームボーイ（ふつうのモノクロ）</string>
     <string name="pg_sgbBorderAny_title">スーパーゲームボーイの枠をほかの機種でも出す</string>
     <string name="pg_sgbBorderAny_summary">スーパーゲームボーイ対応のソフトなら、ゲームボーイ・カラー・アドバンスで動かしていても枠を出す。カラーではゲームが送る枠をその場で描くので途中で変わる枠も変わる。ほかの機種では初めて遊ぶときに裏で自動で取り出した枠を使う</string>
+    <string name="pgm_cat_border">画面の枠</string>
+    <string name="pgm_customBorder_title">このゲームの枠（自分で選んだ画像）</string>
+    <string name="border_none">枠なし</string>
+    <string name="border_import">画像から枠を取り込む…</string>
+    <string name="border_delete">取り込んだ枠を消す</string>
+    <string name="border_deleted">消しました：%1$s</string>
+    <string name="border_imported">枠を取り込みました：%1$s</string>
+    <string name="border_no_hole">ゲームの画面を入れる場所が見つかりませんでした。画面の部分を透明か真っ黒にした画像を選んでください（256×224 のスーパーゲームボーイの枠の形の画像でも使えます）</string>
+    <string name="border_no_image">画像を読めませんでした</string>
 </resources>

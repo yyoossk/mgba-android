@@ -1284,4 +1284,13 @@
     <string name="model_dmg">Game Boy (standardowy monochrom)</string>
     <string name="pg_sgbBorderAny_title">Pokazuj ramkę Super Game Boy także w innych modelach</string>
     <string name="pg_sgbBorderAny_summary">W grach z Super Game Boy pokazuje ramkę także jako Game Boy, Color lub Advance. W Color ramka jest rysowana na bieżąco, więc zmienia się razem z grą; w innych modelach używana jest ramka pobrana w tle za pierwszym razem</string>
+    <string name="pgm_cat_border">Ramka ekranu</string>
+    <string name="pgm_customBorder_title">Ramka tej gry (własny obraz)</string>
+    <string name="border_none">Bez ramki</string>
+    <string name="border_import">Importuj ramkę z obrazu…</string>
+    <string name="border_delete">Usuń zaimportowane ramki</string>
+    <string name="border_deleted">Usunięto: %1$s</string>
+    <string name="border_imported">Zaimportowano ramkę: %1$s</string>
+    <string name="border_no_hole">Nie znaleziono miejsca na ekran gry. Wybierz obraz z przezroczystym lub czarnym obszarem ekranu (obraz 256×224 w stylu Super Game Boy też działa)</string>
+    <string name="border_no_image">Nie udało się odczytać obrazu</string>
 </resources>

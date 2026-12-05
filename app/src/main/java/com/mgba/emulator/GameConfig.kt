@@ -121,6 +121,11 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
             put("sgb.model", "SCGB")
             put("sgb.borders", "1")
         }
+        // 自分で選んだ枠があるゲームは、スーパーゲームボーイの枠は出さない（枠が二重にならないように）
+        if (game.getString("customBorder", "").orEmpty().isNotEmpty()) {
+            put("sgb.borders", "0")
+            put("android.sgbBorderAny", "0")
+        }
 
         // セーブ・周辺機器・時計
         // overrides.ini（取り込んだもの）の設定。ゲームの設定で決めたものが優先

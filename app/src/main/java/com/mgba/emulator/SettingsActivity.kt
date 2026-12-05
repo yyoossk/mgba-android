@@ -497,7 +497,91 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
+    // ---- 自分で選んだ枠（ゲームごと） ----
+    private val pickBorder = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val ctx = requireContext().applicationContext
+        Thread {
+            val r = CustomBorder.import(ctx, uri)
+            activity?.runOnUiThread {
+                when (r) {
+                    is CustomBorder.Result.Ok -> {
+                        setBorder(r.name)
+                        Toast.makeText(ctx, getString(R.string.border_imported, r.name), Toast.LENGTH_SHORT).show()
+                    }
+                    CustomBorder.Result.NoHole -> Toast.makeText(ctx, R.string.border_no_hole, Toast.LENGTH_LONG).show()
+                    CustomBorder.Result.NoImage -> Toast.makeText(ctx, R.string.border_no_image, Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun setBorder(name: String) {
+        preferenceManager.sharedPreferences?.edit()?.putString("customBorder", name)?.apply()
+        updateSummaries()
+    }
+
+    /** 枠を、見本の絵を見ながら選ぶ（枠なし・取り込んだ枠・画像から取り込む・消す） */
+    private fun showBorders() {
+        val ctx = requireContext()
+        val names = CustomBorder.list(ctx)
+        val current = preferenceManager.sharedPreferences?.getString("customBorder", "").orEmpty()
+        val d = resources.displayMetrics.density
+        // 先頭：枠なし、続けて取り込んだ枠、最後：画像から取り込む
+        val items = listOf("") + names + listOf("\u0000import")
+        val adapter = object : android.widget.BaseAdapter() {
+            override fun getCount() = items.size
+            override fun getItem(p: Int) = items[p]
+            override fun getItemId(p: Int) = p.toLong()
+            override fun getView(p: Int, convert: android.view.View?, parent: android.view.ViewGroup?): android.view.View {
+                val row = (convert as? android.widget.LinearLayout) ?: android.widget.LinearLayout(ctx).apply {
+                    orientation = android.widget.LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    setPadding((16 * d).toInt(), (6 * d).toInt(), (16 * d).toInt(), (6 * d).toInt())
+                    addView(android.widget.ImageView(ctx).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER }, android.widget.LinearLayout.LayoutParams((80 * d).toInt(), (64 * d).toInt()))
+                    addView(android.widget.TextView(ctx).apply { textSize = 16f; setPadding((14 * d).toInt(), 0, 0, 0) }, android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                }
+                val id = items[p]
+                val img = row.getChildAt(0) as android.widget.ImageView
+                val tv = row.getChildAt(1) as android.widget.TextView
+                when {
+                    id.isEmpty() -> { img.setImageDrawable(null); tv.text = (if (current.isEmpty()) "✓ " else "") + getString(R.string.border_none) }
+                    id == "\u0000import" -> { img.setImageResource(R.drawable.ic_add); tv.text = getString(R.string.border_import) }
+                    else -> { img.setImageBitmap(CustomBorder.preview(ctx, id, (80 * d).toInt() * 2)); tv.text = (if (id == current) "✓ " else "") + id }
+                }
+                return row
+            }
+        }
+        val b = PadDialog(ctx)
+            .setTitle(R.string.pgm_customBorder_title)
+            .setAdapter(adapter) { _, which ->
+                val id = items[which]
+                if (id == "\u0000import") pickBorder.launch(arrayOf("image/*")) else setBorder(id)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+        if (names.isNotEmpty()) b.setNeutralButton(R.string.border_delete) { _, _ -> deleteBorders() }
+        b.show()
+    }
+
+    private fun deleteBorders() {
+        val ctx = requireContext()
+        val names = CustomBorder.list(ctx)
+        if (names.isEmpty()) return
+        PadDialog(ctx)
+            .setTitle(R.string.border_delete)
+            .setItems(names.toTypedArray()) { _, which ->
+                val n = names[which]
+                CustomBorder.delete(ctx, n)
+                if (preferenceManager.sharedPreferences?.getString("customBorder", "") == n) setBorder("")
+                Toast.makeText(ctx, getString(R.string.border_deleted, n), Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     private fun updateSummaries() {
+        findPreference<Preference>("customBorder")?.summary =
+            preferenceManager.sharedPreferences?.getString("customBorder", "").orEmpty().ifEmpty { getString(R.string.border_none) }
         val patches = store.patchesFor(romName)
         findPreference<Preference>("patches")?.summary =
             if (patches.isEmpty()) getString(R.string.patch_none) else patches.joinToString(" → ") { store.patchDisplayName(it) }
@@ -521,6 +605,7 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
     override fun onPreferenceTreeClick(preference: Preference): Boolean {
         when (preference.key) {
             "patches" -> showPatches()
+            "customBorder" -> showBorders()
             "cheats" -> CheatsActivity.open(requireContext(), romName)
             "saveImport" -> pickSave.launch(arrayOf("*/*"))
             "saveExport" -> exportSave.launch(store.saveKey(romName) + ".sav")

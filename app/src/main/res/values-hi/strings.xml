@@ -1284,4 +1284,13 @@
     <string name="model_dmg">Game Boy (सामान्य मोनोक्रोम)</string>
     <string name="pg_sgbBorderAny_title">दूसरे मॉडल पर भी Super Game Boy का फ़्रेम दिखाएँ</string>
     <string name="pg_sgbBorderAny_summary">Super Game Boy वाले गेम में Game Boy, Color या Advance पर भी फ़्रेम दिखाता है। Color पर फ़्रेम लाइव बनता है, इसलिए बीच में बदलने वाला फ़्रेम भी बदलता है; दूसरे मॉडल पर पहली बार पीछे से निकाला गया फ़्रेम इस्तेमाल होता है</string>
+    <string name="pgm_cat_border">स्क्रीन फ़्रेम</string>
+    <string name="pgm_customBorder_title">इस गेम का फ़्रेम (अपनी इमेज)</string>
+    <string name="border_none">कोई फ़्रेम नहीं</string>
+    <string name="border_import">इमेज से फ़्रेम इम्पोर्ट करें…</string>
+    <string name="border_delete">इम्पोर्ट किए फ़्रेम हटाएँ</string>
+    <string name="border_deleted">हटाया गया: %1$s</string>
+    <string name="border_imported">फ़्रेम इम्पोर्ट हुआ: %1$s</string>
+    <string name="border_no_hole">गेम स्क्रीन की जगह नहीं मिली। ऐसी इमेज चुनें जिसमें स्क्रीन वाला हिस्सा पारदर्शी या काला हो (256×224 Super Game Boy जैसी इमेज भी चलेगी)</string>
+    <string name="border_no_image">इमेज पढ़ी नहीं जा सकी</string>
 </resources>

@@ -1284,4 +1284,13 @@
     <string name="model_dmg">Game Boy (monocromático padrão)</string>
     <string name="pg_sgbBorderAny_title">Mostrar a moldura do Super Game Boy também em outros modelos</string>
     <string name="pg_sgbBorderAny_summary">Em jogos com Super Game Boy, mostra a moldura também como Game Boy, Color ou Advance. No Color ela é desenhada ao vivo, então molduras que mudam no meio do jogo também mudam; nos outros modelos usa a moldura obtida em segundo plano na primeira vez</string>
+    <string name="pgm_cat_border">Moldura da tela</string>
+    <string name="pgm_customBorder_title">Moldura deste jogo (imagem própria)</string>
+    <string name="border_none">Sem moldura</string>
+    <string name="border_import">Importar uma moldura de uma imagem…</string>
+    <string name="border_delete">Excluir molduras importadas</string>
+    <string name="border_deleted">Excluído: %1$s</string>
+    <string name="border_imported">Moldura importada: %1$s</string>
+    <string name="border_no_hole">Não foi possível achar onde fica a tela do jogo. Use uma imagem com a área da tela transparente ou preta (uma imagem 256×224 estilo Super Game Boy também serve)</string>
+    <string name="border_no_image">Não foi possível ler a imagem</string>
 </resources>

@@ -1312,4 +1312,13 @@
     <string name="model_dmg">Game Boy（標準黑白）</string>
     <string name="pg_sgbBorderAny_title">其他機型也顯示超級 Game Boy 邊框</string>
     <string name="pg_sgbBorderAny_summary">支援超級 Game Boy 的遊戲，即使以 Game Boy、Color 或 Advance 執行也顯示邊框。Color 下即時繪製遊戲送出的邊框，中途變化的邊框也會變化；其他機型使用首次遊玩時在背景自動取得的邊框</string>
+    <string name="pgm_cat_border">畫面邊框</string>
+    <string name="pgm_customBorder_title">此遊戲的邊框（自選圖片）</string>
+    <string name="border_none">無邊框</string>
+    <string name="border_import">從圖片匯入邊框…</string>
+    <string name="border_delete">刪除已匯入的邊框</string>
+    <string name="border_deleted">已刪除：%1$s</string>
+    <string name="border_imported">已匯入邊框：%1$s</string>
+    <string name="border_no_hole">找不到放置遊戲畫面的位置。請使用畫面區域為透明或純黑的圖片（256×224 的超級 Game Boy 邊框形式也可以）</string>
+    <string name="border_no_image">無法讀取圖片</string>
 </resources>

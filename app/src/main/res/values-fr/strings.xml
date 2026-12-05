@@ -1284,4 +1284,13 @@
     <string name="model_dmg">Game Boy (monochrome standard)</string>
     <string name="pg_sgbBorderAny_title">Afficher le cadre Super Game Boy aussi sur les autres modèles</string>
     <string name="pg_sgbBorderAny_summary">Pour les jeux Super Game Boy, affiche le cadre aussi en Game Boy, Color ou Advance. En Color, il est dessiné en direct et suit donc les changements en cours de jeu ; sur les autres modèles, le cadre récupéré en arrière-plan la première fois est utilisé</string>
+    <string name="pgm_cat_border">Cadre de l’écran</string>
+    <string name="pgm_customBorder_title">Cadre de ce jeu (votre image)</string>
+    <string name="border_none">Aucun cadre</string>
+    <string name="border_import">Importer un cadre depuis une image…</string>
+    <string name="border_delete">Supprimer des cadres importés</string>
+    <string name="border_deleted">Supprimé : %1$s</string>
+    <string name="border_imported">Cadre importé : %1$s</string>
+    <string name="border_no_hole">Emplacement de l’écran du jeu introuvable. Utilisez une image dont la zone d’écran est transparente ou noire (une image 256×224 façon Super Game Boy convient aussi)</string>
+    <string name="border_no_image">Impossible de lire l’image</string>
 </resources>

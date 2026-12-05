@@ -1284,4 +1284,13 @@
     <string name="model_dmg">Game Boy (ขาวดำมาตรฐาน)</string>
     <string name="pg_sgbBorderAny_title">แสดงกรอบ Super Game Boy ในรุ่นอื่นด้วย</string>
     <string name="pg_sgbBorderAny_summary">สำหรับเกม Super Game Boy แสดงกรอบแม้รันเป็น Game Boy, Color หรือ Advance บน Color วาดกรอบสดจึงเปลี่ยนตามเกม ส่วนรุ่นอื่นใช้กรอบที่ดึงเบื้องหลังในครั้งแรก</string>
+    <string name="pgm_cat_border">กรอบหน้าจอ</string>
+    <string name="pgm_customBorder_title">กรอบของเกมนี้ (ภาพที่เลือกเอง)</string>
+    <string name="border_none">ไม่มีกรอบ</string>
+    <string name="border_import">นำเข้ากรอบจากภาพ…</string>
+    <string name="border_delete">ลบกรอบที่นำเข้า</string>
+    <string name="border_deleted">ลบแล้ว: %1$s</string>
+    <string name="border_imported">นำเข้ากรอบแล้ว: %1$s</string>
+    <string name="border_no_hole">หาตำแหน่งวางหน้าจอเกมไม่พบ เลือกภาพที่ส่วนหน้าจอโปร่งใสหรือดำสนิท (ภาพ 256×224 แบบ Super Game Boy ก็ใช้ได้)</string>
+    <string name="border_no_image">อ่านภาพไม่ได้</string>
 </resources>

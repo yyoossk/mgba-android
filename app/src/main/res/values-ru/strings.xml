@@ -1284,4 +1284,13 @@
     <string name="model_dmg">Game Boy (обычный монохром)</string>
     <string name="pg_sgbBorderAny_title">Показывать рамку Super Game Boy и на других моделях</string>
     <string name="pg_sgbBorderAny_summary">Для игр с Super Game Boy показывает рамку и на Game Boy, Color или Advance. На Color рамка рисуется в реальном времени, поэтому меняется вместе с игрой; на других моделях используется рамка, полученная в фоне при первом запуске</string>
+    <string name="pgm_cat_border">Рамка экрана</string>
+    <string name="pgm_customBorder_title">Рамка для этой игры (своё изображение)</string>
+    <string name="border_none">Без рамки</string>
+    <string name="border_import">Импортировать рамку из изображения…</string>
+    <string name="border_delete">Удалить импортированные рамки</string>
+    <string name="border_deleted">Удалено: %1$s</string>
+    <string name="border_imported">Рамка импортирована: %1$s</string>
+    <string name="border_no_hole">Не удалось найти место для экрана игры. Выберите изображение с прозрачной или чёрной областью экрана (подойдёт и 256×224 в стиле Super Game Boy)</string>
+    <string name="border_no_image">Не удалось прочитать изображение</string>
 </resources>

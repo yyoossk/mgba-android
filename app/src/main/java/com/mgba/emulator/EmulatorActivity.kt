@@ -57,6 +57,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private lateinit var config: GameConfig
     private lateinit var surface: SurfaceView
     private lateinit var pad: GamepadView
+    /** ゲームごとに選んだ自分の枠（ゲームの画面の上に重ね、穴からゲームが見える） */
+    private lateinit var borderView: android.widget.ImageView
+    private var customBorder: CustomBorder.Border? = null
     private lateinit var stats: TextView
     // 通信ケーブル（2 本目のゲーム）
     private var rom2: File? = null
@@ -384,6 +387,12 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             visibility = View.GONE
         }
         root.addView(surface, FrameLayout.LayoutParams(1, 1))
+        borderView = android.widget.ImageView(this).apply {
+            scaleType = android.widget.ImageView.ScaleType.FIT_XY
+            visibility = View.GONE
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        root.addView(borderView, FrameLayout.LayoutParams(1, 1))
         linkRoms.forEachIndexed { i, _ ->
             val player = i + 1
             val sv = SurfaceView(this)
@@ -1067,6 +1076,43 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             pad.screenRect = RectF(left.toFloat(), top.toFloat(), (left + sw).toFloat(), (top + sh).toFloat())
             return
         }
+        // 自分で選んだ枠：枠を画面の大きさとして並べ、枠の穴にゲームの画面を縦横比を保って入れる
+        val cb = if (pad.shellActive || isInPictureInPictureMode) null else customBorder
+        if (cb != null) {
+            val bw = cb.bitmap.width.toFloat()
+            val bh = cb.bitmap.height.toFloat()
+            val areaB = if (folded) foldY.toFloat() else ah.toFloat()
+            var bs = if (portrait) aw / bw else min(aw / bw, ah / bh)
+            if (folded) bs = min(bs, areaB / bh) else if (portrait) bs = min(bs, ah * 0.55f / bh)
+            val fw = (bw * bs).toInt().coerceAtLeast(1)
+            val fh = (bh * bs).toInt().coerceAtLeast(1)
+            val fl = (aw - fw) / 2
+            val ft = if (folded) ((areaB - fh) / 2).toInt() else if (portrait) 0 else (ah - fh) / 2
+            val blp = borderView.layoutParams as FrameLayout.LayoutParams
+            if (blp.width != fw || blp.height != fh || blp.leftMargin != fl || blp.topMargin != ft) {
+                blp.width = fw; blp.height = fh; blp.leftMargin = fl; blp.topMargin = ft
+                borderView.layoutParams = blp
+            }
+            borderView.visibility = View.VISIBLE
+            val hl = fl + cb.hole.left * fw
+            val ht = ft + cb.hole.top * fh
+            val hw = cb.hole.width() * fw
+            val hh = cb.hole.height() * fh
+            val sc = min(hw / videoW, hh / videoH)
+            val sw = (videoW * sc).toInt().coerceAtLeast(1)
+            val sh = (videoH * sc).toInt().coerceAtLeast(1)
+            val left = (hl + (hw - sw) / 2f).toInt()
+            val top = (ht + (hh - sh) / 2f).toInt()
+            pad.foldY = if (folded) foldY.toFloat() else 0f
+            val lp = surface.layoutParams as FrameLayout.LayoutParams
+            if (lp.width != sw || lp.height != sh || lp.leftMargin != left || lp.topMargin != top) {
+                lp.width = sw; lp.height = sh; lp.leftMargin = left; lp.topMargin = top
+                surface.layoutParams = lp
+            }
+            pad.screenRect = RectF(fl.toFloat(), ft.toFloat(), (fl + fw).toFloat(), (ft + fh).toFloat())
+            return
+        }
+        borderView.visibility = View.GONE
         val integer = config.bool("integerScale", false)
         val areaH = if (folded) foldY else ah
         var scale = if (portrait) aw.toFloat() / videoW else min(aw.toFloat() / videoW, ah.toFloat() / videoH)
@@ -1926,6 +1972,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     /** 本体の枠（スキン）を当てはめる。通信ケーブルで 2 画面のときは使わない */
     private fun applyShell() {
+        customBorder = CustomBorder.load(this, config.game.getString("customBorder", ""))
+        borderView.setImageBitmap(customBorder?.bitmap)
         val gba = NativeLib.getPlatform() == 0
         val id = global.getString(Shell.prefKey(gba), "") ?: ""
         pad.shellSkin = if (surface2 != null) null else Shell.load(this, id, gba)

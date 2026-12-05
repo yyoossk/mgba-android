@@ -1284,4 +1284,13 @@
     <string name="model_dmg">Game Boy (standart tek renk)</string>
     <string name="pg_sgbBorderAny_title">Super Game Boy çerçevesini diğer modellerde de göster</string>
     <string name="pg_sgbBorderAny_summary">Super Game Boy destekli oyunlarda çerçeveyi Game Boy, Color veya Advance olarak da gösterir. Color\'da canlı çizilir, oyun içinde değişen çerçeveler de değişir; diğer modellerde ilk seferde arka planda alınan çerçeve kullanılır</string>
+    <string name="pgm_cat_border">Ekran çerçevesi</string>
+    <string name="pgm_customBorder_title">Bu oyunun çerçevesi (kendi görseliniz)</string>
+    <string name="border_none">Çerçeve yok</string>
+    <string name="border_import">Görselden çerçeve içe aktar…</string>
+    <string name="border_delete">İçe aktarılan çerçeveleri sil</string>
+    <string name="border_deleted">Silindi: %1$s</string>
+    <string name="border_imported">Çerçeve içe aktarıldı: %1$s</string>
+    <string name="border_no_hole">Oyun ekranının yeri bulunamadı. Ekran alanı saydam veya simsiyah bir görsel seçin (256×224 Super Game Boy tarzı görsel de olur)</string>
+    <string name="border_no_image">Görsel okunamadı</string>
 </resources>

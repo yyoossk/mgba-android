@@ -1313,4 +1313,13 @@
     <string name="model_dmg">Game Boy (standard monochrome)</string>
     <string name="pg_sgbBorderAny_title">Show the Super Game Boy border on other models too</string>
     <string name="pg_sgbBorderAny_summary">For games that support the Super Game Boy, shows its border even when running as Game Boy, Game Boy Color or Game Boy Advance. On Game Boy Color the border is drawn live, so borders that change mid-game change too; on other models a border taken in the background the first time is used</string>
+    <string name="pgm_cat_border">Screen border</string>
+    <string name="pgm_customBorder_title">Border for this game (your own image)</string>
+    <string name="border_none">No border</string>
+    <string name="border_import">Import a border from an image…</string>
+    <string name="border_delete">Delete imported borders</string>
+    <string name="border_deleted">Deleted: %1$s</string>
+    <string name="border_imported">Imported the border: %1$s</string>
+    <string name="border_no_hole">Could not find where the game screen goes. Use an image whose screen area is transparent or solid black (a 256×224 Super Game Boy–style image also works)</string>
+    <string name="border_no_image">Could not read the image</string>
 </resources>

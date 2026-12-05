@@ -1284,4 +1284,13 @@
     <string name="model_dmg">Game Boy (monokrom standar)</string>
     <string name="pg_sgbBorderAny_title">Tampilkan bingkai Super Game Boy di model lain juga</string>
     <string name="pg_sgbBorderAny_summary">Untuk game Super Game Boy, menampilkan bingkai juga sebagai Game Boy, Color, atau Advance. Di Color bingkai digambar langsung sehingga ikut berubah di tengah permainan; di model lain dipakai bingkai yang diambil di latar belakang saat pertama kali</string>
+    <string name="pgm_cat_border">Bingkai layar</string>
+    <string name="pgm_customBorder_title">Bingkai game ini (gambar sendiri)</string>
+    <string name="border_none">Tanpa bingkai</string>
+    <string name="border_import">Impor bingkai dari gambar…</string>
+    <string name="border_delete">Hapus bingkai yang diimpor</string>
+    <string name="border_deleted">Dihapus: %1$s</string>
+    <string name="border_imported">Bingkai diimpor: %1$s</string>
+    <string name="border_no_hole">Tempat layar game tidak ditemukan. Pilih gambar dengan area layar transparan atau hitam pekat (gambar 256×224 gaya Super Game Boy juga bisa)</string>
+    <string name="border_no_image">Gambar tidak bisa dibaca</string>
 </resources>

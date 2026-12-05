@@ -1284,4 +1284,13 @@
     <string name="model_dmg">Game Boy (أحادي اللون القياسي)</string>
     <string name="pg_sgbBorderAny_title">عرض إطار Super Game Boy في الأجهزة الأخرى أيضًا</string>
     <string name="pg_sgbBorderAny_summary">للألعاب الداعمة لـ Super Game Boy يعرض الإطار أيضًا على Game Boy أو Color أو Advance. على Color يُرسم مباشرة فيتغير مع اللعبة؛ وعلى الأجهزة الأخرى يُستخدم الإطار المستخرج في الخلفية أول مرة</string>
+    <string name="pgm_cat_border">إطار الشاشة</string>
+    <string name="pgm_customBorder_title">إطار هذه اللعبة (صورتك)</string>
+    <string name="border_none">بدون إطار</string>
+    <string name="border_import">استيراد إطار من صورة…</string>
+    <string name="border_delete">حذف الإطارات المستوردة</string>
+    <string name="border_deleted">تم الحذف: %1$s</string>
+    <string name="border_imported">تم استيراد الإطار: %1$s</string>
+    <string name="border_no_hole">تعذر العثور على مكان شاشة اللعبة. اختر صورة منطقة الشاشة فيها شفافة أو سوداء (تصلح أيضًا صورة 256×224 بنمط Super Game Boy)</string>
+    <string name="border_no_image">تعذرت قراءة الصورة</string>
 </resources>

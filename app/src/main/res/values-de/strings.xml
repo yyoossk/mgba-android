@@ -1284,4 +1284,13 @@
     <string name="model_dmg">Game Boy (Standard-Monochrom)</string>
     <string name="pg_sgbBorderAny_title">Super-Game-Boy-Rahmen auch bei anderen Modellen zeigen</string>
     <string name="pg_sgbBorderAny_summary">Bei Super-Game-Boy-Spielen wird der Rahmen auch als Game Boy, Color oder Advance gezeigt. Beim Color wird er live gezeichnet, Rahmenwechsel im Spiel werden also übernommen; bei anderen Modellen wird der beim ersten Mal im Hintergrund geholte Rahmen verwendet</string>
+    <string name="pgm_cat_border">Bildschirmrahmen</string>
+    <string name="pgm_customBorder_title">Rahmen für dieses Spiel (eigenes Bild)</string>
+    <string name="border_none">Kein Rahmen</string>
+    <string name="border_import">Rahmen aus Bild importieren…</string>
+    <string name="border_delete">Importierte Rahmen löschen</string>
+    <string name="border_deleted">Gelöscht: %1$s</string>
+    <string name="border_imported">Rahmen importiert: %1$s</string>
+    <string name="border_no_hole">Bildschirmbereich nicht gefunden. Verwende ein Bild mit transparentem oder schwarzem Bildschirmbereich (ein 256×224-Bild im Super-Game-Boy-Stil geht auch)</string>
+    <string name="border_no_image">Bild konnte nicht gelesen werden</string>
 </resources>

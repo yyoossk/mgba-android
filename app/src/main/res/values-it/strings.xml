@@ -1284,4 +1284,13 @@
     <string name="model_dmg">Game Boy (monocromatico standard)</string>
     <string name="pg_sgbBorderAny_title">Mostra la cornice Super Game Boy anche sugli altri modelli</string>
     <string name="pg_sgbBorderAny_summary">Per i giochi Super Game Boy, mostra la cornice anche come Game Boy, Color o Advance. Su Color è disegnata in tempo reale, quindi segue i cambi durante il gioco; sugli altri modelli usa la cornice ricavata in background la prima volta</string>
+    <string name="pgm_cat_border">Cornice dello schermo</string>
+    <string name="pgm_customBorder_title">Cornice di questo gioco (immagine tua)</string>
+    <string name="border_none">Nessuna cornice</string>
+    <string name="border_import">Importa una cornice da un’immagine…</string>
+    <string name="border_delete">Elimina cornici importate</string>
+    <string name="border_deleted">Eliminato: %1$s</string>
+    <string name="border_imported">Cornice importata: %1$s</string>
+    <string name="border_no_hole">Impossibile trovare dove va lo schermo del gioco. Usa un’immagine con l’area dello schermo trasparente o nera (va bene anche un’immagine 256×224 stile Super Game Boy)</string>
+    <string name="border_no_image">Impossibile leggere l’immagine</string>
 </resources>

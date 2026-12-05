@@ -1284,4 +1284,13 @@
     <string name="model_dmg">Game Boy (đơn sắc tiêu chuẩn)</string>
     <string name="pg_sgbBorderAny_title">Hiện khung Super Game Boy cả trên máy khác</string>
     <string name="pg_sgbBorderAny_summary">Với trò chơi Super Game Boy, hiện khung cả khi chạy như Game Boy, Color hay Advance. Trên Color khung được vẽ trực tiếp nên đổi theo trò chơi; trên máy khác dùng khung lấy trong nền ở lần chơi đầu</string>
+    <string name="pgm_cat_border">Khung màn hình</string>
+    <string name="pgm_customBorder_title">Khung cho trò chơi này (ảnh tự chọn)</string>
+    <string name="border_none">Không khung</string>
+    <string name="border_import">Nhập khung từ ảnh…</string>
+    <string name="border_delete">Xóa khung đã nhập</string>
+    <string name="border_deleted">Đã xóa: %1$s</string>
+    <string name="border_imported">Đã nhập khung: %1$s</string>
+    <string name="border_no_hole">Không tìm thấy chỗ đặt màn hình trò chơi. Hãy chọn ảnh có vùng màn hình trong suốt hoặc đen hẳn (ảnh 256×224 kiểu Super Game Boy cũng được)</string>
+    <string name="border_no_image">Không đọc được ảnh</string>
 </resources>

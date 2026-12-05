@@ -1284,4 +1284,13 @@
     <string name="model_dmg">Game Boy (monocromo estándar)</string>
     <string name="pg_sgbBorderAny_title">Mostrar el marco de Super Game Boy también en otros modelos</string>
     <string name="pg_sgbBorderAny_summary">En juegos con Super Game Boy, muestra el marco también como Game Boy, Color o Advance. En Color se dibuja en vivo, así que los marcos que cambian durante el juego también cambian; en otros modelos se usa el marco obtenido en segundo plano la primera vez</string>
+    <string name="pgm_cat_border">Marco de pantalla</string>
+    <string name="pgm_customBorder_title">Marco de este juego (imagen propia)</string>
+    <string name="border_none">Sin marco</string>
+    <string name="border_import">Importar un marco desde una imagen…</string>
+    <string name="border_delete">Eliminar marcos importados</string>
+    <string name="border_deleted">Eliminado: %1$s</string>
+    <string name="border_imported">Marco importado: %1$s</string>
+    <string name="border_no_hole">No se encontró dónde va la pantalla del juego. Usa una imagen con la zona de pantalla transparente o negra (también sirve una imagen de 256×224 tipo Super Game Boy)</string>
+    <string name="border_no_image">No se pudo leer la imagen</string>
 </resources>
