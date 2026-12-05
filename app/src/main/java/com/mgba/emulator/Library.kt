@@ -190,10 +190,8 @@ object BoxArt {
             for (kind in listOf("Named_Boxarts", "Named_Titles")) {
                 val url = BASE + enc(system(e)) + "/" + kind + "/" + enc(libretroName(n)) + ".png"
                 val bytes = runCatching { download(url) }.getOrNull() ?: continue
-                if (BitmapFactory.decodeByteArray(bytes, 0, bytes.size) == null) continue
-                out.parentFile?.mkdirs()
-                out.writeBytes(bytes)
-                return true
+                // PNG はそのまま。AVIF を読めない端末では、アプリの中で PNG に変換して元の AVIF とキャッシュを消す
+                if (runCatching { AvifDecode.saveImage(context, bytes, out, store.saveKey(e.name) + ".box") }.getOrDefault(false)) return true
             }
         }
         return false

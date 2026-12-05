@@ -57,6 +57,36 @@ object AvifDecode {
         return null
     }
 
+    /**
+     * 取ってきた画像を保存する。PNG などはそのまま。AVIF は、いったんキャッシュに置いて PNG に変換し
+     * （Android が読めない古いスマホなどでは、アプリに入れた部品で読む）、元の AVIF とキャッシュを消す
+     */
+    fun saveImage(context: android.content.Context, bytes: ByteArray, out: java.io.File, key: String): Boolean {
+        out.parentFile?.mkdirs()
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+        val avif = o.outMimeType?.contains("avif") == true || o.outMimeType?.contains("heif") == true || o.outMimeType?.contains("heic") == true
+        if (o.outWidth > 0 && !avif) {
+            val tmp = java.io.File(out.path + ".tmp")
+            tmp.writeBytes(bytes)
+            return tmp.renameTo(out) || run { out.delete(); tmp.renameTo(out) }
+        }
+        val dl = java.io.File(context.cacheDir, "image_dl").apply { mkdirs() }
+        val src = java.io.File(dl, key.replace(Regex("[\\\\/:*?\"<>|]"), "_") + ".avif")
+        try {
+            src.writeBytes(bytes)
+            val bmp = android.graphics.BitmapFactory.decodeFile(src.path) ?: decode(src.readBytes()) ?: return false
+            val tmp = java.io.File(out.path + ".tmp")
+            tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            bmp.recycle()
+            return tmp.renameTo(out) || run { out.delete(); tmp.renameTo(out) }
+        } finally {
+            src.delete()
+            dl.listFiles()?.forEach { it.delete() }
+            dl.delete()
+        }
+    }
+
     private fun toArgb(b: Bitmap): Bitmap =
         if (b.config == Bitmap.Config.ARGB_8888) b else b.copy(Bitmap.Config.ARGB_8888, false) ?: b
 }
