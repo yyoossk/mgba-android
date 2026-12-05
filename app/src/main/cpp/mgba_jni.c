@@ -376,6 +376,7 @@ static void extraReset(void);
 static void extraApplyOverrides(void);
 static void extraAfterLoad(const char* romPath, char** patches, int patchCount);
 static void extraUnload(void);
+static void sgbbCompose(unsigned* w, unsigned* h); /* sgbborder.c：ほかの機種でもスーパーゲームボーイの枠 */
 struct ExtraConfig;
 static int extraVideoSync(void);
 static int extraFrameDelay(void);
@@ -2732,6 +2733,7 @@ static void runOneFrame(bool keepAudio) {
 
 	unsigned w, h;
 	CORE_VIDEO_SIZE(core, &w, &h);
+	sgbbCompose(&w, &h);
 	if (w && h && w <= MAX_W && h <= MAX_H) {
 		vidW = w;
 		vidH = h;
@@ -3794,6 +3796,7 @@ static void unloadCore(void) {
 	if (core) {
 		rfSave(); /* ROM の中のセーブを残す（バッテリーレス化した ROM） */
 		gbxUnload(); /* SGB の色を書き出す */
+		sgbbStop();
 		hsSave();    /* 重かった場面を書き出す */
 		extrasUnload();
 		perfUnload();
@@ -3895,6 +3898,7 @@ static struct VFile* buildPatchedRom(const char* romPath, char** patches, int pa
 #include "compat2.c"
 #include "compat3.c"
 #include "gbextra.c"
+#include "sgbborder.c" /* ほかの機種でもスーパーゲームボーイの枠を出す */
 
 static void applyUserOverrides(void) {
 	compat2Apply(); /* GB：カートリッジの種類（手で選んだもの・ヘッダーが壊れているときの推測） */
@@ -4050,8 +4054,10 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	safeSaveEnabled = true;
 	afxReset();
 	gbxReset();
+	sgbbReset();
 	latReset();
 	gbxSetSavePath(savePath);
+	sgbbSetSavePath(savePath);
 	c3SetSavePath(savePath);
 	hsLoad(savePath);
 	vsyncTimed = false;
@@ -4383,7 +4389,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			vkPresentPref = atoi(v);
 		} else if (!strcmp(k, "safeSave")) {
 			safeSaveEnabled = atoi(v) != 0;
-		} else if (compat2Parse(k, v) || c3Parse(k, v) || afxParse(k, v) || gbxParse(k, v) || latParse(k, v)) {
+		} else if (compat2Parse(k, v) || c3Parse(k, v) || afxParse(k, v) || gbxParse(k, v) || sgbbParse(k, v) || latParse(k, v)) {
 			/* カートリッジまわりの互換性 */
 		} else if (raParse(k, v)) {
 			/* RetroAchievements */
@@ -4525,6 +4531,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	}
 	if (!linkActive && !netActive) {
 		extraAfterLoad(romPath, patches, patchCount);
+		sgbbStart(romPath, patches, patchCount);
 		extrasAfterLoad();
 		if (!rbActive) latchAttach(); /* ボタンをフレームの途中で差し替えると相手とずれる */
 	}

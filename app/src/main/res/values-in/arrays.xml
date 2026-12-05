@@ -132,5 +132,5 @@
     <string-array name="boot_test_results"><item>OK</item><item>Tidak ada yang digambar</item><item>Tidak dapat dimuat</item><item>Melompat ke alamat yang salah</item><item>Tidur tanpa interrupt</item><item>Gambar tidak pernah berubah (mungkin macet)</item></string-array>
     <string-array name="uclamp_entries"><item>Mati</item><item>Rendah (25%)</item><item>Sedang (50%, default)</item><item>Tinggi (75%)</item><item>Maks (100%)</item></string-array>
     <string-array name="builtin_pad_entries"><item>Otomatis (AYN Thor: sesuai label; lainnya: menurut posisi)</item><item>Tukar A/B dan X/Y</item><item>Sesuai laporan perangkat</item></string-array>
-    <string-array name="gbdefmodel_entries"><item>@string/model_cgb</item><item>@string/model_dmg</item><item>@string/model_agb</item><item>@string/model_sgb</item></string-array>
+    <string-array name="gbdefmodel_entries"><item>@string/model_cgb</item><item>@string/model_dmg</item><item>@string/model_mgb</item><item>@string/model_agb</item><item>@string/model_sgb</item></string-array>
 </resources>

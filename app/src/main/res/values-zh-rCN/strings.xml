@@ -1305,7 +1305,10 @@
     <string name="pg_autoBoxArt_summary">在后台为没有封面的游戏查找封面并显示在列表中（未找到的 7 天内不再查找）</string>
     <string name="pg_gbDefaultModel_title">运行 Game Boy 游戏的机型（.gb / .gbc）</string>
     <string name="model_cgb">Game Boy Color</string>
-    <string name="model_dmg">Game Boy</string>
     <string name="model_agb">Game Boy Advance</string>
     <string name="model_sgb">Super Game Boy</string>
+    <string name="model_mgb">Game Boy Pocket</string>
+    <string name="model_dmg">Game Boy（标准黑白）</string>
+    <string name="pg_sgbBorderAny_title">其他机型也显示超级 Game Boy 边框</string>
+    <string name="pg_sgbBorderAny_summary">支持超级 Game Boy 的游戏，即使以 Game Boy、Game Boy Color 或 Game Boy Advance 运行，也会在画面周围显示其边框（首次游玩时在后台自动获取边框）</string>
 </resources>

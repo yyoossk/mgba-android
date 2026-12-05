@@ -1278,7 +1278,10 @@
     <string name="pg_autoBoxArt_summary">Cerca in background le copertine mancanti e le mostra nell’elenco (se non trovate, non le cerca di nuovo per 7 giorni)</string>
     <string name="pg_gbDefaultModel_title">Modello per i giochi Game Boy (.gb / .gbc)</string>
     <string name="model_cgb">Game Boy Color</string>
-    <string name="model_dmg">Game Boy</string>
     <string name="model_agb">Game Boy Advance</string>
     <string name="model_sgb">Super Game Boy</string>
+    <string name="model_mgb">Game Boy Pocket</string>
+    <string name="model_dmg">Game Boy (monocromatico standard)</string>
+    <string name="pg_sgbBorderAny_title">Mostra la cornice Super Game Boy anche sugli altri modelli</string>
+    <string name="pg_sgbBorderAny_summary">Per i giochi compatibili con Super Game Boy, mostra la cornice intorno allo schermo anche come Game Boy, Game Boy Color o Game Boy Advance (la cornice viene ricavata automaticamente in background la prima volta)</string>
 </resources>

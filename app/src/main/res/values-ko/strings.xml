@@ -1305,7 +1305,10 @@
     <string name="pg_autoBoxArt_summary">박스아트가 없는 게임을 뒤에서 찾아 목록에 표시(찾지 못한 것은 7일간 다시 찾지 않음)</string>
     <string name="pg_gbDefaultModel_title">게임보이 소프트 실행 기종(.gb / .gbc)</string>
     <string name="model_cgb">게임보이 컬러</string>
-    <string name="model_dmg">게임보이</string>
     <string name="model_agb">게임보이 어드밴스</string>
     <string name="model_sgb">슈퍼 게임보이</string>
+    <string name="model_mgb">게임보이 포켓</string>
+    <string name="model_dmg">게임보이(표준 흑백)</string>
+    <string name="pg_sgbBorderAny_title">다른 기종에서도 슈퍼 게임보이 테두리 표시</string>
+    <string name="pg_sgbBorderAny_summary">슈퍼 게임보이 대응 소프트라면 게임보이·게임보이 컬러·게임보이 어드밴스로 실행해도 화면 주위에 테두리를 표시(테두리는 처음 플레이할 때 뒤에서 자동으로 가져옴)</string>
 </resources>

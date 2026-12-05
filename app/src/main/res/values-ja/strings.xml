@@ -1307,7 +1307,10 @@
     <string name="pg_imageCredit_summary">カートリッジのラベル：geon さんの「Game Boy labels」（github.com/geon/gameboy-cartridge-labels。実物のカートリッジの写真から作り直したもの）。ボックスアート：libretro の画像集（github.com/libretro-thumbnails）。押すとラベルのプロジェクトのページを開きます</string>
     <string name="pg_gbDefaultModel_title">ゲームボーイのソフトを動かす機種（.gb・.gbc）</string>
     <string name="model_cgb">ゲームボーイカラー</string>
-    <string name="model_dmg">ゲームボーイ</string>
     <string name="model_agb">ゲームボーイアドバンス</string>
     <string name="model_sgb">スーパーゲームボーイ</string>
+    <string name="model_mgb">ゲームボーイポケット</string>
+    <string name="model_dmg">ゲームボーイ（ふつうのモノクロ）</string>
+    <string name="pg_sgbBorderAny_title">スーパーゲームボーイの枠をほかの機種でも出す</string>
+    <string name="pg_sgbBorderAny_summary">スーパーゲームボーイ対応のソフトなら、ゲームボーイ・ゲームボーイカラー・ゲームボーイアドバンスで動かしていても、画面のまわりにスーパーゲームボーイの枠を出す（枠は初めて遊ぶときに裏で自動で取り出す）</string>
 </resources>

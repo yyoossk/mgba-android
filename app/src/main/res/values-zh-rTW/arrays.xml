@@ -150,5 +150,5 @@
     <string-array name="boot_test_results"><item>正常</item><item>沒有畫面</item><item>無法載入</item><item>跳轉到錯誤位址</item><item>無中斷休眠</item><item>畫面一直不變（可能卡住）</item></string-array>
     <string-array name="uclamp_entries"><item>不使用</item><item>較低（25%）</item><item>中等（50%，預設）</item><item>較高（75%）</item><item>最高（100%）</item></string-array>
     <string-array name="builtin_pad_entries"><item>自動（AYN Thor 按按鍵名稱，其他按位置）</item><item>交換 A/B 與 X/Y</item><item>依裝置回報</item></string-array>
-    <string-array name="gbdefmodel_entries"><item>@string/model_cgb</item><item>@string/model_dmg</item><item>@string/model_agb</item><item>@string/model_sgb</item></string-array>
+    <string-array name="gbdefmodel_entries"><item>@string/model_cgb</item><item>@string/model_dmg</item><item>@string/model_mgb</item><item>@string/model_agb</item><item>@string/model_sgb</item></string-array>
 </resources>

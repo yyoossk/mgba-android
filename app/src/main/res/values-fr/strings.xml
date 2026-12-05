@@ -1278,7 +1278,10 @@
     <string name="pg_autoBoxArt_summary">Cherche en arrière-plan les jaquettes manquantes et les affiche dans la liste (non trouvées : pas de nouvelle recherche pendant 7 jours)</string>
     <string name="pg_gbDefaultModel_title">Modèle pour les jeux Game Boy (.gb / .gbc)</string>
     <string name="model_cgb">Game Boy Color</string>
-    <string name="model_dmg">Game Boy</string>
     <string name="model_agb">Game Boy Advance</string>
     <string name="model_sgb">Super Game Boy</string>
+    <string name="model_mgb">Game Boy Pocket</string>
+    <string name="model_dmg">Game Boy (monochrome standard)</string>
+    <string name="pg_sgbBorderAny_title">Afficher le cadre Super Game Boy aussi sur les autres modèles</string>
+    <string name="pg_sgbBorderAny_summary">Pour les jeux compatibles Super Game Boy, affiche le cadre autour de l’écran même en Game Boy, Game Boy Color ou Game Boy Advance (le cadre est récupéré automatiquement en arrière-plan la première fois)</string>
 </resources>

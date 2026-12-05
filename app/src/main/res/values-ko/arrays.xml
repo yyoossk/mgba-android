@@ -151,5 +151,5 @@
     <string-array name="boot_test_results"><item>정상</item><item>아무것도 그려지지 않음</item><item>불러올 수 없음</item><item>이상한 주소로 점프</item><item>인터럽트 없이 잠듦</item><item>화면이 계속 그대로 (멈췄을 수 있음)</item></string-array>
     <string-array name="uclamp_entries"><item>사용 안 함</item><item>낮음(25%)</item><item>중간(50%, 기본)</item><item>높음(75%)</item><item>최고(100%)</item></string-array>
     <string-array name="builtin_pad_entries"><item>자동(AYN Thor는 버튼 이름대로, 그 외는 위치 기준)</item><item>A/B, X/Y 바꾸기</item><item>기기 값 그대로</item></string-array>
-    <string-array name="gbdefmodel_entries"><item>@string/model_cgb</item><item>@string/model_dmg</item><item>@string/model_agb</item><item>@string/model_sgb</item></string-array>
+    <string-array name="gbdefmodel_entries"><item>@string/model_cgb</item><item>@string/model_dmg</item><item>@string/model_mgb</item><item>@string/model_agb</item><item>@string/model_sgb</item></string-array>
 </resources>

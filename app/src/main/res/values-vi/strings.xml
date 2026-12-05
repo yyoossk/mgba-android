@@ -1278,7 +1278,10 @@
     <string name="pg_autoBoxArt_summary">Tìm ảnh bìa còn thiếu trong nền và hiện trong danh sách (không tìm thấy thì 7 ngày không tìm lại)</string>
     <string name="pg_gbDefaultModel_title">Máy dùng cho trò chơi Game Boy (.gb / .gbc)</string>
     <string name="model_cgb">Game Boy Color</string>
-    <string name="model_dmg">Game Boy</string>
     <string name="model_agb">Game Boy Advance</string>
     <string name="model_sgb">Super Game Boy</string>
+    <string name="model_mgb">Game Boy Pocket</string>
+    <string name="model_dmg">Game Boy (đơn sắc tiêu chuẩn)</string>
+    <string name="pg_sgbBorderAny_title">Hiện khung Super Game Boy cả trên máy khác</string>
+    <string name="pg_sgbBorderAny_summary">Với trò chơi hỗ trợ Super Game Boy, hiện khung quanh màn hình kể cả khi chạy như Game Boy, Game Boy Color hay Game Boy Advance (khung được tự động lấy trong nền ở lần chơi đầu)</string>
 </resources>

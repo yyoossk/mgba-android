@@ -132,5 +132,5 @@
     <string-array name="boot_test_results"><item>OK</item><item>No se dibuja nada</item><item>No se puede cargar</item><item>Saltó a una dirección incorrecta</item><item>En reposo sin interrupciones</item><item>La imagen nunca cambia (puede estar bloqueado)</item></string-array>
     <string-array name="uclamp_entries"><item>Desactivado</item><item>Bajo (25%)</item><item>Medio (50%, predeterminado)</item><item>Alto (75%)</item><item>Máximo (100%)</item></string-array>
     <string-array name="builtin_pad_entries"><item>Automático (AYN Thor: según la etiqueta; otros: por posición)</item><item>Intercambiar A/B y X/Y</item><item>Como lo indica el dispositivo</item></string-array>
-    <string-array name="gbdefmodel_entries"><item>@string/model_cgb</item><item>@string/model_dmg</item><item>@string/model_agb</item><item>@string/model_sgb</item></string-array>
+    <string-array name="gbdefmodel_entries"><item>@string/model_cgb</item><item>@string/model_dmg</item><item>@string/model_mgb</item><item>@string/model_agb</item><item>@string/model_sgb</item></string-array>
 </resources>

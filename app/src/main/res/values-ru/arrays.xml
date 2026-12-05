@@ -132,5 +132,5 @@
     <string-array name="boot_test_results"><item>OK</item><item>Ничего не отрисовано</item><item>Не загружается</item><item>Переход по неверному адресу</item><item>Сон без прерываний</item><item>Изображение не меняется (возможно, зависла)</item></string-array>
     <string-array name="uclamp_entries"><item>Выкл.</item><item>Низкая (25%)</item><item>Средняя (50%, по умолчанию)</item><item>Высокая (75%)</item><item>Макс. (100%)</item></string-array>
     <string-array name="builtin_pad_entries"><item>Авто (AYN Thor: по надписям, другие: по положению)</item><item>Поменять A/B и X/Y</item><item>Как сообщает устройство</item></string-array>
-    <string-array name="gbdefmodel_entries"><item>@string/model_cgb</item><item>@string/model_dmg</item><item>@string/model_agb</item><item>@string/model_sgb</item></string-array>
+    <string-array name="gbdefmodel_entries"><item>@string/model_cgb</item><item>@string/model_dmg</item><item>@string/model_mgb</item><item>@string/model_agb</item><item>@string/model_sgb</item></string-array>
 </resources>

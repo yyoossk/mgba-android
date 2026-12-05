@@ -101,16 +101,20 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         //   決めていないとき：共通の設定の機種（既定はゲームボーイカラー。拡張子が .gb でも GBC で動かす）。
         //     GBC 専用のソフトは GBC でしか動かないので、GBA を選んだとき以外はそのまま GBC
         val model = str("gbModel", "")
+        val effModel = model.ifEmpty { runCatching { global.getString("gbDefaultModel", "CGB") }.getOrNull()?.takeIf { it.isNotEmpty() } ?: "CGB" }
         if (model.isNotEmpty()) {
             for (key in listOf("gb.model", "sgb.model", "cgb.model", "cgb.hybridModel", "cgb.sgbModel")) put(key, model)
         } else {
-            val def = runCatching { global.getString("gbDefaultModel", "CGB") }.getOrNull()?.takeIf { it.isNotEmpty() } ?: "CGB"
+            val def = effModel
             for (key in listOf("gb.model", "sgb.model", "cgb.hybridModel", "cgb.sgbModel")) put(key, def)
             if (def == "AGB") put("cgb.model", "AGB")
         }
         put("sgb.borders", if (bool("sgbBorders", true)) "1" else "0")
         put("gb.colors", str("gbColors", "0"))
-        put("android.gbPalette", str("gbPalette", "-1"))
+        // 白黒の色：ゲームの設定で決めていなければ、ゲームボーイはふつうのモノクロ（緑っぽい）、ポケットはポケットの見た目（灰色）
+        put("android.gbPalette", str("gbPalette", "").ifEmpty { when (effModel) { "DMG" -> "1"; "MGB" -> "2"; else -> "-1" } })
+        // ほかの機種でもスーパーゲームボーイの外側の枠を出す
+        put("android.sgbBorderAny", if (bool("sgbBorderAny", false)) "1" else "0")
 
         // セーブ・周辺機器・時計
         // overrides.ini（取り込んだもの）の設定。ゲームの設定で決めたものが優先

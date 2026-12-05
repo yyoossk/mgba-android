@@ -1278,7 +1278,10 @@
     <string name="pg_autoBoxArt_summary">Procura em segundo plano as capas que faltam e mostra na lista (se não encontrar, não procura de novo por 7 dias)</string>
     <string name="pg_gbDefaultModel_title">Modelo para jogos de Game Boy (.gb / .gbc)</string>
     <string name="model_cgb">Game Boy Color</string>
-    <string name="model_dmg">Game Boy</string>
     <string name="model_agb">Game Boy Advance</string>
     <string name="model_sgb">Super Game Boy</string>
+    <string name="model_mgb">Game Boy Pocket</string>
+    <string name="model_dmg">Game Boy (monocromático padrão)</string>
+    <string name="pg_sgbBorderAny_title">Mostrar a moldura do Super Game Boy também em outros modelos</string>
+    <string name="pg_sgbBorderAny_summary">Em jogos compatíveis com Super Game Boy, mostra a moldura ao redor da tela mesmo rodando como Game Boy, Game Boy Color ou Game Boy Advance (a moldura é obtida automaticamente em segundo plano na primeira vez)</string>
 </resources>

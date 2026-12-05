@@ -1307,7 +1307,10 @@
     <string name="pg_imageCredit_summary">Cartridge labels: \"Game Boy labels\" by geon (github.com/geon/gameboy-cartridge-labels), recreated from photos of real cartridges. Box art: libretro thumbnails (github.com/libretro-thumbnails). Tap to open the label project page</string>
     <string name="pg_gbDefaultModel_title">Game Boy model (.gb / .gbc games)</string>
     <string name="model_cgb">Game Boy Color</string>
-    <string name="model_dmg">Game Boy</string>
     <string name="model_agb">Game Boy Advance</string>
     <string name="model_sgb">Super Game Boy</string>
+    <string name="model_mgb">Game Boy Pocket</string>
+    <string name="model_dmg">Game Boy (standard monochrome)</string>
+    <string name="pg_sgbBorderAny_title">Show the Super Game Boy border on other models too</string>
+    <string name="pg_sgbBorderAny_summary">For games that support the Super Game Boy, shows its border around the screen even when running as Game Boy, Game Boy Color or Game Boy Advance (the border is taken automatically in the background the first time)</string>
 </resources>

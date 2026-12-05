@@ -132,5 +132,5 @@
     <string-array name="boot_test_results"><item>OK</item><item>لا يُرسم شيء</item><item>تعذّر التحميل</item><item>قفز إلى عنوان خاطئ</item><item>سكون دون مقاطعات</item><item>الصورة لا تتغيّر أبدًا (قد تكون عالقة)</item></string-array>
     <string-array name="uclamp_entries"><item>متوقف</item><item>منخفض (25%)</item><item>متوسط (50%، افتراضي)</item><item>مرتفع (75%)</item><item>الحد الأقصى (100%)</item></string-array>
     <string-array name="builtin_pad_entries"><item>تلقائي (AYN Thor: حسب الاسم، غيره: حسب الموضع)</item><item>تبديل A/B وX/Y</item><item>كما يبلغ الجهاز</item></string-array>
-    <string-array name="gbdefmodel_entries"><item>@string/model_cgb</item><item>@string/model_dmg</item><item>@string/model_agb</item><item>@string/model_sgb</item></string-array>
+    <string-array name="gbdefmodel_entries"><item>@string/model_cgb</item><item>@string/model_dmg</item><item>@string/model_mgb</item><item>@string/model_agb</item><item>@string/model_sgb</item></string-array>
 </resources>

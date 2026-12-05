@@ -1278,7 +1278,10 @@
     <string name="pg_autoBoxArt_summary">Шукає у фоні відсутні обкладинки й показує їх у списку (не знайдені не шукаються 7 днів)</string>
     <string name="pg_gbDefaultModel_title">Модель для ігор Game Boy (.gb / .gbc)</string>
     <string name="model_cgb">Game Boy Color</string>
-    <string name="model_dmg">Game Boy</string>
     <string name="model_agb">Game Boy Advance</string>
     <string name="model_sgb">Super Game Boy</string>
+    <string name="model_mgb">Game Boy Pocket</string>
+    <string name="model_dmg">Game Boy (звичайний монохром)</string>
+    <string name="pg_sgbBorderAny_title">Показувати рамку Super Game Boy і на інших моделях</string>
+    <string name="pg_sgbBorderAny_summary">Для ігор з підтримкою Super Game Boy показує рамку навколо екрана навіть під час запуску як Game Boy, Game Boy Color або Game Boy Advance (рамка отримується автоматично у фоні під час першого запуску)</string>
 </resources>

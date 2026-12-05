@@ -1278,7 +1278,10 @@
     <string name="pg_autoBoxArt_summary">ค้นหาภาพกล่องที่ยังไม่มีเบื้องหลังและแสดงในรายการ (ที่หาไม่เจอจะไม่ค้นซ้ำ 7 วัน)</string>
     <string name="pg_gbDefaultModel_title">รุ่นเครื่องสำหรับเกม Game Boy (.gb / .gbc)</string>
     <string name="model_cgb">Game Boy Color</string>
-    <string name="model_dmg">Game Boy</string>
     <string name="model_agb">Game Boy Advance</string>
     <string name="model_sgb">Super Game Boy</string>
+    <string name="model_mgb">Game Boy Pocket</string>
+    <string name="model_dmg">Game Boy (ขาวดำมาตรฐาน)</string>
+    <string name="pg_sgbBorderAny_title">แสดงกรอบ Super Game Boy ในรุ่นอื่นด้วย</string>
+    <string name="pg_sgbBorderAny_summary">สำหรับเกมที่รองรับ Super Game Boy จะแสดงกรอบรอบหน้าจอแม้รันเป็น Game Boy, Game Boy Color หรือ Game Boy Advance (ดึงกรอบอัตโนมัติเบื้องหลังในครั้งแรก)</string>
 </resources>

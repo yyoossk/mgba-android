@@ -48,6 +48,7 @@
             <SwitchPreferenceCompat app:key="colorCorrection" app:title="@string/pg_colorCorrection_title" app:summary="@string/pg_colorCorrection_summary" app:defaultValue="false" />
             <ListPreference app:key="colorTarget" app:title="@string/pg_colorTarget_title" app:entries="@array/colortarget_entries" app:entryValues="@array/colortarget_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" app:dependency="colorCorrection" />
             <SwitchPreferenceCompat app:key="gbcBootCombo" app:title="@string/pg_gbcBootCombo_title" app:summary="@string/pg_gbcBootCombo_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="sgbBorderAny" app:title="@string/pg_sgbBorderAny_title" app:summary="@string/pg_sgbBorderAny_summary" app:defaultValue="false" />
             <SwitchPreferenceCompat app:key="sgbRemember" app:title="@string/pg_sgbRemember_title" app:summary="@string/pg_sgbRemember_summary" app:defaultValue="false" />
             <ListPreference app:key="ghosting" app:title="@string/pg_ghosting_title" app:entries="@array/ghost_entries" app:entryValues="@array/ghost_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
             <SwitchPreferenceCompat app:key="frameBlend" app:title="@string/pg_frameBlend_title" app:summary="@string/pg_frameBlend_summary" app:defaultValue="false" />
