@@ -1276,4 +1276,9 @@
     <string name="other_save_importing">Importieren aus: %1$s</string>
     <string name="pg_autoBoxArt_title">Cover automatisch laden</string>
     <string name="pg_autoBoxArt_summary">Sucht im Hintergrund fehlende Cover und zeigt sie in der Liste (nicht gefundene werden 7 Tage lang nicht erneut gesucht)</string>
+    <string name="pg_gbDefaultModel_title">Modell für Game-Boy-Spiele (.gb / .gbc)</string>
+    <string name="model_cgb">Game Boy Color</string>
+    <string name="model_dmg">Game Boy</string>
+    <string name="model_agb">Game Boy Advance</string>
+    <string name="model_sgb">Super Game Boy</string>
 </resources>

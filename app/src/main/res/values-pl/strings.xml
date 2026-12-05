@@ -1276,4 +1276,9 @@
     <string name="other_save_importing">Import z: %1$s</string>
     <string name="pg_autoBoxArt_title">Pobieraj okładki automatycznie</string>
     <string name="pg_autoBoxArt_summary">Wyszukuje w tle brakujące okładki i pokazuje je na liście (nieznalezionych nie szuka przez 7 dni)</string>
+    <string name="pg_gbDefaultModel_title">Model dla gier Game Boy (.gb / .gbc)</string>
+    <string name="model_cgb">Game Boy Color</string>
+    <string name="model_dmg">Game Boy</string>
+    <string name="model_agb">Game Boy Advance</string>
+    <string name="model_sgb">Super Game Boy</string>
 </resources>

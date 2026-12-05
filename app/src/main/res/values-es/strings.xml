@@ -1276,4 +1276,9 @@
     <string name="other_save_importing">Importar de: %1$s</string>
     <string name="pg_autoBoxArt_title">Obtener carátulas automáticamente</string>
     <string name="pg_autoBoxArt_summary">Busca en segundo plano las carátulas que faltan y las muestra en la lista (si no se encuentra, no se vuelve a buscar en 7 días)</string>
+    <string name="pg_gbDefaultModel_title">Modelo para juegos de Game Boy (.gb / .gbc)</string>
+    <string name="model_cgb">Game Boy Color</string>
+    <string name="model_dmg">Game Boy</string>
+    <string name="model_agb">Game Boy Advance</string>
+    <string name="model_sgb">Super Game Boy</string>
 </resources>

@@ -1276,4 +1276,9 @@
     <string name="other_save_importing">استيراد من: %1$s</string>
     <string name="pg_autoBoxArt_title">جلب صور العلب تلقائيًا</string>
     <string name="pg_autoBoxArt_summary">يبحث في الخلفية عن صور العلب الناقصة ويعرضها في القائمة (ما لم يُعثر عليه لا يُبحث عنه 7 أيام)</string>
+    <string name="pg_gbDefaultModel_title">الجهاز لتشغيل ألعاب Game Boy ‏(.gb / .gbc)</string>
+    <string name="model_cgb">Game Boy Color</string>
+    <string name="model_dmg">Game Boy</string>
+    <string name="model_agb">Game Boy Advance</string>
+    <string name="model_sgb">Super Game Boy</string>
 </resources>

@@ -132,4 +132,5 @@
     <string-array name="boot_test_results"><item>Tamam</item><item>Hiçbir şey çizilmiyor</item><item>Yüklenemiyor</item><item>Hatalı bir adrese atladı</item><item>Kesmeler olmadan uyuyor</item><item>Görüntü hiç değişmiyor (takılmış olabilir)</item></string-array>
     <string-array name="uclamp_entries"><item>Kapalı</item><item>Düşük (%25)</item><item>Orta (%50, varsayılan)</item><item>Yüksek (%75)</item><item>En fazla (%100)</item></string-array>
     <string-array name="builtin_pad_entries"><item>Otomatik (AYN Thor: etikete göre, diğerleri: konuma göre)</item><item>A/B ve X/Y\'yi değiştir</item><item>Cihazın bildirdiği gibi</item></string-array>
+    <string-array name="gbdefmodel_entries"><item>@string/model_cgb</item><item>@string/model_dmg</item><item>@string/model_agb</item><item>@string/model_sgb</item></string-array>
 </resources>

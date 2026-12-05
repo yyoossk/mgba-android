@@ -1276,4 +1276,9 @@
     <string name="other_save_importing">Şuradan içe aktar: %1$s</string>
     <string name="pg_autoBoxArt_title">Kutu kapaklarını otomatik al</string>
     <string name="pg_autoBoxArt_summary">Eksik kapakları arka planda arar ve listede gösterir (bulunamayanlar 7 gün aranmaz)</string>
+    <string name="pg_gbDefaultModel_title">Game Boy oyunları için model (.gb / .gbc)</string>
+    <string name="model_cgb">Game Boy Color</string>
+    <string name="model_dmg">Game Boy</string>
+    <string name="model_agb">Game Boy Advance</string>
+    <string name="model_sgb">Super Game Boy</string>
 </resources>

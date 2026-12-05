@@ -146,6 +146,8 @@
     <string-array name="g_runahead_values"><item></item><item>-1</item><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
     <string-array name="g_idle_values"><item></item><item>detect</item><item>remove</item><item>ignore</item></string-array>
     <string-array name="savetype_values"><item>-1</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item><item>0</item></string-array>
+    <string-array name="gbdefmodel_entries"><item>@string/model_cgb</item><item>@string/model_dmg</item><item>@string/model_agb</item><item>@string/model_sgb</item></string-array>
+    <string-array name="gbdefmodel_values"><item>CGB</item><item>DMG</item><item>AGB</item><item>SGB</item></string-array>
     <string-array name="gbmodel_values"><item></item><item>DMG</item><item>MGB</item><item>CGB</item><item>SGB</item><item>SGB2</item><item>AGB</item></string-array>
     <string-array name="gbcolors_values"><item></item><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
     <string-array name="flavor_values"><item>4</item><item>5</item><item>6</item><item>7</item></string-array>

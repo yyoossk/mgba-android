@@ -1303,4 +1303,9 @@
     <string name="other_save_importing">가져오기: %1$s</string>
     <string name="pg_autoBoxArt_title">박스아트 자동으로 가져오기</string>
     <string name="pg_autoBoxArt_summary">박스아트가 없는 게임을 뒤에서 찾아 목록에 표시(찾지 못한 것은 7일간 다시 찾지 않음)</string>
+    <string name="pg_gbDefaultModel_title">게임보이 소프트 실행 기종(.gb / .gbc)</string>
+    <string name="model_cgb">게임보이 컬러</string>
+    <string name="model_dmg">게임보이</string>
+    <string name="model_agb">게임보이 어드밴스</string>
+    <string name="model_sgb">슈퍼 게임보이</string>
 </resources>

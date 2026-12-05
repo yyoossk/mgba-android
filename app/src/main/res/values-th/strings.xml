@@ -1276,4 +1276,9 @@
     <string name="other_save_importing">นำเข้าจาก: %1$s</string>
     <string name="pg_autoBoxArt_title">ดึงภาพกล่องเกมอัตโนมัติ</string>
     <string name="pg_autoBoxArt_summary">ค้นหาภาพกล่องที่ยังไม่มีเบื้องหลังและแสดงในรายการ (ที่หาไม่เจอจะไม่ค้นซ้ำ 7 วัน)</string>
+    <string name="pg_gbDefaultModel_title">รุ่นเครื่องสำหรับเกม Game Boy (.gb / .gbc)</string>
+    <string name="model_cgb">Game Boy Color</string>
+    <string name="model_dmg">Game Boy</string>
+    <string name="model_agb">Game Boy Advance</string>
+    <string name="model_sgb">Super Game Boy</string>
 </resources>

@@ -1276,4 +1276,9 @@
     <string name="other_save_importing">Impor dari: %1$s</string>
     <string name="pg_autoBoxArt_title">Ambil box art otomatis</string>
     <string name="pg_autoBoxArt_summary">Mencari box art yang belum ada di latar belakang dan menampilkannya di daftar (yang tidak ketemu tidak dicari lagi selama 7 hari)</string>
+    <string name="pg_gbDefaultModel_title">Model untuk game Game Boy (.gb / .gbc)</string>
+    <string name="model_cgb">Game Boy Color</string>
+    <string name="model_dmg">Game Boy</string>
+    <string name="model_agb">Game Boy Advance</string>
+    <string name="model_sgb">Super Game Boy</string>
 </resources>

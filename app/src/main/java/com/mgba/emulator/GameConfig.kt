@@ -96,10 +96,17 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("gba.audioHle", if (bool("audioHle", false)) "1" else "0")
         if (game.getBoolean("gbPlayer", false)) put("gba.forceGbp", "1")
 
-        // GB の機種（GB 専用・SGB 対応・GBC 対応・両対応、どのソフトでもこの機種で動かす）
+        // GB の機種
+        //   ゲームの設定で決めたとき：どのソフトでもこの機種で動かす
+        //   決めていないとき：共通の設定の機種（既定はゲームボーイカラー。拡張子が .gb でも GBC で動かす）。
+        //     GBC 専用のソフトは GBC でしか動かないので、GBA を選んだとき以外はそのまま GBC
         val model = str("gbModel", "")
         if (model.isNotEmpty()) {
             for (key in listOf("gb.model", "sgb.model", "cgb.model", "cgb.hybridModel", "cgb.sgbModel")) put(key, model)
+        } else {
+            val def = runCatching { global.getString("gbDefaultModel", "CGB") }.getOrNull()?.takeIf { it.isNotEmpty() } ?: "CGB"
+            for (key in listOf("gb.model", "sgb.model", "cgb.hybridModel", "cgb.sgbModel")) put(key, def)
+            if (def == "AGB") put("cgb.model", "AGB")
         }
         put("sgb.borders", if (bool("sgbBorders", true)) "1" else "0")
         put("gb.colors", str("gbColors", "0"))

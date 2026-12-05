@@ -1276,4 +1276,9 @@
     <string name="other_save_importing">Importer depuis : %1$s</string>
     <string name="pg_autoBoxArt_title">Récupérer les jaquettes automatiquement</string>
     <string name="pg_autoBoxArt_summary">Cherche en arrière-plan les jaquettes manquantes et les affiche dans la liste (non trouvées : pas de nouvelle recherche pendant 7 jours)</string>
+    <string name="pg_gbDefaultModel_title">Modèle pour les jeux Game Boy (.gb / .gbc)</string>
+    <string name="model_cgb">Game Boy Color</string>
+    <string name="model_dmg">Game Boy</string>
+    <string name="model_agb">Game Boy Advance</string>
+    <string name="model_sgb">Super Game Boy</string>
 </resources>

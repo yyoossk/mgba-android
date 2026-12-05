@@ -263,6 +263,7 @@
 
     <PreferenceScreen app:key="scr_core" app:title="@string/pg_scr_core_title" app:summary="@string/pg_scr_core_summary">
         <PreferenceCategory app:title="@string/pg_cat_58835">
+            <ListPreference app:key="gbDefaultModel" app:title="@string/pg_gbDefaultModel_title" app:entries="@array/gbdefmodel_entries" app:entryValues="@array/gbdefmodel_values" app:defaultValue="CGB" app:useSimpleSummaryProvider="true" />
             <SwitchPreferenceCompat app:key="useBiosFile" app:title="@string/pg_useBiosFile_title" app:defaultValue="true" />
             <ListPreference app:key="bootScreen" app:title="@string/pg_bootScreen_title" app:entries="@array/boot_entries" app:entryValues="@array/boot_values" app:defaultValue="auto" app:useSimpleSummaryProvider="true" />
             <ListPreference app:key="idleOptimization" app:title="@string/pg_idleOptimization_title" app:entries="@array/idle_entries" app:entryValues="@array/idle_values" app:defaultValue="detect" app:useSimpleSummaryProvider="true" />

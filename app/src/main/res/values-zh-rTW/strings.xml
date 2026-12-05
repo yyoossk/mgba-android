@@ -1304,4 +1304,9 @@
     <string name="other_save_importing">匯入自：%1$s</string>
     <string name="pg_autoBoxArt_title">自動取得封面</string>
     <string name="pg_autoBoxArt_summary">在背景為沒有封面的遊戲尋找封面並顯示在清單中（找不到的 7 天內不再尋找）</string>
+    <string name="pg_gbDefaultModel_title">執行 Game Boy 遊戲的機型（.gb / .gbc）</string>
+    <string name="model_cgb">Game Boy Color</string>
+    <string name="model_dmg">Game Boy</string>
+    <string name="model_agb">Game Boy Advance</string>
+    <string name="model_sgb">Super Game Boy</string>
 </resources>

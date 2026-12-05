@@ -149,4 +149,5 @@
     <string-array name="boot_test_results"><item>動いた</item><item>何も描かれない</item><item>読み込めない</item><item>おかしな番地に飛んだ</item><item>割り込みなしで眠ったまま</item><item>絵がずっと変わらない（止まっているかも）</item></string-array>
     <string-array name="uclamp_entries"><item>使わない</item><item>低め（25%）</item><item>中くらい（50%・標準）</item><item>高め（75%）</item><item>いちばん高い（100%）</item></string-array>
     <string-array name="builtin_pad_entries"><item>自動（AYN Thor はボタンの名前どおり、ほかは押した場所で決める）</item><item>A・B と X・Y を入れ替える</item><item>端末の番号のまま</item></string-array>
+    <string-array name="gbdefmodel_entries"><item>@string/model_cgb</item><item>@string/model_dmg</item><item>@string/model_agb</item><item>@string/model_sgb</item></string-array>
 </resources>
