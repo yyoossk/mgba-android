@@ -1312,5 +1312,5 @@
     <string name="model_mgb">ゲームボーイポケット</string>
     <string name="model_dmg">ゲームボーイ（ふつうのモノクロ）</string>
     <string name="pg_sgbBorderAny_title">スーパーゲームボーイの枠をほかの機種でも出す</string>
-    <string name="pg_sgbBorderAny_summary">スーパーゲームボーイ対応のソフトなら、ゲームボーイ・ゲームボーイカラー・ゲームボーイアドバンスで動かしていても、画面のまわりにスーパーゲームボーイの枠を出す（枠は初めて遊ぶときに裏で自動で取り出す）</string>
+    <string name="pg_sgbBorderAny_summary">スーパーゲームボーイ対応のソフトなら、ゲームボーイ・カラー・アドバンスで動かしていても枠を出す。カラーではゲームが送る枠をその場で描くので途中で変わる枠も変わる。ほかの機種では初めて遊ぶときに裏で自動で取り出した枠を使う</string>
 </resources>

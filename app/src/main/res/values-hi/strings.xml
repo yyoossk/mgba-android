@@ -1283,5 +1283,5 @@
     <string name="model_mgb">Game Boy Pocket</string>
     <string name="model_dmg">Game Boy (सामान्य मोनोक्रोम)</string>
     <string name="pg_sgbBorderAny_title">दूसरे मॉडल पर भी Super Game Boy का फ़्रेम दिखाएँ</string>
-    <string name="pg_sgbBorderAny_summary">Super Game Boy वाले गेम में, Game Boy, Game Boy Color या Game Boy Advance पर चलाते समय भी स्क्रीन के चारों ओर फ़्रेम दिखाता है (फ़्रेम पहली बार पीछे से अपने-आप निकाला जाता है)</string>
+    <string name="pg_sgbBorderAny_summary">Super Game Boy वाले गेम में Game Boy, Color या Advance पर भी फ़्रेम दिखाता है। Color पर फ़्रेम लाइव बनता है, इसलिए बीच में बदलने वाला फ़्रेम भी बदलता है; दूसरे मॉडल पर पहली बार पीछे से निकाला गया फ़्रेम इस्तेमाल होता है</string>
 </resources>

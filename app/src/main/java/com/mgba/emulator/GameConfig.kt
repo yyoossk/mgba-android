@@ -115,6 +115,12 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.gbPalette", str("gbPalette", "").ifEmpty { when (effModel) { "DMG" -> "1"; "MGB" -> "2"; else -> "-1" } })
         // ほかの機種でもスーパーゲームボーイの外側の枠を出す
         put("android.sgbBorderAny", if (bool("sgbBorderAny", false)) "1" else "0")
+        // ゲームボーイカラーで動かすときは、スーパーゲームボーイ対応のソフトを「スーパーゲームボーイ＋カラー」（mGBA の SCGB）で動かす。
+        // 色はカラーのまま、ゲームが送ってくる枠をその場で描くので、途中で枠が変わるソフトもそのとおりに変わる
+        if (bool("sgbBorderAny", false) && effModel == "CGB") {
+            put("sgb.model", "SCGB")
+            put("sgb.borders", "1")
+        }
 
         // セーブ・周辺機器・時計
         // overrides.ini（取り込んだもの）の設定。ゲームの設定で決めたものが優先

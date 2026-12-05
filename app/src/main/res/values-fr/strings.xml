@@ -1283,5 +1283,5 @@
     <string name="model_mgb">Game Boy Pocket</string>
     <string name="model_dmg">Game Boy (monochrome standard)</string>
     <string name="pg_sgbBorderAny_title">Afficher le cadre Super Game Boy aussi sur les autres modèles</string>
-    <string name="pg_sgbBorderAny_summary">Pour les jeux compatibles Super Game Boy, affiche le cadre autour de l’écran même en Game Boy, Game Boy Color ou Game Boy Advance (le cadre est récupéré automatiquement en arrière-plan la première fois)</string>
+    <string name="pg_sgbBorderAny_summary">Pour les jeux Super Game Boy, affiche le cadre aussi en Game Boy, Color ou Advance. En Color, il est dessiné en direct et suit donc les changements en cours de jeu ; sur les autres modèles, le cadre récupéré en arrière-plan la première fois est utilisé</string>
 </resources>

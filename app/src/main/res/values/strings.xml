@@ -1312,5 +1312,5 @@
     <string name="model_mgb">Game Boy Pocket</string>
     <string name="model_dmg">Game Boy (standard monochrome)</string>
     <string name="pg_sgbBorderAny_title">Show the Super Game Boy border on other models too</string>
-    <string name="pg_sgbBorderAny_summary">For games that support the Super Game Boy, shows its border around the screen even when running as Game Boy, Game Boy Color or Game Boy Advance (the border is taken automatically in the background the first time)</string>
+    <string name="pg_sgbBorderAny_summary">For games that support the Super Game Boy, shows its border even when running as Game Boy, Game Boy Color or Game Boy Advance. On Game Boy Color the border is drawn live, so borders that change mid-game change too; on other models a border taken in the background the first time is used</string>
 </resources>

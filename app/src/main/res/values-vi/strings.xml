@@ -1283,5 +1283,5 @@
     <string name="model_mgb">Game Boy Pocket</string>
     <string name="model_dmg">Game Boy (đơn sắc tiêu chuẩn)</string>
     <string name="pg_sgbBorderAny_title">Hiện khung Super Game Boy cả trên máy khác</string>
-    <string name="pg_sgbBorderAny_summary">Với trò chơi hỗ trợ Super Game Boy, hiện khung quanh màn hình kể cả khi chạy như Game Boy, Game Boy Color hay Game Boy Advance (khung được tự động lấy trong nền ở lần chơi đầu)</string>
+    <string name="pg_sgbBorderAny_summary">Với trò chơi Super Game Boy, hiện khung cả khi chạy như Game Boy, Color hay Advance. Trên Color khung được vẽ trực tiếp nên đổi theo trò chơi; trên máy khác dùng khung lấy trong nền ở lần chơi đầu</string>
 </resources>

@@ -1283,5 +1283,5 @@
     <string name="model_mgb">Game Boy Pocket</string>
     <string name="model_dmg">Game Boy (monokrom standar)</string>
     <string name="pg_sgbBorderAny_title">Tampilkan bingkai Super Game Boy di model lain juga</string>
-    <string name="pg_sgbBorderAny_summary">Untuk game yang mendukung Super Game Boy, menampilkan bingkainya di sekitar layar meski berjalan sebagai Game Boy, Game Boy Color, atau Game Boy Advance (bingkai diambil otomatis di latar belakang saat pertama kali)</string>
+    <string name="pg_sgbBorderAny_summary">Untuk game Super Game Boy, menampilkan bingkai juga sebagai Game Boy, Color, atau Advance. Di Color bingkai digambar langsung sehingga ikut berubah di tengah permainan; di model lain dipakai bingkai yang diambil di latar belakang saat pertama kali</string>
 </resources>

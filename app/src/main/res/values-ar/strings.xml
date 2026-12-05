@@ -1283,5 +1283,5 @@
     <string name="model_mgb">Game Boy Pocket</string>
     <string name="model_dmg">Game Boy (أحادي اللون القياسي)</string>
     <string name="pg_sgbBorderAny_title">عرض إطار Super Game Boy في الأجهزة الأخرى أيضًا</string>
-    <string name="pg_sgbBorderAny_summary">للألعاب الداعمة لـ Super Game Boy، يعرض إطارها حول الشاشة حتى عند التشغيل كـ Game Boy أو Game Boy Color أو Game Boy Advance (يُستخرج الإطار تلقائيًا في الخلفية أول مرة)</string>
+    <string name="pg_sgbBorderAny_summary">للألعاب الداعمة لـ Super Game Boy يعرض الإطار أيضًا على Game Boy أو Color أو Advance. على Color يُرسم مباشرة فيتغير مع اللعبة؛ وعلى الأجهزة الأخرى يُستخدم الإطار المستخرج في الخلفية أول مرة</string>
 </resources>

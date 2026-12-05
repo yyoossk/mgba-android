@@ -1283,5 +1283,5 @@
     <string name="model_mgb">Game Boy Pocket</string>
     <string name="model_dmg">Game Boy (ขาวดำมาตรฐาน)</string>
     <string name="pg_sgbBorderAny_title">แสดงกรอบ Super Game Boy ในรุ่นอื่นด้วย</string>
-    <string name="pg_sgbBorderAny_summary">สำหรับเกมที่รองรับ Super Game Boy จะแสดงกรอบรอบหน้าจอแม้รันเป็น Game Boy, Game Boy Color หรือ Game Boy Advance (ดึงกรอบอัตโนมัติเบื้องหลังในครั้งแรก)</string>
+    <string name="pg_sgbBorderAny_summary">สำหรับเกม Super Game Boy แสดงกรอบแม้รันเป็น Game Boy, Color หรือ Advance บน Color วาดกรอบสดจึงเปลี่ยนตามเกม ส่วนรุ่นอื่นใช้กรอบที่ดึงเบื้องหลังในครั้งแรก</string>
 </resources>

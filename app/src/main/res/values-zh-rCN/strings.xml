@@ -1310,5 +1310,5 @@
     <string name="model_mgb">Game Boy Pocket</string>
     <string name="model_dmg">Game Boy（标准黑白）</string>
     <string name="pg_sgbBorderAny_title">其他机型也显示超级 Game Boy 边框</string>
-    <string name="pg_sgbBorderAny_summary">支持超级 Game Boy 的游戏，即使以 Game Boy、Game Boy Color 或 Game Boy Advance 运行，也会在画面周围显示其边框（首次游玩时在后台自动获取边框）</string>
+    <string name="pg_sgbBorderAny_summary">支持超级 Game Boy 的游戏，即使以 Game Boy、Color 或 Advance 运行也显示边框。Color 下实时绘制游戏发送的边框，中途变化的边框也会变化；其他机型使用首次游玩时在后台自动获取的边框</string>
 </resources>

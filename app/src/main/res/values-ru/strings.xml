@@ -1283,5 +1283,5 @@
     <string name="model_mgb">Game Boy Pocket</string>
     <string name="model_dmg">Game Boy (обычный монохром)</string>
     <string name="pg_sgbBorderAny_title">Показывать рамку Super Game Boy и на других моделях</string>
-    <string name="pg_sgbBorderAny_summary">Для игр с поддержкой Super Game Boy показывает рамку вокруг экрана даже при запуске как Game Boy, Game Boy Color или Game Boy Advance (рамка получается автоматически в фоне при первом запуске)</string>
+    <string name="pg_sgbBorderAny_summary">Для игр с Super Game Boy показывает рамку и на Game Boy, Color или Advance. На Color рамка рисуется в реальном времени, поэтому меняется вместе с игрой; на других моделях используется рамка, полученная в фоне при первом запуске</string>
 </resources>

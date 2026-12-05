@@ -1283,5 +1283,5 @@
     <string name="model_mgb">Game Boy Pocket</string>
     <string name="model_dmg">Game Boy (Standard-Monochrom)</string>
     <string name="pg_sgbBorderAny_title">Super-Game-Boy-Rahmen auch bei anderen Modellen zeigen</string>
-    <string name="pg_sgbBorderAny_summary">Bei Spielen mit Super-Game-Boy-Unterstützung wird der Rahmen auch als Game Boy, Game Boy Color oder Game Boy Advance um das Bild gezeigt (der Rahmen wird beim ersten Mal automatisch im Hintergrund geholt)</string>
+    <string name="pg_sgbBorderAny_summary">Bei Super-Game-Boy-Spielen wird der Rahmen auch als Game Boy, Color oder Advance gezeigt. Beim Color wird er live gezeichnet, Rahmenwechsel im Spiel werden also übernommen; bei anderen Modellen wird der beim ersten Mal im Hintergrund geholte Rahmen verwendet</string>
 </resources>

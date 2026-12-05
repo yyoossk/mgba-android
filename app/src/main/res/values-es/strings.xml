@@ -1283,5 +1283,5 @@
     <string name="model_mgb">Game Boy Pocket</string>
     <string name="model_dmg">Game Boy (monocromo estándar)</string>
     <string name="pg_sgbBorderAny_title">Mostrar el marco de Super Game Boy también en otros modelos</string>
-    <string name="pg_sgbBorderAny_summary">En juegos compatibles con Super Game Boy, muestra su marco alrededor de la pantalla aunque se ejecuten como Game Boy, Game Boy Color o Game Boy Advance (el marco se obtiene automáticamente en segundo plano la primera vez)</string>
+    <string name="pg_sgbBorderAny_summary">En juegos con Super Game Boy, muestra el marco también como Game Boy, Color o Advance. En Color se dibuja en vivo, así que los marcos que cambian durante el juego también cambian; en otros modelos se usa el marco obtenido en segundo plano la primera vez</string>
 </resources>

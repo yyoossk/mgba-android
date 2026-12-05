@@ -1283,5 +1283,5 @@
     <string name="model_mgb">Game Boy Pocket</string>
     <string name="model_dmg">Game Boy (monocromatico standard)</string>
     <string name="pg_sgbBorderAny_title">Mostra la cornice Super Game Boy anche sugli altri modelli</string>
-    <string name="pg_sgbBorderAny_summary">Per i giochi compatibili con Super Game Boy, mostra la cornice intorno allo schermo anche come Game Boy, Game Boy Color o Game Boy Advance (la cornice viene ricavata automaticamente in background la prima volta)</string>
+    <string name="pg_sgbBorderAny_summary">Per i giochi Super Game Boy, mostra la cornice anche come Game Boy, Color o Advance. Su Color è disegnata in tempo reale, quindi segue i cambi durante il gioco; sugli altri modelli usa la cornice ricavata in background la prima volta</string>
 </resources>
