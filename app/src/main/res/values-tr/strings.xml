@@ -1295,4 +1295,5 @@
     <string name="border_no_image">Görsel okunamadı</string>
     <string name="rom_boxart_pick">Görselden kutu kapağı seç</string>
     <string name="boxart_set">Kutu kapağı değiştirildi</string>
+    <string name="cart_tab_gb_full">Game Boy</string>
 </resources>

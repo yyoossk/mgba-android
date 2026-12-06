@@ -1295,4 +1295,5 @@
     <string name="border_no_image">No se pudo leer la imagen</string>
     <string name="rom_boxart_pick">Elegir carátula desde una imagen</string>
     <string name="boxart_set">Carátula cambiada</string>
+    <string name="cart_tab_gb_full">Game Boy</string>
 </resources>

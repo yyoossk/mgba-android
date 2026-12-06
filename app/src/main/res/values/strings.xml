@@ -1324,4 +1324,5 @@
     <string name="border_no_image">Could not read the image</string>
     <string name="rom_boxart_pick">Choose box art from an image</string>
     <string name="boxart_set">Box art changed</string>
+    <string name="cart_tab_gb_full">Game Boy</string>
 </resources>

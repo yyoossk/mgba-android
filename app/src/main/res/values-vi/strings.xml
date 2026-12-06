@@ -1295,4 +1295,5 @@
     <string name="border_no_image">Không đọc được ảnh</string>
     <string name="rom_boxart_pick">Chọn ảnh bìa từ ảnh</string>
     <string name="boxart_set">Đã đổi ảnh bìa</string>
+    <string name="cart_tab_gb_full">Game Boy</string>
 </resources>

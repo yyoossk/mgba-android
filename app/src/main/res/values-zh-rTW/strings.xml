@@ -1323,4 +1323,5 @@
     <string name="border_no_image">無法讀取圖片</string>
     <string name="rom_boxart_pick">從圖片選擇封面</string>
     <string name="boxart_set">已更換封面</string>
+    <string name="cart_tab_gb_full">Game Boy</string>
 </resources>
