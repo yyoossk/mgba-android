@@ -54,21 +54,7 @@ object CartColors {
         Color("gb_pink", false, 0xFFE98DB1.toInt(), words = w(PINK), exampleJa = "たまごっち など", exampleEn = "Tamagotchi and others"),
         Color("gb_lightblue", false, 0xFF92CBEA.toInt(), words = w(LIGHTBLUE), exampleJa = "たまごっち（音の出るもの）", exampleEn = "Tamagotchi with sound"),
         Color("gb_green", false, 0xFF3F9B5B.toInt(), words = w(GREEN), exampleJa = "ポケットカメラ など", exampleEn = "Game Boy Camera and others"),
-        Color("gb_clear_pink", false, 0x88F08DC2.toInt(), clear = true, words = w(CLEAR, PINK), exampleJa = "", exampleEn = ""),
-        Color("gb_tilt_pink", false, 0x99F0A8C2.toInt(), clear = true, words = w(CLEAR, PINK), exampleJa = "コロコロカービィ（傾きセンサー付き）", exampleEn = "Kirby Tilt 'n' Tumble"),
-        Color("gb_tilt_dark", false, 0xFF27292D.toInt(), words = w(BLACK), exampleJa = "コマンドマスター（傾きセンサー付き）", exampleEn = "Command Master"),
-        Color("gb_rumble", false, 0xFF2A2A2D.toInt(), words = w(BLACK), exampleJa = "ポケモンピンボール（振動）", exampleEn = "Pokémon Pinball (rumble)"),
-        Color("gb_rumble_yellow", false, 0xFFE8B52F.toInt(), words = w(YELLOW), exampleJa = "ポケモンピンボール（振動・イエロー）", exampleEn = "Pokémon Pinball (rumble, yellow)"),
-        Color("gb_huc3", false, 0xFF333636.toInt(), words = w(BLACK), exampleJa = "ロボットポンコッツ（赤外線）", exampleEn = "Robopon (infrared)"),
-        Color("gb_tama5", false, 0xFF47C2E9.toInt(), words = w(LIGHTBLUE), exampleJa = "たまごっち オスっちとメスっち", exampleEn = "Tamagotchi Osutchi to Mesutchi"),
-        Color("gb_dq3", false, 0x88DDE3E6.toInt(), clear = true, words = w(CLEAR, WHITE), exampleJa = "ドラゴンクエストIII", exampleEn = "Dragon Quest III"),
-        Color("gb_camera_red", false, 0xFFC0302C.toInt(), words = w(RED), exampleJa = "ポケットカメラ", exampleEn = "Game Boy Camera"),
-        Color("gb_camera_yellow", false, 0xFFE6BE38.toInt(), words = w(YELLOW), exampleJa = "ポケットカメラ", exampleEn = "Game Boy Camera"),
-        Color("gb_camera_green", false, 0xFF3A9B4F.toInt(), words = w(GREEN), exampleJa = "ポケットカメラ", exampleEn = "Game Boy Camera"),
-        Color("gb_camera_blue", false, 0xFF2F5BBE.toInt(), words = w(BLUE), exampleJa = "ポケットカメラ", exampleEn = "Game Boy Camera"),
-        Color("gb_camera_purple", false, 0xFF6A3FB5.toInt(), words = w(PURPLE), exampleJa = "ポケットカメラ", exampleEn = "Game Boy Camera"),
-        Color("gb_camera_clearpurple", false, 0x998C6BD8.toInt(), clear = true, words = w(CLEAR, PURPLE), exampleJa = "ポケットカメラ", exampleEn = "Game Boy Camera"),
-        Color("gb_camera_gold", false, 0xFFC9A443.toInt(), sparkle = true, words = w(GOLD), exampleJa = "ポケットカメラ（ゼルダ版）", exampleEn = "Game Boy Camera (Zelda edition)"),
+        Color("gb_clear_pink", false, 0x88F08DC2.toInt(), clear = true, words = w(CLEAR, PINK), exampleJa = "コロコロカービィ", exampleEn = "Kirby Tilt 'n' Tumble"),
         Color("gb_clear_blue", false, 0x885A9BE2.toInt(), clear = true, words = w(CLEAR, BLUE), exampleJa = "モバイルアダプタ GB 対応ソフト", exampleEn = "Mobile Adapter GB games"),
         Color("gb_clear_purple", false, 0x887B50C9.toInt(), clear = true, words = w(CLEAR, PURPLE), exampleJa = "ポケットカメラ（日本）", exampleEn = "Pocket Camera (Japan)"),
         Color("gb_clear_orange", false, 0x88F08B30.toInt(), clear = true, words = w(CLEAR, ORANGE, BLACK), exampleJa = "", exampleEn = "Chee-Chai Alien"),
@@ -94,14 +80,9 @@ object CartColors {
         Color("gba_clear_white", true, 0xAAF1F1F1.toInt(), clear = true, words = w(CLEAR, WHITE), exampleJa = "まわるメイドインワリオ", exampleEn = "Mawaru Made in Wario (Japan)"),
         Color("gba_green_white", true, 0xFF40A64B.toInt(), words = w(GREEN, WHITE), exampleJa = "ヨッシーの万有引力", exampleEn = "Yoshi Topsy-Turvy"),
         Color("gba_white", true, 0xFFF3F3F1.toInt(), words = w(WHITE), exampleJa = "", exampleEn = "GBA Cleaner"),
-        Color("gba_solar", true, 0x99A9B49B.toInt(), clear = true, words = w(CLEAR), exampleJa = "ぼくらの太陽（太陽センサー付き）", exampleEn = "Boktai (solar sensor)"),
-        Color("gba_solar_dark", true, 0x998A987D.toInt(), clear = true, words = w(CLEAR, GRAY), exampleJa = "続・新・ぼくらの太陽（太陽センサー付き）", exampleEn = "Boktai 2 / 3 (solar sensor)"),
-        Color("gba_drill", true, 0xFFB27352.toInt(), words = w(ORANGE, BROWN), exampleJa = "スクリューブレイカー（振動）", exampleEn = "Drill Dozer (rumble)"),
-        Color("gba_famicom_disk", true, 0xFFEBC808.toInt(), words = w(YELLOW), exampleJa = "ファミコンミニ ディスクシステム", exampleEn = "Famicom Mini Disk System"),
     )
 
     fun byId(id: String?) = ALL.firstOrNull { it.id == id }
-
 
     fun forType(gba: Boolean) = ALL.filter { it.gba == gba }
 
@@ -174,9 +155,7 @@ object CartColors {
             "BPE" -> "gba_emerald"
             "BPR" -> "gba_firered"
             "BPG" -> "gba_leafgreen"
-            "U3I" -> "gba_solar"                         // ボクらの太陽
-            "U32", "U33" -> "gba_solar_dark"             // 続・新 ボクらの太陽
-            "V49" -> "gba_drill"                         // スクリューブレイカー
+            "U3I", "U32", "U33" -> "gba_clear"           // ボクらの太陽
             "RZW" -> if (code.endsWith("J")) "gba_clear_white" else "gba_clear_gray" // まわるメイドインワリオ
             "KYG" -> "gba_green_white"                   // ヨッシーの万有引力
             "B4W" -> "gba_red"                           // ロックマンエグゼ4 レッドサン
@@ -200,12 +179,8 @@ object CartColors {
             title.startsWith("POKEMON BLUE") -> return if (japan) "gb_gray" else "gb_blue"
             title.startsWith("POKEMON YELLOW") -> return if (japan) "gb_gray" else "gb_yellow"
             title.startsWith("POKEMON GREEN") -> return "gb_gray"
-            title.startsWith("POKECARD") -> return "gb_black"
-            title.startsWith("POKEMON PINBALL") || title.startsWith("POKEPINBALL") -> return "gb_rumble"
-            title.startsWith("KIRBY TNT") || title.startsWith("KORO") -> return "gb_tilt_pink"
-            title.startsWith("COMMANDMASTER") || title.startsWith("COMMAND MASTER") -> return "gb_tilt_dark"
-            title.startsWith("GAMEBOYCAMERA") || title.startsWith("POCKETCAMERA") -> return if (japan) "gb_camera_clearpurple" else "gb_camera_red"
-            title.startsWith("DRAGONQUEST3") || title.startsWith("DQ3") -> return "gb_dq3"
+            title.startsWith("POKECARD") || title.startsWith("POKEMON PINBALL") || title.startsWith("POKEPINBALL") -> return "gb_black"
+            title.startsWith("KIRBY TNT") || title.startsWith("KORO") -> return "gb_clear_pink"
             title.startsWith("DONKEYKONGLAND") || title.startsWith("DONKEY KONG LAND") -> return "gb_yellow"
         }
         return when (cgb) {
