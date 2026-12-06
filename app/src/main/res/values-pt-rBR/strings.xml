@@ -1295,5 +1295,4 @@
     <string name="border_no_image">Não foi possível ler a imagem</string>
     <string name="rom_boxart_pick">Escolher capa de uma imagem</string>
     <string name="boxart_set">Capa alterada</string>
-    <string name="cart_tab_gb_full">Game Boy</string>
 </resources>

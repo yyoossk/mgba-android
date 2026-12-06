@@ -1295,5 +1295,4 @@
     <string name="border_no_image">Impossible de lire l’image</string>
     <string name="rom_boxart_pick">Choisir la jaquette depuis une image</string>
     <string name="boxart_set">Jaquette modifiée</string>
-    <string name="cart_tab_gb_full">Game Boy</string>
 </resources>

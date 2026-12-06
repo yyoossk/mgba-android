@@ -335,7 +335,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private lateinit var shelf: Cart3DView
+    private lateinit var shelf: CartShelfView
 
     /** ゲーム一覧の表示：一覧（いつもの）かカートリッジか */
     private fun cartMode() = GameConfig.globalPrefs(this).getString("libraryStyle", "list") == "cart"

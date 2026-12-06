@@ -1322,5 +1322,4 @@
     <string name="border_no_image">이미지를 읽지 못했습니다</string>
     <string name="rom_boxart_pick">이미지에서 박스아트 선택</string>
     <string name="boxart_set">박스아트를 바꿨습니다</string>
-    <string name="cart_tab_gb_full">게임보이</string>
 </resources>

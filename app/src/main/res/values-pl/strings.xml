@@ -1295,5 +1295,4 @@
     <string name="border_no_image">Nie udało się odczytać obrazu</string>
     <string name="rom_boxart_pick">Wybierz okładkę z obrazu</string>
     <string name="boxart_set">Zmieniono okładkę</string>
-    <string name="cart_tab_gb_full">Game Boy</string>
 </resources>

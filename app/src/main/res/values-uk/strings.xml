@@ -1295,5 +1295,4 @@
     <string name="border_no_image">Не вдалося прочитати зображення</string>
     <string name="rom_boxart_pick">Вибрати обкладинку із зображення</string>
     <string name="boxart_set">Обкладинку змінено</string>
-    <string name="cart_tab_gb_full">Game Boy</string>
 </resources>
