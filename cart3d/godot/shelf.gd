@@ -103,6 +103,7 @@ var _anim_to := 0.0
 var _anim_t := 0.0
 var _anim_dur := 1.2
 var _last_vp := Vector2.ZERO
+var _last_sa := Rect2i()
 var _last_tap_msec := -100000
 var _last_tap_index := -1
 
@@ -333,7 +334,13 @@ func long_press_current() -> void:
 	bridge.notify_long_pressed(int(entry["_full"]), entry)
 
 # 歯車が押された（設定）。
+var _settings_msec := -100000
 func open_settings() -> void:
+	# 二重に送らない（ボタンの部品とタップの判定の両方から来ることがある）
+	var now := Time.get_ticks_msec()
+	if now - _settings_msec < 800:
+		return
+	_settings_msec = now
 	bridge.notify_settings()
 
 # --- UI コールバック --------------------------------------------------
@@ -689,11 +696,15 @@ func _on_viewport_resized() -> void:
 	# 下の名前の札（大きめ）
 	_caption.position = Vector2(0, vp.y - CAPTION_BOTTOM)
 	_caption.size = Vector2(vp.x, CAPTION_H)
+	# 画面の切り欠きや「戻る・ホーム」の帯がかかる分だけ、歯車とタブを内側へ（歯車が帯の下に隠れて押せなかった）
+	var ins := _safe_insets(vp)
 	if _gear_btn != null:
-		_gear_btn.position = Vector2(vp.x - 78.0, 12)
+		_gear_btn.position = Vector2(vp.x - 78.0 - ins.y, 12)
+	if _tabs != null:
+		_tabs.set_left(18.0 + ins.x)
 	# 狭い画面ではタブを小さくして 4 つとも幅に収める（歯車の分をあけて）
 	if _tabs != null:
-		_tabs.set_compact(vp.x < 1060.0)
+		_tabs.set_compact(vp.x - ins.x - ins.y < 1060.0)
 	if vp.y < 100.0 or vp.x < 100.0:
 		return
 	# 中央の見かけ幅が画面幅の約 92% を超えないようにする係数
@@ -703,6 +714,17 @@ func _on_viewport_resized() -> void:
 	var fit_h := free_h / (0.46 * vp.y * 1.12)
 	_fit = clampf(minf(fit_w, fit_h), 0.2, 1.0)
 	_fit_shelf_y()
+
+# 左右で、画面の切り欠き・ボタンの帯にかかる幅（x＝左、y＝右。棚の座標で）
+func _safe_insets(vp: Vector2) -> Vector2:
+	var ws := Vector2(DisplayServer.window_get_size())
+	var sa := DisplayServer.get_display_safe_area()
+	if ws.x <= 0.0 or sa.size.x <= 0:
+		return Vector2.ZERO
+	var k := vp.x / ws.x
+	var l := clampf(float(sa.position.x) * k, 0.0, vp.x * 0.2)
+	var r := clampf((ws.x - float(sa.end.x)) * k, 0.0, vp.x * 0.2)
+	return Vector2(l, r)
 
 # カートリッジの縦中心が、メニュー下端とゲーム名表示の上端の
 # 中間に来るよう、棚全体の縦オフセットを実測で合わせる。
@@ -802,13 +824,15 @@ func _begin_press(p: Vector2) -> void:
 	_press_msec = Time.get_ticks_msec()
 	_dragging = false
 	_long_fired = false
-	if _is_ui_area(p):
+	if _gear_btn != null and _gear_btn.get_global_rect().grow(16.0).has_point(p):
+		_press_hit = -3
+	elif _is_ui_area(p):
 		_press_hit = -2
 	else:
 		_press_hit = _hit_cart(p)
 
 func _drag_to(p: Vector2) -> void:
-	if not _pressing or _press_hit == -2:
+	if not _pressing or _press_hit <= -2:
 		return
 	var dx := p.x - _press_pos.x
 	if not _dragging:
@@ -832,6 +856,11 @@ func _end_press() -> void:
 		_target = nt
 		_start_anim(float(nt))
 		_sync_current()
+		return
+	if _press_hit == -3:
+		# 歯車：ボタンの部品が押されたことを受け取れない端末があるので、ここで直接見る
+		if Time.get_ticks_msec() - _press_msec <= 1500:
+			open_settings()
 		return
 	if _long_fired or _press_hit < 0:
 		return
@@ -877,8 +906,13 @@ func _hit_cart(p: Vector2) -> int:
 func _process(delta: float) -> void:
 	_frame += 1
 	var vps := get_viewport().get_visible_rect().size
-	if vps != _last_vp:
+	# 画面の大きさ、または切り欠き・帯の幅（30 フレームごとに確かめる）が変わったら並べ直す
+	var sa := _last_sa
+	if _frame % 30 == 0:
+		sa = DisplayServer.get_display_safe_area()
+	if vps != _last_vp or sa != _last_sa:
 		_last_vp = vps
+		_last_sa = sa
 		_on_viewport_resized()
 	_t += delta
 	# 長押しの判定（真ん中を押したまま 500ms）

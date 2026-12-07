@@ -54,6 +54,11 @@ func rect() -> Rect2:
 		return Rect2()
 	return _menu.get_global_rect()
 
+# 左端の位置（画面の切り欠きやボタンの帯の分だけ内側へ）
+func set_left(x: float) -> void:
+	if _menu != null:
+		_menu.position.x = x
+
 # 狭い画面向けの小さい表示にする/戻す。
 func set_compact(c: bool) -> void:
 	if c == _compact:
