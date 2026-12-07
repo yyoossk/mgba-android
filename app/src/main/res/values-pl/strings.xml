@@ -1295,4 +1295,5 @@
     <string name="border_no_image">Nie udało się odczytać obrazu</string>
     <string name="rom_boxart_pick">Wybierz okładkę z obrazu</string>
     <string name="boxart_set">Zmieniono okładkę</string>
+    <string name="cart3d_failed">Nie udało się otworzyć widoku 3D; używany jest zwykły widok</string>
 </resources>

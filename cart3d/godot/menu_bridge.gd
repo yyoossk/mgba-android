@@ -1,0 +1,130 @@
+extends Node
+# menu_bridge.gd
+# Android アプリ (Kotlin) と棚 (shelf.gd) の橋渡しノード。
+# シーン上は Shelf (ルート) の子ノード "MenuBridge" として置かれる
+# (パス: /root/Shelf/MenuBridge)。shelf.gd が _ready() で生成し、
+# 自分自身を bind_shelf() で登録する。
+#
+# アプリ側との接続 (Godot 4.4 の Android プラグインの仕組み):
+# - アプリ → Godot: CartMenuPlugin (Kotlin) がプラグインシグナル
+#   "games_set" (JSON 文字列) を emit する。このノードが _ready() で
+#   Engine シングルトン "CartMenuPlugin" の games_set に接続し、
+#   JSON を解釈して set_games() を呼ぶ。
+# - Godot → アプリ: このノードがプラグインの @UsedByGodot メソッド
+#   onCartChosen / onCartLongPressed / onFilterChanged /
+#   onSettingsRequested を呼ぶ (シングルトンが無い環境 = PC 上の
+#   確認では呼ばず、ローカルシグナルだけ出す)。
+# ローカルのシグナル (cart_chosen 等) は常に emit する。
+
+signal cart_chosen(index: int, entry: Dictionary)
+signal cart_long_pressed(index: int, entry: Dictionary)
+signal filter_changed(filter_id: String)
+signal settings_requested()
+
+const PLUGIN_NAME := "CartMenuPlugin"
+
+var games: Array = []
+var current_filter: String = "all"
+# 現在真ん中に選ばれているゲームの一覧内 index (渡された一覧全体の
+# 中の位置) と、その要素。shelf.gd が選択のたびに更新する。
+var current_index: int = 0
+var current_entry: Dictionary = {}
+
+var _shelf: Node = null
+var _plugin: Object = null
+
+func _ready() -> void:
+	if Engine.has_singleton(PLUGIN_NAME):
+		_plugin = Engine.get_singleton(PLUGIN_NAME)
+		if _plugin != null and _plugin.has_signal("games_set"):
+			_plugin.connect("games_set", _on_plugin_games_set)
+
+# shelf.gd から呼ばれる。棚への委譲先を登録する。
+func bind_shelf(shelf_node: Node) -> void:
+	_shelf = shelf_node
+
+# --- アプリ → Godot -------------------------------------------------
+
+func _on_plugin_games_set(json_text: String) -> void:
+	var parsed: Variant = JSON.parse_string(json_text)
+	if typeof(parsed) == TYPE_ARRAY:
+		set_games(parsed)
+
+# アプリからゲーム一覧を渡す。
+# games の各要素は Dictionary:
+#   {"name": String,          ゲームの名前
+#    "platform": String,      "GB" / "GBC" / "GBA"
+#    "color_id": String,      カートリッジの色 id (説明.md の 5 の一覧)
+#    "label_path": String}    ラベル画像ファイルのパス (端末上の絶対パス。
+#                             空文字なら名前入りの無地ラベルになる)
+# 戻り値: 受け取った件数。棚はこの一覧だけで組み直される。
+func set_games(new_games: Array) -> int:
+	games = new_games.duplicate()
+	if _shelf != null and _shelf.has_method("apply_games"):
+		_shelf.apply_games(games)
+	return games.size()
+
+func game_count() -> int:
+	return games.size()
+
+# 選択を前後に動かす (コントローラーの左右・L/R、スワイプの受け口)。
+# 戻り値: 移動後の index (一覧全体の中の位置)。
+func move(delta: int) -> int:
+	if _shelf != null and _shelf.has_method("move_selection"):
+		_shelf.move_selection(delta)
+	return current_index
+
+# 真ん中のカートリッジを選ぶ (A ボタン / タップの受け口)。
+func choose_current() -> void:
+	if _shelf != null and _shelf.has_method("choose_current"):
+		_shelf.choose_current()
+
+# 真ん中のカートリッジの長押し (X ボタン / 長押しの受け口)。
+func long_press_current() -> void:
+	if _shelf != null and _shelf.has_method("long_press_current"):
+		_shelf.long_press_current()
+
+# 設定を開く (歯車ボタンの受け口)。
+func open_settings() -> void:
+	if _shelf != null and _shelf.has_method("open_settings"):
+		_shelf.open_settings()
+
+# 絞り込みを変える。filter_id: "all" / "GB" / "GBC" / "GBA"。
+# 棚の絞り込みを変え、アプリへ filter_changed を返す。
+func set_filter(filter_id: String) -> void:
+	current_filter = filter_id
+	if _shelf != null and _shelf.has_method("apply_filter"):
+		_shelf.apply_filter(filter_id)
+	_emit_filter_changed(filter_id)
+
+# --- shelf.gd → このノード (状態の同期と通知) ------------------------
+
+# 棚の選択が変わったときに shelf.gd が呼ぶ。
+func sync_current(full_index: int, entry: Dictionary) -> void:
+	current_index = full_index
+	current_entry = entry
+
+# 棚で「遊ぶ」が確定したときに shelf.gd が呼ぶ。
+func notify_chosen(full_index: int, entry: Dictionary) -> void:
+	sync_current(full_index, entry)
+	cart_chosen.emit(full_index, entry)
+	if _plugin != null and _plugin.has_method("onCartChosen"):
+		_plugin.call("onCartChosen", full_index)
+
+# 棚で「長押し (メニュー)」が確定したときに shelf.gd が呼ぶ。
+func notify_long_pressed(full_index: int, entry: Dictionary) -> void:
+	sync_current(full_index, entry)
+	cart_long_pressed.emit(full_index, entry)
+	if _plugin != null and _plugin.has_method("onCartLongPressed"):
+		_plugin.call("onCartLongPressed", full_index)
+
+# 棚で歯車が押されたときに shelf.gd が呼ぶ。
+func notify_settings() -> void:
+	settings_requested.emit()
+	if _plugin != null and _plugin.has_method("onSettingsRequested"):
+		_plugin.call("onSettingsRequested")
+
+func _emit_filter_changed(filter_id: String) -> void:
+	filter_changed.emit(filter_id)
+	if _plugin != null and _plugin.has_method("onFilterChanged"):
+		_plugin.call("onFilterChanged", filter_id)

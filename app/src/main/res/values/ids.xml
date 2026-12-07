@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 3D カートリッジメニュー（Godot）を入れる枠 -->
+    <item name="cart3d_container" type="id" />
+</resources>

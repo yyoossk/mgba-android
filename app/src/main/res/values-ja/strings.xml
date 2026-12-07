@@ -1324,4 +1324,5 @@
     <string name="border_no_image">画像を読めませんでした</string>
     <string name="rom_boxart_pick">ボックスアートを画像から選ぶ</string>
     <string name="boxart_set">ボックスアートを変えました</string>
+    <string name="cart3d_failed">3D のカートリッジ表示を開けなかったので、今までのカートリッジ表示にしました</string>
 </resources>

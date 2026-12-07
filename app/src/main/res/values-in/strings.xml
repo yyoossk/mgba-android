@@ -1295,4 +1295,5 @@
     <string name="border_no_image">Gambar tidak bisa dibaca</string>
     <string name="rom_boxart_pick">Pilih box art dari gambar</string>
     <string name="boxart_set">Box art diganti</string>
+    <string name="cart3d_failed">Tampilan kartrid 3D tidak bisa dibuka, jadi tampilan biasa dipakai</string>
 </resources>

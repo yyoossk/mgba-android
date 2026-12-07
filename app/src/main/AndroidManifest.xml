@@ -87,6 +87,15 @@
             </intent-filter>
         </activity>
 
+        <!-- 3D カートリッジメニュー（Godot）。Godot は 1 つのプロセスに 1 つだけなので、別のプロセスで動かす -->
+        <activity
+            android:name=".CartMenuActivity"
+            android:exported="false"
+            android:process=":cart3d"
+            android:theme="@style/Theme.MGBA.Game"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:screenOrientation="fullUser"
+            android:resizeableActivity="true" />
         <activity
             android:name=".EmulatorActivity"
             android:exported="false"

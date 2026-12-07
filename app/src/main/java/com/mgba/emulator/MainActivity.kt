@@ -245,6 +245,7 @@ class MainActivity : AppCompatActivity() {
             }
             R.id.action_view_mode -> {
                 GameConfig.globalPrefs(this).edit().putString("libraryStyle", if (cartMode()) "list" else "cart").apply()
+                lib.edit().remove("cart3dBroken").apply() // 選び直したら、3D をもう一度試す
                 applyViewMode()
             }
             R.id.action_only_fav -> {
@@ -337,11 +338,74 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var shelf: CartShelfView
 
+    // ---- 3D カートリッジメニュー（Godot。別の画面・別のプロセス） ----
+    /** 3D の画面を開いている途中・開いている（もう一度開かない） */
+    private var cart3dOpen = false
+    private var cart3dOpenedAt = 0L
+
+    /** カートリッジ表示を 3D（Godot）で出すか：カートリッジ表示で、arm64 の端末で、前に開けなかったことがない */
+    private fun cart3dMode() = cartMode() && CartMenuActivity.supported() && !lib.getBoolean("cart3dBroken", false)
+
+    private val cart3d = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        cart3dOpen = false
+        val data = r.data
+        val action = data?.getStringExtra(CartMenuActivity.RESULT_ACTION)
+        if (action == null) {
+            // 開いてすぐ閉じた（Godot の画面が動かなかった）ときは、今までのカートリッジ表示に戻す
+            if (android.os.SystemClock.uptimeMillis() - cart3dOpenedAt < 4000) {
+                lib.edit().putBoolean("cart3dBroken", true).apply()
+                Toast.makeText(this, R.string.cart3d_failed, Toast.LENGTH_LONG).show()
+                applyViewMode()
+            }
+            return@registerForActivityResult
+        }
+        val entry = data.getStringExtra(CartMenuActivity.RESULT_ROM)?.let { n -> store.listRoms().firstOrNull { it.name == n } }
+        when (action) {
+            CartMenuActivity.ACTION_PLAY -> entry?.let { launch(it) }
+            CartMenuActivity.ACTION_MENU -> entry?.let { showRomMenu(it) }
+            CartMenuActivity.ACTION_SETTINGS -> showCart3dSettings()
+            CartMenuActivity.ACTION_BACK -> finish()
+        }
+    }
+
+    /** 3D の画面を開く（ダイアログを閉じたときや、遊び終わって戻ったときにも、自動でまた開く） */
+    private fun openCart3d() {
+        if (cart3dOpen || !cart3dMode() || isFinishing) return
+        cart3dOpen = true
+        cart3dOpenedAt = android.os.SystemClock.uptimeMillis()
+        val roms = Library.arrange(store, lib, store.listRoms(), query)
+        cart3d.launch(CartMenuActivity.intent(this, store, lib, roms))
+        overridePendingTransition(0, 0)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) openCart3d()
+    }
+
+    /** 3D の画面の歯車：設定・一覧で表示・ゲームを追加 */
+    private fun showCart3dSettings() {
+        PadDialog(this)
+            .setItems(arrayOf(getString(R.string.settings_title), getString(R.string.menu_view_list), getString(R.string.add_title))) { _, which ->
+                when (which) {
+                    0 -> SettingsActivity.open(this, null)
+                    1 -> {
+                        GameConfig.globalPrefs(this).edit().putString("libraryStyle", "list").apply()
+                        applyViewMode()
+                    }
+                    else -> findViewById<View>(R.id.add)?.performClick()
+                }
+            }
+            .show()
+    }
+
     /** ゲーム一覧の表示：一覧（いつもの）かカートリッジか */
     private fun cartMode() = GameConfig.globalPrefs(this).getString("libraryStyle", "list") == "cart"
 
     private fun applyViewMode() {
-        val cart = cartMode()
+        // 3D で出すときは、後ろは一覧のまま（3D の画面を上に開く）
+        val cart = cartMode() && !cart3dMode()
+        if (cart3dMode()) openCart3d()
         findViewById<View>(R.id.list).visibility = if (cart) View.GONE else View.VISIBLE
         shelf.visibility = if (cart) View.VISIBLE else View.GONE
         if (cart) shelf.requestFocus()

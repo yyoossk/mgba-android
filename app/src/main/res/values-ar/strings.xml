@@ -1295,4 +1295,5 @@
     <string name="border_no_image">تعذرت قراءة الصورة</string>
     <string name="rom_boxart_pick">اختيار صورة العلبة من صورة</string>
     <string name="boxart_set">تم تغيير صورة العلبة</string>
+    <string name="cart3d_failed">تعذّر فتح عرض الخراطيش ثلاثي الأبعاد، فاستُخدم العرض العادي</string>
 </resources>

@@ -1,0 +1,106 @@
+package com.mgba.emulator
+
+import org.godotengine.godot.Godot
+import org.godotengine.godot.plugin.GodotPlugin
+import org.godotengine.godot.plugin.SignalInfo
+import org.godotengine.godot.plugin.UsedByGodot
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Godot Android plugin that connects the Kotlin side with the
+ * menu_bridge.gd node inside the Godot project.
+ *
+ * Direction app -> Godot: setGames() emits this plugin's "games_set"
+ * signal with a JSON string; menu_bridge.gd connects to that signal,
+ * parses the JSON and rebuilds the shelf from the list alone.
+ *
+ * Direction Godot -> app: menu_bridge.gd calls the @UsedByGodot
+ * methods below on the plugin singleton (Engine.get_singleton).
+ * Indices are positions in the full list passed to setGames(), so
+ * they are resolved against the stored copy here.
+ *
+ * The plugin instance is created by CartMenuFragment (it overrides
+ * GodotHost.getHostPlugins). No existing app file is edited by this
+ * package; see 説明.md section 1.
+ */
+class CartMenuPlugin(godot: Godot) : GodotPlugin(godot) {
+
+    override fun getPluginName(): String = "CartMenuPlugin"
+
+    override fun getPluginSignals(): Set<SignalInfo> = setOf(
+        SignalInfo("games_set", String::class.java)
+    )
+
+    /** Set by CartMenuFragment to receive menu events. */
+    var listener: CartMenuListener? = null
+
+    /** The last game list passed with setGames(), kept so signal indices can be resolved. */
+    private var games: List<CartMenuGame> = emptyList()
+
+    /**
+     * Hand the game list to the Godot side. Emits the "games_set"
+     * plugin signal with a JSON array; each element is an object with
+     * the keys "name", "platform", "color_id", "label_path"
+     * (label_path is "" when null). Safe to call before the Godot
+     * scene is up only via CartMenuFragment, which queues the list
+     * until this plugin exists.
+     */
+    /** 最後に渡した一覧（JSON）。Godot の準備ができてから、もう一度送るのに使う */
+    private var lastJson: String? = null
+
+    /**
+     * Godot の画面ができあがったら、一覧をもう一度送る
+     * （プラグインを作った直後に送った分は、GDScript がまだつながっていないので届かない）
+     */
+    override fun onGodotMainLoopStarted() {
+        super.onGodotMainLoopStarted()
+        resend()
+        // 念のため、少しあとにもう一度（シーンの _ready がまだのときのため）
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ resend() }, 600)
+    }
+
+    private fun resend() {
+        val json = lastJson ?: return
+        runOnRenderThread { emitSignal("games_set", json) }
+    }
+
+    fun setGames(games: List<CartMenuGame>) {
+        this.games = games
+        val arr = JSONArray()
+        for (g in games) {
+            arr.put(JSONObject().apply {
+                put("name", g.name)
+                put("platform", g.platform)
+                put("color_id", g.colorId)
+                put("label_path", g.labelPath ?: "")
+            })
+        }
+        lastJson = arr.toString()
+        resend()
+    }
+
+    /** Called from GDScript (menu_bridge.gd) when the centered cartridge is chosen. */
+    @UsedByGodot
+    fun onCartChosen(index: Int) {
+        games.getOrNull(index)?.let { listener?.onCartChosen(it) }
+    }
+
+    /** Called from GDScript (menu_bridge.gd) on long-press of the centered cartridge. */
+    @UsedByGodot
+    fun onCartLongPressed(index: Int) {
+        games.getOrNull(index)?.let { listener?.onCartLongPressed(it) }
+    }
+
+    /** Called from GDScript (menu_bridge.gd) when the filter tab changes. */
+    @UsedByGodot
+    fun onFilterChanged(filterId: String) {
+        listener?.onFilterChanged(filterId)
+    }
+
+    /** Called from GDScript (menu_bridge.gd) when the gear button is tapped. */
+    @UsedByGodot
+    fun onSettingsRequested() {
+        listener?.onSettingsRequested()
+    }
+}

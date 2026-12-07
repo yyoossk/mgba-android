@@ -1,0 +1,41 @@
+package com.mgba.emulator
+
+/**
+ * Data and callback types for the Godot 3D cartridge menu.
+ * New file for the cart3d-menu handoff package; nothing existing is modified.
+ * See 説明.md sections 2 and 3.
+ */
+
+/** One game handed from the app to the menu. */
+data class CartMenuGame(
+    /** Game name shown under the shelf and on the fallback label plate. */
+    val name: String,
+    /** "GB", "GBC" or "GBA". */
+    val platform: String,
+    /** Cartridge color id. See 説明.md section 5 for the full list. */
+    val colorId: String,
+    /**
+     * Absolute path of the label image file on the device, or null.
+     * Applied at runtime: the image is pasted onto the cartridge's
+     * separate label plate (see 説明.md section 4). When null, empty
+     * or unreadable, the plate shows the game name in white on navy.
+     */
+    val labelPath: String? = null,
+    /** アプリの中でのゲームの名前（ROM のファイル名）。選ばれたゲームをアプリが見分けるのに使う */
+    val id: String = name,
+)
+
+/** Events returned from the menu to the app. */
+interface CartMenuListener {
+    /** The centered cartridge was tapped (or A pressed): play this game. */
+    fun onCartChosen(game: CartMenuGame)
+
+    /** The centered cartridge was long-pressed (or X pressed): open the game menu. */
+    fun onCartLongPressed(game: CartMenuGame)
+
+    /** The filter tab changed. filterId: "all", "GB", "GBC" or "GBA". */
+    fun onFilterChanged(filterId: String)
+
+    /** The gear button was tapped: open the app settings. */
+    fun onSettingsRequested()
+}

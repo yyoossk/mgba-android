@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://cart3dshelf01"]
+
+[ext_resource type="Script" path="res://shelf.gd" id="1"]
+
+[node name="Shelf" type="Node3D"]
+script = ExtResource("1")

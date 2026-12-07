@@ -25,6 +25,7 @@ Requires Android 8.0 or later. The app checks for updates and can install new ve
 - Automatic patching (.ips / .ups / .bps / .xdelta and more), cheats
 - Link cable: two games on one device, local Wi-Fi, internet, Wi-Fi Direct, Bluetooth, rollback netplay
 - Saves of RetroArch and other emulators: import them, or use that folder directly (saves are written back to it)
+- 3D cartridge shelf (Godot) for the cartridge view on arm64 devices
 - Box art in the game list (fetched automatically, shown in its real aspect ratio; an icon is shown when none is found)
 - Any folder can be chosen, including Download and the top of the storage (after allowing All files access)
 - Device frames (skins) in portrait: the game appears inside the screen of a skin, and the buttons drawn on the skin can be pressed. Find and download skins inside the app (Skins4Delta, DeltaStyles, Delta Skins, LitRitt, Pizza Boy skins on itch.io, RetroArch overlays), or import files: Delta (.deltaskin), RetroArch overlays (zip or folder) and picture skins such as Pizza Boy backgrounds. No skins are included in the app
@@ -114,6 +115,15 @@ Android 8.0 以上で動きます。新しい版はアプリが自動で確か�
 - 「画像から枠を取り込む…」で画像（PNG・JPEG・WebP など）を選ぶと、画面を入れる場所を自動で探して取り込みます。画面の部分は透明か真っ黒にしておきます（256×224 のスーパーゲームボーイの枠の形の画像なら、そのままでも使えます）
 - 取り込んだ枠は見本の絵の一覧から選べ、ほかのゲームでも使えます。「取り込んだ枠を消す」で消せます
 - 枠を選んだゲームでは、スーパーゲームボーイの枠は出しません（二重にならないように）
+
+## 3D カートリッジメニュー
+
+- 一覧の画面の右上の ⋮ → カートリッジで表示 にすると、Godot で作った 3D の棚でゲームが並びます（arm64-v8a の端末だけ。ほかの端末は今までのカートリッジ表示）
+- 横に送って選び、真ん中を押すと遊ぶ、長押しでゲームのメニュー、上のタブで すべて／ゲームボーイ／ゲームボーイカラー／ゲームボーイアドバンス を絞り込み、右上の歯車で 設定・一覧で表示・ゲームを追加
+- ラベルは 本物のラベルの画像 → ボックスアート → 画面写真 の順で貼り、無ければゲームの名前のラベル。色はゲームごとの「カートリッジの色」
+- 3D の棚は別の画面（別のプロセス）で動きます。遊び終わったり、メニューを閉じたりすると、自動でまた 3D の棚に戻ります
+- 開けなかったときは、自動で今までのカートリッジ表示に切り替わります（⋮ からカートリッジで表示を選び直すと、もう一度 3D を試します）
+- Godot のプロジェクト（元のデータ）は `cart3d/` にあります。書き出した画面は `app/src/main/assets/cart3d_menu.pck`
 
 ## ボックスアート（一覧の画像）
 

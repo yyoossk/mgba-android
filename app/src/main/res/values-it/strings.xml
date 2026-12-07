@@ -1295,4 +1295,5 @@
     <string name="border_no_image">Impossibile leggere l’immagine</string>
     <string name="rom_boxart_pick">Scegli la copertina da un’immagine</string>
     <string name="boxart_set">Copertina cambiata</string>
+    <string name="cart3d_failed">Impossibile aprire la vista 3D delle cartucce; si usa quella normale</string>
 </resources>
