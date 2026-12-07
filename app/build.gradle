@@ -18,7 +18,7 @@ android {
     // Godot の画面のファイル（.pck）は圧縮しない（Godot がそのまま読む）
     androidResources { noCompress += ['pck'] }
     namespace 'com.mgba.emulator'
-    compileSdk 35
+    compileSdk 36 // AVIF の部品（avif-coder 2.2.0）が 36 以上を求める（動作の基準の targetSdk は 35 のまま）
     ndkVersion '27.0.12077973'
 
     defaultConfig {
