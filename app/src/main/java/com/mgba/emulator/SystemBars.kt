@@ -11,14 +11,16 @@ import androidx.core.view.WindowInsetsControllerCompat
  * 画面の端から内側へスライドすると少しのあいだだけ出て、また自動で隠れる。
  */
 object SystemBars {
-    fun hide(a: Activity) {
+    fun hide(a: Activity) = hideWindow(a.window)
+
+    fun hideWindow(w: android.view.Window) {
         runCatching {
             if (Build.VERSION.SDK_INT >= 28) {
-                a.window.attributes = a.window.attributes.apply {
+                w.attributes = w.attributes.apply {
                     layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
                 }
             }
-            WindowInsetsControllerCompat(a.window, a.window.decorView).apply {
+            WindowInsetsControllerCompat(w, w.decorView).apply {
                 systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 hide(WindowInsetsCompat.Type.systemBars())
             }

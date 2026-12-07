@@ -867,13 +867,8 @@ func _end_press() -> void:
 	if Time.get_ticks_msec() - _press_msec > 600:
 		return
 	if _press_hit == _target:
-		var now := Time.get_ticks_msec()
-		if _last_tap_index == _press_hit and now - _last_tap_msec <= 600:
-			_last_tap_msec = -100000
-			choose_current()
-		else:
-			_last_tap_msec = now
-			_last_tap_index = _press_hit
+		# 真ん中のカートリッジは 1 回のタップで起動
+		choose_current()
 	else:
 		_last_tap_msec = -100000
 		select_view_index(_press_hit)

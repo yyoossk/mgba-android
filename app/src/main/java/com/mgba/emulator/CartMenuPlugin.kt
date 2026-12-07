@@ -61,6 +61,8 @@ class CartMenuPlugin(godot: Godot) : GodotPlugin(godot) {
      */
     override fun onGodotMainLoopStarted() {
         super.onGodotMainLoopStarted()
+        // 一覧の画面に「3D の棚は動いた」と知らせる（別のプロセスなのでファイルで）
+        runCatching { activity?.let { java.io.File(it.filesDir, "cart3d_started").writeText(System.currentTimeMillis().toString()) } }
         resend()
         // 念のため、少しあとにもう一度（シーンの _ready がまだのときのため）
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ resend() }, 600)

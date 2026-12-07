@@ -283,8 +283,9 @@ static void drcUpdate(void) {
 	double err = (target - fill) / target; /* たまりが少ない → 正（多めに作る） */
 	if (err > 1) err = 1;
 	if (err < -1) err = -1;
-	double want = drcClock * (1.0 + err * (drcGentle ? 0.003 : 0.01)); /* 本当の速さ × たまりの調整 */ /* 最大 ±1%（60Hz より少し速い画面でも追いつけるように）。いつも使うときは ±0.3% */
-	drcRatio = drcRatio * 0.9 + want * 0.1;
+	/* v1.5.2：音の高さがゆれて「実機と違う」に聞こえていたので、変える幅を ±0.5% までにし、ゆっくり合わせる */
+	double want = drcClock * (1.0 + err * (drcGentle ? 0.003 : 0.005)); /* 本当の速さ × たまりの調整 */ /* 最大 ±1%（60Hz より少し速い画面でも追いつけるように）。いつも使うときは ±0.3% */
+	drcRatio = drcRatio * 0.99 + want * 0.01;
 #ifndef MGBA_DEV
 	blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), afxSourceRate() * drcRatio);
 	blip_set_rates(core->getAudioChannel(core, 1), core->frequency(core), afxSourceRate() * drcRatio);

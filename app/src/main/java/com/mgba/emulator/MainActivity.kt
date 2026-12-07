@@ -338,6 +338,8 @@ class MainActivity : AppCompatActivity() {
     /** 3D の画面を開いている途中・開いている（もう一度開かない） */
     private var cart3dOpen = false
     private var cart3dOpenedAt = 0L
+    private var cart3dOpenedWall = 0L
+    private var cart3dFails = 0
 
     /** カートリッジ表示を 3D（Godot）で出すか：カートリッジ表示で、arm64 の端末で、前に開けなかったことがない */
     private fun cart3dMode() = cartMode()
@@ -347,14 +349,23 @@ class MainActivity : AppCompatActivity() {
         val data = r.data
         val action = data?.getStringExtra(CartMenuActivity.RESULT_ACTION)
         if (action == null) {
-            // 開いてすぐ閉じた（Godot の画面が動かなかった）ときは、今までのカートリッジ表示に戻す
-            if (android.os.SystemClock.uptimeMillis() - cart3dOpenedAt < 4000) {
-                lib.edit().putLong("cart3dBrokenVer", appVersion()).apply()
-                Toast.makeText(this, R.string.cart3d_failed, Toast.LENGTH_LONG).show()
-                applyViewMode()
-            }
+            // Godot が一度も動き出さないまま閉じたのが 2 回続いたときだけ、シンプルな一覧にする
+            // （前は、すぐ閉じただけで「開けない端末」とみなし、この版ではずっとシンプルな一覧に戻っていた）
+            val started = runCatching { java.io.File(filesDir, "cart3d_started").readText().trim().toLong() }.getOrDefault(0L) >= cart3dOpenedWall
+            if (!started && android.os.SystemClock.uptimeMillis() - cart3dOpenedAt < 4000) {
+                cart3dFails++
+                if (cart3dFails >= 2) {
+                    lib.edit().putLong("cart3dBrokenVer", appVersion()).apply()
+                    Toast.makeText(this, R.string.cart3d_failed, Toast.LENGTH_LONG).show()
+                    applyViewMode()
+                    return@registerForActivityResult
+                }
+            } else cart3dFails = 0
+            // もう一度開く（前のプロセスが終わるのを少し待つ）
+            window.decorView.postDelayed({ if (hasWindowFocus()) openCart3d() }, 700)
             return@registerForActivityResult
         }
+        cart3dFails = 0
         val entry = data.getStringExtra(CartMenuActivity.RESULT_ROM)?.let { n -> store.listRoms().firstOrNull { it.name == n } }
         when (action) {
             CartMenuActivity.ACTION_PLAY -> entry?.let { launch(it) }
@@ -369,6 +380,7 @@ class MainActivity : AppCompatActivity() {
         if (cart3dOpen || !cart3dMode() || isFinishing) return
         cart3dOpen = true
         cart3dOpenedAt = android.os.SystemClock.uptimeMillis()
+        cart3dOpenedWall = System.currentTimeMillis()
         val roms = Library.arrange(store, lib, store.listRoms(), query)
         cart3d.launch(CartMenuActivity.intent(this, store, lib, roms))
         overridePendingTransition(0, 0)
@@ -431,8 +443,14 @@ class MainActivity : AppCompatActivity() {
     private fun applyViewMode() {
         // カートリッジ表示は 3D の棚（別の画面）だけ。後ろはいつもシンプルな一覧
         val cart = false
-        if (cart3dMode()) openCart3d()
-        findViewById<View>(R.id.list).visibility = if (cart) View.GONE else View.VISIBLE
+        val in3d = cart3dMode()
+        if (in3d) openCart3d()
+        // 3D の棚のときは、後ろのシンプルな一覧を見せない（設定やゲームの追加のダイアログ、遊び終わったあとも、
+        // シンプルな一覧に戻ったように見えていた）。棚と同じ色の無地にする
+        findViewById<View>(R.id.toolbar)?.let { (it.parent as? View)?.visibility = if (in3d) View.GONE else View.VISIBLE }
+        findViewById<View>(R.id.add)?.visibility = if (in3d) View.INVISIBLE else View.VISIBLE
+        window.decorView.setBackgroundColor(if (in3d) 0xFFF1F1F6.toInt() else android.graphics.Color.TRANSPARENT)
+        findViewById<View>(R.id.list).visibility = if (in3d || cart) View.INVISIBLE else View.VISIBLE
         shelf.visibility = if (cart) View.VISIBLE else View.GONE
         if (cart) shelf.requestFocus()
         invalidateOptionsMenu()

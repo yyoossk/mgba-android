@@ -172,10 +172,11 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         am?.getProperty(android.media.AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull()?.let { put("android.audioRate", it.toString()) }
         val pro = context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_AUDIO_PRO)
         // USB の DAC・イヤホンは遅れが小さく安定しているので、バッファを最小にする
-        put("android.audioBursts", if ((pro && bool("audioProMode", true)) || (bool("usbAudioFast", true) && AudioRoute.isUsb(context))) "1" else "2")
+        // v1.5.2：バッファを最小（1 回分）にするとビリビリと途切れる端末が多かったので、プロ用・USB でも 2 回分、ふつうは 3 回分
+        put("android.audioBursts", if ((pro && bool("audioProMode", true)) || (bool("usbAudioFast", true) && AudioRoute.isUsb(context))) "2" else "3")
         put("android.ffAudio", if (bool("turboSound", true)) "1" else "0") // ターボ中も音を出す（設定で消せる）
         // 音の加工：補間の方式・ステレオ・音量そろえ・低音・ヘッドホン向けの広がり
-        put("android.audioInterp", if (auto && game.getString("audioInterp", "").isNullOrEmpty()) AutoQuality.audioInterp(tier) else str("audioInterp", "0"))
+        put("android.audioInterp", if (auto && game.getString("audioInterp", "").isNullOrEmpty()) "0" else str("audioInterp", "0")) // v1.5.2：自動は mGBA そのままの音（独自の変換はビリビリの元になっていた）
         put("android.audioStereo", str("audioStereo", "0"))
         put("android.audioNormalize", if (bool("audioNormalize", false)) "1" else "0")
         put("android.audioBass", str("audioBass", "0"))
