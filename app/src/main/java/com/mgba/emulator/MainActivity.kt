@@ -371,7 +371,7 @@ class MainActivity : AppCompatActivity() {
         when (action) {
             CartMenuActivity.ACTION_PLAY -> entry?.let { launch(it) }
             CartMenuActivity.ACTION_MENU -> entry?.let { showRomMenu(it) }
-            CartMenuActivity.ACTION_SETTINGS -> showCart3dSettings()
+            CartMenuActivity.ACTION_SETTINGS -> data.getIntExtra(CartMenuActivity.RESULT_ITEM, -1).let { if (it >= 0) cart3dSettingsItem(it) else showCart3dSettings() }
             CartMenuActivity.ACTION_BACK -> finish()
         }
     }
@@ -412,22 +412,27 @@ class MainActivity : AppCompatActivity() {
             .setItems(arrayOf(getString(R.string.settings_title), getString(R.string.menu_sort),
                 (if (lib.getBoolean("onlyFavorites", false)) "✓ " else "") + getString(R.string.menu_only_fav),
                 getString(R.string.menu_view_list), getString(R.string.add_title))) { _, which ->
-                when (which) {
-                    0 -> SettingsActivity.open(this, null)
-                    1 -> chooseSort()
-                    2 -> {
-                        lib.edit().putBoolean("onlyFavorites", !lib.getBoolean("onlyFavorites", false)).apply()
-                        invalidateOptionsMenu()
-                        refresh()
-                    }
-                    3 -> {
-                        GameConfig.globalPrefs(this).edit().putString("libraryStyle", "list").apply()
-                        applyViewMode()
-                    }
-                    else -> findViewById<View>(R.id.add)?.performClick()
-                }
+                cart3dSettingsItem(which)
             }
             .show()
+    }
+
+    /** 歯車のメニューの項目（3D の棚から番号で受け取ることもある） */
+    private fun cart3dSettingsItem(which: Int) {
+        when (which) {
+            0 -> SettingsActivity.open(this, null)
+            1 -> chooseSort()
+            2 -> {
+                lib.edit().putBoolean("onlyFavorites", !lib.getBoolean("onlyFavorites", false)).apply()
+                invalidateOptionsMenu()
+                refresh()
+            }
+            3 -> {
+                GameConfig.globalPrefs(this).edit().putString("libraryStyle", "list").apply()
+                applyViewMode()
+            }
+            else -> findViewById<View>(R.id.add)?.performClick()
+        }
     }
 
     /** ゲーム一覧の表示：一覧（いつもの）かカートリッジか */

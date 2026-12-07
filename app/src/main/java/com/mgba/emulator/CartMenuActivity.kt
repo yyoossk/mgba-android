@@ -100,9 +100,32 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         runOnUiThread { window.decorView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
     }
 
+    /**
+     * 歯車：この画面の上にメニューを出す（前は一覧の画面に戻ってから出していたので、戻るときに 3D の棚を
+     * 開き直すまでの変な表示が入っていた）。「設定」はこの画面から直接開くので、閉じるとすぐ棚に戻る。
+     * 並べ替え・お気に入りだけ・一覧で表示・ゲームを追加は、一覧の画面でするので結果で返す。
+     */
     override fun onSettingsRequested() {
-        runOnUiThread { finishWith(ACTION_SETTINGS) }
+        runOnUiThread {
+            if (done || settingsMenuOpen) return@runOnUiThread
+            settingsMenuOpen = true
+            val prefs = Library.prefs(this)
+            PadDialog(this)
+                .setItems(arrayOf(getString(R.string.settings_title), getString(R.string.menu_sort),
+                    (if (prefs.getBoolean("onlyFavorites", false)) "✓ " else "") + getString(R.string.menu_only_fav),
+                    getString(R.string.menu_view_list), getString(R.string.add_title))) { _, which ->
+                    if (which == 0) SettingsActivity.open(this, null)
+                    else {
+                        done = true
+                        setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_ACTION, ACTION_SETTINGS).putExtra(RESULT_ITEM, which))
+                        finish()
+                    }
+                }
+                .setOnDismissListener { settingsMenuOpen = false }
+                .show()
+        }
     }
+    private var settingsMenuOpen = false
 
     // ---- コントローラー（Godot の画面は自分でボタンを受け取れないことがあるので、ここで受けて棚へ知らせる） ----
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -158,6 +181,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         const val ACTION_PLAY = "play"
         const val ACTION_MENU = "menu"
         const val ACTION_SETTINGS = "settings"
+        const val RESULT_ITEM = "item"
         const val ACTION_BACK = "back"
 
         /** この端末で Godot の画面を使えるか（Godot は arm64-v8a だけ入れている） */
