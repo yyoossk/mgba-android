@@ -619,7 +619,7 @@ git clone --recursive https://github.com/yyoossk/mgba-android
 | ターボ（押している間だけ） | R2 | R2 | L |
 | メニュー | MODE（ホーム） | ホーム | F1 / Esc |
 
-AYN Thor の本体のボタンは、A と B を入れ替えて動きます（本体の A ＝ GBA の B、本体の B ＝ GBA の A。自動）。変えたいときは ⋮ →「設定」→「入力」の「本体のボタン（AYN Thor など）」で選べます。
+AYN Thor の本体のボタンは、A と B を入れ替えて動きます（本体の A ＝ GBA の B、本体の B ＝ GBA の A。自動）。変えたいときは ⋮ →「設定」→「入力」の「本体のボタン（AYN Thor など）」で選べます。メニュー（一覧・3D の棚・ダイアログ）では、本体の A で決定、本体の B で戻ります。
 
 ## ライセンス
 
