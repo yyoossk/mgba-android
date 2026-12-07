@@ -339,6 +339,7 @@ class MainActivity : AppCompatActivity() {
     private var cart3dOpen = false
     private var cart3dOpenedAt = 0L
     private var cart3dOpenedWall = 0L
+    private var normalBg: android.graphics.drawable.Drawable? = null
     private var cart3dFails = 0
 
     /** カートリッジ表示を 3D（Godot）で出すか：カートリッジ表示で、arm64 の端末で、前に開けなかったことがない */
@@ -449,7 +450,10 @@ class MainActivity : AppCompatActivity() {
         // シンプルな一覧に戻ったように見えていた）。棚と同じ色の無地にする
         findViewById<View>(R.id.toolbar)?.let { (it.parent as? View)?.visibility = if (in3d) View.GONE else View.VISIBLE }
         findViewById<View>(R.id.add)?.visibility = if (in3d) View.INVISIBLE else View.VISIBLE
-        window.decorView.setBackgroundColor(if (in3d) 0xFFF1F1F6.toInt() else android.graphics.Color.TRANSPARENT)
+        // ふだんの背景（テーマの色）は残しておいて戻す（前は透明にしてしまい、シンプルな一覧の背景が真っ黒になっていた）
+        if (normalBg == null) normalBg = window.decorView.background ?: android.graphics.drawable.ColorDrawable(
+            android.util.TypedValue().also { theme.resolveAttribute(android.R.attr.colorBackground, it, true) }.data)
+        if (in3d) window.decorView.setBackgroundColor(0xFFF1F1F6.toInt()) else window.decorView.background = normalBg
         findViewById<View>(R.id.list).visibility = if (in3d || cart) View.INVISIBLE else View.VISIBLE
         shelf.visibility = if (cart) View.VISIBLE else View.GONE
         if (cart) shelf.requestFocus()
