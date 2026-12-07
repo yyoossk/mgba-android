@@ -1257,7 +1257,6 @@
     <string name="cart_hint">Листайте для выбора · Нажмите центральный картридж, чтобы играть · Долгое нажатие — меню</string>
     <string name="cart_color_title">Цвет картриджа</string>
     <string name="cart_color_auto">Авто (настоящий картридж): %1$s</string>
-    <string name="menu_view_cart">Показать картриджами</string>
     <string name="menu_view_list">Показать списком</string>
     <string name="add_folder_import">Выбрать папку и импортировать (скопировать все игры в приложение)</string>
     <string name="folder_pick_how">Как выбрать папку</string>
@@ -1296,4 +1295,5 @@
     <string name="rom_boxart_pick">Выбрать обложку из изображения</string>
     <string name="boxart_set">Обложка изменена</string>
     <string name="cart3d_failed">Не удалось открыть вид картриджей, показан простой список</string>
+    <string name="menu_view_cart">3D-меню картриджей</string>
 </resources>

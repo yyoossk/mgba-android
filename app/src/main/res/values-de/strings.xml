@@ -1257,7 +1257,6 @@
     <string name="cart_hint">Wischen zum Wählen · Mittleres Modul antippen zum Spielen · Lange drücken: Menü</string>
     <string name="cart_color_title">Modulfarbe</string>
     <string name="cart_color_auto">Automatisch (echtes Modul): %1$s</string>
-    <string name="menu_view_cart">Als Module anzeigen</string>
     <string name="menu_view_list">Als Liste anzeigen</string>
     <string name="add_folder_import">Ordner wählen und importieren (kopiert alle Spiele in die App)</string>
     <string name="folder_pick_how">Ordner auswählen über</string>
@@ -1296,4 +1295,5 @@
     <string name="rom_boxart_pick">Cover aus Bild wählen</string>
     <string name="boxart_set">Cover geändert</string>
     <string name="cart3d_failed">Modulansicht konnte nicht geöffnet werden; die einfache Liste wird angezeigt</string>
+    <string name="menu_view_cart">3D-Modulmenü</string>
 </resources>

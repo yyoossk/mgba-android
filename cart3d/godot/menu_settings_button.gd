@@ -9,20 +9,20 @@ extends RefCounted
 # 戻り値は作った Button（画面サイズ変更時の位置直し用）。
 static func build_button(layer: CanvasLayer, on_pressed: Callable) -> Button:
 	var gear_btn := Button.new()
-	gear_btn.size = Vector2(46, 46)
+	gear_btn.size = Vector2(60, 60)
 	gear_btn.focus_mode = Control.FOCUS_NONE
 	gear_btn.icon = load("res://assets/gear.png")
 	gear_btn.expand_icon = true
 	var gs := StyleBoxFlat.new()
 	gs.bg_color = Color(0.165, 0.141, 0.251, 0.122)
-	gs.corner_radius_top_left = 23
-	gs.corner_radius_top_right = 23
-	gs.corner_radius_bottom_left = 23
-	gs.corner_radius_bottom_right = 23
-	gs.content_margin_left = 9
-	gs.content_margin_right = 9
-	gs.content_margin_top = 9
-	gs.content_margin_bottom = 9
+	gs.corner_radius_top_left = 30
+	gs.corner_radius_top_right = 30
+	gs.corner_radius_bottom_left = 30
+	gs.corner_radius_bottom_right = 30
+	gs.content_margin_left = 12
+	gs.content_margin_right = 12
+	gs.content_margin_top = 12
+	gs.content_margin_bottom = 12
 	gear_btn.add_theme_stylebox_override("normal", gs)
 	gear_btn.add_theme_stylebox_override("hover", gs)
 	gear_btn.add_theme_stylebox_override("pressed", gs)

@@ -1257,7 +1257,6 @@
     <string name="cart_hint">Seçmek için kaydırın · Oynamak için ortadaki kartuşa dokunun · Menü için basılı tutun</string>
     <string name="cart_color_title">Kartuş rengi</string>
     <string name="cart_color_auto">Otomatik (gerçek kartuş): %1$s</string>
-    <string name="menu_view_cart">Kartuş olarak göster</string>
     <string name="menu_view_list">Liste olarak göster</string>
     <string name="add_folder_import">Klasör seç ve içe aktar (tüm oyunları uygulamaya kopyalar)</string>
     <string name="folder_pick_how">Klasör nasıl seçilsin</string>
@@ -1296,4 +1295,5 @@
     <string name="rom_boxart_pick">Görselden kutu kapağı seç</string>
     <string name="boxart_set">Kutu kapağı değiştirildi</string>
     <string name="cart3d_failed">Kartuş görünümü açılamadı; basit liste gösteriliyor</string>
+    <string name="menu_view_cart">3D kartuş menüsü</string>
 </resources>

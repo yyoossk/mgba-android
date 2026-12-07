@@ -38,6 +38,9 @@ func _ready() -> void:
 		_plugin = Engine.get_singleton(PLUGIN_NAME)
 		if _plugin != null and _plugin.has_signal("games_set"):
 			_plugin.connect("games_set", _on_plugin_games_set)
+		# コントローラーのボタン（アプリが受け取って、ここへ知らせる）
+		if _plugin != null and _plugin.has_signal("command"):
+			_plugin.connect("command", _on_plugin_command)
 
 # shelf.gd から呼ばれる。棚への委譲先を登録する。
 func bind_shelf(shelf_node: Node) -> void:
@@ -49,6 +52,27 @@ func _on_plugin_games_set(json_text: String) -> void:
 	var parsed: Variant = JSON.parse_string(json_text)
 	if typeof(parsed) == TYPE_ARRAY:
 		set_games(parsed)
+
+# アプリから届いたコントローラーの操作。
+#   left / right：送る、choose：遊ぶ、menu：メニュー、tab_prev / tab_next：絞り込み、settings：歯車
+func _on_plugin_command(cmd: String) -> void:
+	match cmd:
+		"left":
+			move(-1)
+		"right":
+			move(1)
+		"choose":
+			choose_current()
+		"menu":
+			long_press_current()
+		"tab_prev":
+			if _shelf != null and _shelf.has_method("step_filter"):
+				_shelf.step_filter(-1)
+		"tab_next":
+			if _shelf != null and _shelf.has_method("step_filter"):
+				_shelf.step_filter(1)
+		"settings":
+			open_settings()
 
 # アプリからゲーム一覧を渡す。
 # games の各要素は Dictionary:

@@ -1257,7 +1257,6 @@
     <string name="cart_hint">اسحب للاختيار · اضغط الخرطوشة الوسطى للعب · اضغط مطولًا للقائمة</string>
     <string name="cart_color_title">لون الخرطوشة</string>
     <string name="cart_color_auto">تلقائي (الخرطوشة الحقيقية): %1$s</string>
-    <string name="menu_view_cart">عرض كخراطيش</string>
     <string name="menu_view_list">عرض كقائمة</string>
     <string name="add_folder_import">اختر مجلدًا واستورد (ينسخ كل ألعابه إلى التطبيق)</string>
     <string name="folder_pick_how">طريقة اختيار المجلد</string>
@@ -1296,4 +1295,5 @@
     <string name="rom_boxart_pick">اختيار صورة العلبة من صورة</string>
     <string name="boxart_set">تم تغيير صورة العلبة</string>
     <string name="cart3d_failed">تعذّر فتح عرض الخراطيش، فتُعرض القائمة البسيطة</string>
+    <string name="menu_view_cart">قائمة الخراطيش ثلاثية الأبعاد</string>
 </resources>

@@ -1257,7 +1257,6 @@
     <string name="cart_hint">ปัดเพื่อเลือก · แตะตลับตรงกลางเพื่อเล่น · กดค้างเพื่อเปิดเมนู</string>
     <string name="cart_color_title">สีตลับ</string>
     <string name="cart_color_auto">อัตโนมัติ (ตลับจริง): %1$s</string>
-    <string name="menu_view_cart">แสดงเป็นตลับ</string>
     <string name="menu_view_list">แสดงเป็นรายการ</string>
     <string name="add_folder_import">เลือกโฟลเดอร์แล้วนำเข้า (คัดลอกเกมทั้งหมดเข้าแอป)</string>
     <string name="folder_pick_how">วิธีเลือกโฟลเดอร์</string>
@@ -1296,4 +1295,5 @@
     <string name="rom_boxart_pick">เลือกภาพกล่องจากรูปภาพ</string>
     <string name="boxart_set">เปลี่ยนภาพกล่องแล้ว</string>
     <string name="cart3d_failed">เปิดมุมมองตลับไม่ได้ จึงแสดงเป็นรายการแบบง่าย</string>
+    <string name="menu_view_cart">เมนูตลับ 3D</string>
 </resources>

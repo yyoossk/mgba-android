@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
 import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
 import org.godotengine.godot.Godot
@@ -92,6 +93,33 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         runOnUiThread { finishWith(ACTION_SETTINGS) }
     }
 
+    // ---- コントローラー（Godot の画面は自分でボタンを受け取れないことがあるので、ここで受けて棚へ知らせる） ----
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code0 = event.keyCode
+        val pad = code0 in KeyEvent.KEYCODE_BUTTON_A..KeyEvent.KEYCODE_BUTTON_MODE || code0 in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER ||
+            code0 == KeyEvent.KEYCODE_ENTER || code0 == KeyEvent.KEYCODE_BACK || code0 == KeyEvent.KEYCODE_ESCAPE
+        if (!pad) return super.dispatchKeyEvent(event)
+        if (event.action != KeyEvent.ACTION_DOWN) return true
+        // 本体のボタン（AYN Thor など）を外付けと同じ番号にしてから、決定・キャンセルに置き換える
+        val code = padKeyFor(event)
+        val cmd = when (MenuKeys.translate(this, code) ?: code) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> "left"
+            KeyEvent.KEYCODE_DPAD_RIGHT -> "right"
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BUTTON_START -> "choose"
+            KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y -> "menu"
+            KeyEvent.KEYCODE_BUTTON_L1 -> "tab_prev"
+            KeyEvent.KEYCODE_BUTTON_R1 -> "tab_next"
+            KeyEvent.KEYCODE_BUTTON_SELECT -> "settings"
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { finishWith(ACTION_BACK); return true }
+            else -> return true
+        }
+        if (event.repeatCount > 0 && cmd != "left" && cmd != "right") return true
+        fragment?.command(cmd)
+        return true
+    }
+
+    private fun padKeyFor(event: KeyEvent): Int = runCatching { MenuKeys.padKey(this, event) }.getOrDefault(event.keyCode)
+
     // ---- Godot から（GodotFragment がこの画面に知らせる） ----
     override fun getActivity(): Activity = this
     override fun getGodot(): Godot? = fragment?.godot
@@ -132,7 +160,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                 // ラベル：本物のラベル → ボックスアート → 画面写真（無ければ名前のラベル）
                 val label = listOf(BoxArt.labelFile(store, e.name), BoxArt.file(store, e.name), store.thumbFile(e.name)).firstOrNull { it.exists() }
                 arr.put(JSONObject()
-                    .put("name", e.nameWithoutExtension)
+                    .put("name", (if (e.name in Library.favorites(lib)) "★ " else "") + e.nameWithoutExtension) // お気に入りは ★
                     .put("platform", platform)
                     .put("color_id", CartColors.colorFor(lib, e).id)
                     .put("label_path", label?.absolutePath ?: "")

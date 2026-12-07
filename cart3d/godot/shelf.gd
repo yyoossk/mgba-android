@@ -71,6 +71,11 @@ void fragment() {
 }
 """
 
+# 下の名前の札の高さと、画面の下からの位置。UI とカートリッジのすき間
+const CAPTION_H := 60.0
+const CAPTION_BOTTOM := 84.0
+const UI_GAP := 12.0
+
 var bridge: Node
 
 var _font: Font
@@ -222,19 +227,19 @@ func _ready() -> void:
 	# 下部の白いピル（ゲーム名表示）
 	_caption = Label.new()
 	_caption.add_theme_font_override("font", _font)
-	_caption.add_theme_font_size_override("font_size", 30)
+	_caption.add_theme_font_size_override("font_size", 36)
 	_caption.add_theme_color_override("font_color", Color(0.12, 0.12, 0.17))
 	_caption.text = ""
 	_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(1, 1, 1, 0.92)
-	sb.corner_radius_top_left = 23
-	sb.corner_radius_top_right = 23
-	sb.corner_radius_bottom_left = 23
-	sb.corner_radius_bottom_right = 23
-	sb.content_margin_left = 22
-	sb.content_margin_right = 22
+	sb.corner_radius_top_left = 32
+	sb.corner_radius_top_right = 32
+	sb.corner_radius_bottom_left = 32
+	sb.corner_radius_bottom_right = 32
+	sb.content_margin_left = 28
+	sb.content_margin_right = 28
 	_caption.add_theme_stylebox_override("normal", sb)
 	layer.add_child(_caption)
 	# 左上の絞り込みタブ（押せる。作る処理は menu_tabs.gd）
@@ -336,8 +341,13 @@ func _on_gear_pressed() -> void:
 	open_settings()
 
 func _cycle_filter() -> void:
+	step_filter(1)
+
+# 絞り込みを前後に変える（コントローラーの L・R）
+func step_filter(d: int) -> void:
 	var i := FILTER_IDS.find(_filter)
-	bridge.set_filter(FILTER_IDS[(i + 1) % FILTER_IDS.size()])
+	var n := FILTER_IDS.size()
+	bridge.set_filter(FILTER_IDS[((i + d) % n + n) % n])
 
 # --- 棚の組み直し ------------------------------------------------------
 
@@ -666,15 +676,20 @@ func _on_viewport_resized() -> void:
 	var vp := get_viewport().get_visible_rect().size
 	if vp.x <= 0.0 or vp.y <= 0.0:
 		return
-	_caption.position = Vector2(0, vp.y - 92.0)
-	_caption.size = Vector2(vp.x, 48)
+	# 下の名前の札（大きめ）
+	_caption.position = Vector2(0, vp.y - CAPTION_BOTTOM)
+	_caption.size = Vector2(vp.x, CAPTION_H)
 	if _gear_btn != null:
-		_gear_btn.position = Vector2(vp.x - 66.0, 14)
-	# 中央の見かけ幅が画面幅の約 92% を超えないようにする係数
-	_fit = minf(1.0, 0.92 * vp.x / (0.617 * vp.y))
-	# 狭い画面ではタブを小さくして 4 つとも幅に収める
+		_gear_btn.position = Vector2(vp.x - 78.0, 12)
+	# 狭い画面ではタブを小さくして 4 つとも幅に収める（歯車の分をあけて）
 	if _tabs != null:
-		_tabs.set_compact(vp.x < 900.0)
+		_tabs.set_compact(vp.x < 1060.0)
+	# 中央の見かけ幅が画面幅の約 92% を超えないようにする係数
+	var fit_w := 0.92 * vp.x / (0.617 * vp.y)
+	# 上のタブと下の名前の札にかからないようにする係数（縦に長いカートリッジも、見かけの高さは約 0.46H にそろえてある）
+	var free_h := _caption_top() - _menu_bottom() - 2.0 * UI_GAP
+	var fit_h := free_h / (0.46 * vp.y * 1.12)
+	_fit = minf(1.0, minf(fit_w, fit_h))
 	_fit_shelf_y()
 
 # カートリッジの縦中心が、メニュー下端とゲーム名表示の上端の
@@ -685,12 +700,25 @@ func _fit_shelf_y() -> void:
 	var vp := get_viewport().get_visible_rect().size
 	if vp.y <= 0.0:
 		return
-	var target := (85.0 + (vp.y - 92.0)) / 2.0
+	var target := (_menu_bottom() + _caption_top()) / 2.0
 	var y0 := _center_screen_y(_shelf_dy)
 	var y1 := _center_screen_y(_shelf_dy + 1.0)
 	if absf(y1 - y0) > 0.001:
 		_shelf_dy += (target - y0) / (y1 - y0)
 	_layout(_pos)
+
+# 上のタブと歯車の下の端
+func _menu_bottom() -> float:
+	var b := 76.0
+	if _tabs != null:
+		b = maxf(b, _tabs.rect().end.y)
+	if _gear_btn != null:
+		b = maxf(b, _gear_btn.get_global_rect().end.y)
+	return b
+
+# 下の名前の札の上の端
+func _caption_top() -> float:
+	return get_viewport().get_visible_rect().size.y - CAPTION_BOTTOM
 
 func _center_screen_y(dy: float) -> float:
 	var p := _shelf.to_global(Vector3(0, dy + 0.15, -DEPTH))
@@ -749,7 +777,7 @@ func _input(event: InputEvent) -> void:
 
 func _is_ui_area(p: Vector2) -> bool:
 	# タブ列と歯車ボタンは Control 側が受けるので、棚のタップ判定から外す
-	if p.y <= 76.0 and p.x <= 700.0:
+	if _tabs != null and _tabs.rect().grow(6.0).has_point(p):
 		return true
 	if _gear_btn != null and _gear_btn.get_global_rect().has_point(p):
 		return true

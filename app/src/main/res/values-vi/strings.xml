@@ -1257,7 +1257,6 @@
     <string name="cart_hint">Vuốt để chọn · Chạm băng ở giữa để chơi · Nhấn giữ để mở menu</string>
     <string name="cart_color_title">Màu băng</string>
     <string name="cart_color_auto">Tự động (băng thật): %1$s</string>
-    <string name="menu_view_cart">Hiển thị dạng băng</string>
     <string name="menu_view_list">Hiển thị dạng danh sách</string>
     <string name="add_folder_import">Chọn thư mục và nhập (sao chép mọi trò chơi vào ứng dụng)</string>
     <string name="folder_pick_how">Cách chọn thư mục</string>
@@ -1296,4 +1295,5 @@
     <string name="rom_boxart_pick">Chọn ảnh bìa từ ảnh</string>
     <string name="boxart_set">Đã đổi ảnh bìa</string>
     <string name="cart3d_failed">Không mở được chế độ băng nên hiện danh sách đơn giản</string>
+    <string name="menu_view_cart">Menu băng 3D</string>
 </resources>

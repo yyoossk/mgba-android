@@ -24,7 +24,7 @@ var _menu: HBoxContainer = null
 # 引数に呼ばれる Callable。戻り値は配置した HBoxContainer。
 func build_tabs(font: Font, layer: CanvasLayer, on_pressed: Callable) -> HBoxContainer:
 	var menu := HBoxContainer.new()
-	menu.position = Vector2(20, 14)
+	menu.position = Vector2(18, 14)
 	menu.add_theme_constant_override("separation", 10)
 	layer.add_child(menu)
 	_menu = menu
@@ -48,6 +48,12 @@ func select(ti: int) -> void:
 func selected() -> int:
 	return _selected
 
+# タブの列の画面上の四角（棚のタップ判定と、カートリッジを置く高さに使う）
+func rect() -> Rect2:
+	if _menu == null:
+		return Rect2()
+	return _menu.get_global_rect()
+
 # 狭い画面向けの小さい表示にする/戻す。
 func set_compact(c: bool) -> void:
 	if c == _compact:
@@ -56,10 +62,11 @@ func set_compact(c: bool) -> void:
 	_apply_styles()
 
 func _apply_styles() -> void:
-	var font_size := 14 if _compact else 22
-	var margin_x := 8.0 if _compact else 20.0
-	var margin_y := 6.0 if _compact else 8.0
-	var radius := 16 if _compact else 22
+	# 大きめ（指で押しやすく、遠くからでも読める）
+	var font_size := 18 if _compact else 26
+	var margin_x := 12.0 if _compact else 22.0
+	var margin_y := 9.0 if _compact else 11.0
+	var radius := 22 if _compact else 28
 	if _menu != null:
 		_menu.add_theme_constant_override("separation", 6 if _compact else 10)
 	for ti in _buttons.size():

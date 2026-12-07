@@ -29,8 +29,14 @@ class CartMenuPlugin(godot: Godot) : GodotPlugin(godot) {
     override fun getPluginName(): String = "CartMenuPlugin"
 
     override fun getPluginSignals(): Set<SignalInfo> = setOf(
-        SignalInfo("games_set", String::class.java)
+        SignalInfo("games_set", String::class.java),
+        SignalInfo("command", String::class.java),
     )
+
+    /** コントローラーの操作を棚へ知らせる（left / right / choose / menu / tab_prev / tab_next / settings） */
+    fun command(cmd: String) {
+        runCatching { runOnRenderThread { runCatching { emitSignal("command", cmd) } } }
+    }
 
     /** Set by CartMenuFragment to receive menu events. */
     var listener: CartMenuListener? = null

@@ -1284,7 +1284,6 @@
     <string name="cart_hint">Swipe to choose · Tap the middle cartridge to play · Long-press for the menu</string>
     <string name="cart_color_title">Cartridge color</string>
     <string name="cart_color_auto">Automatic (real cartridge): %1$s</string>
-    <string name="menu_view_cart">Show as cartridges</string>
     <string name="menu_view_list">Show as list</string>
     <string name="add_folder_import">Choose a folder (copies all games in it into the app)</string>
     <string name="folder_pick_how">How to choose the folder</string>
@@ -1325,4 +1324,5 @@
     <string name="rom_boxart_pick">Choose box art from an image</string>
     <string name="boxart_set">Box art changed</string>
     <string name="cart3d_failed">Could not open the cartridge view, so the simple list is shown</string>
+    <string name="menu_view_cart">3D cartridge menu</string>
 </resources>

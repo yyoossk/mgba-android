@@ -1257,7 +1257,6 @@
     <string name="cart_hint">Glissez pour choisir · Touchez la cartouche du milieu pour jouer · Appui long : menu</string>
     <string name="cart_color_title">Couleur de la cartouche</string>
     <string name="cart_color_auto">Auto (vraie cartouche) : %1$s</string>
-    <string name="menu_view_cart">Afficher en cartouches</string>
     <string name="menu_view_list">Afficher en liste</string>
     <string name="add_folder_import">Choisir un dossier et importer (copie tous ses jeux dans l’appli)</string>
     <string name="folder_pick_how">Comment choisir le dossier</string>
@@ -1296,4 +1295,5 @@
     <string name="rom_boxart_pick">Choisir la jaquette depuis une image</string>
     <string name="boxart_set">Jaquette modifiée</string>
     <string name="cart3d_failed">Impossible d’ouvrir la vue des cartouches ; la liste simple est affichée</string>
+    <string name="menu_view_cart">Menu des cartouches 3D</string>
 </resources>

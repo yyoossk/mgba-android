@@ -1,0 +1,72 @@
+name: Export 3D cartridge menu (Godot)
+
+# 3D カートリッジメニュー（cart3d/godot）を Godot 4.4 で書き出し、
+# app/src/main/assets/cart3d_menu.pck を作り直してコミットする。
+# 「ビルド」の前に、Godot 側を変えたときだけ手動で動かす。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Download Godot 4.4 and export templates
+        run: |
+          set -e
+          V=4.4-stable
+          curl -fsSL -o godot.zip https://github.com/godotengine/godot-builds/releases/download/$V/Godot_v${V}_linux.x86_64.zip
+          unzip -q godot.zip
+          mv Godot_v${V}_linux.x86_64 godot
+          chmod +x godot
+          curl -fsSL -o tpl.tpz https://github.com/godotengine/godot-builds/releases/download/$V/Godot_v${V}_export_templates.tpz
+          mkdir -p ~/.local/share/godot/export_templates/4.4.stable
+          unzip -q tpl.tpz -d tpl
+          mv tpl/templates/* ~/.local/share/godot/export_templates/4.4.stable/
+          ./godot --version
+
+      - name: Android settings for the exporter (debug keystore, SDK path)
+        run: |
+          set -e
+          keytool -genkeypair -v -keystore $HOME/debug.keystore -storepass android -alias androiddebugkey \
+            -keypass android -keyalg RSA -validity 10000 -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
+          mkdir -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-4.4.tres <<EOT
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_SDK_ROOT"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$HOME/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOT
+
+      - name: Import and export the pack
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ runner.temp }}/../debug.keystore
+        run: |
+          set -e
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/debug.keystore
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          ./godot --headless --path cart3d/godot --import || true
+          ./godot --headless --path cart3d/godot --export-pack "Android" "$GITHUB_WORKSPACE/app/src/main/assets/cart3d_menu.pck"
+          ls -l app/src/main/assets/cart3d_menu.pck
+
+      - name: Commit the new pack
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/assets/cart3d_menu.pck
+          git commit -m "3D カートリッジメニューを書き出し直した（cart3d_menu.pck）" || echo "変更なし"
+          git push

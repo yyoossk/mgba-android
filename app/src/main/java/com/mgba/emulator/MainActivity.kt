@@ -238,15 +238,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
-            R.id.action_sort -> {
-                val labels = arrayOf(getString(R.string.sort_recent), getString(R.string.sort_name), getString(R.string.sort_platform), getString(R.string.sort_added))
-                PadDialog(this).setTitle(R.string.menu_sort)
-                    .setSingleChoiceItems(labels, lib.getInt("sort", Library.SORT_RECENT)) { d, which ->
-                        lib.edit().putInt("sort", which).apply()
-                        refresh()
-                        d.dismiss()
-                    }.show()
-            }
+            R.id.action_sort -> chooseSort()
             R.id.action_view_mode -> {
                 GameConfig.globalPrefs(this).edit().putString("libraryStyle", if (cartMode()) "list" else "cart").apply()
                 applyViewMode()
@@ -383,16 +375,37 @@ class MainActivity : AppCompatActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) openCart3d()
+        // 3D の棚から戻ってメニューや設定のダイアログを出したときは、そちらが前に来るまで少し待つ。
+        // 待ったあとも一覧の画面が前にいる（ダイアログを閉じた・遊び終わった）ときだけ、3D の棚をまた開く
+        if (hasFocus) window.decorView.postDelayed({ if (hasWindowFocus()) openCart3d() }, 450)
     }
 
-    /** 3D の画面の歯車：設定・一覧で表示・ゲームを追加 */
+    /** 並べ替え（シンプルな一覧と 3D の棚で共通） */
+    private fun chooseSort() {
+        val labels = arrayOf(getString(R.string.sort_recent), getString(R.string.sort_name), getString(R.string.sort_platform), getString(R.string.sort_added))
+        PadDialog(this).setTitle(R.string.menu_sort)
+            .setSingleChoiceItems(labels, lib.getInt("sort", Library.SORT_RECENT)) { d, which ->
+                lib.edit().putInt("sort", which).apply()
+                refresh()
+                d.dismiss()
+            }.show()
+    }
+
+    /** 3D の画面の歯車：設定・並べ替え・お気に入りだけ・一覧で表示・ゲームを追加 */
     private fun showCart3dSettings() {
         PadDialog(this)
-            .setItems(arrayOf(getString(R.string.settings_title), getString(R.string.menu_view_list), getString(R.string.add_title))) { _, which ->
+            .setItems(arrayOf(getString(R.string.settings_title), getString(R.string.menu_sort),
+                (if (lib.getBoolean("onlyFavorites", false)) "✓ " else "") + getString(R.string.menu_only_fav),
+                getString(R.string.menu_view_list), getString(R.string.add_title))) { _, which ->
                 when (which) {
                     0 -> SettingsActivity.open(this, null)
-                    1 -> {
+                    1 -> chooseSort()
+                    2 -> {
+                        lib.edit().putBoolean("onlyFavorites", !lib.getBoolean("onlyFavorites", false)).apply()
+                        invalidateOptionsMenu()
+                        refresh()
+                    }
+                    3 -> {
                         GameConfig.globalPrefs(this).edit().putString("libraryStyle", "list").apply()
                         applyViewMode()
                     }

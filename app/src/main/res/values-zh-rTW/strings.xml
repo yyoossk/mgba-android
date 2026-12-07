@@ -1285,7 +1285,6 @@
     <string name="cart_hint">左右滑動選擇・點中間開始・長按開啟選單</string>
     <string name="cart_color_title">卡帶顏色</string>
     <string name="cart_color_auto">自動（真實卡帶）：%1$s</string>
-    <string name="menu_view_cart">以卡帶顯示</string>
     <string name="menu_view_list">以清單顯示</string>
     <string name="add_folder_import">選擇資料夾並匯入（將其中所有遊戲複製到應用程式）</string>
     <string name="folder_pick_how">選擇資料夾的方式</string>
@@ -1324,4 +1323,5 @@
     <string name="rom_boxart_pick">從圖片選擇封面</string>
     <string name="boxart_set">已更換封面</string>
     <string name="cart3d_failed">無法開啟卡帶顯示，改用簡單清單顯示</string>
+    <string name="menu_view_cart">3D 卡帶選單</string>
 </resources>

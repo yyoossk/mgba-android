@@ -1257,7 +1257,6 @@
     <string name="cart_hint">Scorri per scegliere · Tocca la cartuccia centrale per giocare · Tieni premuto per il menu</string>
     <string name="cart_color_title">Colore della cartuccia</string>
     <string name="cart_color_auto">Automatico (cartuccia reale): %1$s</string>
-    <string name="menu_view_cart">Mostra come cartucce</string>
     <string name="menu_view_list">Mostra come elenco</string>
     <string name="add_folder_import">Scegli una cartella e importa (copia tutti i giochi nell’app)</string>
     <string name="folder_pick_how">Come scegliere la cartella</string>
@@ -1296,4 +1295,5 @@
     <string name="rom_boxart_pick">Scegli la copertina da un’immagine</string>
     <string name="boxart_set">Copertina cambiata</string>
     <string name="cart3d_failed">Impossibile aprire la vista delle cartucce; si mostra l’elenco semplice</string>
+    <string name="menu_view_cart">Menu cartucce 3D</string>
 </resources>

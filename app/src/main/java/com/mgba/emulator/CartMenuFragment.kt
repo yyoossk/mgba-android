@@ -43,6 +43,11 @@ class CartMenuFragment : GodotFragment() {
     /** 書き出した Godot の画面（app/src/main/assets/cart3d_menu.pck）を読む */
     override fun getCommandLine(): MutableList<String> = mutableListOf("--main-pack", "res://cart3d_menu.pck")
 
+    /** コントローラーの操作を棚へ知らせる */
+    fun command(cmd: String) {
+        plugin?.command(cmd)
+    }
+
     /** Pass the game list to the menu. Safe to call before the Godot side is ready. */
     fun setGames(games: List<CartMenuGame>) {
         val p = plugin

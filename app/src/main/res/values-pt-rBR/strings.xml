@@ -1257,7 +1257,6 @@
     <string name="cart_hint">Deslize para escolher · Toque no cartucho do meio para jogar · Toque longo para o menu</string>
     <string name="cart_color_title">Cor do cartucho</string>
     <string name="cart_color_auto">Automático (cartucho real): %1$s</string>
-    <string name="menu_view_cart">Ver como cartuchos</string>
     <string name="menu_view_list">Ver como lista</string>
     <string name="add_folder_import">Escolher uma pasta e importar (copia todos os jogos para o app)</string>
     <string name="folder_pick_how">Como escolher a pasta</string>
@@ -1296,4 +1295,5 @@
     <string name="rom_boxart_pick">Escolher capa de uma imagem</string>
     <string name="boxart_set">Capa alterada</string>
     <string name="cart3d_failed">Não foi possível abrir a visualização de cartuchos; mostrando a lista simples</string>
+    <string name="menu_view_cart">Menu de cartuchos 3D</string>
 </resources>

@@ -1284,7 +1284,6 @@
     <string name="cart_hint">좌우로 넘겨 선택 · 가운데를 누르면 시작 · 길게 누르면 메뉴</string>
     <string name="cart_color_title">카트리지 색</string>
     <string name="cart_color_auto">자동(실제 카트리지): %1$s</string>
-    <string name="menu_view_cart">카트리지로 보기</string>
     <string name="menu_view_list">목록으로 보기</string>
     <string name="add_folder_import">폴더를 지정해 가져오기(안의 게임을 모두 앱에 복사)</string>
     <string name="folder_pick_how">폴더 선택 방법</string>
@@ -1323,4 +1322,5 @@
     <string name="rom_boxart_pick">이미지에서 박스아트 선택</string>
     <string name="boxart_set">박스아트를 바꿨습니다</string>
     <string name="cart3d_failed">카트리지 표시를 열 수 없어 간단한 목록으로 표시합니다</string>
+    <string name="menu_view_cart">3D 카트리지 메뉴</string>
 </resources>
