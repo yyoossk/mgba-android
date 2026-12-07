@@ -106,6 +106,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         setSupportActionBar(findViewById(R.id.toolbar))
+        SystemBars.hide(this)
         store = RomStore(this)
         runCatching { CompatTable.updateIfOld(this, GameConfig.globalPrefs(this)) } // 互換性の表を週に 1 回新しくする
         runCatching { Updater.checkIfDue(this) } // アプリの新しい版（6 時間に 1 回まで）
@@ -377,6 +378,7 @@ class MainActivity : AppCompatActivity() {
         super.onWindowFocusChanged(hasFocus)
         // 3D の棚から戻ってメニューや設定のダイアログを出したときは、そちらが前に来るまで少し待つ。
         // 待ったあとも一覧の画面が前にいる（ダイアログを閉じた・遊び終わった）ときだけ、3D の棚をまた開く
+        if (hasFocus) SystemBars.hide(this)
         if (hasFocus) window.decorView.postDelayed({ if (hasWindowFocus()) openCart3d() }, 450)
     }
 

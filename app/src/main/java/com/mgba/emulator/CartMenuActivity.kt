@@ -43,6 +43,17 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         f.listener = this
         f.setGames(readGames())
         fragment = f
+        SystemBars.hide(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        SystemBars.hide(this)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) SystemBars.hide(this)
     }
 
     private var games: List<CartMenuGame> = emptyList()
