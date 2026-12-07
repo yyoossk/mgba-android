@@ -733,7 +733,8 @@ class MainActivity : AppCompatActivity() {
     private fun showAbout() {
         PadDialog(this)
             .setTitle(R.string.app_name)
-            .setMessage(getString(R.string.about_text, BuildConfigInfo.versionName(this)))
+            .setMessage(getString(R.string.about_text, BuildConfigInfo.versionName(this)) + "\n\n" + MenuKeys.deviceInfo() +
+                (if (MenuKeys.isAynThor()) "（AYN Thor）" else ""))
             .setPositiveButton(android.R.string.ok, null)
             .show()
     }

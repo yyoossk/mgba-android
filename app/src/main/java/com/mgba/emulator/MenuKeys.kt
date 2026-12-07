@@ -22,10 +22,23 @@ object MenuKeys {
         }
 
     /** AYN Thor（ボタンの名前が任天堂式：右 = A、下 = B、上 = X、左 = Y） */
-    fun isAynThor(): Boolean {
-        val m = (android.os.Build.MANUFACTURER + " " + android.os.Build.BRAND + " " + android.os.Build.MODEL + " " + android.os.Build.DEVICE).lowercase(Locale.ROOT)
-        return m.contains("thor") && m.contains("ayn")
+    fun isAynThor(): Boolean = thor
+
+    /**
+     * 端末の名前（メーカー・ブランド・型番・機種コード・製品名・基板）のどこかに「thor」があれば AYN Thor とみなす。
+     * 前は「ayn」も要るようにしていたが、Thor の中にはメーカー名に「AYN」が入っていないものがあり、見分けられていなかった
+     * （LineageOS などの機種コードは odin2thor）。
+     */
+    private val thor: Boolean by lazy {
+        val b = android.os.Build::class.java
+        val parts = listOf(android.os.Build.MANUFACTURER, android.os.Build.BRAND, android.os.Build.MODEL, android.os.Build.DEVICE,
+            android.os.Build.PRODUCT, android.os.Build.HARDWARE, android.os.Build.BOARD) + runCatching { b.getField("SOC_MODEL").get(null) as? String }.getOrNull()
+        parts.filterNotNull().joinToString(" ").lowercase(Locale.ROOT).contains("thor")
     }
+
+    /** 端末の名前（このアプリについて に出す。ボタンの扱いを確かめるため） */
+    fun deviceInfo(): String = listOf(android.os.Build.MANUFACTURER, android.os.Build.BRAND, android.os.Build.MODEL, android.os.Build.DEVICE)
+        .joinToString(" / ")
 
     /**
      * ゲーム機の本体のボタン（AYN Thor など）を、外付けのコントローラーと同じ番号にする。

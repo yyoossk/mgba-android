@@ -386,8 +386,14 @@ func _rebuild() -> void:
 		if built == null:
 			continue
 		built["vi"] = vi
+		# 並べる前の形（場所・大きさが決まっていない）を出さない。真ん中の近くは、できた順にすぐ並べる
+		(built["mi"] as MeshInstance3D).visible = false
 		_shelf.add_child(built["mi"])
 		_carts.append(built)
+		if absi(vi - _target) <= 2:
+			_layout(_pos)
+			if vi == _target:
+				_sync_current()
 	_layout(_pos)
 	_sync_current()
 	_fit_shelf_y()
@@ -833,7 +839,7 @@ func _end_press() -> void:
 		return
 	if _press_hit == _target:
 		var now := Time.get_ticks_msec()
-		if _last_tap_index == _press_hit and now - _last_tap_msec <= 400:
+		if _last_tap_index == _press_hit and now - _last_tap_msec <= 600:
 			_last_tap_msec = -100000
 			choose_current()
 		else:
