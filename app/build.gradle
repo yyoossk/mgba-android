@@ -102,6 +102,8 @@ android {
     }
     kotlinOptions {
         jvmTarget = '17'
+        // AVIF の部品（avif-coder）と Godot は新しい Kotlin で作られている。中身は名前で探して呼ぶだけなので、版の確認を飛ばす
+        freeCompilerArgs += ['-Xskip-metadata-version-check']
     }
     buildFeatures {
         prefab true // Android Frame Pacing（Swappy）のため

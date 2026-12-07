@@ -377,6 +377,7 @@ static void extraApplyOverrides(void);
 static void extraAfterLoad(const char* romPath, char** patches, int patchCount);
 static void extraUnload(void);
 static void sgbbCompose(unsigned* w, unsigned* h); /* sgbborder.c：ほかの機種でもスーパーゲームボーイの枠 */
+static void sgbbStop(void);
 struct ExtraConfig;
 static int extraVideoSync(void);
 static int extraFrameDelay(void);

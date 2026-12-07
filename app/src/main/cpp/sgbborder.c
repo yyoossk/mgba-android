@@ -26,6 +26,7 @@ static pthread_t sgbbThread;
 static bool sgbbThreadOn = false;
 static atomic_bool sgbbCancel = false;
 static char sgbbPath[1024];
+static bool sgbbActive = false;                 /* 絵を書く場所を真ん中にずらした */
 
 static bool sgbbInWindow(unsigned x, unsigned y) {
 	return x >= SGBB_X && x < SGBB_X + GB_VIDEO_HORIZONTAL_PIXELS && y >= SGBB_Y && y < SGBB_Y + GB_VIDEO_VERTICAL_PIXELS;
@@ -207,7 +208,6 @@ static void sgbbStart(const char* romPath, char** patches, int patchCount) {
  * 枠が使えるようになったら、エミュレーターが絵を書く場所を 256×224 の真ん中（48, 40）にずらす
  * （1 行の幅はもともと 256 なので、ずらすだけで枠の内側に描かれる。ランアヘッドで何度描いても崩れない）
  */
-static bool sgbbActive = false;
 
 static void sgbbFill(color_t* buf) {
 	if (!buf) return;
