@@ -75,9 +75,9 @@ object MenuKeys {
     }
 
     /**
-     * メニュー用のボタンの番号。
-     * AYN Thor（自動のとき）：届いた番号をそのまま使う（Thor の A ＝ 決定、Thor の B ＝ キャンセル。国内式のとき）。
-     *   v1.4.2 までは、ここでさらに A・B を入れ替えていたため、メニューで A と B が逆（A で戻ってアプリが終わる）になっていた。
+     * メニュー用のボタンの番号（押した場所で決める：右 = B、下 = A）。
+     * AYN Thor（自動のとき）：本体はボタンの名前で番号を付けて届ける（右の A ＝ BUTTON_A）ので、A・B を入れ替えて
+     *   「Thor の A ＝ 右 ＝ 決定、Thor の B ＝ 下 ＝ 戻る」（国内式のとき）にする。
      * ほかの本体のボタンは、ゲーム中と同じ番号（押した場所で決める）。
      */
     fun menuPadKey(context: Context, event: KeyEvent): Int {
@@ -85,7 +85,11 @@ object MenuKeys {
         val mode = GameConfig.globalPrefs(context).getString("builtinPadLayout", "auto") ?: "auto"
         val dev = event.device
         val builtin = dev != null && !dev.isVirtual && !(android.os.Build.VERSION.SDK_INT >= 29 && dev.isExternal)
-        if (builtin && mode == "auto" && isAynThor()) return code
+        if (builtin && mode == "auto" && isAynThor()) return when (code) {
+            KeyEvent.KEYCODE_BUTTON_A -> KeyEvent.KEYCODE_BUTTON_B
+            KeyEvent.KEYCODE_BUTTON_B -> KeyEvent.KEYCODE_BUTTON_A
+            else -> code
+        }
         return padKey(context, event)
     }
 

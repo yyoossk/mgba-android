@@ -132,23 +132,23 @@ func sync_current(full_index: int, entry: Dictionary) -> void:
 func notify_chosen(full_index: int, entry: Dictionary) -> void:
 	sync_current(full_index, entry)
 	cart_chosen.emit(full_index, entry)
-	if _plugin != null and _plugin.has_method("onCartChosen"):
+	if _plugin != null:  # Java のプラグインの関数は has_method では見えない（いつも false）ので確かめずに呼ぶ
 		_plugin.call("onCartChosen", full_index)
 
 # 棚で「長押し (メニュー)」が確定したときに shelf.gd が呼ぶ。
 func notify_long_pressed(full_index: int, entry: Dictionary) -> void:
 	sync_current(full_index, entry)
 	cart_long_pressed.emit(full_index, entry)
-	if _plugin != null and _plugin.has_method("onCartLongPressed"):
+	if _plugin != null:  # Java のプラグインの関数は has_method では見えない（いつも false）ので確かめずに呼ぶ
 		_plugin.call("onCartLongPressed", full_index)
 
 # 棚で歯車が押されたときに shelf.gd が呼ぶ。
 func notify_settings() -> void:
 	settings_requested.emit()
-	if _plugin != null and _plugin.has_method("onSettingsRequested"):
+	if _plugin != null:  # Java のプラグインの関数は has_method では見えない（いつも false）ので確かめずに呼ぶ
 		_plugin.call("onSettingsRequested")
 
 func _emit_filter_changed(filter_id: String) -> void:
 	filter_changed.emit(filter_id)
-	if _plugin != null and _plugin.has_method("onFilterChanged"):
+	if _plugin != null:  # Java のプラグインの関数は has_method では見えない（いつも false）ので確かめずに呼ぶ
 		_plugin.call("onFilterChanged", filter_id)
