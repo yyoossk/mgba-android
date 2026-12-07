@@ -3,14 +3,11 @@ package com.mgba.emulator
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.media.AudioAttributes
-import android.media.SoundPool
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
-import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
@@ -32,16 +29,11 @@ import java.io.File
 class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     private var fragment: CartMenuFragment? = null
     private var done = false
-    private var pool: SoundPool? = null
-    private var launchSound = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val box = FrameLayout(this).apply { id = R.id.cart3d_container }
         setContentView(box)
-        pool = SoundPool.Builder().setMaxStreams(2).setAudioAttributes(
-            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-        ).build().also { launchSound = it.load(CartSound.file(this, 1).path, 1) }
 
         val f = (supportFragmentManager.findFragmentById(R.id.cart3d_container) as? CartMenuFragment)
             ?: CartMenuFragment().also {
@@ -79,9 +71,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     // ---- 棚から ----
     override fun onCartChosen(game: CartMenuGame) {
         runOnUiThread {
-            // 差し込んだ「ガチャン」と振動（今までのカートリッジ表示と同じ）
-            val on = runCatching { Settings.System.getInt(contentResolver, Settings.System.SOUND_EFFECTS_ENABLED, 1) != 0 }.getOrDefault(true)
-            if (on && GameConfig.globalPrefs(this).getBoolean("cartSound", true)) pool?.play(launchSound, 0.8f, 0.8f, 1, 0, 1f)
+            // 振動（効果音は無し）
             window.decorView.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
             finishWith(ACTION_PLAY, game, 300)
         }
@@ -117,7 +107,6 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     }
 
     override fun onDestroy() {
-        pool?.release(); pool = null
         super.onDestroy()
         // Godot は 1 つのプロセスで 1 回しか動かせないので、閉じたらこのプロセスを終える（アプリ本体は別のプロセス）
         if (isFinishing) Handler(Looper.getMainLooper()).post { Process.killProcess(Process.myPid()) }

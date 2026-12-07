@@ -15,9 +15,6 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
-import android.media.AudioAttributes
-import android.media.SoundPool
-import android.provider.Settings
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -410,14 +407,13 @@ class CartShelfView @JvmOverloads constructor(context: Context, attrs: Attribute
     fun insert(e: RomStore.RomEntry) {
         inserting = e
         insertStart = System.currentTimeMillis()
-        postDelayed({ sound(1); performHapticFeedback(HapticFeedbackConstants.CONFIRM.takeIf { android.os.Build.VERSION.SDK_INT >= 30 } ?: HapticFeedbackConstants.VIRTUAL_KEY) }, 420)
+        postDelayed({ performHapticFeedback(HapticFeedbackConstants.CONFIRM.takeIf { android.os.Build.VERSION.SDK_INT >= 30 } ?: HapticFeedbackConstants.VIRTUAL_KEY) }, 420)
     }
 
     private fun tick(force: Boolean = false) {
         val i = pos.roundToInt()
         if (i != lastIndex || force) {
             lastIndex = i
-            sound(0)
             performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         }
     }
@@ -446,66 +442,5 @@ class CartShelfView @JvmOverloads constructor(context: Context, attrs: Attribute
         isFocusable = true
         isFocusableInTouchMode = true
         setLayerType(LAYER_TYPE_HARDWARE, null)
-    }
-
-    // ---- 音（カチッ・ガチャン） ----
-    private var pool: SoundPool? = null
-    private val sounds = IntArray(2)
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        pool = SoundPool.Builder().setMaxStreams(3).setAudioAttributes(
-            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-        ).build().also { p ->
-            sounds[0] = p.load(CartSound.file(context, 0).path, 1)
-            sounds[1] = p.load(CartSound.file(context, 1).path, 1)
-        }
-    }
-
-    override fun onDetachedFromWindow() {
-        pool?.release(); pool = null
-        super.onDetachedFromWindow()
-    }
-
-    private fun sound(which: Int) {
-        val on = runCatching { Settings.System.getInt(context.contentResolver, Settings.System.SOUND_EFFECTS_ENABLED, 1) != 0 }.getOrDefault(true)
-        if (!on || !GameConfig.globalPrefs(context).getBoolean("cartSound", true)) return
-        pool?.play(sounds[which], if (which == 0) 0.35f else 0.8f, if (which == 0) 0.35f else 0.8f, 1, 0, 1f)
-    }
-}
-
-/** カートリッジの音：送ったときの「カチッ」、差し込んだときの「ガチャン」（その場で作る） */
-object CartSound {
-    fun file(context: Context, which: Int): File {
-        val f = File(context.cacheDir, "cart_sound_$which.wav")
-        if (f.exists() && f.length() > 44) return f
-        val rate = 22050
-        val n = if (which == 0) (rate * 0.03).toInt() else (rate * 0.22).toInt()
-        val pcm = ShortArray(n)
-        val r = Random(7L + which)
-        for (i in 0 until n) {
-            val t = i / rate.toFloat()
-            val s = if (which == 0) {
-                (r.nextFloat() * 2 - 1) * exp(-t * 260f) * 0.6f + sin(2 * Math.PI * 2400 * t).toFloat() * exp(-t * 400f) * 0.3f
-            } else {
-                val thump = sin(2 * Math.PI * (110 - 40 * t) * t).toFloat() * exp(-t * 18f) * 0.8f
-                val click = (r.nextFloat() * 2 - 1) * exp(-t * 90f) * 0.5f
-                val click2 = if (t > 0.06f) (r.nextFloat() * 2 - 1) * exp(-(t - 0.06f) * 120f) * 0.35f else 0f
-                thump + click + click2
-            }
-            pcm[i] = (s.coerceIn(-1f, 1f) * 30000).toInt().toShort()
-        }
-        RandomAccessFile(f, "rw").use { o ->
-            o.setLength(0)
-            fun i32(v: Int) { o.write(byteArrayOf(v.toByte(), (v shr 8).toByte(), (v shr 16).toByte(), (v shr 24).toByte())) }
-            fun i16(v: Int) { o.write(byteArrayOf(v.toByte(), (v shr 8).toByte())) }
-            o.write("RIFF".toByteArray()); i32(36 + n * 2); o.write("WAVE".toByteArray())
-            o.write("fmt ".toByteArray()); i32(16); i16(1); i16(1); i32(rate); i32(rate * 2); i16(2); i16(16)
-            o.write("data".toByteArray()); i32(n * 2)
-            val bytes = ByteArray(n * 2)
-            for (i in 0 until n) { bytes[i * 2] = pcm[i].toByte(); bytes[i * 2 + 1] = (pcm[i].toInt() shr 8).toByte() }
-            o.write(bytes)
-        }
-        return f
     }
 }
