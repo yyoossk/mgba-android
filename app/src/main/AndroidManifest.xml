@@ -126,7 +126,7 @@
         <service android:name=".BgPlayDevService" android:exported="false" android:foregroundServiceType="mediaPlayback" android:process=":devcore" />
         <!-- 第29弾：カメラで e-カードを写す -->
         <provider
-            android:name="androidx.core.content.FileProvider"
+            android:name=".AppFileProvider"
             android:authorities="${applicationId}.files"
             android:exported="false"
             android:grantUriPermissions="true">
