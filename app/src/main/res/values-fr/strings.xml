@@ -1295,5 +1295,5 @@
     <string name="border_no_image">Impossible de lire l’image</string>
     <string name="rom_boxart_pick">Choisir la jaquette depuis une image</string>
     <string name="boxart_set">Jaquette modifiée</string>
-    <string name="cart3d_failed">Impossible d’ouvrir la vue 3D des cartouches ; la vue normale est utilisée</string>
+    <string name="cart3d_failed">Impossible d’ouvrir la vue des cartouches ; la liste simple est affichée</string>
 </resources>

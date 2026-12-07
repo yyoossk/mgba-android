@@ -1295,5 +1295,5 @@
     <string name="border_no_image">อ่านภาพไม่ได้</string>
     <string name="rom_boxart_pick">เลือกภาพกล่องจากรูปภาพ</string>
     <string name="boxart_set">เปลี่ยนภาพกล่องแล้ว</string>
-    <string name="cart3d_failed">เปิดมุมมองตลับ 3D ไม่ได้ จึงใช้มุมมองปกติ</string>
+    <string name="cart3d_failed">เปิดมุมมองตลับไม่ได้ จึงแสดงเป็นรายการแบบง่าย</string>
 </resources>

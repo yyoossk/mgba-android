@@ -1322,5 +1322,5 @@
     <string name="border_no_image">이미지를 읽지 못했습니다</string>
     <string name="rom_boxart_pick">이미지에서 박스아트 선택</string>
     <string name="boxart_set">박스아트를 바꿨습니다</string>
-    <string name="cart3d_failed">3D 카트리지 표시를 열 수 없어 기존 카트리지 표시로 바꿨습니다</string>
+    <string name="cart3d_failed">카트리지 표시를 열 수 없어 간단한 목록으로 표시합니다</string>
 </resources>

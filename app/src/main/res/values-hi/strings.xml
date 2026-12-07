@@ -1295,5 +1295,5 @@
     <string name="border_no_image">इमेज पढ़ी नहीं जा सकी</string>
     <string name="rom_boxart_pick">इमेज से बॉक्स आर्ट चुनें</string>
     <string name="boxart_set">बॉक्स आर्ट बदल दिया</string>
-    <string name="cart3d_failed">3D कार्ट्रिज दृश्य नहीं खुला, इसलिए सामान्य दृश्य इस्तेमाल हो रहा है</string>
+    <string name="cart3d_failed">कार्ट्रिज दृश्य नहीं खुला, इसलिए सरल सूची दिखाई जा रही है</string>
 </resources>

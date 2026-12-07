@@ -189,7 +189,11 @@ class MainActivity : AppCompatActivity() {
             })
         }
         menu.findItem(R.id.action_only_fav)?.isChecked = lib.getBoolean("onlyFavorites", false)
-        menu.findItem(R.id.action_view_mode)?.setTitle(if (cartMode()) R.string.menu_view_list else R.string.menu_view_cart)
+        menu.findItem(R.id.action_view_mode)?.let {
+            it.setTitle(if (cartMode()) R.string.menu_view_list else R.string.menu_view_cart)
+            // 3D の棚を使えない端末では、シンプルな一覧だけ（切り替えを出さない）
+            it.isVisible = cartAvailable() || cartMode()
+        }
         return true
     }
 
@@ -245,7 +249,6 @@ class MainActivity : AppCompatActivity() {
             }
             R.id.action_view_mode -> {
                 GameConfig.globalPrefs(this).edit().putString("libraryStyle", if (cartMode()) "list" else "cart").apply()
-                lib.edit().remove("cart3dBroken").apply() // 選び直したら、3D をもう一度試す
                 applyViewMode()
             }
             R.id.action_only_fav -> {
@@ -344,7 +347,7 @@ class MainActivity : AppCompatActivity() {
     private var cart3dOpenedAt = 0L
 
     /** カートリッジ表示を 3D（Godot）で出すか：カートリッジ表示で、arm64 の端末で、前に開けなかったことがない */
-    private fun cart3dMode() = cartMode() && CartMenuActivity.supported() && !lib.getBoolean("cart3dBroken", false)
+    private fun cart3dMode() = cartMode()
 
     private val cart3d = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         cart3dOpen = false
@@ -353,7 +356,7 @@ class MainActivity : AppCompatActivity() {
         if (action == null) {
             // 開いてすぐ閉じた（Godot の画面が動かなかった）ときは、今までのカートリッジ表示に戻す
             if (android.os.SystemClock.uptimeMillis() - cart3dOpenedAt < 4000) {
-                lib.edit().putBoolean("cart3dBroken", true).apply()
+                lib.edit().putLong("cart3dBrokenVer", appVersion()).apply()
                 Toast.makeText(this, R.string.cart3d_failed, Toast.LENGTH_LONG).show()
                 applyViewMode()
             }
@@ -400,11 +403,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** ゲーム一覧の表示：一覧（いつもの）かカートリッジか */
-    private fun cartMode() = GameConfig.globalPrefs(this).getString("libraryStyle", "list") == "cart"
+    private fun cartMode() = GameConfig.globalPrefs(this).getString("libraryStyle", "list") == "cart" && cartAvailable()
+
+    /** カートリッジ表示（3D の棚）を使える端末か：Godot を入れている arm64 の端末で、この版で開けなかったことがない */
+    private fun cartAvailable() = CartMenuActivity.supported() && lib.getLong("cart3dBrokenVer", -1L) != appVersion()
+
+    /** アプリの版（開けなかった印は、アプリを更新したら消えて、もう一度試す） */
+    private fun appVersion(): Long = runCatching {
+        androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(packageManager.getPackageInfo(packageName, 0))
+    }.getOrDefault(0L)
 
     private fun applyViewMode() {
-        // 3D で出すときは、後ろは一覧のまま（3D の画面を上に開く）
-        val cart = cartMode() && !cart3dMode()
+        // カートリッジ表示は 3D の棚（別の画面）だけ。後ろはいつもシンプルな一覧
+        val cart = false
         if (cart3dMode()) openCart3d()
         findViewById<View>(R.id.list).visibility = if (cart) View.GONE else View.VISIBLE
         shelf.visibility = if (cart) View.VISIBLE else View.GONE

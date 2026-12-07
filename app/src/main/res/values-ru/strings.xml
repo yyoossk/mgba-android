@@ -1295,5 +1295,5 @@
     <string name="border_no_image">Не удалось прочитать изображение</string>
     <string name="rom_boxart_pick">Выбрать обложку из изображения</string>
     <string name="boxart_set">Обложка изменена</string>
-    <string name="cart3d_failed">Не удалось открыть 3D-вид картриджей, используется обычный</string>
+    <string name="cart3d_failed">Не удалось открыть вид картриджей, показан простой список</string>
 </resources>

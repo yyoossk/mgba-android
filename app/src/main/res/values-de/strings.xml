@@ -1295,5 +1295,5 @@
     <string name="border_no_image">Bild konnte nicht gelesen werden</string>
     <string name="rom_boxart_pick">Cover aus Bild wählen</string>
     <string name="boxart_set">Cover geändert</string>
-    <string name="cart3d_failed">3D-Modulansicht konnte nicht geöffnet werden; die normale Ansicht wird verwendet</string>
+    <string name="cart3d_failed">Modulansicht konnte nicht geöffnet werden; die einfache Liste wird angezeigt</string>
 </resources>
