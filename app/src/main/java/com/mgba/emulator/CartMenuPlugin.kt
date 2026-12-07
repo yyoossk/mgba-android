@@ -62,7 +62,8 @@ class CartMenuPlugin(godot: Godot) : GodotPlugin(godot) {
 
     private fun resend() {
         val json = lastJson ?: return
-        runOnRenderThread { emitSignal("games_set", json) }
+        // Godot がまだ動き出していないときは送れない（動き出したら onGodotMainLoopStarted でもう一度送る）
+        runCatching { runOnRenderThread { runCatching { emitSignal("games_set", json) } } }
     }
 
     fun setGames(games: List<CartMenuGame>) {
