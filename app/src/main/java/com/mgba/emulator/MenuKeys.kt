@@ -61,6 +61,24 @@ object MenuKeys {
         }
     }
 
+    /**
+     * メニュー用のボタンの番号（押した場所で決める：右 = B、下 = A）。
+     * ゲーム中の AYN Thor は A・B を入れ替えて動かすが、メニューの決定・キャンセルはボタンの名前どおり
+     * （Thor の A ＝ 右 ＝ 決定、Thor の B ＝ 下 ＝ キャンセル。国内式のとき）にする。
+     */
+    fun menuPadKey(context: Context, event: KeyEvent): Int {
+        val code = event.keyCode
+        val mode = GameConfig.globalPrefs(context).getString("builtinPadLayout", "auto") ?: "auto"
+        val dev = event.device
+        val builtin = dev != null && !dev.isVirtual && !(android.os.Build.VERSION.SDK_INT >= 29 && dev.isExternal)
+        if (builtin && mode == "auto" && isAynThor()) return when (code) {
+            KeyEvent.KEYCODE_BUTTON_A -> KeyEvent.KEYCODE_BUTTON_B
+            KeyEvent.KEYCODE_BUTTON_B -> KeyEvent.KEYCODE_BUTTON_A
+            else -> code
+        }
+        return padKey(context, event)
+    }
+
     /** コントローラーのボタンを、決定（DPAD_CENTER）・キャンセル（BACK）に置き換える。それ以外は null */
     fun translate(context: Context, keyCode: Int): Int? {
         val circle = circleConfirms(context)
@@ -73,7 +91,7 @@ object MenuKeys {
 
     /** 画面（Activity）でのキー：置き換えたキーを返す（置き換えないなら元のまま） */
     fun translated(context: Context, event: KeyEvent): KeyEvent {
-        val to = translate(context, padKey(context, event)) ?: return event
+        val to = translate(context, menuPadKey(context, event)) ?: return event
         return KeyEvent(event.downTime, event.eventTime, event.action, to, event.repeatCount, event.metaState,
             event.deviceId, event.scanCode, event.flags, event.source)
     }
@@ -92,7 +110,7 @@ open class PadDialog(context: Context) : AlertDialog.Builder(context) {
         val d = super.create()
         if (!userKeys) {
             d.setOnKeyListener { dialog, keyCode, event ->
-                val to = MenuKeys.translate(context, MenuKeys.padKey(context, event)) ?: return@setOnKeyListener false
+                val to = MenuKeys.translate(context, MenuKeys.menuPadKey(context, event)) ?: return@setOnKeyListener false
                 // 置き換えたキーとして送り直す（BACK は「閉じられないダイアログ」なら閉じない、ふつうの動きになる）
                 (dialog as AlertDialog).dispatchKeyEvent(KeyEvent(event.action, to))
                 true

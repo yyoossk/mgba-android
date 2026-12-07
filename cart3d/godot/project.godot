@@ -11,6 +11,8 @@ config_version=5
 [application]
 
 config/name="Cart3D"
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0.945, 0.945, 0.965, 1)
 run/main_scene="res://main.tscn"
 
 [display]

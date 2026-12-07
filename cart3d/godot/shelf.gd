@@ -102,6 +102,9 @@ var _anim_from := 0.0
 var _anim_to := 0.0
 var _anim_t := 0.0
 var _anim_dur := 1.2
+var _last_vp := Vector2.ZERO
+var _last_tap_msec := -100000
+var _last_tap_index := -1
 
 # 棚全体の縦位置（_fit_shelf_y が画面サイズに合わせて直す）
 var _shelf_dy := -6.3
@@ -286,6 +289,7 @@ func _demo_games(args: Array) -> Array:
 func apply_games(games: Array) -> void:
 	_games = games.duplicate()
 	_rebuild()
+	_on_viewport_resized()
 
 # 絞り込みを変えて棚を組み直す（タブの選択表示も合わせる）。
 func apply_filter(filter_id: String) -> void:
@@ -684,12 +688,14 @@ func _on_viewport_resized() -> void:
 	# 狭い画面ではタブを小さくして 4 つとも幅に収める（歯車の分をあけて）
 	if _tabs != null:
 		_tabs.set_compact(vp.x < 1060.0)
+	if vp.y < 100.0 or vp.x < 100.0:
+		return
 	# 中央の見かけ幅が画面幅の約 92% を超えないようにする係数
 	var fit_w := 0.92 * vp.x / (0.617 * vp.y)
 	# 上のタブと下の名前の札にかからないようにする係数（縦に長いカートリッジも、見かけの高さは約 0.46H にそろえてある）
 	var free_h := _caption_top() - _menu_bottom() - 2.0 * UI_GAP
 	var fit_h := free_h / (0.46 * vp.y * 1.12)
-	_fit = minf(1.0, minf(fit_w, fit_h))
+	_fit = clampf(minf(fit_w, fit_h), 0.2, 1.0)
 	_fit_shelf_y()
 
 # カートリッジの縦中心が、メニュー下端とゲーム名表示の上端の
@@ -729,7 +735,8 @@ func _center_screen_y(dy: float) -> float:
 func _start_anim(to_pos: float) -> void:
 	_anim_from = _pos
 	_anim_to = to_pos
-	_anim_dur = 1.2 * maxf(absf(to_pos - _pos), 0.15)
+	# 1 本なら 0.26 秒、何本か飛ぶときも 0.42 秒まで（滑りすぎないように）
+	_anim_dur = clampf(0.20 + 0.06 * absf(to_pos - _pos), 0.22, 0.42)
 	_anim_t = 0.0
 	_anim_active = true
 
@@ -825,8 +832,15 @@ func _end_press() -> void:
 	if Time.get_ticks_msec() - _press_msec > 600:
 		return
 	if _press_hit == _target:
-		choose_current()
+		var now := Time.get_ticks_msec()
+		if _last_tap_index == _press_hit and now - _last_tap_msec <= 400:
+			_last_tap_msec = -100000
+			choose_current()
+		else:
+			_last_tap_msec = now
+			_last_tap_index = _press_hit
 	else:
+		_last_tap_msec = -100000
 		select_view_index(_press_hit)
 
 # 画面座標からカートリッジを拾う（見えているものだけ）。
@@ -856,17 +870,21 @@ func _hit_cart(p: Vector2) -> int:
 
 func _process(delta: float) -> void:
 	_frame += 1
+	var vps := get_viewport().get_visible_rect().size
+	if vps != _last_vp:
+		_last_vp = vps
+		_on_viewport_resized()
 	_t += delta
 	# 長押しの判定（真ん中を押したまま 500ms）
 	if _pressing and not _dragging and not _long_fired and _press_hit == _target and _press_hit >= 0:
 		if Time.get_ticks_msec() - _press_msec >= LONG_PRESS_MSEC:
 			_long_fired = true
 			long_press_current()
-	# スライド（3 次のイーズアウト。到着したら完全に静止）
+	# スライド（5 次のイーズアウト：速く寄って、すっと止まる。到着したら完全に静止）
 	if _anim_active:
 		_anim_t += delta
 		var u := clampf(_anim_t / _anim_dur, 0.0, 1.0)
-		_pos = lerpf(_anim_from, _anim_to, 1.0 - pow(1.0 - u, 3.0))
+		_pos = lerpf(_anim_from, _anim_to, 1.0 - pow(1.0 - u, 5.0))
 		if u >= 1.0:
 			_anim_active = false
 			_pos = _anim_to

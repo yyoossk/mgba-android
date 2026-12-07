@@ -118,7 +118,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         return true
     }
 
-    private fun padKeyFor(event: KeyEvent): Int = runCatching { MenuKeys.padKey(this, event) }.getOrDefault(event.keyCode)
+    private fun padKeyFor(event: KeyEvent): Int = runCatching { MenuKeys.menuPadKey(this, event) }.getOrDefault(event.keyCode)
 
     // ---- Godot から（GodotFragment がこの画面に知らせる） ----
     override fun getActivity(): Activity = this
