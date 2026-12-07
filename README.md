@@ -607,8 +607,8 @@ git clone --recursive https://github.com/yyoossk/mgba-android
 
 | GBA | ゲームパッド | AYN Thor の本体のボタン | キーボード |
 |---|---|---|---|
-| A | 右のボタン | A | X |
-| B | 下のボタン | B | Z |
+| A | 右のボタン | B | X |
+| B | 下のボタン | A | Z |
 | A の連射 | X | X | — |
 | B の連射 | Y | Y | — |
 | L / R | L1 / R1 | L1 / R1 | Q / W |
@@ -617,7 +617,7 @@ git clone --recursive https://github.com/yyoossk/mgba-android
 | ターボ（押している間だけ） | R2 | R2 | L |
 | メニュー | MODE（ホーム） | ホーム | F1 / Esc |
 
-AYN Thor の本体のボタンは、ボタンに書かれた名前どおりに動きます（自動）。変えたいときは ⋮ →「設定」→「入力」の「本体のボタン（AYN Thor など）」で選べます。
+AYN Thor の本体のボタンは、A と B を入れ替えて動きます（本体の A ＝ GBA の B、本体の B ＝ GBA の A。自動）。変えたいときは ⋮ →「設定」→「入力」の「本体のボタン（AYN Thor など）」で選べます。
 
 ## ライセンス
 
