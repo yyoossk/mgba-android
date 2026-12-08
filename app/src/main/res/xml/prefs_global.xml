@@ -138,6 +138,7 @@
             <Preference app:key="keymap" app:title="@string/pg_keymap_title" />
             <ListPreference app:key="builtinPadLayout" app:title="@string/pg_builtinPadLayout_title" app:entries="@array/builtin_pad_entries" app:entryValues="@array/builtin_pad_values" app:defaultValue="auto" app:useSimpleSummaryProvider="true" />
             <Preference app:key="padCalibrate" app:title="@string/padcal_pref_title" app:summary="@string/padcal_pref_summary" />
+            <Preference app:key="padChecker" app:title="@string/padcheck_pref_title" app:summary="@string/padcheck_pref_summary" app:isPreferenceVisible="false" />
             <ListPreference app:key="menuConfirm" app:title="@string/pg_menuConfirm_title" app:entries="@array/menu_confirm_entries" app:entryValues="@array/menu_confirm_values" app:defaultValue="auto" app:useSimpleSummaryProvider="true" />
         </PreferenceCategory>
         <PreferenceCategory app:title="@string/pg_cat_29340">

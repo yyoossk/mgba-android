@@ -1382,4 +1382,13 @@
     <string name="settings_old_state_msg">Your last resume point was made with the previous settings (model, colors, border…). Loading it would bring the old settings back.\n\nStart from the in-game save with the new settings, or resume where you left off with the old settings?</string>
     <string name="settings_old_state_new">Use new settings</string>
     <string name="settings_old_state_resume">Resume (old settings)</string>
+    <string name="padcal_msg_x">3. Press the button marked \"X\".</string>
+    <string name="padcal_msg_y">4. Press the button marked \"Y\".</string>
+    <string name="padcheck_title">Button checker</string>
+    <string name="padcheck_wait">Press any button or move a stick on the controller.\n(Close with the Close button)</string>
+    <string name="padcheck_pref_title">Button checker (external controller)</string>
+    <string name="padcheck_pref_summary">Shows the number each button sends and what it does in the game</string>
+    <string name="padcheck_none">No external controller is connected</string>
+    <string name="padcheck_close">Close</string>
+    <string name="settings_relaunching">Closing and restarting the game to apply the settings…</string>
 </resources>

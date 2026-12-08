@@ -710,7 +710,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             if (!menuOpen) NativeLib.setPaused(false)
             setGameState(loading = false, playing = true)
             // 第29弾：画面を消しても動かし続ける設定なら、通知を出してよいか聞く（Android 13 以上・1 回だけ）
-            if (Build.VERSION.SDK_INT >= 33 && config.bool("bgPlay", false) && !notifAsked &&
+            if (Build.VERSION.SDK_INT >= 33 && config.bool("bgPlay", false) && !notifAsked && !global.getBoolean("notifAsked", false) &&
                 checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 notifAsked = true
                 runCatching { requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 2901) }
@@ -720,8 +720,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             startSensors()
             requestAudioFocus()
             setupBitPerfect()
-            // AYN Thor：最初だけ、本体の A ボタンを押してもらい、A・B の向きを決める（v1.11.7）
-            if (PadCalibrate.needed(this)) handler.postDelayed({ if (!isFinishing && PadCalibrate.needed(this)) PadCalibrate.show(this) }, 800)
+            // AYN の本体のボタン合わせは、アプリを起動した直後に出す（ゲームの途中では出さない。v1.14.1）
             if (netMode >= 0) holdWifiLowLatency(true)
             // 第27弾：ゲーム中は画面の（UI の）スレッドを「画面表示に急ぐ」優先度にして、入力を早く受け取る
             if (config.bool("uiPriority", true)) runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY) }
@@ -809,6 +808,13 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             NativeLib.unloadGame() // ここで電池セーブが書き出される
             NativeLib.setActivity(null)
             loaded = false
+        }
+        relaunchIntent?.let { next ->
+            relaunchIntent = null
+            // 閉じ終わってから、同じゲームを開き直す
+            Handler(Looper.getMainLooper()).postDelayed({
+                runCatching { applicationContext.startActivity(next.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }, 150)
         }
         if (isFinishing) {
             DirectRom.release()
@@ -1872,7 +1878,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 Toast.makeText(this, R.string.pad_auto_hidden, Toast.LENGTH_SHORT).show()
             }
         }
-        // 「本体のボタンを合わせる」で覚えた A・B：割り当ての表を通さず、そのままゲームの A・B にする（v1.11.12）
+        // 「本体のボタンを合わせる」で覚えた A・B：割り当ての表を通さず、そのままゲームの A・B にする（v1.11.12）。
+        // X・Y は MenuKeys.padKey が外付けの X・Y の番号に直し、割り当ての表（最初は A・B の連射）に従う（v1.14.1）
         when (PadCalibrate.which(this, event)) {
             1 -> return runAction(KeyMap.Action.A, event.action == KeyEvent.ACTION_DOWN, event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0)
             2 -> return runAction(KeyMap.Action.B, event.action == KeyEvent.ACTION_DOWN, event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0)
@@ -2136,8 +2143,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             .putExtra(EXTRA_RETRY_STEP, step)
             .putExtra(EXTRA_RETRY_KEYS, st.first.keys.toTypedArray())
             .putExtra(EXTRA_RETRY_VALS, st.first.values.toTypedArray())
-        startActivity(next)
-        finish()
+        relaunchAfterClose(next)
     }
 
     private fun hasEnabledCheats(): Boolean {
@@ -2356,19 +2362,26 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             Toast.makeText(this, R.string.settings_need_restart_link, Toast.LENGTH_LONG).show()
             return
         }
-        menuOpen = true // 閉じるまでゲームを止めておく（閉じると closeMenu で再開）
+        // v1.14.1：聞かずに、ゲームを一度終了して同じゲームを起動し直す（リセットだけでは機種を変えたときに止まることがある）
         NativeLib.setPaused(true)
-        showDialog(PadDialog(this)
-            .setTitle(R.string.settings_need_restart_title)
-            .setMessage(R.string.settings_need_restart_msg)
-            .setPositiveButton(R.string.settings_restart_now) { _, _ -> restartForSettings() }
-            .setNegativeButton(R.string.settings_restart_later, null))
+        restartForSettings()
     }
 
     /** 新しい設定で起動し直す（続きのステートは読まず、ゲーム内のセーブ＝電池セーブから） */
     private fun restartForSettings() {
         hungNow = true // 前の設定のままのステートを、続きとして書き直さない
-        startActivity(Intent(intent).setClass(this, EmulatorActivity::class.java).putExtra(EXTRA_FRESH_SETTINGS, true))
+        relaunchAfterClose(Intent(intent).setClass(this, EmulatorActivity::class.java).putExtra(EXTRA_FRESH_SETTINGS, true))
+    }
+
+    /*
+     * v1.14.1：ゲームを一度きちんと終了してから、同じゲームを起動し直す。
+     * 前は新しい画面を先に開いていて、前のゲームを閉じ終わる前に次のゲームを読み込み始め、
+     * 機種（SGB・GBA など）を変えたときに止まることがあった。閉じ終わって（onDestroy のあと）から開く
+     */
+    private var relaunchIntent: Intent? = null
+    private fun relaunchAfterClose(next: Intent) {
+        relaunchIntent = next
+        Toast.makeText(this, R.string.settings_relaunching, Toast.LENGTH_SHORT).show()
         finish()
     }
 
@@ -2909,8 +2922,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         config.game.edit().putString("compatMode", if (on) "1" else "").apply()
         Toast.makeText(this, if (on) R.string.compat_mode_on else R.string.compat_mode_off, Toast.LENGTH_LONG).show()
         if (loaded && !hungNow && config.bool("autoState", true) && NativeLib.saveState(store.stateFile(romName, 0).absolutePath)) markStateVersion(store.stateFile(romName, 0))
-        startActivity(Intent(intent).setClass(this, EmulatorActivity::class.java))
-        finish()
+        relaunchAfterClose(Intent(intent).setClass(this, EmulatorActivity::class.java))
     }
 
     /** 起動したときの音の補間の方式（自動のときは端末の性能で決めた値） */

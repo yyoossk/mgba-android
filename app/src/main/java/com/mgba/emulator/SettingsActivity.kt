@@ -263,6 +263,23 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
     override fun onResume() {
         super.onResume()
         updateSummaries() // スキンを探す画面から戻ったときなど
+        updatePadChecker()
+        context?.getSystemService(android.hardware.input.InputManager::class.java)?.registerInputDeviceListener(padListener, null)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        context?.getSystemService(android.hardware.input.InputManager::class.java)?.unregisterInputDeviceListener(padListener)
+    }
+
+    /** ボタンチェッカーは、外付けのコントローラーがつながっているときだけ出す（つないだ・外したらすぐ合わせる） */
+    private fun updatePadChecker() {
+        findPreference<Preference>("padChecker")?.isVisible = PadChecker.hasExternalPad()
+    }
+    private val padListener = object : android.hardware.input.InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = updatePadChecker()
+        override fun onInputDeviceRemoved(deviceId: Int) = updatePadChecker()
+        override fun onInputDeviceChanged(deviceId: Int) = updatePadChecker()
     }
 
     /** 第31弾：No-Intro の照合表をネットから取る（裏で） */
@@ -303,6 +320,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             }
             key == "log" -> LogDialog.show(requireContext())
             key == "padCalibrate" -> activity?.let { a -> PadCalibrate.show(a) { updateSummaries() } }
+            key == "padChecker" -> activity?.let { a -> PadChecker.show(a) }
             key == "resetAll" -> {
                 val ctx = requireContext()
                 PadDialog(ctx)

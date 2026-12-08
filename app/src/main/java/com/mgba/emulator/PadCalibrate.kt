@@ -7,33 +7,37 @@ import android.view.KeyEvent
 import android.widget.Toast
 
 /**
- * 本体のボタンを合わせる（v1.11.12）。
- *   「A と書いてあるボタン」「B と書いてあるボタン」を順に押してもらい、届いた番号をそのコントローラー（機器の識別子）ごとに覚える。
- *   覚えたボタンは、ボタンの割り当ての表・入れ替えの設定・言語による決定の向きに関係なく、
- *     ゲーム中：A と書いてあるボタン ＝ ゲームの A、B と書いてあるボタン ＝ ゲームの B
- *     メニュー：A と書いてあるボタン ＝ 決定、B と書いてあるボタン ＝ 戻る
- *   になる（ファームウェア・本体の設定・前に変えた割り当てがどうなっていても、押したとおりに決まる）。
+ * 本体のボタンを合わせる（v1.11.12、v1.14.1 で X・Y も）。
+ *   「A」「B」「X」「Y」と書いてあるボタンを順に押してもらい、届いた番号をそのコントローラー（機器の識別子）ごとに覚える。
+ *   覚えたボタンは、ファームウェア・本体の設定・入れ替えの設定・言語による決定の向きに関係なく、
+ *     ゲーム中：A ＝ ゲームの A、B ＝ ゲームの B、X ＝「X ボタン」の割り当て（最初は A の連射）、Y ＝「Y ボタン」の割り当て（最初は B の連射）
+ *     メニュー：A ＝ 決定、B ＝ 戻る
+ *   になる。
+ *   AYN の本体では、アプリを起動した直後に 1 回だけ出す（ゲームの途中では出さない）。
  */
 object PadCalibrate {
     private const val KEY_DEV = "padCal3Device"
     private const val KEY_A = "padCal3A"
     private const val KEY_B = "padCal3B"
-    private const val KEY_DONE = "padCal3Done"
+    private const val KEY_X = "padCal3X"
+    private const val KEY_Y = "padCal3Y"
+    private const val KEY_DONE = "padCal4Done"
 
-    /** AYN Thor で、まだ合わせていなければ、最初にゲームを始めたとき 1 回だけ出す */
-    fun needed(activity: Activity): Boolean =
-        !GameConfig.globalPrefs(activity).getBoolean(KEY_DONE, false) && (MenuKeys.isAynThor() || hasAynPad())
+    private var showing = false
 
-    /** 本体のコントローラーが AYN（Thor・Odin など。Android には「Ayn Odin」などの名前で届く） */
-    private fun hasAynPad(): Boolean = runCatching {
+    /** AYN の本体で、まだ合わせていない */
+    fun needed(context: Context): Boolean =
+        !GameConfig.globalPrefs(context).getBoolean(KEY_DONE, false) && (MenuKeys.isAynThor() || hasAynPad())
+
+    /** 本体のコントローラーが AYN（Thor・Odin など） */
+    fun hasAynPad(): Boolean = runCatching {
         android.view.InputDevice.getDeviceIds().any { id ->
             val d = android.view.InputDevice.getDevice(id) ?: return@any false
-            val n = (d.name ?: "").lowercase(java.util.Locale.ROOT)
-            !d.isVirtual && (n.contains("ayn") || n.contains("odin"))
+            !d.isVirtual && MenuKeys.isAynDevice(d)
         }
     }.getOrDefault(false)
 
-    /** 覚えたボタンなら 1 = A、2 = B。それ以外は 0 */
+    /** 覚えたボタンなら 1 = A、2 = B、3 = X、4 = Y。それ以外は 0 */
     fun which(context: Context, event: KeyEvent): Int {
         val dev = event.device ?: return 0
         val p = GameConfig.globalPrefs(context)
@@ -42,41 +46,54 @@ object PadCalibrate {
         return when (event.keyCode) {
             p.getInt(KEY_A, -1) -> 1
             p.getInt(KEY_B, -1) -> 2
+            p.getInt(KEY_X, -1) -> 3
+            p.getInt(KEY_Y, -1) -> 4
             else -> 0
         }
     }
 
+    /** このコントローラーは合わせてある（覚えた番号を使う） */
+    fun calibrated(context: Context, dev: android.view.InputDevice?): Boolean {
+        val d = GameConfig.globalPrefs(context).getString(KEY_DEV, null) ?: return false
+        return dev != null && d.isNotEmpty() && d == dev.descriptor
+    }
+
     fun show(activity: Activity, onDone: (() -> Unit)? = null) {
+        if (showing) return // 2 回続けて出さない
+        showing = true
         val p = GameConfig.globalPrefs(activity)
+        val msgs = listOf(R.string.padcal_msg_a, R.string.padcal_msg_b, R.string.padcal_msg_x, R.string.padcal_msg_y)
+        val codes = IntArray(4) { -1 }
         var step = 0
-        var codeA = -1
         var dlg: AlertDialog? = null
         dlg = AlertDialog.Builder(activity)
             .setTitle(R.string.padcal_title)
-            .setMessage(R.string.padcal_msg_a)
-            .setNegativeButton(android.R.string.cancel) { _, _ -> p.edit().putBoolean(KEY_DONE, true).apply(); onDone?.invoke() }
+            .setMessage(msgs[0])
+            .setNegativeButton(android.R.string.cancel) { _, _ -> p.edit().putBoolean(KEY_DONE, true).apply() }
             .setOnKeyListener { _, keyCode, event ->
                 val dev = event.device
-                val pad = dev != null && !dev.isVirtual && keyCode != KeyEvent.KEYCODE_BACK && keyCode != KeyEvent.KEYCODE_VOLUME_UP &&
-                    keyCode != KeyEvent.KEYCODE_VOLUME_DOWN && !KeyEvent.isModifierKey(keyCode) && keyCode != KeyEvent.KEYCODE_DPAD_UP &&
-                    keyCode != KeyEvent.KEYCODE_DPAD_DOWN && keyCode != KeyEvent.KEYCODE_DPAD_LEFT && keyCode != KeyEvent.KEYCODE_DPAD_RIGHT
-                if (!pad) return@setOnKeyListener false
+                val face = keyCode == KeyEvent.KEYCODE_BUTTON_A || keyCode == KeyEvent.KEYCODE_BUTTON_B ||
+                    keyCode == KeyEvent.KEYCODE_BUTTON_X || keyCode == KeyEvent.KEYCODE_BUTTON_Y ||
+                    keyCode == KeyEvent.KEYCODE_BUTTON_C || keyCode == KeyEvent.KEYCODE_BUTTON_Z ||
+                    keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER
+                if (dev == null || dev.isVirtual || !face) return@setOnKeyListener false
                 if (event.action != KeyEvent.ACTION_UP) return@setOnKeyListener true
-                if (step == 0) {
-                    codeA = keyCode
-                    step = 1
-                    dlg?.setMessage(activity.getString(R.string.padcal_msg_b))
-                } else if (keyCode != codeA) {
-                    p.edit().putString(KEY_DEV, dev!!.descriptor ?: "").putInt(KEY_A, codeA).putInt(KEY_B, keyCode)
-                        .putBoolean(KEY_DONE, true).apply()
+                if (codes.take(step).contains(keyCode)) return@setOnKeyListener true // 同じボタンをもう一度押した
+                codes[step] = keyCode
+                step++
+                if (step < 4) {
+                    dlg?.setMessage(activity.getString(msgs[step]))
+                } else {
+                    p.edit().putString(KEY_DEV, dev.descriptor ?: "").putInt(KEY_A, codes[0]).putInt(KEY_B, codes[1])
+                        .putInt(KEY_X, codes[2]).putInt(KEY_Y, codes[3]).putBoolean(KEY_DONE, true).apply()
                     Toast.makeText(activity, R.string.padcal_done, Toast.LENGTH_LONG).show()
                     dlg?.dismiss()
-                    onDone?.invoke()
                 }
                 true
             }
             .create()
         dlg.setCanceledOnTouchOutside(false)
+        dlg.setOnDismissListener { showing = false; onDone?.invoke() }
         dlg.show()
     }
 }

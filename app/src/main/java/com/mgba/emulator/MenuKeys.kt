@@ -54,24 +54,41 @@ object MenuKeys {
         val face = code == KeyEvent.KEYCODE_BUTTON_A || code == KeyEvent.KEYCODE_BUTTON_B || code == KeyEvent.KEYCODE_BUTTON_X || code == KeyEvent.KEYCODE_BUTTON_Y
         val dev = event.device ?: return code
         if (!face || dev.isVirtual) return code
-        val prefs = GameConfig.globalPrefs(context)
-        // 「本体のボタンを合わせる」で覚えたコントローラー：その結果だけを使う（本体のボタンが外付けとして届く機種もあるため、
-        // 外付けかどうかでは分けない。v1.11.8）
-        val saved = prefs.getString("padSwapDevice2_unused", null)
-        if (!saved.isNullOrEmpty() && saved == dev.descriptor) {
-            return if (prefs.getBoolean("padSwapOn", false)) swapFace(code) else code
+        // 「本体のボタンを合わせる」で覚えたコントローラー：覚えた番号から、外付けと同じ番号に直す
+        //   A → BUTTON_B（外付けの右）、B → BUTTON_A（外付けの下）、X → BUTTON_X、Y → BUTTON_Y
+        when (PadCalibrate.which(context, event)) {
+            1 -> return KeyEvent.KEYCODE_BUTTON_B
+            2 -> return KeyEvent.KEYCODE_BUTTON_A
+            3 -> return KeyEvent.KEYCODE_BUTTON_X
+            4 -> return KeyEvent.KEYCODE_BUTTON_Y
         }
-        // AYN の本体のコントローラー（Thor も Android には「Ayn Odin」という名前の外付けのコントローラーとして届く）。
-        // RetroArch の自動設定（Ayn Odin）でも、右の A ＝ BUTTON_A、下の B ＝ BUTTON_B、上の X ＝ BUTTON_X、左の Y ＝ BUTTON_Y と
-        // 書いてある文字どおりの番号で届くので、外付けのコントローラー（右 ＝ B、下 ＝ A）と同じ動きにするには入れ替える（v1.11.9）
-        val aynPad = (dev.name ?: "").lowercase(Locale.ROOT).contains("ayn")
-        if (!aynPad && android.os.Build.VERSION.SDK_INT >= 29 && dev.isExternal) return code
+        if (PadCalibrate.calibrated(context, dev)) return code
+        val prefs = GameConfig.globalPrefs(context)
         val mode = prefs.getString("builtinPadLayout", "auto") ?: "auto"
-        // v1.11.10：Thor で実際に遊んでもらった結果、入れ替えると逆だったので、AYN は入れ替えない（届いた番号のまま）
-        val swap = mode == "swap"
-        if (!swap) return code
-        return swapFace(code)
+        if (mode == "swap") return swapFace(code)
+        if (mode == "off") return code
+        // v1.14.1：AYN の本体（Thor・Odin）は RetroArch の自動設定（Odin Handheld・Odin Controller）と同じに決める。
+        //   任天堂の並び（製品番号 273・本体）：書いてある文字どおりの番号で届く（右の A ＝ BUTTON_A）
+        //     → 外付け（右 ＝ BUTTON_B ＝ ゲームの A）と同じにするため A・B を入れ替える
+        //   Xbox の並び（製品番号 274）：外付けと同じ番号で届く → そのまま
+        //   X・Y は書いてある文字どおりに使う（X ＝ X ボタンの割り当て（A の連射）、Y ＝ Y ボタンの割り当て（B の連射））ので入れ替えない
+        if (isAynDevice(dev)) return if (aynXboxMode(dev)) code else when (code) {
+            KeyEvent.KEYCODE_BUTTON_A -> KeyEvent.KEYCODE_BUTTON_B
+            KeyEvent.KEYCODE_BUTTON_B -> KeyEvent.KEYCODE_BUTTON_A
+            else -> code
+        }
+        return code
     }
+
+    /** AYN の本体のコントローラー（Android には「Odin Handheld」「Odin Controller」「Ayn Odin」などの名前で届く） */
+    fun isAynDevice(dev: android.view.InputDevice): Boolean {
+        val n = (dev.name ?: "").lowercase(Locale.ROOT)
+        return n.contains("ayn") || n.contains("odin") || (dev.vendorId == 8224 && (dev.productId == 273 || dev.productId == 274))
+    }
+
+    /** AYN の本体が Xbox の並びになっている（本体の設定） */
+    private fun aynXboxMode(dev: android.view.InputDevice): Boolean =
+        dev.productId == 274 || (dev.name ?: "").lowercase(Locale.ROOT).contains("xbox")
 
     private fun swapFace(code: Int): Int {
         return when (code) {
@@ -101,6 +118,7 @@ object MenuKeys {
     fun menuTranslate(context: Context, event: KeyEvent): Int? = when (PadCalibrate.which(context, event)) {
         1 -> KeyEvent.KEYCODE_DPAD_CENTER
         2 -> KeyEvent.KEYCODE_BACK
+        3, 4 -> null
         else -> translate(context, menuPadKey(context, event))
     }
 

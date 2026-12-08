@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.Menu
@@ -209,6 +210,47 @@ class MainActivity : AppCompatActivity() {
 
         // ファイルマネージャーなどから「開く」で渡されたとき
         handleViewIntent(intent)
+        window.decorView.post { startupChecks() }
+    }
+
+    /*
+     * v1.14.1：アプリを起動した直後に、要る権限をまとめて聞き、AYN の本体ならボタン合わせを出す
+     * （前はゲームを始めてから出ていて、ボタン合わせは 2 回続けて出ることがあった）。
+     * 終わってから 3D のメニューを開く。
+     */
+    private var startupPending = true
+    private val startupPerms = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { startupCalibrate() }
+
+    private fun startupChecks() {
+        if (isFinishing) return
+        val g = GameConfig.globalPrefs(this)
+        val need = mutableListOf<String>()
+        // Bluetooth のコントローラー・イヤホンの遅れを減らす（つないだ機器の名前を見るのに要る）
+        if (Build.VERSION.SDK_INT >= 31 && g.getBoolean("btLowLatency", true) && !g.getBoolean("btLatencyAsked", false) &&
+            checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
+            (PadChecker.hasExternalPad() || PadCalibrate.hasAynPad())) {
+            g.edit().putBoolean("btLatencyAsked", true).apply()
+            need += android.Manifest.permission.BLUETOOTH_CONNECT
+        }
+        // 画面を消しても動かし続ける設定のときの通知
+        if (Build.VERSION.SDK_INT >= 33 && g.getBoolean("bgPlay", false) && !g.getBoolean("notifAsked", false) &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            g.edit().putBoolean("notifAsked", true).apply()
+            need += android.Manifest.permission.POST_NOTIFICATIONS
+        }
+        if (need.isNotEmpty()) runCatching { startupPerms.launch(need.toTypedArray()) }.onFailure { startupCalibrate() }
+        else startupCalibrate()
+    }
+
+    private fun startupCalibrate() {
+        if (isFinishing) return
+        if (PadCalibrate.needed(this)) PadCalibrate.show(this) { startupDone() } else startupDone()
+    }
+
+    private fun startupDone() {
+        if (!startupPending) return
+        startupPending = false
+        if (cart3dMode()) applyViewMode()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -484,7 +526,7 @@ class MainActivity : AppCompatActivity() {
 
     /** 3D の画面を開く（ダイアログを閉じたときや、遊び終わって戻ったときにも、自動でまた開く） */
     private fun openCart3d() {
-        if (cart3dOpen || !cart3dMode() || isFinishing) return
+        if (cart3dOpen || !cart3dMode() || isFinishing || startupPending) return
         cart3dOpen = true
         cart3dOpenedAt = android.os.SystemClock.uptimeMillis()
         cart3dOpenedWall = System.currentTimeMillis()
@@ -556,7 +598,7 @@ class MainActivity : AppCompatActivity() {
         // カートリッジ表示は 3D の棚（別の画面）だけ。後ろはいつもシンプルな一覧
         val cart = false
         val in3d = cart3dMode()
-        if (in3d) openCart3d()
+        if (in3d && !startupPending) openCart3d() // 起動直後の権限・ボタン合わせが終わってから開く
         // 3D の棚のときは、後ろのシンプルな一覧を見せない（設定やゲームの追加のダイアログ、遊び終わったあとも、
         // シンプルな一覧に戻ったように見えていた）。棚と同じ色の無地にする
         findViewById<View>(R.id.toolbar)?.let { (it.parent as? View)?.visibility = if (in3d) View.GONE else View.VISIBLE }

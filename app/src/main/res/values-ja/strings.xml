@@ -1357,8 +1357,8 @@
     <string name="padcal_done_swap">合わせました：この本体は A・B を入れ替えて、外付けのコントローラーと同じにします</string>
     <string name="padcal_done_keep">合わせました：この本体はもともと外付けのコントローラーと同じです（入れ替えません）</string>
     <string name="padcal_external">本体の A ボタンを押してください（外付けのコントローラーではなく）</string>
-    <string name="padcal_pref_title">本体のボタンを合わせる（A・B を押す）</string>
-    <string name="padcal_pref_summary">本体の A・B を順に押すと、押したとおりにゲームの A・B（メニューの決定・戻る）になります</string>
+    <string name="padcal_pref_title">本体のボタンを合わせる（A・B・X・Y を押す）</string>
+    <string name="padcal_pref_summary">本体の A・B・X・Y を順に押すと、押したとおりにゲームの A・B・X・Y（メニューの決定・戻る）になります</string>
     <string name="audio_off_fmt">音が止まっています：%1$s</string>
     <string name="audio_off_setting">設定で音をオフにしている</string>
     <string name="audio_off_muted">消音ボタンで消している</string>
@@ -1379,4 +1379,13 @@
     <string name="settings_old_state_msg">前回の続き（自動のステート）は、変える前の設定（機種・色・枠など）で作られています。続きから始めると前の設定に戻ってしまいます。\n\n新しい設定でゲーム内のセーブから始めますか？　それとも前の設定のまま続きから始めますか？</string>
     <string name="settings_old_state_new">新しい設定で始める</string>
     <string name="settings_old_state_resume">続きから（前の設定）</string>
+    <string name="padcal_msg_x">3. 「X」と書いてあるボタンを押してください。</string>
+    <string name="padcal_msg_y">4. 「Y」と書いてあるボタンを押してください。</string>
+    <string name="padcheck_title">ボタンチェッカー</string>
+    <string name="padcheck_wait">コントローラーのボタンを押すか、スティックを動かしてください。\n（終わるときは「閉じる」）</string>
+    <string name="padcheck_pref_title">ボタンチェッカー（外付けのコントローラー）</string>
+    <string name="padcheck_pref_summary">押したボタンの番号と、ゲームでの働きを表示します</string>
+    <string name="padcheck_none">外付けのコントローラーがつながっていません</string>
+    <string name="padcheck_close">閉じる</string>
+    <string name="settings_relaunching">設定を反映するため、ゲームを一度終了して起動し直します…</string>
 </resources>
