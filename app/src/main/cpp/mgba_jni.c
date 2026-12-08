@@ -1502,15 +1502,15 @@ static const char* FRAG_SRC =
 	"    c *= m < 0.5 ? vec3(1.0, 0.78, 0.78) : (m < 1.5 ? vec3(0.78, 1.0, 0.78) : vec3(0.78, 0.78, 1.0));\n"
 	"    c = min(c * 1.45, vec3(1.0));\n"
 	"  }\n"
-	/* v1.8.1：行列の並びが縦横逆になっていて（GLSL の mat3 は列ごとに並べる）、色が本物の液晶と違っていた。pokefan531 さんの液晶の色の式と同じ向きに直した */
+	/* v1.9.1：液晶の色の式を、ほかのエミュレーターでよく使われるものにそろえた（v1.8.1 で行列を逆向きにしてしまっていたのも戻した）
+	 *   GBC の液晶：Gambatte（RetroArch の GBC の標準の色の補正）と同じ式
+	 *   GBA の液晶：pokefan531 さんの gba-color（libretro の glsl-shaders）と同じ行列。暗さは控えめ（ガンマ 2.7） */
 	"  if (uColor > 1.5) {\n"
-	"    vec3 l = pow(c, vec3(2.2));\n"
-	"    l = mat3(0.80, 0.275, -0.075, 0.135, 0.64, 0.225, 0.195, 0.155, 0.65) * l;\n"
-	"    c = pow(clamp(l * 0.95, 0.0, 1.0), vec3(1.0 / 2.2));\n"
+	"    c = vec3(dot(c, vec3(13.0, 2.0, 1.0)) / 16.0, dot(c, vec3(0.0, 3.0, 1.0)) / 4.0, dot(c, vec3(3.0, 2.0, 11.0)) / 16.0);\n"
 	"  } else if (uColor > 0.5) {\n"
 	"    vec3 l = pow(c, vec3(2.7));\n"
-	"    l = mat3(0.82, 0.24, -0.06, 0.125, 0.665, 0.21, 0.195, 0.075, 0.73) * l;\n"
-	"    c = pow(clamp(l * 0.94, 0.0, 1.0), vec3(1.0 / 2.2));\n"
+	"    l = mat3(0.82, 0.125, 0.195, 0.24, 0.665, 0.075, -0.06, 0.21, 0.73) * clamp(l * 0.94, 0.0, 1.0);\n"
+	"    c = pow(clamp(l, 0.0, 1.0), vec3(1.0 / 2.2));\n"
 	"  }\n"
 	"  c = toneFix(c);\n"
 	"  gl_FragColor = vec4(c, 1.0);\n"
@@ -1556,8 +1556,8 @@ static const char* FRAG_SRC =
 	"vec3 tx(vec2 p) { return texture2D(uTex, clamp(p, 0.5 / uTexSize, uMaxUv)).rgb; }\n" \
 	"vec3 tail(vec3 c) {\n" \
 	"  if (uTail < 0.5) return c;\n" \
-	"  if (uColor > 1.5) { vec3 l = pow(c, vec3(2.2)); l = mat3(0.80, 0.275, -0.075, 0.135, 0.64, 0.225, 0.195, 0.155, 0.65) * l; c = pow(clamp(l * 0.95, 0.0, 1.0), vec3(1.0 / 2.2)); }\n" \
-	"  else if (uColor > 0.5) { vec3 l = pow(c, vec3(2.7)); l = mat3(0.82, 0.24, -0.06, 0.125, 0.665, 0.21, 0.195, 0.075, 0.73) * l; c = pow(clamp(l * 0.94, 0.0, 1.0), vec3(1.0 / 2.2)); }\n" \
+	"  if (uColor > 1.5) c = vec3(dot(c, vec3(13.0, 2.0, 1.0)) / 16.0, dot(c, vec3(0.0, 3.0, 1.0)) / 4.0, dot(c, vec3(3.0, 2.0, 11.0)) / 16.0);\n" \
+	"  else if (uColor > 0.5) { vec3 l = pow(c, vec3(2.7)); l = mat3(0.82, 0.125, 0.195, 0.24, 0.665, 0.075, -0.06, 0.21, 0.73) * clamp(l * 0.94, 0.0, 1.0); c = pow(clamp(l, 0.0, 1.0), vec3(1.0 / 2.2)); }\n" \
 	"  return toneFix(c);\n" \
 	"}\n"
 

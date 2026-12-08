@@ -29,12 +29,24 @@ static atomic_bool gbxSuppress = false; /* 色を選んだボタンを、離す�
 static atomic_int gbxComboChosen = -1;
 
 /* ---------- 液晶の色の種類 ---------- */
+/* 0 = 補正なし、1 = GBA の液晶、2 = GBC の液晶
+ *   GBA のゲーム：GBA の液晶
+ *   GB・GBC のゲーム：動かしている機種で決める（v1.9.1）
+ *     ゲームボーイカラー（SCGB を含む）→ GBC の液晶、ゲームボーイアドバンス → GBA の液晶
+ *     モノクロ・ポケット・スーパーゲームボーイ → 補正なし（白黒の色はもう本物の色。SGB はテレビに映すので液晶ではない）
+ *   設定で GBA・GBC の液晶を選んだときは、色のある機種でだけそれを使う */
 static float colorKindNow(void) {
-	if (!atomic_load(&colorMode)) return 0.f;
+	if (!atomic_load(&colorMode) || !core) return 0.f;
 	int t = atomic_load(&colorTarget);
-	if (t == 1) return 1.f;
+	if (core->platform(core) == mPLATFORM_GB) {
+		struct GB* gb = core->board;
+		if (gb->model < GB_MODEL_CGB) return 0.f; /* DMG・MGB・SGB・SGB2 */
+		if (t == 1) return 1.f;
+		if (t == 2) return 2.f;
+		return gb->model == GB_MODEL_AGB ? 1.f : 2.f;
+	}
 	if (t == 2) return 2.f;
-	return (core && core->platform(core) == mPLATFORM_GBA) ? 1.f : 2.f;
+	return 1.f;
 }
 
 /* ---------- モノクロのゲームか ---------- */

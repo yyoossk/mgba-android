@@ -196,6 +196,8 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         setPreferencesFromResource(R.xml.prefs_global, rootKey)
         preferenceScreen.allowMultiLineTitles()
         store = RomStore(requireContext())
+        // 3D カートリッジメニューを使えない端末（arm64 でない）では、一覧の表示の切り替えを出さない
+        findPreference<Preference>("libraryStyle")?.isVisible = CartMenuActivity.supported()
         updateSummaries()
         // アプリの言語（端末の言語に合わせる・日本語・English・中文・한국어 ほか 14 言語）
         findPreference<androidx.preference.ListPreference>("language")?.apply {

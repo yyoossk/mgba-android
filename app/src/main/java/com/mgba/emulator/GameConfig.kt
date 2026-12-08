@@ -119,6 +119,8 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         // 色はカラーのまま、ゲームが送ってくる枠をその場で描くので、途中で枠が変わるソフトもそのとおりに変わる
         if (bool("sgbBorderAny", false) && effModel == "CGB") {
             put("sgb.model", "SCGB")
+            // GBC にも SGB にも対応したソフト（ピカチュウなど）も、同じように枠をその場で描く（v1.9.1）
+            if (model.isEmpty()) put("cgb.sgbModel", "SCGB")
             put("sgb.borders", "1")
         }
         // 自分で選んだ枠があるゲームは、スーパーゲームボーイの枠は出さない（枠が二重にならないように）
