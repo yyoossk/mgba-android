@@ -179,7 +179,7 @@ object ShellImport {
      * 絵の中で、ゲームの画面を出す所を探す：いちばん大きな透明の四角（なければ真っ黒の四角）。
      * 見つからなければ null。返すのは絵の座標
      */
-    fun findHole(b: Bitmap): RectF? {
+    fun findHole(b: Bitmap, transparentOnly: Boolean = false): RectF? {
         val cols = 120
         val cell = max(1f, b.width / cols.toFloat())
         val rows = max(1, (b.height / cell).toInt())
@@ -209,7 +209,7 @@ object ShellImport {
             return RectF(bl * cell, bt * cell, br * cell, bb * cell)
         }
         return scan { Color.alpha(it) < 40 }
-            ?: scan { Color.alpha(it) > 200 && Color.red(it) < 18 && Color.green(it) < 18 && Color.blue(it) < 18 }
+            ?: if (transparentOnly) null else scan { Color.alpha(it) > 200 && Color.red(it) < 18 && Color.green(it) < 18 && Color.blue(it) < 18 }
     }
 
     // ---- Delta ----
@@ -260,6 +260,8 @@ object ShellImport {
             }
             val sc = o.optJSONArray("screens")?.optJSONObject(0)?.optJSONObject("outputFrame") ?: o.optJSONObject("gameScreenFrame")
             val screen = sc?.let { RectF(it.optDouble("x").toFloat(), it.optDouble("y").toFloat(), (it.optDouble("x") + it.optDouble("width")).toFloat(), (it.optDouble("y") + it.optDouble("height")).toFloat()) }
+                // v1.14.2：画面の場所が書いていないスキンは、絵の透明な穴を画面の場所にする（Delta と同じ見た目に）
+                ?: bmp?.let { b -> findHole(b, transparentOnly = true)?.let { h -> val k = mw / b.width; RectF(h.left * k, h.top * k, h.right * k, h.bottom * k) } }
             return Shell.OutLayout(mw, mh, if (bmp != null) file else null, screen, items, items.isEmpty())
         }
         val p = orient("portrait", "p.png", 1440)

@@ -262,6 +262,14 @@ object Shell {
         canvas.save()
         canvas.translate(f.ox, f.oy)
         canvas.scale(f.s, f.s)
+        // v1.14.2：ゲームの画面の場所は黒で塗ってから枠の絵を重ねる（Delta と同じ）。
+        // Delta のスキンはここが透明なことが多く、ゲームの縦横比と合わない分が灰色の帯になっていた
+        run {
+            val top = l.items.minOfOrNull { it.frame.top } ?: (l.mh * 0.5f)
+            val box = l.screen ?: RectF(0f, 0f, l.mw, max(l.mh * 0.3f, top - l.mh * 0.02f))
+            pressPaint.color = Color.BLACK
+            canvas.drawRect(box, pressPaint)
+        }
         l.bg?.let { canvas.drawBitmap(it, null, RectF(0f, 0f, l.mw, l.mh), bmpPaint) }
         run {
             for (it in l.items) {
