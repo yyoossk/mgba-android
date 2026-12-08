@@ -223,7 +223,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.sgbRemember", if (bool("sgbRemember", false)) "1" else "0")
         put("android.colorTarget", str("colorTarget", "0"))
         put("android.colorTone", str("colorTone", "0"))
-        put("android.colorFormula", str("colorFormula", "0"))
+        put("android.colorFormula", str("colorFormula", "5"))
         put("android.avSync", if (bool("avSync", true)) "1" else "0")
         put("android.audioBluetooth", if (AudioRoute.isBluetooth(context)) "1" else "0")
         put("android.threadBoost", if (bool("threadBoost", true)) "1" else "0")

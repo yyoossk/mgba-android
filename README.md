@@ -666,7 +666,8 @@ Lua は MIT License（`external/lua`）、rcheevos は MIT License（`external/r
 ## 液晶の色の式（v1.10.0）
 
 ⋮ →「設定」→「映像」→「色・残像」→「液晶の色の式」で選べます（「液晶の色を再現する」がオンのとき）。
-- 自動（おすすめ）：GBC は SameBoy、GBA は pokefan531
+- 初期設定は SameBoy（Modern - Boost Contrast）（v1.11.2）
+- 自動：GBC は SameBoy、GBA は pokefan531
 - SameBoy（Modern - Balanced）：SameBoy の標準。GBC の液晶の明るさの曲線と、緑への青のにじみ。GBA 本体で動かす GB は GBA 用の曲線
 - Gambatte：RetroArch の GBC の標準（GBA のゲームでは pokefan531）
 - ares・higan：ares（higan）の GBC・GBA の式
