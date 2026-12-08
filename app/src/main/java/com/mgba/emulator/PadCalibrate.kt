@@ -15,7 +15,8 @@ import android.widget.Toast
 object PadCalibrate {
     fun needed(activity: Activity): Boolean {
         val p = GameConfig.globalPrefs(activity)
-        return MenuKeys.isAynThor() && !p.getBoolean("padCalibrated2", false)
+        // v1.11.9：AYN のコントローラーは名前で見分けて自動で合わせるので、最初の確認はもう出さない（設定からはやり直せる）
+        return false && !p.getBoolean("padCalibrated2", false)
     }
 
     fun show(activity: Activity, onDone: (() -> Unit)? = null) {

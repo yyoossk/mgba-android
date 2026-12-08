@@ -61,9 +61,13 @@ object MenuKeys {
         if (!saved.isNullOrEmpty() && saved == dev.descriptor) {
             return if (prefs.getBoolean("padSwapOn", false)) swapFace(code) else code
         }
-        if (android.os.Build.VERSION.SDK_INT >= 29 && dev.isExternal) return code
+        // AYN の本体のコントローラー（Thor も Android には「Ayn Odin」という名前の外付けのコントローラーとして届く）。
+        // RetroArch の自動設定（Ayn Odin）でも、右の A ＝ BUTTON_A、下の B ＝ BUTTON_B、上の X ＝ BUTTON_X、左の Y ＝ BUTTON_Y と
+        // 書いてある文字どおりの番号で届くので、外付けのコントローラー（右 ＝ B、下 ＝ A）と同じ動きにするには入れ替える（v1.11.9）
+        val aynPad = (dev.name ?: "").lowercase(Locale.ROOT).contains("ayn")
+        if (!aynPad && android.os.Build.VERSION.SDK_INT >= 29 && dev.isExternal) return code
         val mode = prefs.getString("builtinPadLayout", "auto") ?: "auto"
-        val swap = mode == "swap" || (mode == "auto" && isAynThor())
+        val swap = mode == "swap" || (mode == "auto" && (aynPad || isAynThor()))
         if (!swap) return code
         return swapFace(code)
     }
