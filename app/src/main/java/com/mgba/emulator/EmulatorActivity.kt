@@ -600,7 +600,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
         applyAudioEnabled()
         NativeLib.setFilterMode(config.int("filter", 1))
-        NativeLib.setColorCorrection(config.bool("colorCorrection", false))
+        NativeLib.setColorCorrection(config.bool("colorCorrection", true))
         NativeLib.setFrameBlend(config.bool("frameBlend", false))
         // ゲームモードが「バッテリー節約」なら省電力モードにする（Android 12 以降）
         val batteryMode = Build.VERSION.SDK_INT >= 31 &&

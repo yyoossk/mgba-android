@@ -4429,7 +4429,9 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	struct mCoreOptions opts = {
 		.useBios = true,
 		.skipBios = true,
-		.volume = 0x100,
+		/* v1.7.1：ゲームボーイの音は mGBA のままの音量だと大きい音のときに上限を超えて切られ、ブチブチ鳴っていた
+		 * （ピカチュウで 50 秒に約 600 回）。少し下げて、切られないようにする */
+		.volume = core->platform(core) == mPLATFORM_GB ? 0x98 : 0x100,
 		.sampleRate = SAMPLE_RATE,
 		.audioBuffers = 0x4000,
 	};

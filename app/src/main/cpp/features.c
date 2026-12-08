@@ -119,7 +119,7 @@ static void audioDcCut(int16_t* s, unsigned frames) {
 	/* v1.5.6：ゲームボーイの音は直流の分だけ片側に寄っていて、直流を切ると、音が鳴り始めた瞬間などに波が
 	 * はみ出して、いきなり切られていた（ブチブチ・ビリビリの元）。少し小さくしてゆとりを作り、はみ出す分は
 	 * なめらかに抑える */
-	const float head = (core && core->platform(core) == mPLATFORM_GB) ? 0.8f : 1.f;
+	const float head = 1.f; /* 音量はコアの側で下げた（v1.7.1） */
 	for (unsigned i = 0; i < frames; ++i) {
 		float l = s[i * 2], rr = s[i * 2 + 1];
 		dcOutL = l - dcPrevInL + r * dcOutL;
