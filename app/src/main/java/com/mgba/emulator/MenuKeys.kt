@@ -53,10 +53,22 @@ object MenuKeys {
         val code = event.keyCode
         val face = code == KeyEvent.KEYCODE_BUTTON_A || code == KeyEvent.KEYCODE_BUTTON_B || code == KeyEvent.KEYCODE_BUTTON_X || code == KeyEvent.KEYCODE_BUTTON_Y
         val dev = event.device ?: return code
-        if (!face || dev.isVirtual || (android.os.Build.VERSION.SDK_INT >= 29 && dev.isExternal)) return code
-        val mode = GameConfig.globalPrefs(context).getString("builtinPadLayout", "auto") ?: "auto"
+        if (!face || dev.isVirtual) return code
+        val prefs = GameConfig.globalPrefs(context)
+        // 「本体のボタンを合わせる」で覚えたコントローラー：その結果だけを使う（本体のボタンが外付けとして届く機種もあるため、
+        // 外付けかどうかでは分けない。v1.11.8）
+        val saved = prefs.getString("padSwapDevice", null)
+        if (!saved.isNullOrEmpty() && saved == dev.descriptor) {
+            return if (prefs.getBoolean("padSwapOn", false)) swapFace(code) else code
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 29 && dev.isExternal) return code
+        val mode = prefs.getString("builtinPadLayout", "auto") ?: "auto"
         val swap = mode == "swap" || (mode == "auto" && isAynThor())
         if (!swap) return code
+        return swapFace(code)
+    }
+
+    private fun swapFace(code: Int): Int {
         return when (code) {
             KeyEvent.KEYCODE_BUTTON_A -> KeyEvent.KEYCODE_BUTTON_B
             KeyEvent.KEYCODE_BUTTON_B -> KeyEvent.KEYCODE_BUTTON_A

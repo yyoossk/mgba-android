@@ -15,7 +15,7 @@ import android.widget.Toast
 object PadCalibrate {
     fun needed(activity: Activity): Boolean {
         val p = GameConfig.globalPrefs(activity)
-        return MenuKeys.isAynThor() && !p.getBoolean("padCalibrated", false)
+        return MenuKeys.isAynThor() && !p.getBoolean("padCalibrated2", false)
     }
 
     fun show(activity: Activity, onDone: (() -> Unit)? = null) {
@@ -24,21 +24,25 @@ object PadCalibrate {
         dlg = AlertDialog.Builder(activity)
             .setTitle(R.string.padcal_title)
             .setMessage(R.string.padcal_msg)
-            .setNegativeButton(android.R.string.cancel) { _, _ -> p.edit().putBoolean("padCalibrated", true).apply(); onDone?.invoke() }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> p.edit().putBoolean("padCalibrated2", true).apply(); onDone?.invoke() }
             .setOnKeyListener { _, keyCode, event ->
                 if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener keyCode == KeyEvent.KEYCODE_BUTTON_A || keyCode == KeyEvent.KEYCODE_BUTTON_B
+                // v1.11.8：AYN Thor の本体のボタンは、Android からは「外付けのコントローラー」として届く（中で USB の
+                // コントローラーとしてつながっているため）。そのため本体のボタンだけを直す処理がこれまで一度も効いていなかった。
+                // 押されたコントローラーそのもの（機器の識別子）を覚えて、その機器にだけ入れ替えを使う
                 val dev = event.device
-                val builtin = dev != null && !dev.isVirtual && !(android.os.Build.VERSION.SDK_INT >= 29 && dev.isExternal)
                 when (keyCode) {
                     KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B -> {
-                        if (builtin) {
+                        if (dev != null && !dev.isVirtual) {
                             val swap = keyCode == KeyEvent.KEYCODE_BUTTON_A
-                            p.edit().putString("builtinPadLayout", if (swap) "swap" else "off").putBoolean("padCalibrated", true).apply()
+                            p.edit()
+                                .putString("padSwapDevice", dev.descriptor ?: "")
+                                .putString("padSwapDeviceName", dev.name ?: "")
+                                .putBoolean("padSwapOn", swap)
+                                .putBoolean("padCalibrated2", true).apply()
                             Toast.makeText(activity, if (swap) R.string.padcal_done_swap else R.string.padcal_done_keep, Toast.LENGTH_LONG).show()
                             dlg?.dismiss()
                             onDone?.invoke()
-                        } else {
-                            Toast.makeText(activity, R.string.padcal_external, Toast.LENGTH_SHORT).show()
                         }
                         true
                     }
