@@ -715,3 +715,7 @@ Lua は MIT License（`external/lua`）、rcheevos は MIT License（`external/r
 ## v1.11.9
 
 - AYN Thor：本体のコントローラーは Android に「Ayn Odin」という名前の外付けのコントローラーとして届く。RetroArch の自動設定（Ayn Odin）でも、右の A ＝ BUTTON_A、下の B ＝ BUTTON_B と書いてある文字どおりの番号なので、この名前のコントローラーは自動で A・B と X・Y を入れ替える（外付けのコントローラーと同じ動きになる）。最初に A を押す画面は出さない（⋮ →「設定」→「入力」→「本体のボタンを合わせる」でやり直せる）。
+
+## v1.11.10
+
+- AYN Thor：A・B を入れ替えない（届いた番号のまま）に戻した（v1.11.9 の入れ替えは Thor で逆だった）。前に「本体のボタンを合わせる」で覚えた結果も消した。

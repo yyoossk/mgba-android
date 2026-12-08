@@ -37,8 +37,8 @@ object PadCalibrate {
                         if (dev != null && !dev.isVirtual) {
                             val swap = keyCode == KeyEvent.KEYCODE_BUTTON_A
                             p.edit()
-                                .putString("padSwapDevice", dev.descriptor ?: "")
-                                .putString("padSwapDeviceName", dev.name ?: "")
+                                .putString("padSwapDevice2", dev.descriptor ?: "")
+                                .putString("padSwapDeviceName2", dev.name ?: "")
                                 .putBoolean("padSwapOn", swap)
                                 .putBoolean("padCalibrated2", true).apply()
                             Toast.makeText(activity, if (swap) R.string.padcal_done_swap else R.string.padcal_done_keep, Toast.LENGTH_LONG).show()

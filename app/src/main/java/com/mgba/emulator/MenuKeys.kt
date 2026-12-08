@@ -57,7 +57,7 @@ object MenuKeys {
         val prefs = GameConfig.globalPrefs(context)
         // 「本体のボタンを合わせる」で覚えたコントローラー：その結果だけを使う（本体のボタンが外付けとして届く機種もあるため、
         // 外付けかどうかでは分けない。v1.11.8）
-        val saved = prefs.getString("padSwapDevice", null)
+        val saved = prefs.getString("padSwapDevice2", null)
         if (!saved.isNullOrEmpty() && saved == dev.descriptor) {
             return if (prefs.getBoolean("padSwapOn", false)) swapFace(code) else code
         }
@@ -67,7 +67,8 @@ object MenuKeys {
         val aynPad = (dev.name ?: "").lowercase(Locale.ROOT).contains("ayn")
         if (!aynPad && android.os.Build.VERSION.SDK_INT >= 29 && dev.isExternal) return code
         val mode = prefs.getString("builtinPadLayout", "auto") ?: "auto"
-        val swap = mode == "swap" || (mode == "auto" && (aynPad || isAynThor()))
+        // v1.11.10：Thor で実際に遊んでもらった結果、入れ替えると逆だったので、AYN は入れ替えない（届いた番号のまま）
+        val swap = mode == "swap"
         if (!swap) return code
         return swapFace(code)
     }
