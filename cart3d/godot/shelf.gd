@@ -155,6 +155,12 @@ func _ready() -> void:
 	# フォントは OS のシステムフォント（.ttc は同梱しない）
 	var sysfont := SystemFont.new()
 	_font = sysfont
+	# 漢字は、日本語の書体をはっきり探して使う（何も指定しないと漢字の書体が見つからず、「金銀」「完成版」などが
+	# 四角い箱（文字化け）になっていた）。見つかった日本語の書体を先に使い、ない文字だけふつうの書体で出す
+	var jp := _japanese_font()
+	if jp != null:
+		jp.fallbacks = [sysfont]
+		_font = jp
 	# 環境光
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
@@ -725,6 +731,23 @@ func _safe_insets(vp: Vector2) -> Vector2:
 	var l := clampf(float(sa.position.x) * k, 0.0, vp.x * 0.2)
 	var r := clampf((ws.x - float(sa.end.x)) * k, 0.0, vp.x * 0.2)
 	return Vector2(l, r)
+
+# 端末に入っている日本語の書体（Android では Noto Sans CJK など）。見つからなければ null
+func _japanese_font() -> FontFile:
+	var paths := PackedStringArray()
+	for fname in ["Noto Sans CJK JP", "Noto Sans JP", "sans-serif"]:
+		paths = OS.get_system_font_path_for_text(fname, "金銀完成版漢字表示", "ja", "Hani")
+		if paths.size() > 0:
+			break
+	if paths.size() == 0:
+		var p := OS.get_system_font_path("Noto Sans CJK JP")
+		if p != "":
+			paths = PackedStringArray([p])
+	for p in paths:
+		var ff := FontFile.new()
+		if ff.load_dynamic_font(p) == OK:
+			return ff
+	return null
 
 # カートリッジの縦中心が、メニュー下端とゲーム名表示の上端の
 # 中間に来るよう、棚全体の縦オフセットを実測で合わせる。
