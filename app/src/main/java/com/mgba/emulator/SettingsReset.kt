@@ -23,13 +23,15 @@ object SettingsReset {
      */
     private val REMOVED = listOf("audioMlock", "audioSameCluster", "audioSplitCore", "audioWorker", "underrunDump", "leAudioInfo",
         "btAudioTip", "gameDebugLog", "compatWhyToast", "uiPriority", "tickerAdaptive", "hintGpu", "hintSpike", "gfxWarm",
-        "gameState", "uclampMin", "timerSlack", "preUseTimestamp")
+        "gameState", "uclampMin", "timerSlack", "preUseTimestamp",
+        // v1.11.4：音の直しで要らなくなった（いつも決まった値で動かす）
+        "audioStretch", "dcCut")
 
     fun cleanupOnce(context: Context) {
         val p = GameConfig.globalPrefs(context)
-        if (p.getBoolean("cleanup_1_11", false)) return
+        if (p.getBoolean("cleanup_1_11_4", false)) return
         val e = p.edit()
         for (k in REMOVED) e.remove(k)
-        e.putBoolean("cleanup_1_11", true).apply()
+        e.putBoolean("cleanup_1_11_4", true).apply()
     }
 }

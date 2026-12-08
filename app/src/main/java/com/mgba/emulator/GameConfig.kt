@@ -275,13 +275,13 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         if (bool("audioAuto", true)) put("android.audioAuto", "1")
         // 音の出し方・途切れ対策（第25弾）
         put("android.audioBackend", str("audioBackend", "0"))
-        put("android.audioStretch", if (bool("audioStretch", false)) "1" else "0") // v1.11.3：初期でオフ（2% の伸び縮みで音程が変わり、切り替わりでプツッと鳴っていた。速さ合わせは DRC だけで足りる）
+        put("android.audioStretch", "0") // v1.11.4：設定から外した（2% の伸び縮みで音程が変わり、プツッと鳴っていた。速さ合わせは DRC だけ）
         put("android.audioPlc", if (bool("audioPlc", true)) "1" else "0")
         put("android.fxAutoLight", if (bool("fxAutoLight", true)) "1" else "0")
         // 音のブツブツ（第26弾）
         put("android.slowSound", if (bool("slowSound", true)) "1" else "0")
         put("android.rewindSound", if (bool("rewindSound", false)) "1" else "0")
-        put("android.dcCut", if (bool("dcCut", true)) "1" else "0")
+        put("android.dcCut", "1") // v1.11.4：いつもオン（本物の本体の出力のコンデンサーと同じ。切ると GB の音にノイズのような揺れが出る）
         put("android.audioStartBoost", if (bool("audioStartBoost", true)) "1" else "0")
         put("android.drcAlways", if (bool("drcAlways", true)) "1" else "0")
         put("android.audioWatchdog", if (bool("audioWatchdog", true)) "1" else "0")
