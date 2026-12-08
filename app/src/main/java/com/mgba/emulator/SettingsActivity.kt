@@ -302,6 +302,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                     }.show()
             }
             key == "log" -> LogDialog.show(requireContext())
+            key == "padCalibrate" -> activity?.let { a -> PadCalibrate.show(a) { updateSummaries() } }
             key == "resetAll" -> {
                 val ctx = requireContext()
                 PadDialog(ctx)

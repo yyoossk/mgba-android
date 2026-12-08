@@ -700,6 +700,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             startSensors()
             requestAudioFocus()
             setupBitPerfect()
+            // AYN Thor：最初だけ、本体の A ボタンを押してもらい、A・B の向きを決める（v1.11.7）
+            if (PadCalibrate.needed(this)) handler.postDelayed({ if (!isFinishing && PadCalibrate.needed(this)) PadCalibrate.show(this) }, 800)
             if (netMode >= 0) holdWifiLowLatency(true)
             // 第27弾：ゲーム中は画面の（UI の）スレッドを「画面表示に急ぐ」優先度にして、入力を早く受け取る
             if (config.bool("uiPriority", true)) runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY) }
@@ -1032,7 +1034,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             getString(R.string.stats_lag, NativeLib.getLagFrames()) +
             NativeLib.getAutoRunAhead().let { if (it == -1) getString(R.string.stats_auto_ra_measuring) else if (it >= 0) getString(R.string.stats_auto_ra, it) else "" } +
             NativeLib.getAutoFrameDelay().let { if (it >= 0) getString(R.string.stats_auto_fd, it) else "" } +
-            underrunCauseText() +
+            underrunCauseText() + audioStateText() +
             (if (recorder != null) getString(R.string.stats_recording) else "")
     }
 
@@ -2824,9 +2826,22 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (zero == volumeMuted) return
         volumeMuted = zero
         applyAudioEnabled()
+        if (zero) Toast.makeText(this, R.string.audio_off_volume_toast, Toast.LENGTH_LONG).show()
     }
 
     /** 途切れの原因（統計の表示用） */
+    /** 音が止まっているときの理由（統計の表示用。v1.11.7：音が出ないときに原因が分かるように） */
+    private fun audioStateText(): String {
+        val why = when {
+            !config.bool("audio", true) -> getString(R.string.audio_off_setting)
+            muted -> getString(R.string.audio_off_muted)
+            focusMuted -> getString(R.string.audio_off_focus)
+            volumeMuted -> getString(R.string.audio_off_volume)
+            else -> return ""
+        }
+        return "\n" + getString(R.string.audio_off_fmt, why)
+    }
+
     private fun underrunCauseText(): String = runCatching {
         val c = NativeLib.getUnderrunCauses()
         if (c.sum() == 0) "" else getString(R.string.stats_underrun_causes, c[0], c[1], c[2], c[3]) +
@@ -2890,6 +2905,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                         } else {
                             focusMuted = true
                             applyAudioEnabled() // 電話・ほかのアプリの音のあいだは消す（ゲームは止めない）
+                            Toast.makeText(this, R.string.audio_off_focus_toast, Toast.LENGTH_SHORT).show()
                         }
                     }
                     android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> NativeLib.setAudioFilter(config.int("audioGain", 100) / 3, config.int("lowPass", 0))

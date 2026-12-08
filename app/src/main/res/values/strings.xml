@@ -1355,4 +1355,18 @@
     <string name="cart3d_unsupported_msg">The 3D cartridge menu can\'t be used on this device, so the simple menu is shown.\n\nReason: the 3D menu uses the Godot engine, which this app only includes for 64-bit ARM (arm64-v8a) devices to keep the app small. This device is %1$s.</string>
     <string name="menu_to_simple">Switch to the simple menu</string>
     <string name="menu_title_game">Menu</string>
+    <string name="padcal_title">Set up the built-in buttons</string>
+    <string name="padcal_msg">Press the button marked \"A\" on this device.\n\nThe app checks which number the device sends and sets A/B so they work like an external controller.</string>
+    <string name="padcal_done_swap">Done: A and B on this device are swapped to match external controllers</string>
+    <string name="padcal_done_keep">Done: this device already matches external controllers (no swap)</string>
+    <string name="padcal_external">Please press the A button on this device (not an external controller)</string>
+    <string name="padcal_pref_title">Set up the built-in buttons (press A)</string>
+    <string name="padcal_pref_summary">Press A on the device and the app decides whether to swap A/B</string>
+    <string name="audio_off_fmt">Sound is off: %1$s</string>
+    <string name="audio_off_setting">turned off in settings</string>
+    <string name="audio_off_muted">muted with the mute button</string>
+    <string name="audio_off_focus">another app is playing sound</string>
+    <string name="audio_off_volume">the device media volume is 0</string>
+    <string name="audio_off_volume_toast">The media volume is 0, so no sound is made. Raise the volume to hear the game.</string>
+    <string name="audio_off_focus_toast">Another app is playing sound, so the game sound is paused for now</string>
 </resources>
