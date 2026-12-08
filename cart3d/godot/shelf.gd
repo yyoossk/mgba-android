@@ -608,6 +608,19 @@ func _mesh_data(cid: String):
 	var quad: Array = data["label_quad_mm"]
 	var lz: Array = data["label_z"]
 	var seg := 10
+	var q_x0 := 1.0e9
+	var q_x1 := -1.0e9
+	var q_y0 := 1.0e9
+	var q_y1 := -1.0e9
+	for c in quad:
+		q_x0 = minf(q_x0, float(c[0]))
+		q_x1 = maxf(q_x1, float(c[0]))
+		q_y0 = minf(q_y0, float(c[1]))
+		q_y1 = maxf(q_y1, float(c[1]))
+	q_x0 -= 0.4
+	q_x1 += 0.4
+	q_y0 -= 0.4
+	q_y1 += 0.4
 	var pverts := PackedVector3Array()
 	var puvs := PackedVector2Array()
 	var pnorm := PackedVector3Array()
@@ -615,12 +628,10 @@ func _mesh_data(cid: String):
 		for gx in seg + 1:
 			var u := float(gx) / float(seg)
 			var v := float(gy) / float(seg)
-			var tl: Array = quad[0]
-			var tr: Array = quad[1]
-			var br: Array = quad[2]
-			var bl: Array = quad[3]
-			var px := (float(tl[0]) * (1.0 - u) + float(tr[0]) * u) * (1.0 - v) + (float(bl[0]) * (1.0 - u) + float(br[0]) * u) * v
-			var py := (float(tl[1]) * (1.0 - u) + float(tr[1]) * u) * (1.0 - v) + (float(bl[1]) * (1.0 - u) + float(br[1]) * u) * v
+			# 四隅は写真から取った値でゆがんでいて、ラベルが殻に対して斜めにずれていた（明るいラベルで目立つ）。
+			# 四隅をすべて含む、殻にまっすぐな長方形にする（少しだけ広げて、下の紺色がはみ出さないように）
+			var px := lerpf(q_x0, q_x1, u)
+			var py := lerpf(q_y1, q_y0, v)
 			var pz := float(lz[gy * (seg + 1) + gx]) + 0.15
 			pverts.append(Vector3(px, py, pz))
 			puvs.append(Vector2(u, v))
