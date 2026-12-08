@@ -36,10 +36,49 @@ class MainActivity : AppCompatActivity() {
                 val k = LIST_TABS.indexOf(listTab).coerceAtLeast(0)
                 listTab = LIST_TABS[(k + if (next) 1 else LIST_TABS.size - 1) % LIST_TABS.size]
                 refresh() // 切り替えるたびの表示（ポップアップ）は出さない（v1.13.1）
+                updatePlatformTabs()
             }
             return true
         }
         return super.dispatchKeyEvent(MenuKeys.translated(this, event))
+    }
+
+    /** 上の帯の真ん中の「すべて・GB・GBC・GBA」（タップで選ぶ。選んでいるものは太字・下線） */
+    private fun setupPlatformTabs() {
+        val row = findViewById<android.widget.LinearLayout>(R.id.platformTabs) ?: return
+        row.removeAllViews()
+        val pad = (10 * resources.displayMetrics.density).toInt()
+        for (t in LIST_TABS) {
+            val label = when (t) { 2 -> R.string.cart_tab_gb; 1 -> R.string.cart_tab_gbc; 0 -> R.string.cart_tab_gba; else -> R.string.cart_tab_all }
+            row.addView(TextView(this).apply {
+                setText(label)
+                tag = t
+                textSize = 15f
+                gravity = android.view.Gravity.CENTER
+                setPadding(pad, 0, pad, 0)
+                isClickable = true
+                isFocusable = false // コントローラーの上下左右は一覧のほうに使う（切り替えは L・R ボタン）
+                setOnClickListener {
+                    if (listTab != t) {
+                        listTab = t
+                        refresh()
+                        updatePlatformTabs()
+                    }
+                }
+            }, android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        updatePlatformTabs()
+    }
+
+    private fun updatePlatformTabs() {
+        val row = findViewById<android.widget.LinearLayout>(R.id.platformTabs) ?: return
+        for (i in 0 until row.childCount) {
+            val v = row.getChildAt(i) as? TextView ?: continue
+            val on = v.tag == listTab
+            v.setTypeface(null, if (on) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+            v.paintFlags = if (on) v.paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG else v.paintFlags and android.graphics.Paint.UNDERLINE_TEXT_FLAG.inv()
+            v.alpha = if (on) 1f else 0.6f
+        }
     }
 
     /** シンプルなメニューの機種の絞り込み（-1 = すべて、2 = GB、1 = GBC、0 = GBA） */
@@ -124,6 +163,8 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         setSupportActionBar(findViewById(R.id.toolbar))
+        supportActionBar?.setDisplayShowTitleEnabled(false) // 真ん中に機種の絞り込みを出す（v1.14.0）
+        setupPlatformTabs()
         io.execute { CrashLog.collectExitReasons(applicationContext) } // 前回 mGBA などの中で落ちていたら、その記録を書く
         // 3D カートリッジメニューを使えない端末：最初に起動したときだけ、理由を知らせる
         if (!CartMenuActivity.supported() && !lib.getBoolean("cart3dUnsupportedShown", false)) {
