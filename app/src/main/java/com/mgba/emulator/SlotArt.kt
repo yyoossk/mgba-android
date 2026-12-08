@@ -1,0 +1,171 @@
+package com.mgba.emulator
+
+import android.content.Context
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * slot. for Android の素材サーバーから、ROM の CRC32 でラベル・箱の画像を取る（v1.13.0）。
+ * 仕様はユーザーから受け取った slot-label-kit（slot. for Android の SlotArtSet.kt・CartStudioArtProxy.kt を元にしたもの）に従う。
+ *
+ *   取得先1（優先）：https://art.slot-android.app/{GB|GBC|GBA}.json
+ *     キー：CRC32（大文字16進8桁）、値：[type, region, file] の配列。ラベルは type == "support-texture"
+ *   取得先2（予備）：https://art.slot-cfw.fyi/index.json（全機種で 1 つ、約 2.3MB）
+ *     キー：CRC32、値：{ "support-texture": パス, "box-3D": パス, ... }。パスが .png でも .webp 版が正しいことが多い
+ *
+ * 名前ではなく CRC で引くので、ファイル名が何でも、ぴったりそのソフトの画像になる。
+ * 索引は 6 時間ごとに取り直し（失敗したら前のまま）、画像は一度取ったら取り直さない。
+ * 通信はブロッキングなので、必ず裏のスレッドから呼ぶ。
+ */
+object SlotArt {
+    private const val BASE1 = "https://art.slot-android.app/"
+    private const val BASE2 = "https://art.slot-cfw.fyi/"
+    private const val INDEX_FRESH_MS = 6L * 60 * 60 * 1000
+    private const val MAX_INDEX_BYTES = 24 * 1024 * 1024
+    private const val MAX_FILE_BYTES = 8 * 1024 * 1024
+
+    /** 読んだ索引（大きいので、何本も続けて探すときに毎回読み直さない） */
+    private val parsed = HashMap<String, Pair<Long, JSONObject>>()
+
+    private fun cacheDir(context: Context) = File(context.cacheDir, "slot-art").apply { mkdirs() }
+
+    /** 機種の索引の名前。GB と GBC はどちらの索引にあるか分からないので両方見る */
+    private fun platforms(e: RomStore.RomEntry): List<String> = when (Library.platformOf(e)) {
+        0 -> listOf("GBA")
+        1 -> listOf("GBC", "GB")
+        else -> listOf("GB", "GBC")
+    }
+
+    /** ラベル（カートリッジに貼ってある絵）。見つからなければ null */
+    fun label(context: Context, e: RomStore.RomEntry, region: String?): ByteArray? {
+        val crc = RomIdent.crc(context, e)?.uppercase() ?: return null
+        val dir = cacheDir(context)
+        for (p in platforms(e)) fromSource1(dir, p, crc, region, "support-texture")?.let { return it }
+        return fromSource2(dir, crc, "support-texture")
+    }
+
+    /** 箱（立体の箱の絵）。見つからなければ null */
+    fun box(context: Context, e: RomStore.RomEntry): ByteArray? {
+        val crc = RomIdent.crc(context, e)?.uppercase() ?: return null
+        return fromSource2(cacheDir(context), crc, "box-3D")
+    }
+
+    /** ROM の地域（ファイル名・正しい名前の「(Japan)」など）→ 索引の地域の名前 */
+    fun regionOf(name: String?): String? {
+        val n = name ?: return null
+        return when {
+            n.contains("(Japan") -> "jp"
+            n.contains("(USA") -> "us"
+            n.contains("(Europe") -> "eu"
+            n.contains("(World") -> "wor"
+            n.contains("(Germany") -> "de"
+            n.contains("(France") -> "fr"
+            else -> null
+        }
+    }
+
+    private fun fromSource1(dir: File, platform: String, crc: String, region: String?, type: String): ByteArray? {
+        val index = index(dir, "idx1_$platform.json", BASE1 + platform + ".json") ?: return null
+        val entries = index.optJSONArray(crc) ?: return null
+        var first: String? = null
+        var match: String? = null
+        for (i in 0 until entries.length()) {
+            val a = entries.optJSONArray(i) ?: continue
+            if (a.length() < 3 || a.optString(0) != type) continue
+            val file = a.optString(2)
+            if (file.isBlank()) continue
+            if (first == null) first = file
+            if (region != null && a.optString(1).equals(region, ignoreCase = true)) { match = file; break }
+        }
+        val file = match ?: first ?: return null
+        return cachedFile(dir, "files1/$file", BASE1 + file)
+    }
+
+    private fun fromSource2(dir: File, crc: String, type: String): ByteArray? {
+        val index = index(dir, "idx2_index.json", BASE2 + "index.json") ?: return null
+        val path = index.optJSONObject(crc)?.optString(type)?.takeIf { it.isNotBlank() } ?: return null
+        if (path.endsWith(".png", ignoreCase = true)) {
+            val webp = path.dropLast(4) + ".webp"
+            cachedFile(dir, "files2/$webp", BASE2 + webp)?.let { return it }
+        }
+        return cachedFile(dir, "files2/$path", BASE2 + path)
+    }
+
+    @Synchronized
+    private fun index(dir: File, name: String, url: String): JSONObject? {
+        val file = File(dir, name)
+        val fresh = file.isFile && System.currentTimeMillis() - file.lastModified() < INDEX_FRESH_MS
+        if (!fresh) download(url, MAX_INDEX_BYTES)?.let { writeAtomic(file, it) }
+        if (!file.isFile) return null
+        parsed[name]?.let { (stamp, obj) -> if (stamp == file.lastModified()) return obj }
+        val obj = runCatching { JSONObject(String(file.readBytes(), Charsets.UTF_8)) }.getOrNull() ?: return null
+        parsed[name] = file.lastModified() to obj
+        return obj
+    }
+
+    private fun cachedFile(dir: File, rel: String, url: String): ByteArray? {
+        val file = File(dir, rel)
+        if (file.isFile && file.length() > 0) return file.readBytes()
+        val data = download(url, MAX_FILE_BYTES) ?: return null
+        if (!looksLikeImage(data)) return null
+        writeAtomic(file, data)
+        return data
+    }
+
+    private fun writeAtomic(file: File, data: ByteArray) {
+        file.parentFile?.mkdirs()
+        val tmp = File(file.parentFile, file.name + "." + Thread.currentThread().id + ".tmp")
+        tmp.writeBytes(data)
+        if (!tmp.renameTo(file)) { tmp.copyTo(file, overwrite = true); tmp.delete() }
+    }
+
+    private fun download(url: String, maxBytes: Int): ByteArray? {
+        var c: HttpURLConnection? = null
+        return try {
+            c = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 15000
+                readTimeout = 30000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "mGBA-for-Android")
+            }
+            if (c.responseCode != HttpURLConnection.HTTP_OK) return null
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(16 * 1024)
+            c.inputStream.use { input ->
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    if (out.size() > maxBytes) return null
+                }
+            }
+            out.toByteArray()
+        } catch (t: Exception) {
+            null
+        } finally {
+            c?.disconnect()
+        }
+    }
+
+    /** 本物の PNG にして保存する（3D のメニュー（Godot）は拡張子どおりの形式でないと読めないため、WebP・JPEG も PNG に直す） */
+    fun savePng(bytes: ByteArray, out: File): Boolean = runCatching {
+        val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return false
+        out.parentFile?.mkdirs()
+        val tmp = File(out.path + "." + Thread.currentThread().id + ".tmp")
+        tmp.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        bmp.recycle()
+        tmp.renameTo(out) || run { out.delete(); tmp.renameTo(out) }
+    }.getOrDefault(false)
+
+    /** PNG・JPEG・WebP か（エラーの HTML を画像として保存しない） */
+    private fun looksLikeImage(d: ByteArray): Boolean {
+        if (d.size < 12) return false
+        val png = d[0] == 0x89.toByte() && d[1] == 0x50.toByte() && d[2] == 0x4E.toByte() && d[3] == 0x47.toByte()
+        val jpg = d[0] == 0xFF.toByte() && d[1] == 0xD8.toByte()
+        val webp = String(d, 0, 4, Charsets.US_ASCII) == "RIFF" && String(d, 8, 4, Charsets.US_ASCII) == "WEBP"
+        return png || jpg || webp
+    }
+}

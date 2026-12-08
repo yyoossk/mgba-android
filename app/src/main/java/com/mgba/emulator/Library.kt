@@ -244,6 +244,11 @@ object BoxArt {
                 val best = bestMatch(list, names.toList()) ?: continue
                 if (tryGet(context, store, e, out, sys, kind, best)) return true
             }
+            // v1.13.0：箱の絵が libretro に無いときは、slot. の素材サーバーの立体の箱の絵（CRC でぴったり）
+            if (kind == "Named_Boxarts") {
+                val slot = runCatching { SlotArt.box(context, e) }.getOrNull()
+                if (slot != null && SlotArt.savePng(slot, out)) return true
+            }
         }
         return false
     }

@@ -179,11 +179,15 @@ object CartLabels {
         val out = BoxArt.labelFile(store, e.name)
         if (out.exists()) return true
         val ok = runCatching {
-            val url = findUrl(context, e, BoxArt.datName(context, e)) ?: return@runCatching false
+            // v1.13.0：まず slot. の素材サーバーから、ROM の CRC でぴったりのラベルを取る（名前の違いに左右されない）
+            val dn = BoxArt.datName(context, e)
+            val slot = runCatching { SlotArt.label(context, e, SlotArt.regionOf(dn ?: e.name)) }.getOrNull()
+            if (slot != null && SlotArt.savePng(slot, out)) return@runCatching true
+            val url = findUrl(context, e, dn) ?: return@runCatching false
             val bytes = download(url, 20000) ?: return@runCatching false
             // いったん AVIF のままキャッシュに置き、PNG に変換して保存。変換したら元の AVIF とキャッシュは消す
             val dl = File(context.cacheDir, "label_dl").apply { mkdirs() }
-            val src = File(dl, store.saveKey(e.name) + ".avif")
+            val src = File(dl, store.saveKey(e.name) + "_" + Thread.currentThread().id + ".avif")
             try {
                 src.writeBytes(bytes)
                 val bmp = decodeAvif(src) ?: return@runCatching false
@@ -193,9 +197,7 @@ object CartLabels {
                 bmp.recycle()
                 tmp.renameTo(out)
             } finally {
-                src.delete()
-                dl.listFiles()?.forEach { it.delete() }
-                dl.delete()
+                src.delete() // 自分のファイルだけ（同時に取っているほかのラベルを消さない。v1.13.0）
             }
         }.getOrDefault(false)
         val miss = missFile(store, e.name)

@@ -159,9 +159,9 @@ object RomIdent {
     /** 見分け方を良くしたので、前に「見つからなかった」として探すのをやめていたボックスアート・ラベルを 1 回だけ探し直す */
     fun resetMissOnce(context: Context, store: RomStore) {
         val p = context.getSharedPreferences("rom_crc", Context.MODE_PRIVATE)
-        if (p.getBoolean("identRetry3", false)) return
+        if (p.getBoolean("identRetry4", false)) return
         store.thumbFile("x").parentFile?.listFiles { f -> f.name.endsWith(".box.none") || f.name.endsWith(".label.none") }?.forEach { it.delete() }
-        p.edit().putBoolean("identRetry3", true).apply()
+        p.edit().putBoolean("identRetry4", true).apply()
     }
 
     /** 同じソフトのほかの地域の名前（画像が無いとき、ほかの地域の画像で代わりにする） */
