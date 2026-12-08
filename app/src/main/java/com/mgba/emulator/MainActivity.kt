@@ -106,6 +106,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         setSupportActionBar(findViewById(R.id.toolbar))
+        io.execute { CrashLog.collectExitReasons(applicationContext) } // 前回 mGBA などの中で落ちていたら、その記録を書く
         SystemBars.hide(this)
         store = RomStore(this)
         runCatching { CompatTable.updateIfOld(this, GameConfig.globalPrefs(this)) } // 互換性の表を週に 1 回新しくする
@@ -168,6 +169,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // 設定で一覧の表示（シンプル・3D）を変えたら合わせる
+        val style = GameConfig.globalPrefs(this).getString("libraryStyle", "list")
+        if (lastStyle != null && style != lastStyle) applyViewMode()
+        lastStyle = style
         refresh()
         // ほかのエミュレーターのセーブのフォルダも、裏で調べ直す
         if (OtherSaves.folder(this) != null) io.execute { OtherSaves.scan(applicationContext) }
@@ -340,6 +345,7 @@ class MainActivity : AppCompatActivity() {
     private var cart3dOpenedAt = 0L
     private var cart3dOpenedWall = 0L
     private var normalBg: android.graphics.drawable.Drawable? = null
+    private var lastStyle: String? = null
     private var cart3dFails = 0
 
     /** カートリッジ表示を 3D（Godot）で出すか：カートリッジ表示で、arm64 の端末で、前に開けなかったことがない */
@@ -560,7 +566,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         // フォルダの ROM：コピーせずに開けるならそのまま（設定で切り替え）
-        if (GameConfig.globalPrefs(this).getBoolean("safDirect", true)) {
+        if (GameConfig.globalPrefs(this).getBoolean("safDirect", false)) {
             store.openDirect(entry)?.let { direct ->
                 startActivity(EmulatorActivity.intent(this, direct).putExtra(EmulatorActivity.EXTRA_ROM_NAME, entry.name))
                 return

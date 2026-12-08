@@ -103,6 +103,8 @@ var _anim_to := 0.0
 var _anim_t := 0.0
 var _anim_dur := 1.2
 var _last_vp := Vector2.ZERO
+var _filter_gen := 0
+var _label_tex_cache := {}
 var _last_sa := Rect2i()
 var _last_tap_msec := -100000
 var _last_tap_index := -1
@@ -304,7 +306,12 @@ func apply_filter(filter_id: String) -> void:
 		filter_id = "all"
 	_filter = filter_id
 	_tabs.select(FILTER_IDS.find(filter_id))
-	_rebuild()
+	# 何度も続けて押されたときに、そのたびに組み直すと重なって落ちていたので、押し終わって少ししてから 1 回だけ組み直す
+	_filter_gen += 1
+	var g := _filter_gen
+	await get_tree().create_timer(0.15).timeout
+	if g == _filter_gen:
+		_rebuild()
 
 # 選択を前後に動かす。
 func move_selection(delta: int) -> void:
@@ -395,6 +402,9 @@ func _rebuild() -> void:
 		var entry: Dictionary = _view[vi]
 		var built = await _build_entry(entry)
 		if gen != _rebuild_gen:
+			# 組み直しが始まった：作りかけは捨てる（残すと、続けて押すたびにたまっていた）
+			if built != null:
+				(built["mi"] as MeshInstance3D).queue_free()
 			return
 		if built == null:
 			continue
@@ -476,9 +486,18 @@ func _build_entry(entry: Dictionary):
 func _label_texture(entry: Dictionary, aspect: float) -> Texture2D:
 	var path := str(entry.get("label_path", ""))
 	if path != "":
+		# 同じ画像は読み直さない（絞り込みを変えるたびに全部読み直していた）
+		if _label_tex_cache.has(path):
+			return _label_tex_cache[path]
 		var img := Image.load_from_file(path)
 		if img != null and not img.is_empty():
-			return ImageTexture.create_from_image(img)
+			# 大きすぎる画像は小さくしてから使う（メモリを使いすぎて落ちないように）
+			if img.get_width() > 1024 or img.get_height() > 1024:
+				var k := 1024.0 / float(maxi(img.get_width(), img.get_height()))
+				img.resize(maxi(1, int(img.get_width() * k)), maxi(1, int(img.get_height() * k)), Image.INTERPOLATE_BILINEAR)
+			var tex := ImageTexture.create_from_image(img)
+			_label_tex_cache[path] = tex
+			return tex
 	return await _name_texture(str(entry.get("name", "")), aspect)
 
 # 紺地に白字でゲーム名を描いたテクスチャ（フォントは SystemFont）。

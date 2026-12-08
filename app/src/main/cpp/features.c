@@ -116,16 +116,18 @@ static float dcPrevInL = 0, dcPrevInR = 0, dcOutL = 0, dcOutR = 0;
 static void audioDcCut(int16_t* s, unsigned frames) {
 	if (!atomic_load(&dcCutOn)) return;
 	const float r = 0.9987f; /* 48kHz で約 10Hz */
+	/* v1.5.6：ゲームボーイの音は直流の分だけ片側に寄っていて、直流を切ると、音が鳴り始めた瞬間などに波が
+	 * はみ出して、いきなり切られていた（ブチブチ・ビリビリの元）。少し小さくしてゆとりを作り、はみ出す分は
+	 * なめらかに抑える */
+	const float head = (core && core->platform(core) == mPLATFORM_GB) ? 0.8f : 1.f;
 	for (unsigned i = 0; i < frames; ++i) {
 		float l = s[i * 2], rr = s[i * 2 + 1];
 		dcOutL = l - dcPrevInL + r * dcOutL;
 		dcOutR = rr - dcPrevInR + r * dcOutR;
 		dcPrevInL = l;
 		dcPrevInR = rr;
-		float ol = dcOutL > 32767.f ? 32767.f : dcOutL < -32768.f ? -32768.f : dcOutL;
-		float or_ = dcOutR > 32767.f ? 32767.f : dcOutR < -32768.f ? -32768.f : dcOutR;
-		s[i * 2] = (int16_t) ol;
-		s[i * 2 + 1] = (int16_t) or_;
+		s[i * 2] = afxClip(dcOutL * head);
+		s[i * 2 + 1] = afxClip(dcOutR * head);
 	}
 }
 

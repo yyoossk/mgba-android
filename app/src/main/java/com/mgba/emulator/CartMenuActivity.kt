@@ -49,6 +49,12 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     override fun onResume() {
         super.onResume()
         SystemBars.hide(this)
+        // 設定で「シンプルなメニュー」に変えて戻ってきたら、3D の棚を閉じて一覧にする
+        if (!done && GameConfig.globalPrefs(this).getString("libraryStyle", "list") != "cart") {
+            done = true
+            setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_ACTION, ACTION_SETTINGS).putExtra(RESULT_ITEM, 3))
+            finish()
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

@@ -155,6 +155,16 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
+    /** 落ちたときのログの保存先（選んだら、今あるログもそこへ写す） */
+    private fun pickCrashLogFolder() = folderPicker.pick { uri ->
+        val ctx = requireContext().applicationContext
+        Folders.keep(ctx, uri, true)
+        io.execute {
+            CrashLog.setFolder(ctx, uri)
+            activity?.runOnUiThread { if (isAdded) updateSummaries() }
+        }
+    }
+
     /** ゲームのフォルダ（コピーせずにそのまま使う） */
     private fun pickFolder() = folderPicker.pick { uri ->
         store.setRomFolder(uri)
@@ -218,6 +228,10 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             findPreference<Preference>("bios_" + b.name)?.summary =
                 getString(if (store.biosFile(b).exists()) R.string.bios_state_set else R.string.bios_state_none)
         }
+        findPreference<Preference>("crashLogFolder")?.summary = requireContext().let { c ->
+            (CrashLog.folder(c)?.let { getString(R.string.crashlog_summary, Folders.label(it)) } ?: getString(R.string.crashlog_summary_none)) +
+                "\n" + getString(R.string.crashlog_count, CrashLog.dir(c).listFiles()?.count { it.name.startsWith("mgba_") } ?: 0)
+        }
         findPreference<Preference>("otherSaveFolder")?.summary = OtherSaves.summary(requireContext()) ?: getString(R.string.other_save_folder_none)
         findPreference<Preference>("romFolder")?.summary = store.romFolder()?.let { getString(R.string.folder_set, Folders.label(it)) } ?: getString(R.string.folder_none)
         if (store.overridesFile().exists()) {
@@ -274,6 +288,16 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                     }.show()
             }
             key == "log" -> LogDialog.show(requireContext())
+            key == "crashLogFolder" -> {
+                val ctx = requireContext()
+                if (CrashLog.folder(ctx) == null) pickCrashLogFolder()
+                else PadDialog(ctx)
+                    .setTitle(preference.title)
+                    .setItems(arrayOf(getString(R.string.crashlog_pick), getString(R.string.crashlog_clear))) { _, which ->
+                        if (which == 0) pickCrashLogFolder() else { CrashLog.setFolder(ctx, null); updateSummaries() }
+                    }
+                    .show()
+            }
             key == "dat" -> {
                 // 第31弾：ネットから取る（libretro-database）・ファイルから足す・消す
                 val items = arrayListOf(getString(R.string.dat_download), getString(R.string.dat_add))
