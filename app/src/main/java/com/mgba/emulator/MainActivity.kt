@@ -35,9 +35,7 @@ class MainActivity : AppCompatActivity() {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 val k = LIST_TABS.indexOf(listTab).coerceAtLeast(0)
                 listTab = LIST_TABS[(k + if (next) 1 else LIST_TABS.size - 1) % LIST_TABS.size]
-                refresh()
-                val label = when (listTab) { 2 -> R.string.cart_tab_gb; 1 -> R.string.cart_tab_gbc; 0 -> R.string.cart_tab_gba; else -> R.string.cart_tab_all }
-                Toast.makeText(this, label, Toast.LENGTH_SHORT).show()
+                refresh() // 切り替えるたびの表示（ポップアップ）は出さない（v1.13.1）
             }
             return true
         }
