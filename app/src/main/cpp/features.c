@@ -115,7 +115,10 @@ static void audioPostProcessFx(int16_t* s, unsigned frames);
 static float dcPrevInL = 0, dcPrevInR = 0, dcOutL = 0, dcOutR = 0;
 static void audioDcCut(int16_t* s, unsigned frames) {
 	if (!atomic_load(&dcCutOn)) return;
-	const float r = 0.9987f; /* 48kHz で約 10Hz */
+	/* 48kHz で約 10Hz。ゲームボーイは約 50Hz（v1.11.3）：本物の GB・GBC は出力にコンデンサーがあり、低すぎる音（5〜15Hz の揺れ）は出ない。
+	 * mGBA 0.10 の GB の音にはこの揺れが大きく残っていて（手元の試験で全体の約 2 割）、スピーカーではボコボコ・ノイズのように聞こえていた。
+	 * 新しい mGBA（開発版）と同じくらい（約 1.5%）まで減る */
+	const float r = (core && core->platform(core) == mPLATFORM_GB) ? 0.9935f : 0.9987f;
 	/* v1.5.6：ゲームボーイの音は直流の分だけ片側に寄っていて、直流を切ると、音が鳴り始めた瞬間などに波が
 	 * はみ出して、いきなり切られていた（ブチブチ・ビリビリの元）。少し小さくしてゆとりを作り、はみ出す分は
 	 * なめらかに抑える */

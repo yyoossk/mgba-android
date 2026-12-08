@@ -73,7 +73,7 @@
         <PreferenceCategory app:title="@string/pg_cat_dropout">
             <ListPreference app:key="audioBackend" app:title="@string/pg_audioBackend_title" app:entries="@array/audio_backend_entries" app:entryValues="@array/audio_backend_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
             <SwitchPreferenceCompat app:key="audioPlc" app:title="@string/pg_audioPlc_title" app:summary="@string/pg_audioPlc_summary" app:defaultValue="true" />
-            <SwitchPreferenceCompat app:key="audioStretch" app:title="@string/pg_audioStretch_title" app:summary="@string/pg_audioStretch_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="audioStretch" app:title="@string/pg_audioStretch_title" app:summary="@string/pg_audioStretch_summary" app:defaultValue="false" />
             <SwitchPreferenceCompat app:key="audioLearn" app:title="@string/pg_audioLearn_title" app:summary="@string/pg_audioLearn_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="audioExtras" app:title="@string/pg_audioExtras_title" app:summary="@string/pg_audioExtras_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="audioHeavyLearn" app:title="@string/pg_audioHeavyLearn_title" app:summary="@string/pg_audioHeavyLearn_summary" app:defaultValue="true" />

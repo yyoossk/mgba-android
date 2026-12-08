@@ -275,7 +275,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         if (bool("audioAuto", true)) put("android.audioAuto", "1")
         // 音の出し方・途切れ対策（第25弾）
         put("android.audioBackend", str("audioBackend", "0"))
-        put("android.audioStretch", if (bool("audioStretch", true)) "1" else "0")
+        put("android.audioStretch", if (bool("audioStretch", false)) "1" else "0") // v1.11.3：初期でオフ（2% の伸び縮みで音程が変わり、切り替わりでプツッと鳴っていた。速さ合わせは DRC だけで足りる）
         put("android.audioPlc", if (bool("audioPlc", true)) "1" else "0")
         put("android.fxAutoLight", if (bool("fxAutoLight", true)) "1" else "0")
         // 音のブツブツ（第26弾）
@@ -502,7 +502,7 @@ object KeyMap {
 
     /*
      * 最初の割り当ては RetroArch と同じ。
-     *   コントローラー：右のボタン（◯）が A、下のボタン（✕）が B、X ボタンが A の連射、Y ボタンが B の連射、R2 は押している間だけターボ、L2 は押すたびにターボの入・切（AYN Thor は本体の A が A、B が B）
+     *   コントローラー：右のボタン（◯）が A、下のボタン（✕）が B、X ボタンが A の連射、Y ボタンが B の連射、R2 は押している間だけターボ、L2 は押すたびにターボの入・切（本体のボタンも外付けと同じ）
      *   キーボード：RetroArch の既定（X＝A、Z＝B、Q＝L、W＝R、Enter＝START、右 Shift＝SELECT、矢印、
      *               Space＝ターボの入・切、L＝押している間ターボ、R＝巻き戻し、E＝スロー、P＝一時停止、H＝リセット、
      *               F1＝メニュー、F2＝ステートセーブ、F4＝ステートロード、F8＝画面写真、F9＝音を消す）

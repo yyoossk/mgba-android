@@ -18,7 +18,7 @@ object MenuKeys {
         when (GameConfig.globalPrefs(context).getString("menuConfirm", "auto")) {
             "circle" -> true
             "cross" -> false
-            else -> Locale.getDefault().language == "ja" || isAynThor()
+            else -> Locale.getDefault().language == "ja" // 外付けのコントローラーと同じ（端末で変えない）
         }
 
     /** AYN Thor（ボタンの名前が任天堂式：右 = A、下 = B、上 = X、左 = Y） */
@@ -41,12 +41,12 @@ object MenuKeys {
         .joinToString(" / ")
 
     /**
-     * ゲーム機の本体のボタン（AYN Thor など）を、外付けのコントローラーと同じ番号にする。
-     * 外付けは「押した場所」で番号が決まる（右 = B、下 = A）が、本体のボタンには「ボタンの名前」で番号を付けている機種がある。
-     * 押した場所（スキャンコード：下 304・右 305・上 307・左 308）から番号を決め直す。
-     * 設定「本体のボタンの A・B」：auto = 場所で決める、swap = さらに A⇔B・X⇔Y を入れ替える、off = そのまま
-     * AYN Thor（auto のとき）：本体の A・B を入れ替えて動かす（本体の A ＝ GBA の B、本体の B ＝ GBA の A）。X ＝ A の連射、Y ＝ B の連射。
-     *   Thor は名前で番号を付けて届けるので、そのまま使うと既定の割り当て（右 = A）に対して A・B が入れ替わる。
+     * ゲーム機の本体のボタン（AYN Thor など）の番号（v1.11.3）。
+     * 外付けのコントローラーとまったく同じにする：Android から届いた番号をそのまま使う（ゲーム中もメニューも同じ）。
+     *   前は、本体のボタンだけスキャンコード（押した場所）で番号を決め直したり、AYN Thor だけ A・B を入れ替えたりしていたが、
+     *   端末やファームウェアの設定（ボタンの並びの切り替え）によって番号の付け方が違い、A・B が逆になる原因になっていた。
+     *   本体の設定でボタンの並びを変えた場合も、外付けのコントローラーと同じように、その設定のとおりに動く。
+     * 設定「本体のボタン」：auto・off = そのまま、swap = 本体のボタンだけ A⇔B・X⇔Y を入れ替える
      */
     fun padKey(context: Context, event: KeyEvent): Int {
         val code = event.keyCode
@@ -54,40 +54,18 @@ object MenuKeys {
         val dev = event.device ?: return code
         if (!face || dev.isVirtual || (android.os.Build.VERSION.SDK_INT >= 29 && dev.isExternal)) return code
         val mode = GameConfig.globalPrefs(context).getString("builtinPadLayout", "auto") ?: "auto"
-        if (mode == "off") return code
-        // AYN Thor：本体の A・B を入れ替える（本体の A ＝ GBA の B、本体の B ＝ GBA の A）。届いた番号をそのまま使うと入れ替わる
-        if (mode == "auto" && isAynThor()) return code
-        val byPlace = when (event.scanCode) {
-            304 -> KeyEvent.KEYCODE_BUTTON_A
-            305 -> KeyEvent.KEYCODE_BUTTON_B
-            307 -> KeyEvent.KEYCODE_BUTTON_X
-            308 -> KeyEvent.KEYCODE_BUTTON_Y
-            else -> code
-        }
-        if (mode != "swap") return byPlace
-        return when (byPlace) {
+        if (mode != "swap") return code
+        return when (code) {
             KeyEvent.KEYCODE_BUTTON_A -> KeyEvent.KEYCODE_BUTTON_B
             KeyEvent.KEYCODE_BUTTON_B -> KeyEvent.KEYCODE_BUTTON_A
             KeyEvent.KEYCODE_BUTTON_X -> KeyEvent.KEYCODE_BUTTON_Y
             KeyEvent.KEYCODE_BUTTON_Y -> KeyEvent.KEYCODE_BUTTON_X
-            else -> byPlace
+            else -> code
         }
     }
 
-    /**
-     * メニュー用のボタンの番号。
-     * AYN Thor（自動のとき）：届いた番号をそのまま使う（Thor の A ＝ 決定、Thor の B ＝ 戻る。国内式のとき）。
-     *   v1.5.1 で入れ替えたところ、A で戻る（逆）になったので、そのまま使う。
-     * ほかの本体のボタンは、ゲーム中と同じ番号（押した場所で決める）。
-     */
-    fun menuPadKey(context: Context, event: KeyEvent): Int {
-        val code = event.keyCode
-        val mode = GameConfig.globalPrefs(context).getString("builtinPadLayout", "auto") ?: "auto"
-        val dev = event.device
-        val builtin = dev != null && !dev.isVirtual && !(android.os.Build.VERSION.SDK_INT >= 29 && dev.isExternal)
-        if (builtin && mode == "auto" && isAynThor()) return code
-        return padKey(context, event)
-    }
+    /** メニュー用のボタンの番号：ゲーム中と同じ（外付けのコントローラーと同じ扱い） */
+    fun menuPadKey(context: Context, event: KeyEvent): Int = padKey(context, event)
 
     /** コントローラーのボタンを、決定（DPAD_CENTER）・キャンセル（BACK）に置き換える。それ以外は null */
     fun translate(context: Context, keyCode: Int): Int? {

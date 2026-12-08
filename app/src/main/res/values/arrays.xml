@@ -224,5 +224,5 @@
     <string-array name="uclamp_entries"><item>Off</item><item>Low (25%)</item><item>Medium (50%, default)</item><item>High (75%)</item><item>Max (100%)</item></string-array>
     <string-array name="uclamp_values"><item>0</item><item>256</item><item>512</item><item>768</item><item>1024</item></string-array>
     <string-array name="builtin_pad_values" translatable="false"><item>auto</item><item>swap</item><item>off</item></string-array>
-    <string-array name="builtin_pad_entries"><item>Automatic (AYN Thor: as labeled; others: by position)</item><item>Swap A/B and X/Y</item><item>As reported by the device</item></string-array>
+    <string-array name="builtin_pad_entries"><item>Same as an external controller (recommended)</item><item>Swap A/B and X/Y</item><item>Same as an external controller</item></string-array>
 </resources>
