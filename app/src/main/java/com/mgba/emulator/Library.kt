@@ -37,10 +37,33 @@ object Library {
         return on
     }
 
-    fun platformOf(e: RomStore.RomEntry) = when (e.extension) {
-        "gba", "agb", "mb" -> 0
-        "gbc", "cgb" -> 1
-        else -> 2
+    /*
+     * 0 = GBA、1 = ゲームボーイカラー、2 = ゲームボーイ。
+     * v1.11.12：GB と GBC は拡張子ではなく、ROM のヘッダー（0x143）で分ける。
+     *   ゲームボーイだけで発売されたもの → ゲームボーイ
+     *   ゲームボーイとカラーの両対応（0x80）・カラー専用（0xC0） → ゲームボーイカラー
+     * ヘッダーが読めないとき（フォルダから開いたものなど）は拡張子で決める。
+     */
+    private val gbcCache = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    fun platformOf(e: RomStore.RomEntry): Int {
+        when (e.extension) {
+            "gba", "agb", "mb" -> return 0
+        }
+        val byExt = if (e.extension == "gbc" || e.extension == "cgb") 1 else 2
+        val f = e.file ?: return byExt
+        val key = f.path + "@" + f.length() + "@" + f.lastModified()
+        gbcCache[key]?.let { return it }
+        val v = runCatching {
+            java.io.RandomAccessFile(f, "r").use { raf ->
+                if (raf.length() < 0x150) return@use byExt
+                raf.seek(0x143)
+                val flag = raf.read()
+                if (flag and 0x80 != 0) 1 else 2
+            }
+        }.getOrDefault(byExt)
+        gbcCache[key] = v
+        return v
     }
 
     /** 絞り込み（名前の一部・お気に入りだけ）と並べ替え。お気に入りはいつも上 */

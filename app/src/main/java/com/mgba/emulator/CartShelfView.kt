@@ -430,8 +430,8 @@ class CartShelfView @JvmOverloads constructor(context: Context, attrs: Attribute
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT -> { if (i > 0) scrollTo(i - 1); return true }
             KeyEvent.KEYCODE_DPAD_RIGHT -> { if (i < items.size - 1) scrollTo(i + 1); return true }
-            KeyEvent.KEYCODE_BUTTON_L1 -> { val k = tabs.indexOfFirst { it.first == tab }; selectTab(tabs[(k + tabs.size - 1) % tabs.size].first); return true }
-            KeyEvent.KEYCODE_BUTTON_R1 -> { val k = tabs.indexOfFirst { it.first == tab }; selectTab(tabs[(k + 1) % tabs.size].first); return true }
+            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_L2 -> { val k = tabs.indexOfFirst { it.first == tab }; selectTab(tabs[(k + tabs.size - 1) % tabs.size].first); return true }
+            KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_R2 -> { val k = tabs.indexOfFirst { it.first == tab }; selectTab(tabs[(k + 1) % tabs.size].first); return true }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BUTTON_START -> { insert(items[i]); return true }
             KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_MENU -> { onMenu?.invoke(items[i]); return true }
         }

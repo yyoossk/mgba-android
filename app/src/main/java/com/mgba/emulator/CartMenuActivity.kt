@@ -184,8 +184,8 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             KeyEvent.KEYCODE_DPAD_RIGHT -> "right"
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BUTTON_START -> "choose"
             KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y -> "menu"
-            KeyEvent.KEYCODE_BUTTON_L1 -> "tab_prev"
-            KeyEvent.KEYCODE_BUTTON_R1 -> "tab_next"
+            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_L2 -> "tab_prev" // L2・R2 でも「すべて・GB・GBC・GBA」を切り替える（v1.11.12）
+            KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_R2 -> "tab_next"
             KeyEvent.KEYCODE_BUTTON_SELECT -> "settings"
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { finishWith(ACTION_BACK); return true }
             else -> return true

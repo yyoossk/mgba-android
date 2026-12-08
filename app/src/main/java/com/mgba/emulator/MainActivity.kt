@@ -26,7 +26,27 @@ import java.util.concurrent.Executors
 /** ROM の一覧画面 */
 class MainActivity : AppCompatActivity() {
     /** コントローラーの ◯・✕ を、設定に合わせて決定・キャンセルにする */
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean = super.dispatchKeyEvent(MenuKeys.translated(this, event))
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // v1.11.12：シンプルなメニューでも L1・R1・L2・R2 で「すべて・ゲームボーイ・ゲームボーイカラー・ゲームボーイアドバンス」を切り替える
+        val c = event.keyCode
+        val prev = c == KeyEvent.KEYCODE_BUTTON_L1 || c == KeyEvent.KEYCODE_BUTTON_L2
+        val next = c == KeyEvent.KEYCODE_BUTTON_R1 || c == KeyEvent.KEYCODE_BUTTON_R2
+        if ((prev || next) && !cartMode()) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                val k = LIST_TABS.indexOf(listTab).coerceAtLeast(0)
+                listTab = LIST_TABS[(k + if (next) 1 else LIST_TABS.size - 1) % LIST_TABS.size]
+                refresh()
+                val label = when (listTab) { 2 -> R.string.cart_tab_gb; 1 -> R.string.cart_tab_gbc; 0 -> R.string.cart_tab_gba; else -> R.string.cart_tab_all }
+                Toast.makeText(this, label, Toast.LENGTH_SHORT).show()
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(MenuKeys.translated(this, event))
+    }
+
+    /** シンプルなメニューの機種の絞り込み（-1 = すべて、2 = GB、1 = GBC、0 = GBA） */
+    private var listTab = -1
+    private val LIST_TABS = listOf(-1, 2, 1, 0)
 
 
     private lateinit var store: RomStore
@@ -313,7 +333,7 @@ class MainActivity : AppCompatActivity() {
     private fun refresh() {
         val all = store.listRoms()
         val roms = Library.arrange(store, lib, all, query)
-        adapter.submit(roms)
+        adapter.submit(if (listTab < 0 || cartMode()) roms else roms.filter { Library.platformOf(it) == listTab })
         shelf.submit(roms)
         empty.visibility = if (all.isEmpty()) View.VISIBLE else View.GONE
         // まだ調べていないゲームのカートリッジの色を、裏で ROM の中から決める
