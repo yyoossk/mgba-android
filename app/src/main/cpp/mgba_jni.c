@@ -1553,7 +1553,6 @@ static const char* FRAG_SRC =
 	"  }\n" \
 	"  return clamp(c, 0.0, 1.0);\n" \
 	"}\n" \
-
 	"vec3 tx(vec2 p) { return texture2D(uTex, clamp(p, 0.5 / uTexSize, uMaxUv)).rgb; }\n" \
 	"vec3 tail(vec3 c) {\n" \
 	"  if (uTail < 0.5) return c;\n" \
