@@ -1367,7 +1367,8 @@ static const char* VERT_SRC =
  * 液晶の色の式（v1.9.4）。ほかのエミュレーターの式を取り込み、設定「液晶の色の式」で選べる
  *   uColor：0 = 補正なし、1 = GBA の液晶、2 = GBC の液晶
  *   uFormula：0 = 自動（GBC は SameBoy、GBA は pokefan531）、1 = SameBoy（Modern - Balanced。GBC と、GBA 本体で動かす GB）、
- *             2 = Gambatte（RetroArch の GBC の標準。GBA では pokefan531）、3 = ares（higan の式）、4 = pokefan531（libretro の gbc-color・gba-color）
+ *             2 = Gambatte（RetroArch の GBC の標準。GBA では pokefan531）、3 = ares（higan の式）、4 = pokefan531（libretro の gbc-color・gba-color）、
+ *             5 = SameBoy（Modern - Boost Contrast。色を合わせたあと、いちばん明るい・暗い所を元の明るさに戻して、くっきり鮮やかに）
  *   SameBoy の明るさの曲線（32 段の表）は 5 次式で近づけた（ずれは 255 段で 1.3 以内）
  */
 #define LCD_FUNCS \
@@ -1379,11 +1380,18 @@ static const char* VERT_SRC =
 	"  float f = uFormula;\n" \
 	"  if (f < 0.5) f = gba ? 4.0 : 1.0;\n" \
 	"  if (f > 1.5 && f < 2.5 && gba) f = 4.0;\n" \
-	"  if (f < 1.5) {\n" \
+	"  if (f < 1.5 || f > 4.5) {\n" \
 	"    vec3 v = gba ? lcdCurveA(c) : lcdCurveC(c);\n" \
 	"    float k = gba ? 5.0 : 3.0;\n" \
 	"    float g = pow((pow(v.g, 1.6) * k + pow(v.b, 1.6)) / (k + 1.0), 1.0 / 1.6);\n" \
-	"    return vec3(v.r, g, v.b);\n" \
+	"    vec3 n = vec3(v.r, g, v.b);\n" \
+	"    if (f > 4.5) {\n" \
+	"      float om = max(v.r, max(v.g, v.b)); float nm = max(n.r, max(n.g, n.b));\n" \
+	"      if (nm > 0.0) n = n * om / nm;\n" \
+	"      float oi = min(v.r, min(v.g, v.b)); float ni = min(n.r, min(n.g, n.b));\n" \
+	"      if (ni < 1.0) n = 1.0 - (1.0 - n) * (1.0 - oi) / (1.0 - ni);\n" \
+	"    }\n" \
+	"    return clamp(n, 0.0, 1.0);\n" \
 	"  }\n" \
 	"  if (f < 2.5) {\n" \
 	"    return vec3(dot(c, vec3(13.0, 2.0, 1.0)) / 16.0, dot(c, vec3(0.0, 3.0, 1.0)) / 4.0, dot(c, vec3(3.0, 2.0, 11.0)) / 16.0);\n" \

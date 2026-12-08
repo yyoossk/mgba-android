@@ -671,6 +671,7 @@ Lua は MIT License（`external/lua`）、rcheevos は MIT License（`external/r
 - Gambatte：RetroArch の GBC の標準（GBA のゲームでは pokefan531）
 - ares・higan：ares（higan）の GBC・GBA の式
 - pokefan531：libretro の gbc-color・gba-color
+- SameBoy（Modern - Boost Contrast）：SameBoy の色の合わせ方のあと、いちばん明るい・暗い所を元に戻して、くっきり鮮やかにする
 
 ## v1.11.0
 

@@ -1343,8 +1343,8 @@
     <string-array name="colortone_entries"><item>As is</item><item>For OLED screens (deeper blacks, a little richer)</item><item>Vivid</item><item>Brighter</item></string-array>
     <string-array name="colortone_values" translatable="false"><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
     <string name="pg_colorFormula_title">LCD color formula</string>
-    <string-array name="colorformula_entries"><item>Auto (GBC: SameBoy, GBA: pokefan531)</item><item>SameBoy (Modern - Balanced)</item><item>Gambatte (RetroArch GBC default)</item><item>ares / higan</item><item>pokefan531 (libretro)</item></string-array>
-    <string-array name="colorformula_values" translatable="false"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
+    <string-array name="colorformula_entries"><item>Auto (GBC: SameBoy, GBA: pokefan531)</item><item>SameBoy (Modern - Balanced)</item><item>Gambatte (RetroArch GBC default)</item><item>ares / higan</item><item>pokefan531 (libretro)</item><item>SameBoy (Modern - Boost Contrast: crisp and vivid)</item></string-array>
+    <string-array name="colorformula_values" translatable="false"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item></string-array>
     <string name="pg_resetAll_title">Reset all settings to defaults</string>
     <string name="pg_resetAll_summary">Your games, saves, cheats and RetroAchievements sign-in are kept</string>
     <string name="reset_confirm_title">Reset all settings?</string>

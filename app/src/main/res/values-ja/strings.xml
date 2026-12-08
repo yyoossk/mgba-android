@@ -1341,7 +1341,7 @@
     <string name="pg_colorTone_title">色の仕上げ</string>
     <string-array name="colortone_entries"><item>そのまま</item><item>有機EL向け（黒を締めて少し色濃く）</item><item>鮮やか</item><item>明るく</item></string-array>
     <string name="pg_colorFormula_title">液晶の色の式</string>
-    <string-array name="colorformula_entries"><item>自動（GBC は SameBoy、GBA は pokefan531）</item><item>SameBoy（Modern - Balanced）</item><item>Gambatte（RetroArch の GBC の標準）</item><item>ares・higan</item><item>pokefan531（libretro）</item></string-array>
+    <string-array name="colorformula_entries"><item>自動（GBC は SameBoy、GBA は pokefan531）</item><item>SameBoy（Modern - Balanced）</item><item>Gambatte（RetroArch の GBC の標準）</item><item>ares・higan</item><item>pokefan531（libretro）</item><item>SameBoy（Modern - Boost Contrast：くっきり鮮やか）</item></string-array>
     <string name="pg_resetAll_title">すべての設定を初期設定に戻す</string>
     <string name="pg_resetAll_summary">ゲーム・セーブ・チート・RetroAchievements のログインはそのまま残ります</string>
     <string name="reset_confirm_title">設定を初期設定に戻しますか？</string>
