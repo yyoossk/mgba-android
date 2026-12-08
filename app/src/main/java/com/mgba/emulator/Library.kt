@@ -10,6 +10,7 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import java.io.File
+import java.util.Locale
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -194,15 +195,72 @@ object BoxArt {
         dn?.let { names += it }
         names += e.nameWithoutExtension
         dn?.let { names += RomIdent.otherRegions(context, it) }
-        for (n in names) {
-            for (kind in listOf("Named_Boxarts", "Named_Titles")) {
-                val url = BASE + enc(system(e)) + "/" + kind + "/" + enc(libretroName(n)) + ".png"
-                val bytes = runCatching { download(url) }.getOrNull() ?: continue
-                // PNG はそのまま。AVIF を読めない端末では、アプリの中で PNG に変換して元の AVIF とキャッシュを消す
-                if (runCatching { AvifDecode.saveImage(context, bytes, out, store.saveKey(e.name) + ".box") }.getOrDefault(false)) return true
+        for (kind in listOf("Named_Boxarts", "Named_Titles")) {
+            // 1. 名前がぴったり合うもの
+            for (n in names) {
+                if (tryGet(context, store, e, out, system(e), kind, libretroName(n))) return true
+            }
+            // 2. libretro の画像の一覧から、いちばん近い名前を探す（v1.11.11）。
+            //    画像の名前は古い No-Intro の名前のままのことがあり（例：「Fushigi na」と「Fushigina」、「(SGB Enhanced)」の有無）、
+            //    ぴったりでは見つからないものが多かった。GB と GBC の両方の一覧から探す
+            val systems = if (Library.platformOf(e) == 0) listOf(system(e)) else listOf(system(e), if (system(e).endsWith("Color")) "Nintendo - Game Boy" else "Nintendo - Game Boy Color")
+            for (sys in systems) {
+                val list = runCatching { listing(context, sys, kind) }.getOrNull() ?: continue
+                val best = bestMatch(list, names.toList()) ?: continue
+                if (tryGet(context, store, e, out, sys, kind, best)) return true
             }
         }
         return false
+    }
+
+    private fun tryGet(context: Context, store: RomStore, e: RomStore.RomEntry, out: File, sys: String, kind: String, name: String): Boolean {
+        val url = BASE + enc(sys) + "/" + kind + "/" + enc(name) + ".png"
+        val bytes = runCatching { download(url) }.getOrNull() ?: return false
+        // PNG はそのまま。AVIF を読めない端末では、アプリの中で PNG に変換して元の AVIF とキャッシュを消す
+        return runCatching { AvifDecode.saveImage(context, bytes, out, store.saveKey(e.name) + ".box") }.getOrDefault(false)
+    }
+
+    /** libretro の画像の一覧（名前。.png を除く）。1 週間ごとに取り直す */
+    @Synchronized
+    private fun listing(context: Context, sys: String, kind: String): List<String> {
+        val f = File(context.cacheDir, "thumbs_" + (sys + "_" + kind).replace(Regex("[^A-Za-z0-9]"), "_") + ".txt")
+        if (f.exists() && System.currentTimeMillis() - f.lastModified() < 7L * 24 * 3600 * 1000) return f.readLines().filter { it.isNotEmpty() }
+        val html = download(BASE + enc(sys) + "/" + kind + "/")?.let { String(it, Charsets.UTF_8) } ?: return emptyList()
+        val names = Regex("href=\"([^\"]+)\\.png\"").findAll(html)
+            .map { java.net.URLDecoder.decode(it.groupValues[1].replace("+", "%2B"), "UTF-8") }
+            .filter { !it.contains("/") }.toList()
+        if (names.isNotEmpty()) f.writeText(names.joinToString("\n"))
+        return names
+    }
+
+    private fun normTitle(n: String) = n.substringBefore(" (").lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "")
+    private fun words(n: String) = n.replace(Regex("\\([^)]*\\)"), " ").lowercase(Locale.ROOT).split(Regex("[^a-z0-9]+")).filter { it.length > 1 }.toSet()
+    private fun regions(n: String) = Regex("\\(([^)]*)\\)").findAll(n).map { it.groupValues[1] }.firstOrNull() ?: ""
+
+    /** いちばん近い名前（題名が同じなら地域・版で選ぶ。無ければ言葉の重なり。弱ければ null） */
+    private fun bestMatch(list: List<String>, wants: List<String>): String? {
+        var best: String? = null
+        var bestScore = 0.0
+        for (want in wants) {
+            val wt = normTitle(want)
+            val ww = words(want)
+            val wr = regions(want)
+            if (wt.isEmpty()) continue
+            for (n in list) {
+                var score = if (normTitle(n) == wt) 2.0 else {
+                    val nw = words(n)
+                    val inter = ww.count { it in nw }
+                    if (inter == 0) continue
+                    inter.toDouble() / (ww.size + nw.size - inter)
+                }
+                val nr = regions(n)
+                if (wr.isNotEmpty() && nr == wr) score += 0.3
+                else if (wr.contains("Japan") && nr.contains("Japan")) score += 0.2
+                if (n.contains("(Beta") || n.contains("(Proto") || n.contains("(Demo")) score -= 0.2
+                if (score > bestScore) { bestScore = score; best = n }
+            }
+        }
+        return if (bestScore >= 0.75) best else null
     }
 
     private fun download(url: String): ByteArray? {
