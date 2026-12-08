@@ -322,6 +322,7 @@ class MainActivity : AppCompatActivity() {
     private fun autoBoxArt(roms: List<RomStore.RomEntry>) {
         if (!GameConfig.globalPrefs(this).getBoolean("autoBoxArt", true)) return
         CartLabels.resetMissOnce(this, store)
+        RomIdent.resetMissOnce(this, store)
         // ボックスアートと、カートリッジのラベル（CartLabels）
         val todo = roms.filter { it.name !in boxQueued && (BoxArt.shouldTry(store, it.name) || CartLabels.shouldTry(store, it.name)) }
         if (todo.isEmpty()) return

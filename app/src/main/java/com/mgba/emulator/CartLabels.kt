@@ -121,7 +121,7 @@ object CartLabels {
     }
 
     /** ROM の CRC32 */
-    private fun crcOf(context: Context, e: RomStore.RomEntry): String? = runCatching {
+    private fun crcOf(context: Context, e: RomStore.RomEntry): String? = RomIdent.crc(context, e) ?: runCatching {
         val input: InputStream = e.file?.inputStream() ?: e.uri?.let { context.contentResolver.openInputStream(it) } ?: return null
         val crc = java.util.zip.CRC32()
         input.use { s -> val buf = ByteArray(1 shl 16); while (true) { val n = s.read(buf); if (n <= 0) break; crc.update(buf, 0, n) } }

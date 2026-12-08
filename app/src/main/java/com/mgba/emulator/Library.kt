@@ -111,7 +111,8 @@ object BoxArt {
 
     /** No-Intro の DAT を取り込んでいれば、その正しい名前 */
     fun datName(context: Context, e: RomStore.RomEntry): String? =
-        if (RomCheck.datCount(context) > 0) e.file?.let { f -> runCatching { RomCheck.check(context, f, e.name).datName }.getOrNull() } else null
+        (if (RomCheck.datCount(context) > 0) e.file?.let { f -> runCatching { RomCheck.check(context, f, e.name).datName }.getOrNull() } else null)
+            ?: runCatching { RomIdent.identify(context, e) }.getOrNull() // アプリに入っている索引で見分ける（ファイル名が何でも）
 
     /** 探したのに見つからなかった印（何度も探しに行かないように） */
     private fun missFile(store: RomStore, romName: String) = File(store.thumbFile(romName).parentFile, store.saveKey(romName) + ".box.none")
@@ -183,9 +184,12 @@ object BoxArt {
     }
 
     private fun fetchNow(context: Context, store: RomStore, e: RomStore.RomEntry, out: File): Boolean {
-        val names = linkedSetOf(e.nameWithoutExtension)
-        // No-Intro の DAT を取り込んでいれば、その正しい名前でも探す
-        datName(context, e)?.let { names += it }
+        // 見分けた正しい名前を先に、次にファイル名、最後に同じソフトのほかの地域の名前で探す
+        val names = linkedSetOf<String>()
+        val dn = datName(context, e)
+        dn?.let { names += it }
+        names += e.nameWithoutExtension
+        dn?.let { names += RomIdent.otherRegions(context, it) }
         for (n in names) {
             for (kind in listOf("Named_Boxarts", "Named_Titles")) {
                 val url = BASE + enc(system(e)) + "/" + kind + "/" + enc(libretroName(n)) + ".png"
