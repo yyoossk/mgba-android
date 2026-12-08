@@ -1342,4 +1342,14 @@
     <string-array name="colortone_entries"><item>そのまま</item><item>有機EL向け（黒を締めて少し色濃く）</item><item>鮮やか</item><item>明るく</item></string-array>
     <string name="pg_colorFormula_title">液晶の色の式</string>
     <string-array name="colorformula_entries"><item>自動（GBC は SameBoy、GBA は pokefan531）</item><item>SameBoy（Modern - Balanced）</item><item>Gambatte（RetroArch の GBC の標準）</item><item>ares・higan</item><item>pokefan531（libretro）</item></string-array>
+    <string name="pg_resetAll_title">すべての設定を初期設定に戻す</string>
+    <string name="pg_resetAll_summary">ゲーム・セーブ・チート・RetroAchievements のログインはそのまま残ります</string>
+    <string name="reset_confirm_title">設定を初期設定に戻しますか？</string>
+    <string name="reset_confirm_msg">すべての設定が初期の値に戻ります。ゲーム・電池セーブ・ステートセーブ・チート・ゲームごとの設定・RetroAchievements のログインは変わりません。元には戻せません。</string>
+    <string name="reset_do">戻す</string>
+    <string name="reset_done">設定を初期設定に戻しました</string>
+    <string name="cart3d_unsupported_title">3Dカートリッジメニューについて</string>
+    <string name="cart3d_unsupported_msg">この端末では 3Dカートリッジメニューを使えないため、シンプルなメニューで表示します。\n\n理由：3D メニューは Godot というゲームエンジンで動いていて、アプリを大きくしないために 64bit の ARM（arm64-v8a）の端末向けだけを入れています。この端末は %1$s です。</string>
+    <string name="menu_to_simple">シンプルなメニューに切り替える</string>
+    <string name="menu_title_game">メニュー</string>
 </resources>

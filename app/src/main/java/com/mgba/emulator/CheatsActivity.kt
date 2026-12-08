@@ -277,14 +277,19 @@ class CheatsActivity : AppCompatActivity() {
         val app = applicationContext
         Thread {
             val list = runCatching { onlineList(app, system) }.getOrNull()
+            // ROM の中身から見分けた正しい名前（No-Intro）。libretro のチート集はこの名前で並んでいるので、ぴったり合うものを一番上に（v1.11.0）
+            val ident = runCatching {
+                RomStore(app).listRoms().firstOrNull { it.name == romName }?.let { RomIdent.identify(app, it) }
+            }.getOrNull()
             runOnUiThread {
                 if (isFinishing) return@runOnUiThread
                 if (list == null) {
                     Toast.makeText(this, R.string.cheat_online_failed, Toast.LENGTH_LONG).show()
                     return@runOnUiThread
                 }
-                val words = romName.substringBeforeLast('.').lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }
-                val ranked = list.map { (n, u) -> Triple(n, u, words.count { n.lowercase().contains(it) }) }
+                val words = (romName.substringBeforeLast('.') + " " + (ident ?: "")).lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }
+                val exact = ident?.let { RomIdent.otherRegions(app, it) + it }?.map { it.lowercase() }?.toSet() ?: emptySet()
+                val ranked = list.map { (n, u) -> Triple(n, u, words.count { n.lowercase().contains(it) } + (if (n.substringBeforeLast('.').lowercase() in exact) 1000 else 0)) }
                     .filter { it.third > 0 }
                     .sortedByDescending { it.third }
                     .take(40)
@@ -390,17 +395,21 @@ class CheatsActivity : AppCompatActivity() {
         /** 一覧（名前 → ダウンロード先）。1 日のあいだは覚えておいたものを使う */
         fun onlineList(context: Context, system: String): List<Pair<String, String>> {
             val cache = File(context.cacheDir, "cht_" + system.replace(Regex("[^A-Za-z0-9]"), "_") + ".json")
+            // フォルダの中身の一覧は、contents では 1000 件で切れる（GBA のチート集はそれより多い）ので、tree で全部取る（v1.11.0）
+            val enc = java.net.URLEncoder.encode(system, "UTF-8").replace("+", "%20")
             val json = if (cache.exists() && System.currentTimeMillis() - cache.lastModified() < 24L * 3600 * 1000) cache.readText() else {
-                val url = "https://api.github.com/repos/libretro/libretro-database/contents/cht/" + java.net.URLEncoder.encode(system, "UTF-8").replace("+", "%20")
-                httpGet(url).also { cache.writeText(it) }
+                httpGet("https://api.github.com/repos/libretro/libretro-database/git/trees/master:cht/$enc").also { cache.writeText(it) }
             }
-            val arr = org.json.JSONArray(json)
             val out = ArrayList<Pair<String, String>>()
+            val root = runCatching { org.json.JSONObject(json) }.getOrNull()
+            val arr = root?.optJSONArray("tree") ?: runCatching { org.json.JSONArray(json) }.getOrNull() ?: return out
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
-                val name = o.optString("name")
-                val dl = o.optString("download_url")
-                if (name.lowercase().endsWith(".cht") && dl.startsWith("https://")) out += name to dl
+                val name = o.optString("path").ifEmpty { o.optString("name") }
+                if (!name.lowercase().endsWith(".cht")) continue
+                val dl = o.optString("download_url").takeIf { it.startsWith("https://") }
+                    ?: ("https://raw.githubusercontent.com/libretro/libretro-database/master/cht/$enc/" + java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20"))
+                out += name to dl
             }
             return out
         }

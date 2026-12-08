@@ -172,6 +172,8 @@ class GamepadView @JvmOverloads constructor(
         }
         if (collapsed) {
             draw("hotkey_show", btnHide.rect, base)
+            // ボタンを隠していても、メニュー（設定）のボタンは出しておく（v1.11.0）
+            raImage[btnMenu.id]?.let { draw(it, btnMenu.rect, base) }
             return
         }
         val rad = dpad.width() / 2
@@ -434,8 +436,9 @@ class GamepadView @JvmOverloads constructor(
             return
         }
         if (collapsed) {
-            // 隠しているときは「出す」アイコンだけ
+            // 隠しているときは「出す」アイコンと、メニュー（設定）のボタンだけ（v1.11.0）
             drawHideIcon(canvas, base, show = true)
+            drawPlainButton(canvas, btnMenu)
             return
         }
 
@@ -568,7 +571,8 @@ class GamepadView @JvmOverloads constructor(
                     onHideToggle?.invoke()
                     return true
                 }
-                if (collapsed && !shellActive) return false // 隠しているときは、アイコン以外のタッチは下に通す
+                if (collapsed && !shellActive && k and KEY_MENU != 0) { onMenu?.invoke(); return true }
+                if (collapsed && !shellActive) return false // 隠しているときは、アイコンとメニュー以外のタッチは下に通す
                 val once = k and (Shell.KEY_FAST_TOGGLE or Shell.KEY_QUICK_SAVE or Shell.KEY_QUICK_LOAD)
                 if (once != 0) {
                     onShellAction?.invoke(once)
@@ -684,7 +688,11 @@ class GamepadView @JvmOverloads constructor(
             val pad = b.height() * 0.25f
             if (x >= b.left - pad && x <= b.right + pad && y >= b.top - pad && y <= b.bottom + pad) return KEY_HIDE
         }
-        if (collapsed) return 0
+        if (collapsed) {
+            // 隠していても、メニュー（設定）のボタンは押せる
+            val m = btnMenu.rect
+            return if (!m.isEmpty && m.contains(x, y)) KEY_MENU else 0
+        }
         // 十字キー：中心からの角度で 8 方向を決める（少し外側まで反応させる）
         val cx = dpad.centerX()
         val cy = dpad.centerY()

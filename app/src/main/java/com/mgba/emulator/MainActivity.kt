@@ -107,6 +107,15 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
         setSupportActionBar(findViewById(R.id.toolbar))
         io.execute { CrashLog.collectExitReasons(applicationContext) } // 前回 mGBA などの中で落ちていたら、その記録を書く
+        // 3D カートリッジメニューを使えない端末：最初に起動したときだけ、理由を知らせる
+        if (!CartMenuActivity.supported() && !lib.getBoolean("cart3dUnsupportedShown", false)) {
+            lib.edit().putBoolean("cart3dUnsupportedShown", true).apply()
+            PadDialog(this)
+                .setTitle(R.string.cart3d_unsupported_title)
+                .setMessage(getString(R.string.cart3d_unsupported_msg, android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "?"))
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+        }
         SystemBars.hide(this)
         store = RomStore(this)
         runCatching { CompatTable.updateIfOld(this, GameConfig.globalPrefs(this)) } // 互換性の表を週に 1 回新しくする

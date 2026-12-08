@@ -27,7 +27,7 @@ android {
         targetSdk 35
         versionCode buildNumber > 0 ? 100 + buildNumber : 3 // 新しい版ほど大きく（上書きで更新できるように）
         buildConfigField 'int', 'BUILD_NUMBER', "${buildNumber}"
-        versionName '1.10.0'
+        versionName '1.11.0'
 
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'

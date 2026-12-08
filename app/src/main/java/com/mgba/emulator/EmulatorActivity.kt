@@ -1788,10 +1788,12 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val light = collapsed && config.bool("lightOverlay", true) && !pad.editMode && config.int("padStyle", 5) != 5
         pad.visibility = if (light) View.GONE else View.VISIBLE
         eyeButton?.visibility = if (light) View.VISIBLE else View.GONE
+        menuMiniButton?.visibility = if (light) View.VISIBLE else View.GONE
     }
 
     /** 画面のボタンを隠しているときの、出すためのアイコン */
     private var eyeButton: TextView? = null
+    private var menuMiniButton: TextView? = null
 
     private fun makeEyeButton(root: FrameLayout) {
         val d = resources.displayMetrics.density
@@ -1810,6 +1812,24 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
         root.addView(eyeButton, FrameLayout.LayoutParams((40 * d).toInt(), (40 * d).toInt(), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
             topMargin = (8 * d).toInt()
+        })
+        // 軽い表示でボタンを隠しているときも、メニュー（設定）を開くボタンを目のアイコンの右に出す（v1.11.0）
+        menuMiniButton = TextView(this).apply {
+            text = "≡"
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setTextColor(Color.argb(200, 255, 255, 255))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(Color.argb(70, 255, 255, 255))
+            }
+            contentDescription = getString(R.string.menu_title_game)
+            visibility = View.GONE
+            setOnClickListener { showMenu() }
+        }
+        root.addView(menuMiniButton, FrameLayout.LayoutParams((40 * d).toInt(), (40 * d).toInt(), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            topMargin = (8 * d).toInt()
+            leftMargin = (96 * d).toInt()
         })
     }
 

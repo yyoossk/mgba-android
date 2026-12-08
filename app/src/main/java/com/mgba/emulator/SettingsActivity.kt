@@ -302,6 +302,19 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                     }.show()
             }
             key == "log" -> LogDialog.show(requireContext())
+            key == "resetAll" -> {
+                val ctx = requireContext()
+                PadDialog(ctx)
+                    .setTitle(R.string.reset_confirm_title)
+                    .setMessage(R.string.reset_confirm_msg)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.reset_do) { _, _ ->
+                        SettingsReset.resetAll(ctx)
+                        Toast.makeText(ctx, R.string.reset_done, Toast.LENGTH_LONG).show()
+                        activity?.recreate()
+                    }
+                    .show()
+            }
             key == "crashLogFolder" -> {
                 val ctx = requireContext()
                 val has = CrashLog.folder(ctx) != null
