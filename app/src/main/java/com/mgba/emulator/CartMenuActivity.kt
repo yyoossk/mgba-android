@@ -226,9 +226,12 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         const val RESULT_ITEM = "item"
         const val ACTION_BACK = "back"
 
-        /** ラベル：本物のラベル → ボックスアート → 画面写真（無ければ null で、名前のラベル） */
-        fun labelFor(store: RomStore, name: String): File? =
-            listOf(BoxArt.labelFile(store, name), BoxArt.file(store, name), store.thumbFile(name)).firstOrNull { it.exists() }
+        /**
+         * ラベル：本物のラベルだけ（無ければ null で、名前のラベル）。v1.11.6
+         * 前はボックスアート・前回遊んだ画面も貼っていて、一度遊ぶとラベルの代わりに前回の画面が出ていた。
+         * ボックスアートはシンプルなメニューで使う
+         */
+        fun labelFor(store: RomStore, name: String): File? = BoxArt.labelFile(store, name).takeIf { it.exists() }
 
         /** この端末で Godot の画面を使えるか（Godot は arm64-v8a だけ入れている） */
         fun supported(): Boolean = Build.SUPPORTED_ABIS.firstOrNull() == "arm64-v8a"

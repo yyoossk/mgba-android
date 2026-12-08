@@ -823,7 +823,8 @@ class MainActivity : AppCompatActivity() {
             val box = BoxArt.file(store, rom.name)
             val preferShot = GameConfig.globalPrefs(this@MainActivity).getString("listImage", "box") == "shot"
             val shot = store.thumbFile(rom.name)
-            val thumb = if (box.exists() && !(preferShot && shot.exists())) box else shot
+            // シンプルなメニューはボックスアート（無ければ「無い」アイコン）。前回の画面は、設定で「画面写真」を選んだときだけ（v1.11.6）
+            val thumb = if (preferShot && shot.exists()) shot else box
             val px = (88 * resources.displayMetrics.density).toInt()
             // 画像の読み込みは裏で（前は一覧を出すたびに画面の流れの中で読んでいて、表示が遅かった）
             h.thumb.tag = thumb.absolutePath
