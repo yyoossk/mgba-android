@@ -801,6 +801,12 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideSystemBars()
         if (hasFocus) capturePointerIfMouse()
+        // ゲームの画面に戻ったら、音の優先権を取り直す（ほかのアプリに取られたままにしない）
+        if (hasFocus && loaded && !isFinishing) {
+            if (focusMuted) { focusMuted = false; applyAudioEnabled() }
+            requestAudioFocus()
+            checkVolumeZero()
+        }
     }
 
     // ---- マウスを直接受け取る（ポインターキャプチャー） ----
@@ -2868,7 +2874,15 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             .setWillPauseWhenDucked(false)
             .setOnAudioFocusChangeListener({ change ->
                 when (change) {
-                    android.media.AudioManager.AUDIOFOCUS_LOSS, android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                    android.media.AudioManager.AUDIOFOCUS_LOSS -> {
+                        // v1.11.5：ずっと奪われた（ほかのアプリが音を出し始めた。AYN Thor の下の画面のアプリなど）。
+                        // 前はここで消音にしたまま、二度と戻らなかった（ずっと奪われたときは「戻った」知らせが来ないため。
+                        // 画面を開き直すまで音が出なかった）。消音にはせず鳴らし続け、次に画面へ戻ったとき取り直す
+                        focusRequest = null
+                        if (focusMuted) { focusMuted = false; applyAudioEnabled() }
+                        if (focusDucked) { focusDucked = false; NativeLib.setAudioFilter(config.int("audioGain", 100), config.int("lowPass", 0)) }
+                    }
+                    android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
                         if (config.bool("focusDuck", false)) {
                             // 設定：消さずに小さく混ぜて鳴らす
                             focusDucked = true

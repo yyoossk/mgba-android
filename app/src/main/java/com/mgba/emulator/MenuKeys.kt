@@ -41,12 +41,13 @@ object MenuKeys {
         .joinToString(" / ")
 
     /**
-     * ゲーム機の本体のボタン（AYN Thor など）の番号（v1.11.3）。
-     * 外付けのコントローラーとまったく同じにする：Android から届いた番号をそのまま使う（ゲーム中もメニューも同じ）。
-     *   前は、本体のボタンだけスキャンコード（押した場所）で番号を決め直したり、AYN Thor だけ A・B を入れ替えたりしていたが、
-     *   端末やファームウェアの設定（ボタンの並びの切り替え）によって番号の付け方が違い、A・B が逆になる原因になっていた。
-     *   本体の設定でボタンの並びを変えた場合も、外付けのコントローラーと同じように、その設定のとおりに動く。
-     * 設定「本体のボタン」：auto・off = そのまま、swap = 本体のボタンだけ A⇔B・X⇔Y を入れ替える
+     * ゲーム機の本体のボタン（AYN Thor など）の番号（v1.11.5）。
+     * これまでの報告（どの版でも同じ説明で筋が通るもの）：
+     *   Thor は本体のボタンを、書いてある文字の位置（右が A、下が B）ではなく、Xbox の並び（下が A、右が B）の番号で届けない。
+     *   書いてある文字どおり（右の A ＝ BUTTON_A、下の B ＝ BUTTON_B）で届くため、そのまま使うと
+     *   ゲームでは A と B が逆、メニューでは A で戻る、になっていた（v1.4.1・v1.5.0・v1.5.2・v1.11.3 で報告）。
+     *   外付けのコントローラー（右のボタン ＝ BUTTON_B ＝ ゲームの A・決定）と同じ動きにするには、A・B と X・Y を入れ替える。
+     * 設定「本体のボタン」：auto ＝ AYN Thor だけ入れ替え、ほかはそのまま／swap ＝ 入れ替え／off ＝ そのまま
      */
     fun padKey(context: Context, event: KeyEvent): Int {
         val code = event.keyCode
@@ -54,7 +55,8 @@ object MenuKeys {
         val dev = event.device ?: return code
         if (!face || dev.isVirtual || (android.os.Build.VERSION.SDK_INT >= 29 && dev.isExternal)) return code
         val mode = GameConfig.globalPrefs(context).getString("builtinPadLayout", "auto") ?: "auto"
-        if (mode != "swap") return code
+        val swap = mode == "swap" || (mode == "auto" && isAynThor())
+        if (!swap) return code
         return when (code) {
             KeyEvent.KEYCODE_BUTTON_A -> KeyEvent.KEYCODE_BUTTON_B
             KeyEvent.KEYCODE_BUTTON_B -> KeyEvent.KEYCODE_BUTTON_A
