@@ -35,12 +35,21 @@ static atomic_int gbxComboChosen = -1;
  *     ゲームボーイカラー（SCGB を含む）→ GBC の液晶、ゲームボーイアドバンス → GBA の液晶
  *     モノクロ・ポケット・スーパーゲームボーイ → 補正なし（白黒の色はもう本物の色。SGB はテレビに映すので液晶ではない）
  *   設定で GBA・GBC の液晶を選んだときは、色のある機種でだけそれを使う */
+/* v1.11.12：白黒のソフトを GBC（1）・GBA（2）の色づけで動かしている（mGBA の中では白黒の機種になるため、液晶の色の式を本体に合わせる） */
+static atomic_int gbxColorized;
+
 static float colorKindNow(void) {
 	if (!atomic_load(&colorMode) || !core) return 0.f;
 	int t = atomic_load(&colorTarget);
 	if (core->platform(core) == mPLATFORM_GB) {
 		struct GB* gb = core->board;
-		if (gb->model < GB_MODEL_CGB) return 0.f; /* DMG・MGB・SGB・SGB2 */
+		int cz = atomic_load(&gbxColorized);
+		if (gb->model < GB_MODEL_CGB && !cz) return 0.f; /* DMG・MGB・SGB・SGB2 */
+		if (gb->model < GB_MODEL_CGB) {
+			if (t == 1) return 1.f;
+			if (t == 2) return 2.f;
+			return cz == 2 ? 1.f : 2.f;
+		}
 		if (t == 1) return 1.f;
 		if (t == 2) return 2.f;
 		return gb->model == GB_MODEL_AGB ? 1.f : 2.f;
@@ -289,6 +298,7 @@ static bool gbxParse(const char* k, const char* v) {
 }
 
 static void gbxReset(void) {
+	atomic_store(&gbxColorized, 0);
 	gbxBootCombo = true;
 	gbxSgbRemember = false;
 	atomic_store(&colorTarget, 0);

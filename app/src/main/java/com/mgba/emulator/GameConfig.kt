@@ -122,12 +122,18 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("gb.colors", str("gbColors", "0"))
         // 白黒の色：ゲームの設定で決めていなければ、ゲームボーイはふつうのモノクロ（緑っぽい）、ポケットはポケットの見た目（灰色）
         put("android.gbPalette", str("gbPalette", "").ifEmpty { when (effModel) { "DMG" -> "1"; "MGB" -> "2"; else -> "-1" } })
+        // v1.11.12：GBC・GBA の本体を選んだときは、白黒のソフトも本物の GBC と同じように色づけする（白黒の色・色の表を自分で選んでいないとき）。
+        //   1 = GBC、2 = GBA（液晶の色の式を本体に合わせるため）
+        val colorizeModel = effModel == "CGB" || effModel == "AGB" || effModel == "SCGB"
+        put("android.cgbColorize", if (colorizeModel && str("gbPalette", "").isEmpty() && str("gbColors", "0") == "0") (if (effModel == "AGB") "2" else "1") else "0")
         // ほかの機種でもスーパーゲームボーイの外側の枠を出す
         put("android.sgbBorderAny", if (bool("sgbBorderAny", false)) "1" else "0")
         // ゲームボーイカラーで動かすときは、スーパーゲームボーイ対応のソフトを「スーパーゲームボーイ＋カラー」（mGBA の SCGB）で動かす。
         // 色はカラーのまま、ゲームが送ってくる枠をその場で描くので、途中で枠が変わるソフトもそのとおりに変わる
         if (bool("sgbBorderAny", false) && effModel == "CGB") {
-            put("sgb.model", "SCGB")
+            // GBC に対応していない（白黒と SGB だけの）ソフトは、SCGB にすると起動画面を飛ばしたときに mGBA の中で白黒の機種に変わり、
+            // SGB の働きがなくなって枠が出なかった。こちらは本物のスーパーゲームボーイで動かす（枠も SGB の色も出る。v1.11.12）
+            put("sgb.model", "SGB")
             // GBC にも SGB にも対応したソフト（ピカチュウなど）も、同じように枠をその場で描く（v1.9.1）
             if (model.isEmpty()) put("cgb.sgbModel", "SCGB")
             put("sgb.borders", "1")

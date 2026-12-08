@@ -13,6 +13,7 @@
 #include <pthread.h>
 #include <sched.h>
 #include <stdatomic.h>
+#include <strings.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -573,6 +574,8 @@ static unsigned ringPopStretch(int16_t* out, unsigned frames, double step) {
 /* 音声出力のコールバックの中身（テストからも使う） */
 static void udCapture(const int16_t* out, unsigned n);
 static void udFrame(int64_t workNs);
+static atomic_bool audioShrinkForce = false; /* v1.11.12：たまりすぎ：捨てずに少し速く鳴らして減らす */
+
 static void audioFill(int16_t* out, unsigned numFrames) {
 	unsigned got = 0;
 	if (atomic_exchange(&audioReopenFade, false)) {
@@ -599,13 +602,17 @@ static void audioFill(int16_t* out, unsigned numFrames) {
 				stretchOn = false;
 			}
 			/* たまりすぎ（遅れが増えた）：2% 速く鳴らして、聞こえないように少しずつ減らす */
-			bool high = atomic_load(&audioStretchEnabled) && !atomic_load(&fastForward) && !stretchOn &&
+			bool force = atomic_load(&audioShrinkForce);
+			bool high = (atomic_load(&audioStretchEnabled) || force) && !atomic_load(&fastForward) && !stretchOn &&
 				avail > (unsigned) (audioSyncFrames * 3 / 2) + numFrames * 2;
 			if (high && !shrinkOn) {
 				shrinkOn = true;
 				stretchFrac = 0;
 			} else if (shrinkOn && avail < (unsigned) audioSyncFrames + numFrames) {
 				shrinkOn = false;
+				atomic_store(&audioShrinkForce, false);
+			} else if (force && !high && !shrinkOn) {
+				atomic_store(&audioShrinkForce, false);
 			}
 			got = stretchOn ? ringPopStretch(out, numFrames, 0.98) : shrinkOn ? ringPopStretch(out, numFrames, 1.02) : ringPop(out, numFrames);
 			if (fadeInLeft > 0) {
@@ -2820,8 +2827,13 @@ static void runOneFrame(bool keepAudio) {
 	drainAudio(keepAudio);
 	/* たまりすぎたら古い音を捨てて遅延を抑える（ふだんは起きない） */
 	unsigned queued = ringAvail();
-	if (queued > (unsigned) (audioSyncFrames + 2400 > AUDIO_MAX_FRAMES ? audioSyncFrames + 2400 : AUDIO_MAX_FRAMES)) {
+	unsigned tooMuch = (unsigned) (audioSyncFrames + 2400 > AUDIO_MAX_FRAMES ? audioSyncFrames + 2400 : AUDIO_MAX_FRAMES);
+	if (queued > tooMuch * 2) {
 		atomic_fetch_add(&ringRead, queued - (unsigned) audioSyncFrames);
+	} else if (queued > tooMuch) {
+		/* v1.11.12：前は古い音をいきなり捨てていて、波が途中で切れて「ブチッ」と鳴っていた。
+		 * 少しだけ（2%）速く鳴らして、聞こえないように減らす */
+		atomic_store(&audioShrinkForce, true);
 	}
 
 	unsigned w, h;
@@ -4109,6 +4121,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	audioPrefillFrames = 1600;
 	preferBigCores = true;
 	int gbPalette = -1;
+	int cgbColorize = 0;
 	const char* link2Rom = NULL;
 	const char* link2Save = NULL;
 	const char* linkRoms[3] = { NULL, NULL, NULL };
@@ -4251,6 +4264,8 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			linkRoms[2] = v;
 		} else if (!strcmp(k, "link4Save")) {
 			linkSaves[2] = v;
+		} else if (!strcmp(k, "cgbColorize")) {
+			cgbColorize = atoi(v);
 		} else if (!strcmp(k, "link2Rom")) {
 			link2Rom = v;
 		} else if (!strcmp(k, "link2Save")) {
@@ -4534,7 +4549,40 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			mCoreConfigSetValue(&core->config, cfgKeys[i], cfgVals[i]);
 		}
 	}
-	if (gbPalette >= 0) {
+	/* v1.11.12：GBC・GBA の本体で白黒のソフトを遊ぶとき、本物の GBC の起動 ROM と同じ色づけをする。
+	 * 起動画面を飛ばすと、mGBA は GBC でも白黒のソフトを白黒の色のまま動かすため「GBC にしても変わらない」状態だった。
+	 * ・任天堂のソフト：GBC の起動 ROM に入っている、そのソフト用の色（mGBA の gb.colors = 1 の表）
+	 * ・それ以外：GBC の起動 ROM の既定の色（白・黄緑・青・黒、人物は白・桃・赤茶・黒） */
+	bool colorized = false;
+	if (cgbColorize && core->platform(core) == mPLATFORM_GB && rom) {
+		uint8_t hdr[0x50];
+		memset(hdr, 0, sizeof(hdr));
+		off_t pos = rom->seek(rom, 0, SEEK_CUR);
+		bool got = rom->seek(rom, 0x100, SEEK_SET) == 0x100 && rom->read(rom, hdr, sizeof(hdr)) == (ssize_t) sizeof(hdr);
+		/* SGB 対応のソフトを本物の SGB で動かすとき（枠を出す設定）は、SGB の色に任せる */
+		const char* sgbModelCfg = mCoreConfigGetValue(&core->config, "sgb.model");
+		bool sgbRun = hdr[0x46] == 0x03 && hdr[0x4B] == 0x33 && sgbModelCfg && !strncasecmp(sgbModelCfg, "SGB", 3);
+		if (got && !(hdr[0x43] & 0x80) && !sgbRun) {
+			static const uint32_t cgbDefault[12] = {
+				0xFFFFFF, 0x7BFF31, 0x0063C5, 0x000000,
+				0xFFFFFF, 0xFF8484, 0x943A3A, 0x000000,
+				0xFFFFFF, 0xFF8484, 0x943A3A, 0x000000,
+			};
+			for (int i = 0; i < 12; ++i) {
+				char key[16];
+				snprintf(key, sizeof(key), "gb.pal[%d]", i);
+				mCoreConfigSetUIntValue(&core->config, key, cgbDefault[i]);
+			}
+			mCoreConfigSetValue(&core->config, "gb.colors", "1");
+			colorized = true;
+			atomic_store(&gbxColorized, cgbColorize);
+			LOGI("白黒のソフトを GBC の色づけで動かします");
+		}
+		rom->seek(rom, pos, SEEK_SET);
+	}
+	if (colorized) {
+		/* 上で決めた */
+	} else if (gbPalette >= 0) {
 		applyGbPalette(gbPalette);
 	} else if (core->platform(core) == mPLATFORM_GB) {
 		gbxSgbApplyConfig(); /* SGB で遊んだときの色を、GB・GBC でも使う */
@@ -4790,6 +4838,24 @@ JNIEXPORT void JNICALL JNI_FN(setKeys)(JNIEnv* env, jclass clazz, jint k) {
 		atomic_store(&inputChangedAt, nowNs());
 		atomic_store(&inputPending, true);
 	}
+}
+
+/* v1.11.12：遊んでいる途中で変えた設定のうち、その場で変えても大丈夫なもの（色の式・色の仕上げ・音の加工）を反映する */
+JNIEXPORT void JNICALL JNI_FN(applyLive)(JNIEnv* env, jclass clazz, jobjectArray keys, jobjectArray values) {
+	(void) clazz;
+	int kc = 0, vc = 0;
+	char** k = stringArray(env, keys, &kc);
+	char** v = stringArray(env, values, &vc);
+	for (int i = 0; i < kc && i < vc; ++i) {
+		if (!k[i] || !v[i] || strncmp(k[i], "android.", 8) != 0) continue;
+		const char* name = k[i] + 8;
+		if (!strcmp(name, "colorTarget") || !strcmp(name, "colorFormula") || !strcmp(name, "colorTone")) gbxParse(name, v[i]);
+		else afxParse(name, v[i]);
+	}
+	for (int i = 0; i < kc; ++i) free(k[i]);
+	for (int i = 0; i < vc; ++i) free(v[i]);
+	free(k);
+	free(v);
 }
 
 JNIEXPORT void JNICALL JNI_FN(setGhosting)(JNIEnv* env, jclass clazz, jint level) {

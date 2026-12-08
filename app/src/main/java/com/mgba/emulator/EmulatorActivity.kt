@@ -84,6 +84,12 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var retryStep = -1                       // この起動で試している設定の番号（-1 = ふだんの設定）
     private var retryOverrides: Map<String, String> = emptyMap()
     private var hangReported = false                  // 今の止まり方はもう知らせた
+    // v1.11.12：起動したときの「起動し直さないと変わらない設定」（機種・色づけ・枠など）と、その場で変えられる設定
+    private var bootSig: String? = null
+    private var promptedSig: String? = null
+    private var liveCfg: Map<String, String> = emptyMap()
+    private var bootGameCode = ""
+    private var bootRefresh = 60f
     private var hungNow = false                       // 止まっている（このまま閉じても続きのステートを残さない）
     private var retryOkTicks = 0
     private var retryAsked = false
@@ -477,7 +483,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val (romToLoad, patchFiles) = store.preparePatched(rom, romName, config.bool("autoPatch", true), config.bool("fixChecksum", false))
         @Suppress("DEPRECATION")
         val refresh = (if (Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay)?.refreshRate ?: 60f
-        var (keys, vals) = config.nativeConfig(store.gameCode(romToLoad), refresh)
+        bootGameCode = store.gameCode(romToLoad)
+        bootRefresh = refresh
+        var (keys, vals) = config.nativeConfig(bootGameCode, refresh)
         baseAudioInterp = keys.indexOf("android.audioInterp").let { if (it >= 0) vals[it].toIntOrNull() ?: 0 else 0 }
         // 通信ケーブル：2P〜4P。同じゲームが前の人と重なったら、別のセーブ（_2P など）を使う
         val usedNames = mutableListOf(romName)
@@ -563,7 +571,15 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
         // 前回の続きから（通信ケーブルのときは相手とずれるので使わない）
         val auto = store.stateFile(romName, 0)
-        if (retryStep >= 0) {
+        bootSig = restartSig(config)
+        promptedSig = bootSig
+        liveCfg = liveValues(config)
+        val autoSig = runCatching { sigFile(auto).takeIf { it.exists() }?.readText() }.getOrNull()
+        if (intent.getBooleanExtra(EXTRA_FRESH_SETTINGS, false)) {
+            // 設定を変えて起動し直した：前の設定のままの続きは読まず、ゲーム内のセーブから新しい設定で始める
+            intent.removeExtra(EXTRA_FRESH_SETTINGS)
+            Toast.makeText(this, R.string.settings_restarted, Toast.LENGTH_LONG).show()
+        } else if (retryStep >= 0) {
             // 設定を変えて起動し直したとき：最初から動かす（続きのステートが止まる原因のこともあるため）
             Toast.makeText(this, getString(R.string.hang_retrying, retryLabel(retryStep)), Toast.LENGTH_LONG).show()
         } else if (intent.getStringExtra(EXTRA_LOAD_STATE) != null) {
@@ -576,6 +592,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             if (StateVersion.differs(auto, NativeLib.getRomCrc()) != null) {
                 // パッチの版が変わった：続きからのステートは読み込まない（おかしくなることがあるため）
                 Toast.makeText(this, R.string.state_resume_other_version, Toast.LENGTH_LONG).show()
+            } else if (autoSig != null && autoSig != bootSig) {
+                // 前回の続きは、変える前の設定（機種・色づけ・枠など）で作ったもの。読むと前の設定に戻ってしまうので、どちらにするか聞く
+                askResumeOldSettings(auto)
             } else if (NativeLib.loadState(auto.absolutePath)) {
                 Toast.makeText(this, R.string.resumed, Toast.LENGTH_SHORT).show()
             }
@@ -685,6 +704,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             // 設定画面・チート画面から戻ってきたときのために、毎回読み直す
             config = GameConfig(this, store, romName).also { it.overrides = retryOverrides; it.known = knownCompat }
             applySettings()
+            checkSettingsChanged()
             NativeLib.loadCheats(store.cheatFile(romName).let { if (it.exists()) it.absolutePath else "" })
             if (bgPlaying) { BgPlayService.stop(applicationContext); bgPlaying = false }
             if (!menuOpen) NativeLib.setPaused(false)
@@ -1852,6 +1872,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 Toast.makeText(this, R.string.pad_auto_hidden, Toast.LENGTH_SHORT).show()
             }
         }
+        // 「本体のボタンを合わせる」で覚えた A・B：割り当ての表を通さず、そのままゲームの A・B にする（v1.11.12）
+        when (PadCalibrate.which(this, event)) {
+            1 -> return runAction(KeyMap.Action.A, event.action == KeyEvent.ACTION_DOWN, event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0)
+            2 -> return runAction(KeyMap.Action.B, event.action == KeyEvent.ACTION_DOWN, event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0)
+        }
         val padCode = MenuKeys.padKey(this, event)
         // L2・R2 をボタンとしても届ける機器では、アナログのトリガーの側は使わない（両方で入・切して元に戻るのを防ぐ）
         if (padCode == KeyEvent.KEYCODE_BUTTON_L2) triggerKeyDevsL += event.deviceId
@@ -2280,6 +2305,89 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     /** ステートに、今のゲームの版（CRC とパッチ）を書き添える */
     private fun markStateVersion(file: File) {
         StateVersion.write(file, NativeLib.getRomCrc(), patchNames, if (runsDevCore) "dev" else "stable")
+        // どの設定（機種・色づけ・枠など）で作ったステートか書き添える。今の設定は起動したときのもの（途中で変えても、起動し直すまでは前のまま）
+        bootSig?.let { sig -> runCatching { sigFile(file).writeText(sig) } }
+    }
+
+    private fun sigFile(state: File) = File(state.path + ".cfgsig")
+
+    /*
+     * v1.11.12：設定がゲームに届いているかの確かめ。
+     *   起動し直さないと変わらない設定：ゲームの動き方そのもの（機種・GBC の色づけ・白黒の色・スーパーゲームボーイの枠・BIOS・セーブの種類など）。
+     *     mGBA はゲームを始めるときにしか読まないうえ、ステートには機種や色まで入っているので、続きから始めると前の設定に戻る。
+     *   その場で変えられる設定：色の式・色の仕上げ・音の加工（ここで送り直す）。
+     */
+    private val restartKeys = setOf(
+        "gb.model", "sgb.model", "cgb.model", "cgb.hybridModel", "cgb.sgbModel", "sgb.borders", "gb.colors", "useBios", "skipBios",
+        "gba.audioHle", "gba.forceGbp", "idleOptimization",
+        "android.gbPalette", "android.sgbBorderAny", "android.cgbColorize", "android.savetype", "android.gbMbc", "android.flashId",
+        "android.hardware", "android.rtcMode", "android.overclock", "android.idleLoop", "android.gbSramMax", "android.gbRamInit",
+        "android.gbaRamInit", "android.mirroring", "android.vbaBugCompat", "android.gbaPrefetch", "android.noHaltBug",
+        "android.romPad", "android.repairHeader")
+    private val liveKeys = setOf(
+        "android.colorTarget", "android.colorFormula", "android.colorTone", "android.audioInterp", "android.audioStereo",
+        "android.audioNormalize", "android.audioBass", "android.audioCrossfeed", "android.eqLow", "android.eqMid", "android.eqHigh",
+        "android.denoise", "android.reverb")
+
+    private fun cfgPairs(c: GameConfig): List<Pair<String, String>> = runCatching {
+        val (k, v) = c.nativeConfig(bootGameCode, bootRefresh)
+        k.indices.map { k[it] to v[it] }
+    }.getOrDefault(emptyList())
+
+    private fun restartSig(c: GameConfig): String =
+        cfgPairs(c).filter { it.first in restartKeys }.toMap().toSortedMap().entries.joinToString("\n") { "${it.key}=${it.value}" }
+
+    private fun liveValues(c: GameConfig): Map<String, String> = cfgPairs(c).filter { it.first in liveKeys }.toMap()
+
+    /** 設定画面から戻ったとき：その場で変えられるものは反映し、起動し直しが要るものは知らせる */
+    private fun checkSettingsChanged() {
+        if (!loaded || bootSig == null) return
+        val live = liveValues(config)
+        val changed = live.filter { liveCfg[it.key] != it.value }
+        if (changed.isNotEmpty()) {
+            NativeLib.applyLive(changed.keys.toTypedArray(), changed.values.toTypedArray())
+            liveCfg = live
+        }
+        val sig = restartSig(config)
+        if (sig == promptedSig) return
+        promptedSig = sig
+        if (sig == bootSig) return // 元に戻した
+        if (linked || netMode >= 0) {
+            Toast.makeText(this, R.string.settings_need_restart_link, Toast.LENGTH_LONG).show()
+            return
+        }
+        menuOpen = true // 閉じるまでゲームを止めておく（閉じると closeMenu で再開）
+        NativeLib.setPaused(true)
+        showDialog(PadDialog(this)
+            .setTitle(R.string.settings_need_restart_title)
+            .setMessage(R.string.settings_need_restart_msg)
+            .setPositiveButton(R.string.settings_restart_now) { _, _ -> restartForSettings() }
+            .setNegativeButton(R.string.settings_restart_later, null))
+    }
+
+    /** 新しい設定で起動し直す（続きのステートは読まず、ゲーム内のセーブ＝電池セーブから） */
+    private fun restartForSettings() {
+        hungNow = true // 前の設定のままのステートを、続きとして書き直さない
+        startActivity(Intent(intent).setClass(this, EmulatorActivity::class.java).putExtra(EXTRA_FRESH_SETTINGS, true))
+        finish()
+    }
+
+    /** 起動したとき：前回の続きが、変える前の設定で作られていた */
+    private fun askResumeOldSettings(auto: File) {
+        menuOpen = true
+        NativeLib.setPaused(true)
+        showDialog(PadDialog(this)
+            .setTitle(R.string.settings_old_state_title)
+            .setMessage(R.string.settings_old_state_msg)
+            .setPositiveButton(R.string.settings_old_state_new) { _, _ ->
+                Toast.makeText(this, R.string.settings_restarted, Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton(R.string.settings_old_state_resume) { _, _ ->
+                if (NativeLib.loadState(auto.absolutePath)) Toast.makeText(this, R.string.resumed, Toast.LENGTH_SHORT).show()
+                // 続きのほうを選んだ：このあいだは前の設定のまま。次に起動し直すまで聞かない
+                promptedSig = restartSig(config)
+            }
+            .setCancelable(false))
     }
 
     /** 第29弾：ステートを読む。読めず、別の版（安定版・開発版）で作られたものなら、その版で起動し直して読むか聞く */
@@ -2800,7 +2908,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val on = config.game.getString("compatMode", "") != "1"
         config.game.edit().putString("compatMode", if (on) "1" else "").apply()
         Toast.makeText(this, if (on) R.string.compat_mode_on else R.string.compat_mode_off, Toast.LENGTH_LONG).show()
-        if (loaded && !hungNow && config.bool("autoState", true)) NativeLib.saveState(store.stateFile(romName, 0).absolutePath)
+        if (loaded && !hungNow && config.bool("autoState", true) && NativeLib.saveState(store.stateFile(romName, 0).absolutePath)) markStateVersion(store.stateFile(romName, 0))
         startActivity(Intent(intent).setClass(this, EmulatorActivity::class.java))
         finish()
     }
@@ -3469,6 +3577,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         const val EXTRA_FORCE_CORE = "forceCore"   // 第29弾：この版（dev・stable）で起動する
         const val EXTRA_LOAD_STATE = "loadState"   // 第29弾：起動したらこのステートを読む
         const val EXTRA_RETRY_STEP = "retryStep"
+        const val EXTRA_FRESH_SETTINGS = "freshSettings"
         const val EXTRA_RETRY_KEYS = "retryKeys"
         const val EXTRA_RETRY_VALS = "retryVals"
 

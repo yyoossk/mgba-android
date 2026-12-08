@@ -1357,8 +1357,8 @@
     <string name="padcal_done_swap">合わせました：この本体は A・B を入れ替えて、外付けのコントローラーと同じにします</string>
     <string name="padcal_done_keep">合わせました：この本体はもともと外付けのコントローラーと同じです（入れ替えません）</string>
     <string name="padcal_external">本体の A ボタンを押してください（外付けのコントローラーではなく）</string>
-    <string name="padcal_pref_title">本体のボタンを合わせる（A を押す）</string>
-    <string name="padcal_pref_summary">本体の A ボタンを押すと、A・B を入れ替えるかを自動で決めます</string>
+    <string name="padcal_pref_title">本体のボタンを合わせる（A・B を押す）</string>
+    <string name="padcal_pref_summary">本体の A・B を順に押すと、押したとおりにゲームの A・B（メニューの決定・戻る）になります</string>
     <string name="audio_off_fmt">音が止まっています：%1$s</string>
     <string name="audio_off_setting">設定で音をオフにしている</string>
     <string name="audio_off_muted">消音ボタンで消している</string>
@@ -1366,4 +1366,17 @@
     <string name="audio_off_volume">端末のメディアの音量が 0</string>
     <string name="audio_off_volume_toast">メディアの音量が 0 なので音を作っていません。音量を上げると鳴ります</string>
     <string name="audio_off_focus_toast">ほかのアプリが音を出しているので、ゲームの音を一時的に止めました</string>
+    <string name="padcal_msg_a">1. 本体の「A」と書いてあるボタンを押してください。</string>
+    <string name="padcal_msg_b">2. 次に「B」と書いてあるボタンを押してください。</string>
+    <string name="padcal_done">合わせました：A と書いてあるボタンがゲームの A（メニューでは決定）、B が B（メニューでは戻る）になります</string>
+    <string name="settings_need_restart_title">起動し直すと反映されます</string>
+    <string name="settings_need_restart_msg">変えた設定の中に、ゲームを起動し直したときに反映されるもの（機種・GBC の色づけ・白黒の色・スーパーゲームボーイの枠・BIOS・セーブの種類など）があります。\n\n「今すぐ起動し直す」を選ぶと、ゲーム内でセーブしたところから新しい設定で始めます。最後にゲーム内でセーブしてからの進み具合はなくなるので、先にゲーム内でセーブしてください。\n\n「あとで」を選ぶと、次にこのゲームを開いたときにもう一度聞きます（そのまま続きから始めると前の設定に戻るため）。</string>
+    <string name="settings_restart_now">今すぐ起動し直す</string>
+    <string name="settings_restart_later">あとで</string>
+    <string name="settings_restarted">ゲーム内のセーブから、新しい設定で始めました</string>
+    <string name="settings_need_restart_link">一部の設定は、次にゲームを起動したときに反映されます</string>
+    <string name="settings_old_state_title">設定が変わっています</string>
+    <string name="settings_old_state_msg">前回の続き（自動のステート）は、変える前の設定（機種・色・枠など）で作られています。続きから始めると前の設定に戻ってしまいます。\n\n新しい設定でゲーム内のセーブから始めますか？　それとも前の設定のまま続きから始めますか？</string>
+    <string name="settings_old_state_new">新しい設定で始める</string>
+    <string name="settings_old_state_resume">続きから（前の設定）</string>
 </resources>

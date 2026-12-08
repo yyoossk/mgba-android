@@ -178,7 +178,8 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         if (event.action != KeyEvent.ACTION_DOWN) return true
         // 本体のボタン（AYN Thor など）を外付けと同じ番号にしてから、決定・キャンセルに置き換える
         val code = padKeyFor(event)
-        val cmd = when (MenuKeys.translate(this, code) ?: code) {
+        val cal = PadCalibrate.which(this, event) // 「本体のボタンを合わせる」で覚えた A ＝ 決定、B ＝ 戻る
+        val cmd = when (if (cal == 1) KeyEvent.KEYCODE_DPAD_CENTER else if (cal == 2) KeyEvent.KEYCODE_BACK else (MenuKeys.translate(this, code) ?: code)) {
             KeyEvent.KEYCODE_DPAD_LEFT -> "left"
             KeyEvent.KEYCODE_DPAD_RIGHT -> "right"
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BUTTON_START -> "choose"

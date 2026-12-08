@@ -72,7 +72,7 @@ object AvifDecode {
             return tmp.renameTo(out) || run { out.delete(); tmp.renameTo(out) }
         }
         val dl = java.io.File(context.cacheDir, "image_dl").apply { mkdirs() }
-        val src = java.io.File(dl, key.replace(Regex("[\\\\/:*?\"<>|]"), "_") + ".avif")
+        val src = java.io.File(dl, key.replace(Regex("[\\\\/:*?\"<>|]"), "_") + "_" + Thread.currentThread().id + ".avif")
         try {
             src.writeBytes(bytes)
             val bmp = android.graphics.BitmapFactory.decodeFile(src.path) ?: decode(src.readBytes()) ?: return false
@@ -81,9 +81,9 @@ object AvifDecode {
             bmp.recycle()
             return tmp.renameTo(out) || run { out.delete(); tmp.renameTo(out) }
         } finally {
+            // v1.11.12：自分のファイルだけ消す（前はフォルダごと消していて、4 本同時に取っているほかの画像まで消え、
+            // ボックスアートの多くが「見つからなかった」扱いになって 7 日間取り直されなかった）
             src.delete()
-            dl.listFiles()?.forEach { it.delete() }
-            dl.delete()
         }
     }
 

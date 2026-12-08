@@ -57,7 +57,7 @@ object MenuKeys {
         val prefs = GameConfig.globalPrefs(context)
         // 「本体のボタンを合わせる」で覚えたコントローラー：その結果だけを使う（本体のボタンが外付けとして届く機種もあるため、
         // 外付けかどうかでは分けない。v1.11.8）
-        val saved = prefs.getString("padSwapDevice2", null)
+        val saved = prefs.getString("padSwapDevice2_unused", null)
         if (!saved.isNullOrEmpty() && saved == dev.descriptor) {
             return if (prefs.getBoolean("padSwapOn", false)) swapFace(code) else code
         }
@@ -97,8 +97,15 @@ object MenuKeys {
     }
 
     /** 画面（Activity）でのキー：置き換えたキーを返す（置き換えないなら元のまま） */
+    /** メニューでの決定・戻る（覚えた本体の A・B を先に見る。A ＝ 決定、B ＝ 戻る） */
+    fun menuTranslate(context: Context, event: KeyEvent): Int? = when (PadCalibrate.which(context, event)) {
+        1 -> KeyEvent.KEYCODE_DPAD_CENTER
+        2 -> KeyEvent.KEYCODE_BACK
+        else -> translate(context, menuPadKey(context, event))
+    }
+
     fun translated(context: Context, event: KeyEvent): KeyEvent {
-        val to = translate(context, menuPadKey(context, event)) ?: return event
+        val to = menuTranslate(context, event) ?: return event
         return KeyEvent(event.downTime, event.eventTime, event.action, to, event.repeatCount, event.metaState,
             event.deviceId, event.scanCode, event.flags, event.source)
     }
@@ -119,7 +126,7 @@ open class PadDialog(context: Context) : AlertDialog.Builder(context) {
         d.setOnShowListener { (it as? AlertDialog)?.window?.let { w -> SystemBars.hideWindow(w) } }
         if (!userKeys) {
             d.setOnKeyListener { dialog, keyCode, event ->
-                val to = MenuKeys.translate(context, MenuKeys.menuPadKey(context, event)) ?: return@setOnKeyListener false
+                val to = MenuKeys.menuTranslate(context, event) ?: return@setOnKeyListener false
                 // 置き換えたキーとして送り直す（BACK は「閉じられないダイアログ」なら閉じない、ふつうの動きになる）
                 (dialog as AlertDialog).dispatchKeyEvent(KeyEvent(event.action, to))
                 true

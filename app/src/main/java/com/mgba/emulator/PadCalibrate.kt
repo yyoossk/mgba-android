@@ -2,53 +2,78 @@ package com.mgba.emulator
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Context
 import android.view.KeyEvent
 import android.widget.Toast
 
 /**
- * 本体のボタンを合わせる（v1.11.7）。
- *   「本体の A ボタンを押してください」と出し、実際に届いた番号から、A・B を入れ替えるかを決めて覚える。
- *   ファームウェアや本体の設定（ボタンの並びの切り替え）で番号の付け方が変わっても、押したボタンで正しく決まる。
- *     A を押して BUTTON_B が届いた → 外付けのコントローラーと同じ（右 ＝ B ＝ ゲームの A）→ 入れ替えない
- *     A を押して BUTTON_A が届いた → 書いてある文字どおりの番号 → 入れ替える
+ * 本体のボタンを合わせる（v1.11.12）。
+ *   「A と書いてあるボタン」「B と書いてあるボタン」を順に押してもらい、届いた番号をそのコントローラー（機器の識別子）ごとに覚える。
+ *   覚えたボタンは、ボタンの割り当ての表・入れ替えの設定・言語による決定の向きに関係なく、
+ *     ゲーム中：A と書いてあるボタン ＝ ゲームの A、B と書いてあるボタン ＝ ゲームの B
+ *     メニュー：A と書いてあるボタン ＝ 決定、B と書いてあるボタン ＝ 戻る
+ *   になる（ファームウェア・本体の設定・前に変えた割り当てがどうなっていても、押したとおりに決まる）。
  */
 object PadCalibrate {
-    fun needed(activity: Activity): Boolean {
-        val p = GameConfig.globalPrefs(activity)
-        // v1.11.9：AYN のコントローラーは名前で見分けて自動で合わせるので、最初の確認はもう出さない（設定からはやり直せる）
-        return false && !p.getBoolean("padCalibrated2", false)
+    private const val KEY_DEV = "padCal3Device"
+    private const val KEY_A = "padCal3A"
+    private const val KEY_B = "padCal3B"
+    private const val KEY_DONE = "padCal3Done"
+
+    /** AYN Thor で、まだ合わせていなければ、最初にゲームを始めたとき 1 回だけ出す */
+    fun needed(activity: Activity): Boolean =
+        !GameConfig.globalPrefs(activity).getBoolean(KEY_DONE, false) && (MenuKeys.isAynThor() || hasAynPad())
+
+    /** 本体のコントローラーが AYN（Thor・Odin など。Android には「Ayn Odin」などの名前で届く） */
+    private fun hasAynPad(): Boolean = runCatching {
+        android.view.InputDevice.getDeviceIds().any { id ->
+            val d = android.view.InputDevice.getDevice(id) ?: return@any false
+            val n = (d.name ?: "").lowercase(java.util.Locale.ROOT)
+            !d.isVirtual && (n.contains("ayn") || n.contains("odin"))
+        }
+    }.getOrDefault(false)
+
+    /** 覚えたボタンなら 1 = A、2 = B。それ以外は 0 */
+    fun which(context: Context, event: KeyEvent): Int {
+        val dev = event.device ?: return 0
+        val p = GameConfig.globalPrefs(context)
+        val d = p.getString(KEY_DEV, null) ?: return 0
+        if (d.isEmpty() || d != dev.descriptor) return 0
+        return when (event.keyCode) {
+            p.getInt(KEY_A, -1) -> 1
+            p.getInt(KEY_B, -1) -> 2
+            else -> 0
+        }
     }
 
     fun show(activity: Activity, onDone: (() -> Unit)? = null) {
         val p = GameConfig.globalPrefs(activity)
+        var step = 0
+        var codeA = -1
         var dlg: AlertDialog? = null
         dlg = AlertDialog.Builder(activity)
             .setTitle(R.string.padcal_title)
-            .setMessage(R.string.padcal_msg)
-            .setNegativeButton(android.R.string.cancel) { _, _ -> p.edit().putBoolean("padCalibrated2", true).apply(); onDone?.invoke() }
+            .setMessage(R.string.padcal_msg_a)
+            .setNegativeButton(android.R.string.cancel) { _, _ -> p.edit().putBoolean(KEY_DONE, true).apply(); onDone?.invoke() }
             .setOnKeyListener { _, keyCode, event ->
-                if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener keyCode == KeyEvent.KEYCODE_BUTTON_A || keyCode == KeyEvent.KEYCODE_BUTTON_B
-                // v1.11.8：AYN Thor の本体のボタンは、Android からは「外付けのコントローラー」として届く（中で USB の
-                // コントローラーとしてつながっているため）。そのため本体のボタンだけを直す処理がこれまで一度も効いていなかった。
-                // 押されたコントローラーそのもの（機器の識別子）を覚えて、その機器にだけ入れ替えを使う
                 val dev = event.device
-                when (keyCode) {
-                    KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B -> {
-                        if (dev != null && !dev.isVirtual) {
-                            val swap = keyCode == KeyEvent.KEYCODE_BUTTON_A
-                            p.edit()
-                                .putString("padSwapDevice2", dev.descriptor ?: "")
-                                .putString("padSwapDeviceName2", dev.name ?: "")
-                                .putBoolean("padSwapOn", swap)
-                                .putBoolean("padCalibrated2", true).apply()
-                            Toast.makeText(activity, if (swap) R.string.padcal_done_swap else R.string.padcal_done_keep, Toast.LENGTH_LONG).show()
-                            dlg?.dismiss()
-                            onDone?.invoke()
-                        }
-                        true
-                    }
-                    else -> false
+                val pad = dev != null && !dev.isVirtual && keyCode != KeyEvent.KEYCODE_BACK && keyCode != KeyEvent.KEYCODE_VOLUME_UP &&
+                    keyCode != KeyEvent.KEYCODE_VOLUME_DOWN && !KeyEvent.isModifierKey(keyCode) && keyCode != KeyEvent.KEYCODE_DPAD_UP &&
+                    keyCode != KeyEvent.KEYCODE_DPAD_DOWN && keyCode != KeyEvent.KEYCODE_DPAD_LEFT && keyCode != KeyEvent.KEYCODE_DPAD_RIGHT
+                if (!pad) return@setOnKeyListener false
+                if (event.action != KeyEvent.ACTION_UP) return@setOnKeyListener true
+                if (step == 0) {
+                    codeA = keyCode
+                    step = 1
+                    dlg?.setMessage(activity.getString(R.string.padcal_msg_b))
+                } else if (keyCode != codeA) {
+                    p.edit().putString(KEY_DEV, dev!!.descriptor ?: "").putInt(KEY_A, codeA).putInt(KEY_B, keyCode)
+                        .putBoolean(KEY_DONE, true).apply()
+                    Toast.makeText(activity, R.string.padcal_done, Toast.LENGTH_LONG).show()
+                    dlg?.dismiss()
+                    onDone?.invoke()
                 }
+                true
             }
             .create()
         dlg.setCanceledOnTouchOutside(false)

@@ -104,6 +104,10 @@ object GameShortcuts {
 /** ボックスアート（パッケージの画像）を libretro の画像集から取ってくる */
 object BoxArt {
     private const val BASE = "https://thumbnails.libretro.com/"
+    private const val GH_RAW = "https://raw.githubusercontent.com/libretro-thumbnails/"
+
+    /** 通信そのものができなかった（見つからなかったのではない）。そのときは「見つからなかった印」を付けない */
+    private val netFailed = ThreadLocal<Boolean>()
 
     fun file(store: RomStore, romName: String): File = File(store.thumbFile(romName).parentFile, store.saveKey(romName) + ".box.png")
 
@@ -159,7 +163,13 @@ object BoxArt {
         cache.get(key)?.let { return it }
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(f.absolutePath, o)
-        if (o.outWidth <= 0 || o.outHeight <= 0) return null
+        if (o.outWidth <= 0 || o.outHeight <= 0) {
+            // この端末では読めない形式（AVIF など）のまま保存されていたら、アプリの中で読んで PNG に直す（v1.11.12）
+            val bmp = runCatching { AvifDecode.decode(f.readBytes()) }.getOrNull() ?: return null
+            runCatching { f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+            cache.put(key, bmp)
+            return bmp
+        }
         var sample = 1
         while (maxOf(o.outWidth, o.outHeight) / (sample * 2) >= maxPx) sample *= 2
         val bmp = BitmapFactory.decodeFile(f.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
@@ -182,9 +192,11 @@ object BoxArt {
     fun fetch(context: Context, store: RomStore, e: RomStore.RomEntry): Boolean {
         val out = file(store, e.name)
         if (out.exists()) return true
+        netFailed.set(false)
         val ok = fetchNow(context, store, e, out)
         val miss = missFile(store, e.name)
-        if (ok) miss.delete() else runCatching { miss.parentFile?.mkdirs(); miss.writeText(""); miss.setLastModified(System.currentTimeMillis()) }
+        if (ok) miss.delete() else if (netFailed.get() == true) return false // 通信できなかっただけ：次にまた探す
+        else runCatching { miss.parentFile?.mkdirs(); miss.writeText(""); miss.setLastModified(System.currentTimeMillis()) }
         return ok
     }
 
@@ -215,7 +227,10 @@ object BoxArt {
 
     private fun tryGet(context: Context, store: RomStore, e: RomStore.RomEntry, out: File, sys: String, kind: String, name: String): Boolean {
         val url = BASE + enc(sys) + "/" + kind + "/" + enc(name) + ".png"
-        val bytes = runCatching { download(url) }.getOrNull() ?: return false
+        // v1.11.12：libretro のサーバーに届かない・断られるときは、同じ画像を置いている GitHub（libretro-thumbnails）から取る
+        val bytes = runCatching { download(url) }.getOrNull()
+            ?: runCatching { download(GH_RAW + sys.replace(' ', '_') + "/master/" + kind + "/" + enc(name) + ".png") }.getOrNull()
+            ?: return false
         // PNG はそのまま。AVIF を読めない端末では、アプリの中で PNG に変換して元の AVIF とキャッシュを消す
         return runCatching { AvifDecode.saveImage(context, bytes, out, store.saveKey(e.name) + ".box") }.getOrDefault(false)
     }
@@ -225,10 +240,26 @@ object BoxArt {
     private fun listing(context: Context, sys: String, kind: String): List<String> {
         val f = File(context.cacheDir, "thumbs_" + (sys + "_" + kind).replace(Regex("[^A-Za-z0-9]"), "_") + ".txt")
         if (f.exists() && System.currentTimeMillis() - f.lastModified() < 7L * 24 * 3600 * 1000) return f.readLines().filter { it.isNotEmpty() }
-        val html = download(BASE + enc(sys) + "/" + kind + "/")?.let { String(it, Charsets.UTF_8) } ?: return emptyList()
-        val names = Regex("href=\"([^\"]+)\\.png\"").findAll(html)
-            .map { java.net.URLDecoder.decode(it.groupValues[1].replace("+", "%2B"), "UTF-8") }
-            .filter { !it.contains("/") }.toList()
+        val html = runCatching { download(BASE + enc(sys) + "/" + kind + "/") }.getOrNull()?.let { String(it, Charsets.UTF_8) }
+        var names = html?.let { h ->
+            Regex("href=\"([^\"]+)\\.png\"").findAll(h)
+                .map { java.net.URLDecoder.decode(it.groupValues[1].replace("+", "%2B"), "UTF-8") }
+                .filter { !it.contains("/") }.toList()
+        } ?: emptyList()
+        if (names.isEmpty()) {
+            // v1.11.12：libretro のサーバーの一覧が取れないときは、GitHub の一覧（libretro-thumbnails）から
+            val json = runCatching { download("https://api.github.com/repos/libretro-thumbnails/" + sys.replace(' ', '_') + "/git/trees/master?recursive=1") }
+                .getOrNull()?.let { String(it, Charsets.UTF_8) }
+            if (json != null) {
+                val prefix = "$kind/"
+                names = runCatching {
+                    val tree = org.json.JSONObject(json).getJSONArray("tree")
+                    (0 until tree.length()).map { tree.getJSONObject(it).optString("path") }
+                        .filter { it.startsWith(prefix) && it.endsWith(".png") && it.indexOf('/', prefix.length) < 0 }
+                        .map { it.removePrefix(prefix).removeSuffix(".png") }
+                }.getOrDefault(emptyList())
+            }
+        }
         if (names.isNotEmpty()) f.writeText(names.joinToString("\n"))
         return names
     }
@@ -270,6 +301,9 @@ object BoxArt {
         c.setRequestProperty("User-Agent", "mGBA-for-Android")
         return try {
             if (c.responseCode != 200) null else c.inputStream.use { it.readBytes() }
+        } catch (t: java.io.IOException) {
+            netFailed.set(true)
+            null
         } finally {
             c.disconnect()
         }

@@ -1369,4 +1369,17 @@
     <string name="audio_off_volume">the device media volume is 0</string>
     <string name="audio_off_volume_toast">The media volume is 0, so no sound is made. Raise the volume to hear the game.</string>
     <string name="audio_off_focus_toast">Another app is playing sound, so the game sound is paused for now</string>
+    <string name="padcal_msg_a">1. Press the button marked \"A\" on this device.</string>
+    <string name="padcal_msg_b">2. Now press the button marked \"B\".</string>
+    <string name="padcal_done">Done: the A button is now A (and confirm), the B button is B (and back)</string>
+    <string name="settings_need_restart_title">Restart needed</string>
+    <string name="settings_need_restart_msg">Some of the changed settings (model, GBC colorization, monochrome colors, Super Game Boy border, BIOS, save type…) only take effect when the game is started again.\n\nRestarting starts from your in-game save with the new settings. Progress since your last in-game save will be lost, so save in the game first.\n\nIf you choose Later, you will be asked again the next time you open this game.</string>
+    <string name="settings_restart_now">Restart now</string>
+    <string name="settings_restart_later">Later</string>
+    <string name="settings_restarted">Started from the in-game save with the new settings</string>
+    <string name="settings_need_restart_link">Some settings will apply the next time you start the game</string>
+    <string name="settings_old_state_title">Settings were changed</string>
+    <string name="settings_old_state_msg">Your last resume point was made with the previous settings (model, colors, border…). Loading it would bring the old settings back.\n\nStart from the in-game save with the new settings, or resume where you left off with the old settings?</string>
+    <string name="settings_old_state_new">Use new settings</string>
+    <string name="settings_old_state_resume">Resume (old settings)</string>
 </resources>

@@ -301,7 +301,7 @@ static void drcUpdate(void) {
 #endif
 }
 
-static int audioAutoFloor = 1200;      /* これより下げない（途切れた量 + ゆとり。途切れるたびに上がる） */
+static int audioAutoFloor = 1920;      /* v1.11.12：25ms → 40ms（少ない量から始めて途切れ（プツ）を重ねていた）。 これより下げない（途切れた量 + ゆとり。途切れるたびに上がる） */
 static unsigned audioMinFill = 0xFFFFFFFFu; /* この 10 秒で、フレームを作る直前にたまっていた量のいちばん少ないとき */
 
 /* 外部ディスプレイ（HDMI・ミラー）の表示が遅れるとき、音もその分遅らせて合わせる（第26弾）
@@ -1269,7 +1269,7 @@ static void extraAfterLoad(const char* romPath, char** patches, int patchCount) 
 	audioAutoTune = extra.audioAuto;
 	lastUnderruns = atomic_load(&underruns);
 	stableFrames = 0;
-	audioAutoFloor = 1200;
+	audioAutoFloor = 1920;
 	audioMinFill = 0xFFFFFFFFu;
 	extAvExtra = 0;
 	audioExtraNow = 0;
