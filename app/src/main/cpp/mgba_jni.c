@@ -244,6 +244,7 @@ static ANativeWindow* pendingWindow = NULL; /* 差し替え待ちの画面 */
 #endif
 static atomic_bool windowPending = false;
 static atomic_int filterMode = 1;     /* 0 = ドット、1 = くっきり、2 = なめらか */
+static atomic_int colorTone = 0;      /* 色の仕上げ：0 = そのまま、1 = 有機EL向け、2 = 鮮やか、3 = 明るく */
 static atomic_int colorMode = 0;      /* 0 = そのまま、1 = 液晶の色を再現 */
 static atomic_bool frameBlend = false; /* 前のフレームと混ぜる（点滅表現のチラつき防止） */
 static atomic_bool powerSave = false; /* 省電力：画面の更新を半分にする */
@@ -1339,9 +1340,9 @@ static EGLContext eglCtx = EGL_NO_CONTEXT;
 static EGLSurface eglSurf = EGL_NO_SURFACE;
 static GLuint glProg = 0, glTex[2] = { 0, 0 }, glVbo = 0;
 static int glCur = 0; /* 今のフレームのテクスチャ（もう一方は前のフレーム） */
-static GLint locPos, locUv, locTex, locPrev, locTexSize, locScale, locSharp, locMaxUv, locBlend, locColor, locFx, locOver;
+static GLint locPos, locUv, locTex, locPrev, locTexSize, locScale, locSharp, locMaxUv, locBlend, locColor, locFx, locOver, locTone;
 /* 高画質の拡大のプログラムと、途中の絵を入れておく所（2 倍・4 倍） */
-struct HqProg { GLuint prog; GLint pos, uv, tex, texSize, maxUv, outSize, color, tail; };
+struct HqProg { GLuint prog; GLint pos, uv, tex, texSize, maxUv, outSize, color, tail, tone; };
 static struct HqProg hqXbr, hqFsr;
 static GLuint hqFbo[2] = { 0, 0 }, hqTex[2] = { 0, 0 };
 #define HQ_TEX_W0 512
@@ -1376,8 +1377,25 @@ static const char* FRAG_SRC =
 	"uniform float uOver;\n"
 	"uniform float uFx;\n"
 	"uniform float uColor;\n"
+	"uniform float uTone;\n"
 	"uniform vec2 uMaxUv;\n"
 	"varying vec2 vUv;\n"
+	"vec3 toneFix(vec3 c) {\n"
+	"  if (uTone < 0.5) return c;\n"
+	"  float y = dot(c, vec3(0.299, 0.587, 0.114));\n"
+	"  if (uTone < 1.5) {\n"
+	"    c = mix(vec3(y), c, 1.08);\n"
+	"    c = pow(clamp(c, 0.0, 1.0), vec3(1.1));\n"
+	"    c = clamp((c - 0.015) / 0.985, 0.0, 1.0);\n"
+	"  } else if (uTone < 2.5) {\n"
+	"    c = mix(vec3(y), c, 1.3);\n"
+	"    c = (c - 0.5) * 1.06 + 0.5;\n"
+	"  } else {\n"
+	"    c = pow(clamp(c, 0.0, 1.0), vec3(0.85));\n"
+	"    c = mix(vec3(y), c, 1.05);\n"
+	"  }\n"
+	"  return clamp(c, 0.0, 1.0);\n"
+	"}\n"
 	"void main() {\n"
 	"  vec2 uv = vUv;\n"
 	"  if (uSharp > 0.5) {\n"
@@ -1494,6 +1512,7 @@ static const char* FRAG_SRC =
 	"    l = mat3(0.82, 0.24, -0.06, 0.125, 0.665, 0.21, 0.195, 0.075, 0.73) * l;\n"
 	"    c = pow(clamp(l * 0.94, 0.0, 1.0), vec3(1.0 / 2.2));\n"
 	"  }\n"
+	"  c = toneFix(c);\n"
 	"  gl_FragColor = vec4(c, 1.0);\n"
 	"}\n";
 
@@ -1516,13 +1535,31 @@ static const char* FRAG_SRC =
 	"uniform vec2 uOutSize;\n" \
 	"uniform float uColor;\n" \
 	"uniform float uTail;\n" \
+	"uniform float uTone;\n" \
 	"varying vec2 vUv;\n" \
+	"vec3 toneFix(vec3 c) {\n" \
+	"  if (uTone < 0.5) return c;\n" \
+	"  float y = dot(c, vec3(0.299, 0.587, 0.114));\n" \
+	"  if (uTone < 1.5) {\n" \
+	"    c = mix(vec3(y), c, 1.08);\n" \
+	"    c = pow(clamp(c, 0.0, 1.0), vec3(1.1));\n" \
+	"    c = clamp((c - 0.015) / 0.985, 0.0, 1.0);\n" \
+	"  } else if (uTone < 2.5) {\n" \
+	"    c = mix(vec3(y), c, 1.3);\n" \
+	"    c = (c - 0.5) * 1.06 + 0.5;\n" \
+	"  } else {\n" \
+	"    c = pow(clamp(c, 0.0, 1.0), vec3(0.85));\n" \
+	"    c = mix(vec3(y), c, 1.05);\n" \
+	"  }\n" \
+	"  return clamp(c, 0.0, 1.0);\n" \
+	"}\n" \
+
 	"vec3 tx(vec2 p) { return texture2D(uTex, clamp(p, 0.5 / uTexSize, uMaxUv)).rgb; }\n" \
 	"vec3 tail(vec3 c) {\n" \
 	"  if (uTail < 0.5) return c;\n" \
 	"  if (uColor > 1.5) { vec3 l = pow(c, vec3(2.2)); l = mat3(0.80, 0.275, -0.075, 0.135, 0.64, 0.225, 0.195, 0.155, 0.65) * l; c = pow(clamp(l * 0.95, 0.0, 1.0), vec3(1.0 / 2.2)); }\n" \
 	"  else if (uColor > 0.5) { vec3 l = pow(c, vec3(2.7)); l = mat3(0.82, 0.24, -0.06, 0.125, 0.665, 0.21, 0.195, 0.075, 0.73) * l; c = pow(clamp(l * 0.94, 0.0, 1.0), vec3(1.0 / 2.2)); }\n" \
-	"  return c;\n" \
+	"  return toneFix(c);\n" \
 	"}\n"
 
 static const char* XBR_SRC = HQ_COMMON
@@ -1809,6 +1846,7 @@ static void hqCreate(struct HqProg* h, const char* src) {
 	h->outSize = glGetUniformLocation(h->prog, "uOutSize");
 	h->color = glGetUniformLocation(h->prog, "uColor");
 	h->tail = glGetUniformLocation(h->prog, "uTail");
+	h->tone = glGetUniformLocation(h->prog, "uTone");
 }
 
 /* 途中の絵を入れる所（はじめて使うときに作る） */
@@ -1859,6 +1897,7 @@ static void hqDraw(struct HqProg* h, GLuint tex, float texW, float texH, float u
 	glUniform2f(h->outSize, outW, outH);
 	glUniform1f(h->color, colorKindNow());
 	glUniform1f(h->tail, tail ? 1.f : 0.f);
+	glUniform1f(h->tone, (float) atomic_load(&colorTone));
 	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 }
 
@@ -1882,6 +1921,7 @@ static bool glCreateObjects(void) {
 	locOver = glGetUniformLocation(glProg, "uOver");
 	locFx = glGetUniformLocation(glProg, "uFx");
 	locColor = glGetUniformLocation(glProg, "uColor");
+	locTone = glGetUniformLocation(glProg, "uTone");
 	hqCreate(&hqXbr, XBR_SRC);
 	hqCreate(&hqFsr, FSR_SRC);
 
@@ -2195,6 +2235,7 @@ static void presentFrameEx(bool newFrame) {
 		glUniform1f(locFx, f >= 7 && f <= 9 ? 0.f : (float) f); /* 7〜9 は別のプログラムで描く（GPU で描いているときは使わない） */
 	}
 	glUniform1f(locColor, colorKindNow());
+	glUniform1f(locTone, (float) atomic_load(&colorTone));
 	glUniform2f(locMaxUv, hw ? 1.f - 0.5f / texW : ((float) vidW - 0.5f) / TEX_W, hw ? 1.f - 0.5f / texH : ((float) vidH - 0.5f) / TEX_H);
 
 	int fxNow = fxEffective();

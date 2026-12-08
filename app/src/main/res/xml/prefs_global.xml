@@ -47,6 +47,7 @@
         </PreferenceCategory>
         <PreferenceCategory app:title="@string/pg_cat_94563">
             <SwitchPreferenceCompat app:key="colorCorrection" app:title="@string/pg_colorCorrection_title" app:summary="@string/pg_colorCorrection_summary" app:defaultValue="true" />
+            <ListPreference app:key="colorTone" app:title="@string/pg_colorTone_title" app:entries="@array/colortone_entries" app:entryValues="@array/colortone_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
             <ListPreference app:key="colorTarget" app:title="@string/pg_colorTarget_title" app:entries="@array/colortarget_entries" app:entryValues="@array/colortarget_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" app:dependency="colorCorrection" />
             <SwitchPreferenceCompat app:key="gbcBootCombo" app:title="@string/pg_gbcBootCombo_title" app:summary="@string/pg_gbcBootCombo_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="sgbRemember" app:title="@string/pg_sgbRemember_title" app:summary="@string/pg_sgbRemember_summary" app:defaultValue="false" />

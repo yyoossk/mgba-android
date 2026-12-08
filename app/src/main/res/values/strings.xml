@@ -1339,4 +1339,7 @@
     <string name="crashlog_open_failed">Could not open the folder. Open it from a file manager.</string>
     <string name="crashlog_zip_done">Saved %1$d logs (plus device info) as a zip</string>
     <string name="crashlog_zip_failed">Could not save the zip</string>
+    <string name="pg_colorTone_title">Color finish</string>
+    <string-array name="colortone_entries"><item>As is</item><item>For OLED screens (deeper blacks, a little richer)</item><item>Vivid</item><item>Brighter</item></string-array>
+    <string-array name="colortone_values" translatable="false"><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
 </resources>

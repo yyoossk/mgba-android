@@ -1338,4 +1338,6 @@
     <string name="crashlog_open_failed">フォルダを開けませんでした。ファイルのアプリから開いてください</string>
     <string name="crashlog_zip_done">ログ %1$d 個（と端末の情報）を zip で保存しました</string>
     <string name="crashlog_zip_failed">zip を保存できませんでした</string>
+    <string name="pg_colorTone_title">色の仕上げ</string>
+    <string-array name="colortone_entries"><item>そのまま</item><item>有機EL向け（黒を締めて少し色濃く）</item><item>鮮やか</item><item>明るく</item></string-array>
 </resources>
