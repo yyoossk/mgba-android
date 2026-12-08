@@ -151,6 +151,62 @@ object CrashLog {
         return out.toString()
     }
 
+    fun zipName(): String = "mgba_logs_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".zip"
+
+    /** ログ（落ちたときの記録・3D の棚のログ・ふだんのログ）を zip にまとめて書く。入れた数を返す */
+    fun writeZip(context: Context, uri: Uri): Int {
+        val files = (dir(context).listFiles()?.toList() ?: emptyList()).filter { it.isFile && it.length() > 0 }
+        var n = 0
+        context.contentResolver.openOutputStream(uri)?.use { os ->
+            java.util.zip.ZipOutputStream(os).use { z ->
+                // 端末の情報と、今のアプリのログ（logcat）も入れる
+                z.putNextEntry(java.util.zip.ZipEntry("device.txt"))
+                z.write(header(context).toByteArray())
+                z.closeEntry()
+                runCatching {
+                    val p = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-t", "3000"))
+                    val bytes = p.inputStream.readBytes()
+                    z.putNextEntry(java.util.zip.ZipEntry("logcat.txt"))
+                    z.write(bytes)
+                    z.closeEntry()
+                }
+                for (f in files.sortedBy { it.name }) {
+                    z.putNextEntry(java.util.zip.ZipEntry(f.name))
+                    f.inputStream().use { it.copyTo(z) }
+                    z.closeEntry()
+                    n++
+                }
+            }
+        } ?: throw java.io.IOException("open failed")
+        return n
+    }
+
+    /** 保存先のフォルダをファイルの画面で開く。開けなければ false */
+    fun openFolder(context: Context): Boolean {
+        val uri = folder(context) ?: return false
+        val docUri: Uri = runCatching {
+            if (Folders.isFile(uri)) {
+                // /storage/emulated/0/xxx → 端末のファイルの画面で開ける形にする
+                val path = uri.path ?: return false
+                val root = android.os.Environment.getExternalStorageDirectory().absolutePath
+                val rel = if (path.startsWith(root)) path.removePrefix(root).trimStart('/') else return false
+                android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:$rel")
+            } else {
+                android.provider.DocumentsContract.buildDocumentUriUsingTree(uri, android.provider.DocumentsContract.getTreeDocumentId(uri))
+            }
+        }.getOrNull() ?: return false
+        val tries = listOf(
+            android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(docUri, "vnd.android.document/directory"),
+            android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(docUri, android.provider.DocumentsContract.Document.MIME_TYPE_DIR),
+            android.content.Intent(android.content.Intent.ACTION_VIEW, docUri),
+        )
+        for (i in tries) {
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (runCatching { context.startActivity(i) }.isSuccess) return true
+        }
+        return false
+    }
+
     /** 3D の棚（Godot）が書いたログの最後のほう */
     private fun godotLog(context: Context): String {
         val f = listOf(File(context.filesDir, "logs/godot.log"), File(context.getExternalFilesDir(null), "logs/godot.log"))

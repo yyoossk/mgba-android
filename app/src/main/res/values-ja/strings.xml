@@ -1333,4 +1333,9 @@
     <string name="crashlog_pick">フォルダを選ぶ</string>
     <string name="crashlog_clear">フォルダに保存しない</string>
     <string name="crashlog_count">ログ：%1$d 個</string>
+    <string name="crashlog_zip">ログを zip にまとめて書き出す</string>
+    <string name="crashlog_open">保存先のフォルダを開く</string>
+    <string name="crashlog_open_failed">フォルダを開けませんでした。ファイルのアプリから開いてください</string>
+    <string name="crashlog_zip_done">ログ %1$d 個（と端末の情報）を zip で保存しました</string>
+    <string name="crashlog_zip_failed">zip を保存できませんでした</string>
 </resources>

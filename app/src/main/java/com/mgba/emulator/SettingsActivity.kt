@@ -118,6 +118,18 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
 
     /** 本体の枠：スキンのファイル（.deltaskin・zip・画像）・フォルダ（RetroArch のオーバーレイ）を読み込む */
     private val pickShellFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) importShell { ShellImport.importFile(it, uri) } }
+    /** ログを zip にまとめて、選んだ場所に書き出す */
+    private val exportLogZip = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val ctx = requireContext().applicationContext
+        io.execute {
+            val n = runCatching { CrashLog.writeZip(ctx, uri) }.getOrDefault(-1)
+            activity?.runOnUiThread {
+                Toast.makeText(ctx, if (n >= 0) ctx.getString(R.string.crashlog_zip_done, n) else ctx.getString(R.string.crashlog_zip_failed), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     private val pickShellFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) importShell { ShellImport.importFolder(it, uri) } }
 
     private fun importShell(work: (android.content.Context) -> ShellImport.Result) {
@@ -290,11 +302,18 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             key == "log" -> LogDialog.show(requireContext())
             key == "crashLogFolder" -> {
                 val ctx = requireContext()
-                if (CrashLog.folder(ctx) == null) pickCrashLogFolder()
-                else PadDialog(ctx)
+                val has = CrashLog.folder(ctx) != null
+                val items = arrayListOf(getString(R.string.crashlog_pick), getString(R.string.crashlog_zip))
+                if (has) { items += getString(R.string.crashlog_open); items += getString(R.string.crashlog_clear) }
+                PadDialog(ctx)
                     .setTitle(preference.title)
-                    .setItems(arrayOf(getString(R.string.crashlog_pick), getString(R.string.crashlog_clear))) { _, which ->
-                        if (which == 0) pickCrashLogFolder() else { CrashLog.setFolder(ctx, null); updateSummaries() }
+                    .setItems(items.toTypedArray()) { _, which ->
+                        when (which) {
+                            0 -> pickCrashLogFolder()
+                            1 -> exportLogZip.launch(CrashLog.zipName())
+                            2 -> if (!CrashLog.openFolder(ctx)) Toast.makeText(ctx, R.string.crashlog_open_failed, Toast.LENGTH_LONG).show()
+                            else -> { CrashLog.setFolder(ctx, null); updateSummaries() }
+                        }
                     }
                     .show()
             }

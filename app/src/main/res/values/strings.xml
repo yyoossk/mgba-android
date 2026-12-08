@@ -1334,4 +1334,9 @@
     <string name="crashlog_clear">Stop saving to the folder</string>
     <string name="crashlog_count">Logs: %1$d</string>
     <string-array name="librarystyle_values" translatable="false"><item>list</item><item>cart</item></string-array>
+    <string name="crashlog_zip">Export logs as a zip</string>
+    <string name="crashlog_open">Open the folder</string>
+    <string name="crashlog_open_failed">Could not open the folder. Open it from a file manager.</string>
+    <string name="crashlog_zip_done">Saved %1$d logs (plus device info) as a zip</string>
+    <string name="crashlog_zip_failed">Could not save the zip</string>
 </resources>
