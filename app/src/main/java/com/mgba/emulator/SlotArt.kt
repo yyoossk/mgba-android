@@ -152,7 +152,10 @@ object SlotArt {
 
     /** 本物の PNG にして保存する（3D のメニュー（Godot）は拡張子どおりの形式でないと読めないため、WebP・JPEG も PNG に直す） */
     fun savePng(bytes: ByteArray, out: File): Boolean = runCatching {
-        val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return false
+        val src = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return false
+        // 表示に十分な大きさ（長い辺 720）まで小さくしておく（一覧・棚で読むのが速くなり、表示のたびにかくつかない）
+        val big = maxOf(src.width, src.height)
+        val bmp = if (big > 720) android.graphics.Bitmap.createScaledBitmap(src, src.width * 720 / big, src.height * 720 / big, true).also { src.recycle() } else src
         out.parentFile?.mkdirs()
         val tmp = File(out.path + "." + Thread.currentThread().id + ".tmp")
         tmp.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }

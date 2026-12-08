@@ -358,6 +358,26 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
     private val boxQueued = HashSet<String>()
+
+    /*
+     * v1.13.1：画像が届くたびに一覧全部を描き直していて、画面がちかちかし、一瞬かくついていた。
+     * 届いたものを少しためて（0.8 秒）、その行・その棚の絵だけ描き直す
+     */
+    private val artPending = HashSet<String>()
+    private val artFlush = Runnable {
+        val names = synchronized(artPending) { artPending.toList().also { artPending.clear() } }
+        if (isDestroyed || names.isEmpty()) return@Runnable
+        adapter.itemsChanged(names)
+        shelf.refreshArt(names)
+    }
+    private fun artArrived(name: String) {
+        synchronized(artPending) { artPending += name }
+        runOnUiThread {
+            if (isDestroyed) return@runOnUiThread
+            window.decorView.removeCallbacks(artFlush)
+            window.decorView.postDelayed(artFlush, 800)
+        }
+    }
     private fun autoBoxArt(roms: List<RomStore.RomEntry>) {
         if (!GameConfig.globalPrefs(this).getBoolean("autoBoxArt", true)) return
         CartLabels.resetMissOnce(this, store)
@@ -373,7 +393,7 @@ class MainActivity : AppCompatActivity() {
                 var changed = false
                 if (BoxArt.shouldTry(store, e.name) && runCatching { BoxArt.fetch(applicationContext, store, e) }.getOrDefault(false)) changed = true
                 if (CartLabels.shouldTry(store, e.name) && runCatching { CartLabels.fetch(applicationContext, store, e) }.getOrDefault(false)) changed = true
-                if (changed) runOnUiThread { if (!isDestroyed) { adapter.notifyDataSetChanged(); shelf.refreshArt() } }
+                if (changed) artArrived(e.name)
             }
         }
     }
@@ -826,6 +846,11 @@ class MainActivity : AppCompatActivity() {
             notifyDataSetChanged()
         }
 
+        /** 画像が届いた行だけ描き直す */
+        fun itemsChanged(names: Collection<String>) {
+            items.forEachIndexed { i, e -> if (e.name in names) notifyItemChanged(i, "art") }
+        }
+
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
             RomHolder(LayoutInflater.from(parent.context).inflate(R.layout.item_rom, parent, false))
 
@@ -849,18 +874,22 @@ class MainActivity : AppCompatActivity() {
             // 画像の読み込みは裏で（前は一覧を出すたびに画面の流れの中で読んでいて、表示が遅かった）
             h.thumb.tag = thumb.absolutePath
             val cached = BoxArt.thumbCached(thumb, px)
-            if (cached != null) h.thumb.setImageBitmap(cached)
-            else if (!thumb.exists()) h.thumb.setImageResource(R.drawable.ic_no_boxart) // データベースに無いときは「無い」アイコン
+            val sameRow = h.thumb.getTag(R.id.title) == rom.name
+            if (cached != null) { h.thumb.setImageBitmap(cached); h.thumb.setTag(R.id.thumb, thumb.absolutePath) }
+            else if (!thumb.exists()) { if (!sameRow || h.thumb.drawable == null) h.thumb.setImageResource(R.drawable.ic_no_boxart) } // データベースに無いときは「無い」アイコン
             else {
-                h.thumb.setImageDrawable(null)
+                // 同じ行の描き直しなら、新しい画像が読めるまで今の絵を出したままにする（消すとちかちかする）
+                if (!sameRow) h.thumb.setImageDrawable(null)
                 if (!thumbLoader.isShutdown) thumbLoader.execute {
                     val bmp = runCatching { BoxArt.thumb(thumb, px) }.getOrNull()
                     h.thumb.post {
                         if (h.thumb.tag != thumb.absolutePath) return@post
                         if (bmp != null) h.thumb.setImageBitmap(bmp) else h.thumb.setImageResource(R.drawable.ic_no_boxart)
+                        h.thumb.setTag(R.id.thumb, thumb.absolutePath)
                     }
                 }
             }
+            h.thumb.setTag(R.id.title, rom.name)
             val played = store.lastPlayed(rom.name)
             val parts = mutableListOf<String>()
             parts += if (played > 0) getString(R.string.last_played, fmt.format(Date(played))) else getString(R.string.never_played)

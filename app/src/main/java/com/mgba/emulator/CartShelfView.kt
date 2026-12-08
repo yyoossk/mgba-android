@@ -78,6 +78,14 @@ class CartShelfView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     fun refreshArt() { art.evictAll(); invalidate() }
 
+    /** v1.13.1：画像が届いたゲームの絵だけ作り直す（全部作り直すと、そのたびに一瞬止まっていた） */
+    fun refreshArt(names: Collection<String>) {
+        if (names.isEmpty()) return
+        val keys = art.snapshot().keys.filter { k -> names.any { n -> k.startsWith("p|$n|") } }
+        for (k in keys) art.remove(k)
+        invalidate()
+    }
+
     private fun applyTab(keep: String?) {
         items = if (tab < 0) all else all.filter { Library.platformOf(it) == tab }
         val i = items.indexOfFirst { it.name == keep }

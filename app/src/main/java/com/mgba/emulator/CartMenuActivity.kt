@@ -61,17 +61,21 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
      * 開いている間に、裏でラベル・ボックスアートが取れたら、その板だけ貼り替える（v1.9.2）。
      * 前は 3D の棚を開き直すまで名前のラベルのままだった
      */
+    private val labelExec = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val labelWatch = object : Runnable {
         override fun run() {
             if (done || isFinishing) return
-            val store = runCatching { RomStore(this@CartMenuActivity) }.getOrNull()
-            if (store != null && games.isNotEmpty()) {
+            // v1.13.1：ラベルがあるかの確認（ファイルを全部見る）は裏で。画面の流れの中でしていて、一瞬かくついていた
+            val snapshot = games
+            if (snapshot.isNotEmpty() && !labelExec.isShutdown) labelExec.execute {
+                val store = runCatching { RomStore(applicationContext) }.getOrNull() ?: return@execute
                 var changed = false
-                val next = games.map { g ->
+                val next = snapshot.map { g ->
                     val p = labelFor(store, g.id)?.absolutePath
                     if (p != g.labelPath) { changed = true; g.copy(labelPath = p) } else g
                 }
-                if (changed) {
+                if (changed) runOnUiThread {
+                    if (done || isFinishing || games !== snapshot) return@runOnUiThread
                     games = next
                     fragment?.setGames(next)
                 }
@@ -213,6 +217,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
 
     override fun onDestroy() {
         super.onDestroy()
+        labelExec.shutdownNow()
         // Godot は 1 つのプロセスで 1 回しか動かせないので、閉じたらこのプロセスを終える（アプリ本体は別のプロセス）
         if (isFinishing) Handler(Looper.getMainLooper()).post { Process.killProcess(Process.myPid()) }
     }

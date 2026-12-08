@@ -526,12 +526,24 @@ func _label_texture(entry: Dictionary, aspect: float) -> Texture2D:
 		# 同じ画像は読み直さない（絞り込みを変えるたびに全部読み直していた）
 		if _label_tex_cache.has(path):
 			return _label_tex_cache[path]
-		var img := Image.load_from_file(path)
-		if img != null and not img.is_empty():
-			# 大きすぎる画像は小さくしてから使う（メモリを使いすぎて落ちないように）
-			if img.get_width() > 1024 or img.get_height() > 1024:
-				var k := 1024.0 / float(maxi(img.get_width(), img.get_height()))
-				img.resize(maxi(1, int(img.get_width() * k)), maxi(1, int(img.get_height() * k)), Image.INTERPOLATE_BILINEAR)
+		# v1.13.1：画像の読み込みと縮小は裏のスレッドで（画面の流れの中でしていて、ラベルが届くたびに一瞬かくついていた）
+		var holder := {"img": null}
+		var tid := WorkerThreadPool.add_task(func():
+			var im := Image.load_from_file(path)
+			if im != null and not im.is_empty():
+				# 大きすぎる画像は小さくしてから使う（メモリを使いすぎて落ちないように）
+				if im.get_width() > 1024 or im.get_height() > 1024:
+					var k := 1024.0 / float(maxi(im.get_width(), im.get_height()))
+					im.resize(maxi(1, int(im.get_width() * k)), maxi(1, int(im.get_height() * k)), Image.INTERPOLATE_BILINEAR)
+				holder["img"] = im
+		)
+		while not WorkerThreadPool.is_task_completed(tid):
+			await get_tree().process_frame
+		WorkerThreadPool.wait_for_task_completion(tid)
+		if _label_tex_cache.has(path):
+			return _label_tex_cache[path]
+		var img = holder["img"]
+		if img != null:
 			var tex := ImageTexture.create_from_image(img)
 			_label_tex_cache[path] = tex
 			return tex
