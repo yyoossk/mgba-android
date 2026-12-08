@@ -148,6 +148,10 @@ object BoxArt {
         override fun sizeOf(key: String, value: android.graphics.Bitmap) = value.byteCount
     }
 
+    /** 読み込み済みなら、その絵（画面の流れを止めないように、まだなら null） */
+    fun thumbCached(f: File, maxPx: Int): android.graphics.Bitmap? =
+        if (!f.exists()) null else cache.get(f.absolutePath + "@" + f.lastModified() + "@" + maxPx)
+
     fun thumb(f: File, maxPx: Int): android.graphics.Bitmap? {
         if (!f.exists()) return null
         val key = f.absolutePath + "@" + f.lastModified() + "@" + maxPx
@@ -203,7 +207,7 @@ object BoxArt {
 
     private fun download(url: String): ByteArray? {
         val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 8000
+        c.connectTimeout = 5000
         c.readTimeout = 15000
         c.setRequestProperty("User-Agent", "mGBA-for-Android")
         return try {

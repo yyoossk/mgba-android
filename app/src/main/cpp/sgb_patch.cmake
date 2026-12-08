@@ -237,3 +237,15 @@ function(mgba_apply_backports MGBA_SRC_DIR)
 	target_include_directories(mgba BEFORE PRIVATE "${MGBA_BACKPORT_DIR}/include")
 	message(STATUS "開発版の不具合の直しを安定版に移した写しを使います（${MGBA_BACKPORT_DIR}）")
 endfunction()
+
+# v1.9.2：改造 ROM の互換性。mGBA はポケモンの改造 ROM（英語版の FireRed・Emerald・Ruby がもと）を見つけて
+# Flash 128KB＋時計にするが、日本版など（Ruby・Sapphire・Emerald・FireRed・LeafGreen の全地域）がもとの改造 ROM は
+# 見つけられず、セーブ・時計が合わないことがあった。ゲームコードで全地域を見て、元のままの ROM（アプリの索引で
+# 中身が一致したもの）でなければ同じようにする
+function(mgba_patch_pokehack MGBA_SRC_DIR)
+	mgba_replace_source(${MGBA_SRC_DIR} "src/gba/overrides.c" "gba_overrides_pokehack.c"
+		"isPokemon = isPokemon || !strncmp(\"AXVE\", &((const char*) gba->memory.rom)[0xAC], 4)@SC@"
+		"isPokemon = isPokemon || !strncmp(\"AXVE\", &((const char*) gba->memory.rom)[0xAC], 4)@SC@\n		{ extern int mgbaAndroidPokemonCode(const char*)@SC@ isPokemon = isPokemon || mgbaAndroidPokemonCode(&((const char*) gba->memory.rom)[0xAC])@SC@ }"
+		"isKnownPokemon = gba->romCrc32 == pokemonTable[i]@SC@"
+		"isKnownPokemon = gba->romCrc32 == pokemonTable[i]@SC@\n			}\n			{ extern int mgbaAndroidRomOfficial@SC@ if (mgbaAndroidRomOfficial) isKnownPokemon = true@SC@ }\n			if (0) {")
+endfunction()

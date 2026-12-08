@@ -57,6 +57,39 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         }
     }
 
+    /**
+     * 開いている間に、裏でラベル・ボックスアートが取れたら、その板だけ貼り替える（v1.9.2）。
+     * 前は 3D の棚を開き直すまで名前のラベルのままだった
+     */
+    private val labelWatch = object : Runnable {
+        override fun run() {
+            if (done || isFinishing) return
+            val store = runCatching { RomStore(this@CartMenuActivity) }.getOrNull()
+            if (store != null && games.isNotEmpty()) {
+                var changed = false
+                val next = games.map { g ->
+                    val p = labelFor(store, g.id)?.absolutePath
+                    if (p != g.labelPath) { changed = true; g.copy(labelPath = p) } else g
+                }
+                if (changed) {
+                    games = next
+                    fragment?.setGames(next)
+                }
+            }
+            window.decorView.postDelayed(this, 2500)
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        window.decorView.postDelayed(labelWatch, 2500)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        window.decorView.removeCallbacks(labelWatch)
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) SystemBars.hide(this)
@@ -190,6 +223,10 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         const val RESULT_ITEM = "item"
         const val ACTION_BACK = "back"
 
+        /** ラベル：本物のラベル → ボックスアート → 画面写真（無ければ null で、名前のラベル） */
+        fun labelFor(store: RomStore, name: String): File? =
+            listOf(BoxArt.labelFile(store, name), BoxArt.file(store, name), store.thumbFile(name)).firstOrNull { it.exists() }
+
         /** この端末で Godot の画面を使えるか（Godot は arm64-v8a だけ入れている） */
         fun supported(): Boolean = Build.SUPPORTED_ABIS.firstOrNull() == "arm64-v8a"
 
@@ -198,8 +235,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             val arr = JSONArray()
             for (e in roms) {
                 val platform = when (Library.platformOf(e)) { 0 -> "GBA"; 1 -> "GBC"; else -> "GB" }
-                // ラベル：本物のラベル → ボックスアート → 画面写真（無ければ名前のラベル）
-                val label = listOf(BoxArt.labelFile(store, e.name), BoxArt.file(store, e.name), store.thumbFile(e.name)).firstOrNull { it.exists() }
+                val label = labelFor(store, e.name)
                 arr.put(JSONObject()
                     .put("name", (if (e.name in Library.favorites(lib)) "★ " else "") + e.nameWithoutExtension) // お気に入りは ★
                     .put("platform", platform)

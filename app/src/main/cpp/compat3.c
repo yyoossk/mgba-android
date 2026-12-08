@@ -22,6 +22,16 @@
 
 int mgbaAndroidNoHaltBug = 0; /* gb.c（書き換えた写し）から読む */
 
+/* v1.9.2：改造 ROM の互換性（gba/overrides.c の書き換えた写しから読む）
+ *   mgbaAndroidRomOfficial：アプリの索引（No-Intro）で中身が一致した元のままの ROM なら 1
+ *   ポケモンのゲームコード（Ruby AXV・Sapphire AXP・Emerald BPE・FireRed BPR・LeafGreen BPG の全地域） */
+int mgbaAndroidRomOfficial = 0;
+int mgbaAndroidPokemonCode(const char* code);
+int mgbaAndroidPokemonCode(const char* code) {
+	return !strncmp(code, "AXV", 3) || !strncmp(code, "AXP", 3) || !strncmp(code, "BPE", 3) ||
+		!strncmp(code, "BPR", 3) || !strncmp(code, "BPG", 3);
+}
+
 /* ---------- 自由に使える起動 ROM を本物のチェックサムとして扱う ----------
  *   mGBA は GB の起動 ROM を CRC で見分けて機種を決めるので、SameBoy の起動 ROM（MIT ライセンス）を
  *   対応する本物の CRC に読み替える（gb.c の書き換えた写しから呼ぶ）。 */
@@ -64,6 +74,7 @@ static struct mCore* c3CallbacksCore = NULL;
 static bool c3Parse(const char* k, const char* v) {
 	if (!strcmp(k, "gbaPrefetch")) c3Prefetch = atoi(v);
 	else if (!strcmp(k, "noHaltBug")) mgbaAndroidNoHaltBug = atoi(v) != 0;
+	else if (!strcmp(k, "romOfficial")) mgbaAndroidRomOfficial = atoi(v) != 0;
 	else if (!strcmp(k, "gbSramMax")) c3SramMax = atoi(v) != 0;
 	else if (!strcmp(k, "rtcSpeed")) c3RtcSpeed = atoi(v);
 	else if (!strcmp(k, "sleepMode")) c3SleepEnabled = atoi(v) != 0;
@@ -361,6 +372,7 @@ static void c3Reset(void) {
 	c3SramMax = false;
 	c3SleepEnabled = true;
 	mgbaAndroidNoHaltBug = 0;
+	mgbaAndroidRomOfficial = 0;
 	c3GbRamInit = 0;
 	c3GbaRamInit = 0;
 	c3BiosFast = false;

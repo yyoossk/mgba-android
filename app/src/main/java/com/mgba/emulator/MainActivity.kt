@@ -317,7 +317,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** ボックスアートを裏で自動で取ってくる（まだ無いものだけ。見つからなかったものは7日間は探し直さない） */
-    private val net = Executors.newSingleThreadExecutor()
+    // 4 本ずつ同時に取る（前は 1 本ずつで、見つからない名前を順に試す間ずっと待たされて遅かった）
+    private val net = Executors.newFixedThreadPool(4)
+    private val thumbLoader = Executors.newFixedThreadPool(2)
     private val boxQueued = HashSet<String>()
     private fun autoBoxArt(roms: List<RomStore.RomEntry>) {
         if (!GameConfig.globalPrefs(this).getBoolean("autoBoxArt", true)) return
@@ -327,13 +329,13 @@ class MainActivity : AppCompatActivity() {
         val todo = roms.filter { it.name !in boxQueued && (BoxArt.shouldTry(store, it.name) || CartLabels.shouldTry(store, it.name)) }
         if (todo.isEmpty()) return
         boxQueued += todo.map { it.name }
-        net.execute {
-            for (e in todo) {
-                if (isFinishing || isDestroyed) break
+        for (e in todo) {
+            net.execute {
+                if (isFinishing || isDestroyed) return@execute
                 var changed = false
                 if (BoxArt.shouldTry(store, e.name) && runCatching { BoxArt.fetch(applicationContext, store, e) }.getOrDefault(false)) changed = true
                 if (CartLabels.shouldTry(store, e.name) && runCatching { CartLabels.fetch(applicationContext, store, e) }.getOrDefault(false)) changed = true
-                if (changed) runOnUiThread { adapter.notifyDataSetChanged(); shelf.refreshArt() }
+                if (changed) runOnUiThread { if (!isDestroyed) { adapter.notifyDataSetChanged(); shelf.refreshArt() } }
             }
         }
     }
@@ -805,9 +807,21 @@ class MainActivity : AppCompatActivity() {
             val shot = store.thumbFile(rom.name)
             val thumb = if (box.exists() && !(preferShot && shot.exists())) box else shot
             val px = (88 * resources.displayMetrics.density).toInt()
-            val bmp = BoxArt.thumb(thumb, px)
-            if (bmp != null) h.thumb.setImageBitmap(bmp)
-            else h.thumb.setImageResource(R.drawable.ic_no_boxart) // データベースに無いときは「無い」アイコン
+            // 画像の読み込みは裏で（前は一覧を出すたびに画面の流れの中で読んでいて、表示が遅かった）
+            h.thumb.tag = thumb.absolutePath
+            val cached = BoxArt.thumbCached(thumb, px)
+            if (cached != null) h.thumb.setImageBitmap(cached)
+            else if (!thumb.exists()) h.thumb.setImageResource(R.drawable.ic_no_boxart) // データベースに無いときは「無い」アイコン
+            else {
+                h.thumb.setImageDrawable(null)
+                thumbLoader.execute {
+                    val bmp = runCatching { BoxArt.thumb(thumb, px) }.getOrNull()
+                    h.thumb.post {
+                        if (h.thumb.tag != thumb.absolutePath) return@post
+                        if (bmp != null) h.thumb.setImageBitmap(bmp) else h.thumb.setImageResource(R.drawable.ic_no_boxart)
+                    }
+                }
+            }
             val played = store.lastPlayed(rom.name)
             val parts = mutableListOf<String>()
             parts += if (played > 0) getString(R.string.last_played, fmt.format(Date(played))) else getString(R.string.never_played)

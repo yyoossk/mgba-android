@@ -319,6 +319,13 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         // 互換性（第25弾）
         put("android.gbaPrefetch", str("gbaPrefetch", "-1"))
         if (bool("noHaltBug", false)) put("android.noHaltBug", "1")
+        // 改造 ROM の互換性（v1.9.2）：元のままの ROM（索引で中身が一致し、パッチも当てていない）かを伝える。
+        // 違えば改造 ROM とみなし、ポケモンの改造 ROM は全地域で Flash 128KB＋時計にする
+        val official = runCatching {
+            store.patchesFor(romName).isEmpty() &&
+                store.listRoms().firstOrNull { it.name == romName }?.let { RomIdent.exactName(context, it) } != null
+        }.getOrDefault(false)
+        put("android.romOfficial", if (official) "1" else "0")
         if (bool("gbSramMax", false)) put("android.gbSramMax", "1")
         put("android.rtcSpeed", str("rtcSpeed", "100"))
         put("android.sleepMode", if (bool("sleepMode", true)) "1" else "0")

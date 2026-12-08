@@ -296,9 +296,37 @@ func _demo_games(args: Array) -> Array:
 
 # 一覧を受け取って棚を組み直す（この一覧だけが並ぶ）。
 func apply_games(games: Array) -> void:
+	# 同じ一覧（名前・機種・色が同じ）なら組み直さない。ラベルの画像だけ変わったものは、その板だけ貼り替える
+	# （起動時に同じ一覧が 2 回届く・あとから画像が取れたときに、全部組み直してちらついていた）
+	if _games.size() == games.size() and _games.size() > 0:
+		var same := true
+		for i in games.size():
+			var a: Dictionary = _games[i]
+			var b: Dictionary = games[i]
+			if str(a.get("name", "")) != str(b.get("name", "")) or str(a.get("platform", "")) != str(b.get("platform", "")) or str(a.get("color_id", "")) != str(b.get("color_id", "")):
+				same = false
+				break
+		if same:
+			for i in games.size():
+				var a: Dictionary = _games[i]
+				var np := str((games[i] as Dictionary).get("label_path", ""))
+				if str(a.get("label_path", "")) != np:
+					a["label_path"] = np
+					_refresh_label(a)
+			return
 	_games = games.duplicate()
 	_rebuild()
 	_on_viewport_resized()
+
+# 1 本のラベルの板だけ貼り替える（できあがっている分だけ）
+func _refresh_label(entry: Dictionary) -> void:
+	for c in _carts:
+		var vi := int(c.get("vi", -1))
+		if vi < 0 or vi >= _view.size() or _view[vi] != entry:
+			continue
+		var tex = await _label_texture(entry, float(c.get("aspect", 1.0)))
+		if is_instance_valid(c["mi"]):
+			(c["mats"][3] as ShaderMaterial).set_shader_parameter("albedo_tex", tex)
 
 # 絞り込みを変えて棚を組み直す（タブの選択表示も合わせる）。
 func apply_filter(filter_id: String) -> void:
@@ -478,6 +506,7 @@ func _build_entry(entry: Dictionary):
 	mi.add_child(plate)
 	return {"mi": mi, "hmm": float(data["hmm"]), "wmm": float(data["wmm"]),
 		"ai": float(data["ai"]),
+		"aspect": float(data["label_aspect"]),
 		"mats": [front_mat, back_mat, side_mat, plate_mat],
 		"side_base": (0.62 if cid in TRANSLUCENT else 1.0)}
 
