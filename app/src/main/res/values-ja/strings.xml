@@ -1388,4 +1388,6 @@
     <string name="padcheck_none">外付けのコントローラーがつながっていません</string>
     <string name="padcheck_close">閉じる</string>
     <string name="settings_relaunching">設定を反映するため、ゲームを一度終了して起動し直します…</string>
+    <string name="menu_send_sound">音を記録して送る（直前の 10 秒）</string>
+    <string name="send_sound_failed">音を記録できませんでした</string>
 </resources>

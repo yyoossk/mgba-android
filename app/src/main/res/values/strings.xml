@@ -1391,4 +1391,6 @@
     <string name="padcheck_none">No external controller is connected</string>
     <string name="padcheck_close">Close</string>
     <string name="settings_relaunching">Closing and restarting the game to apply the settings…</string>
+    <string name="menu_send_sound">Record and send the sound (last 10 s)</string>
+    <string name="send_sound_failed">Could not record the sound</string>
 </resources>

@@ -2,4 +2,6 @@
 <paths>
     <!-- 第29弾：カメラで e-カードを写すときの一時ファイル -->
     <cache-path name="camera" path="camera/" />
+    <!-- v1.14.3：「音を記録して送る」の WAV -->
+    <cache-path name="sound" path="sound/" />
 </paths>

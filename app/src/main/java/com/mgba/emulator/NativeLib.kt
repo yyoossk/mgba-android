@@ -207,6 +207,8 @@ object NativeLib {
     /** 残像（0 = なし〜100） */
     @JvmStatic external fun setGhosting(level: Int)
     /** v1.11.12：遊んでいる途中で変えた色の式・色の仕上げ・音の加工を反映する（android. つきのキー） */
+    /** v1.14.3：直前 10 秒の出した音を WAV に書く */
+    @JvmStatic external fun dumpSound(path: String): Boolean
     @JvmStatic external fun applyLive(keys: Array<String>, values: Array<String>)
     /** 画面効果（0 = なし、1 = 液晶の格子、2 = 走査線、3 = 輪郭をなめらかに） */
     @JvmStatic external fun setScreenEffect(fx: Int)

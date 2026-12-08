@@ -10,7 +10,7 @@
 
 #include <dirent.h>
 
-#define UD_FRAMES (48000 * 2)   /* 2 秒（48kHz のとき） */
+#define UD_FRAMES (48000 * 10)  /* 10 秒（48kHz のとき。v1.14.3：手で記録して送れるように長く） */
 #define UD_STAT 240             /* 4 秒分のフレーム */
 static atomic_uint udAudioPos = 0;       /* 次に書く場所（フレーム） */
 struct UdStat { int64_t t; int32_t workUs, fill, sync, xrun; };
@@ -23,7 +23,7 @@ static atomic_int udDumps = 0;
 /* 音声出力のスレッドから：出した音を覚える */
 static void udCapture(const int16_t* out, unsigned n) {
 	int16_t* a = udAudio;
-	if (!a || !atomic_load(&udWanted)) return;
+	if (!a) return; /* v1.14.3：いつも覚えておく（「音を記録して送る」で使う）。自動で書き出すのは設定を入れたときだけ */
 	unsigned pos = atomic_load(&udAudioPos);
 	for (unsigned i = 0; i < n; ++i) {
 		unsigned p = (pos + i) % UD_FRAMES;
@@ -106,11 +106,11 @@ static void* udWrite(void* arg) {
 
 /* 1 フレームごと（エミュレーションのスレッド） */
 static void udFrame(int64_t workNs) {
-	if (!atomic_load(&udWanted) || !udDir[0]) return;
 	if (!udAudio) {
 		udAudio = calloc(UD_FRAMES * 2, sizeof(int16_t));
 		if (!udAudio) return;
 	}
+	if (!atomic_load(&udWanted) || !udDir[0]) return;
 	int64_t now = nowNs();
 	struct UdStat* s = &udStat[udStatPos++ % UD_STAT];
 	s->t = now;
@@ -157,6 +157,26 @@ static void udFrame(int64_t workNs) {
 			free(j);
 		}
 	}
+}
+
+/* v1.14.3：今までの 10 秒の「実際に出した音」を WAV に書く（ゲームのメニュー「音を記録して送る」） */
+static bool udDumpNow(const char* path) {
+	int16_t* a = udAudio;
+	if (!a) return false;
+	FILE* f = fopen(path, "wb");
+	if (!f) return false;
+	unsigned pos = atomic_load(&udAudioPos);
+	uint32_t bytes = UD_FRAMES * 4;
+	fwrite("RIFF", 1, 4, f); udPut32(f, 36 + bytes); fwrite("WAVEfmt ", 1, 8, f);
+	udPut32(f, 16); udPut16(f, 1); udPut16(f, 2); udPut32(f, (uint32_t) SAMPLE_RATE); udPut32(f, (uint32_t) SAMPLE_RATE * 4); udPut16(f, 4); udPut16(f, 16);
+	fwrite("data", 1, 4, f); udPut32(f, bytes);
+	for (unsigned i = 0; i < UD_FRAMES; ++i) {
+		unsigned p = (pos + i) % UD_FRAMES;
+		udPut16(f, (uint16_t) a[p * 2]);
+		udPut16(f, (uint16_t) a[p * 2 + 1]);
+	}
+	fclose(f);
+	return true;
 }
 
 #endif

@@ -3396,6 +3396,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         items += getString(R.string.menu_state_import) to { importState.launch(arrayOf("*/*")) }
         items += getString(R.string.menu_state_export_ra) to { exportState.launch(store.saveKey(romName) + ".state") } // RetroArch（mGBA コア）はこの形をそのまま読める
         items += getString(R.string.menu_restart_fresh) to { confirmFresh() }
+        items += getString(R.string.menu_send_sound) to { sendSound() }
         showItems(getString(R.string.menu_cat_state), items, ::showMainMenu)
     }
 
@@ -3486,6 +3487,19 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         hideSystemBars()
         // 別の画面（設定・チート）に移ったときは、戻ってきた onResume で再開する
         if (loaded && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) NativeLib.setPaused(false)
+    }
+
+    /** v1.14.3：直前 10 秒の「実際に出した音」を WAV にして送る（ブチブチなどを確かめる用） */
+    private fun sendSound() {
+        runCatching {
+            val dir = File(cacheDir, "sound").apply { mkdirs() }
+            dir.listFiles()?.forEach { it.delete() }
+            val f = File(dir, "sound_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date()) + ".wav")
+            if (!NativeLib.dumpSound(f.absolutePath)) error("no sound")
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", f)
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("audio/wav").putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), getString(R.string.menu_send_sound)))
+        }.onFailure { Toast.makeText(this, R.string.send_sound_failed, Toast.LENGTH_LONG).show() }
     }
 
     /** 自動ステートセーブを使わず、電池セーブから始め直す */

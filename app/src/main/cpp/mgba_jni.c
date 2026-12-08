@@ -574,6 +574,7 @@ static unsigned ringPopStretch(int16_t* out, unsigned frames, double step) {
 /* 音声出力のコールバックの中身（テストからも使う） */
 static void udCapture(const int16_t* out, unsigned n);
 static void udFrame(int64_t workNs);
+static bool udDumpNow(const char* path);
 static atomic_bool audioShrinkForce = false; /* v1.11.12：たまりすぎ：捨てずに少し速く鳴らして減らす */
 
 static void audioFill(int16_t* out, unsigned numFrames) {
@@ -4840,6 +4841,16 @@ JNIEXPORT void JNICALL JNI_FN(setKeys)(JNIEnv* env, jclass clazz, jint k) {
 	}
 }
 
+/* v1.14.3：直前 10 秒の出した音を WAV に書く */
+JNIEXPORT jboolean JNICALL JNI_FN(dumpSound)(JNIEnv* env, jclass clazz, jstring jpath) {
+	(void) clazz;
+	char* path = dupString(env, jpath);
+	if (!path) return JNI_FALSE;
+	bool ok = udDumpNow(path);
+	free(path);
+	return ok ? JNI_TRUE : JNI_FALSE;
+}
+
 /* v1.11.12：遊んでいる途中で変えた設定のうち、その場で変えても大丈夫なもの（色の式・色の仕上げ・音の加工）を反映する */
 JNIEXPORT void JNICALL JNI_FN(applyLive)(JNIEnv* env, jclass clazz, jobjectArray keys, jobjectArray values) {
 	(void) clazz;
@@ -5038,10 +5049,7 @@ JNIEXPORT void JNICALL JNI_FN(trimMemory)(JNIEnv* env, jclass clazz, jint level)
 	free(runAheadState);
 	runAheadState = NULL;
 	runAheadSize = 0;
-	if (!atomic_load(&udWanted) && udAudio) {
-		free(udAudio);
-		udAudio = NULL;
-	}
+	/* v1.14.3：音の記録（10 秒・約 2MB）はいつも使うので残す */
 	if ((level >= 15) && core && rewindInited && rewindCapacity > 225) {
 		mCoreRewindContextDeinit(&rewindCtx);
 		rewindCapacity = 225; /* 30 秒 → 7.5 秒 */
