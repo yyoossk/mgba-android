@@ -247,5 +247,9 @@ function(mgba_patch_pokehack MGBA_SRC_DIR)
 		"isPokemon = isPokemon || !strncmp(\"AXVE\", &((const char*) gba->memory.rom)[0xAC], 4)@SC@"
 		"isPokemon = isPokemon || !strncmp(\"AXVE\", &((const char*) gba->memory.rom)[0xAC], 4)@SC@\n		{ extern int mgbaAndroidPokemonCode(const char*)@SC@ isPokemon = isPokemon || mgbaAndroidPokemonCode(&((const char*) gba->memory.rom)[0xAC])@SC@ }"
 		"isKnownPokemon = gba->romCrc32 == pokemonTable[i]@SC@"
-		"isKnownPokemon = gba->romCrc32 == pokemonTable[i]@SC@\n			}\n			{ extern int mgbaAndroidRomOfficial@SC@ if (mgbaAndroidRomOfficial) isKnownPokemon = true@SC@ }\n			if (0) {")
+		"isKnownPokemon = gba->romCrc32 == pokemonTable[i]@SC@\n			}\n			{ extern int mgbaAndroidRomOfficial@SC@ if (mgbaAndroidRomOfficial) isKnownPokemon = true@SC@ }\n			if (0) {"
+		# 改造 ROM には、元のソフト用の待機ループ（決まった番地）を使わない（番地がずれていると止まる・遅くなる）。
+		# 待機ループは動かしながら見つける（detect）ので、軽さはほぼ変わらない
+		"} else if (GBAOverrideFind(overrides, &override)) {\n			GBAOverrideApply(gba, &override)@SC@"
+		"} else if (GBAOverrideFind(overrides, &override)) {\n			{ extern int mgbaAndroidRomOfficial@SC@ if (!mgbaAndroidRomOfficial) override.idleLoop = IDLE_LOOP_NONE@SC@ }\n			GBAOverrideApply(gba, &override)@SC@")
 endfunction()

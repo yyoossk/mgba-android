@@ -426,9 +426,17 @@ func _rebuild() -> void:
 		_target = clampi(int(_test_pos), 0, maxi(0, _view.size() - 1))
 	_pos = float(_target)
 	_anim_active = false
-	for vi in _view.size():
+	# 真ん中に近い順に作る（前は端から順に作っていて、見えているカートリッジのラベルが出るまで遅かった）。
+	# 2 本ごとに 1 フレーム待って、画面の動きを止めない
+	var order := range(_view.size())
+	order.sort_custom(func(a, b): return absi(a - _target) < absi(b - _target))
+	var made := 0
+	for vi in order:
 		var entry: Dictionary = _view[vi]
 		var built = await _build_entry(entry)
+		made += 1
+		if made % 2 == 0 and absi(vi - _target) > 2:
+			await get_tree().process_frame
 		if gen != _rebuild_gen:
 			# 組み直しが始まった：作りかけは捨てる（残すと、続けて押すたびにたまっていた）
 			if built != null:

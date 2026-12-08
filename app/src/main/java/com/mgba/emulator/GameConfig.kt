@@ -10,6 +10,15 @@ import android.view.KeyEvent
  *   ゲームごと : SharedPreferences "game_<セーブ名>"。値が空なら共通の設定に従う
  */
 class GameConfig(private val context: Context, val store: RomStore, val romName: String) {
+    /** 元のままの ROM か（アプリの索引で中身が一致し、パッチも当てていない）。違えば改造 ROM とみなす（v1.9.2） */
+    private val officialRom: Boolean by lazy {
+        runCatching {
+            store.patchesFor(romName).isEmpty() &&
+                store.listRoms().firstOrNull { it.name == romName }?.let { RomIdent.exactName(context, it) } != null
+        }.getOrDefault(false)
+    }
+    private fun romOfficial() = officialRom
+
 
 
     val global: SharedPreferences = globalPrefs(context)
@@ -321,12 +330,9 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         if (bool("noHaltBug", false)) put("android.noHaltBug", "1")
         // 改造 ROM の互換性（v1.9.2）：元のままの ROM（索引で中身が一致し、パッチも当てていない）かを伝える。
         // 違えば改造 ROM とみなし、ポケモンの改造 ROM は全地域で Flash 128KB＋時計にする
-        val official = runCatching {
-            store.patchesFor(romName).isEmpty() &&
-                store.listRoms().firstOrNull { it.name == romName }?.let { RomIdent.exactName(context, it) } != null
-        }.getOrDefault(false)
-        put("android.romOfficial", if (official) "1" else "0")
-        if (bool("gbSramMax", false)) put("android.gbSramMax", "1")
+        put("android.romOfficial", if (romOfficial()) "1" else "0")
+        // 電池セーブを最大に：決めていなければ、改造 ROM（元のままでない ROM）では自動で広げる（容量を増やした改造ソフト向け。v1.9.2）
+        if (bool("gbSramMax", !romOfficial())) put("android.gbSramMax", "1")
         put("android.rtcSpeed", str("rtcSpeed", "100"))
         put("android.sleepMode", if (bool("sleepMode", true)) "1" else "0")
         put("android.gameDebugLog", if (bool("gameDebugLog", true)) "1" else "0")
@@ -376,7 +382,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.audioSplitCore", if (bool("audioSplitCore", true)) "1" else "0")
 
         // 画面に合わせてフレームを進める（60Hz の倍数の画面だけ）
-        if (bool("videoSync", false)) {
+        if (bool("videoSync", true)) { // v1.9.2：初期でオン（RetroArch と同じく、画面の切り替わりに合わせて進め、音の速さを少しだけ合わせる。スクロールがなめらか）
             val n = Math.round(refreshRate / 60f)
             if (n in 1..4 && kotlin.math.abs(refreshRate / 60f - n) < 0.03f) put("android.videoSync", n.toString())
         }

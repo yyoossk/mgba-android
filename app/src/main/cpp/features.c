@@ -286,7 +286,9 @@ static void drcUpdate(void) {
 	if (err > 1) err = 1;
 	if (err < -1) err = -1;
 	/* v1.5.2：音の高さがゆれて「実機と違う」に聞こえていたので、変える幅を ±0.5% までにし、ゆっくり合わせる */
-	double want = drcClock * (1.0 + err * (drcGentle ? 0.003 : 0.005)); /* 本当の速さ × たまりの調整 */ /* 最大 ±1%（60Hz より少し速い画面でも追いつけるように）。いつも使うときは ±0.3% */
+	/* 画面に合わせて進めるとき（60Hz の画面と 59.73fps の差が約 0.45%）は ±1% まで、そうでなければ ±0.3%。
+	 * 合わせる速さはゆっくりのまま（音の高さがゆれないように） */
+	double want = drcClock * (1.0 + err * (drcGentle ? 0.003 : 0.01)); /* 本当の速さ × たまりの調整 */ /* 最大 ±1%（60Hz より少し速い画面でも追いつけるように）。いつも使うときは ±0.3% */
 	drcRatio = drcRatio * 0.99 + want * 0.01;
 #ifndef MGBA_DEV
 	blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), afxSourceRate() * drcRatio);
