@@ -244,6 +244,7 @@ static ANativeWindow* pendingWindow = NULL; /* 差し替え待ちの画面 */
 #endif
 static atomic_bool windowPending = false;
 static atomic_int filterMode = 1;     /* 0 = ドット、1 = くっきり、2 = なめらか */
+static atomic_int colorFormula = 0;   /* 液晶の色の式（LCD_FUNCS を見る） */
 static atomic_int colorTone = 0;      /* 色の仕上げ：0 = そのまま、1 = 有機EL向け、2 = 鮮やか、3 = 明るく */
 static atomic_int colorMode = 0;      /* 0 = そのまま、1 = 液晶の色を再現 */
 static atomic_bool frameBlend = false; /* 前のフレームと混ぜる（点滅表現のチラつき防止） */
@@ -1340,9 +1341,9 @@ static EGLContext eglCtx = EGL_NO_CONTEXT;
 static EGLSurface eglSurf = EGL_NO_SURFACE;
 static GLuint glProg = 0, glTex[2] = { 0, 0 }, glVbo = 0;
 static int glCur = 0; /* 今のフレームのテクスチャ（もう一方は前のフレーム） */
-static GLint locPos, locUv, locTex, locPrev, locTexSize, locScale, locSharp, locMaxUv, locBlend, locColor, locFx, locOver, locTone;
+static GLint locPos, locUv, locTex, locPrev, locTexSize, locScale, locSharp, locMaxUv, locBlend, locColor, locFx, locOver, locTone, locFormula;
 /* 高画質の拡大のプログラムと、途中の絵を入れておく所（2 倍・4 倍） */
-struct HqProg { GLuint prog; GLint pos, uv, tex, texSize, maxUv, outSize, color, tail, tone; };
+struct HqProg { GLuint prog; GLint pos, uv, tex, texSize, maxUv, outSize, color, tail, tone, formula; };
 static struct HqProg hqXbr, hqFsr;
 static GLuint hqFbo[2] = { 0, 0 }, hqTex[2] = { 0, 0 };
 #define HQ_TEX_W0 512
@@ -1362,6 +1363,50 @@ static const char* VERT_SRC =
  * 前フレーム合成：点滅で半透明を表すゲームのチラつきを抑える
  * 液晶の色：GBA / GBC の画面の色味（暗め・淡め）を再現する
  */
+/*
+ * 液晶の色の式（v1.9.4）。ほかのエミュレーターの式を取り込み、設定「液晶の色の式」で選べる
+ *   uColor：0 = 補正なし、1 = GBA の液晶、2 = GBC の液晶
+ *   uFormula：0 = 自動（GBC は SameBoy、GBA は pokefan531）、1 = SameBoy（Modern - Balanced。GBC と、GBA 本体で動かす GB）、
+ *             2 = Gambatte（RetroArch の GBC の標準。GBA では pokefan531）、3 = ares（higan の式）、4 = pokefan531（libretro の gbc-color・gba-color）
+ *   SameBoy の明るさの曲線（32 段の表）は 5 次式で近づけた（ずれは 255 段で 1.3 以内）
+ */
+#define LCD_FUNCS \
+	"vec3 lcdCurveC(vec3 x) { return clamp(((((1.66391 * x - 3.41913) * x + 0.62482) * x + 1.51163) * x + 0.6188) * x + 0.00153, 0.0, 1.0); }\n" \
+	"vec3 lcdCurveA(vec3 x) { return clamp(((((-0.69291 * x + 1.93911) * x - 2.14529) * x + 1.43784) * x + 0.46313) * x - 0.00216, 0.0, 1.0); }\n" \
+	"vec3 lcdColor(vec3 c) {\n" \
+	"  if (uColor < 0.5) return c;\n" \
+	"  bool gba = uColor < 1.5;\n" \
+	"  float f = uFormula;\n" \
+	"  if (f < 0.5) f = gba ? 4.0 : 1.0;\n" \
+	"  if (f > 1.5 && f < 2.5 && gba) f = 4.0;\n" \
+	"  if (f < 1.5) {\n" \
+	"    vec3 v = gba ? lcdCurveA(c) : lcdCurveC(c);\n" \
+	"    float k = gba ? 5.0 : 3.0;\n" \
+	"    float g = pow((pow(v.g, 1.6) * k + pow(v.b, 1.6)) / (k + 1.0), 1.0 / 1.6);\n" \
+	"    return vec3(v.r, g, v.b);\n" \
+	"  }\n" \
+	"  if (f < 2.5) {\n" \
+	"    return vec3(dot(c, vec3(13.0, 2.0, 1.0)) / 16.0, dot(c, vec3(0.0, 3.0, 1.0)) / 4.0, dot(c, vec3(3.0, 2.0, 11.0)) / 16.0);\n" \
+	"  }\n" \
+	"  if (f < 3.5) {\n" \
+	"    if (gba) {\n" \
+	"      vec3 l = pow(c, vec3(4.0));\n" \
+	"      vec3 o = vec3(dot(l, vec3(240.0, 50.0, 0.0)), dot(l, vec3(10.0, 230.0, 30.0)), dot(l, vec3(50.0, 10.0, 220.0))) / 255.0;\n" \
+	"      return clamp(pow(o, vec3(1.0 / 2.2)) * (255.0 / 280.0), 0.0, 1.0);\n" \
+	"    }\n" \
+	"    vec3 o = vec3(dot(c, vec3(26.0, 4.0, 2.0)), dot(c, vec3(0.0, 24.0, 8.0)), dot(c, vec3(6.0, 4.0, 22.0))) * 31.0;\n" \
+	"    return min(o, vec3(960.0)) / 1023.0;\n" \
+	"  }\n" \
+	"  if (gba) {\n" \
+	"    vec3 l = pow(c, vec3(2.7));\n" \
+	"    l = mat3(0.82, 0.125, 0.195, 0.24, 0.665, 0.075, -0.06, 0.21, 0.73) * clamp(l * 0.94, 0.0, 1.0);\n" \
+	"    return pow(clamp(l, 0.0, 1.0), vec3(1.0 / 2.2));\n" \
+	"  }\n" \
+	"  vec3 l = pow(c, vec3(2.2));\n" \
+	"  l = mat3(0.80, 0.135, 0.195, 0.275, 0.64, 0.155, -0.075, 0.225, 0.65) * l;\n" \
+	"  return pow(clamp(l * 0.95, 0.0, 1.0), vec3(1.0 / 2.2));\n" \
+	"}\n"
+
 static const char* FRAG_SRC =
 	"#ifdef GL_FRAGMENT_PRECISION_HIGH\n"
 	"precision highp float;\n"
@@ -1378,6 +1423,7 @@ static const char* FRAG_SRC =
 	"uniform float uFx;\n"
 	"uniform float uColor;\n"
 	"uniform float uTone;\n"
+	"uniform float uFormula;\n"
 	"uniform vec2 uMaxUv;\n"
 	"varying vec2 vUv;\n"
 	"vec3 toneFix(vec3 c) {\n"
@@ -1396,6 +1442,7 @@ static const char* FRAG_SRC =
 	"  }\n"
 	"  return clamp(c, 0.0, 1.0);\n"
 	"}\n"
+	LCD_FUNCS
 	"void main() {\n"
 	"  vec2 uv = vUv;\n"
 	"  if (uSharp > 0.5) {\n"
@@ -1502,16 +1549,7 @@ static const char* FRAG_SRC =
 	"    c *= m < 0.5 ? vec3(1.0, 0.78, 0.78) : (m < 1.5 ? vec3(0.78, 1.0, 0.78) : vec3(0.78, 0.78, 1.0));\n"
 	"    c = min(c * 1.45, vec3(1.0));\n"
 	"  }\n"
-	/* v1.9.1：液晶の色の式を、ほかのエミュレーターでよく使われるものにそろえた（v1.8.1 で行列を逆向きにしてしまっていたのも戻した）
-	 *   GBC の液晶：Gambatte（RetroArch の GBC の標準の色の補正）と同じ式
-	 *   GBA の液晶：pokefan531 さんの gba-color（libretro の glsl-shaders）と同じ行列。暗さは控えめ（ガンマ 2.7） */
-	"  if (uColor > 1.5) {\n"
-	"    c = vec3(dot(c, vec3(13.0, 2.0, 1.0)) / 16.0, dot(c, vec3(0.0, 3.0, 1.0)) / 4.0, dot(c, vec3(3.0, 2.0, 11.0)) / 16.0);\n"
-	"  } else if (uColor > 0.5) {\n"
-	"    vec3 l = pow(c, vec3(2.7));\n"
-	"    l = mat3(0.82, 0.125, 0.195, 0.24, 0.665, 0.075, -0.06, 0.21, 0.73) * clamp(l * 0.94, 0.0, 1.0);\n"
-	"    c = pow(clamp(l, 0.0, 1.0), vec3(1.0 / 2.2));\n"
-	"  }\n"
+	"  c = lcdColor(c);\n"
 	"  c = toneFix(c);\n"
 	"  gl_FragColor = vec4(c, 1.0);\n"
 	"}\n";
@@ -1536,6 +1574,7 @@ static const char* FRAG_SRC =
 	"uniform float uColor;\n" \
 	"uniform float uTail;\n" \
 	"uniform float uTone;\n" \
+	"uniform float uFormula;\n" \
 	"varying vec2 vUv;\n" \
 	"vec3 toneFix(vec3 c) {\n" \
 	"  if (uTone < 0.5) return c;\n" \
@@ -1554,10 +1593,10 @@ static const char* FRAG_SRC =
 	"  return clamp(c, 0.0, 1.0);\n" \
 	"}\n" \
 	"vec3 tx(vec2 p) { return texture2D(uTex, clamp(p, 0.5 / uTexSize, uMaxUv)).rgb; }\n" \
+	LCD_FUNCS \
 	"vec3 tail(vec3 c) {\n" \
 	"  if (uTail < 0.5) return c;\n" \
-	"  if (uColor > 1.5) c = vec3(dot(c, vec3(13.0, 2.0, 1.0)) / 16.0, dot(c, vec3(0.0, 3.0, 1.0)) / 4.0, dot(c, vec3(3.0, 2.0, 11.0)) / 16.0);\n" \
-	"  else if (uColor > 0.5) { vec3 l = pow(c, vec3(2.7)); l = mat3(0.82, 0.125, 0.195, 0.24, 0.665, 0.075, -0.06, 0.21, 0.73) * clamp(l * 0.94, 0.0, 1.0); c = pow(clamp(l, 0.0, 1.0), vec3(1.0 / 2.2)); }\n" \
+	"  c = lcdColor(c);\n" \
 	"  return toneFix(c);\n" \
 	"}\n"
 
@@ -1846,6 +1885,7 @@ static void hqCreate(struct HqProg* h, const char* src) {
 	h->color = glGetUniformLocation(h->prog, "uColor");
 	h->tail = glGetUniformLocation(h->prog, "uTail");
 	h->tone = glGetUniformLocation(h->prog, "uTone");
+	h->formula = glGetUniformLocation(h->prog, "uFormula");
 }
 
 /* 途中の絵を入れる所（はじめて使うときに作る） */
@@ -1897,6 +1937,7 @@ static void hqDraw(struct HqProg* h, GLuint tex, float texW, float texH, float u
 	glUniform1f(h->color, colorKindNow());
 	glUniform1f(h->tail, tail ? 1.f : 0.f);
 	glUniform1f(h->tone, (float) atomic_load(&colorTone));
+	glUniform1f(h->formula, (float) atomic_load(&colorFormula));
 	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 }
 
@@ -1921,6 +1962,7 @@ static bool glCreateObjects(void) {
 	locFx = glGetUniformLocation(glProg, "uFx");
 	locColor = glGetUniformLocation(glProg, "uColor");
 	locTone = glGetUniformLocation(glProg, "uTone");
+	locFormula = glGetUniformLocation(glProg, "uFormula");
 	hqCreate(&hqXbr, XBR_SRC);
 	hqCreate(&hqFsr, FSR_SRC);
 
@@ -2235,6 +2277,7 @@ static void presentFrameEx(bool newFrame) {
 	}
 	glUniform1f(locColor, colorKindNow());
 	glUniform1f(locTone, (float) atomic_load(&colorTone));
+	glUniform1f(locFormula, (float) atomic_load(&colorFormula));
 	glUniform2f(locMaxUv, hw ? 1.f - 0.5f / texW : ((float) vidW - 0.5f) / TEX_W, hw ? 1.f - 0.5f / texH : ((float) vidH - 0.5f) / TEX_H);
 
 	int fxNow = fxEffective();

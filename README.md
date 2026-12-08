@@ -662,3 +662,12 @@ Lua は MIT License（`external/lua`）、rcheevos は MIT License（`external/r
 - 改造 ROM：元のソフト用の待機ループの番地を使わない（番地がずれて止まる・遅くなるのを防ぐ）。GB・GBC の改造 ROM は電池セーブを自動で最大に広げる（容量を増やした改造ソフトでセーブが消えないように）。
 - 動き：「画面の切り替わりに合わせてフレームを進める」を初期でオン（RetroArch と同じやり方。60Hz・120Hz の画面でスクロールがなめらか。音の速さは最大 1% だけゆっくり合わせる）。
 - 3D の棚：真ん中に近いカートリッジから作り、画面の動きを止めないようにした。
+
+## 液晶の色の式（v1.10.0）
+
+⋮ →「設定」→「映像」→「色・残像」→「液晶の色の式」で選べます（「液晶の色を再現する」がオンのとき）。
+- 自動（おすすめ）：GBC は SameBoy、GBA は pokefan531
+- SameBoy（Modern - Balanced）：SameBoy の標準。GBC の液晶の明るさの曲線と、緑への青のにじみ。GBA 本体で動かす GB は GBA 用の曲線
+- Gambatte：RetroArch の GBC の標準（GBA のゲームでは pokefan531）
+- ares・higan：ares（higan）の GBC・GBA の式
+- pokefan531：libretro の gbc-color・gba-color

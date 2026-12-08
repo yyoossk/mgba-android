@@ -320,6 +320,14 @@ class MainActivity : AppCompatActivity() {
     // 4 本ずつ同時に取る（前は 1 本ずつで、見つからない名前を順に試す間ずっと待たされて遅かった）
     private val net = Executors.newFixedThreadPool(4)
     private val thumbLoader = Executors.newFixedThreadPool(2)
+
+    override fun onDestroy() {
+        // 裏の処理を片付ける（画面を作り直すたびにスレッドが残っていた）。書きかけの仕事は終わるまで待つ
+        // （io は、閉じたあとに届く結果からも使うので止めない）
+        net.shutdown()
+        thumbLoader.shutdownNow()
+        super.onDestroy()
+    }
     private val boxQueued = HashSet<String>()
     private fun autoBoxArt(roms: List<RomStore.RomEntry>) {
         if (!GameConfig.globalPrefs(this).getBoolean("autoBoxArt", true)) return
@@ -329,6 +337,7 @@ class MainActivity : AppCompatActivity() {
         val todo = roms.filter { it.name !in boxQueued && (BoxArt.shouldTry(store, it.name) || CartLabels.shouldTry(store, it.name)) }
         if (todo.isEmpty()) return
         boxQueued += todo.map { it.name }
+        if (net.isShutdown) return
         for (e in todo) {
             net.execute {
                 if (isFinishing || isDestroyed) return@execute
@@ -814,7 +823,7 @@ class MainActivity : AppCompatActivity() {
             else if (!thumb.exists()) h.thumb.setImageResource(R.drawable.ic_no_boxart) // データベースに無いときは「無い」アイコン
             else {
                 h.thumb.setImageDrawable(null)
-                thumbLoader.execute {
+                if (!thumbLoader.isShutdown) thumbLoader.execute {
                     val bmp = runCatching { BoxArt.thumb(thumb, px) }.getOrNull()
                     h.thumb.post {
                         if (h.thumb.tag != thumb.absolutePath) return@post

@@ -278,6 +278,8 @@ static bool gbxParse(const char* k, const char* v) {
 		gbxSgbRemember = atoi(v) != 0;
 	} else if (!strcmp(k, "colorTarget")) {
 		atomic_store(&colorTarget, atoi(v));
+	} else if (!strcmp(k, "colorFormula")) {
+		atomic_store(&colorFormula, atoi(v));
 	} else if (!strcmp(k, "colorTone")) {
 		atomic_store(&colorTone, atoi(v));
 	} else {
@@ -291,6 +293,7 @@ static void gbxReset(void) {
 	gbxSgbRemember = false;
 	atomic_store(&colorTarget, 0);
 	atomic_store(&colorTone, 0);
+	atomic_store(&colorFormula, 0);
 	gbxSgbPath[0] = 0;
 	memset(gbxSgbCount, 0, sizeof(gbxSgbCount));
 	gbxSgbTick = 0;
