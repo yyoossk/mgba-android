@@ -1367,4 +1367,5 @@
     <string name="sgb_use_msg">Game Game Boy akan dimulai di Super Game Boy (dengan layar pembuka SGB serta bingkai dan warna pada game yang mendukung SGB). Game khusus Game Boy Color tetap berjalan di Game Boy Color.\n\nAnda dapat mengubahnya nanti di Pengaturan → %1$s, dan per game di pengaturan game tersebut → %2$s.</string>
     <string name="sgb_use_yes">Gunakan Super Game Boy</string>
     <string name="sgb_use_no">Nanti saja</string>
+    <string name="gbmodel_cgb_only">khusus Game Boy Color</string>
 </resources>

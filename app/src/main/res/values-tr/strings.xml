@@ -1367,4 +1367,5 @@
     <string name="sgb_use_msg">Game Boy oyunları Super Game Boy\'da başlar (SGB açılış ekranı, SGB destekli oyunlarda çerçeve ve renkler). Yalnızca Game Boy Color oyunları yine Game Boy Color\'da çalışır.\n\nBunu daha sonra Ayarlar → %1$s bölümünden, oyun başına ise oyunun ayarları → %2$s bölümünden değiştirebilirsiniz.</string>
     <string name="sgb_use_yes">Super Game Boy kullan</string>
     <string name="sgb_use_no">Şimdi değil</string>
+    <string name="gbmodel_cgb_only">yalnızca Game Boy Color</string>
 </resources>

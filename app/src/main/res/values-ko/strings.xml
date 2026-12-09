@@ -1392,4 +1392,5 @@
     <string name="sgb_use_msg">게임보이 소프트가 슈퍼 게임보이로 시작됩니다(SGB 시작 화면, SGB 대응 소프트의 테두리와 색). 게임보이 컬러 전용 소프트는 지금처럼 게임보이 컬러로 실행됩니다.\n\n나중에 설정 → %1$s에서 바꿀 수 있고, 게임별로는 그 게임의 설정 → %2$s에서 바꿀 수 있습니다.</string>
     <string name="sgb_use_yes">슈퍼 게임보이 사용</string>
     <string name="sgb_use_no">나중에</string>
+    <string name="gbmodel_cgb_only">게임보이 컬러 전용</string>
 </resources>

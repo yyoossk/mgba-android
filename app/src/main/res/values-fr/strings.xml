@@ -1367,4 +1367,5 @@
     <string name="sgb_use_msg">Les jeux Game Boy démarreront sur le Super Game Boy (écran de démarrage SGB, bordures et couleurs des jeux compatibles SGB). Les jeux exclusifs Game Boy Color fonctionnent toujours sur Game Boy Color.\n\nVous pourrez changer cela dans Paramètres → %1$s, et par jeu dans ses paramètres → %2$s.</string>
     <string name="sgb_use_yes">Utiliser le Super Game Boy</string>
     <string name="sgb_use_no">Pas maintenant</string>
+    <string name="gbmodel_cgb_only">exclusif Game Boy Color</string>
 </resources>

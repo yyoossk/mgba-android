@@ -1367,4 +1367,5 @@
     <string name="sgb_use_msg">Game Boy गेम Super Game Boy पर शुरू होंगे (SGB स्टार्ट स्क्रीन, और SGB समर्थित गेम में बॉर्डर व रंग)। केवल Game Boy Color वाले गेम पहले की तरह Game Boy Color पर चलेंगे।\n\nइसे बाद में सेटिंग्स → %1$s में बदल सकते हैं, और हर गेम के लिए उसकी सेटिंग्स → %2$s में।</string>
     <string name="sgb_use_yes">Super Game Boy उपयोग करें</string>
     <string name="sgb_use_no">अभी नहीं</string>
+    <string name="gbmodel_cgb_only">केवल Game Boy Color</string>
 </resources>

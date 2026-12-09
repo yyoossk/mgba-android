@@ -1367,4 +1367,5 @@
     <string name="sgb_use_msg">เกม Game Boy จะเริ่มบน Super Game Boy (มีหน้าจอเริ่มของ SGB และกรอบกับสีในเกมที่รองรับ SGB) เกมเฉพาะ Game Boy Color ยังคงเล่นบน Game Boy Color\n\nเปลี่ยนภายหลังได้ที่ การตั้งค่า → %1$s และรายเกมที่การตั้งค่าของเกมนั้น → %2$s</string>
     <string name="sgb_use_yes">ใช้ Super Game Boy</string>
     <string name="sgb_use_no">ไว้ทีหลัง</string>
+    <string name="gbmodel_cgb_only">เฉพาะ Game Boy Color</string>
 </resources>

@@ -1393,4 +1393,5 @@
     <string name="sgb_use_msg">Game Boy 遊戲將在超級 Game Boy 上啟動（顯示 SGB 啟動畫面，以及支援 SGB 的遊戲的邊框和顏色）。Game Boy Color 專用遊戲仍在 Game Boy Color 上執行。\n\n之後可在 設定 → %1$s 中變更，個別遊戲可在該遊戲的設定 → %2$s 中變更。</string>
     <string name="sgb_use_yes">使用超級 Game Boy</string>
     <string name="sgb_use_no">暫不</string>
+    <string name="gbmodel_cgb_only">Game Boy Color 專用</string>
 </resources>

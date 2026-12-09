@@ -1367,4 +1367,5 @@
     <string name="sgb_use_msg">Trò chơi Game Boy sẽ khởi động trên Super Game Boy (có màn hình khởi động SGB, viền và màu ở trò chơi hỗ trợ SGB). Trò chơi chỉ dành cho Game Boy Color vẫn chạy trên Game Boy Color.\n\nBạn có thể đổi sau trong Cài đặt → %1$s, và cho từng trò chơi trong cài đặt của trò chơi đó → %2$s.</string>
     <string name="sgb_use_yes">Dùng Super Game Boy</string>
     <string name="sgb_use_no">Để sau</string>
+    <string name="gbmodel_cgb_only">chỉ dành cho Game Boy Color</string>
 </resources>

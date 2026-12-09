@@ -1367,4 +1367,5 @@
     <string name="sgb_use_msg">Ігри Game Boy запускатимуться на Super Game Boy (із заставкою SGB, рамками й кольорами в іграх із підтримкою SGB). Ігри лише для Game Boy Color і далі запускаються на Game Boy Color.\n\nПізніше це можна змінити в Налаштування → %1$s, а для окремої гри — в її налаштуваннях → %2$s.</string>
     <string name="sgb_use_yes">Використовувати Super Game Boy</string>
     <string name="sgb_use_no">Не зараз</string>
+    <string name="gbmodel_cgb_only">лише для Game Boy Color</string>
 </resources>

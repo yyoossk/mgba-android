@@ -1392,4 +1392,5 @@
     <string name="sgb_use_msg">ゲームボーイのソフトを、スーパーゲームボーイで起動します（SGB の起動画面、SGB 対応ソフトの枠と色）。ゲームボーイカラー専用のソフトは、これまでどおりゲームボーイカラーで動きます。\n\nあとから 設定 → %1$s で変えられます。ゲームごとには、そのゲームの設定 → %2$s で変えられます。</string>
     <string name="sgb_use_yes">スーパーゲームボーイで動かす</string>
     <string name="sgb_use_no">今はしない</string>
+    <string name="gbmodel_cgb_only">ゲームボーイカラー専用のソフト</string>
 </resources>

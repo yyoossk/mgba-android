@@ -705,6 +705,45 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         updateSummaries()
     }
 
+    /** GBC 専用のソフト（ヘッダーの 0x143 が 0xC0） */
+    private fun cgbOnly(): Boolean = runCatching {
+        val f = store.listRoms().firstOrNull { it.name == romName }?.file ?: return@runCatching false
+        java.io.RandomAccessFile(f, "r").use { r -> if (r.length() < 0x150) false else { r.seek(0x143); r.read() == 0xC0 } }
+    }.getOrDefault(false)
+
+    /*
+     * v1.16.6：GBC 専用のソフトの「機種」では、動かない機種（ゲームボーイ・ポケット・スーパーゲームボーイ・2）をグレーにして選べなくする
+     * （本物でも GBC・GBA でしか動かない）
+     */
+    override fun onDisplayPreferenceDialog(preference: Preference) {
+        if (preference.key == "gbModel" && preference is ListPreference && cgbOnly()) {
+            val ok = setOf("", "CGB", "AGB")
+            val labels = preference.entries.map { it.toString() }
+            val values = preference.entryValues.map { it.toString() }
+            val cur = values.indexOf(preference.value ?: "")
+            val adapter = object : android.widget.ArrayAdapter<String>(requireContext(), android.R.layout.simple_list_item_single_choice, labels) {
+                override fun isEnabled(position: Int) = values[position] in ok
+                override fun areAllItemsEnabled() = false
+                override fun getView(position: Int, convertView: android.view.View?, parent: android.view.ViewGroup): android.view.View {
+                    val v = super.getView(position, convertView, parent)
+                    v.isEnabled = isEnabled(position)
+                    v.alpha = if (isEnabled(position)) 1f else 0.38f
+                    return v
+                }
+            }
+            PadDialog(requireContext())
+                .setTitle(getString(R.string.pgm_gbModel_title) + "（" + getString(R.string.gbmodel_cgb_only) + "）")
+                .setSingleChoiceItems(adapter, cur) { d, which ->
+                    if (values[which] in ok && preference.callChangeListener(values[which])) preference.value = values[which]
+                    d.dismiss()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+            return
+        }
+        super.onDisplayPreferenceDialog(preference)
+    }
+
     override fun onPreferenceTreeClick(preference: Preference): Boolean {
         when (preference.key) {
             "patches" -> showPatches()
