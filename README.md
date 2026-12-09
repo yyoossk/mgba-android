@@ -801,3 +801,10 @@ Lua は MIT License（`external/lua`）、rcheevos は MIT License（`external/r
 ## v1.15.2
 
 - AYN の本体で、アプリを起動した直後に出ていた「本体のボタンを合わせる」を自動では出さないようにした（RetroArch の自動設定と同じ並びが既定のため）。ずれていたときだけ、設定 → 入力 → 「本体のボタンを合わせる（A・B・X・Y を押す）」で合わせる
+
+## v1.16.0
+
+- コントローラーの自動設定：RetroArch の Android 用の機器別設定（retroarch-joypad-autoconfig、MIT ライセンス）215 機種分を入れた（assets/pad_autoconfig.json、ライセンスは assets/pad_autoconfig_LICENSE.txt）。つないだ機器を製造元・製品の番号と名前で探し、RetroArch と同じボタンの並び（右 ＝ A、下 ＝ B、X・Y は書いてある文字どおり、L・R・L2・R2・START・SELECT）にそろえる
+  - AYN Odin・Thor、Retroid Pocket 2+・3・5、GPD、JXD、SHIELD Portable、Xperia Play、Razer Kishi、GameSir、8BitDo、DualSense・DualShock、Xbox、Switch の Pro コントローラーなど
+  - ボタンチェッカーに、見つかった自動設定の名前を出す
+  - 設定 → 入力 の「本体のボタンの並び」で「自動」以外を選ぶと使わない。「本体のボタンを合わせる」で合わせたコントローラーは、合わせたほうを優先

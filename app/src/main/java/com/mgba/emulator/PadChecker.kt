@@ -80,7 +80,8 @@ object PadChecker {
             }
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 val name = KeyEvent.keyCodeToString(keyCode).removePrefix("KEYCODE_")
-                val line = "${event.device.name}\n$name（$keyCode・scan ${event.scanCode}） → ${actionText(activity, event)}"
+                val auto = PadAutoconfig.nameOf(activity, event.device)?.let { "（自動設定：$it）" } ?: ""
+                val line = "${event.device.name}$auto\n$name（$keyCode・scan ${event.scanCode}） → ${actionText(activity, event)}"
                 keyLines.addFirst(line)
                 while (keyLines.size > 4) keyLines.removeLast()
                 render()

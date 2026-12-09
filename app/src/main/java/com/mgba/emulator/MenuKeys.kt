@@ -53,7 +53,7 @@ object MenuKeys {
         val code = event.keyCode
         val face = code == KeyEvent.KEYCODE_BUTTON_A || code == KeyEvent.KEYCODE_BUTTON_B || code == KeyEvent.KEYCODE_BUTTON_X || code == KeyEvent.KEYCODE_BUTTON_Y
         val dev = event.device ?: return code
-        if (!face || dev.isVirtual) return code
+        if (dev.isVirtual) return code
         // 「本体のボタンを合わせる」で覚えたコントローラー：覚えた番号から、外付けと同じ番号に直す
         //   A → BUTTON_B（外付けの右）、B → BUTTON_A（外付けの下）、X → BUTTON_X、Y → BUTTON_Y
         when (PadCalibrate.which(context, event)) {
@@ -65,13 +65,13 @@ object MenuKeys {
         if (PadCalibrate.calibrated(context, dev)) return code
         val prefs = GameConfig.globalPrefs(context)
         val mode = prefs.getString("builtinPadLayout", "auto") ?: "auto"
-        if (mode == "swap") return swapFace(code)
+        if (mode == "swap") return if (face) swapFace(code) else code
         if (mode == "off") return code
-        // v1.14.1：AYN の本体（Thor・Odin）は RetroArch の自動設定（Odin Handheld・Odin Controller）と同じに決める。
-        //   任天堂の並び（製品番号 273・本体）：書いてある文字どおりの番号で届く（右の A ＝ BUTTON_A）
-        //     → 外付け（右 ＝ BUTTON_B ＝ ゲームの A）と同じにするため A・B を入れ替える
-        //   Xbox の並び（製品番号 274）：外付けと同じ番号で届く → そのまま
-        //   X・Y は書いてある文字どおりに使う（X ＝ X ボタンの割り当て（A の連射）、Y ＝ Y ボタンの割り当て（B の連射））ので入れ替えない
+        // v1.16.0：RetroArch の機器別の自動設定（215 機種）にある機器なら、それに従う
+        PadAutoconfig.map(context, dev, code)?.let { return it }
+        if (!face) return code
+        // 自動設定にない AYN の本体（名前が違うときなど）：RetroArch の Odin と同じ並び
+        //   任天堂の並び：右の A ＝ BUTTON_A で届く → A・B を入れ替える。Xbox の並び：そのまま。X・Y は書いてある文字どおり
         if (isAynDevice(dev)) return if (aynXboxMode(dev)) code else when (code) {
             KeyEvent.KEYCODE_BUTTON_A -> KeyEvent.KEYCODE_BUTTON_B
             KeyEvent.KEYCODE_BUTTON_B -> KeyEvent.KEYCODE_BUTTON_A
