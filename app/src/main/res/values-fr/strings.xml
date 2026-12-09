@@ -1257,7 +1257,6 @@
     <string name="cart_hint">Glissez pour choisir · Touchez la cartouche du milieu pour jouer · Appui long : menu</string>
     <string name="cart_color_title">Couleur de la cartouche</string>
     <string name="cart_color_auto">Auto (vraie cartouche) : %1$s</string>
-    <string name="menu_view_list">Afficher en liste</string>
     <string name="add_folder_import">Choisir un dossier et importer (copie tous ses jeux dans l’appli)</string>
     <string name="folder_pick_how">Comment choisir le dossier</string>
     <string name="folder_pick_system">Avec le sélecteur d’Android (habituel)</string>
@@ -1295,7 +1294,6 @@
     <string name="rom_boxart_pick">Choisir la jaquette depuis une image</string>
     <string name="boxart_set">Jaquette modifiée</string>
     <string name="cart3d_failed">Impossible d’ouvrir la vue des cartouches ; la liste simple est affichée</string>
-    <string name="menu_view_cart">Menu des cartouches 3D</string>
     <string name="audio_off_fmt">Le son est coupé : %1$s</string>
     <string name="audio_off_focus">une autre application joue du son</string>
     <string name="audio_off_focus_toast">Une autre application joue du son, le son du jeu est donc en pause pour le moment</string>
@@ -1318,9 +1316,6 @@
     <string name="crashlog_zip_failed">Impossible d’enregistrer le zip</string>
     <string name="menu_send_sound">Enregistrer et envoyer le son (10 dernières s)</string>
     <string name="menu_title_game">Menu</string>
-    <string name="menu_to_box">Passer au menu jaquettes</string>
-    <string name="menu_to_cart3d">Passer au menu cartouches 3D</string>
-    <string name="menu_to_simple">Passer au menu simple</string>
     <string name="padcal_done">Terminé : A, B, X et Y fonctionnent désormais comme pressés (A = valider, B = retour dans les menus)</string>
     <string name="padcal_msg_a">1. Appuyez sur le bouton marqué « A » de l’appareil.</string>
     <string name="padcal_msg_b">2. Appuyez maintenant sur le bouton marqué « B ».</string>

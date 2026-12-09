@@ -1257,7 +1257,6 @@
     <string name="cart_hint">Гортайте для вибору · Натисніть центральний картридж, щоб грати · Довге натискання — меню</string>
     <string name="cart_color_title">Колір картриджа</string>
     <string name="cart_color_auto">Авто (справжній картридж): %1$s</string>
-    <string name="menu_view_list">Показати списком</string>
     <string name="add_folder_import">Вибрати теку й імпортувати (скопіювати всі ігри в застосунок)</string>
     <string name="folder_pick_how">Як вибрати теку</string>
     <string name="folder_pick_system">Через вибір Android (звичайно)</string>
@@ -1295,7 +1294,6 @@
     <string name="rom_boxart_pick">Вибрати обкладинку із зображення</string>
     <string name="boxart_set">Обкладинку змінено</string>
     <string name="cart3d_failed">Не вдалося відкрити вигляд картриджів, показано простий список</string>
-    <string name="menu_view_cart">3D-меню картриджів</string>
     <string name="audio_off_fmt">Звук вимкнено: %1$s</string>
     <string name="audio_off_focus">інший застосунок відтворює звук</string>
     <string name="audio_off_focus_toast">Інший застосунок відтворює звук, тому звук гри поки призупинено</string>
@@ -1318,9 +1316,6 @@
     <string name="crashlog_zip_failed">Не вдалося зберегти zip</string>
     <string name="menu_send_sound">Записати й надіслати звук (останні 10 с)</string>
     <string name="menu_title_game">Меню</string>
-    <string name="menu_to_box">Перейти до меню обкладинок</string>
-    <string name="menu_to_cart3d">Перейти до меню 3D-картриджів</string>
-    <string name="menu_to_simple">Перейти до простого меню</string>
     <string name="padcal_done">Готово: A, B, X і Y тепер працюють так, як натиснуто (A = підтвердити, B = назад у меню)</string>
     <string name="padcal_msg_a">1. Натисніть на пристрої кнопку з написом «A».</string>
     <string name="padcal_msg_b">2. Тепер натисніть кнопку з написом «B».</string>

@@ -1284,7 +1284,6 @@
     <string name="cart_hint">Swipe to choose · Tap the middle cartridge to play · Long-press for the menu</string>
     <string name="cart_color_title">Cartridge color</string>
     <string name="cart_color_auto">Automatic (real cartridge): %1$s</string>
-    <string name="menu_view_list">Show as list</string>
     <string name="add_folder_import">Choose a folder (copies all games in it into the app)</string>
     <string name="folder_pick_how">How to choose the folder</string>
     <string name="folder_pick_system">With Android\'s file picker (usual)</string>
@@ -1324,7 +1323,6 @@
     <string name="rom_boxart_pick">Choose box art from an image</string>
     <string name="boxart_set">Box art changed</string>
     <string name="cart3d_failed">Could not open the cartridge view, so the simple list is shown</string>
-    <string name="menu_view_cart">3D cartridge menu</string>
     <string name="pg_libraryStyle_title">Game list style</string>
     <string-array name="librarystyle_entries"><item>Simple menu</item><item>3D cartridge menu</item><item>Box art menu</item></string-array>
     <string name="pg_crashLogFolder_title">Where to save crash logs</string>
@@ -1353,7 +1351,6 @@
     <string name="reset_done">Settings were reset to defaults</string>
     <string name="cart3d_unsupported_title">About the 3D cartridge menu</string>
     <string name="cart3d_unsupported_msg">The 3D cartridge menu can\'t be used on this device, so the simple menu is shown.\n\nReason: the 3D menu uses the Godot engine, which this app only includes for 64-bit ARM (arm64-v8a) devices to keep the app small. This device is %1$s.</string>
-    <string name="menu_to_simple">Switch to the simple menu</string>
     <string name="menu_title_game">Menu</string>
     <string name="padcal_title">Set up the built-in buttons</string>
     <string name="padcal_pref_title">Set up the built-in buttons (press A, B, X, Y)</string>
@@ -1385,8 +1382,6 @@
     <string name="settings_relaunching">Closing and restarting the game to apply the settings…</string>
     <string name="menu_send_sound">Record and send the sound (last 10 s)</string>
     <string name="send_sound_failed">Could not record the sound</string>
-    <string name="menu_to_box">Switch to the box art menu</string>
-    <string name="menu_to_cart3d">Switch to the 3D cartridge menu</string>
     <string name="cheat_online_none_for_game">No cheats for this game were found online</string>
     <string name="bios_failed_title">Could not set the BIOS</string>
     <string name="bios_failed_size">The file size is different. This BIOS must be %1$s bytes.</string>

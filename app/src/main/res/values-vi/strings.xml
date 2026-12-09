@@ -1257,7 +1257,6 @@
     <string name="cart_hint">Vuốt để chọn · Chạm băng ở giữa để chơi · Nhấn giữ để mở menu</string>
     <string name="cart_color_title">Màu băng</string>
     <string name="cart_color_auto">Tự động (băng thật): %1$s</string>
-    <string name="menu_view_list">Hiển thị dạng danh sách</string>
     <string name="add_folder_import">Chọn thư mục và nhập (sao chép mọi trò chơi vào ứng dụng)</string>
     <string name="folder_pick_how">Cách chọn thư mục</string>
     <string name="folder_pick_system">Bằng trình chọn của Android (thông thường)</string>
@@ -1295,7 +1294,6 @@
     <string name="rom_boxart_pick">Chọn ảnh bìa từ ảnh</string>
     <string name="boxart_set">Đã đổi ảnh bìa</string>
     <string name="cart3d_failed">Không mở được chế độ băng nên hiện danh sách đơn giản</string>
-    <string name="menu_view_cart">Menu băng 3D</string>
     <string name="audio_off_fmt">Âm thanh đang tắt: %1$s</string>
     <string name="audio_off_focus">một ứng dụng khác đang phát âm thanh</string>
     <string name="audio_off_focus_toast">Một ứng dụng khác đang phát âm thanh nên âm thanh trò chơi tạm dừng</string>
@@ -1318,9 +1316,6 @@
     <string name="crashlog_zip_failed">Không thể lưu zip</string>
     <string name="menu_send_sound">Ghi và gửi âm thanh (10 giây gần nhất)</string>
     <string name="menu_title_game">Menu</string>
-    <string name="menu_to_box">Chuyển sang menu ảnh bìa</string>
-    <string name="menu_to_cart3d">Chuyển sang menu băng 3D</string>
-    <string name="menu_to_simple">Chuyển sang menu đơn giản</string>
     <string name="padcal_done">Xong: A, B, X và Y giờ hoạt động đúng như đã nhấn (trong menu A = xác nhận, B = quay lại)</string>
     <string name="padcal_msg_a">1. Nhấn nút có chữ \"A\" trên thiết bị.</string>
     <string name="padcal_msg_b">2. Giờ nhấn nút có chữ \"B\".</string>

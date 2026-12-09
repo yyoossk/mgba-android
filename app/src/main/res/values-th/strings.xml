@@ -1257,7 +1257,6 @@
     <string name="cart_hint">ปัดเพื่อเลือก · แตะตลับตรงกลางเพื่อเล่น · กดค้างเพื่อเปิดเมนู</string>
     <string name="cart_color_title">สีตลับ</string>
     <string name="cart_color_auto">อัตโนมัติ (ตลับจริง): %1$s</string>
-    <string name="menu_view_list">แสดงเป็นรายการ</string>
     <string name="add_folder_import">เลือกโฟลเดอร์แล้วนำเข้า (คัดลอกเกมทั้งหมดเข้าแอป)</string>
     <string name="folder_pick_how">วิธีเลือกโฟลเดอร์</string>
     <string name="folder_pick_system">ด้วยหน้าจอเลือกของ Android (ปกติ)</string>
@@ -1295,7 +1294,6 @@
     <string name="rom_boxart_pick">เลือกภาพกล่องจากรูปภาพ</string>
     <string name="boxart_set">เปลี่ยนภาพกล่องแล้ว</string>
     <string name="cart3d_failed">เปิดมุมมองตลับไม่ได้ จึงแสดงเป็นรายการแบบง่าย</string>
-    <string name="menu_view_cart">เมนูตลับ 3D</string>
     <string name="audio_off_fmt">เสียงปิดอยู่: %1$s</string>
     <string name="audio_off_focus">แอปอื่นกำลังเล่นเสียง</string>
     <string name="audio_off_focus_toast">แอปอื่นกำลังเล่นเสียง จึงหยุดเสียงเกมไว้ชั่วคราว</string>
@@ -1318,9 +1316,6 @@
     <string name="crashlog_zip_failed">บันทึก zip ไม่ได้</string>
     <string name="menu_send_sound">บันทึกและส่งเสียง (10 วินาทีล่าสุด)</string>
     <string name="menu_title_game">เมนู</string>
-    <string name="menu_to_box">สลับไปเมนูภาพกล่อง</string>
-    <string name="menu_to_cart3d">สลับไปเมนูตลับเกม 3D</string>
-    <string name="menu_to_simple">สลับไปเมนูแบบง่าย</string>
     <string name="padcal_done">เสร็จแล้ว: A, B, X และ Y ทำงานตามที่กด (ในเมนู A = ยืนยัน, B = ย้อนกลับ)</string>
     <string name="padcal_msg_a">1. กดปุ่มที่เขียนว่า \"A\" บนอุปกรณ์</string>
     <string name="padcal_msg_b">2. ตอนนี้กดปุ่มที่เขียนว่า \"B\"</string>

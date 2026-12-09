@@ -1257,7 +1257,6 @@
     <string name="cart_hint">Scorri per scegliere · Tocca la cartuccia centrale per giocare · Tieni premuto per il menu</string>
     <string name="cart_color_title">Colore della cartuccia</string>
     <string name="cart_color_auto">Automatico (cartuccia reale): %1$s</string>
-    <string name="menu_view_list">Mostra come elenco</string>
     <string name="add_folder_import">Scegli una cartella e importa (copia tutti i giochi nell’app)</string>
     <string name="folder_pick_how">Come scegliere la cartella</string>
     <string name="folder_pick_system">Con il selettore di Android (normale)</string>
@@ -1295,7 +1294,6 @@
     <string name="rom_boxart_pick">Scegli la copertina da un’immagine</string>
     <string name="boxart_set">Copertina cambiata</string>
     <string name="cart3d_failed">Impossibile aprire la vista delle cartucce; si mostra l’elenco semplice</string>
-    <string name="menu_view_cart">Menu cartucce 3D</string>
     <string name="audio_off_fmt">Audio disattivato: %1$s</string>
     <string name="audio_off_focus">un’altra app sta riproducendo audio</string>
     <string name="audio_off_focus_toast">Un’altra app sta riproducendo audio, quindi l’audio del gioco è in pausa per ora</string>
@@ -1318,9 +1316,6 @@
     <string name="crashlog_zip_failed">Impossibile salvare lo zip</string>
     <string name="menu_send_sound">Registra e invia l’audio (ultimi 10 s)</string>
     <string name="menu_title_game">Menu</string>
-    <string name="menu_to_box">Passa al menu copertine</string>
-    <string name="menu_to_cart3d">Passa al menu cartucce 3D</string>
-    <string name="menu_to_simple">Passa al menu semplice</string>
     <string name="padcal_done">Fatto: A, B, X e Y ora funzionano come premuti (A = conferma, B = indietro nei menu)</string>
     <string name="padcal_msg_a">1. Premi il tasto con la scritta «A» sul dispositivo.</string>
     <string name="padcal_msg_b">2. Ora premi il tasto con la scritta «B».</string>

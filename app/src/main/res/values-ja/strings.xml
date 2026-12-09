@@ -1284,7 +1284,6 @@
     <string name="cart_hint">左右に送って選ぶ・真ん中を押すと遊ぶ・長押しでメニュー</string>
     <string name="cart_color_title">カートリッジの色</string>
     <string name="cart_color_auto">自動（本物のカートリッジ）：%1$s</string>
-    <string name="menu_view_list">一覧で表示</string>
     <string name="add_folder_import">フォルダを指定して取り込む（中のゲームを全部アプリにコピー）</string>
     <string name="folder_pick_how">フォルダの選び方</string>
     <string name="folder_pick_system">Android の選択画面で選ぶ（ふつう）</string>
@@ -1324,7 +1323,6 @@
     <string name="rom_boxart_pick">ボックスアートを画像から選ぶ</string>
     <string name="boxart_set">ボックスアートを変えました</string>
     <string name="cart3d_failed">カートリッジ表示を開けなかったので、シンプルな一覧で表示します</string>
-    <string name="menu_view_cart">3Dカートリッジメニュー</string>
     <string name="pg_libraryStyle_title">ゲームの一覧の表示</string>
     <string-array name="librarystyle_entries"><item>シンプルなメニュー</item><item>3Dカートリッジメニュー</item><item>ボックスアートのメニュー</item></string-array>
     <string name="pg_crashLogFolder_title">落ちたときのログの保存先</string>
@@ -1350,7 +1348,6 @@
     <string name="reset_done">設定を初期設定に戻しました</string>
     <string name="cart3d_unsupported_title">3Dカートリッジメニューについて</string>
     <string name="cart3d_unsupported_msg">この端末では 3Dカートリッジメニューを使えないため、シンプルなメニューで表示します。\n\n理由：3D メニューは Godot というゲームエンジンで動いていて、アプリを大きくしないために 64bit の ARM（arm64-v8a）の端末向けだけを入れています。この端末は %1$s です。</string>
-    <string name="menu_to_simple">シンプルなメニューに切り替える</string>
     <string name="menu_title_game">メニュー</string>
     <string name="padcal_title">本体のボタンを合わせる</string>
     <string name="padcal_pref_title">本体のボタンを合わせる（A・B・X・Y を押す）</string>
@@ -1382,8 +1379,6 @@
     <string name="settings_relaunching">設定を反映するため、ゲームを一度終了して起動し直します…</string>
     <string name="menu_send_sound">音を記録して送る（直前の 10 秒）</string>
     <string name="send_sound_failed">音を記録できませんでした</string>
-    <string name="menu_to_box">ボックスアートのメニューに切り替える</string>
-    <string name="menu_to_cart3d">3D カートリッジメニューに切り替える</string>
     <string name="cheat_online_none_for_game">このゲームのチートは、ネットに見つかりませんでした</string>
     <string name="bios_failed_title">BIOS を設定できませんでした</string>
     <string name="bios_failed_size">ファイルの大きさが違います。この BIOS は %1$s バイトです。</string>

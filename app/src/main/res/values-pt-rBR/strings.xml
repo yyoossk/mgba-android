@@ -1257,7 +1257,6 @@
     <string name="cart_hint">Deslize para escolher · Toque no cartucho do meio para jogar · Toque longo para o menu</string>
     <string name="cart_color_title">Cor do cartucho</string>
     <string name="cart_color_auto">Automático (cartucho real): %1$s</string>
-    <string name="menu_view_list">Ver como lista</string>
     <string name="add_folder_import">Escolher uma pasta e importar (copia todos os jogos para o app)</string>
     <string name="folder_pick_how">Como escolher a pasta</string>
     <string name="folder_pick_system">Com o seletor do Android (normal)</string>
@@ -1295,7 +1294,6 @@
     <string name="rom_boxart_pick">Escolher capa de uma imagem</string>
     <string name="boxart_set">Capa alterada</string>
     <string name="cart3d_failed">Não foi possível abrir a visualização de cartuchos; mostrando a lista simples</string>
-    <string name="menu_view_cart">Menu de cartuchos 3D</string>
     <string name="audio_off_fmt">O som está desligado: %1$s</string>
     <string name="audio_off_focus">outro app está tocando som</string>
     <string name="audio_off_focus_toast">Outro app está tocando som, então o som do jogo está pausado por enquanto</string>
@@ -1318,9 +1316,6 @@
     <string name="crashlog_zip_failed">Não foi possível salvar o zip</string>
     <string name="menu_send_sound">Gravar e enviar o som (últimos 10 s)</string>
     <string name="menu_title_game">Menu</string>
-    <string name="menu_to_box">Mudar para o menu de capas</string>
-    <string name="menu_to_cart3d">Mudar para o menu de cartuchos 3D</string>
-    <string name="menu_to_simple">Mudar para o menu simples</string>
     <string name="padcal_done">Pronto: A, B, X e Y agora funcionam como pressionados (A = confirmar, B = voltar nos menus)</string>
     <string name="padcal_msg_a">1. Pressione o botão marcado com \"A\" no aparelho.</string>
     <string name="padcal_msg_b">2. Agora pressione o botão marcado com \"B\".</string>

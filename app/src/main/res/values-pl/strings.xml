@@ -1257,7 +1257,6 @@
     <string name="cart_hint">Przesuń, aby wybrać · Stuknij środkowy kartridż, aby grać · Przytrzymaj: menu</string>
     <string name="cart_color_title">Kolor kartridża</string>
     <string name="cart_color_auto">Automatycznie (prawdziwy kartridż): %1$s</string>
-    <string name="menu_view_list">Pokaż jako listę</string>
     <string name="add_folder_import">Wybierz folder i zaimportuj (kopiuje wszystkie gry do aplikacji)</string>
     <string name="folder_pick_how">Jak wybrać folder</string>
     <string name="folder_pick_system">Wybierakiem Androida (zwykle)</string>
@@ -1295,7 +1294,6 @@
     <string name="rom_boxart_pick">Wybierz okładkę z obrazu</string>
     <string name="boxart_set">Zmieniono okładkę</string>
     <string name="cart3d_failed">Nie udało się otworzyć widoku kartridży; pokazano prostą listę</string>
-    <string name="menu_view_cart">Menu kartridży 3D</string>
     <string name="audio_off_fmt">Dźwięk jest wyłączony: %1$s</string>
     <string name="audio_off_focus">inna aplikacja odtwarza dźwięk</string>
     <string name="audio_off_focus_toast">Inna aplikacja odtwarza dźwięk, więc dźwięk gry jest na razie wstrzymany</string>
@@ -1318,9 +1316,6 @@
     <string name="crashlog_zip_failed">Nie udało się zapisać pliku zip</string>
     <string name="menu_send_sound">Nagraj i wyślij dźwięk (ostatnie 10 s)</string>
     <string name="menu_title_game">Menu</string>
-    <string name="menu_to_box">Przełącz na menu okładek</string>
-    <string name="menu_to_cart3d">Przełącz na menu kartridży 3D</string>
-    <string name="menu_to_simple">Przełącz na proste menu</string>
     <string name="padcal_done">Gotowe: A, B, X i Y działają teraz tak, jak naciśnięto (A = zatwierdź, B = wstecz w menu)</string>
     <string name="padcal_msg_a">1. Naciśnij na urządzeniu przycisk oznaczony „A”.</string>
     <string name="padcal_msg_b">2. Teraz naciśnij przycisk oznaczony „B”.</string>

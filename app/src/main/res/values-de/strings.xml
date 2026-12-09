@@ -1257,7 +1257,6 @@
     <string name="cart_hint">Wischen zum Wählen · Mittleres Modul antippen zum Spielen · Lange drücken: Menü</string>
     <string name="cart_color_title">Modulfarbe</string>
     <string name="cart_color_auto">Automatisch (echtes Modul): %1$s</string>
-    <string name="menu_view_list">Als Liste anzeigen</string>
     <string name="add_folder_import">Ordner wählen und importieren (kopiert alle Spiele in die App)</string>
     <string name="folder_pick_how">Ordner auswählen über</string>
     <string name="folder_pick_system">Mit der Android-Auswahl (normal)</string>
@@ -1295,7 +1294,6 @@
     <string name="rom_boxart_pick">Cover aus Bild wählen</string>
     <string name="boxart_set">Cover geändert</string>
     <string name="cart3d_failed">Modulansicht konnte nicht geöffnet werden; die einfache Liste wird angezeigt</string>
-    <string name="menu_view_cart">3D-Modulmenü</string>
     <string name="audio_off_fmt">Ton ist aus: %1$s</string>
     <string name="audio_off_focus">eine andere App spielt Ton ab</string>
     <string name="audio_off_focus_toast">Eine andere App spielt Ton ab, daher ist der Spielton vorerst pausiert</string>
@@ -1318,9 +1316,6 @@
     <string name="crashlog_zip_failed">Die ZIP-Datei konnte nicht gespeichert werden</string>
     <string name="menu_send_sound">Ton aufnehmen und senden (letzte 10 s)</string>
     <string name="menu_title_game">Menü</string>
-    <string name="menu_to_box">Zum Boxart-Menü wechseln</string>
-    <string name="menu_to_cart3d">Zum 3D-Modulmenü wechseln</string>
-    <string name="menu_to_simple">Zum einfachen Menü wechseln</string>
     <string name="padcal_done">Fertig: A, B, X und Y funktionieren jetzt wie gedrückt (A = Bestätigen, B = Zurück in Menüs)</string>
     <string name="padcal_msg_a">1. Drücke die mit „A“ beschriftete Taste am Gerät.</string>
     <string name="padcal_msg_b">2. Drücke jetzt die mit „B“ beschriftete Taste.</string>

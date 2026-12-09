@@ -1285,7 +1285,6 @@
     <string name="cart_hint">左右滑動選擇・點中間開始・長按開啟選單</string>
     <string name="cart_color_title">卡帶顏色</string>
     <string name="cart_color_auto">自動（真實卡帶）：%1$s</string>
-    <string name="menu_view_list">以清單顯示</string>
     <string name="add_folder_import">選擇資料夾並匯入（將其中所有遊戲複製到應用程式）</string>
     <string name="folder_pick_how">選擇資料夾的方式</string>
     <string name="folder_pick_system">用 Android 的選擇畫面（一般）</string>
@@ -1323,7 +1322,6 @@
     <string name="rom_boxart_pick">從圖片選擇封面</string>
     <string name="boxart_set">已更換封面</string>
     <string name="cart3d_failed">無法開啟卡帶顯示，改用簡單清單顯示</string>
-    <string name="menu_view_cart">3D 卡帶選單</string>
     <string name="audio_off_fmt">聲音已關閉：%1$s</string>
     <string name="audio_off_focus">其他應用程式正在播放聲音</string>
     <string name="audio_off_focus_toast">其他應用程式正在播放聲音，遊戲聲音暫時暫停</string>
@@ -1346,9 +1344,6 @@
     <string name="crashlog_zip_failed">無法儲存 zip</string>
     <string name="menu_send_sound">錄製並傳送聲音（最近 10 秒）</string>
     <string name="menu_title_game">選單</string>
-    <string name="menu_to_box">切換到封面選單</string>
-    <string name="menu_to_cart3d">切換到 3D 卡匣選單</string>
-    <string name="menu_to_simple">切換到簡易選單</string>
     <string name="padcal_done">完成：A、B、X、Y 現在依按下的方式運作（選單中 A = 確定，B = 返回）</string>
     <string name="padcal_msg_a">1. 請按裝置上標有「A」的按鈕。</string>
     <string name="padcal_msg_b">2. 現在請按標有「B」的按鈕。</string>

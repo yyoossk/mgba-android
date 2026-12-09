@@ -1257,7 +1257,6 @@
     <string name="cart_hint">اسحب للاختيار · اضغط الخرطوشة الوسطى للعب · اضغط مطولًا للقائمة</string>
     <string name="cart_color_title">لون الخرطوشة</string>
     <string name="cart_color_auto">تلقائي (الخرطوشة الحقيقية): %1$s</string>
-    <string name="menu_view_list">عرض كقائمة</string>
     <string name="add_folder_import">اختر مجلدًا واستورد (ينسخ كل ألعابه إلى التطبيق)</string>
     <string name="folder_pick_how">طريقة اختيار المجلد</string>
     <string name="folder_pick_system">بأداة اختيار أندرويد (المعتاد)</string>
@@ -1295,7 +1294,6 @@
     <string name="rom_boxart_pick">اختيار صورة العلبة من صورة</string>
     <string name="boxart_set">تم تغيير صورة العلبة</string>
     <string name="cart3d_failed">تعذّر فتح عرض الخراطيش، فتُعرض القائمة البسيطة</string>
-    <string name="menu_view_cart">قائمة الخراطيش ثلاثية الأبعاد</string>
     <string name="audio_off_fmt">الصوت متوقف: %1$s</string>
     <string name="audio_off_focus">تطبيق آخر يشغّل صوتًا</string>
     <string name="audio_off_focus_toast">يشغّل تطبيق آخر صوتًا، لذا أُوقف صوت اللعبة مؤقتًا</string>
@@ -1318,9 +1316,6 @@
     <string name="crashlog_zip_failed">تعذّر حفظ ملف zip</string>
     <string name="menu_send_sound">تسجيل الصوت وإرساله (آخر 10 ثوانٍ)</string>
     <string name="menu_title_game">القائمة</string>
-    <string name="menu_to_box">التبديل إلى قائمة صور العلب</string>
-    <string name="menu_to_cart3d">التبديل إلى قائمة الخراطيش ثلاثية الأبعاد</string>
-    <string name="menu_to_simple">التبديل إلى القائمة البسيطة</string>
     <string name="padcal_done">تم: تعمل الأزرار A وB وX وY الآن كما ضُغطت (في القوائم A = تأكيد، B = رجوع)</string>
     <string name="padcal_msg_a">1. اضغط الزر المكتوب عليه \"A\" في الجهاز.</string>
     <string name="padcal_msg_b">2. اضغط الآن الزر المكتوب عليه \"B\".</string>

@@ -16,7 +16,7 @@
 | `refreshArt(names?)` | ボックスアートが届いたゲームだけ描き直す（`null` なら全部） |
 | `onLaunch(entry)` | ゲームを起動する |
 | `onMenu(entry)` | ゲームの長押しメニュー（`MainActivity.showRomMenu`） |
-| `onSettings()` | 右上の歯車（`MainActivity.showBoxMenuGear`：シンプルなメニューに切り替える・設定・並べ替え・お気に入りだけ・ゲームを追加） |
+| `onSettings()` | 右上の歯車（`MainActivity.showBoxMenuGear`：メニューの見た目・設定・並べ替え・お気に入りだけ・ゲームを追加） |
 
 使ってよい道具：
 - ボックスアートの画像：`BoxArt.file(store, entry.name)`（PNG。無いこともある）、縮小して読む `BoxArt.thumb(file, maxPx)`

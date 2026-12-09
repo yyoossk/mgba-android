@@ -153,14 +153,21 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             if (done || settingsMenuOpen) return@runOnUiThread
             settingsMenuOpen = true
             val prefs = Library.prefs(this)
-            // 一番上は「シンプルなメニューに切り替える」。並びの番号 → 一覧の画面に渡す番号（0 設定・1 並べ替え・2 お気に入り・3 シンプル・4 追加）
-            val codes = intArrayOf(3, 5, 0, 1, 2, 4)
+            // 一番上は「メニューの見た目」（どのメニューでも同じ 1 つの項目。v1.16.7）。並びの番号 → 一覧の画面に渡す番号
+            // （0 設定・1 並べ替え・2 お気に入り・3 シンプル・4 追加・5 ボックスアート。7 ＝ 見た目を選ぶ画面をここで出す）
+            val codes = intArrayOf(7, 0, 1, 2, 4)
             PadDialog(this)
-                .setItems(arrayOf(getString(R.string.menu_to_simple), getString(R.string.menu_to_box), getString(R.string.settings_title), getString(R.string.menu_sort),
+                .setItems(arrayOf(getString(R.string.pg_libraryStyle_title), getString(R.string.settings_title), getString(R.string.menu_sort),
                     (if (prefs.getBoolean("onlyFavorites", false)) "✓ " else "") + getString(R.string.menu_only_fav),
                     getString(R.string.add_title))) { _, which ->
                     val code = codes[which]
-                    if (code == 0) SettingsActivity.open(this, null)
+                    if (code == 7) MenuStyle.choose(this) { v ->
+                        if (v == "cart") return@choose
+                        done = true
+                        setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_ACTION, ACTION_SETTINGS).putExtra(RESULT_ITEM, if (v == "box") 5 else 3))
+                        finish()
+                    }
+                    else if (code == 0) SettingsActivity.open(this, null)
                     else {
                         done = true
                         setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_ACTION, ACTION_SETTINGS).putExtra(RESULT_ITEM, code))
