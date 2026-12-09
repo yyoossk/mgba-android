@@ -112,7 +112,9 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         val model = str("gbModel", "")
         val effModel = model.ifEmpty { runCatching { global.getString("gbDefaultModel", "CGB") }.getOrNull()?.takeIf { it.isNotEmpty() } ?: "CGB" }
         if (model.isNotEmpty()) {
-            for (key in listOf("gb.model", "sgb.model", "cgb.model", "cgb.hybridModel", "cgb.sgbModel")) put(key, model)
+            for (key in listOf("gb.model", "sgb.model", "cgb.hybridModel", "cgb.sgbModel")) put(key, model)
+            // GBC 専用のソフトは GBC・GBA でしか動かない（本物の SGB・GB に差すと「カラー専用」の画面になる）ので、そのほかの機種を選んでも GBC のまま（v1.16.4）
+            put("cgb.model", if (model == "AGB") "AGB" else "CGB")
         } else {
             val def = effModel
             for (key in listOf("gb.model", "sgb.model", "cgb.hybridModel", "cgb.sgbModel")) put(key, def)
@@ -121,7 +123,8 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("sgb.borders", if (bool("sgbBorders", true)) "1" else "0")
         put("gb.colors", str("gbColors", "0"))
         // 白黒の色：ゲームの設定で決めていなければ、ゲームボーイはふつうのモノクロ（緑っぽい）、ポケットはポケットの見た目（灰色）
-        put("android.gbPalette", str("gbPalette", "").ifEmpty { when (effModel) { "DMG" -> "1"; "MGB" -> "2"; else -> "-1" } })
+        // スーパーゲームボーイは、SGB に対応していないソフトでも本物と同じ「1-A」の色（v1.16.4）
+        put("android.gbPalette", str("gbPalette", "").ifEmpty { when (effModel) { "DMG" -> "1"; "MGB" -> "2"; "SGB", "SGB2" -> "16"; else -> "-1" } })
         // v1.11.12：GBC・GBA の本体を選んだときは、白黒のソフトも本物の GBC と同じように色づけする（白黒の色・色の表を自分で選んでいないとき）。
         //   1 = GBC、2 = GBA（液晶の色の式を本体に合わせるため）
         val colorizeModel = effModel == "CGB" || effModel == "AGB" || effModel == "SCGB"

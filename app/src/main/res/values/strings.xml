@@ -1388,4 +1388,11 @@
     <string name="menu_to_box">Switch to the box art menu</string>
     <string name="menu_to_cart3d">Switch to the 3D cartridge menu</string>
     <string name="cheat_online_none_for_game">No cheats for this game were found online</string>
+    <string name="bios_failed_title">Could not set the BIOS</string>
+    <string name="bios_failed_size">The file size is different. This BIOS must be %1$s bytes.</string>
+    <string name="bios_failed_sgb">The file size is different (it must be %1$s bytes).\n\nUse the Super Game Boy boot ROM on the Game Boy side (sgb_boot.bin, 256 bytes; the Super Game Boy 2 one also works). The Super Famicom / Super Nintendo cartridge ROM of the Super Game Boy (.sfc, .smc) cannot be used.</string>
+    <string name="sgb_use_title">Play Game Boy games on the Super Game Boy?</string>
+    <string name="sgb_use_msg">Game Boy games will start on the Super Game Boy (with the SGB start-up screen, borders and colors of SGB-enhanced games). Game Boy Color-only games still run on the Game Boy Color.\n\nYou can change this later in Settings → %1$s, and per game in its settings → %2$s.</string>
+    <string name="sgb_use_yes">Use Super Game Boy</string>
+    <string name="sgb_use_no">Not now</string>
 </resources>

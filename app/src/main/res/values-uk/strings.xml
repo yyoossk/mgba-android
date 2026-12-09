@@ -1360,4 +1360,11 @@
     <string-array name="filter_names"><item>Пікселі (найближчий сусід)</item><item>Чітко (рекомендовано)</item><item>Згладжено</item></string-array>
     <string-array name="librarystyle_entries"><item>Просте меню</item><item>Меню 3D-картриджів</item><item>Меню обкладинок</item></string-array>
     <string-array name="viewer_pages"><item>Тайли</item><item>Спрайти</item><item>Палітри</item><item>Регістри вводу-виводу</item></string-array>
+    <string name="bios_failed_title">Не вдалося встановити BIOS</string>
+    <string name="bios_failed_size">Неправильний розмір файлу. Цей BIOS має бути розміром %1$s байт.</string>
+    <string name="bios_failed_sgb">Неправильний розмір файлу (потрібно %1$s байт).\n\nВиберіть завантажувальний ROM Super Game Boy з боку Game Boy (sgb_boot.bin, 256 байт; підійде й від Super Game Boy 2). ROM картриджа Super Game Boy для SNES (.sfc, .smc) використати не можна.</string>
+    <string name="sgb_use_title">Запускати ігри Game Boy на Super Game Boy?</string>
+    <string name="sgb_use_msg">Ігри Game Boy запускатимуться на Super Game Boy (із заставкою SGB, рамками й кольорами в іграх із підтримкою SGB). Ігри лише для Game Boy Color і далі запускаються на Game Boy Color.\n\nПізніше це можна змінити в Налаштування → %1$s, а для окремої гри — в її налаштуваннях → %2$s.</string>
+    <string name="sgb_use_yes">Використовувати Super Game Boy</string>
+    <string name="sgb_use_no">Не зараз</string>
 </resources>

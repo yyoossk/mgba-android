@@ -1360,4 +1360,11 @@
     <string-array name="filter_names"><item>Piksel (en yakın komşu)</item><item>Keskin (önerilen)</item><item>Yumuşak</item></string-array>
     <string-array name="librarystyle_entries"><item>Basit menü</item><item>3D kartuş menüsü</item><item>Kutu resmi menüsü</item></string-array>
     <string-array name="viewer_pages"><item>Döşemeler</item><item>Spritelar</item><item>Paletler</item><item>G/Ç yazmaçları</item></string-array>
+    <string name="bios_failed_title">BIOS ayarlanamadı</string>
+    <string name="bios_failed_size">Dosya boyutu farklı. Bu BIOS %1$s bayt olmalı.</string>
+    <string name="bios_failed_sgb">Dosya boyutu farklı (%1$s bayt gerekli).\n\nGame Boy tarafındaki Super Game Boy açılış ROM\'unu seçin (sgb_boot.bin, 256 bayt; Super Game Boy 2\'ninki de olur). Super Game Boy\'un SNES kartuş ROM\'u (.sfc, .smc) kullanılamaz.</string>
+    <string name="sgb_use_title">Game Boy oyunları Super Game Boy\'da çalışsın mı?</string>
+    <string name="sgb_use_msg">Game Boy oyunları Super Game Boy\'da başlar (SGB açılış ekranı, SGB destekli oyunlarda çerçeve ve renkler). Yalnızca Game Boy Color oyunları yine Game Boy Color\'da çalışır.\n\nBunu daha sonra Ayarlar → %1$s bölümünden, oyun başına ise oyunun ayarları → %2$s bölümünden değiştirebilirsiniz.</string>
+    <string name="sgb_use_yes">Super Game Boy kullan</string>
+    <string name="sgb_use_no">Şimdi değil</string>
 </resources>

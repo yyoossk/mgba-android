@@ -1360,4 +1360,11 @@
     <string-array name="filter_names"><item>Điểm ảnh (láng giềng gần nhất)</item><item>Sắc nét (khuyên dùng)</item><item>Mượt</item></string-array>
     <string-array name="librarystyle_entries"><item>Menu đơn giản</item><item>Menu băng 3D</item><item>Menu ảnh bìa</item></string-array>
     <string-array name="viewer_pages"><item>Ô</item><item>Sprite</item><item>Bảng màu</item><item>Thanh ghi IO</item></string-array>
+    <string name="bios_failed_title">Không thể đặt BIOS</string>
+    <string name="bios_failed_size">Kích thước tệp không đúng. BIOS này phải có %1$s byte.</string>
+    <string name="bios_failed_sgb">Kích thước tệp không đúng (cần %1$s byte).\n\nHãy dùng ROM khởi động Super Game Boy phía Game Boy (sgb_boot.bin, 256 byte; của Super Game Boy 2 cũng được). Không thể dùng ROM băng SNES của Super Game Boy (.sfc, .smc).</string>
+    <string name="sgb_use_title">Chạy trò chơi Game Boy trên Super Game Boy?</string>
+    <string name="sgb_use_msg">Trò chơi Game Boy sẽ khởi động trên Super Game Boy (có màn hình khởi động SGB, viền và màu ở trò chơi hỗ trợ SGB). Trò chơi chỉ dành cho Game Boy Color vẫn chạy trên Game Boy Color.\n\nBạn có thể đổi sau trong Cài đặt → %1$s, và cho từng trò chơi trong cài đặt của trò chơi đó → %2$s.</string>
+    <string name="sgb_use_yes">Dùng Super Game Boy</string>
+    <string name="sgb_use_no">Để sau</string>
 </resources>

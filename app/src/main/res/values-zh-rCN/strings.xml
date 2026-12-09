@@ -1385,4 +1385,11 @@
     <string-array name="colorformula_entries"><item>自动（GBC：SameBoy，GBA：pokefan531）</item><item>SameBoy（Modern - Balanced）</item><item>Gambatte（RetroArch GBC 默认）</item><item>ares / higan</item><item>pokefan531（libretro）</item><item>SameBoy（Modern - Boost Contrast：清晰鲜艳）</item></string-array>
     <string-array name="colortone_entries"><item>原样</item><item>适合 OLED 屏幕（黑色更深，略微更浓郁）</item><item>鲜艳</item><item>更亮</item></string-array>
     <string-array name="librarystyle_entries"><item>简易菜单</item><item>3D 卡带菜单</item><item>封面菜单</item></string-array>
+    <string name="bios_failed_title">无法设置 BIOS</string>
+    <string name="bios_failed_size">文件大小不对。此 BIOS 应为 %1$s 字节。</string>
+    <string name="bios_failed_sgb">文件大小不对（需要 %1$s 字节）。\n\n请选择 Game Boy 端的超级 Game Boy 启动 ROM（sgb_boot.bin，256 字节；超级 Game Boy 2 的也可以）。不能使用插在超级任天堂上的超级 Game Boy 卡带 ROM（.sfc、.smc）。</string>
+    <string name="sgb_use_title">要在超级 Game Boy 上运行 Game Boy 游戏吗？</string>
+    <string name="sgb_use_msg">Game Boy 游戏将在超级 Game Boy 上启动（显示 SGB 启动画面，以及支持 SGB 的游戏的边框和颜色）。Game Boy Color 专用游戏仍在 Game Boy Color 上运行。\n\n之后可在 设置 → %1$s 中更改，单个游戏可在该游戏的设置 → %2$s 中更改。</string>
+    <string name="sgb_use_yes">使用超级 Game Boy</string>
+    <string name="sgb_use_no">暂不</string>
 </resources>

@@ -1360,4 +1360,11 @@
     <string-array name="filter_names"><item>Píxel (vecino más cercano)</item><item>Nítido (recomendado)</item><item>Suave</item></string-array>
     <string-array name="librarystyle_entries"><item>Menú simple</item><item>Menú de cartuchos 3D</item><item>Menú de carátulas</item></string-array>
     <string-array name="viewer_pages"><item>Tiles</item><item>Sprites</item><item>Paletas</item><item>Registros de E/S</item></string-array>
+    <string name="bios_failed_title">No se pudo establecer la BIOS</string>
+    <string name="bios_failed_size">El tamaño del archivo no coincide. Esta BIOS debe ocupar %1$s bytes.</string>
+    <string name="bios_failed_sgb">El tamaño del archivo no coincide (se necesitan %1$s bytes).\n\nUsa la ROM de arranque del Super Game Boy del lado de Game Boy (sgb_boot.bin, 256 bytes; la del Super Game Boy 2 también sirve). La ROM del cartucho de Super Nintendo del Super Game Boy (.sfc, .smc) no se puede usar.</string>
+    <string name="sgb_use_title">¿Jugar los juegos de Game Boy en el Super Game Boy?</string>
+    <string name="sgb_use_msg">Los juegos de Game Boy se iniciarán en el Super Game Boy (con la pantalla de inicio de SGB y los bordes y colores de los juegos compatibles). Los juegos exclusivos de Game Boy Color siguen funcionando en Game Boy Color.\n\nPuedes cambiarlo luego en Ajustes → %1$s, y por juego en sus ajustes → %2$s.</string>
+    <string name="sgb_use_yes">Usar Super Game Boy</string>
+    <string name="sgb_use_no">Ahora no</string>
 </resources>

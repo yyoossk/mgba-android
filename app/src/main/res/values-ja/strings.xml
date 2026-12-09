@@ -1385,4 +1385,11 @@
     <string name="menu_to_box">ボックスアートのメニューに切り替える</string>
     <string name="menu_to_cart3d">3D カートリッジメニューに切り替える</string>
     <string name="cheat_online_none_for_game">このゲームのチートは、ネットに見つかりませんでした</string>
+    <string name="bios_failed_title">BIOS を設定できませんでした</string>
+    <string name="bios_failed_size">ファイルの大きさが違います。この BIOS は %1$s バイトです。</string>
+    <string name="bios_failed_sgb">ファイルの大きさが違います（%1$s バイトのものが必要です）。\n\nゲームボーイ側のスーパーゲームボーイの起動 ROM（sgb_boot.bin・256 バイト。スーパーゲームボーイ2 のものも使えます）を選んでください。スーパーファミコンに差すスーパーゲームボーイのカートリッジの ROM（.sfc・.smc）は使えません。</string>
+    <string name="sgb_use_title">ゲームボーイのソフトをスーパーゲームボーイで動かしますか？</string>
+    <string name="sgb_use_msg">ゲームボーイのソフトを、スーパーゲームボーイで起動します（SGB の起動画面、SGB 対応ソフトの枠と色）。ゲームボーイカラー専用のソフトは、これまでどおりゲームボーイカラーで動きます。\n\nあとから 設定 → %1$s で変えられます。ゲームごとには、そのゲームの設定 → %2$s で変えられます。</string>
+    <string name="sgb_use_yes">スーパーゲームボーイで動かす</string>
+    <string name="sgb_use_no">今はしない</string>
 </resources>

@@ -1360,4 +1360,11 @@
     <string-array name="filter_names"><item>Piksel (tetangga terdekat)</item><item>Tajam (disarankan)</item><item>Halus</item></string-array>
     <string-array name="librarystyle_entries"><item>Menu sederhana</item><item>Menu kartrid 3D</item><item>Menu box art</item></string-array>
     <string-array name="viewer_pages"><item>Tile</item><item>Sprite</item><item>Palet</item><item>Register IO</item></string-array>
+    <string name="bios_failed_title">BIOS tidak dapat diatur</string>
+    <string name="bios_failed_size">Ukuran file berbeda. BIOS ini harus %1$s byte.</string>
+    <string name="bios_failed_sgb">Ukuran file berbeda (diperlukan %1$s byte).\n\nGunakan ROM boot Super Game Boy sisi Game Boy (sgb_boot.bin, 256 byte; milik Super Game Boy 2 juga bisa). ROM kartrid SNES Super Game Boy (.sfc, .smc) tidak dapat digunakan.</string>
+    <string name="sgb_use_title">Mainkan game Game Boy di Super Game Boy?</string>
+    <string name="sgb_use_msg">Game Game Boy akan dimulai di Super Game Boy (dengan layar pembuka SGB serta bingkai dan warna pada game yang mendukung SGB). Game khusus Game Boy Color tetap berjalan di Game Boy Color.\n\nAnda dapat mengubahnya nanti di Pengaturan → %1$s, dan per game di pengaturan game tersebut → %2$s.</string>
+    <string name="sgb_use_yes">Gunakan Super Game Boy</string>
+    <string name="sgb_use_no">Nanti saja</string>
 </resources>

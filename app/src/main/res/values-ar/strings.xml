@@ -1360,4 +1360,11 @@
     <string-array name="filter_names"><item>بكسل (أقرب جار)</item><item>حاد (موصى به)</item><item>ناعم</item></string-array>
     <string-array name="librarystyle_entries"><item>القائمة البسيطة</item><item>قائمة الخراطيش ثلاثية الأبعاد</item><item>قائمة صور العلب</item></string-array>
     <string-array name="viewer_pages"><item>البلاطات</item><item>الشخصيات</item><item>اللوحات</item><item>سجلات الإدخال والإخراج</item></string-array>
+    <string name="bios_failed_title">تعذّر ضبط BIOS</string>
+    <string name="bios_failed_size">حجم الملف مختلف. يجب أن يكون حجم BIOS هذا %1$s بايت.</string>
+    <string name="bios_failed_sgb">حجم الملف مختلف (المطلوب %1$s بايت).\n\nاختر ROM الإقلاع لـ Super Game Boy من جهة Game Boy ‏(sgb_boot.bin، ‏256 بايت؛ ويصلح أيضًا الخاص بـ Super Game Boy 2). لا يمكن استخدام ROM خرطوشة SNES الخاصة بـ Super Game Boy ‏(.sfc و.smc).</string>
+    <string name="sgb_use_title">تشغيل ألعاب Game Boy على Super Game Boy؟</string>
+    <string name="sgb_use_msg">ستبدأ ألعاب Game Boy على Super Game Boy (مع شاشة بدء SGB وإطارات وألوان الألعاب الداعمة لـ SGB). أما الألعاب المخصصة لـ Game Boy Color فستبقى على Game Boy Color.\n\nيمكنك تغيير ذلك لاحقًا من الإعدادات ← %1$s، ولكل لعبة من إعداداتها ← %2$s.</string>
+    <string name="sgb_use_yes">استخدام Super Game Boy</string>
+    <string name="sgb_use_no">ليس الآن</string>
 </resources>

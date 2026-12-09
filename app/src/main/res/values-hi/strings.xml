@@ -1360,4 +1360,11 @@
     <string-array name="filter_names"><item>पिक्सेल (निकटतम पड़ोसी)</item><item>तीखा (अनुशंसित)</item><item>सहज</item></string-array>
     <string-array name="librarystyle_entries"><item>सरल मेनू</item><item>3D कार्ट्रिज मेनू</item><item>बॉक्स आर्ट मेनू</item></string-array>
     <string-array name="viewer_pages"><item>टाइल</item><item>स्प्राइट</item><item>पैलेट</item><item>IO रजिस्टर</item></string-array>
+    <string name="bios_failed_title">BIOS सेट नहीं हो सका</string>
+    <string name="bios_failed_size">फ़ाइल का आकार अलग है। यह BIOS %1$s बाइट का होना चाहिए।</string>
+    <string name="bios_failed_sgb">फ़ाइल का आकार अलग है (%1$s बाइट चाहिए)।\n\nGame Boy की तरफ़ का Super Game Boy बूट ROM चुनें (sgb_boot.bin, 256 बाइट; Super Game Boy 2 वाला भी चलेगा)। Super Game Boy का SNES कार्ट्रिज ROM (.sfc, .smc) इस्तेमाल नहीं हो सकता।</string>
+    <string name="sgb_use_title">Game Boy गेम Super Game Boy पर चलाएँ?</string>
+    <string name="sgb_use_msg">Game Boy गेम Super Game Boy पर शुरू होंगे (SGB स्टार्ट स्क्रीन, और SGB समर्थित गेम में बॉर्डर व रंग)। केवल Game Boy Color वाले गेम पहले की तरह Game Boy Color पर चलेंगे।\n\nइसे बाद में सेटिंग्स → %1$s में बदल सकते हैं, और हर गेम के लिए उसकी सेटिंग्स → %2$s में।</string>
+    <string name="sgb_use_yes">Super Game Boy उपयोग करें</string>
+    <string name="sgb_use_no">अभी नहीं</string>
 </resources>

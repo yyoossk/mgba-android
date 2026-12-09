@@ -83,8 +83,26 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         val b = biosTarget ?: return@registerForActivityResult
         if (uri != null) {
             val ok = store.importBios(b, uri)
-            Toast.makeText(requireContext(), if (ok) R.string.bios_set else R.string.bios_failed, Toast.LENGTH_LONG).show()
+            // v1.16.4：大きさが違うときは、何を入れればよいかを機種ごとに出す（SGB はスーパーファミコンのカートリッジの ROM ではなく、ゲームボーイ側の起動 ROM）
+            if (!ok) {
+                PadDialog(requireContext()).setTitle(R.string.bios_failed_title)
+                    .setMessage(getString(if (b == RomStore.Bios.SGB) R.string.bios_failed_sgb else R.string.bios_failed_size, b.sizes.joinToString("・") { "$it" }))
+                    .setPositiveButton(android.R.string.ok, null).show()
+            } else Toast.makeText(requireContext(), R.string.bios_set, Toast.LENGTH_LONG).show()
             updateSummaries()
+            // SGB の起動 ROM を入れたら、ゲームボーイのソフトをスーパーゲームボーイで動かすかを聞く（設定 → ゲーム → 「ゲームボーイのソフトを動かす機種」と同じ）
+            if (ok && b == RomStore.Bios.SGB) {
+                val g = GameConfig.globalPrefs(requireContext())
+                if (g.getString("gbDefaultModel", "CGB") != "SGB") PadDialog(requireContext())
+                    .setTitle(R.string.sgb_use_title)
+                    .setMessage(getString(R.string.sgb_use_msg, getString(R.string.pg_scr_core_title) + " → " + getString(R.string.pg_gbDefaultModel_title),
+                        getString(R.string.pgm_gbModel_title)))
+                    .setPositiveButton(R.string.sgb_use_yes) { _, _ ->
+                        g.edit().putString("gbDefaultModel", "SGB").apply()
+                        findPreference<androidx.preference.ListPreference>("gbDefaultModel")?.value = "SGB"
+                    }
+                    .setNegativeButton(R.string.sgb_use_no, null).show()
+            }
         }
     }
 
