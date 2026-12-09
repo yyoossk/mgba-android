@@ -218,7 +218,9 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.dsSmooth", if (bool("dsSmooth", autoHi)) "1" else "0")
         put("android.audioFloat", if (bool("audioFloat", autoHi)) "1" else "0")
         put("android.audioSpatial", if (bool("audioSpatial", true)) "1" else "0")
-        if (bool("hiResRate", autoHi)) AudioRoute.hiResRate(context)?.let { put("android.audioRate", it.toString()) }
+        // v1.16.2：ハイレゾの周波数は、設定で入れたときだけ（RetroArch と同じく端末のそのままの周波数が既定。
+        //   高い周波数では音のたまりの量（フレーム数）が足りなくなり、途切れの元になっていた）
+        if (bool("hiResRate", false)) AudioRoute.hiResRate(context)?.let { put("android.audioRate", it.toString()) }
         // 画面効果（自動なら端末の性能に合わせて高精細の拡大）・120Hz の間の絵
         put("android.screenEffect", screenEffect().toString())
         put("android.frameInterp", if (bool("frameInterp", false) && refreshRate >= 110f) "1" else "0")
@@ -403,6 +405,14 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         // v1.15.1：ゲームボーイは音の余裕を 128ms から（RetroArch の Android での既定の遅れと同じ。
         //   RetroArch のソースに「ほとんどの Android 端末では 64ms では少なすぎる」とある）
         if (gbGame) put("android.minSync", "128")
+        // v1.16.2：ゲームボーイは RetroArch と同じ素直な流れにする（音のたまりを自動で増減しない・途切れを予測の音で埋めない・
+        //   止まったと見て出力を開き直さない・始めに多めにためない）。どれも途中で音の流れを変えるので、ブツッの元になりうる
+        if (gbGame) {
+            put("android.audioAuto", "0")
+            put("android.audioPlc", "0")
+            put("android.audioWatchdog", "0")
+            put("android.audioStartBoost", "0")
+        }
         val fd = int("frameDelay", 0)
         put("android.frameDelay", if (fd < 0) "0" else fd.toString())
         if (fd < 0) put("android.frameDelayAuto", "1")

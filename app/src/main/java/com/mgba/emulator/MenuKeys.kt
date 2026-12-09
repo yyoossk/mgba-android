@@ -80,6 +80,16 @@ object MenuKeys {
         return code
     }
 
+    /** コントローラー（ゲームパッド・本体のボタン）から来たボタンか（画面の「戻る」操作・キーボードではない） */
+    fun fromPad(event: KeyEvent): Boolean {
+        val d = event.device ?: return false
+        if (d.isVirtual) return false
+        val src = event.source
+        return src and android.view.InputDevice.SOURCE_GAMEPAD == android.view.InputDevice.SOURCE_GAMEPAD ||
+            src and android.view.InputDevice.SOURCE_JOYSTICK == android.view.InputDevice.SOURCE_JOYSTICK ||
+            (event.keyCode in KeyEvent.KEYCODE_BUTTON_A..KeyEvent.KEYCODE_BUTTON_MODE)
+    }
+
     /** AYN の本体のコントローラー（Android には「Odin Handheld」「Odin Controller」「Ayn Odin」などの名前で届く） */
     fun isAynDevice(dev: android.view.InputDevice): Boolean {
         val n = (dev.name ?: "").lowercase(Locale.ROOT)

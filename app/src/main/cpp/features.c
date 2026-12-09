@@ -1273,6 +1273,7 @@ static void extraAfterLoad(const char* romPath, char** patches, int patchCount) 
 	audioAutoFloor = 1920;
 	/* v1.14.4：ゲームボーイは 64ms より下げない（RetroArch の既定の遅れと同じ。途切れを防ぐ） */
 	int minFrames = (int) ((int64_t) minSyncFrames * (SAMPLE_RATE > 0 ? SAMPLE_RATE : 48000) / 1000);
+	if (minFrames > RING_FRAMES / 2) minFrames = RING_FRAMES / 2; /* たまり場（16384）に入りきる量まで */
 	minSyncAbsFrames = minFrames;
 	if (minFrames > audioAutoFloor) audioAutoFloor = minFrames;
 	if (audioSyncFrames < audioAutoFloor) {

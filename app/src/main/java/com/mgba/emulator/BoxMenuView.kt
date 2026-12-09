@@ -55,7 +55,7 @@ import kotlin.math.roundToInt
  *
  * ■ 操作（3D のメニューと同じ）
  *   指：左右にすべらせて選ぶ（はなすと一番近いものに止まる）。真ん中をタップ → 起動。ほかをタップ → そこへ動く。長押し → メニュー
- *   ボタン：左右 → 選ぶ、A（決定） → 起動、X → メニュー、Y → 機種を順に切り替え、L・R（L2・R2） → 機種を前後に切り替え
+ *   ボタン：左右 → 選ぶ、A（決定） → 起動、X → メニュー、Y → 設定を開く、L・R（L2・R2） → 機種を前後に切り替え、B では閉じない
  */
 class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
 
@@ -437,7 +437,7 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BUTTON_A ->
                 if (event.repeatCount == 0) view.getOrNull(target)?.let { onLaunch?.invoke(it) }
             KeyEvent.KEYCODE_BUTTON_X -> if (event.repeatCount == 0) view.getOrNull(target)?.let { onMenu?.invoke(it) }
-            KeyEvent.KEYCODE_BUTTON_Y -> if (event.repeatCount == 0) selectTab(tab + 1)
+            KeyEvent.KEYCODE_BUTTON_Y -> { } // Y は MainActivity が設定を開く（v1.16.2）
             KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_L2 -> if (event.repeatCount == 0) selectTab(tab - 1)
             KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_R2 -> if (event.repeatCount == 0) selectTab(tab + 1)
             KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_BUTTON_START -> if (event.repeatCount == 0) onSettings?.invoke()

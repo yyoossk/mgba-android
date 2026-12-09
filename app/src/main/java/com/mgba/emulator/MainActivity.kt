@@ -41,6 +41,17 @@ class MainActivity : AppCompatActivity() {
             }
             return true
         }
+        // v1.16.2：コントローラーの Y → 設定を開く。B（戻る）ではアプリを閉じない（ダイアログが出ていないとき）
+        if (MenuKeys.fromPad(event) && !isFinishing) {
+            val padCode = runCatching { MenuKeys.menuPadKey(this, event) }.getOrDefault(c)
+            if (padCode == KeyEvent.KEYCODE_BUTTON_Y && PadCalibrate.which(this, event) == 0 || PadCalibrate.which(this, event) == 4) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) SettingsActivity.open(this, null)
+                return true
+            }
+            val t = MenuKeys.translated(this, event)
+            if (t.keyCode == KeyEvent.KEYCODE_BACK) return true
+            return super.dispatchKeyEvent(t)
+        }
         return super.dispatchKeyEvent(MenuKeys.translated(this, event))
     }
 

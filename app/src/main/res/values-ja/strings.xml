@@ -1392,4 +1392,5 @@
     <string name="send_sound_failed">音を記録できませんでした</string>
     <string name="menu_to_box">ボックスアートのメニューに切り替える</string>
     <string name="menu_to_cart3d">3D カートリッジメニューに切り替える</string>
+    <string name="cheat_online_none_for_game">このゲームのチートは、ネットに見つかりませんでした</string>
 </resources>

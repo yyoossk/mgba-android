@@ -266,45 +266,68 @@ class CheatsActivity : AppCompatActivity() {
     }
 
     /** 第29弾：チートの一覧（libretro-database の cht フォルダ）をネットから探して取り込む */
+    /*
+     * ネットからチートを探す（v1.16.2）：
+     *   ・libretro-database の cht（GB・GBC は両方のフォルダを見る）
+     *   ・OpenEmu のチート集（ROM の MD5 でぴったり合うものだけ）
+     * 出すのはこのゲームのものだけ：ROM の中身から見分けた正しい名前（と、ほかの地域の名前）・ファイル名の題名と、
+     * かっこ（地域・版）を除いた題名が同じものに限る（前は言葉が 1 つ合うだけで別のゲームも出ていた）
+     */
     private fun searchOnline() {
         val ext = romName.substringAfterLast('.', "").lowercase()
-        val system = when (ext) {
-            "gb", "dmg", "sgb" -> "Nintendo - Game Boy"
-            "gbc", "cgb" -> "Nintendo - Game Boy Color"
-            else -> "Nintendo - Game Boy Advance"
+        val systems = when (ext) {
+            "gb", "dmg", "sgb", "gbc", "cgb" -> listOf("Nintendo - Game Boy", "Nintendo - Game Boy Color")
+            else -> listOf("Nintendo - Game Boy Advance")
         }
         Toast.makeText(this, R.string.cheat_online_loading, Toast.LENGTH_SHORT).show()
         val app = applicationContext
         Thread {
-            val list = runCatching { onlineList(app, system) }.getOrNull()
-            // ROM の中身から見分けた正しい名前（No-Intro）。libretro のチート集はこの名前で並んでいるので、ぴったり合うものを一番上に（v1.11.0）
-            val ident = runCatching {
-                RomStore(app).listRoms().firstOrNull { it.name == romName }?.let { RomIdent.identify(app, it) }
-            }.getOrNull()
+            val list = systems.flatMap { sys -> runCatching { onlineList(app, sys) }.getOrDefault(emptyList()) }
+            val entry = runCatching { RomStore(app).listRoms().firstOrNull { it.name == romName } }.getOrNull()
+            val ident = entry?.let { runCatching { RomIdent.identify(app, it) }.getOrNull() }
+            val exact = (ident?.let { runCatching { RomIdent.otherRegions(app, it) }.getOrDefault(emptyList()) + it } ?: emptyList()).map { it.lowercase() }.toSet()
+            val titles = (exact + romName.substringBeforeLast('.').lowercase()).map { baseTitle(it) }.filter { it.length >= 2 }.toSet()
+            val ranked = list.mapNotNull { (n, u) ->
+                val nn = n.substringBeforeLast('.').lowercase()
+                when {
+                    nn in exact -> Triple(n, u, 2)
+                    baseTitle(nn) in titles -> Triple(n, u, 1)
+                    else -> null
+                }
+            }.distinctBy { it.first }.sortedByDescending { it.third }.take(40)
+            // OpenEmu のチート集（MD5 でぴったり）
+            val oe = entry?.let { e -> runCatching { openEmuCheats(app, e.file) }.getOrNull() } ?: emptyList()
             runOnUiThread {
                 if (isFinishing) return@runOnUiThread
-                if (list == null) {
+                if (list.isEmpty() && oe.isEmpty()) {
                     Toast.makeText(this, R.string.cheat_online_failed, Toast.LENGTH_LONG).show()
                     return@runOnUiThread
                 }
-                val words = (romName.substringBeforeLast('.') + " " + (ident ?: "")).lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }
-                val exact = ident?.let { RomIdent.otherRegions(app, it) + it }?.map { it.lowercase() }?.toSet() ?: emptySet()
-                val ranked = list.map { (n, u) -> Triple(n, u, words.count { n.lowercase().contains(it) } + (if (n.substringBeforeLast('.').lowercase() in exact) 1000 else 0)) }
-                    .filter { it.third > 0 }
-                    .sortedByDescending { it.third }
-                    .take(40)
-                if (ranked.isEmpty()) {
-                    Toast.makeText(this, getString(R.string.cheat_db_none, list.size), Toast.LENGTH_LONG).show()
+                val items = ArrayList<Pair<String, () -> Unit>>()
+                if (oe.isNotEmpty()) items += "OpenEmu（${oe.size}）" to {
+                    oe.forEach { it.enabled = false }
+                    cheats.addAll(oe)
+                    saveAll()
+                    Toast.makeText(this, getString(R.string.cheat_imported, oe.size), Toast.LENGTH_SHORT).show()
+                }
+                for ((n, u, _) in ranked) items += ("libretro：" + n.substringBeforeLast('.')) to { downloadCht(u) }
+                if (items.isEmpty()) {
+                    Toast.makeText(this, R.string.cheat_online_none_for_game, Toast.LENGTH_LONG).show()
                     return@runOnUiThread
                 }
                 PadDialog(this)
                     .setTitle(R.string.cheat_online)
-                    .setItems(ranked.map { it.first.substringBeforeLast('.') }.toTypedArray()) { _, which -> downloadCht(ranked[which].second) }
+                    .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() }
                     .setNegativeButton(android.R.string.cancel, null)
                     .show()
             }
         }.apply { isDaemon = true }.start()
     }
+
+    /** かっこ（地域・版・言語）と記号を除いた題名（「Pokemon - Crystal Version (USA, Europe) (Rev 1)」→「pokemoncrystalversion」） */
+    private fun baseTitle(n: String): String =
+        n.lowercase().replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), "").replace("&", "and")
+            .replace(Regex("[^\\p{L}\\p{N}]+"), "")
 
     private fun downloadCht(url: String) {
         Thread {
@@ -410,6 +433,29 @@ class CheatsActivity : AppCompatActivity() {
                 val dl = o.optString("download_url").takeIf { it.startsWith("https://") }
                     ?: ("https://raw.githubusercontent.com/libretro/libretro-database/master/cht/$enc/" + java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20"))
                 out += name to dl
+            }
+            return out
+        }
+
+        /** OpenEmu のチート集から、ROM の MD5 がぴったり合うゲームのチート（1 日のあいだは覚えておいたものを使う） */
+        fun openEmuCheats(context: Context, rom: File?): List<Cheat> {
+            if (rom == null || !rom.exists()) return emptyList()
+            val md5 = java.security.MessageDigest.getInstance("MD5").let { d ->
+                rom.inputStream().use { input -> val buf = ByteArray(65536); while (true) { val n = input.read(buf); if (n < 0) break; d.update(buf, 0, n) } }
+                d.digest().joinToString("") { "%02x".format(it) }
+            }
+            val cache = File(context.cacheDir, "openemu_cheats.xml")
+            val xml = if (cache.exists() && System.currentTimeMillis() - cache.lastModified() < 24L * 3600 * 1000) cache.readText() else
+                httpGet("https://raw.githubusercontent.com/OpenEmu/OpenEmu/master/OpenEmu/Other%20Assets/cheats-database.xml").also { cache.writeText(it) }
+            val out = ArrayList<Cheat>()
+            for (g in Regex("<game\\b[\\s\\S]*?</game>").findAll(xml)) {
+                val block = g.value
+                if (!Regex("md5=\"$md5\"", RegexOption.IGNORE_CASE).containsMatchIn(block)) continue
+                for (c in Regex("<cheat\\b[^>]*>").findAll(block)) {
+                    fun attr(a: String) = Regex("$a=\"([^\"]*)\"").find(c.value)?.groupValues?.get(1)?.let { android.text.Html.fromHtml(it, 0).toString() } ?: ""
+                    val code = attr("code").replace("+", "\n")
+                    if (code.isNotBlank()) out += Cheat(attr("description").ifEmpty { "OpenEmu" }, code, false)
+                }
             }
             return out
         }

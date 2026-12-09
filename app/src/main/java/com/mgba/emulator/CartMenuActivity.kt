@@ -187,11 +187,14 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             KeyEvent.KEYCODE_DPAD_LEFT -> "left"
             KeyEvent.KEYCODE_DPAD_RIGHT -> "right"
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BUTTON_START -> "choose"
-            KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y -> "menu"
+            KeyEvent.KEYCODE_BUTTON_X -> "menu"
+            // v1.16.2：Y は設定を開く
+            KeyEvent.KEYCODE_BUTTON_Y -> { if (event.repeatCount == 0 && !settingsMenuOpen) SettingsActivity.open(this, null); return true }
             KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_L2 -> "tab_prev" // L2・R2 でも「すべて・GB・GBC・GBA」を切り替える（v1.11.12）
             KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_R2 -> "tab_next"
             KeyEvent.KEYCODE_BUTTON_SELECT -> "settings"
-            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { finishWith(ACTION_BACK); return true }
+            // v1.16.2：コントローラーの B（戻る）ではアプリを閉じない（画面の「戻る」操作のときだけ閉じる）
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { if (!MenuKeys.fromPad(event)) finishWith(ACTION_BACK); return true }
             else -> return true
         }
         if (event.repeatCount > 0 && cmd != "left" && cmd != "right") return true
