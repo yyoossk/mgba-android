@@ -1353,10 +1353,6 @@
     <string name="menu_to_simple">シンプルなメニューに切り替える</string>
     <string name="menu_title_game">メニュー</string>
     <string name="padcal_title">本体のボタンを合わせる</string>
-    <string name="padcal_msg">本体の「A」と書いてあるボタンを押してください。\n\n届いた番号を見て、外付けのコントローラーと同じ動きになるように A・B の向きを決めます。</string>
-    <string name="padcal_done_swap">合わせました：この本体は A・B を入れ替えて、外付けのコントローラーと同じにします</string>
-    <string name="padcal_done_keep">合わせました：この本体はもともと外付けのコントローラーと同じです（入れ替えません）</string>
-    <string name="padcal_external">本体の A ボタンを押してください（外付けのコントローラーではなく）</string>
     <string name="padcal_pref_title">本体のボタンを合わせる（A・B・X・Y を押す）</string>
     <string name="padcal_pref_summary">本体の A・B・X・Y を順に押すと、押したとおりにゲームの A・B・X・Y（メニューの決定・戻る）になります</string>
     <string name="audio_off_fmt">音が止まっています：%1$s</string>
@@ -1368,11 +1364,7 @@
     <string name="audio_off_focus_toast">ほかのアプリが音を出しているので、ゲームの音を一時的に止めました</string>
     <string name="padcal_msg_a">1. 本体の「A」と書いてあるボタンを押してください。</string>
     <string name="padcal_msg_b">2. 次に「B」と書いてあるボタンを押してください。</string>
-    <string name="padcal_done">合わせました：A と書いてあるボタンがゲームの A（メニューでは決定）、B が B（メニューでは戻る）になります</string>
-    <string name="settings_need_restart_title">起動し直すと反映されます</string>
-    <string name="settings_need_restart_msg">変えた設定の中に、ゲームを起動し直したときに反映されるもの（機種・GBC の色づけ・白黒の色・スーパーゲームボーイの枠・BIOS・セーブの種類など）があります。\n\n「今すぐ起動し直す」を選ぶと、ゲーム内でセーブしたところから新しい設定で始めます。最後にゲーム内でセーブしてからの進み具合はなくなるので、先にゲーム内でセーブしてください。\n\n「あとで」を選ぶと、次にこのゲームを開いたときにもう一度聞きます（そのまま続きから始めると前の設定に戻るため）。</string>
-    <string name="settings_restart_now">今すぐ起動し直す</string>
-    <string name="settings_restart_later">あとで</string>
+    <string name="padcal_done">合わせました：A・B・X・Y が押したとおりに効きます（メニューでは A ＝ 決定、B ＝ 戻る）</string>
     <string name="settings_restarted">ゲーム内のセーブから、新しい設定で始めました</string>
     <string name="settings_need_restart_link">一部の設定は、次にゲームを起動したときに反映されます</string>
     <string name="settings_old_state_title">設定が変わっています</string>
