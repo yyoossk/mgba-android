@@ -604,7 +604,6 @@
     <string name="pg_padOpacity_title">टच कंट्रोल की पारदर्शिता</string>
     <string name="pg_padSize_title">बटन साइज़</string>
     <string name="pg_dpadMode_title">D-pad मोड</string>
-    <string name="pg_turboButtons_title">टर्बो फ़ायर बटन दिखाएँ</string>
     <string name="pg_raCredit_title">बटन इमेज के बारे में</string>
     <string name="pg_raCredit_summary">\"RetroArch जैसा\" इमेज libretro का neo-retropad इस्तेमाल करती हैं (github.com/libretro/common-overlays, CC-BY 4.0)</string>
     <string name="pg_scr_latency_title">देरी (लेटेंसी)</string>

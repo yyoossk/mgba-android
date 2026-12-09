@@ -604,7 +604,6 @@
     <string name="pg_padOpacity_title">Deckkraft der Touch-Steuerung</string>
     <string name="pg_padSize_title">Tastengröße</string>
     <string name="pg_dpadMode_title">Steuerkreuz-Modus</string>
-    <string name="pg_turboButtons_title">Dauerfeuer-Tasten anzeigen</string>
     <string name="pg_raCredit_title">Über die Tastenbilder</string>
     <string name="pg_raCredit_summary">Die Bilder „Wie RetroArch“ verwenden das neo-retropad von libretro (github.com/libretro/common-overlays, CC-BY 4.0)</string>
     <string name="pg_scr_latency_title">Latenz</string>

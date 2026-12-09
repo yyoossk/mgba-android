@@ -262,6 +262,27 @@ static void drcClockUpdate(void) {
 }
 
 static void drcUpdate(void) {
+	if (atomic_load(&audioRaMode) && drcGentle) {
+		/* drcGentle = drcAlways で入った場合だけ true（画面同期・明示の DRC 設定があるときは false で、従来どおり使う） */
+		/* v1.16.10：RA 方式（ゲームボーイ・音に合わせて進める）では、音の作る速さを固定する。
+		 *   RetroArch の DRC は「ドライバのバッファの空き（半分が目標）」を見てフロントエンドのリサンプラ比を
+		 *   その場で変える仕組みで、コアの進みを止める役はドライバへの書き込み待ちが担っている。
+		 *   このアプリでは、たまりが目標を超えたらエミュレーションを待たせるペーシングが既にその役をしていて、
+		 *   たまりは常に目標のすぐ上に張り付く。そのため占有率ベースの DRC（±0.3%）の誤差信号は常にほぼ同じ値に
+		 *   潰れ、速さを直す役には立たず、blip の比だけがゆっくり揺れる（音程の揺れと、作る量の周期的な増減）だけになる。
+		 *   ゲーム側の設定でも「速さを変える仕組みは止める」意図で drcClock は止めてあったが、こちらが残っていた。
+		 *   画面に合わせて進める設定のときは従来どおり DRC を使う */
+		if (drcRatio != 1.0) {
+			drcRatio = 1.0;
+#ifndef MGBA_DEV
+			blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), afxSourceRate());
+			blip_set_rates(core->getAudioChannel(core, 1), core->frequency(core), afxSourceRate());
+#else
+			mAudioResamplerSetDestination(&resampler, &resampled, afxSourceRate());
+#endif
+		}
+		return;
+	}
 	if (!drcEnabled) {
 		return;
 	}

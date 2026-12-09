@@ -37,8 +37,6 @@ class GamepadView @JvmOverloads constructor(
 
     var showRewind = false
         set(value) { field = value; layoutButtons(); invalidate() }
-    var showTurbo = false
-        set(value) { field = value; layoutButtons(); invalidate() }
     var haptics = true
     /** 自前の振動（くっきりした振動）。振動させたら true */
     var hapticHook: (() -> Boolean)? = null
@@ -138,7 +136,8 @@ class GamepadView @JvmOverloads constructor(
         place(dpadItem, area)
         val r = max(area.width(), area.height()) / 2
         dpad.set(area.centerX() - r, area.centerY() - r, area.centerX() + r, area.centerY() + r)
-        val byId = mapOf("a" to btnA, "b" to btnB, "l" to btnL, "r" to btnR, "start" to btnStart, "select" to btnSelect,
+        // X・Y は GB・GBA に無いボタンだが、このアプリでは X＝A の連射・Y＝B の連射として使う（v1.16.10。前は捨てていた）
+        val byId = mapOf("a" to btnA, "b" to btnB, "x" to btnTurboA, "y" to btnTurboB, "l" to btnL, "r" to btnR, "start" to btnStart, "select" to btnSelect,
             "fast" to btnFast, "menu" to btnMenu, "menu2" to btnMenu2, "hide" to btnHide)
         val dp = ArrayList<RaPart>()
         raImage.clear()
@@ -147,6 +146,7 @@ class GamepadView @JvmOverloads constructor(
             if (b != null) {
                 place(it, b.rect)
                 raImage[it.id] = it.image
+                raImage[b.id] = it.image // ボタンの id（turboA など）でも引けるように
                 continue
             }
             val part = RaPart(it.id, it.image)
@@ -157,7 +157,7 @@ class GamepadView @JvmOverloads constructor(
                 part.hw = part.rect.width() / 2 / r
                 part.hh = part.rect.height() / 2 / r
                 dp += part
-            } // GB・GBA にないボタン（X・Y・L2・R2・L3・R3・アナログ）は出さない
+            } // GB・GBA にないボタン（L2・R2・L3・R3・アナログ）は出さない（X・Y は連射として上の表で使う）
         }
         raDpad = dp
     }
@@ -185,14 +185,16 @@ class GamepadView @JvmOverloads constructor(
             val key = when (p.id) { "up" -> NativeLib.KEY_UP; "down" -> NativeLib.KEY_DOWN; "left" -> NativeLib.KEY_LEFT; else -> NativeLib.KEY_RIGHT }
             draw(p.image, tmp, if (currentKeys and key != 0) on else base)
         }
-        // GB・GBA にないボタン（X・Y・L2・R2・L3・R3・アナログ）は出さない。GB では L・R も出さない
-        for (b in listOf(btnA, btnB, btnL, btnR, btnStart, btnSelect, btnFast, btnMenu, btnMenu2, btnHide)) {
+        // GB・GBA にないボタン（L2・R2・L3・R3・アナログ）は出さない。GB では L・R も出さない
+        // X・Y の絵は連射ボタン（btnTurboA・btnTurboB）の場所に置いてあるので、ここで一緒に描く（v1.16.10）
+        for (b in listOf(btnA, btnB, btnTurboA, btnTurboB, btnL, btnR, btnStart, btnSelect, btnFast, btnMenu, btnMenu2, btnHide)) {
             if (!isGba && (b === btnL || b === btnR)) continue
             val img = raImage[b.id] ?: continue
-            draw(img, b.rect, if (b.key and 0x3FF != 0 && currentKeys and b.key != 0) on else base)
+            draw(img, b.rect, if (currentKeys and b.key != 0) on else base)
         }
-        // RetroArch にない、このアプリのボタン（巻き戻し・連射・1P⇄2P）はふつうの見た目で
-        for (b in listOf(btnRewind, btnTurboA, btnTurboB, btnSwap)) if (b in buttons) drawPlainButton(canvas, b)
+        // RetroArch にない、このアプリのボタン（巻き戻し・1P⇄2P）はふつうの見た目で。
+        // 連射ボタンは X・Y の絵で描いたときはそちらだけにする
+        for (b in listOf(btnRewind, btnTurboA, btnTurboB, btnSwap)) if (b in buttons && raImage[b.id] == null) drawPlainButton(canvas, b)
     }
 
     // ---- 配置の変更・見た目・十字キーの方式 ----
@@ -230,7 +232,9 @@ class GamepadView @JvmOverloads constructor(
         val list = mutableListOf(btnA, btnB, btnStart, btnSelect, btnFast, btnMenu)
         if (isGba) list += listOf(btnL, btnR)
         if (showRewind) list += btnRewind
-        if (showTurbo) list += listOf(btnTurboA, btnTurboB)
+        // 連射ボタン（X＝A の連射・Y＝B の連射）は常に出す。
+        // 前は設定「連射ボタンを表示する」（初期はオフ）のときだけ出していたので、タッチ操作では連射が「入っていない」状態だった（v1.16.10）
+        list += listOf(btnTurboA, btnTurboB)
         if (showSwap) list += btnSwap
         list += btnHide
         return list

@@ -604,7 +604,6 @@
     <string name="pg_padOpacity_title">Opacità dei controlli touch</string>
     <string name="pg_padSize_title">Dimensione dei tasti</string>
     <string name="pg_dpadMode_title">Modalità croce direzionale</string>
-    <string name="pg_turboButtons_title">Mostra i tasti di fuoco rapido</string>
     <string name="pg_raCredit_title">Informazioni sulle immagini dei tasti</string>
     <string name="pg_raCredit_summary">Le immagini \"Come RetroArch\" usano il neo-retropad di libretro (github.com/libretro/common-overlays, CC-BY 4.0)</string>
     <string name="pg_scr_latency_title">Latenza</string>

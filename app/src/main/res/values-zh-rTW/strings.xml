@@ -631,7 +631,6 @@
     <string name="pg_padOpacity_title">觸控按鍵濃度</string>
     <string name="pg_padSize_title">按鍵大小</string>
     <string name="pg_dpadMode_title">十字鍵方式</string>
-    <string name="pg_turboButtons_title">顯示連發按鍵</string>
     <string name="pg_raCredit_title">關於按鍵圖片</string>
     <string name="pg_raCredit_summary">「與 RetroArch 相同」的圖片使用 libretro 的 neo-retropad（github.com/libretro/common-overlays，CC-BY 4.0）</string>
     <string name="pg_scr_latency_title">延遲</string>

@@ -631,7 +631,6 @@
     <string name="pg_padOpacity_title">Touch controls opacity</string>
     <string name="pg_padSize_title">Button size</string>
     <string name="pg_dpadMode_title">D-pad mode</string>
-    <string name="pg_turboButtons_title">Show turbo fire buttons</string>
     <string name="pg_raCredit_title">About the button images</string>
     <string name="pg_raCredit_summary">The \"Same as RetroArch\" images use libretro\'s neo-retropad (github.com/libretro/common-overlays, CC-BY 4.0)</string>
     <string name="pg_scr_latency_title">Latency</string>

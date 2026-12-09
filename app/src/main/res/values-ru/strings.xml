@@ -604,7 +604,6 @@
     <string name="pg_padOpacity_title">Прозрачность сенсорного управления</string>
     <string name="pg_padSize_title">Размер кнопок</string>
     <string name="pg_dpadMode_title">Режим крестовины</string>
-    <string name="pg_turboButtons_title">Показывать кнопки турбо-огня</string>
     <string name="pg_raCredit_title">Об изображениях кнопок</string>
     <string name="pg_raCredit_summary">Изображения «Как в RetroArch» используют neo-retropad от libretro (github.com/libretro/common-overlays, CC-BY 4.0)</string>
     <string name="pg_scr_latency_title">Задержка</string>

@@ -1,14 +1,20 @@
 package com.mgba.emulator
 
+import android.app.Dialog
 import android.content.Context
+import android.content.DialogInterface
 import android.content.Intent
 import android.os.Bundle
 import android.text.InputType
 import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.fragment.app.DialogFragment
 import androidx.preference.EditTextPreference
 import androidx.preference.ListPreference
 import androidx.preference.Preference
@@ -28,6 +34,9 @@ class SettingsActivity : AppCompatActivity(), androidx.preference.PreferenceFrag
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
+        // v1.16.10：ほかの画面（メニュー・3D の棚・ゲーム画面）と同じく、上下の帯は隠したままにする。
+        // 前はこの画面だけ帯が出ていたので、メニューから開く／閉じるたびに帯が出入りして画面が一瞬乱れていた
+        SystemBars.hide(this)
         val toolbar = findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar)
         setSupportActionBar(toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
@@ -50,6 +59,11 @@ class SettingsActivity : AppCompatActivity(), androidx.preference.PreferenceFrag
         }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) SystemBars.hide(this)
+    }
+
     private var baseTitle: CharSequence? = null
 
     /** 分類（映像・音声・入力など）を押したら、その分類の画面を開く（RetroArch の設定と同じ） */
@@ -69,6 +83,101 @@ class SettingsActivity : AppCompatActivity(), androidx.preference.PreferenceFrag
             context.startActivity(Intent(context, SettingsActivity::class.java).apply {
                 if (romName != null) putExtra(EXTRA_ROM, romName)
             })
+        }
+    }
+}
+
+/**
+ * ゲームごとの設定を、メニュー画面の上に重ねて出す（v1.16.10）。
+ *
+ * 前は SettingsActivity（別の画面）を開いていたので、カートリッジメニュー・ボックスアートメニューから
+ * 開くと画面が切り替わり（その切り替わりでも一瞬乱れた）、閉じるときの B（戻る）が下の画面にも届いて
+ * アプリごと終わることがあった。重ねて出せば、切り替わり自体が無く、B ではこの設定だけが閉じて
+ * メニューに戻る。
+ * 中身は GameSettingsFragment そのまま（設定の保存先・項目は変えていない）。
+ * 見た目は PadDialog（歯車のメニューなど）と同じ面の色・角の丸さにし、キーの置き換え
+ * （コントローラーの決定・キャンセル）と上下の帯を出さない処理も PadDialog の create() と同じにする。
+ */
+class GameSettingsDialogFragment : DialogFragment() {
+    private var onClosed: (() -> Unit)? = null
+
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog =
+        androidx.appcompat.app.AppCompatDialog(requireContext(), androidx.appcompat.R.style.Theme_AppCompat_DayNight_Dialog)
+
+    override fun onCreateView(inflater: android.view.LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+        val act = requireActivity()
+        val dp = resources.displayMetrics.density
+        val rom = requireArguments().getString(SettingsActivity.EXTRA_ROM)!!
+        // ダイアログと同じ面（テーマの colorSurface・角 28dp）
+        val surface = android.util.TypedValue().also { act.theme.resolveAttribute(com.google.android.material.R.attr.colorSurface, it, true) }.data
+        val root = android.widget.LinearLayout(act).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(surface)
+                cornerRadius = 28f * dp
+            }
+        }
+        root.addView(android.widget.TextView(act).apply {
+            text = rom.substringBeforeLast('.')
+            textSize = 20f
+            setPadding((24 * dp).toInt(), (20 * dp).toInt(), (24 * dp).toInt(), (4 * dp).toInt())
+        })
+        root.addView(FrameLayout(act).apply { id = R.id.game_settings_container },
+            android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        return root
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        if (childFragmentManager.findFragmentByTag(TAG_CONTENT) == null) {
+            val f = GameSettingsFragment().apply {
+                arguments = Bundle().apply { putString(SettingsActivity.EXTRA_ROM, requireArguments().getString(SettingsActivity.EXTRA_ROM)) }
+            }
+            childFragmentManager.beginTransaction().add(R.id.game_settings_container, f, TAG_CONTENT).commitNow()
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val d = dialog ?: return
+        // 設定の項目が一覧で見える大きさにする（画面いっぱいにしない＝メニューの上に重なっている形）
+        val dm = resources.displayMetrics
+        d.window?.setLayout((dm.widthPixels * 0.94f).toInt(), (dm.heightPixels * 0.84f).toInt())
+        d.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        // PadDialog と同じ：上下の帯を出さない／コントローラーのボタンを決定・キャンセルに置き換える（B・戻るでは、この設定だけが閉じる）
+        d.window?.let { SystemBars.hideWindow(it) }
+        d.setOnKeyListener { dialog, _, event ->
+            val to = MenuKeys.menuTranslate(requireContext(), event) ?: return@setOnKeyListener false
+            (dialog as Dialog).dispatchKeyEvent(KeyEvent(event.action, to))
+            true
+        }
+    }
+
+    override fun onDismiss(dialog: DialogInterface) {
+        super.onDismiss(dialog)
+        onClosed?.invoke()
+    }
+
+    /** パッチを変えたときなど、設定の保存先（キー）が変わるので開き直す。画面ごと開き直すことはしない */
+    fun reopen() {
+        val act = activity as? AppCompatActivity ?: return
+        val rom = arguments?.getString(SettingsActivity.EXTRA_ROM) ?: return
+        show(act, rom, onClosed) // show のほうで今のものを閉じてから出し直す
+    }
+
+    companion object {
+        private const val TAG = "gameSettingsDialog"
+        private const val TAG_CONTENT = "gameSettingsContent"
+
+        /** メニュー画面の上に、ゲームごとの設定を重ねて出す。閉じたら onClosed（下の画面の「戻る」よけの印に使う） */
+        fun show(activity: AppCompatActivity, romName: String, onClosed: (() -> Unit)? = null) {
+            val fm = activity.supportFragmentManager
+            // 既に出ていたら閉じてから出し直す（開き直しのときに、前のものが残っていて出せない、とならないように）
+            fm.findFragmentByTag(TAG)?.let { fm.beginTransaction().remove(it).commitNow() }
+            GameSettingsDialogFragment().apply {
+                arguments = Bundle().apply { putString(SettingsActivity.EXTRA_ROM, romName) }
+                this.onClosed = onClosed
+            }.show(fm, TAG)
         }
     }
 }
@@ -694,6 +803,9 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
 
     /** パッチを変えるとセーブ名（＝設定の保存先）が変わるので開き直す */
     private fun reopenForNewKey() {
+        // メニューの上に重ねて開いているときは、重ねた設定だけ開き直す
+        // （画面のほうを開き直すと、メニュー画面ごと終わってしまう。v1.16.10）
+        (parentFragment as? GameSettingsDialogFragment)?.let { it.reopen(); return }
         activity?.let {
             it.finish()
             SettingsActivity.open(it, romName)

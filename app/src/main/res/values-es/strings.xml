@@ -604,7 +604,6 @@
     <string name="pg_padOpacity_title">Opacidad de los controles táctiles</string>
     <string name="pg_padSize_title">Tamaño de los botones</string>
     <string name="pg_dpadMode_title">Modo de la cruceta</string>
-    <string name="pg_turboButtons_title">Mostrar botones de turbo</string>
     <string name="pg_raCredit_title">Sobre las imágenes de los botones</string>
     <string name="pg_raCredit_summary">Las imágenes \"Igual que RetroArch\" usan el neo-retropad de libretro (github.com/libretro/common-overlays, CC-BY 4.0)</string>
     <string name="pg_scr_latency_title">Latencia</string>

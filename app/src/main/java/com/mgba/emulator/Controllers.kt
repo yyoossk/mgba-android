@@ -78,7 +78,8 @@ class BtLatency(private val context: Context) {
  * USB のゲームパッドを直接読む（Android の入力の仕組みを通さない。設定でオンのとき）。
  * Xbox 360 形式（XInput）と、一般的な USB HID のゲームパッド（ボタン・ハットスイッチ・X/Y 軸）に対応。
  */
-class UsbPad(private val context: Context, private val onKeys: (Int) -> Unit, private val log: (String) -> Unit) {
+/** onKeys には（ゲームのボタン, 連射のボタン＝X・Y で押している A・B）を渡す */
+class UsbPad(private val context: Context, private val onKeys: (Int, Int) -> Unit, private val log: (String) -> Unit) {
     private val usb = context.getSystemService(UsbManager::class.java)
     @Volatile private var running = false
     private var conn: UsbDeviceConnection? = null
@@ -144,10 +145,11 @@ class UsbPad(private val context: Context, private val onKeys: (Int) -> Unit, pr
             while (running) {
                 val n = c.bulkTransfer(ep, buf, buf.size, 100)
                 if (n <= 0) continue
-                val k = if (xinput) parseXInput(buf, n) else parser?.keys(buf, n) ?: 0
-                if (k != last) {
-                    last = k
-                    onKeys(k)
+                val (k, t) = if (xinput) parseXInput(buf, n) else parser?.keys(buf, n) ?: (0 to 0)
+                val packed = k or (t shl 16)
+                if (packed != last) {
+                    last = packed
+                    onKeys(k, t)
                 }
             }
         }
@@ -160,12 +162,13 @@ class UsbPad(private val context: Context, private val onKeys: (Int) -> Unit, pr
         return if (n > 0) buf.copyOf(n) else ByteArray(0)
     }
 
-    /** Xbox 360 形式のレポート */
-    private fun parseXInput(b: ByteArray, n: Int): Int {
-        if (n < 14 || b[0].toInt() != 0x00) return 0
+    /** Xbox 360 形式のレポート。（ゲームのボタン, 連射のボタン） */
+    private fun parseXInput(b: ByteArray, n: Int): Pair<Int, Int> {
+        if (n < 14 || b[0].toInt() != 0x00) return 0 to 0
         val b2 = b[2].toInt() and 0xFF
         val b3 = b[3].toInt() and 0xFF
         var k = 0
+        var t = 0
         if (b2 and 0x01 != 0) k = k or NativeLib.KEY_UP
         if (b2 and 0x02 != 0) k = k or NativeLib.KEY_DOWN
         if (b2 and 0x04 != 0) k = k or NativeLib.KEY_LEFT
@@ -176,6 +179,8 @@ class UsbPad(private val context: Context, private val onKeys: (Int) -> Unit, pr
         if (b3 and 0x02 != 0) k = k or NativeLib.KEY_R
         if (b3 and 0x10 != 0) k = k or NativeLib.KEY_A
         if (b3 and 0x20 != 0) k = k or NativeLib.KEY_B
+        if (b3 and 0x40 != 0) t = t or NativeLib.KEY_A // X ボタン ＝ A の連射（前は読んでいなかった。v1.16.10）
+        if (b3 and 0x80 != 0) t = t or NativeLib.KEY_B // Y ボタン ＝ B の連射
         val lx = ((b[6].toInt() and 0xFF) or (b[7].toInt() shl 8)).toShort().toInt()
         val ly = ((b[8].toInt() and 0xFF) or (b[9].toInt() shl 8)).toShort().toInt()
         val dz = 12000
@@ -183,7 +188,7 @@ class UsbPad(private val context: Context, private val onKeys: (Int) -> Unit, pr
         if (lx > dz) k = k or NativeLib.KEY_RIGHT
         if (ly > dz) k = k or NativeLib.KEY_UP
         if (ly < -dz) k = k or NativeLib.KEY_DOWN
-        return k
+        return k to t
     }
 
     fun stop() {
@@ -274,19 +279,29 @@ class HidParser private constructor(private val fields: List<Field>) {
         return v
     }
 
-    fun keys(b: ByteArray, n: Int): Int {
+    /** （ゲームのボタン, 連射のボタン） */
+    fun keys(b: ByteArray, n: Int): Pair<Int, Int> {
         val hasIds = fields.any { it.reportId != 0 }
         val id = if (hasIds) b[0].toInt() and 0xFF else 0
         val off = if (hasIds) 1 else 0
         var k = 0
+        var t = 0
         for (f in fields) {
             if (f.reportId != id) continue
             val v = read(b, n, off, f)
             when {
-                f.usagePage == 0x09 && v != 0 -> k = k or when (f.usage) { // ボタン（よくある並び）
-                    1 -> NativeLib.KEY_B; 2 -> NativeLib.KEY_A; 3 -> NativeLib.KEY_B; 4 -> NativeLib.KEY_A
-                    5 -> NativeLib.KEY_L; 6 -> NativeLib.KEY_R; 7 -> NativeLib.KEY_L; 8 -> NativeLib.KEY_R
-                    9 -> NativeLib.KEY_SELECT; 10 -> NativeLib.KEY_START; else -> 0
+                f.usagePage == 0x09 && v != 0 -> when (f.usage) { // ボタン（よくある並び：1＝B・2＝A・3＝Y・4＝X の場所）
+                    1 -> k = k or NativeLib.KEY_B
+                    2 -> k = k or NativeLib.KEY_A
+                    3 -> t = t or NativeLib.KEY_B // Y の場所 ＝ B の連射（前はふつうの B にしていた。v1.16.10）
+                    4 -> t = t or NativeLib.KEY_A // X の場所 ＝ A の連射（前はふつうの A にしていた）
+                    5 -> k = k or NativeLib.KEY_L
+                    6 -> k = k or NativeLib.KEY_R
+                    7 -> k = k or NativeLib.KEY_L
+                    8 -> k = k or NativeLib.KEY_R
+                    9 -> k = k or NativeLib.KEY_SELECT
+                    10 -> k = k or NativeLib.KEY_START
+                    else -> Unit
                 }
                 f.usagePage == 0x01 && f.usage == 0x39 -> { // ハットスイッチ（0〜7、それ以外は離している）
                     val h = v - f.logMin
@@ -309,6 +324,6 @@ class HidParser private constructor(private val fields: List<Field>) {
                 }
             }
         }
-        return k
+        return k to t
     }
 }

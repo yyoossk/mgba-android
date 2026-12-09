@@ -604,7 +604,6 @@
     <string name="pg_padOpacity_title">ความทึบของปุ่มสัมผัส</string>
     <string name="pg_padSize_title">ขนาดปุ่ม</string>
     <string name="pg_dpadMode_title">โหมดปุ่มทิศทาง</string>
-    <string name="pg_turboButtons_title">แสดงปุ่มยิงรัว</string>
     <string name="pg_raCredit_title">เกี่ยวกับภาพปุ่ม</string>
     <string name="pg_raCredit_summary">ภาพแบบ \"เหมือน RetroArch\" ใช้ neo-retropad ของ libretro (github.com/libretro/common-overlays, CC-BY 4.0)</string>
     <string name="pg_scr_latency_title">ความหน่วง</string>

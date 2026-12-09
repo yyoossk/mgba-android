@@ -167,7 +167,6 @@
             <ListPreference app:key="padOpacity" app:title="@string/pg_padOpacity_title" app:entries="@array/opacity_entries" app:entryValues="@array/opacity_values" app:defaultValue="140" app:useSimpleSummaryProvider="true" />
             <ListPreference app:key="padSize" app:title="@string/pg_padSize_title" app:entries="@array/padsize_entries" app:entryValues="@array/padsize_values" app:defaultValue="100" app:useSimpleSummaryProvider="true" />
             <ListPreference app:key="dpadMode" app:title="@string/pg_dpadMode_title" app:entries="@array/dpad_entries" app:entryValues="@array/dpad_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
-            <SwitchPreferenceCompat app:key="turboButtons" app:title="@string/pg_turboButtons_title" app:defaultValue="false" />
             <Preference app:key="raCredit" app:title="@string/pg_raCredit_title" app:summary="@string/pg_raCredit_summary" app:selectable="false" />
         </PreferenceCategory>
         <PreferenceCategory app:title="@string/pg_cat_shell">

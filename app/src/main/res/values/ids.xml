@@ -2,4 +2,6 @@
 <resources>
     <!-- 3D カートリッジメニュー（Godot）を入れる枠 -->
     <item name="cart3d_container" type="id" />
+    <!-- メニューの上に重ねて出す、ゲームごとの設定を入れる枠 -->
+    <item name="game_settings_container" type="id" />
 </resources>

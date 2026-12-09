@@ -46,7 +46,8 @@ import kotlin.math.roundToInt
  *   onSettings()          … 右上の歯車（シンプルなメニューに切り替える・設定・並べ替え・お気に入りだけ・ゲームを追加）
  *
  * ■ 見た目（3D のメニューと同じ値）
- *   背景：#F1F1F6 の無地に、16px ごとの小さな点（#F1F1F6 と #9EADD1 を 45% まぜた色）
+ *   背景：#F1F1F6 の無地に、91 単位（Godot の 960×600 基準）ごとの小さな点（約 10 単位。#F1F1F6 と #9EADD1 を 45% まぜた色）
+ *         ※ 3D 側は壁のテクスチャの点を投影したもの。実レンダー（960×600 と 1920×1200）で間隔 91・大きさ約 10 を実測した値
  *   左上：機種のタブ（すべて・ゲームボーイ・ゲームボーイカラー・ゲームボーイアドバンス）。選んでいるものは紫 #7C6BF0 に白い字、
  *         ほかは半透明の暗い紫（#2A2440 の 12%）に #3A3648 の字。角はまるい
  *   右上：歯車（半透明の暗い紫の円）
@@ -188,13 +189,20 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         drawCaption(canvas)
     }
 
+    private var dotsTilePx = 0
+
     private fun drawBackground(c: Canvas) {
-        if (dots == null) {
-            val s = (16 * dp).roundToInt().coerceAtLeast(8)
+        // 3D のメニュー（Godot）の実レンダーで実測：点は 91 単位ごと・大きさ約 10 単位、中心の位置は (69, 99) から 91 ごと
+        // （タイル内では中心 (69, 8)）。dp 基準だと画面の拡大率（u）とずれて、3D 側と間隔・大きさが違って見えた
+        val s = (91f * u).roundToInt().coerceAtLeast(16)
+        if (dots == null || s != dotsTilePx) {
+            dotsTilePx = s
             val b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
             b.eraseColor(bgColor)
-            val d = max(2, (2 * dp).roundToInt())
-            Canvas(b).drawRect(Rect(s / 2 - d / 2, s / 2 - d / 2, s / 2 - d / 2 + d, s / 2 - d / 2 + d), Paint().apply { color = dotColor })
+            val d = (10f * u).roundToInt().coerceAtLeast(1)
+            val cx = (69f / 91f * s).roundToInt()
+            val cy = (8f / 91f * s).roundToInt()
+            Canvas(b).drawRect(Rect(cx - d / 2, cy - d / 2, cx - d / 2 + d, cy - d / 2 + d), Paint().apply { color = dotColor })
             dots = BitmapShader(b, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
         }
         paint.shader = dots
@@ -247,14 +255,17 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     }
 
     private fun drawCaption(c: Canvas) {
-        val e = view.getOrNull(target) ?: return
         // shelf.gd と同じ：白（92%）・角 32・左右の余白 28・文字 36（ふつうの太さ）・#1F1F2B
+        // 札は一覧が空でも常に出す（Godot 側は Label の地を常に出している）
         paint.color = Color.argb(235, 255, 255, 255)
         c.drawRoundRect(captionRect, 32f * u, 32f * u, paint)
+        val e = view.getOrNull(target) ?: return
         textPaint.typeface = Typeface.DEFAULT
         textPaint.textSize = 36f * u
         textPaint.color = captionText
-        val name = TextUtils.ellipsize(e.nameWithoutExtension, textPaint, captionRect.width() - 56f * u, TextUtils.TruncateAt.END).toString()
+        // 3D 側はお気に入りのゲーム名に「★ 」が付いて届く（CartMenuActivity.intent）ので、こちらも付ける
+        val shown = (if (e.name in Library.favorites(lib)) "★ " else "") + e.nameWithoutExtension
+        val name = TextUtils.ellipsize(shown, textPaint, captionRect.width() - 56f * u, TextUtils.TruncateAt.END).toString()
         c.drawText(name, captionRect.centerX() - textPaint.measureText(name) / 2, captionRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2, textPaint)
     }
 
@@ -279,13 +290,8 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     private fun drawBoxes(c: Canvas, top: Float, bottom: Float) {
         boxRects.clear()
-        if (view.isEmpty()) {
-            textPaint.textSize = 16 * dp
-            textPaint.color = tabTextOff
-            val t = context.getString(R.string.empty_list)
-            c.drawText(t, width / 2f - textPaint.measureText(t) / 2, (top + bottom) / 2, textPaint)
-            return
-        }
+        // 一覧が空のときは何も描かない（3D のメニューと同じ。以前は empty_list の文字を出していた）
+        if (view.isEmpty()) return
         val areaH = max(40 * dp, bottom - top)
         val boxH = areaH / 1.12f                  // 真ん中のボックスの高さ（3D のメニューのカートリッジと同じ：上下のメニューのあいだの 1/1.12）
         val boxW = min(boxH * 0.92f, width * 0.62f)

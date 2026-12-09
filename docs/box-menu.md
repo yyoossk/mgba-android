@@ -22,11 +22,11 @@
 - ボックスアートの画像：`BoxArt.file(store, entry.name)`（PNG。無いこともある）、縮小して読む `BoxArt.thumb(file, maxPx)`
 - 機種：`Library.platformOf(entry)` → 0 = GBA、1 = GBC、2 = GB（GB と GBC は ROM のヘッダーで分けている）
 - 表示名：`entry.nameWithoutExtension`
-- 文字列：`R.string.cart_tab_all / cart_tab_gb / cart_tab_gbc / cart_tab_gba`、`R.string.empty_list`
+- 文字列：`R.string.cart_tab_all / cart_tab_gb / cart_tab_gbc / cart_tab_gba`
 - 歯車の絵：`R.drawable.box_menu_gear`（3D のメニューと同じ画像）
 
 ## 見た目（3D のメニューと同じ値）
-- 背景：`#F1F1F6` の無地に 16dp ごとの小さな点（`#F1F1F6` と `#9EADD1` を 45% まぜた色）
+- 背景：`#F1F1F6` の無地に 91 単位（Godot の 960×600 基準）ごとの小さな点（約 10 単位。`#F1F1F6` と `#9EADD1` を 45% まぜた色）。3D 側の実レンダーで実測した値
 - 左上のタブ：すべて・ゲームボーイ・ゲームボーイカラー・ゲームボーイアドバンス。選んでいるもの＝紫 `#7C6BF0` に白い字、ほか＝`#2A2440` の 12% に `#3A3648` の字。角は丸（高さの半分）。狭い画面（幅 700dp 未満）は小さめ
 - 右上：歯車（タブと同じ半透明の円）
 - 真ん中：ボックスアートを横一列。**いつも正面向き**。真ん中が一番大きく（1.0）、隣は 0.68、2 つ以上離れると 0.52、少しずつうすく。真ん中には紫の細い枠。ボックスアートが無いゲームは白い札にゲーム名

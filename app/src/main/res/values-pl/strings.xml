@@ -604,7 +604,6 @@
     <string name="pg_padOpacity_title">Przezroczystość sterowania dotykowego</string>
     <string name="pg_padSize_title">Rozmiar przycisków</string>
     <string name="pg_dpadMode_title">Tryb krzyżaka</string>
-    <string name="pg_turboButtons_title">Pokaż przyciski turbo</string>
     <string name="pg_raCredit_title">O grafikach przycisków</string>
     <string name="pg_raCredit_summary">Grafiki „Jak w RetroArch” korzystają z neo-retropad z libretro (github.com/libretro/common-overlays, CC-BY 4.0)</string>
     <string name="pg_scr_latency_title">Opóźnienie</string>

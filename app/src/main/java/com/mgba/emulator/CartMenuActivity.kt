@@ -167,7 +167,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                         setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_ACTION, ACTION_SETTINGS).putExtra(RESULT_ITEM, if (v == "box") 5 else 3))
                         finish()
                     }
-                    else if (code == 0) SettingsActivity.open(this, null)
+                    else if (code == 0) { SettingsActivity.open(this, null); overridePendingTransition(0, 0) } // 切り替えのアニメーションで棚の画面と混ざって一瞬乱れるのを防ぐ（v1.16.10）
                     else {
                         done = true
                         setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_ACTION, ACTION_SETTINGS).putExtra(RESULT_ITEM, code))
@@ -197,12 +197,15 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BUTTON_START -> "choose"
             KeyEvent.KEYCODE_BUTTON_X -> "menu"
             // v1.16.2：Y は設定を開く
-            KeyEvent.KEYCODE_BUTTON_Y -> { if (event.repeatCount == 0 && !settingsMenuOpen) SettingsActivity.open(this, null); return true }
+            KeyEvent.KEYCODE_BUTTON_Y -> { if (event.repeatCount == 0 && !settingsMenuOpen) { SettingsActivity.open(this, null); overridePendingTransition(0, 0) }; return true }
             KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_L2 -> "tab_prev" // L2・R2 でも「すべて・GB・GBC・GBA」を切り替える（v1.11.12）
             KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_R2 -> "tab_next"
             KeyEvent.KEYCODE_BUTTON_SELECT -> "settings"
             // v1.16.2：コントローラーの B（戻る）ではアプリを閉じない（画面の「戻る」操作のときだけ閉じる）
-            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { if (!MenuKeys.fromPad(event)) finishWith(ACTION_BACK); return true }
+            // v1.16.10：ここの分岐にも padBackGuard を入れる。前は onBackPressed と Godot の終了だけに
+            // ガードがあり、設定やゲームのメニューを B で閉じた直後に棚が開き直すと、その B の残り
+            // （離す・繰り返し）がここに届いて ACTION_BACK → アプリ終了、になっていた
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { if (!padBackGuard() && !MenuKeys.fromPad(event)) finishWith(ACTION_BACK); return true }
             else -> return true
         }
         if (event.repeatCount > 0 && cmd != "left" && cmd != "right") return true

@@ -101,11 +101,11 @@ object MenuKeys {
         dev.productId == 274 || (dev.name ?: "").lowercase(Locale.ROOT).contains("xbox")
 
     private fun swapFace(code: Int): Int {
+        // 入れ替えるのは A・B だけ。X・Y は書いてある文字どおり（X＝A の連射・Y＝B の連射が入れ替わらないように。v1.16.10）
+        // （自動の AYN の扱いでも、X・Y はそのままにしている）
         return when (code) {
             KeyEvent.KEYCODE_BUTTON_A -> KeyEvent.KEYCODE_BUTTON_B
             KeyEvent.KEYCODE_BUTTON_B -> KeyEvent.KEYCODE_BUTTON_A
-            KeyEvent.KEYCODE_BUTTON_X -> KeyEvent.KEYCODE_BUTTON_Y
-            KeyEvent.KEYCODE_BUTTON_Y -> KeyEvent.KEYCODE_BUTTON_X
             else -> code
         }
     }

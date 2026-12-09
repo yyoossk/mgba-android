@@ -631,7 +631,6 @@
     <string name="pg_padOpacity_title">터치 패드 불투명도</string>
     <string name="pg_padSize_title">버튼 크기</string>
     <string name="pg_dpadMode_title">십자키 방식</string>
-    <string name="pg_turboButtons_title">연사 버튼 표시</string>
     <string name="pg_raCredit_title">버튼 이미지에 대하여</string>
     <string name="pg_raCredit_summary">\"RetroArch와 같음\" 이미지는 libretro의 neo-retropad(github.com/libretro/common-overlays, CC-BY 4.0)를 사용합니다</string>
     <string name="pg_scr_latency_title">지연</string>

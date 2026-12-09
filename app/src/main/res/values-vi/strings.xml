@@ -604,7 +604,6 @@
     <string name="pg_padOpacity_title">Độ mờ của nút cảm ứng</string>
     <string name="pg_padSize_title">Kích thước nút</string>
     <string name="pg_dpadMode_title">Chế độ D-pad</string>
-    <string name="pg_turboButtons_title">Hiện nút bắn liên tục</string>
     <string name="pg_raCredit_title">Về hình ảnh nút</string>
     <string name="pg_raCredit_summary">Hình ảnh \"Giống RetroArch\" dùng neo-retropad của libretro (github.com/libretro/common-overlays, CC-BY 4.0)</string>
     <string name="pg_scr_latency_title">Độ trễ</string>

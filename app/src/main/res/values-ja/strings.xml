@@ -631,7 +631,6 @@
     <string name="pg_padOpacity_title">タッチパッドの濃さ</string>
     <string name="pg_padSize_title">ボタンの大きさ</string>
     <string name="pg_dpadMode_title">十字キーの方式</string>
-    <string name="pg_turboButtons_title">連射ボタンを表示する</string>
     <string name="pg_raCredit_title">ボタンの画像について</string>
     <string name="pg_raCredit_summary">「RetroArch と同じ」の画像は libretro の neo-retropad（github.com/libretro/common-overlays、CC-BY 4.0）を使っています</string>
     <string name="pg_scr_latency_title">遅延</string>

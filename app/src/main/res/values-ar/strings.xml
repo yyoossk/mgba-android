@@ -604,7 +604,6 @@
     <string name="pg_padOpacity_title">شفافية عناصر التحكم باللمس</string>
     <string name="pg_padSize_title">حجم الأزرار</string>
     <string name="pg_dpadMode_title">وضع أزرار الاتجاه</string>
-    <string name="pg_turboButtons_title">عرض أزرار الضغط المتكرر</string>
     <string name="pg_raCredit_title">حول صور الأزرار</string>
     <string name="pg_raCredit_summary">صور «مثل RetroArch» تستخدم neo-retropad من libretro ‏(github.com/libretro/common-overlays، CC-BY 4.0)</string>
     <string name="pg_scr_latency_title">التأخر</string>

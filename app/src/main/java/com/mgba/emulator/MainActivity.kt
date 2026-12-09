@@ -45,7 +45,7 @@ class MainActivity : AppCompatActivity() {
         if (MenuKeys.fromPad(event) && !isFinishing) {
             val padCode = runCatching { MenuKeys.menuPadKey(this, event) }.getOrDefault(c)
             if (padCode == KeyEvent.KEYCODE_BUTTON_Y && PadCalibrate.which(this, event) == 0 || PadCalibrate.which(this, event) == 4) {
-                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) SettingsActivity.open(this, null)
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) openGlobalSettings()
                 return true
             }
             // v1.16.8：ボックスアート・3D のメニューと同じボタン：X → ゲームのメニュー、START → メニュー（右上の「︙」）
@@ -62,7 +62,14 @@ class MainActivity : AppCompatActivity() {
             if (t.keyCode == KeyEvent.KEYCODE_BACK) return true
             return super.dispatchKeyEvent(t)
         }
-        return super.dispatchKeyEvent(MenuKeys.translated(this, event))
+        val t = MenuKeys.translated(this, event)
+        // v1.16.10：設定（別の画面）や、重ねて出した設定・ゲームのメニューを B で閉じた直後は、
+        // その B の残り（離す・繰り返し。コントローラーによっては「戻る」のキーそのもので届く）を
+        // この画面の「戻る」にしない。前は fromPad でない「戻る」がここを素通りして、
+        // 設定を閉じただけでアプリごと終わっていた（下の noteChildClosed の印で見分ける）
+        if ((t.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_ESCAPE) &&
+            android.os.SystemClock.uptimeMillis() - lastChildClosedAt < 1500) return true
+        return super.dispatchKeyEvent(t)
     }
 
     /** 上の帯の真ん中の「すべて・GB・GBC・GBA」（タップで選ぶ。選んでいるものは太字・下線） */
@@ -220,7 +227,7 @@ class MainActivity : AppCompatActivity() {
         boxMenu.store = store
         boxMenu.lib = lib
         boxMenu.onLaunch = { launch(it) }
-        boxMenu.onMenu = { showRomMenu(it) }
+        boxMenu.onMenu = { showRomMenu(it, overlaySettings = true) }
         boxMenu.onSettings = { showBoxMenuGear() }
         shelf = findViewById(R.id.cart_shelf)
         shelf.store = store
@@ -309,6 +316,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // 共通の設定（別の画面）から戻ってきたら印を付ける（閉じるときの B の残りを、この画面の「戻る」にしないため）
+        if (globalSettingsOpen) { globalSettingsOpen = false; noteChildClosed() }
         // 設定で一覧の表示（シンプル・3D）を変えたら合わせる
         val style = GameConfig.globalPrefs(this).getString("libraryStyle", "list")
         if (lastStyle != null && style != lastStyle) applyViewMode()
@@ -426,7 +435,7 @@ class MainActivity : AppCompatActivity() {
                     .setNeutralButton(R.string.save_sync_off) { _, _ -> SaveSync.setFolder(this, null) }
                     .setNegativeButton(android.R.string.cancel, null).show()
             }
-            R.id.action_settings -> SettingsActivity.open(this, null)
+            R.id.action_settings -> openGlobalSettings()
             R.id.action_log -> LogDialog.show(this)
             R.id.action_about -> showAbout()
             else -> return super.onOptionsItemSelected(item)
@@ -525,6 +534,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ---- 3D カートリッジメニュー（Godot。別の画面・別のプロセス） ----
+    /**
+     * 設定やゲームのメニューを閉じた時刻（v1.16.10）。
+     * 閉じるときに押した B の残り（離す・繰り返し）がこの画面に「戻る」として届いて、アプリごと
+     * 終わらないようにするための印。CartMenuActivity の padBackGuard と同じ考え方
+     */
+    private var lastChildClosedAt = 0L
+    private var globalSettingsOpen = false
+    private fun noteChildClosed() { lastChildClosedAt = android.os.SystemClock.uptimeMillis() }
+
+    /** 共通の設定（別の画面）を開く。戻ってきたら onResume で印を付ける */
+    private fun openGlobalSettings() {
+        globalSettingsOpen = true
+        SettingsActivity.open(this, null)
+    }
+
     /** 3D の画面を開いている途中・開いている（もう一度開かない） */
     private var cart3dOpen = false
     private var cart3dOpenedAt = 0L
@@ -538,6 +562,7 @@ class MainActivity : AppCompatActivity() {
 
     private val cart3d = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         cart3dOpen = false
+        noteChildClosed() // 棚を閉じたときの B の残りが、この画面の「戻る」にならないように
         val data = r.data
         val action = data?.getStringExtra(CartMenuActivity.RESULT_ACTION)
         if (action == null) {
@@ -561,7 +586,7 @@ class MainActivity : AppCompatActivity() {
         val entry = data.getStringExtra(CartMenuActivity.RESULT_ROM)?.let { n -> store.listRoms().firstOrNull { it.name == n } }
         when (action) {
             CartMenuActivity.ACTION_PLAY -> entry?.let { launch(it) }
-            CartMenuActivity.ACTION_MENU -> entry?.let { showRomMenu(it) }
+            CartMenuActivity.ACTION_MENU -> entry?.let { showRomMenu(it, overlaySettings = true) }
             CartMenuActivity.ACTION_SETTINGS -> data.getIntExtra(CartMenuActivity.RESULT_ITEM, -1).let { if (it >= 0) cart3dSettingsItem(it) else showCart3dSettings() }
             CartMenuActivity.ACTION_BACK -> finish()
         }
@@ -612,7 +637,8 @@ class MainActivity : AppCompatActivity() {
     /** 歯車のメニューの項目（3D の棚から番号で受け取ることもある） */
     private fun cart3dSettingsItem(which: Int) {
         when (which) {
-            0 -> SettingsActivity.open(this, null)
+            // 切り替えのアニメーションでメニューの画面と混ざって一瞬乱れるのを防ぐ（v1.16.10）
+            0 -> { openGlobalSettings(); overridePendingTransition(0, 0) }
             1 -> chooseSort()
             2 -> {
                 lib.edit().putBoolean("onlyFavorites", !lib.getBoolean("onlyFavorites", false)).apply()
@@ -805,7 +831,12 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun showRomMenu(entry: RomStore.RomEntry) {
+    /**
+     * ゲームのメニュー。
+     * overlaySettings のとき（カートリッジメニュー・ボックスアートメニューから）は、「このゲームの設定」を
+     * 別の画面（SettingsActivity）にせず、メニュー画面の上に重ねて出す（v1.16.10）
+     */
+    private fun showRomMenu(entry: RomStore.RomEntry, overlaySettings: Boolean = false) {
         val items = listOf<Pair<String, () -> Unit>>(
             getString(R.string.rom_play) to { launch(entry) },
             getString(if (entry.name in Library.favorites(lib)) R.string.rom_unfavorite else R.string.rom_favorite) to {
@@ -821,14 +852,19 @@ class MainActivity : AppCompatActivity() {
             getString(R.string.rom_link) to { chooseLinkPartner(entry) },
             getString(R.string.rom_net) to { NetDialog.show(this, ::withPermissions) { plan -> launchNet(entry, plan) } },
             getString(R.string.rom_check) to { checkRom(entry) },
-            getString(R.string.rom_settings) to { SettingsActivity.open(this, entry.name) },
+            getString(R.string.rom_settings) to {
+                if (overlaySettings) GameSettingsDialogFragment.show(this, entry.name) { noteChildClosed() }
+                else SettingsActivity.open(this, entry.name)
+            },
             getString(R.string.menu_cheats) to { CheatsActivity.open(this, entry.name) },
             getString(R.string.rom_delete) to { confirmDelete(entry) },
         )
-        PadDialog(this)
+        val d = PadDialog(this)
             .setTitle(entry.name)
             .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() }
             .show()
+        // このメニューを B で閉じた直後は、その B の残りをこの画面の「戻る」にしない
+        d.setOnDismissListener { noteChildClosed() }
     }
 
     /** 通信プレイで起動 */

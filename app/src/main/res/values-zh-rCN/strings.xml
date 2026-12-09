@@ -631,7 +631,6 @@
     <string name="pg_padOpacity_title">触屏按键不透明度</string>
     <string name="pg_padSize_title">按键大小</string>
     <string name="pg_dpadMode_title">十字键方式</string>
-    <string name="pg_turboButtons_title">显示连发按键</string>
     <string name="pg_raCredit_title">关于按键图像</string>
     <string name="pg_raCredit_summary">“与 RetroArch 相同”的图像使用了 libretro 的 neo-retropad（github.com/libretro/common-overlays，CC-BY 4.0）</string>
     <string name="pg_scr_latency_title">延迟</string>

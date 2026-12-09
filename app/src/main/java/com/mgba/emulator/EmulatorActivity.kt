@@ -641,7 +641,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         pad.touchPredict = config.bool("touchPredict", false)
         pad.padScale = config.int("padSize", 100) / 100f
         pad.layoutOverrides = PadLayout.load(global)
-        pad.showTurbo = config.bool("turboButtons", false)
         pad.showRewind = NativeLib.isRewindEnabled()
         pad.haptics = config.bool("vibrate", true)
         turboRate = config.int("turboRate", 4).coerceAtLeast(2)
@@ -2703,10 +2702,12 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     private fun startControllers() {
         if (config.bool("usbDirect", false)) {
-            usbPad = UsbPad(this, { k ->
+            usbPad = UsbPad(this, { k, turbo ->
                 // 入力の仕組みを通さず、すぐエミュレーターへ（画面のスレッドを待たない）
+                // X・Y の連射もほかの入力と同じ経路（pushKeys）で渡す。前はここだけ直接 setKeys していたので連射が届かなかった（v1.16.10）
                 usbKeys = k
-                if (!(linked && netMode < 0 && activePlayer > 0)) NativeLib.setKeys(lastUiKeys or k)
+                hwTurbo = turbo
+                pushKeys()
             }) { name -> runOnUiThread { Toast.makeText(this, getString(R.string.usb_direct_on, name), Toast.LENGTH_SHORT).show() } }
                 .also { it.start() }
         }

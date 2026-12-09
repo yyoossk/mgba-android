@@ -587,18 +587,43 @@ static atomic_bool audioShrinkForce = false; /* v1.11.12：たまりすぎ：捨
  *   RetroArch は足りない分だけを埋めて、すぐ次の音を続ける。ここでも同じにする（足りない分は直前の値を保つ＝波が止まるだけで、段差の音が出ない）
  */
 static atomic_bool audioRaMode = false;
+static bool raPrevGap = false; /* 直前の呼び出しで音が足りなかった（つなぎ目をなめらかにするため） */
 static void audioFillRa(int16_t* out, unsigned numFrames) {
 	unsigned got = 0;
 	if (atomic_load(&audioOn) && !atomic_load(&paused) && (!atomic_load(&fastForward) || atomic_load(&ffSoundOn)) && (!atomic_load(&rewinding) || atomic_load(&rewindSound))) {
-		got = ringPop(out, numFrames);
-		if (got < numFrames && atomic_load(&audioReady)) {
-			atomic_fetch_add(&underruns, 1);
+		/* v1.16.10：audioBuffering（止めた・読み直したあと、少し たまるまで待つ印）を RA 方式でも正しく使う。
+		 *   v1.16.9 では RA 方式の読み出しがこの印を一切触らなかったのに、印は ringClear と初期値で立つため、
+		 *   ゲームボーイでは永遠に立ったままになり、updateAutoFrameskip が「追いついていない」と誤解し続けて
+		 *   フレームスキップが 2 に張り付いていた。あわせて、再開直後は たまるまで待つ本来の働きもしていなかった。
+		 *   遊んでいる最中の少しの不足では印を立てない（v1.16.9 の直し＝85ms の無音にしない、はそのまま守る） */
+		if (atomic_load(&audioBuffering)) {
+			if (ringAvail() >= (unsigned) audioPrefillFrames) {
+				atomic_store(&audioBuffering, false);
+			}
+		}
+		if (!atomic_load(&audioBuffering)) {
+			got = ringPop(out, numFrames);
+			if (got < numFrames && atomic_load(&audioReady)) {
+				atomic_fetch_add(&underruns, 1);
+			}
 		}
 	}
 	if (got > 0) {
+		if (raPrevGap) {
+			/* 足りない所を埋めた直後のつなぎ目：直前に出した値から短くなめらかに本物の音へ移る。
+			 *   いきなり戻ると段差になり「ブツッ」と鳴る（埋める側だけでなく、戻る側にも段差があった） */
+			int16_t fromL = lastOutL, fromR = lastOutR;
+			unsigned n = got < 64 ? got : 64; /* 約 1.3ms */
+			for (unsigned i = 0; i < n; ++i) {
+				int t = (int) i + 1;
+				out[i * 2] = (int16_t) (fromL + (out[i * 2] - fromL) * t / (int) n);
+				out[i * 2 + 1] = (int16_t) (fromR + (out[i * 2 + 1] - fromR) * t / (int) n);
+			}
+		}
 		lastOutL = out[(got - 1) * 2];
 		lastOutR = out[(got - 1) * 2 + 1];
 	}
+	raPrevGap = got < numFrames;
 	for (unsigned i = got; i < numFrames; ++i) {
 		/* 足りない分：直前の値からゆっくり 0 へ（いきなり 0 にしない） */
 		lastOutL = (int16_t) (lastOutL - lastOutL / 64);
@@ -863,6 +888,23 @@ static int32_t outBufferSize(void) { return oboeNow ? oboeOutBufferSize() : audi
 static int32_t outSetBufferSize(int32_t f) { return oboeNow ? oboeOutSetBufferSize(f) : audioStream ? AAudioStream_setBufferSizeInFrames(audioStream, f) : 0; }
 static int32_t outXruns(void) { return oboeNow ? oboeOutXruns() : audioStream ? AAudioStream_getXRunCount(audioStream) : -1; }
 
+/* v1.16.10：RA 方式（ゲームボーイ）では、出力側のバッファにも下限を付ける。
+ *   RetroArch は Android のドライバの遅れを 128ms にしている（config.def.h「ほとんどの Android 端末では 64ms では少なすぎる」）。
+ *   このアプリの 128ms はアプリ側のリング（コールバックより後ろ）にあり、コールバック自体が少し遅れたときの
+ *   端末側の枯れ（XRUN）は吸収できない。出力側はバースト 2〜3 回分（約 8〜12ms）しかなかったので、
+ *   コールバックの遅れがそのまま「ブツッ」になっていた。出力側は約 40ms を下限にする */
+static void audioRaDeviceBuffer(void) {
+	if (!atomic_load(&audioRaMode) || !outOpen()) {
+		return;
+	}
+	int32_t want = SAMPLE_RATE * 40 / 1000;
+	int32_t size = outBufferSize();
+	if (size > 0 && size < want) {
+		int32_t got = outSetBufferSize(want);
+		LOGI("RA 方式：出力のバッファを %d フレームにしました", got);
+	}
+}
+
 /* Android 9 以降の「ゲームの音」「音楽」の印、Android 12L 以降の立体音響（スペーシャライザー）を使ってよいという印 */
 static void audioBuilderExtras(AAudioStreamBuilder* builder) {
 	static void (*setUsage)(AAudioStreamBuilder*, int32_t) = NULL;
@@ -931,6 +973,7 @@ static void audioOpen(void) {
 				if (audioLearnedBursts > nb && audioLearnedBursts <= 8) nb = audioLearnedBursts;
 				oboeOutSetBufferSize(audioBurst * nb);
 			}
+			audioRaDeviceBuffer();
 			LOGI("音声出力（Oboe・%s）: %s, %d Hz, バースト %d", oboeOutIsOpenSL() ? "OpenSL ES" : "AAudio",
 			     oboeOutExclusive() ? "独占" : "共有", oboeOutRate(), audioBurst);
 			if (!atomic_load(&paused) && atomic_load(&audioOn)) oboeOutStart();
@@ -985,6 +1028,7 @@ static void audioOpen(void) {
 		}
 		AAudioStream_setBufferSizeInFrames(audioStream, audioBurst * nb);
 	}
+	audioRaDeviceBuffer();
 	audioReportMmap(audioStream);
 	/* 独占を頼んでも、端末が共有にすることがある（開けた・開けないでは分からない）ので、実際の方式を見る */
 	exclusive = AAudioStream_getSharingMode(audioStream) == AAUDIO_SHARING_MODE_EXCLUSIVE;
@@ -1082,6 +1126,11 @@ static void audioXrunTune(void) {
 		} else if (atomic_load(&audioShrinkWanted) && now - audioXrunLastNs > 60000000000LL) {
 			int32_t size = outBufferSize();
 			int32_t minSize = audioBurst * (audioBursts < 1 ? 1 : audioBursts);
+			if (atomic_load(&audioRaMode)) {
+				/* v1.16.10：RA 方式の下限（約 40ms）より小さく戻さない */
+				int32_t raMin = SAMPLE_RATE * 40 / 1000;
+				if (minSize < raMin) minSize = raMin;
+			}
 			if (audioShrinkFloor > minSize) minSize = audioShrinkFloor;
 			if (size - audioBurst >= minSize) {
 				int32_t got = outSetBufferSize(size - audioBurst);

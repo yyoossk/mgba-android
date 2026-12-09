@@ -604,7 +604,6 @@
     <string name="pg_padOpacity_title">Opacité des commandes tactiles</string>
     <string name="pg_padSize_title">Taille des boutons</string>
     <string name="pg_dpadMode_title">Mode de la croix</string>
-    <string name="pg_turboButtons_title">Afficher les boutons de tir turbo</string>
     <string name="pg_raCredit_title">À propos des images des boutons</string>
     <string name="pg_raCredit_summary">Les images \"Comme RetroArch\" utilisent le neo-retropad de libretro (github.com/libretro/common-overlays, CC-BY 4.0)</string>
     <string name="pg_scr_latency_title">Latence</string>

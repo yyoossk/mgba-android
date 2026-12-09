@@ -604,7 +604,6 @@
     <string name="pg_padOpacity_title">Прозорість сенсорного керування</string>
     <string name="pg_padSize_title">Розмір кнопок</string>
     <string name="pg_dpadMode_title">Режим хрестовини</string>
-    <string name="pg_turboButtons_title">Показувати кнопки турбо</string>
     <string name="pg_raCredit_title">Про зображення кнопок</string>
     <string name="pg_raCredit_summary">Зображення «Як у RetroArch» використовують neo-retropad від libretro (github.com/libretro/common-overlays, CC-BY 4.0)</string>
     <string name="pg_scr_latency_title">Затримка</string>

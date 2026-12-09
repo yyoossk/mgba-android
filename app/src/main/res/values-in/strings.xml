@@ -604,7 +604,6 @@
     <string name="pg_padOpacity_title">Transparansi kontrol sentuh</string>
     <string name="pg_padSize_title">Ukuran tombol</string>
     <string name="pg_dpadMode_title">Mode D-pad</string>
-    <string name="pg_turboButtons_title">Tampilkan tombol tembak turbo</string>
     <string name="pg_raCredit_title">Tentang gambar tombol</string>
     <string name="pg_raCredit_summary">Gambar \"Sama seperti RetroArch\" memakai neo-retropad dari libretro (github.com/libretro/common-overlays, CC-BY 4.0)</string>
     <string name="pg_scr_latency_title">Latensi</string>

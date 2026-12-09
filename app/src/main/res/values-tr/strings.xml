@@ -604,7 +604,6 @@
     <string name="pg_padOpacity_title">Dokunmatik kontrol opaklığı</string>
     <string name="pg_padSize_title">Düğme boyutu</string>
     <string name="pg_dpadMode_title">Yön tuşu modu</string>
-    <string name="pg_turboButtons_title">Turbo ateş düğmelerini göster</string>
     <string name="pg_raCredit_title">Düğme görselleri hakkında</string>
     <string name="pg_raCredit_summary">\"RetroArch ile aynı\" görselleri libretro\'nun neo-retropad\'ini kullanır (github.com/libretro/common-overlays, CC-BY 4.0)</string>
     <string name="pg_scr_latency_title">Gecikme</string>
