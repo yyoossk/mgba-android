@@ -205,7 +205,10 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             // v1.16.10：ここの分岐にも padBackGuard を入れる。前は onBackPressed と Godot の終了だけに
             // ガードがあり、設定やゲームのメニューを B で閉じた直後に棚が開き直すと、その B の残り
             // （離す・繰り返し）がここに届いて ACTION_BACK → アプリ終了、になっていた
-            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { if (!padBackGuard() && !MenuKeys.fromPad(event)) finishWith(ACTION_BACK); return true }
+            // v1.16.11：padBackGuard は「最後のパッドキーから 1.5 秒」を見るが、B が「戻る」のキー
+            // そのもので届くコントローラーでは fromPad にならず印が付かないので、時間がたつと
+            // 素通りしていた。端末自身の「戻る」(仮想デバイス) のときだけ閉じるようにする
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { if (!padBackGuard() && MenuKeys.isSystemBack(event)) finishWith(ACTION_BACK); return true }
             else -> return true
         }
         if (event.repeatCount > 0 && cmd != "left" && cmd != "right") return true

@@ -232,7 +232,11 @@ static int64_t drcTsPos0 = -1, drcTsTime0 = 0, drcTsLast = 0;
 
 static void drcClockUpdate(void) {
 #if defined(__ANDROID__)
-	if (!atomic_load(&drcClockWanted)) {
+	/* v1.16.11：RA 方式（ゲームボーイ）でも測る。ゲーム側の設定では drcClock=0 にしてあるが、
+	 *   それは「RetroArch はしていない」という理由だった。実際は RetroArch も出力の本当の速さを測って
+	 *   リサンプラ比に少しずつ反映している（sink rate estimate：消費と供給を比べて ppm 単位で直す）。
+	 *   測らないと、端末の時計のずれ（±0.1% 級）の分だけ作る速さがずれ続け、ペーシングの余裕を食い潰す */
+	if (!atomic_load(&drcClockWanted) && !atomic_load(&audioRaMode)) {
 		drcClock = 1.0;
 		drcTsPos0 = -1;
 		return;
@@ -271,14 +275,23 @@ static void drcUpdate(void) {
 		 *   たまりは常に目標のすぐ上に張り付く。そのため占有率ベースの DRC（±0.3%）の誤差信号は常にほぼ同じ値に
 		 *   潰れ、速さを直す役には立たず、blip の比だけがゆっくり揺れる（音程の揺れと、作る量の周期的な増減）だけになる。
 		 *   ゲーム側の設定でも「速さを変える仕組みは止める」意図で drcClock は止めてあったが、こちらが残っていた。
-		 *   画面に合わせて進める設定のときは従来どおり DRC を使う */
-		if (drcRatio != 1.0) {
-			drcRatio = 1.0;
+		 *   画面に合わせて進める設定のときは従来どおり DRC を使う
+		 * v1.16.11：ただし「出口の本当の速さ（drcClock）」だけは RA 方式でも使う。占有率ベースの項は
+		 *   上の理由で使わないが、時計のずれは占有率とは独立に測れる量で、RetroArch も sink rate estimate として
+		 *   別に測って比に反映している。ずれたまま（±0.1% 級）だと、速い端末では 1 分ほどで数十ms 分の
+		 *   余裕を食い潰し、少しの遅れがそのまま途切れになる。反映は測った値そのまま（±0.5% で頭打ち）で、
+		 *   4 秒以上の窓でならしてあるので音程は揺れない */
+		drcClockUpdate();
+		double want = drcClock;
+		if (want > 1.005) want = 1.005;
+		if (want < 0.995) want = 0.995;
+		if (want - drcRatio > 0.00002 || drcRatio - want > 0.00002) {
+			drcRatio = want;
 #ifndef MGBA_DEV
-			blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), afxSourceRate());
-			blip_set_rates(core->getAudioChannel(core, 1), core->frequency(core), afxSourceRate());
+			blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), afxSourceRate() * drcRatio);
+			blip_set_rates(core->getAudioChannel(core, 1), core->frequency(core), afxSourceRate() * drcRatio);
 #else
-			mAudioResamplerSetDestination(&resampler, &resampled, afxSourceRate());
+			mAudioResamplerSetDestination(&resampler, &resampled, (unsigned) (afxSourceRate() * drcRatio));
 #endif
 		}
 		return;
@@ -559,6 +572,19 @@ static void audioAutoTuneUpdate(void) {
 			audioPrefillFrames = audioSyncFrames * 2 / 3;
 		}
 		return;
+	}
+	/* v1.16.11：診断ログ（android.audioDiag=1 のときだけ。既定オフ）。
+	 *   途切れの内訳を 5 秒ごとに 1 行出す：アプリ側の不足（underruns）か、端末側の枯れ（xruns）か、
+	 *   コールバックの最大の遅れ（cbGap）か、時計のずれ（drcClock）かを実機で切り分けるため */
+	if (atomic_load(&audioDiag)) {
+		static int diagTick = 0;
+		if (++diagTick >= 300) {
+			diagTick = 0;
+			LOGI("音の診断：不足 %u 回・端末の枯れ %d 回・たまり %u・出力バッファ %d・出口の速さ %.5f・コールバック最大間隔 %dms",
+			     atomic_load(&underruns), atomic_load(&audioXrunTotal), ringAvail(),
+			     (int) outBufferSize(), drcClock, diagCbMaxGapMs);
+			diagCbMaxGapMs = 0;
+		}
 	}
 	if (!audioAutoTune) {
 		return; /* 自動調整がオフ：増やすだけ（上）。減らさない */

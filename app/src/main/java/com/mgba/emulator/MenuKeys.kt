@@ -80,6 +80,19 @@ object MenuKeys {
         return code
     }
 
+    /**
+     * 端末自身の「戻る」操作か（仮想デバイスから来たもの）。
+     * コントローラーの B が「戻る」(KEYCODE_BACK) のキーそのもので届くことがあり、それは false。
+     * アプリを閉じてよいのは端末自身の「戻る」だけ、の見分けに使う（v1.16.11）
+     */
+    fun isSystemBack(event: KeyEvent): Boolean {
+        val d = event.device ?: return true
+        if (!d.isVirtual) return false
+        val src = event.source
+        return src and android.view.InputDevice.SOURCE_GAMEPAD == 0 &&
+            src and android.view.InputDevice.SOURCE_JOYSTICK == 0
+    }
+
     /** コントローラー（ゲームパッド・本体のボタン）から来たボタンか（画面の「戻る」操作・キーボードではない） */
     fun fromPad(event: KeyEvent): Boolean {
         val d = event.device ?: return false
@@ -151,6 +164,11 @@ open class PadDialog(context: Context) : AlertDialog.Builder(context) {
     override fun create(): AlertDialog {
         val d = super.create()
         // ダイアログを出しても「戻る・ホーム」の帯を出さない（端からスライドで出る）
+        // v1.16.11：帯を隠す設定は、ダイアログが見える前（この時点）にも入れておく。
+        // 前は表示されたあと (OnShowListener) でしか入れていなかったので、ダイアログの窓が
+        // 一瞬だけ帯ありの状態で前面に出て、後ろの画面（特に Godot の描画）が 1 フレーム乱れた。
+        // 表示後の処理はそのまま残す
+        d.window?.let { w -> SystemBars.hideWindow(w) }
         d.setOnShowListener { (it as? AlertDialog)?.window?.let { w -> SystemBars.hideWindow(w) } }
         if (!userKeys) {
             d.setOnKeyListener { dialog, keyCode, event ->

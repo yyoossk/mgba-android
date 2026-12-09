@@ -228,6 +228,9 @@ static atomic_int glBinHits = 0;
 static atomic_bool rewindThreaded = true;  /* 設定：巻き戻しの差分を別のスレッドで作る（第28弾） */
 static atomic_bool stateAsync = true;     /* 設定：ステートのファイルへの書き込みを別のスレッドで（第28弾） */
 static atomic_bool drcClockWanted = true; /* 設定：音の出口の本当の速さに合わせる（第28弾） */
+static atomic_bool audioDiag = false;     /* v1.16.11：音の診断ログ（android.audioDiag。既定オフ） */
+static int64_t diagCbLastNs = 0;          /* 診断：前のコールバックの時刻 */
+static int diagCbMaxGapMs = 0;            /* 診断：この区間のコールバック間隔の最大（ms） */
 static atomic_bool audioWatchdog = true; /* 設定：音の出力が止まったら開き直す */
 static atomic_bool audioPowerSaving = false; /* 電池が少ないとき：省電力の出し方 */
 static atomic_int audioDeviceId = 0;    /* 出力先を固定（0 = 固定しない） */
@@ -802,7 +805,11 @@ void mgbaOboeDisconnected(void) {
 static void audioCbAffinity(void) {
 #if defined(__linux__) && defined(CPU_SET)
 	static int64_t last = 0;
-	if (!audioSplitCore) return;
+	/* v1.16.11：RA 方式（ゲームボーイ）でも別の CPU に移す。ゲーム側の設定では audioSplitCore=0 にしてあるが、
+	 *   それは「RetroArch はしていない」という理由だった。実際は RetroArch も音の処理をエミュレーションと
+	 *   別のスレッドで行い（audio_threaded_pipeline 既定オン）、音のスレッドの優先度も上げる（既定オン）。
+	 *   同じ CPU で取り合うと、重い場面でコールバックが遅れて端末側が枯れる（XRUN）ので、RA 方式では移す */
+	if (!audioSplitCore && !atomic_load(&audioRaMode)) return;
 	int64_t now = nowNs();
 	if (now - last < 500000000LL) return;
 	last = now;
@@ -847,7 +854,16 @@ static void audioCbAffinity(void) {
 
 static void timerSlackThisThread(void);
 static void audioRender(void* data, int32_t numFrames) {
-	atomic_store(&audioCbLastNs, nowNs());
+	int64_t cbNow = nowNs();
+	atomic_store(&audioCbLastNs, cbNow);
+	if (atomic_load(&audioDiag)) {
+		/* 診断（既定オフ）：コールバックがどれだけ遅れたか（端末側の枯れの直接の証拠） */
+		if (diagCbLastNs) {
+			int gapMs = (int) ((cbNow - diagCbLastNs) / 1000000);
+			if (gapMs > diagCbMaxGapMs) diagCbMaxGapMs = gapMs;
+		}
+		diagCbLastNs = cbNow;
+	}
 	if (!atomic_load(&audioCbTid)) {
 		atomic_store(&audioCbTid, (int) syscall(SYS_gettid));
 		timerSlackThisThread(); /* 第29弾 */
@@ -892,12 +908,15 @@ static int32_t outXruns(void) { return oboeNow ? oboeOutXruns() : audioStream ? 
  *   RetroArch は Android のドライバの遅れを 128ms にしている（config.def.h「ほとんどの Android 端末では 64ms では少なすぎる」）。
  *   このアプリの 128ms はアプリ側のリング（コールバックより後ろ）にあり、コールバック自体が少し遅れたときの
  *   端末側の枯れ（XRUN）は吸収できない。出力側はバースト 2〜3 回分（約 8〜12ms）しかなかったので、
- *   コールバックの遅れがそのまま「ブツッ」になっていた。出力側は約 40ms を下限にする */
+ *   コールバックの遅れがそのまま「ブツッ」になっていた。出力側は約 40ms を下限にする
+ * v1.16.11：下限を 64ms に上げる。40ms でも実機でまだ途切れたため。
+ *   共有モードでは端末が上限（容量）で切り詰めることがあり、その場合は端末の上限までしか大きくならない。
+ *   あわせて、開いたあとに小さく戻されていないか audioXrunTune からも見直す（開いたときだけでは足りなかった） */
 static void audioRaDeviceBuffer(void) {
 	if (!atomic_load(&audioRaMode) || !outOpen()) {
 		return;
 	}
-	int32_t want = SAMPLE_RATE * 40 / 1000;
+	int32_t want = SAMPLE_RATE * 64 / 1000;
 	int32_t size = outBufferSize();
 	if (size > 0 && size < want) {
 		int32_t got = outSetBufferSize(want);
@@ -1108,6 +1127,7 @@ static atomic_int audioShrinks = 0;
 static void audioXrunTune(void) {
 	pthread_mutex_lock(&audioLock);
 	if (outOpen() && audioBurst > 0) {
+		audioRaDeviceBuffer(); /* v1.16.11：RA 方式の下限（64ms）が保たれているか、開いたあとも見直す */
 		int32_t x = outXruns();
 		int64_t now = nowNs();
 		if (!audioXrunLastNs) audioXrunLastNs = now;
@@ -1119,7 +1139,11 @@ static void audioXrunTune(void) {
 			}
 			audioShrinkAt = 0;
 			audioXrunLastNs = now;
-			if (size < audioBurst * 8) {
+			int32_t cap = audioBurst * 8;
+			if (atomic_load(&audioRaMode) && cap < SAMPLE_RATE * 64 / 1000) {
+				cap = SAMPLE_RATE * 64 / 1000; /* v1.16.11：バーストが小さい端末では 8 回分でも下限に届かない */
+			}
+			if (size < cap) {
 				int32_t got = outSetBufferSize(size + audioBurst);
 				LOGI("音が途切れたので、出力のバッファを %d フレームにしました", got);
 			}
@@ -1127,8 +1151,8 @@ static void audioXrunTune(void) {
 			int32_t size = outBufferSize();
 			int32_t minSize = audioBurst * (audioBursts < 1 ? 1 : audioBursts);
 			if (atomic_load(&audioRaMode)) {
-				/* v1.16.10：RA 方式の下限（約 40ms）より小さく戻さない */
-				int32_t raMin = SAMPLE_RATE * 40 / 1000;
+				/* v1.16.10：RA 方式の下限より小さく戻さない（v1.16.11：40ms → 64ms） */
+				int32_t raMin = SAMPLE_RATE * 64 / 1000;
 				if (minSize < raMin) minSize = raMin;
 			}
 			if (audioShrinkFloor > minSize) minSize = audioShrinkFloor;
@@ -4557,6 +4581,8 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			atomic_store(&rewindThreaded, atoi(v) != 0);
 		} else if (!strcmp(k, "drcClock")) {
 			atomic_store(&drcClockWanted, atoi(v) != 0);
+		} else if (!strcmp(k, "audioDiag")) {
+			atomic_store(&audioDiag, atoi(v) != 0); /* v1.16.11：音の診断ログ（既定オフ） */
 		} else if (!strcmp(k, "audioWatchdog")) {
 			atomic_store(&audioWatchdog, atoi(v) != 0);
 		} else if (!strcmp(k, "audioWorker")) {

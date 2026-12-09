@@ -63,10 +63,14 @@ class MainActivity : AppCompatActivity() {
             return super.dispatchKeyEvent(t)
         }
         val t = MenuKeys.translated(this, event)
+        // v1.16.11：コントローラーから来た「戻る」は、いつ届いてもこの画面の「戻る」にしない。
+        // v1.16.10 の印（閉じた直後 1.5 秒）だけでは、ゲームのメニューを B で閉じてから
+        // 少し置いて B を押し直したとき（や、長押しの繰り返しが印より長く続いたとき）に
+        // 素通りしてアプリごと終わっていた。閉じてよいのは端末自身の「戻る」だけにする
+        if ((t.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_ESCAPE) &&
+            !MenuKeys.isSystemBack(event)) return true
         // v1.16.10：設定（別の画面）や、重ねて出した設定・ゲームのメニューを B で閉じた直後は、
-        // その B の残り（離す・繰り返し。コントローラーによっては「戻る」のキーそのもので届く）を
-        // この画面の「戻る」にしない。前は fromPad でない「戻る」がここを素通りして、
-        // 設定を閉じただけでアプリごと終わっていた（下の noteChildClosed の印で見分ける）
+        // その B の残り（離す・繰り返し）をこの画面の「戻る」にしない（下の noteChildClosed の印で見分ける）
         if ((t.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_ESCAPE) &&
             android.os.SystemClock.uptimeMillis() - lastChildClosedAt < 1500) return true
         return super.dispatchKeyEvent(t)

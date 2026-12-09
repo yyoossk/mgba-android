@@ -19,7 +19,6 @@ import android.view.GestureDetector
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
-import android.view.animation.DecelerateInterpolator
 import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.max
@@ -51,7 +50,10 @@ import kotlin.math.roundToInt
  *   左上：機種のタブ（すべて・ゲームボーイ・ゲームボーイカラー・ゲームボーイアドバンス）。選んでいるものは紫 #7C6BF0 に白い字、
  *         ほかは半透明の暗い紫（#2A2440 の 12%）に #3A3648 の字。角はまるい
  *   右上：歯車（半透明の暗い紫の円）
- *   真ん中：ボックスアートを横に並べる。いつも正面向き。真ん中のものは大きく（1.0）、離れるほど小さく・少しうすく（枠の線は付けない）
+ *   真ん中：ボックスアートを横に並べる。いつも正面向き。真ん中のものは大きく（1.0）、離れるほど小さく（枠の線は付けない）。
+ *         見えるのは真ん中と両隣だけ（|o| < 1.5。Godot の gate と同じ）で、隣は外側へ向けてだんだん消える。
+ *         隣との間は、端と端の隙間が Godot の実測と同じになるように決める。影は項目の下に落ちる柔らかい楕円。
+ *         アートが無い項目は、Godot の名前の板と同じ紺地に白字
  *   下：白い札（92%）にゲーム名
  *
  * ■ 操作（3D のメニューと同じ）
@@ -160,6 +162,14 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     // ---- 描く ---------------------------------------------------------------
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    /** 床の影用（端をぼかす） */
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        maskFilter = android.graphics.BlurMaskFilter(6f, android.graphics.BlurMaskFilter.Blur.NORMAL)
+    }
+    /** 隣を外側へ向けて消すグラデーション用（DST_IN で重ねる） */
+    private val gradPaint = Paint().apply {
+        xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+    }
     private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
     private var dots: BitmapShader? = null
     private val gear: Bitmap? by lazy { runCatching { android.graphics.BitmapFactory.decodeResource(resources, R.drawable.box_menu_gear) }.getOrNull() }
@@ -279,14 +289,19 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         }
     }
 
-    /** 真ん中からの離れ具合 o → 横の位置（真ん中からの距離。1 つ目は大きいので広め） */
-    private fun offsetAt(o: Float, boxW: Float): Float {
-        val a = abs(o)
-        val step1 = boxW * (0.5f + SIDE_SCALE * 0.5f) + 18 * dp   // 真ん中と隣の中心の間
-        val stepN = boxW * SIDE_SCALE * 0.5f + boxW * FAR_SCALE * 0.5f + 12 * dp
-        val d = if (a <= 1f) step1 * a else step1 + stepN * (a - 1f)
-        return if (o < 0) -d else d
-    }
+    /*
+     * 隣との間（中心どうしの距離）: Godot (shelf.gd) は中心どうしの距離が固定で、
+     * 項目の幅によって「端と端の隙間」が変わる。実レンダー (960×600) の実測では
+     *   中心どうしの距離 ≒ 370 単位、真ん中の高さ ≒ 266 単位、隣の高さ ≒ 175 単位
+     * だったので、隙間 = 370 − (266×真ん中の比率 + 175×隣の比率) / 2 （単位）。
+     * ここでは項目の実際の幅から中心どうしの距離を組み立て、隙間だけ Godot と同じにする
+     * （真ん中の大きさと隣の倍率 0.68 は変えない）。
+     */
+    private fun gapPair(rc: Float, rn: Float): Float =
+        (370f - (266f * rc + 175f * rn) / 2f).coerceAtLeast(0f) * u
+
+    /** ドラッグの歩幅に使う、直近に描いた隣どうしの中心の間（px） */
+    private var lastStepPx = 0f
 
     private fun drawBoxes(c: Canvas, top: Float, bottom: Float) {
         boxRects.clear()
@@ -296,30 +311,67 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         val boxH = areaH / 1.12f                  // 真ん中のボックスの高さ（3D のメニューのカートリッジと同じ：上下のメニューのあいだの 1/1.12）
         val boxW = min(boxH * 0.92f, width * 0.62f)
         val cy = (top + bottom) / 2
-        val first = max(0, (pos - 4).toInt())
-        val last = min(view.size - 1, (pos + 4).toInt() + 1)
-        // 遠いものから描く（真ん中が一番上に重なる）
-        val order = (first..last).sortedByDescending { abs(it - pos) }
-        for (i in order) {
+        val n = view.size
+        // 各項目の大きさ（ボックスの縦横は絵の比率に合わせる。GB は縦長、GBA は横長が多い。絵がなければ 0.9）
+        val ws = FloatArray(n); val hs = FloatArray(n); val rs = FloatArray(n)
+        for (i in 0 until n) {
+            val bmp = boxOf(view[i])
+            val ratio = bmp?.let { it.width.toFloat() / it.height } ?: 0.9f
+            rs[i] = ratio
+            var h = boxH
+            var w = h * ratio
+            if (w > boxW * 1.4f) { w = boxW * 1.4f; h = w / ratio }
+            ws[i] = w; hs[i] = h
+        }
+        // 隣どうしの中心の間（今の pos での大きさで。隙間は Godot と同じ）
+        fun step(k: Int): Float { // k と k+1 の間
+            val sk = scaleAt(k - pos); val sn = scaleAt(k + 1 - pos)
+            return (ws[k] * sk + ws[k + 1] * sn) / 2f + gapPair(rs[k], rs[k + 1])
+        }
+        // 真ん中（pos の整数部）から外へ、中心の位置を積み上げる
+        val base = pos.toInt().coerceIn(0, n - 1)
+        val frac = (pos - base).coerceIn(0f, 1f)
+        val centers = FloatArray(n) { Float.NaN }
+        centers[base] = when {
+            base + 1 < n -> -frac * step(base)
+            base > 0 -> (1f - frac) * step(base - 1)
+            else -> 0f
+        }
+        var acc = centers[base]
+        for (i in base + 1 until n) { acc += step(i - 1); centers[i] = acc }
+        acc = centers[base]
+        for (i in base - 1 downTo 0) { acc -= step(i); centers[i] = acc }
+        lastStepPx = when {
+            base + 1 < n -> step(base)
+            base > 0 -> step(base - 1)
+            else -> 0f
+        }
+        // 見えるのは |o| < 1.5 だけ（Godot の gate と同じ）。遠いものから描く（真ん中が一番上に重なる）
+        val visible = (0 until n).filter { abs(it - pos) < 1.5f }.sortedByDescending { abs(it - pos) }
+        for (i in visible) {
             val o = i - pos
-            if (abs(o) > 3.6f) continue
+            val ao = abs(o)
             val e = view[i]
             val s = scaleAt(o)
-            val cx = width / 2f + offsetAt(o, boxW)
-            val bmp = boxOf(e)
-            // ボックスの縦横は絵の比率に合わせる（GB は縦長、GBA は横長が多い）。絵がなければ正方形に近い札
-            val ratio = bmp?.let { it.width.toFloat() / it.height } ?: 0.9f
-            var h = boxH * s
-            var w = h * ratio
-            if (w > boxW * 1.4f * s) { w = boxW * 1.4f * s; h = w / ratio }
-            val r = RectF(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+            val w = ws[i] * s; val h = hs[i] * s
+            val cx = width / 2f + centers[i]
+            // Godot では隣は少し下がる（棚の縦オフセット -1.2 ローカル ≒ 7 単位）
+            val icy = cy + 6.8f * u * min(ao, 1f)
+            val r = RectF(cx - w / 2, icy - h / 2, cx + w / 2, icy + h / 2)
             if (r.right < -w || r.left > width + w) continue
             boxRects[i] = r
-            val fade = (1f - (abs(o) - 1f).coerceIn(0f, 2f) * 0.25f)
-            val alpha = (255 * fade).roundToInt()
-            // 影
-            paint.color = Color.argb((60 * fade).roundToInt(), 20, 20, 40)
-            c.drawRoundRect(RectF(r.left + 3 * dp, r.top + 6 * dp, r.right + 3 * dp, r.bottom + 6 * dp), 8 * dp, 8 * dp, paint)
+            // |o| が 1 を超えた分は全体が薄くなる（Godot の gate: 1.0→1.5 で 1→0）
+            val gate = if (ao <= 1f) 1f else ((1.5f - ao) / 0.5f).coerceIn(0f, 1f)
+            val alpha = (255 * gate).roundToInt()
+            // 影: Godot と同じく床に落ちる影（項目の下の、柔らかい楕円。前は右下にずれた角丸の影だった）
+            shadowPaint.color = Color.argb((70 * gate).roundToInt(), 25, 25, 45)
+            val shHw = w * 0.44f; val shHh = (7f * u + 2 * dp) * s
+            c.drawOval(RectF(cx - shHw, r.bottom + 3 * u - shHh, cx + shHw, r.bottom + 3 * u + shHh), shadowPaint)
+            // 隣は外側へ向けてだんだん消える（Godot のシェーダのグラデーション: fade = (|o|-0.15)/0.85）
+            val fadeAmt = ((ao - 0.15f) / 0.85f).coerceIn(0f, 1f)
+            val layered = fadeAmt > 0.01f
+            if (layered) c.saveLayer(r, null)
+            val bmp = boxOf(e)
             if (bmp != null) {
                 paint.alpha = alpha
                 c.save()
@@ -329,16 +381,27 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 c.restore()
                 paint.alpha = 255
             } else {
-                // ボックスアートがまだない：白い札にゲーム名
-                paint.color = Color.argb(alpha, 255, 255, 255)
+                // ボックスアートがまだない: Godot の名前の板と同じ、紺地に白字でゲーム名
+                paint.color = Color.argb(alpha, 18, 26, 77)
                 c.drawRoundRect(r, 8 * dp, 8 * dp, paint)
-                textPaint.color = Color.argb(alpha, 58, 54, 72)
+                textPaint.color = Color.argb(alpha, 255, 255, 255)
                 textPaint.textSize = 15 * dp * s
                 val layout = android.text.StaticLayout.Builder.obtain(e.nameWithoutExtension, 0, e.nameWithoutExtension.length, textPaint, (w * 0.84f).roundToInt().coerceAtLeast(10))
                     .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER).setMaxLines(5).setEllipsize(TextUtils.TruncateAt.END).build()
                 c.save()
                 c.translate(r.left + w * 0.08f, r.centerY() - layout.height / 2f)
                 layout.draw(c)
+                c.restore()
+            }
+            if (layered) {
+                // 内側の端はそのまま、外側の端へ向けて fadeAmt ぶん消す
+                val inner = if (o >= 0) r.left else r.right
+                val outer = if (o >= 0) r.right else r.left
+                val grad = android.graphics.LinearGradient(inner, 0f, outer, 0f,
+                    intArrayOf(Color.WHITE, Color.argb((255 * (1f - fadeAmt * 0.5f)).roundToInt(), 255, 255, 255), Color.argb((255 * (1f - fadeAmt)).roundToInt(), 255, 255, 255)),
+                    floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+                gradPaint.shader = grad
+                c.drawRect(r, gradPaint)
                 c.restore()
             }
         }
@@ -353,11 +416,12 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         anim?.cancel()
         val from = pos
         anim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = (180 + 70 * min(4f, abs(t - from))).toLong()
-            interpolator = DecelerateInterpolator()
+            // Godot と同じ: 時間は 0.20 + 0.06×距離 秒 (0.22〜0.42 に収める)、5 次のイーズアウト
+            duration = ((200 + 60 * abs(t - from)).roundToInt()).coerceIn(220, 420).toLong()
+            interpolator = android.view.animation.LinearInterpolator()
             addUpdateListener { a ->
                 val u = a.animatedValue as Float
-                pos = from + (t - from) * (1f - (1f - u).pow(3))
+                pos = from + (t - from) * (1f - (1f - u).pow(5))
                 invalidate()
             }
             start()
@@ -389,8 +453,9 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             if (e1 == null || view.isEmpty()) return false
             if (tabRects.any { it.contains(e1.x, e1.y) } || gearRect.contains(e1.x, e1.y)) return false
             dragging = true
-            val step = width * 0.32f
-            pos = (dragStartPos - (e2.x - e1.x) / step).coerceIn(-0.3f, view.size - 0.7f)
+            // Godot と同じ歩幅: 隣どうしの中心の間（描画で測った値）。無いときは画面幅の 0.406 倍
+            val step = lastStepPx.takeIf { it > 1f } ?: (width * 0.406f)
+            pos = (dragStartPos - (e2.x - e1.x) / step).coerceIn(0f, (view.size - 1).toFloat())
             invalidate()
             return true
         }
@@ -398,8 +463,8 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
             if (!dragging) return false
             dragging = false
-            val extra = (-vx / (width * 1.6f)).coerceIn(-6f, 6f)
-            moveTo((pos + extra).roundToInt())
+            // Godot にはフリックの惰性はない: 一番近いものに吸着するだけ
+            moveTo(pos.roundToInt())
             return true
         }
 
