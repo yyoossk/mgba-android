@@ -257,6 +257,7 @@ static int userHardware = 0;          /* 追加する周辺機器（HW_*） */
 static int userRtcMode = 0;           /* 0 = 自動、1 = 時計を強制的に有効 */
 static int64_t userRtcOffsetMs = 0;
 static int runAhead = 0;              /* 0〜2 フレーム */
+static int minSyncFrames = 0;         /* v1.14.4：音の余裕の下限（ゲームボーイは 64ms） */
 static bool rewindEnabled = false;
 static atomic_bool rewinding = false;
 static int audioSyncFrames = 2400;    /* 音がこれだけたまっていたら次のフレームを待つ */
@@ -4117,6 +4118,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	userRtcMode = 0;
 	userRtcOffsetMs = 0;
 	runAhead = 0;
+	minSyncFrames = 0;
 	rewindEnabled = false;
 	audioSyncFrames = 2400;
 	audioPrefillFrames = 1600;
@@ -4242,6 +4244,10 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			runAhead = atoi(v);
 			if (runAhead < 0) runAhead = 0;
 			if (runAhead > 2) runAhead = 2;
+		} else if (!strcmp(k, "minSync")) {
+			minSyncFrames = atoi(v);
+			if (minSyncFrames < 0) minSyncFrames = 0;
+			if (minSyncFrames > 9600) minSyncFrames = 9600;
 		} else if (!strcmp(k, "rewind")) {
 			rewindEnabled = atoi(v) != 0;
 		} else if (!strcmp(k, "lowLatency")) {

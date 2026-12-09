@@ -389,10 +389,19 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.audioSplitCore", if (bool("audioSplitCore", true)) "1" else "0")
 
         // 画面に合わせてフレームを進める（60Hz の倍数の画面だけ）
-        if (bool("videoSync", true)) { // v1.9.2：初期でオン（RetroArch と同じく、画面の切り替わりに合わせて進め、音の速さを少しだけ合わせる。スクロールがなめらか）
-            val n = Math.round(refreshRate / 60f)
-            if (n in 1..4 && kotlin.math.abs(refreshRate / 60f - n) < 0.03f) put("android.videoSync", n.toString())
+        // v1.14.4：ゲームボーイは「音に合わせて進める」を既定にする（RetroArch の Audio Sync と同じ）。
+        //   画面に合わせて進めると、画面の速さのゆれがそのまま音の途切れ（ブチブチ）になっていた。
+        //   ゲームごとの設定で「画面に合わせる」を入れたときだけ、ゲームボーイでも画面に合わせる
+        val gbGame = romName.substringAfterLast('.', "").lowercase() in setOf("gb", "gbc", "cgb", "sgb", "dmg")
+        val vsyncOn = if (gbGame) runCatching { game.getString("videoSync", "") }.getOrNull() == "1" else bool("videoSync", true)
+        if (vsyncOn) { // v1.9.2：初期でオン（RetroArch と同じく、画面の切り替わりに合わせて進め、音の速さを少しだけ合わせる。スクロールがなめらか）
+            // v1.14.4：画面の本当の速さ（測った値）があればそれで決める。音の速さの調整（±1%）で追いつけないほどずれていたら、画面に合わせない
+            val hz = DisplayHz.measured(context) ?: refreshRate
+            val n = Math.round(hz / 60f)
+            if (n in 1..4 && kotlin.math.abs(hz / (60f * n) - 59.7275f / 60f) < 0.008f + 0.0046f) put("android.videoSync", n.toString())
         }
+        // v1.14.4：ゲームボーイは音の余裕を 64ms から（RetroArch の既定と同じ）
+        if (gbGame) put("android.minSync", "3072")
         val fd = int("frameDelay", 0)
         put("android.frameDelay", if (fd < 0) "0" else fd.toString())
         if (fd < 0) put("android.frameDelayAuto", "1")

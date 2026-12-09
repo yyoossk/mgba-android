@@ -223,6 +223,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun startupChecks() {
         if (isFinishing) return
+        DisplayHz.measure(applicationContext) // 画面の本当の速さを裏で測る（v1.14.4）
         val g = GameConfig.globalPrefs(this)
         val need = mutableListOf<String>()
         // Bluetooth のコントローラー・イヤホンの遅れを減らす（つないだ機器の名前を見るのに要る）

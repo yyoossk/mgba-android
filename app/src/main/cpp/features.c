@@ -1270,6 +1270,12 @@ static void extraAfterLoad(const char* romPath, char** patches, int patchCount) 
 	lastUnderruns = atomic_load(&underruns);
 	stableFrames = 0;
 	audioAutoFloor = 1920;
+	/* v1.14.4：ゲームボーイは 64ms より下げない（RetroArch の既定の遅れと同じ。途切れを防ぐ） */
+	if (minSyncFrames > audioAutoFloor) audioAutoFloor = minSyncFrames;
+	if (audioSyncFrames < audioAutoFloor) {
+		audioSyncFrames = audioAutoFloor;
+		audioPrefillFrames = audioSyncFrames * 2 / 3;
+	}
 	audioMinFill = 0xFFFFFFFFu;
 	extAvExtra = 0;
 	audioExtraNow = 0;
