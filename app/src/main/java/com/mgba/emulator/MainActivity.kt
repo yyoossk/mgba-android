@@ -32,7 +32,7 @@ class MainActivity : AppCompatActivity() {
         val c = event.keyCode
         val prev = c == KeyEvent.KEYCODE_BUTTON_L1 || c == KeyEvent.KEYCODE_BUTTON_L2
         val next = c == KeyEvent.KEYCODE_BUTTON_R1 || c == KeyEvent.KEYCODE_BUTTON_R2
-        if ((prev || next) && !cartMode()) {
+        if ((prev || next) && !cartMode() && !boxMode()) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 val k = LIST_TABS.indexOf(listTab).coerceAtLeast(0)
                 listTab = LIST_TABS[(k + if (next) 1 else LIST_TABS.size - 1) % LIST_TABS.size]
@@ -102,7 +102,7 @@ class MainActivity : AppCompatActivity() {
             val ok = BoxArt.setFromImage(applicationContext, store, entry.name, uri)
             runOnUiThread {
                 Toast.makeText(this, if (ok) R.string.boxart_set else R.string.border_no_image, Toast.LENGTH_SHORT).show()
-                if (ok) { adapter.notifyDataSetChanged(); shelf.refreshArt() }
+                if (ok) { adapter.notifyDataSetChanged(); shelf.refreshArt(); boxMenu.refreshArt() }
             }
         }
     }
@@ -187,6 +187,12 @@ class MainActivity : AppCompatActivity() {
         adapter = RomAdapter()
         list.adapter = adapter
         // カートリッジ表示（3D のカートリッジから選ぶ）
+        boxMenu = findViewById(R.id.box_menu)
+        boxMenu.store = store
+        boxMenu.lib = lib
+        boxMenu.onLaunch = { launch(it) }
+        boxMenu.onMenu = { showRomMenu(it) }
+        boxMenu.onSettings = { showBoxMenuGear() }
         shelf = findViewById(R.id.cart_shelf)
         shelf.store = store
         shelf.lib = lib
@@ -417,12 +423,13 @@ class MainActivity : AppCompatActivity() {
         val roms = Library.arrange(store, lib, all, query)
         adapter.submit(if (listTab < 0 || cartMode()) roms else roms.filter { Library.platformOf(it) == listTab })
         shelf.submit(roms)
+        boxMenu.submit(roms)
         empty.visibility = if (all.isEmpty()) View.VISIBLE else View.GONE
         // まだ調べていないゲームのカートリッジの色を、裏で ROM の中から決める
         val todo = roms.filter { CartColors.needsAuto(lib, it) }
         if (todo.isNotEmpty()) io.execute {
             for (e in todo) runCatching { CartColors.detect(applicationContext, lib, e) }
-            runOnUiThread { shelf.refreshArt() }
+            runOnUiThread { shelf.refreshArt(); boxMenu.refreshArt() }
         }
         autoBoxArt(roms)
     }
@@ -451,6 +458,7 @@ class MainActivity : AppCompatActivity() {
         if (isDestroyed || names.isEmpty()) return@Runnable
         adapter.itemsChanged(names)
         shelf.refreshArt(names)
+        boxMenu.refreshArt(names)
     }
     private fun artArrived(name: String) {
         synchronized(artPending) { artPending += name }
@@ -481,6 +489,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     private lateinit var shelf: CartShelfView
+    private lateinit var boxMenu: BoxMenuView
+
+    /** ボックスアートのメニューか（設定 → メニューの見た目） */
+    private fun boxMode() = GameConfig.globalPrefs(this).getString("libraryStyle", "list") == "box"
+
+    /** ボックスアートのメニューの歯車：3D のメニューと同じ項目（0 設定・1 並べ替え・2 お気に入り・3 シンプル・4 追加） */
+    private fun showBoxMenuGear() {
+        val codes = intArrayOf(3, 0, 1, 2, 4)
+        PadDialog(this)
+            .setItems(arrayOf(getString(R.string.menu_to_simple), getString(R.string.settings_title), getString(R.string.menu_sort),
+                (if (lib.getBoolean("onlyFavorites", false)) "✓ " else "") + getString(R.string.menu_only_fav),
+                getString(R.string.add_title))) { _, which -> cart3dSettingsItem(codes[which]) }
+            .show()
+    }
 
     // ---- 3D カートリッジメニュー（Godot。別の画面・別のプロセス） ----
     /** 3D の画面を開いている途中・開いている（もう一度開かない） */
@@ -599,16 +621,19 @@ class MainActivity : AppCompatActivity() {
         // カートリッジ表示は 3D の棚（別の画面）だけ。後ろはいつもシンプルな一覧
         val cart = false
         val in3d = cart3dMode()
+        val box = boxMode()
         if (in3d && !startupPending) openCart3d() // 起動直後の権限・ボタン合わせが終わってから開く
         // 3D の棚のときは、後ろのシンプルな一覧を見せない（設定やゲームの追加のダイアログ、遊び終わったあとも、
         // シンプルな一覧に戻ったように見えていた）。棚と同じ色の無地にする
-        findViewById<View>(R.id.toolbar)?.let { (it.parent as? View)?.visibility = if (in3d) View.GONE else View.VISIBLE }
-        findViewById<View>(R.id.add)?.visibility = if (in3d) View.INVISIBLE else View.VISIBLE
+        findViewById<View>(R.id.toolbar)?.let { (it.parent as? View)?.visibility = if (in3d || box) View.GONE else View.VISIBLE }
+        findViewById<View>(R.id.add)?.visibility = if (in3d || box) View.INVISIBLE else View.VISIBLE
         // ふだんの背景（テーマの色）は残しておいて戻す（前は透明にしてしまい、シンプルな一覧の背景が真っ黒になっていた）
         if (normalBg == null) normalBg = window.decorView.background ?: android.graphics.drawable.ColorDrawable(
             android.util.TypedValue().also { theme.resolveAttribute(android.R.attr.colorBackground, it, true) }.data)
         if (in3d) window.decorView.setBackgroundColor(0xFFF1F1F6.toInt()) else window.decorView.background = normalBg
-        findViewById<View>(R.id.list).visibility = if (in3d || cart) View.INVISIBLE else View.VISIBLE
+        findViewById<View>(R.id.list).visibility = if (in3d || cart || box) View.INVISIBLE else View.VISIBLE
+        boxMenu.visibility = if (box && !in3d) View.VISIBLE else View.GONE
+        if (box && !in3d) boxMenu.requestFocus()
         shelf.visibility = if (cart) View.VISIBLE else View.GONE
         if (cart) shelf.requestFocus()
         invalidateOptionsMenu()
@@ -628,7 +653,7 @@ class MainActivity : AppCompatActivity() {
             .setTitle(R.string.cart_color_title)
             .setItems(names.toTypedArray()) { _, which ->
                 CartColors.setUser(lib, entry.name, if (which == 0) null else colors[which - 1].id)
-                shelf.refreshArt()
+                shelf.refreshArt(); boxMenu.refreshArt()
             }
             .show()
     }
@@ -642,7 +667,7 @@ class MainActivity : AppCompatActivity() {
                 val box = runCatching { BoxArt.fetch(this, store, e) }.getOrDefault(false)
                 val label = runCatching { CartLabels.fetch(this, store, e) }.getOrDefault(false)
                 if (box) ++got
-                if (box || label) runOnUiThread { adapter.notifyDataSetChanged(); shelf.refreshArt() }
+                if (box || label) runOnUiThread { adapter.notifyDataSetChanged(); shelf.refreshArt(); boxMenu.refreshArt() }
             }
             runOnUiThread { Toast.makeText(this, getString(R.string.boxart_done, got, list.size), Toast.LENGTH_LONG).show() }
         }

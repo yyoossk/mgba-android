@@ -1326,14 +1326,14 @@
     <string name="cart3d_failed">Could not open the cartridge view, so the simple list is shown</string>
     <string name="menu_view_cart">3D cartridge menu</string>
     <string name="pg_libraryStyle_title">Game list style</string>
-    <string-array name="librarystyle_entries"><item>Simple menu</item><item>3D cartridge menu</item></string-array>
+    <string-array name="librarystyle_entries"><item>Simple menu</item><item>3D cartridge menu</item><item>Box art menu</item></string-array>
     <string name="pg_crashLogFolder_title">Where to save crash logs</string>
     <string name="crashlog_summary">Kept in the app (latest 20). Also copied to: %1$s</string>
     <string name="crashlog_summary_none">Kept in the app (latest 20, older ones are deleted). Choose a folder to also save them there.</string>
     <string name="crashlog_pick">Choose a folder</string>
     <string name="crashlog_clear">Stop saving to the folder</string>
     <string name="crashlog_count">Logs: %1$d</string>
-    <string-array name="librarystyle_values" translatable="false"><item>list</item><item>cart</item></string-array>
+    <string-array name="librarystyle_values" translatable="false"><item>list</item><item>cart</item><item>box</item></string-array>
     <string name="crashlog_zip">Export logs as a zip</string>
     <string name="crashlog_open">Open the folder</string>
     <string name="crashlog_open_failed">Could not open the folder. Open it from a file manager.</string>

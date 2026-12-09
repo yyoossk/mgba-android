@@ -32,6 +32,13 @@
         android:paddingBottom="96dp"
         app:layout_behavior="@string/appbar_scrolling_view_behavior" />
 
+    <!-- v1.15.0：ボックスアートのメニュー（3D のカートリッジメニューと同じ見た目の 2D 版。BoxMenuView.kt・docs/box-menu.md） -->
+    <com.mgba.emulator.BoxMenuView
+        android:id="@+id/box_menu"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
     <com.mgba.emulator.CartShelfView
         android:id="@+id/cart_shelf"
         android:layout_width="match_parent"

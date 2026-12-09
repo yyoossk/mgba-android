@@ -1326,7 +1326,7 @@
     <string name="cart3d_failed">カートリッジ表示を開けなかったので、シンプルな一覧で表示します</string>
     <string name="menu_view_cart">3Dカートリッジメニュー</string>
     <string name="pg_libraryStyle_title">ゲームの一覧の表示</string>
-    <string-array name="librarystyle_entries"><item>シンプルなメニュー</item><item>3Dカートリッジメニュー</item></string-array>
+    <string-array name="librarystyle_entries"><item>シンプルなメニュー</item><item>3Dカートリッジメニュー</item><item>ボックスアートのメニュー</item></string-array>
     <string name="pg_crashLogFolder_title">落ちたときのログの保存先</string>
     <string name="crashlog_summary">アプリの中に最新の 20 個を残し、%1$s にも保存します</string>
     <string name="crashlog_summary_none">アプリの中に最新の 20 個を残します（古いものは自動で消します）。フォルダを選ぶと、そこにも保存します</string>
