@@ -26,8 +26,9 @@ object PadCalibrate {
     private var showing = false
 
     /** AYN の本体で、まだ合わせていない */
-    fun needed(context: Context): Boolean =
-        !GameConfig.globalPrefs(context).getBoolean(KEY_DONE, false) && (MenuKeys.isAynThor() || hasAynPad())
+    fun needed(context: Context): Boolean = false
+    // v1.15.2：起動直後に自動では出さない。AYN の本体は RetroArch の自動設定と同じ並びが既定になったので、
+    // ずれていたときだけ「設定 → 入力 → 本体のボタンを合わせる」で合わせる
 
     /** 本体のコントローラーが AYN（Thor・Odin など） */
     fun hasAynPad(): Boolean = runCatching {
