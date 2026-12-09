@@ -1388,4 +1388,6 @@
     <string name="sgb_use_yes">使用超级 Game Boy</string>
     <string name="sgb_use_no">暂不</string>
     <string name="gbmodel_cgb_only">Game Boy Color 专用</string>
+    <string name="cheat_online_by_name">按名称搜索…</string>
+    <string name="cheat_online_by_name_hint">英文或罗马字名称（例：pocket monsters）</string>
 </resources>

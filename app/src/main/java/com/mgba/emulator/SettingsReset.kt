@@ -30,10 +30,39 @@ object SettingsReset {
         "padSwapDevice2", "padSwapDeviceName2", "padSwapOn", "padCalibrated2", "padCal3Done", "padCal4Done")
 
     fun cleanupOnce(context: Context) {
+        turboDefaultsOnce(context)
         val p = GameConfig.globalPrefs(context)
         if (p.getBoolean("cleanup_1_16_5", false)) return
         val e = p.edit()
         for (k in REMOVED) e.remove(k)
         e.putBoolean("cleanup_1_16_5", true).apply()
+    }
+
+    /*
+     * v1.16.9：X ＝ A の連射・Y ＝ B の連射に、保存してある割り当て（全体・コントローラーごと）も合わせる（1 回だけ）。
+     *   前の版で保存した割り当てでは、連射の欄が空だったり、X・Y がほかの操作（前の版の入れ替え・合わせ直し）に付いていたりして、
+     *   X・Y を押しても連射にならなかった
+     */
+    private fun turboDefaultsOnce(context: Context) {
+        val p = GameConfig.globalPrefs(context)
+        if (p.getBoolean("turboDefaults_1_16_9", false)) return
+        val e = p.edit()
+        val x = android.view.KeyEvent.KEYCODE_BUTTON_X
+        val y = android.view.KeyEvent.KEYCODE_BUTTON_Y
+        val prefixes = listOf("key_") + (p.getStringSet("padProfiles", emptySet()) ?: emptySet()).map { "kp_${it}_" }
+        for (pre in prefixes) {
+            for (a in KeyMap.Action.values()) {
+                val cur = p.getString(pre + a.name, null) ?: continue // 保存していなければ初期の割り当て（X・Y は連射）
+                val codes = cur.split(',').mapNotNull { it.trim().toIntOrNull() }
+                val want = when (a) {
+                    KeyMap.Action.TURBO_A -> (codes - y + x).distinct()
+                    KeyMap.Action.TURBO_B -> (codes - x + y).distinct()
+                    else -> codes - x - y
+                }
+                if (want != codes) e.putString(pre + a.name, want.joinToString(","))
+            }
+            // 連射の欄を一度も保存していない割り当てで、ほかの操作だけ保存してある場合も、初期の割り当てが使われる
+        }
+        e.putBoolean("turboDefaults_1_16_9", true).apply()
     }
 }

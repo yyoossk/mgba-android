@@ -1391,4 +1391,6 @@
     <string name="sgb_use_yes">Use Super Game Boy</string>
     <string name="sgb_use_no">Not now</string>
     <string name="gbmodel_cgb_only">Game Boy Color only</string>
+    <string name="cheat_online_by_name">Search by name…</string>
+    <string name="cheat_online_by_name_hint">Name in English or romaji (e.g. pocket monsters)</string>
 </resources>

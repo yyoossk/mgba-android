@@ -149,6 +149,7 @@ static atomic_bool audioMlockWanted = true;     /* 設定：音のバッファ�
 static atomic_bool volumeRamp = true;       /* 設定：音量・チャンネルの入切をなめらかに（第31弾） */
 static atomic_bool huc3BeepWanted = true;   /* 設定：HuC3 のブザーを鳴らす（第31弾） */
 static atomic_int huc3BeepLeft = 0, huc3BeepTone = 0, huc3Beeps = 0;
+static unsigned turboNow = 0; /* v1.16.9：このフレームで連射が「押している」側のボタン（ボタンを入れ直す所すべてで足す） */
 static atomic_uint turboHeld = 0;          /* 第31弾：連射のボタン（エミュの中でフレームに合わせて切り替える） */
 static atomic_int turboRateFrames = 4;
 static unsigned turboFrame = 0;
@@ -579,7 +580,41 @@ static void udFrame(int64_t workNs);
 static bool udDumpNow(const char* path);
 static atomic_bool audioShrinkForce = false; /* v1.11.12：たまりすぎ：捨てずに少し速く鳴らして減らす */
 
+/*
+ * v1.16.9：RetroArch と同じ素直な読み出し（ゲームボーイで使う）。
+ *   これまでは、出力が 1ms でも足りないと「途切れた」として、たまりが 2/3（約 85ms）に戻るまで音を止めていた。
+ *   ほんの少しの不足が 85ms の無音になり、ブツッと聞こえていた。
+ *   RetroArch は足りない分だけを埋めて、すぐ次の音を続ける。ここでも同じにする（足りない分は直前の値を保つ＝波が止まるだけで、段差の音が出ない）
+ */
+static atomic_bool audioRaMode = false;
+static void audioFillRa(int16_t* out, unsigned numFrames) {
+	unsigned got = 0;
+	if (atomic_load(&audioOn) && !atomic_load(&paused) && (!atomic_load(&fastForward) || atomic_load(&ffSoundOn)) && (!atomic_load(&rewinding) || atomic_load(&rewindSound))) {
+		got = ringPop(out, numFrames);
+		if (got < numFrames && atomic_load(&audioReady)) {
+			atomic_fetch_add(&underruns, 1);
+		}
+	}
+	if (got > 0) {
+		lastOutL = out[(got - 1) * 2];
+		lastOutR = out[(got - 1) * 2 + 1];
+	}
+	for (unsigned i = got; i < numFrames; ++i) {
+		/* 足りない分：直前の値からゆっくり 0 へ（いきなり 0 にしない） */
+		lastOutL = (int16_t) (lastOutL - lastOutL / 64);
+		lastOutR = (int16_t) (lastOutR - lastOutR / 64);
+		out[i * 2] = lastOutL;
+		out[i * 2 + 1] = lastOutR;
+	}
+	udCapture(out, numFrames);
+	audioWakeFromCallback();
+}
+
 static void audioFill(int16_t* out, unsigned numFrames) {
+	if (atomic_load(&audioRaMode)) {
+		audioFillRa(out, numFrames);
+		return;
+	}
 	unsigned got = 0;
 	if (atomic_exchange(&audioReopenFade, false)) {
 		/* 第29弾：出力を開き直した直後：前の出力の最後の波をくり返しながら、新しい音へ短く入れ替える */
@@ -2804,9 +2839,11 @@ static void runOneFrame(bool keepAudio) {
 		if (tm) {
 			int r = atomic_load(&turboRateFrames);
 			if (r < 2) r = 2;
-			if ((turboFrame++ % (unsigned) r) < (unsigned) (r / 2)) raw |= tm;
+			turboNow = (turboFrame++ % (unsigned) r) < (unsigned) (r / 2) ? tm : 0;
+			raw |= turboNow;
 		} else {
 			turboFrame = 0;
+			turboNow = 0;
 		}
 	}
 	unsigned k = gbxKeys(inputHookKeys(raw)); /* 起動時に色を選んだボタンは、離すまでゲームに渡さない */
@@ -2835,7 +2872,7 @@ static void runOneFrame(bool keepAudio) {
 	unsigned tooMuch = (unsigned) (audioSyncFrames + 2400 > AUDIO_MAX_FRAMES ? audioSyncFrames + 2400 : AUDIO_MAX_FRAMES);
 	if (queued > tooMuch * 2) {
 		atomic_fetch_add(&ringRead, queued - (unsigned) audioSyncFrames);
-	} else if (queued > tooMuch) {
+	} else if (queued > tooMuch && !atomic_load(&audioRaMode)) {
 		/* v1.11.12：前は古い音をいきなり捨てていて、波が途中で切れて「ブチッ」と鳴っていた。
 		 * 少しだけ（2%）速く鳴らして、聞こえないように減らす */
 		atomic_store(&audioShrinkForce, true);
@@ -2901,7 +2938,7 @@ static bool preemptiveFrame(bool keepAudio) {
 		}
 		preSize = size;
 	}
-	unsigned k = atomic_load(&keys);
+	unsigned k = atomic_load(&keys) | turboNow;
 	if (k != preKeys && preCount >= n) {
 		/* ボタンが変わった：N フレーム前に戻り、新しいボタンで今まで計算し直す（絵と音は使わない） */
 		int64_t ev = atomic_load(&inputEventNs);
@@ -2967,7 +3004,7 @@ static void runFrameWithRunAhead(bool keepAudio) {
 	int savedRumble = rumbleSpecBegin();
 	for (int i = 0; i < runAhead; ++i) {
 		if (i < runAhead - 1) skipNextFrameDraw(core); /* 見せるのは最後の 1 枚だけ */
-		core->setKeys(core, atomic_load(&keys));
+		core->setKeys(core, atomic_load(&keys) | turboNow);
 		core->runFrame(core);
 		drainAudio(false); /* 先読みの分の音は使わない */
 	}
@@ -4161,6 +4198,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	audioCbBursts = 0;
 	audioCbFrames = 0;
 	audioSplitCore = true;
+	atomic_store(&audioRaMode, false);
 	c3Reset();
 	guardReset();
 	safeSaveEnabled = true;
@@ -4365,6 +4403,8 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			audioHeavyLearn = atoi(v) != 0;
 		} else if (!strcmp(k, "audioCbBursts")) {
 			audioCbBursts = atoi(v);
+		} else if (!strcmp(k, "audioRaMode")) {
+			atomic_store(&audioRaMode, atoi(v) != 0);
 		} else if (!strcmp(k, "audioSplitCore")) {
 			audioSplitCore = atoi(v) != 0;
 		} else if (!strcmp(k, "audioLearnFloor")) {

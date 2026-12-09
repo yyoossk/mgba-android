@@ -164,6 +164,20 @@ object RomIdent {
         p.edit().putBoolean("identRetry4", true).apply()
     }
 
+    /** 日本のソフトか（GB・GBC：ヘッダーの仕向け地が 0、GBA：ゲームのコードの 4 文字目が J）。分からなければ null */
+    fun isJapan(context: Context, e: RomStore.RomEntry): Boolean? {
+        val head = header(context, e) ?: return null
+        return if (Library.platformOf(e) == 0) head[0xAF].toInt().toChar() == 'J' else head[0x14A].toInt() == 0
+    }
+
+    /** GB・GBC のヘッダーの題名（英字。日本のソフトも多くは海外版と同じ英字の題名が入っている。例：ポケットモンスター ピカチュウ ＝ POKEMON YELLOW） */
+    fun headerTitle(context: Context, e: RomStore.RomEntry): String? {
+        if (Library.platformOf(e) == 0) return null
+        val head = header(context, e) ?: return null
+        val t = String(head, 0x134, 16, Charsets.ISO_8859_1).takeWhile { it.code in 0x20..0x7E }.trim()
+        return t.takeIf { it.length >= 3 }
+    }
+
     /** 同じソフトのほかの地域の名前（画像が無いとき、ほかの地域の画像で代わりにする） */
     fun otherRegions(context: Context, name: String): List<String> {
         val idx = index(context) ?: return emptyList()

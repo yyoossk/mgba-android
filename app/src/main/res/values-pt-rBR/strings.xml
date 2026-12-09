@@ -1363,4 +1363,6 @@
     <string name="sgb_use_yes">Usar o Super Game Boy</string>
     <string name="sgb_use_no">Agora não</string>
     <string name="gbmodel_cgb_only">exclusivo do Game Boy Color</string>
+    <string name="cheat_online_by_name">Buscar pelo nome…</string>
+    <string name="cheat_online_by_name_hint">Nome em inglês ou romaji (ex.: pocket monsters)</string>
 </resources>

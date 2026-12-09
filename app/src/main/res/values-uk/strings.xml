@@ -1363,4 +1363,6 @@
     <string name="sgb_use_yes">Використовувати Super Game Boy</string>
     <string name="sgb_use_no">Не зараз</string>
     <string name="gbmodel_cgb_only">лише для Game Boy Color</string>
+    <string name="cheat_online_by_name">Шукати за назвою…</string>
+    <string name="cheat_online_by_name_hint">Назва англійською або ромадзі (наприклад, pocket monsters)</string>
 </resources>

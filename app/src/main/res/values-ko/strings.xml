@@ -1388,4 +1388,6 @@
     <string name="sgb_use_yes">슈퍼 게임보이 사용</string>
     <string name="sgb_use_no">나중에</string>
     <string name="gbmodel_cgb_only">게임보이 컬러 전용</string>
+    <string name="cheat_online_by_name">이름으로 찾기…</string>
+    <string name="cheat_online_by_name_hint">영어 또는 로마자 이름 (예: pocket monsters)</string>
 </resources>

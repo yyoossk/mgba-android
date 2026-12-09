@@ -35,7 +35,8 @@ static void latchKeysRead(void* context) {
 	if (!latchInFrame || !atomic_load(&latchEnabled) || atomic_load(&movieMode) != 0) {
 		return;
 	}
-	unsigned k = atomic_load(&keys) | tapThisFrame;
+	/* v1.16.9：連射の分も足す（前は、ゲームがボタンを読むたびに連射が消えて、X・Y の連射が効かなかった） */
+	unsigned k = atomic_load(&keys) | tapThisFrame | turboNow;
 	if (k != latchKeys) {
 		latchKeys = k;
 		core->setKeys(core, k);

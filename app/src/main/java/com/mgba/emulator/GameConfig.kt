@@ -415,6 +415,14 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
             put("android.audioPlc", "0")
             put("android.audioWatchdog", "0")
             put("android.audioStartBoost", "0")
+            // v1.16.9：RetroArch と同じ読み出し（少し足りなくても音を止めずに続ける）。
+            //   さらに RetroArch がしていないこと（音のスレッドの CPU を動かす・出力の時計を測って速さを変える・
+            //   重い場面で自動でためる量を変える）もやめる
+            put("android.audioRaMode", "1")
+            put("android.audioSplitCore", "0")
+            put("android.drcClock", "0")
+            put("android.audioExtras", "0")
+            put("android.audioHeavyLearn", "0")
         }
         val fd = int("frameDelay", 0)
         put("android.frameDelay", if (fd < 0) "0" else fd.toString())

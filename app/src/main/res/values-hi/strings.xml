@@ -1363,4 +1363,6 @@
     <string name="sgb_use_yes">Super Game Boy उपयोग करें</string>
     <string name="sgb_use_no">अभी नहीं</string>
     <string name="gbmodel_cgb_only">केवल Game Boy Color</string>
+    <string name="cheat_online_by_name">नाम से खोजें…</string>
+    <string name="cheat_online_by_name_hint">अंग्रेज़ी या रोमाजी में नाम (जैसे pocket monsters)</string>
 </resources>

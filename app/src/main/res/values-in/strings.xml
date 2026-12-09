@@ -1363,4 +1363,6 @@
     <string name="sgb_use_yes">Gunakan Super Game Boy</string>
     <string name="sgb_use_no">Nanti saja</string>
     <string name="gbmodel_cgb_only">khusus Game Boy Color</string>
+    <string name="cheat_online_by_name">Cari berdasarkan nama…</string>
+    <string name="cheat_online_by_name_hint">Nama dalam bahasa Inggris atau romaji (mis. pocket monsters)</string>
 </resources>

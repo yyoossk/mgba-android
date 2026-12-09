@@ -1363,4 +1363,6 @@
     <string name="sgb_use_yes">Super Game Boy kullan</string>
     <string name="sgb_use_no">Şimdi değil</string>
     <string name="gbmodel_cgb_only">yalnızca Game Boy Color</string>
+    <string name="cheat_online_by_name">Ada göre ara…</string>
+    <string name="cheat_online_by_name_hint">İngilizce veya romaji ad (ör. pocket monsters)</string>
 </resources>

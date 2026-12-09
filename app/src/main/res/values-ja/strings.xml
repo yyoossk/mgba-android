@@ -1388,4 +1388,6 @@
     <string name="sgb_use_yes">スーパーゲームボーイで動かす</string>
     <string name="sgb_use_no">今はしない</string>
     <string name="gbmodel_cgb_only">ゲームボーイカラー専用のソフト</string>
+    <string name="cheat_online_by_name">名前で探す…</string>
+    <string name="cheat_online_by_name_hint">英語・ローマ字の名前（例：pocket monsters）</string>
 </resources>

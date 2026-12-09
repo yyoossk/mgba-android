@@ -208,7 +208,7 @@ static bool halfFrameRun(void) {
 		sleepUntil(next);
 		atomic_fetch_add(&halfFrameWaits, 1);
 	}
-	core->setKeys(core, gbxKeys(atomic_load(&keys)));
+	core->setKeys(core, gbxKeys(atomic_load(&keys) | turboNow));
 	guard = 0;
 	while (core->frameCounter(core) == fc && guard++ < 400000) core->runLoop(core);
 	return true;

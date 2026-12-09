@@ -286,15 +286,34 @@ class CheatsActivity : AppCompatActivity() {
             val entry = runCatching { RomStore(app).listRoms().firstOrNull { it.name == romName } }.getOrNull()
             val ident = entry?.let { runCatching { RomIdent.identify(app, it) }.getOrNull() }
             val exact = (ident?.let { runCatching { RomIdent.otherRegions(app, it) }.getOrDefault(emptyList()) + it } ?: emptyList()).map { it.lowercase() }.toSet()
+            // GB・GBC：ヘッダーの英字の題名（ROM を改造して名前で見分けられないとき用。言葉 2 つ以上のときだけ）
+            val headWords = entry?.let { runCatching { RomIdent.headerTitle(app, it) }.getOrNull() }
+                ?.lowercase()?.split(Regex("[^a-z0-9]+"))?.filter { it.length >= 2 } ?: emptyList()
+            /*
+             * v1.16.9：地域を合わせる。チートのコードは地域で番地が違うので、日本のソフトに海外版のコードを入れても効かない（固まることもある）。
+             *   前は「ほかの地域の名前」も同じゲームとして扱っていて、日本のソフトに海外版のチートが並び、日本版のチートが埋もれていた
+             */
+            val japan = entry?.let { runCatching { RomIdent.isJapan(app, it) }.getOrNull() } ?: ident?.contains("Japan")
+            val regionOk = { n: String ->
+                val r = Regex("\\(([^)]*)\\)").findAll(n).map { it.groupValues[1].lowercase() }.toList()
+                val tagged = r.any { t -> listOf("japan", "usa", "europe", "world", "germany", "france", "spain", "italy", "korea", "china", "australia").any { it in t } } ||
+                    Regex("\\((g|f|e|u|j|s|i)\\)", RegexOption.IGNORE_CASE).containsMatchIn(n)
+                when (japan) {
+                    true -> !tagged || r.any { "japan" in it || "world" in it } || Regex("\\(j\\)", RegexOption.IGNORE_CASE).containsMatchIn(n)
+                    false -> !r.any { it == "japan" || it.startsWith("japan,") } && !Regex("\\(j\\)", RegexOption.IGNORE_CASE).containsMatchIn(n)
+                    null -> true
+                }
+            }
             val titles = (exact + romName.substringBeforeLast('.').lowercase()).map { baseTitle(it) }.filter { it.length >= 2 }.toSet()
             val ranked = list.mapNotNull { (n, u) ->
                 val nn = n.substringBeforeLast('.').lowercase()
                 when {
                     nn in exact -> Triple(n, u, 2)
                     baseTitle(nn) in titles -> Triple(n, u, 1)
+                    headWords.size >= 2 && baseTitle(nn).let { b -> headWords.all { w -> b.contains(w) } } -> Triple(n, u, 0)
                     else -> null
                 }
-            }.distinctBy { it.first }.sortedByDescending { it.third }.take(40)
+            }.filter { regionOk(it.first) }.distinctBy { it.first }.sortedByDescending { it.third }.take(40)
             // OpenEmu のチート集（MD5 でぴったり）
             val oe = entry?.let { e -> runCatching { openEmuCheats(app, e.file) }.getOrNull() } ?: emptyList()
             runOnUiThread {
@@ -311,10 +330,10 @@ class CheatsActivity : AppCompatActivity() {
                     Toast.makeText(this, getString(R.string.cheat_imported, oe.size), Toast.LENGTH_SHORT).show()
                 }
                 for ((n, u, _) in ranked) items += ("libretro：" + n.substringBeforeLast('.')) to { downloadCht(u) }
-                if (items.isEmpty()) {
-                    Toast.makeText(this, R.string.cheat_online_none_for_game, Toast.LENGTH_LONG).show()
-                    return@runOnUiThread
-                }
+                // 見つからないとき・ほかを探したいとき：名前を入れて探す（地域の合うものだけ）
+                val pool = list.filter { regionOk(it.first) }
+                items += getString(R.string.cheat_online_by_name) to { searchByName(pool) }
+                if (ranked.isEmpty() && oe.isEmpty()) Toast.makeText(this, R.string.cheat_online_none_for_game, Toast.LENGTH_LONG).show()
                 PadDialog(this)
                     .setTitle(R.string.cheat_online)
                     .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() }
@@ -324,9 +343,36 @@ class CheatsActivity : AppCompatActivity() {
         }.apply { isDaemon = true }.start()
     }
 
+    /** 名前の一部を入れて、チート集から探す（ローマ字・英語。例：pocket monsters） */
+    private fun searchByName(pool: List<Pair<String, String>>) {
+        val input = android.widget.EditText(this).apply {
+            setSingleLine()
+            hint = getString(R.string.cheat_online_by_name_hint)
+            setText(romName.substringBeforeLast('.').replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), "").trim().takeIf { t -> t.all { it.code < 0x80 } } ?: "")
+        }
+        PadDialog(this)
+            .setTitle(R.string.cheat_online_by_name)
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val words = input.text.toString().lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+                val hits = if (words.isEmpty()) emptyList() else pool.filter { (n, _) -> val b = baseTitle(n); words.all { b.contains(it) } }.take(60)
+                if (hits.isEmpty()) {
+                    Toast.makeText(this, R.string.cheat_online_none_for_game, Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                PadDialog(this)
+                    .setTitle(R.string.cheat_online)
+                    .setItems(hits.map { it.first.substringBeforeLast('.') }.toTypedArray()) { _, which -> downloadCht(hits[which].second) }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     /** かっこ（地域・版・言語）と記号を除いた題名（「Pokemon - Crystal Version (USA, Europe) (Rev 1)」→「pokemoncrystalversion」） */
     private fun baseTitle(n: String): String =
-        n.lowercase().replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), "").replace("&", "and")
+        n.lowercase().replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), "").replace(Regex("\\band\\b"), "")
             .replace(Regex("[^\\p{L}\\p{N}]+"), "")
 
     private fun downloadCht(url: String) {

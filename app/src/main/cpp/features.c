@@ -1124,7 +1124,7 @@ static void aheadBegin(void) {
 		}
 		aheadThreadStarted = true;
 	}
-	unsigned k = gbxKeys(atomic_load(&keys));
+	unsigned k = gbxKeys(atomic_load(&keys) | turboNow);
 	bool load = !aheadValid || k != aheadKeys;
 	int frames = 1;
 	if (load) {
