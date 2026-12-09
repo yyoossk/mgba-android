@@ -72,9 +72,10 @@ int oboeOutOpen(int rate, int useFloat) {
 		gStream->close();
 		gStream.reset();
 	}
-	if (tryOpen(rate, useFloat != 0, oboe::SharingMode::Exclusive)) return 1;
-	gStream.reset();
+	// v1.15.1：RetroArch と同じく共有モードを先に（独占モードは端末によって音が途切れることがある）
 	if (tryOpen(rate, useFloat != 0, oboe::SharingMode::Shared)) return 1;
+	gStream.reset();
+	if (tryOpen(rate, useFloat != 0, oboe::SharingMode::Exclusive)) return 1;
 	gStream.reset();
 	return 0;
 }

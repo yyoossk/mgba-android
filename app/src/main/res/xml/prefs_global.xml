@@ -2,8 +2,8 @@
 <!-- 共通の設定（RetroArch のように、分類ごとの画面に分ける） -->
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
 
-    <ListPreference app:key="language" app:title="@string/pref_language" app:entries="@array/language_entries" app:entryValues="@array/language_values" app:defaultValue="" app:useSimpleSummaryProvider="true" app:persistent="false" />
     <ListPreference app:key="libraryStyle" app:title="@string/pg_libraryStyle_title" app:entries="@array/librarystyle_entries" app:entryValues="@array/librarystyle_values" app:defaultValue="list" app:useSimpleSummaryProvider="true" />
+    <ListPreference app:key="language" app:title="@string/pref_language" app:entries="@array/language_entries" app:entryValues="@array/language_values" app:defaultValue="" app:useSimpleSummaryProvider="true" app:persistent="false" />
 
     <!-- 自動更新（GitHub のリリースから） -->
     <PreferenceScreen app:key="scr_drivers" app:title="@string/pg_scr_drivers_title" app:summary="@string/pg_scr_drivers_summary">

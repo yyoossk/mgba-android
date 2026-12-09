@@ -530,8 +530,9 @@ static void audioAutoTuneUpdate(void) {
 		stableFrames = 0;
 		audioMinFill = 0xFFFFFFFFu;
 		if (audioSyncFrames + 480 > audioAutoFloor) audioAutoFloor = audioSyncFrames + 480;
-		if (audioAutoFloor > 4800) audioAutoFloor = 4800;
-		if (audioSyncFrames < 4800) {
+		int cap = minSyncAbsFrames > 4800 ? minSyncAbsFrames + 2400 : 4800; /* ゲームボーイ（128ms〜）はもっと増やせる */
+		if (audioAutoFloor > cap) audioAutoFloor = cap;
+		if (audioSyncFrames < cap) {
 			audioSyncFrames += 480;
 			if (audioSyncFrames < audioAutoFloor) audioSyncFrames = audioAutoFloor;
 			audioPrefillFrames = audioSyncFrames * 2 / 3;
@@ -1271,7 +1272,9 @@ static void extraAfterLoad(const char* romPath, char** patches, int patchCount) 
 	stableFrames = 0;
 	audioAutoFloor = 1920;
 	/* v1.14.4：ゲームボーイは 64ms より下げない（RetroArch の既定の遅れと同じ。途切れを防ぐ） */
-	if (minSyncFrames > audioAutoFloor) audioAutoFloor = minSyncFrames;
+	int minFrames = (int) ((int64_t) minSyncFrames * (SAMPLE_RATE > 0 ? SAMPLE_RATE : 48000) / 1000);
+	minSyncAbsFrames = minFrames;
+	if (minFrames > audioAutoFloor) audioAutoFloor = minFrames;
 	if (audioSyncFrames < audioAutoFloor) {
 		audioSyncFrames = audioAutoFloor;
 		audioPrefillFrames = audioSyncFrames * 2 / 3;

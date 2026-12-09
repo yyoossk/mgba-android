@@ -1393,4 +1393,6 @@
     <string name="settings_relaunching">Closing and restarting the game to apply the settings…</string>
     <string name="menu_send_sound">Record and send the sound (last 10 s)</string>
     <string name="send_sound_failed">Could not record the sound</string>
+    <string name="menu_to_box">Switch to the box art menu</string>
+    <string name="menu_to_cart3d">Switch to the 3D cartridge menu</string>
 </resources>

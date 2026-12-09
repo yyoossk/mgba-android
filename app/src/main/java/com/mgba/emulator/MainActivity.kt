@@ -496,11 +496,16 @@ class MainActivity : AppCompatActivity() {
 
     /** ボックスアートのメニューの歯車：3D のメニューと同じ項目（0 設定・1 並べ替え・2 お気に入り・3 シンプル・4 追加） */
     private fun showBoxMenuGear() {
-        val codes = intArrayOf(3, 0, 1, 2, 4)
+        // 一番上で、ほかの見た目に切り替えられる（3D は使える端末だけ）
+        val items = ArrayList<Pair<String, Int>>()
+        items += getString(R.string.menu_to_simple) to 3
+        if (cartAvailable()) items += getString(R.string.menu_to_cart3d) to 6
+        items += getString(R.string.settings_title) to 0
+        items += getString(R.string.menu_sort) to 1
+        items += (if (lib.getBoolean("onlyFavorites", false)) "✓ " else "") + getString(R.string.menu_only_fav) to 2
+        items += getString(R.string.add_title) to 4
         PadDialog(this)
-            .setItems(arrayOf(getString(R.string.menu_to_simple), getString(R.string.settings_title), getString(R.string.menu_sort),
-                (if (lib.getBoolean("onlyFavorites", false)) "✓ " else "") + getString(R.string.menu_only_fav),
-                getString(R.string.add_title))) { _, which -> cart3dSettingsItem(codes[which]) }
+            .setItems(items.map { it.first }.toTypedArray()) { _, which -> cart3dSettingsItem(items[which].second) }
             .show()
     }
 
@@ -600,6 +605,14 @@ class MainActivity : AppCompatActivity() {
             }
             3 -> {
                 GameConfig.globalPrefs(this).edit().putString("libraryStyle", "list").apply()
+                applyViewMode()
+            }
+            5 -> { // ボックスアートのメニューに切り替える（v1.15.1）
+                GameConfig.globalPrefs(this).edit().putString("libraryStyle", "box").apply()
+                applyViewMode()
+            }
+            6 -> { // 3D カートリッジメニューに切り替える
+                GameConfig.globalPrefs(this).edit().putString("libraryStyle", "cart").apply()
                 applyViewMode()
             }
             else -> findViewById<View>(R.id.add)?.performClick()

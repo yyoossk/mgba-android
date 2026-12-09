@@ -400,8 +400,9 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
             val n = Math.round(hz / 60f)
             if (n in 1..4 && kotlin.math.abs(hz / (60f * n) - 59.7275f / 60f) < 0.008f + 0.0046f) put("android.videoSync", n.toString())
         }
-        // v1.14.4：ゲームボーイは音の余裕を 64ms から（RetroArch の既定と同じ）
-        if (gbGame) put("android.minSync", "3072")
+        // v1.15.1：ゲームボーイは音の余裕を 128ms から（RetroArch の Android での既定の遅れと同じ。
+        //   RetroArch のソースに「ほとんどの Android 端末では 64ms では少なすぎる」とある）
+        if (gbGame) put("android.minSync", "128")
         val fd = int("frameDelay", 0)
         put("android.frameDelay", if (fd < 0) "0" else fd.toString())
         if (fd < 0) put("android.frameDelayAuto", "1")

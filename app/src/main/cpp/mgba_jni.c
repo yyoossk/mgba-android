@@ -257,7 +257,8 @@ static int userHardware = 0;          /* 追加する周辺機器（HW_*） */
 static int userRtcMode = 0;           /* 0 = 自動、1 = 時計を強制的に有効 */
 static int64_t userRtcOffsetMs = 0;
 static int runAhead = 0;              /* 0〜2 フレーム */
-static int minSyncFrames = 0;         /* v1.14.4：音の余裕の下限（ゲームボーイは 64ms） */
+static int minSyncFrames = 0;         /* v1.14.4：音の余裕の下限（ミリ秒。ゲームボーイは 128ms） */
+static int minSyncAbsFrames = 0;      /* 上をフレーム数にしたもの */
 static bool rewindEnabled = false;
 static atomic_bool rewinding = false;
 static int audioSyncFrames = 2400;    /* 音がこれだけたまっていたら次のフレームを待つ */
@@ -905,11 +906,13 @@ static void audioOpen(void) {
 		LOGI("Oboe で開けなかったので、AAudio を直接使います");
 		oboeNow = false;
 	}
-	/* 低遅延の「独占モード」を先に試し、だめなら共有モード */
-	audioStream = audioTryOpen(AAUDIO_SHARING_MODE_EXCLUSIVE);
-	bool exclusive = audioStream != NULL;
+	/* v1.15.1：RetroArch と同じく「共有モード」で開く（独占モードは端末によって音が途切れることがある）。
+	 * 共有で開けないときだけ独占モード */
+	audioStream = audioTryOpen(AAUDIO_SHARING_MODE_SHARED);
+	bool exclusive = false;
 	if (!audioStream) {
-		audioStream = audioTryOpen(AAUDIO_SHARING_MODE_SHARED);
+		audioStream = audioTryOpen(AAUDIO_SHARING_MODE_EXCLUSIVE);
+		exclusive = audioStream != NULL;
 	}
 	if (!audioStream) {
 		LOGE("音声出力を開けませんでした");
@@ -4245,9 +4248,10 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			if (runAhead < 0) runAhead = 0;
 			if (runAhead > 2) runAhead = 2;
 		} else if (!strcmp(k, "minSync")) {
+			/* v1.15.1：ミリ秒で受け取る（フレーム数にするのは、出力の周波数が決まったあと） */
 			minSyncFrames = atoi(v);
 			if (minSyncFrames < 0) minSyncFrames = 0;
-			if (minSyncFrames > 9600) minSyncFrames = 9600;
+			if (minSyncFrames > 250) minSyncFrames = 250;
 		} else if (!strcmp(k, "rewind")) {
 			rewindEnabled = atoi(v) != 0;
 		} else if (!strcmp(k, "lowLatency")) {
