@@ -50,7 +50,7 @@ import kotlin.math.roundToInt
  *   左上：機種のタブ（すべて・ゲームボーイ・ゲームボーイカラー・ゲームボーイアドバンス）。選んでいるものは紫 #7C6BF0 に白い字、
  *         ほかは半透明の暗い紫（#2A2440 の 12%）に #3A3648 の字。角はまるい
  *   右上：歯車（半透明の暗い紫の円）
- *   真ん中：ボックスアートを横に並べる。いつも正面向き。真ん中のものは大きく（1.0）、離れるほど小さく・少しうすく
+ *   真ん中：ボックスアートを横に並べる。いつも正面向き。真ん中のものは大きく（1.0）、離れるほど小さく・少しうすく（枠の線は付けない）
  *   下：白い札（92%）にゲーム名
  *
  * ■ 操作（3D のメニューと同じ）
@@ -167,15 +167,24 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private val captionRect = RectF()
     private val boxRects = HashMap<Int, RectF>()   // 見えているボックスの位置（タップの判定用）
 
-    private fun compact() = width < 700 * dp
+    /*
+     * 3D のメニュー（Godot）は 960×600 を基準に、画面に合わせて全体を拡大している（stretch：canvas_items・expand）。
+     * 同じ位置・大きさにするため、ここでも「Godot の 1 単位 ＝ u ピクセル」で描く（v1.16.1）
+     */
+    private val u: Float get() = min(width / 960f, height / 600f).coerceAtLeast(0.1f)
+    private val vpW: Float get() = width / u
+    private val vpH: Float get() = height / u
+    private fun insetL() = (rootWindowInsets?.systemWindowInsetLeft ?: 0) / u
+    private fun insetR() = (rootWindowInsets?.systemWindowInsetRight ?: 0) / u
+    private fun compact() = vpW - insetL() - insetR() < 1060f
 
     override fun onDraw(canvas: Canvas) {
         drawBackground(canvas)
         drawTabs(canvas)
         drawGear(canvas)
-        val top = (tabRects.maxOfOrNull { it.bottom } ?: (60 * dp)) + 12 * dp
+        val menuBottom = max(76f * u, max(tabRects.maxOfOrNull { it.bottom } ?: 0f, gearRect.bottom))
         layoutCaption()
-        drawBoxes(canvas, top, captionRect.top - 12 * dp)
+        drawBoxes(canvas, menuBottom + 12f * u, captionRect.top - 12f * u)
         drawCaption(canvas)
     }
 
@@ -194,13 +203,18 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     }
 
     private fun drawTabs(c: Canvas) {
+        // menu_tabs.gd と同じ：左上 (18, 14)、間 10（狭い画面は 6）、文字 26（18）、左右の余白 22（12）、上下 11（9）、角 28（22）
         val names = intArrayOf(R.string.cart_tab_all, R.string.cart_tab_gb, R.string.cart_tab_gbc, R.string.cart_tab_gba)
         val small = compact()
-        textPaint.textSize = (if (small) 13f else 17f) * dp
-        val padX = (if (small) 12f else 18f) * dp
-        val h = (if (small) 34f else 44f) * dp
-        var x = 14 * dp + (rootWindowInsets?.systemWindowInsetLeft ?: 0)
-        val y = 12 * dp
+        textPaint.typeface = Typeface.DEFAULT
+        textPaint.textSize = (if (small) 18f else 26f) * u
+        val padX = (if (small) 12f else 22f) * u
+        val padY = (if (small) 9f else 11f) * u
+        val radius = (if (small) 22f else 28f) * u
+        val fm = textPaint.fontMetrics
+        val h = (fm.descent - fm.ascent) + padY * 2
+        var x = (18f + insetL()) * u
+        val y = 14f * u
         tabRects.clear()
         for ((i, res) in names.withIndex()) {
             val label = context.getString(res)
@@ -208,41 +222,40 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             val r = RectF(x, y, x + w, y + h)
             tabRects += r
             paint.color = if (i == tab) tabOn else tabOff
-            c.drawRoundRect(r, h / 2, h / 2, paint)
+            c.drawRoundRect(r, min(radius, h / 2), min(radius, h / 2), paint)
             textPaint.color = if (i == tab) tabTextOn else tabTextOff
-            c.drawText(label, r.left + padX, r.centerY() - (textPaint.descent() + textPaint.ascent()) / 2, textPaint)
-            x += w + (if (small) 6f else 10f) * dp
+            c.drawText(label, r.centerX() - textPaint.measureText(label) / 2, r.centerY() - (fm.descent + fm.ascent) / 2, textPaint)
+            x += w + (if (small) 6f else 10f) * u
         }
     }
 
     private fun drawGear(c: Canvas) {
-        val s = (if (compact()) 40f else 48f) * dp
-        val right = width - 14 * dp - (rootWindowInsets?.systemWindowInsetRight ?: 0)
-        gearRect.set(right - s, 12 * dp, right, 12 * dp + s)
+        // menu_settings_button.gd と同じ：(画面の幅 − 78 − 右の帯, 12) に 60×60 の円、歯車は内側 12 あけて
+        val left = (vpW - 78f - insetR()) * u
+        gearRect.set(left, 12f * u, left + 60f * u, 72f * u)
         paint.color = tabOff
         c.drawOval(gearRect, paint)
         gear?.let { g ->
-            val pad = s * 0.2f
+            val pad = 12f * u
             c.drawBitmap(g, null, RectF(gearRect.left + pad, gearRect.top + pad, gearRect.right - pad, gearRect.bottom - pad), paint)
         }
     }
 
     private fun layoutCaption() {
-        val h = 48 * dp
-        val bottom = height - 20 * dp - (rootWindowInsets?.systemWindowInsetBottom ?: 0)
-        captionRect.set(0f, bottom - h, width.toFloat(), bottom)
+        // shelf.gd と同じ：下から 84 の所に、高さ 60・画面の幅いっぱいの札
+        captionRect.set(0f, (vpH - 84f) * u, width.toFloat(), (vpH - 24f) * u)
     }
 
     private fun drawCaption(c: Canvas) {
         val e = view.getOrNull(target) ?: return
-        textPaint.textSize = 20 * dp
-        textPaint.color = captionText
-        val name = TextUtils.ellipsize(e.nameWithoutExtension, textPaint, width * 0.86f, TextUtils.TruncateAt.END).toString()
-        val w = textPaint.measureText(name) + 56 * dp
-        val r = RectF(width / 2f - w / 2, captionRect.top, width / 2f + w / 2, captionRect.bottom)
+        // shelf.gd と同じ：白（92%）・角 32・左右の余白 28・文字 36（ふつうの太さ）・#1F1F2B
         paint.color = Color.argb(235, 255, 255, 255)
-        c.drawRoundRect(r, r.height() / 2, r.height() / 2, paint)
-        c.drawText(name, r.centerX() - textPaint.measureText(name) / 2, r.centerY() - (textPaint.descent() + textPaint.ascent()) / 2, textPaint)
+        c.drawRoundRect(captionRect, 32f * u, 32f * u, paint)
+        textPaint.typeface = Typeface.DEFAULT
+        textPaint.textSize = 36f * u
+        textPaint.color = captionText
+        val name = TextUtils.ellipsize(e.nameWithoutExtension, textPaint, captionRect.width() - 56f * u, TextUtils.TruncateAt.END).toString()
+        c.drawText(name, captionRect.centerX() - textPaint.measureText(name) / 2, captionRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2, textPaint)
     }
 
     /** 真ん中からの離れ具合 o（小数）→ 大きさ */
@@ -274,8 +287,8 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             return
         }
         val areaH = max(40 * dp, bottom - top)
-        val boxH = areaH * 0.94f                  // 真ん中のボックスの高さ
-        val boxW = min(boxH * 0.92f, width * 0.46f)
+        val boxH = areaH                          // 真ん中のボックスの高さ（上下のメニューのあいだいっぱい）
+        val boxW = min(boxH * 0.92f, width * 0.62f)
         val cy = (top + bottom) / 2
         val first = max(0, (pos - 4).toInt())
         val last = min(view.size - 1, (pos + 4).toInt() + 1)
@@ -292,7 +305,7 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             val ratio = bmp?.let { it.width.toFloat() / it.height } ?: 0.9f
             var h = boxH * s
             var w = h * ratio
-            if (w > boxW * 1.25f * s) { w = boxW * 1.25f * s; h = w / ratio }
+            if (w > boxW * 1.4f * s) { w = boxW * 1.4f * s; h = w / ratio }
             val r = RectF(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
             if (r.right < -w || r.left > width + w) continue
             boxRects[i] = r
@@ -321,14 +334,6 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 c.translate(r.left + w * 0.08f, r.centerY() - layout.height / 2f)
                 layout.draw(c)
                 c.restore()
-            }
-            // 真ん中のものには細い紫の枠（選んでいる印）
-            if (abs(o) < 0.5f) {
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = 3 * dp
-                paint.color = Color.argb(((0.5f - abs(o)) * 2 * 255).roundToInt(), 124, 107, 240)
-                c.drawRoundRect(RectF(r.left - 4 * dp, r.top - 4 * dp, r.right + 4 * dp, r.bottom + 4 * dp), 10 * dp, 10 * dp, paint)
-                paint.style = Paint.Style.FILL
             }
         }
     }

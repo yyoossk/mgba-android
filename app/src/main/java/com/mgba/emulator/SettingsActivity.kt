@@ -196,8 +196,16 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         setPreferencesFromResource(R.xml.prefs_global, rootKey)
         preferenceScreen.allowMultiLineTitles()
         store = RomStore(requireContext())
-        // 3D カートリッジメニューを使えない端末（arm64 でない）では、一覧の表示の切り替えを出さない
-        findPreference<Preference>("libraryStyle")?.isVisible = CartMenuActivity.supported()
+        // メニューの見た目（一番上。どのメニューから開いても同じ）。3D を使えない端末では「3D カートリッジメニュー」だけ選べないようにする（v1.16.1）
+        findPreference<androidx.preference.ListPreference>("libraryStyle")?.let { lp ->
+            if (!CartMenuActivity.supported()) {
+                val keep = lp.entryValues.indices.filter { lp.entryValues[it] != "cart" }
+                lp.entries = keep.map { lp.entries[it] }.toTypedArray()
+                lp.entryValues = keep.map { lp.entryValues[it] }.toTypedArray()
+                if (lp.value == "cart") lp.value = "list"
+            }
+            lp.isVisible = true
+        }
         updateSummaries()
         // アプリの言語（端末の言語に合わせる・日本語・English・中文・한국어 ほか 14 言語）
         findPreference<androidx.preference.ListPreference>("language")?.apply {
