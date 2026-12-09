@@ -186,6 +186,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         val pad = code0 in KeyEvent.KEYCODE_BUTTON_A..KeyEvent.KEYCODE_BUTTON_MODE || code0 in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER ||
             code0 == KeyEvent.KEYCODE_ENTER || code0 == KeyEvent.KEYCODE_BACK || code0 == KeyEvent.KEYCODE_ESCAPE
         if (!pad) return super.dispatchKeyEvent(event)
+        if (MenuKeys.fromPad(event)) lastPadKeyAt = android.os.SystemClock.uptimeMillis()
         if (event.action != KeyEvent.ACTION_DOWN) return true
         // 本体のボタン（AYN Thor など）を外付けと同じ番号にしてから、決定・キャンセルに置き換える
         val code = padKeyFor(event)
@@ -217,12 +218,24 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
 
     /** Godot が終わろうとした（戻るボタンなど）：一覧に戻る */
     override fun onGodotForceQuit(instance: Godot) {
-        runOnUiThread { finishWith(ACTION_BACK) }
+        runOnUiThread { if (!padBackGuard()) finishWith(ACTION_BACK) }
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        finishWith(ACTION_BACK)
+        if (!padBackGuard()) finishWith(ACTION_BACK)
+    }
+
+    /*
+     * v1.16.8：コントローラーの B（戻る）ではアプリを閉じない。
+     * ゲームのメニュー（X）を B で閉じたあと、その B がこの画面に「戻る」として届き、アプリごと閉じることがあった。
+     * コントローラーのボタンを押した直後（1.5 秒）と、この画面を開いた直後（1 秒）の「戻る」は使わない
+     */
+    private var lastPadKeyAt = 0L
+    private val openedAt = android.os.SystemClock.uptimeMillis()
+    private fun padBackGuard(): Boolean {
+        val now = android.os.SystemClock.uptimeMillis()
+        return now - lastPadKeyAt < 1500 || now - openedAt < 1000
     }
 
     override fun onDestroy() {

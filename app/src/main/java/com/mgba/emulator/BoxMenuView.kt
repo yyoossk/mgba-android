@@ -287,7 +287,7 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             return
         }
         val areaH = max(40 * dp, bottom - top)
-        val boxH = areaH                          // 真ん中のボックスの高さ（上下のメニューのあいだいっぱい）
+        val boxH = areaH / 1.12f                  // 真ん中のボックスの高さ（3D のメニューのカートリッジと同じ：上下のメニューのあいだの 1/1.12）
         val boxW = min(boxH * 0.92f, width * 0.62f)
         val cy = (top + bottom) / 2
         val first = max(0, (pos - 4).toInt())

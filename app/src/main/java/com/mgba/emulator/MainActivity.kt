@@ -48,6 +48,16 @@ class MainActivity : AppCompatActivity() {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) SettingsActivity.open(this, null)
                 return true
             }
+            // v1.16.8：ボックスアート・3D のメニューと同じボタン：X → ゲームのメニュー、START → メニュー（右上の「︙」）
+            if (!boxMode() && !cartMode()) {
+                val x = padCode == KeyEvent.KEYCODE_BUTTON_X && PadCalibrate.which(this, event) == 0 || PadCalibrate.which(this, event) == 3
+                if (x || padCode == KeyEvent.KEYCODE_BUTTON_START) {
+                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                        if (x) focusedRom()?.let { showRomMenu(it) } else openOptionsMenu()
+                    }
+                    return true
+                }
+            }
             val t = MenuKeys.translated(this, event)
             if (t.keyCode == KeyEvent.KEYCODE_BACK) return true
             return super.dispatchKeyEvent(t)
@@ -91,6 +101,14 @@ class MainActivity : AppCompatActivity() {
             v.paintFlags = if (on) v.paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG else v.paintFlags and android.graphics.Paint.UNDERLINE_TEXT_FLAG.inv()
             v.alpha = if (on) 1f else 0.6f
         }
+    }
+
+    /** シンプルなメニューで今選んでいる（フォーカスのある）ゲーム */
+    private fun focusedRom(): RomStore.RomEntry? {
+        val list = findViewById<RecyclerView>(R.id.list) ?: return null
+        val v = list.focusedChild ?: return null
+        val pos = list.getChildAdapterPosition(v)
+        return if (pos >= 0) adapter.itemAt(pos) else null
     }
 
     /** シンプルなメニューの機種の絞り込み（-1 = すべて、2 = GB、1 = GBC、0 = GBA） */
@@ -641,6 +659,13 @@ class MainActivity : AppCompatActivity() {
         if (in3d) window.decorView.setBackgroundColor(0xFFF1F1F6.toInt()) else window.decorView.background = normalBg
         findViewById<View>(R.id.list).visibility = if (in3d || cart || box) View.INVISIBLE else View.VISIBLE
         boxMenu.visibility = if (box && !in3d) View.VISIBLE else View.GONE
+        // ボックスアートのメニューは、3D のメニューと同じく画面いっぱい（上下の帯を隠す。端からすべらせると出る）。位置・大きさを 3D と同じにするため
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).let { c ->
+            if (box && !in3d) {
+                c.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            } else c.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
         if (box && !in3d) boxMenu.requestFocus()
         shelf.visibility = if (cart) View.VISIBLE else View.GONE
         if (cart) shelf.requestFocus()
@@ -960,6 +985,8 @@ class MainActivity : AppCompatActivity() {
             items = list
             notifyDataSetChanged()
         }
+
+        fun itemAt(i: Int): RomStore.RomEntry? = items.getOrNull(i)
 
         /** 画像が届いた行だけ描き直す */
         fun itemsChanged(names: Collection<String>) {
