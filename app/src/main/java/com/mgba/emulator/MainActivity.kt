@@ -231,12 +231,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     /*
-     * v1.14.1：アプリを起動した直後に、要る権限をまとめて聞き、AYN の本体ならボタン合わせを出す
-     * （前はゲームを始めてから出ていて、ボタン合わせは 2 回続けて出ることがあった）。
+     * v1.14.1：アプリを起動した直後に、要る権限をまとめて聞く（前はゲームを始めてから出ていた）。
      * 終わってから 3D のメニューを開く。
      */
     private var startupPending = true
-    private val startupPerms = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { startupCalibrate() }
+    private val startupPerms = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { startupDone() }
 
     private fun startupChecks() {
         if (isFinishing) return
@@ -256,13 +255,8 @@ class MainActivity : AppCompatActivity() {
             g.edit().putBoolean("notifAsked", true).apply()
             need += android.Manifest.permission.POST_NOTIFICATIONS
         }
-        if (need.isNotEmpty()) runCatching { startupPerms.launch(need.toTypedArray()) }.onFailure { startupCalibrate() }
-        else startupCalibrate()
-    }
-
-    private fun startupCalibrate() {
-        if (isFinishing) return
-        if (PadCalibrate.needed(this)) PadCalibrate.show(this) { startupDone() } else startupDone()
+        if (need.isNotEmpty()) runCatching { startupPerms.launch(need.toTypedArray()) }.onFailure { startupDone() }
+        else startupDone()
     }
 
     private fun startupDone() {

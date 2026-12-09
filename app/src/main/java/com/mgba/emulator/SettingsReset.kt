@@ -25,13 +25,15 @@ object SettingsReset {
         "btAudioTip", "gameDebugLog", "compatWhyToast", "uiPriority", "tickerAdaptive", "hintGpu", "hintSpike", "gfxWarm",
         "gameState", "uclampMin", "timerSlack", "preUseTimestamp",
         // v1.11.4：音の直しで要らなくなった（いつも決まった値で動かす）
-        "audioStretch", "dcCut")
+        "audioStretch", "dcCut",
+        // v1.16.5：前のボタン合わせ（自動で出していたもの・入れ替えだけを覚えていたもの）の印。今は使わない
+        "padSwapDevice2", "padSwapDeviceName2", "padSwapOn", "padCalibrated2", "padCal3Done", "padCal4Done")
 
     fun cleanupOnce(context: Context) {
         val p = GameConfig.globalPrefs(context)
-        if (p.getBoolean("cleanup_1_11_4", false)) return
+        if (p.getBoolean("cleanup_1_16_5", false)) return
         val e = p.edit()
         for (k in REMOVED) e.remove(k)
-        e.putBoolean("cleanup_1_11_4", true).apply()
+        e.putBoolean("cleanup_1_16_5", true).apply()
     }
 }

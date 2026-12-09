@@ -13,7 +13,8 @@ import android.widget.Toast
  *     ゲーム中：A ＝ ゲームの A、B ＝ ゲームの B、X ＝「X ボタン」の割り当て（最初は A の連射）、Y ＝「Y ボタン」の割り当て（最初は B の連射）
  *     メニュー：A ＝ 決定、B ＝ 戻る
  *   になる。
- *   AYN の本体では、アプリを起動した直後に 1 回だけ出す（ゲームの途中では出さない）。
+ *   自動では出さない（v1.16.5：AYN などは RetroArch の機器別の自動設定で最初から合う）。ずれていたときだけ、
+ *   設定 → 入力 →「本体のボタンを合わせる」から手で出す。
  */
 object PadCalibrate {
     private const val KEY_DEV = "padCal3Device"
@@ -21,15 +22,10 @@ object PadCalibrate {
     private const val KEY_B = "padCal3B"
     private const val KEY_X = "padCal3X"
     private const val KEY_Y = "padCal3Y"
-    private const val KEY_DONE = "padCal4Done"
 
     private var showing = false
 
     /** AYN の本体で、まだ合わせていない */
-    fun needed(context: Context): Boolean = false
-    // v1.15.2：起動直後に自動では出さない。AYN の本体は RetroArch の自動設定と同じ並びが既定になったので、
-    // ずれていたときだけ「設定 → 入力 → 本体のボタンを合わせる」で合わせる
-
     /** 本体のコントローラーが AYN（Thor・Odin など） */
     fun hasAynPad(): Boolean = runCatching {
         android.view.InputDevice.getDeviceIds().any { id ->
@@ -70,7 +66,7 @@ object PadCalibrate {
         dlg = AlertDialog.Builder(activity)
             .setTitle(R.string.padcal_title)
             .setMessage(msgs[0])
-            .setNegativeButton(android.R.string.cancel) { _, _ -> p.edit().putBoolean(KEY_DONE, true).apply() }
+            .setNegativeButton(android.R.string.cancel, null)
             .setOnKeyListener { _, keyCode, event ->
                 val dev = event.device
                 val face = keyCode == KeyEvent.KEYCODE_BUTTON_A || keyCode == KeyEvent.KEYCODE_BUTTON_B ||
@@ -86,7 +82,7 @@ object PadCalibrate {
                     dlg?.setMessage(activity.getString(msgs[step]))
                 } else {
                     p.edit().putString(KEY_DEV, dev.descriptor ?: "").putInt(KEY_A, codes[0]).putInt(KEY_B, codes[1])
-                        .putInt(KEY_X, codes[2]).putInt(KEY_Y, codes[3]).putBoolean(KEY_DONE, true).apply()
+                        .putInt(KEY_X, codes[2]).putInt(KEY_Y, codes[3]).apply()
                     Toast.makeText(activity, R.string.padcal_done, Toast.LENGTH_LONG).show()
                     dlg?.dismiss()
                 }
