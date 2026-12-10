@@ -578,12 +578,24 @@ static void audioAutoTuneUpdate(void) {
 	 *   コールバックの最大の遅れ（cbGap）か、時計のずれ（drcClock）かを実機で切り分けるため */
 	if (atomic_load(&audioDiag)) {
 		static int diagTick = 0;
+		if (fill < diagMinFill) diagMinFill = fill; /* v1.16.13：この 5 秒でたまりがいちばん少なかったとき */
 		if (++diagTick >= 300) {
 			diagTick = 0;
+			unsigned diagU = atomic_load(&underruns);
+			int diagX = atomic_load(&audioXrunTotal);
+			unsigned diagFill = ringAvail();
+			int diagOutBuf = (int) outBufferSize();
 			LOGI("音の診断：不足 %u 回・端末の枯れ %d 回・たまり %u・出力バッファ %d・出口の速さ %.5f・コールバック最大間隔 %dms",
-			     atomic_load(&underruns), atomic_load(&audioXrunTotal), ringAvail(),
-			     (int) outBufferSize(), drcClock, diagCbMaxGapMs);
+			     diagU, diagX, diagFill, diagOutBuf, drcClock, diagCbMaxGapMs);
+			/* v1.16.13：同じ集計を記録フォルダの audio_diag.txt にも書く（PC が無くても読めるように）。
+			 *   開いたときの記録がまだ無ければ（診断を有効にしたのが開いた後だった場合）、現在値で補う */
+			if (!diagOpenLogged && outOpen()) diagLogOpen();
+			diagFileWrite("音の診断［%lld秒］：不足 %u 回・端末の枯れ %d 回・たまり %u（この5秒の最小 %u）・出力バッファ %d・出口の速さ %.5f（%+.0f ppm）・コールバック最大間隔 %dms\n",
+			              diagElapsedSec(), diagU, diagX, diagFill,
+			              diagMinFill == 0xFFFFFFFFu ? diagFill : diagMinFill, diagOutBuf, drcClock,
+			              (drcClock - 1.0) * 1000000.0, diagCbMaxGapMs);
 			diagCbMaxGapMs = 0;
+			diagMinFill = 0xFFFFFFFFu;
 		}
 	}
 	if (!audioAutoTune) {

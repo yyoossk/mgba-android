@@ -13,6 +13,7 @@
 #include <pthread.h>
 #include <sched.h>
 #include <stdatomic.h>
+#include <stdarg.h>
 #include <strings.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -231,6 +232,10 @@ static atomic_bool drcClockWanted = true; /* 設定：音の出口の本当の�
 static atomic_bool audioDiag = false;     /* v1.16.11：音の診断ログ（android.audioDiag。既定オフ） */
 static int64_t diagCbLastNs = 0;          /* 診断：前のコールバックの時刻 */
 static int diagCbMaxGapMs = 0;            /* 診断：この区間のコールバック間隔の最大（ms） */
+static FILE* diagFile = NULL;             /* v1.16.13：診断の書き出し先（記録フォルダの audio_diag.txt。フラグ有効時のみ開く） */
+static int64_t diagFileStartNs = 0;       /* 診断：ファイルを書き始めた時刻（経過秒の表示用） */
+static bool diagOpenLogged = false;       /* 診断：今開いている出力について「開いたときの記録」を書いたか */
+static unsigned diagMinFill = 0xFFFFFFFFu; /* 診断：この 5 秒で、リングのたまりがいちばん少なかったとき */
 static atomic_bool audioWatchdog = true; /* 設定：音の出力が止まったら開き直す */
 static atomic_bool audioPowerSaving = false; /* 電池が少ないとき：省電力の出し方 */
 static atomic_int audioDeviceId = 0;    /* 出力先を固定（0 = 固定しない） */
@@ -938,6 +943,71 @@ static bool audioDeepBuffer(void) {
 	return atomic_load(&audioPowerSaving) || atomic_load(&audioRaMode);
 }
 
+/* v1.16.13：診断（audioDiag が有効な間）は、logcat に加えて記録フォルダの audio_diag.txt にも書く。
+ *   v1.16.11 の診断は logcat に出すだけで、読むには PC（adb）が要った。実機だけでも切り分けが
+ *   できるよう、ファイルにも残す。ファイルはプロセスで 1 回だけ開き（アプリ起動ごとに新規）、
+ *   行ごとに fflush するので、途中でアプリを閉じても書いた分は読める。
+ *   フラグが無い通常時は、以下の関数はどれも原子変数の読み 1 回で戻り、ファイルには一切触らない */
+static FILE* diagFileEnsure(void) {
+	if (diagFile) return diagFile;
+	if (!udDir[0]) return NULL;
+	char path[600];
+	snprintf(path, sizeof(path), "%s/audio_diag.txt", udDir);
+	diagFile = fopen(path, "w");
+	if (diagFile) {
+		diagFileStartNs = nowNs();
+		fprintf(diagFile, "音の診断ファイル（このアプリの起動ごとに作り直します）\n");
+		fflush(diagFile);
+	}
+	return diagFile;
+}
+
+static long long diagElapsedSec(void) {
+	return diagFileStartNs ? (long long) ((nowNs() - diagFileStartNs) / 1000000000LL) : 0;
+}
+
+static void diagFileWrite(const char* fmt, ...) {
+	if (!atomic_load(&audioDiag)) return;
+	FILE* f = diagFileEnsure();
+	if (!f) return;
+	va_list ap;
+	va_start(ap, fmt);
+	vfprintf(f, fmt, ap);
+	va_end(ap);
+	fflush(f);
+}
+
+/* 音声を開いたときの記録：使った経路、要求した性能モードと実際に開けた性能モード、容量・バースト・レート。
+ *   開き直し（出力先の変更・止まったときの立て直し）のたびに書く。開いた直後に間に合わなかった分は、
+ *   5 秒ごとの集計（features.c）から現在の状態として補う */
+static void diagLogOpen(void) {
+	if (!atomic_load(&audioDiag) || !outOpen()) return;
+	diagFileEnsure();
+	const char* route = oboeNow ? (oboeOutIsOpenSL() ? "Oboe（OpenSL ES）" : "Oboe（AAudio）") : "AAudio 直接";
+	const char* wantMode = audioDeepBuffer() ? "省電力（POWER_SAVING）" : "低遅延（LOW_LATENCY）";
+	char gotMode[64];
+	char share[32];
+	char cap[32];
+	int rate;
+	if (oboeNow) {
+		/* Oboe 経由では、実際の性能モードと容量を取る口が無い（取得できる範囲で、という扱い） */
+		snprintf(gotMode, sizeof(gotMode), "取得不可");
+		snprintf(share, sizeof(share), "%s", oboeOutExclusive() ? "独占" : "共有");
+		snprintf(cap, sizeof(cap), "取得不可");
+		rate = oboeOutRate();
+	} else {
+		aaudio_performance_mode_t pm = AAudioStream_getPerformanceMode(audioStream);
+		snprintf(gotMode, sizeof(gotMode), "%s", pm == AAUDIO_PERFORMANCE_MODE_POWER_SAVING ? "省電力（POWER_SAVING）" : pm == AAUDIO_PERFORMANCE_MODE_LOW_LATENCY ? "低遅延（LOW_LATENCY）" : "なし（NONE）");
+		snprintf(share, sizeof(share), "%s", AAudioStream_getSharingMode(audioStream) == AAUDIO_SHARING_MODE_EXCLUSIVE ? "独占" : "共有");
+		snprintf(cap, sizeof(cap), "%d", (int) AAudioStream_getBufferCapacityInFrames(audioStream));
+		rate = AAudioStream_getSampleRate(audioStream);
+	}
+	diagFileWrite("音声を開きました［%lld秒］：経路 %s・%s・要求した性能モード %s・実際の性能モード %s・バッファ容量 %s フレーム・バースト %d フレーム・今のバッファ %d フレーム・deep buffer %s・出力 %d Hz\n",
+	              diagElapsedSec(), route, share, wantMode, gotMode, cap, audioBurst, (int) outBufferSize(),
+	              audioDeepBuffer() ? "はい" : "いいえ", rate);
+	diagOpenLogged = true;
+}
+
 /* Android 9 以降の「ゲームの音」「音楽」の印、Android 12L 以降の立体音響（スペーシャライザー）を使ってよいという印 */
 static void audioBuilderExtras(AAudioStreamBuilder* builder) {
 	static void (*setUsage)(AAudioStreamBuilder*, int32_t) = NULL;
@@ -1011,6 +1081,7 @@ static void audioOpen(void) {
 			     oboeOutExclusive() ? "独占" : "共有", oboeOutRate(), audioBurst);
 			if (!atomic_load(&paused) && atomic_load(&audioOn)) oboeOutStart();
 			atomic_store(&audioReady, true);
+			diagLogOpen(); /* v1.16.13：診断（フラグ有効時のみ） */
 			pthread_mutex_unlock(&audioLock);
 			return;
 		}
@@ -1072,12 +1143,14 @@ static void audioOpen(void) {
 		AAudioStream_requestStart(audioStream);
 	}
 	atomic_store(&audioReady, true);
+	diagLogOpen(); /* v1.16.13：診断（フラグ有効時のみ） */
 	pthread_mutex_unlock(&audioLock);
 }
 
 static void audioClose(void) {
 	pthread_mutex_lock(&audioLock);
 	atomic_store(&audioReady, false);
+	diagOpenLogged = false; /* v1.16.13：次に開いたとき、開いたときの記録をまた書く */
 	if (oboeNow) {
 		oboeOutClose();
 		oboeNow = false;
