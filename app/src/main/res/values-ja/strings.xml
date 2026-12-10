@@ -956,6 +956,8 @@
     <string name="pg_drcAlways_title">いつも音の速さを少しだけ合わせる</string>
     <string name="pg_drcAlways_summary">画面と 59.73Hz の差を、音の速さを最大 ±0.3%（耳では分からない）変えて吸収します</string>
     <string name="pg_audioWatchdog_title">音の出力が止まったら開き直す</string>
+    <string name="pg_audioDiagLog_title">音の診断を記録する</string>
+    <string name="pg_audioDiagLog_summary">オンの間、音の状態を Download/mGBA の audio_diag.txt に数秒ごとに記録します（途切れの切り分け用。音の出方自体は変わりません）</string>
     <string name="pg_audioWorker_title">音の加工を別のスレッドで</string>
     <string name="pg_audioWorker_summary">補間・イコライザー・リバーブを、エミュレーションのスレッドから外します（効果が重いときに）</string>
     <string name="pg_saveBoost_title">ステートセーブの前に音を多めにためる</string>

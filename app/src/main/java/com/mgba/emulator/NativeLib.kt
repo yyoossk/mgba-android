@@ -62,6 +62,7 @@ object NativeLib {
     @JvmStatic external fun setRewinding(on: Boolean)
     @JvmStatic external fun isRewindEnabled(): Boolean
     @JvmStatic external fun setAudioEnabled(on: Boolean)
+    @JvmStatic external fun setAudioDiag(on: Boolean)
     @JvmStatic external fun reset()
     @JvmStatic external fun saveState(path: String): Boolean
     @JvmStatic external fun loadState(path: String): Boolean

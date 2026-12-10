@@ -956,6 +956,8 @@
     <string name="pg_drcAlways_title">Always match sound speed slightly</string>
     <string name="pg_drcAlways_summary">Adjusts the sound speed by up to ±0.3% (inaudible) to absorb the difference between 59.73 Hz and the screen</string>
     <string name="pg_audioWatchdog_title">Restart sound output if it stops</string>
+    <string name="pg_audioDiagLog_title">Record audio diagnostics</string>
+    <string name="pg_audioDiagLog_summary">While on, writes the sound state to audio_diag.txt in Download/mGBA every few seconds, for checking dropouts. Does not change the sound itself.</string>
     <string name="pg_audioWorker_title">Process sound on a separate thread</string>
     <string name="pg_audioWorker_summary">Moves resampling, EQ and reverb off the emulation thread (helps when effects are heavy)</string>
     <string name="pg_saveBoost_title">Buffer more before saving a state</string>

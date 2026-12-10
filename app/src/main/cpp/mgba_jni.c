@@ -26,6 +26,7 @@
 #include <dlfcn.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #ifdef __ANDROID__
 #include <sys/system_properties.h>
@@ -232,7 +233,7 @@ static atomic_bool drcClockWanted = true; /* 設定：音の出口の本当の�
 static atomic_bool audioDiag = false;     /* v1.16.11：音の診断ログ（android.audioDiag。既定オフ） */
 static int64_t diagCbLastNs = 0;          /* 診断：前のコールバックの時刻 */
 static int diagCbMaxGapMs = 0;            /* 診断：この区間のコールバック間隔の最大（ms） */
-static FILE* diagFile = NULL;             /* v1.16.13：診断の書き出し先（記録フォルダの audio_diag.txt。フラグ有効時のみ開く） */
+static FILE* diagFile = NULL;             /* v1.16.13：診断の書き出し先（記録フォルダの audio_diag.txt。設定オンのときだけ開く） */
 static int64_t diagFileStartNs = 0;       /* 診断：ファイルを書き始めた時刻（経過秒の表示用） */
 static bool diagOpenLogged = false;       /* 診断：今開いている出力について「開いたときの記録」を書いたか */
 static unsigned diagMinFill = 0xFFFFFFFFu; /* 診断：この 5 秒で、リングのたまりがいちばん少なかったとき */
@@ -947,10 +948,14 @@ static bool audioDeepBuffer(void) {
  *   v1.16.11 の診断は logcat に出すだけで、読むには PC（adb）が要った。実機だけでも切り分けが
  *   できるよう、ファイルにも残す。ファイルはプロセスで 1 回だけ開き（アプリ起動ごとに新規）、
  *   行ごとに fflush するので、途中でアプリを閉じても書いた分は読める。
- *   フラグが無い通常時は、以下の関数はどれも原子変数の読み 1 回で戻り、ファイルには一切触らない */
+ *   この下書きは Kotlin 側が Download/mGBA/audio_diag.txt へ写して公開する（Android/data は
+ *   ファイルアプリから触れない端末があるため。v1.16.13 のフラグファイル方式は廃止し、
+ *   有効化は共通設定「音の診断を記録する」（android.audioDiag / setAudioDiag）だけになった）。
+ *   設定がオフの通常時は、以下の関数はどれも原子変数の読み 1 回で戻り、ファイルには一切触らない */
 static FILE* diagFileEnsure(void) {
 	if (diagFile) return diagFile;
 	if (!udDir[0]) return NULL;
+	mkdir(udDir, 0755); /* 記録フォルダがまだ無い端末でも書けるように（無ければ fopen が失敗して記録できない） */
 	char path[600];
 	snprintf(path, sizeof(path), "%s/audio_diag.txt", udDir);
 	diagFile = fopen(path, "w");
@@ -5147,6 +5152,13 @@ JNIEXPORT void JNICALL JNI_FN(setAudioEnabled)(JNIEnv* env, jclass clazz, jboole
 	atomic_store(&audioOn, on ? true : false);
 	ringClear();
 	audioUpdateRunning();
+}
+
+/* 共通設定「音の診断を記録する」の即時反映（設定画面から戻ったとき。読み込み時の android.audioDiag と同じ印） */
+JNIEXPORT void JNICALL JNI_FN(setAudioDiag)(JNIEnv* env, jclass clazz, jboolean on) {
+	(void) env;
+	(void) clazz;
+	atomic_store(&audioDiag, on ? true : false);
 }
 
 JNIEXPORT void JNICALL JNI_FN(setFilterMode)(JNIEnv* env, jclass clazz, jint mode) {

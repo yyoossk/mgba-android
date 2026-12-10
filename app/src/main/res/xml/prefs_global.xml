@@ -107,6 +107,7 @@
             <SwitchPreferenceCompat app:key="audioFixDevice" app:title="@string/pg_audioFixDevice_title" app:summary="@string/pg_audioFixDevice_summary" app:defaultValue="false" />
             <SwitchPreferenceCompat app:key="audioPowerSaveLow" app:title="@string/pg_audioPowerSaveLow_title" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="usbBitPerfect" app:title="@string/pg_usbBitPerfect_title" app:summary="@string/pg_usbBitPerfect_summary" app:defaultValue="false" />
+            <SwitchPreferenceCompat app:key="audioDiagLog" app:title="@string/pg_audioDiagLog_title" app:summary="@string/pg_audioDiagLog_summary" app:defaultValue="false" />
         </PreferenceCategory>
         <PreferenceCategory app:title="@string/pg_cat_94228">
             <SwitchPreferenceCompat app:key="audioAuto" app:title="@string/pg_audioAuto_title" app:summary="@string/pg_audioAuto_summary" app:defaultValue="true" />

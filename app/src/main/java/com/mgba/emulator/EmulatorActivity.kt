@@ -618,6 +618,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
         }
         applyAudioEnabled()
+        NativeLib.setAudioDiag(config.bool("audioDiagLog", false))
         NativeLib.setFilterMode(config.int("filter", 1))
         NativeLib.setColorCorrection(config.bool("colorCorrection", true))
         NativeLib.setFrameBlend(config.bool("frameBlend", false))
@@ -744,6 +745,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             return
         }
         handler.removeCallbacks(ticker)
+        publishAudioDiag()
         pad.releaseAll()
         stopSensors()
         vibrator?.cancel()
@@ -1007,6 +1009,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 if (every(30, 0) && stats.visibility == View.VISIBLE) updateStats()
                 if (every(30, 15) && tickPrinter) checkPrinter()
                 if (every(300, 100)) checkThermal()
+                if (every(300, 210)) publishAudioDiag()
                 if (every(300, 150)) checkThermalForecast()
                 if (every(120, 60)) checkCpuHeadroom()
                 if (every(30, 10)) checkSleeping()
@@ -1028,6 +1031,30 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     // 統計を受け取る配列（毎回作らない：ガベージコレクションで音や絵が止まらないように）
     private val statsBuf = IntArray(6)
     private var underrunBase = 0
+
+    @Volatile private var diagPublishing = false
+
+    /**
+     * 音の診断（共通設定「音の診断を記録する」がオンの間）：ネイティブが記録フォルダに書いている
+     *   下書き (reports/audio_diag.txt) を、ファイルアプリで見られる Download/mGBA/audio_diag.txt へ写す。
+     *   Android/data はファイルアプリから触れない端末があるため。下書きは行ごとに保存済みなので、
+     *   ここでは数秒ごとに全体を写すだけでよい（止めるときも最後の状態が残る）
+     */
+    private fun publishAudioDiag() {
+        if (diagPublishing || !global.getBoolean("audioDiagLog", false)) return
+        diagPublishing = true
+        val app = applicationContext
+        Thread {
+            try {
+                val src = File(app.getExternalFilesDir(null) ?: app.filesDir, "reports/audio_diag.txt")
+                if (src.exists()) src.readText().takeIf { it.isNotEmpty() }?.let { MediaSaver.publishText(app, "audio_diag.txt", it) }
+            } catch (e: Exception) {
+                // 写せなくても遊びは止めない（次の周期にまた試す）
+            } finally {
+                diagPublishing = false
+            }
+        }.apply { isDaemon = true }.start()
+    }
 
     /** この出力先で途切れなくなった量を覚える（次に起動したとき、そこから始める） */
     private fun rememberAudio() {

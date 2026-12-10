@@ -296,6 +296,8 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.audioStartBoost", if (bool("audioStartBoost", true)) "1" else "0")
         put("android.drcAlways", if (bool("drcAlways", true)) "1" else "0")
         put("android.audioWatchdog", if (bool("audioWatchdog", true)) "1" else "0")
+        // 音の診断（共通設定のスイッチ。オンの間だけ記録し、Download/mGBA の audio_diag.txt に出す）
+        put("android.audioDiag", if (bool("audioDiagLog", false)) "1" else "0")
         put("android.audioWorker", if (bool("audioWorker", false)) "1" else "0")
         put("android.saveBoost", if (bool("saveBoost", true)) "1" else "0")
         if (bool("usbBitPerfect", false) && android.os.Build.VERSION.SDK_INT >= 34 && AudioRoute.isUsb(context)) put("android.audioUsageMedia", "1")

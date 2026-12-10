@@ -39,6 +39,45 @@ object MediaSaver {
     fun saveFile(context: Context, file: File, name: String, mime: String, dir: String): String? =
         save(context, name, mime, dir) { os -> file.inputStream().use { it.copyTo(os) } }
 
+    /**
+     * テキストを Download/mGBA に出す（ファイルアプリで見られる場所。音の診断用）。
+     *   MediaStore 経由なので Android/data の制限を受けない。呼ぶたびに全体を書き直す。
+     *   保存できたら保存先の説明を返す
+     */
+    fun publishText(context: Context, name: String, text: String): String? = runCatching {
+        if (Build.VERSION.SDK_INT >= 29) {
+            val resolver = context.contentResolver
+            val rel = Environment.DIRECTORY_DOWNLOADS + "/mGBA/"
+            var uri = findDownload(context, name, rel)
+            if (uri == null) {
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, rel)
+                }
+                uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return@runCatching null
+            }
+            resolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) } ?: return@runCatching null
+            lastUri = uri
+            "${Environment.DIRECTORY_DOWNLOADS}/mGBA/$name"
+        } else {
+            // Android 9 以前：アプリ専用のフォルダに置く（写真・動画と同じ扱い）
+            val folder = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "mGBA").apply { mkdirs() }
+            val f = File(folder, name)
+            f.writeText(text)
+            f.absolutePath
+        }
+    }.getOrNull()
+
+    /** Download/mGBA に既にある同名ファイルの Uri（無ければ null。二重に作って名前が変わるのを防ぐ） */
+    private fun findDownload(context: Context, name: String, rel: String): android.net.Uri? = runCatching {
+        val proj = arrayOf(MediaStore.MediaColumns._ID)
+        val sel = "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH}=?"
+        context.contentResolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, proj, sel, arrayOf(name, rel), null)?.use { c ->
+            if (c.moveToFirst()) android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0)) else null
+        }
+    }.getOrNull()
+
     /** 最後に保存したものの場所（共有するとき用。Android 10 以降） */
     var lastUri: android.net.Uri? = null
 
