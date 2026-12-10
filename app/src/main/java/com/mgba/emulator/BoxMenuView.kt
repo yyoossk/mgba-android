@@ -66,6 +66,8 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     var onLaunch: ((RomStore.RomEntry) -> Unit)? = null
     var onMenu: ((RomStore.RomEntry) -> Unit)? = null
     var onSettings: (() -> Unit)? = null
+    /** ドラッグで並べ替えたとき：表示中の一覧（submit で渡された分）の新しい順序（ROM 名）を知らせる */
+    var onReorder: ((List<String>) -> Unit)? = null
     lateinit var store: RomStore
     lateinit var lib: android.content.SharedPreferences
 
@@ -103,7 +105,7 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     // ---- 状態 ---------------------------------------------------------------
     private var all: List<RomStore.RomEntry> = emptyList()
-    private var view: List<RomStore.RomEntry> = emptyList()   // タブで絞った一覧
+    private var view: MutableList<RomStore.RomEntry> = ArrayList()   // タブで絞った一覧（ドラッグで入れ替えるので可変）
     private var tab = 0                                        // TAB_IDS の何番目
     private var pos = 0f                                       // 今見えている位置（小数。0 ＝ 1 つ目が真ん中）
     private var target = 0                                     // 止まる先
@@ -122,7 +124,7 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     private fun applyFilter(keep: String?) {
         val id = TAB_IDS[tab]
-        view = if (id < 0) all else all.filter { Library.platformOf(it) == id }
+        view = if (id < 0) all.toMutableList() else all.filterTo(ArrayList()) { Library.platformOf(it) == id }
         val i = keep?.let { k -> view.indexOfFirst { it.name == k } } ?: -1
         target = if (i >= 0) i else target.coerceIn(0, max(0, view.size - 1))
         pos = target.toFloat()
@@ -236,15 +238,20 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     private fun drawTabs(c: Canvas) {
         // menu_tabs.gd と同じ：左上 (18, 14)、間 10（狭い画面は 6）、文字 26（18）、左右の余白 22（12）、上下 11（9）、角 28（22）
-        val names = intArrayOf(R.string.cart_tab_all, R.string.cart_tab_gb, R.string.cart_tab_gbc, R.string.cart_tab_gba)
+        // ラベルも Godot 側と同じ正式名称にする（cart_tab_* は略称なので、ボックス表示専用の boxmenu_tab_* を使う）
+        val names = intArrayOf(R.string.boxmenu_tab_all, R.string.boxmenu_tab_gb, R.string.boxmenu_tab_gbc, R.string.boxmenu_tab_gba)
         val small = compact()
         textPaint.typeface = Typeface.DEFAULT
         textPaint.textSize = (if (small) 18f else 26f) * u
         val padX = (if (small) 12f else 22f) * u
         val padY = (if (small) 9f else 11f) * u
         val radius = (if (small) 22f else 28f) * u
-        val fm = textPaint.fontMetrics
-        val h = (fm.descent - fm.ascent) + padY * 2
+        // ピルの高さと字の位置は、Godot のフォント（Noto Sans CJK）の実測に合わせる：
+        // 行の高さは字の大きさの 1.5 倍（26 → 39、18 → 27）、字の上端までの距離（ascent）は 26 のとき 31・18 のとき 21。
+        // 前は Android のフォントの fontMetrics（行の高さが約 1.17 倍）で出していたので、ピルが Godot より低く、字も小さく見えた
+        val lineH = textPaint.textSize * 1.5f
+        val ascent = textPaint.textSize * (if (small) 21f / 18f else 31f / 26f)
+        val h = lineH + padY * 2
         var x = (18f + insetL()) * u
         val y = 14f * u
         tabRects.clear()
@@ -256,7 +263,7 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             paint.color = if (i == tab) tabOn else tabOff
             c.drawRoundRect(r, min(radius, h / 2), min(radius, h / 2), paint)
             textPaint.color = if (i == tab) tabTextOn else tabTextOff
-            c.drawText(label, r.centerX() - textPaint.measureText(label) / 2, r.centerY() - (fm.descent + fm.ascent) / 2, textPaint)
+            c.drawText(label, r.centerX() - textPaint.measureText(label) / 2, y + padY + ascent, textPaint)
             x += w + (if (small) 6f else 10f) * u
         }
     }
@@ -269,6 +276,10 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         c.drawOval(gearRect, paint)
         gear?.let { g ->
             val pad = 12f * u
+            // 歯車は不透明で描く。前は円と同じ paint（alpha 31 の半透明）で描いていたので、
+            // 歯車まで約 12% の濃さになり、ほとんど見えなかった
+            paint.color = Color.WHITE
+            paint.alpha = 255
             c.drawBitmap(g, null, RectF(gearRect.left + pad, gearRect.top + pad, gearRect.right - pad, gearRect.bottom - pad), paint)
         }
     }
@@ -289,8 +300,13 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         textPaint.color = captionText
         // 3D 側はお気に入りのゲーム名に「★ 」が付いて届く（CartMenuActivity.intent）ので、こちらも付ける
         val shown = (if (e.name in Library.favorites(lib)) "★ " else "") + e.nameWithoutExtension
-        val name = TextUtils.ellipsize(shown, textPaint, captionRect.width() - 56f * u, TextUtils.TruncateAt.END).toString()
-        c.drawText(name, captionRect.centerX() - textPaint.measureText(name) / 2, captionRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2, textPaint)
+        val name = TextUtils.ellipsize(shown, textPaint, (captionRect.width() - 56f * u).coerceAtLeast(0f), TextUtils.TruncateAt.END).toString()
+        // 字の位置も Godot（Noto Sans CJK・字 36）の実測に合わせる：行の高さ 53・ascent 42 で、札の中で上下中央に置く。
+        // 前は Android の fontMetrics で中央に置いていたので、字の大きさと位置が Godot とずれていた
+        val lineH = 36f * u * (53f / 36f)
+        val ascent = 36f * u * (42f / 36f)
+        val baseline = captionRect.top + (captionRect.height() - lineH) / 2f + ascent
+        c.drawText(name, captionRect.centerX() - textPaint.measureText(name) / 2, baseline, textPaint)
     }
 
     /** 真ん中からの離れ具合 o（小数）→ 大きさ */
@@ -367,10 +383,13 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             val ao = abs(o)
             val e = view[i]
             val s = scaleAt(o)
-            val w = ws[i] * s; val h = hs[i] * s
+            // 掴んでいるボックスは少し大きく、少し浮かせて描く
+            val gs = if (i == grabIndex) 1.05f else 1f
+            val lift = if (i == grabIndex) 6f * u else 0f
+            val w = ws[i] * s * gs; val h = hs[i] * s * gs
             val cx = width / 2f + centers[i]
             // Godot では隣は少し下がる（棚の縦オフセット -1.2 ローカル ≒ 7 単位）
-            val icy = cy + 6.8f * u * min(ao, 1f)
+            val icy = cy + 6.8f * u * min(ao, 1f) - lift
             val r = RectF(cx - w / 2, icy - h / 2, cx + w / 2, icy + h / 2)
             if (r.right < -w || r.left > width + w) continue
             boxRects[i] = r
@@ -455,6 +474,14 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     // ---- 指 -----------------------------------------------------------------
     private var dragging = false
     private var dragStartPos = 0f
+    /** 長押しで掴んでいるボックス（view の中の位置。-1 = 掴んでいない）と、掴んでから入れ替えたか */
+    private var grabIndex = -1
+    private var grabMoved = false
+
+    private fun swapView(i: Int, j: Int) {
+        val t = view[i]; view[i] = view[j]; view[j] = t
+        grabMoved = true
+    }
     private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent): Boolean {
             anim?.cancel()
@@ -470,11 +497,17 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             // Godot と同じ歩幅: 隣どうしの中心の間（描画で測った値）。無いときは画面幅の 0.406 倍
             val step = lastStepPx.takeIf { it > 1f } ?: (width * 0.406f)
             pos = (dragStartPos - (e2.x - e1.x) / step).coerceIn(0f, (view.size - 1).toFloat())
+            // 掴んでいるボックスは真ん中に残るよう、棚が動いた分だけ隣と入れ替える
+            if (grabIndex >= 0) {
+                while (grabIndex < pos.roundToInt() && grabIndex < view.size - 1) { swapView(grabIndex, grabIndex + 1); grabIndex++ }
+                while (grabIndex > pos.roundToInt() && grabIndex > 0) { swapView(grabIndex, grabIndex - 1); grabIndex-- }
+            }
             invalidate()
             return true
         }
 
         override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+            if (grabIndex >= 0) return false // 掴んでいる間は惰性で送らない（離したときの処理で止める）
             if (!dragging) return false
             dragging = false
             // Godot にはフリックの惰性はない: 一番近いものに吸着するだけ
@@ -494,8 +527,14 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         override fun onLongPress(e: MotionEvent) {
             if (dragging) return
             val hit = hitBox(e.x, e.y) ?: return
-            moveTo(hit)
-            view.getOrNull(hit)?.let { onMenu?.invoke(it) }
+            // 長押しで掴む（並べ替え）。掴んだボックスを真ん中へ寄せて、ドラッグで隣と入れ替える。
+            // 動かさずに離したら、今まで通りゲームのメニューを開く（離したときの処理で判断する）
+            anim?.cancel()
+            target = hit
+            pos = hit.toFloat()
+            grabIndex = hit
+            grabMoved = false
+            invalidate()
         }
     }).apply { setIsLongpressEnabled(true) }
 
@@ -505,9 +544,30 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val used = gestures.onTouchEvent(event)
-        if ((event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) && dragging) {
-            dragging = false
-            moveTo(pos.roundToInt())
+        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            if (grabIndex >= 0) {
+                // 掴むのを終える：入れ替えていたら順序を保存してもらい、動かしていなければメニューを開く
+                val gi = grabIndex
+                val moved = grabMoved
+                grabIndex = -1
+                grabMoved = false
+                dragging = false
+                moveTo(pos.roundToInt())
+                if (moved) {
+                    // タブで絞った分を、表示中の一覧（all）の順序へ戻してから知らせる
+                    val mergedNames = Library.mergeVisibleOrder(all.map { it.name }, view.map { it.name })
+                    val byName = all.associateBy { it.name }
+                    all = mergedNames.mapNotNull { byName[it] }
+                    onReorder?.invoke(mergedNames)
+                } else {
+                    view.getOrNull(gi)?.let { onMenu?.invoke(it) }
+                }
+                return true
+            }
+            if (dragging) {
+                dragging = false
+                moveTo(pos.roundToInt())
+            }
         }
         return used || super.onTouchEvent(event)
     }

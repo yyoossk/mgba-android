@@ -51,11 +51,13 @@ import kotlin.math.sin
 class CartShelfView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
     var onLaunch: ((RomStore.RomEntry) -> Unit)? = null
     var onMenu: ((RomStore.RomEntry) -> Unit)? = null
+    /** ドラッグで並べ替えたとき：表示中の一覧（submit で渡された分）の新しい順序（ROM 名）を知らせる */
+    var onReorder: ((List<String>) -> Unit)? = null
     lateinit var store: RomStore
     lateinit var lib: android.content.SharedPreferences
 
     private var all: List<RomStore.RomEntry> = emptyList()
-    private var items: List<RomStore.RomEntry> = emptyList()
+    private var items: MutableList<RomStore.RomEntry> = ArrayList()
     /** 絞り込み：-1 = すべて、0 = GBA、1 = GBC、2 = GB */
     private var tab = -1
     private val tabs = listOf(-1 to R.string.cart_tab_all, 2 to R.string.cart_tab_gb, 1 to R.string.cart_tab_gbc, 0 to R.string.cart_tab_gba)
@@ -87,7 +89,7 @@ class CartShelfView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
 
     private fun applyTab(keep: String?) {
-        items = if (tab < 0) all else all.filter { Library.platformOf(it) == tab }
+        items = if (tab < 0) all.toMutableList() else all.filterTo(ArrayList()) { Library.platformOf(it) == tab }
         val i = items.indexOfFirst { it.name == keep }
         pos = if (i >= 0) i.toFloat() else pos.coerceIn(0f, max(0, items.size - 1).toFloat())
         scroller.forceFinished(true)
@@ -245,6 +247,11 @@ class CartShelfView @JvmOverloads constructor(context: Context, attrs: Attribute
             val (cw, ch, _) = cartSize(s.e, s.scale)
             val bottom = s.y + baseH() / 2f
             var y = bottom - ch / 2f
+            // 掴んでいるカートリッジは少し大きく、少し浮かせて描く
+            val grabbed = ins == null && grabIndex >= 0 && s.e == items.getOrNull(grabIndex)
+            val gw = if (grabbed) cw * 1.05f else cw
+            val gh = if (grabbed) ch * 1.05f else ch
+            if (grabbed) y -= 6 * d
             var yaw = s.yaw
             var pitch = 0f
             if (abs(s.off) < 0.5f && ins == null) {
@@ -267,7 +274,7 @@ class CartShelfView @JvmOverloads constructor(context: Context, attrs: Attribute
                 continue
             }
             val a = if (ins != null) (255 * (1f - ip)).toInt() else 255
-            drawCart(canvas, s.e, s.x, y, cw, ch, yaw, pitch, a)
+            drawCart(canvas, s.e, s.x, y, gw, gh, yaw, pitch, a)
         }
         // 選んでいるゲームの名前など
         items.getOrNull(pos.roundToInt())?.let { e -> drawInfo(canvas, e, floorY + 44 * d) }
@@ -346,6 +353,15 @@ class CartShelfView @JvmOverloads constructor(context: Context, attrs: Attribute
     // ---- 操作 ----
     private var dragging = false
     private var lastIndex = 0
+    /** 長押しで掴んでいるカートリッジ（items の中の位置。-1 = 掴んでいない）と、掴んでから入れ替えたか */
+    private var grabIndex = -1
+    private var grabMoved = false
+
+    private fun swapItems(i: Int, j: Int) {
+        val t = items[i]; items[i] = items[j]; items[j] = t
+        grabMoved = true
+    }
+
     private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent): Boolean {
             scroller.forceFinished(true)
@@ -356,6 +372,11 @@ class CartShelfView @JvmOverloads constructor(context: Context, attrs: Attribute
             if (inserting != null || items.isEmpty()) return true
             dragging = true
             pos = (pos + dx / (width * 0.30f)).coerceIn(-0.4f, items.size - 0.6f)
+            // 掴んでいるカートリッジは真ん中に残るよう、棚が動いた分だけ隣と入れ替える
+            if (grabIndex >= 0) {
+                while (grabIndex < pos.roundToInt() && grabIndex < items.size - 1) { swapItems(grabIndex, grabIndex + 1); grabIndex++ }
+                while (grabIndex > pos.roundToInt() && grabIndex > 0) { swapItems(grabIndex, grabIndex - 1); grabIndex-- }
+            }
             tick()
             return true
         }
@@ -382,8 +403,10 @@ class CartShelfView @JvmOverloads constructor(context: Context, attrs: Attribute
             if (inserting != null) return
             val hit = hitTest(e.x, e.y) ?: return
             if (hit != pos.roundToInt()) return
+            // 長押しで掴む（並べ替え）。動かさずに離したら、今まで通りメニューを開く（離したときの処理で判断する）
+            grabIndex = hit
+            grabMoved = false
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            onMenu?.invoke(items[hit])
         }
     })
 
@@ -428,7 +451,25 @@ class CartShelfView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val r = gestures.onTouchEvent(event)
-        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) dragging = false
+        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            dragging = false
+            if (grabIndex >= 0) {
+                // 掴むのを終える：入れ替えていたら順序を保存してもらい、動かしていなければメニューを開く
+                val gi = grabIndex
+                val moved = grabMoved
+                grabIndex = -1
+                grabMoved = false
+                if (moved) {
+                    // タブで絞った分を、表示中の一覧（all）の順序へ戻してから知らせる
+                    val mergedNames = Library.mergeVisibleOrder(all.map { it.name }, items.map { it.name })
+                    val byName = all.associateBy { it.name }
+                    all = mergedNames.mapNotNull { byName[it] }
+                    onReorder?.invoke(mergedNames)
+                } else {
+                    items.getOrNull(gi)?.let { onMenu?.invoke(it) }
+                }
+            }
+        }
         return r || super.onTouchEvent(event)
     }
 

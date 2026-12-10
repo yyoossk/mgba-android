@@ -122,6 +122,9 @@ var _press_hit := -2           # -2=UI/無効, -1=空き, 0以上=view index
 var _dragging := false
 var _drag_start_pos := 0.0
 var _long_fired := false
+var _grabbing := false         # 長押しで掴んで並べ替え中
+var _grab_moved := false       # 掴んでから隣と入れ替えたか（入れ替えなければ離したときにメニューを開く）
+var _grab_start_index := 0     # 掴んだ時点での view index
 
 # 確認用モード
 var _demo := false
@@ -296,6 +299,9 @@ func _demo_games(args: Array) -> Array:
 
 # 一覧を受け取って棚を組み直す（この一覧だけが並ぶ）。
 func apply_games(games: Array) -> void:
+	# 渡された一覧の中での位置を _oid として付けておく（ドラッグ並べ替えの結果をアプリへ返すときに使う）
+	for i in games.size():
+		(games[i] as Dictionary)["_oid"] = i
 	# 同じ一覧（名前・機種・色が同じ）なら組み直さない。ラベルの画像だけ変わったものは、その板だけ貼り替える
 	# （起動時に同じ一覧が 2 回届く・あとから画像が取れたときに、全部組み直してちらついていた）
 	if _games.size() == games.size() and _games.size() > 0:
@@ -374,6 +380,72 @@ func long_press_current() -> void:
 	var entry: Dictionary = _view[_target]
 	bridge.notify_long_pressed(int(entry["_full"]), entry)
 
+# 長押しで掴む（並べ替え）。掴んだカートリッジを真ん中へ寄せ、ドラッグで隣と入れ替える。
+# 動かさずに離したら、今まで通りメニューを開く（_end_press で判断する）
+func _start_grab() -> void:
+	if _press_hit < 0 or _press_hit >= _view.size():
+		return
+	_grabbing = true
+	_grab_moved = false
+	_grab_start_index = _press_hit
+	_target = _press_hit
+	_start_anim(float(_target))
+	_sync_current()
+
+# 掴んでいるカートリッジを、棚の移動（_pos のずれ）に合わせて隣と入れ替える
+func _grab_follow() -> void:
+	var desired := clampi(_grab_start_index + int(round(_pos - _drag_start_pos)), 0, maxi(0, _view.size() - 1))
+	while _target < desired:
+		if not _grab_swap(1):
+			break
+	while _target > desired:
+		if not _grab_swap(-1):
+			break
+
+func _grab_swap(dir: int) -> bool:
+	var j := _target + dir
+	if j < 0 or j >= _view.size():
+		return false
+	var tmp: Dictionary = _view[_target]
+	_view[_target] = _view[j]
+	_view[j] = tmp
+	for c in _carts:
+		var vi := int(c.get("vi", -1))
+		if vi == _target:
+			c["vi"] = j
+		elif vi == j:
+			c["vi"] = _target
+	_target = j
+	_grab_moved = true
+	_sync_current()
+	return true
+
+# 並べ替え終わり：表示中（タブで絞った分）の順序を全体の一覧へ反映し、アプリへ知らせる（保存はアプリ側）
+func _finish_grab() -> void:
+	# 要素の同一性は _oid（渡された一覧の中での位置）で見る。_full は _view 側の複製にだけ付くので使えない
+	var in_view := {}
+	for e in _view:
+		in_view[int(e.get("_oid", -1))] = true
+	var vi := 0
+	var merged: Array = []
+	for e in _games:
+		if vi < _view.size() and in_view.has(int(e.get("_oid", -1))):
+			merged.append(_view[vi])
+			vi += 1
+		else:
+			merged.append(e)
+	_games = merged
+	# _full は _games の中での位置なので振り直す
+	for i in _games.size():
+		(_games[i] as Dictionary)["_full"] = i
+	var order: Array = []
+	for e in _games:
+		order.append(int(e.get("_oid", -1)))
+	var focus_oid := -1
+	if _target >= 0 and _target < _view.size():
+		focus_oid = int(_view[_target].get("_oid", -1))
+	bridge.notify_order_changed(order, focus_oid)
+
 # 歯車が押された（設定）。
 var _settings_msec := -100000
 func open_settings() -> void:
@@ -416,43 +488,53 @@ func _filtered_games() -> Array:
 func _rebuild() -> void:
 	_rebuild_gen += 1
 	var gen := _rebuild_gen
-	_built = false
-	for c in _carts:
-		(c["mi"] as MeshInstance3D).queue_free()
-	_carts.clear()
-	_view = _filtered_games()
-	_target = clampi(_target, 0, maxi(0, _view.size() - 1))
+	var new_view := _filtered_games()
+	var new_target := clampi(_target, 0, maxi(0, new_view.size() - 1))
 	if _demo and _test_pos > 0.0:
-		_target = clampi(int(_test_pos), 0, maxi(0, _view.size() - 1))
-	_pos = float(_target)
-	_anim_active = false
-	# 真ん中に近い順に作る（前は端から順に作っていて、見えているカートリッジのラベルが出るまで遅かった）。
-	# 2 本ごとに 1 フレーム待って、画面の動きを止めない
-	var order := range(_view.size())
-	order.sort_custom(func(a, b): return absi(a - _target) < absi(b - _target))
+		new_target = clampi(int(_test_pos), 0, maxi(0, new_view.size() - 1))
+	# 新しい一覧を作り終えるまで、今出ているカートリッジはそのまま残す。
+	# 前は最初に全部消してから 1 本ずつ作り直していたので、並べ替えのたびに棚が一瞬真っ白になっていた
+	var order := range(new_view.size())
+	order.sort_custom(func(a, b): return absi(a - new_target) < absi(b - new_target))
+	var pending: Dictionary = {}   # vi → 作り終えた描画物（まだ画面には出していない）
+	var swapped := false
 	var made := 0
 	for vi in order:
-		var entry: Dictionary = _view[vi]
-		var built = await _build_entry(entry)
+		var built = await _build_entry(new_view[vi])
 		made += 1
-		if made % 2 == 0 and absi(vi - _target) > 2:
+		if made % 2 == 0 and absi(vi - new_target) > 2:
 			await get_tree().process_frame
 		if gen != _rebuild_gen:
 			# 組み直しが始まった：作りかけは捨てる（残すと、続けて押すたびにたまっていた）
 			if built != null:
 				(built["mi"] as MeshInstance3D).queue_free()
+			for k in pending.keys():
+				(pending[k]["mi"] as MeshInstance3D).queue_free()
 			return
 		if built == null:
 			continue
 		built["vi"] = vi
-		# 並べる前の形（場所・大きさが決まっていない）を出さない。真ん中の近くは、できた順にすぐ並べる
+		# 並べる前の形（場所・大きさが決まっていない）を出さない
 		(built["mi"] as MeshInstance3D).visible = false
-		_shelf.add_child(built["mi"])
-		_carts.append(built)
-		if absi(vi - _target) <= 2:
+		if swapped:
+			_shelf.add_child(built["mi"])
+			_carts.append(built)
 			_layout(_pos)
-			if vi == _target:
-				_sync_current()
+		else:
+			pending[vi] = built
+			# 見えている範囲（真ん中と両隣）がそろったら、そこで今の表示と入れ替える
+			var ready := true
+			for k in range(maxi(0, new_target - 2), mini(new_view.size() - 1, new_target + 2) + 1):
+				if not pending.has(k):
+					ready = false
+					break
+			if ready:
+				_swap_in(new_view, new_target, pending)
+				pending.clear()
+				swapped = true
+	if not swapped:
+		_swap_in(new_view, new_target, pending)
+		pending.clear()
 	_layout(_pos)
 	_sync_current()
 	_fit_shelf_y()
@@ -464,6 +546,23 @@ func _rebuild() -> void:
 		bridge.set_filter(pf)
 	if _demo and _clip:
 		_demo_next_move = _t + 2.0
+
+# 作り終えた新しいカートリッジと、今出ているものを入れ替える（この瞬間までは今の表示が残る）
+func _swap_in(new_view: Array, new_target: int, pending: Dictionary) -> void:
+	_grabbing = false
+	for c in _carts:
+		(c["mi"] as MeshInstance3D).queue_free()
+	_carts.clear()
+	_view = new_view
+	_target = new_target
+	_pos = float(_target)
+	_anim_active = false
+	for k in pending.keys():
+		var built: Dictionary = pending[k]
+		_shelf.add_child(built["mi"])
+		_carts.append(built)
+	_layout(_pos)
+	_sync_current()
 
 # 1 本分の描画物を作る（メッシュ本体 + ラベルの板）。
 func _build_entry(entry: Dictionary):
@@ -742,11 +841,16 @@ func _layout(pos: float) -> void:
 		var dz := ao * 10.0 + maxf(0.0, -o) * 6.0
 		var comp := (220.0 + dz) / 220.0
 		var s := hi * scl * comp / float(c["hmm"])
+		# 掴んでいるカートリッジは少し大きく、少し浮かせて描く
+		var lift := 0.0
+		if _grabbing and int(c.get("vi", -1)) == _target:
+			s *= 1.06
+			lift = 3.0
 		var x := o * 65.6 * comp
 		var yaw := -18.0 * (1.0 - f)
 		var pitch := -10.0 * (1.0 - f)
 		var roll := -4.0 * (1.0 - f)
-		mi.position = Vector3(x, _shelf_dy + 0.15 - 1.2 * f, -DEPTH - dz)
+		mi.position = Vector3(x, _shelf_dy + 0.15 - 1.2 * f + lift, -DEPTH - dz)
 		mi.rotation_degrees = Vector3(pitch, yaw, roll)
 		mi.scale = Vector3(s, s, s)
 		var fade := clampf((ao - 0.15) / 0.85, 0.0, 1.0)
@@ -946,12 +1050,24 @@ func _drag_to(p: Vector2) -> void:
 	var vp := get_viewport().get_visible_rect().size
 	var px_per_step := 0.406 * maxf(vp.x, 1.0)
 	_pos = clampf(_drag_start_pos - dx / px_per_step, 0.0, float(maxi(0, _view.size() - 1)))
+	if _grabbing:
+		_grab_follow()
 	_layout(_pos)
 
 func _end_press() -> void:
 	if not _pressing:
 		return
 	_pressing = false
+	if _grabbing:
+		# 掴むのを終える：入れ替えていたら順序をアプリへ知らせ、動かしていなければメニューを開く
+		_grabbing = false
+		_dragging = false
+		if _grab_moved:
+			_finish_grab()
+			_start_anim(float(_target))
+		else:
+			long_press_current()
+		return
 	if _dragging:
 		_dragging = false
 		var nt := clampi(int(round(_pos)), 0, maxi(0, _view.size() - 1))
@@ -1012,11 +1128,11 @@ func _process(delta: float) -> void:
 		_last_sa = sa
 		_on_viewport_resized()
 	_t += delta
-	# 長押しの判定（真ん中を押したまま 500ms）
-	if _pressing and not _dragging and not _long_fired and _press_hit == _target and _press_hit >= 0:
+	# 長押しの判定（カートリッジを押したまま 500ms で掴む。真ん中以外も掴める）
+	if _pressing and not _dragging and not _long_fired and _press_hit >= 0:
 		if Time.get_ticks_msec() - _press_msec >= LONG_PRESS_MSEC:
 			_long_fired = true
-			long_press_current()
+			_start_grab()
 	# スライド（5 次のイーズアウト：速く寄って、すっと止まる。到着したら完全に静止）
 	if _anim_active:
 		_anim_t += delta

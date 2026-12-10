@@ -184,4 +184,30 @@ open class PadDialog(context: Context) : AlertDialog.Builder(context) {
         }
         return d
     }
+
+    /**
+     * 指定した行を灰色にして選べなくする版の setItems。
+     * お気に入りが 1 件も無いときの「お気に入りだけ表示」の行などに使う。
+     * 行が選べないのは ListAdapter.isEnabled の仕組み（区切り行と同じ扱いで、タップしても反応しない）
+     */
+    fun setItemsGreyed(items: Array<String>, disabled: Set<Int>, onPick: (Int) -> Unit): AlertDialog.Builder {
+        var normalColor: Int? = null // ふだんの字の色（行が使い回されたときに灰色が残らないよう戻すため）
+        val adapter = object : android.widget.ArrayAdapter<String>(context, android.R.layout.simple_list_item_1, items) {
+            override fun isEnabled(position: Int): Boolean = position !in disabled
+            override fun getView(position: Int, convertView: android.view.View?, parent: android.view.ViewGroup): android.view.View {
+                val v = super.getView(position, convertView, parent)
+                val tv = v as? android.widget.TextView
+                if (convertView == null && normalColor == null) normalColor = tv?.currentTextColor
+                if (position in disabled) {
+                    tv?.setTextColor(0xFF9E9E9E.toInt())
+                    v.alpha = 0.55f
+                } else {
+                    normalColor?.let { tv?.setTextColor(it) }
+                    v.alpha = 1f
+                }
+                return v
+            }
+        }
+        return setAdapter(adapter) { _, which -> onPick(which) }
+    }
 }

@@ -112,4 +112,25 @@ class CartMenuPlugin(godot: Godot) : GodotPlugin(godot) {
     fun onSettingsRequested() {
         listener?.onSettingsRequested()
     }
+
+    /**
+     * Called from GDScript (menu_bridge.gd) after a drag reorder on the shelf.
+     * payload is a JSON object {"order": [oid, ...], "focus": oid} where oid is a
+     * position in the list passed to setGames(); resolved to ROM ids here.
+     */
+    @UsedByGodot
+    fun onOrderChanged(payload: String) {
+        val ids = ArrayList<String>()
+        var focus: String? = null
+        runCatching {
+            val obj = JSONObject(payload)
+            val arr = obj.optJSONArray("order") ?: return@runCatching
+            for (i in 0 until arr.length()) {
+                games.getOrNull(arr.optInt(i, -1))?.let { ids += it.id }
+            }
+            val f = obj.optInt("focus", -1)
+            if (f >= 0) focus = games.getOrNull(f)?.id
+        }
+        if (ids.isNotEmpty()) listener?.onOrderChanged(ids, focus)
+    }
 }

@@ -38,4 +38,11 @@ interface CartMenuListener {
 
     /** The gear button was tapped: open the app settings. */
     fun onSettingsRequested()
+
+    /**
+     * The user dragged cartridges into a new order on the shelf.
+     * ids: ROM file names in the new order (the full list that was handed to the menu).
+     * focusId: the grabbed cartridge's id, or null.
+     */
+    fun onOrderChanged(ids: List<String>, focusId: String?)
 }

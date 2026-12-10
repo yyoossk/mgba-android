@@ -20,6 +20,7 @@ signal cart_chosen(index: int, entry: Dictionary)
 signal cart_long_pressed(index: int, entry: Dictionary)
 signal filter_changed(filter_id: String)
 signal settings_requested()
+signal order_changed(oid_order: Array, focus_oid: int)
 
 const PLUGIN_NAME := "CartMenuPlugin"
 
@@ -147,6 +148,13 @@ func notify_settings() -> void:
 	settings_requested.emit()
 	if _plugin != null:  # Java のプラグインの関数は has_method では見えない（いつも false）ので確かめずに呼ぶ
 		_plugin.call("onSettingsRequested")
+
+# 棚でドラッグ並べ替えが終わったときに shelf.gd が呼ぶ。
+# oid_order は、渡された一覧の中での位置（_oid）の新しい順序。アプリ側が ROM 名に直して保存する。
+func notify_order_changed(oid_order: Array, focus_oid: int) -> void:
+	order_changed.emit(oid_order, focus_oid)
+	if _plugin != null:  # Java のプラグインの関数は has_method では見えない（いつも false）ので確かめずに呼ぶ
+		_plugin.call("onOrderChanged", JSON.stringify({"order": oid_order, "focus": focus_oid}))
 
 func _emit_filter_changed(filter_id: String) -> void:
 	filter_changed.emit(filter_id)

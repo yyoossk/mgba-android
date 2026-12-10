@@ -143,6 +143,19 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         runOnUiThread { window.decorView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
     }
 
+    /** 棚でドラッグ並べ替えされた：新しい順序（ROM 名の並び）を一覧の画面へ返して保存してもらう */
+    override fun onOrderChanged(ids: List<String>, focusId: String?) {
+        runOnUiThread {
+            if (done) return@runOnUiThread
+            done = true
+            val arr = JSONArray()
+            for (id in ids) arr.put(id)
+            val payload = JSONObject().put("ids", arr).put("focus", focusId ?: "").toString()
+            setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_ACTION, ACTION_ORDER).putExtra(RESULT_ORDER, payload))
+            finish()
+        }
+    }
+
     /**
      * 歯車：この画面の上にメニューを出す（前は一覧の画面に戻ってから出していたので、戻るときに 3D の棚を
      * 開き直すまでの変な表示が入っていた）。「設定」はこの画面から直接開くので、閉じるとすぐ棚に戻る。
@@ -156,10 +169,13 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             // 一番上は「メニューの見た目」（どのメニューでも同じ 1 つの項目。v1.16.7）。並びの番号 → 一覧の画面に渡す番号
             // （0 設定・1 並べ替え・2 お気に入り・3 シンプル・4 追加・5 ボックスアート。7 ＝ 見た目を選ぶ画面をここで出す）
             val codes = intArrayOf(7, 0, 1, 2, 4)
+            // お気に入りが無いときは「お気に入りだけ表示」の行（4 番目）を灰色にして選べなくする。
+            // 既にオンのときは、外せるよう有効のままにする
+            val disabled = if (Library.favorites(prefs).isEmpty() && !prefs.getBoolean("onlyFavorites", false)) setOf(3) else emptySet()
             PadDialog(this)
-                .setItems(arrayOf(getString(R.string.pg_libraryStyle_title), getString(R.string.settings_title), getString(R.string.menu_sort),
+                .setItemsGreyed(arrayOf(getString(R.string.pg_libraryStyle_title), getString(R.string.settings_title), getString(R.string.menu_sort),
                     (if (prefs.getBoolean("onlyFavorites", false)) "✓ " else "") + getString(R.string.menu_only_fav),
-                    getString(R.string.add_title))) { _, which ->
+                    getString(R.string.add_title)), disabled) { which ->
                     val code = codes[which]
                     if (code == 7) MenuStyle.choose(this) { v ->
                         if (v == "cart") return@choose
@@ -260,6 +276,9 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         const val ACTION_SETTINGS = "settings"
         const val RESULT_ITEM = "item"
         const val ACTION_BACK = "back"
+        /** ドラッグで並べ替えた順序を返す（RESULT_ORDER に JSON：{"ids": [ROM名...], "focus": ROM名}） */
+        const val ACTION_ORDER = "order"
+        const val RESULT_ORDER = "order"
 
         /**
          * ラベル：本物のラベルだけ（無ければ null で、名前のラベル）。v1.11.6

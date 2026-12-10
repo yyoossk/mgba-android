@@ -151,6 +151,8 @@ class MainActivity : AppCompatActivity() {
         if (uris.isNotEmpty()) importRoms(uris)
     }
     private var query = ""
+    /** 直近の refresh で並べた一覧（絞り込み済み。ドラッグの並べ替えを全体の順序へ反映するときの土台） */
+    private var arrangedAll: List<RomStore.RomEntry> = emptyList()
     private val lib by lazy { Library.prefs(this) }
     private var exportWithStates = true
     private val exportBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
@@ -226,6 +228,40 @@ class MainActivity : AppCompatActivity() {
         list.layoutManager = LinearLayoutManager(this)
         adapter = RomAdapter()
         list.adapter = adapter
+        // 長押しで掴んで並べ替え（ドラッグで順序が変わり、離したら保存する）。
+        // 掴んだまま動かさずに離したら、今まで通りゲームのメニューを開く
+        val dragHelper = androidx.recyclerview.widget.ItemTouchHelper(object :
+            androidx.recyclerview.widget.ItemTouchHelper.SimpleCallback(
+                androidx.recyclerview.widget.ItemTouchHelper.UP or androidx.recyclerview.widget.ItemTouchHelper.DOWN, 0) {
+            private var dragFrom = -1
+            private var dragMoved = false
+            override fun isLongPressDragEnabled() = true
+            override fun onMove(rv: RecyclerView, vh: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder): Boolean {
+                val from = vh.bindingAdapterPosition
+                val to = target.bindingAdapterPosition
+                if (from < 0 || to < 0) return false
+                if (dragFrom < 0) dragFrom = from
+                if (from != to) dragMoved = true
+                adapter.moveItem(from, to)
+                return true
+            }
+            override fun onSwiped(vh: RecyclerView.ViewHolder, dir: Int) {}
+            override fun clearView(rv: RecyclerView, vh: RecyclerView.ViewHolder) {
+                super.clearView(rv, vh)
+                val from = dragFrom
+                val moved = dragMoved
+                dragFrom = -1
+                dragMoved = false
+                if (from < 0) return
+                if (moved) {
+                    // 機種タブで絞った状態の並べ替えも、表示中の一覧の順序へ戻してから全体へ反映する
+                    saveReorder(Library.mergeVisibleOrder(arrangedAll.map { it.name }, adapter.currentNames()))
+                } else {
+                    adapter.itemAt(vh.bindingAdapterPosition)?.let { showRomMenu(it) }
+                }
+            }
+        })
+        dragHelper.attachToRecyclerView(list)
         // カートリッジ表示（3D のカートリッジから選ぶ）
         boxMenu = findViewById(R.id.box_menu)
         boxMenu.store = store
@@ -233,11 +269,13 @@ class MainActivity : AppCompatActivity() {
         boxMenu.onLaunch = { launch(it) }
         boxMenu.onMenu = { showRomMenu(it, overlaySettings = true) }
         boxMenu.onSettings = { showBoxMenuGear() }
+        boxMenu.onReorder = { saveReorder(it) }
         shelf = findViewById(R.id.cart_shelf)
         shelf.store = store
         shelf.lib = lib
         shelf.onLaunch = { launch(it) }
         shelf.onMenu = { showRomMenu(it) }
+        shelf.onReorder = { saveReorder(it) }
         applyViewMode()
 
         // 「追加」：ファイルを選ぶか、フォルダを指定する（フォルダの中のゲームを全部、自動で読み込む）
@@ -347,7 +385,11 @@ class MainActivity : AppCompatActivity() {
                 override fun onQueryTextChange(q: String): Boolean { this@MainActivity.query = q; refresh(); return true }
             })
         }
-        menu.findItem(R.id.action_only_fav)?.isChecked = lib.getBoolean("onlyFavorites", false)
+        menu.findItem(R.id.action_only_fav)?.let {
+            it.isChecked = lib.getBoolean("onlyFavorites", false)
+            // お気に入りが 1 件も無いときは選べない（灰色）。既にオンのときは外せるよう有効のまま
+            it.isEnabled = favToggleEnabled()
+        }
         // 「メニューの見た目」（シンプル・3D・ボックスアート）はいつも出す（v1.16.7）
         return true
     }
@@ -397,6 +439,7 @@ class MainActivity : AppCompatActivity() {
             R.id.action_view_mode -> MenuStyle.choose(this) { applyViewMode() }
             R.id.action_only_fav -> {
                 val on = !item.isChecked
+                if (on && Library.favorites(lib).isEmpty()) return true // お気に入りが無いときはオンにしない
                 item.isChecked = on
                 lib.edit().putBoolean("onlyFavorites", on).apply()
                 refresh()
@@ -450,6 +493,7 @@ class MainActivity : AppCompatActivity() {
     private fun refresh() {
         val all = store.listRoms()
         val roms = Library.arrange(store, lib, all, query)
+        arrangedAll = roms
         adapter.submit(if (listTab < 0 || cartMode()) roms else roms.filter { Library.platformOf(it) == listTab })
         shelf.submit(roms)
         boxMenu.submit(roms)
@@ -523,6 +567,21 @@ class MainActivity : AppCompatActivity() {
     /** ボックスアートのメニューか（設定 → メニューの見た目） */
     private fun boxMode() = GameConfig.globalPrefs(this).getString("libraryStyle", "list") == "box"
 
+    /** 「お気に入りだけ表示」を切り替えられるか（お気に入りが無いときはオンにできない。既にオンなら外すことはできる） */
+    private fun favToggleEnabled() = Library.favorites(lib).isNotEmpty() || lib.getBoolean("onlyFavorites", false)
+
+    /**
+     * ドラッグで並べ替えた順序を保存する。
+     * passedInNewOrder は「今表示している一覧（arrange 済み）」の新しい順序で、それを全体の順序
+     * （全 ROM の並び）へ、見えていないものの場所はそのままにして反映し、手動の順序として保存する
+     */
+    private fun saveReorder(passedInNewOrder: List<String>) {
+        if (passedInNewOrder.isEmpty()) return
+        val full = Library.sortedAllNames(store, lib)
+        Library.setManualOrder(lib, Library.mergeVisibleOrder(full, passedInNewOrder))
+        refresh()
+    }
+
     /** ボックスアートのメニューの歯車：3D のメニューと同じ項目（0 設定・1 並べ替え・2 お気に入り・3 シンプル・4 追加） */
     private fun showBoxMenuGear() {
         // 一番上は「メニューの見た目」（どのメニューでも同じ 1 つの項目。v1.16.7）
@@ -532,8 +591,11 @@ class MainActivity : AppCompatActivity() {
         items += getString(R.string.menu_sort) to 1
         items += (if (lib.getBoolean("onlyFavorites", false)) "✓ " else "") + getString(R.string.menu_only_fav) to 2
         items += getString(R.string.add_title) to 4
+        // お気に入りが無いときは「お気に入りだけ表示」の行を灰色にして選べなくする
+        val favIdx = items.indexOfFirst { it.second == 2 }
+        val disabled = if (favIdx >= 0 && !favToggleEnabled()) setOf(favIdx) else emptySet()
         PadDialog(this)
-            .setItems(items.map { it.first }.toTypedArray()) { _, which -> cart3dSettingsItem(items[which].second) }
+            .setItemsGreyed(items.map { it.first }.toTypedArray(), disabled) { which -> cart3dSettingsItem(items[which].second) }
             .show()
     }
 
@@ -592,6 +654,16 @@ class MainActivity : AppCompatActivity() {
             CartMenuActivity.ACTION_PLAY -> entry?.let { launch(it) }
             CartMenuActivity.ACTION_MENU -> entry?.let { showRomMenu(it, overlaySettings = true) }
             CartMenuActivity.ACTION_SETTINGS -> data.getIntExtra(CartMenuActivity.RESULT_ITEM, -1).let { if (it >= 0) cart3dSettingsItem(it) else showCart3dSettings() }
+            CartMenuActivity.ACTION_ORDER -> {
+                // 3D の棚でドラッグ並べ替えされた順序を保存する（棚はフォーカスが戻ると新しい順序で開き直す）
+                runCatching {
+                    val obj = org.json.JSONObject(data.getStringExtra(CartMenuActivity.RESULT_ORDER) ?: "")
+                    val arr = obj.optJSONArray("ids")
+                    val ids = ArrayList<String>()
+                    if (arr != null) for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotEmpty() }?.let { ids += it }
+                    if (ids.isNotEmpty()) saveReorder(ids)
+                }
+            }
             CartMenuActivity.ACTION_BACK -> finish()
         }
     }
@@ -622,9 +694,9 @@ class MainActivity : AppCompatActivity() {
         if (hasFocus) window.decorView.postDelayed({ if (hasWindowFocus()) openCart3d() }, 450)
     }
 
-    /** 並べ替え（シンプルな一覧と 3D の棚で共通） */
+    /** 並べ替え（シンプルな一覧と 3D の棚で共通）。「手動」はドラッグで並べ替えた順序 */
     private fun chooseSort() {
-        val labels = arrayOf(getString(R.string.sort_recent), getString(R.string.sort_name), getString(R.string.sort_platform), getString(R.string.sort_added))
+        val labels = arrayOf(getString(R.string.sort_recent), getString(R.string.sort_name), getString(R.string.sort_platform), getString(R.string.sort_added), getString(R.string.sort_manual))
         PadDialog(this).setTitle(R.string.menu_sort)
             .setSingleChoiceItems(labels, lib.getInt("sort", Library.SORT_RECENT)) { d, which ->
                 lib.edit().putInt("sort", which).apply()
@@ -636,10 +708,12 @@ class MainActivity : AppCompatActivity() {
     /** 3D の画面の歯車（番号が届かなかったとき）：メニューの見た目・設定・並べ替え・お気に入りだけ・ゲームを追加 */
     private fun showCart3dSettings() {
         val codes = intArrayOf(7, 0, 1, 2, 4)
+        // お気に入りが無いときは「お気に入りだけ表示」の行（4 番目）を灰色にして選べなくする
+        val disabled = if (!favToggleEnabled()) setOf(3) else emptySet()
         PadDialog(this)
-            .setItems(arrayOf(getString(R.string.pg_libraryStyle_title), getString(R.string.settings_title), getString(R.string.menu_sort),
+            .setItemsGreyed(arrayOf(getString(R.string.pg_libraryStyle_title), getString(R.string.settings_title), getString(R.string.menu_sort),
                 (if (lib.getBoolean("onlyFavorites", false)) "✓ " else "") + getString(R.string.menu_only_fav),
-                getString(R.string.add_title))) { _, which ->
+                getString(R.string.add_title)), disabled) { which ->
                 cart3dSettingsItem(codes[which])
             }
             .show()
@@ -652,7 +726,10 @@ class MainActivity : AppCompatActivity() {
             0 -> { openGlobalSettings(); overridePendingTransition(0, 0) }
             1 -> chooseSort()
             2 -> {
-                lib.edit().putBoolean("onlyFavorites", !lib.getBoolean("onlyFavorites", false)).apply()
+                val now = lib.getBoolean("onlyFavorites", false)
+                // お気に入りが無いときはオンにしない（入口も灰色にしているが、設定値が残っている場合の保険）
+                if (!now && Library.favorites(lib).isEmpty()) return
+                lib.edit().putBoolean("onlyFavorites", !now).apply()
                 invalidateOptionsMenu()
                 refresh()
             }
@@ -1029,15 +1106,27 @@ class MainActivity : AppCompatActivity() {
     // ---------- 一覧 ----------
 
     private inner class RomAdapter : RecyclerView.Adapter<RomHolder>() {
-        private var items: List<RomStore.RomEntry> = emptyList()
+        private val items = ArrayList<RomStore.RomEntry>()
         private val fmt = SimpleDateFormat("yyyy/M/d HH:mm", Locale.JAPAN)
 
         fun submit(list: List<RomStore.RomEntry>) {
-            items = list
+            items.clear()
+            items.addAll(list)
             notifyDataSetChanged()
         }
 
         fun itemAt(i: Int): RomStore.RomEntry? = items.getOrNull(i)
+
+        /** 今出ている順序（ROM 名） */
+        fun currentNames(): List<String> = items.map { it.name }
+
+        /** ドラッグで掴んだ行を動かす */
+        fun moveItem(from: Int, to: Int) {
+            if (from == to || from !in items.indices || to !in items.indices) return
+            val e = items.removeAt(from)
+            items.add(to, e)
+            notifyItemMoved(from, to)
+        }
 
         /** 画像が届いた行だけ描き直す */
         fun itemsChanged(names: Collection<String>) {
@@ -1071,8 +1160,9 @@ class MainActivity : AppCompatActivity() {
             if (cached != null) { h.thumb.setImageBitmap(cached); h.thumb.setTag(R.id.thumb, thumb.absolutePath) }
             else if (!thumb.exists()) { if (!sameRow || h.thumb.drawable == null) h.thumb.setImageResource(R.drawable.ic_no_boxart) } // データベースに無いときは「無い」アイコン
             else {
-                // 同じ行の描き直しなら、新しい画像が読めるまで今の絵を出したままにする（消すとちかちかする）
-                if (!sameRow) h.thumb.setImageDrawable(null)
+                // 新しい画像が読めるまで今の絵を出したままにする（前は先に消していたので、
+                // 並べ替えで行が入れ替わるたびに画像が一瞬空白になっていた）。
+                // 読み終わったときに tag が合っていなければ、その絵は出さない（下の post で確認している）
                 if (!thumbLoader.isShutdown) thumbLoader.execute {
                     val bmp = runCatching { BoxArt.thumb(thumb, px) }.getOrNull()
                     h.thumb.post {
@@ -1091,7 +1181,8 @@ class MainActivity : AppCompatActivity() {
             if (rom.uri != null) parts += getString(R.string.from_folder)
             h.sub.text = parts.joinToString("　")
             h.itemView.setOnClickListener { launch(rom) }
-            h.itemView.setOnLongClickListener { showRomMenu(rom); true }
+            // 長押しは ItemTouchHelper のドラッグ（掴んで並べ替え）が受け持つ。
+            // 動かさずに離したときは、そちらから showRomMenu が呼ばれる
         }
     }
 }

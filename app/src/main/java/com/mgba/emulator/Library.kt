@@ -24,6 +24,10 @@ object Library {
     const val SORT_NAME = 1
     const val SORT_PLATFORM = 2
     const val SORT_ADDED = 3
+    /** ドラッグで並べ替えた手動の順序（manualOrder に保存した並び） */
+    const val SORT_MANUAL = 4
+
+    private const val KEY_MANUAL_ORDER = "manualOrder"
 
     fun prefs(context: Context): SharedPreferences = context.getSharedPreferences("library", Context.MODE_PRIVATE)
 
@@ -66,19 +70,72 @@ object Library {
         return v
     }
 
-    /** 絞り込み（名前の一部・お気に入りだけ）と並べ替え。お気に入りはいつも上 */
+    /** 絞り込み（名前の一部・お気に入りだけ）と並べ替え。お気に入りはいつも上（手動の順序のときは並べ替えた順そのまま） */
     fun arrange(store: RomStore, p: SharedPreferences, list: List<RomStore.RomEntry>, query: String): List<RomStore.RomEntry> {
         val fav = favorites(p)
         val onlyFav = p.getBoolean("onlyFavorites", false)
         val q = query.trim().lowercase()
         val filtered = list.filter { (q.isEmpty() || it.name.lowercase().contains(q)) && (!onlyFav || it.name in fav) }
+        return sortedEntries(store, p, filtered)
+    }
+
+    /** 並べ替えだけ（絞り込みなし）。手動の順序が選ばれているときは、その順序が最優先 */
+    fun sortedEntries(store: RomStore, p: SharedPreferences, list: List<RomStore.RomEntry>): List<RomStore.RomEntry> {
+        if (p.getInt("sort", SORT_RECENT) == SORT_MANUAL) {
+            val manual = manualOrder(p)
+            if (manual.isNotEmpty()) {
+                val idx = HashMap<String, Int>(manual.size)
+                manual.forEachIndexed { i, n -> idx[n] = i }
+                // 手動の順序に無い ROM（あとから追加したもの）は末尾に、最近遊んだ順で付ける
+                return list.sortedWith(compareBy<RomStore.RomEntry> { idx[it.name] ?: Int.MAX_VALUE }
+                    .thenByDescending { store.lastPlayed(it.name) }.thenBy { it.name.lowercase() })
+            }
+        }
+        val fav = favorites(p)
         val byMode: Comparator<RomStore.RomEntry> = when (p.getInt("sort", SORT_RECENT)) {
             SORT_NAME -> compareBy { it.name.lowercase() }
             SORT_PLATFORM -> compareBy<RomStore.RomEntry> { platformOf(it) }.thenBy { it.name.lowercase() }
             SORT_ADDED -> compareByDescending<RomStore.RomEntry> { it.file?.lastModified() ?: 0L }.thenBy { it.name.lowercase() }
             else -> compareByDescending<RomStore.RomEntry> { store.lastPlayed(it.name) }.thenBy { it.name.lowercase() }
         }
-        return filtered.sortedWith(compareBy<RomStore.RomEntry> { if (it.name in fav) 0 else 1 }.then(byMode))
+        return list.sortedWith(compareBy<RomStore.RomEntry> { if (it.name in fav) 0 else 1 }.then(byMode))
+    }
+
+    /** 絞り込みなしで全 ROM を今の並べ方で並べた名前（ドラッグの並べ替えを全体の順序へ反映するときに使う） */
+    fun sortedAllNames(store: RomStore, p: SharedPreferences): List<String> =
+        sortedEntries(store, p, store.listRoms()).map { it.name }
+
+    /** ドラッグで並べ替えた順序（ROM 名の並び）。JSON の配列で保存する */
+    fun manualOrder(p: SharedPreferences): List<String> {
+        val raw = p.getString(KEY_MANUAL_ORDER, null) ?: return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotEmpty() }
+        }.getOrDefault(emptyList())
+    }
+
+    /** 並べ替えた順序を保存し、並べ替えの方式も「手動」にする（ほかの方式を選べば、その方式が優先される） */
+    fun setManualOrder(p: SharedPreferences, names: List<String>) {
+        val arr = org.json.JSONArray()
+        for (n in names) arr.put(n)
+        p.edit().putString(KEY_MANUAL_ORDER, arr.toString()).putInt("sort", SORT_MANUAL).apply()
+    }
+
+    /**
+     * base の順序を保ったまま、visible に含まれるものだけを visibleInNewOrder の順序に入れ替える。
+     * 機種タブやお気に入りだけ表示で絞った状態で並べ替えたとき、見えていないものの場所はそのままにして、
+     * 見えているものが占めていた場所に新しい順序を流し込むために使う
+     */
+    fun mergeVisibleOrder(base: List<String>, visibleInNewOrder: List<String>): List<String> {
+        val baseSet = base.toSet()
+        val queue = ArrayDeque(visibleInNewOrder.filter { it in baseSet })
+        val visSet = visibleInNewOrder.toSet()
+        val out = ArrayList<String>(base.size + queue.size)
+        for (name in base) {
+            if (name in visSet && queue.isNotEmpty()) out += queue.removeFirst() else out += name
+        }
+        out += queue // base に無いもの（通常は起きない）は末尾へ
+        return out
     }
 }
 

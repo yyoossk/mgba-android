@@ -217,6 +217,7 @@
     <string name="sort_name">名前の順</string>
     <string name="sort_platform">機種ごと（GBA・GBC・GB）</string>
     <string name="sort_added">追加した順</string>
+    <string name="sort_manual">手動（ドラッグで並べ替え）</string>
     <string name="menu_only_fav">お気に入りだけ表示</string>
     <string name="rom_favorite">お気に入りにする（★）</string>
     <string name="rom_unfavorite">お気に入りから外す</string>
@@ -1281,6 +1282,10 @@
     <string name="cart_tab_gb">GB</string>
     <string name="cart_tab_gbc">GBC</string>
     <string name="cart_tab_gba">GBA</string>
+    <string name="boxmenu_tab_all">すべて</string>
+    <string name="boxmenu_tab_gb">ゲームボーイ</string>
+    <string name="boxmenu_tab_gbc">ゲームボーイカラー</string>
+    <string name="boxmenu_tab_gba">ゲームボーイアドバンス</string>
     <string name="cart_none_here">この種類のゲームはありません</string>
     <string name="cart_hint">左右に送って選ぶ・真ん中を押すと遊ぶ・長押しでメニュー</string>
     <string name="cart_color_title">カートリッジの色</string>
