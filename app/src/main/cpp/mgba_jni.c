@@ -2880,16 +2880,33 @@ static int16_t audioScratch[0x4000 * 2];
 
 #include "audiofx.c" /* 補間の方式・ステレオ・音量そろえ・低音・広がり */
 
-/* 作った音を出す（補間の方式を選んでいるときは、ここで端末の周波数に変える） */
+/* v1.16.17：GB の変換をコア本来の形に寄せる。
+ *   GB の APU はコアの中で 131072Hz で音を作っている（GBAUDIO の SAMPLE_INTERVAL=32。
+ *   開発版コアの audioSampleRate が返す値も 131072）。libretro (RetroArch) は、その
+ *   コア本来の速さの音を受け取り、フロントエンド側のリサンプラで端末の速さに変える。
+ *   安定版コア (0.10.5) には本来の速さで受け渡す口が無いので、blip の出口を 131072Hz
+ *   にして（クロックとの比がちょうど 32 で割り切れる）、端末の速さへの変換は afx の
+ *   補間（既定は sinc）に任せる。今までの「blip が端末の速さへ一段で変換」は GB だけやめる。
+ *   開発版は最初からコア側のリサンプラで受けているので対象外。GBA も従来どおり */
+static bool gbNativeConv = false;
+#define GB_NATIVE_RATE 131072u
+/* blip が出す速さ。DRC はこの値に比を掛けて出し直す（DRC の仕組み自体は変えない） */
+static unsigned blipOutRate(void) {
+	return gbNativeConv ? GB_NATIVE_RATE : afxSourceRate();
+}
+
+/* 作った音を出す（補間の方式を選んでいるときは、ここで端末の周波数に変える。
+ * GB は gbNativeConv のときもここで変える） */
 static void audioEmit(int16_t* s, unsigned frames, bool keep) {
-	if (!afxUsesOwnResampler()) {
+	if (!afxUsesOwnResampler() && !gbNativeConv) {
 		audioSink(s, frames, keep);
 		return;
 	}
+	unsigned srcRate = gbNativeConv ? GB_NATIVE_RATE : (unsigned) AFX_SRC_RATE;
 	static int16_t out[2048 * 7 * 2];
 	for (unsigned off = 0; off < frames; off += 2048) {
 		unsigned n = frames - off > 2048 ? 2048 : frames - off;
-		unsigned got = afxResample(s + off * 2, n, out, 2048 * 7);
+		unsigned got = afxResample(s + off * 2, n, out, 2048 * 7, srcRate);
 		if (got) audioSink(out, got, keep);
 	}
 }
@@ -2901,6 +2918,7 @@ static bool resamplerReady = false;
 static unsigned resamplerRate = 0;
 
 static void audioSetup(void) {
+	gbNativeConv = false; /* 開発版はコア側のリサンプラで受けるので使わない */
 	if (!resamplerReady) {
 		mAudioBufferInit(&resampled, 0x4000, 2);
 		mAudioResamplerInit(&resampler, mINTERPOLATOR_SINC);
@@ -2928,8 +2946,9 @@ static void drainAudio(bool keep) {
 }
 #else
 static void audioSetup(void) {
-	blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), afxSourceRate());
-	blip_set_rates(core->getAudioChannel(core, 1), core->frequency(core), afxSourceRate());
+	gbNativeConv = core->platform(core) == mPLATFORM_GB;
+	blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), blipOutRate());
+	blip_set_rates(core->getAudioChannel(core, 1), core->frequency(core), blipOutRate());
 	afxResampleReset();
 }
 

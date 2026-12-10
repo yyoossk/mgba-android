@@ -129,11 +129,12 @@ static inline int16_t afxClip(float v) {
 	return (int16_t) lrintf(v);
 }
 
-/* 32768Hz の音を受け取り、端末の周波数にして out に書く。書いたフレーム数を返す */
-static unsigned afxResample(const int16_t* s, unsigned frames, int16_t* out, unsigned outMax) {
+/* srcRate の音を受け取り、端末の周波数にして out に書く。書いたフレーム数を返す
+ * （従来は AFX_SRC_RATE=32768 固定。v1.16.17 から GB のコア本来の 131072Hz も渡す） */
+static unsigned afxResample(const int16_t* s, unsigned frames, int16_t* out, unsigned outMax, unsigned srcRate) {
 	if (!afxPrimed) afxResampleReset();
 	unsigned written = 0;
-	double step = (double) AFX_SRC_RATE / (double) SAMPLE_RATE;
+	double step = (double) srcRate / (double) SAMPLE_RATE;
 	unsigned done = 0;
 	while (done < frames) {
 		unsigned take = frames - done;

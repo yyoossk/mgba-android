@@ -288,8 +288,8 @@ static void drcUpdate(void) {
 		if (want - drcRatio > 0.00002 || drcRatio - want > 0.00002) {
 			drcRatio = want;
 #ifndef MGBA_DEV
-			blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), afxSourceRate() * drcRatio);
-			blip_set_rates(core->getAudioChannel(core, 1), core->frequency(core), afxSourceRate() * drcRatio);
+			blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), blipOutRate() * drcRatio);
+			blip_set_rates(core->getAudioChannel(core, 1), core->frequency(core), blipOutRate() * drcRatio);
 #else
 			mAudioResamplerSetDestination(&resampler, &resampled, (unsigned) (afxSourceRate() * drcRatio));
 #endif
@@ -328,8 +328,8 @@ static void drcUpdate(void) {
 	double want = drcClock * (1.0 + err * (drcGentle ? 0.003 : 0.01)); /* 本当の速さ × たまりの調整 */ /* 最大 ±1%（60Hz より少し速い画面でも追いつけるように）。いつも使うときは ±0.3% */
 	drcRatio = drcRatio * 0.99 + want * 0.01;
 #ifndef MGBA_DEV
-	blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), afxSourceRate() * drcRatio);
-	blip_set_rates(core->getAudioChannel(core, 1), core->frequency(core), afxSourceRate() * drcRatio);
+	blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), blipOutRate() * drcRatio);
+	blip_set_rates(core->getAudioChannel(core, 1), core->frequency(core), blipOutRate() * drcRatio);
 #else
 	mAudioResamplerSetDestination(&resampler, &resampled, (unsigned) (afxSourceRate() * drcRatio));
 #endif
