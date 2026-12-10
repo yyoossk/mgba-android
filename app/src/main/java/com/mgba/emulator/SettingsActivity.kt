@@ -147,8 +147,16 @@ class GameSettingsDialogFragment : DialogFragment() {
         // PadDialog と同じ：上下の帯を出さない／コントローラーのボタンを決定・キャンセルに置き換える（B・戻るでは、この設定だけが閉じる）
         d.window?.let { SystemBars.hideWindow(it) }
         d.setOnKeyListener { dialog, _, event ->
-            val to = MenuKeys.menuTranslate(requireContext(), event) ?: return@setOnKeyListener false
-            (dialog as Dialog).dispatchKeyEvent(KeyEvent(event.action, to))
+            // 既に「戻る・決定」のキーそのものは置き換えない（既定の動きにそのまま渡す）。
+            // 置き換えたキーをもう一度この窓に送り直すと、送り直した分にも同じ置き換えがかかり、
+            // 二重に処理される（閉じる処理が重なる）ため。あわせて、閉じる片付けの最中に届いた
+            // キーは受けない（外れたあとのフラグメントに触ると落ちる）
+            if (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
+                event.keyCode == KeyEvent.KEYCODE_ENTER) return@setOnKeyListener false
+            if (!isAdded) return@setOnKeyListener false
+            val dlg = dialog as Dialog
+            val to = MenuKeys.menuTranslate(dlg.context, event) ?: return@setOnKeyListener false
+            dlg.dispatchKeyEvent(KeyEvent(event.action, to))
             true
         }
     }
@@ -168,6 +176,10 @@ class GameSettingsDialogFragment : DialogFragment() {
     companion object {
         private const val TAG = "gameSettingsDialog"
         private const val TAG_CONTENT = "gameSettingsContent"
+
+        /** 重ねて出した個別設定がまだ出ている（閉じる片付けの途中も含む）か */
+        fun isShowing(activity: AppCompatActivity): Boolean =
+            activity.supportFragmentManager.findFragmentByTag(TAG) != null
 
         /** メニュー画面の上に、ゲームごとの設定を重ねて出す。閉じたら onClosed（下の画面の「戻る」よけの印に使う） */
         fun show(activity: AppCompatActivity, romName: String, onClosed: (() -> Unit)? = null) {

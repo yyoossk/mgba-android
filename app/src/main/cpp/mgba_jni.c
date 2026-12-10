@@ -924,6 +924,20 @@ static void audioRaDeviceBuffer(void) {
 	}
 }
 
+/* v1.16.12：RA 方式（ゲームボーイ）では、出力を「省電力（deep buffer）」で開く。
+ *   v1.16.9〜v1.16.11 で、アプリ側のリング（128ms）、出力バッファの下限（40→64ms）、時計ずれの補正、
+ *   コールバックの CPU 分離を直したが、実機ではまだブツブツがした。残っていた RetroArch との根本差は
+ *   端末側の段の作り：RetroArch の Android 既定は OpenSL ES で、24576 フレーム（512ms）のブロックの列に
+ *   同期書き込みする（書き込み待ちがそのまま速さの調整になる）。このアプリの AAudio 低遅延＋共有は
+ *   MMAP／FAST 経路で、端末側に実際に並ぶ音は数ms〜十数msしかなく、setBufferSizeInFrames でも
+ *   端末側の容量以上にはならない。コールバックが少し遅れるだけで端末側が枯れて「ブツッ」になり、
+ *   アプリ側のリングに音が残っていても助けにならない（不足カウンタが増えないのに枯れる、と整合する）。
+ *   省電力にすると AUDIO_OUTPUT_FLAG_DEEP_BUFFER になり、端末側の段が大きくなる。遅延は増えるが、
+ *   RetroArch の Android 既定と同じ方向である。電池節約の設定のときは従来どおり省電力で開く */
+static bool audioDeepBuffer(void) {
+	return atomic_load(&audioPowerSaving) || atomic_load(&audioRaMode);
+}
+
 /* Android 9 以降の「ゲームの音」「音楽」の印、Android 12L 以降の立体音響（スペーシャライザー）を使ってよいという印 */
 static void audioBuilderExtras(AAudioStreamBuilder* builder) {
 	static void (*setUsage)(AAudioStreamBuilder*, int32_t) = NULL;
@@ -958,7 +972,7 @@ static AAudioStream* audioTryOpen(aaudio_sharing_mode_t sharing) {
 	audioBuilderExtras(builder);
 	AAudioStreamBuilder_setChannelCount(builder, 2);
 	AAudioStreamBuilder_setSampleRate(builder, SAMPLE_RATE);
-	AAudioStreamBuilder_setPerformanceMode(builder, atomic_load(&audioPowerSaving) ? AAUDIO_PERFORMANCE_MODE_POWER_SAVING : AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+	AAudioStreamBuilder_setPerformanceMode(builder, audioDeepBuffer() ? AAUDIO_PERFORMANCE_MODE_POWER_SAVING : AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
 	if (atomic_load(&audioDeviceId) > 0) AAudioStreamBuilder_setDeviceId(builder, atomic_load(&audioDeviceId)); /* 出力先を固定 */
 	AAudioStreamBuilder_setSharingMode(builder, sharing);
 	AAudioStreamBuilder_setDataCallback(builder, audioCallback, NULL);
@@ -982,7 +996,7 @@ static void audioOpen(void) {
 		/* Oboe：古い端末の AAudio の不具合をよけてくれる（8.0 では OpenSL ES を使う） */
 		atomic_store(&audioCbTid, 0);
 		audioFloatNow = audioFloatOut;
-		oboeOutOptions(atomic_load(&audioPowerSaving), atomic_load(&audioDeviceId), atomic_load(&audioUsageMedia));
+		oboeOutOptions(audioDeepBuffer() ? 1 : 0, atomic_load(&audioDeviceId), atomic_load(&audioUsageMedia));
 		if (oboeOutOpen(SAMPLE_RATE, audioFloatOut ? 1 : 0)) {
 			audioFloatNow = oboeOutIsFloat() != 0;
 			audioBurst = oboeOutBurst();
@@ -1052,7 +1066,8 @@ static void audioOpen(void) {
 	/* 独占を頼んでも、端末が共有にすることがある（開けた・開けないでは分からない）ので、実際の方式を見る */
 	exclusive = AAudioStream_getSharingMode(audioStream) == AAUDIO_SHARING_MODE_EXCLUSIVE;
 	atomic_store(&audioShared, !exclusive);
-	LOGI("音声出力: %s, %d Hz, バースト %d", exclusive ? "独占" : "共有", AAudioStream_getSampleRate(audioStream), audioBurst);
+	LOGI("音声出力: %s, %d Hz, バースト %d%s", exclusive ? "独占" : "共有", AAudioStream_getSampleRate(audioStream), audioBurst,
+	     audioDeepBuffer() ? "、deep buffer（省電力）" : "");
 	if (!atomic_load(&paused) && atomic_load(&audioOn)) {
 		AAudioStream_requestStart(audioStream);
 	}
@@ -1147,7 +1162,9 @@ static void audioXrunTune(void) {
 				int32_t got = outSetBufferSize(size + audioBurst);
 				LOGI("音が途切れたので、出力のバッファを %d フレームにしました", got);
 			}
-		} else if (atomic_load(&audioShrinkWanted) && now - audioXrunLastNs > 60000000000LL) {
+		} else if (atomic_load(&audioShrinkWanted) && !atomic_load(&audioRaMode) && now - audioXrunLastNs > 60000000000LL) {
+			/* v1.16.12：RA 方式では小さく戻さない（deep buffer で開いた端末側の段を、ここで少しずつ
+			 *   削ると元の低遅延の小ささに戻ってしまうため） */
 			int32_t size = outBufferSize();
 			int32_t minSize = audioBurst * (audioBursts < 1 ? 1 : audioBursts);
 			if (atomic_load(&audioRaMode)) {

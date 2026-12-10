@@ -172,6 +172,10 @@ open class PadDialog(context: Context) : AlertDialog.Builder(context) {
         d.setOnShowListener { (it as? AlertDialog)?.window?.let { w -> SystemBars.hideWindow(w) } }
         if (!userKeys) {
             d.setOnKeyListener { dialog, keyCode, event ->
+                // 既に「戻る・決定」のキーそのものは置き換えない（既定の動きにそのまま渡す）。
+                // 置き換えたキーを送り直した分にも同じ置き換えがかかると、処理が二重になるため
+                if (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
+                    event.keyCode == KeyEvent.KEYCODE_ENTER) return@setOnKeyListener false
                 val to = MenuKeys.menuTranslate(context, event) ?: return@setOnKeyListener false
                 // 置き換えたキーとして送り直す（BACK は「閉じられないダイアログ」なら閉じない、ふつうの動きになる）
                 (dialog as AlertDialog).dispatchKeyEvent(KeyEvent(event.action, to))

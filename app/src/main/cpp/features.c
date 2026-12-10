@@ -1309,6 +1309,19 @@ static void extraApplyOverrides(void) {
 }
 
 static void extraAfterLoad(const char* romPath, char** patches, int patchCount) {
+	/* v1.16.12：診断ログ（android.audioDiag）を実機で有効化する手段を用意する。
+	 *   GameConfig はこのキーを送らないため、v1.16.11 のままでは有効化する方法が無かった。
+	 *   記録フォルダ（reports）に audio_diag という名前のファイルがあれば有効にする */
+	if (!atomic_load(&audioDiag) && udDir[0]) {
+		char diagPath[600];
+		snprintf(diagPath, sizeof(diagPath), "%s/audio_diag", udDir);
+		FILE* diagFile = fopen(diagPath, "r");
+		if (diagFile) {
+			fclose(diagFile);
+			atomic_store(&audioDiag, true);
+			LOGI("音の診断ログを有効にしました（記録フォルダの audio_diag ファイル）");
+		}
+	}
 	audioGainPercent = extra.gain;
 	lowPassLevel = extra.lowPass;
 	drcEnabled = extra.drc || extra.videoSync > 0;

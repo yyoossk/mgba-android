@@ -599,6 +599,13 @@ class MainActivity : AppCompatActivity() {
     /** 3D の画面を開く（ダイアログを閉じたときや、遊び終わって戻ったときにも、自動でまた開く） */
     private fun openCart3d() {
         if (cart3dOpen || !cart3dMode() || isFinishing || startupPending) return
+        // 重ねて出した個別設定の片付け（フラグメントの取り除き）が終わるまでは開き直さない。
+        // 閉じた直後のフォーカス戻りで、片付けの途中なのに別の画面（棚）を開くと、その裏で
+        // 設定の取り除きが走ってアプリが落ちることがあった。終わるまで少し待って確かめ直す
+        if (GameSettingsDialogFragment.isShowing(this)) {
+            window.decorView.postDelayed({ if (hasWindowFocus()) openCart3d() }, 200)
+            return
+        }
         cart3dOpen = true
         cart3dOpenedAt = android.os.SystemClock.uptimeMillis()
         cart3dOpenedWall = System.currentTimeMillis()
@@ -696,6 +703,10 @@ class MainActivity : AppCompatActivity() {
                 c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
             } else c.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
         }
+        // v1.16.12：ボックスのときは窓そのものも画面の端まで使う（3D の棚は Godot が画面全体に描く）。
+        // 前は窓が帯の分だけ内側に収まる前提で、ボックスのビューの大きさ・原点が端末や帯の状態で
+        // 変わり、名前の札と歯車の位置・大きさが 3D 側とずれていた。ほかの表示では元に戻す
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, !(box && !in3d))
         if (box && !in3d) boxMenu.requestFocus()
         shelf.visibility = if (cart) View.VISIBLE else View.GONE
         if (cart) shelf.requestFocus()

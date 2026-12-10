@@ -185,8 +185,22 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private val u: Float get() = min(width / 960f, height / 600f).coerceAtLeast(0.1f)
     private val vpW: Float get() = width / u
     private val vpH: Float get() = height / u
-    private fun insetL() = (rootWindowInsets?.systemWindowInsetLeft ?: 0) / u
-    private fun insetR() = (rootWindowInsets?.systemWindowInsetRight ?: 0) / u
+    /*
+     * 左右の安全な余白は、3D 側（shelf.gd の _safe_insets）と同じ取り方にする。
+     * 3D 側は DisplayServer の安全領域（画面の切り欠き＋上下の帯の両方を避けた範囲）を使っている。
+     * 前は「帯」の分（systemWindowInset）だけを見ていたので、切り欠きのある端末では帯が隠れている間は
+     * 余白が 0 になり、タブと歯車が 3D 側より切り欠きの分だけ外側に寄って見えた。
+     * こちらも「帯と切り欠きの大きいほう」を左右それぞれで取り、3D 側と同じく棚の幅の 20% で止める。
+     */
+    private fun safeInsetXPx(right: Boolean): Int {
+        val wi = rootWindowInsets ?: return 0
+        val compat = androidx.core.view.WindowInsetsCompat.toWindowInsetsCompat(wi, this)
+        val bars = compat.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        val cut = compat.getInsets(androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+        return if (right) max(bars.right, cut.right) else max(bars.left, cut.left)
+    }
+    private fun insetL() = min(safeInsetXPx(false) / u, vpW * 0.2f)
+    private fun insetR() = min(safeInsetXPx(true) / u, vpW * 0.2f)
     private fun compact() = vpW - insetL() - insetR() < 1060f
 
     override fun onDraw(canvas: Canvas) {
