@@ -588,7 +588,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             intent.removeExtra(EXTRA_LOAD_STATE)
             val ok = NativeLib.loadState(path)
             Toast.makeText(this, if (ok) R.string.state_core_switched else R.string.state_failed, Toast.LENGTH_LONG).show()
-        } else if (!linked && config.bool("autoState", true) && auto.exists()) {
+        } else if (!linked && config.bool("autoState", false) && auto.exists()) {
             if (StateVersion.differs(auto, NativeLib.getRomCrc()) != null) {
                 // パッチの版が変わった：続きからのステートは読み込まない（おかしくなることがあるため）
                 Toast.makeText(this, R.string.state_resume_other_version, Toast.LENGTH_LONG).show()
@@ -799,7 +799,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         stopControllers()
         if (isFinishing) stopRecording()
         if (loaded && isFinishing) {
-            if (!linked && !hungNow && config.bool("autoState", true)) {
+            if (!linked && !hungNow && config.bool("autoState", false)) {
                 if (NativeLib.saveState(store.stateFile(romName, 0).absolutePath)) markStateVersion(store.stateFile(romName, 0))
                 runCatching { saveThumb(0) }
             }
@@ -2922,7 +2922,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val on = config.game.getString("compatMode", "") != "1"
         config.game.edit().putString("compatMode", if (on) "1" else "").apply()
         Toast.makeText(this, if (on) R.string.compat_mode_on else R.string.compat_mode_off, Toast.LENGTH_LONG).show()
-        if (loaded && !hungNow && config.bool("autoState", true) && NativeLib.saveState(store.stateFile(romName, 0).absolutePath)) markStateVersion(store.stateFile(romName, 0))
+        if (loaded && !hungNow && config.bool("autoState", false) && NativeLib.saveState(store.stateFile(romName, 0).absolutePath)) markStateVersion(store.stateFile(romName, 0))
         relaunchAfterClose(Intent(intent).setClass(this, EmulatorActivity::class.java))
     }
 

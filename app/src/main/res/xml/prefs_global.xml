@@ -242,7 +242,7 @@
     </PreferenceScreen>
     <PreferenceScreen app:key="scr_saving" app:title="@string/pg_scr_saving_title" app:summary="@string/pg_scr_saving_summary">
         <PreferenceCategory app:title="@string/pg_cat_51934">
-            <SwitchPreferenceCompat app:key="autoState" app:title="@string/pg_autoState_title" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="autoState" app:title="@string/pg_autoState_title" app:defaultValue="false" />
             <SwitchPreferenceCompat app:key="safeSave" app:title="@string/pg_safeSave_title" app:summary="@string/pg_safeSave_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="badHeaderSkipBios" app:title="@string/pg_badHeaderSkipBios_title" app:summary="@string/pg_badHeaderSkipBios_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="saveAsync" app:title="@string/pg_saveAsync_title" app:summary="@string/pg_saveAsync_summary" app:defaultValue="true" />
