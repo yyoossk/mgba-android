@@ -1522,28 +1522,12 @@ static void rbCheckDesync(void) {
 
 /* 動かさなかったフレームの分、無音を入れる（音に合わせて進むので、こうしないと時間が止まらず足並みがそろわない） */
 static void rbStallFill(void) {
-	static int16_t silence[192000 / 60 * 2];
-	unsigned n = (unsigned) (SAMPLE_RATE / 60);
-	if (!atomic_load(&rbStallSmooth)) {
-		ringPush(silence, n);
-		return;
-	}
-	/* 第31弾：無音を入れると「ブツッ」と途切れる。まだ音がたまっていれば何も足さない（たまりで間に合う）。
-	 *   足りないときは、直前に出した音を逆向きにたどりながら小さくしていく（つなぎ目が段にならない） */
-	if (ringAvail() > n * 2) return;
-	static int16_t fill[192000 / 60 * 2];
-	unsigned w = atomic_load(&ringWrite);
-	for (unsigned i = 0; i < n; ++i) {
-		unsigned idx = (w - 1 - (i % n) + RING_FRAMES * 4) % RING_FRAMES;
-		float g = 1.f - (float) i / (float) n;
-		fill[i * 2] = (int16_t) (ring[idx * 2] * g);
-		fill[i * 2 + 1] = (int16_t) (ring[idx * 2 + 1] * g);
-	}
-	ringPush(fill, n);
-	afxLastOut[0] = fill[(n - 1) * 2];
-	afxLastOut[1] = fill[(n - 1) * 2 + 1];
-	afxSeamPending = true; /* 次の本物の音の頭を、ここからなめらかにつなぐ */
-	atomic_fetch_add(&rbStallSmoothed, 1);
+	static int16_t silence[32768 / 60 * 2 + 2];
+	unsigned n = raInputRate / 60;
+	if (n > sizeof(silence) / (2 * sizeof(int16_t))) n = sizeof(silence) / (2 * sizeof(int16_t));
+	/* まだ音がたまっていれば何も足さない（たまりで間に合う） */
+	if (atomic_load(&rbStallSmooth) && ringAvail() > n * 2) return;
+	raSubmitDrop(silence, n);
 }
 
 /* 観戦：確定したボタンで動かす（遅れていたら少し速く進めて追いつく） */

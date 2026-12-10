@@ -176,9 +176,7 @@ static void gfxWarmJoin(void) {
 static bool audioBuffersLocked = false;
 static void audioLockBuffers(void) {
 	if (audioBuffersLocked || !atomic_load(&audioMlockWanted)) return;
-	bool ok = mlock(ring, sizeof(ring)) == 0;
-	ok = (mlock(audioScratch, sizeof(audioScratch)) == 0) && ok;
-	ok = (mlock(awBuf, sizeof(awBuf)) == 0) && ok;
+	bool ok = mlock(audioScratch, sizeof(audioScratch)) == 0;
 	audioBuffersLocked = true;
 	LOGI("音のバッファをメモリーに固定しました%s", ok ? "" : "（一部できませんでした）");
 }

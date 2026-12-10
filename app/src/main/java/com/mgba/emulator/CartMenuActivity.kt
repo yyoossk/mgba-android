@@ -301,6 +301,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                     .put("platform", platform)
                     .put("color_id", CartColors.colorFor(lib, e).id)
                     .put("label_path", label?.absolutePath ?: "")
+                    .put("fav", e.name in Library.favorites(lib))
                     .put("id", e.name))
             }
             val f = File(context.cacheDir, "cart3d_games.json")

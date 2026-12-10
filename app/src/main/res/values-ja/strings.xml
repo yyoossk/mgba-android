@@ -1286,6 +1286,7 @@
     <string name="boxmenu_tab_gb">ゲームボーイ</string>
     <string name="boxmenu_tab_gbc">ゲームボーイカラー</string>
     <string name="boxmenu_tab_gba">ゲームボーイアドバンス</string>
+    <string name="boxmenu_tab_fav">お気に入り</string>
     <string name="cart_none_here">この種類のゲームはありません</string>
     <string name="cart_hint">左右に送って選ぶ・真ん中を押すと遊ぶ・長押しでメニュー</string>
     <string name="cart_color_title">カートリッジの色</string>

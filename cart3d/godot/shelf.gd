@@ -26,9 +26,14 @@ const MenuSettingsButton = preload("res://menu_settings_button.gd")
 const TRANSLUCENT := ["gb_clear", "gb_clear_blue", "gb_clear_pink", "gb_clear_purple", "gb_crystal", "gb_camera_clearpurple", "gba_clear", "gba_gyro_smoke", "gb_tilt_pink", "gba_ruby", "gba_sapphire", "gba_emerald", "gba_firered", "gba_leafgreen", "gb_dq3", "gb_cheechai", "gb_tilt_dark"]
 const DEPTH := 205.0
 const SCALE := 0.1
-const FILTER_IDS := ["all", "GB", "GBC", "GBA"]
+const FILTER_IDS := ["all", "fav", "GB", "GBC", "GBA"]
 const LONG_PRESS_MSEC := 500
 const TAP_MAX_MOVE := 14.0
+# 長押しの保持半径（棚の座標）。押してからこの範囲を超えて動いたら
+# スワイプ（送り）とみなし、範囲内なら指の微振れでも長押しが成立する。
+# 前は 14 を超えた時点で送り扱いになり、実機の指では 500ms のあいだに
+# ほぼ必ず超えてしまうため、長押しの掴みが成立しなかった。
+const HOLD_RADIUS := 44.0
 
 # カートリッジ用シェーダ。テクスチャ面（表・裏・ラベルの板）と
 # 頂点色面（側面）で共用。自幅に対するグラデーションフェード
@@ -117,6 +122,7 @@ var _fit := 1.0
 # 入力の状態
 var _pressing := false
 var _press_pos := Vector2.ZERO
+var _press_last_pos := Vector2.ZERO
 var _press_msec := 0
 var _press_hit := -2           # -2=UI/無効, -1=空き, 0以上=view index
 var _dragging := false
@@ -309,7 +315,7 @@ func apply_games(games: Array) -> void:
 		for i in games.size():
 			var a: Dictionary = _games[i]
 			var b: Dictionary = games[i]
-			if str(a.get("name", "")) != str(b.get("name", "")) or str(a.get("platform", "")) != str(b.get("platform", "")) or str(a.get("color_id", "")) != str(b.get("color_id", "")):
+			if str(a.get("name", "")) != str(b.get("name", "")) or str(a.get("platform", "")) != str(b.get("platform", "")) or str(a.get("color_id", "")) != str(b.get("color_id", "")) or bool(a.get("fav", false)) != bool(b.get("fav", false)):
 				same = false
 				break
 		if same:
@@ -319,10 +325,25 @@ func apply_games(games: Array) -> void:
 				if str(a.get("label_path", "")) != np:
 					a["label_path"] = np
 					_refresh_label(a)
+			_update_fav_tab()
 			return
 	_games = games.duplicate()
+	_update_fav_tab()
 	_rebuild()
 	_on_viewport_resized()
+
+# お気に入りタブの出し入れ（一覧にお気に入りが 1 本でもあれば出す）。
+# お気に入りが無くなって、お気に入りの絞り込みのままだったら「すべて」に戻す。
+func _update_fav_tab() -> void:
+	var has_fav := false
+	for g in _games:
+		if bool((g as Dictionary).get("fav", false)):
+			has_fav = true
+			break
+	if _tabs != null and _tabs.set_fav_visible(has_fav):
+		_on_viewport_resized()
+	if not has_fav and _filter == "fav":
+		apply_filter("all")
 
 # 1 本のラベルの板だけ貼り替える（できあがっている分だけ）
 func _refresh_label(entry: Dictionary) -> void:
@@ -339,7 +360,8 @@ func apply_filter(filter_id: String) -> void:
 	if filter_id not in FILTER_IDS:
 		filter_id = "all"
 	_filter = filter_id
-	_tabs.select(FILTER_IDS.find(filter_id))
+	var ti: int = _tabs.index_of(filter_id)
+	_tabs.select(ti if ti >= 0 else 0)
 	# 何度も続けて押されたときに、そのたびに組み直すと重なって落ちていたので、押し終わって少ししてから 1 回だけ組み直す
 	_filter_gen += 1
 	var g := _filter_gen
@@ -459,7 +481,7 @@ func open_settings() -> void:
 # --- UI コールバック --------------------------------------------------
 
 func _on_tab_pressed(ti: int) -> void:
-	bridge.set_filter(MenuTabs.TAB_FILTER_IDS[ti])
+	bridge.set_filter(_tabs.filter_id_at(ti))
 
 func _on_gear_pressed() -> void:
 	open_settings()
@@ -467,11 +489,17 @@ func _on_gear_pressed() -> void:
 func _cycle_filter() -> void:
 	step_filter(1)
 
-# 絞り込みを前後に変える（コントローラーの L・R）
+# 絞り込みを前後に変える（コントローラーの L・R）。今出ているタブの範囲で回す
+# （お気に入りが無いときは、お気に入りの絞り込みには行かない）。
 func step_filter(d: int) -> void:
-	var i := FILTER_IDS.find(_filter)
-	var n := FILTER_IDS.size()
-	bridge.set_filter(FILTER_IDS[((i + d) % n + n) % n])
+	var ids: Array = _tabs.filter_ids()
+	if ids.is_empty():
+		return
+	var i: int = ids.find(_filter)
+	if i < 0:
+		i = 0
+	var n: int = ids.size()
+	bridge.set_filter(str(ids[((i + d) % n + n) % n]))
 
 # --- 棚の組み直し ------------------------------------------------------
 
@@ -479,7 +507,14 @@ func _filtered_games() -> Array:
 	var out: Array = []
 	for i in _games.size():
 		var g: Dictionary = _games[i]
-		if _filter == "all" or str(g.get("platform", "")) == _filter:
+		var hit := false
+		if _filter == "all":
+			hit = true
+		elif _filter == "fav":
+			hit = bool(g.get("fav", false))
+		else:
+			hit = str(g.get("platform", "")) == _filter
+		if hit:
 			var e: Dictionary = g.duplicate()
 			e["_full"] = i
 			out.append(e)
@@ -891,9 +926,12 @@ func _on_viewport_resized() -> void:
 		_gear_btn.position = Vector2(vp.x - 78.0 - ins.y, 12)
 	if _tabs != null:
 		_tabs.set_left(18.0 + ins.x)
-	# 狭い画面ではタブを小さくして 4 つとも幅に収める（歯車の分をあけて）
+	# 狭い画面ではタブを小さくして全部のタブを幅に収める（歯車の分をあけて）。
+	# お気に入りタブが増えると必要幅も増えるので、固定の境目ではなく実測の幅で決める
 	if _tabs != null:
-		_tabs.set_compact(vp.x - ins.x - ins.y < 1060.0)
+		_tabs.set_compact(false)
+		var need: float = 18.0 + ins.x + float(_tabs.required_width()) + 96.0
+		_tabs.set_compact(need > vp.x - ins.y)
 	if vp.y < 100.0 or vp.x < 100.0:
 		return
 	# 中央の見かけ幅が画面幅の約 92% を超えないようにする係数
@@ -1027,6 +1065,7 @@ func _is_ui_area(p: Vector2) -> bool:
 func _begin_press(p: Vector2) -> void:
 	_pressing = true
 	_press_pos = p
+	_press_last_pos = p
 	_press_msec = Time.get_ticks_msec()
 	_dragging = false
 	_long_fired = false
@@ -1040,13 +1079,25 @@ func _begin_press(p: Vector2) -> void:
 func _drag_to(p: Vector2) -> void:
 	if not _pressing or _press_hit <= -2:
 		return
+	_press_last_pos = p
 	var dx := p.x - _press_pos.x
 	if not _dragging:
-		if absf(dx) <= TAP_MAX_MOVE:
+		if _grabbing:
+			# 掴んだあとのドラッグは、掴んだカートリッジの位置を基点に数える
+			# （アニメーションの途中でも、基点がずれないように掴んだ位置へ寄せ切る）
+			_dragging = true
+			_drag_start_pos = float(_grab_start_index)
+			_pos = _drag_start_pos
+			_anim_active = false
+		elif absf(dx) <= HOLD_RADIUS:
+			# 保持半径の中では「送り」にしない。実機の指は長押しのあいだに
+			# 数十 px ぶれるのが普通で、少しでも動いたら送り扱いにすると
+			# 長押し（掴み）が永遠に成立しなかった
 			return
-		_dragging = true
-		_drag_start_pos = _pos
-		_anim_active = false
+		else:
+			_dragging = true
+			_drag_start_pos = _pos
+			_anim_active = false
 	var vp := get_viewport().get_visible_rect().size
 	var px_per_step := 0.406 * maxf(vp.x, 1.0)
 	_pos = clampf(_drag_start_pos - dx / px_per_step, 0.0, float(maxi(0, _view.size() - 1)))
@@ -1082,6 +1133,8 @@ func _end_press() -> void:
 		return
 	if _long_fired or _press_hit < 0:
 		return
+	if _press_last_pos.distance_to(_press_pos) > HOLD_RADIUS:
+		return # 保持半径を超えて動いて離したものはタップではない
 	if Time.get_ticks_msec() - _press_msec > 600:
 		return
 	if _press_hit == _target:

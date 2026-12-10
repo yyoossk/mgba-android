@@ -15,7 +15,6 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.util.AttributeSet
 import android.util.LruCache
-import android.view.GestureDetector
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -74,7 +73,14 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     /** 表示するゲームを渡す。今選んでいるゲームはそのまま選んだままにする */
     fun submit(list: List<RomStore.RomEntry>) {
         all = list
+        buildTabs()
         applyFilter(keep = view.getOrNull(target)?.name ?: lib.getString(KEY_LAST, null))
+    }
+
+    /** タブの構成を今のお気に入りに合わせる（お気に入りが 1 件以上あるときだけ「お気に入り」を出す） */
+    private fun buildTabs() {
+        tabIds = if (Library.favorites(lib).isEmpty()) listOf(TAB_ALL, 2, 1, 0) else listOf(TAB_ALL, TAB_FAV, 2, 1, 0)
+        if (tabId !in tabIds) tabId = TAB_ALL
     }
 
     /** ボックスアートが届いたゲームだけ描き直す（null なら全部） */
@@ -96,8 +102,9 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     private companion object {
         const val KEY_LAST = "boxMenuLast"     // 最後に選んでいたゲーム（次に開いたときもそこから）
-        const val KEY_TAB = "boxMenuTab"       // 最後の機種のタブ
-        val TAB_IDS = intArrayOf(-1, 2, 1, 0)  // すべて・GB・GBC・GBA（Library.platformOf の値）
+        const val KEY_TAB_ID = "boxMenuTabId"  // 最後のタブ（TAB_ALL / TAB_FAV / Library.platformOf の値）
+        const val TAB_ALL = -1                 // すべて
+        const val TAB_FAV = 3                  // お気に入り（platformOf では使わない値）
         const val SIDE_SCALE = 0.68f           // 隣のボックスの大きさ（真ん中 ＝ 1.0）
         const val FAR_SCALE = 0.52f            // 2 つ以上離れたボックスの大きさ
         const val LONG_PRESS_MS = 500L
@@ -106,7 +113,8 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     // ---- 状態 ---------------------------------------------------------------
     private var all: List<RomStore.RomEntry> = emptyList()
     private var view: MutableList<RomStore.RomEntry> = ArrayList()   // タブで絞った一覧（ドラッグで入れ替えるので可変）
-    private var tab = 0                                        // TAB_IDS の何番目
+    private var tabIds: List<Int> = listOf(TAB_ALL, 2, 1, 0)   // 今出ているタブ（お気に入りがあるときだけ TAB_FAV が入る）
+    private var tabId = TAB_ALL                                // 今選んでいるタブ
     private var pos = 0f                                       // 今見えている位置（小数。0 ＝ 1 つ目が真ん中）
     private var target = 0                                     // 止まる先
     private var anim: ValueAnimator? = null
@@ -119,12 +127,18 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (::lib.isInitialized) tab = lib.getInt(KEY_TAB, 0).coerceIn(0, TAB_IDS.size - 1)
+        if (::lib.isInitialized) {
+            tabId = lib.getInt(KEY_TAB_ID, TAB_ALL)
+            buildTabs()
+        }
     }
 
     private fun applyFilter(keep: String?) {
-        val id = TAB_IDS[tab]
-        view = if (id < 0) all.toMutableList() else all.filterTo(ArrayList()) { Library.platformOf(it) == id }
+        view = when (tabId) {
+            TAB_ALL -> all.toMutableList()
+            TAB_FAV -> { val fav = Library.favorites(lib); all.filterTo(ArrayList()) { it.name in fav } }
+            else -> all.filterTo(ArrayList()) { Library.platformOf(it) == tabId }
+        }
         val i = keep?.let { k -> view.indexOfFirst { it.name == k } } ?: -1
         target = if (i >= 0) i else target.coerceIn(0, max(0, view.size - 1))
         pos = target.toFloat()
@@ -159,6 +173,8 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         anim?.cancel()
+        removeCallbacks(longPressRunnable)
+        touchState = 0
         loader.shutdownNow()
     }
 
@@ -173,6 +189,18 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
     }
     private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
+    /*
+     * タブと名前の札のフォントは、3D 側（shelf.gd の _japanese_font）が端末から探して
+     * 読み込むのと同じ日本語フォントを使う。ピルの高さと字の位置は、このフォントの
+     * 実測（FontMetrics）から出す。前は端末既定のフォント＋固定の倍率（行の高さ
+     * 1.5 倍）で出していたので、3D 側（実フォントの行の高さでピルを決める）と
+     * ピルの高さ・字の位置がずれていた
+     */
+    private val uiFont: Typeface by lazy {
+        val f = java.io.File("/system/fonts/NotoSansCJK-Regular.ttc")
+        val fromFile = if (f.exists()) runCatching { Typeface.createFromFile(f) }.getOrNull() else null
+        fromFile ?: Typeface.DEFAULT
+    }
     private var dots: BitmapShader? = null
     private val gear: Bitmap? by lazy { runCatching { android.graphics.BitmapFactory.decodeResource(resources, R.drawable.box_menu_gear) }.getOrNull() }
     private val tabRects = ArrayList<RectF>()
@@ -239,18 +267,27 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private fun drawTabs(c: Canvas) {
         // menu_tabs.gd と同じ：左上 (18, 14)、間 10（狭い画面は 6）、文字 26（18）、左右の余白 22（12）、上下 11（9）、角 28（22）
         // ラベルも Godot 側と同じ正式名称にする（cart_tab_* は略称なので、ボックス表示専用の boxmenu_tab_* を使う）
-        val names = intArrayOf(R.string.boxmenu_tab_all, R.string.boxmenu_tab_gb, R.string.boxmenu_tab_gbc, R.string.boxmenu_tab_gba)
+        // お気に入りタブは、お気に入りがあるときだけ「すべて」の次に出る（menu_tabs.gd と同じ並び）
+        val names = tabIds.map { id ->
+            when (id) {
+                TAB_FAV -> R.string.boxmenu_tab_fav
+                2 -> R.string.boxmenu_tab_gb
+                1 -> R.string.boxmenu_tab_gbc
+                0 -> R.string.boxmenu_tab_gba
+                else -> R.string.boxmenu_tab_all
+            }
+        }
         val small = compact()
-        textPaint.typeface = Typeface.DEFAULT
+        textPaint.typeface = uiFont
         textPaint.textSize = (if (small) 18f else 26f) * u
         val padX = (if (small) 12f else 22f) * u
         val padY = (if (small) 9f else 11f) * u
         val radius = (if (small) 22f else 28f) * u
-        // ピルの高さと字の位置は、Godot のフォント（Noto Sans CJK）の実測に合わせる：
-        // 行の高さは字の大きさの 1.5 倍（26 → 39、18 → 27）、字の上端までの距離（ascent）は 26 のとき 31・18 のとき 21。
-        // 前は Android のフォントの fontMetrics（行の高さが約 1.17 倍）で出していたので、ピルが Godot より低く、字も小さく見えた
-        val lineH = textPaint.textSize * 1.5f
-        val ascent = textPaint.textSize * (if (small) 21f / 18f else 31f / 26f)
+        // ピルの高さと字の位置は、フォントの実測（FontMetrics）から出す。Godot 側は
+        // Button が実フォントの行の高さで決まるので、こちらも同じ行の高さにすれば、
+        // 端末のフォントが何であってもピルの高さと字の位置が 3D 側とそろう
+        val fm = textPaint.fontMetrics
+        val lineH = fm.descent - fm.ascent + fm.leading
         val h = lineH + padY * 2
         var x = (18f + insetL()) * u
         val y = 14f * u
@@ -260,10 +297,11 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             val w = textPaint.measureText(label) + padX * 2
             val r = RectF(x, y, x + w, y + h)
             tabRects += r
-            paint.color = if (i == tab) tabOn else tabOff
+            val on = tabIds[i] == tabId
+            paint.color = if (on) tabOn else tabOff
             c.drawRoundRect(r, min(radius, h / 2), min(radius, h / 2), paint)
-            textPaint.color = if (i == tab) tabTextOn else tabTextOff
-            c.drawText(label, r.centerX() - textPaint.measureText(label) / 2, y + padY + ascent, textPaint)
+            textPaint.color = if (on) tabTextOn else tabTextOff
+            c.drawText(label, r.centerX() - textPaint.measureText(label) / 2, y + padY - fm.ascent, textPaint)
             x += w + (if (small) 6f else 10f) * u
         }
     }
@@ -295,17 +333,17 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         paint.color = Color.argb(235, 255, 255, 255)
         c.drawRoundRect(captionRect, 32f * u, 32f * u, paint)
         val e = view.getOrNull(target) ?: return
-        textPaint.typeface = Typeface.DEFAULT
+        textPaint.typeface = uiFont
         textPaint.textSize = 36f * u
         textPaint.color = captionText
         // 3D 側はお気に入りのゲーム名に「★ 」が付いて届く（CartMenuActivity.intent）ので、こちらも付ける
         val shown = (if (e.name in Library.favorites(lib)) "★ " else "") + e.nameWithoutExtension
         val name = TextUtils.ellipsize(shown, textPaint, (captionRect.width() - 56f * u).coerceAtLeast(0f), TextUtils.TruncateAt.END).toString()
-        // 字の位置も Godot（Noto Sans CJK・字 36）の実測に合わせる：行の高さ 53・ascent 42 で、札の中で上下中央に置く。
-        // 前は Android の fontMetrics で中央に置いていたので、字の大きさと位置が Godot とずれていた
-        val lineH = 36f * u * (53f / 36f)
-        val ascent = 36f * u * (42f / 36f)
-        val baseline = captionRect.top + (captionRect.height() - lineH) / 2f + ascent
+        // 字の位置はフォントの実測（FontMetrics）で、行の箱を札の上下中央に置く
+        // （Godot 側の Label が縦中央で同じことをしている）
+        val fm = textPaint.fontMetrics
+        val lineH = fm.descent - fm.ascent + fm.leading
+        val baseline = captionRect.top + (captionRect.height() - lineH) / 2f - fm.ascent
         c.drawText(name, captionRect.centerX() - textPaint.measureText(name) / 2, baseline, textPaint)
     }
 
@@ -462,114 +500,164 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         invalidate()
     }
 
-    private fun selectTab(i: Int) {
-        if (i == tab) return
+    /** タブ番号（今出ているタブの中の位置）で切り替える */
+    private fun selectTabAt(index: Int) {
+        if (tabIds.isEmpty()) return
+        val id = tabIds[(index % tabIds.size + tabIds.size) % tabIds.size]
+        if (id == tabId) return
         val keep = view.getOrNull(target)?.name
-        tab = (i + TAB_IDS.size) % TAB_IDS.size
-        lib.edit().putInt(KEY_TAB, tab).apply()
+        tabId = id
+        lib.edit().putInt(KEY_TAB_ID, tabId).apply()
         anim?.cancel()
         applyFilter(keep)
     }
 
+    /** タブを前後に回す（コントローラーの L・R） */
+    private fun cycleTab(d: Int) {
+        selectTabAt(tabIds.indexOf(tabId).coerceAtLeast(0) + d)
+    }
+
     // ---- 指 -----------------------------------------------------------------
+    /*
+     * タッチは GestureDetector に任せず、ここで状態を持つ。前は GestureDetector の
+     * 長押しが、指の微振れ（システムのタッチスロップ超過）でキャンセルされ、
+     * 実機では長押しの掴みが成立しなかった。3D 側（shelf.gd）と同じ考え方にする：
+     * 押した場所から保持半径（44 単位）を超えて動いたら「送り」、半径の中で
+     * 500ms 止まったら「掴み」。掴んだあとのドラッグは、掴んだ時点の指の位置と
+     * 棚の位置を基点に数える（前は押した時点の基点のままで、掴んだボックスが
+     * 別の場所へ跳んでいた）。
+     */
     private var dragging = false
     private var dragStartPos = 0f
     /** 長押しで掴んでいるボックス（view の中の位置。-1 = 掴んでいない）と、掴んでから入れ替えたか */
     private var grabIndex = -1
     private var grabMoved = false
 
+    private var touchState = 0          // 0=無し 1=未定（タップか長押しか送りか） 2=送り 3=掴み
+    private var downX = 0f
+    private var downY = 0f
+    private var lastX = 0f
+    private var downTime = 0L
+    private var downHit = -1
+    private var downOnUi = false
+    private var grabStartX = 0f
+    private var grabStartPos = 0f
+    private val holdPx: Float get() = 44f * u   // 保持半径（Godot 側の HOLD_RADIUS と同じ 44 単位）
+    private val longPressRunnable = Runnable { tryGrab() }
+
     private fun swapView(i: Int, j: Int) {
         val t = view[i]; view[i] = view[j]; view[j] = t
         grabMoved = true
     }
-    private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
-        override fun onDown(e: MotionEvent): Boolean {
-            anim?.cancel()
-            dragging = false
-            dragStartPos = pos
-            return true
-        }
 
-        override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
-            if (e1 == null || view.isEmpty()) return false
-            if (tabRects.any { it.contains(e1.x, e1.y) } || gearRect.contains(e1.x, e1.y)) return false
-            dragging = true
-            // Godot と同じ歩幅: 隣どうしの中心の間（描画で測った値）。無いときは画面幅の 0.406 倍
-            val step = lastStepPx.takeIf { it > 1f } ?: (width * 0.406f)
-            pos = (dragStartPos - (e2.x - e1.x) / step).coerceIn(0f, (view.size - 1).toFloat())
-            // 掴んでいるボックスは真ん中に残るよう、棚が動いた分だけ隣と入れ替える
-            if (grabIndex >= 0) {
-                while (grabIndex < pos.roundToInt() && grabIndex < view.size - 1) { swapView(grabIndex, grabIndex + 1); grabIndex++ }
-                while (grabIndex > pos.roundToInt() && grabIndex > 0) { swapView(grabIndex, grabIndex - 1); grabIndex-- }
-            }
-            invalidate()
-            return true
-        }
+    /** 長押しが成立した：押したボックスを掴む（並べ替え）。動かさずに離したらメニューを開く */
+    private fun tryGrab() {
+        if (touchState != 1) return
+        val hit = downHit
+        if (hit < 0) return
+        anim?.cancel()
+        target = hit
+        pos = hit.toFloat()
+        grabIndex = hit
+        grabMoved = false
+        grabStartX = lastX
+        grabStartPos = hit.toFloat()
+        touchState = 3
+        invalidate()
+    }
 
-        override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
-            if (grabIndex >= 0) return false // 掴んでいる間は惰性で送らない（離したときの処理で止める）
-            if (!dragging) return false
-            dragging = false
-            // Godot にはフリックの惰性はない: 一番近いものに吸着するだけ
-            moveTo(pos.roundToInt())
-            return true
-        }
+    /** 送りの歩幅（隣どうしの中心の間。描画で測った値。無いときは画面幅の 0.406 倍） */
+    private fun stepPx(): Float = lastStepPx.takeIf { it > 1f } ?: (width * 0.406f)
 
-        override fun onSingleTapUp(e: MotionEvent): Boolean {
-            tabRects.indexOfFirst { RectF(it).apply { inset(-6 * dp, -6 * dp) }.contains(e.x, e.y) }.takeIf { it >= 0 }?.let { selectTab(it); return true }
-            if (RectF(gearRect).apply { inset(-12 * dp, -12 * dp) }.contains(e.x, e.y)) { onSettings?.invoke(); return true }
-            val hit = hitBox(e.x, e.y) ?: return false
-            if (hit == target && abs(pos - target) < 0.2f) view.getOrNull(hit)?.let { onLaunch?.invoke(it) } // 真ん中は 1 回のタップで起動
-            else moveTo(hit)
-            return true
-        }
+    private fun scrollTo(x: Float) {
+        if (view.isEmpty()) return
+        pos = (dragStartPos - (x - downX) / stepPx()).coerceIn(0f, (view.size - 1).toFloat())
+        invalidate()
+    }
 
-        override fun onLongPress(e: MotionEvent) {
-            if (dragging) return
-            val hit = hitBox(e.x, e.y) ?: return
-            // 長押しで掴む（並べ替え）。掴んだボックスを真ん中へ寄せて、ドラッグで隣と入れ替える。
-            // 動かさずに離したら、今まで通りゲームのメニューを開く（離したときの処理で判断する）
-            anim?.cancel()
-            target = hit
-            pos = hit.toFloat()
-            grabIndex = hit
-            grabMoved = false
-            invalidate()
+    private fun grabTo(x: Float) {
+        if (view.isEmpty() || grabIndex < 0) return
+        pos = (grabStartPos - (x - grabStartX) / stepPx()).coerceIn(0f, (view.size - 1).toFloat())
+        // 掴んでいるボックスは真ん中に残るよう、棚が動いた分だけ隣と入れ替える
+        while (grabIndex < pos.roundToInt() && grabIndex < view.size - 1) { swapView(grabIndex, grabIndex + 1); grabIndex++ }
+        while (grabIndex > pos.roundToInt() && grabIndex > 0) { swapView(grabIndex, grabIndex - 1); grabIndex-- }
+        target = grabIndex
+        invalidate()
+    }
+
+    /** 掴むのを終える：入れ替えていたら順序を保存してもらい、動かしていなければメニューを開く */
+    private fun finishGrab() {
+        val gi = grabIndex
+        val moved = grabMoved
+        grabIndex = -1
+        grabMoved = false
+        dragging = false
+        moveTo(pos.roundToInt())
+        if (moved) {
+            // タブで絞った分を、表示中の一覧（all）の順序へ戻してから知らせる
+            val mergedNames = Library.mergeVisibleOrder(all.map { it.name }, view.map { it.name })
+            val byName = all.associateBy { it.name }
+            all = mergedNames.mapNotNull { byName[it] }
+            onReorder?.invoke(mergedNames)
+        } else {
+            view.getOrNull(gi)?.let { onMenu?.invoke(it) }
         }
-    }).apply { setIsLongpressEnabled(true) }
+    }
+
+    private fun handleTap(x: Float, y: Float) {
+        tabRects.indexOfFirst { RectF(it).apply { inset(-6 * dp, -6 * dp) }.contains(x, y) }.takeIf { it >= 0 }?.let { selectTabAt(it); return }
+        if (RectF(gearRect).apply { inset(-12 * dp, -12 * dp) }.contains(x, y)) { onSettings?.invoke(); return }
+        val hit = hitBox(x, y) ?: return
+        if (hit == target && abs(pos - target) < 0.2f) view.getOrNull(hit)?.let { onLaunch?.invoke(it) } // 真ん中は 1 回のタップで起動
+        else moveTo(hit)
+    }
 
     /** 指の位置のボックス（近いほど優先） */
     private fun hitBox(x: Float, y: Float): Int? =
         boxRects.filter { it.value.contains(x, y) }.minByOrNull { abs(it.key - pos) }?.key
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        val used = gestures.onTouchEvent(event)
-        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
-            if (grabIndex >= 0) {
-                // 掴むのを終える：入れ替えていたら順序を保存してもらい、動かしていなければメニューを開く
-                val gi = grabIndex
-                val moved = grabMoved
-                grabIndex = -1
-                grabMoved = false
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                anim?.cancel()
                 dragging = false
-                moveTo(pos.roundToInt())
-                if (moved) {
-                    // タブで絞った分を、表示中の一覧（all）の順序へ戻してから知らせる
-                    val mergedNames = Library.mergeVisibleOrder(all.map { it.name }, view.map { it.name })
-                    val byName = all.associateBy { it.name }
-                    all = mergedNames.mapNotNull { byName[it] }
-                    onReorder?.invoke(mergedNames)
-                } else {
-                    view.getOrNull(gi)?.let { onMenu?.invoke(it) }
+                dragStartPos = pos
+                downX = event.x; downY = event.y; lastX = event.x
+                downTime = android.os.SystemClock.uptimeMillis()
+                downHit = hitBox(event.x, event.y) ?: -1
+                downOnUi = tabRects.any { it.contains(event.x, event.y) } || gearRect.contains(event.x, event.y)
+                touchState = 1
+                removeCallbacks(longPressRunnable)
+                postDelayed(longPressRunnable, LONG_PRESS_MS)
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                lastX = event.x
+                when (touchState) {
+                    1 -> if (!downOnUi && abs(event.x - downX) > holdPx) {
+                        removeCallbacks(longPressRunnable)
+                        touchState = 2
+                        dragging = true
+                        scrollTo(event.x)
+                    }
+                    2 -> scrollTo(event.x)
+                    3 -> grabTo(event.x)
                 }
                 return true
             }
-            if (dragging) {
-                dragging = false
-                moveTo(pos.roundToInt())
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                removeCallbacks(longPressRunnable)
+                val st = touchState
+                touchState = 0
+                when (st) {
+                    3 -> finishGrab()
+                    2 -> { dragging = false; moveTo(pos.roundToInt()) } // 惰性はない：一番近いものに吸着
+                    1 -> if (android.os.SystemClock.uptimeMillis() - downTime <= 600) handleTap(event.x, event.y)
+                }
+                return true
             }
         }
-        return used || super.onTouchEvent(event)
+        return super.onTouchEvent(event)
     }
 
     // ---- ボタン（MainActivity が MenuKeys.translated で決定・戻るを直してから届く） ----
@@ -583,8 +671,8 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 if (event.repeatCount == 0) view.getOrNull(target)?.let { onLaunch?.invoke(it) }
             KeyEvent.KEYCODE_BUTTON_X -> if (event.repeatCount == 0) view.getOrNull(target)?.let { onMenu?.invoke(it) }
             KeyEvent.KEYCODE_BUTTON_Y -> { } // Y は MainActivity が設定を開く（v1.16.2）
-            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_L2 -> if (event.repeatCount == 0) selectTab(tab - 1)
-            KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_R2 -> if (event.repeatCount == 0) selectTab(tab + 1)
+            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_L2 -> if (event.repeatCount == 0) cycleTab(-1)
+            KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_R2 -> if (event.repeatCount == 0) cycleTab(1)
             KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_BUTTON_START -> if (event.repeatCount == 0) onSettings?.invoke()
             else -> return super.onKeyDown(keyCode, event)
         }

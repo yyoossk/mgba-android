@@ -190,6 +190,8 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         // 音：端末のそのままの周波数で出す（違うと Android の中で変換されて遅れる）。プロ用の低遅延の音に対応していればバッファを最小に
         val am = context.getSystemService(android.media.AudioManager::class.java)
         am?.getProperty(android.media.AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull()?.let { put("android.audioRate", it.toString()) }
+        // RetroArch と同じく、端末のバースト（1 回の出力の量）をドライバへ渡す
+        am?.getProperty(android.media.AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER)?.toIntOrNull()?.let { put("android.audioBlockFrames", it.toString()) }
         val pro = context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_AUDIO_PRO)
         // USB の DAC・イヤホンは遅れが小さく安定しているので、バッファを最小にする
         // v1.5.2：バッファを最小（1 回分）にするとビリビリと途切れる端末が多かったので、プロ用・USB でも 2 回分、ふつうは 3 回分
@@ -399,32 +401,12 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         // v1.14.4：ゲームボーイは「音に合わせて進める」を既定にする（RetroArch の Audio Sync と同じ）。
         //   画面に合わせて進めると、画面の速さのゆれがそのまま音の途切れ（ブチブチ）になっていた。
         //   ゲームごとの設定で「画面に合わせる」を入れたときだけ、ゲームボーイでも画面に合わせる
-        val gbGame = romName.substringAfterLast('.', "").lowercase() in setOf("gb", "gbc", "cgb", "sgb", "dmg")
-        val vsyncOn = if (gbGame) runCatching { game.getString("videoSync", "") }.getOrNull() == "1" else bool("videoSync", true)
+        val vsyncOn = bool("videoSync", true)
         if (vsyncOn) { // v1.9.2：初期でオン（RetroArch と同じく、画面の切り替わりに合わせて進め、音の速さを少しだけ合わせる。スクロールがなめらか）
             // v1.14.4：画面の本当の速さ（測った値）があればそれで決める。音の速さの調整（±1%）で追いつけないほどずれていたら、画面に合わせない
             val hz = DisplayHz.measured(context) ?: refreshRate
             val n = Math.round(hz / 60f)
             if (n in 1..4 && kotlin.math.abs(hz / (60f * n) - 59.7275f / 60f) < 0.008f + 0.0046f) put("android.videoSync", n.toString())
-        }
-        // v1.15.1：ゲームボーイは音の余裕を 128ms から（RetroArch の Android での既定の遅れと同じ。
-        //   RetroArch のソースに「ほとんどの Android 端末では 64ms では少なすぎる」とある）
-        if (gbGame) put("android.minSync", "128")
-        // v1.16.2：ゲームボーイは RetroArch と同じ素直な流れにする（音のたまりを自動で増減しない・途切れを予測の音で埋めない・
-        //   止まったと見て出力を開き直さない・始めに多めにためない）。どれも途中で音の流れを変えるので、ブツッの元になりうる
-        if (gbGame) {
-            put("android.audioAuto", "0")
-            put("android.audioPlc", "0")
-            put("android.audioWatchdog", "0")
-            put("android.audioStartBoost", "0")
-            // v1.16.9：RetroArch と同じ読み出し（少し足りなくても音を止めずに続ける）。
-            //   さらに RetroArch がしていないこと（音のスレッドの CPU を動かす・出力の時計を測って速さを変える・
-            //   重い場面で自動でためる量を変える）もやめる
-            put("android.audioRaMode", "1")
-            put("android.audioSplitCore", "0")
-            put("android.drcClock", "0")
-            put("android.audioExtras", "0")
-            put("android.audioHeavyLearn", "0")
         }
         val fd = int("frameDelay", 0)
         put("android.frameDelay", if (fd < 0) "0" else fd.toString())

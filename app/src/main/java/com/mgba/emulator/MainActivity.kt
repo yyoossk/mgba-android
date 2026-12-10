@@ -76,13 +76,15 @@ class MainActivity : AppCompatActivity() {
         return super.dispatchKeyEvent(t)
     }
 
-    /** 上の帯の真ん中の「すべて・GB・GBC・GBA」（タップで選ぶ。選んでいるものは太字・下線） */
+    /** 上の帯の真ん中の絞り込み（タップで選ぶ。選んでいるものは太字・下線）。
+     * 表記は略称ではなく正式名称（すべて／お気に入り／ゲームボーイ／ゲームボーイカラー／ゲームボーイアドバンス）。
+     * 「お気に入り」は、お気に入りが 1 件以上あるときだけ「すべて」の次に出る */
     private fun setupPlatformTabs() {
         val row = findViewById<android.widget.LinearLayout>(R.id.platformTabs) ?: return
         row.removeAllViews()
         val pad = (10 * resources.displayMetrics.density).toInt()
         for (t in LIST_TABS) {
-            val label = when (t) { 2 -> R.string.cart_tab_gb; 1 -> R.string.cart_tab_gbc; 0 -> R.string.cart_tab_gba; else -> R.string.cart_tab_all }
+            val label = when (t) { FAV_TAB -> R.string.boxmenu_tab_fav; 2 -> R.string.boxmenu_tab_gb; 1 -> R.string.boxmenu_tab_gbc; 0 -> R.string.boxmenu_tab_gba; else -> R.string.boxmenu_tab_all }
             row.addView(TextView(this).apply {
                 setText(label)
                 tag = t
@@ -122,9 +124,13 @@ class MainActivity : AppCompatActivity() {
         return if (pos >= 0) adapter.itemAt(pos) else null
     }
 
-    /** シンプルなメニューの機種の絞り込み（-1 = すべて、2 = GB、1 = GBC、0 = GBA） */
+    /** シンプルなメニューの絞り込み（-1 = すべて、3 = お気に入り、2 = GB、1 = GBC、0 = GBA） */
     private var listTab = -1
-    private val LIST_TABS = listOf(-1, 2, 1, 0)
+    /** お気に入りの絞り込み（Library.platformOf では使わない値） */
+    private val FAV_TAB = 3
+    /** 絞り込みの並び。お気に入りが 1 件以上あるときだけ「お気に入り」が「すべて」の次に入る */
+    private val LIST_TABS: List<Int>
+        get() = if (Library.favorites(lib).isEmpty()) listOf(-1, 2, 1, 0) else listOf(-1, FAV_TAB, 2, 1, 0)
 
 
     private lateinit var store: RomStore
@@ -494,7 +500,16 @@ class MainActivity : AppCompatActivity() {
         val all = store.listRoms()
         val roms = Library.arrange(store, lib, all, query)
         arrangedAll = roms
-        adapter.submit(if (listTab < 0 || cartMode()) roms else roms.filter { Library.platformOf(it) == listTab })
+        // お気に入りが無くなっていたら、お気に入りの絞り込みは「すべて」に戻す。
+        // 絞り込みの並びも今のお気に入りに合わせて作り直す（お気に入りタブの出し入れ）
+        if (listTab == FAV_TAB && Library.favorites(lib).isEmpty()) listTab = -1
+        setupPlatformTabs()
+        adapter.submit(when {
+            cartMode() -> roms
+            listTab == FAV_TAB -> roms.filter { it.name in Library.favorites(lib) }
+            listTab < 0 -> roms
+            else -> roms.filter { Library.platformOf(it) == listTab }
+        })
         shelf.submit(roms)
         boxMenu.submit(roms)
         empty.visibility = if (all.isEmpty()) View.VISIBLE else View.GONE

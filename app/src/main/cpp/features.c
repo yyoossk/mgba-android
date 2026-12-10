@@ -206,6 +206,7 @@ JNIEXPORT void JNICALL JNI_FN(setAudioFilter)(JNIEnv* env, jclass clazz, jint ga
 	(void) env;
 	(void) clazz;
 	audioGainPercent = gainPercent < 0 ? 0 : gainPercent > 400 ? 400 : gainPercent;
+	raSetGain((float) audioGainPercent / 100.f); /* RetroArch の volume gain と同じ掛け算 */
 	lowPassLevel = lowPass;
 }
 
@@ -229,111 +230,6 @@ static double drcRatio = 1.0;
  *   本当の速さをかけてから、たまりで細かく合わせる。 */
 static double drcClock = 1.0;             /* 本当の速さ ÷ 48000（ならした値） */
 static int64_t drcTsPos0 = -1, drcTsTime0 = 0, drcTsLast = 0;
-
-static void drcClockUpdate(void) {
-#if defined(__ANDROID__)
-	/* v1.16.11：RA 方式（ゲームボーイ）でも測る。ゲーム側の設定では drcClock=0 にしてあるが、
-	 *   それは「RetroArch はしていない」という理由だった。実際は RetroArch も出力の本当の速さを測って
-	 *   リサンプラ比に少しずつ反映している（sink rate estimate：消費と供給を比べて ppm 単位で直す）。
-	 *   測らないと、端末の時計のずれ（±0.1% 級）の分だけ作る速さがずれ続け、ペーシングの余裕を食い潰す */
-	if (!atomic_load(&drcClockWanted) && !atomic_load(&audioRaMode)) {
-		drcClock = 1.0;
-		drcTsPos0 = -1;
-		return;
-	}
-	int64_t now = nowNs();
-	if (now - drcTsLast < 500000000LL) return; /* 0.5 秒ごと */
-	drcTsLast = now;
-	int64_t pos = 0, t = 0;
-	bool ok = false;
-	pthread_mutex_lock(&audioLock);
-	if (audioStream) ok = AAudioStream_getTimestamp(audioStream, CLOCK_MONOTONIC, &pos, &t) == AAUDIO_OK && t > 0;
-	pthread_mutex_unlock(&audioLock);
-	if (!ok) return;
-	if (drcTsPos0 < 0 || pos < drcTsPos0 || t <= drcTsTime0) {
-		drcTsPos0 = pos;
-		drcTsTime0 = t;
-		return;
-	}
-	int64_t dt = t - drcTsTime0;
-	if (dt < 4000000000LL) return; /* 4 秒以上あけて測る（細かいゆれを消す） */
-	double rate = (double) (pos - drcTsPos0) * 1e9 / (double) dt / (double) SAMPLE_RATE;
-	drcTsPos0 = pos;
-	drcTsTime0 = t;
-	if (rate < 0.995 || rate > 1.005) return; /* 途切れ・止まりのあいだは使わない */
-	drcClock = drcClock * 0.7 + rate * 0.3;
-#endif
-}
-
-static void drcUpdate(void) {
-	if (atomic_load(&audioRaMode) && drcGentle) {
-		/* drcGentle = drcAlways で入った場合だけ true（画面同期・明示の DRC 設定があるときは false で、従来どおり使う） */
-		/* v1.16.10：RA 方式（ゲームボーイ・音に合わせて進める）では、音の作る速さを固定する。
-		 *   RetroArch の DRC は「ドライバのバッファの空き（半分が目標）」を見てフロントエンドのリサンプラ比を
-		 *   その場で変える仕組みで、コアの進みを止める役はドライバへの書き込み待ちが担っている。
-		 *   このアプリでは、たまりが目標を超えたらエミュレーションを待たせるペーシングが既にその役をしていて、
-		 *   たまりは常に目標のすぐ上に張り付く。そのため占有率ベースの DRC（±0.3%）の誤差信号は常にほぼ同じ値に
-		 *   潰れ、速さを直す役には立たず、blip の比だけがゆっくり揺れる（音程の揺れと、作る量の周期的な増減）だけになる。
-		 *   ゲーム側の設定でも「速さを変える仕組みは止める」意図で drcClock は止めてあったが、こちらが残っていた。
-		 *   画面に合わせて進める設定のときは従来どおり DRC を使う
-		 * v1.16.11：ただし「出口の本当の速さ（drcClock）」だけは RA 方式でも使う。占有率ベースの項は
-		 *   上の理由で使わないが、時計のずれは占有率とは独立に測れる量で、RetroArch も sink rate estimate として
-		 *   別に測って比に反映している。ずれたまま（±0.1% 級）だと、速い端末では 1 分ほどで数十ms 分の
-		 *   余裕を食い潰し、少しの遅れがそのまま途切れになる。反映は測った値そのまま（±0.5% で頭打ち）で、
-		 *   4 秒以上の窓でならしてあるので音程は揺れない */
-		drcClockUpdate();
-		double want = drcClock;
-		if (want > 1.005) want = 1.005;
-		if (want < 0.995) want = 0.995;
-		if (want - drcRatio > 0.00002 || drcRatio - want > 0.00002) {
-			drcRatio = want;
-#ifndef MGBA_DEV
-			blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), blipOutRate() * drcRatio);
-			blip_set_rates(core->getAudioChannel(core, 1), core->frequency(core), blipOutRate() * drcRatio);
-#else
-			mAudioResamplerSetDestination(&resampler, &resampled, (unsigned) (afxSourceRate() * drcRatio));
-#endif
-		}
-		return;
-	}
-	if (!drcEnabled) {
-		return;
-	}
-	drcClockUpdate();
-	double fill = (double) ringAvail();
-#if defined(__ANDROID__)
-	/* 第29弾：出力側にまだ残っている音（書いた量 − 読まれた量）が、いつもより多い・少ない分も足して見る */
-	if (atomic_load(&drcOutputWanted)) {
-		pthread_mutex_lock(&audioLock);
-		if (audioStream && !oboeNow) {
-			int64_t backlog = AAudioStream_getFramesWritten(audioStream) - AAudioStream_getFramesRead(audioStream);
-			int32_t bufSize = AAudioStream_getBufferSizeInFrames(audioStream);
-			if (backlog >= 0 && backlog < 48000 && bufSize > 0) {
-				static double avgDev = 0;
-				double dev = (double) (backlog - bufSize);
-				avgDev = avgDev * 0.8 + dev * 0.2;
-				fill += avgDev;
-			}
-		}
-		pthread_mutex_unlock(&audioLock);
-	}
-#endif
-	double target = (double) audioSyncFrames;
-	double err = (target - fill) / target; /* たまりが少ない → 正（多めに作る） */
-	if (err > 1) err = 1;
-	if (err < -1) err = -1;
-	/* v1.5.2：音の高さがゆれて「実機と違う」に聞こえていたので、変える幅を ±0.5% までにし、ゆっくり合わせる */
-	/* 画面に合わせて進めるとき（60Hz の画面と 59.73fps の差が約 0.45%）は ±1% まで、そうでなければ ±0.3%。
-	 * 合わせる速さはゆっくりのまま（音の高さがゆれないように） */
-	double want = drcClock * (1.0 + err * (drcGentle ? 0.003 : 0.01)); /* 本当の速さ × たまりの調整 */ /* 最大 ±1%（60Hz より少し速い画面でも追いつけるように）。いつも使うときは ±0.3% */
-	drcRatio = drcRatio * 0.99 + want * 0.01;
-#ifndef MGBA_DEV
-	blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), blipOutRate() * drcRatio);
-	blip_set_rates(core->getAudioChannel(core, 1), core->frequency(core), blipOutRate() * drcRatio);
-#else
-	mAudioResamplerSetDestination(&resampler, &resampled, (unsigned) (afxSourceRate() * drcRatio));
-#endif
-}
 
 static int audioAutoFloor = 1920;      /* v1.11.12：25ms → 40ms（少ない量から始めて途切れ（プツ）を重ねていた）。 これより下げない（途切れた量 + ゆとり。途切れるたびに上がる） */
 static unsigned audioMinFill = 0xFFFFFFFFu; /* この 10 秒で、フレームを作る直前にたまっていた量のいちばん少ないとき */
@@ -534,84 +430,40 @@ static void audioTempBoost(int amount, int frames) {
 }
 
 static void audioAutoTuneUpdate(void) {
-	static int extTick = 0;
 	{
 		int us = atomic_load(&statEmuUs);
 		emuUsAvg = emuUsAvg ? (emuUsAvg * 15 + us) / 16 : us;
 		heavyFrame(us > 14000);
 	}
-	if (++extTick >= 60) {
-		extTick = 0;
-		extAvUpdate();
-		audioExtraUpdate();
-	} else if (heavyBoostLeft == 180 && audioExtraNow < 1440) {
-		audioExtraUpdate(); /* 重い場面に入った：すぐためる */
-	}
-	if (startBoostLeft > 0 && --startBoostLeft == 0 && startBoostAmount) {
-		audioSyncFrames -= startBoostAmount;
-		if (audioSyncFrames < audioAutoFloor) audioSyncFrames = audioAutoFloor;
-		audioPrefillFrames = audioSyncFrames * 2 / 3;
-		startBoostAmount = 0;
-	}
-	unsigned u = atomic_load(&underruns);
-	unsigned fill = ringAvail();
-	if (fill < audioMinFill) audioMinFill = fill;
+	unsigned u = raDiagPipeUnderruns();
 	if (u != lastUnderruns) {
 		underrunClassify();
 		if (audioHeavyLearn) heavyFrame(true); /* 途切れた場面も「重い場面」として覚える */
-		/* 途切れた：すぐに 10ms 増やし、この量より下には二度と下げない（下げては途切れる、のくり返しを防ぐ） */
 		lastUnderruns = u;
-		stableFrames = 0;
-		audioMinFill = 0xFFFFFFFFu;
-		if (audioSyncFrames + 480 > audioAutoFloor) audioAutoFloor = audioSyncFrames + 480;
-		int cap = minSyncAbsFrames > 4800 ? minSyncAbsFrames + 2400 : 4800; /* ゲームボーイ（128ms〜）はもっと増やせる */
-		if (audioAutoFloor > cap) audioAutoFloor = cap;
-		if (audioSyncFrames < cap) {
-			audioSyncFrames += 480;
-			if (audioSyncFrames < audioAutoFloor) audioSyncFrames = audioAutoFloor;
-			audioPrefillFrames = audioSyncFrames * 2 / 3;
-		}
-		return;
 	}
-	/* v1.16.11：診断ログ（android.audioDiag=1 のときだけ。既定オフ）。
-	 *   途切れの内訳を 5 秒ごとに 1 行出す：アプリ側の不足（underruns）か、端末側の枯れ（xruns）か、
-	 *   コールバックの最大の遅れ（cbGap）か、時計のずれ（drcClock）かを実機で切り分けるため */
+	/* 診断ログ（android.audioDiag=1 のときだけ。既定オフ）。
+	 * 新しい経路の数で 5 秒ごとに 1 行出す：パイプの不足か、端末の枯れか、レート補正か */
 	if (atomic_load(&audioDiag)) {
 		static int diagTick = 0;
-		if (fill < diagMinFill) diagMinFill = fill; /* v1.16.13：この 5 秒でたまりがいちばん少なかったとき */
+		unsigned fill = ringAvail();
+		if (fill < diagMinFill) diagMinFill = fill; /* この 5 秒でたまりがいちばん少なかったとき */
 		if (++diagTick >= 300) {
 			diagTick = 0;
-			unsigned diagU = atomic_load(&underruns);
-			int diagX = atomic_load(&audioXrunTotal);
+			unsigned diagU = raDiagPipeUnderruns();
+			int diagX = (int) raDiagDevUnderruns();
 			unsigned diagFill = ringAvail();
-			int diagOutBuf = (int) outBufferSize();
-			LOGI("音の診断：不足 %u 回・端末の枯れ %d 回・たまり %u・出力バッファ %d・出口の速さ %.5f・コールバック最大間隔 %dms",
-			     diagU, diagX, diagFill, diagOutBuf, drcClock, diagCbMaxGapMs);
-			/* v1.16.13：同じ集計を記録フォルダの audio_diag.txt にも書く（PC が無くても読めるように）。
-			 *   開いたときの記録がまだ無ければ（診断を有効にしたのが開いた後だった場合）、現在値で補う */
-			if (!diagOpenLogged && outOpen()) diagLogOpen();
-			diagFileWrite("音の診断［%lld秒］：不足 %u 回・端末の枯れ %d 回・たまり %u（この5秒の最小 %u）・出力バッファ %d・出口の速さ %.5f（%+.0f ppm）・コールバック最大間隔 %dms\n",
+			double adj = raDiagRateAdjust();
+			LOGI("音の診断：パイプの不足 %u 回・端末の枯れ %d 回・たまり %u・レート補正 %.5f",
+			     diagU, diagX, diagFill, adj);
+			if (!diagOpenLogged && raAudioIsOpen()) diagLogOpen();
+			diagFileWrite("音の診断［%lld秒］：パイプの不足 %u 回・端末の枯れ %d 回・たまり %u（この5秒の最小 %u）・レート補正 %.5f\n",
 			              diagElapsedSec(), diagU, diagX, diagFill,
-			              diagMinFill == 0xFFFFFFFFu ? diagFill : diagMinFill, diagOutBuf, drcClock,
-			              (drcClock - 1.0) * 1000000.0, diagCbMaxGapMs);
-			diagCbMaxGapMs = 0;
+			              diagMinFill == 0xFFFFFFFFu ? diagFill : diagMinFill, adj);
 			diagMinFill = 0xFFFFFFFFu;
 		}
 	}
-	if (!audioAutoTune) {
-		return; /* 自動調整がオフ：増やすだけ（上）。減らさない */
-	}
-	if (++stableFrames > 600) {
-		/* 10 秒途切れず、そのあいだずっと十分たまっていたときだけ、少し減らす（下限より下げない） */
-		int floor = audioAutoFloor > audioAutoMin ? audioAutoFloor : audioAutoMin;
-		if (audioMinFill > 960 && audioSyncFrames - 120 >= floor) {
-			audioSyncFrames -= 120;
-			audioPrefillFrames = audioSyncFrames * 2 / 3;
-		}
-		stableFrames = 0;
-		audioMinFill = 0xFFFFFFFFu;
-	}
 }
+
 
 /* ======================================================================
  * 操作の記録と再生（不具合の再現用）
@@ -1336,7 +1188,7 @@ static void extraAfterLoad(const char* romPath, char** patches, int patchCount) 
 	audioAutoFloor = 1920;
 	/* v1.14.4：ゲームボーイは 64ms より下げない（RetroArch の既定の遅れと同じ。途切れを防ぐ） */
 	int minFrames = (int) ((int64_t) minSyncFrames * (SAMPLE_RATE > 0 ? SAMPLE_RATE : 48000) / 1000);
-	if (minFrames > RING_FRAMES / 2) minFrames = RING_FRAMES / 2; /* たまり場（16384）に入りきる量まで */
+	if (minFrames > 16384 / 2) minFrames = 16384 / 2; /* たまり場（16384）に入りきる量まで */
 	minSyncAbsFrames = minFrames;
 	if (minFrames > audioAutoFloor) audioAutoFloor = minFrames;
 	if (audioSyncFrames < audioAutoFloor) {

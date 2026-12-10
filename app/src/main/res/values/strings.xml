@@ -1286,6 +1286,7 @@
     <string name="boxmenu_tab_gb">Game Boy</string>
     <string name="boxmenu_tab_gbc">Game Boy Color</string>
     <string name="boxmenu_tab_gba">Game Boy Advance</string>
+    <string name="boxmenu_tab_fav">Favorites</string>
     <string name="cart_none_here">No games of this type</string>
     <string name="cart_hint">Swipe to choose · Tap the middle cartridge to play · Long-press for the menu</string>
     <string name="cart_color_title">Cartridge color</string>

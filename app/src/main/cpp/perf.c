@@ -274,24 +274,18 @@ static atomic_int audioWakeSeq = 0;
 static atomic_bool audioWakeWanted = false;
 
 static void audioWakeFromCallback(void) {
-	if (atomic_load(&audioWakeWanted) && ringAvail() <= (unsigned) audioSyncFrames) {
+	if (atomic_load(&audioWakeWanted)) {
 		atomic_store(&audioWakeWanted, false);
 		atomic_fetch_add(&audioWakeSeq, 1);
 		syscall(SYS_futex, &audioWakeSeq, FUTEX_WAKE_PRIVATE, 1, NULL, NULL, 0);
 	}
 }
 
-/* 音が減るまで待つ（最大 timeoutNs） */
+/* 音が減るまで待つ（最大 timeoutNs）。
+ * 新しい経路では、ペースは音の投入側（raSubmit の空き待ち）で決まるため、
+ * ここは待つ必要が無くなった（呼び出し側の互換のため残す） */
 static void audioWaitForRoom(int64_t timeoutNs) {
-	int seq = atomic_load(&audioWakeSeq);
-	atomic_store(&audioWakeWanted, true);
-	if (ringAvail() <= (unsigned) audioSyncFrames) {
-		atomic_store(&audioWakeWanted, false);
-		return;
-	}
-	struct timespec ts = { (time_t) (timeoutNs / 1000000000LL), (long) (timeoutNs % 1000000000LL) };
-	syscall(SYS_futex, &audioWakeSeq, FUTEX_WAIT_PRIVATE, seq, &ts, NULL, 0);
-	atomic_store(&audioWakeWanted, false);
+	(void) timeoutNs;
 }
 
 /* ======================================================================
