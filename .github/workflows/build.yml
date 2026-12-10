@@ -9,10 +9,55 @@ permissions:
 
 jobs:
   build:
-    uses: yyoossk/android-build-env/.github/workflows/android-build.yml@main
-    with:
-      ndk-version: '27.0.12077973'
-      cmake-version: '3.22.1'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      # カートリッジメニューの pck は大きいのでリポジトリには置かず、専用リリースから取得する
+      - name: Fetch cartridge menu pack
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download cart3d-assets --repo "${{ github.repository }}" --pattern "cart3d_menu.pck" --dir app/src/main/assets --clobber
+          ls -l app/src/main/assets/cart3d_menu.pck
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install NDK / CMake
+        run: |
+          yes | sdkmanager "ndk;27.0.12077973" "cmake;3.22.1" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.0.12077973" >> "$GITHUB_ENV"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "8.14.3"
+
+      - name: Build
+        run: |
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            ./gradlew assembleDebug --stacktrace
+          else
+            gradle assembleDebug --stacktrace
+          fi
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: apk
+          path: "**/build/outputs/apk/**/*.apk"
+          if-no-files-found: error
 
   release:
     needs: build
