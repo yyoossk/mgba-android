@@ -116,7 +116,7 @@ static void udFrame(int64_t workNs) {
 	s->t = now;
 	s->workUs = (int32_t) (workNs / 1000);
 	s->fill = (int32_t) ringAvail();
-	s->sync = audioSyncFrames;
+	s->sync = 0; /* 旧経路の「目標のたまり」。新しい経路には無い */
 	s->xrun = (int32_t) atomic_load(&audioXrunTotal);
 	unsigned u = atomic_load(&underruns);
 	if (u != udLastUnder) {
@@ -146,7 +146,7 @@ static void udFrame(int64_t workNs) {
 		struct tm tmv;
 		localtime_r(&tt, &tmv);
 		snprintf(j->base, sizeof(j->base), "%s/underrun_%04d%02d%02d_%02d%02d%02d", udDir, tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday, tmv.tm_hour, tmv.tm_min, tmv.tm_sec);
-		snprintf(j->info, sizeof(j->info), "途切れた回数 %u・出力の途切れ %u・目標のたまり %d フレーム・%d Hz", u, (unsigned) atomic_load(&audioXrunTotal), audioSyncFrames, (int) SAMPLE_RATE);
+		snprintf(j->info, sizeof(j->info), "途切れた回数 %u・出力の途切れ %u・%d Hz", u, (unsigned) atomic_load(&audioXrunTotal), (int) SAMPLE_RATE);
 		mkdir(udDir, 0755);
 		pthread_t t;
 		if (pthread_create(&t, NULL, udWrite, j) == 0) {

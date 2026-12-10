@@ -486,7 +486,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         bootGameCode = store.gameCode(romToLoad)
         bootRefresh = refresh
         var (keys, vals) = config.nativeConfig(bootGameCode, refresh)
-        baseAudioInterp = keys.indexOf("android.audioInterp").let { if (it >= 0) vals[it].toIntOrNull() ?: 0 else 0 }
         // 通信ケーブル：2P〜4P。同じゲームが前の人と重なったら、別のセーブ（_2P など）を使う
         val usedNames = mutableListOf(romName)
         linkRoms.forEachIndexed { i, r ->
@@ -538,7 +537,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             return
         }
         store.markPlayed(romName)
-        underrunBase = NativeLib.getStatsInto(statsBuf).let { statsBuf[4] }
         updatePadLag()
         startRendererProbe()
         brokenBackup?.let { offerSaveRepair(it) }
@@ -629,7 +627,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         // 残像：なし・少し・ふつう・強い（前のフレームと混ぜる）・GB の液晶の再現
         NativeLib.setGhosting(when (config.str("ghosting", "0")) { "30" -> 1; "50" -> 2; "70" -> 3; "lcd" -> 4; else -> 0 })
         NativeLib.setScreenEffect(config.screenEffect())
-        NativeLib.setAudioFilter(config.int("audioGain", 100), config.int("lowPass", 0))
+        NativeLib.setAudioFilter(config.int("audioGain", 100))
         val muted = config.game.getStringSet("muteChannels", emptySet()) ?: emptySet()
         for (ch in 0..5) NativeLib.setAudioChannelEnabled(ch, ch.toString() !in muted)
         rumbleAmp = config.int("rumbleStrength", 255).coerceIn(1, 255)
@@ -725,8 +723,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             // 第27弾：ゲーム中は画面の（UI の）スレッドを「画面表示に急ぐ」優先度にして、入力を早く受け取る
             if (config.bool("uiPriority", true)) runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY) }
             checkPowerSave()
-            rememberRouteEq()
-            startScreenRecordingWatch()
             checkBtWifiInterference()
         }
         handler.post(ticker)
@@ -755,8 +751,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DEFAULT) }
         if (loaded) {
             NativeLib.setPaused(true)
-            runCatching { rememberAudio() }
-            runCatching { rememberAudioGame() }
             runCatching { rememberIdleLoop() }
             runCatching { NativeLib.getInputReadLine().takeIf { it >= 0 }?.let { config.game.edit().putString("inputReadLine", it.toString()).apply() } }
             // 第28弾：共有するフォルダにセーブを書く（裏で）
@@ -789,7 +783,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (bgPlaying) { BgPlayService.stop(applicationContext); bgPlaying = false }
         setGameState(loading = false, playing = false)
         if (isFinishing) WifiAwareLink.close()
-        stopScreenRecordingWatch()
         powerSaveReceiver?.let { runCatching { unregisterReceiver(it) } }
         powerSaveReceiver = null
         super.onDestroy()
@@ -916,8 +909,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private fun onExternalSurface(s: android.view.Surface?) {
         val was = externalSurface
         externalSurface = s
-        // 外部ディスプレイの表示の遅れに、スマホから出る音を合わせる（音も HDMI に出ているときは要らない）
-        NativeLib.setExternalDisplayAv(s != null && config.bool("extDisplayAv", true) && !AudioRoute.isHdmi(this))
         if (s != null) {
             NativeLib.setSurface(s)
             if (was == null) Toast.makeText(this, R.string.external_display_on, Toast.LENGTH_SHORT).show()
@@ -1030,7 +1021,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     // 統計を受け取る配列（毎回作らない：ガベージコレクションで音や絵が止まらないように）
     private val statsBuf = IntArray(6)
-    private var underrunBase = 0
 
     @Volatile private var diagPublishing = false
 
@@ -1055,29 +1045,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             }
         }.apply { isDaemon = true }.start()
     }
-
-    /** この出力先で途切れなくなった量を覚える（次に起動したとき、そこから始める） */
-    private fun rememberAudio() {
-        if (!config.bool("audioLearn", true)) return
-        val l = NativeLib.getAudioLearned()
-        NativeLib.getStatsInto(statsBuf)
-        AudioRoute.remember(this, global, l[0], l[1], statsBuf[4] > underrunBase)
-        underrunBase = statsBuf[4]
-    }
-
-    /** このゲームで途切れなくなった量と、覚えた重い場面を残す（第27弾） */
-    private fun rememberAudioGame() {
-        if (!config.bool("audioLearn", true)) return
-        val l = NativeLib.getAudioLearned()
-        val old = config.game.getString("audioLearnFloor", null)?.toIntOrNull()
-        NativeLib.getStatsInto(statsBuf)
-        val f = if (statsBuf[4] > underrunBaseGame || old == null) l[0] else maxOf(1200, minOf(l[0], old) - 120)
-        underrunBaseGame = statsBuf[4]
-        val e = config.game.edit().putString("audioLearnFloor", f.toString())
-        if (config.bool("audioHeavyLearn", true)) e.putString("audioHeavyKeys", NativeLib.getAudioHeavyKeys())
-        e.apply()
-    }
-    private var underrunBaseGame = 0
 
     private fun updateStats() {
         val s = statsBuf.also { NativeLib.getStatsInto(it) }
@@ -1621,13 +1588,12 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         return out
     }
 
-    /** 第27弾：バッテリーセーバーを見つけたら知らせ、音の余裕を増やす（切り替えたときも） */
+    /** 第27弾：バッテリーセーバーを見つけたら知らせる（切り替えたときも） */
     private var powerSaveWarned = false
     private var powerSaveReceiver: android.content.BroadcastReceiver? = null
     private fun checkPowerSave() {
         val pm = getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager ?: return
         val on = pm.isPowerSaveMode
-        NativeLib.setOsPowerSave(on && config.bool("powerSaveAudio", true))
         if (on && !powerSaveWarned && config.bool("powerSaveWarn", true)) {
             powerSaveWarned = true
             Toast.makeText(this, R.string.power_save_warn, Toast.LENGTH_LONG).show()
@@ -1640,36 +1606,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             runCatching { registerReceiver(r, android.content.IntentFilter(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)) }
             powerSaveReceiver = r
         }
-    }
-
-    // ---- 第27弾：音のブツブツ ----
-
-    /** 出力先ごとのイコライザー：出力先が変わったら、その出力先で前に使った設定に切り替える */
-    private var eqRouteNow: String? = null
-    private fun eqPack() = listOf(global.getString("eqPreset", "flat") ?: "flat", global.getString("eqLow", "0") ?: "0", global.getString("eqMid", "0") ?: "0", global.getString("eqHigh", "0") ?: "0").joinToString(",")
-    private fun applyRouteEq() {
-        if (!config.bool("eqPerRoute", false)) return
-        val route = AudioRoute.routeKey(this)
-        if (route == eqRouteNow) return
-        eqRouteNow = route
-        val saved = global.getString("eq@$route", null)
-        if (saved == null) {
-            global.edit().putString("eq@$route", eqPack()).apply()
-            return
-        }
-        val p = saved.split(',')
-        if (p.size != 4 || saved == eqPack()) return
-        global.edit().putString("eqPreset", p[0]).putString("eqLow", p[1]).putString("eqMid", p[2]).putString("eqHigh", p[3]).apply()
-        config = GameConfig(this, store, romName).also { it.overrides = retryOverrides; it.known = knownCompat }
-        applySettings()
-        Toast.makeText(this, getString(R.string.eq_route_switched, p[0]), Toast.LENGTH_SHORT).show()
-    }
-    /** 設定画面から戻ったら、今の出力先の設定として覚え直す */
-    private fun rememberRouteEq() {
-        if (!config.bool("eqPerRoute", false)) return
-        val route = AudioRoute.routeKey(this)
-        eqRouteNow = route
-        global.edit().putString("eq@$route", eqPack()).apply()
     }
 
     /** Bluetooth の音と 2.4GHz の Wi-Fi で通信プレイ：電波がぶつかって音も通信も途切れやすいので知らせる（1 回） */
@@ -1727,23 +1663,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             btWifiWarned = true
             showDialog(PadDialog(this).setTitle(R.string.bt_wifi_warn_title).setMessage(R.string.bt_wifi_warn).setPositiveButton(android.R.string.ok, null))
         }
-    }
-
-    /** 画面の録画（Android 15）：録画中は音を多めにためる */
-    private var screenRecCb: java.util.function.Consumer<Int>? = null
-    private fun startScreenRecordingWatch() {
-        if (Build.VERSION.SDK_INT < 35 || screenRecCb != null || !config.bool("audioExtras", true)) return
-        runCatching {
-            val cb = java.util.function.Consumer<Int> { state -> NativeLib.setAudioCondition(1, state == android.view.WindowManager.SCREEN_RECORDING_STATE_VISIBLE) }
-            val st = windowManager.addScreenRecordingCallback(mainExecutor, cb)
-            NativeLib.setAudioCondition(1, st == android.view.WindowManager.SCREEN_RECORDING_STATE_VISIBLE)
-            screenRecCb = cb
-        }
-    }
-    private fun stopScreenRecordingWatch() {
-        val cb = screenRecCb ?: return
-        if (Build.VERSION.SDK_INT >= 35) runCatching { windowManager.removeScreenRecordingCallback(cb) }
-        screenRecCb = null
     }
 
     /** Java の GC の回数を伝える（音が途切れた原因に「GC」を出す） */
@@ -2357,9 +2276,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         "android.gbaRamInit", "android.mirroring", "android.vbaBugCompat", "android.gbaPrefetch", "android.noHaltBug",
         "android.romPad", "android.repairHeader")
     private val liveKeys = setOf(
-        "android.colorTarget", "android.colorFormula", "android.colorTone", "android.audioInterp", "android.audioStereo",
-        "android.audioNormalize", "android.audioBass", "android.audioCrossfeed", "android.eqLow", "android.eqMid", "android.eqHigh",
-        "android.denoise", "android.reverb")
+        "android.colorTarget", "android.colorFormula", "android.colorTone")
 
     private fun cfgPairs(c: GameConfig): List<Pair<String, String>> = runCatching {
         val (k, v) = c.nativeConfig(bootGameCode, bootRefresh)
@@ -2746,13 +2663,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 NativeLib.setAudioBluetooth(AudioRoute.isBluetooth(this@EmulatorActivity))
                 btAudioTip()
                 reopenAudioSoon()
-                applyRouteEq()
                 checkBtWifiInterference()
             }
             override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>?) {
                 NativeLib.setAudioBluetooth(AudioRoute.isBluetooth(this@EmulatorActivity))
                 reopenAudioSoon()
-                applyRouteEq()
             }
         }.also { audioRouteStarted = android.os.SystemClock.uptimeMillis(); am?.registerAudioDeviceCallback(it, handler) }
     }
@@ -2953,9 +2868,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         relaunchAfterClose(Intent(intent).setClass(this, EmulatorActivity::class.java))
     }
 
-    /** 起動したときの音の補間の方式（自動のときは端末の性能で決めた値） */
-    private var baseAudioInterp = 0
-
     // ---- 音の出力の取り合い（電話・ほかのアプリの音） ----
     private var focusRequest: android.media.AudioFocusRequest? = null
     private var focusMuted = false
@@ -3043,22 +2955,22 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                         // 画面を開き直すまで音が出なかった）。消音にはせず鳴らし続け、次に画面へ戻ったとき取り直す
                         focusRequest = null
                         if (focusMuted) { focusMuted = false; applyAudioEnabled() }
-                        if (focusDucked) { focusDucked = false; NativeLib.setAudioFilter(config.int("audioGain", 100), config.int("lowPass", 0)) }
+                        if (focusDucked) { focusDucked = false; NativeLib.setAudioFilter(config.int("audioGain", 100)) }
                     }
                     android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
                         if (config.bool("focusDuck", false)) {
                             // 設定：消さずに小さく混ぜて鳴らす
                             focusDucked = true
-                            NativeLib.setAudioFilter(config.int("audioGain", 100) / 4, config.int("lowPass", 0))
+                            NativeLib.setAudioFilter(config.int("audioGain", 100) / 4)
                         } else {
                             focusMuted = true
                             applyAudioEnabled() // 電話・ほかのアプリの音のあいだは消す（ゲームは止めない）
                             Toast.makeText(this, R.string.audio_off_focus_toast, Toast.LENGTH_SHORT).show()
                         }
                     }
-                    android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> NativeLib.setAudioFilter(config.int("audioGain", 100) / 3, config.int("lowPass", 0))
+                    android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> NativeLib.setAudioFilter(config.int("audioGain", 100) / 3)
                     android.media.AudioManager.AUDIOFOCUS_GAIN -> {
-                        NativeLib.setAudioFilter(config.int("audioGain", 100), config.int("lowPass", 0))
+                        NativeLib.setAudioFilter(config.int("audioGain", 100))
                         focusDucked = false
                         if (focusMuted) {
                             focusMuted = false
@@ -3076,7 +2988,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         focusRequest = null
         if (focusDucked) {
             focusDucked = false
-            NativeLib.setAudioFilter(config.int("audioGain", 100), config.int("lowPass", 0))
+            NativeLib.setAudioFilter(config.int("audioGain", 100))
         }
         if (focusMuted) {
             focusMuted = false
@@ -3201,7 +3113,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             h > 35f -> { cpuLowCount = 0; 0 }
             else -> cpuLevel
         }
-        NativeLib.setAudioCondition(2, h < 18f) // 余裕がないあいだは音を多めにためる（第27弾）
         if (level == cpuLevel) return
         cpuLevel = level
         applyLightLevel(maxOf(thermalLevel, cpuLevel))
@@ -3221,9 +3132,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     /** 0 = ふつう、1 = 少し軽く、2 = もっと軽く */
     private fun applyLightLevel(level: Int) {
-        // 音の計算をまず軽くする（sinc → 3 次 → 線形。標準（0）のときは変えない）
-        val interp = baseAudioInterp
-        if (interp > 0) NativeLib.setAudioInterp(if (level == 0) interp else minOf(interp, if (level == 1) 3 else 2))
         when (level) {
             0 -> {
                 NativeLib.setScreenEffect(config.screenEffect())
@@ -3252,7 +3160,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val want = !charging && level in 1..limit
         if (want == batterySaving) return
         batterySaving = want
-        NativeLib.setAudioPowerSaving(want && config.bool("audioPowerSaveLow", true)) // 電池が少ないときは、音も省電力の出し方に
         NativeLib.setPowerSave(want || config.bool("powerSave", false))
         if (want) Toast.makeText(this, getString(R.string.battery_save_on, level), Toast.LENGTH_SHORT).show()
     }
@@ -3263,7 +3170,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val pm = getSystemService(PowerManager::class.java) ?: return
         val headroom = pm.getThermalHeadroom(10)
         if (headroom.isNaN()) return
-        // 第29弾：熱くなってきたら、高画質の拡大・音の補間・重い音の効果も軽くする（ランアヘッドがなくても）
+        // 第29弾：熱くなってきたら、高画質の拡大も軽くする（ランアヘッドがなくても）
         if (config.bool("thermalLight", true)) {
             if (!thermalLightOn && headroom > 0.9f) {
                 thermalLightOn = true

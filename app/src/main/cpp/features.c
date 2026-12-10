@@ -1,11 +1,10 @@
 /*
  * mGBA for Android - 追加機能（mgba_jni.c の最後で #include する）
  *   互換性：VBA 互換・ミラーリング・待機場所の指定・ポケットプリンター・Dolphin 連動・
- *           eリーダーの画像読み取り・音のチャンネルのミュート・音量・高音カット・
+ *           eリーダーの画像読み取り・音のチャンネルのミュート・音量・
  *           スーパーゲームボーイの 2〜4 人・操作の記録と再生・メモリ / VRAM / IO の読み出し
  *   遅延  ：2 本目のエミュレーターでのランアヘッド（ボタンが変わったときだけ計算し直す）・
- *           音の速さの自動調整（DRC）・音のたまりの自動最小化・画面の切り替わりに合わせるモード・
- *           フレーム遅延・黒挿入・入力から表示までの計測
+ *           画面の切り替わりに合わせるモード・フレーム遅延・黒挿入・入力から表示までの計測
  */
 
 #ifndef MGBA_DEV
@@ -55,13 +54,8 @@ void FFmpegScale(const void* input, int iwidth, int iheight, unsigned istride, v
 }
 
 /* ======================================================================
- * 音の後処理：音量・高音カット
+ * 録画用：出した音を写しておく（録画しているときだけ）
  * ====================================================================== */
-static int audioGainPercent = 100; /* 0〜400 */
-static int lowPassLevel = 0;       /* 0 = なし、1 = 弱、2 = 強 */
-static float lpL = 0.f, lpR = 0.f;
-
-/* 録画用：出した音を写しておく（録画しているときだけ） */
 #define CAPTURE_FRAMES 65536
 static int16_t captureBuf[CAPTURE_FRAMES * 2];
 static atomic_uint captureHead = 0, captureTail = 0;
@@ -110,290 +104,27 @@ JNIEXPORT jint JNICALL JNI_FN(readAudioCapture)(JNIEnv* env, jclass clazz, jshor
 	return (jint) n;
 }
 
-static void audioPostProcessFx(int16_t* s, unsigned frames);
-/* 直流を切る（GB の音は直流が乗っていて、鳴り始め・止まりに「プツ」と鳴る。約 10Hz より下を切る） */
-static float dcPrevInL = 0, dcPrevInR = 0, dcOutL = 0, dcOutR = 0;
-static void audioDcCut(int16_t* s, unsigned frames) {
-	if (!atomic_load(&dcCutOn)) return;
-	/* 48kHz で約 10Hz。ゲームボーイは約 50Hz（v1.11.3）：本物の GB・GBC は出力にコンデンサーがあり、低すぎる音（5〜15Hz の揺れ）は出ない。
-	 * mGBA 0.10 の GB の音にはこの揺れが大きく残っていて（手元の試験で全体の約 2 割）、スピーカーではボコボコ・ノイズのように聞こえていた。
-	 * 新しい mGBA（開発版）と同じくらい（約 1.5%）まで減る */
-	const float r = (core && core->platform(core) == mPLATFORM_GB) ? 0.9935f : 0.9987f;
-	/* v1.5.6：ゲームボーイの音は直流の分だけ片側に寄っていて、直流を切ると、音が鳴り始めた瞬間などに波が
-	 * はみ出して、いきなり切られていた（ブチブチ・ビリビリの元）。少し小さくしてゆとりを作り、はみ出す分は
-	 * なめらかに抑える */
-	const float head = 1.f; /* 音量はコアの側で下げた（v1.7.1） */
-	for (unsigned i = 0; i < frames; ++i) {
-		float l = s[i * 2], rr = s[i * 2 + 1];
-		dcOutL = l - dcPrevInL + r * dcOutL;
-		dcOutR = rr - dcPrevInR + r * dcOutR;
-		dcPrevInL = l;
-		dcPrevInR = rr;
-		s[i * 2] = afxClip(dcOutL * head);
-		s[i * 2 + 1] = afxClip(dcOutR * head);
-	}
-}
-
-static void audioPostProcess(int16_t* s, unsigned frames) {
-	audioDcCut(s, frames);
-	/* 第31弾：HuC3 のブザー */
-	int left = atomic_load(&huc3BeepLeft);
-	if (left > 0) {
-		static const float freq[4] = { 2093.f, 2637.f, 3136.f, 4186.f };
-		static float phase = 0;
-		float step = freq[atomic_load(&huc3BeepTone) & 3] / (float) SAMPLE_RATE;
-		unsigned n = frames < (unsigned) left ? frames : (unsigned) left;
-		for (unsigned i = 0; i < n; ++i) {
-			phase += step;
-			if (phase >= 1.f) phase -= 1.f;
-			int v = phase < 0.5f ? 5000 : -5000;
-			for (int c = 0; c < 2; ++c) {
-				int x = s[i * 2 + c] + v;
-				s[i * 2 + c] = (int16_t) (x > 32767 ? 32767 : x < -32768 ? -32768 : x);
-			}
-		}
-		atomic_fetch_sub(&huc3BeepLeft, (int) n);
-	}
-	afxProcess(s, frames); /* ステレオ・低音・広がり・音量そろえ */
-	afxSeam(s, frames);    /* ロールバックで巻き戻した直後のつなぎ目 */
-	audioPostProcessFx(s, frames);
-	if (atomic_load(&captureOn)) {
-		audioCapture(s, frames);
-	}
-}
-
-static void audioPostProcessFx(int16_t* s, unsigned frames) {
-	/* 第31弾：音量を変えたときは、約 10ms かけてなめらかに変える（いきなり変えると「ジジッ」と鳴る） */
-	static float gCur = 1.f;
-	float gWant = (float) audioGainPercent / 100.f;
-	if (!atomic_load(&volumeRamp)) gCur = gWant;
-	if (audioGainPercent == 100 && lowPassLevel == 0 && fabsf(gCur - 1.f) < 0.0005f) {
-		gCur = 1.f;
-		return;
-	}
-	float a = lowPassLevel == 2 ? 0.35f : lowPassLevel == 1 ? 0.6f : 1.f;
-	float gStep = 1.f - expf(-1.f / ((float) SAMPLE_RATE * 0.01f));
-	for (unsigned i = 0; i < frames; ++i) {
-		gCur += gStep * (gWant - gCur);
-		float g = gCur;
-		float l = s[i * 2] * g;
-		float r = s[i * 2 + 1] * g;
-		lpL += a * (l - lpL);
-		lpR += a * (r - lpR);
-		l = afxSoft(lpL); /* 第29弾：大きすぎる音はなめらかに抑える */
-		r = afxSoft(lpR);
-		if (l > 32767.f) l = 32767.f;
-		if (l < -32768.f) l = -32768.f;
-		if (r > 32767.f) r = 32767.f;
-		if (r < -32768.f) r = -32768.f;
-		s[i * 2] = (int16_t) l;
-		s[i * 2 + 1] = (int16_t) r;
-	}
-}
-
 JNIEXPORT void JNICALL JNI_FN(setAudioChannelEnabled)(JNIEnv* env, jclass clazz, jint channel, jboolean enable) {
 	(void) env;
 	(void) clazz;
 	pthread_mutex_lock(&coreLock);
 	if (core && core->enableAudioChannel) {
 		core->enableAudioChannel(core, (size_t) channel, enable);
-		if (atomic_load(&volumeRamp)) afxSeamPending = true; /* 第31弾：入・切の段差を短くなめらかにつなぐ */
 	}
 	pthread_mutex_unlock(&coreLock);
 }
 
-JNIEXPORT void JNICALL JNI_FN(setAudioFilter)(JNIEnv* env, jclass clazz, jint gainPercent, jint lowPass) {
+JNIEXPORT void JNICALL JNI_FN(setAudioFilter)(JNIEnv* env, jclass clazz, jint gainPercent) {
 	(void) env;
 	(void) clazz;
-	audioGainPercent = gainPercent < 0 ? 0 : gainPercent > 400 ? 400 : gainPercent;
-	raSetGain((float) audioGainPercent / 100.f); /* RetroArch の volume gain と同じ掛け算 */
-	lowPassLevel = lowPass;
+	int g = gainPercent < 0 ? 0 : gainPercent > 400 ? 400 : gainPercent;
+	raSetGain((float) g / 100.f); /* RetroArch の volume gain と同じ掛け算 */
 }
 
 /* ======================================================================
- * 音の速さの自動調整（DRC）と、音のたまりの自動最小化
- *   DRC：画面に合わせて進めるモードのとき、音のたまりが目標より多ければ少しだけ速く、
- *        少なければ少しだけ遅く音を作る（最大 ±0.5%、耳では分からない）。
- *   自動最小化：音が途切れたら少し増やし、しばらく途切れなければ少し減らす。
+ * 途切れの原因の記録と、音の診断ログ
  * ====================================================================== */
-static bool drcEnabled = false;
-static bool drcGentle = false;
-static bool audioAutoTune = false;
-static int audioAutoMin = 1200; /* 自動で減らすときの下限（約 25ms） */
 static unsigned lastUnderruns = 0;
-static int stableFrames = 0;
-static double drcRatio = 1.0;
-
-/* 第28弾：音の出口の本当の速さを測る（AAudio の getTimestamp）。
- *   端末の音の時計は 48000Hz ちょうどではなく、少しだけずれていることが多い（±0.1% くらい）。
- *   たまりだけを見て合わせると、ずれの分だけいつも少し足りない／多い状態になり、ゆれて途切れやすい。
- *   本当の速さをかけてから、たまりで細かく合わせる。 */
-static double drcClock = 1.0;             /* 本当の速さ ÷ 48000（ならした値） */
-static int64_t drcTsPos0 = -1, drcTsTime0 = 0, drcTsLast = 0;
-
-static int audioAutoFloor = 1920;      /* v1.11.12：25ms → 40ms（少ない量から始めて途切れ（プツ）を重ねていた）。 これより下げない（途切れた量 + ゆとり。途切れるたびに上がる） */
-static unsigned audioMinFill = 0xFFFFFFFFu; /* この 10 秒で、フレームを作る直前にたまっていた量のいちばん少ないとき */
-
-/* 外部ディスプレイ（HDMI・ミラー）の表示が遅れるとき、音もその分遅らせて合わせる（第26弾）
- *   画面に出た時刻から測った「出してから映るまで」が長いぶん、音のたまりを増やす（最大 200ms） */
-static atomic_bool extDisplayAv = false;
-static int extAvExtra = 0; /* 今足している量（フレーム） */
-
-static void extAvUpdate(void) {
-	int want = 0;
-	if (atomic_load(&extDisplayAv)) {
-		int64_t lat = atomic_load(&presentLatencyNs);
-		if (lat > 40000000LL) {
-			int64_t ms = (lat - 20000000LL) / 1000000LL;
-			if (ms > 200) ms = 200;
-			want = (int) (ms * 48);
-		}
-	}
-	if (want == extAvExtra) return;
-	/* 音のたまりの下限と目標を、増やした分だけ動かす */
-	audioAutoFloor += want - extAvExtra;
-	if (audioAutoFloor < 1200) audioAutoFloor = 1200;
-	audioSyncFrames += want - extAvExtra;
-	if (audioSyncFrames < 600) audioSyncFrames = 600;
-	if (audioSyncFrames > 13000) audioSyncFrames = 13000;
-	audioPrefillFrames = audioSyncFrames * 2 / 3;
-	if (want != 0 || extAvExtra != 0) LOGI("外部ディスプレイの遅れに合わせて、音を %d ms 遅らせます", want / 48);
-	extAvExtra = want;
-}
-
-static int audioAutoFloorNow(void) {
-	return audioAutoFloor;
-}
-
-/* ======================================================================
- * 第27弾：音が途切れやすい「とき」を見つけて、その間だけ音を多めにためる
- *   ・バッテリーセーバー中（Android の設定）
- *   ・画面を録画しているとき（Android 15 で分かる）
- *   ・通信プレイで相手を待つことがあるとき
- *   ・CPU に余裕がないとき（Android 16 の CPU の余裕・計算時間）
- *   ・前に重くなった場面に入ったとき（場面を覚える）
- * ====================================================================== */
-enum { AC_POWER_SAVE = 0, AC_SCREEN_REC = 1, AC_CPU_LOW = 2, AC_COUNT = 3 };
-static atomic_bool audioCond[AC_COUNT];
-static int audioExtraNow = 0;        /* 今足している量（フレーム） */
-static int64_t netWaitSeenAt = 0;    /* 通信で待った最後の時刻 */
-static int64_t netWaitLastTotal = 0;
-static int emuUsAvg = 0;             /* 計算時間のならし（マイクロ秒） */
-static atomic_int audioExtraReason = 0; /* 足している理由（ビット。表示・テスト用） */
-
-/* 重い場面：場面の印（画面の設定など）を覚え、同じ印が出たら前もってためる */
-#define HEAVY_MAX 128
-static uint32_t heavyKeys[HEAVY_MAX];
-static int heavyCount = 0;
-static uint32_t heavyRecent[32];      /* 直近のフレームの印 */
-static int heavyRecentPos = 0;
-static int heavyBoostLeft = 0;        /* 前もってためている残りフレーム */
-static atomic_int heavyHits = 0;
-
-static uint32_t sceneKey(void) {
-	if (!core) return 0;
-	uint32_t k = 2166136261u;
-#define HK(v) do { k ^= (uint32_t) (v); k *= 16777619u; } while (0)
-	if (core->platform(core) == mPLATFORM_GBA) {
-		HK(core->busRead16(core, 0x04000000)); /* DISPCNT：BG の方式・出しているもの */
-		HK(core->busRead16(core, 0x04000050)); /* BLDCNT：半透明 */
-		HK(core->busRead16(core, 0x04000048)); /* WININ */
-	} else {
-		struct GB* gb = core->board;
-		HK(core->busRead8(core, 0xFF40)); /* LCDC */
-		HK(gb->memory.currentBank);
-	}
-#undef HK
-	return k ? k : 1;
-}
-
-static bool heavyKnown(uint32_t key) {
-	for (int i = 0; i < heavyCount; ++i) if (heavyKeys[i] == key) return true;
-	return false;
-}
-
-static void heavyRemember(uint32_t key) {
-	if (!key || heavyKnown(key)) return;
-	if (heavyCount < HEAVY_MAX) heavyKeys[heavyCount++] = key;
-	else { memmove(heavyKeys, heavyKeys + 1, sizeof(heavyKeys[0]) * (HEAVY_MAX - 1)); heavyKeys[HEAVY_MAX - 1] = key; }
-}
-
-/* 毎フレーム：場面の印を覚え、重かったら少し前までの印を「重い場面」に入れる */
-static void heavyFrame(bool heavyNow) {
-	if (!audioHeavyLearn) return;
-	uint32_t key = sceneKey();
-	heavyRecent[heavyRecentPos] = key;
-	heavyRecentPos = (heavyRecentPos + 1) & 31;
-	if (heavyNow) {
-		/* 重くなる 0.1〜0.5 秒前の場面を覚える（同じ場面に入ったら前もってためる） */
-		for (int i = 6; i < 30; i += 6) heavyRemember(heavyRecent[(heavyRecentPos - i + 64) & 31]);
-		heavyRemember(key);
-	}
-	if (key && heavyKnown(key)) {
-		if (heavyBoostLeft == 0) atomic_fetch_add(&heavyHits, 1);
-		heavyBoostLeft = 180; /* 3 秒 */
-	} else if (heavyBoostLeft > 0) {
-		--heavyBoostLeft;
-	}
-}
-
-static void audioExtraUpdate(void) {
-	int want = 0, why = 0;
-	if (audioExtrasOn) {
-		if (atomic_load(&powerSaveOn)) { want += 960; why |= 1; }
-		if (atomic_load(&audioCond[AC_SCREEN_REC])) { want += 960; why |= 2; }
-		int64_t now = nowNs();
-		int64_t wt = atomic_load(&netWaitTotalNs);
-		if (wt - netWaitLastTotal > 2000000LL) netWaitSeenAt = now; /* この 1 秒で 2ms 以上待った */
-		netWaitLastTotal = wt;
-		if (netActive && netWaitSeenAt && now - netWaitSeenAt < 10000000000LL) { want += 1440; why |= 4; }
-		if (atomic_load(&audioCond[AC_CPU_LOW]) || emuUsAvg > 13000) { want += 960; why |= 8; }
-		if (heavyBoostLeft > 0) { want += 1440; why |= 16; }
-	}
-	if (want > 3840) want = 3840;
-	atomic_store(&audioExtraReason, why);
-	if (want == audioExtraNow) return;
-	audioAutoFloor += want - audioExtraNow;
-	if (audioAutoFloor < 1200) audioAutoFloor = 1200;
-	audioSyncFrames += want - audioExtraNow;
-	if (audioSyncFrames < 600) audioSyncFrames = 600;
-	if (audioSyncFrames > 13000) audioSyncFrames = 13000;
-	audioPrefillFrames = audioSyncFrames * 2 / 3;
-	LOGI("音のたまりを %+d ms（理由 %x）", (want - audioExtraNow) / 48, why);
-	audioExtraNow = want;
-}
-
-static void audioExtrasReset(void) {
-	audioExtraNow = 0;
-	netWaitSeenAt = 0;
-	netWaitLastTotal = atomic_load(&netWaitTotalNs);
-	emuUsAvg = 0;
-	heavyCount = 0;
-	heavyRecentPos = 0;
-	memset(heavyRecent, 0, sizeof(heavyRecent));
-	heavyBoostLeft = 0;
-	audioExtrasOn = true;
-	audioHeavyLearn = true;
-	atomic_store(&audioExtraReason, 0);
-}
-
-/* 重い場面の印を、文字にして返す・読み込む（ゲームごとに覚えておく） */
-static void heavyKeysToString(char* out, size_t n) {
-	size_t pos = 0;
-	out[0] = 0;
-	for (int i = 0; i < heavyCount && pos + 10 < n; ++i) pos += (size_t) snprintf(out + pos, n - pos, "%s%08x", i ? "," : "", heavyKeys[i]);
-}
-
-static void heavyKeysFromString(const char* s) {
-	heavyCount = 0;
-	while (s && *s && heavyCount < HEAVY_MAX) {
-		char* end = NULL;
-		unsigned long v = strtoul(s, &end, 16);
-		if (end == s) break;
-		if (v) heavyKeys[heavyCount++] = (uint32_t) v;
-		s = *end == ',' ? end + 1 : end;
-	}
-}
 
 /* 途切れの原因を数える（第26弾）：0 = 計算が間に合わない、1 = 音の出力（端末）、2 = 切り替え（早送り・スローなど）、3 = そのほか（GC・温度・ほかのアプリ） */
 static atomic_int underrunCause[5];
@@ -416,29 +147,11 @@ static void underrunClassify(void) {
 	LOGI("音が途切れました（原因：%s）", names[cause]);
 }
 
-/* 起動した直後の数秒は、音を多めにためておく（読み込みで重い時期の途切れを防ぐ） */
-static int startBoostLeft = 0;
-static int startBoostAmount = 0;
-
-/* 少しのあいだ音を多めにためる（ステートセーブなど、重い仕事の前に） */
-static void audioTempBoost(int amount, int frames) {
-	if (startBoostAmount) return; /* もう増やしている */
-	startBoostAmount = amount;
-	startBoostLeft = frames;
-	audioSyncFrames += amount;
-	audioPrefillFrames = audioSyncFrames * 2 / 3;
-}
-
-static void audioAutoTuneUpdate(void) {
-	{
-		int us = atomic_load(&statEmuUs);
-		emuUsAvg = emuUsAvg ? (emuUsAvg * 15 + us) / 16 : us;
-		heavyFrame(us > 14000);
-	}
+/* 毎フレーム：途切れが増えたら原因を記録し、診断がオンなら 5 秒ごとに 1 行出す */
+static void audioDiagUpdate(void) {
 	unsigned u = raDiagPipeUnderruns();
 	if (u != lastUnderruns) {
 		underrunClassify();
-		if (audioHeavyLearn) heavyFrame(true); /* 途切れた場面も「重い場面」として覚える */
 		lastUnderruns = u;
 	}
 	/* 診断ログ（android.audioDiag=1 のときだけ。既定オフ）。
@@ -1118,9 +831,6 @@ struct ExtraConfig {
 	char dolphin[64];
 	int aheadFrames; /* 2 本目のランアヘッド */
 	int gain;
-	int lowPass;
-	bool drc;
-	bool audioAuto;
 	int videoSync;   /* 0 = 音に合わせる、1〜4 = 画面の切り替わり N 回ごとに 1 フレーム */
 	int frameDelayMs;
 	bool bfi;
@@ -1137,9 +847,6 @@ static void extraParse(const char* k, const char* v) {
 	else if (!strcmp(k, "dolphin")) snprintf(extra.dolphin, sizeof(extra.dolphin), "%s", v);
 	else if (!strcmp(k, "aheadFrames")) extra.aheadFrames = atoi(v);
 	else if (!strcmp(k, "gain")) extra.gain = atoi(v);
-	else if (!strcmp(k, "lowPass")) extra.lowPass = atoi(v);
-	else if (!strcmp(k, "drc")) extra.drc = atoi(v) != 0;
-	else if (!strcmp(k, "audioAuto")) extra.audioAuto = atoi(v) != 0;
 	else if (!strcmp(k, "videoSync")) extra.videoSync = atoi(v);
 	else if (!strcmp(k, "frameDelay")) extra.frameDelayMs = atoi(v);
 	else if (!strcmp(k, "bfi")) extra.bfi = atoi(v) != 0;
@@ -1177,48 +884,14 @@ static void extraAfterLoad(const char* romPath, char** patches, int patchCount) 
 	 *   読み込み時に送り、設定画面から戻ったときは setAudioDiag で即時反映する。
 	 *   v1.16.12〜v1.16.13 のフラグファイル方式（記録フォルダに audio_diag を手で作る）は廃止した
 	 *   （Android/data にファイルを作れない端末があったため） */
-	audioGainPercent = extra.gain;
-	lowPassLevel = extra.lowPass;
-	drcEnabled = extra.drc || extra.videoSync > 0;
-	drcGentle = false;
-	drcRatio = 1.0;
-	audioAutoTune = extra.audioAuto;
-	lastUnderruns = atomic_load(&underruns);
-	stableFrames = 0;
-	audioAutoFloor = 1920;
-	/* v1.14.4：ゲームボーイは 64ms より下げない（RetroArch の既定の遅れと同じ。途切れを防ぐ） */
-	int minFrames = (int) ((int64_t) minSyncFrames * (SAMPLE_RATE > 0 ? SAMPLE_RATE : 48000) / 1000);
-	if (minFrames > 16384 / 2) minFrames = 16384 / 2; /* たまり場（16384）に入りきる量まで */
-	minSyncAbsFrames = minFrames;
-	if (minFrames > audioAutoFloor) audioAutoFloor = minFrames;
-	if (audioSyncFrames < audioAutoFloor) {
-		audioSyncFrames = audioAutoFloor;
-		audioPrefillFrames = audioSyncFrames * 2 / 3;
+	{
+		int g = extra.gain < 0 ? 0 : extra.gain > 400 ? 400 : extra.gain;
+		raSetGain((float) g / 100.f); /* 音量（RetroArch の volume gain と同じ掛け算） */
 	}
-	audioMinFill = 0xFFFFFFFFu;
-	extAvExtra = 0;
-	audioExtraNow = 0;
+	lastUnderruns = atomic_load(&underruns);
 	for (int i = 0; i < 5; ++i) atomic_store(&underrunCause[i], 0);
 	ucLastClear = atomic_load(&clearCount);
 	ucLastXruns = atomic_load(&audioXrunTotal);
-	if (audioLearnedFloorGame > audioLearnedFloor) audioLearnedFloor = audioLearnedFloorGame; /* このゲームで覚えた量のほうが多ければ、そちら（第27弾） */
-	if (audioLearnedFloor > audioAutoFloor && audioLearnedFloor <= 4800) {
-		/* この端末・この出力先で、前に途切れなくなった量から始める（最初の数回の途切れをなくす） */
-		audioAutoFloor = audioLearnedFloor;
-		if (audioSyncFrames < audioAutoFloor) {
-			audioSyncFrames = audioAutoFloor;
-			audioPrefillFrames = audioSyncFrames * 2 / 3;
-		}
-	}
-	startBoostAmount = 0;
-	startBoostLeft = 0;
-	if (atomic_load(&audioStartBoost)) {
-		audioTempBoost(1440, 300); /* 起動して 5 秒は 30ms 多めに */
-	}
-	if (atomic_load(&drcAlways) && !drcEnabled) {
-		drcEnabled = true; /* 画面同期モード以外でも、音のたまりに合わせて少しだけ速さを変える（±0.3%） */
-		drcGentle = true;
-	}
 	if (extra.printer) {
 		printerAttach();
 	}

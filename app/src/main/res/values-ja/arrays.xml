@@ -91,14 +91,10 @@
     <string-array name="ghost_entries"><item>なし</item><item>少し</item><item>ふつう</item><item>強い</item><item>GB の液晶を再現（黒くなるのは速く、白に戻るのは遅い）</item></string-array>
     <string-array name="colortarget_entries"><item>ゲームの機種に合わせる</item><item>GBA の液晶（GB・GBC のゲームも）</item><item>GBC の液晶（GBA のゲームも）</item></string-array>
     <string-array name="shotscale_entries"><item>そのまま（1 倍）</item><item>2 倍</item><item>3 倍</item><item>4 倍</item><item>6 倍</item><item>画面に合わせる（収まるいちばん大きい整数倍）</item></string-array>
-    <string-array name="interp_entries"><item>標準（なめらか・帯域制限）</item><item>最も近い（昔の機械のようなざらつき）</item><item>線形</item><item>3 次</item><item>sinc（いちばん正確）</item></string-array>
-    <string-array name="stereo_entries"><item>ステレオ</item><item>モノラル</item><item>左右を入れ替える</item></string-array>
-    <string-array name="bass_entries"><item>しない</item><item>少し（+4dB）</item><item>ふつう（+8dB）</item><item>強く（+12dB）</item></string-array>
     <string-array name="fx_entries"><item>自動（端末の性能に合わせて高精細に）</item><item>なし</item><item>液晶の格子</item><item>走査線</item><item>輪郭をなめらかに（Scale2x）</item><item>ブラウン管（CRT）</item><item>斜めをなめらかに（xBR 風・軽い）</item><item>色をなじませる（HQ2x 風）</item><item>xBR（本格・斜めの線をなめらかに）</item><item>2 段の高精細拡大（xBR を 2 回・4 倍）</item><item>FSR 方式（なめらかに拡大して輪郭を強める）</item><item>液晶（サブピクセル・赤緑青のしま）</item></string-array>
     <string-array name="g_fx_entries"><item>共通の設定に従う</item><item>自動（端末の性能に合わせて高精細に）</item><item>なし</item><item>液晶の格子</item><item>走査線</item><item>輪郭をなめらかに（Scale2x）</item><item>ブラウン管（CRT）</item><item>斜めをなめらかに（xBR 風・軽い）</item><item>色をなじませる（HQ2x 風）</item><item>xBR（本格・斜めの線をなめらかに）</item><item>2 段の高精細拡大（xBR を 2 回・4 倍）</item><item>FSR 方式（なめらかに拡大して輪郭を強める）</item><item>液晶（サブピクセル・赤緑青のしま）</item></string-array>
     <string-array name="framedelay_entries"><item>自動（計算の速さに合わせる）</item><item>使わない</item><item>2ms</item><item>4ms</item><item>6ms</item><item>8ms</item><item>10ms</item></string-array>
     <string-array name="gain_entries"><item>50%</item><item>75%</item><item>100%（そのまま）</item><item>125%</item><item>150%</item><item>200%</item></string-array>
-    <string-array name="lowpass_entries"><item>使わない</item><item>弱い</item><item>強い</item></string-array>
     <string-array name="rumble_entries"><item>弱い</item><item>ふつう</item><item>強い（最大）</item></string-array>
     <string-array name="rtcmode_entries"><item>今の時刻（ずらす時間を足す）</item><item>決めた日時から始める</item><item>別のタイムゾーンの時刻</item></string-array>
     <string-array name="channel_entries"><item>GB 音源 1（矩形波）</item><item>GB 音源 2（矩形波）</item><item>GB 音源 3（波形メモリ）</item><item>GB 音源 4（ノイズ）</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
@@ -126,11 +122,7 @@
     <string-array name="orientation_entries"><item>自動回転（端末の回転ロックに関係なく回す）</item><item>端末の設定に従う</item><item>横（左右は自動）</item><item>縦（上下は自動）</item></string-array>
     <string-array name="g_orientation_entries"><item>共通の設定に従う</item><item>自動回転（端末の回転ロックに関係なく回す）</item><item>端末の設定に従う</item><item>横（左右は自動）</item><item>縦（上下は自動）</item></string-array>
     <string-array name="menu_confirm_entries"><item>自動（日本語なら国内式）</item><item>国内式（◯ で決定・✕ でキャンセル）</item><item>国外式（✕ で決定・◯ でキャンセル）</item></string-array>
-    <string-array name="eq_entries"><item>フラット（変えない）</item><item>低音を強める</item><item>すっきり（高音を強める）</item><item>声・メロディを前に</item><item>イヤホン向け</item><item>スマホのスピーカー向け</item><item>カスタム（下の 3 つで決める）</item></string-array>
-    <string-array name="eqdb_entries"><item>-12dB</item><item>-9dB</item><item>-6dB</item><item>-3dB</item><item>0dB</item><item>+3dB</item><item>+6dB</item><item>+9dB</item><item>+12dB</item></string-array>
-    <string-array name="reverb_entries"><item>なし</item><item>少し</item><item>ふつう</item><item>多め</item></string-array>
     <string-array name="language_entries"><item>@string/lang_system</item><item>日本語</item><item>English</item><item>简体中文</item><item>繁體中文</item><item>한국어</item><item>Español</item><item>Português (Brasil)</item><item>Français</item><item>Deutsch</item><item>Italiano</item><item>Русский</item><item>Українська</item><item>Polski</item><item>Türkçe</item><item>العربية</item><item>Bahasa Indonesia</item><item>Tiếng Việt</item><item>ไทย</item><item>हिन्दी</item></string-array>
-    <string-array name="audio_backend_entries"><item>自動（Android 8.1 以前は Oboe）</item><item>AAudio（直接）</item><item>Oboe</item></string-array>
     <string-array name="vk_present_entries"><item>自動（MAILBOX → FIFO 最新 → IMMEDIATE）</item><item>MAILBOX（待たない・いちばん新しい絵）</item><item>FIFO 最新（切り替わりを待つ・いちばん新しい絵）</item><item>FIFO（いつも待つ）</item><item>IMMEDIATE（待たない・画面がずれることがある）</item><item>フロントバッファ（画面に出ている 1 枚へ直接描く。ずれることがある）</item></string-array>
     <string-array name="prefetch_entries"><item>ゲームのとおり</item><item>強制で入</item><item>強制で切</item></string-array>
     <string-array name="g_prefetch_entries"><item>共通の設定に従う</item><item>ゲームのとおり</item><item>強制で入</item><item>強制で切</item></string-array>
@@ -141,8 +133,6 @@
     <string-array name="gba_raminit_entries"><item>mGBA のまま（00）</item><item>すべて FF</item><item>ランダム</item></string-array>
     <string-array name="g_gba_raminit_entries"><item>共通の設定に従う</item><item>mGBA のまま（00）</item><item>すべて FF</item><item>ランダム</item></string-array>
     <string-array name="overdrive_entries"><item>なし</item><item>弱</item><item>強</item></string-array>
-    <string-array name="audio_cb_bursts_entries"><item>自動（端末まかせ）</item><item>バースト 1 回分</item><item>バースト 2 回分</item></string-array>
-    <string-array name="audio_cb_bursts_values"><item>0</item><item>1</item><item>2</item></string-array>
     <string-array name="gba_gpio_entries"><item>なし</item><item>ソウルドールアダプタ（レジェンズ）</item><item>マルチプラストオンシステム（プラストワールド）</item><item>AGB-006 赤外線（サイバードライブゾイド）</item></string-array>
     <string-array name="gba_gpio_values"><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
     <string-array name="zoid_actions"><item>合わせる</item><item>撃つ</item><item>跳ぶ</item><item>前へ</item><item>前へ＋撃つ</item><item>前へ＋跳ぶ</item><item>後ろへ</item></string-array>

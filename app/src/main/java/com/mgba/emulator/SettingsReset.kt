@@ -31,11 +31,37 @@ object SettingsReset {
 
     fun cleanupOnce(context: Context) {
         turboDefaultsOnce(context)
+        cleanupAudio2Once(context)
         val p = GameConfig.globalPrefs(context)
         if (p.getBoolean("cleanup_1_16_5", false)) return
         val e = p.edit()
         for (k in REMOVED) e.remove(k)
         e.putBoolean("cleanup_1_16_5", true).apply()
+    }
+
+    /**
+     * v1.16.18 で音の出し方を RetroArch と同じ形に作り替えたときに使わなくなった設定。
+     * 画面からも消えたので、保存してある値も 1 回だけ消す（残っていても読まれない）
+     */
+    private val REMOVED_AUDIO2 = listOf(
+        "audioInterp", "audioStereo", "audioNormalize", "audioBass", "audioCrossfeed",
+        "eqPreset", "eqLow", "eqMid", "eqHigh", "denoise", "reverb", "eqPerRoute",
+        "softLimit", "interpAutoLight", "fxAutoLightAudio", "lowPass", "volumeRamp",
+        "audioPlc", "drcClock", "drc", "audioAuto", "audioStartBoost", "saveBoost",
+        "audioShrink", "reopenFade", "exclusiveRetry", "audioBackendFallback", "audioBackend",
+        "audioFloat", "audioSpatial", "audioProMode", "usbAudioFast", "audioCbBursts",
+        "audioLearn", "audioExtras", "audioHeavyLearn", "audioSplitCore", "audioSameCluster",
+        "audioFixDevice", "audioPowerSaveLow", "lowLatency", "extDisplayAv", "rewindSound",
+        "drcAlways", "drcOutput", "audioWorker", "huc3Beep", "powerSaveAudio")
+
+    private fun cleanupAudio2Once(context: Context) {
+        val p = GameConfig.globalPrefs(context)
+        if (p.getBoolean("cleanup_audio2", false)) return
+        val e = p.edit()
+        for (k in REMOVED_AUDIO2) e.remove(k)
+        // 出力先ごとに覚えていた値（音の学習・出力先ごとのイコライザー）
+        for (k in p.all.keys) if (k.startsWith("audioLearn_") || k.startsWith("eq@")) e.remove(k)
+        e.putBoolean("cleanup_audio2", true).apply()
     }
 
     /*

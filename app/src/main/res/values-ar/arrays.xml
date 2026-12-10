@@ -77,14 +77,10 @@
     <string-array name="ghost_entries"><item>لا شيء</item><item>خفيف</item><item>عادي</item><item>قوي</item><item>محاكاة LCD الخاصة بـ GB (سريع في الإعتام، بطيء في العودة إلى الأبيض)</item></string-array>
     <string-array name="colortarget_entries"><item>مطابقة نظام اللعبة</item><item>GBA LCD (لألعاب GB/GBC أيضًا)</item><item>GBC LCD (لألعاب GBA أيضًا)</item></string-array>
     <string-array name="shotscale_entries"><item>الأصلي (1x)</item><item>2x</item><item>3x</item><item>4x</item><item>6x</item><item>ملاءمة الشاشة (أكبر تحجيم بأعداد صحيحة يتسع)</item></string-array>
-    <string-array name="interp_entries"><item>قياسي (ناعم، محدود النطاق)</item><item>الأقرب (خشن، مثل الأجهزة القديمة)</item><item>خطي</item><item>تكعيبي</item><item>Sinc (الأدق)</item></string-array>
-    <string-array name="stereo_entries"><item>ستيريو</item><item>أحادي</item><item>تبديل اليسار/اليمين</item></string-array>
-    <string-array name="bass_entries"><item>متوقف</item><item>خفيف (+4dB)</item><item>عادي (+8dB)</item><item>قوي (+12dB)</item></string-array>
     <string-array name="fx_entries"><item>تلقائي (جودة عالية حسب أداء الجهاز)</item><item>لا شيء</item><item>شبكة LCD</item><item>خطوط المسح</item><item>حواف ناعمة (Scale2x)</item><item>CRT</item><item>أقطار ناعمة (شبيه بـ xBR، خفيف)</item><item>مزج الألوان (شبيه بـ HQ2x)</item><item>xBR (كامل، خطوط قطرية ناعمة)</item><item>تكبير عالي الدقة بتمريرتين (xBR مرتين، 4x)</item><item>بأسلوب FSR (تكبير ناعم مع شحذ الحواف)</item><item>LCD (خطوط RGB للبكسلات الفرعية)</item></string-array>
     <string-array name="g_fx_entries"><item>استخدام الإعداد العام</item><item>تلقائي (جودة عالية حسب أداء الجهاز)</item><item>لا شيء</item><item>شبكة LCD</item><item>خطوط المسح</item><item>حواف ناعمة (Scale2x)</item><item>CRT</item><item>أقطار ناعمة (شبيه بـ xBR، خفيف)</item><item>مزج الألوان (شبيه بـ HQ2x)</item><item>xBR (كامل، خطوط قطرية ناعمة)</item><item>تكبير عالي الدقة بتمريرتين (xBR مرتين، 4x)</item><item>بأسلوب FSR (تكبير ناعم مع شحذ الحواف)</item><item>LCD (خطوط RGB للبكسلات الفرعية)</item></string-array>
     <string-array name="framedelay_entries"><item>تلقائي (حسب سرعة المحاكاة)</item><item>متوقف</item><item>2ms</item><item>4ms</item><item>6ms</item><item>8ms</item><item>10ms</item></string-array>
     <string-array name="gain_entries"><item>50%</item><item>75%</item><item>100% (دون تغيير)</item><item>125%</item><item>150%</item><item>200%</item></string-array>
-    <string-array name="lowpass_entries"><item>متوقف</item><item>ضعيف</item><item>قوي</item></string-array>
     <string-array name="rumble_entries"><item>ضعيف</item><item>عادي</item><item>قوي (الحد الأقصى)</item></string-array>
     <string-array name="rtcmode_entries"><item>الوقت الحالي (مع الإزاحة)</item><item>البدء من تاريخ ووقت محددين</item><item>الوقت في منطقة زمنية أخرى</item></string-array>
     <string-array name="channel_entries"><item>قناة GB 1 (مربعة)</item><item>قناة GB 2 (مربعة)</item><item>قناة GB 3 (موجية)</item><item>قناة GB 4 (ضوضاء)</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
@@ -111,11 +107,7 @@
     <string-array name="orientation_entries"><item>تدوير تلقائي (يتجاهل قفل التدوير في الجهاز)</item><item>اتباع إعداد الجهاز</item><item>أفقي (قلب تلقائي)</item><item>عمودي (قلب تلقائي)</item></string-array>
     <string-array name="g_orientation_entries"><item>استخدام الإعداد العام</item><item>تدوير تلقائي (يتجاهل قفل التدوير في الجهاز)</item><item>اتباع إعداد الجهاز</item><item>أفقي (قلب تلقائي)</item><item>عمودي (قلب تلقائي)</item></string-array>
     <string-array name="menu_confirm_entries"><item>تلقائي (النمط الياباني عندما تكون اللغة اليابانية)</item><item>النمط الياباني (◯ للتأكيد، ✕ للإلغاء)</item><item>النمط الغربي (✕ للتأكيد، ◯ للإلغاء)</item></string-array>
-    <string-array name="eq_entries"><item>مسطّح (دون تغيير)</item><item>تعزيز الجهير</item><item>واضح (تعزيز الحاد)</item><item>إبراز الغناء/اللحن</item><item>للسماعات</item><item>لمكبرات صوت الهاتف</item><item>مخصص (يُضبط بالثلاثة أدناه)</item></string-array>
-    <string-array name="eqdb_entries"><item>-12dB</item><item>-9dB</item><item>-6dB</item><item>-3dB</item><item>0dB</item><item>+3dB</item><item>+6dB</item><item>+9dB</item><item>+12dB</item></string-array>
-    <string-array name="reverb_entries"><item>لا شيء</item><item>خفيف</item><item>عادي</item><item>قوي</item></string-array>
     <string-array name="language_entries"><item>@string/lang_system</item><item>日本語</item><item>English</item><item>简体中文</item><item>繁體中文</item><item>한국어</item><item>Español</item><item>Português (Brasil)</item><item>Français</item><item>Deutsch</item><item>Italiano</item><item>Русский</item><item>Українська</item><item>Polski</item><item>Türkçe</item><item>العربية</item><item>Bahasa Indonesia</item><item>Tiếng Việt</item><item>ไทย</item><item>हिन्दी</item></string-array>
-    <string-array name="audio_backend_entries"><item>تلقائي (Oboe على Android 8.1 والأقدم)</item><item>AAudio (مباشر)</item><item>Oboe</item></string-array>
     <string-array name="vk_present_entries"><item>تلقائي (MAILBOX ← FIFO latest ready ← IMMEDIATE)</item><item>MAILBOX (بلا انتظار، أحدث إطار)</item><item>FIFO latest ready (ينتظر التحديث، أحدث إطار)</item><item>FIFO (انتظار دائم)</item><item>IMMEDIATE (بلا انتظار، قد يحدث تمزق)</item><item>المخزن الأمامي (يرسم مباشرة في الصورة المعروضة؛ قد يحدث تمزق)</item></string-array>
     <string-array name="prefetch_entries"><item>كما تضبطه اللعبة</item><item>فرض التفعيل</item><item>فرض الإيقاف</item></string-array>
     <string-array name="g_prefetch_entries"><item>استخدام الإعداد العام</item><item>كما تضبطه اللعبة</item><item>فرض التفعيل</item><item>فرض الإيقاف</item></string-array>
@@ -126,7 +118,6 @@
     <string-array name="gba_raminit_entries"><item>كما يفعل mGBA ‏(00)</item><item>الكل FF</item><item>عشوائي</item></string-array>
     <string-array name="g_gba_raminit_entries"><item>استخدام الإعداد العام</item><item>كما يفعل mGBA ‏(00)</item><item>الكل FF</item><item>عشوائي</item></string-array>
     <string-array name="overdrive_entries"><item>متوقف</item><item>ضعيف</item><item>قوي</item></string-array>
-    <string-array name="audio_cb_bursts_entries"><item>تلقائي (الجهاز)</item><item>دفعة واحدة</item><item>دفعتان</item></string-array>
     <string-array name="gba_gpio_entries"><item>لا شيء</item><item>Soul Doll Adapter ‏(Legendz)</item><item>Multi Plust On System ‏(Pluster World)</item><item>AGB-006 أشعة تحت حمراء (Cyber Drive Zoids)</item></string-array>
     <string-array name="zoid_actions"><item>مزامنة</item><item>إطلاق</item><item>قفز</item><item>للأمام</item><item>للأمام+إطلاق</item><item>للأمام+قفز</item><item>للخلف</item></string-array>
     <string-array name="boot_test_results"><item>OK</item><item>لا يُرسم شيء</item><item>تعذّر التحميل</item><item>قفز إلى عنوان خاطئ</item><item>سكون دون مقاطعات</item><item>الصورة لا تتغيّر أبدًا (قد تكون عالقة)</item></string-array>

@@ -94,10 +94,6 @@ object NativeLib {
     @JvmStatic external fun getRumbleDuty(): Int
     /** 入力が起きた時刻（SystemClock.uptimeMillis）を伝える */
     @JvmStatic external fun noteInputTime(uptimeMs: Long)
-    /** Android のバッテリーセーバー中か（音の余裕を増やす） */
-    @JvmStatic external fun setOsPowerSave(on: Boolean)
-    /** 音が途切れやすいとき（1 = 画面の録画、2 = CPU の余裕がない） */
-    @JvmStatic external fun setAudioCondition(id: Int, on: Boolean)
     /** Java の GC の回数 */
     @JvmStatic external fun setGcCount(n: Int)
     /** フルチェンジャー：コズミックキャラクターの番号（1〜70）の光を送る */
@@ -113,8 +109,6 @@ object NativeLib {
     /** VBA-M のステート（.sgm）を取り込む */
     @JvmStatic external fun importVbaState(path: String): Boolean
     @JvmStatic external fun soulDollFlush()
-    /** 覚えた重い場面（ゲームごとに保存） */
-    @JvmStatic external fun getAudioHeavyKeys(): String
     @JvmStatic external fun getHardware(): Int
     @JvmStatic external fun scanEReaderCard(data: ByteArray): Boolean
     @JvmStatic external fun setBattlechip(chip: Int)
@@ -166,10 +160,6 @@ object NativeLib {
     // 統計・ログ・その他
     /** 統計を arr に書く：[fps×10, 1 フレームの計算時間(µs), 音の遅延(ms), フレームスキップ, 音の途切れ回数, ランアヘッド]（毎回配列を作らない） */
     @JvmStatic external fun getStatsInto(arr: IntArray)
-    /** 覚えておく音の設定：{ 音のたまりの下限, 出力側のバッファ（バースト数）, 途切れを埋めた回数, ゆっくり鳴らした回数 } */
-    @JvmStatic external fun getAudioLearned(): IntArray
-    /** 音の補間の方式を変える（温度が上がったとき） */
-    @JvmStatic external fun setAudioInterp(mode: Int)
     /** Bluetooth のコントローラーの遅れ（フレーム）。自動のランアヘッドに足す */
     @JvmStatic external fun setPadExtraLag(frames: Int)
     /** 見つけた待機ループ（GBA）。なければ 0 */
@@ -186,12 +176,8 @@ object NativeLib {
     @JvmStatic external fun barcodeScan(digits: String): Boolean
     /** ゲームがボタンを読む行（フレームの始まりから。-1 = まだ） */
     @JvmStatic external fun getInputReadLine(): Int
-    /** 外部ディスプレイの表示の遅れに、音を合わせる */
-    @JvmStatic external fun setExternalDisplayAv(on: Boolean)
     /** 音の出力を開き直す */
     @JvmStatic external fun audioReopen()
-    /** 電池が少ないとき：音の出し方を省電力に */
-    @JvmStatic external fun setAudioPowerSaving(on: Boolean)
     /** 途切れの原因の回数：{ 計算, 出力, 切り替え, そのほか } */
     @JvmStatic external fun getUnderrunCauses(): IntArray
     @JvmStatic external fun getLog(): String
@@ -203,8 +189,8 @@ object NativeLib {
     @JvmStatic external fun setSgbKeys(player: Int, keys: Int)
     /** 音のチャンネル（GB 音源 0〜3、GBA の Direct Sound A=4・B=5）を鳴らす／止める */
     @JvmStatic external fun setAudioChannelEnabled(channel: Int, enable: Boolean)
-    /** 音量（%）と高音を抑えるフィルター（0 = なし、1 = 弱、2 = 強） */
-    @JvmStatic external fun setAudioFilter(gainPercent: Int, lowPass: Int)
+    /** 音量（%） */
+    @JvmStatic external fun setAudioFilter(gainPercent: Int)
     /** 残像（0 = なし〜100） */
     @JvmStatic external fun setGhosting(level: Int)
     /** v1.11.12：遊んでいる途中で変えた色の式・色の仕上げ・音の加工を反映する（android. つきのキー） */

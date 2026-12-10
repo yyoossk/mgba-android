@@ -268,27 +268,6 @@ static void frameDelayAutoUpdate(int64_t workNs) {
 }
 
 /* ======================================================================
- * 音の出力に起こしてもらう（futex。音のスレッドでは鍵を使わない）
- * ====================================================================== */
-static atomic_int audioWakeSeq = 0;
-static atomic_bool audioWakeWanted = false;
-
-static void audioWakeFromCallback(void) {
-	if (atomic_load(&audioWakeWanted)) {
-		atomic_store(&audioWakeWanted, false);
-		atomic_fetch_add(&audioWakeSeq, 1);
-		syscall(SYS_futex, &audioWakeSeq, FUTEX_WAKE_PRIVATE, 1, NULL, NULL, 0);
-	}
-}
-
-/* 音が減るまで待つ（最大 timeoutNs）。
- * 新しい経路では、ペースは音の投入側（raSubmit の空き待ち）で決まるため、
- * ここは待つ必要が無くなった（呼び出し側の互換のため残す） */
-static void audioWaitForRoom(int64_t timeoutNs) {
-	(void) timeoutNs;
-}
-
-/* ======================================================================
  * NEON：2P の画面を写す（1 行ずつ、不透明にしながら）
  * ====================================================================== */
 #if defined(__aarch64__) || defined(__ARM_NEON)

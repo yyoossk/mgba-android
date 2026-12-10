@@ -294,25 +294,11 @@ static void c3BiosFastRun(void) {
 	LOGI("BIOS の起動画面を %d フレームで先に済ませました", n);
 }
 
-/* ---------- 第31弾：HuC3 のブザー（ロボポン など）----------
- *   ゲームが鳴らす命令を出したら、短い「ピッ」を音に混ぜる。本物の音の高さ・長さは調べきれていないので、
- *   4 種類の高さの短い音にしている（鳴ったことが分かるように）。 */
-static void c3AlarmCallback(void* context) {
-	(void) context;
-	if (!atomic_load(&huc3BeepWanted) || !core || core->platform(core) != mPLATFORM_GB) return;
-	struct GB* gb = core->board;
-	int tone = gb->memory.mbcType == GB_HuC3 ? (gb->memory.mbcState.huc3.registers[GBHUC3_SPEAKER_TONE] & 3) : 0;
-	atomic_store(&huc3BeepTone, tone);
-	atomic_store(&huc3BeepLeft, SAMPLE_RATE / 7); /* 約 0.15 秒 */
-	atomic_fetch_add(&huc3Beeps, 1);
-}
-
 /* ---------- 起動したあと ---------- */
 static void c3AfterLoad(void) {
 	if (c3CallbacksCore != core) {
 		memset(&c3Callbacks, 0, sizeof(c3Callbacks));
 		c3Callbacks.sleep = c3SleepCallback;
-		c3Callbacks.alarm = c3AlarmCallback;
 		core->addCoreCallbacks(core, &c3Callbacks);
 		c3CallbacksCore = core;
 	}

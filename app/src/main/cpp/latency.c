@@ -73,7 +73,6 @@ static void hsBoost(void) {
 /* 1 フレームごと（計算にかかった時間）。CPU の性能のヒントに渡す時間を返す */
 static int64_t hsFrame(int64_t workNs) {
 	if (!hsEnabled || !core || rbActive || netActive || linkActive) {
-		afxFrameTick(false);
 		return workNs;
 	}
 	hsGlobal = hsGlobal ? (hsGlobal * 63 + workNs) / 64 : workNs;
@@ -96,10 +95,9 @@ static int64_t hsFrame(int64_t workNs) {
 		}
 		hsHeavyDirty = true;
 	}
-	/* 重かった場面に入った：遅れる前に CPU を上げてもらう（音の補間も軽くする） */
+	/* 重かった場面に入った：遅れる前に CPU を上げてもらう */
 	bool enterHeavy = key != hsLastKey && hsIsHeavy(key);
 	if (enterHeavy) hsBoost();
-	afxFrameTick(enterHeavy);
 	hsLastKey = key;
 	if (hsBoostLeft > 0) {
 		--hsBoostLeft;

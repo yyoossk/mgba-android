@@ -100,17 +100,6 @@ target_compile_definitions(mgbadroid PRIVATE USE_VULKAN) # Vulkan で画面に�
 mgba_add_extras(mgbadroid ${MGBA_DIR})
 mgba_add_cheevos(mgbadroid ${EXTERNAL_DIR}/rcheevos)
 
-# Oboe（音声出力ライブラリ）。見つかったときだけ使う（古い端末の AAudio の不具合をよける）
-find_package(oboe CONFIG)
-if(oboe_FOUND)
-	enable_language(CXX)
-	target_sources(mgbadroid PRIVATE oboe_out.cpp)
-	target_compile_definitions(mgbadroid PRIVATE USE_OBOE)
-	target_link_libraries(mgbadroid oboe::oboe)
-	set_target_properties(mgbadroid PROPERTIES LINKER_LANGUAGE CXX)
-	message(STATUS "Oboe を使います")
-endif()
-
 # Android Frame Pacing（Swappy）。見つかったときだけ使う
 find_package(games-frame-pacing CONFIG)
 if(games-frame-pacing_FOUND)

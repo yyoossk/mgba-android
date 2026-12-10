@@ -77,9 +77,4 @@ static void avUpdate(int64_t period) {
 	}
 }
 
-/* MMAP かどうかは AAudio の出力だった頃の調べもの。OpenSL ES では対象外（何もしない） */
-static void audioReportMmap(void* s) {
-	(void) s;
-}
-
 #endif

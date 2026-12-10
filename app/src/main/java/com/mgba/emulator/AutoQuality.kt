@@ -32,8 +32,6 @@ object AutoQuality {
     fun tier(context: Context, global: android.content.SharedPreferences): Int =
         minOf(deviceTier(context), global.getInt("aqCap", 2))
 
-    fun audioInterp(tier: Int) = when (tier) { 2 -> "4"; 1 -> "3"; else -> "0" }
-
     /** 重かった：次からは 1 段下げる */
     fun lower(global: android.content.SharedPreferences, current: Int) {
         if (current > 0) global.edit().putInt("aqCap", current - 1).apply()

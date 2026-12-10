@@ -1316,7 +1316,6 @@ static void rbResimulate(uint32_t from, uint16_t (*all)[RB_INPUTS], const uint32
 		rbStep(f, in, true);
 	}
 	uint32_t n = rbFrame - from;
-	afxSeamPending = true; /* 巻き戻した直後の音のつなぎ目をなめらかに */
 	atomic_fetch_add(&rbRollbacks, 1);
 	atomic_fetch_add(&rbRolledFrames, n);
 	if (n > atomic_load(&rbMaxRolled)) atomic_store(&rbMaxRolled, n);

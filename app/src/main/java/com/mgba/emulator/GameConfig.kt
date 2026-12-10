@@ -187,42 +187,15 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         // 画面に出す方式（既定は Vulkan。使えない端末は自動で OpenGL）
         // 「自動」は、最初に測って決めたほう（まだなら Vulkan で始めて測る）
         put("android.renderer", str("renderer", "auto").let { if (it == "auto") (runCatching { global.getString("rendererPicked", null) }.getOrNull() ?: "vulkan") else it })
-        // 音：端末のそのままの周波数で出す（違うと Android の中で変換されて遅れる）。プロ用の低遅延の音に対応していればバッファを最小に
+        // 音：端末のそのままの周波数で出す（違うと Android の中で変換されて遅れる）
         val am = context.getSystemService(android.media.AudioManager::class.java)
         am?.getProperty(android.media.AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull()?.let { put("android.audioRate", it.toString()) }
         // RetroArch と同じく、端末のバースト（1 回の出力の量）をドライバへ渡す
         am?.getProperty(android.media.AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER)?.toIntOrNull()?.let { put("android.audioBlockFrames", it.toString()) }
-        val pro = context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_AUDIO_PRO)
-        // USB の DAC・イヤホンは遅れが小さく安定しているので、バッファを最小にする
-        // v1.5.2：バッファを最小（1 回分）にするとビリビリと途切れる端末が多かったので、プロ用・USB でも 2 回分、ふつうは 3 回分
-        put("android.audioBursts", if ((pro && bool("audioProMode", true)) || (bool("usbAudioFast", true) && AudioRoute.isUsb(context))) "2" else "3")
         put("android.ffAudio", if (bool("turboSound", true)) "1" else "0") // ターボ中も音を出す（設定で消せる）
-        // 音の加工：補間の方式・ステレオ・音量そろえ・低音・ヘッドホン向けの広がり
-        put("android.audioInterp", if (auto && game.getString("audioInterp", "").isNullOrEmpty()) "0" else str("audioInterp", "0")) // v1.5.2：自動は mGBA そのままの音（独自の変換はビリビリの元になっていた）
-        put("android.audioStereo", str("audioStereo", "0"))
-        put("android.audioNormalize", if (bool("audioNormalize", false)) "1" else "0")
-        put("android.audioBass", str("audioBass", "0"))
-        put("android.audioCrossfeed", if (bool("audioCrossfeed", false)) "1" else "0")
-        // 第24弾：イコライザー・ノイズ除去・リバーブ・GBA の音を細かく・8bit の音をなめらかに・浮動小数点・立体音響・ハイレゾ
-        val eq = when (str("eqPreset", "flat")) {
-            "bass" -> Triple(6, 0, 0)
-            "clear" -> Triple(-2, 0, 4)
-            "vocal" -> Triple(-2, 3, 1)
-            "earphone" -> Triple(3, -1, 2)
-            "speaker" -> Triple(-4, 2, 2)
-            "custom" -> Triple(int("eqLow", 0), int("eqMid", 0), int("eqHigh", 0))
-            else -> Triple(0, 0, 0)
-        }
-        put("android.eqLow", eq.first.toString())
-        put("android.eqMid", eq.second.toString())
-        put("android.eqHigh", eq.third.toString())
-        put("android.denoise", if (bool("denoise", false)) "1" else "0")
-        put("android.reverb", str("reverb", "0"))
         val autoHi = auto && tier >= 2
         put("android.gbaHiRes", if (bool("gbaHiRes", autoHi)) "1" else "0")
         put("android.dsSmooth", if (bool("dsSmooth", autoHi)) "1" else "0")
-        put("android.audioFloat", if (bool("audioFloat", autoHi)) "1" else "0")
-        put("android.audioSpatial", if (bool("audioSpatial", true)) "1" else "0")
         // v1.16.2：ハイレゾの周波数は、設定で入れたときだけ（RetroArch と同じく端末のそのままの周波数が既定。
         //   高い周波数では音のたまりの量（フレーム数）が足りなくなり、途切れの元になっていた）
         if (bool("hiResRate", false)) AudioRoute.hiResRate(context)?.let { put("android.audioRate", it.toString()) }
@@ -249,7 +222,6 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.vsyncPacing", if (bool("vsyncPacing", true)) "1" else "0")
         put("android.dirtyUpload", if (bool("dirtyUpload", true)) "1" else "0")
         put("android.ahb", if (bool("ahb", true)) "1" else "0")
-        put("android.lowLatency", if (bool("lowLatency", false)) "1" else "0")
         put("android.bigCores", if (bool("bigCores", true)) "1" else "0")
 
         // 互換性
@@ -283,27 +255,12 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
 
         // 音
         put("android.gain", str("audioGain", "100"))
-        put("android.lowPass", str("lowPass", "0"))
-        if (bool("drc", false)) put("android.drc", "1")
-        if (bool("audioAuto", true)) put("android.audioAuto", "1")
-        // 音の出し方・途切れ対策（第25弾）
-        put("android.audioBackend", str("audioBackend", "0"))
-        put("android.audioStretch", "0") // v1.11.4：設定から外した（2% の伸び縮みで音程が変わり、プツッと鳴っていた。速さ合わせは DRC だけ）
-        put("android.audioPlc", if (bool("audioPlc", true)) "1" else "0")
         put("android.fxAutoLight", if (bool("fxAutoLight", true)) "1" else "0")
         // 音のブツブツ（第26弾）
         put("android.slowSound", if (bool("slowSound", true)) "1" else "0")
-        put("android.rewindSound", if (bool("rewindSound", false)) "1" else "0")
-        put("android.dcCut", "1") // v1.11.4：いつもオン（本物の本体の出力のコンデンサーと同じ。切ると GB の音にノイズのような揺れが出る）
-        put("android.audioStartBoost", if (bool("audioStartBoost", true)) "1" else "0")
-        put("android.drcAlways", if (bool("drcAlways", true)) "1" else "0")
         put("android.audioWatchdog", if (bool("audioWatchdog", true)) "1" else "0")
         // 音の診断（共通設定のスイッチ。オンの間だけ記録し、Download/mGBA の audio_diag.txt に出す）
         put("android.audioDiag", if (bool("audioDiagLog", false)) "1" else "0")
-        put("android.audioWorker", if (bool("audioWorker", false)) "1" else "0")
-        put("android.saveBoost", if (bool("saveBoost", true)) "1" else "0")
-        if (bool("usbBitPerfect", false) && android.os.Build.VERSION.SDK_INT >= 34 && AudioRoute.isUsb(context)) put("android.audioUsageMedia", "1")
-        if (bool("audioFixDevice", false)) AudioRoute.currentDeviceId(context)?.let { put("android.audioDeviceId", it.toString()) }
         put("android.vkPresent", str("vkPresent", "0"))
         // 遅延（第26弾）
         put("android.preemptive", if (bool("preemptive", false)) "1" else "0")
@@ -314,21 +271,16 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.netDualPath", if (bool("netDualPath", false)) "1" else "0")
         put("android.uclampMin", str("uclampMin", "512"))
         put("android.damageRegion", if (bool("damageRegion", true)) "1" else "0")
-        // 第28弾：音
-        put("android.drcClock", if (bool("drcClock", true)) "1" else "0")
         put("android.saveAsync", if (bool("saveAsync", true)) "1" else "0")
         put("android.rewindThread", if (bool("rewindThread", true)) "1" else "0")
         put("android.glBinCache", if (bool("glBinCache", true)) "1" else "0")
-        put("android.audioShrink", if (bool("audioShrink", true)) "1" else "0")
-        put("android.interpAutoLight", if (bool("interpAutoLight", true)) "1" else "0")
         put("android.underrunDump", if (bool("underrunDump", false)) "1" else "0")
         // 第29弾
-        for ((key29, def29) in listOf("romPrefault" to true, "hintSpike" to true, "audioEarly" to true, "gfxWarm" to true, "audioSameCluster" to true,
-                "drcOutput" to true, "softLimit" to true, "reopenFade" to true, "rbTimeSync" to true,
-                "badHeaderSkipBios" to true, "timerSlack" to true, "audioBackendFallback" to true, "audioMlock" to true, "hintGpu" to true, "fxAutoLightAudio" to true,
-                "huc3Beep" to true, "volumeRamp" to true, "netQuickAck" to true,
-                "rbMesh" to true, "rbSgbMulti" to true, "rbResimSkipDraw" to true, "rbStallSmooth" to true,
-                "exclusiveRetry" to true)) {
+        for ((key29, def29) in listOf("romPrefault" to true, "hintSpike" to true, "audioEarly" to true, "gfxWarm" to true,
+                "rbTimeSync" to true,
+                "badHeaderSkipBios" to true, "timerSlack" to true, "audioMlock" to true, "hintGpu" to true,
+                "netQuickAck" to true,
+                "rbMesh" to true, "rbSgbMulti" to true, "rbResimSkipDraw" to true, "rbStallSmooth" to true)) {
             put("android.$key29", if (bool(key29, def29)) "1" else "0")
         }
         put("android.reportDir", java.io.File(context.getExternalFilesDir(null) ?: context.filesDir, "reports").absolutePath)
@@ -384,18 +336,6 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         }
         str("bgbLink", "").trim().takeIf { it.isNotEmpty() }?.let { put("android.bgbLink", it) }
         put("android.keepTaps", if (bool("keepTaps", true)) "1" else "0")
-        // この端末・この出力先で前に覚えた量から始める（最初の途切れをなくす）
-        if (bool("audioLearn", true)) AudioRoute.learned(context, global)?.let { (floor, bursts) ->
-            put("android.audioLearnFloor", floor.toString())
-            put("android.audioLearnBursts", bursts.toString())
-        }
-        // 第27弾：このゲームで覚えた量・重い場面・途切れやすいときだけ多めにためる・1 回に作る量・別の CPU
-        if (bool("audioLearn", true)) game.getString("audioLearnFloor", null)?.let { put("android.audioLearnFloorGame", it) }
-        put("android.audioExtras", if (bool("audioExtras", true)) "1" else "0")
-        put("android.audioHeavyLearn", if (bool("audioHeavyLearn", true)) "1" else "0")
-        if (bool("audioHeavyLearn", true)) game.getString("audioHeavyKeys", null)?.let { put("android.audioHeavyKeys", it) }
-        put("android.audioCbBursts", str("audioCbBursts", "0"))
-        put("android.audioSplitCore", if (bool("audioSplitCore", true)) "1" else "0")
 
         // 画面に合わせてフレームを進める（60Hz の倍数の画面だけ）
         // v1.14.4：ゲームボーイは「音に合わせて進める」を既定にする（RetroArch の Audio Sync と同じ）。
@@ -474,7 +414,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
             "renderer" to "gl", "hwScale" to "0", "threadedVideo" to "0", "screenEffect" to "0", "frameInterp" to "0",
             "runAhead" to "0", "runAheadInstance" to "0", "halfFrameInput" to "0", "lateLatch" to "0", "keepTaps" to "0",
             "overclock" to "100", "noSpriteLimit" to "0", "gbaHiRes" to "0", "dsSmooth" to "0", "gbaPrefetch" to "-1",
-            "idleOptimization" to "ignore", "rememberIdle" to "0", "openBios" to "1", "audioInterp" to "0",
+            "idleOptimization" to "ignore", "rememberIdle" to "0", "openBios" to "1",
             "ahb" to "0", "autoQuality" to "0", "dirtyUpload" to "0", "frameDelay" to "0", "videoSync" to "0", "noHaltBug" to "0",
         )
 
@@ -707,19 +647,7 @@ object AudioRoute {
         return best
     }
 
-    /** 今の出力先の機器の番号（AAudio で出力先を固定するため。スピーカーなら内蔵スピーカーの番号） */
-    fun currentDeviceId(context: Context): Int? {
-        val am = context.getSystemService(android.media.AudioManager::class.java) ?: return null
-        val outs = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
-        val order = listOf(
-            android.media.AudioDeviceInfo.TYPE_USB_HEADSET, android.media.AudioDeviceInfo.TYPE_USB_DEVICE,
-            android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET,
-            android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, 26, 27, android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
-        for (t in order) outs.firstOrNull { it.type == t }?.let { return it.id }
-        return null
-    }
-
-    /** 今の出力先を表す名前（スピーカー・有線・USB・Bluetooth と機器名）。出力先ごとに覚えるため */
+    /** 今の出力先を表す名前（スピーカー・有線・USB・Bluetooth と機器名） */
     fun routeKey(context: Context): String {
         val am = context.getSystemService(android.media.AudioManager::class.java) ?: return "speaker"
         val outs = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
@@ -731,26 +659,6 @@ object AudioRoute {
             outs.firstOrNull { it.type == t }?.let { return "t$t-" + it.productName.toString().filter { c -> c.isLetterOrDigit() }.take(24) }
         }
         return "speaker"
-    }
-
-    /** 覚えた量（音のたまりの下限, 出力側のバッファのバースト数）。まだなければ null */
-    fun learned(context: Context, prefs: SharedPreferences): Pair<Int, Int>? {
-        val v = prefs.getString("audioLearn_" + routeKey(context), null) ?: return null
-        val p = v.split(',').mapNotNull { it.toIntOrNull() }
-        return if (p.size == 2) p[0] to p[1] else null
-    }
-
-    /** 覚える。このゲーム中に途切れなかったら、次は少し減らして試す（増えっぱなしにしない） */
-    fun remember(context: Context, prefs: SharedPreferences, floor: Int, bursts: Int, hadUnderrun: Boolean) {
-        if (floor <= 0) return
-        val old = learned(context, prefs)
-        var f = floor
-        var b = bursts
-        if (!hadUnderrun && old != null) {
-            f = maxOf(1200, minOf(f, old.first) - 120)
-            b = if (b > 0) maxOf(1, minOf(b, old.second)) else old.second
-        }
-        prefs.edit().putString("audioLearn_" + routeKey(context), "$f,$b").apply()
     }
 
     /** 音が HDMI（外部ディスプレイ）から出ているか */

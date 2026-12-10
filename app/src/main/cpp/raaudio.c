@@ -518,13 +518,17 @@ static void* raAudioMain(void* arg) {
 		}
 		atomic_store(&raWriterHeld, false);
 		udCapture(s16buf, n);
+		/* 録画用キャプチャ（features.c）: 端末へ出した直後の音を、変換後・音量適用後の
+		 * 16bit ステレオの形のまま写す。録画していないときは原子変数の確認だけで済ませる */
+		if (atomic_load(&captureOn)) {
+			audioCapture(s16buf, n);
+		}
 		/* 出力の途切れカウンタ（診断・統計の互換） */
 		int xu = (int) atomic_load(&raDevUnderruns);
 		if (xu != lastXrunTotal) {
 			atomic_fetch_add(&audioXrunTotal, xu - lastXrunTotal);
 			lastXrunTotal = xu;
 		}
-		audioWakeFromCallback();
 	}
 	return NULL;
 }

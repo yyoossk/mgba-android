@@ -94,14 +94,10 @@
     <string-array name="ghost_entries"><item>None</item><item>Light</item><item>Normal</item><item>Strong</item><item>Emulate GB LCD (fast to darken, slow to return to white)</item></string-array>
     <string-array name="colortarget_entries"><item>Match the game\'s system</item><item>GBA LCD (GB/GBC games too)</item><item>GBC LCD (GBA games too)</item></string-array>
     <string-array name="shotscale_entries"><item>Original (1x)</item><item>2x</item><item>3x</item><item>4x</item><item>6x</item><item>Fit to screen (largest integer scale that fits)</item></string-array>
-    <string-array name="interp_entries"><item>Standard (smooth, band-limited)</item><item>Nearest (gritty, like old hardware)</item><item>Linear</item><item>Cubic</item><item>Sinc (most accurate)</item></string-array>
-    <string-array name="stereo_entries"><item>Stereo</item><item>Mono</item><item>Swap left/right</item></string-array>
-    <string-array name="bass_entries"><item>Off</item><item>Light (+4dB)</item><item>Normal (+8dB)</item><item>Strong (+12dB)</item></string-array>
     <string-array name="fx_entries"><item>Auto (high quality based on device performance)</item><item>None</item><item>LCD grid</item><item>Scanlines</item><item>Smooth edges (Scale2x)</item><item>CRT</item><item>Smooth diagonals (xBR-like, light)</item><item>Blend colors (HQ2x-like)</item><item>xBR (full, smooth diagonal lines)</item><item>Two-pass high-res upscaling (xBR twice, 4x)</item><item>FSR-style (smooth upscaling with edge sharpening)</item><item>LCD (subpixel RGB stripes)</item></string-array>
     <string-array name="g_fx_entries"><item>Use global setting</item><item>Auto (high quality based on device performance)</item><item>None</item><item>LCD grid</item><item>Scanlines</item><item>Smooth edges (Scale2x)</item><item>CRT</item><item>Smooth diagonals (xBR-like, light)</item><item>Blend colors (HQ2x-like)</item><item>xBR (full, smooth diagonal lines)</item><item>Two-pass high-res upscaling (xBR twice, 4x)</item><item>FSR-style (smooth upscaling with edge sharpening)</item><item>LCD (subpixel RGB stripes)</item></string-array>
     <string-array name="framedelay_entries"><item>Auto (based on emulation speed)</item><item>Off</item><item>2ms</item><item>4ms</item><item>6ms</item><item>8ms</item><item>10ms</item></string-array>
     <string-array name="gain_entries"><item>50%</item><item>75%</item><item>100% (unchanged)</item><item>125%</item><item>150%</item><item>200%</item></string-array>
-    <string-array name="lowpass_entries"><item>Off</item><item>Weak</item><item>Strong</item></string-array>
     <string-array name="rumble_entries"><item>Weak</item><item>Normal</item><item>Strong (max)</item></string-array>
     <string-array name="rtcmode_entries"><item>Current time (plus offset)</item><item>Start from a set date and time</item><item>Time in another time zone</item></string-array>
     <string-array name="channel_entries"><item>GB channel 1 (square)</item><item>GB channel 2 (square)</item><item>GB channel 3 (wave)</item><item>GB channel 4 (noise)</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
@@ -129,9 +125,6 @@
     <string-array name="orientation_entries"><item>Auto-rotate (ignores the device rotation lock)</item><item>Follow device setting</item><item>Landscape (auto flip)</item><item>Portrait (auto flip)</item></string-array>
     <string-array name="g_orientation_entries"><item>Use global setting</item><item>Auto-rotate (ignores the device rotation lock)</item><item>Follow device setting</item><item>Landscape (auto flip)</item><item>Portrait (auto flip)</item></string-array>
     <string-array name="menu_confirm_entries"><item>Auto (Japanese style when the language is Japanese)</item><item>Japanese style (◯ to confirm, ✕ to cancel)</item><item>Western style (✕ to confirm, ◯ to cancel)</item></string-array>
-    <string-array name="eq_entries"><item>Flat (unchanged)</item><item>Bass boost</item><item>Clear (treble boost)</item><item>Vocals/melody forward</item><item>For earphones</item><item>For phone speakers</item><item>Custom (set with the 3 below)</item></string-array>
-    <string-array name="eqdb_entries"><item>-12dB</item><item>-9dB</item><item>-6dB</item><item>-3dB</item><item>0dB</item><item>+3dB</item><item>+6dB</item><item>+9dB</item><item>+12dB</item></string-array>
-    <string-array name="reverb_entries"><item>None</item><item>Light</item><item>Normal</item><item>Heavy</item></string-array>
     <string-array name="language_entries"><item>@string/lang_system</item><item>日本語</item><item>English</item><item>简体中文</item><item>繁體中文</item><item>한국어</item><item>Español</item><item>Português (Brasil)</item><item>Français</item><item>Deutsch</item><item>Italiano</item><item>Русский</item><item>Українська</item><item>Polski</item><item>Türkçe</item><item>العربية</item><item>Bahasa Indonesia</item><item>Tiếng Việt</item><item>ไทย</item><item>हिन्दी</item></string-array>
 
     <string-array name="filter_values"><item>0</item><item>1</item><item>2</item></string-array>
@@ -155,14 +148,10 @@
     <string-array name="ghost_values"><item>0</item><item>30</item><item>50</item><item>70</item><item>lcd</item></string-array>
     <string-array name="colortarget_values"><item>0</item><item>1</item><item>2</item></string-array>
     <string-array name="shotscale_values"><item>1</item><item>2</item><item>3</item><item>4</item><item>6</item><item>auto</item></string-array>
-    <string-array name="interp_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item></string-array>
-    <string-array name="stereo_values"><item>0</item><item>1</item><item>2</item></string-array>
-    <string-array name="bass_values"><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
     <string-array name="fx_values"><item>auto</item><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item><item>6</item><item>7</item><item>8</item><item>9</item><item>10</item></string-array>
     <string-array name="g_fx_values"><item></item><item>auto</item><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item><item>6</item><item>7</item><item>8</item><item>9</item><item>10</item></string-array>
     <string-array name="framedelay_values"><item>-1</item><item>0</item><item>2</item><item>4</item><item>6</item><item>8</item><item>10</item></string-array>
     <string-array name="gain_values"><item>50</item><item>75</item><item>100</item><item>125</item><item>150</item><item>200</item></string-array>
-    <string-array name="lowpass_values"><item>0</item><item>1</item><item>2</item></string-array>
     <string-array name="rumble_values"><item>80</item><item>160</item><item>255</item></string-array>
     <string-array name="rtcmode_values"><item>offset</item><item>date</item><item>zone</item></string-array>
     <string-array name="channel_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item></string-array>
@@ -189,12 +178,7 @@
     <string-array name="orientation_values"><item>sensor</item><item>user</item><item>landscape</item><item>portrait</item></string-array>
     <string-array name="g_orientation_values"><item></item><item>sensor</item><item>user</item><item>landscape</item><item>portrait</item></string-array>
     <string-array name="menu_confirm_values"><item>auto</item><item>circle</item><item>cross</item></string-array>
-    <string-array name="eq_values"><item>flat</item><item>bass</item><item>clear</item><item>vocal</item><item>earphone</item><item>speaker</item><item>custom</item></string-array>
-    <string-array name="eqdb_values"><item>-12</item><item>-9</item><item>-6</item><item>-3</item><item>0</item><item>3</item><item>6</item><item>9</item><item>12</item></string-array>
-    <string-array name="reverb_values"><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
     <string-array name="language_values" translatable="false"><item></item><item>ja</item><item>en</item><item>zh-CN</item><item>zh-TW</item><item>ko</item><item>es</item><item>pt-BR</item><item>fr</item><item>de</item><item>it</item><item>ru</item><item>uk</item><item>pl</item><item>tr</item><item>ar</item><item>id</item><item>vi</item><item>th</item><item>hi</item></string-array>
-    <string-array name="audio_backend_entries"><item>Auto (Oboe on Android 8.1 and older)</item><item>AAudio (direct)</item><item>Oboe</item></string-array>
-    <string-array name="audio_backend_values"><item>0</item><item>1</item><item>2</item></string-array>
     <string-array name="vk_present_entries"><item>Auto (MAILBOX → FIFO latest ready → IMMEDIATE)</item><item>MAILBOX (no wait, newest frame)</item><item>FIFO latest ready (waits for refresh, newest frame)</item><item>FIFO (always wait)</item><item>IMMEDIATE (no wait, may tear)</item><item>Front buffer (draws straight into the shown image; may tear)</item></string-array>
     <string-array name="vk_present_values"><item>0</item><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item></string-array>
     <string-array name="prefetch_entries"><item>As the game sets</item><item>Force on</item><item>Force off</item></string-array>
@@ -215,8 +199,6 @@
     <string-array name="g_gba_raminit_values"><item></item><item>0</item><item>2</item><item>3</item></string-array>
     <string-array name="overdrive_entries"><item>Off</item><item>Weak</item><item>Strong</item></string-array>
     <string-array name="overdrive_values"><item>0</item><item>1</item><item>2</item></string-array>
-    <string-array name="audio_cb_bursts_entries"><item>Auto (device)</item><item>1 burst</item><item>2 bursts</item></string-array>
-    <string-array name="audio_cb_bursts_values"><item>0</item><item>1</item><item>2</item></string-array>
     <string-array name="gba_gpio_entries"><item>None</item><item>Soul Doll Adapter (Legendz)</item><item>Multi Plust On System (Pluster World)</item><item>AGB-006 infrared (Cyber Drive Zoids)</item></string-array>
     <string-array name="gba_gpio_values"><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
     <string-array name="zoid_actions"><item>Sync</item><item>Fire</item><item>Jump</item><item>Forward</item><item>Forward+Fire</item><item>Forward+Jump</item><item>Back</item></string-array>

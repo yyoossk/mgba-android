@@ -92,14 +92,10 @@
     <string-array name="ghost_entries"><item>無</item><item>少許</item><item>一般</item><item>強</item><item>重現 GB 液晶（變黑快，變回白色慢）</item></string-array>
     <string-array name="colortarget_entries"><item>配合遊戲的機種</item><item>GBA 液晶（GB・GBC 遊戲也是）</item><item>GBC 液晶（GBA 遊戲也是）</item></string-array>
     <string-array name="shotscale_entries"><item>原樣（1 倍）</item><item>2 倍</item><item>3 倍</item><item>4 倍</item><item>6 倍</item><item>配合畫面（可容納的最大整數倍）</item></string-array>
-    <string-array name="interp_entries"><item>標準（平滑・頻寬限制）</item><item>最近鄰（如舊機器般的粗糙感）</item><item>線性</item><item>三次</item><item>sinc（最精確）</item></string-array>
-    <string-array name="stereo_entries"><item>立體聲</item><item>單聲道</item><item>左右互換</item></string-array>
-    <string-array name="bass_entries"><item>不增強</item><item>少許（+4dB）</item><item>一般（+8dB）</item><item>強（+12dB）</item></string-array>
     <string-array name="fx_entries"><item>自動（依裝置效能高畫質化）</item><item>無</item><item>液晶格線</item><item>掃描線</item><item>平滑輪廓（Scale2x）</item><item>映像管（CRT）</item><item>平滑斜線（類 xBR・輕量）</item><item>融合色彩（類 HQ2x）</item><item>xBR（正式版・平滑斜線）</item><item>兩段高畫質放大（xBR 兩次・4 倍）</item><item>FSR 方式（平滑放大並強化輪廓）</item><item>液晶（次像素・紅綠藍條紋）</item></string-array>
     <string-array name="g_fx_entries"><item>依照共用設定</item><item>自動（依裝置效能高畫質化）</item><item>無</item><item>液晶格線</item><item>掃描線</item><item>平滑輪廓（Scale2x）</item><item>映像管（CRT）</item><item>平滑斜線（類 xBR・輕量）</item><item>融合色彩（類 HQ2x）</item><item>xBR（正式版・平滑斜線）</item><item>兩段高畫質放大（xBR 兩次・4 倍）</item><item>FSR 方式（平滑放大並強化輪廓）</item><item>液晶（次像素・紅綠藍條紋）</item></string-array>
     <string-array name="framedelay_entries"><item>自動（配合運算速度）</item><item>不使用</item><item>2ms</item><item>4ms</item><item>6ms</item><item>8ms</item><item>10ms</item></string-array>
     <string-array name="gain_entries"><item>50%</item><item>75%</item><item>100%（原樣）</item><item>125%</item><item>150%</item><item>200%</item></string-array>
-    <string-array name="lowpass_entries"><item>不使用</item><item>弱</item><item>強</item></string-array>
     <string-array name="rumble_entries"><item>弱</item><item>一般</item><item>強（最大）</item></string-array>
     <string-array name="rtcmode_entries"><item>目前時間（加上偏移時間）</item><item>從指定日期時間開始</item><item>其他時區的時間</item></string-array>
     <string-array name="channel_entries"><item>GB 音源 1（方波）</item><item>GB 音源 2（方波）</item><item>GB 音源 3（波形記憶體）</item><item>GB 音源 4（雜訊）</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
@@ -127,11 +123,7 @@
     <string-array name="orientation_entries"><item>自動旋轉（無視裝置的旋轉鎖定）</item><item>依照裝置設定</item><item>橫向（左右自動）</item><item>直向（上下自動）</item></string-array>
     <string-array name="g_orientation_entries"><item>依照共用設定</item><item>自動旋轉（無視裝置的旋轉鎖定）</item><item>依照裝置設定</item><item>橫向（左右自動）</item><item>直向（上下自動）</item></string-array>
     <string-array name="menu_confirm_entries"><item>自動（日文時為日式）</item><item>日式（◯ 確認・✕ 取消）</item><item>歐美式（✕ 確認・◯ 取消）</item></string-array>
-    <string-array name="eq_entries"><item>平坦（不變更）</item><item>增強低音</item><item>清爽（增強高音）</item><item>突顯人聲・旋律</item><item>耳機用</item><item>手機喇叭用</item><item>自訂（由下方 3 項決定）</item></string-array>
-    <string-array name="eqdb_entries"><item>-12dB</item><item>-9dB</item><item>-6dB</item><item>-3dB</item><item>0dB</item><item>+3dB</item><item>+6dB</item><item>+9dB</item><item>+12dB</item></string-array>
-    <string-array name="reverb_entries"><item>無</item><item>少許</item><item>一般</item><item>較多</item></string-array>
     <string-array name="language_entries"><item>@string/lang_system</item><item>日本語</item><item>English</item><item>简体中文</item><item>繁體中文</item><item>한국어</item><item>Español</item><item>Português (Brasil)</item><item>Français</item><item>Deutsch</item><item>Italiano</item><item>Русский</item><item>Українська</item><item>Polski</item><item>Türkçe</item><item>العربية</item><item>Bahasa Indonesia</item><item>Tiếng Việt</item><item>ไทย</item><item>हिन्दी</item></string-array>
-    <string-array name="audio_backend_entries"><item>自動（Android 8.1 及更早使用 Oboe）</item><item>AAudio（直接）</item><item>Oboe</item></string-array>
     <string-array name="vk_present_entries"><item>自動（MAILBOX → FIFO 最新 → IMMEDIATE）</item><item>MAILBOX（不等待・最新畫面）</item><item>FIFO 最新（等待更新・最新畫面）</item><item>FIFO（總是等待）</item><item>IMMEDIATE（不等待・可能撕裂）</item><item>前台緩衝（直接畫到正在顯示的畫面上，可能撕裂）</item></string-array>
     <string-array name="prefetch_entries"><item>依遊戲設定</item><item>強制開啟</item><item>強制關閉</item></string-array>
     <string-array name="g_prefetch_entries"><item>依照共用設定</item><item>依遊戲設定</item><item>強制開啟</item><item>強制關閉</item></string-array>
@@ -142,8 +134,6 @@
     <string-array name="gba_raminit_entries"><item>保持 mGBA 預設（00）</item><item>全部 FF</item><item>隨機</item></string-array>
     <string-array name="g_gba_raminit_entries"><item>依照共用設定</item><item>保持 mGBA 預設（00）</item><item>全部 FF</item><item>隨機</item></string-array>
     <string-array name="overdrive_entries"><item>關閉</item><item>弱</item><item>強</item></string-array>
-    <string-array name="audio_cb_bursts_entries"><item>自動（裝置）</item><item>1 個 burst</item><item>2 個 burst</item></string-array>
-    <string-array name="audio_cb_bursts_values"><item>0</item><item>1</item><item>2</item></string-array>
     <string-array name="gba_gpio_entries"><item>無</item><item>靈魂人偶轉接器（Legendz）</item><item>Multi Plust On System（Pluster World）</item><item>AGB-006 紅外線（Cyber Drive Zoids）</item></string-array>
     <string-array name="gba_gpio_values"><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
     <string-array name="zoid_actions"><item>同步</item><item>射擊</item><item>跳躍</item><item>前進</item><item>前進＋射擊</item><item>前進＋跳躍</item><item>後退</item></string-array>
