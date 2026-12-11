@@ -18,7 +18,6 @@ static struct UdStat udStat[UD_STAT];
 static unsigned udStatPos = 0;
 static unsigned udLastUnder = 0;
 static int64_t udDumpAt = 0, udLastDump = 0;
-static atomic_int udDumps = 0;
 
 /* 音声出力のスレッドから：出した音を覚える */
 static void udCapture(const int16_t* out, unsigned n) {
@@ -151,7 +150,6 @@ static void udFrame(int64_t workNs) {
 		pthread_t t;
 		if (pthread_create(&t, NULL, udWrite, j) == 0) {
 			pthread_detach(t);
-			atomic_fetch_add(&udDumps, 1);
 		} else {
 			free(j->audio);
 			free(j);

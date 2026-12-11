@@ -5365,16 +5365,6 @@ JNIEXPORT void JNICALL JNI_FN(setSurface)(JNIEnv* env, jclass clazz, jobject sur
 }
 #endif
 
-/* テスト用：音声出力の代わりに呼ぶ */
-void mgbaTestAudioFill(int16_t* out, unsigned frames);
-void mgbaTestAudioFill(int16_t* out, unsigned frames) {
-	memset(out, 0, (size_t) frames * 2 * sizeof(int16_t));
-}
-void mgbaTestSetAudioReady(bool ready);
-void mgbaTestSetAudioReady(bool ready) {
-	atomic_store(&audioReady, ready);
-}
-
 /* 画面に出るまでの時間：[出してから画面に出るまで（マイクロ秒、-1 = 測れない）, 測った枚数, 今 Vulkan か, 描き始めの自動調整（マイクロ秒）] */
 JNIEXPORT jintArray JNICALL JNI_FN(getPresentLatency)(JNIEnv* env, jclass clazz) {
 	(void) clazz;

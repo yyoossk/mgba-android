@@ -1641,7 +1641,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     /** Bluetooth LE Audio（LC3）・従来の Bluetooth の、どちらで鳴っているかを知らせる（出力先が変わったときだけ） */
     private var lastRouteKind = -1
     private fun checkLeAudio() {
-        if (!config.bool("leAudioInfo", true)) return
         val am = getSystemService(android.media.AudioManager::class.java) ?: return
         val outs = runCatching { am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).map { it.type } }.getOrDefault(emptyList())
         // 26 = BLE ヘッドセット、27 = BLE スピーカー、30 = BLE ブロードキャスト（Android 12 以上の値）
@@ -3005,7 +3004,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     /** Bluetooth の音に変わったら、遅れを減らすコツを 1 回だけ出す（機器ごと） */
     private fun btAudioTip() {
-        if (!config.bool("btAudioTip", true) || !AudioRoute.isBluetooth(this)) return
+        if (!AudioRoute.isBluetooth(this)) return
         val key = "btTip_" + AudioRoute.routeKey(this)
         if (global.getBoolean(key, false)) return
         global.edit().putBoolean(key, true).apply()
