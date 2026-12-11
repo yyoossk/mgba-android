@@ -21,6 +21,7 @@ import android.view.View
 import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -59,6 +60,9 @@ import kotlin.math.roundToInt
  * ■ 操作（3D のメニューと同じ）
  *   指：左右にすべらせて選ぶ（はなすと一番近いものに止まる）。真ん中をタップ → 起動。ほかをタップ → そこへ動く。長押し → メニュー
  *   ボタン：左右 → 選ぶ、A（決定） → 起動、X → メニュー、Y → 設定を開く、L・R（L2・R2） → 機種を前後に切り替え、B では閉じない
+ *   端では止まらず循環する（一番右で右 ＝ 一番左、一番左で左 ＝ 一番右）。位置は「仮想の位置」
+ *   （端を越えた分も数えた位置）で持ち、描画は項目を循環で丸めて出すので、端を越えるときも
+ *   反対側の項目が続いて現れる（項目が 2 つのときは、もう片方が両側に出る）
  */
 class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
 
@@ -125,9 +129,16 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private var view: MutableList<RomStore.RomEntry> = ArrayList()   // タブで絞った一覧（ドラッグで入れ替えるので可変）
     private var tabIds: List<Int> = listOf(TAB_ALL, 2, 1, 0)   // 今出ているタブ（お気に入りがあるときだけ TAB_FAV が入る）
     private var tabId = TAB_ALL                                // 今選んでいるタブ
-    private var pos = 0f                                       // 今見えている位置（小数。0 ＝ 1 つ目が真ん中）
-    private var target = 0                                     // 止まる先
+    private var pos = 0f                                       // 今見えている位置（小数。0 ＝ 1 つ目が真ん中。循環で端を越えた分も数える）
+    private var target = 0                                     // 止まる先（view の中の位置）
+    private var targetV = 0                                    // 止まる先の仮想の位置（循環で端を越えた分も数えた位置。target はこれを view の範囲に丸めたもの）
     private var anim: ValueAnimator? = null
+
+    /** 仮想の位置を view の中の位置に丸める（循環） */
+    private fun wrapIndex(v: Int): Int {
+        val n = view.size
+        return if (n <= 0) 0 else ((v % n) + n) % n
+    }
 
     init {
         isFocusable = true
@@ -151,6 +162,7 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         }
         val i = keep?.let { k -> view.indexOfFirst { it.name == k } } ?: -1
         target = if (i >= 0) i else target.coerceIn(0, max(0, view.size - 1))
+        targetV = target
         pos = target.toFloat()
         invalidate()
     }
@@ -424,47 +436,48 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             if (w > boxW * 1.4f) { w = boxW * 1.4f; h = w / ratio }
             ws[i] = w; hs[i] = h
         }
-        // 隣どうしの中心の間（今の pos での大きさで。隙間は Godot と同じ）
-        fun step(k: Int): Float { // k と k+1 の間
-            val sk = scaleAt(k - pos); val sn = scaleAt(k + 1 - pos)
-            return (ws[k] * sk + ws[k + 1] * sn) / 2f + gapPair(rs[k], rs[k + 1])
+        // 隣どうしの中心の間（仮想の位置 v と v+1 の間。今の pos での大きさで。隙間は Godot と同じ）
+        // 項目の番号は循環で丸めるので、端を越えた先の歩幅もそのまま続く
+        fun stepV(v: Int): Float {
+            val a = wrapIndex(v); val b = wrapIndex(v + 1)
+            val sk = scaleAt(v - pos); val sn = scaleAt(v + 1 - pos)
+            return (ws[a] * sk + ws[b] * sn) / 2f + gapPair(rs[a], rs[b])
         }
-        // 真ん中（pos の整数部）から外へ、中心の位置を積み上げる
-        val base = pos.toInt().coerceIn(0, n - 1)
-        val frac = (pos - base).coerceIn(0f, 1f)
-        val centers = FloatArray(n) { Float.NaN }
-        // 基点は「pos の真下にある項目が 0（真ん中）」になる位置。最後の項目が基点の
-        // ときは pos = n-1 ちょうど（frac = 0）しかあり得ないので 0 でよい。
-        // 前は base > 0 の場合に (1-frac)*step(base-1) を置いていたため、右端に
-        // 止まった瞬間だけ最後の項目が 1 歩ぶん右へ跳び、代わりに手前の項目が
-        // 真ん中に来ていた（左端は pos=0 で -frac*step = 0 となり起きなかった）
-        centers[base] = if (base + 1 < n) -frac * step(base) else 0f
-        var acc = centers[base]
-        for (i in base + 1 until n) { acc += step(i - 1); centers[i] = acc }
-        acc = centers[base]
-        for (i in base - 1 downTo 0) { acc -= step(i); centers[i] = acc }
-        lastStepPx = when {
-            base + 1 < n -> step(base)
-            base > 0 -> step(base - 1)
-            else -> 0f
+        // 真ん中（pos の切り捨て）から外へ、中心の位置を積み上げる。描く候補は
+        // 仮想の位置 baseV-1..baseV+2（|o| < 1.5 に入るのは最大 3 つ）。
+        // 基点は「pos の真下にある項目が 0（真ん中）」になる位置で、右端でも
+        // -frac * stepV(baseV) の式のまま（frac = 0 なら 0）になる。
+        // 前は最後の項目が基点のときだけ別式で、右端に止まった瞬間に最後の項目が
+        // 1 歩ぶん右へ跳んでいた。循環では最後の項目の先も同じ式で続く
+        val baseV = floor(pos).toInt()
+        val frac = pos - baseV
+        val slots: List<Int> = if (n == 1) listOf(baseV) else (baseV - 1..baseV + 2).toList()
+        val centersV = HashMap<Int, Float>()
+        centersV[baseV] = if (n == 1) 0f else -frac * stepV(baseV)
+        if (n > 1) {
+            var acc = centersV.getValue(baseV)
+            for (v in baseV + 1..baseV + 2) { acc += stepV(v - 1); centersV[v] = acc }
+            centersV[baseV - 1] = centersV.getValue(baseV) - stepV(baseV - 1)
         }
+        lastStepPx = if (n > 1) stepV(baseV) else 0f
         // 見えるのは |o| < 1.5 だけ（Godot の gate と同じ）。遠いものから描く（真ん中が一番上に重なる）
-        val visible = (0 until n).filter { abs(it - pos) < 1.5f }.sortedByDescending { abs(it - pos) }
-        for (i in visible) {
-            val o = i - pos
+        val visible = slots.filter { abs(it - pos) < 1.5f }.sortedByDescending { abs(it - pos) }
+        for (v in visible) {
+            val i = wrapIndex(v)
+            val o = v - pos
             val ao = abs(o)
             val e = view[i]
             val s = scaleAt(o)
             // 掴んでいるボックスは少し大きく、少し浮かせて描く
-            val gs = if (i == grabIndex) 1.05f else 1f
-            val lift = if (i == grabIndex) 6f * u else 0f
+            val gs = if (v == grabV && touchState == 3) 1.05f else 1f
+            val lift = if (v == grabV && touchState == 3) 6f * u else 0f
             val w = ws[i] * s * gs; val h = hs[i] * s * gs
-            val cx = width / 2f + centers[i]
+            val cx = width / 2f + centersV.getValue(v)
             // Godot では隣は少し下がる（棚の縦オフセット -1.2 ローカル ≒ 7 単位）
             val icy = cy + 6.8f * u * min(ao, 1f) - lift
             val r = RectF(cx - w / 2, icy - h / 2, cx + w / 2, icy + h / 2)
             if (r.right < -w || r.left > width + w) continue
-            boxRects[i] = r
+            boxRects[v] = r   // キーは仮想の位置（循環で同じ項目が両側に出ることがあるため）
             // |o| が 1 を超えた分は全体が薄くなる（Godot の gate: 1.0→1.5 で 1→0）
             val gate = if (ao <= 1f) 1f else ((1.5f - ao) / 0.5f).coerceIn(0f, 1f)
             val alpha = (255 * gate).roundToInt()
@@ -513,20 +526,40 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     }
 
     // ---- 動き ---------------------------------------------------------------
-    private fun moveTo(i: Int) {
+    /**
+     * 仮想の位置 v へ動く。端で止めずに循環する（一番右で右＝一番左、
+     * 一番左で左＝一番右）。行き先は仮想の位置のままアニメーションするので、
+     * 端を越えるときも表示がそのまま続いて動く
+     */
+    private fun moveToVirtual(vIn: Int) {
         if (view.isEmpty()) return
-        val t = i.coerceIn(0, view.size - 1)
-        target = t
-        view.getOrNull(t)?.let { lib.edit().putString(KEY_LAST, it.name).apply() }
+        val n = view.size
+        if (n <= 1) { targetV = 0; target = 0; pos = 0f; invalidate(); return }
+        var v = vIn
+        // 止まっているときは、仮想の位置を 0..n-1 の範囲に畳んでから動く
+        // （循環で遠くまで行っても、数の大きさが増え続けないように。
+        // 畳んでも見た目は変わらない：描画は循環で丸めて出すため）
+        if (anim?.isRunning != true) {
+            val k = Math.floorDiv(targetV, n)
+            if (k != 0) {
+                pos -= k * n
+                targetV -= k * n
+                v -= k * n
+            }
+        }
+        targetV = v
+        target = wrapIndex(v)
+        view.getOrNull(target)?.let { lib.edit().putString(KEY_LAST, it.name).apply() }
         anim?.cancel()
         val from = pos
+        val dest = v.toFloat()
         anim = ValueAnimator.ofFloat(0f, 1f).apply {
             // Godot と同じ: 時間は 0.20 + 0.06×距離 秒 (0.22〜0.42 に収める)、5 次のイーズアウト
-            duration = ((200 + 60 * abs(t - from)).roundToInt()).coerceIn(220, 420).toLong()
+            duration = ((200 + 60 * abs(dest - from)).roundToInt()).coerceIn(220, 420).toLong()
             interpolator = android.view.animation.LinearInterpolator()
             addUpdateListener { a ->
                 val u = a.animatedValue as Float
-                pos = from + (t - from) * (1f - (1f - u).pow(5))
+                pos = from + (dest - from) * (1f - (1f - u).pow(5))
                 invalidate()
             }
             start()
@@ -565,6 +598,8 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private var dragStartPos = 0f
     /** 長押しで掴んでいるボックス（view の中の位置。-1 = 掴んでいない）と、掴んでから入れ替えたか */
     private var grabIndex = -1
+    /** 掴んでいるボックスの仮想の位置（循環で端を越えた分も数えた位置） */
+    private var grabV = 0
     private var grabMoved = false
 
     private var touchState = 0          // 0=無し 1=未定（タップか長押しか送りか） 2=送り 3=掴み
@@ -572,31 +607,36 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private var downY = 0f
     private var lastX = 0f
     private var downTime = 0L
-    private var downHit = -1
+    /** 押したボックスの仮想の位置（Int.MIN_VALUE = 当たり無し。仮想の位置は負にもなるので -1 を目印にできない） */
+    private var downHit = Int.MIN_VALUE
     private var downOnUi = false
     private var grabStartX = 0f
     private var grabStartPos = 0f
     private val holdPx: Float get() = 44f * u   // 保持半径（Godot 側の HOLD_RADIUS と同じ 44 単位）
     private val longPressRunnable = Runnable { tryGrab() }
 
-    private fun swapView(i: Int, j: Int) {
-        if (i !in view.indices || j !in view.indices) return
+    /** 仮想の位置 a と b（= a の隣）の項目を入れ替える（番号は循環で丸める） */
+    private fun swapWrapped(a: Int, b: Int): Boolean {
+        val i = wrapIndex(a); val j = wrapIndex(b)
+        if (i == j || i !in view.indices || j !in view.indices) return false
         val t = view[i]; view[i] = view[j]; view[j] = t
         grabMoved = true
+        return true
     }
 
     /** 長押しが成立した：押したボックスを掴む（並べ替え）。動かさずに離したらメニューを開く */
     private fun tryGrab() {
         if (touchState != 1) return
-        val hit = downHit
-        if (hit < 0 || hit >= view.size) return
+        if (downHit == Int.MIN_VALUE || view.isEmpty()) return
         anim?.cancel()
-        target = hit
-        pos = hit.toFloat()
-        grabIndex = hit
+        targetV = downHit
+        target = wrapIndex(downHit)
+        pos = downHit.toFloat()
+        grabIndex = target
+        grabV = downHit
         grabMoved = false
         grabStartX = lastX
-        grabStartPos = hit.toFloat()
+        grabStartPos = downHit.toFloat()
         touchState = 3
         invalidate()
     }
@@ -606,16 +646,20 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     private fun scrollTo(x: Float) {
         if (view.isEmpty()) return
-        pos = (dragStartPos - (x - downX) / stepPx()).coerceIn(0f, (view.size - 1).toFloat())
+        if (view.size <= 1) { pos = 0f; invalidate(); return }
+        // 端で止めずにそのまま送る（循環で反対側の項目が続いて現れる）
+        pos = dragStartPos - (x - downX) / stepPx()
         invalidate()
     }
 
     private fun grabTo(x: Float) {
-        if (grabIndex !in view.indices) return
-        pos = (grabStartPos - (x - grabStartX) / stepPx()).coerceIn(0f, (view.size - 1).toFloat())
-        // 掴んでいるボックスは真ん中に残るよう、棚が動いた分だけ隣と入れ替える
-        while (grabIndex < pos.roundToInt() && grabIndex < view.size - 1) { swapView(grabIndex, grabIndex + 1); grabIndex++ }
-        while (grabIndex > pos.roundToInt() && grabIndex > 0) { swapView(grabIndex, grabIndex - 1); grabIndex-- }
+        if (grabIndex !in view.indices || view.size <= 1) return
+        pos = grabStartPos - (x - grabStartX) / stepPx()
+        // 掴んでいるボックスは真ん中に残るよう、棚が動いた分だけ隣と入れ替える（端では循環する）
+        while (grabV < pos.roundToInt()) { if (!swapWrapped(grabV, grabV + 1)) break; grabV++ }
+        while (grabV > pos.roundToInt()) { if (!swapWrapped(grabV - 1, grabV)) break; grabV-- }
+        grabIndex = wrapIndex(grabV)
+        targetV = grabV
         target = grabIndex
         invalidate()
     }
@@ -627,7 +671,7 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         grabIndex = -1
         grabMoved = false
         dragging = false
-        moveTo(pos.roundToInt())
+        moveToVirtual(pos.roundToInt())
         if (moved) {
             // タブで絞った分を、表示中の一覧（all）の順序へ戻してから知らせる
             val mergedNames = Library.mergeVisibleOrder(all.map { it.name }, view.map { it.name })
@@ -642,12 +686,12 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private fun handleTap(x: Float, y: Float) {
         tabRects.indexOfFirst { RectF(it).apply { inset(-6 * dp, -6 * dp) }.contains(x, y) }.takeIf { it >= 0 }?.let { selectTabAt(it); return }
         if (RectF(gearRect).apply { inset(-12 * dp, -12 * dp) }.contains(x, y)) { onSettings?.invoke(); return }
-        val hit = hitBox(x, y) ?: return
-        if (hit == target && abs(pos - target) < 0.2f) view.getOrNull(hit)?.let { onLaunch?.invoke(it) } // 真ん中は 1 回のタップで起動
-        else moveTo(hit)
+        val hit = hitBox(x, y) ?: return   // 仮想の位置
+        if (wrapIndex(hit) == target && abs(pos - hit) < 0.2f) view.getOrNull(target)?.let { onLaunch?.invoke(it) } // 真ん中は 1 回のタップで起動
+        else moveToVirtual(hit)
     }
 
-    /** 指の位置のボックス（近いほど優先） */
+    /** 指の位置のボックスの仮想の位置（近いほど優先） */
     private fun hitBox(x: Float, y: Float): Int? =
         boxRects.filter { it.value.contains(x, y) }.minByOrNull { abs(it.key - pos) }?.key
 
@@ -659,7 +703,7 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 dragStartPos = pos
                 downX = event.x; downY = event.y; lastX = event.x
                 downTime = android.os.SystemClock.uptimeMillis()
-                downHit = hitBox(event.x, event.y) ?: -1
+                downHit = hitBox(event.x, event.y) ?: Int.MIN_VALUE
                 downOnUi = tabRects.any { it.contains(event.x, event.y) } || gearRect.contains(event.x, event.y)
                 touchState = 1
                 removeCallbacks(longPressRunnable)
@@ -686,7 +730,7 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 touchState = 0
                 when (st) {
                     3 -> finishGrab()
-                    2 -> { dragging = false; moveTo(pos.roundToInt()) } // 惰性はない：一番近いものに吸着
+                    2 -> { dragging = false; moveToVirtual(pos.roundToInt()) } // 惰性はない：一番近いものに吸着（端を越えていたら循環した先）
                     1 -> if (android.os.SystemClock.uptimeMillis() - downTime <= 600) handleTap(event.x, event.y)
                 }
                 return true
@@ -700,8 +744,8 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         if (view.isEmpty() && keyCode !in setOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_BUTTON_Y))
             return super.onKeyDown(keyCode, event)
         when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> moveTo(target - 1)
-            KeyEvent.KEYCODE_DPAD_RIGHT -> moveTo(target + 1)
+            KeyEvent.KEYCODE_DPAD_LEFT -> moveToVirtual(targetV - 1)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> moveToVirtual(targetV + 1)
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BUTTON_A ->
                 if (event.repeatCount == 0) view.getOrNull(target)?.let { onLaunch?.invoke(it) }
             KeyEvent.KEYCODE_BUTTON_X -> if (event.repeatCount == 0) view.getOrNull(target)?.let { onMenu?.invoke(it) }

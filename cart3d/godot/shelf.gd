@@ -34,6 +34,14 @@ const TAP_MAX_MOVE := 14.0
 # 前は 14 を超えた時点で送り扱いになり、実機の指では 500ms のあいだに
 # ほぼ必ず超えてしまうため、長押しの掴みが成立しなかった。
 const HOLD_RADIUS := 44.0
+# キー・ボタンの長押しの繰り返し（ボックス側＝Android のキーリピートと同じ間隔：
+# 最初の 400ms のあとは 50ms ごと）。Godot はキーのエコーを棚では受けず、
+# パッドボタンの繰り返しも出さないので、こちらの経路では押し続けても
+# 1 回押して 1 つしか動かなかった。ボックス側は繰り返しで moveTo が
+# 呼ばれ続け、目標が先行してアニメーションが追いかける形で連続して流れる。
+# 棚側も同じ間隔で move_selection を繰り返し、同じ動きにする
+const HOLD_REPEAT_DELAY_MSEC := 400
+const HOLD_REPEAT_MSEC := 50
 
 # カートリッジ用シェーダ。テクスチャ面（表・裏・ラベルの板）と
 # 頂点色面（側面）で共用。自幅に対するグラデーションフェード
@@ -133,7 +141,20 @@ var _drag_start_pos := 0.0
 var _long_fired := false
 var _grabbing := false         # 長押しで掴んで並べ替え中
 var _grab_moved := false       # 掴んでから隣と入れ替えたか（入れ替えなければ離したときにメニューを開く）
-var _grab_start_index := 0     # 掴んだ時点での view index
+var _grab_v := 0               # 掴んでいるカートリッジの仮想の位置（循環で端を越えた分も数えた位置。view の中の位置は _target）
+var _grab_v0 := 0              # 掴みのドラッグを始めたときの仮想の位置（入れ替えの基点）
+var _last_hit_v := 0           # 最後に当たったカートリッジの仮想の位置（循環で両側に出る複製の、押した側を選ぶため）
+var _drag_step_px := 0.0       # ドラッグ中の一歩の幅（px）。ドラッグ開始時に実測する
+
+# キー・ボタンの長押しの状態（キーとパッドの両経路で共用）
+var _held_l := false
+var _held_r := false
+var _held_dir := 0             # 今の長押しの向き（最後に押した向き。0 = 無し）
+var _held_from := 0            # 今の向きの長押しが始まった時刻
+var _held_last := 0            # 最後に繰り返しで動かした時刻
+
+# 項目が 2 つのときだけ作る循環表示用の複製（片側にもう片方を出すため）
+var _clones: Array = []
 
 # 確認用モード
 var _demo := false
@@ -357,6 +378,10 @@ func _refresh_label(entry: Dictionary) -> void:
 		var tex = await _label_texture(entry, float(c.get("aspect", 1.0)))
 		if is_instance_valid(c["mi"]):
 			(c["mats"][3] as ShaderMaterial).set_shader_parameter("albedo_tex", tex)
+			# 複製（項目が 2 つのとき）も同じ板に貼り替える
+			for cl in _clones:
+				if is_same(cl["src"], c):
+					(cl["mats"][3] as ShaderMaterial).set_shader_parameter("albedo_tex", tex)
 
 # 絞り込みを変えて棚を組み直す（タブの選択表示も合わせる）。
 func apply_filter(filter_id: String) -> void:
@@ -372,23 +397,52 @@ func apply_filter(filter_id: String) -> void:
 	if g == _filter_gen:
 		_rebuild()
 
-# 選択を前後に動かす。
+# 循環の位置: index を 0..n-1 に丸める（n が 0 なら 0）
+func _wrap_index(i: int, n: int) -> int:
+	if n <= 0:
+		return 0
+	return ((i % n) + n) % n
+
+# 項目 item の「仮想の位置」（循環で端を越えた分も数えた位置）のうち、
+# 今の _pos に一番近いもの。アニメーションの行き先に使うと、端を越えるときも
+# 表示がそのまま続いて動き、反対へ大きく巻き戻らない
+func _virtual_dest(item: int) -> float:
+	var n := _view.size()
+	if n <= 1:
+		return float(item)
+	return float(item) + float(n) * roundf((_pos - float(item)) / float(n))
+
+# pos から見た項目 vi のずらし（循環で丸める。-n/2..n/2 の範囲に出る）
+func _wrapped_o(vi: int, pos: float) -> float:
+	var n := _view.size()
+	var o := float(vi) - pos
+	if n >= 2:
+		o = wrapf(o + float(n) * 0.5, 0.0, float(n)) - float(n) * 0.5
+	return o
+
+# 選択を前後に動かす。端で止めずに循環する（一番右で右＝一番左、
+# 一番左で左＝一番右）。行き先は今の _pos に一番近い仮想の位置。
 func move_selection(delta: int) -> void:
 	if _view.is_empty():
 		return
-	var nt := clampi(_target + delta, 0, _view.size() - 1)
+	var nt := _wrap_index(_target + delta, _view.size())
 	if nt == _target:
 		return
 	_target = nt
-	_start_anim(float(nt))
+	_start_anim(_virtual_dest(nt))
 	_sync_current()
 
 # view の中の index を選ぶ（左右のカートリッジを押したとき）。
 func select_view_index(vi: int) -> void:
+	_select_virtual(vi, int(round(_virtual_dest(vi))))
+
+# index と行き先の仮想の位置を指定して選ぶ（循環で両側に出る複製を
+# 押したとき、押した側へ動かすため）
+func _select_virtual(vi: int, v: int) -> void:
 	if vi < 0 or vi >= _view.size() or vi == _target:
 		return
 	_target = vi
-	_start_anim(float(vi))
+	_start_anim(float(v))
 	_sync_current()
 
 # 真ん中を押した（遊ぶ）。
@@ -412,35 +466,44 @@ func _start_grab() -> void:
 		return
 	_grabbing = true
 	_grab_moved = false
-	_grab_start_index = _press_hit
+	# 掴むのは、押した場所に出ていたほう（循環で同じ項目が両側に出ることが
+	# あるので、押したときの仮想の位置を基点にする）
+	_grab_v = _last_hit_v
+	_grab_v0 = _grab_v
 	_target = _press_hit
-	_start_anim(float(_target))
+	_start_anim(float(_grab_v))
 	_sync_current()
 
-# 掴んでいるカートリッジを、棚の移動（_pos のずれ）に合わせて隣と入れ替える
+# 掴んでいるカートリッジを、棚の移動（_pos のずれ）に合わせて隣と入れ替える。
+# 端で止めず、循環で隣と入れ替わり続ける（仮想の位置で数える）
 func _grab_follow() -> void:
-	var desired := clampi(_grab_start_index + int(round(_pos - _drag_start_pos)), 0, maxi(0, _view.size() - 1))
-	while _target < desired:
+	var desired := _grab_v0 + int(round(_pos - _drag_start_pos))
+	while _grab_v < desired:
 		if not _grab_swap(1):
 			break
-	while _target > desired:
+	while _grab_v > desired:
 		if not _grab_swap(-1):
 			break
 
 func _grab_swap(dir: int) -> bool:
-	var j := _target + dir
-	if j < 0 or j >= _view.size():
+	var n := _view.size()
+	if n <= 1:
 		return false
-	var tmp: Dictionary = _view[_target]
-	_view[_target] = _view[j]
-	_view[j] = tmp
+	var a := _wrap_index(_grab_v, n)
+	var b := _wrap_index(_grab_v + dir, n)
+	if a == b:
+		return false
+	var tmp: Dictionary = _view[a]
+	_view[a] = _view[b]
+	_view[b] = tmp
 	for c in _carts:
 		var vi := int(c.get("vi", -1))
-		if vi == _target:
-			c["vi"] = j
-		elif vi == j:
-			c["vi"] = _target
-	_target = j
+		if vi == a:
+			c["vi"] = b
+		elif vi == b:
+			c["vi"] = a
+	_grab_v += dir
+	_target = b
 	_grab_moved = true
 	_sync_current()
 	return true
@@ -596,6 +659,7 @@ func _swap_in(new_view: Array, new_target: int, pending: Dictionary) -> void:
 	_long_fired = false
 	_touch_down = false
 	_mouse_down = false
+	_free_clones()
 	for c in _carts:
 		(c["mi"] as MeshInstance3D).queue_free()
 	_carts.clear()
@@ -867,51 +931,123 @@ func _mesh_data(cid: String):
 #   見えるのは常に 3 つまで（|o| >= 1.5 は完全に透明）。
 func _layout(pos: float) -> void:
 	for c in _carts:
-		var mi: MeshInstance3D = c["mi"]
-		var o: float = float(c["vi"]) - pos
-		var ao := absf(o)
-		var gate := 1.0
-		if o < -1.0:
-			gate = clampf(1.0 - (ao - 1.0) / 0.5, 0.0, 1.0)
-		elif o > 1.0:
-			gate = clampf((1.5 - o) / 0.5, 0.0, 1.0)
-		if gate <= 0.0:
-			mi.visible = false
-			continue
-		mi.visible = true
-		var f := clampf(ao, 0.0, 1.0)
-		var ai := float(c["ai"])
-		var hi := 46.78 / ai * _fit
-		var ki := 0.630 * ai
-		var scl := 1.0 - (1.0 - ki) * f
-		var dz := ao * 10.0 + maxf(0.0, -o) * 6.0
-		var comp := (220.0 + dz) / 220.0
-		var s := hi * scl * comp / float(c["hmm"])
-		# 掴んでいるカートリッジは少し大きく、少し浮かせて描く
-		var lift := 0.0
-		if _grabbing and int(c.get("vi", -1)) == _target:
-			s *= 1.06
-			lift = 3.0
-		var x := o * 65.6 * comp
-		var yaw := -18.0 * (1.0 - f)
-		var pitch := -10.0 * (1.0 - f)
-		var roll := -4.0 * (1.0 - f)
-		mi.position = Vector3(x, _shelf_dy + 0.15 - 1.2 * f + lift, -DEPTH - dz)
-		mi.rotation_degrees = Vector3(pitch, yaw, roll)
-		mi.scale = Vector3(s, s, s)
-		var fade := clampf((ao - 0.15) / 0.85, 0.0, 1.0)
-		var bright := 0.62 + 0.38 * absf(cos(deg_to_rad(yaw)))
-		for mi2 in c["mats"].size():
-			var m := c["mats"][mi2] as ShaderMaterial
-			var a := 1.0
-			var b := bright
-			if mi2 == 2:
-				a = float(c["side_base"])
-				b = 0.96
-			m.set_shader_parameter("albedo_color", Color(b, b, b, a))
-			m.set_shader_parameter("fade_amount", fade)
-			m.set_shader_parameter("fade_dir", 1.0 if o >= 0.0 else -1.0)
-			m.set_shader_parameter("gate", gate)
+		_place_cart(c, _wrapped_o(int(c["vi"]), pos), c)
+	# 項目が 2 つのときだけ、反対側にもう片方を出す（循環で、止まった状態でも
+	# 両側に隣が出るように）。複製は _carts とは別の描画物で、元のカートリッジの
+	# メッシュと材質を複製したもの。3 つ以上のときは循環の丸めだけで足りる
+	if _view.size() == 2 and _carts.size() == 2:
+		_ensure_clones()
+		for cl in _clones:
+			var src: Dictionary = cl["src"]
+			var o_src := _wrapped_o(int(src["vi"]), pos)
+			var o := o_src + 2.0 if o_src < 0.0 else o_src - 2.0
+			_place_cart(cl, o, src)
+
+# 1 本分を、真ん中からのずらし o の位置に置く。entry が描画物（mi・mats）、
+# src が大きさ・側面の濃さの元（複製のときは元のカートリッジ）
+func _place_cart(entry: Dictionary, o: float, src: Dictionary) -> void:
+	var mi: MeshInstance3D = entry["mi"]
+	var ao := absf(o)
+	var gate := 1.0
+	if o < -1.0:
+		gate = clampf(1.0 - (ao - 1.0) / 0.5, 0.0, 1.0)
+	elif o > 1.0:
+		gate = clampf((1.5 - o) / 0.5, 0.0, 1.0)
+	if gate <= 0.0:
+		mi.visible = false
+		return
+	mi.visible = true
+	var f := clampf(ao, 0.0, 1.0)
+	var ai := float(src["ai"])
+	var hi := 46.78 / ai * _fit
+	var ki := 0.630 * ai
+	var scl := 1.0 - (1.0 - ki) * f
+	var dz := ao * 10.0 + maxf(0.0, -o) * 6.0
+	var comp := (220.0 + dz) / 220.0
+	var s := hi * scl * comp / float(src["hmm"])
+	# 掴んでいるカートリッジは少し大きく、少し浮かせて描く（複製のほうは浮かせない）
+	var lift := 0.0
+	if is_same(entry, src) and _grabbing and int(src.get("vi", -1)) == _target:
+		s *= 1.06
+		lift = 3.0
+	var x := o * 65.6 * comp
+	var yaw := -18.0 * (1.0 - f)
+	var pitch := -10.0 * (1.0 - f)
+	var roll := -4.0 * (1.0 - f)
+	mi.position = Vector3(x, _shelf_dy + 0.15 - 1.2 * f + lift, -DEPTH - dz)
+	mi.rotation_degrees = Vector3(pitch, yaw, roll)
+	mi.scale = Vector3(s, s, s)
+	var fade := clampf((ao - 0.15) / 0.85, 0.0, 1.0)
+	var bright := 0.62 + 0.38 * absf(cos(deg_to_rad(yaw)))
+	for mi2 in entry["mats"].size():
+		var m := entry["mats"][mi2] as ShaderMaterial
+		var a := 1.0
+		var b := bright
+		if mi2 == 2:
+			a = float(src["side_base"])
+			b = 0.96
+		m.set_shader_parameter("albedo_color", Color(b, b, b, a))
+		m.set_shader_parameter("fade_amount", fade)
+		m.set_shader_parameter("fade_dir", 1.0 if o >= 0.0 else -1.0)
+		m.set_shader_parameter("gate", gate)
+
+# 項目が 2 つのときの循環表示用の複製を用意する（無ければ作る）
+func _ensure_clones() -> void:
+	if not _clones.is_empty():
+		return
+	for c in _carts:
+		_clones.append(_make_clone(c))
+
+func _make_clone(c: Dictionary) -> Dictionary:
+	var mi0: MeshInstance3D = c["mi"]
+	var mi := mi0.duplicate() as MeshInstance3D
+	# 材質は元のものとは別にする（gate や fade が位置ごとに違うため）
+	var mats: Array = []
+	for i in 3:
+		var m := (c["mats"][i] as ShaderMaterial).duplicate() as ShaderMaterial
+		mi.set_surface_override_material(i, m)
+		mats.append(m)
+	var pm := (c["mats"][3] as ShaderMaterial).duplicate() as ShaderMaterial
+	(mi.get_child(0) as MeshInstance3D).material_override = pm
+	mats.append(pm)
+	mi.visible = false
+	_shelf.add_child(mi)
+	return {"mi": mi, "mats": mats, "src": c}
+
+func _free_clones() -> void:
+	for cl in _clones:
+		(cl["mi"] as MeshInstance3D).queue_free()
+	_clones.clear()
+
+# 今の並びでの「真ん中とその右隣の間隔」（画面の px）。ドラッグの歩幅に使う。
+# 前は固定値（画面幅の 0.406 倍）だったが、実レンダーの中心どうしの間隔は
+# 約 0.385 倍で、指の動きより棚が約 5% 遅れて付いてきていた。ボックス側は
+# 描画から測った歩幅で指と 1:1 にしているので、棚側も実測にする
+func _measure_step_px() -> float:
+	var vp := get_viewport().get_visible_rect().size
+	var fallback := 0.406 * maxf(vp.x, 1.0)
+	if _camera == null or _carts.size() < 2:
+		return fallback
+	var c0: MeshInstance3D = null
+	var o0 := 0.0
+	var b0 := 1.0e9
+	for c in _carts:
+		var o := _wrapped_o(int(c["vi"]), _pos)
+		if absf(o) < b0:
+			b0 = absf(o)
+			o0 = o
+			c0 = c["mi"]
+	var c1: MeshInstance3D = null
+	var b1 := 1.0e9
+	for c in _carts:
+		var o := _wrapped_o(int(c["vi"]), _pos)
+		if absf(o - (o0 + 1.0)) < b1:
+			b1 = absf(o - (o0 + 1.0))
+			c1 = c["mi"]
+	if c0 == null or c1 == null or c0 == c1:
+		return fallback
+	var dx := absf(_camera.unproject_position(c1.global_position).x - _camera.unproject_position(c0.global_position).x)
+	return dx if dx > 1.0 else fallback
 
 func _sync_current() -> void:
 	if _view.is_empty():
@@ -1065,30 +1201,61 @@ func _input(event: InputEvent) -> void:
 			_drag_to(event.position)
 	elif event is InputEventMouseMotion and _pressing and _mouse_down:
 		_drag_to(event.position)
-	elif event is InputEventKey and event.pressed and not event.echo:
-		match event.keycode:
-			KEY_LEFT:
-				move_selection(-1)
-			KEY_RIGHT:
-				move_selection(1)
-			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
-				choose_current()
-			KEY_X:
-				long_press_current()
-			KEY_Y:
-				_cycle_filter()
-	elif event is InputEventJoypadButton and event.pressed:
-		match event.button_index:
-			JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_LEFT_SHOULDER:
-				move_selection(-1)
-			JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_RIGHT_SHOULDER:
-				move_selection(1)
-			JOY_BUTTON_A:
-				choose_current()
-			JOY_BUTTON_X:
-				long_press_current()
-			JOY_BUTTON_Y:
-				_cycle_filter()
+	elif event is InputEventKey:
+		# 左右は「押した瞬間に 1 つ」＋「押し続けたら _process で繰り返し」。
+		# エコーは繰り返しの合図にしない（間隔は時刻で決める。_hold_set を見よ）
+		if event.keycode == KEY_LEFT or event.keycode == KEY_RIGHT:
+			var dir := -1 if event.keycode == KEY_LEFT else 1
+			if event.pressed:
+				if not event.echo:
+					move_selection(dir)
+					_hold_set(dir, true)
+			else:
+				_hold_set(dir, false)
+		elif event.pressed and not event.echo:
+			match event.keycode:
+				KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+					choose_current()
+				KEY_X:
+					long_press_current()
+				KEY_Y:
+					_cycle_filter()
+	elif event is InputEventJoypadButton:
+		# パッドのボタンは Godot が繰り返しを出さないので、左右だけ押下と離上を数える
+		if event.button_index in [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_RIGHT_SHOULDER]:
+			var dir := -1 if event.button_index in [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_LEFT_SHOULDER] else 1
+			if event.pressed:
+				move_selection(dir)
+				_hold_set(dir, true)
+			else:
+				_hold_set(dir, false)
+		elif event.pressed:
+			match event.button_index:
+				JOY_BUTTON_A:
+					choose_current()
+				JOY_BUTTON_X:
+					long_press_current()
+				JOY_BUTTON_Y:
+					_cycle_filter()
+
+# 長押しの向きの管理（キーとパッドの両経路から呼ばれる）。最後に押した向きを
+# 優先し、向きが変わったら繰り返しの待ち時間を測り直す
+func _hold_set(dir: int, down: bool) -> void:
+	if dir < 0:
+		_held_l = down
+	else:
+		_held_r = down
+	var eff := 0
+	if down:
+		eff = dir
+	elif dir < 0 and _held_r:
+		eff = 1
+	elif dir > 0 and _held_l:
+		eff = -1
+	if eff != _held_dir:
+		_held_dir = eff
+		_held_from = Time.get_ticks_msec()
+		_held_last = _held_from
 
 func _is_ui_area(p: Vector2) -> bool:
 	# タブ列と歯車ボタンは Control 側が受けるので、棚のタップ判定から外す
@@ -1113,7 +1280,7 @@ func _begin_press(p: Vector2) -> void:
 		_press_hit = _hit_cart(p)
 
 func _drag_to(p: Vector2) -> void:
-	if not _pressing or _press_hit <= -2:
+	if not _pressing or _press_hit <= -2 or _view.is_empty():
 		return
 	_press_last_pos = p
 	var dx := p.x - _press_pos.x
@@ -1122,7 +1289,9 @@ func _drag_to(p: Vector2) -> void:
 			# 掴んだあとのドラッグは、掴んだカートリッジの位置を基点に数える
 			# （アニメーションの途中でも、基点がずれないように掴んだ位置へ寄せ切る）
 			_dragging = true
-			_drag_start_pos = float(_grab_start_index)
+			_drag_step_px = _measure_step_px()
+			_grab_v0 = _grab_v
+			_drag_start_pos = float(_grab_v)
 			_pos = _drag_start_pos
 			_anim_active = false
 		elif absf(dx) <= HOLD_RADIUS:
@@ -1132,11 +1301,13 @@ func _drag_to(p: Vector2) -> void:
 			return
 		else:
 			_dragging = true
+			_drag_step_px = _measure_step_px()
 			_drag_start_pos = _pos
 			_anim_active = false
-	var vp := get_viewport().get_visible_rect().size
-	var px_per_step := 0.406 * maxf(vp.x, 1.0)
-	_pos = clampf(_drag_start_pos - dx / px_per_step, 0.0, float(maxi(0, _view.size() - 1)))
+	# 端で止めずにそのまま送る（循環で反対側の項目が続いて現れる）
+	_pos = _drag_start_pos - dx / _drag_step_px
+	if _view.size() <= 1:
+		_pos = 0.0 # 項目が 1 つなら動かさない（循環の丸めが効かず、真ん中から外れてしまうため）
 	if _grabbing:
 		_grab_follow()
 	_layout(_pos)
@@ -1151,15 +1322,16 @@ func _end_press() -> void:
 		_dragging = false
 		if _grab_moved:
 			_finish_grab()
-			_start_anim(float(_target))
+			_start_anim(float(_grab_v))
 		else:
 			long_press_current()
 		return
 	if _dragging:
 		_dragging = false
-		var nt := clampi(int(round(_pos)), 0, maxi(0, _view.size() - 1))
-		_target = nt
-		_start_anim(float(nt))
+		# 一番近い仮想の位置に吸着する（端を越えていたら循環した先が真ん中になる）
+		var rv := int(round(_pos))
+		_target = _wrap_index(rv, _view.size())
+		_start_anim(float(rv))
 		_sync_current()
 		return
 	if _press_hit == -3:
@@ -1178,29 +1350,42 @@ func _end_press() -> void:
 		choose_current()
 	else:
 		_last_tap_msec = -100000
-		select_view_index(_press_hit)
+		# 押した場所に出ていたほう（循環で両側に出る複製）を真ん中へ
+		_select_virtual(_press_hit, _last_hit_v)
 
-# 画面座標からカートリッジを拾う（見えているものだけ）。
+# 画面座標からカートリッジを拾う（見えているものだけ）。循環で丸めた
+# ずらしで見るので、端を越えて反対側に出ているものも拾える。当たったものの
+# 仮想の位置（_last_hit_v）も覚える（両側に出る複製の、押した側を選ぶため）
 func _hit_cart(p: Vector2) -> int:
 	var best := -1
 	var best_ao := 1.0e9
+	# 本体と（項目が 2 つのときの）複製の両方を候補にする
+	var entries: Array = []
 	for c in _carts:
-		var o := float(c["vi"]) - _pos
+		entries.append([c["mi"], int(c["vi"]), float(c["hmm"]), float(c["wmm"]), _wrapped_o(int(c["vi"]), _pos)])
+	for cl in _clones:
+		var src: Dictionary = cl["src"]
+		var o_src := _wrapped_o(int(src["vi"]), _pos)
+		var o := o_src + 2.0 if o_src < 0.0 else o_src - 2.0
+		entries.append([cl["mi"], int(src["vi"]), float(src["hmm"]), float(src["wmm"]), o])
+	for e in entries:
+		var o: float = e[4]
 		if absf(o) > 1.5:
 			continue
-		var mi: MeshInstance3D = c["mi"]
+		var mi: MeshInstance3D = e[0]
 		if not mi.visible:
 			continue
 		var center_w := mi.global_position
 		var sp := _camera.unproject_position(center_w)
-		var world_h := float(c["hmm"]) * mi.scale.y * SCALE
+		var world_h := float(e[2]) * mi.scale.y * SCALE
 		var top_w := center_w + Vector3(0, world_h * 0.5, 0)
 		var h_px := absf(sp.y - _camera.unproject_position(top_w).y) * 2.0
-		var w_px := h_px * (float(c["wmm"]) / float(c["hmm"])) * (0.82 if absf(o) < 0.5 else 1.0)
+		var w_px := h_px * (float(e[3]) / float(e[2])) * (0.82 if absf(o) < 0.5 else 1.0)
 		if absf(p.x - sp.x) <= w_px * 0.55 and absf(p.y - sp.y) <= h_px * 0.58:
 			if absf(o) < best_ao:
 				best_ao = absf(o)
-				best = int(c["vi"])
+				best = int(e[1])
+				_last_hit_v = int(round(_pos + o))
 	return best
 
 # --- 毎フレーム -------------------------------------------------------------
@@ -1222,6 +1407,14 @@ func _process(delta: float) -> void:
 		if Time.get_ticks_msec() - _press_msec >= LONG_PRESS_MSEC:
 			_long_fired = true
 			_start_grab()
+	# キー・ボタンの長押しの繰り返し（ボックス側の Android のキーリピートと
+	# 同じ間隔）。1 回で 1 つ動かし、アニメーションは今の位置から組み直される
+	# ので、押し続けると目標が先行して連続して流れる
+	if _held_dir != 0 and not _grabbing:
+		var now := Time.get_ticks_msec()
+		if now - _held_from >= HOLD_REPEAT_DELAY_MSEC and now - _held_last >= HOLD_REPEAT_MSEC:
+			_held_last = now
+			move_selection(_held_dir)
 	# スライド（5 次のイーズアウト：速く寄って、すっと止まる。到着したら完全に静止）
 	if _anim_active:
 		_anim_t += delta

@@ -41,6 +41,12 @@ class MainActivity : AppCompatActivity() {
             }
             return true
         }
+        // シンプルなメニューの上下は端で止めずに循環する（一番上で上 ＝ 一番下、一番下で下 ＝ 一番上）。
+        // 端でないとき・一覧にフォーカスが無いときは、今まで通り通常のフォーカス移動に任せる
+        if (!cartMode() && !boxMode() && event.action == KeyEvent.ACTION_DOWN &&
+            (c == KeyEvent.KEYCODE_DPAD_UP || c == KeyEvent.KEYCODE_DPAD_DOWN)) {
+            if (wrapListFocus(c == KeyEvent.KEYCODE_DPAD_UP)) return true
+        }
         // v1.16.2：コントローラーの Y → 設定を開く。B（戻る）ではアプリを閉じない（ダイアログが出ていないとき）
         if (MenuKeys.fromPad(event) && !isFinishing) {
             val padCode = runCatching { MenuKeys.menuPadKey(this, event) }.getOrDefault(c)
@@ -122,6 +128,38 @@ class MainActivity : AppCompatActivity() {
         val v = list.focusedChild ?: return null
         val pos = list.getChildAdapterPosition(v)
         return if (pos >= 0) adapter.itemAt(pos) else null
+    }
+
+    /**
+     * シンプルなメニューの上下の循環：フォーカスが先頭の行で「上」なら末尾の行へ、
+     * 末尾の行で「下」なら先頭の行へフォーカスを移す。循環が起きたら true
+     * （キーを消費する）。それ以外（端でない・一覧にフォーカスが無い・項目が 1 つ以下）は
+     * false で、通常のフォーカス移動に任せる。押し続け（繰り返し）でも、先頭・末尾に
+     * 着くたびに循環するので、そのまま回り続ける
+     */
+    private fun wrapListFocus(up: Boolean): Boolean {
+        if (!::adapter.isInitialized) return false
+        val list = findViewById<RecyclerView>(R.id.list) ?: return false
+        val count = adapter.itemCount
+        if (count <= 1) return false
+        val focused = list.focusedChild ?: return false
+        val pos = list.getChildAdapterPosition(focused)
+        if (pos < 0) return false
+        val dest = when {
+            up && pos == 0 -> count - 1
+            !up && pos == count - 1 -> 0
+            else -> return false
+        }
+        list.scrollToPosition(dest)
+        // スクロールで行が作られてからフォーカスを移す（作られていなければ少し待ってやり直す）
+        fun tryFocus(attempt: Int) {
+            val v = list.findViewHolderForAdapterPosition(dest)?.itemView
+                ?: list.layoutManager?.findViewByPosition(dest)
+            if (v != null) v.requestFocus()
+            else if (attempt < 5) list.post { tryFocus(attempt + 1) }
+        }
+        list.post { tryFocus(0) }
+        return true
     }
 
     /** シンプルなメニューの絞り込み（-1 = すべて、3 = お気に入り、2 = GB、1 = GBC、0 = GBA） */
