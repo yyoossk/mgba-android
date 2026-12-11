@@ -83,6 +83,7 @@ class CartMenuPlugin(godot: Godot) : GodotPlugin(godot) {
                 put("platform", g.platform)
                 put("color_id", g.colorId)
                 put("label_path", g.labelPath ?: "")
+                put("fav", g.fav)
             })
         }
         lastJson = arr.toString()

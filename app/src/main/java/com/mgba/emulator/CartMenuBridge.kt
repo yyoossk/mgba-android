@@ -23,6 +23,8 @@ data class CartMenuGame(
     val labelPath: String? = null,
     /** アプリの中でのゲームの名前（ROM のファイル名）。選ばれたゲームをアプリが見分けるのに使う */
     val id: String = name,
+    /** お気に入りかどうか。棚のお気に入りタブの表示判定に使う */
+    val fav: Boolean = false,
 )
 
 /** Events returned from the menu to the app. */

@@ -108,7 +108,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             List(arr.length()) { i ->
                 val o = arr.getJSONObject(i)
                 CartMenuGame(o.getString("name"), o.getString("platform"), o.getString("color_id"),
-                    o.optString("label_path").ifEmpty { null }, o.getString("id"))
+                    o.optString("label_path").ifEmpty { null }, o.getString("id"), o.optBoolean("fav", false))
             }
         }.getOrDefault(emptyList())
         return games

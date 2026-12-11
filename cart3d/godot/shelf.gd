@@ -125,6 +125,9 @@ var _press_pos := Vector2.ZERO
 var _press_last_pos := Vector2.ZERO
 var _press_msec := 0
 var _press_hit := -2           # -2=UI/無効, -1=空き, 0以上=view index
+var _press_index := 0          # タッチのときの掴んでいる指番号（別の指のイベントでは状態を変えない）
+var _touch_down := false       # タッチ経路が押されているか
+var _mouse_down := false       # マウス経路が押されているか
 var _dragging := false
 var _drag_start_pos := 0.0
 var _long_fired := false
@@ -585,6 +588,14 @@ func _rebuild() -> void:
 # 作り終えた新しいカートリッジと、今出ているものを入れ替える（この瞬間までは今の表示が残る）
 func _swap_in(new_view: Array, new_target: int, pending: Dictionary) -> void:
 	_grabbing = false
+	# 棚が作り直されたら、進行中の押下・ドラッグも終わりにする。前の並びに対する
+	# _press_hit や _drag_start_pos が新しい並びに残ると、関係ないカートリッジを
+	# 掴んだり、ずれた基点で送ったりする
+	_pressing = false
+	_dragging = false
+	_long_fired = false
+	_touch_down = false
+	_mouse_down = false
 	for c in _carts:
 		(c["mi"] as MeshInstance3D).queue_free()
 	_carts.clear()
@@ -1015,19 +1026,44 @@ func _start_anim(to_pos: float) -> void:
 # --- 入力 -----------------------------------------------------------------
 
 func _input(event: InputEvent) -> void:
+	# 入力は「タッチ」と「マウス」の 2 経路を別々に数え、両方とも離れたときだけ
+	# 押し終わりにする。実機（Android の Godot）ではタッチ 1 回につき
+	# InputEventScreenTouch と、そのエミュレーションである InputEventMouseButton /
+	# MouseMotion の両方が届くが、届く順序は決まっていない。前は両方を同じ
+	# 押下として受けていたので、相方の押下で _press_pos と _press_msec が押し直され
+	# （長押しの測り直し）、片方の離上だけで _end_press が走り、長押しのつもりが
+	# タップ（真ん中なら起動）になっていた。別の指の押下・離上も同じで、押下の
+	# たびに押し始めの場所と時刻が上書きされていた。
+	# ここでは、押し始めは最初の 1 回だけにし、別の指は数えず、終わりは
+	# 両経路とも離れたときにする
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			_begin_press(event.position)
-		else:
-			_end_press()
+			if not _pressing:
+				_touch_down = true
+				_press_index = event.index
+				_begin_press(event.position)
+			elif not _touch_down:
+				_touch_down = true
+				_press_index = event.index
+		elif _touch_down and event.index == _press_index:
+			_touch_down = false
+			if _pressing and not _mouse_down:
+				_end_press()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
-			_begin_press(event.position)
-		else:
-			_end_press()
+			if not _pressing:
+				_mouse_down = true
+				_begin_press(event.position)
+			elif not _mouse_down:
+				_mouse_down = true
+		elif _mouse_down:
+			_mouse_down = false
+			if _pressing and not _touch_down:
+				_end_press()
 	elif event is InputEventScreenDrag:
-		_drag_to(event.position)
-	elif event is InputEventMouseMotion and _pressing:
+		if _pressing and _touch_down and event.index == _press_index:
+			_drag_to(event.position)
+	elif event is InputEventMouseMotion and _pressing and _mouse_down:
 		_drag_to(event.position)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:

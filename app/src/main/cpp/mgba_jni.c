@@ -2044,7 +2044,14 @@ static void diagLogOpen(void) {
  *   安定版: blip の出口は 32768Hz（libretro.c の SAMPLE_RATE）。
  *   GBA は setAudioBufferSize(min(2×1フレーム分, 0x4000))、フレームごとに
  *   「たまっている量の移動平均（α=1/180）」だけ読み、1 回で送る。
- *   GB は setAudioBufferSize(512)（GB_SAMPLES）で、512 たまるごとに送る。 */
+ *   GB は 512 ずつ読むが、setAudioBufferSize は 512 にしてはいけない。
+ *   GB コアは blip のたまりが audio->samples（= setAudioBufferSize の値）に
+ *   達すると、それ以上デルタを足さない（gb/audio.c の _sample のゲート）。
+ *   libretro は runFrame の最中に AVStream の postAudioBuffer で 512 ずつ
+ *   抜くため 512 でもゲートに当たらないが、このアプリは runFrame の後に
+ *   まとめて抜くので、1 フレームの生産量（約549）+ 残りが上限を超え、
+ *   毎フレーム約6.7%の音が作られなくなる。旧アプリと同じ 0x4000
+ *   （コア側で 0x2000 に丸められる）を上限にしてゲートに当てない。 */
 #ifdef MGBA_DEV
 static double devSampleAvg = 0;
 
@@ -2093,7 +2100,7 @@ static void audioSetup(void) {
 	blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), 32768);
 	blip_set_rates(core->getAudioChannel(core, 1), core->frequency(core), 32768);
 	if (core->platform(core) == mPLATFORM_GB) {
-		core->setAudioBufferSize(core, 512);
+		core->setAudioBufferSize(core, 0x4000); /* 上のコメント参照。512 は生産ゲートに当たる */
 	} else {
 		unsigned spf = (unsigned) (32768.0 * (double) core->frameCycles(core) / (double) core->frequency(core));
 		unsigned want = spf * 2;

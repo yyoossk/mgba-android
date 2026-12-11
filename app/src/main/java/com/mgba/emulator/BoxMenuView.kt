@@ -20,6 +20,7 @@ import android.view.MotionEvent
 import android.view.View
 import java.util.concurrent.Executors
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -72,6 +73,15 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     /** 表示するゲームを渡す。今選んでいるゲームはそのまま選んだままにする */
     fun submit(list: List<RomStore.RomEntry>) {
+        // 触っている最中に一覧が差し替わると、掴んだ番号（grabIndex）が新しい並びでは
+        // 範囲外になり、次の移動で落ちる。差し替えの前に、進行中の操作を終わらせる
+        if (touchState != 0) {
+            removeCallbacks(longPressRunnable)
+            touchState = 0
+            grabIndex = -1
+            grabMoved = false
+            dragging = false
+        }
         all = list
         buildTabs()
         applyFilter(keep = view.getOrNull(target)?.name ?: lib.getString(KEY_LAST, null))
@@ -231,7 +241,35 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     }
     private fun insetL() = min(safeInsetXPx(false) / u, vpW * 0.2f)
     private fun insetR() = min(safeInsetXPx(true) / u, vpW * 0.2f)
-    private fun compact() = vpW - insetL() - insetR() < 1060f
+
+    private fun tabLabelRes(id: Int): Int = when (id) {
+        TAB_FAV -> R.string.boxmenu_tab_fav
+        2 -> R.string.boxmenu_tab_gb
+        1 -> R.string.boxmenu_tab_gbc
+        0 -> R.string.boxmenu_tab_gba
+        else -> R.string.boxmenu_tab_all
+    }
+
+    private val measurePaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
+
+    /*
+     * 狭い画面でタブを小さくするかの判定は、3D 側（shelf.gd の _on_viewport_resized）と
+     * 同じ物差しにする：小さくないとき（文字 26・左右の余白 22・間 10）の一列の実測幅に
+     * 左端 18 と歯車の分 96 を足し、画面の幅（右の帯を引いたもの）を超えたら小さくする。
+     * 前は固定の境目（1060）で見ていたため、お気に入りタブが増えて 3D 側だけが
+     * 小さくなった画面で、タブの大きさ・字の位置が 3D 側と大きくずれていた。
+     * お気に入りタブも tabIds に入っているので、幅の実測にそのまま含まれる
+     */
+    private fun compact(): Boolean {
+        measurePaint.typeface = uiFont
+        measurePaint.textSize = 26f * u
+        var required = 0f   // Godot の単位
+        for ((i, id) in tabIds.withIndex()) {
+            if (i > 0) required += 10f
+            required += measurePaint.measureText(context.getString(tabLabelRes(id))) / u + 44f
+        }
+        return 18f + insetL() + required + 96f > vpW - insetR()
+    }
 
     override fun onDraw(canvas: Canvas) {
         drawBackground(canvas)
@@ -268,15 +306,7 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         // menu_tabs.gd と同じ：左上 (18, 14)、間 10（狭い画面は 6）、文字 26（18）、左右の余白 22（12）、上下 11（9）、角 28（22）
         // ラベルも Godot 側と同じ正式名称にする（cart_tab_* は略称なので、ボックス表示専用の boxmenu_tab_* を使う）
         // お気に入りタブは、お気に入りがあるときだけ「すべて」の次に出る（menu_tabs.gd と同じ並び）
-        val names = tabIds.map { id ->
-            when (id) {
-                TAB_FAV -> R.string.boxmenu_tab_fav
-                2 -> R.string.boxmenu_tab_gb
-                1 -> R.string.boxmenu_tab_gbc
-                0 -> R.string.boxmenu_tab_gba
-                else -> R.string.boxmenu_tab_all
-            }
-        }
+        val names = tabIds.map { tabLabelRes(it) }
         val small = compact()
         textPaint.typeface = uiFont
         textPaint.textSize = (if (small) 18f else 26f) * u
@@ -287,7 +317,10 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         // Button が実フォントの行の高さで決まるので、こちらも同じ行の高さにすれば、
         // 端末のフォントが何であってもピルの高さと字の位置が 3D 側とそろう
         val fm = textPaint.fontMetrics
-        val lineH = fm.descent - fm.ascent + fm.leading
+        // 行の高さは ascent + descent のみ（leading は Godot 側の行の高さに入らない）で、
+        // Godot の文字組みが行の高さを整数の単位に切り上げるのに合わせ、
+        // 単位（Godot の座標）に直してから切り上げて戻す
+        val lineH = ceil((fm.descent - fm.ascent) / u - 0.001f) * u
         val h = lineH + padY * 2
         var x = (18f + insetL()) * u
         val y = 14f * u
@@ -400,11 +433,12 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         val base = pos.toInt().coerceIn(0, n - 1)
         val frac = (pos - base).coerceIn(0f, 1f)
         val centers = FloatArray(n) { Float.NaN }
-        centers[base] = when {
-            base + 1 < n -> -frac * step(base)
-            base > 0 -> (1f - frac) * step(base - 1)
-            else -> 0f
-        }
+        // 基点は「pos の真下にある項目が 0（真ん中）」になる位置。最後の項目が基点の
+        // ときは pos = n-1 ちょうど（frac = 0）しかあり得ないので 0 でよい。
+        // 前は base > 0 の場合に (1-frac)*step(base-1) を置いていたため、右端に
+        // 止まった瞬間だけ最後の項目が 1 歩ぶん右へ跳び、代わりに手前の項目が
+        // 真ん中に来ていた（左端は pos=0 で -frac*step = 0 となり起きなかった）
+        centers[base] = if (base + 1 < n) -frac * step(base) else 0f
         var acc = centers[base]
         for (i in base + 1 until n) { acc += step(i - 1); centers[i] = acc }
         acc = centers[base]
@@ -546,6 +580,7 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private val longPressRunnable = Runnable { tryGrab() }
 
     private fun swapView(i: Int, j: Int) {
+        if (i !in view.indices || j !in view.indices) return
         val t = view[i]; view[i] = view[j]; view[j] = t
         grabMoved = true
     }
@@ -554,7 +589,7 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private fun tryGrab() {
         if (touchState != 1) return
         val hit = downHit
-        if (hit < 0) return
+        if (hit < 0 || hit >= view.size) return
         anim?.cancel()
         target = hit
         pos = hit.toFloat()
@@ -576,7 +611,7 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     }
 
     private fun grabTo(x: Float) {
-        if (view.isEmpty() || grabIndex < 0) return
+        if (grabIndex !in view.indices) return
         pos = (grabStartPos - (x - grabStartX) / stepPx()).coerceIn(0f, (view.size - 1).toFloat())
         // 掴んでいるボックスは真ん中に残るよう、棚が動いた分だけ隣と入れ替える
         while (grabIndex < pos.roundToInt() && grabIndex < view.size - 1) { swapView(grabIndex, grabIndex + 1); grabIndex++ }

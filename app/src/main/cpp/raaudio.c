@@ -655,14 +655,20 @@ static bool raAudioIsRunning(void) {
 static void raAudioSetRunning(bool run) {
 	if (!atomic_load(&raOpen)) return;
 	if (run && !atomic_load(&raPlaying)) {
+		/* デバイスの開始/停止はブロックポインタ等を触るので、音声スレッドの
+		 * raSlWrite と競合しないよう raSlLock で直列化する */
+		pthread_mutex_lock(&raSlLock);
 		raSlStartDevice();
+		pthread_mutex_unlock(&raSlLock);
 		atomic_store(&raPlaying, true);
 		pthread_mutex_lock(&raPipeLock);
 		pthread_cond_broadcast(&raPipeCond);
 		pthread_mutex_unlock(&raPipeLock);
 	} else if (!run && atomic_load(&raPlaying)) {
 		atomic_store(&raPlaying, false);
+		pthread_mutex_lock(&raSlLock);
 		raSlStopDevice();
+		pthread_mutex_unlock(&raSlLock);
 		pthread_mutex_lock(&raPipeLock);
 		pthread_cond_broadcast(&raPipeCond);
 		pthread_cond_broadcast(&raRoomCond);
@@ -698,7 +704,9 @@ static double raSpeedMul = 1.0;
 
 /* コアが作った音（入力レート、16bit インターリーブ）を送る。drainAudio から呼ぶ。
  * ふだんは、リングに空きが無ければ空くまで待つ（Audio Sync の止め方）。
- * 早送り・巻き戻し中は待たずに、あふれた分は捨てる（RetroArch の早送りと同じ） */
+ * 早送り・巻き戻し中は待たずに、あふれた分は捨てる（RetroArch の早送りと同じ）。
+ * 一時停止・終了したら待ちは打ち切られ、残りの音は捨てて戻る（止まっている間に
+ * 音声スレッドはリングを消費しないので、待ち続けるとデッドロックになる） */
 static void raSubmitImpl(const int16_t* s, unsigned frames, bool blocking) {
 	if (!frames || !atomic_load(&raOpen)) return;
 	/* レート制御の再計算（しきい値を超えたら） */
@@ -717,13 +725,17 @@ static void raSubmitImpl(const int16_t* s, unsigned frames, bool blocking) {
 	for (;;) {
 		unsigned made = raResamplerProcess(out, 4096, ratio);
 		if (!made) break;
+		bool aborted = false;
 		pthread_mutex_lock(&raPipeLock);
 		unsigned done = 0;
 		while (done < made) {
 			unsigned space = raRingCap - raRingFill();
 			if (space == 0) {
-				if (!blocking || !atomic_load(&raOpen)) {
-					done = made; /* 捨てる */
+				/* 一時停止 (raPlaying=false)・終了 (raOpen=false) でも打ち切る。
+				 * raAudioSetRunning / raAudioClose は raRoomCond を broadcast するので、
+				 * 待ちに入っていても起きて、ここで再判定される */
+				if (!blocking || !atomic_load(&raOpen) || !atomic_load(&raPlaying)) {
+					aborted = true; /* 残りは捨てる */
 					break;
 				}
 				pthread_cond_wait(&raRoomCond, &raPipeLock);
@@ -741,6 +753,12 @@ static void raSubmitImpl(const int16_t* s, unsigned frames, bool blocking) {
 			pthread_cond_broadcast(&raPipeCond);
 		}
 		pthread_mutex_unlock(&raPipeLock);
+		if (aborted) {
+			/* 打ち切られた分は、変換の残りも捨て切ってから戻る
+			 * （止まっている間の音が破棄されるのは RetroArch でも通常動作） */
+			while (raResamplerProcess(out, 4096, ratio) > 0) { }
+			break;
+		}
 	}
 }
 
