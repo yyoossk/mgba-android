@@ -555,6 +555,8 @@
     <string name="pg_cat_21288">表示</string>
     <string name="pg_showStats_title">速さと遅延を画面の隅に出す</string>
     <string name="pg_lightOverlay_title">画面に重ねる表示を減らす</string>
+    <string name="pg_oledBlack_title">有機ELの本当の黒</string>
+    <string name="pg_oledBlack_summary">有機EL画面では、ゲームの映像以外の黒い部分（画面の背景・ダイアログなど）を本当の黒（#000000）にします。ゲームの映像そのものは変えません。変更後に開いた画面から効きます。</string>
     <string name="pg_lightOverlay_summary">画面のボタンを隠しているときや、小さい画面のとき、ゲームの上に重なる層を外して、表示を速く・軽くする</string>
     <string name="pg_screenshotScale_title">画面写真の大きさ</string>
     <string name="pg_scr_audio_title">音声</string>
@@ -836,7 +838,7 @@
     <string name="lang_system">端末の言語に合わせる</string>
     <string name="pg_cat_dropout">途切れ対策</string>
     <string name="pg_audioStretch_title">たまりが少ないとき少しゆっくり鳴らす</string>
-    <string name="pg_audioStretch_summary">途切れそうなときだけ 2% ゆっくり鳴らして（耳では分からない）、間に合わせます</string>
+    <string name="pg_audioStretch_summary" formatted="false">途切れそうなときだけ 2% ゆっくり鳴らして（耳では分からない）、間に合わせます</string>
     <string name="pg_audioFocus_title">ほかのアプリの音に合わせる</string>
     <string name="pg_audioFocus_summary">電話中・ほかのアプリが鳴らしたときは消し、通知のときは小さくして、終わったら戻します</string>
     <string name="pg_fxAutoLight_title">重い場面では画面効果を軽くする</string>

@@ -191,10 +191,19 @@
     <string name="menu_search">بحث</string>
     <string name="search_hint">البحث باسم اللعبة</string>
     <string name="menu_sort">ترتيب</string>
+    <string name="menu_reorder">إعادة الترتيب</string>
+    <string name="reorder_save">حفظ</string>
+    <string name="reorder_hint">اضغط مطولًا واسحب لإعادة الترتيب. باستخدام يد التحكم: A للإمساك / الإفلات، وأزرار الاتجاهات للتحريك، وB للإلغاء، وY للحفظ. لن يُحفظ أي شيء حتى تضغط على حفظ.</string>
+    <string name="reorder_hint_preview">تُعرض القائمة بترتيب الفرز المحدد. السحب لإعادة الترتيب متاح فقط مع اليدوي (اسحب لإعادة الترتيب). لن يُحفظ أي شيء حتى تضغط على حفظ.</string>
+    <string name="exit_app">إنهاء mGBA</string>
+    <string name="exit_app_confirm_title">إنهاء mGBA؟</string>
+    <string name="exit_app_confirm_msg">سيتم إغلاق التطبيق.</string>
+    <string name="exit_app_do">إنهاء</string>
     <string name="sort_recent">المُشغَّلة مؤخرًا</string>
     <string name="sort_name">الاسم</string>
     <string name="sort_platform">حسب النظام (GBA، GBC، GB)</string>
     <string name="sort_added">تاريخ الإضافة</string>
+    <string name="sort_manual">يدوي (اسحب لإعادة الترتيب)</string>
     <string name="menu_only_fav">عرض المفضلة فقط</string>
     <string name="rom_favorite">إضافة إلى المفضلة (★)</string>
     <string name="rom_unfavorite">إزالة من المفضلة</string>
@@ -519,6 +528,8 @@
     <string name="pg_cat_21288">العرض</string>
     <string name="pg_showStats_title">عرض السرعة والتأخر في الزاوية</string>
     <string name="pg_lightOverlay_title">تقليل الطبقات على الشاشة</string>
+    <string name="pg_oledBlack_title">الأسود الحقيقي على OLED</string>
+    <string name="pg_oledBlack_summary">على شاشة OLED، تصبح المناطق السوداء خارج صورة اللعبة (خلفيات الشاشات ومربعات الحوار) سوداء نقية (#000000). صورة اللعبة نفسها لا تتغير. يسري على الشاشات التي تُفتح بعد التغيير.</string>
     <string name="pg_lightOverlay_summary">عند إخفاء الأزرار على الشاشة أو في وضع صورة داخل صورة، يزيل الطبقة فوق اللعبة لعرض أسرع وأخف</string>
     <string name="pg_screenshotScale_title">حجم لقطة الشاشة</string>
     <string name="pg_scr_audio_title">الصوت</string>
@@ -800,7 +811,7 @@
     <string name="lang_system">الافتراضي للنظام</string>
     <string name="pg_cat_dropout">منع انقطاع الصوت</string>
     <string name="pg_audioStretch_title">الإبطاء قليلًا عند انخفاض المخزن المؤقت</string>
-    <string name="pg_audioStretch_summary">يشغّل أبطأ بنسبة 2% (غير مسموع) قبيل الانقطاع لكسب الوقت</string>
+    <string name="pg_audioStretch_summary" formatted="false">يشغّل أبطأ بنسبة 2% (غير مسموع) قبيل الانقطاع لكسب الوقت</string>
     <string name="pg_audioFocus_title">مراعاة صوت التطبيقات الأخرى</string>
     <string name="pg_audioFocus_summary">يكتم الصوت أثناء المكالمات أو عند تشغيل تطبيق آخر للصوت، ويخفضه للإشعارات، ثم يعيده بعد ذلك</string>
     <string name="pg_fxAutoLight_title">تخفيف مؤثرات الشاشة في المشاهد الثقيلة</string>
@@ -1166,6 +1177,11 @@
     <string name="cart_tab_gb">GB</string>
     <string name="cart_tab_gbc">GBC</string>
     <string name="cart_tab_gba">GBA</string>
+    <string name="boxmenu_tab_all">الكل</string>
+    <string name="boxmenu_tab_gb">Game Boy</string>
+    <string name="boxmenu_tab_gbc">Game Boy Color</string>
+    <string name="boxmenu_tab_gba">Game Boy Advance</string>
+    <string name="boxmenu_tab_fav">المفضلة</string>
     <string name="cart_none_here">لا توجد ألعاب من هذا النوع</string>
     <string name="cart_hint">اسحب للاختيار · اضغط الخرطوشة الوسطى للعب · اضغط مطولًا للقائمة</string>
     <string name="cart_color_title">لون الخرطوشة</string>
@@ -1266,6 +1282,8 @@
     <string-array name="colortone_entries"><item>كما هو</item><item>لشاشات OLED (أسود أعمق، وأغنى قليلًا)</item><item>زاهٍ</item><item>أكثر سطوعًا</item></string-array>
     <string-array name="filter_names"><item>بكسل (أقرب جار)</item><item>حاد (موصى به)</item><item>ناعم</item></string-array>
     <string-array name="librarystyle_entries"><item>القائمة البسيطة</item><item>قائمة الخراطيش ثلاثية الأبعاد</item><item>قائمة صور العلب</item></string-array>
+    <string name="pg_cartArrangement_title">ترتيب الخراطيش</string>
+    <string-array name="cartarrangement_entries"><item>عادي (الخرطوشة الوسطى أيضًا تواجه الأمام)</item><item>مائل</item></string-array>
     <string-array name="viewer_pages"><item>البلاطات</item><item>الشخصيات</item><item>اللوحات</item><item>سجلات الإدخال والإخراج</item></string-array>
     <string name="bios_failed_title">تعذّر ضبط BIOS</string>
     <string name="bios_failed_size">حجم الملف مختلف. يجب أن يكون حجم BIOS هذا %1$s بايت.</string>

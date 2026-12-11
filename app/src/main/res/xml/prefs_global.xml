@@ -56,6 +56,7 @@
             <SwitchPreferenceCompat app:key="showStats" app:title="@string/pg_showStats_title" app:defaultValue="false" />
             <SwitchPreferenceCompat app:key="lightOverlay" app:title="@string/pg_lightOverlay_title" app:summary="@string/pg_lightOverlay_summary" app:defaultValue="true" />
             <ListPreference app:key="screenshotScale" app:title="@string/pg_screenshotScale_title" app:entries="@array/shotscale_entries" app:entryValues="@array/shotscale_values" app:defaultValue="2" app:useSimpleSummaryProvider="true" />
+            <ListPreference app:key="oledBlack" app:title="@string/pg_oledBlack_title" app:summary="@string/pg_oledBlack_summary" app:entries="@array/oledblack_entries" app:entryValues="@array/oledblack_values" app:defaultValue="auto" app:useSimpleSummaryProvider="true" />
         </PreferenceCategory>
     </PreferenceScreen>
     <PreferenceScreen app:key="scr_audio" app:title="@string/pg_scr_audio_title" app:summary="@string/pg_scr_audio_summary">

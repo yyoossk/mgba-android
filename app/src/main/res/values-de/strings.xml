@@ -134,7 +134,7 @@
     <string name="net_help_auto">Zwischen Geräten im selben WLAN spielen. Die beitretende Seite versucht zuerst UDP (schneller); klappt das, wird UDP verwendet, sonst automatisch TCP. Die oben auf dem Bildschirm des Hosts angezeigte IP-Adresse eingeben oder den QR-Code scannen.</string>
     <string name="net_help_punch">Verbindet sich direkt mit weit entfernten Spielern, ohne über einen Relay-Server zu laufen (Spieldaten gehen nicht über den Server, daher schnell). Der Relay-Server (tools/relay_server.py) dient nur zum Austausch der Adressen. Je nach Router klappt die Verbindung eventuell nicht; dann „Relay-Server“ verwenden. Werden mehrere Relay-Server durch „,“ getrennt angegeben, wird automatisch der schnellste gewählt.</string>
     <string name="net_help_rollback">Ermöglicht 2–4 weit entfernten Spielern, ein Spiel ohne Linkkabel-Funktion gemeinsam zu spielen. Der Host ist der Knotenpunkt; das Spiel startet, sobald die gewählte Spielerzahl beigetreten ist. Wer nach dem Start beitritt oder „Nur zuschauen“ wählt, kann nur zuschauen (Spieler müssen nie warten). Alle führen dasselbe Spiel aus, nur die Tasteneingaben werden ausgetauscht. Bis die Eingaben der anderen ankommen, werden sie vorhergesagt; bei falscher Vorhersage wird sofort neu berechnet (Rollback). Alle müssen dieselbe ROM verwenden. Verlässt jemand das Spiel, gilt seine Eingabe weiter als „keine Taste gedrückt“. Das Spiel startet mit dem Spielstand des Hosts; die Spielstände der Beitretenden werden nicht verändert. Vorspulen, Zurückspulen und Laden von Savestates sind nicht verfügbar.</string>
-    <string name="net_short_auto">Auto</string>
+    <string name="net_short_auto">Automatisch</string>
     <string name="net_short_punch">Hole Punching</string>
     <string name="net_ping">　Ping %1$.1fms</string>
     <string name="rb_waiting_host_n">Rollback: Warten auf Spieler (%3$d/%4$d. IP dieses Geräts: %1$s　Port %2$d)</string>
@@ -191,10 +191,19 @@
     <string name="menu_search">Suchen</string>
     <string name="search_hint">Nach Spielname suchen</string>
     <string name="menu_sort">Sortieren</string>
+    <string name="menu_reorder">Neu anordnen</string>
+    <string name="reorder_save">Speichern</string>
+    <string name="reorder_hint">Gedrückt halten und ziehen, um die Reihenfolge zu ändern. Mit Gamepad: A greift / legt ab, Steuerkreuz bewegt, B bricht ab, Y speichert. Nichts wird übernommen, bis Sie auf „Speichern“ tippen.</string>
+    <string name="reorder_hint_preview">Die Liste wird in der gewählten Sortierung angezeigt. Ziehen zum Neuordnen ist nur bei „Manuell (per Ziehen sortieren)“ möglich. Nichts wird übernommen, bis Sie auf „Speichern“ tippen.</string>
+    <string name="exit_app">mGBA beenden</string>
+    <string name="exit_app_confirm_title">mGBA beenden?</string>
+    <string name="exit_app_confirm_msg">Die App wird geschlossen.</string>
+    <string name="exit_app_do">Beenden</string>
     <string name="sort_recent">Zuletzt gespielt</string>
     <string name="sort_name">Name</string>
     <string name="sort_platform">Nach System (GBA, GBC, GB)</string>
     <string name="sort_added">Hinzugefügt am</string>
+    <string name="sort_manual">Manuell (per Ziehen sortieren)</string>
     <string name="menu_only_fav">Nur Favoriten anzeigen</string>
     <string name="rom_favorite">Zu Favoriten hinzufügen (★)</string>
     <string name="rom_unfavorite">Aus Favoriten entfernen</string>
@@ -346,7 +355,7 @@
     <string name="mobile_none">(Noch keine)</string>
     <string name="stats_lag">\nLag-Frames %1$d/60</string>
     <string name="stats_auto_ra_measuring">\nRun-Ahead: wird gemessen</string>
-    <string name="stats_auto_ra">\nRun-Ahead: auto %1$d</string>
+    <string name="stats_auto_ra">\nRun-Ahead: automatisch %1$d</string>
     <string name="stats_auto_fd">\nFrame-Verzögerung: auto %1$dms</string>
     <string name="rom_check">ROM prüfen</string>
     <string name="check_basic">%1$s, %2$d KB, CRC32 %3$s</string>
@@ -519,6 +528,8 @@
     <string name="pg_cat_21288">Anzeige</string>
     <string name="pg_showStats_title">Geschwindigkeit und Latenz in der Ecke anzeigen</string>
     <string name="pg_lightOverlay_title">Bildschirm-Overlays reduzieren</string>
+    <string name="pg_oledBlack_title">Echtes Schwarz auf OLED</string>
+    <string name="pg_oledBlack_summary">Auf einem OLED-Bildschirm werden die schwarzen Bereiche außerhalb des Spielbilds (Bildschirmhintergründe, Dialoge) zu reinem Schwarz (#000000). Das Spielbild selbst wird nicht verändert. Wirkt auf Bildschirme, die nach der Änderung geöffnet werden.</string>
     <string name="pg_lightOverlay_summary">Bei ausgeblendeten Bildschirmtasten oder im Bild-im-Bild-Modus wird die Ebene über dem Spiel entfernt, für schnellere, leichtere Anzeige</string>
     <string name="pg_screenshotScale_title">Screenshot-Größe</string>
     <string name="pg_scr_audio_title">Audio</string>
@@ -800,7 +811,7 @@
     <string name="lang_system">Systemstandard</string>
     <string name="pg_cat_dropout">Aussetzer vermeiden</string>
     <string name="pg_audioStretch_title">Bei knappem Puffer leicht verlangsamen</string>
-    <string name="pg_audioStretch_summary">Spielt kurz vor einem Aussetzer 2 % langsamer (unhörbar), um Zeit zu gewinnen</string>
+    <string name="pg_audioStretch_summary" formatted="false">Spielt kurz vor einem Aussetzer 2 % langsamer (unhörbar), um Zeit zu gewinnen</string>
     <string name="pg_audioFocus_title">Auf Ton anderer Apps reagieren</string>
     <string name="pg_audioFocus_summary">Schaltet bei Anrufen oder wenn eine andere App Ton abspielt stumm, senkt die Lautstärke bei Benachrichtigungen und stellt sie danach wieder her</string>
     <string name="pg_fxAutoLight_title">Bildeffekte in aufwendigen Szenen reduzieren</string>
@@ -1166,6 +1177,11 @@
     <string name="cart_tab_gb">GB</string>
     <string name="cart_tab_gbc">GBC</string>
     <string name="cart_tab_gba">GBA</string>
+    <string name="boxmenu_tab_all">Alle</string>
+    <string name="boxmenu_tab_gb">Game Boy</string>
+    <string name="boxmenu_tab_gbc">Game Boy Color</string>
+    <string name="boxmenu_tab_gba">Game Boy Advance</string>
+    <string name="boxmenu_tab_fav">Favoriten</string>
     <string name="cart_none_here">Keine Spiele dieser Art</string>
     <string name="cart_hint">Wischen zum Wählen · Mittleres Modul antippen zum Spielen · Lange drücken: Menü</string>
     <string name="cart_color_title">Modulfarbe</string>
@@ -1266,6 +1282,8 @@
     <string-array name="colortone_entries"><item>Unverändert</item><item>Für OLED-Bildschirme (tieferes Schwarz, etwas satter)</item><item>Kräftig</item><item>Heller</item></string-array>
     <string-array name="filter_names"><item>Pixel (Nächster Nachbar)</item><item>Scharf (empfohlen)</item><item>Weich</item></string-array>
     <string-array name="librarystyle_entries"><item>Einfaches Menü</item><item>3D-Modulmenü</item><item>Boxart-Menü</item></string-array>
+    <string name="pg_cartArrangement_title">Modulanordnung</string>
+    <string-array name="cartarrangement_entries"><item>Normal (auch das mittlere Modul zeigt nach vorn)</item><item>Abgewinkelt</item></string-array>
     <string-array name="viewer_pages"><item>Kacheln</item><item>Sprites</item><item>Paletten</item><item>E/A-Register</item></string-array>
     <string name="bios_failed_title">BIOS konnte nicht festgelegt werden</string>
     <string name="bios_failed_size">Die Dateigröße stimmt nicht. Dieses BIOS muss %1$s Byte groß sein.</string>

@@ -212,10 +212,19 @@
     <string name="menu_search">검색</string>
     <string name="search_hint">게임 이름으로 검색</string>
     <string name="menu_sort">정렬</string>
+    <string name="menu_reorder">순서 변경</string>
+    <string name="reorder_save">저장</string>
+    <string name="reorder_hint">길게 눌러 끌면 순서를 바꿀 수 있습니다. 게임패드에서는 A로 잡기/놓기, 십자키로 이동, B로 취소, Y로 저장합니다. 저장을 누르기 전까지는 기록되지 않습니다.</string>
+    <string name="reorder_hint_preview">선택한 정렬 순서로 표시하고 있습니다. 끌어서 순서를 바꾸는 것은 수동(끌어서 순서 변경)일 때만 가능합니다. 저장을 누르기 전까지는 기록되지 않습니다.</string>
+    <string name="exit_app">mGBA 종료</string>
+    <string name="exit_app_confirm_title">mGBA를 종료할까요?</string>
+    <string name="exit_app_confirm_msg">앱이 종료됩니다.</string>
+    <string name="exit_app_do">종료</string>
     <string name="sort_recent">최근 플레이 순</string>
     <string name="sort_name">이름순</string>
     <string name="sort_platform">기종별(GBA·GBC·GB)</string>
     <string name="sort_added">추가한 순</string>
+    <string name="sort_manual">수동(끌어서 순서 변경)</string>
     <string name="menu_only_fav">즐겨찾기만 표시</string>
     <string name="rom_favorite">즐겨찾기에 추가(★)</string>
     <string name="rom_unfavorite">즐겨찾기에서 제거</string>
@@ -546,6 +555,8 @@
     <string name="pg_cat_21288">표시</string>
     <string name="pg_showStats_title">속도와 지연을 화면 구석에 표시</string>
     <string name="pg_lightOverlay_title">화면 위 오버레이 줄이기</string>
+    <string name="pg_oledBlack_title">OLED의 진짜 검정</string>
+    <string name="pg_oledBlack_summary">OLED 화면에서는 게임 화면 밖의 검은 부분(화면 배경, 대화상자 등)을 순수한 검정(#000000)으로 만듭니다. 게임 화면 자체는 바뀌지 않습니다. 변경한 뒤에 여는 화면부터 적용됩니다.</string>
     <string name="pg_lightOverlay_summary">화면 버튼을 숨겼을 때나 작은 화면일 때, 게임 위에 겹치는 레이어를 없애 표시를 빠르고 가볍게 함</string>
     <string name="pg_screenshotScale_title">스크린샷 크기</string>
     <string name="pg_scr_audio_title">오디오</string>
@@ -827,7 +838,7 @@
     <string name="lang_system">기기 언어 따르기</string>
     <string name="pg_cat_dropout">끊김 방지</string>
     <string name="pg_audioStretch_title">버퍼가 부족할 때 조금 느리게 재생</string>
-    <string name="pg_audioStretch_summary">끊기기 직전에만 2% 느리게 재생해(들리지 않음) 시간을 법니다</string>
+    <string name="pg_audioStretch_summary" formatted="false">끊기기 직전에만 2% 느리게 재생해(들리지 않음) 시간을 법니다</string>
     <string name="pg_audioFocus_title">다른 앱의 소리에 맞추기</string>
     <string name="pg_audioFocus_summary">통화 중이나 다른 앱이 소리를 낼 때는 음소거하고, 알림 때는 볼륨을 낮췄다가 끝나면 되돌립니다</string>
     <string name="pg_fxAutoLight_title">무거운 장면에서는 화면 효과를 가볍게</string>
@@ -1193,6 +1204,11 @@
     <string name="cart_tab_gb">GB</string>
     <string name="cart_tab_gbc">GBC</string>
     <string name="cart_tab_gba">GBA</string>
+    <string name="boxmenu_tab_all">전체</string>
+    <string name="boxmenu_tab_gb">게임보이</string>
+    <string name="boxmenu_tab_gbc">게임보이 컬러</string>
+    <string name="boxmenu_tab_gba">게임보이 어드밴스</string>
+    <string name="boxmenu_tab_fav">즐겨찾기</string>
     <string name="cart_none_here">이 종류의 게임이 없습니다</string>
     <string name="cart_hint">좌우로 넘겨 선택 · 가운데를 누르면 시작 · 길게 누르면 메뉴</string>
     <string name="cart_color_title">카트리지 색</string>
@@ -1292,6 +1308,8 @@
     <string-array name="colorformula_entries"><item>자동(GBC: SameBoy, GBA: pokefan531)</item><item>SameBoy (Modern - Balanced)</item><item>Gambatte(RetroArch GBC 기본값)</item><item>ares / higan</item><item>pokefan531(libretro)</item><item>SameBoy (Modern - Boost Contrast: 선명하고 생생하게)</item></string-array>
     <string-array name="colortone_entries"><item>그대로</item><item>OLED 화면용(더 깊은 검정, 조금 더 진하게)</item><item>선명하게</item><item>더 밝게</item></string-array>
     <string-array name="librarystyle_entries"><item>간단한 메뉴</item><item>3D 카트리지 메뉴</item><item>박스 아트 메뉴</item></string-array>
+    <string name="pg_cartArrangement_title">카트리지 배치</string>
+    <string-array name="cartarrangement_entries"><item>보통(가운데 카트리지도 정면)</item><item>기울임</item></string-array>
     <string name="bios_failed_title">BIOS를 설정할 수 없습니다</string>
     <string name="bios_failed_size">파일 크기가 다릅니다. 이 BIOS는 %1$s바이트여야 합니다.</string>
     <string name="bios_failed_sgb">파일 크기가 다릅니다(%1$s바이트가 필요합니다).\n\n게임보이 쪽의 슈퍼 게임보이 부트 ROM(sgb_boot.bin, 256바이트. 슈퍼 게임보이 2의 것도 가능)을 선택하세요. 슈퍼패미컴에 꽂는 슈퍼 게임보이 카트리지 ROM(.sfc, .smc)은 사용할 수 없습니다.</string>

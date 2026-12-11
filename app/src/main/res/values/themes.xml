@@ -9,4 +9,19 @@
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:windowFullscreen">true</item>
     </style>
+
+    <!-- 有機EL 用の重ね着せ: 夜の面（背景・ダイアログの面など）を本当の黒 #000000 にする。
+         OledBlack.apply が有効なときだけコードから当てる。昼の面や部品の色（スイッチの溝など）は変えない -->
+    <style name="ThemeOverlay_MGBA_OledBlack">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:colorBackground">@android:color/black</item>
+        <item name="android:navigationBarColor">@android:color/black</item>
+        <item name="colorSurface">@android:color/black</item>
+        <item name="colorSurfaceDim">@android:color/black</item>
+        <item name="colorSurfaceContainer">@android:color/black</item>
+        <item name="colorSurfaceContainerLow">@android:color/black</item>
+        <item name="colorSurfaceContainerLowest">@android:color/black</item>
+        <item name="colorSurfaceContainerHigh">@android:color/black</item>
+        <item name="colorSurfaceContainerHighest">@android:color/black</item>
+    </style>
 </resources>

@@ -33,6 +33,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        OledBlack.apply(this) // 有機EL の本当の黒（夜の面だけ・画面を作る前）
         // 没入表示：画面の端まで棚を描き、スマホ標準の下のメニュー（ナビゲーションバー）を出さない。
         // Godot の画面ができると帯が出直すことがあるので、帯が見えたらすぐ隠し直す見張りも付ける
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)

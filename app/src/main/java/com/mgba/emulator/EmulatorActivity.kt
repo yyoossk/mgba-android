@@ -350,6 +350,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        OledBlack.apply(this) // 有機EL の本当の黒（夜の面だけ・画面を作る前）
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideSystemBars()
@@ -2002,7 +2003,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val portrait = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
         val bar = LinearLayout(this).apply {
             orientation = if (portrait) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-            setBackgroundColor(0xCC202020.toInt())
+            // 有機EL の本当の黒が効いているときは、この帯も RGB は 0 にする（薄さ CC は従来どおり）
+            setBackgroundColor(if (OledBlack.isActive(this@EmulatorActivity)) 0xCC000000.toInt() else 0xCC202020.toInt())
             val p = (8 * d).toInt()
             setPadding(p, p / 2, p, p / 2)
             gravity = Gravity.CENTER_VERTICAL

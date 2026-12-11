@@ -77,6 +77,7 @@ class ReorderActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        OledBlack.apply(this) // 有機EL の本当の黒（夜の面だけ・画面を作る前）
         store = RomStore(this)
         lib = Library.prefs(this)
         // 保存値が壊れて範囲外でも落ちないようにする（並び順の選択肢は 0..4）

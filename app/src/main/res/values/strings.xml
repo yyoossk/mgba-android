@@ -555,6 +555,8 @@
     <string name="pg_cat_21288">Display</string>
     <string name="pg_showStats_title">Show speed and latency in the corner</string>
     <string name="pg_lightOverlay_title">Reduce on-screen overlays</string>
+    <string name="pg_oledBlack_title">True black on OLED</string>
+    <string name="pg_oledBlack_summary">On an OLED display, make the black areas outside the game picture (screen backgrounds, dialogs) pure black (#000000). The game picture itself is not changed. Takes effect on screens opened after this is changed.</string>
     <string name="pg_lightOverlay_summary">When on-screen buttons are hidden or in picture-in-picture, removes the layer over the game for faster, lighter display</string>
     <string name="pg_screenshotScale_title">Screenshot size</string>
     <string name="pg_scr_audio_title">Audio</string>
@@ -836,7 +838,7 @@
     <string name="lang_system">System default</string>
     <string name="pg_cat_dropout">Dropout prevention</string>
     <string name="pg_audioStretch_title">Slow down slightly when the buffer runs low</string>
-    <string name="pg_audioStretch_summary">Plays 2% slower (inaudible) just before a dropout to buy time</string>
+    <string name="pg_audioStretch_summary" formatted="false">Plays 2% slower (inaudible) just before a dropout to buy time</string>
     <string name="pg_audioFocus_title">Follow other apps\' sound</string>
     <string name="pg_audioFocus_summary">Mutes during calls or when another app plays sound, lowers the volume for notifications, and restores it afterwards</string>
     <string name="pg_fxAutoLight_title">Lighten screen effects in heavy scenes</string>

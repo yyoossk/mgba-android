@@ -191,10 +191,19 @@
     <string name="menu_search">Rechercher</string>
     <string name="search_hint">Rechercher par nom de jeu</string>
     <string name="menu_sort">Trier</string>
+    <string name="menu_reorder">Réorganiser</string>
+    <string name="reorder_save">Enregistrer</string>
+    <string name="reorder_hint">Appuyez longuement et faites glisser pour réorganiser. Avec une manette : A attrape / dépose, la croix directionnelle déplace, B annule, Y enregistre. Rien n\'est conservé tant que vous n\'appuyez pas sur Enregistrer.</string>
+    <string name="reorder_hint_preview">La liste est affichée dans l\'ordre de tri sélectionné. Le glisser pour réorganiser n\'est possible qu\'avec Manuel (glisser pour réorganiser). Rien n\'est conservé tant que vous n\'appuyez pas sur Enregistrer.</string>
+    <string name="exit_app">Quitter mGBA</string>
+    <string name="exit_app_confirm_title">Quitter mGBA ?</string>
+    <string name="exit_app_confirm_msg">L\'application va se fermer.</string>
+    <string name="exit_app_do">Quitter</string>
     <string name="sort_recent">Joués récemment</string>
     <string name="sort_name">Nom</string>
     <string name="sort_platform">Par système (GBA, GBC, GB)</string>
     <string name="sort_added">Date d\'ajout</string>
+    <string name="sort_manual">Manuel (glisser pour réorganiser)</string>
     <string name="menu_only_fav">Favoris uniquement</string>
     <string name="rom_favorite">Ajouter aux favoris (★)</string>
     <string name="rom_unfavorite">Retirer des favoris</string>
@@ -519,6 +528,8 @@
     <string name="pg_cat_21288">Affichage</string>
     <string name="pg_showStats_title">Afficher la vitesse et la latence dans un coin</string>
     <string name="pg_lightOverlay_title">Alléger les surcouches à l\'écran</string>
+    <string name="pg_oledBlack_title">Noir pur sur OLED</string>
+    <string name="pg_oledBlack_summary">Sur un écran OLED, les zones noires en dehors de l\'image du jeu (arrière-plans des écrans, boîtes de dialogue) deviennent un noir pur (#000000). L\'image du jeu elle-même n\'est pas modifiée. S\'applique aux écrans ouverts après le changement.</string>
     <string name="pg_lightOverlay_summary">Quand les boutons à l\'écran sont masqués ou en picture-in-picture, retire la couche au-dessus du jeu pour un affichage plus rapide et léger</string>
     <string name="pg_screenshotScale_title">Taille des captures d\'écran</string>
     <string name="pg_scr_audio_title">Audio</string>
@@ -800,7 +811,7 @@
     <string name="lang_system">Langue du système</string>
     <string name="pg_cat_dropout">Prévention des coupures</string>
     <string name="pg_audioStretch_title">Ralentir légèrement quand le tampon est presque vide</string>
-    <string name="pg_audioStretch_summary">Joue 2 % plus lentement (inaudible) juste avant une coupure pour gagner du temps</string>
+    <string name="pg_audioStretch_summary" formatted="false">Joue 2 % plus lentement (inaudible) juste avant une coupure pour gagner du temps</string>
     <string name="pg_audioFocus_title">Tenir compte du son des autres applis</string>
     <string name="pg_audioFocus_summary">Coupe le son pendant les appels ou quand une autre appli joue du son, baisse le volume pour les notifications, puis le rétablit</string>
     <string name="pg_fxAutoLight_title">Alléger les effets d\'écran dans les scènes lourdes</string>
@@ -1166,6 +1177,11 @@
     <string name="cart_tab_gb">GB</string>
     <string name="cart_tab_gbc">GBC</string>
     <string name="cart_tab_gba">GBA</string>
+    <string name="boxmenu_tab_all">Tous</string>
+    <string name="boxmenu_tab_gb">Game Boy</string>
+    <string name="boxmenu_tab_gbc">Game Boy Color</string>
+    <string name="boxmenu_tab_gba">Game Boy Advance</string>
+    <string name="boxmenu_tab_fav">Favoris</string>
     <string name="cart_none_here">Aucun jeu de ce type</string>
     <string name="cart_hint">Glissez pour choisir · Touchez la cartouche du milieu pour jouer · Appui long : menu</string>
     <string name="cart_color_title">Couleur de la cartouche</string>
@@ -1266,6 +1282,8 @@
     <string-array name="colortone_entries"><item>Tel quel</item><item>Pour écrans OLED (noirs plus profonds, un peu plus riche)</item><item>Éclatant</item><item>Plus lumineux</item></string-array>
     <string-array name="filter_names"><item>Pixel (plus proche voisin)</item><item>Net (recommandé)</item><item>Lisse</item></string-array>
     <string-array name="librarystyle_entries"><item>Menu simple</item><item>Menu cartouches 3D</item><item>Menu jaquettes</item></string-array>
+    <string name="pg_cartArrangement_title">Disposition des cartouches</string>
+    <string-array name="cartarrangement_entries"><item>Normale (la cartouche centrale aussi est de face)</item><item>Inclinée</item></string-array>
     <string-array name="viewer_pages"><item>Tuiles</item><item>Sprites</item><item>Palettes</item><item>Registres E/S</item></string-array>
     <string name="bios_failed_title">Impossible de définir le BIOS</string>
     <string name="bios_failed_size">La taille du fichier ne correspond pas. Ce BIOS doit faire %1$s octets.</string>

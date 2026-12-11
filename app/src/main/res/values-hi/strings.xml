@@ -191,10 +191,19 @@
     <string name="menu_search">खोजें</string>
     <string name="search_hint">गेम के नाम से खोजें</string>
     <string name="menu_sort">क्रम बदलें</string>
+    <string name="menu_reorder">क्रम बदलें</string>
+    <string name="reorder_save">सेव करें</string>
+    <string name="reorder_hint">क्रम बदलने के लिए देर तक दबाकर खींचें। गेमपैड से: A पकड़ता / छोड़ता है, D-पैड घुमाता है, B रद्द करता है, Y सेव करता है। जब तक आप सेव करें पर टैप नहीं करते, कुछ भी सहेजा नहीं जाएगा।</string>
+    <string name="reorder_hint_preview">सूची चुने हुए क्रम में दिखाई जा रही है। खींचकर क्रम बदलना केवल मैन्युअल (खींचकर क्रम बदलें) में उपलब्ध है। जब तक आप सेव करें पर टैप नहीं करते, कुछ भी सहेजा नहीं जाएगा।</string>
+    <string name="exit_app">mGBA बंद करें</string>
+    <string name="exit_app_confirm_title">mGBA बंद करें?</string>
+    <string name="exit_app_confirm_msg">ऐप बंद हो जाएगा।</string>
+    <string name="exit_app_do">बंद करें</string>
     <string name="sort_recent">हाल में खेले गए</string>
     <string name="sort_name">नाम</string>
     <string name="sort_platform">सिस्टम के हिसाब से (GBA, GBC, GB)</string>
     <string name="sort_added">जोड़ने की तारीख</string>
+    <string name="sort_manual">मैन्युअल (खींचकर क्रम बदलें)</string>
     <string name="menu_only_fav">सिर्फ़ पसंदीदा दिखाएँ</string>
     <string name="rom_favorite">पसंदीदा में जोड़ें (★)</string>
     <string name="rom_unfavorite">पसंदीदा से हटाएँ</string>
@@ -519,6 +528,8 @@
     <string name="pg_cat_21288">डिस्प्ले</string>
     <string name="pg_showStats_title">कोने में स्पीड और देरी दिखाएँ</string>
     <string name="pg_lightOverlay_title">स्क्रीन पर ओवरले घटाएँ</string>
+    <string name="pg_oledBlack_title">OLED पर असली काला</string>
+    <string name="pg_oledBlack_summary">OLED डिस्प्ले पर, गेम की छवि के बाहर के काले हिस्से (स्क्रीन की पृष्ठभूमि, डायलॉग) पूरी तरह काले (#000000) हो जाते हैं। गेम की छवि खुद नहीं बदलती। यह बदलाव के बाद खोली गई स्क्रीन पर लागू होता है।</string>
     <string name="pg_lightOverlay_summary">स्क्रीन के बटन छिपे हों या पिक्चर-इन-पिक्चर में, गेम के ऊपर की परत हटाकर डिस्प्ले तेज़ और हल्का करता है</string>
     <string name="pg_screenshotScale_title">स्क्रीनशॉट का साइज़</string>
     <string name="pg_scr_audio_title">ऑडियो</string>
@@ -800,7 +811,7 @@
     <string name="lang_system">सिस्टम डिफ़ॉल्ट</string>
     <string name="pg_cat_dropout">आवाज़ कटने से बचाव</string>
     <string name="pg_audioStretch_title">बफ़र कम होने पर थोड़ा धीमा करें</string>
-    <string name="pg_audioStretch_summary">आवाज़ कटने से ठीक पहले समय पाने के लिए 2% धीमा चलाता है (सुनाई नहीं देता)</string>
+    <string name="pg_audioStretch_summary" formatted="false">आवाज़ कटने से ठीक पहले समय पाने के लिए 2% धीमा चलाता है (सुनाई नहीं देता)</string>
     <string name="pg_audioFocus_title">दूसरे ऐप की आवाज़ के हिसाब से चलें</string>
     <string name="pg_audioFocus_summary">कॉल के दौरान या दूसरा ऐप आवाज़ चलाए तो म्यूट करता है, सूचनाओं के लिए वॉल्यूम घटाता है, और बाद में वापस लाता है</string>
     <string name="pg_fxAutoLight_title">भारी सीन में स्क्रीन इफ़ेक्ट हल्के करें</string>
@@ -1166,6 +1177,11 @@
     <string name="cart_tab_gb">GB</string>
     <string name="cart_tab_gbc">GBC</string>
     <string name="cart_tab_gba">GBA</string>
+    <string name="boxmenu_tab_all">सभी</string>
+    <string name="boxmenu_tab_gb">Game Boy</string>
+    <string name="boxmenu_tab_gbc">Game Boy Color</string>
+    <string name="boxmenu_tab_gba">Game Boy Advance</string>
+    <string name="boxmenu_tab_fav">पसंदीदा</string>
     <string name="cart_none_here">इस प्रकार का कोई गेम नहीं</string>
     <string name="cart_hint">चुनने के लिए स्वाइप करें · खेलने के लिए बीच का कार्ट्रिज दबाएँ · मेन्यू के लिए देर तक दबाएँ</string>
     <string name="cart_color_title">कार्ट्रिज का रंग</string>
@@ -1266,6 +1282,8 @@
     <string-array name="colortone_entries"><item>जैसा है</item><item>OLED स्क्रीन के लिए (गहरा काला, थोड़ा अधिक गाढ़ा)</item><item>चटक</item><item>अधिक चमकीला</item></string-array>
     <string-array name="filter_names"><item>पिक्सेल (निकटतम पड़ोसी)</item><item>तीखा (अनुशंसित)</item><item>सहज</item></string-array>
     <string-array name="librarystyle_entries"><item>सरल मेनू</item><item>3D कार्ट्रिज मेनू</item><item>बॉक्स आर्ट मेनू</item></string-array>
+    <string name="pg_cartArrangement_title">कार्ट्रिज की व्यवस्था</string>
+    <string-array name="cartarrangement_entries"><item>सामान्य (बीच वाला कार्ट्रिज भी सामने की ओर)</item><item>तिरछा</item></string-array>
     <string-array name="viewer_pages"><item>टाइल</item><item>स्प्राइट</item><item>पैलेट</item><item>IO रजिस्टर</item></string-array>
     <string name="bios_failed_title">BIOS सेट नहीं हो सका</string>
     <string name="bios_failed_size">फ़ाइल का आकार अलग है। यह BIOS %1$s बाइट का होना चाहिए।</string>

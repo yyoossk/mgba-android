@@ -191,10 +191,19 @@
     <string name="menu_search">Cari</string>
     <string name="search_hint">Cari berdasarkan nama game</string>
     <string name="menu_sort">Urutkan</string>
+    <string name="menu_reorder">Susun ulang</string>
+    <string name="reorder_save">Simpan</string>
+    <string name="reorder_hint">Tekan lama dan seret untuk menyusun ulang. Dengan gamepad: A mengambil / melepas, D-pad memindahkan, B membatalkan, Y menyimpan. Tidak ada yang disimpan sampai Anda mengetuk Simpan.</string>
+    <string name="reorder_hint_preview">Daftar ditampilkan dalam urutan pengurutan yang dipilih. Menyeret untuk menyusun ulang hanya tersedia dengan Manual (seret untuk menyusun ulang). Tidak ada yang disimpan sampai Anda mengetuk Simpan.</string>
+    <string name="exit_app">Keluar dari mGBA</string>
+    <string name="exit_app_confirm_title">Keluar dari mGBA?</string>
+    <string name="exit_app_confirm_msg">Aplikasi akan ditutup.</string>
+    <string name="exit_app_do">Keluar</string>
     <string name="sort_recent">Terakhir dimainkan</string>
     <string name="sort_name">Nama</string>
     <string name="sort_platform">Menurut sistem (GBA, GBC, GB)</string>
     <string name="sort_added">Tanggal ditambahkan</string>
+    <string name="sort_manual">Manual (seret untuk menyusun ulang)</string>
     <string name="menu_only_fav">Tampilkan favorit saja</string>
     <string name="rom_favorite">Tambah ke favorit (★)</string>
     <string name="rom_unfavorite">Hapus dari favorit</string>
@@ -519,6 +528,8 @@
     <string name="pg_cat_21288">Tampilan</string>
     <string name="pg_showStats_title">Tampilkan kecepatan dan latensi di sudut</string>
     <string name="pg_lightOverlay_title">Kurangi overlay di layar</string>
+    <string name="pg_oledBlack_title">Hitam pekat di OLED</string>
+    <string name="pg_oledBlack_summary">Pada layar OLED, area hitam di luar gambar game (latar belakang layar, dialog) menjadi hitam murni (#000000). Gambar game itu sendiri tidak berubah. Berlaku pada layar yang dibuka setelah perubahan.</string>
     <string name="pg_lightOverlay_summary">Saat tombol di layar disembunyikan atau dalam picture-in-picture, lapisan di atas game dihilangkan agar tampilan lebih cepat dan ringan</string>
     <string name="pg_screenshotScale_title">Ukuran tangkapan layar</string>
     <string name="pg_scr_audio_title">Audio</string>
@@ -800,7 +811,7 @@
     <string name="lang_system">Default sistem</string>
     <string name="pg_cat_dropout">Pencegahan suara putus</string>
     <string name="pg_audioStretch_title">Sedikit perlambat saat buffer hampir habis</string>
-    <string name="pg_audioStretch_summary">Diputar 2% lebih lambat (tidak terdengar) tepat sebelum suara putus untuk mengulur waktu</string>
+    <string name="pg_audioStretch_summary" formatted="false">Diputar 2% lebih lambat (tidak terdengar) tepat sebelum suara putus untuk mengulur waktu</string>
     <string name="pg_audioFocus_title">Ikuti suara aplikasi lain</string>
     <string name="pg_audioFocus_summary">Dibisukan saat panggilan atau saat aplikasi lain memutar suara, volume diturunkan untuk notifikasi, lalu dikembalikan setelahnya</string>
     <string name="pg_fxAutoLight_title">Ringankan efek layar di adegan berat</string>
@@ -930,7 +941,7 @@
     <string name="bt_wifi_warn">Bluetooth dan Wi-Fi 2.4 GHz memakai pita radio yang sama, jadi suara dan main online bisa sama-sama terputus-putus. Jika bisa, sambungkan ke Wi-Fi 5 GHz atau pakai suara kabel / speaker</string>
     <string name="stats_underrun_gc">" GC %1$d"</string>
     <string name="menu_full_changer">Full Changer</string>
-    <string name="full_changer_item">Cosmic Character No. %1$d</string>
+    <string name="full_changer_item">Karakter Kosmik No. %1$d</string>
     <string name="full_changer_sent">Mengirim Cosmic Character No. %1$d (lakukan saat game menunggu Full Changer)</string>
     <string name="pgm_fullChanger_title">Full Changer (Zok Zok Heroes)</string>
     <string name="pgm_fullChanger_summary">Alih-alih menggerakkan mainannya, pilih nomor Cosmic Character dari menu game dan kirim cahayanya</string>
@@ -1166,6 +1177,11 @@
     <string name="cart_tab_gb">GB</string>
     <string name="cart_tab_gbc">GBC</string>
     <string name="cart_tab_gba">GBA</string>
+    <string name="boxmenu_tab_all">Semua</string>
+    <string name="boxmenu_tab_gb">Game Boy</string>
+    <string name="boxmenu_tab_gbc">Game Boy Color</string>
+    <string name="boxmenu_tab_gba">Game Boy Advance</string>
+    <string name="boxmenu_tab_fav">Favorit</string>
     <string name="cart_none_here">Tidak ada game jenis ini</string>
     <string name="cart_hint">Geser untuk memilih · Ketuk kartrid tengah untuk main · Tekan lama untuk menu</string>
     <string name="cart_color_title">Warna kartrid</string>
@@ -1266,6 +1282,8 @@
     <string-array name="colortone_entries"><item>Apa adanya</item><item>Untuk layar OLED (hitam lebih pekat, sedikit lebih kaya)</item><item>Cerah</item><item>Lebih terang</item></string-array>
     <string-array name="filter_names"><item>Piksel (tetangga terdekat)</item><item>Tajam (disarankan)</item><item>Halus</item></string-array>
     <string-array name="librarystyle_entries"><item>Menu sederhana</item><item>Menu kartrid 3D</item><item>Menu box art</item></string-array>
+    <string name="pg_cartArrangement_title">Susunan kartrid</string>
+    <string-array name="cartarrangement_entries"><item>Normal (kartrid tengah juga menghadap ke depan)</item><item>Miring</item></string-array>
     <string-array name="viewer_pages"><item>Tile</item><item>Sprite</item><item>Palet</item><item>Register IO</item></string-array>
     <string name="bios_failed_title">BIOS tidak dapat diatur</string>
     <string name="bios_failed_size">Ukuran file berbeda. BIOS ini harus %1$s byte.</string>

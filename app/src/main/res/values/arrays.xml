@@ -97,7 +97,7 @@
     <string-array name="fx_entries"><item>Auto (high quality based on device performance)</item><item>None</item><item>LCD grid</item><item>Scanlines</item><item>Smooth edges (Scale2x)</item><item>CRT</item><item>Smooth diagonals (xBR-like, light)</item><item>Blend colors (HQ2x-like)</item><item>xBR (full, smooth diagonal lines)</item><item>Two-pass high-res upscaling (xBR twice, 4x)</item><item>FSR-style (smooth upscaling with edge sharpening)</item><item>LCD (subpixel RGB stripes)</item></string-array>
     <string-array name="g_fx_entries"><item>Use global setting</item><item>Auto (high quality based on device performance)</item><item>None</item><item>LCD grid</item><item>Scanlines</item><item>Smooth edges (Scale2x)</item><item>CRT</item><item>Smooth diagonals (xBR-like, light)</item><item>Blend colors (HQ2x-like)</item><item>xBR (full, smooth diagonal lines)</item><item>Two-pass high-res upscaling (xBR twice, 4x)</item><item>FSR-style (smooth upscaling with edge sharpening)</item><item>LCD (subpixel RGB stripes)</item></string-array>
     <string-array name="framedelay_entries"><item>Auto (based on emulation speed)</item><item>Off</item><item>2ms</item><item>4ms</item><item>6ms</item><item>8ms</item><item>10ms</item></string-array>
-    <string-array name="gain_entries"><item>50%</item><item>75%</item><item>100% (unchanged)</item><item>125%</item><item>150%</item><item>200%</item></string-array>
+    <string-array name="gain_entries" formatted="false"><item>50%</item><item>75%</item><item>100% (unchanged)</item><item>125%</item><item>150%</item><item>200%</item></string-array>
     <string-array name="rumble_entries"><item>Weak</item><item>Normal</item><item>Strong (max)</item></string-array>
     <string-array name="rtcmode_entries"><item>Current time (plus offset)</item><item>Start from a set date and time</item><item>Time in another time zone</item></string-array>
     <string-array name="channel_entries"><item>GB channel 1 (square)</item><item>GB channel 2 (square)</item><item>GB channel 3 (wave)</item><item>GB channel 4 (noise)</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
@@ -107,12 +107,12 @@
     <string-array name="skin_entries"><item>Same as RetroArch (neo-retropad)</item><item>Simple (white)</item><item>GBA style (purple A/B)</item><item>GB style (maroon A/B)</item><item>Black</item><item>Outline only</item></string-array>
     <string-array name="dpad_entries"><item>Normal</item><item>Easier diagonals</item><item>Floating (centered where you touch)</item></string-array>
     <string-array name="padsize_entries"><item>Small (70%)</item><item>Slightly small (85%)</item><item>Normal</item><item>Slightly large (115%)</item><item>Large (130%)</item><item>Very large (150%)</item></string-array>
-    <string-array name="slow_entries"><item>75%</item><item>50% (half)</item><item>25%</item></string-array>
+    <string-array name="slow_entries" formatted="false"><item>75%</item><item>50% (half)</item><item>25%</item></string-array>
     <string-array name="listimage_entries"><item>Box art (screenshot if none)</item><item>Last screenshot</item></string-array>
     <string-array name="renderer_entries"><item>Auto (measures Vulkan and OpenGL latency first and uses the faster one)</item><item>Vulkan (falls back to OpenGL on unsupported devices)</item><item>OpenGL ES</item><item>SurfaceControl direct (lowest latency, Android 10+, no screen effects)</item></string-array>
     <string-array name="socd_entries"><item>Last pressed wins (recommended)</item><item>Neutral (treat both as released)</item><item>Allow both (may misbehave in some games)</item></string-array>
     <string-array name="g_socd_entries"><item>Use global setting</item><item>Last pressed wins</item><item>Neutral (treat both as released)</item><item>Allow both</item></string-array>
-    <string-array name="battery_entries"><item>Off</item><item>At 10% or less</item><item>At 20% or less</item><item>At 30% or less</item></string-array>
+    <string-array name="battery_entries" formatted="false"><item>Off</item><item>At 10% or less</item><item>At 20% or less</item><item>At 30% or less</item></string-array>
     <string-array name="boot_entries"><item>Show if BIOS is present</item><item>Always skip</item></string-array>
     <string-array name="mbc_entries"><item>Auto (from header)</item><item>ROM only</item><item>MBC1</item><item>MBC2</item><item>MBC3</item><item>MBC3 + clock</item><item>MBC5</item><item>MBC5 + rumble</item><item>MBC6</item><item>MBC7 (tilt)</item><item>MMM01</item><item>HuC1 (infrared)</item><item>HuC3 (clock)</item><item>Pocket Camera</item><item>TAMA5 (Tamagotchi)</item><item>Unlicensed: Wisdom Tree</item><item>Unlicensed: PKJD</item><item>Unlicensed: NT (new)</item><item>Unlicensed: BBD</item><item>Unlicensed: Hitek</item><item>Unlicensed: Sachen MMC1</item><item>Unlicensed: Sachen MMC2</item><item>Unlicensed: NT (old 1)</item><item>Unlicensed: NT (old 2)</item><item>Unlicensed: Li Cheng</item><item>Unlicensed: GGB-81</item><item>Unlicensed: Sintax</item><item>M161</item></string-array>
     <string-array name="flashid_entries"><item>Auto (Panasonic for 64KB, Sanyo for 128KB)</item><item>Panasonic (64KB)</item><item>Sanyo (128KB)</item><item>Macronix (64KB)</item><item>Macronix (128KB)</item><item>Atmel (64KB)</item><item>SST (64KB)</item></string-array>
@@ -176,6 +176,8 @@
     <string-array name="core_values"><item></item><item>stable</item><item>dev</item></string-array>
     <string-array name="overclock_values"><item></item><item>125</item><item>150</item><item>200</item><item>300</item><item>400</item></string-array>
     <string-array name="orientation_values"><item>sensor</item><item>user</item><item>landscape</item><item>portrait</item></string-array>
+    <string-array name="oledblack_entries"><item>Auto (detect OLED)</item><item>On</item><item>Off</item></string-array>
+    <string-array name="oledblack_values"><item>auto</item><item>on</item><item>off</item></string-array>
     <string-array name="g_orientation_values"><item></item><item>sensor</item><item>user</item><item>landscape</item><item>portrait</item></string-array>
     <string-array name="menu_confirm_values"><item>auto</item><item>circle</item><item>cross</item></string-array>
     <string-array name="language_values" translatable="false"><item></item><item>ja</item><item>en</item><item>zh-CN</item><item>zh-TW</item><item>ko</item><item>es</item><item>pt-BR</item><item>fr</item><item>de</item><item>it</item><item>ru</item><item>uk</item><item>pl</item><item>tr</item><item>ar</item><item>id</item><item>vi</item><item>th</item><item>hi</item></string-array>
@@ -203,7 +205,7 @@
     <string-array name="gba_gpio_values"><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
     <string-array name="zoid_actions"><item>Sync</item><item>Fire</item><item>Jump</item><item>Forward</item><item>Forward+Fire</item><item>Forward+Jump</item><item>Back</item></string-array>
     <string-array name="boot_test_results"><item>OK</item><item>Nothing is drawn</item><item>Can\'t load</item><item>Jumped to a bad address</item><item>Sleeping without interrupts</item><item>The picture never changes (may be stuck)</item></string-array>
-    <string-array name="uclamp_entries"><item>Off</item><item>Low (25%)</item><item>Medium (50%, default)</item><item>High (75%)</item><item>Max (100%)</item></string-array>
+    <string-array name="uclamp_entries" formatted="false"><item>Off</item><item>Low (25%)</item><item>Medium (50%, default)</item><item>High (75%)</item><item>Max (100%)</item></string-array>
     <string-array name="uclamp_values"><item>0</item><item>256</item><item>512</item><item>768</item><item>1024</item></string-array>
     <string-array name="builtin_pad_values" translatable="false"><item>auto</item><item>swap</item><item>off</item></string-array>
     <string-array name="builtin_pad_entries"><item>Automatic (AYN handhelds like RetroArch, others as reported)</item><item>Swap A/B and X/Y</item><item>Do not swap (as reported)</item></string-array>

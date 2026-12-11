@@ -22,7 +22,7 @@
     <string-array name="fx_entries"><item>自动（根据设备性能高清化）</item><item>无</item><item>液晶网格</item><item>扫描线</item><item>平滑轮廓（Scale2x）</item><item>显像管（CRT）</item><item>平滑斜线（xBR 风格・轻量）</item><item>色彩融合（HQ2x 风格）</item><item>xBR（完整版・平滑斜线）</item><item>两级高清放大（xBR 两次・4 倍）</item><item>FSR 方式（平滑放大并锐化轮廓）</item><item>液晶（子像素・红绿蓝条纹）</item></string-array>
     <string-array name="g_fx_entries"><item>使用通用设置</item><item>自动（根据设备性能高清化）</item><item>无</item><item>液晶网格</item><item>扫描线</item><item>平滑轮廓（Scale2x）</item><item>显像管（CRT）</item><item>平滑斜线（xBR 风格・轻量）</item><item>色彩融合（HQ2x 风格）</item><item>xBR（完整版・平滑斜线）</item><item>两级高清放大（xBR 两次・4 倍）</item><item>FSR 方式（平滑放大并锐化轮廓）</item><item>液晶（子像素・红绿蓝条纹）</item></string-array>
     <string-array name="framedelay_entries"><item>自动（根据运算速度）</item><item>不使用</item><item>2ms</item><item>4ms</item><item>6ms</item><item>8ms</item><item>10ms</item></string-array>
-    <string-array name="gain_entries"><item>50%</item><item>75%</item><item>100%（原样）</item><item>125%</item><item>150%</item><item>200%</item></string-array>
+    <string-array name="gain_entries" formatted="false"><item>50%</item><item>75%</item><item>100%（原样）</item><item>125%</item><item>150%</item><item>200%</item></string-array>
     <string-array name="rumble_entries"><item>弱</item><item>普通</item><item>强（最大）</item></string-array>
     <string-array name="rtcmode_entries"><item>当前时间（加上偏移时间）</item><item>从指定日期时间开始</item><item>其他时区的时间</item></string-array>
     <string-array name="channel_entries"><item>GB 声道 1（方波）</item><item>GB 声道 2（方波）</item><item>GB 声道 3（波形存储器）</item><item>GB 声道 4（噪声）</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
@@ -32,12 +32,12 @@
     <string-array name="skin_entries"><item>与 RetroArch 相同（neo-retropad）</item><item>简约（白）</item><item>GBA 风格（紫色 A・B）</item><item>GB 风格（酒红色 A・B）</item><item>黑</item><item>仅边框</item></string-array>
     <string-array name="dpad_entries"><item>普通</item><item>更容易输入斜向</item><item>滑动（手指按下处为中心）</item></string-array>
     <string-array name="padsize_entries"><item>小（70%）</item><item>稍小（85%）</item><item>普通</item><item>稍大（115%）</item><item>大（130%）</item><item>很大（150%）</item></string-array>
-    <string-array name="slow_entries"><item>75%</item><item>50%（一半）</item><item>25%</item></string-array>
+    <string-array name="slow_entries" formatted="false"><item>75%</item><item>50%（一半）</item><item>25%</item></string-array>
     <string-array name="listimage_entries"><item>封面图（没有则用截图）</item><item>最后的截图</item></string-array>
     <string-array name="renderer_entries"><item>自动（首次测量 Vulkan 和 OpenGL 的延迟，选更快的）</item><item>Vulkan（不支持的设备自动用 OpenGL）</item><item>OpenGL ES</item><item>SurfaceControl 直接输出（延迟最低，Android 10+，无画面效果）</item></string-array>
     <string-array name="socd_entries"><item>后按的优先（推荐）</item><item>视为两个都松开</item><item>两个都输入（部分游戏会误动作）</item></string-array>
     <string-array name="g_socd_entries"><item>使用通用设置</item><item>后按的优先</item><item>视为两个都松开</item><item>两个都输入</item></string-array>
-    <string-array name="battery_entries"><item>不使用</item><item>剩余 10% 以下</item><item>剩余 20% 以下</item><item>剩余 30% 以下</item></string-array>
+    <string-array name="battery_entries" formatted="false"><item>不使用</item><item>剩余 10% 以下</item><item>剩余 20% 以下</item><item>剩余 30% 以下</item></string-array>
     <string-array name="boot_entries"><item>有 BIOS 时显示</item><item>总是跳过</item></string-array>
     <string-array name="mbc_entries"><item>自动（按文件头）</item><item>仅 ROM</item><item>MBC1</item><item>MBC2</item><item>MBC3</item><item>MBC3＋时钟</item><item>MBC5</item><item>MBC5＋震动</item><item>MBC6</item><item>MBC7（倾斜）</item><item>MMM01</item><item>HuC1（红外线）</item><item>HuC3（时钟）</item><item>口袋相机</item><item>TAMA5（拓麻歌子）</item><item>非官方：Wisdom Tree</item><item>非官方：PKJD</item><item>非官方：NT（新）</item><item>非官方：BBD</item><item>非官方：Hitek</item><item>非官方：Sachen MMC1</item><item>非官方：Sachen MMC2</item><item>非官方：NT（旧 1）</item><item>非官方：NT（旧 2）</item><item>非官方：Li Cheng</item><item>非官方：GGB-81</item><item>非官方：Sintax</item><item>M161</item></string-array>
     <string-array name="flashid_entries"><item>自动（64KB 为松下，128KB 为三洋）</item><item>松下（64KB）</item><item>三洋（128KB）</item><item>旺宏（64KB）</item><item>旺宏（128KB）</item><item>Atmel（64KB）</item><item>SST（64KB）</item></string-array>
@@ -50,6 +50,7 @@
     <string-array name="g_orientation_entries"><item>使用通用设置</item><item>自动旋转（无视设备的旋转锁定）</item><item>跟随设备设置</item><item>横向（左右自动）</item><item>纵向（上下自动）</item></string-array>
     <string-array name="menu_confirm_entries"><item>自动（日语时为日本式）</item><item>日本式（◯ 确认・✕ 取消）</item><item>欧美式（✕ 确认・◯ 取消）</item></string-array>
     <string-array name="language_entries"><item>@string/lang_system</item><item>日本語</item><item>English</item><item>简体中文</item><item>繁體中文</item><item>한국어</item><item>Español</item><item>Português (Brasil)</item><item>Français</item><item>Deutsch</item><item>Italiano</item><item>Русский</item><item>Українська</item><item>Polski</item><item>Türkçe</item><item>العربية</item><item>Bahasa Indonesia</item><item>Tiếng Việt</item><item>ไทย</item><item>हिन्दी</item></string-array>
+    <string-array name="oledblack_entries"><item>自动（检测 OLED)</item><item>开</item><item>关</item></string-array>
     <string-array name="vk_present_entries"><item>自动（MAILBOX → FIFO 最新 → IMMEDIATE）</item><item>MAILBOX（不等待・最新画面）</item><item>FIFO 最新（等待刷新・最新画面）</item><item>FIFO（总是等待）</item><item>IMMEDIATE（不等待・可能撕裂）</item><item>前台缓冲（直接画到正在显示的画面上，可能撕裂）</item></string-array>
     <string-array name="prefetch_entries"><item>按游戏设置</item><item>强制开启</item><item>强制关闭</item></string-array>
     <string-array name="g_prefetch_entries"><item>使用通用设置</item><item>按游戏设置</item><item>强制开启</item><item>强制关闭</item></string-array>
@@ -64,7 +65,7 @@
     <string-array name="gba_gpio_values"><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
     <string-array name="zoid_actions"><item>同步</item><item>射击</item><item>跳跃</item><item>前进</item><item>前进＋射击</item><item>前进＋跳跃</item><item>后退</item></string-array>
     <string-array name="boot_test_results"><item>正常</item><item>没有画面</item><item>无法载入</item><item>跳转到错误地址</item><item>无中断休眠</item><item>画面一直不变（可能卡住）</item></string-array>
-    <string-array name="uclamp_entries"><item>不使用</item><item>较低（25%）</item><item>中等（50%，默认）</item><item>较高（75%）</item><item>最高（100%）</item></string-array>
+    <string-array name="uclamp_entries" formatted="false"><item>不使用</item><item>较低（25%）</item><item>中等（50%，默认）</item><item>较高（75%）</item><item>最高（100%）</item></string-array>
     <string-array name="builtin_pad_entries"><item>自动（AYN Thor 按按键名称，其他按位置）</item><item>交换 A/B 和 X/Y</item><item>按设备报告</item></string-array>
     <string-array name="gbdefmodel_entries"><item>@string/model_cgb</item><item>@string/model_dmg</item><item>@string/model_mgb</item><item>@string/model_agb</item><item>@string/model_sgb</item></string-array>
 </resources>

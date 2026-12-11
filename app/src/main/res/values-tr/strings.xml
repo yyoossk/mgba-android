@@ -191,10 +191,19 @@
     <string name="menu_search">Ara</string>
     <string name="search_hint">Oyun adına göre ara</string>
     <string name="menu_sort">Sırala</string>
+    <string name="menu_reorder">Yeniden sırala</string>
+    <string name="reorder_save">Kaydet</string>
+    <string name="reorder_hint">Yeniden sıralamak için basılı tutun ve sürükleyin. Oyun kumandasıyla: A tutar / bırakır, yön tuşları taşır, B iptal eder, Y kaydeder. Kaydet\'e dokunana kadar hiçbir şey saklanmaz.</string>
+    <string name="reorder_hint_preview">Liste, seçilen sıralama düzeninde gösteriliyor. Sürükleyerek yeniden sıralama yalnızca Manuel (sürükleyerek sırala) ile kullanılabilir. Kaydet\'e dokunana kadar hiçbir şey saklanmaz.</string>
+    <string name="exit_app">mGBA\'dan çık</string>
+    <string name="exit_app_confirm_title">mGBA\'dan çıkılsın mı?</string>
+    <string name="exit_app_confirm_msg">Uygulama kapanacak.</string>
+    <string name="exit_app_do">Çık</string>
     <string name="sort_recent">Son oynananlar</string>
     <string name="sort_name">Ad</string>
     <string name="sort_platform">Sisteme göre (GBA, GBC, GB)</string>
     <string name="sort_added">Eklenme tarihi</string>
+    <string name="sort_manual">Manuel (sürükleyerek sırala)</string>
     <string name="menu_only_fav">Yalnızca favorileri göster</string>
     <string name="rom_favorite">Favorilere ekle (★)</string>
     <string name="rom_unfavorite">Favorilerden kaldır</string>
@@ -519,6 +528,8 @@
     <string name="pg_cat_21288">Ekran</string>
     <string name="pg_showStats_title">Hızı ve gecikmeyi köşede göster</string>
     <string name="pg_lightOverlay_title">Ekran katmanlarını azalt</string>
+    <string name="pg_oledBlack_title">OLED\'de gerçek siyah</string>
+    <string name="pg_oledBlack_summary">OLED ekranda, oyun görüntüsünün dışındaki siyah alanlar (ekran arka planları, iletişim kutuları) saf siyaha (#000000) dönüşür. Oyun görüntüsünün kendisi değişmez. Değişiklikten sonra açılan ekranlarda geçerli olur.</string>
     <string name="pg_lightOverlay_summary">Ekran düğmeleri gizliyken veya resim içinde resim modundayken, daha hızlı ve hafif görüntü için oyunun üstündeki katmanı kaldırır</string>
     <string name="pg_screenshotScale_title">Ekran görüntüsü boyutu</string>
     <string name="pg_scr_audio_title">Ses</string>
@@ -800,7 +811,7 @@
     <string name="lang_system">Sistem varsayılanı</string>
     <string name="pg_cat_dropout">Kesinti önleme</string>
     <string name="pg_audioStretch_title">Arabellek azalınca biraz yavaşla</string>
-    <string name="pg_audioStretch_summary">Zaman kazanmak için kesintiden hemen önce yüzde 2 daha yavaş çalar (duyulmaz)</string>
+    <string name="pg_audioStretch_summary" formatted="false">Zaman kazanmak için kesintiden hemen önce yüzde 2 daha yavaş çalar (duyulmaz)</string>
     <string name="pg_audioFocus_title">Diğer uygulamaların sesine uy</string>
     <string name="pg_audioFocus_summary">Aramalarda veya başka bir uygulama ses çalarken sesi kapatır, bildirimlerde kısar, ardından geri getirir</string>
     <string name="pg_fxAutoLight_title">Ağır sahnelerde ekran efektlerini hafiflet</string>
@@ -930,7 +941,7 @@
     <string name="bt_wifi_warn">Bluetooth ve 2.4 GHz Wi-Fi aynı radyo bandını kullanır, bu yüzden hem ses hem çevrim içi oyun kesilebilir. Mümkünse 5 GHz Wi-Fi\'a bağlanın veya kablolu / hoparlör sesi kullanın</string>
     <string name="stats_underrun_gc">" GC %1$d"</string>
     <string name="menu_full_changer">Full Changer</string>
-    <string name="full_changer_item">Cosmic Character No. %1$d</string>
+    <string name="full_changer_item">Kozmik Karakter No. %1$d</string>
     <string name="full_changer_sent">Cosmic Character No. %1$d gönderiliyor (oyun Full Changer\'ı beklerken yapın)</string>
     <string name="pgm_fullChanger_title">Full Changer (Zok Zok Heroes)</string>
     <string name="pgm_fullChanger_summary">Oyuncağı hareket ettirmek yerine oyun menüsünden bir Cosmic Character numarası seçip ışığını gönderin</string>
@@ -1166,6 +1177,11 @@
     <string name="cart_tab_gb">GB</string>
     <string name="cart_tab_gbc">GBC</string>
     <string name="cart_tab_gba">GBA</string>
+    <string name="boxmenu_tab_all">Tümü</string>
+    <string name="boxmenu_tab_gb">Game Boy</string>
+    <string name="boxmenu_tab_gbc">Game Boy Color</string>
+    <string name="boxmenu_tab_gba">Game Boy Advance</string>
+    <string name="boxmenu_tab_fav">Favoriler</string>
     <string name="cart_none_here">Bu türde oyun yok</string>
     <string name="cart_hint">Seçmek için kaydırın · Oynamak için ortadaki kartuşa dokunun · Menü için basılı tutun</string>
     <string name="cart_color_title">Kartuş rengi</string>
@@ -1266,6 +1282,8 @@
     <string-array name="colortone_entries"><item>Olduğu gibi</item><item>OLED ekranlar için (daha derin siyah, biraz daha zengin)</item><item>Canlı</item><item>Daha parlak</item></string-array>
     <string-array name="filter_names"><item>Piksel (en yakın komşu)</item><item>Keskin (önerilen)</item><item>Yumuşak</item></string-array>
     <string-array name="librarystyle_entries"><item>Basit menü</item><item>3D kartuş menüsü</item><item>Kutu resmi menüsü</item></string-array>
+    <string name="pg_cartArrangement_title">Kartuş düzeni</string>
+    <string-array name="cartarrangement_entries"><item>Normal (ortadaki kartuş da öne bakar)</item><item>Eğik</item></string-array>
     <string-array name="viewer_pages"><item>Döşemeler</item><item>Spritelar</item><item>Paletler</item><item>G/Ç yazmaçları</item></string-array>
     <string name="bios_failed_title">BIOS ayarlanamadı</string>
     <string name="bios_failed_size">Dosya boyutu farklı. Bu BIOS %1$s bayt olmalı.</string>

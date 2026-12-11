@@ -55,6 +55,7 @@ class SkinBrowserActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        OledBlack.apply(this) // 有機EL の本当の黒（夜の面だけ・画面を作る前）
         title = getString(R.string.shell_browse_title)
         val d = resources.displayMetrics.density
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }

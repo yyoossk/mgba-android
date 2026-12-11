@@ -191,10 +191,19 @@
     <string name="menu_search">Пошук</string>
     <string name="search_hint">Пошук за назвою гри</string>
     <string name="menu_sort">Сортування</string>
+    <string name="menu_reorder">Змінити порядок</string>
+    <string name="reorder_save">Зберегти</string>
+    <string name="reorder_hint">Натисніть і утримуйте, потім перетягніть, щоб змінити порядок. На геймпаді: A — взяти / відпустити, хрестовина — переміщення, B — скасування, Y — зберегти. Нічого не збережеться, доки ви не торкнетеся «Зберегти».</string>
+    <string name="reorder_hint_preview">Список показано у вибраному порядку сортування. Перетягування для зміни порядку доступне лише в режимі «Вручну (перетягуванням)». Нічого не збережеться, доки ви не торкнетеся «Зберегти».</string>
+    <string name="exit_app">Вийти з mGBA</string>
+    <string name="exit_app_confirm_title">Вийти з mGBA?</string>
+    <string name="exit_app_confirm_msg">Застосунок буде закрито.</string>
+    <string name="exit_app_do">Вийти</string>
     <string name="sort_recent">Нещодавні</string>
     <string name="sort_name">Назва</string>
     <string name="sort_platform">За системою (GBA, GBC, GB)</string>
     <string name="sort_added">Дата додавання</string>
+    <string name="sort_manual">Вручну (перетягуванням)</string>
     <string name="menu_only_fav">Лише обране</string>
     <string name="rom_favorite">Додати в обране (★)</string>
     <string name="rom_unfavorite">Прибрати з обраного</string>
@@ -519,6 +528,8 @@
     <string name="pg_cat_21288">Показ</string>
     <string name="pg_showStats_title">Показувати швидкість і затримку в куті</string>
     <string name="pg_lightOverlay_title">Менше накладок на екрані</string>
+    <string name="pg_oledBlack_title">Справжній чорний на OLED</string>
+    <string name="pg_oledBlack_summary">На OLED-екрані чорні області поза зображенням гри (фони екранів, діалоги) стають чисто чорними (#000000). Саме зображення гри не змінюється. Діє на екрани, відкриті після зміни.</string>
     <string name="pg_lightOverlay_summary">Коли екранні кнопки приховано або в режимі «картинка в картинці», прибирає шар над грою для швидшого й легшого показу</string>
     <string name="pg_screenshotScale_title">Розмір знімка екрана</string>
     <string name="pg_scr_audio_title">Звук</string>
@@ -800,7 +811,7 @@
     <string name="lang_system">Як у системі</string>
     <string name="pg_cat_dropout">Запобігання обривам звуку</string>
     <string name="pg_audioStretch_title">Трохи сповільнювати, коли буфер закінчується</string>
-    <string name="pg_audioStretch_summary">Відтворює на 2% повільніше (непомітно) перед обривом, щоб виграти час</string>
+    <string name="pg_audioStretch_summary" formatted="false">Відтворює на 2% повільніше (непомітно) перед обривом, щоб виграти час</string>
     <string name="pg_audioFocus_title">Зважати на звук інших застосунків</string>
     <string name="pg_audioFocus_summary">Вимикає звук під час дзвінків або коли інший застосунок відтворює звук, приглушує для сповіщень і потім відновлює</string>
     <string name="pg_fxAutoLight_title">Полегшувати ефекти екрана у важких сценах</string>
@@ -1166,6 +1177,11 @@
     <string name="cart_tab_gb">GB</string>
     <string name="cart_tab_gbc">GBC</string>
     <string name="cart_tab_gba">GBA</string>
+    <string name="boxmenu_tab_all">Усі</string>
+    <string name="boxmenu_tab_gb">Game Boy</string>
+    <string name="boxmenu_tab_gbc">Game Boy Color</string>
+    <string name="boxmenu_tab_gba">Game Boy Advance</string>
+    <string name="boxmenu_tab_fav">Обране</string>
     <string name="cart_none_here">Немає ігор цього типу</string>
     <string name="cart_hint">Гортайте для вибору · Натисніть центральний картридж, щоб грати · Довге натискання — меню</string>
     <string name="cart_color_title">Колір картриджа</string>
@@ -1266,6 +1282,8 @@
     <string-array name="colortone_entries"><item>Як є</item><item>Для OLED-екранів (глибший чорний, трохи насиченіше)</item><item>Яскраво</item><item>Світліше</item></string-array>
     <string-array name="filter_names"><item>Пікселі (найближчий сусід)</item><item>Чітко (рекомендовано)</item><item>Згладжено</item></string-array>
     <string-array name="librarystyle_entries"><item>Просте меню</item><item>Меню 3D-картриджів</item><item>Меню обкладинок</item></string-array>
+    <string name="pg_cartArrangement_title">Розташування картриджів</string>
+    <string-array name="cartarrangement_entries"><item>Звичайне (центральний картридж теж повернуто вперед)</item><item>Під кутом</item></string-array>
     <string-array name="viewer_pages"><item>Тайли</item><item>Спрайти</item><item>Палітри</item><item>Регістри вводу-виводу</item></string-array>
     <string name="bios_failed_title">Не вдалося встановити BIOS</string>
     <string name="bios_failed_size">Неправильний розмір файлу. Цей BIOS має бути розміром %1$s байт.</string>

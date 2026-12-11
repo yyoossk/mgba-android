@@ -191,10 +191,19 @@
     <string name="menu_search">Szukaj</string>
     <string name="search_hint">Szukaj po nazwie gry</string>
     <string name="menu_sort">Sortuj</string>
+    <string name="menu_reorder">Zmień kolejność</string>
+    <string name="reorder_save">Zapisz</string>
+    <string name="reorder_hint">Przytrzymaj i przeciągnij, aby zmienić kolejność. Na padzie: A chwyta / upuszcza, krzyżak przesuwa, B anuluje, Y zapisuje. Nic nie zostanie zapisane, dopóki nie dotkniesz Zapisz.</string>
+    <string name="reorder_hint_preview">Lista jest pokazywana w wybranym porządku sortowania. Przeciąganie w celu zmiany kolejności jest dostępne tylko w trybie Ręcznie (przeciągnij, aby zmienić kolejność). Nic nie zostanie zapisane, dopóki nie dotkniesz Zapisz.</string>
+    <string name="exit_app">Zamknij mGBA</string>
+    <string name="exit_app_confirm_title">Zamknąć mGBA?</string>
+    <string name="exit_app_confirm_msg">Aplikacja zostanie zamknięta.</string>
+    <string name="exit_app_do">Zamknij</string>
     <string name="sort_recent">Ostatnio grane</string>
     <string name="sort_name">Nazwa</string>
     <string name="sort_platform">Według systemu (GBA, GBC, GB)</string>
     <string name="sort_added">Data dodania</string>
+    <string name="sort_manual">Ręcznie (przeciągnij, aby zmienić kolejność)</string>
     <string name="menu_only_fav">Pokaż tylko ulubione</string>
     <string name="rom_favorite">Dodaj do ulubionych (★)</string>
     <string name="rom_unfavorite">Usuń z ulubionych</string>
@@ -346,7 +355,7 @@
     <string name="mobile_none">(Brak)</string>
     <string name="stats_lag">\nklatki lagu %1$d/60</string>
     <string name="stats_auto_ra_measuring">\nRun-ahead: pomiar</string>
-    <string name="stats_auto_ra">\nRun-ahead: auto %1$d</string>
+    <string name="stats_auto_ra">\nRun-ahead: automatycznie %1$d</string>
     <string name="stats_auto_fd">\nOpóźnienie klatki: auto %1$dms</string>
     <string name="rom_check">Sprawdź ROM</string>
     <string name="check_basic">%1$s, %2$d KB, CRC32 %3$s</string>
@@ -481,7 +490,7 @@
     <string name="pg_padFrontBuffer_summary">Rysuje bezpośrednio na wyświetlanym obrazie, więc wciśnięcia widać od razu (Android 10+)</string>
     <string name="pg_scr_video_title">Obraz</string>
     <string name="pg_scr_video_summary">Jakość obrazu, efekty ekranu, kolory, częstotliwość odświeżania</string>
-    <string name="pg_cat_98299">Auto</string>
+    <string name="pg_cat_98299">Automatyczne</string>
     <string name="pg_autoQuality_title">Automatyczna jakość dźwięku/obrazu</string>
     <string name="pg_autoQuality_summary">Jeśli telefon ma zapas mocy, używa najlepszego dźwięku (interpolacja sinc). Gdy efekt ekranu to Auto, obraz też dopasowuje się do wydajności. Gdy jest za ciężko, następnym razem obniża poziom. Wył.: używane są ustawienia poniżej</string>
     <string name="pg_cat_57028">Skalowanie</string>
@@ -519,6 +528,8 @@
     <string name="pg_cat_21288">Wyświetlanie</string>
     <string name="pg_showStats_title">Pokazuj prędkość i opóźnienie w rogu</string>
     <string name="pg_lightOverlay_title">Ogranicz nakładki na ekranie</string>
+    <string name="pg_oledBlack_title">Prawdziwa czerń na OLED</string>
+    <string name="pg_oledBlack_summary">Na ekranie OLED czarne obszary poza obrazem gry (tła ekranów, okna dialogowe) stają się czystą czernią (#000000). Sam obraz gry nie ulega zmianie. Działa na ekranach otwartych po zmianie.</string>
     <string name="pg_lightOverlay_summary">Gdy przyciski ekranowe są ukryte lub w trybie obrazu w obrazie, usuwa warstwę nad grą dla szybszego, lżejszego wyświetlania</string>
     <string name="pg_screenshotScale_title">Rozmiar zrzutu ekranu</string>
     <string name="pg_scr_audio_title">Dźwięk</string>
@@ -800,7 +811,7 @@
     <string name="lang_system">Domyślny systemu</string>
     <string name="pg_cat_dropout">Zapobieganie przerwom</string>
     <string name="pg_audioStretch_title">Lekko zwalniaj, gdy bufor się kończy</string>
-    <string name="pg_audioStretch_summary">Tuż przed przerwą odtwarza o 2% wolniej (niesłyszalnie), by zyskać czas</string>
+    <string name="pg_audioStretch_summary" formatted="false">Tuż przed przerwą odtwarza o 2% wolniej (niesłyszalnie), by zyskać czas</string>
     <string name="pg_audioFocus_title">Reaguj na dźwięk innych aplikacji</string>
     <string name="pg_audioFocus_summary">Wycisza podczas rozmów lub gdy inna aplikacja odtwarza dźwięk, ścisza przy powiadomieniach, a potem przywraca głośność</string>
     <string name="pg_fxAutoLight_title">Odciążaj efekty ekranu w wymagających scenach</string>
@@ -1166,6 +1177,11 @@
     <string name="cart_tab_gb">GB</string>
     <string name="cart_tab_gbc">GBC</string>
     <string name="cart_tab_gba">GBA</string>
+    <string name="boxmenu_tab_all">Wszystkie</string>
+    <string name="boxmenu_tab_gb">Game Boy</string>
+    <string name="boxmenu_tab_gbc">Game Boy Color</string>
+    <string name="boxmenu_tab_gba">Game Boy Advance</string>
+    <string name="boxmenu_tab_fav">Ulubione</string>
     <string name="cart_none_here">Brak gier tego typu</string>
     <string name="cart_hint">Przesuń, aby wybrać · Stuknij środkowy kartridż, aby grać · Przytrzymaj: menu</string>
     <string name="cart_color_title">Kolor kartridża</string>
@@ -1266,6 +1282,8 @@
     <string-array name="colortone_entries"><item>Bez zmian</item><item>Do ekranów OLED (głębsza czerń, nieco bogatsze)</item><item>Żywe</item><item>Jaśniejsze</item></string-array>
     <string-array name="filter_names"><item>Piksele (najbliższy sąsiad)</item><item>Ostre (zalecane)</item><item>Gładkie</item></string-array>
     <string-array name="librarystyle_entries"><item>Proste menu</item><item>Menu kartridży 3D</item><item>Menu okładek</item></string-array>
+    <string name="pg_cartArrangement_title">Układ kartridży</string>
+    <string-array name="cartarrangement_entries"><item>Normalny (środkowy kartridż też jest skierowany do przodu)</item><item>Pod kątem</item></string-array>
     <string-array name="viewer_pages"><item>Kafelki</item><item>Sprite’y</item><item>Palety</item><item>Rejestry we/wy</item></string-array>
     <string name="bios_failed_title">Nie udało się ustawić BIOS-u</string>
     <string name="bios_failed_size">Nieprawidłowy rozmiar pliku. Ten BIOS musi mieć %1$s bajtów.</string>

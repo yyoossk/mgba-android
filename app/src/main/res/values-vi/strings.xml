@@ -191,10 +191,19 @@
     <string name="menu_search">Tìm kiếm</string>
     <string name="search_hint">Tìm theo tên game</string>
     <string name="menu_sort">Sắp xếp</string>
+    <string name="menu_reorder">Sắp xếp lại</string>
+    <string name="reorder_save">Lưu</string>
+    <string name="reorder_hint">Nhấn giữ và kéo để sắp xếp lại. Với tay cầm: A nắm / thả, phím điều hướng di chuyển, B hủy, Y lưu. Sẽ không có gì được lưu cho đến khi bạn chạm vào Lưu.</string>
+    <string name="reorder_hint_preview">Danh sách đang hiển thị theo thứ tự sắp xếp đã chọn. Kéo để sắp xếp lại chỉ dùng được với Thủ công (kéo để sắp xếp lại). Sẽ không có gì được lưu cho đến khi bạn chạm vào Lưu.</string>
+    <string name="exit_app">Thoát mGBA</string>
+    <string name="exit_app_confirm_title">Thoát mGBA?</string>
+    <string name="exit_app_confirm_msg">Ứng dụng sẽ đóng.</string>
+    <string name="exit_app_do">Thoát</string>
     <string name="sort_recent">Chơi gần đây</string>
     <string name="sort_name">Tên</string>
     <string name="sort_platform">Theo hệ máy (GBA, GBC, GB)</string>
     <string name="sort_added">Ngày thêm</string>
+    <string name="sort_manual">Thủ công (kéo để sắp xếp lại)</string>
     <string name="menu_only_fav">Chỉ hiện mục yêu thích</string>
     <string name="rom_favorite">Thêm vào yêu thích (★)</string>
     <string name="rom_unfavorite">Bỏ khỏi yêu thích</string>
@@ -519,6 +528,8 @@
     <string name="pg_cat_21288">Hiển thị</string>
     <string name="pg_showStats_title">Hiện tốc độ và độ trễ ở góc màn hình</string>
     <string name="pg_lightOverlay_title">Giảm lớp phủ trên màn hình</string>
+    <string name="pg_oledBlack_title">Đen thật trên OLED</string>
+    <string name="pg_oledBlack_summary">Trên màn hình OLED, các vùng đen ngoài hình ảnh game (nền màn hình, hộp thoại) sẽ thành đen thuần (#000000). Hình ảnh game không thay đổi. Áp dụng cho các màn hình mở sau khi thay đổi.</string>
     <string name="pg_lightOverlay_summary">Khi ẩn nút trên màn hình hoặc ở chế độ hình trong hình, bỏ lớp phủ trên game để hiển thị nhanh và nhẹ hơn</string>
     <string name="pg_screenshotScale_title">Kích thước ảnh chụp màn hình</string>
     <string name="pg_scr_audio_title">Âm thanh</string>
@@ -800,7 +811,7 @@
     <string name="lang_system">Mặc định của hệ thống</string>
     <string name="pg_cat_dropout">Chống ngắt tiếng</string>
     <string name="pg_audioStretch_title">Chậm lại một chút khi bộ đệm sắp hết</string>
-    <string name="pg_audioStretch_summary">Phát chậm hơn 2% (không nghe ra) ngay trước khi ngắt tiếng để có thêm thời gian</string>
+    <string name="pg_audioStretch_summary" formatted="false">Phát chậm hơn 2% (không nghe ra) ngay trước khi ngắt tiếng để có thêm thời gian</string>
     <string name="pg_audioFocus_title">Theo âm thanh của ứng dụng khác</string>
     <string name="pg_audioFocus_summary">Tắt tiếng khi có cuộc gọi hoặc khi ứng dụng khác phát âm thanh, giảm âm lượng khi có thông báo, rồi khôi phục sau đó</string>
     <string name="pg_fxAutoLight_title">Giảm nhẹ hiệu ứng màn hình ở cảnh nặng</string>
@@ -1166,6 +1177,11 @@
     <string name="cart_tab_gb">GB</string>
     <string name="cart_tab_gbc">GBC</string>
     <string name="cart_tab_gba">GBA</string>
+    <string name="boxmenu_tab_all">Tất cả</string>
+    <string name="boxmenu_tab_gb">Game Boy</string>
+    <string name="boxmenu_tab_gbc">Game Boy Color</string>
+    <string name="boxmenu_tab_gba">Game Boy Advance</string>
+    <string name="boxmenu_tab_fav">Yêu thích</string>
     <string name="cart_none_here">Không có trò chơi loại này</string>
     <string name="cart_hint">Vuốt để chọn · Chạm băng ở giữa để chơi · Nhấn giữ để mở menu</string>
     <string name="cart_color_title">Màu băng</string>
@@ -1266,6 +1282,8 @@
     <string-array name="colortone_entries"><item>Giữ nguyên</item><item>Cho màn hình OLED (đen sâu hơn, đậm hơn một chút)</item><item>Rực rỡ</item><item>Sáng hơn</item></string-array>
     <string-array name="filter_names"><item>Điểm ảnh (láng giềng gần nhất)</item><item>Sắc nét (khuyên dùng)</item><item>Mượt</item></string-array>
     <string-array name="librarystyle_entries"><item>Menu đơn giản</item><item>Menu băng 3D</item><item>Menu ảnh bìa</item></string-array>
+    <string name="pg_cartArrangement_title">Cách sắp xếp băng game</string>
+    <string-array name="cartarrangement_entries"><item>Thường (băng ở giữa cũng hướng về phía trước)</item><item>Nghiêng</item></string-array>
     <string-array name="viewer_pages"><item>Ô</item><item>Sprite</item><item>Bảng màu</item><item>Thanh ghi IO</item></string-array>
     <string name="bios_failed_title">Không thể đặt BIOS</string>
     <string name="bios_failed_size">Kích thước tệp không đúng. BIOS này phải có %1$s byte.</string>

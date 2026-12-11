@@ -33,6 +33,7 @@ class SettingsActivity : AppCompatActivity(), androidx.preference.PreferenceFrag
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        OledBlack.apply(this) // 有機EL の本当の黒（夜の面だけ・setContentView より前）
         setContentView(R.layout.activity_settings)
         // v1.16.10：ほかの画面（メニュー・3D の棚・ゲーム画面）と同じく、上下の帯は隠したままにする。
         // 前はこの画面だけ帯が出ていたので、メニューから開く／閉じるたびに帯が出入りして画面が一瞬乱れていた
@@ -101,8 +102,12 @@ class SettingsActivity : AppCompatActivity(), androidx.preference.PreferenceFrag
 class GameSettingsDialogFragment : DialogFragment() {
     private var onClosed: (() -> Unit)? = null
 
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog =
-        androidx.appcompat.app.AppCompatDialog(requireContext(), androidx.appcompat.R.style.Theme_AppCompat_DayNight_Dialog)
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+        val d = androidx.appcompat.app.AppCompatDialog(requireContext(), androidx.appcompat.R.style.Theme_AppCompat_DayNight_Dialog)
+        // 有機EL の本当の黒: このダイアログは Activity のテーマを引き継がないので、ダイアログ側のテーマにも当てる
+        OledBlack.applyToTheme(requireContext(), d.context.theme)
+        return d
+    }
 
     override fun onCreateView(inflater: android.view.LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val act = requireActivity()

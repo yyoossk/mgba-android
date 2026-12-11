@@ -191,10 +191,19 @@
     <string name="menu_search">Buscar</string>
     <string name="search_hint">Buscar por nombre del juego</string>
     <string name="menu_sort">Ordenar</string>
+    <string name="menu_reorder">Reordenar</string>
+    <string name="reorder_save">Guardar</string>
+    <string name="reorder_hint">Mantén pulsado y arrastra para reordenar. Con un mando: A agarra / suelta, la cruceta mueve, B cancela, Y guarda. No se guarda nada hasta que toques Guardar.</string>
+    <string name="reorder_hint_preview">La lista se muestra en el orden de clasificación elegido. Arrastrar para reordenar solo está disponible con Manual (arrastrar para reordenar). No se guarda nada hasta que toques Guardar.</string>
+    <string name="exit_app">Salir de mGBA</string>
+    <string name="exit_app_confirm_title">¿Salir de mGBA?</string>
+    <string name="exit_app_confirm_msg">La aplicación se cerrará.</string>
+    <string name="exit_app_do">Salir</string>
     <string name="sort_recent">Jugados recientemente</string>
     <string name="sort_name">Nombre</string>
     <string name="sort_platform">Por sistema (GBA, GBC, GB)</string>
     <string name="sort_added">Fecha de adición</string>
+    <string name="sort_manual">Manual (arrastrar para reordenar)</string>
     <string name="menu_only_fav">Mostrar solo favoritos</string>
     <string name="rom_favorite">Añadir a favoritos (★)</string>
     <string name="rom_unfavorite">Quitar de favoritos</string>
@@ -346,7 +355,7 @@
     <string name="mobile_none">(Aún ninguno)</string>
     <string name="stats_lag">\nfotogramas de lag %1$d/60</string>
     <string name="stats_auto_ra_measuring">\nRun-ahead: midiendo</string>
-    <string name="stats_auto_ra">\nRun-ahead: auto %1$d</string>
+    <string name="stats_auto_ra">\nRun-ahead: automático %1$d</string>
     <string name="stats_auto_fd">\nRetraso de fotograma: auto %1$dms</string>
     <string name="rom_check">Comprobar ROM</string>
     <string name="check_basic">%1$s, %2$d KB, CRC32 %3$s</string>
@@ -519,6 +528,8 @@
     <string name="pg_cat_21288">Pantalla</string>
     <string name="pg_showStats_title">Mostrar velocidad y latencia en la esquina</string>
     <string name="pg_lightOverlay_title">Reducir capas en pantalla</string>
+    <string name="pg_oledBlack_title">Negro puro en OLED</string>
+    <string name="pg_oledBlack_summary">En una pantalla OLED, las zonas negras fuera de la imagen del juego (fondos de pantalla, diálogos) se vuelven negro puro (#000000). La imagen del juego no cambia. Se aplica a las pantallas que se abran después del cambio.</string>
     <string name="pg_lightOverlay_summary">Con los botones en pantalla ocultos o en imagen en imagen, quita la capa sobre el juego para una imagen más rápida y ligera</string>
     <string name="pg_screenshotScale_title">Tamaño de la captura de pantalla</string>
     <string name="pg_scr_audio_title">Audio</string>
@@ -800,7 +811,7 @@
     <string name="lang_system">Predeterminado del sistema</string>
     <string name="pg_cat_dropout">Prevención de cortes</string>
     <string name="pg_audioStretch_title">Ralentizar un poco cuando el búfer se agota</string>
-    <string name="pg_audioStretch_summary">Reproduce un 2% más lento (inaudible) justo antes de un corte para ganar tiempo</string>
+    <string name="pg_audioStretch_summary" formatted="false">Reproduce un 2% más lento (inaudible) justo antes de un corte para ganar tiempo</string>
     <string name="pg_audioFocus_title">Respetar el sonido de otras apps</string>
     <string name="pg_audioFocus_summary">Silencia durante llamadas o cuando otra app reproduce sonido, baja el volumen con las notificaciones y lo restaura después</string>
     <string name="pg_fxAutoLight_title">Aligerar los efectos de pantalla en escenas exigentes</string>
@@ -1166,6 +1177,11 @@
     <string name="cart_tab_gb">GB</string>
     <string name="cart_tab_gbc">GBC</string>
     <string name="cart_tab_gba">GBA</string>
+    <string name="boxmenu_tab_all">Todos</string>
+    <string name="boxmenu_tab_gb">Game Boy</string>
+    <string name="boxmenu_tab_gbc">Game Boy Color</string>
+    <string name="boxmenu_tab_gba">Game Boy Advance</string>
+    <string name="boxmenu_tab_fav">Favoritos</string>
     <string name="cart_none_here">No hay juegos de este tipo</string>
     <string name="cart_hint">Desliza para elegir · Toca el cartucho central para jugar · Mantén pulsado para el menú</string>
     <string name="cart_color_title">Color del cartucho</string>
@@ -1266,6 +1282,8 @@
     <string-array name="colortone_entries"><item>Tal cual</item><item>Para pantallas OLED (negros más profundos, algo más intenso)</item><item>Vivo</item><item>Más brillante</item></string-array>
     <string-array name="filter_names"><item>Píxel (vecino más cercano)</item><item>Nítido (recomendado)</item><item>Suave</item></string-array>
     <string-array name="librarystyle_entries"><item>Menú simple</item><item>Menú de cartuchos 3D</item><item>Menú de carátulas</item></string-array>
+    <string name="pg_cartArrangement_title">Disposición de los cartuchos</string>
+    <string-array name="cartarrangement_entries"><item>Normal (el cartucho central también mira al frente)</item><item>En ángulo</item></string-array>
     <string-array name="viewer_pages"><item>Tiles</item><item>Sprites</item><item>Paletas</item><item>Registros de E/S</item></string-array>
     <string name="bios_failed_title">No se pudo establecer la BIOS</string>
     <string name="bios_failed_size">El tamaño del archivo no coincide. Esta BIOS debe ocupar %1$s bytes.</string>

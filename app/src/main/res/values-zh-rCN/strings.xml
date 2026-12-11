@@ -212,10 +212,19 @@
     <string name="menu_search">搜索</string>
     <string name="search_hint">按游戏名称搜索</string>
     <string name="menu_sort">排序</string>
+    <string name="menu_reorder">调整顺序</string>
+    <string name="reorder_save">保存</string>
+    <string name="reorder_hint">长按并拖动即可调整顺序。使用手柄时：A 抓取/放下，十字键移动，B 取消，Y 保存。在点按保存之前，不会记录任何更改。</string>
+    <string name="reorder_hint_preview">正按所选排序方式显示列表。只有选择手动（拖动调整顺序）时才能拖动调整顺序。在点按保存之前，不会记录任何更改。</string>
+    <string name="exit_app">退出 mGBA</string>
+    <string name="exit_app_confirm_title">退出 mGBA?</string>
+    <string name="exit_app_confirm_msg">应用将关闭。</string>
+    <string name="exit_app_do">退出</string>
     <string name="sort_recent">最近游玩</string>
     <string name="sort_name">按名称</string>
     <string name="sort_platform">按机型（GBA、GBC、GB）</string>
     <string name="sort_added">按添加顺序</string>
+    <string name="sort_manual">手动（拖动调整顺序）</string>
     <string name="menu_only_fav">仅显示收藏</string>
     <string name="rom_favorite">加入收藏（★）</string>
     <string name="rom_unfavorite">取消收藏</string>
@@ -546,6 +555,8 @@
     <string name="pg_cat_21288">显示</string>
     <string name="pg_showStats_title">在画面角落显示速度与延迟</string>
     <string name="pg_lightOverlay_title">减少叠加在画面上的显示</string>
+    <string name="pg_oledBlack_title">OLED 真黑</string>
+    <string name="pg_oledBlack_summary">在 OLED 屏幕上，游戏画面之外的黑色区域（屏幕背景、对话框等）将变为纯黑（#000000）。游戏画面本身不会改变。更改后打开的屏幕才会生效。</string>
     <string name="pg_lightOverlay_summary">隐藏屏幕按键或处于小窗时，移除叠加在游戏上方的图层，使显示更快、更轻量</string>
     <string name="pg_screenshotScale_title">截图大小</string>
     <string name="pg_scr_audio_title">音频</string>
@@ -827,7 +838,7 @@
     <string name="lang_system">跟随系统语言</string>
     <string name="pg_cat_dropout">防断音</string>
     <string name="pg_audioStretch_title">缓冲不足时稍微放慢播放</string>
-    <string name="pg_audioStretch_summary">即将断音时放慢 2%（听不出来）以争取时间</string>
+    <string name="pg_audioStretch_summary" formatted="false">即将断音时放慢 2%（听不出来）以争取时间</string>
     <string name="pg_audioFocus_title">配合其他应用的声音</string>
     <string name="pg_audioFocus_summary">通话中或其他应用播放声音时静音，通知时降低音量，结束后恢复</string>
     <string name="pg_fxAutoLight_title">繁重场景时减轻画面效果</string>
@@ -1193,6 +1204,11 @@
     <string name="cart_tab_gb">GB</string>
     <string name="cart_tab_gbc">GBC</string>
     <string name="cart_tab_gba">GBA</string>
+    <string name="boxmenu_tab_all">全部</string>
+    <string name="boxmenu_tab_gb">Game Boy</string>
+    <string name="boxmenu_tab_gbc">Game Boy Color</string>
+    <string name="boxmenu_tab_gba">Game Boy Advance</string>
+    <string name="boxmenu_tab_fav">收藏</string>
     <string name="cart_none_here">没有此类游戏</string>
     <string name="cart_hint">左右滑动选择・点中间开始・长按打开菜单</string>
     <string name="cart_color_title">卡带颜色</string>
@@ -1292,6 +1308,8 @@
     <string-array name="colorformula_entries"><item>自动（GBC：SameBoy，GBA：pokefan531）</item><item>SameBoy（Modern - Balanced）</item><item>Gambatte（RetroArch GBC 默认）</item><item>ares / higan</item><item>pokefan531（libretro）</item><item>SameBoy（Modern - Boost Contrast：清晰鲜艳）</item></string-array>
     <string-array name="colortone_entries"><item>原样</item><item>适合 OLED 屏幕（黑色更深，略微更浓郁）</item><item>鲜艳</item><item>更亮</item></string-array>
     <string-array name="librarystyle_entries"><item>简易菜单</item><item>3D 卡带菜单</item><item>封面菜单</item></string-array>
+    <string name="pg_cartArrangement_title">卡带排列</string>
+    <string-array name="cartarrangement_entries"><item>通常（中间的卡带也朝前）</item><item>倾斜</item></string-array>
     <string name="bios_failed_title">无法设置 BIOS</string>
     <string name="bios_failed_size">文件大小不对。此 BIOS 应为 %1$s 字节。</string>
     <string name="bios_failed_sgb">文件大小不对（需要 %1$s 字节）。\n\n请选择 Game Boy 端的超级 Game Boy 启动 ROM（sgb_boot.bin，256 字节；超级 Game Boy 2 的也可以）。不能使用插在超级任天堂上的超级 Game Boy 卡带 ROM（.sfc、.smc）。</string>

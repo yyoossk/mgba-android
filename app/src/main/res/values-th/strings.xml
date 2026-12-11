@@ -191,10 +191,19 @@
     <string name="menu_search">ค้นหา</string>
     <string name="search_hint">ค้นหาตามชื่อเกม</string>
     <string name="menu_sort">เรียงลำดับ</string>
+    <string name="menu_reorder">จัดเรียงใหม่</string>
+    <string name="reorder_save">บันทึก</string>
+    <string name="reorder_hint">กดค้างแล้วลากเพื่อจัดเรียงใหม่ ด้วยจอยเกม: A จับ / วาง, ปุ่มทิศทางเลื่อน, B ยกเลิก, Y บันทึก จะไม่มีอะไรถูกบันทึกจนกว่าจะแตะ บันทึก</string>
+    <string name="reorder_hint_preview">กำลังแสดงรายการตามลำดับการเรียงที่เลือก การลากเพื่อจัดเรียงใหม่ใช้ได้เฉพาะโหมดกำหนดเอง (ลากเพื่อจัดเรียง) เท่านั้น จะไม่มีอะไรถูกบันทึกจนกว่าจะแตะ บันทึก</string>
+    <string name="exit_app">ออกจาก mGBA</string>
+    <string name="exit_app_confirm_title">ออกจาก mGBA?</string>
+    <string name="exit_app_confirm_msg">แอปจะปิดลง</string>
+    <string name="exit_app_do">ออก</string>
     <string name="sort_recent">เล่นล่าสุด</string>
     <string name="sort_name">ชื่อ</string>
     <string name="sort_platform">ตามระบบ (GBA, GBC, GB)</string>
     <string name="sort_added">วันที่เพิ่ม</string>
+    <string name="sort_manual">กำหนดเอง (ลากเพื่อจัดเรียง)</string>
     <string name="menu_only_fav">แสดงเฉพาะรายการโปรด</string>
     <string name="rom_favorite">เพิ่มในรายการโปรด (★)</string>
     <string name="rom_unfavorite">นำออกจากรายการโปรด</string>
@@ -519,6 +528,8 @@
     <string name="pg_cat_21288">การแสดงผล</string>
     <string name="pg_showStats_title">แสดงความเร็วและความหน่วงที่มุมจอ</string>
     <string name="pg_lightOverlay_title">ลดโอเวอร์เลย์บนหน้าจอ</string>
+    <string name="pg_oledBlack_title">สีดำแท้บน OLED</string>
+    <string name="pg_oledBlack_summary">บนจอ OLED พื้นที่สีดำนอกภาพเกม (พื้นหลังหน้าจอ กล่องโต้ตอบ) จะกลายเป็นสีดำบริสุทธิ์ (#000000) ภาพเกมเองจะไม่เปลี่ยน มีผลกับหน้าจอที่เปิดหลังจากเปลี่ยนค่านี้</string>
     <string name="pg_lightOverlay_summary">เมื่อซ่อนปุ่มบนหน้าจอหรืออยู่ในโหมดภาพซ้อนภาพ จะเอาเลเยอร์ที่ทับเกมออกเพื่อให้แสดงผลเร็วและเบาขึ้น</string>
     <string name="pg_screenshotScale_title">ขนาดภาพหน้าจอ</string>
     <string name="pg_scr_audio_title">เสียง</string>
@@ -800,7 +811,7 @@
     <string name="lang_system">ค่าเริ่มต้นของระบบ</string>
     <string name="pg_cat_dropout">ป้องกันเสียงขาด</string>
     <string name="pg_audioStretch_title">ชะลอเล็กน้อยเมื่อบัฟเฟอร์ใกล้หมด</string>
-    <string name="pg_audioStretch_summary">เล่นช้าลง 2% (ไม่ได้ยินความต่าง) ก่อนเสียงจะขาดเพื่อซื้อเวลา</string>
+    <string name="pg_audioStretch_summary" formatted="false">เล่นช้าลง 2% (ไม่ได้ยินความต่าง) ก่อนเสียงจะขาดเพื่อซื้อเวลา</string>
     <string name="pg_audioFocus_title">ปรับตามเสียงของแอปอื่น</string>
     <string name="pg_audioFocus_summary">ปิดเสียงระหว่างโทรหรือเมื่อแอปอื่นเล่นเสียง ลดเสียงเมื่อมีการแจ้งเตือน แล้วคืนค่าหลังจากนั้น</string>
     <string name="pg_fxAutoLight_title">ลดเอฟเฟกต์หน้าจอในฉากที่หนัก</string>
@@ -829,7 +840,7 @@
     <string name="pg_hangReport_summary">บันทึกเซฟสเตตและบันทึกลงในโฟลเดอร์รายงานของแอป (มีประโยชน์สำหรับรายงานบั๊ก)</string>
     <string name="pg_compatUpdate_title">อัปเดตตารางความเข้ากันได้</string>
     <string name="pg_compatUpdate_summary">ดาวน์โหลดการแก้ไขเฉพาะเกมล่าสุดจาก GitHub ของแอปนี้สัปดาห์ละครั้ง</string>
-    <string name="pg_gbaPrefetch_title">GBA prefetch</string>
+    <string name="pg_gbaPrefetch_title">GBA พรีเฟตช์</string>
     <string name="pg_noHaltBug_title">ปิดบั๊ก HALT ของ GB</string>
     <string name="pg_noHaltBug_summary">สำหรับแฮ็ก/โฮมบรูว์ที่ทำงานได้เฉพาะบนอีมูเลเตอร์ที่ไม่มีบั๊กนี้</string>
     <string name="pg_gbSramMax_title">ขนาดเซฟ GB สูงสุด</string>
@@ -865,7 +876,7 @@
     <string name="pgm_barcodeBoy_summary">เชื่อมต่อ Barcode Boy กับพอร์ตลิงก์ (Battle Space, Monster Maker Barcode Saga, Famista 3 ฯลฯ) อ่านบาร์โค้ดจากเมนูในเกม</string>
     <string name="pg_preemptive_title">Run-ahead แบบเบา (preemptive frames)</string>
     <string name="pg_preemptive_summary">ได้ผลเหมือน run-ahead แต่คำนวณใหม่เฉพาะเมื่อปุ่มเปลี่ยน (ใช้ CPU น้อยกว่า) ใช้จำนวนเฟรมของ run-ahead</string>
-    <string name="pg_lcdOverdrive_title">LCD overdrive</string>
+    <string name="pg_lcdOverdrive_title">LCD โอเวอร์ไดรฟ์</string>
     <string name="pg_presentTime_title">บอกจอว่าจะแสดงแต่ละเฟรมเมื่อใด</string>
     <string name="pg_presentTime_summary">ขอให้จอแสดงแต่ละเฟรมในการรีเฟรชครั้งถัดไป (จังหวะสม่ำเสมอขึ้นบนจอ 90–144 Hz)</string>
     <string name="pg_vkPresentWait_title">Vulkan: รอจนเฟรมขึ้นบนหน้าจอ</string>
@@ -1166,6 +1177,11 @@
     <string name="cart_tab_gb">GB</string>
     <string name="cart_tab_gbc">GBC</string>
     <string name="cart_tab_gba">GBA</string>
+    <string name="boxmenu_tab_all">ทั้งหมด</string>
+    <string name="boxmenu_tab_gb">Game Boy</string>
+    <string name="boxmenu_tab_gbc">Game Boy Color</string>
+    <string name="boxmenu_tab_gba">Game Boy Advance</string>
+    <string name="boxmenu_tab_fav">รายการโปรด</string>
     <string name="cart_none_here">ไม่มีเกมประเภทนี้</string>
     <string name="cart_hint">ปัดเพื่อเลือก · แตะตลับตรงกลางเพื่อเล่น · กดค้างเพื่อเปิดเมนู</string>
     <string name="cart_color_title">สีตลับ</string>
@@ -1266,6 +1282,8 @@
     <string-array name="colortone_entries"><item>ตามเดิม</item><item>สำหรับจอ OLED (สีดำลึกขึ้น สีเข้มขึ้นเล็กน้อย)</item><item>สดใส</item><item>สว่างขึ้น</item></string-array>
     <string-array name="filter_names"><item>พิกเซล (เพื่อนบ้านใกล้สุด)</item><item>คมชัด (แนะนำ)</item><item>นุ่มนวล</item></string-array>
     <string-array name="librarystyle_entries"><item>เมนูแบบง่าย</item><item>เมนูตลับเกม 3D</item><item>เมนูภาพกล่อง</item></string-array>
+    <string name="pg_cartArrangement_title">การจัดวางตลับเกม</string>
+    <string-array name="cartarrangement_entries"><item>ปกติ (ตลับกลางก็หันหน้าตรง)</item><item>เอียง</item></string-array>
     <string-array name="viewer_pages"><item>ไทล์</item><item>สไปรต์</item><item>จานสี</item><item>รีจิสเตอร์ IO</item></string-array>
     <string name="bios_failed_title">ตั้ง BIOS ไม่ได้</string>
     <string name="bios_failed_size">ขนาดไฟล์ไม่ถูกต้อง BIOS นี้ต้องมีขนาด %1$s ไบต์</string>
