@@ -216,6 +216,7 @@
     <string name="menu_reorder">並び変え</string>
     <string name="reorder_save">保存</string>
     <string name="reorder_hint">長押しして引っ張ると並び変えられます。コントローラーでは A で掴む／置く、十字キーで移動、B でやめる、Y で保存です。「保存」を押すまで記録されません。</string>
+    <string name="reorder_hint_preview">選んだ並び順で表示しています。引っ張っての並び変えは「手動（ドラッグで並べ替え）」のときだけです。「保存」を押すまで記録されません。</string>
     <string name="exit_app">mGBAを終了</string>
     <string name="exit_app_confirm_title">mGBAを終了しますか？</string>
     <string name="exit_app_confirm_msg">アプリを終了します。</string>

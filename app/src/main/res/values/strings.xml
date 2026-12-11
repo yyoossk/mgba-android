@@ -216,6 +216,7 @@
     <string name="menu_reorder">Rearrange</string>
     <string name="reorder_save">Save</string>
     <string name="reorder_hint">Long-press and drag to rearrange. With a gamepad: A grabs / drops, D-pad moves, B cancels, Y saves. Nothing is kept until you tap Save.</string>
+    <string name="reorder_hint_preview">Showing the list in the selected sort order. Dragging to rearrange is available only with Manual (drag to reorder). Nothing is kept until you tap Save.</string>
     <string name="exit_app">Quit mGBA</string>
     <string name="exit_app_confirm_title">Quit mGBA?</string>
     <string name="exit_app_confirm_msg">The app will close.</string>

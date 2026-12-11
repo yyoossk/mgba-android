@@ -150,11 +150,14 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         val colorizeModel = effModel == "CGB" || effModel == "AGB" || effModel == "SCGB"
         put("android.cgbColorize", if (colorizeModel && str("gbPalette", "").isEmpty() && str("gbColors", "0") == "0") (if (effModel == "AGB") "2" else "1") else "0")
         // ほかの機種でもスーパーゲームボーイの外側の枠を出す
+        // ゲームの個別設定で枠をオンにしたときは、共通設定の「ほかの機種でも出す」の値にかかわらず、
+        // そのゲームだけ「ほかの機種でも出す」がオンとして扱う（共通設定の保存値そのものは変えない）
         // android.sgbBorderAny は sgb.borders と同じく最後に 1 回だけ渡す（自分で選んだ枠があるときは 0 に上書きされるため）
-        var sgbBorderAnyValue = if (bool("sgbBorderAny", false)) "1" else "0"
+        val borderAny = bool("sgbBorderAny", false) || gameBool("sgbBorders", false)
+        var sgbBorderAnyValue = if (borderAny) "1" else "0"
         // ゲームボーイカラーで動かすときは、スーパーゲームボーイ対応のソフトを「スーパーゲームボーイ＋カラー」（mGBA の SCGB）で動かす。
         // 色はカラーのまま、ゲームが送ってくる枠をその場で描くので、途中で枠が変わるソフトもそのとおりに変わる
-        if (bool("sgbBorderAny", false) && effModel == "CGB") {
+        if (borderAny && effModel == "CGB") {
             // GBC に対応していない（白黒と SGB だけの）ソフトは、SCGB にすると起動画面を飛ばしたときに mGBA の中で白黒の機種に変わり、
             // SGB の働きがなくなって枠が出なかった。こちらは本物のスーパーゲームボーイで動かす（枠も SGB の色も出る。v1.11.12）
             put("sgb.model", "SGB")

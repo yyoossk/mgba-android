@@ -111,9 +111,13 @@ object Library {
     }
 
     /** 並べ替えだけ（絞り込みなし）。手動の順序が選ばれているときは、その順序が最優先 */
-    fun sortedEntries(store: RomStore, p: SharedPreferences, list: List<RomStore.RomEntry>): List<RomStore.RomEntry> {
+    fun sortedEntries(store: RomStore, p: SharedPreferences, list: List<RomStore.RomEntry>): List<RomStore.RomEntry> =
+        sortedEntries(store, p, list, p.getInt("sort", SORT_RECENT))
+
+    /** 並べ替えの方式を呼び出し側が決める版（並び変え画面のプレビュー用。保存値は読まない） */
+    fun sortedEntries(store: RomStore, p: SharedPreferences, list: List<RomStore.RomEntry>, mode: Int): List<RomStore.RomEntry> {
         val base: List<RomStore.RomEntry>
-        if (p.getInt("sort", SORT_RECENT) == SORT_MANUAL) {
+        if (mode == SORT_MANUAL) {
             val manual = manualOrder(p)
             if (manual.isNotEmpty()) {
                 val idx = HashMap<String, Int>(manual.size)
@@ -125,7 +129,7 @@ object Library {
             }
         }
         val fav = favorites(p)
-        val byMode: Comparator<RomStore.RomEntry> = when (p.getInt("sort", SORT_RECENT)) {
+        val byMode: Comparator<RomStore.RomEntry> = when (mode) {
             SORT_NAME -> compareBy { it.name.lowercase() }
             SORT_PLATFORM -> compareBy<RomStore.RomEntry> { platformOf(it) }.thenBy { it.name.lowercase() }
             SORT_ADDED -> compareByDescending<RomStore.RomEntry> { it.file?.lastModified() ?: 0L }.thenBy { it.name.lowercase() }
