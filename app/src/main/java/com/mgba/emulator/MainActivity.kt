@@ -958,6 +958,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun launchNow(entry: RomStore.RomEntry) {
+        // 一覧に戻ったとき、ボックスアートメニューの位置を起動したゲームへ戻すため覚えておく
+        // （遊んでいる間にこの画面が作り直されても、SharedPreferences の記録から復元できる）
+        boxMenu.noteLaunched(entry)
         GameShortcuts.pushRecent(this, store, entry.name)
         val file = entry.file
         if (file != null) {

@@ -702,6 +702,8 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         setPreferencesFromResource(R.xml.prefs_game, rootKey)
         preferenceScreen.allowMultiLineTitles()
         hideOtherPlatform()
+        // スーパーゲームボーイに対応していないソフトには専用の枠が無いので、枠の設定は出さない（紛らわしいため）
+        if (!sgbCapable()) findPreference<Preference>("sgbBorders")?.isVisible = false
         // mGBA の版を選べるのは、安定版のアプリ（開発版のコアも入っている）だけ
         findPreference<ListPreference>("core")?.isVisible = CoreSwitch.devCoreAvailable(requireContext())
 
@@ -876,15 +878,31 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         java.io.RandomAccessFile(f, "r").use { r -> if (r.length() < 0x150) false else { r.seek(0x143); r.read() == 0xC0 } }
     }.getOrDefault(false)
 
+    /**
+     * スーパーゲームボーイ対応のソフト（ヘッダーの 0x146 が 0x03 で、旧ライセンシ 0x14B が 0x33）。
+     * コアの GBValidModels と mgba_jni の sgbRun 判定と同じ。ヘッダーが読めないときは「対応」とみなし、項目を隠さない。
+     */
+    private fun sgbCapable(): Boolean = runCatching {
+        val f = store.listRoms().firstOrNull { it.name == romName }?.file ?: return@runCatching true
+        java.io.RandomAccessFile(f, "r").use { r ->
+            if (r.length() < 0x150) true else { r.seek(0x146); val s = r.read(); r.seek(0x14B); s == 0x03 && r.read() == 0x33 }
+        }
+    }.getOrDefault(true)
+
     /*
      * v1.16.6：GBC 専用のソフトの「機種」では、動かない機種（ゲームボーイ・ポケット・スーパーゲームボーイ・2）をグレーにして選べなくする
      * （本物でも GBC・GBA でしか動かない）
      */
     override fun onDisplayPreferenceDialog(preference: Preference) {
-        if (preference.key == "gbModel" && preference is ListPreference && cgbOnly()) {
-            val ok = setOf("", "CGB", "AGB")
-            val labels = preference.entries.map { it.toString() }
+        val cgb = preference.key == "gbModel" && cgbOnly()
+        val noSgb = preference.key == "gbModel" && !sgbCapable()
+        if (preference.key == "gbModel" && preference is ListPreference && (cgb || noSgb)) {
             val values = preference.entryValues.map { it.toString() }
+            // GBC 専用ソフトでは GBC・GBA・おまかせだけ、SGB 対応でないソフトでは SGB・SGB2 を選べなくする
+            val ok = values.filter { v ->
+                (!cgb || v in setOf("", "CGB", "AGB")) && (!noSgb || v !in setOf("SGB", "SGB2"))
+            }.toSet()
+            val labels = preference.entries.map { it.toString() }
             val cur = values.indexOf(preference.value ?: "")
             val adapter = object : android.widget.ArrayAdapter<String>(requireContext(), android.R.layout.simple_list_item_single_choice, labels) {
                 override fun isEnabled(position: Int) = values[position] in ok
@@ -897,7 +915,7 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
                 }
             }
             PadDialog(requireContext())
-                .setTitle(getString(R.string.pgm_gbModel_title) + "（" + getString(R.string.gbmodel_cgb_only) + "）")
+                .setTitle(getString(R.string.pgm_gbModel_title) + if (cgb) "（" + getString(R.string.gbmodel_cgb_only) + "）" else "")
                 .setSingleChoiceItems(adapter, cur) { d, which ->
                     if (values[which] in ok && preference.callChangeListener(values[which])) preference.value = values[which]
                     d.dismiss()

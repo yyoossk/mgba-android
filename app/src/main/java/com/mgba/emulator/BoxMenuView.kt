@@ -40,6 +40,7 @@ import kotlin.math.roundToInt
  * ■ 外から使うもの（MainActivity から）
  *   store / lib           … ROM の置き場所・ライブラリの設定（setup で渡す）
  *   submit(list)          … 表示するゲームの一覧（並べ替え・お気に入りの絞り込みは済んだもの）
+ *   noteLaunched(entry)   … 起動したゲームを覚える（一覧に戻ったとき、そのゲームの位置へ戻すため）
  *   refreshArt(names)     … ボックスアートが届いたゲームだけ描き直す（null なら全部）
  *   onLaunch(entry)       … ゲームを起動する
  *   onMenu(entry)         … ゲームの長押しメニュー（名前の変更・削除など）
@@ -95,6 +96,21 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         all = list
         buildTabs()
         applyFilter(keep = view.getOrNull(target)?.name ?: lib.getString(KEY_LAST, null))
+    }
+
+    /**
+     * 起動したゲームを「最後に選んでいたゲーム」として覚える。
+     * KEY_LAST はもともと moveToVirtual（スクロールで選択が動いたとき）でしか書いておらず、
+     * タブを切り替えてそのまま起動した場合などは、起動したゲームと違うゲームが残ったままだった。
+     * 遊んでいる間に MainActivity ごと作り直されると（向きの変化など。MainActivity は
+     * configChanges を宣言していない）、この View の状態は消えて、戻ったときの位置は
+     * KEY_LAST だけが頼りになる。そこが起動したゲームでないと、submit の復元で名前が
+     * 見つからず（今のタブの一覧に無い場合）・ずれ、先頭に戻ってしまっていた。
+     * 起動のたびにここで上書きすれば、戻ったときは必ず起動したゲームの位置に戻る
+     * （今の絞り込みに無いときは submit 側の従来どおり先頭になる）
+     */
+    fun noteLaunched(entry: RomStore.RomEntry) {
+        if (::lib.isInitialized) lib.edit().putString(KEY_LAST, entry.name).apply()
     }
 
     /** タブの構成を今のお気に入りに合わせる（お気に入りが 1 件以上あるときだけ「お気に入り」を出す） */
