@@ -469,6 +469,39 @@ static atomic_bool raOpen = false;
 static atomic_bool raPlaying = false;    /* 再生中（止まっているときは音声スレッドは待つ） */
 static atomic_bool raWriterHeld = false; /* 音声スレッドが端末の空き待ちで止まっている */
 static atomic_uint raPipeUnderruns = 0;  /* 音声スレッドが音を取りに行って空だった回数 */
+/* 開始直後の猶予：端末は開いた瞬間から無音を再生し始めるが、コアの生産は
+ * 最初のフレーム（Vulkan のパイプライン生成などを含む）より後に始まるため、
+ * パイプが初めて満ちるまでの空振りは「途切れ」として数えない。
+ * 端末側に半分以上たまったら終わり。長くても 3 秒で通常の数え方に戻るので、
+ * ゲーム中の本物の途切れの検出は弱まらない */
+static atomic_bool raWarmup = false;
+static atomic_llong raWarmupStart = 0;
+#define RA_WARMUP_MAX_NS 3000000000LL
+
+static void raWarmupBegin(void) {
+	atomic_store(&raWarmupStart, nowNs());
+	atomic_store(&raWarmup, true);
+}
+
+/* パイプの鍵を持った状態で呼ぶ（端末側の原子変数だけで判定する） */
+static bool raInWarmup(void) {
+	if (!atomic_load(&raWarmup)) return false;
+#ifdef __ANDROID__
+	{
+		unsigned devFrames = (unsigned) atomic_load(&raBufferedBlocks) * raBlockFrames +
+		                     (raFrameSize ? (unsigned) atomic_load(&raBlockPtr) / raFrameSize : 0);
+		if (raBlockCount && devFrames * 2 >= raBlockCount * raBlockFrames) {
+			atomic_store(&raWarmup, false);
+			return false;
+		}
+	}
+#endif
+	if (nowNs() - atomic_load(&raWarmupStart) > RA_WARMUP_MAX_NS) {
+		atomic_store(&raWarmup, false);
+		return false;
+	}
+	return true;
+}
 static _Atomic float raGain = 1.0f;      /* 音量（RetroArch の volume gain と同じ掛け算。設定スレッドが書き、音声スレッドが読むため原子変数） */
 
 static void raSetGain(float gain) {
@@ -492,8 +525,9 @@ static void* raAudioMain(void* arg) {
 		pthread_mutex_lock(&raPipeLock);
 		while (atomic_load(&raOpen) && (!atomic_load(&raPlaying) || raRingFill() == 0)) {
 			if (atomic_load(&raPlaying) && raRingFill() == 0 && atomic_load(&raSlPlaying)) {
-				/* 端末に空きがあるのに出す音が無い＝パイプの枯れ */
-				if (raSlWriteAvail() > 0) {
+				/* 端末に空きがあるのに出す音が無い＝パイプの枯れ。
+				 * 開始直後の猶予区間（パイプが初めて満ちるまで）は数えない */
+				if (raSlWriteAvail() > 0 && !raInWarmup()) {
 					atomic_fetch_add(&raPipeUnderruns, 1);
 					atomic_fetch_add(&underruns, 1); /* 統計の互換 */
 				}
@@ -655,6 +689,7 @@ static bool raAudioOpen(void) {
 	if (raSlOpenDevice((unsigned) outRate, raDeviceBlockFrames)) {
 		atomic_store(&raOpen, true);
 		atomic_store(&raPlaying, true);
+		raWarmupBegin(); /* 開いた直後：パイプが満ちるまで途切れとして数えない */
 		if (pthread_create(&raThread, NULL, raAudioMain, NULL) == 0) {
 			raThreadOn = true;
 			ok = true;
@@ -706,6 +741,7 @@ static void raAudioSetRunning(bool run) {
 		raSlStartDevice();
 		pthread_mutex_unlock(&raSlLock);
 		atomic_store(&raPlaying, true);
+		raWarmupBegin(); /* 再開直後も、開いた直後と同じ満ちるまでの猶予を付ける */
 		pthread_mutex_lock(&raPipeLock);
 		pthread_cond_broadcast(&raPipeCond);
 		pthread_mutex_unlock(&raPipeLock);

@@ -286,9 +286,22 @@ swapMade:
 		};
 		if (vkCreateFramebuffer(vkDev, &fi, NULL, &vkFbs[i]) != VK_SUCCESS) return false;
 	}
-	LOGI("Vulkan：%ux%u・%s・%u 枚", vkExtent.width, vkExtent.height,
-	     vkSharedMode ? "SHARED（フロントバッファ）" : mode == VK_PRESENT_MODE_MAILBOX_KHR ? "MAILBOX" : mode == VK_PRESENT_MODE_IMMEDIATE_KHR ? "IMMEDIATE" :
-	     mode == VK_PRESENT_MODE_FIFO_LATEST_READY_EXT ? "FIFO_LATEST_READY" : "FIFO", vkImageCount);
+	/* 作り直しの記録は、内容（大きさ・出し方・枚数）が前回と変わったときだけ出す。
+	 * 同じ内容の作り直しが続く端末で、毎フレーム 1 行出て診断ログが埋まるのを防ぐ */
+	static uint32_t logW = 0, logH = 0, logCount = 0;
+	static VkPresentModeKHR logMode = VK_PRESENT_MODE_FIFO_KHR;
+	static bool logShared = false;
+	if (vkExtent.width != logW || vkExtent.height != logH || mode != logMode ||
+	    vkImageCount != logCount || vkSharedMode != logShared) {
+		logW = vkExtent.width;
+		logH = vkExtent.height;
+		logMode = mode;
+		logCount = vkImageCount;
+		logShared = vkSharedMode;
+		LOGI("Vulkan：%ux%u・%s・%u 枚", vkExtent.width, vkExtent.height,
+		     vkSharedMode ? "SHARED（フロントバッファ）" : mode == VK_PRESENT_MODE_MAILBOX_KHR ? "MAILBOX" : mode == VK_PRESENT_MODE_IMMEDIATE_KHR ? "IMMEDIATE" :
+		     mode == VK_PRESENT_MODE_FIFO_LATEST_READY_EXT ? "FIFO_LATEST_READY" : "FIFO", vkImageCount);
+	}
 	vkSwapDirty = false;
 	return true;
 }
@@ -1132,7 +1145,20 @@ static void vkPresent(bool newFrame, bool black) {
 		vkCollectTimingExt();
 	}
 #endif
-	if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) vkSwapDirty = true;
+	if (r == VK_ERROR_OUT_OF_DATE_KHR) {
+		vkSwapDirty = true;
+	} else if (r == VK_SUBOPTIMAL_KHR) {
+		/* SUBOPTIMAL は「今の画面でも出せるが最適ではない」というだけで、
+		 * 端末によっては毎フレーム返り続ける。そのたびに作り直すと
+		 * 毎フレーム vkDeviceWaitIdle と生成・破棄が走るので、
+		 * 画面の大きさが本当に変わったときだけ作り直す */
+		VkSurfaceCapabilitiesKHR capsNow;
+		if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(vkPhys, vkSurf, &capsNow) == VK_SUCCESS &&
+		    capsNow.currentExtent.width != 0xFFFFFFFFu &&
+		    (capsNow.currentExtent.width != vkExtent.width || capsNow.currentExtent.height != vkExtent.height)) {
+			vkSwapDirty = true;
+		}
+	}
 #ifdef VK_HOSTTEST
 	vkLastIndex = idx;
 #endif
