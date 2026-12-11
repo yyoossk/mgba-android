@@ -2,13 +2,20 @@
 
 **English**
 
-An **unofficial** Android app that runs Game Boy Advance, Game Boy and Game Boy Color games, built on the emulation core of [mGBA](https://mgba.io/) (0.10.5). It is not affiliated with Nintendo or the mGBA developers.
+An **unofficial** Android app that runs Game Boy Advance, Game Boy and Game Boy Color games.
 
-> **Note:** The app has a very large number of features, and **not all of them have been fully tested yet**. If something does not work, please report it (see "Reporting bugs" below).
+It is built on the emulation core of [mGBA](https://mgba.io/).
 
-### Download
+It is not affiliated with Nintendo or the mGBA developers.
 
-Get the app from the [Releases page](https://github.com/yyoossk/mgba-android/releases/latest). Open the page and download a file from **Assets** at the bottom:
+> **Note:** The app has a very large number of features, and **not all of them have been fully tested yet**.
+> If something does not work, please report it (see "Reporting bugs" below).
+
+## Download
+
+Get the app from the [Releases page](https://github.com/yyoossk/mgba-android/releases/latest).
+
+Open the page and download a file from **Assets** at the bottom:
 
 | File | Contents |
 |---|---|
@@ -16,23 +23,92 @@ Get the app from the [Releases page](https://github.com/yyoossk/mgba-android/rel
 | `mgba-emulator-dev.apk` | Development version (mGBA master core) |
 | `mgba-android-source.zip` | Source code (opens in Android Studio) |
 
-Requires Android 8.0 or later. The app checks for updates and can install new versions itself (Settings → App updates).
+The app requires Android 8.0 or later.
 
-### Main features
+The app checks for updates and can install new versions itself (Settings → App updates).
 
-- GBA / GB / GBC, touch controls, game controllers (including the built-in controls of handhelds such as the AYN Thor)
-- Save states (RetroArch-style quick menu with slots), rewind, fast forward, slow motion
-- Automatic patching (.ips / .ups / .bps / .xdelta and more), cheats
-- Link cable: two games on one device, local Wi-Fi, internet, Wi-Fi Direct, Bluetooth, rollback netplay
-- Saves of RetroArch and other emulators: import them, or use that folder directly (saves are written back to it)
-- 3D cartridge shelf (Godot) for the cartridge view on arm64 devices
-- Box art in the game list (fetched automatically, shown in its real aspect ratio; an icon is shown when none is found)
-- Any folder can be chosen, including Download and the top of the storage (after allowing All files access)
-- Device frames (skins) in portrait: the game appears inside the screen of a skin, and the buttons drawn on the skin can be pressed. Find and download skins inside the app (Skins4Delta, DeltaStyles, Delta Skins, LitRitt, Pizza Boy skins on itch.io, RetroArch overlays), or import files: Delta (.deltaskin), RetroArch overlays (zip or folder) and picture skins such as Pizza Boy backgrounds. No skins are included in the app
-- Cartridge view: the game list can also be shown as 3D cartridges with the real shapes (Game Boy / Game Boy Advance) and the real cartridge colors (gray, black, clear, Pokémon colors and more); swipe to choose and tap to insert and play (⋮ → Show as cartridges)
-- 19 interface languages (defaults to the system language)
+## v1.0.0
 
-### Reporting bugs
+This is the first release.
+
+It plays Game Boy Advance, Game Boy and Game Boy Color games with save states, rewind, patches, cheats and link play.
+
+The game library can be shown as a simple list with box art, as boxes, or as a shelf of real 3D cartridges.
+
+Skins, Super Game Boy borders and RetroAchievements are also supported.
+
+## Features
+
+### Playing
+
+- Game Boy Advance, Game Boy and Game Boy Color games.
+- ROMs can be copied into the app, or used in place from any folder you choose, including the Download folder and the top of the storage.
+- ROMs inside zip, 7z, gz and RAR archives work too.
+- Save states with 6 slots, plus a quick save and load in the in-game menu.
+- The bottom item of the in-game menu, "Save state and quit to game list", saves to a dedicated state, and the next time you start that game you are asked whether to resume from it.
+- Rewind (about 30 seconds), fast forward (2x to 8x) and slow motion.
+- Patches (.ips, .ups, .bps, .xdelta, .aps, .ppf and .rup) are applied automatically, several of them in order.
+- Cheats for Action Replay, CodeBreaker, GameShark and Game Genie, with cheat files (.cheats and .cht) and a cheat database taken from libretro-database.
+- Screenshots and video recording (MP4, with sound), and input recording and playback.
+- Sensors and peripherals: tilt, rotation and light (solar sensor) using the phone's sensors, rumble, the Pocket Camera through the phone's camera, the Card e-Reader, and more.
+- The model each Game Boy game runs on (Game Boy, Game Boy Pocket, Game Boy Color, Super Game Boy, Super Game Boy 2 or Game Boy Advance) can be chosen for all games or per game, and monochrome games can use the color palettes of the real machines.
+- Free replacement BIOS and boot ROMs are included (Cult-of-GBA BIOS and SameBoy boot ROMs), and can be used when no real BIOS file is provided.
+- RetroAchievements: sign in to unlock achievements while you play, with support for hardcore mode.
+
+### Game library
+
+- Three views: a simple list, a box menu, and a 3D cartridge menu.
+- Box art is fetched automatically from the libretro thumbnails and shown in its real aspect ratio.
+- A game with no image shows its name instead, automatically sized so the whole name fits.
+- Tabs for All, Favorites, Game Boy, Game Boy Color and Game Boy Advance.
+- Game Boy and Game Boy Color games are sorted by the color support recorded in each ROM.
+- Dual-compatible games and Game Boy Color-only games go to the Game Boy Color tab, and everything else goes to the Game Boy tab.
+- When you come back from a game, the library returns to that game's position in the category you launched it from.
+- Search, sorting (recently played, name, system, order added, or manual order), and favorites.
+- The gear menu of each library view holds the settings, and "Exit mGBA" is at the bottom of the library menus.
+
+### 3D cartridge menu
+
+- On arm64 devices, the library can be shown as a shelf of real 3D cartridges, built with the Godot Engine.
+- The cartridges have the real shapes of Game Boy and Game Boy Advance cartridges, and the center one is shown large at an angle while its neighbors face forward.
+- Each cartridge's color is detected automatically from its ROM: gray for plain Game Boy games, black for dual-compatible games, clear for Game Boy Color-only games, and the real special colors, such as the Pokémon editions, for the games that had them.
+- The color can also be changed per game.
+- Labels use the real label images from geon's Game Boy labels collection first, then box art and the last gameplay screenshot.
+- When no image is found, the game's name is shown on the label, automatically sized to fit.
+- Swipe to browse, and tap the center cartridge to play.
+
+### Link play
+
+- Two games on one device, shown side by side.
+- Link play over the same Wi-Fi, over the internet (through a relay server, or directly by hole punching), over Wi-Fi Direct, or over Bluetooth.
+- Room details can be handed over with a QR code.
+- Rollback netplay lets 2 to 4 people play one game together even when the game does not use the link cable, and other people can watch a game in progress.
+- Game Boy and Game Boy Color games link with the serial cable (2 players), and Game Boy Advance games support multiplayer for up to 4 players.
+
+### Skins and borders
+
+- In portrait orientation, the game can be shown inside a skin (a picture of a handheld), and the buttons drawn on the skin can be pressed.
+- Delta skins (.deltaskin), RetroArch overlays, and picture skins are supported.
+- Skins can be found and downloaded from inside the app (Skins4Delta, DeltaStyles, Delta Skins, LitRitt, Pizza Boy skins on itch.io, and RetroArch overlays).
+- No skins are included in the app.
+- Super Game Boy borders are shown for games that support the Super Game Boy.
+- A per-game setting can also show the border when the game runs on another model, and games that do not support the Super Game Boy never show a border.
+- You can also import your own border image for a game.
+- On OLED displays, an option turns the app's black backgrounds to true black (#000000).
+
+### Saves
+
+- Battery saves are backed up automatically (10 generations).
+- Saves from other emulators can be imported, or their folder can be used directly, so saves are written back to that folder.
+- Common save formats (.sav, .srm, .dsv and others) are supported.
+
+### More
+
+- Per-game settings for the model, the save type, patches, cheats, the cartridge color, the border, and which core (stable or development) runs the game.
+- The stable app also contains the development core, and a separate "mGBA Development" app using the mGBA master core can be installed alongside it.
+- 19 interface languages, defaulting to the system language.
+
+## Reporting bugs
 
 Please open an issue on [GitHub Issues](https://github.com/yyoossk/mgba-android/issues) (press **New issue** at the top right; a GitHub account is required) and include:
 
@@ -43,7 +119,74 @@ Please open an issue on [GitHub Issues](https://github.com/yyoossk/mgba-android/
 5. If possible, **screenshots**
 6. For save-related problems, the **save file**: long-press the game → Game settings → Patches / cheats / saves → Export battery save
 
-Before reporting: problems caused by old devices, specific models or the device itself may not be fixable. **If you can also send your save data, we may be able to fix it.** Upload the save file to a file-sharing service such as [GigaFile](https://gigafile.nu/) and send the link.
+Before reporting: problems caused by old devices, specific models or the device itself may not be fixable.
+
+**If you can also send your save data, we may be able to fix it.**
+
+Upload the save file to a file-sharing service such as [GigaFile](https://gigafile.nu/) and send the link.
+
+## Credits
+
+This app is built with the work of many projects and people.
+
+- **mGBA** — the emulation core.
+  By Jeffrey Pfau.
+  Mozilla Public License 2.0.
+  The stable version uses mGBA 0.10.5, and the development version uses the mGBA master branch.
+  See `external/mgba` and `external/mgba-dev`.
+- **Godot Engine** 4.4 — the 3D cartridge menu.
+  MIT License.
+- **geon — [Game Boy cartridge labels](https://github.com/geon/gameboy-cartridge-labels)** — the real cartridge label images, fetched from geon's site when a cartridge is shown.
+- **libretro-thumbnails** — the box art images.
+- **libretro-database** — the No-Intro DAT files, the serial (product code) metadata, and the cheat database.
+- **No-Intro** — the DAT data used to identify ROMs, provided through libretro-database.
+- **rcheevos** — the RetroAchievements library.
+  MIT License, © 2018 RetroAchievements.org.
+  See `external/rcheevos`.
+- **libmobile** — the Mobile Adapter GB.
+  LGPL-3.0.
+  See `external/libmobile`.
+- **Lua** — the scripting engine.
+  MIT License, © 1994–2023 Lua.org, PUC-Rio.
+  See `external/lua`.
+- **Cult-of-GBA BIOS** — the free GBA BIOS replacement included in the app.
+  MIT License, © 2020–2021 DenSinH and fleroviux.
+  See `app/src/main/assets/openbios/LICENSES.txt`.
+- **SameBoy boot ROMs** — the free Game Boy boot ROMs included in the app.
+  Expat License, © 2015–2026 Lior Halphon.
+  See `app/src/main/assets/openbios/LICENSES.txt`.
+- **libretro/common-overlays** (neo-retropad) — the on-screen button images and layout.
+  CC BY 4.0.
+- **junrar** — RAR archive extraction.
+- **ZXing** — QR code generation.
+  Apache License 2.0.
+- **avif-coder** — AVIF image decoding on devices that cannot read AVIF (such as Android 11 and earlier).
+- **Android Frame Pacing (Swappy)** — frame pacing, from Android's games SDK.
+
+## License
+
+mGBA is distributed under the Mozilla Public License 2.0 (`external/mgba/LICENSE`).
+
+The other components are distributed under their own licenses, listed in the Credits section above.
+
+## How it is built
+
+| Part | Contents |
+|---|---|
+| `external/mgba` | The mGBA core (git submodule, version 0.10.5) |
+| `external/mgba-dev` | The mGBA development core (git submodule, master) |
+| `app/src/main/cpp/` | The native bridge that runs mGBA |
+| `cart3d/` | The Godot project for the 3D cartridge menu |
+
+Running the "Build mGBA APK" workflow in GitHub Actions builds the APK and attaches it to a release.
+
+To build it yourself, clone the repository with its submodules and open it in Android Studio:
+
+```
+git clone --recursive https://github.com/yyoossk/mgba-android
+```
+
+NDK 27.0.12077973 and CMake 3.22.1 are used.
 
 ---
 
@@ -51,12 +194,14 @@ Before reporting: problems caused by old devices, specific models or the device 
 
 **日本語**
 
-[mGBA](https://mgba.io/)（0.10.5）のエミュレーション部分をそのまま使った、**非公式**の Android アプリです。任天堂株式会社・mGBA の開発者とは関係ありません。
+[mGBA](https://mgba.io/) のエミュレーション部分を使った、**非公式**の Android アプリです。
+
+任天堂株式会社・mGBA の開発者とは関係ありません。
+
 ゲームボーイアドバンス / ゲームボーイ / ゲームボーイカラーのソフトが動きます。
 
-> **注意：** 機能がとても多いため、**すべての機能をまだ試しきれていません**。うまく動かない機能があれば、下の「不具合の報告」のとおり教えてください。
-
-**版：v1.3.0**（v1.0.0 が最初の公開版です）。版の付け方：不具合の直しだけなら 3 桁目（1.0.1）、機能を足したら 2 桁目（1.1.0）を上げます。
+> **注意：** 機能がとても多いため、**すべての機能をまだ試しきれていません**。
+> うまく動かない機能があれば、下の「不具合の報告」のとおり教えてください。
 
 ## ダウンロード
 
@@ -68,90 +213,96 @@ Before reporting: problems caused by old devices, specific models or the device 
 | `mgba-emulator-dev.apk` | 開発版のアプリ（mGBA の開発中のもの） |
 | `mgba-android-source.zip` | ソースコード（Android Studio で開けます） |
 
-Android 8.0 以上で動きます。新しい版はアプリが自動で確かめて入れられます（⋮ →「設定」→「アプリの更新」）。
+Android 8.0 以上で動きます。
 
-## カートリッジ表示（3D のカートリッジから選ぶ）
+新しい版はアプリが自動で確かめて入れられます（⋮ →「設定」→「アプリの更新」）。
 
-ゲーム一覧を、いつもの一覧のほかに、3D のカートリッジを並べた棚にもできます。
+## v1.0.0
 
-- **切り替え**：ゲーム一覧の右上 ⋮ →「3Dカートリッジメニュー」。元に戻すときは ⋮ →「一覧で表示」。
-- **選ぶ・遊ぶ**：左右にスワイプしてカートリッジを送り、真ん中のカートリッジを押すと、差し込む動き（音と振動つき）のあとでゲームが始まります。長押しで、いつものゲームのメニュー（設定・チート・お気に入りなど）が開きます。上の「すべて・GB・GBC・GBA」で絞り込めます。コントローラーでは、十字キーの左右で送り、決定で遊ぶ、X・Y でメニュー、L・R で絞り込みの切り替えです。
-- **カートリッジの見た目**：実際のカートリッジの色ごとの写真（GB 型 13 色・GBA 型 13 色）を使い、すべて真正面を向くように直して向きをそろえ、ラベルの所にゲームの絵を貼ります。写真のない色は、同じ形の写真の色を塗り替えて作ります。
-- **カートリッジの色**：ROM の中の情報から、実際に出ていたカートリッジの色を自動で選びます。
-  - GB のふつうのソフトはグレー、GB・GBC 両対応のソフトはブラック、GBC 専用のソフトはクリア
-  - ポケモン（海外版の赤・青・ピカチュウ＝レッド・ブルー・イエロー、金・銀＝ゴールド・シルバー、日本版の金・銀＝グレーとブルーの 2 色、クリスタル＝透明の水色）、ポケモンカード GB・ピンボール＝ブラック、コロコロカービィ＝透明のピンク、ドンキーコングランド＝イエロー
-  - GBA：ルビー＝透明のレッド、サファイア＝透明のブルー、エメラルド＝透明のグリーン、ファイアレッド・リーフグリーン、ボクらの太陽＝クリア、まわるメイドインワリオ、ヨッシーの万有引力、ロックマンエグゼ4・5 など
-  - ゲームごとに変えるときは、カートリッジを長押し →「カートリッジの色」で、実際にあった色（GB 型 20 色・GBA 型 20 色）から選べます。
-- **ラベル**：ボックスアートを取ってあればそれ、なければ最後に遊んだときの画面写真、どちらもなければゲームの名前を表示します（ボックスアートは ⋮ →「ボックスアートをまとめて取ってくる」で取れます）。
-- 音は、端末の「タッチ操作音」が切ってあると鳴りません。
+初回リリースです。
 
-## 本体の枠（スキン・縦画面）
+ゲームボーイアドバンス / ゲームボーイ / ゲームボーイカラーのソフトが、ステートセーブ・巻き戻し・パッチ・チート・通信プレイつきで動きます。
 
-縦画面のとき、ゲームの画面をスキン（本体の絵）の画面の中に出し、スキンに描かれたボタンをそのまま押して遊べます。スキンはアプリには入っていません。作った人が配っているものを、自分でダウンロードして使います。
+ゲームの一覧は、ボックスアートつきのシンプルな一覧・ボックス・本物の 3D カートリッジの棚の 3 通りで出せます。
 
-- **スキンを探してダウンロードする**：⋮ →「設定」→「画面のボタン」→「本体の枠（縦画面）」→「スキンを探してダウンロードする」。アプリの中でスキンを配っているサイト（Skins4Delta・DeltaStyles・Delta Skins・LitRitt・itch.io の Pizza Boy 用スキン・RetroArch のオーバーレイ）が開きます。ほしいスキンのダウンロードを押すと、そのまま読み込んで本体の枠になります（GB・GBC・GBA 用のスキンだけ使えます）。ゲーム中のメニュー →「設定・ボタンの配置」→「本体の枠（スキン）」の一覧の「スキンを探す」からも開けます。
-- **選ぶ・切り替える**：ゲーム中のメニュー →「設定・ボタンの配置」→「本体の枠（スキン）」で、見本の絵を見ながら選べます。⋮ →「設定」→「画面のボタン」→「本体の枠（縦画面）」の「GB・GBC の枠」「GBA の枠」でも選べます（GB・GBC と GBA で別々に選べます）。
-- **ファイルから読み込む**：「スキンを読み込む」で、ダウンロード済みのファイルを選べます。
-  - Delta のスキン（.deltaskin）：絵・ボタンの場所・画面の場所をそのまま使います（GB・GBC 用、GBA 用）
-  - RetroArch のオーバーレイ（.cfg と画像を zip にまとめたもの）：フォルダのままなら「フォルダからスキンを読み込む」で選びます。ゲームの画面は、絵の透明な所（または真っ黒な所）に出します
-  - Pizza Boy などの画像のスキン（zip）・ただの画像：絵を背景にして、いつもの画面のボタンを上に重ねます（Pizza Boy のスキンは中身の仕様が公開されていないため、ボタンの場所は読み取れません）
-- **消す・元に戻す**：「読み込んだスキンを消す」で消せます。いつもの画面に戻すときは、一覧で「なし（いつもの画面）」を選びます。
-- 横画面のときは、スキンに横画面用の絵があればそれを使い、なければいつもの画面です。
-- スキンのボタンは動かせません（「ボタンの配置を変える」はいつもの画面のボタン用です）。
+スキン・スーパーゲームボーイの枠・RetroAchievements にも対応します。
 
-## ゲームボーイのソフトを動かす機種
+## できること
 
-- 既定では、拡張子が .gb のソフトもゲームボーイカラーで動かします（白黒のソフトにも色が付きます）
-- 変えるには：⋮ → 設定 → コア（互換性） → ゲームボーイのソフトを動かす機種 で、ゲームボーイカラー／ゲームボーイ（ふつうのモノクロ）／ゲームボーイポケット／ゲームボーイアドバンス／スーパーゲームボーイ から選びます
-- カラー専用でないソフトの白黒の見た目：「ゲームボーイ（ふつうのモノクロ）」は緑っぽい初代の色、「ゲームボーイポケット」は灰色のポケットの色（ゲームの設定で色を決めていればそちらが優先）
-- スーパーゲームボーイの枠をほかの機種でも出す：⋮ → 設定 → 映像 → スーパーゲームボーイの枠をほかの機種でも出す をオン。スーパーゲームボーイ対応のソフトなら、ゲームボーイ・カラー・アドバンスで動かしていても枠が付きます。ゲームボーイカラーでは mGBA の「スーパーゲームボーイ＋カラー」の動かし方を使い、ゲームが送る枠をその場で描くので、途中で変わる枠もそのとおりに変わります。ほかの機種（とカラー対応でスーパーゲームボーイにも対応したソフト）は、初めて遊ぶときに裏で自動で取り出した枠を使い、セーブの隣に .sgbborder として覚えます（途中では変わりません）
-- ゲームボーイカラー専用のソフトは、ゲームボーイアドバンスを選んだとき以外はゲームボーイカラーで動きます
-- ゲームごとに変えるには：ゲームを長押し → このゲームの設定（セーブの種類・パッチ・機種など） → 機種（こちらが優先されます）
+### 遊ぶ
 
-## ゲームごとの枠（自分で選んだ画像）
+- ゲームボーイアドバンス / ゲームボーイ / ゲームボーイカラーのソフトが動きます。
+- ROM はアプリにコピーして取り込むほか、Download やストレージのいちばん上など、選んだフォルダのものをそのまま使えます。
+- zip・7z・gz・RAR の中の ROM も使えます。
+- ステートセーブは 6 スロットあり、ゲーム中のメニューから素早く保存・読み込みできます。
+- ゲーム中のメニューの一番下の「状態を保存して一覧に戻る」は専用の場所に保存し、次にそのゲームを始めるとき、保存した状態から再開するか聞きます。
+- 巻き戻し（約 30 秒）、早送り（2〜8 倍）、スローモーションが使えます。
+- パッチ（.ips / .ups / .bps / .xdelta / .aps / .ppf / .rup）は、複数を順番に自動で当てます。
+- チートはプロアクションリプレイ・コードブレイカー・GameShark・ゲームジニーに対応し、チートのファイル（.cheats / .cht）と libretro-database のチート集も使えます。
+- 画面写真と録画（MP4・音つき）、操作の記録・再生ができます。
+- 周辺機器・センサー：スマホのセンサーを使う傾き・回転・太陽センサー、振動、スマホのカメラを使うポケットカメラ、カードeリーダーなどに対応します。
+- ゲームボーイのソフトを動かす機種（ゲームボーイ / ポケット / カラー / スーパーゲームボーイ / スーパーゲームボーイ2 / アドバンス）は全体でもゲームごとでも選べ、白黒のソフトには実機のパレットで色を付けられます。
+- 自由に使える代わりの BIOS・起動 ROM（Cult-of-GBA BIOS と SameBoy の起動 ROM）をアプリに入れてあり、本物の BIOS が無いときに設定で使えます。
+- RetroAchievements：ログインして遊ぶと実績が集まり、ハードコア（ステート・チート・巻き戻し・スローなし）にも対応します。
 
-- 個人が作った枠などの画像を、ゲームごとに選んで画面のまわりに出せます
-- 場所：一覧でゲームを長押し → このゲームの設定（セーブの種類・パッチ・機種など） → 画面の枠 → このゲームの枠（ゲーム中なら メニュー → 設定・ボタンの配置 → このゲームの設定）
-- 「画像から枠を取り込む…」で画像（PNG・JPEG・WebP など）を選ぶと、画面を入れる場所を自動で探して取り込みます。画面の部分は透明か真っ黒にしておきます（256×224 のスーパーゲームボーイの枠の形の画像なら、そのままでも使えます）
-- 取り込んだ枠は見本の絵の一覧から選べ、ほかのゲームでも使えます。「取り込んだ枠を消す」で消せます
-- 枠を選んだゲームでは、スーパーゲームボーイの枠は出しません（二重にならないように）
+### ゲームの一覧
 
-## 3D カートリッジメニュー
+- 一覧は 3 通りあります（シンプルな一覧・ボックス・3D カートリッジメニュー）。
+- ボックスアートは libretro の画像集から自動で取ってきて、本当の縦横の比のまま出します。
+- 画像が無いゲームは、名前全体が入るよう大きさを自動で調整して名前を出します。
+- タブは「すべて・お気に入り・ゲームボーイ・ゲームボーイカラー・ゲームボーイアドバンス」です。
+- ゲームボーイとゲームボーイカラーの振り分けは、各 ROM のカラー対応の情報で判定します。
+- 両対応のソフトとカラー専用のソフトは「ゲームボーイカラー」に入り、それ以外は「ゲームボーイ」に入ります。
+- ゲームから一覧に戻ると、起動したときのカテゴリのまま、起動したゲームの位置に戻ります。
+- 検索・並べ替え（最近遊んだ順・名前の順・機種ごと・追加した順・手動で並び変えた順）・お気に入りが使えます。
+- 各一覧の歯車メニューに設定があり、一覧のメニューの一番下には「mGBAを終了」があります。
 
-- 一覧の画面の右上の ⋮ → 3Dカートリッジメニュー にすると、Godot で作った 3D の棚でゲームが並びます（arm64-v8a の端末だけ。ほかの端末はシンプルな一覧だけで、3Dカートリッジメニュー は出ません）
-- 横に送って選び、真ん中のカートリッジを 1 回タップすると遊ぶ（コントローラーは A）、長押しでゲームのメニュー、上のタブで すべて／ゲームボーイ／ゲームボーイカラー／ゲームボーイアドバンス を絞り込み、右上の歯車で 設定・一覧で表示・ゲームを追加
-- ラベルは 本物のラベルの画像 → ボックスアート → 画面写真 の順で貼り、無ければゲームの名前のラベル。色はゲームごとの「カートリッジの色」
-- ゲームの一覧と 3D の棚では、Android の「戻る・ホーム・履歴」のボタンと上の通知の帯をふだんは隠します。使うときは画面の端から内側へスライドすると出ます
-- 右上の歯車とタブは、画面の切り欠きや「戻る・ホーム」の帯に隠れない位置に出ます
-- 設定・ゲームの追加・遊び終わったあとも、後ろにシンプルな一覧は出さず、また自動で 3D の棚に戻ります
-- 3D の棚は別の画面（別のプロセス）で動きます。遊び終わったり、メニューを閉じたりすると、自動でまた 3D の棚に戻ります
-- 開けなかったときは、自動でシンプルな一覧に切り替わり、その版では3Dカートリッジメニュー を出しません（アプリを更新すると、もう一度試します）
-- Godot のプロジェクト（元のデータ）は `cart3d/` にあります。書き出した画面は `app/src/main/assets/cart3d_menu.pck`
+### 3D カートリッジメニュー
 
-## ボックスアート（一覧の画像）
+- arm64 の端末では、一覧を Godot Engine で作った本物の 3D カートリッジの棚で出せます。
+- カートリッジはゲームボーイとゲームボーイアドバンスの実物の形で、真ん中の 1 本が大きく斜めに、両隣は正面を向いて並びます。
+- カートリッジの色は ROM から自動で選びます（ふつうのゲームボーイはグレー、両対応はブラック、カラー専用はクリア、ポケモンなどの特別な色も実物のとおり）。
+- 色はゲームごとに変えることもできます。
+- ラベルは、まず geon さんの Game Boy labels の実物のラベルの画像を使い、次にボックスアートと最後に遊んだときの画面写真を使います。
+- 画像が無いときは、ラベルの面の中に収まるよう大きさを自動で調整してゲームの名前を出します。
+- 左右にスワイプして選び、真ん中のカートリッジを押すと遊べます。
 
-- いつもの一覧（シンプルな表示）に、ゲームごとのボックスアートを出します。まだ無いものは裏で自動で libretro の画像集から探します
-- カートリッジ表示には、本物のカートリッジのラベルの画像（geon さんの Game Boy labels）を貼ります。日本版は GB 約330本・GBC 約160本・GBA 約500本。Android 12 以上（画像が AVIF のため）
-- 画像は本当の縦横の比のまま出します（切り抜いたり引き伸ばしたりしない）
-- 見つからないゲームには「画像なし」のアイコンを出します。見つからなかったものは 7 日間は探し直しません（長押し → ボックスアートを取ってくる で、すぐ探し直せます）
-- 自動で探すのを止めるには：⋮ → 設定 → ユーザーインターフェース → ボックスアートを自動で取ってくる をオフ
-- 自分で選んだ画像をボックスアートにするには：一覧でゲームを長押し → ボックスアートを画像から選ぶ（PNG・JPEG・WebP・AVIF など。大きな画像は 1024 に縮めて入れます）
-- カートリッジのラベルとボックスアートの AVIF の画像は、アプリの中で PNG に変換して使います（AVIF を読めない端末・Android 11 以前などでも変換できます）。変換したら元の AVIF とキャッシュは消します
+### 通信プレイ
 
-## フォルダの指定（取り込む／そのまま使う）
+- 1 台で 2 本のゲームを左右に並べてつないで遊べます。
+- 通信プレイのつなぎ方は、同じ Wi-Fi・インターネット（中継サーバー経由／穴あけで直接）・Wi-Fi Direct・Bluetooth です。
+- 部屋の情報は QR コードで渡せます。
+- ロールバック通信では、通信ケーブルを使わないゲームも離れた 2〜4 人で 1 本のゲームとして遊べ、遊んでいる途中を観戦もできます。
+- ゲームボーイ・カラーはシリアル通信（2 人）、アドバンスはマルチプレイ（4 人まで）に対応します。
 
-- **ゲームを追加**（一覧の右下の ＋）で 3 つから選べます
-  - ファイルを選ぶ（アプリにコピー）
-  - フォルダを指定して取り込む（中のゲームを全部アプリにコピー）
-  - フォルダを指定する（コピーせずにそのまま使う）
-- **ほかのエミュレーターのセーブのフォルダ**（⋮ → 設定 → ファイル・フォルダ → ほかのエミュレーターのセーブのフォルダ、または初めてゲームを始めるときの質問）は、フォルダを選んだあとに使い方を選べます
-  - 取り込む：セーブのないゲームを始めるとき、そのフォルダのセーブをアプリにコピー（元のフォルダは変えない）
-  - このフォルダを使う：そのフォルダのセーブで遊び、止めたときにそのフォルダへ書き戻す
-- **Download などが選べないとき**：フォルダの選び方で「どのフォルダでも選ぶ」を押すと許可の画面が開きます。「すべてのファイルへのアクセス」のスイッチをオンにして戻ると、アプリの中の一覧から Download やストレージのいちばん上など、どのフォルダでも選べます（Android 10 以前はストレージの許可を聞きます）
+### スキンと枠
+
+- 縦画面のとき、ゲームの画面をスキン（本体の絵）の画面の中に出し、スキンに描かれたボタンをそのまま押して遊べます。
+- Delta のスキン（.deltaskin）・RetroArch のオーバーレイ・画像のスキンに対応します。
+- スキンはアプリの中で探してダウンロードできます（Skins4Delta・DeltaStyles・Delta Skins・LitRitt・itch.io の Pizza Boy 用スキン・RetroArch のオーバーレイ）。
+- スキンはアプリには入っていません。
+- スーパーゲームボーイ対応のソフトでは、スーパーゲームボーイの枠が出ます。
+- ゲームごとの設定で、ほかの機種で動かすときにも枠を出すことができ、スーパーゲームボーイに対応していないソフトでは枠は出ません。
+- 自分で選んだ画像を、ゲームごとの枠として取り込むこともできます。
+- 有機ELの画面では、アプリの黒い部分を本当の黒（#000000）にする設定があります。
+
+### セーブ
+
+- 電池セーブは自動でバックアップします（10 世代）。
+- ほかのエミュレーターのセーブは取り込めるほか、そのフォルダをそのまま使う（止めたときに書き戻す）こともできます。
+- .sav / .srm / .dsv など、よくあるセーブの形式に対応します。
+
+### そのほか
+
+- ゲームごとの設定（機種・セーブの種類・パッチ・チート・カートリッジの色・枠・動かすコア（安定版／開発版））が使えます。
+- 安定版のアプリには開発版のコアも入っていて、mGBA の master で動く「mGBA 開発版」アプリを別に同時に入れることもできます。
+- 画面の言語は 19 言語で、初期値は端末の言語です。
 
 ## 不具合の報告
 
-[GitHub の Issues](https://github.com/yyoossk/mgba-android/issues) を開き、右上の **「New issue」** を押して書いてください（GitHub のアカウントが必要です）。次のことを書いていただけると、直しやすくなります。
+[GitHub の Issues](https://github.com/yyoossk/mgba-android/issues) を開き、右上の **「New issue」** を押して書いてください（GitHub のアカウントが必要です）。
+
+次のことを書いていただけると、直しやすくなります。
 
 1. **端末の名前**（例：Pixel ○、Galaxy S○○、AYN Thor など）と **Android の版**
 2. **アプリの版**（⋮ →「設定」→「アプリの更新」に出ます）と、安定版・開発版のどちらか
@@ -160,905 +311,74 @@ Android 8.0 以上で動きます。新しい版はアプリが自動で確か�
 5. できれば **スクリーンショット**
 6. セーブで起きる不具合なら **セーブデータ**：ゲームを長押し →「このゲームの設定」→「パッチ・チート・セーブ」→「電池セーブを書き出す」で保存したファイル
 
-報告前の注意：古い端末や一部の機種、端末そのものの不具合が原因のものは、直せない可能性があります。**セーブデータも送っていただければ対応できるかもしれません。** セーブデータは [ギガファイル便（https://gigafile.nu/）](https://gigafile.nu/) にアップロードして、リンクを送ってください。
+報告前の注意：古い端末や一部の機種、端末そのものの不具合が原因のものは、直せない可能性があります。
 
-## できること
+**セーブデータも送っていただければ対応できるかもしれません。**
 
-**遊ぶ**
-- GBA / GB / GBC。ROM の取り込み（zip・7z・gz の中の ROM も可）、ROM フォルダの自動読み込み（コピーしない）
-- 電池セーブ（自動バックアップ 10 世代）、ステートセーブ 6 スロット＋終了時の自動セーブと「続きから」
-- パッチ（.ips / .ups / .bps / .xdelta / .aps / .ppf / .rup）を複数、順番に自動で当てる（セーブは元の ROM と別）。ROM と同じ名前のパッチも自動で当てる。ヘッダーのチェックサム直し
-- ステートのファイル書き出し・読み込み、画面写真・録画（MP4・音つき）の保存、操作の記録・再生
-- タイル・スプライト・パレット・IO レジスタのビューアー、メモリ検索の結果からチートを作る、チートのデータベース（libretro の .cht）から探す
-- チート（プロアクションリプレイ・コードブレイカー・GameShark・ゲームジニー、.cheats / .cht 読み込み）
-- 巻き戻し（約 30 秒）、早送り（2〜8 倍）、メモリ検索・書き換え・固定
+セーブデータは [ギガファイル便（https://gigafile.nu/）](https://gigafile.nu/) にアップロードして、リンクを送ってください。
 
-**互換性**
-- セーブの種類（SRAM / Flash 64K・128K / EEPROM）と時計（RTC）の強制、時計のずれ
-- GB の機種（GB / ポケット / GBC / SGB / SGB2 / GBA）、SGB の枠、モノクロの色付け・パレット
-- GBA / GB / GBC / SGB の BIOS、BIOS の起動画面
-- 振動・傾き・回転・太陽センサー（スマホのセンサー）、カードeリーダー、バトルチップゲート、ポケットカメラ（スマホのカメラ）
-- GBA の高音質ミキサー、前フレーム合成、液晶の色の再現、ゲームボーイプレーヤー
-- 電池セーブの読み込み・書き出し（.sav / .srm / .dsv など）、Flash 64KB ⇔ 128KB の変換
-- 時計を決めた日時・別のタイムゾーンに合わせる、mGBA の overrides.ini の取り込み
-- ROM を調べる（No-Intro の DAT と照らし合わせ・ヘッダーの確認）、動作の診断（記録から原因と直し方を挙げる）、ゲームごとのおすすめ設定
-- 電池セーブの大きさからセーブの種類を言い当てる、ステートを読む前に別のゲーム・新しい版のものか調べる、ステートの読み込みの取り消し
-- 電源を入れたままカートリッジを差し替える
-- VBA の不具合に合わせる・ROM の折り返し・待機ループの指定、ポケットプリンター（写真に保存）、Dolphin との GBA ケーブル、e-カードを写真から読み取る、ポケットカメラに画像を使う
-- 音のチャンネルごとのオン・オフ、音量・高音をやわらげるフィルター、残像・液晶の格子・走査線・Scale2x
-- スーパーゲームボーイの 2〜4P（ゲームパッドごとに分ける）
-- mGBA 開発版（master）で動く「mGBA 開発版」アプリも同時に作る
+## クレジット
 
-**通信ケーブル**
-- 1 台で 2 本つないで遊ぶ（左右に 2 画面。「1P⇄2P」で操作を切り替え。同じゲームなら 2P は別セーブ）
-- 通信プレイ（ROM を長押し →「通信プレイ」）：つなぎ方は 7 通り
-  - 同じ Wi-Fi（自動：UDP が届けば UDP、だめなら TCP／TCP・UDP を選ぶことも）
-  - インターネット（中継サーバー `tools/relay_server.py` ＋部屋番号）／インターネット（穴あけ：サーバーで住所だけ交換して直接 UDP でつなぐ）
-  - Wi-Fi Direct（ルーター不要）／Bluetooth
-- 部屋の情報を QR コードで渡す（部屋を作る側が出し、入る側が読み取る）、相手との往復の時間を画面に表示
-- ロールバック通信：通信ケーブルを使わないゲームを、離れた 2〜4 人で 1 本のゲームとして遊ぶ（ボタンの分け方：全員で全部／人数に合わせて分担／1P だけ）。届く前のボタンは予想して進め、外れたら計算し直す。ずれたら自動で合わせ直す。観戦（確定したボタンだけを受け取って見る。途中からでも入れる・遊んでいる人を待たせない）。抜けた人のボタンは「何も押していない」として続く
-- GB / GBC：シリアル通信（2 人）。子の準備ができた値を先に送っておく「先回り」で待ち時間を減らす
-- GBA：マルチプレイモード（4 人まで。1 台で 4 本つなぐこともできる）、ノーマルモード（8 / 32 ビット）、マルチプレイの先回り（入る側が次に送る値を先に知らせ、ホストが待たずに配る。実験的）
-- 開発版アプリも Wi-Fi の通信プレイに対応（1 台で 2 本つなぐのは安定版のみ）
+このアプリは、多くのプロジェクトと方々の成果を使わせてもらっています。
 
-- 中継サーバーを「,」で区切っていくつも書くと、いちばん速くつながるものを自動で選ぶ。IPv6 でもつなげる（設定でオン）
+- **mGBA** — エミュレーションのコアです。
+  作者は Jeffrey Pfau です。
+  Mozilla Public License 2.0 です。
+  安定版は mGBA 0.10.5、開発版は mGBA の master を使います。
+  `external/mgba` と `external/mgba-dev` にあります。
+- **Godot Engine** 4.4 — 3D カートリッジメニューに使っています。
+  MIT License です。
+- **geon さん — [Game Boy cartridge labels](https://github.com/geon/gameboy-cartridge-labels)** — 実物のカートリッジのラベルの画像です。
+  カートリッジを表示するときに geon さんのサイトから取ってきます。
+- **libretro-thumbnails** — ボックスアートの画像集です。
+- **libretro-database** — No-Intro の DAT・型番の表・チート集です。
+- **No-Intro** — ROM を見分けるための DAT のデータです。
+  libretro-database を通して使わせてもらっています。
+- **rcheevos** — RetroAchievements のライブラリです。
+  MIT License、© 2018 RetroAchievements.org です。
+  `external/rcheevos` にあります。
+- **libmobile** — モバイルアダプタ GB の実装です。
+  LGPL-3.0 です。
+  `external/libmobile` にあります。
+- **Lua** — スクリプトのエンジンです。
+  MIT License、© 1994–2023 Lua.org, PUC-Rio です。
+  `external/lua` にあります。
+- **Cult-of-GBA BIOS** — アプリに入れている、自由に使える GBA 用 BIOS の代わりです。
+  MIT License、© 2020–2021 DenSinH and fleroviux です。
+  `app/src/main/assets/openbios/LICENSES.txt` にあります。
+- **SameBoy の起動 ROM** — アプリに入れている、自由に使えるゲームボーイ用起動 ROM です。
+  Expat License、© 2015–2026 Lior Halphon です。
+  `app/src/main/assets/openbios/LICENSES.txt` にあります。
+- **libretro/common-overlays**（neo-retropad） — 画面のボタンの画像と配置です。
+  CC BY 4.0 です。
+- **junrar** — RAR の中の ROM を取り出すために使っています。
+- **ZXing** — QR コードを作るために使っています。
+  Apache License 2.0 です。
+- **avif-coder** — AVIF を読めない端末（Android 11 以前など）で AVIF の画像を読むために使っています。
+- **Android Frame Pacing（Swappy）** — 画面の切り替わりに合わせるために使っています。
+  Android のゲーム用 SDK の一部です。
 
-中継サーバーの動かし方：`python3 tools/relay_server.py 7777`（Python 3.8 以上。ルーターで TCP と UDP の 7777 番を開ける）
-- Docker：`docker compose -f tools/relay/docker-compose.yml up -d`
-- Linux サーバーにワンクリックで：`sh tools/relay/setup.sh 7777`（Docker があれば Docker、なければ systemd のサービスとして常に動かす）
+## ライセンス
 
-**開発・上級者向け**
-- Lua スクリプト（mGBA のスクリプト機能。console・emu・callbacks など。画面に表示を重ねる）
-- GDB でデバッグ（GBA。`target remote スマホのIP:2345`）
-- モバイルアダプタ GB（libmobile。DNS・中継サーバーを設定して、通信対応ゲームをインターネットにつなぐ）
+mGBA は Mozilla Public License 2.0 です（`external/mgba/LICENSE`）。
 
-**遅延・速さ**
-- ランアヘッド（1〜2 フレーム、2 つ目の mGBA で先読みする方式なら 1〜4 フレーム）、音の低遅延モード（独占モード・バッファ最小）
-- 画面の切り替わりに合わせてフレームを進める、フレームディレイ、黒フレーム挿入、フロントバッファ描画、Swappy、音の速さの微調整（DRC）・遅延の自動調整
-- 熱くなったらランアヘッドを減らす、Android のゲームモード対応、入力の遅延の表示
-- フォルダの ROM をコピーせずに直接読む
-- ゲームがボタンを読む瞬間に最新の入力を渡す、空振りフレームの表示、ランアヘッドの自動測定、フレームディレイの自動調整
-- 音の出力に起こしてもらって次のフレームを作り始める、画面のリフレッシュレートを必ずゲームに合わせる
-- GBA を GPU で描く（mGBA の GL レンダラー・1〜4 倍・試験的）、GBA の画面を別スレッドで描く、巻き戻せる長さの設定
-- PGO（実際に動かした記録を使った最適化。`tools/make_pgo.sh`）、新しい ARM 向けの命令の並べ方
-- 音に合わせてフレームを進める（音の途切れなし）、自動フレームスキップ、省電力モード
-- タッチ・ゲームパッドのバッファなし入力、60Hz の倍数への切り替え、可変リフレッシュレートへの対応
-- 高性能コアで動かす、Performance Hint、持続パフォーマンス、速さと遅延の表示
-- 画質：ドット / くっきり / なめらか（OpenGL ES）、整数倍拡大
-
-**操作**
-- タッチパッド（縦横・同時押し・連射ボタン・巻き戻しボタン）。ボタンの中に A・B・L・R・START・SELECT・▲▼◀▶ を表示
-- 目のアイコンで画面のボタンを隠す・出す。スマホに付けるコントローラー（Backbone・Kishi など）やゲームパッドをつなぐと自動で隠し、外すとまた出す
-- ボタンの配置を変える（ドラッグで移動・2 本指で大きさ。縦・横で別々に保存）、ボタンの大きさ・見た目（シンプル・GBA 風・GB 風・黒・ふちだけ）
-- 十字キーの方式：ふつう／斜めを入れやすく／スライド（指を置いた所が中心）
-- コントローラーごとの割り当て（そのコントローラーを使うと自動で切り替え）、スローモーション（75・50・25%）
-
-**画面・つなぎ先**
-- 画面効果：液晶の格子・走査線・Scale2x・ブラウン管（CRT）・xBR 風・HQ2x 風
-- 折りたたみスマホのテーブルトップ（上にゲーム・下にボタン）、外部ディスプレイにはゲームだけ（スマホはコントローラー）
-- ピクチャー・イン・ピクチャー、Android TV のホーム画面
-
-**ROM 一覧**
-- 検索・並べ替え（最近・名前・機種・追加順）・お気に入り、ボックスアート（libretro の画像集から）
-- ゲームをホーム画面に追加、アプリのアイコン長押しに最近のゲーム
-- セーブをまとめて zip に書き出す・戻す（Google ドライブなどに保存できる）。電池セーブ・チート・設定は Android の自動バックアップにも入る
-
-**実績（RetroAchievements）**
-- ログインして、ゲームの実績を集める（達成したら画面に表示、メニューから一覧）。ハードコア（ステート・チート・巻き戻し・スローなし）にも対応
-- rcheevos（RetroAchievements 公式のライブラリ）を使用。ROM の MD5 で登録済みのゲームを見分ける
-- ゲームパッド・キーボードの割り当て画面、スティックの遊び、アナログトリガー
-- くっきりした振動（Android 11 以降）、振動カートリッジの強さ
-
-**画面の遅延（第15弾）**
-- Vulkan で表示（既定。使えない端末は自動で OpenGL）：GPU から見えるメモリーに直接書く・MAILBOX・同時に 1 枚
-- OpenGL のときは AHardwareBuffer で絵をコピーせずに渡す
-- 画面の切り替わり（Choreographer）に合わせて描き始め・表示間隔をそろえる、変わった行だけ送る
-- 可変リフレッシュレートの画面ではゲームの 59.73Hz に合わせてもらう
-
-**入力・音・速さ（第16弾）**
-- タッチの履歴を全部読む、マウスを直接使う（ポインターキャプチャー）、BLE コントローラーのつながりの間隔を短く、USB のゲームパッドを直接読む
-- 左右・上下の同時押しの扱い（後から押したほう・両方離す・そのまま）
-- 音を端末のそのままの周波数で出す、プロ用の音ならバッファを最小に、Bluetooth の音の遅れに絵を合わせる、早送りでも音の高さそのまま（WSOLA）
-- 30 秒先の温度を予想して軽くする、電池が少ないときは省電力、エミュレーションのスレッドを最優先に
-- BIOS の起動画面（既定：BIOS があれば出す）
-
-**カートリッジ・周辺機器（第17弾）**
-- GB の珍しいカートリッジの種類を手で選ぶ（HuC1・HuC3・TAMA5・MMM01・ポケットソナーなど）、ライセンスのないカートリッジ
-- コロコロ（MBC7）の傾きの向き・強さ、ヘッダーの直し（設定）、GBA の半端な大きさの ROM を埋める（設定）
-- 遊んでいる途中でセーブの種類を変える、Flash のメーカー、GB の時計をスマホの時計に合わせる
-- GBA の通信（JOY バス）を Wi-Fi で、UART、マルチブートを Wi-Fi で、ポケットプリンターの写真を共有
-
-**色・音・セーブ（第18弾）**
-- GBC の起動時のボタンで色を選ぶ（モノクロのゲームを始めるとき、十字キー＋A・B を押したままにすると本物の GBC と同じ色に。BIOS がなくても使える）
-- SGB の色をゲームごとに覚えて、GB・GBC で遊ぶときにも使う（設定）
-- 再現する液晶の種類：ゲームの機種に合わせる／GBA の液晶（GB・GBC のゲームも）／GBC の液晶（GBA のゲームも）
-- 画面写真を整数倍で拡大して保存（1〜6 倍・画面に合わせる）
-- GB の液晶の残像を再現（黒くなるのは速く、白に戻るのは遅い。設定）
-- 音の補間の方式（標準・最も近い・線形・3 次・sinc）、ステレオ／モノラル／左右入れ替え、音量をそろえる、低音を強める、ヘッドホン向けの広がり
-- 電池セーブを安全に書く（一時ファイルに書いて確定させてから入れ替える。途中で電源が切れても壊れない）
-- ステートに「どの版（パッチ）で作ったか」を書き添え、違う版で読み込もうとしたら知らせる
-
-**遅延（第19弾）**
-- 実際に画面に出た時刻（Vulkan：VK_GOOGLE_display_timing、OpenGL：EGL のフレームの時刻）を測り、描き始めを間に合うかぎり遅らせる
-- 画面に出す方式「自動」：最初に Vulkan と OpenGL の遅延を測って、速いほうを使う
-- 画面のボタンを押した光り方を、フロントバッファに直接描いてすぐ出す（Android 10 以降）
-- 半フレーム入力（120Hz 以上の画面。設定）、USB の DAC・イヤホンでは音のバッファを最小に
-- 2 本目の mGBA のランアヘッドを別のコアで同時に計算、ランアヘッドで見せない途中の絵は描かない
-- CPU の余裕を見て、遅くなる前に軽くする（Android 16 以降）、重い場面をゲームごとに覚えて先に CPU を上げる
-
-**通信（第20弾）**
-- ロールバック通信で、通信ケーブルを使うゲーム（GB・GBC の 2 人。ポケモンの交換・対戦など）も遊べる。2 台とも両方のゲームを動かし、ケーブルの代わりに 2 本の間でバイトを受け渡す。入る人のセーブは自分のファイルに書かれる
-- 入力の遅れを、往復時間と揺れから自動で決める（遊んでいる間も合わせ直す）
-- 巻き戻した直後の音のつなぎ目をなめらかに、状態の保存を 2 フレームに 1 回に間引いて軽く
-- 観戦している人が、空いた席（抜けた人の席）に入って遊べる
-- UDP の送り直しを、往復時間と揺れに合わせて早める・遅らせる（通信ケーブルの Wi-Fi 通信）
-
-※ GBA のワイヤレスアダプタ・GBC の赤外線通信は、mGBA 本体に仕組みがなく、通信の中身も一部しか分かっていないため対応していません。
-
-**セーブ・カートリッジ（第21弾）**
-- GameShark（SharkPort .sps / .xps）・Action Replay（.gsv）のセーブを電池セーブに変えて取り込む
-- ほかのエミュレーターのセーブを自動で直す：DeSmuME（.dsv）、NO$GBA（縮めた形も）、末尾に余分なデータがあるもの
-- GB の時計つきセーブ：VBA・BGB 形式（44／48 バイト）はそのまま、Gambatte 形式（8 バイト）は変換
-- 起動時にセーブが空・壊れていたら、バックアップから戻すか聞く（空のセーブはバックアップに残さない）
-- 「セーブの書き込みにかかる時間を実機に近づける」設定（Flash の消去・EEPROM の書き込み待ち）
-- GB メモリカートリッジ（ニンテンドウパワー）のまとめ ROM から、中のゲームを選んで遊べる（メニューの切り替え回路は動かさず、選んだゲームを取り出して起動）
-- MBC6（ネットでまっじゃん）のフラッシュへの書き込み（試験的）
-- 32MB を超える GBA の ROM は先頭 32MB で動かす（GBA ビデオは全体）
-
-※ スーパーゲームボーイの効果音（SFC 側の音源で鳴らす音）は、SFC の音源プログラムと音のデータが必要で、mGBA にも仕組みがないため入れていません。
-
-**止まったとき・互換性（第22弾）**
-- ゲームが止まったことを見つけて、理由と直し方を知らせる：割り込みなしで眠ったまま・割り込みを止めて回り続ける（A・START を押しても変わらない）・おかしな番地に飛んだ・知らない命令・内蔵 BIOS にない機能・何も描かれない。止まったままのステートは「続きから」に残さない
-- 起動してすぐ止まったら、設定を 1 つずつ変えて自動で起動し直す（本物の BIOS を使う／使わない・待機処理の省略・セーブの種類・GB の機種・オーバークロック・mGBA の版）。動いたら、その設定を残すか聞く
-- チートが入っていて止まったら、チートを切って知らせる（起動直後ならチートなしでやり直す）
-- ゲームごとに mGBA の安定版・開発版を選べる（安定版のアプリに開発版のコアも入れ、別のプロセスで動かす。試験的）
-- パッチを足したとき：UPS・BPS が別の版の ROM 用なら、求める CRC・大きさと、この ROM の名前・版を出す。もう当たっている ROM・大きさだけ違う ROM（自動で合わせて当てる）も見分ける。ほかのパッチと同じ場所を書き換えていたら知らせる
-- スプライトのちらつきをなくす設定（GB は 1 行 10 個の上限、GBA は 1 行の OBJ の処理時間の上限をなくす。見た目だけ）
-- オーバークロック（1.25〜4 倍。GBA・GB。ロールバック通信の間は使わない）
-- 同じログが続けて出るとき（壊れた所を走っているときなど）は書くのを省いて、重くならないように
-
-**RetroArch に合わせる・自動調整（第23弾）**
-- 早送りは RetroArch のターボと同じ「できるだけ速く」が既定。入り・切りを画面に出さない
-- コントローラーの既定の割り当てを RetroArch と同じに（右のボタン＝PlayStation の ◯ が A、下のボタン＝✕ が B）
-- 画面のボタンを RetroArch の標準（neo-retropad）と同じ絵・同じ位置に（横・縦）。GB・GBA にないボタン（X・Y・L2・R2・L3・R3・アナログ、GB では L・R も）は出さない
-- 端末の性能に合わせて音質・画質を自動で決める（余裕があれば sinc の補間・GBA を GPU で 2 倍の細かさで描く。重かったら次から 1 段下げる）
-- ゲーム中の画面は、端末の回転ロックに関係なく自動で回る（設定で変えられる）
-- 音が途切れたら、出力のバッファ・ためる量を自動で増やす。早送り中は既定で音を消す
-
-**高画質・高音質・使いやすさ（第24弾）**
-- 音のプツプツ対策：遅延の自動調整で「下げては途切れる」をくり返さない（途切れた量より下げない）、途切れたとき・鳴り直すときはなめらかに上げ下げ、画面同期の音の合わせを ±1% に
-- 画面効果：xBR（本格）・2 段の高精細拡大（xBR を 2 回で 4 倍）・FSR 方式（なめらかに拡大して輪郭を強める）・液晶（サブピクセル）。「自動」なら端末の性能に合わせて選ぶ
-- GBA の GPU 描画の倍率を、性能に余裕があれば画面に合わせて 2〜4 倍に
-- 120Hz の画面で間の絵をはさむ設定
-- 音：イコライザー（プリセット 6 種＋カスタム）・ノイズ（サー）消し・リバーブ・GBA の音をいちばん細かく（262144Hz）・8bit の音をなめらかに・32bit 出力・ハイレゾの周波数（USB DAC・有線）・立体音響（スペーシャライザー）
-- コントローラー：X ボタン＝A の連射・Y ボタン＝B の連射。メニューの決定・キャンセルを国内式（◯ 決定）・国外式（✕ 決定）・自動から選べる
-- おすすめ設定に、ソフトの名前と対応の理由を出す（ポケットプリンター＝図鑑などを印刷できる、など）
-- 「追加」ボタンからゲームのフォルダを指定できる（4 階層下まで、コピーせずに読み込む）
-- 設定を RetroArch のように分類ごとの画面に分けた
-- 多言語（19 言語）：日本語・英語・簡体字中国語・繁体字中国語・韓国語・スペイン語・ポルトガル語（ブラジル）・フランス語・ドイツ語・イタリア語・ロシア語・ウクライナ語・ポーランド語・トルコ語・アラビア語・インドネシア語・ベトナム語・タイ語・ヒンディー語（ほかの言語の端末では英語）
-
-**音のブツブツをなくす（第25弾）**
-- 途切れたときは「プツ」ではなく、直前の波の形（周期を探して）をくり返しながら 10ms で小さくし、鳴り直すときは重ねて入れ替える（一時停止・メニュー・ステートロード・ターボや巻き戻しの終わりも同じ）
-- 途切れそうなとき（たまりが少ないとき）だけ 2% ゆっくり鳴らして間に合わせる（耳では分からない）
-- 出力先（スピーカー・有線・USB・Bluetooth の機器ごと）に、途切れなくなった量を覚えて次はそこから始める。途切れなかったら少しずつ減らして試す
-- 音声出力の方式に Oboe を追加（自動：Android 8.1 以前は Oboe、それより新しい端末は AAudio を直接）
-- 一時停止のときは音を 0 まで下げてから出力を止める
-- 音声出力のスレッドも Performance Hint に入れて CPU を落とされにくくする（Android 14 以降）
-- 温度が上がったら、まず音の補間を軽くする（sinc → 3 次 → 線形）
-- 高画質の拡大（xBR・2 段・FSR）で音が途切れたら、30 秒だけ外して音を優先
-- 電話・ほかのアプリの音のあいだは消し、通知では小さくして、終わったら戻す（オーディオフォーカス）
-- Bluetooth の音に変わったら、機器ごとに 1 回だけ遅れを減らすコツ（ゲームモード・LE Audio・aptX・LDAC の設定）を出す
-- 統計を毎回新しい配列で受け取らない（ガベージコレクションを減らす）
-
-**遅延を減らす（第25弾）**
-- Vulkan の出し方を選べる：自動（MAILBOX → FIFO 最新（VK_EXT_present_mode_fifo_latest_ready）→ IMMEDIATE）・MAILBOX・FIFO 最新・FIFO・IMMEDIATE
-- 短い押しを取りこぼさない：フレームのあいだに押して離したボタンも 1 フレームは押したことにする
-- Bluetooth のコントローラーをつないでいて、ランアヘッドが「自動」なら、遅れのあるゲームだけ 1 フレーム多く先読み
-- 通信プレイ中は Wi-Fi を低遅延モードに（WIFI_MODE_FULL_LOW_LATENCY）
-
-**互換性（第25弾）**
-- 自由に使える BIOS・起動 ROM をアプリに入れた：GBA は Cult-of-GBA BIOS、GB・GBC・SGB は SameBoy の起動 ROM（どちらも MIT ライセンス。assets/openbios/LICENSES.txt）。本物を入れていないときに設定で使える（止まったときの自動の試し直しにも入る）
-- 互換性の表（assets/compat.json）：ゲームコード・名前ごとの直し方を既定にする。週に 1 回 GitHub から新しい版を取る。mGBA 開発版で増えた直し方（Goodboy Galaxy・Stuart Little 2）を安定版でも使う
-- 見つけた待機ループをゲームごとに覚えて、次から最初から軽く動かす
-- ゲームのスリープ（L+R+SELECT など）：起こすボタン（KEYCNT の条件）を押すまで止める
-- GBA の先読み（プリフェッチ）を強制で入・切、GB の HALT バグを再現しない設定、GB の電池セーブを最大に（容量を増やした改造ソフト向け）
-- 時計の進み方：ふつう・止める・2 倍・10 倍・60 倍
-- 互換性モード（ゲームのメニューから 1 タップ）：速さ・見た目より正しく動くことを優先した設定で起動し直す
-- 起動してすぐ止まったら、その場のステートとログを reports フォルダに残す
-- ゲーム（自作・改造ソフト）が mGBA のデバッグ出力に書いた文字をログに出す
-- RetroArch の圧縮したステート（RZIP）を取り込める
-- BGB の通信のやり方（1.4）で、BGB・Emulicious などパソコンのエミュレーターと GB の通信ケーブルでつなぐ（つなぐ・待ち受け）
-
-**互換性（第28弾）**
-- 開発版の残りの直しを安定版へ：e-カードの読み取り（0 件の一覧・幾何平均・厳しい判定を外す）、巻き戻しの最初の空の状態を残さない、GBA のコプロセッサー（CP0：Wii U VC・CP14：DCC。DCC に書いた文字はログに出す）、MCR と MRC の命令表の直し
-- 開発版だけだった GB の非公式カートリッジ（NT 旧 1・旧 2、Li Cheng、GGB-81、Sintax）を安定版でも使える（自動で見分ける・ステートも）
-- 開発版の直しを移すとき、ヘッダーが古いほうを読んでしまう問題を直した（app/src/main/cpp/backport/include に ARM のヘッダーをそろえた）
-- 赤外線：1 台で 2 本つないだとき、GBC の赤外線ポート・HuC1・HuC3 の赤外線を 2 本のあいだで受け渡す（ふしぎなおくりもの など。光の入・切をゲームの時間付きで覚え、相手の時間がそろうまで少し待って読む）
-- フルチェンジャー（ズックズックヒーローズ）：メニューからコズミックキャラクターの番号（1〜70）を選んで光を送る
-- GBA の通信ポートの汎用モードの周辺機器：ソウルドールアダプタ（レジェンズ。1KB のソウルドールを取り込み・書き出し）、マルチプラストオンシステム（プラスターの番号を選ぶ）、AGB-006（赤外線。サイバードライブゾイドのおもちゃへの命令を画面に出す）
-- バッテリーレス化した ROM（リピカート・バッテリーレスパッチ）が ROM のフラッシュに書くセーブに対応（AMD 式は自動、Intel 式は設定）。電池セーブの横の .romflash に残す
-- VBA-M のステート（.sgm）を取り込める（メモリー・I/O・CPU を移す）。RetroArch（mGBA コア）用にステートを書き出せる。RetroArch 1.17 以降のステートの入れ物（RASTATE）も取り込める
-- ROM 一覧の全部を見えないところで 10 秒ずつ起動して、止まる・何も描かれないものを一覧にする
-- 動いたゲームごとの設定を互換性の表の形にして、GitHub の Issue に送れる
-- 電池セーブを、パソコンの mGBA・RetroArch と同じフォルダで共有（新しいほうを使い、離れたときに書き戻す）
-
-**修正（安定版の GBA の色・文字がおかしい）**
-- 第26弾で開発版の直しを移したとき、背景（16 色のタイル）の色の番号がずれていた（色が違う・文字が出ない）。その部分を元に戻し、公式の mGBA と 1 ドットも違わないことを確かめた
-
-**見た目の既定（色・描画がおかしい）**
-- 画面効果の既定を「なし」（ドットのまま）に（自動の高精細拡大で絵がおかしく見えた）。「自動」を選べば前と同じ
-
-**ゲーム中のメニュー（RetroArch のように）**
-- 上から「ゲームに戻る・ステートセーブ（今のスロット）・ステートロード（今のスロット）・ステートのスロット・早送り・スロー・画面写真」。ほかは「ステート」「画面写真・録画・記録」「チート・ツール」「周辺機器・カートリッジ」「設定・ボタンの配置」「困ったとき」の中にまとめた。戻るで 1 つ上へ
-
-**ほかのエミュレーターのセーブを自動で取り込む**
-- セーブがないゲームを始めるとき、RetroArch・My Boy!・John GBA・Pizza Boy などのセーブ（ROM と同じ名前の .srm / .sav）を自動で取り込む。ROM フォルダの中（ROM の隣）と、選んだフォルダ（RetroArch の saves など）を探す。初めてのときにフォルダを選ぶか聞く
-
-**ゲーム機の本体のボタン**
-- 本体のボタンの A・B（X・Y）を、押した場所で決めて外付けのコントローラーと同じに（AYN Thor で A が B になっていた）。設定「本体のボタン（AYN Thor など）」で入れ替え・そのままも選べる
-- AYN Thor・Odin・Retroid などの本体のボタンも、外付けのコントローラーと同じに扱う（画面のボタンを自動で隠すなど）。Bluetooth の遅れの補正は外付けだけ
-
-**修正（GPU で描くと真っ黒）**
-- 音質・画質の自動では GBA を GPU で描かないように（Adreno の端末で真っ黒になっていた）。使うときは設定「GBA を GPU で描く」で選ぶ。真っ黒が 1.5 秒続いたらソフトウェアに切り替える
-
-**修正（スマホで落ちる・2 画面の機種）**
-- Android 17 でゲームを起動すると落ちていた（GPU の余裕を聞く ASystemHealth_getGpuHeadroomMinIntervalMillis の呼び方の誤り）を修正
-- AYN Thor のような本体の 2 つ目の画面には、ふつうはゲームを映さない（設定「本体の 2 つ目の画面にも映す」で映せる）。外部の画面が広い色に対応していないときは色鮮やか（Display P3）を使わない（色がおかしくなっていた）
-- ゲームの設定：GBA のゲームでは GB だけの設定を、GB・GBC のゲームでは GBA だけの設定を出さない
-
-**アイコン**
-- アプリのアイコンを mGBA 公式のもの（mGBA の res/mgba-1024.png）に。通知とテーマのアイコンは単色の形のまま
-
-**修正（黒い画面）**
-- GBA を GPU で描くとき（音質・画質の自動で使われる）、画面が真っ黒のままになる端末があった → 第30弾で入れた「絵を描いた GPU の時間を測る」をやめた
-- 念のため、GPU で描いた絵が映るはずなのに 4 秒続けて真っ黒なら、自動でソフトウェアで描くように切り替える
-
-**第34弾（自動更新・見切れ）**
-- アプリの自動更新：起動したとき（6 時間に 1 回まで）に GitHub の最新リリースを確かめ、新しければ裏でダウンロード（初期設定は Wi-Fi のときだけ）→「更新する」で入れる。変更点も表示。設定 →「アプリの更新」で、今すぐ確かめる・自動の入切・Wi-Fi だけの入切
-- いつも同じ鍵で署名するように（今までの版はビルドごとに鍵が違ったため、この版に上げるときだけ一度アプリを消して入れ直す必要がある。先にセーブを書き出しておく）
-- 長い言語で文字が切れないように：設定の項目名を折り返す、配置変更の説明を画面幅に縮める、配置変更のバーを縦向きは 2 段に、チートのボタンを 2×2 に、メモリ検索のボタンを 2 列に、通信の選択肢を等幅に、ゲームの設定はゲーム名を副題に、長いメニュー名・画面名を短く
-
-**第33弾（音・整理）**
-- 音を「共有モード」でしか開けなかったとき、30 秒ごとに「専用モード」を試し、開けるようになったら切り替える（設定の「専用モードを再挑戦」で切れる）。専用モードかどうかは実際に開いたモードで判定するよう修正
-- 使っていない関数・JNI・文字列（5 言語で 20 個）を削除、重複していたコードをまとめた
-- 言語を 14 追加して 19 言語に（スペイン語・ポルトガル語（ブラジル）・フランス語・ドイツ語・イタリア語・ロシア語・ウクライナ語・ポーランド語・トルコ語・アラビア語・インドネシア語・ベトナム語・タイ語・ヒンディー語）
-- 書くだけで読まれない変数・使われない定数・画像を削除。省電力の音の状態がゲームの読み込みで戻ってしまうのを修正。統計の「GC」の前の空白が消えていたのを修正
-- 通信のノーマルモードで、値の読み書き・終わらせ方が 4 か所に重複していたのを共通の処理にまとめた。使っていない import を削除
-
-**第32弾（ロールバック通信）**
-- SGB の 2〜4 人プレイ：ゲームが人数を増やしたら（ボンバーマン GB など）、それぞれの人のボタンをその人の SGB のコントローラーへ
-- 3〜4 人のとき、入る人どうしもボタンを直接送り合う（1P の中継も続ける。1 秒ごとに 1P へ住所を知らせ、1P が一覧を配る）
-- やり直し中は、最後の 1 フレーム以外は絵を描かない
-- 相手を待つとき無音を入れない（たまっていれば何も足さず、足りなければ直前の音を逆にたどって小さくし、次の音となめらかにつなぐ）
-
-**互換性（第31弾）**
-- No-Intro の照合表を libretro-database（metadat/no-intro）からネットで取れる（GB・GBC・GBA。設定の「No-Intro の DAT」から）
-- HuC3 カートリッジ（ロボポン など）のブザー：ゲームが鳴らしたら短い「ピッ」を混ぜる（音の高さは近いもの）
-
-**遅延（第31弾）**
-- 連射をエミュの中で 1 フレームごとに切り替える（画面側の 16ms のタイマーではなく）
-- ロールバック：入る側の UDP、部屋を作る側が受けた TCP にも、速さ優先の印・TCP_NODELAY・小さい送信バッファ
-- 部屋を作るとき、家のルーターのポートを自動で開ける（NAT-PMP → UPnP IGD。TCP・UDP。終わったら閉じる）
-- TCP で受け取ったら確認の返事をすぐ返す（TCP_QUICKACK）
-
-**音のブツブツ（第31弾）**
-- 音量を変えたときは約 10ms かけてなめらかに
-- 音のチャンネルの入・切のときは、つなぎ目を短くなめらかに
-
-**互換性（第30弾）**
-- ゲームパッドも振動させる（振動するゲームで、本体と一緒に）
-- 光センサーがない端末では、うしろのカメラの明るさを太陽センサー（ボクらの太陽）の代わりに
-- ロゴ・チェックサム（GBA は補数）が壊れた ROM は、BIOS の起動画面を自動で飛ばす（本物の BIOS・起動 ROM では止まるため）
-- チートの画面に「ネットから探す」：libretro-database の cht を一覧から選んで取り込む（一覧は 1 日覚えておく）
-- ポケットカメラの電池セーブから写真（最大 30 枚）を取り出し、ギャラリーに PNG で保存
-- 互換性の表に GB の名前の前の方で合わせる「gbPrefix」を足し、GBA で遊ぶと特典のある GBC ソフト（ゼルダの伝説 ふしぎの木の実・シャンティ・Wendy）を GBA として起動
-- カメラで e-カードを続けて読む（1 枚読むたびに次を撮るか聞く）
-
-**遅延（第30弾）**
-- エミュ・音・通信のスレッドのタイマーの許し幅（timer slack）を最小に
-- 通信ケーブルのプレイ・ロールバックで、相手から届いたら待っているスレッドをすぐ起こす（今までは 0.1〜0.5ms ごとに見ていた）
-- Android 15 以上：GPU にかかった時間も Performance Hint に伝える（OpenGL で測る）
-- RetroAchievements の問い合わせは、エミュが計算中なら待たずに次の回へ
-- ゲーム中に毎回読んでいた設定を、設定を反映するときに読んでおく
-
-**音のブツブツ（第30弾）**
-- 音のバッファ（ためる所・加工用）をメモリーに固定する（mlock）
-- 音の加工のスレッドもリアルタイムの優先度・速さの目安（uclamp）で動かす
-- 重い場面・途切れた直後は、リバーブと広がりも 10 秒外す
-- 端末が熱くなってきたら（熱の余裕 90%）、高画質の拡大・sinc の補間・重い音の効果を軽くする（ランアヘッドがなくても）
-- 開き直しても 10 秒のうちに 3 回止まるなら、出し方（AAudio ⇔ Oboe）を切り替える
-
-**互換性（第29弾）**
-- カメラで e-カードを写して読む（端末のカメラのアプリで撮る。大きい写真は縮めて読む）
-- モバイルアダプタ GB を GBA の通信対応ソフトでも使える（ノーマルモード 8bit・32bit。安定版・開発版とも）
-- 別の版（安定版・開発版）で作ったステートで読めないときは、その版で起動し直して読むか聞く（ステートの横の .ver に作った版を書く）
-
-**遅延（第29弾）**
-- ROM を読み込んだら、全部を先にメモリーへ読み込む（できれば固定）。遊んでいる途中のストレージ待ちをなくす
-- ステートの読み込み・巻き戻し・早送りの切り替え・再開の直前に CPU を上げてもらう（Android 16 の notifyWorkloadSpike。使えない端末では重い場面と同じやり方）
-- ROM を読み込むあいだに GPU のドライバー（EGL・Vulkan）を読み込んでおく
-- Android 13 以上：読み込み中・遊んでいる最中を知らせる（GameManager.setGameState）
-- テレビ・外部ディスプレイにゲームモード（ALLM）を頼む（setPreferMinimalPostProcessing）
-- ロールバック：GGPO 式の時間合わせ。相手より進んでいたら 1 フレーム止める代わりに、毎フレーム少し（最大 1ms）ゆっくりにする
-- 音のスレッドをエミュから離すとき、同じクラスター（最大周波数が同じコア）の別のコアへ
-
-**音のブツブツ（第29弾）**
-- 出力側にまだ残っている音（書いた量 − 読まれた量）も見て速さを合わせる
-- 大きすぎる音を切らずになめらかに抑える（ソフトクリップ）
-- ROM を読み込むあいだに音の出力を開いておく
-- 出力を開き直したとき（イヤホンの抜き差しなど）、前の音から新しい音へ短く入れ替える
-- 画面を消しても・ほかのアプリに移っても動かし続ける設定（音の再生のフォアグラウンドサービス＋部分ウェイクロック。通知が出る）
-- Bluetooth LE Audio（LC3）か従来の Bluetooth（A2DP）かを、出力先が変わったときに知らせる
-
-**遅延（第28弾）**
-- 描き方に「SurfaceControl で直接」：GPU を通さず、CPU で書いた絵を ASurfaceTransaction で画面の合成に直接渡す（Android 10 以上・画面効果なしのとき。使えなければ Vulkan → OpenGL）
-- Vulkan の出し方に「フロントバッファ」：画面に出ている 1 枚へ直接描く（VK_KHR_shared_presentable_image。ずれることがある）
-- Vulkan：新しい出す時刻の拡張（VK_EXT_present_timing）がある端末では、いちばん近い切り替わりに出してもらい、光った時刻を測る
-- エミュレーションのスレッドに「最低これだけの速さ」の目安（uclamp）を付ける（0〜100%、標準 50%）
-- 変わった行だけを画面の合成に知らせる（OpenGL：EGL_KHR_swap_buffers_with_damage、Vulkan：VK_KHR_incremental_present）
-- 高画質の拡大（7〜9）は、Android 16 の GPU の余裕（ASystemHealth_getGpuHeadroom）と GPU の時間（GL_EXT_disjoint_timer_query）を見て、音が途切れる前に外す
-- 通信プレイ（UDP・ロールバック）：Wi-Fi とモバイル回線の両方から同じものを送る設定（片方が一瞬途切れても届く）
-- 通信プレイのつなぎ方に「Wi-Fi Aware」：アクセスポイントも Wi-Fi Direct のグループも要らず、近くの端末と直接つなぐ（Android 10 以上）
-- 測ってみたこと：ランアヘッドの状態の保存＋読み込みは 1 回 約 29µs（1 フレームの計算 約 172µs）。差分だけにしても数％しか縮まないので入れていない
-
-**音のブツブツ（第28弾）**
-- 音の出口の本当の速さ（AAudio の getTimestamp）を測って、その速さで音を作る（48000Hz からのずれでたまりがゆれない）
-- 電池セーブ・ステートのファイルへの書き込み（fsync）を別のスレッドで（一時停止・終了のときは書き終わるまで待つ。一時ファイル → 入れ替えで壊れない）
-- 巻き戻しの差分を別のスレッドで作る
-- OpenGL のシェーダーをファイルに覚えておき、画面を付け直したときに作り直さない（glProgramBinary）
-- 出力のバッファ：途切れたら大きくする（前から）のに加えて、1 分途切れなければ小さく戻す。戻してすぐ途切れたら、その大きさを下限にする
-- 補間が sinc のとき、前に重かった場面・途切れた直後は 10 秒だけ 3 次にする
-- 音が途切れたときの前後 2 秒の音と、フレームごとの時間を reports フォルダに書き出す設定（WAV・TXT）
-- Android からメモリーが足りないと知らされたら、作り直せるもの（先読みの状態）を捨て、ひどいときは巻き戻せる長さを 1/4 にする
-
-**互換性（第27弾）**
-- mGBA 開発版の直しをさらに安定版へ移した：GB の DMG 式のスプライトの重なり順、MBC3 の SRAM を開く値、RAM で動くときのカートリッジのバス、GBC で BIOS を飛ばしたときの WRAM の模様（#2704）と HRAM（#3420）、互換機の BIOS（Fortune・Game Fighter・Kong Feng・Max Station）、機種に合わない BIOS は使わない、M161（Mani 4-in-1）、ポケットカメラ・MBC6・NT（新）のステート
-- GBA：DMA のアドレスの折り返し、CPSR を書いたときのパイプライン、cmn/cmp/teq/tst pc、bkpt を未定義命令に、VRAM を待たされる時間の見積もり、リセットで VRAM を消す（#3690）、OpenGL の背景の切り替え（#2475）・円形ウィンドウ・等倍での補間なし（#1810）、SoftReset を BIOS 側で（DACS 対応・CpuSet の直しも）、壊れたデバッグ BIOS は使わない、マルチブート ROM の名前・CRC、ELF の入口の確認、SGB の色の範囲、ステートの細かい抜け（バスの値・音の DMA 元）
-- 振動を 1 フレームの間に振動していた割合で強さを変える（#3232）
-- OpenGL の円形ウィンドウのシェーダーが Android（GLES）で動かない書き方だったので直した
-- ターボファイル GB／ターボファイルアドバンス（外部記憶。RPGツクールGB・GB2、RPGツクールアドバンス、ダービースタリオンアドバンス）。中身はゲームをまたいで共通、メモリーカード・書き込み禁止も
-- 4 人用アダプタ（DMG-07）を通信プレイでまねる（GB を 4 台まで。部屋を作った人がアダプタ役。ネットの遅れはアダプタが少しゆっくりになるだけ）
-- 互換性の表で設定を当てたゲームは、起動したときに理由を 1 回知らせる
-
-**遅延（第27弾）**
-- Android 13 以上：Choreographer が教える「画面に出る予定の時刻」を、出す時刻（EGL・Vulkan）として伝える
-- Android 15：Performance Hint に「省電力を優先しない」と伝える
-- 通信プレイ：速さ優先の印（DSCP EF）と、送る入れ物を小さくする（たまって遅れない）
-- ゲーム中は画面のスレッドの優先度を上げる（入力を早く受け取る）
-- 先読みの軽い方式：ボタンが届くのが遅れたら、遅れた分だけさらに前に戻して計算し直す（入力した時刻を使う）
-- Vulkan：present_wait がない端末でも、VK_EXT_swapchain_maintenance1 で絵がたまらないようにする
-- Vulkan：パイプラインキャッシュをファイルに残す（2 回目から起動が速い）
-- バッテリーセーバーがオンなら知らせる
-
-**音のブツブツ（第27弾）**
-- 途切れやすいときだけ音を多めにためる：バッテリーセーバー中・画面の録画中（Android 15）・通信プレイで相手を待つとき・CPU に余裕がないとき
-- 重い場面を覚える：重くなった・途切れた場面の印（画面の設定など）をゲームごとに覚え、次にその場面に入るとき前もってためる
-- ゲームごとに、途切れなくなった音のたまりの量を覚える（出力先ごとの量と合わせて、多いほうから始める）
-- 途切れの原因に「Java のゴミ集め（GC）」を追加
-- AAudio の 1 回に作る量を、端末のバーストの倍数にそろえる設定
-- 音の出力のスレッドがエミュレーションと同じ CPU で動いていたら、別の CPU に移す
-- イコライザーを出力先（スピーカー・有線・USB・Bluetooth の機器）ごとに覚えて自動で切り替える設定
-- Bluetooth の音と 2.4GHz の Wi-Fi で通信プレイをするときは、電波がぶつかりやすいことを知らせる
-
-**互換性（第26弾）**
-- mGBA 開発版の不具合の直しを安定版に移した（app/src/main/cpp/backport/）：DMA のラッチ（#2105）・回数（#3619）、半透明（#2722）、ウィンドウ（#1945）、OBJ ウィンドウ（#2809）、スプライトの処理時間（#3081・#2824）、VCOUNT（#1873）、GB のウィンドウ（#2640）、ARM 命令（#3586・#3544）。ステートの形は 0.10 のまま
-- GB の WRAM・HRAM、GBA の EWRAM・IWRAM の初期値を選べる（0・FF・ランダム・実機風）
-- BIOS の起動画面を見えないところで先に済ませる設定（最初はオフ＝起動画面を出す）
-- ゲームの時計のタイムゾーンを固定（旅行・夏時間で動かない）
-- RAR（RAR4 まで）の中の ROM を取り込める
-- パッチの元の ROM がライブラリにあれば教える
-- ゲームコードが壊れた改造 ROM でも、名前から元のゲームを推定して互換性の表を当てる
-- セーブの種類がゲームの途中で変わったら、その場でバックアップ
-- 新しい版の mGBA のステートも、版の印を合わせて読める（取り消しできる）
-- チートの形式（GameShark・Action Replay）を自動で見分け、マスターコードは外す
-- バーコードボーイ（カメラで JAN を読む・数字を入れる）
-
-**遅延（第26弾）**
-- 先読みの軽い方式（Preemptive frames）：ボタンが変わったときだけ巻き戻して計算し直す
-- 液晶のオーバードライブ（にじみを減らす画面効果）
-- Android 15 でリフレッシュレートを下げさせない、出す時刻を画面に伝える（EGL・Vulkan）、Vulkan の present_wait
-- 通信プレイの UDP で同じものを 2 回送る
-- 裏の定期処理を必要なときだけ 16ms ごとに、振動の形を作り置き
-- ゲームがボタンを読む行を覚えて、半フレーム入力の区切りを合わせる
-- 十字キーのスライドの先読み（Android 14 の MotionPredictor）
-- 外部ディスプレイの表示の遅れに、スマホから出る音を合わせる
-
-**音のブツブツ（第26弾）**
-- 出力先を固定、USB DAC でビットパーフェクト（Android 14）、電池が少ないときは省電力の出し方
-- 途切れの原因を数えて統計とログに出す（計算・出力・切り替え・そのほか）
-- 直流カット、音の加工を別のスレッドで（設定）
-- スロー中も高さを変えずにゆっくり鳴らす、巻き戻し中に逆再生の音（設定）
-- ステートセーブの前に音を多めにためる（ファイルに書くあいだはゲームを止めない）、起動直後は多めにためる
-- いつも音の速さを ±0.3% で合わせる、たまりすぎたら 2% 速く鳴らして減らす
-- 音の出力が止まったら自動で開き直す、出力先が変わったらすぐ開き直す
-- ほかのアプリの音のあいだも小さく鳴らす設定、端末の音量 0 のときは音を作らない
-- 互換性の表に端末ごとの設定を書けるようにした
-
-### 使わせてもらっているもの
-
-- [junrar](https://github.com/junrar/junrar)（RAR の取り出し）・[Cult-of-GBA BIOS](https://github.com/Cult-of-GBA/BIOS)（MIT）・[SameBoy](https://github.com/LIJI32/SameBoy) の起動 ROM（MIT）・[Oboe](https://github.com/google/oboe)（Apache 2.0）
-- 画面のボタンの画像（`res/drawable-nodpi/ra_*.png`）と配置：[libretro/common-overlays](https://github.com/libretro/common-overlays) の neo-retropad（CC-BY 4.0、作者 libretro）
-- カートリッジ表示のラベルの画像：geon さんの [Game Boy labels](https://github.com/geon/gameboy-cartridge-labels)（実物のカートリッジの写真から作り直したラベル。アプリは索引 `assets/cart_labels.json` だけを持ち、画像はそのサイトから取ってくる）。ROM の CRC32 → 型番は [libretro-database](https://github.com/libretro/libretro-database) の metadat/serial
-- ボックスアート：[libretro の画像集](https://github.com/libretro-thumbnails/libretro-thumbnails)
+そのほかの部品は、それぞれのライセンスで配られています（上の「クレジット」を見てください）。
 
 ## 仕組み
 
 | 部分 | 中身 |
 |---|---|
-| `external/mgba` | mGBA 本体（git サブモジュール、タグ 0.10.5） |
-| `external/mgba-dev` | mGBA 開発版（master。開発版アプリ用） |
-| `app/src/main/cpp/mgba_jni.c` | mGBA を動かすネイティブ部。映像は ANativeWindow、音は AAudio、専用スレッドで実時間に合わせて進める |
-| `app/src/main/java/.../MainActivity.kt` | ROM 一覧・取り込み・パッチ・BIOS |
-| `app/src/main/java/.../EmulatorActivity.kt` | プレイ画面・メニュー・ステートセーブ・ゲームパッド入力 |
-| `app/src/main/java/.../GamepadView.kt` | タッチ操作パッド |
-| `app/src/main/java/.../RomStore.kt` | ROM・セーブ・ステート・パッチの置き場所 |
+| `external/mgba` | mGBA 本体（git サブモジュール、版 0.10.5） |
+| `external/mgba-dev` | mGBA 開発版（git サブモジュール、master） |
+| `app/src/main/cpp/` | mGBA を動かすネイティブ部 |
+| `cart3d/` | 3D カートリッジメニューの Godot プロジェクト |
 
-## ビルド
+GitHub Actions の「Build mGBA APK」を手動で実行すると、APK を作ってリリースに添付します。
 
-GitHub Actions の「Build mGBA APK」を手動で実行すると、
-共通ビルド環境（yyoossk/android-build-env）で APK を作り、リリースに APK 単体とソース zip を添付します。
-
-手元でビルドする場合:
+手元でビルドする場合：
 
 ```
 git clone --recursive https://github.com/yyoossk/mgba-android
 ```
 
 を Android Studio で開いてください（NDK 27.0.12077973、CMake 3.22.1）。
-
-## キー割り当て（ゲームパッド・キーボード）
-
-| GBA | ゲームパッド | AYN Thor の本体のボタン | キーボード |
-|---|---|---|---|
-| A | 右のボタン | B | X |
-| B | 下のボタン | A | Z |
-| A の連射 | X | X | — |
-| B の連射 | Y | Y | — |
-| L / R | L1 / R1 | L1 / R1 | Q / W |
-| START / SELECT | START / SELECT | START / SELECT | Enter / 右 Shift |
-| ターボ（押すたびに入・切） | L2 | L2 | Space |
-| ターボ（押している間だけ） | R2 | R2 | L |
-| メニュー | MODE（ホーム） | ホーム | F1 / Esc |
-
-AYN Thor の本体のボタンは、A と B を入れ替えて動きます（本体の A ＝ GBA の B、本体の B ＝ GBA の A。自動）。変えたいときは ⋮ →「設定」→「入力」の「本体のボタン（AYN Thor など）」で選べます。メニュー（一覧・3D の棚・ダイアログ）では、本体の A で決定、本体の B で戻ります。
-
-## ライセンス
-
-mGBA は Mozilla Public License 2.0 です（`external/mgba/LICENSE`）。
-Lua は MIT License（`external/lua`）、rcheevos は MIT License（`external/rcheevos`）、libmobile は LGPL-3.0（`external/libmobile`。ソースはこのリポジトリに含まれ、差し替えて組み直せます）です。
-
-## 落ちたときのログ
-
-- アプリが落ちたとき（mGBA・3D の棚の中で落ちたとき・応答なしも含む）の記録を、自動でログファイルに残します。mGBA などの中で落ちた分は、次に起動したときに書きます（Android 11 以降）。
-- アプリの中には最新の 20 個だけを残し、古いものは自動で消します。
-- ⋮ →「設定」→「ユーザーインターフェース」→「落ちたときのログの保存先」から、「ログを zip にまとめて書き出す」（好きな場所に保存。端末の情報と直近のアプリのログも入ります）と「保存先のフォルダを開く」ができます。
-- ⋮ →「設定」→「ユーザーインターフェース」→「落ちたときのログの保存先」で好きなフォルダを選ぶと、そこにも保存します（そちらも最新の 20 個まで）。
-- ⋮ →「設定」→「ユーザーインターフェース」→「ゲームの一覧の表示」で、シンプルなメニューと 3D カートリッジメニューを切り替えられます。
-
-## ROM の見分け方（ボックスアート・ラベル）
-
-- アプリに入っている索引（libretro-database の No-Intro の一覧から週に 1 回自動で作る `assets/rom_names.json`）で、ROM がどのソフトかを見分けます。ファイル名が日本語や短い名前でも、ROM の中身（CRC32）で正しい名前が分かり、その名前でボックスアート・ラベルを探します。
-- 改造した ROM など CRC32 が合わないときは、GBA はヘッダーのゲームコード、GB・GBC はヘッダーの題名とファイル名から近いソフトを探します。
-- 見つかった名前で画像が無いときは、同じソフトのほかの地域の画像を使います。
-
-## 色の仕上げ
-
-- ⋮ →「設定」→「映像」→「色・残像」→「色の仕上げ」で、「そのまま」「有機EL向け（黒を締めて少し色濃く）」「鮮やか」「明るく」を選べます。「液晶の色を再現する」のあとにかかります。
-
-## 液晶の色（v1.9.1）
-
-- ゲームボーイカラーで動かすとき：GBC の液晶の色（RetroArch の Gambatte の標準と同じ式）。
-- ゲームボーイアドバンスで動かすとき（GBA のゲーム、または GB・GBC のゲームを GBA の機種で動かすとき）：GBA の液晶の色（pokefan531 さんの gba-color と同じ行列）。
-- ゲームボーイ（モノクロ）・ポケット・スーパーゲームボーイで動かすとき：補正しない（白黒の色はそれぞれの本体の色をそのまま出す）。
-- GBC にも SGB にも対応したソフト（ピカチュウなど）も、「ほかの機種でも SGB の枠を出す」のとき、GBC の色のまま枠をその場で描きます。
-
-## v1.9.2
-
-- 改造 ROM の互換性：ポケモン（ルビー・サファイア・エメラルド・ファイアレッド・リーフグリーン）の改造 ROM を、日本版などすべての地域で見つけて、セーブ（Flash 128KB）と時計を合わせます（mGBA は英語版がもとの改造 ROM しか見つけていなかった）。元のままの ROM かどうかは、アプリの索引で中身を比べて決めます。
-- ボックスアート・ラベル：4 本ずつ同時に取るようにしました。一覧の画像は裏で読み込みます。3D の棚を開いている間に画像が取れたら、その板だけその場で貼り替えます。同じ一覧が届いたときは棚を組み直しません。
-
-## v1.9.3
-
-- 改造 ROM：元のソフト用の待機ループの番地を使わない（番地がずれて止まる・遅くなるのを防ぐ）。GB・GBC の改造 ROM は電池セーブを自動で最大に広げる（容量を増やした改造ソフトでセーブが消えないように）。
-- 動き：「画面の切り替わりに合わせてフレームを進める」を初期でオン（RetroArch と同じやり方。60Hz・120Hz の画面でスクロールがなめらか。音の速さは最大 1% だけゆっくり合わせる）。
-- 3D の棚：真ん中に近いカートリッジから作り、画面の動きを止めないようにした。
-
-## 液晶の色の式（v1.10.0）
-
-⋮ →「設定」→「映像」→「色・残像」→「液晶の色の式」で選べます（「液晶の色を再現する」がオンのとき）。
-- 初期設定は SameBoy（Modern - Boost Contrast）（v1.11.2）
-- 自動：GBC は SameBoy、GBA は pokefan531
-- SameBoy（Modern - Balanced）：SameBoy の標準。GBC の液晶の明るさの曲線と、緑への青のにじみ。GBA 本体で動かす GB は GBA 用の曲線
-- Gambatte：RetroArch の GBC の標準（GBA のゲームでは pokefan531）
-- ares・higan：ares（higan）の GBC・GBA の式
-- pokefan531：libretro の gbc-color・gba-color
-- SameBoy（Modern - Boost Contrast）：SameBoy の色の合わせ方のあと、いちばん明るい・暗い所を元に戻して、くっきり鮮やかにする
-
-## v1.11.0
-
-- 設定：RetroArch の並び（ドライバ・映像・音声・入力・画面のボタン・遅延・コア・保存・ファイル・速さ・電源・ネットワーク・実績・ユーザーインターフェース・アプリの更新）に整理。「ゲームの一覧の表示」を一番上に。重複していた「テレビ・モニターのゲームモード」を 1 つに。中の仕組みの細かい調整（初期の値のままがいちばん良いもの）18 項目を画面から外した（前に変えていた人も初期の値に戻す）。
-- 設定のいちばん下に「すべての設定を初期設定に戻す」（確認あり。ゲーム・セーブ・チート・ゲームごとの設定・RetroAchievements のログインは残る）。
-- 3D カートリッジメニューの歯車：一番上に「シンプルなメニューに切り替える」。
-- 3D カートリッジメニューを使えない端末：最初に起動したときだけ理由を知らせる。
-- 画面のボタンを隠していても、メニュー（設定）のボタンは出したままにする。
-- チート：ネットのチート集（libretro）を、ROM の中身から見分けた正しい名前で探す（ぴったり合うものを一番上に）。GBA のチート集の一覧が 1000 件で切れていたのを直した。
-
-## v1.11.3
-
-- 本体のボタン（AYN Thor など）：外付けのコントローラーとまったく同じ扱いにした（Android から届いたボタンの番号をそのまま使う。ゲーム中もメニューも同じ）。前は本体のボタンだけ番号を決め直したり、AYN Thor だけ A・B を入れ替えたりしていて、A・B が逆になる原因になっていた。入れ替えたいときは ⋮ →「設定」→「入力」→「本体のボタン」で「A・B と X・Y を入れ替える」。
-- ゲームボーイの音：本物の GB・GBC の出力のコンデンサーと同じくらい（約 50Hz）まで、低すぎる揺れを切る。mGBA 0.10 の GB の音には 5〜15Hz の大きな揺れが残っていて（手元の試験で全体の約 2 割）、スピーカーでノイズのように聞こえていた。
-- 音：「たまりが少ないとき少しゆっくり鳴らす」を初期でオフ（2% 伸び縮みして音程が変わり、切り替わりでプツッと鳴っていた。速さ合わせは DRC だけで足りる）。
-
-## v1.11.4
-
-- 音の直しで要らなくなった設定を外した：「たまりが少ないとき少しゆっくり鳴らす」（いつもオフ）、「直流を切る」（いつもオン。本物の本体の出力のコンデンサーと同じ）。
-
-## v1.11.5
-
-- 音が出なくなる不具合：ほかのアプリ（AYN Thor の下の画面のアプリ・ほかのエミュレーターなど）が音を出すと、ゲームの音を消したまま、二度と戻らなかった（ずっと取られたときは「戻った」知らせが来ないため）。消さずに鳴らし続け、ゲームの画面に戻ったときに取り直すようにした。
-- AYN Thor の本体のボタン：A・B と X・Y を入れ替えて、外付けのコントローラーと同じ動きにした（ゲーム中もメニューも）。Thor は書いてある文字どおり（右の A ＝ BUTTON_A）の番号で届けるため、そのままでは逆になる。
-
-## v1.11.6
-
-- 3D の棚：カートリッジには本物のラベルだけを貼る（無ければ名前のラベル）。一度遊ぶと、ラベルの代わりに前回遊んだ画面が貼られていた。
-- シンプルなメニュー：ボックスアートを出す（無ければ「無い」アイコン。前回の画面は、設定で画面写真を選んだときだけ）。
-
-## v1.11.7
-
-- 本体のボタンを合わせる：AYN Thor では最初にゲームを始めたとき「本体の A ボタンを押してください」と出し、実際に届いた番号から A・B を入れ替えるかを決めて覚える（ファームウェアや本体の設定でボタンの番号の付け方が変わっても正しく決まる）。⋮ →「設定」→「入力」→「本体のボタンを合わせる（A を押す）」でやり直せる。
-- 音が止まっているとき、理由（設定でオフ・消音・ほかのアプリが音を出している・メディアの音量が 0）を統計の表示に出し、止めたときは短く知らせる。
-
-## v1.11.8
-
-- AYN Thor の本体のボタンは、Android からは外付けのコントローラーとして届いていた（中で USB のコントローラーとしてつながっている）。そのため本体のボタンだけを直す処理がこれまで一度も効いていなかった。「本体のボタンを合わせる」で押されたコントローラーそのものを覚え、その機器にだけ A・B の入れ替えを使うようにした（もう一度、最初に A を押す画面が出る）。
-
-## v1.11.9
-
-- AYN Thor：本体のコントローラーは Android に「Ayn Odin」という名前の外付けのコントローラーとして届く。RetroArch の自動設定（Ayn Odin）でも、右の A ＝ BUTTON_A、下の B ＝ BUTTON_B と書いてある文字どおりの番号なので、この名前のコントローラーは自動で A・B と X・Y を入れ替える（外付けのコントローラーと同じ動きになる）。最初に A を押す画面は出さない（⋮ →「設定」→「入力」→「本体のボタンを合わせる」でやり直せる）。
-
-## v1.11.10
-
-- AYN Thor：A・B を入れ替えない（届いた番号のまま）に戻した（v1.11.9 の入れ替えは Thor で逆だった）。前に「本体のボタンを合わせる」で覚えた結果も消した。
-
-## v1.11.11
-
-- ボックスアート：名前がぴったり合わないとき、libretro の画像の一覧から一番近い名前を探す（画像の名前は古い名前のままのことがあり、見つからないものが多かった）。GB と GBC の両方の一覧から探す。前に見つからなかった分は 1 回だけ探し直す。
-
-## v1.11.12
-
-- AYN Thor：A・B の向きを、本体の「A」「B」と書いてあるボタンを順に押して決めるようにした（設定 → 入力 → 「本体のボタンを合わせる（A・B を押す）」。AYN の機器では最初のゲームで 1 回だけ自動で出る）。覚えたボタンは、割り当ての表・入れ替えの設定・言語による決定の向きを通さず、ゲームでは A・B、メニュー・3D の棚では決定・戻るになる
-- 設定がゲームに届かない問題を直した：機種（GBC など）・色づけ・SGB の枠は、前回の続き（自動のステート）に前の設定が入っていて、続きから始めると元に戻っていた。ステートに設定の印を付け、違うときは「新しい設定で始める／続きから」を聞く。ゲーム中に変えたときは「起動し直すと反映されます」と案内し、その場で起動し直せる
-- 色の式・色の仕上げ・音の加工（補間・EQ など）は、ゲーム中に変えてもその場で反映するようにした
-- GBC・GBA の本体を選んだとき、白黒のソフトも本物の GBC と同じように色づけするようにした（前は起動画面を飛ばすと白黒のままだった）。液晶の色の式も本体に合わせる
-- 白黒＋SGB 対応のソフトで「ほかの機種でも SGB の枠」を入れたとき、枠が出なかったのを直した（本物の SGB で動かす）
-- シンプルなメニューのボックスアート：4 本同時に取るとき、AVIF の変換用の一時ファイルを互いに消し合い、多くが「見つからない」扱い（7 日間取り直さない）になっていたのを直した。通信できなかっただけのときは印を付けない。libretro のサーバーに届かないときは GitHub（libretro-thumbnails）から取る。前の「見つからない」印を 1 回消して取り直す
-- GB の音：たまりすぎたときに古い音をいきなり捨てて「ブチッ」と鳴っていたのを、少し速く鳴らして減らすようにした。音のたまりの下限を 25ms → 40ms にして途切れ（プツ）を減らした
-
-## v1.12.0
-
-- L1・R1 に加えて L2・R2 でも「すべて・ゲームボーイ・ゲームボーイカラー・ゲームボーイアドバンス」を切り替えられるようにした（3D のカートリッジメニュー・カートリッジの棚・シンプルなメニュー）。シンプルなメニューでも切り替えると、今の絞り込みを短く表示する
-- ゲームボーイとゲームボーイカラーの分け方を、拡張子ではなく ROM のヘッダーで決めるようにした：ゲームボーイだけで発売されたもの → ゲームボーイ、ゲームボーイとカラーの両対応・カラー専用 → ゲームボーイカラー
-
-## v1.13.0
-
-- ラベルとボックスアートの取得先に、slot. for Android の素材サーバー（art.slot-android.app・art.slot-cfw.fyi）を追加した。ファイル名ではなく ROM の CRC32 で引くので、名前が違っていてもぴったりそのソフトの画像になる
-  - ラベル：slot. のサーバーを最初に探し、無ければ今までの取得先
-  - ボックスアート：libretro に無ければ、slot. の立体の箱の絵
-  - 画像は PNG に直して保存（3D のメニューでも読める）。索引は 6 時間ごとに取り直し、画像は一度取ったら取り直さない
-- ラベルを 4 本同時に取るときも、変換用の一時ファイルを互いに消し合っていたのを直した
-- 前の「見つからない」印を 1 回消して、新しい取得先で取り直す
-
-## v1.13.1
-
-- ラベル・ボックスアートが自動で届くたびに画面がちかちかし、一瞬かくついていたのを直した
-  - シンプルなメニュー：一覧全部ではなく、届いた行だけを描き直す（少しためて 0.8 秒ごとにまとめて）。描き直すあいだも今の絵を消さない
-  - カートリッジの棚：全部の絵を作り直さず、届いたゲームの絵だけ作り直す
-  - 3D のメニュー：ラベルがあるかの確認と、画像の読み込み・縮小を裏のスレッドで行う
-  - slot. から取った画像は長い辺 720 まで小さくして保存する（読むのが速い）
-- シンプルなメニューで L・R ボタンで機種を切り替えたときのポップアップを出さないようにした
-
-## v1.14.0
-
-- シンプルなメニューの上の帯（探す・設定のアイコンがある行）の真ん中に「すべて・GB・GBC・GBA」を出し、タップで切り替えられるようにした（L・R ボタンでも切り替えられ、選んでいるものは太字・下線で分かる）
-
-## v1.14.1
-
-- AYN の本体：ボタン合わせを A・B・X・Y の 4 つにした（X ＝ X ボタンの割り当て（最初は A の連射）、Y ＝ Y ボタンの割り当て（最初は B の連射））。アプリを起動した直後に 1 回だけ出す（ゲームの途中で 2 回続けて出ていたのを直した）。メニューにも反映
-- AYN の本体は、合わせる前から RetroArch の自動設定（Odin Handheld・Odin Controller）と同じ並びにする（任天堂の並びは A・B を入れ替え、Xbox の並びはそのまま。X・Y は書いてある文字どおり）
-- 権限（Bluetooth・通知）は、ゲームを始めたときではなく、アプリを起動した直後にまとめて聞く
-- 設定 → 入力 に「ボタンチェッカー」を追加（外付けのコントローラーがつながっているときだけ出る）。押したボタンの番号・コントローラーの名前・ゲームでの働き、スティック・トリガーの値を表示する
-- 遊んでいる途中で機種（SGB・GBA など）・色づけ・枠などを変えたら、聞かずにゲームを一度終了して、同じゲームを自動で起動し直す。前は前のゲームを閉じ終わる前に次を読み込み始め、止まることがあった（互換性モードの切り替え・止まったときの起動し直しも同じように直した）
-
-## v1.14.2
-
-- 本体の枠（Delta などのスキン）：ゲームの画面の場所を黒で塗ってから枠の絵を重ねるようにした（Delta と同じ）。スキンのこの場所が透明で、ゲームの縦横比と合わない分が灰色の帯になっていた。画面の場所が書いていない Delta のスキンは、絵の透明な穴を画面の場所にする（取り込み直すと反映）
-
-## v1.14.3
-
-- ゲームのメニューに「音を記録して送る（直前の 10 秒）」を追加。スピーカーに実際に出した音を WAV にして、LINE・メールなどで送れる（ブチブチなどの原因を調べる用）
-
-## v1.14.4
-
-- ゲームボーイの音のブチブチ対策（他のエミュレーターの方式を取り入れた）
-  - ゲームボーイは「音に合わせて進める」を既定にした（RetroArch の Audio Sync と同じ）。画面に合わせて進めると、画面の速さのゆれがそのまま音の途切れになっていた
-  - ゲームボーイは音の余裕を 64ms から（RetroArch の既定の遅れと同じ）
-  - アプリを起動した直後に画面の本当の速さを 3 秒測って覚え（RetroArch の推定リフレッシュレートと同じ考え方）、画面に合わせて進めるかを、その値で決める（音の速さの調整で追いつけないほどずれていれば、画面に合わせない）
-  - 音の出し方（用途「ゲーム」・独占モード・端末のそのままの周波数・バッファ 2〜3 回分）は、Google の推奨どおりになっていることを確かめた
-
-## v1.15.0
-
-- 「ボックスアートのメニュー」を追加（設定 → メニューの見た目）。3D のカートリッジメニューと同じ見た目（背景・左上の機種のタブ・右上の歯車・下のゲーム名）で、カートリッジの代わりにボックスアートを横に並べる。ボックスアートはいつも正面向きで、真ん中に来たものが大きくなる。3D を使わないので軽く、どの端末でも使える
-  - 操作は 3D のメニューと同じ（すべらせて選ぶ・真ん中をタップで起動・長押しでメニュー・L・R・Y で機種の切り替え）
-  - 仕様は docs/box-menu.md。作り直すときは BoxMenuView.kt を差し替えるだけでよい
-
-## v1.15.1
-
-- 設定の一番上を「メニューの見た目」にした（シンプル・3D カートリッジ・ボックスアートを切り替え）。3D のメニューとボックスアートのメニューの歯車にも、ほかの見た目に切り替える項目を足した
-- RetroArch（Android 版）のソースに合わせて、音の出し方を直した
-  - 音の出口は「共有モード」で開く（RetroArch と同じ。独占モードは端末によって音が途切れることがある）。共有で開けないときだけ独占モード
-  - ゲームボーイは音の余裕を 128ms から（RetroArch の Android での既定。ソースに「ほとんどの Android 端末では 64ms では少なすぎる」とある）。途切れたときに増やせる上限も、それに合わせて広げた
-
-## v1.15.2
-
-- AYN の本体で、アプリを起動した直後に出ていた「本体のボタンを合わせる」を自動では出さないようにした（RetroArch の自動設定と同じ並びが既定のため）。ずれていたときだけ、設定 → 入力 → 「本体のボタンを合わせる（A・B・X・Y を押す）」で合わせる
-
-## v1.16.0
-
-- コントローラーの自動設定：RetroArch の Android 用の機器別設定（retroarch-joypad-autoconfig、MIT ライセンス）215 機種分を入れた（assets/pad_autoconfig.json、ライセンスは assets/pad_autoconfig_LICENSE.txt）。つないだ機器を製造元・製品の番号と名前で探し、RetroArch と同じボタンの並び（右 ＝ A、下 ＝ B、X・Y は書いてある文字どおり、L・R・L2・R2・START・SELECT）にそろえる
-  - AYN Odin・Thor、Retroid Pocket 2+・3・5、GPD、JXD、SHIELD Portable、Xperia Play、Razer Kishi、GameSir、8BitDo、DualSense・DualShock、Xbox、Switch の Pro コントローラーなど
-  - ボタンチェッカーに、見つかった自動設定の名前を出す
-  - 設定 → 入力 の「本体のボタンの並び」で「自動」以外を選ぶと使わない。「本体のボタンを合わせる」で合わせたコントローラーは、合わせたほうを優先
-
-## v1.16.1
-
-- 設定の一番上の「メニューの見た目」を、3D を使えない端末でも出すようにした（シンプル・ボックスアートを選べる。3D は使える端末だけ）。どのメニューから開いても同じ設定の画面・同じ場所。設定の項目に重複がないことを確かめた（同じ名前は、画面とその中の見出しだけ）
-- ボックスアートのメニュー：上のタブ・右上の歯車・下のゲーム名の札の位置・大きさ・文字を、3D のカートリッジメニューと同じ計算（960×600 を基準に画面に合わせて拡大）にした。ボックスアートを上下のメニューのあいだいっぱいに大きく出す。ボックスアートのまわりの紫の線をなくした
-
-## v1.16.2
-
-- コントローラーの B（戻る）でアプリが閉じないようにした（シンプル・ボックスアート・3D のメニュー）。Y で設定を開く
-- チート → ネットから探す：このゲームのものだけを出す（ROM から見分けた正しい名前・ほかの地域の名前・ファイル名と、かっこを除いた題名が同じもの）。GB・GBC は両方のフォルダを探す。OpenEmu のチート集（ROM の MD5 でぴったり合うもの）も探す
-- 音：RetroArch（mGBA コア）と同じ流れに近づけた
-  - ハイレゾの周波数は設定で入れたときだけ（既定は端末のそのままの周波数。高い周波数では音のたまりの量が足りず、途切れの元になっていた）
-  - ゲームボーイは、音のたまりの自動の増減・途切れを予測の音で埋める・出力の開き直し・始めに多めにためる、を使わない（RetroArch と同じ素直な流れ）
-
-## v1.16.3
-
-- 言語：17 言語（アラビア語・ドイツ語・スペイン語・フランス語・ヒンディー語・インドネシア語・イタリア語・韓国語・ポーランド語・ポルトガル語・ロシア語・タイ語・トルコ語・ウクライナ語・ベトナム語・中国語 簡体・繁体）で、最近足した 59 の文と 5 つの選択肢の訳がなく英語のままだったのを訳した。書式の記号（%1$s など）と選択肢の数がそろっていることを確かめた
-- 使われなくなった文（前のボタン合わせ・起動し直しの確認）を全言語から消した。設定の項目には、使われていないものはなかった
-
-## v1.16.5
-
-- 「本体のボタンを合わせる」を自動で出す仕組みのコードを消した（v1.15.2 で出さないようにしていたが、判定の関数と呼び出しが残っていた）。前のボタン合わせで覚えていた印も 1 回だけ消す。手で合わせたいときの 設定 → 入力 →「本体のボタンを合わせる」は残す
-
-## v1.16.6
-
-- ゲームごとの設定の「機種」：ゲームボーイカラー専用のソフトでは、動かない機種（ゲームボーイ・ポケット・スーパーゲームボーイ・スーパーゲームボーイ2）をグレーにして選べないようにした（題に「ゲームボーイカラー専用のソフト」と出す）。19 言語
-
-## v1.16.7
-
-- メニューの見た目の切り替えを、どのメニューでも 1 つの項目「メニューの見た目」にまとめた（シンプル・3D カートリッジ・ボックスアートから選ぶ同じ画面。3D は使える端末だけ）
-  - シンプルなメニュー：右上の「︙」の一番上（前は 3D との切り替えだけで、ボックスアートに切り替えられなかった）
-  - 3D・ボックスアートのメニュー：歯車の一番上（前は「シンプルに切り替える」「ボックスアートに切り替える」など別々の項目だった）
-  - 設定の一番上の「メニューの見た目」も同じ選択肢
-- 使われなくなった切り替えの文言を全言語から消した
-
-## v1.16.34
-- ゲームボーイとゲームボーイカラーの振り分けを、ROM のカラー対応の情報で判定するよう直しました（両対応とカラー専用はカラー側、それ以外はゲームボーイ側です）
-- Fixed the Game Boy and Game Boy Color sorting to use each ROM's color support (dual-compatible and Color-only games go to Color, everything else goes to Game Boy)
-- ゲームを起動したカテゴリから一覧に戻ると「すべて」に戻ってしまう問題を直しました（起動したゲームの位置に戻ります）
-- Fixed returning from a game landing on "All" instead of the position of the game you launched, in the category you launched it from
-- ラベルやボックスアートが無いゲームのファイル名が、面からはみ出して見切れる問題を直しました（面の中に収まるよう文字の大きさを自動で調整します）
-- Fixed file names being cut off on cartridges and boxes without label or box art (the text now shrinks to fit)
-
-## v1.16.33
-- メニューごとに必要な項目だけが出るよう直しました（カートリッジメニューからボックスアートの一括取得を外し、代わりに「ラベルをまとめて取ってくる」を追加しました）
-- Fixed the menus so that only the items each menu needs are shown (removed the bulk box art download from the cartridge menu and added "Download all labels" in its place)
-- シンプルメニューの歯車の色が他のメニューと違っていた問題を直しました
-- Fixed the gear icon in the simple menu having a different color from the other menus
-- ボックスメニューのタブの大きさがカートリッジメニューと違っていた問題を直しました
-- Fixed the tab size in the box menu being different from the cartridge menu
-- スーパーゲームボーイに対応していないゲームで枠が表示され続ける問題を直しました
-- Fixed Super Game Boy borders continuing to appear for games that do not support the Super Game Boy
-- プレイ中メニューの一番下を「状態を保存して一覧に戻る」に変えました（確認のポップアップつきです。次にそのゲームを始めるとき、保存した状態から再開するか聞きます）
-- Changed the bottom item of the in-game menu to "Save state and quit to game list" (with a confirmation popup; next time you start that game, you will be asked whether to resume from the saved state)
-- 「終了して一覧に戻る」にも確認のポップアップを追加しました
-- Added a confirmation popup to "Quit to the game list" as well
-
-## v1.16.32
-- カートリッジの色の自動判定を実物と照合し、間違っていた3件を直しました
-- Checked the automatic cartridge color detection against the real cartridges and fixed three mistakes
-- ポケモンピンボールの日本版は黄色、ロックマンエグゼ5 チームオブカーネルの海外版は通常のグレーです
-- Pokémon Pinball (Japanese version) is yellow, and Mega Man Battle Network 5 Team Colonel (overseas version) is the regular gray
-- ポケットモンスター金・銀（日本版）の色の見本が表裏逆だったのを直しました
-- Fixed the color samples for Pokémon Gold and Silver (Japanese versions), which had been swapped with each other
-- 更新後の初回起動時に、自動判定の結果を1回だけ判定し直します（自分で選んだ色はそのままです）
-- On the first launch after updating, the automatic color detection results are redone once (colors you chose yourself are kept as they are)
-
-## v1.16.31
-- 「mGBAを終了」を設定の中から、各メニューの一番下へ移動しました
-- Moved "Exit mGBA" out of Settings to the bottom of each menu
-- 文言を整理しました（「並び変え」は「手動で並び変え」に、「並べ替え」は「並び順」に変えました）
-- Tidied up the wording ("Rearrange" is now "Reorder manually", and "Sort" is now "Sort order")
-- 全てのメニューで項目と並び順を統一し、ボックス／カートリッジのメニューに不足していた項目を追加しました
-- Unified the items and their order across all menus, and added the missing items to the box and cartridge menus
-- シンプルメニューのアイコンも歯車に統一しました
-- The simple menu's icon is now the same gear icon as the other menus
-- ボックスメニューの上のタブの大きさがカートリッジメニューと違っていた問題を直しました
-- Fixed the top tabs in the box menu being a different size from the cartridge menu
-- スーパーゲームボーイに対応していないゲームで枠が表示される問題を直しました
-- Fixed Super Game Boy borders appearing for games that do not support the Super Game Boy
-- 自分で選んだ枠の画像は従来どおり表示されます
-- Border images you picked yourself are still shown as before
-- タイトル画面でボタンを押した後に枠を送るゲーム（ドラゴンクエストモンスターズ2等）の枠が表示されない問題を直しました
-- Fixed borders not appearing for games that send their border only after a button press on the title screen (such as Dragon Quest Monsters 2)
-- 「カートリッジのラベル」を、ゲーム別メニューの「カートリッジの色」の次に移動しました
-- Moved "Cartridge label" to right after "Cartridge color" in the per-game menu
-- 並び変えの画面に「キャンセル」を追加し、重なっていた並び順の選択を取り除きました
-- Added "Cancel" to the reorder screen and removed the overlapping sort-order choice from it
-- 並び順の選択肢から「手動」を無くしました
-- Removed "Manual" from the sort-order choices
-- カートリッジの色を変更しても反映されない色（ピンク等）があった問題を直しました
-- Fixed some cartridge colors (such as pink) not being reflected after being changed
-- ゲームボーイ／ゲームボーイカラーのカートリッジの表示をさらに大きくしました（特殊カートリッジも含み、上下のメニューに重ならない範囲で）
-- Made Game Boy and Game Boy Color cartridges display larger, including special cartridges, within the range that does not overlap the top and bottom menus
-- スキンの表示がスキンの定義と違っていた問題を直しました
-- Fixed skins not being displayed as defined in the skin file
-- 「ROMを調べる」で、必要な DAT が無いときだけ、サーバーからダウンロードする項目が出るようにしました
-- In "Check ROM", an item to download from the server now appears only when a needed DAT file is missing
-- ラベルの自動取得で別の版のラベルになることがあった問題を直しました
-- Fixed automatic label fetching sometimes picking the label of a different edition
-- 更新後の初回起動時に、自動取得したラベルを取り直します（自分で選んだラベルはそのままです）
-- On the first launch after this update, automatically fetched labels are fetched again (labels you picked yourself are kept as they are)
-
-## v1.16.30
-- スーパーゲームボーイの枠が出ないバグを直した: 枠の取り出しが既定の枠で早々に終わって本物の枠が取れない問題と、「枠なし」の記録が残ると取り出し自体が始まらなくなる問題を直した。GBA 表示でも枠が出るようになった。キャッシュには ROM の同一性確認を付けた
-- 全てのメニューで、ゲームを起動せずに個別設定を直接開くと落ちるバグを直した: 重ね表示の開き方をやめ、ゲーム中と同じ別画面の方式に統一した
-- メニュー専門の項目が他のメニューに出ていた漏れを直した: カートリッジの色とカートリッジのラベルはカートリッジメニューだけ、カートリッジの並び方はカートリッジメニューの設定だけ、ROM 一覧の画像はシンプルメニューだけに出るようにした
-- 表示切り替えで、スーパーゲームボーイに対応していないソフトには「スーパーゲームボーイ」「スーパーゲームボーイ2」の選択肢を出さないようにした
-- シンプルメニューの長押しドラッグ並び変えを削除し、長押しでゲームの個別設定が開くようにした。設定の並び変え画面は従来どおり
-- ゲームの個別設定で、カートリッジのラベル画像をオリジナルの画像ファイルから変更できるようにした (ボックスアートと同じ仕組み)
-- 並び変え画面の上部を圧縮して、リストの表示領域を広げた
-- カートリッジメニューで、ゲームボーイとゲームボーイカラーのカートリッジ表示を少し大きくした。特殊カートリッジは上と下のメニューに被らないよう上限を付けた
-- 「mGBAを終了」の項目が全てのメニューの設定の一番下に出るよう、表示を明示的に保証した
-
-## v1.16.29
-- 有機EL画面を認識したら、画面の面の黒を本当の黒 (#000000) にする機能を追加した: 設定画面などの背景・ダイアログの面・ナビゲーションバーの地色・パッド編集バーが対象で、夜モードのときだけ効く。ゲームの映像・スーパーゲームボーイの枠・スキンは対象外。設定の「映像 → 表示」に「有機ELの本当の黒」(自動/オン/オフ、初期値は自動) を追加し、オフにすれば従来の色に戻る
-- 他言語を隅々まで調べて修正した: 全17言語で欠けていた17項目と表示用配列2件を翻訳して追加し、誤訳11件を直した。基準側の文にあった「%」が書式として解釈される5項目には、表示が変わらない形で印を付けた
-
-## v1.16.28
-
-- 設定とメニューの徹底監査を行った: 全設定キー（共通216・ゲーム別73）と全メニュー項目を照合し、使われていない設定の読み取り・使われていないコード・重複した実装・削除済み項目の文字列を整理した。機能と音には影響しない範囲だけを変更した
-- スーパーゲームボーイの枠が、機種を CGB と明示すると出なくなるバグを直した（両対応ソフトで、その場で枠を描く読み替えが外れていた）
-- スーパーゲームボーイの枠のキャッシュが、パッチを当てても古い枠を使い続けるバグを直した（パッチ適用時はキャッシュを使わず、壊れたキャッシュは取り出し直す）
-- 全体設定の「スーパーゲームボーイの枠を他の機種でも出す」を削除した: 今後はゲーム個別の設定だけが有効で、個別で枠をオンにしたゲームは他の機種でも枠が出て、オフにしたゲームは出ない（枠を出す機能自体は残している）
-- 音に関わる残り物も調べ直した: 消えた設定の読み取り2件（Bluetooth 音声の注意表示・LE Audio の情報表示）を常にオンとして固定し、書くだけの診断カウンタと使われていないテスト用フックを削除した。それ以外の音の設定・コードに残り物はなかった。音の動作は変えていない
-
-## v1.16.27
-
-- 並び変え画面の中に、並び順（最近遊んだ順・名前の順・機種ごと・追加した順・手動）の選択を入れた: 選ぶとその順で一覧が表示し直され、ドラッグで動かせるのは手動のときだけ。「保存」を押したときに、3メニュー共通の並び順として記録される
-- スーパーゲームボーイの枠をゲームの個別設定でオンにしたゲームは、「他の機種でも出す」が全体設定にかかわらずそのゲームだけに効くようにした（全体設定の値は変えていない）
-
-## v1.16.26
-
-- Vulkan の画面を毎フレーム作り直してしまう問題を直した: 「最適ではない」という結果を「作り直し必須」と扱っていたため、端末によっては毎フレーム生成と破棄が繰り返され、同じ内容のログが大量に出ていた。作り直しは本当に必要なときだけにし、生成のログも内容が変わったときだけ出すようにした
-- 起動直後に「音が途切れました」が集中する問題を直した: 音の再生は始まっているのに中身がまだ届いていない最初の数秒を、途切れとして数えないようにした（初めて音がたまるまで、長くても3秒）。ゲーム中の途切れの検出は変えていない
-
-## v1.16.25
-
-- ボックスメニューでゲームを開いて一覧に戻ると、位置が最初に戻ってしまう問題を直した: 起動したゲームを記録するようにし、一覧に戻ったときはそのゲームの位置（真ん中）に戻る。起動したゲームが今のタブの絞り込みに無い場合は先頭のまま
-- スーパーゲームボーイ専用の枠が用意されていないゲームでは、ゲーム別設定にスーパーゲームボーイ関連の項目を出さないようにした（枠の表示の行を消し、機種の選択肢の SGB / SGB2 は選べなくした）。共通設定と、枠を表示する機能そのものは変更していない
-
-## v1.16.24
-
-- ゲームボーイの音がブツブツする問題を直した: 音の作り方を変えたときに、波形へ周期的な跳ね上がりが入るようになっていた。作り方を RetroArch のコアと同じ形（作るそばから少しずつ読む）に戻し、波形で跳ね上がりが消えたことと音の欠落がないことを確認した
-- 並び変えの仕組みを変えた: ボックスメニューとカートリッジメニューの中での長押し並び変えをやめ、代わりに3つのメニュー共通で、設定を開いたときの「メニューの見た目」の次に「並び変え」の項目を出した。開くとゲームの一覧が出て、長押しドラッグとコントローラーのボタンの両方で並び変えでき、「保存」を押したときだけ記録される。並び順は3つのメニューで共通になり、お気に入りのゲーム同士の順番も同じ画面で変えられる
-- カートリッジメニューで、スマホ標準の下のバーが完全に出ないようにした
-- 設定の一番下に「mGBAを終了」を追加した（押すと本当に終了するか確認が出る）
-- カートリッジメニューの設定に「カートリッジの並び方」を追加した: 「通常」では真ん中のカートリッジも左右と同じ真正面になり、「斜め」では今までどおり角度が付く
-- プレイ中のメニューで、「ステートのスロット」の行にいるときに十字キーの左右でスロット番号を変えられるようにした
-- プレイ中のメニューから項目を整理した: 「ステート（スロット・ファイル）」の中の「スロットを選んでステートセーブ」「スロットを選んでステートロード」「音を記録して送る」を消し、主一覧の「画面写真を保存する」と「画面写真・録画・記録」の中の「小さい画面にする」を消した
-
-## v1.16.23
-
-- アプリ全体の徹底監査（3回）で見つけた問題をまとめて直した
-- ボックスメニューの表示位置がカートリッジメニューとずれる問題を直した: ボックス表示の土台に画面の帯の分の詰め物が残っており、表示領域が画面いっぱいになっていなかった。あわせてタブの高さの決め方をカートリッジ側に揃えた
-- 音の再初期化が2か所から同時に走って競合する問題と、再初期化に失敗するとゲームを読み直すまで無音になる問題を直した
-- 一時停止して再開すると、止める前の音が最大128ms分、順序も崩れて混ざる問題を直した
-- 端末が保持する音の量の計算がずれていて、遅延表示と自動フレームスキップの判定に誤差が出ていた問題を直した
-- パッチ適用が細工されたパッチファイルで落ちたり、巨大なメモリを確保したりする問題を直した（IPS/UPS/BPS/APS/PPF/RUP/xdelta の全形式に境界チェックと上限を追加。正常なパッチの適用結果は変わらない）
-- BIOS・セーブ・バックアップの取り込みに失敗すると、今まで使えていたファイルが壊れたり書きかけが残ったりする経路を直した
-- カートリッジメニューで、後から届いたラベル画像が貼り替わらない問題を直した
-- 消したゲームのお気に入りが残り続け、お気に入りタブが出続ける問題を直した
-- 録画の停止処理が終わらなくなる経路を直した
-- BIOS やフォルダの選択中に画面が作り直されると、選んだものが無言で消える問題を直した
-- GBA のゲームの個別設定に、GB 専用の設定（モバイルアダプタ）が出る問題を直した
-- 設定287項目を全数照合し、効いていない設定・既定値の不一致・型の不一致で落ちる経路がないことを確認した。あわせて、固定値を送るだけの設定9件と、使われていないコード（旧カートリッジ棚の複製など）を整理した
-
-## v1.16.22
-
-- カートリッジメニューの移動をボックスアートメニューと同じくらい連続で滑らかにした: キーとボタンの長押しで繰り返し移動するようになり、ドラッグの歩幅も実際の表示間隔に合わせた
-- カートリッジメニューとボックスアートメニューで、端を越えると反対側へ続くようになった: 一番右で右へ移動すると一番左へ、一番左で左へ移動すると一番右へ、表示が途切れずに続く
-- シンプルメニューで、一番上で上へ移動すると一番下へ、一番下で下へ移動すると一番上へ移るようになった
-
-## v1.16.21
-
-- ゲームボーイの音が悪くなっていた問題を直した: v1.16.18 の作り替えで、コアが音を作る上限が小さくなり、毎フレーム約6.7%の音が作られず音程もずれていた。上限を元の大きさに戻した
-- ゲーム中に設定を開くとアプリが止まって落ちる問題を直した: 一時停止で音の消費が止まると、音を入れる処理が空きを待ち続けて全体が止まっていた。一時停止で待ちを打ち切るよう直した
-- ボックスメニューのタブとゲーム名の位置がカートリッジメニューと違う問題を直した: コンパクト表示の判定方法をカートリッジ側と揃えた
-- ボックスメニューとカートリッジメニューで、長押ししてからの移動ができない問題を直した: 実機では1回のタッチで2種類の信号が届き、片方の離し信号で長押しがタップに化けていた。信号を経路別に数えるよう直した。あわせて、掴んでいる最中に一覧が差し替わると落ちる経路も塞いだ
-- ボックスメニューで一番右に行くと表示がおかしくなる問題を直した: 中心位置の計算の端の分岐が間違っており、右端で最後の項目が大きく右へずれていた
-- カートリッジメニューにお気に入り情報が渡っておらず、お気に入りタブが出なかった問題を直した
-
-## v1.16.20
-
-- ゲームが起動できなくなっていた問題を直した: v1.16.18 で作り替えた音の変換で、再生開始直後に範囲外のメモリを読んで落ちていた (RetroArch 本家にある「先頭より前は 0 で埋まった領域」の前提が移植で抜けていた)。開始直後の読みを本家どおり 0 として扱うよう直した
-
-## v1.16.19
-
-- 使わなくなった音の設定とコードを全て削除した: 音の効果 (イコライザー・低音・ステレオ加工・音量をそろえる・ノイズ消し・リバーブ)、音の補間の方式、遅延やレート制御の細かい調整、出力先ごとに覚える設定など、RetroArch と同じ作りに作り替えたことで効かなくなっていた項目と、その裏側のコード (約3,400行) を消した。音量・音の診断・Bluetooth の音遅れ合わせなど、生きている設定は残している
-- 動画録画に音声が入らなくなっていた問題を直した (v1.16.18 の音の作り替えで取り込みが外れていた)
-
-## v1.16.18
-
-- 音の出し方を RetroArch と同じ作りに全面作り替えた: OpenSL ES で出し、音専用のスレッドが大きな貯めから書き込む形にし、音の変換は sinc (RetroArch の Android 既定の品質)、レート制御も RetroArch の方式にした。これまでの音の修正と、アプリ独自の音の経路 (AAudio のコールバック方式や自前の変換) は全て外した。音の効果 (EQ・低音・クロスフィードなど) の設定は、音に効かなくなった
-- ボックスメニューの上のタブと下のゲーム名の位置がカートリッジメニューとずれていた問題を直した (端末の日本語フォントの実寸で描くよう統一)
-- 全てのメニューの上のタブに、お気に入りが1件以上あるときだけ「お気に入り」を追加した
-- シンプルなメニューの上の表記を正式名称 (ゲームボーイ／ゲームボーイカラー／ゲームボーイアドバンス) にした
-- ボックスメニューとカートリッジメニューで、長押しの並べ替えが実機で成立しなかった問題を直した (保持中に指がぶれると掴めなくなっていた)
-
-## v1.16.17
-
-- ゲームボーイの音の変換をコア本来の形に合わせた: コアの音を本来の速さ (131072Hz) で取り出し、端末の速さへの変換を sinc 補間に任せるようにした (これまでは 48000Hz へ一段で変換していた)。音の運び方 (バッファや時計補正) は変えていない。ゲームボーイアドバンスの音は変更なし
-
-## v1.16.16
-
-- ボックスメニューをカートリッジメニューに合わせた: 上のタブを正式名称 (ゲームボーイ／ゲームボーイカラー／ゲームボーイアドバンス) にし、ピルと文字の大きさをカートリッジ側の描画式に合わせた。設定アイコンの歯車が薄く描かれていた不具合を直した (円用の薄い色設定のまま歯車を描いていた)。下のゲーム名の文字の位置をカートリッジ側に合わせた
-- お気に入りが無いときは「お気に入りのみ表示」をグレーアウトし、押せないようにした
-- 並べ替えで表示が一瞬真っ白になる問題を直した (カートリッジメニューは新しい一覧が揃ってから入れ替える。リスト表示は新しい画像が届くまで今の画像を消さない)
-- 全てのメニュー (リスト／ボックス／カートリッジ) とお気に入り表示で、長押しで掴んで並べ替えできるようにした。並べ替えた順序は記憶され、並べ替えの選択肢に「手動」が加わった。長押しして動かさずに離した場合は、これまで通りそのゲームのメニューが開く
-
-## v1.16.15
-
-- 音の診断の有効化を、共通設定のスイッチ「音の診断を記録する」に変更した（手でファイルを作る方式は廃止）。オンにすると診断ファイルが自動で作られ、ダウンロードフォルダの mGBA の中に `audio_diag.txt` として置かれる
-
-## v1.16.14
-
-- 終了時の自動ステートセーブ（次回は続きから）の既定をオフにした。共通設定の「終了時に自動でステートセーブし、次回は続きから」で変更できる（既に自分で切り替えたことがある場合は、その設定がそのまま残る）
-
-## v1.16.13
-
-- ゲームボーイの音の診断を、記録フォルダの `audio_diag.txt` にファイルとして書くようにした（音の出方は変えていない、切り分け専用）。記録フォルダに空ファイル `audio_diag` を作って GB を遊ぶと、使った音声の経路・端末側のバッファ・不足と枯れの回数・たまりの最小値・時計のずれが5秒ごとに記録される
-
-## v1.16.12
-
-- カートリッジのメニューで個別設定を B で閉じるとアプリがエラーで落ちた：閉じる片付けの最中にキーが届くと落ちる作りだったことと、棚を開き直す処理が片付けの完了を待っていなかったことが原因。キーの受け方を直し、片付けが終わってから棚を開き直すようにした
-- ボックスのメニューの名前札と歯車が 3D と違って見えた：描画の数値ではなく、安全余白の取り方（帯の分だけ見ていて、画面の切り欠きを含んでいなかった）と、窓の使い方（画面の端まで使っていなかった）が 3D と違っていた。どちらも 3D 側に合わせた
-- ゲームボーイの音のブツブツ（未検証の候補）：端末側の音の通り道が低遅延の経路で開かれ、端末側に並ぶ音が数msしかなかったため、アプリ側の貯めが効いていなかった可能性が高い。ゲームボーイのときだけ、端末側の段が大きい通り道で開くようにした（音の遅れは増えます）。診断は、記録フォルダに `audio_diag` という空ファイルを作ると有効になるようにした
-
-## v1.16.11
-
-- ボックスアートのメニューを、3D のカートリッジのメニューと見た目をそろえ直した：見えるのは真ん中と両隣だけ（端へ行くほど薄くなる）、項目どうしの隙間、床への影、アートが無いときの札（紺地に白字）、切り替えの動き・ドラッグの歩幅・離したときの吸着を、3D 側の実レンダーで測った値に合わせた。ボックスアートの大きさと隣の倍率は変えていない
-- 設定（歯車）をタップすると一瞬画面が乱れた：メニューの窓が、上下の帯を隠す処理を表示のあとにしていたため、帯ありの状態で一瞬前面に出ていた。表示の前に隠すようにした
-- 個別メニュー（ゲームのメニュー）を開いたあと B ボタンを押すとアプリが閉じることがあった：コントローラーの B が「戻る」のキーで届く場合に、閉じる処理がアプリ側まで素通りしていた。コントローラー由来の「戻る」ではアプリも棚も閉じないようにした（端末自身の戻る操作は従来どおり）
-- ゲームボーイの音のブツブツが残っていた：端末の音声時計とのずれを直す仕組みがゲームボーイでは全部切られていたので、出口の実測時計で直すようにした。端末へ渡す側のバッファの下限を 64ms に上げて再生中も保つようにし、音声の処理を別の CPU へ移すようにした（遅延は最大で約 24ms 増えます）。切り分け用の診断ログ（設定 `android.audioDiag=1`、既定はオフ）も入れた
-
-## v1.16.10
-
-- ボックスアートのメニューを、3D のカートリッジのメニューと見た目をそろえた：背景の点の間隔・大きさ（実レンダーで実測した値）、名前の札は一覧が空でも出す・お気に入りには「★ 」を付ける、一覧が空のときの文字は出さない。ボックスアートの大きさは変えていない
-- タッチ操作では X・Y のボタン自体が無く、連射ができなかった：既定の見た目（RetroArch）で X・Y を「無いボタン」として捨てていたため。X ＝ A の連射・Y ＝ B の連射として常に出すようにし、設定の「連射ボタンを表示する」は無くした。あわせて、ボタンの入れ替えで X・Y まで入れ替わっていた点と、USB 直接読みでは連射が届いていなかった点も直した
-- ゲームボーイの音のブツブツが残っていた：RetroArch と同じ読み出し方にしたときの印（再生中かどうか）が戻らなくなり、フレームスキップが効きっぱなしになっていた。端末へ渡す側のバッファも約 8〜12ms 分しかなく、こちらの詰まりを吸収できていなかったので約 40ms を下限にした。音の速さを変える仕組みが 2 重に動いていた点も、RetroArch と同じく 1 つにそろえた
-
-## v1.16.9
-
-- X ボタン ＝ A の連射、Y ボタン ＝ B の連射が効かなかった不具合を直した：ゲームがボタンを読むたびに入れ直す処理（入力の遅れを減らす仕組み）が、連射の分を足していなかったため、連射が消えていた。ランアヘッド・先読み・半フレーム入力の所も同じく直した
-- 前の版で保存したボタンの割り当て（全体・コントローラーごと）でも、X ＝ A の連射、Y ＝ B の連射になるようにそろえた（1 回だけ）
-- ネットからチートを探す：日本のソフトには日本版のチートだけを出すようにした（チートのコードは地域で番地が違い、海外版のコードは日本版では効かない）。前は海外版のチートが並んで日本版が埋もれていた。名前の「&」「_」「and」の違いでも見つかるようにした
-- ネットからチートを探す：一覧の最後に「名前で探す…」を追加（英語・ローマ字で入れると、チート集から地域の合うものを探せる）
-- ゲームボーイの音：RetroArch と同じ読み出し方にした。前は、出力が少しでも足りないと約 85ms 音を止めてためなおしていて、ブツッと聞こえていた。足りない分だけを埋めてすぐ続けるようにした。音のスレッドの CPU の移動・出力の時計に合わせた速さの調整・重い場面での自動のため直しも、ゲームボーイでは RetroArch と同じく行わない
-
-## v1.16.8
-
-- シンプルなメニューのボタンを、ボックスアート・3D のメニューと同じにした：X → ゲームのメニュー、Y → 設定、START → メニュー（右上の「︙」）、L・R → 機種の切り替え、B では閉じない
-- ボックスアートのメニュー：3D のメニューと同じく画面いっぱい（上下の帯を隠す）にして、上のタブ・下のゲーム名の位置と大きさが 3D と同じ計算で合うようにした。ボックスアートを 3D のカートリッジと同じ大きさ（上下のメニューのあいだの 1/1.12）に少し小さくした
-- 3D のメニューで X → ゲームのメニュー → B で閉じたとき、アプリごと閉じることがあったのを直した（Godot が「戻る」で自分を終わらせないようにし、コントローラーのボタンの直後・画面を開いた直後の「戻る」は使わない）
