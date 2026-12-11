@@ -779,22 +779,20 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         updateSummaries()
     }
 
-    /** GBC 専用のソフト（ヘッダーの 0x143 が 0xC0） */
+    /** GBC 専用のソフト（ヘッダーの 0x143 が 0xC0）。フォルダの ROM は uri からヘッダーを読む */
     private fun cgbOnly(): Boolean = runCatching {
-        val f = store.listRoms().firstOrNull { it.name == romName }?.file ?: return@runCatching false
-        java.io.RandomAccessFile(f, "r").use { r -> if (r.length() < 0x150) false else { r.seek(0x143); r.read() == 0xC0 } }
+        val e = store.listRoms().firstOrNull { it.name == romName } ?: return@runCatching false
+        val h = store.headerBytes(e) ?: return@runCatching false
+        h.size >= 0x150 && h[0x143] == 0xC0.toByte()
     }.getOrDefault(false)
 
     /**
      * スーパーゲームボーイ対応のソフト（ヘッダーの 0x146 が 0x03 で、旧ライセンシ 0x14B が 0x33）。
-     * コアの GBValidModels と mgba_jni の sgbRun 判定と同じ。ヘッダーが読めないときは「対応」とみなし、項目を隠さない。
+     * コアの GBValidModels と同じ判定（RomStore.sgbCapable）。ヘッダーが読めないときは「対応」とみなし、項目を隠さない。
+     * フォルダの ROM はファイルを持たないため、前は常に「対応」になって項目が隠れなかった。
      */
-    private fun sgbCapable(): Boolean = runCatching {
-        val f = store.listRoms().firstOrNull { it.name == romName }?.file ?: return@runCatching true
-        java.io.RandomAccessFile(f, "r").use { r ->
-            if (r.length() < 0x150) true else { r.seek(0x146); val s = r.read(); r.seek(0x14B); s == 0x03 && r.read() == 0x33 }
-        }
-    }.getOrDefault(true)
+    private fun sgbCapable(): Boolean =
+        store.sgbCapable(store.listRoms().firstOrNull { it.name == romName })
 
     /*
      * 「機種」の選択肢は、そのソフトで意味のあるものだけを出す（選べないものをグレーで見せる方式はやめた）。

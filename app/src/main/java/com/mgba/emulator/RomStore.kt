@@ -56,6 +56,42 @@ class RomStore(private val context: Context) {
             .sortedWith(compareByDescending<RomEntry> { lastPlayed(it.name) }.thenBy { it.name.lowercase() })
     }
 
+    /**
+     * ROM のヘッダー先頭 [count] バイトを読む。
+     * アプリ内に取り込んだ ROM はファイルから、フォルダの ROM（file が無いもの）は uri から読む。
+     * 前はファイルしか見ていなかったため、フォルダの ROM ではヘッダーが読めず、
+     * 判定が常に「読めないときの既定」に落ちていた（スーパーゲームボーイの枠の門番が効かなかった原因）
+     */
+    fun headerBytes(e: RomEntry, count: Int = 0x150): ByteArray? {
+        val src: java.io.InputStream? = when {
+            e.file != null -> runCatching { java.io.FileInputStream(e.file) }.getOrNull()
+            e.uri != null -> runCatching { context.contentResolver.openInputStream(e.uri) }.getOrNull()
+            else -> null
+        }
+        return src?.use { s ->
+            runCatching {
+                val b = ByteArray(count)
+                var n = 0
+                while (n < count) {
+                    val rd = s.read(b, n, count - n)
+                    if (rd <= 0) break
+                    n += rd
+                }
+                if (n == 0) null else if (n == count) b else b.copyOf(n)
+            }.getOrNull()
+        }
+    }
+
+    /**
+     * スーパーゲームボーイ対応のソフトか（ヘッダーの 0x146 が 0x03 で、旧ライセンシ 0x14B が 0x33。
+     * コアの GBValidModels と同じ判定）。ヘッダーが読めないときは「対応」とみなす（枠を消さない）
+     */
+    fun sgbCapable(e: RomEntry?): Boolean {
+        val h = e?.let { headerBytes(it) } ?: return true
+        if (h.size < 0x150) return true
+        return h[0x146] == 0x03.toByte() && h[0x14B] == 0x33.toByte()
+    }
+
     fun lastPlayed(name: String): Long = prefs.getLong("played:$name", 0L)
 
     /** ライブラリの ROM から CRC32 で探す（大きさが合うものだけ計算する。結果は覚えておく） */
@@ -461,6 +497,8 @@ class RomStore(private val context: Context) {
         if (sameAsEarlier) File(saveDir, saveKey(romName) + "_${player}P.sav") else saveFile(romName)
     fun stateFile(romName: String, slot: Int) = File(stateDir, saveKey(romName) + ".ss" + slot)
     fun stateThumb(romName: String, slot: Int) = File(stateDir, saveKey(romName) + ".ss" + slot + ".png")
+    /** 「状態を保存して一覧に戻る」専用のステート。スロット（.ss0〜6）とは別で、スロットの一覧には出ない。次回起動時に読み込むか聞く */
+    fun resumeStateFile(romName: String) = File(stateDir, saveKey(romName) + ".ssresume")
     fun thumbFile(romName: String) = File(thumbDir, saveKey(romName) + ".png")
     fun cheatFile(romName: String) = File(cheatDir, saveKey(romName) + ".cheats")
     fun overridesFile() = File(context.filesDir, "overrides.ini")

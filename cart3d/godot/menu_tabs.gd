@@ -115,7 +115,8 @@ func rect() -> Rect2:
 		return Rect2()
 	return _menu.get_global_rect()
 
-# タブ列が今の見た目で必要とする幅（狭い画面で小さくするかの判断に使う）
+# タブ列が今の見た目で必要とする幅。小さい表示にするかの判断には使わない
+# （判断は shelf.gd 側で、ボックス側と共通の固定値で行う）。実測の確認用に残す
 func required_width() -> float:
 	if _menu == null:
 		return 0.0

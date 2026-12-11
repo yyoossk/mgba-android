@@ -389,6 +389,13 @@ static void sgbbReset(void) {
 	sgbbWanted = false;
 }
 
+/* スーパーゲームボーイに対応していない ROM では、設定がどう入ってきても枠を出さない。
+ * アプリ側の門番（設定の読み取り）が効かない経路があっても、実際に読み込む ROM の
+ * ヘッダーを見た本体側で止めるためのもの（mgba_jni の読み込み処理から呼ばれる） */
+static void sgbbForceOff(void) {
+	sgbbWanted = false;
+}
+
 static void sgbbSetSavePath(const char* savePath) {
 	if (savePath && savePath[0]) snprintf(sgbbPath, sizeof(sgbbPath), "%s.sgbborder", savePath);
 	else sgbbPath[0] = 0;

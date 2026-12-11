@@ -589,6 +589,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             intent.removeExtra(EXTRA_LOAD_STATE)
             val ok = NativeLib.loadState(path)
             Toast.makeText(this, if (ok) R.string.state_core_switched else R.string.state_failed, Toast.LENGTH_LONG).show()
+        } else if (!linked && store.resumeStateFile(romName).exists()) {
+            // 「状態を保存して一覧に戻る」で保存した専用ステートがある：読み込むか聞く（自動ステートより優先）
+            askLoadResumeState(store.resumeStateFile(romName))
         } else if (!linked && config.bool("autoState", false) && auto.exists()) {
             if (StateVersion.differs(auto, NativeLib.getRomCrc()) != null) {
                 // パッチの版が変わった：続きからのステートは読み込まない（おかしくなることがあるため）
@@ -3273,6 +3276,65 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         confirmStateVersion(file) { loadStateOrSwitch(file, getString(R.string.state_loaded, slot)) }
     }
 
+    /** 「終了して一覧に戻る」の確認（本当に戻るか聞く） */
+    private fun confirmQuitToList() {
+        showDialog(PadDialog(this)
+            .setTitle(R.string.quit_confirm_title)
+            .setMessage(R.string.quit_confirm_msg)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.menu_quit) { _, _ -> finish() })
+    }
+
+    /**
+     * 「状態を保存して一覧に戻る」の確認。保存先はスロットとは別の専用ファイルで、
+     * 次回そのゲームを起動したときに読み込むか聞く（askLoadResumeState）
+     */
+    private fun confirmSaveQuit() {
+        showDialog(PadDialog(this)
+            .setTitle(R.string.save_quit_confirm_title)
+            .setMessage(R.string.save_quit_confirm_msg)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.save_quit_do) { _, _ ->
+                val file = store.resumeStateFile(romName)
+                val ok = NativeLib.saveState(file.absolutePath)
+                if (ok) markStateVersion(file)
+                Toast.makeText(this, if (ok) R.string.state_saved_resume else R.string.state_failed, Toast.LENGTH_SHORT).show()
+                if (ok) finish() // 保存できなかったときは、続きを失わないようゲームに残る
+            })
+    }
+
+    /** 専用の続きステートと、その書き添え（版・設定）を消す */
+    private fun deleteResumeState(file: File) {
+        runCatching { file.delete() }
+        runCatching { StateVersion.file(file).delete() }
+        runCatching { sigFile(file).delete() }
+    }
+
+    /**
+     * 起動したとき：「状態を保存して一覧に戻る」で保存した専用ステートがあれば、読み込むか聞く。
+     * 初期位置は「読み込む」（肯定ボタン）。どちらを選んでも、使い終わった専用ステートは消す（毎回聞かれないように）
+     */
+    private fun askLoadResumeState(file: File) {
+        if (StateVersion.differs(file, NativeLib.getRomCrc()) != null) {
+            // パッチの版が変わった：続きからのステートは読み込まない（おかしくなることがあるため）。聞かずに消す
+            deleteResumeState(file)
+            Toast.makeText(this, R.string.state_resume_other_version, Toast.LENGTH_LONG).show()
+            return
+        }
+        menuOpen = true
+        NativeLib.setPaused(true)
+        showDialog(PadDialog(this)
+            .setTitle(R.string.resume_state_title)
+            .setMessage(R.string.resume_state_msg)
+            .setPositiveButton(R.string.resume_state_load) { _, _ ->
+                val ok = NativeLib.loadState(file.absolutePath)
+                deleteResumeState(file)
+                Toast.makeText(this, if (ok) R.string.resumed else R.string.state_failed, Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(R.string.resume_state_skip) { _, _ -> deleteResumeState(file) }
+            .setCancelable(false))
+    }
+
     /**
      * 項目の一覧を出す。戻るで閉じたら、parent があればそこへ戻る（RetroArch のメニューと同じ）。
      * onSide があるときは、選んでいる行でコントローラーの十字キー左右が効く（上下移動・決定・戻るは従来どおり）。
@@ -3345,8 +3407,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         items += sub(R.string.menu_cat_settings) to { showSettingsMenu() }
         items += sub(R.string.menu_cat_help) to { showHelpMenu() }
         items += getString(R.string.menu_reset) to { NativeLib.reset() }
-        items += getString(R.string.menu_quit) to { finish() }
-        items += getString(R.string.exit_app) to { showDialog(ExitApp.dialog(this) { ExitApp.now(this) }) } // 一番下：「mGBAを終了」（全メニュー共通の確認と処理）
+        items += getString(R.string.menu_quit) to { confirmQuitToList() } // 確認を出してから一覧に戻る
+        items += getString(R.string.menu_save_quit) to { confirmSaveQuit() } // 一番下：「状態を保存して一覧に戻る」（「mGBAを終了」はゲーム中のメニューには出さない）
         showItems(NativeLib.getGameTitle().trim().ifEmpty { romName.substringBeforeLast('.') }, items, null) { pos, dir ->
             // 「ステートのスロット」の行にいるときだけ、十字キー左右で番号をその場で変える（端では反対側へ回る）
             if (pos != slotRow) null else {

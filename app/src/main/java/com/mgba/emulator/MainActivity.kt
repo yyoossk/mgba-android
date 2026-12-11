@@ -277,13 +277,16 @@ class MainActivity : AppCompatActivity() {
      * BoxMenuView.drawGear と同じ描き方：半透明の暗い紫（argb 31,42,36,64）の円の中に、
      * 歯車（R.drawable.box_menu_gear）を内側 12/60 あけて描く。
      * 大きさは円が 28dp、歯車の字形はその 36/60 で約 16.8dp。左の「探す」や真ん中の
-     * 絞り込みの文字（15〜16sp）と同じくらいの大きさにしてある
+     * 絞り込みの文字（15〜16sp）と同じくらいの大きさにしてある。
+     * 歯車は円と別の paint で不透明に描く（円と同じ paint だと alpha 31 が歯車にも効いて、
+     * 約 12% の濃さになり、ボックス／カートリッジの歯車と色が違って見えた）
      */
     private fun gearOverflowIcon(): Drawable {
         val size = (28 * resources.displayMetrics.density + 0.5f).toInt()
         val gearBmp = BitmapFactory.decodeResource(resources, R.drawable.box_menu_gear)
         return object : Drawable() {
             private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true }
+            private val gearPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true; color = Color.WHITE; alpha = 255 }
             override fun getIntrinsicWidth() = size
             override fun getIntrinsicHeight() = size
             override fun draw(canvas: Canvas) {
@@ -292,7 +295,7 @@ class MainActivity : AppCompatActivity() {
                 if (gearBmp != null) {
                     val padX = bounds.width() * 12f / 60f
                     val padY = bounds.height() * 12f / 60f
-                    canvas.drawBitmap(gearBmp, null, RectF(bounds.left + padX, bounds.top + padY, bounds.right - padX, bounds.bottom - padY), paint)
+                    canvas.drawBitmap(gearBmp, null, RectF(bounds.left + padX, bounds.top + padY, bounds.right - padX, bounds.bottom - padY), gearPaint)
                 }
             }
             override fun setAlpha(alpha: Int) { paint.alpha = alpha }
@@ -854,6 +857,7 @@ class MainActivity : AppCompatActivity() {
             9 -> ExitApp.now(this) // 3D の画面で確認済みの「mGBAを終了」：そのまま終わる
             // 以下はシンプルメニューと共通の項目（並びを全メニューで統一したときにボックス／カートリッジへ追加）
             10 -> fetchBoxArt(store.listRoms()) // ボックスアートをまとめて取ってくる（カートリッジのラベルも一緒に取る）
+            18 -> fetchLabels(store.listRoms()) // ラベルをまとめて取ってくる（カートリッジメニュー専門。ボックスアート一括は棚では出さない）
             11 -> startMultibootReceive() // マルチブート受信
             12 -> showBackupExport() // セーブを一括で書き出す
             13 -> showBackupImport() // バックアップから戻す
@@ -972,6 +976,19 @@ class MainActivity : AppCompatActivity() {
                 if (box || label) runOnUiThread { adapter.notifyDataSetChanged(); boxMenu.refreshArt() }
             }
             runOnUiThread { Toast.makeText(this, getString(R.string.boxart_done, got, list.size), Toast.LENGTH_LONG).show() }
+        }
+    }
+
+    /** ラベルをまとめて取ってくる（カートリッジメニューの歯車だけに出す。進み具合の出し方はボックスアートの一括取得と同じ） */
+    private fun fetchLabels(list: List<RomStore.RomEntry>) {
+        Toast.makeText(this, R.string.label_fetching, Toast.LENGTH_SHORT).show()
+        io.execute {
+            var got = 0
+            for (e in list) {
+                val label = runCatching { CartLabels.fetch(this, store, e) }.getOrDefault(false)
+                if (label) { ++got; runOnUiThread { adapter.notifyDataSetChanged(); boxMenu.refreshArt() } }
+            }
+            runOnUiThread { Toast.makeText(this, getString(R.string.label_done, got, list.size), Toast.LENGTH_LONG).show() }
         }
     }
 

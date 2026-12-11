@@ -3896,6 +3896,25 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 		gbxSgbApplyConfig(); /* SGB で遊んだときの色を、GB・GBC でも使う */
 	}
 	if (!bootBios) romHeaderCheck(rom); /* 第29弾：ヘッダーが壊れた ROM は BIOS の起動画面を飛ばす */
+	/* スーパーゲームボーイに対応していない ROM では、設定の出どころにかかわらず枠を出さない。
+	 * アプリ側の門番はライブラリの一覧経由でヘッダーを読むため、フォルダの ROM（ファイルを持たず
+	 * uri だけ）では「対応」と誤判定して門番が効かなかった（実機で枠が出続けた原因）。
+	 * ここでは、実際に読み込む ROM（パッチ適用後）そのもののヘッダーで判定し直し、
+	 * コアが描く枠（sgb.borders）と取り出した枠の重ね表示（sgbBorderAny）の両方を止める。
+	 * 判定はコアの GBValidModels と同じ（0x146 が 0x03 で、旧ライセンシ 0x14B が 0x33）。
+	 * ヘッダーが読めないときは今までどおり設定に従う（枠を消さない） */
+	if (!bootBios && core->platform(core) == mPLATFORM_GB && rom) {
+		uint8_t hdr[0x50];
+		memset(hdr, 0, sizeof(hdr));
+		off_t pos = rom->seek(rom, 0, SEEK_CUR);
+		bool got = rom->seek(rom, 0x100, SEEK_SET) == 0x100 && rom->read(rom, hdr, sizeof(hdr)) == (ssize_t) sizeof(hdr);
+		if (got && !(hdr[0x46] == 0x03 && hdr[0x4B] == 0x33)) {
+			mCoreConfigSetValue(&core->config, "sgb.borders", "0");
+			sgbbForceOff();
+			LOGI("スーパーゲームボーイに対応していない ROM のため、枠を出しません");
+		}
+		if (pos >= 0) rom->seek(rom, pos, SEEK_SET);
+	}
 	mCoreLoadForeignConfig(core, &core->config);
 
 	videoBuffer = calloc(MAX_W * MAX_H, sizeof(color_t));

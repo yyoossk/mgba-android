@@ -312,24 +312,19 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         else -> R.string.boxmenu_tab_all
     }
 
-    private val measurePaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
-
     /*
      * 狭い画面でタブを小さくするかの判定は、3D 側（shelf.gd の _on_viewport_resized）と
-     * 同じ物差しにする：小さくないとき（文字 26・左右の余白 22・間 10）の一列の実測幅に
-     * 左端 18 と歯車の分 96 を足し、画面の幅（右の帯を引いたもの）を超えたら小さくする。
-     * 前は固定の境目（1060）で見ていたため、お気に入りタブが増えて 3D 側だけが
-     * 小さくなった画面で、タブの大きさ・字の位置が 3D 側と大きくずれていた。
-     * お気に入りタブも tabIds に入っているので、幅の実測にそのまま含まれる
+     * 全く同じ式・同じ固定値で決める。必要幅はフォントの実測ではなく、3D 側の実測
+     * （お気に入りなし 958 / あり 1142）に余裕を足した固定値（960 / 1144）。
+     * 前は両側ともフォントの実測幅で決めていたが、境界の余裕が数単位しかない画面
+     * （1920×1080 では必要 1072 に対して境界 1067）では、端末のフォント・字の
+     * 詰め方・実測の丸めのわずかな違いで片側だけが小さい表示に切り替わり、
+     * タブの大きさが全く違って見えた（v1.16.31 でも実機で再発した）。
+     * 固定値なら、同じ画面の幅・同じお気に入りの有無・同じ帯の幅では、
+     * 両側が必ず同じ判断になる
      */
     private fun compact(): Boolean {
-        measurePaint.typeface = uiFont
-        measurePaint.textSize = 26f * u
-        var required = 0f   // Godot の単位
-        for ((i, id) in tabIds.withIndex()) {
-            if (i > 0) required += 10f
-            required += measurePaint.measureText(context.getString(tabLabelRes(id))) / u + 44f
-        }
+        val required = if (TAB_FAV in tabIds) 1144f else 960f
         return 18f + insetL() + required + 96f > vpW - insetR()
     }
 
@@ -378,10 +373,11 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         // Button が実フォントの行の高さで決まるので、こちらも同じ行の高さにすれば、
         // 端末のフォントが何であってもピルの高さと字の位置が 3D 側とそろう
         val fm = textPaint.fontMetrics
-        // 行の高さは ascent + descent のみ（leading は Godot 側の行の高さに入らない）で、
-        // Godot の文字組みが行の高さを整数の単位に切り上げるのに合わせ、
-        // 単位（Godot の座標）に直してから切り上げて戻す
-        val lineH = ceil((fm.descent - fm.ascent) / u - 0.001f) * u
+        // 行の高さは ascent + descent のみ（leading は Godot 側の行の高さに入らない）。
+        // Godot 側は ascent と descent を別々に外側へ切り上げる（Noto CJK では
+        // 31 + 8 = 39）ので、こちらも別々に切り上げる。合計してから切り上げると
+        // 1 単位小さく（38）なり、字の上下位置が 3D 側と半単位ずれる
+        val lineH = (ceil(-fm.ascent / u - 0.001f) + ceil(fm.descent / u - 0.001f)) * u
         // ピルの高さは Godot 側の実際の並び方に合わせる。Godot のタブ列（HBoxContainer）は
         // 最初に通常の大きさ（文字 26）で並んだときの高さのまま広がり、小さい表示
         // （文字 18）に切り替わっても列の高さは縮まない（ボタンだけが列いっぱいに伸び、
@@ -449,8 +445,11 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         val name = TextUtils.ellipsize(shown, textPaint, (captionRect.width() - 56f * u).coerceAtLeast(0f), TextUtils.TruncateAt.END).toString()
         // 字の位置はフォントの実測（FontMetrics）で、行の箱を札の上下中央に置く
         // （Godot 側の Label が縦中央で同じことをしている）
+        // 行の高さはタブと同じく ascent と descent を別々に切り上げたもの
+        // （Godot 側の Label が使う行の高さ。Noto CJK の文字 36 では 42 + 11 = 53）。
+        // 前は leading 込みの生の合計（約 52.1）で、字が半単位ほど下にずれていた
         val fm = textPaint.fontMetrics
-        val lineH = fm.descent - fm.ascent + fm.leading
+        val lineH = (ceil(-fm.ascent / u - 0.001f) + ceil(fm.descent / u - 0.001f)) * u
         val baseline = captionRect.top + (captionRect.height() - lineH) / 2f - fm.ascent
         c.drawText(name, captionRect.centerX() - textPaint.measureText(name) / 2, baseline, textPaint)
     }

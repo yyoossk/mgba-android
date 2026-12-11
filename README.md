@@ -843,6 +843,20 @@ Lua は MIT License（`external/lua`）、rcheevos は MIT License（`external/r
   - 設定の一番上の「メニューの見た目」も同じ選択肢
 - 使われなくなった切り替えの文言を全言語から消した
 
+## v1.16.33
+- メニューごとに必要な項目だけが出るよう直しました（カートリッジメニューからボックスアートの一括取得を外し、代わりに「ラベルをまとめて取ってくる」を追加しました）
+- Fixed the menus so that only the items each menu needs are shown (removed the bulk box art download from the cartridge menu and added "Download all labels" in its place)
+- シンプルメニューの歯車の色が他のメニューと違っていた問題を直しました
+- Fixed the gear icon in the simple menu having a different color from the other menus
+- ボックスメニューのタブの大きさがカートリッジメニューと違っていた問題を直しました
+- Fixed the tab size in the box menu being different from the cartridge menu
+- スーパーゲームボーイに対応していないゲームで枠が表示され続ける問題を直しました
+- Fixed Super Game Boy borders continuing to appear for games that do not support the Super Game Boy
+- プレイ中メニューの一番下を「状態を保存して一覧に戻る」に変えました（確認のポップアップつきです。次にそのゲームを始めるとき、保存した状態から再開するか聞きます）
+- Changed the bottom item of the in-game menu to "Save state and quit to game list" (with a confirmation popup; next time you start that game, you will be asked whether to resume from the saved state)
+- 「終了して一覧に戻る」にも確認のポップアップを追加しました
+- Added a confirmation popup to "Quit to the game list" as well
+
 ## v1.16.32
 - カートリッジの色の自動判定を実物と照合し、間違っていた3件を直しました
 - Checked the automatic cartridge color detection against the real cartridges and fixed three mistakes

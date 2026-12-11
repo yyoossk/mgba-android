@@ -21,15 +21,12 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
 
     /**
      * スーパーゲームボーイ対応のソフト（ヘッダーの 0x146 が 0x03 で、旧ライセンシ 0x14B が 0x33）。
-     * 設定画面の sgbCapable() と同じ判定。ヘッダーが読めないときは「対応」とみなす（枠を消さない）。
+     * 設定画面の sgbCapable() と同じ判定（RomStore.sgbCapable）。ヘッダーが読めないときは「対応」とみなす（枠を消さない）。
+     * フォルダの ROM はファイルを持たない（uri だけ）ので、uri からヘッダーを読む。
+     * 前はファイルしか見ておらず、フォルダの ROM では常に「対応」になって枠の門番が効かなかった。
      */
     val sgbCapable: Boolean by lazy {
-        runCatching {
-            val f = store.listRoms().firstOrNull { it.name == romName }?.file ?: return@runCatching true
-            java.io.RandomAccessFile(f, "r").use { r ->
-                if (r.length() < 0x150) true else { r.seek(0x146); val s = r.read(); r.seek(0x14B); s == 0x03 && r.read() == 0x33 }
-            }
-        }.getOrDefault(true)
+        store.sgbCapable(store.listRoms().firstOrNull { it.name == romName })
     }
 
     val global: SharedPreferences = globalPrefs(context)

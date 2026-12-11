@@ -201,16 +201,17 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             // 一番上は「メニューの見た目」（どのメニューでも同じ 1 つの項目。v1.16.7）。並びの番号 → 一覧の画面に渡す番号
             // （0 設定・1 並び順・2 お気に入り・3 シンプル・4 追加・5 ボックスアート。7 ＝ 見た目を選ぶ画面をここで出す。8 ＝ 並び変えの画面。
             //  9 ＝ 一番下の「mGBAを終了」：確認はこの画面で出し、終了そのものは一覧の画面（本体のプロセス）でする。
-            //  10〜17 ＝ シンプルメニューと共通の項目（ボックスアート一括・マルチブート・バックアップ書出/読込・起動テスト・セーブ同期・ログ・情報）。
+            //  10〜17 ＝ シンプルメニューと共通の項目（マルチブート・バックアップ書出/読込・起動テスト・セーブ同期・ログ・情報）。
+            //  18 ＝ ラベルをまとめて取ってくる（このメニュー専門。「ボックスアートをまとめて取ってくる」は棚では出さない）。
             //  項目の並びは全メニューでシンプルメニューと統一）
-            val codes = intArrayOf(7, 8, 1, 2, 10, 11, 12, 13, 14, 15, 0, 16, 17, 4, 9)
+            val codes = intArrayOf(7, 8, 1, 2, 18, 11, 12, 13, 14, 15, 0, 16, 17, 4, 9)
             // お気に入りが無いときは「お気に入りだけ表示」の行（4 番目）を灰色にして選べなくする。
             // 既にオンのときは、外せるよう有効のままにする
             val disabled = if (Library.favorites(prefs).isEmpty() && !prefs.getBoolean("onlyFavorites", false)) setOf(3) else emptySet()
             PadDialog(this)
                 .setItemsGreyed(arrayOf(getString(R.string.pg_libraryStyle_title), getString(R.string.menu_reorder), getString(R.string.menu_sort),
                     (if (prefs.getBoolean("onlyFavorites", false)) "✓ " else "") + getString(R.string.menu_only_fav),
-                    getString(R.string.menu_boxart_all),
+                    getString(R.string.menu_label_all),
                     getString(R.string.menu_multiboot),
                     getString(R.string.menu_backup_export),
                     getString(R.string.menu_backup_import),

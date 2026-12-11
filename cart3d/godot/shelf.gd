@@ -1088,10 +1088,15 @@ func _on_viewport_resized() -> void:
 	if _tabs != null:
 		_tabs.set_left(18.0 + ins.x)
 	# 狭い画面ではタブを小さくして全部のタブを幅に収める（歯車の分をあけて）。
-	# お気に入りタブが増えると必要幅も増えるので、固定の境目ではなく実測の幅で決める
+	# 判断はボックス側 (BoxMenuView.kt) と全く同じ式・同じ固定値で決める。
+	# 前はフォントの実測幅 (required_width) で決めていたが、境界の余裕が数単位しか
+	# ない画面（1920×1080 では必要 1072 に対して境界 1067）では、端末のフォント・
+	# 字の詰め方・実測の丸めのわずかな違いで 3D 側とボックス側の判断が食い違い、
+	# タブの大きさが全く違って見えた。必要幅は実測値（お気に入りなし 958 /
+	# あり 1142）に余裕を足した固定値にして、両側で必ず同じ判断になるようにする
 	if _tabs != null:
 		_tabs.set_compact(false)
-		var need: float = 18.0 + ins.x + float(_tabs.required_width()) + 96.0
+		var need: float = 18.0 + ins.x + (1144.0 if _tabs.fav_visible() else 960.0) + 96.0
 		_tabs.set_compact(need > vp.x - ins.y)
 	if vp.y < 100.0 or vp.x < 100.0:
 		return
