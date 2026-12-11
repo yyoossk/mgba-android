@@ -654,6 +654,7 @@ class MainActivity : AppCompatActivity() {
         CartLabels.resetMissOnce(this, store)
         CartLabels.resetLabelsOnce(this, store)
         RomIdent.resetMissOnce(this, store)
+        CartColors.resetAutoOnce(lib)
         // ボックスアートと、カートリッジのラベル（CartLabels）
         val todo = roms.filter { it.name !in boxQueued && (BoxArt.shouldTry(store, it.name) || CartLabels.shouldTry(store, it.name)) }
         if (todo.isEmpty()) return

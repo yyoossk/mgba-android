@@ -843,6 +843,16 @@ Lua は MIT License（`external/lua`）、rcheevos は MIT License（`external/r
   - 設定の一番上の「メニューの見た目」も同じ選択肢
 - 使われなくなった切り替えの文言を全言語から消した
 
+## v1.16.32
+- カートリッジの色の自動判定を実物と照合し、間違っていた3件を直しました
+- Checked the automatic cartridge color detection against the real cartridges and fixed three mistakes
+- ポケモンピンボールの日本版は黄色、ロックマンエグゼ5 チームオブカーネルの海外版は通常のグレーです
+- Pokémon Pinball (Japanese version) is yellow, and Mega Man Battle Network 5 Team Colonel (overseas version) is the regular gray
+- ポケットモンスター金・銀（日本版）の色の見本が表裏逆だったのを直しました
+- Fixed the color samples for Pokémon Gold and Silver (Japanese versions), which had been swapped with each other
+- 更新後の初回起動時に、自動判定の結果を1回だけ判定し直します（自分で選んだ色はそのままです）
+- On the first launch after updating, the automatic color detection results are redone once (colors you chose yourself are kept as they are)
+
 ## v1.16.31
 - 「mGBAを終了」を設定の中から、各メニューの一番下へ移動しました
 - Moved "Exit mGBA" out of Settings to the bottom of each menu

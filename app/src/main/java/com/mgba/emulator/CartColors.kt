@@ -48,8 +48,8 @@ object CartColors {
         Color("gb_gold", false, 0xFFC9A443.toInt(), sparkle = true, words = w(GOLD), exampleJa = "ポケモン 金（海外版）", exampleEn = "Pokémon Gold"),
         Color("gb_silver", false, 0xFFB9BDC2.toInt(), sparkle = true, words = w(SILVER), exampleJa = "ポケモン 銀（海外版）", exampleEn = "Pokémon Silver"),
         Color("gb_crystal", false, 0x9988C8F0.toInt(), clear = true, sparkle = true, words = w(CLEAR, LIGHTBLUE), exampleJa = "ポケモン クリスタル", exampleEn = "Pokémon Crystal"),
-        Color("gb_gray_blue", false, 0xFF8F8D8B.toInt(), words = w(GRAY, BLUE), exampleJa = "ポケモン 金（日本版）", exampleEn = "Pokémon Gold (Japan)"),
-        Color("gb_blue_gray", false, 0xFF3B62B8.toInt(), words = w(BLUE, GRAY), exampleJa = "ポケモン 銀（日本版）", exampleEn = "Pokémon Silver (Japan)"),
+        Color("gb_gray_blue", false, 0xFF1F2C57.toInt(), words = w(BLUE, GRAY), exampleJa = "ポケモン 金（日本版）", exampleEn = "Pokémon Gold (Japan)"),
+        Color("gb_blue_gray", false, 0xFF393A3E.toInt(), words = w(GRAY, BLUE), exampleJa = "ポケモン 銀（日本版）", exampleEn = "Pokémon Silver (Japan)"),
         Color("gb_white", false, 0xFFEDEDEA.toInt(), words = w(WHITE), exampleJa = "たまごっち・GB メモリカートリッジ", exampleEn = "Tamagotchi, GB Memory"),
         Color("gb_pink", false, 0xFFE98DB1.toInt(), words = w(PINK), exampleJa = "たまごっち など", exampleEn = "Tamagotchi and others"),
         Color("gb_lightblue", false, 0xFF92CBEA.toInt(), words = w(LIGHTBLUE), exampleJa = "たまごっち（音の出るもの）", exampleEn = "Tamagotchi with sound"),
@@ -110,6 +110,17 @@ object CartColors {
 
     fun userChoice(p: SharedPreferences, name: String) = p.getString(userKey(name), null)
 
+    /**
+     * 自動判定の直しが前の版を使っていた人にも届くよう、前に判定した結果（cartAuto:）を 1 回だけ消して、
+     * 必要になったときに判定し直させる。自分で選んだ色（cartColor:）は消さない
+     */
+    fun resetAutoOnce(p: SharedPreferences) {
+        if (p.getBoolean("cartAutoReset1", false)) return
+        val ed = p.edit()
+        for (k in p.all.keys) if (k.startsWith("cartAuto:")) ed.remove(k)
+        ed.putBoolean("cartAutoReset1", true).apply()
+    }
+
     /** このゲームのカートリッジの色。自動の色をまだ調べていなければ、型だけで決める */
     fun colorFor(p: SharedPreferences, e: RomStore.RomEntry): Color {
         byId(p.getString(userKey(e.name), null))?.let { return it }
@@ -160,7 +171,7 @@ object CartColors {
             "KYG" -> "gba_green_white"                   // ヨッシーの万有引力
             "B4W" -> "gba_red"                           // ロックマンエグゼ4 レッドサン
             "B4B" -> "gba_blue"                          // ロックマンエグゼ4 ブルームーン
-            "BRK" -> "gba_teal"                          // ロックマンエグゼ5 チーム オブ カーネル
+            "BRK" -> if (code.endsWith("J")) "gba_teal" else "gba_gray" // ロックマンエグゼ5 チーム オブ カーネル（色付きは日本版だけ。海外版は通常のグレー）
             else -> "gba_gray"
         }
     }
@@ -179,7 +190,8 @@ object CartColors {
             title.startsWith("POKEMON BLUE") -> return if (japan) "gb_gray" else "gb_blue"
             title.startsWith("POKEMON YELLOW") -> return if (japan) "gb_gray" else "gb_yellow"
             title.startsWith("POKEMON GREEN") -> return "gb_gray"
-            title.startsWith("POKECARD") || title.startsWith("POKEMON PINBALL") || title.startsWith("POKEPINBALL") -> return "gb_black"
+            title.startsWith("POKECARD") -> return "gb_black"
+            title.startsWith("POKEMON PINBALL") || title.startsWith("POKEMONPINBALL") || title.startsWith("POKEPINBALL") -> return if (japan) "gb_yellow" else "gb_black" // ポケモンピンボール（日本版だけ黄色。海外版は黒）
             title.startsWith("KIRBY TNT") || title.startsWith("KORO") -> return "gb_clear_pink"
             title.startsWith("DONKEYKONGLAND") || title.startsWith("DONKEY KONG LAND") -> return "gb_yellow"
         }
