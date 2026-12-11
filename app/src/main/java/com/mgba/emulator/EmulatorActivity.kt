@@ -3346,6 +3346,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         items += sub(R.string.menu_cat_help) to { showHelpMenu() }
         items += getString(R.string.menu_reset) to { NativeLib.reset() }
         items += getString(R.string.menu_quit) to { finish() }
+        items += getString(R.string.exit_app) to { showDialog(ExitApp.dialog(this) { ExitApp.now(this) }) } // 一番下：「mGBAを終了」（全メニュー共通の確認と処理）
         showItems(NativeLib.getGameTitle().trim().ifEmpty { romName.substringBeforeLast('.') }, items, null) { pos, dir ->
             // 「ステートのスロット」の行にいるときだけ、十字キー左右で番号をその場で変える（端では反対側へ回る）
             if (pos != slotRow) null else {

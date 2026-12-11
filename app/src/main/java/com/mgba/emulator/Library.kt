@@ -456,12 +456,17 @@ object BoxArt {
             val wr = regions(want)
             if (wt.isEmpty()) continue
             for (n in list) {
-                var score = if (normTitle(n) == wt) 2.0 else {
+                // 当てるかどうかの判定は、言葉の重なりそのもの（raw）で行う。地域の加点は候補の中での
+                // 順位付けだけに使う（加点でしきい値を超えさせると、言葉の重なりが弱い別々のゲーム
+                // ―― 例：ドラゴンクエストモンスターズ2 のルカとイル ―― を取り違えるため）
+                val raw = if (normTitle(n) == wt) 2.0 else {
                     val nw = words(n)
                     val inter = ww.count { it in nw }
                     if (inter == 0) continue
                     inter.toDouble() / (ww.size + nw.size - inter)
                 }
+                if (raw < 0.75) continue
+                var score = raw
                 val nr = regions(n)
                 if (wr.isNotEmpty() && nr == wr) score += 0.3
                 else if (wr.contains("Japan") && nr.contains("Japan")) score += 0.2
@@ -469,7 +474,7 @@ object BoxArt {
                 if (score > bestScore) { bestScore = score; best = n }
             }
         }
-        return if (bestScore >= 0.75) best else null
+        return best
     }
 
     private fun download(url: String): ByteArray? {

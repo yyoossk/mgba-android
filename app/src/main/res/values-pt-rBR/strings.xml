@@ -190,11 +190,10 @@
     <string name="external_display_on">Mostrando o jogo na tela externa (o celular funciona como controle)</string>
     <string name="menu_search">Buscar</string>
     <string name="search_hint">Buscar pelo nome do jogo</string>
-    <string name="menu_sort">Ordenar</string>
-    <string name="menu_reorder">Reorganizar</string>
+    <string name="menu_sort">Ordem de classificação</string>
+    <string name="menu_reorder">Reorganizar manualmente</string>
     <string name="reorder_save">Salvar</string>
     <string name="reorder_hint">Toque e segure e arraste para reorganizar. Com um controle: A pega / solta, o direcional move, B cancela, Y salva. Nada é mantido até você tocar em Salvar.</string>
-    <string name="reorder_hint_preview">A lista é exibida na ordem de classificação selecionada. Arrastar para reorganizar só está disponível com Manual (arrastar para reorganizar). Nada é mantido até você tocar em Salvar.</string>
     <string name="exit_app">Sair do mGBA</string>
     <string name="exit_app_confirm_title">Sair do mGBA?</string>
     <string name="exit_app_confirm_msg">O aplicativo será fechado.</string>
@@ -203,7 +202,6 @@
     <string name="sort_name">Nome</string>
     <string name="sort_platform">Por sistema (GBA, GBC, GB)</string>
     <string name="sort_added">Data de adição</string>
-    <string name="sort_manual">Manual (arrastar para reorganizar)</string>
     <string name="menu_only_fav">Mostrar só favoritos</string>
     <string name="rom_favorite">Adicionar aos favoritos (★)</string>
     <string name="rom_unfavorite">Remover dos favoritos</string>
@@ -362,6 +360,7 @@
     <string name="check_dat_ok">Confere com o banco de dados No-Intro:\n%1$s</string>
     <string name="check_dat_missing">Não está no banco de dados No-Intro (pode ser uma ROM modificada ou um dump ruim)</string>
     <string name="check_dat_none">Importe um DAT No-Intro para verificar se o dump é bom (Configurações → Importar DAT No-Intro)</string>
+    <string name="check_dat_download">Baixar o arquivo necessário do servidor</string>
     <string name="check_header_ok">Nenhum problema encontrado no cabeçalho</string>
     <string name="check_gba_complement">O checksum do cabeçalho não confere (pode travar na tela de inicialização da BIOS. Corrija com \"Corrigir checksum do cabeçalho\" nas configurações)</string>
     <string name="check_gba_fixed">O valor fixo do cabeçalho (0xB2 = 0x96) está errado (comum em homebrew e ROMs modificadas)</string>
@@ -1222,6 +1221,14 @@
     <string name="border_no_image">Não foi possível ler a imagem</string>
     <string name="rom_boxart_pick">Escolher capa de uma imagem</string>
     <string name="boxart_set">Capa alterada</string>
+    <string name="pgm_cat_label">Rótulo do cartucho</string>
+    <string name="pgm_cartLabel_title">Rótulo deste jogo (sua própria imagem)</string>
+    <string name="label_pick">Escolher o rótulo de uma imagem</string>
+    <string name="label_revert">Voltar ao rótulo automático</string>
+    <string name="label_reverted">Rótulo automático restaurado</string>
+    <string name="label_set">Rótulo alterado</string>
+    <string name="label_custom">Sua própria imagem</string>
+    <string name="label_auto">Automático</string>
     <string name="cart3d_failed">Não foi possível abrir a visualização de cartuchos; mostrando a lista simples</string>
     <string name="audio_off_fmt">O som está desligado: %1$s</string>
     <string name="audio_off_focus">outro app está tocando som</string>

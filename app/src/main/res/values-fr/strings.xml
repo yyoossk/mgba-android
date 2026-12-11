@@ -190,11 +190,10 @@
     <string name="external_display_on">Jeu affiché sur l\'écran externe (le téléphone sert de manette)</string>
     <string name="menu_search">Rechercher</string>
     <string name="search_hint">Rechercher par nom de jeu</string>
-    <string name="menu_sort">Trier</string>
-    <string name="menu_reorder">Réorganiser</string>
+    <string name="menu_sort">Ordre de tri</string>
+    <string name="menu_reorder">Réorganiser manuellement</string>
     <string name="reorder_save">Enregistrer</string>
     <string name="reorder_hint">Appuyez longuement et faites glisser pour réorganiser. Avec une manette : A attrape / dépose, la croix directionnelle déplace, B annule, Y enregistre. Rien n\'est conservé tant que vous n\'appuyez pas sur Enregistrer.</string>
-    <string name="reorder_hint_preview">La liste est affichée dans l\'ordre de tri sélectionné. Le glisser pour réorganiser n\'est possible qu\'avec Manuel (glisser pour réorganiser). Rien n\'est conservé tant que vous n\'appuyez pas sur Enregistrer.</string>
     <string name="exit_app">Quitter mGBA</string>
     <string name="exit_app_confirm_title">Quitter mGBA ?</string>
     <string name="exit_app_confirm_msg">L\'application va se fermer.</string>
@@ -203,7 +202,6 @@
     <string name="sort_name">Nom</string>
     <string name="sort_platform">Par système (GBA, GBC, GB)</string>
     <string name="sort_added">Date d\'ajout</string>
-    <string name="sort_manual">Manuel (glisser pour réorganiser)</string>
     <string name="menu_only_fav">Favoris uniquement</string>
     <string name="rom_favorite">Ajouter aux favoris (★)</string>
     <string name="rom_unfavorite">Retirer des favoris</string>
@@ -362,6 +360,7 @@
     <string name="check_dat_ok">Correspond à la base No-Intro :\n%1$s</string>
     <string name="check_dat_missing">Absente de la base No-Intro (ROM modifiée ou mauvais dump possible)</string>
     <string name="check_dat_none">Importez un DAT No-Intro pour vérifier que le dump est bon (Paramètres → Importer un DAT No-Intro)</string>
+    <string name="check_dat_download">Télécharger le fichier nécessaire depuis le serveur</string>
     <string name="check_header_ok">Aucun problème détecté dans l\'en-tête</string>
     <string name="check_gba_complement">La somme de contrôle de l\'en-tête ne correspond pas (le jeu peut bloquer sur l\'écran de démarrage du BIOS. Corrigez-la avec \"Corriger la somme de contrôle de l\'en-tête\" dans les paramètres)</string>
     <string name="check_gba_fixed">La valeur fixe de l\'en-tête (0xB2 = 0x96) est incorrecte (courant pour les homebrews et ROM modifiées)</string>
@@ -1222,6 +1221,14 @@
     <string name="border_no_image">Impossible de lire l’image</string>
     <string name="rom_boxart_pick">Choisir la jaquette depuis une image</string>
     <string name="boxart_set">Jaquette modifiée</string>
+    <string name="pgm_cat_label">Étiquette de la cartouche</string>
+    <string name="pgm_cartLabel_title">Étiquette de ce jeu (votre propre image)</string>
+    <string name="label_pick">Choisir l\'étiquette depuis une image</string>
+    <string name="label_revert">Revenir à l\'étiquette automatique</string>
+    <string name="label_reverted">Retour à l\'étiquette automatique</string>
+    <string name="label_set">Étiquette modifiée</string>
+    <string name="label_custom">Votre propre image</string>
+    <string name="label_auto">Automatique</string>
     <string name="cart3d_failed">Impossible d’ouvrir la vue des cartouches ; la liste simple est affichée</string>
     <string name="audio_off_fmt">Le son est coupé : %1$s</string>
     <string name="audio_off_focus">une autre application joue du son</string>

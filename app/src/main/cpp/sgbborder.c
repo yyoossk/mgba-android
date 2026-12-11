@@ -3,14 +3,24 @@
  * 動かしているときにも出す。
  *
  *   1. ゲームを読み込んだら、裏で自動で 2 本目のエミュレーターをスーパーゲームボーイとして動かし、
- *      ゲームが送ってくる枠の絵を取り出す（ボタンは押さない。最長 1800 フレーム見続ける）。
+ *      ゲームが送ってくる枠の絵を取り出す（最長 1800 フレーム見続ける）。
  *      最初は mGBA の既定の枠が出るので、別の枠が安定して出たらそちらに差し替える
  *      （枠を送るのが遅いゲームでは、既定の枠だけ拾って終わると本物の枠が出ないため）。
- *      取り出した枠はセーブの隣（.sgbborder）に、ROM の大きさ・更新時刻と一緒に覚えておき、
+ *      既定の枠そのものは「ゲームの枠」として扱わない（取り出したことにして覚えてしまうと、
+ *      本物の枠が二度と取り出せなくなるため）。見分けは、動かし始めの頃（枠の転送が終わるはずがない
+ *      10 フレーム目）の絵を「既定の枠」として覚えておき、それと違う枠だけを本物とする。
+ *   2. タイトル画面でボタンを押すまで枠を送らないゲーム（ドラゴンクエストモンスターズ2 等）は、
+ *      ボタンを押さない取り出しでは永遠に枠が来ない。そこで、1 回目の取り出しで本物の枠が
+ *      得られなかったときだけ、2 回目は裏のコアにスタート／A ボタンの入力を入れて取り直す。
+ *   3. 取り出した枠はセーブの隣（.sgbborder）に、ROM の大きさ・更新時刻と一緒に覚えておき、
  *      次からは動かさずに使う。ROM が差し替わっていたら取り直す。
  *      枠がなかったことは覚えない（取り出しが途中で止まった・失敗したことを「枠なし」と
  *      決めつけると、そのゲームでは二度と枠が出なくなるため。次に読み込んだときに取り直す）。
- *   2. 毎フレーム、160×144 の絵を 256×224 の真ん中（48, 40）に移し、まわりに枠を描く。
+ *   4. ゲームボーイカラーで動かすときは SCGB（カラー＋スーパーゲームボーイ）で本体が枠を描くが、
+ *      カラーと判断した時点で枠を送らなくなるゲーム（同上）では本体側に枠が永遠に来ない。
+ *      その場合は、取り出した本物の枠で、本体が描いた既定の枠の部分だけを毎フレーム上書きする。
+ *      本体が自分の枠を描いた（既定でも取り出した枠でもない絵になった）ら、二度と上書きしない。
+ *   5. 毎フレーム、160×144 の絵を 256×224 の真ん中（48, 40）に移し、まわりに枠を描く（通常の経路）。
  *
  * mgba_jni.c から #include される（gbextra.c のあと）。
  */
@@ -34,9 +44,13 @@ static char sgbbPath[1024];
 static bool sgbbActive = false;                 /* 絵を書く場所を真ん中にずらした */
 static uint32_t sgbbRomSize = 0;                /* 枠を覚えたときの ROM の大きさ */
 static int64_t sgbbRomMtime = 0;                /* 枠を覚えたときの ROM の更新時刻 */
+static bool sgbbMainScgb = false;               /* 本体が SCGB で動いている */
+static color_t* sgbbScgbBase = NULL;            /* SCGB：本体が最初に描いた枠（＝既定の枠） */
+static bool sgbbScgbNative = false;             /* SCGB：本体が自分の枠を描いた（上書きしない） */
 
-/* 覚えた枠の頭：印・ROM の大きさ・ROM の更新時刻（古い形式のファイルは印がないので取り直す） */
-#define SGBB_MAGIC "SGBBRD02"
+/* 覚えた枠の頭：印・ROM の大きさ・ROM の更新時刻（古い形式のファイルは印がないので取り直す）
+ * 03：既定の枠を「取り出した枠」として覚えてしまったファイルを使わないため印を変えた */
+#define SGBB_MAGIC "SGBBRD03"
 #define SGBB_HDR_LEN 20 /* 印 8 + 大きさ 4 + 更新時刻 8 */
 
 static bool sgbbInWindow(unsigned x, unsigned y) {
@@ -123,15 +137,18 @@ static void sgbbFreeJob(struct SgbbJob* j) {
 	free(j);
 }
 
-/* 裏で、スーパーゲームボーイとして動かして枠を取り出す */
-static void* sgbbRun(void* arg) {
-	struct SgbbJob* j = arg;
+/* 取り出しを 1 回分動かす。本物の枠（既定の枠と違うもの）が安定して得られたら true を返し、
+ * そのコピーを *outCand に入れる（呼び出し側で free する）。
+ * inject が true のときは、タイトル画面で止まるゲーム用にスタート／A ボタンを入れる。 */
+static bool sgbbRunPass(struct SgbbJob* j, bool inject, color_t** outCand) {
 	struct VFile* rom = j->patchCount > 0 ? buildPatchedRom(j->romPath, j->patches, j->patchCount) : VFileOpen(j->romPath, O_RDONLY);
 	struct mCore* c = rom ? mCoreFindVF(rom) : NULL;
 	color_t* video = NULL;
 	color_t* last = NULL;
+	color_t* baseline = NULL;
 	color_t* candidate = NULL;
 	bool loaded = false;
+	bool found = false;
 	if (!c || c->platform(c) != mPLATFORM_GB || !c->init(c)) {
 		c = NULL; /* GB でない・作れなかった（作りかけのものは触らない） */
 		goto done;
@@ -154,25 +171,46 @@ static void* sgbbRun(void* arg) {
 	loaded = true;
 	if (!(GBValidModels(((struct GB*) c->board)->memory.rom) & GB_MODEL_SGB)) goto done; /* スーパーゲームボーイに対応していない */
 	c->reset(c);
+	const int maxFrames = inject ? 3600 : 1800;
 	bool haveLast = false;
-	for (int frame = 1; frame <= 1800 && !atomic_load(&sgbbCancel); ++frame) {
+	for (int frame = 1; frame <= maxFrames && !atomic_load(&sgbbCancel); ++frame) {
+		if (inject) {
+			/* ボタンを押すまで枠を送らないゲーム用：候補がまだ無いときだけ、
+			 * 600 フレーム目から 300 フレームおきにスタートと A を交互に 15 フレーム押す */
+			uint32_t k = 0;
+			if (!candidate && frame >= 600) {
+				int ph = (frame - 600) % 300;
+				int cycle = (frame - 600) / 300;
+				if (ph < 15) k = (cycle % 2 == 0) ? (1u << 3) /* スタート */ : (1u << 0) /* A */;
+			}
+			c->setKeys(c, k);
+		}
 		c->runFrame(c);
-		if (frame % 30) continue;
 		unsigned w = 0, h = 0;
 		CORE_VIDEO_SIZE(c, &w, &h);
+		if (!baseline && (frame == 10 || (frame % 30) == 0)) {
+			/* 既定の枠の見本：この時点ではゲームの転送は終わりようがないので、今の絵が既定の枠 */
+			if (w == SGBB_W && h == SGBB_H && sgbbHasArt(video)) {
+				baseline = calloc(MAX_W * MAX_H, sizeof(color_t));
+				if (baseline) memcpy(baseline, video, MAX_W * MAX_H * sizeof(color_t));
+			}
+			if (frame == 10) continue;
+		}
+		if (frame % 30) continue;
 		if (w != SGBB_W || h != SGBB_H || !sgbbHasArt(video)) { haveLast = false; continue; }
 		if (haveLast && sgbbSameBorder(video, last)) {
-			/* 安定した枠。前に出した枠と違えば差し替える。最初は mGBA の既定の枠が
-			 * 安定して出るが、枠を送るのが遅いゲームでは本物の枠があとから来るので、
-			 * 最初の枠で終わらずに最後まで見続ける */
-			if (!candidate || !sgbbSameBorder(video, candidate)) {
-				if (!candidate) candidate = calloc(MAX_W * MAX_H, sizeof(color_t));
-				if (candidate) {
-					memcpy(candidate, video, MAX_W * MAX_H * sizeof(color_t));
-					if (!sgbbBorder) sgbbBorder = calloc(MAX_W * SGBB_H, sizeof(color_t));
-					if (sgbbBorder) {
-						memcpy(sgbbBorder, candidate, MAX_W * SGBB_H * sizeof(color_t));
-						atomic_store(&sgbbReady, true);
+			/* 安定した枠。既定の枠と同じなら、ゲームの枠ではないので拾わない。
+			 * 前に出した枠と違えば差し替える（枠を送るのが遅いゲームでは本物の枠があとから来る） */
+			if (!baseline || !sgbbSameBorder(video, baseline)) {
+				if (!candidate || !sgbbSameBorder(video, candidate)) {
+					if (!candidate) candidate = calloc(MAX_W * MAX_H, sizeof(color_t));
+					if (candidate) {
+						memcpy(candidate, video, MAX_W * MAX_H * sizeof(color_t));
+						if (!sgbbBorder) sgbbBorder = calloc(MAX_W * SGBB_H, sizeof(color_t));
+						if (sgbbBorder) {
+							memcpy(sgbbBorder, candidate, MAX_W * SGBB_H * sizeof(color_t));
+							atomic_store(&sgbbReady, true);
+						}
 					}
 				}
 			}
@@ -180,17 +218,12 @@ static void* sgbbRun(void* arg) {
 		memcpy(last, video, MAX_W * MAX_H * sizeof(color_t));
 		haveLast = true;
 	}
-done:
-	if (!atomic_load(&sgbbCancel)) {
-		if (candidate) {
-			/* パッチを当てたときの枠は覚えない（パッチを外したときに残ってしまうため） */
-			if (j->useCache) sgbbSaveFile(candidate);
-			LOGI("スーパーゲームボーイの枠を取り出しました");
-		} else {
-			/* 枠がなかったことは覚えない（次に読み込んだときに取り直す） */
-			LOGI("スーパーゲームボーイの枠はありませんでした");
-		}
+	found = candidate != NULL;
+	if (found && outCand) {
+		*outCand = candidate;
+		candidate = NULL;
 	}
+done:
 	if (c) {
 		if (loaded) c->unloadROM(c);
 		mCoreConfigDeinit(&c->config);
@@ -199,6 +232,29 @@ done:
 	if (rom) rom->close(rom);
 	free(video);
 	free(last);
+	free(baseline);
+	free(candidate);
+	return found;
+}
+
+/* 裏で、スーパーゲームボーイとして動かして枠を取り出す */
+static void* sgbbRun(void* arg) {
+	struct SgbbJob* j = arg;
+	color_t* candidate = NULL;
+	/* 1 回目：ボタンを押さずに取り出す（大抵のゲームはこれで本物の枠が来る） */
+	bool found = sgbbRunPass(j, false, &candidate);
+	/* 2 回目：ボタンを押すまで枠を送らないゲーム用に、入力を入れて取り直す */
+	if (!found && !atomic_load(&sgbbCancel)) found = sgbbRunPass(j, true, &candidate);
+	if (!atomic_load(&sgbbCancel)) {
+		if (found && candidate) {
+			/* パッチを当てたときの枠は覚えない（パッチを外したときに残ってしまうため） */
+			if (j->useCache) sgbbSaveFile(candidate);
+			LOGI("スーパーゲームボーイの枠を取り出しました");
+		} else {
+			/* 枠がなかったことは覚えない（次に読み込んだときに取り直す） */
+			LOGI("スーパーゲームボーイの枠はありませんでした");
+		}
+	}
 	free(candidate);
 	sgbbFreeJob(j);
 	return NULL;
@@ -215,12 +271,20 @@ static void sgbbStop(void) {
 	sgbbActive = false;
 	free(sgbbBorder);
 	sgbbBorder = NULL;
+	sgbbMainScgb = false;
+	free(sgbbScgbBase);
+	sgbbScgbBase = NULL;
+	sgbbScgbNative = false;
 }
 
 static void sgbbStart(const char* romPath, char** patches, int patchCount) {
 	sgbbStop();
 	if (!sgbbWanted || !core || core->platform(core) != mPLATFORM_GB || !romPath) return;
-	if (((struct GB*) core->board)->model & GB_MODEL_SGB) return; /* もともとスーパーゲームボーイで動かしている */
+	enum GBModel mainModel = ((struct GB*) core->board)->model;
+	/* もともとスーパーゲームボーイで動かしているときは本体が枠を描くので取り出さない。
+	 * SCGB は例外：カラーと判断して枠を送らないゲームがあるため、取り出しも動かす */
+	if ((mainModel & GB_MODEL_SGB) && mainModel != GB_MODEL_SCGB) return;
+	sgbbMainScgb = mainModel == GB_MODEL_SCGB;
 	/* 覚えた枠は、今の ROM（大きさ・更新時刻が同じもの）のときだけ使う */
 	struct stat rst;
 	if (stat(romPath, &rst) == 0) {
@@ -266,9 +330,34 @@ static void sgbbFill(color_t* buf) {
 	}
 }
 
+/* SCGB 用：本体が描いた枠が「既定のまま」か「取り出した枠で上書き済み」のときだけ、
+ * 取り出した枠で上書きする。本体が自分の枠を描いたら、その後は一切触らない */
+static void sgbbScgbOverlayBuf(color_t* buf) {
+	if (!buf || !sgbbScgbBase || sgbbScgbNative) return;
+	if (sgbbSameBorder(buf, sgbbScgbBase) || sgbbSameBorder(buf, sgbbBorder)) {
+		sgbbFill(buf);
+	} else {
+		sgbbScgbNative = true;
+	}
+}
+
 /* 毎フレーム（絵の大きさを決める前） */
 static void sgbbCompose(unsigned* w, unsigned* h) {
 	if (!sgbbWanted || !videoBuffer || !core) return;
+	if (sgbbMainScgb) {
+		/* SCGB：本体が 256×224 で描いている。枠の上書きだけ行う（大きさは変えない） */
+		if (*w != SGBB_W || *h != SGBB_H) return;
+		if (!sgbbScgbBase) {
+			/* 最初のフレームの枠＝既定の枠（この時点ではゲームの転送は終わりようがない） */
+			sgbbScgbBase = calloc(MAX_W * SGBB_H, sizeof(color_t));
+			if (sgbbScgbBase) memcpy(sgbbScgbBase, videoBuffer, MAX_W * SGBB_H * sizeof(color_t));
+		}
+		if (atomic_load(&sgbbReady) && sgbbBorder) {
+			sgbbScgbOverlayBuf(videoBuffer);
+			if (aheadCore && aheadVideo) sgbbScgbOverlayBuf(aheadVideo);
+		}
+		return;
+	}
 	if (!sgbbActive) {
 		if (!atomic_load(&sgbbReady) || !sgbbBorder) return;
 		if (*w != GB_VIDEO_HORIZONTAL_PIXELS || *h != GB_VIDEO_VERTICAL_PIXELS) return;

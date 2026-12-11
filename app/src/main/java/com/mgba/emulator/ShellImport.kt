@@ -260,8 +260,9 @@ object ShellImport {
             }
             val sc = o.optJSONArray("screens")?.optJSONObject(0)?.optJSONObject("outputFrame") ?: o.optJSONObject("gameScreenFrame")
             val screen = sc?.let { RectF(it.optDouble("x").toFloat(), it.optDouble("y").toFloat(), (it.optDouble("x") + it.optDouble("width")).toFloat(), (it.optDouble("y") + it.optDouble("height")).toFloat()) }
-                // v1.14.2：画面の場所が書いていないスキンは、絵の透明な穴を画面の場所にする（Delta と同じ見た目に）
-                ?: bmp?.let { b -> findHole(b, transparentOnly = true)?.let { h -> val k = mw / b.width; RectF(h.left * k, h.top * k, h.right * k, h.bottom * k) } }
+            // 画面の場所が書いていない Delta スキンは「操作だけの台」として扱うのが Delta の決め方で、
+            // ゲームは台の上の空きに出る。絵の透明な所を画面とみなすと、横向きの台（絵のほとんどが透明で
+            // 操作が左右に寄る作り）で大きな透明部分を画面と誤判定するため、定義どおり screens だけを見る
             return Shell.OutLayout(mw, mh, if (bmp != null) file else null, screen, items, items.isEmpty())
         }
         val p = orient("portrait", "p.png", 1440)

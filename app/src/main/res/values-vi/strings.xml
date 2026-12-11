@@ -190,11 +190,10 @@
     <string name="external_display_on">Đang hiển thị game trên màn hình ngoài (điện thoại dùng làm tay cầm)</string>
     <string name="menu_search">Tìm kiếm</string>
     <string name="search_hint">Tìm theo tên game</string>
-    <string name="menu_sort">Sắp xếp</string>
-    <string name="menu_reorder">Sắp xếp lại</string>
+    <string name="menu_sort">Thứ tự sắp xếp</string>
+    <string name="menu_reorder">Sắp xếp lại thủ công</string>
     <string name="reorder_save">Lưu</string>
     <string name="reorder_hint">Nhấn giữ và kéo để sắp xếp lại. Với tay cầm: A nắm / thả, phím điều hướng di chuyển, B hủy, Y lưu. Sẽ không có gì được lưu cho đến khi bạn chạm vào Lưu.</string>
-    <string name="reorder_hint_preview">Danh sách đang hiển thị theo thứ tự sắp xếp đã chọn. Kéo để sắp xếp lại chỉ dùng được với Thủ công (kéo để sắp xếp lại). Sẽ không có gì được lưu cho đến khi bạn chạm vào Lưu.</string>
     <string name="exit_app">Thoát mGBA</string>
     <string name="exit_app_confirm_title">Thoát mGBA?</string>
     <string name="exit_app_confirm_msg">Ứng dụng sẽ đóng.</string>
@@ -203,7 +202,6 @@
     <string name="sort_name">Tên</string>
     <string name="sort_platform">Theo hệ máy (GBA, GBC, GB)</string>
     <string name="sort_added">Ngày thêm</string>
-    <string name="sort_manual">Thủ công (kéo để sắp xếp lại)</string>
     <string name="menu_only_fav">Chỉ hiện mục yêu thích</string>
     <string name="rom_favorite">Thêm vào yêu thích (★)</string>
     <string name="rom_unfavorite">Bỏ khỏi yêu thích</string>
@@ -362,6 +360,7 @@
     <string name="check_dat_ok">Khớp với cơ sở dữ liệu No-Intro:\n%1$s</string>
     <string name="check_dat_missing">Không có trong cơ sở dữ liệu No-Intro (có thể là ROM hack hoặc bản dump lỗi)</string>
     <string name="check_dat_none">Nhập DAT No-Intro để xác minh bản dump tốt (Cài đặt → Nhập DAT No-Intro)</string>
+    <string name="check_dat_download">Tải tệp cần thiết từ máy chủ</string>
     <string name="check_header_ok">Không thấy vấn đề nào trong header</string>
     <string name="check_gba_complement">Checksum header không khớp (có thể dừng ở màn hình khởi động BIOS. Sửa bằng \"Sửa checksum header\" trong cài đặt)</string>
     <string name="check_gba_fixed">Giá trị cố định của header (0xB2 = 0x96) bị sai (thường gặp ở homebrew và ROM hack)</string>
@@ -1222,6 +1221,14 @@
     <string name="border_no_image">Không đọc được ảnh</string>
     <string name="rom_boxart_pick">Chọn ảnh bìa từ ảnh</string>
     <string name="boxart_set">Đã đổi ảnh bìa</string>
+    <string name="pgm_cat_label">Nhãn băng</string>
+    <string name="pgm_cartLabel_title">Nhãn của trò chơi này (ảnh của bạn)</string>
+    <string name="label_pick">Chọn nhãn từ một ảnh</string>
+    <string name="label_revert">Quay lại nhãn tự động</string>
+    <string name="label_reverted">Đã quay lại nhãn tự động</string>
+    <string name="label_set">Đã đổi nhãn</string>
+    <string name="label_custom">Ảnh của bạn</string>
+    <string name="label_auto">Tự động</string>
     <string name="cart3d_failed">Không mở được chế độ băng nên hiện danh sách đơn giản</string>
     <string name="audio_off_fmt">Âm thanh đang tắt: %1$s</string>
     <string name="audio_off_focus">một ứng dụng khác đang phát âm thanh</string>

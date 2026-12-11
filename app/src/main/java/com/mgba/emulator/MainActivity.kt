@@ -3,6 +3,12 @@ package com.mgba.emulator
 import android.view.KeyEvent
 import android.content.Intent
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.RectF
+import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -199,6 +205,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** カートリッジのラベルを自分で選んだ画像にする */
+    private var pendingLabel: RomStore.RomEntry? = null
+    private val pickLabel = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val entry = pendingLabel
+        pendingLabel = null
+        if (uri == null || entry == null) return@registerForActivityResult
+        io.execute {
+            val ok = BoxArt.setLabelFromImage(applicationContext, store, entry.name, uri)
+            runOnUiThread {
+                Toast.makeText(this, if (ok) R.string.label_set else R.string.border_no_image, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     private val pickRoms = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) importRoms(uris)
     }
@@ -252,11 +272,42 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * 右上のメニューボタンの印（ボックス／カートリッジの歯車と同じ見た目）。
+     * BoxMenuView.drawGear と同じ描き方：半透明の暗い紫（argb 31,42,36,64）の円の中に、
+     * 歯車（R.drawable.box_menu_gear）を内側 12/60 あけて描く。
+     * 大きさは円が 28dp、歯車の字形はその 36/60 で約 16.8dp。左の「探す」や真ん中の
+     * 絞り込みの文字（15〜16sp）と同じくらいの大きさにしてある
+     */
+    private fun gearOverflowIcon(): Drawable {
+        val size = (28 * resources.displayMetrics.density + 0.5f).toInt()
+        val gearBmp = BitmapFactory.decodeResource(resources, R.drawable.box_menu_gear)
+        return object : Drawable() {
+            private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true }
+            override fun getIntrinsicWidth() = size
+            override fun getIntrinsicHeight() = size
+            override fun draw(canvas: Canvas) {
+                paint.color = Color.argb(31, 42, 36, 64)
+                canvas.drawOval(bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat(), paint)
+                if (gearBmp != null) {
+                    val padX = bounds.width() * 12f / 60f
+                    val padY = bounds.height() * 12f / 60f
+                    canvas.drawBitmap(gearBmp, null, RectF(bounds.left + padX, bounds.top + padY, bounds.right - padX, bounds.bottom - padY), paint)
+                }
+            }
+            override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+            override fun setColorFilter(filter: android.graphics.ColorFilter?) { paint.colorFilter = filter }
+            override fun getOpacity() = PixelFormat.TRANSLUCENT
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         OledBlack.apply(this) // 有機EL の本当の黒（夜の面だけ・setContentView より前）
         setContentView(R.layout.activity_main)
         setSupportActionBar(findViewById(R.id.toolbar))
+        // 右上のメニューボタンは、ボックス／カートリッジの歯車と同じ見た目にする（システム既定の ︙ は使わない）
+        findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar).overflowIcon = gearOverflowIcon()
         supportActionBar?.setDisplayShowTitleEnabled(false) // 真ん中に機種の絞り込みを出す（v1.14.0）
         setupPlatformTabs()
         io.execute { CrashLog.collectExitReasons(applicationContext) } // 前回 mGBA などの中で落ちていたら、その記録を書く
@@ -481,49 +532,61 @@ class MainActivity : AppCompatActivity() {
                 refresh()
             }
             R.id.action_boxart -> fetchBoxArt(store.listRoms())
-            R.id.action_multiboot -> {
-                // マルチブート：ソフトを持っていない側が、通信ケーブルでゲームを受け取る（GBA の BIOS が要る）
-                val bios = store.biosFile(RomStore.Bios.GBA)
-                if (!bios.exists()) {
-                    Toast.makeText(this, R.string.multiboot_need_bios, Toast.LENGTH_LONG).show()
-                } else {
-                    NetDialog.show(this, ::withPermissions) { plan ->
-                        startActivity(EmulatorActivity.intent(this, bios).apply {
-                            plan.putInto(this)
-                            putExtra(EmulatorActivity.EXTRA_BOOT_BIOS, true)
-                            putExtra(EmulatorActivity.EXTRA_ROM_NAME, getString(R.string.multiboot_name))
-                        })
-                    }
-                }
-            }
-            R.id.action_backup_export -> {
-                PadDialog(this).setTitle(R.string.menu_backup_export)
-                    .setMessage(R.string.backup_export_help)
-                    .setPositiveButton(R.string.backup_with_states) { _, _ -> exportWithStates = true; exportBackup.launch("mgba_backup_" + MediaSaver.stamp() + ".zip") }
-                    .setNeutralButton(R.string.backup_saves_only) { _, _ -> exportWithStates = false; exportBackup.launch("mgba_saves_" + MediaSaver.stamp() + ".zip") }
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show()
-            }
-            R.id.action_backup_import -> {
-                PadDialog(this).setTitle(R.string.menu_backup_import)
-                    .setMessage(R.string.backup_import_help)
-                    .setPositiveButton(android.R.string.ok) { _, _ -> importBackup.launch(arrayOf("application/zip", "application/octet-stream")) }
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show()
-            }
+            R.id.action_multiboot -> startMultibootReceive()
+            R.id.action_backup_export -> showBackupExport()
+            R.id.action_backup_import -> showBackupImport()
             R.id.action_boot_test -> runBootTest()
-            R.id.action_save_sync -> {
-                PadDialog(this).setTitle(R.string.menu_save_sync).setMessage(R.string.save_sync_help)
-                    .setPositiveButton(R.string.save_sync_choose) { _, _ -> pickSyncFolder() }
-                    .setNeutralButton(R.string.save_sync_off) { _, _ -> SaveSync.setFolder(this, null) }
-                    .setNegativeButton(android.R.string.cancel, null).show()
-            }
+            R.id.action_save_sync -> showSaveSync()
             R.id.action_settings -> openGlobalSettings()
             R.id.action_log -> LogDialog.show(this)
             R.id.action_about -> showAbout()
+            R.id.action_exit -> ExitApp.confirm(this) // メニューの一番下：「mGBAを終了」
             else -> return super.onOptionsItemSelected(item)
         }
         return true
+    }
+
+    /** マルチブート受信（シンプル／ボックス／カートリッジ共通。ソフトを持っていない側が、通信ケーブルでゲームを受け取る。GBA の BIOS が要る） */
+    private fun startMultibootReceive() {
+        val bios = store.biosFile(RomStore.Bios.GBA)
+        if (!bios.exists()) {
+            Toast.makeText(this, R.string.multiboot_need_bios, Toast.LENGTH_LONG).show()
+        } else {
+            NetDialog.show(this, ::withPermissions) { plan ->
+                startActivity(EmulatorActivity.intent(this, bios).apply {
+                    plan.putInto(this)
+                    putExtra(EmulatorActivity.EXTRA_BOOT_BIOS, true)
+                    putExtra(EmulatorActivity.EXTRA_ROM_NAME, getString(R.string.multiboot_name))
+                })
+            }
+        }
+    }
+
+    /** セーブを一括で書き出す（3 つのメニュー共通） */
+    private fun showBackupExport() {
+        PadDialog(this).setTitle(R.string.menu_backup_export)
+            .setMessage(R.string.backup_export_help)
+            .setPositiveButton(R.string.backup_with_states) { _, _ -> exportWithStates = true; exportBackup.launch("mgba_backup_" + MediaSaver.stamp() + ".zip") }
+            .setNeutralButton(R.string.backup_saves_only) { _, _ -> exportWithStates = false; exportBackup.launch("mgba_saves_" + MediaSaver.stamp() + ".zip") }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** バックアップから戻す（3 つのメニュー共通） */
+    private fun showBackupImport() {
+        PadDialog(this).setTitle(R.string.menu_backup_import)
+            .setMessage(R.string.backup_import_help)
+            .setPositiveButton(android.R.string.ok) { _, _ -> importBackup.launch(arrayOf("application/zip", "application/octet-stream")) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** セーブをパソコンと共有（3 つのメニュー共通） */
+    private fun showSaveSync() {
+        PadDialog(this).setTitle(R.string.menu_save_sync).setMessage(R.string.save_sync_help)
+            .setPositiveButton(R.string.save_sync_choose) { _, _ -> pickSyncFolder() }
+            .setNeutralButton(R.string.save_sync_off) { _, _ -> SaveSync.setFolder(this, null) }
+            .setNegativeButton(android.R.string.cancel, null).show()
     }
 
     private fun refresh() {
@@ -589,6 +652,7 @@ class MainActivity : AppCompatActivity() {
     private fun autoBoxArt(roms: List<RomStore.RomEntry>) {
         if (!GameConfig.globalPrefs(this).getBoolean("autoBoxArt", true)) return
         CartLabels.resetMissOnce(this, store)
+        CartLabels.resetLabelsOnce(this, store)
         RomIdent.resetMissOnce(this, store)
         // ボックスアートと、カートリッジのラベル（CartLabels）
         val todo = roms.filter { it.name !in boxQueued && (BoxArt.shouldTry(store, it.name) || CartLabels.shouldTry(store, it.name)) }
@@ -614,21 +678,34 @@ class MainActivity : AppCompatActivity() {
     /** 「お気に入りだけ表示」を切り替えられるか（お気に入りが無いときはオンにできない。既にオンなら外すことはできる） */
     private fun favToggleEnabled() = Library.favorites(lib).isNotEmpty() || lib.getBoolean("onlyFavorites", false)
 
-    /** ボックスアートのメニューの歯車と、3D の画面から番号なしで戻ってきたときの共通メニュー：3D のメニューと同じ項目（7 見た目・8 並び変え・0 設定・1 並べ替え・2 お気に入り・4 追加） */
+    /** ボックスアートのメニューの歯車と、3D の画面から番号なしで戻ってきたときの共通メニュー：3D のメニューと同じ項目・同じ並び（共通項目の並びは全メニューでシンプルメニューと統一。番号は cart3dSettingsItem と共通） */
     private fun showBoxMenuGear() {
         // 一番上は「メニューの見た目」（どのメニューでも同じ 1 つの項目。v1.16.7）
         val items = ArrayList<Pair<String, Int>>()
         items += getString(R.string.pg_libraryStyle_title) to 7
         items += getString(R.string.menu_reorder) to 8
-        items += getString(R.string.settings_title) to 0
         items += getString(R.string.menu_sort) to 1
         items += (if (lib.getBoolean("onlyFavorites", false)) "✓ " else "") + getString(R.string.menu_only_fav) to 2
-        items += getString(R.string.add_title) to 4
+        items += getString(R.string.menu_boxart_all) to 10
+        items += getString(R.string.menu_multiboot) to 11
+        items += getString(R.string.menu_backup_export) to 12
+        items += getString(R.string.menu_backup_import) to 13
+        items += getString(R.string.menu_boot_test) to 14
+        items += getString(R.string.menu_save_sync) to 15
+        items += getString(R.string.settings_title) to 0
+        items += getString(R.string.menu_log) to 16
+        items += getString(R.string.menu_about) to 17
+        items += getString(R.string.add_title) to 4 // このメニュー専門（シンプルでは画面の＋ボタン）
+        items += getString(R.string.exit_app) to 9 // 一番下は「mGBAを終了」（全メニュー共通）
         // お気に入りが無いときは「お気に入りだけ表示」の行を灰色にして選べなくする
         val favIdx = items.indexOfFirst { it.second == 2 }
         val disabled = if (favIdx >= 0 && !favToggleEnabled()) setOf(favIdx) else emptySet()
         PadDialog(this)
-            .setItemsGreyed(items.map { it.first }.toTypedArray(), disabled) { which -> cart3dSettingsItem(items[which].second) }
+            .setItemsGreyed(items.map { it.first }.toTypedArray(), disabled) { which ->
+                val code = items[which].second
+                // 終了は確認を出してから（3D の画面から番号 9 で戻ってきたときは、向こうで確認済みなので cart3dSettingsItem 側でそのまま終わる）
+                if (code == 9) ExitApp.confirm(this) else cart3dSettingsItem(code)
+            }
             .show()
     }
 
@@ -729,11 +806,15 @@ class MainActivity : AppCompatActivity() {
         if (hasFocus) window.decorView.postDelayed({ if (hasWindowFocus()) openCart3d() }, 450)
     }
 
-    /** 並べ替え（シンプルな一覧と 3D の棚で共通）。「手動」はドラッグで並べ替えた順序 */
+    /** 並べ替え（シンプルな一覧と 3D の棚で共通）。選択肢は自動の並びだけ（v1.16.31 で「手動」を外した）。
+     *  手動の順は「手動で並び変え」の画面で保存したときに使われるもので、ここでは選ばない */
     private fun chooseSort() {
-        val labels = arrayOf(getString(R.string.sort_recent), getString(R.string.sort_name), getString(R.string.sort_platform), getString(R.string.sort_added), getString(R.string.sort_manual))
+        val labels = arrayOf(getString(R.string.sort_recent), getString(R.string.sort_name), getString(R.string.sort_platform), getString(R.string.sort_added))
+        // 現在の方式が「手動」(SORT_MANUAL) のときは選択肢に無いので、印は付けない（-1）
+        val cur = lib.getInt("sort", Library.SORT_RECENT)
+        val checked = if (cur in labels.indices) cur else -1
         PadDialog(this).setTitle(R.string.menu_sort)
-            .setSingleChoiceItems(labels, lib.getInt("sort", Library.SORT_RECENT)) { d, which ->
+            .setSingleChoiceItems(labels, checked) { d, which ->
                 lib.edit().putInt("sort", which).apply()
                 refresh()
                 d.dismiss()
@@ -769,6 +850,16 @@ class MainActivity : AppCompatActivity() {
             }
             7 -> MenuStyle.choose(this) { applyViewMode() } // メニューの見た目
             8 -> openReorder() // 並び変え（専用の画面で、保存を押したときだけ記録する）
+            9 -> ExitApp.now(this) // 3D の画面で確認済みの「mGBAを終了」：そのまま終わる
+            // 以下はシンプルメニューと共通の項目（並びを全メニューで統一したときにボックス／カートリッジへ追加）
+            10 -> fetchBoxArt(store.listRoms()) // ボックスアートをまとめて取ってくる（カートリッジのラベルも一緒に取る）
+            11 -> startMultibootReceive() // マルチブート受信
+            12 -> showBackupExport() // セーブを一括で書き出す
+            13 -> showBackupImport() // バックアップから戻す
+            14 -> runBootTest() // 全部のゲームを起動して確かめる
+            15 -> showSaveSync() // セーブをパソコンと共有
+            16 -> LogDialog.show(this) // ログを見る
+            17 -> showAbout() // このアプリについて
             else -> findViewById<View>(R.id.add)?.performClick()
         }
     }
@@ -844,6 +935,27 @@ class MainActivity : AppCompatActivity() {
                 CartColors.setUser(lib, entry.name, if (which == 0) null else colors[which - 1].id)
                 boxMenu.refreshArt()
             }
+            .show()
+    }
+
+    /** カートリッジのラベルを画像から選ぶ。自分で選んだものがあるときは、自動取得に戻すこともできる */
+    private fun chooseCartLabel(entry: RomStore.RomEntry) {
+        val custom = BoxArt.labelUserFile(store, entry.name).exists()
+        val items = if (custom) arrayOf(getString(R.string.label_pick), getString(R.string.label_revert))
+            else arrayOf(getString(R.string.label_pick))
+        PadDialog(this)
+            .setTitle(R.string.pgm_cartLabel_title)
+            .setItems(items) { _, which ->
+                if (!custom || which == 0) {
+                    pendingLabel = entry; pickLabel.launch(arrayOf("image/*"))
+                } else {
+                    // 自分で選んだものを消して、自動で取ってきたものに戻す（無ければ次に探し直す）
+                    BoxArt.labelUserFile(store, entry.name).delete()
+                    CartLabels.clearMiss(store, entry.name)
+                    Toast.makeText(this, R.string.label_reverted, Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
@@ -963,7 +1075,7 @@ class MainActivity : AppCompatActivity() {
      * 「このゲームの設定」は、どのメニューからでも SettingsActivity（別の画面）で開く。
      * メニューに重ねて出す方式は v1.16.10 で入れたが、メニューから直接開くと落ちる不具合のため廃止した。
      * メニュー専門の項目は、そのメニューから開いたときだけ出す（origin で判別する）:
-     * カートリッジの色は 3D カートリッジメニューだけ、ボックスアートの2項目は一覧とボックスアート
+     * カートリッジの色とラベルは 3D カートリッジメニューだけ、ボックスアートの2項目は一覧とボックスアート
      * メニューだけ（ボックスアートはシンプルな一覧の画像にも使われる。棚では出ない）。
      */
     private fun showRomMenu(entry: RomStore.RomEntry, origin: String) {
@@ -982,6 +1094,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (origin == SettingsActivity.ORIGIN_CART) {
             items += getString(R.string.cart_color_title) to { chooseCartColor(entry) }
+            items += getString(R.string.pgm_cat_label) to { chooseCartLabel(entry) }
         }
         items += getString(R.string.rom_link) to { chooseLinkPartner(entry) }
         items += getString(R.string.rom_net) to { NetDialog.show(this, ::withPermissions) { plan -> launchNet(entry, plan) } }
@@ -1098,6 +1211,8 @@ class MainActivity : AppCompatActivity() {
         io.execute {
             val f = store.prepareForLaunch(entry)
             val r = f?.let { runCatching { RomCheck.check(this, it, entry.name) }.getOrNull() }
+            // この機種の DAT が無いときは「一覧に無い」ではなく「取り込めば確かめられる」案内にする
+            val missing = if (r != null) RomCheck.missingSystems(this, r.platform) else emptyList()
             runOnUiThread {
                 if (r == null) {
                     Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
@@ -1107,17 +1222,38 @@ class MainActivity : AppCompatActivity() {
                 sb.append(getString(R.string.check_basic, r.platform, r.size / 1024, String.format(java.util.Locale.US, "%08X", r.crc))).append("\n\n")
                 sb.append(when {
                     r.datName != null -> getString(R.string.check_dat_ok, r.datName)
+                    missing.isNotEmpty() -> getString(R.string.check_dat_none)
                     r.datLoaded -> getString(R.string.check_dat_missing)
                     else -> getString(R.string.check_dat_none)
                 }).append("\n\n")
                 if (r.problems.isEmpty()) sb.append(getString(R.string.check_header_ok)) else r.problems.forEach { sb.append("・").append(it).append("\n") }
-                PadDialog(this)
+                val dlg = PadDialog(this)
                     .setTitle(entry.name)
                     .setMessage(sb.toString().trim())
                     .setPositiveButton(android.R.string.ok, null)
-                    .show()
+                // 必要な DAT が無いときだけ、押すとサーバーから取る項目を出す
+                if (missing.isNotEmpty()) {
+                    dlg.setNeutralButton(R.string.check_dat_download) { _, _ -> downloadMissingDats(entry, missing) }
+                }
+                dlg.show()
             }
         }
+    }
+
+    /** ROM を調べる：足りない No-Intro の一覧をサーバーから取る（設定の取り込みと同じ流儀）。終わったら調べ直して結果を出し直す */
+    private fun downloadMissingDats(entry: RomStore.RomEntry, systems: List<String>) {
+        val ctx = applicationContext
+        Toast.makeText(ctx, R.string.dat_downloading, Toast.LENGTH_SHORT).show()
+        Thread {
+            val added = runCatching { RomCheck.downloadDats(ctx, systems) }.getOrDefault(-1)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (added < 0) Toast.makeText(ctx, R.string.dat_download_failed, Toast.LENGTH_LONG).show()
+                else Toast.makeText(ctx, getString(R.string.dat_imported, added, RomCheck.datCount(ctx)), Toast.LENGTH_LONG).show()
+                // 取れたら項目が消えた結果に、取れなかったら項目が残った結果（もう一度押せる）になる
+                checkRom(entry)
+            }
+        }.apply { isDaemon = true }.start()
     }
 
     private fun confirmDelete(entry: RomStore.RomEntry) {

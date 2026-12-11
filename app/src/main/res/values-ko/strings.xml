@@ -211,11 +211,10 @@
     <string name="external_display_on">외부 디스플레이에 게임 화면을 표시하고 있습니다(이 기기는 컨트롤러가 됩니다)</string>
     <string name="menu_search">검색</string>
     <string name="search_hint">게임 이름으로 검색</string>
-    <string name="menu_sort">정렬</string>
-    <string name="menu_reorder">순서 변경</string>
+    <string name="menu_sort">정렬 순서</string>
+    <string name="menu_reorder">수동으로 순서 변경</string>
     <string name="reorder_save">저장</string>
     <string name="reorder_hint">길게 눌러 끌면 순서를 바꿀 수 있습니다. 게임패드에서는 A로 잡기/놓기, 십자키로 이동, B로 취소, Y로 저장합니다. 저장을 누르기 전까지는 기록되지 않습니다.</string>
-    <string name="reorder_hint_preview">선택한 정렬 순서로 표시하고 있습니다. 끌어서 순서를 바꾸는 것은 수동(끌어서 순서 변경)일 때만 가능합니다. 저장을 누르기 전까지는 기록되지 않습니다.</string>
     <string name="exit_app">mGBA 종료</string>
     <string name="exit_app_confirm_title">mGBA를 종료할까요?</string>
     <string name="exit_app_confirm_msg">앱이 종료됩니다.</string>
@@ -224,7 +223,6 @@
     <string name="sort_name">이름순</string>
     <string name="sort_platform">기종별(GBA·GBC·GB)</string>
     <string name="sort_added">추가한 순</string>
-    <string name="sort_manual">수동(끌어서 순서 변경)</string>
     <string name="menu_only_fav">즐겨찾기만 표시</string>
     <string name="rom_favorite">즐겨찾기에 추가(★)</string>
     <string name="rom_unfavorite">즐겨찾기에서 제거</string>
@@ -388,6 +386,7 @@
     <string name="check_dat_ok">No-Intro 목록과 일치합니다:\n%1$s</string>
     <string name="check_dat_missing">No-Intro 목록에 없습니다(개조된 ROM이거나 덤프가 손상되었을 수 있습니다)</string>
     <string name="check_dat_none">No-Intro DAT를 가져오면 올바른 덤프인지 확인할 수 있습니다(설정 → No-Intro DAT 가져오기)</string>
+    <string name="check_dat_download">필요한 파일을 서버에서 다운로드</string>
     <string name="check_header_ok">헤더에 이상한 부분이 없습니다</string>
     <string name="check_gba_complement">헤더 체크섬이 맞지 않습니다(BIOS 부팅 화면에서 멈출 수 있습니다. 설정의 \"헤더 체크섬 수정\"으로 고칠 수 있습니다)</string>
     <string name="check_gba_fixed">헤더의 고정값(0xB2 = 0x96)이 다릅니다(자작 소프트·개조 ROM에 많음)</string>
@@ -1249,6 +1248,14 @@
     <string name="border_no_image">이미지를 읽지 못했습니다</string>
     <string name="rom_boxart_pick">이미지에서 박스아트 선택</string>
     <string name="boxart_set">박스아트를 바꿨습니다</string>
+    <string name="pgm_cat_label">카트리지 라벨</string>
+    <string name="pgm_cartLabel_title">이 게임의 라벨 (직접 고른 이미지)</string>
+    <string name="label_pick">이미지에서 라벨 고르기</string>
+    <string name="label_revert">자동 라벨로 되돌리기</string>
+    <string name="label_reverted">자동 라벨로 되돌렸습니다</string>
+    <string name="label_set">라벨을 바꿨습니다</string>
+    <string name="label_custom">직접 고른 이미지</string>
+    <string name="label_auto">자동</string>
     <string name="cart3d_failed">카트리지 표시를 열 수 없어 간단한 목록으로 표시합니다</string>
     <string name="audio_off_fmt">소리가 꺼져 있습니다: %1$s</string>
     <string name="audio_off_focus">다른 앱이 소리를 재생 중</string>

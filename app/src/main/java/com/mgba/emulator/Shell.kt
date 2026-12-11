@@ -48,20 +48,33 @@ object Shell {
         fun layoutFor(portrait: Boolean) = if (portrait) this.portrait else landscape
     }
 
-    /** 画面（w × h）に置いたときの拡大率と位置 */
-    class Fit(val s: Float, val ox: Float, val oy: Float) {
-        fun map(r: RectF) = RectF(ox + r.left * s, oy + r.top * s, ox + r.right * s, oy + r.bottom * s)
+    /** 画面（w × h）に置いたときの拡大率と位置。画面の場所が決まっているスキンは縦と横を別々に伸ばす */
+    class Fit(val sx: Float, val sy: Float, val ox: Float, val oy: Float) {
+        fun map(r: RectF) = RectF(ox + r.left * sx, oy + r.top * sy, ox + r.right * sx, oy + r.bottom * sy)
     }
 
     fun fit(l: Layout, w: Float, h: Float): Fit {
+        if (l.screen != null) {
+            // 画面の場所が定義されているスキン：元の大きさ（mappingSize）を画面いっぱいに広げる。
+            // 縦横を別々に伸ばすのは Delta 本体（ControllerView）と同じ決め方で、
+            // 縦横比を保って真ん中に置くと画面の穴もボタンも定義と違う場所・間隔になる
+            return Fit(w / l.mw, h / l.mh, 0f, 0f)
+        }
+        // 画面の場所がないスキンは操作だけの台（デッキ）：縦横比を保って幅に合わせ、下に寄せる。
+        // ゲームの画面は台の上の空きに出す（screenRect を参照）
         val s = min(w / l.mw, h / l.mh)
-        return Fit(s, (w - l.mw * s) / 2f, (h - l.mh * s) / 2f)
+        return Fit(s, s, (w - l.mw * s) / 2f, h - l.mh * s)
     }
 
-    /** ゲームの画面の場所（画面の座標）。枠が決めていなければ、いちばん上のボタンより上の空きに置く */
+    /** ゲームの画面の場所（画面の座標） */
     fun screenRect(l: Layout, w: Float, h: Float): RectF {
         val f = fit(l, w, h)
         l.screen?.let { return f.map(it) }
+        // 台だけのスキン：縦向きでは台の上の空き全体が画面の場所。
+        // 横向きの台は絵のほとんどが透明で操作が左右に寄る作りなので、画面は全体（真ん中に置かれる）
+        if (w > h && l.items.isNotEmpty()) return RectF(0f, 0f, w, h)
+        if (w <= h && f.oy > 1f) return RectF(0f, 0f, w, f.oy)
+        // 台が画面いっぱいのときの予備：いちばん上のボタンより上の空きに置く
         val top = l.items.minOfOrNull { it.frame.top } ?: (l.mh * 0.5f)
         return f.map(RectF(0f, 0f, l.mw, max(l.mh * 0.3f, top - l.mh * 0.02f)))
     }
@@ -254,14 +267,23 @@ object Shell {
         val f = fit(l, w, h)
         canvas.save()
         if (hole != null && android.os.Build.VERSION.SDK_INT >= 26) canvas.clipOutRect(hole)
-        // 余った所（上下・左右）は枠の端の色で塗る
-        pressPaint.color = l.topColor
-        canvas.drawRect(0f, 0f, w, h / 2f, pressPaint)
-        pressPaint.color = l.bottomColor
-        canvas.drawRect(0f, h / 2f, w, h, pressPaint)
+        // 余った所は枠の端の色で塗る
+        if (l.screen != null) {
+            // 画面いっぱいに広がるスキン：余白はないが、絵の透明な所の地として今までどおり画面全体を塗る
+            pressPaint.color = l.topColor
+            canvas.drawRect(0f, 0f, w, h / 2f, pressPaint)
+            pressPaint.color = l.bottomColor
+            canvas.drawRect(0f, h / 2f, w, h, pressPaint)
+        } else {
+            // 台だけのスキン：台より上は上の端の色、台より下は下の端の色（境目は台の位置）
+            pressPaint.color = l.topColor
+            canvas.drawRect(0f, 0f, w, f.oy, pressPaint)
+            pressPaint.color = l.bottomColor
+            canvas.drawRect(0f, f.oy + l.mh * f.sy, w, h, pressPaint)
+        }
         canvas.save()
         canvas.translate(f.ox, f.oy)
-        canvas.scale(f.s, f.s)
+        canvas.scale(f.sx, f.sy)
         // v1.14.2：ゲームの画面の場所は黒で塗ってから枠の絵を重ねる（Delta と同じ）。
         // Delta のスキンはここが透明なことが多く、ゲームの縦横比と合わない分が灰色の帯になっていた
         run {
@@ -302,8 +324,8 @@ object Shell {
     /** 指の場所で押しているボタン（画面の座標） */
     fun keysAt(l: Layout, w: Float, h: Float, x: Float, y: Float): Int {
         val f = fit(l, w, h)
-        val mx = (x - f.ox) / f.s
-        val my = (y - f.oy) / f.s
+        val mx = (x - f.ox) / f.sx
+        val my = (y - f.oy) / f.sy
         var k = 0
         // 十字キーを先に：中心からの角度で 8 方向
         for (it in l.items) {

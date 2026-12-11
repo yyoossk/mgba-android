@@ -292,7 +292,6 @@
         <SwitchPreferenceCompat app:key="updateWifiOnly" app:title="@string/pg_updateWifiOnly_title" app:summary="@string/pg_updateWifiOnly_summary" app:defaultValue="true" app:dependency="updateAuto" />
     </PreferenceScreen>
     <Preference app:key="resetAll" app:title="@string/pg_resetAll_title" app:summary="@string/pg_resetAll_summary" />
-    <Preference app:key="exitApp" app:title="@string/exit_app" />
 
 
 

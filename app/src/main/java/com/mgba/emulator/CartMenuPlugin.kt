@@ -106,6 +106,7 @@ class CartMenuPlugin(godot: Godot) : GodotPlugin(godot) {
                 put("name", g.name)
                 put("platform", g.platform)
                 put("color_id", g.colorId)
+                put("color_argb", g.colorArgb)
                 put("label_path", g.labelPath ?: "")
                 put("fav", g.fav)
             })

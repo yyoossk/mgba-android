@@ -1,5 +1,6 @@
 package com.mgba.emulator
 
+import android.app.Activity
 import android.content.Context
 import android.content.DialogInterface
 import android.view.KeyEvent
@@ -209,5 +210,36 @@ open class PadDialog(context: Context) : AlertDialog.Builder(context) {
             }
         }
         return setAdapter(adapter) { _, which -> onPick(which) }
+    }
+}
+
+/**
+ * 「mGBAを終了」：全てのメニュー（シンプル・ボックスアート・カートリッジ・ゲーム中）の
+ * 右上のボタンから開くメニューの一番下に入る項目。確認と終了の処理はここ 1 か所だけに置き、
+ * どのメニューからでも同じものを使う（v1.16.31 で設定画面の中から各メニューへ移した）。
+ */
+object ExitApp {
+    /** 終了の確認ダイアログを作る（出し方は呼び出し側の流儀に合わせるため、作るだけにする） */
+    fun dialog(activity: Activity, onConfirmed: () -> Unit): AlertDialog.Builder =
+        PadDialog(activity)
+            .setTitle(R.string.exit_app_confirm_title)
+            .setMessage(R.string.exit_app_confirm_msg)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.exit_app_do) { _, _ -> onConfirmed() }
+
+    /** 確認を出して、確定でアプリを終わる */
+    fun confirm(activity: Activity) {
+        dialog(activity) { now(activity) }.show()
+    }
+
+    /**
+     * 終了そのもの：タスクごと終わり、本体のプロセスも終える。
+     * 設定画面の中に項目があったときと同じ処理（棚の画面はタスクごと終わり、向こうの onDestroy で自プロセスも終わる）
+     */
+    fun now(activity: Activity) {
+        activity.finishAffinity()
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }, 300)
     }
 }

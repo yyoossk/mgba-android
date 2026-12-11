@@ -21,26 +21,23 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 /**
- * 並び変え専用の画面（3 つのメニュー共通。歯車／メニューの「並び変え」から開く）。
+ * 並び変え専用の画面（3 つのメニュー共通。歯車／メニューの「手動で並び変え」から開く）。
  *
  *   見た目はシンプルなメニューのゲーム一覧と同じ（item_rom の行・同じ並び）。
  *   ただし、ここではタップしてもゲームは起動しない。順序は画面の中だけで変わり、
  *   「保存」を押したときだけ手動の順序（library の manualOrder）へ記録する。
- *   保存せずに戻ると、変えた順序は捨てられる。
- *   並び順は 3 つのメニュー共通で 1 つ（manualOrder を全メニューが読む）。
+ *   「キャンセル」か戻る操作で保存せずに閉じると、変えた順序は捨てられる。
+ *   この画面で直すのは手動の順序だけ（3 つのメニュー共通で 1 つ。全メニューが読む）。
+ *   並び順（最近遊んだ順・名前の順など）の選択はこの画面には無く、各メニューの
+ *   「並び順」から変える（この画面は並び順の選択には関わらない）。
  *   お気に入りがあるときは「お気に入り」の一覧も切り替えて出せて、そちらの並びは
  *   お気に入り専用の順序（library の favoritesOrder）へ記録し、3 つのメニューの
  *   お気に入り表示に反映される。お気に入りが 0 件のときは切り替え自体を出さない。
- *   並び順（最近遊んだ順・名前の順など）の選択もこの画面にあり、選ぶと一覧は
- *   その並び順で表示し直される（プレビュー）。引っ張っての並び変えは「手動」を
- *   選んだときだけ。保存では、選んだ並び順（library の sort。3 つのメニュー共通）と、
- *   手動のときは並びそのもの（manualOrder・favoritesOrder）をまとめて記録する。
- *   手動以外の保存では manualOrder・favoritesOrder には触らない。
+ *   保存では、手動の順序（manualOrder・favoritesOrder）をまとめて記録する。
  *
  *   コントローラーでも並び変えできる（シンプルなメニューとはボタンの効果が違う）：
  *     十字キー上下 … フォーカスの移動（掴んでいる間は、掴んだ項目の移動）
  *     A（決定）    … 項目を掴む／置く（ゲームは起動しない）
- *                     並び順のボタンにフォーカスがあるときは、並び順の選択を開く
  *     B（戻る）    … 掴んでいる項目を元の場所に戻す。掴んでいなければ保存せずに閉じる
  *     Y            … 保存して閉じる
  */
@@ -62,26 +59,13 @@ class ReorderActivity : AppCompatActivity() {
     private var tabAll: Button? = null
     private var tabFav: Button? = null
 
-    /** この画面で選んでいる並び順（開いたときは保存値。保存を押すまで prefs には書かない） */
-    private var sortMode: Int = Library.SORT_RECENT
-    private var sortButton: Button? = null
     private var hintView: TextView? = null
-
-    /**
-     * 手動の作業用コピー。手動を選んでいる間は allItems / favItems がこれそのものになり、
-     * 別の並び順のプレビューに切り替えても中身は保たれる（戻れば続きから直せる）。
-     * 手動を一度も選んでいなければ null で、初めて選んだときに保存値から作る
-     */
-    private var manualAll: MutableList<RomStore.RomEntry>? = null
-    private var manualFav: MutableList<RomStore.RomEntry>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         OledBlack.apply(this) // 有機EL の本当の黒（夜の面だけ・画面を作る前）
         store = RomStore(this)
         lib = Library.prefs(this)
-        // 保存値が壊れて範囲外でも落ちないようにする（並び順の選択肢は 0..4）
-        sortMode = lib.getInt("sort", Library.SORT_RECENT).takeIf { it in Library.SORT_RECENT..Library.SORT_MANUAL } ?: Library.SORT_RECENT
         SystemBars.hide(this)
 
         val dp = resources.displayMetrics.density
@@ -89,7 +73,7 @@ class ReorderActivity : AppCompatActivity() {
         // この画面のボタンは少し低くし、上の段数を減らして、一覧の表示領域を広げる
         fun compact(b: Button) = b.apply { minimumHeight = px(40); minHeight = px(40) }
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        // 題名と「保存」（余白を詰めた 1 行）
+        // 題名と「キャンセル」「保存」（余白を詰めた 1 行。キャンセルは保存の左）
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
@@ -99,43 +83,43 @@ class ReorderActivity : AppCompatActivity() {
             text = getString(R.string.menu_reorder)
             setTextAppearance(androidx.appcompat.R.style.TextAppearance_AppCompat_Title)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        // 「キャンセル」：変更は保存するまで記録されないので、そのまま閉じれば破棄になる
+        header.addView(compact(Button(this).apply {
+            text = getString(android.R.string.cancel)
+            setOnClickListener { finish() }
+        }))
         header.addView(compact(Button(this).apply {
             text = getString(R.string.reorder_save)
             setOnClickListener { saveAndFinish() }
-        }))
+        }), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = px(8) })
         root.addView(header)
         // 説明文は小さい文字で添える（一覧の邪魔をしない。要点の文面はそのまま）
         hintView = TextView(this).apply {
             setPadding(px(16), 0, px(16), px(4))
             setTextAppearance(androidx.appcompat.R.style.TextAppearance_AppCompat_Caption)
+            text = getString(R.string.reorder_hint)
         }
         root.addView(hintView)
-        updateHint()
-        // 一覧（シンプルなメニューと同じ並び・同じ行）
-        val entries = listsFor(sortMode)
+        // 一覧（シンプルなメニューと同じ並び・同じ行。並びはいつも手動の順序）
+        val entries = manualLists()
         allItems = entries.first
         favItems = entries.second
-        if (sortMode == Library.SORT_MANUAL) { manualAll = allItems; manualFav = favItems }
-        // 並び順の選択と「すべて／お気に入り」の切り替えを 1 行に並べる
-        // （並び順を選ぶと一覧がその並び順で表示し直される。記録は「保存」のときだけ）
-        val controls = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            setPadding(px(16), 0, px(16), px(6))
-        }
-        sortButton = compact(Button(this).apply { setOnClickListener { showSortDialog() } })
-        controls.addView(sortButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        // お気に入りがあるときだけ、「すべて／お気に入り」の切り替えを同じ行に出す（0 件なら出さない）
+        // 「すべて／お気に入り」の切り替えを 1 行に出す（お気に入りがあるときだけ。0 件なら出さない）
         if (favItems.isNotEmpty()) {
+            val controls = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(px(16), 0, px(16), px(6))
+            }
+            // 切り替えは従来どおり右寄せにするための空き
+            controls.addView(View(this), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             tabAll = compact(Button(this).apply { setOnClickListener { showList(false) } })
             tabFav = compact(Button(this).apply { setOnClickListener { showList(true) } })
-            val tabLp = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = px(8) } }
-            controls.addView(tabAll, tabLp())
-            controls.addView(tabFav, tabLp())
+            controls.addView(tabAll)
+            controls.addView(tabFav, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = px(8) })
+            root.addView(controls)
             updateTabLabels()
         }
-        root.addView(controls)
-        updateSortButton()
         adapter = ReorderAdapter(allItems)
         list = recyclerView()
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -149,8 +133,8 @@ class ReorderActivity : AppCompatActivity() {
 
         // 長押しで掴んで並び変え（タッチ）。離しても保存はしない（保存は「保存」を押したときだけ）
         ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0) {
-            // 引っ張っての並び変えは「手動」を選んでいるときだけ（他の並び順は表示専用）
-            override fun isLongPressDragEnabled() = sortMode == Library.SORT_MANUAL
+            // この画面はいつも手動の順序を直す画面なので、引っ張っての並び変えは常時有効
+            override fun isLongPressDragEnabled() = true
             override fun onMove(rv: RecyclerView, vh: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder): Boolean {
                 val from = vh.bindingAdapterPosition
                 val to = target.bindingAdapterPosition
@@ -191,79 +175,23 @@ class ReorderActivity : AppCompatActivity() {
     }
 
     /**
-     * 「保存」：選んだ並び順を記録して閉じる（3 つのメニュー共通の "sort"）。
-     * 手動のときは今の並びそのものも記録する（ボックス／カートリッジのメニューが読むのと同じ場所・形式）。
-     * 手動以外のときは、保存済みの手動の順序とお気に入りの順序には触らない
-     * （プレビューで並んだだけの順序で上書きしないため）
+     * 「保存」：今の並びそのものを記録して閉じる（ボックス／カートリッジのメニューが読むのと同じ場所・形式）。
+     * 手動の順序を記録すると並び順の方式も「手動」になる（Library.setManualOrder の決まり。
+     * 方式そのものは各メニューの「並び順」からいつでも変えられる。この画面は方式の選択を持たない）
      */
     private fun saveAndFinish() {
-        if (sortMode == Library.SORT_MANUAL) {
-            if (allItems.isNotEmpty()) Library.setManualOrder(lib, allItems.map { it.name })
-            else lib.edit().putInt("sort", Library.SORT_MANUAL).apply()
-            // お気に入りの並びは専用の順序へ（3 つのメニューのお気に入り表示が読む）
-            if (favItems.isNotEmpty()) Library.setFavoritesOrder(lib, favItems.map { it.name })
-        } else {
-            lib.edit().putInt("sort", sortMode).apply()
-        }
+        if (allItems.isNotEmpty()) Library.setManualOrder(lib, allItems.map { it.name })
+        else lib.edit().putInt("sort", Library.SORT_MANUAL).apply()
+        // お気に入りの並びは専用の順序へ（3 つのメニューのお気に入り表示が読む）
+        if (favItems.isNotEmpty()) Library.setFavoritesOrder(lib, favItems.map { it.name })
         finish()
     }
 
-    /** 指定した並び順で並べた「すべて」と「お気に入り」の一覧（お気に入りは「すべて」の中のお気に入り分） */
-    private fun listsFor(mode: Int): Pair<MutableList<RomStore.RomEntry>, MutableList<RomStore.RomEntry>> {
-        val all = Library.sortedEntries(store, lib, store.listRoms(), mode).toMutableList()
+    /** 手動の順序で並べた「すべて」と「お気に入り」の一覧（お気に入りは「すべて」の中のお気に入り分） */
+    private fun manualLists(): Pair<MutableList<RomStore.RomEntry>, MutableList<RomStore.RomEntry>> {
+        val all = Library.sortedEntries(store, lib, store.listRoms(), Library.SORT_MANUAL).toMutableList()
         val favs = Library.favorites(lib)
         return all to all.filter { it.name in favs }.toMutableList()
-    }
-
-    /** 並び順の表示名（シンプルなメニューの並べ替えダイアログと同じ並び・同じ文字列） */
-    private fun sortLabels() = arrayOf(
-        getString(R.string.sort_recent), getString(R.string.sort_name), getString(R.string.sort_platform),
-        getString(R.string.sort_added), getString(R.string.sort_manual))
-
-    /** 並び順ボタンの文字を、今選んでいる並び順にする */
-    private fun updateSortButton() {
-        sortButton?.text = sortLabels()[sortMode]
-    }
-
-    /** 説明文は並び順で出し分ける（手動のときだけ、引っ張って並び変えられる） */
-    private fun updateHint() {
-        hintView?.text = getString(if (sortMode == Library.SORT_MANUAL) R.string.reorder_hint else R.string.reorder_hint_preview)
-    }
-
-    /** 並び順の選択（単一選択ダイアログ。選んだら一覧を表示し直す。記録は「保存」のときだけ） */
-    private fun showSortDialog() {
-        PadDialog(this).setTitle(R.string.menu_sort)
-            .setSingleChoiceItems(sortLabels(), sortMode) { d, which ->
-                d.dismiss()
-                if (which != sortMode) applySortMode(which)
-            }.show()
-    }
-
-    /**
-     * 並び順を切り替えて一覧を表示し直す。
-     * 手動へ切り替えるときは作業用コピー（無ければ保存値から作る）に戻すので、
-     * プレビューを挟んでも直し掛けの並びは失われない
-     */
-    private fun applySortMode(mode: Int) {
-        if (grabPos >= 0) dropGrab()
-        sortMode = mode
-        if (mode == Library.SORT_MANUAL) {
-            if (manualAll == null) {
-                val entries = listsFor(mode)
-                manualAll = entries.first
-                manualFav = entries.second
-            }
-            allItems = manualAll!!
-            favItems = manualFav!!
-        } else {
-            val entries = listsFor(mode)
-            allItems = entries.first
-            favItems = entries.second
-        }
-        adapter.submitList(if (showingFav) favItems else allItems)
-        list.scrollToPosition(0)
-        updateSortButton()
-        updateHint()
     }
 
     /** 「すべて／お気に入り」の一覧の切り替え（作業中の並びは両方とも覚えたまま。掴みは外す） */
@@ -290,12 +218,8 @@ class ReorderActivity : AppCompatActivity() {
             when (MenuKeys.translated(this, event).keyCode) {
                 KeyEvent.KEYCODE_DPAD_UP -> if (grabPos >= 0) { moveGrabbed(-1); return true }
                 KeyEvent.KEYCODE_DPAD_DOWN -> if (grabPos >= 0) { moveGrabbed(1); return true }
-                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                    // 並び順のボタンにフォーカスがあるときの A は、掴むのではなく並び順の選択を開く
-                    if (sortButton?.hasFocus() == true) { showSortDialog(); return true }
-                    toggleGrab(); return true
-                }
-                KeyEvent.KEYCODE_BACK -> if (grabPos >= 0) { cancelGrab(); return true } // 掴んでいないときは通常の「戻る」（保存せず閉じる）
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { toggleGrab(); return true }
+                KeyEvent.KEYCODE_BACK -> if (grabPos >= 0) { cancelGrab(); return true } // 掴んでいないときは通常の「戻る」（保存せず閉じる＝キャンセルと同じ）
             }
         }
         return super.dispatchKeyEvent(event)
@@ -313,12 +237,8 @@ class ReorderActivity : AppCompatActivity() {
         list.post { list.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus() }
     }
 
-    /** A：掴む／置く（掴めるのは「手動」のときだけ。他の並び順ではフォーカスを合わせるだけ） */
+    /** A：掴む／置く */
     private fun toggleGrab() {
-        if (sortMode != Library.SORT_MANUAL) {
-            if (focusedPos() < 0) focusRow(0)
-            return
-        }
         if (grabPos >= 0) { dropGrab(); return }
         val pos = focusedPos()
         if (pos < 0) { focusRow(0); return } // フォーカスが無ければ、まず先頭に合わせる（掴むのは次の A）

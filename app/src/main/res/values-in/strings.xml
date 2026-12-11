@@ -190,11 +190,10 @@
     <string name="external_display_on">Menampilkan game di layar eksternal (ponsel berfungsi sebagai kontroler)</string>
     <string name="menu_search">Cari</string>
     <string name="search_hint">Cari berdasarkan nama game</string>
-    <string name="menu_sort">Urutkan</string>
-    <string name="menu_reorder">Susun ulang</string>
+    <string name="menu_sort">Urutan pengurutan</string>
+    <string name="menu_reorder">Susun ulang secara manual</string>
     <string name="reorder_save">Simpan</string>
     <string name="reorder_hint">Tekan lama dan seret untuk menyusun ulang. Dengan gamepad: A mengambil / melepas, D-pad memindahkan, B membatalkan, Y menyimpan. Tidak ada yang disimpan sampai Anda mengetuk Simpan.</string>
-    <string name="reorder_hint_preview">Daftar ditampilkan dalam urutan pengurutan yang dipilih. Menyeret untuk menyusun ulang hanya tersedia dengan Manual (seret untuk menyusun ulang). Tidak ada yang disimpan sampai Anda mengetuk Simpan.</string>
     <string name="exit_app">Keluar dari mGBA</string>
     <string name="exit_app_confirm_title">Keluar dari mGBA?</string>
     <string name="exit_app_confirm_msg">Aplikasi akan ditutup.</string>
@@ -203,7 +202,6 @@
     <string name="sort_name">Nama</string>
     <string name="sort_platform">Menurut sistem (GBA, GBC, GB)</string>
     <string name="sort_added">Tanggal ditambahkan</string>
-    <string name="sort_manual">Manual (seret untuk menyusun ulang)</string>
     <string name="menu_only_fav">Tampilkan favorit saja</string>
     <string name="rom_favorite">Tambah ke favorit (★)</string>
     <string name="rom_unfavorite">Hapus dari favorit</string>
@@ -362,6 +360,7 @@
     <string name="check_dat_ok">Cocok dengan database No-Intro:\n%1$s</string>
     <string name="check_dat_missing">Tidak ada di database No-Intro (mungkin ROM hack atau dump yang buruk)</string>
     <string name="check_dat_none">Impor DAT No-Intro untuk memastikan dump-nya bagus (Pengaturan → Impor DAT No-Intro)</string>
+    <string name="check_dat_download">Unduh file yang diperlukan dari server</string>
     <string name="check_header_ok">Tidak ditemukan masalah pada header</string>
     <string name="check_gba_complement">Checksum header tidak cocok (bisa berhenti di layar boot BIOS. Perbaiki dengan \"Perbaiki checksum header\" di pengaturan)</string>
     <string name="check_gba_fixed">Nilai tetap header (0xB2 = 0x96) salah (umum pada homebrew dan ROM hack)</string>
@@ -1222,6 +1221,14 @@
     <string name="border_no_image">Gambar tidak bisa dibaca</string>
     <string name="rom_boxart_pick">Pilih box art dari gambar</string>
     <string name="boxart_set">Box art diganti</string>
+    <string name="pgm_cat_label">Label kartrid</string>
+    <string name="pgm_cartLabel_title">Label untuk game ini (gambar Anda sendiri)</string>
+    <string name="label_pick">Pilih label dari gambar</string>
+    <string name="label_revert">Kembali ke label otomatis</string>
+    <string name="label_reverted">Kembali ke label otomatis</string>
+    <string name="label_set">Label diubah</string>
+    <string name="label_custom">Gambar Anda sendiri</string>
+    <string name="label_auto">Otomatis</string>
     <string name="cart3d_failed">Tampilan kartrid tidak bisa dibuka, jadi daftar sederhana ditampilkan</string>
     <string name="audio_off_fmt">Suara mati: %1$s</string>
     <string name="audio_off_focus">aplikasi lain sedang memutar suara</string>

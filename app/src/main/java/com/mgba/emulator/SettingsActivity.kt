@@ -285,12 +285,11 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         if (origin != SettingsActivity.ORIGIN_CART) findPreference<Preference>("cartArrangement")?.isVisible = false
         if (origin != SettingsActivity.ORIGIN_LIST) findPreference<Preference>("listImage")?.isVisible = false
         if (origin == SettingsActivity.ORIGIN_CART || origin == SettingsActivity.ORIGIN_GAME) findPreference<Preference>("autoBoxArt")?.isVisible = false
-        // 設定の一番下の2項目（全てリセット・mGBAを終了）は、どのメニューから開いても必ず出す。
-        // v1.16.24 で XML の一番下に入れたが、実機でボックスアート/カートリッジのメニューの設定に
-        // 出ない報告があったため、XML の既定表示に頼らずここで明示的に表示する（libraryStyle と同じやり方）。
-        // 分類の画面（rootKey あり）では対象が無いので何も起きない
+        // 設定の一番下の「全てリセット」は、どのメニューから開いても必ず出す。
+        // XML の既定表示に頼らずここで明示的に表示する（libraryStyle と同じやり方）。
+        // 分類の画面（rootKey あり）では対象が無いので何も起きない。
+        // 「mGBAを終了」は設定の中ではなく、各メニューの右上のボタンのメニューの一番下に置く（ExitApp。v1.16.31 で移した）
         findPreference<Preference>("resetAll")?.isVisible = true
-        findPreference<Preference>("exitApp")?.isVisible = true
         updateSummaries()
         // アプリの言語（端末の言語に合わせる・日本語・English・中文・한국어 ほか 14 言語）
         findPreference<androidx.preference.ListPreference>("language")?.apply {
@@ -414,23 +413,6 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             key == "log" -> LogDialog.show(requireContext())
             key == "padCalibrate" -> activity?.let { a -> PadCalibrate.show(a) { updateSummaries() } }
             key == "padChecker" -> activity?.let { a -> PadChecker.show(a) }
-            key == "exitApp" -> {
-                // 設定の一番下：「mGBAを終了」。押したら、本当に終了するか聞いてからアプリを終わる
-                val ctx = requireContext()
-                PadDialog(ctx)
-                    .setTitle(R.string.exit_app_confirm_title)
-                    .setMessage(R.string.exit_app_confirm_msg)
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton(R.string.exit_app_do) { _, _ ->
-                        val act = activity ?: return@setPositiveButton
-                        act.finishAffinity()
-                        // 本体のプロセスも終える（棚の画面はタスクごと終わり、向こうの onDestroy で自プロセスも終わる）
-                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                            android.os.Process.killProcess(android.os.Process.myPid())
-                        }, 300)
-                    }
-                    .show()
-            }
             key == "resetAll" -> {
                 val ctx = requireContext()
                 PadDialog(ctx)
@@ -628,11 +610,6 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         if (!sgbCapable()) findPreference<Preference>("sgbBorders")?.isVisible = false
         // mGBA の版を選べるのは、安定版のアプリ（開発版のコアも入っている）だけ
         findPreference<ListPreference>("core")?.isVisible = CoreSwitch.devCoreAvailable(requireContext())
-        // カートリッジのラベルは 3D カートリッジメニューの棚の表示だけに効くので、そのメニューから開いたときだけ出す
-        if ((activity as? SettingsActivity)?.settingsOrigin != SettingsActivity.ORIGIN_CART) {
-            findPreference<Preference>("cartLabel")?.isVisible = false
-        }
-
         // モノクロ GB の色の一覧は mGBA から取る
         findPreference<ListPreference>("gbPalette")?.let { p ->
             val names = runCatching { NativeLib.getGbPaletteNames() }.getOrDefault(emptyArray())
@@ -720,37 +697,6 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         updateSummaries()
     }
 
-    // ---- 自分で選んだラベル（ゲームごと。ボックスアートと同じ形） ----
-    private val pickLabel = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            val ok = BoxArt.setLabelFromImage(requireContext().applicationContext, store, romName, uri)
-            Toast.makeText(requireContext(), if (ok) R.string.label_set else R.string.border_no_image, Toast.LENGTH_SHORT).show()
-            updateSummaries()
-        }
-    }
-
-    /** ラベルを画像から選ぶ。自分で選んだものがあるときは、自動取得に戻すこともできる */
-    private fun showLabelChoice() {
-        val custom = BoxArt.labelUserFile(store, romName).exists()
-        val items = if (custom) arrayOf(getString(R.string.label_pick), getString(R.string.label_revert))
-            else arrayOf(getString(R.string.label_pick))
-        PadDialog(requireContext())
-            .setTitle(R.string.pgm_cartLabel_title)
-            .setItems(items) { _, which ->
-                if (!custom || which == 0) {
-                    pickLabel.launch(arrayOf("image/*"))
-                } else {
-                    // 自分で選んだものを消して、自動で取ってきたものに戻す（無ければ次に探し直す）
-                    BoxArt.labelUserFile(store, romName).delete()
-                    CartLabels.clearMiss(store, romName)
-                    updateSummaries()
-                    Toast.makeText(requireContext(), R.string.label_reverted, Toast.LENGTH_SHORT).show()
-                }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
     /** 枠を、見本の絵を見ながら選ぶ（枠なし・取り込んだ枠・画像から取り込む・消す） */
     private fun showBorders() {
         val ctx = requireContext()
@@ -812,8 +758,6 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
     private fun updateSummaries() {
         findPreference<Preference>("customBorder")?.summary =
             preferenceManager.sharedPreferences?.getString("customBorder", "").orEmpty().ifEmpty { getString(R.string.border_none) }
-        findPreference<Preference>("cartLabel")?.summary =
-            getString(if (BoxArt.labelUserFile(store, romName).exists()) R.string.label_custom else R.string.label_auto)
         val patches = store.patchesFor(romName)
         findPreference<Preference>("patches")?.summary =
             if (patches.isEmpty()) getString(R.string.patch_none) else patches.joinToString(" → ") { store.patchDisplayName(it) }
@@ -891,7 +835,6 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         when (preference.key) {
             "patches" -> showPatches()
             "customBorder" -> showBorders()
-            "cartLabel" -> showLabelChoice()
             "cheats" -> CheatsActivity.open(requireContext(), romName)
             "saveImport" -> pickSave.launch(arrayOf("*/*"))
             "saveExport" -> exportSave.launch(store.saveKey(romName) + ".sav")

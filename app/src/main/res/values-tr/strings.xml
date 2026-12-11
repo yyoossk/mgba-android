@@ -190,11 +190,10 @@
     <string name="external_display_on">Oyun harici ekranda gösteriliyor (telefon kumanda olarak çalışır)</string>
     <string name="menu_search">Ara</string>
     <string name="search_hint">Oyun adına göre ara</string>
-    <string name="menu_sort">Sırala</string>
-    <string name="menu_reorder">Yeniden sırala</string>
+    <string name="menu_sort">Sıralama düzeni</string>
+    <string name="menu_reorder">Manuel olarak yeniden sırala</string>
     <string name="reorder_save">Kaydet</string>
     <string name="reorder_hint">Yeniden sıralamak için basılı tutun ve sürükleyin. Oyun kumandasıyla: A tutar / bırakır, yön tuşları taşır, B iptal eder, Y kaydeder. Kaydet\'e dokunana kadar hiçbir şey saklanmaz.</string>
-    <string name="reorder_hint_preview">Liste, seçilen sıralama düzeninde gösteriliyor. Sürükleyerek yeniden sıralama yalnızca Manuel (sürükleyerek sırala) ile kullanılabilir. Kaydet\'e dokunana kadar hiçbir şey saklanmaz.</string>
     <string name="exit_app">mGBA\'dan çık</string>
     <string name="exit_app_confirm_title">mGBA\'dan çıkılsın mı?</string>
     <string name="exit_app_confirm_msg">Uygulama kapanacak.</string>
@@ -203,7 +202,6 @@
     <string name="sort_name">Ad</string>
     <string name="sort_platform">Sisteme göre (GBA, GBC, GB)</string>
     <string name="sort_added">Eklenme tarihi</string>
-    <string name="sort_manual">Manuel (sürükleyerek sırala)</string>
     <string name="menu_only_fav">Yalnızca favorileri göster</string>
     <string name="rom_favorite">Favorilere ekle (★)</string>
     <string name="rom_unfavorite">Favorilerden kaldır</string>
@@ -362,6 +360,7 @@
     <string name="check_dat_ok">No-Intro veritabanıyla eşleşiyor:\n%1$s</string>
     <string name="check_dat_missing">No-Intro veritabanında yok (hack\'lenmiş bir ROM veya hatalı döküm olabilir)</string>
     <string name="check_dat_none">Dökümün sağlam olduğunu doğrulamak için bir No-Intro DAT içe aktarın (Ayarlar → No-Intro DAT içe aktar)</string>
+    <string name="check_dat_download">Gerekli dosyayı sunucudan indir</string>
     <string name="check_header_ok">Başlıkta sorun bulunamadı</string>
     <string name="check_gba_complement">Başlık sağlama toplamı eşleşmiyor (BIOS açılış ekranında takılabilir. Ayarlardaki \"Başlık sağlama toplamını düzelt\" ile düzeltin)</string>
     <string name="check_gba_fixed">Başlığın sabit değeri (0xB2 = 0x96) yanlış (homebrew ve hack\'lenmiş ROM\'larda yaygındır)</string>
@@ -1222,6 +1221,14 @@
     <string name="border_no_image">Görsel okunamadı</string>
     <string name="rom_boxart_pick">Görselden kutu kapağı seç</string>
     <string name="boxart_set">Kutu kapağı değiştirildi</string>
+    <string name="pgm_cat_label">Kartuş etiketi</string>
+    <string name="pgm_cartLabel_title">Bu oyunun etiketi (kendi resminiz)</string>
+    <string name="label_pick">Etiketi bir resimden seç</string>
+    <string name="label_revert">Otomatik etikete geri dön</string>
+    <string name="label_reverted">Otomatik etikete dönüldü</string>
+    <string name="label_set">Etiket değiştirildi</string>
+    <string name="label_custom">Kendi resminiz</string>
+    <string name="label_auto">Otomatik</string>
     <string name="cart3d_failed">Kartuş görünümü açılamadı; basit liste gösteriliyor</string>
     <string name="audio_off_fmt">Ses kapalı: %1$s</string>
     <string name="audio_off_focus">başka bir uygulama ses çalıyor</string>

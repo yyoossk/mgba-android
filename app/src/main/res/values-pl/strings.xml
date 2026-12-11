@@ -190,11 +190,10 @@
     <string name="external_display_on">Gra wyświetlana na zewnętrznym ekranie (telefon działa jako kontroler)</string>
     <string name="menu_search">Szukaj</string>
     <string name="search_hint">Szukaj po nazwie gry</string>
-    <string name="menu_sort">Sortuj</string>
-    <string name="menu_reorder">Zmień kolejność</string>
+    <string name="menu_sort">Porządek sortowania</string>
+    <string name="menu_reorder">Zmień kolejność ręcznie</string>
     <string name="reorder_save">Zapisz</string>
     <string name="reorder_hint">Przytrzymaj i przeciągnij, aby zmienić kolejność. Na padzie: A chwyta / upuszcza, krzyżak przesuwa, B anuluje, Y zapisuje. Nic nie zostanie zapisane, dopóki nie dotkniesz Zapisz.</string>
-    <string name="reorder_hint_preview">Lista jest pokazywana w wybranym porządku sortowania. Przeciąganie w celu zmiany kolejności jest dostępne tylko w trybie Ręcznie (przeciągnij, aby zmienić kolejność). Nic nie zostanie zapisane, dopóki nie dotkniesz Zapisz.</string>
     <string name="exit_app">Zamknij mGBA</string>
     <string name="exit_app_confirm_title">Zamknąć mGBA?</string>
     <string name="exit_app_confirm_msg">Aplikacja zostanie zamknięta.</string>
@@ -203,7 +202,6 @@
     <string name="sort_name">Nazwa</string>
     <string name="sort_platform">Według systemu (GBA, GBC, GB)</string>
     <string name="sort_added">Data dodania</string>
-    <string name="sort_manual">Ręcznie (przeciągnij, aby zmienić kolejność)</string>
     <string name="menu_only_fav">Pokaż tylko ulubione</string>
     <string name="rom_favorite">Dodaj do ulubionych (★)</string>
     <string name="rom_unfavorite">Usuń z ulubionych</string>
@@ -362,6 +360,7 @@
     <string name="check_dat_ok">Zgodny z bazą No-Intro:\n%1$s</string>
     <string name="check_dat_missing">Brak w bazie No-Intro (może to być zmodyfikowany ROM lub zły zrzut)</string>
     <string name="check_dat_none">Zaimportuj DAT No-Intro, aby sprawdzić poprawność zrzutu (Ustawienia → Importuj DAT No-Intro)</string>
+    <string name="check_dat_download">Pobierz potrzebny plik z serwera</string>
     <string name="check_header_ok">Nie znaleziono problemów w nagłówku</string>
     <string name="check_gba_complement">Suma kontrolna nagłówka się nie zgadza (gra może zatrzymać się na ekranie startowym BIOS-u. Napraw to opcją „Napraw sumę kontrolną nagłówka” w ustawieniach)</string>
     <string name="check_gba_fixed">Stała wartość nagłówka (0xB2 = 0x96) jest błędna (częste w homebrew i zmodyfikowanych ROM-ach)</string>
@@ -1222,6 +1221,14 @@
     <string name="border_no_image">Nie udało się odczytać obrazu</string>
     <string name="rom_boxart_pick">Wybierz okładkę z obrazu</string>
     <string name="boxart_set">Zmieniono okładkę</string>
+    <string name="pgm_cat_label">Etykieta kartridża</string>
+    <string name="pgm_cartLabel_title">Etykieta tej gry (własny obraz)</string>
+    <string name="label_pick">Wybierz etykietę z obrazu</string>
+    <string name="label_revert">Wróć do etykiety automatycznej</string>
+    <string name="label_reverted">Przywrócono etykietę automatyczną</string>
+    <string name="label_set">Zmieniono etykietę</string>
+    <string name="label_custom">Własny obraz</string>
+    <string name="label_auto">Automatyczna</string>
     <string name="cart3d_failed">Nie udało się otworzyć widoku kartridży; pokazano prostą listę</string>
     <string name="audio_off_fmt">Dźwięk jest wyłączony: %1$s</string>
     <string name="audio_off_focus">inna aplikacja odtwarza dźwięk</string>

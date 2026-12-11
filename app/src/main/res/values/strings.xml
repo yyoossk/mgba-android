@@ -211,11 +211,10 @@
     <string name="external_display_on">Showing the game on the external display (the phone works as a controller)</string>
     <string name="menu_search">Search</string>
     <string name="search_hint">Search by game name</string>
-    <string name="menu_sort">Sort</string>
-    <string name="menu_reorder">Rearrange</string>
+    <string name="menu_sort">Sort order</string>
+    <string name="menu_reorder">Reorder manually</string>
     <string name="reorder_save">Save</string>
-    <string name="reorder_hint">Long-press and drag to rearrange. With a gamepad: A grabs / drops, D-pad moves, B cancels, Y saves. Nothing is kept until you tap Save.</string>
-    <string name="reorder_hint_preview">Showing the list in the selected sort order. Dragging to rearrange is available only with Manual (drag to reorder). Nothing is kept until you tap Save.</string>
+    <string name="reorder_hint">Long-press and drag to reorder manually. With a gamepad: A grabs / drops, D-pad moves, B cancels, Y saves. Nothing is kept until you tap Save.</string>
     <string name="exit_app">Quit mGBA</string>
     <string name="exit_app_confirm_title">Quit mGBA?</string>
     <string name="exit_app_confirm_msg">The app will close.</string>
@@ -224,7 +223,6 @@
     <string name="sort_name">Name</string>
     <string name="sort_platform">By system (GBA, GBC, GB)</string>
     <string name="sort_added">Date added</string>
-    <string name="sort_manual">Manual (drag to reorder)</string>
     <string name="menu_only_fav">Show favorites only</string>
     <string name="rom_favorite">Add to favorites (★)</string>
     <string name="rom_unfavorite">Remove from favorites</string>
@@ -388,6 +386,7 @@
     <string name="check_dat_ok">Matches the No-Intro database:\n%1$s</string>
     <string name="check_dat_missing">Not in the No-Intro database (it may be a hacked ROM or a bad dump)</string>
     <string name="check_dat_none">Import a No-Intro DAT to verify that the dump is good (Settings → Import No-Intro DAT)</string>
+    <string name="check_dat_download">Download the needed file from the server</string>
     <string name="check_header_ok">No problems found in the header</string>
     <string name="check_gba_complement">The header checksum doesn\'t match (it may stop at the BIOS boot screen. Fix it with \"Fix header checksum\" in settings)</string>
     <string name="check_gba_fixed">The header\'s fixed value (0xB2 = 0x96) is wrong (common in homebrew and hacked ROMs)</string>

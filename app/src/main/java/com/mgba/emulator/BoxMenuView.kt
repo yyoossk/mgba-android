@@ -232,11 +232,47 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
      * 実測（FontMetrics）から出す。前は端末既定のフォント＋固定の倍率（行の高さ
      * 1.5 倍）で出していたので、3D 側（実フォントの行の高さでピルを決める）と
      * ピルの高さ・字の位置がずれていた
+     *
+     * 探し方も 3D 側に合わせる。3D 側は OS のフォント一覧から「Noto Sans CJK JP」を
+     * 名前で引いて読み込む。前は /system/fonts/NotoSansCJK-Regular.ttc を直接開いて
+     * いたが、端末によってはそのファイルが無い（既定フォントに落ちる）・同じ名前でも
+     * 中身が違うことがあり、字の幅が約 3% 狭い別のフォントになっていた。そのため
+     * ピルが全部細くなり、さらに「タブを小さくするか」の境目（実測幅）が 3D 側と
+     * 食い違って、同じ画面でもこちらだけ大きい表示（文字 26）になり、タブ列の
+     * 大きさが 3D 側（小さい表示・文字 18）と大きくずれていた
      */
     private val uiFont: Typeface by lazy {
-        val f = java.io.File("/system/fonts/NotoSansCJK-Regular.ttc")
-        val fromFile = if (f.exists()) runCatching { Typeface.createFromFile(f) }.getOrNull() else null
-        fromFile ?: Typeface.DEFAULT
+        (if (android.os.Build.VERSION.SDK_INT >= 29) runCatching { systemJapaneseFont() }.getOrNull() else null)
+            ?: run {
+                val f = java.io.File("/system/fonts/NotoSansCJK-Regular.ttc")
+                val fromFile = if (f.exists()) runCatching { Typeface.createFromFile(f) }.getOrNull() else null
+                fromFile ?: Typeface.DEFAULT
+            }
+    }
+
+    /*
+     * OS のフォント一覧（SystemFonts）から、3D 側が読み込むのと同じ日本語フォントを引く。
+     * Noto Sans CJK（日本語ロケール付き）を最優先し、無ければ日本語ロケールのフォント。
+     * .ttc の場合は収録番号（ttcIndex）も合わせて、その書体そのものを作る
+     */
+    @androidx.annotation.RequiresApi(29)
+    private fun systemJapaneseFont(): Typeface? {
+        val fonts = runCatching { android.graphics.fonts.SystemFonts.getAvailableFonts() }.getOrNull() ?: return null
+        fun isJa(f: android.graphics.fonts.Font): Boolean {
+            val locs = f.localeList
+            for (i in 0 until locs.size()) if (locs.get(i).language == "ja") return true
+            return false
+        }
+        val cjk = fonts.filter { it.file?.name?.contains("NotoSansCJK") == true }
+        val pick = cjk.firstOrNull { isJa(it) } ?: cjk.firstOrNull()
+            ?: fonts.firstOrNull { isJa(it) && it.file?.name?.contains("Noto") == true }
+            ?: fonts.firstOrNull { isJa(it) }
+        val font = pick ?: return null
+        val file = font.file ?: return null
+        return runCatching {
+            val built = android.graphics.fonts.Font.Builder(file).setTtcIndex(font.ttcIndex).build()
+            Typeface.Builder(built).build()
+        }.getOrNull() ?: runCatching { Typeface.createFromFile(file) }.getOrNull()
     }
     private var dots: BitmapShader? = null
     private val gear: Bitmap? by lazy { runCatching { android.graphics.BitmapFactory.decodeResource(resources, R.drawable.box_menu_gear) }.getOrNull() }

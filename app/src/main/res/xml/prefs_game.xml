@@ -87,10 +87,6 @@
         <Preference app:key="customBorder" app:title="@string/pgm_customBorder_title" />
     </PreferenceCategory>
 
-    <PreferenceCategory app:title="@string/pgm_cat_label">
-        <Preference app:key="cartLabel" app:title="@string/pgm_cartLabel_title" />
-    </PreferenceCategory>
-
     <PreferenceCategory app:title="@string/pgm_cat_5952">
         <Preference app:key="patches" app:title="@string/pgm_patches_title" />
         <Preference app:key="cheats" app:title="@string/pgm_cheats_title" />

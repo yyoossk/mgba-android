@@ -19,6 +19,46 @@ object RomCheck {
     )
 
     private fun indexFile(context: Context) = File(context.filesDir, "dat_index.txt")
+    private fun systemsFile(context: Context) = File(context.filesDir, "dat_systems.txt")
+
+    /** 照合に使う 3 機種の一覧（名前は libretro-database のファイル名そのまま） */
+    val SYSTEMS = listOf("Nintendo - Game Boy Advance", "Nintendo - Game Boy Color", "Nintendo - Game Boy")
+
+    private fun systemForPlatform(platform: String): String? = when (platform) {
+        "GBA" -> "Nintendo - Game Boy Advance"
+        "GBC" -> "Nintendo - Game Boy Color"
+        "GB" -> "Nintendo - Game Boy"
+        else -> null
+    }
+
+    /**
+     * 取り込み済みの機種。索引は全機種分が 1 つのファイルに混ざるため、機種ごとの有無は別に覚える。
+     * 記録ファイルが無いのに索引がある場合は、この仕組みより前に取り込んだものなので全部あるものとする。
+     */
+    fun haveSystems(context: Context): Set<String> {
+        val f = systemsFile(context)
+        if (!f.exists()) return if (datCount(context) > 0) SYSTEMS.toSet() else emptySet()
+        return runCatching { f.readLines().map { it.trim() }.filter { it in SYSTEMS }.toSet() }.getOrDefault(emptySet())
+    }
+
+    private fun recordSystems(context: Context, systems: Collection<String>) {
+        if (systems.isEmpty()) return
+        val now = haveSystems(context) + systems
+        runCatching { systemsFile(context).writeText(SYSTEMS.filter { it in now }.joinToString("\n")) }
+    }
+
+    /** DAT の頭のほうに書いてある機種名を探す（長い名前から。"Nintendo - Game Boy" が他の 2 つの頭に含まれるため） */
+    private fun detectSystem(text: String): String? {
+        val head = text.substring(0, minOf(text.length, 8192))
+        return SYSTEMS.sortedByDescending { it.length }.firstOrNull { head.contains(it) }
+    }
+
+    /** その機種の ROM を調べるのに必要な DAT が欠けている分（機種名の一覧）。空なら揃っている */
+    fun missingSystems(context: Context, platform: String): List<String> {
+        val have = haveSystems(context)
+        val need = systemForPlatform(platform)
+        return if (need != null) listOf(need).filter { it !in have } else SYSTEMS.filter { it !in have }
+    }
 
     /** 取り込んである DAT の本数（ゲームの数） */
     fun datCount(context: Context): Int =
@@ -44,6 +84,7 @@ object RomCheck {
             }
         }
         if (found.isEmpty()) return 0
+        detectSystem(text)?.let { recordSystems(context, listOf(it)) }
         val f = indexFile(context)
         val existing = HashMap<String, String>()
         if (f.exists()) f.forEachLine { line -> line.split('\t', limit = 2).takeIf { it.size == 2 }?.let { existing[it[0]] = it[1] } }
@@ -54,21 +95,26 @@ object RomCheck {
     }
 
     /** 第31弾：No-Intro の照合表を libretro-database（metadat/no-intro）から取ってきて取り込む。戻り値は増えた数（取れなければ -1） */
-    fun downloadDats(context: Context): Int {
+    fun downloadDats(context: Context): Int = downloadDats(context, SYSTEMS)
+
+    /** 指定した機種分だけ取ってくる。取れた機種は取り込み済みとして覚える。戻り値は増えた数（1 つも取れなければ -1） */
+    fun downloadDats(context: Context, systems: List<String>): Int {
         var added = 0
         var any = false
-        for (system in listOf("Nintendo - Game Boy Advance", "Nintendo - Game Boy Color", "Nintendo - Game Boy")) {
+        for (system in systems) {
             val url = "https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/no-intro/" +
                 java.net.URLEncoder.encode(system, "UTF-8").replace("+", "%20") + ".dat"
             val text = runCatching { CheatsActivity.httpGet(url) }.getOrNull() ?: continue
             any = true
             added += importDat(context, text)
+            recordSystems(context, listOf(system))
         }
         return if (any) added else -1
     }
 
     fun clearDats(context: Context) {
         indexFile(context).delete()
+        systemsFile(context).delete()
     }
 
     private fun unescape(s: String) = s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'")

@@ -190,11 +190,10 @@
     <string name="external_display_on">Гра показується на зовнішньому екрані (телефон працює як контролер)</string>
     <string name="menu_search">Пошук</string>
     <string name="search_hint">Пошук за назвою гри</string>
-    <string name="menu_sort">Сортування</string>
-    <string name="menu_reorder">Змінити порядок</string>
+    <string name="menu_sort">Порядок сортування</string>
+    <string name="menu_reorder">Змінити порядок вручну</string>
     <string name="reorder_save">Зберегти</string>
     <string name="reorder_hint">Натисніть і утримуйте, потім перетягніть, щоб змінити порядок. На геймпаді: A — взяти / відпустити, хрестовина — переміщення, B — скасування, Y — зберегти. Нічого не збережеться, доки ви не торкнетеся «Зберегти».</string>
-    <string name="reorder_hint_preview">Список показано у вибраному порядку сортування. Перетягування для зміни порядку доступне лише в режимі «Вручну (перетягуванням)». Нічого не збережеться, доки ви не торкнетеся «Зберегти».</string>
     <string name="exit_app">Вийти з mGBA</string>
     <string name="exit_app_confirm_title">Вийти з mGBA?</string>
     <string name="exit_app_confirm_msg">Застосунок буде закрито.</string>
@@ -203,7 +202,6 @@
     <string name="sort_name">Назва</string>
     <string name="sort_platform">За системою (GBA, GBC, GB)</string>
     <string name="sort_added">Дата додавання</string>
-    <string name="sort_manual">Вручну (перетягуванням)</string>
     <string name="menu_only_fav">Лише обране</string>
     <string name="rom_favorite">Додати в обране (★)</string>
     <string name="rom_unfavorite">Прибрати з обраного</string>
@@ -362,6 +360,7 @@
     <string name="check_dat_ok">Збігається з базою No-Intro:\n%1$s</string>
     <string name="check_dat_missing">Немає в базі No-Intro (можливо, це хак ROM або поганий дамп)</string>
     <string name="check_dat_none">Імпортуйте DAT No-Intro, щоб перевірити якість дампу (Налаштування → Імпорт DAT No-Intro)</string>
+    <string name="check_dat_download">Завантажити потрібний файл із сервера</string>
     <string name="check_header_ok">У заголовку проблем не знайдено</string>
     <string name="check_gba_complement">Контрольна сума заголовка не збігається (може зупинитися на екрані завантаження BIOS. Виправте через «Виправити контрольну суму заголовка» в налаштуваннях)</string>
     <string name="check_gba_fixed">Фіксоване значення заголовка (0xB2 = 0x96) неправильне (часто в homebrew і хаках ROM)</string>
@@ -1222,6 +1221,14 @@
     <string name="border_no_image">Не вдалося прочитати зображення</string>
     <string name="rom_boxart_pick">Вибрати обкладинку із зображення</string>
     <string name="boxart_set">Обкладинку змінено</string>
+    <string name="pgm_cat_label">Наклейка картриджа</string>
+    <string name="pgm_cartLabel_title">Наклейка для цієї гри (ваше зображення)</string>
+    <string name="label_pick">Вибрати наклейку із зображення</string>
+    <string name="label_revert">Повернутися до автоматичної наклейки</string>
+    <string name="label_reverted">Повернено до автоматичної наклейки</string>
+    <string name="label_set">Наклейку змінено</string>
+    <string name="label_custom">Ваше зображення</string>
+    <string name="label_auto">Автоматично</string>
     <string name="cart3d_failed">Не вдалося відкрити вигляд картриджів, показано простий список</string>
     <string name="audio_off_fmt">Звук вимкнено: %1$s</string>
     <string name="audio_off_focus">інший застосунок відтворює звук</string>

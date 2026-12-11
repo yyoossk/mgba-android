@@ -19,7 +19,18 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
     }
     private fun romOfficial() = officialRom
 
-
+    /**
+     * スーパーゲームボーイ対応のソフト（ヘッダーの 0x146 が 0x03 で、旧ライセンシ 0x14B が 0x33）。
+     * 設定画面の sgbCapable() と同じ判定。ヘッダーが読めないときは「対応」とみなす（枠を消さない）。
+     */
+    val sgbCapable: Boolean by lazy {
+        runCatching {
+            val f = store.listRoms().firstOrNull { it.name == romName }?.file ?: return@runCatching true
+            java.io.RandomAccessFile(f, "r").use { r ->
+                if (r.length() < 0x150) true else { r.seek(0x146); val s = r.read(); r.seek(0x14B); s == 0x03 && r.read() == 0x33 }
+            }
+        }.getOrDefault(true)
+    }
 
     val global: SharedPreferences = globalPrefs(context)
     val game: SharedPreferences = gamePrefs(context, store, romName)
@@ -153,7 +164,8 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         // 全体設定に項目はなく、ゲームの個別設定だけで決まる：個別設定で枠をオン（明示の "1"）にした
         // ゲームだけ、ほかの機種でも枠が出る。オフ・未設定のゲームは、ほかの機種では枠は出ない
         // android.sgbBorderAny は sgb.borders と同じく最後に 1 回だけ渡す（自分で選んだ枠があるときは 0 に上書きされるため）
-        val borderAny = gameBool("sgbBorders", false)
+        // スーパーゲームボーイに対応していないソフトは、個別設定で枠をオンにしていても対象にしない
+        val borderAny = gameBool("sgbBorders", false) && sgbCapable
         var sgbBorderAnyValue = if (borderAny) "1" else "0"
         // ゲームボーイカラーで動かすときは、スーパーゲームボーイ対応のソフトを「スーパーゲームボーイ＋カラー」（mGBA の SCGB）で動かす。
         // 色はカラーのまま、ゲームが送ってくる枠をその場で描くので、途中で枠が変わるソフトもそのとおりに変わる
@@ -168,6 +180,15 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         }
         // 自分で選んだ枠があるゲームは、スーパーゲームボーイの枠は出さない（枠が二重にならないように）
         if (game.getString("customBorder", "").orEmpty().isNotEmpty()) {
+            sgbBordersValue = "0"
+            sgbBorderAnyValue = "0"
+        }
+        // スーパーゲームボーイに対応していないソフトでは、どの機種・どの設定でも枠を出さない。
+        // 機種が SGB のときは sgb.borders が入っていると、ゲームが枠を送らなくても mGBA の
+        // 既定の枠が出てしまう（sgbBorders の既定値はオンで、非対応のソフトでは設定項目自体が
+        // 出ないため切る手段がなかった）。設定の出どころにかかわらず、ここで両方とも切る。
+        // 自分で選んだ枠（customBorder）は別の仕組みで画面に重ねるので、ここでは触らない
+        if (!sgbCapable) {
             sgbBordersValue = "0"
             sgbBorderAnyValue = "0"
         }

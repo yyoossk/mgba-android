@@ -843,6 +843,42 @@ Lua は MIT License（`external/lua`）、rcheevos は MIT License（`external/r
   - 設定の一番上の「メニューの見た目」も同じ選択肢
 - 使われなくなった切り替えの文言を全言語から消した
 
+## v1.16.31
+- 「mGBAを終了」を設定の中から、各メニューの一番下へ移動しました
+- Moved "Exit mGBA" out of Settings to the bottom of each menu
+- 文言を整理しました（「並び変え」は「手動で並び変え」に、「並べ替え」は「並び順」に変えました）
+- Tidied up the wording ("Rearrange" is now "Reorder manually", and "Sort" is now "Sort order")
+- 全てのメニューで項目と並び順を統一し、ボックス／カートリッジのメニューに不足していた項目を追加しました
+- Unified the items and their order across all menus, and added the missing items to the box and cartridge menus
+- シンプルメニューのアイコンも歯車に統一しました
+- The simple menu's icon is now the same gear icon as the other menus
+- ボックスメニューの上のタブの大きさがカートリッジメニューと違っていた問題を直しました
+- Fixed the top tabs in the box menu being a different size from the cartridge menu
+- スーパーゲームボーイに対応していないゲームで枠が表示される問題を直しました
+- Fixed Super Game Boy borders appearing for games that do not support the Super Game Boy
+- 自分で選んだ枠の画像は従来どおり表示されます
+- Border images you picked yourself are still shown as before
+- タイトル画面でボタンを押した後に枠を送るゲーム（ドラゴンクエストモンスターズ2等）の枠が表示されない問題を直しました
+- Fixed borders not appearing for games that send their border only after a button press on the title screen (such as Dragon Quest Monsters 2)
+- 「カートリッジのラベル」を、ゲーム別メニューの「カートリッジの色」の次に移動しました
+- Moved "Cartridge label" to right after "Cartridge color" in the per-game menu
+- 並び変えの画面に「キャンセル」を追加し、重なっていた並び順の選択を取り除きました
+- Added "Cancel" to the reorder screen and removed the overlapping sort-order choice from it
+- 並び順の選択肢から「手動」を無くしました
+- Removed "Manual" from the sort-order choices
+- カートリッジの色を変更しても反映されない色（ピンク等）があった問題を直しました
+- Fixed some cartridge colors (such as pink) not being reflected after being changed
+- ゲームボーイ／ゲームボーイカラーのカートリッジの表示をさらに大きくしました（特殊カートリッジも含み、上下のメニューに重ならない範囲で）
+- Made Game Boy and Game Boy Color cartridges display larger, including special cartridges, within the range that does not overlap the top and bottom menus
+- スキンの表示がスキンの定義と違っていた問題を直しました
+- Fixed skins not being displayed as defined in the skin file
+- 「ROMを調べる」で、必要な DAT が無いときだけ、サーバーからダウンロードする項目が出るようにしました
+- In "Check ROM", an item to download from the server now appears only when a needed DAT file is missing
+- ラベルの自動取得で別の版のラベルになることがあった問題を直しました
+- Fixed automatic label fetching sometimes picking the label of a different edition
+- 更新後の初回起動時に、自動取得したラベルを取り直します（自分で選んだラベルはそのままです）
+- On the first launch after this update, automatically fetched labels are fetched again (labels you picked yourself are kept as they are)
+
 ## v1.16.30
 - スーパーゲームボーイの枠が出ないバグを直した: 枠の取り出しが既定の枠で早々に終わって本物の枠が取れない問題と、「枠なし」の記録が残ると取り出し自体が始まらなくなる問題を直した。GBA 表示でも枠が出るようになった。キャッシュには ROM の同一性確認を付けた
 - 全てのメニューで、ゲームを起動せずに個別設定を直接開くと落ちるバグを直した: 重ね表示の開き方をやめ、ゲーム中と同じ別画面の方式に統一した

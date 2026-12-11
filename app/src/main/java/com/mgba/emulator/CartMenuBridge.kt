@@ -25,6 +25,8 @@ data class CartMenuGame(
     val id: String = name,
     /** お気に入りかどうか。棚のお気に入りタブの表示判定に使う */
     val fav: Boolean = false,
+    /** カートリッジの色そのもの (ARGB)。専用メッシュの無い色を Godot 側が標準の殻に色掛けして出すのに使う */
+    val colorArgb: Int = 0,
 )
 
 /** Events returned from the menu to the app. */

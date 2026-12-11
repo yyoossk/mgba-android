@@ -211,11 +211,10 @@
     <string name="external_display_on">正在外接顯示器上顯示遊戲畫面（手機將作為控制器）</string>
     <string name="menu_search">搜尋</string>
     <string name="search_hint">以遊戲名稱搜尋</string>
-    <string name="menu_sort">排序</string>
-    <string name="menu_reorder">調整順序</string>
+    <string name="menu_sort">排序方式</string>
+    <string name="menu_reorder">手動調整順序</string>
     <string name="reorder_save">儲存</string>
     <string name="reorder_hint">長按並拖曳即可調整順序。使用手把時：A 抓取/放下，十字鍵移動，B 取消，Y 儲存。在點按儲存之前，不會記錄任何變更。</string>
-    <string name="reorder_hint_preview">正依所選排序方式顯示清單。只有選擇手動（拖曳調整順序）時才能拖曳調整順序。在點按儲存之前，不會記錄任何變更。</string>
     <string name="exit_app">結束 mGBA</string>
     <string name="exit_app_confirm_title">結束 mGBA?</string>
     <string name="exit_app_confirm_msg">應用程式將關閉。</string>
@@ -224,7 +223,6 @@
     <string name="sort_name">依名稱</string>
     <string name="sort_platform">依機種（GBA・GBC・GB）</string>
     <string name="sort_added">依新增順序</string>
-    <string name="sort_manual">手動（拖曳調整順序）</string>
     <string name="menu_only_fav">只顯示我的最愛</string>
     <string name="rom_favorite">加入我的最愛（★）</string>
     <string name="rom_unfavorite">從我的最愛移除</string>
@@ -388,6 +386,7 @@
     <string name="check_dat_ok">與 No-Intro 清單一致：\n%1$s</string>
     <string name="check_dat_missing">不在 No-Intro 清單中（可能是修改過的 ROM，或擷取時損壞）</string>
     <string name="check_dat_none">匯入 No-Intro 的 DAT 後，即可確認是否為正確的擷取（設定 → 匯入 No-Intro DAT）</string>
+    <string name="check_dat_download">從伺服器下載所需檔案</string>
     <string name="check_header_ok">標頭沒有異常</string>
     <string name="check_gba_complement">標頭的校驗碼不符（可能停在 BIOS 開機畫面。可用設定中的「修正標頭校驗碼」修正）</string>
     <string name="check_gba_fixed">標頭的固定值（0xB2 = 0x96）不符（常見於自製軟體・改版 ROM）</string>
@@ -1250,6 +1249,14 @@
     <string name="border_no_image">無法讀取圖片</string>
     <string name="rom_boxart_pick">從圖片選擇封面</string>
     <string name="boxart_set">已更換封面</string>
+    <string name="pgm_cat_label">卡帶標籤</string>
+    <string name="pgm_cartLabel_title">本遊戲的標籤（自己選擇的圖片）</string>
+    <string name="label_pick">從圖片選擇標籤</string>
+    <string name="label_revert">恢復為自動標籤</string>
+    <string name="label_reverted">已恢復為自動標籤</string>
+    <string name="label_set">標籤已更改</string>
+    <string name="label_custom">自己選擇的圖片</string>
+    <string name="label_auto">自動取得</string>
     <string name="cart3d_failed">無法開啟卡帶顯示，改用簡單清單顯示</string>
     <string name="audio_off_fmt">聲音已關閉：%1$s</string>
     <string name="audio_off_focus">其他應用程式正在播放聲音</string>

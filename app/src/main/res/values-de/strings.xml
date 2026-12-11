@@ -190,11 +190,10 @@
     <string name="external_display_on">Spiel wird auf dem externen Display angezeigt (das Gerät dient als Controller)</string>
     <string name="menu_search">Suchen</string>
     <string name="search_hint">Nach Spielname suchen</string>
-    <string name="menu_sort">Sortieren</string>
-    <string name="menu_reorder">Neu anordnen</string>
+    <string name="menu_sort">Sortierreihenfolge</string>
+    <string name="menu_reorder">Manuell neu anordnen</string>
     <string name="reorder_save">Speichern</string>
     <string name="reorder_hint">Gedrückt halten und ziehen, um die Reihenfolge zu ändern. Mit Gamepad: A greift / legt ab, Steuerkreuz bewegt, B bricht ab, Y speichert. Nichts wird übernommen, bis Sie auf „Speichern“ tippen.</string>
-    <string name="reorder_hint_preview">Die Liste wird in der gewählten Sortierung angezeigt. Ziehen zum Neuordnen ist nur bei „Manuell (per Ziehen sortieren)“ möglich. Nichts wird übernommen, bis Sie auf „Speichern“ tippen.</string>
     <string name="exit_app">mGBA beenden</string>
     <string name="exit_app_confirm_title">mGBA beenden?</string>
     <string name="exit_app_confirm_msg">Die App wird geschlossen.</string>
@@ -203,7 +202,6 @@
     <string name="sort_name">Name</string>
     <string name="sort_platform">Nach System (GBA, GBC, GB)</string>
     <string name="sort_added">Hinzugefügt am</string>
-    <string name="sort_manual">Manuell (per Ziehen sortieren)</string>
     <string name="menu_only_fav">Nur Favoriten anzeigen</string>
     <string name="rom_favorite">Zu Favoriten hinzufügen (★)</string>
     <string name="rom_unfavorite">Aus Favoriten entfernen</string>
@@ -362,6 +360,7 @@
     <string name="check_dat_ok">Stimmt mit der No-Intro-Datenbank überein:\n%1$s</string>
     <string name="check_dat_missing">Nicht in der No-Intro-Datenbank (möglicherweise eine gehackte ROM oder ein fehlerhafter Dump)</string>
     <string name="check_dat_none">No-Intro-DAT importieren, um zu prüfen, ob der Dump fehlerfrei ist (Einstellungen → No-Intro-DAT importieren)</string>
+    <string name="check_dat_download">Die benötigte Datei vom Server herunterladen</string>
     <string name="check_header_ok">Keine Probleme im Header gefunden</string>
     <string name="check_gba_complement">Die Header-Prüfsumme stimmt nicht (kann beim BIOS-Startbildschirm hängen bleiben. Mit „Header-Prüfsumme korrigieren“ in den Einstellungen beheben)</string>
     <string name="check_gba_fixed">Der feste Wert im Header (0xB2 = 0x96) ist falsch (häufig bei Homebrew und gehackten ROMs)</string>
@@ -1222,6 +1221,14 @@
     <string name="border_no_image">Bild konnte nicht gelesen werden</string>
     <string name="rom_boxart_pick">Cover aus Bild wählen</string>
     <string name="boxart_set">Cover geändert</string>
+    <string name="pgm_cat_label">Cartridge-Label</string>
+    <string name="pgm_cartLabel_title">Label für dieses Spiel (dein eigenes Bild)</string>
+    <string name="label_pick">Label aus einem Bild wählen</string>
+    <string name="label_revert">Zum automatischen Label zurück</string>
+    <string name="label_reverted">Zurück zum automatischen Label</string>
+    <string name="label_set">Label geändert</string>
+    <string name="label_custom">Dein eigenes Bild</string>
+    <string name="label_auto">Automatisch</string>
     <string name="cart3d_failed">Modulansicht konnte nicht geöffnet werden; die einfache Liste wird angezeigt</string>
     <string name="audio_off_fmt">Ton ist aus: %1$s</string>
     <string name="audio_off_focus">eine andere App spielt Ton ab</string>

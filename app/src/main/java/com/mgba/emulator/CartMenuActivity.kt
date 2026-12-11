@@ -60,14 +60,41 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
 
     /** カートリッジの並び方（共通設定 cartArrangement："normal" = 中央も真正面、"angled" = 斜め。既定は "angled"） */
     private fun cartArrangement(): String =
-        GameConfig.globalPrefs(this).getString("cartArrangement", "angled")?.takeIf { it == "normal" } ?: "angled"
+        freshGlobalString("cartArrangement")?.takeIf { it == "normal" } ?: "angled"
+
+    /**
+     * 共通設定を、保存ファイルから直接読む。この画面は別プロセス (:cart3d) で動き、
+     * SharedPreferences はプロセスごとに読み込んで保持するため、設定画面 (本体の
+     * プロセス) で変えた値が、こちらの保持した古い値のままになることがある
+     * (MODE_MULTI_PROCESS は今の Android では確実には効かない)。棚に戻ったときに
+     * 変えた値が必ず反映されるよう、ファイルから読み直す。読めなければ通常の読み取りに倒す。
+     */
+    private fun freshGlobalString(key: String): String? {
+        val fromFile = runCatching {
+            val f = File(applicationInfo.dataDir, "shared_prefs/prefs_v2.xml")
+            if (!f.exists()) return@runCatching null
+            val parser = android.util.Xml.newPullParser()
+            f.inputStream().use { input ->
+                parser.setInput(input, "utf-8")
+                var event = parser.eventType
+                while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                    if (event == org.xmlpull.v1.XmlPullParser.START_TAG && parser.name == "string" &&
+                        parser.getAttributeValue(null, "name") == key
+                    ) return@runCatching parser.nextText()
+                    event = parser.next()
+                }
+            }
+            null
+        }.getOrNull()
+        return fromFile ?: GameConfig.globalPrefs(this).getString(key, null)
+    }
 
     override fun onResume() {
         super.onResume()
         SystemBars.hide(this)
         fragment?.setCartArrangement(cartArrangement()) // 設定で並び方を変えて戻ってきたら、棚へ送り直す
         // 設定で「シンプルなメニュー」に変えて戻ってきたら、3D の棚を閉じて一覧にする
-        if (!done && GameConfig.globalPrefs(this).getString("libraryStyle", "list") != "cart") {
+        if (!done && (freshGlobalString("libraryStyle") ?: "list") != "cart") {
             done = true
             setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_ACTION, ACTION_SETTINGS).putExtra(RESULT_ITEM, 3))
             finish()
@@ -125,7 +152,8 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             List(arr.length()) { i ->
                 val o = arr.getJSONObject(i)
                 CartMenuGame(o.getString("name"), o.getString("platform"), o.getString("color_id"),
-                    o.optString("label_path").ifEmpty { null }, o.getString("id"), o.optBoolean("fav", false))
+                    o.optString("label_path").ifEmpty { null }, o.getString("id"), o.optBoolean("fav", false),
+                    o.optInt("color_argb", 0))
             }
         }.getOrDefault(emptyList())
         return games
@@ -171,15 +199,28 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             settingsMenuOpen = true
             val prefs = Library.prefs(this)
             // 一番上は「メニューの見た目」（どのメニューでも同じ 1 つの項目。v1.16.7）。並びの番号 → 一覧の画面に渡す番号
-            // （0 設定・1 並べ替え・2 お気に入り・3 シンプル・4 追加・5 ボックスアート。7 ＝ 見た目を選ぶ画面をここで出す。8 ＝ 並び変えの画面）
-            val codes = intArrayOf(7, 8, 0, 1, 2, 4)
-            // お気に入りが無いときは「お気に入りだけ表示」の行（5 番目）を灰色にして選べなくする。
+            // （0 設定・1 並び順・2 お気に入り・3 シンプル・4 追加・5 ボックスアート。7 ＝ 見た目を選ぶ画面をここで出す。8 ＝ 並び変えの画面。
+            //  9 ＝ 一番下の「mGBAを終了」：確認はこの画面で出し、終了そのものは一覧の画面（本体のプロセス）でする。
+            //  10〜17 ＝ シンプルメニューと共通の項目（ボックスアート一括・マルチブート・バックアップ書出/読込・起動テスト・セーブ同期・ログ・情報）。
+            //  項目の並びは全メニューでシンプルメニューと統一）
+            val codes = intArrayOf(7, 8, 1, 2, 10, 11, 12, 13, 14, 15, 0, 16, 17, 4, 9)
+            // お気に入りが無いときは「お気に入りだけ表示」の行（4 番目）を灰色にして選べなくする。
             // 既にオンのときは、外せるよう有効のままにする
-            val disabled = if (Library.favorites(prefs).isEmpty() && !prefs.getBoolean("onlyFavorites", false)) setOf(4) else emptySet()
+            val disabled = if (Library.favorites(prefs).isEmpty() && !prefs.getBoolean("onlyFavorites", false)) setOf(3) else emptySet()
             PadDialog(this)
-                .setItemsGreyed(arrayOf(getString(R.string.pg_libraryStyle_title), getString(R.string.menu_reorder), getString(R.string.settings_title), getString(R.string.menu_sort),
+                .setItemsGreyed(arrayOf(getString(R.string.pg_libraryStyle_title), getString(R.string.menu_reorder), getString(R.string.menu_sort),
                     (if (prefs.getBoolean("onlyFavorites", false)) "✓ " else "") + getString(R.string.menu_only_fav),
-                    getString(R.string.add_title)), disabled) { which ->
+                    getString(R.string.menu_boxart_all),
+                    getString(R.string.menu_multiboot),
+                    getString(R.string.menu_backup_export),
+                    getString(R.string.menu_backup_import),
+                    getString(R.string.menu_boot_test),
+                    getString(R.string.menu_save_sync),
+                    getString(R.string.settings_title),
+                    getString(R.string.menu_log),
+                    getString(R.string.menu_about),
+                    getString(R.string.add_title),
+                    getString(R.string.exit_app)), disabled) { which ->
                     val code = codes[which]
                     if (code == 7) MenuStyle.choose(this) { v ->
                         if (v == "cart") return@choose
@@ -188,6 +229,15 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                         finish()
                     }
                     else if (code == 0) { SettingsActivity.open(this, null, SettingsActivity.ORIGIN_CART); overridePendingTransition(0, 0) } // 切り替えのアニメーションで棚の画面と混ざって一瞬乱れるのを防ぐ（v1.16.10）
+                    else if (code == 9) {
+                        // 「mGBAを終了」：確認はこの画面で出す。確定したら番号 9 で一覧の画面へ返し、向こうで終了する
+                        // （この画面は別のプロセスなので、ここでプロセスを終えても本体は終わらないため）
+                        ExitApp.dialog(this) {
+                            done = true
+                            setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_ACTION, ACTION_SETTINGS).putExtra(RESULT_ITEM, 9))
+                            finish()
+                        }.show()
+                    }
                     else {
                         done = true
                         setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_ACTION, ACTION_SETTINGS).putExtra(RESULT_ITEM, code))
@@ -299,10 +349,13 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             for (e in roms) {
                 val platform = when (Library.platformOf(e)) { 0 -> "GBA"; 1 -> "GBC"; else -> "GB" }
                 val label = labelFor(store, e.name)
+                val color = CartColors.colorFor(lib, e)
                 arr.put(JSONObject()
                     .put("name", (if (e.name in Library.favorites(lib)) "★ " else "") + e.nameWithoutExtension) // お気に入りは ★
                     .put("platform", platform)
-                    .put("color_id", CartColors.colorFor(lib, e).id)
+                    .put("color_id", color.id)
+                    // 専用メッシュの無い色 (ピンク等) を Godot 側が標準の殻に色掛けして出すための色そのもの
+                    .put("color_argb", color.front)
                     .put("label_path", label?.absolutePath ?: "")
                     .put("fav", e.name in Library.favorites(lib))
                     .put("id", e.name))

@@ -190,11 +190,10 @@
     <string name="external_display_on">गेम बाहरी डिस्प्ले पर दिख रहा है (फ़ोन कंट्रोलर की तरह काम करता है)</string>
     <string name="menu_search">खोजें</string>
     <string name="search_hint">गेम के नाम से खोजें</string>
-    <string name="menu_sort">क्रम बदलें</string>
-    <string name="menu_reorder">क्रम बदलें</string>
+    <string name="menu_sort">क्रम का तरीका</string>
+    <string name="menu_reorder">मैन्युअल रूप से क्रम बदलें</string>
     <string name="reorder_save">सेव करें</string>
     <string name="reorder_hint">क्रम बदलने के लिए देर तक दबाकर खींचें। गेमपैड से: A पकड़ता / छोड़ता है, D-पैड घुमाता है, B रद्द करता है, Y सेव करता है। जब तक आप सेव करें पर टैप नहीं करते, कुछ भी सहेजा नहीं जाएगा।</string>
-    <string name="reorder_hint_preview">सूची चुने हुए क्रम में दिखाई जा रही है। खींचकर क्रम बदलना केवल मैन्युअल (खींचकर क्रम बदलें) में उपलब्ध है। जब तक आप सेव करें पर टैप नहीं करते, कुछ भी सहेजा नहीं जाएगा।</string>
     <string name="exit_app">mGBA बंद करें</string>
     <string name="exit_app_confirm_title">mGBA बंद करें?</string>
     <string name="exit_app_confirm_msg">ऐप बंद हो जाएगा।</string>
@@ -203,7 +202,6 @@
     <string name="sort_name">नाम</string>
     <string name="sort_platform">सिस्टम के हिसाब से (GBA, GBC, GB)</string>
     <string name="sort_added">जोड़ने की तारीख</string>
-    <string name="sort_manual">मैन्युअल (खींचकर क्रम बदलें)</string>
     <string name="menu_only_fav">सिर्फ़ पसंदीदा दिखाएँ</string>
     <string name="rom_favorite">पसंदीदा में जोड़ें (★)</string>
     <string name="rom_unfavorite">पसंदीदा से हटाएँ</string>
@@ -362,6 +360,7 @@
     <string name="check_dat_ok">No-Intro डेटाबेस से मेल खाता है:\n%1$s</string>
     <string name="check_dat_missing">No-Intro डेटाबेस में नहीं है (हैक किया ROM या खराब डंप हो सकता है)</string>
     <string name="check_dat_none">डंप सही है या नहीं, यह जाँचने के लिए No-Intro DAT इंपोर्ट करें (सेटिंग्स → No-Intro DAT इंपोर्ट करें)</string>
+    <string name="check_dat_download">आवश्यक फ़ाइल सर्वर से डाउनलोड करें</string>
     <string name="check_header_ok">हेडर में कोई समस्या नहीं मिली</string>
     <string name="check_gba_complement">हेडर चेकसम मेल नहीं खाता (BIOS बूट स्क्रीन पर रुक सकता है। सेटिंग्स में \"हेडर चेकसम ठीक करें\" से ठीक करें)</string>
     <string name="check_gba_fixed">हेडर की तय वैल्यू (0xB2 = 0x96) गलत है (होमब्रू और हैक किए ROM में आम बात)</string>
@@ -1222,6 +1221,14 @@
     <string name="border_no_image">इमेज पढ़ी नहीं जा सकी</string>
     <string name="rom_boxart_pick">इमेज से बॉक्स आर्ट चुनें</string>
     <string name="boxart_set">बॉक्स आर्ट बदल दिया</string>
+    <string name="pgm_cat_label">कार्ट्रिज लेबल</string>
+    <string name="pgm_cartLabel_title">इस गेम का लेबल (आपकी अपनी छवि)</string>
+    <string name="label_pick">छवि से लेबल चुनें</string>
+    <string name="label_revert">स्वचालित लेबल पर वापस जाएं</string>
+    <string name="label_reverted">स्वचालित लेबल पर वापस आ गया</string>
+    <string name="label_set">लेबल बदला गया</string>
+    <string name="label_custom">आपकी अपनी छवि</string>
+    <string name="label_auto">स्वचालित</string>
     <string name="cart3d_failed">कार्ट्रिज दृश्य नहीं खुला, इसलिए सरल सूची दिखाई जा रही है</string>
     <string name="audio_off_fmt">आवाज़ बंद है: %1$s</string>
     <string name="audio_off_focus">कोई दूसरा ऐप आवाज़ चला रहा है</string>

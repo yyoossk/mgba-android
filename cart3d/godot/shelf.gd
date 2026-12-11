@@ -24,6 +24,20 @@ const MenuTabs = preload("res://menu_tabs.gd")
 const MenuSettingsButton = preload("res://menu_settings_button.gd")
 
 const TRANSLUCENT := ["gb_clear", "gb_clear_blue", "gb_clear_pink", "gb_clear_purple", "gb_crystal", "gb_camera_clearpurple", "gba_clear", "gba_gyro_smoke", "gb_tilt_pink", "gba_ruby", "gba_sapphire", "gba_emerald", "gba_firered", "gba_leafgreen", "gb_dq3", "gb_cheechai", "gb_tilt_dark"]
+# アプリ側 (CartColors) の色 id のうち、専用メッシュは無いが実物が下の既存メッシュ
+# そのものの場合の対応表 (色 id → メッシュ id)。ファミコンミニ・まわるメイド
+# インワリオ・ヨッシーの万有引力の色がこれに当たる。
+const MESH_ALIAS := {
+	"gba_clear_white": "gba_gyro_white",
+	"gba_clear_gray": "gba_gyro_smoke",
+	"gba_green_white": "gba_tilt",
+	"gba_darkred_white": "gba_famicom",
+}
+# 専用メッシュも対応表も無い色 (ピンク・水色・緑・茶・黒・ティール・白) は、
+# 標準の殻 (gb_gray / gba_gray) にアプリから届く color_argb の色を掛けて出す。
+# そのときの割り算の元になる標準殻の色 (CartColors の gb_gray / gba_gray と同じ値)。
+const GB_BASE_RGB := Color(0x8F / 255.0, 0x8D / 255.0, 0x8B / 255.0)
+const GBA_BASE_RGB := Color(0x80 / 255.0, 0x7F / 255.0, 0x84 / 255.0)
 const DEPTH := 205.0
 const SCALE := 0.1
 const FILTER_IDS := ["all", "fav", "GB", "GBC", "GBA"]
@@ -89,10 +103,10 @@ const CAPTION_BOTTOM := 84.0
 const UI_GAP := 12.0
 
 # GB/GBC のカートリッジだけを少し大きくする係数（GBA は変えない）。
-# 特殊カートリッジ（下の SPECIAL_HMM 以上の背の高い殻）には、
-# 上下のメニューに被らないための上限を別に付ける（_cart_boost を見よ）
-const GB_BOOST := 1.10
-const SPECIAL_HMM := 70.0
+# 特殊カートリッジ（背の高い殻）も同じ係数まで大きくし、上下の
+# メニューに被らないための上限は全カートリッジ共通のものだけにする
+# （_cart_boost を見よ）
+const GB_BOOST := 1.20
 
 var bridge: Node
 
@@ -620,7 +634,27 @@ func _swap_in(new_view: Array, new_target: int, pending: Dictionary) -> void:
 # 1 本分の描画物を作る（メッシュ本体 + ラベルの板）。
 func _build_entry(entry: Dictionary):
 	var cid := str(entry.get("color_id", ""))
-	var data = _mesh_data(cid)
+	# 色 id → メッシュ id の解決。専用メッシュが無い色 id をそのまま使うと
+	# _mesh_data が null を返し、そのカートリッジが棚から消えてしまっていた
+	# (ピンクを選ぶと表示されなかった実機報告の原因)。対応表の色は実物の
+	# メッシュへ、それ以外は標準の殻 + 色掛け (tint) で必ず描く。
+	var mesh_id := cid
+	var tint := Color(1, 1, 1, 1)
+	if not FileAccess.file_exists("res://meshes/%s.json" % cid):
+		if MESH_ALIAS.has(cid):
+			mesh_id = str(MESH_ALIAS[cid])
+		else:
+			var is_gba := str(entry.get("platform", "")) == "GBA"
+			mesh_id = "gba_gray" if is_gba else "gb_gray"
+			var argb := int(entry.get("color_argb", 0))
+			if argb != 0:
+				var base := GBA_BASE_RGB if is_gba else GB_BASE_RGB
+				tint = Color(
+					clampf(float((argb >> 16) & 0xFF) / 255.0 / base.r, 0.0, 3.0),
+					clampf(float((argb >> 8) & 0xFF) / 255.0 / base.g, 0.0, 3.0),
+					clampf(float(argb & 0xFF) / 255.0 / base.b, 0.0, 3.0),
+					float((argb >> 24) & 0xFF) / 255.0)
+	var data = _mesh_data(mesh_id)
 	if data == null:
 		push_error("unknown color_id: " + cid)
 		return null
@@ -670,7 +704,8 @@ func _build_entry(entry: Dictionary):
 		"platform": str(entry.get("platform", "")),
 		"aspect": float(data["label_aspect"]),
 		"mats": [front_mat, back_mat, side_mat, plate_mat],
-		"side_base": (0.62 if cid in TRANSLUCENT else 1.0)}
+		"tint": tint,
+		"side_base": (0.62 if mesh_id in TRANSLUCENT or tint.a < 0.99 else 1.0)}
 
 # ラベルの板に貼るテクスチャ: label_path の画像。無い・読めない
 # ときは紺地に白字でゲーム名を描いたものを作る。
@@ -895,11 +930,11 @@ func _layout(pos: float) -> void:
 			_place_cart(cl, o, src)
 
 # 1 本分の大きさの係数。GB/GBC だけ GB_BOOST 倍に大きくする（GBA は
-# 1.0 のまま）。ただし、見かけの高さが上下のメニュー（上のタブ列と
-# 下の名前の札）の間の空きを超えることは、どのカートリッジでも無い
-# ように上限を付ける。特殊カートリッジ（背の高い殻）には、空きに
-# 対して元の設計の余裕（fit_h と同じ 1.12 倍）を残す上限も付け、
-# 大きくしてもメニューに被らないようにする。
+# 1.0 のまま）。特殊カートリッジ（背の高い殻）も同じ係数まで大きく
+# する。ただし、見かけの高さが上下のメニュー（上のタブ列と下の名前
+# の札）の間の空きを超えることは、どのカートリッジでも無いように、
+# そのカートリッジ自身の上下の張り出しから決まる上限を全カートリッジ
+# 共通で付ける。
 func _cart_boost(src: Dictionary) -> float:
 	var plat := str(src.get("platform", ""))
 	if plat != "GB" and plat != "GBC":
@@ -916,9 +951,6 @@ func _cart_boost(src: Dictionary) -> float:
 	# 絶対の上限: そのカートリッジ自身の上下の張り出しで、空きに収まる係数
 	var up := float(src.get("up_frac", 0.5))
 	b = minf(b, free_h / (denom * 2.0 * maxf(up, 1.0 - up)))
-	# 特殊カートリッジは、設計の余裕を残す上限でさらに抑える
-	if float(src.get("hmm", 0.0)) >= SPECIAL_HMM:
-		b = minf(b, free_h / (denom * 1.12))
 	return b
 
 # 1 本分を、真ん中からのずらし o の位置に置く。entry が描画物（mi・mats）、
@@ -957,6 +989,7 @@ func _place_cart(entry: Dictionary, o: float, src: Dictionary) -> void:
 	mi.scale = Vector3(s, s, s)
 	var fade := clampf((ao - 0.15) / 0.85, 0.0, 1.0)
 	var bright := 0.62 + 0.38 * absf(cos(deg_to_rad(yaw)))
+	var tint: Color = src.get("tint", Color(1, 1, 1, 1))
 	for mi2 in entry["mats"].size():
 		var m := entry["mats"][mi2] as ShaderMaterial
 		var a := 1.0
@@ -964,7 +997,10 @@ func _place_cart(entry: Dictionary, o: float, src: Dictionary) -> void:
 		if mi2 == 2:
 			a = float(src["side_base"])
 			b = 0.96
-		m.set_shader_parameter("albedo_color", Color(b, b, b, a))
+		# 色掛け (標準の殻で代用している色だけ tint が白以外)。ラベルの板
+		# (mi2 == 3) には掛けない (ラベルの絵が色に染まってしまうため)
+		var tc := tint if mi2 < 3 else Color(1, 1, 1, 1)
+		m.set_shader_parameter("albedo_color", Color(b * tc.r, b * tc.g, b * tc.b, a * tc.a))
 		m.set_shader_parameter("fade_amount", fade)
 		m.set_shader_parameter("fade_dir", 1.0 if o >= 0.0 else -1.0)
 		m.set_shader_parameter("gate", gate)

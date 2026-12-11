@@ -190,11 +190,10 @@
     <string name="external_display_on">กำลังแสดงเกมบนจอภายนอก (โทรศัพท์ใช้เป็นคอนโทรลเลอร์)</string>
     <string name="menu_search">ค้นหา</string>
     <string name="search_hint">ค้นหาตามชื่อเกม</string>
-    <string name="menu_sort">เรียงลำดับ</string>
-    <string name="menu_reorder">จัดเรียงใหม่</string>
+    <string name="menu_sort">ลำดับการจัดเรียง</string>
+    <string name="menu_reorder">จัดเรียงใหม่ด้วยตนเอง</string>
     <string name="reorder_save">บันทึก</string>
     <string name="reorder_hint">กดค้างแล้วลากเพื่อจัดเรียงใหม่ ด้วยจอยเกม: A จับ / วาง, ปุ่มทิศทางเลื่อน, B ยกเลิก, Y บันทึก จะไม่มีอะไรถูกบันทึกจนกว่าจะแตะ บันทึก</string>
-    <string name="reorder_hint_preview">กำลังแสดงรายการตามลำดับการเรียงที่เลือก การลากเพื่อจัดเรียงใหม่ใช้ได้เฉพาะโหมดกำหนดเอง (ลากเพื่อจัดเรียง) เท่านั้น จะไม่มีอะไรถูกบันทึกจนกว่าจะแตะ บันทึก</string>
     <string name="exit_app">ออกจาก mGBA</string>
     <string name="exit_app_confirm_title">ออกจาก mGBA?</string>
     <string name="exit_app_confirm_msg">แอปจะปิดลง</string>
@@ -203,7 +202,6 @@
     <string name="sort_name">ชื่อ</string>
     <string name="sort_platform">ตามระบบ (GBA, GBC, GB)</string>
     <string name="sort_added">วันที่เพิ่ม</string>
-    <string name="sort_manual">กำหนดเอง (ลากเพื่อจัดเรียง)</string>
     <string name="menu_only_fav">แสดงเฉพาะรายการโปรด</string>
     <string name="rom_favorite">เพิ่มในรายการโปรด (★)</string>
     <string name="rom_unfavorite">นำออกจากรายการโปรด</string>
@@ -362,6 +360,7 @@
     <string name="check_dat_ok">ตรงกับฐานข้อมูล No-Intro:\n%1$s</string>
     <string name="check_dat_missing">ไม่อยู่ในฐานข้อมูล No-Intro (อาจเป็น ROM ที่ถูกแฮ็กหรือดัมป์เสีย)</string>
     <string name="check_dat_none">นำเข้า DAT ของ No-Intro เพื่อตรวจสอบว่าดัมป์สมบูรณ์ (การตั้งค่า → นำเข้า No-Intro DAT)</string>
+    <string name="check_dat_download">ดาวน์โหลดไฟล์ที่ต้องการจากเซิร์ฟเวอร์</string>
     <string name="check_header_ok">ไม่พบปัญหาในเฮดเดอร์</string>
     <string name="check_gba_complement">เช็กซัมของเฮดเดอร์ไม่ตรงกัน (อาจค้างที่หน้าจอบูตของ BIOS แก้ได้ด้วย \"แก้เช็กซัมเฮดเดอร์\" ในการตั้งค่า)</string>
     <string name="check_gba_fixed">ค่าคงที่ของเฮดเดอร์ (0xB2 = 0x96) ไม่ถูกต้อง (พบบ่อยในโฮมบรูว์และ ROM ที่ถูกแฮ็ก)</string>
@@ -1222,6 +1221,14 @@
     <string name="border_no_image">อ่านภาพไม่ได้</string>
     <string name="rom_boxart_pick">เลือกภาพกล่องจากรูปภาพ</string>
     <string name="boxart_set">เปลี่ยนภาพกล่องแล้ว</string>
+    <string name="pgm_cat_label">ฉลากตลับเกม</string>
+    <string name="pgm_cartLabel_title">ฉลากของเกมนี้ (รูปของคุณเอง)</string>
+    <string name="label_pick">เลือกฉลากจากรูปภาพ</string>
+    <string name="label_revert">กลับไปใช้ฉลากอัตโนมัติ</string>
+    <string name="label_reverted">กลับไปใช้ฉลากอัตโนมัติแล้ว</string>
+    <string name="label_set">เปลี่ยนฉลากแล้ว</string>
+    <string name="label_custom">รูปของคุณเอง</string>
+    <string name="label_auto">อัตโนมัติ</string>
     <string name="cart3d_failed">เปิดมุมมองตลับไม่ได้ จึงแสดงเป็นรายการแบบง่าย</string>
     <string name="audio_off_fmt">เสียงปิดอยู่: %1$s</string>
     <string name="audio_off_focus">แอปอื่นกำลังเล่นเสียง</string>

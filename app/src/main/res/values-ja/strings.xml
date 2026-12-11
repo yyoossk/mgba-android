@@ -211,11 +211,10 @@
     <string name="external_display_on">外部ディスプレイにゲームの画面を映しています（スマホはコントローラーになります）</string>
     <string name="menu_search">探す</string>
     <string name="search_hint">ゲームの名前で探す</string>
-    <string name="menu_sort">並べ替え</string>
-    <string name="menu_reorder">並び変え</string>
+    <string name="menu_sort">並び順</string>
+    <string name="menu_reorder">手動で並び変え</string>
     <string name="reorder_save">保存</string>
     <string name="reorder_hint">長押しして引っ張ると並び変えられます。コントローラーでは A で掴む／置く、十字キーで移動、B でやめる、Y で保存です。「保存」を押すまで記録されません。</string>
-    <string name="reorder_hint_preview">選んだ並び順で表示しています。引っ張っての並び変えは「手動（ドラッグで並べ替え）」のときだけです。「保存」を押すまで記録されません。</string>
     <string name="exit_app">mGBAを終了</string>
     <string name="exit_app_confirm_title">mGBAを終了しますか？</string>
     <string name="exit_app_confirm_msg">アプリを終了します。</string>
@@ -224,7 +223,6 @@
     <string name="sort_name">名前の順</string>
     <string name="sort_platform">機種ごと（GBA・GBC・GB）</string>
     <string name="sort_added">追加した順</string>
-    <string name="sort_manual">手動（ドラッグで並べ替え）</string>
     <string name="menu_only_fav">お気に入りだけ表示</string>
     <string name="rom_favorite">お気に入りにする（★）</string>
     <string name="rom_unfavorite">お気に入りから外す</string>
@@ -388,6 +386,7 @@
     <string name="check_dat_ok">No-Intro の一覧と一致しました：\n%1$s</string>
     <string name="check_dat_missing">No-Intro の一覧にありません（改造した ROM か、吸い出しが壊れている可能性があります）</string>
     <string name="check_dat_none">No-Intro の DAT を取り込むと、正しい吸い出しか確かめられます（設定 → No-Intro の DAT を取り込む）</string>
+    <string name="check_dat_download">必要なファイルはサーバーからダウンロードする</string>
     <string name="check_header_ok">ヘッダーにおかしな所はありません</string>
     <string name="check_gba_complement">ヘッダーのチェックサムが合いません（BIOS の起動画面で止まることがあります。設定の「ヘッダーのチェックサムを直す」で直せます）</string>
     <string name="check_gba_fixed">ヘッダーの決まった値（0xB2 = 0x96）が違います（自作ソフト・改造 ROM に多い）</string>

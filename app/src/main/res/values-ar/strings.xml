@@ -190,11 +190,10 @@
     <string name="external_display_on">عرض اللعبة على الشاشة الخارجية (يعمل الهاتف كيد تحكم)</string>
     <string name="menu_search">بحث</string>
     <string name="search_hint">البحث باسم اللعبة</string>
-    <string name="menu_sort">ترتيب</string>
-    <string name="menu_reorder">إعادة الترتيب</string>
+    <string name="menu_sort">ترتيب الفرز</string>
+    <string name="menu_reorder">إعادة الترتيب يدويًا</string>
     <string name="reorder_save">حفظ</string>
     <string name="reorder_hint">اضغط مطولًا واسحب لإعادة الترتيب. باستخدام يد التحكم: A للإمساك / الإفلات، وأزرار الاتجاهات للتحريك، وB للإلغاء، وY للحفظ. لن يُحفظ أي شيء حتى تضغط على حفظ.</string>
-    <string name="reorder_hint_preview">تُعرض القائمة بترتيب الفرز المحدد. السحب لإعادة الترتيب متاح فقط مع اليدوي (اسحب لإعادة الترتيب). لن يُحفظ أي شيء حتى تضغط على حفظ.</string>
     <string name="exit_app">إنهاء mGBA</string>
     <string name="exit_app_confirm_title">إنهاء mGBA؟</string>
     <string name="exit_app_confirm_msg">سيتم إغلاق التطبيق.</string>
@@ -203,7 +202,6 @@
     <string name="sort_name">الاسم</string>
     <string name="sort_platform">حسب النظام (GBA، GBC، GB)</string>
     <string name="sort_added">تاريخ الإضافة</string>
-    <string name="sort_manual">يدوي (اسحب لإعادة الترتيب)</string>
     <string name="menu_only_fav">عرض المفضلة فقط</string>
     <string name="rom_favorite">إضافة إلى المفضلة (★)</string>
     <string name="rom_unfavorite">إزالة من المفضلة</string>
@@ -362,6 +360,7 @@
     <string name="check_dat_ok">يطابق قاعدة بيانات No-Intro:\n%1$s</string>
     <string name="check_dat_missing">غير موجود في قاعدة بيانات No-Intro (قد يكون ROM معدّلًا أو نسخة تالفة)</string>
     <string name="check_dat_none">استورد ملف No-Intro DAT للتحقق من سلامة النسخة (الإعدادات ← استيراد No-Intro DAT)</string>
+    <string name="check_dat_download">قم بتنزيل الملف المطلوب من الخادم</string>
     <string name="check_header_ok">لم يُعثر على مشكلات في الترويسة</string>
     <string name="check_gba_complement">المجموع الاختباري للترويسة غير مطابق (قد تتوقف عند شاشة إقلاع BIOS. أصلحه بـ«إصلاح المجموع الاختباري للترويسة» في الإعدادات)</string>
     <string name="check_gba_fixed">القيمة الثابتة في الترويسة (0xB2 = 0x96) خاطئة (شائع في البرامج المنزلية وملفات ROM المعدّلة)</string>
@@ -1222,6 +1221,14 @@
     <string name="border_no_image">تعذرت قراءة الصورة</string>
     <string name="rom_boxart_pick">اختيار صورة العلبة من صورة</string>
     <string name="boxart_set">تم تغيير صورة العلبة</string>
+    <string name="pgm_cat_label">ملصق الخرطوشة</string>
+    <string name="pgm_cartLabel_title">ملصق هذه اللعبة (صورتك الخاصة)</string>
+    <string name="label_pick">اختيار الملصق من صورة</string>
+    <string name="label_revert">العودة إلى الملصق التلقائي</string>
+    <string name="label_reverted">تمت العودة إلى الملصق التلقائي</string>
+    <string name="label_set">تم تغيير الملصق</string>
+    <string name="label_custom">صورتك الخاصة</string>
+    <string name="label_auto">تلقائي</string>
     <string name="cart3d_failed">تعذّر فتح عرض الخراطيش، فتُعرض القائمة البسيطة</string>
     <string name="audio_off_fmt">الصوت متوقف: %1$s</string>
     <string name="audio_off_focus">تطبيق آخر يشغّل صوتًا</string>

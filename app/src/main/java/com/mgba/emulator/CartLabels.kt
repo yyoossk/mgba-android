@@ -167,6 +167,18 @@ object CartLabels {
         p.edit().putBoolean("avifRetry", true).apply()
     }
 
+    /**
+     * slot. を geon より先に使っていた時期に、別々のゲームのラベルを取り違えて保存したものが残っているので、
+     * 自動で取ってきたラベルを 1 回だけ全部消して、正しい順番で取り直させる。
+     * 自分で選んだラベル（.labeluser.png）は消さない
+     */
+    fun resetLabelsOnce(context: Context, store: RomStore) {
+        val p = context.getSharedPreferences("cart_labels", Context.MODE_PRIVATE)
+        if (p.getBoolean("geonFirst1", false)) return
+        store.thumbFile("x").parentFile?.listFiles { f -> f.name.endsWith(".label.png") || f.name.endsWith(".label.none") }?.forEach { it.delete() }
+        p.edit().putBoolean("geonFirst1", true).apply()
+    }
+
     /** 「探して見つからなかった印」を消す（自分で選んだラベルをやめたときなどに、すぐ探し直せるように） */
     fun clearMiss(store: RomStore, romName: String) {
         runCatching { missFile(store, romName).delete() }
@@ -184,26 +196,34 @@ object CartLabels {
         val out = BoxArt.labelFile(store, e.name)
         if (out.exists()) return true
         val ok = runCatching {
-            // v1.13.0：まず slot. の素材サーバーから、ROM の CRC でぴったりのラベルを取る（名前の違いに左右されない）
             val dn = BoxArt.datName(context, e)
+            // まず geon のラベル集から取る（CRC32・型番で引く。索引は libretro-database の型番の表から
+            // このアプリ用に作ったもので、別々のゲームが同じラベルになることはないと照合済み）
+            val fromGeon = runCatching {
+                val url = findUrl(context, e, dn) ?: return@runCatching false
+                val bytes = download(url, 20000) ?: return@runCatching false
+                // いったん AVIF のままキャッシュに置き、PNG に変換して保存。変換したら元の AVIF とキャッシュは消す
+                val dl = File(context.cacheDir, "label_dl").apply { mkdirs() }
+                val src = File(dl, store.saveKey(e.name) + "_" + Thread.currentThread().id + ".avif")
+                try {
+                    src.writeBytes(bytes)
+                    val bmp = decodeAvif(src) ?: return@runCatching false
+                    out.parentFile?.mkdirs()
+                    val tmp = File(out.path + ".tmp")
+                    tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    bmp.recycle()
+                    tmp.renameTo(out)
+                } finally {
+                    src.delete() // 自分のファイルだけ（同時に取っているほかのラベルを消さない。v1.13.0）
+                }
+            }.getOrDefault(false)
+            if (fromGeon) return@runCatching true
+            // geon に無いときだけ slot. の素材サーバーから取る（CRC で引く）。
+            // slot. 側のデータは、別々のゲーム（ドラゴンクエストモンスターズ2 のルカとイル等）を同じ画像に
+            // まとめていることが実物で確認できたので、geon より先には使わない（v1.13.0 で先にしたのを戻す）
             val slot = runCatching { SlotArt.label(context, e, SlotArt.regionOf(dn ?: e.name)) }.getOrNull()
             if (slot != null && SlotArt.savePng(slot, out)) return@runCatching true
-            val url = findUrl(context, e, dn) ?: return@runCatching false
-            val bytes = download(url, 20000) ?: return@runCatching false
-            // いったん AVIF のままキャッシュに置き、PNG に変換して保存。変換したら元の AVIF とキャッシュは消す
-            val dl = File(context.cacheDir, "label_dl").apply { mkdirs() }
-            val src = File(dl, store.saveKey(e.name) + "_" + Thread.currentThread().id + ".avif")
-            try {
-                src.writeBytes(bytes)
-                val bmp = decodeAvif(src) ?: return@runCatching false
-                out.parentFile?.mkdirs()
-                val tmp = File(out.path + ".tmp")
-                tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                bmp.recycle()
-                tmp.renameTo(out)
-            } finally {
-                src.delete() // 自分のファイルだけ（同時に取っているほかのラベルを消さない。v1.13.0）
-            }
+            false
         }.getOrDefault(false)
         val miss = missFile(store, e.name)
         if (ok) miss.delete() else runCatching { miss.parentFile?.mkdirs(); miss.writeText(""); miss.setLastModified(System.currentTimeMillis()) }
