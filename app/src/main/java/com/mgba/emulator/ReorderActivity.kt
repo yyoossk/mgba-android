@@ -86,61 +86,56 @@ class ReorderActivity : AppCompatActivity() {
 
         val dp = resources.displayMetrics.density
         fun px(v: Int) = (v * dp).toInt()
+        // この画面のボタンは少し低くし、上の段数を減らして、一覧の表示領域を広げる
+        fun compact(b: Button) = b.apply { minimumHeight = px(40); minHeight = px(40) }
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        // 題名と「保存」
+        // 題名と「保存」（余白を詰めた 1 行）
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
-            setPadding(px(16), px(12), px(16), px(4))
+            setPadding(px(16), px(6), px(16), px(2))
         }
         header.addView(TextView(this).apply {
             text = getString(R.string.menu_reorder)
             setTextAppearance(androidx.appcompat.R.style.TextAppearance_AppCompat_Title)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        header.addView(Button(this).apply {
+        header.addView(compact(Button(this).apply {
             text = getString(R.string.reorder_save)
             setOnClickListener { saveAndFinish() }
-        })
+        }))
         root.addView(header)
+        // 説明文は小さい文字で添える（一覧の邪魔をしない。要点の文面はそのまま）
         hintView = TextView(this).apply {
-            setPadding(px(16), 0, px(16), px(8))
-            setTextAppearance(androidx.appcompat.R.style.TextAppearance_AppCompat_Body1)
+            setPadding(px(16), 0, px(16), px(4))
+            setTextAppearance(androidx.appcompat.R.style.TextAppearance_AppCompat_Caption)
         }
         root.addView(hintView)
         updateHint()
-        // 並び順の選択（選ぶと一覧がその並び順で表示し直される。記録は「保存」のときだけ）
-        val sortRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            setPadding(px(16), 0, px(16), px(8))
-        }
-        sortRow.addView(TextView(this).apply {
-            text = getString(R.string.menu_sort)
-            setPadding(0, 0, px(12), 0)
-            setTextAppearance(androidx.appcompat.R.style.TextAppearance_AppCompat_Body1)
-        })
-        sortButton = Button(this).apply { setOnClickListener { showSortDialog() } }
-        sortRow.addView(sortButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        root.addView(sortRow)
-        updateSortButton()
         // 一覧（シンプルなメニューと同じ並び・同じ行）
         val entries = listsFor(sortMode)
         allItems = entries.first
         favItems = entries.second
         if (sortMode == Library.SORT_MANUAL) { manualAll = allItems; manualFav = favItems }
-        // お気に入りがあるときだけ、「すべて／お気に入り」の切り替えを出す（0 件なら出さない）
+        // 並び順の選択と「すべて／お気に入り」の切り替えを 1 行に並べる
+        // （並び順を選ぶと一覧がその並び順で表示し直される。記録は「保存」のときだけ）
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(px(16), 0, px(16), px(6))
+        }
+        sortButton = compact(Button(this).apply { setOnClickListener { showSortDialog() } })
+        controls.addView(sortButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        // お気に入りがあるときだけ、「すべて／お気に入り」の切り替えを同じ行に出す（0 件なら出さない）
         if (favItems.isNotEmpty()) {
-            val tabs = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(px(16), 0, px(16), px(8))
-            }
-            tabAll = Button(this).apply { setOnClickListener { showList(false) } }
-            tabFav = Button(this).apply { setOnClickListener { showList(true) } }
-            tabs.addView(tabAll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            tabs.addView(tabFav, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            root.addView(tabs)
+            tabAll = compact(Button(this).apply { setOnClickListener { showList(false) } })
+            tabFav = compact(Button(this).apply { setOnClickListener { showList(true) } })
+            val tabLp = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = px(8) } }
+            controls.addView(tabAll, tabLp())
+            controls.addView(tabFav, tabLp())
             updateTabLabels()
         }
+        root.addView(controls)
+        updateSortButton()
         adapter = ReorderAdapter(allItems)
         list = recyclerView()
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))

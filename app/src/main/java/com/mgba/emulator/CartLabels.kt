@@ -167,6 +167,11 @@ object CartLabels {
         p.edit().putBoolean("avifRetry", true).apply()
     }
 
+    /** 「探して見つからなかった印」を消す（自分で選んだラベルをやめたときなどに、すぐ探し直せるように） */
+    fun clearMiss(store: RomStore, romName: String) {
+        runCatching { missFile(store, romName).delete() }
+    }
+
     /** 自動で探しに行くか：まだ無くて、最近（7日以内）探して見つからなかったのでもない */
     fun shouldTry(store: RomStore, romName: String): Boolean {
         if (BoxArt.labelFile(store, romName).exists()) return false

@@ -88,6 +88,12 @@ const CAPTION_H := 60.0
 const CAPTION_BOTTOM := 84.0
 const UI_GAP := 12.0
 
+# GB/GBC のカートリッジだけを少し大きくする係数（GBA は変えない）。
+# 特殊カートリッジ（下の SPECIAL_HMM 以上の背の高い殻）には、
+# 上下のメニューに被らないための上限を別に付ける（_cart_boost を見よ）
+const GB_BOOST := 1.10
+const SPECIAL_HMM := 70.0
+
 var bridge: Node
 
 var _font: Font
@@ -660,6 +666,8 @@ func _build_entry(entry: Dictionary):
 	mi.add_child(plate)
 	return {"mi": mi, "hmm": float(data["hmm"]), "wmm": float(data["wmm"]),
 		"ai": float(data["ai"]),
+		"up_frac": float(data["up_frac"]),
+		"platform": str(entry.get("platform", "")),
 		"aspect": float(data["label_aspect"]),
 		"mats": [front_mat, back_mat, side_mat, plate_mat],
 		"side_base": (0.62 if cid in TRANSLUCENT else 1.0)}
@@ -797,6 +805,11 @@ func _mesh_data(cid: String):
 				mn_y = minf(mn_y, tp.y)
 				mx_y = maxf(mx_y, tp.y)
 	var ai := (mx_y - mn_y) / (max_y - min_y)
+	# 中央姿勢での見かけの高さのうち、原点より上に出る割合（大きさの
+	# 上限を決めるのに使う。殻はほぼ上下対称なので 0.5 前後）
+	var up_frac := 0.5
+	if mx_y - mn_y > 0.0:
+		up_frac = mx_y / (mx_y - mn_y)
 	# ラベルの板: carts.json 由来の四隅 (label_quad_mm) と面の高さ
 	# グリッド (label_z) から、殻の表面に沿う格子を作り、表面から
 	# 0.15mm だけ浮かせる
@@ -852,6 +865,7 @@ func _mesh_data(cid: String):
 		"front_tex": load("res://meshes/%s_front.png" % cid),
 		"back_tex": load("res://meshes/%s_back.png" % cid),
 		"hmm": float(data["hmm"]), "wmm": float(data["wmm"]), "ai": ai,
+		"up_frac": up_frac,
 		"cx": cx, "hw": hw,
 		"label_aspect": float(lmm[3]) / maxf(float(lmm[2]), 0.001)}
 	_mesh_cache[cid] = out
@@ -880,6 +894,33 @@ func _layout(pos: float) -> void:
 			var o := o_src + 2.0 if o_src < 0.0 else o_src - 2.0
 			_place_cart(cl, o, src)
 
+# 1 本分の大きさの係数。GB/GBC だけ GB_BOOST 倍に大きくする（GBA は
+# 1.0 のまま）。ただし、見かけの高さが上下のメニュー（上のタブ列と
+# 下の名前の札）の間の空きを超えることは、どのカートリッジでも無い
+# ように上限を付ける。特殊カートリッジ（背の高い殻）には、空きに
+# 対して元の設計の余裕（fit_h と同じ 1.12 倍）を残す上限も付け、
+# 大きくしてもメニューに被らないようにする。
+func _cart_boost(src: Dictionary) -> float:
+	var plat := str(src.get("platform", ""))
+	if plat != "GB" and plat != "GBC":
+		return 1.0
+	var b := GB_BOOST
+	var vp := get_viewport().get_visible_rect().size
+	if vp.y <= 0.0 or _fit <= 0.0:
+		return b
+	# 上のメニュー下端と下の名前の札の上端の間の空き（_fit の fit_h と同じ量）
+	var free_h := _caption_top() - _menu_bottom() - 2.0 * UI_GAP
+	var denom := 0.46 * vp.y * _fit   # 係数 1.0 のときの見かけの高さ (px)
+	if free_h <= 0.0 or denom <= 0.0:
+		return b
+	# 絶対の上限: そのカートリッジ自身の上下の張り出しで、空きに収まる係数
+	var up := float(src.get("up_frac", 0.5))
+	b = minf(b, free_h / (denom * 2.0 * maxf(up, 1.0 - up)))
+	# 特殊カートリッジは、設計の余裕を残す上限でさらに抑える
+	if float(src.get("hmm", 0.0)) >= SPECIAL_HMM:
+		b = minf(b, free_h / (denom * 1.12))
+	return b
+
 # 1 本分を、真ん中からのずらし o の位置に置く。entry が描画物（mi・mats）、
 # src が大きさ・側面の濃さの元（複製のときは元のカートリッジ）
 func _place_cart(entry: Dictionary, o: float, src: Dictionary) -> void:
@@ -901,7 +942,7 @@ func _place_cart(entry: Dictionary, o: float, src: Dictionary) -> void:
 	var scl := 1.0 - (1.0 - ki) * f
 	var dz := ao * 10.0 + maxf(0.0, -o) * 6.0
 	var comp := (220.0 + dz) / 220.0
-	var s := hi * scl * comp / float(src["hmm"])
+	var s := hi * scl * comp * _cart_boost(src) / float(src["hmm"])
 	var x := o * 65.6 * comp
 	var yaw := -18.0 * (1.0 - f)
 	var pitch := -10.0 * (1.0 - f)

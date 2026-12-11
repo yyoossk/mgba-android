@@ -1251,6 +1251,14 @@
     <string name="border_no_image">画像を読めませんでした</string>
     <string name="rom_boxart_pick">ボックスアートを画像から選ぶ</string>
     <string name="boxart_set">ボックスアートを変えました</string>
+    <string name="pgm_cat_label">カートリッジのラベル</string>
+    <string name="pgm_cartLabel_title">このゲームのラベル（自分で選んだ画像）</string>
+    <string name="label_pick">ラベルを画像から選ぶ</string>
+    <string name="label_revert">自動取得のラベルに戻す</string>
+    <string name="label_reverted">自動取得のラベルに戻しました</string>
+    <string name="label_set">ラベルを変えました</string>
+    <string name="label_custom">自分で選んだ画像</string>
+    <string name="label_auto">自動で取得</string>
     <string name="cart3d_failed">カートリッジ表示を開けなかったので、シンプルな一覧で表示します</string>
     <string name="pg_libraryStyle_title">ゲームの一覧の表示</string>
     <string-array name="librarystyle_entries"><item>シンプルなメニュー</item><item>3Dカートリッジメニュー</item><item>ボックスアートのメニュー</item></string-array>

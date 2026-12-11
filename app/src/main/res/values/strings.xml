@@ -1251,6 +1251,14 @@
     <string name="border_no_image">Could not read the image</string>
     <string name="rom_boxart_pick">Choose box art from an image</string>
     <string name="boxart_set">Box art changed</string>
+    <string name="pgm_cat_label">Cartridge label</string>
+    <string name="pgm_cartLabel_title">Label for this game (your own image)</string>
+    <string name="label_pick">Choose the label from an image</string>
+    <string name="label_revert">Go back to the automatic label</string>
+    <string name="label_reverted">Back to the automatic label</string>
+    <string name="label_set">Label changed</string>
+    <string name="label_custom">Your own image</string>
+    <string name="label_auto">Automatic</string>
     <string name="cart3d_failed">Could not open the cartridge view, so the simple list is shown</string>
     <string name="pg_libraryStyle_title">Game list style</string>
     <string-array name="librarystyle_entries"><item>Simple menu</item><item>3D cartridge menu</item><item>Box art menu</item></string-array>

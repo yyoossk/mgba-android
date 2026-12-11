@@ -159,10 +159,6 @@ object Library {
         return list.map { e -> if (e.name in fav) it.next() else e }
     }
 
-    /** 絞り込みなしで全 ROM を今の並べ方で並べた名前（ドラッグの並べ替えを全体の順序へ反映するときに使う） */
-    fun sortedAllNames(store: RomStore, p: SharedPreferences): List<String> =
-        sortedEntries(store, p, store.listRoms()).map { it.name }
-
     /** ドラッグで並べ替えた順序（ROM 名の並び）。JSON の配列で保存する */
     fun manualOrder(p: SharedPreferences): List<String> {
         // getString 自体も、違う型の値が入っていると例外になるので読み取りごと守る
@@ -196,22 +192,6 @@ object Library {
         p.edit().putString(KEY_FAVORITES_ORDER, arr.toString()).apply()
     }
 
-    /**
-     * base の順序を保ったまま、visible に含まれるものだけを visibleInNewOrder の順序に入れ替える。
-     * 機種タブやお気に入りだけ表示で絞った状態で並べ替えたとき、見えていないものの場所はそのままにして、
-     * 見えているものが占めていた場所に新しい順序を流し込むために使う
-     */
-    fun mergeVisibleOrder(base: List<String>, visibleInNewOrder: List<String>): List<String> {
-        val baseSet = base.toSet()
-        val queue = ArrayDeque(visibleInNewOrder.filter { it in baseSet })
-        val visSet = visibleInNewOrder.toSet()
-        val out = ArrayList<String>(base.size + queue.size)
-        for (name in base) {
-            if (name in visSet && queue.isNotEmpty()) out += queue.removeFirst() else out += name
-        }
-        out += queue // base に無いもの（通常は起きない）は末尾へ
-        return out
-    }
 }
 
 /** ホーム画面のショートカット（押すとそのゲームがすぐ始まる） */
@@ -289,6 +269,9 @@ object BoxArt {
     /** カートリッジのラベル（CartLabels が取ってくる。カートリッジ表示に使う） */
     fun labelFile(store: RomStore, romName: String): File = File(store.thumbFile(romName).parentFile, store.saveKey(romName) + ".label.png")
 
+    /** 自分で選んだカートリッジのラベル（あれば、自動で取ってきたものより先に使う） */
+    fun labelUserFile(store: RomStore, romName: String): File = File(store.thumbFile(romName).parentFile, store.saveKey(romName) + ".labeluser.png")
+
     /** No-Intro の DAT を取り込んでいれば、その正しい名前 */
     fun datName(context: Context, e: RomStore.RomEntry): String? =
         (if (RomCheck.datCount(context) > 0) e.file?.let { f -> runCatching { RomCheck.check(context, f, e.name).datName }.getOrNull() } else null)
@@ -305,21 +288,36 @@ object BoxArt {
     }
 
     /** 自分で選んだ画像をボックスアートにする（縦横の比はそのまま。大きすぎる画像は 1024 に縮める） */
-    fun setFromImage(context: Context, store: RomStore, romName: String, uri: android.net.Uri): Boolean = runCatching {
-        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return false
+    fun setFromImage(context: Context, store: RomStore, romName: String, uri: android.net.Uri): Boolean {
+        val bmp = pickedBitmap(context, uri) ?: return false
+        if (!writePicked(bmp, file(store, romName))) return false
+        missFile(store, romName).delete()
+        return true
+    }
+
+    /** 自分で選んだ画像をカートリッジのラベルにする（ボックスアートと同じ形。自動で取ってきたものより先に使う） */
+    fun setLabelFromImage(context: Context, store: RomStore, romName: String, uri: android.net.Uri): Boolean {
+        val bmp = pickedBitmap(context, uri) ?: return false
+        return writePicked(bmp, labelUserFile(store, romName))
+    }
+
+    /** 選んだ画像を読む（縦横の比はそのまま。大きすぎる画像は 1024 に縮める） */
+    private fun pickedBitmap(context: Context, uri: android.net.Uri): android.graphics.Bitmap? = runCatching {
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
         var sample = 1
         while (o.outWidth > 0 && maxOf(o.outWidth, o.outHeight) / (sample * 2) >= 1024) sample *= 2
-        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
             ?: runCatching { AvifDecode.decode(bytes) }.getOrNull() // AVIF・HEIC を読めない端末
-            ?: return false
-        val out = file(store, romName)
+    }.getOrNull()
+
+    /** 読んだ画像を PNG で保存する（一時ファイルに書いてから入れ替える） */
+    private fun writePicked(bmp: android.graphics.Bitmap, out: File): Boolean = runCatching {
         out.parentFile?.mkdirs()
         val tmp = File(out.path + ".tmp")
         tmp.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         if (!tmp.renameTo(out)) { out.delete(); tmp.renameTo(out) }
-        missFile(store, romName).delete()
         out.exists()
     }.getOrDefault(false)
 

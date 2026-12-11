@@ -187,7 +187,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                         setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_ACTION, ACTION_SETTINGS).putExtra(RESULT_ITEM, if (v == "box") 5 else 3))
                         finish()
                     }
-                    else if (code == 0) { SettingsActivity.open(this, null); overridePendingTransition(0, 0) } // 切り替えのアニメーションで棚の画面と混ざって一瞬乱れるのを防ぐ（v1.16.10）
+                    else if (code == 0) { SettingsActivity.open(this, null, SettingsActivity.ORIGIN_CART); overridePendingTransition(0, 0) } // 切り替えのアニメーションで棚の画面と混ざって一瞬乱れるのを防ぐ（v1.16.10）
                     else {
                         done = true
                         setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_ACTION, ACTION_SETTINGS).putExtra(RESULT_ITEM, code))
@@ -217,7 +217,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BUTTON_START -> "choose"
             KeyEvent.KEYCODE_BUTTON_X -> "menu"
             // v1.16.2：Y は設定を開く
-            KeyEvent.KEYCODE_BUTTON_Y -> { if (event.repeatCount == 0 && !settingsMenuOpen) { SettingsActivity.open(this, null); overridePendingTransition(0, 0) }; return true }
+            KeyEvent.KEYCODE_BUTTON_Y -> { if (event.repeatCount == 0 && !settingsMenuOpen) { SettingsActivity.open(this, null, SettingsActivity.ORIGIN_CART); overridePendingTransition(0, 0) }; return true }
             KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_L2 -> "tab_prev" // L2・R2 でも「すべて・GB・GBC・GBA」を切り替える（v1.11.12）
             KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_R2 -> "tab_next"
             KeyEvent.KEYCODE_BUTTON_SELECT -> "settings"
@@ -285,8 +285,10 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
          * ラベル：本物のラベルだけ（無ければ null で、名前のラベル）。v1.11.6
          * 前はボックスアート・前回遊んだ画面も貼っていて、一度遊ぶとラベルの代わりに前回の画面が出ていた。
          * ボックスアートはシンプルなメニューで使う
+         * 自分で選んだラベルがあれば、自動で取ってきたものより先に使う
          */
-        fun labelFor(store: RomStore, name: String): File? = BoxArt.labelFile(store, name).takeIf { it.exists() }
+        fun labelFor(store: RomStore, name: String): File? =
+            BoxArt.labelUserFile(store, name).takeIf { it.exists() } ?: BoxArt.labelFile(store, name).takeIf { it.exists() }
 
         /** この端末で Godot の画面を使えるか（Godot は arm64-v8a だけ入れている） */
         fun supported(): Boolean = Build.SUPPORTED_ABIS.firstOrNull() == "arm64-v8a"

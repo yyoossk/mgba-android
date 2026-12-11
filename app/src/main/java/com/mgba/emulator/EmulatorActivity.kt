@@ -3438,8 +3438,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     private fun showSettingsMenu() {
         val items = ArrayList<Pair<String, () -> Unit>>()
-        items += getString(R.string.menu_game_settings) to { SettingsActivity.open(this, romName) }
-        items += getString(R.string.menu_settings) to { SettingsActivity.open(this, null) }
+        items += getString(R.string.menu_game_settings) to { SettingsActivity.open(this, romName, SettingsActivity.ORIGIN_GAME) }
+        items += getString(R.string.menu_settings) to { SettingsActivity.open(this, null, SettingsActivity.ORIGIN_GAME) }
         items += getString(R.string.menu_pad_edit) to { startPadEdit() }
         items += getString(R.string.menu_shell) to {
             ShellPicker.show(this, NativeLib.getPlatform() == 0, { applyShell() }, ::showSettingsMenu)

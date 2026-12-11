@@ -59,7 +59,7 @@ class MainActivity : AppCompatActivity() {
                 val x = padCode == KeyEvent.KEYCODE_BUTTON_X && PadCalibrate.which(this, event) == 0 || PadCalibrate.which(this, event) == 3
                 if (x || padCode == KeyEvent.KEYCODE_BUTTON_START) {
                     if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                        if (x) focusedRom()?.let { showRomMenu(it) } else openOptionsMenu()
+                        if (x) focusedRom()?.let { showRomMenu(it, SettingsActivity.ORIGIN_LIST) } else openOptionsMenu()
                     }
                     return true
                 }
@@ -203,8 +203,6 @@ class MainActivity : AppCompatActivity() {
         if (uris.isNotEmpty()) importRoms(uris)
     }
     private var query = ""
-    /** 直近の refresh で並べた一覧（絞り込み済み。ドラッグの並べ替えを全体の順序へ反映するときの土台） */
-    private var arrangedAll: List<RomStore.RomEntry> = emptyList()
     private val lib by lazy { Library.prefs(this) }
     private var exportWithStates = true
     private val exportBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
@@ -302,46 +300,13 @@ class MainActivity : AppCompatActivity() {
         list.layoutManager = LinearLayoutManager(this)
         adapter = RomAdapter()
         list.adapter = adapter
-        // 長押しで掴んで並べ替え（ドラッグで順序が変わり、離したら保存する）。
-        // 掴んだまま動かさずに離したら、今まで通りゲームのメニューを開く
-        val dragHelper = androidx.recyclerview.widget.ItemTouchHelper(object :
-            androidx.recyclerview.widget.ItemTouchHelper.SimpleCallback(
-                androidx.recyclerview.widget.ItemTouchHelper.UP or androidx.recyclerview.widget.ItemTouchHelper.DOWN, 0) {
-            private var dragFrom = -1
-            private var dragMoved = false
-            override fun isLongPressDragEnabled() = true
-            override fun onMove(rv: RecyclerView, vh: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder): Boolean {
-                val from = vh.bindingAdapterPosition
-                val to = target.bindingAdapterPosition
-                if (from < 0 || to < 0) return false
-                if (dragFrom < 0) dragFrom = from
-                if (from != to) dragMoved = true
-                adapter.moveItem(from, to)
-                return true
-            }
-            override fun onSwiped(vh: RecyclerView.ViewHolder, dir: Int) {}
-            override fun clearView(rv: RecyclerView, vh: RecyclerView.ViewHolder) {
-                super.clearView(rv, vh)
-                val from = dragFrom
-                val moved = dragMoved
-                dragFrom = -1
-                dragMoved = false
-                if (from < 0) return
-                if (moved) {
-                    // 機種タブで絞った状態の並べ替えも、表示中の一覧の順序へ戻してから全体へ反映する
-                    saveReorder(Library.mergeVisibleOrder(arrangedAll.map { it.name }, adapter.currentNames()))
-                } else {
-                    adapter.itemAt(vh.bindingAdapterPosition)?.let { showRomMenu(it) }
-                }
-            }
-        })
-        dragHelper.attachToRecyclerView(list)
+        // 並べ替えは設定の「並び変え」画面だけにし、一覧の長押しは個別設定を開く（RomAdapter 側）
         // カートリッジ表示（3D のカートリッジから選ぶ）
         boxMenu = findViewById(R.id.box_menu)
         boxMenu.store = store
         boxMenu.lib = lib
         boxMenu.onLaunch = { launch(it) }
-        boxMenu.onMenu = { showRomMenu(it, overlaySettings = true) }
+        boxMenu.onMenu = { showRomMenu(it, SettingsActivity.ORIGIN_BOX) }
         boxMenu.onSettings = { showBoxMenuGear() }
         applyViewMode()
 
@@ -427,6 +392,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         // 共通の設定（別の画面）から戻ってきたら印を付ける（閉じるときの B の残りを、この画面の「戻る」にしないため）
         if (globalSettingsOpen) { globalSettingsOpen = false; noteChildClosed() }
+        if (gameSettingsOpen) { gameSettingsOpen = false; noteChildClosed() }
         // 設定で一覧の表示（シンプル・3D）を変えたら合わせる
         val style = GameConfig.globalPrefs(this).getString("libraryStyle", "list")
         if (lastStyle != null && style != lastStyle) applyViewMode()
@@ -566,7 +532,6 @@ class MainActivity : AppCompatActivity() {
         // 一覧とボックスにお気に入りタブが出続け、3D 側と食い違う）
         Library.pruneFavorites(lib, all.mapTo(HashSet()) { it.name })
         val roms = Library.arrange(store, lib, all, query)
-        arrangedAll = roms
         // お気に入りが無くなっていたら、お気に入りの絞り込みは「すべて」に戻す。
         // 絞り込みの並びも今のお気に入りに合わせて作り直す（お気に入りタブの出し入れ）
         if (listTab == FAV_TAB && Library.favorites(lib).isEmpty()) listTab = -1
@@ -649,18 +614,6 @@ class MainActivity : AppCompatActivity() {
     /** 「お気に入りだけ表示」を切り替えられるか（お気に入りが無いときはオンにできない。既にオンなら外すことはできる） */
     private fun favToggleEnabled() = Library.favorites(lib).isNotEmpty() || lib.getBoolean("onlyFavorites", false)
 
-    /**
-     * ドラッグで並べ替えた順序を保存する。
-     * passedInNewOrder は「今表示している一覧（arrange 済み）」の新しい順序で、それを全体の順序
-     * （全 ROM の並び）へ、見えていないものの場所はそのままにして反映し、手動の順序として保存する
-     */
-    private fun saveReorder(passedInNewOrder: List<String>) {
-        if (passedInNewOrder.isEmpty()) return
-        val full = Library.sortedAllNames(store, lib)
-        Library.setManualOrder(lib, Library.mergeVisibleOrder(full, passedInNewOrder))
-        refresh()
-    }
-
     /** ボックスアートのメニューの歯車と、3D の画面から番号なしで戻ってきたときの共通メニュー：3D のメニューと同じ項目（7 見た目・8 並び変え・0 設定・1 並べ替え・2 お気に入り・4 追加） */
     private fun showBoxMenuGear() {
         // 一番上は「メニューの見た目」（どのメニューでも同じ 1 つの項目。v1.16.7）
@@ -687,12 +640,31 @@ class MainActivity : AppCompatActivity() {
      */
     private var lastChildClosedAt = 0L
     private var globalSettingsOpen = false
+    private var gameSettingsOpen = false
     private fun noteChildClosed() { lastChildClosedAt = android.os.SystemClock.uptimeMillis() }
+
+    /** 今表示しているメニュー（設定に「どのメニューから開いたか」を伝えるため） */
+    private fun menuOrigin() = when {
+        cartMode() -> SettingsActivity.ORIGIN_CART
+        boxMode() -> SettingsActivity.ORIGIN_BOX
+        else -> SettingsActivity.ORIGIN_LIST
+    }
 
     /** 共通の設定（別の画面）を開く。戻ってきたら onResume で印を付ける */
     private fun openGlobalSettings() {
         globalSettingsOpen = true
-        SettingsActivity.open(this, null)
+        SettingsActivity.open(this, null, menuOrigin())
+    }
+
+    /**
+     * ゲームごとの設定（別の画面）を開く。戻ってきたら onResume で印を付ける。
+     * v1.16.30：メニューに重ねて出す方式（GameSettingsDialogFragment）は、メニューから直接開くと
+     * アプリが落ちる不具合が直らなかったため廃止し、ゲーム中に開くときと同じ SettingsActivity に統一した。
+     * 重ね表示は過去にも「B で閉じると落ちる」「片付け中に棚を開くと落ちる」と相性が悪かった。
+     */
+    private fun openGameSettings(entry: RomStore.RomEntry, origin: String) {
+        gameSettingsOpen = true
+        SettingsActivity.open(this, entry.name, origin)
     }
 
     /** 3D の画面を開いている途中・開いている（もう一度開かない） */
@@ -732,7 +704,7 @@ class MainActivity : AppCompatActivity() {
         val entry = data.getStringExtra(CartMenuActivity.RESULT_ROM)?.let { n -> store.listRoms().firstOrNull { it.name == n } }
         when (action) {
             CartMenuActivity.ACTION_PLAY -> entry?.let { launch(it) }
-            CartMenuActivity.ACTION_MENU -> entry?.let { showRomMenu(it, overlaySettings = true) }
+            CartMenuActivity.ACTION_MENU -> entry?.let { showRomMenu(it, SettingsActivity.ORIGIN_CART) }
             CartMenuActivity.ACTION_SETTINGS -> data.getIntExtra(CartMenuActivity.RESULT_ITEM, -1).let { if (it >= 0) cart3dSettingsItem(it) else showBoxMenuGear() }
             CartMenuActivity.ACTION_BACK -> finish()
         }
@@ -741,13 +713,6 @@ class MainActivity : AppCompatActivity() {
     /** 3D の画面を開く（ダイアログを閉じたときや、遊び終わって戻ったときにも、自動でまた開く） */
     private fun openCart3d() {
         if (cart3dOpen || !cart3dMode() || isFinishing || startupPending) return
-        // 重ねて出した個別設定の片付け（フラグメントの取り除き）が終わるまでは開き直さない。
-        // 閉じた直後のフォーカス戻りで、片付けの途中なのに別の画面（棚）を開くと、その裏で
-        // 設定の取り除きが走ってアプリが落ちることがあった。終わるまで少し待って確かめ直す
-        if (GameSettingsDialogFragment.isShowing(this)) {
-            window.decorView.postDelayed({ if (hasWindowFocus()) openCart3d() }, 200)
-            return
-        }
         cart3dOpen = true
         cart3dOpenedAt = android.os.SystemClock.uptimeMillis()
         cart3dOpenedWall = System.currentTimeMillis()
@@ -995,32 +960,35 @@ class MainActivity : AppCompatActivity() {
 
     /**
      * ゲームのメニュー。
-     * overlaySettings のとき（カートリッジメニュー・ボックスアートメニューから）は、「このゲームの設定」を
-     * 別の画面（SettingsActivity）にせず、メニュー画面の上に重ねて出す（v1.16.10）
+     * 「このゲームの設定」は、どのメニューからでも SettingsActivity（別の画面）で開く。
+     * メニューに重ねて出す方式は v1.16.10 で入れたが、メニューから直接開くと落ちる不具合のため廃止した。
+     * メニュー専門の項目は、そのメニューから開いたときだけ出す（origin で判別する）:
+     * カートリッジの色は 3D カートリッジメニューだけ、ボックスアートの2項目は一覧とボックスアート
+     * メニューだけ（ボックスアートはシンプルな一覧の画像にも使われる。棚では出ない）。
      */
-    private fun showRomMenu(entry: RomStore.RomEntry, overlaySettings: Boolean = false) {
-        val items = listOf<Pair<String, () -> Unit>>(
-            getString(R.string.rom_play) to { launch(entry) },
-            getString(if (entry.name in Library.favorites(lib)) R.string.rom_unfavorite else R.string.rom_favorite) to {
-                Library.toggleFavorite(lib, entry.name)
-                refresh()
-            },
-            getString(R.string.rom_shortcut) to {
-                if (!GameShortcuts.pin(this, store, entry.name)) Toast.makeText(this, R.string.shortcut_unsupported, Toast.LENGTH_LONG).show()
-            },
-            getString(R.string.rom_boxart) to { fetchBoxArt(listOf(entry)) },
-            getString(R.string.rom_boxart_pick) to { pendingBoxArt = entry; pickBoxArt.launch(arrayOf("image/*")) },
-            getString(R.string.cart_color_title) to { chooseCartColor(entry) },
-            getString(R.string.rom_link) to { chooseLinkPartner(entry) },
-            getString(R.string.rom_net) to { NetDialog.show(this, ::withPermissions) { plan -> launchNet(entry, plan) } },
-            getString(R.string.rom_check) to { checkRom(entry) },
-            getString(R.string.rom_settings) to {
-                if (overlaySettings) GameSettingsDialogFragment.show(this, entry.name) { noteChildClosed() }
-                else SettingsActivity.open(this, entry.name)
-            },
-            getString(R.string.menu_cheats) to { CheatsActivity.open(this, entry.name) },
-            getString(R.string.rom_delete) to { confirmDelete(entry) },
-        )
+    private fun showRomMenu(entry: RomStore.RomEntry, origin: String) {
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        items += getString(R.string.rom_play) to { launch(entry) }
+        items += getString(if (entry.name in Library.favorites(lib)) R.string.rom_unfavorite else R.string.rom_favorite) to {
+            Library.toggleFavorite(lib, entry.name)
+            refresh()
+        }
+        items += getString(R.string.rom_shortcut) to {
+            if (!GameShortcuts.pin(this, store, entry.name)) Toast.makeText(this, R.string.shortcut_unsupported, Toast.LENGTH_LONG).show()
+        }
+        if (origin != SettingsActivity.ORIGIN_CART) {
+            items += getString(R.string.rom_boxart) to { fetchBoxArt(listOf(entry)) }
+            items += getString(R.string.rom_boxart_pick) to { pendingBoxArt = entry; pickBoxArt.launch(arrayOf("image/*")) }
+        }
+        if (origin == SettingsActivity.ORIGIN_CART) {
+            items += getString(R.string.cart_color_title) to { chooseCartColor(entry) }
+        }
+        items += getString(R.string.rom_link) to { chooseLinkPartner(entry) }
+        items += getString(R.string.rom_net) to { NetDialog.show(this, ::withPermissions) { plan -> launchNet(entry, plan) } }
+        items += getString(R.string.rom_check) to { checkRom(entry) }
+        items += getString(R.string.rom_settings) to { openGameSettings(entry, origin) }
+        items += getString(R.string.menu_cheats) to { CheatsActivity.open(this, entry.name) }
+        items += getString(R.string.rom_delete) to { confirmDelete(entry) }
         val d = PadDialog(this)
             .setTitle(entry.name)
             .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() }
@@ -1187,17 +1155,6 @@ class MainActivity : AppCompatActivity() {
 
         fun itemAt(i: Int): RomStore.RomEntry? = items.getOrNull(i)
 
-        /** 今出ている順序（ROM 名） */
-        fun currentNames(): List<String> = items.map { it.name }
-
-        /** ドラッグで掴んだ行を動かす */
-        fun moveItem(from: Int, to: Int) {
-            if (from == to || from !in items.indices || to !in items.indices) return
-            val e = items.removeAt(from)
-            items.add(to, e)
-            notifyItemMoved(from, to)
-        }
-
         /** 画像が届いた行だけ描き直す */
         fun itemsChanged(names: Collection<String>) {
             items.forEachIndexed { i, e -> if (e.name in names) notifyItemChanged(i, "art") }
@@ -1251,8 +1208,12 @@ class MainActivity : AppCompatActivity() {
             if (rom.uri != null) parts += getString(R.string.from_folder)
             h.sub.text = parts.joinToString("　")
             h.itemView.setOnClickListener { launch(rom) }
-            // 長押しは ItemTouchHelper のドラッグ（掴んで並べ替え）が受け持つ。
-            // 動かさずに離したときは、そちらから showRomMenu が呼ばれる
+            // 長押しは、そのゲームの個別設定を開く（どのメニューでも同じ SettingsActivity。
+            // 並べ替えは設定の「並び変え」画面だけにした）
+            h.itemView.setOnLongClickListener {
+                openGameSettings(rom, SettingsActivity.ORIGIN_LIST)
+                true
+            }
         }
     }
 }

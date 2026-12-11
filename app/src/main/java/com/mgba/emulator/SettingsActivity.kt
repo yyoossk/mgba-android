@@ -1,20 +1,16 @@
 package com.mgba.emulator
 
-import android.app.Dialog
 import android.content.Context
-import android.content.DialogInterface
 import android.content.Intent
 import android.os.Bundle
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.fragment.app.DialogFragment
 import androidx.preference.EditTextPreference
 import androidx.preference.ListPreference
 import androidx.preference.Preference
@@ -77,124 +73,32 @@ class SettingsActivity : AppCompatActivity(), androidx.preference.PreferenceFrag
         return true
     }
 
+    /**
+     * 設定を開いた元のメニュー（list = シンプル、box = ボックスアート、cart = カートリッジ、game = ゲーム中）。
+     * メニュー専門の項目は、そのメニューから開いたときだけ出すために使う。
+     * 指定が無いときは、今のメニューの見た目から決める
+     */
+    val settingsOrigin: String by lazy {
+        intent.getStringExtra(EXTRA_ORIGIN) ?: when (GameConfig.globalPrefs(this).getString("libraryStyle", "list")) {
+            "cart" -> ORIGIN_CART
+            "box" -> ORIGIN_BOX
+            else -> ORIGIN_LIST
+        }
+    }
+
     companion object {
         const val EXTRA_ROM = "rom"
+        const val EXTRA_ORIGIN = "origin"
+        const val ORIGIN_LIST = "list"
+        const val ORIGIN_BOX = "box"
+        const val ORIGIN_CART = "cart"
+        const val ORIGIN_GAME = "game"
 
-        fun open(context: Context, romName: String?) {
+        fun open(context: Context, romName: String?, origin: String? = null) {
             context.startActivity(Intent(context, SettingsActivity::class.java).apply {
                 if (romName != null) putExtra(EXTRA_ROM, romName)
+                if (origin != null) putExtra(EXTRA_ORIGIN, origin)
             })
-        }
-    }
-}
-
-/**
- * ゲームごとの設定を、メニュー画面の上に重ねて出す（v1.16.10）。
- *
- * 前は SettingsActivity（別の画面）を開いていたので、カートリッジメニュー・ボックスアートメニューから
- * 開くと画面が切り替わり（その切り替わりでも一瞬乱れた）、閉じるときの B（戻る）が下の画面にも届いて
- * アプリごと終わることがあった。重ねて出せば、切り替わり自体が無く、B ではこの設定だけが閉じて
- * メニューに戻る。
- * 中身は GameSettingsFragment そのまま（設定の保存先・項目は変えていない）。
- * 見た目は PadDialog（歯車のメニューなど）と同じ面の色・角の丸さにし、キーの置き換え
- * （コントローラーの決定・キャンセル）と上下の帯を出さない処理も PadDialog の create() と同じにする。
- */
-class GameSettingsDialogFragment : DialogFragment() {
-    private var onClosed: (() -> Unit)? = null
-
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        val d = androidx.appcompat.app.AppCompatDialog(requireContext(), androidx.appcompat.R.style.Theme_AppCompat_DayNight_Dialog)
-        // 有機EL の本当の黒: このダイアログは Activity のテーマを引き継がないので、ダイアログ側のテーマにも当てる
-        OledBlack.applyToTheme(requireContext(), d.context.theme)
-        return d
-    }
-
-    override fun onCreateView(inflater: android.view.LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
-        val act = requireActivity()
-        val dp = resources.displayMetrics.density
-        val rom = requireArguments().getString(SettingsActivity.EXTRA_ROM)!!
-        // ダイアログと同じ面（テーマの colorSurface・角 28dp）
-        val surface = android.util.TypedValue().also { act.theme.resolveAttribute(com.google.android.material.R.attr.colorSurface, it, true) }.data
-        val root = android.widget.LinearLayout(act).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(surface)
-                cornerRadius = 28f * dp
-            }
-        }
-        root.addView(android.widget.TextView(act).apply {
-            text = rom.substringBeforeLast('.')
-            textSize = 20f
-            setPadding((24 * dp).toInt(), (20 * dp).toInt(), (24 * dp).toInt(), (4 * dp).toInt())
-        })
-        root.addView(FrameLayout(act).apply { id = R.id.game_settings_container },
-            android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        return root
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        if (childFragmentManager.findFragmentByTag(TAG_CONTENT) == null) {
-            val f = GameSettingsFragment().apply {
-                arguments = Bundle().apply { putString(SettingsActivity.EXTRA_ROM, requireArguments().getString(SettingsActivity.EXTRA_ROM)) }
-            }
-            childFragmentManager.beginTransaction().add(R.id.game_settings_container, f, TAG_CONTENT).commitNow()
-        }
-    }
-
-    override fun onStart() {
-        super.onStart()
-        val d = dialog ?: return
-        // 設定の項目が一覧で見える大きさにする（画面いっぱいにしない＝メニューの上に重なっている形）
-        val dm = resources.displayMetrics
-        d.window?.setLayout((dm.widthPixels * 0.94f).toInt(), (dm.heightPixels * 0.84f).toInt())
-        d.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
-        // PadDialog と同じ：上下の帯を出さない／コントローラーのボタンを決定・キャンセルに置き換える（B・戻るでは、この設定だけが閉じる）
-        d.window?.let { SystemBars.hideWindow(it) }
-        d.setOnKeyListener { dialog, _, event ->
-            // 既に「戻る・決定」のキーそのものは置き換えない（既定の動きにそのまま渡す）。
-            // 置き換えたキーをもう一度この窓に送り直すと、送り直した分にも同じ置き換えがかかり、
-            // 二重に処理される（閉じる処理が重なる）ため。あわせて、閉じる片付けの最中に届いた
-            // キーは受けない（外れたあとのフラグメントに触ると落ちる）
-            if (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
-                event.keyCode == KeyEvent.KEYCODE_ENTER) return@setOnKeyListener false
-            if (!isAdded) return@setOnKeyListener false
-            val dlg = dialog as Dialog
-            val to = MenuKeys.menuTranslate(dlg.context, event) ?: return@setOnKeyListener false
-            dlg.dispatchKeyEvent(KeyEvent(event.action, to))
-            true
-        }
-    }
-
-    override fun onDismiss(dialog: DialogInterface) {
-        super.onDismiss(dialog)
-        onClosed?.invoke()
-    }
-
-    /** パッチを変えたときなど、設定の保存先（キー）が変わるので開き直す。画面ごと開き直すことはしない */
-    fun reopen() {
-        val act = activity as? AppCompatActivity ?: return
-        val rom = arguments?.getString(SettingsActivity.EXTRA_ROM) ?: return
-        show(act, rom, onClosed) // show のほうで今のものを閉じてから出し直す
-    }
-
-    companion object {
-        private const val TAG = "gameSettingsDialog"
-        private const val TAG_CONTENT = "gameSettingsContent"
-
-        /** 重ねて出した個別設定がまだ出ている（閉じる片付けの途中も含む）か */
-        fun isShowing(activity: AppCompatActivity): Boolean =
-            activity.supportFragmentManager.findFragmentByTag(TAG) != null
-
-        /** メニュー画面の上に、ゲームごとの設定を重ねて出す。閉じたら onClosed（下の画面の「戻る」よけの印に使う） */
-        fun show(activity: AppCompatActivity, romName: String, onClosed: (() -> Unit)? = null) {
-            val fm = activity.supportFragmentManager
-            // 既に出ていたら閉じてから出し直す（開き直しのときに、前のものが残っていて出せない、とならないように）
-            fm.findFragmentByTag(TAG)?.let { fm.beginTransaction().remove(it).commitNow() }
-            GameSettingsDialogFragment().apply {
-                arguments = Bundle().apply { putString(SettingsActivity.EXTRA_ROM, romName) }
-                this.onClosed = onClosed
-            }.show(fm, TAG)
         }
     }
 }
@@ -374,6 +278,19 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             }
             lp.isVisible = true
         }
+        // メニュー専門の項目は、そのメニューから開いたときだけ出す:
+        // カートリッジの並び方は 3D カートリッジメニューの棚だけ、ROM 一覧の画像はシンプルな一覧だけ、
+        // ボックスアートの自動取得は一覧とボックスアートメニューだけに効く（棚とゲーム中では出さない）
+        val origin = (activity as? SettingsActivity)?.settingsOrigin
+        if (origin != SettingsActivity.ORIGIN_CART) findPreference<Preference>("cartArrangement")?.isVisible = false
+        if (origin != SettingsActivity.ORIGIN_LIST) findPreference<Preference>("listImage")?.isVisible = false
+        if (origin == SettingsActivity.ORIGIN_CART || origin == SettingsActivity.ORIGIN_GAME) findPreference<Preference>("autoBoxArt")?.isVisible = false
+        // 設定の一番下の2項目（全てリセット・mGBAを終了）は、どのメニューから開いても必ず出す。
+        // v1.16.24 で XML の一番下に入れたが、実機でボックスアート/カートリッジのメニューの設定に
+        // 出ない報告があったため、XML の既定表示に頼らずここで明示的に表示する（libraryStyle と同じやり方）。
+        // 分類の画面（rootKey あり）では対象が無いので何も起きない
+        findPreference<Preference>("resetAll")?.isVisible = true
+        findPreference<Preference>("exitApp")?.isVisible = true
         updateSummaries()
         // アプリの言語（端末の言語に合わせる・日本語・English・中文・한국어 ほか 14 言語）
         findPreference<androidx.preference.ListPreference>("language")?.apply {
@@ -711,6 +628,10 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         if (!sgbCapable()) findPreference<Preference>("sgbBorders")?.isVisible = false
         // mGBA の版を選べるのは、安定版のアプリ（開発版のコアも入っている）だけ
         findPreference<ListPreference>("core")?.isVisible = CoreSwitch.devCoreAvailable(requireContext())
+        // カートリッジのラベルは 3D カートリッジメニューの棚の表示だけに効くので、そのメニューから開いたときだけ出す
+        if ((activity as? SettingsActivity)?.settingsOrigin != SettingsActivity.ORIGIN_CART) {
+            findPreference<Preference>("cartLabel")?.isVisible = false
+        }
 
         // モノクロ GB の色の一覧は mGBA から取る
         findPreference<ListPreference>("gbPalette")?.let { p ->
@@ -750,6 +671,8 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
                 it.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL
             }
         }
+        // 上の出し分けで中身が全部隠れた分類（ラベルの分類など）は、見出しごと隠す
+        hideEmptyCategories()
         updateSummaries()
     }
 
@@ -761,7 +684,11 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         if (!gba && !gb) return
         val hide = if (gba) GB_ONLY else GBA_ONLY
         hide.forEach { findPreference<Preference>(it)?.isVisible = false }
-        // 中身が全部隠れた分類は、見出しごと隠す
+        hideEmptyCategories()
+    }
+
+    /** 中身が全部隠れた分類は、見出しごと隠す */
+    private fun hideEmptyCategories() {
         val root = preferenceScreen
         for (i in 0 until root.preferenceCount) {
             val g = root.getPreference(i) as? androidx.preference.PreferenceGroup ?: continue
@@ -791,6 +718,37 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
     private fun setBorder(name: String) {
         preferenceManager.sharedPreferences?.edit()?.putString("customBorder", name)?.apply()
         updateSummaries()
+    }
+
+    // ---- 自分で選んだラベル（ゲームごと。ボックスアートと同じ形） ----
+    private val pickLabel = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val ok = BoxArt.setLabelFromImage(requireContext().applicationContext, store, romName, uri)
+            Toast.makeText(requireContext(), if (ok) R.string.label_set else R.string.border_no_image, Toast.LENGTH_SHORT).show()
+            updateSummaries()
+        }
+    }
+
+    /** ラベルを画像から選ぶ。自分で選んだものがあるときは、自動取得に戻すこともできる */
+    private fun showLabelChoice() {
+        val custom = BoxArt.labelUserFile(store, romName).exists()
+        val items = if (custom) arrayOf(getString(R.string.label_pick), getString(R.string.label_revert))
+            else arrayOf(getString(R.string.label_pick))
+        PadDialog(requireContext())
+            .setTitle(R.string.pgm_cartLabel_title)
+            .setItems(items) { _, which ->
+                if (!custom || which == 0) {
+                    pickLabel.launch(arrayOf("image/*"))
+                } else {
+                    // 自分で選んだものを消して、自動で取ってきたものに戻す（無ければ次に探し直す）
+                    BoxArt.labelUserFile(store, romName).delete()
+                    CartLabels.clearMiss(store, romName)
+                    updateSummaries()
+                    Toast.makeText(requireContext(), R.string.label_reverted, Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     /** 枠を、見本の絵を見ながら選ぶ（枠なし・取り込んだ枠・画像から取り込む・消す） */
@@ -854,6 +812,8 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
     private fun updateSummaries() {
         findPreference<Preference>("customBorder")?.summary =
             preferenceManager.sharedPreferences?.getString("customBorder", "").orEmpty().ifEmpty { getString(R.string.border_none) }
+        findPreference<Preference>("cartLabel")?.summary =
+            getString(if (BoxArt.labelUserFile(store, romName).exists()) R.string.label_custom else R.string.label_auto)
         val patches = store.patchesFor(romName)
         findPreference<Preference>("patches")?.summary =
             if (patches.isEmpty()) getString(R.string.patch_none) else patches.joinToString(" → ") { store.patchDisplayName(it) }
@@ -861,14 +821,12 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         findPreference<Preference>("cheats")?.summary = getString(R.string.cheat_count, cheats.size, cheats.count { it.enabled })
     }
 
-    /** パッチを変えるとセーブ名（＝設定の保存先）が変わるので開き直す */
+    /** パッチを変えるとセーブ名（＝設定の保存先）が変わるので開き直す（開いた元のメニューも引き継ぐ） */
     private fun reopenForNewKey() {
-        // メニューの上に重ねて開いているときは、重ねた設定だけ開き直す
-        // （画面のほうを開き直すと、メニュー画面ごと終わってしまう。v1.16.10）
-        (parentFragment as? GameSettingsDialogFragment)?.let { it.reopen(); return }
         activity?.let {
+            val origin = (it as? SettingsActivity)?.settingsOrigin
             it.finish()
-            SettingsActivity.open(it, romName)
+            SettingsActivity.open(it, romName, origin)
         }
     }
 
@@ -895,34 +853,31 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
     }.getOrDefault(true)
 
     /*
-     * v1.16.6：GBC 専用のソフトの「機種」では、動かない機種（ゲームボーイ・ポケット・スーパーゲームボーイ・2）をグレーにして選べなくする
-     * （本物でも GBC・GBA でしか動かない）
+     * 「機種」の選択肢は、そのソフトで意味のあるものだけを出す（選べないものをグレーで見せる方式はやめた）。
+     *   GBC 専用のソフト：GBC・GBA・おまかせだけ（本物でも GBC・GBA でしか動かない）
+     *   スーパーゲームボーイに対応していないソフト：SGB・SGB2 を出さない
+     * すでに選べない機種が保存されているときは、その値を書き換えず、ダイアログではどれも選ばれていない状態で出す。
+     * 設定の行の要約は保存されている値のまま表示される。表示されている選択肢を選んだときだけ値が変わる。
      */
     override fun onDisplayPreferenceDialog(preference: Preference) {
         val cgb = preference.key == "gbModel" && cgbOnly()
         val noSgb = preference.key == "gbModel" && !sgbCapable()
         if (preference.key == "gbModel" && preference is ListPreference && (cgb || noSgb)) {
-            val values = preference.entryValues.map { it.toString() }
-            // GBC 専用ソフトでは GBC・GBA・おまかせだけ、SGB 対応でないソフトでは SGB・SGB2 を選べなくする
-            val ok = values.filter { v ->
+            val allValues = preference.entryValues.map { it.toString() }
+            val allLabels = preference.entries.map { it.toString() }
+            val shown = allValues.indices.filter { i ->
+                val v = allValues[i]
                 (!cgb || v in setOf("", "CGB", "AGB")) && (!noSgb || v !in setOf("SGB", "SGB2"))
-            }.toSet()
-            val labels = preference.entries.map { it.toString() }
-            val cur = values.indexOf(preference.value ?: "")
-            val adapter = object : android.widget.ArrayAdapter<String>(requireContext(), android.R.layout.simple_list_item_single_choice, labels) {
-                override fun isEnabled(position: Int) = values[position] in ok
-                override fun areAllItemsEnabled() = false
-                override fun getView(position: Int, convertView: android.view.View?, parent: android.view.ViewGroup): android.view.View {
-                    val v = super.getView(position, convertView, parent)
-                    v.isEnabled = isEnabled(position)
-                    v.alpha = if (isEnabled(position)) 1f else 0.38f
-                    return v
-                }
             }
+            val values = shown.map { allValues[it] }
+            val labels = shown.map { allLabels[it] }
+            // 保存されている値が選択肢に無いときは -1（未選択）。キャンセルすれば保存値はそのまま残る
+            val cur = values.indexOf(preference.value ?: "")
+            val adapter = android.widget.ArrayAdapter(requireContext(), android.R.layout.simple_list_item_single_choice, labels)
             PadDialog(requireContext())
                 .setTitle(getString(R.string.pgm_gbModel_title) + if (cgb) "（" + getString(R.string.gbmodel_cgb_only) + "）" else "")
                 .setSingleChoiceItems(adapter, cur) { d, which ->
-                    if (values[which] in ok && preference.callChangeListener(values[which])) preference.value = values[which]
+                    if (preference.callChangeListener(values[which])) preference.value = values[which]
                     d.dismiss()
                 }
                 .setNegativeButton(android.R.string.cancel, null)
@@ -936,6 +891,7 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         when (preference.key) {
             "patches" -> showPatches()
             "customBorder" -> showBorders()
+            "cartLabel" -> showLabelChoice()
             "cheats" -> CheatsActivity.open(requireContext(), romName)
             "saveImport" -> pickSave.launch(arrayOf("*/*"))
             "saveExport" -> exportSave.launch(store.saveKey(romName) + ".sav")
