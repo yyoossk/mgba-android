@@ -270,8 +270,7 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         val font = pick ?: return null
         val file = font.file ?: return null
         return runCatching {
-            val built = android.graphics.fonts.Font.Builder(file).setTtcIndex(font.ttcIndex).build()
-            Typeface.Builder(built).build()
+            Typeface.Builder(file).setTtcIndex(font.ttcIndex).build()
         }.getOrNull() ?: runCatching { Typeface.createFromFile(file) }.getOrNull()
     }
     private var dots: BitmapShader? = null
