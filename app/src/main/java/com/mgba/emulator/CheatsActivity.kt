@@ -210,59 +210,65 @@ class CheatsActivity : AppCompatActivity() {
                 .show()
             return
         }
-        val found = ArrayList<Pair<String, android.net.Uri>>()
-        fun walk(docId: String, depth: Int) {
-            val children = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(folder, docId)
-            runCatching {
-                contentResolver.query(children, arrayOf(
-                    android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                    android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                    android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
-                ), null, null, null)?.use { c ->
-                    while (c.moveToNext()) {
-                        val id = c.getString(0)
-                        val name = c.getString(1) ?: continue
-                        if (c.getString(2) == android.provider.DocumentsContract.Document.MIME_TYPE_DIR) {
-                            if (depth < 2) walk(id, depth + 1)
-                        } else if (name.lowercase().endsWith(".cht") || name.lowercase().endsWith(".cheats")) {
-                            found += name to android.provider.DocumentsContract.buildDocumentUriUsingTree(folder, id)
+        // フォルダの中身の問い合わせは相手のアプリへの通信で、ファイルが多いと時間がかかる。画面のスレッドでは行わない
+        Thread {
+            val found = ArrayList<Pair<String, android.net.Uri>>()
+            fun walk(docId: String, depth: Int) {
+                val children = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(folder, docId)
+                runCatching {
+                    contentResolver.query(children, arrayOf(
+                        android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                        android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
+                    ), null, null, null)?.use { c ->
+                        while (c.moveToNext()) {
+                            val id = c.getString(0)
+                            val name = c.getString(1) ?: continue
+                            if (c.getString(2) == android.provider.DocumentsContract.Document.MIME_TYPE_DIR) {
+                                if (depth < 2) walk(id, depth + 1)
+                            } else if (name.lowercase().endsWith(".cht") || name.lowercase().endsWith(".cheats")) {
+                                found += name to android.provider.DocumentsContract.buildDocumentUriUsingTree(folder, id)
+                            }
                         }
                     }
                 }
             }
-        }
-        walk(android.provider.DocumentsContract.getTreeDocumentId(folder), 0)
-        // 名前の近い順（ゲームの名前の単語がいくつ入っているか）
-        val words = romName.substringBeforeLast('.').lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }
-        val ranked = found.map { (n, u) -> Triple(n, u, words.count { n.lowercase().contains(it) }) }
-            .filter { it.third > 0 }
-            .sortedByDescending { it.third }
-            .take(30)
-        if (ranked.isEmpty()) {
-            PadDialog(this)
-                .setMessage(getString(R.string.cheat_db_none, found.size))
-                .setPositiveButton(R.string.cheat_db_pick) { _, _ -> pickDbFolder.launch(null) }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
-            return
-        }
-        PadDialog(this)
-            .setTitle(R.string.cheat_db)
-            .setItems(ranked.map { it.first.substringBeforeLast('.') }.toTypedArray()) { _, which ->
-                val uri = ranked[which].second
-                val text = contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: return@setItems
-                val added = if (ranked[which].first.lowercase().endsWith(".cht")) CheatFile.parseCht(text) else {
-                    val tmp = File(cacheDir, "import.cheats").apply { writeText(text) }
-                    CheatFile.load(tmp)
+            walk(android.provider.DocumentsContract.getTreeDocumentId(folder), 0)
+            // 名前の近い順（ゲームの名前の単語がいくつ入っているか）
+            val words = romName.substringBeforeLast('.').lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }
+            val ranked = found.map { (n, u) -> Triple(n, u, words.count { n.lowercase().contains(it) }) }
+                .filter { it.third > 0 }
+                .sortedByDescending { it.third }
+                .take(30)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (ranked.isEmpty()) {
+                    PadDialog(this)
+                        .setMessage(getString(R.string.cheat_db_none, found.size))
+                        .setPositiveButton(R.string.cheat_db_pick) { _, _ -> pickDbFolder.launch(null) }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                    return@runOnUiThread
                 }
-                added.forEach { it.enabled = false }
-                cheats.addAll(added)
-                saveAll()
-                Toast.makeText(this, getString(R.string.cheat_imported, added.size), Toast.LENGTH_SHORT).show()
+                PadDialog(this)
+                    .setTitle(R.string.cheat_db)
+                    .setItems(ranked.map { it.first.substringBeforeLast('.') }.toTypedArray()) { _, which ->
+                        val uri = ranked[which].second
+                        val text = contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: return@setItems
+                        val added = if (ranked[which].first.lowercase().endsWith(".cht")) CheatFile.parseCht(text) else {
+                            val tmp = File(cacheDir, "import.cheats").apply { writeText(text) }
+                            CheatFile.load(tmp)
+                        }
+                        added.forEach { it.enabled = false }
+                        cheats.addAll(added)
+                        saveAll()
+                        Toast.makeText(this, getString(R.string.cheat_imported, added.size), Toast.LENGTH_SHORT).show()
+                    }
+                    .setNeutralButton(R.string.cheat_db_pick) { _, _ -> pickDbFolder.launch(null) }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
             }
-            .setNeutralButton(R.string.cheat_db_pick) { _, _ -> pickDbFolder.launch(null) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        }.apply { isDaemon = true }.start()
     }
 
     /** 第29弾：チートの一覧（libretro-database の cht フォルダ）をネットから探して取り込む */
@@ -317,7 +323,7 @@ class CheatsActivity : AppCompatActivity() {
             // OpenEmu のチート集（MD5 でぴったり）
             val oe = entry?.let { e -> runCatching { openEmuCheats(app, e.file) }.getOrNull() } ?: emptyList()
             runOnUiThread {
-                if (isFinishing) return@runOnUiThread
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 if (list.isEmpty() && oe.isEmpty()) {
                     Toast.makeText(this, R.string.cheat_online_failed, Toast.LENGTH_LONG).show()
                     return@runOnUiThread
@@ -379,7 +385,7 @@ class CheatsActivity : AppCompatActivity() {
         Thread {
             val text = runCatching { httpGet(url) }.getOrNull()
             runOnUiThread {
-                if (isFinishing) return@runOnUiThread
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 if (text == null) {
                     Toast.makeText(this, R.string.cheat_online_failed, Toast.LENGTH_LONG).show()
                     return@runOnUiThread

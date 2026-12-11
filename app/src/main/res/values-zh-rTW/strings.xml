@@ -692,6 +692,7 @@
     <string name="pg_mobileDns1_title">DNS 伺服器 1</string>
     <string name="pg_mobileDns1_summary">復活服務（REON 等）說明中提供的 DNS IP 位址</string>
     <string name="pg_mobileDns2_title">DNS 伺服器 2</string>
+    <string name="pg_mobileDns2_summary">復活服務（REON 等）提供的第二個 DNS IP 位址（如有）</string>
     <string name="pg_mobileRelay_title">中繼伺服器</string>
     <string name="pg_mobileRelay_summary">互相撥打電話（連線對戰等）時使用的中繼伺服器（位址:連接埠）</string>
     <string name="pg_scr_achievements_title">成就</string>
@@ -914,6 +915,8 @@
     <string name="pg_dcCut_title">去除直流偏移</string>
     <string name="pg_dcCut_summary">去除 GB 聲音中的直流偏移，減少開始和停止時的「噗」聲</string>
     <string name="pg_audioWatchdog_title">聲音輸出停止時重新開啟</string>
+    <string name="pg_audioDiagLog_title">記錄音訊診斷</string>
+    <string name="pg_audioDiagLog_summary">開啟時，每隔幾秒將聲音狀態寫入 Download/mGBA 中的 audio_diag.txt，用於排查斷音。不改變聲音本身。</string>
     <string name="pg_usbBitPerfect_title">USB DAC：bit-perfect 輸出</string>
     <string name="pg_usbBitPerfect_summary">Android 14 以上：不經 Android 混音直接送至 USB DAC（期間其他應用程式的聲音不會播放）</string>
     <string name="pg_audioReopenOnRoute_title">輸出改變時立即重新開啟</string>

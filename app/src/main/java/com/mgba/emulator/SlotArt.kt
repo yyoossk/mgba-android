@@ -108,6 +108,9 @@ object SlotArt {
 
     private fun cachedFile(dir: File, rel: String, url: String): ByteArray? {
         val file = File(dir, rel)
+        // 索引（サーバー側のデータ）に「../」のような道が入っていても、置き場所の外には読み書きしない
+        val base = dir.canonicalPath + File.separator
+        if (!file.canonicalPath.startsWith(base)) return null
         if (file.isFile && file.length() > 0) return file.readBytes()
         val data = download(url, MAX_FILE_BYTES) ?: return null
         if (!looksLikeImage(data)) return null

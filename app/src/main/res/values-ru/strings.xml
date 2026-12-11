@@ -665,6 +665,7 @@
     <string name="pg_mobileDns1_title">DNS-сервер 1</string>
     <string name="pg_mobileDns1_summary">IP-адрес DNS, выданный сервисом возрождения (REON и др.)</string>
     <string name="pg_mobileDns2_title">DNS-сервер 2</string>
+    <string name="pg_mobileDns2_summary">Второй IP-адрес DNS, указанный службой возрождения (REON и т. п.), если есть</string>
     <string name="pg_mobileRelay_title">Сервер-посредник</string>
     <string name="pg_mobileRelay_summary">Сервер-посредник (адрес:порт) для звонков друг другу (онлайн-бои и т. д.)</string>
     <string name="pg_scr_achievements_title">Достижения</string>
@@ -886,6 +887,8 @@
     <string name="pg_dcCut_title">Убрать постоянную составляющую</string>
     <string name="pg_dcCut_summary">Убирает постоянную составляющую в звуке GB, из-за которой щёлкает при начале и конце звука</string>
     <string name="pg_audioWatchdog_title">Перезапускать вывод звука, если он остановился</string>
+    <string name="pg_audioDiagLog_title">Записывать диагностику звука</string>
+    <string name="pg_audioDiagLog_summary">Пока включено, каждые несколько секунд записывает состояние звука в файл audio_diag.txt в папке Download/mGBA для проверки обрывов. Сам звук не изменяется.</string>
     <string name="pg_usbBitPerfect_title">USB-ЦАП: вывод bit-perfect</string>
     <string name="pg_usbBitPerfect_summary">Android 14+: отправляет звук на USB-ЦАП без микширования Android (звук других приложений в это время не играет)</string>
     <string name="pg_audioReopenOnRoute_title">Переоткрывать звук при смене вывода</string>

@@ -49,6 +49,7 @@ object MediaSaver {
             val resolver = context.contentResolver
             val rel = Environment.DIRECTORY_DOWNLOADS + "/mGBA/"
             var uri = findDownload(context, name, rel)
+            val created = uri == null
             if (uri == null) {
                 val values = ContentValues().apply {
                     put(MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -57,7 +58,17 @@ object MediaSaver {
                 }
                 uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return@runCatching null
             }
-            resolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) } ?: return@runCatching null
+            val written = try {
+                val os = resolver.openOutputStream(uri, "wt")
+                if (os == null) false else { os.use { it.write(text.toByteArray(Charsets.UTF_8)) }; true }
+            } catch (t: Throwable) {
+                false
+            }
+            if (!written) {
+                // 今回作ったばかりの項目なら、書けなかった空の項目を残さない（前からあったファイルはそのまま）
+                if (created) runCatching { resolver.delete(uri, null, null) }
+                return@runCatching null
+            }
             lastUri = uri
             "${Environment.DIRECTORY_DOWNLOADS}/mGBA/$name"
         } else {
@@ -91,7 +102,18 @@ object MediaSaver {
             }
             val collection = if (dir == Environment.DIRECTORY_MOVIES) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
             val uri = context.contentResolver.insert(collection, values) ?: return@runCatching null
-            context.contentResolver.openOutputStream(uri)?.use(write)
+            // 書き込む先が開けない・書いている途中で失敗したら、書いていないのに「保存できた」ことにせず、
+            // 作っただけの空の項目もギャラリーに残さない
+            val written = try {
+                val os = context.contentResolver.openOutputStream(uri)
+                if (os == null) false else { os.use(write); true }
+            } catch (t: Throwable) {
+                false
+            }
+            if (!written) {
+                runCatching { context.contentResolver.delete(uri, null, null) }
+                return@runCatching null
+            }
             lastUri = uri
             "$dir/mGBA/$name"
         } else {
@@ -125,8 +147,11 @@ class ScreenRecorder(private val out: File, private val srcW: Int, private val s
 
     fun stop() {
         running = false
-        worker?.join(3000)
+        val w = worker
         worker = null
+        w?.join(3000)
+        // 止めきれなかったら、書きかけのファイルを「できた」ことにしない（呼び出し側は失敗として扱い、コピーしない）
+        if (w != null && w.isAlive && error == null) error = "timeout"
     }
 
     private fun loop() {
@@ -139,31 +164,60 @@ class ScreenRecorder(private val out: File, private val srcW: Int, private val s
             setInteger(MediaFormat.KEY_FRAME_RATE, 60)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
         }
-        video.configure(vf, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-        val surface = video.createInputSurface()
-        video.start()
+        var surfaceNew: android.view.Surface? = null
+        var audioNew: MediaCodec? = null
+        var muxerNew: MediaMuxer? = null
+        try {
+            video.configure(vf, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            surfaceNew = video.createInputSurface()
+            video.start()
 
-        val audio = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
-        val af = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, 48000, 2).apply {
-            setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
-            setInteger(MediaFormat.KEY_BIT_RATE, 160_000)
-            setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384)
+            audioNew = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+            val af = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, 48000, 2).apply {
+                setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+                setInteger(MediaFormat.KEY_BIT_RATE, 160_000)
+                setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384)
+            }
+            audioNew!!.configure(af, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            audioNew!!.start()
+
+            muxerNew = MediaMuxer(out.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        } catch (t: Throwable) {
+            // 用意の途中で失敗したら、作りかけのコーデック・入力面・出力ファイルを解放してから投げ直す（前は残ったままだった）
+            runCatching { muxerNew?.release() }
+            runCatching { audioNew?.stop() }
+            runCatching { audioNew?.release() }
+            runCatching { surfaceNew?.release() }
+            runCatching { video.stop() }
+            runCatching { video.release() }
+            throw t
         }
-        audio.configure(af, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-        audio.start()
-
-        val muxer = MediaMuxer(out.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        val surface = surfaceNew!!
+        val audio = audioNew!!
+        val muxer = muxerNew!!
         var videoTrack = -1
         var audioTrack = -1
         var muxing = false
         val info = MediaCodec.BufferInfo()
 
         fun drain(codec: MediaCodec, isVideo: Boolean, endOfStream: Boolean) {
+            var stalls = 0
             while (true) {
                 val idx = codec.dequeueOutputBuffer(info, if (endOfStream) 10_000 else 0)
                 if (idx == MediaCodec.INFO_TRY_AGAIN_LATER) {
-                    if (!endOfStream) return else continue
+                    if (!endOfStream) return
+                    // 終わりの印がいつまでも来ないコーデックでは無限に回っていた（止める処理が終わらず、ファイルも閉じられなかった）。
+                    // 約 1 秒（10 ミリ秒 × 100 回）待っても来なければ諦める
+                    if (++stalls > 100) return
+                    continue
                 }
+                if (idx < 0 && idx != MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    // 終了処理では、他の負の印（バッファー一覧の変更など）が返り続けても無限に回らないよう、同じ打ち切りで数える
+                    // （進展があったときの数え直しより前に置くこと。後だと毎回 0 に戻って数えられない）
+                    if (endOfStream && ++stalls > 100) return
+                    continue
+                }
+                stalls = 0
                 if (idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     if (isVideo) videoTrack = muxer.addTrack(codec.outputFormat) else audioTrack = muxer.addTrack(codec.outputFormat)
                     if (videoTrack >= 0 && audioTrack >= 0 && !muxing) {
@@ -172,7 +226,6 @@ class ScreenRecorder(private val out: File, private val srcW: Int, private val s
                     }
                     continue
                 }
-                if (idx < 0) continue
                 val buf = codec.getOutputBuffer(idx)
                 if (buf != null && info.size > 0 && muxing && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
                     buf.position(info.offset)
@@ -310,7 +363,8 @@ class ViewerDialog(private val activity: androidx.appcompat.app.AppCompatActivit
         return Bitmap.createScaledBitmap(b, b.width * f, b.height * f, false)
     }
 
-    private fun colors(): IntArray = NativeLib.getPalettes() ?: IntArray(512)
+    // ゲームが読み込まれていないときは null ではなく「0 件」が返る。0 件だと見る側の計算（丸め・行数）が壊れて落ちるので、空なら予備の大きさにする
+    private fun colors(): IntArray = NativeLib.getPalettes()?.takeIf { it.isNotEmpty() } ?: IntArray(512)
 
     private fun mem(addr: Long, size: Int) = NativeLib.readMemory(addr, size) ?: ByteArray(size)
 
@@ -333,7 +387,7 @@ class ViewerDialog(private val activity: androidx.appcompat.app.AppCompatActivit
                 for (y in 0 until 8) for (x in 0 until 8) {
                     val b = u8(vram, t * 32 + y * 4 + x / 2)
                     val c = if (x and 1 == 0) b and 15 else b shr 4
-                    px[((t / cols) * 8 + y) * cols * 8 + (t % cols) * 8 + x] = if (c == 0) 0xFF202020.toInt() else pal[base + c] or (0xFF shl 24)
+                    px[((t / cols) * 8 + y) * cols * 8 + (t % cols) * 8 + x] = if (c == 0) 0xFF202020.toInt() else pal[(base + c).coerceAtMost(pal.size - 1)] or (0xFF shl 24)
                 }
             }
             bmp.setPixels(px, 0, cols * 8, 0, 0, cols * 8, rows * 8)
@@ -350,7 +404,7 @@ class ViewerDialog(private val activity: androidx.appcompat.app.AppCompatActivit
             val hi = u8(vram, t * 16 + y * 2 + 1)
             for (x in 0 until 8) {
                 val c = ((lo shr (7 - x)) and 1) or (((hi shr (7 - x)) and 1) shl 1)
-                px[((t / cols) * 8 + y) * cols * 8 + (t % cols) * 8 + x] = pal[c] or (0xFF shl 24)
+                px[((t / cols) * 8 + y) * cols * 8 + (t % cols) * 8 + x] = pal[c.coerceAtMost(pal.size - 1)] or (0xFF shl 24)
             }
         }
         bmp.setPixels(px, 0, cols * 8, 0, 0, cols * 8, rows * 8)
@@ -403,7 +457,7 @@ class ViewerDialog(private val activity: androidx.appcompat.app.AppCompatActivit
                         }
                         val px = ox + tx * 8 + x
                         val py = oy + ty * 8 + y
-                        if (c != 0 && px < bmp.width && py < bmp.height) bmp.setPixel(px, py, pal[256 + c] or (0xFF shl 24))
+                        if (c != 0 && px < bmp.width && py < bmp.height) bmp.setPixel(px, py, pal[(256 + c).coerceAtMost(pal.size - 1)] or (0xFF shl 24))
                     }
                 }
             }

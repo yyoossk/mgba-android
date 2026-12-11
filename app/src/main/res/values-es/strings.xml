@@ -665,6 +665,7 @@
     <string name="pg_mobileDns1_title">Servidor DNS 1</string>
     <string name="pg_mobileDns1_summary">La dirección IP del DNS que da un servicio de recuperación (REON, etc.)</string>
     <string name="pg_mobileDns2_title">Servidor DNS 2</string>
+    <string name="pg_mobileDns2_summary">La segunda dirección IP de DNS indicada por un servicio de reactivación (REON, etc.), si la hay</string>
     <string name="pg_mobileRelay_title">Servidor de retransmisión</string>
     <string name="pg_mobileRelay_summary">Servidor de retransmisión (dirección:puerto) usado al llamarse entre jugadores (combates en línea, etc.)</string>
     <string name="pg_scr_achievements_title">Logros</string>
@@ -886,6 +887,8 @@
     <string name="pg_dcCut_title">Eliminar desfase de CC</string>
     <string name="pg_dcCut_summary">Elimina el desfase de CC del sonido de GB que causa chasquidos cuando el sonido empieza y se detiene</string>
     <string name="pg_audioWatchdog_title">Reiniciar la salida de sonido si se detiene</string>
+    <string name="pg_audioDiagLog_title">Registrar diagnóstico de audio</string>
+    <string name="pg_audioDiagLog_summary">Mientras está activado, escribe el estado del sonido en audio_diag.txt en Download/mGBA cada pocos segundos, para revisar los cortes. No cambia el sonido en sí.</string>
     <string name="pg_usbBitPerfect_title">DAC USB: salida bit-perfect</string>
     <string name="pg_usbBitPerfect_summary">Android 14+: envía el sonido a un DAC USB sin la mezcla de Android (mientras tanto no sonarán otras apps)</string>
     <string name="pg_audioReopenOnRoute_title">Reabrir el sonido al cambiar la salida</string>

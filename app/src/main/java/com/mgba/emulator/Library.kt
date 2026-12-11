@@ -31,7 +31,14 @@ object Library {
 
     fun prefs(context: Context): SharedPreferences = context.getSharedPreferences("library", Context.MODE_PRIVATE)
 
-    fun favorites(p: SharedPreferences): Set<String> = p.getStringSet("favorites", emptySet()) ?: emptySet()
+    /*
+     * 保存値が壊れていても落ちないようにする。getStringSet は、同じ名前で違う型の値が
+     * 入っていると ClassCastException を投げる（古い版の書き方や保存の破損）。
+     * そのときは「お気に入り無し」として読み、次の toggleFavorite / pruneFavorites の
+     * 書き込みで正しい形に戻る
+     */
+    fun favorites(p: SharedPreferences): Set<String> =
+        runCatching { p.getStringSet("favorites", emptySet()) ?: emptySet() }.getOrDefault(emptySet())
 
     fun toggleFavorite(p: SharedPreferences, name: String): Boolean {
         val set = HashSet(favorites(p))
@@ -42,13 +49,28 @@ object Library {
     }
 
     /*
+     * 一覧にもう無いゲームのお気に入りを掃除する。消したゲームの名前が残っていると、
+     * 実際のお気に入りが 0 件でも「集合が空でない」判定の一覧とボックスは
+     * お気に入りタブを出し続け、ゲームごとの印で判定する 3D 側と食い違っていた
+     */
+    fun pruneFavorites(p: SharedPreferences, validNames: Set<String>) {
+        val cur = favorites(p)
+        if (cur.isEmpty()) return
+        val kept = cur.filterTo(HashSet()) { it in validNames }
+        if (kept.size != cur.size) p.edit().putStringSet("favorites", kept).apply()
+    }
+
+    /*
      * 0 = GBA、1 = ゲームボーイカラー、2 = ゲームボーイ。
      * v1.11.12：GB と GBC は拡張子ではなく、ROM のヘッダー（0x143）で分ける。
      *   ゲームボーイだけで発売されたもの → ゲームボーイ
      *   ゲームボーイとカラーの両対応（0x80）・カラー専用（0xC0） → ゲームボーイカラー
      * ヘッダーが読めないとき（フォルダから開いたものなど）は拡張子で決める。
      */
-    private val gbcCache = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    // 覚えるのは最近の 512 件まで（前は際限なく増え続けた）。読み書きは鍵で守る
+    private val gbcCache = object : LinkedHashMap<String, Int>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>?) = size > 512
+    }
 
     fun platformOf(e: RomStore.RomEntry): Int {
         when (e.extension) {
@@ -57,7 +79,7 @@ object Library {
         val byExt = if (e.extension == "gbc" || e.extension == "cgb") 1 else 2
         val f = e.file ?: return byExt
         val key = f.path + "@" + f.length() + "@" + f.lastModified()
-        gbcCache[key]?.let { return it }
+        synchronized(gbcCache) { gbcCache[key] }?.let { return it }
         val v = runCatching {
             java.io.RandomAccessFile(f, "r").use { raf ->
                 if (raf.length() < 0x150) return@use byExt
@@ -66,7 +88,7 @@ object Library {
                 if (flag and 0x80 != 0) 1 else 2
             }
         }.getOrDefault(byExt)
-        gbcCache[key] = v
+        synchronized(gbcCache) { gbcCache[key] = v }
         return v
     }
 
@@ -107,8 +129,9 @@ object Library {
 
     /** ドラッグで並べ替えた順序（ROM 名の並び）。JSON の配列で保存する */
     fun manualOrder(p: SharedPreferences): List<String> {
-        val raw = p.getString(KEY_MANUAL_ORDER, null) ?: return emptyList()
+        // getString 自体も、違う型の値が入っていると例外になるので読み取りごと守る
         return runCatching {
+            val raw = p.getString(KEY_MANUAL_ORDER, null) ?: return@runCatching emptyList()
             val arr = org.json.JSONArray(raw)
             (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotEmpty() }
         }.getOrDefault(emptyList())
@@ -162,8 +185,15 @@ object GameShortcuts {
         return IconCompat.createWithResource(context, R.mipmap.ic_launcher)
     }
 
+    // 印は名前の SHA-256 の先頭 16 桁（前は hashCode で、違うゲームと偶然ぶつかると片方のショートカットが化けた。
+    // 印の付け方が変わったため、前に出したショートカットは次にそのゲームで遊んだとき新しい印で出し直される）
+    private fun shortcutId(name: String): String {
+        val d = java.security.MessageDigest.getInstance("SHA-256").digest(name.toByteArray(Charsets.UTF_8))
+        return "rom:" + d.joinToString("") { "%02x".format(it) }.take(16)
+    }
+
     private fun info(context: Context, store: RomStore, name: String) =
-        ShortcutInfoCompat.Builder(context, "rom:" + name.hashCode())
+        ShortcutInfoCompat.Builder(context, shortcutId(name))
             .setShortLabel(name.substringBeforeLast('.').take(24))
             .setLongLabel(name.substringBeforeLast('.'))
             .setIcon(icon(context, store, name))
@@ -177,7 +207,20 @@ object GameShortcuts {
 
     /** アイコンを長押ししたときのメニューに、最近遊んだゲームを出す */
     fun pushRecent(context: Context, store: RomStore, name: String) {
-        runCatching { ShortcutManagerCompat.pushDynamicShortcut(context, info(context, store, name)) }
+        runCatching {
+            // 印の付け方を変えた（hashCode → SHA-256）ので、古い印の動的ショートカットが残っていたら消す
+            // （残ると、同じゲームが長押しメニューに 2 つ並ぶ。ホーム画面に置いたものはアプリからは消せないが、
+            //   印ではなく行き先（ROM 名）で動くので、そのまま使える）
+            val stale = ShortcutManagerCompat.getDynamicShortcuts(context).map { it.id }.filter { isOldId(it) }
+            if (stale.isNotEmpty()) ShortcutManagerCompat.removeDynamicShortcuts(context, stale)
+            ShortcutManagerCompat.pushDynamicShortcut(context, info(context, store, name))
+        }
+    }
+
+    /** 旧方式の印か（旧：rom: の後に符号付き10進で最大11文字。新：16桁の16進なので形で見分けられる） */
+    private fun isOldId(id: String): Boolean {
+        if (!id.startsWith("rom:")) return false
+        return id.removePrefix("rom:").matches(Regex("-?\\d{1,10}"))
     }
 }
 
@@ -385,7 +428,18 @@ object BoxArt {
         c.readTimeout = 15000
         c.setRequestProperty("User-Agent", "mGBA-for-Android")
         return try {
-            if (c.responseCode != 200) null else c.inputStream.use { it.readBytes() }
+            // 画像でも一覧でも 32MB を超えることはない。際限なく読み続けて落ちないよう上限を付ける
+            if (c.responseCode != 200) null else c.inputStream.use { s ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val n = s.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    if (out.size() > 32 * 1024 * 1024) return null
+                }
+                out.toByteArray()
+            }
         } catch (t: java.io.IOException) {
             netFailed.set(true)
             null
@@ -422,24 +476,55 @@ object SaveBackup {
         return n
     }
 
+    /** 戻すときに書き出す合計の上限（細工した zip で内部の領域を埋め尽くさないように） */
+    private const val MAX_IMPORT_BYTES = 512L * 1024 * 1024
+
     /** zip から戻す（今のファイルは backups に退避してから上書き） */
     fun import(context: Context, uri: Uri): Int {
         var n = 0
+        var total = 0L
         val stash = File(context.filesDir, "backups/before_import_" + System.currentTimeMillis()).apply { mkdirs() }
         context.contentResolver.openInputStream(uri)?.use { input ->
             ZipInputStream(input).use { zip ->
+                val buf = ByteArray(64 * 1024)
                 while (true) {
                     val e = zip.nextEntry ?: break
                     val top = e.name.substringBefore('/')
                     if (e.isDirectory || top !in DIRS || e.name.contains("..")) continue
                     val out = File(context.filesDir, e.name)
+                    if (out.isDirectory) continue // フォルダそのものの項目（末尾に / が付いていない形）で落ちないように
+                    out.parentFile?.mkdirs()
+                    // まず別のファイルに書き出し、最後まで書けたときだけ今のファイルと入れ替える
+                    // （途中で例外・上限超過があっても、今のセーブなどが書きかけで残らない）
+                    val tmp = File(out.parentFile, out.name + ".mgbaimport")
+                    var exceeded = false
+                    try {
+                        tmp.outputStream().use { os ->
+                            while (true) {
+                                val r = zip.read(buf)
+                                if (r < 0) break
+                                total += r
+                                if (total > MAX_IMPORT_BYTES) { exceeded = true; break }
+                                os.write(buf, 0, r)
+                            }
+                        }
+                    } catch (t: Throwable) {
+                        tmp.delete()
+                        throw t
+                    }
+                    if (exceeded) {
+                        tmp.delete()
+                        break
+                    }
                     if (out.exists()) {
                         val keep = File(stash, e.name)
                         keep.parentFile?.mkdirs()
                         out.copyTo(keep, overwrite = true)
                     }
-                    out.parentFile?.mkdirs()
-                    out.outputStream().use { zip.copyTo(it) }
+                    if (!tmp.renameTo(out)) {
+                        tmp.copyTo(out, overwrite = true)
+                        tmp.delete()
+                    }
                     ++n
                 }
             }

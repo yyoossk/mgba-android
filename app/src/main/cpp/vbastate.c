@@ -35,7 +35,7 @@ static bool vbaApply(const uint8_t* d, size_t n) {
 	uint32_t version = vbaLe32(d);
 	if (version < 1 || version > 64) return false;
 	/* ROM の名前が合うか（違ってもかまわず取り込むが、ログに出す） */
-	if (gba->memory.rom && memcmp(d + 4, ((const uint8_t*) gba->memory.rom) + 0xA0, 12) != 0) {
+	if (gba->memory.rom && gba->memory.romSize >= 0xA0 + 12 && memcmp(d + 4, ((const uint8_t*) gba->memory.rom) + 0xA0, 12) != 0) {
 		LOGI("VBA のステートの ROM の名前が違います（%.12s）", (const char*) d + 4);
 	}
 	const uint8_t* reg = d + 4 + 16 + 4;

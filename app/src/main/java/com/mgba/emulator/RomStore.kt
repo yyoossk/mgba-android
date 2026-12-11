@@ -152,8 +152,12 @@ class RomStore(private val context: Context) {
         val size = Folders.fileSize(context, uri)
         if (out.exists() && size > 0 && out.length() == size) return out
         return runCatching {
-            context.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
-            out
+            val copied = context.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
+            // 写しが途中で終わっていたら（例外なしに短く終わる提供者もある）、書きかけを渡さない
+            if (copied == null || (size > 0 && out.length() != size)) {
+                out.delete()
+                null
+            } else out
         }.getOrNull()
     }
 
@@ -202,8 +206,13 @@ class RomStore(private val context: Context) {
             }
         }
         val out = uniqueFile(romDir, sanitize(name))
-        context.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
-            ?: return null
+        val copied = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
+        }.getOrNull()
+        if (copied == null) {
+            out.delete() // 書きかけのファイルが一覧に残らないように
+            return null
+        }
         if (isRomName(out.name)) return out
         // 拡張子が違っても中身が GBA / GB なら拡張子を付け直す
         return finishImport(out, out.name)
@@ -234,7 +243,12 @@ class RomStore(private val context: Context) {
                     val entryName = entry.name.substringAfterLast('/')
                     if (!entry.isDirectory && isRomName(entryName)) {
                         val out = uniqueFile(romDir, sanitize(entryName))
-                        out.outputStream().use { zip.copyTo(it) }
+                        try {
+                            out.outputStream().use { zip.copyTo(it) }
+                        } catch (t: Throwable) {
+                            out.delete() // 書きかけは残さない（文字コードを変えて読み直すときも邪魔になる）
+                            throw t
+                        }
                         result = out
                         break
                     }
@@ -362,10 +376,20 @@ class RomStore(private val context: Context) {
         val ext = name.substringAfterLast('.', "").lowercase()
         if (ext !in PATCH_EXTS) return false
         val folder = patchFolder(romName).apply { mkdirs() }
-        val next = (folder.listFiles()?.size ?: 0) + 1
-        val out = File(folder, "%02d_%s".format(next, sanitize(name)))
-        context.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
-            ?: return false
+        // 番号は「ファイルの数 + 1」ではなく「今ある最大の番号 + 1」（数が合わないと既にあるファイルと同名になり、上書きして消してしまう）
+        var next = (folder.listFiles()?.mapNotNull { it.name.substringBefore('_').toIntOrNull() }?.maxOrNull() ?: 0) + 1
+        var out = File(folder, "%02d_%s".format(next, sanitize(name)))
+        while (out.exists()) {
+            next++
+            out = File(folder, "%02d_%s".format(next, sanitize(name)))
+        }
+        val copied = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
+        }.getOrNull()
+        if (copied == null) {
+            out.delete() // 書きかけのパッチが残ると、次にそのゲームを始めるとき当たらず（または壊れて）しまう
+            return false
+        }
         return true
     }
 
@@ -397,11 +421,23 @@ class RomStore(private val context: Context) {
 
     fun importBios(b: Bios, uri: Uri): Boolean {
         val out = biosFile(b)
-        context.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
-            ?: return false
-        if (out.length() !in b.sizes) {
-            out.delete()
+        // まず別のファイルに書いて、大きさが合ったときだけ入れ替える（前は直接上書きしていたので、
+        // 違うファイルを選ぶ・途中で失敗すると、今まで使えていた BIOS まで消えたり壊れたりした）
+        val tmp = File(biosDir, b.fileName + ".tmp")
+        val copied = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+        }.getOrNull()
+        if (copied == null) {
+            tmp.delete()
             return false
+        }
+        if (tmp.length() !in b.sizes) {
+            tmp.delete()
+            return false
+        }
+        if (!tmp.renameTo(out)) {
+            tmp.copyTo(out, overwrite = true)
+            tmp.delete()
         }
         return true
     }

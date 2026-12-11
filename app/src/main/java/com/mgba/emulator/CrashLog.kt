@@ -61,9 +61,14 @@ object CrashLog {
     @Synchronized
     fun write(context: Context, kind: String, body: String, time: Long = System.currentTimeMillis()) {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(time))
-        val name = "mgba_${kind}_$stamp.txt"
         val text = header(context) + "時刻: " + SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(time)) + "\n\n" + body
-        val f = File(dir(context), name)
+        // 名前は秒までしかないので、同じ秒に 2 件書くと前のを上書きしていた。ぶつかったら番号を付けて別ファイルにする
+        var f = File(dir(context), "mgba_${kind}_$stamp.txt")
+        var k = 2
+        while (f.exists()) {
+            f = File(dir(context), "mgba_${kind}_${stamp}_$k.txt")
+            k++
+        }
         f.writeText(text)
         trim(dir(context).listFiles()?.toList() ?: emptyList()) { it.delete() }
         copyOut(context, f)

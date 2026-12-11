@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.Settings
@@ -115,11 +116,61 @@ class FolderPicker(caller: ActivityResultCaller, private val context: () -> Cont
     private var onPicked: ((Uri) -> Unit)? = null
     private var onCancel: (() -> Unit)? = null
 
-    private val tree = caller.registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+    /*
+     * 画面の再生成（回転・プロセスの作り直し）をまたぐためのキー方式。
+     * ラムダは再生成で消えてしまうので、呼び出しに名前（キー）と文字列の引数を付け、
+     * ホストが onSaveInstanceState でキーを残し、作り直された画面が on() で登録し直した受け口へ届ける。
+     * （設定の BIOS 選択で使った保存・復元方式と同じ考え方）
+     */
+    private val keyed = HashMap<String, Pair<(Uri, String?) -> Unit, ((String?) -> Unit)?>>()
+    private var pendingKey: String? = null
+    private var pendingArg: String? = null
+
+    /** キーに対する受け口を登録する（画面ができるときに呼ぶ。再生成のたびに登録し直される） */
+    fun on(key: String, onPicked: (Uri, String?) -> Unit, onCancel: ((String?) -> Unit)? = null) {
+        keyed[key] = onPicked to onCancel
+    }
+
+    /** 選択中（キー方式）の状態を残す。ホストの onSaveInstanceState から呼ぶ */
+    fun savePending(outState: Bundle) {
+        pendingKey?.let { outState.putString(STATE_KEY, it) }
+        pendingArg?.let { outState.putString(STATE_ARG, it) }
+    }
+
+    /** 残した状態を戻す。ホストの onCreate で呼ぶ（結果はこの後に届く） */
+    fun restorePending(savedInstanceState: Bundle?) {
+        pendingKey = savedInstanceState?.getString(STATE_KEY)
+        pendingArg = savedInstanceState?.getString(STATE_ARG)
+    }
+
+    private fun deliver(uri: Uri) {
+        val key = pendingKey
+        if (key != null) {
+            pendingKey = null
+            val arg = pendingArg; pendingArg = null
+            keyed[key]?.first?.invoke(uri, arg)
+            return
+        }
         val cb = onPicked
-        val cancel = onCancel
         onPicked = null; onCancel = null
-        if (uri != null) cb?.invoke(uri) else cancel?.invoke()
+        cb?.invoke(uri)
+    }
+
+    private fun deliverCancel() {
+        val key = pendingKey
+        if (key != null) {
+            pendingKey = null
+            val arg = pendingArg; pendingArg = null
+            keyed[key]?.second?.invoke(arg)
+            return
+        }
+        val c = onCancel
+        onPicked = null; onCancel = null
+        c?.invoke()
+    }
+
+    private val tree = caller.registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) deliver(uri) else deliverCancel()
     }
 
     /** 許可の画面から戻ってきたとき（Android 11 以上） */
@@ -132,15 +183,26 @@ class FolderPicker(caller: ActivityResultCaller, private val context: () -> Cont
         if (Folders.hasAllFiles(context())) browse(Environment.getExternalStorageDirectory())
         else {
             android.widget.Toast.makeText(context(), R.string.folder_perm_denied, android.widget.Toast.LENGTH_LONG).show()
-            val cancel = onCancel
-            onPicked = null; onCancel = null
-            cancel?.invoke()
+            deliverCancel()
         }
     }
 
     fun pick(initial: Uri? = null, onCancel: (() -> Unit)? = null, onPicked: (Uri) -> Unit) {
         this.onPicked = onPicked
         this.onCancel = onCancel
+        pendingKey = null; pendingArg = null
+        showHowToPick(initial)
+    }
+
+    /** キー方式で選ぶ（再生成されても、残したキーと引数で受け口へ届く） */
+    fun pickKey(key: String, initial: Uri? = null, arg: String? = null) {
+        onPicked = null; onCancel = null
+        pendingKey = key
+        pendingArg = arg
+        showHowToPick(initial)
+    }
+
+    private fun showHowToPick(initial: Uri?) {
         val ctx = context()
         PadDialog(ctx)
             .setTitle(R.string.folder_pick_how)
@@ -151,11 +213,7 @@ class FolderPicker(caller: ActivityResultCaller, private val context: () -> Cont
             .show()
     }
 
-    private fun cancel() {
-        val c = onCancel
-        onPicked = null; onCancel = null
-        c?.invoke()
-    }
+    private fun cancel() = deliverCancel()
 
     /** どのフォルダでも選ぶ：許可がなければ、わけを説明してから許可の画面を出す */
     private fun pickAny() {
@@ -214,12 +272,15 @@ class FolderPicker(caller: ActivityResultCaller, private val context: () -> Cont
             .setTitle(R.string.folder_browse_title)
             .setView(root)
             .setPositiveButton(R.string.folder_browse_use) { _, _ ->
-                val cb = onPicked
-                onPicked = null; onCancel = null
-                cb?.invoke(Uri.fromFile(dir))
+                deliver(Uri.fromFile(dir))
             }
             .setNegativeButton(android.R.string.cancel) { _, _ -> cancel() }
             .setOnCancelListener { cancel() }
             .show()
+    }
+
+    private companion object {
+        const val STATE_KEY = "folderPickerKey"
+        const val STATE_ARG = "folderPickerArg"
     }
 }

@@ -9,8 +9,8 @@ extends RefCounted
 # それ以外は半透明の濃色地に濃い文字。
 # 画面が狭いときは set_compact(true) で文字と余白を小さくし、
 # タブが幅に収まるようにする。
-# 見た目は mGBA アプリ側のタブ（CartShelfView.kt の drawTabs）を
-# そのまま写したもの。
+# 見た目は mGBA アプリ側のタブ（BoxMenuView.kt の drawTabs）と
+# そろえたもの。
 
 # タブの並び（お気に入りを除く固定分）。お気に入りは「すべて」の次に入る。
 const BASE_NAMES := ["すべて", "ゲームボーイ", "ゲームボーイカラー", "ゲームボーイアドバンス"]

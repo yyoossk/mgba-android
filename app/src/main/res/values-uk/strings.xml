@@ -665,6 +665,7 @@
     <string name="pg_mobileDns1_title">DNS-сервер 1</string>
     <string name="pg_mobileDns1_summary">IP-адреса DNS, надана сервісом відродження (REON тощо)</string>
     <string name="pg_mobileDns2_title">DNS-сервер 2</string>
+    <string name="pg_mobileDns2_summary">Друга IP-адреса DNS, надана службою відродження (REON тощо), якщо є</string>
     <string name="pg_mobileRelay_title">Сервер-ретранслятор</string>
     <string name="pg_mobileRelay_summary">Сервер-ретранслятор (адреса:порт) для дзвінків одне одному (онлайн-бої тощо)</string>
     <string name="pg_scr_achievements_title">Досягнення</string>
@@ -886,6 +887,8 @@
     <string name="pg_dcCut_title">Прибрати DC-зсув</string>
     <string name="pg_dcCut_summary">Прибирає DC-зсув у звуці GB, через який чути клацання на початку й наприкінці звуку</string>
     <string name="pg_audioWatchdog_title">Перезапускати вивід звуку, якщо він зупинився</string>
+    <string name="pg_audioDiagLog_title">Записувати діагностику звуку</string>
+    <string name="pg_audioDiagLog_summary">Коли ввімкнено, кожні кілька секунд записує стан звуку у файл audio_diag.txt у Download/mGBA для перевірки обривів. Сам звук не змінюється.</string>
     <string name="pg_usbBitPerfect_title">USB DAC: вивід bit-perfect</string>
     <string name="pg_usbBitPerfect_summary">Android 14+: надсилає звук на USB DAC без мікшування Android (звуки інших застосунків тим часом не відтворюються)</string>
     <string name="pg_audioReopenOnRoute_title">Перевідкривати звук при зміні виходу</string>

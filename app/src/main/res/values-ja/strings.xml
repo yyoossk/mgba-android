@@ -693,6 +693,7 @@
     <string name="pg_mobileDns1_title">DNS サーバー 1</string>
     <string name="pg_mobileDns1_summary">復活サービス（REON など）の案内にある DNS の IP アドレス</string>
     <string name="pg_mobileDns2_title">DNS サーバー 2</string>
+    <string name="pg_mobileDns2_summary">復活サービス（REON など）の案内にある 2 つ目の DNS の IP アドレス（なければ空でよい）</string>
     <string name="pg_mobileRelay_title">中継サーバー</string>
     <string name="pg_mobileRelay_summary">電話をかけ合う（通信対戦など）ときの中継サーバー（アドレス:ポート）</string>
     <string name="pg_scr_achievements_title">実績</string>

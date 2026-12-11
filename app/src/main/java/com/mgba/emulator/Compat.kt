@@ -88,7 +88,11 @@ object RomCheck {
         val isGba = (data.size >= 0xC0 && (data[0xB2].toInt() and 0xFF) == 0x96) || ext in setOf("gba", "agb", "mb")
         if (isGba && data.size >= 0xC0 && (data[0xB2].toInt() and 0xFF) != 0x96) problems += context.getString(R.string.check_gba_fixed)
         val platform: String
-        if (isGba) {
+        if (isGba && data.size < 0xC0) {
+            // 拡張子だけで GBA と判断した小さすぎるファイル：見出しの場所を読む前に止める（前は範囲外を読んで結果が消えた）
+            platform = "GBA"
+            problems += context.getString(R.string.check_not_rom)
+        } else if (isGba) {
             platform = "GBA"
             var c = 0
             for (k in 0xA0..0xBC) c -= data[k].toInt() and 0xFF

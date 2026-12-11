@@ -50,9 +50,9 @@ object SettingsReset {
         "audioPlc", "drcClock", "drc", "audioAuto", "audioStartBoost", "saveBoost",
         "audioShrink", "reopenFade", "exclusiveRetry", "audioBackendFallback", "audioBackend",
         "audioFloat", "audioSpatial", "audioProMode", "usbAudioFast", "audioCbBursts",
-        "audioLearn", "audioExtras", "audioHeavyLearn", "audioSplitCore", "audioSameCluster",
+        "audioLearn", "audioExtras", "audioHeavyLearn",
         "audioFixDevice", "audioPowerSaveLow", "lowLatency", "extDisplayAv", "rewindSound",
-        "drcAlways", "drcOutput", "audioWorker", "huc3Beep", "powerSaveAudio")
+        "drcAlways", "drcOutput", "huc3Beep", "powerSaveAudio")
 
     private fun cleanupAudio2Once(context: Context) {
         val p = GameConfig.globalPrefs(context)

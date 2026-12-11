@@ -51,11 +51,44 @@ object SaveSync {
         val targets = ArrayList<DocumentFile>()
         (find(dir, "$base.sav") ?: dir.createFile("application/octet-stream", "$base.sav"))?.let { targets += it }
         find(dir, "$base.srm")?.let { targets += it }
+        var any = false
         for (t in targets) {
             val same = runCatching { context.contentResolver.openInputStream(t.uri)?.use { it.readBytes() }?.contentEquals(data) }.getOrNull() == true
-            if (same) continue
-            context.contentResolver.openOutputStream(t.uri, "wt")?.use { it.write(data) }
+            if (same) { any = true; continue }
+            if (writeVerified(context, dir, t, data)) any = true
         }
-        targets.isNotEmpty()
+        any
     }.getOrDefault(false)
+
+    /*
+     * 相手のファイルへ直接書くと、途中で失敗したときに相手のセーブが途中で切れた状態で残り、
+     * 次の起動で syncIn がそれを「新しい」と判断して取り込んでしまう。
+     * まず別のファイルに書いて読み戻して確かめ、そろってから入れ替える。
+     * 入れ替え（名前の戻し）ができない提供者では、相手へ直接書く（そのときは書き戻した予備を残す）。
+     */
+    private fun writeVerified(context: Context, dir: DocumentFile, target: DocumentFile, data: ByteArray): Boolean {
+        val name = target.name ?: return false
+        val tmpName = "$name.mgbatmp"
+        find(dir, tmpName)?.delete()
+        val tmp = dir.createFile("application/octet-stream", tmpName) ?: return false
+        val wrote = runCatching {
+            val os = context.contentResolver.openOutputStream(tmp.uri, "wt")
+            if (os == null) false else { os.use { it.write(data) }; true }
+        }.getOrDefault(false)
+        val back = if (wrote) runCatching { context.contentResolver.openInputStream(tmp.uri)?.use { it.readBytes() } }.getOrNull() else null
+        if (back == null || !back.contentEquals(data)) {
+            tmp.delete()
+            return false
+        }
+        target.delete()
+        if (tmp.renameTo(name)) return true
+        // 名前を戻せなかった：相手ファイルを作り直して直接書く。失敗したら、そろった予備（.mgbatmp）を残す
+        val recreated = find(dir, name) ?: dir.createFile("application/octet-stream", name)
+        val direct = recreated != null && runCatching {
+            val os = context.contentResolver.openOutputStream(recreated.uri, "wt")
+            if (os == null) false else { os.use { it.write(data) }; true }
+        }.getOrDefault(false)
+        if (direct) tmp.delete()
+        return direct
+    }
 }

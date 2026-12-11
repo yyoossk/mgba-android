@@ -693,6 +693,7 @@
     <string name="pg_mobileDns1_title">DNS server 1</string>
     <string name="pg_mobileDns1_summary">The DNS IP address given by a revival service (REON, etc.)</string>
     <string name="pg_mobileDns2_title">DNS server 2</string>
+    <string name="pg_mobileDns2_summary">The second DNS IP address given by a revival service (REON, etc.), if any</string>
     <string name="pg_mobileRelay_title">Relay server</string>
     <string name="pg_mobileRelay_summary">Relay server (address:port) used when calling each other (online battles, etc.)</string>
     <string name="pg_scr_achievements_title">Achievements</string>

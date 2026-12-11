@@ -665,6 +665,7 @@
     <string name="pg_mobileDns1_title">Serwer DNS 1</string>
     <string name="pg_mobileDns1_summary">Adres IP DNS podany przez usługę przywracającą (REON itp.)</string>
     <string name="pg_mobileDns2_title">Serwer DNS 2</string>
+    <string name="pg_mobileDns2_summary">Drugi adres IP DNS podany przez usługę przywracania (REON itp.), jeśli występuje</string>
     <string name="pg_mobileRelay_title">Serwer pośredniczący</string>
     <string name="pg_mobileRelay_summary">Serwer pośredniczący (adres:port) używany przy połączeniach między graczami (walki online itp.)</string>
     <string name="pg_scr_achievements_title">Osiągnięcia</string>
@@ -886,6 +887,8 @@
     <string name="pg_dcCut_title">Usuń składową stałą (DC)</string>
     <string name="pg_dcCut_summary">Usuwa składową stałą w dźwięku GB, która powoduje trzaski przy starcie i zatrzymaniu dźwięku</string>
     <string name="pg_audioWatchdog_title">Uruchamiaj ponownie wyjście dźwięku, gdy się zatrzyma</string>
+    <string name="pg_audioDiagLog_title">Zapisuj diagnostykę dźwięku</string>
+    <string name="pg_audioDiagLog_summary">Gdy włączone, co kilka sekund zapisuje stan dźwięku do pliku audio_diag.txt w Download/mGBA, aby sprawdzać przerwy. Nie zmienia samego dźwięku.</string>
     <string name="pg_usbBitPerfect_title">DAC USB: wyjście bit-perfect</string>
     <string name="pg_usbBitPerfect_summary">Android 14+: wysyła dźwięk do DAC USB bez miksowania Androida (dźwięki innych aplikacji nie będą w tym czasie odtwarzane)</string>
     <string name="pg_audioReopenOnRoute_title">Otwieraj ponownie dźwięk przy zmianie wyjścia</string>

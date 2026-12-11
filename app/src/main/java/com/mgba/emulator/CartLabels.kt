@@ -220,7 +220,18 @@ object CartLabels {
         c.readTimeout = readTimeout
         c.setRequestProperty("User-Agent", "mGBA-for-Android")
         return try {
-            if (c.responseCode != 200) null else c.inputStream.use { it.readBytes() }
+            // 索引でもラベルでも 32MB を超えることはない。際限なく読み続けて落ちないよう上限を付ける
+            if (c.responseCode != 200) null else c.inputStream.use { s ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val n = s.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    if (out.size() > 32 * 1024 * 1024) return null
+                }
+                out.toByteArray()
+            }
         } finally {
             c.disconnect()
         }

@@ -373,7 +373,13 @@ func _update_fav_tab() -> void:
 func _refresh_label(entry: Dictionary) -> void:
 	for c in _carts:
 		var vi := int(c.get("vi", -1))
-		if vi < 0 or vi >= _view.size() or _view[vi] != entry:
+		if vi < 0 or vi >= _view.size():
+			continue
+		# 同じゲームかは _oid（一覧を受け取ったときの位置）で見る。前は辞書どうしを
+		# そのまま比べていたが、_view の項目は _filtered_games が作った写しで
+		# "_full" が余分に付いているため、同じゲームでも一致せず、後から届いた
+		# ラベルの貼り替えが一度も効いていなかった（実測で確認）
+		if int(_view[vi].get("_oid", -1)) != int(entry.get("_oid", -2)):
 			continue
 		var tex = await _label_texture(entry, float(c.get("aspect", 1.0)))
 		if is_instance_valid(c["mi"]):

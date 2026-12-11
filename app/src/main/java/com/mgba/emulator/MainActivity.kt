@@ -82,14 +82,22 @@ class MainActivity : AppCompatActivity() {
         return super.dispatchKeyEvent(t)
     }
 
+    /** 前回 setupPlatformTabs で作ったタブの並び（同じなら作り直さない） */
+    private var builtPlatformTabs: List<Int>? = null
+
     /** 上の帯の真ん中の絞り込み（タップで選ぶ。選んでいるものは太字・下線）。
      * 表記は略称ではなく正式名称（すべて／お気に入り／ゲームボーイ／ゲームボーイカラー／ゲームボーイアドバンス）。
      * 「お気に入り」は、お気に入りが 1 件以上あるときだけ「すべて」の次に出る */
     private fun setupPlatformTabs() {
         val row = findViewById<android.widget.LinearLayout>(R.id.platformTabs) ?: return
+        val tabs = LIST_TABS
+        // 並びが前回と同じなら部品はそのまま（検索のたびに refresh 経由で呼ばれ、
+        // そのたびに全部作り直していた）。選択の見た目だけ合わせ直す
+        if (builtPlatformTabs == tabs && row.childCount == tabs.size) { updatePlatformTabs(); return }
+        builtPlatformTabs = tabs
         row.removeAllViews()
         val pad = (10 * resources.displayMetrics.density).toInt()
-        for (t in LIST_TABS) {
+        for (t in tabs) {
             val label = when (t) { FAV_TAB -> R.string.boxmenu_tab_fav; 2 -> R.string.boxmenu_tab_gb; 1 -> R.string.boxmenu_tab_gbc; 0 -> R.string.boxmenu_tab_gba; else -> R.string.boxmenu_tab_all }
             row.addView(TextView(this).apply {
                 setText(label)
@@ -186,7 +194,7 @@ class MainActivity : AppCompatActivity() {
             val ok = BoxArt.setFromImage(applicationContext, store, entry.name, uri)
             runOnUiThread {
                 Toast.makeText(this, if (ok) R.string.boxart_set else R.string.border_no_image, Toast.LENGTH_SHORT).show()
-                if (ok) { adapter.notifyDataSetChanged(); shelf.refreshArt(); boxMenu.refreshArt() }
+                if (ok) { adapter.notifyDataSetChanged(); boxMenu.refreshArt() }
             }
         }
     }
@@ -264,6 +272,27 @@ class MainActivity : AppCompatActivity() {
         }
         SystemBars.hide(this)
         store = RomStore(this)
+        // フォルダ選択の受け口（キー方式）：選んでいる間に画面が作り直されても、選んだフォルダが届くように
+        folderPicker.restorePending(savedInstanceState)
+        folderPicker.on("importFolder", onPicked = { uri, _ -> importRomFolder(uri) })
+        folderPicker.on("useFolder", onPicked = { uri, _ -> useRomFolder(uri) })
+        folderPicker.on("syncFolder", onPicked = { uri, _ ->
+            SaveSync.setFolder(this, uri)
+            Toast.makeText(this, R.string.save_sync_set, Toast.LENGTH_SHORT).show()
+        })
+        folderPicker.on("otherSavesLaunch",
+            onPicked = { uri, arg ->
+                val entry = arg?.let { n -> store.listRoms().firstOrNull { it.name == n } }
+                if (entry != null) OtherSaves.chooseMode(this, uri) {
+                    io.execute {
+                        if (OtherSaves.folder(applicationContext) != null) OtherSaves.scan(applicationContext)
+                        runOnUiThread { launchNow(entry) }
+                    }
+                }
+            },
+            onCancel = { arg ->
+                arg?.let { n -> store.listRoms().firstOrNull { it.name == n } }?.let { launchNow(it) }
+            })
         runCatching { CompatTable.updateIfOld(this, GameConfig.globalPrefs(this)) } // 互換性の表を週に 1 回新しくする
         runCatching { Updater.checkIfDue(this) } // アプリの新しい版（6 時間に 1 回まで）
 
@@ -314,12 +343,6 @@ class MainActivity : AppCompatActivity() {
         boxMenu.onMenu = { showRomMenu(it, overlaySettings = true) }
         boxMenu.onSettings = { showBoxMenuGear() }
         boxMenu.onReorder = { saveReorder(it) }
-        shelf = findViewById(R.id.cart_shelf)
-        shelf.store = store
-        shelf.lib = lib
-        shelf.onLaunch = { launch(it) }
-        shelf.onMenu = { showRomMenu(it) }
-        shelf.onReorder = { saveReorder(it) }
         applyViewMode()
 
         // 「追加」：ファイルを選ぶか、フォルダを指定する（フォルダの中のゲームを全部、自動で読み込む）
@@ -329,8 +352,8 @@ class MainActivity : AppCompatActivity() {
                 .setItems(arrayOf(getString(R.string.add_files), getString(R.string.add_folder_import), getString(R.string.add_folder))) { _, which ->
                     when (which) {
                         0 -> pickRoms.launch(arrayOf("*/*"))
-                        1 -> folderPicker.pick { importRomFolder(it) }
-                        else -> folderPicker.pick { useRomFolder(it) }
+                        1 -> folderPicker.pickKey("importFolder")
+                        else -> folderPicker.pickKey("useFolder")
                     }
                 }
                 .show()
@@ -420,6 +443,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: android.os.Bundle) {
+        super.onSaveInstanceState(outState)
+        folderPicker.savePending(outState) // フォルダを選んでいる最中の再生成で、選択が消えないように
+    }
+
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.main, menu)
         (menu.findItem(R.id.action_search)?.actionView as? androidx.appcompat.widget.SearchView)?.apply {
@@ -438,10 +466,7 @@ class MainActivity : AppCompatActivity() {
         return true
     }
 
-    private fun pickSyncFolder() = folderPicker.pick { uri ->
-        SaveSync.setFolder(this, uri)
-        Toast.makeText(this, R.string.save_sync_set, Toast.LENGTH_SHORT).show()
-    }
+    private fun pickSyncFolder() = folderPicker.pickKey("syncFolder")
 
     /** 第28弾：ROM 一覧の全部を見えないところで数秒ずつ起動して、止まるものを一覧にする */
     private fun runBootTest() {
@@ -536,6 +561,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun refresh() {
         val all = store.listRoms()
+        // 消えたゲームのお気に入りを掃除する（残っていると、お気に入り 0 件でも
+        // 一覧とボックスにお気に入りタブが出続け、3D 側と食い違う）
+        Library.pruneFavorites(lib, all.mapTo(HashSet()) { it.name })
         val roms = Library.arrange(store, lib, all, query)
         arrangedAll = roms
         // お気に入りが無くなっていたら、お気に入りの絞り込みは「すべて」に戻す。
@@ -548,14 +576,13 @@ class MainActivity : AppCompatActivity() {
             listTab < 0 -> roms
             else -> roms.filter { Library.platformOf(it) == listTab }
         })
-        shelf.submit(roms)
         boxMenu.submit(roms)
         empty.visibility = if (all.isEmpty()) View.VISIBLE else View.GONE
         // まだ調べていないゲームのカートリッジの色を、裏で ROM の中から決める
         val todo = roms.filter { CartColors.needsAuto(lib, it) }
         if (todo.isNotEmpty()) io.execute {
             for (e in todo) runCatching { CartColors.detect(applicationContext, lib, e) }
-            runOnUiThread { shelf.refreshArt(); boxMenu.refreshArt() }
+            runOnUiThread { boxMenu.refreshArt() }
         }
         autoBoxArt(roms)
     }
@@ -583,7 +610,6 @@ class MainActivity : AppCompatActivity() {
         val names = synchronized(artPending) { artPending.toList().also { artPending.clear() } }
         if (isDestroyed || names.isEmpty()) return@Runnable
         adapter.itemsChanged(names)
-        shelf.refreshArt(names)
         boxMenu.refreshArt(names)
     }
     private fun artArrived(name: String) {
@@ -614,7 +640,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private lateinit var shelf: CartShelfView
     private lateinit var boxMenu: BoxMenuView
 
     /** ボックスアートのメニューか（設定 → メニューの見た目） */
@@ -837,9 +862,21 @@ class MainActivity : AppCompatActivity() {
         // 前は窓が帯の分だけ内側に収まる前提で、ボックスのビューの大きさ・原点が端末や帯の状態で
         // 変わり、名前の札と歯車の位置・大きさが 3D 側とずれていた。ほかの表示では元に戻す
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, !(box && !in3d))
+        // 実機写真（1920×1080）で実測：ボックス表示でも画面の上に 58・下に 112 の詰め物が残り、
+        // ボックスのビューが 910 の高さしかなく、タブ・名前の札・歯車・真ん中の項目が
+        // 3D 側（画面いっぱい）と全部ずれていた。原因は土台（CoordinatorLayout）の
+        // fitsSystemWindows で、帯を隠しても帯の分の詰め物を土台が付け続けるため。
+        // ボックスのときは土台の詰め物を外してビューを画面端まで広げ、ほかの表示では戻す
+        (boxMenu.parent as? View)?.let { root ->
+            if (box && !in3d) {
+                root.fitsSystemWindows = false
+                root.setPadding(0, 0, 0, 0)
+            } else if (!root.fitsSystemWindows) {
+                root.fitsSystemWindows = true
+                root.requestApplyInsets()
+            }
+        }
         if (box && !in3d) boxMenu.requestFocus()
-        shelf.visibility = if (cart) View.VISIBLE else View.GONE
-        if (cart) shelf.requestFocus()
         invalidateOptionsMenu()
     }
 
@@ -857,7 +894,7 @@ class MainActivity : AppCompatActivity() {
             .setTitle(R.string.cart_color_title)
             .setItems(names.toTypedArray()) { _, which ->
                 CartColors.setUser(lib, entry.name, if (which == 0) null else colors[which - 1].id)
-                shelf.refreshArt(); boxMenu.refreshArt()
+                boxMenu.refreshArt()
             }
             .show()
     }
@@ -871,7 +908,7 @@ class MainActivity : AppCompatActivity() {
                 val box = runCatching { BoxArt.fetch(this, store, e) }.getOrDefault(false)
                 val label = runCatching { CartLabels.fetch(this, store, e) }.getOrDefault(false)
                 if (box) ++got
-                if (box || label) runOnUiThread { adapter.notifyDataSetChanged(); shelf.refreshArt(); boxMenu.refreshArt() }
+                if (box || label) runOnUiThread { adapter.notifyDataSetChanged(); boxMenu.refreshArt() }
             }
             runOnUiThread { Toast.makeText(this, getString(R.string.boxart_done, got, list.size), Toast.LENGTH_LONG).show() }
         }
@@ -893,14 +930,8 @@ class MainActivity : AppCompatActivity() {
     /** 第一回：セーブのないゲームを始めるとき、RetroArch などのセーブのフォルダを選ぶか聞く（1 回だけ） */
     /** ほかのエミュレーターのセーブのフォルダを選び、取り込むか・そのまま使うかを決めてから始める */
     private fun pickOtherSavesThenLaunch(entry: RomStore.RomEntry) {
-        folderPicker.pick(OtherSaves.retroArchUri, onCancel = { launchNow(entry) }) { uri ->
-            OtherSaves.chooseMode(this, uri) {
-                io.execute {
-                    if (OtherSaves.folder(applicationContext) != null) OtherSaves.scan(applicationContext)
-                    runOnUiThread { launchNow(entry) }
-                }
-            }
-        }
+        // 選んでいる間に画面が作り直されても始められるよう、キー方式でゲームの名前を引数に渡す
+        folderPicker.pickKey("otherSavesLaunch", OtherSaves.retroArchUri, entry.name)
     }
 
     private fun launch(entry: RomStore.RomEntry) {

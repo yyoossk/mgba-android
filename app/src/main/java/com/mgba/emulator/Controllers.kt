@@ -82,6 +82,8 @@ class BtLatency(private val context: Context) {
 class UsbPad(private val context: Context, private val onKeys: (Int, Int) -> Unit, private val log: (String) -> Unit) {
     private val usb = context.getSystemService(UsbManager::class.java)
     @Volatile private var running = false
+    /** 開始のたびに増える番号。止めてすぐ始め直したとき、前の読み取りスレッドが新しいつもりで回り続けないように */
+    @Volatile private var session = 0
     private var conn: UsbDeviceConnection? = null
     private var claimed: UsbInterface? = null
     private var receiver: BroadcastReceiver? = null
@@ -111,8 +113,14 @@ class UsbPad(private val context: Context, private val onKeys: (Int, Int) -> Uni
             open(dev)
             return
         }
+        // 前の受け口が残っていたら先に外す（残ったままだと、許可の通知のたびに開き直してしまう）
+        receiver?.let { runCatching { context.unregisterReceiver(it) } }
+        receiver = null
         val r = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
+                // 一度きり：受けたら自分を外す（許可のあとも登録されたままだと、後の通知で二重に開く）
+                runCatching { context.unregisterReceiver(this) }
+                if (receiver === this) receiver = null
                 if (i.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) open(dev)
             }
         }
@@ -127,6 +135,13 @@ class UsbPad(private val context: Context, private val onKeys: (Int, Int) -> Uni
         val m = usb ?: return
         val itf = padInterface(dev) ?: return
         val ep = inEndpoint(itf) ?: return
+        // 止めるのを挟まずに開き直したとき、前のつながりが残らないように先に終わらせる
+        // （番号を先に進めて、前の読み取りスレッドが確実に終わるようにする）
+        session++
+        runCatching { claimed?.let { conn?.releaseInterface(it) } }
+        runCatching { conn?.close() }
+        conn = null
+        claimed = null
         val c = m.openDevice(dev) ?: return
         // カーネルのドライバーから外して、このアプリが直接読む（使い終わったら Android に返る）
         if (!c.claimInterface(itf, true)) {
@@ -139,10 +154,11 @@ class UsbPad(private val context: Context, private val onKeys: (Int, Int) -> Uni
         val parser = if (xinput) null else HidParser.fromDescriptor(readHidDescriptor(c, itf))
         log(dev.productName ?: dev.deviceName)
         running = true
+        val mySession = ++session
         thread(name = "usb-pad", isDaemon = true, priority = Thread.MAX_PRIORITY) {
             val buf = ByteArray(maxOf(64, ep.maxPacketSize))
             var last = -1
-            while (running) {
+            while (running && mySession == session) {
                 val n = c.bulkTransfer(ep, buf, buf.size, 100)
                 if (n <= 0) continue
                 val (k, t) = if (xinput) parseXInput(buf, n) else parser?.keys(buf, n) ?: (0 to 0)
@@ -193,6 +209,7 @@ class UsbPad(private val context: Context, private val onKeys: (Int, Int) -> Uni
 
     fun stop() {
         running = false
+        session++
         runCatching { claimed?.let { conn?.releaseInterface(it) } }
         runCatching { conn?.close() }
         conn = null
@@ -247,6 +264,13 @@ class HidParser private constructor(private val fields: List<Field>) {
                     0x80 -> { // Input
                         val pos = bitPos[reportId] ?: 0
                         val constant = v and 1 != 0
+                        // 壊れた機器の記述子で、数だけ大きい宣言に付き合わない（本物のパッドはせいぜい数十個）
+                        if (reportCount < 0 || reportCount > 256 || reportSize < 0 || reportSize > 64 || out.size > 1024) {
+                            bitPos[reportId] = pos + maxOf(0, reportCount) * maxOf(0, reportSize)
+                            usages.clear(); usageMin = -1; usageMax = -1
+                            i += 1 + size
+                            continue
+                        }
                         for (n in 0 until reportCount) {
                             val usage = when {
                                 usages.isNotEmpty() -> usages[minOf(n, usages.size - 1)]

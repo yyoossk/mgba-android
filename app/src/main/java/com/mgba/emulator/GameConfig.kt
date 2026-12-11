@@ -41,11 +41,30 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
     /** 互換性モード（ゲームのメニューから 1 タップ）：速さ・見た目より、正しく動くことを優先する設定 */
     private val compatOn: Boolean get() = game.getString("compatMode", "") == "1"
 
+    /**
+     * ゲームの設定を読む。基本は "1" / "0" の文字列で入っているが、項目によってはスイッチ（真偽値）や
+     * 数で入っていることもある。SharedPreferences の getString / getBoolean は、入っている型が違うと
+     * ClassCastException で落ちるので、ここでは型を見て文字列に直してから返す（型が混ざっても落ちない）
+     */
+    private fun gameValue(key: String): String? = when (val v = runCatching { game.all[key] }.getOrNull()) {
+        is String -> v
+        is Boolean -> if (v) "1" else "0"
+        is Number -> v.toString()
+        else -> null
+    }
+
+    /** ゲームの設定のオン・オフを読む（スイッチの真偽値でも "1" / "0" の文字列でも読める） */
+    private fun gameBool(key: String, def: Boolean): Boolean = when (gameValue(key)) {
+        "1" -> true
+        "0" -> false
+        else -> def
+    }
+
     /** 文字列の設定（一時的な設定 → 互換性モード → ゲームの設定 → 互換性の表 → 共通の設定 → 既定値の順） */
     fun str(key: String, def: String): String {
         overrides[key]?.let { return it }
         if (compatOn) COMPAT_MODE[key]?.let { return it }
-        val g = game.getString(key, null)
+        val g = gameValue(key)
         if (!g.isNullOrEmpty()) return g
         known[key]?.let { return it }
         return runCatching { global.getString(key, null) }.getOrNull() ?: def
@@ -63,7 +82,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
             "1" -> return true
             "0" -> return false
         }
-        when (game.getString(key, null)) {
+        when (gameValue(key)) {
             "1" -> return true
             "0" -> return false
         }
@@ -103,7 +122,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         // 反対向きの同時押し：mGBA には「両方とも入れる」で渡し、アプリの側で決める（socd）
         put("allowOpposingDirections", if (str("socd", if (bool("allowOpposingDirections", false)) "allow" else "last") == "cancel") "0" else "1")
         put("gba.audioHle", if (bool("audioHle", false)) "1" else "0")
-        if (game.getBoolean("gbPlayer", false)) put("gba.forceGbp", "1")
+        if (gameBool("gbPlayer", false)) put("gba.forceGbp", "1")
 
         // GB の機種
         //   ゲームの設定で決めたとき：どのソフトでもこの機種で動かす
@@ -120,7 +139,8 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
             for (key in listOf("gb.model", "sgb.model", "cgb.hybridModel", "cgb.sgbModel")) put(key, def)
             if (def == "AGB") put("cgb.model", "AGB")
         }
-        put("sgb.borders", if (bool("sgbBorders", true)) "1" else "0")
+        // sgb.borders は最後に 1 回だけ渡す（途中の条件で値が上書きされるため、変数に集めてから渡す。ネイティブ側は後勝ち）
+        var sgbBordersValue = if (bool("sgbBorders", true)) "1" else "0"
         put("gb.colors", str("gbColors", "0"))
         // 白黒の色：ゲームの設定で決めていなければ、ゲームボーイはふつうのモノクロ（緑っぽい）、ポケットはポケットの見た目（灰色）
         // スーパーゲームボーイは、SGB に対応していないソフトでも本物と同じ「1-A」の色（v1.16.4）
@@ -130,7 +150,8 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         val colorizeModel = effModel == "CGB" || effModel == "AGB" || effModel == "SCGB"
         put("android.cgbColorize", if (colorizeModel && str("gbPalette", "").isEmpty() && str("gbColors", "0") == "0") (if (effModel == "AGB") "2" else "1") else "0")
         // ほかの機種でもスーパーゲームボーイの外側の枠を出す
-        put("android.sgbBorderAny", if (bool("sgbBorderAny", false)) "1" else "0")
+        // android.sgbBorderAny は sgb.borders と同じく最後に 1 回だけ渡す（自分で選んだ枠があるときは 0 に上書きされるため）
+        var sgbBorderAnyValue = if (bool("sgbBorderAny", false)) "1" else "0"
         // ゲームボーイカラーで動かすときは、スーパーゲームボーイ対応のソフトを「スーパーゲームボーイ＋カラー」（mGBA の SCGB）で動かす。
         // 色はカラーのまま、ゲームが送ってくる枠をその場で描くので、途中で枠が変わるソフトもそのとおりに変わる
         if (bool("sgbBorderAny", false) && effModel == "CGB") {
@@ -139,13 +160,15 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
             put("sgb.model", "SGB")
             // GBC にも SGB にも対応したソフト（ピカチュウなど）も、同じように枠をその場で描く（v1.9.1）
             if (model.isEmpty()) put("cgb.sgbModel", "SCGB")
-            put("sgb.borders", "1")
+            sgbBordersValue = "1"
         }
         // 自分で選んだ枠があるゲームは、スーパーゲームボーイの枠は出さない（枠が二重にならないように）
         if (game.getString("customBorder", "").orEmpty().isNotEmpty()) {
-            put("sgb.borders", "0")
-            put("android.sgbBorderAny", "0")
+            sgbBordersValue = "0"
+            sgbBorderAnyValue = "0"
         }
+        put("android.sgbBorderAny", sgbBorderAnyValue)
+        put("sgb.borders", sgbBordersValue)
 
         // セーブ・周辺機器・時計
         // overrides.ini（取り込んだもの）の設定。ゲームの設定で決めたものが優先
@@ -163,12 +186,12 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.overclock", str("overclock", "100"))
         put("android.noSpriteLimit", if (bool("noSpriteLimit", false)) "1" else "0")
         var hw = ov?.hardware ?: 0
-        if (game.getBoolean("hwRumble", false) || known["hwRumble"] == "1") hw = hw or NativeLib.HW_RUMBLE
-        if (game.getBoolean("hwTilt", false)) hw = hw or NativeLib.HW_TILT
-        if (game.getBoolean("hwGyro", false)) hw = hw or NativeLib.HW_GYRO
-        if (game.getBoolean("hwLight", false)) hw = hw or NativeLib.HW_LIGHT_SENSOR
+        if (gameBool("hwRumble", false) || known["hwRumble"] == "1") hw = hw or NativeLib.HW_RUMBLE
+        if (gameBool("hwTilt", false)) hw = hw or NativeLib.HW_TILT
+        if (gameBool("hwGyro", false)) hw = hw or NativeLib.HW_GYRO
+        if (gameBool("hwLight", false)) hw = hw or NativeLib.HW_LIGHT_SENSOR
         put("android.hardware", hw.toString())
-        put("android.rtcMode", if (game.getBoolean("rtcForce", false) || known["rtcForce"] == "1") "1" else "0")
+        put("android.rtcMode", if (gameBool("rtcForce", false) || known["rtcForce"] == "1") "1" else "0")
         put("android.rtcOffsetMs", rtcOffsetMs().toString())
 
         // 遅延・速さ
@@ -188,8 +211,10 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         // 「自動」は、最初に測って決めたほう（まだなら Vulkan で始めて測る）
         put("android.renderer", str("renderer", "auto").let { if (it == "auto") (runCatching { global.getString("rendererPicked", null) }.getOrNull() ?: "vulkan") else it })
         // 音：端末のそのままの周波数で出す（違うと Android の中で変換されて遅れる）
+        // android.audioRate は最後に 1 回だけ渡す（ハイレゾ設定があるときはそちらが勝つため、変数に集めてから渡す。ネイティブ側は後勝ち）
         val am = context.getSystemService(android.media.AudioManager::class.java)
-        am?.getProperty(android.media.AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull()?.let { put("android.audioRate", it.toString()) }
+        var audioRate: String? = null
+        am?.getProperty(android.media.AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull()?.let { audioRate = it.toString() }
         // RetroArch と同じく、端末のバースト（1 回の出力の量）をドライバへ渡す
         am?.getProperty(android.media.AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER)?.toIntOrNull()?.let { put("android.audioBlockFrames", it.toString()) }
         put("android.ffAudio", if (bool("turboSound", true)) "1" else "0") // ターボ中も音を出す（設定で消せる）
@@ -198,7 +223,8 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.dsSmooth", if (bool("dsSmooth", autoHi)) "1" else "0")
         // v1.16.2：ハイレゾの周波数は、設定で入れたときだけ（RetroArch と同じく端末のそのままの周波数が既定。
         //   高い周波数では音のたまりの量（フレーム数）が足りなくなり、途切れの元になっていた）
-        if (bool("hiResRate", false)) AudioRoute.hiResRate(context)?.let { put("android.audioRate", it.toString()) }
+        if (bool("hiResRate", false)) AudioRoute.hiResRate(context)?.let { audioRate = it.toString() }
+        audioRate?.let { put("android.audioRate", it) }
         // 画面効果（自動なら端末の性能に合わせて高精細の拡大）・120Hz の間の絵
         put("android.screenEffect", screenEffect().toString())
         put("android.frameInterp", if (bool("frameInterp", false) && refreshRate >= 110f) "1" else "0")
@@ -225,13 +251,13 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.bigCores", if (bool("bigCores", true)) "1" else "0")
 
         // 互換性
-        if (game.getBoolean("vbaBugCompat", false)) put("android.vbaBugCompat", "1")
-        if (game.getBoolean("mirroring", false)) put("android.mirroring", "1")
+        if (gameBool("vbaBugCompat", false)) put("android.vbaBugCompat", "1")
+        if (gameBool("mirroring", false)) put("android.mirroring", "1")
         // 待機ループ：ゲームの設定 → 取り込んだ overrides.ini → 前に見つけたもの（設定「見つけた待機ループを覚える」）
         val idle = (game.getString("idleLoop", "") ?: "").trim().removePrefix("0x").ifEmpty { ov?.idleLoop ?: "" }
             .ifEmpty { if (bool("rememberIdle", true) && str("idleOptimization", "detect") == "detect") game.getString("idleLoopAuto", "") ?: "" else "" }
         if (idle.isNotEmpty()) put("android.idleLoop", idle)
-        if (game.getBoolean("printer", false)) put("android.printer", "1")
+        if (gameBool("printer", false)) put("android.printer", "1")
         val dolphin = (game.getString("dolphinHost", "") ?: "").trim()
         if (dolphin.isNotEmpty()) put("android.dolphin", dolphin)
 
@@ -269,16 +295,15 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.vkPresentWait", if (bool("vkPresentWait", false)) "1" else "0")
         put("android.netRedundant", if (bool("netRedundant", true)) "1" else "0")
         put("android.netDualPath", if (bool("netDualPath", false)) "1" else "0")
-        put("android.uclampMin", str("uclampMin", "512"))
         put("android.damageRegion", if (bool("damageRegion", true)) "1" else "0")
         put("android.saveAsync", if (bool("saveAsync", true)) "1" else "0")
         put("android.rewindThread", if (bool("rewindThread", true)) "1" else "0")
         put("android.glBinCache", if (bool("glBinCache", true)) "1" else "0")
-        put("android.underrunDump", if (bool("underrunDump", false)) "1" else "0")
-        // 第29弾
-        for ((key29, def29) in listOf("romPrefault" to true, "hintSpike" to true, "audioEarly" to true, "gfxWarm" to true,
+        // 第29弾（設定画面から外した項目 hintSpike・gfxWarm・timerSlack・audioMlock・hintGpu は渡さない。
+        //   ネイティブ側はキーが無ければ静的初期値のままで、その値が従来渡していた既定値と一致する）
+        for ((key29, def29) in listOf("romPrefault" to true, "audioEarly" to true,
                 "rbTimeSync" to true,
-                "badHeaderSkipBios" to true, "timerSlack" to true, "audioMlock" to true, "hintGpu" to true,
+                "badHeaderSkipBios" to true,
                 "netQuickAck" to true,
                 "rbMesh" to true, "rbSgbMulti" to true, "rbResimSkipDraw" to true, "rbStallSmooth" to true)) {
             put("android.$key29", if (bool(key29, def29)) "1" else "0")
@@ -289,7 +314,6 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.hintNoPowerEff", if (bool("hintNoPowerEff", true)) "1" else "0")
         put("android.netDscp", if (bool("netDscp", true)) "1" else "0")
         put("android.netSmallSndBuf", if (bool("netSmallSndBuf", true)) "1" else "0")
-        put("android.preUseTimestamp", if (bool("preUseTimestamp", true)) "1" else "0")
         put("android.vkPresentFence", if (bool("vkPresentFence", true)) "1" else "0")
         put("android.vkCachePath", java.io.File(context.cacheDir, "vk_pipeline.bin").absolutePath)
         game.getString("inputReadLine", null)?.let { put("android.inputReadLine", it) }
@@ -303,7 +327,6 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         if (bool("gbSramMax", !romOfficial())) put("android.gbSramMax", "1")
         put("android.rtcSpeed", str("rtcSpeed", "100"))
         put("android.sleepMode", if (bool("sleepMode", true)) "1" else "0")
-        put("android.gameDebugLog", if (bool("gameDebugLog", true)) "1" else "0")
         // 第26弾：メモリーの初期値・BIOS の起動画面を先に済ませる・時計のタイムゾーンを固定
         put("android.gbRamInit", str("gbRamInit", "0"))
         put("android.gbaRamInit", str("gbaRamInit", "0"))
@@ -356,7 +379,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         if (bool("swappy", false)) put("android.swappy", "1")
 
         // モバイルアダプタ GB（GB / GBC の通信対応ゲーム）
-        if (game.getBoolean("mobileAdapter", false)) {
+        if (gameBool("mobileAdapter", false)) {
             put("android.mobile", "1")
             put("android.mobileDevice", str("mobileDevice", "8"))
             put("android.mobileDns1", str("mobileDns1", ""))
@@ -388,21 +411,21 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
      */
     fun rtcOffsetMs(): Long {
         val now = System.currentTimeMillis()
-        return when (game.getString("rtcMode", "offset")) {
+        return when (gameValue("rtcMode") ?: "offset") {
             "date" -> {
-                val text = (game.getString("rtcDate", "") ?: "").trim()
+                val text = (gameValue("rtcDate") ?: "").trim()
                 val t = runCatching { java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).parse(text)?.time }.getOrNull()
                 if (t == null) 0L else t - now
             }
             "zone" -> {
-                val id = game.getString("rtcZone", "") ?: ""
+                val id = gameValue("rtcZone") ?: ""
                 if (id.isEmpty()) 0L else {
                     val tz = java.util.TimeZone.getTimeZone(id)
                     (tz.getOffset(now) - java.util.TimeZone.getDefault().getOffset(now)).toLong()
                 }
             }
             else -> {
-                val offsetHours = game.getString("rtcOffsetHours", "0")?.toDoubleOrNull() ?: 0.0
+                val offsetHours = gameValue("rtcOffsetHours")?.toDoubleOrNull() ?: 0.0
                 (offsetHours * 3600_000).toLong()
             }
         }

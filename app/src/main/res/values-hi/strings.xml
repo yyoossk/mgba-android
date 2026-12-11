@@ -665,6 +665,7 @@
     <string name="pg_mobileDns1_title">DNS सर्वर 1</string>
     <string name="pg_mobileDns1_summary">रिवाइवल सेवा (REON आदि) से मिला DNS IP पता</string>
     <string name="pg_mobileDns2_title">DNS सर्वर 2</string>
+    <string name="pg_mobileDns2_summary">पुनरुद्धार सेवा (REON आदि) द्वारा दी गई दूसरी DNS IP पता, यदि कोई हो</string>
     <string name="pg_mobileRelay_title">रिले सर्वर</string>
     <string name="pg_mobileRelay_summary">एक-दूसरे को कॉल करते समय (ऑनलाइन बैटल आदि) इस्तेमाल होने वाला रिले सर्वर (पता:पोर्ट)</string>
     <string name="pg_scr_achievements_title">अचीवमेंट</string>
@@ -886,6 +887,8 @@
     <string name="pg_dcCut_title">DC ऑफ़सेट हटाएँ</string>
     <string name="pg_dcCut_summary">GB आवाज़ का DC ऑफ़सेट हटाता है जो आवाज़ शुरू और बंद होते समय क्लिक करता है</string>
     <string name="pg_audioWatchdog_title">आवाज़ रुक जाए तो आउटपुट फिर शुरू करें</string>
+    <string name="pg_audioDiagLog_title">ऑडियो डायग्नोस्टिक रिकॉर्ड करें</string>
+    <string name="pg_audioDiagLog_summary">चालू रहने पर, रुकावटों की जाँच के लिए हर कुछ सेकंड में ध्वनि की स्थिति Download/mGBA में audio_diag.txt में लिखता है। ध्वनि स्वयं नहीं बदलती।</string>
     <string name="pg_usbBitPerfect_title">USB DAC: बिट-परफ़ेक्ट आउटपुट</string>
     <string name="pg_usbBitPerfect_summary">Android 14+: Android की मिक्सिंग के बिना आवाज़ USB DAC को भेजता है (इस दौरान दूसरे ऐप की आवाज़ नहीं चलेगी)</string>
     <string name="pg_audioReopenOnRoute_title">आउटपुट बदलने पर आवाज़ फिर से खोलें</string>

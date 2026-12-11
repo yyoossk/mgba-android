@@ -665,6 +665,7 @@
     <string name="pg_mobileDns1_title">DNS sunucusu 1</string>
     <string name="pg_mobileDns1_summary">Bir canlandırma hizmetinin (REON vb.) verdiği DNS IP adresi</string>
     <string name="pg_mobileDns2_title">DNS sunucusu 2</string>
+    <string name="pg_mobileDns2_summary">Bir canlandırma hizmetinin (REON vb.) verdiği ikinci DNS IP adresi, varsa</string>
     <string name="pg_mobileRelay_title">Aktarma sunucusu</string>
     <string name="pg_mobileRelay_summary">Birbirinizi ararken (çevrim içi savaşlar vb.) kullanılan aktarma sunucusu (adres:port)</string>
     <string name="pg_scr_achievements_title">Başarımlar</string>
@@ -886,6 +887,8 @@
     <string name="pg_dcCut_title">DC ofsetini kes</string>
     <string name="pg_dcCut_summary">GB sesinde, ses başlayıp dururken tık sesine yol açan DC ofsetini kaldırır</string>
     <string name="pg_audioWatchdog_title">Ses çıkışı durursa yeniden başlat</string>
+    <string name="pg_audioDiagLog_title">Ses tanılamasını kaydet</string>
+    <string name="pg_audioDiagLog_summary">Açıkken, kesintileri kontrol etmek için ses durumunu birkaç saniyede bir Download/mGBA içindeki audio_diag.txt dosyasına yazar. Sesin kendisini değiştirmez.</string>
     <string name="pg_usbBitPerfect_title">USB DAC: bit-perfect çıkış</string>
     <string name="pg_usbBitPerfect_summary">Android 14+: sesi Android\'in karıştırması olmadan USB DAC\'ye gönderir (bu sırada diğer uygulamaların sesleri çalmaz)</string>
     <string name="pg_audioReopenOnRoute_title">Çıkış değişince sesi yeniden aç</string>

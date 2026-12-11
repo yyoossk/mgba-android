@@ -77,6 +77,10 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     /** 表示するゲームを渡す。今選んでいるゲームはそのまま選んだままにする */
     fun submit(list: List<RomStore.RomEntry>) {
+        // 差し替え前の移動アニメーションが残っていると、新しい並びに差し替えたあとも
+        // 古い行き先へ pos を書き続けて、止まる位置と選んでいる項目が食い違う。止めておく
+        // （並べ替え直後の保存→再表示でも、行き先は今の項目なので見た目は変わらない）
+        anim?.cancel()
         // 触っている最中に一覧が差し替わると、掴んだ番号（grabIndex）が新しい並びでは
         // 範囲外になり、次の移動で落ちる。差し替えの前に、進行中の操作を終わらせる
         if (touchState != 0) {
@@ -323,7 +327,6 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         textPaint.typeface = uiFont
         textPaint.textSize = (if (small) 18f else 26f) * u
         val padX = (if (small) 12f else 22f) * u
-        val padY = (if (small) 9f else 11f) * u
         val radius = (if (small) 22f else 28f) * u
         // ピルの高さと字の位置は、フォントの実測（FontMetrics）から出す。Godot 側は
         // Button が実フォントの行の高さで決まるので、こちらも同じ行の高さにすれば、
@@ -333,7 +336,20 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         // Godot の文字組みが行の高さを整数の単位に切り上げるのに合わせ、
         // 単位（Godot の座標）に直してから切り上げて戻す
         val lineH = ceil((fm.descent - fm.ascent) / u - 0.001f) * u
-        val h = lineH + padY * 2
+        // ピルの高さは Godot 側の実際の並び方に合わせる。Godot のタブ列（HBoxContainer）は
+        // 最初に通常の大きさ（文字 26）で並んだときの高さのまま広がり、小さい表示
+        // （文字 18）に切り替わっても列の高さは縮まない（ボタンだけが列いっぱいに伸び、
+        // 字はその中で上下中央に来る）。実機のカートリッジ画面の実測でも、小さい表示で
+        // ピルの高さは 61 単位（＝文字 26 の行の高さ＋上下 11×2）だった。
+        // 前は今の文字の行の高さで決めていたため、小さい表示でピルが 45 単位しかなく、
+        // 3D 側より 16 単位（実機で約 29px）低く見えた
+        val sizeNow = if (small) 18f else 26f
+        // 行の高さ（文字 26）は、Godot 側のフォント読み込み（FreeType）が ascent と descent を
+        // 別々に外側へ切り上げるのに合わせ、別々に切り上げてから足す（合計を切り上げると
+        // 1 単位小さくなり、実機で約 2px 低くなる）
+        val k26 = 26f / sizeNow
+        val lineH26 = (ceil(-fm.ascent / u * k26 - 0.001f) + ceil(fm.descent / u * k26 - 0.001f)) * u
+        val h = lineH26 + 22f * u
         var x = (18f + insetL()) * u
         val y = 14f * u
         tabRects.clear()
@@ -346,7 +362,8 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             paint.color = if (on) tabOn else tabOff
             c.drawRoundRect(r, min(radius, h / 2), min(radius, h / 2), paint)
             textPaint.color = if (on) tabTextOn else tabTextOff
-            c.drawText(label, r.centerX() - textPaint.measureText(label) / 2, y + padY - fm.ascent, textPaint)
+            // 字はピルの上下中央（Godot 側の Button が伸びたときと同じ置き方）
+            c.drawText(label, r.centerX() - textPaint.measureText(label) / 2, y + (h - lineH) / 2f - fm.ascent, textPaint)
             x += w + (if (small) 6f else 10f) * u
         }
     }

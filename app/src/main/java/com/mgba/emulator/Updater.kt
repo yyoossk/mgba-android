@@ -165,23 +165,24 @@ object Updater {
             val pad = (20 * resources.displayMetrics.density).toInt()
             setPadding(pad, pad, pad, 0)
         }
-        var cancelled = false
+        // 取り消しは画面のスレッドで立て、ダウンロードのスレッドで読む（ただの変数だと見えないことがある）
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
         val dlg = PadDialog(activity)
             .setTitle(activity.getString(R.string.update_downloading, 0))
             .setView(bar)
-            .setNegativeButton(android.R.string.cancel) { _, _ -> cancelled = true }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> cancelled.set(true) }
             .setCancelable(false)
             .show()
         Thread {
             val r = runCatching {
                 download(activity, rel) { pct ->
-                    if (cancelled) throw java.io.InterruptedIOException()
+                    if (cancelled.get()) throw java.io.InterruptedIOException()
                     activity.runOnUiThread { bar.progress = pct; dlg.setTitle(activity.getString(R.string.update_downloading, pct)) }
                 }
             }
             activity.runOnUiThread {
                 runCatching { dlg.dismiss() }
-                if (cancelled || activity.isFinishing) return@runOnUiThread
+                if (cancelled.get() || activity.isFinishing) return@runOnUiThread
                 if (r.isSuccess) install(activity, f)
                 else toast(activity, activity.getString(R.string.update_download_failed, r.exceptionOrNull()?.message ?: ""))
             }
@@ -276,6 +277,8 @@ object Updater {
                 .show()
             return
         }
+        var sessionId = -1
+        var committed = false
         runCatching {
             val installer = pm.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
@@ -283,6 +286,7 @@ object Updater {
             params.setSize(apk.length())
             if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
             val id = installer.createSession(params)
+            sessionId = id
             installer.openSession(id).use { s ->
                 apk.inputStream().use { input ->
                     s.openWrite("update.apk", 0, apk.length()).use { out ->
@@ -294,8 +298,13 @@ object Updater {
                 val pi = PendingIntent.getBroadcast(activity, id,
                     Intent(activity, UpdateReceiver::class.java).setAction(ACTION_STATUS), flags)
                 s.commit(pi.intentSender)
+                committed = true
             }
-        }.onFailure { toast(activity, activity.getString(R.string.update_install_failed, it.message ?: "")) }
+        }.onFailure {
+            // 途中で失敗したらセッションを破棄する（前は閉じただけで残り、使われないセッションがたまっていた）
+            if (!committed && sessionId >= 0) runCatching { pm.packageInstaller.abandonSession(sessionId) }
+            toast(activity, activity.getString(R.string.update_install_failed, it.message ?: ""))
+        }
     }
 
     private fun toast(c: Context, s: String) = Toast.makeText(c, s, Toast.LENGTH_LONG).show()

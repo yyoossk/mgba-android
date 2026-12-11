@@ -126,12 +126,21 @@ class CartMenuPlugin(godot: Godot) : GodotPlugin(godot) {
         runCatching {
             val obj = JSONObject(payload)
             val arr = obj.optJSONArray("order") ?: return@runCatching
+            // 棚からの順序は、渡した一覧ぜんぶの並べ替え（過不足なし）が前提。
+            // 範囲外や重複の oid が混ざった中途半端な順序をそのまま保存すると、
+            // 欠けたゲームの分だけ順序が壊れるので、そろっていない通知は丸ごと捨てる
+            if (arr.length() != games.size) return@runCatching
+            val seen = BooleanArray(games.size)
             for (i in 0 until arr.length()) {
-                games.getOrNull(arr.optInt(i, -1))?.let { ids += it.id }
+                val oid = arr.optInt(i, -1)
+                val g = games.getOrNull(oid) ?: return@runCatching
+                if (seen[oid]) return@runCatching
+                seen[oid] = true
+                ids += g.id
             }
             val f = obj.optInt("focus", -1)
             if (f >= 0) focus = games.getOrNull(f)?.id
         }
-        if (ids.isNotEmpty()) listener?.onOrderChanged(ids, focus)
+        if (ids.isNotEmpty() && ids.size == games.size) listener?.onOrderChanged(ids, focus)
     }
 }

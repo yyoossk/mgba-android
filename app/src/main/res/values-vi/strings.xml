@@ -665,6 +665,7 @@
     <string name="pg_mobileDns1_title">Máy chủ DNS 1</string>
     <string name="pg_mobileDns1_summary">Địa chỉ IP DNS do dịch vụ hồi sinh cung cấp (REON, v.v.)</string>
     <string name="pg_mobileDns2_title">Máy chủ DNS 2</string>
+    <string name="pg_mobileDns2_summary">Địa chỉ IP DNS thứ hai do dịch vụ hồi sinh (REON, v.v.) cung cấp, nếu có</string>
     <string name="pg_mobileRelay_title">Máy chủ trung gian</string>
     <string name="pg_mobileRelay_summary">Máy chủ trung gian (địa chỉ:cổng) dùng khi gọi cho nhau (đối chiến trực tuyến, v.v.)</string>
     <string name="pg_scr_achievements_title">Thành tích</string>
@@ -886,6 +887,8 @@
     <string name="pg_dcCut_title">Loại bỏ độ lệch DC</string>
     <string name="pg_dcCut_summary">Loại bỏ độ lệch DC trong âm thanh GB gây tiếng tách khi âm thanh bắt đầu và kết thúc</string>
     <string name="pg_audioWatchdog_title">Khởi động lại đầu ra âm thanh nếu bị dừng</string>
+    <string name="pg_audioDiagLog_title">Ghi chẩn đoán âm thanh</string>
+    <string name="pg_audioDiagLog_summary">Khi bật, ghi trạng thái âm thanh vào audio_diag.txt trong Download/mGBA vài giây một lần để kiểm tra hiện tượng ngắt quãng. Không thay đổi âm thanh.</string>
     <string name="pg_usbBitPerfect_title">USB DAC: đầu ra bit-perfect</string>
     <string name="pg_usbBitPerfect_summary">Android 14 trở lên: gửi âm thanh tới USB DAC không qua bộ trộn của Android (âm thanh của ứng dụng khác sẽ không phát trong lúc đó)</string>
     <string name="pg_audioReopenOnRoute_title">Mở lại âm thanh khi đầu ra thay đổi</string>

@@ -330,7 +330,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var cameraBound = false
     private var cameraAsked = false
     private var useFrontCamera = false
-    private val cameraExecutor by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
+    private val cameraExecutorLazy = lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
+    private val cameraExecutor by cameraExecutorLazy
     private val btPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startBtLatency()
     }
@@ -791,6 +792,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         externalScreen?.stop()
         foldWatcher?.stop()
         cheevos?.close()
+        // カメラの解析用スレッド：作られていたら閉じる（前は画面を閉じても残っていた。作られていないのに閉じようとして作らないよう、初期化済みか見てから）
+        if (cameraExecutorLazy.isInitialized()) runCatching { cameraExecutorLazy.value.shutdown() }
         stopControllers()
         if (isFinishing) stopRecording()
         if (loaded && isFinishing) {
@@ -2470,6 +2473,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 Thread {
                     val f = store.prepareForLaunch(entry)
                     runOnUiThread {
+                        // 用意している間に画面が閉じていたら、差し替えも知らせもしない（閉じた後のネイティブ呼び出しを防ぐ）
+                        if (isFinishing || isDestroyed) return@runOnUiThread
                         if (f == null) {
                             Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
                             return@runOnUiThread

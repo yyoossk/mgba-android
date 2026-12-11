@@ -260,7 +260,7 @@
             <EditTextPreference app:key="bgbLink" app:title="@string/pg_bgbLink_title" app:summary="@string/pg_bgbLink_summary" app:defaultValue="" />
             <ListPreference app:key="mobileDevice" app:title="@string/pg_mobileDevice_title" app:entries="@array/mobile_device_entries" app:entryValues="@array/mobile_device_values" app:defaultValue="8" app:useSimpleSummaryProvider="true" />
             <EditTextPreference app:key="mobileDns1" app:title="@string/pg_mobileDns1_title" app:summary="@string/pg_mobileDns1_summary" app:defaultValue="" />
-            <EditTextPreference app:key="mobileDns2" app:title="@string/pg_mobileDns2_title" app:defaultValue="" />
+            <EditTextPreference app:key="mobileDns2" app:title="@string/pg_mobileDns2_title" app:summary="@string/pg_mobileDns2_summary" app:defaultValue="" />
             <EditTextPreference app:key="mobileRelay" app:title="@string/pg_mobileRelay_title" app:summary="@string/pg_mobileRelay_summary" app:defaultValue="" />
         </PreferenceCategory>
     </PreferenceScreen>

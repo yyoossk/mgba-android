@@ -665,6 +665,7 @@
     <string name="pg_mobileDns1_title">خادم DNS 1</string>
     <string name="pg_mobileDns1_summary">عنوان IP لخادم DNS الذي تقدمه خدمة إحياء (REON، إلخ)</string>
     <string name="pg_mobileDns2_title">خادم DNS 2</string>
+    <string name="pg_mobileDns2_summary">عنوان IP الثاني لخادم DNS الذي تقدمه خدمة الإحياء (REON وغيرها)، إن وجد</string>
     <string name="pg_mobileRelay_title">خادم الترحيل</string>
     <string name="pg_mobileRelay_summary">خادم الترحيل (العنوان:المنفذ) المستخدم عند الاتصال ببعضكم (المعارك عبر الإنترنت، إلخ)</string>
     <string name="pg_scr_achievements_title">الإنجازات</string>
@@ -886,6 +887,8 @@
     <string name="pg_dcCut_title">إزالة إزاحة DC</string>
     <string name="pg_dcCut_summary">يزيل إزاحة DC في صوت GB التي تسبب طقطقة عند بدء الصوت وتوقفه</string>
     <string name="pg_audioWatchdog_title">إعادة تشغيل إخراج الصوت إذا توقف</string>
+    <string name="pg_audioDiagLog_title">تسجيل تشخيص الصوت</string>
+    <string name="pg_audioDiagLog_summary">عند التفعيل، يكتب حالة الصوت في audio_diag.txt داخل Download/mGBA كل بضع ثوانٍ للتحقق من الانقطاعات. لا يغيّر الصوت نفسه.</string>
     <string name="pg_usbBitPerfect_title">USB DAC: إخراج bit-perfect</string>
     <string name="pg_usbBitPerfect_summary">Android 14+: يرسل الصوت إلى USB DAC دون مزج Android (لن تُشغَّل أصوات التطبيقات الأخرى خلال ذلك)</string>
     <string name="pg_audioReopenOnRoute_title">إعادة فتح الصوت عند تغيّر المخرج</string>

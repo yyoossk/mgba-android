@@ -665,6 +665,7 @@
     <string name="pg_mobileDns1_title">DNS-Server 1</string>
     <string name="pg_mobileDns1_summary">Die DNS-IP-Adresse eines Wiederbelebungsdienstes (REON usw.)</string>
     <string name="pg_mobileDns2_title">DNS-Server 2</string>
+    <string name="pg_mobileDns2_summary">Die zweite DNS-IP-Adresse eines Wiederbelebungsdienstes (REON usw.), falls vorhanden</string>
     <string name="pg_mobileRelay_title">Relay-Server</string>
     <string name="pg_mobileRelay_summary">Relay-Server (Adresse:Port) für gegenseitige Anrufe (Online-Kämpfe usw.)</string>
     <string name="pg_scr_achievements_title">Erfolge</string>
@@ -886,6 +887,8 @@
     <string name="pg_dcCut_title">DC-Offset entfernen</string>
     <string name="pg_dcCut_summary">Entfernt den DC-Offset im GB-Ton, der beim Start und Ende von Tönen Klicken verursacht</string>
     <string name="pg_audioWatchdog_title">Tonausgabe neu starten, wenn sie stoppt</string>
+    <string name="pg_audioDiagLog_title">Audio-Diagnose aufzeichnen</string>
+    <string name="pg_audioDiagLog_summary">Wenn aktiviert, wird der Sound-Status alle paar Sekunden in die Datei audio_diag.txt in Download/mGBA geschrieben, um Aussetzer zu untersuchen. Der Sound selbst ändert sich nicht.</string>
     <string name="pg_usbBitPerfect_title">USB-DAC: Bit-perfekte Ausgabe</string>
     <string name="pg_usbBitPerfect_summary">Android 14+: Sendet den Ton ohne Android-Mischung an einen USB-DAC (Töne anderer Apps werden währenddessen nicht abgespielt)</string>
     <string name="pg_audioReopenOnRoute_title">Tonausgabe bei Ausgabewechsel neu öffnen</string>

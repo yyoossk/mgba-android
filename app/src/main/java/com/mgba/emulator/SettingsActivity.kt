@@ -200,6 +200,59 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
     private var biosTarget: RomStore.Bios? = null
     private val io = Executors.newSingleThreadExecutor()
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // ファイルを選んでいる間に画面が作り直されても（回転など）、どの BIOS の欄から開いたか忘れないように
+        savedInstanceState?.getString("biosTarget")?.let { name ->
+            biosTarget = runCatching { RomStore.Bios.valueOf(name) }.getOrNull()
+        }
+        // フォルダ選択の受け口（キー方式）：選んでいる間に画面が作り直されても、選んだフォルダが届くように
+        folderPicker.restorePending(savedInstanceState)
+        folderPicker.on("otherSaves", onPicked = { uri, _ ->
+            val ctx = requireContext().applicationContext
+            OtherSaves.chooseMode(requireContext(), uri) {
+                if (isAdded) updateSummaries()
+                if (OtherSaves.folder(ctx) != null) io.execute {
+                    val n = OtherSaves.scan(ctx)
+                    activity?.runOnUiThread {
+                        Toast.makeText(ctx, ctx.getString(R.string.other_save_scanned, n), Toast.LENGTH_LONG).show()
+                        if (isAdded) updateSummaries()
+                    }
+                }
+            }
+        })
+        folderPicker.on("crashLogFolder", onPicked = { uri, _ ->
+            val ctx = requireContext().applicationContext
+            Folders.keep(ctx, uri, true)
+            io.execute {
+                CrashLog.setFolder(ctx, uri)
+                activity?.runOnUiThread { if (isAdded) updateSummaries() }
+            }
+        })
+        folderPicker.on("romFolder", onPicked = { uri, _ ->
+            store.setRomFolder(uri)
+            val ctx = requireContext().applicationContext
+            io.execute {
+                val n = store.scanRomFolder()
+                activity?.runOnUiThread {
+                    Toast.makeText(ctx, ctx.getString(R.string.folder_scanned, n), Toast.LENGTH_LONG).show()
+                    if (isAdded) updateSummaries()
+                }
+            }
+        })
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        biosTarget?.let { outState.putString("biosTarget", it.name) }
+        folderPicker.savePending(outState) // フォルダを選んでいる最中の再生成で、選択が消えないように
+    }
+
+    override fun onDestroy() {
+        io.shutdown() // 画面（分類ごとにも作られる）を開くたびに糸が残らないように
+        super.onDestroy()
+    }
+
     private val pickBios = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val b = biosTarget ?: return@registerForActivityResult
         if (uri != null) {
@@ -291,43 +344,14 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
     /** フォルダを選ぶ（Android の画面か、許可をもらってどのフォルダでも） */
     private val folderPicker = FolderPicker(this) { requireContext() }
 
-    /** ほかのエミュレーター（RetroArch など）のセーブのフォルダ：選んでから、取り込むか・そのまま使うかを決める */
-    private fun pickOtherSaves() = folderPicker.pick(OtherSaves.retroArchUri) { uri ->
-        val ctx = requireContext().applicationContext
-        OtherSaves.chooseMode(requireContext(), uri) {
-            if (isAdded) updateSummaries()
-            if (OtherSaves.folder(ctx) != null) io.execute {
-                val n = OtherSaves.scan(ctx)
-                activity?.runOnUiThread {
-                    Toast.makeText(ctx, ctx.getString(R.string.other_save_scanned, n), Toast.LENGTH_LONG).show()
-                    if (isAdded) updateSummaries()
-                }
-            }
-        }
-    }
+    /** ほかのエミュレーター（RetroArch など）のセーブのフォルダ：選んでから、取り込むか・そのまま使うかを決める（受け口は onCreate のキー方式） */
+    private fun pickOtherSaves() = folderPicker.pickKey("otherSaves", OtherSaves.retroArchUri)
 
-    /** 落ちたときのログの保存先（選んだら、今あるログもそこへ写す） */
-    private fun pickCrashLogFolder() = folderPicker.pick { uri ->
-        val ctx = requireContext().applicationContext
-        Folders.keep(ctx, uri, true)
-        io.execute {
-            CrashLog.setFolder(ctx, uri)
-            activity?.runOnUiThread { if (isAdded) updateSummaries() }
-        }
-    }
+    /** 落ちたときのログの保存先（選んだら、今あるログもそこへ写す。受け口は onCreate のキー方式） */
+    private fun pickCrashLogFolder() = folderPicker.pickKey("crashLogFolder")
 
-    /** ゲームのフォルダ（コピーせずにそのまま使う） */
-    private fun pickFolder() = folderPicker.pick { uri ->
-        store.setRomFolder(uri)
-        val ctx = requireContext().applicationContext
-        io.execute {
-            val n = store.scanRomFolder()
-            activity?.runOnUiThread {
-                Toast.makeText(ctx, ctx.getString(R.string.folder_scanned, n), Toast.LENGTH_LONG).show()
-                if (isAdded) updateSummaries()
-            }
-        }
-    }
+    /** ゲームのフォルダ（コピーせずにそのまま使う。受け口は onCreate のキー方式） */
+    private fun pickFolder() = folderPicker.pickKey("romFolder")
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         preferenceManager.sharedPreferencesName = "prefs_v2"
@@ -585,7 +609,7 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
             "romPad", "gbaPrefetch", "gbaRamInit", "rtcTzFix", "gbaGpioDevice", "romFlashIntel", "saveTiming")
         /** GB・GBC のゲームだけで使う設定 */
         private val GB_ONLY = setOf("gbModel", "sgbBorders", "gbColors", "gbPalette", "gbMbc", "gbSramMax", "gbRamInit", "noHaltBug", "rtcAlign",
-            "barcodeBoy", "turboFile", "turboFileCard", "turboFileProtect", "dmg07", "fullChanger", "printer")
+            "barcodeBoy", "turboFile", "turboFileCard", "turboFileProtect", "dmg07", "fullChanger", "printer", "mobileAdapter")
     }
 
     private lateinit var store: RomStore
@@ -935,7 +959,9 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         }
         val names = list.map {
             val n = it.nameWithoutExtension // yyyyMMdd_HHmmss
-            "${n.substring(0, 4)}/${n.substring(4, 6)}/${n.substring(6, 8)} ${n.substring(9, 11)}:${n.substring(11, 13)}:${n.substring(13, 15)}"
+            // 想定外の名前のファイルが混ざっていても落ちないように（そのままの名前を出す）
+            if (n.length == 15 && n[8] == '_') "${n.substring(0, 4)}/${n.substring(4, 6)}/${n.substring(6, 8)} ${n.substring(9, 11)}:${n.substring(11, 13)}:${n.substring(13, 15)}"
+            else it.name
         }.toTypedArray()
         PadDialog(requireContext())
             .setTitle(R.string.backup_title)

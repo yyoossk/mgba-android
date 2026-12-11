@@ -692,6 +692,7 @@
     <string name="pg_mobileDns1_title">DNS 서버 1</string>
     <string name="pg_mobileDns1_summary">부활 서비스(REON 등)의 안내에 있는 DNS IP 주소</string>
     <string name="pg_mobileDns2_title">DNS 서버 2</string>
+    <string name="pg_mobileDns2_summary">부활 서비스(REON 등)에서 안내하는 두 번째 DNS IP 주소(없으면 비워 두세요)</string>
     <string name="pg_mobileRelay_title">중계 서버</string>
     <string name="pg_mobileRelay_summary">서로 전화를 걸 때(통신 대전 등)의 중계 서버(주소:포트)</string>
     <string name="pg_scr_achievements_title">업적</string>
@@ -913,6 +914,8 @@
     <string name="pg_dcCut_title">직류 성분 제거</string>
     <string name="pg_dcCut_summary">GB 소리에 섞인 직류 성분을 없애 시작·정지 때의 \'툭\' 소리를 줄입니다</string>
     <string name="pg_audioWatchdog_title">소리 출력이 멈추면 다시 열기</string>
+    <string name="pg_audioDiagLog_title">오디오 진단 기록</string>
+    <string name="pg_audioDiagLog_summary">켜져 있는 동안 소리 상태를 몇 초마다 Download/mGBA의 audio_diag.txt에 기록합니다(끊김 확인용). 소리 자체는 바뀌지 않습니다.</string>
     <string name="pg_usbBitPerfect_title">USB DAC: 비트퍼펙트 출력</string>
     <string name="pg_usbBitPerfect_summary">Android 14 이상: Android에서 섞지 않고 USB DAC로 그대로 보냅니다(그동안 다른 앱 소리는 나지 않음)</string>
     <string name="pg_audioReopenOnRoute_title">출력이 바뀌면 바로 다시 열기</string>

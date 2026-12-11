@@ -93,6 +93,14 @@ static void raResamplerReset(void) {
 
 /* 入力（16bit インターリーブ）を float にして履歴へ足す。convert_s16_to_float と同じ 1/32768 */
 static void raResamplerPush(const int16_t* s, unsigned frames) {
+	if (frames >= RA_HIST_MAX) {
+		/* 履歴より多い分は最後の RA_HIST_MAX フレームだけ残す（範囲外書き込み防止。
+		 * 通常の呼び出しは最大 0x2000 フレームなので到達しない） */
+		s += (size_t) (frames - RA_HIST_MAX) * 2;
+		frames = RA_HIST_MAX;
+		raHistLen = 0;
+		raPosQ = 0;
+	}
 	if (frames > RA_HIST_MAX - raHistLen) {
 		/* あふれる分は古い方から捨てる（通常の再生では起きない） */
 		unsigned drop = frames - (RA_HIST_MAX - raHistLen);
@@ -162,7 +170,7 @@ static unsigned raNextPow2(unsigned x) {
 }
 
 static unsigned raBlockFrames = 0;       /* 1 ブロックのフレーム数 */
-static unsigned raBlockPtr = 0;          /* そのブロックの中で埋めたバイト数 */
+static atomic_uint raBlockPtr = 0;       /* そのブロックの中で埋めたバイト数（DRC・診断がロックなしで読むため原子変数） */
 static unsigned raFrameSize = 0;         /* 1 フレームのバイト数（float なら 8、16bit なら 4） */
 static bool raUseFloat = false;
 static pthread_mutex_t raSlLock = PTHREAD_MUTEX_INITIALIZER;
@@ -181,7 +189,8 @@ static unsigned raBlockIndex = 0;        /* 次に埋めるブロック */
 static atomic_int raBufferedBlocks = 0;  /* 端末が持っているブロック数 */
 static atomic_ullong raConsumed = 0;     /* 端末が再生し終わったフレーム数 */
 static atomic_uint raDevUnderruns = 0;   /* 端末のキューが空になった回数 */
-static bool raSlPlaying = false;
+static atomic_bool raSlPlaying = false;  /* 音声スレッドが鍵なしで読むため原子変数 */
+static unsigned raSlEpoch = 0;           /* 止める/始め直すたびに増える（書き込みの途中判定用） */
 static bool raSlStalled = false;
 static uint64_t raSlStallMark = 0;
 
@@ -203,7 +212,11 @@ static size_t raSlBufferSize(void) {
 
 static size_t raSlWriteAvail(void) {
 	int buffered = atomic_load(&raBufferedBlocks);
-	return (size_t) ((int) raBlockCount - buffered - 1) * (raBlockFrames * raFrameSize) + (raBlockFrames * raFrameSize - raBlockPtr);
+	size_t blockBytes = (size_t) raBlockFrames * raFrameSize;
+	if (buffered >= (int) raBlockCount) return 0; /* 全部端末が持っている＝空きなし（符号なしの巻き戻し防止） */
+	unsigned ptr = atomic_load(&raBlockPtr);
+	if (ptr > blockBytes) ptr = (unsigned) blockBytes;
+	return (size_t) ((int) raBlockCount - buffered - 1) * blockBytes + (blockBytes - ptr);
 }
 
 static bool raSlStillStalled(void) {
@@ -248,22 +261,29 @@ static ssize_t raSlWrite(const void* s, size_t len) {
 		return (ssize_t) len; /* 止まっている間は受け取って捨てる（RA と同じ） */
 	}
 	size_t blockBytes = (size_t) raBlockFrames * raFrameSize;
+	unsigned epoch = raSlEpoch;
 	while (len) {
 		if (atomic_load(&raBufferedBlocks) >= (int) raBlockCount) {
 			if (!raSlWaitRoom()) break;
+			/* 空きを待つ間に止める/始め直すがあったら、この書き込みはここで捨てる。
+			 * 止まって消されたキューへ入れると再開時に古い音が混ざり、ブロック数の
+			 * 勘定もずれる。始め直しまで済んでいると、相手は全ブロックを入れ直した
+			 * あとなので、続きを書くと再生中のブロックを壊す */
+			if (raSlEpoch != epoch) break;
 		}
-		size_t avail = blockBytes - raBlockPtr;
+		unsigned ptr = atomic_load(&raBlockPtr);
+		size_t avail = blockBytes - ptr;
 		if (avail > len) avail = len;
 		if (avail) {
-			memcpy(raBlocks + (size_t) raBlockIndex * blockBytes + raBlockPtr, buf, avail);
-			raBlockPtr += (unsigned) avail;
+			memcpy(raBlocks + (size_t) raBlockIndex * blockBytes + ptr, buf, avail);
+			atomic_store(&raBlockPtr, ptr + (unsigned) avail);
 			buf += avail;
 			len -= avail;
 			done += avail;
 		}
-		if (raBlockPtr >= blockBytes) {
+		if (atomic_load(&raBlockPtr) >= blockBytes) {
 			if (!raSlEnqueue()) return -1;
-			raBlockPtr = 0;
+			atomic_store(&raBlockPtr, 0);
 		}
 	}
 	return (ssize_t) done;
@@ -297,6 +317,8 @@ static size_t raSlWaitWritable(size_t len) {
 	}
 }
 
+static void raSlCloseDevice(void); /* 後方で定義（開く失敗時の後片付けで使う） */
+
 static bool raSlOpenDevice(unsigned rate, unsigned burstFrames) {
 	unsigned framesPerBlock = burstFrames ? burstFrames : raNextPow2(32 * RA_LATENCY_MS) / 4;
 	if (framesPerBlock < 2) framesPerBlock = 2;
@@ -306,10 +328,10 @@ static bool raSlOpenDevice(unsigned rate, unsigned burstFrames) {
 
 	SLresult res;
 	if (slCreateEngine(&raEngineObj, 0, NULL, 0, NULL, NULL) != SL_RESULT_SUCCESS) return false;
-	if ((*raEngineObj)->Realize(raEngineObj, SL_BOOLEAN_FALSE) != SL_RESULT_SUCCESS) return false;
-	if ((*raEngineObj)->GetInterface(raEngineObj, SL_IID_ENGINE, &raEngine) != SL_RESULT_SUCCESS) return false;
-	if ((*raEngine)->CreateOutputMix(raEngine, &raMixObj, 0, NULL, NULL) != SL_RESULT_SUCCESS) return false;
-	if ((*raMixObj)->Realize(raMixObj, SL_BOOLEAN_FALSE) != SL_RESULT_SUCCESS) return false;
+	if ((*raEngineObj)->Realize(raEngineObj, SL_BOOLEAN_FALSE) != SL_RESULT_SUCCESS) { raSlCloseDevice(); return false; }
+	if ((*raEngineObj)->GetInterface(raEngineObj, SL_IID_ENGINE, &raEngine) != SL_RESULT_SUCCESS) { raSlCloseDevice(); return false; }
+	if ((*raEngine)->CreateOutputMix(raEngine, &raMixObj, 0, NULL, NULL) != SL_RESULT_SUCCESS) { raSlCloseDevice(); return false; }
+	if ((*raMixObj)->Realize(raMixObj, SL_BOOLEAN_FALSE) != SL_RESULT_SUCCESS) { raSlCloseDevice(); return false; }
 
 	SLDataLocator_AndroidSimpleBufferQueue locBufq = { SL_DATALOCATOR_ANDROIDSIMPLEBUFFERQUEUE, bufCount };
 	SLDataLocator_OutputMix locMix = { SL_DATALOCATOR_OUTPUTMIX, raMixObj };
@@ -353,55 +375,61 @@ static bool raSlOpenDevice(unsigned rate, unsigned burstFrames) {
 		fmt.endianness = SL_BYTEORDER_LITTLEENDIAN;
 		src.pFormat = &fmt;
 		res = (*raEngine)->CreateAudioPlayer(raEngine, &raPlayerObj, &src, &sink, 1, ids, reqs);
-		if (res != SL_RESULT_SUCCESS) return false;
+		if (res != SL_RESULT_SUCCESS) { raPlayerObj = NULL; /* 作られていないので破棄対象にしない */ raSlCloseDevice(); return false; }
 	}
-	if ((*raPlayerObj)->Realize(raPlayerObj, SL_BOOLEAN_FALSE) != SL_RESULT_SUCCESS) return false;
-	if ((*raPlayerObj)->GetInterface(raPlayerObj, SL_IID_ANDROIDSIMPLEBUFFERQUEUE, &raQueue) != SL_RESULT_SUCCESS) return false;
-	if ((*raPlayerObj)->GetInterface(raPlayerObj, SL_IID_PLAY, &raPlay) != SL_RESULT_SUCCESS) return false;
+	if ((*raPlayerObj)->Realize(raPlayerObj, SL_BOOLEAN_FALSE) != SL_RESULT_SUCCESS) { raSlCloseDevice(); return false; }
+	if ((*raPlayerObj)->GetInterface(raPlayerObj, SL_IID_ANDROIDSIMPLEBUFFERQUEUE, &raQueue) != SL_RESULT_SUCCESS) { raSlCloseDevice(); return false; }
+	if ((*raPlayerObj)->GetInterface(raPlayerObj, SL_IID_PLAY, &raPlay) != SL_RESULT_SUCCESS) { raSlCloseDevice(); return false; }
 
 	raBlockFrames = framesPerBlock;
 	raBlockCount = bufCount;
 	raBlocks = (uint8_t*) calloc(raBlockCount, (size_t) raBlockFrames * raFrameSize);
-	if (!raBlocks) return false;
+	if (!raBlocks) { raSlCloseDevice(); return false; }
 	(*raQueue)->RegisterCallback(raQueue, raSlCallback, NULL);
 
 	atomic_store(&raBufferedBlocks, 0);
 	atomic_store(&raConsumed, 0);
 	atomic_store(&raDevUnderruns, 0);
 	raBlockIndex = 0;
-	raBlockPtr = 0;
+	atomic_store(&raBlockPtr, 0);
 	raSlStalled = false;
 	/* 全ブロックを先に入れてから再生を始める（opensl.c と同じ） */
 	for (unsigned i = 0; i < raBlockCount; ++i) {
-		if (!raSlEnqueue()) return false;
+		if (!raSlEnqueue()) { raSlCloseDevice(); return false; }
 	}
-	if ((*raPlay)->SetPlayState(raPlay, SL_PLAYSTATE_PLAYING) != SL_RESULT_SUCCESS) return false;
-	raSlPlaying = true;
+	if ((*raPlay)->SetPlayState(raPlay, SL_PLAYSTATE_PLAYING) != SL_RESULT_SUCCESS) { raSlCloseDevice(); return false; }
+	atomic_store(&raSlPlaying, true);
 	LOGI("音声出力（OpenSL ES・RetroArch と同じ形）: %d Hz, ブロック %u フレーム × %u, %s",
 	     (int) rate, raBlockFrames, raBlockCount, raUseFloat ? "float" : "16bit");
 	return true;
 }
 
 static void raSlStopDevice(void) {
+	++raSlEpoch;
 	if (raPlay) (*raPlay)->SetPlayState(raPlay, SL_PLAYSTATE_STOPPED);
 	if (raQueue) (*raQueue)->Clear(raQueue);
 	atomic_store(&raBufferedBlocks, 0);
 	raBlockIndex = 0;
-	raBlockPtr = 0;
-	raSlPlaying = false;
+	atomic_store(&raBlockPtr, 0);
+	atomic_store(&raSlPlaying, false);
 }
 
 static void raSlStartDevice(void) {
-	if (!raPlay || raSlPlaying) return;
+	if (!raPlay || atomic_load(&raSlPlaying)) return;
+	++raSlEpoch;
 	atomic_store(&raBufferedBlocks, 0);
 	raBlockIndex = 0;
-	raBlockPtr = 0;
+	atomic_store(&raBlockPtr, 0);
 	raSlStalled = false;
+	/* ブロックの中身は止める前の音が残っているので、そのまま入れ直すと
+	 * 再開直後に一時停止前の音（最大で遅れの総量分）がもう一度流れる。
+	 * 無音にしてから入れ直す（開いた直後と同じ状態にする） */
+	if (raBlocks) memset(raBlocks, 0, raSlBufferSize());
 	for (unsigned i = 0; i < raBlockCount; ++i) {
 		if (!raSlEnqueue()) break;
 	}
 	(*raPlay)->SetPlayState(raPlay, SL_PLAYSTATE_PLAYING);
-	raSlPlaying = true;
+	atomic_store(&raSlPlaying, true);
 }
 
 static void raSlCloseDevice(void) {
@@ -424,7 +452,7 @@ static size_t raSlWriteAvail(void) { return 0; }
 static size_t raSlWaitWritable(size_t len) { (void) len; return 0; }
 static ssize_t raSlWrite(const void* s, size_t len) { (void) s; return (ssize_t) len; }
 static bool raSlStillStalled(void) { return false; }
-static bool raSlPlaying = false;
+static atomic_bool raSlPlaying = false;
 #endif
 
 /* ================= パイプ（Threaded Pipeline のリングと音声スレッド） ================= */
@@ -441,10 +469,10 @@ static atomic_bool raOpen = false;
 static atomic_bool raPlaying = false;    /* 再生中（止まっているときは音声スレッドは待つ） */
 static atomic_bool raWriterHeld = false; /* 音声スレッドが端末の空き待ちで止まっている */
 static atomic_uint raPipeUnderruns = 0;  /* 音声スレッドが音を取りに行って空だった回数 */
-static float raGain = 1.0f;              /* 音量（RetroArch の volume gain と同じ掛け算） */
+static _Atomic float raGain = 1.0f;      /* 音量（RetroArch の volume gain と同じ掛け算。設定スレッドが書き、音声スレッドが読むため原子変数） */
 
 static void raSetGain(float gain) {
-	raGain = gain;
+	atomic_store(&raGain, gain);
 }
 
 static unsigned raRingFill(void) {
@@ -463,7 +491,7 @@ static void* raAudioMain(void* arg) {
 	while (atomic_load(&raOpen)) {
 		pthread_mutex_lock(&raPipeLock);
 		while (atomic_load(&raOpen) && (!atomic_load(&raPlaying) || raRingFill() == 0)) {
-			if (atomic_load(&raPlaying) && raRingFill() == 0 && raSlPlaying) {
+			if (atomic_load(&raPlaying) && raRingFill() == 0 && atomic_load(&raSlPlaying)) {
 				/* 端末に空きがあるのに出す音が無い＝パイプの枯れ */
 				if (raSlWriteAvail() > 0) {
 					atomic_fetch_add(&raPipeUnderruns, 1);
@@ -490,8 +518,9 @@ static void* raAudioMain(void* arg) {
 
 		/* 音量を掛けて、端末の形式にする（float の端末では float のまま）。
 		 * 16bit への変換は convert_float_to_s16 と同じ: ×32768、0.5 を足して切り捨て、範囲で止める */
+		float gain = atomic_load(&raGain);
 		for (unsigned i = 0; i < n * 2; ++i) {
-			float scaled = fbuf[i] * raGain * 32768.0f;
+			float scaled = fbuf[i] * gain * 32768.0f;
 			uint32_t bits;
 			memcpy(&bits, &scaled, sizeof(bits));
 			if ((bits & 0x7FFFFFFFu) > 0x7F800000u) {
@@ -506,7 +535,7 @@ static void* raAudioMain(void* arg) {
 		const void* srcBuf;
 		size_t bytes;
 		if (raUseFloat) {
-			for (unsigned i = 0; i < n * 2; ++i) fbuf[i] *= raGain;
+			for (unsigned i = 0; i < n * 2; ++i) fbuf[i] *= gain;
 			srcBuf = fbuf;
 			bytes = (size_t) n * 2 * sizeof(float);
 		} else {
@@ -517,7 +546,9 @@ static void* raAudioMain(void* arg) {
 		atomic_store(&raWriterHeld, true);
 		if (raSlWaitWritable(bytes)) {
 			pthread_mutex_lock(&raSlLock);
-			raSlWrite(srcBuf, bytes);
+			/* 空きを待っている間に一時停止でデバイスが止められていたら書かない
+			 * （止まったデバイスへ入れると、再開時のブロック数がずれる） */
+			if (atomic_load(&raSlPlaying)) raSlWrite(srcBuf, bytes);
 			pthread_mutex_unlock(&raSlLock);
 		}
 		atomic_store(&raWriterHeld, false);
@@ -609,27 +640,36 @@ static void raSetInputRate(unsigned rate, double fps) {
 	raResamplerReset();
 }
 
+/* 開く・閉じる・止める・始めるを直列化する鍵。再初期化（別スレッド）と一時停止が
+ * 重なると、端末オブジェクトの破棄と開始が同時に走って壊れるため */
+static pthread_mutex_t raLifecycleLock = PTHREAD_MUTEX_INITIALIZER;
+
 /* 出力を開く（audioOpen から） */
 static bool raAudioOpen(void) {
+	pthread_mutex_lock(&raLifecycleLock);
 	raSincBuild();
 	if (!raRing) {
 		raSetInputRate(raInputRate, 60.0);
 	}
-	if (!raSlOpenDevice((unsigned) outRate, raDeviceBlockFrames)) {
-		return false;
+	bool ok = false;
+	if (raSlOpenDevice((unsigned) outRate, raDeviceBlockFrames)) {
+		atomic_store(&raOpen, true);
+		atomic_store(&raPlaying, true);
+		if (pthread_create(&raThread, NULL, raAudioMain, NULL) == 0) {
+			raThreadOn = true;
+			ok = true;
+		} else {
+			atomic_store(&raOpen, false);
+			atomic_store(&raPlaying, false);
+			raSlCloseDevice();
+		}
 	}
-	atomic_store(&raOpen, true);
-	atomic_store(&raPlaying, true);
-	if (pthread_create(&raThread, NULL, raAudioMain, NULL) != 0) {
-		atomic_store(&raOpen, false);
-		raSlCloseDevice();
-		return false;
-	}
-	raThreadOn = true;
-	return true;
+	pthread_mutex_unlock(&raLifecycleLock);
+	return ok;
 }
 
 static void raAudioClose(void) {
+	pthread_mutex_lock(&raLifecycleLock);
 	atomic_store(&raOpen, false);
 	atomic_store(&raPlaying, false);
 	pthread_mutex_lock(&raPipeLock);
@@ -641,6 +681,7 @@ static void raAudioClose(void) {
 		raThreadOn = false;
 	}
 	raSlCloseDevice();
+	pthread_mutex_unlock(&raLifecycleLock);
 }
 
 static bool raAudioIsOpen(void) {
@@ -653,7 +694,11 @@ static bool raAudioIsRunning(void) {
 
 /* 一時停止・再開（audioUpdateRunning から） */
 static void raAudioSetRunning(bool run) {
-	if (!atomic_load(&raOpen)) return;
+	pthread_mutex_lock(&raLifecycleLock);
+	if (!atomic_load(&raOpen)) {
+		pthread_mutex_unlock(&raLifecycleLock);
+		return;
+	}
 	if (run && !atomic_load(&raPlaying)) {
 		/* デバイスの開始/停止はブロックポインタ等を触るので、音声スレッドの
 		 * raSlWrite と競合しないよう raSlLock で直列化する */
@@ -674,6 +719,7 @@ static void raAudioSetRunning(bool run) {
 		pthread_cond_broadcast(&raRoomCond);
 		pthread_mutex_unlock(&raPipeLock);
 	}
+	pthread_mutex_unlock(&raLifecycleLock);
 }
 
 /* 音を捨てる（ステートロード・シーク等。ringClear の置き換え） */
@@ -693,7 +739,9 @@ static unsigned raQueuedFrames(void) {
 	unsigned dev = 0;
 #ifdef __ANDROID__
 	if (raFrameSize) {
-		dev = (unsigned) ((atomic_load(&raBufferedBlocks) * (size_t) raBlockFrames * raFrameSize - raBlockPtr) / raFrameSize);
+		/* 端末が持っている分＝満杯のブロック数＋今埋めているブロックの済んだ分。
+		 * 以前は埋めた分を引いていたため、最大で 1 ブロック分少なく見積もっていた */
+		dev = atomic_load(&raBufferedBlocks) * raBlockFrames + atomic_load(&raBlockPtr) / raFrameSize;
 	}
 #endif
 	return fill + dev;

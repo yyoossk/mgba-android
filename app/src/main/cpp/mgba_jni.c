@@ -451,23 +451,48 @@ static void audioUpdateRunning(void) {
 	raAudioSetRunning(atomic_load(&audioOn) && !atomic_load(&paused));
 }
 
+static atomic_bool audioRestarting = false; /* 再初期化の多重起動防止 */
+
 static void* audioRestart(void* arg) {
 	(void) arg;
 	audioClose();
 	audioOpen();
+	atomic_store(&audioRestarting, false);
 	return NULL;
+}
+
+/* 開き直しを別スレッドで始める（既に走っていたら始めない）。
+ * ウォッチドッグと JNI の audioReopen で共用する */
+static void audioRestartAsync(void) {
+	if (atomic_exchange(&audioRestarting, true)) return;
+	pthread_t t;
+	if (pthread_create(&t, NULL, audioRestart, NULL) == 0) {
+		pthread_detach(t);
+	} else {
+		atomic_store(&audioRestarting, false);
+	}
 }
 
 static void audioWatchdogCheck(void) {
 	static int tick = 0;
+	static int deadTick = 0;
 	if (++tick < 30) return;
 	tick = 0;
-	if (!atomic_load(&audioWatchdog) || !atomic_load(&audioReady) || atomic_load(&paused) || !atomic_load(&audioOn)) return;
+	if (!atomic_load(&audioWatchdog) || atomic_load(&paused) || !atomic_load(&audioOn)) return;
+	if (!atomic_load(&audioReady)) {
+		/* 開くのに失敗したまま。約5秒に1回だけ開き直しを試す
+		 * （audioReopen でも直せるが、出力先の変更が無いと呼ばれない） */
+		if (++deadTick < 10) return;
+		deadTick = 0;
+		LOGI("音の出力が開けていないので、開き直します");
+		audioRestartAsync();
+		return;
+	}
+	deadTick = 0;
 	/* 出力が開いているのに再生が止まっていたら開き直す */
 	if (raAudioIsOpen() && !raAudioIsRunning()) {
 		LOGI("音の出力が止まっていたので、開き直します");
-		pthread_t t;
-		if (pthread_create(&t, NULL, audioRestart, NULL) == 0) pthread_detach(t);
+		audioRestartAsync();
 	}
 }
 
@@ -2659,6 +2684,7 @@ struct LinkPlayer {
 	struct GBSIOLockstepNode gbNode;
 };
 
+#undef LINK_MAX /* <limits.h> の同名マクロと衝突するため（値はこちらの 4 が意図） */
 #define LINK_MAX 4
 static struct LinkPlayer linkP[LINK_MAX];
 static int linkCount = 2; /* つないでいる台数（GBA は 4 台まで、GB は 2 台） */
@@ -4827,6 +4853,7 @@ JNIEXPORT jstring JNICALL JNI_FN(raAchievementList)(JNIEnv* env, jclass clazz) {
 		len += (size_t) snprintf(out + len, cap - len, "%s\n達成 %u / %u（%u / %u ポイント）%s\n%s\n\n", g ? g->title : "",
 		                         sum.num_unlocked_achievements, sum.num_core_achievements, sum.points_unlocked, sum.points_core,
 		                         rc_client_get_hardcore_enabled(raClient) ? "・ハードコア" : "", rp);
+		if (len >= cap) len = cap - 1; /* 切り捨てられたら len を範囲内に止める（次の cap - len の巻き戻し防止） */
 		rc_client_achievement_list_t* list = rc_client_create_achievement_list(raClient, RC_CLIENT_ACHIEVEMENT_CATEGORY_CORE, RC_CLIENT_ACHIEVEMENT_LIST_GROUPING_LOCK_STATE);
 		if (list) {
 			for (uint32_t b = 0; b < list->num_buckets; ++b) {
@@ -4841,6 +4868,7 @@ JNIEXPORT jstring JNICALL JNI_FN(raAchievementList)(JNIEnv* env, jclass clazz) {
 					}
 					len += (size_t) snprintf(out + len, cap - len, "%s %s（%u）%s%s\n　%s\n", a->unlocked ? "★" : "☆", a->title, a->points,
 					                         a->measured_progress[0] ? "　" : "", a->measured_progress, a->description);
+					if (len >= cap) len = cap - 1; /* 同上（切り捨て時の巻き戻し防止） */
 				}
 			}
 			rc_client_destroy_achievement_list(list);
@@ -5495,14 +5523,17 @@ JNIEXPORT jint JNICALL JNI_FN(getInputReadLine)(JNIEnv* env, jclass clazz) {
 	return atomic_load(&inputReadLine);
 }
 
-/* 音の出力を開き直す（Bluetooth がつながり直したときなど。別のスレッドで） */
+/* 音の出力を開き直す（Bluetooth がつながり直したときなど。別のスレッドで）。
+ * 開けていないとき（初回に開くのが失敗したまま）も、諦めずに開き直しを試す。
+ * 見張り（ウォッチドッグ）の設定を切っていると、ここが唯一の回復経路になる。
+ * 呼び出しはゲームを読み込んでいるときだけ（Kotlin 側の条件は従来どおり）で、
+ * 実際に開く処理は audioRestartAsync の先のスレッドがライフサイクル鍵の下で
+ * 行うので、この関数自体は鍵を持たず、競合しない */
 JNIEXPORT void JNICALL JNI_FN(audioReopen)(JNIEnv* env, jclass clazz) {
 	(void) env;
 	(void) clazz;
 #ifdef __ANDROID__
-	if (!atomic_load(&audioReady)) return;
-	pthread_t t;
-	if (pthread_create(&t, NULL, audioRestart, NULL) == 0) pthread_detach(t);
+	audioRestartAsync();
 #endif
 }
 
