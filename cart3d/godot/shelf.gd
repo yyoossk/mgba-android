@@ -32,7 +32,7 @@ const TAP_MAX_MOVE := 14.0
 # 長押しの保持半径（棚の座標）。押してからこの範囲を超えて動いたら
 # スワイプ（送り）とみなし、範囲内なら指の微振れでも長押しが成立する。
 # 前は 14 を超えた時点で送り扱いになり、実機の指では 500ms のあいだに
-# ほぼ必ず超えてしまうため、長押しの掴みが成立しなかった。
+# ほぼ必ず超えてしまうため、長押しが成立しなかった。
 const HOLD_RADIUS := 44.0
 # キー・ボタンの長押しの繰り返し（ボックス側＝Android のキーリピートと同じ間隔：
 # 最初の 400ms のあとは 50ms ごと）。Godot はキーのエコーを棚では受けず、
@@ -101,6 +101,7 @@ var _cart_shader: Shader = null
 
 var _games: Array = []
 var _filter := "all"
+var _cart_arrangement := "angled"   # カートリッジの並び方（アプリの設定 cartArrangement）: "angled" = 中央は角度付き（今まで通り）、"normal" = 中央も真正面
 var _view: Array = []          # 絞り込み後の一覧（要素は Dictionary）
 var _carts: Array = []         # _view と同じ並びの描画物
 var _mesh_cache := {}          # color_id -> メッシュ等のキャッシュ
@@ -139,10 +140,6 @@ var _mouse_down := false       # マウス経路が押されているか
 var _dragging := false
 var _drag_start_pos := 0.0
 var _long_fired := false
-var _grabbing := false         # 長押しで掴んで並べ替え中
-var _grab_moved := false       # 掴んでから隣と入れ替えたか（入れ替えなければ離したときにメニューを開く）
-var _grab_v := 0               # 掴んでいるカートリッジの仮想の位置（循環で端を越えた分も数えた位置。view の中の位置は _target）
-var _grab_v0 := 0              # 掴みのドラッグを始めたときの仮想の位置（入れ替えの基点）
 var _last_hit_v := 0           # 最後に当たったカートリッジの仮想の位置（循環で両側に出る複製の、押した側を選ぶため）
 var _drag_step_px := 0.0       # ドラッグ中の一歩の幅（px）。ドラッグ開始時に実測する
 
@@ -167,6 +164,7 @@ var _frame := 0
 var _demo_next_move := -1.0
 var _demo_moves_done := 0
 var _pending_filter := ""
+var _pending_arrangement := ""
 var _built_frames := 0
 
 func _ready() -> void:
@@ -187,6 +185,10 @@ func _ready() -> void:
 	var fi := args.find("--filter")
 	if fi >= 0 and fi + 1 < args.size():
 		_pending_filter = args[fi + 1]
+	# テスト用: --arrangement normal のようにすると、その並び方で静止画を撮れる
+	var ari := args.find("--arrangement")
+	if ari >= 0 and ari + 1 < args.size():
+		_pending_arrangement = args[ari + 1]
 	# フォントは OS のシステムフォント（.ttc は同梱しない）
 	var sysfont := SystemFont.new()
 	_font = sysfont
@@ -301,6 +303,8 @@ func _ready() -> void:
 	bridge.name = "MenuBridge"
 	add_child(bridge)
 	bridge.bind_shelf(self)
+	if _pending_arrangement != "":
+		bridge.set_cart_arrangement(_pending_arrangement)
 	# 画面サイズ変更への追従
 	get_window().size_changed.connect(_on_viewport_resized)
 	_on_viewport_resized()
@@ -329,7 +333,7 @@ func _demo_games(args: Array) -> Array:
 
 # 一覧を受け取って棚を組み直す（この一覧だけが並ぶ）。
 func apply_games(games: Array) -> void:
-	# 渡された一覧の中での位置を _oid として付けておく（ドラッグ並べ替えの結果をアプリへ返すときに使う）
+	# 渡された一覧の中での位置を _oid として付けておく（ラベルの貼り替えで同じゲームを見分けるのに使う）
 	for i in games.size():
 		(games[i] as Dictionary)["_oid"] = i
 	# 同じ一覧（名前・機種・色が同じ）なら組み直さない。ラベルの画像だけ変わったものは、その板だけ貼り替える
@@ -403,6 +407,13 @@ func apply_filter(filter_id: String) -> void:
 	if g == _filter_gen:
 		_rebuild()
 
+# カートリッジの並び方を受ける（アプリの設定 cartArrangement が bridge 経由で届く）。
+# "normal" のときは中央のカートリッジも左右と同じ真正面、"angled"（既定）は
+# 今まで通り中央に角度が付く。それ以外の値が来たら "angled" として扱う。
+func apply_cart_arrangement(value: String) -> void:
+	_cart_arrangement = "normal" if value == "normal" else "angled"
+	_layout(_pos)
+
 # 循環の位置: index を 0..n-1 に丸める（n が 0 なら 0）
 func _wrap_index(i: int, n: int) -> int:
 	if n <= 0:
@@ -464,81 +475,6 @@ func long_press_current() -> void:
 		return
 	var entry: Dictionary = _view[_target]
 	bridge.notify_long_pressed(int(entry["_full"]), entry)
-
-# 長押しで掴む（並べ替え）。掴んだカートリッジを真ん中へ寄せ、ドラッグで隣と入れ替える。
-# 動かさずに離したら、今まで通りメニューを開く（_end_press で判断する）
-func _start_grab() -> void:
-	if _press_hit < 0 or _press_hit >= _view.size():
-		return
-	_grabbing = true
-	_grab_moved = false
-	# 掴むのは、押した場所に出ていたほう（循環で同じ項目が両側に出ることが
-	# あるので、押したときの仮想の位置を基点にする）
-	_grab_v = _last_hit_v
-	_grab_v0 = _grab_v
-	_target = _press_hit
-	_start_anim(float(_grab_v))
-	_sync_current()
-
-# 掴んでいるカートリッジを、棚の移動（_pos のずれ）に合わせて隣と入れ替える。
-# 端で止めず、循環で隣と入れ替わり続ける（仮想の位置で数える）
-func _grab_follow() -> void:
-	var desired := _grab_v0 + int(round(_pos - _drag_start_pos))
-	while _grab_v < desired:
-		if not _grab_swap(1):
-			break
-	while _grab_v > desired:
-		if not _grab_swap(-1):
-			break
-
-func _grab_swap(dir: int) -> bool:
-	var n := _view.size()
-	if n <= 1:
-		return false
-	var a := _wrap_index(_grab_v, n)
-	var b := _wrap_index(_grab_v + dir, n)
-	if a == b:
-		return false
-	var tmp: Dictionary = _view[a]
-	_view[a] = _view[b]
-	_view[b] = tmp
-	for c in _carts:
-		var vi := int(c.get("vi", -1))
-		if vi == a:
-			c["vi"] = b
-		elif vi == b:
-			c["vi"] = a
-	_grab_v += dir
-	_target = b
-	_grab_moved = true
-	_sync_current()
-	return true
-
-# 並べ替え終わり：表示中（タブで絞った分）の順序を全体の一覧へ反映し、アプリへ知らせる（保存はアプリ側）
-func _finish_grab() -> void:
-	# 要素の同一性は _oid（渡された一覧の中での位置）で見る。_full は _view 側の複製にだけ付くので使えない
-	var in_view := {}
-	for e in _view:
-		in_view[int(e.get("_oid", -1))] = true
-	var vi := 0
-	var merged: Array = []
-	for e in _games:
-		if vi < _view.size() and in_view.has(int(e.get("_oid", -1))):
-			merged.append(_view[vi])
-			vi += 1
-		else:
-			merged.append(e)
-	_games = merged
-	# _full は _games の中での位置なので振り直す
-	for i in _games.size():
-		(_games[i] as Dictionary)["_full"] = i
-	var order: Array = []
-	for e in _games:
-		order.append(int(e.get("_oid", -1)))
-	var focus_oid := -1
-	if _target >= 0 and _target < _view.size():
-		focus_oid = int(_view[_target].get("_oid", -1))
-	bridge.notify_order_changed(order, focus_oid)
 
 # 歯車が押された（設定）。
 var _settings_msec := -100000
@@ -656,10 +592,9 @@ func _rebuild() -> void:
 
 # 作り終えた新しいカートリッジと、今出ているものを入れ替える（この瞬間までは今の表示が残る）
 func _swap_in(new_view: Array, new_target: int, pending: Dictionary) -> void:
-	_grabbing = false
 	# 棚が作り直されたら、進行中の押下・ドラッグも終わりにする。前の並びに対する
-	# _press_hit や _drag_start_pos が新しい並びに残ると、関係ないカートリッジを
-	# 掴んだり、ずれた基点で送ったりする
+	# _press_hit や _drag_start_pos が新しい並びに残ると、関係ないカートリッジに
+	# 当たったり、ずれた基点で送ったりする
 	_pressing = false
 	_dragging = false
 	_long_fired = false
@@ -971,16 +906,16 @@ func _place_cart(entry: Dictionary, o: float, src: Dictionary) -> void:
 	var dz := ao * 10.0 + maxf(0.0, -o) * 6.0
 	var comp := (220.0 + dz) / 220.0
 	var s := hi * scl * comp / float(src["hmm"])
-	# 掴んでいるカートリッジは少し大きく、少し浮かせて描く（複製のほうは浮かせない）
-	var lift := 0.0
-	if is_same(entry, src) and _grabbing and int(src.get("vi", -1)) == _target:
-		s *= 1.06
-		lift = 3.0
 	var x := o * 65.6 * comp
 	var yaw := -18.0 * (1.0 - f)
 	var pitch := -10.0 * (1.0 - f)
 	var roll := -4.0 * (1.0 - f)
-	mi.position = Vector3(x, _shelf_dy + 0.15 - 1.2 * f + lift, -DEPTH - dz)
+	if _cart_arrangement == "normal":
+		# 並び方が「通常」のときは、中央も左右と同じ真正面（角度を付けない）
+		yaw = 0.0
+		pitch = 0.0
+		roll = 0.0
+	mi.position = Vector3(x, _shelf_dy + 0.15 - 1.2 * f, -DEPTH - dz)
 	mi.rotation_degrees = Vector3(pitch, yaw, roll)
 	mi.scale = Vector3(s, s, s)
 	var fade := clampf((ao - 0.15) / 0.85, 0.0, 1.0)
@@ -1291,19 +1226,10 @@ func _drag_to(p: Vector2) -> void:
 	_press_last_pos = p
 	var dx := p.x - _press_pos.x
 	if not _dragging:
-		if _grabbing:
-			# 掴んだあとのドラッグは、掴んだカートリッジの位置を基点に数える
-			# （アニメーションの途中でも、基点がずれないように掴んだ位置へ寄せ切る）
-			_dragging = true
-			_drag_step_px = _measure_step_px()
-			_grab_v0 = _grab_v
-			_drag_start_pos = float(_grab_v)
-			_pos = _drag_start_pos
-			_anim_active = false
-		elif absf(dx) <= HOLD_RADIUS:
+		if absf(dx) <= HOLD_RADIUS:
 			# 保持半径の中では「送り」にしない。実機の指は長押しのあいだに
 			# 数十 px ぶれるのが普通で、少しでも動いたら送り扱いにすると
-			# 長押し（掴み）が永遠に成立しなかった
+			# 長押しが永遠に成立しなかった
 			return
 		else:
 			_dragging = true
@@ -1314,24 +1240,12 @@ func _drag_to(p: Vector2) -> void:
 	_pos = _drag_start_pos - dx / _drag_step_px
 	if _view.size() <= 1:
 		_pos = 0.0 # 項目が 1 つなら動かさない（循環の丸めが効かず、真ん中から外れてしまうため）
-	if _grabbing:
-		_grab_follow()
 	_layout(_pos)
 
 func _end_press() -> void:
 	if not _pressing:
 		return
 	_pressing = false
-	if _grabbing:
-		# 掴むのを終える：入れ替えていたら順序をアプリへ知らせ、動かしていなければメニューを開く
-		_grabbing = false
-		_dragging = false
-		if _grab_moved:
-			_finish_grab()
-			_start_anim(float(_grab_v))
-		else:
-			long_press_current()
-		return
 	if _dragging:
 		_dragging = false
 		# 一番近い仮想の位置に吸着する（端を越えていたら循環した先が真ん中になる）
@@ -1408,15 +1322,15 @@ func _process(delta: float) -> void:
 		_last_sa = sa
 		_on_viewport_resized()
 	_t += delta
-	# 長押しの判定（カートリッジを押したまま 500ms で掴む。真ん中以外も掴める）
-	if _pressing and not _dragging and not _long_fired and _press_hit >= 0:
+	# 長押しの判定（真ん中のカートリッジを押したまま 500ms でメニューを開く）
+	if _pressing and not _dragging and not _long_fired and _press_hit == _target and _press_hit >= 0:
 		if Time.get_ticks_msec() - _press_msec >= LONG_PRESS_MSEC:
 			_long_fired = true
-			_start_grab()
+			long_press_current()
 	# キー・ボタンの長押しの繰り返し（ボックス側の Android のキーリピートと
 	# 同じ間隔）。1 回で 1 つ動かし、アニメーションは今の位置から組み直される
 	# ので、押し続けると目標が先行して連続して流れる
-	if _held_dir != 0 and not _grabbing:
+	if _held_dir != 0:
 		var now := Time.get_ticks_msec()
 		if now - _held_from >= HOLD_REPEAT_DELAY_MSEC and now - _held_last >= HOLD_REPEAT_MSEC:
 			_held_last = now

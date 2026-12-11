@@ -386,7 +386,6 @@ static void fxLoadCheck(void) {
 
 static void udCapture(const int16_t* out, unsigned n);
 static void udFrame(int64_t workNs);
-static bool udDumpNow(const char* path);
 
 #ifdef __ANDROID__
 static void timerSlackThisThread(void);
@@ -2069,14 +2068,19 @@ static void diagLogOpen(void) {
  *   安定版: blip の出口は 32768Hz（libretro.c の SAMPLE_RATE）。
  *   GBA は setAudioBufferSize(min(2×1フレーム分, 0x4000))、フレームごとに
  *   「たまっている量の移動平均（α=1/180）」だけ読み、1 回で送る。
- *   GB は 512 ずつ読むが、setAudioBufferSize は 512 にしてはいけない。
+ *   GB は libretro と全く同じ組み立てにする（libretro.c の GB_SAMPLES=512）:
+ *   setAVStream で postAudioBuffer を登録し、setAudioBufferSize(512)。
  *   GB コアは blip のたまりが audio->samples（= setAudioBufferSize の値）に
- *   達すると、それ以上デルタを足さない（gb/audio.c の _sample のゲート）。
- *   libretro は runFrame の最中に AVStream の postAudioBuffer で 512 ずつ
- *   抜くため 512 でもゲートに当たらないが、このアプリは runFrame の後に
- *   まとめて抜くので、1 フレームの生産量（約549）+ 残りが上限を超え、
- *   毎フレーム約6.7%の音が作られなくなる。旧アプリと同じ 0x4000
- *   （コア側で 0x2000 に丸められる）を上限にしてゲートに当てない。 */
+ *   達すると、それ以上デルタを足さない（gb/audio.c の _sample のゲート）が、
+ *   たまりが上限に達した時点でコアが postAudioBuffer を呼び、512 ずつ
+ *   フレームの最中に抜けるのでゲートには当たらない。
+ *   かつての「フレーム後にまとめて抜く」形は2通りとも失敗した（波形で実証）:
+ *   512 のままだと生産ゲートに当たり毎フレーム約6.5%の音が作られなくなり、
+ *   0x4000 に広げると読みのケイデンスが崩れ、約7フレーム周期に振幅約2.4倍の
+ *   バースト（DC ステップの漏れ）が波形に入った（ブツブツの正体）。
+ *   抜いた音の提出先は従来どおり drainAudio(keep) に一本化する: コールバックは
+ *   gbFifo へ貯めるだけにし、先読み・巻き戻し・プローブ等の「使わない音」を
+ *   drainAudio(false) で捨てる意味論を変えない。 */
 #ifdef MGBA_DEV
 static double devSampleAvg = 0;
 
@@ -2119,13 +2123,46 @@ static void drainAudio(bool keep) {
 #else
 static double gbaSampleAvg = 0;
 
+/* GB の受け取り（libretro.c の _postAudioBuffer と同じ形）:
+ *   runFrame の最中、blip のたまりが 512 に達した時点でコアから呼ばれる。
+ *   左右を 512 ずつ読み、gbFifo へ貯める。提出は drainAudio(keep) が行う。 */
+#define GB_FIFO_FRAMES 0x8000
+static int16_t gbFifo[GB_FIFO_FRAMES * 2];
+static unsigned gbFifoLen = 0; /* gbFifo に貯まっているフレーム数 */
+static int16_t gbCbScratch[512 * 2];
+
+static void gbPostAudioBuffer(struct mAVStream* stream, blip_t* left, blip_t* right) {
+	(void) stream;
+	int produced = blip_read_samples(left, gbCbScratch, 512, true);
+	blip_read_samples(right, gbCbScratch + 1, 512, true);
+	if (produced <= 0) {
+		return;
+	}
+	if (gbFifoLen + (unsigned) produced <= GB_FIFO_FRAMES) {
+		memcpy(gbFifo + gbFifoLen * 2, gbCbScratch, (size_t) produced * 2 * sizeof(int16_t));
+		gbFifoLen += (unsigned) produced;
+	}
+	/* 満杯のときは読みだけして捨てる（生産ゲートを開けたままにする） */
+}
+
+static struct mAVStream gbStream = {
+	.videoDimensionsChanged = 0,
+	.audioRateChanged = 0,
+	.postVideoFrame = 0,
+	.postAudioFrame = 0,
+	.postAudioBuffer = gbPostAudioBuffer,
+};
+
 static void audioSetup(void) {
 	double fps = (double) core->frequency(core) / (double) core->frameCycles(core);
 	raSetInputRate(32768, fps);
 	blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), 32768);
 	blip_set_rates(core->getAudioChannel(core, 1), core->frequency(core), 32768);
 	if (core->platform(core) == mPLATFORM_GB) {
-		core->setAudioBufferSize(core, 0x4000); /* 上のコメント参照。512 は生産ゲートに当たる */
+		/* libretro.c と同じ順・同じ値（setAVStream → setAudioBufferSize(GB_SAMPLES)） */
+		gbFifoLen = 0;
+		core->setAVStream(core, &gbStream);
+		core->setAudioBufferSize(core, 512);
 	} else {
 		unsigned spf = (unsigned) (32768.0 * (double) core->frameCycles(core) / (double) core->frequency(core));
 		unsigned want = spf * 2;
@@ -2139,12 +2176,19 @@ static void drainAudio(bool keep) {
 	blip_t* left = core->getAudioChannel(core, 0);
 	blip_t* right = core->getAudioChannel(core, 1);
 	if (core->platform(core) == mPLATFORM_GB) {
-		while (blip_samples_avail(left) >= 512) {
-			int got = blip_read_samples(left, audioScratch, 512, true);
-			blip_read_samples(right, audioScratch + 1, 512, true);
-			if (got <= 0) break;
-			if (keep) raSubmit(audioScratch, (unsigned) got);
+		/* GB の音はフレームの最中に gbPostAudioBuffer が 512 ずつ読んで
+		 * gbFifo に貯めてある。ここでは貯まった分を提出するか捨てるかだけを
+		 * 行う。blip に残る 512 未満は libretro と同じく次フレームへ持ち越す。 */
+		if (keep) {
+			unsigned off = 0;
+			while (off < gbFifoLen) {
+				unsigned n = gbFifoLen - off;
+				if (n > 0x2000) n = 0x2000;
+				raSubmit(gbFifo + off * 2, n);
+				off += n;
+			}
 		}
+		gbFifoLen = 0;
 	} else {
 		int avail = blip_samples_avail(left);
 		gbaSampleAvg += ((double) avail - gbaSampleAvg) * (1.0 / 180.0);
@@ -4100,16 +4144,6 @@ JNIEXPORT void JNICALL JNI_FN(setKeys)(JNIEnv* env, jclass clazz, jint k) {
 		atomic_store(&inputChangedAt, nowNs());
 		atomic_store(&inputPending, true);
 	}
-}
-
-/* v1.14.3：直前 10 秒の出した音を WAV に書く */
-JNIEXPORT jboolean JNICALL JNI_FN(dumpSound)(JNIEnv* env, jclass clazz, jstring jpath) {
-	(void) clazz;
-	char* path = dupString(env, jpath);
-	if (!path) return JNI_FALSE;
-	bool ok = udDumpNow(path);
-	free(path);
-	return ok ? JNI_TRUE : JNI_FALSE;
 }
 
 /* v1.11.12：遊んでいる途中で変えた設定のうち、その場で変えても大丈夫なもの（色の式・色の仕上げ・音の加工）を反映する */

@@ -3,6 +3,7 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <ListPreference app:key="libraryStyle" app:title="@string/pg_libraryStyle_title" app:entries="@array/librarystyle_entries" app:entryValues="@array/librarystyle_values" app:defaultValue="list" app:useSimpleSummaryProvider="true" />
+    <ListPreference app:key="cartArrangement" app:title="@string/pg_cartArrangement_title" app:entries="@array/cartarrangement_entries" app:entryValues="@array/cartarrangement_values" app:defaultValue="angled" app:useSimpleSummaryProvider="true" />
     <ListPreference app:key="language" app:title="@string/pref_language" app:entries="@array/language_entries" app:entryValues="@array/language_values" app:defaultValue="" app:useSimpleSummaryProvider="true" app:persistent="false" />
 
     <!-- 自動更新（GitHub のリリースから） -->
@@ -291,6 +292,7 @@
         <SwitchPreferenceCompat app:key="updateWifiOnly" app:title="@string/pg_updateWifiOnly_title" app:summary="@string/pg_updateWifiOnly_summary" app:defaultValue="true" app:dependency="updateAuto" />
     </PreferenceScreen>
     <Preference app:key="resetAll" app:title="@string/pg_resetAll_title" app:summary="@string/pg_resetAll_summary" />
+    <Preference app:key="exitApp" app:title="@string/exit_app" />
 
 
 

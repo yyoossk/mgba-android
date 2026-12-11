@@ -23,7 +23,7 @@ static atomic_int udDumps = 0;
 /* 音声出力のスレッドから：出した音を覚える */
 static void udCapture(const int16_t* out, unsigned n) {
 	int16_t* a = udAudio;
-	if (!a) return; /* v1.14.3：いつも覚えておく（「音を記録して送る」で使う）。自動で書き出すのは設定を入れたときだけ */
+	if (!a) return; /* いつも覚えておく（音が途切れたときの自動書き出しで使う。書き出すのは設定を入れたときだけ） */
 	unsigned pos = atomic_load(&udAudioPos);
 	for (unsigned i = 0; i < n; ++i) {
 		unsigned p = (pos + i) % UD_FRAMES;
@@ -157,26 +157,6 @@ static void udFrame(int64_t workNs) {
 			free(j);
 		}
 	}
-}
-
-/* v1.14.3：今までの 10 秒の「実際に出した音」を WAV に書く（ゲームのメニュー「音を記録して送る」） */
-static bool udDumpNow(const char* path) {
-	int16_t* a = udAudio;
-	if (!a) return false;
-	FILE* f = fopen(path, "wb");
-	if (!f) return false;
-	unsigned pos = atomic_load(&udAudioPos);
-	uint32_t bytes = UD_FRAMES * 4;
-	fwrite("RIFF", 1, 4, f); udPut32(f, 36 + bytes); fwrite("WAVEfmt ", 1, 8, f);
-	udPut32(f, 16); udPut16(f, 1); udPut16(f, 2); udPut32(f, (uint32_t) SAMPLE_RATE); udPut32(f, (uint32_t) SAMPLE_RATE * 4); udPut16(f, 4); udPut16(f, 16);
-	fwrite("data", 1, 4, f); udPut32(f, bytes);
-	for (unsigned i = 0; i < UD_FRAMES; ++i) {
-		unsigned p = (pos + i) % UD_FRAMES;
-		udPut16(f, (uint16_t) a[p * 2]);
-		udPut16(f, (uint16_t) a[p * 2 + 1]);
-	}
-	fclose(f);
-	return true;
 }
 
 #endif

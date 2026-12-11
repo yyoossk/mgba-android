@@ -27,6 +27,7 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.view.WindowManager
+import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -3270,12 +3271,40 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         confirmStateVersion(file) { loadStateOrSwitch(file, getString(R.string.state_loaded, slot)) }
     }
 
-    /** 項目の一覧を出す。戻るで閉じたら、parent があればそこへ戻る（RetroArch のメニューと同じ） */
-    private fun showItems(title: String, items: List<Pair<String, () -> Unit>>, parent: (() -> Unit)?) {
+    /**
+     * 項目の一覧を出す。戻るで閉じたら、parent があればそこへ戻る（RetroArch のメニューと同じ）。
+     * onSide があるときは、選んでいる行でコントローラーの十字キー左右が効く（上下移動・決定・戻るは従来どおり）。
+     * onSide は（行, 向き -1=左/+1=右）を受けて、書き換える行と新しい文言の対応を返す（その行で左右が効かなければ null）。
+     */
+    private fun showItems(title: String, items: List<Pair<String, () -> Unit>>, parent: (() -> Unit)?,
+                          onSide: ((Int, Int) -> Map<Int, String>?)? = null) {
+        val labels = items.map { it.first }.toTypedArray()
         val d = showDialog(PadDialog(this)
             .setTitle(title)
-            .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() })
+            .setItems(labels) { _, which -> items[which].second() })
         if (parent != null) d.setOnCancelListener { parent() }
+        if (onSide != null) {
+            val lv = d.listView
+            lv?.setOnKeyListener { _, keyCode, event ->
+                if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                val dir = when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> -1
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> 1
+                    else -> return@setOnKeyListener false
+                }
+                val pos = lv.selectedItemPosition
+                if (pos < 0) return@setOnKeyListener false
+                val updates = onSide(pos, dir) ?: return@setOnKeyListener false
+                for ((p, text) in updates) if (p in labels.indices) labels[p] = text
+                (lv.adapter as? ArrayAdapter<*>)?.notifyDataSetChanged()
+                for ((p, text) in updates) {
+                    val row = lv.getChildAt(p - lv.firstVisiblePosition) ?: continue
+                    val tv = row as? TextView ?: row.findViewById<TextView>(android.R.id.text1)
+                    tv?.text = text
+                }
+                true
+            }
+        }
     }
 
     private fun sub(label: Int) = getString(label) + "  ›"
@@ -3285,8 +3314,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val items = ArrayList<Pair<String, () -> Unit>>()
         val slot = stateSlot
         items += getString(R.string.menu_resume) to { } // 閉じればゲームに戻る
-        items += getString(R.string.menu_save_slot, slot) to { saveSlot(slot) }
-        items += getString(R.string.menu_load_slot, slot) to { loadSlot(slot) }
+        items += getString(R.string.menu_save_slot, slot) to { saveSlot(stateSlot) } // スロットは左右で変わるので、その時点の番号で動く
+        items += getString(R.string.menu_load_slot, slot) to { loadSlot(stateSlot) }
+        val slotRow = items.size
         items += getString(R.string.menu_slot_choose, slot) to { chooseStateSlot() }
         if (NativeLib.canUndoLoadState()) items += getString(R.string.menu_undo_load) to {
             val ok = NativeLib.undoLoadState()
@@ -3294,7 +3324,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
         items += getString(if (fastForward) R.string.menu_ff_stop else R.string.menu_ff_start) to { toggleFastForward() }
         if (!linked) items += getString(R.string.menu_slow) to { chooseSlowMotion() }
-        items += getString(R.string.menu_screenshot) to { takeScreenshot() }
         // ロールバック通信の観戦中：空いた席に入る
         if (netPlan?.method == NetMethod.ROLLBACK && (NativeLib.getRollbackStats()?.let { it.size > 9 && it[0] == 2 && it[9] == 0 } == true)) {
             items += getString(R.string.rb_join_seat) to {
@@ -3315,7 +3344,17 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         items += sub(R.string.menu_cat_help) to { showHelpMenu() }
         items += getString(R.string.menu_reset) to { NativeLib.reset() }
         items += getString(R.string.menu_quit) to { finish() }
-        showItems(NativeLib.getGameTitle().trim().ifEmpty { romName.substringBeforeLast('.') }, items, null)
+        showItems(NativeLib.getGameTitle().trim().ifEmpty { romName.substringBeforeLast('.') }, items, null) { pos, dir ->
+            // 「ステートのスロット」の行にいるときだけ、十字キー左右で番号をその場で変える（端では反対側へ回る）
+            if (pos != slotRow) null else {
+                val next = (stateSlot - 1 + dir + SLOTS) % SLOTS + 1
+                stateSlot = next
+                mapOf(
+                    slotRow - 2 to getString(R.string.menu_save_slot, next),
+                    slotRow - 1 to getString(R.string.menu_load_slot, next),
+                    slotRow to getString(R.string.menu_slot_choose, next))
+            }
+        }
     }
 
     /** スロットを選ぶ（スロットごとの絵と日時つき） */
@@ -3330,13 +3369,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     private fun showStateMenu() {
         val items = ArrayList<Pair<String, () -> Unit>>()
-        items += getString(R.string.menu_save_pick) to { showStateSlots(save = true) }
-        items += getString(R.string.menu_load_pick) to { showStateSlots(save = false) }
         items += getString(R.string.menu_state_export) to { exportState.launch(store.saveKey(romName) + "_" + MediaSaver.stamp() + ".ss") }
         items += getString(R.string.menu_state_import) to { importState.launch(arrayOf("*/*")) }
         items += getString(R.string.menu_state_export_ra) to { exportState.launch(store.saveKey(romName) + ".state") } // RetroArch（mGBA コア）はこの形をそのまま読める
         items += getString(R.string.menu_restart_fresh) to { confirmFresh() }
-        items += getString(R.string.menu_send_sound) to { sendSound() }
         showItems(getString(R.string.menu_cat_state), items, ::showMainMenu)
     }
 
@@ -3345,9 +3381,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         items += getString(R.string.menu_screenshot) to { takeScreenshot() }
         items += getString(if (recorder != null) R.string.menu_record_stop else R.string.menu_record_start) to { if (recorder != null) stopRecording() else startRecording() }
         items += getString(R.string.menu_movie) to { showMovieMenu() }
-        if (Build.VERSION.SDK_INT >= 26 && packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
-            items += getString(R.string.menu_pip) to { enterPip() }
-        }
         showItems(getString(R.string.menu_cat_record), items, ::showMainMenu)
     }
 
@@ -3429,19 +3462,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (loaded && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) NativeLib.setPaused(false)
     }
 
-    /** v1.14.3：直前 10 秒の「実際に出した音」を WAV にして送る（ブチブチなどを確かめる用） */
-    private fun sendSound() {
-        runCatching {
-            val dir = File(cacheDir, "sound").apply { mkdirs() }
-            dir.listFiles()?.forEach { it.delete() }
-            val f = File(dir, "sound_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date()) + ".wav")
-            if (!NativeLib.dumpSound(f.absolutePath)) error("no sound")
-            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", f)
-            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("audio/wav").putExtra(Intent.EXTRA_STREAM, uri)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), getString(R.string.menu_send_sound)))
-        }.onFailure { Toast.makeText(this, R.string.send_sound_failed, Toast.LENGTH_LONG).show() }
-    }
-
     /** 自動ステートセーブを使わず、電池セーブから始め直す */
     private fun confirmFresh() {
         showDialog(PadDialog(this)
@@ -3468,64 +3488,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 config.game.edit().putString("battlechip", chip.toString()).apply()
             }
             .setNegativeButton(android.R.string.cancel, null))
-    }
-
-    private fun showStateSlots(save: Boolean) {
-        val fmt = SimpleDateFormat("M/d HH:mm", Locale.JAPAN)
-        val d = resources.displayMetrics.density
-        val list = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding((12 * d).toInt(), (8 * d).toInt(), (12 * d).toInt(), 0)
-        }
-        lateinit var dialog: AlertDialog
-        val slots = if (save) (1..SLOTS) else (0..SLOTS)
-        for (slot in slots) {
-            val file = store.stateFile(romName, slot)
-            if (slot == 0 && !file.exists()) continue
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding((6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt())
-                isClickable = true
-                setBackgroundResource(android.R.drawable.list_selector_background)
-            }
-            val thumb = ImageView(this).apply {
-                layoutParams = LinearLayout.LayoutParams((96 * d).toInt(), (64 * d).toInt())
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                setBackgroundColor(0xFF222222.toInt())
-                val t = store.stateThumb(romName, slot)
-                if (file.exists() && t.exists()) setImageBitmap(BitmapFactory.decodeFile(t.absolutePath))
-            }
-            val label = TextView(this).apply {
-                setPadding((12 * d).toInt(), 0, 0, 0)
-                textSize = 16f
-                text = (if (slot == 0) getString(R.string.slot_auto) else getString(R.string.slot_label, slot)) + "\n" +
-                    if (file.exists()) fmt.format(Date(file.lastModified())) else getString(R.string.slot_empty)
-            }
-            row.addView(thumb)
-            row.addView(label)
-            row.setOnClickListener {
-                if (slot >= 1) stateSlot = slot // 選んだスロットを、メニューの上のセーブ・ロードでも使う
-                if (save) {
-                    val ok = NativeLib.saveState(file.absolutePath)
-                    if (ok) { saveThumb(slot); markStateVersion(file) }
-                    Toast.makeText(this, if (ok) getString(R.string.state_saved, slot) else getString(R.string.state_failed), Toast.LENGTH_SHORT).show()
-                } else {
-                    if (!file.exists()) {
-                        Toast.makeText(this, R.string.slot_empty, Toast.LENGTH_SHORT).show()
-                        return@setOnClickListener
-                    }
-                    confirmStateVersion(file) { loadStateOrSwitch(file, getString(R.string.state_loaded, slot)) }
-                }
-                dialog.dismiss()
-            }
-            list.addView(row)
-        }
-        dialog = showDialog(PadDialog(this)
-            .setTitle(if (save) R.string.menu_save_state else R.string.menu_load_state)
-            .setView(android.widget.ScrollView(this).apply { addView(list) })
-            .setNegativeButton(android.R.string.cancel) { _, _ -> showStateMenu() })
-        dialog.setOnCancelListener { showStateMenu() } // 戻るで「ステート」の中へ戻る
     }
 
     companion object {

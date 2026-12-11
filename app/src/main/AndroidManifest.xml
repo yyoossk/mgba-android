@@ -136,6 +136,7 @@
         <!-- 自動更新：PackageInstaller の結果を受け取る -->
         <receiver android:name=".Updater$UpdateReceiver" android:exported="false" />
         <activity android:name=".SettingsActivity" android:exported="false" />
+        <activity android:name=".ReorderActivity" android:exported="false" />
         <activity android:name=".CheatsActivity" android:exported="false" />
         <activity android:name=".SkinBrowserActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
     </application>

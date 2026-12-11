@@ -20,12 +20,14 @@ signal cart_chosen(index: int, entry: Dictionary)
 signal cart_long_pressed(index: int, entry: Dictionary)
 signal filter_changed(filter_id: String)
 signal settings_requested()
-signal order_changed(oid_order: Array, focus_oid: int)
 
 const PLUGIN_NAME := "CartMenuPlugin"
 
 var games: Array = []
 var current_filter: String = "all"
+# カートリッジの並び方（アプリの設定 cartArrangement）:
+# "angled" = 中央は角度付き（今まで通り、既定）、"normal" = 中央も真正面
+var cart_arrangement: String = "angled"
 # 現在真ん中に選ばれているゲームの一覧内 index (渡された一覧全体の
 # 中の位置) と、その要素。shelf.gd が選択のたびに更新する。
 var current_index: int = 0
@@ -42,10 +44,18 @@ func _ready() -> void:
 		# コントローラーのボタン（アプリが受け取って、ここへ知らせる）
 		if _plugin != null and _plugin.has_signal("command"):
 			_plugin.connect("command", _on_plugin_command)
+		# カートリッジの並び方（アプリの設定 cartArrangement。専用シグナルで
+		# 届く形にも受けられるようにしておく。command 経由の形は
+		# _on_plugin_command 側で受ける）
+		if _plugin != null and _plugin.has_signal("cart_arrangement_set"):
+			_plugin.connect("cart_arrangement_set", _on_plugin_cart_arrangement_set)
 
 # shelf.gd から呼ばれる。棚への委譲先を登録する。
 func bind_shelf(shelf_node: Node) -> void:
 	_shelf = shelf_node
+	# 並び方が先に届いていたら、登録された棚へそのまま渡す
+	if _shelf != null and _shelf.has_method("apply_cart_arrangement"):
+		_shelf.apply_cart_arrangement(cart_arrangement)
 
 # --- アプリ → Godot -------------------------------------------------
 
@@ -54,9 +64,24 @@ func _on_plugin_games_set(json_text: String) -> void:
 	if typeof(parsed) == TYPE_ARRAY:
 		set_games(parsed)
 
+# アプリから届いたカートリッジの並び方（専用シグナルで届いたとき）。
+func _on_plugin_cart_arrangement_set(value: String) -> void:
+	set_cart_arrangement(value)
+
+# カートリッジの並び方を受ける（アプリの設定 cartArrangement）。
+# "normal" / "angled" 以外が来たら既定の "angled" として扱い、棚へ渡す。
+func set_cart_arrangement(value: String) -> void:
+	cart_arrangement = "normal" if value == "normal" else "angled"
+	if _shelf != null and _shelf.has_method("apply_cart_arrangement"):
+		_shelf.apply_cart_arrangement(cart_arrangement)
+
 # アプリから届いたコントローラーの操作。
 #   left / right：送る、choose：遊ぶ、menu：メニュー、tab_prev / tab_next：絞り込み、settings：歯車
+#   cartArrangement:normal / cartArrangement:angled：カートリッジの並び方
 func _on_plugin_command(cmd: String) -> void:
+	if cmd.begins_with("cartArrangement:"):
+		set_cart_arrangement(cmd.trim_prefix("cartArrangement:"))
+		return
 	match cmd:
 		"left":
 			move(-1)
@@ -148,13 +173,6 @@ func notify_settings() -> void:
 	settings_requested.emit()
 	if _plugin != null:  # Java のプラグインの関数は has_method では見えない（いつも false）ので確かめずに呼ぶ
 		_plugin.call("onSettingsRequested")
-
-# 棚でドラッグ並べ替えが終わったときに shelf.gd が呼ぶ。
-# oid_order は、渡された一覧の中での位置（_oid）の新しい順序。アプリ側が ROM 名に直して保存する。
-func notify_order_changed(oid_order: Array, focus_oid: int) -> void:
-	order_changed.emit(oid_order, focus_oid)
-	if _plugin != null:  # Java のプラグインの関数は has_method では見えない（いつも false）ので確かめずに呼ぶ
-		_plugin.call("onOrderChanged", JSON.stringify({"order": oid_order, "focus": focus_oid}))
 
 func _emit_filter_changed(filter_id: String) -> void:
 	filter_changed.emit(filter_id)

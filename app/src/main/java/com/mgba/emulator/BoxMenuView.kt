@@ -70,7 +70,11 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     var onLaunch: ((RomStore.RomEntry) -> Unit)? = null
     var onMenu: ((RomStore.RomEntry) -> Unit)? = null
     var onSettings: (() -> Unit)? = null
-    /** ドラッグで並べ替えたとき：表示中の一覧（submit で渡された分）の新しい順序（ROM 名）を知らせる */
+    /**
+     * 旧：ドラッグで並べ替えたときの順序の知らせ。並べ替えは設定の「並び変え」
+     * （ReorderActivity）に一本化したので、この View からはもう呼ばない
+     * （MainActivity 側の受け口を残すため、宣言だけ残している）
+     */
     var onReorder: ((List<String>) -> Unit)? = null
     lateinit var store: RomStore
     lateinit var lib: android.content.SharedPreferences
@@ -81,13 +85,11 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         // 古い行き先へ pos を書き続けて、止まる位置と選んでいる項目が食い違う。止めておく
         // （並べ替え直後の保存→再表示でも、行き先は今の項目なので見た目は変わらない）
         anim?.cancel()
-        // 触っている最中に一覧が差し替わると、掴んだ番号（grabIndex）が新しい並びでは
-        // 範囲外になり、次の移動で落ちる。差し替えの前に、進行中の操作を終わらせる
+        // 触っている最中に一覧が差し替わると、押した位置の記録が新しい並びでは
+        // 食い違う。差し替えの前に、進行中の操作を終わらせる
         if (touchState != 0) {
             removeCallbacks(longPressRunnable)
             touchState = 0
-            grabIndex = -1
-            grabMoved = false
             dragging = false
         }
         all = list
@@ -130,7 +132,7 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     // ---- 状態 ---------------------------------------------------------------
     private var all: List<RomStore.RomEntry> = emptyList()
-    private var view: MutableList<RomStore.RomEntry> = ArrayList()   // タブで絞った一覧（ドラッグで入れ替えるので可変）
+    private var view: MutableList<RomStore.RomEntry> = ArrayList()   // タブで絞った一覧
     private var tabIds: List<Int> = listOf(TAB_ALL, 2, 1, 0)   // 今出ているタブ（お気に入りがあるときだけ TAB_FAV が入る）
     private var tabId = TAB_ALL                                // 今選んでいるタブ
     private var pos = 0f                                       // 今見えている位置（小数。0 ＝ 1 つ目が真ん中。循環で端を越えた分も数える）
@@ -485,13 +487,10 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             val ao = abs(o)
             val e = view[i]
             val s = scaleAt(o)
-            // 掴んでいるボックスは少し大きく、少し浮かせて描く
-            val gs = if (v == grabV && touchState == 3) 1.05f else 1f
-            val lift = if (v == grabV && touchState == 3) 6f * u else 0f
-            val w = ws[i] * s * gs; val h = hs[i] * s * gs
+            val w = ws[i] * s; val h = hs[i] * s
             val cx = width / 2f + centersV.getValue(v)
             // Godot では隣は少し下がる（棚の縦オフセット -1.2 ローカル ≒ 7 単位）
-            val icy = cy + 6.8f * u * min(ao, 1f) - lift
+            val icy = cy + 6.8f * u * min(ao, 1f)
             val r = RectF(cx - w / 2, icy - h / 2, cx + w / 2, icy + h / 2)
             if (r.right < -w || r.left > width + w) continue
             boxRects[v] = r   // キーは仮想の位置（循環で同じ項目が両側に出ることがあるため）
@@ -605,57 +604,32 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     /*
      * タッチは GestureDetector に任せず、ここで状態を持つ。前は GestureDetector の
      * 長押しが、指の微振れ（システムのタッチスロップ超過）でキャンセルされ、
-     * 実機では長押しの掴みが成立しなかった。3D 側（shelf.gd）と同じ考え方にする：
+     * 実機では長押しが成立しなかった。3D 側（shelf.gd）と同じ考え方にする：
      * 押した場所から保持半径（44 単位）を超えて動いたら「送り」、半径の中で
-     * 500ms 止まったら「掴み」。掴んだあとのドラッグは、掴んだ時点の指の位置と
-     * 棚の位置を基点に数える（前は押した時点の基点のままで、掴んだボックスが
-     * 別の場所へ跳んでいた）。
+     * 500ms 止まったら「長押し」（押したボックスを真ん中へ動かしてメニューを開く）。
+     * 並べ替えは設定の「並び変え」（ReorderActivity）に一本化したので、
+     * 長押しで順序を変えることはしない。
      */
     private var dragging = false
     private var dragStartPos = 0f
-    /** 長押しで掴んでいるボックス（view の中の位置。-1 = 掴んでいない）と、掴んでから入れ替えたか */
-    private var grabIndex = -1
-    /** 掴んでいるボックスの仮想の位置（循環で端を越えた分も数えた位置） */
-    private var grabV = 0
-    private var grabMoved = false
 
-    private var touchState = 0          // 0=無し 1=未定（タップか長押しか送りか） 2=送り 3=掴み
+    private var touchState = 0          // 0=無し 1=未定（タップか長押しか送りか） 2=送り
     private var downX = 0f
     private var downY = 0f
-    private var lastX = 0f
     private var downTime = 0L
     /** 押したボックスの仮想の位置（Int.MIN_VALUE = 当たり無し。仮想の位置は負にもなるので -1 を目印にできない） */
     private var downHit = Int.MIN_VALUE
     private var downOnUi = false
-    private var grabStartX = 0f
-    private var grabStartPos = 0f
     private val holdPx: Float get() = 44f * u   // 保持半径（Godot 側の HOLD_RADIUS と同じ 44 単位）
-    private val longPressRunnable = Runnable { tryGrab() }
+    private val longPressRunnable = Runnable { fireLongPress() }
 
-    /** 仮想の位置 a と b（= a の隣）の項目を入れ替える（番号は循環で丸める） */
-    private fun swapWrapped(a: Int, b: Int): Boolean {
-        val i = wrapIndex(a); val j = wrapIndex(b)
-        if (i == j || i !in view.indices || j !in view.indices) return false
-        val t = view[i]; view[i] = view[j]; view[j] = t
-        grabMoved = true
-        return true
-    }
-
-    /** 長押しが成立した：押したボックスを掴む（並べ替え）。動かさずに離したらメニューを開く */
-    private fun tryGrab() {
+    /** 長押しが成立した：押したボックスを真ん中へ動かして、そのゲームのメニューを開く（順序は変えない） */
+    private fun fireLongPress() {
         if (touchState != 1) return
         if (downHit == Int.MIN_VALUE || view.isEmpty()) return
-        anim?.cancel()
-        targetV = downHit
-        target = wrapIndex(downHit)
-        pos = downHit.toFloat()
-        grabIndex = target
-        grabV = downHit
-        grabMoved = false
-        grabStartX = lastX
-        grabStartPos = downHit.toFloat()
-        touchState = 3
-        invalidate()
+        touchState = 0   // この指の残り（動かす・離す）では何もしない
+        moveToVirtual(downHit)
+        view.getOrNull(wrapIndex(downHit))?.let { onMenu?.invoke(it) }
     }
 
     /** 送りの歩幅（隣どうしの中心の間。描画で測った値。無いときは画面幅の 0.406 倍） */
@@ -667,37 +641,6 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         // 端で止めずにそのまま送る（循環で反対側の項目が続いて現れる）
         pos = dragStartPos - (x - downX) / stepPx()
         invalidate()
-    }
-
-    private fun grabTo(x: Float) {
-        if (grabIndex !in view.indices || view.size <= 1) return
-        pos = grabStartPos - (x - grabStartX) / stepPx()
-        // 掴んでいるボックスは真ん中に残るよう、棚が動いた分だけ隣と入れ替える（端では循環する）
-        while (grabV < pos.roundToInt()) { if (!swapWrapped(grabV, grabV + 1)) break; grabV++ }
-        while (grabV > pos.roundToInt()) { if (!swapWrapped(grabV - 1, grabV)) break; grabV-- }
-        grabIndex = wrapIndex(grabV)
-        targetV = grabV
-        target = grabIndex
-        invalidate()
-    }
-
-    /** 掴むのを終える：入れ替えていたら順序を保存してもらい、動かしていなければメニューを開く */
-    private fun finishGrab() {
-        val gi = grabIndex
-        val moved = grabMoved
-        grabIndex = -1
-        grabMoved = false
-        dragging = false
-        moveToVirtual(pos.roundToInt())
-        if (moved) {
-            // タブで絞った分を、表示中の一覧（all）の順序へ戻してから知らせる
-            val mergedNames = Library.mergeVisibleOrder(all.map { it.name }, view.map { it.name })
-            val byName = all.associateBy { it.name }
-            all = mergedNames.mapNotNull { byName[it] }
-            onReorder?.invoke(mergedNames)
-        } else {
-            view.getOrNull(gi)?.let { onMenu?.invoke(it) }
-        }
     }
 
     private fun handleTap(x: Float, y: Float) {
@@ -718,7 +661,7 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 anim?.cancel()
                 dragging = false
                 dragStartPos = pos
-                downX = event.x; downY = event.y; lastX = event.x
+                downX = event.x; downY = event.y
                 downTime = android.os.SystemClock.uptimeMillis()
                 downHit = hitBox(event.x, event.y) ?: Int.MIN_VALUE
                 downOnUi = tabRects.any { it.contains(event.x, event.y) } || gearRect.contains(event.x, event.y)
@@ -728,7 +671,6 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
-                lastX = event.x
                 when (touchState) {
                     1 -> if (!downOnUi && abs(event.x - downX) > holdPx) {
                         removeCallbacks(longPressRunnable)
@@ -737,7 +679,6 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                         scrollTo(event.x)
                     }
                     2 -> scrollTo(event.x)
-                    3 -> grabTo(event.x)
                 }
                 return true
             }
@@ -746,7 +687,6 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 val st = touchState
                 touchState = 0
                 when (st) {
-                    3 -> finishGrab()
                     2 -> { dragging = false; moveToVirtual(pos.roundToInt()) } // 惰性はない：一番近いものに吸着（端を越えていたら循環した先）
                     1 -> if (android.os.SystemClock.uptimeMillis() - downTime <= 600) handleTap(event.x, event.y)
                 }

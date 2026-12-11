@@ -31,6 +31,7 @@ class CartMenuPlugin(godot: Godot) : GodotPlugin(godot) {
     override fun getPluginSignals(): Set<SignalInfo> = setOf(
         SignalInfo("games_set", String::class.java),
         SignalInfo("command", String::class.java),
+        SignalInfo("cart_arrangement_set", String::class.java),
     )
 
     /** コントローラーの操作を棚へ知らせる（left / right / choose / menu / tab_prev / tab_next / settings） */
@@ -69,9 +70,32 @@ class CartMenuPlugin(godot: Godot) : GodotPlugin(godot) {
     }
 
     private fun resend() {
+        resendArrangement()
         val json = lastJson ?: return
         // Godot がまだ動き出していないときは送れない（動き出したら onGodotMainLoopStarted でもう一度送る）
         runCatching { runOnRenderThread { runCatching { emitSignal("games_set", json) } } }
+    }
+
+    /** カートリッジの並び方（共通設定 cartArrangement。"normal" = 中央も真正面、"angled" = 斜め。既定は "angled"） */
+    private var cartArrangement: String = "angled"
+
+    /**
+     * 並び方を棚へ渡す。Godot 側（menu_bridge.gd）の受け口に合わせ、2 つの形で送る：
+     *   専用シグナル "cart_arrangement_set"（値は "normal" / "angled" の文字列そのまま）
+     *   既存の "command" シグナルで "cartArrangement:normal" / "cartArrangement:angled"
+     * 一覧と一緒に送り直す（resend）ので、Godot 側の準備ができる前でも、できたときに届く
+     */
+    fun setCartArrangement(value: String) {
+        cartArrangement = if (value == "normal") "normal" else "angled"
+        resendArrangement()
+    }
+
+    private fun resendArrangement() {
+        val v = cartArrangement
+        runCatching { runOnRenderThread {
+            runCatching { emitSignal("cart_arrangement_set", v) }
+            runCatching { emitSignal("command", "cartArrangement:$v") }
+        } }
     }
 
     fun setGames(games: List<CartMenuGame>) {

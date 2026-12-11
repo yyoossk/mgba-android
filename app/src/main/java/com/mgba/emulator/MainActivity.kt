@@ -505,6 +505,7 @@ class MainActivity : AppCompatActivity() {
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
             R.id.action_sort -> chooseSort()
+            R.id.action_reorder -> openReorder()
             R.id.action_view_mode -> MenuStyle.choose(this) { applyViewMode() }
             R.id.action_only_fav -> {
                 val on = !item.isChecked
@@ -660,11 +661,12 @@ class MainActivity : AppCompatActivity() {
         refresh()
     }
 
-    /** ボックスアートのメニューの歯車：3D のメニューと同じ項目（0 設定・1 並べ替え・2 お気に入り・3 シンプル・4 追加） */
+    /** ボックスアートのメニューの歯車：3D のメニューと同じ項目（7 見た目・8 並び変え・0 設定・1 並べ替え・2 お気に入り・4 追加） */
     private fun showBoxMenuGear() {
         // 一番上は「メニューの見た目」（どのメニューでも同じ 1 つの項目。v1.16.7）
         val items = ArrayList<Pair<String, Int>>()
         items += getString(R.string.pg_libraryStyle_title) to 7
+        items += getString(R.string.menu_reorder) to 8
         items += getString(R.string.settings_title) to 0
         items += getString(R.string.menu_sort) to 1
         items += (if (lib.getBoolean("onlyFavorites", false)) "✓ " else "") + getString(R.string.menu_only_fav) to 2
@@ -783,18 +785,23 @@ class MainActivity : AppCompatActivity() {
             }.show()
     }
 
-    /** 3D の画面の歯車（番号が届かなかったとき）：メニューの見た目・設定・並べ替え・お気に入りだけ・ゲームを追加 */
+    /** 3D の画面の歯車（番号が届かなかったとき）：メニューの見た目・並び変え・設定・並べ替え・お気に入りだけ・ゲームを追加 */
     private fun showCart3dSettings() {
-        val codes = intArrayOf(7, 0, 1, 2, 4)
-        // お気に入りが無いときは「お気に入りだけ表示」の行（4 番目）を灰色にして選べなくする
-        val disabled = if (!favToggleEnabled()) setOf(3) else emptySet()
+        val codes = intArrayOf(7, 8, 0, 1, 2, 4)
+        // お気に入りが無いときは「お気に入りだけ表示」の行（5 番目）を灰色にして選べなくする
+        val disabled = if (!favToggleEnabled()) setOf(4) else emptySet()
         PadDialog(this)
-            .setItemsGreyed(arrayOf(getString(R.string.pg_libraryStyle_title), getString(R.string.settings_title), getString(R.string.menu_sort),
+            .setItemsGreyed(arrayOf(getString(R.string.pg_libraryStyle_title), getString(R.string.menu_reorder), getString(R.string.settings_title), getString(R.string.menu_sort),
                 (if (lib.getBoolean("onlyFavorites", false)) "✓ " else "") + getString(R.string.menu_only_fav),
                 getString(R.string.add_title)), disabled) { which ->
                 cart3dSettingsItem(codes[which])
             }
             .show()
+    }
+
+    /** 並び変え専用の画面を開く（3 つのメニュー共通。戻ってきたら onResume の refresh で新しい順序が反映される） */
+    private fun openReorder() {
+        startActivity(Intent(this, ReorderActivity::class.java))
     }
 
     /** 歯車のメニューの項目（3D の棚から番号で受け取ることもある） */
@@ -820,6 +827,7 @@ class MainActivity : AppCompatActivity() {
                 applyViewMode()
             }
             7 -> MenuStyle.choose(this) { applyViewMode() } // メニューの見た目
+            8 -> openReorder() // 並び変え（専用の画面で、保存を押したときだけ記録する）
             else -> findViewById<View>(R.id.add)?.performClick()
         }
     }

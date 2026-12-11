@@ -492,6 +492,23 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             key == "log" -> LogDialog.show(requireContext())
             key == "padCalibrate" -> activity?.let { a -> PadCalibrate.show(a) { updateSummaries() } }
             key == "padChecker" -> activity?.let { a -> PadChecker.show(a) }
+            key == "exitApp" -> {
+                // 設定の一番下：「mGBAを終了」。押したら、本当に終了するか聞いてからアプリを終わる
+                val ctx = requireContext()
+                PadDialog(ctx)
+                    .setTitle(R.string.exit_app_confirm_title)
+                    .setMessage(R.string.exit_app_confirm_msg)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.exit_app_do) { _, _ ->
+                        val act = activity ?: return@setPositiveButton
+                        act.finishAffinity()
+                        // 本体のプロセスも終える（棚の画面はタスクごと終わり、向こうの onDestroy で自プロセスも終わる）
+                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                            android.os.Process.killProcess(android.os.Process.myPid())
+                        }, 300)
+                    }
+                    .show()
+            }
             key == "resetAll" -> {
                 val ctx = requireContext()
                 PadDialog(ctx)

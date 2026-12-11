@@ -28,6 +28,18 @@ class CartMenuFragment : GodotFragment() {
 
     private var plugin: CartMenuPlugin? = null
     private var pendingGames: List<CartMenuGame>? = null
+    private var pendingArrangement: String? = null
+
+    /** Godot の画面ができると下の帯が出直すことがあるので、画面が前に来るたび・できた直後に隠し直す */
+    override fun onResume() {
+        super.onResume()
+        activity?.let { SystemBars.hide(it) }
+    }
+
+    override fun onViewCreated(view: android.view.View, savedInstanceState: android.os.Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        view.post { activity?.let { SystemBars.hide(it) } }
+    }
 
     override fun getHostPlugins(godot: Godot): MutableSet<GodotPlugin> {
         val p = CartMenuPlugin(godot)
@@ -36,6 +48,10 @@ class CartMenuFragment : GodotFragment() {
         pendingGames?.let {
             p.setGames(it)
             pendingGames = null
+        }
+        pendingArrangement?.let {
+            p.setCartArrangement(it)
+            pendingArrangement = null
         }
         return mutableSetOf(p)
     }
@@ -55,6 +71,16 @@ class CartMenuFragment : GodotFragment() {
             p.setGames(games)
         } else {
             pendingGames = games
+        }
+    }
+
+    /** カートリッジの並び方（"normal" / "angled"）を棚へ渡す。プラグインができる前なら覚えておく */
+    fun setCartArrangement(value: String) {
+        val p = plugin
+        if (p != null) {
+            p.setCartArrangement(value)
+        } else {
+            pendingArrangement = value
         }
     }
 

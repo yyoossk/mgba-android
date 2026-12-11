@@ -33,8 +33,17 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 没入表示：画面の端まで棚を描き、スマホ標準の下のメニュー（ナビゲーションバー）を出さない。
+        // Godot の画面ができると帯が出直すことがあるので、帯が見えたらすぐ隠し直す見張りも付ける
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         val box = FrameLayout(this).apply { id = R.id.cart3d_container }
         setContentView(box)
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { v, insets ->
+            if (insets.isVisible(androidx.core.view.WindowInsetsCompat.Type.navigationBars())) {
+                v.post { SystemBars.hide(this) }
+            }
+            insets
+        }
 
         val f = (supportFragmentManager.findFragmentById(R.id.cart3d_container) as? CartMenuFragment)
             ?: CartMenuFragment().also {
@@ -42,13 +51,20 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             }
         f.listener = this
         f.setGames(readGames())
+        f.setCartArrangement(cartArrangement())
         fragment = f
         SystemBars.hide(this)
+        window.decorView.post { SystemBars.hide(this) } // Godot の画面ができたあとにも隠す
     }
+
+    /** カートリッジの並び方（共通設定 cartArrangement："normal" = 中央も真正面、"angled" = 斜め。既定は "angled"） */
+    private fun cartArrangement(): String =
+        GameConfig.globalPrefs(this).getString("cartArrangement", "angled")?.takeIf { it == "normal" } ?: "angled"
 
     override fun onResume() {
         super.onResume()
         SystemBars.hide(this)
+        fragment?.setCartArrangement(cartArrangement()) // 設定で並び方を変えて戻ってきたら、棚へ送り直す
         // 設定で「シンプルなメニュー」に変えて戻ってきたら、3D の棚を閉じて一覧にする
         if (!done && GameConfig.globalPrefs(this).getString("libraryStyle", "list") != "cart") {
             done = true
@@ -167,13 +183,13 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             settingsMenuOpen = true
             val prefs = Library.prefs(this)
             // 一番上は「メニューの見た目」（どのメニューでも同じ 1 つの項目。v1.16.7）。並びの番号 → 一覧の画面に渡す番号
-            // （0 設定・1 並べ替え・2 お気に入り・3 シンプル・4 追加・5 ボックスアート。7 ＝ 見た目を選ぶ画面をここで出す）
-            val codes = intArrayOf(7, 0, 1, 2, 4)
-            // お気に入りが無いときは「お気に入りだけ表示」の行（4 番目）を灰色にして選べなくする。
+            // （0 設定・1 並べ替え・2 お気に入り・3 シンプル・4 追加・5 ボックスアート。7 ＝ 見た目を選ぶ画面をここで出す。8 ＝ 並び変えの画面）
+            val codes = intArrayOf(7, 8, 0, 1, 2, 4)
+            // お気に入りが無いときは「お気に入りだけ表示」の行（5 番目）を灰色にして選べなくする。
             // 既にオンのときは、外せるよう有効のままにする
-            val disabled = if (Library.favorites(prefs).isEmpty() && !prefs.getBoolean("onlyFavorites", false)) setOf(3) else emptySet()
+            val disabled = if (Library.favorites(prefs).isEmpty() && !prefs.getBoolean("onlyFavorites", false)) setOf(4) else emptySet()
             PadDialog(this)
-                .setItemsGreyed(arrayOf(getString(R.string.pg_libraryStyle_title), getString(R.string.settings_title), getString(R.string.menu_sort),
+                .setItemsGreyed(arrayOf(getString(R.string.pg_libraryStyle_title), getString(R.string.menu_reorder), getString(R.string.settings_title), getString(R.string.menu_sort),
                     (if (prefs.getBoolean("onlyFavorites", false)) "✓ " else "") + getString(R.string.menu_only_fav),
                     getString(R.string.add_title)), disabled) { which ->
                     val code = codes[which]

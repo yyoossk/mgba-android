@@ -28,6 +28,8 @@ object Library {
     const val SORT_MANUAL = 4
 
     private const val KEY_MANUAL_ORDER = "manualOrder"
+    /** お気に入りだけの並び順（favoritesOrder に保存した並び。3 つのメニューのお気に入り表示で共通） */
+    private const val KEY_FAVORITES_ORDER = "favoritesOrder"
 
     fun prefs(context: Context): SharedPreferences = context.getSharedPreferences("library", Context.MODE_PRIVATE)
 
@@ -55,9 +57,16 @@ object Library {
      */
     fun pruneFavorites(p: SharedPreferences, validNames: Set<String>) {
         val cur = favorites(p)
-        if (cur.isEmpty()) return
-        val kept = cur.filterTo(HashSet()) { it in validNames }
-        if (kept.size != cur.size) p.edit().putStringSet("favorites", kept).apply()
+        if (cur.isNotEmpty()) {
+            val kept = cur.filterTo(HashSet()) { it in validNames }
+            if (kept.size != cur.size) p.edit().putStringSet("favorites", kept).apply()
+        }
+        // お気に入りの並び順からも、消えたゲームを落とす
+        val order = favoritesOrder(p)
+        if (order.isNotEmpty()) {
+            val keptOrder = order.filter { it in validNames }
+            if (keptOrder.size != order.size) setFavoritesOrder(p, keptOrder)
+        }
     }
 
     /*
@@ -103,14 +112,16 @@ object Library {
 
     /** 並べ替えだけ（絞り込みなし）。手動の順序が選ばれているときは、その順序が最優先 */
     fun sortedEntries(store: RomStore, p: SharedPreferences, list: List<RomStore.RomEntry>): List<RomStore.RomEntry> {
+        val base: List<RomStore.RomEntry>
         if (p.getInt("sort", SORT_RECENT) == SORT_MANUAL) {
             val manual = manualOrder(p)
             if (manual.isNotEmpty()) {
                 val idx = HashMap<String, Int>(manual.size)
                 manual.forEachIndexed { i, n -> idx[n] = i }
                 // 手動の順序に無い ROM（あとから追加したもの）は末尾に、最近遊んだ順で付ける
-                return list.sortedWith(compareBy<RomStore.RomEntry> { idx[it.name] ?: Int.MAX_VALUE }
+                base = list.sortedWith(compareBy<RomStore.RomEntry> { idx[it.name] ?: Int.MAX_VALUE }
                     .thenByDescending { store.lastPlayed(it.name) }.thenBy { it.name.lowercase() })
+                return applyFavoritesOrder(p, base)
             }
         }
         val fav = favorites(p)
@@ -120,7 +131,28 @@ object Library {
             SORT_ADDED -> compareByDescending<RomStore.RomEntry> { it.file?.lastModified() ?: 0L }.thenBy { it.name.lowercase() }
             else -> compareByDescending<RomStore.RomEntry> { store.lastPlayed(it.name) }.thenBy { it.name.lowercase() }
         }
-        return list.sortedWith(compareBy<RomStore.RomEntry> { if (it.name in fav) 0 else 1 }.then(byMode))
+        base = list.sortedWith(compareBy<RomStore.RomEntry> { if (it.name in fav) 0 else 1 }.then(byMode))
+        return applyFavoritesOrder(p, base)
+    }
+
+    /**
+     * お気に入り同士の並びを、専用の順序（favoritesOrder）に合わせる。
+     * お気に入りが占める場所はそのままに、中身の順番だけ入れ替えるので、
+     * 「すべて」の見え方は変えずに、3 つのメニューのお気に入り表示（タブ・絞り込み）の
+     * 並びがどこでも同じになる。順序に無いお気に入りは、今の並びのまま後ろに置く
+     */
+    private fun applyFavoritesOrder(p: SharedPreferences, list: List<RomStore.RomEntry>): List<RomStore.RomEntry> {
+        val order = favoritesOrder(p)
+        if (order.isEmpty()) return list
+        val fav = favorites(p)
+        if (fav.isEmpty()) return list
+        val favs = list.filter { it.name in fav }
+        if (favs.size < 2) return list
+        val idx = HashMap<String, Int>(order.size)
+        order.forEachIndexed { i, n -> idx[n] = i }
+        val sortedFavs = favs.sortedBy { idx[it.name] ?: Int.MAX_VALUE } // sortedBy は安定：順序に無いものは今の並びを保つ
+        val it = sortedFavs.iterator()
+        return list.map { e -> if (e.name in fav) it.next() else e }
     }
 
     /** 絞り込みなしで全 ROM を今の並べ方で並べた名前（ドラッグの並べ替えを全体の順序へ反映するときに使う） */
@@ -142,6 +174,22 @@ object Library {
         val arr = org.json.JSONArray()
         for (n in names) arr.put(n)
         p.edit().putString(KEY_MANUAL_ORDER, arr.toString()).putInt("sort", SORT_MANUAL).apply()
+    }
+
+    /** お気に入りだけの並び順（ROM 名の並び）。manualOrder と同じく JSON の配列で保存する */
+    fun favoritesOrder(p: SharedPreferences): List<String> {
+        return runCatching {
+            val raw = p.getString(KEY_FAVORITES_ORDER, null) ?: return@runCatching emptyList()
+            val arr = org.json.JSONArray(raw)
+            (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotEmpty() }
+        }.getOrDefault(emptyList())
+    }
+
+    /** お気に入りの並び順を保存する（全体の並べ替え方式は変えない。お気に入り同士の順番だけの記録） */
+    fun setFavoritesOrder(p: SharedPreferences, names: List<String>) {
+        val arr = org.json.JSONArray()
+        for (n in names) arr.put(n)
+        p.edit().putString(KEY_FAVORITES_ORDER, arr.toString()).apply()
     }
 
     /**

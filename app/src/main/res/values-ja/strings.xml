@@ -213,6 +213,13 @@
     <string name="menu_search">探す</string>
     <string name="search_hint">ゲームの名前で探す</string>
     <string name="menu_sort">並べ替え</string>
+    <string name="menu_reorder">並び変え</string>
+    <string name="reorder_save">保存</string>
+    <string name="reorder_hint">長押しして引っ張ると並び変えられます。コントローラーでは A で掴む／置く、十字キーで移動、B でやめる、Y で保存です。「保存」を押すまで記録されません。</string>
+    <string name="exit_app">mGBAを終了</string>
+    <string name="exit_app_confirm_title">mGBAを終了しますか？</string>
+    <string name="exit_app_confirm_msg">アプリを終了します。</string>
+    <string name="exit_app_do">終了する</string>
     <string name="sort_recent">最近遊んだ順</string>
     <string name="sort_name">名前の順</string>
     <string name="sort_platform">機種ごと（GBA・GBC・GB）</string>
@@ -1247,6 +1254,8 @@
     <string name="cart3d_failed">カートリッジ表示を開けなかったので、シンプルな一覧で表示します</string>
     <string name="pg_libraryStyle_title">ゲームの一覧の表示</string>
     <string-array name="librarystyle_entries"><item>シンプルなメニュー</item><item>3Dカートリッジメニュー</item><item>ボックスアートのメニュー</item></string-array>
+    <string name="pg_cartArrangement_title">カートリッジの並び方</string>
+    <string-array name="cartarrangement_entries"><item>通常（中央のカートリッジも真正面）</item><item>斜め</item></string-array>
     <string name="pg_crashLogFolder_title">落ちたときのログの保存先</string>
     <string name="crashlog_summary">アプリの中に最新の 20 個を残し、%1$s にも保存します</string>
     <string name="crashlog_summary_none">アプリの中に最新の 20 個を残します（古いものは自動で消します）。フォルダを選ぶと、そこにも保存します</string>

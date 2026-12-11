@@ -213,6 +213,13 @@
     <string name="menu_search">Search</string>
     <string name="search_hint">Search by game name</string>
     <string name="menu_sort">Sort</string>
+    <string name="menu_reorder">Rearrange</string>
+    <string name="reorder_save">Save</string>
+    <string name="reorder_hint">Long-press and drag to rearrange. With a gamepad: A grabs / drops, D-pad moves, B cancels, Y saves. Nothing is kept until you tap Save.</string>
+    <string name="exit_app">Quit mGBA</string>
+    <string name="exit_app_confirm_title">Quit mGBA?</string>
+    <string name="exit_app_confirm_msg">The app will close.</string>
+    <string name="exit_app_do">Quit</string>
     <string name="sort_recent">Recently played</string>
     <string name="sort_name">Name</string>
     <string name="sort_platform">By system (GBA, GBC, GB)</string>
@@ -1247,6 +1254,9 @@
     <string name="cart3d_failed">Could not open the cartridge view, so the simple list is shown</string>
     <string name="pg_libraryStyle_title">Game list style</string>
     <string-array name="librarystyle_entries"><item>Simple menu</item><item>3D cartridge menu</item><item>Box art menu</item></string-array>
+    <string name="pg_cartArrangement_title">Cartridge arrangement</string>
+    <string-array name="cartarrangement_entries"><item>Normal (center cartridge also faces front)</item><item>Angled</item></string-array>
+    <string-array name="cartarrangement_values" translatable="false"><item>normal</item><item>angled</item></string-array>
     <string name="pg_crashLogFolder_title">Where to save crash logs</string>
     <string name="crashlog_summary">Kept in the app (latest 20). Also copied to: %1$s</string>
     <string name="crashlog_summary_none">Kept in the app (latest 20, older ones are deleted). Choose a folder to also save them there.</string>
