@@ -30,7 +30,6 @@ static int sdaDataCount = 0;
 static uint16_t sdaAddr = 0;
 static int sdaCmd = 0xFF;
 static bool sdaGetSlave = true;
-static atomic_int sdaBytesRead = 0, sdaBytesWritten = 0;
 
 static void sdaReset(void) {
 	sdaState = SDA_ECHO;
@@ -154,12 +153,10 @@ static uint16_t sdaProcess(uint16_t written) {
 			case SDA_READ:
 				++sdaAddr;
 				sdaDataCount = 0;
-				atomic_fetch_add(&sdaBytesRead, 1);
 				break;
 			case SDA_WRITE:
 				sdaData[sdaAddr & 0x3FF] = b;
 				sdaDirty = true;
-				atomic_fetch_add(&sdaBytesWritten, 1);
 				++sdaAddr;
 				if (++sdaDataCount == 17) {
 					sdaState = SDA_ECHO;
@@ -184,7 +181,6 @@ static uint16_t mposId = 0;
 static uint16_t mposData[38];
 static int mposCount = 0;
 static uint16_t mposBuiltFor = 0xFFFF;
-static atomic_int mposSent = 0;
 
 static void mposBuild(void) {
 	int n = 0;
@@ -209,7 +205,6 @@ static uint16_t mposProcess(uint16_t written) {
 	uint16_t r = mposData[mposCount++];
 	if (mposCount == 37) {
 		mposCount = 0;
-		atomic_fetch_add(&mposSent, 1);
 	}
 	return r;
 }
@@ -221,7 +216,6 @@ static int64_t irgEdgeAt = 0, irgOffCycles = 0x10000;
 static int irgDelays[64];
 static int irgDelayCount = 0;
 static atomic_int irgLastAction = -1;   /* ゾイドが受け取った動き（表示用） */
-static atomic_int irgIrqs = 0;
 
 static void irgDecode(void) {
 	for (int x = 0; x < irgDelayCount; ++x) {
@@ -255,7 +249,6 @@ static uint16_t irgProcess(struct GBASIO* sio, uint16_t written) {
 	}
 	if ((written & 0x0108) && !(irgPrev & 0x8)) {
 		GBARaiseIRQ(gba, GBA_IRQ_SIO, 0);
-		atomic_fetch_add(&irgIrqs, 1);
 	}
 	if ((written & 0x8) && !(irgPrev & 0x8) && !irgOn) {
 		int64_t off = irgOffCycles ? irgOffCycles : since;

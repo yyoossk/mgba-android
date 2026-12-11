@@ -208,7 +208,6 @@
     <string name="menu_slow">慢動作</string>
     <string name="slow_off">正常速度</string>
     <string name="slow_on">慢動作（%1$d%%）</string>
-    <string name="menu_pip">縮小畫面（子母畫面）</string>
     <string name="external_display_on">正在外接顯示器上顯示遊戲畫面（手機將作為控制器）</string>
     <string name="menu_search">搜尋</string>
     <string name="search_hint">以遊戲名稱搜尋</string>
@@ -1128,8 +1127,6 @@
     <string name="menu_load_slot">讀取即時存檔（槽 %1$d）</string>
     <string name="menu_slot_choose">存檔槽：%1$d</string>
     <string name="menu_slot_title">選擇存檔槽</string>
-    <string name="menu_save_pick">選擇槽進行即時存檔…</string>
-    <string name="menu_load_pick">從槽讀取即時存檔…</string>
     <string name="menu_cat_state">即時存檔（槽・檔案）</string>
     <string name="menu_cat_record">截圖・錄影・記錄</string>
     <string name="menu_cat_tools">金手指・工具</string>
@@ -1258,7 +1255,6 @@
     <string name="crashlog_zip">將記錄匯出為 zip</string>
     <string name="crashlog_zip_done">已將 %1$d 個記錄（及裝置資訊）儲存為 zip</string>
     <string name="crashlog_zip_failed">無法儲存 zip</string>
-    <string name="menu_send_sound">錄製並傳送聲音（最近 10 秒）</string>
     <string name="menu_title_game">選單</string>
     <string name="padcal_done">完成：A、B、X、Y 現在依按下的方式運作（選單中 A = 確定，B = 返回）</string>
     <string name="padcal_msg_a">1. 請按裝置上標有「A」的按鈕。</string>

@@ -80,7 +80,6 @@ static void romPrefaultStop(void) {
 }
 
 /* ---------- 急に重くなる直前に CPU を上げてもらう（Android 16：notifyWorkloadSpike） ---------- */
-static atomic_int hintSpikes = 0;
 static void hintSpike(const char* why) {
 	if (!atomic_load(&hintSpikeWanted)) return;
 #ifdef __ANDROID__
@@ -92,7 +91,6 @@ static void hintSpike(const char* why) {
 		if (lib) spike = (int (*)(APerformanceHintSession*, bool, bool, const char*)) dlsym(lib, "APerformanceHint_notifyWorkloadSpike");
 	}
 	if (spike && hintSession && spike(hintSession, true, false, why) == 0) {
-		atomic_fetch_add(&hintSpikes, 1);
 		return;
 	}
 #endif
@@ -141,11 +139,9 @@ static void audioEarlyAbort(void) {
  *   画面がつながったときの準備（最初の絵が出るまで）が短くなる。 */
 static pthread_t gwThread;
 static bool gwStarted = false;
-static atomic_int gfxWarmMs = -1;
 
 static void* gwMain(void* arg) {
 	(void) arg;
-	int64_t t0 = nowNs();
 #ifdef __ANDROID__
 	EGLDisplay d = eglGetDisplay(EGL_DEFAULT_DISPLAY);
 	if (d != EGL_NO_DISPLAY) eglInitialize(d, NULL, NULL); /* 閉じない（あとで同じものを使う） */
@@ -156,7 +152,6 @@ static void* gwMain(void* arg) {
 		vkEnumerateInstanceExtensionProperties(NULL, &n, NULL); /* Vulkan の読み込み */
 	}
 #endif
-	atomic_store(&gfxWarmMs, (int) ((nowNs() - t0) / 1000000));
 	return NULL;
 }
 

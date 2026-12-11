@@ -28,7 +28,6 @@ static bool bgbActive = false;
 static bool bgbGreeted = false;    /* 相手の版を受け取った */
 static uint32_t bgbTime = 0;       /* こちらの時刻（2MiHz の数） */
 static struct GBSIODriver bgbDriver;
-static atomic_int bgbExchanges = 0;
 
 static void bgbClose(void) {
 	if (bgbFd >= 0) close(bgbFd);
@@ -86,7 +85,6 @@ static void bgbOnSync1(struct GB* gb, uint8_t value) {
 		gb->memory.io[GB_REG_SC] = GBRegisterSCClearEnable(sc);
 		gb->memory.io[GB_REG_IF] |= (1 << GB_IRQ_SIO);
 		GBUpdateIRQs(gb);
-		atomic_fetch_add(&bgbExchanges, 1);
 	} else {
 		bgbSend(106, 1, 0, 0, 0);
 	}
@@ -171,7 +169,6 @@ static uint8_t bgbDrvWriteSC(struct GBSIODriver* d, uint8_t sc) {
 		int r = bgbHandle(gb, p);
 		if (r >= 0) {
 			d->p->pendingSB = (uint8_t) (r & 0xFF);
-			if (r <= 0xFF) atomic_fetch_add(&bgbExchanges, 1);
 			break;
 		}
 	}

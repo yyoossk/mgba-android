@@ -186,7 +186,6 @@ static atomic_bool netDualPath = false;   /* 設定 */
 static atomic_llong netCellHandle = 0;   /* モバイル回線（0 = なし） */
 static int netCellFd = -1;
 static long long netCellBound = 0;
-static atomic_uint netCellSent = 0, netCellRecv = 0;
 
 static void netCellClose(void) {
 	if (netCellFd >= 0) close(netCellFd);
@@ -249,9 +248,7 @@ static void netRawSend(int to, const struct NetMsg* m) {
 	if (netTransport == 1) {
 		if (to >= 0 && to < NET_MAX_PEERS && netPeers[to].used && netMainFd >= 0) {
 			sendto(netMainFd, b, sizeof(b), 0, (struct sockaddr*) &netPeers[to].addr, netAddrLen(&netPeers[to].addr));
-			if (netCellFd >= 0 && sendto(netCellFd, b, sizeof(b), 0, (struct sockaddr*) &netPeers[to].addr, netAddrLen(&netPeers[to].addr)) == (ssize_t) sizeof(b)) {
-				atomic_fetch_add(&netCellSent, 1);
-			}
+			if (netCellFd >= 0) (void) sendto(netCellFd, b, sizeof(b), 0, (struct sockaddr*) &netPeers[to].addr, netAddrLen(&netPeers[to].addr));
 		}
 	} else if (netTransport == 2 || netRole == 1) {
 		if (netMainFd >= 0) {
@@ -959,7 +956,6 @@ static void* netMain(void* arg) {
 					struct NetMsg m;
 					netDecode(b, &m);
 					if (m.type != NM_HELLO && m.type != NM_ENDPOINT && m.type != NM_PUNCH && m.type != NM_PING) {
-						atomic_fetch_add(&netCellRecv, 1);
 						netReceived(&m, NULL);
 					}
 				}
@@ -1173,12 +1169,9 @@ static void netService(void) {
 
 /* 相手の返事を待つ（最大 1.5 秒）。待っている間も届いたものは処理する */
 /* 第27弾：相手を待った時間（音を多めにためる目安） */
-static atomic_llong netWaitTotalNs = 0;
 static bool netWaitReplyInner(int from, uint8_t seq, uint32_t* out, uint8_t gbMine, bool* gbConflict, uint16_t* gbConflictValue);
 static bool netWaitReply(int from, uint8_t seq, uint32_t* out, uint8_t gbMine, bool* gbConflict, uint16_t* gbConflictValue) {
-	int64_t t0 = nowNs();
 	bool r = netWaitReplyInner(from, seq, out, gbMine, gbConflict, gbConflictValue);
-	atomic_fetch_add(&netWaitTotalNs, nowNs() - t0);
 	return r;
 }
 

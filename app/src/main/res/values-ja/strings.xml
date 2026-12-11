@@ -208,7 +208,6 @@
     <string name="menu_slow">スローモーション</string>
     <string name="slow_off">ふつうの速さ</string>
     <string name="slow_on">スローモーション（%1$d%%）</string>
-    <string name="menu_pip">小さい画面にする（ピクチャー・イン・ピクチャー）</string>
     <string name="external_display_on">外部ディスプレイにゲームの画面を映しています（スマホはコントローラーになります）</string>
     <string name="menu_search">探す</string>
     <string name="search_hint">ゲームの名前で探す</string>
@@ -1136,8 +1135,6 @@
     <string name="menu_load_slot">ステートロード（スロット %1$d）</string>
     <string name="menu_slot_choose">ステートのスロット：%1$d</string>
     <string name="menu_slot_title">ステートのスロットを選ぶ</string>
-    <string name="menu_save_pick">スロットを選んでステートセーブ</string>
-    <string name="menu_load_pick">スロットを選んでステートロード</string>
     <string name="menu_cat_state">ステート（スロット・ファイル）</string>
     <string name="menu_cat_record">画面写真・録画・記録</string>
     <string name="menu_cat_tools">チート・ツール</string>
@@ -1309,7 +1306,6 @@
     <string name="padcheck_none">外付けのコントローラーがつながっていません</string>
     <string name="padcheck_close">閉じる</string>
     <string name="settings_relaunching">設定を反映するため、ゲームを一度終了して起動し直します…</string>
-    <string name="menu_send_sound">音を記録して送る（直前の 10 秒）</string>
     <string name="send_sound_failed">音を記録できませんでした</string>
     <string name="cheat_online_none_for_game">このゲームのチートは、ネットに見つかりませんでした</string>
     <string name="bios_failed_title">BIOS を設定できませんでした</string>

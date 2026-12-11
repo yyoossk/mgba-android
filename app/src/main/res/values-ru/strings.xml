@@ -187,7 +187,6 @@
     <string name="menu_slow">Замедление</string>
     <string name="slow_off">Обычная скорость</string>
     <string name="slow_on">Замедление (%1$d%%)</string>
-    <string name="menu_pip">Картинка в картинке</string>
     <string name="external_display_on">Игра выводится на внешний дисплей (телефон работает как контроллер)</string>
     <string name="menu_search">Поиск</string>
     <string name="search_hint">Поиск по названию игры</string>
@@ -1100,8 +1099,6 @@
     <string name="menu_load_slot">Загрузить состояние (слот %1$d)</string>
     <string name="menu_slot_choose">Слот состояния: %1$d</string>
     <string name="menu_slot_title">Выберите слот состояния</string>
-    <string name="menu_save_pick">Сохранить в слот…</string>
-    <string name="menu_load_pick">Загрузить из слота…</string>
     <string name="menu_cat_state">Состояния и файлы</string>
     <string name="menu_cat_record">Снимки и запись</string>
     <string name="menu_cat_tools">Читы и инструменты</string>
@@ -1230,7 +1227,6 @@
     <string name="crashlog_zip">Экспортировать журналы в zip</string>
     <string name="crashlog_zip_done">Сохранено журналов: %1$d (и сведения об устройстве) в zip</string>
     <string name="crashlog_zip_failed">Не удалось сохранить zip</string>
-    <string name="menu_send_sound">Записать и отправить звук (последние 10 с)</string>
     <string name="menu_title_game">Меню</string>
     <string name="padcal_done">Готово: A, B, X и Y теперь работают так, как нажаты (A = подтвердить, B = назад в меню)</string>
     <string name="padcal_msg_a">1. Нажмите на устройстве кнопку с надписью «A».</string>

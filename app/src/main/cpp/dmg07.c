@@ -59,7 +59,6 @@ static uint8_t d7Got[4][4];         /* 各人の返事（その包みの最初�
 static bool d7GotHave[4];
 static uint8_t d7Prev[4][4];        /* 前の包みのデータ（本番で配る分） */
 static int64_t d7HostWaitStart = 0;
-static atomic_int d7Packets = 0;    /* 送り終えた包みの数（テスト・表示用） */
 
 static int d7MyId(void) {
 	return netActive ? atomic_load(&netMyId) : 0;
@@ -253,7 +252,6 @@ static bool d7Handle(const struct NetMsg* m) {
 
 /* 包みを送り終えた：返事を 1P へ */
 static void d7PacketDone(void) {
-	atomic_fetch_add(&d7Packets, 1);
 	uint32_t v = (uint32_t) d7Replies[0] | ((uint32_t) d7Replies[1] << 8) | ((uint32_t) d7Replies[2] << 16) | ((uint32_t) d7Replies[3] << 24);
 	d7Waiting = true;
 	if (d7IsHost()) {

@@ -32,7 +32,6 @@ static int tfOutLen = 0;
 static uint8_t tfDevStatus = 0x01;
 static int tfReadBank = 0, tfWriteBank = 0;
 static bool tfSync1 = false, tfSync2 = false;
-static atomic_int tfTransfers = 0;  /* やり取りした回数（テスト・表示用） */
 static struct GBSIODriver tfGbDriver;
 static struct mTimingEvent tfEvent;
 
@@ -83,7 +82,6 @@ static int tfBank(void) {
 
 /* 1 バイトのやり取り：ゲームが送った値から、返す値を決める */
 static uint8_t tfExchange(uint8_t in) {
-	atomic_fetch_add(&tfTransfers, 1);
 	tfDevStatus = (tfDevStatus & ~0x80) | (tfProtect ? 0x80 : 0);
 	uint8_t cardStatus = tfCard ? 0x05 : 0x01;
 	switch (tfState) {

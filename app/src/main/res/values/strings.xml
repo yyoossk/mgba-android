@@ -208,7 +208,6 @@
     <string name="menu_slow">Slow motion</string>
     <string name="slow_off">Normal speed</string>
     <string name="slow_on">Slow motion (%1$d%%)</string>
-    <string name="menu_pip">Picture-in-picture</string>
     <string name="external_display_on">Showing the game on the external display (the phone works as a controller)</string>
     <string name="menu_search">Search</string>
     <string name="search_hint">Search by game name</string>
@@ -1136,8 +1135,6 @@
     <string name="menu_load_slot">Load state (slot %1$d)</string>
     <string name="menu_slot_choose">State slot: %1$d</string>
     <string name="menu_slot_title">Choose a state slot</string>
-    <string name="menu_save_pick">Save state to a slot…</string>
-    <string name="menu_load_pick">Load state from a slot…</string>
     <string name="menu_cat_state">States &amp; files</string>
     <string name="menu_cat_record">Screenshots &amp; recording</string>
     <string name="menu_cat_tools">Cheats &amp; tools</string>
@@ -1313,7 +1310,6 @@
     <string name="padcheck_none">No external controller is connected</string>
     <string name="padcheck_close">Close</string>
     <string name="settings_relaunching">Closing and restarting the game to apply the settings…</string>
-    <string name="menu_send_sound">Record and send the sound (last 10 s)</string>
     <string name="send_sound_failed">Could not record the sound</string>
     <string name="cheat_online_none_for_game">No cheats for this game were found online</string>
     <string name="bios_failed_title">Could not set the BIOS</string>

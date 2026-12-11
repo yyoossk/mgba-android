@@ -8,7 +8,6 @@
 #define COMPAT29_C_INCLUDED
 
 static atomic_bool badHeaderSkip = true; /* 設定 */
-static atomic_int badHeaderHits = 0;
 
 /* GB の起動 ROM が確かめるロゴ（0x104〜0x133） */
 static const uint8_t gbLogo[48] = {
@@ -59,7 +58,6 @@ static void romHeaderCheck(struct VFile* rom) {
 	const char* why = romHeaderProblem(h, (size_t) n, core->platform(core) == mPLATFORM_GBA);
 	if (!why) return;
 	mCoreConfigSetOverrideIntValue(&core->config, "skipBios", 1);
-	atomic_fetch_add(&badHeaderHits, 1);
 	LOGI("ROM の%sが壊れているので（改造 ROM など）、BIOS の起動画面を飛ばします（本物の BIOS では止まるため）", why);
 }
 

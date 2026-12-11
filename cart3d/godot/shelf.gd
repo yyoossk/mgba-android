@@ -28,7 +28,6 @@ const DEPTH := 205.0
 const SCALE := 0.1
 const FILTER_IDS := ["all", "fav", "GB", "GBC", "GBA"]
 const LONG_PRESS_MSEC := 500
-const TAP_MAX_MOVE := 14.0
 # 長押しの保持半径（棚の座標）。押してからこの範囲を超えて動いたら
 # スワイプ（送り）とみなし、範囲内なら指の微振れでも長押しが成立する。
 # 前は 14 を超えた時点で送り扱いになり、実機の指では 500ms のあいだに
@@ -120,8 +119,6 @@ var _last_vp := Vector2.ZERO
 var _filter_gen := 0
 var _label_tex_cache := {}
 var _last_sa := Rect2i()
-var _last_tap_msec := -100000
-var _last_tap_index := -1
 
 # 棚全体の縦位置（_fit_shelf_y が画面サイズに合わせて直す）
 var _shelf_dy := -6.3
@@ -162,7 +159,6 @@ var _len := -1.0
 var _t := 0.0
 var _frame := 0
 var _demo_next_move := -1.0
-var _demo_moves_done := 0
 var _pending_filter := ""
 var _pending_arrangement := ""
 var _built_frames := 0
@@ -1269,7 +1265,6 @@ func _end_press() -> void:
 		# 真ん中のカートリッジは 1 回のタップで起動
 		choose_current()
 	else:
-		_last_tap_msec = -100000
 		# 押した場所に出ていたほう（循環で両側に出る複製）を真ん中へ
 		_select_virtual(_press_hit, _last_hit_v)
 
@@ -1352,7 +1347,6 @@ func _process(delta: float) -> void:
 		if _demo_next_move > 0.0 and _t >= _demo_next_move:
 			if _target < _view.size() - 1:
 				move_selection(1)
-				_demo_moves_done += 1
 				_demo_next_move = _t + 3.2
 			else:
 				_demo_next_move = -1.0

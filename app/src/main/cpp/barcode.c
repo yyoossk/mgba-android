@@ -19,7 +19,6 @@ static int bcHandshake = 0;         /* 確かめのやり取りの何バイト�
 static uint8_t bcQueue[64];
 static atomic_int bcQueueLen = 0;
 static int bcQueuePos = 0;
-static atomic_int bcSent = 0;       /* ゲームに送ったバイト数（テスト・表示用） */
 static pthread_mutex_t bcLock = PTHREAD_MUTEX_INITIALIZER;
 
 static bool bcDrvInit(struct GBSIODriver* d) { (void) d; return true; }
@@ -61,7 +60,6 @@ static void bcTick(struct mTiming* timing, void* context, uint32_t cyclesLate) {
 			gb->memory.io[GB_REG_SC] = GBRegisterSCClearEnable(sc);
 			gb->memory.io[GB_REG_IF] |= (1 << GB_IRQ_SIO);
 			GBUpdateIRQs(gb);
-			atomic_fetch_add(&bcSent, 1);
 		}
 		if (bcQueuePos >= len) {
 			atomic_store(&bcQueueLen, 0);

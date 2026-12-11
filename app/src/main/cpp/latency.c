@@ -138,7 +138,6 @@ static void hsSave(void) {
 
 /* ---------- 半フレーム入力 ---------- */
 static bool halfFrameInput = false; /* 設定 */
-static atomic_int halfFrameWaits = 0;
 
 static int hfLine(void) {
 	if (core->platform(core) == mPLATFORM_GBA) return ((struct GBA*) core->board)->video.vcount;
@@ -204,7 +203,6 @@ static bool halfFrameRun(void) {
 	int64_t next = vsyncNextAfter(now);
 	if (next && next - now < gamePeriod / 2) {
 		sleepUntil(next);
-		atomic_fetch_add(&halfFrameWaits, 1);
 	}
 	core->setKeys(core, gbxKeys(atomic_load(&keys) | turboNow));
 	guard = 0;
@@ -228,7 +226,6 @@ static void latReset(void) {
 	halfFrameInput = false;
 	aheadParallel = true;
 	aheadSkipDraw = true;
-	atomic_store(&halfFrameWaits, 0);
 	ilLearnedInit = -1;
 	atomic_store(&inputReadLine, -1);
 	memset(ilHist, 0, sizeof(ilHist));

@@ -208,7 +208,6 @@
     <string name="menu_slow">慢动作</string>
     <string name="slow_off">正常速度</string>
     <string name="slow_on">慢动作（%1$d%%）</string>
-    <string name="menu_pip">缩小为小窗（画中画）</string>
     <string name="external_display_on">正在外接显示器上显示游戏画面（手机将作为手柄）</string>
     <string name="menu_search">搜索</string>
     <string name="search_hint">按游戏名称搜索</string>
@@ -1127,8 +1126,6 @@
     <string name="menu_load_slot">读取即时存档（槽 %1$d）</string>
     <string name="menu_slot_choose">存档槽：%1$d</string>
     <string name="menu_slot_title">选择存档槽</string>
-    <string name="menu_save_pick">选择槽进行即时存档…</string>
-    <string name="menu_load_pick">从槽读取即时存档…</string>
     <string name="menu_cat_state">即时存档（槽・文件）</string>
     <string name="menu_cat_record">截图・录像・记录</string>
     <string name="menu_cat_tools">金手指・工具</string>
@@ -1257,7 +1254,6 @@
     <string name="crashlog_zip">将日志导出为 zip</string>
     <string name="crashlog_zip_done">已将 %1$d 个日志（及设备信息）保存为 zip</string>
     <string name="crashlog_zip_failed">无法保存 zip</string>
-    <string name="menu_send_sound">录制并发送声音（最近 10 秒）</string>
     <string name="menu_title_game">菜单</string>
     <string name="padcal_done">完成：A、B、X、Y 现在按按下的方式工作（菜单中 A = 确定，B = 返回）</string>
     <string name="padcal_msg_a">1. 请按设备上标有“A”的按钮。</string>

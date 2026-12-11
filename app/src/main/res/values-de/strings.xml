@@ -187,7 +187,6 @@
     <string name="menu_slow">Zeitlupe</string>
     <string name="slow_off">Normale Geschwindigkeit</string>
     <string name="slow_on">Zeitlupe (%1$d%%)</string>
-    <string name="menu_pip">Bild-im-Bild</string>
     <string name="external_display_on">Spiel wird auf dem externen Display angezeigt (das Gerät dient als Controller)</string>
     <string name="menu_search">Suchen</string>
     <string name="search_hint">Nach Spielname suchen</string>
@@ -1100,8 +1099,6 @@
     <string name="menu_load_slot">Zustand laden (Slot %1$d)</string>
     <string name="menu_slot_choose">Speicherslot: %1$d</string>
     <string name="menu_slot_title">Speicherslot wählen</string>
-    <string name="menu_save_pick">In Slot speichern…</string>
-    <string name="menu_load_pick">Aus Slot laden…</string>
     <string name="menu_cat_state">Zustände &amp; Dateien</string>
     <string name="menu_cat_record">Screenshots &amp; Aufnahme</string>
     <string name="menu_cat_tools">Cheats &amp; Werkzeuge</string>
@@ -1230,7 +1227,6 @@
     <string name="crashlog_zip">Protokolle als ZIP exportieren</string>
     <string name="crashlog_zip_done">%1$d Protokolle (plus Geräteinfo) als ZIP gespeichert</string>
     <string name="crashlog_zip_failed">Die ZIP-Datei konnte nicht gespeichert werden</string>
-    <string name="menu_send_sound">Ton aufnehmen und senden (letzte 10 s)</string>
     <string name="menu_title_game">Menü</string>
     <string name="padcal_done">Fertig: A, B, X und Y funktionieren jetzt wie gedrückt (A = Bestätigen, B = Zurück in Menüs)</string>
     <string name="padcal_msg_a">1. Drücke die mit „A“ beschriftete Taste am Gerät.</string>

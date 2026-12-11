@@ -40,7 +40,6 @@ static AHardwareBuffer* scBuf[SC_BUFS];
 static atomic_int scFence[SC_BUFS];  /* その絵を画面側が使い終わったら知らせる印（-1 = もう使っていない） */
 static int scCur = 0, scPrev = -1;
 static unsigned scW = 0, scH = 0, scScale = 1;
-static atomic_int scFrames = 0;
 
 static bool scLoad(void) {
 	if (scLoaded) return scCreateFromWindow != NULL;
@@ -188,7 +187,6 @@ static void scPresent(bool newFrame) {
 	stDelete(t);
 	scPrev = i;
 	scCur = (i + 1) % SC_BUFS;
-	atomic_fetch_add(&scFrames, 1);
 }
 
 #endif

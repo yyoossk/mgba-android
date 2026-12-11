@@ -22,7 +22,6 @@
         </PreferenceCategory>
     </PreferenceScreen>
     <PreferenceScreen app:key="scr_video" app:title="@string/pg_scr_video_title" app:summary="@string/pg_scr_video_summary">
-        <SwitchPreferenceCompat app:key="sgbBorderAny" app:title="@string/pg_sgbBorderAny_title" app:summary="@string/pg_sgbBorderAny_summary" app:defaultValue="false" />
         <PreferenceCategory app:title="@string/pg_cat_98299">
             <SwitchPreferenceCompat app:key="autoQuality" app:title="@string/pg_autoQuality_title" app:summary="@string/pg_autoQuality_summary" app:defaultValue="true" />
         </PreferenceCategory>

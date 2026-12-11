@@ -87,7 +87,7 @@ static void sgbbSaveFile(const color_t* buf) {
 	fclose(f); /* 枠がなかったときは空のファイル（次から探さない） */
 }
 
-struct SgbbJob { char* romPath; char** patches; int patchCount; };
+struct SgbbJob { char* romPath; char** patches; int patchCount; bool useCache; };
 
 static void sgbbFreeJob(struct SgbbJob* j) {
 	if (!j) return;
@@ -148,11 +148,12 @@ done:
 				free(sgbbBorder);
 				sgbbBorder = keep;
 				atomic_store(&sgbbReady, true);
-				sgbbSaveFile(keep);
+				/* パッチを当てたときの枠は覚えない（パッチを外したときに残ってしまうため） */
+				if (j->useCache) sgbbSaveFile(keep);
 				LOGI("スーパーゲームボーイの枠を取り出しました");
 			}
 		} else if (c) {
-			sgbbSaveFile(NULL);
+			if (j->useCache) sgbbSaveFile(NULL);
 			LOGI("スーパーゲームボーイの枠はありませんでした");
 		}
 	}
@@ -185,15 +186,19 @@ static void sgbbStart(const char* romPath, char** patches, int patchCount) {
 	sgbbStop();
 	if (!sgbbWanted || !core || core->platform(core) != mPLATFORM_GB || !romPath) return;
 	if (((struct GB*) core->board)->model & GB_MODEL_SGB) return; /* もともとスーパーゲームボーイで動かしている */
-	if (sgbbPath[0]) {
+	/* パッチを当てているときは、覚えた枠を使わない（パッチで枠が変わる・付くことがあるため） */
+	bool useCache = patchCount <= 0;
+	if (useCache && sgbbPath[0]) {
 		struct stat st;
 		if (stat(sgbbPath, &st) == 0) {
-			if (st.st_size > 0) sgbbLoadFile();
-			return; /* 空のファイル：前に探して枠がなかった */
+			if (st.st_size == 0) return; /* 空のファイル：前に探して枠がなかった */
+			if (sgbbLoadFile()) return;
+			/* 読み込めなかった（途中で切れている等）ときは、下の取り出しをやり直す */
 		}
 	}
 	struct SgbbJob* j = calloc(1, sizeof(*j));
 	if (!j) return;
+	j->useCache = useCache;
 	j->romPath = strdup(romPath);
 	if (patchCount > 0) {
 		j->patches = calloc((size_t) patchCount, sizeof(char*));

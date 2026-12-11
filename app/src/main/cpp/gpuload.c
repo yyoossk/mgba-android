@@ -16,14 +16,12 @@
 #define GQ_RING 4
 
 static atomic_int gpuFxTimeUs = 0;       /* 高画質の拡大 1 回の GPU 時間（µs、ならした値） */
-static atomic_int gpuLightCount = 0;     /* 先に軽くした回数 */
 
 static void gpuGoLight(const char* why) {
 	int f = atomic_load(&screenEffect);
 	if (!atomic_load(&fxAutoLight) || f < 7 || f > 9 || atomic_load(&fastForward)) return;
 	if (atomic_load(&fxLightLeft) <= 0) {
 		LOGI("%s：しばらく高画質の拡大を外します（音が途切れる前に）", why);
-		atomic_fetch_add(&gpuLightCount, 1);
 	}
 	atomic_store(&fxLightLeft, 1800);
 }

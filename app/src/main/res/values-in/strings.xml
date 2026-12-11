@@ -187,7 +187,6 @@
     <string name="menu_slow">Gerak lambat</string>
     <string name="slow_off">Kecepatan normal</string>
     <string name="slow_on">Gerak lambat (%1$d%%)</string>
-    <string name="menu_pip">Picture-in-picture</string>
     <string name="external_display_on">Menampilkan game di layar eksternal (ponsel berfungsi sebagai kontroler)</string>
     <string name="menu_search">Cari</string>
     <string name="search_hint">Cari berdasarkan nama game</string>
@@ -1100,8 +1099,6 @@
     <string name="menu_load_slot">Muat state (slot %1$d)</string>
     <string name="menu_slot_choose">Slot state: %1$d</string>
     <string name="menu_slot_title">Pilih slot state</string>
-    <string name="menu_save_pick">Simpan ke slot…</string>
-    <string name="menu_load_pick">Muat dari slot…</string>
     <string name="menu_cat_state">State &amp; file</string>
     <string name="menu_cat_record">Tangkapan layar &amp; rekam</string>
     <string name="menu_cat_tools">Cheat &amp; alat</string>
@@ -1230,7 +1227,6 @@
     <string name="crashlog_zip">Ekspor log sebagai zip</string>
     <string name="crashlog_zip_done">%1$d log (plus info perangkat) disimpan sebagai zip</string>
     <string name="crashlog_zip_failed">Zip tidak dapat disimpan</string>
-    <string name="menu_send_sound">Rekam dan kirim suara (10 detik terakhir)</string>
     <string name="menu_title_game">Menu</string>
     <string name="padcal_done">Selesai: A, B, X, dan Y kini berfungsi sesuai yang ditekan (A = konfirmasi, B = kembali di menu)</string>
     <string name="padcal_msg_a">1. Tekan tombol bertanda \"A\" di perangkat.</string>

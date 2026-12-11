@@ -187,7 +187,6 @@
     <string name="menu_slow">Chuyển động chậm</string>
     <string name="slow_off">Tốc độ bình thường</string>
     <string name="slow_on">Chuyển động chậm (%1$d%%)</string>
-    <string name="menu_pip">Hình trong hình</string>
     <string name="external_display_on">Đang hiển thị game trên màn hình ngoài (điện thoại dùng làm tay cầm)</string>
     <string name="menu_search">Tìm kiếm</string>
     <string name="search_hint">Tìm theo tên game</string>
@@ -1100,8 +1099,6 @@
     <string name="menu_load_slot">Tải trạng thái (ô %1$d)</string>
     <string name="menu_slot_choose">Ô trạng thái: %1$d</string>
     <string name="menu_slot_title">Chọn ô trạng thái</string>
-    <string name="menu_save_pick">Lưu vào ô…</string>
-    <string name="menu_load_pick">Tải từ ô…</string>
     <string name="menu_cat_state">Trạng thái &amp; tệp</string>
     <string name="menu_cat_record">Chụp màn hình &amp; quay</string>
     <string name="menu_cat_tools">Mã gian lận &amp; công cụ</string>
@@ -1230,7 +1227,6 @@
     <string name="crashlog_zip">Xuất nhật ký dạng zip</string>
     <string name="crashlog_zip_done">Đã lưu %1$d nhật ký (kèm thông tin thiết bị) dạng zip</string>
     <string name="crashlog_zip_failed">Không thể lưu zip</string>
-    <string name="menu_send_sound">Ghi và gửi âm thanh (10 giây gần nhất)</string>
     <string name="menu_title_game">Menu</string>
     <string name="padcal_done">Xong: A, B, X và Y giờ hoạt động đúng như đã nhấn (trong menu A = xác nhận, B = quay lại)</string>
     <string name="padcal_msg_a">1. Nhấn nút có chữ \"A\" trên thiết bị.</string>

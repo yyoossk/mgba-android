@@ -192,7 +192,6 @@ static char udDir[512] = "";              /* 記録を書き出す場所 */
 static int16_t* udAudio = NULL;           /* 出した音（ステレオ） */
 static char glCacheDir[512] = "";          /* GL のプログラムを覚えておく場所（第28弾） */
 static atomic_bool glBinCache = true;      /* 設定 */
-static atomic_int glBinHits = 0;
 static atomic_bool rewindThreaded = true;  /* 設定：巻き戻しの差分を別のスレッドで作る（第28弾） */
 static atomic_bool stateAsync = true;     /* 設定：ステートのファイルへの書き込みを別のスレッドで（第28弾） */
 static atomic_bool audioDiag = false;     /* v1.16.11：音の診断ログ（android.audioDiag。既定オフ） */
@@ -513,7 +512,6 @@ static void guardLog(const char* format);
 static void guardFrameDone(void);
 static void guardReset(void);
 static atomic_bool gameDebugLog = true; /* 設定：ゲームのデバッグ出力をログに残す */
-static int64_t nowNs(void);
 static void logCallback(struct mLogger* l, int category, enum mLogLevel level, const char* format, va_list args) {
 	(void) l;
 	if (level & (mLOG_GAME_ERROR | mLOG_STUB | mLOG_WARN)) guardLog(format); /* 止まる原因になりそうなもの */
@@ -1211,7 +1209,6 @@ static GLuint glBuildProgram(const char* vsSrc, const char* fsSrc) {
 					if (ok) {
 						free(buf);
 						fclose(f);
-						atomic_fetch_add(&glBinHits, 1);
 						return prog;
 					}
 					glDeleteProgram(prog); /* ドライバーが変わった：作り直す */
@@ -3676,8 +3673,6 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			rbPortCfg = atoi(v);
 		} else if (!strcmp(k, "rbDelay")) {
 			rbDelay = atoi(v);
-		} else if (!strcmp(k, "rbMaxRollback")) {
-			rbMaxRollback = atoi(v);
 		} else if (!strcmp(k, "rbHostMask")) {
 			rbMask[0] = (uint16_t) strtoul(v, NULL, 0);
 		} else if (!strcmp(k, "rbGuestMask")) {
@@ -3690,8 +3685,6 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			rbPlayers = atoi(v);
 		} else if (!strcmp(k, "rbLinkRom")) {
 			snprintf(rbLinkRom, sizeof(rbLinkRom), "%s", v);
-		} else if (!strcmp(k, "rbSaveStride")) {
-			rbSaveStride = atoi(v);
 		} else if (!strcmp(k, "rbDelayAuto")) {
 			rbDelayAuto = atoi(v) != 0;
 		} else if (!strcmp(k, "netHost")) {

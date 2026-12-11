@@ -376,7 +376,6 @@ static void hwRestoreState(void) {
  *   色が入っている・暗転していない）のに 4 回続けて真っ黒なら、このゲームのあいだは GPU で描かない */
 static unsigned hwBlackFrames = 0;
 static int hwBlackRun = 0;
-static atomic_int hwBlackFallbacks = 0;
 static void hwBlackCheck(int sw, int sh) {
 	if (!hwOn || !core || core->platform(core) != mPLATFORM_GBA || sw < 8 || sh < 8) return;
 	if (++hwBlackFrames % 30 != 0) return; /* 0.5 秒ごと */
@@ -401,7 +400,6 @@ static void hwBlackCheck(int sw, int sh) {
 	if (!black) { hwBlackRun = 0; return; }
 	if (++hwBlackRun < 3) return; /* 1.5 秒続けて真っ黒 */
 	hwBlackRun = 0;
-	atomic_fetch_add(&hwBlackFallbacks, 1);
 	LOGI("GPU で描いた絵が真っ黒のままなので、ソフトウェアで描きます（この端末とは相性が悪いようです）");
 	hwDisable();
 	hwScale = 0; /* このゲームのあいだは戻さない */

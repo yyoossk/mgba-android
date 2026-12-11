@@ -159,19 +159,6 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         runOnUiThread { window.decorView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
     }
 
-    /** 棚でドラッグ並べ替えされた：新しい順序（ROM 名の並び）を一覧の画面へ返して保存してもらう */
-    override fun onOrderChanged(ids: List<String>, focusId: String?) {
-        runOnUiThread {
-            if (done) return@runOnUiThread
-            done = true
-            val arr = JSONArray()
-            for (id in ids) arr.put(id)
-            val payload = JSONObject().put("ids", arr).put("focus", focusId ?: "").toString()
-            setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_ACTION, ACTION_ORDER).putExtra(RESULT_ORDER, payload))
-            finish()
-        }
-    }
-
     /**
      * 歯車：この画面の上にメニューを出す（前は一覧の画面に戻ってから出していたので、戻るときに 3D の棚を
      * 開き直すまでの変な表示が入っていた）。「設定」はこの画面から直接開くので、閉じるとすぐ棚に戻る。
@@ -292,9 +279,6 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         const val ACTION_SETTINGS = "settings"
         const val RESULT_ITEM = "item"
         const val ACTION_BACK = "back"
-        /** ドラッグで並べ替えた順序を返す（RESULT_ORDER に JSON：{"ids": [ROM名...], "focus": ROM名}） */
-        const val ACTION_ORDER = "order"
-        const val RESULT_ORDER = "order"
 
         /**
          * ラベル：本物のラベルだけ（無ければ null で、名前のラベル）。v1.11.6

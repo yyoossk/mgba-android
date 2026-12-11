@@ -187,7 +187,6 @@
     <string name="menu_slow">Spowolnienie</string>
     <string name="slow_off">Normalna prędkość</string>
     <string name="slow_on">Spowolnienie (%1$d%%)</string>
-    <string name="menu_pip">Obraz w obrazie</string>
     <string name="external_display_on">Gra wyświetlana na zewnętrznym ekranie (telefon działa jako kontroler)</string>
     <string name="menu_search">Szukaj</string>
     <string name="search_hint">Szukaj po nazwie gry</string>
@@ -1100,8 +1099,6 @@
     <string name="menu_load_slot">Wczytaj stan (slot %1$d)</string>
     <string name="menu_slot_choose">Slot stanu: %1$d</string>
     <string name="menu_slot_title">Wybierz slot stanu</string>
-    <string name="menu_save_pick">Zapisz w slocie…</string>
-    <string name="menu_load_pick">Wczytaj ze slotu…</string>
     <string name="menu_cat_state">Stany i pliki</string>
     <string name="menu_cat_record">Zrzuty i nagrywanie</string>
     <string name="menu_cat_tools">Kody i narzędzia</string>
@@ -1230,7 +1227,6 @@
     <string name="crashlog_zip">Eksportuj dzienniki jako zip</string>
     <string name="crashlog_zip_done">Zapisano %1$d dzienników (i informacje o urządzeniu) jako zip</string>
     <string name="crashlog_zip_failed">Nie udało się zapisać pliku zip</string>
-    <string name="menu_send_sound">Nagraj i wyślij dźwięk (ostatnie 10 s)</string>
     <string name="menu_title_game">Menu</string>
     <string name="padcal_done">Gotowe: A, B, X i Y działają teraz tak, jak naciśnięto (A = zatwierdź, B = wstecz w menu)</string>
     <string name="padcal_msg_a">1. Naciśnij na urządzeniu przycisk oznaczony „A”.</string>

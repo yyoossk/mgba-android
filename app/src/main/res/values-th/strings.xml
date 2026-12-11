@@ -187,7 +187,6 @@
     <string name="menu_slow">สโลว์โมชัน</string>
     <string name="slow_off">ความเร็วปกติ</string>
     <string name="slow_on">สโลว์โมชัน (%1$d%%)</string>
-    <string name="menu_pip">การแสดงภาพซ้อนภาพ</string>
     <string name="external_display_on">กำลังแสดงเกมบนจอภายนอก (โทรศัพท์ใช้เป็นคอนโทรลเลอร์)</string>
     <string name="menu_search">ค้นหา</string>
     <string name="search_hint">ค้นหาตามชื่อเกม</string>
@@ -1100,8 +1099,6 @@
     <string name="menu_load_slot">โหลดสถานะ (ช่อง %1$d)</string>
     <string name="menu_slot_choose">ช่องสถานะ: %1$d</string>
     <string name="menu_slot_title">เลือกช่องสถานะ</string>
-    <string name="menu_save_pick">บันทึกลงช่อง…</string>
-    <string name="menu_load_pick">โหลดจากช่อง…</string>
     <string name="menu_cat_state">สถานะและไฟล์</string>
     <string name="menu_cat_record">ภาพหน้าจอและการบันทึก</string>
     <string name="menu_cat_tools">สูตรโกงและเครื่องมือ</string>
@@ -1230,7 +1227,6 @@
     <string name="crashlog_zip">ส่งออกบันทึกเป็น zip</string>
     <string name="crashlog_zip_done">บันทึก %1$d รายการ (พร้อมข้อมูลอุปกรณ์) เป็น zip แล้ว</string>
     <string name="crashlog_zip_failed">บันทึก zip ไม่ได้</string>
-    <string name="menu_send_sound">บันทึกและส่งเสียง (10 วินาทีล่าสุด)</string>
     <string name="menu_title_game">เมนู</string>
     <string name="padcal_done">เสร็จแล้ว: A, B, X และ Y ทำงานตามที่กด (ในเมนู A = ยืนยัน, B = ย้อนกลับ)</string>
     <string name="padcal_msg_a">1. กดปุ่มที่เขียนว่า \"A\" บนอุปกรณ์</string>

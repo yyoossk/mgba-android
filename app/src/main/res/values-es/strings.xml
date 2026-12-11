@@ -187,7 +187,6 @@
     <string name="menu_slow">Cámara lenta</string>
     <string name="slow_off">Velocidad normal</string>
     <string name="slow_on">Cámara lenta (%1$d%%)</string>
-    <string name="menu_pip">Imagen en imagen</string>
     <string name="external_display_on">Mostrando el juego en la pantalla externa (el teléfono funciona como mando)</string>
     <string name="menu_search">Buscar</string>
     <string name="search_hint">Buscar por nombre del juego</string>
@@ -1100,8 +1099,6 @@
     <string name="menu_load_slot">Cargar estado (ranura %1$d)</string>
     <string name="menu_slot_choose">Ranura de estado: %1$d</string>
     <string name="menu_slot_title">Elegir ranura de estado</string>
-    <string name="menu_save_pick">Guardar estado en una ranura…</string>
-    <string name="menu_load_pick">Cargar estado de una ranura…</string>
     <string name="menu_cat_state">Estados y archivos</string>
     <string name="menu_cat_record">Capturas y grabación</string>
     <string name="menu_cat_tools">Trucos y herramientas</string>
@@ -1230,7 +1227,6 @@
     <string name="crashlog_zip">Exportar registros como zip</string>
     <string name="crashlog_zip_done">Se guardaron %1$d registros (más la info del dispositivo) como zip</string>
     <string name="crashlog_zip_failed">No se pudo guardar el zip</string>
-    <string name="menu_send_sound">Grabar y enviar el sonido (últimos 10 s)</string>
     <string name="menu_title_game">Menú</string>
     <string name="padcal_done">Listo: A, B, X e Y ahora funcionan tal como se pulsan (A = aceptar, B = atrás en los menús)</string>
     <string name="padcal_msg_a">1. Pulsa el botón marcado con «A» del dispositivo.</string>

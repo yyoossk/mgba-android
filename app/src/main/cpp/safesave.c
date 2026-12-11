@@ -87,7 +87,6 @@ static void* ssData = NULL;
 static size_t ssSize = 0;
 static bool ssBusy = false;   /* 書き込み係が書いている */
 static bool ssStarted = false;
-static atomic_uint ssAsyncWrites = 0;
 
 static void* ssThread(void* arg) {
 	(void) arg;
@@ -102,7 +101,6 @@ static void* ssThread(void* arg) {
 		ssBusy = true;
 		pthread_mutex_unlock(&ssLock);
 		if (!safeSaveWriteFile(path, data, size)) LOGE("セーブを書けませんでした: %s", path);
-		else atomic_fetch_add(&ssAsyncWrites, 1);
 		free(path);
 		free(data);
 		pthread_mutex_lock(&ssLock);

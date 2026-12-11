@@ -71,12 +71,6 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     var onLaunch: ((RomStore.RomEntry) -> Unit)? = null
     var onMenu: ((RomStore.RomEntry) -> Unit)? = null
     var onSettings: (() -> Unit)? = null
-    /**
-     * 旧：ドラッグで並べ替えたときの順序の知らせ。並べ替えは設定の「並び変え」
-     * （ReorderActivity）に一本化したので、この View からはもう呼ばない
-     * （MainActivity 側の受け口を残すため、宣言だけ残している）
-     */
-    var onReorder: ((List<String>) -> Unit)? = null
     lateinit var store: RomStore
     lateinit var lib: android.content.SharedPreferences
 
@@ -91,7 +85,6 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         if (touchState != 0) {
             removeCallbacks(longPressRunnable)
             touchState = 0
-            dragging = false
         }
         all = list
         buildTabs()
@@ -626,7 +619,6 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
      * 並べ替えは設定の「並び変え」（ReorderActivity）に一本化したので、
      * 長押しで順序を変えることはしない。
      */
-    private var dragging = false
     private var dragStartPos = 0f
 
     private var touchState = 0          // 0=無し 1=未定（タップか長押しか送りか） 2=送り
@@ -675,7 +667,6 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 anim?.cancel()
-                dragging = false
                 dragStartPos = pos
                 downX = event.x; downY = event.y
                 downTime = android.os.SystemClock.uptimeMillis()
@@ -691,7 +682,6 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                     1 -> if (!downOnUi && abs(event.x - downX) > holdPx) {
                         removeCallbacks(longPressRunnable)
                         touchState = 2
-                        dragging = true
                         scrollTo(event.x)
                     }
                     2 -> scrollTo(event.x)
@@ -703,7 +693,7 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 val st = touchState
                 touchState = 0
                 when (st) {
-                    2 -> { dragging = false; moveToVirtual(pos.roundToInt()) } // 惰性はない：一番近いものに吸着（端を越えていたら循環した先）
+                    2 -> moveToVirtual(pos.roundToInt()) // 惰性はない：一番近いものに吸着（端を越えていたら循環した先）
                     1 -> if (android.os.SystemClock.uptimeMillis() - downTime <= 600) handleTap(event.x, event.y)
                 }
                 return true

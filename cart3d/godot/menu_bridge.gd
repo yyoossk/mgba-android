@@ -24,7 +24,6 @@ signal settings_requested()
 const PLUGIN_NAME := "CartMenuPlugin"
 
 var games: Array = []
-var current_filter: String = "all"
 # カートリッジの並び方（アプリの設定 cartArrangement）:
 # "angled" = 中央は角度付き（今まで通り、既定）、"normal" = 中央も真正面
 var cart_arrangement: String = "angled"
@@ -114,9 +113,6 @@ func set_games(new_games: Array) -> int:
 		_shelf.apply_games(games)
 	return games.size()
 
-func game_count() -> int:
-	return games.size()
-
 # 選択を前後に動かす (コントローラーの左右・L/R、スワイプの受け口)。
 # 戻り値: 移動後の index (一覧全体の中の位置)。
 func move(delta: int) -> int:
@@ -142,7 +138,6 @@ func open_settings() -> void:
 # 絞り込みを変える。filter_id: "all" / "GB" / "GBC" / "GBA"。
 # 棚の絞り込みを変え、アプリへ filter_changed を返す。
 func set_filter(filter_id: String) -> void:
-	current_filter = filter_id
 	if _shelf != null and _shelf.has_method("apply_filter"):
 		_shelf.apply_filter(filter_id)
 	_emit_filter_changed(filter_id)

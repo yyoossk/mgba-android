@@ -84,13 +84,12 @@ static atomic_bool rbMeshWanted = true;   /* 設定 */
 static atomic_bool rbSgbMulti = true;     /* 設定：SGB の 2〜4 人プレイ（第31弾） */
 static atomic_bool rbResimSkipDraw = true;/* 設定：やり直し中は絵を描かない（第31弾） */
 static atomic_bool rbStallSmooth = true;  /* 設定：待つときに無音を入れない（第31弾） */
-static atomic_uint rbStallSmoothed = 0;
 static bool rbMeshDirty = false;          /* 1P：住所の一覧を配り直す */
 static int rbMeshFd = -1;                 /* 入る人：直接送り合うソケット */
 static NetAddr rbMeshPeer[RB_MAXP];       /* 入る人：ほかの人の住所 */
 static bool rbMeshPeerOk[RB_MAXP];
 static int64_t rbMeshHelloAt = 0;
-static atomic_uint rbMeshSent = 0, rbMeshRecv = 0;
+static atomic_uint rbMeshRecv = 0;
 static struct RbClient rbCli[RB_MAXC];
 static atomic_bool rbHostStarted = false;  /* 1P：始めた（このあと入る人は観戦になる） */
 static bool rbGone[RB_MAXP];               /* 1P：抜けた人（ボタンは何も押していないことにする） */
@@ -104,11 +103,9 @@ static uint16_t rbUsed[RB_MAXP][RB_INPUTS]; /* 実際に使ったボタン（予
 static void* rbStates[RB_RING];
 static uint32_t rbStateFrame[RB_RING];
 static size_t rbStateSize = 0;
-static uint32_t rbStallCount = 0;
 static pthread_cond_t rbArrive = PTHREAD_COND_INITIALIZER; /* 第29弾：相手のボタンが届いたら知らせる */
 static atomic_bool rbTimeSync = true;      /* 設定：GGPO 式の時間合わせ（第29弾） */
 static double rbAdvAvg = 0;                /* 相手より進んでいるフレーム数（ならした値） */
-static atomic_uint rbSyncSlows = 0;        /* 少しゆっくりにした回数 */
 static uint32_t rbLastCrcFrame = 0;
 static int rbPaceToggle = 0;
 
@@ -270,7 +267,7 @@ static void rbGuestSend(void) {
 	rbMeshSendLocked(); /* 第31弾：ほかの入る人へも直接 */
 	pthread_mutex_unlock(&rbLock);
 	send(rbUdpFd, b, n, MSG_NOSIGNAL);
-	if (rbCellFd >= 0 && send(rbCellFd, b, n, MSG_NOSIGNAL) == (ssize_t) n) atomic_fetch_add(&netCellSent, 1);
+	if (rbCellFd >= 0) (void) send(rbCellFd, b, n, MSG_NOSIGNAL);
 }
 
 /* 入る人：Wi-Fi とモバイル回線の両方から送る準備（設定が入っていて、モバイル回線があるとき） */
@@ -488,7 +485,7 @@ static void rbMeshSendLocked(void) {
 	n += rbPutSection(b + n, rbMe, last, first);
 	for (int p = 1; p < RB_MAXP; ++p) {
 		if (p == rbMe || !rbMeshPeerOk[p]) continue;
-		if (sendto(rbMeshFd, b, n, 0, (struct sockaddr*) &rbMeshPeer[p], netAddrLen(&rbMeshPeer[p])) == (ssize_t) n) atomic_fetch_add(&rbMeshSent, 1);
+		(void) sendto(rbMeshFd, b, n, 0, (struct sockaddr*) &rbMeshPeer[p], netAddrLen(&rbMeshPeer[p]));
 	}
 }
 
@@ -939,7 +936,6 @@ static void* rbMain(void* arg) {
 				uint8_t b[RB_UDP_MAX];
 				ssize_t r = recv(rbCellFd, b, sizeof(b), 0);
 				if (r > 0 && rbRole == 1) {
-					atomic_fetch_add(&netCellRecv, 1);
 					rbGuestUdpReceived(b, (size_t) r);
 				}
 			} else if (kinds[k] == -3) {
@@ -1760,7 +1756,6 @@ static bool rbRunFrame(unsigned localKeys) {
 	}
 	if (F >= minNext + (uint32_t) rbMaxRollback) {
 		atomic_fetch_add(&rbStalls, 1);
-		++rbStallCount;
 		rbStallFill();
 		return false;
 	}
@@ -1777,7 +1772,6 @@ static bool rbRunFrame(unsigned localKeys) {
 			if (extra > 1000000) extra = 1000000;
 			struct timespec ts = { 0, (long) extra };
 			nanosleep(&ts, NULL);
-			atomic_fetch_add(&rbSyncSlows, 1);
 		}
 		if (minNext + 4 + (uint32_t) (pingFrames / 2) + (uint32_t) rbDelay < F && (rbPaceToggle++ & 3) == 0) {
 			atomic_fetch_add(&rbStalls, 1);

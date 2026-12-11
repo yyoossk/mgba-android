@@ -187,7 +187,6 @@
     <string name="menu_slow">حركة بطيئة</string>
     <string name="slow_off">السرعة العادية</string>
     <string name="slow_on">حركة بطيئة (%1$d%%)</string>
-    <string name="menu_pip">صورة داخل صورة</string>
     <string name="external_display_on">عرض اللعبة على الشاشة الخارجية (يعمل الهاتف كيد تحكم)</string>
     <string name="menu_search">بحث</string>
     <string name="search_hint">البحث باسم اللعبة</string>
@@ -1100,8 +1099,6 @@
     <string name="menu_load_slot">تحميل الحالة (الخانة %1$d)</string>
     <string name="menu_slot_choose">خانة الحالة: %1$d</string>
     <string name="menu_slot_title">اختر خانة الحالة</string>
-    <string name="menu_save_pick">الحفظ في خانة…</string>
-    <string name="menu_load_pick">التحميل من خانة…</string>
     <string name="menu_cat_state">الحالات والملفات</string>
     <string name="menu_cat_record">لقطات الشاشة والتسجيل</string>
     <string name="menu_cat_tools">الغش والأدوات</string>
@@ -1230,7 +1227,6 @@
     <string name="crashlog_zip">تصدير السجلات بصيغة zip</string>
     <string name="crashlog_zip_done">حُفظ %1$d سجلًا (مع معلومات الجهاز) بصيغة zip</string>
     <string name="crashlog_zip_failed">تعذّر حفظ ملف zip</string>
-    <string name="menu_send_sound">تسجيل الصوت وإرساله (آخر 10 ثوانٍ)</string>
     <string name="menu_title_game">القائمة</string>
     <string name="padcal_done">تم: تعمل الأزرار A وB وX وY الآن كما ضُغطت (في القوائم A = تأكيد، B = رجوع)</string>
     <string name="padcal_msg_a">1. اضغط الزر المكتوب عليه \"A\" في الجهاز.</string>

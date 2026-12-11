@@ -49,7 +49,6 @@ static pthread_mutex_t vtlLock = PTHREAD_MUTEX_INITIALIZER;
 static int64_t vtlPresent[VT_LINES], vtlDeadline[VT_LINES];
 static int vtlCount = 0;
 static int64_t vtlAt = 0;
-static atomic_int vtlUsed = 0; /* 予定の時刻を使った回数（テスト・表示用） */
 
 static void vsyncCbData(const AChoreographerFrameCallbackData* data, void* user) {
 	(void) user;
@@ -76,7 +75,6 @@ static int64_t vsyncTimelineAfter(int64_t now) {
 		}
 	}
 	pthread_mutex_unlock(&vtlLock);
-	if (best) atomic_fetch_add(&vtlUsed, 1);
 	return best;
 }
 

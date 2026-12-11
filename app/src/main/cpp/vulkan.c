@@ -60,7 +60,6 @@ static int vkPresFenceCur = 0;
 /* 第27弾：パイプラインキャッシュをファイルに残す（2 回目からの起動を速く） */
 static char vkCachePath[512] = "";
 static VkPipelineCache vkCache = VK_NULL_HANDLE;
-static atomic_int vkCacheLoaded = 0; /* 読めたキャッシュのバイト数（テスト用） */
 #ifdef VK_KHR_present_wait
 static PFN_vkWaitForPresentKHR vkWaitForPresentFn = NULL;
 #endif
@@ -480,7 +479,6 @@ static bool vkCreatePipelineNow(void) {
 			pci.pInitialData = NULL;
 			if (vkCreatePipelineCache(vkDev, &pci, NULL, &vkCache) != VK_SUCCESS) vkCache = VK_NULL_HANDLE;
 		} else if (len) {
-			atomic_store(&vkCacheLoaded, (int) len);
 			LOGI("Vulkan のパイプラインキャッシュを読みました（%u バイト）", (unsigned) len);
 		}
 		free(data);

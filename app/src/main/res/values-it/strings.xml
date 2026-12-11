@@ -187,7 +187,6 @@
     <string name="menu_slow">Rallentatore</string>
     <string name="slow_off">Velocità normale</string>
     <string name="slow_on">Rallentatore (%1$d%%)</string>
-    <string name="menu_pip">Picture-in-picture</string>
     <string name="external_display_on">Gioco mostrato sul display esterno (il telefono funziona da controller)</string>
     <string name="menu_search">Cerca</string>
     <string name="search_hint">Cerca per nome del gioco</string>
@@ -1100,8 +1099,6 @@
     <string name="menu_load_slot">Carica stato (slot %1$d)</string>
     <string name="menu_slot_choose">Slot stato: %1$d</string>
     <string name="menu_slot_title">Scegli slot stato</string>
-    <string name="menu_save_pick">Salva stato in uno slot…</string>
-    <string name="menu_load_pick">Carica stato da uno slot…</string>
     <string name="menu_cat_state">Stati e file</string>
     <string name="menu_cat_record">Screenshot e registrazione</string>
     <string name="menu_cat_tools">Trucchi e strumenti</string>
@@ -1230,7 +1227,6 @@
     <string name="crashlog_zip">Esporta i log come zip</string>
     <string name="crashlog_zip_done">%1$d log (più le info del dispositivo) salvati come zip</string>
     <string name="crashlog_zip_failed">Impossibile salvare lo zip</string>
-    <string name="menu_send_sound">Registra e invia l’audio (ultimi 10 s)</string>
     <string name="menu_title_game">Menu</string>
     <string name="padcal_done">Fatto: A, B, X e Y ora funzionano come premuti (A = conferma, B = indietro nei menu)</string>
     <string name="padcal_msg_a">1. Premi il tasto con la scritta «A» sul dispositivo.</string>

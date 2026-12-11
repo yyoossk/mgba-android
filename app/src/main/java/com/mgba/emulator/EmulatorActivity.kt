@@ -723,7 +723,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             // AYN の本体のボタン合わせは、アプリを起動した直後に出す（ゲームの途中では出さない。v1.14.1）
             if (netMode >= 0) holdWifiLowLatency(true)
             // 第27弾：ゲーム中は画面の（UI の）スレッドを「画面表示に急ぐ」優先度にして、入力を早く受け取る
-            if (config.bool("uiPriority", true)) runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY) }
+            // （旧設定 uiPriority は v1.11.0 で画面から外し、保存値も cleanup で消去済み。常にオンとして読んでいた残りを外した）
+            runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY) }
             checkPowerSave()
             checkBtWifiInterference()
         }
@@ -973,7 +974,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private fun cacheTickSettings() {
         turboNative = config.bool("turboNative", true)
         sentTurbo = -1
-        tickAdaptive = config.bool("tickerAdaptive", true)
+        tickAdaptive = true // 旧設定 tickerAdaptive は v1.11.0 で画面から外し、保存値も消去済み（常にオンだった）
         tickPrinter = config.game.getBoolean("printer", false)
         tickZoid = config.str("gbaGpioDevice", "0") == "3"
     }
@@ -1623,7 +1624,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     /** Android 13：遊んでいる最中・読み込み中を端末に知らせる（ゲームとして性能を出してもらう） */
     private fun setGameState(loading: Boolean, playing: Boolean) {
-        if (Build.VERSION.SDK_INT < 33 || !::config.isInitialized || !config.bool("gameState", true)) return
+        if (Build.VERSION.SDK_INT < 33 || !::config.isInitialized) return // 旧設定 gameState は v1.11.0 で画面から外し、保存値も消去済み（常にオンだった）
         runCatching {
             val gm = getSystemService(android.app.GameManager::class.java) ?: return
             val mode = if (playing) android.app.GameState.MODE_GAMEPLAY_UNINTERRUPTIBLE else android.app.GameState.MODE_CONTENT
@@ -2835,7 +2836,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     /** 互換性の表から設定を当てたとき、その理由を知らせる（ゲームごと・理由が変わったときだけ） */
     private fun showCompatWhy() {
         val why = knownCompat[CompatTable.WHY] ?: return
-        if (!global.getBoolean("compatWhyToast", true)) return
+        // 旧設定 compatWhyToast は v1.11.0 で画面から外し、保存値も消去済み（常にオンだった）
         val key = "compatWhy_$romName"
         if (global.getString(key, null) == why) return
         global.edit().putString(key, why).apply()

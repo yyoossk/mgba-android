@@ -187,7 +187,6 @@
     <string name="menu_slow">Ralenti</string>
     <string name="slow_off">Vitesse normale</string>
     <string name="slow_on">Ralenti (%1$d%%)</string>
-    <string name="menu_pip">Picture-in-picture</string>
     <string name="external_display_on">Jeu affiché sur l\'écran externe (le téléphone sert de manette)</string>
     <string name="menu_search">Rechercher</string>
     <string name="search_hint">Rechercher par nom de jeu</string>
@@ -1100,8 +1099,6 @@
     <string name="menu_load_slot">Charger l’état (emplacement %1$d)</string>
     <string name="menu_slot_choose">Emplacement : %1$d</string>
     <string name="menu_slot_title">Choisir l’emplacement</string>
-    <string name="menu_save_pick">Sauvegarder dans un emplacement…</string>
-    <string name="menu_load_pick">Charger depuis un emplacement…</string>
     <string name="menu_cat_state">États et fichiers</string>
     <string name="menu_cat_record">Captures et enregistrement</string>
     <string name="menu_cat_tools">Triches et outils</string>
@@ -1230,7 +1227,6 @@
     <string name="crashlog_zip">Exporter les journaux en zip</string>
     <string name="crashlog_zip_done">%1$d journaux (plus les infos de l’appareil) enregistrés en zip</string>
     <string name="crashlog_zip_failed">Impossible d’enregistrer le zip</string>
-    <string name="menu_send_sound">Enregistrer et envoyer le son (10 dernières s)</string>
     <string name="menu_title_game">Menu</string>
     <string name="padcal_done">Terminé : A, B, X et Y fonctionnent désormais comme pressés (A = valider, B = retour dans les menus)</string>
     <string name="padcal_msg_a">1. Appuyez sur le bouton marqué « A » de l’appareil.</string>

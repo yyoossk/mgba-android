@@ -187,7 +187,6 @@
     <string name="menu_slow">Ağır çekim</string>
     <string name="slow_off">Normal hız</string>
     <string name="slow_on">Ağır çekim (%%%1$d)</string>
-    <string name="menu_pip">Resim içinde resim</string>
     <string name="external_display_on">Oyun harici ekranda gösteriliyor (telefon kumanda olarak çalışır)</string>
     <string name="menu_search">Ara</string>
     <string name="search_hint">Oyun adına göre ara</string>
@@ -1100,8 +1099,6 @@
     <string name="menu_load_slot">Durumu yükle (yuva %1$d)</string>
     <string name="menu_slot_choose">Durum yuvası: %1$d</string>
     <string name="menu_slot_title">Durum yuvası seç</string>
-    <string name="menu_save_pick">Bir yuvaya kaydet…</string>
-    <string name="menu_load_pick">Bir yuvadan yükle…</string>
     <string name="menu_cat_state">Durumlar ve dosyalar</string>
     <string name="menu_cat_record">Ekran görüntüsü ve kayıt</string>
     <string name="menu_cat_tools">Hileler ve araçlar</string>
@@ -1230,7 +1227,6 @@
     <string name="crashlog_zip">Kayıtları zip olarak dışa aktar</string>
     <string name="crashlog_zip_done">%1$d kayıt (ve cihaz bilgisi) zip olarak kaydedildi</string>
     <string name="crashlog_zip_failed">Zip kaydedilemedi</string>
-    <string name="menu_send_sound">Sesi kaydet ve gönder (son 10 sn)</string>
     <string name="menu_title_game">Menü</string>
     <string name="padcal_done">Tamam: A, B, X ve Y artık basıldığı gibi çalışıyor (menülerde A = onay, B = geri)</string>
     <string name="padcal_msg_a">1. Cihazda \"A\" yazan düğmeye basın.</string>

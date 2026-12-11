@@ -25,14 +25,12 @@ struct IrPort {
 };
 static struct IrPort irPorts[2] = { { .lock = PTHREAD_MUTEX_INITIALIZER }, { .lock = PTHREAD_MUTEX_INITIALIZER } };
 static bool irEnabled = true;          /* 設定：2 本のあいだで赤外線を受け渡す */
-static atomic_int irReads = 0, irLightSeen = 0; /* テスト・表示用 */
 
 /* フルチェンジャー：送る予定の光（時間つき。このゲームの時間で） */
 static atomic_int fcPending = 0;       /* 送るコズミックキャラクターの番号（0 = なし） */
 static int64_t fcStart = 0;
 static int fcEdges[40];                /* 光の入・切が変わる時間（開始からのサイクル） */
 static int fcEdgeCount = 0;
-static atomic_int fcSent = 0;
 
 static int64_t irTime(struct GB* gb) {
 	return (int64_t) mTimingGlobalTime(&gb->timing);
@@ -114,7 +112,6 @@ static bool fcLightAt(struct GB* gb, int64_t t) {
 	if (idx >= fcEdgeCount - 1 && d > fcEdges[fcEdgeCount - 1] + 2000) {
 		/* 送り終えた */
 		atomic_store(&fcPending, 0);
-		atomic_fetch_add(&fcSent, 1);
 		fcStart = 0;
 		return false;
 	}
@@ -180,9 +177,7 @@ uint8_t mgbaAndroidIrRead(struct GB* gb) {
 	v |= 0x3C;
 	bool light = false;
 	if ((v & 0xC0) == 0xC0) {
-		atomic_fetch_add(&irReads, 1);
 		light = irLightFor(gb);
-		if (light) atomic_fetch_add(&irLightSeen, 1);
 	}
 	return v | (light ? 0 : 2);
 }
@@ -191,9 +186,7 @@ uint8_t mgbaAndroidIrRead(struct GB* gb) {
 uint8_t mgbaAndroidIrCartRead(struct GB* gb);
 uint8_t mgbaAndroidIrCartRead(struct GB* gb) {
 	irAttach(gb);
-	atomic_fetch_add(&irReads, 1);
 	bool light = irLightFor(gb);
-	if (light) atomic_fetch_add(&irLightSeen, 1);
 	return light ? 0xC1 : 0xC0;
 }
 

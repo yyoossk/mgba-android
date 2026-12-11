@@ -83,9 +83,4 @@ class CartMenuFragment : GodotFragment() {
             pendingArrangement = value
         }
     }
-
-    companion object {
-        fun newInstance(listener: CartMenuListener): CartMenuFragment =
-            CartMenuFragment().also { it.listener = listener }
-    }
 }

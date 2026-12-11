@@ -187,7 +187,6 @@
     <string name="menu_slow">Câmera lenta</string>
     <string name="slow_off">Velocidade normal</string>
     <string name="slow_on">Câmera lenta (%1$d%%)</string>
-    <string name="menu_pip">Picture-in-picture</string>
     <string name="external_display_on">Mostrando o jogo na tela externa (o celular funciona como controle)</string>
     <string name="menu_search">Buscar</string>
     <string name="search_hint">Buscar pelo nome do jogo</string>
@@ -1100,8 +1099,6 @@
     <string name="menu_load_slot">Carregar estado (slot %1$d)</string>
     <string name="menu_slot_choose">Slot de estado: %1$d</string>
     <string name="menu_slot_title">Escolher slot de estado</string>
-    <string name="menu_save_pick">Salvar estado em um slot…</string>
-    <string name="menu_load_pick">Carregar estado de um slot…</string>
     <string name="menu_cat_state">Estados e arquivos</string>
     <string name="menu_cat_record">Capturas e gravação</string>
     <string name="menu_cat_tools">Trapaças e ferramentas</string>
@@ -1230,7 +1227,6 @@
     <string name="crashlog_zip">Exportar registros como zip</string>
     <string name="crashlog_zip_done">%1$d registros (mais as informações do aparelho) salvos como zip</string>
     <string name="crashlog_zip_failed">Não foi possível salvar o zip</string>
-    <string name="menu_send_sound">Gravar e enviar o som (últimos 10 s)</string>
     <string name="menu_title_game">Menu</string>
     <string name="padcal_done">Pronto: A, B, X e Y agora funcionam como pressionados (A = confirmar, B = voltar nos menus)</string>
     <string name="padcal_msg_a">1. Pressione o botão marcado com \"A\" no aparelho.</string>

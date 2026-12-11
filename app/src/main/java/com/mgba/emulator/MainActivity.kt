@@ -342,7 +342,6 @@ class MainActivity : AppCompatActivity() {
         boxMenu.onLaunch = { launch(it) }
         boxMenu.onMenu = { showRomMenu(it, overlaySettings = true) }
         boxMenu.onSettings = { showBoxMenuGear() }
-        boxMenu.onReorder = { saveReorder(it) }
         applyViewMode()
 
         // 「追加」：ファイルを選ぶか、フォルダを指定する（フォルダの中のゲームを全部、自動で読み込む）
@@ -661,7 +660,7 @@ class MainActivity : AppCompatActivity() {
         refresh()
     }
 
-    /** ボックスアートのメニューの歯車：3D のメニューと同じ項目（7 見た目・8 並び変え・0 設定・1 並べ替え・2 お気に入り・4 追加） */
+    /** ボックスアートのメニューの歯車と、3D の画面から番号なしで戻ってきたときの共通メニュー：3D のメニューと同じ項目（7 見た目・8 並び変え・0 設定・1 並べ替え・2 お気に入り・4 追加） */
     private fun showBoxMenuGear() {
         // 一番上は「メニューの見た目」（どのメニューでも同じ 1 つの項目。v1.16.7）
         val items = ArrayList<Pair<String, Int>>()
@@ -733,17 +732,7 @@ class MainActivity : AppCompatActivity() {
         when (action) {
             CartMenuActivity.ACTION_PLAY -> entry?.let { launch(it) }
             CartMenuActivity.ACTION_MENU -> entry?.let { showRomMenu(it, overlaySettings = true) }
-            CartMenuActivity.ACTION_SETTINGS -> data.getIntExtra(CartMenuActivity.RESULT_ITEM, -1).let { if (it >= 0) cart3dSettingsItem(it) else showCart3dSettings() }
-            CartMenuActivity.ACTION_ORDER -> {
-                // 3D の棚でドラッグ並べ替えされた順序を保存する（棚はフォーカスが戻ると新しい順序で開き直す）
-                runCatching {
-                    val obj = org.json.JSONObject(data.getStringExtra(CartMenuActivity.RESULT_ORDER) ?: "")
-                    val arr = obj.optJSONArray("ids")
-                    val ids = ArrayList<String>()
-                    if (arr != null) for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotEmpty() }?.let { ids += it }
-                    if (ids.isNotEmpty()) saveReorder(ids)
-                }
-            }
+            CartMenuActivity.ACTION_SETTINGS -> data.getIntExtra(CartMenuActivity.RESULT_ITEM, -1).let { if (it >= 0) cart3dSettingsItem(it) else showBoxMenuGear() }
             CartMenuActivity.ACTION_BACK -> finish()
         }
     }
@@ -783,20 +772,6 @@ class MainActivity : AppCompatActivity() {
                 refresh()
                 d.dismiss()
             }.show()
-    }
-
-    /** 3D の画面の歯車（番号が届かなかったとき）：メニューの見た目・並び変え・設定・並べ替え・お気に入りだけ・ゲームを追加 */
-    private fun showCart3dSettings() {
-        val codes = intArrayOf(7, 8, 0, 1, 2, 4)
-        // お気に入りが無いときは「お気に入りだけ表示」の行（5 番目）を灰色にして選べなくする
-        val disabled = if (!favToggleEnabled()) setOf(4) else emptySet()
-        PadDialog(this)
-            .setItemsGreyed(arrayOf(getString(R.string.pg_libraryStyle_title), getString(R.string.menu_reorder), getString(R.string.settings_title), getString(R.string.menu_sort),
-                (if (lib.getBoolean("onlyFavorites", false)) "✓ " else "") + getString(R.string.menu_only_fav),
-                getString(R.string.add_title)), disabled) { which ->
-                cart3dSettingsItem(codes[which])
-            }
-            .show()
     }
 
     /** 並び変え専用の画面を開く（3 つのメニュー共通。戻ってきたら onResume の refresh で新しい順序が反映される） */
@@ -845,7 +820,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyViewMode() {
         // カートリッジ表示は 3D の棚（別の画面）だけ。後ろはいつもシンプルな一覧
-        val cart = false
         val in3d = cart3dMode()
         val box = boxMode()
         if (in3d && !startupPending) openCart3d() // 起動直後の権限・ボタン合わせが終わってから開く
@@ -857,7 +831,7 @@ class MainActivity : AppCompatActivity() {
         if (normalBg == null) normalBg = window.decorView.background ?: android.graphics.drawable.ColorDrawable(
             android.util.TypedValue().also { theme.resolveAttribute(android.R.attr.colorBackground, it, true) }.data)
         if (in3d) window.decorView.setBackgroundColor(0xFFF1F1F6.toInt()) else window.decorView.background = normalBg
-        findViewById<View>(R.id.list).visibility = if (in3d || cart || box) View.INVISIBLE else View.VISIBLE
+        findViewById<View>(R.id.list).visibility = if (in3d || box) View.INVISIBLE else View.VISIBLE
         boxMenu.visibility = if (box && !in3d) View.VISIBLE else View.GONE
         // ボックスアートのメニューは、3D のメニューと同じく画面いっぱい（上下の帯を隠す。端からすべらせると出る）。位置・大きさを 3D と同じにするため
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).let { c ->
