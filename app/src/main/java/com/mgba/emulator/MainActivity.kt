@@ -178,6 +178,10 @@ class MainActivity : AppCompatActivity() {
 
     /** シンプルなメニューの絞り込み（-1 = すべて、3 = お気に入り、2 = GB、1 = GBC、0 = GBA） */
     private var listTab = -1
+    /** 絞り込みの保存キー（refresh のたびに今の値を書き、画面が作り直されたときに読み戻す） */
+    private val KEY_LIST_TAB = "listTab"
+    /** 作り直されて戻ってきたとき、最初の refresh で起動したゲームの行まで戻す印 */
+    private var pendingListScrollRestore = false
     /** お気に入りの絞り込み（Library.platformOf では使わない値） */
     private val FAV_TAB = 3
     /** 絞り込みの並び。お気に入りが 1 件以上あるときだけ「お気に入り」が「すべて」の次に入る */
@@ -313,6 +317,15 @@ class MainActivity : AppCompatActivity() {
         findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar).overflowIcon = gearOverflowIcon()
         supportActionBar?.setDisplayShowTitleEnabled(false) // 真ん中に機種の絞り込みを出す（v1.14.0）
         setupPlatformTabs()
+        // 画面が作り直されたときだけ、保存してある絞り込みと位置を戻す（遊んでいる間に
+        // 向きの変化などで MainActivity が作り直されると、listTab はメモリだけの値なので
+        // 「すべて」に戻っていた）。普通に起動したとき（savedInstanceState == null）は
+        // 従来どおり「すべて」から始める
+        if (savedInstanceState != null) {
+            val savedTab = lib.getInt(KEY_LIST_TAB, -1)
+            listTab = if (savedTab in LIST_TABS) savedTab else -1
+            pendingListScrollRestore = true
+        }
         io.execute { CrashLog.collectExitReasons(applicationContext) } // 前回 mGBA などの中で落ちていたら、その記録を書く
         // 3D カートリッジメニューを使えない端末：最初に起動したときだけ、理由を知らせる
         if (!CartMenuActivity.supported() && !lib.getBoolean("cart3dUnsupportedShown", false)) {
@@ -602,18 +615,29 @@ class MainActivity : AppCompatActivity() {
         // 絞り込みの並びも今のお気に入りに合わせて作り直す（お気に入りタブの出し入れ）
         if (listTab == FAV_TAB && Library.favorites(lib).isEmpty()) listTab = -1
         setupPlatformTabs()
-        adapter.submit(when {
+        lib.edit().putInt(KEY_LIST_TAB, listTab).apply() // 今の絞り込みを覚えておく（作り直されたときに戻すため）
+        val shown = when {
             cartMode() -> roms
             listTab == FAV_TAB -> roms.filter { it.name in Library.favorites(lib) }
             listTab < 0 -> roms
-            else -> roms.filter { Library.platformOf(it) == listTab }
-        })
+            else -> roms.filter { Library.platformOf(store, it) == listTab }
+        }
+        adapter.submit(shown)
+        // 作り直されて戻ってきたときは、起動したゲームの行が見える位置まで戻す
+        // （今のカテゴリにそのゲームが無ければ先頭にする。カテゴリ自体は落とさない）。
+        // 一覧がまだ空（裏でフォルダを調べ直している途中）なら、次の refresh でやり直す
+        if (pendingListScrollRestore && !boxMode() && !cartMode() && shown.isNotEmpty()) {
+            pendingListScrollRestore = false
+            val last = lib.getString("boxMenuLast", null) // 起動したゲーム（BoxMenuView の KEY_LAST と同じ記録）
+            val idx = last?.let { n -> shown.indexOfFirst { it.name == n } } ?: -1
+            findViewById<RecyclerView>(R.id.list).scrollToPosition(if (idx >= 0) idx else 0)
+        }
         boxMenu.submit(roms)
         empty.visibility = if (all.isEmpty()) View.VISIBLE else View.GONE
         // まだ調べていないゲームのカートリッジの色を、裏で ROM の中から決める
         val todo = roms.filter { CartColors.needsAuto(lib, it) }
         if (todo.isNotEmpty()) io.execute {
-            for (e in todo) runCatching { CartColors.detect(applicationContext, lib, e) }
+            for (e in todo) runCatching { CartColors.detect(applicationContext, store, lib, e) }
             runOnUiThread { boxMenu.refreshArt() }
         }
         autoBoxArt(roms)
@@ -759,6 +783,11 @@ class MainActivity : AppCompatActivity() {
     /** カートリッジ表示を 3D（Godot）で出すか：カートリッジ表示で、arm64 の端末で、前に開けなかったことがない */
     private fun cart3dMode() = cartMode()
 
+    // 棚に戻るときの復元用（選んだときの絞り込みとゲーム。結果を受け取ったときに書き、棚を開くときに 1 回だけ使う）
+    private val KEY_CART_RETURN_FILTER = "cartReturnFilter"
+    private val KEY_CART_RETURN_GAME = "cartReturnGame"
+    private val KEY_CART_RETURN_PENDING = "cartReturnPending"
+
     private val cart3d = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         cart3dOpen = false
         noteChildClosed() // 棚を閉じたときの B の残りが、この画面の「戻る」にならないように
@@ -783,6 +812,16 @@ class MainActivity : AppCompatActivity() {
         }
         cart3dFails = 0
         val entry = data.getStringExtra(CartMenuActivity.RESULT_ROM)?.let { n -> store.listRoms().firstOrNull { it.name == n } }
+        // 棚は開くたびに作り直されるので、そのままでは絞り込みも位置も「すべて・先頭」に
+        // 戻ってしまう。選んだときに効いていた絞り込み（結果に付いてくる）を覚えておき、
+        // 次に棚を開くとき（遊び終わって戻ったとき等）に渡して、元の場所に戻す
+        if ((action == CartMenuActivity.ACTION_PLAY || action == CartMenuActivity.ACTION_MENU) && entry != null) {
+            lib.edit()
+                .putString(KEY_CART_RETURN_FILTER, data.getStringExtra(CartMenuActivity.RESULT_FILTER) ?: "all")
+                .putString(KEY_CART_RETURN_GAME, entry.name)
+                .putBoolean(KEY_CART_RETURN_PENDING, true)
+                .apply()
+        }
         when (action) {
             CartMenuActivity.ACTION_PLAY -> entry?.let { launch(it) }
             CartMenuActivity.ACTION_MENU -> entry?.let { showRomMenu(it, SettingsActivity.ORIGIN_CART) }
@@ -798,7 +837,15 @@ class MainActivity : AppCompatActivity() {
         cart3dOpenedAt = android.os.SystemClock.uptimeMillis()
         cart3dOpenedWall = System.currentTimeMillis()
         val roms = Library.arrange(store, lib, store.listRoms(), query)
-        cart3d.launch(CartMenuActivity.intent(this, store, lib, roms))
+        // ゲームから戻るときは、起動したときの絞り込みとゲームの位置で棚を開く（印は 1 回だけ使う）
+        var startFilter: String? = null
+        var startGame: String? = null
+        if (lib.getBoolean(KEY_CART_RETURN_PENDING, false)) {
+            startFilter = lib.getString(KEY_CART_RETURN_FILTER, null)
+            startGame = lib.getString(KEY_CART_RETURN_GAME, null)
+            lib.edit().putBoolean(KEY_CART_RETURN_PENDING, false).apply()
+        }
+        cart3d.launch(CartMenuActivity.intent(this, store, lib, roms, startFilter, startGame))
         overridePendingTransition(0, 0)
     }
 
@@ -926,10 +973,10 @@ class MainActivity : AppCompatActivity() {
 
     /** ゲームごとのカートリッジの色（実際にあった色から選ぶ） */
     private fun chooseCartColor(entry: RomStore.RomEntry) {
-        val colors = CartColors.forType(Library.platformOf(entry) == 0)
+        val colors = CartColors.forType(Library.platformOf(store, entry) == 0)
         val current = CartColors.userChoice(lib, entry.name)
         val names = ArrayList<String>()
-        names += (if (current == null) "✓ " else "") + getString(R.string.cart_color_auto, CartColors.name(this, CartColors.autoColor(lib, entry)))
+        names += (if (current == null) "✓ " else "") + getString(R.string.cart_color_auto, CartColors.name(this, CartColors.autoColor(store, lib, entry)))
         for (c in colors) {
             val ex = CartColors.example(c)
             names += (if (current == c.id) "✓ " else "") + CartColors.name(this, c) + if (ex.isNotEmpty()) "（$ex）" else ""
@@ -1322,9 +1369,10 @@ class MainActivity : AppCompatActivity() {
         override fun onBindViewHolder(h: RomHolder, position: Int) {
             val rom = items[position]
             h.title.text = (if (rom.name in Library.favorites(lib)) "★ " else "") + rom.nameWithoutExtension
-            h.badge.text = when (rom.extension) {
-                "gba", "agb", "mb" -> "GBA"
-                "gbc", "cgb" -> "GBC"
+            // 機種の印もタブの振り分けと同じくヘッダーで決める（拡張子と中身が食い違うと印とタブが食い違っていた）
+            h.badge.text = when (Library.platformOf(store, rom)) {
+                0 -> "GBA"
+                1 -> "GBC"
                 else -> "GB"
             }
             // 一覧の画像：ボックスアートがあればそれ（設定で画面写真を優先にもできる）

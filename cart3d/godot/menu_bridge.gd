@@ -27,6 +27,10 @@ var games: Array = []
 # カートリッジの並び方（アプリの設定 cartArrangement）:
 # "angled" = 中央は角度付き（今まで通り、既定）、"normal" = 中央も真正面
 var cart_arrangement: String = "angled"
+# 開くときの絞り込みと真ん中のゲーム（アプリから「戻ってきたときの復元」として
+# 届く。棚がまだ登録されていなければ、bind_shelf のときに渡す）
+var start_filter: String = ""
+var start_game: String = ""
 # 現在真ん中に選ばれているゲームの一覧内 index (渡された一覧全体の
 # 中の位置) と、その要素。shelf.gd が選択のたびに更新する。
 var current_index: int = 0
@@ -48,6 +52,9 @@ func _ready() -> void:
 		# _on_plugin_command 側で受ける）
 		if _plugin != null and _plugin.has_signal("cart_arrangement_set"):
 			_plugin.connect("cart_arrangement_set", _on_plugin_cart_arrangement_set)
+		# 開くときの絞り込みと真ん中のゲーム（戻ってきたときの復元）
+		if _plugin != null and _plugin.has_signal("start_set"):
+			_plugin.connect("start_set", _on_plugin_start_set)
 
 # shelf.gd から呼ばれる。棚への委譲先を登録する。
 func bind_shelf(shelf_node: Node) -> void:
@@ -55,6 +62,9 @@ func bind_shelf(shelf_node: Node) -> void:
 	# 並び方が先に届いていたら、登録された棚へそのまま渡す
 	if _shelf != null and _shelf.has_method("apply_cart_arrangement"):
 		_shelf.apply_cart_arrangement(cart_arrangement)
+	# 復元の開始位置が先に届いていたら、登録された棚へそのまま渡す
+	if _shelf != null and _shelf.has_method("apply_start") and (start_filter != "" or start_game != ""):
+		_shelf.apply_start(start_filter, start_game)
 
 # --- アプリ → Godot -------------------------------------------------
 
@@ -66,6 +76,17 @@ func _on_plugin_games_set(json_text: String) -> void:
 # アプリから届いたカートリッジの並び方（専用シグナルで届いたとき）。
 func _on_plugin_cart_arrangement_set(value: String) -> void:
 	set_cart_arrangement(value)
+
+# アプリから届いた「開くときの絞り込みと真ん中のゲーム」（戻ってきたときの復元）。
+func _on_plugin_start_set(filter_id: String, game_id: String) -> void:
+	set_start(filter_id, game_id)
+
+# 復元の開始位置を受ける。棚があればそのまま渡し、無ければ bind_shelf のときに渡す。
+func set_start(filter_id: String, game_id: String) -> void:
+	start_filter = filter_id
+	start_game = game_id
+	if _shelf != null and _shelf.has_method("apply_start"):
+		_shelf.apply_start(filter_id, game_id)
 
 # カートリッジの並び方を受ける（アプリの設定 cartArrangement）。
 # "normal" / "angled" 以外が来たら既定の "angled" として扱い、棚へ渡す。

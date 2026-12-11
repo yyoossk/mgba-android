@@ -32,6 +32,7 @@ class CartMenuPlugin(godot: Godot) : GodotPlugin(godot) {
         SignalInfo("games_set", String::class.java),
         SignalInfo("command", String::class.java),
         SignalInfo("cart_arrangement_set", String::class.java),
+        SignalInfo("start_set", String::class.java, String::class.java),
     )
 
     /** コントローラーの操作を棚へ知らせる（left / right / choose / menu / tab_prev / tab_next / settings） */
@@ -71,9 +72,26 @@ class CartMenuPlugin(godot: Godot) : GodotPlugin(godot) {
 
     private fun resend() {
         resendArrangement()
-        val json = lastJson ?: return
+        val json = lastJson
         // Godot がまだ動き出していないときは送れない（動き出したら onGodotMainLoopStarted でもう一度送る）
-        runCatching { runOnRenderThread { runCatching { emitSignal("games_set", json) } } }
+        if (json != null) runCatching { runOnRenderThread { runCatching { emitSignal("games_set", json) } } }
+        resendStart()
+    }
+
+    /** 開くときの絞り込みと真ん中のゲーム（戻ってきたときの復元用。"all" / "" のときは送らない） */
+    private var startFilter: String? = null
+    private var startGame: String = ""
+
+    fun setStart(filter: String, gameId: String) {
+        startFilter = filter
+        startGame = gameId
+        resendStart()
+    }
+
+    private fun resendStart() {
+        val f = startFilter ?: return
+        val g = startGame
+        runCatching { runOnRenderThread { runCatching { emitSignal("start_set", f, g) } } }
     }
 
     /** カートリッジの並び方（共通設定 cartArrangement。"normal" = 中央も真正面、"angled" = 斜め。既定は "angled"） */

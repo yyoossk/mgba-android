@@ -86,6 +86,12 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             removeCallbacks(longPressRunnable)
             touchState = 0
         }
+        // タブの正は保存値（切り替えのたびに KEY_TAB_ID へ書いている）。submit は
+        // onAttachedToWindow より先に呼ばれることがあり（画面が作り直された直後の
+        // onResume → refresh が、窓に付くより前に走る）、そのときはフィールドの初期値
+        // 「すべて」のまま絞り込んでしまい、一覧に戻ると「すべて」に戻っていた。
+        // onAttachedToWindow 側の読み直しは絞り込みをやり直さないので、ここでも読み直す
+        if (::lib.isInitialized) tabId = lib.getInt(KEY_TAB_ID, tabId)
         all = list
         buildTabs()
         applyFilter(keep = view.getOrNull(target)?.name ?: lib.getString(KEY_LAST, null))
@@ -173,7 +179,7 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         view = when (tabId) {
             TAB_ALL -> all.toMutableList()
             TAB_FAV -> { val fav = Library.favorites(lib); all.filterTo(ArrayList()) { it.name in fav } }
-            else -> all.filterTo(ArrayList()) { Library.platformOf(it) == tabId }
+            else -> all.filterTo(ArrayList()) { Library.platformOf(store, it) == tabId }
         }
         val i = keep?.let { k -> view.indexOfFirst { it.name == k } } ?: -1
         target = if (i >= 0) i else target.coerceIn(0, max(0, view.size - 1))
@@ -558,13 +564,27 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 c.restore()
                 paint.alpha = 255
             } else {
-                // ボックスアートがまだない: Godot の名前の板と同じ、紺地に白字でゲーム名
+                // ボックスアートがまだない: Godot の名前の板と同じ、紺地に白字でゲーム名。
+                // 名前が長いときは省略（…化）せず、文字を小さくして箱の内側に収める
                 paint.color = Color.argb(alpha, 18, 26, 77)
                 c.drawRoundRect(r, 8 * dp, 8 * dp, paint)
                 textPaint.color = Color.argb(alpha, 255, 255, 255)
-                textPaint.textSize = 15 * dp * s
-                val layout = android.text.StaticLayout.Builder.obtain(e.nameWithoutExtension, 0, e.nameWithoutExtension.length, textPaint, (w * 0.84f).roundToInt().coerceAtLeast(10))
-                    .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER).setMaxLines(5).setEllipsize(TextUtils.TruncateAt.END).build()
+                val textW = (w * 0.84f).roundToInt().coerceAtLeast(10)
+                val availH = h * 0.86f
+                var fitSize = 15 * dp * s
+                fun nameLayout(): android.text.StaticLayout {
+                    textPaint.textSize = fitSize
+                    return android.text.StaticLayout.Builder.obtain(e.nameWithoutExtension, 0, e.nameWithoutExtension.length, textPaint, textW)
+                        .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER).build()
+                }
+                var layout = nameLayout()
+                var guard = 0
+                while (guard < 16 && (layout.height > availH ||
+                        (0 until layout.lineCount).any { layout.getLineWidth(it) > textW + 1 })) {
+                    fitSize *= 0.88f
+                    layout = nameLayout()
+                    guard++
+                }
                 c.save()
                 c.translate(r.left + w * 0.08f, r.centerY() - layout.height / 2f)
                 layout.draw(c)

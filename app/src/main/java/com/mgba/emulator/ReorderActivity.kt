@@ -307,9 +307,10 @@ class ReorderActivity : AppCompatActivity() {
         override fun onBindViewHolder(h: RomHolder, position: Int) {
             val rom = items[position]
             h.title.text = (if (rom.name in Library.favorites(lib)) "★ " else "") + rom.nameWithoutExtension
-            h.badge.text = when (rom.extension) {
-                "gba", "agb", "mb" -> "GBA"
-                "gbc", "cgb" -> "GBC"
+            // 機種の印もタブの振り分けと同じくヘッダーで決める（拡張子と中身が食い違うと印とタブが食い違っていた）
+            h.badge.text = when (Library.platformOf(store, rom)) {
+                0 -> "GBA"
+                1 -> "GBC"
                 else -> "GB"
             }
             // 画像はシンプルなメニューと同じ選び方（設定で画面写真を優先にもできる）

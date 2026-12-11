@@ -117,7 +117,7 @@ object RomIdent {
         val idx = index(context) ?: return null
         crc(context, e)?.let { c -> idx.crc[c]?.let { return idx.names[it] } }
         val head = header(context, e)
-        val platform = Library.platformOf(e) // 0 = GBA、1 = GBC、2 = GB
+        val platform = Library.platformOf(RomStore(context), e) // 0 = GBA、1 = GBC、2 = GB
         if (platform == 0 && head != null) {
             val code = String(head, 0xAC, 4, Charsets.US_ASCII)
             if (code.all { it in 'A'..'Z' || it in '0'..'9' }) idx.code[code]?.let { return idx.names[it] }
@@ -167,12 +167,12 @@ object RomIdent {
     /** 日本のソフトか（GB・GBC：ヘッダーの仕向け地が 0、GBA：ゲームのコードの 4 文字目が J）。分からなければ null */
     fun isJapan(context: Context, e: RomStore.RomEntry): Boolean? {
         val head = header(context, e) ?: return null
-        return if (Library.platformOf(e) == 0) head[0xAF].toInt().toChar() == 'J' else head[0x14A].toInt() == 0
+        return if (Library.platformOf(RomStore(context), e) == 0) head[0xAF].toInt().toChar() == 'J' else head[0x14A].toInt() == 0
     }
 
     /** GB・GBC のヘッダーの題名（英字。日本のソフトも多くは海外版と同じ英字の題名が入っている。例：ポケットモンスター ピカチュウ ＝ POKEMON YELLOW） */
     fun headerTitle(context: Context, e: RomStore.RomEntry): String? {
-        if (Library.platformOf(e) == 0) return null
+        if (Library.platformOf(RomStore(context), e) == 0) return null
         val head = header(context, e) ?: return null
         val t = String(head, 0x134, 16, Charsets.ISO_8859_1).takeWhile { it.code in 0x20..0x7E }.trim()
         return t.takeIf { it.length >= 3 }

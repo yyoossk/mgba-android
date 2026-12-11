@@ -120,6 +120,10 @@ var _cart_shader: Shader = null
 
 var _games: Array = []
 var _filter := "all"
+# 戻ってきたときの復元（アプリから届く「この絞り込みで、このゲームを選んだ状態で開く」）
+var _start_filter := ""
+var _start_game := ""
+var _start_armed := false
 var _cart_arrangement := "angled"   # カートリッジの並び方（アプリの設定 cartArrangement）: "angled" = 中央は角度付き（今まで通り）、"normal" = 中央も真正面
 var _view: Array = []          # 絞り込み後の一覧（要素は Dictionary）
 var _carts: Array = []         # _view と同じ並びの描画物
@@ -423,6 +427,61 @@ func apply_filter(filter_id: String) -> void:
 	if g == _filter_gen:
 		_rebuild()
 
+# アプリから「この絞り込みで、このゲームを選んだ状態で開く」を受ける
+# （ゲームから一覧に戻ったときの復元）。一覧がまだ届いていない・棚がまだ
+# 組み上がっていないときは、組み直しの終わり（_rebuild）で消費する
+func apply_start(filter_id: String, game_id: String) -> void:
+	_start_filter = filter_id
+	_start_game = game_id
+	_start_armed = true
+	_consume_start()
+
+# お気に入りのゲームが 1 本でもあるか
+func _has_fav_game() -> bool:
+	for g in _games:
+		if bool((g as Dictionary).get("fav", false)):
+			return true
+	return false
+
+# 復元の消費：先に絞り込みを合わせ（違えば組み直しが走り、その終わりで
+# もう一度呼ばれる）、合っていて棚が組み上がっていればゲームを選ぶ
+func _consume_start() -> void:
+	if not _start_armed:
+		return
+	if _games.is_empty():
+		return # 一覧がまだ無い。apply_games のあとの組み直しで消費する
+	if _start_filter != "" and _start_filter in FILTER_IDS and _start_filter != _filter:
+		var want := _start_filter
+		if want == "fav" and not _has_fav_game():
+			want = "all" # お気に入りが無ければ、お気に入りの絞り込みは維持できない
+		if want != _filter:
+			apply_filter(want)
+			return
+		_start_filter = _filter
+	if not _built:
+		return # 初回の組み直しの終わりで消費する
+	_select_start_game()
+
+# 復元のゲームを真ん中に置く。その絞り込みの中に無ければ先頭にする
+# （絞り込み自体は落とさない）
+func _select_start_game() -> void:
+	_start_armed = false
+	var gid := _start_game
+	_start_game = ""
+	_start_filter = ""
+	if gid == "" or _view.is_empty():
+		return
+	var vi := 0
+	for i in _view.size():
+		if str((_view[i] as Dictionary).get("id", "")) == gid:
+			vi = i
+			break
+	_target = vi
+	_pos = float(vi)
+	_anim_active = false
+	_layout(_pos)
+	_sync_current()
+
 # カートリッジの並び方を受ける（アプリの設定 cartArrangement が bridge 経由で届く）。
 # "normal" のときは中央のカートリッジも左右と同じ真正面、"angled"（既定）は
 # 今まで通り中央に角度が付く。それ以外の値が来たら "angled" として扱う。
@@ -603,6 +662,7 @@ func _rebuild() -> void:
 		var pf := _pending_filter
 		_pending_filter = ""
 		bridge.set_filter(pf)
+	_consume_start() # 戻ってきたときの復元（届いていれば、ここで絞り込みと位置を合わせる）
 	if _demo and _clip:
 		_demo_next_move = _t + 2.0
 
@@ -757,7 +817,7 @@ func _name_texture(game_name: String, aspect: float) -> Texture2D:
 	var lab := Label.new()
 	lab.text = game_name
 	lab.add_theme_font_override("font", _font)
-	lab.add_theme_font_size_override("font_size", clampi(int(float(h) * 0.26), 20, 110))
+	lab.add_theme_font_size_override("font_size", _fit_name_font_size(game_name, w, h))
 	lab.add_theme_color_override("font_color", Color(1, 1, 1))
 	lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lab.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -772,6 +832,31 @@ func _name_texture(game_name: String, aspect: float) -> Texture2D:
 	vp.queue_free()
 	_name_tex_cache[key] = tex
 	return tex
+
+# 名前入りの板の文字の大きさ: 従来の大きさ（高さの 0.26）から始め、
+# 折り返した名前全体が板の内側（上下左右に余白を取った範囲）に収まる
+# まで少しずつ小さくする。長い名前でも省略せず、板からはみ出さない
+# ようにするためのもの。測り方は、実際に描く Label
+# （AUTOWRAP_WORD_SMART）と同じ折り返し方をする TextParagraph で
+# 行う。Font.get_multiline_string_size は単語の途中での折り返しを
+# 数えないため、長い英数字の名前では実際より小さく見積もってしまう。
+func _fit_name_font_size(game_name: String, w: int, h: int) -> int:
+	var size := clampi(int(float(h) * 0.26), 20, 110)
+	if game_name == "":
+		return size
+	var avail_w := float(w) * 0.88
+	var avail_h := float(h) * 0.88
+	var flags := TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
+	while size > 8:
+		var para := TextParagraph.new()
+		para.break_flags = flags
+		para.add_string(game_name, _font, size)
+		para.width = avail_w
+		var sz := para.get_size()
+		if sz.x <= avail_w and sz.y <= avail_h:
+			break
+		size = maxi(8, int(float(size) * 0.9))
+	return size
 
 # color_id のメッシュ一式（本体メッシュ・ラベルの板・表裏テクスチャ・
 # 姿勢の膨張率 ai）を読み、キャッシュする。

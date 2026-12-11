@@ -122,22 +122,22 @@ object CartColors {
     }
 
     /** このゲームのカートリッジの色。自動の色をまだ調べていなければ、型だけで決める */
-    fun colorFor(p: SharedPreferences, e: RomStore.RomEntry): Color {
+    fun colorFor(store: RomStore, p: SharedPreferences, e: RomStore.RomEntry): Color {
         byId(p.getString(userKey(e.name), null))?.let { return it }
-        return autoColor(p, e)
+        return autoColor(store, p, e)
     }
 
     /** ROM から決めた色（ゲームごとに選んだ色は見ない） */
-    fun autoColor(p: SharedPreferences, e: RomStore.RomEntry): Color =
-        byId(p.getString(autoKey(e.name), null)) ?: byId(if (Library.platformOf(e) == 0) "gba_gray" else if (Library.platformOf(e) == 1) "gb_clear" else "gb_gray")!!
+    fun autoColor(store: RomStore, p: SharedPreferences, e: RomStore.RomEntry): Color =
+        byId(p.getString(autoKey(e.name), null)) ?: byId(if (Library.platformOf(store, e) == 0) "gba_gray" else if (Library.platformOf(store, e) == 1) "gb_clear" else "gb_gray")!!
 
     fun needsAuto(p: SharedPreferences, e: RomStore.RomEntry) = !p.contains(autoKey(e.name))
 
     /** ROM の中を見て、本物のカートリッジの色を決める（裏のスレッドで呼ぶ） */
-    fun detect(context: Context, p: SharedPreferences, e: RomStore.RomEntry) {
+    fun detect(context: Context, store: RomStore, p: SharedPreferences, e: RomStore.RomEntry) {
         val head = runCatching { readHead(context, e) }.getOrNull()
-        val id = if (head == null) null else if (Library.platformOf(e) == 0 || isGba(head)) gbaColor(head) else gbColor(head)
-        p.edit().putString(autoKey(e.name), id ?: if (Library.platformOf(e) == 0) "gba_gray" else "gb_gray").apply()
+        val id = if (head == null) null else if (Library.platformOf(store, e) == 0 || isGba(head)) gbaColor(head) else gbColor(head)
+        p.edit().putString(autoKey(e.name), id ?: if (Library.platformOf(store, e) == 0) "gba_gray" else "gb_gray").apply()
     }
 
     private fun readHead(context: Context, e: RomStore.RomEntry): ByteArray? {

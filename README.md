@@ -843,6 +843,14 @@ Lua は MIT License（`external/lua`）、rcheevos は MIT License（`external/r
   - 設定の一番上の「メニューの見た目」も同じ選択肢
 - 使われなくなった切り替えの文言を全言語から消した
 
+## v1.16.34
+- ゲームボーイとゲームボーイカラーの振り分けを、ROM のカラー対応の情報で判定するよう直しました（両対応とカラー専用はカラー側、それ以外はゲームボーイ側です）
+- Fixed the Game Boy and Game Boy Color sorting to use each ROM's color support (dual-compatible and Color-only games go to Color, everything else goes to Game Boy)
+- ゲームを起動したカテゴリから一覧に戻ると「すべて」に戻ってしまう問題を直しました（起動したゲームの位置に戻ります）
+- Fixed returning from a game landing on "All" instead of the position of the game you launched, in the category you launched it from
+- ラベルやボックスアートが無いゲームのファイル名が、面からはみ出して見切れる問題を直しました（面の中に収まるよう文字の大きさを自動で調整します）
+- Fixed file names being cut off on cartridges and boxes without label or box art (the text now shrinks to fit)
+
 ## v1.16.33
 - メニューごとに必要な項目だけが出るよう直しました（カートリッジメニューからボックスアートの一括取得を外し、代わりに「ラベルをまとめて取ってくる」を追加しました）
 - Fixed the menus so that only the items each menu needs are shown (removed the bulk box art download from the cartridge menu and added "Download all labels" in its place)

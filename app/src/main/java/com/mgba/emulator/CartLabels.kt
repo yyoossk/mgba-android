@@ -132,7 +132,7 @@ object CartLabels {
     fun findUrl(context: Context, e: RomStore.RomEntry, datName: String?): String? {
         val idx = index(context) ?: return null
         val head = header(context, e)
-        val gba = Library.platformOf(e) == 0
+        val gba = Library.platformOf(RomStore(context), e) == 0
         // GB・GBC はまず CRC32 から、どのソフトかを決めてそのラベルへ（ファイル名が何でも見つかる）
         if (!gba) crcOf(context, e)?.let { c -> idx.byCrc[c]?.let { return idx.base + it.image } }
         val regions = regionOrder(context, e, datName, head, gba)

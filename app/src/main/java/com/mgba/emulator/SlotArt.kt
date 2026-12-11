@@ -36,7 +36,7 @@ object SlotArt {
     private fun cacheDir(context: Context) = File(context.cacheDir, "slot-art").apply { mkdirs() }
 
     /** 機種の索引の名前。GB と GBC はどちらの索引にあるか分からないので両方見る */
-    private fun platforms(e: RomStore.RomEntry): List<String> = when (Library.platformOf(e)) {
+    private fun platforms(context: Context, e: RomStore.RomEntry): List<String> = when (Library.platformOf(RomStore(context), e)) {
         0 -> listOf("GBA")
         1 -> listOf("GBC", "GB")
         else -> listOf("GB", "GBC")
@@ -46,7 +46,7 @@ object SlotArt {
     fun label(context: Context, e: RomStore.RomEntry, region: String?): ByteArray? {
         val crc = RomIdent.crc(context, e)?.uppercase() ?: return null
         val dir = cacheDir(context)
-        for (p in platforms(e)) fromSource1(dir, p, crc, region, "support-texture")?.let { return it }
+        for (p in platforms(context, e)) fromSource1(dir, p, crc, region, "support-texture")?.let { return it }
         return fromSource2(dir, crc, "support-texture")
     }
 

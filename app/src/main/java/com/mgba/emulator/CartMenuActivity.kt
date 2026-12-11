@@ -53,6 +53,10 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         f.listener = this
         f.setGames(readGames())
         f.setCartArrangement(cartArrangement())
+        // 戻ってきたときの復元（絞り込みと真ん中のゲーム）が渡されていたら、棚へそのまま渡す
+        val startFilter = intent.getStringExtra(EXTRA_START_FILTER)
+        val startGame = intent.getStringExtra(EXTRA_START_GAME)
+        if (startFilter != null || startGame != null) f.setStart(startFilter ?: "all", startGame ?: "")
         fragment = f
         SystemBars.hide(this)
         window.decorView.post { SystemBars.hide(this) } // Godot の画面ができたあとにも隠す
@@ -164,6 +168,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         done = true
         val data = Intent().putExtra(RESULT_ACTION, action)
         if (game != null) data.putExtra(RESULT_ROM, game.id)
+        data.putExtra(RESULT_FILTER, currentFilter) // 選んだときの絞り込み（一覧の画面が、戻るときの復元に使う）
         setResult(Activity.RESULT_OK, data)
         if (delayMs > 0) Handler(Looper.getMainLooper()).postDelayed({ finish() }, delayMs) else finish()
     }
@@ -184,7 +189,11 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         }
     }
 
+    /** 今効いている絞り込み（棚で切り替わるたびに届く）。選んで閉じるときに結果へ付けて返す */
+    @Volatile private var currentFilter = "all"
+
     override fun onFilterChanged(filterId: String) {
+        currentFilter = filterId
         runOnUiThread { window.decorView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
     }
 
@@ -324,8 +333,11 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
 
     companion object {
         const val EXTRA_GAMES = "games"
+        const val EXTRA_START_FILTER = "start_filter" // 開くときの絞り込み（戻ってきたときの復元用）
+        const val EXTRA_START_GAME = "start_game"     // 開くときに真ん中に置くゲーム（ROM のファイル名）
         const val RESULT_ACTION = "action"
         const val RESULT_ROM = "rom"
+        const val RESULT_FILTER = "filter" // 選んだときに効いていた絞り込み（一覧の画面が復元に使う）
         const val ACTION_PLAY = "play"
         const val ACTION_MENU = "menu"
         const val ACTION_SETTINGS = "settings"
@@ -344,13 +356,15 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         /** この端末で Godot の画面を使えるか（Godot は arm64-v8a だけ入れている） */
         fun supported(): Boolean = Build.SUPPORTED_ABIS.firstOrNull() == "arm64-v8a"
 
-        /** 一覧を JSON のファイルにして、画面を開く Intent を作る */
-        fun intent(context: Context, store: RomStore, lib: android.content.SharedPreferences, roms: List<RomStore.RomEntry>): Intent {
+        /** 一覧を JSON のファイルにして、画面を開く Intent を作る。
+         * startFilter / startGame を渡すと、その絞り込みで、そのゲームを真ん中にして開く（戻ってきたときの復元用） */
+        fun intent(context: Context, store: RomStore, lib: android.content.SharedPreferences, roms: List<RomStore.RomEntry>,
+                   startFilter: String? = null, startGame: String? = null): Intent {
             val arr = JSONArray()
             for (e in roms) {
-                val platform = when (Library.platformOf(e)) { 0 -> "GBA"; 1 -> "GBC"; else -> "GB" }
+                val platform = when (Library.platformOf(store, e)) { 0 -> "GBA"; 1 -> "GBC"; else -> "GB" }
                 val label = labelFor(store, e.name)
-                val color = CartColors.colorFor(lib, e)
+                val color = CartColors.colorFor(store, lib, e)
                 arr.put(JSONObject()
                     .put("name", (if (e.name in Library.favorites(lib)) "★ " else "") + e.nameWithoutExtension) // お気に入りは ★
                     .put("platform", platform)
@@ -363,7 +377,10 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             }
             val f = File(context.cacheDir, "cart3d_games.json")
             f.writeText(arr.toString())
-            return Intent(context, CartMenuActivity::class.java).putExtra(EXTRA_GAMES, f.absolutePath)
+            val intent = Intent(context, CartMenuActivity::class.java).putExtra(EXTRA_GAMES, f.absolutePath)
+            if (startFilter != null) intent.putExtra(EXTRA_START_FILTER, startFilter)
+            if (startGame != null) intent.putExtra(EXTRA_START_GAME, startGame)
+            return intent
         }
     }
 }

@@ -71,32 +71,39 @@ object Library {
 
     /*
      * 0 = GBA、1 = ゲームボーイカラー、2 = ゲームボーイ。
-     * v1.11.12：GB と GBC は拡張子ではなく、ROM のヘッダー（0x143）で分ける。
-     *   ゲームボーイだけで発売されたもの → ゲームボーイ
-     *   ゲームボーイとカラーの両対応（0x80）・カラー専用（0xC0） → ゲームボーイカラー
-     * ヘッダーが読めないとき（フォルダから開いたものなど）は拡張子で決める。
+     * GB と GBC は拡張子ではなく、ROM のヘッダー（0x143 の CGB フラグ）で分ける。
+     *   0x80（ゲームボーイ＆カラー両対応として発売されたもの）・0xC0（カラー専用） → ゲームボーイカラー
+     *   それ以外（0x00 など、カラー発売前のもの・両対応として発売されたもの以外） → ゲームボーイ
+     * ヘッダーは RomStore.headerBytes で読むので、アプリ内に取り込んだ ROM でも
+     * フォルダの ROM（uri だけのもの）でも同じ判定になる。
+     * 前はファイルのある ROM しかヘッダーを読んでおらず、フォルダの ROM は拡張子で
+     * 分けていたため、拡張子と中身が食い違うと違うタブに入っていた。
+     * ヘッダーが読めないときだけ、拡張子で決める（従来どおり）。
      */
     // 覚えるのは最近の 512 件まで（前は際限なく増え続けた）。読み書きは鍵で守る
     private val gbcCache = object : LinkedHashMap<String, Int>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>?) = size > 512
     }
 
-    fun platformOf(e: RomStore.RomEntry): Int {
+    fun platformOf(store: RomStore, e: RomStore.RomEntry): Int {
         when (e.extension) {
             "gba", "agb", "mb" -> return 0
         }
         val byExt = if (e.extension == "gbc" || e.extension == "cgb") 1 else 2
-        val f = e.file ?: return byExt
-        val key = f.path + "@" + f.length() + "@" + f.lastModified()
+        val f = e.file
+        val key = when {
+            f != null -> f.path + "@" + f.length() + "@" + f.lastModified()
+            e.uri != null -> "uri:" + e.uri.toString() + "@" + e.name
+            else -> return byExt
+        }
         synchronized(gbcCache) { gbcCache[key] }?.let { return it }
-        val v = runCatching {
-            java.io.RandomAccessFile(f, "r").use { raf ->
-                if (raf.length() < 0x150) return@use byExt
-                raf.seek(0x143)
-                val flag = raf.read()
-                if (flag and 0x80 != 0) 1 else 2
+        val h = store.headerBytes(e)
+        val v = if (h != null && h.size > 0x143) {
+            when (h[0x143].toInt() and 0xFF) {
+                0x80, 0xC0 -> 1
+                else -> 2
             }
-        }.getOrDefault(byExt)
+        } else byExt
         synchronized(gbcCache) { gbcCache[key] = v }
         return v
     }
@@ -131,7 +138,7 @@ object Library {
         val fav = favorites(p)
         val byMode: Comparator<RomStore.RomEntry> = when (mode) {
             SORT_NAME -> compareBy { it.name.lowercase() }
-            SORT_PLATFORM -> compareBy<RomStore.RomEntry> { platformOf(it) }.thenBy { it.name.lowercase() }
+            SORT_PLATFORM -> compareBy<RomStore.RomEntry> { platformOf(store, it) }.thenBy { it.name.lowercase() }
             SORT_ADDED -> compareByDescending<RomStore.RomEntry> { it.file?.lastModified() ?: 0L }.thenBy { it.name.lowercase() }
             else -> compareByDescending<RomStore.RomEntry> { store.lastPlayed(it.name) }.thenBy { it.name.lowercase() }
         }
@@ -350,7 +357,7 @@ object BoxArt {
         return bmp
     }
 
-    private fun system(e: RomStore.RomEntry) = when (Library.platformOf(e)) {
+    private fun system(store: RomStore, e: RomStore.RomEntry) = when (Library.platformOf(store, e)) {
         0 -> "Nintendo - Game Boy Advance"
         1 -> "Nintendo - Game Boy Color"
         else -> "Nintendo - Game Boy"
@@ -383,12 +390,12 @@ object BoxArt {
         for (kind in listOf("Named_Boxarts", "Named_Titles")) {
             // 1. 名前がぴったり合うもの
             for (n in names) {
-                if (tryGet(context, store, e, out, system(e), kind, libretroName(n))) return true
+                if (tryGet(context, store, e, out, system(store, e), kind, libretroName(n))) return true
             }
             // 2. libretro の画像の一覧から、いちばん近い名前を探す（v1.11.11）。
             //    画像の名前は古い No-Intro の名前のままのことがあり（例：「Fushigi na」と「Fushigina」、「(SGB Enhanced)」の有無）、
             //    ぴったりでは見つからないものが多かった。GB と GBC の両方の一覧から探す
-            val systems = if (Library.platformOf(e) == 0) listOf(system(e)) else listOf(system(e), if (system(e).endsWith("Color")) "Nintendo - Game Boy" else "Nintendo - Game Boy Color")
+            val systems = if (Library.platformOf(store, e) == 0) listOf(system(store, e)) else listOf(system(store, e), if (system(store, e).endsWith("Color")) "Nintendo - Game Boy" else "Nintendo - Game Boy Color")
             for (sys in systems) {
                 val list = runCatching { listing(context, sys, kind) }.getOrNull() ?: continue
                 val best = bestMatch(list, names.toList()) ?: continue
