@@ -123,9 +123,13 @@ static unsigned raResamplerProcess(float* out, unsigned outMax, double ratio) {
 		unsigned phase = (unsigned) ((raPosQ >> RA_SUBPHASE_BITS) & (RA_PHASES - 1));
 		const float* row = raSincTable + phase * RA_TAPS;
 		float sumL = 0.f, sumR = 0.f;
-		/* tap t は入力位置 idx + 4 - t を引く（process_c の buffer[ptr + t] と同じ並び） */
+		/* tap t は入力位置 idx + 4 - t を引く（process_c の buffer[ptr + t] と同じ並び）。
+		 * 履歴の先頭より前は、本家では 0 で埋まった領域を読むので、ここでも 0 として扱う
+		 * （開始直後・リセット直後は idx が小さく、そのまま引くと範囲外になる） */
 		for (int t = 0; t < RA_TAPS; ++t) {
-			unsigned at = (unsigned) idx + 4 - (unsigned) t;
+			int64_t rel = (int64_t) idx + 4 - t;
+			if (rel < 0) continue;
+			unsigned at = (unsigned) rel;
 			sumL += raHistL[at] * row[t];
 			sumR += raHistR[at] * row[t];
 		}
