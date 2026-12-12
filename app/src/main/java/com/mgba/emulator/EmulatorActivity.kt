@@ -3335,18 +3335,47 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             .setCancelable(false))
     }
 
+    /** メニューごとに覚えた選択位置（次に開いたとき、同じ項目から始めるため） */
+    private val menuPositions = HashMap<String, Int>()
+
+    /** コントローラー（ゲームパッド）がつながっているか */
+    private fun controllerConnected(): Boolean =
+        InputDevice.getDeviceIds().any { id ->
+            val dev = InputDevice.getDevice(id) ?: return@any false
+            dev.sources and (InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK) != 0
+        }
+
     /**
      * 項目の一覧を出す。戻るで閉じたら、parent があればそこへ戻る（RetroArch のメニューと同じ）。
      * onSide があるときは、選んでいる行でコントローラーの十字キー左右が効く（上下移動・決定・戻るは従来どおり）。
      * onSide は（行, 向き -1=左/+1=右）を受けて、書き換える行と新しい文言の対応を返す（その行で左右が効かなければ null）。
+     * 選択位置はメニューごとに覚える。コントローラーを接続しているときは、前回の位置から
+     * 始める（セーブステートなど、同じ項目を繰り返し使うときに毎回移動しなくて済むように）。
+     * タッチのときは直接押せるので、今までどおり先頭から始める
      */
     private fun showItems(title: String, items: List<Pair<String, () -> Unit>>, parent: (() -> Unit)?,
                           onSide: ((Int, Int) -> Map<Int, String>?)? = null) {
         val labels = items.map { it.first }.toTypedArray()
         val d = showDialog(PadDialog(this)
             .setTitle(title)
-            .setItems(labels) { _, which -> items[which].second() })
-        if (parent != null) d.setOnCancelListener { parent() }
+            .setItems(labels) { _, which ->
+                menuPositions[title] = which // 選んだ位置を覚える
+                items[which].second()
+            })
+        d.setOnCancelListener {
+            // 選ばずに戻るで閉じたときも、今いる位置を覚える。そのあと親のメニューへ戻る（従来どおり）
+            val pos = d.listView?.selectedItemPosition ?: -1
+            if (pos >= 0) menuPositions[title] = pos
+            parent?.invoke()
+        }
+        val saved = menuPositions[title]
+        if (saved != null && items.isNotEmpty() && controllerConnected()) {
+            val pos = saved.coerceIn(0, items.size - 1)
+            d.listView?.let { lv ->
+                lv.setSelection(pos)
+                lv.post { lv.setSelection(pos); lv.requestFocus() }
+            }
+        }
         if (onSide != null) {
             val lv = d.listView
             lv?.setOnKeyListener { _, keyCode, event ->

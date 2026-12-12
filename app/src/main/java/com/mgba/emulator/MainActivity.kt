@@ -165,7 +165,7 @@ class MainActivity : AppCompatActivity() {
             else -> return false
         }
         list.scrollToPosition(dest)
-        focusWrappedRow(list, dest, focused)
+        focusWrappedRow(list, dest, pos)
         return true
     }
 
@@ -182,20 +182,38 @@ class MainActivity : AppCompatActivity() {
      * タイミングで）確かめ直すことで、レイアウトの完了を実際に待つ。
      * 途中で絞り込みや件数が変わったり、新しい循環が始まったり、利用者が
      * 別の行へ動かしたりしたら、この待ちは捨てる（フォーカスが外れて「なし」に
-     * なっているときだけは、循環先へ移すのが目的そのものなので続ける）
+     * なっているときだけは、循環先へ移すのが目的そのものなので続ける）。
+     *
+     * 件数が少ないときの直し（v1.0.2 の次）: 前は「今フォーカスのある行」を
+     * 部品そのもの（===）で比べていた。件数が少ないと移動が短く、レイアウトで
+     * 行の部品が作り直されると、同じ行なのに別の部品になって「利用者が別の行へ
+     * 動かした」と誤判定して待ちを捨ててしまい、一番上へ戻らなかった。また、
+     * 移した直後のレイアウトで元の行へ奪い返されても、移した時点で待ちを
+     * 終えていたので直らなかった。行の位置（番号）で比べ、移った後もしばらく
+     * 見張って、奪い返されたら移し直す形にした
      */
-    private fun focusWrappedRow(list: RecyclerView, dest: Int, from: View) {
+    private fun focusWrappedRow(list: RecyclerView, dest: Int, fromPos: Int) {
         val seq = ++wrapFocusSeq
         val tab = listTab
         val count = adapter.itemCount
         var frames = 0
+        var settled = 0 // 循環先に移ったのを見届けた回数（レイアウトの奪い返し対策）
         fun step() {
             if (seq != wrapFocusSeq || tab != listTab || adapter.itemCount != count) return
-            val now = list.focusedChild
-            if (now != null && now !== from) return
+            val nowPos = list.focusedChild?.let { list.getChildAdapterPosition(it) } ?: -1
+            if (nowPos == dest) {
+                // 届いている。直後のレイアウトで元の行へ奪い返されないか少し見張る
+                if (++settled < 3 && frames < 60) {
+                    frames++
+                    list.postOnAnimation { step() }
+                }
+                return
+            }
+            settled = 0
+            if (nowPos >= 0 && nowPos != fromPos) return // 利用者が別の行へ動かした
             val v = list.findViewHolderForAdapterPosition(dest)?.itemView
                 ?: list.layoutManager?.findViewByPosition(dest)
-            if (v != null) { v.requestFocus(); return }
+            if (v != null) v.requestFocus()
             if (++frames < 60) list.postOnAnimation { step() }
         }
         list.postOnAnimation { step() }
