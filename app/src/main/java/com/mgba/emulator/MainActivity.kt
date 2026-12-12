@@ -17,6 +17,7 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
@@ -36,6 +37,11 @@ class MainActivity : AppCompatActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         // v1.11.12：シンプルなメニューでも L1・R1・L2・R2 で「すべて・ゲームボーイ・ゲームボーイカラー・ゲームボーイアドバンス」を切り替える
         val c = event.keyCode
+        // 循環の配達の世代：十字キーを押すたびに進める。配達待ちは、世代が変わって
+        // いたら（利用者が新たに十字キーを押したら）何もしない（それ以外の理由では捨てない）
+        if (event.action == KeyEvent.ACTION_DOWN &&
+            (c == KeyEvent.KEYCODE_DPAD_UP || c == KeyEvent.KEYCODE_DPAD_DOWN ||
+             c == KeyEvent.KEYCODE_DPAD_LEFT || c == KeyEvent.KEYCODE_DPAD_RIGHT)) wrapKeyGen++
         val prev = c == KeyEvent.KEYCODE_BUTTON_L1 || c == KeyEvent.KEYCODE_BUTTON_L2
         val next = c == KeyEvent.KEYCODE_BUTTON_R1 || c == KeyEvent.KEYCODE_BUTTON_R2
         if ((prev || next) && !cartMode() && !boxMode()) {
@@ -165,58 +171,56 @@ class MainActivity : AppCompatActivity() {
             else -> return false
         }
         list.scrollToPosition(dest)
-        focusWrappedRow(list, dest, pos)
+        focusWrappedRow(list, dest)
         return true
     }
 
-    /** 循環のフォーカス移動の世代（新しい循環が始まったら、古い待ちは捨てる） */
-    private var wrapFocusSeq = 0
+    /** 十字キーの入力があるたびに進む世代（循環の配達は、この値が変わっていたら捨てる） */
+    private var wrapKeyGen = 0
+    /** 循環の配達を見張る時間（ミリ秒）。画像の差し替え（artFlush は約 0.8 秒後）で
+     * フォーカスを奪われても移し直せるよう、余裕を持たせる */
+    private val WRAP_FOCUS_WATCH_MS = 1500L
 
     /**
-     * 循環先の行へフォーカスを移す。移動先が画面の外（長い一覧の反対側）だと、
-     * 行はスクロールのレイアウトが終わるまで作られない。前は list.post で
-     * 数回だけ待ち直していたが、post の実行はレイアウトの完了を待たないため、
-     * 待ち直しが全部レイアウトより先に終わってしまい、フォーカスが移らないまま
-     * 元の行がレイアウトで外れて、選択が消えてコントローラーで動かなくなっていた
-     * （件数の多いゲームボーイのタブで起きた）。1 フレームごとに（描画の
-     * タイミングで）確かめ直すことで、レイアウトの完了を実際に待つ。
-     * 途中で絞り込みや件数が変わったり、新しい循環が始まったり、利用者が
-     * 別の行へ動かしたりしたら、この待ちは捨てる（フォーカスが外れて「なし」に
-     * なっているときだけは、循環先へ移すのが目的そのものなので続ける）。
+     * 循環先の行へフォーカスを移す。配達は「レイアウトの完了」で駆動する：
+     * scrollToPosition のあと、一覧のレイアウトが終わるたびに確かめ、循環先の
+     * 行にフォーカスが無ければ移す。移動先が画面の外（長い一覧の反対側）でも、
+     * 行が作られるレイアウトの完了で初めて行が現れるので、その時点で移せる。
      *
-     * 件数が少ないときの直し（v1.0.2 の次）: 前は「今フォーカスのある行」を
-     * 部品そのもの（===）で比べていた。件数が少ないと移動が短く、レイアウトで
-     * 行の部品が作り直されると、同じ行なのに別の部品になって「利用者が別の行へ
-     * 動かした」と誤判定して待ちを捨ててしまい、一番上へ戻らなかった。また、
-     * 移した直後のレイアウトで元の行へ奪い返されても、移した時点で待ちを
-     * 終えていたので直らなかった。行の位置（番号）で比べ、移った後もしばらく
-     * 見張って、奪い返されたら移し直す形にした
+     * 前の形（1 フレームごとに今のフォーカス位置を読み、移動元でも循環先でも
+     * ない位置が読めたら「利用者が別の行へ動かした」とみなして配達を捨てる）は、
+     * 件数が少ないときに壊れた。全行が画面内に収まると、スクロールのレイアウトの
+     * 途中で行の付け外し・作り直しが起き、過渡的な位置（移動元でも循環先でもない
+     * 行番号）が読めてしまい、配達が始まる前に捨てられていた（件数が多いときは
+     * 移動元の行が画面外へ外れて「なし」が読めるため、捨てられずに済んでいた）。
+     * 位置を読んで捨てる判定は全てやめ、捨てるのは「利用者が新たに十字キーを
+     * 押したとき」（世代が進んだとき）だけにした。過渡的な位置が読めても、
+     * 循環先でなければ移し直すだけなので害はない。
+     *
+     * 移した後も、期限（WRAP_FOCUS_WATCH_MS）まではレイアウトのたびに見張り、
+     * 画像の差し替え（artFlush は約 0.8 秒後に行を作り直す）などで循環先から
+     * 奪われていたら移し直す。前の「3 フレーム見張る」形では、その後の
+     * レイアウトで奪われると直らなかった
      */
-    private fun focusWrappedRow(list: RecyclerView, dest: Int, fromPos: Int) {
-        val seq = ++wrapFocusSeq
-        val tab = listTab
-        val count = adapter.itemCount
-        var frames = 0
-        var settled = 0 // 循環先に移ったのを見届けた回数（レイアウトの奪い返し対策）
-        fun step() {
-            if (seq != wrapFocusSeq || tab != listTab || adapter.itemCount != count) return
-            val nowPos = list.focusedChild?.let { list.getChildAdapterPosition(it) } ?: -1
-            if (nowPos == dest) {
-                // 届いている。直後のレイアウトで元の行へ奪い返されないか少し見張る
-                if (++settled < 3 && frames < 60) {
-                    frames++
-                    list.postOnAnimation { step() }
+    private fun focusWrappedRow(list: RecyclerView, dest: Int) {
+        val gen = wrapKeyGen
+        val deadline = android.os.SystemClock.uptimeMillis() + WRAP_FOCUS_WATCH_MS
+        val listener = object : ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+                if (gen != wrapKeyGen || android.os.SystemClock.uptimeMillis() > deadline) {
+                    list.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                    return
                 }
-                return
+                val nowPos = list.focusedChild?.let { list.getChildAdapterPosition(it) } ?: -1
+                if (nowPos == dest) return // 届いている（期限までは見張りを続ける）
+                val v = list.findViewHolderForAdapterPosition(dest)?.itemView
+                    ?: list.layoutManager?.findViewByPosition(dest)
+                v?.requestFocus()
             }
-            settled = 0
-            if (nowPos >= 0 && nowPos != fromPos) return // 利用者が別の行へ動かした
-            val v = list.findViewHolderForAdapterPosition(dest)?.itemView
-                ?: list.layoutManager?.findViewByPosition(dest)
-            if (v != null) v.requestFocus()
-            if (++frames < 60) list.postOnAnimation { step() }
         }
-        list.postOnAnimation { step() }
+        list.viewTreeObserver.addOnGlobalLayoutListener(listener)
+        // レイアウトがもう起きなくても、期限が来たら見張りを外す
+        list.postDelayed({ list.viewTreeObserver.removeOnGlobalLayoutListener(listener) }, WRAP_FOCUS_WATCH_MS)
     }
 
     /** シンプルなメニューの絞り込み（-1 = すべて、3 = お気に入り、2 = GB、1 = GBC、0 = GBA） */

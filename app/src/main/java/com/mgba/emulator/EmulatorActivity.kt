@@ -26,7 +26,9 @@ import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.WindowManager
+import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -460,7 +462,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 (if (k and GamepadView.KEY_TURBO_B != 0) NativeLib.KEY_B else 0)
             pushKeys()
         }
-        pad.onMenu = { showMenu() }
+        pad.onMenu = { showMenu(false) } // 画面のパッドのボタン＝タッチで開いた
         pad.onShellAction = { bits ->
             if (bits and Shell.KEY_FAST_TOGGLE != 0) toggleFastForward()
             if (bits and Shell.KEY_QUICK_SAVE != 0) quickState(save = true)
@@ -607,7 +609,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         updateVideoSize()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() = showMenu()
+            override fun handleOnBackPressed() = showMenu(true) // 戻るキー＝キーで開いた
         })
     }
 
@@ -1812,7 +1814,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             }
             contentDescription = getString(R.string.menu_title_game)
             visibility = View.GONE
-            setOnClickListener { showMenu() }
+            setOnClickListener { showMenu(false) } // 「≡」ボタン＝タッチで開いた
         }
         root.addView(menuMiniButton, FrameLayout.LayoutParams((40 * d).toInt(), (40 * d).toInt(), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
             topMargin = (8 * d).toInt()
@@ -1861,7 +1863,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     /** 割り当てた操作を行う（ボタン・キー・アナログのトリガーから） */
     private fun runAction(action: KeyMap.Action, down: Boolean, first: Boolean): Boolean {
         when (action) {
-            KeyMap.Action.MENU -> if (!down) showMenu()
+            KeyMap.Action.MENU -> if (!down) showMenu(true) // コントローラーの割り当てキー＝キーで開いた
             KeyMap.Action.FAST -> if (first) toggleFastForward()
             KeyMap.Action.FAST_HOLD -> setFastHold(down)
             KeyMap.Action.PAUSE -> if (first) toggleUserPause()
@@ -3232,8 +3234,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     private var activeDialog: AlertDialog? = null
 
-    /** ダイアログを出す。最後に出したダイアログが閉じたらゲームを再開する */
-    private fun showDialog(builder: AlertDialog.Builder): AlertDialog {
+    /** ダイアログを出す。最後に出したダイアログが閉じたらゲームを再開する。
+     * onShow は、表示される直前（show の前）に呼ばれる側へ渡すための任意の引き渡し */
+    private fun showDialog(builder: AlertDialog.Builder, onShow: ((AlertDialog) -> Unit)? = null): AlertDialog {
         val d = builder.create()
         activeDialog = d
         d.setOnDismissListener {
@@ -3242,17 +3245,21 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 closeMenu()
             }
         }
+        if (onShow != null) d.setOnShowListener { onShow(d) }
         d.show()
         return d
     }
 
-    private fun showMenu() {
+    /** メニューを開く。fromKey はキー（コントローラー）で開いたかどうか。
+     * 選択位置の復元はキーで開いたときだけ行い、タッチで開いたときは
+     * 今までどおり先頭から始める */
+    private fun showMenu(fromKey: Boolean) {
         if (menuOpen) return
         menuOpen = true
         pad.releaseAll()
         setRewind(false)
         NativeLib.setPaused(true)
-        showMainMenu()
+        showMainMenu(fromKey)
     }
 
     /** 今のステートのスロット（RetroArch のように、メニューの上から選んだスロットへすぐセーブ・ロード） */
@@ -3335,47 +3342,60 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             .setCancelable(false))
     }
 
-    /** メニューごとに覚えた選択位置（次に開いたとき、同じ項目から始めるため） */
+    /** メニューごとに覚えた選択位置（次に開いたとき、同じ項目から始めるため）。
+     * キーは表示名ではなく、呼び出し側が渡す固定の ID（表示名はゲームの題名や
+     * 言語で変わり、同じメニューでもキーがぶれて位置が引き継げなかった） */
     private val menuPositions = HashMap<String, Int>()
-
-    /** コントローラー（ゲームパッド）がつながっているか */
-    private fun controllerConnected(): Boolean =
-        InputDevice.getDeviceIds().any { id ->
-            val dev = InputDevice.getDevice(id) ?: return@any false
-            dev.sources and (InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK) != 0
-        }
 
     /**
      * 項目の一覧を出す。戻るで閉じたら、parent があればそこへ戻る（RetroArch のメニューと同じ）。
      * onSide があるときは、選んでいる行でコントローラーの十字キー左右が効く（上下移動・決定・戻るは従来どおり）。
      * onSide は（行, 向き -1=左/+1=右）を受けて、書き換える行と新しい文言の対応を返す（その行で左右が効かなければ null）。
-     * 選択位置はメニューごとに覚える。コントローラーを接続しているときは、前回の位置から
+     * 選択位置はメニューごとに覚える。キー（コントローラー）で開いたとき（fromKey）は、前回の位置から
      * 始める（セーブステートなど、同じ項目を繰り返し使うときに毎回移動しなくて済むように）。
-     * タッチのときは直接押せるので、今までどおり先頭から始める
+     * タッチで開いたときは直接押せるので、今までどおり先頭から始める。
+     * 位置の記録は、開いている間に選んでいる行が変わるたびに行う。前は閉じるときに
+     * selectedItemPosition を読んでいたが、タッチで開いた流れではタッチモードで
+     * 選択位置が無く（-1）、何も記録されないままだった
      */
-    private fun showItems(title: String, items: List<Pair<String, () -> Unit>>, parent: (() -> Unit)?,
+    private fun showItems(id: String, title: String, items: List<Pair<String, () -> Unit>>, parent: (() -> Unit)?,
+                          fromKey: Boolean,
                           onSide: ((Int, Int) -> Map<Int, String>?)? = null) {
         val labels = items.map { it.first }.toTypedArray()
+        // 復元する位置（キーで開いたときだけ。前回無ければ先頭のまま）
+        val saved = if (fromKey && items.isNotEmpty()) menuPositions[id]?.coerceIn(0, items.size - 1) else null
         val d = showDialog(PadDialog(this)
             .setTitle(title)
             .setItems(labels) { _, which ->
-                menuPositions[title] = which // 選んだ位置を覚える
+                menuPositions[id] = which // 選んだ位置を覚える
                 items[which].second()
+            }, onShow = { dlg ->
+                // 復元は、ダイアログが出て最初のレイアウトが終わってから 1 回だけ行う。
+                // 前は出す直後に setSelection して、さらに post でもう一度書いていたため、
+                // 表示側の処理と競合して外れることがあった
+                val lv = dlg.listView
+                if (saved != null && lv != null) {
+                    lv.viewTreeObserver.addOnGlobalLayoutListener(object : ViewTreeObserver.OnGlobalLayoutListener {
+                        override fun onGlobalLayout() {
+                            lv.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                            val p = saved ?: return
+                            if (dlg.isShowing) lv.setSelection(p)
+                        }
+                    })
+                }
             })
         d.setOnCancelListener {
-            // 選ばずに戻るで閉じたときも、今いる位置を覚える。そのあと親のメニューへ戻る（従来どおり）
-            val pos = d.listView?.selectedItemPosition ?: -1
-            if (pos >= 0) menuPositions[title] = pos
+            // 位置は開いている間に記録し続けるので、閉じるときに読む必要はない。
+            // 親のメニューへ戻る（従来どおり）
             parent?.invoke()
         }
-        val saved = menuPositions[title]
-        if (saved != null && items.isNotEmpty() && controllerConnected()) {
-            val pos = saved.coerceIn(0, items.size - 1)
-            d.listView?.let { lv ->
-                lv.setSelection(pos)
-                lv.post { lv.setSelection(pos); lv.requestFocus() }
+        // 開いている間、選んでいる行が変わるたびに覚える（十字キーでの移動も拾う）
+        d.listView?.setOnItemSelectedListener(object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parentView: AdapterView<*>?, view: View?, position: Int, rowId: Long) {
+                menuPositions[id] = position
             }
-        }
+            override fun onNothingSelected(parentView: AdapterView<*>?) {}
+        })
         if (onSide != null) {
             val lv = d.listView
             lv?.setOnKeyListener { _, keyCode, event ->
@@ -3402,15 +3422,16 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     private fun sub(label: Int) = getString(label) + "  ›"
 
-    /** ゲーム中のメニュー（よく使うものを上に、ほかは分類ごとの中へ） */
-    private fun showMainMenu() {
+    /** ゲーム中のメニュー（よく使うものを上に、ほかは分類ごとの中へ）。
+     * fromKey はキーで開いたかどうかで、そのまま子メニューへ引き継ぐ */
+    private fun showMainMenu(fromKey: Boolean) {
         val items = ArrayList<Pair<String, () -> Unit>>()
         val slot = stateSlot
         items += getString(R.string.menu_resume) to { } // 閉じればゲームに戻る
         items += getString(R.string.menu_save_slot, slot) to { saveSlot(stateSlot) } // スロットは左右で変わるので、その時点の番号で動く
         items += getString(R.string.menu_load_slot, slot) to { loadSlot(stateSlot) }
         val slotRow = items.size
-        items += getString(R.string.menu_slot_choose, slot) to { chooseStateSlot() }
+        items += getString(R.string.menu_slot_choose, slot) to { chooseStateSlot(fromKey) }
         if (NativeLib.canUndoLoadState()) items += getString(R.string.menu_undo_load) to {
             val ok = NativeLib.undoLoadState()
             Toast.makeText(this, if (ok) R.string.undo_load_done else R.string.state_failed, Toast.LENGTH_SHORT).show()
@@ -3429,16 +3450,16 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 Unit
             }
         }
-        items += sub(R.string.menu_cat_state) to { showStateMenu() }
-        items += sub(R.string.menu_cat_record) to { showRecordMenu() }
-        items += sub(R.string.menu_cat_tools) to { showToolsMenu() }
-        if (deviceMenuItems().isNotEmpty()) items += sub(R.string.menu_cat_devices) to { showDeviceMenu() }
-        items += sub(R.string.menu_cat_settings) to { showSettingsMenu() }
-        items += sub(R.string.menu_cat_help) to { showHelpMenu() }
+        items += sub(R.string.menu_cat_state) to { showStateMenu(fromKey) }
+        items += sub(R.string.menu_cat_record) to { showRecordMenu(fromKey) }
+        items += sub(R.string.menu_cat_tools) to { showToolsMenu(fromKey) }
+        if (deviceMenuItems().isNotEmpty()) items += sub(R.string.menu_cat_devices) to { showDeviceMenu(fromKey) }
+        items += sub(R.string.menu_cat_settings) to { showSettingsMenu(fromKey) }
+        items += sub(R.string.menu_cat_help) to { showHelpMenu(fromKey) }
         items += getString(R.string.menu_reset) to { NativeLib.reset() }
         items += getString(R.string.menu_quit) to { confirmQuitToList() } // 確認を出してから一覧に戻る
         items += getString(R.string.menu_save_quit) to { confirmSaveQuit() } // 一番下：「状態を保存して一覧に戻る」（「mGBAを終了」はゲーム中のメニューには出さない）
-        showItems(NativeLib.getGameTitle().trim().ifEmpty { romName.substringBeforeLast('.') }, items, null) { pos, dir ->
+        showItems("main", NativeLib.getGameTitle().trim().ifEmpty { romName.substringBeforeLast('.') }, items, null, fromKey) { pos, dir ->
             // 「ステートのスロット」の行にいるときだけ、十字キー左右で番号をその場で変える（端では反対側へ回る）
             if (pos != slotRow) null else {
                 val next = (stateSlot - 1 + dir + SLOTS) % SLOTS + 1
@@ -3452,33 +3473,33 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     }
 
     /** スロットを選ぶ（スロットごとの絵と日時つき） */
-    private fun chooseStateSlot() {
+    private fun chooseStateSlot(fromKey: Boolean) {
         val fmt = SimpleDateFormat("M/d HH:mm", Locale.JAPAN)
         val labels = (1..SLOTS).map { n ->
             val f = store.stateFile(romName, n)
             getString(R.string.slot_label, n) + "　" + (if (f.exists()) fmt.format(Date(f.lastModified())) else getString(R.string.slot_empty)) + (if (n == stateSlot) "  ◀" else "")
         }
-        showItems(getString(R.string.menu_slot_title), labels.mapIndexed { i, l -> l to { stateSlot = i + 1; showMainMenu() } }, ::showMainMenu)
+        showItems("slot", getString(R.string.menu_slot_title), labels.mapIndexed { i, l -> l to { stateSlot = i + 1; showMainMenu(fromKey) } }, { showMainMenu(fromKey) }, fromKey)
     }
 
-    private fun showStateMenu() {
+    private fun showStateMenu(fromKey: Boolean) {
         val items = ArrayList<Pair<String, () -> Unit>>()
         items += getString(R.string.menu_state_export) to { exportState.launch(store.saveKey(romName) + "_" + MediaSaver.stamp() + ".ss") }
         items += getString(R.string.menu_state_import) to { importState.launch(arrayOf("*/*")) }
         items += getString(R.string.menu_state_export_ra) to { exportState.launch(store.saveKey(romName) + ".state") } // RetroArch（mGBA コア）はこの形をそのまま読める
         items += getString(R.string.menu_restart_fresh) to { confirmFresh() }
-        showItems(getString(R.string.menu_cat_state), items, ::showMainMenu)
+        showItems("state", getString(R.string.menu_cat_state), items, { showMainMenu(fromKey) }, fromKey)
     }
 
-    private fun showRecordMenu() {
+    private fun showRecordMenu(fromKey: Boolean) {
         val items = ArrayList<Pair<String, () -> Unit>>()
         items += getString(R.string.menu_screenshot) to { takeScreenshot() }
         items += getString(if (recorder != null) R.string.menu_record_stop else R.string.menu_record_start) to { if (recorder != null) stopRecording() else startRecording() }
         items += getString(R.string.menu_movie) to { showMovieMenu() }
-        showItems(getString(R.string.menu_cat_record), items, ::showMainMenu)
+        showItems("record", getString(R.string.menu_cat_record), items, { showMainMenu(fromKey) }, fromKey)
     }
 
-    private fun showToolsMenu() {
+    private fun showToolsMenu(fromKey: Boolean) {
         val items = ArrayList<Pair<String, () -> Unit>>()
         items += getString(R.string.menu_cheats) to { CheatsActivity.open(this, romName, inGame = true) }
         if (cheevos != null) items += getString(R.string.menu_cheevos) to { showCheevos() }
@@ -3486,7 +3507,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         items += getString(R.string.menu_viewer) to { activeDialog = null; ViewerDialog(this) { closeMenu() }.show() }
         items += getString(R.string.menu_script) to { showScriptMenu() }
         if (NativeLib.getPlatform() == 0) items += getString(if (NativeLib.isGdbActive()) R.string.menu_gdb_stop else R.string.menu_gdb_start) to { toggleGdb() }
-        showItems(getString(R.string.menu_cat_tools), items, ::showMainMenu)
+        showItems("tools", getString(R.string.menu_cat_tools), items, { showMainMenu(fromKey) }, fromKey)
     }
 
     /** 周辺機器・カートリッジ（このゲームで使うものだけ） */
@@ -3526,26 +3547,26 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         return items
     }
 
-    private fun showDeviceMenu() = showItems(getString(R.string.menu_cat_devices), deviceMenuItems(), ::showMainMenu)
+    private fun showDeviceMenu(fromKey: Boolean) = showItems("devices", getString(R.string.menu_cat_devices), deviceMenuItems(), { showMainMenu(fromKey) }, fromKey)
 
-    private fun showSettingsMenu() {
+    private fun showSettingsMenu(fromKey: Boolean) {
         val items = ArrayList<Pair<String, () -> Unit>>()
         items += getString(R.string.menu_game_settings) to { SettingsActivity.open(this, romName, SettingsActivity.ORIGIN_GAME) }
         items += getString(R.string.menu_settings) to { SettingsActivity.open(this, null, SettingsActivity.ORIGIN_GAME) }
         items += getString(R.string.menu_pad_edit) to { startPadEdit() }
         items += getString(R.string.menu_shell) to {
-            ShellPicker.show(this, NativeLib.getPlatform() == 0, { applyShell() }, ::showSettingsMenu)
+            ShellPicker.show(this, NativeLib.getPlatform() == 0, { applyShell() }, { showSettingsMenu(fromKey) })
         }
-        showItems(getString(R.string.menu_cat_settings), items, ::showMainMenu)
+        showItems("settings", getString(R.string.menu_cat_settings), items, { showMainMenu(fromKey) }, fromKey)
     }
 
-    private fun showHelpMenu() {
+    private fun showHelpMenu(fromKey: Boolean) {
         val items = ArrayList<Pair<String, () -> Unit>>()
         items += getString(R.string.menu_diagnose) to { showDiagnosis() }
         items += getString(if (config.game.getString("compatMode", "") == "1") R.string.menu_compat_off else R.string.menu_compat_on) to { toggleCompatMode() }
         items += getString(R.string.menu_compat_share) to { shareCompatEntry() }
         items += getString(R.string.menu_log) to { LogDialog.show(this) }
-        showItems(getString(R.string.menu_cat_help), items, ::showMainMenu)
+        showItems("help", getString(R.string.menu_cat_help), items, { showMainMenu(fromKey) }, fromKey)
     }
 
     private fun closeMenu() {
