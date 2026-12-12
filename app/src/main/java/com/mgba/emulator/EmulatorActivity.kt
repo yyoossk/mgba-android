@@ -3250,9 +3250,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         return d
     }
 
-    /** メニューを開く。fromKey はキー（コントローラー）で開いたかどうか。
-     * 選択位置の復元はキーで開いたときだけ行い、タッチで開いたときは
-     * 今までどおり先頭から始める */
+    /** メニューを開く。fromKey はキー（コントローラー）で開いたかどうか
+     * （子メニューへ引き継ぐが、選択位置の復元には使わない。復元は
+     * コントローラーが接続されているかどうかで決まる。showItems を参照） */
     private fun showMenu(fromKey: Boolean) {
         if (menuOpen) return
         menuOpen = true
@@ -3347,13 +3347,24 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
      * 言語で変わり、同じメニューでもキーがぶれて位置が引き継げなかった） */
     private val menuPositions = HashMap<String, Int>()
 
+    /** コントローラーが接続されているか（メニューを出すたびに、その時点の入力機器を調べる）。
+     * 接続されているときだけ、メニューの選択位置を前回から始める */
+    private fun controllerConnected(): Boolean =
+        InputDevice.getDeviceIds().any { id ->
+            val dev = InputDevice.getDevice(id) ?: return@any false
+            dev.sources and (InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK or InputDevice.SOURCE_DPAD) != 0
+        }
+
     /**
      * 項目の一覧を出す。戻るで閉じたら、parent があればそこへ戻る（RetroArch のメニューと同じ）。
      * onSide があるときは、選んでいる行でコントローラーの十字キー左右が効く（上下移動・決定・戻るは従来どおり）。
      * onSide は（行, 向き -1=左/+1=右）を受けて、書き換える行と新しい文言の対応を返す（その行で左右が効かなければ null）。
-     * 選択位置はメニューごとに覚える。キー（コントローラー）で開いたとき（fromKey）は、前回の位置から
-     * 始める（セーブステートなど、同じ項目を繰り返し使うときに毎回移動しなくて済むように）。
-     * タッチで開いたときは直接押せるので、今までどおり先頭から始める。
+     * 選択位置はメニューごとに覚える。コントローラーが接続されているときは、開き方
+     * （画面の「≡」ボタン、コントローラーのキー、戻るキー）によらず前回の位置から始める
+     * （セーブステートなど、同じ項目を繰り返し使うときに毎回移動しなくて済むように）。
+     * コントローラーが接続されていないときは、今までどおり先頭から始める。
+     * （前の版はキーで開いたとき（fromKey）だけ復元していたが、コントローラー接続時は
+     * 画面のパッドが隠れて「≡」ボタン（タッチ）でしか開けず、復元が一度も働かなかった）
      * 位置の記録は、開いている間に選んでいる行が変わるたびに行う。前は閉じるときに
      * selectedItemPosition を読んでいたが、タッチで開いた流れではタッチモードで
      * 選択位置が無く（-1）、何も記録されないままだった
@@ -3362,15 +3373,17 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                           fromKey: Boolean,
                           onSide: ((Int, Int) -> Map<Int, String>?)? = null) {
         val labels = items.map { it.first }.toTypedArray()
-        // 復元する位置（キーで開いたときだけ。前回無ければ先頭のまま）
-        val saved = if (fromKey && items.isNotEmpty()) menuPositions[id]?.coerceIn(0, items.size - 1) else null
+        // 復元する位置（コントローラーが接続されているときだけ、開き方によらない。
+        // 表示のたびに controllerConnected() で調べる。前回無ければ先頭のまま）
+        val saved = if (controllerConnected() && items.isNotEmpty()) menuPositions[id]?.coerceIn(0, items.size - 1) else null
         val d = showDialog(PadDialog(this)
             .setTitle(title)
             .setItems(labels) { _, which ->
                 menuPositions[id] = which // 選んだ位置を覚える
                 items[which].second()
             }, onShow = { dlg ->
-                // 復元は、ダイアログが出て最初のレイアウトが終わってから 1 回だけ行う。
+                // 復元は、ダイアログが出て最初のレイアウトが終わってから 1 回だけ行う
+                // （setSelection と requestFocus をセットで行う）。
                 // 前は出す直後に setSelection して、さらに post でもう一度書いていたため、
                 // 表示側の処理と競合して外れることがあった
                 val lv = dlg.listView
@@ -3379,7 +3392,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                         override fun onGlobalLayout() {
                             lv.viewTreeObserver.removeOnGlobalLayoutListener(this)
                             val p = saved ?: return
-                            if (dlg.isShowing) lv.setSelection(p)
+                            if (dlg.isShowing) { lv.setSelection(p); lv.requestFocus() }
                         }
                     })
                 }
@@ -3423,7 +3436,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private fun sub(label: Int) = getString(label) + "  ›"
 
     /** ゲーム中のメニュー（よく使うものを上に、ほかは分類ごとの中へ）。
-     * fromKey はキーで開いたかどうかで、そのまま子メニューへ引き継ぐ */
+     * fromKey はキーで開いたかどうかで、そのまま子メニューへ引き継ぐ
+     * （選択位置の復元は fromKey ではなく、コントローラーの接続で決まる） */
     private fun showMainMenu(fromKey: Boolean) {
         val items = ArrayList<Pair<String, () -> Unit>>()
         val slot = stateSlot
