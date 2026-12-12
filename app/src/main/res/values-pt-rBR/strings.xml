@@ -220,6 +220,7 @@
     <string name="shortcut_unsupported">Este launcher não permite adicionar atalhos</string>
     <string name="shortcut_missing">\"%1$s\" não foi encontrado na lista</string>
     <string name="rom_boxart">Baixar capa</string>
+    <string name="rom_boxart_group">Capa</string>
     <string name="menu_boxart_all">Baixar todas as capas</string>
     <string name="menu_label_all">Baixar todos os rótulos</string>
     <string name="boxart_fetching">Buscando capas (das miniaturas do libretro; roda em segundo plano)</string>

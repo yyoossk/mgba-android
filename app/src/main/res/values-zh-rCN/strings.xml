@@ -241,6 +241,7 @@
     <string name="shortcut_unsupported">此桌面应用不支持添加快捷方式</string>
     <string name="shortcut_missing">在列表中找不到“%1$s”</string>
     <string name="rom_boxart">获取封面图</string>
+    <string name="rom_boxart_group">封面图</string>
     <string name="menu_boxart_all">批量获取封面图</string>
     <string name="menu_label_all">批量获取标签</string>
     <string name="boxart_fetching">正在搜索封面图（来自 libretro 图库，在后台进行）</string>

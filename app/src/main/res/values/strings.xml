@@ -241,6 +241,7 @@
     <string name="shortcut_unsupported">This launcher doesn\'t support adding shortcuts</string>
     <string name="shortcut_missing">\"%1$s\" was not found in the list</string>
     <string name="rom_boxart">Download box art</string>
+    <string name="rom_boxart_group">Box art</string>
     <string name="menu_boxart_all">Download all box art</string>
     <string name="menu_label_all">Download all labels</string>
     <string name="boxart_fetching">Searching for box art (from the libretro thumbnails; runs in the background)</string>

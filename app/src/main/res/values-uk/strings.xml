@@ -220,6 +220,7 @@
     <string name="shortcut_unsupported">Цей лаунчер не підтримує додавання ярликів</string>
     <string name="shortcut_missing">«%1$s» не знайдено в списку</string>
     <string name="rom_boxart">Завантажити обкладинку</string>
+    <string name="rom_boxart_group">Обкладинка</string>
     <string name="menu_boxart_all">Завантажити всі обкладинки</string>
     <string name="menu_label_all">Завантажити всі наклейки</string>
     <string name="boxart_fetching">Пошук обкладинок (з libretro thumbnails; працює у фоні)</string>

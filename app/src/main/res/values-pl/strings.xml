@@ -220,6 +220,7 @@
     <string name="shortcut_unsupported">Ten launcher nie obsługuje dodawania skrótów</string>
     <string name="shortcut_missing">Nie znaleziono „%1$s” na liście</string>
     <string name="rom_boxart">Pobierz okładkę</string>
+    <string name="rom_boxart_group">Okładka</string>
     <string name="menu_boxart_all">Pobierz wszystkie okładki</string>
     <string name="menu_label_all">Pobierz wszystkie etykiety</string>
     <string name="boxart_fetching">Szukanie okładek (z miniatur libretro; działa w tle)</string>

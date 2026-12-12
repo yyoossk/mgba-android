@@ -220,6 +220,7 @@
     <string name="shortcut_unsupported">ลอนเชอร์นี้ไม่รองรับการเพิ่มทางลัด</string>
     <string name="shortcut_missing">ไม่พบ \"%1$s\" ในรายการ</string>
     <string name="rom_boxart">ดาวน์โหลดภาพกล่อง</string>
+    <string name="rom_boxart_group">ภาพกล่อง</string>
     <string name="menu_boxart_all">ดาวน์โหลดภาพกล่องทั้งหมด</string>
     <string name="menu_label_all">ดาวน์โหลดฉลากทั้งหมด</string>
     <string name="boxart_fetching">กำลังค้นหาภาพกล่อง (จากภาพย่อของ libretro ทำงานในเบื้องหลัง)</string>

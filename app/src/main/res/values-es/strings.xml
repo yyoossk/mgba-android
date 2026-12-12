@@ -220,6 +220,7 @@
     <string name="shortcut_unsupported">Este launcher no permite añadir accesos directos</string>
     <string name="shortcut_missing">No se encontró \"%1$s\" en la lista</string>
     <string name="rom_boxart">Descargar carátula</string>
+    <string name="rom_boxart_group">Carátula</string>
     <string name="menu_boxart_all">Descargar todas las carátulas</string>
     <string name="menu_label_all">Descargar todas las etiquetas</string>
     <string name="boxart_fetching">Buscando carátulas (de las miniaturas de libretro; se ejecuta en segundo plano)</string>

@@ -220,6 +220,7 @@
     <string name="shortcut_unsupported">Этот лаунчер не поддерживает ярлыки</string>
     <string name="shortcut_missing">«%1$s» не найдена в списке</string>
     <string name="rom_boxart">Скачать обложку</string>
+    <string name="rom_boxart_group">Обложка</string>
     <string name="menu_boxart_all">Скачать все обложки</string>
     <string name="menu_label_all">Скачать все наклейки</string>
     <string name="boxart_fetching">Поиск обложек (из libretro thumbnails; идёт в фоне)</string>

@@ -220,6 +220,7 @@
     <string name="shortcut_unsupported">Launcher ini tidak mendukung penambahan pintasan</string>
     <string name="shortcut_missing">\"%1$s\" tidak ditemukan di daftar</string>
     <string name="rom_boxart">Unduh sampul game</string>
+    <string name="rom_boxart_group">Sampul game</string>
     <string name="menu_boxart_all">Unduh semua sampul game</string>
     <string name="menu_label_all">Unduh semua label</string>
     <string name="boxart_fetching">Mencari sampul game (dari thumbnail libretro; berjalan di latar belakang)</string>

@@ -220,6 +220,7 @@
     <string name="shortcut_unsupported">Questo launcher non supporta l\'aggiunta di scorciatoie</string>
     <string name="shortcut_missing">\"%1$s\" non è stato trovato nell\'elenco</string>
     <string name="rom_boxart">Scarica copertina</string>
+    <string name="rom_boxart_group">Copertina</string>
     <string name="menu_boxart_all">Scarica tutte le copertine</string>
     <string name="menu_label_all">Scarica tutte le etichette</string>
     <string name="boxart_fetching">Ricerca copertine (dalle miniature libretro; in background)</string>

@@ -220,6 +220,7 @@
     <string name="shortcut_unsupported">यह लॉन्चर शॉर्टकट जोड़ना सपोर्ट नहीं करता</string>
     <string name="shortcut_missing">\"%1$s\" सूची में नहीं मिला</string>
     <string name="rom_boxart">बॉक्स आर्ट डाउनलोड करें</string>
+    <string name="rom_boxart_group">बॉक्स आर्ट</string>
     <string name="menu_boxart_all">सारे बॉक्स आर्ट डाउनलोड करें</string>
     <string name="menu_label_all">सारे लेबल डाउनलोड करें</string>
     <string name="boxart_fetching">बॉक्स आर्ट खोजा जा रहा है (libretro thumbnails से; बैकग्राउंड में चलता है)</string>

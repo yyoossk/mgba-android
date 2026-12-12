@@ -220,6 +220,7 @@
     <string name="shortcut_unsupported">Bu başlatıcı kısayol eklemeyi desteklemiyor</string>
     <string name="shortcut_missing">\"%1$s\" listede bulunamadı</string>
     <string name="rom_boxart">Kutu resmini indir</string>
+    <string name="rom_boxart_group">Kutu resmi</string>
     <string name="menu_boxart_all">Tüm kutu resimlerini indir</string>
     <string name="menu_label_all">Tüm etiketleri indir</string>
     <string name="boxart_fetching">Kutu resimleri aranıyor (libretro küçük resimlerinden; arka planda çalışır)</string>

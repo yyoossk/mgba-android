@@ -220,6 +220,7 @@
     <string name="shortcut_unsupported">Trình khởi chạy này không hỗ trợ thêm lối tắt</string>
     <string name="shortcut_missing">Không tìm thấy \"%1$s\" trong danh sách</string>
     <string name="rom_boxart">Tải ảnh bìa</string>
+    <string name="rom_boxart_group">Ảnh bìa</string>
     <string name="menu_boxart_all">Tải tất cả ảnh bìa</string>
     <string name="menu_label_all">Tải tất cả nhãn</string>
     <string name="boxart_fetching">Đang tìm ảnh bìa (từ libretro thumbnails; chạy ở chế độ nền)</string>

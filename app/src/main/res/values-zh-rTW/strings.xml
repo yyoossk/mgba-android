@@ -241,6 +241,7 @@
     <string name="shortcut_unsupported">此桌面應用程式不支援新增捷徑</string>
     <string name="shortcut_missing">在清單中找不到「%1$s」</string>
     <string name="rom_boxart">取得封面圖</string>
+    <string name="rom_boxart_group">封面圖</string>
     <string name="menu_boxart_all">一次取得所有封面圖</string>
     <string name="menu_label_all">一次取得所有標籤</string>
     <string name="boxart_fetching">正在搜尋封面圖（從 libretro 圖庫。於背景執行）</string>

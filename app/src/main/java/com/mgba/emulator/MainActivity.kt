@@ -165,15 +165,40 @@ class MainActivity : AppCompatActivity() {
             else -> return false
         }
         list.scrollToPosition(dest)
-        // スクロールで行が作られてからフォーカスを移す（作られていなければ少し待ってやり直す）
-        fun tryFocus(attempt: Int) {
+        focusWrappedRow(list, dest, focused)
+        return true
+    }
+
+    /** 循環のフォーカス移動の世代（新しい循環が始まったら、古い待ちは捨てる） */
+    private var wrapFocusSeq = 0
+
+    /**
+     * 循環先の行へフォーカスを移す。移動先が画面の外（長い一覧の反対側）だと、
+     * 行はスクロールのレイアウトが終わるまで作られない。前は list.post で
+     * 数回だけ待ち直していたが、post の実行はレイアウトの完了を待たないため、
+     * 待ち直しが全部レイアウトより先に終わってしまい、フォーカスが移らないまま
+     * 元の行がレイアウトで外れて、選択が消えてコントローラーで動かなくなっていた
+     * （件数の多いゲームボーイのタブで起きた）。1 フレームごとに（描画の
+     * タイミングで）確かめ直すことで、レイアウトの完了を実際に待つ。
+     * 途中で絞り込みや件数が変わったり、新しい循環が始まったり、利用者が
+     * 別の行へ動かしたりしたら、この待ちは捨てる（フォーカスが外れて「なし」に
+     * なっているときだけは、循環先へ移すのが目的そのものなので続ける）
+     */
+    private fun focusWrappedRow(list: RecyclerView, dest: Int, from: View) {
+        val seq = ++wrapFocusSeq
+        val tab = listTab
+        val count = adapter.itemCount
+        var frames = 0
+        fun step() {
+            if (seq != wrapFocusSeq || tab != listTab || adapter.itemCount != count) return
+            val now = list.focusedChild
+            if (now != null && now !== from) return
             val v = list.findViewHolderForAdapterPosition(dest)?.itemView
                 ?: list.layoutManager?.findViewByPosition(dest)
-            if (v != null) v.requestFocus()
-            else if (attempt < 5) list.post { tryFocus(attempt + 1) }
+            if (v != null) { v.requestFocus(); return }
+            if (++frames < 60) list.postOnAnimation { step() }
         }
-        list.post { tryFocus(0) }
-        return true
+        list.postOnAnimation { step() }
     }
 
     /** シンプルなメニューの絞り込み（-1 = すべて、3 = お気に入り、2 = GB、1 = GBC、0 = GBA） */
@@ -1144,34 +1169,59 @@ class MainActivity : AppCompatActivity() {
      * メニューだけ（ボックスアートはシンプルな一覧の画像にも使われる。棚では出ない）。
      */
     private fun showRomMenu(entry: RomStore.RomEntry, origin: String) {
+        // 並び（利用者の指定）: 遊ぶ／このゲームの設定／チート／お気に入り／
+        // ボックスアート（または色・ラベル）／通信プレイ／ROM を調べる／ホーム画面に追加／削除。
+        // ボックスアートと通信プレイは、中の項目を第2のダイアログにまとめたグループ項目。
         val items = ArrayList<Pair<String, () -> Unit>>()
         items += getString(R.string.rom_play) to { launch(entry) }
+        items += getString(R.string.rom_settings) to { openGameSettings(entry, origin) }
+        items += getString(R.string.menu_cheats) to { CheatsActivity.open(this, entry.name) }
         items += getString(if (entry.name in Library.favorites(lib)) R.string.rom_unfavorite else R.string.rom_favorite) to {
             Library.toggleFavorite(lib, entry.name)
             refresh()
         }
-        items += getString(R.string.rom_shortcut) to {
-            if (!GameShortcuts.pin(this, store, entry.name)) Toast.makeText(this, R.string.shortcut_unsupported, Toast.LENGTH_LONG).show()
-        }
         if (origin != SettingsActivity.ORIGIN_CART) {
-            items += getString(R.string.rom_boxart) to { fetchBoxArt(listOf(entry)) }
-            items += getString(R.string.rom_boxart_pick) to { pendingBoxArt = entry; pickBoxArt.launch(arrayOf("image/*")) }
+            items += getString(R.string.rom_boxart_group) to { showBoxArtMenu(entry) }
         }
         if (origin == SettingsActivity.ORIGIN_CART) {
             items += getString(R.string.cart_color_title) to { chooseCartColor(entry) }
             items += getString(R.string.pgm_cat_label) to { chooseCartLabel(entry) }
         }
-        items += getString(R.string.rom_link) to { chooseLinkPartner(entry) }
-        items += getString(R.string.rom_net) to { NetDialog.show(this, ::withPermissions) { plan -> launchNet(entry, plan) } }
+        items += getString(R.string.net_title) to { showNetMenu(entry) }
         items += getString(R.string.rom_check) to { checkRom(entry) }
-        items += getString(R.string.rom_settings) to { openGameSettings(entry, origin) }
-        items += getString(R.string.menu_cheats) to { CheatsActivity.open(this, entry.name) }
+        items += getString(R.string.rom_shortcut) to {
+            if (!GameShortcuts.pin(this, store, entry.name)) Toast.makeText(this, R.string.shortcut_unsupported, Toast.LENGTH_LONG).show()
+        }
         items += getString(R.string.rom_delete) to { confirmDelete(entry) }
         val d = PadDialog(this)
             .setTitle(entry.name)
             .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() }
             .show()
         // このメニューを B で閉じた直後は、その B の残りをこの画面の「戻る」にしない
+        d.setOnDismissListener { noteChildClosed() }
+    }
+
+    /** 「ボックスアート」の中身（取ってくる／画像から選ぶ）。処理は従来の項目と同じ */
+    private fun showBoxArtMenu(entry: RomStore.RomEntry) {
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        items += getString(R.string.rom_boxart) to { fetchBoxArt(listOf(entry)) }
+        items += getString(R.string.rom_boxart_pick) to { pendingBoxArt = entry; pickBoxArt.launch(arrayOf("image/*")) }
+        val d = PadDialog(this)
+            .setTitle(R.string.rom_boxart_group)
+            .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() }
+            .show()
+        d.setOnDismissListener { noteChildClosed() }
+    }
+
+    /** 「通信プレイ」の中身（通信ケーブル／通信プレイ）。処理は従来の項目と同じ */
+    private fun showNetMenu(entry: RomStore.RomEntry) {
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        items += getString(R.string.rom_link) to { chooseLinkPartner(entry) }
+        items += getString(R.string.rom_net) to { NetDialog.show(this, ::withPermissions) { plan -> launchNet(entry, plan) } }
+        val d = PadDialog(this)
+            .setTitle(R.string.net_title)
+            .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() }
+            .show()
         d.setOnDismissListener { noteChildClosed() }
     }
 

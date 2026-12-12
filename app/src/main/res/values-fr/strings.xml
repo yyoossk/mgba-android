@@ -220,6 +220,7 @@
     <string name="shortcut_unsupported">Ce lanceur ne permet pas d\'ajouter des raccourcis</string>
     <string name="shortcut_missing">\"%1$s\" est introuvable dans la liste</string>
     <string name="rom_boxart">Télécharger la jaquette</string>
+    <string name="rom_boxart_group">Jaquette</string>
     <string name="menu_boxart_all">Télécharger toutes les jaquettes</string>
     <string name="menu_label_all">Télécharger toutes les étiquettes</string>
     <string name="boxart_fetching">Recherche des jaquettes (miniatures libretro ; en arrière-plan)</string>

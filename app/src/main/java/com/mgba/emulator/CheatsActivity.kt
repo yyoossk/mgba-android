@@ -299,6 +299,8 @@ class CheatsActivity : AppCompatActivity() {
             /*
              * v1.16.9：地域を合わせる。チートのコードは地域で番地が違うので、日本のソフトに海外版のコードを入れても効かない（固まることもある）。
              *   前は「ほかの地域の名前」も同じゲームとして扱っていて、日本のソフトに海外版のチートが並び、日本版のチートが埋もれていた
+             *   ただし、日本版のチート自体がチート集に無いゲームでは、地域で落とすと何も出なくなる。
+             *   そのため日本のソフトでは落とさず、地域の合うものを先・合わないものを後に並べる（下の ranked・pool の組み立て）
              */
             val japan = entry?.let { runCatching { RomIdent.isJapan(app, it) }.getOrNull() } ?: ident?.contains("Japan")
             val regionOk = { n: String ->
@@ -312,7 +314,7 @@ class CheatsActivity : AppCompatActivity() {
                 }
             }
             val titles = (exact + romName.substringBeforeLast('.').lowercase()).map { baseTitle(it) }.filter { it.length >= 2 }.toSet()
-            val ranked = list.mapNotNull { (n, u) ->
+            val matched = list.mapNotNull { (n, u) ->
                 val nn = n.substringBeforeLast('.').lowercase()
                 when {
                     nn in exact -> Triple(n, u, 2)
@@ -320,7 +322,14 @@ class CheatsActivity : AppCompatActivity() {
                     headWords.size >= 2 && baseTitle(nn).let { b -> headWords.all { w -> b.contains(w) } } -> Triple(n, u, 0)
                     else -> null
                 }
-            }.filter { regionOk(it.first) }.distinctBy { it.first }.sortedByDescending { it.third }.take(40)
+            }.distinctBy { it.first }.sortedByDescending { it.third }
+            /*
+             * 日本のソフトでは、地域の合うものを先に並べ、合わないものも後ろに続けて出す。
+             *   チート集には日本版のファイル自体が無いゲームが多く（銀・GBA のポケモン等）、
+             *   地域で全部落とすと「何も出ない」になっていた。順序で先後を付けるので、日本版が埋もれることもない
+             */
+            val ranked = (if (japan == true) matched.filter { regionOk(it.first) } + matched.filter { !regionOk(it.first) }
+                else matched.filter { regionOk(it.first) }).take(40)
             // OpenEmu のチート集（MD5 でぴったり）
             val oe = entry?.let { e -> runCatching { openEmuCheats(app, e.file) }.getOrNull() } ?: emptyList()
             runOnUiThread {
@@ -337,8 +346,9 @@ class CheatsActivity : AppCompatActivity() {
                     Toast.makeText(this, getString(R.string.cheat_imported, oe.size), Toast.LENGTH_SHORT).show()
                 }
                 for ((n, u, _) in ranked) items += ("libretro：" + n.substringBeforeLast('.')) to { downloadCht(u) }
-                // 見つからないとき・ほかを探したいとき：名前を入れて探す（地域の合うものだけ）
-                val pool = list.filter { regionOk(it.first) }
+                // 見つからないとき・ほかを探したいとき：名前を入れて探す（地域の合うものを先に並べ、日本のソフトでは全部から探す）
+                val pool = if (japan == true) list.filter { regionOk(it.first) } + list.filter { !regionOk(it.first) }
+                    else list.filter { regionOk(it.first) }
                 items += getString(R.string.cheat_online_by_name) to { searchByName(pool) }
                 if (ranked.isEmpty() && oe.isEmpty()) Toast.makeText(this, R.string.cheat_online_none_for_game, Toast.LENGTH_LONG).show()
                 PadDialog(this)
@@ -377,10 +387,15 @@ class CheatsActivity : AppCompatActivity() {
             .show()
     }
 
-    /** かっこ（地域・版・言語）と記号を除いた題名（「Pokemon - Crystal Version (USA, Europe) (Rev 1)」→「pokemoncrystalversion」） */
+    /**
+     * かっこ（地域・版・言語）と記号を除いた題名（「Pokemon - Crystal Version (USA, Europe) (Rev 1)」→「pokemoncrystal」）。
+     * 表記の違いもそろえる：日本版の名前に多い「Pocket Monsters」は「Pokemon」に、「Version」は題名の一部として数えない
+     * （そろえないと、日本版の名前で見分けた GBA のポケモン等が、海外版のチートと題名で一致しなかった）
+     */
     private fun baseTitle(n: String): String =
         n.lowercase().replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), "").replace(Regex("\\band\\b"), "")
             .replace(Regex("[^\\p{L}\\p{N}]+"), "")
+            .replace("pocketmonsters", "pokemon").replace("version", "")
 
     private fun downloadCht(url: String) {
         Thread {

@@ -220,6 +220,7 @@
     <string name="shortcut_unsupported">لا يدعم هذا المشغّل إضافة الاختصارات</string>
     <string name="shortcut_missing">لم يُعثر على «%1$s» في القائمة</string>
     <string name="rom_boxart">تنزيل صورة الغلاف</string>
+    <string name="rom_boxart_group">صورة الغلاف</string>
     <string name="menu_boxart_all">تنزيل كل صور الأغلفة</string>
     <string name="menu_label_all">تنزيل كل الملصقات</string>
     <string name="boxart_fetching">جارٍ البحث عن صور الأغلفة (من صور libretro المصغّرة؛ يعمل في الخلفية)</string>
