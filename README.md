@@ -4,6 +4,12 @@
 
 This is the Android version of mGBA, with some features added.
 
+## Blog
+
+[Japanese article](https://yyoossk.blogspot.com/2026/12/mgba.html)
+
+[English article](https://yyoossk.blogspot.com/2026/12/mgba-for-android-unofficial.html)
+
 ## Credits
 
 This app is built with the work of many projects and people.
@@ -49,6 +55,12 @@ This app is built with the work of many projects and people.
 **日本語**
 
 mGBA の Android 版に、いくつか機能を追加したものです。
+
+## ブログ記事
+
+[日本語版の記事](https://yyoossk.blogspot.com/2026/12/mgba.html)
+
+[英語版の記事](https://yyoossk.blogspot.com/2026/12/mgba-for-android-unofficial.html)
 
 ## クレジット
 
