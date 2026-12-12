@@ -71,6 +71,9 @@ mgba_patch_pokehack(${MGBA_DIR})
 if(NOT MGBA_DEV)
 	mgba_patch_uart(${MGBA_DIR})
 endif()
+if(MGBA_DEV)
+	mgba_patch_rombank(${MGBA_DIR}) # 開発版：64MiB / 128MiB の ROM と Flash のセーブ拡張・追加 RAM（安定版は backport 側）
+endif()
 mgba_apply_backports(${MGBA_DIR}) # 安定版：開発版の不具合の直しを移す（最後に）
 
 add_library(mgbadroid SHARED mgba_jni.c)
@@ -83,6 +86,7 @@ get_directory_property(MGBA_DIR_DEFS DIRECTORY ${MGBA_DIR} COMPILE_DEFINITIONS)
 list(APPEND MGBA_DEFS ${MGBA_DIR_DEFS})
 target_compile_definitions(mgbadroid PRIVATE ${MGBA_DEFS})
 if(MGBA_DEV)
+	target_include_directories(mgbadroid BEFORE PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/override-rombank) # 開発版：rombank のヘッダー写し（GBAMemory 等の並びを本体と揃える）
 	target_compile_definitions(mgbadroid PRIVATE MGBA_DEV)
 	# 開発版のコアは libmgbadroid_dev.so という名前にする（安定版のアプリにも入れて、ゲームごとに選べるようにする）
 	set_target_properties(mgbadroid PROPERTIES OUTPUT_NAME mgbadroid_dev)

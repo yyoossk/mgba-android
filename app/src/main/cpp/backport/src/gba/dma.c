@@ -60,7 +60,7 @@ static bool _isValidDMADAD(int dma, uint32_t address) {
 
 uint32_t GBADMAWriteSAD(struct GBA* gba, int dma, uint32_t address) {
 	struct GBAMemory* memory = &gba->memory;
-	if (!_isValidDMASAD(dma, address)) {
+	if (!_isValidDMASAD(dma, address) && !(memory->xramEnabled && address >= BASE_XRAM)) {
 		mLOG(GBA_DMA, GAME_ERROR, "Invalid DMA source address: 0x%08X", address);
 	}
 	memory->dma[dma].source = address & DMA_SRC_MASK[dma];
@@ -289,7 +289,7 @@ void GBADMAService(struct GBA* gba, int number, struct GBADMA* info) {
 	gba->performingDMA = 1 | (number << 1);
 	/* mgba #2105: each DMA channel has its own latch */
 	if (width == 4) {
-		if (source >= BASE_WORKING_RAM) {
+		if (source >= BASE_WORKING_RAM || (memory->xramEnabled && source >= BASE_XRAM)) {
 			info->latch = cpu->memory.load32(cpu, source, 0);
 		}
 		gba->bus = info->latch;
@@ -298,7 +298,7 @@ void GBADMAService(struct GBA* gba, int number, struct GBADMA* info) {
 		if (sourceRegion == REGION_CART2_EX && (memory->savedata.type == SAVEDATA_EEPROM || memory->savedata.type == SAVEDATA_EEPROM512)) {
 			info->latch = GBASavedataReadEEPROM(&memory->savedata);
 			info->latch |= info->latch << 16;
-		} else if (source >= BASE_WORKING_RAM) {
+		} else if (source >= BASE_WORKING_RAM || (memory->xramEnabled && source >= BASE_XRAM)) {
 			info->latch = cpu->memory.load16(cpu, source, 0);
 			info->latch |= info->latch << 16;
 		}

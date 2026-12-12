@@ -18,6 +18,13 @@
 #include <mgba-util/memory.h>
 #include <mgba-util/vfs.h>
 
+// ROMs larger than 32MiB map their second half at 0x0A000000-0x0BFFFFFF
+#define GBA_ROM_MASK(MEM, N) ((((MEM)->romSize > SIZE_CART0) ? (SIZE_CART0 * 2) : SIZE_CART0) - (N))
+
+// 128MiB ROM: the window at 0x0A000000-0x0BFFFFFF shows one of the 32MiB banks 1..3 (romBankAdd = (bank - 1) * 32MiB, 0 for ROMs up to 64MiB)
+#define GBA_ROM_BUF_SIZE(SIZE) (((SIZE) > SIZE_CART0 * 2) ? (SIZE_CART0 * 4) : (((SIZE) > SIZE_CART0) ? (SIZE_CART0 * 2) : SIZE_CART0))
+#define GBA_ROM_OFF(MEM, ADDR, N) (((ADDR) & GBA_ROM_MASK(MEM, N)) + ((((ADDR) & GBA_ROM_MASK(MEM, N)) & 0x02000000) ? (MEM)->romBankAdd : 0))
+
 #define IDLE_LOOP_THRESHOLD 10000
 
 mLOG_DEFINE_CATEGORY(GBA_MEM, "GBA Memory", "gba.memory");
@@ -56,6 +63,8 @@ void GBAMemoryInit(struct GBA* gba) {
 	gba->memory.fullBios = 0;
 	gba->memory.wram = 0;
 	gba->memory.iwram = 0;
+	gba->memory.xram = 0;
+	gba->memory.xramEnabled = false;
 	gba->memory.rom = 0;
 	gba->memory.romSize = 0;
 	gba->memory.romMask = 0;
@@ -103,8 +112,13 @@ void GBAMemoryInit(struct GBA* gba) {
 
 void GBAMemoryDeinit(struct GBA* gba) {
 	mappedMemoryFree(gba->memory.wram, SIZE_WORKING_RAM + SIZE_WORKING_IRAM);
+	if (gba->memory.xram) {
+		mappedMemoryFree(gba->memory.xram, SIZE_XRAM);
+		gba->memory.xram = NULL;
+	}
+	gba->memory.xramEnabled = false;
 	if (gba->memory.rom) {
-		mappedMemoryFree(gba->memory.rom, gba->memory.romSize);
+		mappedMemoryFree(gba->memory.rom, GBA_ROM_BUF_SIZE(gba->memory.romSize));
 	}
 	if (gba->memory.agbPrintBuffer) {
 		mappedMemoryFree(gba->memory.agbPrintBuffer, SIZE_AGB_PRINT);
@@ -124,12 +138,18 @@ void GBAMemoryReset(struct GBA* gba) {
 	if (gba->memory.iwram) {
 		memset(gba->memory.iwram, 0, SIZE_WORKING_IRAM);
 	}
+	if (gba->memory.xram) {
+		memset(gba->memory.xram, 0, SIZE_XRAM);
+	}
 
 	memset(gba->memory.io, 0, sizeof(gba->memory.io));
 	GBAAdjustWaitstates(gba, 0);
 	GBAAdjustEWRAMWaitstates(gba, 0x0D00);
 
 	GBAMemoryClearAGBPrint(gba);
+
+	gba->memory.romBankAdd = 0;
+	gba->memory.romKeySeq = 0;
 
 	gba->memory.prefetch = false;
 	gba->memory.lastPrefetchedPc = 0;
@@ -278,7 +298,7 @@ static void GBASetActiveRegion(struct ARMCore* cpu, uint32_t address) {
 		} else {
 			cpu->memory.activeMask &= -WORD_SIZE_ARM;
 		}
-		if (newRegion < REGION_CART0 || (address & (SIZE_CART0 - 1)) < memory->romSize) {
+		if (newRegion < REGION_CART0 || (address & GBA_ROM_MASK(memory, 1)) < memory->romSize) {
 			return;
 		}
 	}
@@ -323,14 +343,20 @@ static void GBASetActiveRegion(struct ARMCore* cpu, uint32_t address) {
 	case REGION_CART1_EX:
 	case REGION_CART2:
 	case REGION_CART2_EX:
-		cpu->memory.activeRegion = memory->rom;
+		cpu->memory.activeRegion = (address & 0x02000000) ? memory->rom + (memory->romBankAdd >> 2) : memory->rom;
 		cpu->memory.activeMask = memory->romMask;
-		if ((address & (SIZE_CART0 - 1)) < memory->romSize) {
+		if ((address & GBA_ROM_MASK(memory, 1)) < memory->romSize) {
 			break;
 		}
 		if ((address & 0x00FFFFFE) == AGB_PRINT_FLUSH_ADDR && memory->agbPrintProtect == 0x20) {
 			cpu->memory.activeRegion = &_agbPrintFunc;
 			cpu->memory.activeMask = sizeof(_agbPrintFunc) - 1;
+			break;
+		}
+	case REGION_XRAM:
+		if (newRegion == REGION_XRAM && memory->xram) {
+			cpu->memory.activeRegion = memory->xram;
+			cpu->memory.activeMask = SIZE_XRAM - 1;
 			break;
 		}
 	// Fall through
@@ -384,6 +410,7 @@ static void GBASetActiveRegion(struct ARMCore* cpu, uint32_t address) {
 	wait += waitstatesRegion[REGION_WORKING_RAM];
 
 #define LOAD_WORKING_IRAM LOAD_32(value, address & (SIZE_WORKING_IRAM - 4), memory->iwram);
+#define LOAD_XRAM LOAD_32(value, address & (SIZE_XRAM - 4), memory->xram);
 #define LOAD_IO value = GBAIORead(gba, address & OFFSET_MASK & ~3) | (GBAIORead(gba, (address & OFFSET_MASK & ~1) | 2) << 16);
 
 #define LOAD_PALETTE_RAM \
@@ -410,8 +437,8 @@ static void GBASetActiveRegion(struct ARMCore* cpu, uint32_t address) {
 
 #define LOAD_CART \
 	wait += waitstatesRegion[address >> BASE_OFFSET]; \
-	if ((address & (SIZE_CART0 - 1)) < memory->romSize) { \
-		LOAD_32(value, address & (SIZE_CART0 - 4), memory->rom); \
+	if ((address & GBA_ROM_MASK(memory, 1)) < memory->romSize) { \
+		LOAD_32(value, GBA_ROM_OFF(memory, address, 4), memory->rom); \
 	} else if (memory->vfame.cartType) { \
 		value = GBAVFameGetPatternValue(address, 32); \
 	} else { \
@@ -500,6 +527,12 @@ uint32_t GBALoad32(struct ARMCore* cpu, uint32_t address, int* cycleCounter) {
 	case REGION_CART_SRAM_MIRROR:
 		LOAD_SRAM;
 		break;
+	case REGION_XRAM:
+		if (memory->xram) {
+			LOAD_XRAM;
+			break;
+		}
+	// Fall through
 	default:
 		mLOG(GBA_MEM, GAME_ERROR, "Bad memory Load32: 0x%08X", address);
 		LOAD_BAD;
@@ -575,8 +608,8 @@ uint32_t GBALoad16(struct ARMCore* cpu, uint32_t address, int* cycleCounter) {
 	case REGION_CART1_EX:
 	case REGION_CART2:
 		wait = memory->waitstatesNonseq16[address >> BASE_OFFSET];
-		if ((address & (SIZE_CART0 - 1)) < memory->romSize) {
-			LOAD_16(value, address & (SIZE_CART0 - 2), memory->rom);
+		if ((address & GBA_ROM_MASK(memory, 1)) < memory->romSize) {
+			LOAD_16(value, GBA_ROM_OFF(memory, address, 2), memory->rom);
 		} else if (memory->vfame.cartType) {
 			value = GBAVFameGetPatternValue(address, 16);
 		} else if ((address & (SIZE_CART0 - 1)) >= AGB_PRINT_BASE) {
@@ -600,8 +633,8 @@ uint32_t GBALoad16(struct ARMCore* cpu, uint32_t address, int* cycleCounter) {
 			value = GBASavedataReadEEPROM(&memory->savedata);
 		} else if ((address & 0x0DFC0000) >= 0x0DF80000 && memory->hw.devices & HW_EREADER) {
 			value = GBACartEReaderRead(&memory->ereader, address);
-		} else if ((address & (SIZE_CART0 - 1)) < memory->romSize) {
-			LOAD_16(value, address & (SIZE_CART0 - 2), memory->rom);
+		} else if ((address & GBA_ROM_MASK(memory, 1)) < memory->romSize) {
+			LOAD_16(value, GBA_ROM_OFF(memory, address, 2), memory->rom);
 		} else if (memory->vfame.cartType) {
 			value = GBAVFameGetPatternValue(address, 16);
 		} else {
@@ -615,6 +648,12 @@ uint32_t GBALoad16(struct ARMCore* cpu, uint32_t address, int* cycleCounter) {
 		value = GBALoad8(cpu, address, 0);
 		value |= value << 8;
 		break;
+	case REGION_XRAM:
+		if (memory->xram) {
+			LOAD_16(value, address & (SIZE_XRAM - 2), memory->xram);
+			break;
+		}
+	// Fall through
 	default:
 		mLOG(GBA_MEM, GAME_ERROR, "Bad memory Load16: 0x%08X", address);
 		value = (GBALoadBad(cpu) >> ((address & 2) * 8)) & 0xFFFF;
@@ -691,8 +730,8 @@ uint32_t GBALoad8(struct ARMCore* cpu, uint32_t address, int* cycleCounter) {
 	case REGION_CART2:
 	case REGION_CART2_EX:
 		wait = memory->waitstatesNonseq16[address >> BASE_OFFSET];
-		if ((address & (SIZE_CART0 - 1)) < memory->romSize) {
-			value = ((uint8_t*) memory->rom)[address & (SIZE_CART0 - 1)];
+		if ((address & GBA_ROM_MASK(memory, 1)) < memory->romSize) {
+			value = ((uint8_t*) memory->rom)[GBA_ROM_OFF(memory, address, 1)];
 		} else if (memory->vfame.cartType) {
 			value = GBAVFameGetPatternValue(address, 8);
 		} else {
@@ -726,6 +765,12 @@ uint32_t GBALoad8(struct ARMCore* cpu, uint32_t address, int* cycleCounter) {
 		}
 		value &= 0xFF;
 		break;
+	case REGION_XRAM:
+		if (memory->xram) {
+			value = ((uint8_t*) memory->xram)[address & (SIZE_XRAM - 1)];
+			break;
+		}
+	// Fall through
 	default:
 		mLOG(GBA_MEM, GAME_ERROR, "Bad memory Load8: 0x%08x", address);
 		value = (GBALoadBad(cpu) >> ((address & 3) * 8)) & 0xFF;
@@ -748,6 +793,9 @@ uint32_t GBALoad8(struct ARMCore* cpu, uint32_t address, int* cycleCounter) {
 
 #define STORE_WORKING_IRAM \
 	STORE_32(value, address & (SIZE_WORKING_IRAM - 4), memory->iwram);
+
+#define STORE_XRAM \
+	STORE_32(value, address & (SIZE_XRAM - 4), memory->xram);
 
 #define STORE_IO \
 	GBAIOWrite32(gba, address & (OFFSET_MASK - 3), value);
@@ -853,6 +901,12 @@ void GBAStore32(struct ARMCore* cpu, uint32_t address, int32_t value, int* cycle
 	case REGION_CART_SRAM_MIRROR:
 		STORE_SRAM;
 		break;
+	case REGION_XRAM:
+		if (memory->xram) {
+			STORE_XRAM
+			break;
+		}
+	// Fall through
 	default:
 		STORE_BAD;
 		break;
@@ -865,6 +919,39 @@ void GBAStore32(struct ARMCore* cpu, uint32_t address, int32_t value, int* cycle
 		}
 		*cycleCounter += wait;
 	}
+}
+
+// 128MiB ROM bank switch (C0_DESIGN.md). Four consecutive 16-bit writes to GBA_ROM_BANK_REG:
+// 0xB128, 0x5A0E, n (1..3), ~n. Anything else restarts the sequence. Only for ROMs larger than 64MiB.
+static bool _romBankStore16(struct GBA* gba, uint32_t address, uint16_t value) {
+	struct GBAMemory* memory = &gba->memory;
+	if (memory->romSize <= SIZE_CART0 * 2 || address != GBA_ROM_BANK_REG) {
+		return false;
+	}
+	switch (memory->romKeySeq) {
+	case 0:
+		memory->romKeySeq = value == GBA_ROM_BANK_KEY1 ? 1 : 0;
+		break;
+	case 1:
+		memory->romKeySeq = value == GBA_ROM_BANK_KEY2 ? 2 : (value == GBA_ROM_BANK_KEY1 ? 1 : 0);
+		break;
+	case 2:
+		memory->romKeyVal = value;
+		memory->romKeySeq = 3;
+		break;
+	default: {
+		uint16_t bank = memory->romKeyVal;
+		memory->romKeySeq = 0;
+		if (value == (uint16_t) ~bank && bank >= 1 && bank < memory->romSize / SIZE_CART0) {
+			memory->romBankAdd = (bank - 1) * SIZE_CART0;
+			if (memory->activeRegion == REGION_CART1 || memory->activeRegion == REGION_CART1_EX) {
+				gba->cpu->memory.activeRegion = memory->rom + (memory->romBankAdd >> 2);
+			}
+		}
+		break;
+	}
+	}
+	return true;
 }
 
 void GBAStore16(struct ARMCore* cpu, uint32_t address, int16_t value, int* cycleCounter) {
@@ -975,6 +1062,12 @@ void GBAStore16(struct ARMCore* cpu, uint32_t address, int16_t value, int* cycle
 		}
 		mLOG(GBA_MEM, GAME_ERROR, "Bad cartridge Store16: 0x%08X", address);
 		break;
+	case REGION_CART1_EX:
+		if (_romBankStore16(gba, address, value)) {
+			break;
+		}
+		mLOG(GBA_MEM, GAME_ERROR, "Bad cartridge Store16: 0x%08X", address);
+		break;
 	case REGION_CART2_EX:
 		if ((address & 0x0DFC0000) >= 0x0DF80000 && memory->hw.devices & HW_EREADER) {
 			GBACartEReaderWrite(&memory->ereader, address, value);
@@ -998,6 +1091,12 @@ void GBAStore16(struct ARMCore* cpu, uint32_t address, int16_t value, int* cycle
 		GBAStore8(cpu, address, value, cycleCounter);
 		GBAStore8(cpu, address | 1, value, cycleCounter);
 		break;
+	case REGION_XRAM:
+		if (memory->xram) {
+			STORE_16(value, address & (SIZE_XRAM - 2), memory->xram);
+			break;
+		}
+	// Fall through
 	default:
 		mLOG(GBA_MEM, GAME_ERROR, "Bad memory Store16: 0x%08X", address);
 		break;
@@ -1084,6 +1183,12 @@ void GBAStore8(struct ARMCore* cpu, uint32_t address, int8_t value, int* cycleCo
 		}
 		wait = memory->waitstatesNonseq16[REGION_CART_SRAM];
 		break;
+	case REGION_XRAM:
+		if (memory->xram) {
+			((int8_t*) memory->xram)[address & (SIZE_XRAM - 1)] = value;
+			break;
+		}
+	// Fall through
 	default:
 		mLOG(GBA_MEM, GAME_ERROR, "Bad memory Store8: 0x%08X", address);
 		break;
@@ -1131,6 +1236,12 @@ uint32_t GBAView32(struct ARMCore* cpu, uint32_t address) {
 		value |= GBALoad8(cpu, address + 2, 0) << 16;
 		value |= GBALoad8(cpu, address + 3, 0) << 24;
 		break;
+	case REGION_XRAM:
+		if (gba->memory.xram) {
+			value = GBALoad32(cpu, address, 0);
+			break;
+		}
+	// Fall through
 	default:
 		break;
 	}
@@ -1172,6 +1283,12 @@ uint16_t GBAView16(struct ARMCore* cpu, uint32_t address) {
 		value = GBALoad8(cpu, address, 0);
 		value |= GBALoad8(cpu, address + 1, 0) << 8;
 		break;
+	case REGION_XRAM:
+		if (gba->memory.xram) {
+			value = GBALoad16(cpu, address, 0);
+			break;
+		}
+	// Fall through
 	default:
 		break;
 	}
@@ -1204,6 +1321,12 @@ uint8_t GBAView8(struct ARMCore* cpu, uint32_t address) {
 	case REGION_OAM:
 		value = GBAView16(cpu, address) >> ((address & 1) * 8);
 		break;
+	case REGION_XRAM:
+		if (gba->memory.xram) {
+			value = GBALoad8(cpu, address, 0);
+			break;
+		}
+	// Fall through
 	default:
 		break;
 	}
@@ -1259,12 +1382,12 @@ void GBAPatch32(struct ARMCore* cpu, uint32_t address, int32_t value, int32_t* o
 	case REGION_CART2:
 	case REGION_CART2_EX:
 		_pristineCow(gba);
-		if ((address & (SIZE_CART0 - 4)) >= gba->memory.romSize) {
-			gba->memory.romSize = (address & (SIZE_CART0 - 4)) + 4;
+		if ((address & GBA_ROM_MASK((&gba->memory), 4)) >= gba->memory.romSize) {
+			gba->memory.romSize = (address & GBA_ROM_MASK((&gba->memory), 4)) + 4;
 			gba->memory.romMask = toPow2(gba->memory.romSize) - 1;
 		}
-		LOAD_32(oldValue, address & (SIZE_CART0 - 4), gba->memory.rom);
-		STORE_32(value, address & (SIZE_CART0 - 4), gba->memory.rom);
+		LOAD_32(oldValue, address & GBA_ROM_MASK(memory, 4), gba->memory.rom);
+		STORE_32(value, address & GBA_ROM_MASK(memory, 4), gba->memory.rom);
 		break;
 	case REGION_CART_SRAM:
 	case REGION_CART_SRAM_MIRROR:
@@ -1275,6 +1398,13 @@ void GBAPatch32(struct ARMCore* cpu, uint32_t address, int32_t value, int32_t* o
 			mLOG(GBA_MEM, GAME_ERROR, "Writing to non-existent SRAM: 0x%08X", address);
 		}
 		break;
+	case REGION_XRAM:
+		if (memory->xram) {
+			LOAD_32(oldValue, address & (SIZE_XRAM - 4), memory->xram);
+			STORE_32(value, address & (SIZE_XRAM - 4), memory->xram);
+			break;
+		}
+	// Fall through
 	default:
 		mLOG(GBA_MEM, WARN, "Bad memory Patch16: 0x%08X", address);
 		break;
@@ -1329,12 +1459,12 @@ void GBAPatch16(struct ARMCore* cpu, uint32_t address, int16_t value, int16_t* o
 	case REGION_CART2:
 	case REGION_CART2_EX:
 		_pristineCow(gba);
-		if ((address & (SIZE_CART0 - 1)) >= gba->memory.romSize) {
-			gba->memory.romSize = (address & (SIZE_CART0 - 2)) + 2;
+		if ((address & GBA_ROM_MASK((&gba->memory), 1)) >= gba->memory.romSize) {
+			gba->memory.romSize = (address & GBA_ROM_MASK((&gba->memory), 2)) + 2;
 			gba->memory.romMask = toPow2(gba->memory.romSize) - 1;
 		}
-		LOAD_16(oldValue, address & (SIZE_CART0 - 2), gba->memory.rom);
-		STORE_16(value, address & (SIZE_CART0 - 2), gba->memory.rom);
+		LOAD_16(oldValue, address & GBA_ROM_MASK(memory, 2), gba->memory.rom);
+		STORE_16(value, address & GBA_ROM_MASK(memory, 2), gba->memory.rom);
 		break;
 	case REGION_CART_SRAM:
 	case REGION_CART_SRAM_MIRROR:
@@ -1345,6 +1475,13 @@ void GBAPatch16(struct ARMCore* cpu, uint32_t address, int16_t value, int16_t* o
 			mLOG(GBA_MEM, GAME_ERROR, "Writing to non-existent SRAM: 0x%08X", address);
 		}
 		break;
+	case REGION_XRAM:
+		if (memory->xram) {
+			LOAD_16(oldValue, address & (SIZE_XRAM - 2), memory->xram);
+			STORE_16(value, address & (SIZE_XRAM - 2), memory->xram);
+			break;
+		}
+	// Fall through
 	default:
 		mLOG(GBA_MEM, WARN, "Bad memory Patch16: 0x%08X", address);
 		break;
@@ -1387,12 +1524,12 @@ void GBAPatch8(struct ARMCore* cpu, uint32_t address, int8_t value, int8_t* old)
 	case REGION_CART2:
 	case REGION_CART2_EX:
 		_pristineCow(gba);
-		if ((address & (SIZE_CART0 - 1)) >= gba->memory.romSize) {
-			gba->memory.romSize = (address & (SIZE_CART0 - 2)) + 2;
+		if ((address & GBA_ROM_MASK((&gba->memory), 1)) >= gba->memory.romSize) {
+			gba->memory.romSize = (address & GBA_ROM_MASK((&gba->memory), 2)) + 2;
 			gba->memory.romMask = toPow2(gba->memory.romSize) - 1;
 		}
-		oldValue = ((int8_t*) memory->rom)[address & (SIZE_CART0 - 1)];
-		((int8_t*) memory->rom)[address & (SIZE_CART0 - 1)] = value;
+		oldValue = ((int8_t*) memory->rom)[address & GBA_ROM_MASK(memory, 1)];
+		((int8_t*) memory->rom)[address & GBA_ROM_MASK(memory, 1)] = value;
 		break;
 	case REGION_CART_SRAM:
 	case REGION_CART_SRAM_MIRROR:
@@ -1403,6 +1540,13 @@ void GBAPatch8(struct ARMCore* cpu, uint32_t address, int8_t value, int8_t* old)
 			mLOG(GBA_MEM, GAME_ERROR, "Writing to non-existent SRAM: 0x%08X", address);
 		}
 		break;
+	case REGION_XRAM:
+		if (memory->xram) {
+			oldValue = ((int8_t*) memory->xram)[address & (SIZE_XRAM - 1)];
+			((int8_t*) memory->xram)[address & (SIZE_XRAM - 1)] = value;
+			break;
+		}
+	// Fall through
 	default:
 		mLOG(GBA_MEM, WARN, "Bad memory Patch8: 0x%08X", address);
 		break;
@@ -1506,6 +1650,12 @@ uint32_t GBALoadMultiple(struct ARMCore* cpu, uint32_t address, int mask, enum L
 	case REGION_CART_SRAM_MIRROR:
 		LDM_LOOP(LOAD_SRAM);
 		break;
+	case REGION_XRAM:
+		if (memory->xram) {
+			LDM_LOOP(LOAD_XRAM);
+			break;
+		}
+	// Fall through
 	default:
 		LDM_LOOP(LOAD_BAD);
 		break;
@@ -1625,6 +1775,12 @@ uint32_t GBAStoreMultiple(struct ARMCore* cpu, uint32_t address, int mask, enum 
 	case REGION_CART_SRAM_MIRROR:
 		STM_LOOP(STORE_SRAM);
 		break;
+	case REGION_XRAM:
+		if (memory->xram) {
+			STM_LOOP(STORE_XRAM);
+			break;
+		}
+	// Fall through
 	default:
 		STM_LOOP(STORE_BAD);
 		break;
@@ -1850,11 +2006,19 @@ int32_t GBAMemoryStallVRAM(struct GBA* gba, int32_t wait, int extra) {
 }
 
 void GBAMemorySerialize(const struct GBAMemory* memory, struct GBASerializedState* state) {
+	state->reserved[4] = memory->romBankAdd ? memory->romBankAdd / SIZE_CART0 + 1 : 0;
 	memcpy(state->wram, memory->wram, SIZE_WORKING_RAM);
 	memcpy(state->iwram, memory->iwram, SIZE_WORKING_IRAM);
 }
 
 void GBAMemoryDeserialize(struct GBAMemory* memory, const struct GBASerializedState* state) {
+	uint32_t bank = state->reserved[4];
+	memory->romBankAdd = (memory->romSize > SIZE_CART0 * 2 && bank >= 1 && bank < memory->romSize / SIZE_CART0) ? (bank - 1) * SIZE_CART0 : 0;
+	memory->romKeySeq = 0;
+	if (memory->xram) {
+		// This core's states hold no extra RAM: loading a state zeroes it
+		memset(memory->xram, 0, SIZE_XRAM);
+	}
 	memcpy(memory->wram, state->wram, SIZE_WORKING_RAM);
 	memcpy(memory->iwram, state->iwram, SIZE_WORKING_IRAM);
 }
@@ -1864,9 +2028,11 @@ void _pristineCow(struct GBA* gba) {
 		return;
 	}
 #if !defined(FIXED_ROM_BUFFER) && !defined(__wii__)
-	void* newRom = anonymousMemoryMap(SIZE_CART0);
+	// 64MiB ROMs need a 64MiB buffer
+	size_t romBufSize = GBA_ROM_BUF_SIZE(gba->memory.romSize);
+	void* newRom = anonymousMemoryMap(romBufSize);
 	memcpy(newRom, gba->memory.rom, gba->memory.romSize);
-	memset(((uint8_t*) newRom) + gba->memory.romSize, 0xFF, SIZE_CART0 - gba->memory.romSize);
+	memset(((uint8_t*) newRom) + gba->memory.romSize, 0xFF, romBufSize - gba->memory.romSize);
 	if (gba->cpu->memory.activeRegion == gba->memory.rom) {
 		gba->cpu->memory.activeRegion = newRom;
 	}
@@ -2047,7 +2213,7 @@ static void _agbPrintStore(struct GBA* gba, uint32_t address, int16_t value) {
 	}
 	if (memory->romSize == SIZE_CART0) {
 		_pristineCow(gba);
-		STORE_16(value, address & (SIZE_CART0 - 2), memory->rom);
+		STORE_16(value, address & GBA_ROM_MASK(memory, 2), memory->rom);
 	} else if (memory->agbPrintCtx.bank == 0xFD && memory->romSize >= SIZE_CART0 / 2) {
 		_pristineCow(gba);
 		STORE_16(value, address & (SIZE_CART0 / 2 - 2), memory->rom);

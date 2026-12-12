@@ -144,7 +144,7 @@ void GBAUnloadROM(struct GBA* gba) {
 			gba->yankedRomSize = 0;
 		}
 #ifndef FIXED_ROM_BUFFER
-		mappedMemoryFree(gba->memory.rom, SIZE_CART0);
+		mappedMemoryFree(gba->memory.rom, gba->memory.romSize > SIZE_CART0 * 2 ? SIZE_CART0 * 4 : (gba->memory.romSize > SIZE_CART0 ? SIZE_CART0 * 2 : SIZE_CART0));
 #endif
 	}
 
@@ -160,6 +160,11 @@ void GBAUnloadROM(struct GBA* gba) {
 	gba->memory.rom = NULL;
 	gba->memory.romSize = 0;
 	gba->memory.romMask = 0;
+	if (gba->memory.xram) {
+		mappedMemoryFree(gba->memory.xram, SIZE_XRAM);
+		gba->memory.xram = NULL;
+	}
+	gba->memory.xramEnabled = false;
 	gba->isPristine = false;
 
 	if (!gba->memory.savedata.dirty) {
@@ -263,6 +268,9 @@ void GBAReset(struct ARMCore* cpu) {
 	if (gba->yankedRomSize) {
 		gba->memory.romSize = gba->yankedRomSize;
 		gba->memory.romMask = toPow2(gba->memory.romSize) - 1;
+		if (gba->memory.romSize > SIZE_CART0 * 2) {
+			gba->memory.romMask = SIZE_CART0 * 2 - 1;
+		}
 		gba->yankedRomSize = 0;
 	}
 	mTimingClear(&gba->timing);
@@ -467,11 +475,21 @@ bool GBALoadROM(struct GBA* gba, struct VFile* vf) {
 #else
 			gba->memory.rom = anonymousMemoryMap(SIZE_CART0);
 #endif
+		} else if (gba->pristineRomSize == SIZE_CART0 * 4) {
+			// 128MiB ROM: banks 1..3 are switched into 0x0A000000-0x0BFFFFFF by writing to GBA_ROM_BANK_REG (only the first 64MiB reach the instruction fetch mask)
+			gba->memory.rom = vf->map(vf, gba->pristineRomSize, MAP_READ);
+			gba->memory.romSize = gba->pristineRomSize;
+		} else if (gba->pristineRomSize == SIZE_CART0 * 2) {
+			// 64MiB ROM: second half is mapped at 0x0A000000-0x0BFFFFFF
+			gba->memory.rom = vf->map(vf, gba->pristineRomSize, MAP_READ);
+			gba->memory.romSize = gba->pristineRomSize;
 		} else {
 			gba->memory.rom = vf->map(vf, SIZE_CART0, MAP_READ);
 			gba->memory.romSize = SIZE_CART0;
 		}
-		gba->pristineRomSize = SIZE_CART0;
+		if (gba->memory.romSize <= SIZE_CART0) {
+			gba->pristineRomSize = SIZE_CART0;
+		}
 	} else if (gba->pristineRomSize == 0x00100000) {
 		// 1 MiB ROMs (e.g. Classic NES) all appear as 4x mirrored, but not more
 		gba->isPristine = false;
@@ -496,6 +514,16 @@ bool GBALoadROM(struct GBA* gba, struct VFile* vf) {
 	}
 	gba->yankedRomSize = 0;
 	gba->memory.romMask = toPow2(gba->memory.romSize) - 1;
+	if (gba->memory.romSize > SIZE_CART0 * 2) {
+		gba->memory.romMask = SIZE_CART0 * 2 - 1;
+	}
+	gba->memory.romBankAdd = 0;
+	gba->memory.romKeySeq = 0;
+	if (!gba->memory.xram && gba->memory.romSize > SIZE_CART0) {
+		// Extra RAM is only for the 64MiB/128MiB ROMs above; normal ROMs never allocate it
+		gba->memory.xram = anonymousMemoryMap(SIZE_XRAM);
+		gba->memory.xramEnabled = gba->memory.xram != NULL;
+	}
 	gba->romCrc32 = doCrc32(gba->memory.rom, gba->pristineRomSize);
 	if (popcount32(gba->memory.romSize) != 1) {
 		// This ROM is either a bad dump or homebrew. Emulate flash cart behavior.
