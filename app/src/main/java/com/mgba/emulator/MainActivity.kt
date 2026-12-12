@@ -234,20 +234,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** カートリッジのラベルを自分で選んだ画像にする */
-    private var pendingLabel: RomStore.RomEntry? = null
-    private val pickLabel = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val entry = pendingLabel
-        pendingLabel = null
-        if (uri == null || entry == null) return@registerForActivityResult
-        io.execute {
-            val ok = BoxArt.setLabelFromImage(applicationContext, store, entry.name, uri)
-            runOnUiThread {
-                Toast.makeText(this, if (ok) R.string.label_set else R.string.border_no_image, Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
     private val pickRoms = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) importRoms(uris)
     }
@@ -840,7 +826,7 @@ class MainActivity : AppCompatActivity() {
         // 棚は開くたびに作り直されるので、そのままでは絞り込みも位置も「すべて・先頭」に
         // 戻ってしまう。選んだときに効いていた絞り込み（結果に付いてくる）を覚えておき、
         // 次に棚を開くとき（遊び終わって戻ったとき等）に渡して、元の場所に戻す
-        if ((action == CartMenuActivity.ACTION_PLAY || action == CartMenuActivity.ACTION_MENU) && entry != null) {
+        if ((action == CartMenuActivity.ACTION_PLAY || action == CartMenuActivity.ACTION_NET || action == CartMenuActivity.ACTION_LINK) && entry != null) {
             lib.edit()
                 .putString(KEY_CART_RETURN_FILTER, data.getStringExtra(CartMenuActivity.RESULT_FILTER) ?: "all")
                 .putString(KEY_CART_RETURN_GAME, entry.name)
@@ -849,7 +835,12 @@ class MainActivity : AppCompatActivity() {
         }
         when (action) {
             CartMenuActivity.ACTION_PLAY -> entry?.let { launch(it) }
-            CartMenuActivity.ACTION_MENU -> entry?.let { showRomMenu(it, SettingsActivity.ORIGIN_CART) }
+            CartMenuActivity.ACTION_NET -> entry?.let { e -> NetPlan.from(data)?.let { launchNet(e, it) } }
+            CartMenuActivity.ACTION_LINK -> entry?.let { first ->
+                val partners = data.getStringArrayListExtra(CartMenuActivity.RESULT_PARTNERS)
+                    ?.mapNotNull { n -> store.listRoms().firstOrNull { it.name == n } }.orEmpty()
+                if (partners.isNotEmpty()) startLinked(first, partners)
+            }
             CartMenuActivity.ACTION_SETTINGS -> data.getIntExtra(CartMenuActivity.RESULT_ITEM, -1).let { if (it >= 0) cart3dSettingsItem(it) else showBoxMenuGear() }
             CartMenuActivity.ACTION_BACK -> finish()
         }
@@ -996,46 +987,6 @@ class MainActivity : AppCompatActivity() {
         invalidateOptionsMenu()
     }
 
-    /** ゲームごとのカートリッジの色（実際にあった色から選ぶ） */
-    private fun chooseCartColor(entry: RomStore.RomEntry) {
-        val colors = CartColors.forType(Library.platformOf(store, entry) == 0)
-        val current = CartColors.userChoice(lib, entry.name)
-        val names = ArrayList<String>()
-        names += (if (current == null) "✓ " else "") + getString(R.string.cart_color_auto, CartColors.name(this, CartColors.autoColor(store, lib, entry)))
-        for (c in colors) {
-            val ex = CartColors.example(c)
-            names += (if (current == c.id) "✓ " else "") + CartColors.name(this, c) + if (ex.isNotEmpty()) "（$ex）" else ""
-        }
-        PadDialog(this)
-            .setTitle(R.string.cart_color_title)
-            .setItems(names.toTypedArray()) { _, which ->
-                CartColors.setUser(lib, entry.name, if (which == 0) null else colors[which - 1].id)
-                boxMenu.refreshArt()
-            }
-            .show()
-    }
-
-    /** カートリッジのラベルを画像から選ぶ。自分で選んだものがあるときは、自動取得に戻すこともできる */
-    private fun chooseCartLabel(entry: RomStore.RomEntry) {
-        val custom = BoxArt.labelUserFile(store, entry.name).exists()
-        val items = if (custom) arrayOf(getString(R.string.label_pick), getString(R.string.label_revert))
-            else arrayOf(getString(R.string.label_pick))
-        PadDialog(this)
-            .setTitle(R.string.pgm_cartLabel_title)
-            .setItems(items) { _, which ->
-                if (!custom || which == 0) {
-                    pendingLabel = entry; pickLabel.launch(arrayOf("image/*"))
-                } else {
-                    // 自分で選んだものを消して、自動で取ってきたものに戻す（無ければ次に探し直す）
-                    BoxArt.labelUserFile(store, entry.name).delete()
-                    CartLabels.clearMiss(store, entry.name)
-                    Toast.makeText(this, R.string.label_reverted, Toast.LENGTH_SHORT).show()
-                }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
     /** ボックスアートを裏で取ってくる（取れたものから一覧に出る） */
     private fun fetchBoxArt(list: List<RomStore.RomEntry>) {
         Toast.makeText(this, R.string.boxart_fetching, Toast.LENGTH_SHORT).show()
@@ -1161,16 +1112,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * ゲームのメニュー。
+     * ゲームのメニュー（一覧とボックスアート用）。
      * 「このゲームの設定」は、どのメニューからでも SettingsActivity（別の画面）で開く。
      * メニューに重ねて出す方式は v1.16.10 で入れたが、メニューから直接開くと落ちる不具合のため廃止した。
-     * メニュー専門の項目は、そのメニューから開いたときだけ出す（origin で判別する）:
-     * カートリッジの色とラベルは 3D カートリッジメニューだけ、ボックスアートの2項目は一覧とボックスアート
-     * メニューだけ（ボックスアートはシンプルな一覧の画像にも使われる。棚では出ない）。
+     * カートリッジメニューの個別メニューは GameMenuActivity（棚の上に重ねて出す）にある。
+     * ボックスアートの2項目は一覧とボックスアートメニューだけ
+     * （ボックスアートはシンプルな一覧の画像にも使われる。棚では出ない）。
      */
     private fun showRomMenu(entry: RomStore.RomEntry, origin: String) {
         // 並び（利用者の指定）: 遊ぶ／このゲームの設定／チート／お気に入り／
-        // ボックスアート（または色・ラベル）／通信プレイ／ROM を調べる／ホーム画面に追加／削除。
+        // ボックスアート／通信プレイ／ROM を調べる／ホーム画面に追加／削除。
         // ボックスアートと通信プレイは、中の項目を第2のダイアログにまとめたグループ項目。
         val items = ArrayList<Pair<String, () -> Unit>>()
         items += getString(R.string.rom_play) to { launch(entry) }
@@ -1180,13 +1131,7 @@ class MainActivity : AppCompatActivity() {
             Library.toggleFavorite(lib, entry.name)
             refresh()
         }
-        if (origin != SettingsActivity.ORIGIN_CART) {
-            items += getString(R.string.rom_boxart_group) to { showBoxArtMenu(entry) }
-        }
-        if (origin == SettingsActivity.ORIGIN_CART) {
-            items += getString(R.string.cart_color_title) to { chooseCartColor(entry) }
-            items += getString(R.string.pgm_cat_label) to { chooseCartLabel(entry) }
-        }
+        items += getString(R.string.rom_boxart_group) to { showBoxArtMenu(entry) }
         items += getString(R.string.net_title) to { showNetMenu(entry) }
         items += getString(R.string.rom_check) to { checkRom(entry) }
         items += getString(R.string.rom_shortcut) to {

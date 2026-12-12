@@ -1226,6 +1226,7 @@
     <string name="cart_none_here">No games of this type</string>
     <string name="cart_hint">Swipe to choose · Tap the middle cartridge to play · Long-press for the menu</string>
     <string name="cart_color_title">Cartridge color</string>
+    <string name="cart_settings_group">Cartridge settings</string>
     <string name="cart_color_auto">Automatic (real cartridge): %1$s</string>
     <string name="add_folder_import">Choose a folder (copies all games in it into the app)</string>
     <string name="folder_pick_how">How to choose the folder</string>

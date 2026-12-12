@@ -1226,6 +1226,7 @@
     <string name="cart_none_here">이 종류의 게임이 없습니다</string>
     <string name="cart_hint">좌우로 넘겨 선택 · 가운데를 누르면 시작 · 길게 누르면 메뉴</string>
     <string name="cart_color_title">카트리지 색</string>
+    <string name="cart_settings_group">카트리지 설정</string>
     <string name="cart_color_auto">자동(실제 카트리지): %1$s</string>
     <string name="add_folder_import">폴더를 지정해 가져오기(안의 게임을 모두 앱에 복사)</string>
     <string name="folder_pick_how">폴더 선택 방법</string>

@@ -1199,6 +1199,7 @@
     <string name="cart_none_here">ไม่มีเกมประเภทนี้</string>
     <string name="cart_hint">ปัดเพื่อเลือก · แตะตลับตรงกลางเพื่อเล่น · กดค้างเพื่อเปิดเมนู</string>
     <string name="cart_color_title">สีตลับ</string>
+    <string name="cart_settings_group">การตั้งค่าตลับ</string>
     <string name="cart_color_auto">อัตโนมัติ (ตลับจริง): %1$s</string>
     <string name="add_folder_import">เลือกโฟลเดอร์แล้วนำเข้า (คัดลอกเกมทั้งหมดเข้าแอป)</string>
     <string name="folder_pick_how">วิธีเลือกโฟลเดอร์</string>

@@ -1226,6 +1226,7 @@
     <string name="cart_none_here">この種類のゲームはありません</string>
     <string name="cart_hint">左右に送って選ぶ・真ん中を押すと遊ぶ・長押しでメニュー</string>
     <string name="cart_color_title">カートリッジの色</string>
+    <string name="cart_settings_group">カートリッジの設定</string>
     <string name="cart_color_auto">自動（本物のカートリッジ）：%1$s</string>
     <string name="add_folder_import">フォルダを指定して取り込む（中のゲームを全部アプリにコピー）</string>
     <string name="folder_pick_how">フォルダの選び方</string>

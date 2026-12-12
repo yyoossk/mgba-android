@@ -1199,6 +1199,7 @@
     <string name="cart_none_here">Нет игр этого типа</string>
     <string name="cart_hint">Листайте для выбора · Нажмите центральный картридж, чтобы играть · Долгое нажатие — меню</string>
     <string name="cart_color_title">Цвет картриджа</string>
+    <string name="cart_settings_group">Настройки картриджа</string>
     <string name="cart_color_auto">Авто (настоящий картридж): %1$s</string>
     <string name="add_folder_import">Выбрать папку и импортировать (скопировать все игры в приложение)</string>
     <string name="folder_pick_how">Как выбрать папку</string>

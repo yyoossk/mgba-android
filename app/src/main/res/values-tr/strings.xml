@@ -1199,6 +1199,7 @@
     <string name="cart_none_here">Bu türde oyun yok</string>
     <string name="cart_hint">Seçmek için kaydırın · Oynamak için ortadaki kartuşa dokunun · Menü için basılı tutun</string>
     <string name="cart_color_title">Kartuş rengi</string>
+    <string name="cart_settings_group">Kartuş ayarları</string>
     <string name="cart_color_auto">Otomatik (gerçek kartuş): %1$s</string>
     <string name="add_folder_import">Klasör seç ve içe aktar (tüm oyunları uygulamaya kopyalar)</string>
     <string name="folder_pick_how">Klasör nasıl seçilsin</string>

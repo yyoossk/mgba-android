@@ -1199,6 +1199,7 @@
     <string name="cart_none_here">इस प्रकार का कोई गेम नहीं</string>
     <string name="cart_hint">चुनने के लिए स्वाइप करें · खेलने के लिए बीच का कार्ट्रिज दबाएँ · मेन्यू के लिए देर तक दबाएँ</string>
     <string name="cart_color_title">कार्ट्रिज का रंग</string>
+    <string name="cart_settings_group">कार्ट्रिज सेटिंग्स</string>
     <string name="cart_color_auto">स्वचालित (असली कार्ट्रिज): %1$s</string>
     <string name="add_folder_import">फ़ोल्डर चुनकर इम्पोर्ट करें (सारे गेम ऐप में कॉपी)</string>
     <string name="folder_pick_how">फ़ोल्डर कैसे चुनें</string>

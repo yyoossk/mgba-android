@@ -1199,6 +1199,7 @@
     <string name="cart_none_here">لا توجد ألعاب من هذا النوع</string>
     <string name="cart_hint">اسحب للاختيار · اضغط الخرطوشة الوسطى للعب · اضغط مطولًا للقائمة</string>
     <string name="cart_color_title">لون الخرطوشة</string>
+    <string name="cart_settings_group">إعدادات الخرطوشة</string>
     <string name="cart_color_auto">تلقائي (الخرطوشة الحقيقية): %1$s</string>
     <string name="add_folder_import">اختر مجلدًا واستورد (ينسخ كل ألعابه إلى التطبيق)</string>
     <string name="folder_pick_how">طريقة اختيار المجلد</string>

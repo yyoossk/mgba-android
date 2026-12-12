@@ -11,6 +11,7 @@ import android.os.Process
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.widget.FrameLayout
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import org.godotengine.godot.Godot
 import org.godotengine.godot.GodotHost
@@ -24,7 +25,10 @@ import java.io.File
  *   Godot は 1 つのプロセスに 1 つしか動かせず、終わるときにプロセスごと終わることがあるので、
  *   この画面だけ別のプロセス（:cart3d）で動かす。一覧のアプリ本体とは結果（Intent）でやり取りする。
  *     渡すもの：ゲームの一覧（JSON のファイル。名前・機種・色・ラベルの画像・ROM のファイル名）
- *     返すもの：遊ぶ（play）・長押しのメニュー（menu）・歯車（settings）・戻る（back）
+ *     返すもの：遊ぶ（play）・通信プレイ（net）・通信ケーブル（link）・歯車（settings）・戻る（back）
+ *   長押しの個別メニューは、この画面を閉じずに GameMenuActivity を上に重ねて出す
+ *   （閉じるたびに棚が開き直されるのをやめるため）。変更（お気に入り・色・ラベル・削除）は
+ *   結果で受けて、その場で棚の表示へ反映する。
  *   Godot の画面を使えるのは arm64-v8a の端末だけ（ほかの端末はアプリが大きくならないように Godot を入れていない）。
  */
 class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
@@ -163,14 +167,74 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         return games
     }
 
-    private fun finishWith(action: String, game: CartMenuGame? = null, delayMs: Long = 0) {
+    private fun finishWith(action: String, game: CartMenuGame? = null, delayMs: Long = 0, extras: Intent.() -> Unit = {}) {
         if (done) return
         done = true
         val data = Intent().putExtra(RESULT_ACTION, action)
         if (game != null) data.putExtra(RESULT_ROM, game.id)
         data.putExtra(RESULT_FILTER, currentFilter) // 選んだときの絞り込み（一覧の画面が、戻るときの復元に使う）
+        data.extras()
         setResult(Activity.RESULT_OK, data)
         if (delayMs > 0) Handler(Looper.getMainLooper()).postDelayed({ finish() }, delayMs) else finish()
+    }
+
+    // ---- 個別メニュー（この画面の上に重ねて出す） ----
+    private var menuGame: CartMenuGame? = null
+    private var gameMenuOpen = false
+    private var gameMenuClosedAt = 0L
+    private val gameMenu = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        gameMenuOpen = false
+        gameMenuClosedAt = android.os.SystemClock.uptimeMillis()
+        val game = menuGame
+        menuGame = null
+        val data = r.data
+        if (r.resultCode != Activity.RESULT_OK || data == null || game == null) return@registerForActivityResult
+        when (data.getStringExtra(GameMenuActivity.RESULT_ACTION)) {
+            GameMenuActivity.ACTION_PLAY -> finishWith(ACTION_PLAY, game)
+            GameMenuActivity.ACTION_NET -> NetPlan.from(data)?.let { plan ->
+                finishWith(ACTION_NET, game) { plan.putInto(this) }
+            }
+            GameMenuActivity.ACTION_LINK -> data.getStringArrayListExtra(GameMenuActivity.RESULT_PARTNERS)
+                ?.takeIf { it.isNotEmpty() }?.let { partners ->
+                    finishWith(ACTION_LINK, game) { putStringArrayListExtra(RESULT_PARTNERS, partners) }
+                }
+            GameMenuActivity.ACTION_UPDATE -> applyGameUpdate(game, data)
+            GameMenuActivity.ACTION_DELETED -> {
+                games = games.filter { it.id != game.id }
+                fragment?.setGames(games)
+            }
+        }
+    }
+
+    /** 個別メニューでの変更（お気に入り・色・ラベル）を、棚の表示へその場で反映する */
+    private fun applyGameUpdate(game: CartMenuGame, data: Intent) {
+        var changed = false
+        val next = games.map { g ->
+            if (g.id != game.id) return@map g
+            var ng = g
+            if (data.hasExtra(GameMenuActivity.RESULT_FAV)) {
+                val fav = data.getBooleanExtra(GameMenuActivity.RESULT_FAV, g.fav)
+                ng = ng.copy(name = (if (fav) "★ " else "") + g.name.removePrefix("★ "), fav = fav)
+                changed = true
+            }
+            if (data.hasExtra(GameMenuActivity.RESULT_COLOR_ID)) {
+                ng = ng.copy(
+                    colorId = data.getStringExtra(GameMenuActivity.RESULT_COLOR_ID) ?: g.colorId,
+                    colorArgb = data.getIntExtra(GameMenuActivity.RESULT_COLOR_ARGB, g.colorArgb)
+                )
+                changed = true
+            }
+            if (data.hasExtra(GameMenuActivity.RESULT_LABEL)) {
+                val store = runCatching { RomStore(applicationContext) }.getOrNull()
+                ng = ng.copy(labelPath = store?.let { labelFor(it, g.id) }?.absolutePath)
+                changed = true
+            }
+            ng
+        }
+        if (changed) {
+            games = next
+            fragment?.setGames(next)
+        }
     }
 
     // ---- 棚から ----
@@ -185,7 +249,11 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     override fun onCartLongPressed(game: CartMenuGame) {
         runOnUiThread {
             window.decorView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            finishWith(ACTION_MENU, game)
+            // 棚は閉じない：個別メニューは別の画面（GameMenuActivity）を上に重ねて出す
+            if (done || gameMenuOpen) return@runOnUiThread
+            gameMenuOpen = true
+            menuGame = game
+            gameMenu.launch(GameMenuActivity.intent(this, game.id))
         }
     }
 
@@ -321,7 +389,8 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     private val openedAt = android.os.SystemClock.uptimeMillis()
     private fun padBackGuard(): Boolean {
         val now = android.os.SystemClock.uptimeMillis()
-        return now - lastPadKeyAt < 1500 || now - openedAt < 1000
+        // 個別メニューを B で閉じた直後も、その B の残りを「戻る」にしない（メニューを閉じた時刻を見る）
+        return now - lastPadKeyAt < 1500 || now - openedAt < 1000 || now - gameMenuClosedAt < 1500
     }
 
     override fun onDestroy() {
@@ -339,7 +408,9 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         const val RESULT_ROM = "rom"
         const val RESULT_FILTER = "filter" // 選んだときに効いていた絞り込み（一覧の画面が復元に使う）
         const val ACTION_PLAY = "play"
-        const val ACTION_MENU = "menu"
+        const val ACTION_NET = "net"
+        const val ACTION_LINK = "link"
+        const val RESULT_PARTNERS = "partners"
         const val ACTION_SETTINGS = "settings"
         const val RESULT_ITEM = "item"
         const val ACTION_BACK = "back"

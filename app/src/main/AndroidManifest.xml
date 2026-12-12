@@ -97,6 +97,13 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
             android:screenOrientation="fullUser"
             android:resizeableActivity="true" />
+        <!-- カートリッジメニューの上で出すゲームの個別メニュー（背景が透ける画面。本体のプロセスで動く） -->
+        <activity
+            android:name=".GameMenuActivity"
+            android:exported="false"
+            android:theme="@style/Theme.MGBA.Menu"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:resizeableActivity="true" />
         <activity
             android:name=".EmulatorActivity"
             android:exported="false"

@@ -1199,6 +1199,7 @@
     <string name="cart_none_here">Không có trò chơi loại này</string>
     <string name="cart_hint">Vuốt để chọn · Chạm băng ở giữa để chơi · Nhấn giữ để mở menu</string>
     <string name="cart_color_title">Màu băng</string>
+    <string name="cart_settings_group">Cài đặt băng</string>
     <string name="cart_color_auto">Tự động (băng thật): %1$s</string>
     <string name="add_folder_import">Chọn thư mục và nhập (sao chép mọi trò chơi vào ứng dụng)</string>
     <string name="folder_pick_how">Cách chọn thư mục</string>

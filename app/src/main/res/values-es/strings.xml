@@ -1199,6 +1199,7 @@
     <string name="cart_none_here">No hay juegos de este tipo</string>
     <string name="cart_hint">Desliza para elegir · Toca el cartucho central para jugar · Mantén pulsado para el menú</string>
     <string name="cart_color_title">Color del cartucho</string>
+    <string name="cart_settings_group">Ajustes del cartucho</string>
     <string name="cart_color_auto">Automático (cartucho real): %1$s</string>
     <string name="add_folder_import">Elegir una carpeta e importar (copia todos sus juegos a la app)</string>
     <string name="folder_pick_how">Cómo elegir la carpeta</string>

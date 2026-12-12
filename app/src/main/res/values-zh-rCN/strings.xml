@@ -1226,6 +1226,7 @@
     <string name="cart_none_here">没有此类游戏</string>
     <string name="cart_hint">左右滑动选择・点中间开始・长按打开菜单</string>
     <string name="cart_color_title">卡带颜色</string>
+    <string name="cart_settings_group">卡带设置</string>
     <string name="cart_color_auto">自动（真实卡带）：%1$s</string>
     <string name="add_folder_import">选择文件夹并导入（将其中所有游戏复制到应用中）</string>
     <string name="folder_pick_how">选择文件夹的方式</string>

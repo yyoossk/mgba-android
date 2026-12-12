@@ -1199,6 +1199,7 @@
     <string name="cart_none_here">Tidak ada game jenis ini</string>
     <string name="cart_hint">Geser untuk memilih · Ketuk kartrid tengah untuk main · Tekan lama untuk menu</string>
     <string name="cart_color_title">Warna kartrid</string>
+    <string name="cart_settings_group">Pengaturan kartrid</string>
     <string name="cart_color_auto">Otomatis (kartrid asli): %1$s</string>
     <string name="add_folder_import">Pilih folder lalu impor (salin semua game ke aplikasi)</string>
     <string name="folder_pick_how">Cara memilih folder</string>

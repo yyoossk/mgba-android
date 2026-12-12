@@ -10,6 +10,13 @@
         <item name="android:windowFullscreen">true</item>
     </style>
 
+    <!-- カートリッジメニューの上に個別メニューを出す画面用：背景を透けさせて、後ろの棚が見えたままにする -->
+    <style name="Theme.MGBA.Menu" parent="Theme.MGBA">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+    </style>
+
     <!-- 有機EL 用の重ね着せ: 夜の面（背景・ダイアログの面など）を本当の黒 #000000 にする。
          OledBlack.apply が有効なときだけコードから当てる。昼の面や部品の色（スイッチの溝など）は変えない -->
     <style name="ThemeOverlay_MGBA_OledBlack">
