@@ -17,6 +17,9 @@ This app is built with the work of many projects and people.
   Mozilla Public License 2.0.
   The stable version uses mGBA 0.10.5, and the development version uses the mGBA master branch.
   See `external/mgba` and `external/mgba-dev`.
+- **pm-start — [mGBA_celio_edition](https://github.com/pm-start/mGBA_celio_edition)** — the basis for the 64 MB / 128 MB ROM support (bank switching, the expanded save area, and the extra RAM) and the celio-style CPU overclock.
+  A fork of Exormeter's celio edition.
+  Mozilla Public License 2.0.
 - **Godot Engine** 4.4 — the 3D cartridge menu.
   MIT License.
 - **geon — [Game Boy cartridge labels](https://github.com/geon/gameboy-cartridge-labels)** — the real cartridge label images, fetched from geon's site when a cartridge is shown.
@@ -67,6 +70,9 @@ mGBA の Android 版に、いくつか機能を追加したものです。
   Mozilla Public License 2.0 です。
   安定版は mGBA 0.10.5、開発版は mGBA の master を使います。
   `external/mgba` と `external/mgba-dev` にあります。
+- **pm-start さん — [mGBA_celio_edition](https://github.com/pm-start/mGBA_celio_edition)** — 64MB・128MB の ROM 対応（バンク切り替え・セーブ領域の拡張・追加 RAM）と、celio 方式の CPU オーバークロックの土台です。
+  Exormeter さんの celio edition のフォークです。
+  Mozilla Public License 2.0 です。
 - **Godot Engine** 4.4 — 3D カートリッジメニューに使っています。
   MIT License です。
 - **geon さん — [Game Boy cartridge labels](https://github.com/geon/gameboy-cartridge-labels)** — 実物のカートリッジのラベルの画像です。
