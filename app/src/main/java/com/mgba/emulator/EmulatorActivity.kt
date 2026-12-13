@@ -34,6 +34,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -3347,6 +3348,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
      * 言語で変わり、同じメニューでもキーがぶれて位置が引き継げなかった） */
     private val menuPositions = HashMap<String, Int>()
 
+    /** メニューごとに覚えた、選択行の表示位置（リストの先頭からのずれ、px）。
+     * 位置だけ戻すと ListView.setSelection の仕様で選択行が一番上に置かれてしまい、
+     * 上にあった行が見えなくなる。行の位置と対で覚えて、表示窓ごと元に戻す */
+    private val menuViewTops = HashMap<String, Int>()
+
     /** コントローラーが接続されているか（メニューを出すたびに、その時点の入力機器を調べる）。
      * 接続されているときだけ、メニューの選択位置を前回から始める */
     private fun controllerConnected(): Boolean =
@@ -3368,6 +3374,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
      * 位置の記録は、開いている間に選んでいる行が変わるたびに行う。前は閉じるときに
      * selectedItemPosition を読んでいたが、タッチで開いた流れではタッチモードで
      * 選択位置が無く（-1）、何も記録されないままだった
+     * 復元は、位置と表示位置（選択行の先頭からのずれ）を対で戻す。setSelection は
+     * 選択行を一番上に置くため、位置だけ戻すと表示窓がずれて上の行が見えなくなる
+     * （v1.0.6 の実機報告）。また、タッチで開いたときはタッチモードのままだと
+     * 選択できていても灰色（セレクタ）が描かれないため、復元時は
+     * requestFocusFromTouch でタッチモードを抜けてから行を選ぶ
      */
     private fun showItems(id: String, title: String, items: List<Pair<String, () -> Unit>>, parent: (() -> Unit)?,
                           fromKey: Boolean,
@@ -3376,36 +3387,61 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         // 復元する位置（コントローラーが接続されているときだけ、開き方によらない。
         // 表示のたびに controllerConnected() で調べる。前回無ければ先頭のまま）
         val saved = if (controllerConnected() && items.isNotEmpty()) menuPositions[id]?.coerceIn(0, items.size - 1) else null
+        // 復元する表示位置（選択行がリストの先頭からどれだけ下にあったか）。
+        // setSelection は選択行を一番上に置く動きをするため、位置だけ戻すと表示窓がずれる
+        val savedTop = if (saved != null) menuViewTops[id] ?: 0 else 0
+        var listRef: ListView? = null // 選んだ行の表示位置を測るための ListView（ダイアログ生成の後に差す）
         val d = showDialog(PadDialog(this)
             .setTitle(title)
             .setItems(labels) { _, which ->
                 menuPositions[id] = which // 選んだ位置を覚える
+                // 表示位置も対で覚える（タップで選んだときは選択の変化が来ないため、ここで測る）
+                listRef?.let { lv ->
+                    val ci = which - lv.firstVisiblePosition
+                    if (ci in 0 until lv.childCount) menuViewTops[id] = lv.getChildAt(ci).top - lv.paddingTop
+                }
                 items[which].second()
             }, onShow = { dlg ->
-                // 復元は、ダイアログが出て最初のレイアウトが終わってから 1 回だけ行う
-                // （setSelection と requestFocus をセットで行う）。
-                // 前は出す直後に setSelection して、さらに post でもう一度書いていたため、
-                // 表示側の処理と競合して外れることがあった
+                // 復元は、ダイアログが出て最初のレイアウトが終わってから 1 回だけ行う。
+                // ・setSelectionFromTop(位置, 表示位置) で、選択行と表示窓を一緒に元へ戻す
+                //   （setSelection は選択行を一番上に置いてしまう。前は出す直後に
+                //   setSelection して、さらに post でもう一度書いていたため、
+                //   表示側の処理と競合して外れることがあった）
+                // ・requestFocusFromTouch でタッチモードを抜けてからフォーカスを取る。
+                //   タッチモードのままだと、選択できていても灰色（セレクタ）が描かれない
+                //   （「≡」ボタンなど、タッチで開いたときに起きる）
                 val lv = dlg.listView
                 if (saved != null && lv != null) {
                     lv.viewTreeObserver.addOnGlobalLayoutListener(object : ViewTreeObserver.OnGlobalLayoutListener {
                         override fun onGlobalLayout() {
                             lv.viewTreeObserver.removeOnGlobalLayoutListener(this)
                             val p = saved ?: return
-                            if (dlg.isShowing) { lv.setSelection(p); lv.requestFocus() }
+                            if (dlg.isShowing) {
+                                lv.requestFocusFromTouch()
+                                // 記録が古くて範囲外の場合に備え、選択行が画面内に入る範囲へ丸める
+                                val rowH = lv.getChildAt(0)?.height ?: 0
+                                val maxTop = (lv.height - lv.paddingTop - lv.paddingBottom - rowH).coerceAtLeast(0)
+                                lv.setSelectionFromTop(p, savedTop.coerceIn(0, maxTop))
+                            }
                         }
                     })
                 }
             })
+        listRef = d.listView
         d.setOnCancelListener {
             // 位置は開いている間に記録し続けるので、閉じるときに読む必要はない。
             // 親のメニューへ戻る（従来どおり）
             parent?.invoke()
         }
-        // 開いている間、選んでいる行が変わるたびに覚える（十字キーでの移動も拾う）
+        // 開いている間、選んでいる行が変わるたびに覚える（十字キーでの移動も拾う）。
+        // 表示位置（選択行の先頭からのずれ）も対で覚える
         d.listView?.setOnItemSelectedListener(object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parentView: AdapterView<*>?, view: View?, position: Int, rowId: Long) {
                 menuPositions[id] = position
+                val lv = parentView as? ListView ?: return
+                val ci = position - lv.firstVisiblePosition
+                val row = if (ci in 0 until lv.childCount) lv.getChildAt(ci) else view
+                if (row != null) menuViewTops[id] = row.top - lv.paddingTop
             }
             override fun onNothingSelected(parentView: AdapterView<*>?) {}
         })
