@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_timer_title">Timer frame</string>
+    <string name="poke_timer_two_stage">Dua tahap (FRLG)</string>
+    <string name="poke_timer_pre_cue">Bunyi peringatan (10 frame terakhir)</string>
+    <string name="poke_timer_target_hint">1000</string>
+    <string name="poke_timer_stage1">Frame target tahap 1</string>
+    <string name="poke_timer_stage2">Frame target tahap 2</string>
+    <string name="poke_timer_correction">Koreksi: %1$s frame (%2$s ms)</string>
+    <string name="poke_timer_clear_correction">Hapus koreksi</string>
+    <string name="poke_timer_correction_cleared">Koreksi dihapus</string>
+    <string name="poke_timer_remaining">%1$d frame · %2$s dtk</string>
+    <string name="poke_timer_start">Mulai</string>
+    <string name="poke_timer_stop">Berhenti</string>
+    <string name="poke_timer_actual">Frame yang benar-benar dicapai</string>
+    <string name="poke_timer_actual_hint">1012</string>
+    <string name="poke_timer_record">Catat hasil</string>
+    <string name="poke_timer_stage_running">Tahap %1$d berjalan</string>
+    <string name="poke_timer_effective">Target efektif: %1$d frame</string>
+    <string name="poke_timer_done">Waktu habis</string>
+    <string name="poke_timer_need_target">Masukkan frame target</string>
+    <string name="poke_timer_need_actual">Masukkan frame yang dicapai</string>
+    <string name="poke_timer_offset_result">Selisih: %1$s frame (%2$s ms). Koreksi disimpan.</string>
+</resources>

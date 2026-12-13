@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_viewer_title">सेव पोकेमॉन दर्शक</string>
+    <string name="poke_viewer_loading">लोड हो रहा है…</string>
+    <string name="poke_viewer_error_no_game">कोई गेम नहीं चुना गया</string>
+    <string name="poke_viewer_error_no_save">सेव डेटा नहीं मिला</string>
+    <string name="poke_viewer_error_bad_size">सेव डेटा का आकार अप्रत्याशित है</string>
+    <string name="poke_viewer_error_invalid">सेव डेटा पढ़ा नहीं जा सका</string>
+    <string name="poke_viewer_trainer">ट्रेनर: %1$s</string>
+    <string name="poke_viewer_ids">TID: %1$05d / SID: %2$05d</string>
+    <string name="poke_viewer_lang_jp">सेव की भाषा: जापानी</string>
+    <string name="poke_viewer_lang_overseas">सेव की भाषा: अंतरराष्ट्रीय</string>
+    <string name="poke_viewer_party">पार्टी</string>
+    <string name="poke_viewer_boxes">बॉक्स</string>
+    <string name="poke_viewer_box">बॉक्स %1$d</string>
+    <string name="poke_viewer_empty_party">आपकी पार्टी खाली है</string>
+    <string name="poke_viewer_empty_box">यह बॉक्स खाली है</string>
+    <string name="poke_viewer_unverified">डेटा सत्यापित नहीं हो सका</string>
+    <string name="poke_viewer_level">Lv%1$d</string>
+    <string name="poke_viewer_shiny_star">चमकदार (तारा)</string>
+    <string name="poke_viewer_shiny_square">चमकदार (वर्ग)</string>
+    <string name="poke_viewer_nature">प्रकृति: %1$s</string>
+    <string name="poke_viewer_ivs">IVs: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_viewer_evs">EVs: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_viewer_hidden_power">छिपी शक्ति: %1$s %2$d</string>
+    <string name="poke_viewer_pid">PID: %1$s</string>
+</resources>

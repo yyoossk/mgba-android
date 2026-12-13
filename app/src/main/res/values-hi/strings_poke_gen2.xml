@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_gen2_title">पीढ़ी 2 सेव DV व्यूअर</string>
+    <string name="poke_gen2_loading">लोड हो रहा है…</string>
+    <string name="poke_gen2_no_game">अभी तक कोई गेम नहीं खेला गया, इसलिए दिखाने के लिए कोई सेव नहीं है।</string>
+    <string name="poke_gen2_no_save">वर्तमान गेम के लिए कोई सेव फ़ाइल नहीं है।</string>
+    <string name="poke_gen2_refused">यह सेव नहीं पढ़ा गया: %1$s</string>
+    <string name="poke_gen2_invalid">यह सेव पढ़ा नहीं जा सका: %1$s</string>
+    <string name="poke_gen2_player">खिलाड़ी: %1$s (ID %2$d) · %3$s</string>
+    <string name="poke_gen2_version_gs">गोल्ड / सिल्वर</string>
+    <string name="poke_gen2_version_crystal">क्रिस्टल</string>
+    <string name="poke_gen2_party">पार्टी</string>
+    <string name="poke_gen2_box">बॉक्स %1$d (%2$d)</string>
+    <string name="poke_gen2_empty">कोई नहीं</string>
+    <string name="poke_gen2_mon">No.%1$d %2$s Lv.%3$d</string>
+    <string name="poke_gen2_mon_named">No.%1$d %2$s (%3$s) Lv.%4$d</string>
+    <string name="poke_gen2_dvs">DV HP %1$d · Atk %2$d · Def %3$d · Spe %4$d · Spc %5$d</string>
+    <string name="poke_gen2_hp">हिडन पावर: %1$s, शक्ति %2$d</string>
+    <string name="poke_gen2_shiny">★ शाइनी</string>
+    <string name="poke_gen2_no_gender_note">लिंग नहीं दिखाया गया है: इस ऐप में प्रजाति के अनुसार सत्यापित लिंग अनुपात तालिका नहीं है।</string>
+    <string name="poke_gen2_boxes_unsupported_jp">जापानी सेव के लिए बॉक्स अभी समर्थित नहीं हैं।</string>
+    <string name="poke_gen2_unsupported_game">यह गेम Gen 2 व्यूअर द्वारा समर्थित नहीं है।</string>
+</resources>

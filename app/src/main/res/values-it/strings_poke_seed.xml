@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pg_pokeSeedOverlay_title">Visualizzazione seed Pokémon Gen 3</string>
+    <string name="pg_pokeSeedOverlay_summary">Mostra il seed RNG attuale sullo schermo di gioco. Solo Pokémon Rubino, Zaffiro, Smeraldo, Rosso Fuoco e Verde Foglia (versioni giapponese e americana).</string>
+    <string name="pgm_pokeSeedOverlay_title">Visualizzazione seed Pokémon Gen 3</string>
+</resources>

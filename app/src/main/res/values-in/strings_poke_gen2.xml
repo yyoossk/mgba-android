@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_gen2_title">Penampil DV save Gen 2</string>
+    <string name="poke_gen2_loading">Memuat…</string>
+    <string name="poke_gen2_no_game">Belum ada game yang dimainkan, jadi tidak ada save untuk ditampilkan.</string>
+    <string name="poke_gen2_no_save">Tidak ada file save untuk game saat ini.</string>
+    <string name="poke_gen2_refused">Save ini tidak dibaca: %1$s</string>
+    <string name="poke_gen2_invalid">Save ini tidak dapat dibaca: %1$s</string>
+    <string name="poke_gen2_player">Pemain: %1$s (ID %2$d) · %3$s</string>
+    <string name="poke_gen2_version_gs">Emas / Perak</string>
+    <string name="poke_gen2_version_crystal">Kristal</string>
+    <string name="poke_gen2_party">Party</string>
+    <string name="poke_gen2_box">Box %1$d (%2$d)</string>
+    <string name="poke_gen2_empty">Tidak ada</string>
+    <string name="poke_gen2_mon">No.%1$d %2$s Lv.%3$d</string>
+    <string name="poke_gen2_mon_named">No.%1$d %2$s (%3$s) Lv.%4$d</string>
+    <string name="poke_gen2_dvs">DV HP %1$d · Atk %2$d · Def %3$d · Spe %4$d · Spc %5$d</string>
+    <string name="poke_gen2_hp">Hidden Power: %1$s, kekuatan %2$d</string>
+    <string name="poke_gen2_shiny">★ Shiny</string>
+    <string name="poke_gen2_no_gender_note">Jenis kelamin tidak ditampilkan: aplikasi ini tidak memiliki tabel rasio kelamin per spesies yang terverifikasi.</string>
+    <string name="poke_gen2_boxes_unsupported_jp">Kotak belum didukung untuk simpanan Jepang.</string>
+    <string name="poke_gen2_unsupported_game">Game ini tidak didukung oleh penampil Gen 2.</string>
+</resources>

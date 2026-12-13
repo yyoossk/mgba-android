@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_search_title">Gen 3 फ़्रेम खोज</string>
+    <string name="poke_search_mode_search">खोजें</string>
+    <string name="poke_search_mode_reverse">रिवर्स लुकअप</string>
+    <string name="poke_search_seed">प्रारंभिक सीड (hex)</string>
+    <string name="poke_search_seed_hint">1A56B091</string>
+    <string name="poke_search_method">विधि</string>
+    <string name="poke_search_start_advance">प्रारंभ एडवांस</string>
+    <string name="poke_search_start_hint">0</string>
+    <string name="poke_search_span">अवधि (एडवांस)</string>
+    <string name="poke_search_span_hint">100000</string>
+    <string name="poke_search_tid">ट्रेनर ID (TID)</string>
+    <string name="poke_search_sid">गुप्त ID (SID)</string>
+    <string name="poke_search_id_hint">0</string>
+    <string name="poke_search_save_loaded">सेव से लोड किया गया: %1$s</string>
+    <string name="poke_search_save_not_found">कोई Gen 3 सेव नहीं मिला। TID/SID मैन्युअल रूप से दर्ज करें।</string>
+    <string name="poke_search_shiny_only">केवल शाइनी</string>
+    <string name="poke_search_nature">स्वभाव</string>
+    <string name="poke_search_any">कोई भी</string>
+    <string name="poke_search_min_ivs">न्यूनतम IV (खाली = कोई भी)</string>
+    <string name="poke_search_ivs">IVs</string>
+    <string name="poke_search_stat_hp">HP</string>
+    <string name="poke_search_stat_atk">अटैक</string>
+    <string name="poke_search_stat_def">डिफेंस</string>
+    <string name="poke_search_stat_spe">स्पीड</string>
+    <string name="poke_search_stat_spa">स्पे. अटैक</string>
+    <string name="poke_search_stat_spd">स्पे. डिफेंस</string>
+    <string name="poke_search_pick_from_save">पार्टी / बॉक्स से चुनें</string>
+    <string name="poke_search_pick_line">%1$s (%2$s) · %3$s · %4$d/%5$d/%6$d/%7$d/%8$d/%9$d</string>
+    <string name="poke_search_no_save_mons">वर्तमान सेव में कोई Pokémon नहीं मिला</string>
+    <string name="poke_search_hp_type">हिडन पावर का प्रकार</string>
+    <string name="poke_search_run_search">खोजें</string>
+    <string name="poke_search_run_reverse">रिवर्स लुकअप</string>
+    <string name="poke_search_cancel">रद्द करें</string>
+    <string name="poke_search_progress">स्कैन हो रहा है %1$d / %2$d</string>
+    <string name="poke_search_failed">खोज विफल</string>
+    <string name="poke_search_cancelled">%1$d एडवांस के बाद रद्द किया गया</string>
+    <string name="poke_search_capped">%1$d हिट (परिणाम सीमा %2$d पर रोका गया)</string>
+    <string name="poke_search_no_hits">सीमा में कोई मेल नहीं</string>
+    <string name="poke_search_done">%1$d हिट (%2$d एडवांस स्कैन किए गए)</string>
+    <string name="poke_search_result_main">एडवांस %1$d · PID %2$s · %3$s</string>
+    <string name="poke_search_result_ivs">IVs %1$d/%2$d/%3$d/%4$d/%5$d/%6$d · HP %7$s %8$d</string>
+    <string name="poke_search_result_wild">स्लॉट %1$d · Lv %2$d</string>
+    <string name="poke_search_shiny_star"> ★</string>
+    <string name="poke_search_shiny_square"> ■</string>
+    <string name="poke_search_err_seed">हेक्स सीड दर्ज करें (अधिकतम 8 अंक)</string>
+    <string name="poke_search_err_number">मान्य संख्या दर्ज करें</string>
+    <string name="poke_search_err_span_cap">अवधि अधिकतम %1$d होनी चाहिए</string>
+    <string name="poke_search_err_id">0–65535 दर्ज करें</string>
+    <string name="poke_search_err_iv">0–31 दर्ज करें</string>
+</resources>

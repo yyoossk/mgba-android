@@ -95,6 +95,8 @@
     <string-array name="g_fx_entries"><item>共通の設定に従う</item><item>自動（端末の性能に合わせて高精細に）</item><item>なし</item><item>液晶の格子</item><item>走査線</item><item>輪郭をなめらかに（Scale2x）</item><item>ブラウン管（CRT）</item><item>斜めをなめらかに（xBR 風・軽い）</item><item>色をなじませる（HQ2x 風）</item><item>xBR（本格・斜めの線をなめらかに）</item><item>2 段の高精細拡大（xBR を 2 回・4 倍）</item><item>FSR 方式（なめらかに拡大して輪郭を強める）</item><item>液晶（サブピクセル・赤緑青のしま）</item></string-array>
     <string-array name="framedelay_entries"><item>自動（計算の速さに合わせる）</item><item>使わない</item><item>2ms</item><item>4ms</item><item>6ms</item><item>8ms</item><item>10ms</item></string-array>
     <string-array name="gain_entries" formatted="false"><item>50%</item><item>75%</item><item>100%（そのまま）</item><item>125%</item><item>150%</item><item>200%</item></string-array>
+    <string-array name="gamma_entries" formatted="false"><item>50%</item><item>60%</item><item>70%</item><item>80%</item><item>90%</item><item>100%（そのまま）</item><item>110%</item><item>125%</item><item>150%</item><item>175%</item><item>200%</item></string-array>
+    <string-array name="g_gamma_entries" formatted="false"><item>共通の設定に従う</item><item>50%</item><item>60%</item><item>70%</item><item>80%</item><item>90%</item><item>100%（そのまま）</item><item>110%</item><item>125%</item><item>150%</item><item>175%</item><item>200%</item></string-array>
     <string-array name="rumble_entries"><item>弱い</item><item>ふつう</item><item>強い（最大）</item></string-array>
     <string-array name="rtcmode_entries"><item>今の時刻（ずらす時間を足す）</item><item>決めた日時から始める</item><item>別のタイムゾーンの時刻</item></string-array>
     <string-array name="channel_entries"><item>GB 音源 1（矩形波）</item><item>GB 音源 2（矩形波）</item><item>GB 音源 3（波形メモリ）</item><item>GB 音源 4（ノイズ）</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
@@ -110,6 +112,7 @@
     <string-array name="socd_entries"><item>後から押したほうを優先（おすすめ）</item><item>両方とも離したことにする</item><item>そのまま両方入れる（ゲームによっては誤動作）</item></string-array>
     <string-array name="g_socd_entries"><item>共通の設定に従う</item><item>後から押したほうを優先</item><item>両方とも離したことにする</item><item>そのまま両方入れる</item></string-array>
     <string-array name="battery_entries" formatted="false"><item>使わない</item><item>残り 10% 以下</item><item>残り 20% 以下</item><item>残り 30% 以下</item></string-array>
+    <string-array name="battery_state_entries" formatted="false"><item>使わない</item><item>残り 5% 以下</item><item>残り 10% 以下</item><item>残り 15% 以下</item><item>残り 20% 以下</item></string-array>
     <string-array name="boot_entries"><item>BIOS があれば出す</item><item>いつも飛ばす</item></string-array>
     <string-array name="mbc_entries"><item>自動（ヘッダーのとおり）</item><item>ROM のみ</item><item>MBC1</item><item>MBC2</item><item>MBC3</item><item>MBC3＋時計</item><item>MBC5</item><item>MBC5＋振動</item><item>MBC6</item><item>MBC7（傾き）</item><item>MMM01</item><item>HuC1（赤外線）</item><item>HuC3（時計）</item><item>ポケットカメラ</item><item>TAMA5（たまごっち）</item><item>非公式：Wisdom Tree</item><item>非公式：PKJD</item><item>非公式：NT（新）</item><item>非公式：BBD</item><item>非公式：Hitek</item><item>非公式：Sachen MMC1</item><item>非公式：Sachen MMC2</item><item>非公式：NT（旧 1）</item><item>非公式：NT（旧 2）</item><item>非公式：Li Cheng</item><item>非公式：GGB-81</item><item>非公式：Sintax</item><item>M161</item></string-array>
     <string-array name="flashid_entries"><item>自動（64KB はパナソニック、128KB は三洋）</item><item>パナソニック（64KB）</item><item>三洋（128KB）</item><item>マクロニクス（64KB）</item><item>マクロニクス（128KB）</item><item>アトメル（64KB）</item><item>SST（64KB）</item></string-array>
@@ -128,6 +131,7 @@
     <string-array name="prefetch_entries"><item>ゲームのとおり</item><item>強制で入</item><item>強制で切</item></string-array>
     <string-array name="g_prefetch_entries"><item>共通の設定に従う</item><item>ゲームのとおり</item><item>強制で入</item><item>強制で切</item></string-array>
     <string-array name="rtcspeed_entries"><item>ふつう</item><item>止める</item><item>2 倍</item><item>10 倍</item><item>60 倍（1 秒で 1 分）</item></string-array>
+    <string-array name="autostate_interval_entries"><item>オフ</item><item>1分ごと</item><item>3分ごと</item><item>5分ごと</item><item>10分ごと</item></string-array>
     <string-array name="g_rtcspeed_entries"><item>共通の設定に従う</item><item>ふつう</item><item>止める</item><item>2 倍</item><item>10 倍</item><item>60 倍（1 秒で 1 分）</item></string-array>
     <string-array name="gb_raminit_entries"><item>mGBA のまま</item><item>すべて 00</item><item>すべて FF</item><item>ランダム</item><item>実機風（00 と FF の縞）</item></string-array>
     <string-array name="g_gb_raminit_entries"><item>共通の設定に従う</item><item>mGBA のまま</item><item>すべて 00</item><item>すべて FF</item><item>ランダム</item><item>実機風（00 と FF の縞）</item></string-array>
@@ -141,4 +145,14 @@
     <string-array name="uclamp_entries" formatted="false"><item>使わない</item><item>低め（25%）</item><item>中くらい（50%・標準）</item><item>高め（75%）</item><item>いちばん高い（100%）</item></string-array>
     <string-array name="builtin_pad_entries"><item>自動（AYN の本体は RetroArch と同じ並び。ほかは届いた番号のまま）</item><item>A・B と X・Y を入れ替える</item><item>入れ替えない（届いた番号のまま）</item></string-array>
     <string-array name="gbdefmodel_entries"><item>@string/model_cgb</item><item>@string/model_dmg</item><item>@string/model_mgb</item><item>@string/model_agb</item><item>@string/model_sgb</item></string-array>
+    <string-array name="panelmode_entries"><item>クイック操作パネル</item><item>タッチコントローラー</item></string-array>
+    <string-array name="panelmode_values"><item>panel</item><item>pad</item></string-array>
+    <string-array name="panelcols_entries" formatted="false"><item>2</item><item>3</item><item>4</item></string-array>
+    <string-array name="panelcols_values"><item>2</item><item>3</item><item>4</item></string-array>
+    <string-array name="panelbtnsize_entries"><item>小さい (85%)</item><item>ふつう</item><item>少し大きい (115%)</item><item>大きい (130%)</item></string-array>
+    <string-array name="panelbtnsize_values"><item>85</item><item>100</item><item>115</item><item>130</item></string-array>
+    <string-array name="paneldim_entries"><item>しない</item><item>1分後</item><item>3分後</item><item>5分後</item><item>10分後</item></string-array>
+    <string-array name="paneldim_values"><item>0</item><item>1</item><item>3</item><item>5</item><item>10</item></string-array>
+    <string-array name="panelpos_entries"><item>上</item><item>中央</item><item>下</item></string-array>
+    <string-array name="panelpos_values"><item>top</item><item>center</item><item>bottom</item></string-array>
 </resources>

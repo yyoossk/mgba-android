@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_search_title">Ricerca frame Gen 3</string>
+    <string name="poke_search_mode_search">Cerca</string>
+    <string name="poke_search_mode_reverse">Ricerca inversa</string>
+    <string name="poke_search_seed">Seed iniziale (hex)</string>
+    <string name="poke_search_seed_hint">1A56B091</string>
+    <string name="poke_search_method">Metodo</string>
+    <string name="poke_search_start_advance">Advance iniziale</string>
+    <string name="poke_search_start_hint">0</string>
+    <string name="poke_search_span">Intervallo (advance)</string>
+    <string name="poke_search_span_hint">100000</string>
+    <string name="poke_search_tid">ID allenatore (TID)</string>
+    <string name="poke_search_sid">ID segreto (SID)</string>
+    <string name="poke_search_id_hint">0</string>
+    <string name="poke_search_save_loaded">Caricato dal salvataggio: %1$s</string>
+    <string name="poke_search_save_not_found">Nessun salvataggio Gen 3 trovato. Inserisci TID/SID manualmente.</string>
+    <string name="poke_search_shiny_only">Solo cromatici</string>
+    <string name="poke_search_nature">Natura</string>
+    <string name="poke_search_any">Qualsiasi</string>
+    <string name="poke_search_min_ivs">IV minimi (vuoto = qualsiasi)</string>
+    <string name="poke_search_ivs">IVs</string>
+    <string name="poke_search_stat_hp">HP</string>
+    <string name="poke_search_stat_atk">Attacco</string>
+    <string name="poke_search_stat_def">Difesa</string>
+    <string name="poke_search_stat_spe">Velocità</string>
+    <string name="poke_search_stat_spa">Att. Sp.</string>
+    <string name="poke_search_stat_spd">Dif. Sp.</string>
+    <string name="poke_search_pick_from_save">Scegli da squadra / box</string>
+    <string name="poke_search_pick_line">%1$s (%2$s) · %3$s · %4$d/%5$d/%6$d/%7$d/%8$d/%9$d</string>
+    <string name="poke_search_no_save_mons">Nessun Pokémon trovato nel salvataggio attuale</string>
+    <string name="poke_search_hp_type">Tipo di Introforza</string>
+    <string name="poke_search_run_search">Cerca</string>
+    <string name="poke_search_run_reverse">Ricerca inversa</string>
+    <string name="poke_search_cancel">Annulla</string>
+    <string name="poke_search_progress">Scansione %1$d / %2$d</string>
+    <string name="poke_search_failed">Ricerca non riuscita</string>
+    <string name="poke_search_cancelled">Annullato dopo %1$d advance</string>
+    <string name="poke_search_capped">%1$d risultati (interrotto al limite di %2$d risultati)</string>
+    <string name="poke_search_no_hits">Nessuna corrispondenza nell’intervallo</string>
+    <string name="poke_search_done">%1$d risultati in %2$d advance scansionati</string>
+    <string name="poke_search_result_main">Advance %1$d · PID %2$s · %3$s</string>
+    <string name="poke_search_result_ivs">IVs %1$d/%2$d/%3$d/%4$d/%5$d/%6$d · HP %7$s %8$d</string>
+    <string name="poke_search_result_wild">Slot %1$d · Lv %2$d</string>
+    <string name="poke_search_shiny_star"> ★</string>
+    <string name="poke_search_shiny_square"> ■</string>
+    <string name="poke_search_err_seed">Inserisci un seed esadecimale (fino a 8 cifre)</string>
+    <string name="poke_search_err_number">Inserisci un numero valido</string>
+    <string name="poke_search_err_span_cap">L’intervallo deve essere al massimo %1$d</string>
+    <string name="poke_search_err_id">Inserisci 0–65535</string>
+    <string name="poke_search_err_iv">Inserisci 0–31</string>
+</resources>

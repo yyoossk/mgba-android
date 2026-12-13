@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_live_title">Visualizzatore squadra live</string>
+    <string name="poke_live_party">La tua squadra</string>
+    <string name="poke_live_enemy">Avversario</string>
+    <string name="poke_live_unsupported">Questo gioco non è supportato. Sono supportate solo le versioni giapponese e americana di Rubino, Zaffiro, Smeraldo, Rosso Fuoco e Verde Foglia.</string>
+    <string name="poke_live_waiting">In attesa dei dati di gioco…</string>
+    <string name="poke_live_unreadable">(illeggibile)</string>
+    <string name="poke_live_nature">Natura: %1$s</string>
+    <string name="poke_live_ivs">IV: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_live_pid">PID: %1$s</string>
+    <string name="poke_live_shiny_star">★ Cromatico</string>
+    <string name="poke_live_shiny_square">■ Cromatico (quadrato)</string>
+</resources>

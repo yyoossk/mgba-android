@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_gen1guide_title">Panduan penyiapan gen 1</string>
+    <string name="poke_gen1guide_none">Tidak ada panduan penyiapan yang terdokumentasi untuk versi ini.</string>
+    <string name="poke_gen1guide_pal_note">Rute lengkap didokumentasikan untuk edisi bahasa Inggris, Prancis, Jerman, Italia, dan Spanyol (Glitch City Wiki, "Safari Escape Underflow ACE Setups"). Daftar item, jumlah, dan nama panggilan berbeda menurut bahasa dan versi: selalu ikuti tabel untuk bahasa dan versi Anda. Layar ini hanya ringkasan; kerjakan dengan panduan lengkap yang diterbitkan.</string>
+    <string name="poke_gen1guide_step">%1$d. %2$s</string>
+    <string name="poke_gen1guide_jp_rgb_title">JP Merah / Hijau / Biru: glitch Select ke RAM Writer</string>
+    <string name="poke_gen1guide_jp_yellow_nsc_title">JP Kuning: RAM Writer Tanpa Korupsi Save</string>
+    <string name="poke_gen1guide_jp_yellow_sram_title">JP Kuning: rute glitch SRAM</string>
+    <string name="poke_gen1guide_en_rb_title">EN Merah / Biru: underflow item ke 8F</string>
+    <string name="poke_gen1guide_en_yellow_title">EN Kuning: underflow item ke ws m</string>
+    <string name="poke_gen1guide_pal_title">Versi Eropa: dari pelarian Safari ke Nickname Writer</string>
+    <string-array name="poke_gen1guide_jp_rgb_steps">
+        <item>Glitch Select hanya ada di JP Merah, Hijau, dan Biru (diperbaiki di JP Kuning dan semua lokalisasi).</item>
+        <item>Di tas, tekan Select pada sebuah item (kursor menjadi putih), lalu keluar dengan B, B. Pertukaran yang tertunda tidak dibersihkan.</item>
+        <item>Buka daftar lain (daftar Pokémon via pertarungan, Day Care, Penilai Nama, atau pertukaran, atau daftar jurus dalam pertarungan) dan bertukarlah: pertukaran yang tertunda diterapkan di sana.</item>
+        <item>Buat item glitch apa pun dengan pertukaran pembuatan, termasuk item ACE ５かい (0x5A) dan なかよしバッヂ (0x67).</item>
+        <item>５かい berjalan di D123 (data party). Susun party agar lompatan relatif mendarat di wilayah yang dapat dikendalikan.</item>
+        <item>なかよしバッヂ berjalan di D983 (jumlah Safari Ball), diikuti data Day Care. Titipkan Pokémon berjulukan 「パパて○○」 agar byte julukannya membentuk lompatan/kode.</item>
+        <item>Rute lengkap flag3 (permainan baru): nama rival 「レレレオ」 dan main sampai Celadon.</item>
+        <item>Select pada item tas 2, masuk pertarungan liar, buka layar party dan pilih Pokémon 1. Terminator party 0xFF hilang.</item>
+        <item>Pintu Dokokashira: berjalan 48–49 langkah di Pallet Town dan masuk rumah rival untuk berpindah ke Rute 16. Pergi ke Dept. Store Celadon.</item>
+        <item>Beli daftar belanja yang terdokumentasi. Dengan mekanisme kerusakan racun pada party hantu, slot 8 menjadi Awakening ×255; jual untuk menetapkan uang ke 26725/26750 (slot tas diperluas 22 = なかよしバッヂ).</item>
+        <item>Tukar slot tas 1 dan 2 empat kali: dry underflow (jumlah 3 ke 255).</item>
+        <item>Tukar slot 1 dengan 22, slot 25 dengan 26, slot 24 dengan 76. Naik lift ke atap Mansion Celadon.</item>
+        <item>Dapatkan Eevee berulang kali dan beri 26 julukan yang terdokumentasi. Byte-nya adalah program RAM Writer sederhana.</item>
+        <item>Titipkan Eevee 「ーゆてぽん」 sebagai slot party 2 dan gunakan なかよしバッヂ: RAM Writer sederhana berjalan.</item>
+        <item>Ketik RAM Writer lengkap di D5E9–D661 dengannya (D5EA = 79 di RG v1.0, 67 di RG v1.1/VC, 8F di Biru). Patch D984–D989 menjadi 00 00 00 C3 2C D6 agar なかよしバッヂ memulai RAM Writer lengkap secara langsung.</item>
+        <item>Varian save yang ada: julukan box dari 20–21 Pokémon membawa kode sebagai pengganti julukan Eevee. Select pada item 13 untuk memperluas tas.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_jp_yellow_nsc_steps">
+        <item>Glitch Select diperbaiki di JP Kuning. Gunakan rute flag3 «RAM Writer Tanpa Korupsi Save».</item>
+        <item>Permainan baru: nama pemain 「がんョぜメ」, rival 「オオオオ」. Main sampai Pewter.</item>
+        <item>Tangkap 19 Pokémon. Beri 5 pertama julukan yang terdokumentasi (「がやぜふづ」「よれづぼて」「づヅモめデ」「がんぜゆの」「ゲぼんだー」).</item>
+        <item>Pelarian pelatih: gunakan Escape Rope tepat saat Bug Catcher ke-3 di Hutan Viridian melihatmu.</item>
+        <item>Titipkan agar Box 2 berisi 19 Pokémon dengan julukan itu sebagai #15–19. Simpan lewat pergantian box, dan biarkan dipandu ke Museum Pewter.</item>
+        <item>Lihat Peta Kota di rumah Pewter, lalu masuk Hutan Viridian tanpa membuka menu. Julukan Pokémon box ke-19 berjalan sebagai program (ACE kotak teks).</item>
+        <item>Program itu memperluas tas dan menulis C3 04 DE di D4CA+, menyiapkan はやぶさバッヂ (0x65). Ia muncul sebagai slot tas diperluas 26 setelah mengatur opsi: teks lambat, animasi nyala, gaya Set, Earphone 2.</item>
+        <item>Gunakan julukan Eevee tak terbatas (「ヅずゆデの」「ゴづ」「がやぜカ」) ditambah 20 julukan Eevee lagi untuk memasang RAM Writer sederhana.</item>
+        <item>Ketik RAM Writer lengkap dari D5E9 (D5EA = 3F di v1.0, 40 di v1.1–1.3). Patch mulai langsung: v1.0 DDCA–DDCC = C3 2C D6; v1.1+ D4CA–D4D0 = 0E 62 04 09 E9 63 FF. Jangan tarik item PC di D4B9–D4C9.</item>
+        <item>かいがらバッヂ (0x63) juga menjalankan data box di D9B2, tetapi tidak ada prosedur penyiapan konkret yang terdokumentasi untuknya.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_jp_yellow_sram_steps">
+        <item>Rute terdokumentasi lain (flag3): hapus data save dan tetapkan nama rival 「て んオオ」.</item>
+        <item>Picu glitch SRAM (reset keras dalam 0,5 detik setelah Ya): party menjadi 255.</item>
+        <item>Tukar party #6 dengan #9: underflow item.</item>
+        <item>Titipkan dari slot diperluas 1/22/23/24 dengan PC kamar. Tukar slot 25 dengan 34 untuk mencapai ruang Eevee Mansion Celadon.</item>
+        <item>Ubah opsi agar slot 26 = はやぶさバッヂ. Tiga Eevee berjulukan memberi Eevee tak terbatas.</item>
+        <item>23 julukan memasang RAM Writer ringkas. Writer lengkap ditempatkan di D9B4–DA5E.</item>
+        <item>Ubah opsi agar slot 26 = かいがらバッヂ, yang kemudian memulai RAM Writer lengkap.</item>
+        <item>Varian tanpa SRAM terdokumentasi di halaman yang sama: nama pemain 「がんョぜレ」, 19 tangkapan berjulukan di Box 1, pelarian pelatih dengan Escape Rope, Box 2 diisi 30 Rattata berjulukan. Writer di DCE0–DD66; di v1.0 byte DD17 berubah menjadi 3F.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_en_rb_steps">
+        <item>Tidak ada glitch Select di EN Merah/Biru (diperbaiki di semua lokalisasi).</item>
+        <item>Dapatkan tumpukan ×255: temui MissingNo./\'M lewat glitch orang tua dengan item target di slot tas 6 (+128 per pertemuan, ulangi sampai 255).</item>
+        <item>Dry underflow: susun [bisa dibuang, bisa dibuang, item ×255] di slot 1–3. Buang semua di bawah slot 3 (jumlah 3). Buang dua item teratas (jumlah 1). Buang 253 dari tumpukan pertama (menjadi ×2). Tukar slot 1 dan 2 (jumlah 0). Tukar 1 dan 2 lagi (jumlah 255: tas diperluas).</item>
+        <item>Alternatif metode peristiwa: dengan item murah di slot 1 dan item apa pun ×255 di slot 2, buang slot 1 sampai menu berhenti merespons (jumlah 0), lalu biarkan sebuah peristiwa menghapus item (minuman penjaga Saffron atau Fosil Cinnabar): jumlah turun ke 255.</item>
+        <item>Mengeluarkan 8F itu sendiri dari tas diperluas tidak terdokumentasi langkah demi langkah dalam sumber yang dibaca. Pernyataan yang terdokumentasi hanyalah: dapatkan tas diperluas, lalu temukan item glitch di koordinat X (trik peta berputar Celadon) atau di item yang berkeliaran.</item>
+        <item>Bootstrap party (pengaturan PP Tentacool): 2–5 Pokémon, Tentacool pertama, Onix kedua. Sisa PP / PP Up Tentacool harus 33 (0), 34 (0), 19 (3), 41 (3) untuk jurus 1–4.</item>
+        <item>Eksekusi berjalan dari D163 dan mendarat di slot tas 3 (D322).</item>
+        <item>Letakkan 8F (0x5D) di slot 1, payload sebagai pasangan item dari slot 3, dan gunakan 8F.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_en_yellow_steps">
+        <item>Dapatkan tas diperluas lewat underflow item / dry underflow (keluarga yang sama dengan EN Merah/Biru).</item>
+        <item>ws m (0x63) terdokumentasi dapat diperoleh dengan glitch underflow item.</item>
+        <item>Bootstrap terdokumentasi paling sederhana: box saat ini berisi 2, 3, 4, 5, 9, 11, 12, 13, 19, atau 20 Pokémon. Slot box 1 adalah Tentacool, slot 2 adalah Drowzee.</item>
+        <item>PP Tentacool harus 33/33/19/41 dengan 3 PP Up pada jurus 3–4 (mis. Constrict 33/35, Poison Sting 33/35, Surf 19/24, Cut 41/48).</item>
+        <item>Eksekusi berjalan dari data box saat ini (DA7F) dan melompat ke slot tas 3 (D321).</item>
+        <item>Pengaturan 10 Pokémon / 9 spesifik juga terdokumentasi (byte spesies berjalan dari DA7F dan berakhir dengan lompatan ke D321). Ada juga varian 11 Pokémon / 8 spesifik.</item>
+        <item>Letakkan payload sebagai pasangan item dari slot tas 3 dan gunakan ws m.</item>
+        <item>Alternatif khusus Kuning: ACE glitch Pikachu di luar layar terdokumentasi ada, tetapi prosedur lengkapnya tidak ditranskripsikan dalam penelitian.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_pal_steps">
+        <item>Persiapan: Pokémon yang tahu Cut, Pokémon yang tahu Fly, dan setidaknya satu slot tim kosong. Simpan sebelum masuk Zona Safari.</item>
+        <item>Pelarian Safari: masuk Zona Safari, berjalanlah ke Area 3, dan keluar melalui pintu masuk Area 2. Permainan tetap menganggap Anda berada di dalam Zona Safari.</item>
+        <item>Bepergianlah seperti yang dijelaskan panduan dan masuklah ke kota glitch (peta Zona Safari yang dimuat dengan data area lain), menggunakan Cut di tempat yang ditunjukkan panduan.</item>
+        <item>Di kota glitch, dapatkan tumpukan item ×0 dan picu underflow inventaris: tas meluas ke area memori lain.</item>
+        <item>Pergilah ke Kota Celadon dan kumpulkan dari tas yang meluas item yang persis tercantum pada tabel bahasa dan versi Anda (Merah/Biru atau Kuning).</item>
+        <item>Susun item yang dikumpulkan dalam urutan dan jumlah yang didokumentasikan: bersama-sama item itu membentuk Nickname Writer dan datanya.</item>
+        <item>Beri Eevee nama panggilan persis seperti pada tabel bahasa dan versi Anda untuk memasang Nickname Writer.</item>
+        <item>Setelah itu, menggunakan item Nickname Writer akan menjalankan kode yang ditulis sebagai nama panggilan Pokémon.</item>
+        <item>Akhiri dengan kode pembersihan pada tabel bahasa dan versi Anda (kode itu memperbaiki efek samping seperti flag Pokédex), lalu simpan.</item>
+    </string-array>
+</resources>

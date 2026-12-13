@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_search_title">Pencarian frame Gen 3</string>
+    <string name="poke_search_mode_search">Cari</string>
+    <string name="poke_search_mode_reverse">Pencarian terbalik</string>
+    <string name="poke_search_seed">Seed awal (hex)</string>
+    <string name="poke_search_seed_hint">1A56B091</string>
+    <string name="poke_search_method">Metode</string>
+    <string name="poke_search_start_advance">Advance awal</string>
+    <string name="poke_search_start_hint">0</string>
+    <string name="poke_search_span">Rentang (advance)</string>
+    <string name="poke_search_span_hint">100000</string>
+    <string name="poke_search_tid">ID Pelatih (TID)</string>
+    <string name="poke_search_sid">ID Rahasia (SID)</string>
+    <string name="poke_search_id_hint">0</string>
+    <string name="poke_search_save_loaded">Dimuat dari save: %1$s</string>
+    <string name="poke_search_save_not_found">Save Gen 3 tidak ditemukan. Masukkan TID/SID secara manual.</string>
+    <string name="poke_search_shiny_only">Shiny saja</string>
+    <string name="poke_search_nature">Sifat</string>
+    <string name="poke_search_any">Apa saja</string>
+    <string name="poke_search_min_ivs">IV minimum (kosong = apa saja)</string>
+    <string name="poke_search_ivs">IVs</string>
+    <string name="poke_search_stat_hp">HP</string>
+    <string name="poke_search_stat_atk">Serangan</string>
+    <string name="poke_search_stat_def">Pertahanan</string>
+    <string name="poke_search_stat_spe">Kecepatan</string>
+    <string name="poke_search_stat_spa">Ser. Sp.</string>
+    <string name="poke_search_stat_spd">Per. Sp.</string>
+    <string name="poke_search_pick_from_save">Pilih dari tim / boks</string>
+    <string name="poke_search_pick_line">%1$s (%2$s) · %3$s · %4$d/%5$d/%6$d/%7$d/%8$d/%9$d</string>
+    <string name="poke_search_no_save_mons">Tidak ada Pokémon yang ditemukan di save saat ini</string>
+    <string name="poke_search_hp_type">Tipe Hidden Power</string>
+    <string name="poke_search_run_search">Cari</string>
+    <string name="poke_search_run_reverse">Pencarian terbalik</string>
+    <string name="poke_search_cancel">Batal</string>
+    <string name="poke_search_progress">Memindai %1$d / %2$d</string>
+    <string name="poke_search_failed">Pencarian gagal</string>
+    <string name="poke_search_cancelled">Dibatalkan setelah %1$d advance</string>
+    <string name="poke_search_capped">%1$d hasil (berhenti pada batas hasil %2$d)</string>
+    <string name="poke_search_no_hits">Tidak ada yang cocok dalam rentang</string>
+    <string name="poke_search_done">%1$d hasil dalam %2$d advance yang dipindai</string>
+    <string name="poke_search_result_main">Advance %1$d · PID %2$s · %3$s</string>
+    <string name="poke_search_result_ivs">IVs %1$d/%2$d/%3$d/%4$d/%5$d/%6$d · HP %7$s %8$d</string>
+    <string name="poke_search_result_wild">Slot %1$d · Lv %2$d</string>
+    <string name="poke_search_shiny_star"> ★</string>
+    <string name="poke_search_shiny_square"> ■</string>
+    <string name="poke_search_err_seed">Masukkan seed hex (maks. 8 digit)</string>
+    <string name="poke_search_err_number">Masukkan angka yang valid</string>
+    <string name="poke_search_err_span_cap">Rentang harus maksimal %1$d</string>
+    <string name="poke_search_err_id">Masukkan 0–65535</string>
+    <string name="poke_search_err_iv">Masukkan 0–31</string>
+</resources>

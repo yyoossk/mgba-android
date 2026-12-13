@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pg_pokeSeedOverlay_title">Pokémon Gen 3 सीड प्रदर्शन</string>
+    <string name="pg_pokeSeedOverlay_summary">गेम स्क्रीन पर वर्तमान RNG सीड दिखाता है। केवल Pokémon Ruby, Sapphire, Emerald, FireRed और LeafGreen (जापानी और अमेरिकी संस्करण)।</string>
+    <string name="pgm_pokeSeedOverlay_title">Pokémon Gen 3 सीड प्रदर्शन</string>
+</resources>

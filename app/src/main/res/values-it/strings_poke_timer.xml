@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_timer_title">Timer dei frame</string>
+    <string name="poke_timer_two_stage">Due fasi (FRLG)</string>
+    <string name="poke_timer_pre_cue">Segnali di preavviso (ultimi 10 frame)</string>
+    <string name="poke_timer_target_hint">1000</string>
+    <string name="poke_timer_stage1">Frame obiettivo della fase 1</string>
+    <string name="poke_timer_stage2">Frame obiettivo della fase 2</string>
+    <string name="poke_timer_correction">Correzione: %1$s frame (%2$s ms)</string>
+    <string name="poke_timer_clear_correction">Cancella correzione</string>
+    <string name="poke_timer_correction_cleared">Correzione cancellata</string>
+    <string name="poke_timer_remaining">%1$d frame · %2$s s</string>
+    <string name="poke_timer_start">Avvia</string>
+    <string name="poke_timer_stop">Ferma</string>
+    <string name="poke_timer_actual">Frame effettivamente colpito</string>
+    <string name="poke_timer_actual_hint">1012</string>
+    <string name="poke_timer_record">Registra risultato</string>
+    <string name="poke_timer_stage_running">Fase %1$d in corso</string>
+    <string name="poke_timer_effective">Obiettivo effettivo: %1$d frame</string>
+    <string name="poke_timer_done">Tempo scaduto</string>
+    <string name="poke_timer_need_target">Inserisci un frame obiettivo</string>
+    <string name="poke_timer_need_actual">Inserisci il frame colpito</string>
+    <string name="poke_timer_offset_result">Scarto: %1$s frame (%2$s ms). Correzione salvata.</string>
+</resources>

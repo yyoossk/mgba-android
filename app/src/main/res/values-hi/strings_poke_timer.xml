@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_timer_title">फ़्रेम टाइमर</string>
+    <string name="poke_timer_two_stage">दो चरण (FRLG)</string>
+    <string name="poke_timer_pre_cue">पूर्व संकेत (अंतिम 10 फ़्रेम)</string>
+    <string name="poke_timer_target_hint">1000</string>
+    <string name="poke_timer_stage1">चरण 1 का लक्ष्य फ़्रेम</string>
+    <string name="poke_timer_stage2">चरण 2 का लक्ष्य फ़्रेम</string>
+    <string name="poke_timer_correction">सुधार: %1$s फ़्रेम (%2$s ms)</string>
+    <string name="poke_timer_clear_correction">सुधार साफ़ करें</string>
+    <string name="poke_timer_correction_cleared">सुधार साफ़ हो गया</string>
+    <string name="poke_timer_remaining">%1$d फ़्रेम · %2$s सेकंड</string>
+    <string name="poke_timer_start">शुरू करें</string>
+    <string name="poke_timer_stop">रोकें</string>
+    <string name="poke_timer_actual">वास्तव में पहुँचा फ़्रेम</string>
+    <string name="poke_timer_actual_hint">1012</string>
+    <string name="poke_timer_record">परिणाम दर्ज करें</string>
+    <string name="poke_timer_stage_running">चरण %1$d चल रहा है</string>
+    <string name="poke_timer_effective">प्रभावी लक्ष्य: %1$d फ़्रेम</string>
+    <string name="poke_timer_done">समय समाप्त</string>
+    <string name="poke_timer_need_target">लक्ष्य फ़्रेम दर्ज करें</string>
+    <string name="poke_timer_need_actual">पहुँचा फ़्रेम दर्ज करें</string>
+    <string name="poke_timer_offset_result">अंतर: %1$s फ़्रेम (%2$s ms). सुधार सहेजा गया.</string>
+</resources>

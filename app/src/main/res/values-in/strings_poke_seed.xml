@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pg_pokeSeedOverlay_title">Tampilan seed Pokémon Gen 3</string>
+    <string name="pg_pokeSeedOverlay_summary">Menampilkan seed RNG saat ini di layar permainan. Hanya Pokémon Ruby, Sapphire, Emerald, FireRed, dan LeafGreen (versi Jepang dan AS).</string>
+    <string name="pgm_pokeSeedOverlay_title">Tampilan seed Pokémon Gen 3</string>
+</resources>

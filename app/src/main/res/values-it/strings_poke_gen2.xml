@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_gen2_title">Visualizzatore DV salvataggi Gen 2</string>
+    <string name="poke_gen2_loading">Caricamento…</string>
+    <string name="poke_gen2_no_game">Nessun gioco ancora giocato, quindi nessun salvataggio da mostrare.</string>
+    <string name="poke_gen2_no_save">Non c’è un salvataggio per il gioco attuale.</string>
+    <string name="poke_gen2_refused">Questo salvataggio non è stato letto: %1$s</string>
+    <string name="poke_gen2_invalid">Impossibile leggere questo salvataggio: %1$s</string>
+    <string name="poke_gen2_player">Giocatore: %1$s (ID %2$d) · %3$s</string>
+    <string name="poke_gen2_version_gs">Oro / Argento</string>
+    <string name="poke_gen2_version_crystal">Cristallo</string>
+    <string name="poke_gen2_party">Squadra</string>
+    <string name="poke_gen2_box">Box %1$d (%2$d)</string>
+    <string name="poke_gen2_empty">Nessuno</string>
+    <string name="poke_gen2_mon">No.%1$d %2$s Lv.%3$d</string>
+    <string name="poke_gen2_mon_named">No.%1$d %2$s (%3$s) Lv.%4$d</string>
+    <string name="poke_gen2_dvs">DV HP %1$d · Atk %2$d · Def %3$d · Spe %4$d · Spc %5$d</string>
+    <string name="poke_gen2_hp">Introforza: %1$s, potenza %2$d</string>
+    <string name="poke_gen2_shiny">★ Cromatico</string>
+    <string name="poke_gen2_no_gender_note">Il sesso non viene mostrato: questa app non ha una tabella verificata dei rapporti tra i sessi per specie.</string>
+    <string name="poke_gen2_boxes_unsupported_jp">I box non sono ancora supportati per i salvataggi giapponesi.</string>
+    <string name="poke_gen2_unsupported_game">Questo gioco non è supportato dal visualizzatore Gen 2.</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_hub_title">Pokémon</string>
+    <string name="poke_hub_f1_save_viewer">सेव व्यूअर</string>
+    <string name="poke_hub_f3_frame_search">फ़्रेम खोज</string>
+    <string name="poke_hub_f4_timer">फ़्रेम टाइमर</string>
+    <string name="poke_hub_f5_reverse">रिवर्स फ़्रेम खोज</string>
+    <string name="poke_hub_f6_calc_gen3">जेन 3 कैलकुलेटर</string>
+    <string name="poke_hub_f6_calc_gen2">जेन 2 कैलकुलेटर</string>
+    <string name="poke_hub_f7_gen2_viewer">जेन 2 व्यूअर</string>
+    <string name="poke_hub_f8_live_viewer">लाइव व्यूअर</string>
+    <string name="poke_hub_seed_label">सीड</string>
+</resources>
