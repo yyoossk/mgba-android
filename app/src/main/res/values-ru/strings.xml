@@ -1302,6 +1302,8 @@
     <string name="cloud_syncing">Синхронизация…</string>
     <string name="cloud_done">Синхронизация завершена</string>
     <string name="cloud_failed">Ошибка синхронизации</string>
+    <string name="cloud_signin_failed">Не удалось войти (ошибка %1$d)</string>
+    <string name="cloud_signin_failed_plain">Не удалось войти</string>
     <string name="cloud_need_signin">Сначала войдите</string>
     <string name="cloud_not_registered">Это приложение ещё не зарегистрировано в Google Cloud, поэтому синхронизацию Google Диска использовать нельзя. Сначала нужно зарегистрировать имя пакета и сертификат подписи (SHA-1) в Google Cloud Console.</string>
     <string name="cloud_not_registered_short">Ещё не зарегистрировано в Google Cloud</string>

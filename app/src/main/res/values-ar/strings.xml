@@ -1302,6 +1302,8 @@
     <string name="cloud_syncing">جارٍ المزامنة…</string>
     <string name="cloud_done">اكتملت المزامنة</string>
     <string name="cloud_failed">فشلت المزامنة</string>
+    <string name="cloud_signin_failed">فشل تسجيل الدخول (خطأ %1$d)</string>
+    <string name="cloud_signin_failed_plain">فشل تسجيل الدخول</string>
     <string name="cloud_need_signin">سجل الدخول أولا</string>
     <string name="cloud_not_registered">هذا التطبيق غير مسجل في Google Cloud بعد، لذا لا يمكن استخدام مزامنة Google Drive. يجب أولا تسجيل اسم الحزمة وشهادة التوقيع (SHA-1) في Google Cloud Console.</string>
     <string name="cloud_not_registered_short">غير مسجل في Google Cloud بعد</string>

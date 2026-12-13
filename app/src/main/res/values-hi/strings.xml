@@ -1302,6 +1302,8 @@
     <string name="cloud_syncing">सिंक हो रहा है…</string>
     <string name="cloud_done">सिंक पूरा हुआ</string>
     <string name="cloud_failed">सिंक विफल रहा</string>
+    <string name="cloud_signin_failed">साइन इन विफल रहा (त्रुटि %1$d)</string>
+    <string name="cloud_signin_failed_plain">साइन इन विफल रहा</string>
     <string name="cloud_need_signin">पहले साइन इन करें</string>
     <string name="cloud_not_registered">यह ऐप अभी Google Cloud में पंजीकृत नहीं है, इसलिए Google Drive सिंक का उपयोग नहीं हो सकता। पहले Google Cloud Console में पैकेज नाम और हस्ताक्षर प्रमाणपत्र (SHA-1) पंजीकृत करना होगा।</string>
     <string name="cloud_not_registered_short">अभी Google Cloud में पंजीकृत नहीं है</string>
