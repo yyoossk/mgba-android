@@ -62,7 +62,7 @@ object PadBattery {
     fun readings(): List<Reading> {
         if (Build.VERSION.SDK_INT < 31) return emptyList()
         return runCatching {
-            InputDevice.getDeviceIds().mapNotNull { id ->
+            InputDevice.getDeviceIds().toList().mapNotNull { id ->
                 val dev = InputDevice.getDevice(id)
                 if (isController(dev)) readingOf(dev!!) else null
             }

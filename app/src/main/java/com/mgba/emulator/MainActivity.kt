@@ -1104,7 +1104,7 @@ class MainActivity : AppCompatActivity() {
             val toolbar = findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar) ?: return
             if (v.parent === toolbar) return
             (v.parent as? ViewGroup)?.removeView(v)
-            toolbar.addView(v, com.google.android.material.appbar.MaterialToolbar.LayoutParams(
+            toolbar.addView(v, androidx.appcompat.widget.Toolbar.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
             ))

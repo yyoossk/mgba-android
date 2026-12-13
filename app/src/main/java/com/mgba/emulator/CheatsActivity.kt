@@ -1174,8 +1174,6 @@ class CheatsActivity : AppCompatActivity() {
             textSize = 13f
             maxLines = 2
             minWidth = 0
-            insetLeft = 0
-            insetRight = 0
             setPadding(0, 0, 0, 0)
             setOnClickListener { act(); sync() }
         }

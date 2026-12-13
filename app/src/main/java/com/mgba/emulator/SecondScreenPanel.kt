@@ -271,10 +271,12 @@ private class PanelPresentation(
             handler.postDelayed(this, 10_000)
         }
     }
-    private val dimRunnable = Runnable {
-        // 何かを押し続けている間は暗くしない（少し待って確かめ直す）
-        if (pressedActions.isNotEmpty() || links.padHeld()) handler.postDelayed(this, 5_000)
-        else setDimmed(true)
+    private val dimRunnable = object : Runnable {
+        override fun run() {
+            // 何かを押し続けている間は暗くしない（少し待って確かめ直す）
+            if (pressedActions.isNotEmpty() || links.padHeld()) handler.postDelayed(this, 5_000)
+            else setDimmed(true)
+        }
     }
     private val battReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, intent: Intent?) {

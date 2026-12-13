@@ -230,7 +230,7 @@ object BatteryIndicator {
     /** ツールバーの右端（メニューボタンの左）へ置く */
     fun inToolbar(activity: AppCompatActivity, toolbar: MaterialToolbar): BatteryView {
         val view = create(activity, gated = false)
-        toolbar.addView(view, MaterialToolbar.LayoutParams(
+        toolbar.addView(view, androidx.appcompat.widget.Toolbar.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.END or Gravity.CENTER_VERTICAL
         ))

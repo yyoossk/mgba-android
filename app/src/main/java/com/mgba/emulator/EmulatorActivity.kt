@@ -158,6 +158,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     // 従来の delta と必ず一致し、途中で時計が変わっても長さがずれることはない
     private var ptSegStartWall = 0L
     private var ptForeground = false // 画面が表に出ているか（onPause の PiP・裏再生の早期 return では落とさない）
+    private var ptSessionMs = 0L // このセッションで確定したプレイ時間の合計（ミリ秒）。sessionPlayMs が読む
 
     private fun ptRunning(): Boolean =
         loaded && !userPaused && !menuOpen && (ptForeground || bgPlaying)
@@ -1024,7 +1025,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 // 前回のシードから前進したぶんだけ数える（150ms 間隔では通常はわずか）。
                 // 乱数は周期 2^32 の一本道なので、前進ぶんが分かれば全体の消費数も一意に決まる。
                 // 上限まで数えても届かないとき（リセット等）は、従来どおり全体から求める
-                var s = prevSeed
+                var s: Long = prevSeed
                 var steps = 0L
                 var found = false
                 while (steps < 1_000_000L) {
