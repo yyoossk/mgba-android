@@ -2,6 +2,7 @@ package com.mgba.emulator
 
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.os.Bundle
 import android.text.InputType
 import android.view.KeyEvent
@@ -38,6 +39,7 @@ class SettingsActivity : AppCompatActivity(), androidx.preference.PreferenceFrag
         setSupportActionBar(toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         toolbar.setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
+        BatteryIndicator.inToolbar(this, toolbar) // バッテリー残量（全てのメニューで共用）
         // 分類の画面から戻ったら、題名を戻す
         supportFragmentManager.addOnBackStackChangedListener {
             if (supportFragmentManager.backStackEntryCount == 0) title = baseTitle
@@ -46,7 +48,7 @@ class SettingsActivity : AppCompatActivity(), androidx.preference.PreferenceFrag
         val rom = intent.getStringExtra(EXTRA_ROM)
         // ゲームの設定は、ゲームの名前を副題に（長い名前・長い言語でも題名が切れないように）
         title = getString(R.string.settings_title)
-        if (rom != null) supportActionBar?.subtitle = rom.substringBeforeLast('.')
+        if (rom != null) supportActionBar?.subtitle = RomStore(this).displayTitleNoExt(rom)
         baseTitle = title
         if (savedInstanceState == null) {
             val f = if (rom == null) GlobalSettingsFragment() else GameSettingsFragment().apply {
@@ -189,6 +191,133 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
+    /** Google ドライブ同期のサインイン。終わったら最初の同期を始める */
+    private val cloudSignIn = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val ctx = requireContext()
+        when (CloudSync.handleSignInResult(ctx, res.data)) {
+            CloudSync.SignInResult.OK -> {
+                Toast.makeText(ctx, R.string.cloud_signed_in, Toast.LENGTH_SHORT).show()
+                updateSummaries()
+                startCloudSync()
+            }
+            CloudSync.SignInResult.NOT_REGISTERED -> {
+                setCloudStatusSummary()
+                PadDialog(ctx)
+                    .setTitle(R.string.cloud_account_title)
+                    .setMessage(R.string.cloud_not_registered)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show()
+            }
+            CloudSync.SignInResult.FAILED -> Toast.makeText(ctx, R.string.cloud_failed, Toast.LENGTH_LONG).show()
+            CloudSync.SignInResult.CANCELLED -> Unit
+        }
+    }
+
+    /** トークンの取り直しにユーザーの操作が要るとき、その画面から戻ってきたら同期をやり直す */
+    private val cloudAuthFix = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        if (res.resultCode == android.app.Activity.RESULT_OK) startCloudSync()
+    }
+
+    /** 設定のバックアップをファイルへ書き出す（SAF で保存先を決める） */
+    private val exportSettingsBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            val ctx = requireContext().applicationContext
+            io.execute {
+                val ok = runCatching {
+                    val text = SettingsBackup.buildText(ctx)
+                    ctx.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                        ?: throw java.io.IOException("no stream")
+                }.isSuccess
+                activity?.runOnUiThread {
+                    Toast.makeText(ctx, if (ok) R.string.sb_exported else R.string.sb_export_failed, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    /** 設定のバックアップをファイルから読み込む。全体を検証してから、確認を出して適用する */
+    private val importSettingsBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val ctx = requireContext().applicationContext
+            io.execute {
+                val result = runCatching {
+                    val bytes = ctx.contentResolver.openInputStream(uri)?.use { input ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(64 * 1024)
+                        var total = 0
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            total += n
+                            if (total > SettingsBackup.MAX_BYTES) throw java.io.IOException("too large")
+                            out.write(buf, 0, n)
+                        }
+                        out.toByteArray()
+                    } ?: throw java.io.IOException("no stream")
+                    SettingsBackup.decode(bytes.toString(Charsets.UTF_8))
+                }.getOrElse { SettingsBackup.Result.NotBackup }
+                activity?.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    when (result) {
+                        is SettingsBackup.Result.Ok -> confirmRestoreSettings(result.parsed)
+                        SettingsBackup.Result.NewerVersion -> Toast.makeText(ctx, R.string.sb_newer, Toast.LENGTH_LONG).show()
+                        SettingsBackup.Result.NotBackup -> Toast.makeText(ctx, R.string.sb_failed, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+    }
+
+    /** 復元の確認（対象範囲と、再起動で全部反映されることを明記する）。適用は裏で */
+    private fun confirmRestoreSettings(parsed: SettingsBackup.Parsed) {
+        val ctx = requireContext()
+        val date = parsed.created.takeIf { it > 0 }?.let {
+            java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(it))
+        } ?: "?"
+        PadDialog(ctx)
+            .setTitle(R.string.sb_confirm_title)
+            .setMessage(getString(R.string.sb_confirm_msg, date, parsed.appVersion.ifEmpty { "?" }))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.sb_restore) { _, _ ->
+                val appCtx = ctx.applicationContext
+                io.execute {
+                    val ok = runCatching { SettingsBackup.apply(appCtx, parsed) }.getOrDefault(false)
+                    activity?.runOnUiThread {
+                        Toast.makeText(appCtx, if (ok) R.string.sb_done else R.string.sb_failed, Toast.LENGTH_LONG).show()
+                        if (ok) activity?.recreate()
+                    }
+                }
+            }
+            .show()
+    }
+
+    /** 手動の同期を始めて、終わったら結果を知らせる（トークンの画面が要れば出す） */
+    private fun startCloudSync() {
+        val ctx = requireContext().applicationContext
+        Toast.makeText(ctx, R.string.cloud_syncing, Toast.LENGTH_SHORT).show()
+        CloudSync.syncNow(ctx) { ok ->
+            if (!isAdded) return@syncNow
+            if (ok) Toast.makeText(ctx, R.string.cloud_done, Toast.LENGTH_SHORT).show()
+            else {
+                Toast.makeText(ctx, R.string.cloud_failed, Toast.LENGTH_LONG).show()
+                CloudSync.pendingAuthIntent?.let { runCatching { cloudAuthFix.launch(it) } }
+            }
+            updateSummaries()
+        }
+    }
+
+    /** アカウント欄の副題（サインイン中はアドレス、未登録のときはその旨） */
+    private fun setCloudStatusSummary() {
+        val ctx = requireContext()
+        findPreference<Preference>("cloudAccount")?.summary =
+            if (CloudSync.status(ctx) == CloudSync.STATUS_NOT_REGISTERED) getString(R.string.cloud_not_registered_short)
+            else CloudSync.accountEmail(ctx) ?: getString(R.string.cloud_signed_out)
+        findPreference<Preference>("cloudSyncNow")?.summary =
+            CloudSync.lastSync(ctx).takeIf { it > 0 }?.let {
+                getString(R.string.cloud_last, java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(it)))
+            } ?: getString(R.string.cloud_never)
+    }
+
     private val pickDat = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
             val ctx = requireContext()
@@ -327,6 +456,20 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             Toast.makeText(requireContext(), R.string.ra_logged_out, Toast.LENGTH_SHORT).show()
             true
         }
+        // ホーム画面ウィジェットの表示モード：保存されたあとで、置いてあるウィジェットへ反映する
+        // （変更リスナーの時点ではまだ保存されていないため、反映は次の描画タイミングにずらす）
+        findPreference<androidx.preference.ListPreference>("widgetMode")?.setOnPreferenceChangeListener { _, _ ->
+            view?.post { RecentGamesWidget.refresh(requireContext()) }
+            true
+        }
+        // Google ドライブ同期：自動の入・切は CloudSync 側の設定に持つ（prefs_v2 には書かない）
+        findPreference<androidx.preference.SwitchPreferenceCompat>("cloudAuto")?.apply {
+            isChecked = CloudSync.auto(requireContext())
+            setOnPreferenceChangeListener { _, v ->
+                CloudSync.setAuto(requireContext(), v as Boolean)
+                true
+            }
+        }
     }
 
     private fun updateSummaries() {
@@ -350,6 +493,46 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         RomCheck.datCount(requireContext()).takeIf { it > 0 }?.let { n ->
             findPreference<Preference>("dat")?.summary = getString(R.string.dat_summary_count, n)
         }
+        findPreference<Preference>("panelDisplay")?.summary = panelDisplaySummary()
+        setCloudStatusSummary()
+    }
+
+    /** パネルを出す画面の要約（自動／選んだ画面の名前。選んだ画面が無くなっていたら自動として出す） */
+    private fun panelDisplaySummary(): String {
+        val saved = GameConfig.globalPrefs(requireContext()).getString("panelDisplay", "auto") ?: "auto"
+        val id = saved.toIntOrNull() ?: return getString(R.string.panel_display_auto)
+        val dm = requireContext().getSystemService(android.hardware.display.DisplayManager::class.java)
+        val d = dm?.getDisplays(android.hardware.display.DisplayManager.DISPLAY_CATEGORY_PRESENTATION)?.firstOrNull { it.displayId == id }
+        return d?.name ?: getString(R.string.panel_display_auto)
+    }
+
+    /** パネルを出す画面を選ぶ（自動／いまある 2 つ目の画面から） */
+    private fun showPanelDisplayPicker() {
+        val ctx = requireContext()
+        val dm = ctx.getSystemService(android.hardware.display.DisplayManager::class.java)
+        val displays = dm?.getDisplays(android.hardware.display.DisplayManager.DISPLAY_CATEGORY_PRESENTATION)?.toList() ?: emptyList()
+        if (displays.isEmpty()) {
+            android.widget.Toast.makeText(ctx, R.string.panel_display_none, android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        val prefs = GameConfig.globalPrefs(ctx)
+        val saved = prefs.getString("panelDisplay", "auto") ?: "auto"
+        val labels = mutableListOf(getString(R.string.panel_display_auto))
+        val values = mutableListOf("auto")
+        for (d in displays) {
+            labels += d.name
+            values += d.displayId.toString()
+        }
+        val checked = values.indexOf(saved).coerceAtLeast(0)
+        PadDialog(ctx)
+            .setTitle(R.string.pg_panelDisplay_title)
+            .setSingleChoiceItems(labels.toTypedArray(), checked) { dialog, which ->
+                prefs.edit().putString("panelDisplay", values[which]).apply()
+                dialog.dismiss()
+                if (isAdded) updateSummaries()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     override fun onResume() {
@@ -367,6 +550,21 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
     /** ボタンチェッカーは、外付けのコントローラーがつながっているときだけ出す（つないだ・外したらすぐ合わせる） */
     private fun updatePadChecker() {
         findPreference<Preference>("padChecker")?.isVisible = PadChecker.hasExternalPad()
+        updatePadBattery()
+    }
+
+    /** コントローラーの電池残量は、残量が取れる機器があるときだけ出す（取れない機器については何も出さない）。
+     * 読むのは画面に戻ったときと機器の抜き差しのときだけ（ポーリングはしない） */
+    private fun updatePadBattery() {
+        val pref = findPreference<Preference>("padBattery") ?: return
+        val list = PadBattery.readings()
+        pref.isVisible = list.isNotEmpty()
+        if (list.isNotEmpty()) {
+            pref.summary = list.joinToString("\n") { r ->
+                getString(R.string.padbat_line, r.name, r.level) +
+                    if (r.charging) getString(R.string.padbat_charging) else ""
+            }
+        }
     }
     private val padListener = object : android.hardware.input.InputManager.InputDeviceListener {
         override fun onInputDeviceAdded(deviceId: Int) = updatePadChecker()
@@ -392,6 +590,9 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         val key = preference.key ?: return super.onPreferenceTreeClick(preference)
         when {
             key == "keymap" -> KeyMapDialog.show(requireContext())
+            key == "keymap_func" -> KeyMapDialog.showFunctions(requireContext())
+            key == "panelEdit" -> startActivity(android.content.Intent(requireContext(), PanelEditActivity::class.java))
+            key == "panelDisplay" -> showPanelDisplayPicker()
             key == "shellGb" || key == "shellGba" -> ShellPicker.show(requireContext(), key == "shellGba", { updateSummaries() })
             key == "shellBrowse" -> SkinBrowserActivity.open(requireContext())
             key == "shellImport" -> pickShellFile.launch(arrayOf("*/*"))
@@ -410,6 +611,28 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                         updateSummaries()
                     }.show()
             }
+            key == "cloudAccount" -> {
+                val ctx = requireContext()
+                if (CloudSync.isSignedIn(ctx)) {
+                    PadDialog(ctx)
+                        .setTitle(CloudSync.accountEmail(ctx) ?: getString(R.string.cloud_account_title))
+                        .setItems(arrayOf(getString(R.string.cloud_sign_out))) { _, _ ->
+                            CloudSync.signOut(ctx) { if (isAdded) updateSummaries() }
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                } else {
+                    runCatching { cloudSignIn.launch(CloudSync.signInIntent(ctx)) }
+                        .onFailure { Toast.makeText(ctx, R.string.cloud_failed, Toast.LENGTH_LONG).show() }
+                }
+            }
+            key == "cloudSyncNow" -> {
+                val ctx = requireContext()
+                if (!CloudSync.isSignedIn(ctx)) Toast.makeText(ctx, R.string.cloud_need_signin, Toast.LENGTH_SHORT).show()
+                else startCloudSync()
+            }
+            key == "settingsBackupExport" -> exportSettingsBackup.launch(SettingsBackup.FILE_NAME)
+            key == "settingsBackupImport" -> importSettingsBackup.launch(arrayOf("application/json", "text/plain", "*/*"))
             key == "log" -> LogDialog.show(requireContext())
             key == "padCalibrate" -> activity?.let { a -> PadCalibrate.show(a) { updateSummaries() } }
             key == "padChecker" -> activity?.let { a -> PadChecker.show(a) }
@@ -442,6 +665,15 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                         }
                     }
                     .show()
+            }
+            key == "storageUsage" -> {
+                startActivity(Intent(requireContext(), StorageActivity::class.java))
+            }
+            key == "sw2pads" -> {
+                startActivity(Intent(requireContext(), Sw2PadActivity::class.java))
+            }
+            key == "allSaveBackup" -> {
+                startActivity(Intent(requireContext(), AllBackupActivity::class.java))
             }
             key == "dat" -> {
                 // 第31弾：ネットから取る（libretro-database）・ファイルから足す・消す
@@ -527,7 +759,7 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         /** GBA のゲームだけで使う設定 */
         private val GBA_ONLY = setOf("saveType", "rtcForce", "saveConvert", "hwRumble", "hwTilt", "hwGyro", "hwLight", "gbPlayer", "lightMode",
             "battlechip", "battlechipFlavor", "dolphinHost", "dolphinSearch", "audioHle", "vbaBugCompat", "mirroring", "idleLoop", "flashId",
-            "romPad", "gbaPrefetch", "gbaRamInit", "rtcTzFix", "gbaGpioDevice", "romFlashIntel", "saveTiming")
+            "romPad", "gbaPrefetch", "gbaRamInit", "rtcTzFix", "gbaGpioDevice", "romFlashIntel", "saveTiming", "wirelessAdapter")
         /** GB・GBC のゲームだけで使う設定 */
         private val GB_ONLY = setOf("gbModel", "sgbBorders", "gbColors", "gbPalette", "gbMbc", "gbSramMax", "gbRamInit", "noHaltBug", "rtcAlign",
             "barcodeBoy", "turboFile", "turboFileCard", "turboFileProtect", "dmg07", "fullChanger", "printer", "mobileAdapter")
@@ -756,6 +988,13 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
     }
 
     private fun updateSummaries() {
+        // コントローラーの割り当て：このゲーム専用があるか、共通を使っているかを出す。「共通へ戻す」は専用があるときだけ出す
+        val gamePrefs = preferenceManager.sharedPreferences
+        val ownMap = gamePrefs != null && KeyMap.hasGameOverride(gamePrefs)
+        val mapStatus = getString(if (ownMap) R.string.keymap_game_own else R.string.keymap_game_global)
+        findPreference<Preference>("keymapGame")?.summary = mapStatus
+        findPreference<Preference>("keymapGameFunc")?.summary = mapStatus
+        findPreference<Preference>("keymapGameReset")?.isVisible = ownMap
         findPreference<Preference>("customBorder")?.summary =
             preferenceManager.sharedPreferences?.getString("customBorder", "").orEmpty().ifEmpty { getString(R.string.border_none) }
         val patches = store.patchesFor(romName)
@@ -763,6 +1002,10 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
             if (patches.isEmpty()) getString(R.string.patch_none) else patches.joinToString(" → ") { store.patchDisplayName(it) }
         val cheats = CheatFile.load(store.cheatFile(romName))
         findPreference<Preference>("cheats")?.summary = getString(R.string.cheat_count, cheats.size, cheats.count { it.enabled })
+        findPreference<Preference>("saveProfiles")?.summary =
+            store.activeSaveProfile(romName)?.let { getString(R.string.profile_current, it.name) } ?: getString(R.string.profile_default)
+        findPreference<Preference>("saveEditor")?.summary =
+            getString(R.string.saveedit_count, store.saveEditPlugins(romName).size)
     }
 
     /** パッチを変えるとセーブ名（＝設定の保存先）が変わるので開き直す（開いた元のメニューも引き継ぐ） */
@@ -829,14 +1072,43 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         super.onDisplayPreferenceDialog(preference)
     }
 
+    /** ゲーム専用の割り当てを開く（無ければ、今の共通の割り当てを写してから開く）。functions = 機能の割り当て */
+    private fun showGameKeyMap(functions: Boolean) {
+        val gamePrefs = preferenceManager.sharedPreferences ?: return
+        KeyMap.ensureGameCopy(GameConfig.globalPrefs(requireContext()), gamePrefs)
+        updateSummaries()
+        KeyMapDialog.showGame(requireContext(), gamePrefs, functions) { if (isAdded) updateSummaries() }
+    }
+
+    /** ゲーム専用の割り当てを消して、共通に戻す */
+    private fun resetGameKeyMap() {
+        val gamePrefs = preferenceManager.sharedPreferences ?: return
+        PadDialog(requireContext())
+            .setTitle(R.string.keymap_game_use_global)
+            .setMessage(R.string.keymap_game_reset_msg)
+            .setPositiveButton(R.string.keymap_game_use_global) { _, _ ->
+                KeyMap.resetGameOverride(gamePrefs)
+                updateSummaries()
+                Toast.makeText(requireContext(), R.string.keymap_game_global, Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     override fun onPreferenceTreeClick(preference: Preference): Boolean {
         when (preference.key) {
             "patches" -> showPatches()
+            "keymapGame" -> showGameKeyMap(false)
+            "keymapGameFunc" -> showGameKeyMap(true)
+            "keymapGameReset" -> resetGameKeyMap()
             "customBorder" -> showBorders()
+            "panelEditGame" -> PanelEditActivity.openGame(requireContext(), romName)
             "cheats" -> CheatsActivity.open(requireContext(), romName)
             "saveImport" -> pickSave.launch(arrayOf("*/*"))
             "saveExport" -> exportSave.launch(store.saveKey(romName) + ".sav")
             "saveBackup" -> showBackups()
+            "saveProfiles" -> showSaveProfiles()
+            "saveEditor" -> SaveEditActivity.open(requireContext(), romName)
             "saveConvert" -> showSaveConvert()
             else -> return super.onPreferenceTreeClick(preference)
         }
@@ -914,13 +1186,211 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
             }
             .show()
     }
+
+    /**
+     * ゲームの実行中か（実行中のゲームは電池セーブをメモリに持ち、終わるときに本体へ書き戻すので、
+     * その間は本体のセーブファイルを触らない）。
+     * ゲーム中のメニューから開いた場合は元の印（ORIGIN_GAME）で分かる。それ以外は EmulatorActivity の印
+     * （同じプロセスで動いているときだけ効く。開発版コアは別プロセスで、その場合は元の印が頼りになる）
+     */
+    private fun saveGameRunning(): Boolean {
+        if ((activity as? SettingsActivity)?.settingsOrigin == SettingsActivity.ORIGIN_GAME) return true
+        return EmulatorActivity.runningRomName == romName
+    }
+
+    private fun profileSizeText(len: Long): String = when {
+        len < 1024 -> "$len B"
+        len < 1024 * 1024 -> "${len / 1024} KB"
+        else -> String.format(java.util.Locale.US, "%.1f MB", len / 1048576.0)
+    }
+
+    /** セーブのプロファイルの一覧（名前・更新日時・容量。使用中には印を付け、今のものを題名の下に出す） */
+    private fun showSaveProfiles() {
+        val ctx = requireContext()
+        val profiles = store.saveProfiles(romName)
+        val active = store.activeSaveProfile(romName)
+        val dateFmt = java.text.SimpleDateFormat("yyyy/M/d HH:mm", java.util.Locale.getDefault())
+        val listView = android.widget.ListView(ctx)
+        listView.adapter = object : android.widget.BaseAdapter() {
+            override fun getCount() = profiles.size
+            override fun getItem(p: Int) = profiles[p]
+            override fun getItemId(p: Int) = p.toLong()
+            override fun getView(p: Int, convert: View?, parent: ViewGroup?): View {
+                val d = ctx.resources.displayMetrics.density
+                val row = (convert as? android.widget.LinearLayout) ?: android.widget.LinearLayout(ctx).apply {
+                    orientation = android.widget.LinearLayout.VERTICAL
+                    setPadding((16 * d).toInt(), (8 * d).toInt(), (16 * d).toInt(), (8 * d).toInt())
+                    addView(android.widget.TextView(ctx).apply { textSize = 16f })
+                    addView(android.widget.TextView(ctx).apply { textSize = 13f })
+                }
+                val prof = profiles[p]
+                (row.getChildAt(0) as android.widget.TextView).text =
+                    if (prof.id == active?.id) getString(R.string.profile_active_row, prof.name) else prof.name
+                (row.getChildAt(1) as android.widget.TextView).text =
+                    if (prof.hasSave) dateFmt.format(java.util.Date(prof.file.lastModified())) + " ・ " + profileSizeText(prof.file.length())
+                    else getString(R.string.profile_empty)
+                return row
+            }
+        }
+        // 今使っているものの表示は、本文の先頭に必ず出す（setMessage と自前の View は併用できないため、View の側に入れる）
+        val d = ctx.resources.displayMetrics.density
+        val container = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            addView(android.widget.TextView(ctx).apply {
+                text = getString(R.string.profile_current, active?.name ?: getString(R.string.profile_default))
+                textSize = 15f
+                setPadding((20 * d).toInt(), (10 * d).toInt(), (20 * d).toInt(), (2 * d).toInt())
+            })
+            addView(listView)
+        }
+        val dialog = PadDialog(ctx)
+            .setTitle(R.string.profile_title)
+            .setView(container)
+            .setPositiveButton(R.string.profile_new) { _, _ -> showNewSaveProfile() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+        listView.setOnItemClickListener { _, _, pos, _ ->
+            dialog.dismiss()
+            showSaveProfileActions(profiles[pos])
+        }
+        dialog.show()
+    }
+
+    /** プロファイル1件への操作（切り替え・名前変更・削除） */
+    private fun showSaveProfileActions(profile: RomStore.SaveProfile) {
+        val ctx = requireContext()
+        val active = store.activeSaveProfile(romName)
+        val labels = ArrayList<String>()
+        val kinds = ArrayList<Int>() // 0=切り替え 1=名前変更 2=削除
+        if (profile.id != active?.id) { labels += getString(R.string.profile_switch); kinds += 0 }
+        labels += getString(R.string.profile_rename); kinds += 1
+        labels += getString(R.string.rom_delete); kinds += 2
+        PadDialog(ctx)
+            .setTitle(profile.name)
+            .setItems(labels.toTypedArray()) { _, which ->
+                when (kinds[which]) {
+                    0 -> confirmSwitchSaveProfile(profile, active)
+                    1 -> showRenameSaveProfile(profile)
+                    else -> PadDialog(ctx)
+                        .setMessage(getString(R.string.profile_delete_confirm, profile.name))
+                        .setPositiveButton(android.R.string.ok) { _, _ ->
+                            store.deleteSaveProfile(romName, profile.id)
+                            Toast.makeText(ctx, R.string.profile_deleted, Toast.LENGTH_SHORT).show()
+                            updateSummaries()
+                            showSaveProfiles()
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun confirmSwitchSaveProfile(profile: RomStore.SaveProfile, active: RomStore.SaveProfile?) {
+        val ctx = requireContext()
+        if (saveGameRunning()) {
+            Toast.makeText(ctx, R.string.profile_running, Toast.LENGTH_LONG).show()
+            return
+        }
+        PadDialog(ctx)
+            .setMessage(getString(R.string.profile_switch_confirm, profile.name, active?.name ?: getString(R.string.profile_default)))
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val ok = store.switchSaveProfile(romName, profile.id, getString(R.string.profile_auto_name))
+                Toast.makeText(ctx, if (ok) R.string.profile_switched else R.string.profile_switch_failed, Toast.LENGTH_SHORT).show()
+                if (ok) updateSummaries()
+                showSaveProfiles()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun showRenameSaveProfile(profile: RomStore.SaveProfile) {
+        val ctx = requireContext()
+        val input = android.widget.EditText(ctx).apply {
+            inputType = InputType.TYPE_CLASS_TEXT
+            setText(profile.name)
+            setSelection(text.length)
+        }
+        PadDialog(ctx)
+            .setTitle(R.string.profile_rename)
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                if (store.renameSaveProfile(romName, profile.id, input.text.toString())) {
+                    updateSummaries()
+                    showSaveProfiles()
+                } else {
+                    Toast.makeText(ctx, R.string.profile_name_empty, Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** 新しいプロファイルの作り方を選ぶ（今のセーブを写す／空で作る） */
+    private fun showNewSaveProfile() {
+        val ctx = requireContext()
+        PadDialog(ctx)
+            .setTitle(R.string.profile_new)
+            .setItems(arrayOf(getString(R.string.profile_new_copy), getString(R.string.profile_new_empty))) { _, which ->
+                val fromCurrent = which == 0
+                when {
+                    // 今のセーブを写す場合は、本体のファイルを読むので実行中は止める
+                    fromCurrent && saveGameRunning() ->
+                        Toast.makeText(ctx, R.string.profile_running, Toast.LENGTH_LONG).show()
+                    fromCurrent && !store.saveFile(romName).let { it.exists() && it.length() > 0 } ->
+                        Toast.makeText(ctx, R.string.save_none, Toast.LENGTH_SHORT).show()
+                    else -> showCreateSaveProfile(fromCurrent)
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun showCreateSaveProfile(fromCurrent: Boolean) {
+        val ctx = requireContext()
+        val input = android.widget.EditText(ctx).apply {
+            inputType = InputType.TYPE_CLASS_TEXT
+            // 既定の名前は日時（そのまま OK でも作れるように）
+            setText(java.text.SimpleDateFormat("yyyy/M/d HH:mm", java.util.Locale.getDefault()).format(java.util.Date()))
+            setSelection(text.length)
+        }
+        PadDialog(ctx)
+            .setTitle(if (fromCurrent) R.string.profile_new_copy else R.string.profile_new_empty)
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val created = store.createSaveProfile(romName, input.text.toString(), fromCurrent)
+                if (created != null) {
+                    Toast.makeText(ctx, getString(R.string.profile_created, created.name), Toast.LENGTH_SHORT).show()
+                    updateSummaries()
+                    showSaveProfiles()
+                } else {
+                    Toast.makeText(ctx, R.string.profile_name_empty, Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
 }
 
-/** ボタン割り当ての画面（押してもらったキーを記録する） */
+/** ボタン割り当ての画面（押してもらったキーを記録する）。保存先（prefs）を差し替えて、共通とゲームごとで同じ画面を使う */
 object KeyMapDialog {
+    /** ゲームのボタンの割り当て（共通） */
+    fun show(context: Context) = show(context, false, GameConfig.globalPrefs(context), null) {}
+
+    /** 機能（スクリーンショット・クイックセーブなど）の割り当て。保存先・記録の仕方はゲームのボタンと同じ */
+    fun showFunctions(context: Context) = show(context, true, GameConfig.globalPrefs(context), null) {}
+
+    /**
+     * ゲームごとの設定から開く割り当て（保存先はそのゲームの設定）。
+     * 呼び出し側で KeyMap.ensureGameCopy 済みの前提。変えたら onChanged で知らせる（状態表示の更新用）。
+     * refill はゲーム側で「最初に戻す」をしたときに消えた操作を埋め直すための共通の保存先（共通側では null）
+     */
+    fun showGame(context: Context, gamePrefs: SharedPreferences, functions: Boolean, onChanged: () -> Unit) =
+        show(context, functions, gamePrefs, GameConfig.globalPrefs(context), onChanged)
+
     /** まず、どのコントローラーの割り当てを変えるか選ぶ（共通・つないでいるコントローラー・前に作ったもの） */
-    fun show(context: Context) {
-        val prefs = GameConfig.globalPrefs(context)
+    private fun show(context: Context, functions: Boolean, prefs: SharedPreferences, refill: SharedPreferences?, onChanged: () -> Unit) {
         val choices = ArrayList<Pair<String?, String>>()
         choices += null to context.getString(R.string.keymap_common)
         for (id in android.view.InputDevice.getDeviceIds()) {
@@ -931,6 +1401,8 @@ object KeyMapDialog {
                 (src and android.view.InputDevice.SOURCE_KEYBOARD) != android.view.InputDevice.SOURCE_KEYBOARD) continue
             val p = KeyMap.profileOf(dev) ?: continue
             if (choices.none { it.first == p }) {
+                // 初めて見る機器なら、機種に合わせた初期割り当てを入れてから出す（変える前の形が見えるように）
+                PadSeed.seedIfNeeded(prefs, dev)
                 KeyMap.setProfileName(prefs, p, dev.name)
                 choices += p to context.getString(R.string.keymap_device, dev.name)
             }
@@ -939,27 +1411,37 @@ object KeyMapDialog {
             if (choices.none { it.first == p }) choices += p to context.getString(R.string.keymap_device_saved, KeyMap.profileName(prefs, p))
         }
         if (choices.size == 1) {
-            showFor(context, null)
+            showFor(context, null, functions, prefs, refill, onChanged)
             return
         }
         PadDialog(context)
             .setTitle(R.string.keymap_choose)
-            .setItems(choices.map { it.second }.toTypedArray()) { _, which -> showFor(context, choices[which].first) }
+            .setItems(choices.map { it.second }.toTypedArray()) { _, which -> showFor(context, choices[which].first, functions, prefs, refill, onChanged) }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
-    private fun showFor(context: Context, profile: String?) {
-        val prefs = GameConfig.globalPrefs(context)
-        val actions = KeyMap.Action.values()
+    private fun showFor(context: Context, profile: String?, functions: Boolean, prefs: SharedPreferences, refill: SharedPreferences?, onChanged: () -> Unit) {
+        val actions = if (functions) KeyMap.functionActions else KeyMap.gameActions
         fun items() = actions.map { "${it.label(context)}：${KeyMap.describe(context, KeyMap.codesFor(prefs, it, profile))}" }.toTypedArray()
         lateinit var dialog: AlertDialog
         dialog = PadDialog(context)
-            .setTitle(if (profile == null) context.getString(R.string.keymap_title) else KeyMap.profileName(prefs, profile))
-            .setItems(items()) { _, which -> capture(context, actions[which], profile) { showFor(context, profile) } }
-            .setNeutralButton(if (profile == null) R.string.keymap_reset else R.string.keymap_profile_delete) { _, _ ->
-                KeyMap.resetAll(prefs, profile)
-                if (profile == null) showFor(context, null)
+            .setTitle(if (profile == null) context.getString(if (functions) R.string.keymap_func_title else R.string.keymap_title) else KeyMap.profileName(prefs, profile))
+            .setItems(items()) { _, which -> capture(context, actions[which], profile, prefs) { onChanged(); showFor(context, profile, functions, prefs, refill, onChanged) } }
+            .setNeutralButton(if (functions) R.string.keymap_func_reset else if (profile == null) R.string.keymap_reset else R.string.keymap_profile_delete) { _, _ ->
+                if (functions) {
+                    // 機能だけ戻す（ゲームのボタンの割り当ては消さない）
+                    KeyMap.resetActions(prefs, KeyMap.functionActions, profile)
+                    // ゲーム側では、消えた操作は初期値ではなく共通の割り当てに戻す（専用が中途半端な状態にならないように）
+                    if (profile == null) refill?.let { KeyMap.refillGameFromGlobal(it, prefs) }
+                    onChanged()
+                    if (profile == null) showFor(context, null, true, prefs, refill, onChanged)
+                } else {
+                    KeyMap.resetAll(prefs, profile)
+                    if (profile == null) refill?.let { KeyMap.refillGameFromGlobal(it, prefs) }
+                    onChanged()
+                    if (profile == null) showFor(context, null, false, prefs, refill, onChanged)
+                }
             }
             .setNegativeButton(android.R.string.cancel, null)
             .create()
@@ -967,8 +1449,7 @@ object KeyMapDialog {
     }
 
     /** 次に押されたキーを、この操作に割り当てる（すでにほかの操作にあれば外す） */
-    private fun capture(context: Context, action: KeyMap.Action, profile: String?, done: () -> Unit) {
-        val prefs = GameConfig.globalPrefs(context)
+    private fun capture(context: Context, action: KeyMap.Action, profile: String?, prefs: SharedPreferences, done: () -> Unit) {
         PadDialog(context)
             .setTitle(action.label(context))
             .setMessage(R.string.keymap_press)
@@ -1023,6 +1504,20 @@ object LogDialog {
                 }, null))
             }
             .setNegativeButton(android.R.string.cancel, null)
+            .create()
+            .also { d ->
+                // ゲーム画面のメニューから開いたときは、バッテリー表示を出し続ける（ほかの画面では何も起きない）
+                (context as? android.app.Activity)?.let { a ->
+                    BatteryIndicator.externalShown(a)
+                    InputDisplay.externalShown(a) // 入力表示はダイアログの間は隠す（登録が無い画面では何も起きない）
+                    PokeSeedOverlay.externalShown(a) // シード表示もダイアログの間は隠す
+                    d.setOnDismissListener {
+                        BatteryIndicator.externalHidden(a)
+                        InputDisplay.externalHidden(a)
+                        PokeSeedOverlay.externalHidden(a)
+                    }
+                }
+            }
             .show()
     }
 }

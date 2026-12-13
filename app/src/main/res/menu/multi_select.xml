@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 複数選択モードの上の帯（ActionMode）に出す操作 -->
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item android:id="@+id/multi_add_collection" android:title="@string/multi_add_collection"
+        app:showAsAction="ifRoom" />
+    <item android:id="@+id/multi_add_favorite" android:title="@string/multi_add_favorite"
+        app:showAsAction="ifRoom" />
+    <item android:id="@+id/multi_remove_favorite" android:title="@string/multi_remove_favorite"
+        app:showAsAction="ifRoom" />
+    <item android:id="@+id/multi_delete" android:title="@string/rom_delete"
+        app:showAsAction="ifRoom" />
+</menu>

@@ -16,11 +16,13 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import java.io.File
 import java.util.Locale
@@ -527,6 +529,428 @@ class ViewerDialog(private val activity: androidx.appcompat.app.AppCompatActivit
             }
         }
         return sb.toString()
+    }
+}
+
+/**
+ * 見つけたアドレス＋値を、チートファイルに書けるコードへ変える
+ * （メモリ検索の MemorySearchDialog.makeCheat と同じ変換。GBA は CodeBreaker、GB は GameShark 形式。
+ *   コードはチートエンジンが毎フレーム書き続けるので、保存すれば「固定」になる）
+ */
+internal fun memCheatCodes(gba: Boolean, addr: Long, size: Int, value: Long): List<String> {
+    val codes = ArrayList<String>()
+    if (gba) {
+        when (size) {
+            1 -> codes += String.format(Locale.US, "3%07X %04X", addr and 0x0FFFFFFF, value and 0xFF)
+            2 -> codes += String.format(Locale.US, "8%07X %04X", addr and 0x0FFFFFFF, value and 0xFFFF)
+            else -> {
+                codes += String.format(Locale.US, "8%07X %04X", addr and 0x0FFFFFFF, value and 0xFFFF)
+                codes += String.format(Locale.US, "8%07X %04X", (addr + 2) and 0x0FFFFFFF, (value shr 16) and 0xFFFF)
+            }
+        }
+    } else {
+        for (i in 0 until size) {
+            val a = addr + i
+            codes += String.format(Locale.US, "01%02X%02X%02X", (value shr (8 * i)) and 0xFF, a and 0xFF, (a shr 8) and 0xFF)
+        }
+    }
+    return codes
+}
+
+/**
+ * メモリビューア（基本は読み取り専用）。
+ *   領域ごとに 16 進＋文字のダンプを見て、アドレスを入れて移動し、値を探す（絞り込みも）。
+ *   読み出しは NativeLib.readMemory（コアの rawRead ＝ CPU から見える姿）と、検索は
+ *   メモリ検索と同じ NativeLib.memSearch / memResults を使う。ビューア自体はメモリを
+ *   書き換えない（memFreeze は呼ばない）。唯一の例外は検索結果から明示的に作る
+ *   「チートとして保存」だけで、固定はチートファイル＋チートエンジン経由で効かせ、
+ *   1 回だけの書き込みもその作成画面で確定したときだけ memWrite を 1 回呼ぶ。
+ *   ポーズの状態は変えず、メニューの既定の動きに従う。
+ *   更新は 500 ミリ秒ごとに今見ている 1 ページ（最大 256 バイト）だけを読み直すので、
+ *   エミュレーションを止めるほどの重さにはならない。
+ */
+class MemoryViewerDialog(private val activity: androidx.appcompat.app.AppCompatActivity, private val cheatFile: File? = null, private val cheatLoadPath: (() -> String)? = null, private val onClose: () -> Unit) {
+    private data class Region(val name: String, val start: Long, val end: Long)
+
+    private val gba = NativeLib.getPlatform() == 0
+    private val regions: List<Region> = if (gba) listOf(
+        Region("BIOS", 0x00000000L, 0x00004000L),
+        Region("EWRAM", 0x02000000L, 0x02040000L),
+        Region("IWRAM", 0x03000000L, 0x03008000L),
+        Region("I/O", 0x04000000L, 0x04000400L),
+        Region(activity.getString(R.string.mv_region_palette), 0x05000000L, 0x05000400L),
+        Region("VRAM", 0x06000000L, 0x06018000L),
+        Region("OAM", 0x07000000L, 0x07000400L),
+        Region("ROM", 0x08000000L, 0x0A000000L),
+        Region(activity.getString(R.string.mv_region_saveram), 0x0E000000L, 0x0E010000L),
+    ) else listOf(
+        Region("ROM", 0x0000L, 0x8000L),
+        Region("VRAM", 0x8000L, 0xA000L),
+        Region(activity.getString(R.string.mv_region_cartram), 0xA000L, 0xC000L),
+        Region("WRAM", 0xC000L, 0xE000L),
+        Region("OAM", 0xFE00L, 0xFEA0L),
+        Region("I/O", 0xFF00L, 0xFF80L),
+        Region("HRAM", 0xFF80L, 0x10000L),
+    )
+    private var regionIdx = if (gba) 1 else 3 // ふだん見るのは本体 RAM（GBA = EWRAM、GB = WRAM）
+    private var addr: Long = regions[regionIdx].start
+    private var lastBytes: ByteArray? = null
+
+    private var searchSize = 1
+    private var searched = false
+    private var resultCount = 0
+    private val resultRows = ArrayList<Pair<Long, TextView>>()
+
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var closed = false
+
+    private fun fmtAddr(a: Long): String =
+        if (gba) String.format(Locale.US, "%08X", a) else String.format(Locale.US, "%04X", a)
+
+    /** 今の検索の大きさでアドレスの値を読む（リトルエンディアン・符号なし） */
+    private fun readValue(addr: Long): Long {
+        val b = NativeLib.readMemory(addr, searchSize) ?: return 0
+        var v = 0L
+        for (i in searchSize - 1 downTo 0) {
+            val byte = if (i < b.size) b[i].toInt() and 0xFF else 0
+            v = (v shl 8) or byte.toLong()
+        }
+        return v
+    }
+
+    fun show() {
+        val ctx = activity
+        val d = ctx.resources.displayMetrics.density
+        val pad = (12 * d).toInt()
+        val root = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        val spinner = Spinner(ctx).apply {
+            adapter = ArrayAdapter(ctx, android.R.layout.simple_spinner_dropdown_item,
+                regions.map { "${it.name}  ${fmtAddr(it.start)}–${fmtAddr(it.end - 1)}" })
+            setSelection(regionIdx)
+        }
+        val addrInput = EditText(ctx).apply {
+            setHint(R.string.mv_address_hint)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        val goBtn = android.widget.Button(ctx).apply { setText(R.string.mv_go) }
+        val addrRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(addrInput, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(goBtn)
+        }
+        val prevBtn = android.widget.Button(ctx).apply { setText(R.string.mv_prev) }
+        val nextBtn = android.widget.Button(ctx).apply { setText(R.string.mv_next) }
+        val pageLabel = TextView(ctx).apply { gravity = android.view.Gravity.CENTER }
+        val pageRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(prevBtn)
+            addView(pageLabel, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(nextBtn)
+        }
+        val dump = TextView(ctx).apply {
+            typeface = android.graphics.Typeface.MONOSPACE
+            textSize = 11.5f
+        }
+
+        lateinit var refreshDump: (Boolean) -> Unit
+        refreshDump = { force ->
+            val region = regions[regionIdx]
+            val size = minOf(PAGE_SIZE.toLong(), region.end - addr).toInt()
+            if (size > 0) {
+                val bytes = NativeLib.readMemory(addr, size) ?: ByteArray(size)
+                if (force || lastBytes == null || !bytes.contentEquals(lastBytes)) {
+                    lastBytes = bytes
+                    dump.text = dumpText(addr, bytes)
+                    pageLabel.text = "${fmtAddr(addr)} – ${fmtAddr(addr + size - 1)}"
+                }
+            }
+        }
+
+        fun jumpTo(target: Long): Boolean {
+            val idx = regions.indexOfFirst { target >= it.start && target < it.end }
+            if (idx < 0) return false
+            regionIdx = idx
+            spinner.setSelection(idx)
+            addr = target and -16L
+            lastBytes = null
+            refreshDump(true)
+            return true
+        }
+
+        // ---- チートとして保存（検索結果から作る。この画面で明示的に確定したときだけ書く） ----
+        fun cheatForm(a: Long, cur: Long) {
+            val file = cheatFile ?: return
+            val formPad = (16 * d).toInt()
+            val form = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(formPad, formPad / 2, formPad, 0)
+            }
+            val nameInput = EditText(ctx).apply {
+                setHint(R.string.cheat_name)
+                setText("${fmtAddr(a)} = $cur")
+                inputType = android.text.InputType.TYPE_CLASS_TEXT
+            }
+            val valueInput = EditText(ctx).apply {
+                setHint(R.string.mv_cheat_value_hint)
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                setText(cur.toString())
+            }
+            val sizeLabel = TextView(ctx).apply { text = ctx.getString(R.string.mv_cheat_size, searchSize) }
+            val modeGroup = android.widget.RadioGroup(ctx).apply { orientation = LinearLayout.VERTICAL }
+            val freezeRadio = android.widget.RadioButton(ctx).apply {
+                setText(R.string.mv_cheat_freeze)
+                isChecked = true
+            }
+            val onceRadio = android.widget.RadioButton(ctx).apply {
+                setText(R.string.mv_cheat_once)
+            }
+            modeGroup.addView(freezeRadio)
+            modeGroup.addView(onceRadio)
+            form.addView(nameInput)
+            form.addView(valueInput)
+            form.addView(sizeLabel)
+            form.addView(modeGroup)
+            val dialog = PadDialog(ctx)
+                .setTitle(R.string.mv_save_cheat)
+                .setView(form)
+                .setPositiveButton(android.R.string.ok, null)
+                .setNegativeButton(android.R.string.cancel, null)
+                .create()
+            dialog.setOnShowListener {
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    val v = valueInput.text.toString().toLongOrNull()
+                    if (v == null) {
+                        valueInput.error = ctx.getString(R.string.mem_need_value)
+                        return@setOnClickListener
+                    }
+                    // 入れた値がチートの値になる（今メモリにある値と違っていても、入れた方を使う）
+                    val name = nameInput.text.toString().trim().ifEmpty { "${fmtAddr(a)} = $v" }
+                    val codes = memCheatCodes(gba, a, searchSize, v)
+                    val list = CheatFile.load(file)
+                    // 同じコードのチートがすでにある場合は、二重に作らない（1 回だけ書き込みもしない）
+                    if (CheatFile.hasSameCodes(list, codes.joinToString("\n"))) {
+                        Toast.makeText(ctx, R.string.cheat_dupe_exists, Toast.LENGTH_LONG).show()
+                        dialog.dismiss()
+                        return@setOnClickListener
+                    }
+                    if (onceRadio.isChecked) {
+                        // 1 回だけ：今すぐ 1 回書き込み、エントリはオフで保存する（チート一覧でオンにすれば固定として効く）
+                        NativeLib.memWrite(a, searchSize, v)
+                        list += Cheat(name, codes.joinToString("\n"), false)
+                        CheatFile.save(file, list)
+                        Toast.makeText(ctx, R.string.mv_cheat_once_done, Toast.LENGTH_SHORT).show()
+                    } else {
+                        // 固定：コードとして保存し、チートエンジンに読み直させて毎フレーム書き続けさせる
+                        list += Cheat(name, codes.joinToString("\n"), true)
+                        CheatFile.save(file, list)
+                        NativeLib.loadCheats(cheatLoadPath?.invoke() ?: file.absolutePath)
+                        Toast.makeText(ctx, R.string.mem_cheat_made, Toast.LENGTH_SHORT).show()
+                    }
+                    dialog.dismiss()
+                }
+            }
+            dialog.show()
+        }
+
+        // 検索結果を押したとき：チートとして保存するか、ダンプで見るか
+        fun resultActions(a: Long) {
+            val cur = readValue(a)
+            val b = PadDialog(ctx)
+                .setTitle(fmtAddr(a))
+                .setMessage("${fmtAddr(a)} = $cur")
+            if (cheatFile != null) b.setPositiveButton(R.string.mv_save_cheat) { _, _ -> cheatForm(a, cur) }
+            b.setNeutralButton(R.string.mv_show_dump) { _, _ -> jumpTo(a) }
+            b.setNegativeButton(android.R.string.cancel, null)
+            b.show()
+        }
+
+        goBtn.setOnClickListener {
+            val t = addrInput.text.toString().trim().removePrefix("0x").removePrefix("0X")
+            val v = t.toLongOrNull(16)
+            if (v == null || !jumpTo(v)) addrInput.error = ctx.getString(R.string.mv_bad_address)
+        }
+        prevBtn.setOnClickListener {
+            val region = regions[regionIdx]
+            addr = maxOf(region.start, addr - PAGE_SIZE)
+            lastBytes = null
+            refreshDump(true)
+        }
+        nextBtn.setOnClickListener {
+            val region = regions[regionIdx]
+            val next = addr + PAGE_SIZE
+            if (next < region.end) addr = next
+            lastBytes = null
+            refreshDump(true)
+        }
+        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) {
+                if (pos != regionIdx) {
+                    regionIdx = pos
+                    addr = regions[pos].start
+                    lastBytes = null
+                    refreshDump(true)
+                }
+            }
+            override fun onNothingSelected(p: AdapterView<*>?) = Unit
+        }
+
+        // ---- 値の検索（メモリ検索と同じネイティブ側の状態を使う。書き込み・固定はしない） ----
+        val value = EditText(ctx).apply {
+            setHint(R.string.mem_value_hint)
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        }
+        val sizeGroup = android.widget.RadioGroup(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf(1, 2, 4).forEach { s ->
+            sizeGroup.addView(android.widget.RadioButton(ctx).apply {
+                text = ctx.getString(R.string.bytes_n, s)
+                id = s
+                isChecked = s == searchSize
+            }, android.widget.RadioGroup.LayoutParams(0, android.widget.RadioGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        val status = TextView(ctx).apply { setText(R.string.mem_help) }
+        val results = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+
+        lateinit var showResults: (Int) -> Unit
+        showResults = { count ->
+            resultCount = count
+            status.text = ctx.getString(R.string.mv_found, count)
+            results.removeAllViews()
+            resultRows.clear()
+            if (count in 1..200) {
+                val r = NativeLib.memResults(searchSize, 200)
+                for (i in 0 until r.size / 2) {
+                    val a = r[i * 2]
+                    val cur = r[i * 2 + 1]
+                    val row = TextView(ctx).apply {
+                        textSize = 15f
+                        typeface = android.graphics.Typeface.MONOSPACE
+                        setPadding(0, pad / 2, 0, pad / 2)
+                        text = "${fmtAddr(a)} = $cur"
+                        isFocusable = true
+                        setOnClickListener { resultActions(a) }
+                    }
+                    resultRows += a to row
+                    results.addView(row)
+                }
+            }
+        }
+
+        fun search(mode: Int) {
+            val v = value.text.toString().toLongOrNull()
+            if ((mode == 0 || mode == 1) && v == null) {
+                value.error = ctx.getString(R.string.mem_need_value)
+                return
+            }
+            if (mode != 0 && !searched) {
+                // 絞り込みは、このビューア（またはメモリ検索）で新規検索をしてから
+                status.setText(R.string.mem_help)
+                return
+            }
+            val count = NativeLib.memSearch(mode, searchSize, v ?: 0)
+            searched = true
+            showResults(count)
+        }
+
+        sizeGroup.setOnCheckedChangeListener { _, id ->
+            if (id != searchSize) {
+                // 大きさを変えたら、前回の検索の写し（ネイティブ側）はその大きさ専用なのでやり直し
+                searchSize = id
+                searched = false
+                resultCount = 0
+                resultRows.clear()
+                results.removeAllViews()
+                status.setText(R.string.mem_help)
+            }
+        }
+        val grid = android.widget.GridLayout(ctx).apply { columnCount = 2 }
+        val buttons = listOf(
+            R.string.mem_new to 0, R.string.mem_equal to 1, R.string.mem_increased to 2,
+            R.string.mem_decreased to 3, R.string.mem_changed to 4, R.string.mem_unchanged to 5,
+        )
+        for ((label, mode) in buttons) {
+            grid.addView(com.google.android.material.button.MaterialButton(ctx).apply {
+                setText(label)
+                textSize = 12f
+                maxLines = 2
+                setOnClickListener { search(mode) }
+            }, android.widget.GridLayout.LayoutParams(
+                android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED),
+                android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)).apply {
+                width = 0
+                setMargins((2 * d).toInt(), 0, (2 * d).toInt(), 0)
+            })
+        }
+
+        root.addView(spinner)
+        root.addView(addrRow)
+        root.addView(pageRow)
+        root.addView(dump)
+        root.addView(value)
+        root.addView(sizeGroup)
+        root.addView(grid)
+        root.addView(status)
+        root.addView(results)
+
+        // 500 ミリ秒ごとの更新：今のページ（最大 256 バイト）と、表示中の検索結果の値だけ
+        val tick = object : Runnable {
+            override fun run() {
+                if (closed) return
+                refreshDump(false)
+                if (resultRows.isNotEmpty()) {
+                    val r = NativeLib.memResults(searchSize, 200)
+                    val now = HashMap<Long, Long>()
+                    for (i in 0 until r.size / 2) now[r[i * 2]] = r[i * 2 + 1]
+                    for ((a, row) in resultRows) {
+                        val cur = now[a] ?: continue
+                        val t = "${fmtAddr(a)} = $cur"
+                        if (row.text.toString() != t) row.text = t
+                    }
+                }
+                handler.postDelayed(this, REFRESH_MS)
+            }
+        }
+
+        PadDialog(ctx)
+            .setTitle(R.string.menu_memview)
+            .setView(ScrollView(ctx).apply { addView(root) })
+            .setPositiveButton(R.string.mem_close, null)
+            .setOnDismissListener {
+                closed = true
+                handler.removeCallbacksAndMessages(null)
+                onClose()
+            }
+            .show()
+        refreshDump(true)
+        handler.postDelayed(tick, REFRESH_MS)
+    }
+
+    private fun dumpText(base: Long, bytes: ByteArray): String {
+        val sb = StringBuilder()
+        var i = 0
+        while (i < bytes.size) {
+            val n = minOf(16, bytes.size - i)
+            sb.append(fmtAddr(base + i)).append("  ")
+            for (j in 0 until 16) {
+                if (j < n) sb.append(String.format(Locale.US, "%02X ", bytes[i + j].toInt() and 0xFF))
+                else sb.append("   ")
+            }
+            sb.append(" |")
+            for (j in 0 until n) {
+                val c = bytes[i + j].toInt() and 0xFF
+                sb.append(if (c in 0x20..0x7E) c.toChar() else '.')
+            }
+            sb.append("|\n")
+            i += 16
+        }
+        return sb.toString()
+    }
+
+    private companion object {
+        const val PAGE_SIZE = 256
+        const val REFRESH_MS = 500L
     }
 }
 

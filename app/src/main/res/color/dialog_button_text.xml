@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ダイアログのボタン（テキストボタン）の文字色。
+     標準の Material3 テキストボタンは colorPrimary をそのまま使うため、
+     ダークモードでブランド色 #6A4BC4 が暗い面に出て読めなかった。
+     ここでは専用色 dialog_accent（昼＝ブランド色、夜＝同じ色相の明るい色）を使う -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false" android:alpha="0.38" android:color="?attr/colorOnSurface" />
+    <item android:color="@color/dialog_accent" />
+</selector>

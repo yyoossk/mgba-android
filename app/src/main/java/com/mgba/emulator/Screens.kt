@@ -22,16 +22,18 @@ import androidx.appcompat.app.AppCompatActivity
 class ExternalScreen(
     private val activity: AppCompatActivity,
     private val aspect: () -> Float,
-    private val builtInToo: Boolean = false,
     private val onSurface: (Surface?) -> Unit,
 ) : DisplayManager.DisplayListener {
-    /** 本体に付いている 2 つ目の画面（AYN Thor の下の画面など）か。分からなければ false（外部の画面として扱う） */
+    /** 本体に付いている 2 つ目の画面か。分からなければ false（外部の画面として扱う） */
     private fun isBuiltIn(d: Display): Boolean = runCatching {
         (Display::class.java.getMethod("getType").invoke(d) as Int) == 1 // Display.TYPE_INTERNAL
     }.getOrDefault(false)
 
     private val dm = activity.getSystemService(DisplayManager::class.java)
     private var presentation: GamePresentation? = null
+
+    /** いまゲームを映している画面の ID（映していなければ -1）。クイック操作のパネルが同じ画面を避けるために読む */
+    fun activeDisplayId(): Int = presentation?.display?.displayId ?: -1
 
     fun start() {
         dm?.registerDisplayListener(this, Handler(Looper.getMainLooper()))
@@ -44,8 +46,8 @@ class ExternalScreen(
     }
 
     private fun update() {
-        // 本体の 2 つ目の画面には、設定で選んだときだけ映す（ふつうは手元の画面で遊ぶ）
-        val d = dm?.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)?.firstOrNull { builtInToo || !isBuiltIn(it) }
+        // 外部の画面だけに映す（本体の 2 つ目の画面はクイック操作のパネルの担当）
+        val d = dm?.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)?.firstOrNull { !isBuiltIn(it) }
         if (d == null) {
             dismiss()
             return

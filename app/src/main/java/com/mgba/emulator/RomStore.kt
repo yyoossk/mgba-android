@@ -1,6 +1,7 @@
 package com.mgba.emulator
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -19,6 +20,7 @@ import java.util.zip.ZipInputStream
  *   cache/folder_roms/     フォルダから読み込んだ ROM の一時コピー（起動のたびに更新）
  *   files/saves/           電池セーブ（.sav）
  *   files/backups/<名前>/  電池セーブの自動バックアップ
+ *   files/profiles/<名前>/ 電池セーブのプロファイル（使い分け。index.txt と <id>.sav）
  *   files/states/          ステートセーブ（.ssN）と画面写真（.ssN.png）。ss0 は終了時の自動セーブ
  *   files/thumbs/          一覧に出す画面写真
  *   files/patches/<ROM>/   ROM ごとのパッチ（番号順に当てる）
@@ -31,6 +33,7 @@ class RomStore(private val context: Context) {
     private val folderCache = File(context.cacheDir, "folder_roms").apply { mkdirs() }
     private val saveDir = dir("saves")
     private val backupDir = dir("backups")
+    private val profileDir = dir("profiles")
     private val stateDir = dir("states")
     private val thumbDir = dir("thumbs")
     private val patchDir = dir("patches")
@@ -111,16 +114,410 @@ class RomStore(private val context: Context) {
     }
 
     fun markPlayed(name: String) {
-        prefs.edit().putLong("played:$name", System.currentTimeMillis()).apply()
+        // 起動回数もここで数える（呼び出し元は読み込み成功直後の1か所だけなので、起動1回＝+1 になる）
+        val now = System.currentTimeMillis()
+        val e = prefs.edit().putLong("played:$name", now)
+            .putInt("pcount:$name", playCount(name) + 1)
+        // プレイ履歴もここでだけ記録する（記録する場所はこの1か所に保つ）。
+        // 履歴の分も同じ editor に入れて、書き込み（ファイル全体の書き直し）は1回にまとめる
+        recordHistory(e, name, now)
+        e.apply()
     }
+
+    /** 起動した回数。最終プレイ日時と同じ置き場所・同じ鍵の付け方 */
+    fun playCount(name: String): Int = prefs.getInt("pcount:$name", 0)
+
+    /** プレイ履歴の上限（件数）。書くときに古い方から落とす */
+    val HISTORY_MAX = 500
+
+    /** 同じゲームの連続した記録をまとめる間隔（ミリ秒）。この間隔未満の再起動は最初の1件にまとめる */
+    val HISTORY_MERGE_MS = 5 * 60 * 1000L
+
+    /** プレイ履歴の1件（ゲーム名と遊んだ時刻） */
+    data class HistoryEntry(val name: String, val time: Long)
+
+    /**
+     * プレイ履歴（新しい順）。「roms」の "history" キーに「時刻<TAB>名前」の行で保存する
+     * （folderScan と同じ流儀。名前は最初の TAB の後ろ全部なので、名前に TAB があっても壊れない）
+     */
+    fun playHistory(): List<HistoryEntry> {
+        val raw = prefs.getString("history", "") ?: ""
+        return raw.lines().filter { it.isNotBlank() }.mapNotNull {
+            val i = it.indexOf('\t')
+            if (i <= 0) return@mapNotNull null
+            val t = it.substring(0, i).toLongOrNull() ?: return@mapNotNull null
+            HistoryEntry(it.substring(i + 1), t)
+        }
+    }
+
+    /** プレイ履歴を全部消す */
+    fun clearHistory() {
+        prefs.edit().remove("history").apply()
+    }
+
+    /**
+     * 履歴に1件足す（markPlayed からだけ呼ぶ）。
+     * 直前の記録が同じゲームで [HISTORY_MERGE_MS] 未満なら、新しい記録は足さず最初の1件にまとめる
+     * （落とした直後の入れ直しなどで、同じゲームが短時間に何件も並ばないようにするため。時刻は最初のものが残る）。
+     * 上限 [HISTORY_MAX] 件を超える分は古い方から落とす（書くときに切り詰めるので、無制限には増えない）
+     */
+    private fun recordHistory(editor: SharedPreferences.Editor, name: String, now: Long) {
+        val cur = playHistory()
+        if (cur.firstOrNull()?.let { it.name == name && now - it.time < HISTORY_MERGE_MS } == true) return
+        val sb = StringBuilder()
+        sb.append(now).append('\t').append(name.replace('\n', ' ')).append('\n')
+        for (e in cur.take(HISTORY_MAX - 1)) sb.append(e.time).append('\t').append(e.name).append('\n')
+        editor.putString("history", sb.toString())
+    }
+
+    /** 遊んだ時間の合計（ミリ秒）。最終プレイ日時と同じ置き場所・同じ鍵の付け方 */
+    fun playTimeMs(name: String): Long = prefs.getLong("ptime:$name", 0L)
+
+    /** 遊んだ時間を足す（EmulatorActivity が「動いている区間」を確定させるたびに呼ぶ） */
+    fun addPlayTime(name: String, deltaMs: Long) {
+        if (deltaMs <= 0) return
+        prefs.edit().putLong("ptime:$name", playTimeMs(name) + deltaMs).apply()
+    }
+
+    /**
+     * 確定した区間を、ゲーム別の合計と日別の合計の両方に足す（EmulatorActivity の確定箇所から呼ぶ）。
+     * [startWallMs]〜[endWallMs] は壁時計の区間で、長さ（endWallMs - startWallMs）が
+     * 従来の deltaMs と一致するよう呼び出し側が組み立てる。
+     * ゲーム別の合計（ptime:）と日別（pday:yyyy-MM-dd、全ゲーム合算）は同じ書き込みで
+     * 一緒に保存する（どちらも表示専用の記録）。
+     * 日をまたぐ区間は [PlayDay.split] で日の境界で割ってから各日に足す。
+     * [PlayDay.KEEP_DAYS] 日より古い pday: は、境界の日が進んだときに消すので、増え続けることはない。
+     */
+    fun addPlayTimeInterval(name: String, startWallMs: Long, endWallMs: Long) {
+        val deltaMs = endWallMs - startWallMs
+        if (deltaMs <= 0) return
+        val e = prefs.edit()
+        // ゲーム別の合計（ptime:）も同じ editor に入れ、書き込みは1回にまとめる（値は従来と同一）
+        e.putLong("ptime:$name", playTimeMs(name) + deltaMs)
+        for ((day, ms) in PlayDay.split(startWallMs, endWallMs)) {
+            val key = "pday:$day"
+            e.putLong(key, prefs.getLong(key, 0L) + ms)
+        }
+        val cutoff = PlayDay.cutoffKey(endWallMs)
+        // 古い pday: の掃除は、境界の日が進んだときだけ行う（毎回の全キー走査はしない）。
+        // 消えるのは 35 日より前の表示専用データで、掃除が次の区間確定まで遅れても見え方は変わらない
+        if (cutoff != lastPdayPruneCutoff) {
+            lastPdayPruneCutoff = cutoff
+            for (key in prefs.all.keys) {
+                if (key.startsWith("pday:") && key.substring(5) < cutoff) e.remove(key)
+            }
+        }
+        e.apply()
+    }
+
+    /** 今日（端末のローカル日付）遊んだ時間の合計（ミリ秒、全ゲーム合算）。記録が無ければ 0 */
+    fun todayPlayTimeMs(nowMs: Long = System.currentTimeMillis()): Long =
+        prefs.getLong("pday:" + PlayDay.keyFor(nowMs), 0L)
+
+    /** 全ゲームのプレイ時間の合計（ミリ秒）。各ゲームの記録をそのまま足したもの */
+    fun totalPlayTimeMs(): Long = listRoms().sumOf { playTimeMs(it.name) }
+
+    /** ゲームごとのメモ（自由な文章）。最終プレイ日時と同じ置き場所・同じ鍵の付け方 */
+    fun memo(name: String): String = prefs.getString("memo:$name", "") ?: ""
+
+    /** メモを保存する。空（空白だけ）なら消す */
+    fun setMemo(name: String, text: String) {
+        if (text.isBlank()) prefs.edit().remove("memo:$name").apply()
+        else prefs.edit().putString("memo:$name", text).apply()
+    }
+
+    /** ゲームごとの 2 つ目の画面パネルの並び（PanelItems の文字列そのもの）。無ければ null＝共通の並びを使う */
+    fun panelItemsRaw(name: String): String? = prefs.getString("panelitems:$name", null)
+
+    /** ゲームごとの並びを保存する。null なら消して、共通の並びに戻す */
+    fun setPanelItems(name: String, raw: String?) {
+        val e = prefs.edit()
+        if (raw == null) e.remove("panelitems:$name") else e.putString("panelitems:$name", raw)
+        e.apply()
+    }
+
+    /** ゲームごとのパネルの長押しの割り当て（PanelItems の文字列そのもの）。無ければ null＝共通の割り当てを使う */
+    fun panelLongRaw(name: String): String? = prefs.getString("panellong:$name", null)
+
+    /** ゲームごとの長押しの割り当てを保存する。null なら消して、共通の割り当てに戻す */
+    fun setPanelLong(name: String, raw: String?) {
+        val e = prefs.edit()
+        if (raw == null) e.remove("panellong:$name") else e.putString("panellong:$name", raw)
+        e.apply()
+    }
+
+    /** ゲームごとの表示名（自分で付けた名前）。最終プレイ日時と同じ置き場所・同じ鍵の付け方 */
+    fun title(name: String): String = prefs.getString("title:$name", "") ?: ""
+
+    /** 表示名を保存する。空（空白だけ）なら消して、ファイル名の表示に戻す。改行は空白にする（1行の名前として出すため） */
+    fun setTitle(name: String, text: String) {
+        val t = text.trim().replace('\n', ' ')
+        if (t.isEmpty()) prefs.edit().remove("title:$name").apply()
+        else prefs.edit().putString("title:$name", t).apply()
+    }
+
+    /** チート全体のオン・オフ（マスター）。記録が無ければオン（従来どおり）。個別のオン・オフはチートファイル側にあり、ここでは触らない */
+    fun cheatsMaster(name: String): Boolean = prefs.getBoolean("cheatmaster:$name", true)
+
+    /** チート全体のオン・オフを保存する。オンのときは鍵を消す（記録なし＝オンと一致させる） */
+    fun setCheatsMaster(name: String, on: Boolean) {
+        if (on) prefs.edit().remove("cheatmaster:$name").apply()
+        else prefs.edit().putBoolean("cheatmaster:$name", false).apply()
+    }
+
+    /**
+     * チートのピン留め（上に固定する組の鍵の集合。鍵は CheatFile.pinKey＝コードから作る）。
+     * チートファイルには書かず、ここにだけ置く（書き出し・取り込み直しに影響しない）
+     */
+    fun cheatPins(name: String): Set<String> = prefs.getStringSet("cheatpins:$name", emptySet()) ?: emptySet()
+
+    /** ピン留めを保存する。空なら鍵を消す。渡された集合は複写してから入れる（呼び出し側の変更が漏れないように） */
+    fun setCheatPins(name: String, pins: Set<String>) {
+        if (pins.isEmpty()) prefs.edit().remove("cheatpins:$name").apply()
+        else prefs.edit().putStringSet("cheatpins:$name", HashSet(pins)).apply()
+    }
+
+    /**
+     * ネイティブの loadCheats へ渡すパス。全体がオフなら ""（空パス＝チートを全部外す）、
+     * ファイルが無ければ ""。チートを読み込む側は全てこれを通す
+     */
+    fun cheatLoadPath(name: String): String {
+        if (!cheatsMaster(name)) return ""
+        val f = cheatFile(name)
+        return if (f.exists()) f.absolutePath else ""
+    }
+
+    // ---------- チートごとのメモ（チートファイルには書かない。コードの組を鍵にして「roms」に置く） ----------
+
+    /**
+     * チート1組のメモの鍵。ピン留めと共通の鍵（[CheatFile.pinKey]＝コードの組を並べてつないだ文字列）を
+     * SHA-256 にしたもの（メモの保存が1行形式のため、改行を含む元の鍵をそのままは使えないので潰す）。
+     * 名前では引かないので、名前を変えてもメモは付いてくる。
+     * コードが空の組は ""（メモを持たない）。同じコードの組は同じ鍵になる（＝メモを共有する）
+     */
+    internal fun cheatMemoKey(codes: String): String {
+        val base = CheatFile.pinKey(codes)
+        if (base.isEmpty()) return ""
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(base.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    /** メモを1行に収めるための逃がし（\ は \\、改行・タブ・CR は \n \t \r の2文字にする） */
+    private fun escapeCheatMemo(s: String): String {
+        val sb = StringBuilder()
+        for (ch in s) {
+            when (ch) {
+                '\\' -> sb.append("\\\\")
+                '\n' -> sb.append("\\n")
+                '\t' -> sb.append("\\t")
+                '\r' -> sb.append("\\r")
+                else -> sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+
+    /** [escapeCheatMemo] の逆変換。知らない逃がしはそのまま残す */
+    private fun unescapeCheatMemo(s: String): String {
+        val sb = StringBuilder()
+        var i = 0
+        while (i < s.length) {
+            val ch = s[i]
+            if (ch == '\\' && i + 1 < s.length) {
+                when (s[i + 1]) {
+                    'n' -> { sb.append('\n'); i += 2 }
+                    't' -> { sb.append('\t'); i += 2 }
+                    'r' -> { sb.append('\r'); i += 2 }
+                    '\\' -> { sb.append('\\'); i += 2 }
+                    else -> { sb.append(ch); i++ }
+                }
+            } else {
+                sb.append(ch); i++
+            }
+        }
+        return sb.toString()
+    }
+
+    /** 保存済みのメモを（鍵→メモ）で読む。保存形式は1行に「鍵<TAB>逃がしたメモ」 */
+    private fun cheatMemoMap(name: String): LinkedHashMap<String, String> {
+        val out = LinkedHashMap<String, String>()
+        val raw = prefs.getString("cheatmemo:$name", null) ?: return out
+        for (line in raw.lines()) {
+            val t = line.indexOf('\t')
+            if (t <= 0) continue
+            out[line.substring(0, t)] = unescapeCheatMemo(line.substring(t + 1))
+        }
+        return out
+    }
+
+    private fun saveCheatMemoMap(name: String, map: Map<String, String>) {
+        if (map.isEmpty()) {
+            prefs.edit().remove("cheatmemo:$name").apply()
+            return
+        }
+        val sb = StringBuilder()
+        for ((k, v) in map) {
+            if (sb.isNotEmpty()) sb.append('\n')
+            sb.append(k).append('\t').append(escapeCheatMemo(v))
+        }
+        prefs.edit().putString("cheatmemo:$name", sb.toString()).apply()
+    }
+
+    /** そのチート（コードの組）のメモ。無ければ "" */
+    fun cheatMemo(name: String, codes: String): String {
+        val key = cheatMemoKey(codes)
+        if (key.isEmpty()) return ""
+        return cheatMemoMap(name)[key] ?: ""
+    }
+
+    /**
+     * メモを保存する。空（空白だけ）ならその組の記録を消す。
+     * コードを変えた組は新しいコードで呼ぶこと（古い鍵の分は [pruneCheatMemos] で落ちる）
+     */
+    fun setCheatMemo(name: String, codes: String, text: String) {
+        val key = cheatMemoKey(codes)
+        if (key.isEmpty()) return
+        val map = cheatMemoMap(name)
+        val t = text.trim()
+        if (t.isEmpty()) map.remove(key) else map[key] = t
+        saveCheatMemoMap(name, map)
+    }
+
+    /**
+     * 一覧に残っていないコードの組のメモを落とす（コードの編集・組の削除で孤児になった分）。
+     * チートの保存（CheatsActivity の saveAll）から毎回呼ぶ
+     */
+    fun pruneCheatMemos(name: String, cheats: List<Cheat>) {
+        if (!prefs.contains("cheatmemo:$name")) return
+        val live = HashSet<String>()
+        for (c in cheats) {
+            val k = cheatMemoKey(c.codes)
+            if (k.isNotEmpty()) live += k
+        }
+        val map = cheatMemoMap(name)
+        if (map.keys.retainAll(live)) saveCheatMemoMap(name, map)
+    }
+
+    // ---------- チートのプリセット（オン・オフの組み合わせ。チートファイルには書かず「roms」に置く） ----------
+
+    /**
+     * 保存済みのプリセットを（名前 → 組ごとのオン・オフ）で読む。並びは保存した順。
+     * 保存形式はメモと同じ1行形式で、1行が「逃がした名前<TAB>鍵=1;鍵=0;…」。
+     * 鍵はメモと同じ [cheatMemoKey]（コードの組から作るハッシュ）。コードが同じ組は同じ鍵になる（＝状態も共有する）
+     */
+    fun cheatPresets(name: String): List<Pair<String, Map<String, Boolean>>> {
+        val out = ArrayList<Pair<String, Map<String, Boolean>>>()
+        val raw = prefs.getString("cheatpresets:$name", null) ?: return out
+        for (line in raw.lines()) {
+            val t = line.indexOf('\t')
+            if (t < 0) continue
+            val states = LinkedHashMap<String, Boolean>()
+            for (part in line.substring(t + 1).split(';')) {
+                val eq = part.indexOf('=')
+                if (eq <= 0) continue
+                states[part.substring(0, eq)] = part.substring(eq + 1) == "1"
+            }
+            out += unescapeCheatMemo(line.substring(0, t)) to states
+        }
+        return out
+    }
+
+    private fun saveCheatPresets(name: String, presets: List<Pair<String, Map<String, Boolean>>>) {
+        if (presets.isEmpty()) {
+            prefs.edit().remove("cheatpresets:$name").apply()
+            return
+        }
+        val sb = StringBuilder()
+        for ((presetName, states) in presets) {
+            if (sb.isNotEmpty()) sb.append('\n')
+            sb.append(escapeCheatMemo(presetName)).append('\t')
+            sb.append(states.entries.joinToString(";") { (k, v) -> k + "=" + if (v) "1" else "0" })
+        }
+        prefs.edit().putString("cheatpresets:$name", sb.toString()).apply()
+    }
+
+    /** プリセットの名前の一覧（保存した順） */
+    fun cheatPresetNames(name: String): List<String> = cheatPresets(name).map { it.first }
+
+    /** そのプリセットの（組ごとのオン・オフ）。無ければ null */
+    fun cheatPreset(name: String, preset: String): Map<String, Boolean>? =
+        cheatPresets(name).firstOrNull { it.first == preset }?.second
+
+    /**
+     * 組み合わせをプリセットとして保存する。同名があれば中身を置き換える（並びは元の位置のまま）。
+     * states は（[cheatMemoKey] の鍵 → オン・オフ）。空の組み合わせは保存しない
+     */
+    fun saveCheatPreset(name: String, preset: String, states: Map<String, Boolean>) {
+        if (states.isEmpty()) return
+        val list = cheatPresets(name).toMutableList()
+        val i = list.indexOfFirst { it.first == preset }
+        if (i >= 0) list[i] = preset to LinkedHashMap(states) else list += preset to LinkedHashMap(states)
+        saveCheatPresets(name, list)
+    }
+
+    /** プリセットの名前を変える。新しい名前が空・同名が既にある・元のプリセットが無い場合は false（何も変えない） */
+    fun renameCheatPreset(name: String, old: String, new: String): Boolean {
+        val trimmed = new.trim()
+        if (trimmed.isEmpty() || trimmed == old) return false
+        val list = cheatPresets(name).toMutableList()
+        val i = list.indexOfFirst { it.first == old }
+        if (i < 0 || list.any { it.first == trimmed }) return false
+        list[i] = trimmed to list[i].second
+        saveCheatPresets(name, list)
+        return true
+    }
+
+    /** プリセットを消す（そのプリセットだけ。他のプリセット・チート本体には触らない） */
+    fun deleteCheatPreset(name: String, preset: String) {
+        val list = cheatPresets(name)
+        val kept = list.filterNot { it.first == preset }
+        if (kept.size != list.size) saveCheatPresets(name, kept)
+    }
+
+    /**
+     * 一覧に残っていないコードの組の分をプリセットから落とす（メモ・ピン留めと同じ掃除）。
+     * 組が1つも残らなくなったプリセット自体も落とす。チートの保存（CheatsActivity の saveAll）から毎回呼ぶ
+     */
+    fun pruneCheatPresets(name: String, cheats: List<Cheat>) {
+        if (!prefs.contains("cheatpresets:$name")) return
+        val live = HashSet<String>()
+        for (c in cheats) {
+            val k = cheatMemoKey(c.codes)
+            if (k.isNotEmpty()) live += k
+        }
+        var changed = false
+        val kept = ArrayList<Pair<String, Map<String, Boolean>>>()
+        for ((presetName, states) in cheatPresets(name)) {
+            val aliveStates = states.filterKeys { it in live }
+            if (aliveStates.size != states.size) changed = true
+            if (aliveStates.isEmpty()) {
+                changed = true
+                continue
+            }
+            kept += presetName to aliveStates
+        }
+        if (changed) saveCheatPresets(name, kept)
+    }
+
+    /**
+     * 画面に出すゲームの名前。表示名が付いていればそれ、無ければファイル名そのまま。
+     * セーブ・設定・ラベルなどのデータの鍵はファイル名のままなので、これは表示専用の入口
+     * （ゲームを指す表示は全てここを通す。ファイルを指す表示・鍵には使わない）
+     */
+    fun displayTitle(name: String): String = title(name).ifEmpty { name }
+
+    /** 画面に出すゲームの名前（拡張子なし版。一覧などがファイル名の拡張子を落として出すのと同じ形） */
+    fun displayTitleNoExt(name: String): String = title(name).ifEmpty { name.substringBeforeLast('.') }
 
     fun deleteRom(entry: RomEntry) {
         entry.file?.delete()
+        // チートファイル本体も消す（下の記録だけ消しても、同じ名前の ROM を入れ直すと前のチートが復活してしまう）
+        cheatFile(entry.name).delete()
         if (entry.uri != null) {
             // フォルダのものは元のファイルを消さず、一覧から隠す
             prefs.edit().putBoolean("hidden:" + entry.name, true).apply()
         }
-        prefs.edit().remove("played:" + entry.name).apply()
+        prefs.edit().remove("played:" + entry.name).remove("ptime:" + entry.name).remove("pcount:" + entry.name).remove("memo:" + entry.name).remove("title:" + entry.name).remove("cheatmaster:" + entry.name).remove("cheatpins:" + entry.name).remove("cheatmemo:" + entry.name).remove("cheatpresets:" + entry.name).remove("panelitems:" + entry.name).remove("panellong:" + entry.name).apply()
     }
 
     // ---------- フォルダから読み込む（コピーしない） ----------
@@ -301,10 +698,19 @@ class RomStore(private val context: Context) {
 
     private fun patchFolder(romName: String) = File(patchDir, sanitize(romName))
 
+    /** [patchesFor] の控え（ゲーム名 → フォルダ側と置き場側の更新時刻の組と結果）。
+     *  一覧の行表示やセーブ先の決定から何度も呼ばれるため、フォルダが変わっていなければ使い回す */
+    private val patchesCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<File>>>()
+
     fun patchesFor(romName: String): List<File> {
-        val list = (patchFolder(romName).listFiles() ?: emptyArray()).filter { it.isFile }.sortedBy { it.name }.toMutableList()
+        val folder = patchFolder(romName)
+        // フォルダ内の追加・削除・改名と、旧形式ファイルの追加・削除は、どちらも親フォルダの更新時刻に出る
+        val stamp = folder.lastModified() * 31 + patchDir.lastModified()
+        patchesCache[romName]?.let { (s, list) -> if (s == stamp) return list }
+        val list = (folder.listFiles() ?: emptyArray()).filter { it.isFile }.sortedBy { it.name }.toMutableList()
         // 前の版の置き方（patches/ROM名.ips）も読む
         PATCH_EXTS.map { File(patchDir, "$romName.$it") }.firstOrNull { it.exists() }?.let { list.add(0, it) }
+        patchesCache[romName] = stamp to list
         return list
     }
 
@@ -426,11 +832,13 @@ class RomStore(private val context: Context) {
             out.delete() // 書きかけのパッチが残ると、次にそのゲームを始めるとき当たらず（または壊れて）しまう
             return false
         }
+        patchesCache.remove(romName)
         return true
     }
 
     fun removePatch(f: File) {
         f.delete()
+        patchesCache.clear() // どのゲームの分かはファイルからは決めない（控えは小さいので全部捨てる）
         // 番号を詰め直す
         val folder = f.parentFile ?: return
         if (folder == patchDir) return
@@ -442,6 +850,7 @@ class RomStore(private val context: Context) {
 
     fun removeAllPatches(romName: String) {
         patchesFor(romName).forEach { it.delete() }
+        patchesCache.remove(romName)
     }
 
     // ---------- BIOS ----------
@@ -497,10 +906,262 @@ class RomStore(private val context: Context) {
         if (sameAsEarlier) File(saveDir, saveKey(romName) + "_${player}P.sav") else saveFile(romName)
     fun stateFile(romName: String, slot: Int) = File(stateDir, saveKey(romName) + ".ss" + slot)
     fun stateThumb(romName: String, slot: Int) = File(stateDir, saveKey(romName) + ".ss" + slot + ".png")
+
+    /** スロットの名前の書き添え（ステート本体には触らない。.ver などと同じ流儀で states の中に置くので、
+     *  クラウド同期とセーブのまとめて書き出しにもそのまま載る。スロットの列挙は番号で決まるため、
+     *  このファイルがステートと間違われることはない） */
+    fun stateNamesFile(romName: String) = File(stateDir, saveKey(romName) + ".ssnames")
+
+    /** スロットの名前（スロット番号→名前）。書き添えが無ければ空 */
+    fun stateNames(romName: String): Map<Int, String> {
+        val f = stateNamesFile(romName)
+        if (!f.exists()) return emptyMap()
+        val map = LinkedHashMap<Int, String>()
+        runCatching {
+            f.readLines().forEach { line ->
+                val i = line.indexOf('=')
+                if (i > 0) {
+                    val slot = line.substring(0, i).trim().toIntOrNull() ?: return@forEach
+                    val name = line.substring(i + 1).trim()
+                    if (name.isNotEmpty()) map[slot] = name
+                }
+            }
+        }
+        return map
+    }
+
+    fun stateName(romName: String, slot: Int): String? = stateNames(romName)[slot]
+
+    /** スロットの名前を付ける（空なら消す）。名前はスロットに付くものなので、ステートを
+     *  上書きしても残る。残りが無くなれば書き添えファイル自体を消す */
+    fun setStateName(romName: String, slot: Int, name: String?) {
+        val map = stateNames(romName).toMutableMap()
+        val clean = name?.replace('\n', ' ')?.replace('\r', ' ')?.trim().orEmpty()
+        if (clean.isEmpty()) map.remove(slot) else map[slot] = clean
+        val f = stateNamesFile(romName)
+        runCatching {
+            if (map.isEmpty()) f.delete()
+            else f.writeText(map.entries.sortedBy { it.key }.joinToString("\n") { "${it.key}=${it.value}" } + "\n")
+        }
+    }
+    /** スロットのロックの書き添え（ステート本体には触らない。.ssnames と同じ流儀で states の中に置くので、
+     *  クラウド同期とセーブのまとめて書き出しにもそのまま載る。中身はロック中のスロット番号を1行に1つ書く） */
+    fun stateLocksFile(romName: String) = File(stateDir, saveKey(romName) + ".sslocks")
+
+    /** ロック中のスロット番号の集合。書き添えが無ければ空 */
+    fun stateLocks(romName: String): Set<Int> {
+        val f = stateLocksFile(romName)
+        if (!f.exists()) return emptySet()
+        val set = LinkedHashSet<Int>()
+        runCatching {
+            f.readLines().forEach { line ->
+                line.trim().toIntOrNull()?.let { set += it }
+            }
+        }
+        return set
+    }
+
+    fun stateLocked(romName: String, slot: Int): Boolean = stateLocks(romName).contains(slot)
+
+    /** スロットのロックを付け外しする。残りが無くなれば書き添えファイル自体を消す */
+    fun setStateLocked(romName: String, slot: Int, locked: Boolean) {
+        val set = stateLocks(romName).toMutableSet()
+        if (locked) set += slot else set -= slot
+        val f = stateLocksFile(romName)
+        runCatching {
+            if (set.isEmpty()) f.delete()
+            else f.writeText(set.sorted().joinToString("\n") + "\n")
+        }
+    }
+
+    /** ステートの履歴（世代）の上限（スロットごと） */
+    val STATE_HISTORY_MAX = 5
+
+    /**
+     * スロットのステートの履歴（世代）。上書きする前のステートを、states の中に
+     * 「<印>.ss<スロット>.hist-<日時>」として残す（電池セーブのバックアップと同じ考え方だが、
+     * 置き場所は .ssnames と同じ states の中なので、クラウド同期とセーブのまとめて書き出しにそのまま載る）。
+     * スロットの列挙は番号で決まるため、この名前のファイルがステートと間違われることはない。
+     * 書き添え（.ver・.cfgsig・.png）も本体と同じ付け方で一緒に残し、戻すときにそろって戻す
+     */
+    fun stateHistoryFile(romName: String, slot: Int, stamp: String) =
+        File(stateDir, saveKey(romName) + ".ss" + slot + ".hist-" + stamp)
+
+    /** そのスロットの履歴（新しい順）。本体だけを返す（書き添えは含めない） */
+    fun stateHistory(romName: String, slot: Int): List<File> {
+        val prefix = saveKey(romName) + ".ss" + slot + ".hist-"
+        return (stateDir.listFiles() ?: emptyArray())
+            .filter { it.isFile && it.name.startsWith(prefix) && !it.name.endsWith(".ver") && !it.name.endsWith(".cfgsig") && !it.name.endsWith(".png") }
+            .sortedByDescending { it.name }
+    }
+
+    /** 履歴1件と、その書き添えを消す */
+    private fun deleteStateHistory(hist: File) {
+        runCatching { hist.delete() }
+        runCatching { File(hist.path + ".ver").delete() }
+        runCatching { File(hist.path + ".cfgsig").delete() }
+        runCatching { File(hist.path + ".png").delete() }
+    }
+
+    /**
+     * 今スロットにあるステートを履歴へ写す（上書きする直前に呼ぶ）。
+     * 本体は一時ファイルへ写してから名前を付けるので、途中で止まっても履歴が壊れない。
+     * 失敗しても保存そのものは止めない（履歴は保険であり、本体の保存を妨げない）。
+     * 上限を超えた分は古いものから消す
+     */
+    fun captureStateHistory(romName: String, slot: Int) {
+        val cur = stateFile(romName, slot)
+        if (!cur.exists() || cur.length() == 0L) return
+        runCatching {
+            val base = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.JAPAN).format(Date())
+            var stamp = base
+            var hist = stateHistoryFile(romName, slot, stamp)
+            var n = 2
+            while (hist.exists()) { stamp = base + "_" + n; hist = stateHistoryFile(romName, slot, stamp); n++ }
+            val tmp = File(hist.path + ".mgbatmp")
+            cur.copyTo(tmp, overwrite = true)
+            if (!tmp.renameTo(hist)) { tmp.copyTo(hist, overwrite = true); tmp.delete() }
+            for (ext in listOf(".ver", ".cfgsig", ".png")) {
+                val side = File(cur.path + ext)
+                if (side.exists()) runCatching { side.copyTo(File(hist.path + ext), overwrite = true) }
+            }
+            stateHistory(romName, slot).drop(STATE_HISTORY_MAX).forEach { deleteStateHistory(it) }
+        }
+    }
+
+    /**
+     * 履歴のステートをスロットへ戻す。今スロットにあるものは先に履歴へ写すので、戻す操作も取り消せる。
+     * 本体は一時ファイル経由で入れ替え、途中で止まってもスロットが壊れないようにする。
+     * 書き添えは、履歴側に無ければスロット側のものを消す（違うステートの書き添えを残さないため）
+     */
+    fun restoreStateHistory(romName: String, slot: Int, hist: File): Boolean {
+        if (!hist.exists()) return false
+        // ロック中のスロットへは戻さない（戻す＝スロットへの上書きのため。呼び出し側でも知らせる）
+        if (stateLocked(romName, slot)) return false
+        val target = stateFile(romName, slot)
+        // 先に選んだ世代を一時ファイルへ写してから、今のものを履歴へ写す。
+        // 逆の順だと、履歴が上限いっぱいのときに一番古い世代（選んだもの自身）が
+        // 上限の掃除で消えてしまい、戻せなくなるため
+        val staged = runCatching {
+            val tmp = File(target.path + ".mgbatmp")
+            hist.copyTo(tmp, overwrite = true)
+            for (ext in listOf(".ver", ".cfgsig", ".png")) {
+                val from = File(hist.path + ext)
+                val st = File(target.path + ext + ".mgbatmp")
+                if (from.exists()) from.copyTo(st, overwrite = true) else st.delete()
+            }
+            true
+        }.getOrDefault(false)
+        if (!staged) return false
+        captureStateHistory(romName, slot)
+        val ok = runCatching {
+            val tmp = File(target.path + ".mgbatmp")
+            if (!tmp.renameTo(target)) { tmp.copyTo(target, overwrite = true); tmp.delete() }
+            for (ext in listOf(".ver", ".cfgsig", ".png")) {
+                val st = File(target.path + ext + ".mgbatmp")
+                val to = File(target.path + ext)
+                if (st.exists()) { if (!st.renameTo(to)) { st.copyTo(to, overwrite = true); st.delete() } } else to.delete()
+            }
+            true
+        }.getOrDefault(false)
+        return ok
+    }
+
+    /**
+     * スロットのステートを別のスロットへ写す（ファイル単位の複写。ゲームが動いていなくてもよい）。
+     * 写すのは本体と書き添え（.ver・.cfgsig・.png）だけで、履歴（.hist-）は写さない。
+     * コピー先は上書きになるため、先にコピー先の今のものを履歴へ写す（コピーを取り消せる）。
+     * ロック中のコピー先へは写さない（呼び出し側でも知らせる）。自分自身へのコピーもしない。
+     * 名前はステートを表すものとして一緒に移す（コピー元に名前が無ければ、コピー先の名前も消える）。
+     * 手順は restoreStateHistory と同じで、先にコピー元を一時ファイルへ写してから履歴を取り、
+     * 名前を付け替えるので、途中で止まってもコピー先の元のステートは履歴から戻せる
+     */
+    fun copyStateToSlot(romName: String, fromSlot: Int, toSlot: Int): Boolean {
+        if (fromSlot == toSlot) return false
+        // ロック中のスロットへは写さない（写す＝スロットへの上書きのため）
+        if (stateLocked(romName, toSlot)) return false
+        val src = stateFile(romName, fromSlot)
+        if (!src.exists() || src.length() == 0L) return false
+        val target = stateFile(romName, toSlot)
+        val staged = runCatching {
+            val tmp = File(target.path + ".mgbatmp")
+            src.copyTo(tmp, overwrite = true)
+            for (ext in listOf(".ver", ".cfgsig", ".png")) {
+                val from = File(src.path + ext)
+                val st = File(target.path + ext + ".mgbatmp")
+                if (from.exists()) from.copyTo(st, overwrite = true) else st.delete()
+            }
+            true
+        }.getOrDefault(false)
+        if (!staged) return false
+        captureStateHistory(romName, toSlot)
+        val ok = runCatching {
+            val tmp = File(target.path + ".mgbatmp")
+            if (!tmp.renameTo(target)) { tmp.copyTo(target, overwrite = true); tmp.delete() }
+            for (ext in listOf(".ver", ".cfgsig", ".png")) {
+                val st = File(target.path + ext + ".mgbatmp")
+                val to = File(target.path + ext)
+                if (st.exists()) { if (!st.renameTo(to)) { st.copyTo(to, overwrite = true); st.delete() } } else to.delete()
+            }
+            true
+        }.getOrDefault(false)
+        // 名前はコピー元のものをそのまま付ける（無ければ消す＝上書きとして扱う）
+        if (ok) setStateName(romName, toSlot, stateName(romName, fromSlot))
+        return ok
+    }
+
     /** 「状態を保存して一覧に戻る」専用のステート。スロット（.ss0〜6）とは別で、スロットの一覧には出ない。次回起動時に読み込むか聞く */
     fun resumeStateFile(romName: String) = File(stateDir, saveKey(romName) + ".ssresume")
     fun thumbFile(romName: String) = File(thumbDir, saveKey(romName) + ".png")
     fun cheatFile(romName: String) = File(cheatDir, saveKey(romName) + ".cheats")
+
+    // ---------- セーブエディタのプラグイン ----------
+
+    private val editDir = dir("saveedit")
+
+    /** プラグインの置き場所（ゲームごと）。中身は取り込んだ .json そのまま */
+    fun saveEditFolder(romName: String) = File(editDir, saveKey(romName))
+
+    /** 取り込み済みのプラグインのファイル（名前順） */
+    fun saveEditPlugins(romName: String): List<File> =
+        (saveEditFolder(romName).listFiles() ?: emptyArray())
+            .filter { it.isFile && it.name.endsWith(".json") }
+            .sortedBy { it.name.lowercase() }
+
+    /**
+     * プラグインの照合に使うゲームコード。
+     * GBA はヘッダー 0xAC の4文字。GB/GBC は 0x13F からの4文字（カラー用ソフトのゲームコード。
+     * 古いソフトでは題名の一部になるため、GB では大きさだけの照合が確実）。
+     * 読めない・空白のときは空文字（照合では「合わない」扱いになる）。
+     */
+    fun gameCodeOf(romName: String): String {
+        val e = listRoms().firstOrNull { it.name == romName } ?: return ""
+        val h = headerBytes(e) ?: return ""
+        if (h.size < 0x144) return ""
+        val gba = (h[0xB2].toInt() and 0xFF) == 0x96
+        val at = if (gba) 0xAC else 0x13F
+        return String(h, at, 4, Charsets.US_ASCII).trim { it <= ' ' || it == '\u0000' }
+    }
+
+    /**
+     * セーブエディタの反映。書く前に今のセーブを自動バックアップへ写し（files/backups/<印>/<日時>.sav、
+     * 既存の自動バックアップと同じ置き場所・名前付けで、残す数も同じ10件）、
+     * 本体は一時ファイル経由で入れ替える。セーブが無い・長さが変わっているときは書かない。
+     */
+    fun applyEditedSave(romName: String, newBytes: ByteArray): Boolean {
+        val save = saveFile(romName)
+        if (!save.exists() || save.length() == 0L) return false
+        if (save.length() != newBytes.size.toLong()) return false
+        val folder = File(backupDir, saveKey(romName)).apply { mkdirs() }
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.JAPAN).format(Date())
+        var name = "$stamp.sav"
+        var n = 2
+        while (File(folder, name).exists()) { name = "${stamp}_$n.sav"; n++ }
+        val backed = runCatching { save.copyTo(File(folder, name)); true }.getOrDefault(false)
+        if (!backed) return false
+        backups(romName).drop(10).forEach { it.delete() }
+        return SaveEditCore.writeAtomic(save, newBytes)
+    }
     fun overridesFile() = File(context.filesDir, "overrides.ini")
     /** モバイルアダプタ GB の設定（本体の記憶。番号の登録など） */
     fun mobileConfigFile() = File(context.filesDir, "mobile_adapter.cfg")
@@ -548,13 +1209,279 @@ class RomStore(private val context: Context) {
         backup.copyTo(saveFile(romName), overwrite = true)
     }
 
+    // ---------- 電池セーブのプロファイル（使い分け） ----------
+
+    /** セーブのプロファイル1件。<id>.sav が無ければ「空」のプロファイル（セーブなしで始める） */
+    data class SaveProfile(val id: String, val name: String, val file: File) {
+        /** 中身のセーブがあるか（0 バイトはセーブなしとして扱う。ほかの各所の扱いに合わせる） */
+        val hasSave: Boolean get() = file.exists() && file.length() > 0
+    }
+
+    /** プロファイルの帳簿（index.txt の中身）。pending は切り替えの途中印（相と相手の id） */
+    private class SaveProfileBook(
+        var active: String?,
+        val entries: MutableList<SaveProfile>,
+        var pendingPhase: Int = 0,
+        var pendingTarget: String? = null,
+    )
+
+    /**
+     * プロファイルの置き場所は files/profiles/<印>/ で、セーブ本体（files/saves）とは分ける。
+     *   ・セーブ本体のフォルダに入れると、クラウド同期（saves を名前のまま写す）でほかの機器へ渡り、
+     *     そちらのセーブと紛らわしくなるため。代わりに、プロファイル自体はクラウド同期の対象にならない
+     *     （同期されるのは、今使っているセーブ本体だけになる）
+     *   ・自動バックアップ（files/backups）は「自動で残す世代」、プロファイルは「名前を付けて分ける枝」で、
+     *     考え方が違うので置き場所も分ける。バックアップが相手にするのは今のセーブ本体だけ（従来どおり）
+     *   ・通信の _2P などのセーブとも無関係（あちらは saves の中の別名ファイルで、ここには一切触らない）
+     * フォルダの中身: index.txt（名前・使用中の印・切り替えの途中印）と <id>.sav（プロファイルのセーブ）
+     */
+    fun saveProfileFolder(romName: String) = File(profileDir, saveKey(romName))
+    private fun saveProfileIndexFile(romName: String) = File(saveProfileFolder(romName), "index.txt")
+    private fun saveProfileFile(romName: String, id: String) = File(saveProfileFolder(romName), "$id.sav")
+
+    private fun readSaveProfileBook(romName: String): SaveProfileBook {
+        val book = SaveProfileBook(null, mutableListOf())
+        val f = saveProfileIndexFile(romName)
+        if (!f.exists()) return book
+        runCatching {
+            for (raw in f.readLines()) {
+                val parts = raw.split('\t')
+                when {
+                    parts.size >= 2 && parts[0] == "active" -> book.active = parts[1].ifEmpty { null }
+                    parts.size >= 3 && parts[0] == "pending" -> {
+                        book.pendingPhase = parts[1].toIntOrNull() ?: 0
+                        book.pendingTarget = parts[2].ifEmpty { null }
+                    }
+                    parts.size >= 2 && parts[0].isNotEmpty() -> {
+                        val name = parts.subList(1, parts.size).joinToString("\t").trim()
+                        if (name.isNotEmpty()) book.entries += SaveProfile(parts[0], name, saveProfileFile(romName, parts[0]))
+                    }
+                }
+            }
+        }
+        // 使用中の印が、もう無いプロファイルを指していたら落とす
+        if (book.active != null && book.entries.none { it.id == book.active }) book.active = null
+        return book
+    }
+
+    /** 帳簿を書く（一時ファイル→名前を付け替え。途中で止まっても半端な帳簿にならない） */
+    private fun writeSaveProfileBook(romName: String, book: SaveProfileBook) {
+        val folder = saveProfileFolder(romName).apply { mkdirs() }
+        val sb = StringBuilder()
+        sb.append("active\t").append(book.active ?: "").append('\n')
+        if (book.pendingPhase > 0 && book.pendingTarget != null) {
+            sb.append("pending\t").append(book.pendingPhase).append('\t').append(book.pendingTarget).append('\n')
+        }
+        for (e in book.entries) sb.append(e.id).append('\t').append(e.name).append('\n')
+        val out = saveProfileIndexFile(romName)
+        val tmp = File(folder, "index.txt.mgbatmp")
+        tmp.writeText(sb.toString())
+        if (!tmp.renameTo(out)) { tmp.copyTo(out, overwrite = true); tmp.delete() }
+    }
+
+    /** ファイルの中身の要約（切り替えの途中印の判定に使う。同値なら中身も同じ） */
+    private fun saveDigest(f: File): ByteArray? {
+        if (!f.exists()) return null
+        return runCatching {
+            val md = java.security.MessageDigest.getInstance("SHA-256")
+            f.inputStream().use { input ->
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    md.update(buf, 0, n)
+                }
+            }
+            md.digest()
+        }.getOrNull()
+    }
+
+    /**
+     * 切り替えの途中で止まっていたら、帳簿を実態に合わせて直す
+     * （プロファイルを読むたびと、ゲームの読み込み前に呼ばれる）。
+     *   相1・2: 本体はまだ元のセーブのままなので、途中印を消すだけ
+     *   相3: 本体が相手のセーブと同内容なら入れ替えは済んでいるので、使用中を相手にする。
+     *         違えば入れ替えの前で止まったので、途中印を消すだけ（使用中は元のまま）
+     * 切り替えの順序（switchSaveProfile）により、どの相で止まっても、セーブの中身は
+     * 本体かどれかのプロファイルに必ず残る
+     */
+    fun recoverSaveProfileSwitch(romName: String) {
+        runCatching {
+            val book = readSaveProfileBook(romName)
+            if (book.pendingPhase == 0) return
+            val target = book.entries.firstOrNull { it.id == book.pendingTarget }
+            if (book.pendingPhase >= 3 && target != null) {
+                val live = saveFile(romName)
+                val installed = if (target.hasSave) {
+                    val a = saveDigest(live)
+                    val b = saveDigest(target.file)
+                    a != null && b != null && a.contentEquals(b)
+                } else {
+                    // 空のプロファイルへの入れ替えは、本体を消すこと。無ければ済んでいる
+                    !live.exists() || live.length() == 0L
+                }
+                if (installed) book.active = target.id
+            }
+            book.pendingPhase = 0
+            book.pendingTarget = null
+            writeSaveProfileBook(romName, book)
+        }
+    }
+
+    /** 帳簿を読み、途中の切り替えがあれば直してから返す */
+    private fun loadSaveProfileBook(romName: String): SaveProfileBook {
+        recoverSaveProfileSwitch(romName)
+        return readSaveProfileBook(romName)
+    }
+
+    /** プロファイルの一覧（作った順） */
+    fun saveProfiles(romName: String): List<SaveProfile> = loadSaveProfileBook(romName).entries
+
+    /** 今使っているプロファイル（プロファイルを使っていないときは null） */
+    fun activeSaveProfile(romName: String): SaveProfile? {
+        val book = loadSaveProfileBook(romName)
+        return book.entries.firstOrNull { it.id == book.active }
+    }
+
+    private fun cleanProfileName(name: String) =
+        name.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ').trim()
+
+    private fun newProfileId(romName: String, book: SaveProfileBook): String {
+        val base = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.JAPAN).format(Date())
+        var id = base
+        var n = 2
+        while (book.entries.any { it.id == id } || saveProfileFile(romName, id).exists()) { id = base + "_" + n; n++ }
+        return id
+    }
+
+    /** ファイルを一時ファイル経由で写す（途中で止まっても、写し先が半端な中身にならない） */
+    private fun copySaveAtomic(from: File, to: File) {
+        to.parentFile?.mkdirs()
+        val tmp = File(to.path + ".mgbatmp")
+        from.copyTo(tmp, overwrite = true)
+        if (!tmp.renameTo(to)) { tmp.copyTo(to, overwrite = true); tmp.delete() }
+    }
+
+    /**
+     * プロファイルを作る。fromCurrent のときは今のセーブを写し、そのプロファイルが使用中になる
+     * （今のセーブが、そのままそのプロファイルとして続く）。空で作ったものは使用中にはならない。
+     * 今のセーブが無いのに fromCurrent のときは作らず null
+     */
+    fun createSaveProfile(romName: String, name: String, fromCurrent: Boolean): SaveProfile? {
+        val clean = cleanProfileName(name)
+        if (clean.isEmpty()) return null
+        val live = saveFile(romName)
+        if (fromCurrent && (!live.exists() || live.length() == 0L)) return null
+        val book = loadSaveProfileBook(romName)
+        val id = newProfileId(romName, book)
+        val file = saveProfileFile(romName, id)
+        if (fromCurrent) {
+            val ok = runCatching { copySaveAtomic(live, file); true }.getOrDefault(false)
+            if (!ok) return null
+        }
+        val profile = SaveProfile(id, clean, file)
+        book.entries += profile
+        if (fromCurrent) book.active = id
+        writeSaveProfileBook(romName, book)
+        return profile
+    }
+
+    /** プロファイルの名前を変える（帳簿だけの変更で、セーブの中身には触らない） */
+    fun renameSaveProfile(romName: String, id: String, name: String): Boolean {
+        val clean = cleanProfileName(name)
+        if (clean.isEmpty()) return false
+        val book = loadSaveProfileBook(romName)
+        val i = book.entries.indexOfFirst { it.id == id }
+        if (i < 0) return false
+        book.entries[i] = book.entries[i].copy(name = clean)
+        writeSaveProfileBook(romName, book)
+        return true
+    }
+
+    /**
+     * プロファイルを消す。今使っているセーブ本体には一切触らない。
+     * 使用中だったものを消すと、使用中なしになる（本体はそのまま残り、次に切り替えるときに自動で守られる）
+     */
+    fun deleteSaveProfile(romName: String, id: String) {
+        val book = loadSaveProfileBook(romName)
+        val removed = book.entries.firstOrNull { it.id == id } ?: return
+        book.entries.remove(removed)
+        if (book.active == id) book.active = null
+        runCatching { removed.file.delete() }
+        writeSaveProfileBook(romName, book)
+    }
+
+    /**
+     * 使うプロファイルを切り替える。今のセーブは、必ず先に今のプロファイルへ書き戻すので、
+     * 切り替えでセーブが消えることはない。使用中のプロファイルが無いのに中身のあるセーブがあるときは、
+     * autoName の名前で自動的にプロファイルにして守ってから切り替える。
+     * 途中で止まっても壊れないよう、帳簿に途中印（相）を残しながら進める（直し方は recoverSaveProfileSwitch）。
+     * ゲームの実行中に呼んではいけない（実行中のゲームはセーブをメモリに持ち、終わるときに本体へ書き戻すため。
+     * 画面側で実行中は止める）
+     */
+    fun switchSaveProfile(romName: String, targetId: String, autoName: String): Boolean {
+        val book = loadSaveProfileBook(romName)
+        val target = book.entries.firstOrNull { it.id == targetId } ?: return false
+        if (book.active == targetId) return true
+        val live = saveFile(romName)
+        return runCatching {
+            var activeId = book.active
+            // 使用中が無いのに中身のあるセーブがあるなら、まず自動でプロファイル化して守る
+            if (activeId == null && live.exists() && live.length() > 0) {
+                val id = newProfileId(romName, book)
+                copySaveAtomic(live, saveProfileFile(romName, id))
+                book.entries += SaveProfile(id, cleanProfileName(autoName).ifEmpty { id }, saveProfileFile(romName, id))
+                book.active = id
+                activeId = id
+                writeSaveProfileBook(romName, book) // この時点で「今のセーブ＝自動プロファイル」が確定する
+            }
+            // 相1: 途中印を立てる（この時点では本体も使用中も元のまま）
+            book.pendingPhase = 1
+            book.pendingTarget = targetId
+            writeSaveProfileBook(romName, book)
+            // 相2: 今のセーブを、今のプロファイルへ書き戻す（今のセーブが無ければ、相手側も空にする）
+            if (activeId != null) {
+                val slot = saveProfileFile(romName, activeId)
+                if (live.exists() && live.length() > 0) copySaveAtomic(live, slot) else runCatching { slot.delete() }
+            }
+            book.pendingPhase = 2
+            writeSaveProfileBook(romName, book)
+            // 相3: 印を進めてから、本体を相手のセーブに入れ替える（空の相手なら本体を消す＝セーブなしで始める）
+            book.pendingPhase = 3
+            writeSaveProfileBook(romName, book)
+            if (target.hasSave) copySaveAtomic(target.file, live) else runCatching { live.delete() }
+            // 完了: 使用中を相手にして、途中印を消す
+            book.active = targetId
+            book.pendingPhase = 0
+            book.pendingTarget = null
+            writeSaveProfileBook(romName, book)
+            true
+        }.getOrDefault(false)
+    }
+
     /**
      * ほかのエミュレーター・機器のセーブを読み込む（SaveConvert で mGBA の形にそろえる）。
      * GameShark・アクションリプレイのセーブは、ゲームの ROM と合わせて mGBA に読んでもらう。
      */
     fun importSave(romName: String, uri: Uri): Boolean {
         val name = displayName(uri)?.lowercase() ?: ""
-        val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return false
+        // 上限つきで読む（選ばれたファイルが巨大・読めないときに落ちないように。セーブとして十分すぎる上限）
+        val raw = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(64 * 1024)
+                var total = 0
+                var bytes: ByteArray? = null
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) { bytes = out.toByteArray(); break }
+                    total += n
+                    if (total > 32 * 1024 * 1024) break
+                    out.write(buf, 0, n)
+                }
+                bytes
+            }
+        }.getOrNull() ?: return false
         val isGb = romName.substringAfterLast('.').lowercase() in setOf("gb", "gbc", "sgb", "cgb", "dmg")
         val r = SaveConvert.convert(name, raw, isGb)
         var data = r.data
@@ -656,6 +1583,9 @@ class RomStore(private val context: Context) {
     }
 
     companion object {
+        /** pday: の掃除を最後に行ったときの境界キー（プロセス内だけの控え） */
+        @Volatile private var lastPdayPruneCutoff: String? = null
+
         val ROM_EXTS = setOf("gba", "agb", "gb", "gbc", "cgb", "sgb", "dmg", "mb")
         val PATCH_EXTS = PatchEngine.EXTS
         fun isRomName(name: String) = name.substringAfterLast('.', "").lowercase() in ROM_EXTS
@@ -674,5 +1604,16 @@ object DirectRom {
     fun release() {
         runCatching { pfd?.close() }
         pfd = null
+    }
+}
+
+/** プレイ時間の表示文字列（「12時間34分」「45分」「0分」）。単位は文字列リソース側で持つ */
+object PlayTimeFormat {
+    fun format(context: Context, ms: Long): String {
+        val minutes = (ms / 60000L).toInt()
+        val h = minutes / 60
+        val m = minutes % 60
+        return if (h > 0) context.getString(R.string.play_time_hm, h, m)
+        else context.getString(R.string.play_time_m, m)
     }
 }

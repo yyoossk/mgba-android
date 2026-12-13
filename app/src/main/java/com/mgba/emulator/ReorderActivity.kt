@@ -83,6 +83,9 @@ class ReorderActivity : AppCompatActivity() {
             text = getString(R.string.menu_reorder)
             setTextAppearance(androidx.appcompat.R.style.TextAppearance_AppCompat_Title)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        // バッテリー残量（題名とボタンの間。全てのメニューで共用の部品）
+        header.addView(BatteryIndicator.create(this, gated = false),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = px(12); marginEnd = px(4) })
         // 「キャンセル」：変更は保存するまで記録されないので、そのまま閉じれば破棄になる
         header.addView(compact(Button(this).apply {
             text = getString(android.R.string.cancel)
@@ -184,6 +187,7 @@ class ReorderActivity : AppCompatActivity() {
         else lib.edit().putInt("sort", Library.SORT_MANUAL).apply()
         // お気に入りの並びは専用の順序へ（3 つのメニューのお気に入り表示が読む）
         if (favItems.isNotEmpty()) Library.setFavoritesOrder(lib, favItems.map { it.name })
+        RecentGamesWidget.refresh(applicationContext) // お気に入りモードのウィジェットの並びへ反映
         finish()
     }
 
@@ -306,7 +310,7 @@ class ReorderActivity : AppCompatActivity() {
 
         override fun onBindViewHolder(h: RomHolder, position: Int) {
             val rom = items[position]
-            h.title.text = (if (rom.name in Library.favorites(lib)) "★ " else "") + rom.nameWithoutExtension
+            h.title.text = (if (rom.name in Library.favorites(lib)) "★ " else "") + store.displayTitleNoExt(rom.name)
             // 機種の印もタブの振り分けと同じくヘッダーで決める（拡張子と中身が食い違うと印とタブが食い違っていた）
             h.badge.text = when (Library.platformOf(store, rom)) {
                 0 -> "GBA"
@@ -336,6 +340,8 @@ class ReorderActivity : AppCompatActivity() {
             val played = store.lastPlayed(rom.name)
             val parts = mutableListOf<String>()
             parts += if (played > 0) getString(R.string.last_played, fmt.format(Date(played))) else getString(R.string.never_played)
+            parts += getString(R.string.play_time, PlayTimeFormat.format(this@ReorderActivity, store.playTimeMs(rom.name)))
+            parts += getString(R.string.play_count, store.playCount(rom.name))
             val patches = store.patchesFor(rom.name)
             if (patches.isNotEmpty()) parts += getString(R.string.patch_label, patches.joinToString("・") { store.patchDisplayName(it) })
             if (rom.uri != null) parts += getString(R.string.from_folder)

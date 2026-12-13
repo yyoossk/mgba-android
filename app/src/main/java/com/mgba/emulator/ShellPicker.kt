@@ -1,5 +1,6 @@
 package com.mgba.emulator
 
+import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -13,7 +14,7 @@ import android.widget.TextView
 
 /** 本体の枠を、見本の絵を見ながら選ぶ一覧 */
 object ShellPicker {
-    fun show(context: Context, gba: Boolean, onPicked: (String) -> Unit, onCancel: (() -> Unit)? = null) {
+    fun show(context: Context, gba: Boolean, onPicked: (String) -> Unit, onCancel: (() -> Unit)? = null, onDismissed: (() -> Unit)? = null) {
         val prefs = GameConfig.globalPrefs(context)
         val key = Shell.prefKey(gba)
         val current = prefs.getString(key, "") ?: ""
@@ -52,6 +53,18 @@ object ShellPicker {
             .setNegativeButton(android.R.string.cancel) { _, _ -> onCancel?.invoke() }
             .create()
         onCancel?.let { cb -> dialog.setOnCancelListener { cb() } }
+        // ゲーム画面のメニューから開いたときは、バッテリー表示を出し続ける（ほかの画面では何も起きない）
+        (context as? Activity)?.let { a ->
+            BatteryIndicator.externalShown(a)
+            InputDisplay.externalShown(a) // 入力表示はダイアログの間は隠す（登録が無い画面では何も起きない）
+            PokeSeedOverlay.externalShown(a) // シード表示もダイアログの間は隠す
+            dialog.setOnDismissListener {
+                BatteryIndicator.externalHidden(a)
+                InputDisplay.externalHidden(a)
+                PokeSeedOverlay.externalHidden(a)
+                onDismissed?.invoke()
+            }
+        }
         dialog.show()
         val idx = choices.indexOfFirst { it.first == current }
         if (idx > 0) dialog.listView?.setSelection(idx)

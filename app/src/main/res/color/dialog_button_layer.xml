@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ダイアログのボタンの重ね色（押した・選んだ・触れたときのピル状の背景と波紋）。
+     標準は文字と同じ colorPrimary の薄い重ねで、ダークモードでは文字と背景が
+     同じ色に寄って文字が消えていた。色は dialog_accent に合わせる。
+     濃さは昼は Material3 標準どおり（フォーカス 0.10）。夜は color-night 側で
+     フォーカスだけ 0.20 に濃くする（暗い面では標準の薄さでは選択中だと分かりにくく、
+     0.20 でも文字とのコントラスト比は約5.3以上を保てるため） -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:alpha="0.10" android:color="@color/dialog_accent" android:state_pressed="true" />
+    <item android:alpha="0.10" android:color="@color/dialog_accent" android:state_focused="true" />
+    <item android:alpha="0.08" android:color="@color/dialog_accent" android:state_hovered="true" />
+    <item android:color="@color/dialog_accent" />
+</selector>

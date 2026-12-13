@@ -66,7 +66,11 @@ class SkinBrowserActivity : AppCompatActivity() {
             isAllCaps = false
             setOnClickListener { web.loadUrl(url) }
         })
-        root.addView(HorizontalScrollView(this).apply { addView(row) })
+        // 一番上の段：サイトの切り替え（横スクロール）＋バッテリー残量（右端。全てのメニューで共用の部品）
+        val topBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+        topBar.addView(HorizontalScrollView(this).apply { addView(row) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        topBar.addView(BatteryIndicator.create(this, gated = false), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins((4 * d).toInt(), 0, (6 * d).toInt(), 0) })
+        root.addView(topBar)
         status = TextView(this).apply {
             text = getString(R.string.shell_browse_hint)
             textSize = 13f
