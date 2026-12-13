@@ -9,6 +9,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -191,12 +192,16 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
-    /** Google ドライブ同期のサインイン。終わったら最初の同期を始める */
-    private val cloudSignIn = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+    /** 再許可の出し直しは 1 回まで（失敗を繰り返して画面がループしないように） */
+    private var cloudAuthRetryUsed = false
+
+    /** サインインの結果の受け止め方（段1・段2・再許可で共用）。終わったら最初の同期を始める */
+    private fun onCloudSignInResult(r: CloudSync.SignInResult) {
         val ctx = requireContext()
-        when (CloudSync.handleSignInResult(ctx, res.data)) {
+        when (r) {
             CloudSync.SignInResult.OK -> {
                 Toast.makeText(ctx, R.string.cloud_signed_in, Toast.LENGTH_SHORT).show()
+                cloudAuthRetryUsed = false
                 updateSummaries()
                 startCloudSync()
             }
@@ -208,14 +213,54 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                     .setPositiveButton(android.R.string.ok, null)
                     .show()
             }
-            CloudSync.SignInResult.FAILED -> Toast.makeText(ctx, R.string.cloud_failed, Toast.LENGTH_LONG).show()
+            is CloudSync.SignInResult.FAILED -> {
+                if (r.code > 0) Toast.makeText(ctx, getString(R.string.cloud_signin_failed, r.code), Toast.LENGTH_LONG).show()
+                else Toast.makeText(ctx, R.string.cloud_signin_failed_plain, Toast.LENGTH_LONG).show()
+                updateSummaries()
+            }
             CloudSync.SignInResult.CANCELLED -> Unit
         }
     }
 
-    /** トークンの取り直しにユーザーの操作が要るとき、その画面から戻ってきたら同期をやり直す */
-    private val cloudAuthFix = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        if (res.resultCode == android.app.Activity.RESULT_OK) startCloudSync()
+    /** 許可の画面（段2）を出すための口。開けなかったら専用の文で知らせる */
+    private val launchCloudResolution: (android.app.PendingIntent) -> Unit = { pi ->
+        runCatching { cloudResolution.launch(IntentSenderRequest.Builder(pi.intentSender).build()) }
+            .onFailure {
+                android.util.Log.e("mGBA", "許可の画面を開けませんでした", it)
+                if (isAdded) Toast.makeText(requireContext(), R.string.cloud_signin_failed_plain, Toast.LENGTH_LONG).show()
+            }
+    }
+
+    /** 段2（許可の画面）から戻ったとき */
+    private val cloudResolution = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
+        if (!isAdded) return@registerForActivityResult
+        CloudSync.onResolutionResult(requireContext(), res.resultCode, res.data, launchCloudResolution) { r ->
+            if (isAdded) onCloudSignInResult(r)
+        }
+    }
+
+    /** 段1（アカウント選択）から戻ったとき。選ばれたら段2へ進む */
+    private val cloudAccountChooser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        if (!isAdded) return@registerForActivityResult
+        if (res.resultCode != android.app.Activity.RESULT_OK) return@registerForActivityResult // 選ばなかった＝何もしない
+        val name = res.data?.getStringExtra(android.accounts.AccountManager.KEY_ACCOUNT_NAME)?.trim().orEmpty()
+        val type = res.data?.getStringExtra(android.accounts.AccountManager.KEY_ACCOUNT_TYPE)
+            ?.takeIf { it.isNotBlank() } ?: "com.google"
+        val account = if (name.isEmpty()) null else android.accounts.Account(name, type)
+        CloudSync.authorize(requireContext(), account, launchCloudResolution) { r ->
+            if (isAdded) onCloudSignInResult(r)
+        }
+    }
+
+    /** サインインの開始（段1のアカウント選択から。選択画面が無い端末では段2から始める） */
+    private fun startCloudSignIn() {
+        val ctx = requireContext()
+        val chooser = CloudSync.accountChooserIntent()
+        if (chooser == null || runCatching { cloudAccountChooser.launch(chooser) }.isFailure) {
+            CloudSync.authorize(ctx, null, launchCloudResolution) { r ->
+                if (isAdded) onCloudSignInResult(r)
+            }
+        }
     }
 
     /** 設定のバックアップをファイルへ書き出す（SAF で保存先を決める） */
@@ -291,7 +336,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             .show()
     }
 
-    /** 手動の同期を始めて、終わったら結果を知らせる（トークンの画面が要れば出す） */
+    /** 手動の同期を始めて、終わったら結果を知らせる（許可の画面が要れば、許可を取り直してから同期をやり直す） */
     private fun startCloudSync() {
         val ctx = requireContext().applicationContext
         Toast.makeText(ctx, R.string.cloud_syncing, Toast.LENGTH_SHORT).show()
@@ -300,7 +345,16 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             if (ok) Toast.makeText(ctx, R.string.cloud_done, Toast.LENGTH_SHORT).show()
             else {
                 Toast.makeText(ctx, R.string.cloud_failed, Toast.LENGTH_LONG).show()
-                CloudSync.pendingAuthIntent?.let { runCatching { cloudAuthFix.launch(it) } }
+                // 同期の裏で「許可の画面が要る」状態になっていたら、許可を取り直す（成功したら同期をやり直す）
+                if (CloudSync.authResolutionPending && !cloudAuthRetryUsed) {
+                    cloudAuthRetryUsed = true
+                    CloudSync.authResolutionPending = false
+                    val account = CloudSync.accountEmail(requireContext())?.takeIf { '@' in it }
+                        ?.let { android.accounts.Account(it, "com.google") }
+                    CloudSync.authorize(requireContext(), account, launchCloudResolution) { r ->
+                        if (isAdded) onCloudSignInResult(r)
+                    }
+                }
             }
             updateSummaries()
         }
@@ -622,14 +676,16 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                         .setNegativeButton(android.R.string.cancel, null)
                         .show()
                 } else {
-                    runCatching { cloudSignIn.launch(CloudSync.signInIntent(ctx)) }
-                        .onFailure { Toast.makeText(ctx, R.string.cloud_failed, Toast.LENGTH_LONG).show() }
+                    startCloudSignIn()
                 }
             }
             key == "cloudSyncNow" -> {
                 val ctx = requireContext()
                 if (!CloudSync.isSignedIn(ctx)) Toast.makeText(ctx, R.string.cloud_need_signin, Toast.LENGTH_SHORT).show()
-                else startCloudSync()
+                else {
+                    cloudAuthRetryUsed = false
+                    startCloudSync()
+                }
             }
             key == "settingsBackupExport" -> exportSettingsBackup.launch(SettingsBackup.FILE_NAME)
             key == "settingsBackupImport" -> importSettingsBackup.launch(arrayOf("application/json", "text/plain", "*/*"))

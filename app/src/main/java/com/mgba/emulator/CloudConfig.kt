@@ -24,5 +24,4 @@ object CloudConfig {
 
     /** このアプリ専用の置き場所（アプリデータフォルダ）だけを読む・書くスコープ */
     const val SCOPE_APPDATA = "https://www.googleapis.com/auth/drive.appdata"
-    const val TOKEN_REQUEST = "oauth2:$SCOPE_APPDATA"
 }

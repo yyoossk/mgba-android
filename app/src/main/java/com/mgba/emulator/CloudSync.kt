@@ -1,16 +1,20 @@
 package com.mgba.emulator
 
 import android.accounts.Account
+import android.accounts.AccountManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
-import com.google.android.gms.auth.GoogleAuthUtil
-import com.google.android.gms.auth.UserRecoverableAuthException
-import com.google.android.gms.auth.api.signin.GoogleSignIn
-import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import android.os.SystemClock
+import android.util.Log
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.AuthorizationResult
+import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.Scope
+import com.google.android.gms.tasks.Tasks
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -42,6 +46,14 @@ import java.util.concurrent.atomic.AtomicBoolean
  * （EmulatorActivity の終了処理でセーブが書き出された後）に自動で、
  * あとは設定の「いますぐ同期」。遊んでいる最中は走らない。
  * 登録情報（パッケージ名・署名 SHA-1）は CloudConfig にまとめてある。
+ *
+ * 許可の取り方は DuoFileManager と同じ AuthorizationClient の二段構え：
+ * 段1で端末の Google アカウントを選ばせ、段2で Identity の authorize() に
+ * アプリデータフォルダのスコープを渡して許可を取る（画面が要るときは
+ * その PendingIntent を設定画面に出してもらう）。同期のトークンも
+ * authorize() の結果から取る。旧 GoogleSignIn / GoogleAuthUtil は使わない
+ * （play-services-auth 22.0.0 で削除された方式で、実機ではアカウント選択の
+ * 画面自体が出なかった）。
  */
 object CloudSync {
     private const val PREFS = "cloud_drive"
@@ -49,6 +61,7 @@ object CloudSync {
     private const val KEY_AUTO = "auto"
     private const val KEY_LAST_SYNC = "lastSync"
     private const val KEY_STATUS = "status"
+    private const val KEY_LAST_AUTH_LOG = "lastAuthLog"
 
     const val STATUS_NONE = 0
     const val STATUS_OK = 1
@@ -61,53 +74,191 @@ object CloudSync {
     private val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "cloud-sync").apply { isDaemon = true } }
     private val syncing = AtomicBoolean(false)
 
-    /** トークンの取り直しがユーザーの操作を要するとき、その画面の Intent（設定画面が拾って出す） */
-    @Volatile var pendingAuthIntent: Intent? = null
-        private set
+    /**
+     * 同期の裏でトークンを取ったとき、ユーザーの操作（許可の画面）が要る状態になった印。
+     * 裏では画面を出せないので、設定画面が手動同期の失敗時に拾って許可の流れを出し直す。
+     */
+    @Volatile var authResolutionPending: Boolean = false
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    // ---- アカウント ----
+    // ---- アカウント（AuthorizationClient の二段構え。DuoFileManager と同じ） ----
 
-    fun signInOptions(): GoogleSignInOptions =
-        GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-            .requestEmail()
-            .requestScopes(Scope(CloudConfig.SCOPE_APPDATA))
-            .build()
+    sealed class SignInResult {
+        object OK : SignInResult()
+        object CANCELLED : SignInResult()
+        object NOT_REGISTERED : SignInResult()
+        /** それ以外の失敗。[code] は Google Play 開発者サービスのエラーコード（画面に出して原因を追えるようにする。0 はコードの無い内部の失敗） */
+        data class FAILED(val code: Int, val detail: String?) : SignInResult()
+    }
 
-    fun signInIntent(context: Context): Intent =
-        GoogleSignIn.getClient(context, signInOptions()).signInIntent
+    /** サインイン中かどうか。接続したアカウント（セッション）は端末側に残す（Duo と同じ） */
+    fun isSignedIn(context: Context): Boolean =
+        !prefs(context).getString(KEY_ACCOUNT, null).isNullOrEmpty()
 
     fun accountEmail(context: Context): String? =
-        GoogleSignIn.getLastSignedInAccount(context)?.email ?: prefs(context).getString(KEY_ACCOUNT, null)
+        prefs(context).getString(KEY_ACCOUNT, null)?.takeIf { it.isNotEmpty() }
 
-    fun isSignedIn(context: Context): Boolean = GoogleSignIn.getLastSignedInAccount(context) != null
+    // 進行中のサインインの状態（設定画面からだけ使うので、メインの糸の上でだけ触る）
+    private var pendingAccount: Account? = null
+    private var pendingLaunchedAt = 0L
+    private var retriedUnbound = false
 
-    enum class SignInResult { OK, CANCELLED, NOT_REGISTERED, FAILED }
+    /**
+     * 段1：端末の Google アカウントを選ぶ画面。
+     * authorize() はアカウントを決めないと前回のアカウントを黙って再利用するので、先に選ばせる。
+     */
+    fun accountChooserIntent(): Intent? = runCatching {
+        // Duo は compileSdk 37 の 7 引数版を使っている。こちらは compileSdk 36 までにずっとある
+        // 8 引数版（4 つ目は「常に選択画面を出す」）で同じ意味にする
+        AccountManager.newChooseAccountIntent(null, null, arrayOf("com.google"), true, null, null, null, null)
+    }.getOrNull()
 
-    fun handleSignInResult(context: Context, data: Intent?): SignInResult {
-        if (data == null) return SignInResult.CANCELLED
-        return try {
-            val account = GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException::class.java)
-            prefs(context).edit().putString(KEY_ACCOUNT, account?.email ?: "").apply()
-            SignInResult.OK
-        } catch (e: ApiException) {
-            when (e.statusCode) {
-                // 10 = DEVELOPER_ERROR：Google Cloud Console への登録が無い（または SHA-1 が違う）
-                10 -> { setStatus(context, STATUS_NOT_REGISTERED); SignInResult.NOT_REGISTERED }
-                12501 -> SignInResult.CANCELLED
-                else -> SignInResult.FAILED
+    /**
+     * 段2の入口。[account] は段1で選んだアカウント（null なら Google 側の画面で選ばせる）。
+     * 許可の画面が要るときは [launch] にその PendingIntent が渡る（設定画面が出す）。
+     * 画面なしで終われば [done] が直接呼ばれる。
+     */
+    fun authorize(context: Context, account: Account?, launch: (PendingIntent) -> Unit, done: (SignInResult) -> Unit) {
+        pendingAccount = account
+        retriedUnbound = false
+        authorizeAttempt(context, account, launch, done)
+    }
+
+    private fun authorizeAttempt(context: Context, account: Account?, launch: (PendingIntent) -> Unit, done: (SignInResult) -> Unit) {
+        val builder = AuthorizationRequest.builder()
+            .setRequestedScopes(listOf(Scope(CloudConfig.SCOPE_APPDATA)))
+            .setOptOutIncludingGrantedScopes(true)
+        if (account != null) builder.setAccount(account)
+        Identity.getAuthorizationClient(context.applicationContext).authorize(builder.build())
+            .addOnSuccessListener { result ->
+                if (result.hasResolution()) {
+                    val pi = result.pendingIntent
+                    if (pi == null) {
+                        logSignInFailure(context, 0, "consent_intent_missing")
+                        done(SignInResult.FAILED(0, "consent_intent_missing"))
+                    } else {
+                        pendingLaunchedAt = SystemClock.elapsedRealtime()
+                        launch(pi)
+                    }
+                } else finishSignIn(context, result, done)
             }
+            .addOnFailureListener { e ->
+                // 選んだアカウントに紐付けた要求が落ちたら、アカウント無しでやり直す（Duo と同じ）
+                if (account != null && !retriedUnbound) {
+                    retriedUnbound = true
+                    pendingAccount = null
+                    authorizeAttempt(context, null, launch, done)
+                } else done(signInFailure(context, e))
+            }
+    }
+
+    /** 段2（許可の画面）から戻ったとき。設定画面の StartIntentSenderForResult から呼ぶ */
+    fun onResolutionResult(context: Context, resultCode: Int, data: Intent?, launch: (PendingIntent) -> Unit, done: (SignInResult) -> Unit) {
+        if (resultCode == android.app.Activity.RESULT_OK && data != null) {
+            try {
+                val result = Identity.getAuthorizationClient(context.applicationContext).getAuthorizationResultFromIntent(data)
+                finishSignIn(context, result, done)
+            } catch (e: ApiException) {
+                done(signInFailure(context, e))
+            }
+            return
+        }
+        // 選んだアカウント付きの画面が、操作なしですぐ閉じたときは、アカウント無しで 1 回だけ出し直す（Duo と同じ）
+        val closedFast = SystemClock.elapsedRealtime() - pendingLaunchedAt < 2500L
+        if (pendingAccount != null && closedFast && !retriedUnbound) {
+            retriedUnbound = true
+            pendingAccount = null
+            authorizeAttempt(context, null, launch, done)
+            return
+        }
+        if (resultCode == android.app.Activity.RESULT_CANCELED && data == null) {
+            done(SignInResult.CANCELLED) // 許可の画面で戻るのは利用者の選択で、失敗ではない
+            return
+        }
+        val ex = data?.let {
+            runCatching { Identity.getAuthorizationClient(context.applicationContext).getAuthorizationResultFromIntent(it) }.exceptionOrNull()
+        }
+        if (ex is ApiException) done(signInFailure(context, ex))
+        else {
+            logSignInFailure(context, 0, "consent_result_$resultCode")
+            done(SignInResult.FAILED(0, "consent_result_$resultCode"))
         }
     }
 
-    /** サインアウト。以後の自動同期はアカウントが無いので止まる */
-    fun signOut(context: Context, onDone: () -> Unit) {
-        GoogleSignIn.getClient(context, signInOptions()).signOut().addOnCompleteListener {
-            prefs(context).edit().remove(KEY_ACCOUNT).remove(KEY_LAST_SYNC).putInt(KEY_STATUS, STATUS_NONE).apply()
-            pendingAuthIntent = null
-            onDone()
+    /** 許可が取れたら、セッション（アカウントのメールアドレス）を端末に残す */
+    private fun finishSignIn(context: Context, result: AuthorizationResult, done: (SignInResult) -> Unit) {
+        val token = result.accessToken?.trim().orEmpty()
+        if (token.isEmpty() || CloudConfig.SCOPE_APPDATA !in result.grantedScopes.orEmpty()) {
+            // 同意画面でドライブの許可が付かなかった（またはトークンが無い）
+            val why = if (token.isEmpty()) "no_access_token" else "scope_not_granted"
+            logSignInFailure(context, 0, why)
+            done(SignInResult.FAILED(0, why))
+            return
         }
+        val app = context.applicationContext
+        val chosen = pendingAccount?.name
+        pendingAccount = null
+        executor.execute {
+            // アドレスの出所：許可の結果に付くアカウント → 段1で選んだアカウント → ドライブの about の順
+            val email = runCatching { result.toGoogleSignInAccount()?.email ?: result.toGoogleSignInAccount()?.account?.name }.getOrNull()
+                ?: chosen
+                ?: aboutEmail(app, token)
+                ?: ""
+            prefs(app).edit().putString(KEY_ACCOUNT, email).apply()
+            Handler(Looper.getMainLooper()).post { done(SignInResult.OK) }
+        }
+    }
+
+    /** ドライブの about から自分のメールアドレスを引く（このトークンで引ける。アドレス取得の最後の手段） */
+    private fun aboutEmail(context: Context, token: String): String? = try {
+        val url = "https://www.googleapis.com/drive/v3/about?fields=" + URLEncoder.encode("user(emailAddress)", "UTF-8")
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 15000
+        conn.readTimeout = 30000
+        conn.setRequestProperty("Authorization", "Bearer $token")
+        if (conn.responseCode !in 200..299) null
+        else conn.inputStream.use { input ->
+            JSONObject(input.readBytes().toString(Charsets.UTF_8)).optJSONObject("user")
+                ?.optString("emailAddress")?.takeIf { '@' in it }
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    /** 失敗を SignInResult に変える（コードは捨てない。10 と 12501 だけ特別扱い） */
+    private fun signInFailure(context: Context, e: Exception): SignInResult {
+        if (e !is ApiException) {
+            logSignInFailure(context, 0, e.message ?: e.javaClass.simpleName)
+            return SignInResult.FAILED(0, e.message)
+        }
+        val detail = e.status.statusMessage ?: e.message
+        if (e.statusCode != 12501) logSignInFailure(context, e.statusCode, detail)
+        return when (e.statusCode) {
+            // 10 = DEVELOPER_ERROR：Google Cloud Console への登録が無い（または SHA-1 が違う）
+            10 -> { setStatus(context, STATUS_NOT_REGISTERED); SignInResult.NOT_REGISTERED }
+            12501 -> SignInResult.CANCELLED
+            else -> SignInResult.FAILED(e.statusCode, detail)
+        }
+    }
+
+    /** サインインの失敗を記録する（logcat と、設定の「ログ」で書き出せる記録ファイルの両方。コードを捨てると原因が追えなくなる） */
+    private fun logSignInFailure(context: Context, code: Int, detail: String?) {
+        val msg = "Google サインインに失敗しました: エラー $code" + (detail?.let { " / $it" } ?: "")
+        Log.e("mGBA", msg)
+        runCatching { CrashLog.write(context, "signin", msg) }
+    }
+
+    /**
+     * サインアウト。端末に残したセッションを消すだけ（Google 側の許可は Duo と同じく取り消さない）。
+     * 次回は段1のアカウント選択から始まるので、別のアカウントも選べる。
+     * 以後の自動同期はアカウントが無いので止まる。
+     */
+    fun signOut(context: Context, onDone: () -> Unit) {
+        prefs(context).edit().remove(KEY_ACCOUNT).remove(KEY_LAST_SYNC).putInt(KEY_STATUS, STATUS_NONE).apply()
+        authResolutionPending = false
+        pendingAccount = null
+        onDone()
     }
 
     // ---- 設定と状態 ----
@@ -149,11 +300,11 @@ object CloudSync {
     // ---- 同期本体（裏の糸でだけ呼ぶ） ----
 
     private fun doSync(context: Context): Boolean {
-        val account = GoogleSignIn.getLastSignedInAccount(context)?.account ?: run {
+        if (!isSignedIn(context)) {
             setStatus(context, STATUS_FAILED)
             return false
         }
-        val api = DriveApi(context) { token(context, account, it) }
+        val api = DriveApi(context) { token(context, it) }
         if (api.token() == null) { setStatus(context, STATUS_FAILED); return false }
         var ok = true
         // 電池セーブ
@@ -214,15 +365,39 @@ object CloudSync {
 
     // ---- トークン ----
 
-    /** @param invalidate 前のトークンを捨ててから取り直す（401 のとき） */
-    private fun token(context: Context, account: Account, invalidate: String?): String? {
-        if (invalidate != null) runCatching { GoogleAuthUtil.invalidateToken(context, invalidate) }
+    /**
+     * 同期用のトークン。AuthorizationClient に、許可済みの分を黙って取りに行く（Duo の refreshToken と同じ）。
+     * トークンは端末に貯めないので、401 の取り直しも「もう一度取る」だけになる。
+     * @param invalidate 前のトークン（401 のとき渡る。捨てる対象は無いので使わない）
+     */
+    private fun token(context: Context, invalidate: String?): String? {
+        val builder = AuthorizationRequest.builder()
+            .setRequestedScopes(listOf(Scope(CloudConfig.SCOPE_APPDATA)))
+            .setOptOutIncludingGrantedScopes(true)
+        // 接続中のアカウントに紐付ける（別のアカウントの許可と取り違えないため。Duo と同じ）
+        accountEmail(context)?.takeIf { '@' in it }?.let { builder.setAccount(Account(it, "com.google")) }
         return try {
-            GoogleAuthUtil.getToken(context, account, CloudConfig.TOKEN_REQUEST)
-        } catch (e: UserRecoverableAuthException) {
-            pendingAuthIntent = e.intent
-            null
+            val result = Tasks.await(
+                Identity.getAuthorizationClient(context.applicationContext).authorize(builder.build()),
+                30, java.util.concurrent.TimeUnit.SECONDS
+            )
+            when {
+                // 許可の画面が要る状態。裏では出せないので印だけ残す（設定の手動同期が拾う）
+                result.hasResolution() -> { authResolutionPending = true; null }
+                CloudConfig.SCOPE_APPDATA !in result.grantedScopes.orEmpty() -> null
+                else -> result.accessToken?.trim()?.takeIf { it.isNotEmpty() }
+            }
         } catch (e: Exception) {
+            // 原因を残す（記録ファイルは 1 日に 1 回まで。自動同期のたびに増やさない）
+            Log.e("mGBA", "Google のトークンを取れませんでした: ${e.message}", e)
+            val p = prefs(context)
+            if (System.currentTimeMillis() - p.getLong(KEY_LAST_AUTH_LOG, 0L) > 24 * 60 * 60 * 1000L) {
+                p.edit().putLong(KEY_LAST_AUTH_LOG, System.currentTimeMillis()).apply()
+                val apiEx = e as? ApiException ?: e.cause as? ApiException
+                val msg = "Google のトークンを取れませんでした\n" + (e.message ?: e.javaClass.simpleName) +
+                    (apiEx?.let { "\nエラー ${it.statusCode}" } ?: "")
+                runCatching { CrashLog.write(context, "cloudauth", msg) }
+            }
             null
         }
     }
