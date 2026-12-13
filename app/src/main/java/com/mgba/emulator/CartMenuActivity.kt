@@ -43,6 +43,8 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         val box = FrameLayout(this).apply { id = R.id.cart3d_container }
         setContentView(box)
+        // バッテリー残量（棚の右下に重ねる。右上の歯車・左上のタブと重ならず、タッチは下の棚へ通る）
+        BatteryIndicator.overlay(this, android.view.Gravity.BOTTOM or android.view.Gravity.END, 14)
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { v, insets ->
             if (insets.isVisible(androidx.core.view.WindowInsetsCompat.Type.navigationBars())) {
                 v.post { SystemBars.hide(this) }
@@ -203,6 +205,11 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                 games = games.filter { it.id != game.id }
                 fragment?.setGames(games)
             }
+            GameMenuActivity.ACTION_HIDDEN -> {
+                // 隠すは表示だけ：棚の手持ちの一覧から消すだけで、データには触らない（削除と同じ扱い方）
+                games = games.filter { it.id != game.id }
+                fragment?.setGames(games)
+            }
         }
     }
 
@@ -227,6 +234,12 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             if (data.hasExtra(GameMenuActivity.RESULT_LABEL)) {
                 val store = runCatching { RomStore(applicationContext) }.getOrNull()
                 ng = ng.copy(labelPath = store?.let { labelFor(it, g.id) }?.absolutePath)
+                changed = true
+            }
+            if (data.hasExtra(GameMenuActivity.RESULT_TITLE)) {
+                // 表示名の変更：★ は今のお気に入りの状態で付け直す
+                val t = data.getStringExtra(GameMenuActivity.RESULT_TITLE) ?: g.name.removePrefix("★ ")
+                ng = ng.copy(name = (if (g.fav) "★ " else "") + t)
                 changed = true
             }
             ng
@@ -437,7 +450,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                 val label = labelFor(store, e.name)
                 val color = CartColors.colorFor(store, lib, e)
                 arr.put(JSONObject()
-                    .put("name", (if (e.name in Library.favorites(lib)) "★ " else "") + e.nameWithoutExtension) // お気に入りは ★
+                    .put("name", (if (e.name in Library.favorites(lib)) "★ " else "") + store.displayTitleNoExt(e.name)) // お気に入りは ★。名前は表示名（無ければファイル名）
                     .put("platform", platform)
                     .put("color_id", color.id)
                     // 専用メッシュの無い色 (ピンク等) を Godot 側が標準の殻に色掛けして出すための色そのもの

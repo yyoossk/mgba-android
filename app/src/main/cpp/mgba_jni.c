@@ -236,6 +236,48 @@ static bool aheadValid;
 static atomic_int ghostLevel;    /* 前のフレームと混ぜる強さ 0〜3 */
 static atomic_int screenEffect;  /* 0 = なし、1 = 液晶の格子、2 = 走査線、3 = 輪郭なめらか、4 = ブラウン管、5 = xBR 風、6 = HQ2x 風、
                                    7 = xBR（本格）、8 = 2 段の高精細拡大（xBR を 2 回）、9 = FSR 方式（拡大＋輪郭強調）、10 = 液晶（サブピクセル） */
+static atomic_int gammaPercent = 100;  /* 画面の明るさ（ガンマ）：100 = そのまま、50〜200（%）。暗い画面を見やすくする */
+/* uGamma に渡す値：100% のときは 0（= 何もしない。シェーダー側で分岐ごと飛ばす） */
+static float gammaUniform(void) {
+	int p = atomic_load(&gammaPercent);
+	if (p < 50) p = 50;
+	if (p > 200) p = 200;
+	return p == 100 ? 0.f : p / 100.f;
+}
+static atomic_bool pixelShift = false;  /* 設定：有機ELの焼き付き対策（ピクセルシフト）。ゲーム画面をゆっくり少しずつずらす */
+/*
+ * 焼き付き対策のずらし方（Android 標準の AOD 焼き付き対策＝AOSP BurnInProtectionHelper と、
+ * 有機ELテレビのピクセルシフトを参考にした）：
+ *   2px ずつ、最初のずらしは約1分後、その後は約2分ごとに、±4px の範囲を
+ *   横に往復しながら1段ずつ縦に進む走査（往復）で動かす。1周48手で元の場所に戻る。
+ *   ずらすのは表示だけ（頂点シェーダーで画面への出し方をずらす）で、絵そのものは変えない。
+ */
+#define PS_STEP_PX 2
+#define PS_FIRST_NS 60000000000LL     /* 最初のずらし：約1分後 */
+#define PS_INTERVAL_NS 120000000000LL /* その後：約2分ごと */
+/* 走査の表（ステップ単位。横5×縦5、偶数段は左→右・奇数段は右→左の往復走査）から、
+ * 表の番号（0〜24）の位置を返す */
+static void psScanPos(int idx, int* sx, int* sy) {
+	int row = idx / 5; /* 0〜4（縦） */
+	int col = idx % 5; /* 0〜4（横の並び順） */
+	*sy = row - 2;
+	*sx = (row % 2 == 0) ? col - 2 : 2 - col;
+}
+/* 進んだ回数 s（0 = 原点）→ ずらし量（ステップ単位）。
+ * 原点（表の番号12）から始めて、表の後半→先頭へ戻り→原点へ、と往復する（1周48手） */
+static void psPosForStep(int s, int* sx, int* sy) {
+	int c = s % 48;
+	int idx;
+	if (c <= 12) {
+		idx = 12 + c; /* 原点 → 表の最後（12〜24） */
+	} else if (c <= 36) {
+		idx = 36 - c; /* 表の最後 → 表の最初（23〜0） */
+	} else {
+		idx = c - 36; /* 表の最初 → 原点の手前（1〜11）。次で原点に戻る */
+	}
+	psScanPos(idx, sx, sy);
+}
+static float psClipX = 0.f, psClipY = 0.f; /* 今のずらし量（クリップ座標。GL の描画スレッドだけが触る） */
 static atomic_int lcdOverdrive = 0; /* 設定：液晶のオーバードライブ（0 = なし、1 = 弱、2 = 強） */
 static atomic_int fxLightLeft = 0;         /* 重い場面：この数のフレームのあいだ、高画質の拡大（7〜9）を外す */
 static atomic_bool fxAutoLight = true;      /* 設定：重い場面では画面効果を軽くする */
@@ -302,6 +344,12 @@ static void extrasReset(void);
 static void extrasFrame(bool shown);
 static void extrasAfterLoad(void);
 static void extrasUnload(void);
+/* rfu.c（GBA ワイヤレスアダプタ） */
+static bool rfuParse(const char* k, const char* v);
+static void rfuReset(void);
+static void rfuAfterLoad(void);
+static void rfuUnload(void);
+static void rfuLinkAttachPlayer(struct mCore* c, int idx);
 static bool gdbRunFrame(void);
 static void gdbWake(void);
 static void scriptReset(void);
@@ -726,9 +774,9 @@ static EGLContext eglCtx = EGL_NO_CONTEXT;
 static EGLSurface eglSurf = EGL_NO_SURFACE;
 static GLuint glProg = 0, glTex[2] = { 0, 0 }, glVbo = 0;
 static int glCur = 0; /* 今のフレームのテクスチャ（もう一方は前のフレーム） */
-static GLint locPos, locUv, locTex, locPrev, locTexSize, locScale, locSharp, locMaxUv, locBlend, locColor, locFx, locOver, locTone, locFormula;
+static GLint locPos, locUv, locTex, locPrev, locTexSize, locScale, locSharp, locMaxUv, locBlend, locColor, locFx, locOver, locTone, locFormula, locGamma, locShift;
 /* 高画質の拡大のプログラムと、途中の絵を入れておく所（2 倍・4 倍） */
-struct HqProg { GLuint prog; GLint pos, uv, tex, texSize, maxUv, outSize, color, tail, tone, formula; };
+struct HqProg { GLuint prog; GLint pos, uv, tex, texSize, maxUv, outSize, color, tail, tone, formula, gamma, shift; };
 static struct HqProg hqXbr, hqFsr;
 static GLuint hqFbo[2] = { 0, 0 }, hqTex[2] = { 0, 0 };
 #define HQ_TEX_W0 512
@@ -740,8 +788,9 @@ static int glFilter = -1;
 static const char* VERT_SRC =
 	"attribute vec2 aPos;\n"
 	"attribute vec2 aUv;\n"
+	"uniform vec2 uShift;\n" /* 焼き付き対策のずらし（クリップ座標）。0 なら今までどおり */
 	"varying vec2 vUv;\n"
-	"void main() { vUv = aUv; gl_Position = vec4(aPos, 0.0, 1.0); }\n";
+	"void main() { vUv = aUv; gl_Position = vec4(aPos + uShift, 0.0, 1.0); }\n";
 
 /*
  * くっきり（sharp bilinear）：整数倍まではドットのまま拡大し、端数の部分だけなめらかにつなぐ
@@ -816,6 +865,7 @@ static const char* FRAG_SRC =
 	"uniform float uFx;\n"
 	"uniform float uColor;\n"
 	"uniform float uTone;\n"
+	"uniform float uGamma;\n"
 	"uniform float uFormula;\n"
 	"uniform vec2 uMaxUv;\n"
 	"varying vec2 vUv;\n"
@@ -834,6 +884,10 @@ static const char* FRAG_SRC =
 	"    c = mix(vec3(y), c, 1.05);\n"
 	"  }\n"
 	"  return clamp(c, 0.0, 1.0);\n"
+	"}\n"
+	"vec3 gammaFix(vec3 c) {\n"
+	"  if (uGamma < 0.01) return c;\n"
+	"  return pow(clamp(c, 0.0, 1.0), vec3(1.0 / uGamma));\n"
 	"}\n"
 	LCD_FUNCS
 	"void main() {\n"
@@ -944,6 +998,7 @@ static const char* FRAG_SRC =
 	"  }\n"
 	"  c = lcdColor(c);\n"
 	"  c = toneFix(c);\n"
+	"  c = gammaFix(c);\n"
 	"  gl_FragColor = vec4(c, 1.0);\n"
 	"}\n";
 
@@ -967,6 +1022,7 @@ static const char* FRAG_SRC =
 	"uniform float uColor;\n" \
 	"uniform float uTail;\n" \
 	"uniform float uTone;\n" \
+	"uniform float uGamma;\n" \
 	"uniform float uFormula;\n" \
 	"varying vec2 vUv;\n" \
 	"vec3 toneFix(vec3 c) {\n" \
@@ -985,12 +1041,17 @@ static const char* FRAG_SRC =
 	"  }\n" \
 	"  return clamp(c, 0.0, 1.0);\n" \
 	"}\n" \
+	"vec3 gammaFix(vec3 c) {\n" \
+	"  if (uGamma < 0.01) return c;\n" \
+	"  return pow(clamp(c, 0.0, 1.0), vec3(1.0 / uGamma));\n" \
+	"}\n" \
 	"vec3 tx(vec2 p) { return texture2D(uTex, clamp(p, 0.5 / uTexSize, uMaxUv)).rgb; }\n" \
 	LCD_FUNCS \
 	"vec3 tail(vec3 c) {\n" \
 	"  if (uTail < 0.5) return c;\n" \
 	"  c = lcdColor(c);\n" \
-	"  return toneFix(c);\n" \
+	"  c = toneFix(c);\n" \
+	"  return gammaFix(c);\n" \
 	"}\n"
 
 static const char* XBR_SRC = HQ_COMMON
@@ -1278,6 +1339,8 @@ static void hqCreate(struct HqProg* h, const char* src) {
 	h->tail = glGetUniformLocation(h->prog, "uTail");
 	h->tone = glGetUniformLocation(h->prog, "uTone");
 	h->formula = glGetUniformLocation(h->prog, "uFormula");
+	h->gamma = glGetUniformLocation(h->prog, "uGamma");
+	h->shift = glGetUniformLocation(h->prog, "uShift");
 }
 
 /* 途中の絵を入れる所（はじめて使うときに作る） */
@@ -1307,6 +1370,27 @@ static bool hqFboReady(void) {
 	return true;
 }
 
+static int64_t psEpochNs = 0; /* 焼き付き対策の周期の起点（GL の描画スレッドだけが触る） */
+/* 今のずらし量をクリップ座標（psClipX / psClipY）へ用意する。設定オフなら (0,0) で、周期の起点も戻す */
+static void pixelShiftClip(int sw, int sh) {
+	psClipX = 0.f;
+	psClipY = 0.f;
+	if (!atomic_load(&pixelShift) || sw <= 0 || sh <= 0) {
+		psEpochNs = 0;
+		return;
+	}
+	int64_t now = nowNs();
+	if (!psEpochNs) {
+		psEpochNs = now;
+	}
+	int64_t el = now - psEpochNs;
+	int s = el < PS_FIRST_NS ? 0 : (int) (1 + (el - PS_FIRST_NS) / PS_INTERVAL_NS);
+	int sx, sy;
+	psPosForStep(s, &sx, &sy);
+	psClipX = 2.f * (float) (sx * PS_STEP_PX) / (float) sw;
+	psClipY = -2.f * (float) (sy * PS_STEP_PX) / (float) sh; /* 画面の上方向が + なので縦は逆にする */
+}
+
 /* 高画質の拡大のプログラムで 1 回描く。flip = true は途中の絵（上下をそろえる）へ描くとき */
 static void hqDraw(struct HqProg* h, GLuint tex, float texW, float texH, float u, float v, float outW, float outH, bool flip, bool tail) {
 	glUseProgram(h->prog);
@@ -1330,6 +1414,9 @@ static void hqDraw(struct HqProg* h, GLuint tex, float texW, float texH, float u
 	glUniform1f(h->tail, tail ? 1.f : 0.f);
 	glUniform1f(h->tone, (float) atomic_load(&colorTone));
 	glUniform1f(h->formula, (float) atomic_load(&colorFormula));
+	glUniform1f(h->gamma, gammaUniform());
+	/* 焼き付き対策のずらしは、画面へ出す最後の 1 回（tail）だけ。途中の絵へは出さない */
+	glUniform2f(h->shift, tail ? psClipX : 0.f, tail ? psClipY : 0.f);
 	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 }
 
@@ -1355,6 +1442,8 @@ static bool glCreateObjects(void) {
 	locColor = glGetUniformLocation(glProg, "uColor");
 	locTone = glGetUniformLocation(glProg, "uTone");
 	locFormula = glGetUniformLocation(glProg, "uFormula");
+	locGamma = glGetUniformLocation(glProg, "uGamma");
+	locShift = glGetUniformLocation(glProg, "uShift");
 	hqCreate(&hqXbr, XBR_SRC);
 	hqCreate(&hqFsr, FSR_SRC);
 
@@ -1456,8 +1545,8 @@ static bool glAttach(ANativeWindow* win) {
 	displayFeedbackReset(); /* 画面に出るまでの時間は、画面ごとに測り直す */
 	damageReset(&glDamage); /* 新しい画面では、最初は全体を知らせる */
 	/* Vulkan を使う（GPU で GBA を描く・Swappy・フロントバッファ描画は OpenGL だけなので、そのときは OpenGL） */
-	/* 高画質の拡大（7〜10）・間の絵は OpenGL で描く */
-	bool needGl = atomic_load(&screenEffect) >= 7 || frameInterp || atomic_load(&lcdOverdrive) > 0;
+	/* 高画質の拡大（7〜10）・間の絵・ガンマ調整・焼き付き対策のずらしは OpenGL で描く */
+	bool needGl = atomic_load(&screenEffect) >= 7 || frameInterp || atomic_load(&lcdOverdrive) > 0 || atomic_load(&gammaPercent) != 100 || atomic_load(&pixelShift);
 	/* SurfaceControl で直接出す（画面効果なし・間の絵なしのときだけ） */
 	if (scWanted && !hwWanted() && !swappyOn && !extraFrontBuffer() && !needGl && atomic_load(&screenEffect) == 0 && !extraBfi() && scAttach(win)) {
 		return true;
@@ -1572,6 +1661,12 @@ static void presentFrameEx(bool newFrame) {
 	}
 	glViewport(0, 0, sw, sh);
 	glUseProgram(glProg);
+	/* 焼き付き対策：今のずらし量を用意し、ずらした分だけ端が空くので先にまっ黒に塗る（空いた所は黒になる） */
+	pixelShiftClip(sw, sh);
+	if (atomic_load(&pixelShift)) {
+		glClearColor(0.f, 0.f, 0.f, 1.f);
+		glClear(GL_COLOR_BUFFER_BIT);
+	}
 
 	int mode = atomic_load(&filterMode);
 #ifdef BUILD_GLES3
@@ -1670,6 +1765,8 @@ static void presentFrameEx(bool newFrame) {
 	glUniform1f(locColor, colorKindNow());
 	glUniform1f(locTone, (float) atomic_load(&colorTone));
 	glUniform1f(locFormula, (float) atomic_load(&colorFormula));
+	glUniform1f(locGamma, gammaUniform());
+	glUniform2f(locShift, psClipX, psClipY);
 	glUniform2f(locMaxUv, hw ? 1.f - 0.5f / texW : ((float) vidW - 0.5f) / TEX_W, hw ? 1.f - 0.5f / texH : ((float) vidH - 0.5f) / TEX_H);
 
 	int fxNow = fxEffective();
@@ -1732,6 +1829,11 @@ static void presentFrameEx(bool newFrame) {
 		glUniform1f(locOver, 0.f);
 		glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 		swapBuffers();
+		if (atomic_load(&pixelShift)) {
+			/* 入れ替えた先の画面も、ずらした端が前の絵のまま残らないよう先にまっ黒に塗る */
+			glClearColor(0.f, 0.f, 0.f, 1.f);
+			glClear(GL_COLOR_BUFFER_BIT);
+		}
 		{
 			static const float ghost[4] = { 0.f, 0.25f, 0.5f, 0.65f };
 			int gl = atomic_load(&ghostLevel);
@@ -1748,10 +1850,11 @@ static void presentFrameEx(bool newFrame) {
 	if (!hw) ahbAfterDraw();
 	/* 変わった所だけを知らせる（GPU で GBA を描くとき・間の絵・黒挿入・高画質の拡大のときは全体） */
 	glDamageNext[3] = 0;
-	if (damageWanted && !hw && glDamageSrc && !frameInterp && !extraBfi() && extraVideoSync() <= 0) {
+	if (damageWanted && !hw && glDamageSrc && !frameInterp && !extraBfi() && extraVideoSync() <= 0 && !atomic_load(&pixelShift)) {
 		uint64_t key = (uint64_t) sw * 7919u + (uint64_t) sh * 104729u + (uint64_t) fxEffective() * 31u + (uint64_t) mode * 131u +
 			(uint64_t) atomic_load(&ghostLevel) * 17u + (uint64_t) atomic_load(&frameBlend) * 19u + (uint64_t) (colorKindNow() * 1000.f) * 23u +
-			(uint64_t) atomic_load(&lcdOverdrive) * 41u + (uint64_t) vidW * 43u + (uint64_t) vidH * 47u;
+			(uint64_t) atomic_load(&lcdOverdrive) * 41u + (uint64_t) vidW * 43u + (uint64_t) vidH * 47u +
+			(uint64_t) atomic_load(&gammaPercent) * 53u;
 		unsigned y0, y1;
 		if (!damageCompute(&glDamage, glDamageSrc, vidW, vidH, key, &y0, &y1)) {
 			y0 = 0;
@@ -3199,6 +3302,8 @@ static bool linkStart(const char** roms, const char** saves, int extra) {
 				GBASIOSetDriver(&gba->sio, &linkNormalDrv[i], SIO_NORMAL_8);
 				GBASIOSetDriver(&gba->sio, &linkNormalDrv[i], SIO_NORMAL_32);
 			}
+			/* ワイヤレスアダプタを使うときは、このコアのノーマルモードを差し替える */
+			rfuLinkAttachPlayer(c, i);
 		} else {
 			GBSIOLockstepNodeCreate(&linkP[i].gbNode);
 			GBSIOLockstepAttachNode(&gbLockstep, &linkP[i].gbNode);
@@ -3319,6 +3424,7 @@ static void unloadCore(void) {
 		sgbbStop();
 		hsSave();    /* 重かった場面を書き出す */
 		extrasUnload();
+		rfuUnload();
 		perfUnload();
 		undoForget();
 		extraUnload();
@@ -3523,6 +3629,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	bool ok = false;
 	extraReset();
 	extrasReset();
+	rfuReset();
 	perfReset();
 
 	/* アプリ独自の設定を先に読む */
@@ -3709,6 +3816,10 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			outRate = atoi(v) >= 8000 && atoi(v) <= 192000 ? atoi(v) : 48000;
 		} else if (!strcmp(k, "screenEffect")) {
 			atomic_store(&screenEffect, atoi(v)); /* 画面につなぐ前に知っておく（OpenGL で描くか決めるため） */
+		} else if (!strcmp(k, "gamma")) {
+			atomic_store(&gammaPercent, atoi(v)); /* 画面につなぐ前に知っておく（OpenGL で描くか決めるため） */
+		} else if (!strcmp(k, "pixelShift")) {
+			atomic_store(&pixelShift, atoi(v) != 0); /* 画面につなぐ前に知っておく（OpenGL で描くか決めるため） */
 		} else if (!strcmp(k, "frameInterp")) {
 			frameInterp = atoi(v) != 0;
 		} else if (!strcmp(k, "audioBlockFrames")) {
@@ -3809,7 +3920,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 			/* カートリッジまわりの互換性 */
 		} else if (raParse(k, v)) {
 			/* RetroAchievements */
-		} else if (!extrasParse(k, v) && !perfParse(k, v)) {
+		} else if (!extrasParse(k, v) && !rfuParse(k, v) && !perfParse(k, v)) {
 			extraParse(k, v);
 		}
 	}
@@ -4002,6 +4113,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 		extraAfterLoad(romPath, patches, patchCount);
 		sgbbStart(romPath, patches, patchCount);
 		extrasAfterLoad();
+		rfuAfterLoad();
 		if (!rbActive) latchAttach(); /* ボタンをフレームの途中で差し替えると相手とずれる */
 	}
 	if (rewindEnabled) {
@@ -4185,6 +4297,18 @@ JNIEXPORT void JNICALL JNI_FN(setScreenEffect)(JNIEnv* env, jclass clazz, jint f
 	(void) env;
 	(void) clazz;
 	atomic_store(&screenEffect, fx);
+}
+
+JNIEXPORT void JNICALL JNI_FN(setGamma)(JNIEnv* env, jclass clazz, jint percent) {
+	(void) env;
+	(void) clazz;
+	atomic_store(&gammaPercent, percent < 50 ? 50 : (percent > 200 ? 200 : percent));
+}
+
+JNIEXPORT void JNICALL JNI_FN(setPixelShift)(JNIEnv* env, jclass clazz, jboolean on) {
+	(void) env;
+	(void) clazz;
+	atomic_store(&pixelShift, on ? true : false);
 }
 
 JNIEXPORT void JNICALL JNI_FN(setFastForward)(JNIEnv* env, jclass clazz, jint speed) {

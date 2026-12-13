@@ -447,8 +447,29 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         textPaint.textSize = 36f * u
         textPaint.color = captionText
         // 3D 側はお気に入りのゲーム名に「★ 」が付いて届く（CartMenuActivity.intent）ので、こちらも付ける
-        val shown = (if (e.name in Library.favorites(lib)) "★ " else "") + e.nameWithoutExtension
-        val name = TextUtils.ellipsize(shown, textPaint, (captionRect.width() - 56f * u).coerceAtLeast(0f), TextUtils.TruncateAt.END).toString()
+        val shown = (if (e.name in Library.favorites(lib)) "★ " else "") + store.displayTitleNoExt(e.name)
+        // 新しく入ったゲームの印（このセッションだけ）：札の左端に brand 色のピルを描く。
+        // 名前はピルに重ならないよう、左右対称に同じ分だけ表示幅を狭めて真ん中に置く
+        var nameAvail = captionRect.width() - 56f * u
+        if (Library.isNew(e.name)) {
+            val label = context.getString(R.string.badge_new)
+            textPaint.textSize = 22f * u
+            val pillW = textPaint.measureText(label) + 24f * u
+            val pillH = 34f * u
+            val pill = RectF(captionRect.left + 14f * u, captionRect.centerY() - pillH / 2,
+                captionRect.left + 14f * u + pillW, captionRect.centerY() + pillH / 2)
+            paint.color = Color.rgb(106, 75, 196) // @color/brand（一覧の印の badge_bg と同じ色）
+            c.drawRoundRect(pill, 8f * u, 8f * u, paint)
+            textPaint.color = Color.WHITE
+            val pfm = textPaint.fontMetrics
+            val pillLineH = (ceil(-pfm.ascent / u - 0.001f) + ceil(pfm.descent / u - 0.001f)) * u
+            c.drawText(label, pill.centerX() - textPaint.measureText(label) / 2,
+                pill.top + (pillH - pillLineH) / 2f - pfm.ascent, textPaint)
+            textPaint.textSize = 36f * u
+            textPaint.color = captionText
+            nameAvail -= 2f * (pillW + 14f * u)
+        }
+        val name = TextUtils.ellipsize(shown, textPaint, nameAvail.coerceAtLeast(0f), TextUtils.TruncateAt.END).toString()
         // 字の位置はフォントの実測（FontMetrics）で、行の箱を札の上下中央に置く
         // （Godot 側の Label が縦中央で同じことをしている）
         // 行の高さはタブと同じく ascent と descent を別々に切り上げたもの
@@ -572,9 +593,10 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 val textW = (w * 0.84f).roundToInt().coerceAtLeast(10)
                 val availH = h * 0.86f
                 var fitSize = 15 * dp * s
+                val plateName = store.displayTitleNoExt(e.name)
                 fun nameLayout(): android.text.StaticLayout {
                     textPaint.textSize = fitSize
-                    return android.text.StaticLayout.Builder.obtain(e.nameWithoutExtension, 0, e.nameWithoutExtension.length, textPaint, textW)
+                    return android.text.StaticLayout.Builder.obtain(plateName, 0, plateName.length, textPaint, textW)
                         .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER).build()
                 }
                 var layout = nameLayout()

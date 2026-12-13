@@ -132,6 +132,8 @@
         <!-- 第29弾：画面を消しても動かし続ける（設定） -->
         <service android:name=".BgPlayService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <service android:name=".BgPlayDevService" android:exported="false" android:foregroundServiceType="mediaPlayback" android:process=":devcore" />
+        <service android:name=".Sw2PadService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <service android:name=".Sw2PadDevService" android:exported="false" android:foregroundServiceType="mediaPlayback" android:process=":devcore" />
         <!-- 第29弾：カメラで e-カードを写す -->
         <provider
             android:name=".AppFileProvider"
@@ -142,9 +144,48 @@
         </provider>
         <!-- 自動更新：PackageInstaller の結果を受け取る -->
         <receiver android:name=".Updater$UpdateReceiver" android:exported="false" />
+        <!-- ホーム画面ウィジェット：最近遊んだゲームを並べ、押すとそのゲームが始まる -->
+        <receiver android:name=".RecentGamesWidget" android:exported="false" android:label="@string/widget_recent_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/recent_widget_info" />
+        </receiver>
+        <service android:name=".RecentWidgetService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
+        <!-- クイック設定タイル：最後に遊んだゲームをそのまま起動する -->
+        <service android:name=".LastGameTileService" android:exported="true" android:icon="@mipmap/ic_launcher" android:label="@string/widget_recent_label" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true" />
+        </service>
+        <!-- ウィジェット配置時の設定画面（置く側のランチャーから呼ばれるため exported=true） -->
+        <activity android:name=".WidgetConfigActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".ReorderActivity" android:exported="false" />
+        <activity android:name=".PanelEditActivity" android:exported="false" />
+        <activity android:name=".HistoryActivity" android:exported="false" />
+        <activity android:name=".Sw2PadActivity" android:exported="false" />
+        <activity android:name=".DupesActivity" android:exported="false" />
         <activity android:name=".CheatsActivity" android:exported="false" />
+        <activity android:name=".StorageActivity" android:exported="false" />
+        <activity android:name=".AllBackupActivity" android:exported="false" />
+        <activity android:name=".SaveEditActivity" android:exported="false" />
         <activity android:name=".SkinBrowserActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
+        <activity android:name=".PokeTimerActivity" android:exported="false" />
+        <activity android:name=".PokeSaveViewerActivity" android:exported="false" />
+        <activity android:name=".PokeFrameSearchActivity" android:exported="false" />
+        <activity android:name=".PokeCalcActivity" android:exported="false" />
+        <activity android:name=".PokeGen2ViewerActivity" android:exported="false" />
+        <activity android:name=".PokeLiveViewerActivity" android:exported="false" />
+        <activity android:name=".PokeGen1WriteActivity" android:exported="false" />
+        <activity android:name=".PokeGen1WatchEditActivity" android:exported="false" />
+        <activity android:name=".PokeGen1ViewerActivity" android:exported="false" />
+        <activity android:name=".PokeGen1ConvertActivity" android:exported="false" />
+        <activity android:name=".PokeGen1GuideActivity" android:exported="false" />
     </application>
 </manifest>

@@ -1073,9 +1073,13 @@ static void netSlaveNormal(const struct NetMsg* m);
 /* 1 つ処理する。received には「相手から受け取った値」（両方が親になったとき用）を入れる */
 static void netService(void);
 #include "dmg07.c"
+#include "rfu.c"
 
 static void netHandle(const struct NetMsg* m, bool* gbReceived, uint16_t* gbValue) {
 	if (d7Handle(m)) {
+		return;
+	}
+	if (rfuNetHandle(m)) {
 		return;
 	}
 	switch (m->type) {
@@ -1666,6 +1670,7 @@ static void netRunFrame(void) {
 #endif
 	}
 	netMultiPoll(true);
+	rfuNetFrame();
 }
 
 static bool netStart(int role, const char* addr, int port) {
@@ -1703,6 +1708,7 @@ static bool netStart(int role, const char* addr, int port) {
 	for (int i = 0; i < NET_MAX_PEERS; ++i) atomic_store(&netPingUs[i], 0);
 	if (core->platform(core) == mPLATFORM_GBA) {
 		netGbaAttach(core->board);
+		rfuNetAttach(core->board); /* ワイヤレスアダプタを使うときはノーマルモードを差し替える */
 	} else if (d7Enabled) {
 		/* 4 人用アダプタ（DMG-07）：アダプタが時計を出すので、ふつうの GB の通信は使わない */
 		netActive = true;
@@ -1731,6 +1737,7 @@ static void netStop(void) {
 	if (!netActive) {
 		return;
 	}
+	rfuNetStop();
 	atomic_store(&netRunning, false);
 	if (netThreadStarted) {
 		pthread_join(netThread, NULL);

@@ -27,7 +27,7 @@ android {
         targetSdk 35
         versionCode buildNumber > 0 ? 100 + buildNumber : 3 // 新しい版ほど大きく（上書きで更新できるように）
         buildConfigField 'int', 'BUILD_NUMBER', "${buildNumber}"
-        versionName '1.0.8'
+        versionName '1.0.9'
 
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
@@ -144,4 +144,5 @@ dependencies {
     implementation 'io.github.awxkee:avif-coder:2.2.0'                  // AVIF を読めない端末（Android 11 以前など）でカートリッジのラベルを PNG に変換する
     implementation 'com.google.zxing:core:3.5.3'                          // 通信プレイの QR コードを作る
     implementation 'com.google.android.gms:play-services-code-scanner:16.1.0' // QR コードを読む（カメラの許可は不要）
+    implementation 'com.google.android.gms:play-services-auth:21.2.0' // Google ドライブ同期のサインインとトークン（ドライブ自体は素の HTTPS で呼ぶ）
 }

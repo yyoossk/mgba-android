@@ -71,14 +71,63 @@ object CheatFile {
         file.writeText(sb.toString())
     }
 
+    /**
+     * ファイルのバイト列を文字列にする（文字化け対策。取り込みは全てこれを通す）。
+     *   判定順：(1) BOM（UTF-8 / UTF-16LE / UTF-16BE）→ (2) 厳密な UTF-8 → (3) Shift_JIS → GBK → Big5 → EUC-KR → windows-1252
+     *   → (4) どれも合わなければ従来どおり UTF-8（置換あり）。
+     *   (3) の候補は、厳密デコードが成功し、置換文字（U+FFFD）・制御文字・私用領域（外字用の領域で、
+     *   標準の文字ではない）の文字を含まないものだけを採用する。
+     *   複数が成功する場合は順序の早い方を優先する（例：ハングルだけの EUC-KR は GBK でも読めてしまうため GBK になる）。
+     *   コード部分は ASCII なので、判定は主に名前のバイト列で決まる。変換はファイル全体に適用する。
+     */
+    fun decode(bytes: ByteArray): String {
+        fun strict(b: ByteArray, cs: java.nio.charset.Charset): String? = try {
+            cs.newDecoder()
+                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                .decode(java.nio.ByteBuffer.wrap(b)).toString()
+        } catch (e: java.nio.charset.CharacterCodingException) {
+            null
+        }
+
+        fun clean(s: String) = s.none {
+            it == '\uFFFD' || it.code == 0x7F || it.code in 0x80..0x9F || it.code in 0xE000..0xF8FF ||
+                (it.code < 0x20 && it != '\t' && it != '\n' && it != '\r')
+        }
+
+        fun charset(name: String) = runCatching { java.nio.charset.Charset.forName(name) }.getOrNull()
+
+        // (1) BOM があればそれに従う
+        if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) {
+            strict(bytes.copyOfRange(3, bytes.size), Charsets.UTF_8)?.let { return it }
+        }
+        if (bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()) {
+            charset("UTF-16LE")?.let { cs -> strict(bytes.copyOfRange(2, bytes.size), cs)?.let { return it } }
+        }
+        if (bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) {
+            charset("UTF-16BE")?.let { cs -> strict(bytes.copyOfRange(2, bytes.size), cs)?.let { return it } }
+        }
+        // (2) 厳密な UTF-8
+        strict(bytes, Charsets.UTF_8)?.let { return it }
+        // (3) 候補を順に試す
+        for (name in listOf("Shift_JIS", "GBK", "Big5", "EUC-KR", "windows-1252")) {
+            val cs = charset(name) ?: continue
+            val s = strict(bytes, cs) ?: continue
+            if (clean(s)) return s
+        }
+        // (4) どれも合わなければ従来どおり
+        return String(bytes, Charsets.UTF_8)
+    }
+
     /** libretro 形式（.cht）を読む */
     fun parseCht(text: String): List<Cheat> {
         val map = HashMap<String, String>()
         for (line in text.lines()) {
             val i = line.indexOf('=')
-            if (i > 0) map[line.substring(0, i).trim()] = line.substring(i + 1).trim().trim('"')
+            if (i > 0) map[line.substring(0, i).trim()] = unquoteCht(line.substring(i + 1).trim())
         }
-        val n = map["cheats"]?.toIntOrNull() ?: 0
+        // 件数の宣言が異常に大きいファイルでも画面が固まらないよう打ち切る（実際の .cht は多くても数百件）
+        val n = (map["cheats"]?.toIntOrNull() ?: 0).coerceIn(0, 10000)
         return (0 until n).mapNotNull { i ->
             val code = map["cheat${i}_code"] ?: return@mapNotNull null
             Cheat(
@@ -88,6 +137,262 @@ object CheatFile {
             )
         }
     }
+
+    /** .cht の値の "…" を外し、\" と \\ のエスケープを戻す（引用符の無い値・途中の \ はそのまま） */
+    private fun unquoteCht(v: String): String {
+        if (v.length < 2 || !v.startsWith('"') || !v.endsWith('"')) return v
+        val inner = v.substring(1, v.length - 1)
+        val sb = StringBuilder(inner.length)
+        var j = 0
+        while (j < inner.length) {
+            val ch = inner[j]
+            if (ch == '\\' && j + 1 < inner.length && (inner[j + 1] == '"' || inner[j + 1] == '\\')) {
+                sb.append(inner[j + 1])
+                j += 2
+            } else {
+                sb.append(ch)
+                j++
+            }
+        }
+        return sb.toString()
+    }
+
+    /**
+     * libretro 形式（.cht）にする。戻り値は（テキスト, 落ちた形式指定の数）。
+     *   名前 → cheatN_desc（" と \ をエスケープして引用符で囲む）、コードの行は '+' でつなぐ、オン・オフ → cheatN_enable。
+     *   コードの形式の指定（directive。GSAv1・PARv3 など）は、.cht に対応する項目が無いため落とし、数えて返す
+     *   （libretro 側の cheatN_type は「値をどう変えるか」の種類で、コードの形式とは別物なので流用しない）。
+     *   落とした数は呼び出し側が利用者へ知らせる（黙って落とさない）
+     */
+    fun toCht(list: List<Cheat>): Pair<String, Int> {
+        var dropped = 0
+        val sb = StringBuilder()
+        sb.append("cheats = ").append(list.size).append('\n')
+        list.forEachIndexed { i, c ->
+            if (c.directive.isNotEmpty()) dropped++
+            val desc = c.name.replace('\n', ' ').replace("\\", "\\\\").replace("\"", "\\\"")
+            val code = c.codes.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("+")
+            sb.append('\n')
+            sb.append("cheat").append(i).append("_desc = \"").append(desc).append("\"\n")
+            sb.append("cheat").append(i).append("_code = \"").append(code).append("\"\n")
+            sb.append("cheat").append(i).append("_enable = ").append(if (c.enabled) "true" else "false").append('\n')
+        }
+        return sb.toString() to dropped
+    }
+
+    /**
+     * 重複判定用の、コードの集合（行ごとに前後の空白を除いて大文字化し、空行を除いたもの。並び順は見ない）。
+     * 名前と形式の指定（directive）は判定に入れない：同じコードが別の名前でも重複とする
+     */
+    fun codeKey(codes: String): Set<String> =
+        codes.lines().map { it.trim().uppercase(java.util.Locale.ROOT) }.filter { it.isNotEmpty() }.toSet()
+
+    /**
+     * ピン留めの鍵：重複判定と同じ正規化したコードの集合（codeKey）を、決まった並びで 1 つの文字列にしたもの。
+     * コードが同じ組は同じ鍵になる（＝ピン留めの状態も共有する）。名前は鍵に入れないので、名前だけの変更では外れない。
+     * コードが空の組は ""（ピン留めできない）
+     */
+    fun pinKey(codes: String): String = codeKey(codes).sorted().joinToString("\n")
+
+    /** そのコードの組がすでに一覧にあるか（コードが空の組は重複としない） */
+    fun hasSameCodes(list: List<Cheat>, codes: String): Boolean {
+        val key = codeKey(codes)
+        return key.isNotEmpty() && list.any { codeKey(it.codes) == key }
+    }
+
+    /**
+     * 取り込んだチートを既存の一覧へ、重複を除いて足す。
+     *   既存の一覧の内容と並びは変えず、新しいものだけを後ろへ足す。
+     *   取り込む側の中に重複がある場合も、足すたびに判定の集合が増えるので、後ろのものが落ちる。
+     *   戻り値は（足した数, 重複で見送った数）
+     */
+    fun mergeNew(existing: MutableList<Cheat>, incoming: List<Cheat>): Pair<Int, Int> {
+        val seen = HashSet<Set<String>>()
+        for (c in existing) {
+            val k = codeKey(c.codes)
+            if (k.isNotEmpty()) seen += k
+        }
+        var added = 0
+        var skipped = 0
+        for (c in incoming) {
+            val k = codeKey(c.codes)
+            if (k.isNotEmpty() && !seen.add(k)) {
+                skipped++
+                continue
+            }
+            existing += c
+            added++
+        }
+        return added to skipped
+    }
+}
+
+/**
+ * 検索の絞り込み：名前かコードに（大文字小文字を区別せず）部分一致するチートの、モデル側の番号の一覧。
+ * 表示専用で、モデル自体は並べ替えも書き換えもしない。画面側は必ずこの番号を介してモデルを触る
+ */
+internal fun cheatFilterIndices(cheats: List<Cheat>, query: String): List<Int> {
+    val q = query.trim().lowercase()
+    if (q.isEmpty()) return cheats.indices.toList()
+    return cheats.indices.filter { i ->
+        val c = cheats[i]
+        c.name.lowercase().contains(q) || c.codes.lowercase().contains(q)
+    }
+}
+
+/**
+ * 並べ替え：モデル側の番号 index のチートを delta（-1＝上・+1＝下）へ 1 つ動かす。
+ * 隣と入れ替えるだけで、組の中身（名前・コード・オンオフ・形式）には触らない。
+ * 端（先頭を上・末尾を下）や範囲外では何もせず false を返す
+ */
+internal fun cheatMove(list: MutableList<Cheat>, index: Int, delta: Int): Boolean {
+    val target = index + delta
+    if (index !in list.indices || target !in list.indices) return false
+    val tmp = list[index]
+    list[index] = list[target]
+    list[target] = tmp
+    return true
+}
+
+/**
+ * 表示順：絞り込みで残ったもの（モデルの番号）を、ピン留めしたものを先に・残りを後に並べ替えたもの。
+ * どちらの組の中でもファイルの並びのまま（安定）。表示専用で、ファイルの並び自体は変えない。
+ * ピン留めが 1 つも無ければ、絞り込みの結果そのまま（従来どおり）
+ */
+internal fun cheatDisplayIndices(cheats: List<Cheat>, query: String, pins: Set<String>): List<Int> {
+    val idx = cheatFilterIndices(cheats, query)
+    if (pins.isEmpty()) return idx
+    return idx.filter { CheatFile.pinKey(cheats[it].codes) in pins } +
+        idx.filterNot { CheatFile.pinKey(cheats[it].codes) in pins }
+}
+
+/**
+ * ピン留めの記録を、今の一覧に残っている組だけに絞る（消えた組・コードが変わった組のピンは落とす）。
+ * 絞った結果が変わったら true
+ */
+internal fun cheatPrunePins(cheats: List<Cheat>, pins: MutableSet<String>): Boolean {
+    val alive = cheats.mapTo(HashSet()) { CheatFile.pinKey(it.codes) }
+    return pins.retainAll(alive)
+}
+
+/** 形式チェックで見つかった問題（line は入力された文章での 1 始まりの行番号、reason は下の定数） */
+internal data class CheatCodeProblem(val line: Int, val reason: Int)
+
+internal const val CHEAT_PROBLEM_CHAR = 1   // 16 進数でない文字がある
+internal const val CHEAT_PROBLEM_LENGTH = 2 // 桁数が合わない
+internal const val CHEAT_PROBLEM_FORMAT = 3 // 相手の機種（GB / GBA）の形式で書かれている
+
+private fun cheatIsHex(c: Char) = c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F'
+
+/** from から連続する 16 進文字の数（ネイティブの hex32 / hex16 / hex8 は「先頭 N 文字が全て 16 進」が条件） */
+private fun cheatHexRun(s: String, from: Int): Int {
+    var n = 0
+    while (from + n < s.length && cheatIsHex(s[from + n])) n++
+    return n
+}
+
+/**
+ * GBA の 1 行の形（GBACheatAddLine の自動判定と、各形式の読み取り関数の和集合を写したもの）。
+ *   XXXXXXXX:XX…      生（VBA）。':' の後は 16 進 2 文字ひと組が 1・2・4 組だけ（3 組はだめ。組の後ろは見ない）
+ *   XXXXXXXX XXXX     CodeBreaker（2 つ目の空白の後ろは見ない）
+ *   XXXXXXXX XXXXXXXX GameShark / Action Replay（後ろは見ない）
+ *   区切りの空白が無い 12 桁・16 桁も、自動判定は同じ読み方をするので通る。
+ * 値そのものの正しさ（復号して命令として成り立つか、フックの重複など）は見ない。
+ * そこは行ごとに変わる暗号化の状態に依存し、真似すると「本当は使えるコード」を弾く恐れがあるため広く受ける。
+ * ゲーム中は従来どおりネイティブの detectCheatType が値まで見る
+ */
+private fun cheatGbaShapeOk(line: String): Boolean {
+    if (cheatHexRun(line, 0) < 8) return false
+    var i = 8
+    if (i < line.length && line[i] == ':') {
+        val run = cheatHexRun(line, i + 1)
+        val width = if (run >= 8) 4 else run / 2
+        return width == 1 || width == 2 || width == 4
+    }
+    while (i < line.length && (line[i] == ' ' || line[i] == '\t' || line[i] == '\r')) i++
+    if (cheatHexRun(line, i) < 4) return false
+    i += 4
+    if (i >= line.length || line[i] == ' ' || line[i] == '\t' || line[i] == '\r') return true
+    return cheatHexRun(line, i) >= 4
+}
+
+/** GB の Game Genie の形（XXX-XXX か XXX-XXX-XXX。ちょうどこの形だけが通る） */
+private fun cheatGameGenieOk(line: String): Boolean {
+    val parts = line.split('-')
+    return (parts.size == 2 || parts.size == 3) && parts.all { it.length == 3 && it.all(::cheatIsHex) }
+}
+
+/**
+ * GB の 1 行の形（GBCheatAddLine の自動判定と、各形式の読み取り関数の和集合を写したもの）。
+ *   XXXX:…        生（VBA）。':' の後ろはネイティブ側の都合で実質見ないので、そのまま通る
+ *   XXXXXX-XX     CodeBreaker（後ろは見ない）
+ *   XXXXXXXX      GameShark（後ろは見ない）
+ *   XXX-XXX(-XXX) Game Genie
+ * GBA と同じく、値そのものの正しさは見ない（GB 側は値で落ちる経路自体が無い）
+ */
+private fun cheatGbShapeOk(line: String): Boolean {
+    if (cheatHexRun(line, 0) >= 4) {
+        var i = 4
+        if (i < line.length && line[i] == ':') return true
+        if (cheatHexRun(line, i) < 2) return false
+        i += 2
+        if (i < line.length && line[i] == '-') return cheatHexRun(line, i + 1) >= 2
+        return cheatHexRun(line, i) >= 2
+    }
+    return cheatGameGenieOk(line)
+}
+
+/**
+ * GB 専用の形（GBA では読めない形）かどうか。
+ * GB の GameShark は後ろの余りを見ないため、「8 桁＋余り」の行まで GB の形としてしまうと、
+ * GBA の桁不足と取り違える。ここでは GB の読み方で余りなく読める形だけを「GB の形式」とする
+ *   XXXXXXXX      GameShark（ちょうど 8 桁）
+ *   XXXXXX-XX     CodeBreaker（ちょうどこの形）
+ *   XXX-XXX(-XXX) Game Genie
+ *   XXXX:…        生（VBA。':' の後ろは GB 側の都合で見ない）
+ */
+private fun cheatGbDistinctShape(line: String): Boolean {
+    if (cheatGameGenieOk(line)) return true
+    if (line.length == 8 && line.all(::cheatIsHex)) return true
+    if (line.length == 9 && line[6] == '-' && cheatHexRun(line, 0) == 6 && cheatHexRun(line, 7) == 2) return true
+    return cheatHexRun(line, 0) == 4 && line.length > 4 && line[4] == ':'
+}
+
+private fun cheatGbaLineProblem(line: String): Int? {
+    if (cheatGbaShapeOk(line)) return null
+    // GB 専用の形で書かれているなら「このゲームでは使えない形式」
+    if (cheatGbDistinctShape(line)) return CHEAT_PROBLEM_FORMAT
+    return if (line.any { !cheatIsHex(it) && it != ' ' && it != '\t' && it != '\r' && it != ':' }) {
+        CHEAT_PROBLEM_CHAR
+    } else {
+        CHEAT_PROBLEM_LENGTH
+    }
+}
+
+private fun cheatGbLineProblem(line: String): Int? {
+    if (cheatGbShapeOk(line)) return null
+    return if (line.any { !cheatIsHex(it) && it != ' ' && it != '\t' && it != '\r' && it != ':' && it != '-' }) {
+        CHEAT_PROBLEM_CHAR
+    } else {
+        CHEAT_PROBLEM_LENGTH
+    }
+}
+
+/**
+ * 手入力コードの形式チェック（編集ダイアログの保存時だけに使う。取り込みは従来どおり緩いまま）。
+ * 通らない行があれば最初の 1 つを行番号つきで返す。空行はネイティブと同じく飛ばす。
+ * 行の切り分けと前後の空白の扱いは、保存（CheatFile.save の行ごとの trim）と同じ物差しにする
+ */
+internal fun cheatValidateCodes(codes: String, gba: Boolean): CheatCodeProblem? {
+    var any = false
+    for ((idx, raw) in codes.split('\n').withIndex()) {
+        val line = raw.trim()
+        if (line.isEmpty()) continue
+        any = true
+        val reason = if (gba) cheatGbaLineProblem(line) else cheatGbLineProblem(line)
+        if (reason != null) return CheatCodeProblem(idx + 1, reason)
+    }
+    return if (any) null else CheatCodeProblem(1, CHEAT_PROBLEM_LENGTH)
 }
 
 /** チートの一覧・追加・編集 */
@@ -101,17 +406,68 @@ class CheatsActivity : AppCompatActivity() {
     private lateinit var adapter: RecyclerView.Adapter<RecyclerView.ViewHolder>
     private val inGame get() = intent.getBooleanExtra(EXTRA_IN_GAME, false)
 
+    /** この画面のゲームが GBA か（ゲーム中は動いているコア、それ以外は ROM の判定。Library.platformOf と同じ物差し） */
+    private fun isGbaPlatform(): Boolean {
+        if (inGame) return NativeLib.getPlatform() == 0
+        val e = store.listRoms().firstOrNull { it.name == romName }
+        if (e != null) return Library.platformOf(store, e) == 0
+        return romName.substringAfterLast('.').lowercase() in setOf("gba", "agb", "mb")
+    }
+    private var query = ""
+    private val filtered = ArrayList<Int>()
+    private var emptyText: TextView? = null
+    /** ピン留めした組の鍵の集合（CheatFile.pinKey）。チートファイルの外（RomStore）にだけ置く */
+    private var pins: MutableSet<String> = mutableSetOf()
+
+    /** 取り込みで受け付けるファイルの上限（チートのテキストとして十分すぎる大きさ） */
+    private val maxImportBytes = 16 * 1024 * 1024
+
+    /** 選ばれたファイルを上限つきで読む（* / * で選べるため、巨大なファイルや読めないファイルで落ちないように） */
+    private fun readPickedCapped(uri: android.net.Uri, maxBytes: Int): ByteArray? = runCatching {
+        contentResolver.openInputStream(uri)?.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(64 * 1024)
+            var total = 0
+            var bytes: ByteArray? = null
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) { bytes = out.toByteArray(); break }
+                total += n
+                if (total > maxBytes) break
+                out.write(buf, 0, n)
+            }
+            bytes
+        }
+    }.getOrNull()
+
     private val importFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val text = contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: return@registerForActivityResult
+            val picked = readPickedCapped(uri, maxImportBytes) ?: return@registerForActivityResult
+            val text = CheatFile.decode(picked)
             val name = store.displayName(uri)?.lowercase() ?: ""
             val added = if (name.endsWith(".cht")) CheatFile.parseCht(text) else {
                 val tmp = File(cacheDir, "import.cheats").apply { writeText(text) }
                 CheatFile.load(tmp)
             }
-            cheats.addAll(added)
-            saveAll()
-            Toast.makeText(this, getString(R.string.cheat_imported, added.size), Toast.LENGTH_SHORT).show()
+            val (n, skipped) = CheatFile.mergeNew(cheats, added)
+            if (n > 0) saveAll()
+            toastImportResult(n, skipped)
+        }
+    }
+
+    /** 書き出しの形式（false = mGBA 形式＝従来どおり、true = libretro 形式）。exportCheatsFile が起動前に決める */
+    private var exportLibretro = false
+
+    /** 書き出し先（SAF）。選んだ形式のテキストで、そのまま取り込み直せる */
+    private val exportCheats = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) {
+            val (text, dropped) = if (exportLibretro) CheatFile.toCht(cheats) else cheatsText() to 0
+            val ok = runCatching {
+                contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                    ?: throw java.io.IOException("no stream")
+            }.isSuccess
+            Toast.makeText(this, if (ok) R.string.cheat_exported else R.string.cheat_export_failed, Toast.LENGTH_SHORT).show()
+            if (ok && dropped > 0) toastDroppedDirectives(dropped)
         }
     }
 
@@ -119,14 +475,20 @@ class CheatsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         OledBlack.apply(this) // 有機EL の本当の黒（夜の面だけ・setContentView より前）
         setContentView(R.layout.activity_settings)
+        // 検索欄が先頭にあっても、画面を開いただけでキーボードを出さない（欄を押したときは通常どおり出る）
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         val toolbar = findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar)
         setSupportActionBar(toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         toolbar.setNavigationOnClickListener { finish() }
+        BatteryIndicator.inToolbar(this, toolbar) // バッテリー残量（全てのメニューで共用）
         store = RomStore(this)
         romName = intent.getStringExtra(EXTRA_ROM) ?: run { finish(); return }
         title = getString(R.string.cheat_title)
         cheats = CheatFile.load(store.cheatFile(romName))
+        pins = store.cheatPins(romName).toMutableSet()
+        // 前回の記録のうち、今の一覧に無い組のピン留めはここで落としておく
+        if (cheatPrunePins(cheats, pins)) store.setCheatPins(romName, pins)
 
         val container = findViewById<ViewGroup>(R.id.container)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -144,6 +506,49 @@ class CheatsActivity : AppCompatActivity() {
         }
         buttons.addView(row(button(R.string.cheat_online) { searchOnline() }, button(R.string.cheat_db) { searchDatabase() }))
         buttons.addView(row(button(R.string.cheat_import) { importFile.launch(arrayOf("*/*")) }, button(R.string.cheat_add) { edit(null) }))
+        buttons.addView(row(button(R.string.cheat_export) { exportCheatsFile() }, button(R.string.cheat_share) { shareCheats() }))
+        buttons.addView(row(button(R.string.cheat_all_on) { setAllEnabled(true) }, button(R.string.cheat_all_off) { setAllEnabled(false) }))
+        buttons.addView(row(button(R.string.cheat_qr_share) { shareByQr() }, button(R.string.cheat_qr_import) { importByQr() }))
+        buttons.addView(row(button(R.string.cheat_preset) { showPresets() }))
+        // 名前（とコード）で絞り込む検索欄。打つたびに表示だけを絞り、モデルは触らない
+        val search = EditText(this).apply {
+            setHint(R.string.cheat_search_hint)
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT
+            val p = (12 * resources.displayMetrics.density).toInt()
+            setPadding(p, p / 2, p, p / 2)
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    query = s?.toString().orEmpty()
+                    refilter()
+                }
+            })
+        }
+        root.addView(search)
+        // チート全体のオン・オフ（マスター）。個別のチェックはそのまま残り、効かせるかどうかだけを切り替える
+        val masterRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            val p = (12 * resources.displayMetrics.density).toInt()
+            setPadding(p, p / 2, p, p / 2)
+            addView(CheckBox(this@CheatsActivity).apply {
+                isChecked = store.cheatsMaster(romName)
+                setOnCheckedChangeListener { _, on ->
+                    store.setCheatsMaster(romName, on)
+                    // ゲーム中なら、その場で効かせる（オフ＝全部外す、オン＝ファイルから読み直す）。
+                    // 個別の切り替えと同じく、画面を閉じたときの onResume でも同じ門番つきの読み直しが走る
+                    if (inGame) NativeLib.loadCheats(store.cheatLoadPath(romName))
+                }
+            })
+            addView(TextView(this@CheatsActivity).apply {
+                setText(R.string.cheat_master)
+                textSize = 16f
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+        }
+        root.addView(masterRow)
         root.addView(buttons)
         val list = RecyclerView(this)
         list.layoutManager = LinearLayoutManager(this)
@@ -157,30 +562,60 @@ class CheatsActivity : AppCompatActivity() {
                     layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                     setBackgroundResource(android.R.drawable.list_selector_background)
                     addView(CheckBox(parent.context))
-                    addView(TextView(parent.context).apply {
-                        textSize = 16f
+                    addView(LinearLayout(parent.context).apply {
+                        orientation = LinearLayout.VERTICAL
                         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        addView(TextView(parent.context).apply {
+                            textSize = 16f
+                            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                        })
+                        // メモ（あれば名前の下に小さく出す。無ければ出さない）
+                        addView(TextView(parent.context).apply {
+                            textSize = 12f
+                            maxLines = 2
+                            ellipsize = android.text.TextUtils.TruncateAt.END
+                            visibility = android.view.View.GONE
+                            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                        })
                     })
                 }
                 return object : RecyclerView.ViewHolder(row) {}
             }
 
-            override fun getItemCount() = cheats.size
+            override fun getItemCount() = filtered.size
 
             override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
                 val row = holder.itemView as LinearLayout
                 val check = row.getChildAt(0) as CheckBox
-                val text = row.getChildAt(1) as TextView
-                val c = cheats[position]
+                val col = row.getChildAt(1) as LinearLayout
+                val text = col.getChildAt(0) as TextView
+                val memoText = col.getChildAt(1) as TextView
+                // 表示位置 → モデル側の番号（filtered 経由）。チェックはモデルの実体そのものを触る
+                val modelIndex = filtered[position]
+                val c = cheats[modelIndex]
                 check.setOnCheckedChangeListener(null)
                 check.isChecked = c.enabled
                 check.setOnCheckedChangeListener { _, on -> c.enabled = on; saveAll(notify = false) }
-                text.text = c.name + "\n" + c.codes.lines().first() + if (c.codes.lines().size > 1) " …" else ""
-                row.setOnClickListener { edit(holder.bindingAdapterPosition) }
+                text.text = (if (isPinned(c)) "★ " else "") + c.name + "\n" + c.codes.lines().first() + if (c.codes.lines().size > 1) " …" else ""
+                // メモはコードの組を鍵に引く（表示位置ではなく組そのもので引くので、絞り込み・ピン留めの並び・並べ替えでもずれない）
+                val memo = store.cheatMemo(romName, c.codes)
+                memoText.text = memo.replace('\n', ' ')
+                memoText.visibility = if (memo.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
+                row.setOnClickListener { edit(modelIndex) }
             }
         }
         list.adapter = adapter
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        emptyText = TextView(this).apply {
+            setText(R.string.cheat_search_none)
+            val p = (12 * resources.displayMetrics.density).toInt()
+            setPadding(p, p, p, p)
+            textSize = 14f
+            gravity = Gravity.CENTER
+            visibility = android.view.View.GONE
+        }
+        root.addView(emptyText)
+        refilter()
         root.addView(TextView(this).apply {
             setText(R.string.cheat_help)
             val p = (12 * resources.displayMetrics.density).toInt()
@@ -255,15 +690,16 @@ class CheatsActivity : AppCompatActivity() {
                     .setTitle(R.string.cheat_db)
                     .setItems(ranked.map { it.first.substringBeforeLast('.') }.toTypedArray()) { _, which ->
                         val uri = ranked[which].second
-                        val text = contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: return@setItems
+                        val picked = readPickedCapped(uri, maxImportBytes) ?: return@setItems
+                        val text = CheatFile.decode(picked)
                         val added = if (ranked[which].first.lowercase().endsWith(".cht")) CheatFile.parseCht(text) else {
                             val tmp = File(cacheDir, "import.cheats").apply { writeText(text) }
                             CheatFile.load(tmp)
                         }
                         added.forEach { it.enabled = false }
-                        cheats.addAll(added)
-                        saveAll()
-                        Toast.makeText(this, getString(R.string.cheat_imported, added.size), Toast.LENGTH_SHORT).show()
+                        val (n, skipped) = CheatFile.mergeNew(cheats, added)
+                        if (n > 0) saveAll()
+                        toastImportResult(n, skipped)
                     }
                     .setNeutralButton(R.string.cheat_db_pick) { _, _ -> pickDbFolder.launch(null) }
                     .setNegativeButton(android.R.string.cancel, null)
@@ -341,9 +777,9 @@ class CheatsActivity : AppCompatActivity() {
                 val items = ArrayList<Pair<String, () -> Unit>>()
                 if (oe.isNotEmpty()) items += "OpenEmu（${oe.size}）" to {
                     oe.forEach { it.enabled = false }
-                    cheats.addAll(oe)
-                    saveAll()
-                    Toast.makeText(this, getString(R.string.cheat_imported, oe.size), Toast.LENGTH_SHORT).show()
+                    val (n, skipped) = CheatFile.mergeNew(cheats, oe)
+                    if (n > 0) saveAll()
+                    toastImportResult(n, skipped)
                 }
                 for ((n, u, _) in ranked) items += ("libretro：" + n.substringBeforeLast('.')) to { downloadCht(u) }
                 // 見つからないとき・ほかを探したいとき：名前を入れて探す（地域の合うものを先に並べ、日本のソフトでは全部から探す）
@@ -408,20 +844,383 @@ class CheatsActivity : AppCompatActivity() {
                 }
                 val added = CheatFile.parseCht(text)
                 added.forEach { it.enabled = false }
-                cheats.addAll(added)
-                saveAll()
-                Toast.makeText(this, getString(R.string.cheat_imported, added.size), Toast.LENGTH_SHORT).show()
+                val (n, skipped) = CheatFile.mergeNew(cheats, added)
+                if (n > 0) saveAll()
+                toastImportResult(n, skipped)
             }
         }.apply { isDaemon = true }.start()
     }
 
     private fun saveAll(notify: Boolean = true) {
         CheatFile.save(store.cheatFile(romName), cheats)
-        if (notify) adapter.notifyDataSetChanged()
+        // 消えた組・コードが変わった組のピン留めは、ここで落とす（ピン留めの記録はファイルの外にある）
+        if (cheatPrunePins(cheats, pins)) store.setCheatPins(romName, pins)
+        // コードの編集・組の削除で孤児になったメモも同じく落とす（メモの記録もファイルの外にある）
+        store.pruneCheatMemos(romName, cheats)
+        // プリセットも同じく、今の一覧に無い組の分を落とす（組が残らないプリセット自体も落とす）
+        store.pruneCheatPresets(romName, cheats)
+        if (notify) refilter()
+    }
+
+    /** その組がピン留めされているか（コードが空の組はピン留めできない） */
+    private fun isPinned(c: Cheat): Boolean {
+        val k = CheatFile.pinKey(c.codes)
+        return k.isNotEmpty() && k in pins
+    }
+
+    /**
+     * ピン留めの付け外し。チートファイルには一切触らず、記録（RomStore）だけを書き換えて表示を並べ直す。
+     * 編集ダイアログで付け外しした時点で効く（行のチェックや全体の切り替えと同じ即時反映）
+     */
+    private fun setPinned(c: Cheat, on: Boolean) {
+        val k = CheatFile.pinKey(c.codes)
+        if (k.isEmpty()) return
+        val changed = if (on) pins.add(k) else pins.remove(k)
+        if (changed) {
+            store.setCheatPins(romName, pins)
+            refilter()
+        }
+    }
+
+    /** 検索の絞り込みとピン留めの並びを今のモデルから作り直し、一覧と「見つかりません」の表示を更新する。検索文字は保持される */
+    private fun refilter() {
+        filtered.clear()
+        filtered.addAll(cheatDisplayIndices(cheats, query, pins))
+        emptyText?.visibility = if (query.isNotBlank() && filtered.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
+        if (::adapter.isInitialized) adapter.notifyDataSetChanged()
+    }
+
+    /** 取り込みの結果を知らせる（足した数と、重複で見送った数） */
+    private fun toastImportResult(added: Int, skipped: Int) {
+        if (skipped > 0) {
+            Toast.makeText(this, getString(R.string.cheat_imported_skipped, added, skipped), Toast.LENGTH_LONG).show()
+        } else {
+            Toast.makeText(this, getString(R.string.cheat_imported, added), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** 全てのチートをまとめてオン／オフにする（チェックを 1 つずつ切り替えるのと全く同じ保存経路） */
+    private fun setAllEnabled(on: Boolean) {
+        if (cheats.isEmpty()) {
+            Toast.makeText(this, R.string.cheat_none, Toast.LENGTH_SHORT).show()
+            return
+        }
+        cheats.forEach { it.enabled = on }
+        saveAll()
+    }
+
+    /** 今のオン・オフの組み合わせ（組の鍵 → オン・オフ）。鍵はメモ・ピン留めと共通（コードの組から作る）。コードが空の組は鍵が無いので入れない */
+    private fun currentCombination(): Map<String, Boolean> {
+        val states = LinkedHashMap<String, Boolean>()
+        for (c in cheats) {
+            val k = store.cheatMemoKey(c.codes)
+            if (k.isNotEmpty()) states[k] = c.enabled
+        }
+        return states
+    }
+
+    /**
+     * プリセットの適用：プリセットに記録のある組だけ、記録されたオン・オフにする。
+     * プリセットに無い組（保存した後に足した組）は今のままにする。個別のチェックを切り替えるのと同じく saveAll で保存する
+     */
+    private fun applyPreset(presetName: String) {
+        val states = store.cheatPreset(romName, presetName) ?: return
+        for (c in cheats) {
+            val target = states[store.cheatMemoKey(c.codes)] ?: continue
+            c.enabled = target
+        }
+        saveAll()
+        Toast.makeText(this, R.string.cheat_preset_applied, Toast.LENGTH_SHORT).show()
+    }
+
+    /** プリセットの一覧（選ぶと操作が出る）と、今の組み合わせを保存する入口 */
+    private fun showPresets() {
+        val names = store.cheatPresetNames(romName)
+        val b = PadDialog(this).setTitle(R.string.cheat_preset)
+        if (names.isEmpty()) b.setMessage(R.string.cheat_preset_none)
+        else b.setItems(names.toTypedArray()) { _, which -> presetActions(names[which]) }
+        b.setNeutralButton(R.string.cheat_preset_save_current) { _, _ -> saveCurrentPreset() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** プリセット1件の操作（適用・名前を変える・削除） */
+    private fun presetActions(presetName: String) {
+        PadDialog(this)
+            .setTitle(presetName)
+            .setItems(arrayOf(getString(R.string.cheat_preset_apply), getString(R.string.cheat_preset_rename), getString(R.string.rom_delete))) { _, which ->
+                when (which) {
+                    0 -> applyPreset(presetName)
+                    1 -> renamePreset(presetName)
+                    2 -> PadDialog(this)
+                        .setMessage(getString(R.string.cheat_preset_delete_confirm, presetName))
+                        .setPositiveButton(R.string.rom_delete) { _, _ -> store.deleteCheatPreset(romName, presetName) }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** 今の組み合わせに名前を付けて保存する。同名があれば上書きを確認する */
+    private fun saveCurrentPreset() {
+        val input = EditText(this).apply {
+            setSingleLine()
+            setHint(R.string.cheat_preset_name_hint)
+        }
+        PadDialog(this)
+            .setTitle(R.string.cheat_preset_save_current)
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val presetName = input.text.toString().trim()
+                if (presetName.isEmpty()) {
+                    Toast.makeText(this, R.string.cheat_preset_name_empty, Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val states = currentCombination()
+                if (states.isEmpty()) {
+                    Toast.makeText(this, R.string.cheat_none, Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                if (store.cheatPreset(romName, presetName) != null) {
+                    PadDialog(this)
+                        .setMessage(getString(R.string.cheat_preset_overwrite, presetName))
+                        .setPositiveButton(android.R.string.ok) { _, _ ->
+                            store.saveCheatPreset(romName, presetName, states)
+                            Toast.makeText(this, R.string.cheat_preset_saved, Toast.LENGTH_SHORT).show()
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                } else {
+                    store.saveCheatPreset(romName, presetName, states)
+                    Toast.makeText(this, R.string.cheat_preset_saved, Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** プリセットの名前を変える。空なら何もしない、同名が既にある場合は知らせて変えない */
+    private fun renamePreset(presetName: String) {
+        val input = EditText(this).apply {
+            setSingleLine()
+            setText(presetName)
+            setHint(R.string.cheat_preset_name_hint)
+        }
+        PadDialog(this)
+            .setTitle(R.string.cheat_preset_rename)
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val newName = input.text.toString().trim()
+                when {
+                    newName.isEmpty() -> Toast.makeText(this, R.string.cheat_preset_name_empty, Toast.LENGTH_SHORT).show()
+                    newName == presetName -> Unit
+                    !store.renameCheatPreset(romName, presetName, newName) ->
+                        Toast.makeText(this, R.string.cheat_preset_name_taken, Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** 一覧全体を mGBA 形式のテキストにする（書き出し・共有用。そのまま取り込み直せる形） */
+    private fun cheatsText(): String {
+        val tmp = File(cacheDir, "export.cheats")
+        CheatFile.save(tmp, cheats)
+        return tmp.readText()
+    }
+
+    /** 書き出し・共有の形式を選ばせる（mGBA 形式を先に並べる＝従来どおりが既定の位置） */
+    private fun chooseCheatFormat(onPick: (libretro: Boolean) -> Unit) {
+        PadDialog(this)
+            .setTitle(R.string.cheat_export_format)
+            .setItems(arrayOf(getString(R.string.cheat_format_mgba), getString(R.string.cheat_format_libretro))) { _, which -> onPick(which == 1) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** libretro 形式に落とした形式指定の数を知らせる（黙って落とさない） */
+    private fun toastDroppedDirectives(dropped: Int) {
+        Toast.makeText(this, getString(R.string.cheat_export_dropped, dropped), Toast.LENGTH_LONG).show()
+    }
+
+    private fun exportCheatsFile() {
+        if (cheats.isEmpty()) {
+            Toast.makeText(this, R.string.cheat_export_empty, Toast.LENGTH_SHORT).show()
+            return
+        }
+        chooseCheatFormat { libretro ->
+            exportLibretro = libretro
+            exportCheats.launch(romName.substringBeforeLast('.') + if (libretro) ".cht" else ".cheats")
+        }
+    }
+
+    /** テキストとして他のアプリへ送る（ログの共有と同じ流儀） */
+    private fun shareCheats() {
+        if (cheats.isEmpty()) {
+            Toast.makeText(this, R.string.cheat_export_empty, Toast.LENGTH_SHORT).show()
+            return
+        }
+        chooseCheatFormat { libretro ->
+            val (text, dropped) = if (libretro) CheatFile.toCht(cheats) else cheatsText() to 0
+            // 取り込み上限（16MB）まで育った一覧をそのまま Intent に載せると、受け渡しの
+            // 上限（約 1MB）を超えて startActivity が落ちる。大きいときはファイル書き出しへ誘導する
+            if (text.toByteArray(Charsets.UTF_8).size > 900_000) {
+                Toast.makeText(this, R.string.cheat_export_failed, Toast.LENGTH_LONG).show()
+                return@chooseCheatFormat
+            }
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, romName.substringBeforeLast('.') + if (libretro) ".cht" else ".cheats")
+                putExtra(Intent.EXTRA_TEXT, text)
+            }, null))
+            if (dropped > 0) toastDroppedDirectives(dropped)
+        }
+    }
+
+    /** 送るチートを選ばせて、QR コードで出す。1 つの QR に入らないときは、一部だけ送らずに断る */
+    private fun shareByQr() {
+        if (cheats.isEmpty()) {
+            Toast.makeText(this, R.string.cheat_export_empty, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val checked = BooleanArray(cheats.size)
+        PadDialog(this)
+            .setTitle(R.string.cheat_qr_pick)
+            .setMultiChoiceItems(cheats.map { it.name }.toTypedArray(), checked) { _, which, on -> checked[which] = on }
+            .setPositiveButton(R.string.cheat_qr_show) { _, _ ->
+                val picked = cheats.filterIndexed { i, _ -> checked[i] }
+                if (picked.isEmpty()) {
+                    Toast.makeText(this, R.string.cheat_qr_none_selected, Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val payload = CheatQr.payload(CheatQr.textOf(picked, File(cacheDir, "qrshare.cheats")))
+                if (!CheatQr.fits(payload)) {
+                    Toast.makeText(this, R.string.cheat_qr_too_big, Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                QrCode.show(this, payload)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** カメラで読み取って取り込む（読み取り自体は通信プレイと同じ QrCode.scan を使う） */
+    private fun importByQr() {
+        QrCode.scan(this) { text -> onCheatQrScanned(text) }
+    }
+
+    /**
+     * 読み取った中身の振り分け：チートの QR（mgbacheat:）だけを取り込む。
+     * 通信プレイの QR（mgbanet://）は種類違いとして断り、それ以外もチートの QR ではないと知らせる
+     */
+    private fun onCheatQrScanned(text: String) {
+        if (isFinishing || isDestroyed) return
+        when {
+            text.startsWith(CheatQr.PREFIX) -> {
+                val decoded = CheatQr.decode(text)
+                val parsed = decoded?.let { d ->
+                    val tmp = File(cacheDir, "qrimport.cheats").apply { writeText(d) }
+                    CheatFile.load(tmp)
+                }
+                if (parsed == null || parsed.none { it.codes.isNotBlank() }) {
+                    Toast.makeText(this, R.string.cheat_qr_invalid, Toast.LENGTH_LONG).show()
+                    return
+                }
+                val (n, skipped) = CheatFile.mergeNew(cheats, parsed)
+                if (n > 0) saveAll()
+                toastImportResult(n, skipped)
+            }
+            text.startsWith("mgbanet://") ->
+                Toast.makeText(this, R.string.cheat_qr_wrong_kind, Toast.LENGTH_LONG).show()
+            else ->
+                Toast.makeText(this, R.string.cheat_qr_invalid, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /**
+     * コード入力用のボタン式キーパッド（チート編集のコード欄専用）。
+     *   作業用の写しを編集し、「閉じる」を押したときだけフィールドへ戻す。キャンセル・戻る・外側タップでは写しを捨てる。
+     *   キーは 16 進の文字（0〜9・A〜F）と区切り（空白・改行）だけなので、使える形式に無い文字はこの画面からは打てない。
+     *   並びは 4 列でそろえ（1 2 3 A / 4 5 6 B / 7 8 9 C / D E F 0 / 空白 改行 1字消す 全て消す）、
+     *   その下に幅いっぱいの「閉じる」。十字キーのフォーカス移動で全てのキーへ届く。最初のフォーカスは「1」。
+     */
+    private fun showCheatPad(field: EditText) {
+        val work = StringBuilder(field.text.toString())
+        val d = resources.displayMetrics.density
+        val pad = (16 * d).toInt()
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        // 今の内容（キーを押すたびに更新する。フォーカスは当てない＝十字キーの移動先にならない）
+        val preview = TextView(this).apply {
+            typeface = android.graphics.Typeface.MONOSPACE
+            textSize = 15f
+            minLines = 3
+            gravity = Gravity.TOP or Gravity.START
+            isFocusable = false
+            isFocusableInTouchMode = false
+            val p = (8 * d).toInt()
+            setPadding(p, p, p, p)
+        }
+        fun sync() { preview.text = work.toString() }
+        sync()
+        root.addView(preview)
+        val grid = android.widget.GridLayout(this).apply { columnCount = 4 }
+        fun key(label: String, act: () -> Unit) = com.google.android.material.button.MaterialButton(this).apply {
+            text = label
+            textSize = 13f
+            maxLines = 2
+            minWidth = 0
+            insetLeft = 0
+            insetRight = 0
+            setPadding(0, 0, 0, 0)
+            setOnClickListener { act(); sync() }
+        }
+        fun cell(v: android.view.View) {
+            grid.addView(v, android.widget.GridLayout.LayoutParams(
+                android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED),
+                android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)).apply {
+                width = 0
+                val m = (2 * d).toInt()
+                setMargins(m, m, m, m)
+            })
+        }
+        var firstKey: android.view.View? = null
+        for (ch in listOf('1', '2', '3', 'A', '4', '5', '6', 'B', '7', '8', '9', 'C', 'D', 'E', 'F', '0')) {
+            val b = key(ch.toString()) { work.append(ch) }
+            if (firstKey == null) firstKey = b
+            cell(b)
+        }
+        cell(key(getString(R.string.cheat_pad_space)) { work.append(' ') })
+        cell(key(getString(R.string.cheat_pad_enter)) { work.append('\n') })
+        cell(key(getString(R.string.cheat_pad_del)) { if (work.isNotEmpty()) work.deleteCharAt(work.length - 1) })
+        cell(key(getString(R.string.cheat_pad_clear)) { work.setLength(0) })
+        root.addView(grid)
+        val dialog = PadDialog(this)
+            .setTitle(R.string.cheat_pad_title)
+            .setView(root)
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+        // 「閉じる」だけが確定：写しをフィールドへ戻し、カーソルを末尾へ置く。保存は編集ダイアログの OK がそのまま行う
+        root.addView(com.google.android.material.button.MaterialButton(this).apply {
+            setText(R.string.cheat_pad_close)
+            setOnClickListener {
+                field.setText(work.toString())
+                field.setSelection(field.text.length)
+                dialog.dismiss()
+            }
+        })
+        dialog.show()
+        firstKey?.post { firstKey?.requestFocus() }
     }
 
     private fun edit(index: Int?) {
         val c = index?.let { cheats[it] }
+        // 並べ替えで動いた後の今の位置（削除もこの番号で指す。開いた時点の index のままでは、動かした後に別の組を消してしまう）
+        var curIndex = index
         val pad = (16 * resources.displayMetrics.density).toInt()
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -441,13 +1240,62 @@ class CheatsActivity : AppCompatActivity() {
         }
         form.addView(name)
         form.addView(codes)
+        // メモ（何をするコードか等。チートファイルには書かず、コードの組を鍵にして別に保存する）
+        val memo = EditText(this).apply {
+            setHint(R.string.cheat_memo)
+            setText(if (c != null) store.cheatMemo(romName, c.codes) else "")
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 1
+            maxLines = 3
+        }
+        form.addView(memo)
+        // コントローラーだけでもコードを打てるボタン式キーパッド（編集するのはこのフィールドの文字列そのもの）
+        form.addView(com.google.android.material.button.MaterialButton(this).apply {
+            setText(R.string.cheat_pad_open)
+            setOnClickListener { showCheatPad(codes) }
+        })
+        // ピン留めの付け外し（既存の組だけ。押した時点で記録され、一覧の並びに反映される。
+        // コードを書き換えて保存すると、鍵が変わるのでピンは外れる）
+        if (c != null) {
+            form.addView(CheckBox(this).apply {
+                setText(R.string.cheat_pin)
+                isChecked = isPinned(c)
+                isEnabled = CheatFile.pinKey(c.codes).isNotEmpty()
+                setOnCheckedChangeListener { _, on -> setPinned(c, on) }
+            })
+        }
+        // 並べ替え（既存の組だけ・検索の絞り込み中は出さない：隠れた隣が見えない状態での移動は危ないため）。
+        // 動かすのはファイルの並び（モデル順）で、押した時点で保存される。名前・コードの編集中の内容は、
+        // 対象の組そのもの（c）を触るので、移動しても OK でそのまま保存できる
+        if (index != null && query.isBlank()) {
+            val up = com.google.android.material.button.MaterialButton(this).apply { setText(R.string.cheat_move_up) }
+            val down = com.google.android.material.button.MaterialButton(this).apply { setText(R.string.cheat_move_down) }
+            fun refreshMove() {
+                up.isEnabled = curIndex != null && curIndex!! > 0
+                down.isEnabled = curIndex != null && curIndex!! < cheats.lastIndex
+            }
+            up.setOnClickListener {
+                val i = curIndex ?: return@setOnClickListener
+                if (cheatMove(cheats, i, -1)) { curIndex = i - 1; saveAll(); refreshMove() }
+            }
+            down.setOnClickListener {
+                val i = curIndex ?: return@setOnClickListener
+                if (cheatMove(cheats, i, +1)) { curIndex = i + 1; saveAll(); refreshMove() }
+            }
+            val mm = (4 * resources.displayMetrics.density).toInt()
+            val moveRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            moveRow.addView(up, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(mm, 0, mm, 0) })
+            moveRow.addView(down, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(mm, 0, mm, 0) })
+            refreshMove()
+            form.addView(moveRow)
+        }
         val b = PadDialog(this)
             .setTitle(if (c == null) R.string.cheat_add else R.string.cheat_edit)
             .setView(form)
             .setPositiveButton(android.R.string.ok, null)
             .setNegativeButton(android.R.string.cancel, null)
         if (index != null) b.setNeutralButton(R.string.rom_delete) { _, _ ->
-            cheats.removeAt(index)
+            curIndex?.let { cheats.removeAt(it) }
             saveAll()
         }
         val dialog = b.create()
@@ -456,6 +1304,21 @@ class CheatsActivity : AppCompatActivity() {
                 val code = codes.text.toString().trim()
                 if (code.isEmpty()) {
                     codes.error = getString(R.string.cheat_empty)
+                    return@setOnClickListener
+                }
+                // 形式チェック（ネイティブの受け入れ規則を写したもの）。通らない行は保存せず、
+                // 行番号と理由をコード欄のエラーに出して、文章はそのまま残す
+                val problem = cheatValidateCodes(codes.text.toString(), isGbaPlatform())
+                if (problem != null) {
+                    codes.error = getString(
+                        R.string.cheat_invalid_line, problem.line, getString(
+                            when (problem.reason) {
+                                CHEAT_PROBLEM_CHAR -> R.string.cheat_valid_reason_char
+                                CHEAT_PROBLEM_FORMAT -> R.string.cheat_valid_reason_format
+                                else -> R.string.cheat_valid_reason_length
+                            }
+                        )
+                    )
                     return@setOnClickListener
                 }
                 // ゲーム中ならコードの形式を見分ける（GameShark・Action Replay を自動で。マスターコードは外す）
@@ -473,9 +1336,18 @@ class CheatsActivity : AppCompatActivity() {
                     }
                     directive = if (NativeLib.getPlatform() == 0) when (t and 0xFF) { 2 -> "GSAv1"; 3 -> "PARv3"; else -> "" } else ""
                 }
+                // 同じコードの組がほかにもうある場合は、重複になるので足さない（編集中の自分自身は除く）
+                if (CheatFile.hasSameCodes(cheats.filter { it !== c }, finalCode)) {
+                    Toast.makeText(this, R.string.cheat_dupe_exists, Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
                 val n = name.text.toString().trim().ifEmpty { getString(R.string.cheat_default_name, cheats.size + 1) }
+                // メモだけの変更ではチートファイルを書き直さない（メモはファイルの外にだけあるため）
+                val entryChanged = c == null || c.name != n || c.codes != finalCode || c.directive != directive
                 if (c == null) cheats += Cheat(n, finalCode, true, directive) else { c.name = n; c.codes = finalCode; c.directive = directive }
-                saveAll()
+                // メモは新しいコードの組を鍵にして保存する（空なら消える。古い鍵の分は saveAll の prune で落ちる）
+                store.setCheatMemo(romName, finalCode, memo.text.toString())
+                if (entryChanged) saveAll() else refilter()
                 dialog.dismiss()
             }
         }

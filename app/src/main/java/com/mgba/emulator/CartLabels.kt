@@ -157,6 +157,89 @@ object CartLabels {
         return label?.let { idx.base + it.image }
     }
 
+    /** 候補のラベル（geon の索引の1枚。型番・地域・画像の URL） */
+    class Print(val release: String, val region: String, val title: String, val url: String) {
+        /** 画面に出す名前（型番と地域） */
+        val caption: String get() = if (region.isEmpty()) release else "$release ($region)"
+    }
+
+    /**
+     * 選べる候補（findUrl が当たりを付ける相手の、全部の版）を地域の優先順に並べて返す（裏のスレッドで呼ぶ）。
+     * 自動の取得（findUrl）はこの中から地域の優先順で1枚を選ぶ。こちらはカートリッジの設定の
+     * 「ラベルを取ってくる」で、候補が複数あるときに選んでもらうためのもの。当たりの付け方は findUrl と同じ
+     */
+    fun candidates(context: Context, e: RomStore.RomEntry, datName: String?): List<Print> {
+        val idx = index(context) ?: return emptyList()
+        val head = header(context, e)
+        val gba = Library.platformOf(RomStore(context), e) == 0
+        val regions = regionOrder(context, e, datName, head, gba)
+        val pool: List<Label>? = run {
+            // GB・GBC はまず CRC32 から（findUrl と同じ順番）
+            if (!gba) crcOf(context, e)?.let { c -> idx.byCrc[c] }?.let { hit ->
+                return@run idx.byRelease[hit.release] ?: listOf(hit)
+            }
+            val byCode: List<Label>? = if (gba) {
+                head?.let { code(it, 0xAC) }?.let { c -> idx.byRelease["AGB-$c"] }
+            } else {
+                val c = head?.takeIf { (it[0x14B].toInt() and 0xFF) == 0x33 }?.let { code(it, 0x13F) }
+                c?.let { idx.byRelease["CGB-$it"] ?: idx.byRelease["DMG-$it"] }
+            }
+            if (byCode != null) return@run byCode
+            // GBA は CRC32 は後（findUrl と同じ）
+            if (gba) crcOf(context, e)?.let { idx.byCrc[it] }?.let { hit ->
+                return@run idx.byRelease[hit.release] ?: listOf(hit)
+            }
+            // ゲーム名で探す（No-Intro の名前 → ファイル名）
+            val prefix = if (gba) "AGB" else null
+            for (n in listOfNotNull(datName, e.nameWithoutExtension)) {
+                val list = idx.byTitle[norm(n)]?.filter { prefix == null || it.release.startsWith(prefix) }
+                    ?.filter { gba || !it.release.startsWith("AGB") }
+                if (!list.isNullOrEmpty()) return@run list
+            }
+            null
+        }
+        if (pool.isNullOrEmpty()) return emptyList()
+        // 地域の優先順（pickRegion と同じ）に並べる。同順位のものは索引の並びのまま
+        val ordered = pool.withIndex().sortedWith(
+            compareBy<IndexedValue<Label>> { iv -> val i = regions.indexOf(iv.value.region); if (i < 0) regions.size else i }
+                .thenBy { it.index }
+        )
+        return ordered.map { Print(it.value.release, it.value.region, it.value.title, idx.base + it.value.image) }
+    }
+
+    /**
+     * URL の画像（AVIF）を取ってきて、PNG にして out へ保存する（裏のスレッドで呼ぶ）。
+     * いったん AVIF のままキャッシュに置き、PNG に変換して保存する。変換したら元の AVIF は消す
+     */
+    private fun downloadPng(context: Context, url: String, key: String, out: File): Boolean = runCatching {
+        val bytes = download(url, 20000) ?: return@runCatching false
+        val dl = File(context.cacheDir, "label_dl").apply { mkdirs() }
+        val src = File(dl, key + ".avif")
+        try {
+            src.writeBytes(bytes)
+            val bmp = decodeAvif(src) ?: return@runCatching false
+            out.parentFile?.mkdirs()
+            val tmp = File(out.path + ".tmp")
+            tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            bmp.recycle()
+            if (!tmp.renameTo(out)) { out.delete(); tmp.renameTo(out) }
+            out.exists()
+        } finally {
+            src.delete() // 自分のファイルだけ（同時に取っているほかのラベルを消さない。v1.13.0）
+        }
+    }.getOrDefault(false)
+
+    /** 候補から選んだラベルを付ける（自分で選んだラベルとして保存し、自動のものより先に使う。裏のスレッドで呼ぶ） */
+    fun savePicked(context: Context, store: RomStore, e: RomStore.RomEntry, url: String): Boolean {
+        val ok = downloadPng(context, url, store.saveKey(e.name) + "_" + Thread.currentThread().id, BoxArt.labelUserFile(store, e.name))
+        if (ok) clearMiss(store, e.name)
+        return ok
+    }
+
+    /** 候補の画像を、選ぶ画面に出すための PNG ファイルに用意する（裏のスレッドで呼ぶ） */
+    fun savePrintThumb(context: Context, url: String, out: File): Boolean =
+        downloadPng(context, url, "thumb_" + Math.abs(url.hashCode()) + "_" + Thread.currentThread().id, out)
+
     private fun missFile(store: RomStore, romName: String) = File(store.thumbFile(romName).parentFile, store.saveKey(romName) + ".label.none")
 
     /** AVIF をアプリの中で変換できるようになったので、前に「読めなかった」として探すのをやめていたものを 1 回だけ探し直す */
@@ -201,21 +284,7 @@ object CartLabels {
             // このアプリ用に作ったもので、別々のゲームが同じラベルになることはないと照合済み）
             val fromGeon = runCatching {
                 val url = findUrl(context, e, dn) ?: return@runCatching false
-                val bytes = download(url, 20000) ?: return@runCatching false
-                // いったん AVIF のままキャッシュに置き、PNG に変換して保存。変換したら元の AVIF とキャッシュは消す
-                val dl = File(context.cacheDir, "label_dl").apply { mkdirs() }
-                val src = File(dl, store.saveKey(e.name) + "_" + Thread.currentThread().id + ".avif")
-                try {
-                    src.writeBytes(bytes)
-                    val bmp = decodeAvif(src) ?: return@runCatching false
-                    out.parentFile?.mkdirs()
-                    val tmp = File(out.path + ".tmp")
-                    tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                    bmp.recycle()
-                    tmp.renameTo(out)
-                } finally {
-                    src.delete() // 自分のファイルだけ（同時に取っているほかのラベルを消さない。v1.13.0）
-                }
+                downloadPng(context, url, store.saveKey(e.name) + "_" + Thread.currentThread().id, out)
             }.getOrDefault(false)
             if (fromGeon) return@runCatching true
             // geon に無いときだけ slot. の素材サーバーから取る（CRC で引く）。
