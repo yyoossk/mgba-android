@@ -23,9 +23,11 @@ This app is built with the work of many projects and people.
 - **Godot Engine** 4.4 — the 3D cartridge menu.
   MIT License.
 - **geon — [Game Boy cartridge labels](https://github.com/geon/gameboy-cartridge-labels)** — the real cartridge label images, fetched from geon's site when a cartridge is shown.
+  Geon's Gb Cart Serial Db is also used for the cartridge product codes that identify Generation 2 games.
 - **libretro-thumbnails** — the box art images.
 - **libretro-database** — the No-Intro DAT files, the serial (product code) metadata, and the cheat database.
 - **No-Intro** — the DAT data used to identify ROMs, provided through libretro-database.
+- **Bulbapedia, Glitch City Wiki, and yPokeStats** — reference data for the Pokémon support features (character encodings, data structures, and address and checksum tables).
 - **rcheevos** — the RetroAchievements library.
   MIT License, © 2018 RetroAchievements.org.
   See `external/rcheevos`.
@@ -47,6 +49,7 @@ This app is built with the work of many projects and people.
 - **ZXing** — QR code generation.
   Apache License 2.0.
 - **avif-coder** — AVIF image decoding on devices that cannot read AVIF (such as Android 11 and earlier).
+- **Google Play services (play-services-auth)** — Google Sign-In and authentication for the Google Drive cloud sync.
 - **Android Frame Pacing (Swappy)** — frame pacing, from Android's games SDK.
 
 ---
@@ -77,10 +80,12 @@ mGBA の Android 版に、いくつか機能を追加したものです。
   MIT License です。
 - **geon さん — [Game Boy cartridge labels](https://github.com/geon/gameboy-cartridge-labels)** — 実物のカートリッジのラベルの画像です。
   カートリッジを表示するときに geon さんのサイトから取ってきます。
+  geon さんの Gb Cart Serial Db も、第2世代のゲームを見分けるためのカートリッジの製品コードに使っています。
 - **libretro-thumbnails** — ボックスアートの画像集です。
 - **libretro-database** — No-Intro の DAT・型番の表・チート集です。
 - **No-Intro** — ROM を見分けるための DAT のデータです。
   libretro-database を通して使わせてもらっています。
+- **Bulbapedia・Glitch City Wiki・yPokeStats** — ポケモン対応機能の参照データ（文字コード・データ構造・アドレスとチェックサムの表）です。
 - **rcheevos** — RetroAchievements のライブラリです。
   MIT License、© 2018 RetroAchievements.org です。
   `external/rcheevos` にあります。
@@ -102,5 +107,6 @@ mGBA の Android 版に、いくつか機能を追加したものです。
 - **ZXing** — QR コードを作るために使っています。
   Apache License 2.0 です。
 - **avif-coder** — AVIF を読めない端末（Android 11 以前など）で AVIF の画像を読むために使っています。
+- **Google Play services（play-services-auth）** — Google ドライブのクラウド同期のための Google サインインと認証に使っています。
 - **Android Frame Pacing（Swappy）** — 画面の切り替わりに合わせるために使っています。
   Android のゲーム用 SDK の一部です。
