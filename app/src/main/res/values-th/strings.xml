@@ -1302,6 +1302,8 @@
     <string name="cloud_syncing">กำลังซิงค์…</string>
     <string name="cloud_done">ซิงค์เสร็จแล้ว</string>
     <string name="cloud_failed">ซิงค์ไม่สำเร็จ</string>
+    <string name="cloud_signin_failed">เข้าสู่ระบบไม่สำเร็จ (ข้อผิดพลาด %1$d)</string>
+    <string name="cloud_signin_failed_plain">เข้าสู่ระบบไม่สำเร็จ</string>
     <string name="cloud_need_signin">กรุณาเข้าสู่ระบบก่อน</string>
     <string name="cloud_not_registered">แอปนี้ยังไม่ได้ลงทะเบียนกับ Google Cloud จึงใช้การซิงค์ Google Drive ไม่ได้ ต้องลงทะเบียนชื่อแพ็กเกจและใบรับรองการลงนาม (SHA-1) ใน Google Cloud Console ก่อน</string>
     <string name="cloud_not_registered_short">ยังไม่ได้ลงทะเบียนกับ Google Cloud</string>
