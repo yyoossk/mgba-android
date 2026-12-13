@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pg_pokeSeedOverlay_title">Mostrar semilla de Pokémon Gen 3</string>
+    <string name="pg_pokeSeedOverlay_summary">Muestra la semilla RNG actual en la pantalla del juego. Solo Pokémon Rubí, Zafiro, Esmeralda, Rojo Fuego y Verde Hoja (versiones japonesa y estadounidense).</string>
+    <string name="pgm_pokeSeedOverlay_title">Mostrar semilla de Pokémon Gen 3</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pg_pokeSeedOverlay_title">Affichage de la graine Pokémon 3G</string>
+    <string name="pg_pokeSeedOverlay_summary">Affiche la graine RNG actuelle sur l’écran de jeu. Pokémon Rubis, Saphir, Émeraude, Rouge Feu et Vert Feuille (versions japonaise et américaine) uniquement.</string>
+    <string name="pgm_pokeSeedOverlay_title">Affichage de la graine Pokémon 3G</string>
+</resources>

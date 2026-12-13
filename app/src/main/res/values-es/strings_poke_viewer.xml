@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_viewer_title">Pokémon de la partida</string>
+    <string name="poke_viewer_loading">Cargando…</string>
+    <string name="poke_viewer_error_no_game">No hay ningún juego seleccionado</string>
+    <string name="poke_viewer_error_no_save">No se encontró la partida guardada</string>
+    <string name="poke_viewer_error_bad_size">La partida tiene un tamaño inesperado</string>
+    <string name="poke_viewer_error_invalid">No se pudo leer la partida guardada</string>
+    <string name="poke_viewer_trainer">Entrenador: %1$s</string>
+    <string name="poke_viewer_ids">TID: %1$05d / SID: %2$05d</string>
+    <string name="poke_viewer_lang_jp">Idioma de la partida: japonés</string>
+    <string name="poke_viewer_lang_overseas">Idioma de la partida: internacional</string>
+    <string name="poke_viewer_party">Equipo</string>
+    <string name="poke_viewer_boxes">Cajas</string>
+    <string name="poke_viewer_box">Caja %1$d</string>
+    <string name="poke_viewer_empty_party">Tu equipo está vacío</string>
+    <string name="poke_viewer_empty_box">Esta caja está vacía</string>
+    <string name="poke_viewer_unverified">No se pudieron verificar los datos</string>
+    <string name="poke_viewer_level">Nv.%1$d</string>
+    <string name="poke_viewer_shiny_star">Variocolor (estrella)</string>
+    <string name="poke_viewer_shiny_square">Variocolor (cuadrado)</string>
+    <string name="poke_viewer_nature">Naturaleza: %1$s</string>
+    <string name="poke_viewer_ivs">IVs: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_viewer_evs">EVs: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_viewer_hidden_power">Poder oculto: %1$s %2$d</string>
+    <string name="poke_viewer_pid">PID: %1$s</string>
+</resources>

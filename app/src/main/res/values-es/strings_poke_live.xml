@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_live_title">Visor de equipo en vivo</string>
+    <string name="poke_live_party">Tu equipo</string>
+    <string name="poke_live_enemy">Rival</string>
+    <string name="poke_live_unsupported">Este juego no es compatible. Solo se admiten las versiones japonesa y estadounidense de Rubí, Zafiro, Esmeralda, Rojo Fuego y Verde Hoja.</string>
+    <string name="poke_live_waiting">Esperando datos del juego…</string>
+    <string name="poke_live_unreadable">(ilegible)</string>
+    <string name="poke_live_nature">Naturaleza: %1$s</string>
+    <string name="poke_live_ivs">IV: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_live_pid">PID: %1$s</string>
+    <string name="poke_live_shiny_star">★ Variocolor</string>
+    <string name="poke_live_shiny_square">■ Variocolor (cuadrado)</string>
+</resources>

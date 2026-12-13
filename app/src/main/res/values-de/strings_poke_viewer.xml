@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_viewer_title">Pokémon im Spielstand</string>
+    <string name="poke_viewer_loading">Wird geladen…</string>
+    <string name="poke_viewer_error_no_game">Kein Spiel ausgewählt</string>
+    <string name="poke_viewer_error_no_save">Kein Spielstand gefunden</string>
+    <string name="poke_viewer_error_bad_size">Der Spielstand hat eine unerwartete Größe</string>
+    <string name="poke_viewer_error_invalid">Der Spielstand konnte nicht gelesen werden</string>
+    <string name="poke_viewer_trainer">Trainer: %1$s</string>
+    <string name="poke_viewer_ids">TID: %1$05d / SID: %2$05d</string>
+    <string name="poke_viewer_lang_jp">Sprache des Spielstands: Japanisch</string>
+    <string name="poke_viewer_lang_overseas">Sprache des Spielstands: International</string>
+    <string name="poke_viewer_party">Team</string>
+    <string name="poke_viewer_boxes">Boxen</string>
+    <string name="poke_viewer_box">Box %1$d</string>
+    <string name="poke_viewer_empty_party">Dein Team ist leer</string>
+    <string name="poke_viewer_empty_box">Diese Box ist leer</string>
+    <string name="poke_viewer_unverified">Daten konnten nicht überprüft werden</string>
+    <string name="poke_viewer_level">Lv%1$d</string>
+    <string name="poke_viewer_shiny_star">Schillernd (Stern)</string>
+    <string name="poke_viewer_shiny_square">Schillernd (Quadrat)</string>
+    <string name="poke_viewer_nature">Wesen: %1$s</string>
+    <string name="poke_viewer_ivs">IVs: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_viewer_evs">EVs: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_viewer_hidden_power">Kraftreserve: %1$s %2$d</string>
+    <string name="poke_viewer_pid">PID: %1$s</string>
+</resources>

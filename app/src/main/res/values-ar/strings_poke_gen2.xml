@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_gen2_title">عارض DV لحفظ الجيل 2</string>
+    <string name="poke_gen2_loading">جارٍ التحميل…</string>
+    <string name="poke_gen2_no_game">لم تُلعب أي لعبة بعد، لذا لا يوجد حفظ لعرضه.</string>
+    <string name="poke_gen2_no_save">لا يوجد ملف حفظ للعبة الحالية.</string>
+    <string name="poke_gen2_refused">لم يُقرأ هذا الحفظ: %1$s</string>
+    <string name="poke_gen2_invalid">تعذرت قراءة هذا الحفظ: %1$s</string>
+    <string name="poke_gen2_player">اللاعب: %1$s (المعرف %2$d) · %3$s</string>
+    <string name="poke_gen2_version_gs">ذهبي / فضي</string>
+    <string name="poke_gen2_version_crystal">كريستال</string>
+    <string name="poke_gen2_party">الفريق</string>
+    <string name="poke_gen2_box">الصندوق %1$d (%2$d)</string>
+    <string name="poke_gen2_empty">لا شيء</string>
+    <string name="poke_gen2_mon">No.%1$d %2$s Lv.%3$d</string>
+    <string name="poke_gen2_mon_named">No.%1$d %2$s (%3$s) Lv.%4$d</string>
+    <string name="poke_gen2_dvs">DV HP %1$d · Atk %2$d · Def %3$d · Spe %4$d · Spc %5$d</string>
+    <string name="poke_gen2_hp">القوة الخفية: %1$s، القوة %2$d</string>
+    <string name="poke_gen2_shiny">★ لامع</string>
+    <string name="poke_gen2_no_gender_note">لا يُعرض الجنس: لا يحتوي هذا التطبيق على جدول موثّق لنسب الجنس حسب النوع.</string>
+    <string name="poke_gen2_boxes_unsupported_jp">لا تُدعم الصناديق بعد لملفات الحفظ اليابانية.</string>
+    <string name="poke_gen2_unsupported_game">هذه اللعبة غير مدعومة من عارض الجيل الثاني.</string>
+</resources>

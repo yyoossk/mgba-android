@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_viewer_title">Pokémon de la sauvegarde</string>
+    <string name="poke_viewer_loading">Chargement…</string>
+    <string name="poke_viewer_error_no_game">Aucun jeu sélectionné</string>
+    <string name="poke_viewer_error_no_save">Aucune sauvegarde trouvée</string>
+    <string name="poke_viewer_error_bad_size">La sauvegarde a une taille inattendue</string>
+    <string name="poke_viewer_error_invalid">Impossible de lire la sauvegarde</string>
+    <string name="poke_viewer_trainer">Dresseur : %1$s</string>
+    <string name="poke_viewer_ids">TID : %1$05d / SID : %2$05d</string>
+    <string name="poke_viewer_lang_jp">Langue de la sauvegarde : japonais</string>
+    <string name="poke_viewer_lang_overseas">Langue de la sauvegarde : internationale</string>
+    <string name="poke_viewer_party">Équipe</string>
+    <string name="poke_viewer_boxes">Boîtes</string>
+    <string name="poke_viewer_box">Boîte %1$d</string>
+    <string name="poke_viewer_empty_party">Votre équipe est vide</string>
+    <string name="poke_viewer_empty_box">Cette boîte est vide</string>
+    <string name="poke_viewer_unverified">Données non vérifiables</string>
+    <string name="poke_viewer_level">Nv%1$d</string>
+    <string name="poke_viewer_shiny_star">Chromatique (étoile)</string>
+    <string name="poke_viewer_shiny_square">Chromatique (carré)</string>
+    <string name="poke_viewer_nature">Nature : %1$s</string>
+    <string name="poke_viewer_ivs">IVs: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_viewer_evs">EVs: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_viewer_hidden_power">Puissance cachée : %1$s %2$d</string>
+    <string name="poke_viewer_pid">PID : %1$s</string>
+</resources>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_timer_title">مؤقت الإطارات</string>
+    <string name="poke_timer_two_stage">مرحلتان (FRLG)</string>
+    <string name="poke_timer_pre_cue">تنبيهات مسبقة (آخر 10 إطارات)</string>
+    <string name="poke_timer_target_hint">1000</string>
+    <string name="poke_timer_stage1">الإطار الهدف للمرحلة 1</string>
+    <string name="poke_timer_stage2">الإطار الهدف للمرحلة 2</string>
+    <string name="poke_timer_correction">التصحيح: %1$s إطار (%2$s مللي ثانية)</string>
+    <string name="poke_timer_clear_correction">مسح التصحيح</string>
+    <string name="poke_timer_correction_cleared">تم مسح التصحيح</string>
+    <string name="poke_timer_remaining">%1$d إطار · %2$s ث</string>
+    <string name="poke_timer_start">بدء</string>
+    <string name="poke_timer_stop">إيقاف</string>
+    <string name="poke_timer_actual">الإطار الذي وصلت إليه فعليًا</string>
+    <string name="poke_timer_actual_hint">1012</string>
+    <string name="poke_timer_record">تسجيل النتيجة</string>
+    <string name="poke_timer_stage_running">المرحلة %1$d قيد التشغيل</string>
+    <string name="poke_timer_effective">الهدف الفعلي: %1$d إطار</string>
+    <string name="poke_timer_done">انتهى الوقت</string>
+    <string name="poke_timer_need_target">أدخل إطارًا هدفًا</string>
+    <string name="poke_timer_need_actual">أدخل الإطار الذي وصلت إليه</string>
+    <string name="poke_timer_offset_result">الانحراف: %1$s إطار (%2$s مللي ثانية). تم حفظ التصحيح.</string>
+</resources>

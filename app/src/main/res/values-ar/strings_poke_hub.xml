@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_hub_title">Pokémon</string>
+    <string name="poke_hub_f1_save_viewer">عارض الحفظ</string>
+    <string name="poke_hub_f3_frame_search">بحث الإطارات</string>
+    <string name="poke_hub_f4_timer">مؤقّت الإطارات</string>
+    <string name="poke_hub_f5_reverse">بحث الإطارات العكسي</string>
+    <string name="poke_hub_f6_calc_gen3">حاسبة الجيل 3</string>
+    <string name="poke_hub_f6_calc_gen2">حاسبة الجيل 2</string>
+    <string name="poke_hub_f7_gen2_viewer">عارض الجيل 2</string>
+    <string name="poke_hub_f8_live_viewer">العارض المباشر</string>
+    <string name="poke_hub_seed_label">البذرة</string>
+</resources>

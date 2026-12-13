@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pg_pokeSeedOverlay_title">عرض بذرة بوكيمون الجيل الثالث</string>
+    <string name="pg_pokeSeedOverlay_summary">إظهار بذرة مولّد الأرقام العشوائية الحالية على شاشة اللعبة. لألعاب Pokémon Ruby وSapphire وEmerald وFireRed وLeafGreen (النسختان اليابانية والأمريكية) فقط.</string>
+    <string name="pgm_pokeSeedOverlay_title">عرض بذرة بوكيمون الجيل الثالث</string>
+</resources>

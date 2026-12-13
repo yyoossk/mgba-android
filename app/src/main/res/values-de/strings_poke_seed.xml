@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pg_pokeSeedOverlay_title">Pokémon Gen 3 Seed-Anzeige</string>
+    <string name="pg_pokeSeedOverlay_summary">Zeigt den aktuellen RNG-Seed auf dem Spielbildschirm. Nur Pokémon Rubin, Saphir, Smaragd, Feuerrot und Blattgrün (japanische und US-Versionen).</string>
+    <string name="pgm_pokeSeedOverlay_title">Pokémon Gen 3 Seed-Anzeige</string>
+</resources>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_gen2_title">Visor de DV de partidas Gen 2</string>
+    <string name="poke_gen2_loading">Cargando…</string>
+    <string name="poke_gen2_no_game">Aún no se ha jugado a ningún juego, así que no hay partida que mostrar.</string>
+    <string name="poke_gen2_no_save">No hay partida guardada para el juego actual.</string>
+    <string name="poke_gen2_refused">Esta partida no se leyó: %1$s</string>
+    <string name="poke_gen2_invalid">No se pudo leer esta partida: %1$s</string>
+    <string name="poke_gen2_player">Jugador: %1$s (ID %2$d) · %3$s</string>
+    <string name="poke_gen2_version_gs">Oro / Plata</string>
+    <string name="poke_gen2_version_crystal">Cristal</string>
+    <string name="poke_gen2_party">Equipo</string>
+    <string name="poke_gen2_box">Caja %1$d (%2$d)</string>
+    <string name="poke_gen2_empty">Ninguno</string>
+    <string name="poke_gen2_mon">No.%1$d %2$s Lv.%3$d</string>
+    <string name="poke_gen2_mon_named">No.%1$d %2$s (%3$s) Lv.%4$d</string>
+    <string name="poke_gen2_dvs">DV HP %1$d · Atk %2$d · Def %3$d · Spe %4$d · Spc %5$d</string>
+    <string name="poke_gen2_hp">Poder oculto: %1$s, potencia %2$d</string>
+    <string name="poke_gen2_shiny">★ Variocolor</string>
+    <string name="poke_gen2_no_gender_note">El sexo no se muestra: esta aplicación no tiene una tabla verificada de proporciones de sexos por especie.</string>
+    <string name="poke_gen2_boxes_unsupported_jp">Las cajas aún no son compatibles con partidas guardadas japonesas.</string>
+    <string name="poke_gen2_unsupported_game">Este juego no es compatible con el visor de Gen 2.</string>
+</resources>

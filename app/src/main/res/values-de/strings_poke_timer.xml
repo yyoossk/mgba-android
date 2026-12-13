@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_timer_title">Frame-Timer</string>
+    <string name="poke_timer_two_stage">Zweistufig (FRLG)</string>
+    <string name="poke_timer_pre_cue">Vorwarntöne (letzte 10 Frames)</string>
+    <string name="poke_timer_target_hint">1000</string>
+    <string name="poke_timer_stage1">Ziel-Frame Stufe 1</string>
+    <string name="poke_timer_stage2">Ziel-Frame Stufe 2</string>
+    <string name="poke_timer_correction">Korrektur: %1$s Frames (%2$s ms)</string>
+    <string name="poke_timer_clear_correction">Korrektur löschen</string>
+    <string name="poke_timer_correction_cleared">Korrektur gelöscht</string>
+    <string name="poke_timer_remaining">%1$d Frames · %2$s s</string>
+    <string name="poke_timer_start">Start</string>
+    <string name="poke_timer_stop">Stopp</string>
+    <string name="poke_timer_actual">Tatsächlich getroffener Frame</string>
+    <string name="poke_timer_actual_hint">1012</string>
+    <string name="poke_timer_record">Ergebnis speichern</string>
+    <string name="poke_timer_stage_running">Stufe %1$d läuft</string>
+    <string name="poke_timer_effective">Effektives Ziel: %1$d Frames</string>
+    <string name="poke_timer_done">Zeit um</string>
+    <string name="poke_timer_need_target">Ziel-Frame eingeben</string>
+    <string name="poke_timer_need_actual">Getroffenen Frame eingeben</string>
+    <string name="poke_timer_offset_result">Abweichung: %1$s Frames (%2$s ms). Korrektur gespeichert.</string>
+</resources>

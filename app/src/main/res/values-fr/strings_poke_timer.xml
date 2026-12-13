@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_timer_title">Minuteur de frames</string>
+    <string name="poke_timer_two_stage">Deux étapes (FRLG)</string>
+    <string name="poke_timer_pre_cue">Bips de préavis (10 dernières frames)</string>
+    <string name="poke_timer_target_hint">1000</string>
+    <string name="poke_timer_stage1">Frame cible de étape 1</string>
+    <string name="poke_timer_stage2">Frame cible de étape 2</string>
+    <string name="poke_timer_correction">Correction : %1$s frames (%2$s ms)</string>
+    <string name="poke_timer_clear_correction">Effacer la correction</string>
+    <string name="poke_timer_correction_cleared">Correction effacée</string>
+    <string name="poke_timer_remaining">%1$d frames · %2$s s</string>
+    <string name="poke_timer_start">Démarrer</string>
+    <string name="poke_timer_stop">Arrêter</string>
+    <string name="poke_timer_actual">Frame réellement atteint</string>
+    <string name="poke_timer_actual_hint">1012</string>
+    <string name="poke_timer_record">Enregistrer le résultat</string>
+    <string name="poke_timer_stage_running">Étape %1$d en cours</string>
+    <string name="poke_timer_effective">Cible effective : %1$d frames</string>
+    <string name="poke_timer_done">Temps écoulé</string>
+    <string name="poke_timer_need_target">Saisissez un frame cible</string>
+    <string name="poke_timer_need_actual">Saisissez le frame atteint</string>
+    <string name="poke_timer_offset_result">Écart : %1$s frames (%2$s ms). Correction enregistrée.</string>
+</resources>

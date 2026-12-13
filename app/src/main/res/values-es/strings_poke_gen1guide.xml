@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_gen1guide_title">Guías de instalación de la gen. 1</string>
+    <string name="poke_gen1guide_none">No hay una guía de instalación documentada para esta versión.</string>
+    <string name="poke_gen1guide_pal_note">Hay una ruta completa documentada para las ediciones en inglés, francés, alemán, italiano y español (Glitch City Wiki, "Safari Escape Underflow ACE Setups"). Las listas de objetos, las cantidades y los motes difieren según el idioma y la versión: sigue siempre la tabla de tu idioma y tu versión. Esta pantalla es un resumen; trabaja con la guía completa publicada.</string>
+    <string name="poke_gen1guide_step">%1$d. %2$s</string>
+    <string name="poke_gen1guide_jp_rgb_title">JP Rojo / Verde / Azul: fallo Select al RAM Writer</string>
+    <string name="poke_gen1guide_jp_yellow_nsc_title">JP Amarillo: RAM Writer sin corrupción de guardado</string>
+    <string name="poke_gen1guide_jp_yellow_sram_title">JP Amarillo: ruta del fallo SRAM</string>
+    <string name="poke_gen1guide_en_rb_title">EN Rojo / Azul: underflow de objetos a 8F</string>
+    <string name="poke_gen1guide_en_yellow_title">EN Amarillo: underflow de objetos a ws m</string>
+    <string name="poke_gen1guide_pal_title">Versiones europeas: de la huida del Safari al Nickname Writer</string>
+    <string-array name="poke_gen1guide_jp_rgb_steps">
+        <item>El fallo Select solo existe en JP Rojo, Verde y Azul (corregido en JP Amarillo y en todas las localizaciones).</item>
+        <item>En la mochila, pulsa Select sobre un objeto (el cursor se vuelve blanco) y sal con B, B. El intercambio pendiente no se borra.</item>
+        <item>Abre otra lista (la lista Pokémon vía combate, la Guardería, el Evaluador de nombres o un intercambio, o la lista de movimientos en combate) e intercambia: el intercambio pendiente se aplica allí.</item>
+        <item>Crea cualquier objeto glitch con los intercambios de creación, incluidos los objetos ACE ５かい (0x5A) y なかよしバッヂ (0x67).</item>
+        <item>５かい ejecuta en D123 (datos del equipo). Ordena el equipo para que un salto relativo caiga en una zona controlable.</item>
+        <item>なかよしバッヂ ejecuta en D983 (conteo de Safari Balls), seguido de los datos de la Guardería. Deposita un Pokémon con el mote 「パパて○○」 para que los bytes de su mote formen el salto/código.</item>
+        <item>Ruta completa de flag3 (partida nueva): nombre del rival 「レレレオ」 y juega hasta Ciudad Azulona.</item>
+        <item>Select en el objeto 2 de la mochila, entra en un combate salvaje, abre la pantalla de equipo y elige el Pokémon 1. El terminador 0xFF del equipo se pierde.</item>
+        <item>Puerta Dokokashira: camina 48–49 pasos en Pueblo Paleta y entra en la casa del rival para teletransportarte a la Ruta 16. Ve al Centro Comercial de Azulona.</item>
+        <item>Compra la lista de compras documentada. Con el mecanismo de daño por veneno sobre el equipo fantasma, el hueco 8 se vuelve Antídoto ×255; vende para fijar el dinero en 26725/26750 (hueco 22 de la mochila expandida = なかよしバッヂ).</item>
+        <item>Intercambia los huecos 1 y 2 de la mochila cuatro veces: dry underflow (conteo de 3 a 255).</item>
+        <item>Intercambia el hueco 1 con el 22, el 25 con el 26 y el 24 con el 76. Sube en ascensor a la azotea de la Mansión Azulona.</item>
+        <item>Obtén Eevee repetidamente y dales los 26 motes documentados. Sus bytes son el programa del RAM Writer simplificado.</item>
+        <item>Deposita el Eevee 「ーゆてぽん」 como hueco 2 del equipo y usa なかよしバッヂ: el RAM Writer simplificado se ejecuta.</item>
+        <item>Escribe con él el RAM Writer completo en D5E9–D661 (D5EA = 79 en RG v1.0, 67 en RG v1.1/VC, 8F en Azul). Parchea D984–D989 a 00 00 00 C3 2C D6 para que なかよしバッヂ inicie directamente el RAM Writer completo.</item>
+        <item>Variante con partida existente: los motes de caja de 20–21 Pokémon llevan el código en lugar de los motes de Eevee. Select en el objeto 13 para expandir la mochila.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_jp_yellow_nsc_steps">
+        <item>El fallo Select está corregido en JP Amarillo. Usa la ruta de flag3 «RAM Writer sin corrupción de guardado».</item>
+        <item>Partida nueva: nombre del jugador 「がんョぜメ」, rival 「オオオオ」. Juega hasta Ciudad Plateada.</item>
+        <item>Captura 19 Pokémon. Da a los 5 primeros los motes documentados (「がやぜふづ」「よれづぼて」「づヅモめデ」「がんぜゆの」「ゲぼんだー」).</item>
+        <item>Escape de entrenador: usa una Cuerda Huida en el momento en que el 3.er Cazabichos del Bosque Verde te vea.</item>
+        <item>Deposita de modo que la Caja 2 tenga 19 Pokémon con esos motes como #15–19. Guarda mediante un cambio de caja y deja que te guíen al Museo Plateado.</item>
+        <item>Mira el Mapa en la casa de Plateada y entra en el Bosque Verde sin abrir el menú. El mote del 19.º Pokémon de la caja se ejecuta como un programa (ACE de cuadro de texto).</item>
+        <item>Ese programa expande la mochila y escribe C3 04 DE en D4CA+, armando はやぶさバッヂ (0x65). Aparece como hueco 26 de la mochila expandida tras ajustar las opciones: texto lento, animaciones sí, estilo Fijo, Auriculares 2.</item>
+        <item>Usa los motes de Eevee infinito (「ヅずゆデの」「ゴづ」「がやぜカ」) más otros 20 motes de Eevee para instalar el RAM Writer simplificado.</item>
+        <item>Escribe el RAM Writer completo desde D5E9 (D5EA = 3F en v1.0, 40 en v1.1–1.3). Parche de inicio directo: v1.0 DDCA–DDCC = C3 2C D6; v1.1+ D4CA–D4D0 = 0E 62 04 09 E9 63 FF. No retires los objetos del PC en D4B9–D4C9.</item>
+        <item>かいがらバッヂ (0x63) también ejecuta los datos de la caja en D9B2, pero no hay un procedimiento de instalación concreto documentado para él.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_jp_yellow_sram_steps">
+        <item>Otra ruta documentada (flag3): borra los datos guardados y pon el nombre del rival como 「て んオオ」.</item>
+        <item>Provoca el fallo SRAM (reinicio físico en menos de 0,5 s tras el Sí): el equipo pasa a 255.</item>
+        <item>Intercambia el equipo #6 con el #9: underflow de objetos.</item>
+        <item>Deposita desde los huecos expandidos 1/22/23/24 con el PC de la habitación. Intercambia el hueco 25 con el 34 para llegar a la sala de Eevee de la Mansión Azulona.</item>
+        <item>Cambia las opciones para que el hueco 26 = はやぶさバッヂ. Tres Eevee con motes dan Eevee infinito.</item>
+        <item>23 motes instalan el RAM Writer compacto. El writer completo va en D9B4–DA5E.</item>
+        <item>Cambia las opciones para que el hueco 26 = かいがらバッヂ, que entonces inicia el RAM Writer completo.</item>
+        <item>Una variante sin SRAM está documentada en la misma página: nombre del jugador 「がんョぜレ」, 19 capturas con motes en la Caja 1, escape de entrenador con Cuerda Huida, Caja 2 llena con 30 Rattata con motes. Writer en DCE0–DD66; en v1.0 el byte DD17 cambia a 3F.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_en_rb_steps">
+        <item>No hay fallo Select en EN Rojo/Azul (corregido en todas las localizaciones).</item>
+        <item>Consigue una pila ×255: encuentra a MissingNo./\'M con el fallo del anciano con el objeto objetivo en el hueco 6 de la mochila (+128 por encuentro, repite hasta 255).</item>
+        <item>Dry underflow: coloca [desechable, desechable, objeto ×255] en los huecos 1–3. Tira todo lo que haya bajo el hueco 3 (conteo 3). Tira los dos objetos de arriba (conteo 1). Tira 253 de la primera pila (a ×2). Intercambia los huecos 1 y 2 (conteo 0). Intercambia 1 y 2 otra vez (conteo 255: mochila expandida).</item>
+        <item>Alternativa por evento: con un objeto barato en el hueco 1 y cualquier objeto ×255 en el hueco 2, tira el hueco 1 hasta que el menú deje de responder (conteo 0) y deja que un evento retire un objeto (la bebida del guardia de Azafrán o el Fósil de Canela): el conteo baja a 255 por underflow.</item>
+        <item>Extraer el propio 8F de la mochila expandida no está documentado paso a paso en las fuentes leídas. Lo documentado es solo: obtener una mochila expandida y luego encontrar el objeto glitch en la coordenada X (truco del mapa en bucle de Azulona) o en objetos errantes.</item>
+        <item>Arranque del equipo (configuración de PP de Tentacool): 2–5 Pokémon, Tentacool primero, Onix segundo. Los PP restantes / Más PP de Tentacool deben ser 33 (0), 34 (0), 19 (3), 41 (3) para los movimientos 1–4.</item>
+        <item>La ejecución corre desde D163 y cae en el hueco 3 de la mochila (D322).</item>
+        <item>Pon 8F (0x5D) en el hueco 1, la carga útil como pares de objetos desde el hueco 3, y usa 8F.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_en_yellow_steps">
+        <item>Consigue una mochila expandida por underflow de objetos / dry underflow (misma familia que EN Rojo/Azul).</item>
+        <item>ws m (0x63) está documentado como obtenible mediante el fallo de underflow de objetos.</item>
+        <item>Arranque documentado más simple: la caja actual contiene 2, 3, 4, 5, 9, 11, 12, 13, 19 o 20 Pokémon. El hueco 1 de la caja es Tentacool y el hueco 2 es Drowzee.</item>
+        <item>Los PP de Tentacool deben ser 33/33/19/41 con 3 Más PP en los movimientos 3–4 (ej. Constricción 33/35, Picotazo Veneno 33/35, Surf 19/24, Corte 41/48).</item>
+        <item>La ejecución corre desde los datos de la caja actual (DA7F) y salta al hueco 3 de la mochila (D321).</item>
+        <item>También está documentada una configuración de 10 Pokémon / 9 específicos (los bytes de especie se ejecutan desde DA7F y terminan con un salto a D321). Existe también una variante de 11 Pokémon / 8 específicos.</item>
+        <item>Pon la carga útil como pares de objetos desde el hueco 3 de la mochila y usa ws m.</item>
+        <item>Alternativa exclusiva de Amarillo: el ACE del fallo de Pikachu fuera de pantalla está documentado como existente, pero su procedimiento completo no está transcrito en la investigación.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_pal_steps">
+        <item>Preparación: un Pokémon que sepa Corte, un Pokémon que sepa Vuelo y al menos un hueco libre en el equipo. Guarda antes de entrar en la Zona Safari.</item>
+        <item>Huida del Safari: entra en la Zona Safari, camina hasta la Zona 3 y sal por la entrada de la Zona 2. El juego sigue considerándote dentro de la Zona Safari.</item>
+        <item>Viaja como describe la guía y entra en la ciudad glitch (el mapa de la Zona Safari cargado con datos de otra zona), usando Corte donde indique la guía.</item>
+        <item>En la ciudad glitch, consigue una pila de objetos ×0 y provoca el desbordamiento del inventario: la mochila se extiende a otras zonas de memoria.</item>
+        <item>Ve a Ciudad Azulona y recoge de la mochila desbordada los objetos exactos de la tabla de tu idioma y tu versión (Roja/Azul o Amarilla).</item>
+        <item>Ordena los objetos recogidos en el orden y las cantidades documentados: juntos forman el Nickname Writer y sus datos.</item>
+        <item>Pon a Eevee los motes exactos de la tabla de tu idioma y tu versión para instalar el Nickname Writer.</item>
+        <item>Después, usar el objeto Nickname Writer ejecuta el código escrito como mote de un Pokémon.</item>
+        <item>Termina con los códigos de limpieza de la tabla de tu idioma y tu versión (reparan efectos secundarios como las banderas de la Pokédex) y guarda.</item>
+    </string-array>
+</resources>

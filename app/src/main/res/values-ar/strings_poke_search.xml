@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_search_title">بحث إطارات الجيل 3</string>
+    <string name="poke_search_mode_search">بحث</string>
+    <string name="poke_search_mode_reverse">بحث عكسي</string>
+    <string name="poke_search_seed">البذرة الأولية (hex)</string>
+    <string name="poke_search_seed_hint">1A56B091</string>
+    <string name="poke_search_method">الطريقة</string>
+    <string name="poke_search_start_advance">تقدّم البدء</string>
+    <string name="poke_search_start_hint">0</string>
+    <string name="poke_search_span">المدى (عدد التقدّمات)</string>
+    <string name="poke_search_span_hint">100000</string>
+    <string name="poke_search_tid">معرف المدرب (TID)</string>
+    <string name="poke_search_sid">المعرف السري (SID)</string>
+    <string name="poke_search_id_hint">0</string>
+    <string name="poke_search_save_loaded">تم التحميل من الحفظ: %1$s</string>
+    <string name="poke_search_save_not_found">لم يتم العثور على حفظ للجيل 3. أدخل TID/SID يدويًا.</string>
+    <string name="poke_search_shiny_only">لامع فقط</string>
+    <string name="poke_search_nature">الطبيعة</string>
+    <string name="poke_search_any">أي</string>
+    <string name="poke_search_min_ivs">الحد الأدنى لقيم IV (فارغ = أي)</string>
+    <string name="poke_search_ivs">IVs</string>
+    <string name="poke_search_stat_hp">HP</string>
+    <string name="poke_search_stat_atk">هجوم</string>
+    <string name="poke_search_stat_def">دفاع</string>
+    <string name="poke_search_stat_spe">سرعة</string>
+    <string name="poke_search_stat_spa">هجوم خاص</string>
+    <string name="poke_search_stat_spd">دفاع خاص</string>
+    <string name="poke_search_pick_from_save">اختر من الفريق / الصندوق</string>
+    <string name="poke_search_pick_line">%1$s (%2$s) · %3$s · %4$d/%5$d/%6$d/%7$d/%8$d/%9$d</string>
+    <string name="poke_search_no_save_mons">لم يتم العثور على بوكيمون في الحفظ الحالي</string>
+    <string name="poke_search_hp_type">نوع القوة الخفية</string>
+    <string name="poke_search_run_search">بحث</string>
+    <string name="poke_search_run_reverse">بحث عكسي</string>
+    <string name="poke_search_cancel">إلغاء</string>
+    <string name="poke_search_progress">جارٍ المسح %1$d / %2$d</string>
+    <string name="poke_search_failed">فشل البحث</string>
+    <string name="poke_search_cancelled">تم الإلغاء بعد %1$d تقدّم</string>
+    <string name="poke_search_capped">%1$d نتيجة (تم الإيقاف عند حد النتائج %2$d)</string>
+    <string name="poke_search_no_hits">لا توجد نتائج مطابقة في المدى</string>
+    <string name="poke_search_done">%1$d نتيجة في %2$d تقدّم تم مسحها</string>
+    <string name="poke_search_result_main">التقدّم %1$d · PID %2$s · %3$s</string>
+    <string name="poke_search_result_ivs">IVs %1$d/%2$d/%3$d/%4$d/%5$d/%6$d · HP %7$s %8$d</string>
+    <string name="poke_search_result_wild">الخانة %1$d · Lv %2$d</string>
+    <string name="poke_search_shiny_star"> ★</string>
+    <string name="poke_search_shiny_square"> ■</string>
+    <string name="poke_search_err_seed">أدخل بذرة سداسية عشرية (حتى 8 أرقام)</string>
+    <string name="poke_search_err_number">أدخل رقمًا صالحًا</string>
+    <string name="poke_search_err_span_cap">يجب ألا يتجاوز المدى %1$d</string>
+    <string name="poke_search_err_id">أدخل 0–65535</string>
+    <string name="poke_search_err_iv">أدخل 0–31</string>
+</resources>

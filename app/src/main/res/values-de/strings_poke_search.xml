@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_search_title">Gen-3-Frame-Suche</string>
+    <string name="poke_search_mode_search">Suche</string>
+    <string name="poke_search_mode_reverse">Rückwärtssuche</string>
+    <string name="poke_search_seed">Start-Seed (hex)</string>
+    <string name="poke_search_seed_hint">1A56B091</string>
+    <string name="poke_search_method">Methode</string>
+    <string name="poke_search_start_advance">Start-Advance</string>
+    <string name="poke_search_start_hint">0</string>
+    <string name="poke_search_span">Spanne (Advances)</string>
+    <string name="poke_search_span_hint">100000</string>
+    <string name="poke_search_tid">Trainer-ID (TID)</string>
+    <string name="poke_search_sid">Geheime ID (SID)</string>
+    <string name="poke_search_id_hint">0</string>
+    <string name="poke_search_save_loaded">Aus Spielstand geladen: %1$s</string>
+    <string name="poke_search_save_not_found">Kein Gen-3-Spielstand gefunden. TID/SID manuell eingeben.</string>
+    <string name="poke_search_shiny_only">Nur schillernd</string>
+    <string name="poke_search_nature">Wesen</string>
+    <string name="poke_search_any">Beliebig</string>
+    <string name="poke_search_min_ivs">Mindest-DVs (leer = beliebig)</string>
+    <string name="poke_search_ivs">IVs</string>
+    <string name="poke_search_stat_hp">HP</string>
+    <string name="poke_search_stat_atk">Angriff</string>
+    <string name="poke_search_stat_def">Verteidigung</string>
+    <string name="poke_search_stat_spe">Initiative</string>
+    <string name="poke_search_stat_spa">Sp. Angr.</string>
+    <string name="poke_search_stat_spd">Sp. Vert.</string>
+    <string name="poke_search_pick_from_save">Aus Team / Box wählen</string>
+    <string name="poke_search_pick_line">%1$s (%2$s) · %3$s · %4$d/%5$d/%6$d/%7$d/%8$d/%9$d</string>
+    <string name="poke_search_no_save_mons">Keine Pokémon im aktuellen Spielstand gefunden</string>
+    <string name="poke_search_hp_type">Typ der Kraftreserve</string>
+    <string name="poke_search_run_search">Suchen</string>
+    <string name="poke_search_run_reverse">Rückwärtssuche</string>
+    <string name="poke_search_cancel">Abbrechen</string>
+    <string name="poke_search_progress">Scanne %1$d / %2$d</string>
+    <string name="poke_search_failed">Suche fehlgeschlagen</string>
+    <string name="poke_search_cancelled">Nach %1$d Advances abgebrochen</string>
+    <string name="poke_search_capped">%1$d Treffer (beim Ergebnislimit von %2$d gestoppt)</string>
+    <string name="poke_search_no_hits">Keine Treffer im Bereich</string>
+    <string name="poke_search_done">%1$d Treffer in %2$d gescannten Advances</string>
+    <string name="poke_search_result_main">Advance %1$d · PID %2$s · %3$s</string>
+    <string name="poke_search_result_ivs">IVs %1$d/%2$d/%3$d/%4$d/%5$d/%6$d · HP %7$s %8$d</string>
+    <string name="poke_search_result_wild">Slot %1$d · Lv %2$d</string>
+    <string name="poke_search_shiny_star"> ★</string>
+    <string name="poke_search_shiny_square"> ■</string>
+    <string name="poke_search_err_seed">Hex-Seed eingeben (bis zu 8 Ziffern)</string>
+    <string name="poke_search_err_number">Gültige Zahl eingeben</string>
+    <string name="poke_search_err_span_cap">Die Spanne darf höchstens %1$d betragen</string>
+    <string name="poke_search_err_id">0–65535 eingeben</string>
+    <string name="poke_search_err_iv">0–31 eingeben</string>
+</resources>

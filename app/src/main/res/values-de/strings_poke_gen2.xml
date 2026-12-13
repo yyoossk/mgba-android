@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_gen2_title">DV-Anzeige für Gen-2-Spielstände</string>
+    <string name="poke_gen2_loading">Lädt…</string>
+    <string name="poke_gen2_no_game">Noch kein Spiel gespielt, daher kein Spielstand.</string>
+    <string name="poke_gen2_no_save">Für das aktuelle Spiel gibt es keinen Spielstand.</string>
+    <string name="poke_gen2_refused">Dieser Spielstand wurde nicht gelesen: %1$s</string>
+    <string name="poke_gen2_invalid">Dieser Spielstand konnte nicht gelesen werden: %1$s</string>
+    <string name="poke_gen2_player">Spieler: %1$s (ID %2$d) · %3$s</string>
+    <string name="poke_gen2_version_gs">Gold / Silber</string>
+    <string name="poke_gen2_version_crystal">Kristall</string>
+    <string name="poke_gen2_party">Team</string>
+    <string name="poke_gen2_box">Box %1$d (%2$d)</string>
+    <string name="poke_gen2_empty">Keine</string>
+    <string name="poke_gen2_mon">No.%1$d %2$s Lv.%3$d</string>
+    <string name="poke_gen2_mon_named">No.%1$d %2$s (%3$s) Lv.%4$d</string>
+    <string name="poke_gen2_dvs">DV HP %1$d · Atk %2$d · Def %3$d · Spe %4$d · Spc %5$d</string>
+    <string name="poke_gen2_hp">Kraftreserve: %1$s, Stärke %2$d</string>
+    <string name="poke_gen2_shiny">★ Schillernd</string>
+    <string name="poke_gen2_no_gender_note">Das Geschlecht wird nicht angezeigt: Es gibt keine geprüfte Tabelle der Geschlechterverhältnisse pro Art in dieser App.</string>
+    <string name="poke_gen2_boxes_unsupported_jp">Boxen werden für japanische Speicherstände noch nicht unterstützt.</string>
+    <string name="poke_gen2_unsupported_game">Dieses Spiel wird vom Gen-2-Viewer nicht unterstützt.</string>
+</resources>

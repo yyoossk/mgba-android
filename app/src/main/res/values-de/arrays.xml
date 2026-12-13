@@ -81,6 +81,8 @@
     <string-array name="g_fx_entries"><item>Globale Einstellung verwenden</item><item>Auto (hohe Qualität je nach Geräteleistung)</item><item>Keiner</item><item>LCD-Raster</item><item>Scanlines</item><item>Glatte Kanten (Scale2x)</item><item>CRT</item><item>Glatte Diagonalen (xBR-ähnlich, leicht)</item><item>Farben mischen (HQ2x-ähnlich)</item><item>xBR (vollständig, glatte Diagonalen)</item><item>Hochauflösende Zwei-Pass-Skalierung (xBR zweimal, 4x)</item><item>FSR-Stil (weiche Skalierung mit Kantenschärfung)</item><item>LCD (RGB-Subpixel-Streifen)</item></string-array>
     <string-array name="framedelay_entries"><item>Auto (nach Emulationsgeschwindigkeit)</item><item>Aus</item><item>2ms</item><item>4ms</item><item>6ms</item><item>8ms</item><item>10ms</item></string-array>
     <string-array name="gain_entries" formatted="false"><item>50%</item><item>75%</item><item>100% (unverändert)</item><item>125%</item><item>150%</item><item>200%</item></string-array>
+    <string-array name="gamma_entries" formatted="false"><item>50%</item><item>60%</item><item>70%</item><item>80%</item><item>90%</item><item>100% (unverändert)</item><item>110%</item><item>125%</item><item>150%</item><item>175%</item><item>200%</item></string-array>
+    <string-array name="g_gamma_entries" formatted="false"><item>Globale Einstellung verwenden</item><item>50%</item><item>60%</item><item>70%</item><item>80%</item><item>90%</item><item>100% (unverändert)</item><item>110%</item><item>125%</item><item>150%</item><item>175%</item><item>200%</item></string-array>
     <string-array name="rumble_entries"><item>Schwach</item><item>Normal</item><item>Stark (max.)</item></string-array>
     <string-array name="rtcmode_entries"><item>Aktuelle Zeit (plus Versatz)</item><item>Ab festgelegtem Datum und Uhrzeit starten</item><item>Zeit in einer anderen Zeitzone</item></string-array>
     <string-array name="channel_entries"><item>GB-Kanal 1 (Rechteck)</item><item>GB-Kanal 2 (Rechteck)</item><item>GB-Kanal 3 (Welle)</item><item>GB-Kanal 4 (Rauschen)</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
@@ -96,6 +98,7 @@
     <string-array name="socd_entries"><item>Zuletzt gedrückt gewinnt (empfohlen)</item><item>Neutral (beide als losgelassen werten)</item><item>Beide zulassen (kann in manchen Spielen Fehler verursachen)</item></string-array>
     <string-array name="g_socd_entries"><item>Globale Einstellung verwenden</item><item>Zuletzt gedrückt gewinnt</item><item>Neutral (beide als losgelassen werten)</item><item>Beide zulassen</item></string-array>
     <string-array name="battery_entries" formatted="false"><item>Aus</item><item>Bei 10% oder weniger</item><item>Bei 20% oder weniger</item><item>Bei 30% oder weniger</item></string-array>
+    <string-array name="battery_state_entries" formatted="false"><item>Aus</item><item>Bei 5% oder weniger</item><item>Bei 10% oder weniger</item><item>Bei 15% oder weniger</item><item>Bei 20% oder weniger</item></string-array>
     <string-array name="boot_entries"><item>Anzeigen, wenn BIOS vorhanden</item><item>Immer überspringen</item></string-array>
     <string-array name="mbc_entries"><item>Auto (aus Header)</item><item>Nur ROM</item><item>MBC1</item><item>MBC2</item><item>MBC3</item><item>MBC3 + Uhr</item><item>MBC5</item><item>MBC5 + Rumble</item><item>MBC6</item><item>MBC7 (Neigung)</item><item>MMM01</item><item>HuC1 (Infrarot)</item><item>HuC3 (Uhr)</item><item>Pocket Camera</item><item>TAMA5 (Tamagotchi)</item><item>Unlizenziert: Wisdom Tree</item><item>Unlizenziert: PKJD</item><item>Unlizenziert: NT (neu)</item><item>Unlizenziert: BBD</item><item>Unlizenziert: Hitek</item><item>Unlizenziert: Sachen MMC1</item><item>Unlizenziert: Sachen MMC2</item><item>Unlizenziert: NT (alt 1)</item><item>Unlizenziert: NT (alt 2)</item><item>Unlizenziert: Li Cheng</item><item>Unlizenziert: GGB-81</item><item>Unlizenziert: Sintax</item><item>M161</item></string-array>
     <string-array name="flashid_entries"><item>Auto (Panasonic für 64KB, Sanyo für 128KB)</item><item>Panasonic (64KB)</item><item>Sanyo (128KB)</item><item>Macronix (64KB)</item><item>Macronix (128KB)</item><item>Atmel (64KB)</item><item>SST (64KB)</item></string-array>
@@ -113,6 +116,7 @@
     <string-array name="prefetch_entries"><item>Wie vom Spiel festgelegt</item><item>Immer an</item><item>Immer aus</item></string-array>
     <string-array name="g_prefetch_entries"><item>Globale Einstellung verwenden</item><item>Wie vom Spiel festgelegt</item><item>Immer an</item><item>Immer aus</item></string-array>
     <string-array name="rtcspeed_entries"><item>Normal</item><item>Angehalten</item><item>×2</item><item>×10</item><item>×60 (1 Min. pro Sekunde)</item></string-array>
+    <string-array name="autostate_interval_entries"><item>Aus</item><item>Jede Minute</item><item>Alle 3 Minuten</item><item>Alle 5 Minuten</item><item>Alle 10 Minuten</item></string-array>
     <string-array name="g_rtcspeed_entries"><item>Globale Einstellung verwenden</item><item>Normal</item><item>Angehalten</item><item>×2</item><item>×10</item><item>×60 (1 Min. pro Sekunde)</item></string-array>
     <string-array name="gb_raminit_entries"><item>Wie mGBA</item><item>Alles 00</item><item>Alles FF</item><item>Zufällig</item><item>Wie echte Hardware (00/FF-Streifen)</item></string-array>
     <string-array name="g_gb_raminit_entries"><item>Globale Einstellung verwenden</item><item>Wie mGBA</item><item>Alles 00</item><item>Alles FF</item><item>Zufällig</item><item>Wie echte Hardware (00/FF-Streifen)</item></string-array>
@@ -125,4 +129,14 @@
     <string-array name="uclamp_entries" formatted="false"><item>Aus</item><item>Niedrig (25%)</item><item>Mittel (50%, Standard)</item><item>Hoch (75%)</item><item>Max. (100%)</item></string-array>
     <string-array name="builtin_pad_entries"><item>Automatisch (AYN Thor: nach Beschriftung, sonst nach Position)</item><item>A/B und X/Y tauschen</item><item>Wie vom Gerät gemeldet</item></string-array>
     <string-array name="gbdefmodel_entries"><item>@string/model_cgb</item><item>@string/model_dmg</item><item>@string/model_mgb</item><item>@string/model_agb</item><item>@string/model_sgb</item></string-array>
+    <string-array name="panelmode_entries"><item>Panel mit Schnellsteuerung</item><item>Touch-Controller</item></string-array>
+    <string-array name="panelmode_values"><item>panel</item><item>pad</item></string-array>
+    <string-array name="panelcols_entries" formatted="false"><item>2</item><item>3</item><item>4</item></string-array>
+    <string-array name="panelcols_values"><item>2</item><item>3</item><item>4</item></string-array>
+    <string-array name="panelbtnsize_entries"><item>Klein (85%)</item><item>Normal</item><item>Etwas groß (115%)</item><item>Groß (130%)</item></string-array>
+    <string-array name="panelbtnsize_values"><item>85</item><item>100</item><item>115</item><item>130</item></string-array>
+    <string-array name="paneldim_entries"><item>Aus</item><item>Nach 1 Minute</item><item>Nach 3 Minuten</item><item>Nach 5 Minuten</item><item>Nach 10 Minuten</item></string-array>
+    <string-array name="paneldim_values"><item>0</item><item>1</item><item>3</item><item>5</item><item>10</item></string-array>
+    <string-array name="panelpos_entries"><item>Oben</item><item>Mitte</item><item>Unten</item></string-array>
+    <string-array name="panelpos_values"><item>top</item><item>center</item><item>bottom</item></string-array>
 </resources>

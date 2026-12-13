@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_gen1guide_title">Gen-1-Setup-Anleitungen</string>
+    <string name="poke_gen1guide_none">Für diese Version ist keine Setup-Anleitung dokumentiert.</string>
+    <string name="poke_gen1guide_pal_note">Für die englischen, französischen, deutschen, italienischen und spanischen Editionen ist ein vollständiger Weg dokumentiert (Glitch City Wiki, „Safari Escape Underflow ACE Setups“). Itemlisten, Mengen und Spitznamen unterscheiden sich je nach Sprache und Version: Folgen Sie immer der Tabelle Ihrer Sprache und Version. Diese Ansicht ist eine Übersicht; arbeiten Sie mit dem vollständigen veröffentlichten Guide.</string>
+    <string name="poke_gen1guide_step">%1$d. %2$s</string>
+    <string name="poke_gen1guide_jp_rgb_title">JP Rot / Grün / Blau: Select-Glitch zum RAM Writer</string>
+    <string name="poke_gen1guide_jp_yellow_nsc_title">JP Gelb: RAM Writer ohne Save-Zerstörung</string>
+    <string name="poke_gen1guide_jp_yellow_sram_title">JP Gelb: SRAM-Glitch-Weg</string>
+    <string name="poke_gen1guide_en_rb_title">EN Rot / Blau: Item-Underflow zu 8F</string>
+    <string name="poke_gen1guide_en_yellow_title">EN Gelb: Item-Underflow zu ws m</string>
+    <string name="poke_gen1guide_pal_title">Europäische Versionen: von der Safari-Flucht zum Nickname Writer</string>
+    <string-array name="poke_gen1guide_jp_rgb_steps">
+        <item>Der Select-Glitch existiert nur in JP Rot, Grün und Blau (in JP Gelb und allen Lokalisierungen behoben).</item>
+        <item>Drücke im Beutel Select auf einem Item (Cursor wird weiß) und schließe mit B, B. Der ausstehende Tausch wird nicht gelöscht.</item>
+        <item>Öffne eine andere Liste (Pokémon-Liste über Kampf, Pension, Namenbewerter oder Tausch, oder die Attackenliste im Kampf) und tausche: der ausstehende Tausch wird dort angewendet.</item>
+        <item>Erzeuge per Item-Erstellungs-Tausch beliebige Glitch-Items, auch die ACE-Items ５かい (0x5A) und なかよしバッヂ (0x67).</item>
+        <item>５かい führt Code bei D123 aus (Teamdaten). Ordne das Team so, dass ein relativer Sprung in einem kontrollierbaren Bereich landet.</item>
+        <item>なかよしバッヂ führt Code bei D983 aus (Anzahl der Safari-Bälle), gefolgt von Pensionsdaten. Gib ein Pokémon mit dem Spitznamen 「パパて○○」 ab, damit seine Spitznamen-Bytes den Sprung/Code bilden.</item>
+        <item>flag3-Komplettweg (neues Spiel): Rivalenname 「レレレオ」, bis nach Azuria City spielen.</item>
+        <item>Select auf Beutel-Item 2, wilden Kampf beginnen, Team-Bildschirm öffnen und Pokémon 1 wählen. Der Team-Abschluss 0xFF geht verloren.</item>
+        <item>Dokokashira-Tür: 48–49 Schritte in Alabastia laufen und das Haus des Rivalen betreten, um zu Route 16 zu warpen. Zum Kaufhaus in Prismania City gehen.</item>
+        <item>Die dokumentierte Einkaufsliste kaufen. Über den Gift-Schaden-Mechanismus wird Slot 8 zu Gegengift ×255; verkaufen, um das Geld auf 26725/26750 zu setzen (erweiterter Beutel Slot 22 = なかよしバッヂ).</item>
+        <item>Beutel-Slots 1 und 2 viermal tauschen: Dry Underflow (Anzahl 3 auf 255).</item>
+        <item>Slot 1 mit 22, Slot 25 mit 26, Slot 24 mit 76 tauschen. Mit dem Aufzug aufs Dach des Prismania-Wohnhauses fahren.</item>
+        <item>Evoli wiederholt erhalten und die 26 dokumentierten Spitznamen geben. Ihre Bytes sind das Programm des vereinfachten RAM Writers.</item>
+        <item>Das 「ーゆてぽん」-Evoli als Team-Slot 2 abgeben und なかよしバッヂ benutzen: der vereinfachte RAM Writer läuft.</item>
+        <item>Damit den vollständigen RAM Writer bei D5E9–D661 eintippen (D5EA = 79 bei RG v1.0, 67 bei RG v1.1/VC, 8F bei Blau). D984–D989 auf 00 00 00 C3 2C D6 patchen, damit なかよしバッヂ den vollständigen RAM Writer direkt startet.</item>
+        <item>Variante für bestehende Spielstände: Box-Spitznamen von 20–21 Pokémon tragen den Code statt der Evoli-Spitznamen. Select auf Item 13 erweitert den Beutel.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_jp_yellow_nsc_steps">
+        <item>Der Select-Glitch ist in JP Gelb behoben. Nutze flag3s Weg „RAM Writer ohne Save-Zerstörung“.</item>
+        <item>Neues Spiel: Spielername 「がんョぜメ」, Rivalenname 「オオオオ」. Bis Marmoria City spielen.</item>
+        <item>19 Pokémon fangen. Den ersten 5 die dokumentierten Spitznamen geben (「がやぜふづ」「よれづぼて」「づヅモめデ」「がんぜゆの」「ゲぼんだー」).</item>
+        <item>Trainer-Flucht: Fluchtseil benutzen, sobald der 3. Käfersammler im Vertania-Wald dich entdeckt.</item>
+        <item>So abgeben, dass Box 2 19 Pokémon mit diesen Spitznamen als #15–19 enthält. Über einen Boxwechsel speichern und zum Marmoria-Museum führen lassen.</item>
+        <item>Im Haus in Marmoria die Karte ansehen, dann den Vertania-Wald betreten, ohne das Menü zu öffnen. Der Spitzname des 19. Box-Pokémon läuft als Programm (Text-Box-ACE).</item>
+        <item>Dieses Programm erweitert den Beutel und schreibt C3 04 DE ab D4CA+, womit はやぶさバッヂ (0x65) scharf wird. Es erscheint als Slot 26 des erweiterten Beutels nach den Optionen: Text langsam, Animationen an, Set-Stil, Kopfhörer 2.</item>
+        <item>Mit den Unendlich-Evoli-Spitznamen (「ヅずゆデの」「ゴづ」「がやぜカ」) plus 20 weiteren Evoli-Spitznamen den vereinfachten RAM Writer installieren.</item>
+        <item>Den vollständigen RAM Writer ab D5E9 eintippen (D5EA = 3F bei v1.0, 40 bei v1.1–1.3). Direktstart-Patch: v1.0 DDCA–DDCC = C3 2C D6; v1.1+ D4CA–D4D0 = 0E 62 04 09 E9 63 FF. Die PC-Items bei D4B9–D4C9 nicht abheben.</item>
+        <item>かいがらバッヂ (0x63) führt ebenfalls Boxdaten bei D9B2 aus, aber ein konkretes Setup-Verfahren dafür ist nicht dokumentiert.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_jp_yellow_sram_steps">
+        <item>Alternativer dokumentierter Weg (flag3): Save löschen und Rivalenname 「て んオオ」 setzen.</item>
+        <item>SRAM-Glitch auslösen (Hard-Reset innerhalb von 0,5 s nach „Ja“): das Team wird 255.</item>
+        <item>Team #6 mit #9 tauschen: Item-Underflow.</item>
+        <item>Vom Zimmer-PC aus den erweiterten Slots 1/22/23/24 abgeben. Slot 25 mit 34 tauschen, um in den Evoli-Raum des Prismania-Wohnhauses zu gelangen.</item>
+        <item>Optionen so ändern, dass Slot 26 = はやぶさバッヂ ist. Drei Evoli mit Spitznamen geben unendlich Evoli.</item>
+        <item>23 Spitznamen installieren den kompakten RAM Writer. Der vollständige Writer kommt nach D9B4–DA5E.</item>
+        <item>Optionen so ändern, dass Slot 26 = かいがらバッヂ ist, das dann den vollständigen RAM Writer startet.</item>
+        <item>Eine Variante ohne SRAM ist auf derselben Seite dokumentiert: Spielername 「がんョぜレ」, 19 Fänge mit Spitznamen in Box 1, Trainer-Flucht mit Fluchtseil, Box 2 mit 30 Rattfratz mit Spitznamen füllen. Writer bei DCE0–DD66; bei v1.0 ändert sich das Byte DD17 zu 3F.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_en_rb_steps">
+        <item>In EN Rot/Blau gibt es keinen Select-Glitch (in allen Lokalisierungen behoben).</item>
+        <item>Einen ×255-Stapel beschaffen: MissingNo./\'M über den Old-Man-Glitch begegnen, mit dem Ziel-Item auf Beutel-Slot 6 (+128 pro Begegnung, bis 255 wiederholen).</item>
+        <item>Dry Underflow: [wegwerfbar, wegwerfbar, Item ×255] in Slots 1–3 anordnen. Alles unter Slot 3 wegwerfen (Anzahl 3). Die oberen zwei Items wegwerfen (Anzahl 1). 253 des ersten Stapels wegwerfen (auf ×2). Slots 1 und 2 tauschen (Anzahl 0). Slots 1 und 2 erneut tauschen (Anzahl 255: erweiterter Beutel).</item>
+        <item>Alternative Event-Methode: mit einem billigen Item in Slot 1 und einem Item ×255 in Slot 2 Slot 1 wegwerfen, bis das Menü nicht mehr reagiert (Anzahl 0), dann ein Event ein Item entfernen lassen (Getränk für die Saffron-Wache oder Fossil auf der Zinnoberinsel): die Anzahl läuft auf 255 unter.</item>
+        <item>8F selbst aus dem erweiterten Beutel zu holen, ist in den gelesenen Quellen nicht Schritt für Schritt dokumentiert. Dokumentiert ist nur: erweiterten Beutel beschaffen, dann das Glitch-Item in der X-Koordinate (Celadon-Looping-Map-Trick) oder in wandernden Items finden.</item>
+        <item>Team-Bootstrap (Tentacool-PP-Setup): 2–5 Pokémon, Tentacool zuerst, Onix als zweites. Tentacools übrige PP / PP-Ups müssen für Attacken 1–4 33 (0), 34 (0), 19 (3), 41 (3) sein.</item>
+        <item>Die Ausführung läuft ab D163 und landet auf Beutel-Slot 3 (D322).</item>
+        <item>8F (0x5D) in Slot 1 legen, die Payload als Itempaare ab Slot 3, und 8F benutzen.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_en_yellow_steps">
+        <item>Über Item-Underflow / Dry Underflow einen erweiterten Beutel beschaffen (gleiche Familie wie EN Rot/Blau).</item>
+        <item>ws m (0x63) ist als per Item-Underflow-Glitch erhältlich dokumentiert.</item>
+        <item>Einfachster dokumentierter Bootstrap: die aktuelle Box enthält 2, 3, 4, 5, 9, 11, 12, 13, 19 oder 20 Pokémon. Box-Slot 1 ist Tentacool, Slot 2 ist Traumato.</item>
+        <item>Tentacools PP müssen 33/33/19/41 sein, mit 3 PP-Ups auf Attacken 3–4 (z. B. Wickel 33/35, Giftstachel 33/35, Surfer 19/24, Zerschneider 41/48).</item>
+        <item>Die Ausführung läuft ab den aktuellen Boxdaten (DA7F) und springt zu Beutel-Slot 3 (D321).</item>
+        <item>Ein 10-Pokémon-/9-spezifisches Setup ist ebenfalls dokumentiert (Art-Bytes laufen ab DA7F und enden mit einem Sprung nach D321). Eine 11-Pokémon-/8-spezifische Variante existiert auch.</item>
+        <item>Die Payload als Itempaare ab Beutel-Slot 3 legen und ws m benutzen.</item>
+        <item>Gelb-exklusive Alternative: Der Pikachu-Offscreen-Glitch-ACE ist als existierend dokumentiert, sein vollständiges Verfahren ist in der Recherche aber nicht transkribiert.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_pal_steps">
+        <item>Vorbereitung: ein Pokémon mit Zerschneider, ein Pokémon mit Fliegen und mindestens ein freier Platz im Team. Speichern Sie vor dem Betreten der Safari-Zone.</item>
+        <item>Safari-Flucht: Betreten Sie die Safari-Zone, gehen Sie bis in Bereich 3 und verlassen Sie sie durch den Eingang von Bereich 2. Das Spiel behandelt Sie weiterhin als in der Safari-Zone.</item>
+        <item>Reisen Sie wie im Guide beschrieben und betreten Sie die Glitch City (die Safari-Zonen-Karte, geladen mit Daten eines anderen Gebiets), und setzen Sie Zerschneider dort ein, wo der Guide es angibt.</item>
+        <item>Erzeugen Sie in der Glitch City einen ×0-Itemstapel und lösen Sie den Inventar-Underflow aus: Der Beutel erstreckt sich in andere Speicherbereiche.</item>
+        <item>Gehen Sie nach Prismania City und sammeln Sie aus dem erweiterten Beutel genau die Items der Tabelle Ihrer Sprache und Version (Rot/Blau oder Gelb).</item>
+        <item>Ordnen Sie die gesammelten Items in der dokumentierten Reihenfolge und Menge an: Zusammen bilden sie den Nickname Writer und seine Daten.</item>
+        <item>Geben Sie Evoli exakt die Spitznamen aus der Tabelle Ihrer Sprache und Version, um den Nickname Writer zu installieren.</item>
+        <item>Danach führt das Item Nickname Writer Code aus, der als Spitzname eines Pokémon geschrieben wurde.</item>
+        <item>Schließen Sie mit den Aufräum-Codes der Tabelle Ihrer Sprache und Version ab (sie reparieren Nebenwirkungen wie Pokédex-Flags) und speichern Sie.</item>
+    </string-array>
+</resources>

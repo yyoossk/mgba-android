@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_hub_title">Pokémon</string>
+    <string name="poke_hub_f1_save_viewer">Visionneuse de sauvegarde</string>
+    <string name="poke_hub_f3_frame_search">Recherche de frame</string>
+    <string name="poke_hub_f4_timer">Minuteur de frame</string>
+    <string name="poke_hub_f5_reverse">Recherche inverse de frame</string>
+    <string name="poke_hub_f6_calc_gen3">Calculateur gén. 3</string>
+    <string name="poke_hub_f6_calc_gen2">Calculateur gén. 2</string>
+    <string name="poke_hub_f7_gen2_viewer">Visionneuse gén. 2</string>
+    <string name="poke_hub_f8_live_viewer">Visionneuse en direct</string>
+    <string name="poke_hub_seed_label">Graine</string>
+</resources>

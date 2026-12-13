@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_search_title">Recherche de frames 3G</string>
+    <string name="poke_search_mode_search">Rechercher</string>
+    <string name="poke_search_mode_reverse">Recherche inverse</string>
+    <string name="poke_search_seed">Graine initiale (hex)</string>
+    <string name="poke_search_seed_hint">1A56B091</string>
+    <string name="poke_search_method">Méthode</string>
+    <string name="poke_search_start_advance">Avance de départ</string>
+    <string name="poke_search_start_hint">0</string>
+    <string name="poke_search_span">Plage (avances)</string>
+    <string name="poke_search_span_hint">100000</string>
+    <string name="poke_search_tid">ID du dresseur (TID)</string>
+    <string name="poke_search_sid">ID secret (SID)</string>
+    <string name="poke_search_id_hint">0</string>
+    <string name="poke_search_save_loaded">Chargé depuis la sauvegarde : %1$s</string>
+    <string name="poke_search_save_not_found">Aucune sauvegarde 3G trouvée. Saisissez le TID/SID manuellement.</string>
+    <string name="poke_search_shiny_only">Chromatique uniquement</string>
+    <string name="poke_search_nature">Nature</string>
+    <string name="poke_search_any">Toutes</string>
+    <string name="poke_search_min_ivs">IV minimum (vide = tous)</string>
+    <string name="poke_search_ivs">IVs</string>
+    <string name="poke_search_stat_hp">HP</string>
+    <string name="poke_search_stat_atk">Attaque</string>
+    <string name="poke_search_stat_def">Défense</string>
+    <string name="poke_search_stat_spe">Vitesse</string>
+    <string name="poke_search_stat_spa">Atq. Spé.</string>
+    <string name="poke_search_stat_spd">Déf. Spé.</string>
+    <string name="poke_search_pick_from_save">Choisir dans l’équipe / les boîtes</string>
+    <string name="poke_search_pick_line">%1$s (%2$s) · %3$s · %4$d/%5$d/%6$d/%7$d/%8$d/%9$d</string>
+    <string name="poke_search_no_save_mons">Aucun Pokémon trouvé dans la sauvegarde actuelle</string>
+    <string name="poke_search_hp_type">Type de puissance cachée</string>
+    <string name="poke_search_run_search">Rechercher</string>
+    <string name="poke_search_run_reverse">Recherche inverse</string>
+    <string name="poke_search_cancel">Annuler</string>
+    <string name="poke_search_progress">Analyse %1$d / %2$d</string>
+    <string name="poke_search_failed">Échec de la recherche</string>
+    <string name="poke_search_cancelled">Annulé après %1$d avances</string>
+    <string name="poke_search_capped">%1$d résultats (arrêt à la limite de %2$d résultats)</string>
+    <string name="poke_search_no_hits">Aucun résultat dans la plage</string>
+    <string name="poke_search_done">%1$d résultats sur %2$d avances analysées</string>
+    <string name="poke_search_result_main">Avance %1$d · PID %2$s · %3$s</string>
+    <string name="poke_search_result_ivs">IVs %1$d/%2$d/%3$d/%4$d/%5$d/%6$d · HP %7$s %8$d</string>
+    <string name="poke_search_result_wild">Emplacement %1$d · Nv %2$d</string>
+    <string name="poke_search_shiny_star"> ★</string>
+    <string name="poke_search_shiny_square"> ■</string>
+    <string name="poke_search_err_seed">Saisissez une graine hexadécimale (8 chiffres max.)</string>
+    <string name="poke_search_err_number">Saisissez un nombre valide</string>
+    <string name="poke_search_err_span_cap">La plage doit être de %1$d au maximum</string>
+    <string name="poke_search_err_id">Saisissez 0–65535</string>
+    <string name="poke_search_err_iv">Saisissez 0–31</string>
+</resources>
