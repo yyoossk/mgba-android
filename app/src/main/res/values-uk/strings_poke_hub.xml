@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_hub_title">Pokémon</string>
+    <string name="poke_hub_f1_save_viewer">Перегляд збереження</string>
+    <string name="poke_hub_f3_frame_search">Пошук кадра</string>
+    <string name="poke_hub_f4_timer">Таймер кадрів</string>
+    <string name="poke_hub_f5_reverse">Зворотний пошук кадра</string>
+    <string name="poke_hub_f6_calc_gen3">Калькулятор 3-го покоління</string>
+    <string name="poke_hub_f6_calc_gen2">Калькулятор 2-го покоління</string>
+    <string name="poke_hub_f7_gen2_viewer">Перегляд 2-го покоління</string>
+    <string name="poke_hub_f8_live_viewer">Перегляд у реальному часі</string>
+    <string name="poke_hub_seed_label">Сід</string>
+</resources>

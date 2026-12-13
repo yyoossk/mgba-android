@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_search_title">Tìm kiếm khung hình Thế hệ 3</string>
+    <string name="poke_search_mode_search">Tìm kiếm</string>
+    <string name="poke_search_mode_reverse">Tra cứu ngược</string>
+    <string name="poke_search_seed">Seed ban đầu (hex)</string>
+    <string name="poke_search_seed_hint">1A56B091</string>
+    <string name="poke_search_method">Phương pháp</string>
+    <string name="poke_search_start_advance">Advance bắt đầu</string>
+    <string name="poke_search_start_hint">0</string>
+    <string name="poke_search_span">Khoảng (advance)</string>
+    <string name="poke_search_span_hint">100000</string>
+    <string name="poke_search_tid">ID huấn luyện viên (TID)</string>
+    <string name="poke_search_sid">ID bí mật (SID)</string>
+    <string name="poke_search_id_hint">0</string>
+    <string name="poke_search_save_loaded">Đã tải từ save: %1$s</string>
+    <string name="poke_search_save_not_found">Không tìm thấy save Thế hệ 3. Hãy nhập TID/SID thủ công.</string>
+    <string name="poke_search_shiny_only">Chỉ shiny</string>
+    <string name="poke_search_nature">Tính cách</string>
+    <string name="poke_search_any">Bất kỳ</string>
+    <string name="poke_search_min_ivs">IV tối thiểu (để trống = bất kỳ)</string>
+    <string name="poke_search_ivs">IVs</string>
+    <string name="poke_search_stat_hp">HP</string>
+    <string name="poke_search_stat_atk">Tấn công</string>
+    <string name="poke_search_stat_def">Phòng thủ</string>
+    <string name="poke_search_stat_spe">Tốc độ</string>
+    <string name="poke_search_stat_spa">C. đặc biệt</string>
+    <string name="poke_search_stat_spd">P. đặc biệt</string>
+    <string name="poke_search_pick_from_save">Chọn từ đội / hộp</string>
+    <string name="poke_search_pick_line">%1$s (%2$s) · %3$s · %4$d/%5$d/%6$d/%7$d/%8$d/%9$d</string>
+    <string name="poke_search_no_save_mons">Không tìm thấy Pokémon trong save hiện tại</string>
+    <string name="poke_search_hp_type">Hệ sức mạnh tiềm ẩn</string>
+    <string name="poke_search_run_search">Tìm kiếm</string>
+    <string name="poke_search_run_reverse">Tra cứu ngược</string>
+    <string name="poke_search_cancel">Hủy</string>
+    <string name="poke_search_progress">Đang quét %1$d / %2$d</string>
+    <string name="poke_search_failed">Tìm kiếm thất bại</string>
+    <string name="poke_search_cancelled">Đã hủy sau %1$d advance</string>
+    <string name="poke_search_capped">%1$d kết quả (dừng ở giới hạn %2$d kết quả)</string>
+    <string name="poke_search_no_hits">Không có kết quả trong khoảng</string>
+    <string name="poke_search_done">%1$d kết quả trong %2$d advance đã quét</string>
+    <string name="poke_search_result_main">Advance %1$d · PID %2$s · %3$s</string>
+    <string name="poke_search_result_ivs">IVs %1$d/%2$d/%3$d/%4$d/%5$d/%6$d · HP %7$s %8$d</string>
+    <string name="poke_search_result_wild">Ô %1$d · Lv %2$d</string>
+    <string name="poke_search_shiny_star"> ★</string>
+    <string name="poke_search_shiny_square"> ■</string>
+    <string name="poke_search_err_seed">Nhập seed hệ thập lục phân (tối đa 8 chữ số)</string>
+    <string name="poke_search_err_number">Nhập số hợp lệ</string>
+    <string name="poke_search_err_span_cap">Khoảng phải tối đa %1$d</string>
+    <string name="poke_search_err_id">Nhập 0–65535</string>
+    <string name="poke_search_err_iv">Nhập 0–31</string>
+</resources>

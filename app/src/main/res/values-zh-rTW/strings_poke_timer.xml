@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_timer_title">幀計時器</string>
+    <string name="poke_timer_two_stage">兩階段 (FRLG)</string>
+    <string name="poke_timer_pre_cue">預告音（最後 10 幀）</string>
+    <string name="poke_timer_target_hint">1000</string>
+    <string name="poke_timer_stage1">第 1 階段目標幀</string>
+    <string name="poke_timer_stage2">第 2 階段目標幀</string>
+    <string name="poke_timer_correction">修正: %1$s 幀 (%2$s 毫秒)</string>
+    <string name="poke_timer_clear_correction">清除修正</string>
+    <string name="poke_timer_correction_cleared">已清除修正</string>
+    <string name="poke_timer_remaining">%1$d 幀 · %2$s 秒</string>
+    <string name="poke_timer_start">開始</string>
+    <string name="poke_timer_stop">停止</string>
+    <string name="poke_timer_actual">實際命中的幀</string>
+    <string name="poke_timer_actual_hint">1012</string>
+    <string name="poke_timer_record">記錄結果</string>
+    <string name="poke_timer_stage_running">正在進行第 %1$d 階段</string>
+    <string name="poke_timer_effective">實際目標: %1$d 幀</string>
+    <string name="poke_timer_done">時間到</string>
+    <string name="poke_timer_need_target">請輸入目標幀</string>
+    <string name="poke_timer_need_actual">請輸入命中的幀</string>
+    <string name="poke_timer_offset_result">偏差: %1$s 幀 (%2$s 毫秒)。已儲存修正。</string>
+</resources>

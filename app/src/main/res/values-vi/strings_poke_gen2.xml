@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_gen2_title">Trình xem DV save Thế hệ 2</string>
+    <string name="poke_gen2_loading">Đang tải…</string>
+    <string name="poke_gen2_no_game">Chưa chơi game nào nên không có save để hiển thị.</string>
+    <string name="poke_gen2_no_save">Không có file save cho game hiện tại.</string>
+    <string name="poke_gen2_refused">Save này không được đọc: %1$s</string>
+    <string name="poke_gen2_invalid">Không đọc được save này: %1$s</string>
+    <string name="poke_gen2_player">Người chơi: %1$s (ID %2$d) · %3$s</string>
+    <string name="poke_gen2_version_gs">Vàng / Bạc</string>
+    <string name="poke_gen2_version_crystal">Pha lê</string>
+    <string name="poke_gen2_party">Đội</string>
+    <string name="poke_gen2_box">Hộp %1$d (%2$d)</string>
+    <string name="poke_gen2_empty">Không có</string>
+    <string name="poke_gen2_mon">No.%1$d %2$s Lv.%3$d</string>
+    <string name="poke_gen2_mon_named">No.%1$d %2$s (%3$s) Lv.%4$d</string>
+    <string name="poke_gen2_dvs">DV HP %1$d · Atk %2$d · Def %3$d · Spe %4$d · Spc %5$d</string>
+    <string name="poke_gen2_hp">Sức mạnh tiềm ẩn: %1$s, uy lực %2$d</string>
+    <string name="poke_gen2_shiny">★ Shiny</string>
+    <string name="poke_gen2_no_gender_note">Giới tính không được hiển thị: ứng dụng này không có bảng tỷ lệ giới tính theo loài đã được kiểm chứng.</string>
+    <string name="poke_gen2_boxes_unsupported_jp">Hộp chưa được hỗ trợ cho bản lưu tiếng Nhật.</string>
+    <string name="poke_gen2_unsupported_game">Trò chơi này không được trình xem Gen 2 hỗ trợ.</string>
+</resources>

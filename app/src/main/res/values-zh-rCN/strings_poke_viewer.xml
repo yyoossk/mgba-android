@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_viewer_title">存档宝可梦查看</string>
+    <string name="poke_viewer_loading">加载中…</string>
+    <string name="poke_viewer_error_no_game">未选择游戏</string>
+    <string name="poke_viewer_error_no_save">未找到存档</string>
+    <string name="poke_viewer_error_bad_size">存档大小不正确</string>
+    <string name="poke_viewer_error_invalid">无法读取存档</string>
+    <string name="poke_viewer_trainer">训练家: %1$s</string>
+    <string name="poke_viewer_ids">TID: %1$05d / SID: %2$05d</string>
+    <string name="poke_viewer_lang_jp">存档语言: 日语</string>
+    <string name="poke_viewer_lang_overseas">存档语言: 海外版</string>
+    <string name="poke_viewer_party">队伍</string>
+    <string name="poke_viewer_boxes">盒子</string>
+    <string name="poke_viewer_box">盒子 %1$d</string>
+    <string name="poke_viewer_empty_party">队伍为空</string>
+    <string name="poke_viewer_empty_box">这个盒子是空的</string>
+    <string name="poke_viewer_unverified">无法验证数据</string>
+    <string name="poke_viewer_level">Lv%1$d</string>
+    <string name="poke_viewer_shiny_star">闪光（星形）</string>
+    <string name="poke_viewer_shiny_square">闪光（方形）</string>
+    <string name="poke_viewer_nature">性格: %1$s</string>
+    <string name="poke_viewer_ivs">个体值: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_viewer_evs">努力值: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_viewer_hidden_power">觉醒力量: %1$s %2$d</string>
+    <string name="poke_viewer_pid">PID: %1$s</string>
+</resources>

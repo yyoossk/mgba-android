@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_viewer_title">Trình xem Pokémon của bản lưu</string>
+    <string name="poke_viewer_loading">Đang tải…</string>
+    <string name="poke_viewer_error_no_game">Chưa chọn trò chơi</string>
+    <string name="poke_viewer_error_no_save">Không tìm thấy dữ liệu lưu</string>
+    <string name="poke_viewer_error_bad_size">Kích thước dữ liệu lưu không đúng</string>
+    <string name="poke_viewer_error_invalid">Không đọc được dữ liệu lưu</string>
+    <string name="poke_viewer_trainer">Huấn luyện viên: %1$s</string>
+    <string name="poke_viewer_ids">TID: %1$05d / SID: %2$05d</string>
+    <string name="poke_viewer_lang_jp">Ngôn ngữ bản lưu: tiếng Nhật</string>
+    <string name="poke_viewer_lang_overseas">Ngôn ngữ bản lưu: quốc tế</string>
+    <string name="poke_viewer_party">Đội</string>
+    <string name="poke_viewer_boxes">Hộp</string>
+    <string name="poke_viewer_box">Hộp %1$d</string>
+    <string name="poke_viewer_empty_party">Đội của bạn trống</string>
+    <string name="poke_viewer_empty_box">Hộp này trống</string>
+    <string name="poke_viewer_unverified">Không thể xác minh dữ liệu</string>
+    <string name="poke_viewer_level">Lv%1$d</string>
+    <string name="poke_viewer_shiny_star">Shiny (sao)</string>
+    <string name="poke_viewer_shiny_square">Shiny (vuông)</string>
+    <string name="poke_viewer_nature">Tính cách: %1$s</string>
+    <string name="poke_viewer_ivs">IVs: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_viewer_evs">EVs: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_viewer_hidden_power">Sức mạnh tiềm ẩn: %1$s %2$d</string>
+    <string name="poke_viewer_pid">PID: %1$s</string>
+</resources>

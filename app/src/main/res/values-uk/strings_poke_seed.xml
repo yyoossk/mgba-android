@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pg_pokeSeedOverlay_title">Відображення сіда Pokémon 3-го покоління</string>
+    <string name="pg_pokeSeedOverlay_summary">Показує поточний сід ГВЧ на екрані гри. Лише Pokémon Ruby, Sapphire, Emerald, FireRed і LeafGreen (японські та американські версії).</string>
+    <string name="pgm_pokeSeedOverlay_title">Відображення сіда Pokémon 3-го покоління</string>
+</resources>

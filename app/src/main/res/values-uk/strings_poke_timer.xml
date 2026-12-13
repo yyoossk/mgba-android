@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_timer_title">Таймер кадрів</string>
+    <string name="poke_timer_two_stage">Два етапи (FRLG)</string>
+    <string name="poke_timer_pre_cue">Попереджувальні сигнали (останні 10 кадрів)</string>
+    <string name="poke_timer_target_hint">1000</string>
+    <string name="poke_timer_stage1">Цільовий кадр етапу 1</string>
+    <string name="poke_timer_stage2">Цільовий кадр етапу 2</string>
+    <string name="poke_timer_correction">Поправка: %1$s кадрів (%2$s мс)</string>
+    <string name="poke_timer_clear_correction">Скинути поправку</string>
+    <string name="poke_timer_correction_cleared">Поправку скинуто</string>
+    <string name="poke_timer_remaining">%1$d кадрів · %2$s с</string>
+    <string name="poke_timer_start">Старт</string>
+    <string name="poke_timer_stop">Стоп</string>
+    <string name="poke_timer_actual">Фактично досягнутий кадр</string>
+    <string name="poke_timer_actual_hint">1012</string>
+    <string name="poke_timer_record">Записати результат</string>
+    <string name="poke_timer_stage_running">Триває етап %1$d</string>
+    <string name="poke_timer_effective">Ефективна ціль: %1$d кадрів</string>
+    <string name="poke_timer_done">Час вийшов</string>
+    <string name="poke_timer_need_target">Введіть цільовий кадр</string>
+    <string name="poke_timer_need_actual">Введіть досягнутий кадр</string>
+    <string name="poke_timer_offset_result">Відхилення: %1$s кадрів (%2$s мс). Поправку збережено.</string>
+</resources>

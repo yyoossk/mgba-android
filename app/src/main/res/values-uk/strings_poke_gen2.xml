@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_gen2_title">Перегляд DV збережень пок. 2</string>
+    <string name="poke_gen2_loading">Завантаження…</string>
+    <string name="poke_gen2_no_game">Жодної гри ще не грали, тому збереження немає.</string>
+    <string name="poke_gen2_no_save">Для поточної гри немає файлу збереження.</string>
+    <string name="poke_gen2_refused">Це збереження не прочитано: %1$s</string>
+    <string name="poke_gen2_invalid">Не вдалося прочитати це збереження: %1$s</string>
+    <string name="poke_gen2_player">Гравець: %1$s (ID %2$d) · %3$s</string>
+    <string name="poke_gen2_version_gs">Золото / Срібло</string>
+    <string name="poke_gen2_version_crystal">Кристал</string>
+    <string name="poke_gen2_party">Команда</string>
+    <string name="poke_gen2_box">Бокс %1$d (%2$d)</string>
+    <string name="poke_gen2_empty">Немає</string>
+    <string name="poke_gen2_mon">No.%1$d %2$s Lv.%3$d</string>
+    <string name="poke_gen2_mon_named">No.%1$d %2$s (%3$s) Lv.%4$d</string>
+    <string name="poke_gen2_dvs">DV HP %1$d · Atk %2$d · Def %3$d · Spe %4$d · Spc %5$d</string>
+    <string name="poke_gen2_hp">Прихована сила: %1$s, потужність %2$d</string>
+    <string name="poke_gen2_shiny">★ Шайні</string>
+    <string name="poke_gen2_no_gender_note">Стать не показується: у застосунку немає перевіреної таблиці співвідношень статей за видами.</string>
+    <string name="poke_gen2_boxes_unsupported_jp">Бокси ще не підтримуються для японських збережень.</string>
+    <string name="poke_gen2_unsupported_game">Ця гра не підтримується переглядачем 2-го покоління.</string>
+</resources>

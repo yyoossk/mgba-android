@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_gen1guide_title">Hướng dẫn cài đặt thế hệ 1</string>
+    <string name="poke_gen1guide_none">Không có hướng dẫn cài đặt nào được ghi lại cho phiên bản này.</string>
+    <string name="poke_gen1guide_pal_note">Lộ trình đầy đủ đã được ghi chép cho các bản tiếng Anh, Pháp, Đức, Ý và Tây Ban Nha (Glitch City Wiki, "Safari Escape Underflow ACE Setups"). Danh sách vật phẩm, số lượng và biệt danh khác nhau theo ngôn ngữ và phiên bản: luôn làm theo bảng của ngôn ngữ và phiên bản của bạn. Màn hình này chỉ là tóm tắt; hãy làm theo hướng dẫn đầy đủ đã công bố.</string>
+    <string name="poke_gen1guide_step">%1$d. %2$s</string>
+    <string name="poke_gen1guide_jp_rgb_title">JP Đỏ / Xanh lá / Xanh dương: glitch Select đến RAM Writer</string>
+    <string name="poke_gen1guide_jp_yellow_nsc_title">JP Vàng: RAM Writer không phá save</string>
+    <string name="poke_gen1guide_jp_yellow_sram_title">JP Vàng: lộ trình glitch SRAM</string>
+    <string name="poke_gen1guide_en_rb_title">EN Đỏ / Xanh dương: underflow vật phẩm đến 8F</string>
+    <string name="poke_gen1guide_en_yellow_title">EN Vàng: underflow vật phẩm đến ws m</string>
+    <string name="poke_gen1guide_pal_title">Các bản châu Âu: từ trốn khỏi Safari đến Nickname Writer</string>
+    <string-array name="poke_gen1guide_jp_rgb_steps">
+        <item>Glitch Select chỉ tồn tại trong JP Đỏ, Xanh lá và Xanh dương (đã sửa trong JP Vàng và mọi bản địa hóa).</item>
+        <item>Trong túi, nhấn Select trên một vật phẩm (con trỏ chuyển trắng), rồi thoát bằng B, B. Lần hoán đổi đang chờ không bị xóa.</item>
+        <item>Mở một danh sách khác (danh sách Pokémon qua trận đấu, Nhà trẻ, Người đánh giá tên hoặc trao đổi, hoặc danh sách chiêu trong trận) và hoán đổi: lần hoán đổi đang chờ được áp dụng ở đó.</item>
+        <item>Tạo bất kỳ vật phẩm glitch nào bằng các lần hoán đổi tạo vật phẩm, gồm các vật phẩm ACE ５かい (0x5A) và なかよしバッヂ (0x67).</item>
+        <item>５かい chạy tại D123 (dữ liệu đội). Sắp xếp đội để một bước nhảy tương đối rơi vào vùng kiểm soát được.</item>
+        <item>なかよしバッヂ chạy tại D983 (số Safari Ball), tiếp theo là dữ liệu Nhà trẻ. Gửi một Pokémon có biệt danh 「パパて○○」 để các byte biệt danh của nó tạo thành bước nhảy/mã.</item>
+        <item>Lộ trình đầy đủ của flag3 (trò chơi mới): đặt tên đối thủ 「レレレオ」 và chơi đến Celadon.</item>
+        <item>Select trên vật phẩm túi 2, vào trận hoang dã, mở màn hình đội và chọn Pokémon 1. Ký tự kết thúc đội 0xFF bị mất.</item>
+        <item>Cửa Dokokashira: đi 48–49 bước ở Pallet Town và vào nhà đối thủ để dịch chuyển đến Đường 16. Đến Cửa hàng bách hóa Celadon.</item>
+        <item>Mua danh sách mua sắm đã ghi lại. Bằng cơ chế sát thương độc lên đội ma, ô 8 trở thành Awakening ×255; bán để đặt tiền thành 26725/26750 (ô túi mở rộng 22 = なかよしバッヂ).</item>
+        <item>Hoán đổi ô túi 1 và 2 bốn lần: dry underflow (số lượng 3 thành 255).</item>
+        <item>Hoán đổi ô 1 với 22, ô 25 với 26, ô 24 với 76. Đi thang máy lên mái Biệt thự Celadon.</item>
+        <item>Nhận Eevee nhiều lần và đặt 26 biệt danh đã ghi lại. Các byte của chúng là chương trình của RAM Writer đơn giản.</item>
+        <item>Gửi Eevee 「ーゆてぽん」 làm ô đội 2 và dùng なかよしバッヂ: RAM Writer đơn giản chạy.</item>
+        <item>Dùng nó gõ RAM Writer đầy đủ tại D5E9–D661 (D5EA = 79 trên RG v1.0, 67 trên RG v1.1/VC, 8F trên Xanh dương). Vá D984–D989 thành 00 00 00 C3 2C D6 để なかよしバッヂ khởi động trực tiếp RAM Writer đầy đủ.</item>
+        <item>Biến thể save hiện có: biệt danh hộp của 20–21 Pokémon mang mã thay cho biệt danh Eevee. Select trên vật phẩm 13 để mở rộng túi.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_jp_yellow_nsc_steps">
+        <item>Glitch Select đã được sửa trong JP Vàng. Dùng lộ trình «RAM Writer không phá save» của flag3.</item>
+        <item>Trò chơi mới: tên người chơi 「がんョぜメ」, đối thủ 「オオオオ」. Chơi đến Pewter.</item>
+        <item>Bắt 19 Pokémon. Đặt cho 5 con đầu các biệt danh đã ghi lại (「がやぜふづ」「よれづぼて」「づヅモめデ」「がんぜゆの」「ゲぼんだー」).</item>
+        <item>Trốn huấn luyện viên: dùng Escape Rope ngay khi Người bắt bọ thứ 3 trong Rừng Viridian phát hiện bạn.</item>
+        <item>Gửi sao cho Hộp 2 chứa 19 Pokémon với các biệt danh đó ở #15–19. Lưu bằng cách đổi hộp và được dẫn đến Bảo tàng Pewter.</item>
+        <item>Xem Bản đồ thị trấn trong nhà ở Pewter, rồi vào Rừng Viridian mà không mở menu. Biệt danh của Pokémon hộp thứ 19 chạy như một chương trình (ACE hộp văn bản).</item>
+        <item>Chương trình đó mở rộng túi và ghi C3 04 DE tại D4CA trở đi, chuẩn bị はやぶさバッヂ (0x65). Nó xuất hiện ở ô túi mở rộng 26 sau khi đặt tùy chọn: văn bản chậm, hoạt ảnh bật, phong cách Set, Tai nghe 2.</item>
+        <item>Dùng các biệt danh Eevee vô hạn (「ヅずゆデの」「ゴづ」「がやぜカ」) cộng thêm 20 biệt danh Eevee nữa để cài RAM Writer đơn giản.</item>
+        <item>Gõ RAM Writer đầy đủ từ D5E9 (D5EA = 3F trên v1.0, 40 trên v1.1–1.3). Vá khởi động trực tiếp: v1.0 DDCA–DDCC = C3 2C D6; v1.1+ D4CA–D4D0 = 0E 62 04 09 E9 63 FF. Không rút các vật phẩm PC tại D4B9–D4C9.</item>
+        <item>かいがらバッヂ (0x63) cũng chạy dữ liệu hộp tại D9B2, nhưng không có quy trình cài đặt cụ thể nào được ghi lại cho nó.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_jp_yellow_sram_steps">
+        <item>Lộ trình ghi lại khác (flag3): xóa dữ liệu save và đặt tên đối thủ 「て んオオ」.</item>
+        <item>Kích hoạt glitch SRAM (reset cứng trong vòng 0,5 giây sau khi chọn Có): đội trở thành 255.</item>
+        <item>Hoán đổi đội #6 với #9: underflow vật phẩm.</item>
+        <item>Gửi từ các ô mở rộng 1/22/23/24 bằng PC trong phòng. Hoán đổi ô 25 với 34 để đến phòng Eevee của Biệt thự Celadon.</item>
+        <item>Đổi tùy chọn để ô 26 = はやぶさバッヂ. Ba Eevee có biệt danh cho Eevee vô hạn.</item>
+        <item>23 biệt danh cài RAM Writer gọn. Writer đầy đủ đặt tại D9B4–DA5E.</item>
+        <item>Đổi tùy chọn để ô 26 = かいがらバッヂ, vật phẩm này sau đó khởi động RAM Writer đầy đủ.</item>
+        <item>Một biến thể không SRAM được ghi lại trên cùng trang: tên người chơi 「がんョぜレ」, 19 con bắt có biệt danh trong Hộp 1, trốn huấn luyện viên bằng Escape Rope, Hộp 2 đầy 30 Rattata có biệt danh. Writer tại DCE0–DD66; trên v1.0 byte DD17 đổi thành 3F.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_en_rb_steps">
+        <item>Không có glitch Select trong EN Đỏ/Xanh dương (đã sửa trong mọi bản địa hóa).</item>
+        <item>Lấy một chồng ×255: gặp MissingNo./\'M bằng glitch ông già với vật phẩm mục tiêu ở ô túi 6 (+128 mỗi lần gặp, lặp lại đến 255).</item>
+        <item>Dry underflow: xếp [có thể vứt, có thể vứt, vật phẩm ×255] ở ô 1–3. Vứt mọi thứ dưới ô 3 (số lượng 3). Vứt hai vật phẩm trên cùng (số lượng 1). Vứt 253 từ chồng đầu tiên (thành ×2). Hoán đổi ô 1 và 2 (số lượng 0). Hoán đổi 1 và 2 lần nữa (số lượng 255: túi mở rộng).</item>
+        <item>Thay thế bằng phương pháp sự kiện: với một vật phẩm rẻ ở ô 1 và bất kỳ vật phẩm ×255 nào ở ô 2, vứt ô 1 đến khi menu ngừng phản hồi (số lượng 0), rồi để một sự kiện loại bỏ một vật phẩm (đồ uống cho lính gác Saffron hoặc Hóa thạch Cinnabar): số lượng underflow thành 255.</item>
+        <item>Việc trích xuất chính 8F khỏi túi mở rộng không được ghi lại từng bước trong các nguồn đã đọc. Phát biểu được ghi lại chỉ là: lấy một túi mở rộng, rồi tìm vật phẩm glitch ở tọa độ X (thủ thuật bản đồ lặp Celadon) hoặc trong các vật phẩm lang thang.</item>
+        <item>Bootstrap đội (cài đặt PP Tentacool): 2–5 Pokémon, Tentacool đầu tiên, Onix thứ hai. PP còn lại / PP Up của Tentacool phải là 33 (0), 34 (0), 19 (3), 41 (3) cho chiêu 1–4.</item>
+        <item>Việc thực thi chạy từ D163 và rơi vào ô túi 3 (D322).</item>
+        <item>Đặt 8F (0x5D) ở ô 1, payload dưới dạng cặp vật phẩm từ ô 3, và dùng 8F.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_en_yellow_steps">
+        <item>Lấy túi mở rộng bằng underflow vật phẩm / dry underflow (cùng họ với EN Đỏ/Xanh dương).</item>
+        <item>ws m (0x63) được ghi lại là có thể lấy bằng glitch underflow vật phẩm.</item>
+        <item>Bootstrap ghi lại đơn giản nhất: hộp hiện tại chứa 2, 3, 4, 5, 9, 11, 12, 13, 19 hoặc 20 Pokémon. Ô hộp 1 là Tentacool, ô 2 là Drowzee.</item>
+        <item>PP của Tentacool phải là 33/33/19/41 với 3 PP Up trên chiêu 3–4 (vd. Constrict 33/35, Poison Sting 33/35, Surf 19/24, Cut 41/48).</item>
+        <item>Việc thực thi chạy từ dữ liệu hộp hiện tại (DA7F) và nhảy đến ô túi 3 (D321).</item>
+        <item>Cài đặt 10 Pokémon / 9 cụ thể cũng được ghi lại (các byte loài chạy từ DA7F và kết thúc bằng bước nhảy đến D321). Cũng có biến thể 11 Pokémon / 8 cụ thể.</item>
+        <item>Đặt payload dưới dạng cặp vật phẩm từ ô túi 3 và dùng ws m.</item>
+        <item>Thay thế riêng của Vàng: ACE glitch Pikachu ngoài màn hình được ghi lại là tồn tại, nhưng quy trình đầy đủ của nó không được chép lại trong nghiên cứu.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_pal_steps">
+        <item>Chuẩn bị: một Pokémon biết Cut, một Pokémon biết Fly, và ít nhất một chỗ trống trong đội. Lưu trước khi vào Khu Safari.</item>
+        <item>Trốn khỏi Safari: vào Khu Safari, đi tới Khu 3, rồi ra bằng lối vào của Khu 2. Trò chơi vẫn coi bạn đang ở trong Khu Safari.</item>
+        <item>Di chuyển như hướng dẫn mô tả và vào thành phố glitch (bản đồ Khu Safari được nạp bằng dữ liệu của khu vực khác), dùng Cut tại nơi hướng dẫn chỉ định.</item>
+        <item>Trong thành phố glitch, tạo một chồng vật phẩm ×0 và kích hoạt tràn thiếu túi đồ (underflow): túi đồ mở rộng sang các vùng nhớ khác.</item>
+        <item>Tới Thành phố Celadon và thu thập từ chiếc túi đã mở rộng đúng các vật phẩm trong bảng của ngôn ngữ và phiên bản của bạn (Đỏ/Xanh dương hoặc Vàng).</item>
+        <item>Sắp xếp các vật phẩm đã thu theo đúng thứ tự và số lượng đã ghi chép: chúng cùng nhau tạo thành Nickname Writer và dữ liệu của nó.</item>
+        <item>Đặt cho Eevee đúng các biệt danh trong bảng của ngôn ngữ và phiên bản của bạn để cài Nickname Writer.</item>
+        <item>Sau đó, dùng vật phẩm Nickname Writer sẽ chạy mã được viết dưới dạng biệt danh của Pokémon.</item>
+        <item>Kết thúc bằng các mã dọn dẹp trong bảng của ngôn ngữ và phiên bản của bạn (chúng sửa các tác dụng phụ như cờ Pokédex), rồi lưu.</item>
+    </string-array>
+</resources>

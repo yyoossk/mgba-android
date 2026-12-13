@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pg_pokeSeedOverlay_title">寶可夢第三世代種子顯示</string>
+    <string name="pg_pokeSeedOverlay_summary">在遊戲畫面上顯示目前 RNG 種子。僅支援寶可夢 紅寶石、藍寶石、綠寶石、火紅、葉綠（日版和美版）。</string>
+    <string name="pgm_pokeSeedOverlay_title">寶可夢第三世代種子顯示</string>
+</resources>

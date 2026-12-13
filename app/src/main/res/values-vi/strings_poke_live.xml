@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_live_title">Trình xem đội trực tiếp</string>
+    <string name="poke_live_party">Đội của bạn</string>
+    <string name="poke_live_enemy">Đối thủ</string>
+    <string name="poke_live_unsupported">Trò chơi này không được hỗ trợ. Chỉ hỗ trợ phiên bản Nhật và Mỹ của Ruby, Sapphire, Emerald, FireRed và LeafGreen.</string>
+    <string name="poke_live_waiting">Đang chờ dữ liệu trò chơi…</string>
+    <string name="poke_live_unreadable">(không đọc được)</string>
+    <string name="poke_live_nature">Tính cách: %1$s</string>
+    <string name="poke_live_ivs">IV: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_live_pid">PID: %1$s</string>
+    <string name="poke_live_shiny_star">★ Shiny</string>
+    <string name="poke_live_shiny_square">■ Shiny (vuông)</string>
+</resources>

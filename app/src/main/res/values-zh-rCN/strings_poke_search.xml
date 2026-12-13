@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_search_title">第三世代帧搜索</string>
+    <string name="poke_search_mode_search">搜索</string>
+    <string name="poke_search_mode_reverse">反向查找</string>
+    <string name="poke_search_seed">初始种子 (hex)</string>
+    <string name="poke_search_seed_hint">1A56B091</string>
+    <string name="poke_search_method">方法</string>
+    <string name="poke_search_start_advance">起始 Advance</string>
+    <string name="poke_search_start_hint">0</string>
+    <string name="poke_search_span">范围 (Advance 数)</string>
+    <string name="poke_search_span_hint">100000</string>
+    <string name="poke_search_tid">训练家 ID（TID）</string>
+    <string name="poke_search_sid">隐藏 ID（SID）</string>
+    <string name="poke_search_id_hint">0</string>
+    <string name="poke_search_save_loaded">已从存档加载：%1$s</string>
+    <string name="poke_search_save_not_found">未找到第三世代存档。请手动输入 TID/SID。</string>
+    <string name="poke_search_shiny_only">仅异色</string>
+    <string name="poke_search_nature">性格</string>
+    <string name="poke_search_any">任意</string>
+    <string name="poke_search_min_ivs">最低个体值（留空 = 任意）</string>
+    <string name="poke_search_ivs">个体值</string>
+    <string name="poke_search_stat_hp">HP</string>
+    <string name="poke_search_stat_atk">攻击</string>
+    <string name="poke_search_stat_def">防御</string>
+    <string name="poke_search_stat_spe">速度</string>
+    <string name="poke_search_stat_spa">特攻</string>
+    <string name="poke_search_stat_spd">特防</string>
+    <string name="poke_search_pick_from_save">从队伍 / 盒子中选择</string>
+    <string name="poke_search_pick_line">%1$s (%2$s) · %3$s · %4$d/%5$d/%6$d/%7$d/%8$d/%9$d</string>
+    <string name="poke_search_no_save_mons">当前存档中未找到宝可梦</string>
+    <string name="poke_search_hp_type">觉醒力量属性</string>
+    <string name="poke_search_run_search">搜索</string>
+    <string name="poke_search_run_reverse">反向查找</string>
+    <string name="poke_search_cancel">取消</string>
+    <string name="poke_search_progress">正在扫描 %1$d / %2$d</string>
+    <string name="poke_search_failed">搜索失败</string>
+    <string name="poke_search_cancelled">已在 %1$d Advance 后取消</string>
+    <string name="poke_search_capped">%1$d 条结果（已在 %2$d 条结果上限处停止）</string>
+    <string name="poke_search_no_hits">范围内无匹配结果</string>
+    <string name="poke_search_done">%1$d 条结果（共扫描 %2$d 个 Advance）</string>
+    <string name="poke_search_result_main">Advance %1$d · PID %2$s · %3$s</string>
+    <string name="poke_search_result_ivs">个体值 %1$d/%2$d/%3$d/%4$d/%5$d/%6$d · HP %7$s %8$d</string>
+    <string name="poke_search_result_wild">槽位 %1$d · Lv %2$d</string>
+    <string name="poke_search_shiny_star"> ★</string>
+    <string name="poke_search_shiny_square"> ■</string>
+    <string name="poke_search_err_seed">请输入十六进制种子（最多 8 位）</string>
+    <string name="poke_search_err_number">请输入有效的数字</string>
+    <string name="poke_search_err_span_cap">范围最大为 %1$d</string>
+    <string name="poke_search_err_id">请输入 0–65535</string>
+    <string name="poke_search_err_iv">请输入 0–31</string>
+</resources>

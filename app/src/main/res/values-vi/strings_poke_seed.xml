@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pg_pokeSeedOverlay_title">Hiển thị seed Pokémon Thế hệ 3</string>
+    <string name="pg_pokeSeedOverlay_summary">Hiển thị seed RNG hiện tại trên màn hình trò chơi. Chỉ Pokémon Ruby, Sapphire, Emerald, FireRed và LeafGreen (phiên bản Nhật và Mỹ).</string>
+    <string name="pgm_pokeSeedOverlay_title">Hiển thị seed Pokémon Thế hệ 3</string>
+</resources>

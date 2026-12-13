@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_timer_title">Bộ hẹn giờ khung hình</string>
+    <string name="poke_timer_two_stage">Hai giai đoạn (FRLG)</string>
+    <string name="poke_timer_pre_cue">Bíp báo trước (10 khung cuối)</string>
+    <string name="poke_timer_target_hint">1000</string>
+    <string name="poke_timer_stage1">Khung mục tiêu giai đoạn 1</string>
+    <string name="poke_timer_stage2">Khung mục tiêu giai đoạn 2</string>
+    <string name="poke_timer_correction">Hiệu chỉnh: %1$s khung (%2$s ms)</string>
+    <string name="poke_timer_clear_correction">Xóa hiệu chỉnh</string>
+    <string name="poke_timer_correction_cleared">Đã xóa hiệu chỉnh</string>
+    <string name="poke_timer_remaining">%1$d khung · %2$s giây</string>
+    <string name="poke_timer_start">Bắt đầu</string>
+    <string name="poke_timer_stop">Dừng</string>
+    <string name="poke_timer_actual">Khung thực tế đạt được</string>
+    <string name="poke_timer_actual_hint">1012</string>
+    <string name="poke_timer_record">Ghi kết quả</string>
+    <string name="poke_timer_stage_running">Đang chạy giai đoạn %1$d</string>
+    <string name="poke_timer_effective">Mục tiêu hiệu dụng: %1$d khung</string>
+    <string name="poke_timer_done">Hết giờ</string>
+    <string name="poke_timer_need_target">Nhập khung mục tiêu</string>
+    <string name="poke_timer_need_actual">Nhập khung đã đạt</string>
+    <string name="poke_timer_offset_result">Chênh lệch: %1$s khung (%2$s ms). Đã lưu hiệu chỉnh.</string>
+</resources>

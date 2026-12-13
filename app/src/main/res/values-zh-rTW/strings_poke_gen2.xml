@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_gen2_title">第二世代存檔 DV 檢視器</string>
+    <string name="poke_gen2_loading">載入中…</string>
+    <string name="poke_gen2_no_game">尚未玩過任何遊戲，沒有可顯示的存檔。</string>
+    <string name="poke_gen2_no_save">目前遊戲沒有存檔檔案。</string>
+    <string name="poke_gen2_refused">未讀取此存檔：%1$s</string>
+    <string name="poke_gen2_invalid">無法讀取此存檔：%1$s</string>
+    <string name="poke_gen2_player">玩家：%1$s（ID %2$d）· %3$s</string>
+    <string name="poke_gen2_version_gs">金 / 銀</string>
+    <string name="poke_gen2_version_crystal">水晶</string>
+    <string name="poke_gen2_party">隊伍</string>
+    <string name="poke_gen2_box">盒子 %1$d（%2$d）</string>
+    <string name="poke_gen2_empty">無</string>
+    <string name="poke_gen2_mon">No.%1$d %2$s Lv.%3$d</string>
+    <string name="poke_gen2_mon_named">No.%1$d %2$s (%3$s) Lv.%4$d</string>
+    <string name="poke_gen2_dvs">DV HP %1$d · Atk %2$d · Def %3$d · Spe %4$d · Spc %5$d</string>
+    <string name="poke_gen2_hp">覺醒力量：%1$s，威力 %2$d</string>
+    <string name="poke_gen2_shiny">★ 異色</string>
+    <string name="poke_gen2_no_gender_note">不顯示性別：本應用沒有經過驗證的各種族性別比表。</string>
+    <string name="poke_gen2_boxes_unsupported_jp">日文存檔暫不支援盒子顯示。</string>
+    <string name="poke_gen2_unsupported_game">此遊戲不受第二世代檢視器支援。</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_live_title">实时队伍查看器</string>
+    <string name="poke_live_party">我方</string>
+    <string name="poke_live_enemy">对手</string>
+    <string name="poke_live_unsupported">不支持此游戏。仅支持红宝石、蓝宝石、绿宝石、火红、叶绿的日版和美版。</string>
+    <string name="poke_live_waiting">正在等待游戏数据…</string>
+    <string name="poke_live_unreadable">（无法读取）</string>
+    <string name="poke_live_nature">性格: %1$s</string>
+    <string name="poke_live_ivs">个体值: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_live_pid">PID: %1$s</string>
+    <string name="poke_live_shiny_star">★ 闪光</string>
+    <string name="poke_live_shiny_square">■ 闪光（方块）</string>
+</resources>

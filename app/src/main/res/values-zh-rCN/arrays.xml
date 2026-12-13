@@ -23,6 +23,8 @@
     <string-array name="g_fx_entries"><item>使用通用设置</item><item>自动（根据设备性能高清化）</item><item>无</item><item>液晶网格</item><item>扫描线</item><item>平滑轮廓（Scale2x）</item><item>显像管（CRT）</item><item>平滑斜线（xBR 风格・轻量）</item><item>色彩融合（HQ2x 风格）</item><item>xBR（完整版・平滑斜线）</item><item>两级高清放大（xBR 两次・4 倍）</item><item>FSR 方式（平滑放大并锐化轮廓）</item><item>液晶（子像素・红绿蓝条纹）</item></string-array>
     <string-array name="framedelay_entries"><item>自动（根据运算速度）</item><item>不使用</item><item>2ms</item><item>4ms</item><item>6ms</item><item>8ms</item><item>10ms</item></string-array>
     <string-array name="gain_entries" formatted="false"><item>50%</item><item>75%</item><item>100%（原样）</item><item>125%</item><item>150%</item><item>200%</item></string-array>
+    <string-array name="gamma_entries" formatted="false"><item>50%</item><item>60%</item><item>70%</item><item>80%</item><item>90%</item><item>100%（原样）</item><item>110%</item><item>125%</item><item>150%</item><item>175%</item><item>200%</item></string-array>
+    <string-array name="g_gamma_entries" formatted="false"><item>使用通用设置</item><item>50%</item><item>60%</item><item>70%</item><item>80%</item><item>90%</item><item>100%（原样）</item><item>110%</item><item>125%</item><item>150%</item><item>175%</item><item>200%</item></string-array>
     <string-array name="rumble_entries"><item>弱</item><item>普通</item><item>强（最大）</item></string-array>
     <string-array name="rtcmode_entries"><item>当前时间（加上偏移时间）</item><item>从指定日期时间开始</item><item>其他时区的时间</item></string-array>
     <string-array name="channel_entries"><item>GB 声道 1（方波）</item><item>GB 声道 2（方波）</item><item>GB 声道 3（波形存储器）</item><item>GB 声道 4（噪声）</item><item>GBA Direct Sound A</item><item>GBA Direct Sound B</item></string-array>
@@ -38,6 +40,7 @@
     <string-array name="socd_entries"><item>后按的优先（推荐）</item><item>视为两个都松开</item><item>两个都输入（部分游戏会误动作）</item></string-array>
     <string-array name="g_socd_entries"><item>使用通用设置</item><item>后按的优先</item><item>视为两个都松开</item><item>两个都输入</item></string-array>
     <string-array name="battery_entries" formatted="false"><item>不使用</item><item>剩余 10% 以下</item><item>剩余 20% 以下</item><item>剩余 30% 以下</item></string-array>
+    <string-array name="battery_state_entries" formatted="false"><item>不使用</item><item>剩余 5% 以下</item><item>剩余 10% 以下</item><item>剩余 15% 以下</item><item>剩余 20% 以下</item></string-array>
     <string-array name="boot_entries"><item>有 BIOS 时显示</item><item>总是跳过</item></string-array>
     <string-array name="mbc_entries"><item>自动（按文件头）</item><item>仅 ROM</item><item>MBC1</item><item>MBC2</item><item>MBC3</item><item>MBC3＋时钟</item><item>MBC5</item><item>MBC5＋震动</item><item>MBC6</item><item>MBC7（倾斜）</item><item>MMM01</item><item>HuC1（红外线）</item><item>HuC3（时钟）</item><item>口袋相机</item><item>TAMA5（拓麻歌子）</item><item>非官方：Wisdom Tree</item><item>非官方：PKJD</item><item>非官方：NT（新）</item><item>非官方：BBD</item><item>非官方：Hitek</item><item>非官方：Sachen MMC1</item><item>非官方：Sachen MMC2</item><item>非官方：NT（旧 1）</item><item>非官方：NT（旧 2）</item><item>非官方：Li Cheng</item><item>非官方：GGB-81</item><item>非官方：Sintax</item><item>M161</item></string-array>
     <string-array name="flashid_entries"><item>自动（64KB 为松下，128KB 为三洋）</item><item>松下（64KB）</item><item>三洋（128KB）</item><item>旺宏（64KB）</item><item>旺宏（128KB）</item><item>Atmel（64KB）</item><item>SST（64KB）</item></string-array>
@@ -55,6 +58,7 @@
     <string-array name="prefetch_entries"><item>按游戏设置</item><item>强制开启</item><item>强制关闭</item></string-array>
     <string-array name="g_prefetch_entries"><item>使用通用设置</item><item>按游戏设置</item><item>强制开启</item><item>强制关闭</item></string-array>
     <string-array name="rtcspeed_entries"><item>正常</item><item>停止</item><item>2 倍</item><item>10 倍</item><item>60 倍（1 秒 1 分钟）</item></string-array>
+    <string-array name="autostate_interval_entries"><item>关</item><item>每 1 分钟</item><item>每 3 分钟</item><item>每 5 分钟</item><item>每 10 分钟</item></string-array>
     <string-array name="g_rtcspeed_entries"><item>使用通用设置</item><item>正常</item><item>停止</item><item>2 倍</item><item>10 倍</item><item>60 倍（1 秒 1 分钟）</item></string-array>
     <string-array name="gb_raminit_entries"><item>保持 mGBA 默认</item><item>全部 00</item><item>全部 FF</item><item>随机</item><item>类似真机（00/FF 条纹）</item></string-array>
     <string-array name="g_gb_raminit_entries"><item>使用通用设置</item><item>保持 mGBA 默认</item><item>全部 00</item><item>全部 FF</item><item>随机</item><item>类似真机（00/FF 条纹）</item></string-array>
@@ -68,4 +72,14 @@
     <string-array name="uclamp_entries" formatted="false"><item>不使用</item><item>较低（25%）</item><item>中等（50%，默认）</item><item>较高（75%）</item><item>最高（100%）</item></string-array>
     <string-array name="builtin_pad_entries"><item>自动（AYN Thor 按按键名称，其他按位置）</item><item>交换 A/B 和 X/Y</item><item>按设备报告</item></string-array>
     <string-array name="gbdefmodel_entries"><item>@string/model_cgb</item><item>@string/model_dmg</item><item>@string/model_mgb</item><item>@string/model_agb</item><item>@string/model_sgb</item></string-array>
+    <string-array name="panelmode_entries"><item>快捷操作面板</item><item>触摸控制器</item></string-array>
+    <string-array name="panelmode_values"><item>panel</item><item>pad</item></string-array>
+    <string-array name="panelcols_entries" formatted="false"><item>2</item><item>3</item><item>4</item></string-array>
+    <string-array name="panelcols_values"><item>2</item><item>3</item><item>4</item></string-array>
+    <string-array name="panelbtnsize_entries"><item>小（85%）</item><item>普通</item><item>稍大（115%）</item><item>大（130%）</item></string-array>
+    <string-array name="panelbtnsize_values"><item>85</item><item>100</item><item>115</item><item>130</item></string-array>
+    <string-array name="paneldim_entries"><item>关</item><item>1分钟后</item><item>3分钟后</item><item>5分钟后</item><item>10分钟后</item></string-array>
+    <string-array name="paneldim_values"><item>0</item><item>1</item><item>3</item><item>5</item><item>10</item></string-array>
+    <string-array name="panelpos_entries"><item>上</item><item>中间</item><item>下</item></string-array>
+    <string-array name="panelpos_values"><item>top</item><item>center</item><item>bottom</item></string-array>
 </resources>

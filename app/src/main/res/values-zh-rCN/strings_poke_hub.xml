@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_hub_title">宝可梦</string>
+    <string name="poke_hub_f1_save_viewer">存档查看器</string>
+    <string name="poke_hub_f3_frame_search">帧搜索</string>
+    <string name="poke_hub_f4_timer">帧计时器</string>
+    <string name="poke_hub_f5_reverse">帧反向搜索</string>
+    <string name="poke_hub_f6_calc_gen3">第三世代计算器</string>
+    <string name="poke_hub_f6_calc_gen2">第二世代计算器</string>
+    <string name="poke_hub_f7_gen2_viewer">第二世代查看器</string>
+    <string name="poke_hub_f8_live_viewer">实时查看器</string>
+    <string name="poke_hub_seed_label">种子</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_live_title">即時隊伍檢視器</string>
+    <string name="poke_live_party">我方</string>
+    <string name="poke_live_enemy">對手</string>
+    <string name="poke_live_unsupported">不支援此遊戲。僅支援紅寶石、藍寶石、綠寶石、火紅、葉綠的日版和美版。</string>
+    <string name="poke_live_waiting">正在等待遊戲資料…</string>
+    <string name="poke_live_unreadable">（無法讀取）</string>
+    <string name="poke_live_nature">性格: %1$s</string>
+    <string name="poke_live_ivs">個體值: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_live_pid">PID: %1$s</string>
+    <string name="poke_live_shiny_star">★ 閃光</string>
+    <string name="poke_live_shiny_square">■ 閃光（方塊）</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pg_pokeSeedOverlay_title">宝可梦第三世代种子显示</string>
+    <string name="pg_pokeSeedOverlay_summary">在游戏画面上显示当前 RNG 种子。仅支持宝可梦 红宝石、蓝宝石、绿宝石、火红、叶绿（日版和美版）。</string>
+    <string name="pgm_pokeSeedOverlay_title">宝可梦第三世代种子显示</string>
+</resources>

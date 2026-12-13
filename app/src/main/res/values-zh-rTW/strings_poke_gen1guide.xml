@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_gen1guide_title">第1世代設定指南</string>
+    <string name="poke_gen1guide_none">此版本沒有已記錄的設定指南。</string>
+    <string name="poke_gen1guide_pal_note">英語、法語、德語、義大利語和西班牙語版本均有完整流程記錄（Glitch City Wiki《Safari Escape Underflow ACE Setups》）。道具清單、數量和暱稱會因語言和版本而異，請務必按照自己語言和版本的表格操作。本頁面僅為概要，請參照公開發布的完整指南。</string>
+    <string name="poke_gen1guide_step">%1$d. %2$s</string>
+    <string name="poke_gen1guide_jp_rgb_title">JP 紅·綠·藍：選擇BUG到RAM寫入器</string>
+    <string name="poke_gen1guide_jp_yellow_nsc_title">JP 皮卡丘：不破壞存檔RAM寫入器</string>
+    <string name="poke_gen1guide_jp_yellow_sram_title">JP 皮卡丘：SRAM BUG路線</string>
+    <string name="poke_gen1guide_en_rb_title">EN 紅·藍：道具下溢到8F</string>
+    <string name="poke_gen1guide_en_yellow_title">EN 黃：道具下溢到ws m</string>
+    <string name="poke_gen1guide_pal_title">歐洲版：從狩獵區逃脫到暱稱編寫器</string>
+    <string-array name="poke_gen1guide_jp_rgb_steps">
+        <item>選擇BUG僅存在於JP紅、綠、藍（在JP皮卡丘和所有本地化版本中已修復）。</item>
+        <item>在背包中對道具按Select（游標變白），然後按B、B退出。待定的交換不會被清除。</item>
+        <item>打開另一個清單（透過戰鬥、培育屋、姓名評定或交換的寶可夢清單，或戰鬥中的招式清單）並交換：待定的交換會在那裡生效。</item>
+        <item>用生成交換建立任何故障道具，包括ACE道具５かい（0x5A）和なかよしバッヂ（0x67）。</item>
+        <item>５かい在D123（隊伍資料）執行。布置隊伍，使相對跳轉落入可控區域。</item>
+        <item>なかよしバッヂ在D983（狩獵球數量）執行，其後是培育屋資料。寄放一隻暱稱為「パパて○○」的寶可夢，使其暱稱節構成跳轉/代碼。</item>
+        <item>flag3完整路線（新遊戲）：將對手名字設為「レレレオ」，玩到玉虹市。</item>
+        <item>對背包第2個道具按Select，進入野生戰鬥，打開隊伍畫面並選擇第1隻寶可夢。隊伍終止符0xFF會遺失。</item>
+        <item>任意門：在真新鎮走48–49步並進入對手的家，傳送到16號道路。去玉虹百貨商店。</item>
+        <item>購買已記錄的購物清單。利用幻影隊伍的中毒傷害機制，使第8格變為醒睡藥×255；出售將金錢設為26725/26750（擴展背包第22格＝なかよしバッヂ）。</item>
+        <item>將背包第1格和第2格交換四次：乾下溢（數量3→255）。</item>
+        <item>將第1格與22格、第25格與26格、第24格與76格交換。乘電梯到玉虹大廈屋頂。</item>
+        <item>反覆獲得伊布並取已記錄的26個暱稱。它們的位元組就是簡易RAM寫入器的程式。</item>
+        <item>將「ーゆてぽん」伊布寄放為隊伍第2隻並使用なかよしバッヂ：簡易RAM寫入器運行。</item>
+        <item>用它在D5E9–D661輸入完整RAM寫入器（D5EA在RG v1.0為79、RG v1.1/VC為67、藍為8F）。將D984–D989修補為00 00 00 C3 2C D6，使なかよしバッヂ直接啟動完整RAM寫入器。</item>
+        <item>現有存檔變體：20–21隻盒中寶可夢的暱稱代替伊布暱稱承載代碼。對第13個道具按Select擴展背包。</item>
+    </string-array>
+    <string-array name="poke_gen1guide_jp_yellow_nsc_steps">
+        <item>JP皮卡丘中選擇BUG已修復。使用flag3的《不破壞存檔RAM寫入器》路線。</item>
+        <item>新遊戲：主角名「がんョぜメ」，對手「オオオオ」。玩到深灰市。</item>
+        <item>捕捉19隻寶可夢。給前5隻取已記錄的暱稱（「がやぜふづ」「よれづぼて」「づヅモめデ」「がんぜゆの」「ゲぼんだー」）。</item>
+        <item>訓練家逃脫：在常青森林第三個捕蟲少年發現你的瞬間使用離洞繩。</item>
+        <item>寄放使盒子2中有19隻帶這些暱稱的寶可夢作為#15–19。透過切換盒子保存，並被引導到深灰博物館。</item>
+        <item>在深灰市的房子裡查看城鎮地圖，然後不開選單進入常青森林。盒中第19隻寶可夢的暱稱會作為程式運行（文字框ACE）。</item>
+        <item>該程式擴展背包並在D4CA之後寫入C3 04 DE，啟用はやぶさバッヂ（0x65）。設定選項（文字慢、動畫開、Set風格、耳機2）後，它會出現在擴展背包第26格。</item>
+        <item>使用無限伊布暱稱（「ヅずゆデの」「ゴづ」「がやぜカ」）再加20個伊布暱稱安裝簡易RAM寫入器。</item>
+        <item>從D5E9開始輸入完整RAM寫入器（D5EA在v1.0為3F、v1.1–1.3為40）。直接啟動修補：v1.0 DDCA–DDCC＝C3 2C D6；v1.1+ D4CA–D4D0＝0E 62 04 09 E9 63 FF。不要取出D4B9–D4C9的PC道具。</item>
+        <item>かいがらバッヂ（0x63）也在D9B2執行盒資料，但沒有為它記錄具體的設定步驟。</item>
+    </string-array>
+    <string-array name="poke_gen1guide_jp_yellow_sram_steps">
+        <item>另一條已記錄路線（flag3）：刪除存檔資料，將對手名設為「て んオオ」。</item>
+        <item>觸發SRAM BUG（在選擇「是」後0.5秒內硬重設）：隊伍變為255隻。</item>
+        <item>交換隊伍#6和#9：道具下溢。</item>
+        <item>用房間PC從擴展格1/22/23/24寄放。交換第25格和34格到達玉虹大廈的伊布房間。</item>
+        <item>更改選項使第26格＝はやぶさバッヂ。3隻帶暱稱的伊布可實現無限伊布。</item>
+        <item>23個暱稱安裝緊湊型RAM寫入器。完整寫入器放在D9B4–DA5E。</item>
+        <item>更改選項使第26格＝かいがらバッヂ，它隨後啟動完整RAM寫入器。</item>
+        <item>同一頁面記錄了無SRAM變體：主角名「がんョぜレ」，盒子1中19隻帶暱稱的捕捉，離洞繩訓練家逃脫，盒子2裝滿30隻帶暱稱的拉達。寫入器在DCE0–DD66；v1.0時DD17位元組改為3F。</item>
+    </string-array>
+    <string-array name="poke_gen1guide_en_rb_steps">
+        <item>EN紅·藍沒有選擇BUG（在所有本地化版本中已修復）。</item>
+        <item>獲得×255疊加：把目標道具放在背包第6格，用老人BUG遇見MissingNo./\'M（每次+128，重複到255）。</item>
+        <item>乾下溢：將[可丟棄、可丟棄、道具×255]放在第1–3格。丟棄第3格以下的所有東西（數量3）。丟棄頂部兩個道具（數量1）。從第一疊丟棄253個（變為×2）。交換第1格和第2格（數量0）。再次交換1和2（數量255：擴展背包）。</item>
+        <item>事件法替代：第1格放便宜道具、第2格放任意道具×255，一直丟棄第1格直到選單無回應（數量0），然後讓事件移除一個道具（金黃市警衛的飲料或紅蓮島化石）：數量下溢到255。</item>
+        <item>從擴展背包中取出8F本身的步驟在所讀來源中沒有逐步記錄。已記錄的說法僅為：獲得擴展背包，然後在X座標（玉虹循環地圖技巧）或遊蕩道具中找到故障道具。</item>
+        <item>隊伍自舉（觸手百合PP設定）：2–5隻寶可夢，觸手百合第一，岩蛇第二。觸手百合的剩餘PP/PP提升劑對招式1–4必須為33（0）、34（0）、19（3）、41（3）。</item>
+        <item>執行從D163開始，落到背包第3格（D322）。</item>
+        <item>將8F（0x5D）放在第1格，載荷從第3格起以道具對形式放置，並使用8F。</item>
+    </string-array>
+    <string-array name="poke_gen1guide_en_yellow_steps">
+        <item>透過道具下溢/乾下溢獲得擴展背包（與EN紅·藍同屬一系）。</item>
+        <item>ws m（0x63）被記錄為可透過道具下溢BUG獲得。</item>
+        <item>最簡單的已記錄自舉：目前盒中有2、3、4、5、9、11、12、13、19或20隻寶可夢。盒第1格是觸手百合，第2格是素利普。</item>
+        <item>觸手百合的PP必須為33/33/19/41，且招式3–4有3次PP提升劑（例：纏繞33/35、毒針33/35、衝浪19/24、居合斬41/48）。</item>
+        <item>執行從目前盒資料（DA7F）開始，跳轉到背包第3格（D321）。</item>
+        <item>還記錄了10隻/9種指定設定（種族位元組從DA7F執行，以跳轉到D321結束）。也有11隻/8種指定變體。</item>
+        <item>將載荷從背包第3格起以道具對形式放置，並使用ws m。</item>
+        <item>黃色獨有替代：皮卡丘屏外BUG ACE被記錄為存在，但其完整步驟未在研究中轉錄。</item>
+    </string-array>
+    <string-array name="poke_gen1guide_pal_steps">
+        <item>準備：攜帶會「居合斬」的寶可夢、會「飛翔」的寶可夢，並留出至少一個隊伍空位。進入狩獵地帶前先存檔。</item>
+        <item>狩獵區逃脫：進入狩獵地帶，走到3號區域，再從2號區域的入口離開。遊戲仍會判定你身處狩獵地帶內。</item>
+        <item>按指南說明移動，進入故障城市（以其他區域資料載入的狩獵地帶地圖），並在指南指定的位置使用「居合斬」。</item>
+        <item>在故障城市中製造一個數量為×0的道具堆，觸發背包下溢，使背包擴展到其他記憶體區域。</item>
+        <item>前往玉虹市，從下溢的背包中收集與你的語言和版本（紅/藍或黃）表格完全一致的道具。</item>
+        <item>按文件記載的順序和數量排列收集到的道具：它們共同構成暱稱編寫器及其資料。</item>
+        <item>按照你的語言和版本表格中列出的名字，為伊布取暱稱，以此安裝暱稱編寫器。</item>
+        <item>之後，使用暱稱編寫器道具即可執行寫成寶可夢暱稱的程式碼。</item>
+        <item>最後，使用你的語言和版本表格中列出的清理程式碼修復副作用（例如圖鑑旗標），然後存檔。</item>
+    </string-array>
+</resources>
