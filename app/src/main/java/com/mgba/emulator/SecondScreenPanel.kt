@@ -6,8 +6,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
+import android.content.res.ColorStateList
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.hardware.display.DisplayManager
 import android.os.BatteryManager
 import android.os.Build
@@ -15,6 +18,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.util.TypedValue
 import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
@@ -23,6 +29,7 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -244,6 +251,7 @@ private class PanelPresentation(
     private var battTv: TextView? = null
     private var clockTv: TextView? = null
     private var tabBtns: List<Button> = emptyList()
+    private var tabScroll: HorizontalScrollView? = null
     private var modeBtn: Button? = null
     private var lockBtn: Button? = null
     private var lockBtnBg: android.graphics.drawable.Drawable? = null
@@ -286,6 +294,65 @@ private class PanelPresentation(
     }
 
     private fun px(v: Int): Int = (v * context.resources.displayMetrics.density).toInt()
+
+    // ---------- 見た目（アプリの他のメニューと同じ、Material3 の暗い面＋ブランド色） ----------
+    // 面の色はダイアログ面（#2B2930）や夜の専用色（dialog_accent #CDBFF5）と揃えてある。
+    // 以前は素の Button（端末標準の薄いグレー）だったため、黒背景に浮いて見えた
+    private val colorBg = Color.rgb(20, 18, 24) // #141218（Material3 の暗い面）
+    private val colorBtn = Color.rgb(43, 41, 48) // #2B2930（ダイアログ面と同じ）
+    private val colorBtnPressed = Color.rgb(62, 58, 74)
+    private val colorBrand = Color.rgb(106, 75, 196) // #6A4BC4（@color/brand）
+    private val colorBrandPressed = Color.rgb(125, 99, 210)
+    private val colorText = Color.rgb(230, 225, 229) // #E6E1E5
+    private val colorSub = Color.rgb(202, 196, 208) // #CAC4D0
+    private val colorAccent = Color.rgb(205, 191, 245) // #CDBFF5（dialog_accent の夜色）
+    private val colorRow = Color.rgb(33, 31, 38) // #211F26（一覧の行の面）
+    private val colorRowPressed = Color.rgb(50, 47, 58)
+
+    private fun rounded(color: Int, radiusDp: Int): GradientDrawable =
+        GradientDrawable().apply { setColor(color); cornerRadius = px(radiusDp).toFloat() }
+
+    private fun stateBg(normal: Int, pressed: Int, radiusDp: Int): StateListDrawable =
+        StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_pressed), rounded(pressed, radiusDp))
+            addState(intArrayOf(), rounded(normal, radiusDp))
+        }
+
+    /** 小さいボタン（タブ・モード・ロック・パネルへ戻る）共通の見た目。文字は必ず 1 行で全部出す */
+    private fun styleSmallButton(b: Button) {
+        b.background = stateBg(colorBtn, colorBtnPressed, 24)
+        b.setTextColor(colorText)
+        b.textSize = 13f
+        b.isAllCaps = false
+        b.maxLines = 1
+        b.setPadding(px(14), 0, px(14), 0)
+        b.minimumWidth = 0
+        b.setMinWidth(0)
+    }
+
+    /** タブの見た目。選んでいるタブはブランド色の面＋白文字（色だけで区別し、太字にはしない＝幅が変わらない） */
+    private fun styleTab(b: Button, selected: Boolean) {
+        if (selected) {
+            b.background = stateBg(colorBrand, colorBrandPressed, 24)
+            b.setTextColor(Color.WHITE)
+        } else {
+            b.background = stateBg(colorBtn, colorBtnPressed, 24)
+            b.setTextColor(colorText)
+        }
+        b.textSize = 13f
+        b.isAllCaps = false
+        b.maxLines = 1
+        b.setPadding(px(14), 0, px(14), 0)
+        b.minimumWidth = 0
+        b.setMinWidth(0)
+    }
+
+    /** スライダーの色（暗い面で読める明るい専用色。つまみ・進み具合とも同じ） */
+    private fun styleSeekBar(bar: SeekBar) {
+        bar.progressTintList = ColorStateList.valueOf(colorAccent)
+        bar.progressBackgroundTintList = ColorStateList.valueOf(colorBtnPressed)
+        bar.thumbTintList = ColorStateList.valueOf(colorAccent)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -342,7 +409,7 @@ private class PanelPresentation(
         })
         col.addView(TextView(context).apply {
             text = context.getString(R.string.panel_locked_hint)
-            setTextColor(0xFFB0BEC5.toInt())
+            setTextColor(colorSub)
             textSize = 13f
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(6) })
@@ -352,8 +419,7 @@ private class PanelPresentation(
 
     private fun newLockButton(): Button {
         val b = Button(context)
-        b.textSize = 13f
-        b.isAllCaps = false
+        styleSmallButton(b)
         lockBtnBg = b.background
         // ロックの付け外しは、どちらも長押しだけ（誤って触れただけでは変わらない）
         b.setOnLongClickListener {
@@ -372,7 +438,7 @@ private class PanelPresentation(
         val col = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(px(10), px(8), px(10), px(10))
-            setBackgroundColor(Color.rgb(13, 17, 23))
+            setBackgroundColor(colorBg)
         }
         // 状態表示の帯（全ページ共通で常に出す）
         val status = LinearLayout(context).apply {
@@ -394,11 +460,9 @@ private class PanelPresentation(
         clockTv = statusText()
         status.addView(clockTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = px(10) })
         col.addView(status)
-        // ページの切り替え＋モード切り替え＋ロック
-        val tabs = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, px(2), 0, px(6))
-        }
+        // ページの切り替え：タブは内容幅・1 行で並べ、入り切らない分は横スクロールにする。
+        // 以前はモード/ロックと 1 行に等幅で押し込めていたため、文字が折り返して
+        // 固定高さの中で上下が見切れていた（特に長い言語で顕著）
         val labels = listOf(
             R.string.panel_tab_actions, R.string.panel_tab_states, R.string.panel_tab_cheats,
             R.string.panel_tab_quickset, R.string.panel_tab_info,
@@ -406,21 +470,41 @@ private class PanelPresentation(
         tabBtns = labels.mapIndexed { i, res ->
             Button(context).apply {
                 text = context.getString(res)
-                textSize = 13f
-                isAllCaps = false
+                styleTab(this, false)
                 setOnClickListener { if (!isLocked()) showPage(i) }
             }
         }
-        for (b in tabBtns) tabs.addView(b, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginStart = px(2); marginEnd = px(2) })
+        val tabRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((i, b) in tabBtns.withIndex()) {
+            tabRow.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(48)).apply {
+                if (i > 0) marginStart = px(6)
+            })
+        }
+        val scroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            isHorizontalFadingEdgeEnabled = true
+            setFadingEdgeLength(px(28))
+        }
+        scroll.addView(tabRow)
+        tabScroll = scroll
+        col.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = px(2); bottomMargin = px(6)
+        })
+        // モード切り替え＋ロックはタブの下の段（右寄せ）。タブと 1 行を取り合わないので常に見える
+        val subRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        }
         modeBtn = Button(context).apply {
             text = context.getString(R.string.panel_to_controller)
-            textSize = 13f
-            isAllCaps = false
+            styleSmallButton(this)
             setOnClickListener { if (!isLocked()) links.onModeChange(true) }
         }
-        tabs.addView(modeBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(48)).apply { marginStart = px(4) })
-        tabs.addView(newLockButton(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(48)).apply { marginStart = px(4) })
-        col.addView(tabs)
+        subRow.addView(modeBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(40)))
+        subRow.addView(newLockButton(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(40)).apply { marginStart = px(6) })
+        col.addView(subRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = px(6)
+        })
         // ページの中身（ロック中はこの上に覆いを出す）
         val holder = FrameLayout(context)
         pageHolder = holder
@@ -453,8 +537,7 @@ private class PanelPresentation(
         // パネルへ戻すボタン（上の中央。ロック中も押せるよう覆いより上に出す）
         val back = Button(context).apply {
             text = context.getString(R.string.panel_to_panel)
-            textSize = 13f
-            isAllCaps = false
+            styleSmallButton(this)
             alpha = 0.85f
             setOnClickListener { links.onModeChange(false) }
         }
@@ -465,7 +548,7 @@ private class PanelPresentation(
     }
 
     private fun statusText(): TextView = TextView(context).apply {
-        setTextColor(0xFFCFD8DC.toInt())
+        setTextColor(colorSub)
         textSize = 13f
         maxLines = 1
     }
@@ -477,7 +560,7 @@ private class PanelPresentation(
         lockOverlay?.visibility = if (locked) View.VISIBLE else View.GONE
         lockBtn?.let { b ->
             b.text = context.getString(if (locked) R.string.panel_locked else R.string.panel_lock_btn)
-            if (locked) b.setBackgroundColor(0xFFB3261E.toInt()) else b.background = lockBtnBg
+            if (locked) b.background = rounded(0xFFB3261E.toInt(), 24) else b.background = lockBtnBg
         }
         val a = if (locked) 0.45f else 1f
         for (b in tabBtns) b.alpha = a
@@ -548,10 +631,12 @@ private class PanelPresentation(
 
     private fun showPage(p: Int) {
         setPage(p)
-        tabBtns.forEachIndexed { i, b ->
-            val on = i == p
-            b.setTextColor(if (on) Color.WHITE else 0xFF90A4AE.toInt())
-            b.typeface = if (on) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
+        tabBtns.forEachIndexed { i, b -> styleTab(b, i == p) }
+        // 選んだタブが横スクロールの外にあるときは、見える位置まで寄せる
+        tabBtns.getOrNull(p)?.let { btn ->
+            tabScroll?.post {
+                btn.requestRectangleOnScreen(android.graphics.Rect(0, 0, btn.width, btn.height), false)
+            }
         }
         val holder = pageHolder ?: return
         holder.removeAllViews()
@@ -574,12 +659,27 @@ private class PanelPresentation(
         holder.addView(view, lp)
     }
 
-    /** クイック操作：項目を格子に並べる（従来のページ） */
+    /** クイック操作：項目を格子に並べる（従来のページ）。入り切らないときは縦にスクロールする */
     private fun actionsView(): View {
+        val scroll = ScrollView(context)
+        scroll.isFillViewport = true
         val root = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        // 表示位置（上・中央・下）は従来どおり効かせる（中身が画面より小さいときの寄せ方）
+        root.gravity = when (cfg.pos) {
+            "center" -> Gravity.CENTER_VERTICAL
+            "bottom" -> Gravity.BOTTOM
+            else -> Gravity.TOP
+        }
         val cols = cfg.cols.coerceIn(2, 4)
-        val btnH = px((76 * cfg.btnScale).toInt().coerceAtLeast(48))
+        val baseH = px((76 * cfg.btnScale).toInt().coerceAtLeast(48))
+        // セルの文字幅（表示前なので、この画面の幅から計算する）。
+        // 行の高さは、ラベルが 15sp のまま 3 行まで収まるよう実測で底上げする
+        // （狭い画面・多い列・長い言語でも、文字が固定高さの中で見切れないように）
+        val dm = context.resources.displayMetrics
+        val panelWDp = if (dm.density > 0) dm.widthPixels / dm.density else 0f
+        val cellTextWDp = (panelWDp - 20f - cols * 10f) / cols - 16f
         for (rowItems in cfg.items.chunked(cols)) {
+            val btnH = maxOf(baseH, rowTextHeight(rowItems, cellTextWDp))
             val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
             for (action in rowItems) row.addView(panelButton(action, cfg.longPress[action]), LinearLayout.LayoutParams(0, btnH, 1f).apply {
                 marginStart = px(5); marginEnd = px(5); topMargin = px(5); bottomMargin = px(5)
@@ -587,14 +687,42 @@ private class PanelPresentation(
             repeat(cols - rowItems.size) { row.addView(View(context), LinearLayout.LayoutParams(0, btnH, 1f).apply { marginStart = px(5); marginEnd = px(5) }) }
             root.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        return root
+        scroll.addView(root)
+        return scroll
+    }
+
+    /** 行内のラベルが 15sp で必要とする高さ（最大 3 行ぶん＋上下の余白）。収まる場合は 0（底上げなし） */
+    private fun rowTextHeight(items: List<KeyMap.Action>, textWDp: Float): Int {
+        if (textWDp <= 0) return 0
+        val dm = context.resources.displayMetrics
+        val paint = TextPaint().apply {
+            textSize = 15f * dm.scaledDensity
+            typeface = android.graphics.Typeface.DEFAULT
+        }
+        val widthPx = (textWDp * dm.density).toInt().coerceAtLeast(1)
+        var h = 0
+        for (a in items) {
+            val label = a.label(context)
+            val layout = StaticLayout.Builder.obtain(label, 0, label.length, paint, widthPx)
+                .setMaxLines(3)
+                .setIncludePad(true)
+                .build()
+            if (layout.height > h) h = layout.height
+        }
+        return h + px(12)
     }
 
     private fun panelButton(action: KeyMap.Action, longAction: KeyMap.Action?): Button {
         val b = Button(context)
         b.text = action.label(context)
+        b.background = stateBg(colorBtn, colorBtnPressed, 14)
+        b.setTextColor(colorText)
         b.textSize = 15f
         b.isAllCaps = false
+        // 最大 4 行まで。入り切らないときは切り捨てず、自動で文字を小さくして全部出す
+        b.maxLines = 4
+        b.setPadding(px(8), px(6), px(8), px(6))
+        b.setAutoSizeTextTypeUniformWithConfiguration(8, 15, 1, TypedValue.COMPLEX_UNIT_SP)
         var longFired = false
         var pending: Runnable? = null
         // 押している間だけ効く操作（巻き戻し・押している間ターボ）もあるので、クリックではなく押す・離すをそのまま渡す。
@@ -674,7 +802,7 @@ private class PanelPresentation(
         }
         col.addView(TextView(context).apply {
             text = context.getString(R.string.panel_slot_hint)
-            setTextColor(0xFF90A4AE.toInt())
+            setTextColor(colorSub)
             textSize = 12f
             setPadding(px(6), 0, px(6), px(4))
         })
@@ -683,23 +811,24 @@ private class PanelPresentation(
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(px(8), px(6), px(8), px(6))
-                setBackgroundResource(android.R.drawable.list_selector_background)
+                setPadding(px(10), px(8), px(10), px(8))
+                background = stateBg(colorRow, colorRowPressed, 12)
             }
             val bmp = s.thumbPath?.let { thumbFor(it) }
             if (bmp != null) {
                 row.addView(ImageView(context).apply {
                     setImageBitmap(bmp)
                     scaleType = ImageView.ScaleType.FIT_CENTER
-                    setBackgroundColor(0xFF263238.toInt())
+                    setBackgroundColor(colorBtn)
                 }, LinearLayout.LayoutParams(px(84), px(63)))
             } else {
                 row.addView(TextView(context).apply {
                     text = context.getString(R.string.slot_label, s.slot)
-                    setTextColor(0xFF78909C.toInt())
+                    setTextColor(colorSub)
                     textSize = 12f
+                    maxLines = 2
                     gravity = Gravity.CENTER
-                    setBackgroundColor(0xFF263238.toInt())
+                    setBackgroundColor(colorBtn)
                 }, LinearLayout.LayoutParams(px(84), px(63)))
             }
             val texts = LinearLayout(context).apply {
@@ -718,7 +847,7 @@ private class PanelPresentation(
             })
             texts.addView(TextView(context).apply {
                 text = if (s.exists) fmt.format(Date(s.modified)) else context.getString(R.string.slot_empty)
-                setTextColor(0xFF90A4AE.toInt())
+                setTextColor(colorSub)
                 textSize = 12f
             })
             row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -733,7 +862,9 @@ private class PanelPresentation(
                 handler.post { if (getPage() == 1) showPage(1) }
                 true
             }
-            col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = px(3); bottomMargin = px(3)
+            })
         }
         scroll.addView(col)
         return scroll
@@ -753,9 +884,18 @@ private class PanelPresentation(
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(px(8), px(4), px(8), px(4))
+                setPadding(px(10), px(6), px(10), px(6))
             }
             val sw = Switch(context)
+            // スイッチの色も面の色に揃える（入＝ブランド色の溝＋白いつまみ、切＝暗い溝）
+            sw.trackTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(colorBrand, colorBtnPressed),
+            )
+            sw.thumbTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(Color.WHITE, colorSub),
+            )
             sw.isChecked = c.enabled
             var reverting = false
             sw.setOnCheckedChangeListener { _, on ->
@@ -770,7 +910,7 @@ private class PanelPresentation(
             row.addView(sw)
             row.addView(TextView(context).apply {
                 text = c.name
-                setTextColor(Color.WHITE)
+                setTextColor(colorText)
                 textSize = 15f
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = px(8) })
             col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -787,31 +927,32 @@ private class PanelPresentation(
             setPadding(px(4), px(2), px(4), px(4))
         }
         for (qs in links.quickSettings()) {
+            // 設定画面と同じく、項目名の下に今の値を出す（値は説明文で長いことがあり、
+            // 1 行に押し込むと読めなくなるため。どちらも折り返して全部出す）
             val row = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(px(10), px(10), px(10), px(10))
-                setBackgroundResource(android.R.drawable.list_selector_background)
+                orientation = LinearLayout.VERTICAL
+                setPadding(px(12), px(10), px(12), px(10))
+                background = stateBg(colorRow, colorRowPressed, 12)
             }
             row.addView(TextView(context).apply {
                 text = qs.label
                 setTextColor(Color.WHITE)
                 textSize = 15f
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            })
             row.addView(TextView(context).apply {
                 text = qs.value
-                setTextColor(0xFF82B1FF.toInt())
-                textSize = 15f
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                setTextColor(colorAccent)
+                textSize = 13f
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(2) })
             row.setOnClickListener {
                 if (isLocked()) return@setOnClickListener
                 links.onQuickSetting(qs.id)
                 // 値が変わるので、このページを作り直す
                 handler.post { if (getPage() == 3) showPage(3) }
             }
-            col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = px(3); bottomMargin = px(3)
+            })
         }
         scroll.addView(col)
         return scroll
@@ -826,6 +967,7 @@ private class PanelPresentation(
         }
         col.addView(sliderLabel(R.string.panel_brightness))
         val bb = SeekBar(context)
+        styleSeekBar(bb)
         bb.max = 100
         bb.progress = brightnessProgress()
         bb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -842,6 +984,7 @@ private class PanelPresentation(
         col.addView(bb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         col.addView(sliderLabel(R.string.panel_volume))
         val vb = SeekBar(context)
+        styleSeekBar(vb)
         vb.max = links.volumeMax().coerceAtLeast(1)
         vb.progress = links.volume().coerceIn(0, vb.max)
         vb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -866,7 +1009,7 @@ private class PanelPresentation(
         col.addView(TextView(context).apply {
             val m = links.memo()
             text = if (m.isBlank()) context.getString(R.string.panel_memo_empty) else m
-            setTextColor(0xFFECEFF1.toInt())
+            setTextColor(colorText)
             textSize = 14f
         })
         scroll.addView(col)
@@ -875,14 +1018,14 @@ private class PanelPresentation(
 
     private fun sliderLabel(res: Int): TextView = TextView(context).apply {
         text = context.getString(res)
-        setTextColor(0xFFCFD8DC.toInt())
+        setTextColor(colorSub)
         textSize = 13f
         setPadding(0, px(8), 0, 0)
     }
 
     private fun messageView(res: Int): View = TextView(context).apply {
         text = context.getString(res)
-        setTextColor(0xFFCFD8DC.toInt())
+        setTextColor(colorText)
         textSize = 15f
         gravity = Gravity.CENTER
         setPadding(px(20), px(20), px(20), px(20))

@@ -10,6 +10,7 @@ import android.os.Looper
 import android.os.Process
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -33,6 +34,7 @@ import java.io.File
  */
 class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     private var fragment: CartMenuFragment? = null
+    private var batteryView: BatteryView? = null
     private var done = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,9 +45,16 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         val box = FrameLayout(this).apply { id = R.id.cart3d_container }
         setContentView(box)
-        // バッテリー残量（棚の右下に重ねる。右上の歯車・左上のタブと重ならず、タッチは下の棚へ通る）
-        BatteryIndicator.overlay(this, android.view.Gravity.BOTTOM or android.view.Gravity.END, 14)
+        // バッテリー残量（棚の歯車の左隣に、歯車と同じ大きさで重ねる。配置の式は BatteryIndicator.gearSideLayout。
+        // タッチは受けないので下の棚へ通る。棚の寸法・帯の状態で位置が動くので、そのたびに合わせ直す）
+        val bv = BatteryIndicator.create(this, gated = false)
+        batteryView = bv
+        (findViewById<ViewGroup>(android.R.id.content) as? FrameLayout)?.addView(bv, BatteryIndicator.gearSideLayout(box))
+        box.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            batteryView?.let { it.layoutParams = BatteryIndicator.gearSideLayout(box) }
+        }
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { v, insets ->
+            batteryView?.let { it.layoutParams = BatteryIndicator.gearSideLayout(box) }
             if (insets.isVisible(androidx.core.view.WindowInsetsCompat.Type.navigationBars())) {
                 v.post { SystemBars.hide(this) }
             }
@@ -293,14 +302,18 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             //  9 ＝ 一番下の「mGBAを終了」：確認はこの画面で出し、終了そのものは一覧の画面（本体のプロセス）でする。
             //  10〜17 ＝ シンプルメニューと共通の項目（マルチブート・バックアップ書出/読込・起動テスト・セーブ同期・ログ・情報）。
             //  18 ＝ ラベルをまとめて取ってくる（このメニュー専門。「ボックスアートをまとめて取ってくる」は棚では出さない）。
+            //  20 ＝ プレイ履歴・21 ＝ 重複したゲームを探す・22 ＝ 隠したゲーム（シンプルメニューと共通。一覧の画面で開く）
             //  項目の並びは全メニューでシンプルメニューと統一）
-            val codes = intArrayOf(7, 8, 1, 2, 18, 11, 12, 13, 14, 15, 0, 16, 17, 4, 9)
+            val codes = intArrayOf(7, 8, 1, 2, 20, 21, 22, 18, 11, 12, 13, 14, 15, 0, 16, 17, 4, 9)
             // お気に入りが無いときは「お気に入りだけ表示」の行（4 番目）を灰色にして選べなくする。
             // 既にオンのときは、外せるよう有効のままにする
             val disabled = if (Library.favorites(prefs).isEmpty() && !prefs.getBoolean("onlyFavorites", false)) setOf(3) else emptySet()
             PadDialog(this)
                 .setItemsGreyed(arrayOf(getString(R.string.pg_libraryStyle_title), getString(R.string.menu_reorder), getString(R.string.menu_sort),
                     (if (prefs.getBoolean("onlyFavorites", false)) "✓ " else "") + getString(R.string.menu_only_fav),
+                    getString(R.string.menu_history),
+                    getString(R.string.menu_dupes),
+                    getString(R.string.menu_hidden),
                     getString(R.string.menu_label_all),
                     getString(R.string.menu_multiboot),
                     getString(R.string.menu_backup_export),

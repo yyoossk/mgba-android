@@ -440,6 +440,12 @@ class MainActivity : AppCompatActivity() {
         boxMenu.onLaunch = { launch(it) }
         boxMenu.onMenu = { showRomMenu(it, SettingsActivity.ORIGIN_BOX) }
         boxMenu.onSettings = { showBoxMenuGear() }
+        // ボックス表示のバッテリーは歯車の左隣（棚の大きさ・帯の状態で位置が動くので、棚の寸法と窓の余白が変わるたびに合わせ直す）
+        boxMenu.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (boxMode()) placeBattery(true) }
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(boxMenu) { _, insets ->
+            if (boxMode()) placeBattery(true)
+            insets
+        }
         applyViewMode()
 
         // 「追加」：ファイルを選ぶか、フォルダを指定する（フォルダの中のゲームを全部、自動で読み込む）
@@ -849,6 +855,9 @@ class MainActivity : AppCompatActivity() {
         items += getString(R.string.menu_sort) to 1
         items += (if (lib.getBoolean("onlyFavorites", false)) "✓ " else "") + getString(R.string.menu_only_fav) to 2
         items += (if (Library.collectionFilter(lib) != null) "✓ " else "") + getString(R.string.menu_collection_filter) to 19
+        items += getString(R.string.menu_history) to 20
+        items += getString(R.string.menu_dupes) to 21
+        items += getString(R.string.menu_hidden) to 22
         items += getString(R.string.menu_boxart_all) to 10
         items += getString(R.string.menu_multiboot) to 11
         items += getString(R.string.menu_backup_export) to 12
@@ -1060,6 +1069,9 @@ class MainActivity : AppCompatActivity() {
             10 -> fetchBoxArt(store.listRoms()) // ボックスアートをまとめて取ってくる（カートリッジのラベルも一緒に取る）
             18 -> fetchLabels(store.listRoms()) // ラベルをまとめて取ってくる（カートリッジメニュー専門。ボックスアート一括は棚では出さない）
             19 -> CollectionsUi.showFilterPicker(this, lib) { invalidateOptionsMenu(); refresh() } // コレクションで絞り込む（シンプル・ボックスの一覧に効く。3D の棚の一覧には効かない）
+            20 -> startActivity(Intent(this, HistoryActivity::class.java)) // プレイ履歴（シンプルメニューと共通。v1.0.9 で追加された項目が歯車側に無かった）
+            21 -> dupes.launch(Intent(this, DupesActivity::class.java)) // 重複したゲームを探す（同上）
+            22 -> showHiddenGames() // 隠したゲーム（同上）
             11 -> startMultibootReceive() // マルチブート受信
             12 -> showBackupExport() // セーブを一括で書き出す
             13 -> showBackupImport() // バックアップから戻す
@@ -1084,22 +1096,21 @@ class MainActivity : AppCompatActivity() {
 
     /**
      * バッテリー表示の置き場所：一覧ではツールバーの右端（メニューボタンの左）。
-     * ボックス表示ではツールバー自体が無いので、棚と同じ右下の隅に重ねる
-     * （ボックスの右上は歯車・左上はタブで埋まっているため）。
+     * ボックス表示ではツールバー自体が無いので、棚の歯車の左隣に、歯車と同じ大きさで重ねる
+     * （配置の式は BatteryIndicator.gearSideLayout。棚自身と同じ拡大率・安全余白で出す）。
      * 3D の棚のときは棚の画面（CartMenuActivity）側に出るので、こちらはツールバー側に置いたままにする。
      */
     private fun placeBattery(box: Boolean) {
         val v = batteryView ?: return
-        val d = resources.displayMetrics.density
         if (box) {
             val parent = findViewById<ViewGroup>(android.R.id.content) as? android.widget.FrameLayout ?: return
-            if (v.parent === parent) return
-            (v.parent as? ViewGroup)?.removeView(v)
-            val m = (14 * d).toInt()
-            parent.addView(v, android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                android.view.Gravity.BOTTOM or android.view.Gravity.END
-            ).apply { setMargins(m, m, m, m) })
+            if (v.parent !== parent) {
+                (v.parent as? ViewGroup)?.removeView(v)
+                parent.addView(v, BatteryIndicator.gearSideLayout(boxMenu))
+            } else {
+                // 大きさ・帯の状態で歯車の位置が動くので、置き場所は毎回合わせ直す
+                v.layoutParams = BatteryIndicator.gearSideLayout(boxMenu)
+            }
         } else {
             val toolbar = findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar) ?: return
             if (v.parent === toolbar) return

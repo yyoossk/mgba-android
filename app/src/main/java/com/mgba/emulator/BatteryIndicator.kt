@@ -21,6 +21,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.google.android.material.appbar.MaterialToolbar
 import java.util.WeakHashMap
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * バッテリー残量の表示部品（全てのメニュー画面で共用する 1 つの部品）。
@@ -248,6 +250,34 @@ object BatteryIndicator {
             ).apply { setMargins(m, m, m, m) })
         }
         return view
+    }
+
+    /**
+     * 棚（ボックス／カートリッジメニュー）の歯車の左隣に置くための配置。
+     * 歯車は棚の座標（960×600 基準）で (画面幅 − 78 − 右の安全余白, 12) に 60×60。
+     * 高さは歯車の円と同じ 60 単位にし、上端も歯車にそろえる。右端は歯車の左端から
+     * 10 単位（棚のタブの間隔）あける。拡大率と安全余白の取り方は棚自身
+     * （BoxMenuView の u・safeInsetXPx、Godot 側 shelf.gd の _safe_insets）と全く同じ式で、
+     * host（棚のビュー）から大きさと窓の余白を読むので、棚の歯車と必ず同じ場所に出る。
+     */
+    fun gearSideLayout(host: View): FrameLayout.LayoutParams {
+        val w = host.width.coerceAtLeast(1)
+        val h = host.height.coerceAtLeast(1)
+        val u = maxOf(min(w / 960f, h / 600f), 0.1f)
+        val vpW = w / u
+        var insetR = 0f
+        host.rootWindowInsets?.let { wi ->
+            val compat = androidx.core.view.WindowInsetsCompat.toWindowInsetsCompat(wi, host)
+            val bars = compat.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            val cut = compat.getInsets(androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+            insetR = min(max(bars.right, cut.right) / u, vpW * 0.2f)
+        }
+        return FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, (60f * u).toInt(), Gravity.TOP or Gravity.END
+        ).apply {
+            // 右端までの距離 ＝ 歯車の右余白 (18＋安全余白) ＋ 歯車 60 ＋ 間 10
+            setMargins(0, (12f * u).toInt(), ((88f + insetR) * u).toInt(), 0)
+        }
     }
 
     /** gated な画面で、メニューが開いたときに呼ぶ */
