@@ -197,6 +197,10 @@ object NativeLib {
     @JvmStatic external fun applyLive(keys: Array<String>, values: Array<String>)
     /** 画面効果（0 = なし、1 = 液晶の格子、2 = 走査線、3 = 輪郭をなめらかに） */
     @JvmStatic external fun setScreenEffect(fx: Int)
+    /** 画面の明るさ（ガンマ）：100 = そのまま、50〜200（%） */
+    @JvmStatic external fun setGamma(percent: Int)
+    /** 有機ELの焼き付き対策（ピクセルシフト）：ゲーム画面をゆっくり少しずつずらす */
+    @JvmStatic external fun setPixelShift(on: Boolean)
     @JvmStatic external fun setRunAhead(frames: Int)
     // 操作の記録・再生
     @JvmStatic external fun startRecording(statePath: String): Boolean

@@ -90,7 +90,8 @@ object PatchEngine {
     private class Reader(val p: ByteArray, var pos: Int) {
         fun byte(): Int {
             // 途中で終わっているパッチは、範囲外の読み出しではなく「壊れている」として扱う
-            if (pos >= p.size) throw PatchException("パッチが壊れています（途中で終わっています）")
+            // （pos が負に振れた細工パッチも同じ。メタデータの大きさ分だけ進める処理で負になりうる）
+            if (pos < 0 || pos >= p.size) throw PatchException("パッチが壊れています（途中で終わっています）")
             return p[pos++].toInt() and 0xFF
         }
         /** beat 形式の可変長整数 */
@@ -166,7 +167,7 @@ object PatchEngine {
                     }
                 }
                 1 -> { // TargetRead
-                    if (r.pos + len > end + 12) throw PatchException("BPS が壊れています")
+                    if (r.pos < 0 || r.pos + len > end + 12) throw PatchException("BPS が壊れています")
                     System.arraycopy(p, r.pos, out, outPos, len)
                     r.pos += len
                     outPos += len
@@ -292,6 +293,9 @@ object PatchEngine {
                     if (!first) return out // 複数ファイルのパッチは最初の 1 つだけ
                     first = false
                     val nameLen = num().toInt()
+                    // 名前の長さが負や残りより大きい細工パッチは「壊れている」として扱う
+                    // （そのまま進めると i が負や範囲外に振れて範囲外読みになる）
+                    if (nameLen < 0 || i + nameLen > p.size) throw PatchException("RUP が壊れています")
                     i += nameLen
                     i++ // ROM の種類
                     val srcSizeL = num()

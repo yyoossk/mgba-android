@@ -5,6 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
+import android.text.InputType
+import android.view.Gravity
+import android.widget.EditText
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -48,6 +51,8 @@ class GameMenuActivity : AppCompatActivity() {
             return
         }
         entry = e
+        // バッテリー残量（棚の右下と同じ場所に重ねる。ダイアログの下に来る）
+        BatteryIndicator.overlay(this, android.view.Gravity.BOTTOM or android.view.Gravity.END, 14)
         SystemBars.hide(this) // 棚と同じく、下のメニュー（ナビゲーションバー）は出さない
         showMenu(e)
     }
@@ -98,10 +103,30 @@ class GameMenuActivity : AppCompatActivity() {
             CheatsActivity.open(this, e.name)
             close()
         }
+        items += getString(R.string.pgm_saveEditor_title) to {
+            SaveEditActivity.open(this, e.name)
+            close()
+        }
         items += getString(if (e.name in Library.favorites(lib)) R.string.rom_unfavorite else R.string.rom_favorite) to {
             val now = Library.toggleFavorite(lib, e.name)
+            RecentGamesWidget.refresh(applicationContext) // お気に入りモードのウィジェットへ反映
             close(result(ACTION_UPDATE).putExtra(RESULT_FAV, now))
         }
+        items += getString(R.string.collections_title) to {
+            // 所属の変更は保存（Library）へ直接書く（一覧の画面の個別メニューと共用）。
+            // 棚の見た目には出ない変更なので、結果は ACTION_UPDATE だけ（棚側は何も変えない）
+            CollectionsUi.showMembership(this, lib, e.name) { close(result(ACTION_UPDATE)) }
+        }
+        items += getString(R.string.rom_hide) to {
+            // 隠すのは表示だけ（セーブ・設定・記録はそのまま）。保存（Library）へ直接書き、
+            // 棚側には ACTION_HIDDEN で知らせて、その場で棚から消してもらう（データは消さない）
+            Library.setHidden(lib, e.name, true)
+            RecentGamesWidget.refresh(applicationContext) // ウィジェットからも消す
+            Toast.makeText(this, R.string.rom_hidden_toast, Toast.LENGTH_SHORT).show()
+            close(result(ACTION_HIDDEN))
+        }
+        items += memoLabel(e.name) to { editMemo(e) }
+        items += titleLabel(e.name) to { editTitle(e) }
         items += getString(R.string.cart_settings_group) to { showCartSettings(e) }
         items += getString(R.string.net_title) to { showNetMenu(e) }
         items += getString(R.string.rom_check) to { checkRom(e) }
@@ -112,8 +137,68 @@ class GameMenuActivity : AppCompatActivity() {
         items += getString(R.string.rom_delete) to { confirmDelete(e) }
         menuShown = true
         PadDialog(this)
-            .setTitle(e.name)
+            .setTitle(store.displayTitle(e.name))
             .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() }
+            .show()
+    }
+
+    /** メモの項目の表示。メモがあるときは先頭の行を少しだけ見せる（一覧の画面の個別メニューと同じ） */
+    private fun memoLabel(name: String): String {
+        val first = store.memo(name).lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+        if (first.isEmpty()) return getString(R.string.rom_memo)
+        val short = if (first.length > 20) first.take(20) + "…" else first
+        return getString(R.string.rom_memo_preview, short)
+    }
+
+    /** ゲームごとのメモを書く。空で保存すると消える。保存先は RomStore（一覧の画面の個別メニューと共用） */
+    private fun editMemo(e: RomStore.RomEntry) {
+        val input = EditText(this).apply {
+            setText(store.memo(e.name))
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            gravity = Gravity.TOP
+            minLines = 4
+            setSelection(text.length)
+        }
+        PadDialog(this)
+            .setTitle(R.string.rom_memo)
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                store.setMemo(e.name, input.text.toString())
+                close()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** 表示名の項目の表示。表示名があるときはそれを少し見せる（一覧の画面の個別メニューと同じ） */
+    private fun titleLabel(name: String): String {
+        val t = store.title(name)
+        if (t.isEmpty()) return getString(R.string.rom_title)
+        val short = if (t.length > 20) t.take(20) + "…" else t
+        return getString(R.string.rom_title_preview, short)
+    }
+
+    /**
+     * ゲームごとの表示名を付ける。空で保存すると消えてファイル名の表示に戻る。
+     * ファイル名そのものは変えない（データの鍵はファイル名のまま）。保存先は RomStore（一覧の画面の個別メニューと共用）。
+     * 棚の名前もその場で変えるため、新しい表示名（拡張子なし）を結果に付けて閉じる
+     */
+    private fun editTitle(e: RomStore.RomEntry) {
+        val input = EditText(this).apply {
+            setText(store.title(e.name))
+            hint = e.nameWithoutExtension
+            inputType = InputType.TYPE_CLASS_TEXT
+            setSelection(text.length)
+        }
+        PadDialog(this)
+            .setTitle(R.string.rom_title)
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                store.setTitle(e.name, input.text.toString())
+                RecentGamesWidget.refresh(applicationContext) // ウィジェットの行の名前へ反映
+                close(result(ACTION_UPDATE).putExtra(RESULT_TITLE, store.displayTitleNoExt(e.name)))
+            }
+            .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
@@ -163,27 +248,121 @@ class GameMenuActivity : AppCompatActivity() {
             .show()
     }
 
-    /** カートリッジのラベルを画像から選ぶ。自分で選んだものがあるときは、自動取得に戻すこともできる */
+    /** カートリッジのラベル（取ってくる／画像から選ぶ）。自分で選んだものがあるときは、自動取得に戻すこともできる */
     private fun chooseCartLabel(e: RomStore.RomEntry) {
         val custom = BoxArt.labelUserFile(store, e.name).exists()
-        val items = if (custom) arrayOf(getString(R.string.label_pick), getString(R.string.label_revert))
-            else arrayOf(getString(R.string.label_pick))
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        items += getString(R.string.label_fetch) to { fetchCartLabel(e) }
+        items += getString(R.string.label_pick) to {
+            busy = true
+            pickLabel.launch(arrayOf("image/*"))
+        }
+        items += getString(R.string.art_url) to {
+            ArtPicker.showUrlInput(this) { url -> applyUrlLabel(e, url) }
+        }
+        if (custom) items += getString(R.string.label_revert) to {
+            // 自分で選んだものを消して、自動で取ってきたものに戻す（無ければ次に探し直す）
+            BoxArt.labelUserFile(store, e.name).delete()
+            CartLabels.clearMiss(store, e.name)
+            Toast.makeText(this, R.string.label_reverted, Toast.LENGTH_SHORT).show()
+            close(result(ACTION_UPDATE).putExtra(RESULT_LABEL, true))
+        }
         PadDialog(this)
             .setTitle(R.string.pgm_cartLabel_title)
-            .setItems(items) { _, which ->
-                if (!custom || which == 0) {
-                    busy = true
-                    pickLabel.launch(arrayOf("image/*"))
-                } else {
-                    // 自分で選んだものを消して、自動で取ってきたものに戻す（無ければ次に探し直す）
-                    BoxArt.labelUserFile(store, e.name).delete()
-                    CartLabels.clearMiss(store, e.name)
-                    Toast.makeText(this, R.string.label_reverted, Toast.LENGTH_SHORT).show()
-                    close(result(ACTION_UPDATE).putExtra(RESULT_LABEL, true))
-                }
-            }
+            .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    /**
+     * カートリッジのラベルをネットから取ってくる。
+     * geon の候補が複数あれば、小さい画像で並べて選んでもらい、1つだけならそのまま付ける。
+     * geon に候補が無ければ、今までどおりの自動の取得（slot. など）に任せる
+     */
+    private fun fetchCartLabel(e: RomStore.RomEntry) {
+        busy = true
+        Toast.makeText(this, R.string.label_fetching, Toast.LENGTH_SHORT).show()
+        io.execute {
+            val dn = BoxArt.datName(applicationContext, e)
+            val cands = runCatching { CartLabels.candidates(applicationContext, e, dn) }.getOrDefault(emptyList())
+            // 候補の画像を用意できたものだけを候補にする（用意した画像は選ぶ画面の小さい画像にも使う）
+            val dir = java.io.File(cacheDir, "artpick").apply { mkdirs() }
+            val got = ArrayList<Pair<CartLabels.Print, java.io.File>>()
+            for ((i, p) in cands.withIndex()) {
+                val f = java.io.File(dir, "label_" + i + ".png")
+                if (runCatching { CartLabels.savePrintThumb(applicationContext, p.url, f) }.getOrDefault(false)) got += p to f
+            }
+            runOnUiThread {
+                if (finished || isFinishing) return@runOnUiThread
+                when {
+                    got.size >= 2 -> ArtPicker.show(this, getString(R.string.artpick_label_title),
+                        got.map { ArtPicker.Item(it.second, it.first.caption) },
+                        onCancel = { close() }) { which ->
+                        applyPickedLabel(e, got[which].first.url)
+                    }
+                    got.size == 1 -> applyPickedLabel(e, got[0].first.url)
+                    else -> io.execute {
+                        // geon に候補が無い：今までどおりの自動の取得に任せる
+                        val ok = runCatching { CartLabels.fetch(applicationContext, store, e) }.getOrDefault(false)
+                        runOnUiThread {
+                            busy = false
+                            if (ok) {
+                                Toast.makeText(this, R.string.label_set, Toast.LENGTH_SHORT).show()
+                                close(result(ACTION_UPDATE).putExtra(RESULT_LABEL, true))
+                            } else {
+                                Toast.makeText(this, getString(R.string.label_done, 0, 1), Toast.LENGTH_LONG).show()
+                                close()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** 候補から選んだラベルを付ける（自分で選んだラベルとして保存する） */
+    private fun applyPickedLabel(e: RomStore.RomEntry, url: String) {
+        io.execute {
+            val ok = runCatching { CartLabels.savePicked(applicationContext, store, e, url) }.getOrDefault(false)
+            runOnUiThread {
+                busy = false
+                if (ok) {
+                    Toast.makeText(this, R.string.label_set, Toast.LENGTH_SHORT).show()
+                    close(result(ACTION_UPDATE).putExtra(RESULT_LABEL, true))
+                } else {
+                    Toast.makeText(this, getString(R.string.label_done, 0, 1), Toast.LENGTH_LONG).show()
+                    close()
+                }
+            }
+        }
+    }
+
+    /**
+     * 「URLで指定」で入れた URL の画像をラベルに付ける。保存は候補から選んだときと全く同じ
+     * （savePicked：自分で選んだラベルとして保存され、「自動取得のラベルに戻す」でも戻せる）。
+     * 取れない・画像でないときは何も変えず、その旨を出して閉じる
+     */
+    private fun applyUrlLabel(e: RomStore.RomEntry, url: String) {
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            Toast.makeText(this, R.string.art_url_failed, Toast.LENGTH_LONG).show()
+            close()
+            return
+        }
+        busy = true
+        Toast.makeText(this, R.string.label_fetching, Toast.LENGTH_SHORT).show()
+        io.execute {
+            val ok = runCatching { CartLabels.savePicked(applicationContext, store, e, url) }.getOrDefault(false)
+            runOnUiThread {
+                busy = false
+                if (ok) {
+                    Toast.makeText(this, R.string.label_set, Toast.LENGTH_SHORT).show()
+                    close(result(ACTION_UPDATE).putExtra(RESULT_LABEL, true))
+                } else {
+                    Toast.makeText(this, R.string.art_url_failed, Toast.LENGTH_LONG).show()
+                    close()
+                }
+            }
+        }
     }
 
     /** カートリッジのラベルを自分で選んだ画像にする */
@@ -229,7 +408,7 @@ class GameMenuActivity : AppCompatActivity() {
         val candidates = store.listRoms().filter { isGba(it) == isGba(first) }
         PadDialog(this)
             .setTitle(R.string.link_choose)
-            .setItems(candidates.map { if (it.name == first.name) getString(R.string.link_same, it.nameWithoutExtension) else it.nameWithoutExtension }.toTypedArray()) { _, which ->
+            .setItems(candidates.map { if (it.name == first.name) getString(R.string.link_same, store.displayTitleNoExt(it.name)) else store.displayTitleNoExt(it.name) }.toTypedArray()) { _, which ->
                 val partners = arrayListOf(candidates[which])
                 // GBA は 4 人まで：続けて 3P・4P を選べる
                 fun next() {
@@ -239,7 +418,7 @@ class GameMenuActivity : AppCompatActivity() {
                     }
                     PadDialog(this)
                         .setTitle(getString(R.string.link_choose_more, partners.size + 2))
-                        .setItems(candidates.map { it.nameWithoutExtension }.toTypedArray()) { _, w ->
+                        .setItems(candidates.map { store.displayTitleNoExt(it.name) }.toTypedArray()) { _, w ->
                             partners += candidates[w]
                             next()
                         }
@@ -316,6 +495,7 @@ class GameMenuActivity : AppCompatActivity() {
             .setMessage(getString(if (e.uri != null) R.string.rom_hide_confirm else R.string.rom_delete_confirm, e.name))
             .setPositiveButton(R.string.rom_delete) { _, _ ->
                 store.deleteRom(e)
+                RecentGamesWidget.refresh(applicationContext) // ウィジェットからも消す
                 close(result(ACTION_DELETED))
             }
             .setNegativeButton(android.R.string.cancel, null)
@@ -329,12 +509,14 @@ class GameMenuActivity : AppCompatActivity() {
         const val RESULT_COLOR_ID = "gm_color_id"
         const val RESULT_COLOR_ARGB = "gm_color_argb"
         const val RESULT_LABEL = "gm_label"
+        const val RESULT_TITLE = "gm_title"
         const val RESULT_PARTNERS = "gm_partners"
         const val ACTION_PLAY = "play"
         const val ACTION_NET = "net"
         const val ACTION_LINK = "link"
         const val ACTION_UPDATE = "update"
         const val ACTION_DELETED = "deleted"
+        const val ACTION_HIDDEN = "hidden"
 
         fun intent(context: Context, gameId: String): Intent =
             Intent(context, GameMenuActivity::class.java).putExtra(EXTRA_GAME, gameId)

@@ -26,6 +26,8 @@ object Library {
     const val SORT_ADDED = 3
     /** ドラッグで並べ替えた手動の順序（manualOrder に保存した並び） */
     const val SORT_MANUAL = 4
+    /** プレイ時間の長い順（並べ替えダイアログの選択肢の並びとは別に、値は 5。4 は手動が使っている） */
+    const val SORT_PLAYTIME = 5
 
     private const val KEY_MANUAL_ORDER = "manualOrder"
     /** お気に入りだけの並び順（favoritesOrder に保存した並び。3 つのメニューのお気に入り表示で共通） */
@@ -50,6 +52,13 @@ object Library {
         return on
     }
 
+    /** お気に入りの状態を指定して書く（複数選択でまとめて付け外しするとき用。toggleFavorite と同じ保存に書く） */
+    fun setFavorite(p: SharedPreferences, name: String, on: Boolean) {
+        val set = HashSet(favorites(p))
+        if (on) set += name else set -= name
+        p.edit().putStringSet("favorites", set).apply()
+    }
+
     /*
      * 一覧にもう無いゲームのお気に入りを掃除する。消したゲームの名前が残っていると、
      * 実際のお気に入りが 0 件でも「集合が空でない」判定の一覧とボックスは
@@ -66,6 +75,42 @@ object Library {
         if (order.isNotEmpty()) {
             val keptOrder = order.filter { it in validNames }
             if (keptOrder.size != order.size) setFavoritesOrder(p, keptOrder)
+        }
+    }
+
+    // ---- 隠したゲーム（表示だけの絞り込み。セーブ・設定・記録などのデータには一切触らない） ----
+
+    /** 隠したゲーム（ROM 名の集合。お気に入りと同じ読み方で、壊れていても落ちない） */
+    fun hidden(p: SharedPreferences): Set<String> =
+        runCatching { p.getStringSet("hidden", emptySet()) ?: emptySet() }.getOrDefault(emptySet())
+
+    /** 隠す／戻すを指定して書く（お気に入りの setFavorite と同じ流儀） */
+    fun setHidden(p: SharedPreferences, name: String, on: Boolean) {
+        val set = HashSet(hidden(p))
+        if (on) set += name else set -= name
+        p.edit().putStringSet("hidden", set).apply()
+    }
+
+    /**
+     * 一覧にもう無いゲームを、手動の並び順（manualOrder）からも掃除する（ほかの prune と同じ役目）。
+     * setManualOrder は並び順の方式まで「手動」に変えてしまうので、ここでは値だけを書き直す
+     */
+    fun pruneManualOrder(p: SharedPreferences, validNames: Set<String>) {
+        val order = manualOrder(p)
+        if (order.isEmpty()) return
+        val kept = order.filter { it in validNames }
+        if (kept.size == order.size) return
+        val arr = org.json.JSONArray()
+        for (n in kept) arr.put(n)
+        p.edit().putString(KEY_MANUAL_ORDER, arr.toString()).apply()
+    }
+
+    /** 一覧にもう無いゲームを、隠した記録からも掃除する（お気に入りの pruneFavorites と同じ役目） */
+    fun pruneHidden(p: SharedPreferences, validNames: Set<String>) {
+        val cur = hidden(p)
+        if (cur.isNotEmpty()) {
+            val kept = cur.filterTo(HashSet()) { it in validNames }
+            if (kept.size != cur.size) p.edit().putStringSet("hidden", kept).apply()
         }
     }
 
@@ -108,12 +153,18 @@ object Library {
         return v
     }
 
-    /** 絞り込み（名前の一部・お気に入りだけ）と並べ替え。お気に入りはいつも上（手動の順序のときは並べ替えた順そのまま） */
+    /**
+     * 絞り込み（名前の一部・お気に入りだけ・隠したゲームを除く）と並べ替え。お気に入りはいつも上（手動の順序のときは並べ替えた順そのまま）。
+     * 隠したゲームはここで落とすので、この arrange を通る面（シンプルな一覧・ボックスメニュー・3D の棚への受け渡し・
+     * 名前検索）からは全部消える。コレクションの絞り込みは呼び出し側がこの結果へ重ねるため、そちらからも消える。
+     * データそのものには触らない（並び変え画面・重複探し・使用容量のような道具系の面は arrange を通らないので従来どおり見える）
+     */
     fun arrange(store: RomStore, p: SharedPreferences, list: List<RomStore.RomEntry>, query: String): List<RomStore.RomEntry> {
         val fav = favorites(p)
         val onlyFav = p.getBoolean("onlyFavorites", false)
+        val hidden = hidden(p)
         val q = query.trim().lowercase()
-        val filtered = list.filter { (q.isEmpty() || it.name.lowercase().contains(q)) && (!onlyFav || it.name in fav) }
+        val filtered = list.filter { (q.isEmpty() || it.name.lowercase().contains(q)) && (!onlyFav || it.name in fav) && it.name !in hidden }
         return sortedEntries(store, p, filtered)
     }
 
@@ -140,6 +191,9 @@ object Library {
             SORT_NAME -> compareBy { it.name.lowercase() }
             SORT_PLATFORM -> compareBy<RomStore.RomEntry> { platformOf(store, it) }.thenBy { it.name.lowercase() }
             SORT_ADDED -> compareByDescending<RomStore.RomEntry> { it.file?.lastModified() ?: 0L }.thenBy { it.name.lowercase() }
+            // プレイ時間の長い順。同点（未プレイの 0 同士を含む）は既定の並び（最近遊んだ順→名前）で分ける
+            SORT_PLAYTIME -> compareByDescending<RomStore.RomEntry> { store.playTimeMs(it.name) }
+                .thenByDescending { store.lastPlayed(it.name) }.thenBy { it.name.lowercase() }
             else -> compareByDescending<RomStore.RomEntry> { store.lastPlayed(it.name) }.thenBy { it.name.lowercase() }
         }
         base = list.sortedWith(compareBy<RomStore.RomEntry> { if (it.name in fav) 0 else 1 }.then(byMode))
@@ -199,6 +253,174 @@ object Library {
         p.edit().putString(KEY_FAVORITES_ORDER, arr.toString()).apply()
     }
 
+    // ---- コレクション（利用者が作る分類。お気に入りと同じ「library」の保存に、お気に入りと同じ ROM 名の鍵で持つ） ----
+
+    /** コレクション 1 つ（id は作ったときに決まる不変の印。名前を変えても所属は付いてくる） */
+    data class Collection(val id: String, val name: String)
+
+    private const val KEY_COLLECTIONS = "collections"
+    private const val KEY_COLLECTION_FILTER = "collectionFilter"
+    private fun membersKey(id: String) = "collectionMembers:$id"
+
+    /** コレクションの一覧（作った順）。保存値が壊れていても落ちないよう守る（お気に入りと同じ） */
+    fun collections(p: SharedPreferences): List<Collection> = runCatching {
+        val raw = p.getString(KEY_COLLECTIONS, null) ?: return@runCatching emptyList()
+        val arr = org.json.JSONArray(raw)
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val id = o.optString("id")
+            val name = o.optString("name")
+            if (id.isEmpty() || name.isEmpty()) null else Collection(id, name)
+        }
+    }.getOrDefault(emptyList())
+
+    private fun saveCollections(p: SharedPreferences, list: List<Collection>) {
+        val arr = org.json.JSONArray()
+        for (c in list) arr.put(org.json.JSONObject().put("id", c.id).put("name", c.name))
+        p.edit().putString(KEY_COLLECTIONS, arr.toString()).apply()
+    }
+
+    fun collection(p: SharedPreferences, id: String): Collection? = collections(p).firstOrNull { it.id == id }
+
+    /** コレクションを作る。id は時刻から作り、ぶつかったら末尾に番号を足して必ず一意にする */
+    fun createCollection(p: SharedPreferences, name: String): Collection {
+        val list = collections(p)
+        var id = "c" + System.currentTimeMillis()
+        var n = 1
+        while (list.any { it.id == id }) id = "c" + System.currentTimeMillis() + "_" + (n++)
+        val c = Collection(id, name)
+        saveCollections(p, list + c)
+        return c
+    }
+
+    fun renameCollection(p: SharedPreferences, id: String, name: String) {
+        saveCollections(p, collections(p).map { if (it.id == id) it.copy(name = name) else it })
+    }
+
+    /**
+     * コレクションを消す。消えるのは分類と所属の記録だけで、ゲーム本体・セーブなどのデータには触らない。
+     * そのコレクションで絞り込んでいたら、絞り込みも外す
+     */
+    fun deleteCollection(p: SharedPreferences, id: String) {
+        saveCollections(p, collections(p).filter { it.id != id })
+        val e = p.edit().remove(membersKey(id))
+        if (p.getString(KEY_COLLECTION_FILTER, null) == id) e.remove(KEY_COLLECTION_FILTER)
+        e.apply()
+    }
+
+    /** そのコレクションに入っているゲーム（ROM 名の集合。お気に入りと同じ読み方で、壊れていても落ちない） */
+    fun collectionMembers(p: SharedPreferences, id: String): Set<String> =
+        runCatching { p.getStringSet(membersKey(id), emptySet()) ?: emptySet() }.getOrDefault(emptySet())
+
+    fun setCollectionMember(p: SharedPreferences, id: String, romName: String, on: Boolean) {
+        val set = HashSet(collectionMembers(p, id))
+        if (on) set += romName else set -= romName
+        p.edit().putStringSet(membersKey(id), set).apply()
+    }
+
+    /** そのゲームが入っているコレクションの id の集合 */
+    fun collectionsOf(p: SharedPreferences, romName: String): Set<String> =
+        collections(p).filter { romName in collectionMembers(p, it.id) }.mapTo(HashSet()) { it.id }
+
+    /** 今効いているコレクションの絞り込み（id）。コレクションが消えていたら「なし」として扱う */
+    fun collectionFilter(p: SharedPreferences): String? {
+        val id = runCatching { p.getString(KEY_COLLECTION_FILTER, null) }.getOrNull() ?: return null
+        return if (collection(p, id) != null) id else null
+    }
+
+    fun setCollectionFilter(p: SharedPreferences, id: String?) {
+        val e = p.edit()
+        if (id == null) e.remove(KEY_COLLECTION_FILTER) else e.putString(KEY_COLLECTION_FILTER, id)
+        e.apply()
+    }
+
+    /** 一覧にもう無いゲームを、全部のコレクションの所属から掃除する（お気に入りの pruneFavorites と同じ役目） */
+    fun pruneCollections(p: SharedPreferences, validNames: Set<String>) {
+        for (c in collections(p)) {
+            val cur = collectionMembers(p, c.id)
+            if (cur.isEmpty()) continue
+            val kept = cur.filterTo(HashSet()) { it in validNames }
+            if (kept.size != cur.size) p.edit().putStringSet(membersKey(c.id), kept).apply()
+        }
+    }
+
+    // ---- 新しく入ったゲームの印（前回のライブラリ開始より後に初めて現れたゲームへ、このセッションだけ付ける） ----
+
+    private const val KEY_FIRST_SEEN_PREFIX = "firstSeen:"
+    private const val KEY_LAST_SESSION_START = "lastSessionStart"
+    private fun firstSeenKey(name: String) = KEY_FIRST_SEEN_PREFIX + name
+
+    // セッションの状態はプロセスの中だけに持つ（アプリのプロセスが生きている間が「このセッション」。
+    // MainActivity の作り直し（向きの変化など）では回らない）
+    private var sessionBegun = false
+    private var sessionHadPrev = false
+    private var sessionStartMs = 0L
+    private var sessionStartNames: Set<String> = emptySet()
+    private val newThisSession = LinkedHashSet<String>()
+
+    /** そのゲームをライブラリで初めて見た時刻（記録が無ければ -1。型が壊れていても落ちない） */
+    fun firstSeen(p: SharedPreferences, name: String): Long =
+        runCatching { p.getLong(firstSeenKey(name), -1L) }.getOrDefault(-1L)
+
+    /**
+     * ライブラリ開始（プロセスで最初の MainActivity.onCreate から1回だけ呼ぶ）。
+     * 開始時点で一覧にあったゲームの firstSeen をこの開始時刻で確定させてから、
+     * 前回の開始時刻より後に初めて現れたゲームを、このセッションの印の対象として取り置く。
+     * 判定が「前回開始より後（>）」なのは、開始時点で既にあったゲームの firstSeen が
+     * ちょうど開始時刻そのものになるため（「以降（>=）」だと前からあった全件に印が付く）。
+     * 初回（前回の記録が無い）ときは印を付けず、開始時刻だけを記録する
+     */
+    fun beginSession(p: SharedPreferences, names: Set<String>, now: Long = System.currentTimeMillis()) {
+        if (sessionBegun) return
+        sessionBegun = true
+        sessionStartMs = now
+        sessionStartNames = HashSet(names)
+        val prev = runCatching { p.getLong(KEY_LAST_SESSION_START, -1L) }.getOrDefault(-1L)
+        sessionHadPrev = prev >= 0
+        val e = p.edit()
+        for (n in names) if (firstSeen(p, n) < 0) e.putLong(firstSeenKey(n), now)
+        e.putLong(KEY_LAST_SESSION_START, now)
+        e.apply()
+        newThisSession.clear()
+        if (sessionHadPrev) {
+            for (n in names) if (firstSeen(p, n) > prev) newThisSession += n
+        }
+    }
+
+    /**
+     * 一覧の更新のたびに、今あるゲームの firstSeen を補う（refresh から呼ぶ）。
+     * セッション開始後に初めて現れたゲーム（遊んでいる間の取り込み・フォルダの調べ直しで
+     * 見つかったもの）は、開始時刻で記録し、このセッションの印にもその場で加える。
+     * 開始時点の一覧にあったものは、記録が消えていたときの補い直しだけ（印には加えない）。
+     * 初回起動のセッションでは印に加えない（beginSession と同じく、初回は何も付けない）
+     */
+    fun noteSeen(p: SharedPreferences, names: Set<String>, now: Long = System.currentTimeMillis()) {
+        val stamp = if (sessionBegun) sessionStartMs else now
+        var e: SharedPreferences.Editor? = null
+        for (n in names) {
+            if (firstSeen(p, n) >= 0) continue
+            val ed = e ?: p.edit().also { e = it }
+            ed.putLong(firstSeenKey(n), stamp)
+            if (sessionBegun && sessionHadPrev && n !in sessionStartNames) newThisSession += n
+        }
+        e?.apply()
+    }
+
+    /** このセッションで「新しく入った」印が付くゲームか（一覧・ボックスの表示が見る） */
+    fun isNew(name: String): Boolean = name in newThisSession
+
+    /** 一覧にもう無いゲームの firstSeen を掃除する（お気に入りの pruneFavorites と同じ役目。
+     *  消えて戻ってきたゲームは、戻ったときに新しい firstSeen で記録し直される） */
+    fun pruneFirstSeen(p: SharedPreferences, validNames: Set<String>) {
+        val stale = p.all.keys.filter {
+            it.startsWith(KEY_FIRST_SEEN_PREFIX) && it.substring(KEY_FIRST_SEEN_PREFIX.length) !in validNames
+        }
+        if (stale.isEmpty()) return
+        val e = p.edit()
+        for (k in stale) e.remove(k)
+        e.apply()
+    }
+
 }
 
 /** ホーム画面のショートカット（押すとそのゲームがすぐ始まる） */
@@ -206,7 +428,8 @@ object GameShortcuts {
     const val ACTION_PLAY = "com.mgba.emulator.PLAY"
     const val EXTRA_ROM_NAME = "romName"
 
-    private fun intent(context: Context, name: String) = Intent(ACTION_PLAY).apply {
+    /** 起動の Intent（ホーム画面ウィジェットも、押したときの動きを同一にするため同じものを使う） */
+    fun intent(context: Context, name: String) = Intent(ACTION_PLAY).apply {
         setClass(context, MainActivity::class.java)
         putExtra(EXTRA_ROM_NAME, name)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -233,8 +456,8 @@ object GameShortcuts {
 
     private fun info(context: Context, store: RomStore, name: String) =
         ShortcutInfoCompat.Builder(context, shortcutId(name))
-            .setShortLabel(name.substringBeforeLast('.').take(24))
-            .setLongLabel(name.substringBeforeLast('.'))
+            .setShortLabel(store.displayTitleNoExt(name).take(24))
+            .setLongLabel(store.displayTitleNoExt(name))
             .setIcon(icon(context, store, name))
             .setIntent(intent(context, name))
             .build()
@@ -410,14 +633,76 @@ object BoxArt {
         return false
     }
 
-    private fun tryGet(context: Context, store: RomStore, e: RomStore.RomEntry, out: File, sys: String, kind: String, name: String): Boolean {
+    /** 画像のバイト列を取る（libretro のサーバー、駄目なら GitHub の鏡） */
+    private fun downloadImage(sys: String, kind: String, name: String): ByteArray? {
         val url = BASE + enc(sys) + "/" + kind + "/" + enc(name) + ".png"
         // v1.11.12：libretro のサーバーに届かない・断られるときは、同じ画像を置いている GitHub（libretro-thumbnails）から取る
-        val bytes = runCatching { download(url) }.getOrNull()
+        return runCatching { download(url) }.getOrNull()
             ?: runCatching { download(GH_RAW + sys.replace(' ', '_') + "/master/" + kind + "/" + enc(name) + ".png") }.getOrNull()
-            ?: return false
+    }
+
+    private fun tryGet(context: Context, store: RomStore, e: RomStore.RomEntry, out: File, sys: String, kind: String, name: String): Boolean {
+        val bytes = downloadImage(sys, kind, name) ?: return false
         // PNG はそのまま。AVIF を読めない端末では、アプリの中で PNG に変換して元の AVIF とキャッシュを消す
         return runCatching { AvifDecode.saveImage(context, bytes, out, store.saveKey(e.name) + ".box") }.getOrDefault(false)
+    }
+
+    /** 候補の画像（libretro の画像集の、機種・種類・名前） */
+    class Candidate(val system: String, val kind: String, val name: String) {
+        /** 候補の判別（キャッシュのファイル名などに使う） */
+        val key: String get() = "$system/$kind/$name"
+        /** 画面に出す名前（画像の名前そのまま） */
+        val caption: String get() = name
+    }
+
+    /** 候補は最大でこの数まで（選ぶ画面に並べられる数） */
+    private const val MAX_CANDIDATES = 12
+
+    /**
+     * 選べる候補を、fetchNow が探す順番と同じ並びで返す（裏のスレッドで呼ぶ）。
+     * 実在するかは candidateBytes で確かめる（名前だけの候補も含む）。
+     * 自動の取得（fetch）は今までどおり最良の1つを選ぶ。こちらは個別メニューの「取ってくる」で、
+     * 候補が複数あるときに選んでもらうためのもの
+     */
+    fun candidates(context: Context, store: RomStore, e: RomStore.RomEntry): List<Candidate> {
+        val names = linkedSetOf<String>()
+        val dn = datName(context, e)
+        dn?.let { names += it }
+        names += e.nameWithoutExtension
+        dn?.let { names += RomIdent.otherRegions(context, it) }
+        val own = system(store, e)
+        val systems = if (Library.platformOf(store, e) == 0) listOf(own)
+            else listOf(own, if (own.endsWith("Color")) "Nintendo - Game Boy" else "Nintendo - Game Boy Color")
+        val out = ArrayList<Candidate>()
+        val seen = HashSet<String>()
+        fun add(sys: String, kind: String, name: String) {
+            if (out.size >= MAX_CANDIDATES) return
+            if (seen.add(kind + "\n" + name)) out += Candidate(sys, kind, name)
+        }
+        for (kind in listOf("Named_Boxarts", "Named_Titles")) {
+            for (n in names) add(own, kind, libretroName(n))
+            for (sys in systems) {
+                val list = runCatching { listing(context, sys, kind) }.getOrNull() ?: continue
+                for (n in rankedMatches(list, names.toList())) add(sys, kind, n)
+            }
+        }
+        return out
+    }
+
+    /** 候補の画像を取る（裏のスレッドで呼ぶ） */
+    fun candidateBytes(c: Candidate): ByteArray? = downloadImage(c.system, c.kind, c.name)
+
+    /**
+     * 指定された URL の画像を取る（「URLで指定」用。裏のスレッドで呼ぶ）。
+     * 候補の取得と同じ取り方（32MB 上限・同じタイムアウト）で、取れた画像は saveFetched で付ける
+     */
+    fun downloadUrl(url: String): ByteArray? = runCatching { download(url) }.getOrNull()
+
+    /** 取ってきた画像をボックスアートとして保存する（自動の取得が保存するのと同じ場所・同じ形） */
+    fun saveFetched(context: Context, store: RomStore, e: RomStore.RomEntry, bytes: ByteArray): Boolean {
+        val ok = runCatching { AvifDecode.saveImage(context, bytes, file(store, e.name), store.saveKey(e.name) + ".box") }.getOrDefault(false)
+        if (ok) missFile(store, e.name).delete()
+        return ok
     }
 
     /** libretro の画像の一覧（名前。.png を除く）。1 週間ごとに取り直す */
@@ -453,10 +738,15 @@ object BoxArt {
     private fun words(n: String) = n.replace(Regex("\\([^)]*\\)"), " ").lowercase(Locale.ROOT).split(Regex("[^a-z0-9]+")).filter { it.length > 1 }.toSet()
     private fun regions(n: String) = Regex("\\(([^)]*)\\)").findAll(n).map { it.groupValues[1] }.firstOrNull() ?: ""
 
-    /** いちばん近い名前（題名が同じなら地域・版で選ぶ。無ければ言葉の重なり。弱ければ null） */
-    private fun bestMatch(list: List<String>, wants: List<String>): String? {
-        var best: String? = null
-        var bestScore = 0.0
+    /**
+     * 近い名前を良い順に並べたもの（点の付け方は bestMatch と同じ）。
+     * 同じ名前が複数の探し方で当たったときは、いちばん良い点を残す。
+     * 同点のときは、先に当たったほうを前にする（bestMatch が先勝ちだったのと同じ）
+     */
+    private fun rankedMatches(list: List<String>, wants: List<String>): List<String> {
+        val scores = HashMap<String, Double>()
+        val order = HashMap<String, Int>()
+        var seq = 0
         for (want in wants) {
             val wt = normTitle(want)
             val ww = words(want)
@@ -478,11 +768,16 @@ object BoxArt {
                 if (wr.isNotEmpty() && nr == wr) score += 0.3
                 else if (wr.contains("Japan") && nr.contains("Japan")) score += 0.2
                 if (n.contains("(Beta") || n.contains("(Proto") || n.contains("(Demo")) score -= 0.2
-                if (score > bestScore) { bestScore = score; best = n }
+                val cur = scores[n]
+                if (cur == null || score > cur) { scores[n] = score; order[n] = seq }
+                seq++
             }
         }
-        return best
+        return scores.keys.sortedWith(compareByDescending<String> { scores[it]!! }.thenBy { order[it]!! })
     }
+
+    /** いちばん近い名前（題名が同じなら地域・版で選ぶ。無ければ言葉の重なり。弱ければ null） */
+    private fun bestMatch(list: List<String>, wants: List<String>): String? = rankedMatches(list, wants).firstOrNull()
 
     private fun download(url: String): ByteArray? {
         val c = URL(url).openConnection() as HttpURLConnection

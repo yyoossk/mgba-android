@@ -249,6 +249,10 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         audioRate?.let { put("android.audioRate", it) }
         // 画面効果（自動なら端末の性能に合わせて高精細の拡大）・120Hz の間の絵
         put("android.screenEffect", screenEffect().toString())
+        // 画面の明るさ（ガンマ）：100 = そのまま、50〜200（%）
+        put("android.gamma", str("gamma", "100"))
+        // 有機ELの焼き付き対策（ピクセルシフト）：ゲーム画面をゆっくり少しずつずらす（既定はオフ）
+        put("android.pixelShift", if (bool("pixelShift", false)) "1" else "0")
         put("android.frameInterp", if (bool("frameInterp", false) && refreshRate >= 110f) "1" else "0")
         // 電池セーブを一時ファイル → 入れ替えで安全に書く
         put("android.safeSave", if (bool("safeSave", true)) "1" else "0")
@@ -366,6 +370,8 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.irLink", if (bool("irLink", true)) "1" else "0")
         // 第27弾：4 人用アダプタ（DMG-07）。通信プレイのときに使う
         if (bool("dmg07", false)) put("android.dmg07", "1")
+        // ワイヤレスアダプタ（GBA）。通信プレイ（ネット・同じ端末）のときに使う
+        if (bool("wirelessAdapter", false)) put("android.rfu", "1")
         // 第27弾：ターボファイル（GB・アドバンス）。中身はゲームをまたいで 1 つ（アプリのフォルダ）
         if (bool("turboFile", false)) {
             put("android.turboFile", "1")
@@ -456,7 +462,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
     companion object {
         /** 互換性モードで使う設定 */
         val COMPAT_MODE = mapOf(
-            "renderer" to "gl", "hwScale" to "0", "threadedVideo" to "0", "screenEffect" to "0", "frameInterp" to "0",
+            "renderer" to "gl", "hwScale" to "0", "threadedVideo" to "0", "screenEffect" to "0", "gamma" to "100", "pixelShift" to "0", "frameInterp" to "0",
             "runAhead" to "0", "runAheadInstance" to "0", "halfFrameInput" to "0", "lateLatch" to "0", "keepTaps" to "0",
             "overclock" to "100", "noSpriteLimit" to "0", "gbaHiRes" to "0", "dsSmooth" to "0", "gbaPrefetch" to "-1",
             "idleOptimization" to "ignore", "rememberIdle" to "0", "openBios" to "1",
@@ -505,6 +511,18 @@ object KeyMap {
 
         fun label(context: Context): String = context.getString(labelRes)
     }
+
+    /** ゲームのボタン（十字・A・B など＋連射）。割り当て画面ではこちらを出す */
+    val gameActions: List<Action> = listOf(
+        Action.A, Action.B, Action.L, Action.R, Action.START, Action.SELECT,
+        Action.UP, Action.DOWN, Action.LEFT, Action.RIGHT, Action.TURBO_A, Action.TURBO_B,
+    )
+
+    /** アプリの機能（ゲームのボタンではない操作）。割り当て画面では「機能の割り当て」として分けて出す */
+    val functionActions: List<Action> = listOf(
+        Action.SCREENSHOT, Action.QUICK_SAVE, Action.QUICK_LOAD, Action.FAST, Action.FAST_HOLD,
+        Action.REWIND, Action.PAUSE, Action.MENU, Action.SLOW, Action.RESET, Action.MUTE,
+    )
 
     /*
      * 最初の割り当ては RetroArch と同じ。
@@ -558,8 +576,42 @@ object KeyMap {
             val set = HashSet(prefs.getStringSet("padProfiles", emptySet()) ?: emptySet())
             set += profile
             e.putStringSet("padProfiles", set)
+            // 手で変えたものは、もう自動の初期割り当て（PadSeed）を入れない
+            markSeedHandled(e, prefs, profile)
         }
         e.apply()
+    }
+
+    // ---- 機種に合わせた初期割り当て（PadSeed）の記録 ----
+    // 「padSeeded」＝初期割り当てを入れたか、手で変えた・消したことがあるプロファイルの一覧。
+    // ここに載っているものには、二度と自動で初期割り当てを入れない（使う人の割り当てが常に勝つ）。
+
+    /** 初期割り当ての対象外になっている（入れた・手で触った・消した） */
+    fun seedHandled(prefs: SharedPreferences, profile: String): Boolean =
+        prefs.getStringSet("padSeeded", emptySet())?.contains(profile) == true
+
+    private fun markSeedHandled(e: SharedPreferences.Editor, prefs: SharedPreferences, profile: String) {
+        val set = HashSet(prefs.getStringSet("padSeeded", emptySet()) ?: emptySet())
+        set += profile
+        e.putStringSet("padSeeded", set)
+    }
+
+    /**
+     * 機種に合わせた初期割り当てを、そのコントローラー用の割り当てとして入れる（PadSeed から使う）。
+     * 割り当てがすでにある・対象外の記録があるときは何もしない。入れたら true。
+     * 書くのは渡された操作ぶんだけで、ほかの操作は共通→最初の割り当てへ落ちる（codesFor の仕様）。
+     */
+    fun seedProfile(prefs: SharedPreferences, profile: String, seed: Map<Action, List<Int>>, displayName: String?): Boolean {
+        if (hasProfile(prefs, profile) || seedHandled(prefs, profile)) return false
+        val e = prefs.edit()
+        for ((a, codes) in seed) e.putString(prefix(profile) + a.name, codes.joinToString(","))
+        val set = HashSet(prefs.getStringSet("padProfiles", emptySet()) ?: emptySet())
+        set += profile
+        e.putStringSet("padProfiles", set)
+        markSeedHandled(e, prefs, profile)
+        if (displayName != null && prefs.getString("kpn_$profile", null) == null) e.putString("kpn_$profile", displayName)
+        e.apply()
+        return true
     }
 
     fun resetAll(prefs: SharedPreferences, profile: String? = null) {
@@ -570,7 +622,85 @@ object KeyMap {
             set -= profile
             e.putStringSet("padProfiles", set)
             e.remove("kpn_$profile")
+            // 消したのも使う人の判断：自動の初期割り当ては入れ直さない
+            markSeedHandled(e, prefs, profile)
         }
+        e.apply()
+    }
+
+    /** 指定した操作だけを最初に戻す（ほかの操作の割り当てはそのまま）。専用割り当てで何も残らなくなったら一覧からも外す */
+    fun resetActions(prefs: SharedPreferences, actions: List<Action>, profile: String? = null) {
+        val e = prefs.edit()
+        actions.forEach { e.remove(prefix(profile) + it.name) }
+        if (profile != null) {
+            // この編集で消す分はまだ prefs に残っているので、残り（消さない操作）に保存済みのものがあるかで判断する
+            val rest = Action.values().filter { it !in actions }
+            if (rest.none { prefs.contains(prefix(profile) + it.name) }) {
+                val set = HashSet(prefs.getStringSet("padProfiles", emptySet()) ?: emptySet())
+                set -= profile
+                e.putStringSet("padProfiles", set)
+                e.remove("kpn_$profile")
+            }
+            // 一部でも手で戻したら、自動の初期割り当ては入れない
+            markSeedHandled(e, prefs, profile)
+        }
+        e.apply()
+    }
+
+    // ---- ゲームごとの割り当て ----
+    // 保存先は、そのゲームの設定（game_… の SharedPreferences）で、キーの形は共通と全く同じ
+    // （key_<操作>・kp_<コントローラー>_<操作>・padProfiles・kpn_<コントローラー>）。
+    // ゲームの設定に割り当てがあればそのゲーム専用として使い、無ければ共通を使う。
+
+    /** このゲーム専用の割り当てがあるか */
+    fun hasGameOverride(game: SharedPreferences): Boolean =
+        game.all.keys.any { it == "padProfiles" || it.startsWith("key_") || it.startsWith("kp_") || it.startsWith("kpn_") }
+
+    /** ゲームで使う割り当ての保存先（専用があればゲームの設定、無ければ共通） */
+    fun effectivePrefs(global: SharedPreferences, game: SharedPreferences): SharedPreferences =
+        if (hasGameOverride(game)) game else global
+
+    /**
+     * ゲーム専用の割り当てを初めて作る：今の共通の割り当て（コントローラーごとの分も含む）を写す。
+     * 写した後は独立したコピーになるので、共通を変えてもゲーム専用は変わらず、逆も同じ。
+     */
+    fun ensureGameCopy(global: SharedPreferences, game: SharedPreferences) {
+        if (hasGameOverride(game)) return
+        val e = game.edit()
+        for (a in Action.values()) e.putString("key_" + a.name, codesFor(global, a).joinToString(","))
+        val profiles = global.getStringSet("padProfiles", emptySet()) ?: emptySet()
+        if (profiles.isNotEmpty()) {
+            e.putStringSet("padProfiles", HashSet(profiles))
+            for (p in profiles) {
+                for (a in Action.values()) global.getString("kp_${p}_" + a.name, null)?.let { e.putString("kp_${p}_" + a.name, it) }
+                global.getString("kpn_$p", null)?.let { e.putString("kpn_$p", it) }
+            }
+        }
+        // 初期割り当ての対象外の記録も写す（ゲーム側で消したときに、入れ直されないように）
+        val seeded = global.getStringSet("padSeeded", emptySet()) ?: emptySet()
+        if (seeded.isNotEmpty()) e.putStringSet("padSeeded", HashSet(seeded))
+        e.apply()
+    }
+
+    /**
+     * ゲーム専用の中で保存が消えた操作を、共通の今の値で埋め直す。
+     * ゲーム側の編集画面で「最初に戻す」をしたとき用：消えた操作が初期値ではなく共通の割り当てに戻り、
+     * 専用が「一部の操作だけ保存された中途半端な状態」にならない（専用は常に全操作ぶん揃っている前提で使うため）
+     */
+    fun refillGameFromGlobal(global: SharedPreferences, game: SharedPreferences) {
+        val e = game.edit()
+        var any = false
+        for (a in Action.values()) if (!game.contains("key_" + a.name)) {
+            e.putString("key_" + a.name, codesFor(global, a).joinToString(","))
+            any = true
+        }
+        if (any) e.apply()
+    }
+
+    /** ゲーム専用の割り当てだけを消して、共通に戻す（ゲームのほかの設定は消さない） */
+    fun resetGameOverride(game: SharedPreferences) {
+        val e = game.edit()
+        for (k in game.all.keys) if (k == "padProfiles" || k.startsWith("key_") || k.startsWith("kp_") || k.startsWith("kpn_")) e.remove(k)
         e.apply()
     }
 

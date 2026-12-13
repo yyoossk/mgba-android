@@ -37,6 +37,8 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.util.UUID
 import kotlin.concurrent.thread
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * 通信プレイのつなぎ方。
@@ -89,6 +91,7 @@ data class NetPlan(
     val rbLink: Boolean = false,    // ロールバック：通信ケーブルでつなぐ（GB・GBC。2 人）
     val rbLinkRom: String = "",     // ロールバック：相手のゲームの ROM（起動の直前に選ぶ）
     val rbDelayAuto: Boolean = true, // ロールバック：入力の遅れを自動で決める
+    val friendCode: Long = 0,       // フレンド経由で入る場合の相手のフレンドコード（0 = フレンド経由ではない）
 ) {
     fun putInto(i: Intent) {
         i.putExtra(EmulatorActivity.EXTRA_NET_MODE, role)
@@ -107,6 +110,7 @@ data class NetPlan(
         i.putExtra(EXTRA_RB_LINK, rbLink)
         i.putExtra(EXTRA_RB_LINK_ROM, rbLinkRom)
         i.putExtra(EXTRA_RB_DELAY_AUTO, rbDelayAuto)
+        i.putExtra(EXTRA_FRIEND, friendCode)
     }
 
     /** QR コードに入れる文字（入る側が読み取ると、つなぎ方・アドレスなどがそのまま入る） */
@@ -156,6 +160,7 @@ data class NetPlan(
         const val EXTRA_RB_LINK = "rbLink"
         const val EXTRA_RB_LINK_ROM = "rbLinkRom"
         const val EXTRA_RB_DELAY_AUTO = "rbDelayAuto"
+        const val EXTRA_FRIEND = "netFriend"
         const val RB_SHARE_ALL = 0     // 全員が全部のボタン（1 つのコントローラーをみんなで）
         const val RB_SHARE_SPLIT = 1   // ボタンを分ける（2 人・3 人・4 人で分け方が変わる）
         const val RB_SHARE_WATCH = 2   // 1P だけが操作、ほかの人は見るだけ
@@ -199,6 +204,7 @@ data class NetPlan(
                 i.getBooleanExtra(EXTRA_MSPEC, false), i.getIntExtra(EXTRA_RB_DELAY, 1), i.getIntExtra(EXTRA_RB_SHARE, 0),
                 i.getIntExtra(EXTRA_RB_PLAYERS, 2), i.getBooleanExtra(EXTRA_RB_SPECTATE, false), i.getBooleanExtra(EXTRA_IPV6, false),
                 i.getBooleanExtra(EXTRA_RB_LINK, false), i.getStringExtra(EXTRA_RB_LINK_ROM) ?: "", i.getBooleanExtra(EXTRA_RB_DELAY_AUTO, true),
+                i.getLongExtra(EXTRA_FRIEND, 0),
             )
         }
     }
@@ -206,6 +212,77 @@ data class NetPlan(
 
 /** QR コードから読んだ部屋の情報 */
 data class RoomInfo(val method: Int, val host: String, val port: Int, val room: Long, val delay: Int, val share: Int, val players: Int = 2, val ipv6: Boolean = false)
+
+/**
+ * 最近の中継の部屋（通信プレイの画面で選び直して、そのまま入り直すための履歴）。
+ *   対象は「中継サーバーのアドレス＋部屋番号」で部屋を表す方式（RELAY・PUNCH）だけ。
+ *   IP 直入れ・Bluetooth・Wi-Fi Direct は相手の選び方が別にあるため対象にしない。
+ *   保存は通信プレイの設定と同じ SharedPreferences「net」のキー recentRooms。
+ *   フレンドの保存（friends）とは別物（あちらは相手の登録、こちらは入った部屋の履歴）。
+ *   ただしフレンド経由で始めた中継の部屋も、始まるときにここへ記録される。
+ */
+object RecentRooms {
+    private const val KEY = "recentRooms"
+    const val MAX = 10
+
+    private fun prefs(context: Context) = context.getSharedPreferences("net", Context.MODE_PRIVATE)
+
+    /** 履歴（新しい順）。壊れた保存は空として読む */
+    fun list(context: Context): List<NetPlan> = entries(context).map { it.first }
+
+    /** 履歴と記録時刻（ミリ秒）の組（新しい順）。一覧で「いつ」を出すために時刻も一緒に返す */
+    fun entries(context: Context): List<Pair<NetPlan, Long>> {
+        val raw = prefs(context).getString(KEY, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                NetPlan(
+                    o.optInt("m", NetMethod.RELAY), o.optInt("role", 1), o.optString("h"), o.optInt("p", NetPlan.DEFAULT_PORT),
+                    o.optLong("room"), o.optBoolean("spec", true), null, o.optBoolean("mspec", false),
+                    o.optInt("delay", 1), o.optInt("share", 0), o.optInt("players", 2), o.optBoolean("spectate", false),
+                    o.optBoolean("ipv6", false), o.optBoolean("rbLink", false), "", o.optBoolean("delayAuto", true),
+                ) to o.optLong("t")
+            }.filter { NetMethod.needsRelay(it.first.method) && it.first.room > 0 }
+        }.getOrNull() ?: emptyList()
+    }
+
+    /**
+     * 接続が始まるときに1回だけ呼ぶ。同じサーバー・同じポート・同じ部屋番号の古い記録は
+     * 消して先頭に入れ直す（重複させない）。上限を超えた分は古いものから落とす。
+     */
+    fun record(context: Context, plan: NetPlan) {
+        if (!NetMethod.needsRelay(plan.method) || plan.room <= 0) return
+        val rest = entries(context).filterNot { it.first.host == plan.host && it.first.port == plan.port && it.first.room == plan.room }
+        save(context, (listOf(plan to System.currentTimeMillis()) + rest).take(MAX))
+    }
+
+    /** 履歴を1件だけ消す。触るのは履歴のキーだけ */
+    fun remove(context: Context, index: Int) {
+        val rooms = entries(context).toMutableList()
+        if (index !in rooms.indices) return
+        rooms.removeAt(index)
+        save(context, rooms)
+    }
+
+    /** 履歴を消す。触るのは履歴のキーだけ */
+    fun clear(context: Context) {
+        prefs(context).edit().remove(KEY).apply()
+    }
+
+    private fun save(context: Context, rooms: List<Pair<NetPlan, Long>>) {
+        val arr = JSONArray()
+        rooms.forEach { (p, t) ->
+            arr.put(JSONObject().apply {
+                put("m", p.method); put("role", p.role); put("h", p.host); put("p", p.port); put("room", p.room)
+                put("spec", p.speculate); put("mspec", p.multiSpec); put("delay", p.rbDelay); put("share", p.rbShare)
+                put("players", p.rbPlayers); put("spectate", p.rbSpectate); put("ipv6", p.ipv6)
+                put("rbLink", p.rbLink); put("delayAuto", p.rbDelayAuto); put("t", t)
+            })
+        }
+        prefs(context).edit().putString(KEY, arr.toString()).apply()
+    }
+}
 
 /** 2 本のつながりの間でデータを流し続ける（どちらかが切れたら両方閉じる） */
 private fun pump(a: InputStream, b: OutputStream, onEnd: () -> Unit) = thread(isDaemon = true, name = "net-pump") {
@@ -403,6 +480,12 @@ object NetDialog {
      */
     fun show(activity: androidx.appcompat.app.AppCompatActivity, requestPermissions: (Array<String>, () -> Unit) -> Unit, onPlan: (NetPlan) -> Unit) {
         val prefs = activity.getSharedPreferences("net", Context.MODE_PRIVATE)
+        // 接続が始まるときの共通の出口。画面を開いただけでは記録せず、実際に始まる
+        // NetPlan が通るときに1回だけ、中継の部屋を履歴へ残す（RecentRooms 側で方式を見る）
+        val startPlan: (NetPlan) -> Unit = { plan ->
+            RecentRooms.record(activity, plan)
+            onPlan(plan)
+        }
         val d = activity.resources.displayMetrics.density
         val pad = (16 * d).toInt()
         val root = LinearLayout(activity).apply {
@@ -493,11 +576,15 @@ object NetDialog {
         val help = TextView(activity).apply { setPadding(0, pad / 2, 0, 0) }
         // QR コード：部屋を作る側は出す、入る側は読み取る
         val qr = android.widget.Button(activity)
+        // フレンド（登録した相手の部屋へ入る／自分の部屋を開く）
+        val friendsBtn = android.widget.Button(activity).apply { setText(R.string.friend_title) }
+        // 最近の部屋（中継で入った・作った部屋の履歴から選び直す）
+        val recentBtn = android.widget.Button(activity).apply { setText(R.string.net_recent_title) }
 
         root.addView(label(R.string.net_method_label))
         root.addView(methodGroup)
         root.addView(roleGroup)
-        listOf(hostLabel, host, portLabel, port, roomLabel, room, spec, mspec, delayLabel, delay, rbDelayAuto, rbLink, playersLabel, playersGroup, shareLabel, shareGroup, spectate, ipv6, qr, help).forEach { root.addView(it) }
+        listOf(hostLabel, host, portLabel, port, roomLabel, room, spec, mspec, delayLabel, delay, rbDelayAuto, rbLink, playersLabel, playersGroup, shareLabel, shareGroup, spectate, ipv6, friendsBtn, recentBtn, qr, help).forEach { root.addView(it) }
 
         fun method() = methodGroup.checkedRadioButtonId - 1000
         fun role() = roleGroup.checkedRadioButtonId - 2000
@@ -573,7 +660,7 @@ object NetDialog {
         roleGroup.setOnCheckedChangeListener { _, _ -> update() }
         update()
 
-        PadDialog(activity)
+        val netDialog = PadDialog(activity)
             .setTitle(R.string.net_title)
             .setView(android.widget.ScrollView(activity).apply { addView(root) })
             .setPositiveButton(android.R.string.ok) { _, _ ->
@@ -601,7 +688,7 @@ object NetDialog {
                 when (m) {
                     NetMethod.TCP, NetMethod.UDP, NetMethod.AUTO, NetMethod.ROLLBACK -> {
                         if (r == 1 && h.isEmpty()) return@setPositiveButton
-                        onPlan(base)
+                        startPlan(base)
                     }
                     NetMethod.RELAY, NetMethod.PUNCH -> {
                         val list = RelayPicker.candidates(h, base.port)
@@ -610,7 +697,7 @@ object NetDialog {
                             return@setPositiveButton
                         }
                         if (list.size == 1) {
-                            onPlan(base.copy(host = list[0].host, port = list[0].port))
+                            startPlan(base.copy(host = list[0].host, port = list[0].port))
                             return@setPositiveButton
                         }
                         // いくつも書いてある：いちばん早くつながる中継サーバーを選ぶ
@@ -624,17 +711,74 @@ object NetDialog {
                                 }
                                 val c = best.candidate
                                 android.widget.Toast.makeText(activity, activity.getString(R.string.net_relay_picked, c.host, best.ms), android.widget.Toast.LENGTH_LONG).show()
-                                onPlan(base.copy(host = c.host, port = c.port))
+                                startPlan(base.copy(host = c.host, port = c.port))
                             }
                         }
                     }
-                    NetMethod.WIFI_DIRECT -> requestPermissions(WifiDirect.permissions()) { wifiDirect(activity, base, onPlan) }
-                    NetMethod.WIFI_AWARE -> requestPermissions(WifiAwareLink.permissions()) { wifiAware(activity, base, onPlan) }
-                    NetMethod.BLUETOOTH -> requestPermissions(BluetoothBridge.permissions()) { bluetooth(activity, base, onPlan) }
+                    NetMethod.WIFI_DIRECT -> requestPermissions(WifiDirect.permissions()) { wifiDirect(activity, base, startPlan) }
+                    NetMethod.WIFI_AWARE -> requestPermissions(WifiAwareLink.permissions()) { wifiAware(activity, base, startPlan) }
+                    NetMethod.BLUETOOTH -> requestPermissions(BluetoothBridge.permissions()) { bluetooth(activity, base, startPlan) }
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
-            .show()
+            .create()
+        friendsBtn.setOnClickListener { FriendsDialog.show(activity) { plan -> netDialog.dismiss(); startPlan(plan) } }
+        recentBtn.setOnClickListener {
+            val entries = RecentRooms.entries(activity)
+            if (entries.isEmpty()) {
+                android.widget.Toast.makeText(activity, R.string.net_recent_empty, android.widget.Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val fmt = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
+            val labels = entries.map { (plan, time) ->
+                val methodName = activity.getString(if (plan.method == NetMethod.PUNCH) R.string.net_short_punch else R.string.net_short_relay)
+                val roleName = activity.getString(if (plan.role == 0) R.string.net_role_host else R.string.net_role_join)
+                val whenText = if (time > 0) "・" + fmt.format(java.util.Date(time)) else ""
+                activity.getString(R.string.net_recent_room, plan.host, plan.port, plan.room) + "（$methodName・$roleName$whenText）"
+            }
+            lateinit var listDialog: AlertDialog
+            listDialog = PadDialog(activity)
+                .setTitle(R.string.net_recent_title)
+                .setItems(labels.toTypedArray()) { _, which ->
+                    // 部屋を選んだら「始める／消す」の選択（フレンド画面と同じ形）。
+                    // 始める場合は、保存してある NetPlan をそのまま開始の出口へ渡す
+                    // （手で入れて始めたときと全く同じ値になる）
+                    val actions = arrayOf(activity.getString(R.string.net_recent_start), activity.getString(R.string.rom_delete))
+                    PadDialog(activity)
+                        .setTitle(labels[which])
+                        .setItems(actions) { _, action ->
+                            when (action) {
+                                0 -> {
+                                    listDialog.dismiss()
+                                    netDialog.dismiss()
+                                    startPlan(entries[which].first)
+                                }
+                                1 -> PadDialog(activity)
+                                    .setTitle(activity.getString(R.string.net_recent_delete_confirm, labels[which]))
+                                    .setPositiveButton(R.string.rom_delete) { _, _ ->
+                                        RecentRooms.remove(activity, which)
+                                        listDialog.dismiss()
+                                        recentBtn.performClick() // 消したあとの一覧を出し直す（空なら空の知らせ）
+                                    }
+                                    .setNegativeButton(android.R.string.cancel, null)
+                                    .show()
+                            }
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                }
+                .setNeutralButton(R.string.net_recent_clear) { _, _ ->
+                    PadDialog(activity)
+                        .setMessage(R.string.net_recent_clear_confirm)
+                        .setPositiveButton(android.R.string.ok) { _, _ -> RecentRooms.clear(activity) }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .create()
+            listDialog.show()
+        }
+        netDialog.show()
     }
 
     private fun wifiDirect(activity: androidx.appcompat.app.AppCompatActivity, base: NetPlan, onPlan: (NetPlan) -> Unit) {
