@@ -1330,6 +1330,8 @@
     <string name="cloud_syncing">正在同步…</string>
     <string name="cloud_done">同步完成</string>
     <string name="cloud_failed">同步失敗</string>
+    <string name="cloud_signin_failed">登入失敗（錯誤 %1$d）</string>
+    <string name="cloud_signin_failed_plain">登入失敗</string>
     <string name="cloud_need_signin">請先登入</string>
     <string name="cloud_not_registered">此應用程式尚未在 Google Cloud 註冊，因此無法使用 Google Drive 同步。需要先在 Google Cloud Console 中註冊套件名稱和簽名憑證（SHA-1）。</string>
     <string name="cloud_not_registered_short">尚未在 Google Cloud 註冊</string>
