@@ -29,6 +29,10 @@
             <ListPreference app:key="filter" app:title="@string/pg_filter_title" app:entries="@array/filter_entries" app:entryValues="@array/filter_values" app:defaultValue="1" app:useSimpleSummaryProvider="true" />
             <SwitchPreferenceCompat app:key="integerScale" app:title="@string/pg_integerScale_title" app:summary="@string/pg_integerScale_summary" app:defaultValue="false" />
             <ListPreference app:key="screenEffect" app:title="@string/pg_screenEffect_title" app:entries="@array/fx_entries" app:entryValues="@array/fx_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
+            <ListPreference app:key="gamma" app:title="@string/pg_gamma_title" app:entries="@array/gamma_entries" app:entryValues="@array/gamma_values" app:defaultValue="100" app:useSimpleSummaryProvider="true" />
+            <SwitchPreferenceCompat app:key="inputDisplay" app:title="@string/pg_inputDisplay_title" app:summary="@string/pg_inputDisplay_summary" app:defaultValue="false" />
+            <SwitchPreferenceCompat app:key="pokeSeedOverlay" app:title="@string/pg_pokeSeedOverlay_title" app:summary="@string/pg_pokeSeedOverlay_summary" app:defaultValue="false" />
+            <SwitchPreferenceCompat app:key="pokeGen1WatchOverlay" app:title="@string/pg_pokeGen1WatchOverlay_title" app:summary="@string/pg_pokeGen1WatchOverlay_summary" app:defaultValue="false" />
         </PreferenceCategory>
         <PreferenceCategory app:title="@string/pg_cat_63194">
             <ListPreference app:key="orientation" app:title="@string/pg_orientation_title" app:entries="@array/orientation_entries" app:entryValues="@array/orientation_values" app:defaultValue="sensor" app:useSimpleSummaryProvider="true" />
@@ -37,7 +41,14 @@
             <SwitchPreferenceCompat app:key="vrrMatch" app:title="@string/pg_vrrMatch_title" app:summary="@string/pg_vrrMatch_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="minimalPostProcessing" app:title="@string/pg_minimalPostProcessing_title" app:summary="@string/pg_minimalPostProcessing_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="externalDisplay" app:title="@string/pg_externalDisplay_title" app:summary="@string/pg_externalDisplay_summary" app:defaultValue="true" />
-            <SwitchPreferenceCompat app:key="externalBuiltIn" app:title="@string/pg_externalBuiltIn_title" app:summary="@string/pg_externalBuiltIn_summary" app:defaultValue="false" app:dependency="externalDisplay" />
+            <SwitchPreferenceCompat app:key="secondScreenPanel" app:title="@string/pg_secondScreenPanel_title" app:summary="@string/pg_secondScreenPanel_summary" app:defaultValue="true" />
+            <Preference app:key="panelEdit" app:title="@string/pg_panelEdit_title" app:summary="@string/pg_panelEdit_summary" app:dependency="secondScreenPanel" />
+            <Preference app:key="panelDisplay" app:title="@string/pg_panelDisplay_title" app:dependency="secondScreenPanel" />
+            <ListPreference app:key="panelMode" app:title="@string/pg_panelMode_title" app:summary="@string/pg_panelMode_summary" app:entries="@array/panelmode_entries" app:entryValues="@array/panelmode_values" app:defaultValue="panel" app:useSimpleSummaryProvider="true" app:dependency="secondScreenPanel" />
+            <ListPreference app:key="panelCols" app:title="@string/pg_panelCols_title" app:entries="@array/panelcols_entries" app:entryValues="@array/panelcols_values" app:defaultValue="3" app:useSimpleSummaryProvider="true" app:dependency="secondScreenPanel" />
+            <ListPreference app:key="panelBtnSize" app:title="@string/pg_panelBtnSize_title" app:entries="@array/panelbtnsize_entries" app:entryValues="@array/panelbtnsize_values" app:defaultValue="100" app:useSimpleSummaryProvider="true" app:dependency="secondScreenPanel" />
+            <ListPreference app:key="panelDim" app:title="@string/pg_panelDim_title" app:summary="@string/pg_panelDim_summary" app:entries="@array/paneldim_entries" app:entryValues="@array/paneldim_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" app:dependency="secondScreenPanel" />
+            <ListPreference app:key="panelPos" app:title="@string/pg_panelPos_title" app:entries="@array/panelpos_entries" app:entryValues="@array/panelpos_values" app:defaultValue="top" app:useSimpleSummaryProvider="true" app:dependency="secondScreenPanel" />
         </PreferenceCategory>
         <PreferenceCategory app:title="@string/pg_cat_94563">
             <SwitchPreferenceCompat app:key="colorCorrection" app:title="@string/pg_colorCorrection_title" app:summary="@string/pg_colorCorrection_summary" app:defaultValue="true" />
@@ -57,6 +68,7 @@
             <SwitchPreferenceCompat app:key="lightOverlay" app:title="@string/pg_lightOverlay_title" app:summary="@string/pg_lightOverlay_summary" app:defaultValue="true" />
             <ListPreference app:key="screenshotScale" app:title="@string/pg_screenshotScale_title" app:entries="@array/shotscale_entries" app:entryValues="@array/shotscale_values" app:defaultValue="2" app:useSimpleSummaryProvider="true" />
             <ListPreference app:key="oledBlack" app:title="@string/pg_oledBlack_title" app:summary="@string/pg_oledBlack_summary" app:entries="@array/oledblack_entries" app:entryValues="@array/oledblack_values" app:defaultValue="auto" app:useSimpleSummaryProvider="true" />
+            <SwitchPreferenceCompat app:key="pixelShift" app:title="@string/pg_pixelShift_title" app:summary="@string/pg_pixelShift_summary" app:defaultValue="false" />
         </PreferenceCategory>
     </PreferenceScreen>
     <PreferenceScreen app:key="scr_audio" app:title="@string/pg_scr_audio_title" app:summary="@string/pg_scr_audio_summary">
@@ -92,9 +104,11 @@
     <PreferenceScreen app:key="scr_input" app:title="@string/pg_scr_input_title" app:summary="@string/pg_scr_input_summary">
         <PreferenceCategory app:title="@string/pg_cat_38301">
             <Preference app:key="keymap" app:title="@string/pg_keymap_title" />
+            <Preference app:key="keymap_func" app:title="@string/pg_keymap_func_title" />
             <ListPreference app:key="builtinPadLayout" app:title="@string/pg_builtinPadLayout_title" app:entries="@array/builtin_pad_entries" app:entryValues="@array/builtin_pad_values" app:defaultValue="auto" app:useSimpleSummaryProvider="true" />
             <Preference app:key="padCalibrate" app:title="@string/padcal_pref_title" app:summary="@string/padcal_pref_summary" />
             <Preference app:key="padChecker" app:title="@string/padcheck_pref_title" app:summary="@string/padcheck_pref_summary" app:isPreferenceVisible="false" />
+            <Preference app:key="padBattery" app:title="@string/padbat_title" app:selectable="false" app:isPreferenceVisible="false" />
             <ListPreference app:key="menuConfirm" app:title="@string/pg_menuConfirm_title" app:entries="@array/menu_confirm_entries" app:entryValues="@array/menu_confirm_values" app:defaultValue="auto" app:useSimpleSummaryProvider="true" />
         </PreferenceCategory>
         <PreferenceCategory app:title="@string/pg_cat_29340">
@@ -104,6 +118,8 @@
             <SwitchPreferenceCompat app:key="usbDirect" app:title="@string/pg_usbDirect_title" app:summary="@string/pg_usbDirect_summary" app:defaultValue="false" />
             <SwitchPreferenceCompat app:key="mouseCapture" app:title="@string/pg_mouseCapture_title" app:summary="@string/pg_mouseCapture_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="sgbMultiPad" app:title="@string/pg_sgbMultiPad_title" app:summary="@string/pg_sgbMultiPad_summary" app:defaultValue="false" />
+            <SwitchPreferenceCompat app:key="padDisconnectPause" app:title="@string/pg_padDisconnectPause_title" app:summary="@string/pg_padDisconnectPause_summary" app:defaultValue="true" />
+            <Preference app:key="sw2pads" app:title="@string/sw2_title" app:summary="@string/sw2_entry_summary" />
         </PreferenceCategory>
         <PreferenceCategory app:title="@string/pg_cat_46994">
             <ListPreference app:key="turboRate" app:title="@string/pg_turboRate_title" app:entries="@array/turbo_entries" app:entryValues="@array/turbo_values" app:defaultValue="4" app:useSimpleSummaryProvider="true" />
@@ -196,9 +212,17 @@
     <PreferenceScreen app:key="scr_saving" app:title="@string/pg_scr_saving_title" app:summary="@string/pg_scr_saving_summary">
         <PreferenceCategory app:title="@string/pg_cat_51934">
             <SwitchPreferenceCompat app:key="autoState" app:title="@string/pg_autoState_title" app:defaultValue="false" />
+            <ListPreference app:key="autoStateInterval" app:title="@string/pg_autoStateInterval_title" app:entries="@array/autostate_interval_entries" app:entryValues="@array/autostate_interval_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
             <SwitchPreferenceCompat app:key="safeSave" app:title="@string/pg_safeSave_title" app:summary="@string/pg_safeSave_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="badHeaderSkipBios" app:title="@string/pg_badHeaderSkipBios_title" app:summary="@string/pg_badHeaderSkipBios_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="saveAsync" app:title="@string/pg_saveAsync_title" app:summary="@string/pg_saveAsync_summary" app:defaultValue="true" />
+        </PreferenceCategory>
+    </PreferenceScreen>
+    <PreferenceScreen app:key="scr_cloud" app:title="@string/pg_scr_cloud_title" app:summary="@string/pg_scr_cloud_summary">
+        <PreferenceCategory app:title="@string/pg_cat_cloud">
+            <Preference app:key="cloudAccount" app:title="@string/cloud_account_title" />
+            <SwitchPreferenceCompat app:key="cloudAuto" app:title="@string/cloud_auto_title" app:summary="@string/cloud_auto_summary" app:defaultValue="true" app:persistent="false" />
+            <Preference app:key="cloudSyncNow" app:title="@string/cloud_now_title" />
         </PreferenceCategory>
     </PreferenceScreen>
     <PreferenceScreen app:key="scr_files" app:title="@string/pg_scr_files_title" app:summary="@string/pg_scr_files_summary">
@@ -211,12 +235,20 @@
             <SwitchPreferenceCompat app:key="fixChecksum" app:title="@string/pg_fixChecksum_title" app:summary="@string/pg_fixChecksum_summary" app:defaultValue="false" />
             <Preference app:key="dat" app:title="@string/pg_dat_title" app:summary="@string/dat_summary" />
             <Preference app:key="overrides" app:title="@string/pg_overrides_title" app:summary="@string/pg_overrides_summary" />
+            <Preference app:key="storageUsage" app:title="@string/storage_title" app:summary="@string/storage_summary" />
         </PreferenceCategory>
         <PreferenceCategory app:title="@string/pg_cat_3501">
             <Preference app:key="bios_GBA" app:title="@string/pg_bios_GBA_title" />
             <Preference app:key="bios_GB" app:title="@string/pg_bios_GB_title" />
             <Preference app:key="bios_GBC" app:title="@string/pg_bios_GBC_title" />
             <Preference app:key="bios_SGB" app:title="@string/pg_bios_SGB_title" />
+        </PreferenceCategory>
+        <PreferenceCategory app:title="@string/sb_category">
+            <Preference app:key="settingsBackupExport" app:title="@string/sb_export" app:summary="@string/sb_summary" />
+            <Preference app:key="settingsBackupImport" app:title="@string/sb_import" />
+        </PreferenceCategory>
+        <PreferenceCategory app:title="@string/asb_category">
+            <Preference app:key="allSaveBackup" app:title="@string/asb_title" app:summary="@string/asb_summary" />
         </PreferenceCategory>
     </PreferenceScreen>
     <PreferenceScreen app:key="scr_throttle" app:title="@string/pg_scr_throttle_title" app:summary="@string/pg_scr_throttle_summary">
@@ -232,6 +264,7 @@
         <PreferenceCategory app:title="@string/pg_cat_35708">
             <SwitchPreferenceCompat app:key="powerSave" app:title="@string/pg_powerSave_title" app:summary="@string/pg_powerSave_summary" app:defaultValue="false" />
             <ListPreference app:key="batterySaveLevel" app:title="@string/pg_batterySaveLevel_title" app:entries="@array/battery_entries" app:entryValues="@array/battery_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
+            <ListPreference app:key="batteryStateLevel" app:title="@string/pg_batteryStateLevel_title" app:summary="@string/pg_batteryStateLevel_summary" app:entries="@array/battery_state_entries" app:entryValues="@array/battery_state_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" />
             <SwitchPreferenceCompat app:key="bigCores" app:title="@string/pg_bigCores_title" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="sustained" app:title="@string/pg_sustained_title" app:summary="@string/pg_sustained_summary" app:defaultValue="false" />
             <SwitchPreferenceCompat app:key="threadBoost" app:title="@string/pg_threadBoost_title" app:summary="@string/pg_threadBoost_summary" app:defaultValue="true" />
@@ -281,6 +314,7 @@
                 <intent android:action="android.intent.action.VIEW" android:data="https://github.com/geon/gameboy-cartridge-labels" />
             </Preference>
             <ListPreference app:key="listImage" app:title="@string/pg_listImage_title" app:entries="@array/listimage_entries" app:entryValues="@array/listimage_values" app:defaultValue="box" app:useSimpleSummaryProvider="true" />
+            <ListPreference app:key="widgetMode" app:title="@string/widget_mode_title" app:entries="@array/widgetmode_entries" app:entryValues="@array/widgetmode_values" app:defaultValue="recent" app:useSimpleSummaryProvider="true" />
             <SwitchPreferenceCompat app:key="pipAuto" app:title="@string/pg_pipAuto_title" app:summary="@string/pg_pipAuto_summary" app:defaultValue="false" />
             <Preference app:key="log" app:title="@string/pg_log_title" />
             <Preference app:key="crashLogFolder" app:title="@string/pg_crashLogFolder_title" />

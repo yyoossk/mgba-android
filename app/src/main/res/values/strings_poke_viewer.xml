@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_viewer_title">Save Pokémon viewer</string>
+    <string name="poke_viewer_loading">Loading…</string>
+    <string name="poke_viewer_error_no_game">No game is selected</string>
+    <string name="poke_viewer_error_no_save">No save data found</string>
+    <string name="poke_viewer_error_bad_size">The save data has an unexpected size</string>
+    <string name="poke_viewer_error_invalid">Could not read the save data</string>
+    <string name="poke_viewer_trainer">Trainer: %1$s</string>
+    <string name="poke_viewer_ids">TID: %1$05d / SID: %2$05d</string>
+    <string name="poke_viewer_lang_jp">Save language: Japanese</string>
+    <string name="poke_viewer_lang_overseas">Save language: Overseas</string>
+    <string name="poke_viewer_party">Party</string>
+    <string name="poke_viewer_boxes">Boxes</string>
+    <string name="poke_viewer_box">Box %1$d</string>
+    <string name="poke_viewer_empty_party">Your party is empty</string>
+    <string name="poke_viewer_empty_box">This box is empty</string>
+    <string name="poke_viewer_unverified">Data could not be verified</string>
+    <string name="poke_viewer_level">Lv%1$d</string>
+    <string name="poke_viewer_shiny_star">Shiny (star)</string>
+    <string name="poke_viewer_shiny_square">Shiny (square)</string>
+    <string name="poke_viewer_nature">Nature: %1$s</string>
+    <string name="poke_viewer_ivs">IVs: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_viewer_evs">EVs: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_viewer_hidden_power">Hidden Power: %1$s %2$d</string>
+    <string name="poke_viewer_pid">PID: %1$s</string>
+</resources>

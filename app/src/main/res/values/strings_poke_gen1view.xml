@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_gen1view_title">Gen 1 viewer (bag / party / box)</string>
+    <string name="poke_gen1view_refresh">Refresh</string>
+    <string name="poke_gen1view_not_gen1">The running game is not an identified Generation I Pokémon game, or this version does not provide viewer data.</string>
+    <string name="poke_gen1view_no_data">Could not read the game memory.</string>
+    <string name="poke_gen1view_bag">Bag</string>
+    <string name="poke_gen1view_party">Party</string>
+    <string name="poke_gen1view_box_heading">Current box</string>
+    <string name="poke_gen1view_box_count">Count: %1$d</string>
+    <string name="poke_gen1view_item_qty">ID %1$s × %2$d</string>
+    <string name="poke_gen1view_empty">None</string>
+    <string name="poke_gen1view_failed">Could not read this data: %1$s</string>
+    <string name="poke_gen1view_unsupported">Not available for this version: %1$s</string>
+    <string name="poke_gen1view_species">No.%1$d %2$s</string>
+    <string name="poke_gen1view_species_unknown">Species %1$s (unknown)</string>
+    <string name="poke_gen1view_moves">Moves: %1$s</string>
+    <string name="poke_gen1view_moves_none">Moves: none</string>
+
+    <string name="poke_gen1conv_title">Gen 1 code converter</string>
+    <string name="poke_gen1conv_variant_label">Character table</string>
+    <string name="poke_gen1conv_variant_en">English</string>
+    <string name="poke_gen1conv_variant_fr_de">French / German</string>
+    <string name="poke_gen1conv_variant_it_es">Italian / Spanish</string>
+    <string name="poke_gen1conv_variant_jp">Japanese</string>
+    <string name="poke_gen1conv_hex_heading">Hex bytes</string>
+    <string name="poke_gen1conv_hex_hint">Hex byte string (e.g. 5D21C9FF)</string>
+    <string name="poke_gen1conv_convert">Convert</string>
+    <string name="poke_gen1conv_copy">Copy</string>
+    <string name="poke_gen1conv_copied">Copied</string>
+    <string name="poke_gen1conv_pairs_label">Item / quantity pairs:</string>
+    <string name="poke_gen1conv_name_label">Name string:</string>
+    <string name="poke_gen1conv_name_heading">Name string to hex</string>
+    <string name="poke_gen1conv_name_hint">Name string</string>
+    <string name="poke_gen1conv_pairs_heading">Item pairs to hex</string>
+    <string name="poke_gen1conv_pairs_hint">One pair per line: ID (hex) quantity (decimal)</string>
+    <string name="poke_gen1conv_error">Error: %1$s</string>
+    <string name="poke_gen1conv_error_at">Error: %1$s (position %2$d)</string>
+    <string name="poke_gen1conv_reason_invalid_hex_char">invalid hex character</string>
+    <string name="poke_gen1conv_reason_odd_hex_length">odd number of hex digits</string>
+    <string name="poke_gen1conv_reason_odd_byte_count">odd byte count (cannot form pairs)</string>
+    <string name="poke_gen1conv_reason_too_many_pairs">too many pairs (max 20)</string>
+    <string name="poke_gen1conv_reason_pair_value_out_of_range">pair value out of range</string>
+    <string name="poke_gen1conv_reason_unrepresentable_byte">byte cannot be shown as a name character</string>
+    <string name="poke_gen1conv_reason_unrepresentable_char">character cannot be encoded</string>
+    <string name="poke_gen1conv_reason_name_too_long">name too long for the name field</string>
+    <string name="poke_gen1conv_reason_pairs_line_invalid">line is not in ID quantity format</string>
+    <string name="poke_gen1conv_reason_unknown">conversion failed</string>
+</resources>

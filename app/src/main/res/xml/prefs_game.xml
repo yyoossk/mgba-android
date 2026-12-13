@@ -20,6 +20,7 @@
         <ListPreference app:key="lightMode" app:title="@string/pgm_lightMode_title" app:entries="@array/light_entries" app:entryValues="@array/light_values" app:defaultValue="auto" app:useSimpleSummaryProvider="true" />
         <EditTextPreference app:key="battlechip" app:title="@string/pgm_battlechip_title" app:summary="@string/pgm_battlechip_summary" app:defaultValue="0" />
         <SwitchPreferenceCompat app:key="mobileAdapter" app:title="@string/pgm_mobileAdapter_title" app:summary="@string/pgm_mobileAdapter_summary" app:defaultValue="false" />
+        <SwitchPreferenceCompat app:key="wirelessAdapter" app:title="@string/pgm_wirelessAdapter_title" app:summary="@string/pgm_wirelessAdapter_summary" app:defaultValue="false" />
         <SwitchPreferenceCompat app:key="printer" app:title="@string/pgm_printer_title" app:summary="@string/pgm_printer_summary" app:defaultValue="false" />
         <EditTextPreference app:key="dolphinHost" app:title="@string/pgm_dolphinHost_title" app:summary="@string/pgm_dolphinHost_summary" app:defaultValue="" />
         <Preference app:key="dolphinSearch" app:title="@string/pgm_dolphinSearch_title" app:summary="@string/pgm_dolphinSearch_summary" />
@@ -45,6 +46,13 @@
         <ListPreference app:key="idleOptimization" app:title="@string/pgm_idleOptimization_title" app:entries="@array/g_idle_entries" app:entryValues="@array/g_idle_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="socd" app:title="@string/pgm_socd_title" app:entries="@array/g_socd_entries" app:entryValues="@array/g_socd_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="screenEffect" app:title="@string/pgm_screenEffect_title" app:entries="@array/g_fx_entries" app:entryValues="@array/g_fx_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="gamma" app:title="@string/pgm_gamma_title" app:entries="@array/g_gamma_entries" app:entryValues="@array/g_gamma_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="pixelShift" app:title="@string/pgm_pixelShift_title" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="inputDisplay" app:title="@string/pgm_inputDisplay_title" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="secondScreenPanel" app:title="@string/pgm_secondScreenPanel_title" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <Preference app:key="panelEditGame" app:title="@string/pgm_panelEditGame_title" app:summary="@string/pgm_panelEditGame_summary" />
+        <ListPreference app:key="pokeSeedOverlay" app:title="@string/pgm_pokeSeedOverlay_title" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="pokeGen1WatchOverlay" app:title="@string/pgm_pokeGen1WatchOverlay_title" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
         <MultiSelectListPreference app:key="muteChannels" app:title="@string/pgm_muteChannels_title" app:entries="@array/channel_entries" app:entryValues="@array/channel_values" app:summary="@string/pgm_muteChannels_summary" />
     </PreferenceCategory>
 
@@ -87,11 +95,19 @@
         <Preference app:key="customBorder" app:title="@string/pgm_customBorder_title" />
     </PreferenceCategory>
 
+    <PreferenceCategory app:title="@string/pg_cat_38301">
+        <Preference app:key="keymapGame" app:title="@string/pg_keymap_title" />
+        <Preference app:key="keymapGameFunc" app:title="@string/pg_keymap_func_title" />
+        <Preference app:key="keymapGameReset" app:title="@string/keymap_game_use_global" />
+    </PreferenceCategory>
+
     <PreferenceCategory app:title="@string/pgm_cat_5952">
         <Preference app:key="patches" app:title="@string/pgm_patches_title" />
         <Preference app:key="cheats" app:title="@string/pgm_cheats_title" />
         <Preference app:key="saveImport" app:title="@string/pgm_saveImport_title" app:summary="@string/pgm_saveImport_summary" />
         <Preference app:key="saveExport" app:title="@string/pgm_saveExport_title" />
         <Preference app:key="saveBackup" app:title="@string/pgm_saveBackup_title" app:summary="@string/pgm_saveBackup_summary" />
+        <Preference app:key="saveProfiles" app:title="@string/pgm_saveProfiles_title" app:summary="@string/pgm_saveProfiles_summary" />
+        <Preference app:key="saveEditor" app:title="@string/pgm_saveEditor_title" app:summary="@string/pgm_saveEditor_summary" />
     </PreferenceCategory>
 </PreferenceScreen>

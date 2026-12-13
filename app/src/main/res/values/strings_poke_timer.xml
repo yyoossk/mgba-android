@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_timer_title">Frame timer</string>
+    <string name="poke_timer_two_stage">Two-stage (FRLG)</string>
+    <string name="poke_timer_pre_cue">Pre-cue beeps (last 10 frames)</string>
+    <string name="poke_timer_target_hint">1000</string>
+    <string name="poke_timer_stage1">Stage 1 target frame</string>
+    <string name="poke_timer_stage2">Stage 2 target frame</string>
+    <string name="poke_timer_correction">Correction: %1$s frames (%2$s ms)</string>
+    <string name="poke_timer_clear_correction">Clear correction</string>
+    <string name="poke_timer_correction_cleared">Correction cleared</string>
+    <string name="poke_timer_remaining">%1$d frames · %2$s s</string>
+    <string name="poke_timer_start">Start</string>
+    <string name="poke_timer_stop">Stop</string>
+    <string name="poke_timer_actual">Frame you actually hit</string>
+    <string name="poke_timer_actual_hint">1012</string>
+    <string name="poke_timer_record">Record result</string>
+    <string name="poke_timer_stage_running">Stage %1$d running</string>
+    <string name="poke_timer_effective">Effective target: %1$d frames</string>
+    <string name="poke_timer_done">Time up</string>
+    <string name="poke_timer_need_target">Enter a target frame</string>
+    <string name="poke_timer_need_actual">Enter the frame you hit</string>
+    <string name="poke_timer_offset_result">Offset: %1$s frames (%2$s ms). Correction saved.</string>
+</resources>

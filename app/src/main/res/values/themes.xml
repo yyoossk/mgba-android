@@ -3,6 +3,29 @@
     <style name="Theme.MGBA" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/brand</item>
         <item name="colorSecondary">@color/brand</item>
+        <item name="alertDialogTheme">@style/ThemeOverlay.MGBA.Dialog.Alert</item>
+    </style>
+
+    <!-- ダイアログのボタンの見た目。標準の Material3 のままだと、ボタンの文字色が
+         colorPrimary（ブランド色 #6A4BC4）になり、ダークモードでは暗いダイアログ面に
+         対してコントラスト比 約2.3〜2.8 で読めず、フォーカス時の重ね色も同じ色のため
+         選んだボタンの文字がさらに見えなくなる。文字色と重ね色だけを専用色
+         dialog_accent（昼＝ブランド色のまま、夜＝同じ色相の明るい色）に差し替える。
+         重ね色の濃さは昼は標準どおり、夜だけフォーカスを濃くする（各 selector 側）。
+         土台は Material3 のダイアログ用テキストボタンの Flush 版（余白は標準のまま） -->
+    <style name="Widget.MGBA.Button.TextButton.Dialog" parent="Widget.Material3.Button.TextButton.Dialog.Flush">
+        <item name="android:textColor">@color/dialog_button_text</item>
+        <item name="rippleColor">@color/dialog_button_layer</item>
+    </style>
+
+    <!-- 全てのダイアログ（PadDialog・設定画面の選択ダイアログ等）に効く重ね着せ。
+         ボタンのスタイル差し替えに加えて、colorControlActivated（単一選択のラジオ・
+         複数選択のチェックの「入っている」色、入力欄の下線の有効色）も同じ専用色にする
+         （標準では colorPrimary と同じで、ダークモードでは選択状態が見えにくいため）。
+         ダイアログ以外の画面には効かない（ダイアログの窓の中だけの上書き） -->
+    <style name="ThemeOverlay.MGBA.Dialog.Alert" parent="ThemeOverlay.Material3.Dialog.Alert">
+        <item name="buttonBarButtonStyle">@style/Widget.MGBA.Button.TextButton.Dialog</item>
+        <item name="colorControlActivated">@color/dialog_accent</item>
     </style>
 
     <style name="Theme.MGBA.Game" parent="Theme.MGBA">

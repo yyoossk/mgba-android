@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="brand">#6A4BC4</color>
+    <!-- ダイアログのボタン文字・選択印専用の色。昼はブランド色そのまま（従来どおり）。
+         夜は values-night 側で、ブランド色と同じ色相の明るい色に差し替える
+         （ブランド色 #6A4BC4 は暗い面ではコントラスト比 約2.3〜2.8 で読めないため） -->
+    <color name="dialog_accent">#6A4BC4</color>
     <color name="ic_bg">#EEECFA</color>
 </resources>

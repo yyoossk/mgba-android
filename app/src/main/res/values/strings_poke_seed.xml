@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pg_pokeSeedOverlay_title">Pokémon Gen 3 seed display</string>
+    <string name="pg_pokeSeedOverlay_summary">Show the current RNG seed on the game screen. Pokémon Ruby, Sapphire, Emerald, FireRed and LeafGreen (Japanese and US versions) only.</string>
+    <string name="pgm_pokeSeedOverlay_title">Pokémon Gen 3 seed display</string>
+</resources>

@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Save Editor Plugin Maker</title>
+<style>
+  body { font-family: "Segoe UI", "Yu Gothic UI", "Meiryo UI", Meiryo, sans-serif;
+         background: #f5f5f3; color: #222; margin: 0; font-size: 16px; line-height: 1.55; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 16px 16px 48px; }
+  h1 { font-size: 22px; margin: 8px 0 4px; }
+  h2 { font-size: 18px; margin: 0 0 8px; }
+  .card { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 16px; margin: 14px 0; }
+  .sub { background: #fafafa; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; margin: 10px 0; }
+  label { display: block; font-weight: 600; margin: 10px 0 4px; }
+  label:first-child { margin-top: 0; }
+  input[type="text"], select, textarea { width: 100%; box-sizing: border-box; padding: 8px;
+         font-size: 16px; border: 1px solid #bbb; border-radius: 6px; background: #fff; }
+  textarea { min-height: 84px; }
+  .row { display: flex; gap: 12px; }
+  .row > div { flex: 1; min-width: 0; }
+  button { font-size: 16px; padding: 8px 16px; border: 1px solid #999; border-radius: 6px;
+           background: #fff; cursor: pointer; }
+  button.primary { background: #2456a6; border-color: #2456a6; color: #fff; }
+  button.small { font-size: 14px; padding: 4px 10px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; align-items: center; }
+  .langsel { margin-inline-start: auto; display: flex; gap: 6px; align-items: center; }
+  .langsel label { margin: 0; }
+  .langsel select { width: auto; }
+  .hint { color: #666; font-size: 13px; margin-top: 4px; }
+  .head-row { display: flex; gap: 8px; align-items: end; }
+  .head-row .grow { flex: 1; min-width: 0; }
+  .problems { background: #fdecec; border: 1px solid #dfa0a0; border-radius: 8px; padding: 12px 16px; margin: 14px 0; }
+  .okbox { background: #e7f4ea; border: 1px solid #9ec7a5; border-radius: 8px; padding: 12px 16px; margin: 14px 0; }
+  .infobox { background: #eef3fb; border: 1px solid #b3c6e7; border-radius: 8px; padding: 12px 16px; margin: 14px 0; }
+  .problems ul, .okbox ul, .infobox ul { margin: 6px 0; padding-left: 20px; }
+  pre { background: #f7f7f7; border: 1px solid #ddd; border-radius: 6px; padding: 12px;
+        overflow-x: auto; font-size: 13px; }
+  .empty-note { color: #666; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 data-i18n="app.title">Save Editor Plugin Maker</h1>
+  <p data-i18n="app.intro"></p>
+
+  <div class="toolbar">
+    <button id="btnNew" data-i18n="btn.new">New</button>
+    <button id="btnOpen" data-i18n="btn.open">Open plugin</button>
+    <input type="file" id="fileOpen" accept=".json,application/json" style="display:none">
+    <button id="btnExample" data-i18n="btn.example">Load example</button>
+    <button id="btnCheck" class="primary" data-i18n="btn.check">Check</button>
+    <button id="btnSave" class="primary" data-i18n="btn.save">Save (download)</button>
+    <button id="btnQuit" data-i18n="btn.quit">Quit</button>
+    <span class="langsel">
+      <label for="langSel" data-i18n="lang.label">Language</label>
+      <select id="langSel"></select>
+    </span>
+  </div>
+
+  <div id="result"></div>
+
+  <div class="card">
+    <h2 data-i18n="sec.plugin">Plugin</h2>
+    <label for="f-name" data-i18n="f.name">Plugin name (required)</label>
+    <input type="text" id="f-name" data-i18n-ph="f.namePh">
+    <div class="row">
+      <div>
+        <label for="f-game" data-i18n="f.game">Game code</label>
+        <input type="text" id="f-game" data-i18n-ph="f.gamePh">
+        <div class="hint" data-i18n="f.gameHint"></div>
+      </div>
+      <div>
+        <label for="f-size" data-i18n="f.size">Save size (bytes)</label>
+        <input type="text" id="f-size" data-i18n-ph="f.sizePh">
+        <div class="hint" data-i18n="f.sizeHint"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 data-i18n="sec.entries">Entries</h2>
+    <div id="entries"></div>
+    <button id="btnAddEntry" data-i18n="btn.addEntry">+ Add entry</button>
+  </div>
+
+  <div class="card">
+    <h2 data-i18n="sec.checksums">Checksums (optional)</h2>
+    <p class="hint" style="margin-top:0" data-i18n="checksums.hint"></p>
+    <p class="hint" data-i18n="checksums.note"></p>
+    <div id="checksums"></div>
+    <button id="btnAddChecksum" data-i18n="btn.addChecksum">+ Add checksum</button>
+  </div>
+
+  <div class="card">
+    <h2 data-i18n="sec.sav">Check with a save file (optional)</h2>
+    <p class="hint" style="margin-top:0" data-i18n="sav.hint"></p>
+    <div class="row">
+      <div><input type="file" id="fileSav" accept=".sav,.srm"></div>
+      <div><button id="btnCheckSav" data-i18n="btn.checkSav">Check</button></div>
+    </div>
+    <div id="savResult"></div>
+  </div>
+
+  <details class="card">
+    <summary data-i18n="preview.summary">JSON preview</summary>
+    <pre id="preview"></pre>
+  </details>
+
+  <div class="card">
+    <h2 data-i18n="pub.title">Publish your plugin</h2>
+    <p id="pubIntro" style="margin-top:0"></p>
+    <p data-i18n="pub.folder"></p>
+    <ol>
+      <li data-i18n="pub.s1"></li>
+      <li data-i18n="pub.s2"></li>
+      <li data-i18n="pub.s3"></li>
+    </ol>
+    <p data-i18n="pub.check" style="margin-bottom:0"></p>
+  </div>
+
+  <p class="hint" data-i18n="footer.note"></p>
+</div>
+
+<script>
+/*__I18N__*/
+/*__FIXTURE__*/
+</script>
+<script>
+"use strict";
+
+// ---------- 言語 ----------
+let I18N = window.__I18N__ || { lang: "en", langs: [], dict: {} };
+
+function t(key, ...args) {
+  let s = (I18N.dict && I18N.dict[key]) || key;
+  args.forEach((a, i) => { s = s.split("{" + i + "}").join(String(a)); });
+  return s;
+}
+
+function esc(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function applyLang() {
+  document.title = t("app.title");
+  document.documentElement.lang = I18N.lang || "en";
+  document.documentElement.dir = (I18N.lang === "ar") ? "rtl" : "ltr";
+  document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll("[data-i18n-ph]").forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
+  $("pubIntro").innerHTML = t("pub.intro").split("{0}").join(
+    '<a href="https://github.com/yyoossk/mgba-saveedit-plugins" target="_blank" rel="noopener">github.com/yyoossk/mgba-saveedit-plugins</a>');
+  const sel = $("langSel");
+  sel.innerHTML = (I18N.langs || []).map(l =>
+    `<option value="${esc(l.code)}"${l.code === I18N.lang ? " selected" : ""}>${esc(l.name)}</option>`).join("");
+  renderEntries();
+  renderChecksums();
+}
+
+// ---------- 状態 ----------
+function blankEntry() {
+  return { kind: "number", label: "", offset: "", type: "u8", endian: "little", min: "", max: "", bit: "0", options: "" };
+}
+function blankChecksum() {
+  return { offset: "", type: "u16", endian: "little", algorithm: "sum", from: "", to: "", add: "",
+    unit: "byte", ranges: "", invert: "", poly: "", init: "", xorout: "", reflect: "" };
+}
+function blankState() {
+  return { name: "", game: "", saveSize: "", entries: [], checksums: [] };
+}
+
+let state = blankState();
+
+const $ = (id) => document.getElementById(id);
+
+function loadState(s) {
+  state = {
+    name: s.name || "", game: s.game || "", saveSize: s.saveSize || "",
+    entries: (s.entries || []).map(e => Object.assign(blankEntry(), e)),
+    checksums: (s.checksums || []).map(c => Object.assign(blankChecksum(), c))
+  };
+  $("f-name").value = state.name;
+  $("f-game").value = state.game;
+  $("f-size").value = state.saveSize;
+  renderEntries();
+  renderChecksums();
+}
+
+function fillValues(container, items) {
+  container.querySelectorAll("[data-field]").forEach(el => {
+    const item = items[Number(el.dataset.idx)];
+    if (item && el.dataset.field in item) el.value = item[el.dataset.field];
+  });
+  container.querySelectorAll("[data-ph]").forEach(el => { el.placeholder = t(el.dataset.ph); });
+}
+
+function actButtons(i) {
+  return `<div>
+          <button class="small" data-act="up" data-idx="${i}">↑</button>
+          <button class="small" data-act="down" data-idx="${i}">↓</button>
+          <button class="small" data-act="del" data-idx="${i}">${esc(t("btn.delete"))}</button>
+        </div>`;
+}
+
+function widthOptions(max) {
+  const all = [["u8", t("width.u8")], ["u16", t("width.u16")], ["u32", t("width.u32")]];
+  return all.slice(0, max).map(([v, label]) => `<option value="${v}">${esc(label)}</option>`).join("");
+}
+
+function renderEntries() {
+  const box = $("entries");
+  if (state.entries.length === 0) {
+    box.innerHTML = `<p class="empty-note">${esc(t("entries.empty"))}</p>`;
+    return;
+  }
+  box.innerHTML = state.entries.map((e, i) => {
+    let body = "";
+    if (e.kind === "flag") {
+      body = `
+        <div class="row">
+          <div><label>${esc(t("e.offset"))}</label><input type="text" data-idx="${i}" data-field="offset"></div>
+          <div><label>${esc(t("e.bit"))}</label><input type="text" data-idx="${i}" data-field="bit"></div>
+        </div>`;
+    } else if (e.kind === "choice") {
+      body = `
+        <div class="row">
+          <div><label>${esc(t("e.offset"))}</label><input type="text" data-idx="${i}" data-field="offset"></div>
+          <div><label>${esc(t("e.width"))}</label>
+            <select data-idx="${i}" data-field="type">${widthOptions(2)}</select></div>
+          <div><label>${esc(t("c.endian"))}</label>
+            <select data-idx="${i}" data-field="endian">
+              <option value="little">${esc(t("endian.little"))}</option>
+              <option value="big">${esc(t("endian.big"))}</option>
+            </select></div>
+        </div>
+        <label>${esc(t("e.options"))}</label>
+        <textarea data-idx="${i}" data-field="options" data-ph="e.optionsPh"></textarea>`;
+    } else {
+      body = `
+        <div class="row">
+          <div><label>${esc(t("e.offset"))}</label><input type="text" data-idx="${i}" data-field="offset"></div>
+          <div><label>${esc(t("e.width"))}</label>
+            <select data-idx="${i}" data-field="type">${widthOptions(3)}</select></div>
+          <div><label>${esc(t("c.endian"))}</label>
+            <select data-idx="${i}" data-field="endian">
+              <option value="little">${esc(t("endian.little"))}</option>
+              <option value="big">${esc(t("endian.big"))}</option>
+            </select></div>
+        </div>
+        <div class="row">
+          <div><label>${esc(t("e.min"))}</label><input type="text" data-idx="${i}" data-field="min"></div>
+          <div><label>${esc(t("e.max"))}</label><input type="text" data-idx="${i}" data-field="max"></div>
+        </div>`;
+    }
+    return `
+    <div class="sub">
+      <div class="head-row">
+        <div style="width:170px"><label>${esc(t("e.kind"))}</label>
+          <select data-idx="${i}" data-field="kind">
+            <option value="number">${esc(t("kind.number"))}</option>
+            <option value="flag">${esc(t("kind.flag"))}</option>
+            <option value="choice">${esc(t("kind.choice"))}</option>
+          </select></div>
+        <div class="grow"><label>${esc(t("e.name"))}</label><input type="text" data-idx="${i}" data-field="label"></div>
+        ${actButtons(i)}
+      </div>
+      ${body}
+    </div>`;
+  }).join("");
+  fillValues(box, state.entries);
+}
+
+function renderChecksums() {
+  const box = $("checksums");
+  if (state.checksums.length === 0) {
+    box.innerHTML = `<p class="empty-note">${esc(t("checksums.empty"))}</p>`;
+    return;
+  }
+  box.innerHTML = state.checksums.map((c, i) => `
+    <div class="sub">
+      <div class="head-row">
+        <div class="grow"><strong>${esc(t("c.title", i + 1))}</strong></div>
+        ${actButtons(i)}
+      </div>
+      <div class="row">
+        <div><label>${esc(t("c.offset"))}</label><input type="text" data-idx="${i}" data-field="offset"></div>
+        <div><label>${esc(t("e.width"))}</label>
+          <select data-idx="${i}" data-field="type">${widthOptions(3)}</select></div>
+        <div><label>${esc(t("c.endian"))}</label>
+          <select data-idx="${i}" data-field="endian">
+            <option value="little">${esc(t("endian.little"))}</option>
+            <option value="big">${esc(t("endian.big"))}</option>
+          </select></div>
+      </div>
+      <div class="row">
+        <div><label>${esc(t("c.algorithm"))}</label>
+          <select data-idx="${i}" data-field="algorithm">
+            <option value="sum">${esc(t("algo.sum"))}</option>
+            <option value="fold">${esc(t("algo.fold"))}</option>
+            <option value="xor">${esc(t("algo.xor"))}</option>
+            <option value="crc16">${esc(t("algo.crc16"))}</option>
+            <option value="crc32">${esc(t("algo.crc32"))}</option>
+          </select></div>
+        <div><label>${esc(t("c.from"))}</label><input type="text" data-idx="${i}" data-field="from"></div>
+        <div><label>${esc(t("c.to"))}</label><input type="text" data-idx="${i}" data-field="to"></div>
+        <div><label>${esc(t("c.add"))}</label><input type="text" data-idx="${i}" data-field="add"></div>
+      </div>
+      <div class="row">
+        <div><label>${esc(t("c.unit"))}</label>
+          <select data-idx="${i}" data-field="unit">
+            <option value="byte">${esc(t("unit.byte"))}</option>
+            <option value="u16">${esc(t("unit.u16"))}</option>
+            <option value="u32">${esc(t("unit.u32"))}</option>
+          </select></div>
+        <div class="grow"><label>${esc(t("c.ranges"))}</label><input type="text" data-idx="${i}" data-field="ranges"></div>
+        <div><label>${esc(t("c.invert"))}</label>
+          <select data-idx="${i}" data-field="invert">
+            <option value="">${esc(t("yn.no"))}</option>
+            <option value="true">${esc(t("yn.yes"))}</option>
+          </select></div>
+      </div>
+      <div class="row">
+        <div><label>${esc(t("c.poly"))}</label><input type="text" data-idx="${i}" data-field="poly"></div>
+        <div><label>${esc(t("c.init"))}</label><input type="text" data-idx="${i}" data-field="init"></div>
+        <div><label>${esc(t("c.xorout"))}</label><input type="text" data-idx="${i}" data-field="xorout"></div>
+        <div><label>${esc(t("c.reflect"))}</label>
+          <select data-idx="${i}" data-field="reflect">
+            <option value="">${esc(t("yn.no"))}</option>
+            <option value="true">${esc(t("yn.yes"))}</option>
+          </select></div>
+      </div>
+    </div>`).join("");
+  fillValues(box, state.checksums);
+}
+
+function bindList(containerId, items, render) {
+  const box = $(containerId);
+  box.addEventListener("input", (ev) => {
+    const el = ev.target, f = el.dataset.field;
+    if (f && items()[Number(el.dataset.idx)]) items()[Number(el.dataset.idx)][f] = el.value;
+  });
+  box.addEventListener("change", (ev) => {
+    const el = ev.target, f = el.dataset.field;
+    if (!f) return;
+    const item = items()[Number(el.dataset.idx)];
+    if (!item) return;
+    item[f] = el.value;
+    if (f === "kind") render();
+  });
+  box.addEventListener("click", (ev) => {
+    const el = ev.target.closest("[data-act]");
+    if (!el) return;
+    const arr = items(), i = Number(el.dataset.idx);
+    if (el.dataset.act === "del") arr.splice(i, 1);
+    if (el.dataset.act === "up" && i > 0) { const x = arr[i - 1]; arr[i - 1] = arr[i]; arr[i] = x; }
+    if (el.dataset.act === "down" && i < arr.length - 1) { const x = arr[i + 1]; arr[i + 1] = arr[i]; arr[i] = x; }
+    render();
+  });
+}
+bindList("entries", () => state.entries, renderEntries);
+bindList("checksums", () => state.checksums, renderChecksums);
+
+$("f-name").addEventListener("input", (e) => { state.name = e.target.value; });
+$("f-game").addEventListener("input", (e) => { state.game = e.target.value; });
+$("f-size").addEventListener("input", (e) => { state.saveSize = e.target.value; });
+
+$("btnAddEntry").addEventListener("click", () => { state.entries.push(blankEntry()); renderEntries(); });
+$("btnAddChecksum").addEventListener("click", () => { state.checksums.push(blankChecksum()); renderChecksums(); });
+
+$("langSel").addEventListener("change", async (e) => {
+  const resp = await postJSON("/api/lang", { lang: e.target.value });
+  if (resp && resp.dict) { I18N = resp; applyLang(); }
+});
+
+function showResult(problems, okMessage) {
+  const box = $("result");
+  problems = problems || [];
+  if (problems.length === 0) {
+    box.innerHTML = '<div class="okbox">' + esc(okMessage || t("result.ok")) + "</div>";
+  } else {
+    box.innerHTML = '<div class="problems"><strong>' + esc(t("result.problemsHead")) + "</strong><ul>" +
+      problems.map(p => "<li>" + esc(p) + "</li>").join("") +
+      "</ul></div>";
+  }
+  box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+async function postJSON(url, data) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data)
+  });
+  return res.json();
+}
+
+$("btnNew").addEventListener("click", () => {
+  loadState(blankState());
+  $("result").innerHTML = "";
+  $("preview").textContent = "";
+  $("savResult").innerHTML = "";
+});
+
+$("btnOpen").addEventListener("click", () => $("fileOpen").click());
+$("fileOpen").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  const text = await file.text();
+  const resp = await postJSON("/api/load", { text });
+  if (resp.error) { showResult([resp.error]); return; }
+  loadState(resp.state);
+  showResult(resp.problems, t("result.loaded"));
+});
+
+$("btnExample").addEventListener("click", async () => {
+  const resp = await (await fetch("/api/example")).json();
+  if (resp.error) { showResult([resp.error]); return; }
+  loadState(resp.state);
+  showResult(resp.problems, t("result.exampleLoaded"));
+});
+
+$("btnCheck").addEventListener("click", async () => {
+  const resp = await postJSON("/api/validate", { state });
+  if (resp.error) { showResult([resp.error]); return; }
+  $("preview").textContent = resp.json || "";
+  showResult(resp.problems, t("result.okSave"));
+});
+
+$("btnSave").addEventListener("click", async () => {
+  const resp = await postJSON("/api/save", { state });
+  if (resp.error) { showResult([resp.error]); return; }
+  $("preview").textContent = resp.json || "";
+  const name = (state.name || "plugin").replace(/[\\/:*?"<>|]/g, "_");
+  const blob = new Blob([resp.json], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name + ".json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  if ((resp.problems || []).length === 0) {
+    showResult([], t("result.saved"));
+  } else {
+    showResult(resp.problems, "");
+  }
+});
+
+$("btnCheckSav").addEventListener("click", async () => {
+  const file = $("fileSav").files[0];
+  const box = $("savResult");
+  if (!file) { box.innerHTML = '<div class="problems">' + esc(t("sav.noFile")) + "</div>"; return; }
+  const dataUrl = await new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.readAsDataURL(file);
+  });
+  const b64 = String(dataUrl).split(",")[1];
+  const resp = await postJSON("/api/checksav", { state, sav: b64 });
+  if (resp.error) { box.innerHTML = '<div class="problems">' + esc(resp.error) + "</div>"; return; }
+  if ((resp.problems || []).length > 0) { showResult(resp.problems); box.innerHTML = ""; return; }
+  box.innerHTML = '<div class="infobox"><ul>' +
+    (resp.lines || []).map(l => "<li>" + esc(l) + "</li>").join("") +
+    "</ul></div>";
+});
+
+$("btnQuit").addEventListener("click", async () => {
+  try { await postJSON("/api/quit", {}); } catch (e) { /* 終了時は応答が切れることがある */ }
+  document.body.innerHTML = '<div class="wrap"><h1>' + esc(t("quit.title")) + "</h1><p>" + esc(t("quit.body")) + "</p></div>";
+});
+
+applyLang();
+loadState(blankState());
+
+if (window.__FIXTURE__) {
+  loadState(window.__FIXTURE__.state);
+  if (window.__FIXTURE__.validate) showResult(window.__FIXTURE__.problems, "");
+}
+</script>
+</body>
+</html>

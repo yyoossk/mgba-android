@@ -4,4 +4,6 @@
     <cache-path name="camera" path="camera/" />
     <!-- v1.14.3：「音を記録して送る」の WAV -->
     <cache-path name="sound" path="sound/" />
+    <!-- フレンドの QR を画像で共有するときの一時ファイル -->
+    <cache-path name="share" path="share/" />
 </paths>

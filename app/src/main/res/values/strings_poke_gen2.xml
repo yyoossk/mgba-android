@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_gen2_title">Gen 2 save DV viewer</string>
+    <string name="poke_gen2_loading">Loading…</string>
+    <string name="poke_gen2_no_game">No game has been played yet, so there is no save to show.</string>
+    <string name="poke_gen2_no_save">There is no save file for the current game.</string>
+    <string name="poke_gen2_refused">This save was not read: %1$s</string>
+    <string name="poke_gen2_invalid">This save could not be read: %1$s</string>
+    <string name="poke_gen2_player">Player: %1$s (ID %2$d) · %3$s</string>
+    <string name="poke_gen2_version_gs">Gold / Silver</string>
+    <string name="poke_gen2_version_crystal">Crystal</string>
+    <string name="poke_gen2_party">Party</string>
+    <string name="poke_gen2_box">Box %1$d (%2$d)</string>
+    <string name="poke_gen2_empty">None</string>
+    <string name="poke_gen2_mon">No.%1$d %2$s Lv.%3$d</string>
+    <string name="poke_gen2_mon_named">No.%1$d %2$s (%3$s) Lv.%4$d</string>
+    <string name="poke_gen2_dvs">DV HP %1$d · Atk %2$d · Def %3$d · Spe %4$d · Spc %5$d</string>
+    <string name="poke_gen2_hp">Hidden Power: %1$s, power %2$d</string>
+    <string name="poke_gen2_shiny">★ Shiny</string>
+    <string name="poke_gen2_no_gender_note">Gender is not shown: there is no verified per-species gender ratio table in this app.</string>
+    <string name="poke_gen2_boxes_unsupported_jp">Boxes are not supported for Japanese saves yet.</string>
+    <string name="poke_gen2_unsupported_game">This game is not supported by the Gen 2 viewer.</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_live_title">Live party viewer</string>
+    <string name="poke_live_party">Your party</string>
+    <string name="poke_live_enemy">Opponent</string>
+    <string name="poke_live_unsupported">This game is not supported. Only the Japanese and US versions of Ruby, Sapphire, Emerald, FireRed and LeafGreen are supported.</string>
+    <string name="poke_live_waiting">Waiting for game data…</string>
+    <string name="poke_live_unreadable">(unreadable)</string>
+    <string name="poke_live_nature">Nature: %1$s</string>
+    <string name="poke_live_ivs">IVs: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_live_pid">PID: %1$s</string>
+    <string name="poke_live_shiny_star">★ Shiny</string>
+    <string name="poke_live_shiny_square">■ Square shiny</string>
+</resources>

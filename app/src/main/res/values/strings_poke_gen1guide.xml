@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_gen1guide_title">Gen 1 setup guides</string>
+    <string name="poke_gen1guide_none">No setup guide is documented for this version.</string>
+    <string name="poke_gen1guide_pal_note">A complete route is documented for the English, French, German, Italian and Spanish releases (Glitch City Wiki, "Safari Escape Underflow ACE Setups"). The item lists, quantities and nicknames differ per language and version - always follow the table for your own language and version. This screen is an outline; work from the full published guide.</string>
+    <string name="poke_gen1guide_step">%1$d. %2$s</string>
+    <string name="poke_gen1guide_jp_rgb_title">JP Red / Green / Blue: select glitch to RAM Writer</string>
+    <string name="poke_gen1guide_jp_yellow_nsc_title">JP Yellow: No-Save-Corruption RAM Writer</string>
+    <string name="poke_gen1guide_jp_yellow_sram_title">JP Yellow: SRAM glitch route</string>
+    <string name="poke_gen1guide_en_rb_title">EN Red / Blue: item underflow to 8F</string>
+    <string name="poke_gen1guide_en_yellow_title">EN Yellow: item underflow to ws m</string>
+    <string name="poke_gen1guide_pal_title">European versions: Safari Escape to Nickname Writer</string>
+
+    <string-array name="poke_gen1guide_jp_rgb_steps">
+        <item>The select glitch exists only in JP Red, Green and Blue (fixed in JP Yellow and all localisations).</item>
+        <item>In the bag, press Select on an item (cursor turns white), then exit with B, B. The pending swap is not cleared.</item>
+        <item>Open another list (the Pokémon list via battle, the Day Care man, the Name Rater or a trade, or the move list in battle) and swap: the pending swap is applied there.</item>
+        <item>Use item-creation swaps to create any glitch item, including the ACE items ５かい (0x5A) and なかよしバッヂ (0x67).</item>
+        <item>５かい executes at D123 (party data). Arrange the party so a relative jump lands in a controllable region.</item>
+        <item>なかよしバッヂ executes at D983 (Safari Ball count), followed by day-care data. Deposit a Pokémon nicknamed 「パパて○○」 so its nickname bytes form the jump/code.</item>
+        <item>flag3 full route (new game): set the rival name to 「レレレオ」 and play to Celadon.</item>
+        <item>Select on bag item 2, enter a wild battle, open the party screen and select Pokémon 1. The party terminator 0xFF is lost.</item>
+        <item>Dokokashira door: walk 48–49 steps in Pallet Town and enter the rival\'s house to warp to Route 16. Go to Celadon Dept. Store.</item>
+        <item>Buy the documented shopping list. Use the poison-damage-on-phantom-party mechanic so slot 8 becomes Awakening ×255, and sell to set money to 26725/26750 (expanded-bag slot 22 = なかよしバッヂ).</item>
+        <item>Swap bag slots 1 and 2 four times: dry underflow (item count 3 to 255).</item>
+        <item>Swap slot 1 with 22, slot 25 with 26, slot 24 with 76. Ride the elevator to the Celadon Mansion rooftop.</item>
+        <item>Obtain Eevee repeatedly and give the 26 documented nicknames. Their bytes are the simplified RAM Writer program.</item>
+        <item>Deposit the 「ーゆてぽん」 Eevee as party slot 2 and use なかよしバッヂ: the simplified RAM Writer runs.</item>
+        <item>Type the full RAM Writer at D5E9–D661 with it (D5EA = 79 on RG v1.0, 67 on RG v1.1/VC, 8F on Blue). Patch D984–D989 to 00 00 00 C3 2C D6 so なかよしバッヂ starts the full RAM Writer directly.</item>
+        <item>Existing-save variant: box nicknames of 20–21 Pokémon carry the code instead of Eevee nicknames. Select on item 13 to expand the bag.</item>
+    </string-array>
+
+    <string-array name="poke_gen1guide_jp_yellow_nsc_steps">
+        <item>The select glitch is fixed in JP Yellow. Use flag3\'s No-Save-Corruption RAM Writer route.</item>
+        <item>New game: player name 「がんョぜメ」, rival name 「オオオオ」. Play to Pewter.</item>
+        <item>Catch 19 Pokémon. Give the first 5 the documented nicknames (「がやぜふづ」「よれづぼて」「づヅモめデ」「がんぜゆの」「ゲぼんだー」).</item>
+        <item>Trainer escape: use an Escape Rope the moment the 3rd Bug Catcher in Viridian Forest spots you.</item>
+        <item>Deposit so Box 2 holds 19 Pokémon with those nicknames as #15–19. Save via a box switch, and get guided to Pewter Museum.</item>
+        <item>View the Town Map in the Pewter house, then enter Viridian Forest without opening the menu. The 19th box Pokémon\'s nickname runs as a program (text-box ACE).</item>
+        <item>That program expands the bag and writes C3 04 DE at D4CA+, arming はやぶさバッヂ (0x65). It appears as expanded-bag slot 26 after setting options: text slow, animations on, Set style, Earphone 2.</item>
+        <item>Use the infinite-Eevee nicknames (「ヅずゆデの」「ゴづ」「がやぜカ」) plus 20 more Eevee nicknames to install the simplified RAM Writer.</item>
+        <item>Type the full RAM Writer at D5E9 onward (D5EA = 3F on v1.0, 40 on v1.1–1.3). Direct-start patch: v1.0 DDCA–DDCC = C3 2C D6; v1.1+ D4CA–D4D0 = 0E 62 04 09 E9 63 FF. Do not withdraw the PC items at D4B9–D4C9.</item>
+        <item>かいがらバッヂ (0x63) also executes box data at D9B2, but no concrete setup procedure for it is documented.</item>
+    </string-array>
+
+    <string-array name="poke_gen1guide_jp_yellow_sram_steps">
+        <item>Alternative documented route (flag3): delete the save data and set the rival name to 「て んオオ」.</item>
+        <item>Trigger the SRAM glitch (hard reset within 0.5 s after Yes): the party becomes 255.</item>
+        <item>Swap party #6 with #9: item underflow.</item>
+        <item>Deposit from expanded slots 1/22/23/24 with the room PC. Swap slot 25 with 34 to reach the Celadon Mansion Eevee room.</item>
+        <item>Change options so slot 26 = はやぶさバッヂ. Three nicknamed Eevees give infinite Eevee.</item>
+        <item>23 nicknames install the compact RAM Writer. The full writer goes at D9B4–DA5E.</item>
+        <item>Change options so slot 26 = かいがらバッヂ, which then starts the full RAM Writer.</item>
+        <item>A no-SRAM variant is documented on the same page: player name 「がんョぜレ」, 19 nicknamed catches in Box 1, Escape-Rope Trainer-Fly, Box 2 filled with 30 nicknamed Rattatas. Writer at DCE0–DD66; on v1.0 the DD17 byte changes to 3F.</item>
+    </string-array>
+
+    <string-array name="poke_gen1guide_en_rb_steps">
+        <item>There is no select glitch in EN Red/Blue (fixed in all localisations).</item>
+        <item>Get a ×255 stack: encounter MissingNo./\'M via the old-man glitch with the target item in bag slot 6 (+128 per encounter, repeat to 255).</item>
+        <item>Dry underflow: arrange [tossable, tossable, item ×255] in slots 1–3. Toss everything below slot 3 (count 3). Toss the top two items (count 1). Toss 253 of the first stack (to ×2). Swap slots 1 and 2 (count 0). Swap slots 1 and 2 again (count 255: expanded bag).</item>
+        <item>Event-method alternative: with a cheap item in slot 1 and any item ×255 in slot 2, toss slot 1 until the menu stops responding (count 0), then let an event remove an item (Saffron guard drink or Cinnabar Fossil): the count underflows to 255.</item>
+        <item>Extracting 8F itself from the expanded pack is not documented step by step in the sources read. The documented statement is only: obtain an expanded pack, then find the glitch item in the X coordinate (Celadon looping map trick) or in roaming items.</item>
+        <item>Bootstrap the party (Tentacool PPs setup): 2–5 Pokémon, Tentacool first, Onix second. Tentacool\'s remaining PP / PP Ups must be 33 (0), 34 (0), 19 (3), 41 (3) for moves 1–4.</item>
+        <item>Execution runs from D163 and lands on bag slot 3 (D322).</item>
+        <item>Put 8F (0x5D) in slot 1, the payload as item pairs from slot 3, and use 8F.</item>
+    </string-array>
+
+    <string-array name="poke_gen1guide_en_yellow_steps">
+        <item>Get an expanded bag via item underflow / dry underflow (same family as EN Red/Blue).</item>
+        <item>ws m (0x63) is documented as obtainable using the item underflow glitch.</item>
+        <item>Simplest documented bootstrap: the current box holds 2, 3, 4, 5, 9, 11, 12, 13, 19 or 20 Pokémon. Box slot 1 is Tentacool, slot 2 is Drowzee.</item>
+        <item>Tentacool\'s PP must be 33/33/19/41 with 3 PP Ups on moves 3–4 (e.g. Constrict 33/35, Poison Sting 33/35, Surf 19/24, Cut 41/48).</item>
+        <item>Execution runs from the current box data (DA7F) and jumps to bag slot 3 (D321).</item>
+        <item>A 10-Pokémon / 9-specific setup is also documented (species bytes execute from DA7F, ending with a jump to D321). An 11-Pokémon / 8-specific variant exists too.</item>
+        <item>Put the payload as item pairs from bag slot 3 and use ws m.</item>
+        <item>Yellow-exclusive alternative: the Pikachu off-screen glitch ACE is documented as existing, but its full procedure is not transcribed in the research.</item>
+    </string-array>
+
+    <string-array name="poke_gen1guide_pal_steps">
+        <item>Prepare: a Pokémon that knows Cut, a Pokémon that knows Fly, and at least one free party slot. Save before entering the Safari Zone.</item>
+        <item>Safari escape: enter the Safari Zone, walk to Area 3, and leave through the entrance of Area 2. The game still counts you as being inside the Safari Zone.</item>
+        <item>Travel as the guide describes and enter the glitch city (the Safari Zone map loaded with another area\'s data), using Cut where the guide says.</item>
+        <item>In the glitch city, obtain a x0 item stack and trigger the inventory underflow, so the bag extends into other memory areas.</item>
+        <item>Go to Celadon City and collect from the expanded bag the exact items listed for your language and version (Red/Blue or Yellow).</item>
+        <item>Arrange the collected items in the documented order and quantities: together they form the Nickname Writer and its data.</item>
+        <item>Nickname Eevee with the exact names listed for your language and version to install the Nickname Writer.</item>
+        <item>Afterwards, using the Nickname Writer item runs code written as a Pokémon nickname.</item>
+        <item>Finish with the clean-up codes listed for your language and version (they repair side effects such as Pokédex flags), then save.</item>
+    </string-array>
+</resources>
