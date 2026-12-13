@@ -1302,6 +1302,8 @@
     <string name="cloud_syncing">Sincronizzazione…</string>
     <string name="cloud_done">Sincronizzazione completata</string>
     <string name="cloud_failed">Sincronizzazione non riuscita</string>
+    <string name="cloud_signin_failed">Accesso non riuscito (errore %1$d)</string>
+    <string name="cloud_signin_failed_plain">Accesso non riuscito</string>
     <string name="cloud_need_signin">Accedi prima</string>
     <string name="cloud_not_registered">Questa app non è ancora registrata su Google Cloud, quindi la sincronizzazione di Google Drive non può essere usata. Il nome del pacchetto e il certificato di firma (SHA-1) devono prima essere registrati in Google Cloud Console.</string>
     <string name="cloud_not_registered_short">Non ancora registrato su Google Cloud</string>

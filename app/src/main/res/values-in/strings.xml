@@ -1302,6 +1302,8 @@
     <string name="cloud_syncing">Menyinkronkan…</string>
     <string name="cloud_done">Sinkronisasi selesai</string>
     <string name="cloud_failed">Sinkronisasi gagal</string>
+    <string name="cloud_signin_failed">Gagal masuk (kesalahan %1$d)</string>
+    <string name="cloud_signin_failed_plain">Gagal masuk</string>
     <string name="cloud_need_signin">Masuk terlebih dahulu</string>
     <string name="cloud_not_registered">Aplikasi ini belum terdaftar di Google Cloud, jadi sinkronisasi Google Drive tidak dapat digunakan. Nama paket dan sertifikat penandatanganan (SHA-1) harus didaftarkan terlebih dahulu di Google Cloud Console.</string>
     <string name="cloud_not_registered_short">Belum terdaftar di Google Cloud</string>

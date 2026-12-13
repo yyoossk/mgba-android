@@ -1302,6 +1302,8 @@
     <string name="cloud_syncing">Synchronizowanie…</string>
     <string name="cloud_done">Synchronizacja zakończona</string>
     <string name="cloud_failed">Synchronizacja nie powiodła się</string>
+    <string name="cloud_signin_failed">Logowanie nie powiodło się (błąd %1$d)</string>
+    <string name="cloud_signin_failed_plain">Logowanie nie powiodło się</string>
     <string name="cloud_need_signin">Najpierw się zaloguj</string>
     <string name="cloud_not_registered">Ta aplikacja nie jest jeszcze zarejestrowana w Google Cloud, więc synchronizacja Dysku Google nie może być używana. Nazwa pakietu i certyfikat podpisu (SHA-1) muszą zostać najpierw zarejestrowane w Google Cloud Console.</string>
     <string name="cloud_not_registered_short">Nie zarejestrowano jeszcze w Google Cloud</string>
