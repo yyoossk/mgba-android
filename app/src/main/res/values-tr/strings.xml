@@ -1302,6 +1302,8 @@
     <string name="cloud_syncing">Senkronize ediliyor…</string>
     <string name="cloud_done">Senkronizasyon tamamlandı</string>
     <string name="cloud_failed">Senkronizasyon başarısız</string>
+    <string name="cloud_signin_failed">Oturum açılamadı (hata %1$d)</string>
+    <string name="cloud_signin_failed_plain">Oturum açılamadı</string>
     <string name="cloud_need_signin">Önce oturum açın</string>
     <string name="cloud_not_registered">Bu uygulama henüz Google Cloud’a kayıtlı değil, bu yüzden Google Drive senkronizasyonu kullanılamaz. Paket adı ve imza sertifikası (SHA-1) önce Google Cloud Console’da kaydedilmelidir.</string>
     <string name="cloud_not_registered_short">Henüz Google Cloud’a kayıtlı değil</string>

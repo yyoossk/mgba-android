@@ -1302,6 +1302,8 @@
     <string name="cloud_syncing">Đang đồng bộ…</string>
     <string name="cloud_done">Đồng bộ xong</string>
     <string name="cloud_failed">Đồng bộ thất bại</string>
+    <string name="cloud_signin_failed">Đăng nhập thất bại (lỗi %1$d)</string>
+    <string name="cloud_signin_failed_plain">Đăng nhập thất bại</string>
     <string name="cloud_need_signin">Hãy đăng nhập trước</string>
     <string name="cloud_not_registered">Ứng dụng này chưa được đăng ký với Google Cloud nên không thể dùng đồng bộ Google Drive. Tên gói và chứng chỉ ký (SHA-1) phải được đăng ký trước trong Google Cloud Console.</string>
     <string name="cloud_not_registered_short">Chưa đăng ký với Google Cloud</string>
