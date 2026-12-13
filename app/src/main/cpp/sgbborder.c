@@ -20,6 +20,9 @@
  *      カラーと判断した時点で枠を送らなくなるゲーム（同上）では本体側に枠が永遠に来ない。
  *      その場合は、取り出した本物の枠で、本体が描いた既定の枠の部分だけを毎フレーム上書きする。
  *      本体が自分の枠を描いた（既定でも取り出した枠でもない絵になった）ら、二度と上書きしない。
+ *      ただし、本体の取り込み自体が壊れている場合（枠のタイルを VRAM バンク1に置いたまま
+ *      転送画面がバンク0を指すゲームでは、表示画面から取り込む枠がほぼ空になる）は、
+ *      自分の枠と誤判定せず、取り出した枠で上書きし続ける（下の sgbbScgbCaptureBroken）。
  *   5. 毎フレーム、160×144 の絵を 256×224 の真ん中（48, 40）に移し、まわりに枠を描く（通常の経路）。
  *
  * mgba_jni.c から #include される（gbextra.c のあと）。
@@ -330,11 +333,33 @@ static void sgbbFill(color_t* buf) {
 	}
 }
 
+/* SCGB 用：本体の枠の取り込みが壊れているか。
+ * 枠の転送は「コマンドの次のフレームに表示された画面」から取り込まれるため、
+ * ゲームが枠のタイルを VRAM バンク1に置いたまま転送画面がバンク0を指していると、
+ * 取り込まれるタイルデータがほぼ空になる（実測：壊れているとき非ゼロ 114 バイト、
+ * 正常な取り込みでは 946〜1842 バイト。しきい値はその間の 512 バイト）。
+ * レンダラーやタイルデータが無いときは、壊れているとは判定しない（従来どおりの動きにする） */
+#define SGBB_SCGB_BROKEN_CHAR_MAX 512
+static bool sgbbScgbCaptureBroken(void) {
+	if (!core || core->platform(core) != mPLATFORM_GB) return false;
+	struct GB* gb = (struct GB*) core->board;
+	if (!gb || !gb->video.renderer || !gb->video.renderer->sgbCharRam) return false;
+	const uint8_t* charRam = gb->video.renderer->sgbCharRam;
+	unsigned nz = 0;
+	for (int i = 0; i < SGB_SIZE_CHAR_RAM; ++i) {
+		if (charRam[i] && ++nz >= SGBB_SCGB_BROKEN_CHAR_MAX) return false;
+	}
+	return true;
+}
+
 /* SCGB 用：本体が描いた枠が「既定のまま」か「取り出した枠で上書き済み」のときだけ、
- * 取り出した枠で上書きする。本体が自分の枠を描いたら、その後は一切触らない */
+ * 取り出した枠で上書きする。本体が自分の枠を描いたら、その後は一切触らない。
+ * 例外：本体の取り込みが壊れているときは、自分の枠とは判定せず上書きし続ける */
 static void sgbbScgbOverlayBuf(color_t* buf) {
 	if (!buf || !sgbbScgbBase || sgbbScgbNative) return;
 	if (sgbbSameBorder(buf, sgbbScgbBase) || sgbbSameBorder(buf, sgbbBorder)) {
+		sgbbFill(buf);
+	} else if (sgbbScgbCaptureBroken()) {
 		sgbbFill(buf);
 	} else {
 		sgbbScgbNative = true;
