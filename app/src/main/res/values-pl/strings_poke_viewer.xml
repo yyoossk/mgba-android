@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_viewer_title">Pokémony z zapisu</string>
+    <string name="poke_viewer_loading">Ładowanie…</string>
+    <string name="poke_viewer_error_no_game">Nie wybrano gry</string>
+    <string name="poke_viewer_error_no_save">Nie znaleziono zapisu</string>
+    <string name="poke_viewer_error_bad_size">Zapis ma nieoczekiwany rozmiar</string>
+    <string name="poke_viewer_error_invalid">Nie udało się odczytać zapisu</string>
+    <string name="poke_viewer_trainer">Trener: %1$s</string>
+    <string name="poke_viewer_ids">TID: %1$05d / SID: %2$05d</string>
+    <string name="poke_viewer_lang_jp">Język zapisu: japoński</string>
+    <string name="poke_viewer_lang_overseas">Język zapisu: międzynarodowy</string>
+    <string name="poke_viewer_party">Drużyna</string>
+    <string name="poke_viewer_boxes">Boksy</string>
+    <string name="poke_viewer_box">Boks %1$d</string>
+    <string name="poke_viewer_empty_party">Twoja drużyna jest pusta</string>
+    <string name="poke_viewer_empty_box">Ten boks jest pusty</string>
+    <string name="poke_viewer_unverified">Nie udało się zweryfikować danych</string>
+    <string name="poke_viewer_level">Poziom %1$d</string>
+    <string name="poke_viewer_shiny_star">Błyszczący (gwiazda)</string>
+    <string name="poke_viewer_shiny_square">Błyszczący (kwadrat)</string>
+    <string name="poke_viewer_nature">Natura: %1$s</string>
+    <string name="poke_viewer_ivs">IVs: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_viewer_evs">EVs: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_viewer_hidden_power">Ukryta moc: %1$s %2$d</string>
+    <string name="poke_viewer_pid">PID: %1$s</string>
+</resources>

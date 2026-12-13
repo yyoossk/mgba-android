@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_timer_title">Temporizador de frames</string>
+    <string name="poke_timer_two_stage">Duas etapas (FRLG)</string>
+    <string name="poke_timer_pre_cue">Avisos prévios (últimos 10 frames)</string>
+    <string name="poke_timer_target_hint">1000</string>
+    <string name="poke_timer_stage1">Frame alvo da etapa 1</string>
+    <string name="poke_timer_stage2">Frame alvo da etapa 2</string>
+    <string name="poke_timer_correction">Correção: %1$s frames (%2$s ms)</string>
+    <string name="poke_timer_clear_correction">Limpar correção</string>
+    <string name="poke_timer_correction_cleared">Correção limpa</string>
+    <string name="poke_timer_remaining">%1$d frames · %2$s s</string>
+    <string name="poke_timer_start">Iniciar</string>
+    <string name="poke_timer_stop">Parar</string>
+    <string name="poke_timer_actual">Frame que você acertou</string>
+    <string name="poke_timer_actual_hint">1012</string>
+    <string name="poke_timer_record">Registrar resultado</string>
+    <string name="poke_timer_stage_running">Etapa %1$d em andamento</string>
+    <string name="poke_timer_effective">Alvo efetivo: %1$d frames</string>
+    <string name="poke_timer_done">Tempo esgotado</string>
+    <string name="poke_timer_need_target">Digite um frame alvo</string>
+    <string name="poke_timer_need_actual">Digite o frame acertado</string>
+    <string name="poke_timer_offset_result">Diferença: %1$s frames (%2$s ms). Correção salva.</string>
+</resources>

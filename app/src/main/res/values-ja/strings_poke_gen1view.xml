@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_gen1view_title">第1世代ビューア（かばん／手持ち／ボックス）</string>
+    <string name="poke_gen1view_refresh">更新</string>
+    <string name="poke_gen1view_not_gen1">動いているゲームは同定できた第1世代ポケモンではないか、この版ではビューア用データが提供されていません。</string>
+    <string name="poke_gen1view_no_data">ゲームのメモリを読めませんでした。</string>
+    <string name="poke_gen1view_bag">かばん</string>
+    <string name="poke_gen1view_party">手持ち</string>
+    <string name="poke_gen1view_box_heading">現在のボックス</string>
+    <string name="poke_gen1view_box_count">%1$d 匹</string>
+    <string name="poke_gen1view_item_qty">ID %1$s × %2$d</string>
+    <string name="poke_gen1view_empty">なし</string>
+    <string name="poke_gen1view_failed">このデータを読めませんでした: %1$s</string>
+    <string name="poke_gen1view_unsupported">この版では提供されていません: %1$s</string>
+    <string name="poke_gen1view_species">No.%1$d %2$s</string>
+    <string name="poke_gen1view_species_unknown">種族 %1$s（不明）</string>
+    <string name="poke_gen1view_moves">わざ: %1$s</string>
+    <string name="poke_gen1view_moves_none">わざ: なし</string>
+
+    <string name="poke_gen1conv_title">第1世代コード変換</string>
+    <string name="poke_gen1conv_variant_label">文字コード表</string>
+    <string name="poke_gen1conv_variant_en">英語</string>
+    <string name="poke_gen1conv_variant_fr_de">フランス語／ドイツ語</string>
+    <string name="poke_gen1conv_variant_it_es">イタリア語／スペイン語</string>
+    <string name="poke_gen1conv_variant_jp">日本語</string>
+    <string name="poke_gen1conv_hex_heading">16進バイト列</string>
+    <string name="poke_gen1conv_hex_hint">16進バイト文字列（例: 5D21C9FF）</string>
+    <string name="poke_gen1conv_convert">変換</string>
+    <string name="poke_gen1conv_copy">コピー</string>
+    <string name="poke_gen1conv_copied">コピーしました</string>
+    <string name="poke_gen1conv_pairs_label">アイテム／個数ペア:</string>
+    <string name="poke_gen1conv_name_label">名前文字列:</string>
+    <string name="poke_gen1conv_name_heading">名前文字列 → 16進</string>
+    <string name="poke_gen1conv_name_hint">名前文字列</string>
+    <string name="poke_gen1conv_pairs_heading">アイテムペア → 16進</string>
+    <string name="poke_gen1conv_pairs_hint">1行に1組: ID（16進） 個数（10進）</string>
+    <string name="poke_gen1conv_error">エラー: %1$s</string>
+    <string name="poke_gen1conv_error_at">エラー: %1$s（位置 %2$d）</string>
+    <string name="poke_gen1conv_reason_invalid_hex_char">16進文字として不正です</string>
+    <string name="poke_gen1conv_reason_odd_hex_length">16進の桁数が奇数です</string>
+    <string name="poke_gen1conv_reason_odd_byte_count">バイト数が奇数です（ペアにできません）</string>
+    <string name="poke_gen1conv_reason_too_many_pairs">ペアが多すぎます（最大20組）</string>
+    <string name="poke_gen1conv_reason_pair_value_out_of_range">ペアの値が範囲外です</string>
+    <string name="poke_gen1conv_reason_unrepresentable_byte">名前文字として表せないバイトです</string>
+    <string name="poke_gen1conv_reason_unrepresentable_char">符号化できない文字です</string>
+    <string name="poke_gen1conv_reason_name_too_long">名前欄に収まらない長さです</string>
+    <string name="poke_gen1conv_reason_pairs_line_invalid">行が「ID 個数」の形式ではありません</string>
+    <string name="poke_gen1conv_reason_unknown">変換に失敗しました</string>
+</resources>

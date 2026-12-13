@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_live_title">Visualizador de equipe ao vivo</string>
+    <string name="poke_live_party">Sua equipe</string>
+    <string name="poke_live_enemy">Oponente</string>
+    <string name="poke_live_unsupported">Este jogo não é compatível. Apenas as versões japonesa e americana de Ruby, Sapphire, Emerald, FireRed e LeafGreen são compatíveis.</string>
+    <string name="poke_live_waiting">Aguardando dados do jogo…</string>
+    <string name="poke_live_unreadable">(ilegível)</string>
+    <string name="poke_live_nature">Natureza: %1$s</string>
+    <string name="poke_live_ivs">IVs: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_live_pid">PID: %1$s</string>
+    <string name="poke_live_shiny_star">★ Brilhante</string>
+    <string name="poke_live_shiny_square">■ Brilhante (quadrado)</string>
+</resources>

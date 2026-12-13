@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_live_title">실시간 파티 뷰어</string>
+    <string name="poke_live_party">아군</string>
+    <string name="poke_live_enemy">상대</string>
+    <string name="poke_live_unsupported">이 게임은 지원되지 않습니다. 루비, 사파이어, 에메랄드, 파이어레드, 리프그린의 일본판과 미국판만 지원됩니다.</string>
+    <string name="poke_live_waiting">게임 데이터를 기다리는 중…</string>
+    <string name="poke_live_unreadable">(읽을 수 없음)</string>
+    <string name="poke_live_nature">성격: %1$s</string>
+    <string name="poke_live_ivs">개체값: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_live_pid">PID: %1$s</string>
+    <string name="poke_live_shiny_star">★ 색이 다른</string>
+    <string name="poke_live_shiny_square">■ 색이 다른 (스퀘어)</string>
+</resources>

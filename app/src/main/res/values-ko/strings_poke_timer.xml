@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_timer_title">프레임 타이머</string>
+    <string name="poke_timer_two_stage">2단계 (FRLG)</string>
+    <string name="poke_timer_pre_cue">예고음 (마지막 10프레임)</string>
+    <string name="poke_timer_target_hint">1000</string>
+    <string name="poke_timer_stage1">1단계 목표 프레임</string>
+    <string name="poke_timer_stage2">2단계 목표 프레임</string>
+    <string name="poke_timer_correction">보정: %1$s 프레임 (%2$s ms)</string>
+    <string name="poke_timer_clear_correction">보정 지우기</string>
+    <string name="poke_timer_correction_cleared">보정을 지웠습니다</string>
+    <string name="poke_timer_remaining">%1$d 프레임 · %2$s 초</string>
+    <string name="poke_timer_start">시작</string>
+    <string name="poke_timer_stop">정지</string>
+    <string name="poke_timer_actual">실제로 맞힌 프레임</string>
+    <string name="poke_timer_actual_hint">1012</string>
+    <string name="poke_timer_record">결과 기록</string>
+    <string name="poke_timer_stage_running">%1$d 단계 실행 중</string>
+    <string name="poke_timer_effective">실효 목표: %1$d 프레임</string>
+    <string name="poke_timer_done">종료</string>
+    <string name="poke_timer_need_target">목표 프레임을 입력하세요</string>
+    <string name="poke_timer_need_actual">맞힌 프레임을 입력하세요</string>
+    <string name="poke_timer_offset_result">오차: %1$s 프레임 (%2$s ms). 보정을 저장했습니다</string>
+</resources>

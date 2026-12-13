@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_timer_title">Timer klatek</string>
+    <string name="poke_timer_two_stage">Dwa etapy (FRLG)</string>
+    <string name="poke_timer_pre_cue">Sygnały ostrzegawcze (ostatnie 10 klatek)</string>
+    <string name="poke_timer_target_hint">1000</string>
+    <string name="poke_timer_stage1">Klatka docelowa etapu 1</string>
+    <string name="poke_timer_stage2">Klatka docelowa etapu 2</string>
+    <string name="poke_timer_correction">Korekta: %1$s klatek (%2$s ms)</string>
+    <string name="poke_timer_clear_correction">Wyczyść korektę</string>
+    <string name="poke_timer_correction_cleared">Korekta wyczyszczona</string>
+    <string name="poke_timer_remaining">%1$d klatek · %2$s s</string>
+    <string name="poke_timer_start">Start</string>
+    <string name="poke_timer_stop">Stop</string>
+    <string name="poke_timer_actual">Faktycznie trafiona klatka</string>
+    <string name="poke_timer_actual_hint">1012</string>
+    <string name="poke_timer_record">Zapisz wynik</string>
+    <string name="poke_timer_stage_running">Etap %1$d w toku</string>
+    <string name="poke_timer_effective">Efektywny cel: %1$d klatek</string>
+    <string name="poke_timer_done">Czas minął</string>
+    <string name="poke_timer_need_target">Wpisz klatkę docelową</string>
+    <string name="poke_timer_need_actual">Wpisz trafioną klatkę</string>
+    <string name="poke_timer_offset_result">Odchylenie: %1$s klatek (%2$s ms). Korekta zapisana.</string>
+</resources>

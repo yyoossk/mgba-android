@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_viewer_title">세이브 포켓몬 보기</string>
+    <string name="poke_viewer_loading">불러오는 중…</string>
+    <string name="poke_viewer_error_no_game">선택된 게임이 없습니다</string>
+    <string name="poke_viewer_error_no_save">세이브 데이터가 없습니다</string>
+    <string name="poke_viewer_error_bad_size">세이브 데이터의 크기가 올바르지 않습니다</string>
+    <string name="poke_viewer_error_invalid">세이브 데이터를 읽을 수 없습니다</string>
+    <string name="poke_viewer_trainer">트레이너: %1$s</string>
+    <string name="poke_viewer_ids">TID: %1$05d / SID: %2$05d</string>
+    <string name="poke_viewer_lang_jp">세이브 언어: 일본어</string>
+    <string name="poke_viewer_lang_overseas">세이브 언어: 해외판</string>
+    <string name="poke_viewer_party">지닌 포켓몬</string>
+    <string name="poke_viewer_boxes">박스</string>
+    <string name="poke_viewer_box">박스 %1$d</string>
+    <string name="poke_viewer_empty_party">지닌 포켓몬이 없습니다</string>
+    <string name="poke_viewer_empty_box">이 박스는 비어 있습니다</string>
+    <string name="poke_viewer_unverified">데이터를 확인할 수 없습니다</string>
+    <string name="poke_viewer_level">Lv%1$d</string>
+    <string name="poke_viewer_shiny_star">색이 다른 (별)</string>
+    <string name="poke_viewer_shiny_square">색이 다른 (사각)</string>
+    <string name="poke_viewer_nature">성격: %1$s</string>
+    <string name="poke_viewer_ivs">개체값: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_viewer_evs">노력값: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_viewer_hidden_power">잠재파워: %1$s %2$d</string>
+    <string name="poke_viewer_pid">PID: %1$s</string>
+</resources>

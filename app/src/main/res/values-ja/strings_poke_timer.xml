@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_timer_title">フレームタイマー</string>
+    <string name="poke_timer_two_stage">2段階（FRLG）</string>
+    <string name="poke_timer_pre_cue">予告音（最後の10フレーム）</string>
+    <string name="poke_timer_target_hint">1000</string>
+    <string name="poke_timer_stage1">1段階目の目標フレーム</string>
+    <string name="poke_timer_stage2">2段階目の目標フレーム</string>
+    <string name="poke_timer_correction">補正： %1$s フレーム（%2$s ms）</string>
+    <string name="poke_timer_clear_correction">補正を消す</string>
+    <string name="poke_timer_correction_cleared">補正を消しました</string>
+    <string name="poke_timer_remaining">残り %1$d フレーム · %2$s 秒</string>
+    <string name="poke_timer_start">開始</string>
+    <string name="poke_timer_stop">停止</string>
+    <string name="poke_timer_actual">実際に当たったフレーム</string>
+    <string name="poke_timer_actual_hint">1012</string>
+    <string name="poke_timer_record">結果を記録</string>
+    <string name="poke_timer_stage_running">%1$d 段階目を実行中</string>
+    <string name="poke_timer_effective">実効目標： %1$d フレーム</string>
+    <string name="poke_timer_done">終了</string>
+    <string name="poke_timer_need_target">目標フレームを入力してください</string>
+    <string name="poke_timer_need_actual">当たったフレームを入力してください</string>
+    <string name="poke_timer_offset_result">ズレ： %1$s フレーム（%2$s ms）。補正を保存しました</string>
+</resources>

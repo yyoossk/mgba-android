@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_gen1guide_title">Guias de instalação da gen. 1</string>
+    <string name="poke_gen1guide_none">Nenhum guia de instalação está documentado para esta versão.</string>
+    <string name="poke_gen1guide_pal_note">Há um roteiro completo documentado para as edições em inglês, francês, alemão, italiano e espanhol (Glitch City Wiki, "Safari Escape Underflow ACE Setups"). As listas de itens, as quantidades e os apelidos diferem por idioma e versão: siga sempre a tabela do seu idioma e da sua versão. Esta tela é um resumo; trabalhe com o guia completo publicado.</string>
+    <string name="poke_gen1guide_step">%1$d. %2$s</string>
+    <string name="poke_gen1guide_jp_rgb_title">JP Vermelho / Verde / Azul: glitch Select ao RAM Writer</string>
+    <string name="poke_gen1guide_jp_yellow_nsc_title">JP Amarelo: RAM Writer sem corrupção de save</string>
+    <string name="poke_gen1guide_jp_yellow_sram_title">JP Amarelo: rota do glitch SRAM</string>
+    <string name="poke_gen1guide_en_rb_title">EN Vermelho / Azul: underflow de itens para 8F</string>
+    <string name="poke_gen1guide_en_yellow_title">EN Amarelo: underflow de itens para ws m</string>
+    <string name="poke_gen1guide_pal_title">Versões europeias: da fuga do Safari ao Nickname Writer</string>
+    <string-array name="poke_gen1guide_jp_rgb_steps">
+        <item>O glitch Select existe apenas em JP Vermelho, Verde e Azul (corrigido em JP Amarelo e em todas as localizações).</item>
+        <item>Na mochila, pressione Select em um item (o cursor fica branco) e saia com B, B. A troca pendente não é apagada.</item>
+        <item>Abra outra lista (a lista de Pokémon via batalha, Day Care, Avaliador de Nomes ou troca, ou a lista de movimentos em batalha) e troque: a troca pendente é aplicada ali.</item>
+        <item>Crie qualquer item glitch com as trocas de criação, incluindo os itens ACE ５かい (0x5A) e なかよしバッヂ (0x67).</item>
+        <item>５かい executa em D123 (dados da equipe). Organize a equipe para que um salto relativo caia em uma região controlável.</item>
+        <item>なかよしバッヂ executa em D983 (contagem de Safari Balls), seguido dos dados do Day Care. Deposite um Pokémon apelidado 「パパて○○」 para que os bytes do apelido formem o salto/código.</item>
+        <item>Rota completa do flag3 (jogo novo): nome do rival 「レレレオ」 e jogue até Celadon.</item>
+        <item>Select no item 2 da mochila, entre em uma batalha selvagem, abra a tela da equipe e escolha o Pokémon 1. O terminador 0xFF da equipe é perdido.</item>
+        <item>Porta Dokokashira: ande 48–49 passos em Pallet e entre na casa do rival para ser teletransportado à Rota 16. Vá à Loja de Departamentos de Celadon.</item>
+        <item>Compre a lista de compras documentada. Com o mecanismo de dano de veneno na equipe fantasma, o slot 8 vira Antídoto ×255; venda para fixar o dinheiro em 26725/26750 (slot 22 da mochila expandida = なかよしバッヂ).</item>
+        <item>Troque os slots 1 e 2 da mochila quatro vezes: dry underflow (contagem de 3 para 255).</item>
+        <item>Troque o slot 1 com o 22, o 25 com o 26 e o 24 com o 76. Pegue o elevador até o terraço da Mansão de Celadon.</item>
+        <item>Obtenha Eevee repetidamente e dê os 26 apelidos documentados. Seus bytes são o programa do RAM Writer simplificado.</item>
+        <item>Deposite o Eevee 「ーゆてぽん」 como slot 2 da equipe e use なかよしバッヂ: o RAM Writer simplificado é executado.</item>
+        <item>Digite com ele o RAM Writer completo em D5E9–D661 (D5EA = 79 no RG v1.0, 67 no RG v1.1/VC, 8F no Azul). Aplique o patch D984–D989 para 00 00 00 C3 2C D6 para que なかよしバッヂ inicie diretamente o RAM Writer completo.</item>
+        <item>Variante com save existente: apelidos de box de 20–21 Pokémon carregam o código em vez dos apelidos de Eevee. Select no item 13 para expandir a mochila.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_jp_yellow_nsc_steps">
+        <item>O glitch Select foi corrigido em JP Amarelo. Use a rota do flag3 «RAM Writer sem corrupção de save».</item>
+        <item>Jogo novo: nome do jogador 「がんョぜメ」, rival 「オオオオ」. Jogue até Pewter.</item>
+        <item>Capture 19 Pokémon. Dê aos 5 primeiros os apelidos documentados (「がやぜふづ」「よれづぼて」「づヅモめデ」「がんぜゆの」「ゲぼんだー」).</item>
+        <item>Fuga de treinador: use uma Escape Rope no instante em que o 3º Caçador de Insetos da Floresta de Viridian te avistar.</item>
+        <item>Deposite de forma que o Box 2 tenha 19 Pokémon com esses apelidos como #15–19. Salve por uma troca de box e deixe-se guiar ao Museu de Pewter.</item>
+        <item>Veja o Mapa na casa de Pewter e entre na Floresta de Viridian sem abrir o menu. O apelido do 19º Pokémon do box é executado como programa (ACE de caixa de texto).</item>
+        <item>Esse programa expande a mochila e escreve C3 04 DE em D4CA+, armando はやぶさバッヂ (0x65). Ele aparece como slot 26 da mochila expandida após definir as opções: texto lento, animações ligadas, estilo Set, Fone 2.</item>
+        <item>Use os apelidos de Eevee infinito (「ヅずゆデの」「ゴづ」「がやぜカ」) mais 20 outros apelidos de Eevee para instalar o RAM Writer simplificado.</item>
+        <item>Digite o RAM Writer completo a partir de D5E9 (D5EA = 3F na v1.0, 40 na v1.1–1.3). Patch de início direto: v1.0 DDCA–DDCC = C3 2C D6; v1.1+ D4CA–D4D0 = 0E 62 04 09 E9 63 FF. Não retire os itens do PC em D4B9–D4C9.</item>
+        <item>かいがらバッヂ (0x63) também executa os dados do box em D9B2, mas nenhum procedimento de instalação concreto está documentado para ele.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_jp_yellow_sram_steps">
+        <item>Outra rota documentada (flag3): apague os dados salvos e defina o nome do rival como 「て んオオ」.</item>
+        <item>Dispare o glitch SRAM (reset físico em menos de 0,5 s após o Sim): a equipe vira 255.</item>
+        <item>Troque a equipe #6 com #9: underflow de itens.</item>
+        <item>Deposite dos slots expandidos 1/22/23/24 com o PC do quarto. Troque o slot 25 com o 34 para chegar à sala do Eevee da Mansão de Celadon.</item>
+        <item>Mude as opções para que o slot 26 = はやぶさバッヂ. Três Eevee apelidados dão Eevee infinito.</item>
+        <item>23 apelidos instalam o RAM Writer compacto. O writer completo vai em D9B4–DA5E.</item>
+        <item>Mude as opções para que o slot 26 = かいがらバッヂ, que então inicia o RAM Writer completo.</item>
+        <item>Uma variante sem SRAM está documentada na mesma página: nome do jogador 「がんョぜレ」, 19 capturas apelidadas no Box 1, fuga de treinador com Escape Rope, Box 2 cheio de 30 Rattata apelidados. Writer em DCE0–DD66; na v1.0 o byte DD17 muda para 3F.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_en_rb_steps">
+        <item>Não há glitch Select em EN Vermelho/Azul (corrigido em todas as localizações).</item>
+        <item>Consiga uma pilha ×255: encontre MissingNo./\'M pelo glitch do velho com o item-alvo no slot 6 da mochila (+128 por encontro, repita até 255).</item>
+        <item>Dry underflow: arrume [descartável, descartável, item ×255] nos slots 1–3. Jogue fora tudo abaixo do slot 3 (contagem 3). Jogue fora os dois itens do topo (contagem 1). Jogue fora 253 da primeira pilha (para ×2). Troque os slots 1 e 2 (contagem 0). Troque 1 e 2 de novo (contagem 255: mochila expandida).</item>
+        <item>Alternativa por evento: com um item barato no slot 1 e qualquer item ×255 no slot 2, jogue fora o slot 1 até o menu parar de responder (contagem 0) e deixe um evento remover um item (a bebida do guarda de Saffron ou o Fóssil de Cinnabar): a contagem cai para 255 por underflow.</item>
+        <item>Extrair o próprio 8F da mochila expandida não está documentado passo a passo nas fontes lidas. O enunciado documentado é apenas: obter uma mochila expandida e então encontrar o item glitch na coordenada X (truque do mapa em loop de Celadon) ou em itens errantes.</item>
+        <item>Bootstrap da equipe (configuração de PP do Tentacool): 2–5 Pokémon, Tentacool primeiro, Onix segundo. Os PP restantes / PP Ups do Tentacool devem ser 33 (0), 34 (0), 19 (3), 41 (3) para os movimentos 1–4.</item>
+        <item>A execução corre a partir de D163 e cai no slot 3 da mochila (D322).</item>
+        <item>Coloque 8F (0x5D) no slot 1, o payload como pares de itens a partir do slot 3, e use 8F.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_en_yellow_steps">
+        <item>Consiga uma mochila expandida por underflow de itens / dry underflow (mesma família de EN Vermelho/Azul).</item>
+        <item>ws m (0x63) está documentado como obtível pelo glitch de underflow de itens.</item>
+        <item>Bootstrap documentado mais simples: o box atual contém 2, 3, 4, 5, 9, 11, 12, 13, 19 ou 20 Pokémon. O slot 1 do box é Tentacool, o slot 2 é Drowzee.</item>
+        <item>Os PP do Tentacool devem ser 33/33/19/41 com 3 PP Ups nos movimentos 3–4 (ex. Constrict 33/35, Poison Sting 33/35, Surf 19/24, Cut 41/48).</item>
+        <item>A execução corre a partir dos dados do box atual (DA7F) e salta ao slot 3 da mochila (D321).</item>
+        <item>Uma configuração de 10 Pokémon / 9 específicos também está documentada (os bytes de espécie executam a partir de DA7F e terminam com um salto para D321). Existe também uma variante de 11 Pokémon / 8 específicos.</item>
+        <item>Coloque o payload como pares de itens a partir do slot 3 da mochila e use ws m.</item>
+        <item>Alternativa exclusiva do Amarelo: o ACE do glitch do Pikachu fora da tela está documentado como existente, mas seu procedimento completo não está transcrito na pesquisa.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_pal_steps">
+        <item>Preparação: um Pokémon que saiba Corte (Cut), um Pokémon que saiba Voo (Fly) e pelo menos uma vaga livre na equipe. Salve antes de entrar na Zona Safari.</item>
+        <item>Fuga do Safari: entre na Zona Safari, caminhe até a Área 3 e saia pela entrada da Área 2. O jogo continua considerando que você está dentro da Zona Safari.</item>
+        <item>Viaje como o guia descreve e entre na cidade glitch (o mapa da Zona Safari carregado com dados de outra área), usando Corte onde o guia indicar.</item>
+        <item>Na cidade glitch, obtenha uma pilha de itens ×0 e provoque o underflow do inventário: a mochila se estende para outras áreas de memória.</item>
+        <item>Vá até a Cidade de Celadon e colete da mochila expandida os itens exatos da tabela do seu idioma e da sua versão (Red/Blue ou Yellow).</item>
+        <item>Organize os itens coletados na ordem e nas quantidades documentadas: juntos eles formam o Nickname Writer e seus dados.</item>
+        <item>Coloque em Eevee os apelidos exatos da tabela do seu idioma e da sua versão para instalar o Nickname Writer.</item>
+        <item>Depois, usar o item Nickname Writer executa o código escrito como apelido de um Pokémon.</item>
+        <item>Termine com os códigos de limpeza da tabela do seu idioma e da sua versão (eles reparam efeitos colaterais, como as flags da Pokédex) e salve.</item>
+    </string-array>
+</resources>

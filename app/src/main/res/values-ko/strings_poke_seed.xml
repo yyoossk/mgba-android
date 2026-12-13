@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pg_pokeSeedOverlay_title">포켓몬 3세대 시드 표시</string>
+    <string name="pg_pokeSeedOverlay_summary">게임 화면에 현재 RNG 시드를 표시합니다. 포켓몬 루비·사파이어·에메랄드·파이어레드·리프그린(일본판·북미판)만 지원합니다.</string>
+    <string name="pgm_pokeSeedOverlay_title">포켓몬 3세대 시드 표시</string>
+</resources>

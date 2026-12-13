@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ダークモードのダイアログ専用色。ブランド色 #6A4BC4 と同じ色相（約255°）の明るい色。
+         暗いダイアログ面（#1D1B20 / #2B2930）に対してコントラスト比 約10.1 / 約8.5、
+         有機ELの真っ黒（#000000）に対して 約12.4 を確保する -->
+    <color name="dialog_accent">#CDBFF5</color>
+</resources>

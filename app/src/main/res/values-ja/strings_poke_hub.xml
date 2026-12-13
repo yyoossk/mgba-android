@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_hub_title">ポケモン</string>
+    <string name="poke_hub_f1_save_viewer">セーブビューア</string>
+    <string name="poke_hub_f3_frame_search">フレーム検索</string>
+    <string name="poke_hub_f4_timer">フレームタイマー</string>
+    <string name="poke_hub_f5_reverse">フレーム逆引き</string>
+    <string name="poke_hub_f6_calc_gen3">第3世代 計算機</string>
+    <string name="poke_hub_f6_calc_gen2">第2世代 計算機</string>
+    <string name="poke_hub_f7_gen2_viewer">第2世代 ビューア</string>
+    <string name="poke_hub_f8_live_viewer">ライブビューア</string>
+    <string name="poke_hub_seed_label">シード</string>
+</resources>

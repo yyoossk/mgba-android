@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_gen1guide_title">Przewodniki instalacji gen. 1</string>
+    <string name="poke_gen1guide_none">Dla tej wersji nie udokumentowano przewodnika instalacji.</string>
+    <string name="poke_gen1guide_pal_note">Kompletna droga jest udokumentowana dla edycji angielskiej, francuskiej, niemieckiej, włoskiej i hiszpańskiej (Glitch City Wiki, „Safari Escape Underflow ACE Setups“). Listy przedmiotów, ilości i pseudonimy różnią się w zależności od języka i wersji: zawsze postępuj według tabeli swojego języka i swojej wersji. Ten ekran to skrót; pracuj z pełnym opublikowanym przewodnikiem.</string>
+    <string name="poke_gen1guide_step">%1$d. %2$s</string>
+    <string name="poke_gen1guide_jp_rgb_title">JP Czerwona / Zielona / Niebieska: glitch Select do RAM Writera</string>
+    <string name="poke_gen1guide_jp_yellow_nsc_title">JP Żółta: RAM Writer bez uszkodzenia zapisu</string>
+    <string name="poke_gen1guide_jp_yellow_sram_title">JP Żółta: przebieg glitcha SRAM</string>
+    <string name="poke_gen1guide_en_rb_title">EN Czerwona / Niebieska: underflow przedmiotów do 8F</string>
+    <string name="poke_gen1guide_en_yellow_title">EN Żółta: underflow przedmiotów do ws m</string>
+    <string name="poke_gen1guide_pal_title">Wersje europejskie: od ucieczki z Safari do Nickname Writer</string>
+    <string-array name="poke_gen1guide_jp_rgb_steps">
+        <item>Glitch Select istnieje tylko w JP Czerwonej, Zielonej i Niebieskiej (poprawiony w JP Żółtej i wszystkich lokalizacjach).</item>
+        <item>W plecaku naciśnij Select na przedmiocie (kursor stanie się biały), potem wyjdź przez B, B. Oczekująca zamiana nie jest czyszczona.</item>
+        <item>Otwórz inną listę (listę Pokémon przez walkę, przedszkole, oceniającego imiona lub wymianę, albo listę ruchów w walce) i zamień: oczekująca zamiana zostanie tam zastosowana.</item>
+        <item>Zamianami tworzenia przedmiotów stwórz dowolny przedmiot glitch, w tym przedmioty ACE ５かい (0x5A) i なかよしバッヂ (0x67).</item>
+        <item>５かい wykonuje kod pod D123 (dane drużyny). Ułóż drużynę tak, aby skok względny wylądował w kontrolowanym obszarze.</item>
+        <item>なかよしバッヂ wykonuje kod pod D983 (liczba Safari Balli), po czym następują dane przedszkola. Oddaj Pokémona o pseudonimie 「パパて○○」, aby bajty jego pseudonimu utworzyły skok/kod.</item>
+        <item>Pełny przebieg flag3 (nowa gra): imię rywala 「レレレオ」, graj do Celadon.</item>
+        <item>Select na przedmiocie 2 w plecaku, wejdź w dziką walkę, otwórz ekran drużyny i wybierz Pokémona 1. Terminator drużyny 0xFF zostaje utracony.</item>
+        <item>Drzwi Dokokashira: przejdź 48–49 kroków w Pallet i wejdź do domu rywala, aby przenieść się na Trasę 16. Idź do domu towarowego w Celadon.</item>
+        <item>Kup udokumentowaną listę zakupów. Dzięki mechanice obrażeń od trucizny wobec widmowej drużyny slot 8 stanie się Antidotum ×255; sprzedaj, aby ustawić pieniądze na 26725/26750 (slot 22 rozszerzonego plecaka = なかよしバッヂ).</item>
+        <item>Zamień sloty 1 i 2 plecaka cztery razy: dry underflow (liczba z 3 do 255).</item>
+        <item>Zamień slot 1 z 22, slot 25 z 26, slot 24 z 76. Wjedź windą na dach rezydencji w Celadon.</item>
+        <item>Wielokrotnie zdobywaj Eevee i nadawaj 26 udokumentowanych pseudonimów. Ich bajty są programem uproszczonego RAM Writera.</item>
+        <item>Oddaj Eevee 「ーゆてぽん」 jako slot 2 drużyny i użyj なかよしバッヂ: uproszczony RAM Writer się uruchomi.</item>
+        <item>Wpisz nim pełny RAM Writer pod D5E9–D661 (D5EA = 79 w RG v1.0, 67 w RG v1.1/VC, 8F w Niebieskiej). Załataj D984–D989 na 00 00 00 C3 2C D6, aby なかよしバッヂ uruchamiał pełny RAM Writer bezpośrednio.</item>
+        <item>Wariant istniejącego zapisu: pseudonimy z boxa 20–21 Pokémon niosą kod zamiast pseudonimów Eevee. Select na przedmiocie 13 rozszerza plecak.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_jp_yellow_nsc_steps">
+        <item>Glitch Select jest poprawiony w JP Żółtej. Użyj przebiegu flag3 „RAM Writer bez uszkodzenia zapisu”.</item>
+        <item>Nowa gra: imię gracza 「がんョぜメ」, rywala 「オオオオ」. Graj do Pewter.</item>
+        <item>Złap 19 Pokémon. Pierwszym 5 nadaj udokumentowane pseudonimy (「がやぜふづ」「よれづぼて」「づヅモめデ」「がんぜゆの」「ゲぼんだー」).</item>
+        <item>Ucieczka od trenera: użyj Liny Ucieczki w chwili, gdy 3. łowca owadów w Lesie Viridian cię zauważy.</item>
+        <item>Oddaj tak, aby Box 2 zawierał 19 Pokémon z tymi pseudonimami jako #15–19. Zapisz przez zmianę boxa i daj się zaprowadzić do muzeum w Pewter.</item>
+        <item>Obejrzyj Mapę Miasta w domu w Pewter, potem wejdź do Lasu Viridian bez otwierania menu. Pseudonim 19. Pokémona z boxa wykona się jako program (ACE pola tekstowego).</item>
+        <item>Ten program rozszerza plecak i zapisuje C3 04 DE od D4CA, uzbrajając はやぶさバッヂ (0x65). Pojawi się jako slot 26 rozszerzonego plecaka po ustawieniu opcji: tekst wolny, animacje wł., styl Set, słuchawki 2.</item>
+        <item>Użyj pseudonimów nieskończonych Eevee (「ヅずゆデの」「ゴづ」「がやぜカ」) oraz 20 kolejnych pseudonimów Eevee, aby zainstalować uproszczony RAM Writer.</item>
+        <item>Wpisz pełny RAM Writer od D5E9 (D5EA = 3F w v1.0, 40 w v1.1–1.3). Łatka bezpośredniego startu: v1.0 DDCA–DDCC = C3 2C D6; v1.1+ D4CA–D4D0 = 0E 62 04 09 E9 63 FF. Nie wypłacaj przedmiotów z PC pod D4B9–D4C9.</item>
+        <item>かいがらバッヂ (0x63) również wykonuje dane boxa pod D9B2, ale nie udokumentowano dla niego konkretnej procedury instalacji.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_jp_yellow_sram_steps">
+        <item>Inny udokumentowany przebieg (flag3): usuń dane zapisu i ustaw imię rywala 「て んオオ」.</item>
+        <item>Wywołaj glitch SRAM (twardy reset w mniej niż 0,5 s po „Tak”): drużyna stanie się 255.</item>
+        <item>Zamień Pokémona drużyny #6 z #9: underflow przedmiotów.</item>
+        <item>Oddaj z rozszerzonych slotów 1/22/23/24 przez PC w pokoju. Zamień slot 25 z 34, aby dotrzeć do pokoju Eevee w rezydencji w Celadon.</item>
+        <item>Zmień opcje tak, aby slot 26 = はやぶさバッヂ. Trzy Eevee z pseudonimami dają nieskończone Eevee.</item>
+        <item>23 pseudonimy instalują kompaktowy RAM Writer. Pełny writer trafia pod D9B4–DA5E.</item>
+        <item>Zmień opcje tak, aby slot 26 = かいがらバッヂ, który wtedy uruchamia pełny RAM Writer.</item>
+        <item>Na tej samej stronie udokumentowano wariant bez SRAM: imię gracza 「がんョぜレ」, 19 złapanych z pseudonimami w Boxie 1, ucieczka od trenera Liną, Box 2 wypełniony 30 Rattatami z pseudonimami. Writer pod DCE0–DD66; w v1.0 bajt DD17 zmienia się na 3F.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_en_rb_steps">
+        <item>W EN Czerwonej/Niebieskiej nie ma glitcha Select (poprawiony we wszystkich lokalizacjach).</item>
+        <item>Zdobądź stos ×255: spotkaj MissingNo./\'M glitchem starca, mając docelowy przedmiot w slocie 6 plecaka (+128 na spotkanie, powtarzaj do 255).</item>
+        <item>Dry underflow: ułóż [wyrzucalny, wyrzucalny, przedmiot ×255] w slotach 1–3. Wyrzuć wszystko poniżej slotu 3 (liczba 3). Wyrzuć dwa górne przedmioty (liczba 1). Wyrzuć 253 z pierwszego stosu (do ×2). Zamień sloty 1 i 2 (liczba 0). Zamień 1 i 2 ponownie (liczba 255: rozszerzony plecak).</item>
+        <item>Alternatywa zdarzeniowa: z tanim przedmiotem w slocie 1 i dowolnym przedmiotem ×255 w slocie 2 wyrzucaj slot 1, aż menu przestanie reagować (liczba 0), potem pozwól zdarzeniu usunąć przedmiot (napój dla strażnika Saffron lub skamielina z Cinnabar): liczba spadnie do 255.</item>
+        <item>Wyciągnięcie samego 8F z rozszerzonego plecaka nie jest udokumentowane krok po kroku w przeczytanych źródłach. Udokumentowane jest tylko: zdobyć rozszerzony plecak, potem znaleźć przedmiot glitch we współrzędnej X (sztuczka zapętlonej mapy Celadon) lub wśród wędrujących przedmiotów.</item>
+        <item>Bootstrap drużyny (konfiguracja PP Tentacoola): 2–5 Pokémon, Tentacool pierwszy, Onix drugi. Pozostałe PP / PP Upy Tentacoola muszą wynosić 33 (0), 34 (0), 19 (3), 41 (3) dla ruchów 1–4.</item>
+        <item>Wykonanie biegnie od D163 i ląduje w slocie 3 plecaka (D322).</item>
+        <item>Umieść 8F (0x5D) w slocie 1, ładunek jako pary przedmiotów od slotu 3 i użyj 8F.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_en_yellow_steps">
+        <item>Zdobądź rozszerzony plecak przez underflow przedmiotów / dry underflow (ta sama rodzina co EN Czerwona/Niebieska).</item>
+        <item>ws m (0x63) jest udokumentowane jako możliwe do zdobycia glitchem underflow przedmiotów.</item>
+        <item>Najprostszy udokumentowany bootstrap: bieżący box zawiera 2, 3, 4, 5, 9, 11, 12, 13, 19 lub 20 Pokémon. Slot 1 boxa to Tentacool, slot 2 to Drowzee.</item>
+        <item>PP Tentacoola muszą wynosić 33/33/19/41 przy 3 PP Upach na ruchach 3–4 (np. Constrict 33/35, Poison Sting 33/35, Surf 19/24, Cut 41/48).</item>
+        <item>Wykonanie biegnie od danych bieżącego boxa (DA7F) i skacze do slotu 3 plecaka (D321).</item>
+        <item>Udokumentowana jest też konfiguracja 10 Pokémon / 9 konkretnych (bajty gatunków wykonują się od DA7F i kończą skokiem do D321). Istnieje też wariant 11 Pokémon / 8 konkretnych.</item>
+        <item>Umieść ładunek jako pary przedmiotów od slotu 3 plecaka i użyj ws m.</item>
+        <item>Alternatywa tylko dla Żółtej: ACE glitcha Pikachu poza ekranem jest udokumentowane jako istniejące, ale jego pełna procedura nie jest przepisana w badaniach.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_pal_steps">
+        <item>Przygotowanie: Pokémon znający Cięcie (Cut), Pokémon znający Latanie (Fly) i co najmniej jedno wolne miejsce w drużynie. Zapisz grę przed wejściem do Strefy Safari.</item>
+        <item>Ucieczka z Safari: wejdź do Strefy Safari, dojdź do obszaru 3 i wyjdź wejściem obszaru 2. Gra nadal traktuje cię jako przebywającego w Strefie Safari.</item>
+        <item>Podróżuj tak, jak opisuje przewodnik, i wejdź do miasta glitchy (mapa Strefy Safari wczytana z danymi innego obszaru), używając Cięcia tam, gdzie wskazuje przewodnik.</item>
+        <item>W mieście glitchy zdobądź stos przedmiotów ×0 i wywołaj underflow ekwipunku: plecak rozszerzy się na inne obszary pamięci.</item>
+        <item>Udaj się do Celadon i zbierz z rozszerzonego plecaka dokładnie przedmioty z tabeli swojego języka i wersji (Red/Blue lub Yellow).</item>
+        <item>Ułóż zebrane przedmioty w udokumentowanej kolejności i ilościach: razem tworzą Nickname Writer i jego dane.</item>
+        <item>Nadaj Eevee dokładnie pseudonimy z tabeli swojego języka i wersji, aby zainstalować Nickname Writer.</item>
+        <item>Od tej pory użycie przedmiotu Nickname Writer wykonuje kod zapisany jako pseudonim Pokémona.</item>
+        <item>Zakończ kodami czyszczącymi z tabeli swojego języka i wersji (naprawiają skutki uboczne, np. flagi Pokédexu) i zapisz grę.</item>
+    </string-array>
+</resources>

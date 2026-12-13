@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_hub_title">포켓몬</string>
+    <string name="poke_hub_f1_save_viewer">세이브 뷰어</string>
+    <string name="poke_hub_f3_frame_search">프레임 검색</string>
+    <string name="poke_hub_f4_timer">프레임 타이머</string>
+    <string name="poke_hub_f5_reverse">프레임 역검색</string>
+    <string name="poke_hub_f6_calc_gen3">3세대 계산기</string>
+    <string name="poke_hub_f6_calc_gen2">2세대 계산기</string>
+    <string name="poke_hub_f7_gen2_viewer">2세대 뷰어</string>
+    <string name="poke_hub_f8_live_viewer">라이브 뷰어</string>
+    <string name="poke_hub_seed_label">시드</string>
+</resources>

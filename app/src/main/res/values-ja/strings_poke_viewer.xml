@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_viewer_title">セーブのポケモン表示</string>
+    <string name="poke_viewer_loading">読み込み中…</string>
+    <string name="poke_viewer_error_no_game">ゲームが選ばれていません</string>
+    <string name="poke_viewer_error_no_save">セーブデータが見つかりません</string>
+    <string name="poke_viewer_error_bad_size">セーブデータの大きさが正しくありません</string>
+    <string name="poke_viewer_error_invalid">セーブデータを読み取れませんでした</string>
+    <string name="poke_viewer_trainer">トレーナー: %1$s</string>
+    <string name="poke_viewer_ids">TID: %1$05d / SID: %2$05d</string>
+    <string name="poke_viewer_lang_jp">セーブの言語: 日本語</string>
+    <string name="poke_viewer_lang_overseas">セーブの言語: 海外版</string>
+    <string name="poke_viewer_party">手持ち</string>
+    <string name="poke_viewer_boxes">ボックス</string>
+    <string name="poke_viewer_box">ボックス %1$d</string>
+    <string name="poke_viewer_empty_party">手持ちはいません</string>
+    <string name="poke_viewer_empty_box">このボックスは空です</string>
+    <string name="poke_viewer_unverified">データを確認できません</string>
+    <string name="poke_viewer_level">Lv%1$d</string>
+    <string name="poke_viewer_shiny_star">色違い（星）</string>
+    <string name="poke_viewer_shiny_square">色違い（四角）</string>
+    <string name="poke_viewer_nature">性格: %1$s</string>
+    <string name="poke_viewer_ivs">個体値: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_viewer_evs">努力値: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_viewer_hidden_power">めざめるパワー: %1$s %2$d</string>
+    <string name="poke_viewer_pid">PID: %1$s</string>
+</resources>

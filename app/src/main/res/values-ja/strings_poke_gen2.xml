@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_gen2_title">第2世代セーブ DV ビューア</string>
+    <string name="poke_gen2_loading">読み込み中…</string>
+    <string name="poke_gen2_no_game">まだ遊んだゲームが無いため、表示するセーブがありません。</string>
+    <string name="poke_gen2_no_save">今のゲームのセーブファイルがありません。</string>
+    <string name="poke_gen2_refused">このセーブは読みませんでした: %1$s</string>
+    <string name="poke_gen2_invalid">このセーブを読めませんでした: %1$s</string>
+    <string name="poke_gen2_player">プレイヤー: %1$s（ID %2$d）· %3$s</string>
+    <string name="poke_gen2_version_gs">金・銀</string>
+    <string name="poke_gen2_version_crystal">クリスタル</string>
+    <string name="poke_gen2_party">手持ち</string>
+    <string name="poke_gen2_box">ボックス %1$d（%2$d 匹）</string>
+    <string name="poke_gen2_empty">なし</string>
+    <string name="poke_gen2_mon">No.%1$d %2$s Lv.%3$d</string>
+    <string name="poke_gen2_mon_named">No.%1$d %2$s（%3$s）Lv.%4$d</string>
+    <string name="poke_gen2_dvs">DV HP %1$d · こうげき %2$d · ぼうぎょ %3$d · すばやさ %4$d · とくしゅ %5$d</string>
+    <string name="poke_gen2_hp">めざめるパワー: %1$s・威力 %2$d</string>
+    <string name="poke_gen2_shiny">★ 色違い</string>
+    <string name="poke_gen2_no_gender_note">性別は表示していません: 種族ごとの性別比の検証済みの表がこのアプリに無いためです。</string>
+    <string name="poke_gen2_boxes_unsupported_jp">日本語版セーブのボックス表示はまだ対応していません。</string>
+    <string name="poke_gen2_unsupported_game">このゲームは第2世代ビューアに対応していません。</string>
+</resources>

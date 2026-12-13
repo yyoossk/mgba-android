@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pg_pokeSeedOverlay_title">ポケモン第3世代 シード表示</string>
+    <string name="pg_pokeSeedOverlay_summary">ゲーム画面に現在の乱数シードを表示します。ポケモン ルビー・サファイア・エメラルド・ファイアレッド・リーフグリーン（日本版・北米版）のみ対応します。</string>
+    <string name="pgm_pokeSeedOverlay_title">ポケモン第3世代 シード表示</string>
+</resources>
