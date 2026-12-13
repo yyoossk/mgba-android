@@ -1329,6 +1329,8 @@
     <string name="cloud_syncing">同期しています…</string>
     <string name="cloud_done">同期が終わりました</string>
     <string name="cloud_failed">同期に失敗しました</string>
+    <string name="cloud_signin_failed">サインインに失敗しました（エラー %1$d）</string>
+    <string name="cloud_signin_failed_plain">サインインに失敗しました</string>
     <string name="cloud_need_signin">先にサインインしてください</string>
     <string name="cloud_not_registered">このアプリはまだ Google Cloud に登録されていないため、Google ドライブ同期は使えません。先に Google Cloud Console で、パッケージ名と署名証明書（SHA-1）の登録が必要です。</string>
     <string name="cloud_not_registered_short">Google Cloud への登録がまだです</string>

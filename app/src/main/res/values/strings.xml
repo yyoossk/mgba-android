@@ -1329,6 +1329,8 @@
     <string name="cloud_syncing">Syncing…</string>
     <string name="cloud_done">Sync complete</string>
     <string name="cloud_failed">Sync failed</string>
+    <string name="cloud_signin_failed">Sign-in failed (error %1$d)</string>
+    <string name="cloud_signin_failed_plain">Sign-in failed</string>
     <string name="cloud_need_signin">Sign in first</string>
     <string name="cloud_not_registered">This app is not registered with Google Cloud yet, so Google Drive sync cannot be used. The package name and signing certificate (SHA-1) must be registered in Google Cloud Console first.</string>
     <string name="cloud_not_registered_short">Not registered with Google Cloud yet</string>
