@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_live_title">Просмотр команды в реальном времени</string>
+    <string name="poke_live_party">Ваша команда</string>
+    <string name="poke_live_enemy">Противник</string>
+    <string name="poke_live_unsupported">Эта игра не поддерживается. Поддерживаются только японские и американские версии Ruby, Sapphire, Emerald, FireRed и LeafGreen.</string>
+    <string name="poke_live_waiting">Ожидание данных игры…</string>
+    <string name="poke_live_unreadable">(не читается)</string>
+    <string name="poke_live_nature">Характер: %1$s</string>
+    <string name="poke_live_ivs">IV: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_live_pid">PID: %1$s</string>
+    <string name="poke_live_shiny_star">★ Блестящий</string>
+    <string name="poke_live_shiny_square">■ Блестящий (квадрат)</string>
+</resources>

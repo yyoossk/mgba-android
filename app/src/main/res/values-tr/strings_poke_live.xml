@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_live_title">Canlı parti görüntüleyici</string>
+    <string name="poke_live_party">Senin partin</string>
+    <string name="poke_live_enemy">Rakip</string>
+    <string name="poke_live_unsupported">Bu oyun desteklenmiyor. Yalnızca Ruby, Sapphire, Emerald, FireRed ve LeafGreen’in Japon ve ABD sürümleri desteklenir.</string>
+    <string name="poke_live_waiting">Oyun verileri bekleniyor…</string>
+    <string name="poke_live_unreadable">(okunamıyor)</string>
+    <string name="poke_live_nature">Doğa: %1$s</string>
+    <string name="poke_live_ivs">IV: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_live_pid">PID: %1$s</string>
+    <string name="poke_live_shiny_star">★ Parlak</string>
+    <string name="poke_live_shiny_square">■ Parlak (kare)</string>
+</resources>

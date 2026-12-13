@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_timer_title">ตัวจับเวลาเฟรม</string>
+    <string name="poke_timer_two_stage">สองขั้นตอน (FRLG)</string>
+    <string name="poke_timer_pre_cue">เสียงเตือนล่วงหน้า (10 เฟรมสุดท้าย)</string>
+    <string name="poke_timer_target_hint">1000</string>
+    <string name="poke_timer_stage1">เฟรมเป้าหมายขั้นที่ 1</string>
+    <string name="poke_timer_stage2">เฟรมเป้าหมายขั้นที่ 2</string>
+    <string name="poke_timer_correction">ค่าแก้: %1$s เฟรม (%2$s มิลลิวินาที)</string>
+    <string name="poke_timer_clear_correction">ล้างค่าแก้</string>
+    <string name="poke_timer_correction_cleared">ล้างค่าแก้แล้ว</string>
+    <string name="poke_timer_remaining">%1$d เฟรม · %2$s วิ</string>
+    <string name="poke_timer_start">เริ่ม</string>
+    <string name="poke_timer_stop">หยุด</string>
+    <string name="poke_timer_actual">เฟรมที่ทำได้จริง</string>
+    <string name="poke_timer_actual_hint">1012</string>
+    <string name="poke_timer_record">บันทึกผล</string>
+    <string name="poke_timer_stage_running">กำลังทำขั้นที่ %1$d</string>
+    <string name="poke_timer_effective">เป้าหมายจริง: %1$d เฟรม</string>
+    <string name="poke_timer_done">หมดเวลา</string>
+    <string name="poke_timer_need_target">กรุณาใส่เฟรมเป้าหมาย</string>
+    <string name="poke_timer_need_actual">กรุณาใส่เฟรมที่ทำได้</string>
+    <string name="poke_timer_offset_result">ส่วนต่าง: %1$s เฟรม (%2$s มิลลิวินาที) บันทึกค่าแก้แล้ว</string>
+</resources>

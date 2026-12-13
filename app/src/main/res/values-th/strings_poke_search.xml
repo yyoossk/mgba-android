@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_search_title">ค้นหาเฟรม Gen 3</string>
+    <string name="poke_search_mode_search">ค้นหา</string>
+    <string name="poke_search_mode_reverse">ค้นหาย้อนกลับ</string>
+    <string name="poke_search_seed">ซีดเริ่มต้น (hex)</string>
+    <string name="poke_search_seed_hint">1A56B091</string>
+    <string name="poke_search_method">วิธี</string>
+    <string name="poke_search_start_advance">แอดวานซ์เริ่มต้น</string>
+    <string name="poke_search_start_hint">0</string>
+    <string name="poke_search_span">ช่วง (แอดวานซ์)</string>
+    <string name="poke_search_span_hint">100000</string>
+    <string name="poke_search_tid">ID เทรนเนอร์ (TID)</string>
+    <string name="poke_search_sid">ID ลับ (SID)</string>
+    <string name="poke_search_id_hint">0</string>
+    <string name="poke_search_save_loaded">โหลดจากเซฟ: %1$s</string>
+    <string name="poke_search_save_not_found">ไม่พบเซฟ Gen 3 กรุณากรอก TID/SID เอง</string>
+    <string name="poke_search_shiny_only">ไชนี่เท่านั้น</string>
+    <string name="poke_search_nature">นิสัย</string>
+    <string name="poke_search_any">ใดก็ได้</string>
+    <string name="poke_search_min_ivs">IV ขั้นต่ำ (เว้นว่าง = ใดก็ได้)</string>
+    <string name="poke_search_ivs">IVs</string>
+    <string name="poke_search_stat_hp">HP</string>
+    <string name="poke_search_stat_atk">โจมตี</string>
+    <string name="poke_search_stat_def">ป้องกัน</string>
+    <string name="poke_search_stat_spe">ความเร็ว</string>
+    <string name="poke_search_stat_spa">โจมตีพิเศษ</string>
+    <string name="poke_search_stat_spd">ป้องกันพิเศษ</string>
+    <string name="poke_search_pick_from_save">เลือกจากปาร์ตี้ / กล่อง</string>
+    <string name="poke_search_pick_line">%1$s (%2$s) · %3$s · %4$d/%5$d/%6$d/%7$d/%8$d/%9$d</string>
+    <string name="poke_search_no_save_mons">ไม่พบโปเกมอนในเซฟปัจจุบัน</string>
+    <string name="poke_search_hp_type">ประเภทพลังซ่อน</string>
+    <string name="poke_search_run_search">ค้นหา</string>
+    <string name="poke_search_run_reverse">ค้นหาย้อนกลับ</string>
+    <string name="poke_search_cancel">ยกเลิก</string>
+    <string name="poke_search_progress">กำลังสแกน %1$d / %2$d</string>
+    <string name="poke_search_failed">ค้นหาไม่สำเร็จ</string>
+    <string name="poke_search_cancelled">ยกเลิกหลัง %1$d แอดวานซ์</string>
+    <string name="poke_search_capped">พบ %1$d รายการ (หยุดที่ขีดจำกัดผลลัพธ์ %2$d รายการ)</string>
+    <string name="poke_search_no_hits">ไม่มีผลที่ตรงในช่วง</string>
+    <string name="poke_search_done">พบ %1$d รายการใน %2$d แอดวานซ์ที่สแกน</string>
+    <string name="poke_search_result_main">แอดวานซ์ %1$d · PID %2$s · %3$s</string>
+    <string name="poke_search_result_ivs">IVs %1$d/%2$d/%3$d/%4$d/%5$d/%6$d · HP %7$s %8$d</string>
+    <string name="poke_search_result_wild">ช่อง %1$d · Lv %2$d</string>
+    <string name="poke_search_shiny_star"> ★</string>
+    <string name="poke_search_shiny_square"> ■</string>
+    <string name="poke_search_err_seed">กรุณากรอกซีดเลขฐานสิบหก (สูงสุด 8 หลัก)</string>
+    <string name="poke_search_err_number">กรุณากรอกตัวเลขที่ถูกต้อง</string>
+    <string name="poke_search_err_span_cap">ช่วงต้องไม่เกิน %1$d</string>
+    <string name="poke_search_err_id">กรุณากรอก 0–65535</string>
+    <string name="poke_search_err_iv">กรุณากรอก 0–31</string>
+</resources>

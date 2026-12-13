@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_viewer_title">Kayıt Pokémon görüntüleyici</string>
+    <string name="poke_viewer_loading">Yükleniyor…</string>
+    <string name="poke_viewer_error_no_game">Oyun seçilmedi</string>
+    <string name="poke_viewer_error_no_save">Kayıt bulunamadı</string>
+    <string name="poke_viewer_error_bad_size">Kaydın boyutu beklenenden farklı</string>
+    <string name="poke_viewer_error_invalid">Kayıt okunamadı</string>
+    <string name="poke_viewer_trainer">Eğitmen: %1$s</string>
+    <string name="poke_viewer_ids">TID: %1$05d / SID: %2$05d</string>
+    <string name="poke_viewer_lang_jp">Kayıt dili: Japonca</string>
+    <string name="poke_viewer_lang_overseas">Kayıt dili: Uluslararası</string>
+    <string name="poke_viewer_party">Takım</string>
+    <string name="poke_viewer_boxes">Kutular</string>
+    <string name="poke_viewer_box">Kutu %1$d</string>
+    <string name="poke_viewer_empty_party">Takımınız boş</string>
+    <string name="poke_viewer_empty_box">Bu kutu boş</string>
+    <string name="poke_viewer_unverified">Veriler doğrulanamadı</string>
+    <string name="poke_viewer_level">Sv%1$d</string>
+    <string name="poke_viewer_shiny_star">Parlak (yıldız)</string>
+    <string name="poke_viewer_shiny_square">Parlak (kare)</string>
+    <string name="poke_viewer_nature">Karakter: %1$s</string>
+    <string name="poke_viewer_ivs">IVs: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_viewer_evs">EVs: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_viewer_hidden_power">Gizli Güç: %1$s %2$d</string>
+    <string name="poke_viewer_pid">PID: %1$s</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_hub_title">Pokémon</string>
+    <string name="poke_hub_f1_save_viewer">Kayıt görüntüleyici</string>
+    <string name="poke_hub_f3_frame_search">Kare arama</string>
+    <string name="poke_hub_f4_timer">Kare zamanlayıcı</string>
+    <string name="poke_hub_f5_reverse">Ters kare arama</string>
+    <string name="poke_hub_f6_calc_gen3">3. nesil hesaplayıcı</string>
+    <string name="poke_hub_f6_calc_gen2">2. nesil hesaplayıcı</string>
+    <string name="poke_hub_f7_gen2_viewer">2. nesil görüntüleyici</string>
+    <string name="poke_hub_f8_live_viewer">Canlı görüntüleyici</string>
+    <string name="poke_hub_seed_label">Tohum</string>
+</resources>

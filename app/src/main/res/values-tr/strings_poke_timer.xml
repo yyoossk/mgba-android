@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_timer_title">Kare zamanlayıcı</string>
+    <string name="poke_timer_two_stage">İki aşama (FRLG)</string>
+    <string name="poke_timer_pre_cue">Ön uyarı sesleri (son 10 kare)</string>
+    <string name="poke_timer_target_hint">1000</string>
+    <string name="poke_timer_stage1">1. aşama hedef karesi</string>
+    <string name="poke_timer_stage2">2. aşama hedef karesi</string>
+    <string name="poke_timer_correction">Düzeltme: %1$s kare (%2$s ms)</string>
+    <string name="poke_timer_clear_correction">Düzeltmeyi temizle</string>
+    <string name="poke_timer_correction_cleared">Düzeltme temizlendi</string>
+    <string name="poke_timer_remaining">%1$d kare · %2$s sn</string>
+    <string name="poke_timer_start">Başlat</string>
+    <string name="poke_timer_stop">Durdur</string>
+    <string name="poke_timer_actual">Gerçekte ulaşılan kare</string>
+    <string name="poke_timer_actual_hint">1012</string>
+    <string name="poke_timer_record">Sonucu kaydet</string>
+    <string name="poke_timer_stage_running">Aşama %1$d çalışıyor</string>
+    <string name="poke_timer_effective">Efektif hedef: %1$d kare</string>
+    <string name="poke_timer_done">Süre doldu</string>
+    <string name="poke_timer_need_target">Hedef kare girin</string>
+    <string name="poke_timer_need_actual">Ulaşılan kareyi girin</string>
+    <string name="poke_timer_offset_result">Fark: %1$s kare (%2$s ms). Düzeltme kaydedildi.</string>
+</resources>

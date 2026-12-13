@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_viewer_title">Покемоны сохранения</string>
+    <string name="poke_viewer_loading">Загрузка…</string>
+    <string name="poke_viewer_error_no_game">Игра не выбрана</string>
+    <string name="poke_viewer_error_no_save">Сохранение не найдено</string>
+    <string name="poke_viewer_error_bad_size">Неожиданный размер сохранения</string>
+    <string name="poke_viewer_error_invalid">Не удалось прочитать сохранение</string>
+    <string name="poke_viewer_trainer">Тренер: %1$s</string>
+    <string name="poke_viewer_ids">TID: %1$05d / SID: %2$05d</string>
+    <string name="poke_viewer_lang_jp">Язык сохранения: японский</string>
+    <string name="poke_viewer_lang_overseas">Язык сохранения: международный</string>
+    <string name="poke_viewer_party">Команда</string>
+    <string name="poke_viewer_boxes">Боксы</string>
+    <string name="poke_viewer_box">Бокс %1$d</string>
+    <string name="poke_viewer_empty_party">Ваша команда пуста</string>
+    <string name="poke_viewer_empty_box">Этот бокс пуст</string>
+    <string name="poke_viewer_unverified">Данные не удалось проверить</string>
+    <string name="poke_viewer_level">Ур.%1$d</string>
+    <string name="poke_viewer_shiny_star">Блестящий (звезда)</string>
+    <string name="poke_viewer_shiny_square">Блестящий (квадрат)</string>
+    <string name="poke_viewer_nature">Характер: %1$s</string>
+    <string name="poke_viewer_ivs">IVs: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_viewer_evs">EVs: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_viewer_hidden_power">Скрытая сила: %1$s %2$d</string>
+    <string name="poke_viewer_pid">PID: %1$s</string>
+</resources>

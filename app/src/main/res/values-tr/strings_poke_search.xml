@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_search_title">3. Nesil kare arama</string>
+    <string name="poke_search_mode_search">Ara</string>
+    <string name="poke_search_mode_reverse">Ters arama</string>
+    <string name="poke_search_seed">Başlangıç seed değeri (hex)</string>
+    <string name="poke_search_seed_hint">1A56B091</string>
+    <string name="poke_search_method">Yöntem</string>
+    <string name="poke_search_start_advance">Başlangıç advance değeri</string>
+    <string name="poke_search_start_hint">0</string>
+    <string name="poke_search_span">Aralık (advance)</string>
+    <string name="poke_search_span_hint">100000</string>
+    <string name="poke_search_tid">Eğitmen ID (TID)</string>
+    <string name="poke_search_sid">Gizli ID (SID)</string>
+    <string name="poke_search_id_hint">0</string>
+    <string name="poke_search_save_loaded">Kayıttan yüklendi: %1$s</string>
+    <string name="poke_search_save_not_found">3. Nesil kaydı bulunamadı. TID/SID değerlerini elle girin.</string>
+    <string name="poke_search_shiny_only">Yalnızca parlak</string>
+    <string name="poke_search_nature">Doğa</string>
+    <string name="poke_search_any">Herhangi</string>
+    <string name="poke_search_min_ivs">Minimum IV (boş = herhangi)</string>
+    <string name="poke_search_ivs">IVs</string>
+    <string name="poke_search_stat_hp">HP</string>
+    <string name="poke_search_stat_atk">Saldırı</string>
+    <string name="poke_search_stat_def">Savunma</string>
+    <string name="poke_search_stat_spe">Hız</string>
+    <string name="poke_search_stat_spa">Öz. Sal.</string>
+    <string name="poke_search_stat_spd">Öz. Sav.</string>
+    <string name="poke_search_pick_from_save">Takımdan / kutulardan seç</string>
+    <string name="poke_search_pick_line">%1$s (%2$s) · %3$s · %4$d/%5$d/%6$d/%7$d/%8$d/%9$d</string>
+    <string name="poke_search_no_save_mons">Geçerli kayıtta Pokémon bulunamadı</string>
+    <string name="poke_search_hp_type">Gizli güç türü</string>
+    <string name="poke_search_run_search">Ara</string>
+    <string name="poke_search_run_reverse">Ters arama</string>
+    <string name="poke_search_cancel">İptal</string>
+    <string name="poke_search_progress">Taranıyor %1$d / %2$d</string>
+    <string name="poke_search_failed">Arama başarısız</string>
+    <string name="poke_search_cancelled">%1$d advance sonrası iptal edildi</string>
+    <string name="poke_search_capped">%1$d sonuç (%2$d sonuç sınırında durduruldu)</string>
+    <string name="poke_search_no_hits">Aralıkta eşleşme yok</string>
+    <string name="poke_search_done">%1$d sonuç (%2$d advance tarandı)</string>
+    <string name="poke_search_result_main">Advance %1$d · PID %2$s · %3$s</string>
+    <string name="poke_search_result_ivs">IVs %1$d/%2$d/%3$d/%4$d/%5$d/%6$d · HP %7$s %8$d</string>
+    <string name="poke_search_result_wild">Slot %1$d · Lv %2$d</string>
+    <string name="poke_search_shiny_star"> ★</string>
+    <string name="poke_search_shiny_square"> ■</string>
+    <string name="poke_search_err_seed">Onaltılık bir seed girin (en fazla 8 basamak)</string>
+    <string name="poke_search_err_number">Geçerli bir sayı girin</string>
+    <string name="poke_search_err_span_cap">Aralık en fazla %1$d olmalıdır</string>
+    <string name="poke_search_err_id">0–65535 girin</string>
+    <string name="poke_search_err_iv">0–31 girin</string>
+</resources>

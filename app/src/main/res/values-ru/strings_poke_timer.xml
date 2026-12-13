@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_timer_title">Таймер кадров</string>
+    <string name="poke_timer_two_stage">Два этапа (FRLG)</string>
+    <string name="poke_timer_pre_cue">Предварительные сигналы (последние 10 кадров)</string>
+    <string name="poke_timer_target_hint">1000</string>
+    <string name="poke_timer_stage1">Целевой кадр этапа 1</string>
+    <string name="poke_timer_stage2">Целевой кадр этапа 2</string>
+    <string name="poke_timer_correction">Поправка: %1$s кадров (%2$s мс)</string>
+    <string name="poke_timer_clear_correction">Сбросить поправку</string>
+    <string name="poke_timer_correction_cleared">Поправка сброшена</string>
+    <string name="poke_timer_remaining">%1$d кадров · %2$s с</string>
+    <string name="poke_timer_start">Старт</string>
+    <string name="poke_timer_stop">Стоп</string>
+    <string name="poke_timer_actual">Фактически достигнутый кадр</string>
+    <string name="poke_timer_actual_hint">1012</string>
+    <string name="poke_timer_record">Записать результат</string>
+    <string name="poke_timer_stage_running">Идёт этап %1$d</string>
+    <string name="poke_timer_effective">Эффективная цель: %1$d кадров</string>
+    <string name="poke_timer_done">Время вышло</string>
+    <string name="poke_timer_need_target">Введите целевой кадр</string>
+    <string name="poke_timer_need_actual">Введите достигнутый кадр</string>
+    <string name="poke_timer_offset_result">Отклонение: %1$s кадров (%2$s мс). Поправка сохранена.</string>
+</resources>

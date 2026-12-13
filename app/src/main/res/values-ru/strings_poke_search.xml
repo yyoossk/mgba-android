@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_search_title">Поиск кадров 3-го поколения</string>
+    <string name="poke_search_mode_search">Поиск</string>
+    <string name="poke_search_mode_reverse">Обратный поиск</string>
+    <string name="poke_search_seed">Начальный сид (hex)</string>
+    <string name="poke_search_seed_hint">1A56B091</string>
+    <string name="poke_search_method">Метод</string>
+    <string name="poke_search_start_advance">Начальный адванс</string>
+    <string name="poke_search_start_hint">0</string>
+    <string name="poke_search_span">Диапазон (адвансов)</string>
+    <string name="poke_search_span_hint">100000</string>
+    <string name="poke_search_tid">ID тренера (TID)</string>
+    <string name="poke_search_sid">Секретный ID (SID)</string>
+    <string name="poke_search_id_hint">0</string>
+    <string name="poke_search_save_loaded">Загружено из сохранения: %1$s</string>
+    <string name="poke_search_save_not_found">Сохранение 3-го поколения не найдено. Введите TID/SID вручную.</string>
+    <string name="poke_search_shiny_only">Только шайни</string>
+    <string name="poke_search_nature">Характер</string>
+    <string name="poke_search_any">Любой</string>
+    <string name="poke_search_min_ivs">Минимальные IV (пусто = любые)</string>
+    <string name="poke_search_ivs">IVs</string>
+    <string name="poke_search_stat_hp">HP</string>
+    <string name="poke_search_stat_atk">Атака</string>
+    <string name="poke_search_stat_def">Защита</string>
+    <string name="poke_search_stat_spe">Скорость</string>
+    <string name="poke_search_stat_spa">Сп. атака</string>
+    <string name="poke_search_stat_spd">Сп. защита</string>
+    <string name="poke_search_pick_from_save">Выбрать из команды / боксов</string>
+    <string name="poke_search_pick_line">%1$s (%2$s) · %3$s · %4$d/%5$d/%6$d/%7$d/%8$d/%9$d</string>
+    <string name="poke_search_no_save_mons">В текущем сохранении покемоны не найдены</string>
+    <string name="poke_search_hp_type">Тип скрытой силы</string>
+    <string name="poke_search_run_search">Поиск</string>
+    <string name="poke_search_run_reverse">Обратный поиск</string>
+    <string name="poke_search_cancel">Отмена</string>
+    <string name="poke_search_progress">Сканирование %1$d / %2$d</string>
+    <string name="poke_search_failed">Поиск не удался</string>
+    <string name="poke_search_cancelled">Отменено после %1$d адвансов</string>
+    <string name="poke_search_capped">%1$d совпадений (остановлено на лимите в %2$d результатов)</string>
+    <string name="poke_search_no_hits">Нет совпадений в диапазоне</string>
+    <string name="poke_search_done">%1$d совпадений в %2$d просканированных адвансах</string>
+    <string name="poke_search_result_main">Адванс %1$d · PID %2$s · %3$s</string>
+    <string name="poke_search_result_ivs">IVs %1$d/%2$d/%3$d/%4$d/%5$d/%6$d · HP %7$s %8$d</string>
+    <string name="poke_search_result_wild">Слот %1$d · Lv %2$d</string>
+    <string name="poke_search_shiny_star"> ★</string>
+    <string name="poke_search_shiny_square"> ■</string>
+    <string name="poke_search_err_seed">Введите сид в шестнадцатеричном виде (до 8 цифр)</string>
+    <string name="poke_search_err_number">Введите корректное число</string>
+    <string name="poke_search_err_span_cap">Диапазон должен быть не более %1$d</string>
+    <string name="poke_search_err_id">Введите 0–65535</string>
+    <string name="poke_search_err_iv">Введите 0–31</string>
+</resources>

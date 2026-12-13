@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_hub_title">Pokémon</string>
+    <string name="poke_hub_f1_save_viewer">ตัวดูเซฟ</string>
+    <string name="poke_hub_f3_frame_search">ค้นหาเฟรม</string>
+    <string name="poke_hub_f4_timer">ตัวจับเวลาเฟรม</string>
+    <string name="poke_hub_f5_reverse">ค้นหาเฟรมย้อนกลับ</string>
+    <string name="poke_hub_f6_calc_gen3">เครื่องคำนวณเจน 3</string>
+    <string name="poke_hub_f6_calc_gen2">เครื่องคำนวณเจน 2</string>
+    <string name="poke_hub_f7_gen2_viewer">ตัวดูเจน 2</string>
+    <string name="poke_hub_f8_live_viewer">ตัวดูสด</string>
+    <string name="poke_hub_seed_label">Seed</string>
+</resources>

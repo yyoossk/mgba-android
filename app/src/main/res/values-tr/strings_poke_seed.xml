@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pg_pokeSeedOverlay_title">Pokémon 3. Nesil seed gösterimi</string>
+    <string name="pg_pokeSeedOverlay_summary">Oyun ekranında geçerli RNG seed değerini gösterir. Yalnızca Pokémon Ruby, Sapphire, Emerald, FireRed ve LeafGreen (Japon ve ABD sürümleri).</string>
+    <string name="pgm_pokeSeedOverlay_title">Pokémon 3. Nesil seed gösterimi</string>
+</resources>

@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_gen1guide_title">1. nesil kurulum kılavuzları</string>
+    <string name="poke_gen1guide_none">Bu sürüm için belgelenmiş bir kurulum kılavuzu yok.</string>
+    <string name="poke_gen1guide_pal_note">İngilizce, Fransızca, Almanca, İtalyanca ve İspanyolca sürümler için eksiksiz bir yol belgelenmiştir (Glitch City Wiki, "Safari Escape Underflow ACE Setups"). Eşya listeleri, miktarlar ve takma adlar dile ve sürüme göre değişir: her zaman kendi dilinizin ve sürümünüzün tablosunu izleyin. Bu ekran bir özettir; yayımlanmış tam kılavuzla çalışın.</string>
+    <string name="poke_gen1guide_step">%1$d. %2$s</string>
+    <string name="poke_gen1guide_jp_rgb_title">JP Kırmızı / Yeşil / Mavi: Select hatasından RAM Writer\'a</string>
+    <string name="poke_gen1guide_jp_yellow_nsc_title">JP Sarı: Kayıt Bozulmadan RAM Writer</string>
+    <string name="poke_gen1guide_jp_yellow_sram_title">JP Sarı: SRAM hatası yolu</string>
+    <string name="poke_gen1guide_en_rb_title">EN Kırmızı / Mavi: eşya taşmasına (underflow) 8F</string>
+    <string name="poke_gen1guide_en_yellow_title">EN Sarı: eşya taşmasına (underflow) ws m</string>
+    <string name="poke_gen1guide_pal_title">Avrupa sürümleri: Safari kaçışından Nickname Writer\'a</string>
+    <string-array name="poke_gen1guide_jp_rgb_steps">
+        <item>Select hatası yalnızca JP Kırmızı, Yeşil ve Mavi\'de vardır (JP Sarı\'da ve tüm yerelleştirmelerde düzeltildi).</item>
+        <item>Çantada bir eşyada Select\'e basın (imleç beyaza döner), sonra B, B ile çıkın. Bekleyen takas silinmez.</item>
+        <item>Başka bir liste açın (savaş, Kreş, Ad Değerlendiricisi veya takas yoluyla Pokémon listesi, ya da savaşta hareket listesi) ve takas yapın: bekleyen takas orada uygulanır.</item>
+        <item>Oluşturma takaslarıyla herhangi bir glitch eşyası yaratın; ACE eşyaları ５かい (0x5A) ve なかよしバッヂ (0x67) dahil.</item>
+        <item>５かい, D123\'te çalışır (takım verisi). Göreli bir sıçramanın kontrol edilebilir bir bölgeye düşmesi için takımı düzenleyin.</item>
+        <item>なかよしバッヂ, D983\'te çalışır (Safari Topu sayısı), ardından kreş verisi gelir. Takma ad baytları sıçramayı/kodu oluştursun diye 「パパて○○」 takma adlı bir Pokémon bırakın.</item>
+        <item>flag3 tam yolu (yeni oyun): rakip adı 「レレレオ」, Celadon\'a kadar oynayın.</item>
+        <item>Çanta eşyası 2\'de Select, vahşi savaşa girin, takım ekranını açın ve 1. Pokémon\'u seçin. Takım sonlandırıcısı 0xFF kaybolur.</item>
+        <item>Dokokashira kapısı: Pallet\'te 48–49 adım yürüyün ve rakibin evine girin; Rota 16\'ya ışınlanırsınız. Celadon Büyük Mağazası\'na gidin.</item>
+        <item>Belgelenmiş alışveriş listesini alın. Hayalet takıma zehir hasarı mekanizmasıyla 8. yuva Panzehir ×255 olur; parayı 26725/26750 yapmak için satın (genişletilmiş çanta yuvası 22 = なかよしバッヂ).</item>
+        <item>Çanta yuvaları 1 ve 2\'yi dört kez takas edin: kuru taşma (dry underflow, sayı 3\'ten 255\'e).</item>
+        <item>Yuva 1\'i 22 ile, yuva 25\'i 26 ile, yuva 24\'ü 76 ile takas edin. Asansörle Celadon Konağı\'nın çatısına çıkın.</item>
+        <item>Tekrar tekrar Eevee alın ve belgelenmiş 26 takma adı verin. Baytları, basitleştirilmiş RAM Writer\'ın programıdır.</item>
+        <item>「ーゆてぽん」 Eevee\'sini takım yuvası 2 olarak bırakın ve なかよしバッヂ kullanın: basitleştirilmiş RAM Writer çalışır.</item>
+        <item>Onunla tam RAM Writer\'ı D5E9–D661 adresine yazın (D5EA = RG v1.0\'da 79, RG v1.1/VC\'de 67, Mavi\'de 8F). なかよしバッヂ tam RAM Writer\'ı doğrudan başlatsın diye D984–D989\'u 00 00 00 C3 2C D6 olarak yamalayın.</item>
+        <item>Mevcut kayıt varyantı: 20–21 Pokémon\'un kutu takma adları, Eevee takma adları yerine kodu taşır. Çantayı genişletmek için eşya 13\'te Select.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_jp_yellow_nsc_steps">
+        <item>Select hatası JP Sarı\'da düzeltildi. flag3\'ün «Kayıt Bozulmadan RAM Writer» yolunu kullanın.</item>
+        <item>Yeni oyun: oyuncu adı 「がんョぜメ」, rakip 「オオオオ」. Pewter\'a kadar oynayın.</item>
+        <item>19 Pokémon yakalayın. İlk 5\'ine belgelenmiş takma adları verin (「がやぜふづ」「よれづぼて」「づヅモめデ」「がんぜゆの」「ゲぼんだー」).</item>
+        <item>Eğitmenden kaçış: Viridian Ormanı\'ndaki 3. Böcek Yakalayıcı sizi fark ettiği anda Kaçış İpi kullanın.</item>
+        <item>Kutu 2\'de bu takma adlarla 19 Pokémon #15–19 olacak şekilde bırakın. Kutu değişimiyle kaydedin ve Pewter Müzesi\'ne yönlendirilin.</item>
+        <item>Pewter\'daki evde Şehir Haritası\'na bakın, sonra menüyü açmadan Viridian Ormanı\'na girin. Kutu 19. Pokémon\'un takma adı program olarak çalışır (metin kutusu ACE).</item>
+        <item>Bu program çantayı genişletir ve D4CA sonrasına C3 04 DE yazarak はやぶさバッヂ (0x65) eşyasını hazırlar. Seçenekler ayarlandıktan sonra genişletilmiş çanta yuvası 26 olarak görünür: metin yavaş, animasyonlar açık, Set stili, Kulaklık 2.</item>
+        <item>Sonsuz Eevee takma adlarını (「ヅずゆデの」「ゴづ」「がやぜカ」) ve 20 Eevee takma adı daha kullanarak basitleştirilmiş RAM Writer\'ı kurun.</item>
+        <item>Tam RAM Writer\'ı D5E9\'dan itibaren yazın (D5EA = v1.0\'da 3F, v1.1–1.3\'te 40). Doğrudan başlatma yaması: v1.0 DDCA–DDCC = C3 2C D6; v1.1+ D4CA–D4D0 = 0E 62 04 09 E9 63 FF. D4B9–D4C9 adresindeki PC eşyalarını çekmeyin.</item>
+        <item>かいがらバッヂ (0x63) de D9B2\'de kutu verisini çalıştırır, ancak onun için somut bir kurulum prosedürü belgelenmemiştir.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_jp_yellow_sram_steps">
+        <item>Belgelenmiş diğer yol (flag3): kayıt verisini silin ve rakip adını 「て んオオ」 yapın.</item>
+        <item>SRAM hatasını tetikleyin (Evet\'ten sonra 0,5 sn içinde donanım sıfırlaması): takım 255 olur.</item>
+        <item>Takım #6 ile #9\'u takas edin: eşya taşması.</item>
+        <item>Oda PC\'si ile genişletilmiş yuvalar 1/22/23/24\'ten bırakın. Celadon Konağı Eevee odasına gitmek için yuva 25\'i 34 ile takas edin.</item>
+        <item>Seçenekleri yuva 26 = はやぶさバッヂ olacak şekilde değiştirin. Takma adlı üç Eevee sonsuz Eevee verir.</item>
+        <item>23 takma ad kompakt RAM Writer\'ı kurar. Tam writer D9B4–DA5E adresine gider.</item>
+        <item>Seçenekleri yuva 26 = かいがらバッヂ olacak şekilde değiştirin; bu, tam RAM Writer\'ı başlatır.</item>
+        <item>Aynı sayfada SRAM\'siz bir varyant da belgelenmiştir: oyuncu adı 「がんョぜレ」, Kutu 1\'de takma adlı 19 yakalama, Kaçış İpi ile eğitmenden kaçış, Kutu 2 takma adlı 30 Rattata ile dolu. Writer DCE0–DD66 adresinde; v1.0\'da DD17 baytı 3F olur.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_en_rb_steps">
+        <item>EN Kırmızı/Mavi\'de Select hatası yoktur (tüm yerelleştirmelerde düzeltildi).</item>
+        <item>×255 yığını elde edin: hedef eşya çanta yuvası 6\'dayken yaşlı adam hatasıyla MissingNo./\'M ile karşılaşın (karşılaşma başına +128, 255\'e kadar tekrarlayın).</item>
+        <item>Kuru taşma (dry underflow): yuva 1–3\'e [atılabilir, atılabilir, eşya ×255] dizin. Yuva 3\'ün altındaki her şeyi atın (sayı 3). En üstteki iki eşyayı atın (sayı 1). İlk yığından 253 atın (×2\'ye). Yuva 1 ve 2\'yi takas edin (sayı 0). 1 ve 2\'yi tekrar takas edin (sayı 255: genişletilmiş çanta).</item>
+        <item>Olay yöntemi alternatifi: yuva 1\'de ucuz bir eşya ve yuva 2\'de herhangi bir eşya ×255 ile, menü yanıt vermeyene kadar yuva 1\'i atın (sayı 0), sonra bir olayın bir eşyayı kaldırmasına izin verin (Saffron muhafızına içecek veya Cinnabar Fosili): sayı 255\'e taşar.</item>
+        <item>Genişletilmiş çantadan 8F\'nin kendisini çıkarmak, okunan kaynaklarda adım adım belgelenmemiştir. Belgelenmiş ifade yalnızca şudur: genişletilmiş bir çanta edinin, sonra glitch eşyasını X koordinatında (Celadon döngü harita hilesi) veya gezinen eşyalarda bulun.</item>
+        <item>Takım başlangıcı (Tentacool PP kurulumu): 2–5 Pokémon, Tentacool ilk, Onix ikinci. Tentacool\'un kalan PP / PP Up değerleri 1–4. hareketler için 33 (0), 34 (0), 19 (3), 41 (3) olmalıdır.</item>
+        <item>Çalıştırma D163\'ten başlar ve çanta yuvası 3\'e (D322) düşer.</item>
+        <item>8F\'yi (0x5D) yuva 1\'e, yükü yuva 3\'ten itibaren eşya çiftleri olarak koyun ve 8F\'yi kullanın.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_en_yellow_steps">
+        <item>Eşya taşması / kuru taşma ile genişletilmiş çanta edinin (EN Kırmızı/Mavi ile aynı aile).</item>
+        <item>ws m (0x63), eşya taşması hatasıyla elde edilebilir olarak belgelenmiştir.</item>
+        <item>Belgelenmiş en basit başlangıç: geçerli kutuda 2, 3, 4, 5, 9, 11, 12, 13, 19 veya 20 Pokémon bulunur. Kutu yuvası 1 Tentacool, yuva 2 Drowzee\'dir.</item>
+        <item>Tentacool\'un PP\'si 33/33/19/41 olmalı ve 3–4. hareketlerde 3 PP Up olmalıdır (örn. Constrict 33/35, Poison Sting 33/35, Surf 19/24, Cut 41/48).</item>
+        <item>Çalıştırma geçerli kutu verisinden (DA7F) başlar ve çanta yuvası 3\'e (D321) sıçrar.</item>
+        <item>10 Pokémon / 9 belirli kurulum da belgelenmiştir (tür baytları DA7F\'den çalışır ve D321\'e sıçramayla biter). 11 Pokémon / 8 belirli varyant da vardır.</item>
+        <item>Yükü çanta yuvası 3\'ten itibaren eşya çiftleri olarak koyun ve ws m kullanın.</item>
+        <item>Sarı\'ya özel alternatif: Pikachu ekran dışı hatası ACE\'si var olarak belgelenmiştir, ancak tam prosedürü araştırmada aktarılmamıştır.</item>
+    </string-array>
+    <string-array name="poke_gen1guide_pal_steps">
+        <item>Hazırlık: Kesme (Cut) bilen bir Pokémon, Uçma (Fly) bilen bir Pokémon ve ekipte en az bir boş yer. Safari Bölgesi\'ne girmeden önce kaydedin.</item>
+        <item>Safari kaçışı: Safari Bölgesi\'ne girin, 3. Alana yürüyün ve 2. Alanın girişinden çıkın. Oyun sizi hâlâ Safari Bölgesi\'nin içinde sayar.</item>
+        <item>Kılavuzda anlatıldığı gibi ilerleyin ve glitch şehrine (başka bir bölgenin verileriyle yüklenmiş Safari Bölgesi haritası) girin; Kesme\'yi kılavuzun belirttiği yerde kullanın.</item>
+        <item>Glitch şehrinde ×0 eşya yığını elde edin ve envanter taşmasını (underflow) tetikleyin: çanta diğer bellek alanlarına genişler.</item>
+        <item>Celadon Şehri\'ne gidin ve genişlemiş çantadan, dilinizin ve sürümünüzün (Kırmızı/Mavi veya Sarı) tablosundaki eşyaları tam olarak toplayın.</item>
+        <item>Toplanan eşyaları belgelenen sırada ve miktarlarda düzenleyin: birlikte Nickname Writer\'ı ve verilerini oluştururlar.</item>
+        <item>Nickname Writer\'ı kurmak için Eevee\'ye dilinizin ve sürümünüzün tablosundaki takma adları tam olarak verin.</item>
+        <item>Bundan sonra Nickname Writer eşyasını kullanmak, bir Pokémon\'un takma adı olarak yazılmış kodu çalıştırır.</item>
+        <item>Dilinizin ve sürümünüzün tablosundaki temizlik kodlarıyla bitirin (Pokédex bayrakları gibi yan etkileri onarırlar) ve kaydedin.</item>
+    </string-array>
+</resources>

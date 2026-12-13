@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pg_pokeSeedOverlay_title">Отображение сида Pokémon 3-го поколения</string>
+    <string name="pg_pokeSeedOverlay_summary">Показывает текущий сид ГСЧ на экране игры. Только Pokémon Ruby, Sapphire, Emerald, FireRed и LeafGreen (японские и американские версии).</string>
+    <string name="pgm_pokeSeedOverlay_title">Отображение сида Pokémon 3-го поколения</string>
+</resources>

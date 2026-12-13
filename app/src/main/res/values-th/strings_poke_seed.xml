@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pg_pokeSeedOverlay_title">แสดงซีด Pokémon Gen 3</string>
+    <string name="pg_pokeSeedOverlay_summary">แสดงซีด RNG ปัจจุบันบนหน้าจอเกม เฉพาะ Pokémon Ruby, Sapphire, Emerald, FireRed และ LeafGreen (เวอร์ชันญี่ปุ่นและอเมริกา) เท่านั้น</string>
+    <string name="pgm_pokeSeedOverlay_title">แสดงซีด Pokémon Gen 3</string>
+</resources>

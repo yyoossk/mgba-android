@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poke_viewer_title">ตัวแสดงโปเกมอนของเซฟ</string>
+    <string name="poke_viewer_loading">กำลังโหลด…</string>
+    <string name="poke_viewer_error_no_game">ไม่ได้เลือกเกม</string>
+    <string name="poke_viewer_error_no_save">ไม่พบข้อมูลเซฟ</string>
+    <string name="poke_viewer_error_bad_size">ขนาดข้อมูลเซฟไม่ถูกต้อง</string>
+    <string name="poke_viewer_error_invalid">อ่านข้อมูลเซฟไม่ได้</string>
+    <string name="poke_viewer_trainer">เทรนเนอร์: %1$s</string>
+    <string name="poke_viewer_ids">TID: %1$05d / SID: %2$05d</string>
+    <string name="poke_viewer_lang_jp">ภาษาของเซฟ: ญี่ปุ่น</string>
+    <string name="poke_viewer_lang_overseas">ภาษาของเซฟ: ต่างประเทศ</string>
+    <string name="poke_viewer_party">ปาร์ตี้</string>
+    <string name="poke_viewer_boxes">กล่อง</string>
+    <string name="poke_viewer_box">กล่อง %1$d</string>
+    <string name="poke_viewer_empty_party">ปาร์ตี้ว่างเปล่า</string>
+    <string name="poke_viewer_empty_box">กล่องนี้ว่างเปล่า</string>
+    <string name="poke_viewer_unverified">ไม่สามารถยืนยันข้อมูลได้</string>
+    <string name="poke_viewer_level">Lv%1$d</string>
+    <string name="poke_viewer_shiny_star">ไชนี่ (ดาว)</string>
+    <string name="poke_viewer_shiny_square">ไชนี่ (สี่เหลี่ยม)</string>
+    <string name="poke_viewer_nature">ลักษณะ: %1$s</string>
+    <string name="poke_viewer_ivs">IVs: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_viewer_evs">EVs: %1$d/%2$d/%3$d/%4$d/%5$d/%6$d</string>
+    <string name="poke_viewer_hidden_power">พลังซ่อนเร้น: %1$s %2$d</string>
+    <string name="poke_viewer_pid">PID: %1$s</string>
+</resources>
