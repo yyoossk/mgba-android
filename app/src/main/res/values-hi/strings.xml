@@ -1084,6 +1084,7 @@
     <string name="act_quick_save">क्विक सेव (स्लॉट 1)</string>
     <string name="act_quick_load">क्विक लोड (स्लॉट 1)</string>
     <string name="act_slow">स्लो मोशन (चालू/बंद)</string>
+    <string name="act_record">वीडियो रिकॉर्डिंग (चालू/बंद)</string>
     <string name="act_pause">रोकें (चालू/बंद)</string>
     <string name="act_reset">रीसेट</string>
     <string name="act_screenshot">स्क्रीनशॉट</string>

@@ -2723,6 +2723,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             KeyMap.Action.QUICK_SAVE -> if (first) quickState(save = true)
             KeyMap.Action.QUICK_LOAD -> if (first) quickState(save = false)
             KeyMap.Action.SLOW -> if (first && !linked) toggleSlowMotion()
+            KeyMap.Action.RECORD -> if (first) { if (recorder != null) stopRecording() else startRecording() }
             KeyMap.Action.TURBO_A, KeyMap.Action.TURBO_B -> {
                 val bit = if (action == KeyMap.Action.TURBO_A) NativeLib.KEY_A else NativeLib.KEY_B
                 hwTurbo = if (down) hwTurbo or bit else hwTurbo and bit.inv()

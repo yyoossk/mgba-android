@@ -1084,6 +1084,7 @@
     <string name="act_quick_save">Simpan cepat (slot 1)</string>
     <string name="act_quick_load">Muat cepat (slot 1)</string>
     <string name="act_slow">Gerak lambat (aktif/mati)</string>
+    <string name="act_record">Rekam video (aktif/mati)</string>
     <string name="act_pause">Jeda (aktif/mati)</string>
     <string name="act_reset">Reset</string>
     <string name="act_screenshot">Tangkapan layar</string>

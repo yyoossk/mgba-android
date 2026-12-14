@@ -1084,6 +1084,7 @@
     <string name="act_quick_save">Быстрое сохранение (слот 1)</string>
     <string name="act_quick_load">Быстрая загрузка (слот 1)</string>
     <string name="act_slow">Замедление (переключение)</string>
+    <string name="act_record">Запись видео (переключение)</string>
     <string name="act_pause">Пауза (переключение)</string>
     <string name="act_reset">Сброс</string>
     <string name="act_screenshot">Скриншот</string>

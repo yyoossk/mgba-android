@@ -1111,6 +1111,7 @@
     <string name="act_quick_save">快速存档（存档位 1）</string>
     <string name="act_quick_load">快速读档（存档位 1）</string>
     <string name="act_slow">慢动作（切换）</string>
+    <string name="act_record">录像（切换）</string>
     <string name="act_pause">暂停（切换）</string>
     <string name="act_reset">重置</string>
     <string name="act_screenshot">截图</string>

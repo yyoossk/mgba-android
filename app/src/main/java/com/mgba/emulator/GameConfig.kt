@@ -507,7 +507,8 @@ object KeyMap {
         PAUSE(com.mgba.emulator.R.string.act_pause, 0),
         RESET(com.mgba.emulator.R.string.act_reset, 0),
         SCREENSHOT(com.mgba.emulator.R.string.act_screenshot, 0),
-        MUTE(com.mgba.emulator.R.string.act_mute, 0);
+        MUTE(com.mgba.emulator.R.string.act_mute, 0),
+        RECORD(com.mgba.emulator.R.string.act_record, 0);
 
         fun label(context: Context): String = context.getString(labelRes)
     }
@@ -522,6 +523,7 @@ object KeyMap {
     val functionActions: List<Action> = listOf(
         Action.SCREENSHOT, Action.QUICK_SAVE, Action.QUICK_LOAD, Action.FAST, Action.FAST_HOLD,
         Action.REWIND, Action.PAUSE, Action.MENU, Action.SLOW, Action.RESET, Action.MUTE,
+        Action.RECORD,
     )
 
     /*

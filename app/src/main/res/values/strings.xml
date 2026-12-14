@@ -1111,6 +1111,7 @@
     <string name="act_quick_save">Quick save (slot 1)</string>
     <string name="act_quick_load">Quick load (slot 1)</string>
     <string name="act_slow">Slow motion (toggle)</string>
+    <string name="act_record">Video recording (toggle)</string>
     <string name="act_pause">Pause (toggle)</string>
     <string name="act_reset">Reset</string>
     <string name="act_screenshot">Screenshot</string>

@@ -1084,6 +1084,7 @@
     <string name="act_quick_save">Schnellspeichern (Slot 1)</string>
     <string name="act_quick_load">Schnellladen (Slot 1)</string>
     <string name="act_slow">Zeitlupe (umschalten)</string>
+    <string name="act_record">Videoaufnahme (umschalten)</string>
     <string name="act_pause">Pause (umschalten)</string>
     <string name="act_reset">Zurücksetzen</string>
     <string name="act_screenshot">Screenshot</string>

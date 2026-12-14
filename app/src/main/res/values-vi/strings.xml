@@ -1084,6 +1084,7 @@
     <string name="act_quick_save">Lưu nhanh (ô 1)</string>
     <string name="act_quick_load">Tải nhanh (ô 1)</string>
     <string name="act_slow">Chuyển động chậm (bật/tắt)</string>
+    <string name="act_record">Quay video (bật/tắt)</string>
     <string name="act_pause">Tạm dừng (bật/tắt)</string>
     <string name="act_reset">Khởi động lại</string>
     <string name="act_screenshot">Chụp màn hình</string>

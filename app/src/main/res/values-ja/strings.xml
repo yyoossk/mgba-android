@@ -1111,6 +1111,7 @@
     <string name="act_quick_save">クイックセーブ（スロット 1）</string>
     <string name="act_quick_load">クイックロード（スロット 1）</string>
     <string name="act_slow">スローモーション（切り替え）</string>
+    <string name="act_record">録画（切り替え）</string>
     <string name="act_pause">一時停止（切り替え）</string>
     <string name="act_reset">リセット</string>
     <string name="act_screenshot">画面写真</string>

@@ -1084,6 +1084,7 @@
     <string name="act_quick_save">Hızlı kayıt (yuva 1)</string>
     <string name="act_quick_load">Hızlı yükleme (yuva 1)</string>
     <string name="act_slow">Ağır çekim (aç/kapat)</string>
+    <string name="act_record">Video kaydı (aç/kapat)</string>
     <string name="act_pause">Duraklat (aç/kapat)</string>
     <string name="act_reset">Sıfırla</string>
     <string name="act_screenshot">Ekran görüntüsü</string>

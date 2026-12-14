@@ -248,11 +248,12 @@ private class PanelPresentation(
 
     private var titleTv: TextView? = null
     private var playTv: TextView? = null
-    private var battTv: TextView? = null
+    private var battView: BatteryView? = null
     private var clockTv: TextView? = null
     private var tabBtns: List<Button> = emptyList()
+    /** いま表示しているページ（同じページの作り直しか、ページの切り替えかを見分けるため） */
+    private var shownPage = -1
     private var tabScroll: HorizontalScrollView? = null
-    private var modeBtn: Button? = null
     private var lockBtn: Button? = null
     private var lockBtnBg: android.graphics.drawable.Drawable? = null
     private var pageHolder: FrameLayout? = null
@@ -318,14 +319,18 @@ private class PanelPresentation(
             addState(intArrayOf(), rounded(normal, radiusDp))
         }
 
+    // 見た目の統一ルール（2026-12-14 の作り直し）：角の丸みは全ての面で 16dp の 1 種類だけ、
+    // 要素どうしの間隔は 8dp、上の段のボタンは高さ 56dp・文字 15sp で全部そろえる。
+    // 面ごとに違う丸み・間隔・大きさが混ざると、穴や凹みのあるばらばらな見た目になるため
+
     /** 小さいボタン（タブ・モード・ロック・パネルへ戻る）共通の見た目。文字は必ず 1 行で全部出す */
     private fun styleSmallButton(b: Button) {
-        b.background = stateBg(colorBtn, colorBtnPressed, 24)
+        b.background = stateBg(colorBtn, colorBtnPressed, 16)
         b.setTextColor(colorText)
-        b.textSize = 13f
+        b.textSize = 15f
         b.isAllCaps = false
         b.maxLines = 1
-        b.setPadding(px(14), 0, px(14), 0)
+        b.setPadding(px(16), 0, px(16), 0)
         b.minimumWidth = 0
         b.setMinWidth(0)
     }
@@ -333,16 +338,16 @@ private class PanelPresentation(
     /** タブの見た目。選んでいるタブはブランド色の面＋白文字（色だけで区別し、太字にはしない＝幅が変わらない） */
     private fun styleTab(b: Button, selected: Boolean) {
         if (selected) {
-            b.background = stateBg(colorBrand, colorBrandPressed, 24)
+            b.background = stateBg(colorBrand, colorBrandPressed, 16)
             b.setTextColor(Color.WHITE)
         } else {
-            b.background = stateBg(colorBtn, colorBtnPressed, 24)
+            b.background = stateBg(colorBtn, colorBtnPressed, 16)
             b.setTextColor(colorText)
         }
-        b.textSize = 13f
+        b.textSize = 15f
         b.isAllCaps = false
         b.maxLines = 1
-        b.setPadding(px(14), 0, px(14), 0)
+        b.setPadding(px(16), 0, px(16), 0)
         b.minimumWidth = 0
         b.setMinWidth(0)
     }
@@ -437,14 +442,14 @@ private class PanelPresentation(
         val rootF = FrameLayout(context)
         val col = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(px(10), px(8), px(10), px(10))
+            setPadding(px(12), px(12), px(12), px(12))
             setBackgroundColor(colorBg)
         }
         // 状態表示の帯（全ページ共通で常に出す）
         val status = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(px(2), 0, px(2), px(4))
+            setPadding(px(2), 0, px(2), px(8))
         }
         titleTv = TextView(context).apply {
             setTextColor(Color.WHITE)
@@ -455,14 +460,20 @@ private class PanelPresentation(
         status.addView(titleTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         playTv = statusText()
         status.addView(playTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = px(10) })
-        battTv = statusText()
-        status.addView(battTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = px(10) })
+        // バッテリーは他の全メニューと共用の部品（アイコンと % のみ・箱型にしない）で出す
+        battView = BatteryView(context)
+        status.addView(battView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = px(10) })
         clockTv = statusText()
         status.addView(clockTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = px(10) })
         col.addView(status)
-        // ページの切り替え：タブは内容幅・1 行で並べ、入り切らない分は横スクロールにする。
-        // 以前はモード/ロックと 1 行に等幅で押し込めていたため、文字が折り返して
-        // 固定高さの中で上下が見切れていた（特に長い言語で顕著）
+        // ページの切り替え＋ロックは、全部を 1 段に同じ高さ (56dp)・同じ文字 (15sp)・
+        // 同じ間隔 (8dp) で並べ、入り切らない分は横スクロールにする。
+        // 以前はタブ (48dp) とモード/ロック (40dp) が別々の段にあり、2 段目は右寄せで
+        // 左側が空き、段ごとに大きさも違うため、穴の開いたばらばらな見た目になっていた。
+        // コントローラーへの切り替えボタンは置かない（2026-12-14 のユーザー指示で、
+        // 下の画面のパネルにコントローラーは出さないことにしたため）。
+        // パッドモード自体は残す：panelMode が "pad" で保存済みの場合はそちらで開き、
+        // パッド側の「パネルへ戻る」で戻れる（入り口だけを無くし、状態は宙に浮かせない）
         val labels = listOf(
             R.string.panel_tab_actions, R.string.panel_tab_states, R.string.panel_tab_cheats,
             R.string.panel_tab_quickset, R.string.panel_tab_info,
@@ -476,10 +487,11 @@ private class PanelPresentation(
         }
         val tabRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         for ((i, b) in tabBtns.withIndex()) {
-            tabRow.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(48)).apply {
-                if (i > 0) marginStart = px(6)
+            tabRow.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(56)).apply {
+                if (i > 0) marginStart = px(8)
             })
         }
+        tabRow.addView(newLockButton(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(56)).apply { marginStart = px(8) })
         val scroll = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             isHorizontalFadingEdgeEnabled = true
@@ -488,22 +500,7 @@ private class PanelPresentation(
         scroll.addView(tabRow)
         tabScroll = scroll
         col.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = px(2); bottomMargin = px(6)
-        })
-        // モード切り替え＋ロックはタブの下の段（右寄せ）。タブと 1 行を取り合わないので常に見える
-        val subRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-        }
-        modeBtn = Button(context).apply {
-            text = context.getString(R.string.panel_to_controller)
-            styleSmallButton(this)
-            setOnClickListener { if (!isLocked()) links.onModeChange(true) }
-        }
-        subRow.addView(modeBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(40)))
-        subRow.addView(newLockButton(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(40)).apply { marginStart = px(6) })
-        col.addView(subRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = px(6)
+            bottomMargin = px(8)
         })
         // ページの中身（ロック中はこの上に覆いを出す）
         val holder = FrameLayout(context)
@@ -560,11 +557,10 @@ private class PanelPresentation(
         lockOverlay?.visibility = if (locked) View.VISIBLE else View.GONE
         lockBtn?.let { b ->
             b.text = context.getString(if (locked) R.string.panel_locked else R.string.panel_lock_btn)
-            if (locked) b.background = rounded(0xFFB3261E.toInt(), 24) else b.background = lockBtnBg
+            if (locked) b.background = rounded(0xFFB3261E.toInt(), 16) else b.background = lockBtnBg
         }
         val a = if (locked) 0.45f else 1f
         for (b in tabBtns) b.alpha = a
-        modeBtn?.alpha = a
         if (locked) {
             // 押し続けている操作は全部離す（ロック中に効き続けないように）
             for (act in pressedActions.toList()) links.onAction(act, false, false)
@@ -610,10 +606,7 @@ private class PanelPresentation(
         titleTv?.text = links.gameTitle()
         playTv?.text = context.getString(R.string.play_time, PlayTimeFormat.format(context, links.sessionPlayMs()))
         clockTv?.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-        if (battLevel >= 0) {
-            battTv?.text = "$battLevel%"
-            battTv?.setTextColor(BatteryIndicator.levelColor(battLevel, battCharging))
-        }
+        battView?.setBattery(battLevel, battCharging)
         // スライダーは、触っていないときだけ今の値に合わせ直す
         if (!brightTracking) brightBar?.let { it.progress = brightnessProgress() }
         if (!volTracking) volBar?.let { it.progress = links.volume().coerceIn(0, it.max) }
@@ -639,6 +632,11 @@ private class PanelPresentation(
             }
         }
         val holder = pageHolder ?: return
+        // 同じページの作り直し（クイック設定の値を変えた・ステートを保存した後の反映）では、
+        // いま見ている位置を引き継ぐ。新しい ScrollView は常に一番上から始まるため、
+        // 引き継がないとタップするたびに表示位置が一番上に戻ってしまう。
+        // ページの切り替えでは引き継がない（切り替えた先は一番上から出す）
+        val keepY = if (p == shownPage) (holder.getChildAt(0) as? ScrollView)?.scrollY ?: 0 else 0
         holder.removeAllViews()
         brightBar = null
         volBar = null
@@ -657,6 +655,17 @@ private class PanelPresentation(
         }
         if (view is ScrollView) lp.height = ViewGroup.LayoutParams.MATCH_PARENT
         holder.addView(view, lp)
+        shownPage = p
+        if (keepY > 0 && view is ScrollView) {
+            // 配置が済んでからでないと scrollTo が効かない（中身の高さで頭打ちになる）ため、
+            // 最初のレイアウトが終わった時点で 1 回だけ戻す
+            view.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+                override fun onGlobalLayout() {
+                    view.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                    view.scrollTo(0, keepY)
+                }
+            })
+        }
     }
 
     /** クイック操作：項目を格子に並べる（従来のページ）。入り切らないときは縦にスクロールする */
@@ -673,18 +682,21 @@ private class PanelPresentation(
         val cols = cfg.cols.coerceIn(2, 4)
         val baseH = px((76 * cfg.btnScale).toInt().coerceAtLeast(48))
         // セルの文字幅（表示前なので、この画面の幅から計算する）。
-        // 行の高さは、ラベルが 15sp のまま 3 行まで収まるよう実測で底上げする
-        // （狭い画面・多い列・長い言語でも、文字が固定高さの中で見切れないように）
+        // 高さは全行で 1 つに統一する：ラベルが 15sp のまま 3 行まで収まる高さを
+        // 全項目の中で一番大きいものに合わせ、全てのボタンを同じ大きさにする
+        // （行ごとに高さが違うと格子が凸凹して見えるため。狭い画面・多い列・
+        // 長い言語でも、文字が固定高さの中で見切れないように底上げはする）
         val dm = context.resources.displayMetrics
         val panelWDp = if (dm.density > 0) dm.widthPixels / dm.density else 0f
-        val cellTextWDp = (panelWDp - 20f - cols * 10f) / cols - 16f
+        val cellTextWDp = (panelWDp - 24f - cols * 8f) / cols - 16f
+        val btnH = maxOf(baseH, rowTextHeight(cfg.items, cellTextWDp))
+        // 間隔は全方向 8dp で統一（各ボタンの余白 4dp ずつで、隣どうし・上下とも 8dp）
         for (rowItems in cfg.items.chunked(cols)) {
-            val btnH = maxOf(baseH, rowTextHeight(rowItems, cellTextWDp))
             val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
             for (action in rowItems) row.addView(panelButton(action, cfg.longPress[action]), LinearLayout.LayoutParams(0, btnH, 1f).apply {
-                marginStart = px(5); marginEnd = px(5); topMargin = px(5); bottomMargin = px(5)
+                marginStart = px(4); marginEnd = px(4); topMargin = px(4); bottomMargin = px(4)
             })
-            repeat(cols - rowItems.size) { row.addView(View(context), LinearLayout.LayoutParams(0, btnH, 1f).apply { marginStart = px(5); marginEnd = px(5) }) }
+            repeat(cols - rowItems.size) { row.addView(View(context), LinearLayout.LayoutParams(0, btnH, 1f).apply { marginStart = px(4); marginEnd = px(4) }) }
             root.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         scroll.addView(root)
@@ -715,7 +727,7 @@ private class PanelPresentation(
     private fun panelButton(action: KeyMap.Action, longAction: KeyMap.Action?): Button {
         val b = Button(context)
         b.text = action.label(context)
-        b.background = stateBg(colorBtn, colorBtnPressed, 14)
+        b.background = stateBg(colorBtn, colorBtnPressed, 16)
         b.setTextColor(colorText)
         b.textSize = 15f
         b.isAllCaps = false
@@ -812,7 +824,7 @@ private class PanelPresentation(
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(px(10), px(8), px(10), px(8))
-                background = stateBg(colorRow, colorRowPressed, 12)
+                background = stateBg(colorRow, colorRowPressed, 16)
             }
             val bmp = s.thumbPath?.let { thumbFor(it) }
             if (bmp != null) {
@@ -863,7 +875,7 @@ private class PanelPresentation(
                 true
             }
             col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = px(3); bottomMargin = px(3)
+                topMargin = px(4); bottomMargin = px(4)
             })
         }
         scroll.addView(col)
@@ -881,10 +893,12 @@ private class PanelPresentation(
             setPadding(px(4), px(2), px(4), px(4))
         }
         list.forEachIndexed { index, c ->
+            // 他のページの行と同じ面・丸み・間隔にする（このページだけ素の行だと浮いて見えるため）
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(px(10), px(6), px(10), px(6))
+                setPadding(px(10), px(8), px(10), px(8))
+                background = stateBg(colorRow, colorRowPressed, 16)
             }
             val sw = Switch(context)
             // スイッチの色も面の色に揃える（入＝ブランド色の溝＋白いつまみ、切＝暗い溝）
@@ -913,7 +927,9 @@ private class PanelPresentation(
                 setTextColor(colorText)
                 textSize = 15f
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = px(8) })
-            col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = px(4); bottomMargin = px(4)
+            })
         }
         scroll.addView(col)
         return scroll
@@ -932,7 +948,7 @@ private class PanelPresentation(
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(px(12), px(10), px(12), px(10))
-                background = stateBg(colorRow, colorRowPressed, 12)
+                background = stateBg(colorRow, colorRowPressed, 16)
             }
             row.addView(TextView(context).apply {
                 text = qs.label
@@ -951,7 +967,7 @@ private class PanelPresentation(
                 handler.post { if (getPage() == 3) showPage(3) }
             }
             col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = px(3); bottomMargin = px(3)
+                topMargin = px(4); bottomMargin = px(4)
             })
         }
         scroll.addView(col)
@@ -1044,7 +1060,8 @@ object PanelItems {
     /** 最初の並び（設定で項目を保存したことがないとき） */
     val DEFAULT: List<KeyMap.Action> = listOf(
         KeyMap.Action.QUICK_SAVE, KeyMap.Action.QUICK_LOAD, KeyMap.Action.FAST,
-        KeyMap.Action.SCREENSHOT, KeyMap.Action.PAUSE, KeyMap.Action.MENU,
+        KeyMap.Action.SLOW, KeyMap.Action.REWIND,
+        KeyMap.Action.SCREENSHOT, KeyMap.Action.RECORD, KeyMap.Action.PAUSE, KeyMap.Action.MENU,
     )
 
     /** 保存された文字列を並びにする。保存が無ければ null（呼び出し側が既定や共通の並びに倒す） */

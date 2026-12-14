@@ -846,29 +846,15 @@ class MainActivity : AppCompatActivity() {
     /** 「お気に入りだけ表示」を切り替えられるか（お気に入りが無いときはオンにできない。既にオンなら外すことはできる） */
     private fun favToggleEnabled() = Library.favorites(lib).isNotEmpty() || lib.getBoolean("onlyFavorites", false)
 
-    /** ボックスアートのメニューの歯車と、3D の画面から番号なしで戻ってきたときの共通メニュー：3D のメニューと同じ項目・同じ並び（共通項目の並びは全メニューでシンプルメニューと統一。番号は cart3dSettingsItem と共通） */
+    /** ボックスアートのメニューの歯車と、3D の画面から番号なしで戻ってきたときの共通メニュー：項目の組み立ては GearMenu（カートリッジ側と共用。複製を持たない） */
     private fun showBoxMenuGear() {
-        // 一番上は「メニューの見た目」（どのメニューでも同じ 1 つの項目。v1.16.7）
-        val items = ArrayList<Pair<String, Int>>()
-        items += getString(R.string.pg_libraryStyle_title) to 7
-        items += getString(R.string.menu_reorder) to 8
-        items += getString(R.string.menu_sort) to 1
-        items += (if (lib.getBoolean("onlyFavorites", false)) "✓ " else "") + getString(R.string.menu_only_fav) to 2
-        items += (if (Library.collectionFilter(lib) != null) "✓ " else "") + getString(R.string.menu_collection_filter) to 19
-        items += getString(R.string.menu_history) to 20
-        items += getString(R.string.menu_dupes) to 21
-        items += getString(R.string.menu_hidden) to 22
-        items += getString(R.string.menu_boxart_all) to 10
-        items += getString(R.string.menu_multiboot) to 11
-        items += getString(R.string.menu_backup_export) to 12
-        items += getString(R.string.menu_backup_import) to 13
-        items += getString(R.string.menu_boot_test) to 14
-        items += getString(R.string.menu_save_sync) to 15
-        items += getString(R.string.settings_title) to 0
-        items += getString(R.string.menu_log) to 16
-        items += getString(R.string.menu_about) to 17
-        items += getString(R.string.add_title) to 4 // このメニュー専門（シンプルでは画面の＋ボタン）
-        items += getString(R.string.exit_app) to 9 // 一番下は「mGBAを終了」（全メニュー共通）
+        val items = GearMenu.build(
+            this,
+            onlyFavorites = lib.getBoolean("onlyFavorites", false),
+            collectionActive = Library.collectionFilter(lib) != null,
+            includeCollection = true,
+            specific = getString(R.string.menu_boxart_all) to 10, // このメニュー専門（シンプルでは画面の＋ボタン）
+        )
         // お気に入りが無いときは「お気に入りだけ表示」の行を灰色にして選べなくする
         val favIdx = items.indexOfFirst { it.second == 2 }
         val disabled = if (favIdx >= 0 && !favToggleEnabled()) setOf(favIdx) else emptySet()

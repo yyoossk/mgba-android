@@ -27,9 +27,8 @@ import kotlin.math.min
 /**
  * バッテリー残量の表示部品（全てのメニュー画面で共用する 1 つの部品）。
  *
- *   電池の輪郭＋残量で変わる詰め物の色＋パーセントの数字を、暗い半透明の丸い帯の上に描く。
- *   帯の色は棚の歯車やゲーム画面の重ね表示（scriptOverlay の 0x66000000）と同じ流儀で、
- *   明るい面でも暗い面でも読めるようにしてある。
+ *   電池の輪郭＋残量で変わる詰め物の色＋パーセントの数字だけを描く（背景の帯・枠は付けない。
+ *   全てのメニューで「アイコンと % のみ」の形に統一する。ユーザーの指示 2026-12-14）。
  *   色の段階は [BatteryIndicator.levelColor] の 1 か所だけで決める（充電中＝緑、
  *   50% 以上＝白、20〜49%＝橙、20% 未満＝赤）。
  *   更新は ACTION_BATTERY_CHANGED の放送だけ（定期ポーリングはしない）。
@@ -46,7 +45,6 @@ class BatteryView(context: Context) : View(context) {
     private var charging = false
 
     private val d = resources.displayMetrics.density
-    private val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x8A000000.toInt(); style = Paint.Style.FILL }
     private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 1.4f * d
     }
@@ -63,8 +61,8 @@ class BatteryView(context: Context) : View(context) {
     private val iconH = 13f * d   // 電池の胴の高さ
     private val tipW = 2.6f * d   // 端子の幅
     private val tipH = 6f * d
-    private val padH = 8f * d     // 帯の左右の余白
-    private val padV = 5f * d     // 帯の上下の余白
+    private val padH = 8f * d     // 左右の余白（隣の要素とくっつかないための空き）
+    private val padV = 5f * d     // 上下の余白
     private val gapBolt = 11f * d // 充電の雷を置く間（充電中だけ）
     private val gapText = 5f * d  // 電池と数字の間
 
@@ -93,10 +91,8 @@ class BatteryView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val w = width.toFloat()
         val h = height.toFloat()
-        // 帯（暗い半透明の丸）
-        canvas.drawRoundRect(RectF(0f, 0f, w, h), h / 2f, h / 2f, pillPaint)
+        // 背景の帯は描かない（アイコンと % のみ。箱型の表示にしない）
         // 電池の胴
         val bodyY = (h - iconH) / 2f
         val body = RectF(padH, bodyY, padH + iconW, bodyY + iconH)

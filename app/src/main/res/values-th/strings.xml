@@ -1084,6 +1084,7 @@
     <string name="act_quick_save">เซฟด่วน (ช่อง 1)</string>
     <string name="act_quick_load">โหลดด่วน (ช่อง 1)</string>
     <string name="act_slow">สโลว์โมชัน (สลับ)</string>
+    <string name="act_record">บันทึกวิดีโอ (สลับ)</string>
     <string name="act_pause">หยุดชั่วคราว (สลับ)</string>
     <string name="act_reset">รีเซ็ต</string>
     <string name="act_screenshot">ภาพหน้าจอ</string>

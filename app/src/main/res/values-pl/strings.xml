@@ -1084,6 +1084,7 @@
     <string name="act_quick_save">Szybki zapis (slot 1)</string>
     <string name="act_quick_load">Szybkie wczytanie (slot 1)</string>
     <string name="act_slow">Spowolnienie (przełącz)</string>
+    <string name="act_record">Nagrywanie wideo (przełącz)</string>
     <string name="act_pause">Pauza (przełącz)</string>
     <string name="act_reset">Reset</string>
     <string name="act_screenshot">Zrzut ekranu</string>

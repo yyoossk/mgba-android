@@ -297,35 +297,26 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             if (done || settingsMenuOpen) return@runOnUiThread
             settingsMenuOpen = true
             val prefs = Library.prefs(this)
-            // 一番上は「メニューの見た目」（どのメニューでも同じ 1 つの項目。v1.16.7）。並びの番号 → 一覧の画面に渡す番号
-            // （0 設定・1 並び順・2 お気に入り・3 シンプル・4 追加・5 ボックスアート。7 ＝ 見た目を選ぶ画面をここで出す。8 ＝ 並び変えの画面。
-            //  9 ＝ 一番下の「mGBAを終了」：確認はこの画面で出し、終了そのものは一覧の画面（本体のプロセス）でする。
-            //  10〜17 ＝ シンプルメニューと共通の項目（マルチブート・バックアップ書出/読込・起動テスト・セーブ同期・ログ・情報）。
-            //  18 ＝ ラベルをまとめて取ってくる（このメニュー専門。「ボックスアートをまとめて取ってくる」は棚では出さない）。
-            //  20 ＝ プレイ履歴・21 ＝ 重複したゲームを探す・22 ＝ 隠したゲーム（シンプルメニューと共通。一覧の画面で開く）
-            //  項目の並びは全メニューでシンプルメニューと統一）
-            val codes = intArrayOf(7, 8, 1, 2, 20, 21, 22, 18, 11, 12, 13, 14, 15, 0, 16, 17, 4, 9)
-            // お気に入りが無いときは「お気に入りだけ表示」の行（4 番目）を灰色にして選べなくする。
-            // 既にオンのときは、外せるよう有効のままにする
-            val disabled = if (Library.favorites(prefs).isEmpty() && !prefs.getBoolean("onlyFavorites", false)) setOf(3) else emptySet()
+            // 項目の組み立ては GearMenu（ボックス側と共用。ここに複製を持たない）。
+            // 番号 → 一覧の画面に渡す番号（0 設定・1 並び順・2 お気に入り・3 シンプル・4 追加・5 ボックスアート。
+            // 7 ＝ 見た目を選ぶ画面をここで出す。8 ＝ 並び変えの画面。
+            // 9 ＝ 一番下の「mGBAを終了」：確認はこの画面で出し、終了そのものは一覧の画面（本体のプロセス）でする。
+            // 専門項目は「ラベルをまとめて取ってくる」(18)（「ボックスアートをまとめて取ってくる」は棚では出さない）。
+            // 「コレクションで絞り込む」(19) は棚の一覧に効かないので出さない（GearMenu の includeCollection=false）
+            val items = GearMenu.build(
+                this,
+                onlyFavorites = prefs.getBoolean("onlyFavorites", false),
+                collectionActive = false,
+                includeCollection = false,
+                specific = getString(R.string.menu_label_all) to 18,
+            )
+            // お気に入りが無いときは「お気に入りだけ表示」の行を灰色にして選べなくする。
+            // 既にオンのときは、外せるよう有効のままにする。行の位置は並びから探す（決め打ちしない）
+            val favIdx = items.indexOfFirst { it.second == 2 }
+            val disabled = if (favIdx >= 0 && Library.favorites(prefs).isEmpty() && !prefs.getBoolean("onlyFavorites", false)) setOf(favIdx) else emptySet()
             PadDialog(this)
-                .setItemsGreyed(arrayOf(getString(R.string.pg_libraryStyle_title), getString(R.string.menu_reorder), getString(R.string.menu_sort),
-                    (if (prefs.getBoolean("onlyFavorites", false)) "✓ " else "") + getString(R.string.menu_only_fav),
-                    getString(R.string.menu_history),
-                    getString(R.string.menu_dupes),
-                    getString(R.string.menu_hidden),
-                    getString(R.string.menu_label_all),
-                    getString(R.string.menu_multiboot),
-                    getString(R.string.menu_backup_export),
-                    getString(R.string.menu_backup_import),
-                    getString(R.string.menu_boot_test),
-                    getString(R.string.menu_save_sync),
-                    getString(R.string.settings_title),
-                    getString(R.string.menu_log),
-                    getString(R.string.menu_about),
-                    getString(R.string.add_title),
-                    getString(R.string.exit_app)), disabled) { which ->
-                    val code = codes[which]
+                .setItemsGreyed(items.map { it.first }.toTypedArray(), disabled) { which ->
+                    val code = items[which].second
                     if (code == 7) MenuStyle.choose(this) { v ->
                         if (v == "cart") return@choose
                         done = true

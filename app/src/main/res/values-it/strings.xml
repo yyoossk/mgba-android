@@ -1084,6 +1084,7 @@
     <string name="act_quick_save">Salvataggio rapido (slot 1)</string>
     <string name="act_quick_load">Caricamento rapido (slot 1)</string>
     <string name="act_slow">Rallentatore (attiva/disattiva)</string>
+    <string name="act_record">Registrazione video (attiva/disattiva)</string>
     <string name="act_pause">Pausa (attiva/disattiva)</string>
     <string name="act_reset">Reset</string>
     <string name="act_screenshot">Screenshot</string>

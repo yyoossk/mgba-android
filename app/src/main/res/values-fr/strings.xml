@@ -1084,6 +1084,7 @@
     <string name="act_quick_save">Sauvegarde rapide (emplacement 1)</string>
     <string name="act_quick_load">Chargement rapide (emplacement 1)</string>
     <string name="act_slow">Ralenti (bascule)</string>
+    <string name="act_record">Enregistrement vidéo (bascule)</string>
     <string name="act_pause">Pause (bascule)</string>
     <string name="act_reset">Réinitialiser</string>
     <string name="act_screenshot">Capture d\'écran</string>

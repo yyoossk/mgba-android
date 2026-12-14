@@ -1084,6 +1084,7 @@
     <string name="act_quick_save">حفظ سريع (الخانة 1)</string>
     <string name="act_quick_load">تحميل سريع (الخانة 1)</string>
     <string name="act_slow">حركة بطيئة (تبديل)</string>
+    <string name="act_record">تسجيل الفيديو (تبديل)</string>
     <string name="act_pause">إيقاف مؤقت (تبديل)</string>
     <string name="act_reset">إعادة الضبط</string>
     <string name="act_screenshot">لقطة شاشة</string>

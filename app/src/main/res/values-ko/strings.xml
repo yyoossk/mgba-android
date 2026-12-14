@@ -1111,6 +1111,7 @@
     <string name="act_quick_save">빠른 저장(슬롯 1)</string>
     <string name="act_quick_load">빠른 불러오기(슬롯 1)</string>
     <string name="act_slow">슬로 모션(전환)</string>
+    <string name="act_record">녹화(전환)</string>
     <string name="act_pause">일시 정지(전환)</string>
     <string name="act_reset">리셋</string>
     <string name="act_screenshot">스크린샷</string>

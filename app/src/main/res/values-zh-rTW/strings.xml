@@ -1111,6 +1111,7 @@
     <string name="act_quick_save">快速存檔（欄位 1）</string>
     <string name="act_quick_load">快速讀檔（欄位 1）</string>
     <string name="act_slow">慢動作（切換）</string>
+    <string name="act_record">錄影（切換）</string>
     <string name="act_pause">暫停（切換）</string>
     <string name="act_reset">重設</string>
     <string name="act_screenshot">螢幕截圖</string>
