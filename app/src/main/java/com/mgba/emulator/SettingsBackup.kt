@@ -35,7 +35,7 @@ object SettingsBackup {
     private const val MAX_ENTRIES = 100_000
 
     /** 常に対象にする保存場所（空でも書き出し、復元では空に戻す） */
-    private val FIXED_STORES = listOf("prefs_v2", "library", "roms", "friends", "net", "cloud_drive", "crashlog", "cheatdb")
+    private val FIXED_STORES = listOf("prefs_v2", "library", "roms", "friends", "net", "cloud_drive", "nas_smb", "crashlog", "cheatdb")
 
     /** 書き出さず、復元でも今の値を残すキー（資格情報） */
     private val EXCLUDED_KEYS = mapOf("prefs_v2" to setOf("raPassword", "raToken"))

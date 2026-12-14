@@ -27,7 +27,7 @@ android {
         targetSdk 35
         versionCode buildNumber > 0 ? 100 + buildNumber : 3 // 新しい版ほど大きく（上書きで更新できるように）
         buildConfigField 'int', 'BUILD_NUMBER', "${buildNumber}"
-        versionName '1.0.11'
+        versionName '1.0.12'
 
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
@@ -145,4 +145,5 @@ dependencies {
     implementation 'com.google.zxing:core:3.5.3'                          // 通信プレイの QR コードを作る
     implementation 'com.google.android.gms:play-services-code-scanner:16.1.0' // QR コードを読む（カメラの許可は不要）
     implementation 'com.google.android.gms:play-services-auth:22.0.0' // Google ドライブ同期の許可（AuthorizationClient）とトークン（ドライブ自体は素の HTTPS で呼ぶ。22.0.0 で旧 GoogleSignIn は削除済み）
+    implementation 'eu.agno3.jcifs:jcifs-ng:2.1.9' // NAS（SMB）同期。DuoFileManager の LAN 機能と同じライブラリ・同じ版（bcprov はこの部品の分だけが入る。他の部品は BouncyCastle を持たない）
 }

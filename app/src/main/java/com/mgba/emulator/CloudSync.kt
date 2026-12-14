@@ -291,7 +291,9 @@ object CloudSync {
         if (syncing.get() && onDone == null) return // 自動の重なりは捨てる（手動は列に入れる）
         executor.execute {
             syncing.set(true)
-            val ok = runCatching { doSync(app) }.getOrDefault(false)
+            // NAS 同期と同じローカルファイルを触るので、共有の鍵で直列化する（SyncLock）
+            SyncLock.lock.lock()
+            val ok = try { runCatching { doSync(app) }.getOrDefault(false) } finally { SyncLock.lock.unlock() }
             syncing.set(false)
             onDone?.let { cb -> Handler(Looper.getMainLooper()).post { cb(ok) } }
         }
