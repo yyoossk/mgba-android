@@ -120,12 +120,35 @@ class GamepadView @JvmOverloads constructor(
     /** RetroArch の neo-retropad と同じ場所に並べる（overlay の縦横比を保ち、左半分は左端・右半分は右端にそろえる） */
     private fun layoutRetroArch(w: Float, h: Float, portrait: Boolean) {
         val aspect = if (portrait) RetroPadLayout.PORTRAIT_ASPECT else RetroPadLayout.LANDSCAPE_ASPECT
-        val bw: Float
-        val bh: Float
+        var bw: Float
+        var bh: Float
         if (w / h > aspect) { bh = h; bw = h * aspect } else { bw = w; bh = w / aspect }
+        // タブレット級の横画面では、枠を窓の真ん中に置き、枠の中の割合だけで並べる。
+        //   端にそろえる決め方だと、枠と窓の縦横比の差が割合 0.5 の境目（十字キーの上と他、
+        //   X と他の真ん中）に入って固まりが裂けるため。枠の幅に上限は付けず、舞台の両端の
+        //   余白は TABLET_EDGE_MARGIN_DP だけにする（電話と同じく枠いっぱいに並べ、
+        //   端の余白は配置自前の寄せ分だけ）。
+        //   対象外（電話・縦画面・枠スキン使用時）は従来どおり端にそろえる。
+        val tabletStage = !portrait && shellLayout == null && foldY <= 0f &&
+            min(w, h) / resources.displayMetrics.density >= TABLET_MIN_SIDE_DP
+        var ox = 0f
+        var oy = 0f
+        if (tabletStage) {
+            val maxBw = w - 2 * TABLET_EDGE_MARGIN_DP * resources.displayMetrics.density
+            if (bw > maxBw) { bw = maxBw; bh = bw / aspect }
+            ox = (w - bw) / 2f
+            oy = (h - bh) / 2f
+        }
         fun place(it: RetroPadLayout.Item, out: RectF) {
-            val cx = if (it.x < 0.5f) it.x * bw else w - (1f - it.x) * bw
-            val cy = if (it.y < 0.5f) it.y * bh else h - (1f - it.y) * bh
+            val cx: Float
+            val cy: Float
+            if (tabletStage) {
+                cx = ox + it.x * bw
+                cy = oy + it.y * bh
+            } else {
+                cx = if (it.x < 0.5f) it.x * bw else w - (1f - it.x) * bw
+                cy = if (it.y < 0.5f) it.y * bh else h - (1f - it.y) * bh
+            }
             val hw = it.w * bw
             val hh = it.h * bh
             out.set(cx - hw, cy - hh, cx + hw, cy + hh)
@@ -227,6 +250,8 @@ class GamepadView @JvmOverloads constructor(
     private var editStartScale = 1f
     private var floatPointer = -1
     private val dpad = RectF()
+    /** タブレット級の横画面で舞台を両端から空けたときの、左寄せ部品の内側へのずらし（余白 0・対象外は 0） */
+    private var stageOx = 0f
 
     private val buttons: List<Button> get() {
         val list = mutableListOf(btnA, btnB, btnStart, btnSelect, btnFast, btnMenu)
@@ -260,6 +285,14 @@ class GamepadView @JvmOverloads constructor(
         if (w <= 0 || h <= 0) return
         val portrait = h > w || foldY > 0f
         shellLayout = if (foldY > 0f) null else shellSkin?.layoutFor(h > w)
+        // タブレット級の横画面では、並べる舞台を窓の両端から TABLET_EDGE_MARGIN_DP だけ空ける
+        //   （右寄せの基準は stageW、左寄せは place／placeRect が stageOx だけ内側へずらす）。
+        //   余白は電話と同じ 0（＝舞台は窓いっぱい）で、端の余白は unit 基準の寄せ分だけ。
+        //   対象外は stageW = w・stageOx = 0 で従来どおり。
+        val tabletStage = !portrait && foldY <= 0f && shellLayout == null &&
+            min(w, h) / resources.displayMetrics.density >= TABLET_MIN_SIDE_DP
+        val stageW = if (tabletStage) w - 2 * TABLET_EDGE_MARGIN_DP * resources.displayMetrics.density else w
+        stageOx = (w - stageW) / 2f
         val unit = if (foldY > 0f) min(w / 9f, (h - foldY) / 5f) else min(w, h) / (if (portrait) 9f else 7f)
 
         if (portrait) {
@@ -284,21 +317,21 @@ class GamepadView @JvmOverloads constructor(
             placeRect(btnSwap, w / 2, shoulderY + unit * 0.8f, unit * 1.6f, unit * 0.6f)
             place(btnHide, w / 2 - unit * 1.05f, shoulderY, unit * 0.32f)
         } else {
-            // 横画面：左右の端に並べる
+            // 横画面：左右の端に並べる（タブレット級では stageW の両端）
             val midY = h * 0.62f
             place(dpad, unit * 1.75f, midY, unit * 1.4f)
-            place(btnA, w - unit * 0.95f, midY - unit * 0.5f, unit * 0.62f)
-            place(btnB, w - unit * 2.3f, midY + unit * 0.35f, unit * 0.62f)
+            place(btnA, stageW - unit * 0.95f, midY - unit * 0.5f, unit * 0.62f)
+            place(btnB, stageW - unit * 2.3f, midY + unit * 0.35f, unit * 0.62f)
             placeRect(btnL, unit * 1.1f, unit * 0.55f, unit * 1.7f, unit * 0.7f)
-            placeRect(btnR, w - unit * 1.1f, unit * 0.55f, unit * 1.7f, unit * 0.7f)
+            placeRect(btnR, stageW - unit * 1.1f, unit * 0.55f, unit * 1.7f, unit * 0.7f)
             val bottomY = h - unit * 0.45f
             placeRect(btnSelect, unit * 1.2f, bottomY, unit * 1.6f, unit * 0.5f)
-            placeRect(btnStart, w - unit * 1.2f, bottomY, unit * 1.6f, unit * 0.5f)
+            placeRect(btnStart, stageW - unit * 1.2f, bottomY, unit * 1.6f, unit * 0.5f)
             placeRect(btnMenu, unit * 1.1f, unit * 1.5f, unit * 1.0f, unit * 0.55f)
-            placeRect(btnFast, w - unit * 1.1f, unit * 1.5f, unit * 1.0f, unit * 0.55f)
-            placeRect(btnRewind, w - unit * 1.1f, unit * 2.25f, unit * 1.0f, unit * 0.55f)
-            place(btnTurboA, w - unit * 0.95f, midY - unit * 1.75f, unit * 0.42f)
-            place(btnTurboB, w - unit * 2.3f, midY - unit * 0.9f, unit * 0.42f)
+            placeRect(btnFast, stageW - unit * 1.1f, unit * 1.5f, unit * 1.0f, unit * 0.55f)
+            placeRect(btnRewind, stageW - unit * 1.1f, unit * 2.25f, unit * 1.0f, unit * 0.55f)
+            place(btnTurboA, stageW - unit * 0.95f, midY - unit * 1.75f, unit * 0.42f)
+            place(btnTurboB, stageW - unit * 2.3f, midY - unit * 0.9f, unit * 0.42f)
             placeRect(btnSwap, unit * 1.1f, unit * 2.25f, unit * 1.6f, unit * 0.55f)
             place(btnHide, unit * 2.35f, unit * 1.5f, unit * 0.3f)
         }
@@ -414,11 +447,11 @@ class GamepadView @JvmOverloads constructor(
 
     private fun place(target: Any, cx: Float, cy: Float, r: Float) {
         val rect = if (target is Button) target.rect else target as RectF
-        rect.set(cx - r, cy - r, cx + r, cy + r)
+        rect.set(stageOx + cx - r, cy - r, stageOx + cx + r, cy + r)
     }
 
     private fun placeRect(b: Button, cx: Float, cy: Float, bw: Float, bh: Float) {
-        b.rect.set(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2)
+        b.rect.set(stageOx + cx - bw / 2, cy - bh / 2, stageOx + cx + bw / 2, cy + bh / 2)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -726,6 +759,13 @@ class GamepadView @JvmOverloads constructor(
     }
 
     companion object {
+        /** タブレット級とみなす窓の短い辺（dp。Android の sw600dp の約束ごと） */
+        const val TABLET_MIN_SIDE_DP = 600f
+        /** タブレット級の横画面で操作パッドの舞台を窓の両端から空ける余白（dp）。
+         *  電話の並べ方に合わせるため 0 にする：電話では舞台＝窓いっぱいで、端の余白は配置自前の
+         *  寄せ分だけ（RetroArch 見た目では最外側の部品の端まで約2dp、通常見た目では最外側の
+         *  L・R の端まで約13dp）。以前の幅 900dp の上限は、両端寄せにするためこの余白に置き換えた */
+        const val TABLET_EDGE_MARGIN_DP = 0f
         const val KEY_FAST = 1 shl 16
         const val KEY_MENU = 1 shl 17
         const val KEY_TURBO_A = 1 shl 18

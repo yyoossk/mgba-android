@@ -47,7 +47,8 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         setContentView(box)
         // バッテリー残量（棚の上の帯の中で、歯車の左隣に重ねる。配置の式は BatteryIndicator.gearSideLayout。
         // タッチは受けないので下の棚へ通る。棚の寸法・帯の状態で位置が動くので、そのたびに合わせ直す）
-        val bv = BatteryIndicator.create(this, gated = false)
+        val bv = BatteryIndicator.create(this, gated = false,
+            uiScale = if (SquareUi.isNearSquare(this)) SquareUi.TOP_SCALE else 1f)
         batteryView = bv
         (findViewById<ViewGroup>(android.R.id.content) as? FrameLayout)?.addView(bv, BatteryIndicator.gearSideLayout(box))
         box.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
@@ -67,6 +68,9 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             }
         f.listener = this
         f.setGames(readGames())
+        // タブの構成（コレクションがあればコレクション名だけの並び）。一覧より先に届くよう
+        // プラグイン側でも一覧より先に送り直す
+        intent.getStringExtra(EXTRA_TABS)?.let { f.setTabs(it) }
         f.setCartArrangement(cartArrangement())
         // 戻ってきたときの復元（絞り込みと真ん中のゲーム）が渡されていたら、棚へそのまま渡す
         val startFilter = intent.getStringExtra(EXTRA_START_FILTER)
@@ -170,9 +174,11 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             val arr = JSONArray(File(path).readText())
             List(arr.length()) { i ->
                 val o = arr.getJSONObject(i)
+                val colsArr = o.optJSONArray("cols")
+                val cols = if (colsArr == null) emptyList() else List(colsArr.length()) { j -> colsArr.getString(j) }
                 CartMenuGame(o.getString("name"), o.getString("platform"), o.getString("color_id"),
                     o.optString("label_path").ifEmpty { null }, o.getString("id"), o.optBoolean("fav", false),
-                    o.optInt("color_argb", 0))
+                    o.optInt("color_argb", 0), cols)
             }
         }.getOrDefault(emptyList())
         return games
@@ -249,6 +255,12 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                 // 表示名の変更：★ は今のお気に入りの状態で付け直す
                 val t = data.getStringExtra(GameMenuActivity.RESULT_TITLE) ?: g.name.removePrefix("★ ")
                 ng = ng.copy(name = (if (g.fav) "★ " else "") + t)
+                changed = true
+            }
+            if (data.hasExtra(GameMenuActivity.RESULT_COLS)) {
+                // コレクションの所属の変更：コレクションモードでは所属がそのまま
+                // 棚の絞り込みになるので、棚の一覧へも反映する（標準モードでは見た目は変わらない）
+                ng = ng.copy(cols = data.getStringArrayListExtra(GameMenuActivity.RESULT_COLS) ?: g.cols)
                 changed = true
             }
             ng
@@ -421,6 +433,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
 
     companion object {
         const val EXTRA_GAMES = "games"
+        const val EXTRA_TABS = "tabs" // タブの構成（コレクションモードのときはコレクション名の並び。JSON）
         const val EXTRA_START_FILTER = "start_filter" // 開くときの絞り込み（戻ってきたときの復元用）
         const val EXTRA_START_GAME = "start_game"     // 開くときに真ん中に置くゲーム（ROM のファイル名）
         const val RESULT_ACTION = "action"
@@ -463,11 +476,22 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                     .put("color_argb", color.front)
                     .put("label_path", label?.absolutePath ?: "")
                     .put("fav", e.name in Library.favorites(lib))
+                    // コレクションモードの棚の絞り込み用（入っているコレクションの絞り込み id の並び）
+                    .put("cols", JSONArray(Library.collectionsOf(lib, e.name).map { "col:$it" }))
                     .put("id", e.name))
             }
             val f = File(context.cacheDir, "cart3d_games.json")
             f.writeText(arr.toString())
             val intent = Intent(context, CartMenuActivity::class.java).putExtra(EXTRA_GAMES, f.absolutePath)
+            // タブの構成：コレクションが 1 つ以上あれば、棚のタブはコレクション名だけにする
+            // （標準のタブは全部隠す）。無ければ標準モード（棚は今までどおり自分でタブを作る）
+            val cols = Library.collections(lib)
+            val tabsJson = JSONObject()
+                .put("mode", if (cols.isNotEmpty()) "collections" else "standard")
+                .put("tabs", JSONArray().apply {
+                    for (c in cols) put(JSONObject().put("id", "col:" + c.id).put("name", c.name))
+                })
+            intent.putExtra(EXTRA_TABS, tabsJson.toString())
             if (startFilter != null) intent.putExtra(EXTRA_START_FILTER, startFilter)
             if (startGame != null) intent.putExtra(EXTRA_START_GAME, startGame)
             return intent

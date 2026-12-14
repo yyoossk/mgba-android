@@ -42,16 +42,24 @@ import kotlin.math.roundToInt
  *   submit(list)          … 表示するゲームの一覧（並べ替え・お気に入りの絞り込みは済んだもの）
  *   noteLaunched(entry)   … 起動したゲームを覚える（一覧に戻ったとき、そのゲームの位置へ戻すため）
  *   refreshArt(names)     … ボックスアートが届いたゲームだけ描き直す（null なら全部）
+ *   currentTabId()        … 今選んでいるタブ（ツールバー側の表示を合わせるため）
+ *   selectTabId(id)       … ツールバーのタブから切り替える（保存・絞り込み直しは切り替えと同じ経路）
+ *   currentTabKey()       … 今選んでいるタブの鍵（"std:<番号>" / "col:<コレクション id>"。
+ *                             コレクションが 1 つ以上あるときはタブがコレクション名だけになる
+ *                             （コレクションモード）ので、ツールバー側は鍵でやり取りする）
+ *   selectTabKey(key)     … ツールバーのタブから鍵で切り替える
+ *   onTabChanged(id)      … タブが切り替わった通知（L・R で回したとき。ツールバー側の表示を合わせるため）
  *   onLaunch(entry)       … ゲームを起動する
  *   onMenu(entry)         … ゲームの長押しメニュー（名前の変更・削除など）
- *   onSettings()          … 右上の歯車（シンプルなメニューに切り替える・設定・並べ替え・お気に入りだけ・ゲームを追加）
+ *   onSettings()          … 設定を開く（ボタンの START・MENU から。歯車はツールバー側にある）
  *
  * ■ 見た目（3D のメニューと同じ値）
  *   背景：#F1F1F6 の無地に、91 単位（Godot の 960×600 基準）ごとの小さな点（約 10 単位。#F1F1F6 と #9EADD1 を 45% まぜた色）
  *         ※ 3D 側は壁のテクスチャの点を投影したもの。実レンダー（960×600 と 1920×1200）で間隔 91・大きさ約 10 を実測した値
- *   上：シンプルなメニューと同じ白い帯（高さ 56dp）。機種のタブ（すべて・ゲームボーイ・ゲームボーイカラー・
- *         ゲームボーイアドバンス）は地色なしの文字（15sp）で帯の中央に並び、選んでいるものは太字＋下線で
- *         不透明、ほかは同じ濃い字で 60% の薄さ。歯車は帯の右端に直径 28dp（半透明の暗い紫の円に白い歯車）
+ *   上：このビューの中には無い。シンプルな一覧と全く同じツールバー（activity_main.xml の AppBarLayout）を
+ *         MainActivity がそのまま出し、タブ・歯車・バッテリーもそのツールバーの部品が担う（このビューは
+ *         ツールバーの下から始まる）。以前は帯・タブ・歯車をこのビューが数値を写して自前で描いていたが、
+ *         実機ではシンプルなメニューと位置・大きさが食い違ったため、同じ部品そのものを使う形に変えた
  *   真ん中：ボックスアートを横に並べる。いつも正面向き。真ん中のものは大きく（1.0）、離れるほど小さく（枠の線は付けない）。
  *         見えるのは真ん中と両隣だけ（|o| < 1.5。Godot の gate と同じ）で、隣は外側へ向けてだんだん消える。
  *         隣との間は、端と端の隙間が Godot の実測と同じになるように決める。影は項目の下に落ちる柔らかい楕円。
@@ -71,6 +79,64 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     var onLaunch: ((RomStore.RomEntry) -> Unit)? = null
     var onMenu: ((RomStore.RomEntry) -> Unit)? = null
     var onSettings: (() -> Unit)? = null
+    /** タブが切り替わった通知（引数は新しいタブの鍵。ツールバーのタブの表示を合わせるため） */
+    var onTabChanged: ((String) -> Unit)? = null
+
+    /** ツールバー側へ最後に知らせたタブの鍵（選択表示の食い違いを直すのに使う） */
+    private var lastNotifiedTabKey: String? = null
+
+    /** タブの切り替えを知らせる（知らせた鍵を覚えておく） */
+    private fun fireTabChanged() {
+        val k = currentTabKey()
+        lastNotifiedTabKey = k
+        onTabChanged?.invoke(k)
+    }
+
+    /**
+     * 今のタブの鍵が、ツールバー側へ知らせた鍵と違うときだけ知らせる。
+     * buildTabs が最初のタブを決めたとき（コレクションモードの入り口など）は
+     * 切り替えの操作が無いので、ここで知らせないとツールバーの選択表示が
+     * 「どれも選んでいない」ままになる。submit と窓への取り付けの最後で呼ぶ
+     */
+    private fun notifyTabIfChanged() {
+        if (currentTabKey() != lastNotifiedTabKey) fireTabChanged()
+    }
+
+    /** 今選んでいるタブ（番号はツールバー側のタブと同じ：TAB_ALL / TAB_FAV / Library.platformOf の値） */
+    fun currentTabId(): Int = tabId
+
+    /** ツールバーのタブから切り替える。今出ていないタブ・今と同じタブなら何もしない */
+    fun selectTabId(id: Int) {
+        if (colMode) return // コレクションモードの切り替えは selectTabKey で受ける
+        val i = tabIds.indexOf(id)
+        if (i < 0) return
+        selectTabAt(i)
+    }
+
+    /** 今選んでいるタブの鍵（コレクションモードでは "col:<id>"、それ以外は "std:<番号>"） */
+    fun currentTabKey(): String = if (colMode) "col:" + (colTab ?: "") else "std:$tabId"
+
+    /** ツールバーのタブから鍵で切り替える。出ていないタブ・今と同じタブなら何もしない */
+    fun selectTabKey(key: String) {
+        when {
+            key.startsWith("col:") -> {
+                val id = key.substring(4)
+                if (!colMode || id == colTab || colTabs.none { it.id == id }) return
+                selectCollection(id)
+            }
+            key.startsWith("std:") -> key.substring(4).toIntOrNull()?.let { selectTabId(it) }
+        }
+    }
+
+    /** コレクションのタブへ切り替える（保存・絞り込み直し・通知は標準タブの切り替えと同じ経路） */
+    private fun selectCollection(id: String) {
+        val keep = view.getOrNull(target)?.name
+        colTab = id
+        if (::lib.isInitialized) lib.edit().putString(KEY_COL_TAB, id).apply()
+        anim?.cancel()
+        applyFilter(keep)
+        fireTabChanged()
+    }
     lateinit var store: RomStore
     lateinit var lib: android.content.SharedPreferences
 
@@ -91,10 +157,16 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         // onResume → refresh が、窓に付くより前に走る）、そのときはフィールドの初期値
         // 「すべて」のまま絞り込んでしまい、一覧に戻ると「すべて」に戻っていた。
         // onAttachedToWindow 側の読み直しは絞り込みをやり直さないので、ここでも読み直す
-        if (::lib.isInitialized) tabId = lib.getInt(KEY_TAB_ID, tabId)
+        if (::lib.isInitialized) {
+            tabId = lib.getInt(KEY_TAB_ID, tabId)
+            colTab = lib.getString(KEY_COL_TAB, colTab)
+        }
         all = list
         buildTabs()
         applyFilter(keep = view.getOrNull(target)?.name ?: lib.getString(KEY_LAST, null))
+        // buildTabs が決めたタブ（保存値の読み直し・消えたコレクションの先頭への
+        // 寄せを含む）を、ツールバーの選択表示にも合わせる
+        notifyTabIfChanged()
     }
 
     /**
@@ -112,8 +184,18 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         if (::lib.isInitialized) lib.edit().putString(KEY_LAST, entry.name).apply()
     }
 
-    /** タブの構成を今のお気に入りに合わせる（お気に入りが 1 件以上あるときだけ「お気に入り」を出す） */
+    /**
+     * タブの構成を今の状態に合わせる。コレクションが 1 つ以上あればコレクションモード
+     * （タブはコレクション名だけ。標準のタブは全部出さない）。無ければ従来どおり
+     * （お気に入りが 1 件以上あるときだけ「お気に入り」を出す）
+     */
     private fun buildTabs() {
+        colTabs = if (::lib.isInitialized) Library.collections(lib) else emptyList()
+        if (colMode) {
+            // 選んでいるコレクションが消えていたら、先頭のコレクションにする
+            if (colTab == null || colTabs.none { it.id == colTab }) colTab = colTabs.first().id
+            return
+        }
         tabIds = if (Library.favorites(lib).isEmpty()) listOf(TAB_ALL, 2, 1, 0) else listOf(TAB_ALL, TAB_FAV, 2, 1, 0)
         if (tabId !in tabIds) tabId = TAB_ALL
     }
@@ -129,12 +211,12 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private val dp = resources.displayMetrics.density
     private val bgColor = Color.rgb(241, 241, 246)
     private val dotColor = mix(bgColor, Color.rgb(158, 173, 209), 0.45f)
-    private val tabOff = Color.argb(31, 42, 36, 64)
     private val captionText = Color.rgb(31, 31, 43)
 
     private companion object {
         const val KEY_LAST = "boxMenuLast"     // 最後に選んでいたゲーム（次に開いたときもそこから）
         const val KEY_TAB_ID = "boxMenuTabId"  // 最後のタブ（TAB_ALL / TAB_FAV / Library.platformOf の値）
+        const val KEY_COL_TAB = "boxMenuColTab" // コレクションモードで最後に選んでいたコレクションの id
         const val TAB_ALL = -1                 // すべて
         const val TAB_FAV = 3                  // お気に入り（platformOf では使わない値）
         const val SIDE_SCALE = 0.68f           // 隣のボックスの大きさ（真ん中 ＝ 1.0）
@@ -147,6 +229,10 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private var view: MutableList<RomStore.RomEntry> = ArrayList()   // タブで絞った一覧
     private var tabIds: List<Int> = listOf(TAB_ALL, 2, 1, 0)   // 今出ているタブ（お気に入りがあるときだけ TAB_FAV が入る）
     private var tabId = TAB_ALL                                // 今選んでいるタブ
+    private var colTabs: List<Library.Collection> = emptyList() // コレクションモードのタブ（コレクションの並び）
+    private var colTab: String? = null                          // コレクションモードで今選んでいるコレクションの id
+    /** コレクションモードか（コレクションが 1 つ以上あるとき。タブはコレクション名だけになる） */
+    private val colMode: Boolean get() = colTabs.isNotEmpty()
     private var pos = 0f                                       // 今見えている位置（小数。0 ＝ 1 つ目が真ん中。循環で端を越えた分も数える）
     private var target = 0                                     // 止まる先（view の中の位置）
     private var targetV = 0                                    // 止まる先の仮想の位置（循環で端を越えた分も数えた位置。target はこれを view の範囲に丸めたもの）
@@ -168,14 +254,18 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         super.onAttachedToWindow()
         if (::lib.isInitialized) {
             tabId = lib.getInt(KEY_TAB_ID, TAB_ALL)
+            colTab = lib.getString(KEY_COL_TAB, colTab)
             buildTabs()
+            notifyTabIfChanged()
         }
     }
 
     private fun applyFilter(keep: String?) {
-        view = when (tabId) {
-            TAB_ALL -> all.toMutableList()
-            TAB_FAV -> { val fav = Library.favorites(lib); all.filterTo(ArrayList()) { it.name in fav } }
+        view = when {
+            // コレクションモード：選んでいるコレクションの所属だけで絞る（所属は Library の記録が正）
+            colMode -> { val m = Library.collectionMembers(lib, colTab ?: ""); all.filterTo(ArrayList()) { it.name in m } }
+            tabId == TAB_ALL -> all.toMutableList()
+            tabId == TAB_FAV -> { val fav = Library.favorites(lib); all.filterTo(ArrayList()) { it.name in fav } }
             else -> all.filterTo(ArrayList()) { Library.platformOf(store, it) == tabId }
         }
         val i = keep?.let { k -> view.indexOfFirst { it.name == k } } ?: -1
@@ -230,19 +320,15 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     }
     private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
     /*
-     * タブと名前の札のフォントは、3D 側（shelf.gd の _japanese_font）が端末から探して
-     * 読み込むのと同じ日本語フォントを使う。ピルの高さと字の位置は、このフォントの
+     * 名前の札と名前の板のフォントは、3D 側（shelf.gd の _japanese_font）が端末から探して
+     * 読み込むのと同じ日本語フォントを使う。字の位置は、このフォントの
      * 実測（FontMetrics）から出す。前は端末既定のフォント＋固定の倍率（行の高さ
-     * 1.5 倍）で出していたので、3D 側（実フォントの行の高さでピルを決める）と
-     * ピルの高さ・字の位置がずれていた
+     * 1.5 倍）で出していたので、3D 側（実フォントの行の高さで決める）と字の位置がずれていた
      *
      * 探し方も 3D 側に合わせる。3D 側は OS のフォント一覧から「Noto Sans CJK JP」を
      * 名前で引いて読み込む。前は /system/fonts/NotoSansCJK-Regular.ttc を直接開いて
      * いたが、端末によってはそのファイルが無い（既定フォントに落ちる）・同じ名前でも
-     * 中身が違うことがあり、字の幅が約 3% 狭い別のフォントになっていた。そのため
-     * ピルが全部細くなり、さらに「タブを小さくするか」の境目（実測幅）が 3D 側と
-     * 食い違って、同じ画面でもこちらだけ大きい表示（文字 26）になり、タブ列の
-     * 大きさが 3D 側（小さい表示・文字 18）と大きくずれていた
+     * 中身が違うことがあり、字の幅が約 3% 狭い別のフォントになっていた
      */
     private val uiFont: Typeface by lazy {
         (if (android.os.Build.VERSION.SDK_INT >= 29) runCatching { systemJapaneseFont() }.getOrNull() else null)
@@ -277,9 +363,6 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         }.getOrNull() ?: runCatching { Typeface.createFromFile(file) }.getOrNull()
     }
     private var dots: BitmapShader? = null
-    private val gear: Bitmap? by lazy { runCatching { android.graphics.BitmapFactory.decodeResource(resources, R.drawable.box_menu_gear) }.getOrNull() }
-    private val tabRects = ArrayList<RectF>()
-    private val gearRect = RectF()
     private val captionRect = RectF()
     private val boxRects = HashMap<Int, RectF>()   // 見えているボックスの位置（タップの判定用）
 
@@ -288,70 +371,19 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
      * 同じ位置・大きさにするため、ここでも「Godot の 1 単位 ＝ u ピクセル」で描く（v1.16.1）
      */
     private val u: Float get() = min(width / 960f, height / 600f).coerceAtLeast(0.1f)
+
+    /** 正方形に近い画面か（SquareUi。画面の大きさで判定する。このビューの縦横比ではない） */
+    private val squareUi: Boolean
+        get() = SquareUi.isNearSquare(resources.displayMetrics)
     private val vpW: Float get() = width / u
     private val vpH: Float get() = height / u
-    /*
-     * 左右の安全な余白は、3D 側（shelf.gd の _safe_insets）と同じ取り方にする。
-     * 3D 側は DisplayServer の安全領域（画面の切り欠き＋上下の帯の両方を避けた範囲）を使っている。
-     * 前は「帯」の分（systemWindowInset）だけを見ていたので、切り欠きのある端末では帯が隠れている間は
-     * 余白が 0 になり、タブと歯車が 3D 側より切り欠きの分だけ外側に寄って見えた。
-     * こちらも「帯と切り欠きの大きいほう」を左右それぞれで取り、3D 側と同じく棚の幅の 20% で止める。
-     */
-    private fun safeInsetXPx(right: Boolean): Int {
-        val wi = rootWindowInsets ?: return 0
-        val compat = androidx.core.view.WindowInsetsCompat.toWindowInsetsCompat(wi, this)
-        val bars = compat.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-        val cut = compat.getInsets(androidx.core.view.WindowInsetsCompat.Type.displayCutout())
-        return if (right) max(bars.right, cut.right) else max(bars.left, cut.left)
-    }
-    private fun insetL() = min(safeInsetXPx(false) / u, vpW * 0.2f)
-    private fun insetR() = min(safeInsetXPx(true) / u, vpW * 0.2f)
-
-    private fun tabLabelRes(id: Int): Int = when (id) {
-        TAB_FAV -> R.string.boxmenu_tab_fav
-        2 -> R.string.boxmenu_tab_gb
-        1 -> R.string.boxmenu_tab_gbc
-        0 -> R.string.boxmenu_tab_gba
-        else -> R.string.boxmenu_tab_all
-    }
-
-    /*
-     * 狭い画面でタブを小さくするかの判定は、3D 側（shelf.gd の _on_viewport_resized）と
-     * 全く同じ式・同じ固定値で決める。必要幅はフォントの実測ではなく固定値。
-     * 文字 15sp・左右の余白 10 のときの幅（全角は 1 文字＝文字の大きさとして、
-     * お気に入りなし 29 文字＋余白 4×20 = 515 / あり 34 文字＋余白 5×20 = 610）に
-     * 余裕 30 を足した 545 / 640。
-     * 前は両側ともフォントの実測幅で決めていたが、境界の余裕が数単位しかない画面
-     * では、端末のフォント・字の詰め方・実測の丸めのわずかな違いで片側だけが
-     * 小さい表示に切り替わり、タブの大きさが全く違って見えた
-     * （v1.16.31 でも実機で再発した）。固定値なら、同じ画面の幅・同じ
-     * お気に入りの有無・同じ帯の幅では、両側が必ず同じ判断になる
-     */
-    private fun compact(): Boolean {
-        val required = if (TAB_FAV in tabIds) 640f else 545f
-        return 18f + insetL() + required + 96f > vpW - insetR()
-    }
-
-    /** 上の帯の高さ（シンプルなメニューのツールバーと同じ 56dp） */
-    private val bandPx: Float get() = 56f * dp
-    /** タブの太字（選んでいるタブ用。uiFont の太字版） */
-    private val boldUiFont: Typeface by lazy { runCatching { Typeface.create(uiFont, Typeface.BOLD) }.getOrDefault(uiFont) }
-
     override fun onDraw(canvas: Canvas) {
         drawBackground(canvas)
-        drawBand(canvas)
-        drawTabs(canvas)
-        drawGear(canvas)
-        val menuBottom = max(bandPx, max(tabRects.maxOfOrNull { it.bottom } ?: 0f, gearRect.bottom))
         layoutCaption()
-        drawBoxes(canvas, menuBottom + 12f * dp, captionRect.top - 12f * u)
+        // 上の帯はツールバー（このビューの外）が出す。ボックスは帯のすぐ下から
+        // 12dp あけて並べる（前は自前の帯の下に同じ 12dp をあけていた）
+        drawBoxes(canvas, 12f * dp, captionRect.top - 12f * u)
         drawCaption(canvas)
-    }
-
-    private fun drawBand(c: Canvas) {
-        // 上の帯：シンプルなメニューのツールバーと同じ白・高さ 56dp、画面の幅いっぱい
-        paint.color = Color.WHITE
-        c.drawRect(0f, 0f, width.toFloat(), bandPx, paint)
     }
 
     private var dotsTilePx = 0
@@ -373,61 +405,6 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         paint.shader = dots
         c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
         paint.shader = null
-    }
-
-    private fun drawTabs(c: Canvas) {
-        // シンプルなメニュー（MainActivity のツールバー内の絞り込み）と同じ見た目：
-        // 白い帯の上に地色なしの文字だけを、帯の幅の中央に並べる。文字 15sp
-        // （狭い画面は 12sp）、左右の余白 10dp（狭い画面は 6dp）、字の高さは帯いっぱい。
-        // 選んでいるものは太字＋下線で不透明、ほかは同じ濃い字（#1F1F2B）のまま 60% の薄さ
-        // ラベルは Godot 側と同じ正式名称にする（cart_tab_* は略称なので、ボックス表示専用の boxmenu_tab_* を使う）
-        // お気に入りタブは、お気に入りがあるときだけ「すべて」の次に出る（menu_tabs.gd と同じ並び）
-        val small = compact()
-        val sd = resources.displayMetrics.scaledDensity
-        textPaint.textSize = (if (small) 12f else 15f) * sd
-        val padX = (if (small) 6f else 10f) * dp
-        textPaint.typeface = uiFont
-        val widths = tabIds.map { textPaint.measureText(context.getString(tabLabelRes(it))) + padX * 2 }
-        val fm = textPaint.fontMetrics
-        val baseline = bandPx / 2f - (fm.ascent + fm.descent) / 2f
-        var x = (width - widths.sum()) / 2f
-        tabRects.clear()
-        for ((i, id) in tabIds.withIndex()) {
-            val w = widths[i]
-            val r = RectF(x, 0f, x + w, bandPx)
-            tabRects += r
-            val on = id == tabId
-            val label = context.getString(tabLabelRes(id))
-            textPaint.typeface = if (on) boldUiFont else uiFont
-            textPaint.isUnderlineText = on
-            textPaint.color = captionText
-            textPaint.alpha = if (on) 255 else 153
-            c.drawText(label, r.centerX() - textPaint.measureText(label) / 2f, baseline, textPaint)
-            x += w
-        }
-        // 後段（名前の札など）が使う textPaint の状態を戻す
-        textPaint.alpha = 255
-        textPaint.isUnderlineText = false
-        textPaint.typeface = uiFont
-    }
-
-    private fun drawGear(c: Canvas) {
-        // シンプルなメニューの歯車（MainActivity.gearOverflowIcon）と同じ：直径 28dp の
-        // 半透明の暗い紫の円に、内側 12/60 あけて白い歯車。帯の右端のボタン（幅 48dp）の
-        // 中央＝右端から 24dp の位置に、帯の上下中央に置く（menu_settings_button.gd と同じ値）
-        val size = 28f * dp
-        val right = width - safeInsetXPx(true) - 10f * dp
-        val top = (bandPx - size) / 2f
-        gearRect.set(right - size, top, right, top + size)
-        paint.color = tabOff
-        c.drawOval(gearRect, paint)
-        gear?.let { g ->
-            val pad = size * 12f / 60f
-            // 歯車は不透明で描く（円と同じ paint だと alpha 31 が歯車にも効いてしまう）
-            paint.color = Color.WHITE
-            paint.alpha = 255
-            c.drawBitmap(g, null, RectF(gearRect.left + pad, gearRect.top + pad, gearRect.right - pad, gearRect.bottom - pad), paint)
-        }
     }
 
     private fun layoutCaption() {
@@ -508,8 +485,13 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         // 一覧が空のときは何も描かない（3D のメニューと同じ。以前は empty_list の文字を出していた）
         if (view.isEmpty()) return
         val areaH = max(40 * dp, bottom - top)
-        val boxH = areaH / 1.12f                  // 真ん中のボックスの高さ（3D のメニューのカートリッジと同じ：上下のメニューのあいだの 1/1.12）
-        val boxW = min(boxH * 0.92f, width * 0.62f)
+        // 正方形に近い画面では、ボックスを小さくして 3 つが収まるようにする
+        // （幅の上限 0.62→0.30、高さ ×0.58、隣との間 ×0.75。それ以外は従来どおり。
+        //   真ん中は画面幅の約 4 割になり、隣が両側にほぼ見える。端と端の隙間は従来と同じ約 36px）
+        val sq = squareUi
+        val boxH = areaH / 1.12f * (if (sq) 0.58f else 1f)   // 真ん中のボックスの高さ（3D のメニューのカートリッジと同じ：上下のメニューのあいだの 1/1.12）
+        val boxW = min(boxH * 0.92f, width * (if (sq) 0.30f else 0.62f))
+        val stepSq = if (sq) 0.75f else 1f
         val cy = (top + bottom) / 2
         val n = view.size
         // 各項目の大きさ（ボックスの縦横は絵の比率に合わせる。GB は縦長、GBA は横長が多い。絵がなければ 0.9）
@@ -528,7 +510,7 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         fun stepV(v: Int): Float {
             val a = wrapIndex(v); val b = wrapIndex(v + 1)
             val sk = scaleAt(v - pos); val sn = scaleAt(v + 1 - pos)
-            return (ws[a] * sk + ws[b] * sn) / 2f + gapPair(rs[a], rs[b])
+            return ((ws[a] * sk + ws[b] * sn) / 2f + gapPair(rs[a], rs[b])) * stepSq
         }
         // 真ん中（pos の切り捨て）から外へ、中心の位置を積み上げる。描く候補は
         // 仮想の位置 baseV-1..baseV+2（|o| < 1.5 に入るのは最大 3 つ）。
@@ -668,6 +650,12 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     /** タブ番号（今出ているタブの中の位置）で切り替える */
     private fun selectTabAt(index: Int) {
+        if (colMode) {
+            if (colTabs.isEmpty()) return
+            val c = colTabs[(index % colTabs.size + colTabs.size) % colTabs.size]
+            if (c.id != colTab) selectCollection(c.id)
+            return
+        }
         if (tabIds.isEmpty()) return
         val id = tabIds[(index % tabIds.size + tabIds.size) % tabIds.size]
         if (id == tabId) return
@@ -676,11 +664,13 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         lib.edit().putInt(KEY_TAB_ID, tabId).apply()
         anim?.cancel()
         applyFilter(keep)
+        fireTabChanged()
     }
 
     /** タブを前後に回す（コントローラーの L・R） */
     private fun cycleTab(d: Int) {
-        selectTabAt(tabIds.indexOf(tabId).coerceAtLeast(0) + d)
+        if (colMode) selectTabAt(colTabs.indexOfFirst { it.id == colTab }.coerceAtLeast(0) + d)
+        else selectTabAt(tabIds.indexOf(tabId).coerceAtLeast(0) + d)
     }
 
     // ---- 指 -----------------------------------------------------------------
@@ -701,7 +691,6 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private var downTime = 0L
     /** 押したボックスの仮想の位置（Int.MIN_VALUE = 当たり無し。仮想の位置は負にもなるので -1 を目印にできない） */
     private var downHit = Int.MIN_VALUE
-    private var downOnUi = false
     private val holdPx: Float get() = 44f * u   // 保持半径（Godot 側の HOLD_RADIUS と同じ 44 単位）
     private val longPressRunnable = Runnable { fireLongPress() }
 
@@ -726,8 +715,7 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     }
 
     private fun handleTap(x: Float, y: Float) {
-        tabRects.indexOfFirst { RectF(it).apply { inset(-6 * dp, -6 * dp) }.contains(x, y) }.takeIf { it >= 0 }?.let { selectTabAt(it); return }
-        if (RectF(gearRect).apply { inset(-12 * dp, -12 * dp) }.contains(x, y)) { onSettings?.invoke(); return }
+        // タブと歯車はツールバー側の部品が受ける（このビューの中には無い）
         val hit = hitBox(x, y) ?: return   // 仮想の位置
         if (wrapIndex(hit) == target && abs(pos - hit) < 0.2f) view.getOrNull(target)?.let { onLaunch?.invoke(it) } // 真ん中は 1 回のタップで起動
         else moveToVirtual(hit)
@@ -745,7 +733,6 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 downX = event.x; downY = event.y
                 downTime = android.os.SystemClock.uptimeMillis()
                 downHit = hitBox(event.x, event.y) ?: Int.MIN_VALUE
-                downOnUi = tabRects.any { it.contains(event.x, event.y) } || gearRect.contains(event.x, event.y)
                 touchState = 1
                 removeCallbacks(longPressRunnable)
                 postDelayed(longPressRunnable, LONG_PRESS_MS)
@@ -753,7 +740,7 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             }
             MotionEvent.ACTION_MOVE -> {
                 when (touchState) {
-                    1 -> if (!downOnUi && abs(event.x - downX) > holdPx) {
+                    1 -> if (abs(event.x - downX) > holdPx) {
                         removeCallbacks(longPressRunnable)
                         touchState = 2
                         scrollTo(event.x)

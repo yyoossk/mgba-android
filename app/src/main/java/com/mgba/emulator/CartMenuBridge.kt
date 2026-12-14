@@ -27,6 +27,12 @@ data class CartMenuGame(
     val fav: Boolean = false,
     /** カートリッジの色そのもの (ARGB)。専用メッシュの無い色を Godot 側が標準の殻に色掛けして出すのに使う */
     val colorArgb: Int = 0,
+    /**
+     * 入っているコレクションの絞り込み id（"col:<コレクション id>" の形）の並び。
+     * コレクションが 1 つ以上あるとき、棚のタブはコレクション名だけになり、
+     * 棚はこの所属で絞り込む（コレクションモード。標準モードでは使われない）
+     */
+    val cols: List<String> = emptyList(),
 )
 
 /** Events returned from the menu to the app. */

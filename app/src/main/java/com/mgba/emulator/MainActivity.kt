@@ -49,8 +49,17 @@ class MainActivity : AppCompatActivity() {
         val next = c == KeyEvent.KEYCODE_BUTTON_R1 || c == KeyEvent.KEYCODE_BUTTON_R2
         if ((prev || next) && !cartMode() && !boxMode()) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                val k = LIST_TABS.indexOf(listTab).coerceAtLeast(0)
-                listTab = LIST_TABS[(k + if (next) 1 else LIST_TABS.size - 1) % LIST_TABS.size]
+                val cols = Library.collections(lib)
+                if (cols.isNotEmpty()) {
+                    // コレクションモードでは、コレクションの並びを前後に回す
+                    normalizeListColTab()
+                    val ids = cols.map { it.id }
+                    val k = ids.indexOf(listColTab).coerceAtLeast(0)
+                    listColTab = ids[(k + if (next) 1 else ids.size - 1) % ids.size]
+                } else {
+                    val k = LIST_TABS.indexOf(listTab).coerceAtLeast(0)
+                    listTab = LIST_TABS[(k + if (next) 1 else LIST_TABS.size - 1) % LIST_TABS.size]
+                }
                 refresh() // 切り替えるたびの表示（ポップアップ）は出さない（v1.13.1）
                 updatePlatformTabs()
             }
@@ -108,36 +117,150 @@ class MainActivity : AppCompatActivity() {
         return super.dispatchKeyEvent(t)
     }
 
-    /** 前回 setupPlatformTabs で作ったタブの並び（同じなら作り直さない） */
-    private var builtPlatformTabs: List<Int>? = null
+    /** 前回 setupPlatformTabs で作ったタブの並び（鍵の並び。同じなら作り直さない） */
+    private var builtTabKeys: List<String>? = null
+
+    /**
+     * タブの並びを包む横スクロールの入れ物（それ以外は null）。
+     * 包むのは「正方形に近い画面」と「コレクションモード」のとき。どちらもタブが
+     * 帯に収まらないことがあり、その場合は文字を縮めずに並びをスクロールさせる
+     */
+    private var tabScroll: android.widget.HorizontalScrollView? = null
+
+    /**
+     * タブの並びを横スクロールできる入れ物で包む（onCreate で最初の
+     * setupPlatformTabs より前に 1 回だけ呼ぶ。正方形に近い画面では onCreate から、
+     * コレクションモードでは setupPlatformTabs からも呼ばれる）。
+     * 入れ物の置き方（幅なり・高さいっぱい・真ん中寄せ）は、包む前の並びの
+     * レイアウト指定をそのまま引き継ぐので、収まっているときの見た目は変わらない。
+     */
+    private fun wrapPlatformTabs() {
+        if (tabScroll != null) return
+        val row = findViewById<android.widget.LinearLayout>(R.id.platformTabs) ?: return
+        val parent = row.parent as? ViewGroup ?: return
+        val idx = parent.indexOfChild(row)
+        val oldLp = row.layoutParams as? androidx.appcompat.widget.Toolbar.LayoutParams
+        parent.removeView(row)
+        val hsv = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        hsv.layoutParams = androidx.appcompat.widget.Toolbar.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ).apply { gravity = oldLp?.gravity ?: android.view.Gravity.CENTER }
+        row.layoutParams = android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        hsv.addView(row)
+        parent.addView(hsv, idx)
+        tabScroll = hsv
+        // 並びや入れ物の大きさが決まるたびに、選択中のタブが見える位置へ寄せる。
+        // 選択で太字になるとタブの幅が変わるため、post の遅延だけでは古い幅で
+        // 計算してしまう。レイアウトの直後に必ず効くよう、こちらも用意する
+        val listener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> scrollSelectedTabIntoView() }
+        row.addOnLayoutChangeListener(listener)
+        hsv.addOnLayoutChangeListener(listener)
+    }
+
+    /** 選択中のタブがスクロールの見える範囲に全部入るよう寄せる（即時実行） */
+    private fun scrollSelectedTabIntoView() {
+        val hsv = tabScroll ?: return
+        val row = findViewById<android.widget.LinearLayout>(R.id.platformTabs) ?: return
+        val current = if (boxMode() && ::boxMenu.isInitialized) boxMenu.currentTabKey() else currentListTabKey()
+        val w = hsv.width
+        if (w <= 0) return
+        for (i in 0 until row.childCount) {
+            val v = row.getChildAt(i)
+            if (v.tag != current) continue
+            val l = v.left
+            val r = v.right
+            val sx = hsv.scrollX
+            if (r - sx > w) hsv.scrollTo(r - w, 0)
+            else if (l - sx < 0) hsv.scrollTo(l, 0)
+            break
+        }
+    }
+
+    /**
+     * 選択中のタブが見える位置へ寄せる予約（スクロールの入れ物で包んであるときだけ）。
+     * 入口と選択のたびに updatePlatformTabs から呼ばれる。レイアウトが変わる
+     * 場合は wrapPlatformTabs のレイアウト監視でも寄せる。
+     */
+    private fun ensureSelectedTabVisible() {
+        val hsv = tabScroll ?: return
+        hsv.post { scrollSelectedTabIntoView() }
+    }
 
     /** 上の帯の真ん中の絞り込み（タップで選ぶ。選んでいるものは太字・下線）。
      * 表記は略称ではなく正式名称（すべて／お気に入り／ゲームボーイ／ゲームボーイカラー／ゲームボーイアドバンス）。
-     * 「お気に入り」は、お気に入りが 1 件以上あるときだけ「すべて」の次に出る */
+     * 「お気に入り」は、お気に入りが 1 件以上あるときだけ「すべて」の次に出る。
+     * コレクションが 1 つ以上あるときはコレクションモード：標準のタブは全部出さず、
+     * コレクション名だけを並べ、選んだコレクションの所属だけで絞り込む（全メニュー共通） */
     private fun setupPlatformTabs() {
         val row = findViewById<android.widget.LinearLayout>(R.id.platformTabs) ?: return
-        val tabs = LIST_TABS
+        val cols = Library.collections(lib)
+        val keys: List<String>
+        val labels: List<String>
+        if (cols.isNotEmpty()) {
+            // コレクションモードでは、並びが帯に収まらないときのためにスクロールの
+            // 入れ物で包む（どの端末でも。文字は縮めない）
+            if (tabScroll == null) wrapPlatformTabs()
+            keys = cols.map { colTabKey(it.id) }
+            labels = cols.map { it.name }
+        } else {
+            val tabs = LIST_TABS
+            keys = tabs.map { stdTabKey(it) }
+            labels = tabs.map { t -> getString(when (t) { FAV_TAB -> R.string.boxmenu_tab_fav; 2 -> R.string.boxmenu_tab_gb; 1 -> R.string.boxmenu_tab_gbc; 0 -> R.string.boxmenu_tab_gba; else -> R.string.boxmenu_tab_all }) }
+        }
         // 並びが前回と同じなら部品はそのまま（検索のたびに refresh 経由で呼ばれ、
         // そのたびに全部作り直していた）。選択の見た目だけ合わせ直す
-        if (builtPlatformTabs == tabs && row.childCount == tabs.size) { updatePlatformTabs(); return }
-        builtPlatformTabs = tabs
+        if (builtTabKeys == keys && row.childCount == keys.size) { updatePlatformTabs(); return }
+        builtTabKeys = keys
         row.removeAllViews()
-        val pad = (10 * resources.displayMetrics.density).toInt()
-        for (t in tabs) {
-            val label = when (t) { FAV_TAB -> R.string.boxmenu_tab_fav; 2 -> R.string.boxmenu_tab_gb; 1 -> R.string.boxmenu_tab_gbc; 0 -> R.string.boxmenu_tab_gba; else -> R.string.boxmenu_tab_all }
+        // 正方形に近い画面では、タブの文字と余白をカートリッジ側（棚）とピクセルで
+        // 同じ大きさにする（単位→ピクセルの換算は SquareUi.unitPx で棚と同じ式。
+        // 720×720 の窓では文字 18px・余白 12px）。文字は縮めない。
+        // 並びが帯に収まらないときは、並びごと横スクロールにする
+        // （onCreate で wrapPlatformTabs がスクロールの入れ物で包む。
+        // 選択中のタブは updatePlatformTabs 経由で必ず見える位置へ寄せる）
+        var tabTextPx = 0f // 0 のときは従来の sp 指定（15sp）
+        var tabPadPx = -1 // -1 のときは従来の dp 指定（10dp）
+        if (squareUi) {
+            val dm = resources.displayMetrics
+            val u = SquareUi.unitPx(dm.widthPixels, dm.heightPixels)
+            tabTextPx = SquareUi.TAB_FONT_UNITS * u
+            tabPadPx = (SquareUi.TAB_PAD_UNITS * u).toInt()
+        }
+        val pad = if (tabPadPx >= 0) tabPadPx else (10f * resources.displayMetrics.density).toInt()
+        for (i in keys.indices) {
+            val key = keys[i]
             row.addView(TextView(this).apply {
-                setText(label)
-                tag = t
-                textSize = 15f
+                text = labels[i]
+                tag = key
+                if (tabTextPx > 0f) setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, tabTextPx) else textSize = 15f
                 gravity = android.view.Gravity.CENTER
                 setPadding(pad, 0, pad, 0)
                 isClickable = true
                 isFocusable = false // コントローラーの上下左右は一覧のほうに使う（切り替えは L・R ボタン）
                 setOnClickListener {
-                    if (listTab != t) {
-                        listTab = t
-                        refresh()
+                    if (boxMode()) {
+                        // ボックス表示のときは、タブはボックス側の絞り込みを切り替える
+                        // （帯は共通でも、絞り込みの持ち主は表示中のメニュー側）
+                        if (::boxMenu.isInitialized) boxMenu.selectTabKey(key)
                         updatePlatformTabs()
+                    } else if (key.startsWith("col:")) {
+                        val id = key.substring(4)
+                        if (listColTab != id) {
+                            listColTab = id
+                            refresh()
+                            updatePlatformTabs()
+                        }
+                    } else {
+                        val t = key.substring(4).toInt()
+                        if (listTab != t) {
+                            listTab = t
+                            refresh()
+                            updatePlatformTabs()
+                        }
                     }
                 }
             }, android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
@@ -147,13 +270,17 @@ class MainActivity : AppCompatActivity() {
 
     private fun updatePlatformTabs() {
         val row = findViewById<android.widget.LinearLayout>(R.id.platformTabs) ?: return
+        // 選択中の印は、表示中のメニューの絞り込みに合わせる（ボックス表示ではボックス側のタブ）
+        val current = if (boxMode() && ::boxMenu.isInitialized) boxMenu.currentTabKey() else currentListTabKey()
         for (i in 0 until row.childCount) {
             val v = row.getChildAt(i) as? TextView ?: continue
-            val on = v.tag == listTab
+            val on = v.tag == current
             v.setTypeface(null, if (on) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
             v.paintFlags = if (on) v.paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG else v.paintFlags and android.graphics.Paint.UNDERLINE_TEXT_FLAG.inv()
             v.alpha = if (on) 1f else 0.6f
         }
+        // スクロールに包んであるときは、選択中のタブを見える位置へ
+        ensureSelectedTabVisible()
     }
 
     /** シンプルなメニューで今選んでいる（フォーカスのある）ゲーム */
@@ -241,6 +368,10 @@ class MainActivity : AppCompatActivity() {
     private var listTab = -1
     /** 絞り込みの保存キー（refresh のたびに今の値を書き、画面が作り直されたときに読み戻す） */
     private val KEY_LIST_TAB = "listTab"
+    /** コレクションモードで選んでいるコレクションの id（コレクションが 1 つ以上あるときだけ意味がある） */
+    private var listColTab: String? = null
+    /** コレクションの絞り込みの保存キー（KEY_LIST_TAB と同じ扱い） */
+    private val KEY_LIST_COL_TAB = "listColTab"
     /** 作り直されて戻ってきたとき、最初の refresh で起動したゲームの行まで戻す印 */
     private var pendingListScrollRestore = false
     /** お気に入りの絞り込み（Library.platformOf では使わない値） */
@@ -248,6 +379,33 @@ class MainActivity : AppCompatActivity() {
     /** 絞り込みの並び。お気に入りが 1 件以上あるときだけ「お気に入り」が「すべて」の次に入る */
     private val LIST_TABS: List<Int>
         get() = if (Library.favorites(lib).isEmpty()) listOf(-1, 2, 1, 0) else listOf(-1, FAV_TAB, 2, 1, 0)
+
+    /** コレクションが 1 つ以上あるか（あれば全メニューでタブがコレクション名だけになる） */
+    private fun collectionsMode(): Boolean = Library.collections(lib).isNotEmpty()
+
+    /** タブの鍵（タブの並びと選択の識別子。標準は "std:<番号>"、コレクションは "col:<id>") */
+    private fun stdTabKey(t: Int) = "std:$t"
+    private fun colTabKey(id: String) = "col:$id"
+
+    /**
+     * シンプルな一覧で今選んでいるタブの鍵。コレクションモードでは選んでいる
+     * コレクション（消えていたら先頭のコレクション）の鍵、それ以外は listTab の鍵
+     */
+    private fun currentListTabKey(): String {
+        val cols = Library.collections(lib)
+        if (cols.isNotEmpty()) {
+            val id = listColTab?.takeIf { cid -> cols.any { it.id == cid } } ?: cols.first().id
+            return colTabKey(id)
+        }
+        return stdTabKey(listTab)
+    }
+
+    /** 選んでいるコレクションを有効な値にそろえる（消えていたら先頭のコレクションにする） */
+    private fun normalizeListColTab() {
+        val cols = Library.collections(lib)
+        if (cols.isEmpty()) return
+        if (listColTab == null || cols.none { it.id == listColTab }) listColTab = cols.first().id
+    }
 
 
     private lateinit var store: RomStore
@@ -335,6 +493,35 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private var searchMenuHooked = false
+
+    /**
+     * 「探す」の文字をタブの文字と同じ大きさにする（正方形に近い画面だけ。それ以外では何もしない）。
+     * 検索の項目（menu/main.xml）はアイコンが無く、ツールバーでは題字の文字ボタン
+     * （ActionMenuItemView）として出る。その文字は既定で 14sp になり、正方形向けに
+     * 棚と揃えたタブの文字（24 単位。720×720 の窓では 18px）より大きくなってしまうため、
+     * タブと同じピクセル大きさに合わせる。広がった検索欄の文字は onCreateOptionsMenu 側で合わせる。
+     * メニューの部品は表示や作り直しのたびに作られるため、配置のたびに呼ばれる前提で、
+     * 既に合っているときは何もしない（無限に配置し直さないため）。
+     */
+    private fun alignSearchItemTextSize() {
+        if (!squareUi) return
+        val toolbar = findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar) ?: return
+        val dm = resources.displayMetrics
+        val px = SquareUi.TAB_FONT_UNITS * SquareUi.unitPx(dm.widthPixels, dm.heightPixels)
+        fun walk(v: android.view.View) {
+            if (v is androidx.appcompat.view.menu.ActionMenuItemView && v.itemData?.itemId == R.id.action_search) {
+                if (v.textSize != px) v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px)
+            }
+            if (v is androidx.appcompat.widget.ActionMenuView && !searchMenuHooked) {
+                searchMenuHooked = true
+                v.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> alignSearchItemTextSize() }
+            }
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(toolbar)
+    }
+
     /**
      * 右上のメニューボタンの印（ボックス／カートリッジの歯車と同じ見た目）。
      * BoxMenuView.drawGear と同じ描き方：半透明の暗い紫（argb 31,42,36,64）の円の中に、
@@ -345,7 +532,11 @@ class MainActivity : AppCompatActivity() {
      * 約 12% の濃さになり、ボックス／カートリッジの歯車と色が違って見えた）
      */
     private fun gearOverflowIcon(): Drawable {
-        val size = (28 * resources.displayMetrics.density + 0.5f).toInt()
+        // 正方形に近い画面では円をカートリッジ側（棚）とピクセルで同じ大きさにする
+        // （44.8 単位 × u。720×720 の窓では約 34px）。それ以外は従来どおり 28dp
+        val dm0 = resources.displayMetrics
+        val size = if (squareUi) (SquareUi.GEAR_CIRCLE_UNITS * SquareUi.unitPx(dm0.widthPixels, dm0.heightPixels) + 0.5f).toInt()
+            else (28f * dm0.density + 0.5f).toInt()
         val gearBmp = BitmapFactory.decodeResource(resources, R.drawable.box_menu_gear)
         return object : Drawable() {
             private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true }
@@ -367,14 +558,38 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** 正方形に近い画面か（SquareUi）。帯・タブ・歯車・バッテリー・一覧の行を大きくする判定で、
+     * onCreate で 1 回だけ決める（この画面は向き・大きさの変化で作り直されるため） */
+    private var squareUi = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         OledBlack.apply(this) // 有機EL の本当の黒（夜の面だけ・setContentView より前）
         setContentView(R.layout.activity_main)
+        squareUi = SquareUi.isNearSquare(this)
         setSupportActionBar(findViewById(R.id.toolbar))
+        if (squareUi) {
+            // 正方形に近い画面では上の帯の高さをカートリッジ側（棚）とピクセルで
+            // 同じにする（89.6 単位 × u。720×720 の窓では 67px。換算は棚の
+            // 配置と同じ式 SquareUi.unitPx）
+            val toolbar = findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar)
+            val lp = toolbar.layoutParams
+            val dm = resources.displayMetrics
+            lp.height = (SquareUi.BAND_UNITS * SquareUi.unitPx(dm.widthPixels, dm.heightPixels)).toInt()
+            toolbar.layoutParams = lp
+            // タブの並びを横スクロールできる入れ物で包む（最初の setupPlatformTabs より前）
+            wrapPlatformTabs()
+        }
         // 右上のメニューボタンは、ボックス／カートリッジの歯車と同じ見た目にする（システム既定の ︙ は使わない）
         findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar).overflowIcon = gearOverflowIcon()
-        batteryView = BatteryIndicator.create(this, gated = false) // バッテリー残量（置き場所は applyViewMode の placeBattery）
+        if (squareUi) {
+            // 「探す」の文字をタブの文字と同じ大きさに保つ（メニューの部品は表示や
+            // 作り直しのたびに作られるため、ツールバーの配置のたびに合わせ直す）
+            findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar)
+                .addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> alignSearchItemTextSize() }
+        }
+        batteryView = BatteryIndicator.create(this, gated = false,
+            uiScale = if (squareUi) SquareUi.TOP_SCALE else 1f) // バッテリー残量（置き場所は applyViewMode の placeBattery）
         supportActionBar?.setDisplayShowTitleEnabled(false) // 真ん中に機種の絞り込みを出す（v1.14.0）
         setupPlatformTabs()
         // 画面が作り直されたときだけ、保存してある絞り込みと位置を戻す（遊んでいる間に
@@ -384,6 +599,9 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState != null) {
             val savedTab = lib.getInt(KEY_LIST_TAB, -1)
             listTab = if (savedTab in LIST_TABS) savedTab else -1
+            // コレクションモードの選択も同じく読み戻す（残っているコレクションのときだけ）
+            listColTab = lib.getString(KEY_LIST_COL_TAB, null)
+                ?.takeIf { cid -> Library.collections(lib).any { it.id == cid } }
             pendingListScrollRestore = true
         }
         io.execute { CrashLog.collectExitReasons(applicationContext) } // 前回 mGBA などの中で落ちていたら、その記録を書く
@@ -442,12 +660,8 @@ class MainActivity : AppCompatActivity() {
         boxMenu.onLaunch = { launch(it) }
         boxMenu.onMenu = { showRomMenu(it, SettingsActivity.ORIGIN_BOX) }
         boxMenu.onSettings = { showBoxMenuGear() }
-        // ボックス表示のバッテリーは歯車の左隣（棚の大きさ・帯の状態で位置が動くので、棚の寸法と窓の余白が変わるたびに合わせ直す）
-        boxMenu.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (boxMode()) placeBattery(true) }
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(boxMenu) { _, insets ->
-            if (boxMode()) placeBattery(true)
-            insets
-        }
+        // ボックス側でタブが切り替わったら（L・R）、ツールバーのタブの印も合わせる
+        boxMenu.onTabChanged = { updatePlatformTabs() }
         applyViewMode()
 
         // 「追加」：ファイルを選ぶか、フォルダを指定する（フォルダの中のゲームを全部、自動で読み込む）
@@ -564,11 +778,22 @@ class MainActivity : AppCompatActivity() {
         menuInflater.inflate(R.menu.main, menu)
         (menu.findItem(R.id.action_search)?.actionView as? androidx.appcompat.widget.SearchView)?.apply {
             queryHint = getString(R.string.search_hint)
+            if (squareUi) {
+                // 正方形に近い画面では、広がった検索欄の文字（入力とヒント）も
+                // タブの文字と同じ大きさにする（既定は 18sp で、タブの 24 単位より大きい）
+                val dm = this@MainActivity.resources.displayMetrics
+                findViewById<android.widget.EditText>(androidx.appcompat.R.id.search_src_text)
+                    ?.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
+                        SquareUi.TAB_FONT_UNITS * SquareUi.unitPx(dm.widthPixels, dm.heightPixels))
+            }
             setOnQueryTextListener(object : androidx.appcompat.widget.SearchView.OnQueryTextListener {
                 override fun onQueryTextSubmit(q: String) = true
                 override fun onQueryTextChange(q: String): Boolean { this@MainActivity.query = q; refresh(); return true }
             })
         }
+        // 正方形に近い画面では「探す」の文字もタブと同じ大きさにする
+        // （ボタンの部品は表示のときに作られるため、表示直後にも合わせ直す）
+        if (squareUi) findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar)?.post { alignSearchItemTextSize() }
         menu.findItem(R.id.action_only_fav)?.let {
             it.isChecked = lib.getBoolean("onlyFavorites", false)
             // お気に入りが 1 件も無いときは選べない（灰色）。既にオンのときは外せるよう有効のまま
@@ -756,10 +981,19 @@ class MainActivity : AppCompatActivity() {
         // お気に入りが無くなっていたら、お気に入りの絞り込みは「すべて」に戻す。
         // 絞り込みの並びも今のお気に入りに合わせて作り直す（お気に入りタブの出し入れ）
         if (listTab == FAV_TAB && Library.favorites(lib).isEmpty()) listTab = -1
+        // コレクションモードでは、選んでいるコレクションを有効な値にそろえる
+        // （選んでいたコレクションが消えていたら先頭にする。最後の 1 つが消えたら
+        // コレクションモード自体が終わり、標準のタブに戻る）
+        normalizeListColTab()
         setupPlatformTabs()
-        lib.edit().putInt(KEY_LIST_TAB, listTab).apply() // 今の絞り込みを覚えておく（作り直されたときに戻すため）
+        lib.edit().putInt(KEY_LIST_TAB, listTab)
+            .putString(KEY_LIST_COL_TAB, listColTab).apply() // 今の絞り込みを覚えておく（作り直されたときに戻すため）
+        // コレクションモードのタブの絞り込み（選んでいるコレクションの所属だけ。
+        // 歯車のコレクション絞り込みとは従来どおり重ねて効く）
+        val colTabId = if (collectionsMode()) listColTab else null
         val shown = when {
             cartMode() -> inCollection
+            colTabId != null -> { val m = Library.collectionMembers(lib, colTabId); inCollection.filter { it.name in m } }
             listTab == FAV_TAB -> inCollection.filter { it.name in Library.favorites(lib) }
             listTab < 0 -> inCollection
             else -> inCollection.filter { Library.platformOf(store, it) == listTab }
@@ -1090,30 +1324,31 @@ class MainActivity : AppCompatActivity() {
     }.getOrDefault(0L)
 
     /**
-     * バッテリー表示の置き場所：一覧ではツールバーの右端（メニューボタンの左）。
-     * ボックス表示ではツールバー自体が無いので、棚の上の帯の中で歯車の左隣に重ねる
-     * （配置の式は BatteryIndicator.gearSideLayout。棚自身と同じ拡大率・安全余白で出す）。
+     * バッテリー表示の置き場所：ツールバーの右端（メニューボタンの左）。
+     * ボックス表示でもツールバーはそのまま出るので、置き場所は一覧と同じ。
      * 3D の棚のときは棚の画面（CartMenuActivity）側に出るので、こちらはツールバー側に置いたままにする。
      */
-    private fun placeBattery(box: Boolean) {
+    private fun placeBattery() {
         val v = batteryView ?: return
-        if (box) {
-            val parent = findViewById<ViewGroup>(android.R.id.content) as? android.widget.FrameLayout ?: return
-            if (v.parent !== parent) {
-                (v.parent as? ViewGroup)?.removeView(v)
-                parent.addView(v, BatteryIndicator.gearSideLayout(boxMenu))
-            } else {
-                // 大きさ・帯の状態で歯車の位置が動くので、置き場所は毎回合わせ直す
-                v.layoutParams = BatteryIndicator.gearSideLayout(boxMenu)
-            }
+        val toolbar = findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar) ?: return
+        if (v.parent === toolbar) return
+        (v.parent as? ViewGroup)?.removeView(v)
+        val lp = androidx.appcompat.widget.Toolbar.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
+        )
+        if (squareUi) {
+            // 正方形に近い画面では、タブの横スクロール域（wrapPlatformTabs）が
+            // ツールバーの残り幅を全部取ってしまい、後から測られるバッテリーの
+            // 幅が 0 になって表示されなかった（720×720 実測）。バッテリーを
+            // 子の先頭に入れて先に実幅を測らせ、スクロール域のほうを縮める。
+            // 配置は gravity（END）のままなので、並びは他画面と同じ
+            // 「タブ｜バッテリー｜探す｜歯車」になる。充電で幅が変わっても
+            // 測り直しのたびに同じ順で配分される。
+            // 正方形でない画面は従来どおり末尾追加で、表示は一切変えない
+            toolbar.addView(v, 0, lp)
         } else {
-            val toolbar = findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar) ?: return
-            if (v.parent === toolbar) return
-            (v.parent as? ViewGroup)?.removeView(v)
-            toolbar.addView(v, androidx.appcompat.widget.Toolbar.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
-            ))
+            toolbar.addView(v, lp)
         }
     }
 
@@ -1125,9 +1360,11 @@ class MainActivity : AppCompatActivity() {
         val box = boxMode()
         if (in3d && !startupPending) openCart3d() // 起動直後の権限・ボタン合わせが終わってから開く
         // 3D の棚のときは、後ろのシンプルな一覧を見せない（設定やゲームの追加のダイアログ、遊び終わったあとも、
-        // シンプルな一覧に戻ったように見えていた）。棚と同じ色の無地にする
-        findViewById<View>(R.id.toolbar)?.let { (it.parent as? View)?.visibility = if (in3d || box) View.GONE else View.VISIBLE }
-        placeBattery(box)
+        // シンプルな一覧に戻ったように見えていた）。棚と同じ色の無地にする。
+        // ボックス表示ではツールバーをそのまま出す（上の帯はシンプルな一覧と共通の部品。
+        // 以前はボックス側が帯を自前で描いていたが、実機で位置・大きさが食い違った）
+        findViewById<View>(R.id.toolbar)?.let { (it.parent as? View)?.visibility = if (in3d) View.GONE else View.VISIBLE }
+        placeBattery()
         findViewById<View>(R.id.add)?.visibility = if (in3d || box) View.INVISIBLE else View.VISIBLE
         // ふだんの背景（テーマの色）は残しておいて戻す（前は透明にしてしまい、シンプルな一覧の背景が真っ黒になっていた）
         if (normalBg == null) normalBg = window.decorView.background ?: android.graphics.drawable.ColorDrawable(
@@ -1135,32 +1372,13 @@ class MainActivity : AppCompatActivity() {
         if (in3d) window.decorView.setBackgroundColor(0xFFF1F1F6.toInt()) else window.decorView.background = normalBg
         findViewById<View>(R.id.list).visibility = if (in3d || box) View.INVISIBLE else View.VISIBLE
         boxMenu.visibility = if (box && !in3d) View.VISIBLE else View.GONE
-        // ボックスアートのメニューは、3D のメニューと同じく画面いっぱい（上下の帯を隠す。端からすべらせると出る）。位置・大きさを 3D と同じにするため
-        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).let { c ->
-            if (box && !in3d) {
-                c.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-            } else c.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-        }
-        // v1.16.12：ボックスのときは窓そのものも画面の端まで使う（3D の棚は Godot が画面全体に描く）。
-        // 前は窓が帯の分だけ内側に収まる前提で、ボックスのビューの大きさ・原点が端末や帯の状態で
-        // 変わり、名前の札と歯車の位置・大きさが 3D 側とずれていた。ほかの表示では元に戻す
-        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, !(box && !in3d))
-        // 実機写真（1920×1080）で実測：ボックス表示でも画面の上に 58・下に 112 の詰め物が残り、
-        // ボックスのビューが 910 の高さしかなく、タブ・名前の札・歯車・真ん中の項目が
-        // 3D 側（画面いっぱい）と全部ずれていた。原因は土台（CoordinatorLayout）の
-        // fitsSystemWindows で、帯を隠しても帯の分の詰め物を土台が付け続けるため。
-        // ボックスのときは土台の詰め物を外してビューを画面端まで広げ、ほかの表示では戻す
-        (boxMenu.parent as? View)?.let { root ->
-            if (box && !in3d) {
-                root.fitsSystemWindows = false
-                root.setPadding(0, 0, 0, 0)
-            } else if (!root.fitsSystemWindows) {
-                root.fitsSystemWindows = true
-                root.requestApplyInsets()
-            }
-        }
+        // 上下の帯・窓の収まりはシンプルな一覧と同じにする（ボックス表示でもツールバーを
+        // そのまま使うため、帯を隠したり窓を端まで広げたりはしない）
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+            .show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
         if (box && !in3d) boxMenu.requestFocus()
+        // ツールバーのタブの印を表示中のメニュー（ボックスならボックス側）の絞り込みに合わせる
+        setupPlatformTabs()
         invalidateOptionsMenu()
     }
 
@@ -1834,8 +2052,44 @@ class MainActivity : AppCompatActivity() {
             items.forEachIndexed { i, e -> if (e.name in names) notifyItemChanged(i, "art") }
         }
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-            RomHolder(LayoutInflater.from(parent.context).inflate(R.layout.item_rom, parent, false))
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RomHolder {
+            val v = LayoutInflater.from(parent.context).inflate(R.layout.item_rom, parent, false)
+            if (squareUi) scaleSquareRow(v)
+            return RomHolder(v)
+        }
+
+        /**
+         * 正方形に近い画面では一覧の行も大きくする（item_rom.xml の値は従来どおりで、
+         * ここでだけ SquareUi.SCALE 倍にする）。行の最小の高さ 72dp→約 94dp、
+         * 画像の枠 88×72dp→約 114×94dp、題字（TitleMedium 20sp）→26sp、
+         * 補足（BodySmall 12sp）→15.6sp、機種の印 52×32dp→約 68×42dp・13sp→16.9sp
+         */
+        private fun scaleSquareRow(v: View) {
+            val dm = resources.displayMetrics
+            fun dp(x: Float) = (x * dm.density).toInt()
+            (v as? android.widget.LinearLayout)?.let { it.minimumHeight = dp(72f * SquareUi.SCALE) }
+            val thumb = v.findViewById<android.widget.ImageView>(R.id.thumb)
+            (thumb?.parent as? View)?.let { frame ->
+                val lp = frame.layoutParams
+                lp.width = dp(88f * SquareUi.SCALE)
+                lp.height = dp(72f * SquareUi.SCALE)
+                frame.layoutParams = lp
+            }
+            thumb?.let {
+                it.maxWidth = dp(88f * SquareUi.SCALE)
+                it.maxHeight = dp(72f * SquareUi.SCALE)
+            }
+            v.findViewById<TextView>(R.id.title)?.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 20f * SquareUi.SCALE)
+            v.findViewById<TextView>(R.id.sub)?.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f * SquareUi.SCALE)
+            v.findViewById<TextView>(R.id.new_badge)?.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11f * SquareUi.SCALE)
+            v.findViewById<TextView>(R.id.badge)?.let { badge ->
+                badge.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f * SquareUi.SCALE)
+                val lp = badge.layoutParams
+                lp.width = dp(52f * SquareUi.SCALE)
+                lp.height = dp(32f * SquareUi.SCALE)
+                badge.layoutParams = lp
+            }
+        }
 
         override fun getItemCount() = items.size
 
@@ -1858,7 +2112,8 @@ class MainActivity : AppCompatActivity() {
             val shot = store.thumbFile(rom.name)
             // シンプルなメニューはボックスアート（無ければ「無い」アイコン）。前回の画面は、設定で「画面写真」を選んだときだけ（v1.11.6）
             val thumb = if (preferShot && shot.exists()) shot else box
-            val px = (88 * resources.displayMetrics.density).toInt()
+            // 正方形に近い画面では行の画像の枠が大きいので、読み込む画像も同じ倍率で大きくする
+            val px = (88f * (if (squareUi) SquareUi.SCALE else 1f) * resources.displayMetrics.density).toInt()
             // 画像の読み込みは裏で（前は一覧を出すたびに画面の流れの中で読んでいて、表示が遅かった）
             h.thumb.tag = thumb.absolutePath
             val cached = BoxArt.thumbCached(thumb, px)

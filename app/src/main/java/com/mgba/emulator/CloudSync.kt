@@ -5,13 +5,17 @@ import android.accounts.AccountManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.Scope
 import com.google.android.gms.tasks.Tasks
@@ -233,7 +237,8 @@ object CloudSync {
             return SignInResult.FAILED(0, e.message)
         }
         val detail = e.status.statusMessage ?: e.message
-        if (e.statusCode != 12501) logSignInFailure(context, e.statusCode, detail)
+        // 記録には Status の全文も残す（statusMessage が無いと、どのサービスがどう返したか追えなくなる）
+        if (e.statusCode != 12501) logSignInFailure(context, e.statusCode, (detail ?: "") + " | status=" + e.status)
         return when (e.statusCode) {
             // 10 = DEVELOPER_ERROR：Google Cloud Console への登録が無い（または SHA-1 が違う）
             10 -> { setStatus(context, STATUS_NOT_REGISTERED); SignInResult.NOT_REGISTERED }
@@ -246,7 +251,48 @@ object CloudSync {
     private fun logSignInFailure(context: Context, code: Int, detail: String?) {
         val msg = "Google サインインに失敗しました: エラー $code" + (detail?.let { " / $it" } ?: "")
         Log.e("mGBA", msg)
-        runCatching { CrashLog.write(context, "signin", msg) }
+        // 失敗の記録には、このアプリから見た Google まわりの状態も一緒に残す。
+        // エラー 17 (SERVICE_INVALID) は「このアプリのプロセスから Play ストアが見えるか」で変わり得るため、
+        // 端末の事実ではなく「このアプリからどう見えたか」を次回の書き出しで判定できるようにする
+        val body = msg + "\n\n[GMS診断]\n" + runCatching { gmsDiagnostics(context) }.getOrElse { "診断の取得に失敗: $it" }
+        runCatching { CrashLog.write(context, "signin", body) }
+    }
+
+    /**
+     * このアプリのプロセスから見た Google Play ストア / Play サービスの状態。
+     * PackageManager の答えは、呼び出し側のアプリのパッケージ可視性（Android 11 以降）で変わる。
+     * ここに残るのは「端末にあるか」ではなく「このアプリから見えたか」である点に注意。
+     */
+    private fun gmsDiagnostics(context: Context): String {
+        val pm = context.packageManager
+        fun pkgLine(label: String, pkg: String): String {
+            val info = runCatching { pm.getPackageInfo(pkg, 0) }.getOrNull()
+                ?: return "$label ($pkg): 見えない/無い (NameNotFoundException)"
+            val vc = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+            val appInfo = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
+            val enabledSetting = runCatching { pm.getApplicationEnabledSetting(pkg) }.getOrNull()
+            val installer = if (Build.VERSION.SDK_INT >= 30) {
+                runCatching { pm.getInstallSourceInfo(pkg).installingPackageName }.getOrNull()
+            } else {
+                @Suppress("DEPRECATION") runCatching { pm.getInstallerPackageName(pkg) }.getOrNull()
+            }
+            return "$label ($pkg): versionCode=$vc versionName=${info.versionName} " +
+                "appInfo.enabled=${appInfo?.enabled} enabledSetting=$enabledSetting installer=$installer"
+        }
+        val avail = runCatching { GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) }.getOrNull()
+        val availResolvable = avail?.let { runCatching { GoogleApiAvailability.getInstance().isUserResolvableError(it) }.getOrNull() }
+        val ownInstaller = if (Build.VERSION.SDK_INT >= 30) {
+            runCatching { pm.getInstallSourceInfo(context.packageName).installingPackageName }.getOrNull()
+        } else {
+            @Suppress("DEPRECATION") runCatching { pm.getInstallerPackageName(context.packageName) }.getOrNull()
+        }
+        return listOf(
+            pkgLine("Play ストア", "com.android.vending"),
+            pkgLine("Play サービス", "com.google.android.gms"),
+            "isGooglePlayServicesAvailable=$avail (userResolvable=$availResolvable)",
+            "user=${Process.myUserHandle()} uid=${Process.myUid()}",
+            "自アプリのインストール元=$ownInstaller"
+        ).joinToString("\n")
     }
 
     /**

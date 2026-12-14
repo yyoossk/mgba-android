@@ -41,6 +41,13 @@
     <!-- Android TV でも使える（リモコン・ゲームパッドで操作） -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
+    <!-- Google Play ストアをこのアプリから見えるようにする（Android 11 以降のパッケージ可視性）。
+         GMS の認可 API は呼び出し側アプリから Play ストアが見えないと SERVICE_INVALID（エラー17）で止まるため、
+         Play ストアのパッケージだけを名前で宣言する -->
+    <queries>
+        <package android:name="com.android.vending" />
+    </queries>
+
     <application
         android:name=".App"
         android:requestLegacyExternalStorage="true"

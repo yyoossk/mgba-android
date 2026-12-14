@@ -372,19 +372,161 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             } ?: getString(R.string.cloud_never)
     }
 
-    /** NAS の接続テスト（裏で。終わったら結果を種類別に知らせる） */
-    private fun startNasTest() {
+    /**
+     * NAS の「接続」（Duo の LAN と同じ作法）：資格情報を先に入れさせず、自動の順序で
+     * そのまま入れるか試す。認証を求められたときだけ、その場で入力ポップアップを開く。
+     */
+    private fun startNasConnect() {
         val ctx = requireContext().applicationContext
         Toast.makeText(ctx, R.string.nas_testing, Toast.LENGTH_SHORT).show()
         io.execute {
             val r = NasSync.testConnection(ctx)
             activity?.runOnUiThread {
                 if (!isAdded) return@runOnUiThread
-                if (r.ok) Toast.makeText(ctx, R.string.nas_test_ok, Toast.LENGTH_LONG).show()
-                else Toast.makeText(ctx, nasFailureText(r), Toast.LENGTH_LONG).show()
-                updateSummaries()
+                when {
+                    r.ok -> {
+                        Toast.makeText(ctx, R.string.nas_test_ok, Toast.LENGTH_LONG).show()
+                        updateSummaries()
+                    }
+                    r.kind == NasSync.FailureKind.AUTH -> showNasAuthDialog()
+                    else -> {
+                        Toast.makeText(ctx, nasFailureText(r), Toast.LENGTH_LONG).show()
+                        updateSummaries()
+                    }
+                }
             }
         }
+    }
+
+    /**
+     * 認証を求められたときだけ開く、ユーザー名とパスワードの入力ポップアップ（Duo の認証
+     * ダイアログと同じ）。「接続」で入力した資格情報で試し、成功したら暗号化ストアへ残る。
+     * また認証で弾かれたら、入力したユーザー名を残してポップアップを開き直す（Duo と同じ）。
+     * キャンセルでは何も保存しない。
+     */
+    private fun showNasAuthDialog(prefillUser: String? = null) {
+        val ctx = requireContext()
+        val density = ctx.resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+        val userInput = android.widget.EditText(ctx).apply {
+            inputType = InputType.TYPE_CLASS_TEXT
+            hint = getString(R.string.nas_user_title)
+            setText(prefillUser ?: NasSync.savedUsername(ctx))
+            setSelection(text.length)
+        }
+        val passInput = android.widget.EditText(ctx).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            hint = getString(R.string.nas_password_title)
+        }
+        val container = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(userInput)
+            addView(passInput)
+            addView(android.widget.TextView(ctx).apply {
+                text = getString(R.string.nas_auth_saved_note)
+                setPadding(0, dp(8), 0, 0)
+            })
+        }
+        PadDialog(ctx)
+            .setTitle(R.string.nas_auth_title)
+            .setMessage(R.string.nas_auth_required)
+            .setView(container)
+            .setPositiveButton(R.string.nas_connect_title) { _, _ ->
+                val user = userInput.text.toString()
+                val pass = passInput.text.toString()
+                if (user.isNotBlank()) startNasConnectWithCredentials(user, pass)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** ポップアップで入力された資格情報での接続（裏で。成功・失敗とも種類別に知らせる） */
+    private fun startNasConnectWithCredentials(userRaw: String, password: String) {
+        val ctx = requireContext().applicationContext
+        Toast.makeText(ctx, R.string.nas_testing, Toast.LENGTH_SHORT).show()
+        io.execute {
+            val r = NasSync.connectWithCredentials(ctx, userRaw, password)
+            activity?.runOnUiThread {
+                if (!isAdded) return@runOnUiThread
+                when {
+                    r.ok -> {
+                        Toast.makeText(ctx, R.string.nas_test_ok, Toast.LENGTH_LONG).show()
+                        updateSummaries()
+                    }
+                    r.kind == NasSync.FailureKind.AUTH -> {
+                        Toast.makeText(ctx, R.string.nas_err_auth, Toast.LENGTH_LONG).show()
+                        showNasAuthDialog(prefillUser = userRaw)
+                    }
+                    else -> Toast.makeText(ctx, nasFailureText(r), Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    /** 覚えたサーバーの一覧（Duo の LAN サーバー一覧と同じ役目）。選ぶと接続先になり、末尾から追加もできる */
+    private fun showNasServerPicker() {
+        val ctx = requireContext()
+        val servers = NasSync.savedServers(ctx)
+        val items = servers + getString(R.string.nas_add_server_title)
+        PadDialog(ctx)
+            .setTitle(R.string.nas_servers_title)
+            .setItems(items.toTypedArray()) { _, which ->
+                if (which < servers.size) {
+                    NasSync.selectServer(ctx, servers[which])
+                    updateSummaries()
+                } else {
+                    showNasAddServer()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** サーバーを名前・アドレスで追加する（Duo のサーバー登録と同じく、追加したらそのまま接続先になる） */
+    private fun showNasAddServer() {
+        val ctx = requireContext()
+        val input = android.widget.EditText(ctx).apply {
+            inputType = InputType.TYPE_CLASS_TEXT
+            hint = getString(R.string.nas_server_title)
+        }
+        PadDialog(ctx)
+            .setTitle(R.string.nas_add_server_title)
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val host = NasSync.addServer(ctx, input.text.toString())
+                if (host == null) {
+                    Toast.makeText(ctx, R.string.nas_server_invalid, Toast.LENGTH_LONG).show()
+                } else {
+                    NasSync.selectServer(ctx, host)
+                    updateSummaries()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** 覚えたサーバーを消す（Duo と同じく、選んだあと確認を挟む。資格情報も一緒に消える） */
+    private fun showNasRemoveServer() {
+        val ctx = requireContext()
+        val servers = NasSync.savedServers(ctx)
+        if (servers.isEmpty()) return
+        PadDialog(ctx)
+            .setTitle(R.string.nas_remove_server_title)
+            .setItems(servers.toTypedArray()) { _, which ->
+                val host = servers[which]
+                PadDialog(ctx)
+                    .setTitle(R.string.nas_remove_server_title)
+                    .setMessage(getString(R.string.nas_remove_server_confirm, host))
+                    .setPositiveButton(R.string.nas_remove_title) { _, _ ->
+                        NasSync.removeServer(ctx, host)
+                        updateSummaries()
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     /** NAS の手動同期（クラウドと同じ知らせ方。失敗は種類別に出す） */
@@ -408,15 +550,17 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         else getString(R.string.nas_err_failed)
     }
 
-    /** NAS の状態欄と「いますぐ同期」の副題（クラウドの setCloudStatusSummary と同じ作り） */
+    /** NAS のサーバー欄・状態欄と「いますぐ同期」の副題（クラウドの setCloudStatusSummary と同じ作り） */
     private fun setNasStatusSummary() {
         val ctx = requireContext()
+        findPreference<Preference>("nasServers")?.summary =
+            NasSync.server(ctx).takeIf { it.isNotBlank() } ?: getString(R.string.nas_not_set)
+        findPreference<Preference>("nasRemoveServer")?.isVisible = NasSync.savedServers(ctx).isNotEmpty()
         findPreference<Preference>("nasStatus")?.summary =
-            if (!NasSync.isConfigured(ctx)) getString(R.string.nas_not_set)
+            if (!NasSync.hasServer(ctx)) getString(R.string.nas_not_set)
             else {
                 val url = getString(R.string.nas_status_url, NasSync.server(ctx) + "/" + NasSync.remotePath(ctx))
-                val who = if (NasSync.guest(ctx) || NasSync.usernameRaw(ctx).isBlank()) getString(R.string.nas_guest_label)
-                else NasSync.usernameRaw(ctx)
+                val who = NasSync.connectedUsername(ctx) ?: getString(R.string.nas_guest_label)
                 url + "\n" + who
             }
         findPreference<Preference>("nasSyncNow")?.summary =
@@ -577,48 +721,12 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                 true
             }
         }
-        // NAS（SMB）同期：サーバー・パス・ユーザー名・ゲストは通常の設定として prefs_v2 に残し、
-        // パスワードだけは平文で残さない（NasSync 経由で Keystore の暗号化ストアへ）
-        findPreference<EditTextPreference>("nasServer")?.apply {
-            summaryProvider = Preference.SummaryProvider<EditTextPreference> { p ->
-                p.text?.takeIf { it.isNotBlank() } ?: getString(R.string.nas_not_set)
-            }
-            setOnPreferenceChangeListener { p, v ->
-                val old = p.sharedPreferences?.getString("nasServer", "") ?: ""
-                view?.post { if (isAdded) NasSync.onServerChanged(requireContext(), old, v as String) }
-                true
-            }
-        }
+        // NAS（SMB）同期：サーバーは一覧から選ぶ（または名前・アドレスで追加する）Duo 方式。
+        // 資格情報の入力欄は置かず、認証を求められたときだけポップアップで聞く。
+        // ここに残るのは同期先フォルダパスだけ（prefs_v2 に通常の設定として残る）
         findPreference<EditTextPreference>("nasPath")?.apply {
             summaryProvider = Preference.SummaryProvider<EditTextPreference> { p ->
                 p.text?.takeIf { it.isNotBlank() } ?: getString(R.string.nas_not_set)
-            }
-        }
-        findPreference<androidx.preference.SwitchPreferenceCompat>("nasGuest")?.apply {
-            setOnPreferenceChangeListener { _, _ ->
-                view?.post { if (isAdded) NasSync.onGuestChanged(requireContext()) }
-                true
-            }
-        }
-        findPreference<EditTextPreference>("nasUser")?.apply {
-            summaryProvider = Preference.SummaryProvider<EditTextPreference> { p ->
-                p.text?.takeIf { it.isNotBlank() } ?: getString(R.string.nas_not_set)
-            }
-            setOnPreferenceChangeListener { _, _ ->
-                view?.post { if (isAdded) NasSync.onUsernameChanged(requireContext()) }
-                true
-            }
-        }
-        findPreference<EditTextPreference>("nasPassword")?.apply {
-            setOnBindEditTextListener { it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
-            text = NasSync.password(requireContext())
-            summaryProvider = Preference.SummaryProvider<EditTextPreference> { p ->
-                if (!p.text.isNullOrEmpty()) "••••••" else getString(R.string.nas_not_set)
-            }
-            setOnPreferenceChangeListener { p, v ->
-                (p as EditTextPreference).text = v as String
-                NasSync.onPasswordChanged(requireContext(), v)
-                false // 平文では保存しない（暗号化ストアへは NasSync が入れる）
             }
         }
         // NAS 同期：自動の入・切は NasSync 側の設定に持つ（クラウドと同じ作り分け）
@@ -793,10 +901,12 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                     startCloudSync()
                 }
             }
-            key == "nasTest" -> {
+            key == "nasServers" -> showNasServerPicker()
+            key == "nasRemoveServer" -> showNasRemoveServer()
+            key == "nasConnect" -> {
                 val ctx = requireContext()
-                if (!NasSync.isConfigured(ctx)) Toast.makeText(ctx, R.string.nas_need_config, Toast.LENGTH_SHORT).show()
-                else startNasTest()
+                if (!NasSync.hasServer(ctx)) Toast.makeText(ctx, R.string.nas_need_server, Toast.LENGTH_SHORT).show()
+                else startNasConnect()
             }
             key == "nasSyncNow" -> {
                 val ctx = requireContext()

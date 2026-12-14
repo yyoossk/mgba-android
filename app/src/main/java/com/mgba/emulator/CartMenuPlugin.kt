@@ -33,6 +33,8 @@ class CartMenuPlugin(godot: Godot) : GodotPlugin(godot) {
         SignalInfo("command", String::class.java),
         SignalInfo("cart_arrangement_set", String::class.java),
         SignalInfo("start_set", String::class.java, String::class.java),
+        SignalInfo("display_set", Integer::class.java, Integer::class.java, Float::class.java),
+        SignalInfo("tabs_set", String::class.java),
     )
 
     /** コントローラーの操作を棚へ知らせる（left / right / choose / menu / tab_prev / tab_next / settings） */
@@ -71,11 +73,46 @@ class CartMenuPlugin(godot: Godot) : GodotPlugin(godot) {
     }
 
     private fun resend() {
+        resendDisplay()
+        resendTabs()
         resendArrangement()
         val json = lastJson
         // Godot がまだ動き出していないときは送れない（動き出したら onGodotMainLoopStarted でもう一度送る）
         if (json != null) runCatching { runOnRenderThread { runCatching { emitSignal("games_set", json) } } }
         resendStart()
+    }
+
+    /**
+     * 画面の実寸と密度を棚へ渡す（正方形に近い端末での表示調整の判定用）。
+     * 値は activity の displayMetrics（アプリの窓そのもの）から毎回読み直す。
+     * Godot 側の DisplayServer の DPI は環境でぶれるため、判定の正本はこちらにする。
+     */
+    private fun resendDisplay() {
+        val m = runCatching { activity?.resources?.displayMetrics }.getOrNull() ?: return
+        val w = m.widthPixels
+        val h = m.heightPixels
+        val d = m.density
+        if (w <= 0 || h <= 0 || d <= 0f) return
+        runCatching { runOnRenderThread { runCatching { emitSignal("display_set", w, h, d) } } }
+    }
+
+    /**
+     * タブの構成（コレクションが 1 つ以上あるときはコレクションモードになり、棚のタブは
+     * コレクション名だけになる）。JSON の形は CartMenuActivity.intent が作る：
+     * {"mode":"collections","tabs":[{"id":"col:<id>","name":"..."}]} または
+     * {"mode":"standard","tabs":[]}。一覧より先に送る（棚が一覧を受けた時点で、
+     * どのタブで絞るかが決まっているようにするため）
+     */
+    private var lastTabsJson: String? = null
+
+    fun setTabs(json: String) {
+        lastTabsJson = json
+        resendTabs()
+    }
+
+    private fun resendTabs() {
+        val json = lastTabsJson ?: return
+        runCatching { runOnRenderThread { runCatching { emitSignal("tabs_set", json) } } }
     }
 
     /** 開くときの絞り込みと真ん中のゲーム（戻ってきたときの復元用。"all" / "" のときは送らない） */
@@ -127,6 +164,7 @@ class CartMenuPlugin(godot: Godot) : GodotPlugin(godot) {
                 put("color_argb", g.colorArgb)
                 put("label_path", g.labelPath ?: "")
                 put("fav", g.fav)
+                put("cols", JSONArray(g.cols))
             })
         }
         lastJson = arr.toString()

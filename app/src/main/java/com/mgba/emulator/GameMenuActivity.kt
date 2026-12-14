@@ -114,8 +114,13 @@ class GameMenuActivity : AppCompatActivity() {
         }
         items += getString(R.string.collections_title) to {
             // 所属の変更は保存（Library）へ直接書く（一覧の画面の個別メニューと共用）。
-            // 棚の見た目には出ない変更なので、結果は ACTION_UPDATE だけ（棚側は何も変えない）
-            CollectionsUi.showMembership(this, lib, e.name) { close(result(ACTION_UPDATE)) }
+            // 変更後の所属は結果に付けて返す：コレクションモードの棚では、所属が
+            // そのまま表示の絞り込みになるため、棚側がその場で直せるようにする
+            // （標準モードの棚・一覧側では、この結果は使われず従来どおり）
+            CollectionsUi.showMembership(this, lib, e.name) {
+                close(result(ACTION_UPDATE).putStringArrayListExtra(
+                    RESULT_COLS, ArrayList(Library.collectionsOf(lib, e.name).map { "col:$it" })))
+            }
         }
         items += getString(R.string.rom_hide) to {
             // 隠すのは表示だけ（セーブ・設定・記録はそのまま）。保存（Library）へ直接書き、
@@ -510,6 +515,7 @@ class GameMenuActivity : AppCompatActivity() {
         const val RESULT_COLOR_ARGB = "gm_color_argb"
         const val RESULT_LABEL = "gm_label"
         const val RESULT_TITLE = "gm_title"
+        const val RESULT_COLS = "gm_cols"
         const val RESULT_PARTNERS = "gm_partners"
         const val ACTION_PLAY = "play"
         const val ACTION_NET = "net"
