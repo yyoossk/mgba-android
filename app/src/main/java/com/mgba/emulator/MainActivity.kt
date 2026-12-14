@@ -403,6 +403,8 @@ class MainActivity : AppCompatActivity() {
         Library.beginSession(lib, store.listRoms().mapTo(HashSet()) { it.name })
         // Google ドライブ同期（自動）：起動時に、新しいほうへそろえる（裏で。サインインしていない・自動が切なら何もしない）
         CloudSync.requestSync(applicationContext)
+        // NAS 同期（自動）：起動時に、新しいほうへそろえる（裏で。未設定・自動が切なら何もしない。クラウドと同じきっかけ）
+        NasSync.requestSync(applicationContext)
         // フォルダ選択の受け口（キー方式）：選んでいる間に画面が作り直されても、選んだフォルダが届くように
         folderPicker.restorePending(savedInstanceState)
         folderPicker.on("importFolder", onPicked = { uri, _ -> importRomFolder(uri) })

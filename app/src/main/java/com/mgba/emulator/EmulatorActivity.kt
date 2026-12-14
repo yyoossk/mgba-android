@@ -1259,6 +1259,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             NativeLib.unloadGame() // ここで電池セーブが書き出される
             // Google ドライブ同期（自動）：セーブ・ステートが書き出された後に、裏で送る（遊んでいる最中は走らない）
             CloudSync.requestSync(applicationContext)
+            // NAS 同期（自動）：同じきっかけで、裏で送る（未設定・自動が切なら何もしない）
+            NasSync.requestSync(applicationContext)
             NativeLib.setActivity(null)
             loaded = false
             if (runningRomName == romName) runningRomName = null

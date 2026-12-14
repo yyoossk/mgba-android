@@ -372,6 +372,59 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             } ?: getString(R.string.cloud_never)
     }
 
+    /** NAS の接続テスト（裏で。終わったら結果を種類別に知らせる） */
+    private fun startNasTest() {
+        val ctx = requireContext().applicationContext
+        Toast.makeText(ctx, R.string.nas_testing, Toast.LENGTH_SHORT).show()
+        io.execute {
+            val r = NasSync.testConnection(ctx)
+            activity?.runOnUiThread {
+                if (!isAdded) return@runOnUiThread
+                if (r.ok) Toast.makeText(ctx, R.string.nas_test_ok, Toast.LENGTH_LONG).show()
+                else Toast.makeText(ctx, nasFailureText(r), Toast.LENGTH_LONG).show()
+                updateSummaries()
+            }
+        }
+    }
+
+    /** NAS の手動同期（クラウドと同じ知らせ方。失敗は種類別に出す） */
+    private fun startNasSync() {
+        val ctx = requireContext().applicationContext
+        Toast.makeText(ctx, R.string.cloud_syncing, Toast.LENGTH_SHORT).show()
+        NasSync.syncNow(ctx) { r ->
+            if (!isAdded) return@syncNow
+            if (r.ok) Toast.makeText(ctx, R.string.cloud_done, Toast.LENGTH_SHORT).show()
+            else Toast.makeText(ctx, nasFailureText(r), Toast.LENGTH_LONG).show()
+            updateSummaries()
+        }
+    }
+
+    /** NAS の失敗を表示用の文にする（到達できない／認証／見つからない／その他＋ステータス） */
+    private fun nasFailureText(r: NasSync.TestResult): String = when (r.kind) {
+        NasSync.FailureKind.UNREACHABLE -> getString(R.string.nas_err_unreachable)
+        NasSync.FailureKind.AUTH -> getString(R.string.nas_err_auth)
+        NasSync.FailureKind.NOT_FOUND -> getString(R.string.nas_err_notfound)
+        else -> if (r.ntStatus != null) getString(R.string.nas_err_failed_code, r.ntStatus)
+        else getString(R.string.nas_err_failed)
+    }
+
+    /** NAS の状態欄と「いますぐ同期」の副題（クラウドの setCloudStatusSummary と同じ作り） */
+    private fun setNasStatusSummary() {
+        val ctx = requireContext()
+        findPreference<Preference>("nasStatus")?.summary =
+            if (!NasSync.isConfigured(ctx)) getString(R.string.nas_not_set)
+            else {
+                val url = getString(R.string.nas_status_url, NasSync.server(ctx) + "/" + NasSync.remotePath(ctx))
+                val who = if (NasSync.guest(ctx) || NasSync.usernameRaw(ctx).isBlank()) getString(R.string.nas_guest_label)
+                else NasSync.usernameRaw(ctx)
+                url + "\n" + who
+            }
+        findPreference<Preference>("nasSyncNow")?.summary =
+            NasSync.lastSync(ctx).takeIf { it > 0 }?.let {
+                getString(R.string.cloud_last, java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(it)))
+            } ?: getString(R.string.cloud_never)
+    }
+
     private val pickDat = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
             val ctx = requireContext()
@@ -524,6 +577,58 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                 true
             }
         }
+        // NAS（SMB）同期：サーバー・パス・ユーザー名・ゲストは通常の設定として prefs_v2 に残し、
+        // パスワードだけは平文で残さない（NasSync 経由で Keystore の暗号化ストアへ）
+        findPreference<EditTextPreference>("nasServer")?.apply {
+            summaryProvider = Preference.SummaryProvider<EditTextPreference> { p ->
+                p.text?.takeIf { it.isNotBlank() } ?: getString(R.string.nas_not_set)
+            }
+            setOnPreferenceChangeListener { p, v ->
+                val old = p.sharedPreferences?.getString("nasServer", "") ?: ""
+                view?.post { if (isAdded) NasSync.onServerChanged(requireContext(), old, v as String) }
+                true
+            }
+        }
+        findPreference<EditTextPreference>("nasPath")?.apply {
+            summaryProvider = Preference.SummaryProvider<EditTextPreference> { p ->
+                p.text?.takeIf { it.isNotBlank() } ?: getString(R.string.nas_not_set)
+            }
+        }
+        findPreference<androidx.preference.SwitchPreferenceCompat>("nasGuest")?.apply {
+            setOnPreferenceChangeListener { _, _ ->
+                view?.post { if (isAdded) NasSync.onGuestChanged(requireContext()) }
+                true
+            }
+        }
+        findPreference<EditTextPreference>("nasUser")?.apply {
+            summaryProvider = Preference.SummaryProvider<EditTextPreference> { p ->
+                p.text?.takeIf { it.isNotBlank() } ?: getString(R.string.nas_not_set)
+            }
+            setOnPreferenceChangeListener { _, _ ->
+                view?.post { if (isAdded) NasSync.onUsernameChanged(requireContext()) }
+                true
+            }
+        }
+        findPreference<EditTextPreference>("nasPassword")?.apply {
+            setOnBindEditTextListener { it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
+            text = NasSync.password(requireContext())
+            summaryProvider = Preference.SummaryProvider<EditTextPreference> { p ->
+                if (!p.text.isNullOrEmpty()) "••••••" else getString(R.string.nas_not_set)
+            }
+            setOnPreferenceChangeListener { p, v ->
+                (p as EditTextPreference).text = v as String
+                NasSync.onPasswordChanged(requireContext(), v)
+                false // 平文では保存しない（暗号化ストアへは NasSync が入れる）
+            }
+        }
+        // NAS 同期：自動の入・切は NasSync 側の設定に持つ（クラウドと同じ作り分け）
+        findPreference<androidx.preference.SwitchPreferenceCompat>("nasAuto")?.apply {
+            isChecked = NasSync.auto(requireContext())
+            setOnPreferenceChangeListener { _, v ->
+                NasSync.setAuto(requireContext(), v as Boolean)
+                true
+            }
+        }
     }
 
     private fun updateSummaries() {
@@ -549,6 +654,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         }
         findPreference<Preference>("panelDisplay")?.summary = panelDisplaySummary()
         setCloudStatusSummary()
+        setNasStatusSummary()
     }
 
     /** パネルを出す画面の要約（自動／選んだ画面の名前。選んだ画面が無くなっていたら自動として出す） */
@@ -686,6 +792,16 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                     cloudAuthRetryUsed = false
                     startCloudSync()
                 }
+            }
+            key == "nasTest" -> {
+                val ctx = requireContext()
+                if (!NasSync.isConfigured(ctx)) Toast.makeText(ctx, R.string.nas_need_config, Toast.LENGTH_SHORT).show()
+                else startNasTest()
+            }
+            key == "nasSyncNow" -> {
+                val ctx = requireContext()
+                if (!NasSync.isConfigured(ctx)) Toast.makeText(ctx, R.string.nas_need_config, Toast.LENGTH_SHORT).show()
+                else startNasSync()
             }
             key == "settingsBackupExport" -> exportSettingsBackup.launch(SettingsBackup.FILE_NAME)
             key == "settingsBackupImport" -> importSettingsBackup.launch(arrayOf("application/json", "text/plain", "*/*"))
