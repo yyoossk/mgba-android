@@ -227,12 +227,10 @@
     </PreferenceScreen>
     <PreferenceScreen app:key="scr_nas" app:title="@string/pg_scr_nas_title" app:summary="@string/pg_scr_nas_summary">
         <PreferenceCategory app:title="@string/pg_cat_nas">
-            <EditTextPreference app:key="nasServer" app:title="@string/nas_server_title" app:dialogTitle="@string/nas_server_title" />
+            <Preference app:key="nasServers" app:title="@string/nas_servers_title" />
+            <Preference app:key="nasRemoveServer" app:title="@string/nas_remove_server_title" />
             <EditTextPreference app:key="nasPath" app:title="@string/nas_path_title" app:dialogTitle="@string/nas_path_title" />
-            <SwitchPreferenceCompat app:key="nasGuest" app:title="@string/nas_guest_title" app:summary="@string/nas_guest_summary" app:defaultValue="false" />
-            <EditTextPreference app:key="nasUser" app:title="@string/nas_user_title" app:dialogTitle="@string/nas_user_title" />
-            <EditTextPreference app:key="nasPassword" app:title="@string/nas_password_title" app:dialogTitle="@string/nas_password_title" app:persistent="false" />
-            <Preference app:key="nasTest" app:title="@string/nas_test_title" />
+            <Preference app:key="nasConnect" app:title="@string/nas_connect_title" />
             <Preference app:key="nasStatus" app:title="@string/nas_status_title" />
             <SwitchPreferenceCompat app:key="nasAuto" app:title="@string/nas_auto_title" app:summary="@string/nas_auto_summary" app:defaultValue="true" app:persistent="false" />
             <Preference app:key="nasSyncNow" app:title="@string/cloud_now_title" />

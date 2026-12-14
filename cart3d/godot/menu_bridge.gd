@@ -31,6 +31,18 @@ var cart_arrangement: String = "angled"
 # 届く。棚がまだ登録されていなければ、bind_shelf のときに渡す）
 var start_filter: String = ""
 var start_game: String = ""
+# 画面の実寸と密度（アプリの displayMetrics 由来。正方形に近い端末での
+# 表示調整の判定に使う。0 のときは未着で、棚は DisplayServer 側で判定する）
+var display_w: int = 0
+var display_h: int = 0
+var display_density: float = 0.0
+# タブの構成（アプリから届く）。コレクションが 1 つ以上あるときは
+# tabs_mode = "collections" で、tabs_list がコレクション名の並び
+# （各要素は {"id": "col:<コレクション id>", "name": 名前}）になり、
+# 棚のタブはその並びだけになる。それ以外は "standard"（従来のタブ）
+var tabs_mode: String = "standard"
+var tabs_list: Array = []
+var tabs_received: bool = false
 # 現在真ん中に選ばれているゲームの一覧内 index (渡された一覧全体の
 # 中の位置) と、その要素。shelf.gd が選択のたびに更新する。
 var current_index: int = 0
@@ -55,6 +67,12 @@ func _ready() -> void:
 		# 開くときの絞り込みと真ん中のゲーム（戻ってきたときの復元）
 		if _plugin != null and _plugin.has_signal("start_set"):
 			_plugin.connect("start_set", _on_plugin_start_set)
+		# 画面の実寸と密度（正方形に近い端末での表示調整の判定用）
+		if _plugin != null and _plugin.has_signal("display_set"):
+			_plugin.connect("display_set", _on_plugin_display_set)
+		# タブの構成（コレクションモードのときはコレクション名の並び）
+		if _plugin != null and _plugin.has_signal("tabs_set"):
+			_plugin.connect("tabs_set", _on_plugin_tabs_set)
 
 # shelf.gd から呼ばれる。棚への委譲先を登録する。
 func bind_shelf(shelf_node: Node) -> void:
@@ -65,6 +83,12 @@ func bind_shelf(shelf_node: Node) -> void:
 	# 復元の開始位置が先に届いていたら、登録された棚へそのまま渡す
 	if _shelf != null and _shelf.has_method("apply_start") and (start_filter != "" or start_game != ""):
 		_shelf.apply_start(start_filter, start_game)
+	# 画面情報が先に届いていたら、登録された棚へそのまま渡す
+	if _shelf != null and _shelf.has_method("apply_display") and display_density > 0.0:
+		_shelf.apply_display(display_w, display_h, display_density)
+	# タブの構成が先に届いていたら、登録された棚へそのまま渡す
+	if _shelf != null and _shelf.has_method("apply_tabs") and tabs_received:
+		_shelf.apply_tabs(tabs_mode, tabs_list)
 
 # --- アプリ → Godot -------------------------------------------------
 
@@ -72,6 +96,36 @@ func _on_plugin_games_set(json_text: String) -> void:
 	var parsed: Variant = JSON.parse_string(json_text)
 	if typeof(parsed) == TYPE_ARRAY:
 		set_games(parsed)
+
+# アプリから届いた画面の実寸と密度（専用シグナルで届いたとき）。
+func _on_plugin_display_set(w: int, h: int, density: float) -> void:
+	set_display(w, h, density)
+
+# アプリから届いたタブの構成（JSON 文字列で届いたとき）。
+# 形は {"mode": "collections" | "standard", "tabs": [{"id": "col:...", "name": "..."}]}
+func _on_plugin_tabs_set(json_text: String) -> void:
+	var parsed: Variant = JSON.parse_string(json_text)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return
+	var d := parsed as Dictionary
+	var tabs: Array = (d.get("tabs", []) as Array).duplicate()
+	set_tabs(str(d.get("mode", "standard")), tabs)
+
+# タブの構成を受け取る。棚があればそのまま渡し、無ければ bind_shelf のときに渡す。
+func set_tabs(mode: String, tabs: Array) -> void:
+	tabs_mode = "collections" if mode == "collections" else "standard"
+	tabs_list = tabs.duplicate()
+	tabs_received = true
+	if _shelf != null and _shelf.has_method("apply_tabs"):
+		_shelf.apply_tabs(tabs_mode, tabs_list)
+
+# 画面情報を受け取る。棚があればそのまま渡し、無ければ bind_shelf のときに渡す。
+func set_display(w: int, h: int, density: float) -> void:
+	display_w = w
+	display_h = h
+	display_density = density
+	if _shelf != null and _shelf.has_method("apply_display"):
+		_shelf.apply_display(w, h, density)
 
 # アプリから届いたカートリッジの並び方（専用シグナルで届いたとき）。
 func _on_plugin_cart_arrangement_set(value: String) -> void:

@@ -17,35 +17,52 @@ static func build_button(layer: CanvasLayer, on_pressed: Callable) -> Button:
 	gear_btn.focus_mode = Control.FOCUS_NONE
 	gear_btn.icon = load("res://assets/gear.png")
 	gear_btn.expand_icon = true
-	# 字形（16.8）がボタンの中央に来るよう、余白で字形の置き場所を決める
+	# 円は子 Panel で描く（ボタン全体に広げず、中央の 28 だけを丸く塗る）
+	var circle := Panel.new()
+	circle.name = "circle"
+	circle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var cs := StyleBoxFlat.new()
+	cs.bg_color = Color(0.165, 0.141, 0.251, 0.122)
+	circle.add_theme_stylebox_override("panel", cs)
+	gear_btn.add_child(circle)
+	apply_size(gear_btn, false)
+	gear_btn.pressed.connect(on_pressed)
+	layer.add_child(gear_btn)
+	return gear_btn
+
+# ボタンの大きさを適用する。正方形に近い画面 (square=true) では帯の高さに合わせて
+# 1.6 倍の 76.8×89.6・円 44.8・字形 26.88 に大きくし、それ以外は従来どおり
+# 48×56・円 28・字形 16.8（アプリ側 SquareUi.TOP_SCALE と同じ倍率）。
+# 字形はボタンの中央に来るよう、余白で置き場所を決める
+static func apply_size(gear_btn: Button, square: bool) -> void:
+	var w := 76.8 if square else 48.0
+	var h := 89.6 if square else 56.0
+	var circle_d := 44.8 if square else 28.0
+	var glyph := 26.88 if square else 16.8
+	gear_btn.size = Vector2(w, h)
 	var gs := StyleBoxEmpty.new()
-	gs.content_margin_left = 15.6
-	gs.content_margin_right = 15.6
-	gs.content_margin_top = 19.6
-	gs.content_margin_bottom = 19.6
+	gs.content_margin_left = (w - glyph) / 2.0
+	gs.content_margin_right = (w - glyph) / 2.0
+	gs.content_margin_top = (h - glyph) / 2.0
+	gs.content_margin_bottom = (h - glyph) / 2.0
 	gear_btn.add_theme_stylebox_override("normal", gs)
 	gear_btn.add_theme_stylebox_override("hover", gs)
 	gear_btn.add_theme_stylebox_override("pressed", gs)
 	gear_btn.add_theme_stylebox_override("focus", gs)
-	# 円は子 Panel で描く（ボタン全体に広げず、中央の 28 だけを丸く塗る）
-	var circle := Panel.new()
-	circle.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var cs := StyleBoxFlat.new()
-	cs.bg_color = Color(0.165, 0.141, 0.251, 0.122)
-	cs.corner_radius_top_left = 14
-	cs.corner_radius_top_right = 14
-	cs.corner_radius_bottom_left = 14
-	cs.corner_radius_bottom_right = 14
-	circle.add_theme_stylebox_override("panel", cs)
-	circle.anchor_left = 0.5
-	circle.anchor_right = 0.5
-	circle.anchor_top = 0.5
-	circle.anchor_bottom = 0.5
-	circle.offset_left = -14
-	circle.offset_right = 14
-	circle.offset_top = -14
-	circle.offset_bottom = 14
-	gear_btn.add_child(circle)
-	gear_btn.pressed.connect(on_pressed)
-	layer.add_child(gear_btn)
-	return gear_btn
+	var circle := gear_btn.get_node_or_null("circle") as Panel
+	if circle != null:
+		var cs := circle.get_theme_stylebox("panel") as StyleBoxFlat
+		if cs != null:
+			var r := int(circle_d / 2.0)
+			cs.corner_radius_top_left = r
+			cs.corner_radius_top_right = r
+			cs.corner_radius_bottom_left = r
+			cs.corner_radius_bottom_right = r
+		circle.anchor_left = 0.5
+		circle.anchor_right = 0.5
+		circle.anchor_top = 0.5
+		circle.anchor_bottom = 0.5
+		circle.offset_left = -circle_d / 2.0
+		circle.offset_right = circle_d / 2.0
+		circle.offset_top = -circle_d / 2.0
+		circle.offset_bottom = circle_d / 2.0

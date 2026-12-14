@@ -121,6 +121,11 @@ var _cart_shader: Shader = null
 
 var _games: Array = []
 var _filter := "all"
+# タブの構成（アプリから bridge 経由で届く）。コレクションが 1 つ以上あるときは
+# "collections" で、タブはコレクション名だけになる（標準のタブは全部出さない）。
+# _collections は {"id": "col:<id>", "name": 名前} の並び
+var _tabs_mode := "standard"
+var _collections: Array = []
 # 戻ってきたときの復元（アプリから届く「この絞り込みで、このゲームを選んだ状態で開く」）
 var _start_filter := ""
 var _start_game := ""
@@ -149,6 +154,19 @@ var _last_sa := Rect2i()
 var _shelf_dy := -6.3
 # 横幅に合わせた大きさの係数（縦長画面で中央がはみ出さないため）
 var _fit := 1.0
+# 1:1 の小さい正方形パネル（RG Rotate 級）かどうかと、そのときの
+# カートリッジの大きさ・間隔の係数。正方形では中央のカートリッジが幅の
+# 62% を占めて隣が端に少ししか出ないため、大きさと間隔を一緒に縮めて
+# 3 本が見えるようにする。それ以外の画面では _sqk = 1.0 で従来どおり。
+# 判定は Android 側 (SquareUi.kt) と同じ 2 条件：辺の比 ≤ 1.1、かつ
+# 窓の短い辺が 300〜500dp（720×720・約 291ppi のパネルが入る範囲）。
+# 判定と係数は _on_viewport_resized が画面サイズから決める
+var _square := false
+var _sqk := 1.0
+# 歯車ボタンへ正方形の大きさを適用済みか（画面サイズ変更のたびに作り直さないため）
+var _gear_square_applied := false
+# 名前の札へ正方形の文字の大きさを適用済みか
+var _caption_square_applied := false
 
 # 入力の状態
 var _pressing := false
@@ -210,6 +228,18 @@ func _ready() -> void:
 	var ari := args.find("--arrangement")
 	if ari >= 0 and ari + 1 < args.size():
 		_pending_arrangement = args[ari + 1]
+	# テスト用: --density 1.82 のようにすると、アプリから display_set が
+	# 届いたのと同じ画面情報（窓 px は起動時の窓、密度は指定値）で静止画を
+	# 撮れる。実機の displayMetrics を PC の確認環境で再現するための受け口で、
+	# アプリからは決して渡らない
+	var dni := args.find("--density")
+	if dni >= 0 and dni + 1 < args.size():
+		var dv := float(args[dni + 1])
+		if dv > 0.0:
+			var wsz := DisplayServer.window_get_size()
+			_disp_w = wsz.x
+			_disp_h = wsz.y
+			_disp_density = dv
 	# フォントは OS のシステムフォント（.ttc は同梱しない）
 	var sysfont := SystemFont.new()
 	_font = sysfont
@@ -338,8 +368,21 @@ func _ready() -> void:
 	get_window().size_changed.connect(_on_viewport_resized)
 	_on_viewport_resized()
 	# 確認用デモ: サンプル一覧で棚を作る
+	# テスト用: --tabs <ファイル> でタブの構成（JSON）、--games <ファイル> で
+	# 一覧そのもの（JSON）を差し替えられる。アプリからは決して渡らない
 	if _demo:
-		bridge.set_games(_demo_games(args))
+		var tbi := args.find("--tabs")
+		if tbi >= 0 and tbi + 1 < args.size():
+			var tp: Variant = JSON.parse_string(FileAccess.get_file_as_string(args[tbi + 1]))
+			if typeof(tp) == TYPE_DICTIONARY:
+				bridge.set_tabs(str((tp as Dictionary).get("mode", "standard")), (tp as Dictionary).get("tabs", []))
+		var demo_list := _demo_games(args)
+		var gi := args.find("--games")
+		if gi >= 0 and gi + 1 < args.size():
+			var gp: Variant = JSON.parse_string(FileAccess.get_file_as_string(args[gi + 1]))
+			if typeof(gp) == TYPE_ARRAY:
+				demo_list = gp
+		bridge.set_games(demo_list)
 
 func _demo_games(args: Array) -> Array:
 	var label1 := ""
@@ -372,7 +415,7 @@ func apply_games(games: Array) -> void:
 		for i in games.size():
 			var a: Dictionary = _games[i]
 			var b: Dictionary = games[i]
-			if str(a.get("name", "")) != str(b.get("name", "")) or str(a.get("platform", "")) != str(b.get("platform", "")) or str(a.get("color_id", "")) != str(b.get("color_id", "")) or bool(a.get("fav", false)) != bool(b.get("fav", false)):
+			if str(a.get("name", "")) != str(b.get("name", "")) or str(a.get("platform", "")) != str(b.get("platform", "")) or str(a.get("color_id", "")) != str(b.get("color_id", "")) or bool(a.get("fav", false)) != bool(b.get("fav", false)) or not _same_cols(a, b):
 				same = false
 				break
 		if same:
@@ -389,9 +432,52 @@ func apply_games(games: Array) -> void:
 	_rebuild()
 	_on_viewport_resized()
 
+# タブの構成を受ける（アプリから bridge 経由）。コレクションモードでは
+# タブはコレクション名だけになり、絞り込みはコレクションの所属で効く。
+# 標準モードに戻るときは、従来のタブと絞り込みに戻す
+func apply_tabs(mode: String, tabs: Array) -> void:
+	_tabs_mode = "collections" if mode == "collections" and not tabs.is_empty() else "standard"
+	_collections = tabs.duplicate() if _tabs_mode == "collections" else []
+	if _tabs != null:
+		if _tabs_mode == "collections":
+			_tabs.set_collections(_collections)
+		else:
+			_tabs.set_standard()
+	if _tabs_mode == "collections":
+		# 今の絞り込みがコレクションのどれでもなければ、先頭のコレクションにする
+		if _filter not in _collection_filter_ids():
+			apply_filter(_fallback_filter())
+	else:
+		_update_fav_tab()
+		if _filter.begins_with("col:"):
+			apply_filter("all")
+	_on_viewport_resized()
+
+# コレクションモードのタブの絞り込み id の並び
+func _collection_filter_ids() -> Array:
+	var out: Array = []
+	for t in _collections:
+		out.append(str((t as Dictionary).get("id", "")))
+	return out
+
+# 絞り込み id として使えるか（標準の分＋コレクションモードではコレクションの分）
+func _filter_valid(f: String) -> bool:
+	if f in FILTER_IDS:
+		return true
+	return _tabs_mode == "collections" and f in _collection_filter_ids()
+
+# 使えない絞り込みが来たときの戻り先（コレクションモードでは先頭のコレクション）
+func _fallback_filter() -> String:
+	if _tabs_mode == "collections" and not _collections.is_empty():
+		return str((_collections[0] as Dictionary).get("id", "all"))
+	return "all"
+
 # お気に入りタブの出し入れ（一覧にお気に入りが 1 本でもあれば出す）。
 # お気に入りが無くなって、お気に入りの絞り込みのままだったら「すべて」に戻す。
+# コレクションモードではお気に入りタブ自体が無いので何もしない
 func _update_fav_tab() -> void:
+	if _tabs_mode == "collections":
+		return
 	var has_fav := false
 	for g in _games:
 		if bool((g as Dictionary).get("fav", false)):
@@ -401,6 +487,18 @@ func _update_fav_tab() -> void:
 		_on_viewport_resized()
 	if not has_fav and _filter == "fav":
 		apply_filter("all")
+
+# コレクションの所属（"cols" の並び）が同じかどうか（順序は見ない）。
+# 所属だけ変わった一覧も「同じ一覧」にせず、組み直して絞り込みへ反映する
+func _same_cols(a: Dictionary, b: Dictionary) -> bool:
+	var ca: Array = a.get("cols", [])
+	var cb: Array = b.get("cols", [])
+	if ca.size() != cb.size():
+		return false
+	for x in ca:
+		if not cb.has(x):
+			return false
+	return true
 
 # 1 本のラベルの板だけ貼り替える（できあがっている分だけ）
 func _refresh_label(entry: Dictionary) -> void:
@@ -424,8 +522,8 @@ func _refresh_label(entry: Dictionary) -> void:
 
 # 絞り込みを変えて棚を組み直す（タブの選択表示も合わせる）。
 func apply_filter(filter_id: String) -> void:
-	if filter_id not in FILTER_IDS:
-		filter_id = "all"
+	if not _filter_valid(filter_id):
+		filter_id = _fallback_filter()
 	_filter = filter_id
 	var ti: int = _tabs.index_of(filter_id)
 	_tabs.select(ti if ti >= 0 else 0)
@@ -435,6 +533,21 @@ func apply_filter(filter_id: String) -> void:
 	await get_tree().create_timer(0.15).timeout
 	if g == _filter_gen:
 		_rebuild()
+
+# 画面の実寸と密度（アプリの displayMetrics 由来。menu_bridge 経由）。
+# 正方形判定の dp はこちらの値を正本にする（DisplayServer の DPI は
+# 環境でぶれるため、届いていないときだけそちらへフォールバックする）。
+var _disp_w := 0
+var _disp_h := 0
+var _disp_density := 0.0
+
+# アプリから画面情報を受け取る。組み上がっていれば判定をやり直す
+func apply_display(w: int, h: int, density: float) -> void:
+	_disp_w = w
+	_disp_h = h
+	_disp_density = density
+	if _built:
+		_on_viewport_resized()
 
 # アプリから「この絞り込みで、このゲームを選んだ状態で開く」を受ける
 # （ゲームから一覧に戻ったときの復元）。一覧がまだ届いていない・棚がまだ
@@ -459,7 +572,7 @@ func _consume_start() -> void:
 		return
 	if _games.is_empty():
 		return # 一覧がまだ無い。apply_games のあとの組み直しで消費する
-	if _start_filter != "" and _start_filter in FILTER_IDS and _start_filter != _filter:
+	if _start_filter != "" and _filter_valid(_start_filter) and _start_filter != _filter:
 		var want := _start_filter
 		if want == "fav" and not _has_fav_game():
 			want = "all" # お気に入りが無ければ、お気に入りの絞り込みは維持できない
@@ -604,6 +717,9 @@ func _filtered_games() -> Array:
 			hit = true
 		elif _filter == "fav":
 			hit = bool(g.get("fav", false))
+		elif _filter.begins_with("col:"):
+			# コレクションモード：そのコレクションに入っているものだけ
+			hit = (g.get("cols", []) as Array).has(_filter)
 		else:
 			hit = str(g.get("platform", "")) == _filter
 		if hit:
@@ -1039,7 +1155,7 @@ func _cart_boost(src: Dictionary) -> float:
 		return b
 	# 上のメニュー下端と下の名前の札の上端の間の空き（_fit の fit_h と同じ量）
 	var free_h := _caption_top() - _menu_bottom() - 2.0 * UI_GAP
-	var denom := 0.46 * vp.y * _fit   # 係数 1.0 のときの見かけの高さ (px)
+	var denom := 0.46 * vp.y * _fit * _sqk   # 係数 1.0 のときの見かけの高さ (px)
 	if free_h <= 0.0 or denom <= 0.0:
 		return b
 	# 絶対の上限: そのカートリッジ自身の上下の張り出しで、空きに収まる係数
@@ -1063,13 +1179,13 @@ func _place_cart(entry: Dictionary, o: float, src: Dictionary) -> void:
 	mi.visible = true
 	var f := clampf(ao, 0.0, 1.0)
 	var ai := float(src["ai"])
-	var hi := 46.78 / ai * _fit
+	var hi := 46.78 / ai * _fit * _sqk
 	var ki := 0.630 * ai
 	var scl := 1.0 - (1.0 - ki) * f
 	var dz := ao * 10.0 + maxf(0.0, -o) * 6.0
 	var comp := (220.0 + dz) / 220.0
 	var s := hi * scl * comp * _cart_boost(src) / float(src["hmm"])
-	var x := o * 65.6 * comp
+	var x := o * 65.6 * comp * _sqk
 	var yaw := -18.0 * (1.0 - f)
 	var pitch := -10.0 * (1.0 - f)
 	var roll := -4.0 * (1.0 - f)
@@ -1168,21 +1284,61 @@ func _sync_current() -> void:
 
 # --- 画面サイズへの追従 --------------------------------------------------
 
+# 上の白い帯の高さ（正方形に近い画面では 56 の 1.6 倍 = 89.6、それ以外は従来どおり 56。
+# アプリ側 SquareUi.TOP_SCALE と同じ倍率）
+func _band_h() -> float:
+	return 89.6 if _square else 56.0
+
+# 下の名前の札の高さと文字の大きさ（正方形に近い画面では大きくする）
+func _caption_h() -> float:
+	return 78.0 if _square else CAPTION_H
+
+func _caption_font() -> int:
+	return 47 if _square else 36
+
 func _on_viewport_resized() -> void:
 	var vp := get_viewport().get_visible_rect().size
 	if vp.x <= 0.0 or vp.y <= 0.0:
 		return
-	# 下の名前の札（大きめ）
-	_caption.position = Vector2(0, vp.y - CAPTION_BOTTOM)
-	_caption.size = Vector2(vp.x, CAPTION_H)
-	# 上の白い帯は幅いっぱい（高さ 56 で固定）
+	# 1:1 の小さい正方形パネル（RG Rotate 級）の判定と、カートリッジの大きさ・
+	# 間隔の係数。条件は Android 側 (SquareUi.kt) と同じ：辺の比 ≤ 1.1
+	# （5:4 = 1.25・4:3 = 1.333 は入らない）、かつ窓の短い辺が 300〜500dp。
+	# dp は実ピクセルと画面の dpi から出す（720px・約 291dpi → 約 396dp）。
+	# 間隔（単位）は中央の見かけ幅と同じ 0.617×vp.y なので、正方形では画面幅の
+	# 62% になって隣がほぼ見えない。係数は「間隔が画面幅の
+	# 約 36% になる」値にし、大きさにも同じ係数を掛けて端と端の関係を保つ
+	var aspect := maxf(vp.x, vp.y) / minf(vp.x, vp.y)
+	# dp の正本はアプリから届いた displayMetrics（短い辺 px ÷ 密度）。
+	# 届いていない環境（PC 上の確認など）では DisplayServer の dpi で出す
+	var short_dp := 0.0
+	if _disp_density > 0.0 and _disp_w > 0 and _disp_h > 0:
+		short_dp = minf(float(_disp_w), float(_disp_h)) / _disp_density
+	else:
+		var win_px := DisplayServer.window_get_size()
+		var dpi := DisplayServer.screen_get_dpi()
+		if dpi > 0 and win_px.x > 0 and win_px.y > 0:
+			short_dp = minf(float(win_px.x), float(win_px.y)) * 160.0 / float(dpi)
+	_square = aspect <= 1.1 and short_dp >= 300.0 and short_dp <= 500.0
+	_sqk = clampf(0.5835 * vp.x / vp.y, 0.4, 1.0) if _square else 1.0
+	# 下の名前の札（大きめ。正方形では札と文字を大きくする。下端の位置は従来どおり
+	# 画面の下から 24 のまま、高さの増えた分だけ上へ広げる）
+	_caption.position = Vector2(0, vp.y - CAPTION_BOTTOM - (_caption_h() - CAPTION_H))
+	_caption.size = Vector2(vp.x, _caption_h())
+	if _square != _caption_square_applied:
+		_caption_square_applied = _square
+		_caption.add_theme_font_size_override("font_size", _caption_font())
+	# 上の白い帯は幅いっぱい（高さは _band_h。正方形では 89.6、それ以外は 56）
 	if _band != null:
-		_band.size = Vector2(vp.x, 56.0)
+		_band.size = Vector2(vp.x, _band_h())
 	# 歯車は帯の右端（切り欠きや帯の分だけ内側）。ボタンの場所は幅 48×高さ 56 で、
-	# 見える円はその中央の直径 28（シンプルなメニューのツールバーと同じ）
+	# 見える円はその中央の直径 28（シンプルなメニューのツールバーと同じ）。
+	# 正方形では 1.6 倍の 76.8×89.6・円 44.8 に大きくする
 	var ins := _safe_insets(vp)
 	if _gear_btn != null:
-		_gear_btn.position = Vector2(vp.x - 48.0 - ins.y, 0)
+		if _square != _gear_square_applied:
+			_gear_square_applied = _square
+			MenuSettingsButton.apply_size(_gear_btn, _square)
+		_gear_btn.position = Vector2(vp.x - (76.8 if _square else 48.0) - ins.y, 0)
 	# タブは帯の幅の中央に並ぶので、左の余白に合わせる調整は無い
 	# 狭い画面ではタブを小さくして全部のタブを幅に収める（歯車の分をあけて）。
 	# 判断はボックス側 (BoxMenuView.kt) と全く同じ式・同じ固定値で決める。
@@ -1190,11 +1346,32 @@ func _on_viewport_resized() -> void:
 	# ない画面では、端末のフォント・字の詰め方・実測の丸めのわずかな違いで 3D 側と
 	# ボックス側の判断が食い違い、タブの大きさが全く違って見えた。必要幅は
 	# 文字 15・余白 10 のときの幅（お気に入りなし 515 / あり 610）に余裕 30 を
-	# 足した固定値 (545 / 640) にして、両側で必ず同じ判断になるようにする
+	# 足した固定値 (545 / 640) にして、両側で必ず同じ判断になるようにする。
+	# 正方形では文字が 24 になるので、必要幅も文字の比 (24/15) で伸ばして判断する。
+	# ただし余裕の 30 は文字の大きさに比例しないので伸ばさず、歯車の分も正方形での
+	# 実物の幅 (76.8) で数える。余裕と歯車の分まで比で伸ばすと、幅 960 の正方形で
+	# 実測では収まるのに小さい表示へ落ちてしまう（文字 15 は正方形化前の 19 より
+	# 小さく、本来の目的と逆になる）。正方形以外の式は従来どおり
 	if _tabs != null:
-		_tabs.set_compact(false)
-		var need: float = 18.0 + ins.x + (640.0 if _tabs.fav_visible() else 545.0) + 96.0
-		_tabs.set_compact(need > vp.x - ins.y)
+		_tabs.set_band_h(_band_h())
+		_tabs.set_square(_square)
+		if _tabs_mode == "collections":
+			# コレクションモードでは文字を縮めない（小さい表示にはしない）。
+			# 帯に収まらない分は、タブの並びの横スクロールで全部に届くようにする。
+			# スクロールの入れ物の幅は、歯車の分を除いた幅にする
+			_tabs.set_compact(false)
+			_tabs.set_scroll_room(vp.x - (76.8 if _square else 48.0) - ins.y)
+		else:
+			_tabs.set_compact(false)
+			var need_base: float
+			var gear_room := 96.0
+			if _square:
+				need_base = (610.0 if _tabs.fav_visible() else 515.0) * (24.0 / 15.0) + 30.0
+				gear_room = 76.8
+			else:
+				need_base = 640.0 if _tabs.fav_visible() else 545.0
+			var need: float = 18.0 + ins.x + need_base + gear_room
+			_tabs.set_compact(need > vp.x - ins.y)
 	if vp.y < 100.0 or vp.x < 100.0:
 		return
 	# 中央の見かけ幅が画面幅の約 92% を超えないようにする係数
@@ -1248,9 +1425,9 @@ func _fit_shelf_y() -> void:
 		_shelf_dy += (target - y0) / (y1 - y0)
 	_layout(_pos)
 
-# 上のタブと歯車の下の端（＝白い帯の下端 56。タブの四角は帯いっぱいなので同じ値）
+# 上のタブと歯車の下の端（＝白い帯の下端。タブの四角は帯いっぱいなので同じ値）
 func _menu_bottom() -> float:
-	var b := 56.0
+	var b := _band_h()
 	if _tabs != null:
 		b = maxf(b, _tabs.rect().end.y)
 	if _gear_btn != null:
@@ -1259,7 +1436,7 @@ func _menu_bottom() -> float:
 
 # 下の名前の札の上の端
 func _caption_top() -> float:
-	return get_viewport().get_visible_rect().size.y - CAPTION_BOTTOM
+	return get_viewport().get_visible_rect().size.y - CAPTION_BOTTOM - (_caption_h() - CAPTION_H)
 
 func _center_screen_y(dy: float) -> float:
 	var p := _shelf.to_global(Vector3(0, dy + 0.15, -DEPTH))
