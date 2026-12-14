@@ -45,7 +45,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         val box = FrameLayout(this).apply { id = R.id.cart3d_container }
         setContentView(box)
-        // バッテリー残量（棚の歯車の左隣に、歯車と同じ大きさで重ねる。配置の式は BatteryIndicator.gearSideLayout。
+        // バッテリー残量（棚の上の帯の中で、歯車の左隣に重ねる。配置の式は BatteryIndicator.gearSideLayout。
         // タッチは受けないので下の棚へ通る。棚の寸法・帯の状態で位置が動くので、そのたびに合わせ直す）
         val bv = BatteryIndicator.create(this, gated = false)
         batteryView = bv
@@ -302,12 +302,14 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             // 7 ＝ 見た目を選ぶ画面をここで出す。8 ＝ 並び変えの画面。
             // 9 ＝ 一番下の「mGBAを終了」：確認はこの画面で出し、終了そのものは一覧の画面（本体のプロセス）でする。
             // 専門項目は「ラベルをまとめて取ってくる」(18)（「ボックスアートをまとめて取ってくる」は棚では出さない）。
-            // 「コレクションで絞り込む」(19) は棚の一覧に効かないので出さない（GearMenu の includeCollection=false）
+            // 「コレクションで絞り込む」(19) もボックス側と同じく出す。選ぶ画面は一覧の画面側
+            // （cart3dSettingsItem の 19）で、棚へ渡す一覧もコレクションで絞る
+            // （MainActivity.openCart3d）ので、選んだ絞り込みが棚にも効く
             val items = GearMenu.build(
                 this,
                 onlyFavorites = prefs.getBoolean("onlyFavorites", false),
-                collectionActive = false,
-                includeCollection = false,
+                collectionActive = Library.collectionFilter(prefs) != null,
+                includeCollection = true,
                 specific = getString(R.string.menu_label_all) to 18,
             )
             // お気に入りが無いときは「お気に入りだけ表示」の行を灰色にして選べなくする。

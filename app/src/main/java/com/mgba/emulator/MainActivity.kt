@@ -747,7 +747,7 @@ class MainActivity : AppCompatActivity() {
         val roms = Library.arrange(store, lib, all, query)
         // コレクションの絞り込み（選んでいるコレクションがあるときだけ、その所属に絞る。
         // タブの絞り込みとは重ねて効く。ボックスメニューにも同じく絞った一覧を渡す。
-        // 3D の棚へ渡す一覧（openCart3d の arrange）は絞らない＝棚は今までどおり）
+        // 3D の棚へ渡す一覧も openCart3d 側で同じ絞り込みを掛ける）
         val colFilter = Library.collectionFilter(lib)
         val inCollection = if (colFilter != null) {
             val members = Library.collectionMembers(lib, colFilter)
@@ -983,7 +983,14 @@ class MainActivity : AppCompatActivity() {
         cart3dOpen = true
         cart3dOpenedAt = android.os.SystemClock.uptimeMillis()
         cart3dOpenedWall = System.currentTimeMillis()
-        val roms = Library.arrange(store, lib, store.listRoms(), query)
+        val arranged = Library.arrange(store, lib, store.listRoms(), query)
+        // コレクションの絞り込みは棚にも効かせる（一覧・ボックスと同じ。歯車の
+        // 「コレクションで絞り込む」で選んだ絞り込みが、棚の一覧にも反映される）
+        val colFilter = Library.collectionFilter(lib)
+        val roms = if (colFilter != null) {
+            val members = Library.collectionMembers(lib, colFilter)
+            arranged.filter { it.name in members }
+        } else arranged
         // ゲームから戻るときは、起動したときの絞り込みとゲームの位置で棚を開く（印は 1 回だけ使う）
         var startFilter: String? = null
         var startGame: String? = null
@@ -1056,7 +1063,7 @@ class MainActivity : AppCompatActivity() {
             // 以下はシンプルメニューと共通の項目（並びを全メニューで統一したときにボックス／カートリッジへ追加）
             10 -> fetchBoxArt(store.listRoms()) // ボックスアートをまとめて取ってくる（カートリッジのラベルも一緒に取る）
             18 -> fetchLabels(store.listRoms()) // ラベルをまとめて取ってくる（カートリッジメニュー専門。ボックスアート一括は棚では出さない）
-            19 -> CollectionsUi.showFilterPicker(this, lib) { invalidateOptionsMenu(); refresh() } // コレクションで絞り込む（シンプル・ボックスの一覧に効く。3D の棚の一覧には効かない）
+            19 -> CollectionsUi.showFilterPicker(this, lib) { invalidateOptionsMenu(); refresh() } // コレクションで絞り込む（シンプル・ボックスの一覧に効く。棚へ渡す一覧も openCart3d で絞る）
             20 -> startActivity(Intent(this, HistoryActivity::class.java)) // プレイ履歴（シンプルメニューと共通。v1.0.9 で追加された項目が歯車側に無かった）
             21 -> dupes.launch(Intent(this, DupesActivity::class.java)) // 重複したゲームを探す（同上）
             22 -> showHiddenGames() // 隠したゲーム（同上）
@@ -1084,7 +1091,7 @@ class MainActivity : AppCompatActivity() {
 
     /**
      * バッテリー表示の置き場所：一覧ではツールバーの右端（メニューボタンの左）。
-     * ボックス表示ではツールバー自体が無いので、棚の歯車の左隣に、歯車と同じ大きさで重ねる
+     * ボックス表示ではツールバー自体が無いので、棚の上の帯の中で歯車の左隣に重ねる
      * （配置の式は BatteryIndicator.gearSideLayout。棚自身と同じ拡大率・安全余白で出す）。
      * 3D の棚のときは棚の画面（CartMenuActivity）側に出るので、こちらはツールバー側に置いたままにする。
      */

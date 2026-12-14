@@ -113,6 +113,7 @@ var bridge: Node
 var _font: Font
 var _camera: Camera3D
 var _caption: Label
+var _band: ColorRect
 var _tabs: RefCounted
 var _gear_btn: Button
 var _shelf: Node3D
@@ -291,6 +292,14 @@ func _ready() -> void:
 	# UI レイヤー
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	# 上の白い帯（シンプルなメニューのツールバーと同じ：白・高さ 56・幅いっぱい。
+	# タブと歯車はこの帯の上に乗る。帯自身はタップを受けない）
+	_band = ColorRect.new()
+	_band.color = Color(1, 1, 1)
+	_band.position = Vector2.ZERO
+	_band.size = Vector2(get_viewport().get_visible_rect().size.x, 56.0)
+	_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_band)
 	# 下部の白いピル（ゲーム名表示）
 	_caption = Label.new()
 	_caption.add_theme_font_override("font", _font)
@@ -1166,22 +1175,25 @@ func _on_viewport_resized() -> void:
 	# 下の名前の札（大きめ）
 	_caption.position = Vector2(0, vp.y - CAPTION_BOTTOM)
 	_caption.size = Vector2(vp.x, CAPTION_H)
-	# 画面の切り欠きや「戻る・ホーム」の帯がかかる分だけ、歯車とタブを内側へ（歯車が帯の下に隠れて押せなかった）
+	# 上の白い帯は幅いっぱい（高さ 56 で固定）
+	if _band != null:
+		_band.size = Vector2(vp.x, 56.0)
+	# 歯車は帯の右端（切り欠きや帯の分だけ内側）。ボタンの場所は幅 48×高さ 56 で、
+	# 見える円はその中央の直径 28（シンプルなメニューのツールバーと同じ）
 	var ins := _safe_insets(vp)
 	if _gear_btn != null:
-		_gear_btn.position = Vector2(vp.x - 78.0 - ins.y, 12)
-	if _tabs != null:
-		_tabs.set_left(18.0 + ins.x)
+		_gear_btn.position = Vector2(vp.x - 48.0 - ins.y, 0)
+	# タブは帯の幅の中央に並ぶので、左の余白に合わせる調整は無い
 	# 狭い画面ではタブを小さくして全部のタブを幅に収める（歯車の分をあけて）。
 	# 判断はボックス側 (BoxMenuView.kt) と全く同じ式・同じ固定値で決める。
 	# 前はフォントの実測幅 (required_width) で決めていたが、境界の余裕が数単位しか
-	# ない画面（1920×1080 では必要 1072 に対して境界 1067）では、端末のフォント・
-	# 字の詰め方・実測の丸めのわずかな違いで 3D 側とボックス側の判断が食い違い、
-	# タブの大きさが全く違って見えた。必要幅は実測値（お気に入りなし 958 /
-	# あり 1142）に余裕を足した固定値にして、両側で必ず同じ判断になるようにする
+	# ない画面では、端末のフォント・字の詰め方・実測の丸めのわずかな違いで 3D 側と
+	# ボックス側の判断が食い違い、タブの大きさが全く違って見えた。必要幅は
+	# 文字 15・余白 10 のときの幅（お気に入りなし 515 / あり 610）に余裕 30 を
+	# 足した固定値 (545 / 640) にして、両側で必ず同じ判断になるようにする
 	if _tabs != null:
 		_tabs.set_compact(false)
-		var need: float = 18.0 + ins.x + (1144.0 if _tabs.fav_visible() else 960.0) + 96.0
+		var need: float = 18.0 + ins.x + (640.0 if _tabs.fav_visible() else 545.0) + 96.0
 		_tabs.set_compact(need > vp.x - ins.y)
 	if vp.y < 100.0 or vp.x < 100.0:
 		return
@@ -1236,9 +1248,9 @@ func _fit_shelf_y() -> void:
 		_shelf_dy += (target - y0) / (y1 - y0)
 	_layout(_pos)
 
-# 上のタブと歯車の下の端
+# 上のタブと歯車の下の端（＝白い帯の下端 56。タブの四角は帯いっぱいなので同じ値）
 func _menu_bottom() -> float:
-	var b := 76.0
+	var b := 56.0
 	if _tabs != null:
 		b = maxf(b, _tabs.rect().end.y)
 	if _gear_btn != null:

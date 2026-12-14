@@ -31,6 +31,9 @@ import kotlin.math.min
  *   全てのメニューで「アイコンと % のみ」の形に統一する。ユーザーの指示 2026-12-14）。
  *   色の段階は [BatteryIndicator.levelColor] の 1 か所だけで決める（充電中＝緑、
  *   50% 以上＝白、20〜49%＝橙、20% 未満＝赤）。
+ *   白い壁紙の上でも読めるよう、白い線・字には濃い縁取り（輪郭の下に太い濃色、
+ *   字は濃色の輪郭→白の塗り、雷は濃色をずらして下に）を付け、詰め物の下には
+ *   薄い濃色の溝を敷く。帯や箱は足さない（形はアイコンと % のみのまま）。
  *   更新は ACTION_BATTERY_CHANGED の放送だけ（定期ポーリングはしない）。
  *   受け手の登録／解除は画面のライフサイクル（RESUME／PAUSE）に結び付けて対にする。
  *
@@ -48,11 +51,28 @@ class BatteryView(context: Context) : View(context) {
     private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 1.4f * d
     }
+    // 白い壁紙の上で白い部品が消えないための濃い縁取り（下描き用）
+    private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xB32B2B33.toInt(); style = Paint.Style.STROKE; strokeWidth = 3.6f * d
+    }
+    private val haloFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xB32B2B33.toInt(); style = Paint.Style.FILL
+    }
+    // 詰め物の溝（未充填の部分）。白い壁紙でも詰め物の境目が分かるよう薄い濃色を敷く
+    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0x382B2B33.toInt(); style = Paint.Style.FILL
+    }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val tipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.FILL }
     private val boltPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.FILL }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
+        textSize = 12.5f * resources.displayMetrics.scaledDensity
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+    }
+    // 数字の縁取り（濃色の輪郭を描いてから白で塗る）
+    private val textHaloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xB32B2B33.toInt(); style = Paint.Style.STROKE; strokeWidth = 2.6f * d
         textSize = 12.5f * resources.displayMetrics.scaledDensity
         typeface = android.graphics.Typeface.DEFAULT_BOLD
     }
@@ -96,10 +116,16 @@ class BatteryView(context: Context) : View(context) {
         // 電池の胴
         val bodyY = (h - iconH) / 2f
         val body = RectF(padH, bodyY, padH + iconW, bodyY + iconH)
+        val inset = 2f * d
+        val inner = RectF(body.left + inset, body.top + inset, body.right - inset, body.bottom - inset)
+        // 詰め物の溝（白い壁紙でも未充填の部分と詰め物の境目が分かるように）
+        canvas.save()
+        val trackClip = Path().apply { addRoundRect(inner, 1.5f * d, 1.5f * d, Path.Direction.CW) }
+        canvas.clipPath(trackClip)
+        canvas.drawRect(inner, trackPaint)
+        canvas.restore()
         // 詰め物（残量の割合。色は BatteryIndicator.levelColor で一元化）
         if (level > 0) {
-            val inset = 2f * d
-            val inner = RectF(body.left + inset, body.top + inset, body.right - inset, body.bottom - inset)
             val fillW = inner.width() * (level.coerceIn(0, 100) / 100f)
             if (fillW > 0f) {
                 fillPaint.color = BatteryIndicator.levelColor(level, charging)
@@ -110,10 +136,14 @@ class BatteryView(context: Context) : View(context) {
                 canvas.restore()
             }
         }
-        // 輪郭と端子
+        // 輪郭と端子（白い線の下に濃い太線を敷き、白い壁紙でも輪郭が消えないようにする）
+        canvas.drawRoundRect(body, 3f * d, 3f * d, haloPaint)
         canvas.drawRoundRect(body, 3f * d, 3f * d, outlinePaint)
         val tipY = (h - tipH) / 2f
-        canvas.drawRoundRect(RectF(body.right + 1f * d, tipY, body.right + 1f * d + tipW, tipY + tipH), 1f * d, 1f * d, tipPaint)
+        val tipRect = RectF(body.right + 1f * d, tipY, body.right + 1f * d + tipW, tipY + tipH)
+        val tipHalo = RectF(tipRect).apply { inset(-0.9f * d, -0.9f * d) }
+        canvas.drawRoundRect(tipHalo, 1.6f * d, 1.6f * d, haloFillPaint)
+        canvas.drawRoundRect(tipRect, 1f * d, 1f * d, tipPaint)
         var x = body.right + 1f * d + tipW
         // 充電中は雷の印
         if (charging) {
@@ -130,14 +160,21 @@ class BatteryView(context: Context) : View(context) {
                 lineTo(bx + boltW * 0.58f, by + boltH * 0.40f)
                 close()
             }
+            // 雷も白い壁紙で消えないよう、濃色を少しずらして下に描く
+            canvas.save()
+            canvas.translate(0.9f * d, 0.9f * d)
+            canvas.drawPath(bolt, haloFillPaint)
+            canvas.restore()
             canvas.drawPath(bolt, boltPaint)
             x += gapBolt
         } else {
             x += gapText
         }
-        // パーセントの数字
+        // パーセントの数字（濃色の輪郭→白の塗りの順で、白い壁紙でも読めるようにする）
         val fm = textPaint.fontMetrics
-        canvas.drawText(percentText(), x, h / 2f - (fm.ascent + fm.descent) / 2f, textPaint)
+        val textY = h / 2f - (fm.ascent + fm.descent) / 2f
+        canvas.drawText(percentText(), x, textY, textHaloPaint)
+        canvas.drawText(percentText(), x, textY, textPaint)
     }
 }
 
@@ -250,11 +287,14 @@ object BatteryIndicator {
 
     /**
      * 棚（ボックス／カートリッジメニュー）の歯車の左隣に置くための配置。
-     * 歯車は棚の座標（960×600 基準）で (画面幅 − 78 − 右の安全余白, 12) に 60×60。
-     * 高さは歯車の円と同じ 60 単位にし、上端も歯車にそろえる。右端は歯車の左端から
-     * 10 単位（棚のタブの間隔）あける。拡大率と安全余白の取り方は棚自身
-     * （BoxMenuView の u・safeInsetXPx、Godot 側 shelf.gd の _safe_insets）と全く同じ式で、
-     * host（棚のビュー）から大きさと窓の余白を読むので、棚の歯車と必ず同じ場所に出る。
+     * 棚の上の帯はシンプルなメニューと同じ寸法（帯の高さ 56 単位、歯車の場所は
+     * 帯の右端の 48 単位幅のボタン相当）で、バッテリーはシンプル側と同じく
+     * 「帯の上下中央・歯車ボタンの左端まで」に置く。高さは帯と同じ 56 単位にし
+     * （BatteryView は中身を縦中央に描くので、帯の真ん中にそろう）、右端は
+     * 歯車ボタンの左端（画面幅 − 48 − 右の安全余白）に合わせる。拡大率と
+     * 安全余白の取り方は棚自身（BoxMenuView の u・safeInsetXPx、Godot 側
+     * shelf.gd の _safe_insets）と全く同じ式で、host（棚のビュー）から
+     * 大きさと窓の余白を読むので、棚の歯車と必ず同じ場所に出る。
      */
     fun gearSideLayout(host: View): FrameLayout.LayoutParams {
         val w = host.width.coerceAtLeast(1)
@@ -269,10 +309,10 @@ object BatteryIndicator {
             insetR = min(max(bars.right, cut.right) / u, vpW * 0.2f)
         }
         return FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, (60f * u).toInt(), Gravity.TOP or Gravity.END
+            ViewGroup.LayoutParams.WRAP_CONTENT, (56f * u).toInt(), Gravity.TOP or Gravity.END
         ).apply {
-            // 右端までの距離 ＝ 歯車の右余白 (18＋安全余白) ＋ 歯車 60 ＋ 間 10
-            setMargins(0, (12f * u).toInt(), ((88f + insetR) * u).toInt(), 0)
+            // 右端までの距離 ＝ 右の安全余白 ＋ 歯車ボタンの幅 48（シンプルなメニューのツールバーと同じ）
+            setMargins(0, 0, ((48f + insetR) * u).toInt(), 0)
         }
     }
 

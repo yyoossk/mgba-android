@@ -49,9 +49,9 @@ import kotlin.math.roundToInt
  * ■ 見た目（3D のメニューと同じ値）
  *   背景：#F1F1F6 の無地に、91 単位（Godot の 960×600 基準）ごとの小さな点（約 10 単位。#F1F1F6 と #9EADD1 を 45% まぜた色）
  *         ※ 3D 側は壁のテクスチャの点を投影したもの。実レンダー（960×600 と 1920×1200）で間隔 91・大きさ約 10 を実測した値
- *   左上：機種のタブ（すべて・ゲームボーイ・ゲームボーイカラー・ゲームボーイアドバンス）。選んでいるものは紫 #7C6BF0 に白い字、
- *         ほかは半透明の暗い紫（#2A2440 の 12%）に #3A3648 の字。角はまるい
- *   右上：歯車（半透明の暗い紫の円）
+ *   上：シンプルなメニューと同じ白い帯（高さ 56dp）。機種のタブ（すべて・ゲームボーイ・ゲームボーイカラー・
+ *         ゲームボーイアドバンス）は地色なしの文字（15sp）で帯の中央に並び、選んでいるものは太字＋下線で
+ *         不透明、ほかは同じ濃い字で 60% の薄さ。歯車は帯の右端に直径 28dp（半透明の暗い紫の円に白い歯車）
  *   真ん中：ボックスアートを横に並べる。いつも正面向き。真ん中のものは大きく（1.0）、離れるほど小さく（枠の線は付けない）。
  *         見えるのは真ん中と両隣だけ（|o| < 1.5。Godot の gate と同じ）で、隣は外側へ向けてだんだん消える。
  *         隣との間は、端と端の隙間が Godot の実測と同じになるように決める。影は項目の下に落ちる柔らかい楕円。
@@ -129,10 +129,7 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private val dp = resources.displayMetrics.density
     private val bgColor = Color.rgb(241, 241, 246)
     private val dotColor = mix(bgColor, Color.rgb(158, 173, 209), 0.45f)
-    private val tabOn = Color.rgb(124, 107, 240)
     private val tabOff = Color.argb(31, 42, 36, 64)
-    private val tabTextOn = Color.WHITE
-    private val tabTextOff = Color.rgb(58, 54, 72)
     private val captionText = Color.rgb(31, 31, 43)
 
     private companion object {
@@ -320,28 +317,41 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     /*
      * 狭い画面でタブを小さくするかの判定は、3D 側（shelf.gd の _on_viewport_resized）と
-     * 全く同じ式・同じ固定値で決める。必要幅はフォントの実測ではなく、3D 側の実測
-     * （お気に入りなし 958 / あり 1142）に余裕を足した固定値（960 / 1144）。
+     * 全く同じ式・同じ固定値で決める。必要幅はフォントの実測ではなく固定値。
+     * 文字 15sp・左右の余白 10 のときの幅（全角は 1 文字＝文字の大きさとして、
+     * お気に入りなし 29 文字＋余白 4×20 = 515 / あり 34 文字＋余白 5×20 = 610）に
+     * 余裕 30 を足した 545 / 640。
      * 前は両側ともフォントの実測幅で決めていたが、境界の余裕が数単位しかない画面
-     * （1920×1080 では必要 1072 に対して境界 1067）では、端末のフォント・字の
-     * 詰め方・実測の丸めのわずかな違いで片側だけが小さい表示に切り替わり、
-     * タブの大きさが全く違って見えた（v1.16.31 でも実機で再発した）。
-     * 固定値なら、同じ画面の幅・同じお気に入りの有無・同じ帯の幅では、
-     * 両側が必ず同じ判断になる
+     * では、端末のフォント・字の詰め方・実測の丸めのわずかな違いで片側だけが
+     * 小さい表示に切り替わり、タブの大きさが全く違って見えた
+     * （v1.16.31 でも実機で再発した）。固定値なら、同じ画面の幅・同じ
+     * お気に入りの有無・同じ帯の幅では、両側が必ず同じ判断になる
      */
     private fun compact(): Boolean {
-        val required = if (TAB_FAV in tabIds) 1144f else 960f
+        val required = if (TAB_FAV in tabIds) 640f else 545f
         return 18f + insetL() + required + 96f > vpW - insetR()
     }
 
+    /** 上の帯の高さ（シンプルなメニューのツールバーと同じ 56dp） */
+    private val bandPx: Float get() = 56f * dp
+    /** タブの太字（選んでいるタブ用。uiFont の太字版） */
+    private val boldUiFont: Typeface by lazy { runCatching { Typeface.create(uiFont, Typeface.BOLD) }.getOrDefault(uiFont) }
+
     override fun onDraw(canvas: Canvas) {
         drawBackground(canvas)
+        drawBand(canvas)
         drawTabs(canvas)
         drawGear(canvas)
-        val menuBottom = max(76f * u, max(tabRects.maxOfOrNull { it.bottom } ?: 0f, gearRect.bottom))
+        val menuBottom = max(bandPx, max(tabRects.maxOfOrNull { it.bottom } ?: 0f, gearRect.bottom))
         layoutCaption()
-        drawBoxes(canvas, menuBottom + 12f * u, captionRect.top - 12f * u)
+        drawBoxes(canvas, menuBottom + 12f * dp, captionRect.top - 12f * u)
         drawCaption(canvas)
+    }
+
+    private fun drawBand(c: Canvas) {
+        // 上の帯：シンプルなメニューのツールバーと同じ白・高さ 56dp、画面の幅いっぱい
+        paint.color = Color.WHITE
+        c.drawRect(0f, 0f, width.toFloat(), bandPx, paint)
     }
 
     private var dotsTilePx = 0
@@ -366,66 +376,54 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     }
 
     private fun drawTabs(c: Canvas) {
-        // menu_tabs.gd と同じ：左上 (18, 14)、間 10（狭い画面は 6）、文字 26（18）、左右の余白 22（12）、上下 11（9）、角 28（22）
-        // ラベルも Godot 側と同じ正式名称にする（cart_tab_* は略称なので、ボックス表示専用の boxmenu_tab_* を使う）
+        // シンプルなメニュー（MainActivity のツールバー内の絞り込み）と同じ見た目：
+        // 白い帯の上に地色なしの文字だけを、帯の幅の中央に並べる。文字 15sp
+        // （狭い画面は 12sp）、左右の余白 10dp（狭い画面は 6dp）、字の高さは帯いっぱい。
+        // 選んでいるものは太字＋下線で不透明、ほかは同じ濃い字（#1F1F2B）のまま 60% の薄さ
+        // ラベルは Godot 側と同じ正式名称にする（cart_tab_* は略称なので、ボックス表示専用の boxmenu_tab_* を使う）
         // お気に入りタブは、お気に入りがあるときだけ「すべて」の次に出る（menu_tabs.gd と同じ並び）
-        val names = tabIds.map { tabLabelRes(it) }
         val small = compact()
+        val sd = resources.displayMetrics.scaledDensity
+        textPaint.textSize = (if (small) 12f else 15f) * sd
+        val padX = (if (small) 6f else 10f) * dp
         textPaint.typeface = uiFont
-        textPaint.textSize = (if (small) 18f else 26f) * u
-        val padX = (if (small) 12f else 22f) * u
-        val radius = (if (small) 22f else 28f) * u
-        // ピルの高さと字の位置は、フォントの実測（FontMetrics）から出す。Godot 側は
-        // Button が実フォントの行の高さで決まるので、こちらも同じ行の高さにすれば、
-        // 端末のフォントが何であってもピルの高さと字の位置が 3D 側とそろう
+        val widths = tabIds.map { textPaint.measureText(context.getString(tabLabelRes(it))) + padX * 2 }
         val fm = textPaint.fontMetrics
-        // 行の高さは ascent + descent のみ（leading は Godot 側の行の高さに入らない）。
-        // Godot 側は ascent と descent を別々に外側へ切り上げる（Noto CJK では
-        // 31 + 8 = 39）ので、こちらも別々に切り上げる。合計してから切り上げると
-        // 1 単位小さく（38）なり、字の上下位置が 3D 側と半単位ずれる
-        val lineH = (ceil(-fm.ascent / u - 0.001f) + ceil(fm.descent / u - 0.001f)) * u
-        // ピルの高さは Godot 側の実際の並び方に合わせる。Godot のタブ列（HBoxContainer）は
-        // 最初に通常の大きさ（文字 26）で並んだときの高さのまま広がり、小さい表示
-        // （文字 18）に切り替わっても列の高さは縮まない（ボタンだけが列いっぱいに伸び、
-        // 字はその中で上下中央に来る）。実機のカートリッジ画面の実測でも、小さい表示で
-        // ピルの高さは 61 単位（＝文字 26 の行の高さ＋上下 11×2）だった。
-        // 前は今の文字の行の高さで決めていたため、小さい表示でピルが 45 単位しかなく、
-        // 3D 側より 16 単位（実機で約 29px）低く見えた
-        val sizeNow = if (small) 18f else 26f
-        // 行の高さ（文字 26）は、Godot 側のフォント読み込み（FreeType）が ascent と descent を
-        // 別々に外側へ切り上げるのに合わせ、別々に切り上げてから足す（合計を切り上げると
-        // 1 単位小さくなり、実機で約 2px 低くなる）
-        val k26 = 26f / sizeNow
-        val lineH26 = (ceil(-fm.ascent / u * k26 - 0.001f) + ceil(fm.descent / u * k26 - 0.001f)) * u
-        val h = lineH26 + 22f * u
-        var x = (18f + insetL()) * u
-        val y = 14f * u
+        val baseline = bandPx / 2f - (fm.ascent + fm.descent) / 2f
+        var x = (width - widths.sum()) / 2f
         tabRects.clear()
-        for ((i, res) in names.withIndex()) {
-            val label = context.getString(res)
-            val w = textPaint.measureText(label) + padX * 2
-            val r = RectF(x, y, x + w, y + h)
+        for ((i, id) in tabIds.withIndex()) {
+            val w = widths[i]
+            val r = RectF(x, 0f, x + w, bandPx)
             tabRects += r
-            val on = tabIds[i] == tabId
-            paint.color = if (on) tabOn else tabOff
-            c.drawRoundRect(r, min(radius, h / 2), min(radius, h / 2), paint)
-            textPaint.color = if (on) tabTextOn else tabTextOff
-            // 字はピルの上下中央（Godot 側の Button が伸びたときと同じ置き方）
-            c.drawText(label, r.centerX() - textPaint.measureText(label) / 2, y + (h - lineH) / 2f - fm.ascent, textPaint)
-            x += w + (if (small) 6f else 10f) * u
+            val on = id == tabId
+            val label = context.getString(tabLabelRes(id))
+            textPaint.typeface = if (on) boldUiFont else uiFont
+            textPaint.isUnderlineText = on
+            textPaint.color = captionText
+            textPaint.alpha = if (on) 255 else 153
+            c.drawText(label, r.centerX() - textPaint.measureText(label) / 2f, baseline, textPaint)
+            x += w
         }
+        // 後段（名前の札など）が使う textPaint の状態を戻す
+        textPaint.alpha = 255
+        textPaint.isUnderlineText = false
+        textPaint.typeface = uiFont
     }
 
     private fun drawGear(c: Canvas) {
-        // menu_settings_button.gd と同じ：(画面の幅 − 78 − 右の帯, 12) に 60×60 の円、歯車は内側 12 あけて
-        val left = (vpW - 78f - insetR()) * u
-        gearRect.set(left, 12f * u, left + 60f * u, 72f * u)
+        // シンプルなメニューの歯車（MainActivity.gearOverflowIcon）と同じ：直径 28dp の
+        // 半透明の暗い紫の円に、内側 12/60 あけて白い歯車。帯の右端のボタン（幅 48dp）の
+        // 中央＝右端から 24dp の位置に、帯の上下中央に置く（menu_settings_button.gd と同じ値）
+        val size = 28f * dp
+        val right = width - safeInsetXPx(true) - 10f * dp
+        val top = (bandPx - size) / 2f
+        gearRect.set(right - size, top, right, top + size)
         paint.color = tabOff
         c.drawOval(gearRect, paint)
         gear?.let { g ->
-            val pad = 12f * u
-            // 歯車は不透明で描く。前は円と同じ paint（alpha 31 の半透明）で描いていたので、
-            // 歯車まで約 12% の濃さになり、ほとんど見えなかった
+            val pad = size * 12f / 60f
+            // 歯車は不透明で描く（円と同じ paint だと alpha 31 が歯車にも効いてしまう）
             paint.color = Color.WHITE
             paint.alpha = 255
             c.drawBitmap(g, null, RectF(gearRect.left + pad, gearRect.top + pad, gearRect.right - pad, gearRect.bottom - pad), paint)
