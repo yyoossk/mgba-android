@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setpreview_guide">今の設定でのゲーム画面のプレビューです。目安としてご覧ください。</string>
+    <string name="setpreview_fx_not_shown">この画面効果はプレビューに出ません。</string>
+    <string name="setpreview_no_image">画面写真がまだ無いため、見本の模様で表示しています。</string>
+</resources>

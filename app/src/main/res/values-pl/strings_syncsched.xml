@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_sched_title">Zaplanowana synchronizacja</string>
+    <string name="sync_sched_summary_off">Nie zaplanowano</string>
+    <string name="sync_sched_summary_on">Codziennie o %1$s</string>
+    <string name="sync_sched_enable_title">Synchronizuj o ustalonej godzinie</string>
+    <string name="sync_sched_enable_summary">O ustalonej godzinie synchronizuje wszystkie skonfigurowane miejsca docelowe, tak jak „Synchronizuj teraz”.</string>
+    <string name="sync_sched_time_title">Godzina</string>
+</resources>

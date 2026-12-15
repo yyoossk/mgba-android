@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cheat_group">Grupo</string>
+    <string name="cheat_group_hint">Nombre del grupo (carpeta)</string>
+    <string name="cheat_group_pick">Elegir un grupo existente</string>
+    <string name="cheat_group_none">(Sin grupo)</string>
+    <string name="cheat_export_dropped_group">%1$d truco(s) tenían un grupo que el formato libretro no puede incluir, así que quedó fuera de la exportación</string>
+    <string name="cheat_transfer_export">Exportar para transferir</string>
+    <string name="cheat_transfer_import">Importar archivo de transferencia</string>
+    <string name="cheat_transfer_add">Añadir</string>
+    <string name="cheat_transfer_confirm">¿Añadir %1$d truco(s) del archivo a los trucos de este juego? El orden y los grupos se conservan tal como están en el archivo.</string>
+    <string name="cheat_transfer_bad">Este archivo no es un archivo de trucos que esta app pueda leer. No se importó nada.</string>
+    <string name="cheat_transfer_done">Se importaron %1$d truco(s)</string>
+    <string name="mv_pattern_hint">Patrón de bytes (hex, ?? = cualquiera)</string>
+    <string name="mv_pattern_search">Buscar en la región</string>
+    <string name="mv_pattern_bad">Escribe bytes en hex, p. ej. 3F A0 ?? C1</string>
+    <string name="mv_pattern_none">Sin coincidencias en esta región</string>
+    <string name="mv_pattern_searching">Buscando…</string>
+    <string name="mv_pattern_pos">Coincidencia %1$d de %2$d: %3$s</string>
+    <string name="mv_pattern_too_many">Demasiadas coincidencias; se detuvo en %1$d</string>
+    <string name="mv_write">Escribir valor</string>
+    <string name="mv_write_size">Tamaño: %1$d byte(s)</string>
+    <string name="mv_write_confirm">¿Escribir %3$d en la dirección %1$s (ahora %2$d, %4$d byte(s))? Escribir en la memoria puede congelar o cerrar el juego.</string>
+    <string name="mv_write_done">Valor escrito</string>
+    <string name="mv_write_no_game">No hay ningún juego en marcha, no se puede escribir</string>
+    <string name="mv_bookmark_add">Añadir marcador</string>
+    <string name="mv_bookmarks">Marcadores</string>
+    <string name="mv_bookmark_name">Nombre del marcador</string>
+    <string name="mv_bookmark_added">Marcador añadido</string>
+    <string name="mv_bookmark_none">Aún no hay marcadores</string>
+    <string name="cheat_held">Solo mientras se mantiene</string>
+    <string name="cheat_held_note">Esto solo está disponible para códigos que parchean los datos del juego (Game Genie o códigos en bruto en la zona ROM). Los códigos que escriben en la memoria conservan sus valores al soltar, así que no pueden usarse así.</string>
+    <string name="cheat_btn_up">Arriba</string>
+    <string name="cheat_btn_down">Abajo</string>
+    <string name="cheat_btn_left">Izquierda</string>
+    <string name="cheat_btn_right">Derecha</string>
+    <string name="cheat_transfer_presets">También se guardarán %1$d conjunto(s)</string>
+    <string name="cheat_format">Formato</string>
+    <string name="cheat_format_auto">Automático</string>
+    <string name="cheat_format_gameshark">GameShark</string>
+    <string name="cheat_format_par">Action Replay</string>
+    <string name="cheat_format_codebreaker">CodeBreaker</string>
+    <string name="cheat_format_gamegenie">Game Genie</string>
+    <string name="cheat_format_vba">En bruto (VBA)</string>
+    <string name="cheat_format_detected">Formato detectado: %1$s</string>
+    <string name="cheat_format_unknown">No se pudo determinar el formato</string>
+    <string name="mv_watch_add">Añadir a vigilancia</string>
+    <string name="mv_watch_added">Añadido a vigilancia</string>
+    <string name="mv_watch_limit">La lista de vigilancia está llena (máx. %1$d)</string>
+    <string name="mv_export">Exportar memoria</string>
+    <string name="mv_export_length">Longitud (bytes)</string>
+    <string name="mv_export_done">Memoria exportada</string>
+    <string name="mv_export_failed">La exportación falló</string>
+    <string name="mv_export_bad">Comprueba la dirección y la longitud</string>
+</resources>

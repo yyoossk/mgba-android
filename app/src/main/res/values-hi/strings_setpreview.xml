@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setpreview_guide">वर्तमान सेटिंग्स के साथ गेम स्क्रीन का पूर्वावलोकन। केवल मार्गदर्शन के लिए।</string>
+    <string name="setpreview_fx_not_shown">यह स्क्रीन प्रभाव पूर्वावलोकन में नहीं दिखाया जाता।</string>
+    <string name="setpreview_no_image">अभी कोई स्क्रीनशॉट नहीं है, इसलिए नमूना पैटर्न दिखाया गया है।</string>
+</resources>

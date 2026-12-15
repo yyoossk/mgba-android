@@ -75,6 +75,8 @@
     <string name="saveedit_reason_size">सेव का आकार प्लगइन से मेल नहीं खाता</string>
     <string name="saveedit_bad_value">«%1$s» %2$d से %3$d के बीच की संख्या होनी चाहिए</string>
     <string name="saveedit_range">%1$d - %2$d</string>
+    <string name="saveedit_pick_min">न्यूनतम (%1$d)</string>
+    <string name="saveedit_pick_max">अधिकतम (%1$d)</string>
     <string name="saveedit_value_now">मान: %1$d</string>
     <string name="saveedit_imported">«%1$s» आयात हो गया</string>
     <string name="saveedit_checksum_ok">चेकसम: सही है</string>
@@ -107,6 +109,7 @@
     <string name="profile_name_empty">नाम लिखें</string>
     <string name="save_imported">बैटरी सेव इंपोर्ट हुआ (पिछला सेव बैकअप के रूप में रखा गया)</string>
     <string name="save_import_failed">इंपोर्ट नहीं हो सका</string>
+    <string name="save_import_wrong_size">वह फ़ाइल इस गेम के सेव डेटा के लिए सही आकार की नहीं है</string>
     <string name="save_exported">एक्सपोर्ट हो गया</string>
     <string name="save_export_failed">एक्सपोर्ट नहीं हो सका (अभी कोई सेव नहीं है)</string>
     <string name="bios_state_set">सेट है (बदलने या हटाने के लिए टैप करें)</string>
@@ -563,6 +566,10 @@
     <string name="overrides_set">इंपोर्ट हो गया (बदलने या हटाने के लिए टैप करें)</string>
     <string name="overrides_summary">mGBA की हर गेम के लिए ओवरराइड (सेव टाइप, पेरिफ़ेरल)</string>
     <string name="patch_apply_failed">पैच लागू नहीं हो सका: %1$s</string>
+    <string name="load_stage_check">पैच की जाँच हो रही है…</string>
+    <string name="load_stage_apply">पैच लगाया जा रहा है…</string>
+    <string name="load_stage_read">ROM पढ़ा जा रहा है…</string>
+    <string name="load_stage_core">गेम लोड हो रहा है…</string>
     <string name="printer_saved">प्रिंट की गई तस्वीर सेव हुई (%1$s)</string>
     <string name="record_failed">रिकॉर्डिंग सेव नहीं हो सकी %1$s</string>
     <string name="record_saved">रिकॉर्डिंग सेव हुई (%1$s)</string>
@@ -1059,6 +1066,7 @@
     <string name="pgm_tiltInvX_title">टिल्ट: बायाँ/दायाँ उल्टा करें</string>
     <string name="pgm_tiltInvY_title">टिल्ट: आगे/पीछे उल्टा करें</string>
     <string name="pgm_tiltGain_title">टिल्ट की ताकत (MBC7, Kirby Tilt \'n\' Tumble आदि)</string>
+    <string name="pgm_gyroGain_title">घुमाव की ताकत (WarioWare Twisted आदि)</string>
     <string name="pgm_cat_5952">पैच / चीट / सेव</string>
     <string name="pgm_patches_title">पैच (ips / ups / bps / xdelta / aps / ppf / rup, कई चल सकते हैं)</string>
     <string name="pgm_cheats_title">चीट</string>
@@ -1432,6 +1440,12 @@
     <string name="ereader_burst_shoot">अगली फ़ोटो लें</string>
     <string name="ereader_burst_done">हो गया</string>
     <string name="menu_camera_album">Pocket Camera की फ़ोटो गैलरी में सेव करें</string>
+    <string name="camera_album_title">पॉकेट कैमरा एल्बम</string>
+    <string name="camera_album_export">गैलरी में सहेजें</string>
+    <string name="menu_sensor_center">सेंसर केंद्र कैलिब्रेट करें</string>
+    <string name="menu_sensor_center_reset">सेंसर केंद्र रीसेट करें</string>
+    <string name="sensor_center_done">सेंसर केंद्र वर्तमान स्थिति पर सेट किया गया।</string>
+    <string name="sensor_center_reset_done">सेंसर केंद्र रीसेट किया गया।</string>
     <string name="camera_album_none">सेव में कोई फ़ोटो नहीं मिली।</string>
     <string name="camera_album_saved">%1$d फ़ोटो Pictures/mGBA में सेव हुईं।</string>
     <string name="solar_camera_ask">इस डिवाइस में लाइट सेंसर नहीं है। सोलर सेंसर के लिए कैमरे की रोशनी इस्तेमाल होगी।</string>
@@ -1478,6 +1492,8 @@
     <string name="pg_updateAuto_summary">GitHub को अधिकतम हर 6 घंटे में एक बार देखता है। नया संस्करण बैकग्राउंड में डाउनलोड होता है और इंस्टॉल से पहले पूछा जाता है</string>
     <string name="pg_updateWifiOnly_title">केवल Wi-Fi पर डाउनलोड करें</string>
     <string name="pg_updateWifiOnly_summary">मोबाइल डेटा पर केवल नए संस्करण की सूचना दी जाती है</string>
+    <string name="pg_updateCheckWifiOnly_title">केवल Wi-Fi पर अपने आप जाँचें</string>
+    <string name="pg_updateCheckWifiOnly_summary">मोबाइल डेटा पर जाँच अगले Wi-Fi पर शुरू होने तक रुकती है। हाथ से जाँच हमेशा की जा सकती है</string>
     <string name="update_local_build">यह प्रति स्थानीय रूप से बनी है, इसलिए खुद अपडेट नहीं हो सकती</string>
     <string name="update_checking">अपडेट जाँचे जा रहे हैं…</string>
     <string name="update_failed">अपडेट जाँच नहीं सके: %1$s</string>
@@ -1818,6 +1834,13 @@
 
     <string name="sync_log_title">सिंक लॉग</string>
     <string name="sync_log_empty">अभी तक कोई सिंक दर्ज नहीं है</string>
+    <string name="sync_log_search_hint">गेम या फ़ाइल नाम से खोजें</string>
+    <string name="sync_log_filter_dest">गंतव्य</string>
+    <string name="sync_log_filter_result">परिणाम</string>
+    <string name="sync_log_filter_all">सभी</string>
+    <string name="sync_log_filter_success">सफल</string>
+    <string name="sync_log_filter_failed">असफल</string>
+    <string name="sync_log_no_match">शर्तों से मेल खाने वाला कोई रिकॉर्ड नहीं है</string>
     <string name="sync_log_run">सिंक</string>
     <string name="sync_log_upload">अपलोड हुआ</string>
     <string name="sync_log_download">डाउनलोड हुआ</string>

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="libpanel_tab_resume">जारी रखें</string>
+    <string name="libpanel_tab_sync">सिंक</string>
+    <string name="libpanel_resume">खेलना जारी रखें</string>
+    <string name="libpanel_recent">हाल ही में खेले गए</string>
+    <string name="libpanel_no_history">अभी तक कोई गेम नहीं खेला गया</string>
+    <string name="libpanel_sync_never">अभी तक सिंक नहीं हुआ</string>
+    <string name="libpanel_conflicts">%1$d अनसुलझे टकराव</string>
+    <string name="libpanel_tab_update">अपडेट</string>
+    <string name="libpanel_tab_saves">सेव</string>
+    <string name="libpanel_no_selection">लाइब्रेरी में कोई गेम नहीं चुना गया</string>
+    <string name="libpanel_backup_now">अभी बैकअप लें</string>
+    <string name="libpanel_save_title">बैटरी सेव</string>
+    <string name="libpanel_backups_count">%1$d बैकअप</string>
+    <string name="libpanel_search_clear">साफ़ करें</string>
+    <string name="libpanel_tab_organize">व्यवस्थित करें</string>
+    <string name="libpanel_tab_sort">क्रम और फ़िल्टर</string>
+    <string name="libpanel_sort_unavailable">क्रम और फ़िल्टर ऊपर की स्क्रीन पर बदले जाते हैं</string>
+    <string name="libpanel_unhide">वापस दिखाएँ</string>
+    <string name="libpanel_tab_plugins">प्लगइन और पैच</string>
+    <string name="libpanel_tab_shortcuts">शॉर्टकट</string>
+    <string name="libpanel_tab_rename">प्रदर्शन नाम</string>
+    <string name="libpanel_tab_nettest">कनेक्शन परीक्षण</string>
+    <string name="libpanel_tab_covers">कवर</string>
+    <string name="libpanel_tab_states">स्टेट फ़ोटो</string>
+    <string name="libpanel_col_reorder">%1$s के अंदर क्रम बदलें</string>
+    <string name="libpanel_cheat_name">नाम</string>
+    <string name="libpanel_cheat_codes">कोड</string>
+    <string name="libpanel_state_note">किसी स्टेट पर टैप करके गेम वहीं से शुरू करें</string>
+    <string name="libpanel_state_none">कोई सेव स्टेट नहीं है</string>
+    <string name="libpanel_cover_default">डिफ़ॉल्ट कवर</string>
+    <string name="libpanel_cover_set">कवर बनाएं</string>
+    <string name="libpanel_cover_now">कवर: %1$s</string>
+    <string name="libpanel_net_relay">रिले सर्वर</string>
+    <string name="libpanel_net_method">तरीका</string>
+    <string name="libpanel_net_test">कनेक्शन जांचें</string>
+    <string name="libpanel_net_testing">जांच हो रही है…</string>
+    <string name="libpanel_net_ok">कनेक्ट हो गया: %1$s (%2$d ms)</string>
+    <string name="libpanel_net_ng">कनेक्ट नहीं हो सका</string>
+    <string name="libpanel_net_unset">कोई रिले सर्वर सेट नहीं है</string>
+    <string name="libpanel_rename_now">वर्तमान नाम: %1$s</string>
+    <string name="libpanel_remove">हटाएं</string>
+    <string name="libpanel_fav_reorder">पसंदीदा का क्रम बदलें</string>
+    <string name="libpanel_sync_running_title">सिंक हो रहा है…</string>
+    <string name="libpanel_sync_counts">%1$d / %2$d फ़ाइलें</string>
+</resources>

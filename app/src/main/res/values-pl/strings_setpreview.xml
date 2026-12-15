@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setpreview_guide">Podgląd ekranu gry z bieżącymi ustawieniami. Tylko orientacyjnie.</string>
+    <string name="setpreview_fx_not_shown">Ten efekt ekranu nie jest pokazywany w podglądzie.</string>
+    <string name="setpreview_no_image">Brak zrzutów ekranu, więc wyświetlany jest wzór przykładowy.</string>
+</resources>

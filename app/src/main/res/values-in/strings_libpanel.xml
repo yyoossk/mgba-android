@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="libpanel_tab_resume">Lanjutkan</string>
+    <string name="libpanel_tab_sync">Sinkron</string>
+    <string name="libpanel_resume">Lanjutkan bermain</string>
+    <string name="libpanel_recent">Baru dimainkan</string>
+    <string name="libpanel_no_history">Belum ada game yang dimainkan</string>
+    <string name="libpanel_sync_never">Belum disinkronkan</string>
+    <string name="libpanel_conflicts">%1$d konflik belum terselesaikan</string>
+    <string name="libpanel_tab_update">Pembaruan</string>
+    <string name="libpanel_tab_saves">Simpanan</string>
+    <string name="libpanel_no_selection">Tidak ada game yang dipilih di perpustakaan</string>
+    <string name="libpanel_backup_now">Cadangkan sekarang</string>
+    <string name="libpanel_save_title">Simpanan baterai</string>
+    <string name="libpanel_backups_count">%1$d cadangan</string>
+    <string name="libpanel_search_clear">Bersihkan</string>
+    <string name="libpanel_tab_organize">Atur</string>
+    <string name="libpanel_tab_sort">Urutan &amp; filter</string>
+    <string name="libpanel_sort_unavailable">Urutan dan filter diubah di layar atas</string>
+    <string name="libpanel_unhide">Tampilkan lagi</string>
+    <string name="libpanel_tab_plugins">Plugin &amp; patch</string>
+    <string name="libpanel_tab_shortcuts">Pintasan</string>
+    <string name="libpanel_tab_rename">Nama tampilan</string>
+    <string name="libpanel_tab_nettest">Tes koneksi</string>
+    <string name="libpanel_tab_covers">Sampul</string>
+    <string name="libpanel_tab_states">Foto state</string>
+    <string name="libpanel_col_reorder">Urutkan ulang di dalam %1$s</string>
+    <string name="libpanel_cheat_name">Nama</string>
+    <string name="libpanel_cheat_codes">Kode</string>
+    <string name="libpanel_state_note">Ketuk state untuk memulai game dari state itu</string>
+    <string name="libpanel_state_none">Tidak ada save state</string>
+    <string name="libpanel_cover_default">Sampul bawaan</string>
+    <string name="libpanel_cover_set">Jadikan sampul</string>
+    <string name="libpanel_cover_now">Sampul: %1$s</string>
+    <string name="libpanel_net_relay">Server relay</string>
+    <string name="libpanel_net_method">Metode</string>
+    <string name="libpanel_net_test">Tes koneksi</string>
+    <string name="libpanel_net_testing">Menguji…</string>
+    <string name="libpanel_net_ok">Terhubung: %1$s (%2$d ms)</string>
+    <string name="libpanel_net_ng">Tidak dapat terhubung</string>
+    <string name="libpanel_net_unset">Server relay belum diatur</string>
+    <string name="libpanel_rename_now">Nama saat ini: %1$s</string>
+    <string name="libpanel_remove">Lepas</string>
+    <string name="libpanel_fav_reorder">Urutkan ulang favorit</string>
+    <string name="libpanel_sync_running_title">Menyinkronkan…</string>
+    <string name="libpanel_sync_counts">%1$d / %2$d file</string>
+</resources>

@@ -75,6 +75,8 @@
     <string name="saveedit_reason_size">la taille de la sauvegarde ne correspond pas au plugin</string>
     <string name="saveedit_bad_value">« %1$s » doit être un nombre de %2$d à %3$d</string>
     <string name="saveedit_range">%1$d - %2$d</string>
+    <string name="saveedit_pick_min">Min (%1$d)</string>
+    <string name="saveedit_pick_max">Max (%1$d)</string>
     <string name="saveedit_value_now">Valeur : %1$d</string>
     <string name="saveedit_imported">« %1$s » importé</string>
     <string name="saveedit_checksum_ok">Somme de contrôle : correcte</string>
@@ -107,6 +109,7 @@
     <string name="profile_name_empty">Saisissez un nom</string>
     <string name="save_imported">Sauvegarde importée (l\'ancienne a été conservée en copie)</string>
     <string name="save_import_failed">Importation impossible</string>
+    <string name="save_import_wrong_size">Ce fichier n’a pas la bonne taille pour les données de sauvegarde de ce jeu</string>
     <string name="save_exported">Exportée</string>
     <string name="save_export_failed">Exportation impossible (aucune sauvegarde)</string>
     <string name="bios_state_set">Défini (appuyez pour changer ou retirer)</string>
@@ -563,6 +566,10 @@
     <string name="overrides_set">Importé (appuyez pour changer ou supprimer)</string>
     <string name="overrides_summary">Paramètres mGBA par jeu (type de sauvegarde, périphériques)</string>
     <string name="patch_apply_failed">Impossible d\'appliquer le patch : %1$s</string>
+    <string name="load_stage_check">Vérification du patch…</string>
+    <string name="load_stage_apply">Application du patch…</string>
+    <string name="load_stage_read">Lecture de la ROM…</string>
+    <string name="load_stage_core">Chargement du jeu…</string>
     <string name="printer_saved">Image imprimée enregistrée (%1$s)</string>
     <string name="record_failed">Impossible d\'enregistrer la vidéo %1$s</string>
     <string name="record_saved">Vidéo enregistrée (%1$s)</string>
@@ -1059,6 +1066,7 @@
     <string name="pgm_tiltInvX_title">Inclinaison : inverser gauche/droite</string>
     <string name="pgm_tiltInvY_title">Inclinaison : inverser avant/arrière</string>
     <string name="pgm_tiltGain_title">Sensibilité de l\'inclinaison (MBC7, Kirby Tilt \'n\' Tumble, etc.)</string>
+    <string name="pgm_gyroGain_title">Sensibilité de rotation (WarioWare Twisted, etc.)</string>
     <string name="pgm_cat_5952">Patchs / codes de triche / sauvegardes</string>
     <string name="pgm_patches_title">Patchs (ips / ups / bps / xdelta / aps / ppf / rup, plusieurs possibles)</string>
     <string name="pgm_cheats_title">Codes de triche</string>
@@ -1432,6 +1440,12 @@
     <string name="ereader_burst_shoot">Photo suivante</string>
     <string name="ereader_burst_done">Terminé</string>
     <string name="menu_camera_album">Enregistrer les photos Pocket Camera dans la galerie</string>
+    <string name="camera_album_title">Album Pocket Camera</string>
+    <string name="camera_album_export">Enregistrer dans la galerie</string>
+    <string name="menu_sensor_center">Calibrer le centre du capteur</string>
+    <string name="menu_sensor_center_reset">Réinitialiser le centre du capteur</string>
+    <string name="sensor_center_done">Centre du capteur réglé sur la position actuelle.</string>
+    <string name="sensor_center_reset_done">Centre du capteur réinitialisé.</string>
     <string name="camera_album_none">Aucune photo trouvée dans la sauvegarde.</string>
     <string name="camera_album_saved">%1$d photos enregistrées dans Pictures/mGBA.</string>
     <string name="solar_camera_ask">Cet appareil n\'a pas de capteur de lumière. La luminosité de la caméra est utilisée pour le capteur solaire.</string>
@@ -1478,6 +1492,8 @@
     <string name="pg_updateAuto_summary">Consulte GitHub au plus toutes les 6 heures. La nouvelle version est téléchargée en arrière-plan, puis une confirmation est demandée avant l’installation</string>
     <string name="pg_updateWifiOnly_title">Télécharger uniquement en Wi-Fi</string>
     <string name="pg_updateWifiOnly_summary">Sur données mobiles, une notification indique seulement qu’une nouvelle version existe</string>
+    <string name="pg_updateCheckWifiOnly_title">Vérifier automatiquement uniquement en Wi-Fi</string>
+    <string name="pg_updateCheckWifiOnly_summary">Sur données mobiles, la vérification attend la prochaine ouverture en Wi-Fi. La vérification manuelle fonctionne toujours</string>
     <string name="update_local_build">Cette copie a été compilée localement et ne peut pas se mettre à jour</string>
     <string name="update_checking">Recherche de mises à jour…</string>
     <string name="update_failed">Impossible de rechercher les mises à jour : %1$s</string>
@@ -1818,6 +1834,13 @@
 
     <string name="sync_log_title">Journal de synchronisation</string>
     <string name="sync_log_empty">Aucune synchronisation enregistrée</string>
+    <string name="sync_log_search_hint">Rechercher par jeu ou nom de fichier</string>
+    <string name="sync_log_filter_dest">Destination</string>
+    <string name="sync_log_filter_result">Résultat</string>
+    <string name="sync_log_filter_all">Tout</string>
+    <string name="sync_log_filter_success">Réussi</string>
+    <string name="sync_log_filter_failed">Échoué</string>
+    <string name="sync_log_no_match">Aucun enregistrement ne correspond aux conditions</string>
     <string name="sync_log_run">Synchronisation</string>
     <string name="sync_log_upload">Envoyé</string>
     <string name="sync_log_download">Téléchargé</string>

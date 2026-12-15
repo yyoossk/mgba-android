@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_conflict_where">Destination : %1$s / %2$s</string>
+    <string name="sync_conflict_local_device">Cet appareil (%1$s) : %2$s</string>
+    <string name="sync_test_speed">Vitesse : environ %1$s/s</string>
+    <string name="sync_test_speed_failed">Vitesse : mesure impossible</string>
+    <string name="sync_fix_open_settings">Ouvrir les paramètres</string>
+    <string name="sync_fix_notsignedin">Connectez-vous depuis les paramètres de synchronisation Google Drive.</string>
+    <string name="sync_fix_accountpending">Terminez la confirmation du changement de compte dans les paramètres de synchronisation Google Drive.</string>
+    <string name="sync_fix_auth_cloud">Reconnectez-vous depuis les paramètres de synchronisation Google Drive.</string>
+    <string name="sync_fix_auth_nas">Vérifiez le nom d\'utilisateur et le mot de passe dans les paramètres de synchronisation du NAS.</string>
+    <string name="sync_fix_auth_folder">L\'autorisation du dossier a peut-être été perdue. Choisissez à nouveau le dossier dans les paramètres de synchronisation de dossiers.</string>
+    <string name="sync_fix_unreachable_cloud">Vérifiez que cet appareil est connecté à Internet.</string>
+    <string name="sync_fix_unreachable_nas">Vérifiez l\'adresse du serveur et que cet appareil est sur le même réseau que le NAS.</string>
+    <string name="sync_fix_unreachable_folder">Le dossier est inaccessible. Vérifiez le stockage ou choisissez à nouveau le dossier dans les paramètres de synchronisation de dossiers.</string>
+    <string name="sync_fix_notfound_nas">Vérifiez le chemin du dossier de synchronisation dans les paramètres de synchronisation du NAS.</string>
+    <string name="sync_fix_notfound_folder">Dossier introuvable. Choisissez à nouveau le dossier dans les paramètres de synchronisation de dossiers.</string>
+    <string name="sync_fix_notconfigured">Configurez cette destination de synchronisation dans les paramètres.</string>
+    <string name="sync_fix_space">Libérez de l\'espace sur la destination ou supprimez les anciennes versions de l\'historique de synchronisation.</string>
+</resources>

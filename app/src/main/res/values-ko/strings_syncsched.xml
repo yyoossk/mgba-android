@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_sched_title">예약 동기화</string>
+    <string name="sync_sched_summary_off">예약 없음</string>
+    <string name="sync_sched_summary_on">매일 %1$s</string>
+    <string name="sync_sched_enable_title">정한 시간에 동기화</string>
+    <string name="sync_sched_enable_summary">정한 시간에 설정된 모든 동기화 대상으로 「지금 동기화」와 같은 동기화를 실행합니다.</string>
+    <string name="sync_sched_time_title">시간</string>
+</resources>

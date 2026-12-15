@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_conflict_where">الوجهة: %1$s / %2$s</string>
+    <string name="sync_conflict_local_device">هذا الجهاز (%1$s): %2$s</string>
+    <string name="sync_test_speed">السرعة: حوالي %1$s/ث</string>
+    <string name="sync_test_speed_failed">السرعة: تعذر القياس</string>
+    <string name="sync_fix_open_settings">فتح الإعدادات</string>
+    <string name="sync_fix_notsignedin">سجّل الدخول من إعدادات مزامنة Google Drive.</string>
+    <string name="sync_fix_accountpending">أكمل تأكيد تبديل الحساب في إعدادات مزامنة Google Drive.</string>
+    <string name="sync_fix_auth_cloud">سجّل الدخول مجددًا من إعدادات مزامنة Google Drive.</string>
+    <string name="sync_fix_auth_nas">تحقق من اسم المستخدم وكلمة المرور في إعدادات مزامنة NAS.</string>
+    <string name="sync_fix_auth_folder">ربما فُقد إذن المجلد. اختر المجلد مجددًا في إعدادات مزامنة المجلدات.</string>
+    <string name="sync_fix_unreachable_cloud">تحقق من اتصال هذا الجهاز بالإنترنت.</string>
+    <string name="sync_fix_unreachable_nas">تحقق من عنوان الخادم ومن أن هذا الجهاز على نفس شبكة NAS.</string>
+    <string name="sync_fix_unreachable_folder">تعذر الوصول إلى المجلد. تحقق من التخزين أو اختر المجلد مجددًا في إعدادات مزامنة المجلدات.</string>
+    <string name="sync_fix_notfound_nas">تحقق من مسار مجلد المزامنة في إعدادات مزامنة NAS.</string>
+    <string name="sync_fix_notfound_folder">لم يتم العثور على المجلد. اختر المجلد مجددًا في إعدادات مزامنة المجلدات.</string>
+    <string name="sync_fix_notconfigured">قم بإعداد وجهة المزامنة هذه في الإعدادات.</string>
+    <string name="sync_fix_space">حرّر مساحة في الوجهة أو احذف الإصدارات القديمة من سجل المزامنة.</string>
+</resources>

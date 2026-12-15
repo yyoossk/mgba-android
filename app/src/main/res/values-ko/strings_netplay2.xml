@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reconnect_title">연결이 끊겼습니다</string>
+    <string name="reconnect_msg">자동으로 다시 연결합니다. %1$d번째 시도(전체 %2$d회), %3$d초 후에 시작합니다.</string>
+    <string name="reconnect_trying">자동 재연결 중(%1$d/%2$d회)…</string>
+    <string name="reconnect_done">다시 연결되었습니다</string>
+    <string name="reconnect_stop">중지</string>
+    <string name="qrscan_title">친구 QR 코드 스캔</string>
+    <string name="qrscan_hint">카메라를 QR 코드에 맞추세요</string>
+    <string name="qrscan_denied">QR 코드를 스캔하려면 카메라 권한이 필요합니다</string>
+    <string name="friend_nickname">별명</string>
+    <string name="friend_memo">메모</string>
+    <string name="relay_unmeasured">%1$s의 속도를 측정할 수 없습니다. 그대로 시작합니다.</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reconnect_title">接続が切れました</string>
+    <string name="reconnect_msg">自動でつなぎ直します（%1$d 回目／全 %2$d 回）。あと %3$d 秒で始めます。</string>
+    <string name="reconnect_trying">自動で再接続しています（%1$d／%2$d 回目）…</string>
+    <string name="reconnect_done">再接続しました</string>
+    <string name="reconnect_stop">やめる</string>
+    <string name="qrscan_title">フレンドの QR コードを読み取る</string>
+    <string name="qrscan_hint">QR コードをカメラに向けてください</string>
+    <string name="qrscan_denied">QR コードの読み取りにはカメラの許可が必要です</string>
+    <string name="friend_nickname">あだ名</string>
+    <string name="friend_memo">メモ</string>
+    <string name="relay_unmeasured">%1$s の速さは測れませんでした。そのまま始めます。</string>
+</resources>

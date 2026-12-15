@@ -75,6 +75,8 @@
     <string name="saveedit_reason_size">حجم الحفظ لا يطابق الإضافة</string>
     <string name="saveedit_bad_value">يجب أن يكون «%1$s» رقمًا من %2$d إلى %3$d</string>
     <string name="saveedit_range">%1$d - %2$d</string>
+    <string name="saveedit_pick_min">الأدنى (%1$d)</string>
+    <string name="saveedit_pick_max">الأقصى (%1$d)</string>
     <string name="saveedit_value_now">القيمة: %1$d</string>
     <string name="saveedit_imported">تم استيراد «%1$s»</string>
     <string name="saveedit_checksum_ok">المجموع الاختباري: صحيح</string>
@@ -107,6 +109,7 @@
     <string name="profile_name_empty">أدخل اسمًا</string>
     <string name="save_imported">تم استيراد حفظ البطارية (احتُفظ بالحفظ السابق كنسخة احتياطية)</string>
     <string name="save_import_failed">تعذّر الاستيراد</string>
+    <string name="save_import_wrong_size">هذا الملف ليس بالحجم المناسب لبيانات حفظ هذه اللعبة</string>
     <string name="save_exported">تم التصدير</string>
     <string name="save_export_failed">تعذّر التصدير (لا يوجد حفظ بعد)</string>
     <string name="bios_state_set">مُعيَّن (اضغط للتغيير أو الإزالة)</string>
@@ -563,6 +566,10 @@
     <string name="overrides_set">تم الاستيراد (اضغط للتغيير أو الحذف)</string>
     <string name="overrides_summary">تجاوزات mGBA لكل لعبة (نوع الحفظ، الملحقات)</string>
     <string name="patch_apply_failed">تعذّر تطبيق الرقعة: %1$s</string>
+    <string name="load_stage_check">جارٍ التحقق من التصحيح…</string>
+    <string name="load_stage_apply">جارٍ تطبيق التصحيح…</string>
+    <string name="load_stage_read">جارٍ قراءة ROM…</string>
+    <string name="load_stage_core">جارٍ تحميل اللعبة…</string>
     <string name="printer_saved">تم حفظ الصورة المطبوعة (%1$s)</string>
     <string name="record_failed">تعذّر حفظ التسجيل %1$s</string>
     <string name="record_saved">تم حفظ التسجيل (%1$s)</string>
@@ -1059,6 +1066,7 @@
     <string name="pgm_tiltInvX_title">الإمالة: عكس اليسار/اليمين</string>
     <string name="pgm_tiltInvY_title">الإمالة: عكس الأمام/الخلف</string>
     <string name="pgm_tiltGain_title">قوة الإمالة (MBC7، Kirby Tilt \'n\' Tumble، إلخ)</string>
+    <string name="pgm_gyroGain_title">قوة الدوران (WarioWare Twisted، إلخ)</string>
     <string name="pgm_cat_5952">الرقع / الغش / الحفظ</string>
     <string name="pgm_patches_title">الرقع (ips / ups / bps / xdelta / aps / ppf / rup، يُسمح بأكثر من واحدة)</string>
     <string name="pgm_cheats_title">الغش</string>
@@ -1432,6 +1440,12 @@
     <string name="ereader_burst_shoot">تصوير التالي</string>
     <string name="ereader_burst_done">تم</string>
     <string name="menu_camera_album">حفظ صور Pocket Camera في المعرض</string>
+    <string name="camera_album_title">ألبوم كاميرا الجيب</string>
+    <string name="camera_album_export">حفظ في المعرض</string>
+    <string name="menu_sensor_center">معايرة مركز المستشعر</string>
+    <string name="menu_sensor_center_reset">إعادة تعيين مركز المستشعر</string>
+    <string name="sensor_center_done">تم تعيين مركز المستشعر على الوضع الحالي.</string>
+    <string name="sensor_center_reset_done">تمت إعادة تعيين مركز المستشعر.</string>
     <string name="camera_album_none">لم يُعثر على صور في الحفظ.</string>
     <string name="camera_album_saved">تم حفظ %1$d صور في Pictures/mGBA.</string>
     <string name="solar_camera_ask">لا يحتوي هذا الجهاز على مستشعر ضوء. يُستخدم سطوع الكاميرا لمستشعر الضوء الشمسي بدلًا منه.</string>
@@ -1478,6 +1492,8 @@
     <string name="pg_updateAuto_summary">يتحقق من GitHub مرة كل 6 ساعات على الأكثر. يُنزَّل الإصدار الجديد في الخلفية ثم يُطلب التأكيد قبل التثبيت</string>
     <string name="pg_updateWifiOnly_title">التنزيل عبر Wi-Fi فقط</string>
     <string name="pg_updateWifiOnly_summary">عند استخدام بيانات الجوّال يُكتفى بالإعلام بوجود إصدار جديد</string>
+    <string name="pg_updateCheckWifiOnly_title">التحقق التلقائي عبر Wi-Fi فقط</string>
+    <string name="pg_updateCheckWifiOnly_summary">عند استخدام بيانات الجوّال ينتظر التحقق حتى التشغيل التالي عبر Wi-Fi. التحقق اليدوي يعمل دائمًا</string>
     <string name="update_local_build">هذه النسخة مبنية محليًا ولا يمكنها التحديث تلقائيًا</string>
     <string name="update_checking">جارٍ التحقق من التحديثات…</string>
     <string name="update_failed">تعذّر التحقق من التحديثات: %1$s</string>
@@ -1818,6 +1834,13 @@
 
     <string name="sync_log_title">سجل المزامنة</string>
     <string name="sync_log_empty">لا توجد مزامنات مسجلة بعد</string>
+    <string name="sync_log_search_hint">البحث باسم اللعبة أو الملف</string>
+    <string name="sync_log_filter_dest">الوجهة</string>
+    <string name="sync_log_filter_result">النتيجة</string>
+    <string name="sync_log_filter_all">الكل</string>
+    <string name="sync_log_filter_success">ناجح</string>
+    <string name="sync_log_filter_failed">فاشل</string>
+    <string name="sync_log_no_match">لا توجد سجلات تطابق الشروط</string>
     <string name="sync_log_run">مزامنة</string>
     <string name="sync_log_upload">تم الرفع</string>
     <string name="sync_log_download">تم التنزيل</string>

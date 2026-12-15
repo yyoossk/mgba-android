@@ -128,6 +128,49 @@ object MediaSaver {
     }.getOrNull()
 
     fun stamp(): String = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(java.util.Date())
+
+    /** ゲーム名などをファイル名に使える形にする（区切り・禁止文字は _ に置き、長すぎる場合は切る） */
+    fun fileNamePart(title: String): String {
+        val cleaned = title.map { c -> if (c in "\\/:*?\"<>|" || c.code < 0x20) '_' else c }
+            .joinToString("").trim().trim('.')
+        return cleaned.take(80).trimEnd().ifEmpty { "mgba" }
+    }
+
+    /** 既にできている画像を、そのまま PNG で保存する（savePng と同じ保存先・同じ圧縮） */
+    fun saveBitmap(context: Context, name: String, bmp: Bitmap): String? =
+        save(context, "$name.png", "image/png", Environment.DIRECTORY_PICTURES) { os -> bmp.compress(Bitmap.CompressFormat.PNG, 100, os) }
+
+    /**
+     * 画面写真の右下の隅に、ゲーム名と日時を小さく焼き込む（設定がオンのときだけ、撮る瞬間に）。
+     * 文字は白に黒の影で、どんな画面でも読めるようにする。大きさは画像の幅の約 3%
+     */
+    fun drawStamp(bmp: Bitmap, title: String, when_: java.util.Date) {
+        val text = title + "  " + java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(when_)
+        val paint = Paint().apply {
+            color = Color.WHITE
+            isAntiAlias = true
+            textSize = (bmp.width * 0.03f).coerceIn(10f, 96f)
+            textAlign = Paint.Align.RIGHT
+            setShadowLayer(textSize * 0.12f, 0f, 0f, Color.BLACK)
+        }
+        val pad = paint.textSize * 0.5f
+        Canvas(bmp).drawText(text, bmp.width - pad, bmp.height - pad, paint)
+    }
+
+    /**
+     * 上下2画面を1枚にする（2画面端末で画面写真を撮るとき）。
+     * 下の画像は、上の画像の幅に合わせて縦横比のまま縮め、上の真下につなぐ
+     */
+    fun combineVertical(top: Bitmap, bottom: Bitmap): Bitmap {
+        val w = top.width
+        val bh = (bottom.height * (w.toFloat() / bottom.width)).toInt().coerceAtLeast(1)
+        val scaled = if (bottom.width == w) bottom else Bitmap.createScaledBitmap(bottom, w, bh, true)
+        val out = Bitmap.createBitmap(w, top.height + bh, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        c.drawBitmap(top, 0f, 0f, null)
+        c.drawBitmap(scaled, 0f, top.height.toFloat(), null)
+        return out
+    }
 }
 
 /**
@@ -558,18 +601,170 @@ internal fun memCheatCodes(gba: Boolean, addr: Long, size: Int, value: Long): Li
 }
 
 /**
- * メモリビューア（基本は読み取り専用）。
+ * バイト列パターンの読み取り：「3F A0 ?? C1」のような 16 進（? はその桁だけ何でもよい）。
+ * 空白は区切りとして無視する。空白を除いて奇数桁・長すぎ・16 進でも ? でもない文字があれば null。
+ * 戻り値は（バイト列, マスク）。マスクは桁ごとに効き、1 の桁だけを比べる。パターンは最大 32 バイト
+ */
+internal fun parseBytePattern(text: String): Pair<ByteArray, ByteArray>? {
+    val s = text.filter { !it.isWhitespace() }
+    if (s.isEmpty() || s.length % 2 != 0 || s.length > 64) return null
+    val bytes = ByteArray(s.length / 2)
+    val mask = ByteArray(s.length / 2)
+    for (i in bytes.indices) {
+        var b = 0
+        var m = 0
+        for (n in 0..1) {
+            val c = s[i * 2 + n]
+            if (c == '?') continue
+            val v = c.digitToIntOrNull(16) ?: return null
+            val shift = (1 - n) * 4
+            b = b or (v shl shift)
+            m = m or (0xF shl shift)
+        }
+        bytes[i] = b.toByte()
+        mask[i] = m.toByte()
+    }
+    return bytes to mask
+}
+
+/** data の中でパターンに合う位置（data 先頭からのずれ）の一覧。重なる一致も全て返す */
+internal fun findBytePattern(data: ByteArray, pattern: ByteArray, mask: ByteArray): List<Int> {
+    if (pattern.isEmpty() || data.size < pattern.size) return emptyList()
+    val out = ArrayList<Int>()
+    val last = data.size - pattern.size
+    var i = 0
+    while (i <= last) {
+        var ok = true
+        for (j in pattern.indices) {
+            val mk = mask[j].toInt() and 0xFF
+            if ((data[i + j].toInt() and mk) != (pattern[j].toInt() and mk)) { ok = false; break }
+        }
+        if (ok) out += i
+        i++
+    }
+    return out
+}
+
+/**
+ * 領域 [start, end) を read で少しずつ読み、パターンに合うアドレスの一覧（昇順）を返す。
+ *   read は（アドレス, 大きさ）→ その場所のバイト列（読めなければ null。その塊は飛ばす）。
+ *   塊の境目にまたがる一致も拾うため、前の塊の末尾（パターンの長さ−1 バイト）を次の塊へ重ねる。
+ *   maxMatches に達したらそこで止め、戻り値の 2 つ目（打ち切り）が true になる。
+ *   shouldContinue が false を返したら打ち切る（結果はそこまでの分。打ち切りとは数えない）
+ */
+internal fun scanRegionForPattern(
+    read: (Long, Int) -> ByteArray?,
+    start: Long,
+    end: Long,
+    pattern: ByteArray,
+    mask: ByteArray,
+    maxMatches: Int,
+    shouldContinue: () -> Boolean = { true },
+): Pair<List<Long>, Boolean> {
+    val out = ArrayList<Long>()
+    if (pattern.isEmpty() || end <= start) return out to false
+    val chunk = 16 * 1024
+    var pos = start
+    var tail = ByteArray(0) // 前の塊の末尾（境目またぎ用）
+    while (pos < end) {
+        if (!shouldContinue()) return out to false
+        val want = minOf(chunk.toLong(), end - pos).toInt()
+        val data = read(pos, want)
+        if (data != null && data.isNotEmpty()) {
+            val joined = if (tail.isEmpty()) data else tail + data
+            val base = pos - tail.size
+            for (off in findBytePattern(joined, pattern, mask)) {
+                val a = base + off
+                if (a >= start && (out.isEmpty() || out.last() < a)) {
+                    out += a
+                    if (out.size >= maxMatches) return out to true
+                }
+            }
+            val keep = minOf(pattern.size - 1, joined.size)
+            tail = joined.copyOfRange(joined.size - keep, joined.size)
+        } else {
+            tail = ByteArray(0)
+        }
+        pos += want
+    }
+    return out to false
+}
+
+/**
+ * 書き込み用の値の解釈（10 進・符号なし）。大きさ（1・2・4 バイト）に収まらない値や、
+ * 数として読めないものは null。memWrite は大きさごとにその幅で書くので、
+ * ここで範囲を確かめてから渡す（黙って切り捨てない）
+ */
+internal fun parseWriteValue(text: String, size: Int): Long? {
+    val v = text.trim().toLongOrNull() ?: return null
+    if (v < 0) return null
+    val max = when (size) {
+        1 -> 0xFFL
+        2 -> 0xFFFFL
+        else -> 0xFFFFFFFFL
+    }
+    return if (v <= max) v else null
+}
+
+/**
+ * メモリの範囲をファイルへ書き出すときの、読み取りの塊分け（readMemory は 1 回に最大でも
+ * 0x40000 バイトまでなので、それ以下の塊に分ける）。戻り値は（アドレス, 長さ）の並び
+ */
+internal fun memExportChunks(start: Long, length: Long, chunk: Int = 0x40000): List<Pair<Long, Int>> {
+    if (length <= 0 || chunk <= 0) return emptyList()
+    val out = ArrayList<Pair<Long, Int>>()
+    var done = 0L
+    while (done < length) {
+        val want = minOf(chunk.toLong(), length - done).toInt()
+        out += (start + done) to want
+        done += want
+    }
+    return out
+}
+
+/** メモリビューアのブックマーク（名前・アドレス・大きさ） */
+internal data class MvBookmark(val name: String, val address: Long, val size: Int)
+
+/**
+ * ブックマークの一覧を保存用の文字列にする（1 行 1 件「名前<TAB>アドレス<TAB>大きさ」。
+ * 名前の中のタブ・改行は空白に落とす）。decodeBookmarks と対
+ */
+internal fun encodeBookmarks(list: List<MvBookmark>): String =
+    list.joinToString("\n") { b ->
+        b.name.replace('\t', ' ').replace('\n', ' ').trim() + "\t" + b.address + "\t" + b.size
+    }
+
+/** encodeBookmarks の逆。形の合わない行は読み飛ばす（保存が壊れても一覧全体は失わない） */
+internal fun decodeBookmarks(text: String): List<MvBookmark> {
+    val out = ArrayList<MvBookmark>()
+    for (line in text.lines()) {
+        val parts = line.split('\t')
+        if (parts.size != 3) continue
+        val address = parts[1].trim().toLongOrNull() ?: continue
+        val size = parts[2].trim().toIntOrNull() ?: continue
+        if (address < 0 || (size != 1 && size != 2 && size != 4)) continue
+        out += MvBookmark(parts[0], address, size)
+    }
+    return out
+}
+
+/**
+ * メモリビューア（読み取りが主。書き込みは下記の 2 つだけ）。
  *   領域ごとに 16 進＋文字のダンプを見て、アドレスを入れて移動し、値を探す（絞り込みも）。
  *   読み出しは NativeLib.readMemory（コアの rawRead ＝ CPU から見える姿）と、検索は
- *   メモリ検索と同じ NativeLib.memSearch / memResults を使う。ビューア自体はメモリを
- *   書き換えない（memFreeze は呼ばない）。唯一の例外は検索結果から明示的に作る
- *   「チートとして保存」だけで、固定はチートファイル＋チートエンジン経由で効かせ、
- *   1 回だけの書き込みもその作成画面で確定したときだけ memWrite を 1 回呼ぶ。
+ *   メモリ検索と同じ NativeLib.memSearch / memResults を使う。ほかに、今の領域だけを
+ *   対象にしたバイト列検索（?? の任意桁つき）があり、こちらは readMemory を塊ごとに
+ *   裏で読む scanRegionForPattern で行い、一致へは前へ・次へで移る。
+ *   ビューアがメモリへ書くのは 2 つだけで、どちらもチートエンジンと同じ
+ *   NativeLib.memWrite を 1 回呼ぶだけ（別の仕組みは作らない。memFreeze は呼ばない）：
+ *   (1) 検索結果から明示的に作る「チートとして保存」の 1 回だけ書き込み（固定は
+ *   チートファイル＋チートエンジン経由）、(2) 値の書き込み（アドレスと大きさを決め、
+ *   実行前に確認ダイアログを挟む。ゲームが動いていないときは書けない）。
  *   ポーズの状態は変えず、メニューの既定の動きに従う。
  *   更新は 500 ミリ秒ごとに今見ている 1 ページ（最大 256 バイト）だけを読み直すので、
  *   エミュレーションを止めるほどの重さにはならない。
  */
-class MemoryViewerDialog(private val activity: androidx.appcompat.app.AppCompatActivity, private val cheatFile: File? = null, private val cheatLoadPath: (() -> String)? = null, private val onClose: () -> Unit) {
+class MemoryViewerDialog(private val activity: androidx.appcompat.app.AppCompatActivity, private val cheatFile: File? = null, private val cheatLoadPath: (() -> String)? = null, private val onExport: ((start: Long, length: Long) -> Unit)? = null, private val onClose: () -> Unit) {
     private data class Region(val name: String, val start: Long, val end: Long)
 
     private val gba = NativeLib.getPlatform() == 0
@@ -608,10 +803,13 @@ class MemoryViewerDialog(private val activity: androidx.appcompat.app.AppCompatA
         if (gba) String.format(Locale.US, "%08X", a) else String.format(Locale.US, "%04X", a)
 
     /** 今の検索の大きさでアドレスの値を読む（リトルエンディアン・符号なし） */
-    private fun readValue(addr: Long): Long {
-        val b = NativeLib.readMemory(addr, searchSize) ?: return 0
+    private fun readValue(addr: Long): Long = readValueAt(addr, searchSize)
+
+    /** 大きさを指定して読む（ウォッチリスト用。組み立ては readValue と同じリトルエンディアン） */
+    private fun readValueAt(addr: Long, size: Int): Long {
+        val b = NativeLib.readMemory(addr, size) ?: return 0
         var v = 0L
-        for (i in searchSize - 1 downTo 0) {
+        for (i in size - 1 downTo 0) {
             val byte = if (i < b.size) b[i].toInt() and 0xFF else 0
             v = (v shl 8) or byte.toLong()
         }
@@ -636,10 +834,12 @@ class MemoryViewerDialog(private val activity: androidx.appcompat.app.AppCompatA
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         }
         val goBtn = android.widget.Button(ctx).apply { setText(R.string.mv_go) }
+        val writeBtn = android.widget.Button(ctx).apply { setText(R.string.mv_write) }
         val addrRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(addrInput, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(goBtn)
+            addView(writeBtn)
         }
         val prevBtn = android.widget.Button(ctx).apply { setText(R.string.mv_prev) }
         val nextBtn = android.widget.Button(ctx).apply { setText(R.string.mv_next) }
@@ -655,6 +855,46 @@ class MemoryViewerDialog(private val activity: androidx.appcompat.app.AppCompatA
             textSize = 11.5f
         }
 
+        // ---- 領域内のバイト列検索の状態（探す対象は今選んでいる領域だけ） ----
+        val patternMatches = ArrayList<Long>()
+        var patternPos = -1
+        var patternLen = 0
+        var patternTruncated = false
+        var patternGen = 0 // 検索の世代。領域を変えた・閉じた・探し直したときに増やし、古い検索の結果を捨てる
+        val patternInput = EditText(ctx).apply {
+            setHint(R.string.mv_pattern_hint)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        val patternGoBtn = android.widget.Button(ctx).apply { setText(R.string.mv_pattern_search) }
+        val patternPrevBtn = android.widget.Button(ctx).apply { setText(R.string.mv_prev) }
+        val patternNextBtn = android.widget.Button(ctx).apply { setText(R.string.mv_next) }
+        val patternStatus = TextView(ctx)
+
+        /** 今のページに含まれる一致へ、バイトごとに色を付ける（dumpText の行の組み立てと桁位置を合わせる） */
+        fun highlightDump() {
+            if (patternMatches.isEmpty() || patternLen <= 0) return
+            val bytes = lastBytes ?: return
+            val t = dump.text ?: return
+            val addrLen = if (gba) 8 else 4
+            val lineLen = addrLen + 70 // アドレス＋空白2＋16バイト×3＋" |"＋16文字＋"|\n"
+            val sp = android.text.SpannableString(t)
+            val color = android.graphics.Color.argb(0x66, 0xFF, 0x8F, 0x00)
+            var applied = false
+            for (a in patternMatches) {
+                for (k in 0 until patternLen) {
+                    val ba = a + k
+                    if (ba < addr || ba >= addr + bytes.size) continue
+                    val rel = (ba - addr).toInt()
+                    val charPos = (rel / 16) * lineLen + addrLen + 2 + (rel % 16) * 3
+                    if (charPos + 2 <= sp.length) {
+                        sp.setSpan(android.text.style.BackgroundColorSpan(color), charPos, charPos + 2, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        applied = true
+                    }
+                }
+            }
+            if (applied) dump.text = sp
+        }
+
         lateinit var refreshDump: (Boolean) -> Unit
         refreshDump = { force ->
             val region = regions[regionIdx]
@@ -664,6 +904,7 @@ class MemoryViewerDialog(private val activity: androidx.appcompat.app.AppCompatA
                 if (force || lastBytes == null || !bytes.contentEquals(lastBytes)) {
                     lastBytes = bytes
                     dump.text = dumpText(addr, bytes)
+                    highlightDump()
                     pageLabel.text = "${fmtAddr(addr)} – ${fmtAddr(addr + size - 1)}"
                 }
             }
@@ -679,6 +920,68 @@ class MemoryViewerDialog(private val activity: androidx.appcompat.app.AppCompatA
             refreshDump(true)
             return true
         }
+
+        // ---- 領域内のバイト列検索（今の領域だけを裏で少しずつ読む。読み取り専用で、書き込みはしない） ----
+        fun showPatternPos() {
+            if (patternPos in patternMatches.indices) {
+                patternStatus.text = ctx.getString(R.string.mv_pattern_pos, patternPos + 1, patternMatches.size, fmtAddr(patternMatches[patternPos])) +
+                    (if (patternTruncated) "\n" + ctx.getString(R.string.mv_pattern_too_many, PATTERN_MAX_MATCHES) else "")
+            }
+        }
+
+        fun gotoPatternMatch(delta: Int) {
+            if (patternMatches.isEmpty()) {
+                patternStatus.setText(R.string.mv_pattern_none)
+                return
+            }
+            patternPos = if (patternPos < 0) {
+                if (delta > 0) 0 else patternMatches.lastIndex
+            } else {
+                ((patternPos + delta) % patternMatches.size + patternMatches.size) % patternMatches.size // 端では先頭・末尾へ回る
+            }
+            jumpTo(patternMatches[patternPos])
+            showPatternPos()
+        }
+
+        patternGoBtn.setOnClickListener {
+            val parsed = parseBytePattern(patternInput.text.toString())
+            if (parsed == null) {
+                patternInput.error = ctx.getString(R.string.mv_pattern_bad)
+                return@setOnClickListener
+            }
+            val (pat, msk) = parsed
+            val region = regions[regionIdx]
+            val gen = ++patternGen
+            patternLen = pat.size
+            patternTruncated = false
+            patternMatches.clear()
+            patternPos = -1
+            patternStatus.setText(R.string.mv_pattern_searching)
+            // 領域が大きい（GBA の ROM は 32MB）と 1 回で読むと固まるので、裏で塊ごとに読む。
+            // 読み取り自体（readMemory）も 1 回ごとにコアのロックを取るので、塊の合間に割り込める
+            Thread {
+                val (found, truncated) = scanRegionForPattern(
+                    read = { a, s -> NativeLib.readMemory(a, s) },
+                    start = region.start, end = region.end,
+                    pattern = pat, mask = msk, maxMatches = PATTERN_MAX_MATCHES,
+                    shouldContinue = { gen == patternGen && !closed },
+                )
+                handler.post {
+                    if (gen != patternGen || closed) return@post
+                    patternMatches.addAll(found)
+                    if (patternMatches.isEmpty()) {
+                        patternStatus.setText(R.string.mv_pattern_none)
+                    } else {
+                        patternTruncated = truncated
+                        patternPos = 0
+                        jumpTo(patternMatches[0])
+                        showPatternPos()
+                    }
+                }
+            }.apply { isDaemon = true }.start()
+        }
+        patternPrevBtn.setOnClickListener { gotoPatternMatch(-1) }
+        patternNextBtn.setOnClickListener { gotoPatternMatch(1) }
 
         // ---- チートとして保存（検索結果から作る。この画面で明示的に確定したときだけ書く） ----
         fun cheatForm(a: Long, cur: Long) {
@@ -755,16 +1058,75 @@ class MemoryViewerDialog(private val activity: androidx.appcompat.app.AppCompatA
             dialog.show()
         }
 
-        // 検索結果を押したとき：チートとして保存するか、ダンプで見るか
+        // ---- 値の書き込み（チートエンジンと同じ NativeLib.memWrite で 1 回だけ書く） ----
+        fun writeForm(a: Long) {
+            // ゲームが動いていない（コアが無い）ときは書けない。memWrite 自体もコア無しでは何もしないが、
+            // 押せてしまう見た目にしないため、入口ではっきり断る
+            if (NativeLib.getPlatform() < 0) {
+                Toast.makeText(ctx, R.string.mv_write_no_game, Toast.LENGTH_LONG).show()
+                return
+            }
+            val cur = readValue(a)
+            val formPad = (16 * d).toInt()
+            val form = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(formPad, formPad / 2, formPad, 0)
+            }
+            val valueInput = EditText(ctx).apply {
+                setHint(R.string.mv_cheat_value_hint)
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                setText(cur.toString())
+            }
+            form.addView(TextView(ctx).apply { text = "${fmtAddr(a)} = $cur" })
+            form.addView(valueInput)
+            form.addView(TextView(ctx).apply { text = ctx.getString(R.string.mv_write_size, searchSize) })
+            val dialog = PadDialog(ctx)
+                .setTitle(R.string.mv_write)
+                .setView(form)
+                .setPositiveButton(android.R.string.ok, null)
+                .setNegativeButton(android.R.string.cancel, null)
+                .create()
+            dialog.setOnShowListener {
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    val v = parseWriteValue(valueInput.text.toString(), searchSize)
+                    if (v == null) {
+                        valueInput.error = ctx.getString(R.string.mem_need_value)
+                        return@setOnClickListener
+                    }
+                    dialog.dismiss()
+                    // 書き込みはゲームを止めることがあるので、実行前にもう一度だけ確認する
+                    PadDialog(ctx)
+                        .setTitle(R.string.mv_write)
+                        .setMessage(ctx.getString(R.string.mv_write_confirm, fmtAddr(a), cur, v, searchSize))
+                        .setPositiveButton(R.string.mv_write) { _, _ ->
+                            if (NativeLib.getPlatform() < 0) {
+                                Toast.makeText(ctx, R.string.mv_write_no_game, Toast.LENGTH_LONG).show()
+                                return@setPositiveButton
+                            }
+                            NativeLib.memWrite(a, searchSize, v)
+                            Toast.makeText(ctx, R.string.mv_write_done, Toast.LENGTH_SHORT).show()
+                            lastBytes = null
+                            refreshDump(true)
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                }
+            }
+            dialog.show()
+        }
+
+        // 検索結果を押したとき：ダンプで見るか、値を書き込むか、チートとして保存するか
         fun resultActions(a: Long) {
             val cur = readValue(a)
-            val b = PadDialog(ctx)
-                .setTitle(fmtAddr(a))
-                .setMessage("${fmtAddr(a)} = $cur")
-            if (cheatFile != null) b.setPositiveButton(R.string.mv_save_cheat) { _, _ -> cheatForm(a, cur) }
-            b.setNeutralButton(R.string.mv_show_dump) { _, _ -> jumpTo(a) }
-            b.setNegativeButton(android.R.string.cancel, null)
-            b.show()
+            val items = ArrayList<Pair<String, () -> Unit>>()
+            items += ctx.getString(R.string.mv_show_dump) to { jumpTo(a) }
+            items += ctx.getString(R.string.mv_write) to { writeForm(a) }
+            if (cheatFile != null) items += ctx.getString(R.string.mv_save_cheat) to { cheatForm(a, cur) }
+            PadDialog(ctx)
+                .setTitle("${fmtAddr(a)} = $cur")
+                .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
         }
 
         goBtn.setOnClickListener {
@@ -772,6 +1134,15 @@ class MemoryViewerDialog(private val activity: androidx.appcompat.app.AppCompatA
             val v = t.toLongOrNull(16)
             if (v == null || !jumpTo(v)) addrInput.error = ctx.getString(R.string.mv_bad_address)
         }
+        // アドレス欄のアドレスへ書き込む（値は writeForm が聞く。ゲームが動いていないときは押せないようにする）
+        writeBtn.setOnClickListener {
+            val t = addrInput.text.toString().trim().removePrefix("0x").removePrefix("0X")
+            val v = t.toLongOrNull(16)
+            if (v == null || regions.none { v >= it.start && v < it.end }) {
+                addrInput.error = ctx.getString(R.string.mv_bad_address)
+            } else writeForm(v)
+        }
+        if (NativeLib.getPlatform() < 0) writeBtn.isEnabled = false
         prevBtn.setOnClickListener {
             val region = regions[regionIdx]
             addr = maxOf(region.start, addr - PAGE_SIZE)
@@ -791,6 +1162,11 @@ class MemoryViewerDialog(private val activity: androidx.appcompat.app.AppCompatA
                     regionIdx = pos
                     addr = regions[pos].start
                     lastBytes = null
+                    // バイト列検索の結果は前の領域のものなので捨てる（走っている検索も世代を進めて無効にする）
+                    patternGen++
+                    patternMatches.clear()
+                    patternPos = -1
+                    patternStatus.text = ""
                     refreshDump(true)
                 }
             }
@@ -884,10 +1260,237 @@ class MemoryViewerDialog(private val activity: androidx.appcompat.app.AppCompatA
             })
         }
 
+        // ---- ブックマーク（名前・アドレス・大きさ）。アドレスはゲームごとに意味が違うので、
+        // 保存もゲームごと（チートファイルの場所を鍵にする。チートファイルが無いときは共通の置き場） ----
+        val bookmarkPrefs = ctx.getSharedPreferences("mv_bookmarks", android.content.Context.MODE_PRIVATE)
+        val bookmarkKey = "mvb:" + (cheatFile?.absolutePath ?: "global")
+        fun loadBookmarks(): MutableList<MvBookmark> =
+            decodeBookmarks(bookmarkPrefs.getString(bookmarkKey, "") ?: "").toMutableList()
+        fun saveBookmarks(list: List<MvBookmark>) {
+            bookmarkPrefs.edit().putString(bookmarkKey, encodeBookmarks(list)).apply()
+        }
+        val bookmarkAddBtn = android.widget.Button(ctx).apply { setText(R.string.mv_bookmark_add) }
+        val bookmarkListBtn = android.widget.Button(ctx).apply { setText(R.string.mv_bookmarks) }
+        val bookmarkRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(bookmarkAddBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(bookmarkListBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        bookmarkAddBtn.setOnClickListener {
+            val t = addrInput.text.toString().trim().removePrefix("0x").removePrefix("0X")
+            val v = t.toLongOrNull(16)
+            if (v == null || regions.none { v >= it.start && v < it.end }) {
+                addrInput.error = ctx.getString(R.string.mv_bad_address)
+                return@setOnClickListener
+            }
+            val nameInput = EditText(ctx).apply {
+                setHint(R.string.mv_bookmark_name)
+                inputType = android.text.InputType.TYPE_CLASS_TEXT
+                setText(fmtAddr(v))
+            }
+            PadDialog(ctx)
+                .setTitle(R.string.mv_bookmark_add)
+                .setView(nameInput)
+                .setPositiveButton(android.R.string.ok) { _, _ ->
+                    val list = loadBookmarks()
+                    list += MvBookmark(nameInput.text.toString().trim().ifEmpty { fmtAddr(v) }, v, searchSize)
+                    saveBookmarks(list)
+                    Toast.makeText(ctx, R.string.mv_bookmark_added, Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+        bookmarkListBtn.setOnClickListener {
+            val list = loadBookmarks()
+            if (list.isEmpty()) {
+                Toast.makeText(ctx, R.string.mv_bookmark_none, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val labels = list.map { b -> b.name + "  " + fmtAddr(b.address) + " (" + ctx.getString(R.string.bytes_n, b.size) + ")" }
+            PadDialog(ctx)
+                .setTitle(R.string.mv_bookmarks)
+                .setItems(labels.toTypedArray()) { _, which ->
+                    val b = list[which]
+                    val actions = listOf(
+                        ctx.getString(R.string.mv_show_dump) to {
+                            // 大きさもブックマークのものに戻す（ラジオの表示も合わせる）
+                            sizeGroup.check(b.size)
+                            searchSize = b.size
+                            jumpTo(b.address)
+                            Unit
+                        },
+                        ctx.getString(R.string.rom_delete) to {
+                            val cur = loadBookmarks()
+                            cur.removeAll { it.name == b.name && it.address == b.address && it.size == b.size }
+                            saveBookmarks(cur)
+                            Unit
+                        }
+                    )
+                    PadDialog(ctx)
+                        .setTitle(b.name)
+                        .setItems(actions.map { it.first }.toTypedArray()) { _, w2 -> actions[w2].second() }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+
+        // ---- ウォッチリスト（アドレスを固定して、値をいつも見えるようにする）。
+        // 保存先はブックマークと同じ方針（ゲームごと。チートファイルの場所を鍵にする）で、同じ設定ファイルに置く。
+        // 値の読み直しは 500 ミリ秒の更新に相乗りし、件数に上限があるので、読み直しの足しにはならない ----
+        val watchKey = "mvw:" + (cheatFile?.absolutePath ?: "global")
+        fun loadWatches(): MutableList<MvBookmark> =
+            decodeBookmarks(bookmarkPrefs.getString(watchKey, "") ?: "").toMutableList()
+        fun saveWatches(list: List<MvBookmark>) {
+            bookmarkPrefs.edit().putString(watchKey, encodeBookmarks(list)).apply()
+        }
+        val watchBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val watchRowViews = ArrayList<TextView>()
+        var watchEntries: List<MvBookmark> = loadWatches()
+        val watchPrev = HashMap<Int, Long>()
+        fun updateWatches() {
+            val flash = android.graphics.Color.argb(0x66, 0xFF, 0x8F, 0x00)
+            watchEntries.forEachIndexed { idx, w ->
+                val row = watchRowViews.getOrNull(idx) ?: return@forEachIndexed
+                val v = readValueAt(w.address, w.size)
+                row.text = w.name + "  " + fmtAddr(w.address) + " = " + v
+                val prev = watchPrev[idx]
+                if (prev != null && prev != v) row.setBackgroundColor(flash) else row.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                watchPrev[idx] = v
+            }
+        }
+        fun rebuildWatches() {
+            watchBox.removeAllViews()
+            watchRowViews.clear()
+            watchPrev.clear()
+            watchEntries.forEachIndexed { idx, w ->
+                val row = TextView(ctx).apply {
+                    typeface = android.graphics.Typeface.MONOSPACE
+                    textSize = 12f
+                    setPadding(0, (2 * d).toInt(), 0, (2 * d).toInt())
+                    setOnClickListener {
+                        val actions = listOf(
+                            ctx.getString(R.string.mv_show_dump) to { sizeGroup.check(w.size); searchSize = w.size; jumpTo(w.address); Unit },
+                            ctx.getString(R.string.rom_delete) to {
+                                val cur = loadWatches()
+                                cur.removeAll { it.name == w.name && it.address == w.address && it.size == w.size }
+                                saveWatches(cur)
+                                watchEntries = cur
+                                rebuildWatches()
+                                Unit
+                            }
+                        )
+                        PadDialog(ctx)
+                            .setTitle(w.name)
+                            .setItems(actions.map { it.first }.toTypedArray()) { _, w2 -> actions[w2].second() }
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .show()
+                    }
+                }
+                watchRowViews += row
+                watchBox.addView(row)
+            }
+            updateWatches()
+        }
+        val watchAddBtn = android.widget.Button(ctx).apply { setText(R.string.mv_watch_add) }
+        watchAddBtn.setOnClickListener {
+            val t = addrInput.text.toString().trim().removePrefix("0x").removePrefix("0X")
+            val v = t.toLongOrNull(16)
+            if (v == null || regions.none { v >= it.start && v < it.end }) {
+                addrInput.error = ctx.getString(R.string.mv_bad_address)
+                return@setOnClickListener
+            }
+            val cur = loadWatches()
+            if (cur.size >= MAX_WATCHES) {
+                Toast.makeText(ctx, ctx.getString(R.string.mv_watch_limit, MAX_WATCHES), Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val nameInput = EditText(ctx).apply {
+                setHint(R.string.mv_bookmark_name)
+                inputType = android.text.InputType.TYPE_CLASS_TEXT
+                setText(fmtAddr(v))
+            }
+            PadDialog(ctx)
+                .setTitle(R.string.mv_watch_add)
+                .setView(nameInput)
+                .setPositiveButton(android.R.string.ok) { _, _ ->
+                    cur += MvBookmark(nameInput.text.toString().trim().ifEmpty { fmtAddr(v) }, v, searchSize)
+                    saveWatches(cur)
+                    watchEntries = cur
+                    rebuildWatches()
+                    Toast.makeText(ctx, R.string.mv_watch_added, Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+        // ---- メモリの範囲をファイルへ書き出す（生のバイナリ）。範囲はアドレス欄と長さで決め、
+        // 実際のファイル選びと書き込みは、呼び出し側（EmulatorActivity の SAF）が担う ----
+        val exportBtn = android.widget.Button(ctx).apply { setText(R.string.mv_export) }
+        if (onExport == null) exportBtn.isEnabled = false
+        exportBtn.setOnClickListener {
+            val form = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(pad, pad / 2, pad, 0)
+            }
+            val startInput = EditText(ctx).apply {
+                setHint(R.string.mv_address_hint)
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                setText(addrInput.text.toString().ifBlank { fmtAddr(addr).removePrefix("0x") })
+            }
+            val lengthInput = EditText(ctx).apply {
+                setHint(R.string.mv_export_length)
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                setText(PAGE_SIZE.toString())
+            }
+            form.addView(startInput)
+            form.addView(lengthInput)
+            val dialog = PadDialog(ctx)
+                .setTitle(R.string.mv_export)
+                .setView(form)
+                .setPositiveButton(android.R.string.ok, null)
+                .setNegativeButton(android.R.string.cancel, null)
+                .create()
+            dialog.setOnShowListener {
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    val s = startInput.text.toString().trim().removePrefix("0x").removePrefix("0X").toLongOrNull(16)
+                    val len = lengthInput.text.toString().trim().toLongOrNull()
+                    if (s == null || regions.none { s >= it.start && s < it.end }) {
+                        startInput.error = ctx.getString(R.string.mv_bad_address)
+                        return@setOnClickListener
+                    }
+                    if (len == null || len < 1 || len > 0x1000000L) {
+                        lengthInput.error = ctx.getString(R.string.mv_export_bad)
+                        return@setOnClickListener
+                    }
+                    dialog.dismiss()
+                    onExport?.invoke(s, len)
+                }
+            }
+            dialog.show()
+        }
+        val watchRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(watchAddBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(exportBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        rebuildWatches()
+
         root.addView(spinner)
         root.addView(addrRow)
+        root.addView(bookmarkRow)
+        root.addView(watchRow)
+        root.addView(watchBox)
         root.addView(pageRow)
         root.addView(dump)
+        root.addView(patternInput)
+        root.addView(LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(patternGoBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(patternPrevBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(patternNextBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        })
+        root.addView(patternStatus)
         root.addView(value)
         root.addView(sizeGroup)
         root.addView(grid)
@@ -899,6 +1502,7 @@ class MemoryViewerDialog(private val activity: androidx.appcompat.app.AppCompatA
             override fun run() {
                 if (closed) return
                 refreshDump(false)
+                updateWatches()
                 if (resultRows.isNotEmpty()) {
                     val r = NativeLib.memResults(searchSize, 200)
                     val now = HashMap<Long, Long>()
@@ -951,6 +1555,8 @@ class MemoryViewerDialog(private val activity: androidx.appcompat.app.AppCompatA
     private companion object {
         const val PAGE_SIZE = 256
         const val REFRESH_MS = 500L
+        const val PATTERN_MAX_MATCHES = 4096 // バイト列検索で覚える一致の上限（多すぎる場合は打ち切って知らせる）
+        const val MAX_WATCHES = 32 // ウォッチリストの上限（500 ミリ秒ごとの読み直しに相乗りするため、増やしすぎない）
     }
 }
 

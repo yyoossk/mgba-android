@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setpreview_guide">Pratinjau layar game dengan pengaturan saat ini. Hanya sebagai panduan.</string>
+    <string name="setpreview_fx_not_shown">Efek layar ini tidak ditampilkan dalam pratinjau.</string>
+    <string name="setpreview_no_image">Belum ada tangkapan layar, jadi pola contoh yang ditampilkan.</string>
+</resources>

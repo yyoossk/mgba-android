@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_sched_title">مزامنة مجدولة</string>
+    <string name="sync_sched_summary_off">غير مجدولة</string>
+    <string name="sync_sched_summary_on">كل يوم في %1$s</string>
+    <string name="sync_sched_enable_title">المزامنة في وقت محدد</string>
+    <string name="sync_sched_enable_summary">في الوقت المحدد، يزامن كل الوجهات المعدّة، تمامًا مثل "المزامنة الآن".</string>
+    <string name="sync_sched_time_title">الوقت</string>
+</resources>

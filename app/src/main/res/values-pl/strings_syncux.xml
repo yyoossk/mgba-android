@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_conflict_where">Miejsce docelowe: %1$s / %2$s</string>
+    <string name="sync_conflict_local_device">To urządzenie (%1$s): %2$s</string>
+    <string name="sync_test_speed">Prędkość: ok. %1$s/s</string>
+    <string name="sync_test_speed_failed">Prędkość: nie udało się zmierzyć</string>
+    <string name="sync_fix_open_settings">Otwórz ustawienia</string>
+    <string name="sync_fix_notsignedin">Zaloguj się w ustawieniach synchronizacji Dysku Google.</string>
+    <string name="sync_fix_accountpending">Dokończ potwierdzanie zmiany konta w ustawieniach synchronizacji Dysku Google.</string>
+    <string name="sync_fix_auth_cloud">Zaloguj się ponownie w ustawieniach synchronizacji Dysku Google.</string>
+    <string name="sync_fix_auth_nas">Sprawdź nazwę użytkownika i hasło w ustawieniach synchronizacji NAS.</string>
+    <string name="sync_fix_auth_folder">Uprawnienie do folderu mogło zostać utracone. Wybierz folder ponownie w ustawieniach synchronizacji folderów.</string>
+    <string name="sync_fix_unreachable_cloud">Sprawdź, czy to urządzenie ma połączenie z internetem.</string>
+    <string name="sync_fix_unreachable_nas">Sprawdź adres serwera i czy to urządzenie jest w tej samej sieci co NAS.</string>
+    <string name="sync_fix_unreachable_folder">Nie udało się uzyskać dostępu do folderu. Sprawdź pamięć lub wybierz folder ponownie w ustawieniach synchronizacji folderów.</string>
+    <string name="sync_fix_notfound_nas">Sprawdź ścieżkę folderu synchronizacji w ustawieniach synchronizacji NAS.</string>
+    <string name="sync_fix_notfound_folder">Nie znaleziono folderu. Wybierz folder ponownie w ustawieniach synchronizacji folderów.</string>
+    <string name="sync_fix_notconfigured">Skonfiguruj to miejsce docelowe synchronizacji w ustawieniach.</string>
+    <string name="sync_fix_space">Zwolnij miejsce w miejscu docelowym lub usuń stare wersje z historii synchronizacji.</string>
+</resources>

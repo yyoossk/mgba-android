@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="libpanel_tab_resume">Continuar</string>
+    <string name="libpanel_tab_sync">Sincronizar</string>
+    <string name="libpanel_resume">Seguir jugando</string>
+    <string name="libpanel_recent">Jugados recientemente</string>
+    <string name="libpanel_no_history">Aún no has jugado a ningún juego</string>
+    <string name="libpanel_sync_never">Aún no sincronizado</string>
+    <string name="libpanel_conflicts">%1$d conflictos sin resolver</string>
+    <string name="libpanel_tab_update">Actualizar</string>
+    <string name="libpanel_tab_saves">Guardados</string>
+    <string name="libpanel_no_selection">No hay ningún juego seleccionado en la biblioteca</string>
+    <string name="libpanel_backup_now">Hacer copia ahora</string>
+    <string name="libpanel_save_title">Guardado de batería</string>
+    <string name="libpanel_backups_count">%1$d copias</string>
+    <string name="libpanel_search_clear">Borrar</string>
+    <string name="libpanel_tab_organize">Organizar</string>
+    <string name="libpanel_tab_sort">Orden y filtros</string>
+    <string name="libpanel_sort_unavailable">El orden y los filtros se cambian en la pantalla superior</string>
+    <string name="libpanel_unhide">Mostrar</string>
+    <string name="libpanel_tab_plugins">Complementos y parches</string>
+    <string name="libpanel_tab_shortcuts">Accesos directos</string>
+    <string name="libpanel_tab_rename">Nombre visible</string>
+    <string name="libpanel_tab_nettest">Prueba de conexión</string>
+    <string name="libpanel_tab_covers">Portadas</string>
+    <string name="libpanel_tab_states">Fotos de estados</string>
+    <string name="libpanel_col_reorder">Reordenar dentro de %1$s</string>
+    <string name="libpanel_cheat_name">Nombre</string>
+    <string name="libpanel_cheat_codes">Códigos</string>
+    <string name="libpanel_state_note">Toca un estado para iniciar el juego desde él</string>
+    <string name="libpanel_state_none">No hay estados guardados</string>
+    <string name="libpanel_cover_default">Portada predeterminada</string>
+    <string name="libpanel_cover_set">Usar como portada</string>
+    <string name="libpanel_cover_now">Portada: %1$s</string>
+    <string name="libpanel_net_relay">Servidor de retransmisión</string>
+    <string name="libpanel_net_method">Método</string>
+    <string name="libpanel_net_test">Probar conexión</string>
+    <string name="libpanel_net_testing">Probando…</string>
+    <string name="libpanel_net_ok">Conectado: %1$s (%2$d ms)</string>
+    <string name="libpanel_net_ng">No se pudo conectar</string>
+    <string name="libpanel_net_unset">No hay servidor de retransmisión configurado</string>
+    <string name="libpanel_rename_now">Nombre actual: %1$s</string>
+    <string name="libpanel_remove">Quitar</string>
+    <string name="libpanel_fav_reorder">Reordenar favoritos</string>
+    <string name="libpanel_sync_running_title">Sincronizando…</string>
+    <string name="libpanel_sync_counts">%1$d / %2$d archivos</string>
+</resources>

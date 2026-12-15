@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_manage_title">لقطات الشاشة والتسجيلات</string>
+    <string name="menu_missing_games">الألعاب المفقودة</string>
+    <string name="media_section_shots">لقطات الشاشة</string>
+    <string name="media_section_movies">التسجيلات</string>
+    <string name="media_empty">لا توجد لقطات شاشة أو تسجيلات بعد</string>
+    <string name="media_delete_confirm">حذف \"%1$s\"؟</string>
+    <string name="media_deleted">تم الحذف</string>
+    <string name="media_open_failed">تعذر فتحه</string>
+    <string name="missing_note">تظهر هذه الألعاب في المكتبة، ولكن لم يتم العثور على ملفاتها. يتم التحقق منها مرة أخرى عند كل فتح لهذه الشاشة.</string>
+    <string name="missing_empty">لا توجد ألعاب مفقودة</string>
+    <string name="missing_checking">جارٍ التحقق…</string>
+    <string name="missing_remove">إزالة من القائمة</string>
+    <string name="missing_remove_confirm">إزالة \"%1$s\" من القائمة؟ لن يتم حذف بيانات الحفظ والبيانات الأخرى.</string>
+    <string name="missing_removed">تمت الإزالة من القائمة</string>
+    <string name="missing_rescan">بحث مرة أخرى</string>
+    <string name="missing_from_folder">من مجلد</string>
+    <string name="pg_screenshotStamp_title">اسم اللعبة في لقطات الشاشة</string>
+    <string name="pg_screenshotStamp_summary">يطبع اسم اللعبة والتاريخ والوقت في زاوية كل لقطة شاشة</string>
+    <string name="media_make_gif">إنشاء GIF</string>
+    <string name="media_gif_start">البداية (ثوانٍ)</string>
+    <string name="media_gif_length">المدة (ثوانٍ)</string>
+    <string name="media_gif_size">الحجم</string>
+    <string name="media_gif_size_full">الحجم الأصلي</string>
+    <string name="media_gif_size_half">نصف الحجم</string>
+    <string name="media_gif_creating">جارٍ إنشاء GIF…</string>
+    <string name="media_gif_progress">%1$d / %2$d إطار</string>
+    <string name="media_gif_failed">تعذر إنشاء GIF</string>
+</resources>

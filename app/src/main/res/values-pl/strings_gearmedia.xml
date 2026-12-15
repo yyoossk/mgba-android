@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_manage_title">Zrzuty ekranu i nagrania</string>
+    <string name="menu_missing_games">Brakujące gry</string>
+    <string name="media_section_shots">Zrzuty ekranu</string>
+    <string name="media_section_movies">Nagrania</string>
+    <string name="media_empty">Brak zrzutów ekranu i nagrań</string>
+    <string name="media_delete_confirm">Usunąć \"%1$s\"?</string>
+    <string name="media_deleted">Usunięto</string>
+    <string name="media_open_failed">Nie udało się otworzyć</string>
+    <string name="missing_note">Te gry są w bibliotece, ale nie znaleziono ich plików. Są sprawdzane ponownie przy każdym otwarciu tego ekranu.</string>
+    <string name="missing_empty">Brak brakujących gier</string>
+    <string name="missing_checking">Sprawdzanie…</string>
+    <string name="missing_remove">Usuń z listy</string>
+    <string name="missing_remove_confirm">Usunąć \"%1$s\" z listy? Zapisy i inne dane nie zostaną usunięte.</string>
+    <string name="missing_removed">Usunięto z listy</string>
+    <string name="missing_rescan">Szukaj ponownie</string>
+    <string name="missing_from_folder">Z folderu</string>
+    <string name="pg_screenshotStamp_title">Nazwa gry na zrzutach ekranu</string>
+    <string name="pg_screenshotStamp_summary">Umieszcza nazwę gry oraz datę i godzinę w rogu każdego zrzutu ekranu</string>
+    <string name="media_make_gif">Utwórz GIF</string>
+    <string name="media_gif_start">Początek (sekundy)</string>
+    <string name="media_gif_length">Długość (sekundy)</string>
+    <string name="media_gif_size">Rozmiar</string>
+    <string name="media_gif_size_full">Rozmiar oryginalny</string>
+    <string name="media_gif_size_half">Połowa rozmiaru</string>
+    <string name="media_gif_creating">Tworzenie GIF-a…</string>
+    <string name="media_gif_progress">%1$d / %2$d klatek</string>
+    <string name="media_gif_failed">Nie udało się utworzyć GIF-a</string>
+</resources>

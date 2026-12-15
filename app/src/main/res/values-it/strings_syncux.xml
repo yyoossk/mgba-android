@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_conflict_where">Destinazione: %1$s / %2$s</string>
+    <string name="sync_conflict_local_device">Questo dispositivo (%1$s): %2$s</string>
+    <string name="sync_test_speed">Velocità: circa %1$s/s</string>
+    <string name="sync_test_speed_failed">Velocità: impossibile da misurare</string>
+    <string name="sync_fix_open_settings">Apri impostazioni</string>
+    <string name="sync_fix_notsignedin">Accedi dalle impostazioni di sincronizzazione di Google Drive.</string>
+    <string name="sync_fix_accountpending">Completa la conferma del cambio di account nelle impostazioni di sincronizzazione di Google Drive.</string>
+    <string name="sync_fix_auth_cloud">Accedi di nuovo dalle impostazioni di sincronizzazione di Google Drive.</string>
+    <string name="sync_fix_auth_nas">Controlla nome utente e password nelle impostazioni di sincronizzazione del NAS.</string>
+    <string name="sync_fix_auth_folder">L\'autorizzazione per la cartella potrebbe essere andata persa. Scegli di nuovo la cartella nelle impostazioni di sincronizzazione delle cartelle.</string>
+    <string name="sync_fix_unreachable_cloud">Controlla che questo dispositivo sia connesso a internet.</string>
+    <string name="sync_fix_unreachable_nas">Controlla l\'indirizzo del server e che questo dispositivo sia sulla stessa rete del NAS.</string>
+    <string name="sync_fix_unreachable_folder">Impossibile raggiungere la cartella. Controlla l\'archiviazione o scegli di nuovo la cartella nelle impostazioni di sincronizzazione delle cartelle.</string>
+    <string name="sync_fix_notfound_nas">Controlla il percorso della cartella di sincronizzazione nelle impostazioni di sincronizzazione del NAS.</string>
+    <string name="sync_fix_notfound_folder">Cartella non trovata. Scegli di nuovo la cartella nelle impostazioni di sincronizzazione delle cartelle.</string>
+    <string name="sync_fix_notconfigured">Configura questa destinazione di sincronizzazione nelle impostazioni.</string>
+    <string name="sync_fix_space">Libera spazio nella destinazione o elimina le versioni precedenti dalla cronologia di sincronizzazione.</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_search_title">Rechercher dans les paramètres</string>
+    <string name="settings_search_hint">Saisissez des mots pour trouver un réglage</string>
+    <string name="settings_search_empty">Aucun réglage trouvé</string>
+    <string name="settings_reset_item_msg">Réinitialiser ce réglage à sa valeur par défaut ? Action irréversible.</string>
+</resources>

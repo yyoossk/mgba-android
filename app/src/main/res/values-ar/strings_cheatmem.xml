@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cheat_group">المجموعة</string>
+    <string name="cheat_group_hint">اسم المجموعة (مجلد)</string>
+    <string name="cheat_group_pick">اختيار مجموعة موجودة</string>
+    <string name="cheat_group_none">(بدون مجموعة)</string>
+    <string name="cheat_export_dropped_group">كان لدى %1$d من الغش مجموعة لا يستطيع تنسيق libretro حملها، لذا تُركت خارج التصدير</string>
+    <string name="cheat_transfer_export">تصدير للنقل</string>
+    <string name="cheat_transfer_import">استيراد ملف نقل</string>
+    <string name="cheat_transfer_add">إضافة</string>
+    <string name="cheat_transfer_confirm">إضافة %1$d من الغش من الملف إلى غش هذه اللعبة؟ سيبقى الترتيب والمجموعات كما هي في الملف.</string>
+    <string name="cheat_transfer_bad">هذا الملف ليس ملف غش يمكن لهذا التطبيق قراءته. لم يتم استيراد أي شيء.</string>
+    <string name="cheat_transfer_done">تم استيراد %1$d من الغش</string>
+    <string name="mv_pattern_hint">نمط البايتات (ست عشري، ?? = أي)</string>
+    <string name="mv_pattern_search">البحث في المنطقة</string>
+    <string name="mv_pattern_bad">أدخل بايتات بصيغة ست عشرية، مثال 3F A0 ?? C1</string>
+    <string name="mv_pattern_none">لا توجد نتائج مطابقة في هذه المنطقة</string>
+    <string name="mv_pattern_searching">جارٍ البحث…</string>
+    <string name="mv_pattern_pos">النتيجة %1$d من %2$d: %3$s</string>
+    <string name="mv_pattern_too_many">نتائج مطابقة كثيرة جدًا؛ توقف عند %1$d</string>
+    <string name="mv_write">كتابة القيمة</string>
+    <string name="mv_write_size">الحجم: %1$d بايت</string>
+    <string name="mv_write_confirm">كتابة %3$d في العنوان %1$s (الحالي %2$d، %4$d بايت)؟ الكتابة في الذاكرة قد تجمّد اللعبة أو تتسبب في إغلاقها.</string>
+    <string name="mv_write_done">تمت كتابة القيمة</string>
+    <string name="mv_write_no_game">لا توجد لعبة قيد التشغيل، لا يمكن الكتابة</string>
+    <string name="mv_bookmark_add">إضافة إشارة مرجعية</string>
+    <string name="mv_bookmarks">الإشارات المرجعية</string>
+    <string name="mv_bookmark_name">اسم الإشارة المرجعية</string>
+    <string name="mv_bookmark_added">تمت إضافة الإشارة المرجعية</string>
+    <string name="mv_bookmark_none">لا توجد إشارات مرجعية بعد</string>
+    <string name="cheat_held">فقط أثناء الضغط</string>
+    <string name="cheat_held_note">هذا متاح فقط للرموز التي تصحح بيانات اللعبة (Game Genie أو الرموز الخام في منطقة ROM). الرموز التي تكتب في الذاكرة تحتفظ بقيمها بعد الإفلات، لذا لا يمكن استخدامها بهذه الطريقة.</string>
+    <string name="cheat_btn_up">أعلى</string>
+    <string name="cheat_btn_down">أسفل</string>
+    <string name="cheat_btn_left">يسار</string>
+    <string name="cheat_btn_right">يمين</string>
+    <string name="cheat_transfer_presets">سيتم حفظ %1$d مجموعة أيضًا</string>
+    <string name="cheat_format">التنسيق</string>
+    <string name="cheat_format_auto">تلقائي</string>
+    <string name="cheat_format_gameshark">GameShark</string>
+    <string name="cheat_format_par">Action Replay</string>
+    <string name="cheat_format_codebreaker">CodeBreaker</string>
+    <string name="cheat_format_gamegenie">Game Genie</string>
+    <string name="cheat_format_vba">خام (VBA)</string>
+    <string name="cheat_format_detected">التنسيق المكتشف: %1$s</string>
+    <string name="cheat_format_unknown">تعذر تحديد التنسيق</string>
+    <string name="mv_watch_add">إضافة إلى المراقبة</string>
+    <string name="mv_watch_added">تمت الإضافة إلى المراقبة</string>
+    <string name="mv_watch_limit">قائمة المراقبة ممتلئة (الحد الأقصى %1$d)</string>
+    <string name="mv_export">تصدير الذاكرة</string>
+    <string name="mv_export_length">الطول (بايت)</string>
+    <string name="mv_export_done">تم تصدير الذاكرة</string>
+    <string name="mv_export_failed">فشل التصدير</string>
+    <string name="mv_export_bad">تحقق من العنوان والطول</string>
+</resources>

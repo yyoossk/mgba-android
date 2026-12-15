@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_destinations_title">동기화 대상 폴더 목록</string>
+    <string name="folder_add_dest">동기화 대상 추가</string>
+    <string name="folder_dest_change">폴더 변경</string>
+    <string name="folder_dest_enable">사용</string>
+    <string name="folder_dest_disable">사용 안 함</string>
+    <string name="folder_dest_remove">삭제</string>
+    <string name="folder_dest_remove_title">동기화 대상 삭제</string>
+    <string name="folder_dest_remove_msg">\"%1$s\"을(를) 동기화 대상에서 제거합니다. 폴더 안의 파일은 삭제되지 않습니다.</string>
+    <string name="folder_dest_off">(사용 안 함)</string>
+    <string name="sync_game_destinations">동기화 대상 선택</string>
+    <string name="sync_state_partial">일부 대상과는 동기화하지 않습니다</string>
+</resources>

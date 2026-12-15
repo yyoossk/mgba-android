@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_search_title">सेटिंग खोजें</string>
+    <string name="settings_search_hint">सेटिंग खोजने के लिए शब्द लिखें</string>
+    <string name="settings_search_empty">कोई सेटिंग नहीं मिली</string>
+    <string name="settings_reset_item_msg">इस सेटिंग को डिफ़ॉल्ट मान पर रीसेट करें? इसे पूर्ववत नहीं किया जा सकता।</string>
+</resources>

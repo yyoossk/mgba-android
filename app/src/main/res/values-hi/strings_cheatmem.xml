@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cheat_group">समूह</string>
+    <string name="cheat_group_hint">समूह का नाम (फ़ोल्डर)</string>
+    <string name="cheat_group_pick">मौजूदा समूह चुनें</string>
+    <string name="cheat_group_none">(कोई समूह नहीं)</string>
+    <string name="cheat_export_dropped_group">%1$d चीट में ऐसा समूह था जिसे libretro फ़ॉर्मेट नहीं रख सकता, इसलिए वह निर्यात में शामिल नहीं हुआ</string>
+    <string name="cheat_transfer_export">स्थानांतरण के लिए निर्यात करें</string>
+    <string name="cheat_transfer_import">स्थानांतरण फ़ाइल आयात करें</string>
+    <string name="cheat_transfer_add">जोड़ें</string>
+    <string name="cheat_transfer_confirm">फ़ाइल के %1$d चीट इस गेम के चीट में जोड़ें? क्रम और समूह फ़ाइल जैसे ही रहेंगे।</string>
+    <string name="cheat_transfer_bad">यह फ़ाइल ऐसी चीट फ़ाइल नहीं है जिसे यह ऐप पढ़ सके। कुछ भी आयात नहीं हुआ।</string>
+    <string name="cheat_transfer_done">%1$d चीट आयात हुए</string>
+    <string name="mv_pattern_hint">बाइट पैटर्न (hex, ?? = कोई भी)</string>
+    <string name="mv_pattern_search">क्षेत्र में खोजें</string>
+    <string name="mv_pattern_bad">hex बाइट लिखें, जैसे 3F A0 ?? C1</string>
+    <string name="mv_pattern_none">इस क्षेत्र में कोई मेल नहीं</string>
+    <string name="mv_pattern_searching">खोज रहे हैं…</string>
+    <string name="mv_pattern_pos">%2$d में से %1$d वाँ मेल: %3$s</string>
+    <string name="mv_pattern_too_many">बहुत ज़्यादा मेल; %1$d पर रोका गया</string>
+    <string name="mv_write">मान लिखें</string>
+    <string name="mv_write_size">आकार: %1$d बाइट</string>
+    <string name="mv_write_confirm">%3$d को पते %1$s पर लिखें (वर्तमान %2$d, %4$d बाइट)? मेमोरी में लिखने से गेम रुक सकता है या बंद हो सकता है।</string>
+    <string name="mv_write_done">मान लिखा गया</string>
+    <string name="mv_write_no_game">कोई गेम नहीं चल रहा है, लिखा नहीं जा सकता</string>
+    <string name="mv_bookmark_add">बुकमार्क जोड़ें</string>
+    <string name="mv_bookmarks">बुकमार्क</string>
+    <string name="mv_bookmark_name">बुकमार्क का नाम</string>
+    <string name="mv_bookmark_added">बुकमार्क जोड़ा गया</string>
+    <string name="mv_bookmark_none">अभी कोई बुकमार्क नहीं है</string>
+    <string name="cheat_held">केवल दबाए रखने पर</string>
+    <string name="cheat_held_note">यह केवल उन कोड के लिए उपलब्ध है जो गेम डेटा को पैच करते हैं (Game Genie, या ROM क्षेत्र में रॉ कोड)। मेमोरी में लिखने वाले कोड छोड़ने के बाद भी अपने मान बनाए रखते हैं, इसलिए इन्हें इस तरह उपयोग नहीं किया जा सकता।</string>
+    <string name="cheat_btn_up">ऊपर</string>
+    <string name="cheat_btn_down">नीचे</string>
+    <string name="cheat_btn_left">बायाँ</string>
+    <string name="cheat_btn_right">दायाँ</string>
+    <string name="cheat_transfer_presets">%1$d सेट भी सहेजे जाएंगे</string>
+    <string name="cheat_format">प्रारूप</string>
+    <string name="cheat_format_auto">स्वचालित</string>
+    <string name="cheat_format_gameshark">GameShark</string>
+    <string name="cheat_format_par">Action Replay</string>
+    <string name="cheat_format_codebreaker">CodeBreaker</string>
+    <string name="cheat_format_gamegenie">Game Genie</string>
+    <string name="cheat_format_vba">रॉ (VBA)</string>
+    <string name="cheat_format_detected">पहचाना गया प्रारूप: %1$s</string>
+    <string name="cheat_format_unknown">प्रारूप निर्धारित नहीं किया जा सका</string>
+    <string name="mv_watch_add">निगरानी में जोड़ें</string>
+    <string name="mv_watch_added">निगरानी में जोड़ा गया</string>
+    <string name="mv_watch_limit">निगरानी सूची भर गई है (अधिकतम %1$d)</string>
+    <string name="mv_export">मेमोरी निर्यात करें</string>
+    <string name="mv_export_length">लंबाई (बाइट)</string>
+    <string name="mv_export_done">मेमोरी निर्यात हो गई</string>
+    <string name="mv_export_failed">निर्यात विफल रहा</string>
+    <string name="mv_export_bad">पता और लंबाई जांचें</string>
+</resources>

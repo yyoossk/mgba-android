@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_manage_title">Screenshots und Aufnahmen</string>
+    <string name="menu_missing_games">Fehlende Spiele</string>
+    <string name="media_section_shots">Screenshots</string>
+    <string name="media_section_movies">Aufnahmen</string>
+    <string name="media_empty">Noch keine Screenshots oder Aufnahmen</string>
+    <string name="media_delete_confirm">\"%1$s\" löschen?</string>
+    <string name="media_deleted">Gelöscht</string>
+    <string name="media_open_failed">Konnte nicht geöffnet werden</string>
+    <string name="missing_note">Diese Spiele stehen in der Bibliothek, aber ihre Dateien wurden nicht gefunden. Sie werden bei jedem Öffnen dieses Bildschirms erneut geprüft.</string>
+    <string name="missing_empty">Keine fehlenden Spiele</string>
+    <string name="missing_checking">Wird geprüft…</string>
+    <string name="missing_remove">Aus der Liste entfernen</string>
+    <string name="missing_remove_confirm">\"%1$s\" aus der Liste entfernen? Spielstände und andere Daten werden nicht gelöscht.</string>
+    <string name="missing_removed">Aus der Liste entfernt</string>
+    <string name="missing_rescan">Erneut suchen</string>
+    <string name="missing_from_folder">Aus einem Ordner</string>
+    <string name="pg_screenshotStamp_title">Spielname in Screenshots</string>
+    <string name="pg_screenshotStamp_summary">Blendet den Spielnamen sowie Datum und Uhrzeit klein in eine Ecke jedes Screenshots ein</string>
+    <string name="media_make_gif">GIF erstellen</string>
+    <string name="media_gif_start">Start (Sekunden)</string>
+    <string name="media_gif_length">Länge (Sekunden)</string>
+    <string name="media_gif_size">Größe</string>
+    <string name="media_gif_size_full">Originalgröße</string>
+    <string name="media_gif_size_half">Halbe Größe</string>
+    <string name="media_gif_creating">GIF wird erstellt…</string>
+    <string name="media_gif_progress">%1$d / %2$d Bilder</string>
+    <string name="media_gif_failed">Das GIF konnte nicht erstellt werden</string>
+</resources>

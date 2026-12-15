@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_destinations_title">同期先フォルダの一覧</string>
+    <string name="folder_add_dest">同期先を追加</string>
+    <string name="folder_dest_change">フォルダを変更</string>
+    <string name="folder_dest_enable">有効にする</string>
+    <string name="folder_dest_disable">無効にする</string>
+    <string name="folder_dest_remove">削除する</string>
+    <string name="folder_dest_remove_title">同期先を削除</string>
+    <string name="folder_dest_remove_msg">「%1$s」を同期先から外します。フォルダの中のファイルは消えません。</string>
+    <string name="folder_dest_off">（無効）</string>
+    <string name="sync_game_destinations">同期先を選ぶ</string>
+    <string name="sync_state_partial">一部の同期先では同期しません</string>
+</resources>

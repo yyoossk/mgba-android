@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_sched_title">Sincronizzazione programmata</string>
+    <string name="sync_sched_summary_off">Non programmata</string>
+    <string name="sync_sched_summary_on">Ogni giorno alle %1$s</string>
+    <string name="sync_sched_enable_title">Sincronizza a un’ora impostata</string>
+    <string name="sync_sched_enable_summary">All’ora impostata, sincronizza tutte le destinazioni configurate, come "Sincronizza ora".</string>
+    <string name="sync_sched_time_title">Ora</string>
+</resources>

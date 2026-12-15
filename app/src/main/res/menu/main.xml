@@ -13,6 +13,8 @@
     <item android:id="@+id/action_history" android:title="@string/menu_history" />
     <item android:id="@+id/action_dupes" android:title="@string/menu_dupes" />
     <item android:id="@+id/action_hidden" android:title="@string/menu_hidden" />
+    <item android:id="@+id/action_media_manage" android:title="@string/media_manage_title" />
+    <item android:id="@+id/action_missing_games" android:title="@string/menu_missing_games" />
     <item android:id="@+id/action_boxart" android:title="@string/menu_boxart_all" />
     <item android:id="@+id/action_multiboot" android:title="@string/menu_multiboot" />
     <item android:id="@+id/action_backup_export" android:title="@string/menu_backup_export" />

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setpreview_guide">Vista previa de la pantalla del juego con los ajustes actuales. Es solo una guía.</string>
+    <string name="setpreview_fx_not_shown">Este efecto de pantalla no se muestra en la vista previa.</string>
+    <string name="setpreview_no_image">Aún no hay capturas, por lo que se muestra un patrón de muestra.</string>
+</resources>

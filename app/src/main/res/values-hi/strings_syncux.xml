@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_conflict_where">गंतव्य: %1$s / %2$s</string>
+    <string name="sync_conflict_local_device">यह डिवाइस (%1$s): %2$s</string>
+    <string name="sync_test_speed">गति: लगभग %1$s/से</string>
+    <string name="sync_test_speed_failed">गति: मापी नहीं जा सकी</string>
+    <string name="sync_fix_open_settings">सेटिंग खोलें</string>
+    <string name="sync_fix_notsignedin">Google Drive सिंक सेटिंग से साइन इन करें।</string>
+    <string name="sync_fix_accountpending">Google Drive सिंक सेटिंग में खाता बदलने की पुष्टि पूरी करें।</string>
+    <string name="sync_fix_auth_cloud">Google Drive सिंक सेटिंग से फिर से साइन इन करें।</string>
+    <string name="sync_fix_auth_nas">NAS सिंक सेटिंग में उपयोगकर्ता नाम और पासवर्ड जांचें।</string>
+    <string name="sync_fix_auth_folder">फ़ोल्डर की अनुमति खो गई हो सकती है। फ़ोल्डर सिंक सेटिंग में फ़ोल्डर फिर से चुनें।</string>
+    <string name="sync_fix_unreachable_cloud">जांचें कि यह डिवाइस इंटरनेट से जुड़ा है।</string>
+    <string name="sync_fix_unreachable_nas">सर्वर का पता जांचें, और यह कि यह डिवाइस NAS के ही नेटवर्क पर है।</string>
+    <string name="sync_fix_unreachable_folder">फ़ोल्डर तक नहीं पहुंचा जा सका। स्टोरेज जांचें, या फ़ोल्डर सिंक सेटिंग में फ़ोल्डर फिर से चुनें।</string>
+    <string name="sync_fix_notfound_nas">NAS सिंक सेटिंग में सिंक फ़ोल्डर का पथ जांचें।</string>
+    <string name="sync_fix_notfound_folder">फ़ोल्डर नहीं मिला। फ़ोल्डर सिंक सेटिंग में फ़ोल्डर फिर से चुनें।</string>
+    <string name="sync_fix_notconfigured">सेटिंग में इस सिंक गंतव्य को सेट करें।</string>
+    <string name="sync_fix_space">गंतव्य पर जगह खाली करें, या सिंक इतिहास से पुराने संस्करण हटाएं।</string>
+</resources>

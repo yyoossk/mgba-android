@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="libpanel_tab_resume">استئناف</string>
+    <string name="libpanel_tab_sync">مزامنة</string>
+    <string name="libpanel_resume">متابعة اللعب</string>
+    <string name="libpanel_recent">لُعبت مؤخرًا</string>
+    <string name="libpanel_no_history">لم تلعب أي لعبة بعد</string>
+    <string name="libpanel_sync_never">لم تتم المزامنة بعد</string>
+    <string name="libpanel_conflicts">تعارضات غير محلولة: %1$d</string>
+    <string name="libpanel_tab_update">تحديث</string>
+    <string name="libpanel_tab_saves">الحفظ</string>
+    <string name="libpanel_no_selection">لم يتم اختيار لعبة في المكتبة</string>
+    <string name="libpanel_backup_now">انسخ احتياطيًا الآن</string>
+    <string name="libpanel_save_title">حفظ البطارية</string>
+    <string name="libpanel_backups_count">%1$d نسخ احتياطية</string>
+    <string name="libpanel_search_clear">مسح</string>
+    <string name="libpanel_tab_organize">تنظيم</string>
+    <string name="libpanel_tab_sort">الترتيب والتصفية</string>
+    <string name="libpanel_sort_unavailable">يتم تغيير الترتيب والتصفية في الشاشة العلوية</string>
+    <string name="libpanel_unhide">إظهار</string>
+    <string name="libpanel_tab_plugins">الإضافات والتصحيحات</string>
+    <string name="libpanel_tab_shortcuts">اختصارات</string>
+    <string name="libpanel_tab_rename">اسم العرض</string>
+    <string name="libpanel_tab_nettest">اختبار الاتصال</string>
+    <string name="libpanel_tab_covers">الأغلفة</string>
+    <string name="libpanel_tab_states">صور الحالات</string>
+    <string name="libpanel_col_reorder">إعادة الترتيب داخل %1$s</string>
+    <string name="libpanel_cheat_name">الاسم</string>
+    <string name="libpanel_cheat_codes">الأكواد</string>
+    <string name="libpanel_state_note">اضغط على حالة لبدء اللعبة منها</string>
+    <string name="libpanel_state_none">لا توجد حالات محفوظة</string>
+    <string name="libpanel_cover_default">الغلاف الافتراضي</string>
+    <string name="libpanel_cover_set">تعيين كغلاف</string>
+    <string name="libpanel_cover_now">الغلاف: %1$s</string>
+    <string name="libpanel_net_relay">خادم الترحيل</string>
+    <string name="libpanel_net_method">الطريقة</string>
+    <string name="libpanel_net_test">اختبار الاتصال</string>
+    <string name="libpanel_net_testing">جارٍ الاختبار…</string>
+    <string name="libpanel_net_ok">تم الاتصال: %1$s (%2$d مللي ثانية)</string>
+    <string name="libpanel_net_ng">تعذر الاتصال</string>
+    <string name="libpanel_net_unset">لم يتم تعيين خادم ترحيل</string>
+    <string name="libpanel_rename_now">الاسم الحالي: %1$s</string>
+    <string name="libpanel_remove">إزالة</string>
+    <string name="libpanel_fav_reorder">إعادة ترتيب المفضلة</string>
+    <string name="libpanel_sync_running_title">جارٍ المزامنة…</string>
+    <string name="libpanel_sync_counts">%1$d / %2$d ملف</string>
+</resources>

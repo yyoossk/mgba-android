@@ -75,6 +75,8 @@
     <string name="saveedit_reason_size">la dimensione del salvataggio non corrisponde al plugin</string>
     <string name="saveedit_bad_value">«%1$s» deve essere un numero da %2$d a %3$d</string>
     <string name="saveedit_range">%1$d - %2$d</string>
+    <string name="saveedit_pick_min">Min (%1$d)</string>
+    <string name="saveedit_pick_max">Max (%1$d)</string>
     <string name="saveedit_value_now">Valore: %1$d</string>
     <string name="saveedit_imported">«%1$s» importato</string>
     <string name="saveedit_checksum_ok">Checksum: corretto</string>
@@ -107,6 +109,7 @@
     <string name="profile_name_empty">Inserisci un nome</string>
     <string name="save_imported">Salvataggio in batteria importato (quello precedente è stato conservato come backup)</string>
     <string name="save_import_failed">Impossibile importare</string>
+    <string name="save_import_wrong_size">Quel file non ha la dimensione giusta per i dati di salvataggio di questo gioco</string>
     <string name="save_exported">Esportato</string>
     <string name="save_export_failed">Impossibile esportare (nessun salvataggio)</string>
     <string name="bios_state_set">Impostato (tocca per cambiare o rimuovere)</string>
@@ -563,6 +566,10 @@
     <string name="overrides_set">Importato (tocca per cambiare o eliminare)</string>
     <string name="overrides_summary">Override per gioco di mGBA (tipo di salvataggio, periferiche)</string>
     <string name="patch_apply_failed">Impossibile applicare la patch: %1$s</string>
+    <string name="load_stage_check">Controllo della patch…</string>
+    <string name="load_stage_apply">Applicazione della patch…</string>
+    <string name="load_stage_read">Lettura della ROM…</string>
+    <string name="load_stage_core">Caricamento del gioco…</string>
     <string name="printer_saved">Immagine stampata salvata (%1$s)</string>
     <string name="record_failed">Impossibile salvare la registrazione %1$s</string>
     <string name="record_saved">Registrazione salvata (%1$s)</string>
@@ -1059,6 +1066,7 @@
     <string name="pgm_tiltInvX_title">Inclinazione: inverti sinistra/destra</string>
     <string name="pgm_tiltInvY_title">Inclinazione: inverti avanti/indietro</string>
     <string name="pgm_tiltGain_title">Intensità inclinazione (MBC7, Kirby Tilt \'n\' Tumble, ecc.)</string>
+    <string name="pgm_gyroGain_title">Intensità rotazione (WarioWare Twisted, ecc.)</string>
     <string name="pgm_cat_5952">Patch / trucchi / salvataggi</string>
     <string name="pgm_patches_title">Patch (ips / ups / bps / xdelta / aps / ppf / rup, anche più di una)</string>
     <string name="pgm_cheats_title">Trucchi</string>
@@ -1432,6 +1440,12 @@
     <string name="ereader_burst_shoot">Scatta la successiva</string>
     <string name="ereader_burst_done">Fatto</string>
     <string name="menu_camera_album">Salva le foto della Pocket Camera nella galleria</string>
+    <string name="camera_album_title">Album Pocket Camera</string>
+    <string name="camera_album_export">Salva nella galleria</string>
+    <string name="menu_sensor_center">Calibra il centro del sensore</string>
+    <string name="menu_sensor_center_reset">Reimposta il centro del sensore</string>
+    <string name="sensor_center_done">Centro del sensore impostato sulla posizione attuale.</string>
+    <string name="sensor_center_reset_done">Centro del sensore reimpostato.</string>
     <string name="camera_album_none">Nessuna foto trovata nel salvataggio.</string>
     <string name="camera_album_saved">%1$d foto salvate in Pictures/mGBA.</string>
     <string name="solar_camera_ask">Questo dispositivo non ha un sensore di luce. Per il sensore solare viene usata la luminosità della fotocamera.</string>
@@ -1478,6 +1492,8 @@
     <string name="pg_updateAuto_summary">Controlla GitHub al massimo ogni 6 ore. La nuova versione viene scaricata in background e viene chiesta conferma prima dell’installazione</string>
     <string name="pg_updateWifiOnly_title">Scarica solo con Wi-Fi</string>
     <string name="pg_updateWifiOnly_summary">Con i dati mobili viene solo segnalata la nuova versione</string>
+    <string name="pg_updateCheckWifiOnly_title">Controlla automaticamente solo con Wi-Fi</string>
+    <string name="pg_updateCheckWifiOnly_summary">Con i dati mobili il controllo attende la prossima apertura con Wi-Fi. Il controllo manuale funziona sempre</string>
     <string name="update_local_build">Questa copia è stata compilata in locale e non può aggiornarsi</string>
     <string name="update_checking">Ricerca aggiornamenti…</string>
     <string name="update_failed">Impossibile controllare gli aggiornamenti: %1$s</string>
@@ -1818,6 +1834,13 @@
 
     <string name="sync_log_title">Registro di sincronizzazione</string>
     <string name="sync_log_empty">Nessuna sincronizzazione registrata</string>
+    <string name="sync_log_search_hint">Cerca per gioco o nome file</string>
+    <string name="sync_log_filter_dest">Destinazione</string>
+    <string name="sync_log_filter_result">Risultato</string>
+    <string name="sync_log_filter_all">Tutti</string>
+    <string name="sync_log_filter_success">Riuscito</string>
+    <string name="sync_log_filter_failed">Fallito</string>
+    <string name="sync_log_no_match">Nessun record corrisponde alle condizioni</string>
     <string name="sync_log_run">Sincronizzazione</string>
     <string name="sync_log_upload">Caricato</string>
     <string name="sync_log_download">Scaricato</string>

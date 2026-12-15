@@ -75,6 +75,8 @@
     <string name="saveedit_reason_size">die Größe des Spielstands passt nicht zum Plugin</string>
     <string name="saveedit_bad_value">„%1$s“ muss eine Zahl von %2$d bis %3$d sein</string>
     <string name="saveedit_range">%1$d - %2$d</string>
+    <string name="saveedit_pick_min">Min. (%1$d)</string>
+    <string name="saveedit_pick_max">Max. (%1$d)</string>
     <string name="saveedit_value_now">Wert: %1$d</string>
     <string name="saveedit_imported">„%1$s“ importiert</string>
     <string name="saveedit_checksum_ok">Prüfsumme: OK</string>
@@ -107,6 +109,7 @@
     <string name="profile_name_empty">Geben Sie einen Namen ein</string>
     <string name="save_imported">Spielstand importiert (der vorherige wurde gesichert)</string>
     <string name="save_import_failed">Import fehlgeschlagen</string>
+    <string name="save_import_wrong_size">Diese Datei hat nicht die richtige Größe für die Speicherdaten dieses Spiels</string>
     <string name="save_exported">Exportiert</string>
     <string name="save_export_failed">Export fehlgeschlagen (noch kein Spielstand)</string>
     <string name="bios_state_set">Festgelegt (tippen zum Ändern oder Entfernen)</string>
@@ -563,6 +566,10 @@
     <string name="overrides_set">Importiert (tippen zum Ändern oder Löschen)</string>
     <string name="overrides_summary">mGBA-Overrides pro Spiel (Speichertyp, Peripherie)</string>
     <string name="patch_apply_failed">Patch konnte nicht angewendet werden: %1$s</string>
+    <string name="load_stage_check">Patch wird geprüft…</string>
+    <string name="load_stage_apply">Patch wird angewendet…</string>
+    <string name="load_stage_read">ROM wird gelesen…</string>
+    <string name="load_stage_core">Spiel wird geladen…</string>
     <string name="printer_saved">Gedrucktes Bild gespeichert (%1$s)</string>
     <string name="record_failed">Aufnahme %1$s konnte nicht gespeichert werden</string>
     <string name="record_saved">Aufnahme gespeichert (%1$s)</string>
@@ -1059,6 +1066,7 @@
     <string name="pgm_tiltInvX_title">Neigung: links/rechts umkehren</string>
     <string name="pgm_tiltInvY_title">Neigung: vorne/hinten umkehren</string>
     <string name="pgm_tiltGain_title">Neigungsstärke (MBC7, Kirby Tilt \'n\' Tumble usw.)</string>
+    <string name="pgm_gyroGain_title">Drehstärke (WarioWare Twisted usw.)</string>
     <string name="pgm_cat_5952">Patches / Cheats / Spielstände</string>
     <string name="pgm_patches_title">Patches (ips / ups / bps / xdelta / aps / ppf / rup, mehrere möglich)</string>
     <string name="pgm_cheats_title">Cheats</string>
@@ -1432,6 +1440,12 @@
     <string name="ereader_burst_shoot">Nächstes Foto</string>
     <string name="ereader_burst_done">Fertig</string>
     <string name="menu_camera_album">Pocket Camera-Fotos in der Galerie speichern</string>
+    <string name="camera_album_title">Pocket Camera-Album</string>
+    <string name="camera_album_export">In Galerie speichern</string>
+    <string name="menu_sensor_center">Sensormitte kalibrieren</string>
+    <string name="menu_sensor_center_reset">Sensormitte zurücksetzen</string>
+    <string name="sensor_center_done">Sensormitte auf die aktuelle Haltung eingestellt.</string>
+    <string name="sensor_center_reset_done">Sensormitte zurückgesetzt.</string>
     <string name="camera_album_none">Keine Fotos im Spielstand gefunden.</string>
     <string name="camera_album_saved">%1$d Fotos in Pictures/mGBA gespeichert.</string>
     <string name="solar_camera_ask">Dieses Gerät hat keinen Lichtsensor. Stattdessen wird die Helligkeit der Kamera für den Solarsensor verwendet.</string>
@@ -1478,6 +1492,8 @@
     <string name="pg_updateAuto_summary">Fragt GitHub höchstens alle 6 Stunden ab. Neue Versionen werden im Hintergrund geladen; vor der Installation wird nachgefragt</string>
     <string name="pg_updateWifiOnly_title">Nur über WLAN laden</string>
     <string name="pg_updateWifiOnly_summary">Bei mobilen Daten wird nur auf die neue Version hingewiesen</string>
+    <string name="pg_updateCheckWifiOnly_title">Automatisch nur über WLAN prüfen</string>
+    <string name="pg_updateCheckWifiOnly_summary">Bei mobilen Daten wird nicht geprüft; die Prüfung erfolgt beim nächsten Start über WLAN. Manuell kann jederzeit geprüft werden</string>
     <string name="update_local_build">Diese Kopie wurde lokal gebaut und kann sich nicht selbst aktualisieren</string>
     <string name="update_checking">Suche nach Updates …</string>
     <string name="update_failed">Update-Suche fehlgeschlagen: %1$s</string>
@@ -1818,6 +1834,13 @@
 
     <string name="sync_log_title">Synchronisierungsverlauf</string>
     <string name="sync_log_empty">Noch keine Synchronisierungen aufgezeichnet</string>
+    <string name="sync_log_search_hint">Nach Spiel- oder Dateiname suchen</string>
+    <string name="sync_log_filter_dest">Ziel</string>
+    <string name="sync_log_filter_result">Ergebnis</string>
+    <string name="sync_log_filter_all">Alle</string>
+    <string name="sync_log_filter_success">Erfolgreich</string>
+    <string name="sync_log_filter_failed">Fehlgeschlagen</string>
+    <string name="sync_log_no_match">Keine Einträge entsprechen den Bedingungen</string>
     <string name="sync_log_run">Synchronisierung</string>
     <string name="sync_log_upload">Hochgeladen</string>
     <string name="sync_log_download">Heruntergeladen</string>

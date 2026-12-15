@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_manage_title">Tangkapan layar &amp; rekaman</string>
+    <string name="menu_missing_games">Game yang hilang</string>
+    <string name="media_section_shots">Tangkapan layar</string>
+    <string name="media_section_movies">Rekaman</string>
+    <string name="media_empty">Belum ada tangkapan layar atau rekaman</string>
+    <string name="media_delete_confirm">Hapus \"%1$s\"?</string>
+    <string name="media_deleted">Dihapus</string>
+    <string name="media_open_failed">Tidak dapat dibuka</string>
+    <string name="missing_note">Game ini muncul di perpustakaan, tetapi berkasnya tidak ditemukan. Diperiksa lagi setiap kali layar ini dibuka.</string>
+    <string name="missing_empty">Tidak ada game yang hilang</string>
+    <string name="missing_checking">Memeriksa…</string>
+    <string name="missing_remove">Hapus dari daftar</string>
+    <string name="missing_remove_confirm">Hapus \"%1$s\" dari daftar? Data simpanan dan data lain tidak akan dihapus.</string>
+    <string name="missing_removed">Dihapus dari daftar</string>
+    <string name="missing_rescan">Cari lagi</string>
+    <string name="missing_from_folder">Dari folder</string>
+    <string name="pg_screenshotStamp_title">Nama game di tangkapan layar</string>
+    <string name="pg_screenshotStamp_summary">Menyisipkan nama game serta tanggal dan waktu di sudut setiap tangkapan layar</string>
+    <string name="media_make_gif">Buat GIF</string>
+    <string name="media_gif_start">Mulai (detik)</string>
+    <string name="media_gif_length">Durasi (detik)</string>
+    <string name="media_gif_size">Ukuran</string>
+    <string name="media_gif_size_full">Ukuran asli</string>
+    <string name="media_gif_size_half">Setengah ukuran</string>
+    <string name="media_gif_creating">Membuat GIF…</string>
+    <string name="media_gif_progress">%1$d / %2$d bingkai</string>
+    <string name="media_gif_failed">Tidak dapat membuat GIF</string>
+</resources>

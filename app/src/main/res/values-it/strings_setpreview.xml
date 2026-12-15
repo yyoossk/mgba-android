@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setpreview_guide">Anteprima della schermata di gioco con le impostazioni attuali. Solo a titolo indicativo.</string>
+    <string name="setpreview_fx_not_shown">Questo effetto schermo non viene mostrato nell\'anteprima.</string>
+    <string name="setpreview_no_image">Nessuna schermata ancora presente, viene mostrato un motivo di esempio.</string>
+</resources>

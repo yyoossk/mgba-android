@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reconnect_title">Utracono połączenie</string>
+    <string name="reconnect_msg">Automatyczne ponowne łączenie. Próba %1$d z %2$d, za %3$d s.</string>
+    <string name="reconnect_trying">Automatyczne ponowne łączenie (próba %1$d z %2$d)…</string>
+    <string name="reconnect_done">Połączono ponownie</string>
+    <string name="reconnect_stop">Stop</string>
+    <string name="qrscan_title">Zeskanuj kod QR znajomego</string>
+    <string name="qrscan_hint">Skieruj aparat na kod QR</string>
+    <string name="qrscan_denied">Do skanowania kodów QR potrzebne jest uprawnienie aparatu</string>
+    <string name="friend_nickname">Pseudonim</string>
+    <string name="friend_memo">Notatka</string>
+    <string name="relay_unmeasured">Nie udało się zmierzyć %1$s. Start z tym serwerem mimo to.</string>
+</resources>

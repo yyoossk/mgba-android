@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_destinations_title">सिंक फ़ोल्डर गंतव्य</string>
+    <string name="folder_add_dest">गंतव्य जोड़ें</string>
+    <string name="folder_dest_change">फ़ोल्डर बदलें</string>
+    <string name="folder_dest_enable">सक्षम करें</string>
+    <string name="folder_dest_disable">अक्षम करें</string>
+    <string name="folder_dest_remove">हटाएँ</string>
+    <string name="folder_dest_remove_title">गंतव्य हटाएँ</string>
+    <string name="folder_dest_remove_msg">\"%1$s\" को सिंक गंतव्यों से हटाएँ? फ़ोल्डर के अंदर की फ़ाइलें नहीं हटेंगी।</string>
+    <string name="folder_dest_off"> (अक्षम)</string>
+    <string name="sync_game_destinations">सिंक गंतव्य चुनें</string>
+    <string name="sync_state_partial">कुछ गंतव्यों से सिंक नहीं होता</string>
+</resources>

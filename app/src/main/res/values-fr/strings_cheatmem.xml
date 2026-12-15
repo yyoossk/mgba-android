@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cheat_group">Groupe</string>
+    <string name="cheat_group_hint">Nom du groupe (dossier)</string>
+    <string name="cheat_group_pick">Choisir un groupe existant</string>
+    <string name="cheat_group_none">(Aucun groupe)</string>
+    <string name="cheat_export_dropped_group">%1$d code(s) avaient un groupe que le format libretro ne peut pas contenir ; il a donc été exclu de l\'exportation</string>
+    <string name="cheat_transfer_export">Exporter pour transfert</string>
+    <string name="cheat_transfer_import">Importer un fichier de transfert</string>
+    <string name="cheat_transfer_add">Ajouter</string>
+    <string name="cheat_transfer_confirm">Ajouter %1$d code(s) du fichier aux codes de ce jeu ? L\'ordre et les groupes sont conservés tels qu\'ils sont dans le fichier.</string>
+    <string name="cheat_transfer_bad">Ce fichier n\'est pas un fichier de codes lisible par cette app. Rien n\'a été importé.</string>
+    <string name="cheat_transfer_done">%1$d code(s) importé(s)</string>
+    <string name="mv_pattern_hint">Motif d\'octets (hexa, ?? = quelconque)</string>
+    <string name="mv_pattern_search">Rechercher dans la région</string>
+    <string name="mv_pattern_bad">Saisissez des octets en hexadécimal, ex. 3F A0 ?? C1</string>
+    <string name="mv_pattern_none">Aucune correspondance dans cette région</string>
+    <string name="mv_pattern_searching">Recherche…</string>
+    <string name="mv_pattern_pos">Correspondance %1$d sur %2$d : %3$s</string>
+    <string name="mv_pattern_too_many">Trop de correspondances ; arrêt à %1$d</string>
+    <string name="mv_write">Écrire la valeur</string>
+    <string name="mv_write_size">Taille : %1$d octet(s)</string>
+    <string name="mv_write_confirm">Écrire %3$d à l\'adresse %1$s (actuellement %2$d, %4$d octet(s)) ? Écrire dans la mémoire peut bloquer ou faire planter le jeu.</string>
+    <string name="mv_write_done">Valeur écrite</string>
+    <string name="mv_write_no_game">Aucun jeu n\'est en cours, écriture impossible</string>
+    <string name="mv_bookmark_add">Ajouter un signet</string>
+    <string name="mv_bookmarks">Signets</string>
+    <string name="mv_bookmark_name">Nom du signet</string>
+    <string name="mv_bookmark_added">Signet ajouté</string>
+    <string name="mv_bookmark_none">Aucun signet pour le moment</string>
+    <string name="cheat_held">Uniquement tant que maintenu</string>
+    <string name="cheat_held_note">Ceci n\'est disponible que pour les codes qui corrigent les données du jeu (Game Genie, ou codes bruts dans la zone ROM). Les codes qui écrivent dans la mémoire conservent leurs valeurs après relâchement et ne peuvent donc pas être utilisés ainsi.</string>
+    <string name="cheat_btn_up">Haut</string>
+    <string name="cheat_btn_down">Bas</string>
+    <string name="cheat_btn_left">Gauche</string>
+    <string name="cheat_btn_right">Droite</string>
+    <string name="cheat_transfer_presets">%1$d ensemble(s) seront aussi enregistrés</string>
+    <string name="cheat_format">Format</string>
+    <string name="cheat_format_auto">Auto</string>
+    <string name="cheat_format_gameshark">GameShark</string>
+    <string name="cheat_format_par">Action Replay</string>
+    <string name="cheat_format_codebreaker">CodeBreaker</string>
+    <string name="cheat_format_gamegenie">Game Genie</string>
+    <string name="cheat_format_vba">Brut (VBA)</string>
+    <string name="cheat_format_detected">Format détecté : %1$s</string>
+    <string name="cheat_format_unknown">Impossible de déterminer le format</string>
+    <string name="mv_watch_add">Ajouter à la surveillance</string>
+    <string name="mv_watch_added">Ajouté à la surveillance</string>
+    <string name="mv_watch_limit">La liste de surveillance est pleine (%1$d max)</string>
+    <string name="mv_export">Exporter la mémoire</string>
+    <string name="mv_export_length">Longueur (octets)</string>
+    <string name="mv_export_done">Mémoire exportée</string>
+    <string name="mv_export_failed">L\'exportation a échoué</string>
+    <string name="mv_export_bad">Vérifiez l\'adresse et la longueur</string>
+</resources>

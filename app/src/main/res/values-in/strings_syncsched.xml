@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_sched_title">Sinkronisasi terjadwal</string>
+    <string name="sync_sched_summary_off">Tidak terjadwal</string>
+    <string name="sync_sched_summary_on">Setiap hari pukul %1$s</string>
+    <string name="sync_sched_enable_title">Sinkronkan pada waktu yang ditentukan</string>
+    <string name="sync_sched_enable_summary">Pada waktu yang ditentukan, menyinkronkan semua tujuan yang telah diatur, sama seperti "Sinkronkan sekarang".</string>
+    <string name="sync_sched_time_title">Waktu</string>
+</resources>

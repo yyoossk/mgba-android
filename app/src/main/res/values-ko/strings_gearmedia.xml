@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_manage_title">스크린샷과 녹화</string>
+    <string name="menu_missing_games">찾을 수 없는 게임</string>
+    <string name="media_section_shots">스크린샷</string>
+    <string name="media_section_movies">녹화</string>
+    <string name="media_empty">스크린샷이나 녹화가 없습니다</string>
+    <string name="media_delete_confirm">\"%1$s\"을(를) 삭제할까요?</string>
+    <string name="media_deleted">삭제했습니다</string>
+    <string name="media_open_failed">열 수 없었습니다</string>
+    <string name="missing_note">라이브러리에 표시되지만 파일을 찾을 수 없는 게임입니다. 이 화면을 열 때마다 다시 확인합니다.</string>
+    <string name="missing_empty">찾을 수 없는 게임이 없습니다</string>
+    <string name="missing_checking">확인 중…</string>
+    <string name="missing_remove">목록에서 제거</string>
+    <string name="missing_remove_confirm">\"%1$s\"을(를) 목록에서 제거할까요? (세이브 등의 데이터는 삭제되지 않습니다)</string>
+    <string name="missing_removed">목록에서 제거했습니다</string>
+    <string name="missing_rescan">다시 찾기</string>
+    <string name="missing_from_folder">폴더의 게임</string>
+    <string name="pg_screenshotStamp_title">스크린샷에 게임 이름 넣기</string>
+    <string name="pg_screenshotStamp_summary">찍은 스크린샷의 구석에 게임 이름과 날짜/시간을 작게 넣습니다</string>
+    <string name="media_make_gif">GIF 만들기</string>
+    <string name="media_gif_start">시작(초)</string>
+    <string name="media_gif_length">길이(초)</string>
+    <string name="media_gif_size">크기</string>
+    <string name="media_gif_size_full">원래 크기</string>
+    <string name="media_gif_size_half">절반 크기</string>
+    <string name="media_gif_creating">GIF를 만드는 중…</string>
+    <string name="media_gif_progress">%1$d / %2$d 프레임</string>
+    <string name="media_gif_failed">GIF를 만들 수 없었습니다</string>
+</resources>

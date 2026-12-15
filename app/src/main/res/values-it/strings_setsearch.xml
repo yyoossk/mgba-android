@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_search_title">Cerca nelle impostazioni</string>
+    <string name="settings_search_hint">Digita parole per trovare un\'impostazione</string>
+    <string name="settings_search_empty">Nessuna impostazione trovata</string>
+    <string name="settings_reset_item_msg">Reimpostare questa impostazione al valore predefinito? L\'operazione non può essere annullata.</string>
+</resources>

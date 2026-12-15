@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setpreview_guide">현재 설정으로 본 게임 화면 미리보기입니다. 참고용으로만 봐 주세요.</string>
+    <string name="setpreview_fx_not_shown">이 화면 효과는 미리보기에 표시되지 않습니다.</string>
+    <string name="setpreview_no_image">아직 스크린샷이 없어 샘플 패턴으로 표시합니다.</string>
+</resources>

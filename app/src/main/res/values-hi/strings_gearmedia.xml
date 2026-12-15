@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_manage_title">स्क्रीनशॉट और रिकॉर्डिंग</string>
+    <string name="menu_missing_games">गुम गेम</string>
+    <string name="media_section_shots">स्क्रीनशॉट</string>
+    <string name="media_section_movies">रिकॉर्डिंग</string>
+    <string name="media_empty">अभी कोई स्क्रीनशॉट या रिकॉर्डिंग नहीं है</string>
+    <string name="media_delete_confirm">\"%1$s\" हटाएँ?</string>
+    <string name="media_deleted">हटा दिया गया</string>
+    <string name="media_open_failed">खोला नहीं जा सका</string>
+    <string name="missing_note">ये गेम लाइब्रेरी में दिखते हैं, लेकिन उनकी फ़ाइलें नहीं मिलीं। यह स्क्रीन खुलने पर हर बार फिर से जाँच होती है।</string>
+    <string name="missing_empty">कोई गेम गुम नहीं है</string>
+    <string name="missing_checking">जाँच हो रही है…</string>
+    <string name="missing_remove">सूची से हटाएँ</string>
+    <string name="missing_remove_confirm">\"%1$s\" को सूची से हटाएँ? सेव डेटा और अन्य डेटा नहीं हटेगा।</string>
+    <string name="missing_removed">सूची से हटा दिया गया</string>
+    <string name="missing_rescan">फिर से खोजें</string>
+    <string name="missing_from_folder">फ़ोल्डर से</string>
+    <string name="pg_screenshotStamp_title">स्क्रीनशॉट में गेम का नाम</string>
+    <string name="pg_screenshotStamp_summary">हर स्क्रीनशॉट के कोने में गेम का नाम और तारीख़-समय छोटे अक्षरों में डालता है</string>
+    <string name="media_make_gif">GIF बनाएँ</string>
+    <string name="media_gif_start">शुरुआत (सेकंड)</string>
+    <string name="media_gif_length">लंबाई (सेकंड)</string>
+    <string name="media_gif_size">आकार</string>
+    <string name="media_gif_size_full">मूल आकार</string>
+    <string name="media_gif_size_half">आधा आकार</string>
+    <string name="media_gif_creating">GIF बन रहा है…</string>
+    <string name="media_gif_progress">%1$d / %2$d फ़्रेम</string>
+    <string name="media_gif_failed">GIF नहीं बनाया जा सका</string>
+</resources>

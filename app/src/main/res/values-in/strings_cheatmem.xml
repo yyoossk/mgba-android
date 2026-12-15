@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cheat_group">Grup</string>
+    <string name="cheat_group_hint">Nama grup (folder)</string>
+    <string name="cheat_group_pick">Pilih grup yang ada</string>
+    <string name="cheat_group_none">(Tanpa grup)</string>
+    <string name="cheat_export_dropped_group">%1$d cheat memiliki grup yang tidak dapat dibawa oleh format libretro, jadi tidak disertakan dalam ekspor</string>
+    <string name="cheat_transfer_export">Ekspor untuk transfer</string>
+    <string name="cheat_transfer_import">Impor file transfer</string>
+    <string name="cheat_transfer_add">Tambah</string>
+    <string name="cheat_transfer_confirm">Tambahkan %1$d cheat dari file ke cheat game ini? Urutan dan grup dipertahankan seperti di file.</string>
+    <string name="cheat_transfer_bad">File ini bukan file cheat yang dapat dibaca aplikasi ini. Tidak ada yang diimpor.</string>
+    <string name="cheat_transfer_done">%1$d cheat diimpor</string>
+    <string name="mv_pattern_hint">Pola byte (hex, ?? = apa saja)</string>
+    <string name="mv_pattern_search">Cari di wilayah</string>
+    <string name="mv_pattern_bad">Masukkan byte hex, mis. 3F A0 ?? C1</string>
+    <string name="mv_pattern_none">Tidak ada kecocokan di wilayah ini</string>
+    <string name="mv_pattern_searching">Mencari…</string>
+    <string name="mv_pattern_pos">Kecocokan %1$d dari %2$d: %3$s</string>
+    <string name="mv_pattern_too_many">Terlalu banyak kecocokan; berhenti di %1$d</string>
+    <string name="mv_write">Tulis nilai</string>
+    <string name="mv_write_size">Ukuran: %1$d byte</string>
+    <string name="mv_write_confirm">Tulis %3$d ke alamat %1$s (sekarang %2$d, %4$d byte)? Menulis ke memori dapat membuat game macet atau tertutup.</string>
+    <string name="mv_write_done">Nilai ditulis</string>
+    <string name="mv_write_no_game">Tidak ada game yang berjalan, tidak dapat menulis</string>
+    <string name="mv_bookmark_add">Tambah penanda</string>
+    <string name="mv_bookmarks">Penanda</string>
+    <string name="mv_bookmark_name">Nama penanda</string>
+    <string name="mv_bookmark_added">Penanda ditambahkan</string>
+    <string name="mv_bookmark_none">Belum ada penanda</string>
+    <string name="cheat_held">Hanya saat ditahan</string>
+    <string name="cheat_held_note">Ini hanya tersedia untuk kode yang menambal data game (Game Genie, atau kode raw ke area ROM). Kode yang menulis ke memori mempertahankan nilainya setelah dilepas, jadi tidak dapat digunakan dengan cara ini.</string>
+    <string name="cheat_btn_up">Atas</string>
+    <string name="cheat_btn_down">Bawah</string>
+    <string name="cheat_btn_left">Kiri</string>
+    <string name="cheat_btn_right">Kanan</string>
+    <string name="cheat_transfer_presets">%1$d set juga akan disimpan</string>
+    <string name="cheat_format">Format</string>
+    <string name="cheat_format_auto">Otomatis</string>
+    <string name="cheat_format_gameshark">GameShark</string>
+    <string name="cheat_format_par">Action Replay</string>
+    <string name="cheat_format_codebreaker">CodeBreaker</string>
+    <string name="cheat_format_gamegenie">Game Genie</string>
+    <string name="cheat_format_vba">Mentah (VBA)</string>
+    <string name="cheat_format_detected">Format terdeteksi: %1$s</string>
+    <string name="cheat_format_unknown">Format tidak dapat ditentukan</string>
+    <string name="mv_watch_add">Tambah ke pantauan</string>
+    <string name="mv_watch_added">Ditambahkan ke pantauan</string>
+    <string name="mv_watch_limit">Daftar pantauan penuh (maks %1$d)</string>
+    <string name="mv_export">Ekspor memori</string>
+    <string name="mv_export_length">Panjang (byte)</string>
+    <string name="mv_export_done">Memori diekspor</string>
+    <string name="mv_export_failed">Ekspor gagal</string>
+    <string name="mv_export_bad">Periksa alamat dan panjangnya</string>
+</resources>

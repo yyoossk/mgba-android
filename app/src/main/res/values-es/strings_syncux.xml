@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_conflict_where">Destino: %1$s / %2$s</string>
+    <string name="sync_conflict_local_device">Este dispositivo (%1$s): %2$s</string>
+    <string name="sync_test_speed">Velocidad: aprox. %1$s/s</string>
+    <string name="sync_test_speed_failed">Velocidad: no se pudo medir</string>
+    <string name="sync_fix_open_settings">Abrir ajustes</string>
+    <string name="sync_fix_notsignedin">Inicia sesión desde los ajustes de sincronización de Google Drive.</string>
+    <string name="sync_fix_accountpending">Termina de confirmar el cambio de cuenta en los ajustes de sincronización de Google Drive.</string>
+    <string name="sync_fix_auth_cloud">Vuelve a iniciar sesión desde los ajustes de sincronización de Google Drive.</string>
+    <string name="sync_fix_auth_nas">Comprueba el nombre de usuario y la contraseña en los ajustes de sincronización del NAS.</string>
+    <string name="sync_fix_auth_folder">Es posible que se haya perdido el permiso de la carpeta. Vuelve a elegir la carpeta en los ajustes de sincronización de carpetas.</string>
+    <string name="sync_fix_unreachable_cloud">Comprueba que este dispositivo esté conectado a internet.</string>
+    <string name="sync_fix_unreachable_nas">Comprueba la dirección del servidor y que este dispositivo esté en la misma red que el NAS.</string>
+    <string name="sync_fix_unreachable_folder">No se pudo acceder a la carpeta. Comprueba el almacenamiento o vuelve a elegir la carpeta en los ajustes de sincronización de carpetas.</string>
+    <string name="sync_fix_notfound_nas">Comprueba la ruta de la carpeta de sincronización en los ajustes de sincronización del NAS.</string>
+    <string name="sync_fix_notfound_folder">No se encontró la carpeta. Vuelve a elegir la carpeta en los ajustes de sincronización de carpetas.</string>
+    <string name="sync_fix_notconfigured">Configura este destino de sincronización en los ajustes.</string>
+    <string name="sync_fix_space">Libera espacio en el destino o elimina versiones antiguas del historial de sincronización.</string>
+</resources>

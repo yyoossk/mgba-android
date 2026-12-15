@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cheat_group">Grupa</string>
+    <string name="cheat_group_hint">Nazwa grupy (folder)</string>
+    <string name="cheat_group_pick">Wybierz istniejącą grupę</string>
+    <string name="cheat_group_none">(Brak grupy)</string>
+    <string name="cheat_export_dropped_group">%1$d kod(ów) miało grupę, której format libretro nie może przenieść, więc pominięto ją w eksporcie</string>
+    <string name="cheat_transfer_export">Eksport do przeniesienia</string>
+    <string name="cheat_transfer_import">Import pliku przeniesienia</string>
+    <string name="cheat_transfer_add">Dodaj</string>
+    <string name="cheat_transfer_confirm">Dodać %1$d kod(ów) z pliku do kodów tej gry? Kolejność i grupy pozostaną takie jak w pliku.</string>
+    <string name="cheat_transfer_bad">Ten plik nie jest plikiem kodów, który ta aplikacja potrafi odczytać. Nic nie zaimportowano.</string>
+    <string name="cheat_transfer_done">Zaimportowano %1$d kod(ów)</string>
+    <string name="mv_pattern_hint">Wzorzec bajtów (hex, ?? = dowolny)</string>
+    <string name="mv_pattern_search">Szukaj w obszarze</string>
+    <string name="mv_pattern_bad">Wpisz bajty w hex, np. 3F A0 ?? C1</string>
+    <string name="mv_pattern_none">Brak trafień w tym obszarze</string>
+    <string name="mv_pattern_searching">Szukanie…</string>
+    <string name="mv_pattern_pos">Trafienie %1$d z %2$d: %3$s</string>
+    <string name="mv_pattern_too_many">Za dużo trafień; zatrzymano na %1$d</string>
+    <string name="mv_write">Zapisz wartość</string>
+    <string name="mv_write_size">Rozmiar: %1$d bajt(y)</string>
+    <string name="mv_write_confirm">Zapisać %3$d pod adres %1$s (obecnie %2$d, %4$d bajt(y))? Zapis do pamięci może zawiesić lub zamknąć grę.</string>
+    <string name="mv_write_done">Zapisano wartość</string>
+    <string name="mv_write_no_game">Gra nie jest uruchomiona, zapis niemożliwy</string>
+    <string name="mv_bookmark_add">Dodaj zakładkę</string>
+    <string name="mv_bookmarks">Zakładki</string>
+    <string name="mv_bookmark_name">Nazwa zakładki</string>
+    <string name="mv_bookmark_added">Dodano zakładkę</string>
+    <string name="mv_bookmark_none">Brak zakładek</string>
+    <string name="cheat_held">Tylko podczas przytrzymania</string>
+    <string name="cheat_held_note">Jest to dostępne tylko dla kodów łatających dane gry (Game Genie lub kody raw w obszarze ROM). Kody zapisujące do pamięci zachowują wartości po zwolnieniu, więc nie mogą być tak używane.</string>
+    <string name="cheat_btn_up">Góra</string>
+    <string name="cheat_btn_down">Dół</string>
+    <string name="cheat_btn_left">Lewo</string>
+    <string name="cheat_btn_right">Prawo</string>
+    <string name="cheat_transfer_presets">Zapisanych zostanie także zestawów: %1$d</string>
+    <string name="cheat_format">Format</string>
+    <string name="cheat_format_auto">Automatyczny</string>
+    <string name="cheat_format_gameshark">GameShark</string>
+    <string name="cheat_format_par">Action Replay</string>
+    <string name="cheat_format_codebreaker">CodeBreaker</string>
+    <string name="cheat_format_gamegenie">Game Genie</string>
+    <string name="cheat_format_vba">Raw (VBA)</string>
+    <string name="cheat_format_detected">Wykryty format: %1$s</string>
+    <string name="cheat_format_unknown">Nie udało się określić formatu</string>
+    <string name="mv_watch_add">Dodaj do obserwacji</string>
+    <string name="mv_watch_added">Dodano do obserwacji</string>
+    <string name="mv_watch_limit">Lista obserwacji jest pełna (maks. %1$d)</string>
+    <string name="mv_export">Eksportuj pamięć</string>
+    <string name="mv_export_length">Długość (bajty)</string>
+    <string name="mv_export_done">Wyeksportowano pamięć</string>
+    <string name="mv_export_failed">Eksport nie powiódł się</string>
+    <string name="mv_export_bad">Sprawdź adres i długość</string>
+</resources>

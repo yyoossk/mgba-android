@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_search_title">بحث الإعدادات</string>
+    <string name="settings_search_hint">اكتب كلمات للعثور على إعداد</string>
+    <string name="settings_search_empty">لم يتم العثور على إعدادات</string>
+    <string name="settings_reset_item_msg">إعادة تعيين هذا الإعداد إلى قيمته الافتراضية؟ لا يمكن التراجع عن هذا.</string>
+</resources>

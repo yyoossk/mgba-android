@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_conflict_where">Ziel: %1$s / %2$s</string>
+    <string name="sync_conflict_local_device">Dieses Gerät (%1$s): %2$s</string>
+    <string name="sync_test_speed">Geschwindigkeit: ca. %1$s/s</string>
+    <string name="sync_test_speed_failed">Geschwindigkeit: konnte nicht gemessen werden</string>
+    <string name="sync_fix_open_settings">Einstellungen öffnen</string>
+    <string name="sync_fix_notsignedin">Melden Sie sich in den Google-Drive-Sync-Einstellungen an.</string>
+    <string name="sync_fix_accountpending">Schließen Sie die Bestätigung des Kontowechsels in den Google-Drive-Sync-Einstellungen ab.</string>
+    <string name="sync_fix_auth_cloud">Melden Sie sich in den Google-Drive-Sync-Einstellungen erneut an.</string>
+    <string name="sync_fix_auth_nas">Prüfen Sie Benutzername und Passwort in den NAS-Sync-Einstellungen.</string>
+    <string name="sync_fix_auth_folder">Die Ordnerberechtigung ist möglicherweise verloren gegangen. Wählen Sie den Ordner in den Ordner-Sync-Einstellungen erneut aus.</string>
+    <string name="sync_fix_unreachable_cloud">Prüfen Sie, ob dieses Gerät mit dem Internet verbunden ist.</string>
+    <string name="sync_fix_unreachable_nas">Prüfen Sie die Serveradresse und ob sich dieses Gerät im selben Netzwerk wie das NAS befindet.</string>
+    <string name="sync_fix_unreachable_folder">Der Ordner konnte nicht erreicht werden. Prüfen Sie den Speicher oder wählen Sie den Ordner in den Ordner-Sync-Einstellungen erneut aus.</string>
+    <string name="sync_fix_notfound_nas">Prüfen Sie den Pfad des Sync-Ordners in den NAS-Sync-Einstellungen.</string>
+    <string name="sync_fix_notfound_folder">Der Ordner wurde nicht gefunden. Wählen Sie den Ordner in den Ordner-Sync-Einstellungen erneut aus.</string>
+    <string name="sync_fix_notconfigured">Richten Sie dieses Sync-Ziel in den Einstellungen ein.</string>
+    <string name="sync_fix_space">Schaffen Sie Platz am Ziel oder löschen Sie alte Versionen aus dem Sync-Verlauf.</string>
+</resources>

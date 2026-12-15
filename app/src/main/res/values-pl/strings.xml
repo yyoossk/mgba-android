@@ -75,6 +75,8 @@
     <string name="saveedit_reason_size">rozmiar zapisu nie pasuje do wtyczki</string>
     <string name="saveedit_bad_value">„%1$s” musi być liczbą od %2$d do %3$d</string>
     <string name="saveedit_range">%1$d - %2$d</string>
+    <string name="saveedit_pick_min">Min (%1$d)</string>
+    <string name="saveedit_pick_max">Maks. (%1$d)</string>
     <string name="saveedit_value_now">Wartość: %1$d</string>
     <string name="saveedit_imported">Zaimportowano „%1$s”</string>
     <string name="saveedit_checksum_ok">Suma kontrolna: poprawna</string>
@@ -107,6 +109,7 @@
     <string name="profile_name_empty">Wpisz nazwę</string>
     <string name="save_imported">Zaimportowano zapis baterii (poprzedni zachowano jako kopię)</string>
     <string name="save_import_failed">Nie udało się zaimportować</string>
+    <string name="save_import_wrong_size">Ten plik nie ma właściwego rozmiaru dla danych zapisu tej gry</string>
     <string name="save_exported">Wyeksportowano</string>
     <string name="save_export_failed">Nie udało się wyeksportować (brak zapisu)</string>
     <string name="bios_state_set">Ustawiony (stuknij, aby zmienić lub usunąć)</string>
@@ -563,6 +566,10 @@
     <string name="overrides_set">Zaimportowano (stuknij, aby zmienić lub usunąć)</string>
     <string name="overrides_summary">Nadpisania mGBA dla gier (typ zapisu, peryferia)</string>
     <string name="patch_apply_failed">Nie udało się zastosować łatki: %1$s</string>
+    <string name="load_stage_check">Sprawdzanie poprawki…</string>
+    <string name="load_stage_apply">Stosowanie poprawki…</string>
+    <string name="load_stage_read">Wczytywanie ROM-u…</string>
+    <string name="load_stage_core">Wczytywanie gry…</string>
     <string name="printer_saved">Zapisano wydrukowany obraz (%1$s)</string>
     <string name="record_failed">Nie udało się zapisać nagrania %1$s</string>
     <string name="record_saved">Nagranie zapisane (%1$s)</string>
@@ -1059,6 +1066,7 @@
     <string name="pgm_tiltInvX_title">Przechył: odwróć lewo/prawo</string>
     <string name="pgm_tiltInvY_title">Przechył: odwróć przód/tył</string>
     <string name="pgm_tiltGain_title">Siła przechyłu (MBC7, Kirby Tilt \'n\' Tumble itp.)</string>
+    <string name="pgm_gyroGain_title">Siła obrotu (WarioWare Twisted itp.)</string>
     <string name="pgm_cat_5952">Łatki / kody / zapisy</string>
     <string name="pgm_patches_title">Łatki (ips / ups / bps / xdelta / aps / ppf / rup, można kilka)</string>
     <string name="pgm_cheats_title">Kody</string>
@@ -1432,6 +1440,12 @@
     <string name="ereader_burst_shoot">Fotografuj następny</string>
     <string name="ereader_burst_done">Gotowe</string>
     <string name="menu_camera_album">Zapisz zdjęcia z Pocket Camera w galerii</string>
+    <string name="camera_album_title">Album Pocket Camera</string>
+    <string name="camera_album_export">Zapisz w galerii</string>
+    <string name="menu_sensor_center">Kalibruj środek czujnika</string>
+    <string name="menu_sensor_center_reset">Resetuj środek czujnika</string>
+    <string name="sensor_center_done">Środek czujnika ustawiono na bieżącą pozycję.</string>
+    <string name="sensor_center_reset_done">Środek czujnika zresetowano.</string>
     <string name="camera_album_none">Nie znaleziono zdjęć w zapisie.</string>
     <string name="camera_album_saved">Zapisano zdjęcia (%1$d) w Pictures/mGBA.</string>
     <string name="solar_camera_ask">To urządzenie nie ma czujnika światła. Zamiast niego dla czujnika słonecznego używana jest jasność z aparatu.</string>
@@ -1478,6 +1492,8 @@
     <string name="pg_updateAuto_summary">Sprawdza GitHub najwyżej co 6 godzin. Nowa wersja pobiera się w tle, a przed instalacją pojawi się pytanie</string>
     <string name="pg_updateWifiOnly_title">Pobieraj tylko przez Wi-Fi</string>
     <string name="pg_updateWifiOnly_summary">Przy danych komórkowych tylko informuje o nowej wersji</string>
+    <string name="pg_updateCheckWifiOnly_title">Sprawdzaj automatycznie tylko przez Wi-Fi</string>
+    <string name="pg_updateCheckWifiOnly_summary">Przy danych komórkowych sprawdzanie czeka do następnego uruchomienia przez Wi-Fi. Ręcznie można sprawdzać zawsze</string>
     <string name="update_local_build">Ta kopia została zbudowana lokalnie i nie może się sama aktualizować</string>
     <string name="update_checking">Sprawdzanie aktualizacji…</string>
     <string name="update_failed">Nie udało się sprawdzić aktualizacji: %1$s</string>
@@ -1818,6 +1834,13 @@
 
     <string name="sync_log_title">Dziennik synchronizacji</string>
     <string name="sync_log_empty">Brak zapisanych synchronizacji</string>
+    <string name="sync_log_search_hint">Szukaj po grze lub nazwie pliku</string>
+    <string name="sync_log_filter_dest">Miejsce docelowe</string>
+    <string name="sync_log_filter_result">Wynik</string>
+    <string name="sync_log_filter_all">Wszystkie</string>
+    <string name="sync_log_filter_success">Powodzenie</string>
+    <string name="sync_log_filter_failed">Błąd</string>
+    <string name="sync_log_no_match">Brak wpisów spełniających warunki</string>
     <string name="sync_log_run">Synchronizacja</string>
     <string name="sync_log_upload">Wysłano</string>
     <string name="sync_log_download">Pobrano</string>

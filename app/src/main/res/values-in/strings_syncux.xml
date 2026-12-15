@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_conflict_where">Tujuan: %1$s / %2$s</string>
+    <string name="sync_conflict_local_device">Perangkat ini (%1$s): %2$s</string>
+    <string name="sync_test_speed">Kecepatan: sekitar %1$s/dtk</string>
+    <string name="sync_test_speed_failed">Kecepatan: tidak dapat diukur</string>
+    <string name="sync_fix_open_settings">Buka pengaturan</string>
+    <string name="sync_fix_notsignedin">Masuk dari pengaturan sinkronisasi Google Drive.</string>
+    <string name="sync_fix_accountpending">Selesaikan konfirmasi pergantian akun di pengaturan sinkronisasi Google Drive.</string>
+    <string name="sync_fix_auth_cloud">Masuk lagi dari pengaturan sinkronisasi Google Drive.</string>
+    <string name="sync_fix_auth_nas">Periksa nama pengguna dan kata sandi di pengaturan sinkronisasi NAS.</string>
+    <string name="sync_fix_auth_folder">Izin folder mungkin telah hilang. Pilih folder lagi di pengaturan sinkronisasi folder.</string>
+    <string name="sync_fix_unreachable_cloud">Periksa apakah perangkat ini terhubung ke internet.</string>
+    <string name="sync_fix_unreachable_nas">Periksa alamat server, dan apakah perangkat ini berada di jaringan yang sama dengan NAS.</string>
+    <string name="sync_fix_unreachable_folder">Folder tidak dapat dijangkau. Periksa penyimpanan, atau pilih folder lagi di pengaturan sinkronisasi folder.</string>
+    <string name="sync_fix_notfound_nas">Periksa jalur folder sinkronisasi di pengaturan sinkronisasi NAS.</string>
+    <string name="sync_fix_notfound_folder">Folder tidak ditemukan. Pilih folder lagi di pengaturan sinkronisasi folder.</string>
+    <string name="sync_fix_notconfigured">Siapkan tujuan sinkronisasi ini di pengaturan.</string>
+    <string name="sync_fix_space">Kosongkan ruang di tujuan, atau hapus versi lama dari riwayat sinkronisasi.</string>
+</resources>

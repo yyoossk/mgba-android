@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_destinations_title">Synchronisierungsordner</string>
+    <string name="folder_add_dest">Ziel hinzufügen</string>
+    <string name="folder_dest_change">Ordner ändern</string>
+    <string name="folder_dest_enable">Aktivieren</string>
+    <string name="folder_dest_disable">Deaktivieren</string>
+    <string name="folder_dest_remove">Entfernen</string>
+    <string name="folder_dest_remove_title">Ziel entfernen</string>
+    <string name="folder_dest_remove_msg">„%1$s“ aus den Synchronisierungszielen entfernen? Die Dateien im Ordner werden nicht gelöscht.</string>
+    <string name="folder_dest_off"> (deaktiviert)</string>
+    <string name="sync_game_destinations">Synchronisierungsziele wählen</string>
+    <string name="sync_state_partial">Wird mit einigen Zielen nicht synchronisiert</string>
+</resources>

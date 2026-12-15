@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setpreview_guide">معاينة لشاشة اللعبة بالإعدادات الحالية. للاسترشاد فقط.</string>
+    <string name="setpreview_fx_not_shown">لا يظهر تأثير الشاشة هذا في المعاينة.</string>
+    <string name="setpreview_no_image">لا توجد لقطة شاشة بعد، لذا يتم عرض نمط تجريبي.</string>
+</resources>

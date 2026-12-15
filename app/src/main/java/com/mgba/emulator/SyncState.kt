@@ -103,7 +103,9 @@ object SyncState {
         val remoteId: String?,
         val remoteSize: Long,
         /** クラウドだけ：相手側の端末名（アップロード時の appProperties 由来）。無ければ null */
-        val device: String?
+        val device: String?,
+        /** 端末側の大きさ（競合の比較表示用。大きさの分からない古い記録では -1） */
+        val localSize: Long = -1
     )
 
     private fun conflictsArray(context: Context, backend: String): JSONArray {
@@ -120,7 +122,8 @@ object SyncState {
             o.optLong("localTime"), o.optLong("remoteTime"),
             o.optString("remoteId").takeIf { it.isNotEmpty() },
             o.optLong("remoteSize", -1L),
-            o.optString("device").takeIf { it.isNotEmpty() }
+            o.optString("device").takeIf { it.isNotEmpty() },
+            o.optLong("localSize", -1L)
         )
     }
 
@@ -135,9 +138,34 @@ object SyncState {
         return out
     }
 
-    /** 全バックエンド分の未解決の競合（クラウド→NAS→フォルダ の順） */
-    fun allConflicts(context: Context): List<Conflict> =
-        conflicts(context, BACKEND_CLOUD) + conflicts(context, BACKEND_NAS) + conflicts(context, BACKEND_FOLDER)
+    /** 全バックエンド分の未解決の競合（クラウド→NAS→フォルダ の順。追加のフォルダ同期先分も含む） */
+    fun allConflicts(context: Context): List<Conflict> {
+        val out = ArrayList<Conflict>()
+        out += conflicts(context, BACKEND_CLOUD)
+        out += conflicts(context, BACKEND_NAS)
+        out += conflicts(context, BACKEND_FOLDER)
+        // 追加のフォルダ同期先は "folder#<番号>" のキーで記録されるので、保存先を走査して拾う
+        for (key in prefs(context).all.keys) {
+            if (key.startsWith("conflicts_folder#")) {
+                out += conflicts(context, key.removePrefix("conflicts_"))
+            }
+        }
+        return out
+    }
+
+    /**
+     * 1 つのバックエンド分の記録（合意時刻・競合・分かれた合意・容量の控え）を
+     * まとめて消す。フォルダ同期先を取り除いたときに、その同期先の分だけを落とす。
+     */
+    @Synchronized
+    fun clearBackendState(context: Context, backend: String) {
+        prefs(context).edit()
+            .remove("agreed_$backend")
+            .remove("conflicts_$backend")
+            .remove("diverged_$backend")
+            .remove("spaceblock_$backend")
+            .apply()
+    }
 
     fun hasConflict(context: Context, backend: String, folder: String, name: String): Boolean =
         conflicts(context, backend).any { it.folder == folder && it.name == name }
@@ -156,7 +184,8 @@ object SyncState {
                 .put("remoteTime", c.remoteTime)
                 .put("remoteId", c.remoteId ?: "")
                 .put("remoteSize", c.remoteSize)
-                .put("device", c.device ?: ""))
+                .put("device", c.device ?: "")
+                .put("localSize", c.localSize))
         }
         prefs(context).edit().putString("conflicts_${conflict.backend}", arr.toString()).apply()
     }
@@ -174,15 +203,24 @@ object SyncState {
                 .put("remoteTime", c.remoteTime)
                 .put("remoteId", c.remoteId ?: "")
                 .put("remoteSize", c.remoteSize)
-                .put("device", c.device ?: ""))
+                .put("device", c.device ?: "")
+                .put("localSize", c.localSize))
         }
         prefs(context).edit().putString("conflicts_$backend", arr.toString()).apply()
     }
 
     // ---- 3. 同期から外すゲーム ----
 
-    /** 外す指定 1 件分：セーブ等のファイル名の接頭辞（保存キー）と、設定ファイルの基名 */
-    data class Exclusion(val saveKey: String, val prefsBase: String)
+    /**
+     * 外す指定 1 件分：セーブ等のファイル名の接頭辞（保存キー）と、設定ファイルの基名。
+     * [blocked] は同期しない同期先（バックエンド名）の組で、null は
+     * 「すべての同期先から外す」（従来の除外そのもの。将来増える同期先にも効く）。
+     * 記録の無いゲームは、すべての同期先と同期する（従来どおり）。
+     */
+    data class Exclusion(val saveKey: String, val prefsBase: String, val blocked: Set<String>? = null) {
+        /** その同期先と同期しないか */
+        fun blocks(backend: String): Boolean = blocked == null || backend in blocked
+    }
 
     @Synchronized
     fun exclusions(context: Context): List<Exclusion> {
@@ -192,25 +230,69 @@ object SyncState {
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             val k = o.optString("key")
-            if (k.isNotEmpty()) out += Exclusion(k, o.optString("prefs"))
+            if (k.isEmpty()) continue
+            // "blocked" の無い記録は従来の除外（全同期先）として読む＝移行なしで従来どおり
+            val blocked: Set<String>? = if (o.has("blocked")) {
+                val ba = o.optJSONArray("blocked")
+                val set = LinkedHashSet<String>()
+                if (ba != null) for (j in 0 until ba.length()) {
+                    val b = ba.optString(j)
+                    if (b.isNotEmpty()) set += b
+                }
+                set
+            } else null
+            out += Exclusion(k, o.optString("prefs"), blocked)
         }
         return out
     }
 
-    fun isExcludedGame(context: Context, store: RomStore, romName: String): Boolean {
+    private fun writeExclusions(context: Context, list: List<Exclusion>) {
+        val arr = JSONArray()
+        for (e in list) {
+            val o = JSONObject().put("key", e.saveKey).put("prefs", e.prefsBase)
+            e.blocked?.let { b ->
+                val ba = JSONArray()
+                for (x in b) ba.put(x)
+                o.put("blocked", ba)
+            }
+            arr.put(o)
+        }
+        prefs(context).edit().putString("excluded", arr.toString()).apply()
+    }
+
+    /** ゲームの外す指定（無ければ null） */
+    fun gameExclusion(context: Context, store: RomStore, romName: String): Exclusion? {
         val key = store.saveKey(romName)
-        return exclusions(context).any { it.saveKey == key }
+        return exclusions(context).firstOrNull { it.saveKey == key }
+    }
+
+    fun isExcludedGame(context: Context, store: RomStore, romName: String): Boolean =
+        gameExclusion(context, store, romName) != null
+
+    /** ゲームがその同期先と同期しないか（記録が無ければ同期する） */
+    fun isExcludedFrom(context: Context, backend: String, store: RomStore, romName: String): Boolean =
+        gameExclusion(context, store, romName)?.blocks(backend) == true
+
+    /**
+     * ゲームの同期先の選択を保存する。
+     * blocked = null → すべての同期先から外す。空の組 → すべてと同期する（記録を消す）。
+     * それ以外 → その同期先だけ外し、他とは同期する。
+     */
+    @Synchronized
+    fun setGameDestinations(context: Context, store: RomStore, romName: String, blocked: Set<String>?) {
+        val key = store.saveKey(romName)
+        val prefsBase = GameConfig.gamePrefsName(store, romName)
+        val cur = exclusions(context).filterNot { it.saveKey == key }
+        val next = when {
+            blocked != null && blocked.isEmpty() -> cur
+            else -> cur + Exclusion(key, prefsBase, blocked)
+        }
+        writeExclusions(context, next)
     }
 
     @Synchronized
     fun setExcludedGame(context: Context, store: RomStore, romName: String, excluded: Boolean) {
-        val key = store.saveKey(romName)
-        val prefsBase = GameConfig.gamePrefsName(store, romName)
-        val cur = exclusions(context).filterNot { it.saveKey == key }
-        val next = if (excluded) cur + Exclusion(key, prefsBase) else cur
-        val arr = JSONArray()
-        for (e in next) arr.put(JSONObject().put("key", e.saveKey).put("prefs", e.prefsBase))
-        prefs(context).edit().putString("excluded", arr.toString()).apply()
+        setGameDestinations(context, store, romName, if (excluded) null else emptySet())
     }
 
     /**
@@ -231,11 +313,11 @@ object SyncState {
         }
     }
 
-    /** 同期から外されたゲームのファイルかどうか（エンジンの絞り込み用） */
-    fun isExcludedFile(context: Context, folder: String, name: String): Boolean {
+    /** その同期先との同期から外されたゲームのファイルかどうか（エンジンの絞り込み用） */
+    fun isExcludedFile(context: Context, backend: String, folder: String, name: String): Boolean {
         val list = exclusions(context)
         if (list.isEmpty()) return false
-        return list.any { belongsToGame(folder, name, it) }
+        return list.any { it.blocks(backend) && belongsToGame(folder, name, it) }
     }
 
     // ---- 4. 「両方残す」で分かれたままの合意（項目35） ----
@@ -371,6 +453,9 @@ object SyncState {
      */
     fun gameState(context: Context, backend: String, store: RomStore, romName: String): GameSync {
         val key = store.saveKey(romName)
+        // その同期先から外されたゲームは、その同期先では対象外（状態なし）
+        val stored = exclusions(context).firstOrNull { it.saveKey == key }
+        if (stored != null && stored.blocks(backend)) return GameSync.NONE
         val ex = Exclusion(key, GameConfig.gamePrefsName(store, romName))
         if (conflicts(context, backend).any { belongsToGame(it.folder, it.name, ex) }) return GameSync.CONFLICT
         val locals = ArrayList<Pair<String, File>>()
@@ -459,13 +544,13 @@ object SyncState {
         }
     }
 
-    /** 外す指定（バックエンド共通の記録）を旧名から新名へ付け替える */
+    /** 外す指定（バックエンド共通の記録）を旧名から新名へ付け替える。同期先の選択も引き継ぐ */
     @Synchronized
     fun renameExclusionRecord(context: Context, oldEx: Exclusion, newEx: Exclusion) {
         if (exclusions(context).none { it.saveKey == oldEx.saveKey }) return
-        val next = exclusions(context).map { if (it.saveKey == oldEx.saveKey) newEx else it }
-        val arr = JSONArray()
-        for (e in next) arr.put(JSONObject().put("key", e.saveKey).put("prefs", e.prefsBase))
-        prefs(context).edit().putString("excluded", arr.toString()).apply()
+        val next = exclusions(context).map {
+            if (it.saveKey == oldEx.saveKey) newEx.copy(blocked = it.blocked) else it
+        }
+        writeExclusions(context, next)
     }
 }

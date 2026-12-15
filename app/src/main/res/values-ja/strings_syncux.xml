@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_conflict_where">同期先： %1$s / %2$s</string>
+    <string name="sync_conflict_local_device">この端末（%1$s）: %2$s</string>
+    <string name="sync_test_speed">速度： 約%1$s/秒</string>
+    <string name="sync_test_speed_failed">速度： 測れませんでした</string>
+    <string name="sync_fix_open_settings">設定を開く</string>
+    <string name="sync_fix_notsignedin">Google ドライブの同期設定からサインインしてください。</string>
+    <string name="sync_fix_accountpending">Google ドライブの同期設定で、アカウントの切り替えの確認を終えてください。</string>
+    <string name="sync_fix_auth_cloud">Google ドライブの同期設定から、もう一度サインインしてください。</string>
+    <string name="sync_fix_auth_nas">NAS の同期設定で、ユーザー名とパスワードを確認してください。</string>
+    <string name="sync_fix_auth_folder">フォルダへの許可が失われている可能性があります。フォルダ同期の設定で、フォルダを選び直してください。</string>
+    <string name="sync_fix_unreachable_cloud">この端末がインターネットにつながっているか確認してください。</string>
+    <string name="sync_fix_unreachable_nas">サーバーのアドレスと、この端末が NAS と同じネットワークにあるか確認してください。</string>
+    <string name="sync_fix_unreachable_folder">フォルダに届きませんでした。保存先を確認するか、フォルダ同期の設定でフォルダを選び直してください。</string>
+    <string name="sync_fix_notfound_nas">NAS の同期設定で、同期フォルダの場所を確認してください。</string>
+    <string name="sync_fix_notfound_folder">フォルダが見つかりませんでした。フォルダ同期の設定で、フォルダを選び直してください。</string>
+    <string name="sync_fix_notconfigured">設定で、この同期先の準備をしてください。</string>
+    <string name="sync_fix_space">同期先の空きを作るか、同期の履歴から古い版を消してください。</string>
+</resources>

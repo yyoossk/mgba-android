@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_search_title">Buscar ajustes</string>
+    <string name="settings_search_hint">Escribe palabras para buscar un ajuste</string>
+    <string name="settings_search_empty">No se encontraron ajustes</string>
+    <string name="settings_reset_item_msg">¿Restablecer este ajuste a su valor predeterminado? No se puede deshacer.</string>
+</resources>

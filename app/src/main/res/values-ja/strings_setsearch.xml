@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_search_title">設定を検索</string>
+    <string name="settings_search_hint">探したい言葉を入力</string>
+    <string name="settings_search_empty">見つかりませんでした</string>
+    <string name="settings_reset_item_msg">この設定を初期の値に戻します。元には戻せません。</string>
+</resources>

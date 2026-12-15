@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_search_title">Einstellungen suchen</string>
+    <string name="settings_search_hint">Wörter eingeben, um eine Einstellung zu finden</string>
+    <string name="settings_search_empty">Keine Einstellungen gefunden</string>
+    <string name="settings_reset_item_msg">Diese Einstellung auf den Standardwert zurücksetzen? Dies kann nicht rückgängig gemacht werden.</string>
+</resources>

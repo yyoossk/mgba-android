@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_destinations_title">Cartelle di destinazione della sincronizzazione</string>
+    <string name="folder_add_dest">Aggiungi una destinazione</string>
+    <string name="folder_dest_change">Cambia cartella</string>
+    <string name="folder_dest_enable">Attiva</string>
+    <string name="folder_dest_disable">Disattiva</string>
+    <string name="folder_dest_remove">Rimuovi</string>
+    <string name="folder_dest_remove_title">Rimuovi destinazione</string>
+    <string name="folder_dest_remove_msg">Rimuovere \"%1$s\" dalle destinazioni di sincronizzazione? I file nella cartella non verranno eliminati.</string>
+    <string name="folder_dest_off"> (disattivata)</string>
+    <string name="sync_game_destinations">Scegli le destinazioni di sincronizzazione</string>
+    <string name="sync_state_partial">Non sincronizzato con alcune destinazioni</string>
+</resources>

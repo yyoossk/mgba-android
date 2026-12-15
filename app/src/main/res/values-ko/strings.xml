@@ -87,6 +87,8 @@
     <string name="saveedit_reason_size">세이브 크기가 플러그인과 맞지 않습니다</string>
     <string name="saveedit_bad_value">「%1$s」은(는) %2$d부터 %3$d 사이의 숫자여야 합니다</string>
     <string name="saveedit_range">%1$d~%2$d</string>
+    <string name="saveedit_pick_min">최소(%1$d)</string>
+    <string name="saveedit_pick_max">최대(%1$d)</string>
     <string name="saveedit_value_now">값: %1$d</string>
     <string name="saveedit_imported">「%1$s」을(를) 가져왔습니다</string>
     <string name="saveedit_checksum_ok">체크섬: 정상</string>
@@ -119,6 +121,7 @@
     <string name="profile_name_empty">이름을 입력하세요</string>
     <string name="save_imported">배터리 세이브를 불러왔습니다(이전 세이브는 백업에 남겼습니다)</string>
     <string name="save_import_failed">불러오지 못했습니다</string>
+    <string name="save_import_wrong_size">이 파일은 이 게임의 세이브 데이터와 크기가 맞지 않습니다</string>
     <string name="save_exported">내보냈습니다</string>
     <string name="save_export_failed">내보내지 못했습니다(아직 세이브가 없습니다)</string>
 
@@ -585,6 +588,10 @@
     <string name="overrides_set">가져옴(눌러서 변경·삭제)</string>
     <string name="overrides_summary">mGBA의 게임별 설정(세이브 종류·주변기기)</string>
     <string name="patch_apply_failed">패치를 적용하지 못했습니다: %1$s</string>
+    <string name="load_stage_check">패치를 확인하는 중…</string>
+    <string name="load_stage_apply">패치를 적용하는 중…</string>
+    <string name="load_stage_read">ROM을 읽는 중…</string>
+    <string name="load_stage_core">게임을 불러오는 중…</string>
     <string name="printer_saved">인쇄한 그림을 저장했습니다(%1$s)</string>
     <string name="record_failed">녹화를 저장하지 못했습니다 %1$s</string>
     <string name="record_saved">녹화를 저장했습니다(%1$s)</string>
@@ -1086,6 +1093,7 @@
     <string name="pgm_tiltInvX_title">기울기: 좌우 반전</string>
     <string name="pgm_tiltInvY_title">기울기: 앞뒤 반전</string>
     <string name="pgm_tiltGain_title">기울기 세기(MBC7·코로코로 커비 등)</string>
+    <string name="pgm_gyroGain_title">회전 세기(돌려라 메이드 인 와리오 등)</string>
     <string name="pgm_cat_5952">패치·치트·세이브</string>
     <string name="pgm_patches_title">패치(ips / ups / bps / xdelta / aps / ppf / rup, 여러 개 가능)</string>
     <string name="pgm_cheats_title">치트</string>
@@ -1459,6 +1467,12 @@
     <string name="ereader_burst_shoot">다음 찍기</string>
     <string name="ereader_burst_done">끝내기</string>
     <string name="menu_camera_album">포켓 카메라 사진을 갤러리에 저장</string>
+    <string name="camera_album_title">포켓 카메라 앨범</string>
+    <string name="camera_album_export">갤러리에 저장</string>
+    <string name="menu_sensor_center">센서 중심 맞추기</string>
+    <string name="menu_sensor_center_reset">센서 중심 초기화</string>
+    <string name="sensor_center_done">현재 자세를 중심으로 설정했습니다.</string>
+    <string name="sensor_center_reset_done">센서 중심을 초기화했습니다.</string>
     <string name="camera_album_none">세이브에 사진이 없습니다.</string>
     <string name="camera_album_saved">%1$d장을 Pictures/mGBA에 저장했습니다.</string>
     <string name="solar_camera_ask">이 기기에는 조도 센서가 없어 카메라 밝기를 태양 센서 대신 씁니다.</string>
@@ -1505,6 +1519,8 @@
     <string name="pg_updateAuto_summary">GitHub을 최대 6시간에 한 번 확인합니다. 새 버전은 백그라운드에서 받고, 설치 전에 묻습니다</string>
     <string name="pg_updateWifiOnly_title">Wi-Fi에서만 자동 다운로드</string>
     <string name="pg_updateWifiOnly_summary">모바일 데이터에서는 새 버전이 있다는 것만 알립니다</string>
+    <string name="pg_updateCheckWifiOnly_title">Wi-Fi에서만 자동 확인</string>
+    <string name="pg_updateCheckWifiOnly_summary">모바일 데이터에서는 확인하지 않고, 다음에 Wi-Fi로 시작할 때 확인합니다. 수동 확인은 언제든 가능합니다</string>
     <string name="update_local_build">로컬에서 빌드한 버전이라 자동 업데이트할 수 없습니다</string>
     <string name="update_checking">업데이트 확인 중…</string>
     <string name="update_failed">업데이트를 확인하지 못했습니다: %1$s</string>
@@ -1843,6 +1859,13 @@
 
     <string name="sync_log_title">동기화 기록</string>
     <string name="sync_log_empty">아직 동기화 기록이 없습니다</string>
+    <string name="sync_log_search_hint">게임 이름이나 파일 이름으로 검색</string>
+    <string name="sync_log_filter_dest">동기화 대상</string>
+    <string name="sync_log_filter_result">결과</string>
+    <string name="sync_log_filter_all">모두</string>
+    <string name="sync_log_filter_success">성공</string>
+    <string name="sync_log_filter_failed">실패</string>
+    <string name="sync_log_no_match">조건에 맞는 기록이 없습니다</string>
     <string name="sync_log_run">동기화</string>
     <string name="sync_log_upload">업로드됨</string>
     <string name="sync_log_download">다운로드됨</string>

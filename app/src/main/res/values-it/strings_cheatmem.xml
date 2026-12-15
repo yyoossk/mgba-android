@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cheat_group">Gruppo</string>
+    <string name="cheat_group_hint">Nome del gruppo (cartella)</string>
+    <string name="cheat_group_pick">Scegli un gruppo esistente</string>
+    <string name="cheat_group_none">(Nessun gruppo)</string>
+    <string name="cheat_export_dropped_group">%1$d trucco/i avevano un gruppo che il formato libretro non può contenere, quindi è stato escluso dall\'esportazione</string>
+    <string name="cheat_transfer_export">Esporta per trasferimento</string>
+    <string name="cheat_transfer_import">Importa file di trasferimento</string>
+    <string name="cheat_transfer_add">Aggiungi</string>
+    <string name="cheat_transfer_confirm">Aggiungere %1$d trucco/i dal file ai trucchi di questo gioco? L\'ordine e i gruppi restano come sono nel file.</string>
+    <string name="cheat_transfer_bad">Questo file non è un file di trucchi leggibile da questa app. Non è stato importato nulla.</string>
+    <string name="cheat_transfer_done">Importati %1$d trucco/i</string>
+    <string name="mv_pattern_hint">Sequenza di byte (hex, ?? = qualsiasi)</string>
+    <string name="mv_pattern_search">Cerca nella regione</string>
+    <string name="mv_pattern_bad">Inserisci byte in hex, es. 3F A0 ?? C1</string>
+    <string name="mv_pattern_none">Nessuna corrispondenza in questa regione</string>
+    <string name="mv_pattern_searching">Ricerca…</string>
+    <string name="mv_pattern_pos">Corrispondenza %1$d di %2$d: %3$s</string>
+    <string name="mv_pattern_too_many">Troppe corrispondenze; interrotto a %1$d</string>
+    <string name="mv_write">Scrivi valore</string>
+    <string name="mv_write_size">Dimensione: %1$d byte</string>
+    <string name="mv_write_confirm">Scrivere %3$d all\'indirizzo %1$s (ora %2$d, %4$d byte)? Scrivere nella memoria può bloccare o chiudere il gioco.</string>
+    <string name="mv_write_done">Valore scritto</string>
+    <string name="mv_write_no_game">Nessun gioco in esecuzione, impossibile scrivere</string>
+    <string name="mv_bookmark_add">Aggiungi segnalibro</string>
+    <string name="mv_bookmarks">Segnalibri</string>
+    <string name="mv_bookmark_name">Nome del segnalibro</string>
+    <string name="mv_bookmark_added">Segnalibro aggiunto</string>
+    <string name="mv_bookmark_none">Ancora nessun segnalibro</string>
+    <string name="cheat_held">Solo mentre è premuto</string>
+    <string name="cheat_held_note">È disponibile solo per i codici che correggono i dati di gioco (Game Genie o codici raw nell\'area ROM). I codici che scrivono nella memoria mantengono i valori dopo il rilascio, quindi non possono essere usati così.</string>
+    <string name="cheat_btn_up">Su</string>
+    <string name="cheat_btn_down">Giù</string>
+    <string name="cheat_btn_left">Sinistra</string>
+    <string name="cheat_btn_right">Destra</string>
+    <string name="cheat_transfer_presets">Verranno salvati anche %1$d set</string>
+    <string name="cheat_format">Formato</string>
+    <string name="cheat_format_auto">Automatico</string>
+    <string name="cheat_format_gameshark">GameShark</string>
+    <string name="cheat_format_par">Action Replay</string>
+    <string name="cheat_format_codebreaker">CodeBreaker</string>
+    <string name="cheat_format_gamegenie">Game Genie</string>
+    <string name="cheat_format_vba">Raw (VBA)</string>
+    <string name="cheat_format_detected">Formato rilevato: %1$s</string>
+    <string name="cheat_format_unknown">Impossibile determinare il formato</string>
+    <string name="mv_watch_add">Aggiungi a osservazione</string>
+    <string name="mv_watch_added">Aggiunto a osservazione</string>
+    <string name="mv_watch_limit">L\'elenco di osservazione è pieno (max %1$d)</string>
+    <string name="mv_export">Esporta memoria</string>
+    <string name="mv_export_length">Lunghezza (byte)</string>
+    <string name="mv_export_done">Memoria esportata</string>
+    <string name="mv_export_failed">Esportazione non riuscita</string>
+    <string name="mv_export_bad">Controlla indirizzo e lunghezza</string>
+</resources>

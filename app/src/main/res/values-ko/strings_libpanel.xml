@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="libpanel_tab_resume">이어서</string>
+    <string name="libpanel_tab_sync">동기화</string>
+    <string name="libpanel_resume">이어서 플레이</string>
+    <string name="libpanel_recent">최근 플레이</string>
+    <string name="libpanel_no_history">아직 플레이한 게임이 없습니다</string>
+    <string name="libpanel_sync_never">아직 동기화하지 않았습니다</string>
+    <string name="libpanel_conflicts">해결되지 않은 충돌 %1$d개</string>
+    <string name="libpanel_tab_update">업데이트</string>
+    <string name="libpanel_tab_saves">세이브 관리</string>
+    <string name="libpanel_no_selection">위 화면에서 게임이 선택되지 않았습니다</string>
+    <string name="libpanel_backup_now">지금 백업</string>
+    <string name="libpanel_save_title">배터리 세이브</string>
+    <string name="libpanel_backups_count">백업 %1$d개</string>
+    <string name="libpanel_search_clear">지우기</string>
+    <string name="libpanel_tab_organize">정리</string>
+    <string name="libpanel_tab_sort">정렬 및 필터</string>
+    <string name="libpanel_sort_unavailable">정렬과 필터는 위 화면에서 변경하세요</string>
+    <string name="libpanel_unhide">숨김 해제</string>
+    <string name="libpanel_tab_plugins">플러그인과 패치</string>
+    <string name="libpanel_tab_shortcuts">바로가기</string>
+    <string name="libpanel_tab_rename">표시 이름</string>
+    <string name="libpanel_tab_nettest">연결 테스트</string>
+    <string name="libpanel_tab_covers">표지</string>
+    <string name="libpanel_tab_states">스테이트 사진</string>
+    <string name="libpanel_col_reorder">%1$s 안에서 순서 바꾸기</string>
+    <string name="libpanel_cheat_name">이름</string>
+    <string name="libpanel_cheat_codes">코드</string>
+    <string name="libpanel_state_note">스테이트를 누르면 그 상태로 게임을 시작합니다</string>
+    <string name="libpanel_state_none">세이브 스테이트가 없습니다</string>
+    <string name="libpanel_cover_default">기본 표지</string>
+    <string name="libpanel_cover_set">표지로 지정</string>
+    <string name="libpanel_cover_now">표지: %1$s</string>
+    <string name="libpanel_net_relay">중계 서버</string>
+    <string name="libpanel_net_method">연결 방식</string>
+    <string name="libpanel_net_test">연결 확인</string>
+    <string name="libpanel_net_testing">확인 중…</string>
+    <string name="libpanel_net_ok">연결됨: %1$s(%2$d ms)</string>
+    <string name="libpanel_net_ng">연결할 수 없습니다</string>
+    <string name="libpanel_net_unset">중계 서버가 설정되어 있지 않습니다</string>
+    <string name="libpanel_rename_now">현재 이름: %1$s</string>
+    <string name="libpanel_remove">제거</string>
+    <string name="libpanel_fav_reorder">즐겨찾기 순서 바꾸기</string>
+    <string name="libpanel_sync_running_title">동기화 중…</string>
+    <string name="libpanel_sync_counts">%1$d / %2$d 파일</string>
+</resources>

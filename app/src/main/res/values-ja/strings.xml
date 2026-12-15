@@ -87,6 +87,8 @@
     <string name="saveedit_reason_size">セーブの大きさがプラグインと合いません</string>
     <string name="saveedit_bad_value">「%1$s」は %2$d〜%3$d の数で入れてください</string>
     <string name="saveedit_range">%1$d〜%2$d</string>
+    <string name="saveedit_pick_min">最小（%1$d）</string>
+    <string name="saveedit_pick_max">最大（%1$d）</string>
     <string name="saveedit_value_now">値：%1$d</string>
     <string name="saveedit_imported">「%1$s」を取り込みました</string>
     <string name="saveedit_checksum_ok">チェックサム：正しい</string>
@@ -119,6 +121,7 @@
     <string name="profile_name_empty">名前を入れてください</string>
     <string name="save_imported">電池セーブを読み込みました（前のセーブはバックアップに残しました）</string>
     <string name="save_import_failed">読み込めませんでした</string>
+    <string name="save_import_wrong_size">このゲームのセーブデータと大きさが合いません</string>
     <string name="save_exported">書き出しました</string>
     <string name="save_export_failed">書き出せませんでした（まだセーブがありません）</string>
 
@@ -585,6 +588,10 @@
     <string name="overrides_set">取り込み済み（押すと変更・削除）</string>
     <string name="overrides_summary">mGBA のゲームごとの設定（セーブの種類・周辺機器）</string>
     <string name="patch_apply_failed">パッチを当てられませんでした：%1$s</string>
+    <string name="load_stage_check">パッチを確認しています…</string>
+    <string name="load_stage_apply">パッチを当てています…</string>
+    <string name="load_stage_read">ROM を読み込んでいます…</string>
+    <string name="load_stage_core">ゲームを読み込んでいます…</string>
     <string name="printer_saved">印刷した絵を保存しました（%1$s）</string>
     <string name="record_failed">録画を保存できませんでした %1$s</string>
     <string name="record_saved">録画を保存しました（%1$s）</string>
@@ -1086,6 +1093,7 @@
     <string name="pgm_tiltInvX_title">傾き：左右を反対にする</string>
     <string name="pgm_tiltInvY_title">傾き：前後を反対にする</string>
     <string name="pgm_tiltGain_title">傾きの強さ（MBC7・コロコロカービィなど）</string>
+    <string name="pgm_gyroGain_title">回転の強さ（まわるメイドインワリオなど）</string>
     <string name="pgm_cat_5952">パッチ・チート・セーブ</string>
     <string name="pgm_patches_title">パッチ（ips / ups / bps / xdelta / aps / ppf / rup、複数可）</string>
     <string name="pgm_cheats_title">チート</string>
@@ -1459,6 +1467,12 @@
     <string name="ereader_burst_shoot">次を撮る</string>
     <string name="ereader_burst_done">終わる</string>
     <string name="menu_camera_album">ポケットカメラの写真をギャラリーに保存</string>
+    <string name="camera_album_title">ポケットカメラのアルバム</string>
+    <string name="camera_album_export">ギャラリーに保存</string>
+    <string name="menu_sensor_center">センサーの中心を合わせる</string>
+    <string name="menu_sensor_center_reset">中心合わせを戻す</string>
+    <string name="sensor_center_done">今の姿勢を中心にしました。</string>
+    <string name="sensor_center_reset_done">中心合わせを戻しました。</string>
     <string name="camera_album_none">セーブの中に写真がありませんでした。</string>
     <string name="camera_album_saved">%1$d 枚を Pictures/mGBA に保存しました。</string>
     <string name="solar_camera_ask">この端末には光センサーがないので、カメラの明るさを太陽センサーの代わりに使います。</string>
@@ -1505,6 +1519,8 @@
     <string name="pg_updateAuto_summary">GitHub を見に行く（6 時間に 1 回まで）。新しい版は裏でダウンロードし、入れる前に確認する</string>
     <string name="pg_updateWifiOnly_title">自動のダウンロードは Wi-Fi のときだけ</string>
     <string name="pg_updateWifiOnly_summary">モバイルデータのときは、新しい版があることを知らせるだけ</string>
+    <string name="pg_updateCheckWifiOnly_title">自動の確認は Wi-Fi のときだけ</string>
+    <string name="pg_updateCheckWifiOnly_summary">モバイルデータのときは確認せず、次に Wi-Fi で起動したときに確かめる。手動の確認はいつでもできる</string>
     <string name="update_local_build">手元でビルドした版なので、自動更新はできません</string>
     <string name="update_checking">新しい版を確かめています…</string>
     <string name="update_failed">新しい版を確かめられませんでした：%1$s</string>
@@ -1843,6 +1859,13 @@
 
     <string name="sync_log_title">同期の記録</string>
     <string name="sync_log_empty">まだ同期の記録がありません</string>
+    <string name="sync_log_search_hint">ゲーム名やファイル名で探す</string>
+    <string name="sync_log_filter_dest">同期先</string>
+    <string name="sync_log_filter_result">結果</string>
+    <string name="sync_log_filter_all">すべて</string>
+    <string name="sync_log_filter_success">成功</string>
+    <string name="sync_log_filter_failed">失敗</string>
+    <string name="sync_log_no_match">条件に合う記録がありません</string>
     <string name="sync_log_run">同期</string>
     <string name="sync_log_upload">送信</string>
     <string name="sync_log_download">受信</string>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_destinations_title">Folder tujuan sinkronisasi</string>
+    <string name="folder_add_dest">Tambah tujuan</string>
+    <string name="folder_dest_change">Ganti folder</string>
+    <string name="folder_dest_enable">Aktifkan</string>
+    <string name="folder_dest_disable">Nonaktifkan</string>
+    <string name="folder_dest_remove">Hapus</string>
+    <string name="folder_dest_remove_title">Hapus tujuan</string>
+    <string name="folder_dest_remove_msg">Hapus \"%1$s\" dari tujuan sinkronisasi? File di dalam folder tidak akan dihapus.</string>
+    <string name="folder_dest_off"> (nonaktif)</string>
+    <string name="sync_game_destinations">Pilih tujuan sinkronisasi</string>
+    <string name="sync_state_partial">Tidak disinkronkan ke beberapa tujuan</string>
+</resources>

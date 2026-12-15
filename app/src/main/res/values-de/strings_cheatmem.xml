@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cheat_group">Gruppe</string>
+    <string name="cheat_group_hint">Gruppenname (Ordner)</string>
+    <string name="cheat_group_pick">Bestehende Gruppe wählen</string>
+    <string name="cheat_group_none">(Keine Gruppe)</string>
+    <string name="cheat_export_dropped_group">%1$d Cheat(s) hatten eine Gruppe, die das libretro-Format nicht übernehmen kann und die daher nicht exportiert wurde</string>
+    <string name="cheat_transfer_export">Für Übertragung exportieren</string>
+    <string name="cheat_transfer_import">Übertragungsdatei importieren</string>
+    <string name="cheat_transfer_add">Hinzufügen</string>
+    <string name="cheat_transfer_confirm">%1$d Cheat(s) aus der Datei zu den Cheats dieses Spiels hinzufügen? Reihenfolge und Gruppen bleiben wie in der Datei erhalten.</string>
+    <string name="cheat_transfer_bad">Diese Datei ist keine Cheat-Datei, die diese App lesen kann. Es wurde nichts importiert.</string>
+    <string name="cheat_transfer_done">%1$d Cheat(s) importiert</string>
+    <string name="mv_pattern_hint">Byte-Muster (Hex, ?? = beliebig)</string>
+    <string name="mv_pattern_search">Bereich durchsuchen</string>
+    <string name="mv_pattern_bad">Hex-Bytes eingeben, z. B. 3F A0 ?? C1</string>
+    <string name="mv_pattern_none">Keine Treffer in diesem Bereich</string>
+    <string name="mv_pattern_searching">Suche läuft…</string>
+    <string name="mv_pattern_pos">Treffer %1$d von %2$d: %3$s</string>
+    <string name="mv_pattern_too_many">Zu viele Treffer; bei %1$d gestoppt</string>
+    <string name="mv_write">Wert schreiben</string>
+    <string name="mv_write_size">Größe: %1$d Byte</string>
+    <string name="mv_write_confirm">%3$d an Adresse %1$s schreiben (aktuell %2$d, %4$d Byte)? Schreiben in den Speicher kann das Spiel einfrieren oder abstürzen lassen.</string>
+    <string name="mv_write_done">Wert geschrieben</string>
+    <string name="mv_write_no_game">Es läuft kein Spiel, Schreiben ist nicht möglich</string>
+    <string name="mv_bookmark_add">Lesezeichen hinzufügen</string>
+    <string name="mv_bookmarks">Lesezeichen</string>
+    <string name="mv_bookmark_name">Name des Lesezeichens</string>
+    <string name="mv_bookmark_added">Lesezeichen hinzugefügt</string>
+    <string name="mv_bookmark_none">Noch keine Lesezeichen</string>
+    <string name="cheat_held">Nur während des Haltens</string>
+    <string name="cheat_held_note">Dies ist nur für Codes verfügbar, die die Spieldaten patchen (Game Genie oder Raw-Codes in den ROM-Bereich). Codes, die in den Speicher schreiben, behalten ihre Werte nach dem Loslassen und können daher nicht so verwendet werden.</string>
+    <string name="cheat_btn_up">Oben</string>
+    <string name="cheat_btn_down">Unten</string>
+    <string name="cheat_btn_left">Links</string>
+    <string name="cheat_btn_right">Rechts</string>
+    <string name="cheat_transfer_presets">%1$d Set(s) werden ebenfalls gespeichert</string>
+    <string name="cheat_format">Format</string>
+    <string name="cheat_format_auto">Automatisch</string>
+    <string name="cheat_format_gameshark">GameShark</string>
+    <string name="cheat_format_par">Action Replay</string>
+    <string name="cheat_format_codebreaker">CodeBreaker</string>
+    <string name="cheat_format_gamegenie">Game Genie</string>
+    <string name="cheat_format_vba">Raw (VBA)</string>
+    <string name="cheat_format_detected">Erkanntes Format: %1$s</string>
+    <string name="cheat_format_unknown">Das Format konnte nicht bestimmt werden</string>
+    <string name="mv_watch_add">Zur Beobachtung hinzufügen</string>
+    <string name="mv_watch_added">Zur Beobachtung hinzugefügt</string>
+    <string name="mv_watch_limit">Die Beobachtungsliste ist voll (max. %1$d)</string>
+    <string name="mv_export">Speicher exportieren</string>
+    <string name="mv_export_length">Länge (Byte)</string>
+    <string name="mv_export_done">Speicher exportiert</string>
+    <string name="mv_export_failed">Export fehlgeschlagen</string>
+    <string name="mv_export_bad">Adresse und Länge prüfen</string>
+</resources>

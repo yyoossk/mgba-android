@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_manage_title">Screenshot e registrazioni</string>
+    <string name="menu_missing_games">Giochi non trovati</string>
+    <string name="media_section_shots">Screenshot</string>
+    <string name="media_section_movies">Registrazioni</string>
+    <string name="media_empty">Ancora nessuno screenshot o registrazione</string>
+    <string name="media_delete_confirm">Eliminare \"%1$s\"?</string>
+    <string name="media_deleted">Eliminato</string>
+    <string name="media_open_failed">Impossibile aprirlo</string>
+    <string name="missing_note">Questi giochi compaiono nella libreria, ma i loro file non sono stati trovati. Vengono ricontrollati ogni volta che si apre questa schermata.</string>
+    <string name="missing_empty">Nessun gioco mancante</string>
+    <string name="missing_checking">Verifica…</string>
+    <string name="missing_remove">Rimuovi dall\'elenco</string>
+    <string name="missing_remove_confirm">Rimuovere \"%1$s\" dall\'elenco? I salvataggi e gli altri dati non verranno eliminati.</string>
+    <string name="missing_removed">Rimosso dall\'elenco</string>
+    <string name="missing_rescan">Cerca di nuovo</string>
+    <string name="missing_from_folder">Da una cartella</string>
+    <string name="pg_screenshotStamp_title">Nome del gioco negli screenshot</string>
+    <string name="pg_screenshotStamp_summary">Inserisce il nome del gioco e la data e l\'ora in un angolo di ogni screenshot</string>
+    <string name="media_make_gif">Crea GIF</string>
+    <string name="media_gif_start">Inizio (secondi)</string>
+    <string name="media_gif_length">Durata (secondi)</string>
+    <string name="media_gif_size">Dimensione</string>
+    <string name="media_gif_size_full">Dimensione originale</string>
+    <string name="media_gif_size_half">Metà dimensione</string>
+    <string name="media_gif_creating">Creazione del GIF…</string>
+    <string name="media_gif_progress">%1$d / %2$d fotogrammi</string>
+    <string name="media_gif_failed">Impossibile creare il GIF</string>
+</resources>

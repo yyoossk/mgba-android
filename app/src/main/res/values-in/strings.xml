@@ -75,6 +75,8 @@
     <string name="saveedit_reason_size">ukuran simpanan tidak cocok dengan plugin</string>
     <string name="saveedit_bad_value">«%1$s» harus berupa angka dari %2$d sampai %3$d</string>
     <string name="saveedit_range">%1$d - %2$d</string>
+    <string name="saveedit_pick_min">Min (%1$d)</string>
+    <string name="saveedit_pick_max">Maks (%1$d)</string>
     <string name="saveedit_value_now">Nilai: %1$d</string>
     <string name="saveedit_imported">«%1$s» diimpor</string>
     <string name="saveedit_checksum_ok">Checksum: benar</string>
@@ -107,6 +109,7 @@
     <string name="profile_name_empty">Masukkan nama</string>
     <string name="save_imported">Save baterai diimpor (save sebelumnya disimpan sebagai cadangan)</string>
     <string name="save_import_failed">Tidak dapat mengimpor</string>
+    <string name="save_import_wrong_size">File itu tidak berukuran tepat untuk data simpanan game ini</string>
     <string name="save_exported">Diekspor</string>
     <string name="save_export_failed">Tidak dapat mengekspor (belum ada save)</string>
     <string name="bios_state_set">Terpasang (ketuk untuk mengganti atau menghapus)</string>
@@ -563,6 +566,10 @@
     <string name="overrides_set">Diimpor (ketuk untuk mengganti atau menghapus)</string>
     <string name="overrides_summary">Override per game mGBA (jenis save, periferal)</string>
     <string name="patch_apply_failed">Tidak dapat menerapkan patch: %1$s</string>
+    <string name="load_stage_check">Memeriksa patch…</string>
+    <string name="load_stage_apply">Menerapkan patch…</string>
+    <string name="load_stage_read">Membaca ROM…</string>
+    <string name="load_stage_core">Memuat game…</string>
     <string name="printer_saved">Gambar cetakan disimpan (%1$s)</string>
     <string name="record_failed">Tidak dapat menyimpan rekaman %1$s</string>
     <string name="record_saved">Rekaman disimpan (%1$s)</string>
@@ -1059,6 +1066,7 @@
     <string name="pgm_tiltInvX_title">Kemiringan: balik kiri/kanan</string>
     <string name="pgm_tiltInvY_title">Kemiringan: balik depan/belakang</string>
     <string name="pgm_tiltGain_title">Kekuatan kemiringan (MBC7, Kirby Tilt \'n\' Tumble, dll.)</string>
+    <string name="pgm_gyroGain_title">Kekuatan putaran (WarioWare Twisted, dll.)</string>
     <string name="pgm_cat_5952">Patch / cheat / save</string>
     <string name="pgm_patches_title">Patch (ips / ups / bps / xdelta / aps / ppf / rup, boleh lebih dari satu)</string>
     <string name="pgm_cheats_title">Cheat</string>
@@ -1432,6 +1440,12 @@
     <string name="ereader_burst_shoot">Foto berikutnya</string>
     <string name="ereader_burst_done">Selesai</string>
     <string name="menu_camera_album">Simpan foto Pocket Camera ke galeri</string>
+    <string name="camera_album_title">Album Kamera Saku</string>
+    <string name="camera_album_export">Simpan ke galeri</string>
+    <string name="menu_sensor_center">Kalibrasi pusat sensor</string>
+    <string name="menu_sensor_center_reset">Reset pusat sensor</string>
+    <string name="sensor_center_done">Pusat sensor diatur ke posisi saat ini.</string>
+    <string name="sensor_center_reset_done">Pusat sensor direset.</string>
     <string name="camera_album_none">Tidak ada foto di save.</string>
     <string name="camera_album_saved">%1$d foto disimpan ke Pictures/mGBA.</string>
     <string name="solar_camera_ask">Perangkat ini tidak punya sensor cahaya. Kecerahan kamera dipakai sebagai pengganti sensor surya.</string>
@@ -1478,6 +1492,8 @@
     <string name="pg_updateAuto_summary">Memeriksa GitHub paling sering 6 jam sekali. Versi baru diunduh di latar belakang, lalu diminta konfirmasi sebelum dipasang</string>
     <string name="pg_updateWifiOnly_title">Unduh hanya lewat Wi-Fi</string>
     <string name="pg_updateWifiOnly_summary">Saat memakai data seluler, hanya memberi tahu ada versi baru</string>
+    <string name="pg_updateCheckWifiOnly_title">Periksa otomatis hanya lewat Wi-Fi</string>
+    <string name="pg_updateCheckWifiOnly_summary">Saat memakai data seluler, pemeriksaan menunggu hingga dibuka lagi lewat Wi-Fi. Pemeriksaan manual selalu bisa</string>
     <string name="update_local_build">Salinan ini dibuat secara lokal sehingga tidak bisa memperbarui sendiri</string>
     <string name="update_checking">Memeriksa pembaruan…</string>
     <string name="update_failed">Gagal memeriksa pembaruan: %1$s</string>
@@ -1818,6 +1834,13 @@
 
     <string name="sync_log_title">Catatan sinkronisasi</string>
     <string name="sync_log_empty">Belum ada sinkronisasi yang tercatat</string>
+    <string name="sync_log_search_hint">Cari menurut game atau nama file</string>
+    <string name="sync_log_filter_dest">Tujuan</string>
+    <string name="sync_log_filter_result">Hasil</string>
+    <string name="sync_log_filter_all">Semua</string>
+    <string name="sync_log_filter_success">Berhasil</string>
+    <string name="sync_log_filter_failed">Gagal</string>
+    <string name="sync_log_no_match">Tidak ada catatan yang sesuai dengan kondisi</string>
     <string name="sync_log_run">Sinkronisasi</string>
     <string name="sync_log_upload">Diunggah</string>
     <string name="sync_log_download">Diunduh</string>

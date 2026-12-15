@@ -23,6 +23,8 @@ import java.security.MessageDigest
 /**
  * アプリの自動更新（GitHub のリリースから）
  * - 起動したときと一覧へ戻ったとき（6 時間に 1 回まで）に最新のリリース apk-番号 を確かめる
+ * - 自動確認は設定で Wi-Fi のときだけにできる（初期は Wi-Fi のみ。モバイル回線では先送りし、
+ *   門番も失敗記録も残さない。手動の「今すぐ確かめる」はどの回線でも確かめる）
  * - 新しければ裏でダウンロード（設定で Wi-Fi のときだけにできる）→「更新する」で入れる
  * - 裏ダウンロードの進み具合は一覧の細い帯に出し、帯から止められる（項目3）
  * - チェックの結論（日時・最新／あり／失敗）は記録し、設定の「前回の確認」に出す（項目4）
@@ -34,6 +36,8 @@ object Updater {
     private const val REPO = "yyoossk/mgba-android"
     private const val API = "https://api.github.com/repos/$REPO/releases/latest"
     private const val PAGE = "https://github.com/$REPO/releases/latest"
+    /** 予備経路（API を使わない）：リリースの Atom フィード。先頭の項目が最新のリリース */
+    private const val ATOM = "https://github.com/$REPO/releases.atom"
     private const val INTERVAL_MS = 6L * 3600 * 1000
     private const val ACTION_STATUS = "com.mgba.emulator.UPDATE_STATUS"
 
@@ -141,8 +145,26 @@ object Updater {
         }
     }
 
-    /** GitHub から最新のリリースを読む（裏のスレッドで呼ぶ） */
+    /** GitHub から最新のリリースを読む（裏のスレッドで呼ぶ）。
+     *  本経路は REST API。API は IP ごとの回数制限（無認証は 1 時間に 60 回）があり、
+     *  制限にかかったり応答が読めなかったりするとチェック自体が失敗していた。
+     *  API が失敗したときだけ、API を使わない予備経路（Atom フィード）で同じ結論を取りに行く。
+     *  予備経路の成功もチェックの結論として扱う（呼び出し側の記録・門番は成功として進む）。
+     *  両方とも失敗したら、本経路の失敗をそのまま投げる（失敗の理由の表示は今までどおり） */
     fun fetchLatest(): Release? {
+        try {
+            return fetchLatestViaApi()
+        } catch (e: Exception) {
+            try {
+                return fetchLatestViaAtom()
+            } catch (e2: Exception) {
+                throw e
+            }
+        }
+    }
+
+    /** 本経路：REST API から最新のリリースを読む */
+    private fun fetchLatestViaApi(): Release {
         val c = URL(API).openConnection() as HttpURLConnection
         c.connectTimeout = 10000
         c.readTimeout = 10000
@@ -169,6 +191,75 @@ object Updater {
         } finally {
             c.disconnect()
         }
+    }
+
+    /** XML の実体参照を戻す（Atom フィードの本文は整形済み HTML が実体参照で入っている） */
+    private fun unescapeXml(s: String): String = s
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&#39;", "'")
+        .replace("&amp;", "&")
+
+    /** HTML のタグを取り除いて文字だけにする（予備経路のメモ用） */
+    private fun stripTags(s: String): String = unescapeXml(s.replace(Regex("""<[^>]+>"""), "")).trim()
+
+    /** ダウンロード先の大きさだけを HEAD で確かめる（予備経路用）。
+     *  404 のときは素材そのものが無いので失敗として投げる。大きさが取れないときは 0（不明）で、
+     *  呼び出し側とダウンロード側は大きさ不明でも動く作りになっている */
+    private fun headSize(url: String): Long {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 10000
+        c.readTimeout = 10000
+        c.requestMethod = "HEAD"
+        try {
+            if (c.responseCode == 404) throw java.io.IOException("asset $assetName not found in the latest release")
+            return if (c.responseCode == 200) c.contentLengthLong else 0L
+        } catch (e: java.io.IOException) {
+            if (e.message?.contains("not found") == true) throw e
+            return 0L
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** 予備経路：REST API を使わず、リリースの Atom フィードから最新のリリースを読む。
+     *  フィードの先頭の項目が最新のリリース。タグは項目のリンク（…/releases/tag/タグ）、
+     *  番号は本文の「Build: 番号」から取る（API 経路と同じ決まり）。
+     *  本文は整形済み HTML なので、メモは API 経路の「- 」行にあたる <li> の中身から拾う。
+     *  apk の URL は API が返す browser_download_url と同じ形を組み立てる */
+    private fun fetchLatestViaAtom(): Release {
+        val c = URL(ATOM).openConnection() as HttpURLConnection
+        c.connectTimeout = 10000
+        c.readTimeout = 10000
+        val xml: String
+        try {
+            if (c.responseCode != 200) throw java.io.IOException("HTTP ${c.responseCode} (feed)")
+            xml = c.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            c.disconnect()
+        }
+        val entry = Regex("""<entry>(.*?)</entry>""", RegexOption.DOT_MATCHES_ALL)
+            .find(xml)?.groupValues?.get(1)
+            ?: throw java.io.IOException("no entry in the releases feed")
+        val tag = Regex("""href="https://github\.com/""" + Regex.escape(REPO) + """/releases/tag/([^"]+)"""")
+            .find(entry)?.groupValues?.get(1)
+            ?: throw java.io.IOException("no release tag in the releases feed")
+        val content = Regex("""<content[^>]*>(.*?)</content>""", RegexOption.DOT_MATCHES_ALL)
+            .find(entry)?.groupValues?.get(1)
+            ?: throw java.io.IOException("no content in the releases feed")
+        val bodyHtml = unescapeXml(content)
+        val n = Regex("""Build: (\d+)""").find(bodyHtml)?.groupValues?.get(1)?.toIntOrNull()
+            ?: tag.removePrefix("apk-").toIntOrNull()
+            ?: throw java.io.IOException("no build number in the releases feed")
+        val notes = Regex("""<li>(.*?)</li>""", RegexOption.DOT_MATCHES_ALL).findAll(bodyHtml)
+            .map { stripTags(it.groupValues[1]) }
+            .filter { it.isNotEmpty() }
+            .take(15)
+            .joinToString("\n")
+        val apkUrl = "https://github.com/$REPO/releases/download/$tag/$assetName"
+        return Release(n, apkUrl, headSize(apkUrl), notes, tag.removePrefix("v"))
     }
 
     private fun stampChecked(p: android.content.SharedPreferences) =
@@ -204,6 +295,11 @@ object Updater {
             }
             return
         }
+        // 自動確認は Wi-Fi のときだけ（設定。初期は有効）。モバイル回線や未接続のときは
+        // 確かめずに先送りする：門番（updateCheckedAt）も失敗の記録も残さないので、
+        // 次に Wi-Fi で起動・再開したときにそのまま確かめ直せる。
+        // 手動の「今すぐ確かめる」（checkNow）は対象外で、どの回線でも今までどおり確かめる
+        if (p.getBoolean("updateCheckWifiOnly", true) && !onWifi(activity)) return
         busy = true
         Thread {
             try {
@@ -293,6 +389,14 @@ object Updater {
         val cm = c.getSystemService(ConnectivityManager::class.java) ?: return false
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    }
+
+    /** いま Wi-Fi につながっているか（自動確認の Wi-Fi 限定用）。
+     *  「従量でない回線」とは別：テザリング等の従量 Wi-Fi でも Wi-Fi として扱う */
+    private fun onWifi(c: Context): Boolean {
+        val cm = c.getSystemService(ConnectivityManager::class.java) ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
     }
 
     private fun message(c: Context, version: String, sizeBytes: Long, notes: String): String {

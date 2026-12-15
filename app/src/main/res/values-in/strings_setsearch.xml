@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_search_title">Cari pengaturan</string>
+    <string name="settings_search_hint">Ketik kata untuk menemukan pengaturan</string>
+    <string name="settings_search_empty">Pengaturan tidak ditemukan</string>
+    <string name="settings_reset_item_msg">Atur ulang pengaturan ini ke nilai default? Tindakan ini tidak dapat dibatalkan.</string>
+</resources>

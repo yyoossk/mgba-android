@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="libpanel_tab_resume">再開</string>
+    <string name="libpanel_tab_sync">同期</string>
+    <string name="libpanel_resume">続きから遊ぶ</string>
+    <string name="libpanel_recent">最近遊んだゲーム</string>
+    <string name="libpanel_no_history">まだ遊んだゲームがありません</string>
+    <string name="libpanel_sync_never">まだ同期していません</string>
+    <string name="libpanel_conflicts">未解決の競合が %1$d 件あります</string>
+    <string name="libpanel_tab_update">更新</string>
+    <string name="libpanel_tab_saves">セーブ管理</string>
+    <string name="libpanel_no_selection">上の画面でゲームが選ばれていません</string>
+    <string name="libpanel_backup_now">今すぐバックアップ</string>
+    <string name="libpanel_save_title">電池セーブ</string>
+    <string name="libpanel_backups_count">バックアップ %1$d 件</string>
+    <string name="libpanel_search_clear">クリア</string>
+    <string name="libpanel_tab_organize">整理</string>
+    <string name="libpanel_tab_sort">並び替えと絞り込み</string>
+    <string name="libpanel_sort_unavailable">並び替えと絞り込みは上の画面で変えてください</string>
+    <string name="libpanel_unhide">戻す</string>
+    <string name="libpanel_tab_plugins">プラグインとパッチ</string>
+    <string name="libpanel_tab_shortcuts">ショートカット</string>
+    <string name="libpanel_tab_rename">表示名</string>
+    <string name="libpanel_tab_nettest">接続テスト</string>
+    <string name="libpanel_tab_covers">表紙</string>
+    <string name="libpanel_tab_states">ステート写真</string>
+    <string name="libpanel_col_reorder">%1$s の中を並び替える</string>
+    <string name="libpanel_cheat_name">名前</string>
+    <string name="libpanel_cheat_codes">コード</string>
+    <string name="libpanel_state_note">ステートを押すと、その状態でゲームを起動します</string>
+    <string name="libpanel_state_none">ステートがありません</string>
+    <string name="libpanel_cover_default">既定の表紙</string>
+    <string name="libpanel_cover_set">表紙にする</string>
+    <string name="libpanel_cover_now">表紙：%1$s</string>
+    <string name="libpanel_net_relay">中継サーバー</string>
+    <string name="libpanel_net_method">つなぎ方</string>
+    <string name="libpanel_net_test">つながるか確かめる</string>
+    <string name="libpanel_net_testing">確かめています…</string>
+    <string name="libpanel_net_ok">つながりました：%1$s（%2$d ms）</string>
+    <string name="libpanel_net_ng">つながりませんでした</string>
+    <string name="libpanel_net_unset">中継サーバーが設定されていません</string>
+    <string name="libpanel_rename_now">いまの表示名：%1$s</string>
+    <string name="libpanel_remove">外す</string>
+    <string name="libpanel_fav_reorder">お気に入りを並び替える</string>
+    <string name="libpanel_sync_running_title">同期しています…</string>
+    <string name="libpanel_sync_counts">%1$d / %2$d 件</string>
+</resources>

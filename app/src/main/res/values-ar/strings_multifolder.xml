@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_destinations_title">مجلدات وجهة المزامنة</string>
+    <string name="folder_add_dest">إضافة وجهة</string>
+    <string name="folder_dest_change">تغيير المجلد</string>
+    <string name="folder_dest_enable">تفعيل</string>
+    <string name="folder_dest_disable">تعطيل</string>
+    <string name="folder_dest_remove">إزالة</string>
+    <string name="folder_dest_remove_title">إزالة الوجهة</string>
+    <string name="folder_dest_remove_msg">إزالة \"%1$s\" من وجهات المزامنة؟ لن يتم حذف الملفات داخل المجلد.</string>
+    <string name="folder_dest_off"> (معطّلة)</string>
+    <string name="sync_game_destinations">اختيار وجهات المزامنة</string>
+    <string name="sync_state_partial">لا تتم مزامنته مع بعض الوجهات</string>
+</resources>

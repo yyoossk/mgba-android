@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setpreview_guide">Vorschau des Spielbildschirms mit den aktuellen Einstellungen. Nur als Anhaltspunkt.</string>
+    <string name="setpreview_fx_not_shown">Dieser Bildschirmeffekt wird in der Vorschau nicht angezeigt.</string>
+    <string name="setpreview_no_image">Noch kein Screenshot vorhanden, daher wird ein Beispielmuster gezeigt.</string>
+</resources>

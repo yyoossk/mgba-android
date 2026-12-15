@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_manage_title">Captures et enregistrements</string>
+    <string name="menu_missing_games">Jeux introuvables</string>
+    <string name="media_section_shots">Captures</string>
+    <string name="media_section_movies">Enregistrements</string>
+    <string name="media_empty">Aucune capture ni enregistrement</string>
+    <string name="media_delete_confirm">Supprimer \"%1$s\" ?</string>
+    <string name="media_deleted">Supprimé</string>
+    <string name="media_open_failed">Ouverture impossible</string>
+    <string name="missing_note">Ces jeux apparaissent dans la bibliothèque, mais leurs fichiers sont introuvables. Ils sont revérifiés à chaque ouverture de cet écran.</string>
+    <string name="missing_empty">Aucun jeu manquant</string>
+    <string name="missing_checking">Vérification…</string>
+    <string name="missing_remove">Retirer de la liste</string>
+    <string name="missing_remove_confirm">Retirer \"%1$s\" de la liste ? Les sauvegardes et autres données ne seront pas supprimées.</string>
+    <string name="missing_removed">Retiré de la liste</string>
+    <string name="missing_rescan">Rechercher à nouveau</string>
+    <string name="missing_from_folder">Depuis un dossier</string>
+    <string name="pg_screenshotStamp_title">Nom du jeu dans les captures</string>
+    <string name="pg_screenshotStamp_summary">Inscrit le nom du jeu ainsi que la date et l\'heure dans un coin de chaque capture</string>
+    <string name="media_make_gif">Créer un GIF</string>
+    <string name="media_gif_start">Début (secondes)</string>
+    <string name="media_gif_length">Durée (secondes)</string>
+    <string name="media_gif_size">Taille</string>
+    <string name="media_gif_size_full">Taille d\'origine</string>
+    <string name="media_gif_size_half">Demi-taille</string>
+    <string name="media_gif_creating">Création du GIF…</string>
+    <string name="media_gif_progress">%1$d / %2$d images</string>
+    <string name="media_gif_failed">Impossible de créer le GIF</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setpreview_guide">Aperçu de l\'écran de jeu avec les réglages actuels. À titre indicatif seulement.</string>
+    <string name="setpreview_fx_not_shown">Cet effet d\'écran n\'est pas affiché dans l\'aperçu.</string>
+    <string name="setpreview_no_image">Aucune capture d\'écran pour le moment : un motif d\'exemple est affiché.</string>
+</resources>

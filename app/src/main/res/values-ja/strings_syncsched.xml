@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_sched_title">同期の時刻予約</string>
+    <string name="sync_sched_summary_off">予約なし</string>
+    <string name="sync_sched_summary_on">毎日 %1$s</string>
+    <string name="sync_sched_enable_title">決めた時刻に同期する</string>
+    <string name="sync_sched_enable_summary">決めた時刻に、設定済みの同期先すべてへ、「いますぐ同期」と同じ同期をします。</string>
+    <string name="sync_sched_time_title">時刻</string>
+</resources>

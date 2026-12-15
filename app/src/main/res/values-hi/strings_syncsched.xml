@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_sched_title">निर्धारित सिंक</string>
+    <string name="sync_sched_summary_off">निर्धारित नहीं है</string>
+    <string name="sync_sched_summary_on">हर दिन %1$s पर</string>
+    <string name="sync_sched_enable_title">तय समय पर सिंक करें</string>
+    <string name="sync_sched_enable_summary">तय समय पर, सेट किए गए सभी गंतव्यों को "अभी सिंक करें" की तरह सिंक करता है।</string>
+    <string name="sync_sched_time_title">समय</string>
+</resources>

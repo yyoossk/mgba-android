@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_destinations_title">Foldery docelowe synchronizacji</string>
+    <string name="folder_add_dest">Dodaj miejsce docelowe</string>
+    <string name="folder_dest_change">Zmień folder</string>
+    <string name="folder_dest_enable">Włącz</string>
+    <string name="folder_dest_disable">Wyłącz</string>
+    <string name="folder_dest_remove">Usuń</string>
+    <string name="folder_dest_remove_title">Usuń miejsce docelowe</string>
+    <string name="folder_dest_remove_msg">Usunąć „%1$s” z miejsc docelowych synchronizacji? Pliki w folderze nie zostaną usunięte.</string>
+    <string name="folder_dest_off"> (wyłączone)</string>
+    <string name="sync_game_destinations">Wybierz miejsca docelowe synchronizacji</string>
+    <string name="sync_state_partial">Brak synchronizacji z niektórymi miejscami docelowymi</string>
+</resources>

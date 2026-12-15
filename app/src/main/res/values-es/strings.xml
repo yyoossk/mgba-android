@@ -75,6 +75,8 @@
     <string name="saveedit_reason_size">el tamaño de la partida no coincide con el plugin</string>
     <string name="saveedit_bad_value">«%1$s» debe ser un número entre %2$d y %3$d</string>
     <string name="saveedit_range">%1$d - %2$d</string>
+    <string name="saveedit_pick_min">Mín. (%1$d)</string>
+    <string name="saveedit_pick_max">Máx. (%1$d)</string>
     <string name="saveedit_value_now">Valor: %1$d</string>
     <string name="saveedit_imported">«%1$s» importado</string>
     <string name="saveedit_checksum_ok">Suma de verificación: correcta</string>
@@ -107,6 +109,7 @@
     <string name="profile_name_empty">Escribe un nombre</string>
     <string name="save_imported">Partida importada (la anterior se guardó como copia de seguridad)</string>
     <string name="save_import_failed">No se pudo importar</string>
+    <string name="save_import_wrong_size">Ese archivo no tiene el tamaño correcto para los datos guardados de este juego</string>
     <string name="save_exported">Exportada</string>
     <string name="save_export_failed">No se pudo exportar (aún no hay partida guardada)</string>
     <string name="bios_state_set">Configurada (toca para cambiar o quitar)</string>
@@ -563,6 +566,10 @@
     <string name="overrides_set">Importado (toca para cambiar o eliminar)</string>
     <string name="overrides_summary">Ajustes por juego de mGBA (tipo de guardado, periféricos)</string>
     <string name="patch_apply_failed">No se pudo aplicar el parche: %1$s</string>
+    <string name="load_stage_check">Comprobando el parche…</string>
+    <string name="load_stage_apply">Aplicando el parche…</string>
+    <string name="load_stage_read">Leyendo la ROM…</string>
+    <string name="load_stage_core">Cargando el juego…</string>
     <string name="printer_saved">Imagen impresa guardada (%1$s)</string>
     <string name="record_failed">No se pudo guardar la grabación %1$s</string>
     <string name="record_saved">Grabación guardada (%1$s)</string>
@@ -1059,6 +1066,7 @@
     <string name="pgm_tiltInvX_title">Inclinación: invertir izquierda/derecha</string>
     <string name="pgm_tiltInvY_title">Inclinación: invertir adelante/atrás</string>
     <string name="pgm_tiltGain_title">Intensidad de inclinación (MBC7, Kirby Tilt \'n\' Tumble, etc.)</string>
+    <string name="pgm_gyroGain_title">Intensidad de giro (WarioWare Twisted, etc.)</string>
     <string name="pgm_cat_5952">Parches / trucos / partidas</string>
     <string name="pgm_patches_title">Parches (ips / ups / bps / xdelta / aps / ppf / rup, se permiten varios)</string>
     <string name="pgm_cheats_title">Trucos</string>
@@ -1432,6 +1440,12 @@
     <string name="ereader_burst_shoot">Fotografiar siguiente</string>
     <string name="ereader_burst_done">Listo</string>
     <string name="menu_camera_album">Guardar las fotos de Pocket Camera en la galería</string>
+    <string name="camera_album_title">Álbum de Pocket Camera</string>
+    <string name="camera_album_export">Guardar en la galería</string>
+    <string name="menu_sensor_center">Calibrar el centro del sensor</string>
+    <string name="menu_sensor_center_reset">Restablecer el centro del sensor</string>
+    <string name="sensor_center_done">Centro del sensor ajustado a la posición actual.</string>
+    <string name="sensor_center_reset_done">Centro del sensor restablecido.</string>
     <string name="camera_album_none">No se encontraron fotos en la partida.</string>
     <string name="camera_album_saved">%1$d fotos guardadas en Pictures/mGBA.</string>
     <string name="solar_camera_ask">Este dispositivo no tiene sensor de luz. Se usa el brillo de la cámara como sensor solar.</string>
@@ -1478,6 +1492,8 @@
     <string name="pg_updateAuto_summary">Consulta GitHub como máximo cada 6 horas. La nueva versión se descarga en segundo plano y se pide confirmación antes de instalarla</string>
     <string name="pg_updateWifiOnly_title">Descargar solo con Wi-Fi</string>
     <string name="pg_updateWifiOnly_summary">Con datos móviles solo se avisa de que hay una versión nueva</string>
+    <string name="pg_updateCheckWifiOnly_title">Comprobar automáticamente solo con Wi-Fi</string>
+    <string name="pg_updateCheckWifiOnly_summary">Con datos móviles no se comprueba; se hará la próxima vez que se inicie con Wi-Fi. La comprobación manual funciona siempre</string>
     <string name="update_local_build">Esta copia se compiló localmente y no puede actualizarse sola</string>
     <string name="update_checking">Buscando actualizaciones…</string>
     <string name="update_failed">No se pudo buscar actualizaciones: %1$s</string>
@@ -1818,6 +1834,13 @@
 
     <string name="sync_log_title">Registro de sincronización</string>
     <string name="sync_log_empty">Aún no hay sincronizaciones registradas</string>
+    <string name="sync_log_search_hint">Buscar por juego o nombre de archivo</string>
+    <string name="sync_log_filter_dest">Destino</string>
+    <string name="sync_log_filter_result">Resultado</string>
+    <string name="sync_log_filter_all">Todo</string>
+    <string name="sync_log_filter_success">Correcto</string>
+    <string name="sync_log_filter_failed">Fallido</string>
+    <string name="sync_log_no_match">Ningún registro coincide con las condiciones</string>
     <string name="sync_log_run">Sincronización</string>
     <string name="sync_log_upload">Subido</string>
     <string name="sync_log_download">Descargado</string>

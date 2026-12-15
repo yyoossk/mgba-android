@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_destinations_title">Dossiers de destination de synchronisation</string>
+    <string name="folder_add_dest">Ajouter une destination</string>
+    <string name="folder_dest_change">Changer de dossier</string>
+    <string name="folder_dest_enable">Activer</string>
+    <string name="folder_dest_disable">Désactiver</string>
+    <string name="folder_dest_remove">Retirer</string>
+    <string name="folder_dest_remove_title">Retirer la destination</string>
+    <string name="folder_dest_remove_msg">Retirer « %1$s » des destinations de synchronisation ? Les fichiers du dossier ne seront pas supprimés.</string>
+    <string name="folder_dest_off"> (désactivé)</string>
+    <string name="sync_game_destinations">Choisir les destinations de synchronisation</string>
+    <string name="sync_state_partial">Non synchronisé avec certaines destinations</string>
+</resources>

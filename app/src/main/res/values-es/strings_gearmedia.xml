@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_manage_title">Capturas y grabaciones</string>
+    <string name="menu_missing_games">Juegos no encontrados</string>
+    <string name="media_section_shots">Capturas</string>
+    <string name="media_section_movies">Grabaciones</string>
+    <string name="media_empty">Aún no hay capturas ni grabaciones</string>
+    <string name="media_delete_confirm">¿Eliminar \"%1$s\"?</string>
+    <string name="media_deleted">Eliminado</string>
+    <string name="media_open_failed">No se pudo abrir</string>
+    <string name="missing_note">Estos juegos aparecen en la biblioteca, pero no se encontraron sus archivos. Se vuelven a comprobar cada vez que se abre esta pantalla.</string>
+    <string name="missing_empty">No faltan juegos</string>
+    <string name="missing_checking">Comprobando…</string>
+    <string name="missing_remove">Quitar de la lista</string>
+    <string name="missing_remove_confirm">¿Quitar \"%1$s\" de la lista? No se borrarán los datos guardados ni otros datos.</string>
+    <string name="missing_removed">Quitado de la lista</string>
+    <string name="missing_rescan">Buscar de nuevo</string>
+    <string name="missing_from_folder">De una carpeta</string>
+    <string name="pg_screenshotStamp_title">Nombre del juego en las capturas</string>
+    <string name="pg_screenshotStamp_summary">Inserta el nombre del juego y la fecha y hora en una esquina de cada captura</string>
+    <string name="media_make_gif">Crear GIF</string>
+    <string name="media_gif_start">Inicio (segundos)</string>
+    <string name="media_gif_length">Duración (segundos)</string>
+    <string name="media_gif_size">Tamaño</string>
+    <string name="media_gif_size_full">Tamaño original</string>
+    <string name="media_gif_size_half">Mitad de tamaño</string>
+    <string name="media_gif_creating">Creando GIF…</string>
+    <string name="media_gif_progress">%1$d / %2$d fotogramas</string>
+    <string name="media_gif_failed">No se pudo crear el GIF</string>
+</resources>

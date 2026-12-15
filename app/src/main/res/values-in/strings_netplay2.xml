@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reconnect_title">Koneksi terputus</string>
+    <string name="reconnect_msg">Menyambung ulang otomatis. Percobaan %1$d dari %2$d, mulai dalam %3$d dtk.</string>
+    <string name="reconnect_trying">Menyambung ulang otomatis (percobaan %1$d dari %2$d)…</string>
+    <string name="reconnect_done">Tersambung kembali</string>
+    <string name="reconnect_stop">Berhenti</string>
+    <string name="qrscan_title">Pindai kode QR teman</string>
+    <string name="qrscan_hint">Arahkan kamera ke kode QR</string>
+    <string name="qrscan_denied">Izin kamera diperlukan untuk memindai kode QR</string>
+    <string name="friend_nickname">Nama panggilan</string>
+    <string name="friend_memo">Catatan</string>
+    <string name="relay_unmeasured">Tidak dapat mengukur %1$s. Tetap mulai dengan server itu.</string>
+</resources>

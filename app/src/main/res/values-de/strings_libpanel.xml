@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="libpanel_tab_resume">Fortsetzen</string>
+    <string name="libpanel_tab_sync">Sync</string>
+    <string name="libpanel_resume">Weiterspielen</string>
+    <string name="libpanel_recent">Zuletzt gespielt</string>
+    <string name="libpanel_no_history">Noch keine Spiele gespielt</string>
+    <string name="libpanel_sync_never">Noch nicht synchronisiert</string>
+    <string name="libpanel_conflicts">%1$d ungelöste Konflikte</string>
+    <string name="libpanel_tab_update">Update</string>
+    <string name="libpanel_tab_saves">Spielstände</string>
+    <string name="libpanel_no_selection">Kein Spiel in der Bibliothek ausgewählt</string>
+    <string name="libpanel_backup_now">Jetzt sichern</string>
+    <string name="libpanel_save_title">Batteriespeicher</string>
+    <string name="libpanel_backups_count">%1$d Sicherungen</string>
+    <string name="libpanel_search_clear">Leeren</string>
+    <string name="libpanel_tab_organize">Organisieren</string>
+    <string name="libpanel_tab_sort">Sortieren &amp; Filtern</string>
+    <string name="libpanel_sort_unavailable">Sortierung und Filter werden auf dem oberen Bildschirm geändert</string>
+    <string name="libpanel_unhide">Einblenden</string>
+    <string name="libpanel_tab_plugins">Plugins &amp; Patches</string>
+    <string name="libpanel_tab_shortcuts">Verknüpfungen</string>
+    <string name="libpanel_tab_rename">Anzeigename</string>
+    <string name="libpanel_tab_nettest">Verbindungstest</string>
+    <string name="libpanel_tab_covers">Cover</string>
+    <string name="libpanel_tab_states">State-Fotos</string>
+    <string name="libpanel_col_reorder">Innerhalb von %1$s neu ordnen</string>
+    <string name="libpanel_cheat_name">Name</string>
+    <string name="libpanel_cheat_codes">Codes</string>
+    <string name="libpanel_state_note">Tippe auf einen State, um das Spiel von dort zu starten</string>
+    <string name="libpanel_state_none">Keine Savestates</string>
+    <string name="libpanel_cover_default">Standard-Cover</string>
+    <string name="libpanel_cover_set">Als Cover festlegen</string>
+    <string name="libpanel_cover_now">Cover: %1$s</string>
+    <string name="libpanel_net_relay">Relay-Server</string>
+    <string name="libpanel_net_method">Methode</string>
+    <string name="libpanel_net_test">Verbindung testen</string>
+    <string name="libpanel_net_testing">Wird getestet…</string>
+    <string name="libpanel_net_ok">Verbunden: %1$s (%2$d ms)</string>
+    <string name="libpanel_net_ng">Keine Verbindung möglich</string>
+    <string name="libpanel_net_unset">Kein Relay-Server eingestellt</string>
+    <string name="libpanel_rename_now">Aktueller Name: %1$s</string>
+    <string name="libpanel_remove">Entfernen</string>
+    <string name="libpanel_fav_reorder">Favoriten neu ordnen</string>
+    <string name="libpanel_sync_running_title">Synchronisieren…</string>
+    <string name="libpanel_sync_counts">%1$d / %2$d Dateien</string>
+</resources>
