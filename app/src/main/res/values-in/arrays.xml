@@ -139,4 +139,16 @@
     <string-array name="paneldim_values"><item>0</item><item>1</item><item>3</item><item>5</item><item>10</item></string-array>
     <string-array name="panelpos_entries"><item>Atas</item><item>Tengah</item><item>Bawah</item></string-array>
     <string-array name="panelpos_values"><item>top</item><item>center</item><item>bottom</item></string-array>
+    <string-array name="sync_grace_entries">
+        <item>Simpan selamanya</item>
+        <item>Hapus setelah 7 hari</item>
+        <item>Hapus setelah 30 hari</item>
+        <item>Hapus setelah 90 hari</item>
+    </string-array>
+    <string-array name="sync_grace_values">
+        <item>-1</item>
+        <item>7</item>
+        <item>30</item>
+        <item>90</item>
+    </string-array>
 </resources>

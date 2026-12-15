@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="sync_timing_entries">
+        <item>Solo all’avvio dell’app</item>
+        <item>Solo quando esci da un gioco</item>
+        <item>All’avvio e quando esci da un gioco</item>
+    </string-array>
+    <string-array name="sync_timing_values">
+        <item>launch</item>
+        <item>game_end</item>
+        <item>both</item>
+    </string-array>
+</resources>

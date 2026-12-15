@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_policy_title">जब एक ही फ़ाइल दोनों ओर बदली हो</string>
+    <string name="sync_battery_guard_title">बैटरी कम होने पर ऑटो-सिंक छोड़ें</string>
+    <string name="sync_battery_guard_summary">जब बैटरी नीचे दिए स्तर पर या उससे कम हो, तो स्वचालित सिंक प्रतीक्षा करता है। मैन्युअल सिंक काम करता रहता है।</string>
+    <string name="sync_battery_threshold_title">कम बैटरी स्तर</string>
+    <string name="sync_charging_only_title">ऑटो-सिंक केवल चार्जिंग के दौरान</string>
+    <string name="sync_charging_only_summary">स्वचालित सिंक तब तक प्रतीक्षा करता है जब तक डिवाइस चार्ज न होने लगे। मैन्युअल सिंक काम करता रहता है।</string>
+    <string name="sync_space_blocked">सिंक लक्ष्य पर पर्याप्त खाली जगह नहीं है (आवश्यक %1$s, खाली %2$s)। कुछ भी स्थानांतरित नहीं हुआ।</string>
+    <string name="sync_log_detail_space">सिंक लक्ष्य पर पर्याप्त खाली जगह नहीं</string>
+    <string name="sync_log_both">दोनों संस्करण रखे गए</string>
+    <string name="sync_orphans_title">इस डिवाइस पर गेम के बिना वाले सेव</string>
+    <string name="sync_orphans_summary">उन सिंक किए गए सेव और स्टेट को सूचीबद्ध और हटाएँ जिनका गेम इस डिवाइस पर नहीं है</string>
+    <string name="sync_orphans_empty">इस डिवाइस पर अपने गेम के बिना कोई सिंक किया गया सेव या स्टेट नहीं है।</string>
+    <string name="sync_orphans_delete_confirm">सिंक लक्ष्य से %1$s हटाएँ? इसे पूर्ववत नहीं किया जा सकता।</string>
+    <string name="sync_orphans_deleted">हटाया गया</string>
+    <string name="sync_orphans_load_failed">सूची लोड नहीं हो सकी</string>
+    <string name="sync_orphans_delete_failed">हटाया नहीं जा सका</string>
+    <string name="sync_orphans_delete">हटाएँ</string>
+</resources>

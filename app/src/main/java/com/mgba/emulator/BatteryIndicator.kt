@@ -210,7 +210,7 @@ object BatteryIndicator {
     private val holders = WeakHashMap<Activity, Holder>()
 
     /** 今の残量（% と充電中か）を貼り付けインテントから読む */
-    private fun readBattery(context: Context): Pair<Int, Boolean> {
+    internal fun readBattery(context: Context): Pair<Int, Boolean> {
         val intent = runCatching {
             context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         }.getOrNull() ?: return -1 to false

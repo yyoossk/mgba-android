@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_timing_title">Moment de la synchronisation automatique</string>
+    <string name="sync_wifi_only_title">Synchroniser en Wi-Fi uniquement</string>
+    <string name="sync_wifi_only_summary">La synchronisation automatique attend le Wi-Fi ou Ethernet. La synchronisation manuelle peut utiliser les données mobiles.</string>
+    <string name="sync_delete_title">Supprimer aussi les copies synchronisées</string>
+    <string name="sync_delete_summary">Si activé, supprimer une sauvegarde ou un état sur cet appareil supprime aussi la copie synchronisée lors de la prochaine synchronisation. Sinon, les copies sont conservées.</string>
+    <string name="sync_last_device">Dernière mise à jour par %1$s</string>
+    <string name="sync_restore_cloud_title">Restaurer depuis Google Drive</string>
+    <string name="sync_restore_nas_title">Restaurer depuis le NAS</string>
+    <string name="sync_restore_summary">Télécharger toutes les sauvegardes, états et réglages synchronisés</string>
+    <string name="sync_restore_confirm">Télécharger toutes les sauvegardes, états et réglages synchronisés ? Les fichiers de même nom sont d’abord copiés en .beforesync.</string>
+    <string name="sync_restore_running_title">Restauration…</string>
+    <string name="sync_restore_progress">%1$d sur %2$d fichiers</string>
+    <string name="sync_restore_done">%1$d fichiers restaurés (%2$s)</string>
+    <string name="sync_restore_failed">La restauration n’a pas abouti</string>
+    <string name="sync_restore_none">Aucun fichier synchronisé trouvé</string>
+    <string name="sync_account_switch_title">Compte Google modifié</string>
+    <string name="sync_account_switch_pending">Touchez pour basculer les données de synchronisation. La synchronisation reste en pause jusque-là.</string>
+    <string name="sync_account_switch_message">Vous êtes connecté avec un compte différent (%2$s) de celui utilisé auparavant pour la synchronisation (%1$s). L’espace de synchronisation est séparé pour chaque compte, la synchronisation reste donc en pause jusqu’au basculement des données. Les données du compte précédent sont conservées et seront réutilisées si vous y revenez.</string>
+    <string name="sync_account_switch_action">Basculer les données</string>
+</resources>

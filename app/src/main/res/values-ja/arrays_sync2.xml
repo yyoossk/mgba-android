@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="sync_timing_entries">
+        <item>アプリ起動時だけ</item>
+        <item>ゲームを離れたときだけ</item>
+        <item>起動時とゲームを離れたとき</item>
+    </string-array>
+    <string-array name="sync_timing_values">
+        <item>launch</item>
+        <item>game_end</item>
+        <item>both</item>
+    </string-array>
+</resources>

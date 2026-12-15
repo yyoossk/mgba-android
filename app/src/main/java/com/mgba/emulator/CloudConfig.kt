@@ -24,4 +24,12 @@ object CloudConfig {
 
     /** このアプリ専用の置き場所（アプリデータフォルダ）だけを読む・書くスコープ */
     const val SCOPE_APPDATA = "https://www.googleapis.com/auth/drive.appdata"
+
+    /**
+     * アプリが作った・開いたファイルだけを扱うスコープ（項目40のセーブ共有用）。
+     * アプリデータフォルダの中身は共有リンクの対象にできないため、共有は
+     * このスコープで見えるフォルダへコピーを置いて行う。ドライブ全体を
+     * 読むスコープ（drive / drive.readonly）は要求しない。
+     */
+    const val SCOPE_FILE = "https://www.googleapis.com/auth/drive.file"
 }

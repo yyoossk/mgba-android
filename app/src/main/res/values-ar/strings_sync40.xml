@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_share_title">مشاركة حفظ</string>
+    <string name="sync_share_summary">ضع نسخة من حفظ في Drive واحصل على رابط</string>
+    <string name="sync_share_empty">لا توجد عمليات حفظ على هذا الجهاز للمشاركة.</string>
+    <string name="sync_share_no_save">هذه اللعبة ليس لها حفظ على هذا الجهاز.</string>
+    <string name="sync_share_explain">ستُرفع نسخة من حفظ %1$s إلى مجلد “mGBA shared saves” في Google Drive الخاص بك. يمكن لأي شخص لديه الرابط تنزيلها.\n\nلن يتغير الحفظ الأصلي، والاستمرار في اللعب لا يحدّث النسخة.</string>
+    <string name="sync_share_action">مشاركة</string>
+    <string name="sync_share_shared_message">يمكن لأي شخص لديه هذا الرابط تنزيل نسخة من حفظ %1$s.\n\n%2$s\n\nالنسخة هي الحفظ كما كان وقت المشاركة. الاستمرار في اللعب لا يحدّثها؛ شارك مرة أخرى لتجديد النسخة.</string>
+    <string name="sync_share_copy">نسخ الرابط</string>
+    <string name="sync_share_copied">تم نسخ الرابط</string>
+    <string name="sync_share_send">إرسال الرابط</string>
+    <string name="sync_share_refresh">التحديث بأحدث حفظ</string>
+    <string name="sync_share_revoke">إيقاف المشاركة</string>
+    <string name="sync_share_revoke_confirm">إيقاف مشاركة حفظ %1$s؟ سيتوقف الرابط عن العمل. تبقى النسخة في المجلد المشترك، ولا يتأثر الحفظ الأصلي.</string>
+    <string name="sync_share_revoked">تم إيقاف المشاركة</string>
+    <string name="sync_share_failed">فشلت المشاركة</string>
+    <string name="sync_share_need_consent">تحتاج المشاركة إلى إذن إضافي من Google Drive. سجّل الدخول مرة أخرى من عنصر الحساب في أعلى هذه الشاشة ثم حاول مجددًا.</string>
+</resources>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_timing_title">Zeitpunkt der automatischen Synchronisierung</string>
+    <string name="sync_wifi_only_title">Nur über WLAN synchronisieren</string>
+    <string name="sync_wifi_only_summary">Die automatische Synchronisierung wartet auf WLAN oder Ethernet. Manuell kann auch über mobile Daten synchronisiert werden.</string>
+    <string name="sync_delete_title">Synchronisierte Kopien mitlöschen</string>
+    <string name="sync_delete_summary">Wenn ein, wird ein auf diesem Gerät gelöschter Spielstand oder Speicherstand bei der nächsten Synchronisierung auch auf der anderen Seite gelöscht. Wenn aus, bleiben die Kopien erhalten.</string>
+    <string name="sync_last_device">Zuletzt aktualisiert von %1$s</string>
+    <string name="sync_restore_cloud_title">Von Google Drive wiederherstellen</string>
+    <string name="sync_restore_nas_title">Vom NAS wiederherstellen</string>
+    <string name="sync_restore_summary">Alle synchronisierten Spielstände, Speicherstände und Einstellungen herunterladen</string>
+    <string name="sync_restore_confirm">Alle synchronisierten Spielstände, Speicherstände und Einstellungen herunterladen? Dateien mit gleichem Namen werden vorher als .beforesync gesichert.</string>
+    <string name="sync_restore_running_title">Wird wiederhergestellt…</string>
+    <string name="sync_restore_progress">%1$d von %2$d Dateien</string>
+    <string name="sync_restore_done">%1$d Dateien wiederhergestellt (%2$s)</string>
+    <string name="sync_restore_failed">Die Wiederherstellung wurde nicht abgeschlossen</string>
+    <string name="sync_restore_none">Keine synchronisierten Dateien gefunden</string>
+    <string name="sync_account_switch_title">Google-Konto wurde geändert</string>
+    <string name="sync_account_switch_pending">Tippen, um die Sync-Daten zu wechseln. Die Synchronisierung bleibt bis dahin pausiert.</string>
+    <string name="sync_account_switch_message">Sie sind mit einem anderen Konto (%2$s) angemeldet als dem zuvor für die Synchronisierung verwendeten (%1$s). Der Sync-Speicher ist pro Konto getrennt, daher bleibt die Synchronisierung pausiert, bis die Daten gewechselt werden. Die Daten des vorherigen Kontos bleiben erhalten und werden bei einer Rückkehr wieder verwendet.</string>
+    <string name="sync_account_switch_action">Daten wechseln</string>
+</resources>

@@ -334,6 +334,16 @@ object Library {
         e.apply()
     }
 
+    /**
+     * タブがコレクション名だけになる「コレクションモード」が効いているか（全メニュー共通の正）。
+     * コレクションが 1 つ以上あり、かつ歯車の「コレクションで絞り込む」で特定の
+     * コレクションが選ばれているときだけ。「絞り込まない」が選ばれているときは、
+     * コレクションがあってもコレクションをタブに出さず、標準のタブを出す
+     * （2026-12-15 の利用者指示）
+     */
+    fun collectionsTabMode(p: SharedPreferences): Boolean =
+        collections(p).isNotEmpty() && collectionFilter(p) != null
+
     /** 一覧にもう無いゲームを、全部のコレクションの所属から掃除する（お気に入りの pruneFavorites と同じ役目） */
     fun pruneCollections(p: SharedPreferences, validNames: Set<String>) {
         for (c in collections(p)) {

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_test_title">Verbindungstest</string>
+    <string name="sync_test_running">Verbindung wird getestet…</string>
+    <string name="sync_test_step_connect">Verbinden</string>
+    <string name="sync_test_step_write">Schreiben</string>
+    <string name="sync_test_step_read">Zurücklesen</string>
+    <string name="sync_test_step_delete">Löschen</string>
+    <string name="sync_test_ok">OK</string>
+    <string name="sync_test_failed">Fehlgeschlagen — %1$s</string>
+    <string name="sync_browse_title">Dateien auf der Sync-Seite</string>
+    <string name="sync_browse_empty">Hier sind keine Dateien.</string>
+    <string name="sync_browse_failed">Die Dateien konnten nicht aufgelistet werden.</string>
+    <string name="sync_browse_delete">Löschen</string>
+    <string name="sync_browse_delete_confirm">%1$s auf der Sync-Seite löschen? Die Kopie auf diesem Gerät wird nicht gelöscht.</string>
+    <string name="sync_browse_deleted">Gelöscht.</string>
+    <string name="sync_browse_delete_failed">Konnte nicht gelöscht werden.</string>
+    <string name="sync_browse_other">Andere</string>
+    <string name="sync_devices_title">Geräte</string>
+    <string name="sync_devices_empty">Noch kein Gerät hat synchronisiert.</string>
+    <string name="sync_devices_this">dieses Gerät</string>
+    <string name="sync_devices_cleanup_confirm">Die Versionsverlauf-Kopien von %1$s löschen? Die aktuellen gemeinsamen Spielstände werden nicht gelöscht.</string>
+    <string name="sync_devices_cleanup_done">%1$d Kopien gelöscht.</string>
+    <string name="sync_devices_cleanup_none">Keine Kopien dieses Geräts gefunden.</string>
+    <string name="sync_devices_failed">Das Aufräumen ist fehlgeschlagen.</string>
+    <string name="sync_prune_title">Zu behaltende Versionen</string>
+    <string name="sync_push_now">Jetzt hochladen</string>
+    <string name="sync_pull_now">Jetzt herunterladen</string>
+    <string name="sync_game_push_done">Hochgeladen.</string>
+    <string name="sync_game_pull_done">Heruntergeladen.</string>
+    <string name="sync_game_sync_failed">Die Übertragung ist fehlgeschlagen.</string>
+    <string name="sync_game_sync_none">Nichts zu übertragen.</string>
+    <string name="sync_skew_notice">Uhrzeit-Warnung: Die Uhr dieses Geräts weicht um etwa %1$d Minuten vom Ziel ab. Der Zeitstempelvergleich kann falsch ausfallen.</string>
+    <string name="sync_log_skew">Uhrzeitabweichung</string>
+</resources>

@@ -476,6 +476,12 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
             "game_" + store.saveKey(romName).replace(Regex("[^A-Za-z0-9_\\-.]"), "_").take(80) + "_" +
                 Integer.toHexString(store.saveKey(romName).hashCode())
 
+        /** 保存キーだけから設定ファイルの基名を求める（[gamePrefsName] と同じ組み立て。
+         *  同期側の記録のように ROM 名を持っていない場所で使う） */
+        fun gamePrefsNameForKey(saveKey: String) =
+            "game_" + saveKey.replace(Regex("[^A-Za-z0-9_\\-.]"), "_").take(80) + "_" +
+                Integer.toHexString(saveKey.hashCode())
+
         fun gamePrefs(context: Context, store: RomStore, romName: String): SharedPreferences =
             context.getSharedPreferences(gamePrefsName(store, romName), CoreSwitch.prefsMode())
     }

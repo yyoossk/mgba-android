@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_share_title">Condividi un salvataggio</string>
+    <string name="sync_share_summary">Metti una copia di un salvataggio nel tuo Drive e ricevi un link</string>
+    <string name="sync_share_empty">Non ci sono salvataggi da condividere su questo dispositivo.</string>
+    <string name="sync_share_no_save">Questo gioco non ha un salvataggio su questo dispositivo.</string>
+    <string name="sync_share_explain">Una copia del salvataggio di %1$s verrà caricata nella cartella “mGBA shared saves” del tuo Google Drive. Chiunque abbia il link potrà scaricarla.\n\nIl salvataggio originale non viene modificato, e continuare a giocare non aggiorna la copia.</string>
+    <string name="sync_share_action">Condividi</string>
+    <string name="sync_share_shared_message">Chiunque abbia questo link può scaricare una copia del salvataggio di %1$s.\n\n%2$s\n\nLa copia è il salvataggio com\'era al momento della condivisione. Continuare a giocare non la aggiorna; condividi di nuovo per rinnovare la copia.</string>
+    <string name="sync_share_copy">Copia link</string>
+    <string name="sync_share_copied">Link copiato</string>
+    <string name="sync_share_send">Invia link</string>
+    <string name="sync_share_refresh">Aggiorna con il salvataggio più recente</string>
+    <string name="sync_share_revoke">Interrompi condivisione</string>
+    <string name="sync_share_revoke_confirm">Interrompere la condivisione del salvataggio di %1$s? Il link smetterà di funzionare. La copia resta nella cartella condivisa e il salvataggio originale non viene toccato.</string>
+    <string name="sync_share_revoked">Condivisione interrotta</string>
+    <string name="sync_share_failed">Condivisione non riuscita</string>
+    <string name="sync_share_need_consent">Per condividere serve un\'altra autorizzazione di Google Drive. Accedi di nuovo dalla voce dell\'account in cima a questa schermata e riprova.</string>
+</resources>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_test_title">Test di connessione</string>
+    <string name="sync_test_running">Test della connessione…</string>
+    <string name="sync_test_step_connect">Connessione</string>
+    <string name="sync_test_step_write">Scrittura</string>
+    <string name="sync_test_step_read">Rilettura</string>
+    <string name="sync_test_step_delete">Eliminazione</string>
+    <string name="sync_test_ok">OK</string>
+    <string name="sync_test_failed">Non riuscito — %1$s</string>
+    <string name="sync_browse_title">File sul lato sincronizzazione</string>
+    <string name="sync_browse_empty">Qui non ci sono file.</string>
+    <string name="sync_browse_failed">Impossibile elencare i file.</string>
+    <string name="sync_browse_delete">Elimina</string>
+    <string name="sync_browse_delete_confirm">Eliminare %1$s dal lato sincronizzazione? La copia su questo dispositivo non viene eliminata.</string>
+    <string name="sync_browse_deleted">Eliminato.</string>
+    <string name="sync_browse_delete_failed">Impossibile eliminare.</string>
+    <string name="sync_browse_other">Altri</string>
+    <string name="sync_devices_title">Dispositivi</string>
+    <string name="sync_devices_empty">Nessun dispositivo ha ancora sincronizzato.</string>
+    <string name="sync_devices_this">questo dispositivo</string>
+    <string name="sync_devices_cleanup_confirm">Eliminare le copie della cronologia versioni fornite da %1$s? I salvataggi condivisi attuali non vengono eliminati.</string>
+    <string name="sync_devices_cleanup_done">Eliminate %1$d copie.</string>
+    <string name="sync_devices_cleanup_none">Nessuna copia di quel dispositivo trovata.</string>
+    <string name="sync_devices_failed">Pulizia non riuscita.</string>
+    <string name="sync_prune_title">Versioni da conservare</string>
+    <string name="sync_push_now">Carica ora</string>
+    <string name="sync_pull_now">Scarica ora</string>
+    <string name="sync_game_push_done">Caricato.</string>
+    <string name="sync_game_pull_done">Scaricato.</string>
+    <string name="sync_game_sync_failed">Trasferimento non riuscito.</string>
+    <string name="sync_game_sync_none">Niente da trasferire.</string>
+    <string name="sync_skew_notice">Avviso orologio: l\'orologio di questo dispositivo differisce dalla destinazione di circa %1$d minuti. Il confronto dei timestamp potrebbe essere errato.</string>
+    <string name="sync_log_skew">Scarto orologio</string>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_progress_running">同期中 — あと %1$d 件：%2$s</string>
+    <string name="sync_progress_running_noname">同期中 — あと %1$d 件</string>
+    <string name="sync_preview_title">同期のプレビュー</string>
+    <string name="sync_preview_upload">上げる：%1$s</string>
+    <string name="sync_preview_download">受ける：%1$s</string>
+    <string name="sync_preview_conflict">競合（あとで選択）：%1$s</string>
+    <string name="sync_preview_protected">保護中（この端末に残す）：%1$s</string>
+    <string name="sync_preview_delete">同期先で消す：%1$s</string>
+    <string name="sync_preview_none">すべて同期済みです。</string>
+    <string name="sync_preview_failed">確認できませんでした。あとで試してください。</string>
+    <string name="sync_preview_run">いますぐ同期</string>
+    <string name="sync_preview_loading">確認しています…</string>
+    <string name="sync_pause_title">この端末だけ同期を止める</string>
+    <string name="sync_pause_summary">この端末の自動同期だけ止まります。サインインと設定は残ります。</string>
+    <string name="sync_paused_note">この端末では一時停止中</string>
+    <string name="sync_protect_game">このゲームのセーブを同期で上書きしない</string>
+    <string name="sync_unprotect_game">セーブの上書き保護を外す</string>
+    <string name="sync_state_protected">このゲームのセーブは、同期で上書きされないよう保護されています。</string>
+    <string name="sync_interval_title">同期の間隔</string>
+    <string name="sync_launch_warn_title">同期が終わっていません</string>
+    <string name="sync_launch_warn_message">%1$s には、まだ同期されていない変更か、同期の競合があります。このまま遊びますか？</string>
+    <string name="sync_launch_warn_play">遊ぶ</string>
+    <string name="sync_backend_folder">フォルダ</string>
+    <string name="sync_log_protect">保護で見送り</string>
+    <string name="sync_restore_folder_title">フォルダから復元</string>
+    <string name="folder_screen_title">フォルダ同期</string>
+    <string name="folder_screen_summary">選んだフォルダと同期します</string>
+    <string name="folder_select_title">同期先のフォルダ</string>
+    <string name="folder_not_set">選んでいません</string>
+</resources>

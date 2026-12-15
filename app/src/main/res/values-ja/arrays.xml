@@ -155,4 +155,16 @@
     <string-array name="paneldim_values"><item>0</item><item>1</item><item>3</item><item>5</item><item>10</item></string-array>
     <string-array name="panelpos_entries"><item>上</item><item>中央</item><item>下</item></string-array>
     <string-array name="panelpos_values"><item>top</item><item>center</item><item>bottom</item></string-array>
+    <string-array name="sync_grace_entries">
+        <item>ずっと残す</item>
+        <item>7 日後に消す</item>
+        <item>30 日後に消す</item>
+        <item>90 日後に消す</item>
+    </string-array>
+    <string-array name="sync_grace_values">
+        <item>-1</item>
+        <item>7</item>
+        <item>30</item>
+        <item>90</item>
+    </string-array>
 </resources>

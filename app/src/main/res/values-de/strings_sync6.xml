@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_policy_title">Wenn dieselbe Datei auf beiden Seiten geändert wurde</string>
+    <string name="sync_battery_guard_title">Auto-Sync bei niedrigem Akku überspringen</string>
+    <string name="sync_battery_guard_summary">Die automatische Synchronisierung wartet, solange der Akku auf oder unter dem Wert unten liegt. Manuelle Synchronisierung funktioniert weiterhin.</string>
+    <string name="sync_battery_threshold_title">Grenze für niedrigen Akku</string>
+    <string name="sync_charging_only_title">Auto-Sync nur beim Laden</string>
+    <string name="sync_charging_only_summary">Die automatische Synchronisierung wartet, bis das Gerät geladen wird. Manuelle Synchronisierung funktioniert weiterhin.</string>
+    <string name="sync_space_blocked">Nicht genug freier Speicher auf dem Sync-Ziel (benötigt %1$s, frei %2$s). Es wurde nichts übertragen.</string>
+    <string name="sync_log_detail_space">Nicht genug freier Speicher auf dem Sync-Ziel</string>
+    <string name="sync_log_both">Beide Versionen wurden behalten</string>
+    <string name="sync_orphans_title">Spielstände ohne Spiel auf diesem Gerät</string>
+    <string name="sync_orphans_summary">Listet und löscht synchronisierte Spielstände und Speicherstände, deren Spiel nicht auf diesem Gerät ist</string>
+    <string name="sync_orphans_empty">Keine synchronisierten Spielstände oder Speicherstände ohne ihr Spiel auf diesem Gerät.</string>
+    <string name="sync_orphans_delete_confirm">%1$s vom Sync-Ziel löschen? Das kann nicht rückgängig gemacht werden.</string>
+    <string name="sync_orphans_deleted">Gelöscht</string>
+    <string name="sync_orphans_load_failed">Liste konnte nicht geladen werden</string>
+    <string name="sync_orphans_delete_failed">Konnte nicht gelöscht werden</string>
+    <string name="sync_orphans_delete">Löschen</string>
+</resources>

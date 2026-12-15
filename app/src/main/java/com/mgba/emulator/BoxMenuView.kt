@@ -185,12 +185,14 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     }
 
     /**
-     * タブの構成を今の状態に合わせる。コレクションが 1 つ以上あればコレクションモード
-     * （タブはコレクション名だけ。標準のタブは全部出さない）。無ければ従来どおり
-     * （お気に入りが 1 件以上あるときだけ「お気に入り」を出す）
+     * タブの構成を今の状態に合わせる。コレクションモード（Library.collectionsTabMode：
+     * コレクションがあり、歯車の絞り込みで特定のコレクションが選ばれているとき）では
+     * タブはコレクション名だけ（標準のタブは全部出さない）。それ以外は従来どおり
+     * （歯車が「絞り込まない」のときは、コレクションがあっても標準のタブを出す。
+     * お気に入りが 1 件以上あるときだけ「お気に入り」を出す）
      */
     private fun buildTabs() {
-        colTabs = if (::lib.isInitialized) Library.collections(lib) else emptyList()
+        colTabs = if (::lib.isInitialized && Library.collectionsTabMode(lib)) Library.collections(lib) else emptyList()
         if (colMode) {
             // 選んでいるコレクションが消えていたら、先頭のコレクションにする
             if (colTab == null || colTabs.none { it.id == colTab }) colTab = colTabs.first().id
@@ -231,7 +233,7 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private var tabId = TAB_ALL                                // 今選んでいるタブ
     private var colTabs: List<Library.Collection> = emptyList() // コレクションモードのタブ（コレクションの並び）
     private var colTab: String? = null                          // コレクションモードで今選んでいるコレクションの id
-    /** コレクションモードか（コレクションが 1 つ以上あるとき。タブはコレクション名だけになる） */
+    /** コレクションモードか（buildTabs が Library.collectionsTabMode で決める。タブはコレクション名だけになる） */
     private val colMode: Boolean get() = colTabs.isNotEmpty()
     private var pos = 0f                                       // 今見えている位置（小数。0 ＝ 1 つ目が真ん中。循環で端を越えた分も数える）
     private var target = 0                                     // 止まる先（view の中の位置）

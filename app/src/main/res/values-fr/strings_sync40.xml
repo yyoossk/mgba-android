@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_share_title">Partager une sauvegarde</string>
+    <string name="sync_share_summary">Placez une copie d\'une sauvegarde dans votre Drive et obtenez un lien</string>
+    <string name="sync_share_empty">Il n\'y a aucune sauvegarde à partager sur cet appareil.</string>
+    <string name="sync_share_no_save">Ce jeu n\'a pas de sauvegarde sur cet appareil.</string>
+    <string name="sync_share_explain">Une copie de la sauvegarde de %1$s sera envoyée dans le dossier « mGBA shared saves » de votre Google Drive. Toute personne disposant du lien pourra la télécharger.\n\nLa sauvegarde d\'origine n\'est pas modifiée, et continuer à jouer ne met pas la copie à jour.</string>
+    <string name="sync_share_action">Partager</string>
+    <string name="sync_share_shared_message">Toute personne disposant de ce lien peut télécharger une copie de la sauvegarde de %1$s.\n\n%2$s\n\nLa copie est la sauvegarde telle qu\'elle était au moment du partage. Continuer à jouer ne la met pas à jour ; partagez à nouveau pour renouveler la copie.</string>
+    <string name="sync_share_copy">Copier le lien</string>
+    <string name="sync_share_copied">Lien copié</string>
+    <string name="sync_share_send">Envoyer le lien</string>
+    <string name="sync_share_refresh">Mettre à jour avec la dernière sauvegarde</string>
+    <string name="sync_share_revoke">Arrêter le partage</string>
+    <string name="sync_share_revoke_confirm">Arrêter le partage de la sauvegarde de %1$s ? Le lien cessera de fonctionner. La copie reste dans le dossier partagé, et la sauvegarde d\'origine n\'est pas affectée.</string>
+    <string name="sync_share_revoked">Partage arrêté</string>
+    <string name="sync_share_failed">Échec du partage</string>
+    <string name="sync_share_need_consent">Le partage nécessite une autorisation Google Drive de plus. Reconnectez-vous depuis l\'élément de compte en haut de cet écran, puis réessayez.</string>
+</resources>

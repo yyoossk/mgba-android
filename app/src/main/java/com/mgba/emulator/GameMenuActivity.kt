@@ -112,6 +112,20 @@ class GameMenuActivity : AppCompatActivity() {
             RecentGamesWidget.refresh(applicationContext) // お気に入りモードのウィジェットへ反映
             close(result(ACTION_UPDATE).putExtra(RESULT_FAV, now))
         }
+        items += SyncUi.gameMenuLabel(this, store, e.name) to {
+            // 状態の詳細を出す（閉じたらこの画面も終わる。メモの編集と同じ作り）
+            SyncUi.showGameState(this, store, e.name)
+        }
+        items += getString(if (SyncState.isExcludedGame(this, store, e.name)) R.string.sync_include_game else R.string.sync_exclude_game) to {
+            // 同期から外す／戻す（項目7。一覧の画面の個別メニューと同じ保存）
+            SyncState.setExcludedGame(this, store, e.name, !SyncState.isExcludedGame(this, store, e.name))
+            close(result(ACTION_UPDATE))
+        }
+        items += getString(if (SyncExtra.isProtectedGame(this, store, e.name)) R.string.sync_unprotect_game else R.string.sync_protect_game) to {
+            // セーブの上書き保護（項目22。一覧の画面の個別メニューと同じ保存）
+            SyncExtra.setProtectedGame(this, store, e.name, !SyncExtra.isProtectedGame(this, store, e.name))
+            close(result(ACTION_UPDATE))
+        }
         items += getString(R.string.collections_title) to {
             // 所属の変更は保存（Library）へ直接書く（一覧の画面の個別メニューと共用）。
             // 変更後の所属は結果に付けて返す：コレクションモードの棚では、所属が

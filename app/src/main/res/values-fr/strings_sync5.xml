@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_test_title">Test de connexion</string>
+    <string name="sync_test_running">Test de la connexion…</string>
+    <string name="sync_test_step_connect">Connexion</string>
+    <string name="sync_test_step_write">Écriture</string>
+    <string name="sync_test_step_read">Relecture</string>
+    <string name="sync_test_step_delete">Suppression</string>
+    <string name="sync_test_ok">OK</string>
+    <string name="sync_test_failed">Échec — %1$s</string>
+    <string name="sync_browse_title">Fichiers côté synchronisation</string>
+    <string name="sync_browse_empty">Aucun fichier ici.</string>
+    <string name="sync_browse_failed">Impossible de lister les fichiers.</string>
+    <string name="sync_browse_delete">Supprimer</string>
+    <string name="sync_browse_delete_confirm">Supprimer %1$s côté synchronisation ? La copie sur cet appareil n\'est pas supprimée.</string>
+    <string name="sync_browse_deleted">Supprimé.</string>
+    <string name="sync_browse_delete_failed">Suppression impossible.</string>
+    <string name="sync_browse_other">Autres</string>
+    <string name="sync_devices_title">Appareils</string>
+    <string name="sync_devices_empty">Aucun appareil n\'a encore synchronisé.</string>
+    <string name="sync_devices_this">cet appareil</string>
+    <string name="sync_devices_cleanup_confirm">Supprimer les copies d\'historique de versions apportées par %1$s ? Les sauvegardes partagées actuelles ne sont pas supprimées.</string>
+    <string name="sync_devices_cleanup_done">%1$d copies supprimées.</string>
+    <string name="sync_devices_cleanup_none">Aucune copie de cet appareil trouvée.</string>
+    <string name="sync_devices_failed">Le nettoyage a échoué.</string>
+    <string name="sync_prune_title">Versions à conserver</string>
+    <string name="sync_push_now">Envoyer maintenant</string>
+    <string name="sync_pull_now">Récupérer maintenant</string>
+    <string name="sync_game_push_done">Envoyé.</string>
+    <string name="sync_game_pull_done">Récupéré.</string>
+    <string name="sync_game_sync_failed">Le transfert a échoué.</string>
+    <string name="sync_game_sync_none">Rien à transférer.</string>
+    <string name="sync_skew_notice">Avertissement d\'horloge : l\'horloge de cet appareil diffère de la destination d\'environ %1$d minutes. La comparaison des horodatages peut être faussée.</string>
+    <string name="sync_log_skew">Décalage d\'horloge</string>
+</resources>

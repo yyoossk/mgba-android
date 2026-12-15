@@ -33,6 +33,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
+import kotlin.math.min
 
 /** ROM の一覧画面 */
 class MainActivity : AppCompatActivity() {
@@ -50,7 +51,7 @@ class MainActivity : AppCompatActivity() {
         if ((prev || next) && !cartMode() && !boxMode()) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 val cols = Library.collections(lib)
-                if (cols.isNotEmpty()) {
+                if (collectionsMode()) {
                     // コレクションモードでは、コレクションの並びを前後に回す
                     normalizeListColTab()
                     val ids = cols.map { it.id }
@@ -122,15 +123,36 @@ class MainActivity : AppCompatActivity() {
 
     /**
      * タブの並びを包む横スクロールの入れ物（それ以外は null）。
-     * 包むのは「正方形に近い画面」と「コレクションモード」のとき。どちらもタブが
-     * 帯に収まらないことがあり、その場合は文字を縮めずに並びをスクロールさせる
+     * 並びは onCreate で常に包む。タブが帯に収まらない画面（狭い窓・コレクション
+     * モードなど）では、文字を縮めたり折り返したりせず、並びをスクロールさせる。
+     * 収まっているときは入れ物の幅＝並びの幅になり、見た目は変わらない
      */
     private var tabScroll: android.widget.HorizontalScrollView? = null
 
     /**
+     * 正方形に近い画面での一覧の行の倍率を決める。
+     * 見える範囲は「窓の高さ − 帯の高さ」で、標準の行の高さは item_rom を
+     * 実際に測って決める（文字の大きさ設定などで変わっても追従する）。
+     * [SquareUi.LIST_FIT_ROWS] 本が収まる倍率を上限とし、標準より大きくは
+     * しない（倍率は 1.0 以下）。測れない場合は 1.0（標準）。
+     */
+    private fun computeSquareRowScale(): Float {
+        val dm = resources.displayMetrics
+        val bandPx = (SquareUi.BAND_UNITS * SquareUi.unitPx(dm.widthPixels, dm.heightPixels)).toInt()
+        val viewportPx = dm.heightPixels - bandPx
+        val probe = LayoutInflater.from(this).inflate(R.layout.item_rom, null)
+        probe.measure(
+            View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        val standardPx = probe.measuredHeight
+        if (viewportPx <= 0 || standardPx <= 0) return 1f
+        return min(1f, (viewportPx / SquareUi.LIST_FIT_ROWS.toFloat()) / standardPx)
+    }
+
+    /**
      * タブの並びを横スクロールできる入れ物で包む（onCreate で最初の
-     * setupPlatformTabs より前に 1 回だけ呼ぶ。正方形に近い画面では onCreate から、
-     * コレクションモードでは setupPlatformTabs からも呼ばれる）。
+     * setupPlatformTabs より前に 1 回だけ呼ぶ。コレクションモードでは
+     * setupPlatformTabs からも呼ばれるが、包み済みなら何もしない）。
      * 入れ物の置き方（幅なり・高さいっぱい・真ん中寄せ）は、包む前の並びの
      * レイアウト指定をそのまま引き継ぐので、収まっているときの見た目は変わらない。
      */
@@ -156,9 +178,35 @@ class MainActivity : AppCompatActivity() {
         // 並びや入れ物の大きさが決まるたびに、選択中のタブが見える位置へ寄せる。
         // 選択で太字になるとタブの幅が変わるため、post の遅延だけでは古い幅で
         // 計算してしまう。レイアウトの直後に必ず効くよう、こちらも用意する
-        val listener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> scrollSelectedTabIntoView() }
+        val listener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            updateTabScrollEndGap()
+            scrollSelectedTabIntoView()
+        }
         row.addOnLayoutChangeListener(listener)
         hsv.addOnLayoutChangeListener(listener)
+    }
+
+    /**
+     * タブの並びが帯に収まらず横スクロールになるときだけ、スクロールの
+     * 見える範囲の右端をバッテリーの手前で止める。入れ物の右に、タブの
+     * 左右の余白と同じ幅の詰め物を入れると、文字はバッテリーに届く前に
+     * 切れる（カートリッジ側で棚のタブ領域がバッテリーの手前で終わる形と
+     * 同じ）。並びが収まっているときは詰め物を入れないので、そのときの
+     * 見た目は一切変わらない。詰め物の幅は buildTabs のタブの余白と同じ式。
+     */
+    private fun updateTabScrollEndGap() {
+        val hsv = tabScroll ?: return
+        val row = findViewById<android.widget.LinearLayout>(R.id.platformTabs) ?: return
+        val dm = resources.displayMetrics
+        val gap = if (squareUi) {
+            (SquareUi.TAB_PAD_UNITS * SquareUi.unitPx(dm.widthPixels, dm.heightPixels)).toInt()
+        } else {
+            (10f * dm.density).toInt()
+        }
+        val target = if (row.width > hsv.width - hsv.paddingRight) gap else 0
+        if (hsv.paddingRight != target) {
+            hsv.setPadding(hsv.paddingLeft, hsv.paddingTop, target, hsv.paddingBottom)
+        }
     }
 
     /** 選択中のタブがスクロールの見える範囲に全部入るよう寄せる（即時実行） */
@@ -166,7 +214,8 @@ class MainActivity : AppCompatActivity() {
         val hsv = tabScroll ?: return
         val row = findViewById<android.widget.LinearLayout>(R.id.platformTabs) ?: return
         val current = if (boxMode() && ::boxMenu.isInitialized) boxMenu.currentTabKey() else currentListTabKey()
-        val w = hsv.width
+        // 見える幅は、右の詰め物（updateTabScrollEndGap）を除いた分
+        val w = hsv.width - hsv.paddingRight
         if (w <= 0) return
         for (i in 0 until row.childCount) {
             val v = row.getChildAt(i)
@@ -193,14 +242,15 @@ class MainActivity : AppCompatActivity() {
     /** 上の帯の真ん中の絞り込み（タップで選ぶ。選んでいるものは太字・下線）。
      * 表記は略称ではなく正式名称（すべて／お気に入り／ゲームボーイ／ゲームボーイカラー／ゲームボーイアドバンス）。
      * 「お気に入り」は、お気に入りが 1 件以上あるときだけ「すべて」の次に出る。
-     * コレクションが 1 つ以上あるときはコレクションモード：標準のタブは全部出さず、
-     * コレクション名だけを並べ、選んだコレクションの所属だけで絞り込む（全メニュー共通） */
+     * コレクションモード（Library.collectionsTabMode が真）のときは：標準のタブは全部出さず、
+     * コレクション名だけを並べ、選んだコレクションの所属だけで絞り込む（全メニュー共通）。
+     * 歯車が「絞り込まない」のときは、コレクションがあっても標準のタブを出す */
     private fun setupPlatformTabs() {
         val row = findViewById<android.widget.LinearLayout>(R.id.platformTabs) ?: return
         val cols = Library.collections(lib)
         val keys: List<String>
         val labels: List<String>
-        if (cols.isNotEmpty()) {
+        if (collectionsMode()) {
             // コレクションモードでは、並びが帯に収まらないときのためにスクロールの
             // 入れ物で包む（どの端末でも。文字は縮めない）
             if (tabScroll == null) wrapPlatformTabs()
@@ -380,8 +430,13 @@ class MainActivity : AppCompatActivity() {
     private val LIST_TABS: List<Int>
         get() = if (Library.favorites(lib).isEmpty()) listOf(-1, 2, 1, 0) else listOf(-1, FAV_TAB, 2, 1, 0)
 
-    /** コレクションが 1 つ以上あるか（あれば全メニューでタブがコレクション名だけになる） */
-    private fun collectionsMode(): Boolean = Library.collections(lib).isNotEmpty()
+    /**
+     * コレクションモード（タブがコレクション名だけになる）が効いているか。
+     * 正は Library.collectionsTabMode：コレクションがあり、かつ歯車の
+     * 「コレクションで絞り込む」で特定のコレクションが選ばれているときだけ。
+     * 「絞り込まない」のときは、コレクションがあっても標準のタブを出す
+     */
+    private fun collectionsMode(): Boolean = Library.collectionsTabMode(lib)
 
     /** タブの鍵（タブの並びと選択の識別子。標準は "std:<番号>"、コレクションは "col:<id>") */
     private fun stdTabKey(t: Int) = "std:$t"
@@ -393,7 +448,7 @@ class MainActivity : AppCompatActivity() {
      */
     private fun currentListTabKey(): String {
         val cols = Library.collections(lib)
-        if (cols.isNotEmpty()) {
+        if (collectionsMode()) {
             val id = listColTab?.takeIf { cid -> cols.any { it.id == cid } } ?: cols.first().id
             return colTabKey(id)
         }
@@ -531,36 +586,20 @@ class MainActivity : AppCompatActivity() {
      * 歯車は円と別の paint で不透明に描く（円と同じ paint だと alpha 31 が歯車にも効いて、
      * 約 12% の濃さになり、ボックス／カートリッジの歯車と色が違って見えた）
      */
-    private fun gearOverflowIcon(): Drawable {
-        // 正方形に近い画面では円をカートリッジ側（棚）とピクセルで同じ大きさにする
-        // （44.8 単位 × u。720×720 の窓では約 34px）。それ以外は従来どおり 28dp
-        val dm0 = resources.displayMetrics
-        val size = if (squareUi) (SquareUi.GEAR_CIRCLE_UNITS * SquareUi.unitPx(dm0.widthPixels, dm0.heightPixels) + 0.5f).toInt()
-            else (28f * dm0.density + 0.5f).toInt()
-        val gearBmp = BitmapFactory.decodeResource(resources, R.drawable.box_menu_gear)
-        return object : Drawable() {
-            private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true }
-            private val gearPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true; color = Color.WHITE; alpha = 255 }
-            override fun getIntrinsicWidth() = size
-            override fun getIntrinsicHeight() = size
-            override fun draw(canvas: Canvas) {
-                paint.color = Color.argb(31, 42, 36, 64)
-                canvas.drawOval(bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat(), paint)
-                if (gearBmp != null) {
-                    val padX = bounds.width() * 12f / 60f
-                    val padY = bounds.height() * 12f / 60f
-                    canvas.drawBitmap(gearBmp, null, RectF(bounds.left + padX, bounds.top + padY, bounds.right - padX, bounds.bottom - padY), gearPaint)
-                }
-            }
-            override fun setAlpha(alpha: Int) { paint.alpha = alpha }
-            override fun setColorFilter(filter: android.graphics.ColorFilter?) { paint.colorFilter = filter }
-            override fun getOpacity() = PixelFormat.TRANSLUCENT
-        }
-    }
+    private fun gearOverflowIcon(): Drawable = gearOverflowDrawable(this, squareUi)
 
-    /** 正方形に近い画面か（SquareUi）。帯・タブ・歯車・バッテリー・一覧の行を大きくする判定で、
-     * onCreate で 1 回だけ決める（この画面は向き・大きさの変化で作り直されるため） */
+    /** 正方形に近い画面か（SquareUi）。帯・タブ・歯車・バッテリー・一覧の行の
+     * 大きさを決める判定で、onCreate で 1 回だけ決める（この画面は向き・大きさの
+     * 変化で作り直されるため） */
     private var squareUi = false
+
+    /**
+     * 正方形に近い画面での一覧の行の倍率（1.0 = 標準の大きさ）。
+     * 帯の下の見える範囲に [SquareUi.LIST_FIT_ROWS] 本が必ず収まるよう、
+     * 標準の行では入り切らない場合だけ 1.0 未満になる（onCreate で決める）。
+     * 正方形でない画面では常に 1.0。
+     */
+    private var squareRowScale = 1f
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -577,9 +616,15 @@ class MainActivity : AppCompatActivity() {
             val dm = resources.displayMetrics
             lp.height = (SquareUi.BAND_UNITS * SquareUi.unitPx(dm.widthPixels, dm.heightPixels)).toInt()
             toolbar.layoutParams = lp
-            // タブの並びを横スクロールできる入れ物で包む（最初の setupPlatformTabs より前）
-            wrapPlatformTabs()
+            // 一覧の行の倍率を決める（帯の高さが決まった後でないと見える範囲が分からない）
+            squareRowScale = computeSquareRowScale()
         }
+        // タブの並びは全ての画面で横スクロールの入れ物で包む（最初の
+        // setupPlatformTabs より前）。帯に収まらないとき、並びが残り幅を
+        // 全部取ってバッテリーが幅 0 になったり、末尾のタブが折り返したり
+        // しないようにするため（placeBattery のバッテリー先行測定と対）。
+        // 収まっている画面では見た目は変わらない
+        wrapPlatformTabs()
         // 右上のメニューボタンは、ボックス／カートリッジの歯車と同じ見た目にする（システム既定の ︙ は使わない）
         findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar).overflowIcon = gearOverflowIcon()
         if (squareUi) {
@@ -589,7 +634,12 @@ class MainActivity : AppCompatActivity() {
                 .addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> alignSearchItemTextSize() }
         }
         batteryView = BatteryIndicator.create(this, gated = false,
-            uiScale = if (squareUi) SquareUi.TOP_SCALE else 1f) // バッテリー残量（置き場所は applyViewMode の placeBattery）
+            // 正方形に近い画面では、バッテリーをタブの文字との比率で決める
+            // （SquareUi.batteryUiScale。TOP_SCALE をそのまま掛けると文字に対して大きすぎた）
+            uiScale = if (squareUi) {
+                val dm = resources.displayMetrics
+                SquareUi.batteryUiScale(dm.widthPixels, dm.heightPixels, dm.density)
+            } else 1f) // バッテリー残量（置き場所は applyViewMode の placeBattery）
         supportActionBar?.setDisplayShowTitleEnabled(false) // 真ん中に機種の絞り込みを出す（v1.14.0）
         setupPlatformTabs()
         // 画面が作り直されたときだけ、保存してある絞り込みと位置を戻す（遊んでいる間に
@@ -620,9 +670,11 @@ class MainActivity : AppCompatActivity() {
         // （プロセスが生きている間は1回だけ。MainActivity の作り直しでは回らない）
         Library.beginSession(lib, store.listRoms().mapTo(HashSet()) { it.name })
         // Google ドライブ同期（自動）：起動時に、新しいほうへそろえる（裏で。サインインしていない・自動が切なら何もしない）
-        CloudSync.requestSync(applicationContext)
+        CloudSync.requestSync(applicationContext, SyncMeta.Source.LAUNCH)
         // NAS 同期（自動）：起動時に、新しいほうへそろえる（裏で。未設定・自動が切なら何もしない。クラウドと同じきっかけ）
-        NasSync.requestSync(applicationContext)
+        NasSync.requestSync(applicationContext, SyncMeta.Source.LAUNCH)
+        // フォルダ同期（自動。項目25）：起動時に、新しいほうへそろえる（裏で。他の 2 つと同じきっかけ）
+        FolderSync.requestSync(applicationContext, SyncMeta.Source.LAUNCH)
         // フォルダ選択の受け口（キー方式）：選んでいる間に画面が作り直されても、選んだフォルダが届くように
         folderPicker.restorePending(savedInstanceState)
         folderPicker.on("importFolder", onPicked = { uri, _ -> importRomFolder(uri) })
@@ -742,8 +794,29 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** 同期の間隔（項目23）：前面にいる間だけ、設定した間隔でも自動同期を呼ぶ */
+    private val syncIntervalHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val syncIntervalTick = object : Runnable {
+        override fun run() {
+            val minutes = SyncExtra.intervalMinutes(this@MainActivity)
+            if (minutes > 0) {
+                // 場面なしで呼ぶ（タイミング設定の対象外）。Wi-Fi のみと一時停止は
+                // 各エンジンの入り口で守られる
+                CloudSync.requestSync(applicationContext)
+                NasSync.requestSync(applicationContext)
+                FolderSync.requestSync(applicationContext)
+                syncIntervalHandler.postDelayed(this, minutes * 60_000L)
+            } else {
+                // 切の間は、設定が変わっていないか時々見るだけ
+                syncIntervalHandler.postDelayed(this, 30_000L)
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        syncIntervalHandler.removeCallbacks(syncIntervalTick)
+        syncIntervalHandler.postDelayed(syncIntervalTick, 60_000L)
         // 共通の設定（別の画面）から戻ってきたら印を付ける（閉じるときの B の残りを、この画面の「戻る」にしないため）
         if (globalSettingsOpen) { globalSettingsOpen = false; noteChildClosed() }
         if (gameSettingsOpen) { gameSettingsOpen = false; noteChildClosed() }
@@ -752,6 +825,12 @@ class MainActivity : AppCompatActivity() {
         if (lastStyle != null && style != lastStyle) applyViewMode()
         lastStyle = style
         refresh()
+        // 同期の競合が残っていたら、ライブラリが出たこのタイミングで選んでもらう（項目1）
+        SyncUi.presentConflictsIfAny(this)
+        if (SyncLog.pendingFailureBackend(this) != null) {
+            SyncLog.markFailuresSeen(this)
+            Toast.makeText(this, R.string.sync_status_failed, Toast.LENGTH_LONG).show()
+        }
         // ほかのエミュレーターのセーブのフォルダも、裏で調べ直す
         if (OtherSaves.folder(this) != null) io.execute { OtherSaves.scan(applicationContext) }
         // ROM フォルダを選んでいれば、裏で調べ直す
@@ -761,6 +840,11 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread { refresh() }
             }
         }
+    }
+
+    override fun onPause() {
+        syncIntervalHandler.removeCallbacks(syncIntervalTick) // 間隔の同期は前面にいる間だけ（項目23）
+        super.onPause()
     }
 
     override fun onSaveInstanceState(outState: android.os.Bundle) {
@@ -1230,6 +1314,10 @@ class MainActivity : AppCompatActivity() {
         var startGame: String? = null
         if (lib.getBoolean(KEY_CART_RETURN_PENDING, false)) {
             startFilter = lib.getString(KEY_CART_RETURN_FILTER, null)
+            // 復元先がコレクションのタブでも、今はコレクションモードでない（歯車が
+            // 「コレクションで絞り込まない」）ときは、そのタブは棚に出ないので落とす
+            // （棚は標準の先頭タブで開く。一覧・ボックスと同じ正 Library.collectionsTabMode）
+            if (startFilter?.startsWith("col:") == true && !Library.collectionsTabMode(lib)) startFilter = null
             startGame = lib.getString(KEY_CART_RETURN_GAME, null)
             lib.edit().putBoolean(KEY_CART_RETURN_PENDING, false).apply()
         }
@@ -1337,19 +1425,15 @@ class MainActivity : AppCompatActivity() {
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
         )
-        if (squareUi) {
-            // 正方形に近い画面では、タブの横スクロール域（wrapPlatformTabs）が
-            // ツールバーの残り幅を全部取ってしまい、後から測られるバッテリーの
-            // 幅が 0 になって表示されなかった（720×720 実測）。バッテリーを
-            // 子の先頭に入れて先に実幅を測らせ、スクロール域のほうを縮める。
-            // 配置は gravity（END）のままなので、並びは他画面と同じ
-            // 「タブ｜バッテリー｜探す｜歯車」になる。充電で幅が変わっても
-            // 測り直しのたびに同じ順で配分される。
-            // 正方形でない画面は従来どおり末尾追加で、表示は一切変えない
-            toolbar.addView(v, 0, lp)
-        } else {
-            toolbar.addView(v, lp)
-        }
+        // バッテリーは常に子の先頭に入れ、先に実幅を測らせる。ツールバーは
+        // 子の順に測るため、末尾に追加すると、タブの並び（横スクロールの
+        // 入れ物）が残り幅を全部取ってしまい、バッテリーの幅が 0 になって
+        // 表示されなかった（720×720・4:3・3:4・5:4 で実測。帯に全てが
+        // 収まる 16:9 では、末尾でも先頭でも測られる幅と gravity（END）に
+        // よる並び「タブ｜バッテリー｜探す｜歯車」は同じで、表示は変わらない）。
+        // 先に測らせれば、縮むのはスクロール域のほうになる。充電で幅が
+        // 変わっても、測り直しのたびに同じ順で配分される
+        toolbar.addView(v, 0, lp)
     }
 
     private fun applyViewMode() {
@@ -1502,6 +1586,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun launch(entry: RomStore.RomEntry) {
+        // 同期が終わっていないゲームは、始める前に知らせる（項目24）。
+        // 「遊ぶ」は常に出すので、起動が永久に止まることはない
+        if (SyncExtra.launchWarningNeeded(this, store, entry.name)) {
+            PadDialog(this)
+                .setTitle(R.string.sync_launch_warn_title)
+                .setMessage(getString(R.string.sync_launch_warn_message, store.displayTitle(entry.name)))
+                .setPositiveButton(R.string.sync_launch_warn_play) { _, _ -> launchChecked(entry) }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+            return
+        }
+        launchChecked(entry)
+    }
+
+    private fun launchChecked(entry: RomStore.RomEntry) {
         if (OtherSaves.shouldAsk(this) && !store.saveFile(entry.name).exists()) {
             OtherSaves.markAsked(this)
             PadDialog(this)
@@ -1597,6 +1696,19 @@ class MainActivity : AppCompatActivity() {
         items += getString(if (entry.name in Library.favorites(lib)) R.string.rom_unfavorite else R.string.rom_favorite) to {
             Library.toggleFavorite(lib, entry.name)
             RecentGamesWidget.refresh(applicationContext) // お気に入りモードのウィジェットへ反映
+            refresh()
+        }
+        items += SyncUi.gameMenuLabel(this, store, entry.name) to {
+            SyncUi.showGameState(this, store, entry.name)
+        }
+        items += getString(if (SyncState.isExcludedGame(this, store, entry.name)) R.string.sync_include_game else R.string.sync_exclude_game) to {
+            // 同期から外す／戻す（項目7）。データ自体は消さない（お気に入りと同じ作り）
+            SyncState.setExcludedGame(this, store, entry.name, !SyncState.isExcludedGame(this, store, entry.name))
+            refresh()
+        }
+        items += getString(if (SyncExtra.isProtectedGame(this, store, entry.name)) R.string.sync_unprotect_game else R.string.sync_protect_game) to {
+            // セーブの上書き保護（項目22）：同期で端末側のセーブが上書きされなくなる（送信は従来どおり）
+            SyncExtra.setProtectedGame(this, store, entry.name, !SyncExtra.isProtectedGame(this, store, entry.name))
             refresh()
         }
         items += getString(R.string.collections_title) to {
@@ -2053,40 +2165,47 @@ class MainActivity : AppCompatActivity() {
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RomHolder {
+            // 行の大きさは原則として item_rom.xml の従来寸法のまま。
+            // 正方形に近い画面だけ、帯の下に [SquareUi.LIST_FIT_ROWS] 本が
+            // 収まるよう比率そのままに縮める（squareRowScale。2026-12-15
+            // ユーザー指示「シンプルなメニューのゲームの表示大きすぎ」。
+            // 以前の 1.3 倍の拡大は廃止した）
             val v = LayoutInflater.from(parent.context).inflate(R.layout.item_rom, parent, false)
-            if (squareUi) scaleSquareRow(v)
+            if (squareUi && squareRowScale < 1f) scaleRowToFit(v, squareRowScale)
             return RomHolder(v)
         }
 
         /**
-         * 正方形に近い画面では一覧の行も大きくする（item_rom.xml の値は従来どおりで、
-         * ここでだけ SquareUi.SCALE 倍にする）。行の最小の高さ 72dp→約 94dp、
-         * 画像の枠 88×72dp→約 114×94dp、題字（TitleMedium 20sp）→26sp、
-         * 補足（BodySmall 12sp）→15.6sp、機種の印 52×32dp→約 68×42dp・13sp→16.9sp
+         * 一覧の行を倍率 f で比率そのままに縮める（item_rom.xml の値は従来どおりで、
+         * ここでだけ掛ける）。行の高さ・上下の余白・画像の枠・題字・補足・新しい印・
+         * 機種の印を同じ倍率にするので、文字が枠に切られることはない。
          */
-        private fun scaleSquareRow(v: View) {
+        private fun scaleRowToFit(v: View, f: Float) {
             val dm = resources.displayMetrics
-            fun dp(x: Float) = (x * dm.density).toInt()
-            (v as? android.widget.LinearLayout)?.let { it.minimumHeight = dp(72f * SquareUi.SCALE) }
+            fun dp(x: Float) = (x * f * dm.density).toInt()
+            (v as? android.widget.LinearLayout)?.let {
+                it.minimumHeight = dp(72f)
+                it.setPadding(it.paddingStart, dp(8f), it.paddingEnd, dp(8f))
+            }
             val thumb = v.findViewById<android.widget.ImageView>(R.id.thumb)
             (thumb?.parent as? View)?.let { frame ->
                 val lp = frame.layoutParams
-                lp.width = dp(88f * SquareUi.SCALE)
-                lp.height = dp(72f * SquareUi.SCALE)
+                lp.width = dp(88f)
+                lp.height = dp(72f)
                 frame.layoutParams = lp
             }
             thumb?.let {
-                it.maxWidth = dp(88f * SquareUi.SCALE)
-                it.maxHeight = dp(72f * SquareUi.SCALE)
+                it.maxWidth = dp(88f)
+                it.maxHeight = dp(72f)
             }
-            v.findViewById<TextView>(R.id.title)?.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 20f * SquareUi.SCALE)
-            v.findViewById<TextView>(R.id.sub)?.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f * SquareUi.SCALE)
-            v.findViewById<TextView>(R.id.new_badge)?.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11f * SquareUi.SCALE)
+            v.findViewById<TextView>(R.id.title)?.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 20f * f)
+            v.findViewById<TextView>(R.id.sub)?.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f * f)
+            v.findViewById<TextView>(R.id.new_badge)?.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11f * f)
             v.findViewById<TextView>(R.id.badge)?.let { badge ->
-                badge.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f * SquareUi.SCALE)
+                badge.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f * f)
                 val lp = badge.layoutParams
-                lp.width = dp(52f * SquareUi.SCALE)
-                lp.height = dp(32f * SquareUi.SCALE)
+                lp.width = dp(52f)
+                lp.height = dp(32f)
                 badge.layoutParams = lp
             }
         }
@@ -2112,8 +2231,8 @@ class MainActivity : AppCompatActivity() {
             val shot = store.thumbFile(rom.name)
             // シンプルなメニューはボックスアート（無ければ「無い」アイコン）。前回の画面は、設定で「画面写真」を選んだときだけ（v1.11.6）
             val thumb = if (preferShot && shot.exists()) shot else box
-            // 正方形に近い画面では行の画像の枠が大きいので、読み込む画像も同じ倍率で大きくする
-            val px = (88f * (if (squareUi) SquareUi.SCALE else 1f) * resources.displayMetrics.density).toInt()
+            // 読み込む画像の大きさは行の枠（88dp × 行の倍率）に合わせる
+            val px = (88f * (if (squareUi) squareRowScale else 1f) * resources.displayMetrics.density).toInt()
             // 画像の読み込みは裏で（前は一覧を出すたびに画面の流れの中で読んでいて、表示が遅かった）
             h.thumb.tag = thumb.absolutePath
             val cached = BoxArt.thumbCached(thumb, px)

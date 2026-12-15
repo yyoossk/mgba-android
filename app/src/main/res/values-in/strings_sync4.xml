@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_progress_running">Menyinkronkan — tersisa %1$d: %2$s</string>
+    <string name="sync_progress_running_noname">Menyinkronkan — tersisa %1$d</string>
+    <string name="sync_preview_title">Pratinjau sinkronisasi</string>
+    <string name="sync_preview_upload">Unggah: %1$s</string>
+    <string name="sync_preview_download">Unduh: %1$s</string>
+    <string name="sync_preview_conflict">Konflik (pilih nanti): %1$s</string>
+    <string name="sync_preview_protected">Dilindungi di perangkat ini: %1$s</string>
+    <string name="sync_preview_delete">Hapus di sisi sinkronisasi: %1$s</string>
+    <string name="sync_preview_none">Semua sudah tersinkron.</string>
+    <string name="sync_preview_failed">Tidak dapat memeriksa. Coba lagi nanti.</string>
+    <string name="sync_preview_run">Sinkronkan sekarang</string>
+    <string name="sync_preview_loading">Memeriksa…</string>
+    <string name="sync_pause_title">Jeda sinkronisasi di perangkat ini</string>
+    <string name="sync_pause_summary">Sinkronisasi otomatis berhenti hanya di perangkat ini. Login dan pengaturan tetap ada.</string>
+    <string name="sync_paused_note">Dijeda di perangkat ini</string>
+    <string name="sync_protect_game">Lindungi simpanan game ini dari sinkronisasi</string>
+    <string name="sync_unprotect_game">Lepas perlindungan simpanan</string>
+    <string name="sync_state_protected">Simpanan game ini dilindungi dari penimpaan oleh sinkronisasi.</string>
+    <string name="sync_interval_title">Interval sinkronisasi</string>
+    <string name="sync_launch_warn_title">Sinkronisasi belum selesai</string>
+    <string name="sync_launch_warn_message">%1$s memiliki perubahan yang belum tersinkron atau konflik sinkronisasi. Tetap mainkan?</string>
+    <string name="sync_launch_warn_play">Mainkan</string>
+    <string name="sync_backend_folder">Folder</string>
+    <string name="sync_log_protect">Dipertahankan (dilindungi)</string>
+    <string name="sync_restore_folder_title">Pulihkan dari folder</string>
+    <string name="folder_screen_title">Sinkronisasi folder</string>
+    <string name="folder_screen_summary">Sinkronkan dengan folder pilihan Anda</string>
+    <string name="folder_select_title">Folder sinkronisasi</string>
+    <string name="folder_not_set">Belum dipilih</string>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_progress_running">동기화 중 — %1$d개 남음: %2$s</string>
+    <string name="sync_progress_running_noname">동기화 중 — %1$d개 남음</string>
+    <string name="sync_preview_title">동기화 미리보기</string>
+    <string name="sync_preview_upload">업로드: %1$s</string>
+    <string name="sync_preview_download">다운로드: %1$s</string>
+    <string name="sync_preview_conflict">충돌(나중에 선택): %1$s</string>
+    <string name="sync_preview_protected">보호됨(이 기기에 유지): %1$s</string>
+    <string name="sync_preview_delete">동기화 대상에서 삭제: %1$s</string>
+    <string name="sync_preview_none">모두 동기화되어 있습니다.</string>
+    <string name="sync_preview_failed">확인할 수 없습니다. 나중에 다시 시도하세요.</string>
+    <string name="sync_preview_run">지금 동기화</string>
+    <string name="sync_preview_loading">확인 중…</string>
+    <string name="sync_pause_title">이 기기에서만 동기화 일시 중지</string>
+    <string name="sync_pause_summary">이 기기의 자동 동기화만 중지됩니다. 로그인과 설정은 유지됩니다.</string>
+    <string name="sync_paused_note">이 기기에서 일시 중지됨</string>
+    <string name="sync_protect_game">이 게임의 세이브를 동기화 덮어쓰기에서 보호</string>
+    <string name="sync_unprotect_game">세이브 보호 해제</string>
+    <string name="sync_state_protected">이 게임의 세이브는 동기화 덮어쓰기에서 보호되고 있습니다.</string>
+    <string name="sync_interval_title">동기화 간격</string>
+    <string name="sync_launch_warn_title">동기화가 끝나지 않았습니다</string>
+    <string name="sync_launch_warn_message">%1$s에 아직 동기화되지 않은 변경 사항이나 동기화 충돌이 있습니다. 그래도 플레이할까요?</string>
+    <string name="sync_launch_warn_play">플레이</string>
+    <string name="sync_backend_folder">폴더</string>
+    <string name="sync_log_protect">유지됨(보호)</string>
+    <string name="sync_restore_folder_title">폴더에서 복원</string>
+    <string name="folder_screen_title">폴더 동기화</string>
+    <string name="folder_screen_summary">선택한 폴더와 동기화합니다</string>
+    <string name="folder_select_title">동기화 폴더</string>
+    <string name="folder_not_set">선택 안 됨</string>
+</resources>

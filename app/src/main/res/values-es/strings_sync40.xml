@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_share_title">Compartir una partida</string>
+    <string name="sync_share_summary">Pon una copia de una partida en tu Drive y obtén un enlace</string>
+    <string name="sync_share_empty">No hay partidas en este dispositivo para compartir.</string>
+    <string name="sync_share_no_save">Este juego no tiene ninguna partida en este dispositivo.</string>
+    <string name="sync_share_explain">Se subirá una copia de la partida de %1$s a la carpeta «mGBA shared saves» de tu Google Drive. Cualquiera que tenga el enlace podrá descargarla.\n\nLa partida original no cambia, y seguir jugando no actualiza la copia.</string>
+    <string name="sync_share_action">Compartir</string>
+    <string name="sync_share_shared_message">Cualquiera que tenga este enlace puede descargar una copia de la partida de %1$s.\n\n%2$s\n\nLa copia es la partida tal como estaba al compartirla. Seguir jugando no la actualiza; comparte de nuevo para renovar la copia.</string>
+    <string name="sync_share_copy">Copiar enlace</string>
+    <string name="sync_share_copied">Enlace copiado</string>
+    <string name="sync_share_send">Enviar enlace</string>
+    <string name="sync_share_refresh">Actualizar con la partida más reciente</string>
+    <string name="sync_share_revoke">Dejar de compartir</string>
+    <string name="sync_share_revoke_confirm">¿Dejar de compartir la partida de %1$s? El enlace dejará de funcionar. La copia se queda en la carpeta compartida y la partida original no se ve afectada.</string>
+    <string name="sync_share_revoked">Se dejó de compartir</string>
+    <string name="sync_share_failed">No se pudo compartir</string>
+    <string name="sync_share_need_consent">Para compartir se necesita un permiso más de Google Drive. Vuelve a iniciar sesión desde el elemento de cuenta en la parte superior de esta pantalla e inténtalo de nuevo.</string>
+</resources>

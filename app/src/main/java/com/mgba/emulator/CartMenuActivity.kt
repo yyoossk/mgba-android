@@ -45,17 +45,21 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         val box = FrameLayout(this).apply { id = R.id.cart3d_container }
         setContentView(box)
-        // バッテリー残量（棚の上の帯の中で、歯車の左隣に重ねる。配置の式は BatteryIndicator.gearSideLayout。
+        // バッテリー残量（棚の上の帯の中で、検索の左隣に重ねる。配置は TopBarGeometry で
+        // シンプル側のツールバーを実測した値から決める（refreshTopLayout）。
+        // 最初の配置だけは実測前の仮置きとして従来の gearSideLayout を使う。
         // タッチは受けないので下の棚へ通る。棚の寸法・帯の状態で位置が動くので、そのたびに合わせ直す）
         val bv = BatteryIndicator.create(this, gated = false,
-            uiScale = if (SquareUi.isNearSquare(this)) SquareUi.TOP_SCALE else 1f)
+            uiScale = if (SquareUi.isNearSquare(this)) SquareUi.batteryUiScale(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels, resources.displayMetrics.density) else 1f)
         batteryView = bv
         (findViewById<ViewGroup>(android.R.id.content) as? FrameLayout)?.addView(bv, BatteryIndicator.gearSideLayout(box))
-        box.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            batteryView?.let { it.layoutParams = BatteryIndicator.gearSideLayout(box) }
+        // バッテリーの幅が変わったら（充電の雷の有無など）、帯の配置を測り直す
+        bv.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right - left != oldRight - oldLeft) refreshTopLayout()
         }
+        box.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> refreshTopLayout() }
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { v, insets ->
-            batteryView?.let { it.layoutParams = BatteryIndicator.gearSideLayout(box) }
+            refreshTopLayout()
             if (insets.isVisible(androidx.core.view.WindowInsetsCompat.Type.navigationBars())) {
                 v.post { SystemBars.hide(this) }
             }
@@ -67,7 +71,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                 supportFragmentManager.beginTransaction().replace(R.id.cart3d_container, it).commitNowAllowingStateLoss()
             }
         f.listener = this
-        f.setGames(readGames())
+        readGames()
         // タブの構成（コレクションがあればコレクション名だけの並び）。一覧より先に届くよう
         // プラグイン側でも一覧より先に送り直す
         intent.getStringExtra(EXTRA_TABS)?.let { f.setTabs(it) }
@@ -77,8 +81,44 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         val startGame = intent.getStringExtra(EXTRA_START_GAME)
         if (startFilter != null || startGame != null) f.setStart(startFilter ?: "all", startGame ?: "")
         fragment = f
+        pushGames()
+        refreshTopLayout()
         SystemBars.hide(this)
         window.decorView.post { SystemBars.hide(this) } // Godot の画面ができたあとにも隠す
+    }
+
+    /** 上の帯の配置（TopBarGeometry の実測値）。バッテリーの重ね位置と棚への通知の両方に使う */
+    private var topLayout: TopBarGeometry.TopLayout? = null
+
+    /**
+     * 上の帯の配置を測り直す（シンプル側のツールバーと全く同じ部品での実測）。
+     * バッテリーは「帯の高さいっぱい・右端は実測のバッテリー右端」に置き、
+     * 同じ値を棚へ送る（棚はタブ・検索・歯車をその値で描く）。
+     * 測れなかったときは何もしない（仮置きの従来配置のまま）
+     */
+    private fun refreshTopLayout() {
+        val (level, charging) = BatteryIndicator.readBattery(this)
+        val t = TopBarGeometry.measure(this, level, charging) ?: return
+        topLayout = t
+        batteryView?.let { bv ->
+            bv.layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, t.bandH, android.view.Gravity.TOP or android.view.Gravity.END
+            ).apply { rightMargin = (t.winW - t.batteryRight).coerceAtLeast(0) }
+        }
+        fragment?.setTopLayout(TopBarGeometry.toJson(t))
+    }
+
+    /** 棚へ渡す一覧（検索の絞り込みが効いているときは、その分だけにする） */
+    private fun visibleGames(): List<CartMenuGame> {
+        val q = searchQuery.trim().lowercase()
+        if (q.isEmpty()) return games
+        // シンプル側の検索（Library.arrange）と同じ規則：ROM のファイル名（id）に
+        // 探す文字列を含むものだけ（前後の空白は除き、大文字小文字は区別しない）
+        return games.filter { it.id.lowercase().contains(q) }
+    }
+
+    private fun pushGames() {
+        fragment?.setGames(visibleGames())
     }
 
     /** カートリッジの並び方（共通設定 cartArrangement："normal" = 中央も真正面、"angled" = 斜め。既定は "angled"） */
@@ -115,6 +155,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     override fun onResume() {
         super.onResume()
         SystemBars.hide(this)
+        refreshTopLayout() // 戻ってきたときに帯の配置（バッテリーの幅など）を測り直す
         fragment?.setCartArrangement(cartArrangement()) // 設定で並び方を変えて戻ってきたら、棚へ送り直す
         // 設定で「シンプルなメニュー」に変えて戻ってきたら、3D の棚を閉じて一覧にする
         if (!done && (freshGlobalString("libraryStyle") ?: "list") != "cart") {
@@ -144,7 +185,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                 if (changed) runOnUiThread {
                     if (done || isFinishing || games !== snapshot) return@runOnUiThread
                     games = next
-                    fragment?.setGames(next)
+                    pushGames()
                 }
             }
             window.decorView.postDelayed(this, 2500)
@@ -167,6 +208,9 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     }
 
     private var games: List<CartMenuGame> = emptyList()
+
+    /** 検索の絞り込み（棚の「探す」で決めた文字列。空なら絞らない） */
+    private var searchQuery = ""
 
     private fun readGames(): List<CartMenuGame> {
         val path = intent.getStringExtra(EXTRA_GAMES) ?: return emptyList()
@@ -218,12 +262,12 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             GameMenuActivity.ACTION_UPDATE -> applyGameUpdate(game, data)
             GameMenuActivity.ACTION_DELETED -> {
                 games = games.filter { it.id != game.id }
-                fragment?.setGames(games)
+                pushGames()
             }
             GameMenuActivity.ACTION_HIDDEN -> {
                 // 隠すは表示だけ：棚の手持ちの一覧から消すだけで、データには触らない（削除と同じ扱い方）
                 games = games.filter { it.id != game.id }
-                fragment?.setGames(games)
+                pushGames()
             }
         }
     }
@@ -267,7 +311,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         }
         if (changed) {
             games = next
-            fragment?.setGames(next)
+            pushGames()
         }
     }
 
@@ -289,6 +333,45 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             menuGame = game
             gameMenu.launch(GameMenuActivity.intent(this, game.id))
         }
+    }
+
+    private var searchDialogOpen = false
+
+    /**
+     * 棚の「探す」が押された：検索の入力を出す（シンプル側の検索欄と同じ
+     * 探し方：ゲームの名前＝ROM のファイル名に含むものだけを棚に残す）。
+     * 「探す」で決めたら、その文字列で一覧を絞って棚へ送り直す。
+     * 空にして決めれば絞り込みは解ける
+     */
+    override fun onCartSearchRequested() {
+        runOnUiThread {
+            if (done || searchDialogOpen) return@runOnUiThread
+            searchDialogOpen = true
+            val input = android.widget.EditText(this).apply {
+                setText(searchQuery)
+                setSelection(text.length)
+                setHint(R.string.search_hint)
+                isSingleLine = true
+                inputType = android.text.InputType.TYPE_CLASS_TEXT
+                imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+                val p = (12 * resources.displayMetrics.density).toInt()
+                setPadding(p, p / 2, p, p / 2)
+            }
+            PadDialog(this)
+                .setTitle(R.string.menu_search)
+                .setView(input)
+                .setPositiveButton(R.string.menu_search) { _, _ -> applySearch(input.text.toString()) }
+                .setNegativeButton(android.R.string.cancel, null)
+                .setOnDismissListener { searchDialogOpen = false }
+                .show()
+        }
+    }
+
+    private fun applySearch(text: String) {
+        val q = text.trim()
+        if (q == searchQuery) return
+        searchQuery = q
+        pushGames()
     }
 
     /** 今効いている絞り込み（棚で切り替わるたびに届く）。選んで閉じるときに結果へ付けて返す */
@@ -483,9 +566,12 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             val f = File(context.cacheDir, "cart3d_games.json")
             f.writeText(arr.toString())
             val intent = Intent(context, CartMenuActivity::class.java).putExtra(EXTRA_GAMES, f.absolutePath)
-            // タブの構成：コレクションが 1 つ以上あれば、棚のタブはコレクション名だけにする
-            // （標準のタブは全部隠す）。無ければ標準モード（棚は今までどおり自分でタブを作る）
-            val cols = Library.collections(lib)
+            // タブの構成：コレクションモード（Library.collectionsTabMode：コレクションがあり、
+            // かつ歯車の絞り込みが特定のコレクションを指している）のときだけ、棚のタブは
+            // コレクション名だけにする（標準のタブは全部隠す）。歯車が「コレクションで
+            // 絞り込まない」のときは、コレクションがあっても標準モードにする（一覧・ボックスと
+            // 同じ正）。標準モードでは棚は今までどおり自分でタブを作る
+            val cols = if (Library.collectionsTabMode(lib)) Library.collections(lib) else emptyList()
             val tabsJson = JSONObject()
                 .put("mode", if (cols.isNotEmpty()) "collections" else "standard")
                 .put("tabs", JSONArray().apply {

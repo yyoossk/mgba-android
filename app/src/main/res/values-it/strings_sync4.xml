@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_progress_running">Sincronizzazione — ne restano %1$d: %2$s</string>
+    <string name="sync_progress_running_noname">Sincronizzazione — ne restano %1$d</string>
+    <string name="sync_preview_title">Anteprima sincronizzazione</string>
+    <string name="sync_preview_upload">Carica: %1$s</string>
+    <string name="sync_preview_download">Scarica: %1$s</string>
+    <string name="sync_preview_conflict">Conflitto (scegli dopo): %1$s</string>
+    <string name="sync_preview_protected">Protetto su questo dispositivo: %1$s</string>
+    <string name="sync_preview_delete">Elimina sul lato sincronizzazione: %1$s</string>
+    <string name="sync_preview_none">Tutto è già sincronizzato.</string>
+    <string name="sync_preview_failed">Impossibile verificare. Riprova più tardi.</string>
+    <string name="sync_preview_run">Sincronizza ora</string>
+    <string name="sync_preview_loading">Verifica…</string>
+    <string name="sync_pause_title">Metti in pausa la sincronizzazione su questo dispositivo</string>
+    <string name="sync_pause_summary">La sincronizzazione automatica si ferma solo su questo dispositivo. Accesso e impostazioni restano.</string>
+    <string name="sync_paused_note">In pausa su questo dispositivo</string>
+    <string name="sync_protect_game">Proteggi il salvataggio di questo gioco dalla sincronizzazione</string>
+    <string name="sync_unprotect_game">Rimuovi la protezione del salvataggio</string>
+    <string name="sync_state_protected">Il salvataggio di questo gioco è protetto dalla sovrascrittura tramite sincronizzazione.</string>
+    <string name="sync_interval_title">Intervallo di sincronizzazione</string>
+    <string name="sync_launch_warn_title">Sincronizzazione non terminata</string>
+    <string name="sync_launch_warn_message">%1$s ha modifiche non ancora sincronizzate o un conflitto di sincronizzazione. Giocare comunque?</string>
+    <string name="sync_launch_warn_play">Gioca</string>
+    <string name="sync_backend_folder">Cartella</string>
+    <string name="sync_log_protect">Mantenuto (protetto)</string>
+    <string name="sync_restore_folder_title">Ripristina dalla cartella</string>
+    <string name="folder_screen_title">Sincronizzazione con cartella</string>
+    <string name="folder_screen_summary">Sincronizza con una cartella a tua scelta</string>
+    <string name="folder_select_title">Cartella di sincronizzazione</string>
+    <string name="folder_not_set">Non scelta</string>
+</resources>

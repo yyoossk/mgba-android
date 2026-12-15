@@ -24,6 +24,27 @@ internal object LanHostNameSupport {
     fun resolveDisplayName(host: String, timeoutMillis: Int = 550): String? {
         val cleanHost = host.trim()
         if (cleanHost.isBlank()) return null
+        return queryNodeStatus(cleanHost, timeoutMillis, ::parseNodeStatusResponse)
+            ?.takeIf { it.isNotBlank() && !it.equals(cleanHost, ignoreCase = true) }
+    }
+
+    /**
+     * サーバー発見用：そのホストがファイルサーバー名（0x20）を登録しているときだけ、その名前を返す。
+     * ワークステーション名（0x00）だけのホスト（共有を出していない PC など）はサーバーとみなさない。
+     * 応答が無ければ null（発見側は「いない」として扱う。失敗は致命的ではない）。
+     */
+    fun queryFileServerName(host: String, timeoutMillis: Int = 450): String? {
+        val cleanHost = host.trim()
+        if (cleanHost.isBlank()) return null
+        return queryNodeStatus(cleanHost, timeoutMillis, ::parseFileServerName)
+            ?.takeIf { it.isNotBlank() && !it.equals(cleanHost, ignoreCase = true) }
+    }
+
+    private fun queryNodeStatus(
+        cleanHost: String,
+        timeoutMillis: Int,
+        parse: (ByteArray, Int, Int) -> String?
+    ): String? {
         val transactionId = random.nextInt(0x10000)
         val query = buildNodeStatusQuery(transactionId)
         return runCatching {
@@ -34,9 +55,9 @@ internal object LanHostNameSupport {
                 val response = ByteArray(1024)
                 val packet = DatagramPacket(response, response.size)
                 socket.receive(packet)
-                parseNodeStatusResponse(packet.data, packet.length, transactionId)
+                parse(packet.data, packet.length, transactionId)
             }
-        }.getOrNull()?.takeIf { it.isNotBlank() && !it.equals(cleanHost, ignoreCase = true) }
+        }.getOrNull()
     }
 
     internal fun buildNodeStatusQuery(transactionId: Int): ByteArray {
@@ -66,6 +87,19 @@ internal object LanHostNameSupport {
     }
 
     internal fun parseNodeStatusResponse(data: ByteArray, length: Int, transactionId: Int): String? {
+        val candidates = parseRegisteredNames(data, length, transactionId) ?: return null
+        return candidates.firstOrNull { !it.group && it.suffix == SERVER_SERVICE }?.name
+            ?: candidates.firstOrNull { !it.group && it.suffix == WORKSTATION_SERVICE }?.name
+            ?: candidates.firstOrNull { !it.group }?.name
+    }
+
+    /** 発見用：ファイルサーバー名（0x20、グループでないもの）だけを拾う。それ以外は null */
+    internal fun parseFileServerName(data: ByteArray, length: Int, transactionId: Int): String? {
+        val candidates = parseRegisteredNames(data, length, transactionId) ?: return null
+        return candidates.firstOrNull { !it.group && it.suffix == SERVER_SERVICE }?.name
+    }
+
+    private fun parseRegisteredNames(data: ByteArray, length: Int, transactionId: Int): List<RegisteredName>? {
         if (length < 12 || length > data.size) return null
         if (readU16(data, 0, length) != (transactionId and 0xffff)) return null
         val flags = readU16(data, 2, length)
@@ -107,9 +141,7 @@ internal object LanHostNameSupport {
             offset = rdataEnd
         }
 
-        return candidates.firstOrNull { !it.group && it.suffix == SERVER_SERVICE }?.name
-            ?: candidates.firstOrNull { !it.group && it.suffix == WORKSTATION_SERVICE }?.name
-            ?: candidates.firstOrNull { !it.group }?.name
+        return candidates
     }
 
     private data class RegisteredName(val name: String, val suffix: Int, val group: Boolean)

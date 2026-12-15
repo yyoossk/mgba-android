@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_policy_title">両方で変わったファイルの扱い</string>
+    <string name="sync_battery_guard_title">バッテリーが少ないときは自動同期しない</string>
+    <string name="sync_battery_guard_summary">残量が下の境以下なら自動同期を見送ります。手動同期はできます。</string>
+    <string name="sync_battery_threshold_title">バッテリーの境</string>
+    <string name="sync_charging_only_title">充電中だけ自動同期</string>
+    <string name="sync_charging_only_summary">充電が始まるまで自動同期を見送ります。手動同期はできます。</string>
+    <string name="sync_space_blocked">同期先の空き容量が足りません（必要 %1$s、空き %2$s）。転送はしていません。</string>
+    <string name="sync_log_detail_space">同期先の空き容量不足</string>
+    <string name="sync_log_both">両方の版を残した</string>
+    <string name="sync_orphans_title">この端末に無いゲームのセーブ</string>
+    <string name="sync_orphans_summary">対応するゲームがこの端末に無いセーブとステートの一覧と削除</string>
+    <string name="sync_orphans_empty">行き場のないセーブやステートはありません。</string>
+    <string name="sync_orphans_delete_confirm">%1$s を同期先から消しますか？元に戻せません。</string>
+    <string name="sync_orphans_deleted">消しました</string>
+    <string name="sync_orphans_load_failed">一覧を取得できませんでした</string>
+    <string name="sync_orphans_delete_failed">消せませんでした</string>
+    <string name="sync_orphans_delete">消す</string>
+</resources>

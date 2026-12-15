@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_progress_running">Synchronisierung — noch %1$d: %2$s</string>
+    <string name="sync_progress_running_noname">Synchronisierung — noch %1$d</string>
+    <string name="sync_preview_title">Synchronisierungsvorschau</string>
+    <string name="sync_preview_upload">Hochladen: %1$s</string>
+    <string name="sync_preview_download">Herunterladen: %1$s</string>
+    <string name="sync_preview_conflict">Konflikt (später wählen): %1$s</string>
+    <string name="sync_preview_protected">Auf diesem Gerät geschützt: %1$s</string>
+    <string name="sync_preview_delete">Auf der Sync-Seite löschen: %1$s</string>
+    <string name="sync_preview_none">Alles ist bereits synchronisiert.</string>
+    <string name="sync_preview_failed">Prüfung nicht möglich. Später erneut versuchen.</string>
+    <string name="sync_preview_run">Jetzt synchronisieren</string>
+    <string name="sync_preview_loading">Prüfen…</string>
+    <string name="sync_pause_title">Synchronisierung auf diesem Gerät pausieren</string>
+    <string name="sync_pause_summary">Die automatische Synchronisierung stoppt nur auf diesem Gerät. Anmeldung und Einstellungen bleiben.</string>
+    <string name="sync_paused_note">Auf diesem Gerät pausiert</string>
+    <string name="sync_protect_game">Spielstand dieses Spiels vor Synchronisierung schützen</string>
+    <string name="sync_unprotect_game">Spielstand-Schutz aufheben</string>
+    <string name="sync_state_protected">Der Spielstand dieses Spiels ist vor Überschreiben durch Synchronisierung geschützt.</string>
+    <string name="sync_interval_title">Synchronisierungsintervall</string>
+    <string name="sync_launch_warn_title">Synchronisierung nicht abgeschlossen</string>
+    <string name="sync_launch_warn_message">%1$s hat noch nicht synchronisierte Änderungen oder einen Synchronisierungskonflikt. Trotzdem spielen?</string>
+    <string name="sync_launch_warn_play">Spielen</string>
+    <string name="sync_backend_folder">Ordner</string>
+    <string name="sync_log_protect">Behalten (geschützt)</string>
+    <string name="sync_restore_folder_title">Aus Ordner wiederherstellen</string>
+    <string name="folder_screen_title">Ordner-Synchronisierung</string>
+    <string name="folder_screen_summary">Mit einem Ordner Ihrer Wahl synchronisieren</string>
+    <string name="folder_select_title">Synchronisierungsordner</string>
+    <string name="folder_not_set">Nicht ausgewählt</string>
+</resources>

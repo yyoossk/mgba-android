@@ -35,6 +35,7 @@ class CartMenuPlugin(godot: Godot) : GodotPlugin(godot) {
         SignalInfo("start_set", String::class.java, String::class.java),
         SignalInfo("display_set", Integer::class.java, Integer::class.java, Float::class.java),
         SignalInfo("tabs_set", String::class.java),
+        SignalInfo("top_layout_set", String::class.java),
     )
 
     /** コントローラーの操作を棚へ知らせる（left / right / choose / menu / tab_prev / tab_next / settings） */
@@ -75,6 +76,7 @@ class CartMenuPlugin(godot: Godot) : GodotPlugin(godot) {
     private fun resend() {
         resendDisplay()
         resendTabs()
+        resendTopLayout()
         resendArrangement()
         val json = lastJson
         // Godot がまだ動き出していないときは送れない（動き出したら onGodotMainLoopStarted でもう一度送る）
@@ -113,6 +115,23 @@ class CartMenuPlugin(godot: Godot) : GodotPlugin(godot) {
     private fun resendTabs() {
         val json = lastTabsJson ?: return
         runCatching { runOnRenderThread { runCatching { emitSignal("tabs_set", json) } } }
+    }
+
+    /**
+     * 上の帯の配置（シンプル側のツールバーを実測したピクセル値。JSON）。
+     * CartMenuActivity が TopBarGeometry で測って渡す。一覧より先に送る
+     * （棚が組み上がる時点で帯の置き方が決まっているようにするため）
+     */
+    private var lastTopJson: String? = null
+
+    fun setTopLayout(json: String) {
+        lastTopJson = json
+        resendTopLayout()
+    }
+
+    private fun resendTopLayout() {
+        val json = lastTopJson ?: return
+        runCatching { runOnRenderThread { runCatching { emitSignal("top_layout_set", json) } } }
     }
 
     /** 開くときの絞り込みと真ん中のゲーム（戻ってきたときの復元用。"all" / "" のときは送らない） */
@@ -193,5 +212,11 @@ class CartMenuPlugin(godot: Godot) : GodotPlugin(godot) {
     @UsedByGodot
     fun onSettingsRequested() {
         listener?.onSettingsRequested()
+    }
+
+    /** Called from GDScript (menu_bridge.gd) when the search button is tapped. */
+    @UsedByGodot
+    fun onSearchRequested() {
+        listener?.onCartSearchRequested()
     }
 }

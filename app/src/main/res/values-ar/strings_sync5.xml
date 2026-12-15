@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_test_title">اختبار الاتصال</string>
+    <string name="sync_test_running">جارٍ اختبار الاتصال…</string>
+    <string name="sync_test_step_connect">الاتصال</string>
+    <string name="sync_test_step_write">الكتابة</string>
+    <string name="sync_test_step_read">القراءة</string>
+    <string name="sync_test_step_delete">الحذف</string>
+    <string name="sync_test_ok">ناجح</string>
+    <string name="sync_test_failed">فشل — %1$s</string>
+    <string name="sync_browse_title">الملفات على جانب المزامنة</string>
+    <string name="sync_browse_empty">لا توجد ملفات هنا.</string>
+    <string name="sync_browse_failed">تعذر سرد الملفات.</string>
+    <string name="sync_browse_delete">حذف</string>
+    <string name="sync_browse_delete_confirm">حذف %1$s من جانب المزامنة؟ لن تُحذف النسخة على هذا الجهاز.</string>
+    <string name="sync_browse_deleted">تم الحذف.</string>
+    <string name="sync_browse_delete_failed">تعذر الحذف.</string>
+    <string name="sync_browse_other">أخرى</string>
+    <string name="sync_devices_title">الأجهزة</string>
+    <string name="sync_devices_empty">لم يقم أي جهاز بالمزامنة بعد.</string>
+    <string name="sync_devices_this">هذا الجهاز</string>
+    <string name="sync_devices_cleanup_confirm">حذف نسخ سجل الإصدارات التي ساهم بها %1$s؟ لن تُحذف ملفات الحفظ المشتركة الحالية.</string>
+    <string name="sync_devices_cleanup_done">تم حذف %1$d نسخ.</string>
+    <string name="sync_devices_cleanup_none">لم يتم العثور على نسخ من ذلك الجهاز.</string>
+    <string name="sync_devices_failed">فشل التنظيف.</string>
+    <string name="sync_prune_title">الإصدارات المحفوظة</string>
+    <string name="sync_push_now">الإرسال الآن</string>
+    <string name="sync_pull_now">التنزيل الآن</string>
+    <string name="sync_game_push_done">تم الإرسال.</string>
+    <string name="sync_game_pull_done">تم التنزيل.</string>
+    <string name="sync_game_sync_failed">فشل النقل.</string>
+    <string name="sync_game_sync_none">لا يوجد ما يمكن نقله.</string>
+    <string name="sync_skew_notice">تحذير الساعة: تختلف ساعة هذا الجهاز عن جانب المزامنة بنحو %1$d دقيقة. قد تعمل مقارنة الطوابع الزمنية بشكل غير صحيح.</string>
+    <string name="sync_log_skew">انحراف الساعة</string>
+</resources>

@@ -1,0 +1,313 @@
+package com.mgba.emulator
+
+import android.content.ContentValues
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.InputStream
+import java.net.URLDecoder
+import java.net.URLEncoder
+
+/**
+ * 同期の第 4 弾（項目19〜26）で増えた、バックエンド共通の小さな部品。
+ *
+ * ・セーブの上書き保護（項目22）：ゲームごとに指定し、そのゲームの電池セーブ
+ *   （saves 分類）については、同期先のほうが新しくても端末側を上書きしない。
+ *   送信（端末→同期先）は従来どおり行う。指定の置き場所は専用の
+ *   SharedPreferences（"sync_extra"）で、形は項目7の除外指定（SyncState）と
+ *   同じ（保存キーと設定ファイル名の対）。判定の区切り規則も SyncState の
+ *   belongsToGame をそのまま使う。
+ * ・同期の間隔（項目23）：前面にいる間の追加の自動同期の間隔（分）。
+ *   0＝切（既定）。バックエンド共通の 1 つの設定。
+ * ・プラグイン（項目26）の同期名：置き場所が「saveedit/<保存キー>/<名前>.json」
+ *   の入れ子なので、同期先では平らな 1 フォルダに
+ *   「URLEncoder で符号化した保存キー + "!" + ファイル名」で置く。
+ *   プラグインのファイル名には "!" は現れない（取り込み時の整形で "_" に
+ *   なる）ため、最初の "!" が区切りとして一意に決まる。
+ * ・画面写真（項目26）：保存先は端末の写真置き場（MediaStore の
+ *   Pictures/mGBA。Android 9 以前はアプリ専用フォルダ）で、ファイルの形を
+ *   していないため、[ShotStore] が列挙と読み書きを吸収する。画面写真は
+ *   撮ったあと変わらない（名前は ROM 名＋日時）ので、同期の判定は
+ *   「名前と大きさ」で行い、時刻比べはしない（MediaStore 側の更新時刻は
+ *   受け取りで再現できないため）。同期済みの控えはバックエンドごとに
+ *   名前→大きさで残す。
+ */
+object SyncExtra {
+    private const val PREFS = "sync_extra"
+    private const val KEY_PROTECTED = "protected"
+    private const val KEY_INTERVAL = "intervalMinutes"
+    private const val KEY_SHOTS_PREFIX = "shots_"
+
+    const val FOLDER_CHEATS = "cheats"
+    const val FOLDER_PLUGINS = "plugins"
+    const val FOLDER_SHOTS = "screenshots"
+
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    // ---- セーブの上書き保護（項目22） ----
+
+    @Synchronized
+    fun protections(context: Context): List<SyncState.Exclusion> {
+        val raw = prefs(context).getString(KEY_PROTECTED, null) ?: return emptyList()
+        val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        val out = ArrayList<SyncState.Exclusion>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val k = o.optString("key")
+            if (k.isNotEmpty()) out += SyncState.Exclusion(k, o.optString("prefs"))
+        }
+        return out
+    }
+
+    fun isProtectedGame(context: Context, store: RomStore, romName: String): Boolean {
+        val key = store.saveKey(romName)
+        return protections(context).any { it.saveKey == key }
+    }
+
+    @Synchronized
+    fun setProtectedGame(context: Context, store: RomStore, romName: String, protected: Boolean) {
+        val key = store.saveKey(romName)
+        val prefsBase = GameConfig.gamePrefsName(store, romName)
+        val cur = protections(context).filterNot { it.saveKey == key }
+        val next = if (protected) cur + SyncState.Exclusion(key, prefsBase) else cur
+        val arr = JSONArray()
+        for (e in next) arr.put(JSONObject().put("key", e.saveKey).put("prefs", e.prefsBase))
+        prefs(context).edit().putString(KEY_PROTECTED, arr.toString()).apply()
+    }
+
+    /**
+     * ファイルが上書き保護の対象か。対象は電池セーブ（saves 分類）だけ
+     * （ステートや設定は保護の対象にしない。項目22の指定どおり）。
+     */
+    fun isProtectedFile(context: Context, folder: String, name: String): Boolean {
+        if (folder != SyncState.FOLDER_SAVES) return false
+        val list = protections(context)
+        if (list.isEmpty()) return false
+        return list.any { SyncState.belongsToGame(folder, name, it) }
+    }
+
+    /** ゲームの状態表示用：そのゲームのセーブが保護されているか */
+    /** 名前の付け替え（項目43）：上書き保護の指定を旧名から新名へ付け替える */
+    @Synchronized
+    fun renameProtection(context: Context, oldEx: SyncState.Exclusion, newEx: SyncState.Exclusion) {
+        if (protections(context).none { it.saveKey == oldEx.saveKey }) return
+        val next = protections(context).map { if (it.saveKey == oldEx.saveKey) newEx else it }
+        val arr = JSONArray()
+        for (e in next) arr.put(JSONObject().put("key", e.saveKey).put("prefs", e.prefsBase))
+        prefs(context).edit().putString(KEY_PROTECTED, arr.toString()).apply()
+    }
+
+    // ---- 起動前の注意（項目24） ----
+
+    /**
+     * そのゲームの同期が終わっていないか。対象は「自動同期が効いている
+     * バックエンド」（設定済み・自動入・一時停止でない）だけ：手動だけの
+     * 使い方や一時停止中にまで毎回知らせない。状態は SyncState.gameState
+     * （合意時刻と競合の控え）から判定し、未同期（PENDING）か競合
+     * （CONFLICT）があれば注意が要る。
+     */
+    fun launchWarningNeeded(context: Context, store: RomStore, romName: String): Boolean {
+        fun pending(backend: String, configured: Boolean, autoOn: Boolean, pausedNow: Boolean): Boolean {
+            if (!configured || !autoOn || pausedNow) return false
+            val s = SyncState.gameState(context, backend, store, romName)
+            return s == SyncState.GameSync.PENDING || s == SyncState.GameSync.CONFLICT
+        }
+        if (pending(SyncState.BACKEND_CLOUD, CloudSync.isSignedIn(context), CloudSync.auto(context), CloudSync.paused(context))) return true
+        if (pending(SyncState.BACKEND_NAS, NasSync.isConfigured(context), NasSync.auto(context), NasSync.paused(context))) return true
+        if (pending(SyncState.BACKEND_FOLDER, FolderSync.isConfigured(context), FolderSync.auto(context), FolderSync.paused(context))) return true
+        return false
+    }
+
+    // ---- 同期の間隔（項目23） ----
+
+    /** 前面にいる間の追加の自動同期の間隔（分）。0＝切 */
+    fun intervalMinutes(context: Context): Int = prefs(context).getInt(KEY_INTERVAL, 0)
+
+    fun setIntervalMinutes(context: Context, minutes: Int) =
+        prefs(context).edit().putInt(KEY_INTERVAL, minutes).apply()
+
+    // ---- プラグインの同期名（項目26） ----
+
+    /** 同期先でのプラグインの名前（平らな 1 フォルダに置くための符号化） */
+    fun pluginSyncName(saveKey: String, fileName: String): String =
+        URLEncoder.encode(saveKey, "UTF-8") + "!" + fileName
+
+    /** 同期名から（保存キー, ファイル名）へ戻す。形が合わなければ null */
+    fun pluginParts(syncName: String): Pair<String, String>? {
+        val at = syncName.indexOf('!')
+        if (at <= 0 || at == syncName.length - 1) return null
+        val key = runCatching { URLDecoder.decode(syncName.substring(0, at), "UTF-8") }.getOrNull() ?: return null
+        return key to syncName.substring(at + 1)
+    }
+
+    /** 表示用の名前（プレビューなどで、符号化のまま出さないため） */
+    fun pluginDisplayName(syncName: String): String {
+        val (key, file) = pluginParts(syncName) ?: return syncName
+        return "$key/$file"
+    }
+
+    /** 端末側のプラグインの一覧（同期名 → 実ファイル） */
+    fun pluginLocalFiles(context: Context): Map<String, File> {
+        val root = File(context.filesDir, "saveedit")
+        val out = LinkedHashMap<String, File>()
+        for (gameDir in root.listFiles().orEmpty()) {
+            if (!gameDir.isDirectory) continue
+            for (f in gameDir.listFiles().orEmpty()) {
+                if (f.isFile && f.name.endsWith(".json")) out[pluginSyncName(gameDir.name, f.name)] = f
+            }
+        }
+        return out
+    }
+
+    /** 同期名に対応する端末側の置き先（受け取り用） */
+    fun pluginLocalTarget(context: Context, syncName: String): File? {
+        val (key, file) = pluginParts(syncName) ?: return null
+        return File(File(context.filesDir, "saveedit"), "$key/$file")
+    }
+
+    /** プラグインが、同期から外されたゲームのものか（項目7と連動） */
+    fun isExcludedPlugin(context: Context, syncName: String): Boolean {
+        val (key, _) = pluginParts(syncName) ?: return false
+        return SyncState.exclusions(context).any { it.saveKey == key }
+    }
+
+    // ---- 画面写真の同期済みの控え（項目26。名前→大きさ） ----
+
+    @Synchronized
+    fun syncedShots(context: Context, backend: String): Map<String, Long> {
+        val raw = prefs(context).getString(KEY_SHOTS_PREFIX + backend, null) ?: return emptyMap()
+        val o = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyMap()
+        val out = HashMap<String, Long>()
+        val keys = o.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            out[k] = o.optLong(k, -1L)
+        }
+        return out
+    }
+
+    @Synchronized
+    fun markShotSynced(context: Context, backend: String, name: String, size: Long) {
+        val cur = syncedShots(context, backend).toMutableMap()
+        cur[name] = size
+        val o = JSONObject()
+        for ((k, v) in cur) o.put(k, v)
+        prefs(context).edit().putString(KEY_SHOTS_PREFIX + backend, o.toString()).apply()
+    }
+}
+
+/**
+ * 画面写真の置き場（項目26）。MediaSaver と同じ場所：
+ * Android 10 以降は MediaStore の Pictures/mGBA、以前はアプリ専用の
+ * Pictures フォルダの下の mGBA。列挙・読み・書きをここへ寄せる。
+ * 取れない環境（許可が無い等）では空の一覧として扱い、同期そのものは
+ * 止めない。
+ */
+object ShotStore {
+
+    data class Shot(val name: String, val size: Long, val uri: Uri?, val file: File?)
+
+    private fun legacyDir(context: Context): File =
+        File(context.getExternalFilesDir(Environment.DIRECTORY_PICTURES), "mGBA").apply { mkdirs() }
+
+    /** 端末側の画面写真の一覧（名前順） */
+    fun localShots(context: Context): List<Shot> {
+        if (Build.VERSION.SDK_INT < 29) {
+            return legacyDir(context).listFiles().orEmpty()
+                .filter { it.isFile && it.name.endsWith(".png", ignoreCase = true) }
+                .map { Shot(it.name, it.length(), null, it) }
+                .sortedBy { it.name }
+        }
+        val out = ArrayList<Shot>()
+        runCatching {
+            val proj = arrayOf(
+                MediaStore.MediaColumns._ID,
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.SIZE
+            )
+            val sel = MediaStore.MediaColumns.RELATIVE_PATH + "=?"
+            val args = arrayOf(Environment.DIRECTORY_PICTURES + "/mGBA/")
+            context.contentResolver.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, proj, sel, args, null)?.use { c ->
+                val idAt = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                val nameAt = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+                val sizeAt = c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
+                while (c.moveToNext()) {
+                    val name = c.getString(nameAt) ?: continue
+                    if (!name.endsWith(".png", ignoreCase = true)) continue
+                    val uri = Uri.withAppendedPath(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, c.getLong(idAt).toString())
+                    out += Shot(name, c.getLong(sizeAt), uri, null)
+                }
+            }
+        }
+        return out.sortedBy { it.name }
+    }
+
+    /** 画面写真の中身を開く */
+    fun openShot(context: Context, shot: Shot): InputStream? = runCatching {
+        when {
+            shot.file != null -> shot.file.inputStream()
+            shot.uri != null -> context.contentResolver.openInputStream(shot.uri)
+            else -> null
+        }
+    }.getOrNull()
+
+    /** 画面写真を一時ファイルへ写す（アップロードの部品がファイルで受けるため） */
+    fun materialize(context: Context, shot: Shot): File? {
+        val input = openShot(context, shot) ?: return null
+        val dir = File(context.cacheDir, "syncshots").apply { mkdirs() }
+        val out = File(dir, shot.name)
+        return runCatching {
+            input.use { i -> out.outputStream().use { o -> i.copyTo(o) } }
+            out
+        }.getOrNull()
+    }
+
+    /**
+     * 同期先から受けた画面写真を端末の写真置き場へ入れる。同名が既にあれば
+     * 何もしない（画面写真は名前が同じなら同じものとして扱う）。
+     * 戻り値は、入れたファイルの大きさ（既にあった場合はその大きさ。失敗は -1）
+     */
+    fun writeShot(context: Context, name: String, source: File): Long {
+        if (Build.VERSION.SDK_INT < 29) {
+            val target = File(legacyDir(context), name)
+            if (target.exists()) return target.length()
+            return runCatching {
+                source.copyTo(target, overwrite = false)
+                target.length()
+            }.getOrDefault(-1L)
+        }
+        val existing = localShots(context).firstOrNull { it.name == name }
+        if (existing != null) return existing.size
+        return runCatching {
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/mGBA")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: return@runCatching -1L
+            val written = try {
+                val os = context.contentResolver.openOutputStream(uri)
+                if (os == null) false else {
+                    os.use { o -> source.inputStream().use { it.copyTo(o) } }
+                    true
+                }
+            } catch (t: Throwable) {
+                false
+            }
+            if (!written) {
+                runCatching { context.contentResolver.delete(uri, null, null) }
+                return@runCatching -1L
+            }
+            val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+            context.contentResolver.update(uri, done, null, null)
+            source.length()
+        }.getOrDefault(-1L)
+    }
+}

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_timing_title">Momento de la sincronización automática</string>
+    <string name="sync_wifi_only_title">Sincronizar solo con Wi-Fi</string>
+    <string name="sync_wifi_only_summary">La sincronización automática espera a Wi-Fi o Ethernet. La manual puede usar datos móviles.</string>
+    <string name="sync_delete_title">Eliminar también las copias sincronizadas</string>
+    <string name="sync_delete_summary">Si está activado, al eliminar una partida o un estado en este dispositivo también se elimina la copia sincronizada en la próxima sincronización. Si está desactivado, las copias se conservan.</string>
+    <string name="sync_last_device">Última actualización de %1$s</string>
+    <string name="sync_restore_cloud_title">Restaurar desde Google Drive</string>
+    <string name="sync_restore_nas_title">Restaurar desde el NAS</string>
+    <string name="sync_restore_summary">Descargar todas las partidas, estados y ajustes sincronizados</string>
+    <string name="sync_restore_confirm">¿Descargar todas las partidas, estados y ajustes sincronizados? Los archivos con el mismo nombre se guardan antes como .beforesync.</string>
+    <string name="sync_restore_running_title">Restaurando…</string>
+    <string name="sync_restore_progress">%1$d de %2$d archivos</string>
+    <string name="sync_restore_done">%1$d archivos restaurados (%2$s)</string>
+    <string name="sync_restore_failed">La restauración no se completó</string>
+    <string name="sync_restore_none">No se encontraron archivos sincronizados</string>
+    <string name="sync_account_switch_title">La cuenta de Google cambió</string>
+    <string name="sync_account_switch_pending">Toca para cambiar los registros de sincronización. La sincronización queda en pausa hasta entonces.</string>
+    <string name="sync_account_switch_message">Has iniciado sesión con una cuenta distinta (%2$s) de la que se usaba para sincronizar (%1$s). El espacio de sincronización es independiente para cada cuenta, por lo que la sincronización queda en pausa hasta cambiar los registros. Los registros de la cuenta anterior se conservan y volverán a usarse si regresas a ella.</string>
+    <string name="sync_account_switch_action">Cambiar registros</string>
+</resources>

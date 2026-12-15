@@ -157,4 +157,16 @@
     <string-array name="paneldim_values"><item>0</item><item>1</item><item>3</item><item>5</item><item>10</item></string-array>
     <string-array name="panelpos_entries"><item>위</item><item>가운데</item><item>아래</item></string-array>
     <string-array name="panelpos_values"><item>top</item><item>center</item><item>bottom</item></string-array>
+    <string-array name="sync_grace_entries">
+        <item>계속 보관</item>
+        <item>7일 후 삭제</item>
+        <item>30일 후 삭제</item>
+        <item>90일 후 삭제</item>
+    </string-array>
+    <string-array name="sync_grace_values">
+        <item>-1</item>
+        <item>7</item>
+        <item>30</item>
+        <item>90</item>
+    </string-array>
 </resources>

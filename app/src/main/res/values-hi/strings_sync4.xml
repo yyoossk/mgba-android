@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_progress_running">सिंक हो रहा है — %1$d शेष: %2$s</string>
+    <string name="sync_progress_running_noname">सिंक हो रहा है — %1$d शेष</string>
+    <string name="sync_preview_title">सिंक पूर्वावलोकन</string>
+    <string name="sync_preview_upload">अपलोड: %1$s</string>
+    <string name="sync_preview_download">डाउनलोड: %1$s</string>
+    <string name="sync_preview_conflict">टकराव (बाद में चुनें): %1$s</string>
+    <string name="sync_preview_protected">इस डिवाइस पर सुरक्षित: %1$s</string>
+    <string name="sync_preview_delete">सिंक पक्ष पर हटाएँ: %1$s</string>
+    <string name="sync_preview_none">सब कुछ पहले से सिंक है।</string>
+    <string name="sync_preview_failed">जाँच नहीं हो सकी। बाद में फिर कोशिश करें।</string>
+    <string name="sync_preview_run">अभी सिंक करें</string>
+    <string name="sync_preview_loading">जाँच हो रही है…</string>
+    <string name="sync_pause_title">इस डिवाइस पर सिंक रोकें</string>
+    <string name="sync_pause_summary">स्वचालित सिंक केवल इस डिवाइस पर रुकेगा। साइन-इन और सेटिंग्स बनी रहेंगी।</string>
+    <string name="sync_paused_note">इस डिवाइस पर रुका हुआ</string>
+    <string name="sync_protect_game">इस गेम के सेव को सिंक से सुरक्षित रखें</string>
+    <string name="sync_unprotect_game">सेव सुरक्षा हटाएँ</string>
+    <string name="sync_state_protected">इस गेम का सेव सिंक द्वारा अधिलेखन से सुरक्षित है।</string>
+    <string name="sync_interval_title">सिंक अंतराल</string>
+    <string name="sync_launch_warn_title">सिंक पूरा नहीं हुआ</string>
+    <string name="sync_launch_warn_message">%1$s में ऐसे बदलाव हैं जो अभी सिंक नहीं हुए, या सिंक टकराव है। फिर भी खेलें?</string>
+    <string name="sync_launch_warn_play">खेलें</string>
+    <string name="sync_backend_folder">फ़ोल्डर</string>
+    <string name="sync_log_protect">रखा गया (सुरक्षित)</string>
+    <string name="sync_restore_folder_title">फ़ोल्डर से पुनर्स्थापित करें</string>
+    <string name="folder_screen_title">फ़ोल्डर सिंक</string>
+    <string name="folder_screen_summary">अपनी पसंद के फ़ोल्डर से सिंक करें</string>
+    <string name="folder_select_title">सिंक फ़ोल्डर</string>
+    <string name="folder_not_set">चुना नहीं गया</string>
+</resources>

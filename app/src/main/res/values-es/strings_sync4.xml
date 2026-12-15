@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_progress_running">Sincronizando: quedan %1$d: %2$s</string>
+    <string name="sync_progress_running_noname">Sincronizando: quedan %1$d</string>
+    <string name="sync_preview_title">Vista previa de sincronización</string>
+    <string name="sync_preview_upload">Subir: %1$s</string>
+    <string name="sync_preview_download">Descargar: %1$s</string>
+    <string name="sync_preview_conflict">Conflicto (elegir después): %1$s</string>
+    <string name="sync_preview_protected">Protegido en este dispositivo: %1$s</string>
+    <string name="sync_preview_delete">Eliminar en el destino: %1$s</string>
+    <string name="sync_preview_none">Todo está ya sincronizado.</string>
+    <string name="sync_preview_failed">No se pudo comprobar. Inténtalo más tarde.</string>
+    <string name="sync_preview_run">Sincronizar ahora</string>
+    <string name="sync_preview_loading">Comprobando…</string>
+    <string name="sync_pause_title">Pausar la sincronización en este dispositivo</string>
+    <string name="sync_pause_summary">La sincronización automática se detiene solo en este dispositivo. La sesión y los ajustes se conservan.</string>
+    <string name="sync_paused_note">Pausado en este dispositivo</string>
+    <string name="sync_protect_game">Proteger la partida de este juego de la sincronización</string>
+    <string name="sync_unprotect_game">Quitar la protección de la partida</string>
+    <string name="sync_state_protected">La partida de este juego está protegida frente a la sobrescritura por sincronización.</string>
+    <string name="sync_interval_title">Intervalo de sincronización</string>
+    <string name="sync_launch_warn_title">La sincronización no ha terminado</string>
+    <string name="sync_launch_warn_message">%1$s tiene cambios sin sincronizar o un conflicto de sincronización. ¿Jugar de todos modos?</string>
+    <string name="sync_launch_warn_play">Jugar</string>
+    <string name="sync_backend_folder">Carpeta</string>
+    <string name="sync_log_protect">Conservado (protegido)</string>
+    <string name="sync_restore_folder_title">Restaurar desde la carpeta</string>
+    <string name="folder_screen_title">Sincronización con carpeta</string>
+    <string name="folder_screen_summary">Sincronizar con una carpeta que elijas</string>
+    <string name="folder_select_title">Carpeta de sincronización</string>
+    <string name="folder_not_set">Sin elegir</string>
+</resources>

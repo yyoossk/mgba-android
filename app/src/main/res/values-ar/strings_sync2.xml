@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_timing_title">وقت المزامنة التلقائية</string>
+    <string name="sync_wifi_only_title">المزامنة عبر Wi-Fi فقط</string>
+    <string name="sync_wifi_only_summary">تنتظر المزامنة التلقائية Wi-Fi أو Ethernet. يمكن للمزامنة اليدوية استخدام بيانات الجوال.</string>
+    <string name="sync_delete_title">حذف النسخ المتزامنة أيضًا</string>
+    <string name="sync_delete_summary">عند التفعيل، يؤدي حذف حفظ أو حالة على هذا الجهاز إلى حذف النسخة المتزامنة في المزامنة التالية. عند الإيقاف، تبقى النسخ.</string>
+    <string name="sync_last_device">آخر تحديث من %1$s</string>
+    <string name="sync_restore_cloud_title">الاستعادة من Google Drive</string>
+    <string name="sync_restore_nas_title">الاستعادة من NAS</string>
+    <string name="sync_restore_summary">تنزيل كل المحفوظات والحالات والإعدادات المتزامنة</string>
+    <string name="sync_restore_confirm">تنزيل كل المحفوظات والحالات والإعدادات المتزامنة؟ تُحفظ الملفات ذات الاسم نفسه أولًا باسم .beforesync.</string>
+    <string name="sync_restore_running_title">جارٍ الاستعادة…</string>
+    <string name="sync_restore_progress">%1$d من %2$d ملفات</string>
+    <string name="sync_restore_done">تمت استعادة %1$d ملفات (%2$s)</string>
+    <string name="sync_restore_failed">لم تكتمل الاستعادة</string>
+    <string name="sync_restore_none">لم يتم العثور على ملفات متزامنة</string>
+    <string name="sync_account_switch_title">تغيّر حساب Google</string>
+    <string name="sync_account_switch_pending">انقر لتبديل سجلات المزامنة. تبقى المزامنة متوقفة حتى ذلك الحين.</string>
+    <string name="sync_account_switch_message">لقد سجّلت الدخول بحساب مختلف (%2$s) عن الحساب المستخدم للمزامنة من قبل (%1$s). مساحة المزامنة منفصلة لكل حساب، لذا تبقى المزامنة متوقفة حتى يتم تبديل السجلات. يتم الاحتفاظ بسجلات الحساب السابق وستُستخدم مجددًا عند الرجوع إليه.</string>
+    <string name="sync_account_switch_action">تبديل السجلات</string>
+</resources>

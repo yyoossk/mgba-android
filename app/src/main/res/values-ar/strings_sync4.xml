@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_progress_running">جارٍ المزامنة — تبقّى %1$d: %2$s</string>
+    <string name="sync_progress_running_noname">جارٍ المزامنة — تبقّى %1$d</string>
+    <string name="sync_preview_title">معاينة المزامنة</string>
+    <string name="sync_preview_upload">رفع: %1$s</string>
+    <string name="sync_preview_download">تنزيل: %1$s</string>
+    <string name="sync_preview_conflict">تعارض (اختر لاحقًا): %1$s</string>
+    <string name="sync_preview_protected">محمي على هذا الجهاز: %1$s</string>
+    <string name="sync_preview_delete">حذف من جهة المزامنة: %1$s</string>
+    <string name="sync_preview_none">كل شيء متزامن بالفعل.</string>
+    <string name="sync_preview_failed">تعذّر التحقق. حاول لاحقًا.</string>
+    <string name="sync_preview_run">المزامنة الآن</string>
+    <string name="sync_preview_loading">جارٍ التحقق…</string>
+    <string name="sync_pause_title">إيقاف المزامنة مؤقتًا على هذا الجهاز</string>
+    <string name="sync_pause_summary">تتوقف المزامنة التلقائية على هذا الجهاز فقط. يبقى تسجيل الدخول والإعدادات.</string>
+    <string name="sync_paused_note">متوقف مؤقتًا على هذا الجهاز</string>
+    <string name="sync_protect_game">حماية حفظ هذه اللعبة من المزامنة</string>
+    <string name="sync_unprotect_game">إزالة حماية الحفظ</string>
+    <string name="sync_state_protected">حفظ هذه اللعبة محمي من الكتابة فوقه بالمزامنة.</string>
+    <string name="sync_interval_title">فاصل المزامنة</string>
+    <string name="sync_launch_warn_title">لم تنتهِ المزامنة</string>
+    <string name="sync_launch_warn_message">يحتوي %1$s على تغييرات غير متزامنة أو تعارض في المزامنة. اللعب على أي حال؟</string>
+    <string name="sync_launch_warn_play">العب</string>
+    <string name="sync_backend_folder">المجلد</string>
+    <string name="sync_log_protect">محفوظ (محمي)</string>
+    <string name="sync_restore_folder_title">الاستعادة من المجلد</string>
+    <string name="folder_screen_title">مزامنة المجلد</string>
+    <string name="folder_screen_summary">المزامنة مع مجلد تختاره</string>
+    <string name="folder_select_title">مجلد المزامنة</string>
+    <string name="folder_not_set">غير مختار</string>
+</resources>

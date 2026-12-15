@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="sync_timing_entries">
+        <item>Hanya saat aplikasi dibuka</item>
+        <item>Hanya saat keluar dari game</item>
+        <item>Saat dibuka dan saat keluar dari game</item>
+    </string-array>
+    <string-array name="sync_timing_values">
+        <item>launch</item>
+        <item>game_end</item>
+        <item>both</item>
+    </string-array>
+</resources>

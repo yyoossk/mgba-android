@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_policy_title">عندما يتغير الملف نفسه على الجانبين</string>
+    <string name="sync_battery_guard_title">تخطي المزامنة التلقائية عند انخفاض البطارية</string>
+    <string name="sync_battery_guard_summary">تنتظر المزامنة التلقائية عندما تكون البطارية عند المستوى أدناه أو أقل. تظل المزامنة اليدوية تعمل.</string>
+    <string name="sync_battery_threshold_title">مستوى انخفاض البطارية</string>
+    <string name="sync_charging_only_title">المزامنة التلقائية أثناء الشحن فقط</string>
+    <string name="sync_charging_only_summary">تنتظر المزامنة التلقائية حتى يبدأ الجهاز بالشحن. تظل المزامنة اليدوية تعمل.</string>
+    <string name="sync_space_blocked">لا توجد مساحة حرة كافية في وجهة المزامنة (المطلوب %1$s، الحر %2$s). لم يتم نقل أي شيء.</string>
+    <string name="sync_log_detail_space">مساحة حرة غير كافية في وجهة المزامنة</string>
+    <string name="sync_log_both">تم الاحتفاظ بكلا الإصدارين</string>
+    <string name="sync_orphans_title">حفظات بدون لعبة على هذا الجهاز</string>
+    <string name="sync_orphans_summary">يسرد ويحذف الحفظات والحالات المتزامنة التي لا توجد لعبتها على هذا الجهاز</string>
+    <string name="sync_orphans_empty">لا توجد حفظات أو حالات متزامنة بدون لعبتها على هذا الجهاز.</string>
+    <string name="sync_orphans_delete_confirm">حذف %1$s من وجهة المزامنة؟ لا يمكن التراجع عن ذلك.</string>
+    <string name="sync_orphans_deleted">تم الحذف</string>
+    <string name="sync_orphans_load_failed">تعذر تحميل القائمة</string>
+    <string name="sync_orphans_delete_failed">تعذر الحذف</string>
+    <string name="sync_orphans_delete">حذف</string>
+</resources>

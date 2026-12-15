@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_policy_title">같은 파일이 양쪽에서 변경된 경우</string>
+    <string name="sync_battery_guard_title">배터리가 적으면 자동 동기화 건너뛰기</string>
+    <string name="sync_battery_guard_summary">배터리가 아래 기준 이하이면 자동 동기화를 기다립니다. 수동 동기화는 계속 사용할 수 있습니다.</string>
+    <string name="sync_battery_threshold_title">저전력 기준</string>
+    <string name="sync_charging_only_title">충전 중에만 자동 동기화</string>
+    <string name="sync_charging_only_summary">자동 동기화는 기기가 충전될 때까지 기다립니다. 수동 동기화는 계속 사용할 수 있습니다.</string>
+    <string name="sync_space_blocked">동기화 대상의 여유 공간이 부족합니다(필요 %1$s, 여유 %2$s). 전송된 내용이 없습니다.</string>
+    <string name="sync_log_detail_space">동기화 대상의 여유 공간 부족</string>
+    <string name="sync_log_both">두 버전을 모두 보관함</string>
+    <string name="sync_orphans_title">이 기기에 게임이 없는 저장 데이터</string>
+    <string name="sync_orphans_summary">이 기기에 게임이 없는 동기화된 세이브와 세이브 스테이트를 나열하고 삭제합니다</string>
+    <string name="sync_orphans_empty">게임이 없는 동기화된 세이브나 세이브 스테이트가 없습니다.</string>
+    <string name="sync_orphans_delete_confirm">동기화 대상에서 %1$s을(를) 삭제할까요? 되돌릴 수 없습니다.</string>
+    <string name="sync_orphans_deleted">삭제됨</string>
+    <string name="sync_orphans_load_failed">목록을 불러오지 못했습니다</string>
+    <string name="sync_orphans_delete_failed">삭제하지 못했습니다</string>
+    <string name="sync_orphans_delete">삭제</string>
+</resources>

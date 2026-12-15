@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_test_title">연결 테스트</string>
+    <string name="sync_test_running">연결을 테스트하는 중…</string>
+    <string name="sync_test_step_connect">연결</string>
+    <string name="sync_test_step_write">쓰기</string>
+    <string name="sync_test_step_read">다시 읽기</string>
+    <string name="sync_test_step_delete">삭제</string>
+    <string name="sync_test_ok">성공</string>
+    <string name="sync_test_failed">실패 — %1$s</string>
+    <string name="sync_browse_title">동기화 측 파일</string>
+    <string name="sync_browse_empty">여기에 파일이 없습니다.</string>
+    <string name="sync_browse_failed">파일 목록을 가져오지 못했습니다.</string>
+    <string name="sync_browse_delete">삭제</string>
+    <string name="sync_browse_delete_confirm">동기화 측에서 %1$s을(를) 삭제할까요? 이 기기의 파일은 삭제되지 않습니다.</string>
+    <string name="sync_browse_deleted">삭제했습니다.</string>
+    <string name="sync_browse_delete_failed">삭제하지 못했습니다.</string>
+    <string name="sync_browse_other">기타</string>
+    <string name="sync_devices_title">기기 목록</string>
+    <string name="sync_devices_empty">아직 동기화한 기기가 없습니다.</string>
+    <string name="sync_devices_this">이 기기</string>
+    <string name="sync_devices_cleanup_confirm">%1$s이(가) 올린 이전 버전 사본을 삭제할까요? 현재 공유 세이브 자체는 삭제되지 않습니다.</string>
+    <string name="sync_devices_cleanup_done">사본 %1$d개를 삭제했습니다.</string>
+    <string name="sync_devices_cleanup_none">해당 기기의 사본을 찾지 못했습니다.</string>
+    <string name="sync_devices_failed">정리에 실패했습니다.</string>
+    <string name="sync_prune_title">보관할 버전 수</string>
+    <string name="sync_push_now">지금 올리기</string>
+    <string name="sync_pull_now">지금 내리기</string>
+    <string name="sync_game_push_done">올렸습니다.</string>
+    <string name="sync_game_pull_done">내렸습니다.</string>
+    <string name="sync_game_sync_failed">전송에 실패했습니다.</string>
+    <string name="sync_game_sync_none">옮길 것이 없습니다.</string>
+    <string name="sync_skew_notice">시각 경고: 이 기기의 시계가 동기화 측과 약 %1$d분 차이가 납니다. 타임스탬프 비교가 잘못될 수 있습니다.</string>
+    <string name="sync_log_skew">시계 오차</string>
+</resources>

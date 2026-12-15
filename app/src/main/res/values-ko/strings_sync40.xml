@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_share_title">세이브 공유</string>
+    <string name="sync_share_summary">드라이브에 세이브 사본을 두고 링크 받기</string>
+    <string name="sync_share_empty">이 기기에는 공유할 세이브가 없습니다.</string>
+    <string name="sync_share_no_save">이 게임의 세이브가 이 기기에 없습니다.</string>
+    <string name="sync_share_explain">%1$s의 세이브 사본이 Google 드라이브의 “mGBA shared saves” 폴더에 업로드됩니다. 링크를 아는 누구나 다운로드할 수 있습니다.\n\n원본 세이브는 바뀌지 않으며, 계속 플레이해도 사본은 업데이트되지 않습니다.</string>
+    <string name="sync_share_action">공유</string>
+    <string name="sync_share_shared_message">이 링크를 아는 누구나 %1$s의 세이브 사본을 다운로드할 수 있습니다.\n\n%2$s\n\n사본은 공유한 시점의 세이브입니다. 계속 플레이해도 업데이트되지 않으며, 다시 공유하면 사본이 새로워집니다.</string>
+    <string name="sync_share_copy">링크 복사</string>
+    <string name="sync_share_copied">링크가 복사되었습니다</string>
+    <string name="sync_share_send">링크 보내기</string>
+    <string name="sync_share_refresh">최신 세이브로 업데이트</string>
+    <string name="sync_share_revoke">공유 중지</string>
+    <string name="sync_share_revoke_confirm">%1$s의 세이브 공유를 중지할까요? 링크가 더 이상 작동하지 않습니다. 사본은 공유 폴더에 남고, 원본 세이브에는 영향이 없습니다.</string>
+    <string name="sync_share_revoked">공유가 중지되었습니다</string>
+    <string name="sync_share_failed">공유에 실패했습니다</string>
+    <string name="sync_share_need_consent">공유하려면 Google 드라이브 권한이 하나 더 필요합니다. 이 화면 맨 위의 계정 항목에서 다시 로그인한 뒤 다시 시도하세요.</string>
+</resources>

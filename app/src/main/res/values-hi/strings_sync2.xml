@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_timing_title">ऑटो सिंक का समय</string>
+    <string name="sync_wifi_only_title">केवल Wi-Fi पर सिंक करें</string>
+    <string name="sync_wifi_only_summary">ऑटो सिंक Wi-Fi या Ethernet की प्रतीक्षा करता है। मैन्युअल सिंक मोबाइल डेटा का उपयोग कर सकता है।</string>
+    <string name="sync_delete_title">सिंक की गई प्रतियाँ भी हटाएँ</string>
+    <string name="sync_delete_summary">चालू होने पर, इस डिवाइस पर सेव या स्टेट हटाने से अगले सिंक में सिंक की गई प्रति भी हट जाएगी। बंद होने पर प्रतियाँ बनी रहती हैं।</string>
+    <string name="sync_last_device">अंतिम अपडेट: %1$s</string>
+    <string name="sync_restore_cloud_title">Google Drive से पुनर्स्थापित करें</string>
+    <string name="sync_restore_nas_title">NAS से पुनर्स्थापित करें</string>
+    <string name="sync_restore_summary">सिंक किए गए सभी सेव, स्टेट और सेटिंग डाउनलोड करें</string>
+    <string name="sync_restore_confirm">सिंक किए गए सभी सेव, स्टेट और सेटिंग डाउनलोड करें? एक ही नाम वाली फ़ाइलें पहले .beforesync के रूप में सहेजी जाएँगी।</string>
+    <string name="sync_restore_running_title">पुनर्स्थापित किया जा रहा है…</string>
+    <string name="sync_restore_progress">%2$d में से %1$d फ़ाइलें</string>
+    <string name="sync_restore_done">%1$d फ़ाइलें पुनर्स्थापित हुईं (%2$s)</string>
+    <string name="sync_restore_failed">पुनर्स्थापना पूरी नहीं हुई</string>
+    <string name="sync_restore_none">कोई सिंक की गई फ़ाइल नहीं मिली</string>
+    <string name="sync_account_switch_title">Google खाता बदल गया है</string>
+    <string name="sync_account_switch_pending">सिंक रिकॉर्ड बदलने के लिए टैप करें। तब तक सिंक रुका रहेगा।</string>
+    <string name="sync_account_switch_message">आप उस खाते (%1$s) से अलग खाते (%2$s) से साइन इन हैं जो पहले सिंक के लिए उपयोग होता था। सिंक स्थान हर खाते के लिए अलग होता है, इसलिए रिकॉर्ड बदलने तक सिंक रुका रहेगा। पिछले खाते के रिकॉर्ड रखे जाते हैं और वापस जाने पर फिर से उपयोग होंगे।</string>
+    <string name="sync_account_switch_action">रिकॉर्ड बदलें</string>
+</resources>

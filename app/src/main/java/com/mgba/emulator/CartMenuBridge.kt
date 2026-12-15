@@ -48,4 +48,7 @@ interface CartMenuListener {
 
     /** The gear button was tapped: open the app settings. */
     fun onSettingsRequested()
+
+    /** The search button in the top band was tapped: open the search input. */
+    fun onCartSearchRequested()
 }

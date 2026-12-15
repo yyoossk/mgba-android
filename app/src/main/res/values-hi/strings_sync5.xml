@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_test_title">कनेक्शन परीक्षण</string>
+    <string name="sync_test_running">कनेक्शन का परीक्षण हो रहा है…</string>
+    <string name="sync_test_step_connect">कनेक्ट</string>
+    <string name="sync_test_step_write">लिखें</string>
+    <string name="sync_test_step_read">वापस पढ़ें</string>
+    <string name="sync_test_step_delete">मिटाएँ</string>
+    <string name="sync_test_ok">ठीक</string>
+    <string name="sync_test_failed">विफल — %1$s</string>
+    <string name="sync_browse_title">सिंक पक्ष की फ़ाइलें</string>
+    <string name="sync_browse_empty">यहाँ कोई फ़ाइल नहीं है।</string>
+    <string name="sync_browse_failed">फ़ाइलों की सूची नहीं मिल सकी।</string>
+    <string name="sync_browse_delete">मिटाएँ</string>
+    <string name="sync_browse_delete_confirm">सिंक पक्ष से %1$s मिटाएँ? इस डिवाइस की प्रति नहीं मिटेगी।</string>
+    <string name="sync_browse_deleted">मिटा दिया गया।</string>
+    <string name="sync_browse_delete_failed">मिटा नहीं सका।</string>
+    <string name="sync_browse_other">अन्य</string>
+    <string name="sync_devices_title">डिवाइस</string>
+    <string name="sync_devices_empty">अभी तक किसी डिवाइस ने सिंक नहीं किया है।</string>
+    <string name="sync_devices_this">यह डिवाइस</string>
+    <string name="sync_devices_cleanup_confirm">%1$s द्वारा दिए गए संस्करण इतिहास की प्रतियाँ मिटाएँ? वर्तमान साझा सेव नहीं मिटेंगे।</string>
+    <string name="sync_devices_cleanup_done">%1$d प्रतियाँ मिटाई गईं।</string>
+    <string name="sync_devices_cleanup_none">उस डिवाइस की कोई प्रति नहीं मिली।</string>
+    <string name="sync_devices_failed">सफ़ाई विफल रही।</string>
+    <string name="sync_prune_title">रखे जाने वाले संस्करण</string>
+    <string name="sync_push_now">अभी अपलोड करें</string>
+    <string name="sync_pull_now">अभी डाउनलोड करें</string>
+    <string name="sync_game_push_done">अपलोड हो गया।</string>
+    <string name="sync_game_pull_done">डाउनलोड हो गया।</string>
+    <string name="sync_game_sync_failed">स्थानांतरण विफल रहा।</string>
+    <string name="sync_game_sync_none">स्थानांतरित करने के लिए कुछ नहीं है।</string>
+    <string name="sync_skew_notice">घड़ी चेतावनी: इस डिवाइस की घड़ी सिंक पक्ष से लगभग %1$d मिनट अलग है। समय-मुहर तुलना गलत हो सकती है।</string>
+    <string name="sync_log_skew">घड़ी अंतर</string>
+</resources>

@@ -139,4 +139,16 @@
     <string-array name="paneldim_values"><item>0</item><item>1</item><item>3</item><item>5</item><item>10</item></string-array>
     <string-array name="panelpos_entries"><item>أعلى</item><item>وسط</item><item>أسفل</item></string-array>
     <string-array name="panelpos_values"><item>top</item><item>center</item><item>bottom</item></string-array>
+    <string-array name="sync_grace_entries">
+        <item>الاحتفاظ دائمًا</item>
+        <item>الحذف بعد 7 أيام</item>
+        <item>الحذف بعد 30 يومًا</item>
+        <item>الحذف بعد 90 يومًا</item>
+    </string-array>
+    <string-array name="sync_grace_values">
+        <item>-1</item>
+        <item>7</item>
+        <item>30</item>
+        <item>90</item>
+    </string-array>
 </resources>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_timing_title">Momento della sincronizzazione automatica</string>
+    <string name="sync_wifi_only_title">Sincronizza solo in Wi-Fi</string>
+    <string name="sync_wifi_only_summary">La sincronizzazione automatica attende Wi-Fi o Ethernet. Quella manuale può usare i dati mobili.</string>
+    <string name="sync_delete_title">Elimina anche le copie sincronizzate</string>
+    <string name="sync_delete_summary">Se attivo, eliminando un salvataggio o uno stato su questo dispositivo, alla prossima sincronizzazione viene eliminata anche la copia sincronizzata. Se disattivo, le copie restano.</string>
+    <string name="sync_last_device">Ultimo aggiornamento da %1$s</string>
+    <string name="sync_restore_cloud_title">Ripristina da Google Drive</string>
+    <string name="sync_restore_nas_title">Ripristina dal NAS</string>
+    <string name="sync_restore_summary">Scarica tutti i salvataggi, gli stati e le impostazioni sincronizzati</string>
+    <string name="sync_restore_confirm">Scaricare tutti i salvataggi, gli stati e le impostazioni sincronizzati? I file con lo stesso nome vengono prima salvati come .beforesync.</string>
+    <string name="sync_restore_running_title">Ripristino…</string>
+    <string name="sync_restore_progress">%1$d di %2$d file</string>
+    <string name="sync_restore_done">%1$d file ripristinati (%2$s)</string>
+    <string name="sync_restore_failed">Ripristino non completato</string>
+    <string name="sync_restore_none">Nessun file sincronizzato trovato</string>
+    <string name="sync_account_switch_title">Account Google cambiato</string>
+    <string name="sync_account_switch_pending">Tocca per cambiare i dati di sincronizzazione. La sincronizzazione resta in pausa fino ad allora.</string>
+    <string name="sync_account_switch_message">Hai effettuato l’accesso con un account diverso (%2$s) da quello usato in precedenza per la sincronizzazione (%1$s). Lo spazio di sincronizzazione è separato per ogni account, quindi la sincronizzazione resta in pausa finché i dati non vengono cambiati. I dati dell’account precedente vengono conservati e saranno riutilizzati se tornerai a usarlo.</string>
+    <string name="sync_account_switch_action">Cambia dati</string>
+</resources>

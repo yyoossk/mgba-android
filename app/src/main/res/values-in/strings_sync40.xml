@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_share_title">Bagikan simpanan</string>
+    <string name="sync_share_summary">Taruh salinan simpanan di Drive Anda dan dapatkan tautan</string>
+    <string name="sync_share_empty">Tidak ada simpanan di perangkat ini untuk dibagikan.</string>
+    <string name="sync_share_no_save">Game ini tidak memiliki simpanan di perangkat ini.</string>
+    <string name="sync_share_explain">Salinan simpanan %1$s akan diunggah ke folder “mGBA shared saves” di Google Drive Anda. Siapa pun yang memiliki tautan dapat mengunduhnya.\n\nSimpanan asli tidak berubah, dan terus bermain tidak memperbarui salinan.</string>
+    <string name="sync_share_action">Bagikan</string>
+    <string name="sync_share_shared_message">Siapa pun yang memiliki tautan ini dapat mengunduh salinan simpanan %1$s.\n\n%2$s\n\nSalinan adalah simpanan pada saat dibagikan. Terus bermain tidak memperbaruinya; bagikan lagi untuk menyegarkan salinan.</string>
+    <string name="sync_share_copy">Salin tautan</string>
+    <string name="sync_share_copied">Tautan disalin</string>
+    <string name="sync_share_send">Kirim tautan</string>
+    <string name="sync_share_refresh">Perbarui dengan simpanan terbaru</string>
+    <string name="sync_share_revoke">Berhenti berbagi</string>
+    <string name="sync_share_revoke_confirm">Berhenti membagikan simpanan %1$s? Tautan akan berhenti berfungsi. Salinan tetap berada di folder bersama, dan simpanan asli tidak terpengaruh.</string>
+    <string name="sync_share_revoked">Berbagi dihentikan</string>
+    <string name="sync_share_failed">Gagal membagikan</string>
+    <string name="sync_share_need_consent">Berbagi memerlukan satu izin Google Drive lagi. Masuk lagi dari item akun di bagian atas layar ini, lalu coba lagi.</string>
+</resources>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_share_title">セーブを共有</string>
+    <string name="sync_share_summary">ドライブにセーブのコピーを置いてリンクを取る</string>
+    <string name="sync_share_empty">この端末には、共有できるセーブがありません。</string>
+    <string name="sync_share_no_save">このゲームのセーブは、この端末にありません。</string>
+    <string name="sync_share_explain">%1$s のセーブのコピーを、Google ドライブの「mGBA shared saves」フォルダへアップロードします。リンクを知っている人は誰でもダウンロードできます。\n\n元のセーブは変わりません。遊び続けても、コピーは更新されません。</string>
+    <string name="sync_share_action">共有する</string>
+    <string name="sync_share_shared_message">このリンクを知っている人は、%1$s のセーブのコピーをダウンロードできます。\n\n%2$s\n\nコピーは共有した時点のセーブです。遊び続けても更新されません。新しい内容にするには、もう一度共有してください。</string>
+    <string name="sync_share_copy">リンクをコピー</string>
+    <string name="sync_share_copied">リンクをコピーしました</string>
+    <string name="sync_share_send">リンクを送る</string>
+    <string name="sync_share_refresh">最新のセーブで更新</string>
+    <string name="sync_share_revoke">共有をやめる</string>
+    <string name="sync_share_revoke_confirm">%1$s のセーブの共有をやめますか。リンクは使えなくなります。コピーは共有フォルダに残り、元のセーブには影響しません。</string>
+    <string name="sync_share_revoked">共有をやめました</string>
+    <string name="sync_share_failed">共有に失敗しました</string>
+    <string name="sync_share_need_consent">共有には、Google ドライブの許可がもう1つ要ります。この画面の一番上にあるアカウントの項目からサインインし直してから、もう一度お試しください。</string>
+</resources>

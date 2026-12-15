@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Wi-Fi Direct の通信プレイ用 -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -180,6 +181,8 @@
         <activity android:name=".DupesActivity" android:exported="false" />
         <activity android:name=".CheatsActivity" android:exported="false" />
         <activity android:name=".StorageActivity" android:exported="false" />
+        <activity android:name=".SyncLogActivity" android:exported="false" />
+        <activity android:name=".SyncOrphansActivity" android:exported="false" />
         <activity android:name=".AllBackupActivity" android:exported="false" />
         <activity android:name=".SaveEditActivity" android:exported="false" />
         <activity android:name=".SkinBrowserActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />

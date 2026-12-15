@@ -195,6 +195,10 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
     /** 再許可の出し直しは 1 回まで（失敗を繰り返して画面がループしないように） */
     private var cloudAuthRetryUsed = false
 
+    // 同期先の使用量（項目14）の取得済み印（二重取得の防止。節を開くたびに取り直す）
+    private var cloudUsageLoaded = false
+    private var nasUsageLoaded = false
+
     /** サインインの結果の受け止め方（段1・段2・再許可で共用）。終わったら最初の同期を始める */
     private fun onCloudSignInResult(r: CloudSync.SignInResult) {
         val ctx = requireContext()
@@ -357,7 +361,105 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                 }
             }
             updateSummaries()
+            // 手動同期で見つかった競合は、その場で選んでもらう（項目1。画面がある場合の経路）
+            if (ok) activity?.let { SyncUi.presentConflictsIfAny(it) }
         }
+    }
+
+    /** 初回の復元の案内（項目11。クラウド）：確認してから、進み具合を出しつつ受け切る */
+    private fun startCloudRestore() {
+        val ctx = requireContext()
+        PadDialog(ctx)
+            .setTitle(R.string.sync_restore_cloud_title)
+            .setMessage(R.string.sync_restore_confirm)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.sync_restore_cloud_title) { _, _ ->
+                if (!isAdded) return@setPositiveButton
+                showRestoreProgress(R.string.sync_restore_running_title) { done, finish ->
+                    CloudSync.restoreAll(requireContext().applicationContext, { p ->
+                        done(p.done, p.total)
+                    }) { result ->
+                        finish()
+                        if (isAdded) {
+                            updateSummaries()
+                            showRestoreDone(result)
+                        }
+                    }
+                }
+            }
+            .show()
+    }
+
+    /** 初回の復元の案内（項目11。NAS。クラウドと同じ流れ） */
+    private fun startNasRestore() {
+        val ctx = requireContext()
+        PadDialog(ctx)
+            .setTitle(R.string.sync_restore_nas_title)
+            .setMessage(R.string.sync_restore_confirm)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.sync_restore_nas_title) { _, _ ->
+                if (!isAdded) return@setPositiveButton
+                showRestoreProgress(R.string.sync_restore_running_title) { done, finish ->
+                    NasSync.restoreAll(requireContext().applicationContext, { p ->
+                        done(p.done, p.total)
+                    }) { result ->
+                        finish()
+                        if (isAdded) {
+                            updateSummaries()
+                            showRestoreDone(result)
+                        }
+                    }
+                }
+            }
+            .show()
+    }
+
+    /** 復元の進み具合の窓（取り消し不可。呼び出し側が finish で閉じて結果の窓へ） */
+    private fun showRestoreProgress(titleRes: Int, start: ((Int, Int) -> Unit, () -> Unit) -> Unit) {
+        val ctx = requireContext()
+        val bar = android.widget.ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal)
+        bar.isIndeterminate = true
+        val count = android.widget.TextView(ctx)
+        val pad = (20 * ctx.resources.displayMetrics.density).toInt()
+        val box = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+            addView(bar)
+            addView(count)
+        }
+        val dialog = PadDialog(ctx)
+            .setTitle(titleRes)
+            .setView(box)
+            .create()
+        dialog.setCancelable(false)
+        dialog.setCanceledOnTouchOutside(false)
+        dialog.show()
+        start({ doneCount, totalCount ->
+            if (!isAdded) return@start
+            if (totalCount > 0) {
+                bar.isIndeterminate = false
+                bar.max = totalCount
+                bar.progress = doneCount
+            }
+            count.text = getString(R.string.sync_restore_progress, doneCount, totalCount)
+        }, {
+            if (dialog.isShowing) dialog.dismiss()
+        })
+    }
+
+    /** 復元の結果（受けた件数と大きさ。失敗・0件も明示する） */
+    private fun showRestoreDone(result: SyncMeta.RestoreResult) {
+        val ctx = requireContext()
+        val message = when {
+            !result.ok -> getString(R.string.sync_restore_failed)
+            result.files == 0 -> getString(R.string.sync_restore_none)
+            else -> getString(R.string.sync_restore_done, result.files, android.text.format.Formatter.formatFileSize(ctx, result.bytes))
+        }
+        PadDialog(ctx)
+            .setTitle(R.string.sync_restore_cloud_title)
+            .setMessage(message)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
     }
 
     /** アカウント欄の副題（サインイン中はアドレス、未登録のときはその旨） */
@@ -367,31 +469,191 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             if (CloudSync.status(ctx) == CloudSync.STATUS_NOT_REGISTERED) getString(R.string.cloud_not_registered_short)
             else CloudSync.accountEmail(ctx) ?: getString(R.string.cloud_signed_out)
         findPreference<Preference>("cloudSyncNow")?.summary =
-            CloudSync.lastSync(ctx).takeIf { it > 0 }?.let {
+            // 同期が走っている間は、進み具合（あと何件・いまのファイル）を出す（項目19）
+            SyncProgress.summaryLine(ctx, SyncState.BACKEND_CLOUD) ?:
+            ((CloudSync.lastSync(ctx).takeIf { it > 0 }?.let {
                 getString(R.string.cloud_last, java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(it)))
-            } ?: getString(R.string.cloud_never)
+            } ?: getString(R.string.cloud_never)) +
+                // 前回が失敗なら、その旨も出す（項目2：状態は時刻だけでは分からないため）
+                (if (CloudSync.status(ctx) == CloudSync.STATUS_FAILED) "\n" + getString(R.string.sync_status_failed) else "") +
+                // 最後に更新した端末が分かれば、その端末名も出す（項目8）
+                (SyncMeta.lastDevice(ctx, SyncMeta.PROVIDER_CLOUD)?.let { "\n" + getString(R.string.sync_last_device, it) } ?: "") +
+                // この端末だけ一時停止中なら、その旨も出す（項目21）
+                (if (CloudSync.paused(ctx)) "\n" + getString(R.string.sync_paused_note) else "") +
+                // 時刻の大きなずれがあれば注意を出す（項目34。比べ方の規則自体は変えない）
+                (CloudSync.skewMs(ctx).takeIf { it != 0L }?.let {
+                    "\n" + getString(R.string.sync_skew_notice, kotlin.math.abs(it) / 60000L)
+                } ?: "") +
+                // 容量不足で止めた記録が前回の成功より新しければ、その旨も出す（項目38）
+                (SyncState.spaceBlock(ctx, SyncState.BACKEND_CLOUD)?.takeIf { it.time > CloudSync.lastSync(ctx) }?.let { b ->
+                    "\n" + getString(R.string.sync_space_blocked,
+                        android.text.format.Formatter.formatShortFileSize(ctx, b.needed),
+                        android.text.format.Formatter.formatShortFileSize(ctx, b.free))
+                } ?: ""))
+        // 初回の復元の案内は、端末側に同期の対象が何も無いときだけ出す（項目11）
+        findPreference<Preference>("cloudRestore")?.isVisible =
+            CloudSync.isSignedIn(ctx) && !SyncMeta.hasLocalTargets(ctx)
+        // アカウントの切り替え待ちの知らせは、待ちがあるときだけ出す（項目47）
+        findPreference<Preference>("cloudAccountSwitch")?.isVisible =
+            CloudAccounts.pendingFrom(ctx) != null
+        // 同期先の使用量（項目14）：裏で取って副題へ。取れなければその旨を出す
+        // （クラウドの節が開かれているときだけ取りに行く）
+        if (!cloudUsageLoaded && findPreference<Preference>("cloudUsage") != null) {
+            cloudUsageLoaded = true
+            findPreference<Preference>("cloudUsage")?.summary = getString(R.string.sync_usage_loading)
+            CloudSync.usage(ctx) { u ->
+                if (!isAdded) return@usage
+                findPreference<Preference>("cloudUsage")?.summary =
+                    u?.let {
+                        getString(R.string.sync_usage_value,
+                            android.text.format.Formatter.formatShortFileSize(requireContext(), it.second), it.first)
+                    } ?: getString(R.string.sync_usage_unknown)
+            }
+        }
+    }
+
+    // ---- NAS サーバー一覧ダイアログの状態（開いている間だけ使う） ----
+
+    private var nasListDialog: androidx.appcompat.app.AlertDialog? = null
+    private var nasDiscovery: NasDiscovery.Session? = null
+    private var nasDiscovered = LinkedHashMap<String, NasDiscovery.Found>()
+    private var nasListAdapter: NasServerAdapter? = null
+    private var nasListStatus: android.widget.TextView? = null
+    private var nasScanDone = false
+    private var nasConnecting = false
+
+    /** 一覧の 1 行分（接続先には名前の右にチェックが付く） */
+    private data class NasServerRow(val host: String, val label: String, val sub: String?, val checked: Boolean)
+
+    private inner class NasServerAdapter : android.widget.BaseAdapter() {
+        var rows: List<NasServerRow> = emptyList()
+
+        /** 末尾の 1 行は「サーバーを追加」 */
+        override fun getCount(): Int = rows.size + 1
+        override fun getItem(position: Int): Any? = rows.getOrNull(position)
+        override fun getItemId(position: Int): Long = position.toLong()
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
+            val ctx = parent?.context ?: requireContext()
+            val density = ctx.resources.displayMetrics.density
+            fun dp(v: Int) = (v * density).toInt()
+            val line = android.widget.LinearLayout(ctx).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(20), dp(12), dp(16), dp(12))
+                layoutParams = android.widget.AbsListView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            }
+            if (position >= rows.size) {
+                line.addView(android.widget.TextView(ctx).apply {
+                    text = getString(R.string.nas_add_server_title)
+                    textSize = 16f
+                })
+                return line
+            }
+            val row = rows[position]
+            val texts = android.widget.LinearLayout(ctx).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                addView(android.widget.TextView(ctx).apply {
+                    text = row.label
+                    textSize = 16f
+                })
+                if (row.sub != null) addView(android.widget.TextView(ctx).apply {
+                    text = row.sub
+                    textSize = 12f
+                    alpha = 0.6f
+                })
+            }
+            line.addView(texts)
+            if (row.checked) line.addView(android.widget.TextView(ctx).apply {
+                text = "✓"
+                textSize = 20f
+            })
+            return line
+        }
+    }
+
+    /** 一覧の行を作る：覚えたサーバーと、発見したサーバーを重ならないように並べる */
+    private fun buildNasServerRows(): List<NasServerRow> {
+        val ctx = requireContext()
+        val connected = NasSync.connectedServer(ctx)
+        val saved = NasSync.savedServers(ctx)
+        val savedKeys = saved.map { it.lowercase() }.toSet()
+        val discoveredByName = nasDiscovered.values.associateBy { it.name.lowercase() }
+        val rows = ArrayList<NasServerRow>()
+        for (host in saved) {
+            // 発見で名前とアドレスの両方が分かったサーバーは、名前で覚えた行に寄せる
+            val found = nasDiscovered[host.lowercase()] ?: discoveredByName[host.lowercase()]
+            val label = found?.name ?: NasSync.displayLabel(ctx, host)
+            rows += NasServerRow(host, label, host.takeIf { it != label }, connected?.equals(host, ignoreCase = true) == true)
+        }
+        for ((key, found) in nasDiscovered) {
+            if (key in savedKeys) continue
+            if (found.name.lowercase() in savedKeys) continue
+            rows += NasServerRow(found.host, found.name, found.host, connected?.equals(found.host, ignoreCase = true) == true)
+        }
+        return rows
+    }
+
+    private fun refreshNasServerList() {
+        val adapter = nasListAdapter ?: return
+        adapter.rows = buildNasServerRows()
+        adapter.notifyDataSetChanged()
+        updateNasListStatus()
+    }
+
+    /** 一覧の上の状態表示（接続中／検索中／見つからない／それ以外は出さない） */
+    private fun updateNasListStatus() {
+        val status = nasListStatus ?: return
+        val adapter = nasListAdapter ?: return
+        when {
+            nasConnecting -> {
+                status.text = getString(R.string.nas_testing)
+                status.visibility = View.VISIBLE
+            }
+            !nasScanDone -> {
+                status.text = getString(R.string.nas_searching_servers)
+                status.visibility = View.VISIBLE
+            }
+            adapter.rows.isEmpty() -> {
+                status.text = getString(R.string.nas_no_servers_found)
+                status.visibility = View.VISIBLE
+            }
+            else -> status.visibility = View.GONE
+        }
     }
 
     /**
-     * NAS の「接続」（Duo の LAN と同じ作法）：資格情報を先に入れさせず、自動の順序で
-     * そのまま入れるか試す。認証を求められたときだけ、その場で入力ポップアップを開く。
+     * 一覧でタップされたサーバーへの接続（Duo の LAN と同じ作法）：資格情報を先に
+     * 入れさせず、自動の順序でそのまま入れるか試す。成功したらそのサーバーが接続先に
+     * なり、チェックが移る。認証を求められたときだけ、一覧を閉じてその場で入力
+     * ポップアップを開く。失敗してもチェックは動かない。
      */
-    private fun startNasConnect() {
+    private fun startNasServerConnect(host: String) {
         val ctx = requireContext().applicationContext
-        Toast.makeText(ctx, R.string.nas_testing, Toast.LENGTH_SHORT).show()
+        nasConnecting = true
+        updateNasListStatus()
+        if (nasListDialog == null) Toast.makeText(ctx, R.string.nas_testing, Toast.LENGTH_SHORT).show()
         io.execute {
-            val r = NasSync.testConnection(ctx)
+            val r = NasSync.connectAndSelect(ctx, host)
             activity?.runOnUiThread {
                 if (!isAdded) return@runOnUiThread
+                nasConnecting = false
                 when {
                     r.ok -> {
                         Toast.makeText(ctx, R.string.nas_test_ok, Toast.LENGTH_LONG).show()
+                        refreshNasServerList()
                         updateSummaries()
                     }
-                    r.kind == NasSync.FailureKind.AUTH -> showNasAuthDialog()
+                    r.kind == NasSync.FailureKind.AUTH -> {
+                        nasListDialog?.dismiss()
+                        showNasAuthDialog(host)
+                    }
                     else -> {
                         Toast.makeText(ctx, nasFailureText(r), Toast.LENGTH_LONG).show()
-                        updateSummaries()
+                        updateNasListStatus()
                     }
                 }
             }
@@ -400,18 +662,18 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
 
     /**
      * 認証を求められたときだけ開く、ユーザー名とパスワードの入力ポップアップ（Duo の認証
-     * ダイアログと同じ）。「接続」で入力した資格情報で試し、成功したら暗号化ストアへ残る。
-     * また認証で弾かれたら、入力したユーザー名を残してポップアップを開き直す（Duo と同じ）。
-     * キャンセルでは何も保存しない。
+     * ダイアログと同じ）。「接続」で入力した資格情報で試し、成功したら暗号化ストアへ残り、
+     * そのサーバーが接続先になる。また認証で弾かれたら、入力したユーザー名を残して
+     * ポップアップを開き直す（Duo と同じ）。キャンセルでは何も保存しない。
      */
-    private fun showNasAuthDialog(prefillUser: String? = null) {
+    private fun showNasAuthDialog(host: String, prefillUser: String? = null) {
         val ctx = requireContext()
         val density = ctx.resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
         val userInput = android.widget.EditText(ctx).apply {
             inputType = InputType.TYPE_CLASS_TEXT
             hint = getString(R.string.nas_user_title)
-            setText(prefillUser ?: NasSync.savedUsername(ctx))
+            setText(prefillUser ?: NasSync.savedUsernameFor(ctx, host))
             setSelection(text.length)
         }
         val passInput = android.widget.EditText(ctx).apply {
@@ -435,18 +697,18 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             .setPositiveButton(R.string.nas_connect_title) { _, _ ->
                 val user = userInput.text.toString()
                 val pass = passInput.text.toString()
-                if (user.isNotBlank()) startNasConnectWithCredentials(user, pass)
+                if (user.isNotBlank()) startNasConnectWithCredentials(host, user, pass)
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
     /** ポップアップで入力された資格情報での接続（裏で。成功・失敗とも種類別に知らせる） */
-    private fun startNasConnectWithCredentials(userRaw: String, password: String) {
+    private fun startNasConnectWithCredentials(host: String, userRaw: String, password: String) {
         val ctx = requireContext().applicationContext
         Toast.makeText(ctx, R.string.nas_testing, Toast.LENGTH_SHORT).show()
         io.execute {
-            val r = NasSync.connectWithCredentials(ctx, userRaw, password)
+            val r = NasSync.connectWithCredentialsTo(ctx, host, userRaw, password)
             activity?.runOnUiThread {
                 if (!isAdded) return@runOnUiThread
                 when {
@@ -456,7 +718,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                     }
                     r.kind == NasSync.FailureKind.AUTH -> {
                         Toast.makeText(ctx, R.string.nas_err_auth, Toast.LENGTH_LONG).show()
-                        showNasAuthDialog(prefillUser = userRaw)
+                        showNasAuthDialog(host, prefillUser = userRaw)
                     }
                     else -> Toast.makeText(ctx, nasFailureText(r), Toast.LENGTH_LONG).show()
                 }
@@ -464,26 +726,78 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
-    /** 覚えたサーバーの一覧（Duo の LAN サーバー一覧と同じ役目）。選ぶと接続先になり、末尾から追加もできる */
+    /**
+     * サーバーの一覧（Duo の LAN サーバー一覧と同じ役目）。開くと LAN 上のサーバーを
+     * 自動で探して表示し、覚えたサーバーも同じ一覧に出る。タップすると接続を試し、
+     * 成功したらそのサーバーが接続先になって名前の右にチェックが付く。
+     * 末尾の「サーバーを追加」からは、探せなかったサーバーを名前・アドレスで足せる。
+     */
     private fun showNasServerPicker() {
         val ctx = requireContext()
-        val servers = NasSync.savedServers(ctx)
-        val items = servers + getString(R.string.nas_add_server_title)
-        PadDialog(ctx)
-            .setTitle(R.string.nas_servers_title)
-            .setItems(items.toTypedArray()) { _, which ->
-                if (which < servers.size) {
-                    NasSync.selectServer(ctx, servers[which])
-                    updateSummaries()
-                } else {
-                    showNasAddServer()
-                }
+        val density = ctx.resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+        nasDiscovered = LinkedHashMap()
+        nasScanDone = false
+        nasConnecting = false
+        val status = android.widget.TextView(ctx).apply {
+            setPadding(dp(20), dp(12), dp(20), dp(4))
+            textSize = 14f
+        }
+        val list = android.widget.ListView(ctx)
+        val container = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            addView(status)
+            addView(list)
+        }
+        val adapter = NasServerAdapter()
+        list.adapter = adapter
+        nasListStatus = status
+        nasListAdapter = adapter
+        list.setOnItemClickListener { _, _, position, _ ->
+            if (nasConnecting) return@setOnItemClickListener
+            if (position >= adapter.rows.size) {
+                nasListDialog?.dismiss()
+                showNasAddServer()
+            } else {
+                startNasServerConnect(adapter.rows[position].host)
             }
+        }
+        val dialog = PadDialog(ctx)
+            .setTitle(R.string.nas_servers_title)
+            .setView(container)
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+        nasListDialog = dialog
+        refreshNasServerList()
+        nasDiscovery = NasDiscovery.start(ctx,
+            onFound = { found ->
+                activity?.runOnUiThread {
+                    if (!isAdded || nasListDialog !== dialog) return@runOnUiThread
+                    nasDiscovered[found.host.lowercase()] = found
+                    // 発見で分かった名前は覚えておく（設定画面の状態表示でも名前で出すため）
+                    NasSync.setDisplayName(ctx, found.host, found.name)
+                    refreshNasServerList()
+                }
+            },
+            onScanFinished = {
+                activity?.runOnUiThread {
+                    if (!isAdded || nasListDialog !== dialog) return@runOnUiThread
+                    nasScanDone = true
+                    updateNasListStatus()
+                }
+            })
+        dialog.setOnDismissListener {
+            nasDiscovery?.stop()
+            nasDiscovery = null
+            if (nasListDialog === dialog) {
+                nasListDialog = null
+                nasListAdapter = null
+                nasListStatus = null
+            }
+        }
     }
 
-    /** サーバーを名前・アドレスで追加する（Duo のサーバー登録と同じく、追加したらそのまま接続先になる） */
+    /** サーバーを名前・アドレスで追加する（追加できたら、そのままタップと同じ接続の流れに入る） */
     private fun showNasAddServer() {
         val ctx = requireContext()
         val input = android.widget.EditText(ctx).apply {
@@ -498,8 +812,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                 if (host == null) {
                     Toast.makeText(ctx, R.string.nas_server_invalid, Toast.LENGTH_LONG).show()
                 } else {
-                    NasSync.selectServer(ctx, host)
-                    updateSummaries()
+                    startNasServerConnect(host)
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
@@ -538,6 +851,8 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             if (r.ok) Toast.makeText(ctx, R.string.cloud_done, Toast.LENGTH_SHORT).show()
             else Toast.makeText(ctx, nasFailureText(r), Toast.LENGTH_LONG).show()
             updateSummaries()
+            // 手動同期で見つかった競合は、その場で選んでもらう（項目1。クラウドと同じ）
+            if (r.ok) activity?.let { SyncUi.presentConflictsIfAny(it) }
         }
     }
 
@@ -554,19 +869,246 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
     private fun setNasStatusSummary() {
         val ctx = requireContext()
         findPreference<Preference>("nasServers")?.summary =
-            NasSync.server(ctx).takeIf { it.isNotBlank() } ?: getString(R.string.nas_not_set)
+            NasSync.server(ctx).takeIf { it.isNotBlank() }?.let { NasSync.displayLabel(ctx, it) }
+                ?: getString(R.string.nas_not_set)
         findPreference<Preference>("nasRemoveServer")?.isVisible = NasSync.savedServers(ctx).isNotEmpty()
+        // 状態欄は接続の状態を出す：接続先があればその名前、無ければ「接続していません」
         findPreference<Preference>("nasStatus")?.summary =
-            if (!NasSync.hasServer(ctx)) getString(R.string.nas_not_set)
-            else {
-                val url = getString(R.string.nas_status_url, NasSync.server(ctx) + "/" + NasSync.remotePath(ctx))
-                val who = NasSync.connectedUsername(ctx) ?: getString(R.string.nas_guest_label)
-                url + "\n" + who
-            }
+            NasSync.connectedServer(ctx)?.let { NasSync.displayLabel(ctx, it) }
+                ?: getString(R.string.nas_not_connected)
         findPreference<Preference>("nasSyncNow")?.summary =
-            NasSync.lastSync(ctx).takeIf { it > 0 }?.let {
+            // 同期が走っている間は、進み具合を出す（項目19。クラウドと同じ）
+            SyncProgress.summaryLine(ctx, SyncState.BACKEND_NAS) ?:
+            ((NasSync.lastSync(ctx).takeIf { it > 0 }?.let {
                 getString(R.string.cloud_last, java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(it)))
-            } ?: getString(R.string.cloud_never)
+            } ?: getString(R.string.cloud_never)) +
+                (if (NasSync.status(ctx) == NasSync.STATUS_FAILED) "\n" + getString(R.string.sync_status_failed) else "") +
+                // 最後に更新した端末が分かれば、その端末名も出す（項目8。クラウドと同じ）
+                (SyncMeta.lastDevice(ctx, SyncMeta.PROVIDER_NAS)?.let { "\n" + getString(R.string.sync_last_device, it) } ?: "") +
+                // この端末だけ一時停止中なら、その旨も出す（項目21）
+                (if (NasSync.paused(ctx)) "\n" + getString(R.string.sync_paused_note) else "") +
+                // 時刻の大きなずれがあれば注意を出す（項目34。クラウドと同じ）
+                (NasSync.skewMs(ctx).takeIf { it != 0L }?.let {
+                    "\n" + getString(R.string.sync_skew_notice, kotlin.math.abs(it) / 60000L)
+                } ?: "") +
+                // 容量不足で止めた記録が前回の成功より新しければ、その旨も出す（項目38。クラウドと同じ）
+                (SyncState.spaceBlock(ctx, SyncState.BACKEND_NAS)?.takeIf { it.time > NasSync.lastSync(ctx) }?.let { b ->
+                    "\n" + getString(R.string.sync_space_blocked,
+                        android.text.format.Formatter.formatShortFileSize(ctx, b.needed),
+                        android.text.format.Formatter.formatShortFileSize(ctx, b.free))
+                } ?: ""))
+        // 初回の復元の案内は、端末側に同期の対象が何も無いときだけ出す（項目11）
+        findPreference<Preference>("nasRestore")?.isVisible =
+            NasSync.isConfigured(ctx) && !SyncMeta.hasLocalTargets(ctx)
+        // 同期先の使用量（項目14）：裏で取って副題へ。取れなければその旨を出す
+        // （NAS の節が開かれているときだけ取りに行く）
+        if (!nasUsageLoaded && findPreference<Preference>("nasUsage") != null) {
+            nasUsageLoaded = true
+            findPreference<Preference>("nasUsage")?.summary = getString(R.string.sync_usage_loading)
+            NasSync.usage(ctx) { u ->
+                if (!isAdded) return@usage
+                findPreference<Preference>("nasUsage")?.summary =
+                    u?.let {
+                        getString(R.string.sync_usage_value,
+                            android.text.format.Formatter.formatShortFileSize(requireContext(), it.second), it.first)
+                    } ?: getString(R.string.sync_usage_unknown)
+            }
+        }
+    }
+
+    /** フォルダ同期（項目25）の同期先フォルダを選ぶ */
+    private val pickFolderSyncTree = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            FolderSync.setTree(requireContext(), uri)
+            if (isAdded) updateSummaries()
+        }
+    }
+
+    /** 手動のフォルダ同期を始めて、終わったら結果を知らせる */
+    private fun startFolderSync() {
+        val ctx = requireContext().applicationContext
+        Toast.makeText(ctx, R.string.cloud_syncing, Toast.LENGTH_SHORT).show()
+        FolderSync.syncNow(ctx) { ok ->
+            if (!isAdded) return@syncNow
+            Toast.makeText(ctx, if (ok) R.string.cloud_done else R.string.cloud_failed, Toast.LENGTH_LONG).show()
+            updateSummaries()
+            if (ok) activity?.let { SyncUi.presentConflictsIfAny(it) }
+        }
+    }
+
+    /** 初回の復元の案内（項目11。フォルダ。クラウド・NAS と同じ流れ） */
+    private fun startFolderRestore() {
+        val ctx = requireContext()
+        PadDialog(ctx)
+            .setTitle(R.string.sync_restore_folder_title)
+            .setMessage(R.string.sync_restore_confirm)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.sync_restore_folder_title) { _, _ ->
+                if (!isAdded) return@setPositiveButton
+                showRestoreProgress(R.string.sync_restore_running_title) { done, finish ->
+                    FolderSync.restoreAll(requireContext().applicationContext, { p ->
+                        done(p.done, p.total)
+                    }) { result ->
+                        finish()
+                        if (isAdded) {
+                            updateSummaries()
+                            showRestoreDone(result)
+                        }
+                    }
+                }
+            }
+            .show()
+    }
+
+    // ---- 接続テスト（項目27） ----
+
+    private fun startCloudTest() {
+        val ctx = requireContext()
+        Toast.makeText(ctx, R.string.sync_test_running, Toast.LENGTH_SHORT).show()
+        CloudSync.testConnection(ctx) { outcome ->
+            if (!isAdded) return@testConnection
+            showSyncTestResult(outcome)
+        }
+    }
+
+    private fun startNasTest() {
+        val ctx = requireContext()
+        Toast.makeText(ctx, R.string.sync_test_running, Toast.LENGTH_SHORT).show()
+        NasSync.testSyncTarget(ctx) { outcome ->
+            if (!isAdded) return@testSyncTarget
+            showSyncTestResult(outcome)
+        }
+    }
+
+    private fun startFolderTest() {
+        val ctx = requireContext()
+        Toast.makeText(ctx, R.string.sync_test_running, Toast.LENGTH_SHORT).show()
+        FolderSync.testSyncTarget(ctx) { outcome ->
+            if (!isAdded) return@testSyncTarget
+            showSyncTestResult(outcome)
+        }
+    }
+
+    /** テストの結果：段階ごとに、成功／失敗（実際のエラー付き）／未到達を並べる */
+    private fun showSyncTestResult(outcome: SyncMeta.TestOutcome) {
+        val ctx = requireContext()
+        val steps = listOf(
+            R.string.sync_test_step_connect, R.string.sync_test_step_write,
+            R.string.sync_test_step_read, R.string.sync_test_step_delete
+        )
+        val lines = steps.mapIndexed { i, res ->
+            val step = i + 1
+            val state = when {
+                outcome.failedStep == 0 || step < outcome.failedStep -> getString(R.string.sync_test_ok)
+                step == outcome.failedStep -> getString(R.string.sync_test_failed, outcome.error ?: "")
+                else -> "—"
+            }
+            getString(res) + ": " + state
+        }
+        PadDialog(ctx)
+            .setTitle(R.string.sync_test_title)
+            .setMessage(lines.joinToString("\n"))
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+
+    /** フォルダ同期の「前の版に戻す」（項目5。SyncUi の流れと同じ形を FolderSync で） */
+    private fun showFolderHistory() {
+        val act = activity ?: return
+        val folders = SyncState.FOLDERS
+        PadDialog(act)
+            .setTitle(R.string.sync_history_title)
+            .setItems(folders.map { SyncUi.categoryLabel(act, it) }.toTypedArray()) { _, which ->
+                pickFolderHistoryFile(folders[which])
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun pickFolderHistoryFile(folder: String) {
+        val act = activity ?: return
+        Toast.makeText(act, R.string.sync_history_loading, Toast.LENGTH_SHORT).show()
+        FolderSync.historyFiles(act, folder) { files ->
+            if (!isAdded || act.isFinishing) return@historyFiles
+            when {
+                files == null -> Toast.makeText(act, R.string.sync_history_failed, Toast.LENGTH_LONG).show()
+                files.isEmpty() -> PadDialog(act)
+                    .setTitle(R.string.sync_history_title)
+                    .setMessage(R.string.sync_history_empty)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show()
+                else -> PadDialog(act)
+                    .setTitle(R.string.sync_history_files_title)
+                    .setItems(files.map { it.name }.toTypedArray()) { _, which ->
+                        pickFolderHistoryVersion(folder, files[which].name)
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
+        }
+    }
+
+    private fun pickFolderHistoryVersion(folder: String, name: String) {
+        val act = activity ?: return
+        FolderSync.historyVersions(act, folder, name) { versions ->
+            if (!isAdded || act.isFinishing) return@historyVersions
+            when {
+                versions == null -> Toast.makeText(act, R.string.sync_history_failed, Toast.LENGTH_LONG).show()
+                versions.isEmpty() -> PadDialog(act)
+                    .setTitle(R.string.sync_history_title)
+                    .setMessage(R.string.sync_history_empty)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show()
+                else -> {
+                    val fmt = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+                    val labels = versions.map { v ->
+                        val whenText = if (v.modified > 0) fmt.format(java.util.Date(v.modified)) else "—"
+                        if (v.size >= 0) whenText + " (" + android.text.format.Formatter.formatShortFileSize(act, v.size) + ")"
+                        else whenText
+                    }
+                    PadDialog(act)
+                        .setTitle(R.string.sync_history_versions_title)
+                        .setItems(labels.toTypedArray()) { _, which ->
+                            val v = versions[which]
+                            val whenText = if (v.modified > 0) fmt.format(java.util.Date(v.modified)) else "—"
+                            PadDialog(act)
+                                .setTitle(R.string.sync_history_title)
+                                .setMessage(getString(R.string.sync_history_confirm, name, whenText))
+                                .setPositiveButton(android.R.string.ok) { _, _ ->
+                                    FolderSync.restoreHistory(act, folder, name, v.id) { ok ->
+                                        if (!act.isFinishing) {
+                                            Toast.makeText(act,
+                                                if (ok) R.string.sync_history_done else R.string.sync_history_failed,
+                                                Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                }
+                                .setNegativeButton(android.R.string.cancel, null)
+                                .show()
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                }
+            }
+        }
+    }
+
+    /** フォルダ同期の節の副題（選んだフォルダ・最終同期・進み具合・一時停止） */
+    private fun setFolderStatusSummary() {
+        val ctx = requireContext()
+        findPreference<Preference>("folderSelect")?.summary =
+            FolderSync.treeLabel(ctx) ?: getString(R.string.folder_not_set)
+        findPreference<Preference>("folderSyncNow")?.summary =
+            SyncProgress.summaryLine(ctx, SyncState.BACKEND_FOLDER) ?:
+            ((FolderSync.lastSync(ctx).takeIf { it > 0 }?.let {
+                getString(R.string.cloud_last, java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(it)))
+            } ?: getString(R.string.cloud_never)) +
+                (if (FolderSync.status(ctx) == FolderSync.STATUS_FAILED) "\n" + getString(R.string.sync_status_failed) else "") +
+                (SyncMeta.lastDevice(ctx, SyncState.BACKEND_FOLDER)?.let { "\n" + getString(R.string.sync_last_device, it) } ?: "") +
+                (if (FolderSync.paused(ctx)) "\n" + getString(R.string.sync_paused_note) else ""))
+        // 初回の復元の案内は、端末側に同期の対象が何も無いときだけ出す（項目11）
+        findPreference<Preference>("folderRestore")?.isVisible =
+            FolderSync.isConfigured(ctx) && !SyncMeta.hasLocalTargets(ctx)
     }
 
     private val pickDat = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -721,7 +1263,110 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                 true
             }
         }
-        // NAS（SMB）同期：サーバーは一覧から選ぶ（または名前・アドレスで追加する）Duo 方式。
+        // 同期する分類（項目4＋項目26）：分類の入・切も CloudSync 側の設定に持つ
+        for ((key, folder) in listOf(
+            "cloudSyncSaves" to SyncState.FOLDER_SAVES,
+            "cloudSyncStates" to SyncState.FOLDER_STATES,
+            "cloudSyncSettings" to SyncState.FOLDER_SETTINGS,
+            "cloudSyncCheats" to SyncExtra.FOLDER_CHEATS,
+            "cloudSyncPlugins" to SyncExtra.FOLDER_PLUGINS,
+            "cloudSyncShots" to SyncExtra.FOLDER_SHOTS
+        )) {
+            findPreference<androidx.preference.SwitchPreferenceCompat>(key)?.apply {
+                isChecked = CloudSync.syncCategory(requireContext(), folder)
+                setOnPreferenceChangeListener { _, v ->
+                    CloudSync.setSyncCategory(requireContext(), folder, v as Boolean)
+                    true
+                }
+            }
+        }
+        // 自動同期のタイミング（項目9）：起動時だけ／ゲーム終了時だけ／両方。CloudSync 側の設定に持つ
+        findPreference<androidx.preference.ListPreference>("cloudTiming")?.apply {
+            value = CloudSync.timing(requireContext()).prefValue
+            setOnPreferenceChangeListener { _, v ->
+                CloudSync.setTiming(requireContext(), SyncMeta.Timing.fromPref(v as? String))
+                true
+            }
+        }
+        // 版の保持数（項目33）。既定は従来の固定値と同じ 10
+        findPreference<androidx.preference.ListPreference>("cloudHistoryKeep")?.apply {
+            value = CloudSync.historyKeep(requireContext()).toString()
+            setOnPreferenceChangeListener { _, v ->
+                CloudSync.setHistoryKeep(requireContext(), (v as? String)?.toIntOrNull() ?: 10)
+                true
+            }
+        }
+        // Wi-Fi のときだけ自動同期（項目10）。手動同期は対象外
+        findPreference<androidx.preference.SwitchPreferenceCompat>("cloudWifiOnly")?.apply {
+            isChecked = CloudSync.wifiOnly(requireContext())
+            setOnPreferenceChangeListener { _, v ->
+                CloudSync.setWifiOnly(requireContext(), v as Boolean)
+                true
+            }
+        }
+        // 消したファイルの伝播（項目12）。既定は切＝従来どおり伝えない
+        findPreference<androidx.preference.SwitchPreferenceCompat>("cloudDeleteSync")?.apply {
+            isChecked = CloudSync.propagateDeletes(requireContext())
+            setOnPreferenceChangeListener { _, v ->
+                CloudSync.setPropagateDeletes(requireContext(), v as Boolean)
+                true
+            }
+        }
+        // 消したゲームの猶予（項目45）。-1＝ずっと残す（既定）。規則は SyncGrace
+        findPreference<androidx.preference.ListPreference>("cloudGrace")?.apply {
+            value = CloudSync.graceDays(requireContext()).toString()
+            setOnPreferenceChangeListener { _, v ->
+                CloudSync.setGraceDays(requireContext(), (v as? String)?.toIntOrNull() ?: SyncGrace.FOREVER)
+                true
+            }
+        }
+        // この端末だけの一時停止（項目21）
+        findPreference<androidx.preference.SwitchPreferenceCompat>("cloudPause")?.apply {
+            isChecked = CloudSync.paused(requireContext())
+            setOnPreferenceChangeListener { _, v ->
+                CloudSync.setPaused(requireContext(), v as Boolean)
+                true
+            }
+        }
+        // 競合の扱い（項目35）：そのつど選ぶ／新しい方を残す／両方残す
+        findPreference<androidx.preference.ListPreference>("cloudConflictPolicy")?.apply {
+            value = CloudSync.conflictPolicy(requireContext()).prefValue
+            setOnPreferenceChangeListener { _, v ->
+                CloudSync.setConflictPolicy(requireContext(), SyncMeta.ConflictPolicy.fromPref(v as? String))
+                true
+            }
+        }
+        // バッテリーが少ないとき・充電中でないときの自動同期の見送り（項目36）
+        findPreference<androidx.preference.SwitchPreferenceCompat>("cloudBatteryGuard")?.apply {
+            isChecked = CloudSync.batteryGuard(requireContext())
+            setOnPreferenceChangeListener { _, v ->
+                CloudSync.setBatteryGuard(requireContext(), v as Boolean)
+                true
+            }
+        }
+        findPreference<androidx.preference.ListPreference>("cloudBatteryThreshold")?.apply {
+            value = CloudSync.batteryThreshold(requireContext()).toString()
+            setOnPreferenceChangeListener { _, v ->
+                CloudSync.setBatteryThreshold(requireContext(), (v as? String)?.toIntOrNull() ?: 20)
+                true
+            }
+        }
+        findPreference<androidx.preference.SwitchPreferenceCompat>("cloudChargingOnly")?.apply {
+            isChecked = CloudSync.chargingOnly(requireContext())
+            setOnPreferenceChangeListener { _, v ->
+                CloudSync.setChargingOnly(requireContext(), v as Boolean)
+                true
+            }
+        }
+        // 同期の間隔（項目23）：前面にいる間の追加の自動同期。3 つの同期先で共通の 1 つの設定
+        findPreference<androidx.preference.ListPreference>("cloudInterval")?.apply {
+            value = SyncExtra.intervalMinutes(requireContext()).toString()
+            setOnPreferenceChangeListener { _, v ->
+                SyncExtra.setIntervalMinutes(requireContext(), (v as? String)?.toIntOrNull() ?: 0)
+                true
+            }
+        }
+        // NAS（SMB）同期：サーバーは一覧（自動で探した分＋覚えた分）からタップして接続する Duo 方式。
         // 資格情報の入力欄は置かず、認証を求められたときだけポップアップで聞く。
         // ここに残るのは同期先フォルダパスだけ（prefs_v2 に通常の設定として残る）
         findPreference<EditTextPreference>("nasPath")?.apply {
@@ -734,6 +1379,214 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             isChecked = NasSync.auto(requireContext())
             setOnPreferenceChangeListener { _, v ->
                 NasSync.setAuto(requireContext(), v as Boolean)
+                true
+            }
+        }
+        // 同期する分類（項目4＋項目26）：NAS 側も分類ごとの入・切を NasSync 側の設定に持つ
+        for ((key, folder) in listOf(
+            "nasSyncSaves" to SyncState.FOLDER_SAVES,
+            "nasSyncStates" to SyncState.FOLDER_STATES,
+            "nasSyncSettings" to SyncState.FOLDER_SETTINGS,
+            "nasSyncCheats" to SyncExtra.FOLDER_CHEATS,
+            "nasSyncPlugins" to SyncExtra.FOLDER_PLUGINS,
+            "nasSyncShots" to SyncExtra.FOLDER_SHOTS
+        )) {
+            findPreference<androidx.preference.SwitchPreferenceCompat>(key)?.apply {
+                isChecked = NasSync.syncCategory(requireContext(), folder)
+                setOnPreferenceChangeListener { _, v ->
+                    NasSync.setSyncCategory(requireContext(), folder, v as Boolean)
+                    true
+                }
+            }
+        }
+        // 自動同期のタイミング（項目9）：NAS 側も同じ選択肢を NasSync 側の設定に持つ
+        findPreference<androidx.preference.ListPreference>("nasTiming")?.apply {
+            value = NasSync.timing(requireContext()).prefValue
+            setOnPreferenceChangeListener { _, v ->
+                NasSync.setTiming(requireContext(), SyncMeta.Timing.fromPref(v as? String))
+                true
+            }
+        }
+        // 版の保持数（項目33）。既定は従来の固定値と同じ 10
+        findPreference<androidx.preference.ListPreference>("nasHistoryKeep")?.apply {
+            value = NasSync.historyKeep(requireContext()).toString()
+            setOnPreferenceChangeListener { _, v ->
+                NasSync.setHistoryKeep(requireContext(), (v as? String)?.toIntOrNull() ?: 10)
+                true
+            }
+        }
+        // Wi-Fi のときだけ自動同期（項目10）：NAS 側も同じ
+        findPreference<androidx.preference.SwitchPreferenceCompat>("nasWifiOnly")?.apply {
+            isChecked = NasSync.wifiOnly(requireContext())
+            setOnPreferenceChangeListener { _, v ->
+                NasSync.setWifiOnly(requireContext(), v as Boolean)
+                true
+            }
+        }
+        // 消したファイルの伝播（項目12）：NAS 側も同じ
+        findPreference<androidx.preference.SwitchPreferenceCompat>("nasDeleteSync")?.apply {
+            isChecked = NasSync.propagateDeletes(requireContext())
+            setOnPreferenceChangeListener { _, v ->
+                NasSync.setPropagateDeletes(requireContext(), v as Boolean)
+                true
+            }
+        }
+        // 消したゲームの猶予（項目45）：NAS 側も同じ
+        findPreference<androidx.preference.ListPreference>("nasGrace")?.apply {
+            value = NasSync.graceDays(requireContext()).toString()
+            setOnPreferenceChangeListener { _, v ->
+                NasSync.setGraceDays(requireContext(), (v as? String)?.toIntOrNull() ?: SyncGrace.FOREVER)
+                true
+            }
+        }
+        // この端末だけの一時停止（項目21）：NAS 側も同じ
+        findPreference<androidx.preference.SwitchPreferenceCompat>("nasPause")?.apply {
+            isChecked = NasSync.paused(requireContext())
+            setOnPreferenceChangeListener { _, v ->
+                NasSync.setPaused(requireContext(), v as Boolean)
+                true
+            }
+        }
+        // 競合の扱い（項目35）：NAS 側も同じ選択肢を NasSync 側の設定に持つ
+        findPreference<androidx.preference.ListPreference>("nasConflictPolicy")?.apply {
+            value = NasSync.conflictPolicy(requireContext()).prefValue
+            setOnPreferenceChangeListener { _, v ->
+                NasSync.setConflictPolicy(requireContext(), SyncMeta.ConflictPolicy.fromPref(v as? String))
+                true
+            }
+        }
+        // 端末の状態での見送り（項目36）：NAS 側も同じ
+        findPreference<androidx.preference.SwitchPreferenceCompat>("nasBatteryGuard")?.apply {
+            isChecked = NasSync.batteryGuard(requireContext())
+            setOnPreferenceChangeListener { _, v ->
+                NasSync.setBatteryGuard(requireContext(), v as Boolean)
+                true
+            }
+        }
+        findPreference<androidx.preference.ListPreference>("nasBatteryThreshold")?.apply {
+            value = NasSync.batteryThreshold(requireContext()).toString()
+            setOnPreferenceChangeListener { _, v ->
+                NasSync.setBatteryThreshold(requireContext(), (v as? String)?.toIntOrNull() ?: 20)
+                true
+            }
+        }
+        findPreference<androidx.preference.SwitchPreferenceCompat>("nasChargingOnly")?.apply {
+            isChecked = NasSync.chargingOnly(requireContext())
+            setOnPreferenceChangeListener { _, v ->
+                NasSync.setChargingOnly(requireContext(), v as Boolean)
+                true
+            }
+        }
+        // 同期の間隔（項目23）：クラウドの節と同じ共通設定を、こちらからも変えられる
+        findPreference<androidx.preference.ListPreference>("nasInterval")?.apply {
+            value = SyncExtra.intervalMinutes(requireContext()).toString()
+            setOnPreferenceChangeListener { _, v ->
+                SyncExtra.setIntervalMinutes(requireContext(), (v as? String)?.toIntOrNull() ?: 0)
+                true
+            }
+        }
+        // フォルダ同期（項目25）：設定は FolderSync 側に持つ（他の 2 つと同じ作り分け）
+        findPreference<androidx.preference.SwitchPreferenceCompat>("folderAuto")?.apply {
+            isChecked = FolderSync.auto(requireContext())
+            setOnPreferenceChangeListener { _, v ->
+                FolderSync.setAuto(requireContext(), v as Boolean)
+                true
+            }
+        }
+        for ((key, folder) in listOf(
+            "folderSyncSaves" to SyncState.FOLDER_SAVES,
+            "folderSyncStates" to SyncState.FOLDER_STATES,
+            "folderSyncSettings" to SyncState.FOLDER_SETTINGS,
+            "folderSyncCheats" to SyncExtra.FOLDER_CHEATS,
+            "folderSyncPlugins" to SyncExtra.FOLDER_PLUGINS,
+            "folderSyncShots" to SyncExtra.FOLDER_SHOTS
+        )) {
+            findPreference<androidx.preference.SwitchPreferenceCompat>(key)?.apply {
+                isChecked = FolderSync.syncCategory(requireContext(), folder)
+                setOnPreferenceChangeListener { _, v ->
+                    FolderSync.setSyncCategory(requireContext(), folder, v as Boolean)
+                    true
+                }
+            }
+        }
+        findPreference<androidx.preference.ListPreference>("folderTiming")?.apply {
+            value = FolderSync.timing(requireContext()).prefValue
+            setOnPreferenceChangeListener { _, v ->
+                FolderSync.setTiming(requireContext(), SyncMeta.Timing.fromPref(v as? String))
+                true
+            }
+        }
+        // 版の保持数（項目33）。既定は従来の固定値と同じ 10
+        findPreference<androidx.preference.ListPreference>("folderHistoryKeep")?.apply {
+            value = FolderSync.historyKeep(requireContext()).toString()
+            setOnPreferenceChangeListener { _, v ->
+                FolderSync.setHistoryKeep(requireContext(), (v as? String)?.toIntOrNull() ?: 10)
+                true
+            }
+        }
+        findPreference<androidx.preference.SwitchPreferenceCompat>("folderWifiOnly")?.apply {
+            isChecked = FolderSync.wifiOnly(requireContext())
+            setOnPreferenceChangeListener { _, v ->
+                FolderSync.setWifiOnly(requireContext(), v as Boolean)
+                true
+            }
+        }
+        findPreference<androidx.preference.SwitchPreferenceCompat>("folderDeleteSync")?.apply {
+            isChecked = FolderSync.propagateDeletes(requireContext())
+            setOnPreferenceChangeListener { _, v ->
+                FolderSync.setPropagateDeletes(requireContext(), v as Boolean)
+                true
+            }
+        }
+        // 消したゲームの猶予（項目45）：フォルダ側も同じ
+        findPreference<androidx.preference.ListPreference>("folderGrace")?.apply {
+            value = FolderSync.graceDays(requireContext()).toString()
+            setOnPreferenceChangeListener { _, v ->
+                FolderSync.setGraceDays(requireContext(), (v as? String)?.toIntOrNull() ?: SyncGrace.FOREVER)
+                true
+            }
+        }
+        findPreference<androidx.preference.SwitchPreferenceCompat>("folderPause")?.apply {
+            isChecked = FolderSync.paused(requireContext())
+            setOnPreferenceChangeListener { _, v ->
+                FolderSync.setPaused(requireContext(), v as Boolean)
+                true
+            }
+        }
+        // 競合の扱い（項目35）：フォルダ側も同じ
+        findPreference<androidx.preference.ListPreference>("folderConflictPolicy")?.apply {
+            value = FolderSync.conflictPolicy(requireContext()).prefValue
+            setOnPreferenceChangeListener { _, v ->
+                FolderSync.setConflictPolicy(requireContext(), SyncMeta.ConflictPolicy.fromPref(v as? String))
+                true
+            }
+        }
+        // 端末の状態での見送り（項目36）：フォルダ側も同じ
+        findPreference<androidx.preference.SwitchPreferenceCompat>("folderBatteryGuard")?.apply {
+            isChecked = FolderSync.batteryGuard(requireContext())
+            setOnPreferenceChangeListener { _, v ->
+                FolderSync.setBatteryGuard(requireContext(), v as Boolean)
+                true
+            }
+        }
+        findPreference<androidx.preference.ListPreference>("folderBatteryThreshold")?.apply {
+            value = FolderSync.batteryThreshold(requireContext()).toString()
+            setOnPreferenceChangeListener { _, v ->
+                FolderSync.setBatteryThreshold(requireContext(), (v as? String)?.toIntOrNull() ?: 20)
+                true
+            }
+        }
+        findPreference<androidx.preference.SwitchPreferenceCompat>("folderChargingOnly")?.apply {
+            isChecked = FolderSync.chargingOnly(requireContext())
+            setOnPreferenceChangeListener { _, v ->
+                FolderSync.setChargingOnly(requireContext(), v as Boolean)
+                true
+            }
+        }
+        findPreference<androidx.preference.ListPreference>("folderInterval")?.apply {
+            value = SyncExtra.intervalMinutes(requireContext()).toString()
+            setOnPreferenceChangeListener { _, v ->
+                SyncExtra.setIntervalMinutes(requireContext(), (v as? String)?.toIntOrNull() ?: 0)
                 true
             }
         }
@@ -763,6 +1616,27 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         findPreference<Preference>("panelDisplay")?.summary = panelDisplaySummary()
         setCloudStatusSummary()
         setNasStatusSummary()
+        setFolderStatusSummary()
+        setGraceSummaries()
+    }
+
+    /** 消したゲームの猶予（項目45）：消えたゲームと残り日数を各節の要約へ出す */
+    private fun setGraceSummaries() {
+        val ctx = requireContext()
+        for ((key, backend) in listOf(
+            "cloudGrace" to SyncState.BACKEND_CLOUD,
+            "nasGrace" to SyncState.BACKEND_NAS,
+            "folderGrace" to SyncState.BACKEND_FOLDER
+        )) {
+            val pref = findPreference<androidx.preference.ListPreference>(key) ?: continue
+            val base = getString(R.string.sync_grace_summary)
+            val gone = if (SyncGrace.graceDays(ctx, backend) == SyncGrace.FOREVER) emptyList()
+                else SyncGrace.departed(ctx, backend)
+            pref.summary = if (gone.isEmpty()) base
+                else base + "\n" + gone.joinToString("\n") {
+                    getString(R.string.sync_grace_left, it.ex.saveKey, maxOf(it.daysLeft, 0))
+                }
+        }
     }
 
     /** パネルを出す画面の要約（自動／選んだ画面の名前。選んだ画面が無くなっていたら自動として出す） */
@@ -803,15 +1677,20 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             .show()
     }
 
+    /** 同期の進み具合（項目19）：走っている間は副題をその都度合わせる */
+    private val syncProgressListener: () -> Unit = { if (isAdded) updateSummaries() }
+
     override fun onResume() {
         super.onResume()
         updateSummaries() // スキンを探す画面から戻ったときなど
         updatePadChecker()
+        SyncProgress.addListener(syncProgressListener)
         context?.getSystemService(android.hardware.input.InputManager::class.java)?.registerInputDeviceListener(padListener, null)
     }
 
     override fun onPause() {
         super.onPause()
+        SyncProgress.removeListener(syncProgressListener)
         context?.getSystemService(android.hardware.input.InputManager::class.java)?.unregisterInputDeviceListener(padListener)
     }
 
@@ -893,6 +1772,21 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                     startCloudSignIn()
                 }
             }
+            key == "cloudAccountSwitch" -> {
+                val ctx = requireContext()
+                val from = CloudAccounts.pendingFrom(ctx)
+                val to = CloudSync.accountEmail(ctx)
+                if (from != null && to != null) {
+                    AlertDialog.Builder(ctx)
+                        .setTitle(R.string.sync_account_switch_title)
+                        .setMessage(getString(R.string.sync_account_switch_message, from, to))
+                        .setPositiveButton(R.string.sync_account_switch_action) { _, _ ->
+                            CloudAccounts.acknowledge(ctx) { if (isAdded) updateSummaries() }
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                }
+            }
             key == "cloudSyncNow" -> {
                 val ctx = requireContext()
                 if (!CloudSync.isSignedIn(ctx)) Toast.makeText(ctx, R.string.cloud_need_signin, Toast.LENGTH_SHORT).show()
@@ -901,17 +1795,147 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                     startCloudSync()
                 }
             }
+            key == "cloudHistory" -> {
+                val ctx = requireContext()
+                if (!CloudSync.isSignedIn(ctx)) Toast.makeText(ctx, R.string.cloud_need_signin, Toast.LENGTH_SHORT).show()
+                else activity?.let { SyncUi.showCloudHistory(it) }
+            }
+            key == "cloudTest" -> {
+                val ctx = requireContext()
+                if (!CloudSync.isSignedIn(ctx)) Toast.makeText(ctx, R.string.cloud_need_signin, Toast.LENGTH_SHORT).show()
+                else startCloudTest()
+            }
+            key == "cloudBrowse" -> {
+                val ctx = requireContext()
+                if (!CloudSync.isSignedIn(ctx)) Toast.makeText(ctx, R.string.cloud_need_signin, Toast.LENGTH_SHORT).show()
+                else activity?.let { SyncUi.showCloudBrowse(it, RomStore(ctx)) }
+            }
+            key == "cloudDevices" -> {
+                val ctx = requireContext()
+                if (!CloudSync.isSignedIn(ctx)) Toast.makeText(ctx, R.string.cloud_need_signin, Toast.LENGTH_SHORT).show()
+                else activity?.let { SyncUi.showCloudDevices(it) }
+            }
+            key == "cloudShare" -> {
+                val ctx = requireContext()
+                if (!CloudSync.isSignedIn(ctx)) Toast.makeText(ctx, R.string.cloud_need_signin, Toast.LENGTH_SHORT).show()
+                else activity?.let { SyncUi.showCloudSharePicker(it, RomStore(ctx)) }
+            }
+            key == "cloudSyncLog" -> {
+                startActivity(SyncLogActivity.intent(requireContext(), SyncState.BACKEND_CLOUD))
+            }
+            key == "cloudOrphans" -> {
+                val ctx = requireContext()
+                if (!CloudSync.isSignedIn(ctx)) Toast.makeText(ctx, R.string.cloud_need_signin, Toast.LENGTH_SHORT).show()
+                else startActivity(SyncOrphansActivity.intent(ctx, SyncState.BACKEND_CLOUD))
+            }
+            key == "cloudUsage" -> {
+                cloudUsageLoaded = false
+                setCloudStatusSummary()
+            }
+            key == "cloudRestore" -> {
+                val ctx = requireContext()
+                if (!CloudSync.isSignedIn(ctx)) Toast.makeText(ctx, R.string.cloud_need_signin, Toast.LENGTH_SHORT).show()
+                else startCloudRestore()
+            }
             key == "nasServers" -> showNasServerPicker()
             key == "nasRemoveServer" -> showNasRemoveServer()
-            key == "nasConnect" -> {
+            key == "nasHistory" -> {
                 val ctx = requireContext()
-                if (!NasSync.hasServer(ctx)) Toast.makeText(ctx, R.string.nas_need_server, Toast.LENGTH_SHORT).show()
-                else startNasConnect()
+                if (!NasSync.isConfigured(ctx)) Toast.makeText(ctx, R.string.nas_need_config, Toast.LENGTH_SHORT).show()
+                else activity?.let { SyncUi.showNasHistory(it) }
+            }
+            key == "nasTest" -> {
+                val ctx = requireContext()
+                if (!NasSync.isConfigured(ctx)) Toast.makeText(ctx, R.string.nas_need_config, Toast.LENGTH_SHORT).show()
+                else startNasTest()
+            }
+            key == "nasBrowse" -> {
+                val ctx = requireContext()
+                if (!NasSync.isConfigured(ctx)) Toast.makeText(ctx, R.string.nas_need_config, Toast.LENGTH_SHORT).show()
+                else activity?.let { SyncUi.showNasBrowse(it, RomStore(ctx)) }
+            }
+            key == "nasDevices" -> {
+                val ctx = requireContext()
+                if (!NasSync.isConfigured(ctx)) Toast.makeText(ctx, R.string.nas_need_config, Toast.LENGTH_SHORT).show()
+                else activity?.let { SyncUi.showNasDevices(it) }
+            }
+            key == "nasSyncLog" -> {
+                startActivity(SyncLogActivity.intent(requireContext(), SyncState.BACKEND_NAS))
+            }
+            key == "nasOrphans" -> {
+                val ctx = requireContext()
+                if (!NasSync.isConfigured(ctx)) Toast.makeText(ctx, R.string.nas_need_config, Toast.LENGTH_SHORT).show()
+                else startActivity(SyncOrphansActivity.intent(ctx, SyncState.BACKEND_NAS))
+            }
+            key == "nasUsage" -> {
+                nasUsageLoaded = false
+                setNasStatusSummary()
+            }
+            key == "nasRestore" -> {
+                val ctx = requireContext()
+                if (!NasSync.isConfigured(ctx)) Toast.makeText(ctx, R.string.nas_need_config, Toast.LENGTH_SHORT).show()
+                else startNasRestore()
             }
             key == "nasSyncNow" -> {
                 val ctx = requireContext()
                 if (!NasSync.isConfigured(ctx)) Toast.makeText(ctx, R.string.nas_need_config, Toast.LENGTH_SHORT).show()
                 else startNasSync()
+            }
+            key == "cloudPreview" -> {
+                val ctx = requireContext()
+                if (!CloudSync.isSignedIn(ctx)) Toast.makeText(ctx, R.string.cloud_need_signin, Toast.LENGTH_SHORT).show()
+                else activity?.let { SyncPreview.show(it, SyncPreview.cloudSource(it)) }
+            }
+            key == "nasPreview" -> {
+                val ctx = requireContext()
+                if (!NasSync.isConfigured(ctx)) Toast.makeText(ctx, R.string.nas_need_config, Toast.LENGTH_SHORT).show()
+                else activity?.let { SyncPreview.show(it, SyncPreview.nasSource(it)) }
+            }
+            key == "folderSelect" -> {
+                pickFolderSyncTree.launch(null)
+            }
+            key == "folderSyncNow" -> {
+                val ctx = requireContext()
+                if (!FolderSync.isConfigured(ctx)) Toast.makeText(ctx, R.string.folder_not_set, Toast.LENGTH_SHORT).show()
+                else startFolderSync()
+            }
+            key == "folderPreview" -> {
+                val ctx = requireContext()
+                if (!FolderSync.isConfigured(ctx)) Toast.makeText(ctx, R.string.folder_not_set, Toast.LENGTH_SHORT).show()
+                else activity?.let { SyncPreview.show(it, SyncPreview.folderSource(it)) }
+            }
+            key == "folderSyncLog" -> {
+                startActivity(SyncLogActivity.intent(requireContext(), SyncState.BACKEND_FOLDER))
+            }
+            key == "folderOrphans" -> {
+                val ctx = requireContext()
+                if (!FolderSync.isConfigured(ctx)) Toast.makeText(ctx, R.string.folder_not_set, Toast.LENGTH_SHORT).show()
+                else startActivity(SyncOrphansActivity.intent(ctx, SyncState.BACKEND_FOLDER))
+            }
+            key == "folderRestore" -> {
+                val ctx = requireContext()
+                if (!FolderSync.isConfigured(ctx)) Toast.makeText(ctx, R.string.folder_not_set, Toast.LENGTH_SHORT).show()
+                else startFolderRestore()
+            }
+            key == "folderHistory" -> {
+                val ctx = requireContext()
+                if (!FolderSync.isConfigured(ctx)) Toast.makeText(ctx, R.string.folder_not_set, Toast.LENGTH_SHORT).show()
+                else showFolderHistory()
+            }
+            key == "folderTest" -> {
+                val ctx = requireContext()
+                if (!FolderSync.isConfigured(ctx)) Toast.makeText(ctx, R.string.folder_not_set, Toast.LENGTH_SHORT).show()
+                else startFolderTest()
+            }
+            key == "folderBrowse" -> {
+                val ctx = requireContext()
+                if (!FolderSync.isConfigured(ctx)) Toast.makeText(ctx, R.string.folder_not_set, Toast.LENGTH_SHORT).show()
+                else activity?.let { SyncUi.showFolderBrowse(it, RomStore(ctx)) }
+            }
+            key == "folderDevices" -> {
+                val ctx = requireContext()
+                if (!FolderSync.isConfigured(ctx)) Toast.makeText(ctx, R.string.folder_not_set, Toast.LENGTH_SHORT).show()
+                else activity?.let { SyncUi.showFolderDevices(it) }
             }
             key == "settingsBackupExport" -> exportSettingsBackup.launch(SettingsBackup.FILE_NAME)
             key == "settingsBackupImport" -> importSettingsBackup.launch(arrayOf("application/json", "text/plain", "*/*"))

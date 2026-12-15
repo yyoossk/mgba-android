@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_policy_title">Cuando el mismo archivo cambió en ambos lados</string>
+    <string name="sync_battery_guard_title">Omitir la sincronización automática con batería baja</string>
+    <string name="sync_battery_guard_summary">La sincronización automática espera mientras la batería esté en el nivel siguiente o por debajo. La sincronización manual sigue funcionando.</string>
+    <string name="sync_battery_threshold_title">Nivel de batería baja</string>
+    <string name="sync_charging_only_title">Sincronización automática solo durante la carga</string>
+    <string name="sync_charging_only_summary">La sincronización automática espera hasta que el dispositivo se esté cargando. La sincronización manual sigue funcionando.</string>
+    <string name="sync_space_blocked">No hay espacio libre suficiente en el destino de sincronización (se necesitan %1$s, libres %2$s). No se transfirió nada.</string>
+    <string name="sync_log_detail_space">Espacio libre insuficiente en el destino de sincronización</string>
+    <string name="sync_log_both">Se conservaron ambas versiones</string>
+    <string name="sync_orphans_title">Guardados sin juego en este dispositivo</string>
+    <string name="sync_orphans_summary">Enumera y elimina guardados y estados sincronizados cuyo juego no está en este dispositivo</string>
+    <string name="sync_orphans_empty">No hay guardados ni estados sincronizados sin su juego en este dispositivo.</string>
+    <string name="sync_orphans_delete_confirm">¿Eliminar %1$s del destino de sincronización? No se puede deshacer.</string>
+    <string name="sync_orphans_deleted">Eliminado</string>
+    <string name="sync_orphans_load_failed">No se pudo cargar la lista</string>
+    <string name="sync_orphans_delete_failed">No se pudo eliminar</string>
+    <string name="sync_orphans_delete">Eliminar</string>
+</resources>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_timing_title">자동 동기화 시점</string>
+    <string name="sync_wifi_only_title">Wi-Fi에서만 동기화</string>
+    <string name="sync_wifi_only_summary">자동 동기화는 Wi-Fi 또는 이더넷을 기다립니다. 수동 동기화는 모바일 데이터를 사용할 수 있습니다.</string>
+    <string name="sync_delete_title">동기화된 사본도 삭제</string>
+    <string name="sync_delete_summary">켜면 이 기기에서 세이브나 상태를 지울 때 다음 동기화에서 동기화된 사본도 삭제됩니다. 끄면 사본이 남습니다.</string>
+    <string name="sync_last_device">마지막 업데이트: %1$s</string>
+    <string name="sync_restore_cloud_title">Google Drive에서 복원</string>
+    <string name="sync_restore_nas_title">NAS에서 복원</string>
+    <string name="sync_restore_summary">동기화된 세이브, 상태, 설정을 모두 다운로드</string>
+    <string name="sync_restore_confirm">동기화된 세이브, 상태, 설정을 모두 다운로드할까요? 이름이 같은 파일은 먼저 .beforesync로 백업됩니다.</string>
+    <string name="sync_restore_running_title">복원 중…</string>
+    <string name="sync_restore_progress">%2$d개 중 %1$d개 파일</string>
+    <string name="sync_restore_done">%1$d개 파일을 복원했습니다 (%2$s)</string>
+    <string name="sync_restore_failed">복원이 완료되지 않았습니다</string>
+    <string name="sync_restore_none">동기화된 파일이 없습니다</string>
+    <string name="sync_account_switch_title">Google 계정이 변경되었습니다</string>
+    <string name="sync_account_switch_pending">탭하여 동기화 기록을 전환하세요. 전환할 때까지 동기화가 일시 중지됩니다.</string>
+    <string name="sync_account_switch_message">이전에 동기화에 사용하던 계정(%1$s)과 다른 계정(%2$s)으로 로그인되어 있습니다. 동기화 공간은 계정마다 분리되어 있으므로, 기록을 전환할 때까지 동기화가 일시 중지됩니다. 이전 계정의 기록은 보관되며, 되돌아가면 그대로 다시 사용됩니다.</string>
+    <string name="sync_account_switch_action">기록 전환</string>
+</resources>

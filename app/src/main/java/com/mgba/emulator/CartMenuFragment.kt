@@ -31,6 +31,7 @@ class CartMenuFragment : GodotFragment() {
     private var pendingArrangement: String? = null
     private var pendingStart: Pair<String, String>? = null
     private var pendingTabs: String? = null
+    private var pendingTop: String? = null
 
     /** Godot の画面ができると下の帯が出直すことがあるので、画面が前に来るたび・できた直後に隠し直す */
     override fun onResume() {
@@ -62,6 +63,10 @@ class CartMenuFragment : GodotFragment() {
         pendingTabs?.let {
             p.setTabs(it)
             pendingTabs = null
+        }
+        pendingTop?.let {
+            p.setTopLayout(it)
+            pendingTop = null
         }
         return mutableSetOf(p)
     }
@@ -101,6 +106,16 @@ class CartMenuFragment : GodotFragment() {
             p.setTabs(json)
         } else {
             pendingTabs = json
+        }
+    }
+
+    /** 上の帯の配置（JSON）を棚へ渡す。プラグインができる前なら覚えておく */
+    fun setTopLayout(json: String) {
+        val p = plugin
+        if (p != null) {
+            p.setTopLayout(json)
+        } else {
+            pendingTop = json
         }
     }
 

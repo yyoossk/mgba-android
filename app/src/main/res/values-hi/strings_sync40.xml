@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_share_title">सेव साझा करें</string>
+    <string name="sync_share_summary">अपने Drive में सेव की एक प्रति रखें और लिंक पाएं</string>
+    <string name="sync_share_empty">इस डिवाइस पर साझा करने के लिए कोई सेव नहीं है।</string>
+    <string name="sync_share_no_save">इस गेम का इस डिवाइस पर कोई सेव नहीं है।</string>
+    <string name="sync_share_explain">%1$s के सेव की एक प्रति आपके Google Drive के “mGBA shared saves” फ़ोल्डर में अपलोड की जाएगी। लिंक रखने वाला कोई भी व्यक्ति इसे डाउनलोड कर सकता है।\n\nमूल सेव नहीं बदलता, और आगे खेलने से प्रति अपडेट नहीं होती।</string>
+    <string name="sync_share_action">साझा करें</string>
+    <string name="sync_share_shared_message">इस लिंक को रखने वाला कोई भी व्यक्ति %1$s के सेव की प्रति डाउनलोड कर सकता है।\n\n%2$s\n\nप्रति वह सेव है जो साझा करते समय थी। आगे खेलने से यह अपडेट नहीं होती; प्रति ताज़ा करने के लिए फिर से साझा करें।</string>
+    <string name="sync_share_copy">लिंक कॉपी करें</string>
+    <string name="sync_share_copied">लिंक कॉपी हो गया</string>
+    <string name="sync_share_send">लिंक भेजें</string>
+    <string name="sync_share_refresh">नवीनतम सेव से अपडेट करें</string>
+    <string name="sync_share_revoke">साझा करना बंद करें</string>
+    <string name="sync_share_revoke_confirm">%1$s का सेव साझा करना बंद करें? लिंक काम करना बंद कर देगा। प्रति साझा फ़ोल्डर में बनी रहेगी, और मूल सेव प्रभावित नहीं होगा।</string>
+    <string name="sync_share_revoked">साझा करना बंद हो गया</string>
+    <string name="sync_share_failed">साझा करना विफल रहा</string>
+    <string name="sync_share_need_consent">साझा करने के लिए एक और Google Drive अनुमति चाहिए। इस स्क्रीन के शीर्ष पर खाता आइटम से फिर से साइन इन करें, फिर दोबारा कोशिश करें।</string>
+</resources>

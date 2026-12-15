@@ -139,4 +139,16 @@
     <string-array name="paneldim_values"><item>0</item><item>1</item><item>3</item><item>5</item><item>10</item></string-array>
     <string-array name="panelpos_entries"><item>Arriba</item><item>Centro</item><item>Abajo</item></string-array>
     <string-array name="panelpos_values"><item>top</item><item>center</item><item>bottom</item></string-array>
+    <string-array name="sync_grace_entries">
+        <item>Conservar siempre</item>
+        <item>Eliminar tras 7 días</item>
+        <item>Eliminar tras 30 días</item>
+        <item>Eliminar tras 90 días</item>
+    </string-array>
+    <string-array name="sync_grace_values">
+        <item>-1</item>
+        <item>7</item>
+        <item>30</item>
+        <item>90</item>
+    </string-array>
 </resources>

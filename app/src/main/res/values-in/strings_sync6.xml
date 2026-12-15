@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_policy_title">Saat berkas yang sama berubah di kedua sisi</string>
+    <string name="sync_battery_guard_title">Lewati sinkronisasi otomatis saat baterai lemah</string>
+    <string name="sync_battery_guard_summary">Sinkronisasi otomatis menunggu selama baterai berada pada level di bawah ini atau lebih rendah. Sinkronisasi manual tetap berfungsi.</string>
+    <string name="sync_battery_threshold_title">Level baterai lemah</string>
+    <string name="sync_charging_only_title">Sinkronisasi otomatis hanya saat mengisi daya</string>
+    <string name="sync_charging_only_summary">Sinkronisasi otomatis menunggu hingga perangkat mengisi daya. Sinkronisasi manual tetap berfungsi.</string>
+    <string name="sync_space_blocked">Ruang kosong di tujuan sinkronisasi tidak cukup (perlu %1$s, kosong %2$s). Tidak ada yang ditransfer.</string>
+    <string name="sync_log_detail_space">Ruang kosong di tujuan sinkronisasi tidak cukup</string>
+    <string name="sync_log_both">Kedua versi disimpan</string>
+    <string name="sync_orphans_title">Simpanan tanpa game di perangkat ini</string>
+    <string name="sync_orphans_summary">Mendaftar dan menghapus simpanan dan status tersinkron yang gamenya tidak ada di perangkat ini</string>
+    <string name="sync_orphans_empty">Tidak ada simpanan atau status tersinkron yang gamenya tidak ada di perangkat ini.</string>
+    <string name="sync_orphans_delete_confirm">Hapus %1$s dari tujuan sinkronisasi? Ini tidak dapat dibatalkan.</string>
+    <string name="sync_orphans_deleted">Dihapus</string>
+    <string name="sync_orphans_load_failed">Tidak dapat memuat daftar</string>
+    <string name="sync_orphans_delete_failed">Tidak dapat menghapusnya</string>
+    <string name="sync_orphans_delete">Hapus</string>
+</resources>

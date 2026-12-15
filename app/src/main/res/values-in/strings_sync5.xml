@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_test_title">Tes koneksi</string>
+    <string name="sync_test_running">Menguji koneksi…</string>
+    <string name="sync_test_step_connect">Sambungkan</string>
+    <string name="sync_test_step_write">Tulis</string>
+    <string name="sync_test_step_read">Baca kembali</string>
+    <string name="sync_test_step_delete">Hapus</string>
+    <string name="sync_test_ok">OK</string>
+    <string name="sync_test_failed">Gagal — %1$s</string>
+    <string name="sync_browse_title">Berkas di sisi sinkronisasi</string>
+    <string name="sync_browse_empty">Tidak ada berkas di sini.</string>
+    <string name="sync_browse_failed">Tidak dapat mencantumkan berkas.</string>
+    <string name="sync_browse_delete">Hapus</string>
+    <string name="sync_browse_delete_confirm">Hapus %1$s dari sisi sinkronisasi? Salinan di perangkat ini tidak dihapus.</string>
+    <string name="sync_browse_deleted">Dihapus.</string>
+    <string name="sync_browse_delete_failed">Tidak dapat menghapus.</string>
+    <string name="sync_browse_other">Lainnya</string>
+    <string name="sync_devices_title">Perangkat</string>
+    <string name="sync_devices_empty">Belum ada perangkat yang menyinkronkan.</string>
+    <string name="sync_devices_this">perangkat ini</string>
+    <string name="sync_devices_cleanup_confirm">Hapus salinan riwayat versi yang dikontribusikan oleh %1$s? Simpanan bersama saat ini tidak dihapus.</string>
+    <string name="sync_devices_cleanup_done">%1$d salinan dihapus.</string>
+    <string name="sync_devices_cleanup_none">Tidak ada salinan dari perangkat itu ditemukan.</string>
+    <string name="sync_devices_failed">Pembersihan gagal.</string>
+    <string name="sync_prune_title">Versi yang disimpan</string>
+    <string name="sync_push_now">Unggah sekarang</string>
+    <string name="sync_pull_now">Unduh sekarang</string>
+    <string name="sync_game_push_done">Diunggah.</string>
+    <string name="sync_game_pull_done">Diunduh.</string>
+    <string name="sync_game_sync_failed">Transfer gagal.</string>
+    <string name="sync_game_sync_none">Tidak ada yang perlu ditransfer.</string>
+    <string name="sync_skew_notice">Peringatan jam: jam perangkat ini berbeda dari sisi sinkronisasi sekitar %1$d menit. Perbandingan stempel waktu mungkin tidak akurat.</string>
+    <string name="sync_log_skew">Selisih jam</string>
+</resources>

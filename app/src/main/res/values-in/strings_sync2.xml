@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_timing_title">Waktu sinkronisasi otomatis</string>
+    <string name="sync_wifi_only_title">Sinkronkan hanya lewat Wi-Fi</string>
+    <string name="sync_wifi_only_summary">Sinkronisasi otomatis menunggu Wi-Fi atau Ethernet. Sinkronisasi manual tetap bisa memakai data seluler.</string>
+    <string name="sync_delete_title">Hapus juga salinan tersinkron</string>
+    <string name="sync_delete_summary">Jika aktif, menghapus simpanan atau status di perangkat ini akan menghapus salinan tersinkron pada sinkronisasi berikutnya. Jika nonaktif, salinan tetap disimpan.</string>
+    <string name="sync_last_device">Terakhir diperbarui oleh %1$s</string>
+    <string name="sync_restore_cloud_title">Pulihkan dari Google Drive</string>
+    <string name="sync_restore_nas_title">Pulihkan dari NAS</string>
+    <string name="sync_restore_summary">Unduh semua simpanan, status, dan pengaturan tersinkron</string>
+    <string name="sync_restore_confirm">Unduh semua simpanan, status, dan pengaturan tersinkron? File dengan nama yang sama dicadangkan dulu sebagai .beforesync.</string>
+    <string name="sync_restore_running_title">Memulihkan…</string>
+    <string name="sync_restore_progress">%1$d dari %2$d file</string>
+    <string name="sync_restore_done">%1$d file dipulihkan (%2$s)</string>
+    <string name="sync_restore_failed">Pemulihan tidak selesai</string>
+    <string name="sync_restore_none">Tidak ada file tersinkron yang ditemukan</string>
+    <string name="sync_account_switch_title">Akun Google berubah</string>
+    <string name="sync_account_switch_pending">Ketuk untuk mengalihkan catatan sinkronisasi. Sinkronisasi dijeda hingga saat itu.</string>
+    <string name="sync_account_switch_message">Anda masuk dengan akun yang berbeda (%2$s) dari akun yang digunakan untuk sinkronisasi sebelumnya (%1$s). Ruang sinkronisasi terpisah untuk setiap akun, jadi sinkronisasi tetap dijeda hingga catatan dialihkan. Catatan akun sebelumnya disimpan dan akan digunakan lagi jika Anda kembali.</string>
+    <string name="sync_account_switch_action">Alihkan catatan</string>
+</resources>

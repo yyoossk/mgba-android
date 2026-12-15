@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_policy_title">Quand le même fichier a changé des deux côtés</string>
+    <string name="sync_battery_guard_title">Ignorer la synchronisation auto si la batterie est faible</string>
+    <string name="sync_battery_guard_summary">La synchronisation automatique attend tant que la batterie est au niveau ci-dessous ou en dessous. La synchronisation manuelle fonctionne toujours.</string>
+    <string name="sync_battery_threshold_title">Niveau de batterie faible</string>
+    <string name="sync_charging_only_title">Synchronisation auto uniquement pendant la charge</string>
+    <string name="sync_charging_only_summary">La synchronisation automatique attend que l\'appareil soit en charge. La synchronisation manuelle fonctionne toujours.</string>
+    <string name="sync_space_blocked">Espace libre insuffisant sur la cible de synchronisation (requis %1$s, libre %2$s). Rien n\'a été transféré.</string>
+    <string name="sync_log_detail_space">Espace libre insuffisant sur la cible de synchronisation</string>
+    <string name="sync_log_both">Les deux versions ont été conservées</string>
+    <string name="sync_orphans_title">Sauvegardes sans jeu sur cet appareil</string>
+    <string name="sync_orphans_summary">Répertorie et supprime les sauvegardes et états synchronisés dont le jeu n\'est pas sur cet appareil</string>
+    <string name="sync_orphans_empty">Aucune sauvegarde ni état synchronisé n\'est sans son jeu sur cet appareil.</string>
+    <string name="sync_orphans_delete_confirm">Supprimer %1$s de la cible de synchronisation ? Action irréversible.</string>
+    <string name="sync_orphans_deleted">Supprimé</string>
+    <string name="sync_orphans_load_failed">Impossible de charger la liste</string>
+    <string name="sync_orphans_delete_failed">Impossible de le supprimer</string>
+    <string name="sync_orphans_delete">Supprimer</string>
+</resources>

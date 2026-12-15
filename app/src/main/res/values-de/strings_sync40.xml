@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_share_title">Spielstand teilen</string>
+    <string name="sync_share_summary">Eine Kopie eines Spielstands in deiner Drive ablegen und einen Link erhalten</string>
+    <string name="sync_share_empty">Auf diesem Gerät gibt es keine Spielstände zum Teilen.</string>
+    <string name="sync_share_no_save">Dieses Spiel hat auf diesem Gerät keinen Spielstand.</string>
+    <string name="sync_share_explain">Eine Kopie des Spielstands von %1$s wird in den Ordner „mGBA shared saves“ in deiner Google Drive hochgeladen. Jeder mit dem Link kann sie herunterladen.\n\nDer Original-Spielstand bleibt unverändert, und Weiterspielen aktualisiert die Kopie nicht.</string>
+    <string name="sync_share_action">Teilen</string>
+    <string name="sync_share_shared_message">Jeder mit diesem Link kann eine Kopie des Spielstands von %1$s herunterladen.\n\n%2$s\n\nDie Kopie ist der Spielstand zum Zeitpunkt des Teilens. Weiterspielen aktualisiert sie nicht; teile erneut, um die Kopie zu erneuern.</string>
+    <string name="sync_share_copy">Link kopieren</string>
+    <string name="sync_share_copied">Link kopiert</string>
+    <string name="sync_share_send">Link senden</string>
+    <string name="sync_share_refresh">Mit dem neuesten Spielstand aktualisieren</string>
+    <string name="sync_share_revoke">Teilen beenden</string>
+    <string name="sync_share_revoke_confirm">Das Teilen des Spielstands von %1$s beenden? Der Link funktioniert dann nicht mehr. Die Kopie bleibt im geteilten Ordner, und der Original-Spielstand ist nicht betroffen.</string>
+    <string name="sync_share_revoked">Teilen beendet</string>
+    <string name="sync_share_failed">Teilen fehlgeschlagen</string>
+    <string name="sync_share_need_consent">Zum Teilen wird eine weitere Google-Drive-Berechtigung benötigt. Melde dich über den Kontoeintrag oben auf diesem Bildschirm erneut an und versuche es dann wieder.</string>
+</resources>
