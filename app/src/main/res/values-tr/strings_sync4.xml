@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_progress_running">Senkronize ediliyor — %1$d kaldı: %2$s</string>
+    <string name="sync_progress_running_noname">Senkronize ediliyor — %1$d kaldı</string>
+    <string name="sync_preview_title">Senkronizasyon önizlemesi</string>
+    <string name="sync_preview_upload">Yükle: %1$s</string>
+    <string name="sync_preview_download">İndir: %1$s</string>
+    <string name="sync_preview_conflict">Çakışma (sonra seç): %1$s</string>
+    <string name="sync_preview_protected">Bu cihazda korumalı: %1$s</string>
+    <string name="sync_preview_delete">Senkron tarafında sil: %1$s</string>
+    <string name="sync_preview_none">Her şey zaten senkronize.</string>
+    <string name="sync_preview_failed">Kontrol edilemedi. Daha sonra tekrar deneyin.</string>
+    <string name="sync_preview_run">Şimdi senkronize et</string>
+    <string name="sync_preview_loading">Kontrol ediliyor…</string>
+    <string name="sync_pause_title">Senkronizasyonu bu cihazda duraklat</string>
+    <string name="sync_pause_summary">Otomatik senkronizasyon yalnızca bu cihazda durur. Oturum ve ayarlar kalır.</string>
+    <string name="sync_paused_note">Bu cihazda duraklatıldı</string>
+    <string name="sync_protect_game">Bu oyunun kaydını senkronizasyondan koru</string>
+    <string name="sync_unprotect_game">Kayıt korumasını kaldır</string>
+    <string name="sync_state_protected">Bu oyunun kaydı, senkronizasyonla üzerine yazılmaya karşı korunuyor.</string>
+    <string name="sync_interval_title">Senkronizasyon aralığı</string>
+    <string name="sync_launch_warn_title">Senkronizasyon bitmedi</string>
+    <string name="sync_launch_warn_message">%1$s için senkronize edilmemiş değişiklikler veya bir senkronizasyon çakışması var. Yine de oynansın mı?</string>
+    <string name="sync_launch_warn_play">Oyna</string>
+    <string name="sync_backend_folder">Klasör</string>
+    <string name="sync_log_protect">Korundu (korumalı)</string>
+    <string name="sync_restore_folder_title">Klasörden geri yükle</string>
+    <string name="folder_screen_title">Klasör senkronizasyonu</string>
+    <string name="folder_screen_summary">Seçtiğiniz bir klasörle senkronize edin</string>
+    <string name="folder_select_title">Senkronizasyon klasörü</string>
+    <string name="folder_not_set">Seçilmedi</string>
+</resources>

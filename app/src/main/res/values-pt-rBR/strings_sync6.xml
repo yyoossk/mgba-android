@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_policy_title">Quando o mesmo arquivo mudou nos dois lados</string>
+    <string name="sync_battery_guard_title">Pular a sincronização automática com bateria baixa</string>
+    <string name="sync_battery_guard_summary">A sincronização automática aguarda enquanto a bateria estiver no nível abaixo ou inferior. A sincronização manual continua funcionando.</string>
+    <string name="sync_battery_threshold_title">Nível de bateria baixa</string>
+    <string name="sync_charging_only_title">Sincronização automática somente durante o carregamento</string>
+    <string name="sync_charging_only_summary">A sincronização automática aguarda até o dispositivo estar carregando. A sincronização manual continua funcionando.</string>
+    <string name="sync_space_blocked">Espaço livre insuficiente no destino de sincronização (necessário %1$s, livre %2$s). Nada foi transferido.</string>
+    <string name="sync_log_detail_space">Espaço livre insuficiente no destino de sincronização</string>
+    <string name="sync_log_both">Ambas as versões foram mantidas</string>
+    <string name="sync_orphans_title">Salvamentos sem jogo neste dispositivo</string>
+    <string name="sync_orphans_summary">Lista e exclui salvamentos e estados sincronizados cujo jogo não está neste dispositivo</string>
+    <string name="sync_orphans_empty">Não há salvamentos nem estados sincronizados sem o jogo neste dispositivo.</string>
+    <string name="sync_orphans_delete_confirm">Excluir %1$s do destino de sincronização? Isso não pode ser desfeito.</string>
+    <string name="sync_orphans_deleted">Excluído</string>
+    <string name="sync_orphans_load_failed">Não foi possível carregar a lista</string>
+    <string name="sync_orphans_delete_failed">Não foi possível excluir</string>
+    <string name="sync_orphans_delete">Excluir</string>
+</resources>

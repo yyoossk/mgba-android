@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_timing_title">Время автоматической синхронизации</string>
+    <string name="sync_wifi_only_title">Синхронизировать только по Wi-Fi</string>
+    <string name="sync_wifi_only_summary">Автоматическая синхронизация ждёт Wi-Fi или Ethernet. Вручную можно синхронизировать и по мобильной сети.</string>
+    <string name="sync_delete_title">Удалять и синхронизированные копии</string>
+    <string name="sync_delete_summary">Если включено, удаление сохранения или состояния на этом устройстве при следующей синхронизации удалит и синхронизированную копию. Если выключено, копии сохраняются.</string>
+    <string name="sync_last_device">Последнее обновление: %1$s</string>
+    <string name="sync_restore_cloud_title">Восстановить из Google Диска</string>
+    <string name="sync_restore_nas_title">Восстановить с NAS</string>
+    <string name="sync_restore_summary">Загрузить все синхронизированные сохранения, состояния и настройки</string>
+    <string name="sync_restore_confirm">Загрузить все синхронизированные сохранения, состояния и настройки? Файлы с тем же именем сначала будут сохранены как .beforesync.</string>
+    <string name="sync_restore_running_title">Восстановление…</string>
+    <string name="sync_restore_progress">%1$d из %2$d файлов</string>
+    <string name="sync_restore_done">Восстановлено файлов: %1$d (%2$s)</string>
+    <string name="sync_restore_failed">Восстановление не завершено</string>
+    <string name="sync_restore_none">Синхронизированные файлы не найдены</string>
+    <string name="sync_account_switch_title">Аккаунт Google изменён</string>
+    <string name="sync_account_switch_pending">Нажмите, чтобы переключить записи синхронизации. До этого синхронизация приостановлена.</string>
+    <string name="sync_account_switch_message">Вы вошли в другой аккаунт (%2$s), а не в тот, который использовался для синхронизации раньше (%1$s). Место синхронизации разделено для каждого аккаунта, поэтому синхронизация приостановлена до переключения записей. Записи прежнего аккаунта сохраняются и снова будут использоваться при возврате.</string>
+    <string name="sync_account_switch_action">Переключить записи</string>
+</resources>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_policy_title">Aynı dosya her iki tarafta da değiştiğinde</string>
+    <string name="sync_battery_guard_title">Pil düşükken otomatik senkronizasyonu atla</string>
+    <string name="sync_battery_guard_summary">Pil, aşağıdaki düzeyde veya altındayken otomatik senkronizasyon bekler. Manuel senkronizasyon çalışmaya devam eder.</string>
+    <string name="sync_battery_threshold_title">Düşük pil düzeyi</string>
+    <string name="sync_charging_only_title">Otomatik senkronizasyon yalnızca şarj olurken</string>
+    <string name="sync_charging_only_summary">Otomatik senkronizasyon, cihaz şarj olana kadar bekler. Manuel senkronizasyon çalışmaya devam eder.</string>
+    <string name="sync_space_blocked">Senkronizasyon hedefinde yeterli boş alan yok (gerekli %1$s, boş %2$s). Hiçbir şey aktarılmadı.</string>
+    <string name="sync_log_detail_space">Senkronizasyon hedefinde yeterli boş alan yok</string>
+    <string name="sync_log_both">İki sürüm de korundu</string>
+    <string name="sync_orphans_title">Bu cihazda oyunu olmayan kayıtlar</string>
+    <string name="sync_orphans_summary">Oyunu bu cihazda olmayan senkronize kayıtları ve durumları listeler ve siler</string>
+    <string name="sync_orphans_empty">Bu cihazda oyunu eksik olan senkronize kayıt veya durum yok.</string>
+    <string name="sync_orphans_delete_confirm">%1$s senkronizasyon hedefinden silinsin mi? Bu geri alınamaz.</string>
+    <string name="sync_orphans_deleted">Silindi</string>
+    <string name="sync_orphans_load_failed">Liste yüklenemedi</string>
+    <string name="sync_orphans_delete_failed">Silinemedi</string>
+    <string name="sync_orphans_delete">Sil</string>
+</resources>

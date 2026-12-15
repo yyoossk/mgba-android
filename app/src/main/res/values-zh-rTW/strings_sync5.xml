@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_test_title">連線測試</string>
+    <string name="sync_test_running">正在測試連線…</string>
+    <string name="sync_test_step_connect">連線</string>
+    <string name="sync_test_step_write">寫入</string>
+    <string name="sync_test_step_read">讀回</string>
+    <string name="sync_test_step_delete">刪除</string>
+    <string name="sync_test_ok">成功</string>
+    <string name="sync_test_failed">失敗 — %1$s</string>
+    <string name="sync_browse_title">同步端檔案</string>
+    <string name="sync_browse_empty">這裡沒有檔案。</string>
+    <string name="sync_browse_failed">無法取得檔案清單。</string>
+    <string name="sync_browse_delete">刪除</string>
+    <string name="sync_browse_delete_confirm">要從同步端刪除 %1$s 嗎？本裝置上的檔案不會被刪除。</string>
+    <string name="sync_browse_deleted">已刪除。</string>
+    <string name="sync_browse_delete_failed">無法刪除。</string>
+    <string name="sync_browse_other">其他</string>
+    <string name="sync_devices_title">裝置清單</string>
+    <string name="sync_devices_empty">尚無裝置進行過同步。</string>
+    <string name="sync_devices_this">本裝置</string>
+    <string name="sync_devices_cleanup_confirm">要刪除 %1$s 貢獻的歷史版本副本嗎？目前的共用存檔本身不會被刪除。</string>
+    <string name="sync_devices_cleanup_done">已刪除 %1$d 個副本。</string>
+    <string name="sync_devices_cleanup_none">找不到該裝置的副本。</string>
+    <string name="sync_devices_failed">清理失敗。</string>
+    <string name="sync_prune_title">保留的版本數</string>
+    <string name="sync_push_now">立即上傳</string>
+    <string name="sync_pull_now">立即下載</string>
+    <string name="sync_game_push_done">已上傳。</string>
+    <string name="sync_game_pull_done">已下載。</string>
+    <string name="sync_game_sync_failed">傳輸失敗。</string>
+    <string name="sync_game_sync_none">沒有可傳輸的內容。</string>
+    <string name="sync_skew_notice">時間警告：本裝置的時鐘與同步端相差約 %1$d 分鐘。時間戳比較可能不正確。</string>
+    <string name="sync_log_skew">時鐘偏差</string>
+</resources>

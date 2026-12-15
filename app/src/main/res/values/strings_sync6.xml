@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_policy_title">When the same file changed on both sides</string>
+    <string name="sync_battery_guard_title">Skip auto-sync on low battery</string>
+    <string name="sync_battery_guard_summary">Automatic sync waits while the battery is at or below the level below. Manual sync still works.</string>
+    <string name="sync_battery_threshold_title">Low-battery level</string>
+    <string name="sync_charging_only_title">Auto-sync only while charging</string>
+    <string name="sync_charging_only_summary">Automatic sync waits until the device is charging. Manual sync still works.</string>
+    <string name="sync_space_blocked">Not enough free space on the sync target (needs %1$s, free %2$s). Nothing was transferred.</string>
+    <string name="sync_log_detail_space">Not enough free space on the sync target</string>
+    <string name="sync_log_both">Kept both versions</string>
+    <string name="sync_orphans_title">Saves with no game on this device</string>
+    <string name="sync_orphans_summary">List and delete synced saves and states whose game is not on this device</string>
+    <string name="sync_orphans_empty">No synced saves or states are missing their game on this device.</string>
+    <string name="sync_orphans_delete_confirm">Delete %1$s from the sync target? This cannot be undone.</string>
+    <string name="sync_orphans_deleted">Deleted</string>
+    <string name="sync_orphans_load_failed">Could not load the list</string>
+    <string name="sync_orphans_delete_failed">Could not delete it</string>
+    <string name="sync_orphans_delete">Delete</string>
+</resources>

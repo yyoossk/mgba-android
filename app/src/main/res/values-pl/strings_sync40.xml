@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_share_title">Udostępnij zapis</string>
+    <string name="sync_share_summary">Umieść kopię zapisu na swoim Dysku i otrzymaj link</string>
+    <string name="sync_share_empty">Na tym urządzeniu nie ma zapisów do udostępnienia.</string>
+    <string name="sync_share_no_save">Ta gra nie ma zapisu na tym urządzeniu.</string>
+    <string name="sync_share_explain">Kopia zapisu gry %1$s zostanie przesłana do folderu „mGBA shared saves” na twoim Dysku Google. Każdy, kto ma link, będzie mógł ją pobrać.\n\nOryginalny zapis nie zmienia się, a dalsza gra nie aktualizuje kopii.</string>
+    <string name="sync_share_action">Udostępnij</string>
+    <string name="sync_share_shared_message">Każdy, kto ma ten link, może pobrać kopię zapisu gry %1$s.\n\n%2$s\n\nKopia to zapis z chwili udostępnienia. Dalsza gra jej nie aktualizuje; udostępnij ponownie, aby odświeżyć kopię.</string>
+    <string name="sync_share_copy">Kopiuj link</string>
+    <string name="sync_share_copied">Skopiowano link</string>
+    <string name="sync_share_send">Wyślij link</string>
+    <string name="sync_share_refresh">Aktualizuj najnowszym zapisem</string>
+    <string name="sync_share_revoke">Przestań udostępniać</string>
+    <string name="sync_share_revoke_confirm">Przestać udostępniać zapis gry %1$s? Link przestanie działać. Kopia pozostanie w udostępnionym folderze, a oryginalny zapis nie zostanie naruszony.</string>
+    <string name="sync_share_revoked">Udostępnianie zatrzymane</string>
+    <string name="sync_share_failed">Udostępnianie nie powiodło się</string>
+    <string name="sync_share_need_consent">Udostępnianie wymaga jeszcze jednego uprawnienia Dysku Google. Zaloguj się ponownie z pozycji konta na górze tego ekranu i spróbuj jeszcze raz.</string>
+</resources>

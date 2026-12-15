@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_progress_running">Sincronizando — faltam %1$d: %2$s</string>
+    <string name="sync_progress_running_noname">Sincronizando — faltam %1$d</string>
+    <string name="sync_preview_title">Prévia da sincronização</string>
+    <string name="sync_preview_upload">Enviar: %1$s</string>
+    <string name="sync_preview_download">Baixar: %1$s</string>
+    <string name="sync_preview_conflict">Conflito (escolher depois): %1$s</string>
+    <string name="sync_preview_protected">Protegido neste dispositivo: %1$s</string>
+    <string name="sync_preview_delete">Excluir no destino: %1$s</string>
+    <string name="sync_preview_none">Tudo já está sincronizado.</string>
+    <string name="sync_preview_failed">Não foi possível verificar. Tente mais tarde.</string>
+    <string name="sync_preview_run">Sincronizar agora</string>
+    <string name="sync_preview_loading">Verificando…</string>
+    <string name="sync_pause_title">Pausar a sincronização neste dispositivo</string>
+    <string name="sync_pause_summary">A sincronização automática para apenas neste dispositivo. O login e as configurações permanecem.</string>
+    <string name="sync_paused_note">Pausado neste dispositivo</string>
+    <string name="sync_protect_game">Proteger o save deste jogo da sincronização</string>
+    <string name="sync_unprotect_game">Remover a proteção do save</string>
+    <string name="sync_state_protected">O save deste jogo está protegido contra sobrescrita pela sincronização.</string>
+    <string name="sync_interval_title">Intervalo de sincronização</string>
+    <string name="sync_launch_warn_title">A sincronização não terminou</string>
+    <string name="sync_launch_warn_message">%1$s tem alterações ainda não sincronizadas ou um conflito de sincronização. Jogar mesmo assim?</string>
+    <string name="sync_launch_warn_play">Jogar</string>
+    <string name="sync_backend_folder">Pasta</string>
+    <string name="sync_log_protect">Mantido (protegido)</string>
+    <string name="sync_restore_folder_title">Restaurar da pasta</string>
+    <string name="folder_screen_title">Sincronização com pasta</string>
+    <string name="folder_screen_summary">Sincronizar com uma pasta que você escolher</string>
+    <string name="folder_select_title">Pasta de sincronização</string>
+    <string name="folder_not_set">Não escolhida</string>
+</resources>

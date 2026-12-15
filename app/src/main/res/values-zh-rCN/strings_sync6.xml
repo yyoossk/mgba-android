@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_policy_title">同一文件在两端都更改时</string>
+    <string name="sync_battery_guard_title">电量低时跳过自动同步</string>
+    <string name="sync_battery_guard_summary">电量处于或低于下面设定的水平时，自动同步会等待。手动同步仍可使用。</string>
+    <string name="sync_battery_threshold_title">低电量界限</string>
+    <string name="sync_charging_only_title">仅在充电时自动同步</string>
+    <string name="sync_charging_only_summary">自动同步会等到设备开始充电。手动同步仍可使用。</string>
+    <string name="sync_space_blocked">同步目标的可用空间不足（需要 %1$s，可用 %2$s）。未传输任何内容。</string>
+    <string name="sync_log_detail_space">同步目标的可用空间不足</string>
+    <string name="sync_log_both">保留了两个版本</string>
+    <string name="sync_orphans_title">此设备上没有对应游戏的存档</string>
+    <string name="sync_orphans_summary">列出并删除此设备上没有对应游戏的已同步存档和即时存档</string>
+    <string name="sync_orphans_empty">没有缺少对应游戏的已同步存档或即时存档。</string>
+    <string name="sync_orphans_delete_confirm">要从同步目标删除 %1$s 吗？此操作无法撤销。</string>
+    <string name="sync_orphans_deleted">已删除</string>
+    <string name="sync_orphans_load_failed">无法加载列表</string>
+    <string name="sync_orphans_delete_failed">无法删除</string>
+    <string name="sync_orphans_delete">删除</string>
+</resources>

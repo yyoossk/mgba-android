@@ -22,6 +22,7 @@ extends Node3D
 const MenuBridge = preload("res://menu_bridge.gd")
 const MenuTabs = preload("res://menu_tabs.gd")
 const MenuSettingsButton = preload("res://menu_settings_button.gd")
+const MenuSearchButton = preload("res://menu_search_button.gd")
 
 const TRANSLUCENT := ["gb_clear", "gb_clear_blue", "gb_clear_pink", "gb_clear_purple", "gb_crystal", "gb_camera_clearpurple", "gba_clear", "gba_gyro_smoke", "gb_tilt_pink", "gba_ruby", "gba_sapphire", "gba_emerald", "gba_firered", "gba_leafgreen", "gb_dq3", "gb_cheechai", "gb_tilt_dark"]
 # アプリ側 (CartColors) の色 id のうち、専用メッシュは無いが実物が下の既存メッシュ
@@ -116,8 +117,13 @@ var _caption: Label
 var _band: ColorRect
 var _tabs: RefCounted
 var _gear_btn: Button
+var _search_btn: Button
 var _shelf: Node3D
 var _cart_shader: Shader = null
+# 上の帯の配置（アプリ側で実物のツールバーを測った値。ピクセル単位。
+# menu_bridge.gd 経由で届く。届いていない環境（PC 上の確認の一部）では
+# 空で、帯・タブ・歯車は従来の単位の決め方のままにする）
+var _top: Dictionary = {}
 
 var _games: Array = []
 var _filter := "all"
@@ -353,6 +359,9 @@ func _ready() -> void:
 	_tabs.build_tabs(_font, layer, _on_tab_pressed)
 	# 右上の設定ギアボタン（押せる。作る処理は menu_settings_button.gd）
 	_gear_btn = MenuSettingsButton.build_button(layer, _on_gear_pressed)
+	# 「探す」ボタン（押せる。作る処理は menu_search_button.gd。配置が
+	# アプリから届くまでは出さない）
+	_search_btn = MenuSearchButton.build_button(layer, _font, _on_search_pressed)
 	# 棚
 	_shelf = Node3D.new()
 	_shelf.scale = Vector3.ONE * SCALE
@@ -376,6 +385,13 @@ func _ready() -> void:
 			var tp: Variant = JSON.parse_string(FileAccess.get_file_as_string(args[tbi + 1]))
 			if typeof(tp) == TYPE_DICTIONARY:
 				bridge.set_tabs(str((tp as Dictionary).get("mode", "standard")), (tp as Dictionary).get("tabs", []))
+		# テスト用: --top <ファイル> で上の帯の配置（JSON）を差し替えられる。
+		# アプリからは top_layout_set シグナルで届くものと同じ形。アプリからは決して渡らない
+		var topi := args.find("--top")
+		if topi >= 0 and topi + 1 < args.size():
+			var topp: Variant = JSON.parse_string(FileAccess.get_file_as_string(args[topi + 1]))
+			if typeof(topp) == TYPE_DICTIONARY:
+				bridge.set_top_layout(topp as Dictionary)
 		var demo_list := _demo_games(args)
 		var gi := args.find("--games")
 		if gi >= 0 and gi + 1 < args.size():
@@ -690,6 +706,19 @@ func _on_tab_pressed(ti: int) -> void:
 
 func _on_gear_pressed() -> void:
 	open_settings()
+
+func _on_search_pressed() -> void:
+	open_search()
+
+# 検索ボタンが押された（アプリへ知らせて、検索の入力を出してもらう）。
+var _search_msec := -100000
+func open_search() -> void:
+	# 二重に送らない（歯車と同じ作法）
+	var now := Time.get_ticks_msec()
+	if now - _search_msec < 800:
+		return
+	_search_msec = now
+	bridge.notify_search()
 
 func _cycle_filter() -> void:
 	step_filter(1)
@@ -1284,9 +1313,34 @@ func _sync_current() -> void:
 
 # --- 画面サイズへの追従 --------------------------------------------------
 
-# 上の白い帯の高さ（正方形に近い画面では 56 の 1.6 倍 = 89.6、それ以外は従来どおり 56。
+# 上の帯の配置を受ける（アプリから bridge 経由。実物のツールバーを測った
+# ピクセル値）。帯・タブ・検索・歯車の置き方をシンプル側と全く同じにする
+func apply_top_layout(d: Dictionary) -> void:
+	_top = d.duplicate()
+	# 帯の地の色もツールバーの実測に合わせる（テーマの surface 色で純白では
+	# ない。実機の写真でもシンプル側は (253,248,254)、棚側は純白だった）
+	if _band != null and _top.has("band_rgb"):
+		var rgb: Array = _top["band_rgb"]
+		if rgb.size() == 3:
+			_band.color = Color(float(rgb[0]) / 255.0, float(rgb[1]) / 255.0, float(rgb[2]) / 255.0)
+	_on_viewport_resized()
+
+# ピクセル→棚の単位の換算率（配置が届いているとき。窓の幅ピクセルと
+# 棚の見える幅の比）。届いていないときは 0（呼び出し側で従来の決め方にする）
+func _px_k() -> float:
+	var win_w := float(_top.get("win_w", 0))
+	var vp := get_viewport().get_visible_rect().size
+	if win_w <= 0.0 or vp.x <= 0.0:
+		return 0.0
+	return vp.x / win_w
+
+# 上の白い帯の高さ（配置が届いているときはツールバーの実測ピクセルから。
+# それ以外は、正方形に近い画面では 56 の 1.6 倍 = 89.6、それ以外は従来どおり 56。
 # アプリ側 SquareUi.TOP_SCALE と同じ倍率）
 func _band_h() -> float:
+	var k := _px_k()
+	if k > 0.0 and _top.has("band_h"):
+		return float(_top["band_h"]) * k
 	return 89.6 if _square else 56.0
 
 # 下の名前の札の高さと文字の大きさ（正方形に近い画面では大きくする）
@@ -1334,11 +1388,22 @@ func _on_viewport_resized() -> void:
 	# 見える円はその中央の直径 28（シンプルなメニューのツールバーと同じ）。
 	# 正方形では 1.6 倍の 76.8×89.6・円 44.8 に大きくする
 	var ins := _safe_insets(vp)
+	# 上の帯の配置（アプリ側の実測）が届いているか。届いているときは、
+	# 歯車・タブ・検索の置き場所は全てそのピクセル値から決める（棚の単位の
+	# 決め方とは独立に、シンプル側のツールバーと一致させるため）
+	var k := _px_k()
+	var has_top := k > 0.0 and _top.has("tab_center_x")
 	if _gear_btn != null:
-		if _square != _gear_square_applied:
+		if has_top and _top.has("gear"):
+			var gd: Dictionary = _top["gear"]
+			MenuSettingsButton.apply_rect(_gear_btn, float(gd.get("w", 48)) * k, _band_h(), float(gd.get("circle", 28)) * k)
+			_gear_btn.position = Vector2(float(gd.get("x", 0)) * k, 0)
 			_gear_square_applied = _square
-			MenuSettingsButton.apply_size(_gear_btn, _square)
-		_gear_btn.position = Vector2(vp.x - (76.8 if _square else 48.0) - ins.y, 0)
+		else:
+			if _square != _gear_square_applied:
+				_gear_square_applied = _square
+				MenuSettingsButton.apply_size(_gear_btn, _square)
+			_gear_btn.position = Vector2(vp.x - (76.8 if _square else 48.0) - ins.y, 0)
 	# タブは帯の幅の中央に並ぶので、左の余白に合わせる調整は無い
 	# 狭い画面ではタブを小さくして全部のタブを幅に収める（歯車の分をあけて）。
 	# 判断はボックス側 (BoxMenuView.kt) と全く同じ式・同じ固定値で決める。
@@ -1355,7 +1420,27 @@ func _on_viewport_resized() -> void:
 	if _tabs != null:
 		_tabs.set_band_h(_band_h())
 		_tabs.set_square(_square)
-		if _tabs_mode == "collections":
+		if has_top:
+			# 配置が届いているとき：タブの領域と中央寄せの軸は実測のピクセルから。
+			# 正方形ではシンプル側も文字を縮めず横スクロールにするので、
+			# 棚側も同じくスクロールで包む（force_scroll = _square）
+			var rl := float(_top.get("tab_region_left", 0)) * k
+			var rc := float(_top.get("tab_center_x", 0)) * k
+			var rr := float(_top.get("tab_region_right", 0)) * k
+			# 文字の大きさと余白も実測のピクセルから（棚の単位への換算は
+			# 位置と同じ _px_k。単位→ピクセルが同じ倍率で戻るため）
+			var tf := float(_top.get("tab_text_px", 0)) * k
+			var tp := float(_top.get("tab_pad_px", 0)) * k
+			_tabs.set_top_region(rl, rc, rr, _square, tf, tp)
+			if _tabs_mode == "collections" or _square:
+				_tabs.set_compact(false)
+				_tabs.set_scroll_rect(rl, rr - rl)
+			else:
+				# 領域に収まるかの判断は従来と同じ固定値（必要幅そのもの。
+				# 歯車・バッテリー・検索の分は領域の右端が既に除いている）
+				var need_base_t := 640.0 if _tabs.fav_visible() else 545.0
+				_tabs.set_compact(need_base_t > rr - rl)
+		elif _tabs_mode == "collections":
 			# コレクションモードでは文字を縮めない（小さい表示にはしない）。
 			# 帯に収まらない分は、タブの並びの横スクロールで全部に届くようにする。
 			# スクロールの入れ物の幅は、歯車の分を除いた幅にする
@@ -1372,6 +1457,14 @@ func _on_viewport_resized() -> void:
 				need_base = 640.0 if _tabs.fav_visible() else 545.0
 			var need: float = 18.0 + ins.x + need_base + gear_room
 			_tabs.set_compact(need > vp.x - ins.y)
+	# 「探す」ボタン（配置が届いているときだけ、実測の場所・大きさで出す）
+	if _search_btn != null:
+		if has_top and _top.has("search"):
+			var sd: Dictionary = _top["search"]
+			MenuSearchButton.apply_layout(_search_btn, str(sd.get("label", "")), float(sd.get("text_px", 0)) * k,
+				Rect2(float(sd.get("x", 0)) * k, 0.0, float(sd.get("w", 0)) * k, _band_h()))
+		else:
+			_search_btn.visible = false
 	if vp.y < 100.0 or vp.x < 100.0:
 		return
 	# 中央の見かけ幅が画面幅の約 92% を超えないようにする係数
@@ -1555,6 +1648,8 @@ func _is_ui_area(p: Vector2) -> bool:
 	if _tabs != null and _tabs.rect().grow(6.0).has_point(p):
 		return true
 	if _gear_btn != null and _gear_btn.get_global_rect().has_point(p):
+		return true
+	if _search_btn != null and _search_btn.visible and _search_btn.get_global_rect().has_point(p):
 		return true
 	return false
 

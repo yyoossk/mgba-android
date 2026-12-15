@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_timing_title">自动同步时机</string>
+    <string name="sync_wifi_only_title">仅通过 Wi-Fi 同步</string>
+    <string name="sync_wifi_only_summary">自动同步会等待 Wi-Fi 或以太网。手动同步仍可使用移动数据。</string>
+    <string name="sync_delete_title">同时删除已同步的副本</string>
+    <string name="sync_delete_summary">开启后，在此设备上删除存档或状态时，下次同步也会删除已同步的副本。关闭时副本会保留。</string>
+    <string name="sync_last_device">最后更新设备：%1$s</string>
+    <string name="sync_restore_cloud_title">从 Google Drive 恢复</string>
+    <string name="sync_restore_nas_title">从 NAS 恢复</string>
+    <string name="sync_restore_summary">下载所有已同步的存档、状态和设置</string>
+    <string name="sync_restore_confirm">下载所有已同步的存档、状态和设置？同名文件会先备份为 .beforesync。</string>
+    <string name="sync_restore_running_title">正在恢复…</string>
+    <string name="sync_restore_progress">已完成 %1$d/%2$d 个文件</string>
+    <string name="sync_restore_done">已恢复 %1$d 个文件（%2$s）</string>
+    <string name="sync_restore_failed">恢复未完成</string>
+    <string name="sync_restore_none">未找到已同步的文件</string>
+    <string name="sync_account_switch_title">Google 账号已更改</string>
+    <string name="sync_account_switch_pending">点按以切换同步记录。在此之前同步将暂停。</string>
+    <string name="sync_account_switch_message">您当前登录的账号（%2$s）与之前用于同步的账号（%1$s）不同。每个账号的同步空间是分开的，因此在切换记录之前同步将暂停。之前账号的记录会被保留，切换回去时将继续使用。</string>
+    <string name="sync_account_switch_action">切换记录</string>
+</resources>

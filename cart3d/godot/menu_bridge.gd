@@ -20,6 +20,7 @@ signal cart_chosen(index: int, entry: Dictionary)
 signal cart_long_pressed(index: int, entry: Dictionary)
 signal filter_changed(filter_id: String)
 signal settings_requested()
+signal search_requested()
 
 const PLUGIN_NAME := "CartMenuPlugin"
 
@@ -43,6 +44,16 @@ var display_density: float = 0.0
 var tabs_mode: String = "standard"
 var tabs_list: Array = []
 var tabs_received: bool = false
+# 上の帯の配置（アプリ側で実物のツールバーを測った値。ピクセル単位）。
+# シンプルなメニューと全く同じ並び・大きさにするため、帯の高さ・タブの
+# 中央寄せの軸・タブの領域・検索ボタンと歯車の場所をアプリから受ける。
+# 形は {"win_w": int, "win_h": int, "band_h": float,
+#       "tab_center_x": float, "tab_region_left": float, "tab_region_right": float,
+#       "search": {"x": float, "w": float, "text_px": float, "label": String},
+#       "gear": {"x": float, "w": float, "circle": float}}
+# （search が無い形のときは検索ボタンを出さない）
+var top_layout: Dictionary = {}
+var top_received: bool = false
 # 現在真ん中に選ばれているゲームの一覧内 index (渡された一覧全体の
 # 中の位置) と、その要素。shelf.gd が選択のたびに更新する。
 var current_index: int = 0
@@ -73,6 +84,9 @@ func _ready() -> void:
 		# タブの構成（コレクションモードのときはコレクション名の並び）
 		if _plugin != null and _plugin.has_signal("tabs_set"):
 			_plugin.connect("tabs_set", _on_plugin_tabs_set)
+		# 上の帯の配置（シンプル側のツールバーを実測した値）
+		if _plugin != null and _plugin.has_signal("top_layout_set"):
+			_plugin.connect("top_layout_set", _on_plugin_top_layout_set)
 
 # shelf.gd から呼ばれる。棚への委譲先を登録する。
 func bind_shelf(shelf_node: Node) -> void:
@@ -89,6 +103,9 @@ func bind_shelf(shelf_node: Node) -> void:
 	# タブの構成が先に届いていたら、登録された棚へそのまま渡す
 	if _shelf != null and _shelf.has_method("apply_tabs") and tabs_received:
 		_shelf.apply_tabs(tabs_mode, tabs_list)
+	# 上の帯の配置が先に届いていたら、登録された棚へそのまま渡す
+	if _shelf != null and _shelf.has_method("apply_top_layout") and top_received:
+		_shelf.apply_top_layout(top_layout)
 
 # --- アプリ → Godot -------------------------------------------------
 
@@ -118,6 +135,20 @@ func set_tabs(mode: String, tabs: Array) -> void:
 	tabs_received = true
 	if _shelf != null and _shelf.has_method("apply_tabs"):
 		_shelf.apply_tabs(tabs_mode, tabs_list)
+
+# アプリから届いた上の帯の配置（JSON 文字列で届いたとき）。
+func _on_plugin_top_layout_set(json_text: String) -> void:
+	var parsed: Variant = JSON.parse_string(json_text)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return
+	set_top_layout(parsed as Dictionary)
+
+# 上の帯の配置を受け取る。棚があればそのまま渡し、無ければ bind_shelf のときに渡す。
+func set_top_layout(d: Dictionary) -> void:
+	top_layout = d.duplicate()
+	top_received = true
+	if _shelf != null and _shelf.has_method("apply_top_layout"):
+		_shelf.apply_top_layout(top_layout)
 
 # 画面情報を受け取る。棚があればそのまま渡し、無ければ bind_shelf のときに渡す。
 func set_display(w: int, h: int, density: float) -> void:
@@ -243,6 +274,12 @@ func notify_settings() -> void:
 	settings_requested.emit()
 	if _plugin != null:  # Java のプラグインの関数は has_method では見えない（いつも false）ので確かめずに呼ぶ
 		_plugin.call("onSettingsRequested")
+
+# 棚で検索ボタンが押されたときに shelf.gd が呼ぶ。
+func notify_search() -> void:
+	search_requested.emit()
+	if _plugin != null:  # Java のプラグインの関数は has_method では見えない（いつも false）ので確かめずに呼ぶ
+		_plugin.call("onSearchRequested")
 
 func _emit_filter_changed(filter_id: String) -> void:
 	filter_changed.emit(filter_id)

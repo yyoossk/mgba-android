@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_share_title">分享存档</string>
+    <string name="sync_share_summary">将存档副本放入云端硬盘并获取链接</string>
+    <string name="sync_share_empty">此设备上没有可分享的存档。</string>
+    <string name="sync_share_no_save">此游戏在此设备上没有存档。</string>
+    <string name="sync_share_explain">%1$s 的存档副本将上传到 Google 云端硬盘中的“mGBA shared saves”文件夹。任何知道链接的人都可以下载。\n\n原始存档不会被更改，继续游戏也不会更新副本。</string>
+    <string name="sync_share_action">分享</string>
+    <string name="sync_share_shared_message">任何知道此链接的人都可以下载 %1$s 的存档副本。\n\n%2$s\n\n副本是分享时的存档。继续游戏不会更新它；再次分享即可刷新副本。</string>
+    <string name="sync_share_copy">复制链接</string>
+    <string name="sync_share_copied">链接已复制</string>
+    <string name="sync_share_send">发送链接</string>
+    <string name="sync_share_refresh">用最新存档更新</string>
+    <string name="sync_share_revoke">停止分享</string>
+    <string name="sync_share_revoke_confirm">停止分享 %1$s 的存档吗？链接将失效。副本会保留在共享文件夹中，原始存档不受影响。</string>
+    <string name="sync_share_revoked">已停止分享</string>
+    <string name="sync_share_failed">分享失败</string>
+    <string name="sync_share_need_consent">分享还需要一项 Google 云端硬盘权限。请从本屏幕顶部的帐户项重新登录，然后再试一次。</string>
+</resources>

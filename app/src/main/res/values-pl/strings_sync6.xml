@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_policy_title">Gdy ten sam plik zmienił się po obu stronach</string>
+    <string name="sync_battery_guard_title">Pomijaj automatyczną synchronizację przy niskiej baterii</string>
+    <string name="sync_battery_guard_summary">Automatyczna synchronizacja czeka, gdy bateria jest na poziomie poniżej lub niższym. Ręczna synchronizacja nadal działa.</string>
+    <string name="sync_battery_threshold_title">Próg niskiej baterii</string>
+    <string name="sync_charging_only_title">Automatyczna synchronizacja tylko podczas ładowania</string>
+    <string name="sync_charging_only_summary">Automatyczna synchronizacja czeka, aż urządzenie zacznie się ładować. Ręczna synchronizacja nadal działa.</string>
+    <string name="sync_space_blocked">Za mało wolnego miejsca w miejscu docelowym synchronizacji (potrzeba %1$s, wolne %2$s). Nic nie zostało przesłane.</string>
+    <string name="sync_log_detail_space">Za mało wolnego miejsca w miejscu docelowym synchronizacji</string>
+    <string name="sync_log_both">Zachowano obie wersje</string>
+    <string name="sync_orphans_title">Zapisy bez gry na tym urządzeniu</string>
+    <string name="sync_orphans_summary">Wyświetla i usuwa zsynchronizowane zapisy i stany, których gry nie ma na tym urządzeniu</string>
+    <string name="sync_orphans_empty">Brak zsynchronizowanych zapisów lub stanów bez swojej gry na tym urządzeniu.</string>
+    <string name="sync_orphans_delete_confirm">Usunąć %1$s z miejsca docelowego synchronizacji? Nie można tego cofnąć.</string>
+    <string name="sync_orphans_deleted">Usunięto</string>
+    <string name="sync_orphans_load_failed">Nie udało się wczytać listy</string>
+    <string name="sync_orphans_delete_failed">Nie udało się usunąć</string>
+    <string name="sync_orphans_delete">Usuń</string>
+</resources>

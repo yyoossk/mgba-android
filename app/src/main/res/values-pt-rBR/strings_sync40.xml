@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_share_title">Compartilhar um save</string>
+    <string name="sync_share_summary">Coloque uma cópia de um save no seu Drive e receba um link</string>
+    <string name="sync_share_empty">Não há saves neste dispositivo para compartilhar.</string>
+    <string name="sync_share_no_save">Este jogo não tem save neste dispositivo.</string>
+    <string name="sync_share_explain">Uma cópia do save de %1$s será enviada para a pasta “mGBA shared saves” no seu Google Drive. Qualquer pessoa com o link poderá baixá-la.\n\nO save original não é alterado, e continuar jogando não atualiza a cópia.</string>
+    <string name="sync_share_action">Compartilhar</string>
+    <string name="sync_share_shared_message">Qualquer pessoa com este link pode baixar uma cópia do save de %1$s.\n\n%2$s\n\nA cópia é o save como estava quando foi compartilhado. Continuar jogando não a atualiza; compartilhe novamente para renovar a cópia.</string>
+    <string name="sync_share_copy">Copiar link</string>
+    <string name="sync_share_copied">Link copiado</string>
+    <string name="sync_share_send">Enviar link</string>
+    <string name="sync_share_refresh">Atualizar com o save mais recente</string>
+    <string name="sync_share_revoke">Parar de compartilhar</string>
+    <string name="sync_share_revoke_confirm">Parar de compartilhar o save de %1$s? O link deixará de funcionar. A cópia permanece na pasta compartilhada, e o save original não é afetado.</string>
+    <string name="sync_share_revoked">Compartilhamento interrompido</string>
+    <string name="sync_share_failed">Falha ao compartilhar</string>
+    <string name="sync_share_need_consent">Para compartilhar, é necessária mais uma permissão do Google Drive. Entre novamente pelo item de conta no topo desta tela e tente de novo.</string>
+</resources>

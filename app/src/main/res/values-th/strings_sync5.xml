@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_test_title">ทดสอบการเชื่อมต่อ</string>
+    <string name="sync_test_running">กำลังทดสอบการเชื่อมต่อ…</string>
+    <string name="sync_test_step_connect">เชื่อมต่อ</string>
+    <string name="sync_test_step_write">เขียน</string>
+    <string name="sync_test_step_read">อ่านกลับ</string>
+    <string name="sync_test_step_delete">ลบ</string>
+    <string name="sync_test_ok">สำเร็จ</string>
+    <string name="sync_test_failed">ล้มเหลว — %1$s</string>
+    <string name="sync_browse_title">ไฟล์ฝั่งซิงค์</string>
+    <string name="sync_browse_empty">ไม่มีไฟล์ที่นี่</string>
+    <string name="sync_browse_failed">ไม่สามารถแสดงรายการไฟล์ได้</string>
+    <string name="sync_browse_delete">ลบ</string>
+    <string name="sync_browse_delete_confirm">ลบ %1$s จากฝั่งซิงค์หรือไม่? สำเนาบนอุปกรณ์นี้จะไม่ถูกลบ</string>
+    <string name="sync_browse_deleted">ลบแล้ว</string>
+    <string name="sync_browse_delete_failed">ไม่สามารถลบได้</string>
+    <string name="sync_browse_other">อื่นๆ</string>
+    <string name="sync_devices_title">อุปกรณ์</string>
+    <string name="sync_devices_empty">ยังไม่มีอุปกรณ์ใดซิงค์</string>
+    <string name="sync_devices_this">อุปกรณ์นี้</string>
+    <string name="sync_devices_cleanup_confirm">ลบสำเนาประวัติเวอร์ชันที่ %1$s มีส่วนร่วมหรือไม่? เซฟที่ใช้ร่วมกันในปัจจุบันจะไม่ถูกลบ</string>
+    <string name="sync_devices_cleanup_done">ลบสำเนาแล้ว %1$d รายการ</string>
+    <string name="sync_devices_cleanup_none">ไม่พบสำเนาจากอุปกรณ์นั้น</string>
+    <string name="sync_devices_failed">การล้างข้อมูลล้มเหลว</string>
+    <string name="sync_prune_title">จำนวนเวอร์ชันที่เก็บไว้</string>
+    <string name="sync_push_now">อัปโหลดตอนนี้</string>
+    <string name="sync_pull_now">ดาวน์โหลดตอนนี้</string>
+    <string name="sync_game_push_done">อัปโหลดแล้ว</string>
+    <string name="sync_game_pull_done">ดาวน์โหลดแล้ว</string>
+    <string name="sync_game_sync_failed">การโอนย้ายล้มเหลว</string>
+    <string name="sync_game_sync_none">ไม่มีอะไรให้โอนย้าย</string>
+    <string name="sync_skew_notice">คำเตือนนาฬิกา: นาฬิกาของอุปกรณ์นี้ต่างจากฝั่งซิงค์ประมาณ %1$d นาที การเปรียบเทียบเวลาอาจไม่ถูกต้อง</string>
+    <string name="sync_log_skew">นาฬิกาเพี้ยน</string>
+</resources>

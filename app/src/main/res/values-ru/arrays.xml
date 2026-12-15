@@ -139,4 +139,16 @@
     <string-array name="paneldim_values"><item>0</item><item>1</item><item>3</item><item>5</item><item>10</item></string-array>
     <string-array name="panelpos_entries"><item>Сверху</item><item>По центру</item><item>Снизу</item></string-array>
     <string-array name="panelpos_values"><item>top</item><item>center</item><item>bottom</item></string-array>
+    <string-array name="sync_grace_entries">
+        <item>Хранить всегда</item>
+        <item>Удалить через 7 дней</item>
+        <item>Удалить через 30 дней</item>
+        <item>Удалить через 90 дней</item>
+    </string-array>
+    <string-array name="sync_grace_values">
+        <item>-1</item>
+        <item>7</item>
+        <item>30</item>
+        <item>90</item>
+    </string-array>
 </resources>

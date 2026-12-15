@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_progress_running">Синхронізація — залишилося %1$d: %2$s</string>
+    <string name="sync_progress_running_noname">Синхронізація — залишилося %1$d</string>
+    <string name="sync_preview_title">Попередній перегляд синхронізації</string>
+    <string name="sync_preview_upload">Надіслати: %1$s</string>
+    <string name="sync_preview_download">Завантажити: %1$s</string>
+    <string name="sync_preview_conflict">Конфлікт (вибрати пізніше): %1$s</string>
+    <string name="sync_preview_protected">Захищено на цьому пристрої: %1$s</string>
+    <string name="sync_preview_delete">Видалити на боці синхронізації: %1$s</string>
+    <string name="sync_preview_none">Усе вже синхронізовано.</string>
+    <string name="sync_preview_failed">Не вдалося перевірити. Спробуйте пізніше.</string>
+    <string name="sync_preview_run">Синхронізувати зараз</string>
+    <string name="sync_preview_loading">Перевірка…</string>
+    <string name="sync_pause_title">Призупинити синхронізацію на цьому пристрої</string>
+    <string name="sync_pause_summary">Автоматична синхронізація зупиниться лише на цьому пристрої. Вхід і налаштування збережуться.</string>
+    <string name="sync_paused_note">Призупинено на цьому пристрої</string>
+    <string name="sync_protect_game">Захистити збереження цієї гри від синхронізації</string>
+    <string name="sync_unprotect_game">Зняти захист збереження</string>
+    <string name="sync_state_protected">Збереження цієї гри захищено від перезапису під час синхронізації.</string>
+    <string name="sync_interval_title">Інтервал синхронізації</string>
+    <string name="sync_launch_warn_title">Синхронізацію не завершено</string>
+    <string name="sync_launch_warn_message">У %1$s є несинхронізовані зміни або конфлікт синхронізації. Все одно грати?</string>
+    <string name="sync_launch_warn_play">Грати</string>
+    <string name="sync_backend_folder">Папка</string>
+    <string name="sync_log_protect">Залишено (захищено)</string>
+    <string name="sync_restore_folder_title">Відновити з папки</string>
+    <string name="folder_screen_title">Синхронізація з папкою</string>
+    <string name="folder_screen_summary">Синхронізація з вибраною вами папкою</string>
+    <string name="folder_select_title">Папка синхронізації</string>
+    <string name="folder_not_set">Не вибрано</string>
+</resources>

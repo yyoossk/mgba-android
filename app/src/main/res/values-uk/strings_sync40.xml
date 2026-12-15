@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_share_title">Поділитися збереженням</string>
+    <string name="sync_share_summary">Помістити копію збереження на ваш Диск і отримати посилання</string>
+    <string name="sync_share_empty">На цьому пристрої немає збережень, якими можна поділитися.</string>
+    <string name="sync_share_no_save">Ця гра не має збереження на цьому пристрої.</string>
+    <string name="sync_share_explain">Копію збереження %1$s буде завантажено до папки «mGBA shared saves» на вашому Google Диску. Будь-хто з посиланням зможе її завантажити.\n\nВихідне збереження не змінюється, і подальша гра не оновлює копію.</string>
+    <string name="sync_share_action">Поділитися</string>
+    <string name="sync_share_shared_message">Будь-хто з цим посиланням може завантажити копію збереження %1$s.\n\n%2$s\n\nКопія — це збереження на момент надання доступу. Подальша гра її не оновлює; поділіться знову, щоб оновити копію.</string>
+    <string name="sync_share_copy">Копіювати посилання</string>
+    <string name="sync_share_copied">Посилання скопійовано</string>
+    <string name="sync_share_send">Надіслати посилання</string>
+    <string name="sync_share_refresh">Оновити останнім збереженням</string>
+    <string name="sync_share_revoke">Припинити доступ</string>
+    <string name="sync_share_revoke_confirm">Припинити доступ до збереження %1$s? Посилання перестане працювати. Копія залишиться у спільній папці, а вихідне збереження не постраждає.</string>
+    <string name="sync_share_revoked">Доступ припинено</string>
+    <string name="sync_share_failed">Не вдалося поділитися</string>
+    <string name="sync_share_need_consent">Для цього потрібен ще один дозвіл Google Диска. Увійдіть знову через пункт облікового запису вгорі цього екрана та спробуйте ще раз.</string>
+</resources>

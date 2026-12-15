@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_progress_running">กำลังซิงค์ — เหลือ %1$d: %2$s</string>
+    <string name="sync_progress_running_noname">กำลังซิงค์ — เหลือ %1$d</string>
+    <string name="sync_preview_title">ตัวอย่างการซิงค์</string>
+    <string name="sync_preview_upload">อัปโหลด: %1$s</string>
+    <string name="sync_preview_download">ดาวน์โหลด: %1$s</string>
+    <string name="sync_preview_conflict">ขัดแย้ง (เลือกภายหลัง): %1$s</string>
+    <string name="sync_preview_protected">ป้องกันไว้ในอุปกรณ์นี้: %1$s</string>
+    <string name="sync_preview_delete">ลบฝั่งซิงค์: %1$s</string>
+    <string name="sync_preview_none">ทุกอย่างซิงค์แล้ว</string>
+    <string name="sync_preview_failed">ตรวจสอบไม่ได้ โปรดลองภายหลัง</string>
+    <string name="sync_preview_run">ซิงค์ตอนนี้</string>
+    <string name="sync_preview_loading">กำลังตรวจสอบ…</string>
+    <string name="sync_pause_title">หยุดซิงค์ชั่วคราวบนอุปกรณ์นี้</string>
+    <string name="sync_pause_summary">การซิงค์อัตโนมัติจะหยุดเฉพาะบนอุปกรณ์นี้ การเข้าสู่ระบบและการตั้งค่ายังอยู่</string>
+    <string name="sync_paused_note">หยุดชั่วคราวบนอุปกรณ์นี้</string>
+    <string name="sync_protect_game">ป้องกันเซฟของเกมนี้จากการซิงค์</string>
+    <string name="sync_unprotect_game">ยกเลิกการป้องกันเซฟ</string>
+    <string name="sync_state_protected">เซฟของเกมนี้ได้รับการป้องกันไม่ให้ถูกซิงค์เขียนทับ</string>
+    <string name="sync_interval_title">ช่วงเวลาการซิงค์</string>
+    <string name="sync_launch_warn_title">การซิงค์ยังไม่เสร็จ</string>
+    <string name="sync_launch_warn_message">%1$s มีการเปลี่ยนแปลงที่ยังไม่ได้ซิงค์หรือมีข้อขัดแย้งในการซิงค์ เล่นต่อหรือไม่?</string>
+    <string name="sync_launch_warn_play">เล่น</string>
+    <string name="sync_backend_folder">โฟลเดอร์</string>
+    <string name="sync_log_protect">เก็บไว้ (ป้องกัน)</string>
+    <string name="sync_restore_folder_title">กู้คืนจากโฟลเดอร์</string>
+    <string name="folder_screen_title">การซิงค์โฟลเดอร์</string>
+    <string name="folder_screen_summary">ซิงค์กับโฟลเดอร์ที่คุณเลือก</string>
+    <string name="folder_select_title">โฟลเดอร์สำหรับซิงค์</string>
+    <string name="folder_not_set">ยังไม่ได้เลือก</string>
+</resources>

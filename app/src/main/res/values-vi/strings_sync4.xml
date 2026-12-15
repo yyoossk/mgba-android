@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_progress_running">Đang đồng bộ — còn %1$d: %2$s</string>
+    <string name="sync_progress_running_noname">Đang đồng bộ — còn %1$d</string>
+    <string name="sync_preview_title">Xem trước đồng bộ</string>
+    <string name="sync_preview_upload">Tải lên: %1$s</string>
+    <string name="sync_preview_download">Tải xuống: %1$s</string>
+    <string name="sync_preview_conflict">Xung đột (chọn sau): %1$s</string>
+    <string name="sync_preview_protected">Được bảo vệ trên thiết bị này: %1$s</string>
+    <string name="sync_preview_delete">Xóa ở phía đồng bộ: %1$s</string>
+    <string name="sync_preview_none">Mọi thứ đã được đồng bộ.</string>
+    <string name="sync_preview_failed">Không thể kiểm tra. Thử lại sau.</string>
+    <string name="sync_preview_run">Đồng bộ ngay</string>
+    <string name="sync_preview_loading">Đang kiểm tra…</string>
+    <string name="sync_pause_title">Tạm dừng đồng bộ trên thiết bị này</string>
+    <string name="sync_pause_summary">Đồng bộ tự động chỉ dừng trên thiết bị này. Đăng nhập và cài đặt vẫn giữ nguyên.</string>
+    <string name="sync_paused_note">Đã tạm dừng trên thiết bị này</string>
+    <string name="sync_protect_game">Bảo vệ bản lưu của trò chơi này khỏi đồng bộ</string>
+    <string name="sync_unprotect_game">Bỏ bảo vệ bản lưu</string>
+    <string name="sync_state_protected">Bản lưu của trò chơi này được bảo vệ khỏi bị đồng bộ ghi đè.</string>
+    <string name="sync_interval_title">Khoảng đồng bộ</string>
+    <string name="sync_launch_warn_title">Đồng bộ chưa hoàn tất</string>
+    <string name="sync_launch_warn_message">%1$s có thay đổi chưa đồng bộ hoặc xung đột đồng bộ. Vẫn chơi?</string>
+    <string name="sync_launch_warn_play">Chơi</string>
+    <string name="sync_backend_folder">Thư mục</string>
+    <string name="sync_log_protect">Đã giữ (được bảo vệ)</string>
+    <string name="sync_restore_folder_title">Khôi phục từ thư mục</string>
+    <string name="folder_screen_title">Đồng bộ thư mục</string>
+    <string name="folder_screen_summary">Đồng bộ với thư mục bạn chọn</string>
+    <string name="folder_select_title">Thư mục đồng bộ</string>
+    <string name="folder_not_set">Chưa chọn</string>
+</resources>

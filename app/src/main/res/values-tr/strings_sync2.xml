@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_timing_title">Otomatik senkronizasyon zamanı</string>
+    <string name="sync_wifi_only_title">Yalnızca Wi-Fi ile senkronize et</string>
+    <string name="sync_wifi_only_summary">Otomatik senkronizasyon Wi-Fi veya Ethernet bekler. Manuel senkronizasyon mobil veriyi kullanabilir.</string>
+    <string name="sync_delete_title">Senkronize kopyaları da sil</string>
+    <string name="sync_delete_summary">Açıkken, bu cihazda bir kayıt veya durum silinirse sonraki senkronizasyonda senkronize kopya da silinir. Kapalıyken kopyalar korunur.</string>
+    <string name="sync_last_device">Son güncelleyen: %1$s</string>
+    <string name="sync_restore_cloud_title">Google Drive’dan geri yükle</string>
+    <string name="sync_restore_nas_title">NAS’tan geri yükle</string>
+    <string name="sync_restore_summary">Senkronize tüm kayıtları, durumları ve ayarları indir</string>
+    <string name="sync_restore_confirm">Senkronize tüm kayıtlar, durumlar ve ayarlar indirilsin mi? Aynı adlı dosyalar önce .beforesync olarak yedeklenir.</string>
+    <string name="sync_restore_running_title">Geri yükleniyor…</string>
+    <string name="sync_restore_progress">%2$d dosyadan %1$d tanesi</string>
+    <string name="sync_restore_done">%1$d dosya geri yüklendi (%2$s)</string>
+    <string name="sync_restore_failed">Geri yükleme tamamlanmadı</string>
+    <string name="sync_restore_none">Senkronize dosya bulunamadı</string>
+    <string name="sync_account_switch_title">Google hesabı değişti</string>
+    <string name="sync_account_switch_pending">Senkronizasyon kayıtlarını değiştirmek için dokunun. O zamana kadar senkronizasyon duraklatılır.</string>
+    <string name="sync_account_switch_message">Daha önce senkronizasyon için kullanılan hesaptan (%1$s) farklı bir hesapla (%2$s) oturum açtınız. Senkronizasyon alanı her hesap için ayrı olduğundan, kayıtlar değiştirilene kadar senkronizasyon duraklatılır. Önceki hesabın kayıtları saklanır ve geri dönerseniz tekrar kullanılır.</string>
+    <string name="sync_account_switch_action">Kayıtları değiştir</string>
+</resources>

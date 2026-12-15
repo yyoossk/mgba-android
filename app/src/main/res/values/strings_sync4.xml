@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_progress_running">Syncing — %1$d left: %2$s</string>
+    <string name="sync_progress_running_noname">Syncing — %1$d left</string>
+    <string name="sync_preview_title">Sync preview</string>
+    <string name="sync_preview_upload">Upload: %1$s</string>
+    <string name="sync_preview_download">Download: %1$s</string>
+    <string name="sync_preview_conflict">Conflict (choose later): %1$s</string>
+    <string name="sync_preview_protected">Protected on this device: %1$s</string>
+    <string name="sync_preview_delete">Delete on the sync side: %1$s</string>
+    <string name="sync_preview_none">Everything is already in sync.</string>
+    <string name="sync_preview_failed">Could not check. Try again later.</string>
+    <string name="sync_preview_run">Sync now</string>
+    <string name="sync_preview_loading">Checking…</string>
+    <string name="sync_pause_title">Pause sync on this device</string>
+    <string name="sync_pause_summary">Automatic sync stops on this device only. Sign-in and settings stay.</string>
+    <string name="sync_paused_note">Paused on this device</string>
+    <string name="sync_protect_game">Protect this game\'s save from sync</string>
+    <string name="sync_unprotect_game">Remove save protection</string>
+    <string name="sync_state_protected">This game\'s save is protected from sync overwrite.</string>
+    <string name="sync_interval_title">Sync interval</string>
+    <string name="sync_launch_warn_title">Sync is not finished</string>
+    <string name="sync_launch_warn_message">%1$s has changes that are not synced yet, or a sync conflict. Play anyway?</string>
+    <string name="sync_launch_warn_play">Play</string>
+    <string name="sync_backend_folder">Folder</string>
+    <string name="sync_log_protect">Kept (protected)</string>
+    <string name="sync_restore_folder_title">Restore from folder</string>
+    <string name="folder_screen_title">Folder sync</string>
+    <string name="folder_screen_summary">Sync with a folder you choose</string>
+    <string name="folder_select_title">Sync folder</string>
+    <string name="folder_not_set">Not chosen</string>
+</resources>

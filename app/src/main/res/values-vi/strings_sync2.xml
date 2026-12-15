@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_timing_title">Thời điểm đồng bộ tự động</string>
+    <string name="sync_wifi_only_title">Chỉ đồng bộ qua Wi-Fi</string>
+    <string name="sync_wifi_only_summary">Đồng bộ tự động sẽ chờ Wi-Fi hoặc Ethernet. Đồng bộ thủ công vẫn dùng được dữ liệu di động.</string>
+    <string name="sync_delete_title">Xóa cả bản sao đã đồng bộ</string>
+    <string name="sync_delete_summary">Khi bật, xóa bản lưu hoặc trạng thái trên thiết bị này sẽ xóa cả bản sao đã đồng bộ ở lần đồng bộ tiếp theo. Khi tắt, các bản sao được giữ lại.</string>
+    <string name="sync_last_device">Cập nhật lần cuối bởi %1$s</string>
+    <string name="sync_restore_cloud_title">Khôi phục từ Google Drive</string>
+    <string name="sync_restore_nas_title">Khôi phục từ NAS</string>
+    <string name="sync_restore_summary">Tải xuống mọi bản lưu, trạng thái và cài đặt đã đồng bộ</string>
+    <string name="sync_restore_confirm">Tải xuống mọi bản lưu, trạng thái và cài đặt đã đồng bộ? Các tệp trùng tên sẽ được sao lưu trước thành .beforesync.</string>
+    <string name="sync_restore_running_title">Đang khôi phục…</string>
+    <string name="sync_restore_progress">%1$d trong %2$d tệp</string>
+    <string name="sync_restore_done">Đã khôi phục %1$d tệp (%2$s)</string>
+    <string name="sync_restore_failed">Khôi phục chưa hoàn tất</string>
+    <string name="sync_restore_none">Không tìm thấy tệp đã đồng bộ nào</string>
+    <string name="sync_account_switch_title">Tài khoản Google đã thay đổi</string>
+    <string name="sync_account_switch_pending">Chạm để chuyển đổi bản ghi đồng bộ. Đồng bộ sẽ tạm dừng cho đến lúc đó.</string>
+    <string name="sync_account_switch_message">Bạn đang đăng nhập bằng một tài khoản khác (%2$s) so với tài khoản đã dùng để đồng bộ trước đây (%1$s). Không gian đồng bộ tách riêng cho từng tài khoản, vì vậy đồng bộ sẽ tạm dừng cho đến khi bản ghi được chuyển đổi. Bản ghi của tài khoản trước được giữ lại và sẽ được dùng lại nếu bạn quay lại.</string>
+    <string name="sync_account_switch_action">Chuyển đổi bản ghi</string>
+</resources>

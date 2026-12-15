@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_timing_title">Auto-sync timing</string>
+    <string name="sync_wifi_only_title">Sync over Wi-Fi only</string>
+    <string name="sync_wifi_only_summary">Automatic sync waits for Wi-Fi or Ethernet. Manual sync can still use mobile data.</string>
+    <string name="sync_delete_title">Also delete synced copies</string>
+    <string name="sync_delete_summary">When on, deleting a save or state on this device also deletes its synced copy at the next sync. When off, synced copies are kept.</string>
+    <string name="sync_last_device">Last updated by %1$s</string>
+    <string name="sync_restore_cloud_title">Restore from Google Drive</string>
+    <string name="sync_restore_nas_title">Restore from NAS</string>
+    <string name="sync_restore_summary">Download all synced saves, states and settings</string>
+    <string name="sync_restore_confirm">Download all synced saves, states and settings? Files with the same name are first backed up as .beforesync.</string>
+    <string name="sync_restore_running_title">Restoring…</string>
+    <string name="sync_restore_progress">%1$d of %2$d files</string>
+    <string name="sync_restore_done">Restored %1$d files (%2$s)</string>
+    <string name="sync_restore_failed">Restore did not finish</string>
+    <string name="sync_restore_none">No synced files were found</string>
+    <string name="sync_account_switch_title">Google account changed</string>
+    <string name="sync_account_switch_pending">Tap to switch the sync records. Sync stays paused until then.</string>
+    <string name="sync_account_switch_message">You are signed in with a different account (%2$s) than the one used for sync before (%1$s). Sync storage is separate for each account, so sync stays paused until the records are switched. The previous account’s records are kept and will be used again if you switch back.</string>
+    <string name="sync_account_switch_action">Switch records</string>
+</resources>

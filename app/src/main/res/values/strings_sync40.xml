@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_share_title">Share a save</string>
+    <string name="sync_share_summary">Put a copy of a save in your Drive and get a link</string>
+    <string name="sync_share_empty">There are no saves on this device to share.</string>
+    <string name="sync_share_no_save">This game has no save on this device.</string>
+    <string name="sync_share_explain">A copy of %1$s\'s save will be uploaded to the “mGBA shared saves” folder in your Google Drive. Anyone with the link can download it.\n\nThe original save is not changed, and playing more does not update the copy.</string>
+    <string name="sync_share_action">Share</string>
+    <string name="sync_share_shared_message">Anyone with this link can download a copy of %1$s\'s save.\n\n%2$s\n\nThe copy is the save as it was when shared. Playing more does not update it; share again to refresh the copy.</string>
+    <string name="sync_share_copy">Copy link</string>
+    <string name="sync_share_copied">Link copied</string>
+    <string name="sync_share_send">Send link</string>
+    <string name="sync_share_refresh">Update with the latest save</string>
+    <string name="sync_share_revoke">Stop sharing</string>
+    <string name="sync_share_revoke_confirm">Stop sharing %1$s\'s save? The link will stop working. The copy stays in the shared folder, and the original save is not affected.</string>
+    <string name="sync_share_revoked">Sharing stopped</string>
+    <string name="sync_share_failed">Sharing failed</string>
+    <string name="sync_share_need_consent">Sharing needs one more Google Drive permission. Sign in again from the account item at the top of this screen, then try again.</string>
+</resources>

@@ -139,4 +139,16 @@
     <string-array name="paneldim_values"><item>0</item><item>1</item><item>3</item><item>5</item><item>10</item></string-array>
     <string-array name="panelpos_entries"><item>Trên</item><item>Giữa</item><item>Dưới</item></string-array>
     <string-array name="panelpos_values"><item>top</item><item>center</item><item>bottom</item></string-array>
+    <string-array name="sync_grace_entries">
+        <item>Giữ mãi</item>
+        <item>Xóa sau 7 ngày</item>
+        <item>Xóa sau 30 ngày</item>
+        <item>Xóa sau 90 ngày</item>
+    </string-array>
+    <string-array name="sync_grace_values">
+        <item>-1</item>
+        <item>7</item>
+        <item>30</item>
+        <item>90</item>
+    </string-array>
 </resources>

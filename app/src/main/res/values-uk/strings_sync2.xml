@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_timing_title">Час автоматичної синхронізації</string>
+    <string name="sync_wifi_only_title">Синхронізувати лише через Wi-Fi</string>
+    <string name="sync_wifi_only_summary">Автоматична синхронізація чекає на Wi-Fi або Ethernet. Вручну можна синхронізувати й через мобільні дані.</string>
+    <string name="sync_delete_title">Видаляти й синхронізовані копії</string>
+    <string name="sync_delete_summary">Якщо ввімкнено, видалення збереження чи стану на цьому пристрої під час наступної синхронізації видалить і синхронізовану копію. Якщо вимкнено, копії зберігаються.</string>
+    <string name="sync_last_device">Останнє оновлення: %1$s</string>
+    <string name="sync_restore_cloud_title">Відновити з Google Диска</string>
+    <string name="sync_restore_nas_title">Відновити з NAS</string>
+    <string name="sync_restore_summary">Завантажити всі синхронізовані збереження, стани й налаштування</string>
+    <string name="sync_restore_confirm">Завантажити всі синхронізовані збереження, стани й налаштування? Файли з тією самою назвою спочатку буде збережено як .beforesync.</string>
+    <string name="sync_restore_running_title">Відновлення…</string>
+    <string name="sync_restore_progress">%1$d з %2$d файлів</string>
+    <string name="sync_restore_done">Відновлено файлів: %1$d (%2$s)</string>
+    <string name="sync_restore_failed">Відновлення не завершено</string>
+    <string name="sync_restore_none">Синхронізованих файлів не знайдено</string>
+    <string name="sync_account_switch_title">Обліковий запис Google змінено</string>
+    <string name="sync_account_switch_pending">Торкніться, щоб перемкнути записи синхронізації. До цього синхронізація призупинена.</string>
+    <string name="sync_account_switch_message">Ви ввійшли в інший обліковий запис (%2$s), а не той, що використовувався для синхронізації раніше (%1$s). Місце синхронізації окреме для кожного облікового запису, тому синхронізація призупинена до перемикання записів. Записи попереднього облікового запису зберігаються і знову використовуватимуться після повернення.</string>
+    <string name="sync_account_switch_action">Перемкнути записи</string>
+</resources>

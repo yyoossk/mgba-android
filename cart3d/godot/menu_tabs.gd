@@ -40,6 +40,23 @@ var _col_tabs: Array = []
 var _scroll: ScrollContainer = null
 # スクロールの入れ物の幅（棚が set_scroll_room で知らせる。歯車の分を除いた幅）
 var _scroll_room := 0.0
+# スクロールの入れ物の左端（棚が set_scroll_rect で知らせる）
+var _scroll_left := 0.0
+# 上の帯の配置（アプリ側で実物のツールバーを測った値が届いたとき）。
+# タブの列は「領域」の中で、ツールバーと同じ軸（_region_center）を中心に置く。
+# 領域に収まらないときの扱いはシンプル側と同じ：正方形・コレクションでは
+# 横スクロール（_force_scroll は正方形のとき棚が立てる）、それ以外は棚が
+# 小さい表示（compact）にしてから渡すので、ここでは領域いっぱいに置く
+var _region_on := false
+var _region_left := 0.0
+var _region_center := 0.0
+var _region_right := 0.0
+var _force_scroll := false
+# 配置と一緒に届いた、タブの文字の大きさと左右の余白（棚の単位）。
+# 0 のときは従来の決め方（単位の固定値）。配置が届いたときはツールバーの
+# 実測が正本なので、compact の縮小より優先する
+var _font_units := 0.0
+var _pad_units := 0.0
 # 帯の高さ（既定は BAND_H。正方形に近い画面では shelf.gd が set_band_h で大きくする）
 var _band_h := BAND_H
 # 正方形に近い画面か（shelf.gd が set_square で知らせる。文字を大きくする）
@@ -140,18 +157,20 @@ func fav_visible() -> bool:
 func set_collections(tabs: Array) -> void:
 	_col_tabs = tabs.duplicate()
 	_collections_mode = true
-	_ensure_scroll()
+	_update_scroll_wrap()
 	_rebuild_buttons()
 	_fit_scroll_deferred()
 
-# 標準モードに戻す（タブは従来の並び。スクロールの包みも外す）
+# 標準モードに戻す（タブは従来の並び。正方形でスクロールが必要なとき以外は
+# スクロールの包みも外す）
 func set_standard() -> void:
 	if not _collections_mode and _scroll == null:
 		return
 	_collections_mode = false
 	_col_tabs = []
-	_detach_scroll()
+	_update_scroll_wrap()
 	_rebuild_buttons()
+	_relayout_deferred()
 
 func collections_mode() -> bool:
 	return _collections_mode
@@ -159,16 +178,49 @@ func collections_mode() -> bool:
 # スクロールの入れ物の幅（画面の幅から歯車の分を引いたもの）を知らせる。
 # 棚が画面サイズのたびに呼ぶ
 func set_scroll_room(w: float) -> void:
-	if w == _scroll_room:
+	set_scroll_rect(_scroll_left, w)
+
+# スクロールの入れ物の左端と幅を知らせる（上の帯の配置が届いたときは、
+# タブの領域の左端から置く）
+func set_scroll_rect(left: float, w: float) -> void:
+	if w == _scroll_room and left == _scroll_left:
 		return
 	_scroll_room = w
+	_scroll_left = left
 	if _scroll != null:
+		_scroll.position = Vector2(maxf(_scroll_left, 0.0), 0.0)
 		_scroll.size = Vector2(maxf(_scroll_room, 0.0), _band_h)
 		_fit_scroll_deferred()
 
-# タブの列を ScrollContainer で包む（コレクションモードのときだけ）。
-# 入れ物は帯の高さいっぱいで、幅は歯車の分を除いた分（set_scroll_room）。
-# スクロールバーは出さない（見た目は従来の帯のまま）
+# 上の帯の配置（タブの領域と中央寄せの軸）を知らせる。値は棚の単位。
+# force_scroll のときは、標準モードでもシンプル側（正方形のツールバー）と
+# 同じく並びを横スクロールで包む（文字は縮めない）。
+# font_units / pad_units はツールバー実測の文字の大きさと余白（0 なら不変）
+func set_top_region(left: float, center: float, right: float, force_scroll: bool, font_units := 0.0, pad_units := 0.0) -> void:
+	_region_on = true
+	_region_left = left
+	_region_center = center
+	_region_right = right
+	_force_scroll = force_scroll
+	if font_units > 0.0:
+		_font_units = font_units
+	if pad_units > 0.0:
+		_pad_units = pad_units
+	_update_scroll_wrap()
+	_apply_styles()
+
+# スクロールで包むかどうかを今の状態に合わせる（コレクションモードか、
+# 配置でスクロール指定のときだけ包む）
+func _update_scroll_wrap() -> void:
+	if _collections_mode or _force_scroll:
+		_ensure_scroll()
+	elif _scroll != null:
+		_detach_scroll()
+
+# タブの列を ScrollContainer で包む（コレクションモードか、正方形で配置が
+# スクロール指定のとき）。
+# 入れ物は帯の高さいっぱいで、幅は歯車の分を除いた分（set_scroll_room /
+# set_scroll_rect）。スクロールバーは出さない（見た目は従来の帯のまま）
 func _ensure_scroll() -> void:
 	if _scroll != null or _menu == null or _layer == null:
 		return
@@ -176,7 +228,7 @@ func _ensure_scroll() -> void:
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.follow_focus = false
-	sc.position = Vector2.ZERO
+	sc.position = Vector2(maxf(_scroll_left, 0.0), 0.0)
 	sc.size = Vector2(maxf(_scroll_room, 0.0), _band_h)
 	_layer.remove_child(_menu)
 	_menu.anchor_right = 0.0
@@ -187,7 +239,8 @@ func _ensure_scroll() -> void:
 	_layer.add_child(sc)
 	_scroll = sc
 
-# スクロールの包みを外して、タブの列を従来の置き方（帯いっぱい・中央寄せ）に戻す
+# スクロールの包みを外して、タブの列を従来の置き方（帯いっぱい・中央寄せ、
+# 配置が届いているときはその領域の中）に戻す
 func _detach_scroll() -> void:
 	if _scroll == null or _menu == null or _layer == null:
 		return
@@ -201,6 +254,49 @@ func _detach_scroll() -> void:
 	_menu.offset_right = 0.0
 	_menu.offset_bottom = _band_h
 	_layer.add_child(_menu)
+	_relayout_deferred()
+
+# タブの列の置き場所を合わせる（スクロールで包んでいないとき）。
+# 配置が届いているときは、ツールバーと同じ軸を中心に、列の実幅で置く
+# （選択で太字になり幅が変わったときも、軸は動かさない）。
+# 領域より広いときは領域の左端から領域いっぱいに置く（はみ出しは
+# 棚側の小さい表示の判断が先に効くので、通常は起きない）
+func _relayout_row() -> void:
+	if _menu == null or _scroll != null or not _region_on:
+		return
+	var content := 0.0
+	for b in _buttons:
+		content += b.get_combined_minimum_size().x
+	var region_w := _region_right - _region_left
+	_menu.anchor_left = 0.0
+	_menu.anchor_right = 0.0
+	if content <= region_w:
+		# 中心に置くが、列の右端が領域の右端（バッテリーの手前）を
+		# 越える置き方にはしない。中心の軸が領域の中央より右にある
+		# ため、幅のある列ではそのまま中心に置くと右端が領域を
+		# はみ出してバッテリーの場所に字が入り込む（実測：電話の
+		# 大きさと 4:3・5:4 の標準タブ）。はみ出すときだけ、右端が
+		# 領域の右端に合うところまで左へ寄せる
+		var x := _region_center - content / 2.0
+		x = clampf(x, _region_left, maxf(_region_left, _region_right - content))
+		_menu.position = Vector2(x, 0.0)
+		_menu.size = Vector2(content, _band_h)
+	else:
+		# 領域に収まらないときは、左端から置いてはみ出させるのでは
+		# なく、シンプル側と同じく横スクロールで包む（入れ物の範囲は
+		# 領域そのもの。字は領域の右端で切れ、バッテリーには届かない。
+		# 実測：3:4 の標準タブは列が領域より広く、従来は字が
+		# バッテリーと「探す」の場所まで流れていた）
+		_scroll_left = _region_left
+		_scroll_room = region_w
+		_ensure_scroll()
+		if _scroll != null:
+			_scroll.position = Vector2(maxf(_scroll_left, 0.0), 0.0)
+			_scroll.size = Vector2(maxf(_scroll_room, 0.0), _band_h)
+			_fit_scroll_deferred()
+
+func _relayout_deferred() -> void:
+	call_deferred("_relayout_row")
 
 # スクロールの収まりを合わせる（レイアウトが済んでから呼ぶ）。
 # 中身が入れ物より狭いときは、列の最小幅を入れ物の幅にして真ん中に寄せる
@@ -217,7 +313,7 @@ func _fit_scroll() -> void:
 	_scroll_selected_into_view()
 
 func _fit_scroll_deferred() -> void:
-	if _collections_mode:
+	if _scroll != null:
 		call_deferred("_fit_scroll")
 
 # 選択中のタブがスクロールの見える範囲に全部入るよう寄せる（アプリ側の
@@ -313,6 +409,12 @@ func _apply_styles() -> void:
 	# （通常時の 15・10 の 1.6 倍。アプリ側 SquareUi.TOP_SCALE と同じ倍率）
 	var font_size := (15 if _compact else 24) if _square else (12 if _compact else 15)
 	var margin_x := (8.0 if _compact else 16.0) if _square else (6.0 if _compact else 10.0)
+	# 上の帯の配置（ツールバーの実測）が届いているときは、その文字の
+	# 大きさと余白が正本（固定値や compact の縮小より優先する）
+	if _font_units > 0.0:
+		font_size = int(round(_font_units))
+	if _pad_units > 0.0:
+		margin_x = _pad_units
 	# 選択中の太字は、同じフォントの太字版（FontVariation の embolden）で出す
 	var bold_font: Font = _font
 	if _font != null:
@@ -366,3 +468,5 @@ func _apply_styles() -> void:
 	# 文字の大きさが変わると並びの幅も変わる（コレクションモードのスクロールの
 	# 収まりを合わせ直す。標準モードでは _fit_scroll_deferred は何もしない）
 	_fit_scroll_deferred()
+	# 配置が届いているときは、列の置き場所（中央寄せの軸）も合わせ直す
+	_relayout_deferred()

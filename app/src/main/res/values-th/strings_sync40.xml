@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_share_title">แชร์เซฟ</string>
+    <string name="sync_share_summary">วางสำเนาของเซฟไว้ใน Drive ของคุณและรับลิงก์</string>
+    <string name="sync_share_empty">ไม่มีเซฟบนอุปกรณ์นี้ให้แชร์</string>
+    <string name="sync_share_no_save">เกมนี้ไม่มีเซฟบนอุปกรณ์นี้</string>
+    <string name="sync_share_explain">สำเนาของเซฟ %1$s จะถูกอัปโหลดไปยังโฟลเดอร์ “mGBA shared saves” ใน Google Drive ของคุณ ใครก็ตามที่มีลิงก์สามารถดาวน์โหลดได้\n\nเซฟต้นฉบับจะไม่เปลี่ยนแปลง และการเล่นต่อจะไม่ปรับปรุงสำเนา</string>
+    <string name="sync_share_action">แชร์</string>
+    <string name="sync_share_shared_message">ใครก็ตามที่มีลิงก์นี้สามารถดาวน์โหลดสำเนาของเซฟ %1$s ได้\n\n%2$s\n\nสำเนาคือเซฟ ณ เวลาที่แชร์ การเล่นต่อจะไม่ปรับปรุงมัน แชร์อีกครั้งเพื่อรีเฟรชสำเนา</string>
+    <string name="sync_share_copy">คัดลอกลิงก์</string>
+    <string name="sync_share_copied">คัดลอกลิงก์แล้ว</string>
+    <string name="sync_share_send">ส่งลิงก์</string>
+    <string name="sync_share_refresh">อัปเดตด้วยเซฟล่าสุด</string>
+    <string name="sync_share_revoke">หยุดแชร์</string>
+    <string name="sync_share_revoke_confirm">หยุดแชร์เซฟของ %1$s หรือไม่? ลิงก์จะใช้ไม่ได้อีกต่อไป สำเนาจะยังคงอยู่ในโฟลเดอร์ที่แชร์ และเซฟต้นฉบับจะไม่ได้รับผลกระทบ</string>
+    <string name="sync_share_revoked">หยุดแชร์แล้ว</string>
+    <string name="sync_share_failed">แชร์ไม่สำเร็จ</string>
+    <string name="sync_share_need_consent">การแชร์ต้องการสิทธิ์ Google Drive เพิ่มอีกหนึ่งรายการ โปรดลงชื่อเข้าใช้ใหม่จากรายการบัญชีที่ด้านบนของหน้าจอนี้ แล้วลองอีกครั้ง</string>
+</resources>

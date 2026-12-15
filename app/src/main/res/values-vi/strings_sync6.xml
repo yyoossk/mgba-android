@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_policy_title">Khi cùng một tệp thay đổi ở cả hai phía</string>
+    <string name="sync_battery_guard_title">Bỏ qua đồng bộ tự động khi pin yếu</string>
+    <string name="sync_battery_guard_summary">Đồng bộ tự động sẽ chờ khi pin ở mức dưới đây hoặc thấp hơn. Đồng bộ thủ công vẫn hoạt động.</string>
+    <string name="sync_battery_threshold_title">Mức pin yếu</string>
+    <string name="sync_charging_only_title">Đồng bộ tự động chỉ khi đang sạc</string>
+    <string name="sync_charging_only_summary">Đồng bộ tự động sẽ chờ cho đến khi thiết bị đang sạc. Đồng bộ thủ công vẫn hoạt động.</string>
+    <string name="sync_space_blocked">Không đủ dung lượng trống ở đích đồng bộ (cần %1$s, trống %2$s). Chưa truyền gì cả.</string>
+    <string name="sync_log_detail_space">Không đủ dung lượng trống ở đích đồng bộ</string>
+    <string name="sync_log_both">Đã giữ cả hai phiên bản</string>
+    <string name="sync_orphans_title">Bản lưu không có trò chơi trên thiết bị này</string>
+    <string name="sync_orphans_summary">Liệt kê và xóa các bản lưu và trạng thái đã đồng bộ mà trò chơi không có trên thiết bị này</string>
+    <string name="sync_orphans_empty">Không có bản lưu hay trạng thái đã đồng bộ nào thiếu trò chơi trên thiết bị này.</string>
+    <string name="sync_orphans_delete_confirm">Xóa %1$s khỏi đích đồng bộ? Không thể hoàn tác.</string>
+    <string name="sync_orphans_deleted">Đã xóa</string>
+    <string name="sync_orphans_load_failed">Không thể tải danh sách</string>
+    <string name="sync_orphans_delete_failed">Không thể xóa</string>
+    <string name="sync_orphans_delete">Xóa</string>
+</resources>

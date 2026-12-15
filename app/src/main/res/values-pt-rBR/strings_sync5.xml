@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_test_title">Teste de conexão</string>
+    <string name="sync_test_running">Testando a conexão…</string>
+    <string name="sync_test_step_connect">Conectar</string>
+    <string name="sync_test_step_write">Gravar</string>
+    <string name="sync_test_step_read">Ler de volta</string>
+    <string name="sync_test_step_delete">Excluir</string>
+    <string name="sync_test_ok">OK</string>
+    <string name="sync_test_failed">Falha — %1$s</string>
+    <string name="sync_browse_title">Arquivos no destino</string>
+    <string name="sync_browse_empty">Não há arquivos aqui.</string>
+    <string name="sync_browse_failed">Não foi possível listar os arquivos.</string>
+    <string name="sync_browse_delete">Excluir</string>
+    <string name="sync_browse_delete_confirm">Excluir %1$s do destino de sincronização? A cópia neste dispositivo não é excluída.</string>
+    <string name="sync_browse_deleted">Excluído.</string>
+    <string name="sync_browse_delete_failed">Não foi possível excluir.</string>
+    <string name="sync_browse_other">Outros</string>
+    <string name="sync_devices_title">Dispositivos</string>
+    <string name="sync_devices_empty">Nenhum dispositivo sincronizou ainda.</string>
+    <string name="sync_devices_this">este dispositivo</string>
+    <string name="sync_devices_cleanup_confirm">Excluir as cópias do histórico de versões enviadas por %1$s? Os saves compartilhados atuais não são excluídos.</string>
+    <string name="sync_devices_cleanup_done">%1$d cópias excluídas.</string>
+    <string name="sync_devices_cleanup_none">Nenhuma cópia desse dispositivo foi encontrada.</string>
+    <string name="sync_devices_failed">A limpeza falhou.</string>
+    <string name="sync_prune_title">Versões a manter</string>
+    <string name="sync_push_now">Enviar agora</string>
+    <string name="sync_pull_now">Baixar agora</string>
+    <string name="sync_game_push_done">Enviado.</string>
+    <string name="sync_game_pull_done">Baixado.</string>
+    <string name="sync_game_sync_failed">A transferência falhou.</string>
+    <string name="sync_game_sync_none">Nada para transferir.</string>
+    <string name="sync_skew_notice">Aviso de relógio: o relógio deste dispositivo difere do destino em cerca de %1$d minutos. A comparação de horários pode falhar.</string>
+    <string name="sync_log_skew">Diferença de relógio</string>
+</resources>

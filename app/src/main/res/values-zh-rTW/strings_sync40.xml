@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_share_title">分享存檔</string>
+    <string name="sync_share_summary">將存檔副本放入雲端硬碟並取得連結</string>
+    <string name="sync_share_empty">此裝置上沒有可分享的存檔。</string>
+    <string name="sync_share_no_save">此遊戲在此裝置上沒有存檔。</string>
+    <string name="sync_share_explain">%1$s 的存檔副本將上傳到 Google 雲端硬碟中的「mGBA shared saves」資料夾。任何知道連結的人都可以下載。\n\n原始存檔不會被更改，繼續遊戲也不會更新副本。</string>
+    <string name="sync_share_action">分享</string>
+    <string name="sync_share_shared_message">任何知道此連結的人都可以下載 %1$s 的存檔副本。\n\n%2$s\n\n副本是分享時的存檔。繼續遊戲不會更新它；再次分享即可刷新副本。</string>
+    <string name="sync_share_copy">複製連結</string>
+    <string name="sync_share_copied">連結已複製</string>
+    <string name="sync_share_send">傳送連結</string>
+    <string name="sync_share_refresh">用最新存檔更新</string>
+    <string name="sync_share_revoke">停止分享</string>
+    <string name="sync_share_revoke_confirm">停止分享 %1$s 的存檔嗎？連結將失效。副本會保留在共享資料夾中，原始存檔不受影響。</string>
+    <string name="sync_share_revoked">已停止分享</string>
+    <string name="sync_share_failed">分享失敗</string>
+    <string name="sync_share_need_consent">分享還需要一項 Google 雲端硬碟權限。請從本畫面頂部的帳戶項目重新登入，然後再試一次。</string>
+</resources>

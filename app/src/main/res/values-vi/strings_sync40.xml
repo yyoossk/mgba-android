@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_share_title">Chia sẻ bản lưu</string>
+    <string name="sync_share_summary">Đặt một bản sao của bản lưu vào Drive của bạn và nhận liên kết</string>
+    <string name="sync_share_empty">Không có bản lưu nào trên thiết bị này để chia sẻ.</string>
+    <string name="sync_share_no_save">Trò chơi này không có bản lưu trên thiết bị này.</string>
+    <string name="sync_share_explain">Một bản sao của bản lưu %1$s sẽ được tải lên thư mục “mGBA shared saves” trong Google Drive của bạn. Bất kỳ ai có liên kết đều có thể tải xuống.\n\nBản lưu gốc không thay đổi, và chơi tiếp không cập nhật bản sao.</string>
+    <string name="sync_share_action">Chia sẻ</string>
+    <string name="sync_share_shared_message">Bất kỳ ai có liên kết này đều có thể tải xuống bản sao của bản lưu %1$s.\n\n%2$s\n\nBản sao là bản lưu tại thời điểm chia sẻ. Chơi tiếp không cập nhật nó; hãy chia sẻ lại để làm mới bản sao.</string>
+    <string name="sync_share_copy">Sao chép liên kết</string>
+    <string name="sync_share_copied">Đã sao chép liên kết</string>
+    <string name="sync_share_send">Gửi liên kết</string>
+    <string name="sync_share_refresh">Cập nhật bằng bản lưu mới nhất</string>
+    <string name="sync_share_revoke">Dừng chia sẻ</string>
+    <string name="sync_share_revoke_confirm">Dừng chia sẻ bản lưu của %1$s? Liên kết sẽ ngừng hoạt động. Bản sao vẫn ở trong thư mục chia sẻ, và bản lưu gốc không bị ảnh hưởng.</string>
+    <string name="sync_share_revoked">Đã dừng chia sẻ</string>
+    <string name="sync_share_failed">Chia sẻ thất bại</string>
+    <string name="sync_share_need_consent">Chia sẻ cần thêm một quyền Google Drive nữa. Hãy đăng nhập lại từ mục tài khoản ở đầu màn hình này rồi thử lại.</string>
+</resources>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_policy_title">เมื่อไฟล์เดียวกันเปลี่ยนทั้งสองฝั่ง</string>
+    <string name="sync_battery_guard_title">ข้ามการซิงค์อัตโนมัติเมื่อแบตเตอรี่ต่ำ</string>
+    <string name="sync_battery_guard_summary">การซิงค์อัตโนมัติจะรอเมื่อแบตเตอรี่อยู่ที่ระดับด้านล่างหรือต่ำกว่า การซิงค์ด้วยตนเองยังใช้งานได้</string>
+    <string name="sync_battery_threshold_title">ระดับแบตเตอรี่ต่ำ</string>
+    <string name="sync_charging_only_title">ซิงค์อัตโนมัติเฉพาะขณะชาร์จ</string>
+    <string name="sync_charging_only_summary">การซิงค์อัตโนมัติจะรอจนกว่าอุปกรณ์กำลังชาร์จ การซิงค์ด้วยตนเองยังใช้งานได้</string>
+    <string name="sync_space_blocked">พื้นที่ว่างในปลายทางซิงค์ไม่พอ (ต้องการ %1$s, ว่าง %2$s) ไม่ได้ถ่ายโอนอะไรเลย</string>
+    <string name="sync_log_detail_space">พื้นที่ว่างในปลายทางซิงค์ไม่พอ</string>
+    <string name="sync_log_both">เก็บทั้งสองเวอร์ชันไว้</string>
+    <string name="sync_orphans_title">เซฟที่ไม่มีเกมในอุปกรณ์นี้</string>
+    <string name="sync_orphans_summary">แสดงและลบเซฟและสเตตที่ซิงค์ไว้ซึ่งเกมไม่อยู่ในอุปกรณ์นี้</string>
+    <string name="sync_orphans_empty">ไม่มีเซฟหรือสเตตที่ซิงค์ไว้ซึ่งขาดเกมในอุปกรณ์นี้</string>
+    <string name="sync_orphans_delete_confirm">ลบ %1$s จากปลายทางซิงค์หรือไม่? การดำเนินการนี้ไม่สามารถยกเลิกได้</string>
+    <string name="sync_orphans_deleted">ลบแล้ว</string>
+    <string name="sync_orphans_load_failed">โหลดรายการไม่ได้</string>
+    <string name="sync_orphans_delete_failed">ลบไม่ได้</string>
+    <string name="sync_orphans_delete">ลบ</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="sync_timing_entries">
+        <item>Chỉ khi mở ứng dụng</item>
+        <item>Chỉ khi thoát trò chơi</item>
+        <item>Khi mở và khi thoát trò chơi</item>
+    </string-array>
+    <string-array name="sync_timing_values">
+        <item>launch</item>
+        <item>game_end</item>
+        <item>both</item>
+    </string-array>
+</resources>

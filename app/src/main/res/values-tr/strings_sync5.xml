@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_test_title">Bağlantı testi</string>
+    <string name="sync_test_running">Bağlantı test ediliyor…</string>
+    <string name="sync_test_step_connect">Bağlan</string>
+    <string name="sync_test_step_write">Yaz</string>
+    <string name="sync_test_step_read">Geri oku</string>
+    <string name="sync_test_step_delete">Sil</string>
+    <string name="sync_test_ok">Tamam</string>
+    <string name="sync_test_failed">Başarısız — %1$s</string>
+    <string name="sync_browse_title">Eşitleme tarafındaki dosyalar</string>
+    <string name="sync_browse_empty">Burada dosya yok.</string>
+    <string name="sync_browse_failed">Dosyalar listelenemedi.</string>
+    <string name="sync_browse_delete">Sil</string>
+    <string name="sync_browse_delete_confirm">%1$s eşitleme tarafından silinsin mi? Bu cihazdaki kopya silinmez.</string>
+    <string name="sync_browse_deleted">Silindi.</string>
+    <string name="sync_browse_delete_failed">Silinemedi.</string>
+    <string name="sync_browse_other">Diğer</string>
+    <string name="sync_devices_title">Cihazlar</string>
+    <string name="sync_devices_empty">Henüz hiç cihaz eşitlemedi.</string>
+    <string name="sync_devices_this">bu cihaz</string>
+    <string name="sync_devices_cleanup_confirm">%1$s tarafından eklenen sürüm geçmişi kopyaları silinsin mi? Geçerli paylaşılan kayıtlar silinmez.</string>
+    <string name="sync_devices_cleanup_done">%1$d kopya silindi.</string>
+    <string name="sync_devices_cleanup_none">O cihaza ait kopya bulunamadı.</string>
+    <string name="sync_devices_failed">Temizleme başarısız oldu.</string>
+    <string name="sync_prune_title">Saklanacak sürümler</string>
+    <string name="sync_push_now">Şimdi gönder</string>
+    <string name="sync_pull_now">Şimdi indir</string>
+    <string name="sync_game_push_done">Gönderildi.</string>
+    <string name="sync_game_pull_done">İndirildi.</string>
+    <string name="sync_game_sync_failed">Aktarım başarısız oldu.</string>
+    <string name="sync_game_sync_none">Aktarılacak bir şey yok.</string>
+    <string name="sync_skew_notice">Saat uyarısı: bu cihazın saati eşitleme tarafından yaklaşık %1$d dakika farklı. Zaman damgası karşılaştırması hatalı olabilir.</string>
+    <string name="sync_log_skew">Saat farkı</string>
+</resources>

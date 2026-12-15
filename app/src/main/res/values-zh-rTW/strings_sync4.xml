@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_progress_running">同步中 — 還剩 %1$d 個：%2$s</string>
+    <string name="sync_progress_running_noname">同步中 — 還剩 %1$d 個</string>
+    <string name="sync_preview_title">同步預覽</string>
+    <string name="sync_preview_upload">上傳：%1$s</string>
+    <string name="sync_preview_download">下載：%1$s</string>
+    <string name="sync_preview_conflict">衝突（稍後選擇）：%1$s</string>
+    <string name="sync_preview_protected">受保護（保留在此裝置）：%1$s</string>
+    <string name="sync_preview_delete">在同步端刪除：%1$s</string>
+    <string name="sync_preview_none">所有內容均已同步。</string>
+    <string name="sync_preview_failed">無法檢查。請稍後再試。</string>
+    <string name="sync_preview_run">立即同步</string>
+    <string name="sync_preview_loading">正在檢查…</string>
+    <string name="sync_pause_title">僅在此裝置暫停同步</string>
+    <string name="sync_pause_summary">僅停止此裝置上的自動同步。登入和設定會保留。</string>
+    <string name="sync_paused_note">已在此裝置暫停</string>
+    <string name="sync_protect_game">保護此遊戲的存檔不被同步覆寫</string>
+    <string name="sync_unprotect_game">取消存檔保護</string>
+    <string name="sync_state_protected">此遊戲的存檔已受保護，不會被同步覆寫。</string>
+    <string name="sync_interval_title">同步間隔</string>
+    <string name="sync_launch_warn_title">同步尚未完成</string>
+    <string name="sync_launch_warn_message">%1$s 有尚未同步的變更或同步衝突。仍要開始遊戲嗎？</string>
+    <string name="sync_launch_warn_play">開始遊戲</string>
+    <string name="sync_backend_folder">資料夾</string>
+    <string name="sync_log_protect">已保留（受保護）</string>
+    <string name="sync_restore_folder_title">從資料夾還原</string>
+    <string name="folder_screen_title">資料夾同步</string>
+    <string name="folder_screen_summary">與您選擇的資料夾同步</string>
+    <string name="folder_select_title">同步資料夾</string>
+    <string name="folder_not_set">未選擇</string>
+</resources>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_test_title">Перевірка підключення</string>
+    <string name="sync_test_running">Перевірка підключення…</string>
+    <string name="sync_test_step_connect">Підключення</string>
+    <string name="sync_test_step_write">Запис</string>
+    <string name="sync_test_step_read">Зчитування</string>
+    <string name="sync_test_step_delete">Видалення</string>
+    <string name="sync_test_ok">OK</string>
+    <string name="sync_test_failed">Помилка — %1$s</string>
+    <string name="sync_browse_title">Файли на боці синхронізації</string>
+    <string name="sync_browse_empty">Тут немає файлів.</string>
+    <string name="sync_browse_failed">Не вдалося отримати список файлів.</string>
+    <string name="sync_browse_delete">Видалити</string>
+    <string name="sync_browse_delete_confirm">Видалити %1$s на боці синхронізації? Копія на цьому пристрої не видаляється.</string>
+    <string name="sync_browse_deleted">Видалено.</string>
+    <string name="sync_browse_delete_failed">Не вдалося видалити.</string>
+    <string name="sync_browse_other">Інше</string>
+    <string name="sync_devices_title">Пристрої</string>
+    <string name="sync_devices_empty">Жоден пристрій ще не синхронізувався.</string>
+    <string name="sync_devices_this">цей пристрій</string>
+    <string name="sync_devices_cleanup_confirm">Видалити копії історії версій, внесені пристроєм %1$s? Поточні спільні збереження не видаляються.</string>
+    <string name="sync_devices_cleanup_done">Видалено копій: %1$d.</string>
+    <string name="sync_devices_cleanup_none">Копій цього пристрою не знайдено.</string>
+    <string name="sync_devices_failed">Очищення не вдалося.</string>
+    <string name="sync_prune_title">Зберігати версій</string>
+    <string name="sync_push_now">Надіслати зараз</string>
+    <string name="sync_pull_now">Завантажити зараз</string>
+    <string name="sync_game_push_done">Надіслано.</string>
+    <string name="sync_game_pull_done">Завантажено.</string>
+    <string name="sync_game_sync_failed">Передача не вдалася.</string>
+    <string name="sync_game_sync_none">Нема чого передавати.</string>
+    <string name="sync_skew_notice">Попередження про час: годинник цього пристрою відрізняється від боку синхронізації приблизно на %1$d хв. Порівняння міток часу може працювати неправильно.</string>
+    <string name="sync_log_skew">Розбіжність годинника</string>
+</resources>

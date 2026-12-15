@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_test_title">Connection test</string>
+    <string name="sync_test_running">Testing the connection…</string>
+    <string name="sync_test_step_connect">Connect</string>
+    <string name="sync_test_step_write">Write</string>
+    <string name="sync_test_step_read">Read back</string>
+    <string name="sync_test_step_delete">Delete</string>
+    <string name="sync_test_ok">OK</string>
+    <string name="sync_test_failed">Failed — %1$s</string>
+    <string name="sync_browse_title">Files on the sync side</string>
+    <string name="sync_browse_empty">No files here.</string>
+    <string name="sync_browse_failed">Could not list the files.</string>
+    <string name="sync_browse_delete">Delete</string>
+    <string name="sync_browse_delete_confirm">Delete %1$s from the sync side? The copy on this device is not deleted.</string>
+    <string name="sync_browse_deleted">Deleted.</string>
+    <string name="sync_browse_delete_failed">Could not delete it.</string>
+    <string name="sync_browse_other">Other</string>
+    <string name="sync_devices_title">Devices</string>
+    <string name="sync_devices_empty">No device has synced yet.</string>
+    <string name="sync_devices_this">this device</string>
+    <string name="sync_devices_cleanup_confirm">Delete the version-history copies that %1$s contributed? The current shared saves are not deleted.</string>
+    <string name="sync_devices_cleanup_done">Deleted %1$d copies.</string>
+    <string name="sync_devices_cleanup_none">No copies from that device were found.</string>
+    <string name="sync_devices_failed">The cleanup failed.</string>
+    <string name="sync_prune_title">Versions to keep</string>
+    <string name="sync_push_now">Upload now</string>
+    <string name="sync_pull_now">Download now</string>
+    <string name="sync_game_push_done">Uploaded.</string>
+    <string name="sync_game_pull_done">Downloaded.</string>
+    <string name="sync_game_sync_failed">The transfer failed.</string>
+    <string name="sync_game_sync_none">Nothing to transfer.</string>
+    <string name="sync_skew_notice">Clock warning: this device\'s clock differs from the sync side by about %1$d minutes. Timestamps may be compared incorrectly.</string>
+    <string name="sync_log_skew">Clock skew</string>
+</resources>

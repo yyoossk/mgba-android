@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_test_title">Kiểm tra kết nối</string>
+    <string name="sync_test_running">Đang kiểm tra kết nối…</string>
+    <string name="sync_test_step_connect">Kết nối</string>
+    <string name="sync_test_step_write">Ghi</string>
+    <string name="sync_test_step_read">Đọc lại</string>
+    <string name="sync_test_step_delete">Xóa</string>
+    <string name="sync_test_ok">OK</string>
+    <string name="sync_test_failed">Thất bại — %1$s</string>
+    <string name="sync_browse_title">Tệp ở phía đồng bộ</string>
+    <string name="sync_browse_empty">Không có tệp ở đây.</string>
+    <string name="sync_browse_failed">Không thể liệt kê các tệp.</string>
+    <string name="sync_browse_delete">Xóa</string>
+    <string name="sync_browse_delete_confirm">Xóa %1$s ở phía đồng bộ? Bản sao trên thiết bị này sẽ không bị xóa.</string>
+    <string name="sync_browse_deleted">Đã xóa.</string>
+    <string name="sync_browse_delete_failed">Không thể xóa.</string>
+    <string name="sync_browse_other">Khác</string>
+    <string name="sync_devices_title">Thiết bị</string>
+    <string name="sync_devices_empty">Chưa có thiết bị nào đồng bộ.</string>
+    <string name="sync_devices_this">thiết bị này</string>
+    <string name="sync_devices_cleanup_confirm">Xóa các bản sao lịch sử phiên bản do %1$s đóng góp? Các bản lưu dùng chung hiện tại sẽ không bị xóa.</string>
+    <string name="sync_devices_cleanup_done">Đã xóa %1$d bản sao.</string>
+    <string name="sync_devices_cleanup_none">Không tìm thấy bản sao của thiết bị đó.</string>
+    <string name="sync_devices_failed">Dọn dẹp thất bại.</string>
+    <string name="sync_prune_title">Số phiên bản giữ lại</string>
+    <string name="sync_push_now">Tải lên ngay</string>
+    <string name="sync_pull_now">Tải xuống ngay</string>
+    <string name="sync_game_push_done">Đã tải lên.</string>
+    <string name="sync_game_pull_done">Đã tải xuống.</string>
+    <string name="sync_game_sync_failed">Truyền thất bại.</string>
+    <string name="sync_game_sync_none">Không có gì để truyền.</string>
+    <string name="sync_skew_notice">Cảnh báo đồng hồ: đồng hồ của thiết bị này lệch so với phía đồng bộ khoảng %1$d phút. Việc so sánh dấu thời gian có thể không chính xác.</string>
+    <string name="sync_log_skew">Lệch đồng hồ</string>
+</resources>

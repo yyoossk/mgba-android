@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_policy_title">Коли один файл змінився з обох боків</string>
+    <string name="sync_battery_guard_title">Пропускати автосинхронізацію за низького заряду</string>
+    <string name="sync_battery_guard_summary">Автоматична синхронізація чекає, доки заряд батареї на рівні нижче або менше. Ручна синхронізація надалі працює.</string>
+    <string name="sync_battery_threshold_title">Поріг низького заряду</string>
+    <string name="sync_charging_only_title">Автосинхронізація лише під час заряджання</string>
+    <string name="sync_charging_only_summary">Автоматична синхронізація чекає, доки пристрій не почне заряджатися. Ручна синхронізація надалі працює.</string>
+    <string name="sync_space_blocked">Недостатньо вільного місця в місці синхронізації (потрібно %1$s, вільно %2$s). Нічого не передано.</string>
+    <string name="sync_log_detail_space">Недостатньо вільного місця в місці синхронізації</string>
+    <string name="sync_log_both">Збережено обидві версії</string>
+    <string name="sync_orphans_title">Збереження без гри на цьому пристрої</string>
+    <string name="sync_orphans_summary">Показує та видаляє синхронізовані збереження й стани, чиєї гри немає на цьому пристрої</string>
+    <string name="sync_orphans_empty">Немає синхронізованих збережень або станів без своєї гри на цьому пристрої.</string>
+    <string name="sync_orphans_delete_confirm">Видалити %1$s із місця синхронізації? Це не можна скасувати.</string>
+    <string name="sync_orphans_deleted">Видалено</string>
+    <string name="sync_orphans_load_failed">Не вдалося завантажити список</string>
+    <string name="sync_orphans_delete_failed">Не вдалося видалити</string>
+    <string name="sync_orphans_delete">Видалити</string>
+</resources>

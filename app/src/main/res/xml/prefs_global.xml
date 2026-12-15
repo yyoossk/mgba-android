@@ -221,8 +221,36 @@
     <PreferenceScreen app:key="scr_cloud" app:title="@string/pg_scr_cloud_title" app:summary="@string/pg_scr_cloud_summary">
         <PreferenceCategory app:title="@string/pg_cat_cloud">
             <Preference app:key="cloudAccount" app:title="@string/cloud_account_title" />
+            <Preference app:key="cloudAccountSwitch" app:title="@string/sync_account_switch_title" app:summary="@string/sync_account_switch_pending" />
             <SwitchPreferenceCompat app:key="cloudAuto" app:title="@string/cloud_auto_title" app:summary="@string/cloud_auto_summary" app:defaultValue="true" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="cloudSyncSaves" app:title="@string/sync_cat_saves" app:defaultValue="true" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="cloudSyncStates" app:title="@string/sync_cat_states" app:defaultValue="true" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="cloudSyncSettings" app:title="@string/sync_cat_settings" app:defaultValue="true" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="cloudSyncCheats" app:title="@string/sync_cat_cheats" app:defaultValue="true" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="cloudSyncPlugins" app:title="@string/sync_cat_plugins" app:defaultValue="true" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="cloudSyncShots" app:title="@string/sync_cat_screenshots" app:defaultValue="true" app:persistent="false" />
+            <ListPreference app:key="cloudTiming" app:title="@string/sync_timing_title" app:entries="@array/sync_timing_entries" app:entryValues="@array/sync_timing_values" app:defaultValue="both" app:useSimpleSummaryProvider="true" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="cloudWifiOnly" app:title="@string/sync_wifi_only_title" app:summary="@string/sync_wifi_only_summary" app:defaultValue="false" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="cloudDeleteSync" app:title="@string/sync_delete_title" app:summary="@string/sync_delete_summary" app:defaultValue="false" app:persistent="false" />
+            <ListPreference app:key="cloudGrace" app:title="@string/sync_grace_title" app:summary="@string/sync_grace_summary" app:entries="@array/sync_grace_entries" app:entryValues="@array/sync_grace_values" app:defaultValue="-1" app:persistent="false" />
+            <ListPreference app:key="cloudConflictPolicy" app:title="@string/sync_policy_title" app:entries="@array/sync_policy_entries" app:entryValues="@array/sync_policy_values" app:defaultValue="popup" app:useSimpleSummaryProvider="true" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="cloudBatteryGuard" app:title="@string/sync_battery_guard_title" app:summary="@string/sync_battery_guard_summary" app:defaultValue="false" app:persistent="false" />
+            <ListPreference app:key="cloudBatteryThreshold" app:title="@string/sync_battery_threshold_title" app:entries="@array/sync_battery_threshold_entries" app:entryValues="@array/sync_battery_threshold_values" app:defaultValue="20" app:useSimpleSummaryProvider="true" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="cloudChargingOnly" app:title="@string/sync_charging_only_title" app:summary="@string/sync_charging_only_summary" app:defaultValue="false" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="cloudPause" app:title="@string/sync_pause_title" app:summary="@string/sync_pause_summary" app:defaultValue="false" app:persistent="false" />
+            <ListPreference app:key="cloudInterval" app:title="@string/sync_interval_title" app:entries="@array/sync_interval_entries" app:entryValues="@array/sync_interval_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" app:persistent="false" />
+            <Preference app:key="cloudPreview" app:title="@string/sync_preview_title" />
             <Preference app:key="cloudSyncNow" app:title="@string/cloud_now_title" />
+            <Preference app:key="cloudUsage" app:title="@string/sync_usage_title" />
+            <Preference app:key="cloudSyncLog" app:title="@string/sync_log_title" />
+            <Preference app:key="cloudOrphans" app:title="@string/sync_orphans_title" app:summary="@string/sync_orphans_summary" />
+            <Preference app:key="cloudRestore" app:title="@string/sync_restore_cloud_title" app:summary="@string/sync_restore_summary" />
+            <Preference app:key="cloudHistory" app:title="@string/sync_history_title" />
+            <Preference app:key="cloudTest" app:title="@string/sync_test_title" />
+            <Preference app:key="cloudBrowse" app:title="@string/sync_browse_title" />
+            <Preference app:key="cloudDevices" app:title="@string/sync_devices_title" />
+            <Preference app:key="cloudShare" app:title="@string/sync_share_title" app:summary="@string/sync_share_summary" />
+            <ListPreference app:key="cloudHistoryKeep" app:title="@string/sync_prune_title" app:entries="@array/sync_prune_entries" app:entryValues="@array/sync_prune_values" app:defaultValue="10" app:useSimpleSummaryProvider="true" app:persistent="false" />
         </PreferenceCategory>
     </PreferenceScreen>
     <PreferenceScreen app:key="scr_nas" app:title="@string/pg_scr_nas_title" app:summary="@string/pg_scr_nas_summary">
@@ -230,10 +258,67 @@
             <Preference app:key="nasServers" app:title="@string/nas_servers_title" />
             <Preference app:key="nasRemoveServer" app:title="@string/nas_remove_server_title" />
             <EditTextPreference app:key="nasPath" app:title="@string/nas_path_title" app:dialogTitle="@string/nas_path_title" />
-            <Preference app:key="nasConnect" app:title="@string/nas_connect_title" />
             <Preference app:key="nasStatus" app:title="@string/nas_status_title" />
             <SwitchPreferenceCompat app:key="nasAuto" app:title="@string/nas_auto_title" app:summary="@string/nas_auto_summary" app:defaultValue="true" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="nasSyncSaves" app:title="@string/sync_cat_saves" app:defaultValue="true" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="nasSyncStates" app:title="@string/sync_cat_states" app:defaultValue="true" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="nasSyncSettings" app:title="@string/sync_cat_settings" app:defaultValue="true" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="nasSyncCheats" app:title="@string/sync_cat_cheats" app:defaultValue="true" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="nasSyncPlugins" app:title="@string/sync_cat_plugins" app:defaultValue="true" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="nasSyncShots" app:title="@string/sync_cat_screenshots" app:defaultValue="true" app:persistent="false" />
+            <ListPreference app:key="nasTiming" app:title="@string/sync_timing_title" app:entries="@array/sync_timing_entries" app:entryValues="@array/sync_timing_values" app:defaultValue="both" app:useSimpleSummaryProvider="true" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="nasWifiOnly" app:title="@string/sync_wifi_only_title" app:summary="@string/sync_wifi_only_summary" app:defaultValue="false" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="nasDeleteSync" app:title="@string/sync_delete_title" app:summary="@string/sync_delete_summary" app:defaultValue="false" app:persistent="false" />
+            <ListPreference app:key="nasGrace" app:title="@string/sync_grace_title" app:summary="@string/sync_grace_summary" app:entries="@array/sync_grace_entries" app:entryValues="@array/sync_grace_values" app:defaultValue="-1" app:persistent="false" />
+            <ListPreference app:key="nasConflictPolicy" app:title="@string/sync_policy_title" app:entries="@array/sync_policy_entries" app:entryValues="@array/sync_policy_values" app:defaultValue="popup" app:useSimpleSummaryProvider="true" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="nasBatteryGuard" app:title="@string/sync_battery_guard_title" app:summary="@string/sync_battery_guard_summary" app:defaultValue="false" app:persistent="false" />
+            <ListPreference app:key="nasBatteryThreshold" app:title="@string/sync_battery_threshold_title" app:entries="@array/sync_battery_threshold_entries" app:entryValues="@array/sync_battery_threshold_values" app:defaultValue="20" app:useSimpleSummaryProvider="true" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="nasChargingOnly" app:title="@string/sync_charging_only_title" app:summary="@string/sync_charging_only_summary" app:defaultValue="false" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="nasPause" app:title="@string/sync_pause_title" app:summary="@string/sync_pause_summary" app:defaultValue="false" app:persistent="false" />
+            <ListPreference app:key="nasInterval" app:title="@string/sync_interval_title" app:entries="@array/sync_interval_entries" app:entryValues="@array/sync_interval_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" app:persistent="false" />
+            <Preference app:key="nasPreview" app:title="@string/sync_preview_title" />
             <Preference app:key="nasSyncNow" app:title="@string/cloud_now_title" />
+            <Preference app:key="nasUsage" app:title="@string/sync_usage_title" />
+            <Preference app:key="nasSyncLog" app:title="@string/sync_log_title" />
+            <Preference app:key="nasOrphans" app:title="@string/sync_orphans_title" app:summary="@string/sync_orphans_summary" />
+            <Preference app:key="nasRestore" app:title="@string/sync_restore_nas_title" app:summary="@string/sync_restore_summary" />
+            <Preference app:key="nasHistory" app:title="@string/sync_history_title" />
+            <Preference app:key="nasTest" app:title="@string/sync_test_title" />
+            <Preference app:key="nasBrowse" app:title="@string/sync_browse_title" />
+            <Preference app:key="nasDevices" app:title="@string/sync_devices_title" />
+            <ListPreference app:key="nasHistoryKeep" app:title="@string/sync_prune_title" app:entries="@array/sync_prune_entries" app:entryValues="@array/sync_prune_values" app:defaultValue="10" app:useSimpleSummaryProvider="true" app:persistent="false" />
+        </PreferenceCategory>
+    </PreferenceScreen>
+    <PreferenceScreen app:key="scr_folder" app:title="@string/folder_screen_title" app:summary="@string/folder_screen_summary">
+        <PreferenceCategory app:title="@string/folder_screen_title">
+            <Preference app:key="folderSelect" app:title="@string/folder_select_title" />
+            <SwitchPreferenceCompat app:key="folderAuto" app:title="@string/nas_auto_title" app:summary="@string/nas_auto_summary" app:defaultValue="true" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="folderSyncSaves" app:title="@string/sync_cat_saves" app:defaultValue="true" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="folderSyncStates" app:title="@string/sync_cat_states" app:defaultValue="true" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="folderSyncSettings" app:title="@string/sync_cat_settings" app:defaultValue="true" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="folderSyncCheats" app:title="@string/sync_cat_cheats" app:defaultValue="true" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="folderSyncPlugins" app:title="@string/sync_cat_plugins" app:defaultValue="true" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="folderSyncShots" app:title="@string/sync_cat_screenshots" app:defaultValue="true" app:persistent="false" />
+            <ListPreference app:key="folderTiming" app:title="@string/sync_timing_title" app:entries="@array/sync_timing_entries" app:entryValues="@array/sync_timing_values" app:defaultValue="both" app:useSimpleSummaryProvider="true" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="folderWifiOnly" app:title="@string/sync_wifi_only_title" app:summary="@string/sync_wifi_only_summary" app:defaultValue="false" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="folderDeleteSync" app:title="@string/sync_delete_title" app:summary="@string/sync_delete_summary" app:defaultValue="false" app:persistent="false" />
+            <ListPreference app:key="folderGrace" app:title="@string/sync_grace_title" app:summary="@string/sync_grace_summary" app:entries="@array/sync_grace_entries" app:entryValues="@array/sync_grace_values" app:defaultValue="-1" app:persistent="false" />
+            <ListPreference app:key="folderConflictPolicy" app:title="@string/sync_policy_title" app:entries="@array/sync_policy_entries" app:entryValues="@array/sync_policy_values" app:defaultValue="popup" app:useSimpleSummaryProvider="true" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="folderBatteryGuard" app:title="@string/sync_battery_guard_title" app:summary="@string/sync_battery_guard_summary" app:defaultValue="false" app:persistent="false" />
+            <ListPreference app:key="folderBatteryThreshold" app:title="@string/sync_battery_threshold_title" app:entries="@array/sync_battery_threshold_entries" app:entryValues="@array/sync_battery_threshold_values" app:defaultValue="20" app:useSimpleSummaryProvider="true" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="folderChargingOnly" app:title="@string/sync_charging_only_title" app:summary="@string/sync_charging_only_summary" app:defaultValue="false" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="folderPause" app:title="@string/sync_pause_title" app:summary="@string/sync_pause_summary" app:defaultValue="false" app:persistent="false" />
+            <ListPreference app:key="folderInterval" app:title="@string/sync_interval_title" app:entries="@array/sync_interval_entries" app:entryValues="@array/sync_interval_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" app:persistent="false" />
+            <Preference app:key="folderPreview" app:title="@string/sync_preview_title" />
+            <Preference app:key="folderSyncNow" app:title="@string/cloud_now_title" />
+            <Preference app:key="folderSyncLog" app:title="@string/sync_log_title" />
+            <Preference app:key="folderOrphans" app:title="@string/sync_orphans_title" app:summary="@string/sync_orphans_summary" />
+            <Preference app:key="folderRestore" app:title="@string/sync_restore_folder_title" app:summary="@string/sync_restore_summary" />
+            <Preference app:key="folderHistory" app:title="@string/sync_history_title" />
+            <Preference app:key="folderTest" app:title="@string/sync_test_title" />
+            <Preference app:key="folderBrowse" app:title="@string/sync_browse_title" />
+            <Preference app:key="folderDevices" app:title="@string/sync_devices_title" />
+            <ListPreference app:key="folderHistoryKeep" app:title="@string/sync_prune_title" app:entries="@array/sync_prune_entries" app:entryValues="@array/sync_prune_values" app:defaultValue="10" app:useSimpleSummaryProvider="true" app:persistent="false" />
         </PreferenceCategory>
     </PreferenceScreen>
     <PreferenceScreen app:key="scr_files" app:title="@string/pg_scr_files_title" app:summary="@string/pg_scr_files_summary">

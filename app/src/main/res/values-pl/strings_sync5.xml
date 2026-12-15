@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_test_title">Test połączenia</string>
+    <string name="sync_test_running">Testowanie połączenia…</string>
+    <string name="sync_test_step_connect">Połączenie</string>
+    <string name="sync_test_step_write">Zapis</string>
+    <string name="sync_test_step_read">Odczyt zwrotny</string>
+    <string name="sync_test_step_delete">Usuwanie</string>
+    <string name="sync_test_ok">OK</string>
+    <string name="sync_test_failed">Niepowodzenie — %1$s</string>
+    <string name="sync_browse_title">Pliki po stronie synchronizacji</string>
+    <string name="sync_browse_empty">Nie ma tu plików.</string>
+    <string name="sync_browse_failed">Nie udało się wyświetlić plików.</string>
+    <string name="sync_browse_delete">Usuń</string>
+    <string name="sync_browse_delete_confirm">Usunąć %1$s po stronie synchronizacji? Kopia na tym urządzeniu nie zostanie usunięta.</string>
+    <string name="sync_browse_deleted">Usunięto.</string>
+    <string name="sync_browse_delete_failed">Nie udało się usunąć.</string>
+    <string name="sync_browse_other">Inne</string>
+    <string name="sync_devices_title">Urządzenia</string>
+    <string name="sync_devices_empty">Żadne urządzenie jeszcze się nie synchronizowało.</string>
+    <string name="sync_devices_this">to urządzenie</string>
+    <string name="sync_devices_cleanup_confirm">Usunąć kopie historii wersji wniesione przez %1$s? Bieżące wspólne zapisy nie zostaną usunięte.</string>
+    <string name="sync_devices_cleanup_done">Usunięto kopii: %1$d.</string>
+    <string name="sync_devices_cleanup_none">Nie znaleziono kopii tego urządzenia.</string>
+    <string name="sync_devices_failed">Czyszczenie nie powiodło się.</string>
+    <string name="sync_prune_title">Wersje do zachowania</string>
+    <string name="sync_push_now">Wyślij teraz</string>
+    <string name="sync_pull_now">Pobierz teraz</string>
+    <string name="sync_game_push_done">Wysłano.</string>
+    <string name="sync_game_pull_done">Pobrano.</string>
+    <string name="sync_game_sync_failed">Transfer nie powiódł się.</string>
+    <string name="sync_game_sync_none">Nie ma nic do przesłania.</string>
+    <string name="sync_skew_notice">Ostrzeżenie o zegarze: zegar tego urządzenia różni się od strony synchronizacji o około %1$d minut. Porównywanie znaczników czasu może działać błędnie.</string>
+    <string name="sync_log_skew">Różnica zegara</string>
+</resources>

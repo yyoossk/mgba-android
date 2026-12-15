@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_share_title">Bir kaydı paylaş</string>
+    <string name="sync_share_summary">Bir kaydın kopyasını Drive hesabınıza koyup bağlantı alın</string>
+    <string name="sync_share_empty">Bu cihazda paylaşılacak kayıt yok.</string>
+    <string name="sync_share_no_save">Bu oyunun bu cihazda kaydı yok.</string>
+    <string name="sync_share_explain">%1$s kaydının bir kopyası, Google Drive hesabınızdaki “mGBA shared saves” klasörüne yüklenecek. Bağlantıya sahip olan herkes indirebilir.\n\nAsıl kayıt değişmez ve oynamaya devam etmek kopyayı güncellemez.</string>
+    <string name="sync_share_action">Paylaş</string>
+    <string name="sync_share_shared_message">Bu bağlantıya sahip olan herkes %1$s kaydının bir kopyasını indirebilir.\n\n%2$s\n\nKopya, paylaşıldığı andaki kayıttır. Oynamaya devam etmek onu güncellemez; kopyayı yenilemek için yeniden paylaşın.</string>
+    <string name="sync_share_copy">Bağlantıyı kopyala</string>
+    <string name="sync_share_copied">Bağlantı kopyalandı</string>
+    <string name="sync_share_send">Bağlantıyı gönder</string>
+    <string name="sync_share_refresh">En son kayıtla güncelle</string>
+    <string name="sync_share_revoke">Paylaşımı durdur</string>
+    <string name="sync_share_revoke_confirm">%1$s kaydının paylaşımı durdurulsun mu? Bağlantı çalışmaz hale gelir. Kopya paylaşılan klasörde kalır ve asıl kayıt etkilenmez.</string>
+    <string name="sync_share_revoked">Paylaşım durduruldu</string>
+    <string name="sync_share_failed">Paylaşım başarısız oldu</string>
+    <string name="sync_share_need_consent">Paylaşım için bir Google Drive izni daha gerekiyor. Bu ekranın üst kısmındaki hesap öğesinden yeniden oturum açıp tekrar deneyin.</string>
+</resources>

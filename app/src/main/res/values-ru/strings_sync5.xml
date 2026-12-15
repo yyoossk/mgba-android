@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_test_title">Проверка подключения</string>
+    <string name="sync_test_running">Проверка подключения…</string>
+    <string name="sync_test_step_connect">Подключение</string>
+    <string name="sync_test_step_write">Запись</string>
+    <string name="sync_test_step_read">Чтение обратно</string>
+    <string name="sync_test_step_delete">Удаление</string>
+    <string name="sync_test_ok">OK</string>
+    <string name="sync_test_failed">Ошибка — %1$s</string>
+    <string name="sync_browse_title">Файлы на стороне синхронизации</string>
+    <string name="sync_browse_empty">Здесь нет файлов.</string>
+    <string name="sync_browse_failed">Не удалось получить список файлов.</string>
+    <string name="sync_browse_delete">Удалить</string>
+    <string name="sync_browse_delete_confirm">Удалить %1$s на стороне синхронизации? Копия на этом устройстве не удаляется.</string>
+    <string name="sync_browse_deleted">Удалено.</string>
+    <string name="sync_browse_delete_failed">Не удалось удалить.</string>
+    <string name="sync_browse_other">Прочее</string>
+    <string name="sync_devices_title">Устройства</string>
+    <string name="sync_devices_empty">Ещё ни одно устройство не синхронизировалось.</string>
+    <string name="sync_devices_this">это устройство</string>
+    <string name="sync_devices_cleanup_confirm">Удалить копии истории версий, внесённые устройством %1$s? Текущие общие сохранения не удаляются.</string>
+    <string name="sync_devices_cleanup_done">Удалено копий: %1$d.</string>
+    <string name="sync_devices_cleanup_none">Копии этого устройства не найдены.</string>
+    <string name="sync_devices_failed">Очистка не удалась.</string>
+    <string name="sync_prune_title">Хранить версий</string>
+    <string name="sync_push_now">Отправить сейчас</string>
+    <string name="sync_pull_now">Загрузить сейчас</string>
+    <string name="sync_game_push_done">Отправлено.</string>
+    <string name="sync_game_pull_done">Загружено.</string>
+    <string name="sync_game_sync_failed">Передача не удалась.</string>
+    <string name="sync_game_sync_none">Нечего передавать.</string>
+    <string name="sync_skew_notice">Предупреждение о времени: часы этого устройства отличаются от стороны синхронизации примерно на %1$d мин. Сравнение меток времени может работать неверно.</string>
+    <string name="sync_log_skew">Расхождение часов</string>
+</resources>

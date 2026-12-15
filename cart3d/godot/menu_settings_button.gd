@@ -38,7 +38,13 @@ static func apply_size(gear_btn: Button, square: bool) -> void:
 	var w := 76.8 if square else 48.0
 	var h := 89.6 if square else 56.0
 	var circle_d := 44.8 if square else 28.0
-	var glyph := 26.88 if square else 16.8
+	apply_rect(gear_btn, w, h, circle_d)
+
+# ボタンの大きさを直接指定して適用する（アプリ側で実物のツールバーを測った
+# 配置が届いたとき用。値は棚の単位）。円の直径から字形は 0.6 倍で出す
+# （シンプル側の歯車の字形＝円の 36/60 と同じ比率）
+static func apply_rect(gear_btn: Button, w: float, h: float, circle_d: float) -> void:
+	var glyph := circle_d * 0.6
 	gear_btn.size = Vector2(w, h)
 	var gs := StyleBoxEmpty.new()
 	gs.content_margin_left = (w - glyph) / 2.0
