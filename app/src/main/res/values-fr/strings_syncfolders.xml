@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_items_title">Éléments à synchroniser</string>
+    <string name="sync_items_count">%1$d/%2$d</string>
+    <string name="nas_folder_title">Dossier de synchronisation</string>
+    <string name="nas_folder_choose">Choisir un dossier</string>
+    <string name="nas_folder_use_here">Utiliser ce dossier</string>
+    <string name="nas_folder_parent">Dossier parent</string>
+    <string name="nas_folder_loading">Chargement…</string>
+    <string name="nas_folder_empty">Aucun dossier</string>
+    <string name="nas_folder_done">Dossier de synchronisation : %1$s</string>
+    <string name="sync_connected">Connecté</string>
+</resources>

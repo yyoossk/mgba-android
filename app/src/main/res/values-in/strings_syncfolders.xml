@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_items_title">Yang disinkronkan</string>
+    <string name="sync_items_count">%1$d/%2$d</string>
+    <string name="nas_folder_title">Folder sinkronisasi</string>
+    <string name="nas_folder_choose">Pilih folder</string>
+    <string name="nas_folder_use_here">Gunakan folder ini</string>
+    <string name="nas_folder_parent">Folder induk</string>
+    <string name="nas_folder_loading">Memuat…</string>
+    <string name="nas_folder_empty">Tidak ada folder</string>
+    <string name="nas_folder_done">Folder sinkronisasi: %1$s</string>
+    <string name="sync_connected">Terhubung</string>
+</resources>

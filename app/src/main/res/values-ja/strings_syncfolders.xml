@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_items_title">同期するもの</string>
+    <string name="sync_items_count">%1$d/%2$d</string>
+    <string name="nas_folder_title">同期するフォルダ</string>
+    <string name="nas_folder_choose">フォルダを選ぶ</string>
+    <string name="nas_folder_use_here">このフォルダにする</string>
+    <string name="nas_folder_parent">上のフォルダ</string>
+    <string name="nas_folder_loading">読み込んでいます…</string>
+    <string name="nas_folder_empty">フォルダがありません</string>
+    <string name="nas_folder_done">同期先フォルダ：%1$s</string>
+    <string name="sync_connected">接続しています</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_items_title">O que sincronizar</string>
+    <string name="sync_items_count">%1$d/%2$d</string>
+    <string name="nas_folder_title">Pasta de sincronização</string>
+    <string name="nas_folder_choose">Escolher uma pasta</string>
+    <string name="nas_folder_use_here">Usar esta pasta</string>
+    <string name="nas_folder_parent">Pasta superior</string>
+    <string name="nas_folder_loading">Carregando…</string>
+    <string name="nas_folder_empty">Nenhuma pasta</string>
+    <string name="nas_folder_done">Pasta de sincronização: %1$s</string>
+    <string name="sync_connected">Conectado</string>
+</resources>

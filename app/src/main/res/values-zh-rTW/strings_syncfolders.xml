@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_items_title">同步內容</string>
+    <string name="sync_items_count">%1$d/%2$d</string>
+    <string name="nas_folder_title">同步資料夾</string>
+    <string name="nas_folder_choose">選擇資料夾</string>
+    <string name="nas_folder_use_here">使用此資料夾</string>
+    <string name="nas_folder_parent">上層資料夾</string>
+    <string name="nas_folder_loading">正在載入…</string>
+    <string name="nas_folder_empty">沒有資料夾</string>
+    <string name="nas_folder_done">同步資料夾：%1$s</string>
+    <string name="sync_connected">已連線</string>
+</resources>

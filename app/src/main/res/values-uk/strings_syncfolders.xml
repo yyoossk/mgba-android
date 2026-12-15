@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_items_title">Що синхронізувати</string>
+    <string name="sync_items_count">%1$d/%2$d</string>
+    <string name="nas_folder_title">Папка синхронізації</string>
+    <string name="nas_folder_choose">Виберіть папку</string>
+    <string name="nas_folder_use_here">Використати цю папку</string>
+    <string name="nas_folder_parent">Батьківська папка</string>
+    <string name="nas_folder_loading">Завантаження…</string>
+    <string name="nas_folder_empty">Немає папок</string>
+    <string name="nas_folder_done">Папка синхронізації: %1$s</string>
+    <string name="sync_connected">Підключено</string>
+</resources>

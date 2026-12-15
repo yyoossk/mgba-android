@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_items_title">동기화 항목</string>
+    <string name="sync_items_count">%1$d/%2$d</string>
+    <string name="nas_folder_title">동기화 폴더</string>
+    <string name="nas_folder_choose">폴더 선택</string>
+    <string name="nas_folder_use_here">이 폴더 사용</string>
+    <string name="nas_folder_parent">상위 폴더</string>
+    <string name="nas_folder_loading">불러오는 중…</string>
+    <string name="nas_folder_empty">폴더가 없습니다</string>
+    <string name="nas_folder_done">동기화 폴더: %1$s</string>
+    <string name="sync_connected">연결됨</string>
+</resources>

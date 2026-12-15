@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_items_title">Senkronize edilecekler</string>
+    <string name="sync_items_count">%1$d/%2$d</string>
+    <string name="nas_folder_title">Senkronizasyon klasörü</string>
+    <string name="nas_folder_choose">Klasör seç</string>
+    <string name="nas_folder_use_here">Bu klasörü kullan</string>
+    <string name="nas_folder_parent">Üst klasör</string>
+    <string name="nas_folder_loading">Yükleniyor…</string>
+    <string name="nas_folder_empty">Klasör yok</string>
+    <string name="nas_folder_done">Senkronizasyon klasörü: %1$s</string>
+    <string name="sync_connected">Bağlandı</string>
+</resources>

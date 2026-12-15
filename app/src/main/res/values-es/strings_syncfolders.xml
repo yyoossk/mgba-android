@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_items_title">Qué sincronizar</string>
+    <string name="sync_items_count">%1$d/%2$d</string>
+    <string name="nas_folder_title">Carpeta de sincronización</string>
+    <string name="nas_folder_choose">Elegir una carpeta</string>
+    <string name="nas_folder_use_here">Usar esta carpeta</string>
+    <string name="nas_folder_parent">Carpeta superior</string>
+    <string name="nas_folder_loading">Cargando…</string>
+    <string name="nas_folder_empty">No hay carpetas</string>
+    <string name="nas_folder_done">Carpeta de sincronización: %1$s</string>
+    <string name="sync_connected">Conectado</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_items_title">ما تتم مزامنته</string>
+    <string name="sync_items_count">%1$d/%2$d</string>
+    <string name="nas_folder_title">مجلد المزامنة</string>
+    <string name="nas_folder_choose">اختر مجلدًا</string>
+    <string name="nas_folder_use_here">استخدام هذا المجلد</string>
+    <string name="nas_folder_parent">المجلد الأصل</string>
+    <string name="nas_folder_loading">جارٍ التحميل…</string>
+    <string name="nas_folder_empty">لا توجد مجلدات</string>
+    <string name="nas_folder_done">مجلد المزامنة: %1$s</string>
+    <string name="sync_connected">متصل</string>
+</resources>
