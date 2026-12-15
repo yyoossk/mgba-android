@@ -17,4 +17,19 @@
     <string name="sync_orphans_load_failed">Liste yüklenemedi</string>
     <string name="sync_orphans_delete_failed">Silinemedi</string>
     <string name="sync_orphans_delete">Sil</string>
+    <string name="sync_failure_message">%1$s ile senkronizasyon başarısız oldu (%2$s)</string>
+    <string name="sync_fail_reason_partial">Bazı dosyalar senkronize edilemedi</string>
+    <string name="sync_fail_reason_auth">Kimlik doğrulama başarısız oldu</string>
+    <string name="sync_fail_reason_unreachable">Sunucuya bağlanılamadı</string>
+    <string name="sync_fail_reason_notfound">Paylaşılan klasör bulunamadı</string>
+    <string name="sync_fail_reason_notsignedin">Oturum açılmadı</string>
+    <string name="sync_fail_reason_accountpending">Bir hesap değişimi onay bekliyor</string>
+    <string name="sync_fail_reason_space">Hedefte yeterli boş alan yok</string>
+    <string name="sync_fail_reason_notconfigured">Hedef henüz ayarlanmadı</string>
+    <string name="sync_fail_reason_error">Bir hata oluştu</string>
+    <string name="sync_fail_reason_unknown">Neden kaydedilmedi</string>
+    <string name="sync_success_title">Senkronizasyon tamamlandı</string>
+    <string name="sync_success_message">%1$s ile senkronize edildi (%2$s)</string>
+    <string name="sync_success_counts">Yüklenen: %1$d · İndirilen: %2$d</string>
+    <string name="sync_success_no_changes">Senkronize edilecek değişiklik yok</string>
 </resources>

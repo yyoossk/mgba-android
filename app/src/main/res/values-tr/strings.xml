@@ -241,6 +241,7 @@
     <string name="mv_cheat_once_done">Bir kez yazıldı ve hile listesine (kapalı) kaydedildi</string>
     <string name="camera_denied">Kamera kullanılamıyor, bu yüzden Game Boy Camera görüntüsü gri olacak</string>
     <string name="camera_failed">Kamera başlatılamadı</string>
+    <string name="camera_none">Bu cihazda kullanılabilir bir kamera yok</string>
     <string name="menu_camera_switch">Kamerayı değiştir (ön/arka)</string>
     <string name="rom_link">İki oyunu link kablosuyla bağla (takas/savaş)</string>
     <string name="link_choose">Diğer oyuncunun oyunu (2P)</string>
@@ -304,6 +305,7 @@
     <string name="friend_sort_last_played">Son oynanan</string>
     <string name="net_help_auto">Aynı Wi-Fi\'daki telefonlar arasında oynayın. Katılan taraf önce UDP\'yi (daha hızlı) dener; geçerse UDP, geçmezse otomatik olarak TCP kullanılır. Ev sahibinin ekranının üstünde gösterilen IP adresini girin veya QR kodunu tarayın.</string>
     <string name="net_help_punch">Uzaktaki oyuncularla aktarma sunucusu üzerinden geçmeden doğrudan bağlanır (oyun verisi sunucudan geçmez, bu yüzden hızlıdır). Aktarma sunucusu (tools/relay_server.py) yalnızca birbirinizin adresini paylaşmak için kullanılır. Yönlendiricinize bağlı olarak bağlanamayabilir; bu durumda \"Aktarma sunucusu\"nu kullanın. Birden çok aktarma sunucusunu \",\" ile ayırarak yazarsanız en hızlısı otomatik seçilir.</string>
+    <string name="net_help_vpn">Uzakta bulunan kişilerle oynamanın bir yolu daha var. Her iki oyuncu da bir sanal LAN uygulaması (Tailscale kişisel kullanımda ücretsizdir; ZeroTier ve benzeri uygulamalar da aynısını yapabilir) kurar, aynı sanal ağa katılır ve o uygulamada gösterilen diğer oyuncunun sanal IP adresini not eder. Bu uygulamada “Aynı Wi-Fi (standart)” veya “Aynı Wi-Fi (UDP, biraz daha hızlı)” seçeneğini seçin ve o sanal IP adresini girin: bir oyuncu odayı oluşturur, diğeri katılır. Sanal LAN birbirinize ulaşmayı üstlendiği için aktarma sunucusuna da yönlendiricide port açmaya da gerek yoktur.</string>
     <string name="net_help_rollback">Birbirinden uzaktaki 2–4 oyuncunun, link kablosu kullanmayan bir oyunu tek ortak oyun olarak oynamasını sağlar. Ev sahibi merkezdir ve seçilen oyuncu sayısına ulaşınca oyun başlar. Başladıktan sonra katılanlar veya \"Yalnızca izle\"yi seçenler yalnızca izleyebilir (oyuncular asla bekletilmez). Herkes aynı oyunu çalıştırır ve yalnızca düğme girişleri paylaşılır. Diğer oyuncuların girişleri gelmeden oyun bunları tahmin eder, tahmin yanlışsa anında yeniden hesaplar (rollback). Herkes aynı ROM\'u kullanmalıdır. Biri ayrılırsa onun girişi \"hiçbir düğmeye basılmıyor\" olarak devam eder. Oyun ev sahibinin kayıt verisiyle başlar; katılanların kayıt dosyaları değiştirilmez. Hızlı ileri, geri sarma ve durum yükleme kullanılamaz.</string>
     <string name="net_short_auto">Otomatik</string>
     <string name="net_short_punch">Hole punching</string>
@@ -1546,6 +1548,9 @@
     <string name="panel_qs_off">Kapalı</string>
     <string name="update_current">Geçerli sürüm: %1$s</string>
     <string name="update_latest">En son sürüm yüklü (%1$s)</string>
+    <string name="update_last_title">Son kontrol</string>
+    <string name="update_last_none">Henüz kontrol edilmedi</string>
+    <string name="update_last_available">Güncelleme mevcut (Build %1$d)</string>
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">Dahili tuşlar (AYN Thor vb.)</string>
     <string name="menu_resume">Oyuna dön</string>

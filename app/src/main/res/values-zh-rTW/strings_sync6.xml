@@ -17,4 +17,19 @@
     <string name="sync_orphans_load_failed">無法載入清單</string>
     <string name="sync_orphans_delete_failed">無法刪除</string>
     <string name="sync_orphans_delete">刪除</string>
+    <string name="sync_failure_message">與 %1$s 同步失敗（%2$s）</string>
+    <string name="sync_fail_reason_partial">部分檔案無法同步</string>
+    <string name="sync_fail_reason_auth">驗證失敗</string>
+    <string name="sync_fail_reason_unreachable">無法連接到伺服器</string>
+    <string name="sync_fail_reason_notfound">找不到共用資料夾</string>
+    <string name="sync_fail_reason_notsignedin">未登入</string>
+    <string name="sync_fail_reason_accountpending">帳戶切換正在等待確認</string>
+    <string name="sync_fail_reason_space">目標位置的可用空間不足</string>
+    <string name="sync_fail_reason_notconfigured">尚未設定目標位置</string>
+    <string name="sync_fail_reason_error">發生錯誤</string>
+    <string name="sync_fail_reason_unknown">未記錄原因</string>
+    <string name="sync_success_title">同步完成</string>
+    <string name="sync_success_message">已與 %1$s 同步（%2$s）</string>
+    <string name="sync_success_counts">上傳 %1$d 個 · 下載 %2$d 個</string>
+    <string name="sync_success_no_changes">沒有需要同步的變更</string>
 </resources>

@@ -17,4 +17,19 @@
     <string name="sync_orphans_load_failed">सूची लोड नहीं हो सकी</string>
     <string name="sync_orphans_delete_failed">हटाया नहीं जा सका</string>
     <string name="sync_orphans_delete">हटाएँ</string>
+    <string name="sync_failure_message">%1$s के साथ सिंक विफल रहा (%2$s)</string>
+    <string name="sync_fail_reason_partial">कुछ फ़ाइलें सिंक नहीं हो सकीं</string>
+    <string name="sync_fail_reason_auth">प्रमाणीकरण विफल रहा</string>
+    <string name="sync_fail_reason_unreachable">सर्वर से कनेक्ट नहीं हो सका</string>
+    <string name="sync_fail_reason_notfound">साझा फ़ोल्डर नहीं मिला</string>
+    <string name="sync_fail_reason_notsignedin">साइन इन नहीं है</string>
+    <string name="sync_fail_reason_accountpending">खाता स्विच पुष्टि की प्रतीक्षा में है</string>
+    <string name="sync_fail_reason_space">गंतव्य पर पर्याप्त खाली स्थान नहीं है</string>
+    <string name="sync_fail_reason_notconfigured">गंतव्य अभी सेट नहीं है</string>
+    <string name="sync_fail_reason_error">एक त्रुटि हुई</string>
+    <string name="sync_fail_reason_unknown">कारण दर्ज नहीं किया गया</string>
+    <string name="sync_success_title">सिंक पूर्ण हुआ</string>
+    <string name="sync_success_message">%1$s के साथ सिंक हुआ (%2$s)</string>
+    <string name="sync_success_counts">अपलोड: %1$d · डाउनलोड: %2$d</string>
+    <string name="sync_success_no_changes">सिंक करने के लिए कोई बदलाव नहीं है</string>
 </resources>

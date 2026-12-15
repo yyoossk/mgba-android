@@ -17,4 +17,19 @@
     <string name="sync_orphans_load_failed">Tidak dapat memuat daftar</string>
     <string name="sync_orphans_delete_failed">Tidak dapat menghapusnya</string>
     <string name="sync_orphans_delete">Hapus</string>
+    <string name="sync_failure_message">Sinkronisasi dengan %1$s gagal (%2$s)</string>
+    <string name="sync_fail_reason_partial">Beberapa file tidak dapat disinkronkan</string>
+    <string name="sync_fail_reason_auth">Autentikasi gagal</string>
+    <string name="sync_fail_reason_unreachable">Tidak dapat terhubung ke server</string>
+    <string name="sync_fail_reason_notfound">Folder bersama tidak ditemukan</string>
+    <string name="sync_fail_reason_notsignedin">Belum masuk</string>
+    <string name="sync_fail_reason_accountpending">Peralihan akun menunggu konfirmasi</string>
+    <string name="sync_fail_reason_space">Ruang kosong di tujuan tidak cukup</string>
+    <string name="sync_fail_reason_notconfigured">Tujuan belum diatur</string>
+    <string name="sync_fail_reason_error">Terjadi kesalahan</string>
+    <string name="sync_fail_reason_unknown">Alasannya tidak tercatat</string>
+    <string name="sync_success_title">Sinkronisasi selesai</string>
+    <string name="sync_success_message">Disinkronkan dengan %1$s (%2$s)</string>
+    <string name="sync_success_counts">Diunggah: %1$d · Diunduh: %2$d</string>
+    <string name="sync_success_no_changes">Tidak ada perubahan untuk disinkronkan</string>
 </resources>

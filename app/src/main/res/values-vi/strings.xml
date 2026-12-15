@@ -241,6 +241,7 @@
     <string name="mv_cheat_once_done">Đã ghi một lần và lưu (dạng tắt) trong danh sách mã</string>
     <string name="camera_denied">Không dùng được camera nên ảnh Game Boy Camera sẽ có màu xám</string>
     <string name="camera_failed">Không thể khởi động camera</string>
+    <string name="camera_none">Thiết bị này không có máy ảnh nào khả dụng</string>
     <string name="menu_camera_switch">Đổi camera (trước/sau)</string>
     <string name="rom_link">Kết nối hai game bằng cáp link (trao đổi/đối chiến)</string>
     <string name="link_choose">Game cho người chơi kia (2P)</string>
@@ -304,6 +305,7 @@
     <string name="friend_sort_last_played">Lần chơi gần nhất</string>
     <string name="net_help_auto">Chơi giữa các điện thoại trên cùng Wi-Fi. Bên tham gia sẽ thử UDP trước (nhanh hơn); nếu thông thì dùng UDP, nếu không sẽ tự động dùng TCP. Nhập địa chỉ IP hiển thị ở đầu màn hình của chủ phòng, hoặc quét mã QR.</string>
     <string name="net_help_punch">Kết nối trực tiếp với người chơi ở xa mà không đi qua máy chủ trung gian (dữ liệu game không đi qua máy chủ nên rất nhanh). Máy chủ trung gian (tools/relay_server.py) chỉ dùng để trao đổi địa chỉ của nhau. Tùy router, có thể không kết nối được; khi đó hãy dùng \"Máy chủ trung gian\". Nếu bạn liệt kê nhiều máy chủ trung gian, phân cách bằng \",\", máy chủ nhanh nhất sẽ được chọn tự động.</string>
+    <string name="net_help_vpn">Còn một cách khác để chơi với người ở xa. Cả hai người chơi đều cài một ứng dụng LAN ảo (Tailscale miễn phí cho mục đích cá nhân; ZeroTier và các ứng dụng tương tự cũng làm được điều tương tự), tham gia cùng một mạng ảo và ghi lại địa chỉ IP ảo của người kia hiển thị trong ứng dụng đó. Trong ứng dụng này, hãy chọn “Cùng Wi-Fi (tiêu chuẩn)” hoặc “Cùng Wi-Fi (UDP, nhanh hơn một chút)” và nhập địa chỉ IP ảo đó: một người tạo phòng và người còn lại tham gia. Vì LAN ảo đảm nhiệm việc kết nối hai bên với nhau nên không cần máy chủ chuyển tiếp và cũng không cần mở cổng trên router.</string>
     <string name="net_help_rollback">Cho phép 2–4 người ở xa nhau cùng chơi một game không dùng cáp link như một game chung. Chủ phòng là trung tâm, game bắt đầu khi đủ số người đã chọn tham gia. Ai tham gia sau khi bắt đầu, hoặc đã chọn \"Chỉ xem\", thì chỉ được xem (người chơi không bao giờ phải chờ). Mọi người chạy cùng một game và chỉ trao đổi thao tác nút. Trước khi thao tác của người khác tới, game sẽ dự đoán và tính lại ngay nếu dự đoán sai (rollback). Mọi người phải dùng cùng một ROM. Nếu ai đó rời đi, thao tác của họ được tiếp tục như \"không nhấn nút nào\". Game bắt đầu từ dữ liệu lưu của chủ phòng; tệp lưu của người tham gia không bị thay đổi. Không dùng được tua nhanh, tua lại và tải trạng thái.</string>
     <string name="net_short_auto">Tự động</string>
     <string name="net_short_punch">Hole punching</string>
@@ -1546,6 +1548,9 @@
     <string name="panel_qs_off">Tắt</string>
     <string name="update_current">Phiên bản hiện tại: %1$s</string>
     <string name="update_latest">Bạn đang dùng bản mới nhất (%1$s)</string>
+    <string name="update_last_title">Lần kiểm tra gần nhất</string>
+    <string name="update_last_none">Chưa kiểm tra</string>
+    <string name="update_last_available">Có bản cập nhật (Build %1$d)</string>
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">Nút tích hợp (AYN Thor…)</string>
     <string name="menu_resume">Quay lại trò chơi</string>

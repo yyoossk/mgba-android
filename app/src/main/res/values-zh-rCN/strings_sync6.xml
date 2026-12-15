@@ -17,4 +17,19 @@
     <string name="sync_orphans_load_failed">无法加载列表</string>
     <string name="sync_orphans_delete_failed">无法删除</string>
     <string name="sync_orphans_delete">删除</string>
+    <string name="sync_failure_message">与 %1$s 同步失败（%2$s）</string>
+    <string name="sync_fail_reason_partial">部分文件无法同步</string>
+    <string name="sync_fail_reason_auth">身份验证失败</string>
+    <string name="sync_fail_reason_unreachable">无法连接到服务器</string>
+    <string name="sync_fail_reason_notfound">找不到共享文件夹</string>
+    <string name="sync_fail_reason_notsignedin">未登录</string>
+    <string name="sync_fail_reason_accountpending">帐户切换正在等待确认</string>
+    <string name="sync_fail_reason_space">目标位置的可用空间不足</string>
+    <string name="sync_fail_reason_notconfigured">尚未设置目标位置</string>
+    <string name="sync_fail_reason_error">发生错误</string>
+    <string name="sync_fail_reason_unknown">未记录原因</string>
+    <string name="sync_success_title">同步完成</string>
+    <string name="sync_success_message">已与 %1$s 同步（%2$s）</string>
+    <string name="sync_success_counts">上传 %1$d 个 · 下载 %2$d 个</string>
+    <string name="sync_success_no_changes">没有需要同步的更改</string>
 </resources>

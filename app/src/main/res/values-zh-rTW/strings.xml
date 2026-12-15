@@ -262,6 +262,7 @@
     <string name="mv_cheat_once_done">已寫入一次，並以關閉狀態儲存到作弊清單</string>
     <string name="camera_denied">因無法使用相機，Pocket Camera 的影像將為灰色</string>
     <string name="camera_failed">無法啟動相機</string>
+    <string name="camera_none">此裝置沒有可用的相機</string>
     <string name="menu_camera_switch">切換相機（前・後）</string>
     <string name="rom_link">用連接線連接 2 片卡帶遊玩（交換・對戰）</string>
     <string name="link_choose">連接對象（2P）的遊戲</string>
@@ -325,6 +326,7 @@
     <string name="friend_sort_last_played">最近對戰</string>
     <string name="net_help_auto">在相同 Wi-Fi 的手機之間遊玩。加入方會先試試 UDP（較快的方式）能否送達，可以就用 UDP，不行就自動改用 TCP。請輸入建立房間方畫面上方顯示的 IP 位址，或掃描 QR 碼。</string>
     <string name="net_help_punch">與遠方的人不經中繼伺服器直接連線（遊戲資料不經過伺服器，所以較快）。中繼伺服器（tools/relay_server.py）只用來交換彼此的位址。依路由器種類可能無法連線，此時請使用「中繼伺服器」。用「,」分隔填入多個中繼伺服器，會自動選擇連線最快的。</string>
+    <string name="net_help_vpn">與身在遠方的人遊玩還有另一種方法。兩位玩家都安裝虛擬區域網路應用程式（Tailscale 個人使用免費；ZeroTier 等應用程式也可以做到同樣的事），加入同一個虛擬網路，並記下該應用程式中顯示的對方的虛擬 IP 位址。在本應用程式中選擇「同一 Wi-Fi（標準）」或「同一 Wi-Fi（UDP，稍快）」，輸入那個虛擬 IP 位址：一人建立房間，另一人加入。虛擬區域網路會負責讓雙方互相連通，因此不需要中繼伺服器，也不需要在路由器上開放連接埠。</string>
     <string name="net_help_rollback">讓不使用連接線的遊戲，由遠方的 2〜4 人當成一款遊戲一起玩。建立房間的人是中心，人數到齊就開始。開始後才加入的人或選擇「只觀戰」的人只能觀看（不會讓遊玩中的人等待）。所有人執行相同的遊戲，只互相傳送按鍵。在收到對方按鍵前會先預測並繼續進行，猜錯時會瞬間重新計算（回溯）。請所有人使用相同的 ROM。中途離開的人的按鍵會被視為「沒有按任何鍵」繼續。以建立房間方的存檔開始，不會改寫加入方的存檔檔案。無法使用快轉・倒轉・即時讀檔。</string>
     <string name="net_short_auto">自動</string>
     <string name="net_short_punch">打洞</string>
@@ -1574,6 +1576,9 @@
     <string name="panel_qs_off">關</string>
     <string name="update_current">目前版本：%1$s</string>
     <string name="update_latest">已是最新版本（%1$s）</string>
+    <string name="update_last_title">上次檢查</string>
+    <string name="update_last_none">尚未檢查</string>
+    <string name="update_last_available">有可用更新（Build %1$d）</string>
     <string name="update_message">%1$s → %2$s（%3$s MB）\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">機身按鍵（AYN Thor 等）</string>
     <string name="menu_resume">返回遊戲</string>

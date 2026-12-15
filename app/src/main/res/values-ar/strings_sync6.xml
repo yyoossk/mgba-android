@@ -17,4 +17,19 @@
     <string name="sync_orphans_load_failed">تعذر تحميل القائمة</string>
     <string name="sync_orphans_delete_failed">تعذر الحذف</string>
     <string name="sync_orphans_delete">حذف</string>
+    <string name="sync_failure_message">فشلت المزامنة مع %1$s (%2$s)</string>
+    <string name="sync_fail_reason_partial">تعذرت مزامنة بعض الملفات</string>
+    <string name="sync_fail_reason_auth">فشلت المصادقة</string>
+    <string name="sync_fail_reason_unreachable">تعذر الاتصال بالخادم</string>
+    <string name="sync_fail_reason_notfound">لم يتم العثور على المجلد المشترك</string>
+    <string name="sync_fail_reason_notsignedin">غير مسجل الدخول</string>
+    <string name="sync_fail_reason_accountpending">تبديل الحساب بانتظار التأكيد</string>
+    <string name="sync_fail_reason_space">لا توجد مساحة خالية كافية في الوجهة</string>
+    <string name="sync_fail_reason_notconfigured">لم يتم إعداد الوجهة بعد</string>
+    <string name="sync_fail_reason_error">حدث خطأ</string>
+    <string name="sync_fail_reason_unknown">لم يتم تسجيل السبب</string>
+    <string name="sync_success_title">اكتملت المزامنة</string>
+    <string name="sync_success_message">تمت المزامنة مع %1$s (%2$s)</string>
+    <string name="sync_success_counts">تم الرفع: %1$d · تم التنزيل: %2$d</string>
+    <string name="sync_success_no_changes">لا توجد تغييرات للمزامنة</string>
 </resources>

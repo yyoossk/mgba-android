@@ -262,6 +262,7 @@
     <string name="mv_cheat_once_done">Wrote once and saved it (off) in the cheat list</string>
     <string name="camera_denied">Camera unavailable, so the Game Boy Camera image will be gray</string>
     <string name="camera_failed">Could not start the camera</string>
+    <string name="camera_none">No camera is available on this device</string>
     <string name="menu_camera_switch">Switch camera (front/back)</string>
     <string name="rom_link">Link two games with a link cable (trade/battle)</string>
     <string name="link_choose">Game for the other player (2P)</string>
@@ -325,6 +326,7 @@
     <string name="friend_sort_last_played">Last played</string>
     <string name="net_help_auto">Play between phones on the same Wi-Fi. The joining side first tries UDP (faster); if it gets through, UDP is used, otherwise TCP is used automatically. Enter the IP address shown at the top of the host\'s screen, or scan the QR code.</string>
     <string name="net_help_punch">Connects directly with players far away without routing through a relay server (game data doesn\'t pass through the server, so it\'s fast). The relay server (tools/relay_server.py) is only used to exchange each other\'s addresses. Depending on your router, it may not connect; in that case use \"Relay server\". If you list multiple relay servers separated by \",\", the fastest one is chosen automatically.</string>
+    <string name="net_help_vpn">There is another way to play with people far away. Both players install a virtual LAN app (Tailscale is free for personal use; ZeroTier and similar apps work the same way), join the same virtual network, and note the other player\'s virtual IP address shown in that app. In this app, pick \"Same Wi-Fi (standard)\" or \"Same Wi-Fi (UDP, slightly faster)\" and enter that virtual IP address: one player hosts and the other joins. The virtual LAN takes care of reaching each other, so no relay server and no router port opening are needed.</string>
     <string name="net_help_rollback">Lets 2–4 players far apart play a game that doesn\'t use the link cable as one shared game. The host is the hub, and the game starts once the chosen number of players has joined. Anyone who joins after the start, or who chose \"Spectate only\", can only watch (players are never kept waiting). Everyone runs the same game and only button inputs are exchanged. Before the other players\' inputs arrive, the game predicts them and instantly recalculates if the prediction was wrong (rollback). Everyone must use the same ROM. If someone leaves, their input continues as \"no buttons pressed\". The game starts from the host\'s save data; joiners\' save files are not modified. Fast-forward, rewind and loading states are unavailable.</string>
     <string name="net_short_auto">Auto</string>
     <string name="net_short_punch">Hole punching</string>
@@ -1573,6 +1575,9 @@
     <string name="panel_qs_off">Off</string>
     <string name="update_current">Current version: %1$s</string>
     <string name="update_latest">You have the latest version (%1$s)</string>
+    <string name="update_last_title">Last check</string>
+    <string name="update_last_none">Not checked yet</string>
+    <string name="update_last_available">Update available (Build %1$d)</string>
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">Built-in buttons (AYN Thor etc.)</string>
     <string name="menu_resume">Resume</string>

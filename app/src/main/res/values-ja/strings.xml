@@ -262,6 +262,7 @@
     <string name="mv_cheat_once_done">1回書き込んで、チート一覧にオフで保存しました</string>
     <string name="camera_denied">カメラを使えないため、ポケットカメラの映像は灰色になります</string>
     <string name="camera_failed">カメラを起動できませんでした</string>
+    <string name="camera_none">この端末で使えるカメラがありません</string>
     <string name="menu_camera_switch">カメラを切り替える（前・後ろ）</string>
     <string name="rom_link">通信ケーブルで 2 本つないで遊ぶ（交換・対戦）</string>
     <string name="link_choose">つなぐ相手（2P）のゲーム</string>
@@ -325,6 +326,7 @@
     <string name="friend_sort_last_played">最後に対戦した順</string>
     <string name="net_help_auto">同じ Wi-Fi のスマホどうしで遊びます。入る側がまず UDP（速い方式）で届くか試し、届けば UDP、だめなら TCP を自動で使います。部屋を作った側の画面の上に出る IP アドレスを入れるか、QR コードを読み取ってください。</string>
     <string name="net_help_punch">離れた場所の人と、中継サーバーを通さず直接つなぎます（ゲームのデータはサーバーを通らないので速い）。中継サーバー（tools/relay_server.py）は、お互いの住所を教え合うのにだけ使います。ルーターの種類によってはつながらないことがあり、そのときは「中継サーバー」を使ってください。中継サーバーを「,」で区切っていくつも書くと、いちばん速くつながるものを自動で選びます。</string>
+    <string name="net_help_vpn">離れた場所の人と遊ぶ方法は、他にもあります。両方のプレイヤーが仮想LANアプリ（Tailscale は個人で使う分には無料です。ZeroTier などでも同じことができます）を入れて同じ仮想ネットワークに参加し、そのアプリに表示される相手の仮想 IP アドレスを控えます。このアプリでは「同じ Wi-Fi（ふつう）」か「同じ Wi-Fi（UDP・少し速い）」を選び、その仮想 IP アドレスを入れて、一人が部屋を作り、もう一人が入ります。仮想LANがお互いへの到達を担うので、中継サーバーもルーターのポート開放も要りません。</string>
     <string name="net_help_rollback">通信ケーブルを使わないゲームを、離れた 2〜4 人で 1 本のゲームとして遊びます。部屋を作った人が真ん中になり、決めた人数がそろうと始まります。始まったあとに入った人や「観戦だけする」にした人は、見るだけになります（遊んでいる人を待たせません）。全員で同じゲームを動かし、ボタンだけを送り合います。相手のボタンが届く前は予想して進め、外れていたら一瞬で計算し直します（ロールバック）。全員同じ ROM を使ってください。途中で抜けた人のボタンは「何も押していない」として続きます。部屋を作った側のセーブデータで始まり、入った側のセーブファイルは書き換えません。早送り・巻き戻し・ステートの読み込みは使えません。</string>
     <string name="net_short_auto">自動</string>
     <string name="net_short_punch">穴あけ</string>
@@ -1573,6 +1575,9 @@
     <string name="panel_qs_off">オフ</string>
     <string name="update_current">いまの版：%1$s</string>
     <string name="update_latest">最新の版です（%1$s）</string>
+    <string name="update_last_title">前回の確認</string>
+    <string name="update_last_none">まだ確かめていません</string>
+    <string name="update_last_available">新しい版があります（Build %1$d）</string>
     <string name="update_message">%1$s → %2$s（%3$s MB）\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">本体のボタン（AYN Thor など）</string>
     <string name="menu_resume">ゲームに戻る</string>

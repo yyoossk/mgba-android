@@ -241,6 +241,7 @@
     <string name="mv_cheat_once_done">Einmal geschrieben und (deaktiviert) in der Cheat-Liste gespeichert</string>
     <string name="camera_denied">Kamera nicht verfügbar, daher bleibt das Game Boy Camera-Bild grau</string>
     <string name="camera_failed">Kamera konnte nicht gestartet werden</string>
+    <string name="camera_none">Auf diesem Gerät ist keine Kamera verfügbar</string>
     <string name="menu_camera_switch">Kamera wechseln (vorne/hinten)</string>
     <string name="rom_link">Zwei Spiele per Linkkabel verbinden (Tausch/Kampf)</string>
     <string name="link_choose">Spiel für den anderen Spieler (2P)</string>
@@ -304,6 +305,7 @@
     <string name="friend_sort_last_played">Zuletzt gespielt</string>
     <string name="net_help_auto">Zwischen Geräten im selben WLAN spielen. Die beitretende Seite versucht zuerst UDP (schneller); klappt das, wird UDP verwendet, sonst automatisch TCP. Die oben auf dem Bildschirm des Hosts angezeigte IP-Adresse eingeben oder den QR-Code scannen.</string>
     <string name="net_help_punch">Verbindet sich direkt mit weit entfernten Spielern, ohne über einen Relay-Server zu laufen (Spieldaten gehen nicht über den Server, daher schnell). Der Relay-Server (tools/relay_server.py) dient nur zum Austausch der Adressen. Je nach Router klappt die Verbindung eventuell nicht; dann „Relay-Server“ verwenden. Werden mehrere Relay-Server durch „,“ getrennt angegeben, wird automatisch der schnellste gewählt.</string>
+    <string name="net_help_vpn">Es gibt noch eine weitere Möglichkeit, mit Personen an entfernten Orten zu spielen. Beide Spieler installieren eine App für ein virtuelles LAN (Tailscale ist für den privaten Gebrauch kostenlos; mit ZeroTier und ähnlichen Apps geht es genauso), treten demselben virtuellen Netzwerk bei und notieren sich die virtuelle IP-Adresse des anderen Spielers, die in dieser App angezeigt wird. Wählen Sie in dieser App „Gleiches Wi-Fi (Standard)“ oder „Gleiches Wi-Fi (UDP, etwas schneller)“ und geben Sie diese virtuelle IP-Adresse ein: Ein Spieler erstellt den Raum, der andere tritt bei. Das virtuelle LAN übernimmt die gegenseitige Erreichbarkeit, daher sind weder ein Relay-Server noch eine Portfreigabe am Router nötig.</string>
     <string name="net_help_rollback">Ermöglicht 2–4 weit entfernten Spielern, ein Spiel ohne Linkkabel-Funktion gemeinsam zu spielen. Der Host ist der Knotenpunkt; das Spiel startet, sobald die gewählte Spielerzahl beigetreten ist. Wer nach dem Start beitritt oder „Nur zuschauen“ wählt, kann nur zuschauen (Spieler müssen nie warten). Alle führen dasselbe Spiel aus, nur die Tasteneingaben werden ausgetauscht. Bis die Eingaben der anderen ankommen, werden sie vorhergesagt; bei falscher Vorhersage wird sofort neu berechnet (Rollback). Alle müssen dieselbe ROM verwenden. Verlässt jemand das Spiel, gilt seine Eingabe weiter als „keine Taste gedrückt“. Das Spiel startet mit dem Spielstand des Hosts; die Spielstände der Beitretenden werden nicht verändert. Vorspulen, Zurückspulen und Laden von Savestates sind nicht verfügbar.</string>
     <string name="net_short_auto">Automatisch</string>
     <string name="net_short_punch">Hole Punching</string>
@@ -1546,6 +1548,9 @@
     <string name="panel_qs_off">Aus</string>
     <string name="update_current">Aktuelle Version: %1$s</string>
     <string name="update_latest">Neueste Version installiert (%1$s)</string>
+    <string name="update_last_title">Letzte Prüfung</string>
+    <string name="update_last_none">Noch nicht geprüft</string>
+    <string name="update_last_available">Update verfügbar (Build %1$d)</string>
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">Eingebaute Tasten (AYN Thor usw.)</string>
     <string name="menu_resume">Weiterspielen</string>

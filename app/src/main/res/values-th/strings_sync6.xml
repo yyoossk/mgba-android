@@ -17,4 +17,19 @@
     <string name="sync_orphans_load_failed">โหลดรายการไม่ได้</string>
     <string name="sync_orphans_delete_failed">ลบไม่ได้</string>
     <string name="sync_orphans_delete">ลบ</string>
+    <string name="sync_failure_message">การซิงค์กับ %1$s ล้มเหลว (%2$s)</string>
+    <string name="sync_fail_reason_partial">ไม่สามารถซิงค์บางไฟล์ได้</string>
+    <string name="sync_fail_reason_auth">การยืนยันตัวตนล้มเหลว</string>
+    <string name="sync_fail_reason_unreachable">ไม่สามารถเชื่อมต่อกับเซิร์ฟเวอร์ได้</string>
+    <string name="sync_fail_reason_notfound">ไม่พบโฟลเดอร์ที่แชร์</string>
+    <string name="sync_fail_reason_notsignedin">ยังไม่ได้เข้าสู่ระบบ</string>
+    <string name="sync_fail_reason_accountpending">การสลับบัญชีรอการยืนยัน</string>
+    <string name="sync_fail_reason_space">พื้นที่ว่างปลายทางไม่เพียงพอ</string>
+    <string name="sync_fail_reason_notconfigured">ยังไม่ได้ตั้งค่าปลายทาง</string>
+    <string name="sync_fail_reason_error">เกิดข้อผิดพลาด</string>
+    <string name="sync_fail_reason_unknown">ไม่ได้บันทึกสาเหตุไว้</string>
+    <string name="sync_success_title">ซิงค์เสร็จสมบูรณ์</string>
+    <string name="sync_success_message">ซิงค์กับ %1$s แล้ว (%2$s)</string>
+    <string name="sync_success_counts">อัปโหลด %1$d · ดาวน์โหลด %2$d</string>
+    <string name="sync_success_no_changes">ไม่มีการเปลี่ยนแปลงที่จะซิงค์</string>
 </resources>

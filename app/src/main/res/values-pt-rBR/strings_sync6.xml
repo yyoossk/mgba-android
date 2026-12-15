@@ -17,4 +17,19 @@
     <string name="sync_orphans_load_failed">Não foi possível carregar a lista</string>
     <string name="sync_orphans_delete_failed">Não foi possível excluir</string>
     <string name="sync_orphans_delete">Excluir</string>
+    <string name="sync_failure_message">A sincronização com %1$s falhou (%2$s)</string>
+    <string name="sync_fail_reason_partial">Alguns arquivos não puderam ser sincronizados</string>
+    <string name="sync_fail_reason_auth">A autenticação falhou</string>
+    <string name="sync_fail_reason_unreachable">Não foi possível conectar ao servidor</string>
+    <string name="sync_fail_reason_notfound">A pasta compartilhada não foi encontrada</string>
+    <string name="sync_fail_reason_notsignedin">Não conectado</string>
+    <string name="sync_fail_reason_accountpending">Uma troca de conta aguarda confirmação</string>
+    <string name="sync_fail_reason_space">Espaço livre insuficiente no destino</string>
+    <string name="sync_fail_reason_notconfigured">O destino ainda não foi configurado</string>
+    <string name="sync_fail_reason_error">Ocorreu um erro</string>
+    <string name="sync_fail_reason_unknown">O motivo não foi registrado</string>
+    <string name="sync_success_title">Sincronização concluída</string>
+    <string name="sync_success_message">Sincronizado com %1$s (%2$s)</string>
+    <string name="sync_success_counts">Enviados: %1$d · Baixados: %2$d</string>
+    <string name="sync_success_no_changes">Nenhuma alteração para sincronizar</string>
 </resources>

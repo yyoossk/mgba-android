@@ -17,4 +17,19 @@
     <string name="sync_orphans_load_failed">Nie udało się wczytać listy</string>
     <string name="sync_orphans_delete_failed">Nie udało się usunąć</string>
     <string name="sync_orphans_delete">Usuń</string>
+    <string name="sync_failure_message">Synchronizacja z %1$s nie powiodła się (%2$s)</string>
+    <string name="sync_fail_reason_partial">Niektórych plików nie udało się zsynchronizować</string>
+    <string name="sync_fail_reason_auth">Uwierzytelnianie nie powiodło się</string>
+    <string name="sync_fail_reason_unreachable">Nie można połączyć się z serwerem</string>
+    <string name="sync_fail_reason_notfound">Nie znaleziono folderu udostępnionego</string>
+    <string name="sync_fail_reason_notsignedin">Nie zalogowano</string>
+    <string name="sync_fail_reason_accountpending">Zmiana konta oczekuje na potwierdzenie</string>
+    <string name="sync_fail_reason_space">Za mało wolnego miejsca w miejscu docelowym</string>
+    <string name="sync_fail_reason_notconfigured">Miejsce docelowe nie jest jeszcze skonfigurowane</string>
+    <string name="sync_fail_reason_error">Wystąpił błąd</string>
+    <string name="sync_fail_reason_unknown">Przyczyna nie została zapisana</string>
+    <string name="sync_success_title">Synchronizacja zakończona</string>
+    <string name="sync_success_message">Zsynchronizowano z %1$s (%2$s)</string>
+    <string name="sync_success_counts">Wysłano: %1$d · Pobrano: %2$d</string>
+    <string name="sync_success_no_changes">Brak zmian do synchronizacji</string>
 </resources>

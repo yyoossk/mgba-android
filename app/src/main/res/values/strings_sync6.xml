@@ -17,4 +17,19 @@
     <string name="sync_orphans_load_failed">Could not load the list</string>
     <string name="sync_orphans_delete_failed">Could not delete it</string>
     <string name="sync_orphans_delete">Delete</string>
+    <string name="sync_failure_message">Sync with %1$s failed (%2$s)</string>
+    <string name="sync_fail_reason_partial">Some files could not be synced</string>
+    <string name="sync_fail_reason_auth">Authentication failed</string>
+    <string name="sync_fail_reason_unreachable">Could not connect to the server</string>
+    <string name="sync_fail_reason_notfound">The shared folder was not found</string>
+    <string name="sync_fail_reason_notsignedin">Not signed in</string>
+    <string name="sync_fail_reason_accountpending">An account switch is waiting for confirmation</string>
+    <string name="sync_fail_reason_space">Not enough free space at the destination</string>
+    <string name="sync_fail_reason_notconfigured">The destination is not set up yet</string>
+    <string name="sync_fail_reason_error">An error occurred</string>
+    <string name="sync_fail_reason_unknown">The reason was not recorded</string>
+    <string name="sync_success_title">Sync complete</string>
+    <string name="sync_success_message">Synced with %1$s (%2$s)</string>
+    <string name="sync_success_counts">Uploaded %1$d · Downloaded %2$d</string>
+    <string name="sync_success_no_changes">No changes to sync</string>
 </resources>

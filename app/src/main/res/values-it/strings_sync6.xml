@@ -17,4 +17,19 @@
     <string name="sync_orphans_load_failed">Impossibile caricare l\'elenco</string>
     <string name="sync_orphans_delete_failed">Impossibile eliminarlo</string>
     <string name="sync_orphans_delete">Elimina</string>
+    <string name="sync_failure_message">Sincronizzazione con %1$s non riuscita (%2$s)</string>
+    <string name="sync_fail_reason_partial">Alcuni file non sono stati sincronizzati</string>
+    <string name="sync_fail_reason_auth">Autenticazione non riuscita</string>
+    <string name="sync_fail_reason_unreachable">Impossibile connettersi al server</string>
+    <string name="sync_fail_reason_notfound">La cartella condivisa non è stata trovata</string>
+    <string name="sync_fail_reason_notsignedin">Accesso non effettuato</string>
+    <string name="sync_fail_reason_accountpending">Un cambio di account è in attesa di conferma</string>
+    <string name="sync_fail_reason_space">Spazio libero insufficiente nella destinazione</string>
+    <string name="sync_fail_reason_notconfigured">La destinazione non è ancora configurata</string>
+    <string name="sync_fail_reason_error">Si è verificato un errore</string>
+    <string name="sync_fail_reason_unknown">Il motivo non è stato registrato</string>
+    <string name="sync_success_title">Sincronizzazione completata</string>
+    <string name="sync_success_message">Sincronizzato con %1$s (%2$s)</string>
+    <string name="sync_success_counts">Caricati: %1$d · Scaricati: %2$d</string>
+    <string name="sync_success_no_changes">Nessuna modifica da sincronizzare</string>
 </resources>

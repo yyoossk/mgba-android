@@ -17,4 +17,19 @@
     <string name="sync_orphans_load_failed">Impossible de charger la liste</string>
     <string name="sync_orphans_delete_failed">Impossible de le supprimer</string>
     <string name="sync_orphans_delete">Supprimer</string>
+    <string name="sync_failure_message">La synchronisation avec %1$s a échoué (%2$s)</string>
+    <string name="sync_fail_reason_partial">Certains fichiers n\'ont pas pu être synchronisés</string>
+    <string name="sync_fail_reason_auth">L\'authentification a échoué</string>
+    <string name="sync_fail_reason_unreachable">Impossible de se connecter au serveur</string>
+    <string name="sync_fail_reason_notfound">Le dossier partagé est introuvable</string>
+    <string name="sync_fail_reason_notsignedin">Non connecté</string>
+    <string name="sync_fail_reason_accountpending">Un changement de compte est en attente de confirmation</string>
+    <string name="sync_fail_reason_space">Espace libre insuffisant sur la destination</string>
+    <string name="sync_fail_reason_notconfigured">La destination n\'est pas encore configurée</string>
+    <string name="sync_fail_reason_error">Une erreur s\'est produite</string>
+    <string name="sync_fail_reason_unknown">La raison n\'a pas été enregistrée</string>
+    <string name="sync_success_title">Synchronisation terminée</string>
+    <string name="sync_success_message">Synchronisé avec %1$s (%2$s)</string>
+    <string name="sync_success_counts">Envoyés : %1$d · Reçus : %2$d</string>
+    <string name="sync_success_no_changes">Aucun changement à synchroniser</string>
 </resources>

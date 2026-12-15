@@ -241,6 +241,7 @@
     <string name="mv_cheat_once_done">Zapisano raz i zapisano (wyłączony) na liście kodów</string>
     <string name="camera_denied">Aparat niedostępny, więc obraz z Game Boy Camera będzie szary</string>
     <string name="camera_failed">Nie udało się uruchomić aparatu</string>
+    <string name="camera_none">Na tym urządzeniu nie ma dostępnej kamery</string>
     <string name="menu_camera_switch">Przełącz aparat (przedni/tylny)</string>
     <string name="rom_link">Połącz dwie gry kablem link (wymiana/walka)</string>
     <string name="link_choose">Gra dla drugiego gracza (2P)</string>
@@ -304,6 +305,7 @@
     <string name="friend_sort_last_played">Ostatnia gra</string>
     <string name="net_help_auto">Gra między telefonami w tej samej sieci Wi-Fi. Dołączający najpierw próbuje UDP (szybsze); jeśli się uda, używa UDP, w przeciwnym razie automatycznie TCP. Wpisz adres IP widoczny u góry ekranu hosta lub zeskanuj kod QR.</string>
     <string name="net_help_punch">Łączy bezpośrednio z odległymi graczami bez pośrednictwa serwera (dane gry nie przechodzą przez serwer, więc jest szybko). Serwer pośredniczący (tools/relay_server.py) służy tylko do wymiany adresów. Zależnie od routera połączenie może się nie udać; wtedy użyj „Serwer pośredniczący”. Jeśli podasz kilka serwerów oddzielonych „,”, najszybszy zostanie wybrany automatycznie.</string>
+    <string name="net_help_vpn">Jest jeszcze jeden sposób gry z osobami znajdującymi się daleko. Obaj gracze instalują aplikację wirtualnej sieci LAN (Tailscale jest bezpłatny do użytku osobistego; ZeroTier i podobne aplikacje potrafią to samo), dołączają do tej samej sieci wirtualnej i zapisują wirtualny adres IP drugiego gracza wyświetlany w tej aplikacji. W tej aplikacji wybierz „To samo Wi-Fi (standard)” lub „To samo Wi-Fi (UDP, nieco szybsze)” i wpisz ten wirtualny adres IP: jeden gracz tworzy pokój, a drugi dołącza. Wirtualna sieć LAN sama zapewnia wzajemną osiągalność, więc serwer pośredniczący ani otwieranie portów na routerze nie są potrzebne.</string>
     <string name="net_help_rollback">Pozwala 2–4 odległym graczom grać razem w jedną wspólną grę, która nie używa kabla link. Host jest centrum, a gra startuje, gdy dołączy wybrana liczba graczy. Kto dołączy po starcie lub wybierze „Tylko obserwuj”, może tylko oglądać (gracze nigdy nie czekają). Wszyscy uruchamiają tę samą grę i wymieniają tylko naciśnięcia przycisków. Zanim dotrą dane innych graczy, gra je przewiduje i natychmiast przelicza, jeśli przewidywanie było błędne (rollback). Wszyscy muszą mieć ten sam ROM. Jeśli ktoś wyjdzie, jego wejście jest dalej traktowane jako „brak wciśniętych przycisków”. Gra startuje z zapisu hosta; pliki zapisu dołączających nie są zmieniane. Przewijanie, cofanie i wczytywanie stanów są niedostępne.</string>
     <string name="net_short_auto">Auto</string>
     <string name="net_short_punch">Hole punching</string>
@@ -1546,6 +1548,9 @@
     <string name="panel_qs_off">Wył.</string>
     <string name="update_current">Obecna wersja: %1$s</string>
     <string name="update_latest">Masz najnowszą wersję (%1$s)</string>
+    <string name="update_last_title">Ostatnie sprawdzenie</string>
+    <string name="update_last_none">Jeszcze nie sprawdzono</string>
+    <string name="update_last_available">Dostępna aktualizacja (Build %1$d)</string>
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">Wbudowane przyciski (AYN Thor itp.)</string>
     <string name="menu_resume">Wróć do gry</string>

@@ -17,4 +17,19 @@
     <string name="sync_orphans_load_failed">목록을 불러오지 못했습니다</string>
     <string name="sync_orphans_delete_failed">삭제하지 못했습니다</string>
     <string name="sync_orphans_delete">삭제</string>
+    <string name="sync_failure_message">%1$s와(과)의 동기화에 실패했습니다(%2$s)</string>
+    <string name="sync_fail_reason_partial">일부 파일을 동기화할 수 없었습니다</string>
+    <string name="sync_fail_reason_auth">인증에 실패했습니다</string>
+    <string name="sync_fail_reason_unreachable">서버에 연결할 수 없었습니다</string>
+    <string name="sync_fail_reason_notfound">공유 폴더를 찾을 수 없었습니다</string>
+    <string name="sync_fail_reason_notsignedin">로그인되어 있지 않습니다</string>
+    <string name="sync_fail_reason_accountpending">계정 전환이 확인을 기다리고 있습니다</string>
+    <string name="sync_fail_reason_space">대상에 여유 공간이 부족합니다</string>
+    <string name="sync_fail_reason_notconfigured">대상이 아직 설정되지 않았습니다</string>
+    <string name="sync_fail_reason_error">오류가 발생했습니다</string>
+    <string name="sync_fail_reason_unknown">이유가 기록되지 않았습니다</string>
+    <string name="sync_success_title">동기화가 완료되었습니다</string>
+    <string name="sync_success_message">%1$s와(과) 동기화했습니다(%2$s)</string>
+    <string name="sync_success_counts">업로드 %1$d개 · 다운로드 %2$d개</string>
+    <string name="sync_success_no_changes">동기화할 변경 사항이 없습니다</string>
 </resources>

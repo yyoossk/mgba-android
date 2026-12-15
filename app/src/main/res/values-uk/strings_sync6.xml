@@ -17,4 +17,19 @@
     <string name="sync_orphans_load_failed">Не вдалося завантажити список</string>
     <string name="sync_orphans_delete_failed">Не вдалося видалити</string>
     <string name="sync_orphans_delete">Видалити</string>
+    <string name="sync_failure_message">Синхронізація з %1$s не вдалася (%2$s)</string>
+    <string name="sync_fail_reason_partial">Деякі файли не вдалося синхронізувати</string>
+    <string name="sync_fail_reason_auth">Помилка автентифікації</string>
+    <string name="sync_fail_reason_unreachable">Не вдалося підключитися до сервера</string>
+    <string name="sync_fail_reason_notfound">Спільну папку не знайдено</string>
+    <string name="sync_fail_reason_notsignedin">Вхід не виконано</string>
+    <string name="sync_fail_reason_accountpending">Зміна облікового запису очікує підтвердження</string>
+    <string name="sync_fail_reason_space">Недостатньо вільного місця в місці призначення</string>
+    <string name="sync_fail_reason_notconfigured">Місце призначення ще не налаштовано</string>
+    <string name="sync_fail_reason_error">Сталася помилка</string>
+    <string name="sync_fail_reason_unknown">Причину не було записано</string>
+    <string name="sync_success_title">Синхронізацію завершено</string>
+    <string name="sync_success_message">Синхронізовано з %1$s (%2$s)</string>
+    <string name="sync_success_counts">Надіслано: %1$d · Отримано: %2$d</string>
+    <string name="sync_success_no_changes">Немає змін для синхронізації</string>
 </resources>

@@ -17,4 +17,19 @@
     <string name="sync_orphans_load_failed">Không thể tải danh sách</string>
     <string name="sync_orphans_delete_failed">Không thể xóa</string>
     <string name="sync_orphans_delete">Xóa</string>
+    <string name="sync_failure_message">Đồng bộ với %1$s thất bại (%2$s)</string>
+    <string name="sync_fail_reason_partial">Một số tệp không thể đồng bộ</string>
+    <string name="sync_fail_reason_auth">Xác thực thất bại</string>
+    <string name="sync_fail_reason_unreachable">Không thể kết nối tới máy chủ</string>
+    <string name="sync_fail_reason_notfound">Không tìm thấy thư mục chia sẻ</string>
+    <string name="sync_fail_reason_notsignedin">Chưa đăng nhập</string>
+    <string name="sync_fail_reason_accountpending">Việc chuyển tài khoản đang chờ xác nhận</string>
+    <string name="sync_fail_reason_space">Không đủ dung lượng trống tại đích</string>
+    <string name="sync_fail_reason_notconfigured">Đích chưa được thiết lập</string>
+    <string name="sync_fail_reason_error">Đã xảy ra lỗi</string>
+    <string name="sync_fail_reason_unknown">Lý do không được ghi lại</string>
+    <string name="sync_success_title">Đồng bộ hoàn tất</string>
+    <string name="sync_success_message">Đã đồng bộ với %1$s (%2$s)</string>
+    <string name="sync_success_counts">Đã tải lên: %1$d · Đã tải xuống: %2$d</string>
+    <string name="sync_success_no_changes">Không có thay đổi để đồng bộ</string>
 </resources>

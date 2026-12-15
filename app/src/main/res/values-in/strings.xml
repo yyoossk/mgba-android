@@ -241,6 +241,7 @@
     <string name="mv_cheat_once_done">Ditulis sekali dan disimpan (nonaktif) di daftar cheat</string>
     <string name="camera_denied">Kamera tidak tersedia, jadi gambar Game Boy Camera akan abu-abu</string>
     <string name="camera_failed">Tidak dapat menyalakan kamera</string>
+    <string name="camera_none">Tidak ada kamera yang tersedia di perangkat ini</string>
     <string name="menu_camera_switch">Ganti kamera (depan/belakang)</string>
     <string name="rom_link">Hubungkan dua game dengan kabel link (tukar/bertarung)</string>
     <string name="link_choose">Game untuk pemain lain (2P)</string>
@@ -304,6 +305,7 @@
     <string name="friend_sort_last_played">Terakhir dimainkan</string>
     <string name="net_help_auto">Bermain antar-ponsel di Wi-Fi yang sama. Pihak yang bergabung mencoba UDP dulu (lebih cepat); jika berhasil, UDP dipakai, jika tidak, TCP dipakai otomatis. Masukkan alamat IP yang tampil di bagian atas layar host, atau pindai kode QR.</string>
     <string name="net_help_punch">Terhubung langsung dengan pemain yang jauh tanpa lewat server relay (data game tidak melewati server, jadi cepat). Server relay (tools/relay_server.py) hanya dipakai untuk bertukar alamat. Tergantung router Anda, koneksi mungkin gagal; jika begitu, pakai \"Server relay\". Jika Anda menulis beberapa server relay dipisah \",\", yang tercepat dipilih otomatis.</string>
+    <string name="net_help_vpn">Ada cara lain untuk bermain dengan orang yang berada jauh. Kedua pemain memasang aplikasi LAN virtual (Tailscale gratis untuk penggunaan pribadi; ZeroTier dan aplikasi serupa juga bisa melakukan hal yang sama), bergabung ke jaringan virtual yang sama, dan mencatat alamat IP virtual pemain lain yang ditampilkan di aplikasi tersebut. Di aplikasi ini, pilih “Wi-Fi yang sama (standar)” atau “Wi-Fi yang sama (UDP, sedikit lebih cepat)” dan masukkan alamat IP virtual itu: satu pemain membuat ruangan dan yang lain bergabung. Karena LAN virtual yang mengurus keterjangkauan satu sama lain, server relai dan membuka port di router tidak diperlukan.</string>
     <string name="net_help_rollback">Memungkinkan 2–4 pemain yang berjauhan memainkan game yang tidak memakai kabel link sebagai satu game bersama. Host menjadi pusat, dan game dimulai setelah jumlah pemain yang dipilih bergabung. Siapa pun yang bergabung setelah game dimulai, atau yang memilih \"Hanya menonton\", hanya bisa menonton (pemain tidak pernah dibuat menunggu). Semua menjalankan game yang sama dan hanya input tombol yang dipertukarkan. Sebelum input pemain lain tiba, game memprediksinya dan langsung menghitung ulang jika prediksi salah (rollback). Semua harus memakai ROM yang sama. Jika ada yang keluar, inputnya dianggap \"tidak ada tombol ditekan\". Game dimulai dari data save host; file save pihak yang bergabung tidak diubah. Percepat, putar balik, dan muat state tidak tersedia.</string>
     <string name="net_short_auto">Otomatis</string>
     <string name="net_short_punch">Hole punching</string>
@@ -1546,6 +1548,9 @@
     <string name="panel_qs_off">Mati</string>
     <string name="update_current">Versi saat ini: %1$s</string>
     <string name="update_latest">Anda memakai versi terbaru (%1$s)</string>
+    <string name="update_last_title">Pemeriksaan terakhir</string>
+    <string name="update_last_none">Belum diperiksa</string>
+    <string name="update_last_available">Pembaruan tersedia (Build %1$d)</string>
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">Tombol bawaan (AYN Thor dll.)</string>
     <string name="menu_resume">Kembali ke game</string>

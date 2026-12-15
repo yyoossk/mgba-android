@@ -262,6 +262,7 @@
     <string name="mv_cheat_once_done">한 번 쓰고 치트 목록에 꺼진 상태로 저장했습니다</string>
     <string name="camera_denied">카메라를 사용할 수 없어서 포켓 카메라의 영상이 회색이 됩니다</string>
     <string name="camera_failed">카메라를 실행하지 못했습니다</string>
+    <string name="camera_none">이 기기에서 사용할 수 있는 카메라가 없습니다</string>
     <string name="menu_camera_switch">카메라 전환(전면·후면)</string>
     <string name="rom_link">통신 케이블로 2개를 연결해 플레이(교환·대전)</string>
     <string name="link_choose">연결할 상대(2P)의 게임</string>
@@ -325,6 +326,7 @@
     <string name="friend_sort_last_played">마지막 대전순</string>
     <string name="net_help_auto">같은 Wi-Fi의 기기끼리 플레이합니다. 참가하는 쪽이 먼저 UDP(빠른 방식)로 닿는지 시험하고, 닿으면 UDP, 안 되면 TCP를 자동으로 사용합니다. 방을 만든 쪽 화면 위에 표시되는 IP 주소를 입력하거나 QR 코드를 스캔하세요.</string>
     <string name="net_help_punch">멀리 있는 사람과 중계 서버를 거치지 않고 직접 연결합니다(게임 데이터가 서버를 거치지 않아 빠름). 중계 서버(tools/relay_server.py)는 서로의 주소를 알려 주는 데만 사용합니다. 공유기 종류에 따라 연결되지 않을 수 있으며, 그때는 \"중계 서버\"를 사용하세요. 중계 서버를 \",\"로 구분해 여러 개 적으면 가장 빨리 연결되는 것을 자동으로 고릅니다.</string>
+    <string name="net_help_vpn">멀리 있는 사람과 플레이하는 방법은 또 있습니다. 두 플레이어 모두 가상 LAN 앱(Tailscale은 개인이 사용하는 경우 무료입니다. ZeroTier 등으로도 같은 일을 할 수 있습니다)을 설치하고 같은 가상 네트워크에 참여한 뒤, 그 앱에 표시되는 상대의 가상 IP 주소를 적어 둡니다. 이 앱에서는 ‘같은 Wi-Fi(표준)’ 또는 ‘같은 Wi-Fi(UDP, 조금 빠름)’를 선택하고 그 가상 IP 주소를 입력합니다. 한 명이 방을 만들고 다른 한 명이 들어갑니다. 가상 LAN이 서로에게 닿는 일을 맡으므로 중계 서버도, 공유기의 포트 개방도 필요 없습니다.</string>
     <string name="net_help_rollback">통신 케이블을 사용하지 않는 게임을 멀리 있는 2~4명이 게임 하나로 플레이합니다. 방을 만든 사람이 중심이 되며, 정한 인원이 모이면 시작합니다. 시작한 뒤에 들어온 사람이나 \"관전만 하기\"를 선택한 사람은 보기만 합니다(플레이 중인 사람을 기다리게 하지 않습니다). 모두가 같은 게임을 실행하고 버튼 입력만 주고받습니다. 상대의 입력이 도착하기 전에는 예측해서 진행하고, 틀렸으면 순식간에 다시 계산합니다(롤백). 모두 같은 ROM을 사용하세요. 도중에 나간 사람의 입력은 \"아무것도 누르지 않음\"으로 계속됩니다. 방을 만든 쪽의 세이브 데이터로 시작하며, 참가한 쪽의 세이브 파일은 덮어쓰지 않습니다. 빨리 감기·되감기·상태 불러오기는 사용할 수 없습니다.</string>
     <string name="net_short_auto">자동</string>
     <string name="net_short_punch">홀 펀칭</string>
@@ -1573,6 +1575,9 @@
     <string name="panel_qs_off">끔</string>
     <string name="update_current">현재 버전: %1$s</string>
     <string name="update_latest">최신 버전입니다(%1$s)</string>
+    <string name="update_last_title">마지막 확인</string>
+    <string name="update_last_none">아직 확인하지 않았습니다</string>
+    <string name="update_last_available">업데이트가 있습니다 (Build %1$d)</string>
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">본체 버튼(AYN Thor 등)</string>
     <string name="menu_resume">게임으로 돌아가기</string>
