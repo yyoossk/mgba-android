@@ -37,3 +37,22 @@ class RematchTracker(private val debouncePolls: Int = 3) {
         return false
     }
 }
+
+/**
+ * 「対戦後の再戦」の提案を出す場面かどうか（Android に依存しない純粋な判定）。
+ *
+ * 対象は「正常な終わり」だけ：セッションが今まさにつながっている最中に、
+ * ユーザー自身が終了（一覧に戻る）を選んだとき。その場で再戦を選べば、
+ * コードを入れ直さずに同じ設定で起動し直す（rematchNetplay）。
+ * 切れてしまった（異常な）終わりは、自動再接続と RematchTracker の提案が
+ * 受け持つので、ここでは扱わない（境界をはっきりさせるため、つながって
+ * いないときは絶対に true を返さない）。
+ * Wi-Fi Direct・Wi-Fi Aware は接続の準備を通信プレイの画面側で行い、この画面から
+ * 同じ設定で起動し直してもつながらないため除く。観戦だけの参加も除く
+ * （再戦は対戦する側のもの）。
+ */
+object RematchOffer {
+    fun onCleanExit(method: Int, connected: Boolean, spectator: Boolean): Boolean =
+        connected && !spectator &&
+            method != NetMethod.WIFI_DIRECT && method != NetMethod.WIFI_AWARE
+}

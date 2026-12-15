@@ -107,6 +107,13 @@ class GameMenuActivity : AppCompatActivity() {
             SaveEditActivity.open(this, e.name)
             close()
         }
+        if (e.extension.lowercase() in setOf("gb", "gbc") && GbCamera.isCameraHeader(store.headerBytes(e))) {
+            // ポケットカメラのゲームだけ：セーブの中の写真を見る
+            items += getString(R.string.camera_album_title) to {
+                CameraAlbumActivity.open(this, e.name)
+                close()
+            }
+        }
         items += getString(if (e.name in Library.favorites(lib)) R.string.rom_unfavorite else R.string.rom_favorite) to {
             val now = Library.toggleFavorite(lib, e.name)
             RecentGamesWidget.refresh(applicationContext) // お気に入りモードのウィジェットへ反映
@@ -116,10 +123,9 @@ class GameMenuActivity : AppCompatActivity() {
             // 状態の詳細を出す（閉じたらこの画面も終わる。メモの編集と同じ作り）
             SyncUi.showGameState(this, store, e.name)
         }
-        items += getString(if (SyncState.isExcludedGame(this, store, e.name)) R.string.sync_include_game else R.string.sync_exclude_game) to {
-            // 同期から外す／戻す（項目7。一覧の画面の個別メニューと同じ保存）
-            SyncState.setExcludedGame(this, store, e.name, !SyncState.isExcludedGame(this, store, e.name))
-            close(result(ACTION_UPDATE))
+        items += getString(R.string.sync_game_destinations) to {
+            // 同期先を選ぶ（項目7＋リスト11の8。一覧の画面の個別メニューと同じ保存）
+            SyncUi.showGameDestinations(this, store, e.name) { close(result(ACTION_UPDATE)) }
         }
         items += getString(if (SyncExtra.isProtectedGame(this, store, e.name)) R.string.sync_unprotect_game else R.string.sync_protect_game) to {
             // セーブの上書き保護（項目22。一覧の画面の個別メニューと同じ保存）

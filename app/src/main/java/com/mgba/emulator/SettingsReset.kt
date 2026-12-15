@@ -10,6 +10,9 @@ object SettingsReset {
     /** 戻しても残すもの（ログイン・言語・遊んだ記録など、設定とは言えないもの） */
     private val KEEP = setOf("raUser", "raPassword", "raToken", "raEnabled", "language")
 
+    /** そのキーが「戻しても残すもの」か（項目ごとのリセットでも同じ扱いにするため） */
+    fun isKept(key: String): Boolean = key in KEEP
+
     fun resetAll(context: Context) {
         val p = GameConfig.globalPrefs(context)
         val e = p.edit()

@@ -717,7 +717,7 @@ object CloudSync {
             val remote: Map<String, DriveApi.Remote> = if (fid == null) emptyMap() else api.listFiles(fid) ?: return null
             val locals = (localDir.listFiles() ?: emptyArray()).filter { it.isFile && filter(it) }
             for (lf in locals) {
-                if (SyncState.isExcludedFile(context, folderName, lf.name)) continue
+                if (SyncState.isExcludedFile(context, SyncState.BACKEND_CLOUD, folderName, lf.name)) continue
                 if (SyncState.hasConflict(context, SyncState.BACKEND_CLOUD, folderName, lf.name)) continue
                 val rf = remote[lf.name]
                 if (rf == null || lf.lastModified() > rf.modified + TOLERANCE_MS) total += lf.length()
@@ -728,7 +728,7 @@ object CloudSync {
             val fid = api.findFolder(SyncExtra.FOLDER_PLUGINS)
             val remote: Map<String, DriveApi.Remote> = if (fid == null) emptyMap() else api.listFiles(fid) ?: return null
             for ((name, lf) in SyncExtra.pluginLocalFiles(context)) {
-                if (SyncExtra.isExcludedPlugin(context, name)) continue
+                if (SyncExtra.isExcludedPlugin(context, SyncState.BACKEND_CLOUD, name)) continue
                 if (SyncState.hasConflict(context, SyncState.BACKEND_CLOUD, SyncExtra.FOLDER_PLUGINS, name)) continue
                 val rf = remote[name]
                 if (rf == null || lf.lastModified() > rf.modified + TOLERANCE_MS) total += lf.length()
@@ -792,7 +792,7 @@ object CloudSync {
         for ((name, rf) in remote) {
             if (!syncable(name)) continue
             // 同期から外されたゲームのファイルは触らない（項目7）
-            if (SyncState.isExcludedFile(context, folderName, name)) continue
+            if (SyncState.isExcludedFile(context, SyncState.BACKEND_CLOUD, folderName, name)) continue
             val lf = localByName[name]
             val agreed = SyncState.agreed(context, SyncState.BACKEND_CLOUD, folderName, name)
             val div = SyncState.diverged(context, SyncState.BACKEND_CLOUD, folderName, name)
@@ -897,7 +897,7 @@ object CloudSync {
         }
         for ((name, lf) in localByName) {
             if (name in remote) continue
-            if (SyncState.isExcludedFile(context, folderName, name)) continue
+            if (SyncState.isExcludedFile(context, SyncState.BACKEND_CLOUD, folderName, name)) continue
             // 競合の控えがあるファイルは、片側が消えていても勝手に決めない（解決で扱う）
             if (SyncState.hasConflict(context, SyncState.BACKEND_CLOUD, folderName, name)) continue
             val r = uploadOne(context, api, folderId, null, folderName, lf)
@@ -946,7 +946,7 @@ object CloudSync {
         }
         SyncState.addConflict(context, SyncState.Conflict(
             SyncState.BACKEND_CLOUD, folderName, name,
-            lf.lastModified(), rf.modified, rf.id, rf.size, rf.device))
+            lf.lastModified(), rf.modified, rf.id, rf.size, rf.device, lf.length()))
         return conflictPolicy(context) != SyncMeta.ConflictPolicy.BOTH
     }
 
@@ -999,7 +999,7 @@ object CloudSync {
         }
         SyncState.addConflict(context, SyncState.Conflict(
             SyncState.BACKEND_CLOUD, folderName, name,
-            lf.lastModified(), rf.modified, rf.id, rf.size, rf.device))
+            lf.lastModified(), rf.modified, rf.id, rf.size, rf.device, lf.length()))
         return conflictPolicy(context) != SyncMeta.ConflictPolicy.BOTH
     }
 
@@ -1046,7 +1046,7 @@ object CloudSync {
         var ok = true
         for ((name, rf) in remote) {
             if (!syncable(name)) continue
-            if (SyncExtra.isExcludedPlugin(context, name)) continue
+            if (SyncExtra.isExcludedPlugin(context, SyncState.BACKEND_CLOUD, name)) continue
             val lf = locals[name]
             val agreed = SyncState.agreed(context, SyncState.BACKEND_CLOUD, folderName, name)
             val div = SyncState.diverged(context, SyncState.BACKEND_CLOUD, folderName, name)
@@ -1126,7 +1126,7 @@ object CloudSync {
         }
         for ((name, lf) in locals) {
             if (name in remote) continue
-            if (SyncExtra.isExcludedPlugin(context, name)) continue
+            if (SyncExtra.isExcludedPlugin(context, SyncState.BACKEND_CLOUD, name)) continue
             if (SyncState.hasConflict(context, SyncState.BACKEND_CLOUD, folderName, name)) continue
             val r = uploadOne(context, api, folderId, null, folderName, lf)
             if (r) {
@@ -1253,7 +1253,7 @@ object CloudSync {
         val out = ArrayList<SyncPreview.Item>()
         for ((name, rf) in remote) {
             if (!syncable(name)) continue
-            if (SyncState.isExcludedFile(context, folderName, name)) continue
+            if (SyncState.isExcludedFile(context, SyncState.BACKEND_CLOUD, folderName, name)) continue
             val lf = localByName[name]
             val agreed = SyncState.agreed(context, SyncState.BACKEND_CLOUD, folderName, name)
             when {
@@ -1283,7 +1283,7 @@ object CloudSync {
         }
         for ((name, _) in localByName) {
             if (name in remote) continue
-            if (SyncState.isExcludedFile(context, folderName, name)) continue
+            if (SyncState.isExcludedFile(context, SyncState.BACKEND_CLOUD, folderName, name)) continue
             if (SyncState.hasConflict(context, SyncState.BACKEND_CLOUD, folderName, name)) continue
             out += SyncPreview.Item(folderName, name, SyncPreview.Action.UPLOAD)
         }
@@ -1298,7 +1298,7 @@ object CloudSync {
         val out = ArrayList<SyncPreview.Item>()
         for ((name, rf) in remote) {
             if (!syncable(name)) continue
-            if (SyncExtra.isExcludedPlugin(context, name)) continue
+            if (SyncExtra.isExcludedPlugin(context, SyncState.BACKEND_CLOUD, name)) continue
             val lf = locals[name]
             val agreed = SyncState.agreed(context, SyncState.BACKEND_CLOUD, folderName, name)
             when {
@@ -1323,7 +1323,7 @@ object CloudSync {
         }
         for ((name, _) in locals) {
             if (name in remote) continue
-            if (SyncExtra.isExcludedPlugin(context, name)) continue
+            if (SyncExtra.isExcludedPlugin(context, SyncState.BACKEND_CLOUD, name)) continue
             if (SyncState.hasConflict(context, SyncState.BACKEND_CLOUD, folderName, name)) continue
             out += SyncPreview.Item(folderName, name, SyncPreview.Action.UPLOAD)
         }
@@ -1703,7 +1703,7 @@ object CloudSync {
             for ((name, rf) in remote) {
                 if (!syncable(name)) continue
                 if (folder == SyncState.FOLDER_SETTINGS && !(name.startsWith("game_") && name.endsWith(".xml"))) continue
-                if (SyncState.isExcludedFile(context, folder, name)) continue
+                if (SyncState.isExcludedFile(context, SyncState.BACKEND_CLOUD, folder, name)) continue
                 jobs += RestoreJob(folder, dir, name, rf)
             }
         }
@@ -1742,7 +1742,13 @@ object CloudSync {
                 else {
                     val api = DriveApi(app) { token(app, it) }
                     val (step, error) = api.probe()
-                    SyncMeta.TestOutcome(step, error)
+                    if (step != 0) SyncMeta.TestOutcome(step, error)
+                    else {
+                        // 本体の確認が済んだら、速度も測る（測れなければ、その旨だけを結果に載せる）
+                        val bps = api.probeSpeed()
+                        if (bps != null) SyncMeta.TestOutcome(0, null, bps)
+                        else SyncMeta.TestOutcome(0, null, speedFailed = true)
+                    }
                 }
             }.getOrElse { SyncMeta.TestOutcome(1, it.message ?: it.javaClass.simpleName) }
             Handler(Looper.getMainLooper()).post { onDone(outcome) }
@@ -2706,6 +2712,45 @@ object CloudSync {
                 ?: return 4 to "network error"
             if (xcode !in 200..299) return 4 to ("HTTP " + xcode + ": " + xbody.toString(Charsets.UTF_8).take(200))
             return 0 to null
+        }
+
+        /**
+         * 速度の計測（項目：接続テストで速度も測る）：[probe] と同じ置き場所
+         * （アプリデータフォルダの直下。同期の分類フォルダには入れない）へ
+         * 1 MiB の決まった中身を上げて、下げて、両方の時間から速度（バイト/秒）を出す。
+         * 計測用のファイルは成功・失敗どちらでも最後に消す。測れなければ null。
+         */
+        fun probeSpeed(): Long? {
+            if (token() == null) return null
+            val name = "mgba-sync-speed.bin"
+            val size = 1024 * 1024
+            val meta = JSONObject().put("name", name).put("parents", JSONArray().put("appDataFolder"))
+            val boundary = "mgba" + System.nanoTime().toString(16)
+            val head = ("--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + meta.toString() +
+                "\r\n--$boundary\r\nContent-Type: application/octet-stream\r\n\r\n").toByteArray(Charsets.UTF_8)
+            val tail = "\r\n--$boundary--\r\n".toByteArray(Charsets.UTF_8)
+            val tmp = File(context.cacheDir, name)
+            var id: String? = null
+            try {
+                val data = ByteArray(size) { (it * 31 % 251).toByte() }
+                tmp.writeBytes(data)
+                val upStart = System.nanoTime()
+                val (code, body) = requestStreaming("POST", "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart",
+                    head, tmp, tail, "multipart/related; boundary=$boundary") ?: return null
+                val upNs = System.nanoTime() - upStart
+                if (code !in 200..299) return null
+                id = runCatching { JSONObject(body.toString(Charsets.UTF_8)).optString("id") }.getOrNull()?.takeIf { it.isNotEmpty() }
+                    ?: return null
+                val downStart = System.nanoTime()
+                val (dcode, dbody) = request("GET", "https://www.googleapis.com/drive/v3/files/$id?alt=media", null, null)
+                    ?: return null
+                val downNs = System.nanoTime() - downStart
+                if (dcode !in 200..299 || dbody.size != size) return null
+                return SyncMeta.transferBps(size.toLong(), upNs, downNs).takeIf { it >= 0 }
+            } finally {
+                tmp.delete()
+                id?.let { runCatching { request("DELETE", "https://www.googleapis.com/drive/v3/files/$it", null, null) } }
+            }
         }
 
         /** 401 が返ったらトークンを取り直して 1 回だけやり直す */

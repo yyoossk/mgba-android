@@ -42,8 +42,18 @@ object Friends {
     const val SORT_NAME = 1
     const val SORT_LAST_PLAYED = 2
 
-    /** lastPlayed は最後に対戦した日（yyyy-MM-dd、この端末の日付）。空 = まだ対戦していない */
-    data class Friend(val name: String, val code: Long, val relay: String, val port: Int, val method: Int, val lastPlayed: String = "")
+    /**
+     * lastPlayed は最後に対戦した日（yyyy-MM-dd、この端末の日付）。空 = まだ対戦していない。
+     * nickname はあだ名（空 = 名前で表示）。memo は自分用のメモ（空 = 無し）。
+     * どちらも後から足した項目で、古い保存には無い（読むときは空として扱う）
+     */
+    data class Friend(
+        val name: String, val code: Long, val relay: String, val port: Int, val method: Int,
+        val lastPlayed: String = "", val nickname: String = "", val memo: String = "",
+    ) {
+        /** 画面に出す名前（あだ名があればあだ名、無ければ名前） */
+        fun displayName(): String = nickname.ifEmpty { name }
+    }
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -170,7 +180,7 @@ object Friends {
                 Friend(
                     o.optString("n"), o.optLong("c"), o.optString("h"),
                     o.optInt("p", NetPlan.DEFAULT_PORT), o.optInt("m", NetMethod.RELAY),
-                    o.optString("lp", ""),
+                    o.optString("lp", ""), o.optString("nn", ""), o.optString("mm", ""),
                 )
             }.filter { it.code > 0 }
         }.getOrNull() ?: emptyList()
@@ -199,7 +209,7 @@ object Friends {
         return when (mode) {
             SORT_NAME -> {
                 val collator = java.text.Collator.getInstance()
-                idx.sortedWith { a, b -> collator.compare(friends[a].name, friends[b].name) }
+                idx.sortedWith { a, b -> collator.compare(friends[a].displayName(), friends[b].displayName()) }
             }
             SORT_LAST_PLAYED -> idx.sortedByDescending { friends[it].lastPlayed }
             else -> idx
@@ -216,6 +226,8 @@ object Friends {
                 put("p", f.port)
                 put("m", f.method)
                 if (f.lastPlayed.isNotEmpty()) put("lp", f.lastPlayed)
+                if (f.nickname.isNotEmpty()) put("nn", f.nickname)
+                if (f.memo.isNotEmpty()) put("mm", f.memo)
             })
         }
         prefs(context).edit().putString(KEY_LIST, arr.toString()).apply()
@@ -227,6 +239,22 @@ object Friends {
         val friends = list(context).toMutableList()
         if (index !in friends.indices) return
         friends[index] = friends[index].copy(name = name)
+        save(context, friends)
+    }
+
+    /** あだ名を付ける（空にすると名前の表示に戻る）。触るのはフレンド一覧の保存だけ */
+    fun setNickname(context: Context, index: Int, nickname: String) {
+        val friends = list(context).toMutableList()
+        if (index !in friends.indices) return
+        friends[index] = friends[index].copy(nickname = nickname.trim())
+        save(context, friends)
+    }
+
+    /** メモを書き換える（空にすると消える）。触るのはフレンド一覧の保存だけ */
+    fun setMemo(context: Context, index: Int, memo: String) {
+        val friends = list(context).toMutableList()
+        if (index !in friends.indices) return
+        friends[index] = friends[index].copy(memo = memo.trim())
         save(context, friends)
     }
 
@@ -285,16 +313,35 @@ object FriendsDialog {
 
     /**
      * 中継サーバーを決めてから onPlan を呼ぶ。通信プレイの画面の中継の分岐と同じ動き
-     * （候補が 1 つならそれ、複数なら一番速いもの、無ければ知らせる）。
+     * （候補が 1 つなら速さを測って知らせてからそれ、複数なら一番速いもの、無ければ知らせる）。
+     * includeHistory のときは、履歴にある中継サーバーも候補に足す（自分の部屋を開くときだけ）。
      */
-    private fun startViaRelay(activity: AppCompatActivity, method: Int, role: Int, hostText: String, defPort: Int, room: Long, onPlan: (NetPlan) -> Unit) {
-        val list = RelayPicker.candidates(hostText, defPort)
+    private fun startViaRelay(activity: AppCompatActivity, method: Int, role: Int, hostText: String, defPort: Int, room: Long, includeHistory: Boolean = false, onPlan: (NetPlan) -> Unit) {
+        // 自分の部屋を開くときだけ、履歴にある中継サーバーも候補に足す。
+        // フレンドの部屋に入るときは、そのフレンドの中継サーバーが決まっているので足さない
+        val field = RelayPicker.candidates(hostText, defPort)
+        val list = if (includeHistory) {
+            val history = RecentRooms.list(activity).map { RelayPicker.Candidate(it.host, it.port) }
+            RelayPicker.withHistory(field, history)
+        } else field
         if (list.isEmpty()) {
             Toast.makeText(activity, R.string.net_relay_missing, Toast.LENGTH_LONG).show()
             return
         }
         if (list.size == 1) {
-            onPlan(basePlan(activity, method, role, list[0].host, list[0].port, room))
+            // 1 つだけ：速さを測って知らせてから始める（測れなくても、そのまま始める）
+            val only = list[0]
+            RelayPicker.pick(list) { ranked ->
+                Handler(Looper.getMainLooper()).post {
+                    val ms = ranked.firstOrNull()?.ms
+                    if (ms != null) {
+                        Toast.makeText(activity, activity.getString(R.string.net_relay_picked, only.host, ms), Toast.LENGTH_LONG).show()
+                    } else {
+                        Toast.makeText(activity, activity.getString(R.string.relay_unmeasured, only.host), Toast.LENGTH_LONG).show()
+                    }
+                    onPlan(basePlan(activity, method, role, only.host, only.port, room))
+                }
+            }
             return
         }
         Toast.makeText(activity, activity.getString(R.string.net_relay_picking, list.size), Toast.LENGTH_SHORT).show()
@@ -465,7 +512,7 @@ object FriendsDialog {
                 Toast.makeText(activity, R.string.friend_need_relay, Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
-            startViaRelay(activity, NetMethod.RELAY, 0, relayText, p.getInt("port", NetPlan.DEFAULT_PORT), code) { plan -> start(plan) }
+            startViaRelay(activity, NetMethod.RELAY, 0, relayText, p.getInt("port", NetPlan.DEFAULT_PORT), code, includeHistory = true) { plan -> start(plan) }
         }
 
         fun refresh() {
@@ -482,7 +529,8 @@ object FriendsDialog {
                 rows.addView(Button(activity).apply {
                     val last = if (f.lastPlayed.isEmpty()) activity.getString(R.string.friend_last_never)
                         else activity.getString(R.string.friend_last_played, Friends.displayDate(f.lastPlayed))
-                    text = "${f.name}（${f.code}）\n$last"
+                    // 出す名前はあだ名優先。メモがあれば、その下に続けて出す
+                    text = "${f.displayName()}（${f.code}）\n$last" + if (f.memo.isNotEmpty()) "\n${f.memo}" else ""
                     setOnClickListener { actions(activity, index, f, onPlan = { plan -> start(plan) }, refresh = { refresh() }) }
                 })
             }
@@ -521,15 +569,17 @@ object FriendsDialog {
             .show()
     }
 
-    /** フレンドを押したときの選択（部屋に入る／名前を変える／削除） */
+    /** フレンドを押したときの選択（部屋に入る／名前を変える／あだ名／メモ／削除） */
     private fun actions(activity: AppCompatActivity, index: Int, friend: Friends.Friend, onPlan: (NetPlan) -> Unit, refresh: () -> Unit) {
         val items = arrayOf(
             activity.getString(R.string.friend_join),
             activity.getString(R.string.friend_rename),
+            activity.getString(R.string.friend_nickname),
+            activity.getString(R.string.friend_memo),
             activity.getString(R.string.rom_delete),
         )
         PadDialog(activity)
-            .setTitle(friend.name)
+            .setTitle(friend.displayName())
             .setItems(items) { _, which ->
                 when (which) {
                     // 入る部屋がこのフレンドのものだと分かるよう、計画にフレンドコードを付けて渡す。
@@ -552,8 +602,41 @@ object FriendsDialog {
                             .setNegativeButton(android.R.string.cancel, null)
                             .show()
                     }
-                    2 -> PadDialog(activity)
-                        .setTitle(activity.getString(R.string.friend_delete_confirm, friend.name))
+                    // あだ名（空で保存すると消えて、名前の表示に戻る）
+                    2 -> {
+                        val input = EditText(activity).apply {
+                            inputType = InputType.TYPE_CLASS_TEXT
+                            setText(friend.nickname)
+                        }
+                        PadDialog(activity)
+                            .setTitle(R.string.friend_nickname)
+                            .setView(input)
+                            .setPositiveButton(android.R.string.ok) { _, _ ->
+                                Friends.setNickname(activity, index, input.text.toString())
+                                refresh()
+                            }
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .show()
+                    }
+                    // メモ（空で保存すると消える）
+                    3 -> {
+                        val input = EditText(activity).apply {
+                            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                            minLines = 3
+                            setText(friend.memo)
+                        }
+                        PadDialog(activity)
+                            .setTitle(R.string.friend_memo)
+                            .setView(input)
+                            .setPositiveButton(android.R.string.ok) { _, _ ->
+                                Friends.setMemo(activity, index, input.text.toString())
+                                refresh()
+                            }
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .show()
+                    }
+                    4 -> PadDialog(activity)
+                        .setTitle(activity.getString(R.string.friend_delete_confirm, friend.displayName()))
                         .setPositiveButton(R.string.rom_delete) { _, _ ->
                             Friends.remove(activity, index)
                             refresh()
@@ -593,11 +676,34 @@ object FriendsDialog {
             setText(netPrefs.getString("relayHost", ""))
             hint = activity.getString(R.string.net_relay_hint)
         }
+        // QR で読み取ったときのポート（手入力の保存値より優先。読み取らなければ null）
+        var scannedPort: Int? = null
+        val scanBtn = Button(activity).apply {
+            setText(R.string.net_qr_scan)
+            setOnClickListener {
+                // 打ち込む代わりに、相手のフレンド QR を読み取って各欄へ入れる。
+                // 受け付けるのは自分が出すのと同じ形の QR だけ（addByQr と同じ判定）
+                val handle: (String) -> Unit = { text ->
+                    val info = NetPlan.parseQr(text)
+                    if (info == null || !NetMethod.needsRelay(info.method) || info.room <= 0) {
+                        Toast.makeText(activity, R.string.net_qr_bad, Toast.LENGTH_LONG).show()
+                    } else {
+                        codeInput.setText(info.room.toString())
+                        relay.setText(info.host)
+                        scannedPort = info.port
+                        val scannedName = Friends.nameFromQr(text)
+                        if (scannedName != null && name.text.isEmpty()) name.setText(scannedName)
+                    }
+                }
+                QrScanCamera.start(activity, onText = handle, onUnavailable = { QrCode.scan(activity, handle) })
+            }
+        }
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad / 2, pad, 0)
             addView(label(R.string.friend_name)); addView(name)
             addView(label(R.string.friend_code)); addView(codeInput)
+            addView(scanBtn)
             addView(label(R.string.net_relay_label)); addView(relay)
         }
         PadDialog(activity)
@@ -611,7 +717,7 @@ object FriendsDialog {
                     return@setPositiveButton
                 }
                 val friendName = name.text.toString().trim().ifEmpty { code.toString() }
-                Friends.add(activity, Friends.Friend(friendName, code, relayText, netPrefs.getInt("port", NetPlan.DEFAULT_PORT), NetMethod.RELAY))
+                Friends.add(activity, Friends.Friend(friendName, code, relayText, scannedPort ?: netPrefs.getInt("port", NetPlan.DEFAULT_PORT), NetMethod.RELAY))
                 Toast.makeText(activity, activity.getString(R.string.friend_added, friendName), Toast.LENGTH_SHORT).show()
                 refresh()
             }
@@ -620,29 +726,31 @@ object FriendsDialog {
     }
 
     private fun addByQr(activity: AppCompatActivity, refresh: () -> Unit) {
-        QrCode.scan(activity) { text ->
+        // 内蔵カメラで読む。カメラが使えない端末では、今までの GMS 読み取りへ切り替える
+        val handle: (String) -> Unit = { text ->
             val info = NetPlan.parseQr(text)
             if (info == null || !NetMethod.needsRelay(info.method) || info.room <= 0) {
                 Toast.makeText(activity, R.string.net_qr_bad, Toast.LENGTH_LONG).show()
-                return@scan
-            }
-            // QR に名前が入っていれば、最初から入れておく（保存前に直せる）
-            val scannedName = Friends.nameFromQr(text)
-            val input = EditText(activity).apply {
-                inputType = InputType.TYPE_CLASS_TEXT
-                if (scannedName != null) setText(scannedName)
-            }
-            PadDialog(activity)
-                .setTitle(R.string.friend_name)
-                .setView(input)
-                .setPositiveButton(android.R.string.ok) { _, _ ->
-                    val friendName = input.text.toString().trim().ifEmpty { info.room.toString() }
-                    Friends.add(activity, Friends.Friend(friendName, info.room, info.host, info.port, info.method))
-                    Toast.makeText(activity, activity.getString(R.string.friend_added, friendName), Toast.LENGTH_SHORT).show()
-                    refresh()
+            } else {
+                // QR に名前が入っていれば、最初から入れておく（保存前に直せる）
+                val scannedName = Friends.nameFromQr(text)
+                val input = EditText(activity).apply {
+                    inputType = InputType.TYPE_CLASS_TEXT
+                    if (scannedName != null) setText(scannedName)
                 }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
+                PadDialog(activity)
+                    .setTitle(R.string.friend_name)
+                    .setView(input)
+                    .setPositiveButton(android.R.string.ok) { _, _ ->
+                        val friendName = input.text.toString().trim().ifEmpty { info.room.toString() }
+                        Friends.add(activity, Friends.Friend(friendName, info.room, info.host, info.port, info.method))
+                        Toast.makeText(activity, activity.getString(R.string.friend_added, friendName), Toast.LENGTH_SHORT).show()
+                        refresh()
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
         }
+        QrScanCamera.start(activity, onText = handle, onUnavailable = { QrCode.scan(activity, handle) })
     }
 }

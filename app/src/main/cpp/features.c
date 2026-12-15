@@ -7,8 +7,9 @@
  *           画面の切り替わりに合わせるモード・フレーム遅延・黒挿入・入力から表示までの計測
  */
 
-#ifndef MGBA_DEV
+/* プリンターは安定版・開発版の両方で使う（printer.h・sio.h・GBPrinter の実装は両コアで同一） */
 #include <mgba/internal/gb/sio/printer.h>
+#ifndef MGBA_DEV
 #include <mgba/internal/gba/sio/dolphin.h>
 #include <mgba/internal/gba/cart/ereader.h>
 #endif
@@ -393,8 +394,9 @@ JNIEXPORT jintArray JNICALL JNI_FN(getIoRegisters)(JNIEnv* env, jclass clazz) {
 
 /* ======================================================================
  * ポケットプリンター（GB）：印刷された絵を ARGB で受け取り、アプリが PNG に保存する
+ * 安定版・開発版の両方で有効（両コアの GBPrinter 実装とヘッダーは同一のため）。
+ * 以前は開発版では受け口だけの空実装で、印刷が捨てられていた。
  * ====================================================================== */
-#ifndef MGBA_DEV
 static struct GBPrinter printer;
 static bool printerAttached = false;
 static jint* printedPixels = NULL;
@@ -474,6 +476,7 @@ JNIEXPORT jintArray JNICALL JNI_FN(takePrintedImage)(JNIEnv* env, jclass clazz) 
 	return arr;
 }
 
+#ifndef MGBA_DEV
 /* ======================================================================
  * ゲームキューブとの連動（Dolphin とつなぐ）：GBA の JOY BUS
  * ====================================================================== */
@@ -565,12 +568,10 @@ JNIEXPORT jboolean JNICALL JNI_FN(scanEReaderImage)(JNIEnv* env, jclass clazz, j
 	return ok;
 }
 #else
-static void printerAttach(void) {}
-static void printerUpdate(void) {}
-static void printerDetach(void) {}
+/* プリンター（printerAttach / printerUpdate / printerDetach / takePrintedImage）は
+ * 両コア共通の実装が上にあるので、ここでは作らない */
 static void dolphinStart(const char* host) { (void) host; }
 static void dolphinStop(void) {}
-JNIEXPORT jintArray JNICALL JNI_FN(takePrintedImage)(JNIEnv* env, jclass clazz) { (void) env; (void) clazz; return NULL; }
 JNIEXPORT jboolean JNICALL JNI_FN(scanEReaderImage)(JNIEnv* env, jclass clazz, jintArray argb, jint w, jint h, jstring jTmp) {
 	(void) env; (void) clazz; (void) argb; (void) w; (void) h; (void) jTmp;
 	return false;

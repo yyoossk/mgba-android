@@ -170,10 +170,10 @@ object SyncExtra {
         return File(File(context.filesDir, "saveedit"), "$key/$file")
     }
 
-    /** プラグインが、同期から外されたゲームのものか（項目7と連動） */
-    fun isExcludedPlugin(context: Context, syncName: String): Boolean {
+    /** プラグインが、その同期先との同期から外されたゲームのものか（項目7と連動） */
+    fun isExcludedPlugin(context: Context, backend: String, syncName: String): Boolean {
         val (key, _) = pluginParts(syncName) ?: return false
-        return SyncState.exclusions(context).any { it.saveKey == key }
+        return SyncState.exclusions(context).any { it.saveKey == key && it.blocks(backend) }
     }
 
     // ---- 画面写真の同期済みの控え（項目26。名前→大きさ） ----
@@ -210,7 +210,7 @@ object SyncExtra {
  */
 object ShotStore {
 
-    data class Shot(val name: String, val size: Long, val uri: Uri?, val file: File?)
+    data class Shot(val name: String, val size: Long, val uri: Uri?, val file: File?, val modified: Long = 0L)
 
     private fun legacyDir(context: Context): File =
         File(context.getExternalFilesDir(Environment.DIRECTORY_PICTURES), "mGBA").apply { mkdirs() }
@@ -220,7 +220,7 @@ object ShotStore {
         if (Build.VERSION.SDK_INT < 29) {
             return legacyDir(context).listFiles().orEmpty()
                 .filter { it.isFile && it.name.endsWith(".png", ignoreCase = true) }
-                .map { Shot(it.name, it.length(), null, it) }
+                .map { Shot(it.name, it.length(), null, it, it.lastModified()) }
                 .sortedBy { it.name }
         }
         val out = ArrayList<Shot>()
@@ -228,7 +228,8 @@ object ShotStore {
             val proj = arrayOf(
                 MediaStore.MediaColumns._ID,
                 MediaStore.MediaColumns.DISPLAY_NAME,
-                MediaStore.MediaColumns.SIZE
+                MediaStore.MediaColumns.SIZE,
+                MediaStore.MediaColumns.DATE_MODIFIED
             )
             val sel = MediaStore.MediaColumns.RELATIVE_PATH + "=?"
             val args = arrayOf(Environment.DIRECTORY_PICTURES + "/mGBA/")
@@ -236,11 +237,12 @@ object ShotStore {
                 val idAt = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
                 val nameAt = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
                 val sizeAt = c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
+                val modAt = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED)
                 while (c.moveToNext()) {
                     val name = c.getString(nameAt) ?: continue
                     if (!name.endsWith(".png", ignoreCase = true)) continue
                     val uri = Uri.withAppendedPath(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, c.getLong(idAt).toString())
-                    out += Shot(name, c.getLong(sizeAt), uri, null)
+                    out += Shot(name, c.getLong(sizeAt), uri, null, c.getLong(modAt) * 1000L)
                 }
             }
         }
@@ -310,4 +312,69 @@ object ShotStore {
             source.length()
         }.getOrDefault(-1L)
     }
+
+    /** 画面写真を消す（管理の画面から。置き場がファイルならファイル、MediaStore ならその項目を消す） */
+    fun deleteShot(context: Context, shot: Shot): Boolean = runCatching {
+        when {
+            shot.file != null -> shot.file.delete()
+            shot.uri != null -> context.contentResolver.delete(shot.uri, null, null) > 0
+            else -> false
+        }
+    }.getOrDefault(false)
+}
+
+/**
+ * 録画の置き場。MediaSaver と同じ場所：
+ * Android 10 以降は MediaStore の Movies/mGBA、以前はアプリ専用の
+ * Movies フォルダの下の mGBA。ShotStore と同じ作りで、列挙と削除だけを持つ。
+ */
+object MovieStore {
+
+    data class Movie(val name: String, val size: Long, val modified: Long, val uri: Uri?, val file: File?)
+
+    private fun legacyDir(context: Context): File =
+        File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES), "mGBA").apply { mkdirs() }
+
+    /** 端末側の録画の一覧（名前順） */
+    fun localMovies(context: Context): List<Movie> {
+        if (Build.VERSION.SDK_INT < 29) {
+            return legacyDir(context).listFiles().orEmpty()
+                .filter { it.isFile && it.name.endsWith(".mp4", ignoreCase = true) }
+                .map { Movie(it.name, it.length(), it.lastModified(), null, it) }
+                .sortedBy { it.name }
+        }
+        val out = ArrayList<Movie>()
+        runCatching {
+            val proj = arrayOf(
+                MediaStore.MediaColumns._ID,
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.SIZE,
+                MediaStore.MediaColumns.DATE_MODIFIED
+            )
+            val sel = MediaStore.MediaColumns.RELATIVE_PATH + "=?"
+            val args = arrayOf(Environment.DIRECTORY_MOVIES + "/mGBA/")
+            context.contentResolver.query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, proj, sel, args, null)?.use { c ->
+                val idAt = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                val nameAt = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+                val sizeAt = c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
+                val modAt = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED)
+                while (c.moveToNext()) {
+                    val name = c.getString(nameAt) ?: continue
+                    if (!name.endsWith(".mp4", ignoreCase = true)) continue
+                    val uri = Uri.withAppendedPath(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, c.getLong(idAt).toString())
+                    out += Movie(name, c.getLong(sizeAt), c.getLong(modAt) * 1000L, uri, null)
+                }
+            }
+        }
+        return out.sortedBy { it.name }
+    }
+
+    /** 録画を消す（管理の画面から。ShotStore.deleteShot と同じ扱い） */
+    fun deleteMovie(context: Context, movie: Movie): Boolean = runCatching {
+        when {
+            movie.file != null -> movie.file.delete()
+            movie.uri != null -> context.contentResolver.delete(movie.uri, null, null) > 0
+            else -> false
+        }
+    }.getOrDefault(false)
 }

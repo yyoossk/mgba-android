@@ -42,9 +42,12 @@ object NasDiscovery {
     }
 
     private const val SMB_SERVICE_TYPE = "_smb._tcp"
-    private const val NBSTAT_TIMEOUT_MS = 450
     private const val SCAN_THREADS = 48
     private const val MAX_SCAN_ADDRESSES = 1024
+    /** NBSTAT のまとめて問い合わせ：窓の長さと、送り直しの間隔（ミリ秒）。NBNS のポートは 137 */
+    private const val BLAST_WINDOW_MS = 1500L
+    private const val BLAST_RESEND_MS = 500L
+    private const val NBNS_PORT = 137
 
     fun start(context: Context, onFound: (Found) -> Unit, onScanFinished: () -> Unit = {}): Session {
         val session = SessionImpl(context.applicationContext, onFound, onScanFinished)
@@ -67,6 +70,8 @@ object NasDiscovery {
         }
         private var nsdManager: NsdManager? = null
         private var multicastLock: WifiManager.MulticastLock? = null
+        /** まとめて問い合わせで使っている受け口（止めるときに閉じて、受け待ちをほどく） */
+        @Volatile private var blastSocket: java.net.DatagramSocket? = null
 
         private val discoveryListener = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(serviceType: String?) {}
@@ -101,6 +106,7 @@ object NasDiscovery {
 
         override fun stop() {
             if (!stopped.compareAndSet(false, true)) return
+            runCatching { blastSocket?.close() }
             runCatching { nsdManager?.stopServiceDiscovery(discoveryListener) }
             runCatching { if (multicastLock?.isHeld == true) multicastLock?.release() }
             scanExecutor.shutdownNow()
@@ -164,24 +170,61 @@ object NasDiscovery {
 
         private fun scanSubnets() {
             val targets = runCatching { scanTargets() }.getOrDefault(emptyList())
-            val pending = java.util.concurrent.atomic.AtomicInteger(targets.size)
             if (targets.isEmpty()) {
                 if (!stopped.get()) onScanFinished()
                 return
             }
-            for (target in targets) {
-                if (stopped.get()) return
-                scanExecutor.execute {
-                    try {
-                        if (!stopped.get()) {
-                            val name = LanHostNameSupport.queryFileServerName(target, NBSTAT_TIMEOUT_MS)
-                            if (name != null) report(Found(target, name))
+            runCatching { blastScan(targets) }
+            if (!stopped.get()) onScanFinished()
+        }
+
+        /**
+         * NBSTAT の問い合わせを、全アドレスへまとめて送って、返事をまとめて受ける。
+         * 前は 1 件ずつ（48 本の糸で順に）問い合わせていたため、返事の無いアドレスの
+         * 待ち時間（450ms）が何巡も積み重なり、/24（253 件）では終わるまで最大で
+         * 約 2.7 秒かかっていた。まとめて送れば全アドレスが最初から数えられるので、
+         * 窓の長さ（[BLAST_WINDOW_MS]）で終わる。取りこぼしを減らすため、窓の中で
+         * [BLAST_RESEND_MS] ごとに送り直す（LAN の NBSTAT の返事は通常は数十 ms で
+         * 返るので、最後の送信から 500ms 以内に返るものは全部拾える）。
+         * 拾う名前の門番は、1 件ずつの問い合わせ（queryFileServerName）と同じ
+         * （ファイルサーバー名 0x20 があり、空でなく、アドレスそのままではないもの）
+         */
+        private fun blastScan(targets: List<String>) {
+            val tid = (System.nanoTime() and 0x7fff).toInt()
+            val query = LanHostNameSupport.buildNodeStatusQuery(tid)
+            val addresses = targets.mapNotNull { runCatching { InetAddress.getByName(it) }.getOrNull() }
+            if (addresses.isEmpty()) return
+            java.net.DatagramSocket().use { socket ->
+                blastSocket = socket
+                runCatching { socket.receiveBufferSize = 256 * 1024 }
+                val deadline = System.nanoTime() + BLAST_WINDOW_MS * 1_000_000L
+                var nextSend = 0L
+                while (!stopped.get()) {
+                    val now = System.nanoTime()
+                    if (now >= deadline) break
+                    if (now >= nextSend) {
+                        for (addr in addresses) {
+                            if (stopped.get()) break
+                            runCatching { socket.send(java.net.DatagramPacket(query, query.size, addr, NBNS_PORT)) }
                         }
-                    } finally {
-                        if (pending.decrementAndGet() == 0 && !stopped.get()) onScanFinished()
+                        nextSend = now + BLAST_RESEND_MS * 1_000_000L
                     }
+                    val waitNs = minOf(nextSend, deadline) - System.nanoTime()
+                    if (waitNs <= 0) continue
+                    socket.soTimeout = (waitNs / 1_000_000L).toInt().coerceAtLeast(1)
+                    val buf = ByteArray(4096)
+                    val packet = java.net.DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(packet)
+                    } catch (e: java.net.SocketTimeoutException) {
+                        continue
+                    }
+                    val host = packet.address?.hostAddress ?: continue
+                    val name = LanHostNameSupport.parseFileServerName(packet.data, packet.length, tid) ?: continue
+                    if (name.isNotBlank() && !name.equals(host, ignoreCase = true)) report(Found(host, name))
                 }
             }
+            blastSocket = null
         }
     }
 }

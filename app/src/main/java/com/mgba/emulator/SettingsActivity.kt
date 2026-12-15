@@ -6,6 +6,8 @@ import android.content.SharedPreferences
 import android.os.Bundle
 import android.text.InputType
 import android.view.KeyEvent
+import android.view.Menu
+import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
@@ -13,6 +15,8 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.FragmentManager
 import androidx.preference.EditTextPreference
 import androidx.preference.ListPreference
 import androidx.preference.Preference
@@ -45,9 +49,21 @@ class SettingsActivity : AppCompatActivity(), androidx.preference.PreferenceFrag
         // 分類の画面から戻ったら、題名を戻す
         supportFragmentManager.addOnBackStackChangedListener {
             if (supportFragmentManager.backStackEntryCount == 0) title = baseTitle
+            syncPreviewPanel()
         }
+        // 表示設定の画面に入・出に合わせて、2 つ目の画面のプレビューを出し分ける
+        supportFragmentManager.registerFragmentLifecycleCallbacks(object : FragmentManager.FragmentLifecycleCallbacks() {
+            override fun onFragmentResumed(fm: FragmentManager, f: Fragment) {
+                if (f.id == R.id.container) syncPreviewPanel()
+            }
+        }, false)
 
         val rom = intent.getStringExtra(EXTRA_ROM)
+        // 分類の指定つきで開かれたときは、ルート画面の onViewCreated が pendingScreenKey を
+        // 消費してその分類を開く（設定内検索の移動と同じ仕掛け）
+        if (savedInstanceState == null && rom == null) {
+            intent.getStringExtra(EXTRA_SCREEN)?.let { pendingScreenKey = it }
+        }
         // ゲームの設定は、ゲームの名前を副題に（長い名前・長い言語でも題名が切れないように）
         title = getString(R.string.settings_title)
         if (rom != null) supportActionBar?.subtitle = RomStore(this).displayTitleNoExt(rom)
@@ -69,6 +85,61 @@ class SettingsActivity : AppCompatActivity(), androidx.preference.PreferenceFrag
 
     /** 直前に入っていた分類のキー。分類から戻ったとき、その分類の行に選択を戻すために使う */
     var lastEnteredScreenKey: String? = null
+
+    /** 設定内検索で選ばれた項目のキー。開いた先のフラグメントが、その行まで寄せるために使う */
+    var pendingFocusKey: String? = null
+
+    /** 設定内検索で開く分類のキー（ルート画面がまだ戻っていないときに使う予備） */
+    var pendingScreenKey: String? = null
+
+    /** ツールバーのメニュー（設定内検索） */
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        menuInflater.inflate(R.menu.settings, menu)
+        return true
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == R.id.action_settings_search) {
+            SettingsSearch.show(this)
+            return true
+        }
+        return super.onOptionsItemSelected(item)
+    }
+
+    /**
+     * 設定内検索の結果へ移動する。
+     *   ゲームごとの設定は1画面だけなので、今のフラグメントへ寄せるだけ。
+     *   共通の設定は、項目のある分類を開き直してから、その分類のフラグメントに寄せさせる
+     *   （寄せる処理はフラグメント側の consumePendingFocus が pendingFocusKey を見て行う）。
+     */
+    fun navigateToSetting(entry: SettingsSearch.Entry) {
+        val destScreen = if (entry.isScreen) entry.key else entry.screenKey
+        pendingFocusKey = if (entry.isScreen) null else entry.key
+        if (intent.getStringExtra(EXTRA_ROM) != null) {
+            (supportFragmentManager.findFragmentById(R.id.container) as? GameSettingsFragment)?.consumePendingFocus()
+            return
+        }
+        val current = supportFragmentManager.findFragmentById(R.id.container) as? GlobalSettingsFragment
+        val currentRoot = current?.arguments?.getString(androidx.preference.PreferenceFragmentCompat.ARG_PREFERENCE_ROOT)
+        if (destScreen == currentRoot) {
+            current?.consumePendingFocus()
+            return
+        }
+        // いったん分類の一覧へ戻す（戻った先のルート画面は作り直され、onViewCreated が呼ばれる）
+        if (supportFragmentManager.backStackEntryCount > 0) {
+            supportFragmentManager.popBackStack(null, FragmentManager.POP_BACK_STACK_INCLUSIVE)
+        }
+        if (destScreen == null) return // ルート画面の項目：戻った先が pendingFocusKey を消費する
+        val root = supportFragmentManager.findFragmentById(R.id.container) as? GlobalSettingsFragment
+        val screen = root?.findPreference<Preference>(destScreen) as? androidx.preference.PreferenceScreen
+        if (root != null && screen != null) {
+            // 分類の行を押したときと同じ入口（onPreferenceStartScreen）で開く
+            onPreferenceStartScreen(root, screen)
+        } else {
+            // ルート画面がまだ戻っていない場合は、戻った先の onViewCreated に任せる
+            pendingScreenKey = destScreen
+        }
+    }
 
     /** 分類（映像・音声・入力など）を押したら、その分類の画面を開く（RetroArch の設定と同じ） */
     override fun onPreferenceStartScreen(caller: androidx.preference.PreferenceFragmentCompat, pref: androidx.preference.PreferenceScreen): Boolean {
@@ -94,9 +165,85 @@ class SettingsActivity : AppCompatActivity(), androidx.preference.PreferenceFrag
         }
     }
 
+    // ---------- 2 つ目の画面の設定プレビュー（表示設定の画面を開いている間だけ） ----------
+
+    private var previewPanel: SettingsPreviewPanel? = null
+    private var previewResumed = false
+    private val previewPrefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        previewPanel?.refresh()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        previewResumed = true
+        val g = GameConfig.globalPrefs(this)
+        g.registerOnSharedPreferenceChangeListener(previewPrefsListener)
+        intent.getStringExtra(EXTRA_ROM)?.let { rom ->
+            runCatching {
+                GameConfig.gamePrefs(this, RomStore(this), rom)
+                    .registerOnSharedPreferenceChangeListener(previewPrefsListener)
+            }
+        }
+        syncPreviewPanel()
+    }
+
+    override fun onPause() {
+        previewResumed = false
+        val g = GameConfig.globalPrefs(this)
+        g.unregisterOnSharedPreferenceChangeListener(previewPrefsListener)
+        intent.getStringExtra(EXTRA_ROM)?.let { rom ->
+            runCatching {
+                GameConfig.gamePrefs(this, RomStore(this), rom)
+                    .unregisterOnSharedPreferenceChangeListener(previewPrefsListener)
+            }
+        }
+        previewPanel?.stop()
+        previewPanel = null
+        super.onPause()
+    }
+
+    /** プレビューを出す・作り直す（前面に出ている間だけ。出す条件はパネル側が決める） */
+    private fun syncPreviewPanel() {
+        if (!previewResumed) return
+        if (previewPanel == null) {
+            val g = GameConfig.globalPrefs(this)
+            previewPanel = SettingsPreviewPanel(
+                this,
+                chosenDisplayId = { g.getString("panelDisplay", "auto")?.toIntOrNull() ?: -1 },
+                enabled = { g.getBoolean("secondScreenPanel", true) },
+                spec = { currentPreviewSpec() },
+            ).also { it.start() }
+        } else {
+            previewPanel?.refresh()
+        }
+    }
+
+    /**
+     * 今開いているのが表示設定の画面なら、そのプレビューの控えを返す。
+     * 対象は、共通設定では「映像」「画面の枠とパッド」「ドライバー」の 3 画面、
+     * ゲームごとの設定ではその画面全体（表示の項目が混ざっているため）。
+     * それ以外（分類の一覧・ほかの分類・設定ダイアログ等）では null（出さない）。
+     */
+    private fun currentPreviewSpec(): SettingsPreviewSpec? {
+        val f = supportFragmentManager.findFragmentById(R.id.container) ?: return null
+        return when (f) {
+            is GameSettingsFragment ->
+                SettingsPreviewSpecBuilder.build(this, true, intent.getStringExtra(EXTRA_ROM))
+            is GlobalSettingsFragment -> {
+                val root = f.arguments?.getString(PreferenceFragmentCompat.ARG_PREFERENCE_ROOT)
+                if (root == "scr_video" || root == "scr_overlay" || root == "scr_drivers") {
+                    SettingsPreviewSpecBuilder.build(this, false, null)
+                } else null
+            }
+            else -> null
+        }
+    }
+
     companion object {
         const val EXTRA_ROM = "rom"
         const val EXTRA_ORIGIN = "origin"
+        /** 開きたい分類の画面キー（prefs_global.xml のキー）。同期の失敗の案内から直行するために使う */
+        const val EXTRA_SCREEN = "screen"
         const val ORIGIN_LIST = "list"
         const val ORIGIN_BOX = "box"
         const val ORIGIN_CART = "cart"
@@ -107,6 +254,12 @@ class SettingsActivity : AppCompatActivity(), androidx.preference.PreferenceFrag
                 if (romName != null) putExtra(EXTRA_ROM, romName)
                 if (origin != null) putExtra(EXTRA_ORIGIN, origin)
             })
+        }
+
+        /** 共通の設定を、指定した分類の画面で開く */
+        fun openScreen(context: Context, screenKey: String) {
+            context.startActivity(Intent(context, SettingsActivity::class.java)
+                .putExtra(EXTRA_SCREEN, screenKey))
         }
     }
 }
@@ -162,6 +315,93 @@ private fun androidx.preference.PreferenceFragmentCompat.armSettingsInitialFocus
     })
 }
 
+/**
+ * 指定したキーの行まで寄せる（設定内検索の移動と、項目ごとのリセット後の復帰で共用）。
+ * 行が今の画面に無ければ false（呼び出し側は印を消さない）。
+ * 選択を入れるのはコントローラー接続時だけ（armSettingsInitialFocus と同じ。タッチでは寄せるだけ）
+ */
+fun androidx.preference.PreferenceFragmentCompat.scrollToSettingsKey(key: String): Boolean {
+    val rv = listView ?: return false
+    val adapter = rv.adapter as? androidx.preference.PreferenceGroupAdapter ?: return false
+    var pos = -1
+    for (i in 0 until adapter.itemCount) {
+        if (adapter.getItem(i)?.key == key) { pos = i; break }
+    }
+    if (pos < 0) return false
+    rv.scrollToPosition(pos)
+    // スクロール先の行はレイアウトが終わるまで存在しないので、行が出るまで数フレーム待つ
+    rv.postOnAnimation(object : Runnable {
+        private var tries = 0
+        override fun run() {
+            val holder = rv.findViewHolderForAdapterPosition(pos)
+            if (holder != null) {
+                val act = activity
+                if (act != null && MenuKeys.controllerConnected(act)) {
+                    holder.itemView.requestFocusFromTouch()
+                    holder.itemView.requestFocus()
+                }
+            } else if (++tries < 10) {
+                rv.postOnAnimation(this)
+            }
+        }
+    })
+    return true
+}
+
+/** 設定内検索で選ばれた項目（SettingsActivity.pendingFocusKey）があれば、その行へ寄せて印を消す */
+fun androidx.preference.PreferenceFragmentCompat.consumePendingFocus() {
+    val act = activity as? SettingsActivity ?: return
+    val key = act.pendingFocusKey ?: return
+    if (scrollToSettingsKey(key)) act.pendingFocusKey = null
+}
+
+/**
+ * 設定の行の長押しで、その項目だけを初期値へ戻せるようにする（項目16）。
+ * 対象の判定は SettingsItemReset.isResettable（値を持ち、戻しても残すものでない項目だけ）。
+ * 行の使い回しに合わせて、子ビューが付くたびに長押しを受け付ける
+ */
+fun androidx.preference.PreferenceFragmentCompat.armSettingsItemReset(onReset: (androidx.preference.Preference) -> Unit) {
+    val rv = listView ?: return
+    rv.addOnChildAttachStateChangeListener(object : androidx.recyclerview.widget.RecyclerView.OnChildAttachStateChangeListener {
+        override fun onChildViewAttachedToWindow(view: View) {
+            view.setOnLongClickListener {
+                val pos = rv.getChildAdapterPosition(view)
+                val adapter = rv.adapter as? androidx.preference.PreferenceGroupAdapter ?: return@setOnLongClickListener false
+                if (pos < 0) return@setOnLongClickListener false
+                val pref = adapter.getItem(pos) ?: return@setOnLongClickListener false
+                if (!SettingsItemReset.isResettable(pref)) return@setOnLongClickListener false
+                onReset(pref)
+                true
+            }
+        }
+
+        override fun onChildViewDetachedFromWindow(view: View) {}
+    })
+}
+
+/**
+ * 項目ごとのリセットの確認と実行（全てリセットと同じダイアログの形）。
+ * 実行は保存値を消すだけ（SettingsItemReset.reset）。そのあと reload が画面を作り直し、
+ * 表示も読み側の値も初回起動と同じ初期値になる
+ */
+fun androidx.preference.PreferenceFragmentCompat.confirmSettingsItemReset(
+    pref: androidx.preference.Preference,
+    reload: (String) -> Unit,
+) {
+    val ctx = requireContext()
+    PadDialog(ctx)
+        .setTitle(pref.title ?: pref.key ?: "")
+        .setMessage(R.string.settings_reset_item_msg)
+        .setNegativeButton(android.R.string.cancel, null)
+        .setPositiveButton(R.string.reset_do) { _, _ ->
+            val key = pref.key ?: return@setPositiveButton
+            preferenceManager.sharedPreferences?.let { SettingsItemReset.reset(it, key) }
+            Toast.makeText(ctx, R.string.reset_done, Toast.LENGTH_SHORT).show()
+            reload(key)
+        }
+        .show()
+}
+
 /** 共通の設定 */
 class GlobalSettingsFragment : PreferenceFragmentCompat() {
     private lateinit var store: RomStore
@@ -175,6 +415,22 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         val rootKey = arguments?.getString(androidx.preference.PreferenceFragmentCompat.ARG_PREFERENCE_ROOT)
         val preferred = if (rootKey == null) (activity as? SettingsActivity)?.lastEnteredScreenKey else null
         armSettingsInitialFocus(preferred)
+        // 設定内検索で開く分類が残っていれば開く（ルート画面だけ。開いた先が項目の行まで寄せる）
+        val act = activity as? SettingsActivity
+        val sk = act?.pendingScreenKey
+        if (rootKey == null && sk != null) {
+            act?.pendingScreenKey = null
+            (findPreference<Preference>(sk) as? androidx.preference.PreferenceScreen)?.let { act?.onPreferenceStartScreen(this, it) }
+        }
+        consumePendingFocus()
+        // 項目ごとの初期値戻し（長押し）
+        armSettingsItemReset { p -> confirmSettingsItemReset(p) { k -> reloadAfterItemReset(k) } }
+    }
+
+    /** 項目ごとのリセットのあと：同じ分類の画面を作り直し、戻した項目の行へ寄せる */
+    private fun reloadAfterItemReset(key: String) {
+        onCreatePreferences(null, arguments?.getString(androidx.preference.PreferenceFragmentCompat.ARG_PREFERENCE_ROOT))
+        scrollToSettingsKey(key)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1250,12 +1506,81 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
-    /** フォルダ同期（項目25）の同期先フォルダを選ぶ */
+    /** フォルダ選びの行き先：従来の同期先／追加／登録済みの変更 */
+    private sealed interface FolderPickMode {
+        object Primary : FolderPickMode
+        object Add : FolderPickMode
+        data class Change(val id: String) : FolderPickMode
+    }
+
+    private var folderPickMode: FolderPickMode = FolderPickMode.Primary
+
+    /** フォルダ同期（項目25＋複数登録）の同期先フォルダを選ぶ */
     private val pickFolderSyncTree = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
-            FolderSync.setTree(requireContext(), uri)
+            val ctx = requireContext()
+            when (val mode = folderPickMode) {
+                FolderPickMode.Primary -> FolderSync.setTree(ctx, uri)
+                FolderPickMode.Add -> FolderSync.addDestination(ctx, uri)
+                is FolderPickMode.Change -> FolderSync.updateDestination(ctx, mode.id, uri)
+            }
+            folderPickMode = FolderPickMode.Primary
             if (isAdded) updateSummaries()
         }
+    }
+
+    /** 同期先の一覧（タップで個別の管理、末尾は追加） */
+    private fun showFolderDestinations() {
+        val ctx = requireContext()
+        val dests = FolderSync.destinations(ctx)
+        val labels = dests.map { d ->
+            d.label + if (d.enabled) "" else getString(R.string.folder_dest_off)
+        } + getString(R.string.folder_add_dest)
+        PadDialog(ctx)
+            .setTitle(R.string.folder_destinations_title)
+            .setItems(labels.toTypedArray()) { _, which ->
+                if (which == dests.size) {
+                    folderPickMode = FolderPickMode.Add
+                    pickFolderSyncTree.launch(null)
+                } else showFolderDestination(dests[which])
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** 同期先 1 件の管理（フォルダの変更・有効／無効・削除） */
+    private fun showFolderDestination(dest: FolderSync.Destination) {
+        val ctx = requireContext()
+        val items = arrayOf(
+            getString(R.string.folder_dest_change),
+            getString(if (dest.enabled) R.string.folder_dest_disable else R.string.folder_dest_enable),
+            getString(R.string.folder_dest_remove)
+        )
+        PadDialog(ctx)
+            .setTitle(dest.label)
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> {
+                        folderPickMode = FolderPickMode.Change(dest.id)
+                        pickFolderSyncTree.launch(null)
+                    }
+                    1 -> {
+                        FolderSync.setDestinationEnabled(ctx, dest.id, !dest.enabled)
+                        updateSummaries()
+                    }
+                    2 -> PadDialog(ctx)
+                        .setTitle(R.string.folder_dest_remove_title)
+                        .setMessage(getString(R.string.folder_dest_remove_msg, dest.label))
+                        .setPositiveButton(R.string.folder_dest_remove) { _, _ ->
+                            FolderSync.removeDestination(ctx, dest.id)
+                            updateSummaries()
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     /** 手動のフォルダ同期を始めて、終わったら結果を知らせる */
@@ -1301,7 +1626,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         Toast.makeText(ctx, R.string.sync_test_running, Toast.LENGTH_SHORT).show()
         CloudSync.testConnection(ctx) { outcome ->
             if (!isAdded) return@testConnection
-            showSyncTestResult(outcome)
+            showSyncTestResult(SyncState.BACKEND_CLOUD, outcome)
         }
     }
 
@@ -1310,7 +1635,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         Toast.makeText(ctx, R.string.sync_test_running, Toast.LENGTH_SHORT).show()
         NasSync.testSyncTarget(ctx) { outcome ->
             if (!isAdded) return@testSyncTarget
-            showSyncTestResult(outcome)
+            showSyncTestResult(SyncState.BACKEND_NAS, outcome)
         }
     }
 
@@ -1319,18 +1644,23 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         Toast.makeText(ctx, R.string.sync_test_running, Toast.LENGTH_SHORT).show()
         FolderSync.testSyncTarget(ctx) { outcome ->
             if (!isAdded) return@testSyncTarget
-            showSyncTestResult(outcome)
+            showSyncTestResult(SyncState.BACKEND_FOLDER, outcome)
         }
     }
 
-    /** テストの結果：段階ごとに、成功／失敗（実際のエラー付き）／未到達を並べる */
-    private fun showSyncTestResult(outcome: SyncMeta.TestOutcome) {
+    /**
+     * テストの結果：段階ごとに、成功／失敗（実際のエラー付き）／未到達を並べる。
+     * 成功したときは計測できた速度も出し、失敗したときは理由の符号へ直せるものだけ
+     * 直し方の案内（SyncUi.failureGuidance と同じ対応表）も添える。
+     */
+    private fun showSyncTestResult(backend: String, outcome: SyncMeta.TestOutcome) {
         val ctx = requireContext()
         val steps = listOf(
             R.string.sync_test_step_connect, R.string.sync_test_step_write,
             R.string.sync_test_step_read, R.string.sync_test_step_delete
         )
-        val lines = steps.mapIndexed { i, res ->
+        val lines = ArrayList<String>()
+        lines += steps.mapIndexed { i, res ->
             val step = i + 1
             val state = when {
                 outcome.failedStep == 0 || step < outcome.failedStep -> getString(R.string.sync_test_ok)
@@ -1339,11 +1669,54 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             }
             getString(res) + ": " + state
         }
+        if (outcome.failedStep == 0) {
+            if (outcome.speedBps >= 0) {
+                lines += getString(R.string.sync_test_speed,
+                    android.text.format.Formatter.formatShortFileSize(ctx, outcome.speedBps))
+            } else if (outcome.speedFailed) {
+                lines += getString(R.string.sync_test_speed_failed)
+            }
+        } else {
+            testReasonCode(backend, outcome)?.let { code ->
+                SyncUi.failureGuidanceText(ctx, backend, code)?.let { lines += it }
+            }
+        }
         PadDialog(ctx)
             .setTitle(R.string.sync_test_title)
             .setMessage(lines.joinToString("\n"))
             .setPositiveButton(android.R.string.ok, null)
             .show()
+    }
+
+    /**
+     * 接続テストの失敗を、同期の失敗理由の符号へ直せるものだけ直す
+     * （エラー文は各同期の実装が自分で作った形だけを対象にする。それ以外は null）。
+     * NAS のエラーは「失敗の種類 / NT の符号 / 中身」の形で種類が先頭に来る。
+     */
+    private fun testReasonCode(backend: String, outcome: SyncMeta.TestOutcome): String? {
+        val error = outcome.error ?: return null
+        return when (backend) {
+            SyncState.BACKEND_CLOUD -> when {
+                outcome.failedStep == 1 && error.contains("not signed in") -> SyncLog.REASON_NOT_SIGNED_IN
+                outcome.failedStep == 1 -> SyncLog.REASON_UNREACHABLE
+                else -> null
+            }
+            SyncState.BACKEND_NAS -> when {
+                error == "not configured" -> SyncLog.REASON_NOT_CONFIGURED
+                error == "invalid server" -> SyncLog.REASON_UNREACHABLE
+                else -> when (error.substringBefore(" / ")) {
+                    "AUTH" -> SyncLog.REASON_AUTH
+                    "UNREACHABLE" -> SyncLog.REASON_UNREACHABLE
+                    "NOT_FOUND" -> SyncLog.REASON_NOT_FOUND
+                    else -> null
+                }
+            }
+            else -> when {
+                error == "no folder selected" -> SyncLog.REASON_NOT_CONFIGURED
+                outcome.failedStep == 2 -> SyncLog.REASON_AUTH // 書けない＝許可が失われた可能性
+                else -> null
+            }
+        }
     }
 
     /** フォルダ同期の「前の版に戻す」（項目5。SyncUi の流れと同じ形を FolderSync で） */
@@ -1432,6 +1805,10 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         val ctx = requireContext()
         findPreference<Preference>("folderSelect")?.summary =
             FolderSync.treeLabel(ctx) ?: getString(R.string.folder_not_set)
+        val dests = FolderSync.destinations(ctx)
+        findPreference<Preference>("folderDestinations")?.summary =
+            if (dests.isEmpty()) getString(R.string.folder_not_set)
+            else dests.joinToString("\n") { d -> d.label + if (d.enabled) "" else getString(R.string.folder_dest_off) }
         findPreference<Preference>("folderSyncNow")?.summary =
             SyncProgress.summaryLine(ctx, SyncState.BACKEND_FOLDER) ?:
             ((FolderSync.lastSync(ctx).takeIf { it > 0 }?.let {
@@ -1582,6 +1959,19 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         findPreference<Preference>("raLogout")?.setOnPreferenceClickListener { p ->
             p.sharedPreferences?.edit()?.remove("raToken")?.remove("raPassword")?.apply()
             Toast.makeText(requireContext(), R.string.ra_logged_out, Toast.LENGTH_SHORT).show()
+            true
+        }
+        // 同期の時刻予約：入・切と時刻は SyncSchedule 側（prefs_v2）に持つ
+        findPreference<androidx.preference.SwitchPreferenceCompat>("syncScheduleEnabled")?.apply {
+            isChecked = SyncSchedule.enabled(requireContext())
+            setOnPreferenceChangeListener { _, v ->
+                SyncSchedule.setEnabled(requireContext(), v as Boolean)
+                updateSummaries()
+                true
+            }
+        }
+        findPreference<Preference>("syncScheduleTime")?.setOnPreferenceClickListener {
+            showSyncScheduleTimePicker()
             true
         }
         // ホーム画面ウィジェットの表示モード：保存されたあとで、置いてあるウィジェットへ反映する
@@ -1952,7 +2342,54 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         setCloudStatusSummary()
         setNasStatusSummary()
         setFolderStatusSummary()
+        setSyncScheduleSummary()
         setGraceSummaries()
+    }
+
+    /** 同期の時刻予約：予約の画面の要約（入っていれば「毎日 何時」）と、時刻の行の要約を合わせる */
+    private fun setSyncScheduleSummary() {
+        val ctx = requireContext()
+        val timeText = syncScheduleTimeText(ctx)
+        findPreference<Preference>("scr_sync_schedule")?.summary =
+            if (SyncSchedule.enabled(ctx)) getString(R.string.sync_sched_summary_on, timeText)
+            else getString(R.string.sync_sched_summary_off)
+        findPreference<Preference>("syncScheduleTime")?.summary = timeText
+    }
+
+    private fun syncScheduleTimeText(ctx: android.content.Context): String {
+        val m = SyncSchedule.minutesOfDay(ctx)
+        val cal = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, m / 60)
+            set(java.util.Calendar.MINUTE, m % 60)
+            set(java.util.Calendar.SECOND, 0)
+        }
+        return android.text.format.DateFormat.getTimeFormat(ctx).format(cal.time)
+    }
+
+    /** 同期の時刻予約の時刻を選ぶ（決めたら保存して、入っていれば予約を組み直す） */
+    private fun showSyncScheduleTimePicker() {
+        val ctx = requireContext()
+        val cur = SyncSchedule.minutesOfDay(ctx)
+        val picker = android.widget.TimePicker(ctx).apply {
+            setIs24HourView(android.text.format.DateFormat.is24HourFormat(ctx))
+            hour = cur / 60
+            minute = cur % 60
+        }
+        val density = ctx.resources.displayMetrics.density
+        val container = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding((20 * density).toInt(), (8 * density).toInt(), (20 * density).toInt(), 0)
+            addView(picker)
+        }
+        PadDialog(ctx)
+            .setTitle(R.string.sync_sched_time_title)
+            .setView(container)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                SyncSchedule.setMinutesOfDay(ctx, picker.hour * 60 + picker.minute)
+                if (isAdded) updateSummaries()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     /** 消したゲームの猶予（項目45）：消えたゲームと残り日数を各節の要約へ出す */
@@ -2231,7 +2668,11 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                 else activity?.let { SyncPreview.show(it, SyncPreview.nasSource(it)) }
             }
             key == "folderSelect" -> {
+                folderPickMode = FolderPickMode.Primary
                 pickFolderSyncTree.launch(null)
+            }
+            key == "folderDestinations" -> {
+                showFolderDestinations()
             }
             key == "folderSyncNow" -> {
                 val ctx = requireContext()
@@ -2417,6 +2858,15 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         super.onViewCreated(view, savedInstanceState)
         // コントローラー接続時：開いた直後から先頭の行に選択がある状態にする（共通の設定と同じ）
         armSettingsInitialFocus(null)
+        consumePendingFocus()
+        // 項目ごとの初期値戻し（長押し）
+        armSettingsItemReset { p -> confirmSettingsItemReset(p) { k -> reloadAfterItemReset(k) } }
+    }
+
+    /** 項目ごとのリセットのあと：画面を作り直し、戻した項目の行へ寄せる */
+    private fun reloadAfterItemReset(key: String) {
+        onCreatePreferences(null, null)
+        scrollToSettingsKey(key)
     }
 
     private val pickPatch = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -2456,7 +2906,8 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
     private val pickSave = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val ok = store.importSave(romName, uri)
-            Toast.makeText(requireContext(), if (ok) R.string.save_imported else R.string.save_import_failed, Toast.LENGTH_SHORT).show()
+            val failText = if (store.lastImportSizeRejected) R.string.save_import_wrong_size else R.string.save_import_failed
+            Toast.makeText(requireContext(), if (ok) R.string.save_imported else failText, Toast.LENGTH_SHORT).show()
             if (ok) importKindLabel(store.lastImportKind)?.let { Toast.makeText(requireContext(), getString(R.string.save_import_kind, it), Toast.LENGTH_LONG).show() }
             // 電池セーブの大きさから GBA のセーブの種類が分かれば、合わせるか聞く
             val size = store.saveFile(romName).length()

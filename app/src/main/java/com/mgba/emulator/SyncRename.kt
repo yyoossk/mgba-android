@@ -143,8 +143,9 @@ object SyncRename {
         SyncState.renameExclusionRecord(context, oldEx, newEx)
         SyncExtra.renameProtection(context, oldEx, newEx)
         // 同期先の待ち行列：合意時刻と競合の記録から、そのバックエンドで
-        // 同期したことのあるファイルを列挙する
-        for (backend in SyncState.ALL_BACKENDS) {
+        // 同期したことのあるファイルを列挙する（追加のフォルダ同期先も含む）
+        val backends = (SyncState.ALL_BACKENDS + FolderSync.destinationBackends(context)).distinct()
+        for (backend in backends) {
             val queue = ArrayList<RemoteRename>()
             val names = LinkedHashSet<String>()
             for (k in SyncState.agreedNames(context, backend)) names += k

@@ -7,7 +7,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
@@ -167,6 +169,20 @@ class SecondScreenPanel(
     /** いまパネルを出している画面の ID（出していなければ -1） */
     fun activeDisplayId(): Int = presentation?.display?.displayId ?: -1
 
+    /**
+     * パネルの今の表示を、その画面の実寸のまま画像にする（上下2画面を1枚で撮るため）。
+     * 出していない・大きさが取れないときは null（そのときは通常の画面写真になる）
+     */
+    fun captureBitmap(): Bitmap? {
+        val root = presentation?.window?.decorView ?: return null
+        if (root.width <= 0 || root.height <= 0) return null
+        return runCatching {
+            val bmp = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+            root.draw(Canvas(bmp))
+            bmp
+        }.getOrNull()
+    }
+
     private fun currentPage(): Int {
         if (page < 0) page = initialPage().coerceIn(0, PanelPresentation.PAGE_COUNT - 1)
         return page
@@ -277,7 +293,12 @@ private class PanelPresentation(
     private val ticker = object : Runnable {
         override fun run() {
             updateStatus()
-            handler.postDelayed(this, 10_000)
+            // 時計（HH:mm）とプレイ時間はどちらも分単位の表示なので、次に起きるのは
+            // 次の分の境目の直後に合わせる（従来の 10 秒ごとの起床はやめ、1 分に 1 回にする）。
+            // バッテリーは ACTION_BATTERY_CHANGED の放送で即時に受けるので、
+            // ここの間隔を伸ばしても残量表示の新しさは変わらない
+            val now = System.currentTimeMillis()
+            handler.postDelayed(this, 60_000L - (now % 60_000L) + 100L)
         }
     }
     private val dimRunnable = object : Runnable {

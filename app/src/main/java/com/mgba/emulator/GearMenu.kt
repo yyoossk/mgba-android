@@ -42,6 +42,8 @@ object GearMenu {
         items += context.getString(R.string.menu_history) to 20 // プレイ履歴
         items += context.getString(R.string.menu_dupes) to 21 // 重複したゲームを探す
         items += context.getString(R.string.menu_hidden) to 22 // 隠したゲーム
+        items += context.getString(R.string.media_manage_title) to 24 // 画面写真と録画の管理
+        items += context.getString(R.string.menu_missing_games) to 25 // 見つからないゲームの整理
         items += specific
         items += context.getString(R.string.menu_multiboot) to 11
         items += context.getString(R.string.menu_backup_export) to 12

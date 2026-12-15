@@ -3463,6 +3463,54 @@ static char* dupString(JNIEnv* env, jstring s) {
 }
 
 /* ファイルを丸ごと読む */
+/* 大きな ROM の読み込み中の進み具合（NativeLib の STAGE_* と同じ番号）。
+ * Kotlin 側が大きな ROM のときだけ有効にする。有効でないときは何もしない（通常の読み込みは今までどおり）。 */
+enum {
+	LOAD_STAGE_CHECK = 0,
+	LOAD_STAGE_APPLY = 1,
+	LOAD_STAGE_READ = 2,
+	LOAD_STAGE_NATIVE_APPLY = 3,
+	LOAD_STAGE_CORE = 4
+};
+static volatile int loadProgressOn = 0;
+static JNIEnv* loadProgressEnv = NULL;
+static jclass loadProgressClass = NULL;
+static jmethodID loadProgressMethod = NULL;
+
+static void reportLoadProgress(int stage, int64_t done, int64_t total) {
+	if (!loadProgressOn || !loadProgressEnv) {
+		return;
+	}
+	JNIEnv* env = loadProgressEnv;
+	if (!loadProgressClass) {
+		jclass cls = (*env)->FindClass(env, "com/mgba/emulator/NativeLib");
+		if (!cls) {
+			(*env)->ExceptionClear(env);
+			return;
+		}
+		loadProgressClass = (*env)->NewGlobalRef(env, cls);
+		(*env)->DeleteLocalRef(env, cls);
+		loadProgressMethod = (*env)->GetStaticMethodID(env, loadProgressClass, "onNativeLoadProgress", "(IJJ)V");
+		if (!loadProgressMethod) {
+			(*env)->ExceptionClear(env);
+			return;
+		}
+	}
+	(*env)->CallStaticVoidMethod(env, loadProgressClass, loadProgressMethod, (jint) stage, (jlong) done, (jlong) total);
+	if ((*env)->ExceptionCheck(env)) {
+		(*env)->ExceptionClear(env);
+	}
+}
+
+JNIEXPORT void JNICALL Java_com_mgba_emulator_NativeLib_setLoadProgressEnabled(JNIEnv* env, jclass clazz, jboolean on) {
+	(void) env;
+	(void) clazz;
+	loadProgressOn = on ? 1 : 0;
+	if (!on) {
+		loadProgressEnv = NULL;
+	}
+}
+
 static void* readWholeFile(const char* path, size_t* sizeOut) {
 	struct VFile* vf = VFileOpen(path, O_RDONLY);
 	if (!vf) {
@@ -3473,7 +3521,27 @@ static void* readWholeFile(const char* path, size_t* sizeOut) {
 	if (size > 0) {
 		data = malloc((size_t) size);
 		vf->seek(vf, 0, SEEK_SET);
-		if (data && vf->read(vf, data, (size_t) size) != size) {
+		if (data && loadProgressOn) {
+			/* 進み具合を出すときだけ、少しずつ読んで読み進みを知らせる */
+			size_t readSoFar = 0;
+			const size_t chunk = 4 * 1024 * 1024;
+			while (readSoFar < (size_t) size) {
+				size_t want = (size_t) size - readSoFar;
+				if (want > chunk) {
+					want = chunk;
+				}
+				ssize_t r = vf->read(vf, (char*) data + readSoFar, want);
+				if (r <= 0) {
+					break;
+				}
+				readSoFar += (size_t) r;
+				reportLoadProgress(LOAD_STAGE_READ, (int64_t) readSoFar, (int64_t) size);
+			}
+			if (readSoFar != (size_t) size) {
+				free(data);
+				data = NULL;
+			}
+		} else if (data && vf->read(vf, data, (size_t) size) != size) {
 			free(data);
 			data = NULL;
 		}
@@ -3481,6 +3549,171 @@ static void* readWholeFile(const char* path, size_t* sizeOut) {
 	vf->close(vf);
 	*sizeOut = data ? (size_t) size : 0;
 	return data;
+}
+
+/* パッチを当てた ROM を、そのまま（コピーせずに）コアへ渡すための VFile。
+ * VFileMemChunk は中身を丸ごと写すため、128MB の ROM では読み込み時に
+ * 余分な全コピーが 1 回増える。ここでは malloc したバッファの所有権ごと
+ * VFile に持たせ、close で解放する。振る舞いは VFileMemChunk（VFileMem の
+ * 拡張版）とそろえてある（seek/write は広がり、map はバッファをそのまま返す）。 */
+struct OwnedRomVFile {
+	struct VFile d;
+	void* mem;
+	size_t size;
+	size_t bufferSize;
+	size_t offset;
+};
+
+static size_t ownedRomPow2(size_t v) {
+	size_t p = 1;
+	while (p < v) {
+		p <<= 1;
+	}
+	return p;
+}
+
+static bool ownedRomExpand(struct OwnedRomVFile* vf, size_t newSize) {
+	size_t aligned = ownedRomPow2(newSize);
+	if (aligned > vf->bufferSize) {
+		void* next = realloc(vf->mem, aligned);
+		if (!next) {
+			return false;
+		}
+		/* 広がった分は 0 で埋める（匿名マップの写しのつもり） */
+		memset((char*) next + vf->bufferSize, 0, aligned - vf->bufferSize);
+		vf->mem = next;
+		vf->bufferSize = aligned;
+	}
+	vf->size = newSize;
+	return true;
+}
+
+static bool ownedRomClose(struct VFile* vfp) {
+	struct OwnedRomVFile* vf = (struct OwnedRomVFile*) vfp;
+	free(vf->mem);
+	vf->mem = NULL;
+	free(vf);
+	return true;
+}
+
+static off_t ownedRomSeek(struct VFile* vfp, off_t offset, int whence) {
+	struct OwnedRomVFile* vf = (struct OwnedRomVFile*) vfp;
+	size_t position;
+	switch (whence) {
+	case SEEK_SET:
+		if (offset < 0) {
+			return -1;
+		}
+		position = (size_t) offset;
+		break;
+	case SEEK_CUR:
+		if (offset < 0 && ((vf->offset < (size_t) -offset) || (offset == INT_MIN))) {
+			return -1;
+		}
+		position = vf->offset + (size_t) offset;
+		break;
+	case SEEK_END:
+		if (offset < 0 && ((vf->size < (size_t) -offset) || (offset == INT_MIN))) {
+			return -1;
+		}
+		position = vf->size + (size_t) offset;
+		break;
+	default:
+		return -1;
+	}
+	if (position > vf->size && !ownedRomExpand(vf, position)) {
+		return -1;
+	}
+	vf->offset = position;
+	return (off_t) position;
+}
+
+static ssize_t ownedRomRead(struct VFile* vfp, void* buffer, size_t size) {
+	struct OwnedRomVFile* vf = (struct OwnedRomVFile*) vfp;
+	if (size + vf->offset >= vf->size) {
+		size = vf->offset < vf->size ? vf->size - vf->offset : 0;
+	}
+	if (size) {
+		memcpy(buffer, (char*) vf->mem + vf->offset, size);
+		vf->offset += size;
+	}
+	return (ssize_t) size;
+}
+
+static ssize_t ownedRomWrite(struct VFile* vfp, const void* buffer, size_t size) {
+	struct OwnedRomVFile* vf = (struct OwnedRomVFile*) vfp;
+	if (size + vf->offset > vf->size && !ownedRomExpand(vf, size + vf->offset)) {
+		return -1;
+	}
+	memcpy((char*) vf->mem + vf->offset, buffer, size);
+	vf->offset += size;
+	return (ssize_t) size;
+}
+
+static void* ownedRomMap(struct VFile* vfp, size_t size, int flags) {
+	struct OwnedRomVFile* vf = (struct OwnedRomVFile*) vfp;
+	(void) flags;
+	if (size > vf->size) {
+		return NULL;
+	}
+	return vf->mem;
+}
+
+static void ownedRomUnmap(struct VFile* vfp, void* memory, size_t size) {
+	(void) vfp;
+	(void) memory;
+	(void) size;
+}
+
+static void ownedRomTruncate(struct VFile* vfp, size_t size) {
+	struct OwnedRomVFile* vf = (struct OwnedRomVFile*) vfp;
+	ownedRomExpand(vf, size);
+}
+
+static ssize_t ownedRomSize(struct VFile* vfp) {
+	struct OwnedRomVFile* vf = (struct OwnedRomVFile*) vfp;
+	return (ssize_t) vf->size;
+}
+
+static bool ownedRomSync(struct VFile* vfp, void* buffer, size_t size) {
+	(void) vfp;
+	(void) buffer;
+	(void) size;
+	return true;
+}
+
+/* mem（malloc 済み・size バイト）の所有権を受け取る。用意できなければ NULL（呼び出し側で従来の写しへ） */
+static struct VFile* ownedRomVFile(void* mem, size_t size) {
+	struct OwnedRomVFile* vf = (struct OwnedRomVFile*) malloc(sizeof(struct OwnedRomVFile));
+	if (!vf) {
+		return NULL;
+	}
+	/* VFileMemChunk と同じく、バッファの大きさは 2 のべき乗にそろえる（末尾は 0 埋め） */
+	size_t aligned = ownedRomPow2(size);
+	if (aligned > size) {
+		void* next = realloc(mem, aligned);
+		if (!next) {
+			free(vf);
+			return NULL;
+		}
+		memset((char*) next + size, 0, aligned - size);
+		mem = next;
+	}
+	vf->mem = mem;
+	vf->size = size;
+	vf->bufferSize = aligned;
+	vf->offset = 0;
+	vf->d.close = ownedRomClose;
+	vf->d.seek = ownedRomSeek;
+	vf->d.read = ownedRomRead;
+	vf->d.readline = VFileReadline;
+	vf->d.write = ownedRomWrite;
+	vf->d.map = ownedRomMap;
+	vf->d.unmap = ownedRomUnmap;
+	vf->d.truncate = ownedRomTruncate;
+	vf->d.size = ownedRomSize;
+	vf->d.sync = ownedRomSync;
+	return &vf->d;
 }
 
 /* パッチを順番に当てた ROM をメモリ上に作る（複数パッチ対応） */
@@ -3514,8 +3747,14 @@ static struct VFile* buildPatchedRom(const char* romPath, char** patches, int pa
 			free(out);
 		}
 		pvf->close(pvf);
+		reportLoadProgress(LOAD_STAGE_NATIVE_APPLY, (int64_t) (i + 1), (int64_t) patchCount);
 	}
-	struct VFile* vf = VFileMemChunk(rom, size);
+	/* 写さずに所有権ごと渡す（大きな ROM で全コピーが 1 回減る）。用意できなければ従来の写しへ */
+	struct VFile* vf = ownedRomVFile(rom, size);
+	if (vf) {
+		return vf;
+	}
+	vf = VFileMemChunk(rom, size);
 	free(rom);
 	return vf;
 }
@@ -3613,6 +3852,9 @@ static void freeStringArray(char** a, int n) {
  */
 JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring jRom, jstring jSave, jobjectArray jPatches, jobjectArray jKeys, jobjectArray jVals) {
 	(void) clazz;
+	if (loadProgressOn) {
+		loadProgressEnv = env; /* 進み具合の知らせは、この呼び出しの中だけ有効 */
+	}
 	unloadCore();
 	mLogSetDefaultLogger(&logger);
 
@@ -4032,6 +4274,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	core->setVideoBuffer(core, videoBuffer, MAX_W);
 	core->setAudioBufferSize(core, 0x4000);
 
+	reportLoadProgress(LOAD_STAGE_CORE, -1, -1); /* コアの読み込みは割合を出せない */
 	if (bootBios) {
 		mCoreConfigSetOverrideIntValue(&core->config, "useBios", 1);
 		mCoreConfigSetOverrideIntValue(&core->config, "skipBios", 0);
@@ -4040,12 +4283,17 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 		LOGI("ソフトなしで GBA の BIOS から起動します（マルチブートの受け取り）");
 	} else if (!core->loadROM(core, rom)) {
 		LOGE("ROM 読み込み失敗: %s", romPath);
+		loadProgressOn = 0;
+		loadProgressEnv = NULL;
 		rom->close(rom);
 		mCoreConfigDeinit(&core->config);
 		core->deinit(core);
 		core = NULL;
 		goto done;
 	}
+	/* コアの読み込みが終わったので、進み具合の知らせはここまで（この後の用意では出さない） */
+	loadProgressOn = 0;
+	loadProgressEnv = NULL;
 	if (savePath && savePath[0] && !bootBios) {
 		struct VFile* save = saveFileOpen(savePath);
 		if (save) {
@@ -4140,6 +4388,8 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	}
 
 done:
+	loadProgressOn = 0; /* どの道で終わっても、進み具合の知らせはこの呼び出し限り */
+	loadProgressEnv = NULL;
 	if (!ok) audioEarlyAbort(); /* 読み込めなかった：先に開いた音を閉じる */
 	gfxWarmJoin();
 	free(romPath);
@@ -4673,6 +4923,26 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadCheats)(JNIEnv* env, jclass clazz, jstring
 	pthread_mutex_unlock(&coreLock);
 	free(path);
 	return ok;
+}
+
+/* チートの組（読み込み順の番号）の有効・無効をコア側で切り替える（「押している間だけ効く」用）。
+ * 実際の適用・解除はコアの mCheatRefresh が毎フレーム行う：有効にすると ROM パッチが当たり、
+ * 無効にするとパッチが元の値へ戻る。ファイル側の状態は変えない（ファイルは利用者のオン・オフ、
+ * こちらは実行時の一時的な状態） */
+JNIEXPORT void JNICALL JNI_FN(setCheatSetEnabled)(JNIEnv* env, jclass clazz, jint index, jboolean enabled) {
+	(void) env;
+	(void) clazz;
+	pthread_mutex_lock(&coreLock);
+	if (core) {
+		struct mCheatDevice* device = core->cheatDevice(core);
+		if (device && index >= 0 && (size_t) index < mCheatSetsSize(&device->cheats)) {
+			struct mCheatSet* set = *mCheatSetsGetPointer(&device->cheats, index);
+			if (set) {
+				set->enabled = enabled;
+			}
+		}
+	}
+	pthread_mutex_unlock(&coreLock);
 }
 
 /* コードの形式を見分ける（第26弾）

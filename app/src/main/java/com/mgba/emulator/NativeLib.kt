@@ -50,6 +50,24 @@ object NativeLib {
     const val HW_EREADER = 128
     const val HW_POCKETCAM = 0x10000
 
+    // 大きな ROM の読み込み中の進み具合（段階）。Kotlin 側の用意とネイティブ側で共通の番号
+    const val STAGE_CHECK = 0 // パッチの元の ROM が合うか確かめている（割合あり）
+    const val STAGE_APPLY = 1 // アプリの側でパッチを当てている（割合あり：当てた数／全部）
+    const val STAGE_READ = 2 // ネイティブが ROM を読み込んでいる（割合あり）
+    const val STAGE_NATIVE_APPLY = 3 // ネイティブがパッチを当てている（割合あり：当てた数／全部）
+    const val STAGE_CORE = 4 // コアが ROM を読み込んでいる（割合は出せない）
+
+    /** 読み込みの進み具合の受け取り手（大きな ROM のときだけ EmulatorActivity が入れる） */
+    @Volatile var loadProgressListener: ((stage: Int, done: Long, total: Long) -> Unit)? = null
+
+    /** ネイティブから呼ばれる進み具合の知らせ（total <= 0 は割合なし） */
+    @JvmStatic fun onNativeLoadProgress(stage: Int, done: Long, total: Long) {
+        loadProgressListener?.invoke(stage, done, total)
+    }
+
+    /** ネイティブ側の進み具合の知らせを出すかどうか（大きな ROM の読み込み中だけ true にする） */
+    @JvmStatic external fun setLoadProgressEnabled(on: Boolean)
+
     /**
      * ゲームを読み込む。
      * patches は順番に当てるパッチ。keys / vals は設定（mGBA の設定名、または android. で始まるアプリ独自の設定）
@@ -83,6 +101,9 @@ object NativeLib {
 
     // チート
     @JvmStatic external fun loadCheats(path: String): Boolean
+
+    /** コア側のチートの組（読み込み順の番号）の有効・無効を切り替える。「押している間だけ効く」用 */
+    @JvmStatic external fun setCheatSetEnabled(index: Int, enabled: Boolean)
 
     // センサー・周辺機器
     @JvmStatic external fun setTilt(x: Int, y: Int)

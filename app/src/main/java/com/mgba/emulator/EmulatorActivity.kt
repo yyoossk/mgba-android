@@ -81,6 +81,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var friendStampDone = false // フレンドの対戦日をこのセッションで記録済みか
     private val rematchTracker = RematchTracker() // 通信がつながったあと切れたら「もう一度」を出す判定
     private var rematchPending = false // 「もう一度」を出すべきだが、メニューが開いているなど今は出せない
+    private var reconnectMachine: ReconnectMachine? = null // 自動再接続の進行（切れた画面・試行中の画面の両方が持つ）
+    private var reconnectBackoffPending = false // 再接続のカウントダウンを出すべきだが、メニューが開いているなど今は出せない
+    private var reconnectDialog: AlertDialog? = null // 自動再接続のカウントダウン表示
+    private val reconnectHandler = Handler(Looper.getMainLooper())
+    private var reconnectTick: Runnable? = null
     private var btBridge: BluetoothBridge? = null
     private lateinit var playerLabel: TextView
     private lateinit var scriptOverlay: TextView
@@ -406,6 +411,35 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             Toast.makeText(this, if (ok) R.string.state_exported else R.string.state_failed, Toast.LENGTH_SHORT).show()
         }
     }
+
+    // メモリビューアの範囲書き出し（ビューアが範囲を決め、SAF と書き込みはここが担う。生のバイナリ）
+    private var pendingMemExport: Pair<Long, Long>? = null // (開始アドレス, 長さ)
+    private val exportMemory = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val range = pendingMemExport
+        pendingMemExport = null
+        if (uri != null && range != null) {
+            val (start, length) = range
+            Thread {
+                val ok = runCatching {
+                    contentResolver.openOutputStream(uri)?.use { os ->
+                        for ((addr, want) in memExportChunks(start, length)) {
+                            val data = NativeLib.readMemory(addr, want) ?: ByteArray(0)
+                            // 読めた分だけ書き、足りない分は 0 で埋めて長さを保つ（範囲の形を崩さない）
+                            if (data.isNotEmpty()) os.write(data)
+                            if (data.size < want) os.write(ByteArray(want - data.size))
+                        }
+                    } ?: throw java.io.IOException("no stream")
+                }.isSuccess
+                runOnUiThread { Toast.makeText(this, if (ok) R.string.mv_export_done else R.string.mv_export_failed, Toast.LENGTH_SHORT).show() }
+            }.apply { isDaemon = true }.start()
+        }
+    }
+
+    /** メモリビューアからの書き出し入口（範囲はビューアが決める） */
+    fun launchMemoryExport(start: Long, length: Long) {
+        pendingMemExport = start to length
+        exportMemory.launch("memory_" + start.toString(16).uppercase() + ".bin")
+    }
     // 第28弾：ソウルドール（1KB の EEPROM の中身）を取り込む・書き出す
     private fun soulDollFile() = File(File(filesDir, "souldoll").apply { mkdirs() }, romName.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".bin")
     /** 選ばれたファイルを上限つきで読む（* / * で選べるため、巨大なファイルや読めないファイルで落ちないように） */
@@ -501,6 +535,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var cameraBound = false
     private var cameraAsked = false
     private var cameraStarting = false // 起動の試行中（checkCamera の連打で多重に始めない）
+    private var cameraSession = 0 // 差し替えでカメラを止めたとき、開始途中だった完了を捨てるための世代
     private var cameraFailed = false // 起動に失敗済み（知らせは1回だけ。自動の再試行はしない）
     private var useFrontCamera = false
     private val cameraExecutorLazy = lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
@@ -520,6 +555,76 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
     }
 
+    /**
+     * 起動時判定（ゲームコード・リビジョン・ポケモン同定・第 1 世代同定）を ROM から計算する。
+     * 起動時とカートリッジの差し替え後で同じ計算を使う（差し替え先のゲームの判定に揃えるため）
+     */
+    private fun computeBootInfo(romFile: File) {
+        bootGameCode = store.gameCode(romFile)
+        // GBA のリビジョン（ヘッダー 0xBC）を起動時に 1 回だけ取る。
+        // FRLG 日本版はリビジョンでシードアドレスが分かれるため、判定とシード表示の両方に渡す
+        bootRomRevision = if (bootGameCode.isNotEmpty()) {
+            runCatching {
+                java.io.RandomAccessFile(romFile, "r").use { f ->
+                    if (f.length() <= 0xBC) null else {
+                        f.seek(0xBCL)
+                        f.read().takeIf { it >= 0 }
+                    }
+                }
+            }.getOrNull()
+        } else null
+        // ポケモン判定：GBA はゲームコード、GB/GBC はヘッダー（0x13F のゲームコード＋題名）で決める。
+        // 同定できない ROM ではハブ自体を出さない（PokeGameDetect が機能ゼロを返す）
+        bootPokeDetection = if (bootGameCode.isNotEmpty()) {
+            PokeGameDetect.detectGba(bootGameCode, bootRomRevision)
+        } else {
+            PokeGameDetect.detectGbHeader(runCatching {
+                java.io.RandomAccessFile(romFile, "r").use { f ->
+                    if (f.length() < 0x144) null else {
+                        val b = ByteArray(0x150)
+                        f.readFully(b)
+                        b
+                    }
+                }
+            }.getOrNull())
+        }
+        // 第 1 世代ポケモンの同定（バグ技支援ハブ用）：ROM 先頭 0x150 バイトで決める。
+        // 同定できない ROM ではハブ自体を出さない（PokeGen1Detect が NotGen1 を返す）。
+        // GBA（bootGameCode あり）の経路では第 1 世代検出を一切行わない
+        // （GBA ヘッダーの 0x134 以降は別データで、同定対象ではない。G4 監査で検出）
+        // 言語の確定用に、ファイルを 1 回だけ通読して CRC32 も併せて計算する
+        // （GB ROM は最大でも数 MB で、起動時の読みは 1 回だけ）。
+        // パッチ適用済みの一時ファイル等は目録に一致せず、ヘッダー判定に落ちる。
+        bootGen1Detection = if (bootGameCode.isNotEmpty()) {
+            Gen1Detection.NotGen1
+        } else {
+            runCatching {
+                var crc: Long? = null
+                val head = romFile.inputStream().buffered().use { ins ->
+                    val c = java.util.zip.CRC32()
+                    val buf = ByteArray(8192)
+                    val h = ByteArray(PokeGen1Detect.MIN_HEADER_SIZE)
+                    var filled = 0
+                    while (true) {
+                        val n = ins.read(buf)
+                        if (n < 0) break
+                        c.update(buf, 0, n)
+                        if (filled < h.size) {
+                            val take = minOf(n, h.size - filled)
+                            System.arraycopy(buf, 0, h, filled, take)
+                            filled += take
+                        }
+                    }
+                    crc = c.value
+                    if (filled == h.size) h else null
+                }
+                PokeGen1Detect.detect(head, crc)
+            }.getOrElse { Gen1Detection.NotGen1 }
+        }
+        // 実行時判定（ヘッダーのみ）との食い違い防止に、起動時判定を控えておく
+        Gen1Live.rememberBootDetection(bootGen1Detection)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         OledBlack.apply(this) // 有機EL の本当の黒（夜の面だけ・画面を作る前）
@@ -534,6 +639,12 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         linkRoms = listOfNotNull(rom2, intent.getStringExtra(EXTRA_ROM3)?.let(::File), intent.getStringExtra(EXTRA_ROM4)?.let(::File))
         netMode = intent.getIntExtra(EXTRA_NET_MODE, -1)
         netPlan = NetPlan.from(intent)
+        // 自動再接続の試行として起動し直された画面なら、その試行を引き継いで見張る
+        // （つながるか制限時間まで。進み方は ReconnectMachine が決め、updateNetLabel から観測する）
+        val rcAttempt = intent.getIntExtra(EXTRA_RECONNECT_ATTEMPT, 0)
+        if (rcAttempt > 0 && netPlan != null) {
+            reconnectMachine = ReconnectMachine().also { it.resumeAttempt(rcAttempt, android.os.SystemClock.uptimeMillis()) }
+        }
         retryStep = intent.getIntExtra(EXTRA_RETRY_STEP, -1)
         retryOverrides = intent.getStringArrayExtra(EXTRA_RETRY_KEYS)?.zip(intent.getStringArrayExtra(EXTRA_RETRY_VALS) ?: emptyArray())?.toMap() ?: emptyMap()
         knownCompat = runCatching { CompatTable.lookup(this, rom) }.getOrDefault(emptyMap())
@@ -670,76 +781,36 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         // フレームペーシング（Swappy）は起動前に画面を教えておく
         if (config.bool("swappy", false)) NativeLib.setActivity(this)
 
+        // 大きな ROM（32MB を超える）は読み込みに時間がかかるので、進み具合を出しながら裏で読み込む。
+        // 通常の ROM は今までどおり、この場で読み込む（手順も出すものも変えない）
+        if (rom.length() > 32L * 1024 * 1024) {
+            startLoadProgressUi()
+            Thread { loadGameAndFinish(true) }.start()
+        } else {
+            loadGameAndFinish(false)
+        }
+    }
+
+    /**
+     * 読み込みの本体（セーブの用意→パッチ→コアの読み込み）。
+     * 通常の ROM は onCreate からそのまま呼ばれる。大きな ROM（largeLoad）は裏のスレッドから呼ばれ、
+     * 進み具合を出しながら進む。終わったら、残りの用意は画面のスレッドの finishCreateAfterLoad で行う
+     */
+    private fun loadGameAndFinish(largeLoad: Boolean) {
+        // 大きな ROM のときは裏のスレッドで動いているので、知らせは画面のスレッドへ渡す
+        val showToast: (CharSequence, Int) -> Unit = { msg, len ->
+            if (largeLoad) runOnUiThread { Toast.makeText(this, msg, len).show() }
+            else Toast.makeText(this, msg, len).show()
+        }
         // 電池セーブが空・壊れているように見えたら、あとでバックアップから戻すか聞く
         val brokenBackup = store.brokenSaveBackup(romName)
         // 電池セーブのバックアップを取ってから起動
         store.backupSave(romName)
-        val (romToLoad, patchFiles) = store.preparePatched(rom, romName, config.bool("autoPatch", true), config.bool("fixChecksum", false))
+        val (romToLoad, patchFiles) = store.preparePatched(rom, romName, config.bool("autoPatch", true), config.bool("fixChecksum", false),
+                if (largeLoad) { s, f -> updateLoadProgressUi(s, f) } else null)
         @Suppress("DEPRECATION")
         val refresh = (if (Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay)?.refreshRate ?: 60f
-        bootGameCode = store.gameCode(romToLoad)
-        // GBA のリビジョン（ヘッダー 0xBC）を起動時に 1 回だけ取る。
-        // FRLG 日本版はリビジョンでシードアドレスが分かれるため、判定とシード表示の両方に渡す
-        bootRomRevision = if (bootGameCode.isNotEmpty()) {
-            runCatching {
-                java.io.RandomAccessFile(romToLoad, "r").use { f ->
-                    if (f.length() <= 0xBC) null else {
-                        f.seek(0xBCL)
-                        f.read().takeIf { it >= 0 }
-                    }
-                }
-            }.getOrNull()
-        } else null
-        // ポケモン判定：GBA はゲームコード、GB/GBC はヘッダー（0x13F のゲームコード＋題名）で決める。
-        // 同定できない ROM ではハブ自体を出さない（PokeGameDetect が機能ゼロを返す）
-        bootPokeDetection = if (bootGameCode.isNotEmpty()) {
-            PokeGameDetect.detectGba(bootGameCode, bootRomRevision)
-        } else {
-            PokeGameDetect.detectGbHeader(runCatching {
-                java.io.RandomAccessFile(romToLoad, "r").use { f ->
-                    if (f.length() < 0x144) null else {
-                        val b = ByteArray(0x150)
-                        f.readFully(b)
-                        b
-                    }
-                }
-            }.getOrNull())
-        }
-        // 第 1 世代ポケモンの同定（バグ技支援ハブ用）：ROM 先頭 0x150 バイトで決める。
-        // 同定できない ROM ではハブ自体を出さない（PokeGen1Detect が NotGen1 を返す）。
-        // GBA（bootGameCode あり）の経路では第 1 世代検出を一切行わない
-        // （GBA ヘッダーの 0x134 以降は別データで、同定対象ではない。G4 監査で検出）
-        // 言語の確定用に、ファイルを 1 回だけ通読して CRC32 も併せて計算する
-        // （GB ROM は最大でも数 MB で、起動時の読みは 1 回だけ）。
-        // パッチ適用済みの一時ファイル等は目録に一致せず、ヘッダー判定に落ちる。
-        bootGen1Detection = if (bootGameCode.isNotEmpty()) {
-            Gen1Detection.NotGen1
-        } else {
-            runCatching {
-                var crc: Long? = null
-                val head = romToLoad.inputStream().buffered().use { ins ->
-                    val c = java.util.zip.CRC32()
-                    val buf = ByteArray(8192)
-                    val h = ByteArray(PokeGen1Detect.MIN_HEADER_SIZE)
-                    var filled = 0
-                    while (true) {
-                        val n = ins.read(buf)
-                        if (n < 0) break
-                        c.update(buf, 0, n)
-                        if (filled < h.size) {
-                            val take = minOf(n, h.size - filled)
-                            System.arraycopy(buf, 0, h, filled, take)
-                            filled += take
-                        }
-                    }
-                    crc = c.value
-                    if (filled == h.size) h else null
-                }
-                PokeGen1Detect.detect(head, crc)
-            }.getOrElse { Gen1Detection.NotGen1 }
-        }
-        // 実行時判定（ヘッダーのみ）との食い違い防止に、起動時判定を控えておく
-        Gen1Live.rememberBootDetection(bootGen1Detection)
+        computeBootInfo(romToLoad)
         bootRefresh = refresh
         var (keys, vals) = config.nativeConfig(bootGameCode, refresh)
         // 通信ケーブル：2P〜4P。同じゲームが前の人と重なったら、別のセーブ（_2P など）を使う
@@ -776,19 +847,30 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 btBridge = BluetoothBridge(this, plan) { msg -> runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() } }.also { it.start() }
             }
         }
-        store.lastPatchError?.let { Toast.makeText(this, getString(R.string.patch_apply_failed, it), Toast.LENGTH_LONG).show() }
-        store.lastPatchWarning?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
+        store.lastPatchError?.let { showToast(getString(R.string.patch_apply_failed, it), Toast.LENGTH_LONG) }
+        store.lastPatchWarning?.let { showToast(it, Toast.LENGTH_LONG) }
         val patches = patchFiles.map { it.absolutePath }.toTypedArray()
         patchNames = patchFiles.ifEmpty { if (romToLoad != rom) store.patchesFor(romName) else emptyList() }.map { it.name }
         // 第28弾：パソコンの mGBA・RetroArch と共有するフォルダのセーブのほうが新しければ使う
-        if (SaveSync.syncIn(this, romName, store.saveFile(romName))) Toast.makeText(this, R.string.save_sync_in, Toast.LENGTH_SHORT).show()
+        if (SaveSync.syncIn(this, romName, store.saveFile(romName))) showToast(getString(R.string.save_sync_in), Toast.LENGTH_SHORT)
         // セーブがなければ、ほかのエミュレーター（RetroArch・My Boy! など）のセーブを自動で取り込む
-        store.autoImportSave(romName)?.let { Toast.makeText(this, getString(R.string.other_save_imported, it), Toast.LENGTH_LONG).show() }
+        store.autoImportSave(romName)?.let { showToast(getString(R.string.other_save_imported, it), Toast.LENGTH_LONG) }
         // セーブのプロファイル切り替えが途中で止まっていたら、セーブを読む前に帳簿を実態へ合わせておく
         store.recoverSaveProfileSwitch(romName)
+        if (largeLoad) NativeLib.setLoadProgressEnabled(true)
         setGameState(loading = true, playing = false)
         loaded = NativeLib.loadGame(romToLoad.absolutePath, store.saveFile(romName).absolutePath, patches, keys, vals)
         setGameState(loading = false, playing = loaded)
+        if (largeLoad) {
+            runOnUiThread { if (!isFinishing && !isDestroyed) finishCreateAfterLoad(romToLoad, brokenBackup) }
+        } else {
+            finishCreateAfterLoad(romToLoad, brokenBackup)
+        }
+    }
+
+    /** 読み込みのあとの用意（画面・コントローラー・続きの確認など）。必ず画面のスレッドで動く */
+    private fun finishCreateAfterLoad(romToLoad: File, brokenBackup: File?) {
+        hideLoadProgressUi()
         if (!loaded) {
             Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
             finish()
@@ -804,6 +886,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         brokenBackup?.let { offerSaveRepair(it) }
         hardware = NativeLib.getHardware()
         pad.isGba = NativeLib.getPlatform() == 0
+        tiltForGba = pad.isGba
         applyShell()
         linked = NativeLib.isLinked()
         linkCount = NativeLib.getLinkCount()
@@ -871,6 +954,89 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             override fun handleOnBackPressed() = showMenu(true) // 戻るキー＝キーで開いた
         })
     }
+
+    // 大きな ROM の読み込み中の進み具合（通常の ROM では何も用意しない・何も出さない）
+    private var loadProgressPanel: LinearLayout? = null
+    private var loadStageLabel: TextView? = null
+    private var loadProgressBar: android.widget.ProgressBar? = null
+    private var loadPercentLabel: TextView? = null
+    @Volatile private var loadProgressStage = -1
+    @Volatile private var loadProgressPercent = -1
+
+    /** 進み具合のパネルを出す（大きな ROM のときだけ、onCreate の画面のスレッドで呼ぶ） */
+    private fun startLoadProgressUi() {
+        NativeLib.loadProgressListener = { stage, done, total ->
+            updateLoadProgressUi(stage, if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else -1f)
+        }
+        val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xCC000000.toInt())
+            setPadding(dp(24), dp(18), dp(24), dp(18))
+        }
+        panel.addView(TextView(this).apply {
+            text = romName
+            setTextColor(Color.WHITE)
+            textSize = 15f
+        })
+        loadStageLabel = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            text = getString(R.string.load_stage_core)
+        }
+        panel.addView(loadStageLabel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+        loadProgressBar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 1000
+            isIndeterminate = true
+        }
+        panel.addView(loadProgressBar, LinearLayout.LayoutParams(dp(260), LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        loadPercentLabel = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 13f
+        }
+        panel.addView(loadPercentLabel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+        loadProgressPanel = panel
+        loadProgressStage = -1
+        loadProgressPercent = -1
+        emuRoot?.addView(panel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+    }
+
+    /** 進み具合の更新（どのスレッドからでも呼べる。同じ内容は流さない。実際の書き換えは画面のスレッドで） */
+    private fun updateLoadProgressUi(stage: Int, fraction: Float) {
+        val percent = if (fraction >= 0f) (fraction * 100).toInt() else -1
+        if (stage == loadProgressStage && percent == loadProgressPercent) return
+        loadProgressStage = stage
+        loadProgressPercent = percent
+        handler.post {
+            val bar = loadProgressBar ?: return@post
+            loadStageLabel?.text = getString(when (stage) {
+                NativeLib.STAGE_CHECK -> R.string.load_stage_check
+                NativeLib.STAGE_APPLY, NativeLib.STAGE_NATIVE_APPLY -> R.string.load_stage_apply
+                NativeLib.STAGE_READ -> R.string.load_stage_read
+                else -> R.string.load_stage_core
+            })
+            if (percent < 0) {
+                bar.isIndeterminate = true
+                loadPercentLabel?.text = ""
+            } else {
+                bar.isIndeterminate = false
+                bar.progress = percent * 10
+                loadPercentLabel?.text = "$percent%"
+            }
+        }
+    }
+
+    /** 進み具合のパネルを消す（画面のスレッドで呼ぶ。通常の ROM では何もしない） */
+    private fun hideLoadProgressUi() {
+        loadProgressPanel?.let { emuRoot?.removeView(it) }
+        loadProgressPanel = null
+        loadStageLabel = null
+        loadProgressBar = null
+        loadPercentLabel = null
+        NativeLib.loadProgressListener = null
+    }
+
 
     /** 設定どおりの画面の向き（既定は自動回転：端末の回転ロックがかかっていても、本体の向きに合わせて回す） */
     private fun configuredOrientation(): Int = when (config.str("orientation", "sensor")) {
@@ -961,6 +1127,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         tiltInvX = config.bool("tiltInvX", false)
         tiltInvY = config.bool("tiltInvY", false)
         tiltGain = config.int("tiltGain", 100) / 100f
+        gyroGain = config.int("gyroGain", 100) / 100f
+        tiltCenterX = config.str("tiltCenterX", "0").toFloatOrNull() ?: 0f
+        tiltCenterY = config.str("tiltCenterY", "0").toFloatOrNull() ?: 0f
+        gyroCenterZ = config.str("gyroCenterZ", "0").toFloatOrNull() ?: 0f
         socdMode = config.str("socd", if (config.bool("allowOpposingDirections", false)) "allow" else "last")
         // ゲーム専用の割り当てがあればそれを使い、無ければ共通を使う（ゲームを切り替えると onResume→ここで読み直される）
         keyPrefs = KeyMap.effectivePrefs(global, config.game)
@@ -1274,6 +1444,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     override fun onDestroy() {
         handler.removeCallbacks(ptFlusher)
+        stopReconnectTick() // 自動再接続のカウントダウンが残っていたら止める（画面と一緒に終わる）
+        reconnectDialog = null
         ptForeground = false
         ptSync() // プレイ時間の最後の区間を確定させる（電池セーブが書き出される unloadGame より前）
         CellNet.stop(applicationContext)
@@ -1503,18 +1675,24 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         )
     }
 
-    /** パネルのステートページに出すスロット（名前・ロック・サムネイルは既存の記録からそのまま） */
-    private fun panelSlots(): List<PanelSlot> = (1..SLOTS).map { slot ->
-        val stateFile = store.stateFile(romName, slot)
-        val thumbFile = store.stateThumb(romName, slot)
-        PanelSlot(
-            slot = slot,
-            exists = stateFile.exists(),
-            name = store.stateName(romName, slot),
-            locked = store.stateLocked(romName, slot),
-            modified = if (stateFile.exists()) stateFile.lastModified() else 0L,
-            thumbPath = if (thumbFile.exists()) thumbFile.absolutePath else null,
-        )
+    /** パネルのステートページに出すスロット（名前・ロック・サムネイルは既存の記録からそのまま）。
+     * 名前とロックは全スロット分を先に 1 回だけ読む（スロットごとに読み直すと、
+     * 書き添えファイル 2 つをスロット数 × 2 回読み直すことになるため） */
+    private fun panelSlots(): List<PanelSlot> {
+        val names = store.stateNames(romName)
+        val locks = store.stateLocks(romName)
+        return (1..SLOTS).map { slot ->
+            val stateFile = store.stateFile(romName, slot)
+            val thumbFile = store.stateThumb(romName, slot)
+            PanelSlot(
+                slot = slot,
+                exists = stateFile.exists(),
+                name = names[slot],
+                locked = slot in locks,
+                modified = if (stateFile.exists()) stateFile.lastModified() else 0L,
+                thumbPath = if (thumbFile.exists()) thumbFile.absolutePath else null,
+            )
+        }
     }
 
     /** パネルのチートページに出すチート（チート画面と同じファイルの並びのまま） */
@@ -1998,6 +2176,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (plan?.method == NetMethod.ROLLBACK) {
             val r = NativeLib.getRollbackStats() ?: return
             trackRematch(r[0] == 2)
+            superviseReconnect(r[0] == 2)
             playerLabel.text = when (r[0]) {
                 2 -> when {
                     r.size > 9 && r[9] == 0 -> getString(R.string.rb_watching)
@@ -2008,10 +2187,12 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                      else getString(R.string.rb_waiting_join, plan.host)
                 else -> getString(R.string.net_unsupported)
             }
+            reconnectLabelOverride()
             return
         }
         val st = NativeLib.getNetStatus()
         trackRematch((st and 0xFF) == 2)
+        superviseReconnect((st and 0xFF) == 2)
         // フレンド経由で入った部屋で実際につながったら、そのフレンドに「今日対戦した」と記録する（セッションで 1 回だけ）。
         // 部屋を作った側（role = 0）は来た相手を特定できないため記録しない。手動で同じ部屋番号に入った場合は
         // friendCode が付いていない（0）ため記録されない。
@@ -2044,11 +2225,22 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             }
             else -> getString(R.string.net_unsupported)
         }
+        reconnectLabelOverride()
+    }
+
+    /** 自動再接続の試行中は、相手待ちの表示の代わりに試行の進み方を出す */
+    private fun reconnectLabelOverride() {
+        val m = reconnectMachine ?: return
+        if (m.state == ReconnectMachine.State.ATTEMPTING) {
+            playerLabel.text = getString(R.string.reconnect_trying, m.attempt, m.maxAttempts)
+        }
     }
 
     /**
      * 通信プレイの「もう一度」の判定と提案（updateNetLabel のたびに呼ばれる）。
      * 出すのは「一度つながったセッションが終わった」ときだけ（RematchTracker が判定）。
+     * 実際の動きは、まず自動再接続（startReconnect）を試し、失敗・中止のときに
+     * 今までの提案（offerRematch）へ戻る形になっている。
      * つぎのときは出さない：
      *   - 一度もつながらなかった（入るのに失敗した・ずっと相手待ちだった）
      *   - Wi-Fi Direct・Wi-Fi Aware：接続の準備は通信プレイの画面側で行い、閉じるときに
@@ -2068,7 +2260,134 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (isFinishing || relaunchIntent != null || menuOpen || activeDialog != null) return // 整うまで保留
         if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return
         rematchPending = false
+        startReconnect()
+    }
+
+    /**
+     * 自動再接続を始める（切れたことが分かった最初の画面）。
+     * まず自動でつなぎ直しを試し（最大 ReconnectMachine.MAX_ATTEMPTS 回・短い待ち時間つき）、
+     * 全部失敗するかユーザーがやめたら、今までの「もう一度」の提案（offerRematch）へ戻る。
+     * すでに試行中の画面（起動し直されて見張っている最中）は、ここでは何もしない
+     * （その画面の切断は、その画面自身の RematchTracker が新しい一続きとして拾う）。
+     */
+    private fun startReconnect() {
+        if (netPlan == null) return
+        if (reconnectMachine != null) return
+        val m = ReconnectMachine()
+        if (!m.onDrop()) return
+        reconnectMachine = m
+        reconnectBackoffPending = true
+        showReconnectCountdownIfReady()
+    }
+
+    /**
+     * 自動再接続の見張り（updateNetLabel のたびに、つながっているかの観測と一緒に呼ばれる）。
+     * 試行中の画面：つながれば知らせて終わり。制限時間を過ぎたら次の試行のカウントダウンへ。
+     * 最後の試行まで失敗したら、今までの「もう一度」の提案へ戻る。
+     */
+    private fun superviseReconnect(connected: Boolean) {
+        val m = reconnectMachine ?: return
+        when (m.state) {
+            ReconnectMachine.State.ATTEMPTING -> {
+                when (m.onPoll(connected, android.os.SystemClock.uptimeMillis())) {
+                    ReconnectMachine.Action.SUCCEEDED -> {
+                        reconnectMachine = null
+                        Toast.makeText(this, R.string.reconnect_done, Toast.LENGTH_SHORT).show()
+                    }
+                    ReconnectMachine.Action.GIVE_UP -> {
+                        reconnectMachine = null
+                        offerRematch()
+                    }
+                    else -> if (m.state == ReconnectMachine.State.BACKOFF) {
+                        reconnectBackoffPending = true
+                        showReconnectCountdownIfReady()
+                    }
+                }
+            }
+            ReconnectMachine.State.BACKOFF -> showReconnectCountdownIfReady()
+            else -> Unit
+        }
+    }
+
+    /**
+     * 次の試行までのカウントダウンを出す。出せない条件（メニューが開いている・ほかの
+     * ダイアログが出ている・画面が表に出ていない）の間は保留にし、次の観測で出し直す
+     * （trackRematch の保留と同じ考え方）。「やめる」で止めると、今までの提案へ戻る。
+     */
+    private fun showReconnectCountdownIfReady() {
+        if (!reconnectBackoffPending) return
+        val m = reconnectMachine ?: return
+        if (m.state != ReconnectMachine.State.BACKOFF) {
+            reconnectBackoffPending = false
+            return
+        }
+        if (reconnectDialog != null) return
+        if (isFinishing || relaunchIntent != null || menuOpen || activeDialog != null) return
+        if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return
+        reconnectBackoffPending = false
+        menuOpen = true
+        NativeLib.setPaused(true)
+        ptSync()
+        val d = resources.displayMetrics.density
+        val msg = TextView(this).apply { setPadding((20 * d).toInt(), (8 * d).toInt(), (20 * d).toInt(), 0) }
+        val dialog = showDialog(PadDialog(this)
+            .setTitle(R.string.reconnect_title)
+            .setView(msg)
+            .setNegativeButton(R.string.reconnect_stop) { _, _ -> cancelReconnect() }
+            .setCancelable(false))
+        reconnectDialog = dialog
+        val totalMs = m.backoffMs()
+        val startAt = android.os.SystemClock.uptimeMillis()
+        fun render() {
+            val remain = totalMs - (android.os.SystemClock.uptimeMillis() - startAt)
+            msg.text = getString(R.string.reconnect_msg, m.attempt, m.maxAttempts, ((remain + 999) / 1000).coerceAtLeast(0))
+        }
+        render()
+        val tick = object : Runnable {
+            override fun run() {
+                if (reconnectDialog !== dialog) return // 片付け済み（やめた・画面が閉じた）
+                val remain = totalMs - (android.os.SystemClock.uptimeMillis() - startAt)
+                if (remain <= 0) {
+                    fireReconnectAttempt()
+                    return
+                }
+                render()
+                reconnectHandler.postDelayed(this, 200)
+            }
+        }
+        reconnectTick = tick
+        reconnectHandler.postDelayed(tick, 200)
+    }
+
+    /** カウントダウンの時計を止める（ダイアログ自体の片付けは呼び出し側） */
+    private fun stopReconnectTick() {
+        reconnectTick?.let { reconnectHandler.removeCallbacks(it) }
+        reconnectTick = null
+    }
+
+    /** 「やめる」：自動再接続を止めて、今までの「もう一度」の提案へ戻る */
+    private fun cancelReconnect() {
+        val m = reconnectMachine ?: return
+        m.onCancel()
+        reconnectMachine = null
+        reconnectBackoffPending = false
+        stopReconnectTick()
+        reconnectDialog = null
+        // このダイアログはボタンのあと自動で閉じる。閉じる処理（showDialog の
+        // OnDismissListener）は、新しく出す提案のダイアログが activeDialog に
+        // なっているため、そちらを閉じたとは扱わない（offerRematch と同じ並び）
         offerRematch()
+    }
+
+    /** カウントダウンが終わった：同じ設定で起動し直し、この試行を引き継がせる */
+    private fun fireReconnectAttempt() {
+        val m = reconnectMachine ?: return
+        stopReconnectTick()
+        val dialog = reconnectDialog
+        reconnectDialog = null
+        if (m.onBackoffElapsed(android.os.SystemClock.uptimeMillis()) != ReconnectMachine.Action.START_ATTEMPT) return
+        dialog?.dismiss()
+        rematchNetplay(m.attempt)
     }
 
     /** 「もう一度対戦しますか」を聞く（askLoadResumeState と同じ出し方：閉じたら closeMenu が再開する） */
@@ -2092,13 +2411,16 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
      * ハング時の再試行）だけは外し、まっさらな起動として始める。
      * つながり直せなければ通常の「相手を待っています」の表示になり、提案が繰り返し出ることはない。
      */
-    private fun rematchNetplay() {
+    private fun rematchNetplay(autoAttempt: Int = 0) {
         val next = Intent(intent).setClass(this, EmulatorActivity::class.java)
         next.removeExtra(EXTRA_FRESH_SETTINGS)
         next.removeExtra(EXTRA_LOAD_STATE)
         next.removeExtra(EXTRA_RETRY_STEP)
         next.removeExtra(EXTRA_RETRY_KEYS)
         next.removeExtra(EXTRA_RETRY_VALS)
+        // 自動再接続の試行として起動し直すときだけ、試行の回数を引き継ぐ。
+        // 手動の「もう一度」では外す（引き継いだ回数で見張りが始まらないように）
+        if (autoAttempt > 0) next.putExtra(EXTRA_RECONNECT_ATTEMPT, autoAttempt) else next.removeExtra(EXTRA_RECONNECT_ATTEMPT)
         relaunchAfterClose(next, null)
     }
 
@@ -2143,6 +2465,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     // ---------- 第29弾：光センサーがない端末では、カメラの明るさを太陽センサーの代わりに ----------
     private var solarCameraOn = false
     private var solarAsked = false
+    private var solarSession = 0 // 止めたあとに開始途中の完了が来ても、つながないための世代
     private val solarPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startSolarCamera()
     }
@@ -2156,8 +2479,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             }
             return
         }
+        val session = solarSession
         val future = androidx.camera.lifecycle.ProcessCameraProvider.getInstance(this)
         future.addListener({
+            if (session != solarSession) return@addListener // 開始途中で止められた（差し替え・離脱）→ 完了を捨てる
             val provider = runCatching { future.get() }.getOrNull() ?: return@addListener
             @Suppress("DEPRECATION")
             val analysis = androidx.camera.core.ImageAnalysis.Builder()
@@ -2206,6 +2531,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     }
     private var solarAnalysis: androidx.camera.core.ImageAnalysis? = null
     private fun stopSolarCamera() {
+        solarSession++ // 開始途中だった完了は捨てる
         val a = solarAnalysis ?: return
         runCatching { androidx.camera.lifecycle.ProcessCameraProvider.getInstance(this).get().unbind(a) }
         solarAnalysis = null
@@ -2216,24 +2542,86 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var tiltInvX = false
     private var tiltInvY = false
     private var tiltGain = 1f
+    private var gyroGain = 1f
+    // センサーの中心合わせ（ゲームごと）：合わせた姿勢の値。0 のときは引いても元の値と
+    // ビット単位で同じ（x - 0f == x）なので、合わせていないゲームは従来どおりになる
+    private var tiltCenterX = 0f
+    private var tiltCenterY = 0f
+    private var gyroCenterZ = 0f
+    // 中心合わせの取り込み用：最近の値の移動平均（画面座標へ直したあと・中心を引く前）
+    private var avgTiltX = 0f
+    private var avgTiltY = 0f
+    private var avgGyroZ = 0f
+    private var tiltSamples = 0
+    private var gyroSamples = 0
+    // 傾きセンサーのゲームが GBA 側かどうか（感度の係数を実機に合わせて切り替える。hardware の読み直しと同じ場所で更新）
+    private var tiltForGba = false
 
     /** 傾きをゲームへ渡す（端末のセンサーと Switch 2 コントローラーで共用。rotate は端末の画面の向きに合わせる場合だけ） */
     private fun feedTilt(rawX: Float, rawY: Float, rotate: Boolean) {
         var x = rawX
         var y = rawY
         if (rotate) { val r = rotateToScreen(x, y); x = r.first; y = r.second }
+        // 中心合わせの取り込み用に、最近の値の移動平均を覚える（中心を引く前の値）
+        if (tiltSamples == 0) { avgTiltX = x; avgTiltY = y } else {
+            avgTiltX += (x - avgTiltX) / 8f
+            avgTiltY += (y - avgTiltY) / 8f
+        }
+        tiltSamples++
+        // 中心合わせ：合わせた姿勢が中心（0）になるよう、強さや実機の係数より前に引く
+        x -= tiltCenterX
+        y -= tiltCenterY
         // 傾きの調整（ゲームごと）：入れ替え・反転・強さ
         if (tiltSwap) { val t = x; x = y; y = t }
         if (tiltInvX) x = -x
         if (tiltInvY) y = -y
         x *= tiltGain
         y *= tiltGain
-        NativeLib.setTilt((x * -2e8f).coerceIn(-2.1e9f, 2.1e9f).toInt(), (y * 2e8f).coerceIn(-2.1e9f, 2.1e9f).toInt())
+        // 感度は実機に合わせる。コアは入力を GB(MBC7) では 2^21、GBA(傾き) では 2^22 で割って
+        // センサーの値にする。実機は GB が 1g で約 0x70 カウント、GBA が 1g で約 226 カウントなので、
+        // 1 m/s² あたりの入力は GB: 0x70×2^21÷9.80665 ≒ 2.3951e7、GBA: 226×2^22÷9.80665 ≒ 9.666e7。
+        val k = if (tiltForGba) 9.666e7f else 2.3951e7f
+        NativeLib.setTilt((x * -k).coerceIn(-2.1e9f, 2.1e9f).toInt(), (y * k).coerceIn(-2.1e9f, 2.1e9f).toInt())
     }
 
     /** 回転（z 軸、ラジアン/秒）をゲームへ渡す */
     private fun feedGyroZ(radPerSec: Float) {
-        NativeLib.setGyro((radPerSec * -5.5e8f).coerceIn(-2.1e9f, 2.1e9f).toInt())
+        // 中心合わせの取り込み用に、最近の値の移動平均を覚える（中心を引く前の値）
+        if (gyroSamples == 0) avgGyroZ = radPerSec else avgGyroZ += (radPerSec - avgGyroZ) / 8f
+        gyroSamples++
+        // 感度は実機に合わせる。コアは入力を 2^21 で割って 0x700 中心の値にする。
+        // 実機は約 1 カウント/(°/s)。1 カウントは入力 2^21 にあたり、1 rad/s = 57.2958 °/s なので、
+        // 1 rad/s あたりの入力は 2^21×57.2958 ≒ 1.2e8。
+        // 中心合わせは、実機の係数より前に引く（静止時のずれが中心になる）。
+        // ゲームごとの微調整（gyroGain）は、実機に合わせた値の上に掛ける。100%（未設定）なら
+        // 1.0 を掛けるので、実機どおりの値とビット単位で同じになる。
+        NativeLib.setGyro(((radPerSec - gyroCenterZ) * -1.2e8f * gyroGain).coerceIn(-2.1e9f, 2.1e9f).toInt())
+    }
+
+    /** センサーの中心合わせ：今持っている姿勢を、このゲームの中心として覚える */
+    private fun calibrateSensorCenter() {
+        val e = config.game.edit()
+        if (tiltSamples > 0) {
+            tiltCenterX = avgTiltX
+            tiltCenterY = avgTiltY
+            e.putString("tiltCenterX", tiltCenterX.toString())
+            e.putString("tiltCenterY", tiltCenterY.toString())
+        }
+        if (gyroSamples > 0) {
+            gyroCenterZ = avgGyroZ
+            e.putString("gyroCenterZ", gyroCenterZ.toString())
+        }
+        e.apply()
+        Toast.makeText(this, R.string.sensor_center_done, Toast.LENGTH_SHORT).show()
+    }
+
+    /** センサーの中心合わせを戻す（合わせ直しの保存も消える） */
+    private fun resetSensorCenter() {
+        tiltCenterX = 0f
+        tiltCenterY = 0f
+        gyroCenterZ = 0f
+        config.game.edit().remove("tiltCenterX").remove("tiltCenterY").remove("gyroCenterZ").apply()
+        Toast.makeText(this, R.string.sensor_center_reset_done, Toast.LENGTH_SHORT).show()
     }
 
     override fun onSensorChanged(event: SensorEvent) {
@@ -2364,9 +2752,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private fun startCamera() {
         if (cameraBound || cameraStarting) return
         cameraStarting = true
+        val session = cameraSession
         val future = androidx.camera.lifecycle.ProcessCameraProvider.getInstance(this)
         future.addListener({
             try {
+                if (session != cameraSession) return@addListener // 開始途中で止められた（差し替え）→ 完了を捨てる
                 val provider = runCatching { future.get() }.getOrNull()
                 if (provider == null) { onCameraStartFailed(false); return@addListener }
                 @Suppress("DEPRECATION")
@@ -2385,9 +2775,18 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                     useFrontCamera = selector == androidx.camera.core.CameraSelector.DEFAULT_FRONT_CAMERA
                 }.onFailure { onCameraStartFailed(false) }
             } finally {
-                cameraStarting = false
+                if (session == cameraSession) cameraStarting = false
             }
         }, androidx.core.content.ContextCompat.getMainExecutor(this))
+    }
+
+    /** カメラを止めて、つないでいない状態に戻す（差し替えで前のゲームのカメラを引きずらない） */
+    private fun stopCamera() {
+        cameraSession++ // 開始途中だった完了は捨てる
+        if (cameraBound) runCatching { androidx.camera.lifecycle.ProcessCameraProvider.getInstance(this).get().unbindAll() }
+        cameraBound = false
+        cameraStarting = false
+        cameraFailed = false
     }
 
     /** カメラの明るさ（Y）を、向きを直して真ん中を切り抜き、ゲームが求める大きさにして渡す */
@@ -2507,7 +2906,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (lowBatterySaved) return // この低下ではもう保存した（充電などで上に戻るまで再び保存しない）
         // 通信プレイ中・同一端末リンク中はステートを保存しない（ほかの途中保存と同じ）。止まっているゲームの状態も残さない。
         // 巻き戻し中も保存しない（定期オートステートと同じ判定。巻き戻した時点の状態を続きとして残さないため）
-        if (!loaded || linked || netMode >= 0 || hungNow || rewindHeld || isFinishing) return
+        // メニュー表示中も保存しない。その場合は保存済みにせず、メニューを閉じた後の次の電池の放送で改めて判定する
+        if (!loaded || linked || netMode >= 0 || hungNow || rewindHeld || isFinishing || menuOpen) return
         // 保存先は「状態を保存して一覧に戻る」と同じ専用ファイル（.ssresume）。次回そのゲームを起動したときに読み込むか聞く
         val file = store.resumeStateFile(romName)
         val ok = NativeLib.saveState(file.absolutePath)
@@ -2604,6 +3004,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         lastUiKeys = base
         val k = base or usbKeys
         if (linked && netMode < 0 && activePlayer > 0) NativeLib.setKeysN(activePlayer, k) else NativeLib.setKeys(k)
+        // 「押している間だけ効く」チート：setKeys に渡したローカルのキーで、コア側の組の有効・無効を合わせる
+        if (!(linked && netMode < 0 && activePlayer > 0) && romName.isNotEmpty()) HeldCheats.onKeys(store.cheatFile(romName), k)
         // 入力表示：コアへ渡したのと同じ合流済みマスクを出す（オフでは View が無く何もしない）
         inputDisplayView?.setKeys(k)
     }
@@ -3406,6 +3808,39 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     // ---------- 互換性 ----------
 
+    /**
+     * 差し替えのあと：新しいゲームに合わせて、起動時と同じ準備をやり直す。
+     * コアの実行状態（メモリ・実行位置。バグ技が要するもの）には触れない。
+     * 直すのはアプリ側の周辺機器まわり（センサー・画面の向き・カメラ・設定）だけ。
+     * コア側の設定（機種・セーブの種類など）は起動時にしか読まれないため対象外
+     * （差し替えではネイティブ側が、新しいゲームの内蔵表の既定を合わせている）
+     */
+    private fun reSetupForSwappedGame(romFile: File) {
+        // 前のゲームのセンサー・カメラを止める（太陽カメラは stopSensors の中で止まる）
+        stopSensors()
+        stopCamera()
+        cameraAsked = false
+        cameraPicture = null
+        useFrontCamera = false
+        solarAsked = false
+        // 新しいゲームの互換性情報と設定を読み直す（起動時・再開時と同じ作り方）
+        knownCompat = runCatching { CompatTable.lookup(this, romFile) }.getOrDefault(emptyMap())
+        config = GameConfig(this, store, romName).also { it.overrides = retryOverrides; it.known = knownCompat }
+        // 差し替え後のコアが持っている周辺機器（新しいカートリッジのもの）を読み直す
+        hardware = NativeLib.getHardware()
+        tiltForGba = NativeLib.getPlatform() == 0
+        computeBootInfo(romFile)
+        // 設定の署名も新しいゲームに合わせる（合わせないと、設定画面から戻ったときに
+        // 「設定が変わった」と誤判定して、変えていないのに起動し直してしまう）
+        bootSig = restartSig(config)
+        promptedSig = bootSig
+        liveCfg = liveValues(config)
+        sensorLockOrientation = -1 // 固定する向きは、新しいゲームで記録し直す
+        applySettings()
+        startSensors()
+        showCompatWhy()
+    }
+
     /** 電源を入れたままカートリッジを差し替える（同じ機種のゲームから選ぶ） */
     private fun chooseCartridge() {
         val gba = NativeLib.getPlatform() == 0
@@ -3428,7 +3863,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                         if (ok) {
                             // これからのセーブ・ステート・チートは差し替えたゲームのものにする
                             romName = entry.name
+                            runningRomName = romName // コアがメモリに持っているセーブも、新しいゲームのものになった
                             NativeLib.loadCheats(store.cheatLoadPath(romName))
+                            // センサー・画面の向き・カメラ・設定を、新しいゲームに合わせて準備し直す
+                            reSetupForSwappedGame(f)
                             Toast.makeText(this, getString(R.string.swap_done, store.displayTitleNoExt(entry.name)), Toast.LENGTH_LONG).show()
                         } else {
                             Toast.makeText(this, R.string.swap_failed, Toast.LENGTH_LONG).show()
@@ -3504,7 +3942,22 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             }
             else -> s.toIntOrNull()?.coerceIn(1, 10) ?: 2
         }
-        val where = MediaSaver.savePng(this, romName.substringBeforeLast('.') + "_" + MediaSaver.stamp(), px, w, h, scale)
+        // ファイル名は「ゲーム名（表示名）＋日時」。表示名が無いときは従来どおりファイル名になる
+        val name = MediaSaver.fileNamePart(store.displayTitleNoExt(romName)) + "_" + MediaSaver.stamp()
+        // 下画面のパネルが出ているときは上下2画面を1枚にし、設定がオンならゲーム名と日時を隅に焼き込む。
+        // どちらも無いときは、今までどおりの撮り方（savePng に画素をそのまま渡す）を変えない
+        val panelBmp = panelScreen?.captureBitmap()
+        val stampOn = config.bool("screenshotStamp", false)
+        val where = if (panelBmp == null && !stampOn) {
+            MediaSaver.savePng(this, name, px, w, h, scale)
+        } else {
+            var bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            bmp.setPixels(px.map { it or (0xFF shl 24) }.toIntArray(), 0, w, 0, 0, w, h)
+            if (scale > 1) bmp = Bitmap.createScaledBitmap(bmp, w * scale, h * scale, false)
+            if (panelBmp != null) bmp = MediaSaver.combineVertical(bmp, panelBmp)
+            if (stampOn) MediaSaver.drawStamp(bmp, store.displayTitleNoExt(romName), java.util.Date())
+            MediaSaver.saveBitmap(this, name, bmp)
+        }
         Toast.makeText(this, if (where != null) getString(R.string.screenshot_saved, where) else getString(R.string.screenshot_failed), Toast.LENGTH_LONG).show()
     }
 
@@ -3526,7 +3979,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         NativeLib.setFrameReadback(false)
         val f = recordFile ?: return
         val err = r.error
-        val where = if (err == null && f.length() > 0) MediaSaver.saveFile(this, f, romName.substringBeforeLast('.') + "_" + MediaSaver.stamp() + ".mp4", "video/mp4", android.os.Environment.DIRECTORY_MOVIES) else null
+        val where = if (err == null && f.length() > 0) MediaSaver.saveFile(this, f, MediaSaver.fileNamePart(store.displayTitleNoExt(romName)) + "_" + MediaSaver.stamp() + ".mp4", "video/mp4", android.os.Environment.DIRECTORY_MOVIES) else null
         f.delete()
         Toast.makeText(this, if (where != null) getString(R.string.record_saved, where) else getString(R.string.record_failed, err ?: ""), Toast.LENGTH_LONG).show()
     }
@@ -4313,11 +4766,17 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         set(v) { config.game.edit().putInt("stateSlot", v).apply() }
 
     /** メニューのスロット行の文字（スロットに名前が付いていれば後ろに足し、ロック中ならその印も足して出す） */
-    private fun slotText(res: Int, slot: Int): String {
+    private fun slotText(res: Int, slot: Int): String =
+        slotText(res, slot, store.stateName(romName, slot), store.stateLocked(romName, slot))
+
+    /** slotText の、名前とロックを読み込み済みの値で組み立てる形。
+     * 名前（.ssnames）とロック（.sslocks）は呼ぶたびにファイルを読み直すので、
+     * 同じスロットの行を複数作るときは、先に 1 回だけ読んでこちらへ渡す
+     * （メインメニューは同じスロットで 3 行作るため、そのままでは 6 回読み直していた） */
+    private fun slotText(res: Int, slot: Int, name: String?, locked: Boolean): String {
         val base = getString(res, slot)
-        val name = store.stateName(romName, slot)
         var s = if (name.isNullOrEmpty()) base else "$base: $name"
-        if (store.stateLocked(romName, slot)) s += getString(R.string.slot_locked_suffix)
+        if (locked) s += getString(R.string.slot_locked_suffix)
         return s
     }
 
@@ -4345,13 +4804,30 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         confirmStateVersion(file) { loadStateOrSwitch(file, getString(R.string.state_loaded, slot)) }
     }
 
-    /** 「終了して一覧に戻る」の確認（本当に戻るか聞く） */
+    /**
+     * 「対戦後の再戦」をこの場で提案できるか（正常な終わりのときだけ）。
+     * つながっている最中にユーザー自身が終了を選んだ場合だけ true。
+     * 切れた場合は自動再接続と「もう一度」の提案が受け持つ（RematchOffer が境界を決める）。
+     */
+    private fun cleanEndRematchOffer(): Boolean {
+        val plan = netPlan ?: return false
+        return if (plan.method == NetMethod.ROLLBACK) {
+            val r = NativeLib.getRollbackStats() ?: return false
+            RematchOffer.onCleanExit(plan.method, r[0] == 2, r.size > 9 && r[9] == 0)
+        } else {
+            RematchOffer.onCleanExit(plan.method, (NativeLib.getNetStatus() and 0xFF) == 2, false)
+        }
+    }
+
+    /** 「終了して一覧に戻る」の確認（本当に戻るか聞く）。対戦中なら「再戦する」も選べる */
     private fun confirmQuitToList() {
-        showDialog(PadDialog(this)
+        val b = PadDialog(this)
             .setTitle(R.string.quit_confirm_title)
             .setMessage(R.string.quit_confirm_msg)
             .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.menu_quit) { _, _ -> finish() })
+            .setPositiveButton(R.string.menu_quit) { _, _ -> finish() }
+        if (cleanEndRematchOffer()) b.setNeutralButton(R.string.rematch_again) { _, _ -> rematchNetplay() }
+        showDialog(b)
     }
 
     /**
@@ -4359,7 +4835,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
      * 次回そのゲームを起動したときに読み込むか聞く（askLoadResumeState）
      */
     private fun confirmSaveQuit() {
-        showDialog(PadDialog(this)
+        val b = PadDialog(this)
             .setTitle(R.string.save_quit_confirm_title)
             .setMessage(R.string.save_quit_confirm_msg)
             .setNegativeButton(android.R.string.cancel, null)
@@ -4369,7 +4845,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 if (ok) markStateVersion(file)
                 Toast.makeText(this, if (ok) R.string.state_saved_resume else R.string.state_failed, Toast.LENGTH_SHORT).show()
                 if (ok) finish() // 保存できなかったときは、続きを失わないようゲームに残る
-            })
+            }
+        // 対戦中なら「再戦する」も選べる（再戦は同じ設定で起動し直すので、続きステートは保存しない）
+        if (cleanEndRematchOffer()) b.setNeutralButton(R.string.rematch_again) { _, _ -> rematchNetplay() }
+        showDialog(b)
     }
 
     /** 専用の続きステートと、その書き添え（版・設定）を消す */
@@ -4539,11 +5018,14 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private fun showMainMenu(fromKey: Boolean) {
         val items = ArrayList<Pair<String, () -> Unit>>()
         val slot = stateSlot
+        // スロットの名前とロックは 3 行で共用するので、先に 1 回だけ読む（slotText の注記を参照）
+        val slotNames = store.stateNames(romName)
+        val slotLocks = store.stateLocks(romName)
         items += getString(R.string.menu_resume) to { } // 閉じればゲームに戻る
-        items += slotText(R.string.menu_save_slot, slot) to { saveSlot(stateSlot) } // スロットは左右で変わるので、その時点の番号で動く
-        items += slotText(R.string.menu_load_slot, slot) to { loadSlot(stateSlot) }
+        items += slotText(R.string.menu_save_slot, slot, slotNames[slot], slot in slotLocks) to { saveSlot(stateSlot) } // スロットは左右で変わるので、その時点の番号で動く
+        items += slotText(R.string.menu_load_slot, slot, slotNames[slot], slot in slotLocks) to { loadSlot(stateSlot) }
         val slotRow = items.size
-        items += slotText(R.string.menu_slot_choose, slot) to { chooseStateSlot(fromKey) }
+        items += slotText(R.string.menu_slot_choose, slot, slotNames[slot], slot in slotLocks) to { chooseStateSlot(fromKey) }
         if (NativeLib.canUndoLoadState()) items += getString(R.string.menu_undo_load) to {
             val ok = NativeLib.undoLoadState()
             Toast.makeText(this, if (ok) R.string.undo_load_done else R.string.state_failed, Toast.LENGTH_SHORT).show()
@@ -4572,7 +5054,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         // 機能が 1 つ以上あるときだけ出す（第 2・3 世代／非ポケモン／不明では絶対に出さない）
         val gen1Features = PokeGen1Hub.featuresOf(bootGen1Detection)
         if (gen1Features.isNotEmpty()) items += getString(R.string.gen1_hub_title) to { showGen1Hub(fromKey, gen1Features) }
-        if (deviceMenuItems().isNotEmpty()) items += sub(R.string.menu_cat_devices) to { showDeviceMenu(fromKey) }
+        if (deviceMenuAvailable()) items += sub(R.string.menu_cat_devices) to { showDeviceMenu(fromKey) }
         items += sub(R.string.menu_cat_settings) to { showSettingsMenu(fromKey) }
         items += sub(R.string.menu_cat_help) to { showHelpMenu(fromKey) }
         items += getString(R.string.menu_reset) to { NativeLib.reset() }
@@ -4583,10 +5065,13 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             if (pos != slotRow) null else {
                 val next = (stateSlot - 1 + dir + SLOTS) % SLOTS + 1
                 stateSlot = next
+                // 3 行分とも、名前とロックは 1 回だけ読んで使い回す
+                val names = store.stateNames(romName)
+                val locks = store.stateLocks(romName)
                 mapOf(
-                    slotRow - 2 to slotText(R.string.menu_save_slot, next),
-                    slotRow - 1 to slotText(R.string.menu_load_slot, next),
-                    slotRow to slotText(R.string.menu_slot_choose, next))
+                    slotRow - 2 to slotText(R.string.menu_save_slot, next, names[next], next in locks),
+                    slotRow - 1 to slotText(R.string.menu_load_slot, next, names[next], next in locks),
+                    slotRow to slotText(R.string.menu_slot_choose, next, names[next], next in locks))
             }
         }
     }
@@ -4788,7 +5273,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (cheevos != null) items += getString(R.string.menu_cheevos) to { showCheevos() }
         items += getString(R.string.menu_memory) to { activeDialog = null; MemorySearchDialog(this, store.cheatFile(romName), cheatLoadPath = { store.cheatLoadPath(romName) }) { closeMenu() }.show() }
         items += getString(R.string.menu_viewer) to { activeDialog = null; ViewerDialog(this) { closeMenu() }.show() }
-        items += getString(R.string.menu_memview) to { activeDialog = null; MemoryViewerDialog(this, store.cheatFile(romName), cheatLoadPath = { store.cheatLoadPath(romName) }) { closeMenu() }.show() }
+        items += getString(R.string.menu_memview) to { activeDialog = null; MemoryViewerDialog(this, store.cheatFile(romName), cheatLoadPath = { store.cheatLoadPath(romName) }, onExport = { s, l -> launchMemoryExport(s, l) }) { closeMenu() }.show() }
         items += getString(R.string.menu_script) to { showScriptMenu() }
         if (NativeLib.getPlatform() == 0) items += getString(if (NativeLib.isGdbActive()) R.string.menu_gdb_stop else R.string.menu_gdb_start) to { toggleGdb() }
         showItems("tools", getString(R.string.menu_cat_tools), items, { showMainMenu(fromKey) }, fromKey)
@@ -4913,8 +5398,35 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     }
 
     /** 周辺機器・カートリッジ（このゲームで使うものだけ） */
+    /**
+     * 機器メニューに項目が 1 つでもあるか（メインメニューに機器の行を出すかの判定専用）。
+     * deviceMenuItems() の条件と対で保つこと（あちらに項目を足したら、こちらにも条件を足す）。
+     * 以前は判定のためだけに deviceMenuItems() 全体を組み立てて捨てていた
+     * （getPlatform の JNI 7 回・getMobileNumbers・文字列とラムダの生成が毎回無駄になっていた）。
+     * ここでは最初に当たった条件で返し、getPlatform は 1 回だけ呼ぶ。
+     * 機器メニューを実際に開くときは、従来どおり deviceMenuItems() がその場で組み立てる
+     */
+    private fun deviceMenuAvailable(): Boolean {
+        if (hardware and NativeLib.HW_EREADER != 0) return true
+        if ((config.game.getString("battlechip", "0")?.toIntOrNull() ?: 0) > 0) return true
+        if (cameraBound) return true
+        if (hardware and NativeLib.HW_POCKETCAM != 0) return true
+        if (!linked) return true // カートリッジの差し替え
+        val platform = NativeLib.getPlatform()
+        if (platform == 1 && config.bool("barcodeBoy", false)) return true
+        if (platform == 1 && config.bool("fullChanger", false)) return true
+        if (platform == 0 && config.str("gbaGpioDevice", "0") == "1") return true
+        if (platform == 0 && config.str("gbaGpioDevice", "0") == "2") return true
+        if (platform == 0) return true // セーブタイプの変更
+        if (platform == 1) return true // RTC を合わせる
+        if (NativeLib.getMobileNumbers().isNotEmpty()) return true
+        return false
+    }
+
     private fun deviceMenuItems(): List<Pair<String, () -> Unit>> {
         val items = ArrayList<Pair<String, () -> Unit>>()
+        // 機種は組み立ての間は変わらないので、条件のたびに JNI で聞き直さず 1 回だけ読む
+        val platform = NativeLib.getPlatform()
         if (hardware and NativeLib.HW_EREADER != 0) {
             items += getString(R.string.menu_ereader) to { pickEReader.launch(arrayOf("*/*")) }
             items += getString(R.string.menu_ereader_image) to { pickEReaderImage.launch(arrayOf("image/*")) }
@@ -4934,18 +5446,25 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 if (cameraPicture == null) pickCameraImage.launch(arrayOf("image/*")) else { cameraPicture = null; cameraFailed = false; checkCamera() }
             }
         }
-        if (NativeLib.getPlatform() == 1 && config.bool("barcodeBoy", false)) items += getString(R.string.menu_barcode) to { readBarcode() }
-        if (NativeLib.getPlatform() == 1 && config.bool("fullChanger", false)) items += getString(R.string.menu_full_changer) to { sendFullChanger() }
-        if (NativeLib.getPlatform() == 0 && config.str("gbaGpioDevice", "0") == "1") {
+        if (hardware and (NativeLib.HW_GYRO or NativeLib.HW_TILT) != 0) {
+            // 傾き・回転のゲームだけ：今の姿勢を中心にする（ゲームごとに保存）
+            items += getString(R.string.menu_sensor_center) to { calibrateSensorCenter() }
+            if (tiltCenterX != 0f || tiltCenterY != 0f || gyroCenterZ != 0f) {
+                items += getString(R.string.menu_sensor_center_reset) to { resetSensorCenter() }
+            }
+        }
+        if (platform == 1 && config.bool("barcodeBoy", false)) items += getString(R.string.menu_barcode) to { readBarcode() }
+        if (platform == 1 && config.bool("fullChanger", false)) items += getString(R.string.menu_full_changer) to { sendFullChanger() }
+        if (platform == 0 && config.str("gbaGpioDevice", "0") == "1") {
             items += getString(R.string.menu_soul_doll_import) to { importSoulDoll.launch(arrayOf("*/*")) }
             items += getString(R.string.menu_soul_doll_export) to { exportSoulDoll.launch("souldoll.bin") }
         }
-        if (NativeLib.getPlatform() == 0 && config.str("gbaGpioDevice", "0") == "2") items += getString(R.string.menu_mpos) to { chooseMpos() }
+        if (platform == 0 && config.str("gbaGpioDevice", "0") == "2") items += getString(R.string.menu_mpos) to { chooseMpos() }
         val numbers = NativeLib.getMobileNumbers()
         if (numbers.isNotEmpty()) items += getString(R.string.menu_mobile) to { showMobileNumbers(numbers) }
         if (!linked) items += getString(R.string.menu_swap_cart) to { chooseCartridge() }
-        if (NativeLib.getPlatform() == 0) items += getString(R.string.menu_change_save_type) to { chooseSaveTypeNow() }
-        if (NativeLib.getPlatform() == 1) items += getString(R.string.menu_align_rtc) to {
+        if (platform == 0) items += getString(R.string.menu_change_save_type) to { chooseSaveTypeNow() }
+        if (platform == 1) items += getString(R.string.menu_align_rtc) to {
             Toast.makeText(this, if (NativeLib.alignRtc()) R.string.rtc_aligned else R.string.rtc_not_mbc3, Toast.LENGTH_SHORT).show()
         }
         return items
@@ -5034,7 +5553,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         const val EXTRA_NET_MODE = "netMode"
         const val EXTRA_NET_HOST = "netHost"
         const val NET_PORT = 7777
-        const val SLOTS = 6
+        /** ユーザーが使うステートスロットの数（1〜SLOTS）。保存先は .ss1〜.ssSLOTS のファイルで、
+         * 番号の付け方に桁の制約は無い。0 は終了時の自動セーブ専用で、この範囲には含めない。
+         * スロットを列挙する場所は全てこの定数を使うこと（画面ごとに別々の数を持つと、
+         * ある画面で保存したステートが別の画面で見えなくなる） */
+        const val SLOTS = 10
 
         /** 今このプロセスで動いているゲーム（電池セーブをメモリに持っている間）。
          *  セーブのプロファイル切り替えなど、本体のセーブファイルを触る操作を止めるための印 */
@@ -5044,6 +5567,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         const val EXTRA_FORCE_CORE = "forceCore"   // 第29弾：この版（dev・stable）で起動する
         const val EXTRA_LOAD_STATE = "loadState"   // 第29弾：起動したらこのステートを読む
         const val EXTRA_RETRY_STEP = "retryStep"
+        const val EXTRA_RECONNECT_ATTEMPT = "reconnectAttempt" // 自動再接続：この起動が何回目の試行か（0・無し = 試行ではない）
         const val EXTRA_FRESH_SETTINGS = "freshSettings"
         const val EXTRA_RETRY_KEYS = "retryKeys"
         const val EXTRA_RETRY_VALS = "retryVals"

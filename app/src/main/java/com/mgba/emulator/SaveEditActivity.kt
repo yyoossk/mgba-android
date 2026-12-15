@@ -504,6 +504,25 @@ class SaveEditActivity : AppCompatActivity() {
                         text = getString(R.string.saveedit_range, e.min, e.max)
                         textSize = 12f
                     })
+                    // 候補：範囲の両端はボタンからも選べる（打たずに済むように。値は入力欄へ入るだけ）
+                    if (e.min < e.max) {
+                        val picks = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                        picks.addView(Button(this).apply {
+                            text = getString(R.string.saveedit_pick_min, e.min)
+                            setOnClickListener {
+                                field.setText(e.min.toString())
+                                field.setSelection(field.text.length)
+                            }
+                        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                        picks.addView(Button(this).apply {
+                            text = getString(R.string.saveedit_pick_max, e.max)
+                            setOnClickListener {
+                                field.setText(e.max.toString())
+                                field.setSelection(field.text.length)
+                            }
+                        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                        form.addView(picks)
+                    }
                 }
                 is SaveEditCore.Entry.Flag -> {
                     val box = CheckBox(this).apply {

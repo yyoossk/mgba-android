@@ -59,6 +59,23 @@ object CartColors {
         Color("gb_clear_purple", false, 0x887B50C9.toInt(), clear = true, words = w(CLEAR, PURPLE), exampleJa = "ポケットカメラ（日本）", exampleEn = "Pocket Camera (Japan)"),
         Color("gb_clear_orange", false, 0x88F08B30.toInt(), clear = true, words = w(CLEAR, ORANGE, BLACK), exampleJa = "", exampleEn = "Chee-Chai Alien"),
         Color("gb_brown", false, 0xFF6C4B2F.toInt(), words = w(BROWN), exampleJa = "", exampleEn = "Wisdom Tree"),
+        // ---- ポケットカメラ型（レンズのある背の高い専用の殻） ----
+        Color("gb_camera_red", false, 0xFFC3322F.toInt(), words = w(RED), exampleJa = "ポケットカメラ", exampleEn = "Game Boy Camera"),
+        Color("gb_camera_yellow", false, 0xFFF2C335.toInt(), words = w(YELLOW), exampleJa = "ポケットカメラ（黄）", exampleEn = "Game Boy Camera (yellow)"),
+        Color("gb_camera_green", false, 0xFF3F9B5B.toInt(), words = w(GREEN), exampleJa = "ポケットカメラ（緑）", exampleEn = "Game Boy Camera (green)"),
+        Color("gb_camera_blue", false, 0xFF2F5BBE.toInt(), words = w(BLUE), exampleJa = "ポケットカメラ（青）", exampleEn = "Game Boy Camera (blue)"),
+        Color("gb_camera_purple", false, 0xFF7B50C9.toInt(), words = w(PURPLE), exampleJa = "ポケットカメラ（紫）", exampleEn = "Game Boy Camera (purple)"),
+        Color("gb_camera_clearpurple", false, 0x887B50C9.toInt(), clear = true, words = w(CLEAR, PURPLE), exampleJa = "ポケットカメラ（クリアパープル）", exampleEn = "Game Boy Camera (clear purple)"),
+        Color("gb_camera_gold", false, 0xFFC9A443.toInt(), sparkle = true, words = w(GOLD), exampleJa = "ポケットカメラ（金・海外限定）", exampleEn = "Game Boy Camera (gold, overseas only)"),
+        // ---- GB の特殊な形 ----
+        Color("gb_rumble", false, 0xFF262A37.toInt(), words = w(BLACK), exampleJa = "ポケモンピンボール（海外版）", exampleEn = "Pokémon Pinball"),
+        Color("gb_rumble_yellow", false, 0xFFF2C335.toInt(), words = w(YELLOW), exampleJa = "ポケモンピンボール", exampleEn = "Pokémon Pinball (Japan)"),
+        Color("gb_tilt_pink", false, 0x88E87FA8.toInt(), clear = true, words = w(CLEAR, PINK), exampleJa = "コロコロカービィ", exampleEn = "Kirby Tilt 'n' Tumble"),
+        Color("gb_tilt_dark", false, 0x882C687D.toInt(), clear = true, words = w(CLEAR, TEAL), exampleJa = "コマンドマスター", exampleEn = "Command Master"),
+        Color("gb_huc3", false, 0xFF211D21.toInt(), words = w(BLACK), exampleJa = "ロボットポンコッツ", exampleEn = "Robopon"),
+        Color("gb_tama5", false, 0xFF25668E.toInt(), words = w(BLUE), exampleJa = "たまごっち オスっちとメスっち", exampleEn = "Tamagotchi Osutchi to Mesutchi"),
+        Color("gb_cheechai", false, 0x88F08B30.toInt(), clear = true, words = w(CLEAR, ORANGE), exampleJa = "ちっちゃいエイリアン", exampleEn = "Chee-Chai Alien"),
+        Color("gb_dq3", false, 0x66D9DDE2, clear = true, words = w(CLEAR), exampleJa = "ドラゴンクエストIII", exampleEn = "Dragon Quest III"),
         // ---- GBA 型 ----
         Color("gba_gray", true, 0xFF807F84.toInt(), words = w(GRAY), exampleJa = "ふつうの GBA のソフト", exampleEn = "Most Game Boy Advance games"),
         Color("gba_black", true, 0xFF27272A.toInt(), words = w(BLACK), exampleJa = "bit Generations", exampleEn = "bit Generations"),
@@ -66,6 +83,9 @@ object CartColors {
         Color("gba_mgray", true, 0xFF9C9B9F.toInt(), words = w(MGRAY), exampleJa = "ファミコンミニ（海外版）", exampleEn = "Classic NES Series"),
         Color("gba_yellow", true, 0xFFEAC33C.toInt(), words = w(YELLOW), exampleJa = "ファミコンミニ（一部）", exampleEn = "Famicom Mini (Japan, some)"),
         Color("gba_darkred_white", true, 0xFF8F1F24.toInt(), words = w(DARKRED, WHITE), exampleJa = "ファミコンミニ", exampleEn = "Famicom Mini (Japan)"),
+        Color("gba_famicom", true, 0xFF8F1F24.toInt(), words = w(DARKRED, WHITE), exampleJa = "ファミコンミニ", exampleEn = "Famicom Mini / Classic NES Series"),
+        Color("gba_famicom_disk", true, 0xFFEAC33C.toInt(), words = w(YELLOW), exampleJa = "ファミコンミニ ディスクシステム", exampleEn = "Famicom Mini Disk System selection"),
+        Color("gba_drill", true, 0xFFA05B52.toInt(), words = w(BROWN), exampleJa = "スクリューブレイカー 轟振どりるれろ", exampleEn = "Drill Dozer"),
         Color("gba_lgray", true, 0xFFC3C3C6.toInt(), words = w(LGRAY), exampleJa = "", exampleEn = "Game Boy Advance Video"),
         Color("gba_brown", true, 0xFF6F4C2F.toInt(), words = w(BROWN), exampleJa = "スクリューブレイカー 轟振どりるれろ", exampleEn = "Drill Dozer"),
         Color("gba_emerald", true, 0xAA1F8D4B.toInt(), clear = true, words = w(CLEAR, GREEN), exampleJa = "ポケモン エメラルド", exampleEn = "Pokémon Emerald"),
@@ -112,13 +132,26 @@ object CartColors {
 
     /**
      * 自動判定の直しが前の版を使っていた人にも届くよう、前に判定した結果（cartAuto:）を 1 回だけ消して、
-     * 必要になったときに判定し直させる。自分で選んだ色（cartColor:）は消さない
+     * 必要になったときに判定し直させる。自分で選んだ色（cartColor:）は消さない。
+     * 直しが増えるたびに番号付きの消去を 1 つ足す（2 回目はポケットカメラの判定追加のため、
+     * 3 回目は特殊カートリッジの判定追加のため）
      */
     fun resetAutoOnce(p: SharedPreferences) {
-        if (p.getBoolean("cartAutoReset1", false)) return
-        val ed = p.edit()
-        for (k in p.all.keys) if (k.startsWith("cartAuto:")) ed.remove(k)
-        ed.putBoolean("cartAutoReset1", true).apply()
+        if (!p.getBoolean("cartAutoReset1", false)) {
+            val ed = p.edit()
+            for (k in p.all.keys) if (k.startsWith("cartAuto:")) ed.remove(k)
+            ed.putBoolean("cartAutoReset1", true).apply()
+        }
+        if (!p.getBoolean("cartAutoReset2", false)) {
+            val ed = p.edit()
+            for (k in p.all.keys) if (k.startsWith("cartAuto:")) ed.remove(k)
+            ed.putBoolean("cartAutoReset2", true).apply()
+        }
+        if (!p.getBoolean("cartAutoReset3", false)) {
+            val ed = p.edit()
+            for (k in p.all.keys) if (k.startsWith("cartAuto:")) ed.remove(k)
+            ed.putBoolean("cartAutoReset3", true).apply()
+        }
     }
 
     /** このゲームのカートリッジの色。自動の色をまだ調べていなければ、型だけで決める */
@@ -157,9 +190,15 @@ object CartColors {
     private fun ascii(h: ByteArray, from: Int, len: Int) =
         String(h, from, len.coerceAtMost(h.size - from), Charsets.ISO_8859_1).trimEnd('\u0000', ' ').uppercase(Locale.ROOT)
 
+    // ファミコンミニ ディスクシステム作品（全 10 作・日本だけ）のゲームコード
+    private val FAMICOM_DISK = setOf("FM2J", "FNMJ", "FMRJ", "FPTJ", "FLBJ", "FFMJ", "FTKJ", "FTUJ", "FADJ", "FSDJ")
+
     /** GBA：ゲームのコード（4 文字。最後の 1 文字は地域）の頭 3 文字で決める */
     private fun gbaColor(h: ByteArray): String {
         val code = ascii(h, 0xAC, 4)
+        // ファミコンミニ／Classic NES Series はコードの頭が F。
+        // ディスクシステム作品は黄色い専用の殻、それ以外はファミコンの殻
+        if (code.startsWith("F")) return if (code in FAMICOM_DISK) "gba_famicom_disk" else "gba_famicom"
         return when (code.take(3)) {
             "AXV" -> "gba_ruby"
             "AXP" -> "gba_sapphire"
@@ -169,6 +208,7 @@ object CartColors {
             "U3I", "U32", "U33" -> "gba_clear"           // ボクらの太陽
             "RZW" -> if (code.endsWith("J")) "gba_clear_white" else "gba_clear_gray" // まわるメイドインワリオ
             "KYG" -> "gba_green_white"                   // ヨッシーの万有引力
+            "V49" -> "gba_drill"                         // スクリューブレイカー／Drill Dozer（振動する専用の殻）
             "B4W" -> "gba_red"                           // ロックマンエグゼ4 レッドサン
             "B4B" -> "gba_blue"                          // ロックマンエグゼ4 ブルームーン
             "BRK" -> if (code.endsWith("J")) "gba_teal" else "gba_gray" // ロックマンエグゼ5 チーム オブ カーネル（色付きは日本版だけ。海外版は通常のグレー）
@@ -179,6 +219,21 @@ object CartColors {
     /** GB・GBC：ゲームの名前・GBC 対応の印・地域で決める */
     private fun gbColor(h: ByteArray): String {
         val title = ascii(h, 0x134, 16)
+        // 特殊な形のカートリッジは、カートリッジ種別（0x147）で判定する。
+        // 種別は全世界共通なので、名前（地域で違う）では判定しない。
+        // ・0xFC：ポケットカメラ（海外名 Game Boy Camera）。殻の色はヘッダーに
+        //   無いため標準色の赤にし、別の色はゲームごとの色の選択で選べる
+        // ・0xFD：TAMA5（たまごっち オスっちとメスっち）
+        // ・0xFE：HuC-3（ロボットポンコッツ等）
+        // ・0x22：MBC7（傾きセンサー。コロコロカービィとコマンドマスターだけ）
+        if (h.size > 0x147) {
+            when (h[0x147].toInt() and 0xFF) {
+                0xFC -> return "gb_camera_red"
+                0xFD -> return "gb_tama5"
+                0xFE -> return "gb_huc3"
+                0x22 -> return if (title.startsWith("CMASTER")) "gb_tilt_dark" else "gb_tilt_pink"
+            }
+        }
         val cgb = h[0x143].toInt() and 0xFF
         val japan = (h[0x14A].toInt() and 0xFF) == 0
         val t11 = ascii(h, 0x134, 11)
@@ -191,9 +246,15 @@ object CartColors {
             title.startsWith("POKEMON YELLOW") -> return if (japan) "gb_gray" else "gb_yellow"
             title.startsWith("POKEMON GREEN") -> return "gb_gray"
             title.startsWith("POKECARD") -> return "gb_black"
-            title.startsWith("POKEMON PINBALL") || title.startsWith("POKEMONPINBALL") || title.startsWith("POKEPINBALL") -> return if (japan) "gb_yellow" else "gb_black" // ポケモンピンボール（日本版だけ黄色。海外版は黒）
-            title.startsWith("KIRBY TNT") || title.startsWith("KORO") -> return "gb_clear_pink"
+            title.startsWith("POKEMONPINB") || title.startsWith("POKEMON PINBALL") || title.startsWith("POKEMONPINBALL") || title.startsWith("POKEPINBALL") -> return if (japan) "gb_rumble_yellow" else "gb_rumble" // ポケモンピンボール（実物の名前は全地域 POKEMONPINB。電池で振動する大きい殻で、日本版は黄色・海外版は黒）
+            title.startsWith("KIRBY TNT") || title.startsWith("KORO") -> return "gb_tilt_pink" // コロコロカービィ（種別 0x22 で先に判定される。ここは予備）
+            title.startsWith("C-ALIEN") -> return "gb_cheechai" // ちっちゃいエイリアン（開く殻）
+            title.startsWith("GB TAMAGOTCH") || title.startsWith("TAMAGOTCHI") -> return "gb_white" // たまごっち（白い通常の殻。オスっちとメスっちは種別 0xFD で先に判定）
             title.startsWith("DONKEYKONGLAND") || title.startsWith("DONKEY KONG LAND") -> return "gb_yellow"
+        }
+        // ゲームのコード（0x13F からの 4 文字。GBC 世代のヘッダーだけにある）で決めるもの
+        if (cgb == 0x80 || cgb == 0xC0) {
+            if (ascii(h, 0x13F, 4).startsWith("BD3")) return "gb_dq3" // ドラゴンクエストIII（透けた殻）
         }
         return when (cgb) {
             0xC0 -> "gb_clear"

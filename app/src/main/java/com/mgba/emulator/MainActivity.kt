@@ -464,13 +464,38 @@ class MainActivity : AppCompatActivity() {
 
 
     private lateinit var store: RomStore
+
+    /** 起動時に beginSession 用に作った一覧（最初の refresh がそのまま使う。前は beginSession と refresh で一覧を 2 回作っていた） */
+    private var startupRoms: List<RomStore.RomEntry>? = null
+    /** ライブラリ表示中の 2 つ目の画面のパネル（再開／同期／更新）。前面に出ている間だけ出す */
+    private var libraryPanel: LibrarySecondPanel? = null
+
+    /** パネルの同期の進み具合の聞き手（SyncProgress の変化でパネルを作り直す） */
+    private val panelSyncListener: () -> Unit = { libraryPanel?.refreshContent() }
+
+    /** パネルの接続テストの状態（テストは RelayPicker が裏で測り、結果はここへ戻す） */
+    private var netTesting = false
+    private var netTestResultText: String? = null
+    private var netTestResultOk = false
+
+    companion object {
+        /** パネルのクイック設定のプラットフォーム出し分け（設定画面 GameSettingsFragment の GBA_ONLY と同じ集合） */
+        private val PANEL_GBA_ONLY = setOf("saveType", "rtcForce", "saveConvert", "hwRumble", "hwTilt", "hwGyro", "hwLight", "gbPlayer", "lightMode",
+            "battlechip", "battlechipFlavor", "dolphinHost", "dolphinSearch", "audioHle", "vbaBugCompat", "mirroring", "idleLoop", "flashId",
+            "romPad", "gbaPrefetch", "gbaRamInit", "rtcTzFix", "gbaGpioDevice", "romFlashIntel", "saveTiming", "wirelessAdapter")
+        /** パネルのクイック設定のプラットフォーム出し分け（設定画面 GameSettingsFragment の GB_ONLY と同じ集合） */
+        private val PANEL_GB_ONLY = setOf("gbModel", "sgbBorders", "gbColors", "gbPalette", "gbMbc", "gbSramMax", "gbRamInit", "noHaltBug", "rtcAlign",
+            "barcodeBoy", "turboFile", "turboFileCard", "turboFileProtect", "dmg07", "fullChanger", "printer", "mobileAdapter")
+    }
     /** バッテリー残量の表示（全てのメニューで共用。一覧ではツールバー、ボックス表示では右下に置く） */
     private var batteryView: BatteryView? = null
     // 項目3：新しい版の裏ダウンロードの帯（進み具合とキャンセル）
     private var updateBar: View? = null
     private var updateBarText: TextView? = null
     private var updateBarProgress: android.widget.ProgressBar? = null
-    private val updateBgListener: () -> Unit = { refreshUpdateBar() }
+    private val updateBgListener: () -> Unit = { refreshUpdateBar(); libraryPanel?.refreshContent() }
+    // ライブラリのパネル：アップデートボードの「前回の確認」を、チェックのたびにその場で直す（設定の行と同じ聞き手）
+    private val panelCheckListener: () -> Unit = { libraryPanel?.refreshContent() }
     private lateinit var adapter: RomAdapter
     private lateinit var empty: TextView
     private val io = Executors.newSingleThreadExecutor()
@@ -494,6 +519,10 @@ class MainActivity : AppCompatActivity() {
         if (uris.isNotEmpty()) importRoms(uris)
     }
     private var query = ""
+    /** ツールバーの検索欄（下画面パネルの検索ページと状態を共用するため） */
+    private var searchViewRef: androidx.appcompat.widget.SearchView? = null
+    /** 一覧のフォーカスの変化をパネルへ伝える聞き手（セーブ管理・メモの対象を合わせる） */
+    private val listFocusListener = android.view.ViewTreeObserver.OnGlobalFocusChangeListener { _, _ -> libraryPanel?.refreshContent() }
     private val lib by lazy { Library.prefs(this) }
 
     /**
@@ -680,7 +709,12 @@ class MainActivity : AppCompatActivity() {
         store = RomStore(this)
         // 新しく入ったゲームの印：このプロセスで最初のライブラリ開始として、前回の開始と比べて新しいゲームを取り置く
         // （プロセスが生きている間は1回だけ。MainActivity の作り直しでは回らない）
-        Library.beginSession(lib, store.listRoms().mapTo(HashSet()) { it.name })
+        // 起動時の走査は 1 回だけにして、最初の refresh と分け合う（前はここ と refresh で
+        // 一覧を 2 回作っていた）。「開く」で来たときは、取り込みの結果を最初の refresh が
+        // 拾えるよう、分ける対象にしない（従来どおり refresh が作り直す）
+        val startupList = store.listRoms()
+        if (intent?.action != Intent.ACTION_VIEW) startupRoms = startupList
+        Library.beginSession(lib, startupList.mapTo(HashSet()) { it.name })
         // Google ドライブ同期（自動）：起動時に、新しいほうへそろえる（裏で。サインインしていない・自動が切なら何もしない）
         CloudSync.requestSync(applicationContext, SyncMeta.Source.LAUNCH)
         // NAS 同期（自動）：起動時に、新しいほうへそろえる（裏で。未設定・自動が切なら何もしない。クラウドと同じきっかけ）
@@ -721,6 +755,7 @@ class MainActivity : AppCompatActivity() {
         boxMenu = findViewById(R.id.box_menu)
         boxMenu.store = store
         boxMenu.lib = lib
+        boxMenu.onCenteredChanged = { libraryPanel?.refreshContent() } // 下画面パネルの対象（真ん中のゲーム）を合わせる
         boxMenu.onLaunch = { launch(it) }
         boxMenu.onMenu = { showRomMenu(it, SettingsActivity.ORIGIN_BOX) }
         boxMenu.onSettings = { showBoxMenuGear() }
@@ -837,6 +872,10 @@ class MainActivity : AppCompatActivity() {
         if (lastStyle != null && style != lastStyle) applyViewMode()
         lastStyle = style
         refresh()
+        Updater.addCheckListener(panelCheckListener) // アップデートボードの表示をチェックの結果で直すため
+        SyncProgress.addListener(panelSyncListener) // 同期の進み具合ページとボードの進み表示を、SyncProgress の変化で直すため
+        findViewById<RecyclerView>(R.id.list)?.viewTreeObserver?.addOnGlobalFocusChangeListener(listFocusListener)
+        syncLibraryPanel() // 2 つ目の画面のパネル（再開／同期／更新／セーブ管理／メモ）を、ライブラリに出ている間だけ出す
         // 同期の競合が残っていたら、ライブラリが出たこのタイミングで選んでもらう（項目1）
         SyncUi.presentConflictsIfAny(this)
         // アプリの新しい版：一覧へ戻ったときも確かめる（singleTask なので、起動し直しでは
@@ -874,7 +913,539 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         syncIntervalHandler.removeCallbacks(syncIntervalTick) // 間隔の同期は前面にいる間だけ（項目23）
+        Updater.removeCheckListener(panelCheckListener)
+        SyncProgress.removeListener(panelSyncListener)
+        findViewById<RecyclerView>(R.id.list)?.viewTreeObserver?.removeOnGlobalFocusChangeListener(listFocusListener)
+        // ライブラリのパネルはここで閉じる（ゲームが始まれば、ゲーム中のパネルが同じ画面を引き継ぐ）
+        libraryPanel?.stop()
+        libraryPanel = null
         super.onPause()
+    }
+
+    /**
+     * ライブラリ表示中の 2 つ目の画面のパネル（再開／同期／更新）を出す・作り直す。
+     * 出す条件と出す画面はゲーム中のパネルと共通（共通設定 secondScreenPanel と
+     * panelDisplay）。2 つ目の画面が無い端末では、パネル側が何も出さないので
+     * 挙動は変わらない。起動はこの画面の通常の launch に、同期は SyncUi.syncNow に
+     * そのまま渡す（パネル用に別の経路は作らない）。
+     */
+    private fun syncLibraryPanel() {
+        val g = GameConfig.globalPrefs(this)
+        if (libraryPanel == null) {
+            libraryPanel = LibrarySecondPanel(
+                this,
+                chosenDisplayId = { g.getString("panelDisplay", "auto")?.toIntOrNull() ?: -1 },
+                enabled = { g.getBoolean("secondScreenPanel", true) },
+                links = LibraryPanelLinks(
+                    resumeEntry = {
+                        store.listRoms()
+                            .filter { store.resumeStateFile(it.name).exists() }
+                            .maxByOrNull { store.resumeStateFile(it.name).lastModified() }
+                    },
+                    recentEntries = {
+                        val hidden = Library.hidden(lib)
+                        val resumeName = store.listRoms()
+                            .filter { store.resumeStateFile(it.name).exists() }
+                            .maxByOrNull { store.resumeStateFile(it.name).lastModified() }?.name
+                        store.listRoms()
+                            .filter { store.lastPlayed(it.name) > 0 && it.name !in hidden && it.name != resumeName }
+                            .take(10)
+                    },
+                    artFile = { libraryPanelArtFile(store, it.name) },
+                    title = { store.displayTitleNoExt(it.name) },
+                    lastPlayed = { store.lastPlayed(it.name) },
+                    resumeModified = { store.resumeStateFile(it.name).lastModified() },
+                    onLaunch = { launch(it) },
+                    syncRows = { librarySyncRows(this) },
+                    onSyncNow = { backend -> SyncUi.syncNow(this, backend) { libraryPanel?.refreshContent() } },
+                    syncProgress = { librarySyncProgressRows() },
+                    updateState = {
+                        val lc = Updater.lastCheck(this)
+                        val bg = Updater.bgState()
+                        LibraryUpdateState(lc.at, lc.result, lc.number, lc.error, bg.active, bg.number, bg.pct)
+                    },
+                    onCheckNow = { Updater.checkNow(this) },
+                    onCancelDownload = { Updater.cancelBackgroundDownload() },
+                    selectedEntry = {
+                        if (boxMode() && ::boxMenu.isInitialized) boxMenu.centeredEntry() else focusedRom()
+                    },
+                    manageModel = { libraryManageModel(store, it.name) },
+                    onSaveBackup = { e ->
+                        store.backupSave(e.name)
+                        libraryPanel?.refreshContent()
+                    },
+                    onSaveRestore = { e -> panelSaveRestore(e) },
+                    onStateLock = { e, slot, locked ->
+                        store.setStateLocked(e.name, slot, locked)
+                        libraryPanel?.refreshContent()
+                    },
+                    onStateHistory = { e, slot -> panelStateHistory(e, slot) },
+                    searchActive = { searchViewRef?.isIconified == false },
+                    searchQuery = { query },
+                    onSearchQuery = { q ->
+                        val sv = searchViewRef
+                        if (sv != null && !sv.isIconified) sv.setQuery(q, false)
+                        else { query = q; refresh() }
+                    },
+                    searchFilters = { panelSearchFilters() },
+                    onSearchFilter = { key -> panelApplySearchFilter(key) },
+                    onMemoSave = { e, text ->
+                        store.setMemo(e.name, text)
+                        libraryPanel?.refreshContent()
+                    },
+                    memoText = { store.memo(it.name) },
+                    organizeModel = { e ->
+                        val favs = Library.favorites(lib)
+                        val mine = Library.collectionsOf(lib, e.name)
+                        LibraryOrganizeModel(
+                            isFavorite = e.name in favs,
+                            collections = Library.collections(lib).map { LibraryCollectionState(it.id, it.name, it.id in mine) },
+                        )
+                    },
+                    onToggleFavorite = { e ->
+                        Library.toggleFavorite(lib, e.name)
+                        RecentGamesWidget.refresh(applicationContext)
+                        refresh()
+                        libraryPanel?.refreshContent()
+                    },
+                    onToggleCollection = { e, id, on ->
+                        Library.setCollectionMember(lib, id, e.name, on)
+                        refresh()
+                        libraryPanel?.refreshContent()
+                    },
+                    sortValue = { lib.getInt("sort", Library.SORT_RECENT) },
+                    onSortChange = { v ->
+                        lib.edit().putInt("sort", v).apply()
+                        refresh()
+                        libraryPanel?.refreshContent()
+                    },
+                    collectionReorderTarget = { panelCollectionReorderTarget() },
+                    onOpenCollectionReorder = { id -> openCollectionReorder(id) },
+                    favoritesExist = { Library.favorites(lib).isNotEmpty() },
+                    onOpenFavoritesReorder = {
+                        startActivity(Intent(this, ReorderActivity::class.java).putExtra(ReorderActivity.EXTRA_FAVORITES, true))
+                    },
+                    hiddenGames = {
+                        val valid = store.listRoms().mapTo(HashSet()) { it.name }
+                        Library.hidden(lib).filter { it in valid }
+                            .mapNotNull { name -> store.listRoms().firstOrNull { it.name == name } }
+                            .sortedBy { store.displayTitleNoExt(it.name).lowercase() }
+                    },
+                    onUnhide = { e ->
+                        Library.setHidden(lib, e.name, false)
+                        RecentGamesWidget.refresh(applicationContext)
+                        refresh()
+                        libraryPanel?.refreshContent()
+                    },
+                    cheats = { e -> CheatFile.load(store.cheatFile(e.name)) },
+                    cheatsMaster = { e -> store.cheatsMaster(e.name) },
+                    onCheatToggle = { e, index, on ->
+                        val list = CheatFile.load(store.cheatFile(e.name))
+                        if (index in list.indices) {
+                            list[index].enabled = on
+                            CheatFile.save(store.cheatFile(e.name), list)
+                        }
+                        libraryPanel?.refreshContent()
+                    },
+                    onCheatMaster = { e, on ->
+                        store.setCheatsMaster(e.name, on)
+                        libraryPanel?.refreshContent()
+                    },
+                    onCheatAdd = { e, name, codes -> panelCheatAdd(e, name, codes) },
+                    quickSettings = { e -> panelQuickSettings(e) },
+                    onQuickSettingBool = { e, key, value ->
+                        GameConfig.gamePrefs(this, store, e.name).edit().putBoolean(key, value).apply()
+                        libraryPanel?.refreshContent()
+                    },
+                    onQuickSettingList = { e, key, value ->
+                        GameConfig.gamePrefs(this, store, e.name).edit().putString(key, value).apply()
+                        libraryPanel?.refreshContent()
+                    },
+                    plugins = { e -> panelPlugins(e) },
+                    onPluginDelete = { e, fileName -> panelPluginDelete(e, fileName) },
+                    patches = { e -> store.patchesFor(e.name).map { store.patchDisplayName(it) } },
+                    onPatchRemove = { e, displayName ->
+                        val f = store.patchesFor(e.name).firstOrNull { store.patchDisplayName(it) == displayName }
+                        if (f != null) store.removePatch(f)
+                        libraryPanel?.refreshContent()
+                    },
+                    shortcuts = { panelShortcuts() },
+                    onShortcut = { id -> panelShortcut(id) },
+                    onRename = { e, text ->
+                        store.setTitle(e.name, text)
+                        refresh()
+                        libraryPanel?.refreshContent()
+                    },
+                    netTestState = { panelNetTestState() },
+                    onNetTest = { panelRunNetTest() },
+                    coverRows = { panelCoverRows() },
+                    onSetCover = { id, romName ->
+                        Library.setCollectionCover(lib, id, romName)
+                        libraryPanel?.refreshContent()
+                    },
+                    onStateLaunch = { e, slot -> launch(e, store.stateFile(e.name, slot)) },
+                ),
+                initialPage = { g.getInt("libraryPanelPage", 0) },
+                onPageChange = { p -> g.edit().putInt("libraryPanelPage", p).apply() },
+                dimMinutes = { g.getString("panelDim", "0")?.toIntOrNull() ?: 0 },
+            ).also { it.start() }
+        } else {
+            libraryPanel?.refreshContent()
+        }
+    }
+
+    /** パネルの検索ページの絞り込み（上の帯のタブと同じ並び・同じ鍵・同じ言葉） */
+    private fun panelSearchFilters(): List<LibrarySearchFilter> {
+        val current = if (boxMode() && ::boxMenu.isInitialized) boxMenu.currentTabKey() else currentListTabKey()
+        return if (collectionsMode()) {
+            Library.collections(lib).map { LibrarySearchFilter(colTabKey(it.id), it.name, colTabKey(it.id) == current) }
+        } else {
+            LIST_TABS.map { t ->
+                val label = getString(when (t) { FAV_TAB -> R.string.boxmenu_tab_fav; 2 -> R.string.boxmenu_tab_gb; 1 -> R.string.boxmenu_tab_gbc; 0 -> R.string.boxmenu_tab_gba; else -> R.string.boxmenu_tab_all })
+                LibrarySearchFilter(stdTabKey(t), label, stdTabKey(t) == current)
+            }
+        }
+    }
+
+    /** パネルの検索ページから絞り込みを切り替える（上の帯のタブを押したときと全く同じ処理） */
+    private fun panelApplySearchFilter(key: String) {
+        if (boxMode()) {
+            if (::boxMenu.isInitialized) boxMenu.selectTabKey(key)
+            updatePlatformTabs()
+        } else if (key.startsWith("col:")) {
+            val id = key.substring(4)
+            if (listColTab != id) {
+                listColTab = id
+                refresh()
+                updatePlatformTabs()
+            }
+        } else {
+            val t = key.substring(4).toInt()
+            if (listTab != t) {
+                listTab = t
+                refresh()
+                updatePlatformTabs()
+            }
+        }
+        libraryPanel?.refreshContent()
+    }
+
+    /**
+     * パネルのセーブ管理から：電池セーブをバックアップから戻す。
+     * 個々のゲーム設定の「電池セーブのバックアップから戻す」（SettingsActivity.showBackups）と
+     * 同じ一覧＋確認のダイアログ・同じ RomStore の操作を、こちらの画面で出す
+     */
+    /**
+     * パネルの並び替えページ：コレクションの中の並び替えの対象。
+     * コレクションが 1 つ以上あり、コレクション表示中（タブのコレクションか、
+     * 歯車の絞り込みのコレクション）のときだけ、そのコレクションを返す
+     */
+    private fun panelCollectionReorderTarget(): LibraryNamedTarget? {
+        val cols = Library.collections(lib)
+        if (cols.isEmpty()) return null
+        val id = when {
+            collectionsMode() -> listColTab?.takeIf { cid -> cols.any { it.id == cid } }
+            else -> Library.collectionFilter(lib)
+        } ?: return null
+        val c = cols.firstOrNull { it.id == id } ?: return null
+        return LibraryNamedTarget(c.id, c.name)
+    }
+
+    /** コレクションの中の並び替え画面を開く（ReorderActivity のコレクションのタブで開く） */
+    private fun openCollectionReorder(id: String) {
+        startActivity(Intent(this, ReorderActivity::class.java).putExtra(ReorderActivity.EXTRA_COLLECTION, id))
+    }
+
+    /**
+     * パネルのチートページ：チートの追加。検証は CheatsActivity と同じ
+     * cheatValidateCodes（機種の判定も同じ）で、通らなければ理由を出して保存しない
+     */
+    private fun panelCheatAdd(entry: RomStore.RomEntry, name: String, codes: String) {
+        val code = codes.trim()
+        if (code.isEmpty()) {
+            Toast.makeText(this, R.string.cheat_empty, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val gba = Library.platformOf(store, entry) == 0
+        val problem = cheatValidateCodes(code, gba)
+        if (problem != null) {
+            val reason = when (problem.reason) {
+                CHEAT_PROBLEM_CHAR -> R.string.cheat_valid_reason_char
+                CHEAT_PROBLEM_FORMAT -> R.string.cheat_valid_reason_format
+                else -> R.string.cheat_valid_reason_length
+            }
+            Toast.makeText(this, getString(R.string.cheat_invalid_line, problem.line, getString(reason)), Toast.LENGTH_LONG).show()
+            return
+        }
+        val list = CheatFile.load(store.cheatFile(entry.name))
+        if (list.any { it.codes == code }) {
+            Toast.makeText(this, R.string.cheat_dupe_exists, Toast.LENGTH_SHORT).show()
+            return
+        }
+        list += Cheat(name.trim(), code, true)
+        CheatFile.save(store.cheatFile(entry.name), list)
+        libraryPanel?.refreshContent()
+    }
+
+    /**
+     * パネルのクイック設定：ゲームごとの設定の項目を、設定画面（GameSettingsFragment）と
+     * 同じ定義（prefs_game.xml）から作る。出すのはスイッチ項目と、選択肢が XML にある
+     * 一覧項目だけ（数値・文字の入力項目と、画面側で選択肢を作る項目は設定画面に残す）。
+     * 値の読み書きは設定画面と同じ gamePrefs で、プラットフォームの出し分けも
+     * 設定画面と同じ（拡張子で分ける。GBA_ONLY／GB_ONLY の集合は設定画面の companion に
+     * 閉じているため、同じ内容を PANEL_GBA_ONLY／PANEL_GB_ONLY としてここにも置く）
+     */
+    private fun panelQuickSettings(entry: RomStore.RomEntry): List<LibraryQuickSetting> {
+        val prefs = GameConfig.gamePrefs(this, store, entry.name)
+        val ext = entry.name.substringAfterLast('.', "").lowercase()
+        val gba = ext in setOf("gba", "agb", "mb")
+        val gb = ext in setOf("gb", "gbc", "sgb", "cgb", "dmg")
+        val hide: Set<String> = when {
+            gba -> PANEL_GB_ONLY
+            gb -> PANEL_GBA_ONLY
+            else -> emptySet()
+        }
+        val hwLightShown = if (!panelHwLightExplicitlySet(entry) && panelIsLightSensorGame(entry)) true else null
+        val out = ArrayList<LibraryQuickSetting>()
+        val parser = resources.getXml(R.xml.prefs_game)
+        try {
+            var event = parser.eventType
+            while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                if (event == org.xmlpull.v1.XmlPullParser.START_TAG) {
+                    val tag = parser.name
+                    if (tag == "SwitchPreferenceCompat" || tag == "ListPreference") {
+                        val ns = "http://schemas.android.com/apk/res-auto"
+                        val key = parser.getAttributeValue(ns, "key")
+                        val titleRes = parser.getAttributeResourceValue(ns, "title", 0)
+                        if (key != null && titleRes != 0 && key !in hide) {
+                            val title = getString(titleRes)
+                            val def = parser.getAttributeValue(ns, "defaultValue") ?: ""
+                            if (tag == "SwitchPreferenceCompat") {
+                                // 値の読みは GameConfig と同じ（真偽値でも "1"/"0" の文字列でも数値でも読む）
+                                val stored = when (val raw = prefs.all[key]) {
+                                    is Boolean -> raw
+                                    is String -> raw == "1" || raw.equals("true", ignoreCase = true)
+                                    is Number -> raw.toInt() != 0
+                                    else -> null
+                                }
+                                val v = if (key == "hwLight" && hwLightShown != null) hwLightShown
+                                else stored ?: (def == "true")
+                                out += LibraryQuickSetting(key, title, true, v, "", emptyList(), emptyList())
+                            } else {
+                                val entriesRes = parser.getAttributeResourceValue(ns, "entries", 0)
+                                val valuesRes = parser.getAttributeResourceValue(ns, "entryValues", 0)
+                                if (entriesRes != 0 && valuesRes != 0) {
+                                    val entries = resources.getStringArray(entriesRes).toList()
+                                    val values = resources.getStringArray(valuesRes).toList()
+                                    val v = prefs.getString(key, def) ?: def
+                                    out += LibraryQuickSetting(key, title, false, false, v, entries, values)
+                                }
+                            }
+                        }
+                    }
+                }
+                event = parser.next()
+            }
+        } catch (_: Exception) {
+            // 定義が読めなければ、項目なし（設定画面は従来どおり使える）
+            return emptyList()
+        } finally {
+            runCatching { (parser as? android.content.res.XmlResourceParser)?.close() }
+        }
+        return out
+    }
+
+    /** 太陽センサーの値が明示的に保存されているか（SettingsActivity の hwLightExplicitlySet と全く同じ判定） */
+    private fun panelHwLightExplicitlySet(entry: RomStore.RomEntry): Boolean =
+        when (val v = GameConfig.gamePrefs(this, store, entry.name).all["hwLight"]) {
+            is Boolean -> true
+            is String -> v == "1" || v == "0"
+            is Number -> v.toString() == "1" || v.toString() == "0"
+            else -> false
+        }
+
+    /** 太陽センサーの付いたゲームか（SettingsActivity の isLightSensorGame と全く同じ判定） */
+    private fun panelIsLightSensorGame(entry: RomStore.RomEntry): Boolean {
+        val file = store.prepareForLaunch(entry) ?: return false
+        val known = runCatching { CompatTable.lookup(this, file) }.getOrDefault(emptyMap())
+        if (known["hwLight"] == "1") return true
+        return store.gameCode(file).take(3).uppercase() in setOf("U3I", "U32", "U33")
+    }
+
+    /** パネルのプラグインとパッチ：プラグインの一覧（SaveEditActivity と同じ読み・同じ表示の行） */
+    private fun panelPlugins(entry: RomStore.RomEntry): List<LibraryPluginRow> =
+        store.saveEditPlugins(entry.name).map { f ->
+            val plugin = runCatching { SaveEditCore.load(f.readText(), null) }.getOrNull()
+            val line = if (plugin != null) getString(R.string.saveedit_plugin_line, plugin.name, plugin.entries.size) else f.name
+            LibraryPluginRow(f.name, line)
+        }
+
+    /** パネルのプラグインとパッチ：プラグインの削除（SaveEditActivity.confirmDelete と同じ確認ダイアログ） */
+    private fun panelPluginDelete(entry: RomStore.RomEntry, fileName: String) {
+        val f = store.saveEditPlugins(entry.name).firstOrNull { it.name == fileName } ?: return
+        PadDialog(this)
+            .setTitle(R.string.saveedit_delete)
+            .setMessage(getString(R.string.saveedit_delete_msg, fileName))
+            .setPositiveButton(R.string.rom_delete) { _, _ ->
+                f.delete()
+                libraryPanel?.refreshContent()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** パネルのショートカット：既存の入口（歯車の項目・同期・設定）へのボタン */
+    private fun panelShortcuts(): List<LibraryShortcut> = listOf(
+        LibraryShortcut("settings", getString(R.string.settings_title)),
+        LibraryShortcut("checknow", getString(R.string.pg_updateCheck_title)),
+        LibraryShortcut("sync_cloud", getString(R.string.sync_backend_cloud) + "：" + getString(R.string.cloud_now_title)),
+        LibraryShortcut("sync_nas", getString(R.string.sync_backend_nas) + "：" + getString(R.string.cloud_now_title)),
+        LibraryShortcut("sync_folder", getString(R.string.sync_backend_folder) + "：" + getString(R.string.cloud_now_title)),
+        LibraryShortcut("reorder", getString(R.string.menu_reorder)),
+        LibraryShortcut("collections", getString(R.string.collections_title)),
+    )
+
+    /** パネルのショートカット：押されたボタンの既存の入口を呼ぶ（再実装はしない） */
+    private fun panelShortcut(id: String) {
+        when (id) {
+            "settings" -> cart3dSettingsItem(0)
+            "checknow" -> cart3dSettingsItem(23)
+            "sync_cloud" -> SyncUi.syncNow(this, SyncState.BACKEND_CLOUD) { libraryPanel?.refreshContent() }
+            "sync_nas" -> SyncUi.syncNow(this, SyncState.BACKEND_NAS) { libraryPanel?.refreshContent() }
+            "sync_folder" -> SyncUi.syncNow(this, SyncState.BACKEND_FOLDER) { libraryPanel?.refreshContent() }
+            "reorder" -> cart3dSettingsItem(8)
+            "collections" -> cart3dSettingsItem(19)
+        }
+    }
+
+    /** パネルの接続テスト：中継サーバーの設定とテスト結果（通信の設定「net」の記録を読む） */
+    private fun panelNetTestState(): LibraryNetTestState {
+        val p = getSharedPreferences("net", MODE_PRIVATE)
+        val relay = p.getString("relayHost", "") ?: ""
+        val method = p.getInt("method", NetMethod.AUTO)
+        val label = getString(
+            when (method) {
+                NetMethod.TCP -> R.string.net_method_tcp
+                NetMethod.UDP -> R.string.net_method_udp
+                NetMethod.RELAY -> R.string.net_method_relay
+                NetMethod.WIFI_DIRECT -> R.string.net_method_wifidirect
+                NetMethod.BLUETOOTH -> R.string.net_method_bt
+                NetMethod.PUNCH -> R.string.net_method_punch
+                NetMethod.ROLLBACK -> R.string.net_method_rollback
+                NetMethod.WIFI_AWARE -> R.string.net_method_aware
+                else -> R.string.net_method_auto
+            }
+        )
+        return LibraryNetTestState(relay, label, netTesting, netTestResultText, netTestResultOk)
+    }
+
+    /**
+     * パネルの接続テスト：設定済みの中継サーバーへ、既存の RelayPicker（中継サーバーの
+     * 自動選択と同じ計測）でつながるかだけを確かめる。部屋は作らない・入らない
+     */
+    private fun panelRunNetTest() {
+        if (netTesting) return
+        val p = getSharedPreferences("net", MODE_PRIVATE)
+        val cands = RelayPicker.candidates(p.getString("relayHost", "") ?: "", p.getInt("port", NetPlan.DEFAULT_PORT))
+        if (cands.isEmpty()) return
+        netTesting = true
+        netTestResultText = null
+        libraryPanel?.refreshContent()
+        RelayPicker.pick(cands) { results ->
+            runOnUiThread {
+                netTesting = false
+                val best = results.firstOrNull { it.ms != null }
+                if (best != null) {
+                    netTestResultOk = true
+                    netTestResultText = getString(
+                        R.string.libpanel_net_ok,
+                        best.candidate.host + ":" + best.candidate.port,
+                        (best.ms ?: 0L).toInt(),
+                    )
+                } else {
+                    netTestResultOk = false
+                    netTestResultText = getString(R.string.libpanel_net_ng)
+                }
+                libraryPanel?.refreshContent()
+            }
+        }
+    }
+
+    /** パネルの表紙：コレクションごとの表紙（Library.collectionCoverGame が唯一の決め方）と所属 */
+    private fun panelCoverRows(): List<LibraryCoverRow> {
+        val arranged = Library.arrange(store, lib, store.listRoms(), "")
+        return Library.collections(lib).map { c ->
+            val members = Library.collectionMembers(lib, c.id)
+            val ordered = arranged.filter { it.name in members }
+            val cover = Library.collectionCoverGame(lib, c.id, ordered)
+            LibraryCoverRow(
+                collectionId = c.id,
+                name = c.name,
+                coverTitle = cover?.let { store.displayTitleNoExt(it.name) },
+                coverEntry = cover,
+                members = ordered,
+            )
+        }
+    }
+
+    private fun panelSaveRestore(entry: RomStore.RomEntry) {
+        val list = store.backups(entry.name)
+        if (list.isEmpty()) {
+            Toast.makeText(this, R.string.backup_none, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val names = list.map {
+            val n = it.nameWithoutExtension // yyyyMMdd_HHmmss
+            if (n.length == 15 && n[8] == '_') "${n.substring(0, 4)}/${n.substring(4, 6)}/${n.substring(6, 8)} ${n.substring(9, 11)}:${n.substring(11, 13)}:${n.substring(13, 15)}"
+            else it.name
+        }.toTypedArray()
+        PadDialog(this)
+            .setTitle(R.string.backup_title)
+            .setItems(names) { _, which ->
+                PadDialog(this)
+                    .setMessage(getString(R.string.backup_confirm, names[which]))
+                    .setPositiveButton(android.R.string.ok) { _, _ ->
+                        store.restoreBackup(entry.name, list[which])
+                        Toast.makeText(this, R.string.backup_restored, Toast.LENGTH_SHORT).show()
+                        libraryPanel?.refreshContent()
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
+            .show()
+    }
+
+    /**
+     * パネルのセーブ管理から：ステートを履歴（上書き前の世代）から戻す。
+     * ゲーム中のスロット履歴（EmulatorActivity.showStateHistory）と同じ一覧＋確認の
+     * ダイアログ・同じ RomStore の操作を、こちらの画面で出す
+     */
+    private fun panelStateHistory(entry: RomStore.RomEntry, slot: Int) {
+        val hist = store.stateHistory(entry.name, slot)
+        if (hist.isEmpty()) return
+        val fmt = java.text.SimpleDateFormat("M/d HH:mm", java.util.Locale.JAPAN)
+        val labels = hist.map { fmt.format(java.util.Date(it.lastModified())) }
+        val name = store.stateName(entry.name, slot)
+        val title = getString(R.string.slot_history_title, slot) + (name?.let { ": $it" } ?: "")
+        PadDialog(this)
+            .setTitle(title)
+            .setItems(labels.toTypedArray()) { _, which ->
+                PadDialog(this)
+                    .setTitle(R.string.slot_history)
+                    .setMessage(getString(R.string.slot_history_confirm, slot, labels[which]))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(android.R.string.ok) { _, _ ->
+                        if (store.stateLocked(entry.name, slot)) {
+                            Toast.makeText(this, getString(R.string.slot_restore_locked, slot), Toast.LENGTH_SHORT).show()
+                        } else {
+                            val ok = store.restoreStateHistory(entry.name, slot, hist[which])
+                            Toast.makeText(this, if (ok) getString(R.string.slot_history_restored, slot) else getString(R.string.state_failed), Toast.LENGTH_SHORT).show()
+                        }
+                        libraryPanel?.refreshContent()
+                    }
+                    .show()
+            }
+            .show()
     }
 
     override fun onSaveInstanceState(outState: android.os.Bundle) {
@@ -890,7 +1461,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.main, menu)
+        // 検索の開閉を下画面パネルへ伝える（開いたら検索ページ、閉じたら前のページ）。
+        // 開閉の状態が確定した後に読むため、1 つ後にずらして作り直す
+        menu.findItem(R.id.action_search)?.setOnActionExpandListener(object : MenuItem.OnActionExpandListener {
+            override fun onMenuItemActionExpand(item: MenuItem): Boolean { window.decorView.post { libraryPanel?.refreshContent() }; return true }
+            override fun onMenuItemActionCollapse(item: MenuItem): Boolean { window.decorView.post { libraryPanel?.refreshContent() }; return true }
+        })
         (menu.findItem(R.id.action_search)?.actionView as? androidx.appcompat.widget.SearchView)?.apply {
+            searchViewRef = this
             queryHint = getString(R.string.search_hint)
             if (squareUi) {
                 // 正方形に近い画面では、広がった検索欄の文字（入力とヒント）も
@@ -902,7 +1480,12 @@ class MainActivity : AppCompatActivity() {
             }
             setOnQueryTextListener(object : androidx.appcompat.widget.SearchView.OnQueryTextListener {
                 override fun onQueryTextSubmit(q: String) = true
-                override fun onQueryTextChange(q: String): Boolean { this@MainActivity.query = q; refresh(); return true }
+                override fun onQueryTextChange(q: String): Boolean {
+                    this@MainActivity.query = q
+                    refresh()
+                    libraryPanel?.refreshContent() // パネルの検索ページの表示も合わせる
+                    return true
+                }
             })
         }
         // 正方形に近い画面では「探す」の文字もタブと同じ大きさにする
@@ -975,6 +1558,8 @@ class MainActivity : AppCompatActivity() {
             R.id.action_history -> startActivity(Intent(this, HistoryActivity::class.java))
             R.id.action_dupes -> dupes.launch(Intent(this, DupesActivity::class.java))
             R.id.action_hidden -> showHiddenGames()
+            R.id.action_media_manage -> startActivity(Intent(this, MediaActivity::class.java))
+            R.id.action_missing_games -> startActivity(Intent(this, MissingGamesActivity::class.java))
             R.id.action_boxart -> fetchBoxArt(store.listRoms())
             R.id.action_multiboot -> startMultibootReceive()
             R.id.action_backup_export -> showBackupExport()
@@ -1074,7 +1659,8 @@ class MainActivity : AppCompatActivity() {
     private fun refresh() {
         // 一覧の中身が変わるので、複数選択はここで必ず終わる（残った選択が別の並びに効かないように）
         if (selecting) exitSelectionMode()
-        val all = store.listRoms()
+        // 起動直後の最初の refresh は、beginSession と分け合った一覧を使う（1 回だけ）
+        val all = startupRoms?.also { startupRoms = null } ?: store.listRoms()
         // 消えたゲームのお気に入りを掃除する（残っていると、お気に入り 0 件でも
         // 一覧とボックスにお気に入りタブが出続け、3D 側と食い違う）
         val validNames = all.mapTo(HashSet()) { it.name }
@@ -1091,7 +1677,8 @@ class MainActivity : AppCompatActivity() {
         val colFilter = Library.collectionFilter(lib)
         val inCollection = if (colFilter != null) {
             val members = Library.collectionMembers(lib, colFilter)
-            roms.filter { it.name in members }
+            // 手動の順序のときは、そのコレクションの中の順序を重ねる（コレクションがあるときだけ効く）
+            Library.applyCollectionOrder(lib, colFilter, roms.filter { it.name in members })
         } else roms
         // お気に入りが無くなっていたら、お気に入りの絞り込みは「すべて」に戻す。
         // 絞り込みの並びも今のお気に入りに合わせて作り直す（お気に入りタブの出し入れ）
@@ -1108,7 +1695,7 @@ class MainActivity : AppCompatActivity() {
         val colTabId = if (collectionsMode()) listColTab else null
         val shown = when {
             cartMode() -> inCollection
-            colTabId != null -> { val m = Library.collectionMembers(lib, colTabId); inCollection.filter { it.name in m } }
+            colTabId != null -> { val m = Library.collectionMembers(lib, colTabId); Library.applyCollectionOrder(lib, colTabId, inCollection.filter { it.name in m }) }
             listTab == FAV_TAB -> inCollection.filter { it.name in Library.favorites(lib) }
             listTab < 0 -> inCollection
             else -> inCollection.filter { Library.platformOf(store, it) == listTab }
@@ -1180,12 +1767,17 @@ class MainActivity : AppCompatActivity() {
         boxQueued += todo.map { it.name }
         if (net.isShutdown) return
         for (e in todo) {
+            // ボックスアートとラベルは、別の仕事として分けて出す（前は 1 件の中で直列だったため、
+            // ボックスアートの候補を順に試し終わるまで、そのゲームのラベルが始まらなかった。
+            // 分ければ、同じ 4 本の糸の中でラベルが並行して進む。取る順番・保存先・
+            // 選ばれる画像は従来と全く同じで、終わった分から artArrived で知らせる）
             net.execute {
                 if (isFinishing || isDestroyed) return@execute
-                var changed = false
-                if (BoxArt.shouldTry(store, e.name) && runCatching { BoxArt.fetch(applicationContext, store, e) }.getOrDefault(false)) changed = true
-                if (CartLabels.shouldTry(store, e.name) && runCatching { CartLabels.fetch(applicationContext, store, e) }.getOrDefault(false)) changed = true
-                if (changed) artArrived(e.name)
+                if (BoxArt.shouldTry(store, e.name) && runCatching { BoxArt.fetch(applicationContext, store, e) }.getOrDefault(false)) artArrived(e.name)
+            }
+            net.execute {
+                if (isFinishing || isDestroyed) return@execute
+                if (CartLabels.shouldTry(store, e.name) && runCatching { CartLabels.fetch(applicationContext, store, e) }.getOrDefault(false)) artArrived(e.name)
             }
         }
     }
@@ -1313,6 +1905,29 @@ class MainActivity : AppCompatActivity() {
                 if (partners.isNotEmpty()) startLinked(first, partners)
             }
             CartMenuActivity.ACTION_SETTINGS -> data.getIntExtra(CartMenuActivity.RESULT_ITEM, -1).let { if (it >= 0) cart3dSettingsItem(it) else showBoxMenuGear() }
+            // 棚側の下画面パネルの「いますぐ同期」：同期のエンジンはプロセスをまたいで
+            // 同時に走らせないため、棚（別プロセス）からは委譲だけを受けて、こちらで走らせる
+            CartMenuActivity.ACTION_SYNC_NOW -> data.getStringExtra(CartMenuActivity.RESULT_BACKEND)
+                ?.let { backend -> SyncUi.syncNow(this, backend) {} }
+            // 棚側の下画面パネルの「今すぐ確かめる」：結果のダイアログと前面の規則は
+            // 本体の画面で出すものなので、委譲を受けてこちらで Updater.checkNow を呼ぶ
+            CartMenuActivity.ACTION_UPDATE_CHECK -> Updater.checkNow(this)
+            // 棚側の下画面パネルの「隠したゲームを戻す」：隠す記録は本体のライブラリ保存が
+            // 正なので、委譲を受けてこちらで外す
+            CartMenuActivity.ACTION_UNHIDE -> data.getStringExtra(CartMenuActivity.RESULT_ROM_NAME)?.let { name ->
+                Library.setHidden(lib, name, false)
+                RecentGamesWidget.refresh(applicationContext)
+                refresh()
+            }
+            // 棚側の下画面パネルの「コレクションの中を並び替える」：並び替え画面は本体の
+            // 画面なので、委譲を受けてこちらで開く
+            CartMenuActivity.ACTION_REORDER -> {
+                if (data.getBooleanExtra(CartMenuActivity.RESULT_FAVORITES, false)) {
+                    startActivity(Intent(this, ReorderActivity::class.java).putExtra(ReorderActivity.EXTRA_FAVORITES, true))
+                } else {
+                    data.getStringExtra(CartMenuActivity.RESULT_COLLECTION)?.let { id -> openCollectionReorder(id) }
+                }
+            }
             CartMenuActivity.ACTION_BACK -> finish()
         }
     }
@@ -1339,7 +1954,7 @@ class MainActivity : AppCompatActivity() {
         val colFilter = Library.collectionFilter(lib)
         val roms = if (colFilter != null) {
             val members = Library.collectionMembers(lib, colFilter)
-            arranged.filter { it.name in members }
+            Library.applyCollectionOrder(lib, colFilter, arranged.filter { it.name in members })
         } else arranged
         // ゲームから戻るときは、起動したときの絞り込みとゲームの位置で棚を開く（印は 1 回だけ使う）
         var startFilter: String? = null
@@ -1421,6 +2036,8 @@ class MainActivity : AppCompatActivity() {
             20 -> startActivity(Intent(this, HistoryActivity::class.java)) // プレイ履歴（シンプルメニューと共通。v1.0.9 で追加された項目が歯車側に無かった）
             21 -> dupes.launch(Intent(this, DupesActivity::class.java)) // 重複したゲームを探す（同上）
             22 -> showHiddenGames() // 隠したゲーム（同上）
+            24 -> startActivity(Intent(this, MediaActivity::class.java)) // 画面写真と録画の管理（歯車共通）
+            25 -> startActivity(Intent(this, MissingGamesActivity::class.java)) // 見つからないゲームの整理（歯車共通）
             11 -> startMultibootReceive() // マルチブート受信
             12 -> showBackupExport() // セーブを一括で書き出す
             13 -> showBackupImport() // バックアップから戻す
@@ -1618,37 +2235,45 @@ class MainActivity : AppCompatActivity() {
         folderPicker.pickKey("otherSavesLaunch", OtherSaves.retroArchUri, entry.name)
     }
 
-    private fun launch(entry: RomStore.RomEntry) {
+    /**
+     * ゲームの起動。loadState を渡すと、そのステートを読んで起動する
+     * （EmulatorActivity の EXTRA_LOAD_STATE の既存の経路。パネルのステート写真ページ用）
+     */
+    private fun launch(entry: RomStore.RomEntry, loadState: java.io.File? = null) {
         // 同期が終わっていないゲームは、始める前に知らせる（項目24）。
         // 「遊ぶ」は常に出すので、起動が永久に止まることはない
         if (SyncExtra.launchWarningNeeded(this, store, entry.name)) {
             PadDialog(this)
                 .setTitle(R.string.sync_launch_warn_title)
                 .setMessage(getString(R.string.sync_launch_warn_message, store.displayTitle(entry.name)))
-                .setPositiveButton(R.string.sync_launch_warn_play) { _, _ -> launchChecked(entry) }
+                .setPositiveButton(R.string.sync_launch_warn_play) { _, _ -> launchChecked(entry, loadState) }
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()
             return
         }
-        launchChecked(entry)
+        launchChecked(entry, loadState)
     }
 
-    private fun launchChecked(entry: RomStore.RomEntry) {
+    private fun launchChecked(entry: RomStore.RomEntry, loadState: java.io.File? = null) {
         if (OtherSaves.shouldAsk(this) && !store.saveFile(entry.name).exists()) {
             OtherSaves.markAsked(this)
             PadDialog(this)
                 .setTitle(R.string.other_save_ask_title)
                 .setMessage(R.string.other_save_ask_message)
                 .setPositiveButton(R.string.other_save_ask_choose) { _, _ -> pickOtherSavesThenLaunch(entry) }
-                .setNegativeButton(R.string.other_save_ask_later) { _, _ -> launchNow(entry) }
-                .setOnCancelListener { launchNow(entry) }
+                .setNegativeButton(R.string.other_save_ask_later) { _, _ -> launchNow(entry, loadState) }
+                .setOnCancelListener { launchNow(entry, loadState) }
                 .show()
             return
         }
-        launchNow(entry)
+        launchNow(entry, loadState)
     }
 
-    private fun launchNow(entry: RomStore.RomEntry) {
+    /** 起動の Intent へ、読むステートを付ける（付けないときは何もしない） */
+    private fun withLoadState(intent: Intent, loadState: java.io.File?): Intent =
+        if (loadState != null) intent.putExtra(EmulatorActivity.EXTRA_LOAD_STATE, loadState.absolutePath) else intent
+
+    private fun launchNow(entry: RomStore.RomEntry, loadState: java.io.File? = null) {
         // 一覧に戻ったとき、ボックスアートメニューの位置を起動したゲームへ戻すため覚えておく
         // （遊んでいる間にこの画面が作り直されても、SharedPreferences の記録から復元できる）
         boxMenu.noteLaunched(entry)
@@ -1656,7 +2281,8 @@ class MainActivity : AppCompatActivity() {
         val file = entry.file
         if (file != null) {
             // GB メモリカートリッジのまとめ ROM なら、中のゲームを選ぶ
-            if (entry.extension in setOf("gb", "gbc") && file.length() in 0x80000L..0x800000L) {
+            // （ステートを読んで起動するときは、ステートが属する ROM そのものを直接起動する）
+            if (loadState == null && entry.extension in setOf("gb", "gbc") && file.length() in 0x80000L..0x800000L) {
                 io.execute {
                     val data = runCatching { file.readBytes() }.getOrNull()
                     val games = data?.let { GbMemory.find(it) } ?: emptyList()
@@ -1667,13 +2293,13 @@ class MainActivity : AppCompatActivity() {
                 }
                 return
             }
-            startActivity(EmulatorActivity.intent(this, file))
+            startActivity(withLoadState(EmulatorActivity.intent(this, file), loadState))
             return
         }
         // フォルダの ROM：コピーせずに開けるならそのまま（設定で切り替え）
         if (GameConfig.globalPrefs(this).getBoolean("safDirect", false)) {
             store.openDirect(entry)?.let { direct ->
-                startActivity(EmulatorActivity.intent(this, direct).putExtra(EmulatorActivity.EXTRA_ROM_NAME, entry.name))
+                startActivity(withLoadState(EmulatorActivity.intent(this, direct).putExtra(EmulatorActivity.EXTRA_ROM_NAME, entry.name), loadState))
                 return
             }
         }
@@ -1682,7 +2308,7 @@ class MainActivity : AppCompatActivity() {
             val f = store.prepareForLaunch(entry)
             runOnUiThread {
                 if (f == null) Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
-                else startActivity(EmulatorActivity.intent(this, f))
+                else startActivity(withLoadState(EmulatorActivity.intent(this, f), loadState))
             }
         }
     }
@@ -1726,6 +2352,10 @@ class MainActivity : AppCompatActivity() {
         items += getString(R.string.rom_settings) to { openGameSettings(entry, origin) }
         items += getString(R.string.menu_cheats) to { CheatsActivity.open(this, entry.name) }
         items += getString(R.string.pgm_saveEditor_title) to { SaveEditActivity.open(this, entry.name) }
+        if (entry.extension.lowercase() in setOf("gb", "gbc") && GbCamera.isCameraHeader(store.headerBytes(entry))) {
+            // ポケットカメラのゲームだけ：セーブの中の写真を見る
+            items += getString(R.string.camera_album_title) to { CameraAlbumActivity.open(this, entry.name) }
+        }
         items += getString(if (entry.name in Library.favorites(lib)) R.string.rom_unfavorite else R.string.rom_favorite) to {
             Library.toggleFavorite(lib, entry.name)
             RecentGamesWidget.refresh(applicationContext) // お気に入りモードのウィジェットへ反映
@@ -1734,10 +2364,9 @@ class MainActivity : AppCompatActivity() {
         items += SyncUi.gameMenuLabel(this, store, entry.name) to {
             SyncUi.showGameState(this, store, entry.name)
         }
-        items += getString(if (SyncState.isExcludedGame(this, store, entry.name)) R.string.sync_include_game else R.string.sync_exclude_game) to {
-            // 同期から外す／戻す（項目7）。データ自体は消さない（お気に入りと同じ作り）
-            SyncState.setExcludedGame(this, store, entry.name, !SyncState.isExcludedGame(this, store, entry.name))
-            refresh()
+        items += getString(R.string.sync_game_destinations) to {
+            // 同期先を選ぶ（項目7＋リスト11の8）。データ自体は消さない（お気に入りと同じ作り）
+            SyncUi.showGameDestinations(this, store, entry.name) { refresh() }
         }
         items += getString(if (SyncExtra.isProtectedGame(this, store, entry.name)) R.string.sync_unprotect_game else R.string.sync_protect_game) to {
             // セーブの上書き保護（項目22）：同期で端末側のセーブが上書きされなくなる（送信は従来どおり）

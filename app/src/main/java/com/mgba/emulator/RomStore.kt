@@ -55,8 +55,13 @@ class RomStore(private val context: Context) {
             .map { RomEntry(it.name, it, null) }
         val names = local.map { it.name }.toHashSet()
         val folder = folderRoms().filter { it.name !in names }
-        return (local + folder)
-            .sortedWith(compareByDescending<RomEntry> { lastPlayed(it.name) }.thenBy { it.name.lowercase() })
+        val all = local + folder
+        // 比べるための値は先に 1 件ずつそろえる（Library.sortedEntries と同じ理由。
+        // 比べるたびに読み直すと、件数が多いとき何万回にもなる。並びの意味は従来と全く同じ）
+        val played = HashMap<String, Long>(all.size)
+        val lower = HashMap<String, String>(all.size)
+        for (e in all) { played[e.name] = lastPlayed(e.name); lower[e.name] = e.name.lowercase() }
+        return all.sortedWith(compareByDescending<RomEntry> { played[it.name] ?: 0L }.thenBy { lower[it.name] })
     }
 
     /**
@@ -539,6 +544,20 @@ class RomStore(private val context: Context) {
         }.filter { !prefs.getBoolean("hidden:" + it.name, false) }
     }
 
+    /**
+     * フォルダ側の項目を一覧から外す（見つからないゲームの整理から使う）。
+     * 外すのは「前回調べた結果」の中の該当行だけで、元のファイル・セーブ・記録には触らない。
+     * フォルダを調べ直せば、実在するファイルはまた出てくる（scanRomFolder が全体を書き直すため）
+     */
+    fun removeFolderEntry(name: String) {
+        val raw = prefs.getString("folderScan", "") ?: ""
+        val kept = raw.lines().filter { it.isNotBlank() }.filter { line ->
+            val i = line.indexOf('\t')
+            if (i <= 0) true else line.substring(0, i) != name
+        }
+        prefs.edit().putString("folderScan", kept.joinToString("\n")).apply()
+    }
+
     /** フォルダの中（4 階層まで）の ROM を調べ直す。時間がかかるので裏で呼ぶ */
     fun scanRomFolder(): Int {
         val tree = romFolder() ?: return 0
@@ -714,24 +733,80 @@ class RomStore(private val context: Context) {
         return list
     }
 
-    /** ROM と同じ名前のパッチ（例：ゲーム.gba と ゲーム.ips）。自動で当てる */
+    /**
+     * ROM と同じ名前のパッチ（例：ゲーム.gba と ゲーム.ips）。自動で当てる。
+     * 当てるのは「ROM と同じ場所」にあるものだけ：
+     *   取り込んだ ROM → roms の中にあるもの
+     *   フォルダの ROM → その ROM と同じフォルダにあるもの
+     *     （フォルダは SAF の文書 ID から比べる。文書 ID の形からフォルダが
+     *      分からない提供者では、従来どおり名前だけで合わせる）
+     */
     fun sameNamePatches(romName: String): List<File> {
         val base = romName.substringBeforeLast('.')
         val list = ArrayList<File>()
-        PATCH_EXTS.map { File(romDir, "$base.$it") }.filter { it.exists() }.forEach { list += it }
+        // 一覧では取り込んだ ROM が同名のフォルダ側より先に出る（listRoms と同じ優先）ので、
+        // 取り込んだ ROM があるときはフォルダ側のパッチは見ない
+        val localRom = File(romDir, romName).exists()
+        val folderEntry = if (localRom) null else folderRoms().firstOrNull { it.name == romName }
+        if (localRom || folderEntry == null) {
+            PATCH_EXTS.map { File(romDir, "$base.$it") }.filter { it.exists() }.forEach { list += it }
+        }
+        if (localRom) return list
+        val romFolder = folderEntry?.uri?.let { uriFolder(it.toString()) }
         val raw = prefs.getString("folderPatches", "") ?: ""
         for (line in raw.lines()) {
             val i = line.indexOf('\t')
             if (i <= 0) continue
             val name = line.substring(0, i)
             if (name.substringBeforeLast('.') != base) continue
+            val uriText = line.substring(i + 1)
+            // ROM と別のフォルダにあるものは当てない（両方のフォルダが分かるときだけ振り分ける）
+            if (romFolder != null) {
+                val patchFolder = uriFolder(uriText)
+                if (patchFolder != null && patchFolder != romFolder) continue
+            }
             val out = File(folderCache, "patch_" + sanitize(name))
             val ok = runCatching {
-                context.contentResolver.openInputStream(Uri.parse(line.substring(i + 1)))?.use { input -> out.outputStream().use { input.copyTo(it) } }
+                context.contentResolver.openInputStream(Uri.parse(uriText))?.use { input -> out.outputStream().use { input.copyTo(it) } }
             }.getOrNull() != null
             if (ok) list += out
         }
         return list
+    }
+
+    /**
+     * SAF の文書 URI から、入っているフォルダ（文書 ID の親の部分）を取り出す。
+     *   例：…/document/primary%3AGames%2FSub%2Fgame.gba → "primary:Games/Sub"
+     * 数字だけの ID など、フォルダが分からない形式なら null。
+     */
+    internal fun uriFolder(uriText: String): String? {
+        val doc = uriText.substringAfterLast("/document/", "")
+        if (doc.isEmpty()) return null
+        val id = percentDecode(doc) ?: return null
+        val slash = id.lastIndexOf('/')
+        if (slash < 0) return null
+        return id.substring(0, slash)
+    }
+
+    /** %XX の形だけを戻す（'+' はそのまま。URI のパス部分の戻し方） */
+    private fun percentDecode(s: String): String? {
+        if ('%' !in s) return s
+        val bytes = java.io.ByteArrayOutputStream(s.length)
+        var i = 0
+        while (i < s.length) {
+            if (s[i] == '%') {
+                if (i + 2 >= s.length) return null
+                val hi = Character.digit(s[i + 1], 16)
+                val lo = Character.digit(s[i + 2], 16)
+                if (hi < 0 || lo < 0) return null
+                bytes.write(hi shl 4 or lo)
+                i += 3
+            } else {
+                bytes.write(s[i].code)
+                i++
+            }
+        }
+        return String(bytes.toByteArray(), Charsets.UTF_8)
     }
 
     /**
@@ -740,20 +815,45 @@ class RomStore(private val context: Context) {
      *   ほかの形式やヘッダー直しがあれば、アプリで当てたコピーを作る。
      *   戻り値：（起動する ROM, mGBA に当ててもらうパッチ）
      */
-    fun preparePatched(rom: File, romName: String, autoPatch: Boolean, fixChecksum: Boolean): Pair<File, List<File>> {
-        val patches = patchesFor(romName).toMutableList()
-        if (autoPatch) sameNamePatches(romName).forEach { p -> if (patches.none { it.name == p.name }) patches += p }
+    /**
+     * ROM とパッチを用意する。progress は大きな ROM の読み込み中の進み具合（段階と割合）を知らせるためのもので、
+     * 渡されなければ今までどおり何も知らせない。段階の番号は NativeLib の STAGE_* と共通。
+     */
+    fun preparePatched(rom: File, romName: String, autoPatch: Boolean, fixChecksum: Boolean, progress: ((stage: Int, fraction: Float) -> Unit)? = null): Pair<File, List<File>> {
+        // 当てる順番：先に自動（ROM と同じ名前）、あとに明示の登録（patchesFor）。
+        // 明示の登録が優先される：同じ場所を書き換えるときは後に当てた明示側が残り、
+        // 明示側に同名のファイルがあれば自動側のそのファイルは使わない
+        val explicit = patchesFor(romName)
+        val patches: List<File> = if (autoPatch) {
+            sameNamePatches(romName).filter { p -> explicit.none { it.name == p.name } } + explicit
+        } else explicit
         lastPatchWarning = null
         // UPS・BPS が別の版の ROM 用でないか確かめる（大きさを直せば合うなら、アプリの側で直して当てる）
         var needAppSide = false
         if (patches.any { it.extension.lowercase() in setOf("ups", "bps") }) runCatching {
-            val data = rom.readBytes()
+            // 大きな ROM でも全体をメモリに載せない：確かめはファイルのまま、伝える文には先頭（見出し）だけ
+            val headBuf = ByteArray(0x150)
+            val headLen = rom.inputStream().use { ins ->
+                var off = 0
+                while (off < headBuf.size) {
+                    val r = ins.read(headBuf, off, headBuf.size - off)
+                    if (r < 0) break
+                    off += r
+                }
+                off
+            }
+            val head = headBuf.copyOf(headLen)
             val notes = ArrayList<String>()
-            for (p in patches.filter { it.extension.lowercase() in setOf("ups", "bps") }) {
-                val c = PatchEngine.checkSource(data, p.readBytes())
+            val checkTargets = patches.filter { it.extension.lowercase() in setOf("ups", "bps") }
+            for ((idx, p) in checkTargets.withIndex()) {
+                val c = PatchEngine.checkSourceFile(rom, p.readBytes()) { read, total ->
+                    if (progress != null && total > 0) {
+                        progress(NativeLib.STAGE_CHECK, (idx + read.toFloat() / total) / checkTargets.size)
+                    }
+                }
                 when (c.state) {
                     PatchEngine.SourceState.FIXED_SIZE -> needAppSide = true
-                    PatchEngine.SourceState.WRONG_ROM, PatchEngine.SourceState.ALREADY_PATCHED -> notes += patchSourceMessage(p.name, c, data)
+                    PatchEngine.SourceState.WRONG_ROM, PatchEngine.SourceState.ALREADY_PATCHED -> notes += patchSourceMessage(p.name, c, rom.length(), head)
                     else -> Unit
                 }
             }
@@ -763,7 +863,9 @@ class RomStore(private val context: Context) {
         if (allNative && !fixChecksum && !needAppSide) return rom to patches
         val out = File(context.cacheDir, "patched_" + sanitize(romName))
         return runCatching {
-            PatchEngine.applyAll(rom, patches, out, fixChecksum)
+            PatchEngine.applyAll(rom, patches, out, fixChecksum) { done, total ->
+                if (progress != null && total > 0) progress(NativeLib.STAGE_APPLY, done.toFloat() / total)
+            }
             out to emptyList<File>()
         }.getOrElse { e ->
             android.util.Log.e("mGBA", "パッチを当てられませんでした", e)
@@ -777,14 +879,18 @@ class RomStore(private val context: Context) {
     var lastPatchWarning: String? = null
 
     /** パッチの元の ROM が合わないときの説明 */
-    fun patchSourceMessage(name: String, c: PatchEngine.SourceCheck, rom: ByteArray): String {
+    fun patchSourceMessage(name: String, c: PatchEngine.SourceCheck, rom: ByteArray): String =
+        patchSourceMessage(name, c, rom.size.toLong(), rom)
+
+    /** [patchSourceMessage] の、大きさと先頭（見出し）だけを使う版（大きな ROM を全体読みしないため） */
+    fun patchSourceMessage(name: String, c: PatchEngine.SourceCheck, romSize: Long, head: ByteArray): String {
         val e = c.expect ?: return ""
         return when (c.state) {
             PatchEngine.SourceState.ALREADY_PATCHED -> context.getString(R.string.patch_already, name)
-            PatchEngine.SourceState.FIXED_SIZE -> context.getString(R.string.patch_fixed_size, name, e.srcSize / 1024, rom.size / 1024)
+            PatchEngine.SourceState.FIXED_SIZE -> context.getString(R.string.patch_fixed_size, name, e.srcSize / 1024, romSize / 1024)
             PatchEngine.SourceState.WRONG_ROM -> context.getString(R.string.patch_wrong_rom, name,
                 String.format(java.util.Locale.US, "%08X", e.srcCrc), e.srcSize / 1024,
-                String.format(java.util.Locale.US, "%08X", c.actualCrc), rom.size / 1024, PatchEngine.romLabel(rom)) +
+                String.format(java.util.Locale.US, "%08X", c.actualCrc), romSize / 1024, PatchEngine.romLabel(head)) +
                 // ライブラリの中に、このパッチの元の ROM があれば教える
                 (findRomByCrc(e.srcCrc, e.srcSize)?.let { "\n" + context.getString(R.string.patch_found_rom, it.name) } ?: "")
             else -> ""
@@ -1461,9 +1567,12 @@ class RomStore(private val context: Context) {
 
     /**
      * ほかのエミュレーター・機器のセーブを読み込む（SaveConvert で mGBA の形にそろえる）。
+     * 形をそろえたあと、そのゲームのセーブの仕組みに合った大きさか確かめてから書く
+     * （SaveSizeCheck。合わなければ書かずに失敗にする）。
      * GameShark・アクションリプレイのセーブは、ゲームの ROM と合わせて mGBA に読んでもらう。
      */
     fun importSave(romName: String, uri: Uri): Boolean {
+        lastImportSizeRejected = false
         val name = displayName(uri)?.lowercase() ?: ""
         // 上限つきで読む（選ばれたファイルが巨大・読めないときに落ちないように。セーブとして十分すぎる上限）
         val raw = runCatching {
@@ -1499,10 +1608,32 @@ class RomStore(private val context: Context) {
             data = tmpOut.readBytes()
             tmpOut.delete()
         }
+        if (!importSizeOk(romName, isGb, data.size)) {
+            lastImportSizeRejected = true
+            return false
+        }
         lastImportKind = r.kind
         backupSave(romName)
         saveFile(romName).writeBytes(data)
         return true
+    }
+
+    /**
+     * 取り込むセーブの大きさが、そのゲームに合っているか（SaveSizeCheck への橋渡し）。
+     * GB・GBC は ROM ヘッダー（種別 0x147・RAM 0x149）から、GBA はゲームごとの設定の
+     * セーブの種類から期待する大きさを求める。ヘッダーが読めないときは候補全体で確かめる。
+     */
+    private fun importSizeOk(romName: String, isGb: Boolean, size: Int): Boolean {
+        val existing = saveFile(romName).let { if (it.exists()) it.length().toInt() else 0 }
+        if (isGb) {
+            val entry = listRoms().firstOrNull { it.name == romName }
+            val h = entry?.let { headerBytes(it) }
+            if (h == null || h.size < 0x14A) return SaveSizeCheck.accepts(size, SaveSizeCheck.GB_FALLBACK_SIZES, existing)
+            val expected = SaveSizeCheck.gbExpectedSizes(h[0x147].toInt() and 0xFF, h[0x149].toInt() and 0xFF)
+            return SaveSizeCheck.accepts(size, expected, existing)
+        }
+        val saveType = runCatching { GameConfig.gamePrefs(context, this, romName).getString("saveType", "-1") }.getOrNull()
+        return SaveSizeCheck.accepts(size, SaveSizeCheck.gbaExpectedSizes(saveType), existing)
     }
 
     /**
@@ -1519,6 +1650,9 @@ class RomStore(private val context: Context) {
 
     /** 最後に読み込んだセーブの形（知らせる用） */
     var lastImportKind: SaveConvert.Kind = SaveConvert.Kind.RAW
+
+    /** 最後の取り込みが「大きさが合わない」で止まったか（知らせる用） */
+    var lastImportSizeRejected: Boolean = false
 
     /** 電池セーブが空・壊れているように見えて、中身のあるバックアップがあれば、いちばん新しいものを返す */
     fun brokenSaveBackup(romName: String): File? {

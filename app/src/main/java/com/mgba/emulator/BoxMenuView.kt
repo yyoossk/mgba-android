@@ -81,6 +81,22 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     var onSettings: (() -> Unit)? = null
     /** タブが切り替わった通知（引数は新しいタブの鍵。ツールバーのタブの表示を合わせるため） */
     var onTabChanged: ((String) -> Unit)? = null
+    /** 真ん中に来ているゲームが変わった通知（下画面パネルのセーブ管理・メモの対象を合わせるため） */
+    var onCenteredChanged: (() -> Unit)? = null
+
+    /** いま真ん中に来ているゲーム（無ければ null） */
+    fun centeredEntry(): RomStore.RomEntry? = view.getOrNull(target)
+
+    /** 最後に知らせた真ん中のゲームの名前（同じゲームへの重ね知らせを防ぐ） */
+    private var lastNotifiedCentered: String? = null
+
+    /** 真ん中のゲームが変わっていたら知らせる */
+    private fun fireCenteredChanged() {
+        val name = view.getOrNull(target)?.name
+        if (name == lastNotifiedCentered) return
+        lastNotifiedCentered = name
+        onCenteredChanged?.invoke()
+    }
 
     /** ツールバー側へ最後に知らせたタブの鍵（選択表示の食い違いを直すのに使う） */
     private var lastNotifiedTabKey: String? = null
@@ -264,8 +280,9 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     private fun applyFilter(keep: String?) {
         view = when {
-            // コレクションモード：選んでいるコレクションの所属だけで絞る（所属は Library の記録が正）
-            colMode -> { val m = Library.collectionMembers(lib, colTab ?: ""); all.filterTo(ArrayList()) { it.name in m } }
+            // コレクションモード：選んでいるコレクションの所属だけで絞る（所属は Library の記録が正）。
+            // 手動の順序のときは、そのコレクションの中の順序も重ねる（ArrayList で受ける）
+            colMode -> { val m = Library.collectionMembers(lib, colTab ?: ""); ArrayList(Library.applyCollectionOrder(lib, colTab ?: "", all.filter { it.name in m })) }
             tabId == TAB_ALL -> all.toMutableList()
             tabId == TAB_FAV -> { val fav = Library.favorites(lib); all.filterTo(ArrayList()) { it.name in fav } }
             else -> all.filterTo(ArrayList()) { Library.platformOf(store, it) == tabId }
@@ -275,6 +292,7 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         targetV = target
         pos = target.toFloat()
         invalidate()
+        fireCenteredChanged()
     }
 
     // ---- ボックスアートの読み込み（裏で。読めたら描き直す） ----------------------
@@ -617,7 +635,7 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private fun moveToVirtual(vIn: Int) {
         if (view.isEmpty()) return
         val n = view.size
-        if (n <= 1) { targetV = 0; target = 0; pos = 0f; invalidate(); return }
+        if (n <= 1) { targetV = 0; target = 0; pos = 0f; invalidate(); fireCenteredChanged(); return }
         var v = vIn
         // 止まっているときは、仮想の位置を 0..n-1 の範囲に畳んでから動く
         // （循環で遠くまで行っても、数の大きさが増え続けないように。
@@ -633,6 +651,7 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         targetV = v
         target = wrapIndex(v)
         view.getOrNull(target)?.let { lib.edit().putString(KEY_LAST, it.name).apply() }
+        fireCenteredChanged()
         anim?.cancel()
         val from = pos
         val dest = v.toFloat()

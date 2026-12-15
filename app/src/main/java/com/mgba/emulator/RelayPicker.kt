@@ -37,6 +37,15 @@ object RelayPicker {
         return if (h.isNotEmpty() && p in 1..65535) Candidate(h, p) else null
     }
 
+    /**
+     * アドレス欄の候補に、履歴（RecentRooms）にある中継サーバーを足す。
+     * この端末が知っている中継サーバーは、設定欄に書かれたものと、前に使った
+     * 部屋の履歴だけ（公開サーバーの一覧のようなものは無い・作らない）。
+     * 重複は欄の候補を先に残す形で除く。
+     */
+    fun withHistory(field: List<Candidate>, history: List<Candidate>): List<Candidate> =
+        (field + history).distinct()
+
     /** つながるまでの時間（ミリ秒）。つながらなければ null */
     fun measure(c: Candidate, timeoutMs: Int = 2000): Long? = runCatching {
         Socket().use { s ->

@@ -37,12 +37,13 @@ object PatchEngine {
     }
 
     /** ROM にパッチを順番に当てて out に書き出す */
-    fun applyAll(romFile: File, patches: List<File>, out: File, fixChecksum: Boolean) {
+    fun applyAll(romFile: File, patches: List<File>, out: File, fixChecksum: Boolean, onPatchDone: ((done: Int, total: Int) -> Unit)? = null) {
         var data = romFile.readBytes()
-        for (p in patches) {
+        for ((idx, p) in patches.withIndex()) {
             val bytes = p.readBytes()
             checkSource(data, bytes).fixedRom?.let { data = it } // 大きさを直せば合う ROM
             data = apply(data, bytes, p.name)
+            onPatchDone?.invoke(idx + 1, patches.size)
         }
         if (fixChecksum) fixHeaderChecksum(data)
         out.writeBytes(data)
@@ -530,6 +531,81 @@ object PatchEngine {
 
     /** 元の ROM が合っているか。大きさを直せば合うなら、直した ROM も返す */
     class SourceCheck(val state: SourceState, val expect: Expect?, val actualCrc: Long, val fixedRom: ByteArray? = null)
+
+    /**
+     * ROM ファイルの CRC32 を、全体をメモリに載せずに少しずつ読んで計算する。
+     * onProgress は読み進み（読んだ量／全体）を時々知らせる（大きな ROM の進み具合表示用。計算そのものは変えない）。
+     */
+    fun crc32File(romFile: java.io.File, limit: Long = Long.MAX_VALUE, onProgress: ((read: Long, total: Long) -> Unit)? = null): Long {
+        val c = java.util.zip.CRC32()
+        val buf = ByteArray(64 * 1024)
+        val total = minOf(limit, romFile.length())
+        var readSoFar = 0L
+        var nextReport = 4L * 1024 * 1024
+        var left = limit
+        romFile.inputStream().buffered().use { ins ->
+            while (left > 0) {
+                val n = ins.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
+                if (n < 0) break
+                c.update(buf, 0, n)
+                left -= n
+                readSoFar += n
+                if (onProgress != null && readSoFar >= nextReport) {
+                    onProgress(readSoFar, total)
+                    nextReport = readSoFar + 4L * 1024 * 1024
+                }
+            }
+        }
+        onProgress?.invoke(readSoFar, total)
+        return c.value
+    }
+
+    /**
+     * ファイルのまま確かめる（大きな ROM でも全体をメモリに載せない）。
+     * 判定は [checkSource] と同じで、大きさを直した ROM そのものは返さない（fixedRom は null）。
+     */
+    fun checkSourceFile(romFile: java.io.File, patch: ByteArray, onProgress: ((read: Long, total: Long) -> Unit)? = null): SourceCheck {
+        val e = expectOf(patch) ?: return SourceCheck(SourceState.OK, null, 0)
+        val size = romFile.length()
+        val crc = crc32File(romFile, onProgress = onProgress)
+        if (crc == e.srcCrc) return SourceCheck(SourceState.OK, e, crc)
+        if (crc == e.dstCrc) return SourceCheck(SourceState.ALREADY_PATCHED, e, crc)
+        // 大きさだけ違うなら、末尾を切る／0xFF や 0x00 で埋めると合うことがある（checkSource と同じ条件・同じ順番）
+        if (e.srcSize in 1..(64L shl 20) && e.srcSize != size) {
+            val n = e.srcSize
+            for (fill in listOf(0xFF.toByte(), 0.toByte())) {
+                if (crc32Resized(romFile, size, n, fill) == e.srcCrc) return SourceCheck(SourceState.FIXED_SIZE, e, crc)
+            }
+        }
+        return SourceCheck(SourceState.WRONG_ROM, e, crc)
+    }
+
+    /** 大きさを n に直した ROM の CRC32（先頭 min(n, size) バイト＋足りない分は fill で埋める）を、ファイルから計算する */
+    private fun crc32Resized(romFile: java.io.File, size: Long, n: Long, fill: Byte): Long {
+        val c = java.util.zip.CRC32()
+        val buf = ByteArray(64 * 1024)
+        // 先頭の min(n, size) バイト
+        var left = minOf(n, size)
+        romFile.inputStream().buffered().use { ins ->
+            while (left > 0) {
+                val r = ins.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
+                if (r < 0) break
+                c.update(buf, 0, r)
+                left -= r
+            }
+        }
+        // 足りない分は fill で埋める
+        if (n > size) {
+            val fillBuf = ByteArray(64 * 1024) { fill }
+            var extra = n - size
+            while (extra > 0) {
+                val take = minOf(fillBuf.size.toLong(), extra).toInt()
+                c.update(fillBuf, 0, take)
+                extra -= take
+            }
+        }
+        return c.value
+    }
 
     fun checkSource(rom: ByteArray, patch: ByteArray): SourceCheck {
         val e = expectOf(patch) ?: return SourceCheck(SourceState.OK, null, 0)

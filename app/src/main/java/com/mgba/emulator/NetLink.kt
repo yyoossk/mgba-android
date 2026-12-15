@@ -695,13 +695,28 @@ object NetDialog {
                         startPlan(base)
                     }
                     NetMethod.RELAY, NetMethod.PUNCH -> {
-                        val list = RelayPicker.candidates(h, base.port)
+                        // 候補は、アドレス欄に書かれたもの＋前に使った部屋の履歴にある中継サーバー。
+                        // この端末が知っている中継サーバーはこの 2 つだけ（公開の一覧は無い）
+                        val history = RecentRooms.list(activity).map { RelayPicker.Candidate(it.host, it.port) }
+                        val list = RelayPicker.withHistory(RelayPicker.candidates(h, base.port), history)
                         if (list.isEmpty() || rm == 0L) {
                             android.widget.Toast.makeText(activity, R.string.net_relay_missing, android.widget.Toast.LENGTH_LONG).show()
                             return@setPositiveButton
                         }
                         if (list.size == 1) {
-                            startPlan(base.copy(host = list[0].host, port = list[0].port))
+                            // 1 つだけ：速さを測って知らせてから始める（測れなくても、そのまま始める）
+                            val only = list[0]
+                            RelayPicker.pick(list) { ranked ->
+                                Handler(Looper.getMainLooper()).post {
+                                    val ms = ranked.firstOrNull()?.ms
+                                    if (ms != null) {
+                                        android.widget.Toast.makeText(activity, activity.getString(R.string.net_relay_picked, only.host, ms), android.widget.Toast.LENGTH_LONG).show()
+                                    } else {
+                                        android.widget.Toast.makeText(activity, activity.getString(R.string.relay_unmeasured, only.host), android.widget.Toast.LENGTH_LONG).show()
+                                    }
+                                    startPlan(base.copy(host = only.host, port = only.port))
+                                }
+                            }
                             return@setPositiveButton
                         }
                         // いくつも書いてある：いちばん早くつながる中継サーバーを選ぶ

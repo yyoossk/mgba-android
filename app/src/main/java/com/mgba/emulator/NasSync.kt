@@ -812,7 +812,7 @@ object NasSync {
             if (remote != null) anyList = true
             val locals = (localDir.listFiles() ?: emptyArray()).filter { it.isFile && filter(it) }
             for (lf in locals) {
-                if (SyncState.isExcludedFile(context, folderName, lf.name)) continue
+                if (SyncState.isExcludedFile(context, SyncState.BACKEND_NAS, folderName, lf.name)) continue
                 if (SyncState.hasConflict(context, SyncState.BACKEND_NAS, folderName, lf.name)) continue
                 val rf = remote?.get(lf.name)
                 if (rf == null || lf.lastModified() > rf.modified + TOLERANCE_MS) total += lf.length()
@@ -822,7 +822,7 @@ object NasSync {
             val remote = api.listFiles(SyncExtra.FOLDER_PLUGINS)
             if (remote != null) anyList = true
             for ((name, lf) in SyncExtra.pluginLocalFiles(context)) {
-                if (SyncExtra.isExcludedPlugin(context, name)) continue
+                if (SyncExtra.isExcludedPlugin(context, SyncState.BACKEND_NAS, name)) continue
                 if (SyncState.hasConflict(context, SyncState.BACKEND_NAS, SyncExtra.FOLDER_PLUGINS, name)) continue
                 val rf = remote?.get(name)
                 if (rf == null || lf.lastModified() > rf.modified + TOLERANCE_MS) total += lf.length()
@@ -889,7 +889,7 @@ object NasSync {
         for ((name, rf) in remote) {
             if (!remoteFilter(name)) continue
             // 同期から外されたゲームのファイルは触らない（項目7）
-            if (SyncState.isExcludedFile(context, folderName, name)) continue
+            if (SyncState.isExcludedFile(context, SyncState.BACKEND_NAS, folderName, name)) continue
             val lf = localByName[name]
             val agreed = SyncState.agreed(context, SyncState.BACKEND_NAS, folderName, name)
             val div = SyncState.diverged(context, SyncState.BACKEND_NAS, folderName, name)
@@ -997,7 +997,7 @@ object NasSync {
         }
         for ((name, lf) in localByName) {
             if (name in remote) continue
-            if (SyncState.isExcludedFile(context, folderName, name)) continue
+            if (SyncState.isExcludedFile(context, SyncState.BACKEND_NAS, folderName, name)) continue
             if (SyncState.hasConflict(context, SyncState.BACKEND_NAS, folderName, name)) continue
             val r = uploadOne(context, api, folderName, lf)
             if (r) {
@@ -1040,7 +1040,7 @@ object NasSync {
         val dev = fetchDevice(context, api, folderName, name, remote)
         SyncState.addConflict(context, SyncState.Conflict(
             SyncState.BACKEND_NAS, folderName, name,
-            lf.lastModified(), rf.modified, null, rf.size, dev))
+            lf.lastModified(), rf.modified, null, rf.size, dev, lf.length()))
         return conflictPolicy(context) != SyncMeta.ConflictPolicy.BOTH
     }
 
@@ -1089,7 +1089,7 @@ object NasSync {
         }
         SyncState.addConflict(context, SyncState.Conflict(
             SyncState.BACKEND_NAS, folderName, name,
-            lf.lastModified(), rf.modified, null, rf.size, null))
+            lf.lastModified(), rf.modified, null, rf.size, null, lf.length()))
         return conflictPolicy(context) != SyncMeta.ConflictPolicy.BOTH
     }
 
@@ -1132,7 +1132,7 @@ object NasSync {
         var ok = true
         for ((name, rf) in remote) {
             if (!syncable(name)) continue
-            if (SyncExtra.isExcludedPlugin(context, name)) continue
+            if (SyncExtra.isExcludedPlugin(context, SyncState.BACKEND_NAS, name)) continue
             val lf = locals[name]
             val agreed = SyncState.agreed(context, SyncState.BACKEND_NAS, folderName, name)
             val div = SyncState.diverged(context, SyncState.BACKEND_NAS, folderName, name)
@@ -1208,7 +1208,7 @@ object NasSync {
         }
         for ((name, lf) in locals) {
             if (name in remote) continue
-            if (SyncExtra.isExcludedPlugin(context, name)) continue
+            if (SyncExtra.isExcludedPlugin(context, SyncState.BACKEND_NAS, name)) continue
             if (SyncState.hasConflict(context, SyncState.BACKEND_NAS, folderName, name)) continue
             val r = uploadOne(context, api, folderName, lf)
             if (r) SyncState.setAgreed(context, SyncState.BACKEND_NAS, folderName, name, lf.lastModified())
@@ -1326,7 +1326,7 @@ object NasSync {
         val out = ArrayList<SyncPreview.Item>()
         for ((name, rf) in remote) {
             if (!syncable(name)) continue
-            if (SyncState.isExcludedFile(context, folderName, name)) continue
+            if (SyncState.isExcludedFile(context, SyncState.BACKEND_NAS, folderName, name)) continue
             val lf = localByName[name]
             val agreed = SyncState.agreed(context, SyncState.BACKEND_NAS, folderName, name)
             when {
@@ -1356,7 +1356,7 @@ object NasSync {
         }
         for ((name, _) in localByName) {
             if (name in remote) continue
-            if (SyncState.isExcludedFile(context, folderName, name)) continue
+            if (SyncState.isExcludedFile(context, SyncState.BACKEND_NAS, folderName, name)) continue
             if (SyncState.hasConflict(context, SyncState.BACKEND_NAS, folderName, name)) continue
             out += SyncPreview.Item(folderName, name, SyncPreview.Action.UPLOAD)
         }
@@ -1370,7 +1370,7 @@ object NasSync {
         val out = ArrayList<SyncPreview.Item>()
         for ((name, rf) in remote) {
             if (!syncable(name)) continue
-            if (SyncExtra.isExcludedPlugin(context, name)) continue
+            if (SyncExtra.isExcludedPlugin(context, SyncState.BACKEND_NAS, name)) continue
             val lf = locals[name]
             val agreed = SyncState.agreed(context, SyncState.BACKEND_NAS, folderName, name)
             when {
@@ -1395,7 +1395,7 @@ object NasSync {
         }
         for ((name, _) in locals) {
             if (name in remote) continue
-            if (SyncExtra.isExcludedPlugin(context, name)) continue
+            if (SyncExtra.isExcludedPlugin(context, SyncState.BACKEND_NAS, name)) continue
             if (SyncState.hasConflict(context, SyncState.BACKEND_NAS, folderName, name)) continue
             out += SyncPreview.Item(folderName, name, SyncPreview.Action.UPLOAD)
         }
@@ -1615,6 +1615,8 @@ object NasSync {
                 else {
                     val conn = connection(app) ?: return@runCatching SyncMeta.TestOutcome(1, "invalid server")
                     var step = 1
+                    var speedBps = -1L
+                    var speedFailed = false
                     try {
                         NasSmb.withSmbAccess(conn, "") { target, ctx ->
                             val api = newApi(app, target, ctx)
@@ -1630,8 +1632,33 @@ object NasSync {
                             step = 4
                             if (!api.delete("", name)) throw IllegalStateException("delete failed")
                             step = 0
+                            // 本体の確認が済んだら、速度も測る（項目：接続テストで速度も測る）。
+                            // 同じ置き場所（同期先のルート。分類フォルダには入れない）へ 4 MiB を
+                            // 上げて下げて、両方の時間から出す。計測の失敗はテストの成否にしない。
+                            // 計測用のファイルは成功・失敗どちらでも最後に消す。
+                            try {
+                                val size = 4 * 1024 * 1024
+                                val data = ByteArray(size) { (it * 31 % 251).toByte() }
+                                val speedName = "mgba-sync-speed.bin"
+                                try {
+                                    val upStart = System.nanoTime()
+                                    api.writeRaw("", speedName, data)
+                                    val upNs = System.nanoTime() - upStart
+                                    val downStart = System.nanoTime()
+                                    val got = api.readRaw("", speedName)
+                                    val downNs = System.nanoTime() - downStart
+                                    if (got.size == size) {
+                                        speedBps = SyncMeta.transferBps(size.toLong(), upNs, downNs)
+                                        if (speedBps < 0) speedFailed = true
+                                    } else speedFailed = true
+                                } finally {
+                                    runCatching { api.delete("", speedName) }
+                                }
+                            } catch (e: Throwable) {
+                                speedFailed = true
+                            }
                         }
-                        SyncMeta.TestOutcome(0, null)
+                        SyncMeta.TestOutcome(0, null, speedBps, speedFailed)
                     } catch (e: Throwable) {
                         val (kind, status) = classify(e)
                         SyncMeta.TestOutcome(
@@ -2061,7 +2088,7 @@ object NasSync {
                 for ((name, rf) in remote) {
                     if (!syncable(name)) continue
                     if (folder == SyncState.FOLDER_SETTINGS && !(name.startsWith("game_") && name.endsWith(".xml"))) continue
-                    if (SyncState.isExcludedFile(context, folder, name)) continue
+                    if (SyncState.isExcludedFile(context, SyncState.BACKEND_NAS, folder, name)) continue
                     jobs += Triple(folder, name, rf)
                 }
             }

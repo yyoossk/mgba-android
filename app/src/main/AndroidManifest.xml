@@ -175,12 +175,16 @@
         </activity>
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".ReorderActivity" android:exported="false" />
+        <activity android:name=".QrScanActivity" android:exported="false" />
         <activity android:name=".PanelEditActivity" android:exported="false" />
         <activity android:name=".HistoryActivity" android:exported="false" />
         <activity android:name=".Sw2PadActivity" android:exported="false" />
         <activity android:name=".DupesActivity" android:exported="false" />
         <activity android:name=".CheatsActivity" android:exported="false" />
         <activity android:name=".StorageActivity" android:exported="false" />
+        <activity android:name=".MediaActivity" android:exported="false" />
+        <activity android:name=".CameraAlbumActivity" android:exported="false" />
+        <activity android:name=".MissingGamesActivity" android:exported="false" />
         <activity android:name=".SyncLogActivity" android:exported="false" />
         <activity android:name=".SyncOrphansActivity" android:exported="false" />
         <activity android:name=".AllBackupActivity" android:exported="false" />

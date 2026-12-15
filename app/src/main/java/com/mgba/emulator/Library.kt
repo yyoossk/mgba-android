@@ -49,6 +49,11 @@ object Library {
         val on = !set.remove(name)
         if (on) set += name
         p.edit().putStringSet("favorites", set).apply()
+        // お気に入りを外したら、並び順からも落とす（また入れたときは末尾に付く）
+        if (!on) {
+            val order = favoritesOrder(p)
+            if (name in order) setFavoritesOrder(p, order.filter { it != name })
+        }
         return on
     }
 
@@ -57,6 +62,11 @@ object Library {
         val set = HashSet(favorites(p))
         if (on) set += name else set -= name
         p.edit().putStringSet("favorites", set).apply()
+        // お気に入りを外したら、並び順からも落とす（また入れたときは末尾に付く）
+        if (!on) {
+            val order = favoritesOrder(p)
+            if (name in order) setFavoritesOrder(p, order.filter { it != name })
+        }
     }
 
     /*
@@ -125,9 +135,11 @@ object Library {
      * 分けていたため、拡張子と中身が食い違うと違うタブに入っていた。
      * ヘッダーが読めないときだけ、拡張子で決める（従来どおり）。
      */
-    // 覚えるのは最近の 512 件まで（前は際限なく増え続けた）。読み書きは鍵で守る
+    // 覚えるのは最近の 4096 件まで（前は際限なく増え続けた）。読み書きは鍵で守る。
+    // 512 のときは、1000 件級のライブラリで並べ替えのたびに覚えた分が押し出され、
+    // そのたびにヘッダーを開き直していた（4096 なら通常のライブラリは丸ごと残る）
     private val gbcCache = object : LinkedHashMap<String, Int>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>?) = size > 512
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>?) = size > 4096
     }
 
     fun platformOf(store: RomStore, e: RomStore.RomEntry): Int {
@@ -163,9 +175,51 @@ object Library {
         val fav = favorites(p)
         val onlyFav = p.getBoolean("onlyFavorites", false)
         val hidden = hidden(p)
-        val q = query.trim().lowercase()
-        val filtered = list.filter { (q.isEmpty() || it.name.lowercase().contains(q)) && (!onlyFav || it.name in fav) && it.name !in hidden }
-        return sortedEntries(store, p, filtered)
+        val rawQ = query.trim()
+        if (rawQ.isEmpty()) {
+            val filtered = list.filter { (!onlyFav || it.name in fav) && it.name !in hidden }
+            return sortedEntries(store, p, filtered)
+        }
+        // 探す言葉に合うものを、合う強さ（段）ごとに分けてから、段の中を従来どおり並べ替える。
+        // 段0＝ファイル名・表示名にそのまま含まれる（従来の探し方）、段1＝かな・記号などを
+        // そろえた形で含まれる、段2＝ヘッダーの名前・ローマ字とかなの読み替えで含まれる。
+        // 強い段が必ず前に来るので、ぴったり合うものが弱い一致に埋もれることはない
+        val q = NameSearch.Query(rawQ)
+        val tiers = Array(3) { ArrayList<RomStore.RomEntry>() }
+        for (e in list) {
+            if (onlyFav && e.name !in fav) continue
+            if (e.name in hidden) continue
+            val t = NameSearch.tier(q, e.name, store.displayTitle(e.name)) { headerTitle(store, e) } ?: continue
+            tiers[t] += e
+        }
+        val out = ArrayList<RomStore.RomEntry>(list.size)
+        for (t in tiers) if (t.isNotEmpty()) out += sortedEntries(store, p, t)
+        return out
+    }
+
+    // ヘッダーの中にあるゲームの名前（GB は 0x134〜、GBA は 0xA0〜）。検索の読み替えに使う。
+    // 覚えるのは最近の 512 件まで（platformOf と同じ鍵の付け方）。読み書きは鍵で守る
+    private val titleCache = object : LinkedHashMap<String, String>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > 512
+    }
+
+    /**
+     * ヘッダーの名前（読めない・ファイルが無いときは null）。
+     * フォルダの ROM（uri だけのもの）は開くのが重いので対象にしない（ファイル名と表示名で探す）
+     */
+    fun headerTitle(store: RomStore, e: RomStore.RomEntry): String? {
+        val f = e.file ?: return null
+        val key = f.path + "@" + f.length() + "@" + f.lastModified()
+        synchronized(titleCache) { titleCache[key] }?.let { return it.ifEmpty { null } }
+        val h = store.headerBytes(e) ?: return null
+        val raw = if (platformOf(store, e) == 0) {
+            if (h.size > 0xA0) String(h, 0xA0, minOf(12, h.size - 0xA0), Charsets.US_ASCII) else ""
+        } else {
+            if (h.size > 0x134) String(h, 0x134, minOf(16, h.size - 0x134), Charsets.US_ASCII) else ""
+        }
+        val title = raw.trim('\u0000', ' ')
+        synchronized(titleCache) { titleCache[key] = title }
+        return title.ifEmpty { null }
     }
 
     /** 並べ替えだけ（絞り込みなし）。手動の順序が選ばれているときは、その順序が最優先 */
@@ -180,21 +234,46 @@ object Library {
             if (manual.isNotEmpty()) {
                 val idx = HashMap<String, Int>(manual.size)
                 manual.forEachIndexed { i, n -> idx[n] = i }
+                // 比べるための値は先に 1 件ずつそろえる（比べるたびに読み直すと、件数が多いとき何万回にもなる）
+                val played = HashMap<String, Long>(list.size)
+                val lower = HashMap<String, String>(list.size)
+                for (e in list) { played[e.name] = store.lastPlayed(e.name); lower[e.name] = e.name.lowercase() }
                 // 手動の順序に無い ROM（あとから追加したもの）は末尾に、最近遊んだ順で付ける
                 base = list.sortedWith(compareBy<RomStore.RomEntry> { idx[it.name] ?: Int.MAX_VALUE }
-                    .thenByDescending { store.lastPlayed(it.name) }.thenBy { it.name.lowercase() })
+                    .thenByDescending { played[it.name] ?: 0L }.thenBy { lower[it.name] })
                 return applyFavoritesOrder(p, base)
             }
         }
         val fav = favorites(p)
+        // 比べるための値は先に 1 件ずつそろえる（前は比べるたびに、最終プレイ日時を
+        // 読み直し、名前を小文字化し、機種の判定でヘッダーを開いていた。並びの意味は従来と全く同じ）
+        val lower = HashMap<String, String>(list.size)
+        for (e in list) lower[e.name] = e.name.lowercase()
         val byMode: Comparator<RomStore.RomEntry> = when (mode) {
-            SORT_NAME -> compareBy { it.name.lowercase() }
-            SORT_PLATFORM -> compareBy<RomStore.RomEntry> { platformOf(store, it) }.thenBy { it.name.lowercase() }
-            SORT_ADDED -> compareByDescending<RomStore.RomEntry> { it.file?.lastModified() ?: 0L }.thenBy { it.name.lowercase() }
+            SORT_NAME -> compareBy { lower[it.name] }
+            SORT_PLATFORM -> {
+                val platform = HashMap<String, Int>(list.size)
+                for (e in list) platform[e.name] = platformOf(store, e)
+                compareBy<RomStore.RomEntry> { platform[it.name] ?: 2 }.thenBy { lower[it.name] }
+            }
+            SORT_ADDED -> {
+                val added = HashMap<String, Long>(list.size)
+                for (e in list) added[e.name] = e.file?.lastModified() ?: 0L
+                compareByDescending<RomStore.RomEntry> { added[it.name] ?: 0L }.thenBy { lower[it.name] }
+            }
             // プレイ時間の長い順。同点（未プレイの 0 同士を含む）は既定の並び（最近遊んだ順→名前）で分ける
-            SORT_PLAYTIME -> compareByDescending<RomStore.RomEntry> { store.playTimeMs(it.name) }
-                .thenByDescending { store.lastPlayed(it.name) }.thenBy { it.name.lowercase() }
-            else -> compareByDescending<RomStore.RomEntry> { store.lastPlayed(it.name) }.thenBy { it.name.lowercase() }
+            SORT_PLAYTIME -> {
+                val ptime = HashMap<String, Long>(list.size)
+                val played = HashMap<String, Long>(list.size)
+                for (e in list) { ptime[e.name] = store.playTimeMs(e.name); played[e.name] = store.lastPlayed(e.name) }
+                compareByDescending<RomStore.RomEntry> { ptime[it.name] ?: 0L }
+                    .thenByDescending { played[it.name] ?: 0L }.thenBy { lower[it.name] }
+            }
+            else -> {
+                val played = HashMap<String, Long>(list.size)
+                for (e in list) played[e.name] = store.lastPlayed(e.name)
+                compareByDescending<RomStore.RomEntry> { played[it.name] ?: 0L }.thenBy { lower[it.name] }
+            }
         }
         base = list.sortedWith(compareBy<RomStore.RomEntry> { if (it.name in fav) 0 else 1 }.then(byMode))
         return applyFavoritesOrder(p, base)
@@ -253,6 +332,45 @@ object Library {
         p.edit().putString(KEY_FAVORITES_ORDER, arr.toString()).apply()
     }
 
+    // ---- コレクションの中だけの手動の順序（コレクションがあるときだけ意味を持つ） ----
+    // 全体の手動の順序（manualOrder）とは別の記録にし、コレクションごとに独立させる。
+    // 複数のコレクションに入っているゲームは、コレクションごとに別の位置を持てる。
+    // 全体の順序・ほかのコレクションの順序・ほかの並べ替え方式には一切触らない。
+
+    private fun collectionOrderKey(id: String) = "manualOrderCol:$id"
+
+    /** そのコレクションの中だけの手動の順序（ROM 名の並び。manualOrder と同じく JSON の配列） */
+    fun collectionManualOrder(p: SharedPreferences, id: String): List<String> {
+        return runCatching {
+            val raw = p.getString(collectionOrderKey(id), null) ?: return@runCatching emptyList()
+            val arr = org.json.JSONArray(raw)
+            (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotEmpty() }
+        }.getOrDefault(emptyList())
+    }
+
+    /** コレクションの中の順序を保存する（全体の並べ替え方式は変えない。使うのは、そのコレクションを手動の順序で見るときだけ） */
+    fun setCollectionManualOrder(p: SharedPreferences, id: String, names: List<String>) {
+        val arr = org.json.JSONArray()
+        for (n in names) arr.put(n)
+        p.edit().putString(collectionOrderKey(id), arr.toString()).apply()
+    }
+
+    /**
+     * コレクション表示の並びへ、そのコレクションの手動の順序を重ねる。
+     * 並べ替え方式が「手動」で、そのコレクションの順序が記録されているときだけ効く。
+     * 順序に無いゲームは、いまの並びのまま後ろに置く（全体の手動の順序と同じ考え方）。
+     * コレクションが 1 つも無い・順序が無いときは、渡された並びをそのまま返す
+     */
+    fun applyCollectionOrder(p: SharedPreferences, id: String, list: List<RomStore.RomEntry>): List<RomStore.RomEntry> {
+        if (list.size < 2) return list
+        if (p.getInt("sort", SORT_RECENT) != SORT_MANUAL) return list
+        val order = collectionManualOrder(p, id)
+        if (order.isEmpty()) return list
+        val idx = HashMap<String, Int>(order.size)
+        order.forEachIndexed { i, n -> idx[n] = i }
+        return list.sortedWith(compareBy { idx[it.name] ?: Int.MAX_VALUE }) // sortedWith は安定：順序に無いものは今の並びを保つ
+    }
+
     // ---- コレクション（利用者が作る分類。お気に入りと同じ「library」の保存に、お気に入りと同じ ROM 名の鍵で持つ） ----
 
     /** コレクション 1 つ（id は作ったときに決まる不変の印。名前を変えても所属は付いてくる） */
@@ -303,9 +421,39 @@ object Library {
      */
     fun deleteCollection(p: SharedPreferences, id: String) {
         saveCollections(p, collections(p).filter { it.id != id })
-        val e = p.edit().remove(membersKey(id))
+        val e = p.edit().remove(membersKey(id)).remove(collectionOrderKey(id)).remove(collectionCoverKey(id))
         if (p.getString(KEY_COLLECTION_FILTER, null) == id) e.remove(KEY_COLLECTION_FILTER)
         e.apply()
+    }
+
+    // ---- コレクションの表紙（そのコレクションの顔になるゲーム。所属と同じく別の記録に持つ） ----
+
+    private fun collectionCoverKey(id: String) = "collectionCover:$id"
+
+    /**
+     * 表紙に選ばれているゲーム（ROM 名）。選ばれていない・もう所属していないときは null
+     * （その場合は表示側が「所属の先頭」を既定の表紙として使う）
+     */
+    fun collectionCover(p: SharedPreferences, id: String): String? {
+        val name = runCatching { p.getString(collectionCoverKey(id), null) }.getOrNull() ?: return null
+        return if (name in collectionMembers(p, id)) name else null
+    }
+
+    /** 表紙を選ぶ。null は「既定に戻す」（記録を消す） */
+    fun setCollectionCover(p: SharedPreferences, id: String, romName: String?) {
+        val e = p.edit()
+        if (romName == null) e.remove(collectionCoverKey(id)) else e.putString(collectionCoverKey(id), romName)
+        e.apply()
+    }
+
+    /**
+     * 表紙として出すゲームを決める（表示側は全部ここを通す）。
+     * 選ばれた表紙が今も所属していればそれ、無ければ並びの先頭の所属ゲーム
+     */
+    fun collectionCoverGame(p: SharedPreferences, id: String, orderedMembers: List<RomStore.RomEntry>): RomStore.RomEntry? {
+        val cover = collectionCover(p, id)
+        if (cover != null) orderedMembers.firstOrNull { it.name == cover }?.let { return it }
+        return orderedMembers.firstOrNull()
     }
 
     /** そのコレクションに入っているゲーム（ROM 名の集合。お気に入りと同じ読み方で、壊れていても落ちない） */
@@ -348,9 +496,16 @@ object Library {
     fun pruneCollections(p: SharedPreferences, validNames: Set<String>) {
         for (c in collections(p)) {
             val cur = collectionMembers(p, c.id)
-            if (cur.isEmpty()) continue
-            val kept = cur.filterTo(HashSet()) { it in validNames }
-            if (kept.size != cur.size) p.edit().putStringSet(membersKey(c.id), kept).apply()
+            if (cur.isNotEmpty()) {
+                val kept = cur.filterTo(HashSet()) { it in validNames }
+                if (kept.size != cur.size) p.edit().putStringSet(membersKey(c.id), kept).apply()
+            }
+            // コレクションの中の順序からも、消えたゲームを落とす（全体の pruneManualOrder と同じ役目）
+            val order = collectionManualOrder(p, c.id)
+            if (order.isNotEmpty()) {
+                val keptOrder = order.filter { it in validNames }
+                if (keptOrder.size != order.size) setCollectionManualOrder(p, c.id, keptOrder)
+            }
         }
     }
 
@@ -431,6 +586,261 @@ object Library {
         e.apply()
     }
 
+}
+
+/**
+ * 名前検索の読み替え（Library.arrange と、カートリッジの棚の検索で共用する）。
+ * 探す言葉とゲームの名前の「表記のゆれ」をそろえて比べる：
+ *   ひらがな⇔カタカナ、小さいかな、長音（ー）の書き方、空白・記号、大文字小文字、
+ *   ローマ字⇔かな（よくある綴りの範囲）。
+ * 合う強さは段（tier）で返し、強い段が必ず前に並ぶようにする
+ * （ぴったり合うものが、弱い一致に埋もれて後ろへ行くことはない）
+ */
+object NameSearch {
+
+    /** 探す言葉を、あらかじめ比べやすい形にそろえたもの（検索のたびに 1 つ作る） */
+    class Query(rawInput: String) {
+        /** 従来の探し方（前後の空白を除いて小文字にしたもの） */
+        val raw: String = rawInput.trim().lowercase()
+
+        /** そろえた形（かな・記号などをそろえたもの） */
+        val normalized: String = normalize(rawInput)
+
+        /** ローマ字の探し言葉をかなに直して、そろえた形にしたもの（英字だけの探し言葉のときだけ。直せなければ null） */
+        val kanaForm: String?
+
+        /** かなの探し言葉をローマ字に直した形（かなを含む探し言葉のときだけ。母音を伸ばす形・縮める形の両方） */
+        val romajiForms: List<String>
+
+        init {
+            val letters = raw.filter { it.isLetter() }
+            kanaForm = if (letters.isNotEmpty() && letters.all { it in 'a'..'z' }) {
+                romajiToKana(letters)?.let { normalize(it) }
+            } else null
+            romajiForms = if (raw.any { it in 'ぁ'..'ん' || it in 'ァ'..'ヶ' }) kanaToRomaji(raw) else emptyList()
+        }
+    }
+
+    /**
+     * 合う強さを返す（0 が一番強い。合わなければ null）。
+     * [name] はファイル名、[displayTitle] は画面に出ている名前。
+     * [headerTitle] は段 2 の候補になったときだけ呼ばれる（ヘッダーを読むのはそのときだけにするため）
+     */
+    fun tier(q: Query, name: String, displayTitle: String, headerTitle: () -> String?): Int? {
+        // 段0：そのまま含まれる（従来の探し方。ファイル名と表示名の両方を見る）
+        if (name.lowercase().contains(q.raw) || displayTitle.lowercase().contains(q.raw)) return 0
+        // 段1：そろえた形で含まれる（かなの大小・長音・記号のゆれ）
+        if (q.normalized.isNotEmpty()) {
+            if (normalize(name).contains(q.normalized) || normalize(displayTitle).contains(q.normalized)) return 1
+        }
+        // 段2：ヘッダーの名前（ファイル名が日本語でも、ヘッダーの英字で見つかる）
+        val head = headerTitle()
+        if (head != null) {
+            if (head.lowercase().contains(q.raw)) return 2
+            if (q.normalized.isNotEmpty() && normalize(head).contains(q.normalized)) return 2
+        }
+        // 段2：ローマ字⇔かなの読み替え
+        if (q.kanaForm != null) {
+            if (normalize(name).contains(q.kanaForm) || normalize(displayTitle).contains(q.kanaForm)) return 2
+            if (head != null && normalize(head).contains(q.kanaForm)) return 2
+        }
+        if (q.romajiForms.isNotEmpty()) {
+            for (cand in listOf(name, displayTitle)) {
+                if (latinForms(cand).any { f -> q.romajiForms.any { f.contains(it) } }) return 2
+            }
+            if (head != null && latinForms(head).any { f -> q.romajiForms.any { f.contains(it) } }) return 2
+        }
+        return null
+    }
+
+    /** そろえた形：小文字化し、ひらがなをカタカナにし、長音を前の母音に開き、小さいかなを大きくし、空白と記号を落とす */
+    fun normalize(s: String): String {
+        val sb = StringBuilder(s.length)
+        var vowel: Char? = null // 直前のかなの母音（長音を開くため）
+        for (c0 in s.lowercase()) {
+            var c = c0
+            if (c in 'ぁ'..'ん') c += 0x60 // ひらがな → カタカナ
+            when {
+                c == 'ー' || c == 'ｰ' -> vowel?.let { sb.append(it) }
+                c in 'ァ'..'ヶ' -> { val b = bigKana(c); sb.append(b); vowel = vowelOf(b) }
+                c.isLetterOrDigit() -> { sb.append(c); vowel = null }
+                else -> Unit // 空白・記号は落とす（区切りとは扱わない）
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun bigKana(c: Char): Char = when (c) {
+        'ァ' -> 'ア'; 'ィ' -> 'イ'; 'ゥ' -> 'ウ'; 'ェ' -> 'エ'; 'ォ' -> 'オ'
+        'ャ' -> 'ヤ'; 'ュ' -> 'ユ'; 'ョ' -> 'ヨ'; 'ッ' -> 'ツ'; 'ヮ' -> 'ワ'
+        'ヵ' -> 'カ'; 'ヶ' -> 'ケ'
+        else -> c
+    }
+
+    private fun vowelOf(c: Char): Char? = when (c) {
+        'ア', 'カ', 'ガ', 'サ', 'ザ', 'タ', 'ダ', 'ナ', 'ハ', 'バ', 'パ', 'マ', 'ヤ', 'ラ', 'ワ' -> 'ア'
+        'イ', 'キ', 'ギ', 'シ', 'ジ', 'チ', 'ヂ', 'ニ', 'ヒ', 'ビ', 'ピ', 'ミ', 'リ' -> 'イ'
+        'ウ', 'ク', 'グ', 'ス', 'ズ', 'ツ', 'ヅ', 'ヌ', 'フ', 'ブ', 'プ', 'ム', 'ユ', 'ル' -> 'ウ'
+        'エ', 'ケ', 'ゲ', 'セ', 'ゼ', 'テ', 'デ', 'ネ', 'ヘ', 'ベ', 'ペ', 'メ', 'レ' -> 'エ'
+        'オ', 'コ', 'ゴ', 'ソ', 'ゾ', 'ト', 'ド', 'ノ', 'ホ', 'ボ', 'ポ', 'モ', 'ヨ', 'ロ', 'ヲ' -> 'オ'
+        else -> null
+    }
+
+    /** 候補の英字の形（かなの候補はローマ字に直した形、英字の候補はそろえた形） */
+    private fun latinForms(s: String): List<String> =
+        if (s.any { it in 'ぁ'..'ん' || it in 'ァ'..'ヶ' }) kanaToRomaji(s) else listOf(normalize(s))
+
+    // ---- かな → ローマ字 ----
+
+    private val KANA_ROMAJI: Map<Char, String> = mapOf(
+        'ア' to "a", 'イ' to "i", 'ウ' to "u", 'エ' to "e", 'オ' to "o",
+        'カ' to "ka", 'キ' to "ki", 'ク' to "ku", 'ケ' to "ke", 'コ' to "ko",
+        'ガ' to "ga", 'ギ' to "gi", 'グ' to "gu", 'ゲ' to "ge", 'ゴ' to "go",
+        'サ' to "sa", 'シ' to "shi", 'ス' to "su", 'セ' to "se", 'ソ' to "so",
+        'ザ' to "za", 'ジ' to "ji", 'ズ' to "zu", 'ゼ' to "ze", 'ゾ' to "zo",
+        'タ' to "ta", 'チ' to "chi", 'ツ' to "tsu", 'テ' to "te", 'ト' to "to",
+        'ダ' to "da", 'ヂ' to "ji", 'ヅ' to "zu", 'デ' to "de", 'ド' to "do",
+        'ナ' to "na", 'ニ' to "ni", 'ヌ' to "nu", 'ネ' to "ne", 'ノ' to "no",
+        'ハ' to "ha", 'ヒ' to "hi", 'フ' to "fu", 'ヘ' to "he", 'ホ' to "ho",
+        'バ' to "ba", 'ビ' to "bi", 'ブ' to "bu", 'ベ' to "be", 'ボ' to "bo",
+        'パ' to "pa", 'ピ' to "pi", 'プ' to "pu", 'ペ' to "pe", 'ポ' to "po",
+        'マ' to "ma", 'ミ' to "mi", 'ム' to "mu", 'メ' to "me", 'モ' to "mo",
+        'ヤ' to "ya", 'ユ' to "yu", 'ヨ' to "yo",
+        'ラ' to "ra", 'リ' to "ri", 'ル' to "ru", 'レ' to "re", 'ロ' to "ro",
+        'ワ' to "wa", 'ヲ' to "wo", 'ン' to "n", 'ヰ' to "wi", 'ヱ' to "we"
+    )
+
+    private val DIGRAPH_ROMAJI: Map<String, String> = mapOf(
+        "キャ" to "kya", "キュ" to "kyu", "キョ" to "kyo",
+        "ギャ" to "gya", "ギュ" to "gyu", "ギョ" to "gyo",
+        "シャ" to "sha", "シュ" to "shu", "ショ" to "sho",
+        "ジャ" to "ja", "ジュ" to "ju", "ジョ" to "jo",
+        "チャ" to "cha", "チュ" to "chu", "チョ" to "cho",
+        "ニャ" to "nya", "ニュ" to "nyu", "ニョ" to "nyo",
+        "ヒャ" to "hya", "ヒュ" to "hyu", "ヒョ" to "hyo",
+        "ビャ" to "bya", "ビュ" to "byu", "ビョ" to "byo",
+        "ピャ" to "pya", "ピュ" to "pyu", "ピョ" to "pyo",
+        "ミャ" to "mya", "ミュ" to "myu", "ミョ" to "myo",
+        "リャ" to "rya", "リュ" to "ryu", "リョ" to "ryo",
+        "ティ" to "ti", "ディ" to "di", "トゥ" to "tu", "ドゥ" to "du",
+        "ファ" to "fa", "フィ" to "fi", "フェ" to "fe", "フォ" to "fo"
+    )
+
+    /**
+     * かなをローマ字に直す（母音を伸ばす形と、縮める形の両方を返す）。
+     * 直す前の下ごしらえは、長音を開くところまで（小さいかなは拗音のため残す）
+     */
+    fun kanaToRomaji(s: String): List<String> {
+        // 下ごしらえ：ひらがな→カタカナ、長音を前の母音のかなに開く
+        val sb = StringBuilder()
+        var vowel: Char? = null
+        for (c0 in s) {
+            var c = c0
+            if (c in 'ぁ'..'ん') c += 0x60
+            when {
+                c == 'ー' || c == 'ｰ' -> vowel?.let { sb.append(it) }
+                c in 'ァ'..'ヶ' -> { sb.append(c); vowel = vowelOf(bigKana(c)) }
+                else -> { sb.append(c); vowel = null }
+            }
+        }
+        val kana = sb.toString()
+        val out = StringBuilder()
+        var i = 0
+        var geminate = false // ッ（次の子音を重ねる）
+        while (i < kana.length) {
+            val c = kana[i]
+            if (c == 'ッ') { geminate = true; i++; continue }
+            val two = if (i + 1 < kana.length) kana.substring(i, i + 2) else null
+            val roma = two?.let { DIGRAPH_ROMAJI[it] } ?: KANA_ROMAJI[c]
+            if (roma == null) { i++; continue } // かな以外（英字・漢字など）は読み替えの対象外として飛ばす
+            if (geminate && roma.isNotEmpty() && roma[0] in "bcdfghjklmpqrstvwz") out.append(roma[0])
+            geminate = false
+            out.append(roma)
+            i += if (two != null && DIGRAPH_ROMAJI.containsKey(two)) 2 else 1
+        }
+        val full = out.toString()
+        // 縮める形：母音の重なりを 1 つにし、ou は o にする（kaabii → kabi、kou → ko）
+        val collapsed = full.replace(Regex("([aiueo])\\1+"), "$1").replace("ou", "o")
+        return if (collapsed == full) listOf(full) else listOf(full, collapsed)
+    }
+
+    // ---- ローマ字 → かな ----
+
+    private val ROMAJI_SYLLABLES: Map<String, String> = mapOf(
+        "kya" to "キャ", "kyu" to "キュ", "kyo" to "キョ",
+        "gya" to "ギャ", "gyu" to "ギュ", "gyo" to "ギョ",
+        "sha" to "シャ", "shu" to "シュ", "sho" to "ショ", "sya" to "シャ", "syu" to "シュ", "syo" to "ショ",
+        "ja" to "ジャ", "ju" to "ジュ", "jo" to "ジョ", "jya" to "ジャ", "jyu" to "ジュ", "jyo" to "ジョ",
+        "cha" to "チャ", "chu" to "チュ", "cho" to "チョ", "tya" to "チャ", "tyu" to "チュ", "tyo" to "チョ",
+        "nya" to "ニャ", "nyu" to "ニュ", "nyo" to "ニョ",
+        "hya" to "ヒャ", "hyu" to "ヒュ", "hyo" to "ヒョ",
+        "bya" to "ビャ", "byu" to "ビュ", "byo" to "ビョ",
+        "pya" to "ピャ", "pyu" to "ピュ", "pyo" to "ピョ",
+        "mya" to "ミャ", "myu" to "ミュ", "myo" to "ミョ",
+        "rya" to "リャ", "ryu" to "リュ", "ryo" to "リョ",
+        "shi" to "シ", "chi" to "チ", "tsu" to "ツ",
+        "ka" to "カ", "ki" to "キ", "ku" to "ク", "ke" to "ケ", "ko" to "コ",
+        "ga" to "ガ", "gi" to "ギ", "gu" to "グ", "ge" to "ゲ", "go" to "ゴ",
+        "sa" to "サ", "si" to "シ", "su" to "ス", "se" to "セ", "so" to "ソ",
+        "za" to "ザ", "zi" to "ジ", "ji" to "ジ", "zu" to "ズ", "ze" to "ゼ", "zo" to "ゾ",
+        "ta" to "タ", "ti" to "チ", "tu" to "ツ", "te" to "テ", "to" to "ト",
+        "da" to "ダ", "di" to "ヂ", "du" to "ヅ", "de" to "デ", "do" to "ド",
+        "na" to "ナ", "ni" to "ニ", "nu" to "ヌ", "ne" to "ネ", "no" to "ノ",
+        "ha" to "ハ", "hi" to "ヒ", "fu" to "フ", "hu" to "フ", "he" to "ヘ", "ho" to "ホ",
+        "ba" to "バ", "bi" to "ビ", "bu" to "ブ", "be" to "ベ", "bo" to "ボ",
+        "pa" to "パ", "pi" to "ピ", "pu" to "プ", "pe" to "ペ", "po" to "ポ",
+        "ma" to "マ", "mi" to "ミ", "mu" to "ム", "me" to "メ", "mo" to "モ",
+        "ya" to "ヤ", "yu" to "ユ", "yo" to "ヨ",
+        "ra" to "ラ", "ri" to "リ", "ru" to "ル", "re" to "レ", "ro" to "ロ",
+        "wa" to "ワ", "wo" to "ヲ",
+        "a" to "ア", "i" to "イ", "u" to "ウ", "e" to "エ", "o" to "オ"
+    )
+
+    private val VOWEL_KANA: Map<Char, String> = mapOf('a' to "ア", 'i' to "イ", 'u' to "ウ", 'e' to "エ", 'o' to "オ")
+
+    /**
+     * ローマ字をかなに直す。音節として読めない文字が残ったら null（読み替えはしない）。
+     * 長い母音（aa・ou など）は長音にする。促音（子音の重なり）は ッ にする
+     */
+    fun romajiToKana(s: String): String? {
+        val out = StringBuilder()
+        var i = 0
+        var lastVowel: Char? = null // 直前の音節の母音（長い母音の判定用）
+        while (i < s.length) {
+            val c = s[i]
+            // 長い母音：同じ母音が続く、または o のあとの u は、長音にする
+            if (lastVowel != null && (c == lastVowel || (lastVowel == 'o' && c == 'u'))) {
+                out.append('ー')
+                i++
+                lastVowel = null
+                continue
+            }
+            // ん：n のあとが母音・y でないとき（または末尾・重なったとき）は ン
+            if (c == 'n' && (i + 1 >= s.length || (s[i + 1] !in "aiueoy" ))) {
+                out.append('ン')
+                i++
+                lastVowel = null
+                continue
+            }
+            // 促音：同じ子音が重なったら ッ（n と母音は除く）
+            if (c in "bcdfghjklmpqrstvwxz" && i + 1 < s.length && s[i + 1] == c) {
+                out.append('ッ')
+                i++
+                continue
+            }
+            val three = if (i + 3 <= s.length) s.substring(i, i + 3) else null
+            val two = if (i + 2 <= s.length) s.substring(i, i + 2) else null
+            val syl = three?.let { ROMAJI_SYLLABLES[it] } ?: two?.let { ROMAJI_SYLLABLES[it] }
+                ?: VOWEL_KANA[c]
+            if (syl == null) return null
+            out.append(syl)
+            val consumed = three?.takeIf { ROMAJI_SYLLABLES.containsKey(it) }?.length
+                ?: two?.takeIf { ROMAJI_SYLLABLES.containsKey(it) }?.length ?: 1
+            lastVowel = s[i + consumed - 1].takeIf { it in "aiueo" }
+            i += consumed
+        }
+        return out.toString()
+    }
 }
 
 /** ホーム画面のショートカット（押すとそのゲームがすぐ始まる） */

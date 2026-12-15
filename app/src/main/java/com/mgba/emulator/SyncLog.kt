@@ -153,11 +153,25 @@ object SyncLog {
      */
     fun pendingFailure(context: Context): PendingFailure? {
         val seen = prefs(context).getLong(KEY_SEEN_FAILURE, 0L)
-        for (backend in listOf(SyncState.BACKEND_CLOUD, SyncState.BACKEND_NAS, SyncState.BACKEND_FOLDER)) {
+        // 追加のフォルダ同期先（"folder#<番号>"）の失敗も拾うため、記録の保存先を走査する
+        val backends = ArrayList<String>()
+        backends += SyncState.BACKEND_CLOUD
+        backends += SyncState.BACKEND_NAS
+        backends += SyncState.BACKEND_FOLDER
+        for (key in prefs(context).all.keys) {
+            if (key.startsWith("entries_folder#")) backends += key.removePrefix("entries_")
+        }
+        for (backend in backends) {
             val latest = entries(context, backend).firstOrNull { it.kind == KIND_RUN } ?: continue
             if (!latest.ok && latest.time > seen) return PendingFailure(backend, latest)
         }
         return null
+    }
+
+    /** 1 つのバックエンド分の記録をまとめて消す（フォルダ同期先を取り除いたとき） */
+    @Synchronized
+    fun clearBackend(context: Context, backend: String) {
+        prefs(context).edit().remove(key(backend)).apply()
     }
 
     /** まだ知らせていない失敗があるバックエンド（[pendingFailure] のバックエンドだけ版） */

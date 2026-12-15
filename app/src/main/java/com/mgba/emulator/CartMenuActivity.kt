@@ -36,6 +36,15 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     private var fragment: CartMenuFragment? = null
     private var batteryView: BatteryView? = null
     private var done = false
+    /** ライブラリ表示中の 2 つ目の画面のパネル（再開／同期／更新）。前面に出ている間だけ出す */
+    private var libraryPanel: LibrarySecondPanel? = null
+
+    /** パネルの接続テストの状態（RelayPicker の計測結果をここへ戻す） */
+    private var netTesting = false
+    private var netTestResultText: String? = null
+    private var netTestResultOk = false
+    /** パネルの表示用（この画面は別プロセスなので、読み取り専用に使う） */
+    private val panelStore by lazy { RomStore(applicationContext) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -115,11 +124,17 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
 
     /** 棚へ渡す一覧（検索の絞り込みが効いているときは、その分だけにする） */
     private fun visibleGames(): List<CartMenuGame> {
-        val q = searchQuery.trim().lowercase()
-        if (q.isEmpty()) return games
-        // シンプル側の検索（Library.arrange）と同じ規則：ROM のファイル名（id）に
-        // 探す文字列を含むものだけ（前後の空白は除き、大文字小文字は区別しない）
-        return games.filter { it.id.lowercase().contains(q) }
+        if (searchQuery.isBlank()) return games
+        // シンプル側の検索（Library.arrange）と全く同じ規則（NameSearch の段分け）：
+        // 強い段（そのまま含まれる）が前に来て、段の中は棚の並びのまま。
+        // 棚ではヘッダーを読まないので、段2はローマ字とかなの読み替えだけになる
+        val q = NameSearch.Query(searchQuery)
+        val tiers = Array(3) { ArrayList<CartMenuGame>() }
+        for (g in games) {
+            val t = NameSearch.tier(q, g.id, g.name) { null } ?: continue
+            tiers[t] += g
+        }
+        return tiers[0] + tiers[1] + tiers[2]
     }
 
     private fun pushGames() {
@@ -168,6 +183,289 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_ACTION, ACTION_SETTINGS).putExtra(RESULT_ITEM, 3))
             finish()
         }
+        if (!done) syncLibraryPanel() // 2 つ目の画面のパネル（再開／同期）を、棚が出ている間だけ出す
+    }
+
+    override fun onPause() {
+        // ライブラリのパネルはここで閉じる（ゲームが始まれば、ゲーム中のパネルが同じ画面を引き継ぐ）
+        libraryPanel?.stop()
+        libraryPanel = null
+        super.onPause()
+    }
+
+    /**
+     * 棚表示中の 2 つ目の画面のパネル（再開／同期／更新）を出す・作り直す。
+     * 出す条件と出す画面は、一覧側（MainActivity）と共通（共通設定 secondScreenPanel と
+     * panelDisplay。この画面は別プロセスだが、プロセスが開くたびに作り直されるため、
+     * 設定の読みは開いた時点のものになる）。
+     * 起動は棚で選んだときと同じ結果（ACTION_PLAY）で一覧側へ返し、同期は
+     * エンジンをプロセスまたぎで走らせないため結果（ACTION_SYNC_NOW）で委譲する。
+     */
+    private fun syncLibraryPanel() {
+        val g = GameConfig.globalPrefs(this)
+        if (libraryPanel == null) {
+            val store = panelStore
+            libraryPanel = LibrarySecondPanel(
+                this,
+                chosenDisplayId = { g.getString("panelDisplay", "auto")?.toIntOrNull() ?: -1 },
+                enabled = { g.getBoolean("secondScreenPanel", true) },
+                links = LibraryPanelLinks(
+                    resumeEntry = {
+                        store.listRoms()
+                            .filter { store.resumeStateFile(it.name).exists() }
+                            .maxByOrNull { store.resumeStateFile(it.name).lastModified() }
+                    },
+                    recentEntries = {
+                        val hidden = Library.hidden(Library.prefs(this))
+                        val resumeName = store.listRoms()
+                            .filter { store.resumeStateFile(it.name).exists() }
+                            .maxByOrNull { store.resumeStateFile(it.name).lastModified() }?.name
+                        store.listRoms()
+                            .filter { store.lastPlayed(it.name) > 0 && it.name !in hidden && it.name != resumeName }
+                            .take(10)
+                    },
+                    artFile = { libraryPanelArtFile(store, it.name) },
+                    title = { store.displayTitleNoExt(it.name) },
+                    lastPlayed = { store.lastPlayed(it.name) },
+                    resumeModified = { store.resumeStateFile(it.name).lastModified() },
+                    onLaunch = { entry -> finishPlayByName(entry.name) },
+                    syncRows = { librarySyncRows(this) },
+                    onSyncNow = { backend -> finishSyncNow(backend) },
+                    // 同期のエンジンは本体プロセスで走るため、このプロセスの SyncProgress は
+                    // 常に止まっている（進み具合ページは本体の一覧側のパネルで出る）
+                    syncProgress = { librarySyncProgressRows() },
+                    updateState = {
+                        // 前回の確認は設定の記録（共有ファイル）から読む。この画面は
+                        // 開くたびにプロセスが作り直されるため、開いた時点の記録になる。
+                        // 裏ダウンロードの進み具合は本体プロセスの中の状態で、
+                        // このプロセスからは見えないため、ここでは常に「動いていない」になる
+                        val lc = Updater.lastCheck(this)
+                        val bg = Updater.bgState()
+                        LibraryUpdateState(lc.at, lc.result, lc.number, lc.error, bg.active, bg.number, bg.pct)
+                    },
+                    onCheckNow = { finishUpdateCheck() },
+                    onCancelDownload = { Updater.cancelBackgroundDownload() },
+                    // 棚の真ん中のゲームは Godot 側の状態で、この画面（Kotlin）からは
+                    // 選ばれているゲームが分からないため、セーブ管理・メモは「選ばれていません」になる
+                    selectedEntry = { null },
+                    manageModel = { LibraryManageModel(false, 0, 0, 0, emptyList()) },
+                    onSaveBackup = {},
+                    onSaveRestore = {},
+                    onStateLock = { _, _, _ -> },
+                    onStateHistory = { _, _ -> },
+                    // 検索：上の「探す」のダイアログが開いている間だけ検索ページになる。
+                    // キーの入力は、ダイアログの入力欄と棚の絞り込みへそのまま流す
+                    searchActive = { searchDialogOpen },
+                    searchQuery = { searchQuery },
+                    onSearchQuery = { q ->
+                        searchQuery = q
+                        pushGames()
+                        searchInput?.let { input ->
+                            if (input.text.toString() != q) {
+                                input.setText(q)
+                                input.setSelection(input.text.length)
+                            }
+                        }
+                    },
+                    // 絞り込みのタブは棚（Godot）側が持ち、こちらから切り替える経路は
+                    // 既存に無いため、ボタンは出さない（タブは上の画面で切り替える）
+                    searchFilters = { emptyList() },
+                    onSearchFilter = {},
+                    onMemoSave = { _, _ -> },
+                    memoText = { "" },
+                    // 整理・チート・クイック設定・プラグイン・表示名・ステート写真は
+                    // 「選ばれているゲーム」が要るページで、棚の真ん中のゲームは Kotlin から
+                    // 分からないため、こちらでは「選ばれていません」の表示になる（本体の一覧側で使う）
+                    organizeModel = { LibraryOrganizeModel(false, emptyList()) },
+                    onToggleFavorite = {},
+                    onToggleCollection = { _, _, _ -> },
+                    // 並び替え方式は棚の一覧（開いた時点の JSON）が正で、こちらからは変えない
+                    sortValue = { -1 },
+                    onSortChange = {},
+                    collectionReorderTarget = {
+                        // 棚でコレクションのタブを選んでいるときだけ、そのコレクションを対象にする
+                        val id = currentFilter.takeIf { it.startsWith("col:") }?.substring(4)
+                        val lib = Library.prefs(this)
+                        val c = id?.let { cid -> Library.collections(lib).firstOrNull { it.id == cid } }
+                        c?.let { LibraryNamedTarget(it.id, it.name) }
+                    },
+                    onOpenCollectionReorder = { id -> finishReorder(id, false) },
+                    favoritesExist = { Library.favorites(Library.prefs(this)).isNotEmpty() },
+                    onOpenFavoritesReorder = { finishReorder(null, true) },
+                    hiddenGames = {
+                        val lib = Library.prefs(this)
+                        val valid = store.listRoms().mapTo(HashSet()) { it.name }
+                        Library.hidden(lib).filter { it in valid }
+                            .mapNotNull { name -> store.listRoms().firstOrNull { it.name == name } }
+                            .sortedBy { store.displayTitleNoExt(it.name).lowercase() }
+                    },
+                    onUnhide = { e -> finishUnhide(e.name) },
+                    cheats = { emptyList() },
+                    cheatsMaster = { false },
+                    onCheatToggle = { _, _, _ -> },
+                    onCheatMaster = { _, _ -> },
+                    onCheatAdd = { _, _, _ -> },
+                    quickSettings = { emptyList() },
+                    onQuickSettingBool = { _, _, _ -> },
+                    onQuickSettingList = { _, _, _ -> },
+                    plugins = { emptyList() },
+                    onPluginDelete = { _, _ -> },
+                    patches = { emptyList() },
+                    onPatchRemove = { _, _ -> },
+                    // ショートカットは、棚から委譲できるもの（設定・同期・更新確認・並び替え）だけ
+                    shortcuts = {
+                        listOf(
+                            LibraryShortcut("settings", getString(R.string.settings_title)),
+                            LibraryShortcut("checknow", getString(R.string.pg_updateCheck_title)),
+                            LibraryShortcut("sync_cloud", getString(R.string.sync_backend_cloud) + "：" + getString(R.string.cloud_now_title)),
+                            LibraryShortcut("sync_nas", getString(R.string.sync_backend_nas) + "：" + getString(R.string.cloud_now_title)),
+                            LibraryShortcut("sync_folder", getString(R.string.sync_backend_folder) + "：" + getString(R.string.cloud_now_title)),
+                        )
+                    },
+                    onShortcut = { id ->
+                        when (id) {
+                            "settings" -> {
+                                if (!done) {
+                                    done = true
+                                    setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_ACTION, ACTION_SETTINGS).putExtra(RESULT_ITEM, 0))
+                                    finish()
+                                }
+                            }
+                            "checknow" -> finishUpdateCheck()
+                            "sync_cloud" -> finishSyncNow(SyncState.BACKEND_CLOUD)
+                            "sync_nas" -> finishSyncNow(SyncState.BACKEND_NAS)
+                            "sync_folder" -> finishSyncNow(SyncState.BACKEND_FOLDER)
+                        }
+                    },
+                    onRename = { _, _ -> },
+                    // 接続テスト：RelayPicker はソケットの計測だけの部品なので、
+                    // 棚のプロセスでも同じものをそのまま使う（部屋は作らない・入らない）
+                    netTestState = {
+                        val p = getSharedPreferences("net", MODE_PRIVATE)
+                        val relay = p.getString("relayHost", "") ?: ""
+                        val method = p.getInt("method", NetMethod.AUTO)
+                        LibraryNetTestState(relay, getString(when (method) {
+                            NetMethod.TCP -> R.string.net_method_tcp
+                            NetMethod.UDP -> R.string.net_method_udp
+                            NetMethod.RELAY -> R.string.net_method_relay
+                            NetMethod.WIFI_DIRECT -> R.string.net_method_wifidirect
+                            NetMethod.BLUETOOTH -> R.string.net_method_bt
+                            NetMethod.PUNCH -> R.string.net_method_punch
+                            NetMethod.ROLLBACK -> R.string.net_method_rollback
+                            NetMethod.WIFI_AWARE -> R.string.net_method_aware
+                            else -> R.string.net_method_auto
+                        }), netTesting, netTestResultText, netTestResultOk)
+                    },
+                    onNetTest = {
+                        if (!netTesting) {
+                            val p = getSharedPreferences("net", MODE_PRIVATE)
+                            val cands = RelayPicker.candidates(p.getString("relayHost", "") ?: "", p.getInt("port", NetPlan.DEFAULT_PORT))
+                            if (cands.isNotEmpty()) {
+                                netTesting = true
+                                netTestResultText = null
+                                libraryPanel?.refreshContent()
+                                RelayPicker.pick(cands) { results ->
+                                    runOnUiThread {
+                                        netTesting = false
+                                        val best = results.firstOrNull { it.ms != null }
+                                        if (best != null) {
+                                            netTestResultOk = true
+                                            netTestResultText = getString(R.string.libpanel_net_ok, best.candidate.host + ":" + best.candidate.port, (best.ms ?: 0L).toInt())
+                                        } else {
+                                            netTestResultOk = false
+                                            netTestResultText = getString(R.string.libpanel_net_ng)
+                                        }
+                                        libraryPanel?.refreshContent()
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    coverRows = {
+                        // 表紙の表示と変更は棚側でも同じ Library の記録を使う
+                        val lib = Library.prefs(this)
+                        val arranged = Library.arrange(store, lib, store.listRoms(), "")
+                        Library.collections(lib).map { c ->
+                            val members = Library.collectionMembers(lib, c.id)
+                            val ordered = arranged.filter { it.name in members }
+                            val cover = Library.collectionCoverGame(lib, c.id, ordered)
+                            LibraryCoverRow(c.id, c.name, cover?.let { store.displayTitleNoExt(it.name) }, cover, ordered)
+                        }
+                    },
+                    onSetCover = { id, romName ->
+                        Library.setCollectionCover(Library.prefs(this), id, romName)
+                        libraryPanel?.refreshContent()
+                    },
+                    onStateLaunch = { _, _ -> },
+                ),
+                initialPage = { g.getInt("libraryPanelPage", 0) },
+                onPageChange = { p -> g.edit().putInt("libraryPanelPage", p).apply() },
+                dimMinutes = { g.getString("panelDim", "0")?.toIntOrNull() ?: 0 },
+            ).also { it.start() }
+        } else {
+            libraryPanel?.refreshContent()
+        }
+    }
+
+    /** パネルから選ばれたゲームを遊ぶ（棚で選んだときと同じ結果で一覧側へ返す） */
+    private fun finishPlayByName(romName: String) {
+        val game = games.firstOrNull { it.id == romName }
+        if (game != null) {
+            finishWith(ACTION_PLAY, game)
+            return
+        }
+        // 棚の絞り込みで今は並んでいないゲーム（コレクション外など）は、名前だけで返す
+        if (done) return
+        done = true
+        val data = Intent().putExtra(RESULT_ACTION, ACTION_PLAY)
+            .putExtra(RESULT_ROM, romName)
+            .putExtra(RESULT_FILTER, currentFilter)
+        setResult(Activity.RESULT_OK, data)
+        finish()
+    }
+
+    /** パネルの「いますぐ同期」を一覧側へ委譲する（同期のエンジンは本体のプロセスでだけ走らせる） */
+    private fun finishSyncNow(backend: String) {
+        if (done) return
+        done = true
+        val data = Intent().putExtra(RESULT_ACTION, ACTION_SYNC_NOW)
+            .putExtra(RESULT_BACKEND, backend)
+            .putExtra(RESULT_FILTER, currentFilter)
+        setResult(Activity.RESULT_OK, data)
+        finish()
+    }
+
+    /** パネルの「今すぐ確かめる」を一覧側へ委譲する（結果のダイアログは本体の画面で出すため） */
+    private fun finishUpdateCheck() {
+        if (done) return
+        done = true
+        val data = Intent().putExtra(RESULT_ACTION, ACTION_UPDATE_CHECK)
+            .putExtra(RESULT_FILTER, currentFilter)
+        setResult(Activity.RESULT_OK, data)
+        finish()
+    }
+
+    /** パネルの「隠したゲームを戻す」を一覧側へ委譲する（隠す記録は本体のライブラリ保存が正のため） */
+    private fun finishUnhide(romName: String) {
+        if (done) return
+        done = true
+        val data = Intent().putExtra(RESULT_ACTION, ACTION_UNHIDE)
+            .putExtra(RESULT_ROM_NAME, romName)
+            .putExtra(RESULT_FILTER, currentFilter)
+        setResult(Activity.RESULT_OK, data)
+        finish()
+    }
+
+    /** パネルの「並び替える」を一覧側へ委譲する（並び替え画面は本体の画面のため） */
+    private fun finishReorder(collectionId: String?, favorites: Boolean) {
+        if (done) return
+        done = true
+        val data = Intent().putExtra(RESULT_ACTION, ACTION_REORDER)
+            .putExtra(RESULT_FAVORITES, favorites)
+            .putExtra(RESULT_FILTER, currentFilter)
+        if (collectionId != null) data.putExtra(RESULT_COLLECTION, collectionId)
+        setResult(Activity.RESULT_OK, data)
+        finish()
     }
 
     /**
@@ -341,6 +639,8 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     }
 
     private var searchDialogOpen = false
+    /** 開いている検索ダイアログの入力欄（下画面パネルのキーボードと内容を合わせるため） */
+    private var searchInput: android.widget.EditText? = null
 
     /**
      * 棚の「探す」が押された：検索の入力を出す（シンプル側の検索欄と同じ
@@ -362,12 +662,18 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                 val p = (12 * resources.displayMetrics.density).toInt()
                 setPadding(p, p / 2, p, p / 2)
             }
+            searchInput = input
+            libraryPanel?.refreshContent() // パネルを検索ページにする
             PadDialog(this)
                 .setTitle(R.string.menu_search)
                 .setView(input)
                 .setPositiveButton(R.string.menu_search) { _, _ -> applySearch(input.text.toString()) }
                 .setNegativeButton(android.R.string.cancel, null)
-                .setOnDismissListener { searchDialogOpen = false }
+                .setOnDismissListener {
+                    searchDialogOpen = false
+                    searchInput = null
+                    libraryPanel?.refreshContent() // パネルを前のページへ戻す
+                }
                 .show()
         }
     }
@@ -535,6 +841,18 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         const val ACTION_SETTINGS = "settings"
         const val RESULT_ITEM = "item"
         const val ACTION_BACK = "back"
+        /** 下画面パネルの「いますぐ同期」の委譲（一覧側が本体のプロセスで走らせる） */
+        const val ACTION_SYNC_NOW = "syncnow"
+        const val RESULT_BACKEND = "backend"
+        /** 下画面パネルの「今すぐ確かめる」の委譲（一覧側が Updater.checkNow を呼ぶ） */
+        const val ACTION_UPDATE_CHECK = "updatecheck"
+        /** 下画面パネルの「隠したゲームを戻す」の委譲（一覧側が Library の記録を外す） */
+        const val ACTION_UNHIDE = "unhide"
+        const val RESULT_ROM_NAME = "romname"
+        /** 下画面パネルの「並び替える」の委譲（一覧側が ReorderActivity を開く） */
+        const val ACTION_REORDER = "reorder"
+        const val RESULT_COLLECTION = "collection"
+        const val RESULT_FAVORITES = "favorites"
 
         /**
          * ラベル：本物のラベルだけ（無ければ null で、名前のラベル）。v1.11.6
@@ -553,20 +871,31 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         fun intent(context: Context, store: RomStore, lib: android.content.SharedPreferences, roms: List<RomStore.RomEntry>,
                    startFilter: String? = null, startGame: String? = null): Intent {
             val arr = JSONArray()
+            // お気に入りとコレクションの所属は、ゲームごとに読み直さない（前は favorites を
+            // 1 件につき 2 回、collectionsOf を 1 回呼んでいて、collectionsOf はそのたびに
+            // コレクション一覧の JSON を読み直していたため、件数が多いと棚を開く前に
+            // 何千回も同じ読み直しが走っていた）。先に 1 回だけ読んで表にし、1 件ごとの
+            // 所属は表から引く。出てくる JSON は従来と全く同じ（所属の集合の作り方も
+            // collectionsOf と同じ順で HashSet に入れる）
+            val favs = Library.favorites(lib)
+            val colList = Library.collections(lib)
+            val colMembers = colList.map { it.id to Library.collectionMembers(lib, it.id) }
             for (e in roms) {
                 val platform = when (Library.platformOf(store, e)) { 0 -> "GBA"; 1 -> "GBC"; else -> "GB" }
                 val label = labelFor(store, e.name)
                 val color = CartColors.colorFor(store, lib, e)
+                val colIds = HashSet<String>()
+                for ((cid, members) in colMembers) if (e.name in members) colIds += cid
                 arr.put(JSONObject()
-                    .put("name", (if (e.name in Library.favorites(lib)) "★ " else "") + store.displayTitleNoExt(e.name)) // お気に入りは ★。名前は表示名（無ければファイル名）
+                    .put("name", (if (e.name in favs) "★ " else "") + store.displayTitleNoExt(e.name)) // お気に入りは ★。名前は表示名（無ければファイル名）
                     .put("platform", platform)
                     .put("color_id", color.id)
                     // 専用メッシュの無い色 (ピンク等) を Godot 側が標準の殻に色掛けして出すための色そのもの
                     .put("color_argb", color.front)
                     .put("label_path", label?.absolutePath ?: "")
-                    .put("fav", e.name in Library.favorites(lib))
+                    .put("fav", e.name in favs)
                     // コレクションモードの棚の絞り込み用（入っているコレクションの絞り込み id の並び）
-                    .put("cols", JSONArray(Library.collectionsOf(lib, e.name).map { "col:$it" }))
+                    .put("cols", JSONArray(colIds.map { "col:$it" }))
                     .put("id", e.name))
             }
             val f = File(context.cacheDir, "cart3d_games.json")

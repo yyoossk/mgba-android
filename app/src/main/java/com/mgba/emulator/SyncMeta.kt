@@ -76,8 +76,26 @@ object SyncMeta {
      * 接続テストの結果（項目27）。[failedStep] は失敗した段階
      * （0＝全部成功、1＝接続、2＝書き込み、3＝読み戻し、4＝削除）で、
      * [error] はその段階の実際のエラーの中身（成功時は null）。
+     * [speedBps] は速度の計測結果（バイト/秒。測っていない同期先では -1）、
+     * [speedFailed] は測ろうとして測れなかったとき（読み取り専用など）に true。
      */
-    data class TestOutcome(val failedStep: Int, val error: String?)
+    data class TestOutcome(
+        val failedStep: Int,
+        val error: String?,
+        val speedBps: Long = -1,
+        val speedFailed: Boolean = false
+    )
+
+    /**
+     * 転送速度（バイト/秒）：片道 [oneWayBytes] バイトを上げて下げるのに掛かった
+     * 上げ [upNs] と下げ [downNs]（ナノ秒）から、往復の量÷往復の時間で出す。
+     * 時間が測れていなければ -1。
+     */
+    fun transferBps(oneWayBytes: Long, upNs: Long, downNs: Long): Long {
+        val totalNs = upNs + downNs
+        if (oneWayBytes <= 0 || totalNs <= 0) return -1
+        return oneWayBytes * 2 * 1_000_000_000L / totalNs
+    }
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 

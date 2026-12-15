@@ -55,9 +55,20 @@ class ReorderActivity : AppCompatActivity() {
     /** 「すべて」の並びと「お気に入り」の並び（どちらも画面の中だけの作業用。保存で初めて記録される） */
     private lateinit var allItems: MutableList<RomStore.RomEntry>
     private var favItems: MutableList<RomStore.RomEntry> = mutableListOf()
-    private var showingFav = false
+    /** コレクションごとの作業用の並び（コレクションがあるときだけ。保存で初めて記録される） */
+    private var colItems: MutableMap<String, MutableList<RomStore.RomEntry>> = mutableMapOf()
+    /** いま出している一覧の鍵（"all" / "fav" / "col:<id>"） */
+    private var currentTab = "all"
     private var tabAll: Button? = null
     private var tabFav: Button? = null
+    private var colTabBtns: MutableMap<String, Button> = mutableMapOf()
+
+    companion object {
+        /** このコレクションのタブで開く（コレクションの中の並び替え） */
+        const val EXTRA_COLLECTION = "reorderCollection"
+        /** お気に入りのタブで開く（お気に入りの並び替え） */
+        const val EXTRA_FAVORITES = "reorderFavorites"
+    }
 
     private var hintView: TextView? = null
 
@@ -107,23 +118,52 @@ class ReorderActivity : AppCompatActivity() {
         val entries = manualLists()
         allItems = entries.first
         favItems = entries.second
-        // 「すべて／お気に入り」の切り替えを 1 行に出す（お気に入りがあるときだけ。0 件なら出さない）
-        if (favItems.isNotEmpty()) {
+        // コレクションの作業用リスト（コレクションがあるときだけ作る。ゲートはここ：
+        // コレクションが 1 つも無ければ、この画面にコレクションの切り替えは一切出ない）
+        val cols = Library.collections(lib)
+        for (c in cols) colItems[c.id] = collectionList(c.id)
+        // 開始するタブ（コレクション指定／お気に入り指定があればそこから。無ければ従来どおり「すべて」）
+        val startCol = intent.getStringExtra(EXTRA_COLLECTION)?.takeIf { id -> cols.any { it.id == id } }
+        currentTab = when {
+            startCol != null -> "col:$startCol"
+            intent.getBooleanExtra(EXTRA_FAVORITES, false) && favItems.isNotEmpty() -> "fav"
+            else -> "all"
+        }
+        // 「すべて／お気に入り／コレクション」の切り替えを 1 行に出す
+        // （お気に入りもコレクションも無ければ従来どおり出さない）
+        if (favItems.isNotEmpty() || cols.isNotEmpty()) {
             val controls = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
                 setPadding(px(16), 0, px(16), px(6))
             }
-            // 切り替えは従来どおり右寄せにするための空き
-            controls.addView(View(this), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            tabAll = compact(Button(this).apply { setOnClickListener { showList(false) } })
-            tabFav = compact(Button(this).apply { setOnClickListener { showList(true) } })
+            // 切り替えは従来どおり右寄せにするための空き（コレクションがあって横に長いときはスクロール側が優先）
+            if (cols.isEmpty()) controls.addView(View(this), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            tabAll = compact(Button(this).apply { setOnClickListener { showList("all") } })
             controls.addView(tabAll)
-            controls.addView(tabFav, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = px(8) })
-            root.addView(controls)
+            if (favItems.isNotEmpty()) {
+                tabFav = compact(Button(this).apply { setOnClickListener { showList("fav") } })
+                controls.addView(tabFav, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = px(8) })
+            }
+            for (c in cols) {
+                val b = compact(Button(this).apply { setOnClickListener { showList("col:" + c.id) } })
+                colTabBtns[c.id] = b
+                controls.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = px(8) })
+            }
+            if (cols.isNotEmpty()) {
+                val scroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+                scroll.addView(controls)
+                root.addView(scroll)
+            } else {
+                root.addView(controls)
+            }
             updateTabLabels()
         }
-        adapter = ReorderAdapter(allItems)
+        adapter = ReorderAdapter(when {
+            currentTab == "fav" -> favItems
+            currentTab.startsWith("col:") -> colItems[currentTab.substring(4)] ?: allItems
+            else -> allItems
+        })
         list = recyclerView()
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         if (allItems.isEmpty()) {
@@ -187,6 +227,9 @@ class ReorderActivity : AppCompatActivity() {
         else lib.edit().putInt("sort", Library.SORT_MANUAL).apply()
         // お気に入りの並びは専用の順序へ（3 つのメニューのお気に入り表示が読む）
         if (favItems.isNotEmpty()) Library.setFavoritesOrder(lib, favItems.map { it.name })
+        // コレクションの並びはコレクションごとの専用の順序へ（全体の順序・ほかの
+        // コレクションの順序には触らない。そのコレクションを手動の順序で見るときだけ効く）
+        for ((id, items) in colItems) Library.setCollectionManualOrder(lib, id, items.map { it.name })
         RecentGamesWidget.refresh(applicationContext) // お気に入りモードのウィジェットの並びへ反映
         finish()
     }
@@ -198,19 +241,44 @@ class ReorderActivity : AppCompatActivity() {
         return all to all.filter { it.name in favs }.toMutableList()
     }
 
-    /** 「すべて／お気に入り」の一覧の切り替え（作業中の並びは両方とも覚えたまま。掴みは外す） */
-    private fun showList(fav: Boolean) {
-        if (showingFav == fav) return
+    /**
+     * コレクションの作業用リスト：所属しているゲームを、そのコレクションの中の
+     * 手動の順序（記録が無ければ全体の手動の順序）で並べたもの
+     */
+    private fun collectionList(id: String): MutableList<RomStore.RomEntry> {
+        val members = Library.collectionMembers(lib, id)
+        val base = Library.sortedEntries(store, lib, store.listRoms(), Library.SORT_MANUAL).filter { it.name in members }
+        val order = Library.collectionManualOrder(lib, id)
+        if (order.isEmpty()) return base.toMutableList()
+        val idx = HashMap<String, Int>(order.size)
+        order.forEachIndexed { i, n -> idx[n] = i }
+        return base.sortedWith(compareBy { idx[it.name] ?: Int.MAX_VALUE }).toMutableList()
+    }
+
+    /** 一覧の切り替え（作業中の並びは全部覚えたまま。掴みは外す） */
+    private fun showList(tab: String) {
+        if (currentTab == tab) return
         if (grabPos >= 0) dropGrab()
-        showingFav = fav
-        adapter.submitList(if (fav) favItems else allItems)
+        currentTab = tab
+        adapter.submitList(
+            when {
+                tab == "fav" -> favItems
+                tab.startsWith("col:") -> colItems[tab.substring(4)] ?: allItems
+                else -> allItems
+            }
+        )
         list.scrollToPosition(0)
         updateTabLabels()
     }
 
     private fun updateTabLabels() {
-        tabAll?.text = (if (!showingFav) "✓ " else "") + getString(R.string.boxmenu_tab_all)
-        tabFav?.text = (if (showingFav) "✓ " else "") + getString(R.string.boxmenu_tab_fav)
+        tabAll?.text = (if (currentTab == "all") "✓ " else "") + getString(R.string.boxmenu_tab_all)
+        tabFav?.text = (if (currentTab == "fav") "✓ " else "") + getString(R.string.boxmenu_tab_fav)
+        val cols = Library.collections(lib)
+        for ((id, b) in colTabBtns) {
+            val name = cols.firstOrNull { it.id == id }?.name ?: id
+            b.text = (if (currentTab == "col:$id") "✓ " else "") + name
+        }
     }
 
     // ---- コントローラーでの並び変え ----
