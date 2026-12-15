@@ -1826,8 +1826,10 @@ object CloudSync {
         // 順番は同期本体と同じ（項目28）：セーブ → 設定 → ステート
         for (folder in listOf(SyncState.FOLDER_SAVES, SyncState.FOLDER_SETTINGS, SyncState.FOLDER_STATES)) {
             if (!syncCategory(context, folder)) continue
-            val folderId = api.ensureFolder(folder) ?: run { failed = true; continue }
-            val remote = api.listFiles(folderId) ?: run { failed = true; continue }
+            val folderId = api.ensureFolder(folder)
+            if (folderId == null) { failed = true; continue }
+            val remote = api.listFiles(folderId)
+            if (remote == null) { failed = true; continue }
             val dir = localDir(context, folder)
             if (!dir.exists()) dir.mkdirs()
             if (upload) {
