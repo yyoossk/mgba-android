@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reconnect_title">Соединение потеряно</string>
+    <string name="reconnect_msg">Автоматическое переподключение. Попытка %1$d из %2$d, через %3$d с.</string>
+    <string name="reconnect_trying">Автоматическое переподключение (попытка %1$d из %2$d)…</string>
+    <string name="reconnect_done">Подключено снова</string>
+    <string name="reconnect_stop">Стоп</string>
+    <string name="qrscan_title">Сканировать QR-код друга</string>
+    <string name="qrscan_hint">Наведите камеру на QR-код</string>
+    <string name="qrscan_denied">Для сканирования QR-кодов нужно разрешение на камеру</string>
+    <string name="friend_nickname">Прозвище</string>
+    <string name="friend_memo">Заметка</string>
+    <string name="relay_unmeasured">Не удалось измерить %1$s. Запуск с этим сервером всё равно.</string>
+</resources>

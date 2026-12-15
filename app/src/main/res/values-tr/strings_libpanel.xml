@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="libpanel_tab_resume">Devam et</string>
+    <string name="libpanel_tab_sync">Senkron</string>
+    <string name="libpanel_resume">Oynamaya devam et</string>
+    <string name="libpanel_recent">Son oynananlar</string>
+    <string name="libpanel_no_history">Henüz hiç oyun oynanmadı</string>
+    <string name="libpanel_sync_never">Henüz senkronize edilmedi</string>
+    <string name="libpanel_conflicts">%1$d çözülmemiş çakışma</string>
+    <string name="libpanel_tab_update">Güncelleme</string>
+    <string name="libpanel_tab_saves">Kayıtlar</string>
+    <string name="libpanel_no_selection">Kitaplıkta oyun seçilmedi</string>
+    <string name="libpanel_backup_now">Şimdi yedekle</string>
+    <string name="libpanel_save_title">Pil kaydı</string>
+    <string name="libpanel_backups_count">%1$d yedek</string>
+    <string name="libpanel_search_clear">Temizle</string>
+    <string name="libpanel_tab_organize">Düzenle</string>
+    <string name="libpanel_tab_sort">Sıralama ve filtreler</string>
+    <string name="libpanel_sort_unavailable">Sıralama ve filtreler üst ekranda değiştirilir</string>
+    <string name="libpanel_unhide">Gizlemeyi kaldır</string>
+    <string name="libpanel_tab_plugins">Eklentiler ve yamalar</string>
+    <string name="libpanel_tab_shortcuts">Kısayollar</string>
+    <string name="libpanel_tab_rename">Görünen ad</string>
+    <string name="libpanel_tab_nettest">Bağlantı testi</string>
+    <string name="libpanel_tab_covers">Kapaklar</string>
+    <string name="libpanel_tab_states">Durum fotoğrafları</string>
+    <string name="libpanel_col_reorder">%1$s içinde yeniden sırala</string>
+    <string name="libpanel_cheat_name">Ad</string>
+    <string name="libpanel_cheat_codes">Kodlar</string>
+    <string name="libpanel_state_note">Bir duruma dokunun, oyun o durumdan başlasın</string>
+    <string name="libpanel_state_none">Kayıtlı durum yok</string>
+    <string name="libpanel_cover_default">Varsayılan kapak</string>
+    <string name="libpanel_cover_set">Kapak yap</string>
+    <string name="libpanel_cover_now">Kapak: %1$s</string>
+    <string name="libpanel_net_relay">Aktarma sunucusu</string>
+    <string name="libpanel_net_method">Yöntem</string>
+    <string name="libpanel_net_test">Bağlantıyı test et</string>
+    <string name="libpanel_net_testing">Test ediliyor…</string>
+    <string name="libpanel_net_ok">Bağlandı: %1$s (%2$d ms)</string>
+    <string name="libpanel_net_ng">Bağlanılamadı</string>
+    <string name="libpanel_net_unset">Aktarma sunucusu ayarlanmamış</string>
+    <string name="libpanel_rename_now">Geçerli ad: %1$s</string>
+    <string name="libpanel_remove">Kaldır</string>
+    <string name="libpanel_fav_reorder">Favorileri yeniden sırala</string>
+    <string name="libpanel_sync_running_title">Senkronize ediliyor…</string>
+    <string name="libpanel_sync_counts">%1$d / %2$d dosya</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_destinations_title">Pastas de destino da sincronização</string>
+    <string name="folder_add_dest">Adicionar um destino</string>
+    <string name="folder_dest_change">Alterar pasta</string>
+    <string name="folder_dest_enable">Ativar</string>
+    <string name="folder_dest_disable">Desativar</string>
+    <string name="folder_dest_remove">Remover</string>
+    <string name="folder_dest_remove_title">Remover destino</string>
+    <string name="folder_dest_remove_msg">Remover \"%1$s\" dos destinos de sincronização? Os arquivos dentro da pasta não serão excluídos.</string>
+    <string name="folder_dest_off"> (desativado)</string>
+    <string name="sync_game_destinations">Escolher destinos de sincronização</string>
+    <string name="sync_state_partial">Não sincroniza com alguns destinos</string>
+</resources>

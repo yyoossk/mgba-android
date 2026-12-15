@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_manage_title">Screenshots and recordings</string>
+    <string name="menu_missing_games">Missing games</string>
+    <string name="media_section_shots">Screenshots</string>
+    <string name="media_section_movies">Recordings</string>
+    <string name="media_empty">No screenshots or recordings yet</string>
+    <string name="media_delete_confirm">Delete \"%1$s\"?</string>
+    <string name="media_deleted">Deleted</string>
+    <string name="media_open_failed">Could not open it</string>
+    <string name="missing_note">These games appear in the library, but their files could not be found. They are checked again whenever this screen opens.</string>
+    <string name="missing_empty">No missing games</string>
+    <string name="missing_checking">Checking…</string>
+    <string name="missing_remove">Remove from list</string>
+    <string name="missing_remove_confirm">Remove \"%1$s\" from the list? Save data and other data are not deleted.</string>
+    <string name="missing_removed">Removed from the list</string>
+    <string name="missing_rescan">Search again</string>
+    <string name="missing_from_folder">From a folder</string>
+    <string name="pg_screenshotStamp_title">Game name in screenshots</string>
+    <string name="pg_screenshotStamp_summary">Burns the game name and the date and time into a corner of each screenshot you take</string>
+    <string name="media_make_gif">Make GIF</string>
+    <string name="media_gif_start">Start (seconds)</string>
+    <string name="media_gif_length">Length (seconds)</string>
+    <string name="media_gif_size">Size</string>
+    <string name="media_gif_size_full">Original size</string>
+    <string name="media_gif_size_half">Half size</string>
+    <string name="media_gif_creating">Creating GIF…</string>
+    <string name="media_gif_progress">%1$d / %2$d frames</string>
+    <string name="media_gif_failed">Could not create the GIF</string>
+</resources>

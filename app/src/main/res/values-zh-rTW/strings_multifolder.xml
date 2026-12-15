@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_destinations_title">同步目標資料夾</string>
+    <string name="folder_add_dest">新增目標</string>
+    <string name="folder_dest_change">變更資料夾</string>
+    <string name="folder_dest_enable">啟用</string>
+    <string name="folder_dest_disable">停用</string>
+    <string name="folder_dest_remove">移除</string>
+    <string name="folder_dest_remove_title">移除目標</string>
+    <string name="folder_dest_remove_msg">將「%1$s」從同步目標中移除？資料夾中的檔案不會被刪除。</string>
+    <string name="folder_dest_off">（已停用）</string>
+    <string name="sync_game_destinations">選擇同步目標</string>
+    <string name="sync_state_partial">未與某些目標同步</string>
+</resources>

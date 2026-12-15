@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_manage_title">Ảnh chụp màn hình &amp; bản ghi</string>
+    <string name="menu_missing_games">Trò chơi bị thiếu</string>
+    <string name="media_section_shots">Ảnh chụp màn hình</string>
+    <string name="media_section_movies">Bản ghi</string>
+    <string name="media_empty">Chưa có ảnh chụp màn hình hoặc bản ghi nào</string>
+    <string name="media_delete_confirm">Xóa \"%1$s\"?</string>
+    <string name="media_deleted">Đã xóa</string>
+    <string name="media_open_failed">Không thể mở</string>
+    <string name="missing_note">Các trò chơi này xuất hiện trong thư viện nhưng không tìm thấy tệp của chúng. Chúng được kiểm tra lại mỗi khi mở màn hình này.</string>
+    <string name="missing_empty">Không có trò chơi bị thiếu</string>
+    <string name="missing_checking">Đang kiểm tra…</string>
+    <string name="missing_remove">Xóa khỏi danh sách</string>
+    <string name="missing_remove_confirm">Xóa \"%1$s\" khỏi danh sách? Dữ liệu lưu và dữ liệu khác sẽ không bị xóa.</string>
+    <string name="missing_removed">Đã xóa khỏi danh sách</string>
+    <string name="missing_rescan">Tìm lại</string>
+    <string name="missing_from_folder">Từ một thư mục</string>
+    <string name="pg_screenshotStamp_title">Tên trò chơi trong ảnh chụp màn hình</string>
+    <string name="pg_screenshotStamp_summary">Chèn tên trò chơi cùng ngày và giờ vào một góc của mỗi ảnh chụp màn hình</string>
+    <string name="media_make_gif">Tạo GIF</string>
+    <string name="media_gif_start">Bắt đầu (giây)</string>
+    <string name="media_gif_length">Độ dài (giây)</string>
+    <string name="media_gif_size">Kích thước</string>
+    <string name="media_gif_size_full">Kích thước gốc</string>
+    <string name="media_gif_size_half">Nửa kích thước</string>
+    <string name="media_gif_creating">Đang tạo GIF…</string>
+    <string name="media_gif_progress">%1$d / %2$d khung hình</string>
+    <string name="media_gif_failed">Không thể tạo GIF</string>
+</resources>

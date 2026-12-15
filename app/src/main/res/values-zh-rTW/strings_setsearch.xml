@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_search_title">搜尋設定</string>
+    <string name="settings_search_hint">輸入關鍵字尋找設定</string>
+    <string name="settings_search_empty">找不到設定</string>
+    <string name="settings_reset_item_msg">將此設定還原為預設值？此操作無法復原。</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_destinations_title">Thư mục đích đồng bộ</string>
+    <string name="folder_add_dest">Thêm đích</string>
+    <string name="folder_dest_change">Đổi thư mục</string>
+    <string name="folder_dest_enable">Bật</string>
+    <string name="folder_dest_disable">Tắt</string>
+    <string name="folder_dest_remove">Xóa</string>
+    <string name="folder_dest_remove_title">Xóa đích</string>
+    <string name="folder_dest_remove_msg">Xóa \"%1$s\" khỏi các đích đồng bộ? Các tệp trong thư mục sẽ không bị xóa.</string>
+    <string name="folder_dest_off"> (đã tắt)</string>
+    <string name="sync_game_destinations">Chọn đích đồng bộ</string>
+    <string name="sync_state_partial">Không đồng bộ với một số đích</string>
+</resources>

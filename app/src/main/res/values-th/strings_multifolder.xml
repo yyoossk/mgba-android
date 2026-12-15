@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_destinations_title">โฟลเดอร์ปลายทางการซิงค์</string>
+    <string name="folder_add_dest">เพิ่มปลายทาง</string>
+    <string name="folder_dest_change">เปลี่ยนโฟลเดอร์</string>
+    <string name="folder_dest_enable">เปิดใช้</string>
+    <string name="folder_dest_disable">ปิดใช้</string>
+    <string name="folder_dest_remove">ลบออก</string>
+    <string name="folder_dest_remove_title">ลบปลายทาง</string>
+    <string name="folder_dest_remove_msg">นำ \"%1$s\" ออกจากปลายทางการซิงค์? ไฟล์ในโฟลเดอร์จะไม่ถูกลบ</string>
+    <string name="folder_dest_off"> (ปิดใช้)</string>
+    <string name="sync_game_destinations">เลือกปลายทางการซิงค์</string>
+    <string name="sync_state_partial">ไม่ได้ซิงค์กับบางปลายทาง</string>
+</resources>

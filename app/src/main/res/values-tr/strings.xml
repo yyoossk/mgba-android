@@ -75,6 +75,8 @@
     <string name="saveedit_reason_size">kayıt boyutu eklentiyle uyuşmuyor</string>
     <string name="saveedit_bad_value">«%1$s» %2$d ile %3$d arasında bir sayı olmalı</string>
     <string name="saveedit_range">%1$d - %2$d</string>
+    <string name="saveedit_pick_min">En az (%1$d)</string>
+    <string name="saveedit_pick_max">En çok (%1$d)</string>
     <string name="saveedit_value_now">Değer: %1$d</string>
     <string name="saveedit_imported">«%1$s» içe aktarıldı</string>
     <string name="saveedit_checksum_ok">Sağlama toplamı: doğru</string>
@@ -107,6 +109,7 @@
     <string name="profile_name_empty">Bir ad girin</string>
     <string name="save_imported">Pil kaydı içe aktarıldı (önceki kayıt yedek olarak saklandı)</string>
     <string name="save_import_failed">İçe aktarılamadı</string>
+    <string name="save_import_wrong_size">Bu dosya, bu oyunun kayıt verileri için doğru boyutta değil</string>
     <string name="save_exported">Dışa aktarıldı</string>
     <string name="save_export_failed">Dışa aktarılamadı (henüz kayıt yok)</string>
     <string name="bios_state_set">Ayarlı (değiştirmek veya kaldırmak için dokunun)</string>
@@ -563,6 +566,10 @@
     <string name="overrides_set">İçe aktarıldı (değiştirmek veya silmek için dokunun)</string>
     <string name="overrides_summary">mGBA oyuna özel geçersiz kılmalar (kayıt türü, çevre birimleri)</string>
     <string name="patch_apply_failed">Yama uygulanamadı: %1$s</string>
+    <string name="load_stage_check">Yama kontrol ediliyor…</string>
+    <string name="load_stage_apply">Yama uygulanıyor…</string>
+    <string name="load_stage_read">ROM okunuyor…</string>
+    <string name="load_stage_core">Oyun yükleniyor…</string>
     <string name="printer_saved">Yazdırılan resim kaydedildi (%1$s)</string>
     <string name="record_failed">Kayıt kaydedilemedi %1$s</string>
     <string name="record_saved">Kayıt kaydedildi (%1$s)</string>
@@ -1059,6 +1066,7 @@
     <string name="pgm_tiltInvX_title">Eğim: sol/sağı ters çevir</string>
     <string name="pgm_tiltInvY_title">Eğim: ileri/geriyi ters çevir</string>
     <string name="pgm_tiltGain_title">Eğim gücü (MBC7, Kirby Tilt \'n\' Tumble vb.)</string>
+    <string name="pgm_gyroGain_title">Dönüş gücü (WarioWare Twisted vb.)</string>
     <string name="pgm_cat_5952">Yamalar / hileler / kayıtlar</string>
     <string name="pgm_patches_title">Yamalar (ips / ups / bps / xdelta / aps / ppf / rup, birden fazla olabilir)</string>
     <string name="pgm_cheats_title">Hileler</string>
@@ -1432,6 +1440,12 @@
     <string name="ereader_burst_shoot">Sonrakini çek</string>
     <string name="ereader_burst_done">Bitti</string>
     <string name="menu_camera_album">Pocket Camera fotoğraflarını galeriye kaydet</string>
+    <string name="camera_album_title">Pocket Camera albümü</string>
+    <string name="camera_album_export">Galeriye kaydet</string>
+    <string name="menu_sensor_center">Sensör merkezini kalibre et</string>
+    <string name="menu_sensor_center_reset">Sensör merkezini sıfırla</string>
+    <string name="sensor_center_done">Sensör merkezi geçerli konuma ayarlandı.</string>
+    <string name="sensor_center_reset_done">Sensör merkezi sıfırlandı.</string>
     <string name="camera_album_none">Kayıtta fotoğraf bulunamadı.</string>
     <string name="camera_album_saved">%1$d fotoğraf Pictures/mGBA klasörüne kaydedildi.</string>
     <string name="solar_camera_ask">Bu cihazda ışık sensörü yok. Bunun yerine güneş sensörü için kameranın parlaklığı kullanılır.</string>
@@ -1478,6 +1492,8 @@
     <string name="pg_updateAuto_summary">GitHub en fazla 6 saatte bir denetlenir. Yeni sürüm arka planda indirilir, kurmadan önce sorulur</string>
     <string name="pg_updateWifiOnly_title">Yalnızca Wi-Fi\'da indir</string>
     <string name="pg_updateWifiOnly_summary">Mobil veride yalnızca yeni sürüm olduğu bildirilir</string>
+    <string name="pg_updateCheckWifiOnly_title">Otomatik denetimi yalnızca Wi-Fi\'da yap</string>
+    <string name="pg_updateCheckWifiOnly_summary">Mobil veride denetlenmez; bir sonraki Wi-Fi açılışında denetlenir. Elle denetim her zaman çalışır</string>
     <string name="update_local_build">Bu kopya yerelde derlendi, kendini güncelleyemez</string>
     <string name="update_checking">Güncellemeler denetleniyor…</string>
     <string name="update_failed">Güncellemeler denetlenemedi: %1$s</string>
@@ -1818,6 +1834,13 @@
 
     <string name="sync_log_title">Senkronizasyon günlüğü</string>
     <string name="sync_log_empty">Henüz senkronizasyon kaydedilmedi</string>
+    <string name="sync_log_search_hint">Oyuna veya dosya adına göre ara</string>
+    <string name="sync_log_filter_dest">Hedef</string>
+    <string name="sync_log_filter_result">Sonuç</string>
+    <string name="sync_log_filter_all">Tümü</string>
+    <string name="sync_log_filter_success">Başarılı</string>
+    <string name="sync_log_filter_failed">Başarısız</string>
+    <string name="sync_log_no_match">Koşullara uyan kayıt yok</string>
     <string name="sync_log_run">Senkronizasyon</string>
     <string name="sync_log_upload">Yüklendi</string>
     <string name="sync_log_download">İndirildi</string>

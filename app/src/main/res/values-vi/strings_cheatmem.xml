@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cheat_group">Nhóm</string>
+    <string name="cheat_group_hint">Tên nhóm (thư mục)</string>
+    <string name="cheat_group_pick">Chọn nhóm hiện có</string>
+    <string name="cheat_group_none">(Không có nhóm)</string>
+    <string name="cheat_export_dropped_group">%1$d mã gian lận có nhóm mà định dạng libretro không mang theo được nên đã bị loại khỏi bản xuất</string>
+    <string name="cheat_transfer_export">Xuất để chuyển</string>
+    <string name="cheat_transfer_import">Nhập tệp chuyển</string>
+    <string name="cheat_transfer_add">Thêm</string>
+    <string name="cheat_transfer_confirm">Thêm %1$d mã từ tệp vào mã gian lận của trò chơi này? Thứ tự và nhóm được giữ nguyên như trong tệp.</string>
+    <string name="cheat_transfer_bad">Tệp này không phải tệp mã gian lận mà ứng dụng này đọc được. Không có gì được nhập.</string>
+    <string name="cheat_transfer_done">Đã nhập %1$d mã</string>
+    <string name="mv_pattern_hint">Mẫu byte (hex, ?? = bất kỳ)</string>
+    <string name="mv_pattern_search">Tìm trong vùng</string>
+    <string name="mv_pattern_bad">Nhập byte dạng hex, ví dụ 3F A0 ?? C1</string>
+    <string name="mv_pattern_none">Không có kết quả khớp trong vùng này</string>
+    <string name="mv_pattern_searching">Đang tìm…</string>
+    <string name="mv_pattern_pos">Kết quả %1$d trên %2$d: %3$s</string>
+    <string name="mv_pattern_too_many">Quá nhiều kết quả khớp; đã dừng ở %1$d</string>
+    <string name="mv_write">Ghi giá trị</string>
+    <string name="mv_write_size">Kích thước: %1$d byte</string>
+    <string name="mv_write_confirm">Ghi %3$d vào địa chỉ %1$s (hiện tại %2$d, %4$d byte)? Ghi vào bộ nhớ có thể làm game bị treo hoặc đóng.</string>
+    <string name="mv_write_done">Đã ghi giá trị</string>
+    <string name="mv_write_no_game">Không có game nào đang chạy, không thể ghi</string>
+    <string name="mv_bookmark_add">Thêm dấu trang</string>
+    <string name="mv_bookmarks">Dấu trang</string>
+    <string name="mv_bookmark_name">Tên dấu trang</string>
+    <string name="mv_bookmark_added">Đã thêm dấu trang</string>
+    <string name="mv_bookmark_none">Chưa có dấu trang nào</string>
+    <string name="cheat_held">Chỉ khi giữ</string>
+    <string name="cheat_held_note">Tính năng này chỉ khả dụng cho các mã vá dữ liệu game (Game Genie, hoặc mã raw vào vùng ROM). Mã ghi vào bộ nhớ sẽ giữ nguyên giá trị sau khi nhả, nên không thể dùng theo cách này.</string>
+    <string name="cheat_btn_up">Lên</string>
+    <string name="cheat_btn_down">Xuống</string>
+    <string name="cheat_btn_left">Trái</string>
+    <string name="cheat_btn_right">Phải</string>
+    <string name="cheat_transfer_presets">%1$d bộ cũng sẽ được lưu</string>
+    <string name="cheat_format">Định dạng</string>
+    <string name="cheat_format_auto">Tự động</string>
+    <string name="cheat_format_gameshark">GameShark</string>
+    <string name="cheat_format_par">Action Replay</string>
+    <string name="cheat_format_codebreaker">CodeBreaker</string>
+    <string name="cheat_format_gamegenie">Game Genie</string>
+    <string name="cheat_format_vba">Thô (VBA)</string>
+    <string name="cheat_format_detected">Định dạng đã nhận diện: %1$s</string>
+    <string name="cheat_format_unknown">Không thể xác định định dạng</string>
+    <string name="mv_watch_add">Thêm vào theo dõi</string>
+    <string name="mv_watch_added">Đã thêm vào theo dõi</string>
+    <string name="mv_watch_limit">Danh sách theo dõi đã đầy (tối đa %1$d)</string>
+    <string name="mv_export">Xuất bộ nhớ</string>
+    <string name="mv_export_length">Độ dài (byte)</string>
+    <string name="mv_export_done">Đã xuất bộ nhớ</string>
+    <string name="mv_export_failed">Xuất thất bại</string>
+    <string name="mv_export_bad">Kiểm tra địa chỉ và độ dài</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_search_title">Поиск настроек</string>
+    <string name="settings_search_hint">Введите слова для поиска настройки</string>
+    <string name="settings_search_empty">Настройки не найдены</string>
+    <string name="settings_reset_item_msg">Сбросить эту настройку к значению по умолчанию? Это действие нельзя отменить.</string>
+</resources>

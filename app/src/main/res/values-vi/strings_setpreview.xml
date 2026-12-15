@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setpreview_guide">Xem trước màn hình trò chơi với cài đặt hiện tại. Chỉ để tham khảo.</string>
+    <string name="setpreview_fx_not_shown">Hiệu ứng màn hình này không hiển thị trong bản xem trước.</string>
+    <string name="setpreview_no_image">Chưa có ảnh chụp màn hình nên hiển thị mẫu thử.</string>
+</resources>

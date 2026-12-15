@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_conflict_where">Destino: %1$s / %2$s</string>
+    <string name="sync_conflict_local_device">Este dispositivo (%1$s): %2$s</string>
+    <string name="sync_test_speed">Velocidade: cerca de %1$s/s</string>
+    <string name="sync_test_speed_failed">Velocidade: não foi possível medir</string>
+    <string name="sync_fix_open_settings">Abrir configurações</string>
+    <string name="sync_fix_notsignedin">Entre nas configurações de sincronização do Google Drive.</string>
+    <string name="sync_fix_accountpending">Conclua a confirmação da troca de conta nas configurações de sincronização do Google Drive.</string>
+    <string name="sync_fix_auth_cloud">Entre novamente nas configurações de sincronização do Google Drive.</string>
+    <string name="sync_fix_auth_nas">Verifique o nome de usuário e a senha nas configurações de sincronização do NAS.</string>
+    <string name="sync_fix_auth_folder">A permissão da pasta pode ter sido perdida. Escolha a pasta novamente nas configurações de sincronização de pastas.</string>
+    <string name="sync_fix_unreachable_cloud">Verifique se este dispositivo está conectado à internet.</string>
+    <string name="sync_fix_unreachable_nas">Verifique o endereço do servidor e se este dispositivo está na mesma rede que o NAS.</string>
+    <string name="sync_fix_unreachable_folder">Não foi possível acessar a pasta. Verifique o armazenamento ou escolha a pasta novamente nas configurações de sincronização de pastas.</string>
+    <string name="sync_fix_notfound_nas">Verifique o caminho da pasta de sincronização nas configurações de sincronização do NAS.</string>
+    <string name="sync_fix_notfound_folder">A pasta não foi encontrada. Escolha a pasta novamente nas configurações de sincronização de pastas.</string>
+    <string name="sync_fix_notconfigured">Configure este destino de sincronização nas configurações.</string>
+    <string name="sync_fix_space">Libere espaço no destino ou exclua versões antigas do histórico de sincronização.</string>
+</resources>

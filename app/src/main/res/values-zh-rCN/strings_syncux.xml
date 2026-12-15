@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_conflict_where">同步目标：%1$s / %2$s</string>
+    <string name="sync_conflict_local_device">此设备（%1$s）：%2$s</string>
+    <string name="sync_test_speed">速度：约 %1$s/秒</string>
+    <string name="sync_test_speed_failed">速度：无法测量</string>
+    <string name="sync_fix_open_settings">打开设置</string>
+    <string name="sync_fix_notsignedin">请在 Google 云端硬盘同步设置中登录。</string>
+    <string name="sync_fix_accountpending">请在 Google 云端硬盘同步设置中完成账号切换的确认。</string>
+    <string name="sync_fix_auth_cloud">请在 Google 云端硬盘同步设置中重新登录。</string>
+    <string name="sync_fix_auth_nas">请在 NAS 同步设置中检查用户名和密码。</string>
+    <string name="sync_fix_auth_folder">文件夹权限可能已失效。请在文件夹同步设置中重新选择文件夹。</string>
+    <string name="sync_fix_unreachable_cloud">请检查此设备是否已连接到互联网。</string>
+    <string name="sync_fix_unreachable_nas">请检查服务器地址，并确认此设备与 NAS 处于同一网络。</string>
+    <string name="sync_fix_unreachable_folder">无法访问文件夹。请检查存储设备，或在文件夹同步设置中重新选择文件夹。</string>
+    <string name="sync_fix_notfound_nas">请在 NAS 同步设置中检查同步文件夹路径。</string>
+    <string name="sync_fix_notfound_folder">找不到文件夹。请在文件夹同步设置中重新选择文件夹。</string>
+    <string name="sync_fix_notconfigured">请在设置中完成此同步目标的配置。</string>
+    <string name="sync_fix_space">请释放同步目标的空间，或从同步历史记录中删除旧版本。</string>
+</resources>

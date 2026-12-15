@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_sched_title">定时同步</string>
+    <string name="sync_sched_summary_off">未预约</string>
+    <string name="sync_sched_summary_on">每天 %1$s</string>
+    <string name="sync_sched_enable_title">在设定时间同步</string>
+    <string name="sync_sched_enable_summary">到设定时间后，对所有已设置的目标执行与“立即同步”相同的同步。</string>
+    <string name="sync_sched_time_title">时间</string>
+</resources>

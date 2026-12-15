@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setpreview_guide">使用当前设置的游戏画面预览。仅供参考。</string>
+    <string name="setpreview_fx_not_shown">此画面效果不会显示在预览中。</string>
+    <string name="setpreview_no_image">尚无截图，因此显示示例图案。</string>
+</resources>

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cheat_group">分組</string>
+    <string name="cheat_group_hint">分組名稱（資料夾）</string>
+    <string name="cheat_group_pick">從現有分組中選擇</string>
+    <string name="cheat_group_none">（無分組）</string>
+    <string name="cheat_export_dropped_group">%1$d 個金手指帶有 libretro 格式無法保留的分組，已從匯出中省略</string>
+    <string name="cheat_transfer_export">匯出用於傳輸</string>
+    <string name="cheat_transfer_import">匯入傳輸檔案</string>
+    <string name="cheat_transfer_add">新增</string>
+    <string name="cheat_transfer_confirm">將檔案中的 %1$d 個金手指加入此遊戲的金手指？順序和分組將保持檔案中的原樣。</string>
+    <string name="cheat_transfer_bad">此檔案不是本應用可讀取的金手指檔案，未匯入任何內容。</string>
+    <string name="cheat_transfer_done">已匯入 %1$d 個金手指</string>
+    <string name="mv_pattern_hint">位元組模式（十六進位，?? = 任意）</string>
+    <string name="mv_pattern_search">在區域內搜尋</string>
+    <string name="mv_pattern_bad">請輸入十六進位位元組，例如 3F A0 ?? C1</string>
+    <string name="mv_pattern_none">此區域內沒有相符項</string>
+    <string name="mv_pattern_searching">搜尋中…</string>
+    <string name="mv_pattern_pos">第 %1$d 個相符，共 %2$d 個：%3$s</string>
+    <string name="mv_pattern_too_many">相符項太多，已在 %1$d 個處停止</string>
+    <string name="mv_write">寫入數值</string>
+    <string name="mv_write_size">大小：%1$d 位元組</string>
+    <string name="mv_write_confirm">要將 %3$d 寫入位址 %1$s 嗎？（目前值 %2$d，%4$d 位元組）寫入記憶體可能導致遊戲卡住或當機。</string>
+    <string name="mv_write_done">已寫入</string>
+    <string name="mv_write_no_game">沒有遊戲在執行，無法寫入記憶體</string>
+    <string name="mv_bookmark_add">新增書籤</string>
+    <string name="mv_bookmarks">書籤</string>
+    <string name="mv_bookmark_name">書籤名稱</string>
+    <string name="mv_bookmark_added">已新增書籤</string>
+    <string name="mv_bookmark_none">還沒有書籤</string>
+    <string name="cheat_held">僅在按住時生效</string>
+    <string name="cheat_held_note">此設定僅適用於修補遊戲資料的代碼（Game Genie，或寫入 ROM 區域的原始代碼）。寫入記憶體的代碼在放開後仍保留寫入的值，因此無法這樣使用。</string>
+    <string name="cheat_btn_up">上</string>
+    <string name="cheat_btn_down">下</string>
+    <string name="cheat_btn_left">左</string>
+    <string name="cheat_btn_right">右</string>
+    <string name="cheat_transfer_presets">還將儲存 %1$d 個預設</string>
+    <string name="cheat_format">格式</string>
+    <string name="cheat_format_auto">自動</string>
+    <string name="cheat_format_gameshark">GameShark</string>
+    <string name="cheat_format_par">Action Replay</string>
+    <string name="cheat_format_codebreaker">CodeBreaker</string>
+    <string name="cheat_format_gamegenie">Game Genie</string>
+    <string name="cheat_format_vba">原始格式 (VBA)</string>
+    <string name="cheat_format_detected">已辨識格式：%1$s</string>
+    <string name="cheat_format_unknown">無法確定格式</string>
+    <string name="mv_watch_add">新增至監看</string>
+    <string name="mv_watch_added">已新增至監看</string>
+    <string name="mv_watch_limit">監看清單已滿（最多 %1$d 個）</string>
+    <string name="mv_export">匯出記憶體</string>
+    <string name="mv_export_length">長度（位元組）</string>
+    <string name="mv_export_done">已匯出</string>
+    <string name="mv_export_failed">匯出失敗</string>
+    <string name="mv_export_bad">請檢查位址和長度</string>
+</resources>

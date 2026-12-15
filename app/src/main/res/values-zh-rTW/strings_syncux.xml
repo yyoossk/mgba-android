@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_conflict_where">同步目的地：%1$s / %2$s</string>
+    <string name="sync_conflict_local_device">此裝置（%1$s）：%2$s</string>
+    <string name="sync_test_speed">速度：約 %1$s/秒</string>
+    <string name="sync_test_speed_failed">速度：無法測量</string>
+    <string name="sync_fix_open_settings">開啟設定</string>
+    <string name="sync_fix_notsignedin">請在 Google 雲端硬碟同步設定中登入。</string>
+    <string name="sync_fix_accountpending">請在 Google 雲端硬碟同步設定中完成帳號切換的確認。</string>
+    <string name="sync_fix_auth_cloud">請在 Google 雲端硬碟同步設定中重新登入。</string>
+    <string name="sync_fix_auth_nas">請在 NAS 同步設定中檢查使用者名稱和密碼。</string>
+    <string name="sync_fix_auth_folder">資料夾權限可能已失效。請在資料夾同步設定中重新選擇資料夾。</string>
+    <string name="sync_fix_unreachable_cloud">請檢查此裝置是否已連線至網際網路。</string>
+    <string name="sync_fix_unreachable_nas">請檢查伺服器位址，並確認此裝置與 NAS 位於同一網路。</string>
+    <string name="sync_fix_unreachable_folder">無法存取資料夾。請檢查儲存裝置，或在資料夾同步設定中重新選擇資料夾。</string>
+    <string name="sync_fix_notfound_nas">請在 NAS 同步設定中檢查同步資料夾路徑。</string>
+    <string name="sync_fix_notfound_folder">找不到資料夾。請在資料夾同步設定中重新選擇資料夾。</string>
+    <string name="sync_fix_notconfigured">請在設定中完成此同步目的地的設定。</string>
+    <string name="sync_fix_space">請釋放同步目的地的空間，或從同步記錄中刪除舊版本。</string>
+</resources>

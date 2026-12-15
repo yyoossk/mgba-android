@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="libpanel_tab_resume">Resume</string>
+    <string name="libpanel_tab_sync">Sync</string>
+    <string name="libpanel_resume">Continue playing</string>
+    <string name="libpanel_recent">Recently played</string>
+    <string name="libpanel_no_history">No games played yet</string>
+    <string name="libpanel_sync_never">Not synced yet</string>
+    <string name="libpanel_conflicts">%1$d unresolved conflicts</string>
+    <string name="libpanel_tab_update">Update</string>
+    <string name="libpanel_tab_saves">Saves</string>
+    <string name="libpanel_no_selection">No game is selected in the library</string>
+    <string name="libpanel_backup_now">Back up now</string>
+    <string name="libpanel_save_title">Battery save</string>
+    <string name="libpanel_backups_count">%1$d backups</string>
+    <string name="libpanel_search_clear">Clear</string>
+    <string name="libpanel_tab_organize">Organize</string>
+    <string name="libpanel_tab_sort">Sort &amp; filter</string>
+    <string name="libpanel_sort_unavailable">Sort and filters are changed on the top screen</string>
+    <string name="libpanel_unhide">Unhide</string>
+    <string name="libpanel_tab_plugins">Plugins &amp; patches</string>
+    <string name="libpanel_tab_shortcuts">Shortcuts</string>
+    <string name="libpanel_tab_rename">Display name</string>
+    <string name="libpanel_tab_nettest">Connection test</string>
+    <string name="libpanel_tab_covers">Covers</string>
+    <string name="libpanel_tab_states">State photos</string>
+    <string name="libpanel_col_reorder">Reorder inside %1$s</string>
+    <string name="libpanel_cheat_name">Name</string>
+    <string name="libpanel_cheat_codes">Codes</string>
+    <string name="libpanel_state_note">Tap a state to start the game from it</string>
+    <string name="libpanel_state_none">No save states</string>
+    <string name="libpanel_cover_default">Default cover</string>
+    <string name="libpanel_cover_set">Set as cover</string>
+    <string name="libpanel_cover_now">Cover: %1$s</string>
+    <string name="libpanel_net_relay">Relay server</string>
+    <string name="libpanel_net_method">Method</string>
+    <string name="libpanel_net_test">Test connection</string>
+    <string name="libpanel_net_testing">Testing…</string>
+    <string name="libpanel_net_ok">Connected: %1$s (%2$d ms)</string>
+    <string name="libpanel_net_ng">Could not connect</string>
+    <string name="libpanel_net_unset">No relay server is set</string>
+    <string name="libpanel_rename_now">Current name: %1$s</string>
+    <string name="libpanel_remove">Remove</string>
+    <string name="libpanel_fav_reorder">Reorder favorites</string>
+    <string name="libpanel_sync_running_title">Syncing…</string>
+    <string name="libpanel_sync_counts">%1$d / %2$d files</string>
+</resources>

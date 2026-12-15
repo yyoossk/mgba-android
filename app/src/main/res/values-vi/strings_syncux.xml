@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_conflict_where">Đích: %1$s / %2$s</string>
+    <string name="sync_conflict_local_device">Thiết bị này (%1$s): %2$s</string>
+    <string name="sync_test_speed">Tốc độ: khoảng %1$s/giây</string>
+    <string name="sync_test_speed_failed">Tốc độ: không đo được</string>
+    <string name="sync_fix_open_settings">Mở cài đặt</string>
+    <string name="sync_fix_notsignedin">Đăng nhập từ cài đặt đồng bộ Google Drive.</string>
+    <string name="sync_fix_accountpending">Hoàn tất xác nhận chuyển đổi tài khoản trong cài đặt đồng bộ Google Drive.</string>
+    <string name="sync_fix_auth_cloud">Đăng nhập lại từ cài đặt đồng bộ Google Drive.</string>
+    <string name="sync_fix_auth_nas">Kiểm tra tên người dùng và mật khẩu trong cài đặt đồng bộ NAS.</string>
+    <string name="sync_fix_auth_folder">Quyền truy cập thư mục có thể đã bị mất. Chọn lại thư mục trong cài đặt đồng bộ thư mục.</string>
+    <string name="sync_fix_unreachable_cloud">Kiểm tra xem thiết bị này có kết nối internet hay không.</string>
+    <string name="sync_fix_unreachable_nas">Kiểm tra địa chỉ máy chủ và xem thiết bị này có cùng mạng với NAS hay không.</string>
+    <string name="sync_fix_unreachable_folder">Không truy cập được thư mục. Kiểm tra bộ nhớ hoặc chọn lại thư mục trong cài đặt đồng bộ thư mục.</string>
+    <string name="sync_fix_notfound_nas">Kiểm tra đường dẫn thư mục đồng bộ trong cài đặt đồng bộ NAS.</string>
+    <string name="sync_fix_notfound_folder">Không tìm thấy thư mục. Chọn lại thư mục trong cài đặt đồng bộ thư mục.</string>
+    <string name="sync_fix_notconfigured">Thiết lập đích đồng bộ này trong cài đặt.</string>
+    <string name="sync_fix_space">Giải phóng dung lượng ở đích hoặc xóa các phiên bản cũ khỏi lịch sử đồng bộ.</string>
+</resources>

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cheat_group">Grup</string>
+    <string name="cheat_group_hint">Grup adı (klasör)</string>
+    <string name="cheat_group_pick">Var olan bir grup seç</string>
+    <string name="cheat_group_none">(Grup yok)</string>
+    <string name="cheat_export_dropped_group">%1$d hilenin libretro biçiminin taşıyamadığı bir grubu vardı, bu yüzden dışa aktarıma dahil edilmedi</string>
+    <string name="cheat_transfer_export">Aktarım için dışa aktar</string>
+    <string name="cheat_transfer_import">Aktarım dosyasını içe aktar</string>
+    <string name="cheat_transfer_add">Ekle</string>
+    <string name="cheat_transfer_confirm">Dosyadaki %1$d hile bu oyunun hilelerine eklensin mi? Sıra ve gruplar dosyadaki gibi korunur.</string>
+    <string name="cheat_transfer_bad">Bu dosya, bu uygulamanın okuyabildiği bir hile dosyası değil. Hiçbir şey içe aktarılmadı.</string>
+    <string name="cheat_transfer_done">%1$d hile içe aktarıldı</string>
+    <string name="mv_pattern_hint">Bayt deseni (hex, ?? = herhangi)</string>
+    <string name="mv_pattern_search">Bölgede ara</string>
+    <string name="mv_pattern_bad">Hex baytları girin, örn. 3F A0 ?? C1</string>
+    <string name="mv_pattern_none">Bu bölgede eşleşme yok</string>
+    <string name="mv_pattern_searching">Aranıyor…</string>
+    <string name="mv_pattern_pos">%2$d eşleşmeden %1$d.: %3$s</string>
+    <string name="mv_pattern_too_many">Çok fazla eşleşme; %1$d tanesinde durduruldu</string>
+    <string name="mv_write">Değer yaz</string>
+    <string name="mv_write_size">Boyut: %1$d bayt</string>
+    <string name="mv_write_confirm">%3$d değeri %1$s adresine yazılsın mı? (şu an %2$d, %4$d bayt) Belleğe yazmak oyunu dondurabilir veya çökertebilir.</string>
+    <string name="mv_write_done">Değer yazıldı</string>
+    <string name="mv_write_no_game">Oyun çalışmıyor, yazılamaz</string>
+    <string name="mv_bookmark_add">Yer işareti ekle</string>
+    <string name="mv_bookmarks">Yer işaretleri</string>
+    <string name="mv_bookmark_name">Yer işareti adı</string>
+    <string name="mv_bookmark_added">Yer işareti eklendi</string>
+    <string name="mv_bookmark_none">Henüz yer işareti yok</string>
+    <string name="cheat_held">Yalnızca basılıyken</string>
+    <string name="cheat_held_note">Bu, yalnızca oyun verilerine yama yapan kodlar için kullanılabilir (Game Genie veya ROM alanına raw kodlar). Belleğe yazan kodlar bırakıldıktan sonra değerlerini korur, bu yüzden böyle kullanılamaz.</string>
+    <string name="cheat_btn_up">Yukarı</string>
+    <string name="cheat_btn_down">Aşağı</string>
+    <string name="cheat_btn_left">Sol</string>
+    <string name="cheat_btn_right">Sağ</string>
+    <string name="cheat_transfer_presets">%1$d set de kaydedilecek</string>
+    <string name="cheat_format">Biçim</string>
+    <string name="cheat_format_auto">Otomatik</string>
+    <string name="cheat_format_gameshark">GameShark</string>
+    <string name="cheat_format_par">Action Replay</string>
+    <string name="cheat_format_codebreaker">CodeBreaker</string>
+    <string name="cheat_format_gamegenie">Game Genie</string>
+    <string name="cheat_format_vba">Ham (VBA)</string>
+    <string name="cheat_format_detected">Algılanan biçim: %1$s</string>
+    <string name="cheat_format_unknown">Biçim belirlenemedi</string>
+    <string name="mv_watch_add">İzlemeye ekle</string>
+    <string name="mv_watch_added">İzlemeye eklendi</string>
+    <string name="mv_watch_limit">İzleme listesi dolu (en fazla %1$d)</string>
+    <string name="mv_export">Belleği dışa aktar</string>
+    <string name="mv_export_length">Uzunluk (bayt)</string>
+    <string name="mv_export_done">Bellek dışa aktarıldı</string>
+    <string name="mv_export_failed">Dışa aktarma başarısız</string>
+    <string name="mv_export_bad">Adresi ve uzunluğu kontrol edin</string>
+</resources>

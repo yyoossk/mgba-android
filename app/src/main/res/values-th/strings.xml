@@ -75,6 +75,8 @@
     <string name="saveedit_reason_size">ขนาดเซฟไม่ตรงกับปลั๊กอิน</string>
     <string name="saveedit_bad_value">«%1$s» ต้องเป็นตัวเลขตั้งแต่ %2$d ถึง %3$d</string>
     <string name="saveedit_range">%1$d - %2$d</string>
+    <string name="saveedit_pick_min">ต่ำสุด (%1$d)</string>
+    <string name="saveedit_pick_max">สูงสุด (%1$d)</string>
     <string name="saveedit_value_now">ค่า: %1$d</string>
     <string name="saveedit_imported">นำเข้า «%1$s» แล้ว</string>
     <string name="saveedit_checksum_ok">เช็คซัม: ถูกต้อง</string>
@@ -107,6 +109,7 @@
     <string name="profile_name_empty">กรุณาใส่ชื่อ</string>
     <string name="save_imported">นำเข้าเซฟแบตเตอรี่แล้ว (เซฟเดิมถูกเก็บเป็นข้อมูลสำรอง)</string>
     <string name="save_import_failed">นำเข้าไม่ได้</string>
+    <string name="save_import_wrong_size">ไฟล์นั้นมีขนาดไม่ถูกต้องสำหรับข้อมูลเซฟของเกมนี้</string>
     <string name="save_exported">ส่งออกแล้ว</string>
     <string name="save_export_failed">ส่งออกไม่ได้ (ยังไม่มีเซฟ)</string>
     <string name="bios_state_set">ตั้งค่าแล้ว (แตะเพื่อเปลี่ยนหรือนำออก)</string>
@@ -563,6 +566,10 @@
     <string name="overrides_set">นำเข้าแล้ว (แตะเพื่อเปลี่ยนหรือลบ)</string>
     <string name="overrides_summary">การตั้งค่าเฉพาะเกมของ mGBA (ประเภทเซฟ อุปกรณ์เสริม)</string>
     <string name="patch_apply_failed">ใช้แพตช์ไม่ได้: %1$s</string>
+    <string name="load_stage_check">กำลังตรวจสอบแพตช์…</string>
+    <string name="load_stage_apply">กำลังใช้แพตช์…</string>
+    <string name="load_stage_read">กำลังอ่าน ROM…</string>
+    <string name="load_stage_core">กำลังโหลดเกม…</string>
     <string name="printer_saved">บันทึกภาพที่พิมพ์แล้ว (%1$s)</string>
     <string name="record_failed">บันทึกวิดีโอไม่ได้ %1$s</string>
     <string name="record_saved">บันทึกวิดีโอแล้ว (%1$s)</string>
@@ -1059,6 +1066,7 @@
     <string name="pgm_tiltInvX_title">การเอียง: กลับซ้าย/ขวา</string>
     <string name="pgm_tiltInvY_title">การเอียง: กลับหน้า/หลัง</string>
     <string name="pgm_tiltGain_title">ความแรงการเอียง (MBC7, Kirby Tilt \'n\' Tumble ฯลฯ)</string>
+    <string name="pgm_gyroGain_title">ความแรงการหมุน (WarioWare Twisted ฯลฯ)</string>
     <string name="pgm_cat_5952">แพตช์ / สูตรโกง / เซฟ</string>
     <string name="pgm_patches_title">แพตช์ (ips / ups / bps / xdelta / aps / ppf / rup ใช้ได้หลายไฟล์)</string>
     <string name="pgm_cheats_title">สูตรโกง</string>
@@ -1432,6 +1440,12 @@
     <string name="ereader_burst_shoot">ถ่ายต่อ</string>
     <string name="ereader_burst_done">เสร็จสิ้น</string>
     <string name="menu_camera_album">บันทึกภาพ Pocket Camera ลงแกลเลอรี</string>
+    <string name="camera_album_title">อัลบั้มกล้องพกพา</string>
+    <string name="camera_album_export">บันทึกไปยังแกลเลอรี</string>
+    <string name="menu_sensor_center">ปรับศูนย์เซ็นเซอร์</string>
+    <string name="menu_sensor_center_reset">รีเซ็ตศูนย์เซ็นเซอร์</string>
+    <string name="sensor_center_done">ตั้งศูนย์เซ็นเซอร์ตามท่าปัจจุบันแล้ว</string>
+    <string name="sensor_center_reset_done">รีเซ็ตศูนย์เซ็นเซอร์แล้ว</string>
     <string name="camera_album_none">ไม่พบภาพในเซฟ</string>
     <string name="camera_album_saved">บันทึกภาพ %1$d ภาพลงใน Pictures/mGBA แล้ว</string>
     <string name="solar_camera_ask">อุปกรณ์นี้ไม่มีเซ็นเซอร์แสง จะใช้ความสว่างจากกล้องแทนเซ็นเซอร์แสงอาทิตย์</string>
@@ -1478,6 +1492,8 @@
     <string name="pg_updateAuto_summary">ตรวจ GitHub อย่างมาก 6 ชั่วโมงครั้ง ดาวน์โหลดเวอร์ชันใหม่เบื้องหลัง แล้วถามก่อนติดตั้ง</string>
     <string name="pg_updateWifiOnly_title">ดาวน์โหลดผ่าน Wi-Fi เท่านั้น</string>
     <string name="pg_updateWifiOnly_summary">เมื่อใช้เน็ตมือถือ จะแจ้งเพียงว่ามีเวอร์ชันใหม่</string>
+    <string name="pg_updateCheckWifiOnly_title">ตรวจหาอัตโนมัติผ่าน Wi-Fi เท่านั้น</string>
+    <string name="pg_updateCheckWifiOnly_summary">เมื่อใช้เน็ตมือถือ จะรอตรวจในครั้งต่อไปที่เปิดผ่าน Wi-Fi การตรวจด้วยตนเองทำได้เสมอ</string>
     <string name="update_local_build">สำเนานี้บิลด์ในเครื่อง จึงอัปเดตเองไม่ได้</string>
     <string name="update_checking">กำลังตรวจหาอัปเดต…</string>
     <string name="update_failed">ตรวจหาอัปเดตไม่ได้: %1$s</string>
@@ -1818,6 +1834,13 @@
 
     <string name="sync_log_title">บันทึกการซิงค์</string>
     <string name="sync_log_empty">ยังไม่มีบันทึกการซิงค์</string>
+    <string name="sync_log_search_hint">ค้นหาตามชื่อเกมหรือชื่อไฟล์</string>
+    <string name="sync_log_filter_dest">ปลายทาง</string>
+    <string name="sync_log_filter_result">ผลลัพธ์</string>
+    <string name="sync_log_filter_all">ทั้งหมด</string>
+    <string name="sync_log_filter_success">สำเร็จ</string>
+    <string name="sync_log_filter_failed">ล้มเหลว</string>
+    <string name="sync_log_no_match">ไม่มีบันทึกที่ตรงตามเงื่อนไข</string>
     <string name="sync_log_run">ซิงค์</string>
     <string name="sync_log_upload">อัปโหลดแล้ว</string>
     <string name="sync_log_download">ดาวน์โหลดแล้ว</string>

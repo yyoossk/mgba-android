@@ -87,6 +87,8 @@
     <string name="saveedit_reason_size">the save size does not match the plugin</string>
     <string name="saveedit_bad_value">\"%1$s\" must be a number from %2$d to %3$d</string>
     <string name="saveedit_range">%1$d - %2$d</string>
+    <string name="saveedit_pick_min">Min (%1$d)</string>
+    <string name="saveedit_pick_max">Max (%1$d)</string>
     <string name="saveedit_value_now">Value: %1$d</string>
     <string name="saveedit_imported">Imported \"%1$s\"</string>
     <string name="saveedit_checksum_ok">Checksum: OK</string>
@@ -119,6 +121,7 @@
     <string name="profile_name_empty">Enter a name</string>
     <string name="save_imported">Battery save imported (the previous save was kept as a backup)</string>
     <string name="save_import_failed">Could not import</string>
+    <string name="save_import_wrong_size">That file is not the right size for this game’s save data</string>
     <string name="save_exported">Exported</string>
     <string name="save_export_failed">Could not export (no save yet)</string>
 
@@ -585,6 +588,10 @@
     <string name="overrides_set">Imported (tap to change or delete)</string>
     <string name="overrides_summary">mGBA per-game overrides (save type, peripherals)</string>
     <string name="patch_apply_failed">Could not apply patch: %1$s</string>
+    <string name="load_stage_check">Checking the patch…</string>
+    <string name="load_stage_apply">Applying the patch…</string>
+    <string name="load_stage_read">Reading the ROM…</string>
+    <string name="load_stage_core">Loading the game…</string>
     <string name="printer_saved">Saved the printed picture (%1$s)</string>
     <string name="record_failed">Could not save the recording %1$s</string>
     <string name="record_saved">Recording saved (%1$s)</string>
@@ -1086,6 +1093,7 @@
     <string name="pgm_tiltInvX_title">Tilt: invert left/right</string>
     <string name="pgm_tiltInvY_title">Tilt: invert forward/back</string>
     <string name="pgm_tiltGain_title">Tilt strength (MBC7, Kirby Tilt \'n\' Tumble, etc.)</string>
+    <string name="pgm_gyroGain_title">Gyro strength (WarioWare Twisted, etc.)</string>
     <string name="pgm_cat_5952">Patches / cheats / saves</string>
     <string name="pgm_patches_title">Patches (ips / ups / bps / xdelta / aps / ppf / rup, multiple allowed)</string>
     <string name="pgm_cheats_title">Cheats</string>
@@ -1459,6 +1467,12 @@
     <string name="ereader_burst_shoot">Shoot next</string>
     <string name="ereader_burst_done">Done</string>
     <string name="menu_camera_album">Save Pocket Camera photos to the gallery</string>
+    <string name="camera_album_title">Pocket Camera album</string>
+    <string name="camera_album_export">Save to gallery</string>
+    <string name="menu_sensor_center">Calibrate sensor center</string>
+    <string name="menu_sensor_center_reset">Reset sensor center</string>
+    <string name="sensor_center_done">Sensor center set to the current position.</string>
+    <string name="sensor_center_reset_done">Sensor center reset.</string>
     <string name="camera_album_none">No photos found in the save.</string>
     <string name="camera_album_saved">Saved %1$d photos to Pictures/mGBA.</string>
     <string name="solar_camera_ask">This device has no light sensor. The camera\'s brightness is used for the solar sensor instead.</string>
@@ -1505,6 +1519,8 @@
     <string name="pg_updateAuto_summary">Looks at GitHub at most once every 6 hours. A new version is downloaded in the background, then you\'re asked before it\'s installed</string>
     <string name="pg_updateWifiOnly_title">Download automatically only on Wi-Fi</string>
     <string name="pg_updateWifiOnly_summary">On mobile data, you\'re only told that a new version exists</string>
+    <string name="pg_updateCheckWifiOnly_title">Check automatically only on Wi-Fi</string>
+    <string name="pg_updateCheckWifiOnly_summary">On mobile data, the automatic check waits until the next launch on Wi-Fi. You can still check manually on any connection</string>
     <string name="update_local_build">This copy was built locally, so it can\'t update itself</string>
     <string name="update_checking">Checking for updates…</string>
     <string name="update_failed">Couldn\'t check for updates: %1$s</string>
@@ -1847,6 +1863,13 @@
 
     <string name="sync_log_title">Sync log</string>
     <string name="sync_log_empty">No syncs recorded yet</string>
+    <string name="sync_log_search_hint">Search by game or file name</string>
+    <string name="sync_log_filter_dest">Destination</string>
+    <string name="sync_log_filter_result">Result</string>
+    <string name="sync_log_filter_all">All</string>
+    <string name="sync_log_filter_success">Succeeded</string>
+    <string name="sync_log_filter_failed">Failed</string>
+    <string name="sync_log_no_match">No records match the conditions</string>
     <string name="sync_log_run">Sync</string>
     <string name="sync_log_upload">Uploaded</string>
     <string name="sync_log_download">Downloaded</string>

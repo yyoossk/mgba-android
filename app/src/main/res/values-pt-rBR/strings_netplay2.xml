@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reconnect_title">Conexão perdida</string>
+    <string name="reconnect_msg">Reconectando automaticamente. Tentativa %1$d de %2$d, em %3$d s.</string>
+    <string name="reconnect_trying">Reconectando automaticamente (tentativa %1$d de %2$d)…</string>
+    <string name="reconnect_done">Reconectado</string>
+    <string name="reconnect_stop">Parar</string>
+    <string name="qrscan_title">Escanear o QR Code de um amigo</string>
+    <string name="qrscan_hint">Aponte a câmera para o QR Code</string>
+    <string name="qrscan_denied">É necessária permissão da câmera para escanear QR Codes</string>
+    <string name="friend_nickname">Apelido</string>
+    <string name="friend_memo">Nota</string>
+    <string name="relay_unmeasured">Não foi possível medir %1$s. Ele será usado mesmo assim.</string>
+</resources>

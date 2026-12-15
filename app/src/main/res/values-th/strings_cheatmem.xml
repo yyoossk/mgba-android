@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cheat_group">กลุ่ม</string>
+    <string name="cheat_group_hint">ชื่อกลุ่ม (โฟลเดอร์)</string>
+    <string name="cheat_group_pick">เลือกกลุ่มที่มีอยู่</string>
+    <string name="cheat_group_none">(ไม่มีกลุ่ม)</string>
+    <string name="cheat_export_dropped_group">สูตรโกง %1$d รายการมีกลุ่มที่รูปแบบ libretro เก็บไม่ได้ จึงไม่รวมในการส่งออก</string>
+    <string name="cheat_transfer_export">ส่งออกเพื่อโอนย้าย</string>
+    <string name="cheat_transfer_import">นำเข้าไฟล์โอนย้าย</string>
+    <string name="cheat_transfer_add">เพิ่ม</string>
+    <string name="cheat_transfer_confirm">เพิ่มสูตรโกง %1$d รายการจากไฟล์ไปยังสูตรโกงของเกมนี้หรือไม่? ลำดับและกลุ่มจะคงตามไฟล์</string>
+    <string name="cheat_transfer_bad">ไฟล์นี้ไม่ใช่ไฟล์สูตรโกงที่แอปนี้อ่านได้ ไม่ได้นำเข้าอะไรเลย</string>
+    <string name="cheat_transfer_done">นำเข้าสูตรโกง %1$d รายการแล้ว</string>
+    <string name="mv_pattern_hint">รูปแบบไบต์ (เลขฐานสิบหก, ?? = อะไรก็ได้)</string>
+    <string name="mv_pattern_search">ค้นหาในพื้นที่</string>
+    <string name="mv_pattern_bad">ใส่ไบต์เป็นเลขฐานสิบหก เช่น 3F A0 ?? C1</string>
+    <string name="mv_pattern_none">ไม่พบที่ตรงกันในพื้นที่นี้</string>
+    <string name="mv_pattern_searching">กำลังค้นหา…</string>
+    <string name="mv_pattern_pos">รายการที่ %1$d จาก %2$d: %3$s</string>
+    <string name="mv_pattern_too_many">พบมากเกินไป หยุดที่ %1$d รายการ</string>
+    <string name="mv_write">เขียนค่า</string>
+    <string name="mv_write_size">ขนาด: %1$d ไบต์</string>
+    <string name="mv_write_confirm">เขียน %3$d ไปที่ที่อยู่ %1$s (ปัจจุบัน %2$d, %4$d ไบต์)? การเขียนลงหน่วยความจำอาจทำให้เกมค้างหรือปิดตัวลง</string>
+    <string name="mv_write_done">เขียนค่าแล้ว</string>
+    <string name="mv_write_no_game">ไม่มีเกมกำลังทำงานอยู่ จึงเขียนไม่ได้</string>
+    <string name="mv_bookmark_add">เพิ่มบุ๊กมาร์ก</string>
+    <string name="mv_bookmarks">บุ๊กมาร์ก</string>
+    <string name="mv_bookmark_name">ชื่อบุ๊กมาร์ก</string>
+    <string name="mv_bookmark_added">เพิ่มบุ๊กมาร์กแล้ว</string>
+    <string name="mv_bookmark_none">ยังไม่มีบุ๊กมาร์ก</string>
+    <string name="cheat_held">เฉพาะขณะกดค้าง</string>
+    <string name="cheat_held_note">ใช้ได้เฉพาะโค้ดที่แพตช์ข้อมูลเกมเท่านั้น (Game Genie หรือโค้ดดิบไปยังพื้นที่ ROM) โค้ดที่เขียนลงหน่วยความจำจะคงค่าที่เขียนไว้หลังปล่อย จึงใช้แบบนี้ไม่ได้</string>
+    <string name="cheat_btn_up">ขึ้น</string>
+    <string name="cheat_btn_down">ลง</string>
+    <string name="cheat_btn_left">ซ้าย</string>
+    <string name="cheat_btn_right">ขวา</string>
+    <string name="cheat_transfer_presets">จะบันทึกอีก %1$d ชุด</string>
+    <string name="cheat_format">รูปแบบ</string>
+    <string name="cheat_format_auto">อัตโนมัติ</string>
+    <string name="cheat_format_gameshark">GameShark</string>
+    <string name="cheat_format_par">Action Replay</string>
+    <string name="cheat_format_codebreaker">CodeBreaker</string>
+    <string name="cheat_format_gamegenie">Game Genie</string>
+    <string name="cheat_format_vba">ดิบ (VBA)</string>
+    <string name="cheat_format_detected">รูปแบบที่ตรวจพบ: %1$s</string>
+    <string name="cheat_format_unknown">ไม่สามารถระบุรูปแบบได้</string>
+    <string name="mv_watch_add">เพิ่มในรายการเฝ้าดู</string>
+    <string name="mv_watch_added">เพิ่มในรายการเฝ้าดูแล้ว</string>
+    <string name="mv_watch_limit">รายการเฝ้าดูเต็มแล้ว (สูงสุด %1$d)</string>
+    <string name="mv_export">ส่งออกหน่วยความจำ</string>
+    <string name="mv_export_length">ความยาว (ไบต์)</string>
+    <string name="mv_export_done">ส่งออกหน่วยความจำแล้ว</string>
+    <string name="mv_export_failed">ส่งออกไม่สำเร็จ</string>
+    <string name="mv_export_bad">ตรวจสอบที่อยู่และความยาว</string>
+</resources>

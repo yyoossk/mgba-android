@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_manage_title">截圖與錄影</string>
+    <string name="menu_missing_games">找不到的遊戲</string>
+    <string name="media_section_shots">截圖</string>
+    <string name="media_section_movies">錄影</string>
+    <string name="media_empty">還沒有截圖或錄影</string>
+    <string name="media_delete_confirm">要刪除「%1$s」嗎？</string>
+    <string name="media_deleted">已刪除</string>
+    <string name="media_open_failed">無法開啟</string>
+    <string name="missing_note">這些遊戲顯示在遊戲庫中，但找不到其檔案。每次開啟此畫面時都會重新檢查。</string>
+    <string name="missing_empty">沒有找不到的遊戲</string>
+    <string name="missing_checking">正在檢查…</string>
+    <string name="missing_remove">從清單中移除</string>
+    <string name="missing_remove_confirm">要將「%1$s」從清單中移除嗎？（存檔等資料不會被刪除）</string>
+    <string name="missing_removed">已從清單中移除</string>
+    <string name="missing_rescan">重新尋找</string>
+    <string name="missing_from_folder">資料夾中的遊戲</string>
+    <string name="pg_screenshotStamp_title">在截圖中加入遊戲名</string>
+    <string name="pg_screenshotStamp_summary">在每張截圖的角落小字加入遊戲名和日期時間</string>
+    <string name="media_make_gif">製作 GIF</string>
+    <string name="media_gif_start">開始（秒）</string>
+    <string name="media_gif_length">長度（秒）</string>
+    <string name="media_gif_size">大小</string>
+    <string name="media_gif_size_full">原始大小</string>
+    <string name="media_gif_size_half">一半大小</string>
+    <string name="media_gif_creating">正在製作 GIF…</string>
+    <string name="media_gif_progress">%1$d / %2$d 幀</string>
+    <string name="media_gif_failed">無法製作 GIF</string>
+</resources>

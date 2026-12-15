@@ -922,6 +922,12 @@ func _build_entry(entry: Dictionary):
 	plate_mat.set_shader_parameter("half_w", data["hw"])
 	plate_mat.set_shader_parameter("albedo_tex", await _label_texture(entry, float(data["label_aspect"])))
 	plate.material_override = plate_mat
+	# ポケットカメラは名札ラベルが表のテクスチャに最初から入っている。
+	# ラベルの板を重ねると、名札の上にラベルの絵や名前の板が貼られてしまう
+	# ため、カメラの形では板を見せない。板自体は複製処理（_make_clone が
+	# 子 0 番を前提にする）のために残す
+	if mesh_id.begins_with("gb_camera"):
+		plate.visible = false
 	mi.add_child(plate)
 	return {"mi": mi, "hmm": float(data["hmm"]), "wmm": float(data["wmm"]),
 		"ai": float(data["ai"]),

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_destinations_title">Sync folder destinations</string>
+    <string name="folder_add_dest">Add a destination</string>
+    <string name="folder_dest_change">Change folder</string>
+    <string name="folder_dest_enable">Enable</string>
+    <string name="folder_dest_disable">Disable</string>
+    <string name="folder_dest_remove">Remove</string>
+    <string name="folder_dest_remove_title">Remove destination</string>
+    <string name="folder_dest_remove_msg">Remove \"%1$s\" from the sync destinations? The files inside the folder will not be deleted.</string>
+    <string name="folder_dest_off"> (disabled)</string>
+    <string name="sync_game_destinations">Choose sync destinations</string>
+    <string name="sync_state_partial">Not synced to some destinations</string>
+</resources>

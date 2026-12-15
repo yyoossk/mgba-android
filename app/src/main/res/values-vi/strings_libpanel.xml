@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="libpanel_tab_resume">Tiếp tục</string>
+    <string name="libpanel_tab_sync">Đồng bộ</string>
+    <string name="libpanel_resume">Chơi tiếp</string>
+    <string name="libpanel_recent">Đã chơi gần đây</string>
+    <string name="libpanel_no_history">Chưa chơi game nào</string>
+    <string name="libpanel_sync_never">Chưa đồng bộ</string>
+    <string name="libpanel_conflicts">%1$d xung đột chưa được giải quyết</string>
+    <string name="libpanel_tab_update">Cập nhật</string>
+    <string name="libpanel_tab_saves">Dữ liệu lưu</string>
+    <string name="libpanel_no_selection">Chưa chọn game trong thư viện</string>
+    <string name="libpanel_backup_now">Sao lưu ngay</string>
+    <string name="libpanel_save_title">Lưu pin</string>
+    <string name="libpanel_backups_count">%1$d bản sao lưu</string>
+    <string name="libpanel_search_clear">Xóa</string>
+    <string name="libpanel_tab_organize">Sắp xếp</string>
+    <string name="libpanel_tab_sort">Thứ tự &amp; bộ lọc</string>
+    <string name="libpanel_sort_unavailable">Thứ tự và bộ lọc được thay đổi ở màn hình trên</string>
+    <string name="libpanel_unhide">Bỏ ẩn</string>
+    <string name="libpanel_tab_plugins">Plugin và bản vá</string>
+    <string name="libpanel_tab_shortcuts">Lối tắt</string>
+    <string name="libpanel_tab_rename">Tên hiển thị</string>
+    <string name="libpanel_tab_nettest">Kiểm tra kết nối</string>
+    <string name="libpanel_tab_covers">Bìa</string>
+    <string name="libpanel_tab_states">Ảnh trạng thái</string>
+    <string name="libpanel_col_reorder">Sắp xếp lại trong %1$s</string>
+    <string name="libpanel_cheat_name">Tên</string>
+    <string name="libpanel_cheat_codes">Mã</string>
+    <string name="libpanel_state_note">Chạm vào một trạng thái để bắt đầu game từ đó</string>
+    <string name="libpanel_state_none">Không có trạng thái đã lưu</string>
+    <string name="libpanel_cover_default">Bìa mặc định</string>
+    <string name="libpanel_cover_set">Đặt làm bìa</string>
+    <string name="libpanel_cover_now">Bìa: %1$s</string>
+    <string name="libpanel_net_relay">Máy chủ chuyển tiếp</string>
+    <string name="libpanel_net_method">Cách kết nối</string>
+    <string name="libpanel_net_test">Kiểm tra kết nối</string>
+    <string name="libpanel_net_testing">Đang kiểm tra…</string>
+    <string name="libpanel_net_ok">Đã kết nối: %1$s (%2$d ms)</string>
+    <string name="libpanel_net_ng">Không thể kết nối</string>
+    <string name="libpanel_net_unset">Chưa đặt máy chủ chuyển tiếp</string>
+    <string name="libpanel_rename_now">Tên hiện tại: %1$s</string>
+    <string name="libpanel_remove">Gỡ bỏ</string>
+    <string name="libpanel_fav_reorder">Sắp xếp lại mục yêu thích</string>
+    <string name="libpanel_sync_running_title">Đang đồng bộ…</string>
+    <string name="libpanel_sync_counts">%1$d / %2$d tệp</string>
+</resources>

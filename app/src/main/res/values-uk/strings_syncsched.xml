@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_sched_title">Синхронізація за розкладом</string>
+    <string name="sync_sched_summary_off">Не заплановано</string>
+    <string name="sync_sched_summary_on">Щодня о %1$s</string>
+    <string name="sync_sched_enable_title">Синхронізувати у визначений час</string>
+    <string name="sync_sched_enable_summary">У визначений час синхронізує всі налаштовані місця призначення так само, як «Синхронізувати зараз».</string>
+    <string name="sync_sched_time_title">Час</string>
+</resources>

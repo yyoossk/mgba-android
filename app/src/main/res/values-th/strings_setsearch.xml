@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_search_title">ค้นหาการตั้งค่า</string>
+    <string name="settings_search_hint">พิมพ์คำเพื่อค้นหาการตั้งค่า</string>
+    <string name="settings_search_empty">ไม่พบการตั้งค่า</string>
+    <string name="settings_reset_item_msg">รีเซ็ตการตั้งค่านี้เป็นค่าเริ่มต้นหรือไม่? ไม่สามารถยกเลิกได้</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setpreview_guide">ตัวอย่างหน้าจอเกมด้วยการตั้งค่าปัจจุบัน ใช้เป็นแนวทางเท่านั้น</string>
+    <string name="setpreview_fx_not_shown">เอฟเฟ็กต์หน้าจอนี้ไม่แสดงในตัวอย่าง</string>
+    <string name="setpreview_no_image">ยังไม่มีภาพหน้าจอ จึงแสดงลวดลายตัวอย่าง</string>
+</resources>

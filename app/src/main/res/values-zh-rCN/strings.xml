@@ -87,6 +87,8 @@
     <string name="saveedit_reason_size">存档大小与插件不符</string>
     <string name="saveedit_bad_value">“%1$s”必须是 %2$d 到 %3$d 之间的数字</string>
     <string name="saveedit_range">%1$d - %2$d</string>
+    <string name="saveedit_pick_min">最小（%1$d）</string>
+    <string name="saveedit_pick_max">最大（%1$d）</string>
     <string name="saveedit_value_now">值：%1$d</string>
     <string name="saveedit_imported">已导入“%1$s”</string>
     <string name="saveedit_checksum_ok">校验和：正确</string>
@@ -119,6 +121,7 @@
     <string name="profile_name_empty">请输入名称</string>
     <string name="save_imported">已导入电池存档（之前的存档已保留在备份中）</string>
     <string name="save_import_failed">无法导入</string>
+    <string name="save_import_wrong_size">该文件的大小与此游戏的存档数据不符</string>
     <string name="save_exported">已导出</string>
     <string name="save_export_failed">无法导出（还没有存档）</string>
 
@@ -585,6 +588,10 @@
     <string name="overrides_set">已导入（点击更改或删除）</string>
     <string name="overrides_summary">mGBA 的逐游戏设置（存档类型、外设）</string>
     <string name="patch_apply_failed">无法应用补丁：%1$s</string>
+    <string name="load_stage_check">正在检查补丁…</string>
+    <string name="load_stage_apply">正在应用补丁…</string>
+    <string name="load_stage_read">正在读取 ROM…</string>
+    <string name="load_stage_core">正在加载游戏…</string>
     <string name="printer_saved">已保存打印的图片（%1$s）</string>
     <string name="record_failed">无法保存录像 %1$s</string>
     <string name="record_saved">已保存录像（%1$s）</string>
@@ -1086,6 +1093,7 @@
     <string name="pgm_tiltInvX_title">倾斜：反转左右</string>
     <string name="pgm_tiltInvY_title">倾斜：反转前后</string>
     <string name="pgm_tiltGain_title">倾斜强度（MBC7、滚滚卡比等）</string>
+    <string name="pgm_gyroGain_title">旋转强度（WarioWare Twisted 等）</string>
     <string name="pgm_cat_5952">补丁、金手指、存档</string>
     <string name="pgm_patches_title">补丁（ips / ups / bps / xdelta / aps / ppf / rup，可多个）</string>
     <string name="pgm_cheats_title">金手指</string>
@@ -1459,6 +1467,12 @@
     <string name="ereader_burst_shoot">拍下一张</string>
     <string name="ereader_burst_done">完成</string>
     <string name="menu_camera_album">把口袋相机的照片保存到相册</string>
+    <string name="camera_album_title">口袋相机相册</string>
+    <string name="camera_album_export">保存到相册</string>
+    <string name="menu_sensor_center">校准传感器中心</string>
+    <string name="menu_sensor_center_reset">重置传感器中心</string>
+    <string name="sensor_center_done">已将当前姿势设为中心。</string>
+    <string name="sensor_center_reset_done">传感器中心已重置。</string>
     <string name="camera_album_none">存档中没有照片。</string>
     <string name="camera_album_saved">已将 %1$d 张保存到 Pictures/mGBA。</string>
     <string name="solar_camera_ask">此设备没有光线传感器，将用相机亮度代替太阳传感器。</string>
@@ -1505,6 +1519,8 @@
     <string name="pg_updateAuto_summary">最多每 6 小时查看一次 GitHub。新版本在后台下载，安装前会询问</string>
     <string name="pg_updateWifiOnly_title">仅在 Wi-Fi 下自动下载</string>
     <string name="pg_updateWifiOnly_summary">使用移动数据时只提示有新版本</string>
+    <string name="pg_updateCheckWifiOnly_title">仅在 Wi-Fi 下自动检查</string>
+    <string name="pg_updateCheckWifiOnly_summary">使用移动数据时不检查，下次在 Wi-Fi 下启动时再检查。手动检查不受限制</string>
     <string name="update_local_build">这是本地构建的版本，无法自动更新</string>
     <string name="update_checking">正在检查更新…</string>
     <string name="update_failed">无法检查更新：%1$s</string>
@@ -1843,6 +1859,13 @@
 
     <string name="sync_log_title">同步记录</string>
     <string name="sync_log_empty">尚无同步记录</string>
+    <string name="sync_log_search_hint">按游戏名或文件名搜索</string>
+    <string name="sync_log_filter_dest">同步目标</string>
+    <string name="sync_log_filter_result">结果</string>
+    <string name="sync_log_filter_all">全部</string>
+    <string name="sync_log_filter_success">成功</string>
+    <string name="sync_log_filter_failed">失败</string>
+    <string name="sync_log_no_match">没有符合条件的记录</string>
     <string name="sync_log_run">同步</string>
     <string name="sync_log_upload">已上传</string>
     <string name="sync_log_download">已下载</string>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_manage_title">ภาพหน้าจอและการบันทึก</string>
+    <string name="menu_missing_games">เกมที่หาไม่พบ</string>
+    <string name="media_section_shots">ภาพหน้าจอ</string>
+    <string name="media_section_movies">การบันทึก</string>
+    <string name="media_empty">ยังไม่มีภาพหน้าจอหรือการบันทึก</string>
+    <string name="media_delete_confirm">ลบ \"%1$s\" หรือไม่?</string>
+    <string name="media_deleted">ลบแล้ว</string>
+    <string name="media_open_failed">เปิดไม่ได้</string>
+    <string name="missing_note">เกมเหล่านี้แสดงอยู่ในคลัง แต่ไม่พบไฟล์ของเกม จะมีการตรวจสอบใหม่ทุกครั้งที่เปิดหน้าจอนี้</string>
+    <string name="missing_empty">ไม่มีเกมที่หาไม่พบ</string>
+    <string name="missing_checking">กำลังตรวจสอบ…</string>
+    <string name="missing_remove">นำออกจากรายการ</string>
+    <string name="missing_remove_confirm">นำ \"%1$s\" ออกจากรายการหรือไม่? (ข้อมูลเซฟและข้อมูลอื่น ๆ จะไม่ถูกลบ)</string>
+    <string name="missing_removed">นำออกจากรายการแล้ว</string>
+    <string name="missing_rescan">ค้นหาใหม่</string>
+    <string name="missing_from_folder">จากโฟลเดอร์</string>
+    <string name="pg_screenshotStamp_title">ชื่อเกมในภาพหน้าจอ</string>
+    <string name="pg_screenshotStamp_summary">ใส่ชื่อเกมพร้อมวันที่และเวลาลงในมุมของภาพหน้าจอทุกภาพ</string>
+    <string name="media_make_gif">สร้าง GIF</string>
+    <string name="media_gif_start">เริ่ม (วินาที)</string>
+    <string name="media_gif_length">ความยาว (วินาที)</string>
+    <string name="media_gif_size">ขนาด</string>
+    <string name="media_gif_size_full">ขนาดต้นฉบับ</string>
+    <string name="media_gif_size_half">ครึ่งขนาด</string>
+    <string name="media_gif_creating">กำลังสร้าง GIF…</string>
+    <string name="media_gif_progress">%1$d / %2$d เฟรม</string>
+    <string name="media_gif_failed">สร้าง GIF ไม่ได้</string>
+</resources>

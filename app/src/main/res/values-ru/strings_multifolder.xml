@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_destinations_title">Папки назначения синхронизации</string>
+    <string name="folder_add_dest">Добавить назначение</string>
+    <string name="folder_dest_change">Сменить папку</string>
+    <string name="folder_dest_enable">Включить</string>
+    <string name="folder_dest_disable">Отключить</string>
+    <string name="folder_dest_remove">Удалить</string>
+    <string name="folder_dest_remove_title">Удалить назначение</string>
+    <string name="folder_dest_remove_msg">Убрать «%1$s» из назначений синхронизации? Файлы в папке удалены не будут.</string>
+    <string name="folder_dest_off"> (отключено)</string>
+    <string name="sync_game_destinations">Выбрать назначения синхронизации</string>
+    <string name="sync_state_partial">Не синхронизируется с некоторыми назначениями</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_sched_title">Scheduled sync</string>
+    <string name="sync_sched_summary_off">Not scheduled</string>
+    <string name="sync_sched_summary_on">Every day at %1$s</string>
+    <string name="sync_sched_enable_title">Sync at a set time</string>
+    <string name="sync_sched_enable_summary">At the set time, runs the same sync as Sync now, for every destination that is set up.</string>
+    <string name="sync_sched_time_title">Time</string>
+</resources>

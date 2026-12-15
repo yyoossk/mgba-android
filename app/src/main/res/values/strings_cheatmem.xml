@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cheat_group">Group</string>
+    <string name="cheat_group_hint">Group name (folder)</string>
+    <string name="cheat_group_pick">Choose an existing group</string>
+    <string name="cheat_group_none">(No group)</string>
+    <string name="cheat_export_dropped_group">%1$d cheat(s) had a group that the libretro format cannot carry, so it was left out of the export</string>
+    <string name="cheat_transfer_export">Export for transfer</string>
+    <string name="cheat_transfer_import">Import a transfer file</string>
+    <string name="cheat_transfer_add">Add</string>
+    <string name="cheat_transfer_confirm">Add %1$d cheat(s) from the file to this game\'s cheats? The order and groups are kept as they are in the file.</string>
+    <string name="cheat_transfer_bad">This file is not a cheat file this app can read. Nothing was imported.</string>
+    <string name="cheat_transfer_done">Imported %1$d cheat(s)</string>
+    <string name="mv_pattern_hint">Byte pattern (hex, ?? = any)</string>
+    <string name="mv_pattern_search">Search region</string>
+    <string name="mv_pattern_bad">Enter hex bytes, e.g. 3F A0 ?? C1</string>
+    <string name="mv_pattern_none">No matches in this region</string>
+    <string name="mv_pattern_searching">Searching…</string>
+    <string name="mv_pattern_pos">Match %1$d of %2$d: %3$s</string>
+    <string name="mv_pattern_too_many">Too many matches; stopped at %1$d</string>
+    <string name="mv_write">Write value</string>
+    <string name="mv_write_size">Size: %1$d byte(s)</string>
+    <string name="mv_write_confirm">Write %3$d to address %1$s (currently %2$d, %4$d byte(s))? Writing to memory can freeze or crash the game.</string>
+    <string name="mv_write_done">Wrote the value</string>
+    <string name="mv_write_no_game">No game is running, so memory can\'t be written</string>
+    <string name="mv_bookmark_add">Add bookmark</string>
+    <string name="mv_bookmarks">Bookmarks</string>
+    <string name="mv_bookmark_name">Bookmark name</string>
+    <string name="mv_bookmark_added">Bookmark added</string>
+    <string name="mv_bookmark_none">No bookmarks yet</string>
+    <string name="cheat_held">Only while held</string>
+    <string name="cheat_held_note">This is available only for codes that patch the game data (Game Genie, or raw codes into the ROM area). Codes that write to memory keep their written values after release, so they cannot be used this way.</string>
+    <string name="cheat_btn_up">Up</string>
+    <string name="cheat_btn_down">Down</string>
+    <string name="cheat_btn_left">Left</string>
+    <string name="cheat_btn_right">Right</string>
+    <string name="cheat_transfer_presets">%1$d set(s) will also be saved</string>
+    <string name="cheat_format">Format</string>
+    <string name="cheat_format_auto">Auto</string>
+    <string name="cheat_format_gameshark">GameShark</string>
+    <string name="cheat_format_par">Action Replay</string>
+    <string name="cheat_format_codebreaker">CodeBreaker</string>
+    <string name="cheat_format_gamegenie">Game Genie</string>
+    <string name="cheat_format_vba">Raw (VBA)</string>
+    <string name="cheat_format_detected">Detected format: %1$s</string>
+    <string name="cheat_format_unknown">The format could not be determined</string>
+    <string name="mv_watch_add">Add to watch</string>
+    <string name="mv_watch_added">Added to watch</string>
+    <string name="mv_watch_limit">The watchlist is full (%1$d max)</string>
+    <string name="mv_export">Export memory</string>
+    <string name="mv_export_length">Length (bytes)</string>
+    <string name="mv_export_done">Memory exported</string>
+    <string name="mv_export_failed">Export failed</string>
+    <string name="mv_export_bad">Check the address and length</string>
+</resources>

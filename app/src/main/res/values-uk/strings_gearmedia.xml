@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_manage_title">Знімки екрана та записи</string>
+    <string name="menu_missing_games">Відсутні ігри</string>
+    <string name="media_section_shots">Знімки екрана</string>
+    <string name="media_section_movies">Записи</string>
+    <string name="media_empty">Ще немає знімків екрана чи записів</string>
+    <string name="media_delete_confirm">Видалити \"%1$s\"?</string>
+    <string name="media_deleted">Видалено</string>
+    <string name="media_open_failed">Не вдалося відкрити</string>
+    <string name="missing_note">Ці ігри є в бібліотеці, але їхні файли не знайдено. Перевірка повторюється щоразу, коли відкривається цей екран.</string>
+    <string name="missing_empty">Відсутніх ігор немає</string>
+    <string name="missing_checking">Перевірка…</string>
+    <string name="missing_remove">Прибрати зі списку</string>
+    <string name="missing_remove_confirm">Прибрати \"%1$s\" зі списку? Збереження та інші дані не буде видалено.</string>
+    <string name="missing_removed">Прибрано зі списку</string>
+    <string name="missing_rescan">Шукати знову</string>
+    <string name="missing_from_folder">З папки</string>
+    <string name="pg_screenshotStamp_title">Назва гри на знімках екрана</string>
+    <string name="pg_screenshotStamp_summary">Впечатує назву гри, дату й час у кут кожного знімка екрана</string>
+    <string name="media_make_gif">Створити GIF</string>
+    <string name="media_gif_start">Початок (секунди)</string>
+    <string name="media_gif_length">Тривалість (секунди)</string>
+    <string name="media_gif_size">Розмір</string>
+    <string name="media_gif_size_full">Вихідний розмір</string>
+    <string name="media_gif_size_half">Половинний розмір</string>
+    <string name="media_gif_creating">Створення GIF…</string>
+    <string name="media_gif_progress">%1$d / %2$d кадрів</string>
+    <string name="media_gif_failed">Не вдалося створити GIF</string>
+</resources>

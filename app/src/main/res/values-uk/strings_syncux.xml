@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_conflict_where">Призначення: %1$s / %2$s</string>
+    <string name="sync_conflict_local_device">Цей пристрій (%1$s): %2$s</string>
+    <string name="sync_test_speed">Швидкість: близько %1$s/с</string>
+    <string name="sync_test_speed_failed">Швидкість: не вдалося виміряти</string>
+    <string name="sync_fix_open_settings">Відкрити налаштування</string>
+    <string name="sync_fix_notsignedin">Увійдіть у налаштуваннях синхронізації Google Диска.</string>
+    <string name="sync_fix_accountpending">Завершіть підтвердження зміни облікового запису в налаштуваннях синхронізації Google Диска.</string>
+    <string name="sync_fix_auth_cloud">Увійдіть знову в налаштуваннях синхронізації Google Диска.</string>
+    <string name="sync_fix_auth_nas">Перевірте ім\'я користувача та пароль у налаштуваннях синхронізації NAS.</string>
+    <string name="sync_fix_auth_folder">Можливо, дозвіл на папку було втрачено. Виберіть папку знову в налаштуваннях синхронізації папок.</string>
+    <string name="sync_fix_unreachable_cloud">Перевірте, чи підключено цей пристрій до інтернету.</string>
+    <string name="sync_fix_unreachable_nas">Перевірте адресу сервера та чи перебуває цей пристрій в одній мережі з NAS.</string>
+    <string name="sync_fix_unreachable_folder">Не вдалося отримати доступ до папки. Перевірте сховище або виберіть папку знову в налаштуваннях синхронізації папок.</string>
+    <string name="sync_fix_notfound_nas">Перевірте шлях до папки синхронізації в налаштуваннях синхронізації NAS.</string>
+    <string name="sync_fix_notfound_folder">Папку не знайдено. Виберіть папку знову в налаштуваннях синхронізації папок.</string>
+    <string name="sync_fix_notconfigured">Налаштуйте це призначення синхронізації в налаштуваннях.</string>
+    <string name="sync_fix_space">Звільніть місце в призначенні або видаліть старі версії з історії синхронізації.</string>
+</resources>

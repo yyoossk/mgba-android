@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setpreview_guide">Попередній перегляд екрана гри з поточними налаштуваннями. Лише для орієнтира.</string>
+    <string name="setpreview_fx_not_shown">Цей екранний ефект не відображається в попередньому перегляді.</string>
+    <string name="setpreview_no_image">Знімків екрана ще немає, тому показано зразок.</string>
+</resources>

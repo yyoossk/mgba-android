@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reconnect_title">連線已中斷</string>
+    <string name="reconnect_msg">正在自動重新連線。第 %1$d 次（共 %2$d 次），%3$d 秒後開始。</string>
+    <string name="reconnect_trying">正在自動重連（第 %1$d/%2$d 次）…</string>
+    <string name="reconnect_done">已重新連線</string>
+    <string name="reconnect_stop">停止</string>
+    <string name="qrscan_title">掃描好友 QR 碼</string>
+    <string name="qrscan_hint">將相機對準 QR 碼</string>
+    <string name="qrscan_denied">掃描 QR 碼需要相機權限</string>
+    <string name="friend_nickname">暱稱</string>
+    <string name="friend_memo">備註</string>
+    <string name="relay_unmeasured">無法測量 %1$s 的速度。仍將使用它開始。</string>
+</resources>

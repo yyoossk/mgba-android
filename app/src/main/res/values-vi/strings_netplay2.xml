@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reconnect_title">Mất kết nối</string>
+    <string name="reconnect_msg">Đang tự động kết nối lại. Lần thử %1$d / %2$d, bắt đầu sau %3$d giây.</string>
+    <string name="reconnect_trying">Đang tự động kết nối lại (lần thử %1$d / %2$d)…</string>
+    <string name="reconnect_done">Đã kết nối lại</string>
+    <string name="reconnect_stop">Dừng</string>
+    <string name="qrscan_title">Quét mã QR của bạn bè</string>
+    <string name="qrscan_hint">Hướng camera vào mã QR</string>
+    <string name="qrscan_denied">Cần quyền camera để quét mã QR</string>
+    <string name="friend_nickname">Biệt danh</string>
+    <string name="friend_memo">Ghi chú</string>
+    <string name="relay_unmeasured">Không đo được %1$s. Vẫn bắt đầu bằng máy chủ đó.</string>
+</resources>

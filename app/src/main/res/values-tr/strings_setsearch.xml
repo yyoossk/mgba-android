@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_search_title">Ayarlarda ara</string>
+    <string name="settings_search_hint">Bir ayarı bulmak için kelimeler yazın</string>
+    <string name="settings_search_empty">Ayar bulunamadı</string>
+    <string name="settings_reset_item_msg">Bu ayar varsayılan değerine sıfırlansın mı? Bu işlem geri alınamaz.</string>
+</resources>

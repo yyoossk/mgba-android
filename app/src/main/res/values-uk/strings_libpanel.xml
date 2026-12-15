@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="libpanel_tab_resume">Продовжити</string>
+    <string name="libpanel_tab_sync">Синхр.</string>
+    <string name="libpanel_resume">Продовжити гру</string>
+    <string name="libpanel_recent">Нещодавно грані</string>
+    <string name="libpanel_no_history">Ще не грано в жодну гру</string>
+    <string name="libpanel_sync_never">Ще не синхронізовано</string>
+    <string name="libpanel_conflicts">Нерозв\'язаних конфліктів: %1$d</string>
+    <string name="libpanel_tab_update">Оновлення</string>
+    <string name="libpanel_tab_saves">Збереження</string>
+    <string name="libpanel_no_selection">Гру в бібліотеці не вибрано</string>
+    <string name="libpanel_backup_now">Створити копію зараз</string>
+    <string name="libpanel_save_title">Збереження батареї</string>
+    <string name="libpanel_backups_count">Копій: %1$d</string>
+    <string name="libpanel_search_clear">Очистити</string>
+    <string name="libpanel_tab_organize">Організація</string>
+    <string name="libpanel_tab_sort">Сортування і фільтри</string>
+    <string name="libpanel_sort_unavailable">Сортування і фільтри змінюються на верхньому екрані</string>
+    <string name="libpanel_unhide">Показати</string>
+    <string name="libpanel_tab_plugins">Плагіни та патчі</string>
+    <string name="libpanel_tab_shortcuts">Ярлики</string>
+    <string name="libpanel_tab_rename">Показувана назва</string>
+    <string name="libpanel_tab_nettest">Перевірка зʼєднання</string>
+    <string name="libpanel_tab_covers">Обкладинки</string>
+    <string name="libpanel_tab_states">Фото станів</string>
+    <string name="libpanel_col_reorder">Змінити порядок у %1$s</string>
+    <string name="libpanel_cheat_name">Назва</string>
+    <string name="libpanel_cheat_codes">Коди</string>
+    <string name="libpanel_state_note">Торкніться стану, щоб запустити гру з нього</string>
+    <string name="libpanel_state_none">Немає збережених станів</string>
+    <string name="libpanel_cover_default">Обкладинка за замовчуванням</string>
+    <string name="libpanel_cover_set">Зробити обкладинкою</string>
+    <string name="libpanel_cover_now">Обкладинка: %1$s</string>
+    <string name="libpanel_net_relay">Сервер ретрансляції</string>
+    <string name="libpanel_net_method">Спосіб</string>
+    <string name="libpanel_net_test">Перевірити зʼєднання</string>
+    <string name="libpanel_net_testing">Перевірка…</string>
+    <string name="libpanel_net_ok">Підключено: %1$s (%2$d мс)</string>
+    <string name="libpanel_net_ng">Не вдалося підключитися</string>
+    <string name="libpanel_net_unset">Сервер ретрансляції не задано</string>
+    <string name="libpanel_rename_now">Поточна назва: %1$s</string>
+    <string name="libpanel_remove">Прибрати</string>
+    <string name="libpanel_fav_reorder">Змінити порядок обраного</string>
+    <string name="libpanel_sync_running_title">Синхронізація…</string>
+    <string name="libpanel_sync_counts">%1$d / %2$d файлів</string>
+</resources>

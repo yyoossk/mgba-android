@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_search_title">Pesquisar configurações</string>
+    <string name="settings_search_hint">Digite palavras para encontrar uma configuração</string>
+    <string name="settings_search_empty">Nenhuma configuração encontrada</string>
+    <string name="settings_reset_item_msg">Redefinir esta configuração para o padrão? Não é possível desfazer.</string>
+</resources>

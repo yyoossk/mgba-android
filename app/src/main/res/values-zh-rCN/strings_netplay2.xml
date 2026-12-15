@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reconnect_title">连接已断开</string>
+    <string name="reconnect_msg">正在自动重新连接。第 %1$d 次（共 %2$d 次），%3$d 秒后开始。</string>
+    <string name="reconnect_trying">正在自动重连（第 %1$d/%2$d 次）…</string>
+    <string name="reconnect_done">已重新连接</string>
+    <string name="reconnect_stop">停止</string>
+    <string name="qrscan_title">扫描好友二维码</string>
+    <string name="qrscan_hint">将相机对准二维码</string>
+    <string name="qrscan_denied">扫描二维码需要相机权限</string>
+    <string name="friend_nickname">昵称</string>
+    <string name="friend_memo">备注</string>
+    <string name="relay_unmeasured">无法测量 %1$s 的速度。仍将使用它开始。</string>
+</resources>

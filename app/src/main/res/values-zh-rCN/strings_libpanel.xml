@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="libpanel_tab_resume">继续</string>
+    <string name="libpanel_tab_sync">同步</string>
+    <string name="libpanel_resume">继续游玩</string>
+    <string name="libpanel_recent">最近玩过</string>
+    <string name="libpanel_no_history">还没有玩过的游戏</string>
+    <string name="libpanel_sync_never">尚未同步</string>
+    <string name="libpanel_conflicts">%1$d 个未解决的冲突</string>
+    <string name="libpanel_tab_update">更新</string>
+    <string name="libpanel_tab_saves">存档管理</string>
+    <string name="libpanel_no_selection">上面的画面中没有选中游戏</string>
+    <string name="libpanel_backup_now">立即备份</string>
+    <string name="libpanel_save_title">电池存档</string>
+    <string name="libpanel_backups_count">%1$d 个备份</string>
+    <string name="libpanel_search_clear">清除</string>
+    <string name="libpanel_tab_organize">整理</string>
+    <string name="libpanel_tab_sort">排序与筛选</string>
+    <string name="libpanel_sort_unavailable">排序和筛选请在上方屏幕更改</string>
+    <string name="libpanel_unhide">取消隐藏</string>
+    <string name="libpanel_tab_plugins">插件与补丁</string>
+    <string name="libpanel_tab_shortcuts">快捷方式</string>
+    <string name="libpanel_tab_rename">显示名称</string>
+    <string name="libpanel_tab_nettest">连接测试</string>
+    <string name="libpanel_tab_covers">封面</string>
+    <string name="libpanel_tab_states">存档截图</string>
+    <string name="libpanel_col_reorder">在 %1$s 内重新排序</string>
+    <string name="libpanel_cheat_name">名称</string>
+    <string name="libpanel_cheat_codes">代码</string>
+    <string name="libpanel_state_note">点按一个存档即可从该状态启动游戏</string>
+    <string name="libpanel_state_none">没有存档</string>
+    <string name="libpanel_cover_default">默认封面</string>
+    <string name="libpanel_cover_set">设为封面</string>
+    <string name="libpanel_cover_now">封面：%1$s</string>
+    <string name="libpanel_net_relay">中继服务器</string>
+    <string name="libpanel_net_method">连接方式</string>
+    <string name="libpanel_net_test">测试连接</string>
+    <string name="libpanel_net_testing">正在测试…</string>
+    <string name="libpanel_net_ok">已连接：%1$s（%2$d 毫秒）</string>
+    <string name="libpanel_net_ng">无法连接</string>
+    <string name="libpanel_net_unset">未设置中继服务器</string>
+    <string name="libpanel_rename_now">当前名称：%1$s</string>
+    <string name="libpanel_remove">移除</string>
+    <string name="libpanel_fav_reorder">重新排列收藏</string>
+    <string name="libpanel_sync_running_title">正在同步…</string>
+    <string name="libpanel_sync_counts">%1$d / %2$d 个文件</string>
+</resources>

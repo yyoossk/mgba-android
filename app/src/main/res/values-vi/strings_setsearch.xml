@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_search_title">Tìm kiếm cài đặt</string>
+    <string name="settings_search_hint">Nhập từ để tìm một cài đặt</string>
+    <string name="settings_search_empty">Không tìm thấy cài đặt</string>
+    <string name="settings_reset_item_msg">Đặt lại cài đặt này về giá trị mặc định? Không thể hoàn tác.</string>
+</resources>

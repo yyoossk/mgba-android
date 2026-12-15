@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setpreview_guide">Preview of the game screen with the current settings. It is a guide only.</string>
+    <string name="setpreview_fx_not_shown">This screen effect is not shown in the preview.</string>
+    <string name="setpreview_no_image">No screenshot yet, so a sample pattern is shown.</string>
+</resources>

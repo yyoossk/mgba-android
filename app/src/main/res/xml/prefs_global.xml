@@ -67,6 +67,7 @@
             <SwitchPreferenceCompat app:key="showStats" app:title="@string/pg_showStats_title" app:defaultValue="false" />
             <SwitchPreferenceCompat app:key="lightOverlay" app:title="@string/pg_lightOverlay_title" app:summary="@string/pg_lightOverlay_summary" app:defaultValue="true" />
             <ListPreference app:key="screenshotScale" app:title="@string/pg_screenshotScale_title" app:entries="@array/shotscale_entries" app:entryValues="@array/shotscale_values" app:defaultValue="2" app:useSimpleSummaryProvider="true" />
+            <SwitchPreferenceCompat app:key="screenshotStamp" app:title="@string/pg_screenshotStamp_title" app:summary="@string/pg_screenshotStamp_summary" app:defaultValue="false" />
             <ListPreference app:key="oledBlack" app:title="@string/pg_oledBlack_title" app:summary="@string/pg_oledBlack_summary" app:entries="@array/oledblack_entries" app:entryValues="@array/oledblack_values" app:defaultValue="auto" app:useSimpleSummaryProvider="true" />
             <SwitchPreferenceCompat app:key="pixelShift" app:title="@string/pg_pixelShift_title" app:summary="@string/pg_pixelShift_summary" app:defaultValue="false" />
         </PreferenceCategory>
@@ -218,6 +219,12 @@
             <SwitchPreferenceCompat app:key="saveAsync" app:title="@string/pg_saveAsync_title" app:summary="@string/pg_saveAsync_summary" app:defaultValue="true" />
         </PreferenceCategory>
     </PreferenceScreen>
+    <PreferenceScreen app:key="scr_sync_schedule" app:title="@string/sync_sched_title" app:summary="@string/sync_sched_summary_off">
+        <PreferenceCategory app:title="@string/sync_sched_title">
+            <SwitchPreferenceCompat app:key="syncScheduleEnabled" app:title="@string/sync_sched_enable_title" app:summary="@string/sync_sched_enable_summary" app:defaultValue="false" app:persistent="false" />
+            <Preference app:key="syncScheduleTime" app:title="@string/sync_sched_time_title" />
+        </PreferenceCategory>
+    </PreferenceScreen>
     <PreferenceScreen app:key="scr_cloud" app:title="@string/pg_scr_cloud_title" app:summary="@string/pg_scr_cloud_summary">
         <PreferenceCategory app:title="@string/pg_cat_cloud">
             <Preference app:key="cloudSyncNow" app:title="@string/cloud_now_title" />
@@ -296,6 +303,7 @@
     <PreferenceScreen app:key="scr_folder" app:title="@string/folder_screen_title" app:summary="@string/folder_screen_summary">
         <PreferenceCategory app:title="@string/folder_screen_title">
             <Preference app:key="folderSelect" app:title="@string/folder_select_title" />
+            <Preference app:key="folderDestinations" app:title="@string/folder_destinations_title" />
             <SwitchPreferenceCompat app:key="folderAuto" app:title="@string/nas_auto_title" app:summary="@string/nas_auto_summary" app:defaultValue="true" app:persistent="false" />
             <SwitchPreferenceCompat app:key="folderSyncSaves" app:title="@string/sync_cat_saves" app:defaultValue="true" app:persistent="false" />
             <SwitchPreferenceCompat app:key="folderSyncStates" app:title="@string/sync_cat_states" app:defaultValue="true" app:persistent="false" />
@@ -425,6 +433,7 @@
         <Preference app:key="updateLastCheck" app:title="@string/update_last_title" app:selectable="false" />
         <SwitchPreferenceCompat app:key="updateAuto" app:title="@string/pg_updateAuto_title" app:summary="@string/pg_updateAuto_summary" app:defaultValue="true" />
         <SwitchPreferenceCompat app:key="updateWifiOnly" app:title="@string/pg_updateWifiOnly_title" app:summary="@string/pg_updateWifiOnly_summary" app:defaultValue="true" app:dependency="updateAuto" />
+        <SwitchPreferenceCompat app:key="updateCheckWifiOnly" app:title="@string/pg_updateCheckWifiOnly_title" app:summary="@string/pg_updateCheckWifiOnly_summary" app:defaultValue="true" app:dependency="updateAuto" />
     </PreferenceScreen>
     <Preference app:key="resetAll" app:title="@string/pg_resetAll_title" app:summary="@string/pg_resetAll_summary" />
 

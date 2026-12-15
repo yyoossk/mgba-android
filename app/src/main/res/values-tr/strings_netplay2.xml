@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reconnect_title">Bağlantı koptu</string>
+    <string name="reconnect_msg">Otomatik olarak yeniden bağlanılıyor. Deneme %1$d / %2$d, %3$d sn içinde başlayacak.</string>
+    <string name="reconnect_trying">Otomatik yeniden bağlanma (deneme %1$d / %2$d)…</string>
+    <string name="reconnect_done">Yeniden bağlandı</string>
+    <string name="reconnect_stop">Durdur</string>
+    <string name="qrscan_title">Arkadaş QR kodunu tara</string>
+    <string name="qrscan_hint">Kamerayı QR koduna doğrultun</string>
+    <string name="qrscan_denied">QR kodlarını taramak için kamera izni gerekir</string>
+    <string name="friend_nickname">Takma ad</string>
+    <string name="friend_memo">Not</string>
+    <string name="relay_unmeasured">%1$s ölçülemedi. Yine de bu sunucuyla başlanacak.</string>
+</resources>

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cheat_group">Grupo</string>
+    <string name="cheat_group_hint">Nome do grupo (pasta)</string>
+    <string name="cheat_group_pick">Escolher um grupo existente</string>
+    <string name="cheat_group_none">(Sem grupo)</string>
+    <string name="cheat_export_dropped_group">%1$d cheat(s) tinham um grupo que o formato libretro não pode carregar, então ele ficou fora da exportação</string>
+    <string name="cheat_transfer_export">Exportar para transferência</string>
+    <string name="cheat_transfer_import">Importar arquivo de transferência</string>
+    <string name="cheat_transfer_add">Adicionar</string>
+    <string name="cheat_transfer_confirm">Adicionar %1$d cheat(s) do arquivo aos cheats deste jogo? A ordem e os grupos são mantidos como estão no arquivo.</string>
+    <string name="cheat_transfer_bad">Este arquivo não é um arquivo de cheats que este app consegue ler. Nada foi importado.</string>
+    <string name="cheat_transfer_done">%1$d cheat(s) importado(s)</string>
+    <string name="mv_pattern_hint">Padrão de bytes (hex, ?? = qualquer)</string>
+    <string name="mv_pattern_search">Pesquisar na região</string>
+    <string name="mv_pattern_bad">Digite bytes em hex, ex. 3F A0 ?? C1</string>
+    <string name="mv_pattern_none">Nenhuma correspondência nesta região</string>
+    <string name="mv_pattern_searching">Pesquisando…</string>
+    <string name="mv_pattern_pos">Correspondência %1$d de %2$d: %3$s</string>
+    <string name="mv_pattern_too_many">Correspondências demais; parado em %1$d</string>
+    <string name="mv_write">Escrever valor</string>
+    <string name="mv_write_size">Tamanho: %1$d byte(s)</string>
+    <string name="mv_write_confirm">Escrever %3$d no endereço %1$s (atual %2$d, %4$d byte(s))? Escrever na memória pode travar ou fechar o jogo.</string>
+    <string name="mv_write_done">Valor escrito</string>
+    <string name="mv_write_no_game">Nenhum jogo está rodando, não é possível escrever</string>
+    <string name="mv_bookmark_add">Adicionar marcador</string>
+    <string name="mv_bookmarks">Marcadores</string>
+    <string name="mv_bookmark_name">Nome do marcador</string>
+    <string name="mv_bookmark_added">Marcador adicionado</string>
+    <string name="mv_bookmark_none">Ainda não há marcadores</string>
+    <string name="cheat_held">Somente enquanto pressionado</string>
+    <string name="cheat_held_note">Isso está disponível apenas para códigos que corrigem os dados do jogo (Game Genie ou códigos brutos na área da ROM). Códigos que escrevem na memória mantêm os valores ao soltar, então não podem ser usados assim.</string>
+    <string name="cheat_btn_up">Cima</string>
+    <string name="cheat_btn_down">Baixo</string>
+    <string name="cheat_btn_left">Esquerda</string>
+    <string name="cheat_btn_right">Direita</string>
+    <string name="cheat_transfer_presets">%1$d conjunto(s) também serão salvos</string>
+    <string name="cheat_format">Formato</string>
+    <string name="cheat_format_auto">Automático</string>
+    <string name="cheat_format_gameshark">GameShark</string>
+    <string name="cheat_format_par">Action Replay</string>
+    <string name="cheat_format_codebreaker">CodeBreaker</string>
+    <string name="cheat_format_gamegenie">Game Genie</string>
+    <string name="cheat_format_vba">Bruto (VBA)</string>
+    <string name="cheat_format_detected">Formato detectado: %1$s</string>
+    <string name="cheat_format_unknown">Não foi possível determinar o formato</string>
+    <string name="mv_watch_add">Adicionar à observação</string>
+    <string name="mv_watch_added">Adicionado à observação</string>
+    <string name="mv_watch_limit">A lista de observação está cheia (máx. %1$d)</string>
+    <string name="mv_export">Exportar memória</string>
+    <string name="mv_export_length">Comprimento (bytes)</string>
+    <string name="mv_export_done">Memória exportada</string>
+    <string name="mv_export_failed">A exportação falhou</string>
+    <string name="mv_export_bad">Verifique o endereço e o comprimento</string>
+</resources>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_conflict_where">Destination: %1$s / %2$s</string>
+    <string name="sync_conflict_local_device">This device (%1$s): %2$s</string>
+    <string name="sync_test_speed">Speed: about %1$s/s</string>
+    <string name="sync_test_speed_failed">Speed: could not be measured</string>
+    <string name="sync_fix_open_settings">Open settings</string>
+    <string name="sync_fix_notsignedin">Sign in from the Google Drive sync settings.</string>
+    <string name="sync_fix_accountpending">Finish confirming the account switch in the Google Drive sync settings.</string>
+    <string name="sync_fix_auth_cloud">Sign in again from the Google Drive sync settings.</string>
+    <string name="sync_fix_auth_nas">Check the user name and password in the NAS sync settings.</string>
+    <string name="sync_fix_auth_folder">The folder permission may have been lost. Choose the folder again in the folder sync settings.</string>
+    <string name="sync_fix_unreachable_cloud">Check that this device is connected to the internet.</string>
+    <string name="sync_fix_unreachable_nas">Check the server address, and that this device is on the same network as the NAS.</string>
+    <string name="sync_fix_unreachable_folder">The folder could not be reached. Check the storage, or choose the folder again in the folder sync settings.</string>
+    <string name="sync_fix_notfound_nas">Check the sync folder path in the NAS sync settings.</string>
+    <string name="sync_fix_notfound_folder">The folder was not found. Choose the folder again in the folder sync settings.</string>
+    <string name="sync_fix_notconfigured">Set up this sync destination in the settings.</string>
+    <string name="sync_fix_space">Free up space at the destination, or delete old versions from the sync history.</string>
+</resources>

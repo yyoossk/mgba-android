@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_conflict_where">Hedef: %1$s / %2$s</string>
+    <string name="sync_conflict_local_device">Bu cihaz (%1$s): %2$s</string>
+    <string name="sync_test_speed">Hız: yaklaşık %1$s/sn</string>
+    <string name="sync_test_speed_failed">Hız: ölçülemedi</string>
+    <string name="sync_fix_open_settings">Ayarları aç</string>
+    <string name="sync_fix_notsignedin">Google Drive senkronizasyon ayarlarından oturum açın.</string>
+    <string name="sync_fix_accountpending">Google Drive senkronizasyon ayarlarında hesap değişikliği onayını tamamlayın.</string>
+    <string name="sync_fix_auth_cloud">Google Drive senkronizasyon ayarlarından tekrar oturum açın.</string>
+    <string name="sync_fix_auth_nas">NAS senkronizasyon ayarlarında kullanıcı adını ve parolayı kontrol edin.</string>
+    <string name="sync_fix_auth_folder">Klasör izni kaybolmuş olabilir. Klasör senkronizasyon ayarlarında klasörü yeniden seçin.</string>
+    <string name="sync_fix_unreachable_cloud">Bu cihazın internete bağlı olduğunu kontrol edin.</string>
+    <string name="sync_fix_unreachable_nas">Sunucu adresini ve bu cihazın NAS ile aynı ağda olduğunu kontrol edin.</string>
+    <string name="sync_fix_unreachable_folder">Klasöre ulaşılamadı. Depolamayı kontrol edin veya klasör senkronizasyon ayarlarında klasörü yeniden seçin.</string>
+    <string name="sync_fix_notfound_nas">NAS senkronizasyon ayarlarında senkronizasyon klasörü yolunu kontrol edin.</string>
+    <string name="sync_fix_notfound_folder">Klasör bulunamadı. Klasör senkronizasyon ayarlarında klasörü yeniden seçin.</string>
+    <string name="sync_fix_notconfigured">Bu senkronizasyon hedefini ayarlarda kurun.</string>
+    <string name="sync_fix_space">Hedefte yer açın veya senkronizasyon geçmişinden eski sürümleri silin.</string>
+</resources>

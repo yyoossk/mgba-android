@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setpreview_guide">Pré-visualização da tela do jogo com as configurações atuais. É apenas uma referência.</string>
+    <string name="setpreview_fx_not_shown">Este efeito de tela não é exibido na pré-visualização.</string>
+    <string name="setpreview_no_image">Ainda não há capturas, por isso um padrão de exemplo é exibido.</string>
+</resources>

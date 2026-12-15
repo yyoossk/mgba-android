@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_manage_title">Ekran görüntüleri ve kayıtlar</string>
+    <string name="menu_missing_games">Bulunamayan oyunlar</string>
+    <string name="media_section_shots">Ekran görüntüleri</string>
+    <string name="media_section_movies">Kayıtlar</string>
+    <string name="media_empty">Henüz ekran görüntüsü veya kayıt yok</string>
+    <string name="media_delete_confirm">\"%1$s\" silinsin mi?</string>
+    <string name="media_deleted">Silindi</string>
+    <string name="media_open_failed">Açılamadı</string>
+    <string name="missing_note">Bu oyunlar kütüphanede görünüyor ancak dosyaları bulunamadı. Bu ekran her açıldığında yeniden kontrol edilir.</string>
+    <string name="missing_empty">Bulunamayan oyun yok</string>
+    <string name="missing_checking">Kontrol ediliyor…</string>
+    <string name="missing_remove">Listeden kaldır</string>
+    <string name="missing_remove_confirm">\"%1$s\" listeden kaldırılsın mı? Kayıt verileri ve diğer veriler silinmez.</string>
+    <string name="missing_removed">Listeden kaldırıldı</string>
+    <string name="missing_rescan">Tekrar ara</string>
+    <string name="missing_from_folder">Bir klasörden</string>
+    <string name="pg_screenshotStamp_title">Ekran görüntülerinde oyun adı</string>
+    <string name="pg_screenshotStamp_summary">Her ekran görüntüsünün köşesine oyun adını, tarihi ve saati işler</string>
+    <string name="media_make_gif">GIF oluştur</string>
+    <string name="media_gif_start">Başlangıç (saniye)</string>
+    <string name="media_gif_length">Süre (saniye)</string>
+    <string name="media_gif_size">Boyut</string>
+    <string name="media_gif_size_full">Orijinal boyut</string>
+    <string name="media_gif_size_half">Yarı boyut</string>
+    <string name="media_gif_creating">GIF oluşturuluyor…</string>
+    <string name="media_gif_progress">%1$d / %2$d kare</string>
+    <string name="media_gif_failed">GIF oluşturulamadı</string>
+</resources>

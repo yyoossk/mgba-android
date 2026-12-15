@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cheat_group">Група</string>
+    <string name="cheat_group_hint">Назва групи (папка)</string>
+    <string name="cheat_group_pick">Вибрати наявну групу</string>
+    <string name="cheat_group_none">(Без групи)</string>
+    <string name="cheat_export_dropped_group">%1$d чит(ів) мали групу, яку формат libretro не може зберегти, тому її не включено в експорт</string>
+    <string name="cheat_transfer_export">Експорт для перенесення</string>
+    <string name="cheat_transfer_import">Імпорт файлу перенесення</string>
+    <string name="cheat_transfer_add">Додати</string>
+    <string name="cheat_transfer_confirm">Додати %1$d чит(ів) із файлу до читів цієї гри? Порядок і групи збережуться як у файлі.</string>
+    <string name="cheat_transfer_bad">Цей файл не є файлом читів, який може прочитати цей застосунок. Нічого не імпортовано.</string>
+    <string name="cheat_transfer_done">Імпортовано читів: %1$d</string>
+    <string name="mv_pattern_hint">Шаблон байтів (hex, ?? = будь-який)</string>
+    <string name="mv_pattern_search">Шукати в області</string>
+    <string name="mv_pattern_bad">Введіть байти в hex, наприклад 3F A0 ?? C1</string>
+    <string name="mv_pattern_none">У цій області збігів немає</string>
+    <string name="mv_pattern_searching">Пошук…</string>
+    <string name="mv_pattern_pos">Збіг %1$d з %2$d: %3$s</string>
+    <string name="mv_pattern_too_many">Забагато збігів; зупинено на %1$d</string>
+    <string name="mv_write">Записати значення</string>
+    <string name="mv_write_size">Розмір: %1$d байт</string>
+    <string name="mv_write_confirm">Записати %3$d за адресою %1$s (зараз %2$d, %4$d байт)? Запис у пам\'ять може зависнути або завершити гру.</string>
+    <string name="mv_write_done">Значення записано</string>
+    <string name="mv_write_no_game">Гра не запущена, запис неможливий</string>
+    <string name="mv_bookmark_add">Додати закладку</string>
+    <string name="mv_bookmarks">Закладки</string>
+    <string name="mv_bookmark_name">Назва закладки</string>
+    <string name="mv_bookmark_added">Закладку додано</string>
+    <string name="mv_bookmark_none">Закладок ще немає</string>
+    <string name="cheat_held">Лише поки утримується</string>
+    <string name="cheat_held_note">Це доступно лише для кодів, які виправляють дані гри (Game Genie або raw-коди в область ROM). Коди, що записують у пам\'ять, зберігають значення після відпускання, тому так використовуватися не можуть.</string>
+    <string name="cheat_btn_up">Вгору</string>
+    <string name="cheat_btn_down">Вниз</string>
+    <string name="cheat_btn_left">Вліво</string>
+    <string name="cheat_btn_right">Вправо</string>
+    <string name="cheat_transfer_presets">Також буде збережено наборів: %1$d</string>
+    <string name="cheat_format">Формат</string>
+    <string name="cheat_format_auto">Авто</string>
+    <string name="cheat_format_gameshark">GameShark</string>
+    <string name="cheat_format_par">Action Replay</string>
+    <string name="cheat_format_codebreaker">CodeBreaker</string>
+    <string name="cheat_format_gamegenie">Game Genie</string>
+    <string name="cheat_format_vba">Raw (VBA)</string>
+    <string name="cheat_format_detected">Визначено формат: %1$s</string>
+    <string name="cheat_format_unknown">Не вдалося визначити формат</string>
+    <string name="mv_watch_add">Додати до спостереження</string>
+    <string name="mv_watch_added">Додано до спостереження</string>
+    <string name="mv_watch_limit">Список спостереження заповнений (макс. %1$d)</string>
+    <string name="mv_export">Експорт пам\'яті</string>
+    <string name="mv_export_length">Довжина (байт)</string>
+    <string name="mv_export_done">Пам\'ять експортовано</string>
+    <string name="mv_export_failed">Не вдалося експортувати</string>
+    <string name="mv_export_bad">Перевірте адресу та довжину</string>
+</resources>

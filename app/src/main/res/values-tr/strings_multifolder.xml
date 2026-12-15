@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_destinations_title">Senkronizasyon klasörü hedefleri</string>
+    <string name="folder_add_dest">Hedef ekle</string>
+    <string name="folder_dest_change">Klasörü değiştir</string>
+    <string name="folder_dest_enable">Etkinleştir</string>
+    <string name="folder_dest_disable">Devre dışı bırak</string>
+    <string name="folder_dest_remove">Kaldır</string>
+    <string name="folder_dest_remove_title">Hedefi kaldır</string>
+    <string name="folder_dest_remove_msg">\"%1$s\" senkronizasyon hedeflerinden kaldırılsın mı? Klasördeki dosyalar silinmez.</string>
+    <string name="folder_dest_off"> (devre dışı)</string>
+    <string name="sync_game_destinations">Senkronizasyon hedeflerini seç</string>
+    <string name="sync_state_partial">Bazı hedeflerle senkronize edilmiyor</string>
+</resources>

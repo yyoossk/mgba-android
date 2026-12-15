@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cheat_group">Группа</string>
+    <string name="cheat_group_hint">Название группы (папка)</string>
+    <string name="cheat_group_pick">Выбрать существующую группу</string>
+    <string name="cheat_group_none">(Без группы)</string>
+    <string name="cheat_export_dropped_group">У %1$d чит(а) была группа, которую формат libretro не может сохранить, поэтому она не попала в экспорт</string>
+    <string name="cheat_transfer_export">Экспорт для переноса</string>
+    <string name="cheat_transfer_import">Импорт файла переноса</string>
+    <string name="cheat_transfer_add">Добавить</string>
+    <string name="cheat_transfer_confirm">Добавить %1$d чит(а) из файла к читам этой игры? Порядок и группы сохранятся как в файле.</string>
+    <string name="cheat_transfer_bad">Этот файл не является файлом читов, который может прочитать это приложение. Ничего не импортировано.</string>
+    <string name="cheat_transfer_done">Импортировано читов: %1$d</string>
+    <string name="mv_pattern_hint">Шаблон байтов (hex, ?? = любой)</string>
+    <string name="mv_pattern_search">Искать в области</string>
+    <string name="mv_pattern_bad">Введите байты в hex, например 3F A0 ?? C1</string>
+    <string name="mv_pattern_none">В этой области совпадений нет</string>
+    <string name="mv_pattern_searching">Поиск…</string>
+    <string name="mv_pattern_pos">Совпадение %1$d из %2$d: %3$s</string>
+    <string name="mv_pattern_too_many">Слишком много совпадений; остановлено на %1$d</string>
+    <string name="mv_write">Записать значение</string>
+    <string name="mv_write_size">Размер: %1$d байт</string>
+    <string name="mv_write_confirm">Записать %3$d по адресу %1$s (сейчас %2$d, %4$d байт)? Запись в память может зависнуть или завершить игру.</string>
+    <string name="mv_write_done">Значение записано</string>
+    <string name="mv_write_no_game">Игра не запущена, запись невозможна</string>
+    <string name="mv_bookmark_add">Добавить закладку</string>
+    <string name="mv_bookmarks">Закладки</string>
+    <string name="mv_bookmark_name">Название закладки</string>
+    <string name="mv_bookmark_added">Закладка добавлена</string>
+    <string name="mv_bookmark_none">Закладок пока нет</string>
+    <string name="cheat_held">Только пока удерживается</string>
+    <string name="cheat_held_note">Это доступно только для кодов, которые исправляют данные игры (Game Genie или raw-коды в область ROM). Коды, записывающие в память, сохраняют значения после отпускания, поэтому так использоваться не могут.</string>
+    <string name="cheat_btn_up">Вверх</string>
+    <string name="cheat_btn_down">Вниз</string>
+    <string name="cheat_btn_left">Влево</string>
+    <string name="cheat_btn_right">Вправо</string>
+    <string name="cheat_transfer_presets">Также будет сохранено наборов: %1$d</string>
+    <string name="cheat_format">Формат</string>
+    <string name="cheat_format_auto">Авто</string>
+    <string name="cheat_format_gameshark">GameShark</string>
+    <string name="cheat_format_par">Action Replay</string>
+    <string name="cheat_format_codebreaker">CodeBreaker</string>
+    <string name="cheat_format_gamegenie">Game Genie</string>
+    <string name="cheat_format_vba">Raw (VBA)</string>
+    <string name="cheat_format_detected">Определён формат: %1$s</string>
+    <string name="cheat_format_unknown">Не удалось определить формат</string>
+    <string name="mv_watch_add">Добавить в наблюдение</string>
+    <string name="mv_watch_added">Добавлено в наблюдение</string>
+    <string name="mv_watch_limit">Список наблюдения заполнен (макс. %1$d)</string>
+    <string name="mv_export">Экспорт памяти</string>
+    <string name="mv_export_length">Длина (байт)</string>
+    <string name="mv_export_done">Память экспортирована</string>
+    <string name="mv_export_failed">Не удалось экспортировать</string>
+    <string name="mv_export_bad">Проверьте адрес и длину</string>
+</resources>

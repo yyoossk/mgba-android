@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_conflict_where">ปลายทาง: %1$s / %2$s</string>
+    <string name="sync_conflict_local_device">อุปกรณ์นี้ (%1$s): %2$s</string>
+    <string name="sync_test_speed">ความเร็ว: ประมาณ %1$s/วินาที</string>
+    <string name="sync_test_speed_failed">ความเร็ว: วัดไม่ได้</string>
+    <string name="sync_fix_open_settings">เปิดการตั้งค่า</string>
+    <string name="sync_fix_notsignedin">ลงชื่อเข้าใช้จากการตั้งค่าการซิงค์ Google Drive</string>
+    <string name="sync_fix_accountpending">ยืนยันการสลับบัญชีให้เสร็จในการตั้งค่าการซิงค์ Google Drive</string>
+    <string name="sync_fix_auth_cloud">ลงชื่อเข้าใช้อีกครั้งจากการตั้งค่าการซิงค์ Google Drive</string>
+    <string name="sync_fix_auth_nas">ตรวจสอบชื่อผู้ใช้และรหัสผ่านในการตั้งค่าการซิงค์ NAS</string>
+    <string name="sync_fix_auth_folder">สิทธิ์ของโฟลเดอร์อาจหายไป เลือกโฟลเดอร์อีกครั้งในการตั้งค่าการซิงค์โฟลเดอร์</string>
+    <string name="sync_fix_unreachable_cloud">ตรวจสอบว่าอุปกรณ์นี้เชื่อมต่ออินเทอร์เน็ตอยู่</string>
+    <string name="sync_fix_unreachable_nas">ตรวจสอบที่อยู่เซิร์ฟเวอร์ และว่าอุปกรณ์นี้อยู่ในเครือข่ายเดียวกับ NAS</string>
+    <string name="sync_fix_unreachable_folder">เข้าถึงโฟลเดอร์ไม่ได้ ตรวจสอบพื้นที่จัดเก็บ หรือเลือกโฟลเดอร์อีกครั้งในการตั้งค่าการซิงค์โฟลเดอร์</string>
+    <string name="sync_fix_notfound_nas">ตรวจสอบเส้นทางโฟลเดอร์ซิงค์ในการตั้งค่าการซิงค์ NAS</string>
+    <string name="sync_fix_notfound_folder">ไม่พบโฟลเดอร์ เลือกโฟลเดอร์อีกครั้งในการตั้งค่าการซิงค์โฟลเดอร์</string>
+    <string name="sync_fix_notconfigured">ตั้งค่าปลายทางการซิงค์นี้ในการตั้งค่า</string>
+    <string name="sync_fix_space">เพิ่มพื้นที่ว่างที่ปลายทาง หรือลบเวอร์ชันเก่าออกจากประวัติการซิงค์</string>
+</resources>

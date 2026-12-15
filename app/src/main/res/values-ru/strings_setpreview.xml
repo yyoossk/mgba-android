@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setpreview_guide">Предпросмотр экрана игры с текущими настройками. Только для ориентира.</string>
+    <string name="setpreview_fx_not_shown">Этот экранный эффект не отображается в предпросмотре.</string>
+    <string name="setpreview_no_image">Скриншотов пока нет, поэтому показан образец.</string>
+</resources>

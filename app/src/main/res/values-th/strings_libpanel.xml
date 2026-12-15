@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="libpanel_tab_resume">เล่นต่อ</string>
+    <string name="libpanel_tab_sync">ซิงค์</string>
+    <string name="libpanel_resume">เล่นต่อ</string>
+    <string name="libpanel_recent">เล่นล่าสุด</string>
+    <string name="libpanel_no_history">ยังไม่ได้เล่นเกมใดเลย</string>
+    <string name="libpanel_sync_never">ยังไม่ได้ซิงค์</string>
+    <string name="libpanel_conflicts">ข้อขัดแย้งที่ยังไม่ได้รับการแก้ไข %1$d รายการ</string>
+    <string name="libpanel_tab_update">อัปเดต</string>
+    <string name="libpanel_tab_saves">จัดการเซฟ</string>
+    <string name="libpanel_no_selection">ยังไม่ได้เลือกเกมในไลบรารี</string>
+    <string name="libpanel_backup_now">สำรองข้อมูลตอนนี้</string>
+    <string name="libpanel_save_title">เซฟแบตเตอรี่</string>
+    <string name="libpanel_backups_count">ข้อมูลสำรอง %1$d รายการ</string>
+    <string name="libpanel_search_clear">ล้าง</string>
+    <string name="libpanel_tab_organize">จัดระเบียบ</string>
+    <string name="libpanel_tab_sort">เรียงลำดับและตัวกรอง</string>
+    <string name="libpanel_sort_unavailable">การเรียงลำดับและตัวกรองเปลี่ยนได้ที่จอบน</string>
+    <string name="libpanel_unhide">เลิกซ่อน</string>
+    <string name="libpanel_tab_plugins">ปลั๊กอินและแพตช์</string>
+    <string name="libpanel_tab_shortcuts">ทางลัด</string>
+    <string name="libpanel_tab_rename">ชื่อที่แสดง</string>
+    <string name="libpanel_tab_nettest">ทดสอบการเชื่อมต่อ</string>
+    <string name="libpanel_tab_covers">ปก</string>
+    <string name="libpanel_tab_states">รูปสเตต</string>
+    <string name="libpanel_col_reorder">จัดเรียงใหม่ใน %1$s</string>
+    <string name="libpanel_cheat_name">ชื่อ</string>
+    <string name="libpanel_cheat_codes">โค้ด</string>
+    <string name="libpanel_state_note">แตะสเตตเพื่อเริ่มเกมจากสเตตนั้น</string>
+    <string name="libpanel_state_none">ไม่มีสเตตที่บันทึกไว้</string>
+    <string name="libpanel_cover_default">ปกเริ่มต้น</string>
+    <string name="libpanel_cover_set">ตั้งเป็นปก</string>
+    <string name="libpanel_cover_now">ปก: %1$s</string>
+    <string name="libpanel_net_relay">เซิร์ฟเวอร์รีเลย์</string>
+    <string name="libpanel_net_method">วิธีเชื่อมต่อ</string>
+    <string name="libpanel_net_test">ทดสอบการเชื่อมต่อ</string>
+    <string name="libpanel_net_testing">กำลังทดสอบ…</string>
+    <string name="libpanel_net_ok">เชื่อมต่อได้: %1$s (%2$d ms)</string>
+    <string name="libpanel_net_ng">เชื่อมต่อไม่ได้</string>
+    <string name="libpanel_net_unset">ยังไม่ได้ตั้งค่าเซิร์ฟเวอร์รีเลย์</string>
+    <string name="libpanel_rename_now">ชื่อปัจจุบัน: %1$s</string>
+    <string name="libpanel_remove">เอาออก</string>
+    <string name="libpanel_fav_reorder">จัดเรียงรายการโปรดใหม่</string>
+    <string name="libpanel_sync_running_title">กำลังซิงค์…</string>
+    <string name="libpanel_sync_counts">%1$d / %2$d ไฟล์</string>
+</resources>

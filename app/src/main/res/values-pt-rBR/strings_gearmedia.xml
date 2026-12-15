@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_manage_title">Capturas e gravações</string>
+    <string name="menu_missing_games">Jogos não encontrados</string>
+    <string name="media_section_shots">Capturas</string>
+    <string name="media_section_movies">Gravações</string>
+    <string name="media_empty">Nenhuma captura ou gravação ainda</string>
+    <string name="media_delete_confirm">Excluir \"%1$s\"?</string>
+    <string name="media_deleted">Excluído</string>
+    <string name="media_open_failed">Não foi possível abrir</string>
+    <string name="missing_note">Estes jogos aparecem na biblioteca, mas seus arquivos não foram encontrados. Eles são verificados novamente sempre que esta tela é aberta.</string>
+    <string name="missing_empty">Nenhum jogo faltando</string>
+    <string name="missing_checking">Verificando…</string>
+    <string name="missing_remove">Remover da lista</string>
+    <string name="missing_remove_confirm">Remover \"%1$s\" da lista? Os dados salvos e outros dados não serão excluídos.</string>
+    <string name="missing_removed">Removido da lista</string>
+    <string name="missing_rescan">Procurar novamente</string>
+    <string name="missing_from_folder">De uma pasta</string>
+    <string name="pg_screenshotStamp_title">Nome do jogo nas capturas</string>
+    <string name="pg_screenshotStamp_summary">Insere o nome do jogo e a data e hora em um canto de cada captura</string>
+    <string name="media_make_gif">Criar GIF</string>
+    <string name="media_gif_start">Início (segundos)</string>
+    <string name="media_gif_length">Duração (segundos)</string>
+    <string name="media_gif_size">Tamanho</string>
+    <string name="media_gif_size_full">Tamanho original</string>
+    <string name="media_gif_size_half">Metade do tamanho</string>
+    <string name="media_gif_creating">Criando GIF…</string>
+    <string name="media_gif_progress">%1$d / %2$d quadros</string>
+    <string name="media_gif_failed">Não foi possível criar o GIF</string>
+</resources>

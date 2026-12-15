@@ -75,6 +75,8 @@
     <string name="saveedit_reason_size">o tamanho do save não corresponde ao plugin</string>
     <string name="saveedit_bad_value">“%1$s” deve ser um número de %2$d a %3$d</string>
     <string name="saveedit_range">%1$d - %2$d</string>
+    <string name="saveedit_pick_min">Mín. (%1$d)</string>
+    <string name="saveedit_pick_max">Máx. (%1$d)</string>
     <string name="saveedit_value_now">Valor: %1$d</string>
     <string name="saveedit_imported">“%1$s” importado</string>
     <string name="saveedit_checksum_ok">Checksum: correto</string>
@@ -107,6 +109,7 @@
     <string name="profile_name_empty">Digite um nome</string>
     <string name="save_imported">Save de bateria importado (o save anterior foi guardado como backup)</string>
     <string name="save_import_failed">Não foi possível importar</string>
+    <string name="save_import_wrong_size">Esse arquivo não tem o tamanho certo para os dados salvos deste jogo</string>
     <string name="save_exported">Exportado</string>
     <string name="save_export_failed">Não foi possível exportar (ainda não há save)</string>
     <string name="bios_state_set">Definida (toque para trocar ou remover)</string>
@@ -563,6 +566,10 @@
     <string name="overrides_set">Importado (toque para trocar ou excluir)</string>
     <string name="overrides_summary">Substituições por jogo do mGBA (tipo de save, periféricos)</string>
     <string name="patch_apply_failed">Não foi possível aplicar o patch: %1$s</string>
+    <string name="load_stage_check">Verificando o patch…</string>
+    <string name="load_stage_apply">Aplicando o patch…</string>
+    <string name="load_stage_read">Lendo a ROM…</string>
+    <string name="load_stage_core">Carregando o jogo…</string>
     <string name="printer_saved">Imagem impressa salva (%1$s)</string>
     <string name="record_failed">Não foi possível salvar a gravação %1$s</string>
     <string name="record_saved">Gravação salva (%1$s)</string>
@@ -1059,6 +1066,7 @@
     <string name="pgm_tiltInvX_title">Inclinação: inverter esquerda/direita</string>
     <string name="pgm_tiltInvY_title">Inclinação: inverter frente/trás</string>
     <string name="pgm_tiltGain_title">Força da inclinação (MBC7, Kirby Tilt \'n\' Tumble etc.)</string>
+    <string name="pgm_gyroGain_title">Força do giro (WarioWare Twisted etc.)</string>
     <string name="pgm_cat_5952">Patches / trapaças / saves</string>
     <string name="pgm_patches_title">Patches (ips / ups / bps / xdelta / aps / ppf / rup, vários permitidos)</string>
     <string name="pgm_cheats_title">Trapaças</string>
@@ -1432,6 +1440,12 @@
     <string name="ereader_burst_shoot">Fotografar a próxima</string>
     <string name="ereader_burst_done">Concluído</string>
     <string name="menu_camera_album">Salvar fotos da Pocket Camera na galeria</string>
+    <string name="camera_album_title">Álbum da Pocket Camera</string>
+    <string name="camera_album_export">Salvar na galeria</string>
+    <string name="menu_sensor_center">Calibrar o centro do sensor</string>
+    <string name="menu_sensor_center_reset">Redefinir o centro do sensor</string>
+    <string name="sensor_center_done">Centro do sensor definido para a posição atual.</string>
+    <string name="sensor_center_reset_done">Centro do sensor redefinido.</string>
     <string name="camera_album_none">Nenhuma foto encontrada no save.</string>
     <string name="camera_album_saved">%1$d fotos salvas em Pictures/mGBA.</string>
     <string name="solar_camera_ask">Este aparelho não tem sensor de luz. O brilho da câmera é usado no lugar do sensor solar.</string>
@@ -1478,6 +1492,8 @@
     <string name="pg_updateAuto_summary">Consulta o GitHub no máximo a cada 6 horas. A nova versão é baixada em segundo plano e você confirma antes de instalar</string>
     <string name="pg_updateWifiOnly_title">Baixar só no Wi-Fi</string>
     <string name="pg_updateWifiOnly_summary">Nos dados móveis, apenas avisa que há uma nova versão</string>
+    <string name="pg_updateCheckWifiOnly_title">Verificar automaticamente só no Wi-Fi</string>
+    <string name="pg_updateCheckWifiOnly_summary">Nos dados móveis, não verifica; fará isso na próxima vez que abrir no Wi-Fi. A verificação manual funciona sempre</string>
     <string name="update_local_build">Esta cópia foi compilada localmente e não pode se atualizar</string>
     <string name="update_checking">Verificando atualizações…</string>
     <string name="update_failed">Não foi possível verificar: %1$s</string>
@@ -1818,6 +1834,13 @@
 
     <string name="sync_log_title">Registro de sincronização</string>
     <string name="sync_log_empty">Nenhuma sincronização registrada ainda</string>
+    <string name="sync_log_search_hint">Pesquisar por jogo ou nome de arquivo</string>
+    <string name="sync_log_filter_dest">Destino</string>
+    <string name="sync_log_filter_result">Resultado</string>
+    <string name="sync_log_filter_all">Tudo</string>
+    <string name="sync_log_filter_success">Com sucesso</string>
+    <string name="sync_log_filter_failed">Com falha</string>
+    <string name="sync_log_no_match">Nenhum registro corresponde às condições</string>
     <string name="sync_log_run">Sincronização</string>
     <string name="sync_log_upload">Enviado</string>
     <string name="sync_log_download">Baixado</string>

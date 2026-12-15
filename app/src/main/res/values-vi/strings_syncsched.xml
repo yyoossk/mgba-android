@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_sched_title">Đồng bộ theo lịch</string>
+    <string name="sync_sched_summary_off">Chưa đặt lịch</string>
+    <string name="sync_sched_summary_on">Mỗi ngày lúc %1$s</string>
+    <string name="sync_sched_enable_title">Đồng bộ vào giờ đã đặt</string>
+    <string name="sync_sched_enable_summary">Vào giờ đã đặt, đồng bộ mọi đích đã thiết lập, giống như "Đồng bộ ngay".</string>
+    <string name="sync_sched_time_title">Giờ</string>
+</resources>

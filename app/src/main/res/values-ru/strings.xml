@@ -75,6 +75,8 @@
     <string name="saveedit_reason_size">размер сохранения не совпадает с плагином</string>
     <string name="saveedit_bad_value">«%1$s» должно быть числом от %2$d до %3$d</string>
     <string name="saveedit_range">%1$d - %2$d</string>
+    <string name="saveedit_pick_min">Мин. (%1$d)</string>
+    <string name="saveedit_pick_max">Макс. (%1$d)</string>
     <string name="saveedit_value_now">Значение: %1$d</string>
     <string name="saveedit_imported">«%1$s» импортирован</string>
     <string name="saveedit_checksum_ok">Контрольная сумма: верна</string>
@@ -107,6 +109,7 @@
     <string name="profile_name_empty">Введите имя</string>
     <string name="save_imported">Сохранение импортировано (предыдущее сохранено в резервной копии)</string>
     <string name="save_import_failed">Не удалось импортировать</string>
+    <string name="save_import_wrong_size">Этот файл не подходит по размеру для данных сохранения этой игры</string>
     <string name="save_exported">Экспортировано</string>
     <string name="save_export_failed">Не удалось экспортировать (сохранения пока нет)</string>
     <string name="bios_state_set">Задан (нажмите, чтобы изменить или убрать)</string>
@@ -563,6 +566,10 @@
     <string name="overrides_set">Импортировано (нажмите, чтобы изменить или удалить)</string>
     <string name="overrides_summary">Переопределения mGBA для игр (тип сохранения, периферия)</string>
     <string name="patch_apply_failed">Не удалось применить патч: %1$s</string>
+    <string name="load_stage_check">Проверка патча…</string>
+    <string name="load_stage_apply">Применение патча…</string>
+    <string name="load_stage_read">Чтение ROM…</string>
+    <string name="load_stage_core">Загрузка игры…</string>
     <string name="printer_saved">Напечатанное изображение сохранено (%1$s)</string>
     <string name="record_failed">Не удалось сохранить запись %1$s</string>
     <string name="record_saved">Запись сохранена (%1$s)</string>
@@ -1059,6 +1066,7 @@
     <string name="pgm_tiltInvX_title">Наклон: инвертировать влево/вправо</string>
     <string name="pgm_tiltInvY_title">Наклон: инвертировать вперёд/назад</string>
     <string name="pgm_tiltGain_title">Сила наклона (MBC7, Kirby Tilt \'n\' Tumble и др.)</string>
+    <string name="pgm_gyroGain_title">Сила вращения (WarioWare Twisted и др.)</string>
     <string name="pgm_cat_5952">Патчи / читы / сохранения</string>
     <string name="pgm_patches_title">Патчи (ips / ups / bps / xdelta / aps / ppf / rup, можно несколько)</string>
     <string name="pgm_cheats_title">Читы</string>
@@ -1432,6 +1440,12 @@
     <string name="ereader_burst_shoot">Снять следующую</string>
     <string name="ereader_burst_done">Готово</string>
     <string name="menu_camera_album">Сохранить фото Pocket Camera в галерею</string>
+    <string name="camera_album_title">Альбом Pocket Camera</string>
+    <string name="camera_album_export">Сохранить в галерею</string>
+    <string name="menu_sensor_center">Калибровка центра сенсора</string>
+    <string name="menu_sensor_center_reset">Сбросить центр сенсора</string>
+    <string name="sensor_center_done">Центр сенсора установлен на текущее положение.</string>
+    <string name="sensor_center_reset_done">Центр сенсора сброшен.</string>
     <string name="camera_album_none">В сохранении нет фото.</string>
     <string name="camera_album_saved">Сохранено фото в Pictures/mGBA: %1$d.</string>
     <string name="solar_camera_ask">На этом устройстве нет датчика освещённости. Вместо него для солнечного датчика используется яркость камеры.</string>
@@ -1478,6 +1492,8 @@
     <string name="pg_updateAuto_summary">Проверяет GitHub не чаще раза в 6 часов. Новая версия загружается в фоне, перед установкой будет запрос</string>
     <string name="pg_updateWifiOnly_title">Загружать только по Wi-Fi</string>
     <string name="pg_updateWifiOnly_summary">При мобильном интернете только сообщает о новой версии</string>
+    <string name="pg_updateCheckWifiOnly_title">Проверять автоматически только по Wi-Fi</string>
+    <string name="pg_updateCheckWifiOnly_summary">При мобильном интернете проверка откладывается до следующего запуска по Wi-Fi. Вручную можно проверить всегда</string>
     <string name="update_local_build">Эта копия собрана локально и не может обновляться сама</string>
     <string name="update_checking">Проверка обновлений…</string>
     <string name="update_failed">Не удалось проверить обновления: %1$s</string>
@@ -1818,6 +1834,13 @@
 
     <string name="sync_log_title">Журнал синхронизации</string>
     <string name="sync_log_empty">Синхронизаций пока не записано</string>
+    <string name="sync_log_search_hint">Поиск по игре или имени файла</string>
+    <string name="sync_log_filter_dest">Назначение</string>
+    <string name="sync_log_filter_result">Результат</string>
+    <string name="sync_log_filter_all">Все</string>
+    <string name="sync_log_filter_success">Успешно</string>
+    <string name="sync_log_filter_failed">С ошибкой</string>
+    <string name="sync_log_no_match">Нет записей, соответствующих условиям</string>
     <string name="sync_log_run">Синхронизация</string>
     <string name="sync_log_upload">Отправлено</string>
     <string name="sync_log_download">Загружено</string>

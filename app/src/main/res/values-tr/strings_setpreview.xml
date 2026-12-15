@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setpreview_guide">Geçerli ayarlarla oyun ekranının önizlemesi. Yalnızca referans amaçlıdır.</string>
+    <string name="setpreview_fx_not_shown">Bu ekran efekti önizlemede gösterilmez.</string>
+    <string name="setpreview_no_image">Henüz ekran görüntüsü yok, bu yüzden örnek bir desen gösteriliyor.</string>
+</resources>

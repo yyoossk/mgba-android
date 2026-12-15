@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reconnect_title">การเชื่อมต่อขาดหาย</string>
+    <string name="reconnect_msg">กำลังเชื่อมต่อใหม่อัตโนมัติ ครั้งที่ %1$d จาก %2$d เริ่มในอีก %3$d วิ</string>
+    <string name="reconnect_trying">กำลังเชื่อมต่อใหม่อัตโนมัติ (ครั้งที่ %1$d จาก %2$d)…</string>
+    <string name="reconnect_done">เชื่อมต่อใหม่แล้ว</string>
+    <string name="reconnect_stop">หยุด</string>
+    <string name="qrscan_title">สแกน QR โค้ดของเพื่อน</string>
+    <string name="qrscan_hint">หันกล้องไปที่ QR โค้ด</string>
+    <string name="qrscan_denied">ต้องมีสิทธิ์ใช้กล้องเพื่อสแกน QR โค้ด</string>
+    <string name="friend_nickname">ชื่อเล่น</string>
+    <string name="friend_memo">บันทึก</string>
+    <string name="relay_unmeasured">วัด %1$s ไม่ได้ จะเริ่มด้วยเซิร์ฟเวอร์นั้นต่อไป</string>
+</resources>
