@@ -612,7 +612,7 @@ object NetDialog {
             host.hint = if (relay) activity.getString(R.string.net_relay_hint) else "192.168.0.10"
             qr.visibility = if (NetMethod.needsIp(m) || relay) View.VISIBLE else View.GONE
             qr.setText(if (r == 0) R.string.net_qr_show else R.string.net_qr_scan)
-            help.setText(when (m) {
+            val helpText = activity.getString(when (m) {
                 NetMethod.AUTO -> R.string.net_help_auto
                 NetMethod.TCP -> R.string.net_help_tcp
                 NetMethod.UDP -> R.string.net_help_udp
@@ -623,6 +623,10 @@ object NetDialog {
                 NetMethod.ROLLBACK -> R.string.net_help_rollback
                 else -> R.string.net_help_bt
             })
+            // 離れた相手向けの方式（中継・穴あけ）の説明には、仮想LANで直接つなぐ方法も続けて出す
+            help.text = if (m == NetMethod.RELAY || m == NetMethod.PUNCH)
+                helpText + "\n\n" + activity.getString(R.string.net_help_vpn)
+            else helpText
         }
         fun currentPlan(): NetPlan {
             val p = port.text.toString().toIntOrNull()?.takeIf { it in 1..65535 } ?: NetPlan.DEFAULT_PORT

@@ -103,7 +103,12 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         batteryView?.let { bv ->
             bv.layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, t.bandH, android.view.Gravity.TOP or android.view.Gravity.END
-            ).apply { rightMargin = (t.winW - t.batteryRight).coerceAtLeast(0) }
+            ).apply {
+                rightMargin = (t.winW - t.batteryRight).coerceAtLeast(0)
+                // 帯の開始位置（シンプル側がステータスバーの分だけ下げる量）に合わせる。
+                // この画面は端まで描くので、そのままだと帯が窓の上の端に付いてしまう
+                topMargin = t.topOffset
+            }
         }
         fragment?.setTopLayout(TopBarGeometry.toJson(t))
     }
@@ -421,6 +426,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                         finish()
                     }
                     else if (code == 0) { SettingsActivity.open(this, null, SettingsActivity.ORIGIN_CART); overridePendingTransition(0, 0) } // 切り替えのアニメーションで棚の画面と混ざって一瞬乱れるのを防ぐ（v1.16.10）
+                    else if (code == 23) { Updater.checkNow(this) } // 今すぐ新しい版を確かめる：棚を閉じずにその場で確かめる（設定と同じく必ず結果を出す）
                     else if (code == 9) {
                         // 「mGBAを終了」：確認はこの画面で出す。確定したら番号 9 で一覧の画面へ返し、向こうで終了する
                         // （この画面は別のプロセスなので、ここでプロセスを終えても本体は終わらないため）

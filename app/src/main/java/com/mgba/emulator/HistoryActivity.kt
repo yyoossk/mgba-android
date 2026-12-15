@@ -65,6 +65,7 @@ class HistoryActivity : AppCompatActivity() {
         list = RecyclerView(this)
         list.layoutManager = LinearLayoutManager(this)
         list.adapter = adapter
+        MenuKeys.armRecyclerInitialFocus(list) // コントローラー接続時は開いた直後から先頭の行に選択がある状態にする
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         empty = TextView(this).apply {
             text = getString(R.string.history_empty) + "\n" + getString(R.string.history_note)

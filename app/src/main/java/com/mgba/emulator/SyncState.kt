@@ -38,6 +38,22 @@ object SyncState {
     private const val PREFS = "sync_state"
     private const val TOLERANCE_MS = 2000L
 
+    /**
+     * このプロセスが始まった時刻（この object が最初に触られた時刻で近似する）。
+     * 起動直後は認可やネットワークの準備ができていないことがあるため、その間の
+     * 失敗は「準備不足かもしれない」として、少し置いてからの試し直しの対象にする。
+     */
+    @Volatile var processStartedAt: Long = System.currentTimeMillis()
+
+    /** 起動直後とみなす幅 */
+    const val COLD_WINDOW_MS = 120_000L
+
+    /** 起動直後の失敗を試し直すまでの待ち時間 */
+    const val COLD_SETTLE_MS = 20_000L
+
+    /** いまが起動直後の幅の中かどうか */
+    fun inColdWindow(): Boolean = System.currentTimeMillis() - processStartedAt < COLD_WINDOW_MS
+
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     private fun id(folder: String, name: String) = "$folder/$name"

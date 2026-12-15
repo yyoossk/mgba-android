@@ -477,6 +477,20 @@ object NasSmb {
             }
         }
 
+    // ---- フォルダの作成（フォルダ選び用。listDirectory と同じ接続の作法） ----
+
+    /**
+     * [remotePath] のフォルダを作る。既にあれば何もしない（何度呼んでも同じ結果）。
+     * 親フォルダは存在している前提（選ばれたフォルダの直下に作る使い方だけを想定）。
+     * 失敗は例外（認証が必要なら [SmbAuthenticationRequiredException]）
+     */
+    fun createDirectory(c: NasSmbConnection, password: String, remotePath: String) =
+        withSmbAccess(c, password, serverRootProbe = false) { target, ctx ->
+            smbFile(target, ctx, remotePath, directory = true).use { dir ->
+                if (!dir.exists()) dir.mkdir()
+            }
+        }
+
     // ---- 失敗の分類（Duo の NetworkRepository の判定と同じ） ----
 
     /** ユーザー名・パスワードそのものが拒否された（このパスへの権限が無いだけ、ではない） */

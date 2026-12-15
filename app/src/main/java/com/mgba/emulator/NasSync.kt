@@ -354,6 +354,13 @@ object NasSync {
     /** 直近の実行が容量不足で止まったか（項目38。試し直しの判定に使う） */
     @Volatile private var spaceBlockedRun = false
 
+    /** 直近の実行で投げられた例外の文（失敗の理由の生の詳細として記録へ残す） */
+    @Volatile private var lastFailureMessage = ""
+
+    /** 実行中の転送件数（成功のお知らせに出す。syncInternal の始めに 0 へ戻す） */
+    @Volatile private var runUpCount = 0
+    @Volatile private var runDownCount = 0
+
     // ---- 版の保持数（項目33）と時刻のずれ（項目34） ----
 
     private const val KEY_HISTORY_KEEP = "historyKeep"
@@ -481,6 +488,64 @@ object NasSync {
         setConnectedHost(context, host)
     }
 
+    // ---- 同期先フォルダ選び（設定画面の「同期するフォルダ」） ----
+
+    /** フォルダの一覧の結果。失敗のときは種類とステータスで理由を出す */
+    data class FolderListResult(val ok: Boolean, val folders: List<String>, val kind: FailureKind?, val ntStatus: Int?)
+
+    /** フォルダの決定の結果。[path] は決定した同期先パス（例 "share/mgba"） */
+    data class FolderSetResult(val ok: Boolean, val path: String?, val kind: FailureKind?, val ntStatus: Int?)
+
+    /** 同期先フォルダの末尾に自動で作るフォルダ名 */
+    const val SYNC_FOLDER_NAME = "mgba"
+
+    /**
+     * [path] の中にあるフォルダの名前を返す（"" はサーバールート＝共有の一覧）。
+     * 接続先のサーバーへ、接続確認と同じ自動の順序で入る。裏の糸で呼ぶこと。
+     * 共有そのものはサーバールートではフォルダとして扱う（jcifs では共有も
+     * isDirectory が立つが、念のためルートでは全件を対象にする）
+     */
+    fun listFolders(context: Context, path: String): FolderListResult {
+        val app = context.applicationContext
+        val conn = connection(app) ?: return FolderListResult(false, emptyList(), FailureKind.OTHER, null)
+        val clean = path.trim().replace('\\', '/').trim('/')
+        return try {
+            val items = NasSmb.listDirectory(conn, "", clean)
+            val names = items
+                .filter { clean.isBlank() || it.isDirectory }
+                .map { it.name }
+                .sortedWith(String.CASE_INSENSITIVE_ORDER)
+            FolderListResult(true, names, null, null)
+        } catch (e: Throwable) {
+            val (kind, status) = classify(e)
+            logFailure(app, "browse", kind, status, e)
+            FolderListResult(false, emptyList(), kind, status)
+        }
+    }
+
+    /**
+     * 選ばれたフォルダ [basePath] の中に [SYNC_FOLDER_NAME] フォルダを用意し、
+     * その中を同期先にする（nasPath へ "basePath/mgba" を書く。手入力のパスと
+     * 同じ置き場所なので、同期側の解決は従来どおり）。フォルダが既にあれば
+     * そのまま使う（何度選んでも同じ結果）。裏の糸で呼ぶこと
+     */
+    fun useFolder(context: Context, basePath: String): FolderSetResult {
+        val app = context.applicationContext
+        val clean = basePath.trim().replace('\\', '/').trim('/')
+        if (clean.isBlank()) return FolderSetResult(false, null, FailureKind.OTHER, null)
+        val conn = connection(app) ?: return FolderSetResult(false, null, FailureKind.OTHER, null)
+        val target = "$clean/$SYNC_FOLDER_NAME"
+        return try {
+            NasSmb.createDirectory(conn, "", target)
+            settings(app).edit().putString("nasPath", target).apply()
+            FolderSetResult(true, target, null, null)
+        } catch (e: Throwable) {
+            val (kind, status) = classify(e)
+            logFailure(app, "folder", kind, status, e)
+            FolderSetResult(false, null, kind, status)
+        }
+    }
+
     // ---- 同期の入り口（CloudSync と同じ形） ----
 
     /** 自動同期（場面の指定なし＝タイミングの制限を受けない。従来の呼び出し用） */
@@ -535,29 +600,69 @@ object NasSync {
      * 失敗の知らせは、設定の状態欄（前回の失敗の表示）と記録が担う。
      */
     private fun syncWithRetry(app: Context): TestResult {
+        // 失敗の理由（分類の符号＋例外の文。お知らせと記録の画面で言葉に直す）
+        fun failureReasonOf(res: TestResult): String {
+            val code = when {
+                spaceBlockedRun -> SyncLog.REASON_SPACE
+                res.kind == FailureKind.AUTH -> SyncLog.REASON_AUTH
+                res.kind == FailureKind.UNREACHABLE -> SyncLog.REASON_UNREACHABLE
+                res.kind == FailureKind.NOT_FOUND -> SyncLog.REASON_NOT_FOUND
+                !isConfigured(app) -> SyncLog.REASON_NOT_CONFIGURED
+                lastFailureMessage.isNotEmpty() -> SyncLog.REASON_ERROR
+                else -> SyncLog.REASON_PARTIAL
+            }
+            return SyncLog.encodeReason(code, lastFailureMessage)
+        }
         var attempts = 0
+        var settleRetried = false
         while (true) {
             attempts++
             val r = runCatching { syncInternal(app) }.getOrElse { e ->
+                lastFailureMessage = e.message ?: e.javaClass.simpleName
                 val (kind, status) = classify(e)
                 TestResult(false, kind, status)
             }
             val detail = if (attempts > 1) "attempts:$attempts" else ""
             if (r.ok) {
-                SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_RUN, "", "", true, detail)
+                SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_RUN, "", "", true, detail, "", runUpCount, runDownCount)
                 return r
             }
+            val reason = failureReasonOf(r)
             // 容量不足で止めたときは、間を置いても空きは増えないので試し直さない（項目38）
             val retryable = !spaceBlockedRun && (r.kind == FailureKind.UNREACHABLE || r.kind == FailureKind.OTHER)
             if (!retryable || attempts >= 3) {
-                SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_RUN, "", "", false, detail)
+                // 起動直後は、ネットワークの準備ができていないだけで届かないことがある。
+                // その場合は少し置いてから 1 回だけ試し直し、それでも失敗したときだけ
+                // 記録する（起動直後の失敗をそのまま知らせない）。容量不足は除く
+                if (!settleRetried && !spaceBlockedRun && r.kind == FailureKind.UNREACHABLE && SyncState.inColdWindow()) {
+                    settleRetried = true
+                    try {
+                        Thread.sleep(SyncState.COLD_SETTLE_MS)
+                    } catch (e: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_RUN, "", "", false, detail, reason)
+                        return r
+                    }
+                    val r2 = runCatching { syncInternal(app) }.getOrElse { e ->
+                        lastFailureMessage = e.message ?: e.javaClass.simpleName
+                        val (kind, status) = classify(e)
+                        TestResult(false, kind, status)
+                    }
+                    if (r2.ok) {
+                        SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_RUN, "", "", true, detail, "", runUpCount, runDownCount)
+                        return r2
+                    }
+                    SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_RUN, "", "", false, detail, failureReasonOf(r2))
+                    return r2
+                }
+                SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_RUN, "", "", false, detail, reason)
                 return r
             }
             try {
                 Thread.sleep(if (attempts <= 1) 10_000L else 30_000L)
             } catch (e: InterruptedException) {
                 Thread.currentThread().interrupt()
-                SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_RUN, "", "", false, detail)
+                SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_RUN, "", "", false, detail, reason)
                 return r
             }
         }
@@ -598,6 +703,9 @@ object NasSync {
 
     /** 同期本体の共通部。成否と（失敗なら）種類を返す。裏の糸でだけ呼ぶ */
     private fun syncInternal(context: Context): TestResult {
+        lastFailureMessage = ""
+        runUpCount = 0
+        runDownCount = 0
         if (!isConfigured(context)) {
             setStatus(context, STATUS_FAILED)
             return TestResult(false, FailureKind.OTHER, null)
@@ -661,6 +769,7 @@ object NasSync {
             }
         } catch (e: Throwable) {
             setStatus(context, STATUS_FAILED)
+            lastFailureMessage = e.message ?: e.javaClass.simpleName
             val (kind, status) = classify(e)
             logFailure(context, "sync", kind, status, e)
             TestResult(false, kind, status)
@@ -1135,6 +1244,7 @@ object NasSync {
                     tmp.delete()
                     if (written >= 0) {
                         SyncExtra.markShotSynced(context, SyncState.BACKEND_NAS, name, rf.size)
+                        runDownCount++
                         SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_DOWN, folderName, name, true)
                     } else {
                         SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_DOWN, folderName, name, false)
@@ -1313,6 +1423,7 @@ object NasSync {
     private fun download(context: Context, api: SmbApi, folderName: String, name: String, rf: SmbApi.Remote, target: File): Boolean {
         SyncProgress.tick(SyncState.BACKEND_NAS, name)
         val r = downloadInner(context, api, folderName, name, rf, target)
+        if (r) runDownCount++
         SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_DOWN, folderName, name, r)
         return r
     }
@@ -1389,6 +1500,7 @@ object NasSync {
             SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_VERIFY, folderName, lf.name, r, "resent")
             api.lastUploadResent = false
         }
+        if (r) runUpCount++
         SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_UP, folderName, lf.name, r, if (usedDelta) "delta" else "")
         return r
     }

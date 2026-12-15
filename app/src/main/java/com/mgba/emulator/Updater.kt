@@ -22,8 +22,12 @@ import java.security.MessageDigest
 
 /**
  * アプリの自動更新（GitHub のリリースから）
- * - 起動したとき（6 時間に 1 回まで）に最新のリリース apk-番号 を確かめる
+ * - 起動したときと一覧へ戻ったとき（6 時間に 1 回まで）に最新のリリース apk-番号 を確かめる
  * - 新しければ裏でダウンロード（設定で Wi-Fi のときだけにできる）→「更新する」で入れる
+ * - 裏ダウンロードの進み具合は一覧の細い帯に出し、帯から止められる（項目3）
+ * - チェックの結論（日時・最新／あり／失敗）は記録し、設定の「前回の確認」に出す（項目4）
+ * - 確かめるのに失敗したときは「確かめた時刻」を進めない（次に起動・再開したときにやり直す。
+ *   前は失敗しても 6 時間あける決まりだったので、失敗が続くと何も出ないままになっていた）
  * - 入れるのは PackageInstaller（Android 12 以降、このアプリで入れた後はたいてい確認なしで更新できる）
  */
 object Updater {
@@ -41,9 +45,101 @@ object Updater {
     private val assetName get() = if (BuildConfig.FLAVOR == "dev") "mgba-emulator-dev.apk" else "mgba-emulator.apk"
 
     @Volatile private var busy = false
+    /** 設定の「今すぐ確かめる」専用の実行中フラグ（裏の自動ダウンロードと取り合わない） */
+    @Volatile private var checkingNow = false
+    /** ダウンロード済みの版をこのプロセスで既に知らせた番号（再開のたびに出し直さない） */
+    @Volatile private var offeredReady = 0
+    /** いま落としている版の番号（0 = 落としていない）。古いファイルの掃除で、
+     *  落としている最中の .part を消さないための印（項目4：自動掃除） */
+    @Volatile private var downloading = 0
+
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    // ---- 裏ダウンロードの進み具合（項目3：一覧の細い帯に出す） ----
+    /** 裏ダウンロードの状態。active の間だけ帯を出す。pct は 0〜100 */
+    class BgState(val active: Boolean, val number: Int, val pct: Int)
+    @Volatile private var bg = BgState(false, 0, -1)
+    private val bgCancel = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val bgListeners = ArrayList<() -> Unit>()
+
+    fun bgState(): BgState = bg
+    fun addBgListener(l: () -> Unit) { synchronized(bgListeners) { if (l !in bgListeners) bgListeners += l } }
+    fun removeBgListener(l: () -> Unit) { synchronized(bgListeners) { bgListeners -= l } }
+
+    private fun setBg(active: Boolean, number: Int, pct: Int) {
+        bg = BgState(active, number, pct)
+        val ls = synchronized(bgListeners) { bgListeners.toList() }
+        if (ls.isNotEmpty()) mainHandler.post { for (l in ls) runCatching { l() } }
+    }
+
+    /** 一覧の帯の「キャンセル」：裏ダウンロードを止める。.part は続き用に残り、
+     *  「確かめた時刻」は進めない（取り消しはチェックの結論ではないため） */
+    fun cancelBackgroundDownload() { bgCancel.set(true) }
+
+    // ---- 前回のチェックの記録（項目4：設定の「前回の確認」に出す） ----
+    const val CHECK_NONE = 0
+    const val CHECK_LATEST = 1
+    const val CHECK_AVAILABLE = 2
+    const val CHECK_FAILED = 3
+
+    class LastCheck(val at: Long, val result: Int, val number: Int, val error: String)
+
+    fun lastCheck(c: Context): LastCheck {
+        val p = prefs(c)
+        return LastCheck(
+            p.getLong("updateLastAt", 0L),
+            p.getInt("updateLastResult", CHECK_NONE),
+            p.getInt("updateLastNumber", 0),
+            p.getString("updateLastError", "") ?: ""
+        )
+    }
+
+    private val checkListeners = ArrayList<() -> Unit>()
+    fun addCheckListener(l: () -> Unit) { synchronized(checkListeners) { if (l !in checkListeners) checkListeners += l } }
+    fun removeCheckListener(l: () -> Unit) { synchronized(checkListeners) { checkListeners -= l } }
+
+    /** チェックの結論を記録する（自動・手動の両方の結論点から呼ぶ）。
+     *  updateCheckedAt（間隔の門番）とは別の置き場で、門番の意味は変えない。
+     *  設定画面が開いていれば、その場で副題を直してもらうために知らせる */
+    private fun recordCheck(c: Context, result: Int, number: Int, error: String) {
+        prefs(c).edit()
+            .putLong("updateLastAt", System.currentTimeMillis())
+            .putInt("updateLastResult", result)
+            .putInt("updateLastNumber", number)
+            .putString("updateLastError", error)
+            .apply()
+        val ls = synchronized(checkListeners) { checkListeners.toList() }
+        if (ls.isNotEmpty()) mainHandler.post { for (l in ls) runCatching { l() } }
+    }
 
     private fun prefs(c: Context) = GameConfig.globalPrefs(c)
     private fun apkFile(c: Context, n: Int) = File(File(c.cacheDir, "update").apply { mkdirs() }, "apk-$n.apk")
+
+    /**
+     * 古い版のダウンロードファイルの掃除（項目4）。
+     * 残すのは：いま落としている版（downloading）、入れる確認待ちの版（updateReady で
+     * 今の版より新しいもの）、呼び出し側が指定した最新の版（keepLatest）。
+     * それ以外の apk-N.apk / apk-N.apk.part は消す。入れた済みの版（今の版以下）の
+     * 「用意できた」記録も消す（入れた後は知らせる対象ではないため）。
+     * 落としている最中の版と、確認待ちの版のファイルには触らない。
+     */
+    private fun sweepStale(c: Context, keepLatest: Int, keepReady: Boolean = true) {
+        val p = prefs(c)
+        val ready = p.getInt("updateReady", 0)
+        if (ready in 1..buildNumber || !keepReady) {
+            p.edit().remove("updateReady").remove("updateNotes").remove("updateVersion").apply()
+        }
+        val keep = HashSet<Int>()
+        if (keepLatest > buildNumber) keep += keepLatest
+        if (keepReady && ready > buildNumber) keep += ready
+        if (downloading > 0) keep += downloading
+        val dir = File(c.cacheDir, "update")
+        val re = Regex("""apk-(\d+)\.apk(\.part)?""")
+        dir.listFiles()?.forEach { f ->
+            val n = re.matchEntire(f.name)?.groupValues?.get(1)?.toIntOrNull() ?: return@forEach
+            if (n !in keep) runCatching { f.delete() }
+        }
+    }
 
     /** GitHub から最新のリリースを読む（裏のスレッドで呼ぶ） */
     fun fetchLatest(): Release? {
@@ -55,11 +151,13 @@ object Updater {
             if (c.responseCode != 200) throw java.io.IOException("HTTP ${c.responseCode}")
             val j = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
             // ビルドの番号：説明の「Build: 番号」（v1.0.0 のような版の名前のタグ）。前のリリースはタグの「apk-番号」
+            // 読めなかったときは null で返さず失敗として投げる（前は null が「最新です」と誤って出ていた）
             val body = j.optString("body")
             val n = Regex("""(?m)^Build: (\d+)""").find(body)?.groupValues?.get(1)?.toIntOrNull()
-                ?: j.optString("tag_name").removePrefix("apk-").toIntOrNull() ?: return null
+                ?: j.optString("tag_name").removePrefix("apk-").toIntOrNull()
+                ?: throw java.io.IOException("no build number in the latest release")
             val version = j.optString("tag_name").removePrefix("v")
-            val assets = j.optJSONArray("assets") ?: return null
+            val assets = j.optJSONArray("assets") ?: throw java.io.IOException("no assets in the latest release")
             for (i in 0 until assets.length()) {
                 val a = assets.getJSONObject(i)
                 if (a.optString("name") == assetName) {
@@ -67,55 +165,124 @@ object Updater {
                     return Release(n, a.optString("browser_download_url"), a.optLong("size"), notes, version)
                 }
             }
-            return null
+            throw java.io.IOException("asset $assetName not found in the latest release")
         } finally {
             c.disconnect()
         }
     }
 
-    /** 起動したとき：設定が入っていて、前に確かめてから 6 時間たっていれば確かめる */
+    private fun stampChecked(p: android.content.SharedPreferences) =
+        p.edit().putLong("updateCheckedAt", System.currentTimeMillis()).apply()
+
+    /** 画面が前面にあるときだけ [block] を画面のスレッドで実行する。前面でなければ実行しない
+     *  （呼び出し側は「確かめた時刻」を進めていないので、次の起動・再開で知らせ直せる） */
+    private fun present(activity: Activity, block: () -> Unit) {
+        activity.runOnUiThread {
+            if (activity.isFinishing) return@runOnUiThread
+            val state = (activity as? androidx.lifecycle.LifecycleOwner)?.lifecycle?.currentState
+            if (state != null && !state.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return@runOnUiThread
+            block()
+        }
+    }
+
+    /** 起動したとき・一覧へ戻ったとき：設定が入っていて、前に確かめてから 6 時間たっていれば確かめる */
     fun checkIfDue(activity: Activity) {
         val p = prefs(activity)
         if (buildNumber <= 0 || busy || !p.getBoolean("updateAuto", true)) return
         val now = System.currentTimeMillis()
         if (now - p.getLong("updateCheckedAt", 0L) < INTERVAL_MS) {
-            // ダウンロード済みで、まだ入れていない版があれば知らせる
+            // 古い版のファイルの掃除（項目4。入れた済み・追い越された版の残り）
+            val lc = lastCheck(activity)
+            sweepStale(activity, if (lc.result == CHECK_AVAILABLE) lc.number else 0)
+            // ダウンロード済みで、まだ入れていない版があれば知らせる（このプロセスで 1 回だけ）
             val n = p.getInt("updateReady", 0)
-            if (n > buildNumber && n != p.getInt("updateSkip", 0) && apkFile(activity, n).exists()) offerInstall(activity, n, p.getString("updateNotes", "") ?: "")
+            if (n > buildNumber && n != p.getInt("updateSkip", 0) && n != offeredReady && apkFile(activity, n).exists()) {
+                // ほかの自動の知らせと同じく、画面が前面（RESUMED）のときだけ出す。
+                // 前面でなければ offeredReady も立てないので、次の再開で出し直せる
+                val notes = p.getString("updateNotes", "") ?: ""
+                present(activity) { offeredReady = n; offerInstall(activity, n, notes) }
+            }
             return
         }
         busy = true
         Thread {
-            val rel = runCatching { fetchLatest() }.getOrNull()
-            p.edit().putLong("updateCheckedAt", System.currentTimeMillis()).apply()
-            if (rel == null || rel.number <= buildNumber || rel.number == p.getInt("updateSkip", 0)) { busy = false; return@Thread }
-            val wifiOnly = p.getBoolean("updateWifiOnly", true)
-            if (wifiOnly && !onUnmeteredNetwork(activity)) {
+            try {
+                val r = runCatching { fetchLatest() }
+                val rel = r.getOrNull()
+                // 失敗したときは何も出さず、時刻も進めない（次の起動・再開でやり直す）。
+                // 記録（項目4）だけは残す：設定で「前回は失敗だった」と分かるように
+                if (rel == null) { recordCheck(activity, CHECK_FAILED, 0, r.exceptionOrNull()?.message ?: ""); return@Thread }
+                // 最新の番号が分かったので、それ以外の版のファイルは追い越された残りとして掃除する（項目4）
+                sweepStale(activity, rel.number)
+                // チェックの結論はここで確定するので記録する（項目4）。
+                // 飛ばすことにした版も「見つけた」こと自体は記録する
+                if (rel.number > buildNumber) recordCheck(activity, CHECK_AVAILABLE, rel.number, "")
+                else recordCheck(activity, CHECK_LATEST, 0, "")
+                if (rel.number <= buildNumber || rel.number == p.getInt("updateSkip", 0)) { stampChecked(p); return@Thread }
+                val f = apkFile(activity, rel.number)
+                if (f.exists() && (rel.size <= 0 || f.length() == rel.size)) {
+                    // ダウンロード済み：入れるか聞く
+                    present(activity) { stampChecked(p); offeredReady = rel.number; offerInstall(activity, rel.number, rel.notes) }
+                    return@Thread
+                }
+                val wifiOnly = p.getBoolean("updateWifiOnly", true)
+                if (wifiOnly && !onUnmeteredNetwork(activity)) {
+                    present(activity) { stampChecked(p); offer(activity, rel) }
+                    return@Thread
+                }
+                // Wi-Fi のときは裏でダウンロードしてから知らせる。進み具合は一覧の帯に出し、
+                // 帯の「キャンセル」で止められる（項目3）。失敗したら、手動で落とす案内に切り替える
+                // （前は失敗しても黙って終わり、しかも時刻だけ進んでいたので、その後ずっと何も出なかった）
+                bgCancel.set(false)
+                setBg(true, rel.number, 0)
+                val dr = runCatching {
+                    download(activity, rel) { pct ->
+                        if (bgCancel.get()) throw java.io.InterruptedIOException("cancelled")
+                        setBg(true, rel.number, pct)
+                    }
+                }
+                setBg(false, 0, -1)
+                when {
+                    // 取り消しはチェックの結論ではない：時刻は進めず、何も出さない。
+                    // .part は download 側で残るので、次回は続きから落とせる
+                    bgCancel.get() -> Unit
+                    dr.isSuccess -> present(activity) { stampChecked(p); offeredReady = rel.number; offerInstall(activity, rel.number, rel.notes) }
+                    else -> present(activity) { stampChecked(p); offer(activity, rel) }
+                }
+            } finally {
                 busy = false
-                activity.runOnUiThread { if (!activity.isFinishing) offer(activity, rel) }
-                return@Thread
             }
-            val ok = runCatching { download(activity, rel) { } }.isSuccess
-            busy = false
-            if (ok) activity.runOnUiThread { if (!activity.isFinishing) offerInstall(activity, rel.number, rel.notes) }
         }.apply { isDaemon = true }.start()
     }
 
-    /** 設定の「今すぐ確かめる」 */
+    /** 設定の「今すぐ確かめる」。裏の自動ダウンロード中でも確かめられ、必ず結果を出す
+     *  （前は自動チェックの実行中フラグと共用だったため、その間は押しても何も起きなかった） */
     fun checkNow(activity: Activity) {
         if (buildNumber <= 0) { toast(activity, activity.getString(R.string.update_local_build)); return }
-        if (busy) return
-        busy = true
+        if (checkingNow) { toast(activity, activity.getString(R.string.update_checking)); return }
+        checkingNow = true
         toast(activity, activity.getString(R.string.update_checking))
         Thread {
             val r = runCatching { fetchLatest() }
-            prefs(activity).edit().putLong("updateCheckedAt", System.currentTimeMillis()).apply()
-            busy = false
+            // 確かめられたときだけ時刻を進める（失敗で自動チェックまで止めない）
+            if (r.isSuccess) {
+                stampChecked(prefs(activity))
+                r.getOrNull()?.let { sweepStale(activity, it.number) } // 追い越された版のファイルの掃除（項目4）
+            }
+            // 記録（項目4）は成否どちらでも残す
+            val rel0 = r.getOrNull()
+            when {
+                r.isFailure || rel0 == null -> recordCheck(activity, CHECK_FAILED, 0, r.exceptionOrNull()?.message ?: "no release data")
+                rel0.number > buildNumber -> recordCheck(activity, CHECK_AVAILABLE, rel0.number, "")
+                else -> recordCheck(activity, CHECK_LATEST, 0, "")
+            }
+            checkingNow = false
             activity.runOnUiThread {
                 val rel = r.getOrNull()
                 when {
                     r.isFailure -> toast(activity, activity.getString(R.string.update_failed, r.exceptionOrNull()?.message ?: ""))
-                    rel == null || rel.number <= buildNumber -> toast(activity, activity.getString(R.string.update_latest, versionLabel))
+                    rel == null -> toast(activity, activity.getString(R.string.update_failed, "no release data"))
+                    rel.number <= buildNumber -> toast(activity, activity.getString(R.string.update_latest, versionLabel))
                     else -> if (!activity.isFinishing) offer(activity, rel)
                 }
             }
@@ -189,22 +356,38 @@ object Updater {
         }.apply { isDaemon = true }.start()
     }
 
-    /** ダウンロード（途中のファイルは .part。終わったら名前を変える） */
+    /** ダウンロード（途中のファイルは .part。終わったら名前を変える）。
+     *  途中で終わっても .part は残し、次回は続きから落とす（前は毎回 0 からで、
+     *  アプリを閉じるたびに 190MB を落とし直していた） */
     private fun download(c: Context, rel: Release, progress: (Int) -> Unit) {
         val f = apkFile(c, rel.number)
         if (f.exists() && (rel.size <= 0 || f.length() == rel.size)) return
-        f.parentFile?.listFiles()?.forEach { if (it != f) it.delete() } // 古い版のファイルは消す
+        downloading = rel.number // 掃除でこの版の .part を消さないための印（項目4）。終わったら finally で戻す
+        try {
         val part = File(f.path + ".part")
+        // 古い版のファイルは消す（この版の .part は続きに使うので残す）
+        f.parentFile?.listFiles()?.forEach { if (it != f && it != part) it.delete() }
+        var resumeFrom = if (part.exists()) part.length() else 0L
+        if (rel.size > 0 && resumeFrom >= rel.size) { part.delete(); resumeFrom = 0L } // 大きさが合わない残りは捨てる
         val conn = URL(rel.apkUrl).openConnection() as HttpURLConnection
         conn.connectTimeout = 15000
         conn.readTimeout = 30000
+        if (resumeFrom > 0) conn.setRequestProperty("Range", "bytes=$resumeFrom-")
         try {
-            if (conn.responseCode != 200) throw java.io.IOException("HTTP ${conn.responseCode}")
-            val total = conn.contentLengthLong.takeIf { it > 0 } ?: rel.size
-            var done = 0L
+            val code = conn.responseCode
+            // 続きが返ってきたときだけ足す。200 で全部返ってきたら最初から書く
+            val append = resumeFrom > 0 && code == 206
+            if (code != 200 && code != 206) throw java.io.IOException("HTTP $code")
+            val remaining = conn.contentLengthLong
+            val total = when {
+                append && remaining > 0 -> resumeFrom + remaining
+                remaining > 0 -> remaining
+                else -> rel.size
+            }
+            var done = if (append) resumeFrom else 0L
             var lastPct = -1
             conn.inputStream.use { input ->
-                part.outputStream().use { out ->
+                java.io.FileOutputStream(part, append).use { out ->
                     val buf = ByteArray(64 * 1024)
                     while (true) {
                         val n = input.read(buf)
@@ -222,9 +405,12 @@ object Updater {
             if (!part.renameTo(f)) throw java.io.IOException("rename")
         } finally {
             conn.disconnect()
-            part.delete()
+            // .part は消さない（失敗したときの続きに使う）。成功時は名前を変えた後なので残っていない
         }
         prefs(c).edit().putInt("updateReady", rel.number).putString("updateNotes", rel.notes).putString("updateVersion", rel.version).apply()
+        } finally {
+            downloading = 0
+        }
     }
 
     /** 署名の鍵のかたまり（SHA-256）。読めなければ null */
@@ -319,7 +505,7 @@ object Updater {
                                   else intent.getParcelableExtra(Intent.EXTRA_INTENT)
                     confirm?.let { runCatching { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
                 }
-                PackageInstaller.STATUS_SUCCESS -> Unit
+                PackageInstaller.STATUS_SUCCESS -> sweepStale(context, 0, keepReady = false) // 入れた版のファイルはもう要らない（項目4）
                 PackageInstaller.STATUS_FAILURE_ABORTED -> Unit // 「キャンセル」を押した
                 else -> {
                     val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "status $st"

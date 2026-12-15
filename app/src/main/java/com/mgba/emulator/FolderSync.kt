@@ -55,6 +55,9 @@ object FolderSync {
     private val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "folder-sync").apply { isDaemon = true } }
     private val syncing = AtomicBoolean(false)
 
+    /** 直近の実行が失敗した理由の符号（例外ではなく経路で止まったときに doSync が残す） */
+    @Volatile private var lastRunReason = ""
+
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     // ---- フォルダの選択 ----
@@ -229,21 +232,26 @@ object FolderSync {
         var attempts = 0
         while (true) {
             attempts++
-            val ok = runCatching { doSync(app) }.getOrDefault(false)
+            var thrown: Throwable? = null
+            val ok = runCatching { doSync(app) }.onFailure { thrown = it }.getOrDefault(false)
             val detail = if (attempts > 1) "attempts:$attempts" else ""
             if (ok) {
                 SyncLog.record(app, SyncState.BACKEND_FOLDER, SyncLog.KIND_RUN, "", "", true, detail)
                 return true
             }
+            // 失敗の理由も記録へ残す（CloudSync と同じ：例外の文／doSync の符号／一部の失敗）
+            val reason = thrown?.let {
+                SyncLog.encodeReason(SyncLog.REASON_ERROR, it.message ?: it.javaClass.simpleName)
+            } ?: lastRunReason.ifEmpty { SyncLog.REASON_PARTIAL }
             if (!isConfigured(app) || attempts >= 3) {
-                SyncLog.record(app, SyncState.BACKEND_FOLDER, SyncLog.KIND_RUN, "", "", false, detail)
+                SyncLog.record(app, SyncState.BACKEND_FOLDER, SyncLog.KIND_RUN, "", "", false, detail, reason)
                 return false
             }
             try {
                 Thread.sleep(if (attempts <= 1) 10_000L else 30_000L)
             } catch (e: InterruptedException) {
                 Thread.currentThread().interrupt()
-                SyncLog.record(app, SyncState.BACKEND_FOLDER, SyncLog.KIND_RUN, "", "", false, detail)
+                SyncLog.record(app, SyncState.BACKEND_FOLDER, SyncLog.KIND_RUN, "", "", false, detail, reason)
                 return false
             }
         }
@@ -252,7 +260,12 @@ object FolderSync {
     // ---- 同期本体（裏の糸でだけ呼ぶ） ----
 
     private fun doSync(context: Context): Boolean {
-        val rootDoc = root(context) ?: run { setStatus(context, STATUS_FAILED); return false }
+        lastRunReason = ""
+        val rootDoc = root(context) ?: run {
+            lastRunReason = SyncLog.REASON_NOT_CONFIGURED
+            setStatus(context, STATUS_FAILED)
+            return false
+        }
         val api = SafApi(context, rootDoc)
         // 名前の付け替え（項目43）：ROM の名前変更を見分けて端末側を付け替え、
         // 積まれていた同期先の付け替えを分類の同期より先に済ませる

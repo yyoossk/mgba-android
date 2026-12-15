@@ -59,6 +59,9 @@ var _font_units := 0.0
 var _pad_units := 0.0
 # 帯の高さ（既定は BAND_H。正方形に近い画面では shelf.gd が set_band_h で大きくする）
 var _band_h := BAND_H
+# 帯全体の縦の開始位置（棚が set_top_offset で知らせる。シンプル側が
+# ステータスバーの分だけ帯を下げるのに合わせ、列ごとこの量だけ下げる）
+var _top_off := 0.0
 # 正方形に近い画面か（shelf.gd が set_square で知らせる。文字を大きくする）
 var _square := false
 var _menu: HBoxContainer = null
@@ -188,7 +191,7 @@ func set_scroll_rect(left: float, w: float) -> void:
 	_scroll_room = w
 	_scroll_left = left
 	if _scroll != null:
-		_scroll.position = Vector2(maxf(_scroll_left, 0.0), 0.0)
+		_scroll.position = Vector2(maxf(_scroll_left, 0.0), _top_off)
 		_scroll.size = Vector2(maxf(_scroll_room, 0.0), _band_h)
 		_fit_scroll_deferred()
 
@@ -228,7 +231,7 @@ func _ensure_scroll() -> void:
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.follow_focus = false
-	sc.position = Vector2(maxf(_scroll_left, 0.0), 0.0)
+	sc.position = Vector2(maxf(_scroll_left, 0.0), _top_off)
 	sc.size = Vector2(maxf(_scroll_room, 0.0), _band_h)
 	_layer.remove_child(_menu)
 	_menu.anchor_right = 0.0
@@ -279,7 +282,7 @@ func _relayout_row() -> void:
 		# 領域の右端に合うところまで左へ寄せる
 		var x := _region_center - content / 2.0
 		x = clampf(x, _region_left, maxf(_region_left, _region_right - content))
-		_menu.position = Vector2(x, 0.0)
+		_menu.position = Vector2(x, _top_off)
 		_menu.size = Vector2(content, _band_h)
 	else:
 		# 領域に収まらないときは、左端から置いてはみ出させるのでは
@@ -291,7 +294,7 @@ func _relayout_row() -> void:
 		_scroll_room = region_w
 		_ensure_scroll()
 		if _scroll != null:
-			_scroll.position = Vector2(maxf(_scroll_left, 0.0), 0.0)
+			_scroll.position = Vector2(maxf(_scroll_left, 0.0), _top_off)
 			_scroll.size = Vector2(maxf(_scroll_room, 0.0), _band_h)
 			_fit_scroll_deferred()
 
@@ -395,6 +398,17 @@ func set_band_h(h: float) -> void:
 	for b in _buttons:
 		b.custom_minimum_size = Vector2(0, _band_h)
 	_apply_styles()
+
+# 帯全体の縦の開始位置を知らせる（棚が画面サイズのたびに呼ぶ）。
+# 列の置き場所（スクロールの入れ物・素の並びの両方）の y にそのまま使う
+func set_top_offset(v: float) -> void:
+	if v == _top_off:
+		return
+	_top_off = v
+	if _scroll != null:
+		_scroll.position = Vector2(_scroll.position.x, _top_off)
+	elif _menu != null:
+		_menu.position = Vector2(_menu.position.x, _top_off)
 
 # 正方形に近い画面かどうかを知らせる（文字の大きさだけが変わる）
 func set_square(s: bool) -> void:

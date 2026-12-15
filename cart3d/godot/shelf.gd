@@ -115,6 +115,10 @@ var _font: Font
 var _camera: Camera3D
 var _caption: Label
 var _band: ColorRect
+# 帯の上の細い帯（シンプル側でステータスバーが入る場所。棚の画面は端まで
+# 描くので、帯を下げた分だけここが空く。地は場面の地の色で無地にし、
+# シンプル側で窓の地が見えているのと同じにする）
+var _topstrip: ColorRect
 var _tabs: RefCounted
 var _gear_btn: Button
 var _search_btn: Button
@@ -336,6 +340,13 @@ func _ready() -> void:
 	_band.size = Vector2(get_viewport().get_visible_rect().size.x, 56.0)
 	_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_band)
+	# 帯の上の細い帯（帯を下げたときに空く場所。地の色は場面の地と同じ）
+	_topstrip = ColorRect.new()
+	_topstrip.color = Color(0.94, 0.94, 0.96)
+	_topstrip.position = Vector2.ZERO
+	_topstrip.size = Vector2(get_viewport().get_visible_rect().size.x, 0.0)
+	_topstrip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_topstrip)
 	# 下部の白いピル（ゲーム名表示）
 	_caption = Label.new()
 	_caption.add_theme_font_override("font", _font)
@@ -1334,6 +1345,16 @@ func _px_k() -> float:
 		return 0.0
 	return vp.x / win_w
 
+# 上の帯の開始位置（窓の上の端から帯までの量。配置が届いているときは
+# アプリ側の実測ピクセルから。シンプル側はステータスバーの分だけ帯が
+# 下から始まるので、棚も帯・タブ・検索・歯車とバッテリーの重ねを
+# 同じ量だけ下げる。届いていないときは 0＝従来どおり上の端から）
+func _top_off() -> float:
+	var k := _px_k()
+	if k > 0.0 and _top.has("top_offset"):
+		return float(_top["top_offset"]) * k
+	return 0.0
+
 # 上の白い帯の高さ（配置が届いているときはツールバーの実測ピクセルから。
 # それ以外は、正方形に近い画面では 56 の 1.6 倍 = 89.6、それ以外は従来どおり 56。
 # アプリ側 SquareUi.TOP_SCALE と同じ倍率）
@@ -1381,9 +1402,14 @@ func _on_viewport_resized() -> void:
 	if _square != _caption_square_applied:
 		_caption_square_applied = _square
 		_caption.add_theme_font_size_override("font_size", _caption_font())
-	# 上の白い帯は幅いっぱい（高さは _band_h。正方形では 89.6、それ以外は 56）
+	# 上の白い帯は幅いっぱい（高さは _band_h。正方形では 89.6、それ以外は 56）。
+	# 開始位置はシンプル側に合わせて _top_off だけ下げる。空いた場所は
+	# 地の色の細い帯で埋める（シンプル側で窓の地が見えているのと同じ）
 	if _band != null:
+		_band.position = Vector2(0, _top_off())
 		_band.size = Vector2(vp.x, _band_h())
+	if _topstrip != null:
+		_topstrip.size = Vector2(vp.x, _top_off())
 	# 歯車は帯の右端（切り欠きや帯の分だけ内側）。ボタンの場所は幅 48×高さ 56 で、
 	# 見える円はその中央の直径 28（シンプルなメニューのツールバーと同じ）。
 	# 正方形では 1.6 倍の 76.8×89.6・円 44.8 に大きくする
@@ -1397,13 +1423,13 @@ func _on_viewport_resized() -> void:
 		if has_top and _top.has("gear"):
 			var gd: Dictionary = _top["gear"]
 			MenuSettingsButton.apply_rect(_gear_btn, float(gd.get("w", 48)) * k, _band_h(), float(gd.get("circle", 28)) * k)
-			_gear_btn.position = Vector2(float(gd.get("x", 0)) * k, 0)
+			_gear_btn.position = Vector2(float(gd.get("x", 0)) * k, _top_off())
 			_gear_square_applied = _square
 		else:
 			if _square != _gear_square_applied:
 				_gear_square_applied = _square
 				MenuSettingsButton.apply_size(_gear_btn, _square)
-			_gear_btn.position = Vector2(vp.x - (76.8 if _square else 48.0) - ins.y, 0)
+			_gear_btn.position = Vector2(vp.x - (76.8 if _square else 48.0) - ins.y, _top_off())
 	# タブは帯の幅の中央に並ぶので、左の余白に合わせる調整は無い
 	# 狭い画面ではタブを小さくして全部のタブを幅に収める（歯車の分をあけて）。
 	# 判断はボックス側 (BoxMenuView.kt) と全く同じ式・同じ固定値で決める。
@@ -1419,6 +1445,7 @@ func _on_viewport_resized() -> void:
 	# 小さく、本来の目的と逆になる）。正方形以外の式は従来どおり
 	if _tabs != null:
 		_tabs.set_band_h(_band_h())
+		_tabs.set_top_offset(_top_off())
 		_tabs.set_square(_square)
 		if has_top:
 			# 配置が届いているとき：タブの領域と中央寄せの軸は実測のピクセルから。
@@ -1462,7 +1489,7 @@ func _on_viewport_resized() -> void:
 		if has_top and _top.has("search"):
 			var sd: Dictionary = _top["search"]
 			MenuSearchButton.apply_layout(_search_btn, str(sd.get("label", "")), float(sd.get("text_px", 0)) * k,
-				Rect2(float(sd.get("x", 0)) * k, 0.0, float(sd.get("w", 0)) * k, _band_h()))
+				Rect2(float(sd.get("x", 0)) * k, _top_off(), float(sd.get("w", 0)) * k, _band_h()))
 		else:
 			_search_btn.visible = false
 	if vp.y < 100.0 or vp.x < 100.0:
@@ -1520,7 +1547,7 @@ func _fit_shelf_y() -> void:
 
 # 上のタブと歯車の下の端（＝白い帯の下端。タブの四角は帯いっぱいなので同じ値）
 func _menu_bottom() -> float:
-	var b := _band_h()
+	var b := _top_off() + _band_h()
 	if _tabs != null:
 		b = maxf(b, _tabs.rect().end.y)
 	if _gear_btn != null:

@@ -89,6 +89,107 @@ object SyncUi {
         }
     }
 
+    // ---- 同期失敗のお知らせ ----
+
+    private val failurePresenting = AtomicBoolean(false)
+
+    /**
+     * まだ知らせていない同期の失敗があれば、理由つきのダイアログで知らせる。
+     * トーストはすぐ消えて理由も載らないため使わず、閉じるまで残るダイアログにし、
+     * 失敗した同期先・日時・理由（記録に残した符号と生の詳細を言葉に直したもの）を出す。
+     * 出したら見た印を付けるので、同じ失敗は 2 度出ない（二重表示もしない）。
+     */
+    fun presentFailureIfAny(activity: Activity) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        if (!failurePresenting.compareAndSet(false, true)) return
+        val pending = SyncLog.pendingFailure(activity)
+        if (pending == null) {
+            failurePresenting.set(false)
+            return
+        }
+        SyncLog.markFailuresSeen(activity)
+        val backendLabel = activity.getString(
+            when (pending.backend) {
+                SyncState.BACKEND_NAS -> R.string.sync_backend_nas
+                SyncState.BACKEND_FOLDER -> R.string.sync_backend_folder
+                else -> R.string.sync_backend_cloud
+            })
+        val msg = activity.getString(R.string.sync_failure_message, backendLabel, fmt(pending.entry.time)) +
+            "\n\n" + failureReasonText(activity, pending.entry.reason)
+        PadDialog(activity)
+            .setTitle(R.string.sync_status_failed)
+            .setMessage(msg)
+            .setPositiveButton(android.R.string.ok) { _, _ -> failurePresenting.set(false) }
+            .setOnCancelListener { failurePresenting.set(false) }
+            .setOnDismissListener { failurePresenting.set(false) }
+            .show()
+    }
+
+    // ---- 同期成功のお知らせ ----
+
+    private val successPresenting = AtomicBoolean(false)
+
+    /**
+     * まだ知らせていない同期の成功（クラウド・NAS）があれば、結果のダイアログで知らせる。
+     * 送った・受けた件数（変更が無ければその旨）を出し、閉じるまで残る（失敗と同じ作り）。
+     * 失敗のお知らせが残っているときはそちらを先に出し、成功は次の機会に回す。
+     * 同期が走らなかったとき（未接続・一時停止・間隔内）は記録自体が無いので出ない。
+     */
+    fun presentSuccessIfAny(activity: Activity) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        // 失敗のお知らせを出した直後は、そちらが先（重ねて出さない）。
+        // presentFailureIfAny は出す前に見た印を付けるため、同じ onResume の続きで
+        // 呼ばれた時点では pendingFailure が既に消えていて、その判定だけでは
+        // 重なりを防げない。失敗の窓が出ている間は成功を次の機会に回す
+        if (failurePresenting.get()) return
+        if (SyncLog.pendingFailure(activity) != null) return
+        if (!successPresenting.compareAndSet(false, true)) return
+        val pending = SyncLog.pendingSuccess(activity)
+        if (pending == null) {
+            successPresenting.set(false)
+            return
+        }
+        SyncLog.markSuccessesSeen(activity)
+        val backendLabel = activity.getString(
+            when (pending.backend) {
+                SyncState.BACKEND_NAS -> R.string.sync_backend_nas
+                else -> R.string.sync_backend_cloud
+            })
+        val counts = if (pending.entry.up == 0 && pending.entry.down == 0) {
+            activity.getString(R.string.sync_success_no_changes)
+        } else {
+            activity.getString(R.string.sync_success_counts, pending.entry.up, pending.entry.down)
+        }
+        val msg = activity.getString(R.string.sync_success_message, backendLabel, fmt(pending.entry.time)) +
+            "\n\n" + counts
+        PadDialog(activity)
+            .setTitle(R.string.sync_success_title)
+            .setMessage(msg)
+            .setPositiveButton(android.R.string.ok) { _, _ -> successPresenting.set(false) }
+            .setOnCancelListener { successPresenting.set(false) }
+            .setOnDismissListener { successPresenting.set(false) }
+            .show()
+    }
+
+    /** 記録に符号で残した失敗の理由を、表示の言葉へ直す（生の詳細があれば後ろに添える） */
+    fun failureReasonText(context: Context, reason: String): String {
+        val phrase = context.getString(
+            when (SyncLog.reasonCode(reason)) {
+                SyncLog.REASON_PARTIAL -> R.string.sync_fail_reason_partial
+                SyncLog.REASON_AUTH -> R.string.sync_fail_reason_auth
+                SyncLog.REASON_UNREACHABLE -> R.string.sync_fail_reason_unreachable
+                SyncLog.REASON_NOT_FOUND -> R.string.sync_fail_reason_notfound
+                SyncLog.REASON_NOT_SIGNED_IN -> R.string.sync_fail_reason_notsignedin
+                SyncLog.REASON_ACCOUNT_PENDING -> R.string.sync_fail_reason_accountpending
+                SyncLog.REASON_SPACE -> R.string.sync_fail_reason_space
+                SyncLog.REASON_NOT_CONFIGURED -> R.string.sync_fail_reason_notconfigured
+                SyncLog.REASON_ERROR -> R.string.sync_fail_reason_error
+                else -> R.string.sync_fail_reason_unknown
+            })
+        val raw = SyncLog.reasonRaw(reason)
+        return if (raw.isEmpty()) phrase else "$phrase: $raw"
+    }
+
     // ---- 前の版に戻す ----
 
     /** 履歴の読み書きの差し込み口（クラウドと NAS で同じ流れにするため） */

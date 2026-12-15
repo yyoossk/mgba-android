@@ -4767,7 +4767,7 @@ JNIEXPORT jint JNICALL JNI_FN(getRumbleDuty)(JNIEnv* env, jclass clazz) {
 	return rumbleDutyRead();
 }
 
-/* 周辺機器の有無（HW_* の組み合わせ。GB は振動カートリッジのとき HW_RUMBLE） */
+/* 周辺機器の有無（HW_* の組み合わせ。GB は振動カートリッジのとき HW_RUMBLE、MBC7 のとき HW_TILT） */
 JNIEXPORT jint JNICALL JNI_FN(getHardware)(JNIEnv* env, jclass clazz) {
 	(void) env;
 	(void) clazz;
@@ -4783,6 +4783,9 @@ JNIEXPORT jint JNICALL JNI_FN(getHardware)(JNIEnv* env, jclass clazz) {
 		struct GB* gb = core->board;
 		if (gb->memory.mbcType == GB_MBC5_RUMBLE) {
 			hw |= HW_RUMBLE;
+		}
+		if (gb->memory.mbcType == GB_MBC7) {
+			hw |= HW_TILT;
 		}
 		if (gb->memory.mbcType == GB_POCKETCAM) {
 			hw |= 0x10000; /* ポケットカメラ */

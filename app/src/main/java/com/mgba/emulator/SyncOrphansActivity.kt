@@ -96,6 +96,7 @@ class SyncOrphansActivity : AppCompatActivity() {
             else -> {
                 val list = ListView(this)
                 list.adapter = RowAdapter(rows)
+                MenuKeys.armListViewInitialFocus(list) // コントローラー接続時は開いた直後から先頭の行に選択がある状態にする
                 list.divider = null
                 list.setOnItemClickListener { _, _, position, _ -> confirmDelete(rows[position]) }
                 container.addView(list)

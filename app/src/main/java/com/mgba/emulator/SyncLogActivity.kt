@@ -52,6 +52,7 @@ class SyncLogActivity : AppCompatActivity() {
         } else {
             val list = ListView(this)
             list.adapter = EntryAdapter(entries)
+            MenuKeys.armListViewInitialFocus(list) // コントローラー接続時は開いた直後から先頭の行に選択がある状態にする
             list.divider = null
             container.addView(list)
         }
@@ -96,6 +97,8 @@ class SyncLogActivity : AppCompatActivity() {
         parts += DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(e.time))
         if (!e.ok) parts += getString(R.string.sync_status_failed)
         detailText(e.detail)?.let { parts += it }
+        // 実行の失敗には理由も出す（お知らせのダイアログと同じ言葉）
+        if (!e.ok && e.kind == SyncLog.KIND_RUN) parts += SyncUi.failureReasonText(this, e.reason)
         return parts.joinToString(" · ")
     }
 

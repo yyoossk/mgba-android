@@ -275,6 +275,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var videoW = 240
     private var videoH = 160
     private var hardware = 0
+    /** センサーゲーム中に固定した画面の向き（ActivityInfo の値。-1＝固定していない） */
+    private var sensorLockOrientation = -1
     private val handler = Handler(Looper.getMainLooper())
 
     // 録画・多人数・画像
@@ -498,6 +500,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     // ポケットカメラ
     private var cameraBound = false
     private var cameraAsked = false
+    private var cameraStarting = false // 起動の試行中（checkCamera の連打で多重に始めない）
+    private var cameraFailed = false // 起動に失敗済み（知らせは1回だけ。自動の再試行はしない）
     private var useFrontCamera = false
     private val cameraExecutorLazy = lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
     private val cameraExecutor by cameraExecutorLazy
@@ -505,7 +509,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (granted) startBtLatency()
     }
     private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) startCamera() else Toast.makeText(this, R.string.camera_denied, Toast.LENGTH_LONG).show()
+        if (granted) { cameraFailed = false; startCamera() } else Toast.makeText(this, R.string.camera_denied, Toast.LENGTH_LONG).show()
     }
 
     private val pickEReader = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -868,16 +872,58 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         })
     }
 
+    /** 設定どおりの画面の向き（既定は自動回転：端末の回転ロックがかかっていても、本体の向きに合わせて回す） */
+    private fun configuredOrientation(): Int = when (config.str("orientation", "sensor")) {
+        "user" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+        "landscape" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        "portrait" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+    }
+
+    /**
+     * 画面の向きを決める。傾き・回転センサーで遊ぶゲームの間は、端末を傾けると画面まで
+     * 回って遊べなくなるので、遊び始めたときの向き（startSensors で記録）に固定する。
+     * 固定中は設定を変えても画面はそのまま（次のゲームから効く）。センサーゲームで
+     * なければ固定を外して設定どおりに戻す。
+     */
+    private fun updateOrientation() {
+        val sensorGame = hardware and (NativeLib.HW_GYRO or NativeLib.HW_TILT) != 0
+        if (sensorGame && sensorLockOrientation >= 0) {
+            requestedOrientation = sensorLockOrientation
+        } else {
+            if (!sensorGame) sensorLockOrientation = -1
+            requestedOrientation = configuredOrientation()
+        }
+    }
+
+    /** 今の画面の向きを、そのまま固定するための ActivityInfo の値にする */
+    private fun currentFixedOrientation(): Int {
+        @Suppress("DEPRECATION")
+        val rotation = if (Build.VERSION.SDK_INT >= 30) display?.rotation ?: 0 else windowManager.defaultDisplay.rotation
+        val landscapeNow = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        // 端末の自然な向き（回転 0 のときの向き）：今の回転と縦横から逆算する
+        val naturalLandscape = when (rotation) {
+            android.view.Surface.ROTATION_0, android.view.Surface.ROTATION_180 -> landscapeNow
+            else -> !landscapeNow
+        }
+        return if (naturalLandscape) when (rotation) {
+            android.view.Surface.ROTATION_90 -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            android.view.Surface.ROTATION_180 -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+            android.view.Surface.ROTATION_270 -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
+            else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        } else when (rotation) {
+            android.view.Surface.ROTATION_90 -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            android.view.Surface.ROTATION_180 -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
+            android.view.Surface.ROTATION_270 -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+            else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+    }
+
     /** 遊んでいる途中でも変えられる設定を反映する */
     private fun applySettings() {
         cacheTickSettings()
-        // 画面の向き：既定は自動回転（端末の回転ロックがかかっていても、本体の向きに合わせて回す）
-        requestedOrientation = when (config.str("orientation", "sensor")) {
-            "user" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
-            "landscape" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            "portrait" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-            else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
-        }
+        // 画面の向き：センサーゲーム中は開始時の向きに固定、それ以外は設定どおり
+        updateOrientation()
         applyAudioEnabled()
         NativeLib.setAudioDiag(config.bool("audioDiagLog", false))
         NativeLib.setFilterMode(config.int("filter", 1))
@@ -2066,6 +2112,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private fun startSensors() {
         val sm = getSystemService(SensorManager::class.java) ?: return
         sensorManager = sm
+        // 傾き・回転で遊ぶゲームは、遊び始めたときの向きに画面を固定する（セッション中は最初の一回だけ記録）
+        if (hardware and (NativeLib.HW_GYRO or NativeLib.HW_TILT) != 0 && sensorLockOrientation < 0) {
+            sensorLockOrientation = currentFixedOrientation()
+            requestedOrientation = sensorLockOrientation
+        }
         if (hardware and NativeLib.HW_TILT != 0) {
             sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
         }
@@ -2144,8 +2195,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                     image.close()
                 }
             }
+            // 背面カメラが無い端末では前面で代用する（使えるカメラが無ければ静かに諦める）
+            val selector = usableCameraSelector(provider, false) ?: return@addListener
             runCatching {
-                provider.bindToLifecycle(this, androidx.camera.core.CameraSelector.DEFAULT_BACK_CAMERA, analysis)
+                provider.bindToLifecycle(this, selector, analysis)
                 solarCameraOn = true
                 solarAnalysis = analysis
             }
@@ -2284,7 +2337,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     /** ゲームがカメラを使い始めたら、スマホのカメラをつなぐ */
     private fun checkCamera() {
-        if (cameraBound || cameraPicture != null || NativeLib.getCameraRequest() == 0) return
+        if (cameraBound || cameraStarting || cameraFailed || cameraPicture != null || NativeLib.getCameraRequest() == 0) return
         if (androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
             startCamera()
         } else if (!cameraAsked) {
@@ -2293,22 +2346,47 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
     }
 
+    /** 使えるカメラのセレクタを、希望する向き→もう一方の順で探す（どちらも無ければ null） */
+    private fun usableCameraSelector(provider: androidx.camera.lifecycle.ProcessCameraProvider, frontFirst: Boolean): androidx.camera.core.CameraSelector? {
+        val back = androidx.camera.core.CameraSelector.DEFAULT_BACK_CAMERA
+        val front = androidx.camera.core.CameraSelector.DEFAULT_FRONT_CAMERA
+        val ordered = if (frontFirst) listOf(front, back) else listOf(back, front)
+        return ordered.firstOrNull { runCatching { provider.hasCamera(it) }.getOrDefault(false) }
+    }
+
+    /** カメラの起動に失敗したときの知らせ（理由つき・このゲームでは1回だけ） */
+    private fun onCameraStartFailed(noCamera: Boolean) {
+        if (cameraFailed) return
+        cameraFailed = true
+        Toast.makeText(this, if (noCamera) R.string.camera_none else R.string.camera_failed, Toast.LENGTH_LONG).show()
+    }
+
     private fun startCamera() {
+        if (cameraBound || cameraStarting) return
+        cameraStarting = true
         val future = androidx.camera.lifecycle.ProcessCameraProvider.getInstance(this)
         future.addListener({
-            val provider = runCatching { future.get() }.getOrNull() ?: return@addListener
-            @Suppress("DEPRECATION")
-            val analysis = androidx.camera.core.ImageAnalysis.Builder()
-                .setTargetResolution(android.util.Size(320, 240))
-                .setBackpressureStrategy(androidx.camera.core.ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                .build()
-            analysis.setAnalyzer(cameraExecutor) { image -> feedCamera(image) }
-            val selector = if (useFrontCamera) androidx.camera.core.CameraSelector.DEFAULT_FRONT_CAMERA else androidx.camera.core.CameraSelector.DEFAULT_BACK_CAMERA
-            runCatching {
-                provider.unbindAll()
-                provider.bindToLifecycle(this, selector, analysis)
-                cameraBound = true
-            }.onFailure { Toast.makeText(this, R.string.camera_failed, Toast.LENGTH_LONG).show() }
+            try {
+                val provider = runCatching { future.get() }.getOrNull()
+                if (provider == null) { onCameraStartFailed(false); return@addListener }
+                @Suppress("DEPRECATION")
+                val analysis = androidx.camera.core.ImageAnalysis.Builder()
+                    .setTargetResolution(android.util.Size(320, 240))
+                    .setBackpressureStrategy(androidx.camera.core.ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build()
+                analysis.setAnalyzer(cameraExecutor) { image -> feedCamera(image) }
+                // 希望する向きのカメラが無い端末（前面だけ等）でも、使える方で始める
+                val selector = usableCameraSelector(provider, useFrontCamera)
+                if (selector == null) { onCameraStartFailed(true); return@addListener }
+                runCatching {
+                    provider.unbindAll()
+                    provider.bindToLifecycle(this, selector, analysis)
+                    cameraBound = true
+                    useFrontCamera = selector == androidx.camera.core.CameraSelector.DEFAULT_FRONT_CAMERA
+                }.onFailure { onCameraStartFailed(false) }
+            } finally {
+                cameraStarting = false
+            }
         }, androidx.core.content.ContextCompat.getMainExecutor(this))
     }
 
@@ -4846,12 +4924,14 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if ((config.game.getString("battlechip", "0")?.toIntOrNull() ?: 0) > 0) items += getString(R.string.menu_battlechip) to { showBattlechip() }
         if (cameraBound) items += getString(R.string.menu_camera_switch) to {
             useFrontCamera = !useFrontCamera
+            cameraBound = false
+            cameraFailed = false
             startCamera()
         }
         if (hardware and NativeLib.HW_POCKETCAM != 0) {
             items += getString(R.string.menu_camera_album) to { exportCameraAlbum() }
             items += getString(if (cameraPicture == null) R.string.menu_camera_picture else R.string.menu_camera_live) to {
-                if (cameraPicture == null) pickCameraImage.launch(arrayOf("image/*")) else { cameraPicture = null; checkCamera() }
+                if (cameraPicture == null) pickCameraImage.launch(arrayOf("image/*")) else { cameraPicture = null; cameraFailed = false; checkCamera() }
             }
         }
         if (NativeLib.getPlatform() == 1 && config.bool("barcodeBoy", false)) items += getString(R.string.menu_barcode) to { readBarcode() }

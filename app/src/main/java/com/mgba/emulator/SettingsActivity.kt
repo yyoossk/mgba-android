@@ -17,6 +17,7 @@ import androidx.preference.EditTextPreference
 import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
+import androidx.preference.SwitchPreferenceCompat
 import java.util.concurrent.Executors
 
 /**
@@ -66,8 +67,12 @@ class SettingsActivity : AppCompatActivity(), androidx.preference.PreferenceFrag
 
     private var baseTitle: CharSequence? = null
 
+    /** 直前に入っていた分類のキー。分類から戻ったとき、その分類の行に選択を戻すために使う */
+    var lastEnteredScreenKey: String? = null
+
     /** 分類（映像・音声・入力など）を押したら、その分類の画面を開く（RetroArch の設定と同じ） */
     override fun onPreferenceStartScreen(caller: androidx.preference.PreferenceFragmentCompat, pref: androidx.preference.PreferenceScreen): Boolean {
+        lastEnteredScreenKey = pref.key
         val f = GlobalSettingsFragment().apply {
             arguments = Bundle().apply { putString(androidx.preference.PreferenceFragmentCompat.ARG_PREFERENCE_ROOT, pref.key) }
         }
@@ -106,11 +111,71 @@ class SettingsActivity : AppCompatActivity(), androidx.preference.PreferenceFrag
     }
 }
 
+/**
+ * コントローラー接続時だけ、設定の一覧で最初の表示後に 1 行へ選択を入れる共通処理。
+ * 開いた直後も、分類から戻った直後も、どこにも選択が無く（ボタンや十字キーを
+ * 1 回押して初めて選択が出る）状態を直すためのもの。
+ * preferredKey があればその行（分類から戻ったときは、その分類の行）、無ければ先頭の行を選ぶ。
+ * 既に目的の行が選択を持っているときは何もしない。タッチのみのときも何もしない。
+ */
+private fun androidx.preference.PreferenceFragmentCompat.armSettingsInitialFocus(preferredKey: String?) {
+    val rv = listView ?: return
+    rv.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+        override fun onGlobalLayout() {
+            val act = activity ?: return
+            if (!MenuKeys.controllerConnected(act)) {
+                rv.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                return
+            }
+            val adapter = rv.adapter as? androidx.preference.PreferenceGroupAdapter ?: return
+            if (adapter.itemCount == 0) return // 行がまだ並んでいない間は外さずに待つ
+            var pos = 0
+            if (preferredKey != null) {
+                for (i in 0 until adapter.itemCount) {
+                    if (adapter.getItem(i)?.key == preferredKey) { pos = i; break }
+                }
+            }
+            // 既に目的の行が選択を持っているときだけ何もしない。
+            // 一覧そのもの（RecyclerView 自身）が選択を持っている状態や、先頭の行に
+            // 勝手に入った状態は「選択がある」扱いにしない（目的の行へ寄せる）
+            val focusedChild = rv.focusedChild
+            if (focusedChild != null && rv.getChildAdapterPosition(focusedChild) == pos) {
+                rv.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                return
+            }
+            rv.viewTreeObserver.removeOnGlobalLayoutListener(this)
+            rv.scrollToPosition(pos)
+            // スクロール先の行はレイアウトが終わるまで存在しないので、行が出るまで数フレーム待つ
+            rv.postOnAnimation(object : Runnable {
+                private var tries = 0
+                override fun run() {
+                    val holder = rv.findViewHolderForAdapterPosition(pos)
+                    if (holder != null) {
+                        holder.itemView.requestFocusFromTouch()
+                        holder.itemView.requestFocus()
+                    } else if (++tries < 10) {
+                        rv.postOnAnimation(this)
+                    }
+                }
+            })
+        }
+    })
+}
+
 /** 共通の設定 */
 class GlobalSettingsFragment : PreferenceFragmentCompat() {
     private lateinit var store: RomStore
     private var biosTarget: RomStore.Bios? = null
     private val io = Executors.newSingleThreadExecutor()
+
+    override fun onViewCreated(view: android.view.View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        // コントローラー接続時：開いた直後から 1 行に選択がある状態にする。
+        // 一番上の画面では、直前に入っていた分類の行へ戻す（無ければ先頭の行）
+        val rootKey = arguments?.getString(androidx.preference.PreferenceFragmentCompat.ARG_PREFERENCE_ROOT)
+        val preferred = if (rootKey == null) (activity as? SettingsActivity)?.lastEnteredScreenKey else null
+        armSettingsInitialFocus(preferred)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -198,6 +263,12 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
     // 同期先の使用量（項目14）の取得済み印（二重取得の防止。節を開くたびに取り直す）
     private var cloudUsageLoaded = false
     private var nasUsageLoaded = false
+
+    /** 同期する分類の全フォルダ（まとめ行の数え上げ用。配線の対応表と同じ並び） */
+    private val syncCategoryFolders = listOf(
+        SyncState.FOLDER_SAVES, SyncState.FOLDER_STATES, SyncState.FOLDER_SETTINGS,
+        SyncExtra.FOLDER_CHEATS, SyncExtra.FOLDER_PLUGINS, SyncExtra.FOLDER_SHOTS
+    )
 
     /** サインインの結果の受け止め方（段1・段2・再許可で共用）。終わったら最初の同期を始める */
     private fun onCloudSignInResult(r: CloudSync.SignInResult) {
@@ -468,6 +539,13 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         findPreference<Preference>("cloudAccount")?.summary =
             if (CloudSync.status(ctx) == CloudSync.STATUS_NOT_REGISTERED) getString(R.string.cloud_not_registered_short)
             else CloudSync.accountEmail(ctx) ?: getString(R.string.cloud_signed_out)
+        // 「同期するもの」のまとめ行：入っている分類の数を出す
+        findPreference<Preference>("cloudSyncItems")?.summary = getString(R.string.sync_items_count,
+            syncCategoryFolders.count { CloudSync.syncCategory(ctx, it) }, syncCategoryFolders.size)
+        // アカウント欄の直下の接続表示：サインイン（認可）できているかどうかを出す（表示だけの行）
+        findPreference<Preference>("cloudStatus")?.summary =
+            if (CloudSync.isSignedIn(ctx)) getString(R.string.sync_connected)
+            else getString(R.string.nas_not_connected)
         findPreference<Preference>("cloudSyncNow")?.summary =
             // 同期が走っている間は、進み具合（あと何件・いまのファイル）を出す（項目19）
             SyncProgress.summaryLine(ctx, SyncState.BACKEND_CLOUD) ?:
@@ -521,6 +599,60 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
     private var nasListStatus: android.widget.TextView? = null
     private var nasScanDone = false
     private var nasConnecting = false
+
+    // ---- NAS フォルダ選びダイアログの状態（開いている間だけ使う） ----
+    private var nasFolderDialog: androidx.appcompat.app.AlertDialog? = null
+    private var nasFolderAdapter: NasFolderAdapter? = null
+    private var nasFolderStatus: android.widget.TextView? = null
+    private var nasFolderPath = ""
+    private var nasFolderLoading = false
+
+    /** 認証ポップアップで接続できたら、フォルダ選びを開き直す先のパス（無ければ null） */
+    private var nasFolderReopenPath: String? = null
+
+    /** フォルダ選びの 1 行の動き（このフォルダにする／上へ／中へ） */
+    private enum class NasFolderAction { USE, UP, INTO }
+
+    /** フォルダ選びの 1 行分（[path] はその行が指す先のパス） */
+    private data class NasFolderRow(val label: String, val sub: String?, val action: NasFolderAction, val path: String)
+
+    private inner class NasFolderAdapter : android.widget.BaseAdapter() {
+        var rows: List<NasFolderRow> = emptyList()
+
+        override fun getCount(): Int = rows.size
+        override fun getItem(position: Int): Any? = rows.getOrNull(position)
+        override fun getItemId(position: Int): Long = position.toLong()
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
+            val ctx = parent?.context ?: requireContext()
+            val density = ctx.resources.displayMetrics.density
+            fun dp(v: Int) = (v * density).toInt()
+            val line = android.widget.LinearLayout(ctx).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(20), dp(12), dp(16), dp(12))
+                layoutParams = android.widget.AbsListView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            }
+            val row = rows[position]
+            val texts = android.widget.LinearLayout(ctx).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                addView(android.widget.TextView(ctx).apply {
+                    text = row.label
+                    textSize = 16f
+                })
+                if (row.sub != null) addView(android.widget.TextView(ctx).apply {
+                    text = row.sub
+                    textSize = 12f
+                    alpha = 0.6f
+                })
+            }
+            line.addView(texts)
+            return line
+        }
+    }
 
     /** 一覧の 1 行分（接続先には名前の右にチェックが付く） */
     private data class NasServerRow(val host: String, val label: String, val sub: String?, val checked: Boolean)
@@ -715,6 +847,11 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                     r.ok -> {
                         Toast.makeText(ctx, R.string.nas_test_ok, Toast.LENGTH_LONG).show()
                         updateSummaries()
+                        // フォルダ選びの途中で認証を挟んだ場合は、選びの続きを開き直す
+                        nasFolderReopenPath?.let { p ->
+                            nasFolderReopenPath = null
+                            showNasFolderPickerAt(p)
+                        }
                     }
                     r.kind == NasSync.FailureKind.AUTH -> {
                         Toast.makeText(ctx, R.string.nas_err_auth, Toast.LENGTH_LONG).show()
@@ -842,6 +979,178 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             .show()
     }
 
+    /**
+     * 同期先フォルダ選び。接続先のサーバーの共有を一覧し、タップで中へ進み、
+     * 「このフォルダにする」でその直下に mgba フォルダを用意して同期先に決める。
+     * 決めた先は手入力のパス（nasPath）と同じ置き場所に書くので、手入力で
+     * 動いている構成はそのまま壊れない。開けなければ理由をダイアログで出す
+     * （無言で失敗しない）。認証が要るときは、接続のときと
+     * 同じ入力ポップアップへ渡し、成功したら選びの続きを開き直す
+     */
+    private fun showNasFolderPicker() {
+        val ctx = requireContext()
+        if (NasSync.server(ctx).isBlank()) {
+            PadDialog(ctx)
+                .setTitle(R.string.nas_folder_title)
+                .setMessage(R.string.nas_need_server)
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+            return
+        }
+        showNasFolderPickerAt("")
+    }
+
+    /** フォルダ選びを [path] の階層から開く（認証のあとの開き直しにも使う） */
+    private fun showNasFolderPickerAt(path: String) {
+        val ctx = requireContext()
+        val density = ctx.resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+        nasFolderPath = path
+        val status = android.widget.TextView(ctx).apply {
+            setPadding(dp(20), dp(12), dp(20), dp(4))
+            textSize = 14f
+        }
+        val list = android.widget.ListView(ctx)
+        val container = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            addView(status)
+            addView(list)
+        }
+        val adapter = NasFolderAdapter()
+        list.adapter = adapter
+        nasFolderStatus = status
+        nasFolderAdapter = adapter
+        list.setOnItemClickListener { _, _, position, _ ->
+            if (nasFolderLoading) return@setOnItemClickListener
+            val row = adapter.rows.getOrNull(position) ?: return@setOnItemClickListener
+            when (row.action) {
+                NasFolderAction.USE -> chooseNasFolder(row.path)
+                NasFolderAction.UP, NasFolderAction.INTO -> {
+                    nasFolderPath = row.path
+                    loadNasFolderLevel()
+                }
+            }
+        }
+        val dialog = PadDialog(ctx)
+            .setTitle(R.string.nas_folder_choose)
+            .setView(container)
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+        nasFolderDialog = dialog
+        dialog.setOnDismissListener {
+            if (nasFolderDialog === dialog) {
+                nasFolderDialog = null
+                nasFolderAdapter = null
+                nasFolderStatus = null
+            }
+        }
+        loadNasFolderLevel()
+    }
+
+    /** フォルダ選びの行を作る：フォルダの中では先頭に「このフォルダにする」と「上のフォルダ」 */
+    private fun buildNasFolderRows(folders: List<String>): List<NasFolderRow> {
+        val rows = ArrayList<NasFolderRow>()
+        val here = nasFolderPath
+        if (here.isNotBlank()) {
+            rows += NasFolderRow(getString(R.string.nas_folder_use_here), here, NasFolderAction.USE, here)
+            rows += NasFolderRow(getString(R.string.nas_folder_parent), null, NasFolderAction.UP,
+                here.substringBeforeLast('/', ""))
+        }
+        for (name in folders) {
+            val child = if (here.isBlank()) name else "$here/$name"
+            rows += NasFolderRow(name, null, NasFolderAction.INTO, child)
+        }
+        return rows
+    }
+
+    /** フォルダ選びの上の状態表示（読み込み中／フォルダが無いときだけ出す） */
+    private fun updateNasFolderStatus(empty: Boolean) {
+        val status = nasFolderStatus ?: return
+        when {
+            nasFolderLoading -> {
+                status.text = getString(R.string.nas_folder_loading)
+                status.visibility = View.VISIBLE
+            }
+            empty -> {
+                status.text = getString(R.string.nas_folder_empty)
+                status.visibility = View.VISIBLE
+            }
+            else -> status.visibility = View.GONE
+        }
+    }
+
+    /** いまの階層のフォルダを裏で取りに行き、一覧へ反映する */
+    private fun loadNasFolderLevel() {
+        val dialog = nasFolderDialog ?: return
+        val ctx = requireContext().applicationContext
+        val path = nasFolderPath
+        nasFolderLoading = true
+        nasFolderAdapter?.rows = emptyList()
+        nasFolderAdapter?.notifyDataSetChanged()
+        updateNasFolderStatus(empty = false)
+        dialog.setTitle(if (path.isBlank()) getString(R.string.nas_folder_choose) else path)
+        io.execute {
+            val r = NasSync.listFolders(ctx, path)
+            activity?.runOnUiThread {
+                if (!isAdded || nasFolderDialog !== dialog) return@runOnUiThread
+                nasFolderLoading = false
+                if (r.ok) {
+                    nasFolderAdapter?.rows = buildNasFolderRows(r.folders)
+                    nasFolderAdapter?.notifyDataSetChanged()
+                    updateNasFolderStatus(empty = r.folders.isEmpty())
+                } else {
+                    dialog.dismiss()
+                    if (r.kind == NasSync.FailureKind.AUTH) {
+                        // どの階層で求められても、資格情報の入力へ渡して続きを開き直す
+                        nasFolderReopenPath = path
+                        showNasAuthDialog(NasSync.server(ctx))
+                    } else {
+                        showNasFolderFailure(r.kind, r.ntStatus)
+                    }
+                }
+            }
+        }
+    }
+
+    /** 「このフォルダにする」：直下に mgba フォルダを用意し、同期先に決める */
+    private fun chooseNasFolder(basePath: String) {
+        val dialog = nasFolderDialog ?: return
+        val ctx = requireContext().applicationContext
+        nasFolderLoading = true
+        updateNasFolderStatus(empty = false)
+        io.execute {
+            val r = NasSync.useFolder(ctx, basePath)
+            activity?.runOnUiThread {
+                if (!isAdded) return@runOnUiThread
+                nasFolderLoading = false
+                if (nasFolderDialog === dialog) dialog.dismiss()
+                if (r.ok) {
+                    // 手入力欄の表示も新しいパスに合わせる（同じ prefs_v2 の nasPath）
+                    findPreference<EditTextPreference>("nasPath")?.text = r.path
+                    Toast.makeText(ctx, getString(R.string.nas_folder_done, r.path ?: ""), Toast.LENGTH_LONG).show()
+                    updateSummaries()
+                } else if (r.kind == NasSync.FailureKind.AUTH) {
+                    // mgba フォルダを用意する段階で認証が要るときも、閲覧のときと
+                    // 同じく資格情報の入力へ渡し、成功したら選びを開き直す
+                    nasFolderReopenPath = basePath
+                    showNasAuthDialog(NasSync.server(requireContext()))
+                } else {
+                    showNasFolderFailure(r.kind, r.ntStatus)
+                }
+            }
+        }
+    }
+
+    /** フォルダが開けなかった・作れなかった理由を出す（無言で失敗しない） */
+    private fun showNasFolderFailure(kind: NasSync.FailureKind?, ntStatus: Int?) {
+        val ctx = requireContext()
+        PadDialog(ctx)
+            .setTitle(R.string.nas_folder_title)
+            .setMessage(nasFailureText(NasSync.TestResult(false, kind, ntStatus)))
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+
     /** NAS の手動同期（クラウドと同じ知らせ方。失敗は種類別に出す） */
     private fun startNasSync() {
         val ctx = requireContext().applicationContext
@@ -855,6 +1164,25 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             if (r.ok) activity?.let { SyncUi.presentConflictsIfAny(it) }
         }
     }
+
+    /** アプリの更新：前回のチェックの日時と結果（項目4。Updater の記録を読むだけ。
+     *  チェックが結論を出すたびに Updater から知らされるので、その場でも直る） */
+    private fun setUpdateStatusSummary() {
+        val pref = findPreference<Preference>("updateLastCheck") ?: return
+        val ctx = context ?: return
+        val last = Updater.lastCheck(ctx)
+        pref.summary = if (last.at <= 0L) getString(R.string.update_last_none)
+        else {
+            val date = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(last.at))
+            val result = when (last.result) {
+                Updater.CHECK_AVAILABLE -> getString(R.string.update_last_available, last.number)
+                Updater.CHECK_FAILED -> getString(R.string.update_failed, last.error)
+                else -> getString(R.string.update_latest, Updater.versionLabel)
+            }
+            date + "\n" + result
+        }
+    }
+    private val updateCheckListener: () -> Unit = { setUpdateStatusSummary() }
 
     /** NAS の失敗を表示用の文にする（到達できない／認証／見つからない／その他＋ステータス） */
     private fun nasFailureText(r: NasSync.TestResult): String = when (r.kind) {
@@ -872,6 +1200,12 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             NasSync.server(ctx).takeIf { it.isNotBlank() }?.let { NasSync.displayLabel(ctx, it) }
                 ?: getString(R.string.nas_not_set)
         findPreference<Preference>("nasRemoveServer")?.isVisible = NasSync.savedServers(ctx).isNotEmpty()
+        // 「同期するフォルダ」の副題：いまの同期先パス（フォルダ選び・手入力のどちらで決めても同じ置き場所）
+        findPreference<Preference>("nasFolder")?.summary =
+            NasSync.remotePath(ctx).takeIf { it.isNotBlank() } ?: getString(R.string.nas_not_set)
+        // 「同期するもの」のまとめ行：入っている分類の数を出す
+        findPreference<Preference>("nasSyncItems")?.summary = getString(R.string.sync_items_count,
+            syncCategoryFolders.count { NasSync.syncCategory(ctx, it) }, syncCategoryFolders.size)
         // 状態欄は接続の状態を出す：接続先があればその名前、無ければ「接続していません」
         findPreference<Preference>("nasStatus")?.summary =
             NasSync.connectedServer(ctx)?.let { NasSync.displayLabel(ctx, it) }
@@ -1244,6 +1578,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             summary = if (Updater.buildNumber > 0) getString(R.string.update_current, Updater.versionLabel) else getString(R.string.update_local_build)
             setOnPreferenceClickListener { activity?.let { Updater.checkNow(it) }; true }
         }
+        setUpdateStatusSummary() // 項目4：前回のチェックの日時と結果
         findPreference<Preference>("raLogout")?.setOnPreferenceClickListener { p ->
             p.sharedPreferences?.edit()?.remove("raToken")?.remove("raPassword")?.apply()
             Toast.makeText(requireContext(), R.string.ra_logged_out, Toast.LENGTH_SHORT).show()
@@ -1684,13 +2019,16 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         super.onResume()
         updateSummaries() // スキンを探す画面から戻ったときなど
         updatePadChecker()
+        setUpdateStatusSummary() // 項目4：閉じている間のチェック結果も合わせる
         SyncProgress.addListener(syncProgressListener)
+        Updater.addCheckListener(updateCheckListener)
         context?.getSystemService(android.hardware.input.InputManager::class.java)?.registerInputDeviceListener(padListener, null)
     }
 
     override fun onPause() {
         super.onPause()
         SyncProgress.removeListener(syncProgressListener)
+        Updater.removeCheckListener(updateCheckListener)
         context?.getSystemService(android.hardware.input.InputManager::class.java)?.unregisterInputDeviceListener(padListener)
     }
 
@@ -1839,6 +2177,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             }
             key == "nasServers" -> showNasServerPicker()
             key == "nasRemoveServer" -> showNasRemoveServer()
+            key == "nasFolder" -> showNasFolderPicker()
             key == "nasHistory" -> {
                 val ctx = requireContext()
                 if (!NasSync.isConfigured(ctx)) Toast.makeText(ctx, R.string.nas_need_config, Toast.LENGTH_SHORT).show()
@@ -2074,6 +2413,12 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
     private lateinit var store: RomStore
     private lateinit var romName: String
 
+    override fun onViewCreated(view: android.view.View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        // コントローラー接続時：開いた直後から先頭の行に選択がある状態にする（共通の設定と同じ）
+        armSettingsInitialFocus(null)
+    }
+
     private val pickPatch = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val ok = store.addPatch(romName, uri)
@@ -2141,9 +2486,17 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         romName = requireArguments().getString(SettingsActivity.EXTRA_ROM)!!
         preferenceManager.sharedPreferencesName = GameConfig.gamePrefsName(store, romName)
         preferenceManager.sharedPreferencesMode = CoreSwitch.prefsMode() // 開発版のコアは別のプロセスで動くので、毎回読み直す
+        // 太陽センサーのスイッチ用：明示的に保存された値があるかを、画面を作る前に見ておく
+        // （スイッチは表示されるだけで既定値が保存されるため、作った後では未設定と区別できない）
+        val hwLightSet = hwLightExplicitlySet()
         setPreferencesFromResource(R.xml.prefs_game, rootKey)
         preferenceScreen.allowMultiLineTitles()
         hideOtherPlatform()
+        // 太陽センサー：未設定のとき GameConfig が自動で有効にするゲーム（ボクらの太陽など）では、
+        // スイッチの表示も実際の動作に合わせてオンにする（明示的に保存された値があるときは触らない）
+        if (!hwLightSet && isLightSensorGame()) {
+            findPreference<SwitchPreferenceCompat>("hwLight")?.isChecked = true
+        }
         // スーパーゲームボーイに対応していないソフトには専用の枠が無いので、枠の設定は出さない（紛らわしいため）
         if (!sgbCapable()) findPreference<Preference>("sgbBorders")?.isVisible = false
         // mGBA の版を選べるのは、安定版のアプリ（開発版のコアも入っている）だけ
@@ -2189,6 +2542,28 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         // 上の出し分けで中身が全部隠れた分類（ラベルの分類など）は、見出しごと隠す
         hideEmptyCategories()
         updateSummaries()
+    }
+
+    /**
+     * 太陽センサーの値が明示的に保存されているか（GameConfig の gameValue が "1" / "0" と読む形だけを「保存あり」とする）。
+     * スイッチ（真偽値）でもおすすめ設定の適用（真偽値）でも "1" / "0" の文字列でも、同じ判定になる
+     */
+    private fun hwLightExplicitlySet(): Boolean = when (val v = GameConfig.gamePrefs(requireContext(), store, romName).all["hwLight"]) {
+        is Boolean -> true
+        is String -> v == "1" || v == "0"
+        is Number -> v.toString() == "1" || v.toString() == "0"
+        else -> false
+    }
+
+    /**
+     * カートリッジに太陽センサーが付いているゲームか（GameConfig.nativeConfig の自動有効の判定と全く同じ。
+     * LIGHT_SENSOR_CODES は GameConfig 側が公開していないため、同じ集合をここにも置く）
+     */
+    private fun isLightSensorGame(): Boolean {
+        val file = store.listRoms().firstOrNull { it.name == romName }?.let { store.prepareForLaunch(it) } ?: return false
+        val known = runCatching { CompatTable.lookup(requireContext(), file) }.getOrDefault(emptyMap())
+        if (known["hwLight"] == "1") return true
+        return store.gameCode(file).take(3).uppercase() in setOf("U3I", "U32", "U33")
     }
 
     /** GBA のゲームでは GB だけの設定を、GB・GBC のゲームでは GBA だけの設定を出さない（拡張子で分からないとき＝zip などは全部出す） */

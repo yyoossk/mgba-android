@@ -76,6 +76,10 @@ object TopBarGeometry {
         val winW: Int,
         val winH: Int,
         val bandH: Int,
+        /** 帯の開始位置（窓の上の端から帯までの量 px）。シンプル側は端まで
+         * 描かず (fitsSystemWindows)、ツールバーはステータスバーの分だけ下から
+         * 始まる。棚の画面は端まで描くので、帯を同じ量だけ下げるために渡す */
+        val topOffset: Int,
         /** タブ列の中央寄せの軸（px）。タブ列はこの軸を中心に置かれる */
         val tabCenterX: Float,
         /** タブ列の領域（左端・右端 px）。右端はバッテリーの左端 */
@@ -204,6 +208,7 @@ object TopBarGeometry {
             else android.graphics.Color.WHITE
         TopLayout(
             winW = winW, winH = winH, bandH = bandH,
+            topOffset = topInsetOf(activity),
             tabCenterX = absLeft(probe) + PROBE_W / 2f,
             // タブ列の左端はツールバーの中身の余白（contentInsetStart）から。
             // 正方形で横スクロールになるとき、棚側も同じ位置から並べるため
@@ -218,12 +223,35 @@ object TopBarGeometry {
         )
     }.getOrNull()
 
+    /**
+     * シンプル側の窓が帯の上に空ける量（ステータスバーの高さ px）。
+     * MainActivity はシステムのバーを出し、土台 (fitsSystemWindows) がこの分を
+     * 上に空けてからツールバーを置く。棚の画面 (CartMenuActivity) はバーを
+     * 隠して端まで描くので、窓に届いたインセットから「バーが見えているときの
+     * 高さ」を読む（隠れている今の見た目ではなく、シンプル側が受ける量）。
+     * 窓のインセットがまだ無いときは、システムの status_bar_height の寸法で代用する
+     */
+    private fun topInsetOf(activity: Activity): Int {
+        val insets = runCatching {
+            androidx.core.view.ViewCompat.getRootWindowInsets(activity.window.decorView)
+        }.getOrNull()
+        if (insets != null) {
+            return insets.getInsetsIgnoringVisibility(
+                androidx.core.view.WindowInsetsCompat.Type.systemBars()).top.coerceAtLeast(0)
+        }
+        val res = activity.resources
+        val id = res.getIdentifier("status_bar_height", "dimen", "android")
+        if (id > 0) return runCatching { res.getDimensionPixelSize(id) }.getOrDefault(0).coerceAtLeast(0)
+        return 0
+    }
+
     /** 棚（Godot）へ渡す JSON（menu_bridge.gd の top_layout と同じ形） */
     fun toJson(t: TopLayout): String {
         val o = JSONObject()
         o.put("win_w", t.winW)
         o.put("win_h", t.winH)
         o.put("band_h", t.bandH.toDouble())
+        o.put("top_offset", t.topOffset.toDouble())
         o.put("tab_center_x", t.tabCenterX.toDouble())
         o.put("tab_region_left", t.tabRegionLeft.toDouble())
         o.put("tab_region_right", t.tabRegionRight.toDouble())

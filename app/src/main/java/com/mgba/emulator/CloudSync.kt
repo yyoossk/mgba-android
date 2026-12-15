@@ -416,6 +416,13 @@ object CloudSync {
     /** 直近の実行が容量不足で止まったか（項目38。試し直しの判定に使う） */
     @Volatile private var spaceBlockedRun = false
 
+    /** 直近の実行が失敗した理由の符号（例外ではなく経路で止まったときに doSync が残す） */
+    @Volatile private var lastRunReason = ""
+
+    /** 実行中の転送件数（成功のお知らせに出す。doSync の始めに 0 へ戻す） */
+    @Volatile private var runUpCount = 0
+    @Volatile private var runDownCount = 0
+
     // ---- 版の保持数（項目33）と時刻のずれ（項目34） ----
 
     private const val KEY_HISTORY_KEEP = "historyKeep"
@@ -511,24 +518,58 @@ object CloudSync {
      */
     private fun runSyncWithRetry(app: Context): Boolean {
         var attempts = 0
+        var settleRetried = false
         while (true) {
             attempts++
-            val ok = runCatching { doSync(app) }.getOrDefault(false)
+            var thrown: Throwable? = null
+            val ok = runCatching { doSync(app) }.onFailure { thrown = it }.getOrDefault(false)
             val detail = if (attempts > 1) "attempts:$attempts" else ""
             if (ok) {
-                SyncLog.record(app, SyncState.BACKEND_CLOUD, SyncLog.KIND_RUN, "", "", true, detail)
+                SyncLog.record(app, SyncState.BACKEND_CLOUD, SyncLog.KIND_RUN, "", "", true, detail, "", runUpCount, runDownCount)
                 return true
             }
+            // 失敗の理由も記録へ残す（お知らせのダイアログと記録の画面で言葉に直す）。
+            // 例外が投げられたときはその文を、経路で止まったときは doSync が残した符号を、
+            // どちらでもなければ「一部のファイルが同期できなかった」とする
+            val reason = thrown?.let {
+                SyncLog.encodeReason(SyncLog.REASON_ERROR, it.message ?: it.javaClass.simpleName)
+            } ?: lastRunReason.ifEmpty { SyncLog.REASON_PARTIAL }
             // 容量不足で止めたときは、間を置いても空きは増えないので試し直さない（項目38）
             if (!isSignedIn(app) || authResolutionPending || spaceBlockedRun || attempts >= 3) {
-                SyncLog.record(app, SyncState.BACKEND_CLOUD, SyncLog.KIND_RUN, "", "", false, detail)
+                // 起動直後は、認可（トークン取得）の準備ができていないだけで失敗することが
+                // ある。その場合は少し置いてから 1 回だけ試し直し、それでも失敗したとき
+                // だけ記録する（起動直後の失敗をそのまま知らせない）。容量不足は除く
+                val readiness = lastRunReason == SyncLog.REASON_NOT_SIGNED_IN ||
+                    lastRunReason == SyncLog.REASON_ACCOUNT_PENDING || authResolutionPending
+                if (!settleRetried && !spaceBlockedRun && readiness && SyncState.inColdWindow()) {
+                    settleRetried = true
+                    try {
+                        Thread.sleep(SyncState.COLD_SETTLE_MS)
+                    } catch (e: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        SyncLog.record(app, SyncState.BACKEND_CLOUD, SyncLog.KIND_RUN, "", "", false, detail, reason)
+                        return false
+                    }
+                    var thrown2: Throwable? = null
+                    val ok2 = runCatching { doSync(app) }.onFailure { thrown2 = it }.getOrDefault(false)
+                    if (ok2) {
+                        SyncLog.record(app, SyncState.BACKEND_CLOUD, SyncLog.KIND_RUN, "", "", true, detail, "", runUpCount, runDownCount)
+                        return true
+                    }
+                    val reason2 = thrown2?.let {
+                        SyncLog.encodeReason(SyncLog.REASON_ERROR, it.message ?: it.javaClass.simpleName)
+                    } ?: lastRunReason.ifEmpty { SyncLog.REASON_PARTIAL }
+                    SyncLog.record(app, SyncState.BACKEND_CLOUD, SyncLog.KIND_RUN, "", "", false, detail, reason2)
+                    return false
+                }
+                SyncLog.record(app, SyncState.BACKEND_CLOUD, SyncLog.KIND_RUN, "", "", false, detail, reason)
                 return false
             }
             try {
                 Thread.sleep(if (attempts <= 1) 10_000L else 30_000L)
             } catch (e: InterruptedException) {
                 Thread.currentThread().interrupt()
-                SyncLog.record(app, SyncState.BACKEND_CLOUD, SyncLog.KIND_RUN, "", "", false, detail)
+                SyncLog.record(app, SyncState.BACKEND_CLOUD, SyncLog.KIND_RUN, "", "", false, detail, reason)
                 return false
             }
         }
@@ -575,18 +616,27 @@ object CloudSync {
     // ---- 同期本体（裏の糸でだけ呼ぶ） ----
 
     private fun doSync(context: Context): Boolean {
+        lastRunReason = ""
+        runUpCount = 0
+        runDownCount = 0
         if (!isSignedIn(context)) {
+            lastRunReason = SyncLog.REASON_NOT_SIGNED_IN
             setStatus(context, STATUS_FAILED)
             return false
         }
         // アカウントの切り替え待ちの間は同期しない（項目47：知らせ→確認→記録の
         // 切り替えが済むまで、前の持ち主の記録で新しいアカウントを同期しないため）
         if (CloudAccounts.pendingFrom(context) != null) {
+            lastRunReason = SyncLog.REASON_ACCOUNT_PENDING
             setStatus(context, STATUS_FAILED)
             return false
         }
         val api = DriveApi(context) { token(context, it) }
-        if (api.token() == null) { setStatus(context, STATUS_FAILED); return false }
+        if (api.token() == null) {
+            lastRunReason = SyncLog.REASON_NOT_SIGNED_IN
+            setStatus(context, STATUS_FAILED)
+            return false
+        }
         // 名前の付け替え（項目43）：ROM の名前変更を見分けて端末側を付け替え、
         // 積まれていた同期先の付け替えを分類の同期より先に済ませる
         runCatching { SyncRename.followRenames(context) }
@@ -596,6 +646,7 @@ object CloudSync {
         spaceBlockedRun = false
         if (spacePreflight(context, api)) {
             spaceBlockedRun = true
+            lastRunReason = SyncLog.REASON_SPACE
             setStatus(context, STATUS_FAILED)
             return false
         }
@@ -1114,6 +1165,7 @@ object CloudSync {
                     tmp.delete()
                     if (written >= 0) {
                         SyncExtra.markShotSynced(context, SyncState.BACKEND_CLOUD, name, rf.size)
+                        runDownCount++
                         SyncLog.record(context, SyncState.BACKEND_CLOUD, SyncLog.KIND_DOWN, folderName, name, true)
                     } else {
                         SyncLog.record(context, SyncState.BACKEND_CLOUD, SyncLog.KIND_DOWN, folderName, name, false)
@@ -1300,6 +1352,7 @@ object CloudSync {
     private fun download(context: Context, api: DriveApi, folderName: String, rf: DriveApi.Remote, target: File): Boolean {
         SyncProgress.tick(SyncState.BACKEND_CLOUD, target.name)
         val r = downloadInner(api, rf, target)
+        if (r) runDownCount++
         SyncLog.record(context, SyncState.BACKEND_CLOUD, SyncLog.KIND_DOWN, folderName, target.name, r)
         return r
     }
@@ -1351,6 +1404,7 @@ object CloudSync {
         } else null
         val r = api.upload(folderId, existingId, packed ?: lf, folderName)
         packed?.delete()
+        if (r) runUpCount++
         SyncLog.record(context, SyncState.BACKEND_CLOUD, SyncLog.KIND_UP, folderName, lf.name, r)
         return r
     }

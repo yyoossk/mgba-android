@@ -49,6 +49,7 @@ object GearMenu {
         items += context.getString(R.string.menu_boot_test) to 14
         items += context.getString(R.string.menu_save_sync) to 15
         items += context.getString(R.string.settings_title) to 0 // 設定
+        items += context.getString(R.string.pg_updateCheck_title) to 23 // 今すぐ新しい版を確かめる（設定の中の項目と同じ動き）
         items += context.getString(R.string.menu_log) to 16
         items += context.getString(R.string.menu_about) to 17
         items += context.getString(R.string.add_title) to 4 // ゲームを追加

@@ -466,6 +466,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var store: RomStore
     /** バッテリー残量の表示（全てのメニューで共用。一覧ではツールバー、ボックス表示では右下に置く） */
     private var batteryView: BatteryView? = null
+    // 項目3：新しい版の裏ダウンロードの帯（進み具合とキャンセル）
+    private var updateBar: View? = null
+    private var updateBarText: TextView? = null
+    private var updateBarProgress: android.widget.ProgressBar? = null
+    private val updateBgListener: () -> Unit = { refreshUpdateBar() }
     private lateinit var adapter: RomAdapter
     private lateinit var empty: TextView
     private val io = Executors.newSingleThreadExecutor()
@@ -633,6 +638,13 @@ class MainActivity : AppCompatActivity() {
             findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar)
                 .addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> alignSearchItemTextSize() }
         }
+        // 項目3：裏ダウンロードの帯。普段は gone で、Updater の状態に合わせて出す
+        updateBar = findViewById(R.id.updateBar)
+        updateBarText = findViewById(R.id.updateBarText)
+        updateBarProgress = findViewById(R.id.updateBarProgress)
+        findViewById<View>(R.id.updateBarCancel).setOnClickListener { Updater.cancelBackgroundDownload() }
+        Updater.addBgListener(updateBgListener)
+        refreshUpdateBar()
         batteryView = BatteryIndicator.create(this, gated = false,
             // 正方形に近い画面では、バッテリーをタブの文字との比率で決める
             // （SquareUi.batteryUiScale。TOP_SCALE をそのまま掛けると文字に対して大きすぎた）
@@ -827,10 +839,16 @@ class MainActivity : AppCompatActivity() {
         refresh()
         // 同期の競合が残っていたら、ライブラリが出たこのタイミングで選んでもらう（項目1）
         SyncUi.presentConflictsIfAny(this)
-        if (SyncLog.pendingFailureBackend(this) != null) {
-            SyncLog.markFailuresSeen(this)
-            Toast.makeText(this, R.string.sync_status_failed, Toast.LENGTH_LONG).show()
-        }
+        // アプリの新しい版：一覧へ戻ったときも確かめる（singleTask なので、起動し直しでは
+        // onCreate が回らず、従来は冷たい起動でしか確かめていなかった。間隔と実行中の門番は Updater 側）
+        runCatching { Updater.checkIfDue(this) }
+        refreshUpdateBar() // 項目3：戻ってきた時点の裏ダウンロードの状態に合わせる
+        // 同期の失敗が残っていたら、同期先・日時・理由つきのダイアログで知らせる
+        // （トーストはすぐ消えて理由も載らないため。出すのは 1 回だけ）
+        SyncUi.presentFailureIfAny(this)
+        // 同期の成功（クラウド・NAS）が残っていたら、結果のダイアログで知らせる
+        // （失敗のお知らせが残っているときは、そちらが先。出すのは 1 回だけ）
+        SyncUi.presentSuccessIfAny(this)
         // ほかのエミュレーターのセーブのフォルダも、裏で調べ直す
         if (OtherSaves.folder(this) != null) io.execute { OtherSaves.scan(applicationContext) }
         // ROM フォルダを選んでいれば、裏で調べ直す
@@ -840,6 +858,18 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread { refresh() }
             }
         }
+    }
+
+    /** 項目3：裏ダウンロード中だけ帯を出し、進み具合を合わせる
+     *  （Updater からの通知と、画面に戻ったときに呼ぶ。通知はメインの糸で届く） */
+    private fun refreshUpdateBar() {
+        val bar = updateBar ?: return
+        val s = Updater.bgState()
+        if (!s.active) { bar.visibility = View.GONE; return }
+        bar.visibility = View.VISIBLE
+        val pct = s.pct.coerceIn(0, 100)
+        updateBarText?.text = getString(R.string.update_downloading, pct)
+        updateBarProgress?.progress = pct
     }
 
     override fun onPause() {
@@ -952,6 +982,7 @@ class MainActivity : AppCompatActivity() {
             R.id.action_boot_test -> runBootTest()
             R.id.action_save_sync -> showSaveSync()
             R.id.action_settings -> openGlobalSettings()
+            R.id.action_update_check -> Updater.checkNow(this) // 今すぐ新しい版を確かめる（歯車メニュー。設定の中の項目と同じ）
             R.id.action_log -> LogDialog.show(this)
             R.id.action_about -> showAbout()
             R.id.action_exit -> ExitApp.confirm(this) // メニューの一番下：「mGBAを終了」
@@ -1109,6 +1140,7 @@ class MainActivity : AppCompatActivity() {
     private val thumbLoader = Executors.newFixedThreadPool(2)
 
     override fun onDestroy() {
+        Updater.removeBgListener(updateBgListener) // 項目3：帯の聞き手の登録を外す
         // 裏の処理を片付ける（画面を作り直すたびにスレッドが残っていた）。書きかけの仕事は終わるまで待つ
         // （io は、閉じたあとに届く結果からも使うので止めない）
         net.shutdown()
@@ -1396,6 +1428,7 @@ class MainActivity : AppCompatActivity() {
             15 -> showSaveSync() // セーブをパソコンと共有
             16 -> LogDialog.show(this) // ログを見る
             17 -> showAbout() // このアプリについて
+            23 -> Updater.checkNow(this) // 今すぐ新しい版を確かめる（歯車メニュー。設定の中の項目と同じ）
             else -> findViewById<View>(R.id.add)?.performClick()
         }
     }

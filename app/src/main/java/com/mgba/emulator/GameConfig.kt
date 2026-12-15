@@ -211,7 +211,16 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         if (gameBool("hwRumble", false) || known["hwRumble"] == "1") hw = hw or NativeLib.HW_RUMBLE
         if (gameBool("hwTilt", false)) hw = hw or NativeLib.HW_TILT
         if (gameBool("hwGyro", false)) hw = hw or NativeLib.HW_GYRO
-        if (gameBool("hwLight", false)) hw = hw or NativeLib.HW_LIGHT_SENSOR
+        // 太陽センサー：カートリッジ自体に光センサーが付いているゲーム（ボクらの太陽シリーズ）は、
+        // コアの内蔵表まかせにせず、アプリ側でも最初から有効にする（おすすめ設定の了承や、
+        // ゲームごとの設定のスイッチに依存しない）。判定はゲームコードの先頭 3 文字
+        // （おすすめ設定の表と同じ。U3I = 1 作目・U32 = 2 作目・U33 = 3 作目で、日本版も同じ）。
+        // ゲームの設定で明示的にオフにしたとき（"0" が保存されているとき）だけ従い、未設定とは区別する
+        when (gameValue("hwLight")) {
+            "1" -> hw = hw or NativeLib.HW_LIGHT_SENSOR
+            "0" -> Unit // 明示的にオフ
+            else -> if (known["hwLight"] == "1" || gameCode.take(3).uppercase() in LIGHT_SENSOR_CODES) hw = hw or NativeLib.HW_LIGHT_SENSOR
+        }
         put("android.hardware", hw.toString())
         put("android.rtcMode", if (gameBool("rtcForce", false) || known["rtcForce"] == "1") "1" else "0")
         put("android.rtcOffsetMs", rtcOffsetMs().toString())
@@ -460,6 +469,9 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
     }
 
     companion object {
+        /** カートリッジに太陽センサーが付いているゲーム（ゲームコードの先頭 3 文字。ボクらの太陽シリーズ） */
+        private val LIGHT_SENSOR_CODES = setOf("U3I", "U32", "U33")
+
         /** 互換性モードで使う設定 */
         val COMPAT_MODE = mapOf(
             "renderer" to "gl", "hwScale" to "0", "threadedVideo" to "0", "screenEffect" to "0", "gamma" to "100", "pixelShift" to "0", "frameInterp" to "0",

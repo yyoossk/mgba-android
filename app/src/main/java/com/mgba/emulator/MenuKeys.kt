@@ -82,6 +82,129 @@ object MenuKeys {
     }
 
     /**
+     * コントローラー（ゲームパッド・ジョイスティック・十字キー付き入力）が
+     * 1 つでもつながっているか。エミュレーター画面側の判定と同じ条件。
+     */
+    fun controllerConnected(context: Context): Boolean {
+        for (id in android.view.InputDevice.getDeviceIds()) {
+            val dev = android.view.InputDevice.getDevice(id) ?: continue
+            val s = dev.sources
+            if (s and android.view.InputDevice.SOURCE_GAMEPAD != 0 ||
+                s and android.view.InputDevice.SOURCE_JOYSTICK != 0 ||
+                s and android.view.InputDevice.SOURCE_DPAD != 0
+            ) return true
+        }
+        return false
+    }
+
+    /**
+     * コントローラー接続時だけ、開いた直後のダイアログに最初の選択を入れる。
+     * 何も選択されていない状態（ボタンや十字キーを 1 回押して初めて選択が出る）を直すための共通処理。
+     * ・一覧（ListView）があるダイアログ：チェック済みの行（無ければ先頭の行）を選ぶ
+     * ・ボタンだけのダイアログ：画面で一番左のボタンを選ぶ（選択肢は左が初期選択）
+     * 既にどこかへフォーカスがある場合（呼び出し側が位置を復元した場合・入力欄など）は何もしない。
+     * 位置の記憶がある画面では、呼び出し側の復元がこの後（同じレイアウト内）に走って上書きするので壊れない。
+     * タッチのみのときは今までどおり何もしない（ハイライトを強制しない）。
+     */
+    fun armDialogInitialFocus(d: androidx.appcompat.app.AlertDialog) {
+        val w = d.window ?: return
+        val decor = w.decorView
+        decor.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+                decor.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                if (!d.isShowing) return
+                if (!controllerConnected(d.context)) return
+                val focused = w.currentFocus
+                if (focused != null && focused !== decor) return // 既に選択・入力先がある
+                val lv = findListView(decor)
+                if (lv != null && lv.adapter != null && lv.adapter.count > 0) {
+                    if (lv.hasFocus()) return
+                    var pos = -1
+                    if (lv.choiceMode == android.widget.AbsListView.CHOICE_MODE_SINGLE) {
+                        val cp = lv.checkedItemPosition
+                        if (cp in 0 until lv.adapter.count) pos = cp
+                    } else if (lv.choiceMode == android.widget.AbsListView.CHOICE_MODE_MULTIPLE) {
+                        val checks = lv.checkedItemPositions
+                        for (i in 0 until lv.adapter.count) if (checks.get(i, false)) { pos = i; break }
+                    }
+                    if (pos < 0) {
+                        for (i in 0 until lv.adapter.count) if (lv.adapter.isEnabled(i)) { pos = i; break }
+                    }
+                    if (pos >= 0) {
+                        lv.requestFocusFromTouch()
+                        lv.setSelection(pos)
+                    }
+                    return
+                }
+                // ボタンだけのダイアログ：一番左のボタン（出ているものだけ）
+                val buttons = listOfNotNull(
+                    d.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE),
+                    d.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE),
+                    d.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL),
+                ).filter { it.visibility == android.view.View.VISIBLE && it.isEnabled }
+                if (buttons.isEmpty()) return
+                if (buttons.any { it.hasFocus() }) return
+                val xy = IntArray(2)
+                val leftmost = buttons.minByOrNull { it.getLocationOnScreen(xy); xy[0] } ?: return
+                leftmost.requestFocusFromTouch()
+                leftmost.requestFocus()
+            }
+        })
+    }
+
+    /**
+     * 一覧だけの画面（履歴・重複・同期の記録など）用：コントローラー接続時だけ、
+     * 行が出た最初の表示で先頭の行へ選択を入れる。行がまだ無い間は待つ。
+     * 既にどこかへ選択があるとき・タッチのみのときは何もしない。
+     */
+    fun armRecyclerInitialFocus(rv: androidx.recyclerview.widget.RecyclerView) {
+        rv.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+                val adapter = rv.adapter
+                if (adapter == null || adapter.itemCount == 0) return // 行が出るまで待つ
+                rv.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                if (!controllerConnected(rv.context)) return
+                if (rv.focusedChild != null) return // 既にどこかの行が選択を持っている（一覧自身が持っている状態は除く）
+                rv.scrollToPosition(0)
+                rv.postOnAnimation(object : Runnable {
+                    private var tries = 0
+                    override fun run() {
+                        val holder = rv.findViewHolderForAdapterPosition(0)
+                        if (holder != null) {
+                            holder.itemView.requestFocusFromTouch()
+                            holder.itemView.requestFocus()
+                        } else if (++tries < 10) {
+                            rv.postOnAnimation(this)
+                        }
+                    }
+                })
+            }
+        })
+    }
+
+    /** [armRecyclerInitialFocus] の ListView 版 */
+    fun armListViewInitialFocus(lv: android.widget.ListView) {
+        lv.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+                if (lv.adapter == null || lv.adapter.count == 0) return
+                lv.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                if (!controllerConnected(lv.context)) return
+                if (lv.hasFocus()) return
+                lv.requestFocusFromTouch()
+                lv.setSelection(0)
+            }
+        })
+    }
+
+    private fun findListView(root: android.view.View): android.widget.ListView? {
+        if (root is android.widget.ListView) return root
+        if (root is android.view.ViewGroup) {
+            for (i in 0 until root.childCount) findListView(root.getChildAt(i))?.let { return it }
+        }
+        return null
+    }
+
+    /**
      * 端末自身の「戻る」操作か（仮想デバイスから来たもの）。
      * コントローラーの B が「戻る」(KEYCODE_BACK) のキーそのもので届くことがあり、それは false。
      * アプリを閉じてよいのは端末自身の「戻る」だけ、の見分けに使う（v1.16.11）
@@ -164,6 +287,9 @@ open class PadDialog(context: Context) : AlertDialog.Builder(context) {
 
     override fun create(): AlertDialog {
         val d = super.create()
+        // コントローラー接続時は開いた直後から選択がある状態にする（共通処理）。
+        // 呼び出し側が OnShowListener を後から差し替える経路があるため、表示ではなくレイアウトに付ける
+        MenuKeys.armDialogInitialFocus(d)
         // ダイアログを出しても「戻る・ホーム」の帯を出さない（端からスライドで出る）
         // v1.16.11：帯を隠す設定は、ダイアログが見える前（この時点）にも入れておく。
         // 前は表示されたあと (OnShowListener) でしか入れていなかったので、ダイアログの窓が
