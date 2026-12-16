@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sensor_center_hold_still">请保持设备静止在您想设为中心的位置，然后重试。</string>
+</resources>

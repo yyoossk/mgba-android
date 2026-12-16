@@ -382,6 +382,8 @@ private class PanelPresentation(
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // キー入力の受け取り先にはならない（ボタン操作は上の画面のゲーム・メニューへ。タッチはそのまま効く）
+        window?.keepKeysOnMainScreen()
         if (cfg.padMode) buildPadMode() else buildPanelMode()
         readBattery(null)
         runCatching { context.registerReceiver(battReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }

@@ -2651,11 +2651,20 @@ static void* emuMain(void* arg) {
 		bool rw = atomic_load(&rewinding) && rewindInited;
 		if (rw) {
 			/* 巻き戻し：保存しておいた状態に 1 つ戻して 1 フレーム描く（等速で逆再生になる） */
-			if (rewindEntries > 1 && REWIND_RESTORE(&rewindCtx, core)) {
-				--rewindEntries;
-				core->setKeys(core, 0);
-				core->runFrame(core);
-				drainAudio(false);
+			if (rewindEntries > 1) {
+				if (REWIND_RESTORE(&rewindCtx, core)) {
+					--rewindEntries;
+					core->setKeys(core, 0);
+					core->runFrame(core);
+					drainAudio(false);
+				} else if (rewindCtx.size + 1 < rewindEntries) {
+					/* 数えている戻れる回数より、実際に残っている状態が少ない
+					 * （重い場面で差分作りが追いつかず飛ばされた、など）。
+					 * そのままでは失敗し続けて画面が固まるので、実数に合わせて
+					 * 数え直す。差分が 1 つ遅れているだけのときは size+1 が
+					 * rewindEntries と一致するので、ここには入らない */
+					rewindEntries = (unsigned) rewindCtx.size + 1;
+				}
 			}
 		} else if (ff > 1) {
 			/* 倍速：ff フレーム進めて最後の 1 枚だけ描く */

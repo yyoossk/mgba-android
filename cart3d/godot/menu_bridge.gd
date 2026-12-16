@@ -187,6 +187,11 @@ func _on_plugin_command(cmd: String) -> void:
 	if cmd.begins_with("cartArrangement:"):
 		set_cart_arrangement(cmd.trim_prefix("cartArrangement:"))
 		return
+	# 下画面パネルの絞り込みボタン（棚のタブと同じ切り替え。set_filter 経由で
+	# filter_changed がアプリへ戻るので、パネル側の選択表示も合う）
+	if cmd.begins_with("filter:"):
+		set_filter(cmd.trim_prefix("filter:"))
+		return
 	match cmd:
 		"left":
 			move(-1)
@@ -251,9 +256,13 @@ func set_filter(filter_id: String) -> void:
 # --- shelf.gd → このノード (状態の同期と通知) ------------------------
 
 # 棚の選択が変わったときに shelf.gd が呼ぶ。
+# アプリへも知らせる（下画面のライブラリパネルが、真ん中のゲームに
+# 合わせて表示するため。entry が空 = 真ん中のゲームが無いときは -1）。
 func sync_current(full_index: int, entry: Dictionary) -> void:
 	current_index = full_index
 	current_entry = entry
+	if _plugin != null:  # Java のプラグインの関数は has_method では見えない（いつも false）ので確かめずに呼ぶ
+		_plugin.call("onCartFocused", -1 if entry.is_empty() else full_index)
 
 # 棚で「遊ぶ」が確定したときに shelf.gd が呼ぶ。
 func notify_chosen(full_index: int, entry: Dictionary) -> void:

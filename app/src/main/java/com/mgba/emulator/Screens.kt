@@ -12,8 +12,34 @@ import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.ViewGroup
+import android.view.Window
+import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
+
+/**
+ * 2 つ目の画面に出す窓（パネル・プレビュー・外部画面）は、キー入力の受け取り先にしない。
+ * 受け取りのままにしておくと、下の画面を触った後にコントローラーやキーボードのキーが
+ * 下の画面の窓へ行ってしまい、上の画面のメニューやゲームがボタンで動かなくなる。
+ * タッチは受け取り（フォーカス）と無関係に届くので、パネルのタッチ操作はそのまま効く。
+ */
+fun Window.keepKeysOnMainScreen() {
+    addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+}
+
+/**
+ * キーの受け取りを切り替える（ライブラリパネルのメモ入力など、
+ * その窓で文字入力が要るときだけ受け取りに戻す）
+ */
+fun Window.setPanelKeyFocusable(focusable: Boolean) {
+    val lp = attributes
+    val flag = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+    val next = if (focusable) lp.flags and flag.inv() else lp.flags or flag
+    if (lp.flags != next) {
+        lp.flags = next
+        attributes = lp
+    }
+}
 
 /**
  * 外部ディスプレイ（HDMI・USB-C・ミラーではない画面）にゲームの画面だけを映す。
@@ -79,6 +105,7 @@ private class GamePresentation(
 ) : Presentation(context, display) {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window?.keepKeysOnMainScreen()
         val sv = SurfaceView(context)
         val root = object : FrameLayout(context) {
             override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {

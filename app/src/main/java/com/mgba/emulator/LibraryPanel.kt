@@ -374,8 +374,10 @@ fun librarySyncRows(context: Context): List<LibrarySyncRow> {
  * プレゼンテーション用の画面があるかどうかだけで決め、自分の画面は避け、
  * 設定で指定した画面があればそれを優先し、画面が無くなったら自動で閉じる。
  * 出すかどうかはゲーム中のパネルと同じ共通設定（secondScreenPanel）に従う。
- * 画面側は、前面に出ている間だけ start し、離れたら stop する
- * （ゲームが始まればゲーム中のパネルが同じ画面を引き継ぐ）。
+ * 画面側は、ライブラリの画面が生きている間 start したままにする（設定や
+ * ほかの画面・別のメニューへ移っても閉じない）。stop するのは、ゲームが
+ * 始まるとき（ゲーム中のパネルが同じ画面を引き継ぐ）と、ライブラリの
+ * 画面自体が終わるときだけ。前面に戻ってきたら recheck で設定の変化を拾う。
  */
 class LibrarySecondPanel(
     private val activity: AppCompatActivity,
@@ -409,6 +411,16 @@ class LibrarySecondPanel(
     /** 表示中のページを作り直す（記録が変わったとき：同期が終わった・画面へ戻ってきた等） */
     fun refreshContent() {
         presentation?.rebuild()
+    }
+
+    /**
+     * 出すかどうかの判定だけやり直す（設定で切られた・出す画面が変わった等）。
+     * 画面が同じで表示中なら何もしない（出しっぱなしのまま）。画面側が前面に
+     * 戻ってきたときに呼ぶ（パネルは画面を離れても閉じない作りになったため、
+     * 設定の変化はここで拾う）
+     */
+    fun recheck() {
+        update()
     }
 
     private fun currentPage(): Int {
@@ -490,6 +502,12 @@ private class LibraryPanelPresentation(
     private val content = LibraryPanelContent(context, links, getPage, setPage)
     private val handler = Handler(Looper.getMainLooper())
     private var dimOverlay: View? = null
+
+    init {
+        // キー入力の受け取り先にはならない（ボタン操作は上の画面へ。タッチはそのまま効く）。
+        // 唯一の例外はメモページ：文字入力のために、そのページを開いている間だけ受け取りに戻す
+        content.onPageShown = { p -> window?.setPanelKeyFocusable(p == LibraryPanelContent.PAGE_MEMO) }
+    }
     /** 0 = 通常、1 = 減光（覆い）、2 = 消灯（覆い真っ黒＋窓の明るさ最小） */
     private var dimStage = 0
 
@@ -506,6 +524,7 @@ private class LibraryPanelPresentation(
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window?.keepKeysOnMainScreen()
         val root = FrameLayout(context)
         root.addView(content.build(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         val overlay = View(context).apply {
@@ -605,6 +624,8 @@ class LibraryPanelContent(
     private var tabScroll: HorizontalScrollView? = null
     private var pageHolder: FrameLayout? = null
     private var shownPage = -1
+    /** ページが切り替わったときの知らせ（窓のキー受け取りの切り替えに使う。表示側が入れる） */
+    var onPageShown: ((Int) -> Unit)? = null
     /** 画像の控え（パス → 更新時刻と読み込み済み画像）。作り直すたびの読み直しを避ける */
     private val thumbCache = HashMap<String, Pair<Long, android.graphics.Bitmap>>()
 
@@ -801,6 +822,7 @@ class LibraryPanelContent(
             }
         }
         val holder = pageHolder ?: return
+        onPageShown?.invoke(p)
         // 同じページの作り直しでは、いま見ている位置を引き継ぐ（ゲーム中のパネルと同じ）
         val keepY = if (p == shownPage) (holder.getChildAt(0) as? ScrollView)?.scrollY ?: 0 else 0
         holder.removeAllViews()
@@ -808,7 +830,7 @@ class LibraryPanelContent(
             1 -> syncView()
             2 -> updateView()
             3 -> manageView()
-            4 -> memoView()
+            PAGE_MEMO -> memoView()
             5 -> organizeView()
             6 -> sortView()
             7 -> hiddenView()
@@ -2189,6 +2211,8 @@ class LibraryPanelContent(
     }
 
     companion object {
+        /** メモページ（このパネルで唯一、文字入力のためにキー受け取りが要るページ） */
+        const val PAGE_MEMO = 4
         /** 通常のページの数（タブで切り替える分。検索ページは含まない） */
         const val PAGE_COUNT = 16
         /** 検索ページ（タブには出さない。検索が開いている間だけ差し込み、閉じたら前のページへ戻す） */

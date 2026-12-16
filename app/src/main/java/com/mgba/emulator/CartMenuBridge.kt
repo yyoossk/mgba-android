@@ -51,4 +51,12 @@ interface CartMenuListener {
 
     /** The search button in the top band was tapped: open the search input. */
     fun onCartSearchRequested()
+
+    /**
+     * The centered cartridge changed (swiping, filter change, list rebuild).
+     * game is null when the shelf has no centered cartridge (empty list/filter).
+     * The second-screen library panel follows this game, like the box menu's
+     * centered game.
+     */
+    fun onCartFocused(game: CartMenuGame?)
 }

@@ -932,9 +932,9 @@ class MainActivity : AppCompatActivity() {
         Updater.removeCheckListener(panelCheckListener)
         SyncProgress.removeListener(panelSyncListener)
         findViewById<RecyclerView>(R.id.list)?.viewTreeObserver?.removeOnGlobalFocusChangeListener(listFocusListener)
-        // ライブラリのパネルはここで閉じる（ゲームが始まれば、ゲーム中のパネルが同じ画面を引き継ぐ）
-        libraryPanel?.stop()
-        libraryPanel = null
+        // ライブラリのパネルはここでは閉じない（設定やほかの画面・別のメニューへ
+        // 移っても出しっぱなしにする）。閉じるのは、ゲームが始まるとき
+        // （startEmulator）と、この画面が終わるとき（onDestroy）だけ
         super.onPause()
     }
 
@@ -1106,8 +1106,24 @@ class MainActivity : AppCompatActivity() {
                 dimMinutes = { g.getString("panelDim", "0")?.toIntOrNull() ?: 0 },
             ).also { it.start() }
         } else {
+            libraryPanel?.recheck() // 設定で切られた・出す画面が変わっていたら、前面に戻ったここで合わせる
             libraryPanel?.refreshContent()
         }
+    }
+
+    /**
+     * ライブラリのパネルを閉じる。閉じてよいのは、ゲームが始まるときと
+     * この画面が終わるときだけ（設定やほかの画面へ移るだけでは閉じない）
+     */
+    private fun dismissLibraryPanel() {
+        libraryPanel?.stop()
+        libraryPanel = null
+    }
+
+    /** ゲームの画面（EmulatorActivity）を開く入口。開くときにライブラリのパネルを閉じ、ゲーム中のパネルへ引き継ぐ */
+    private fun startEmulator(intent: Intent) {
+        dismissLibraryPanel()
+        startActivity(intent)
     }
 
     /** パネルの検索ページの絞り込み（上の帯のタブと同じ並び・同じ鍵・同じ言葉） */
@@ -1636,7 +1652,7 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, R.string.multiboot_need_bios, Toast.LENGTH_LONG).show()
         } else {
             NetDialog.show(this, ::withPermissions) { plan ->
-                startActivity(EmulatorActivity.intent(this, bios).apply {
+                startEmulator(EmulatorActivity.intent(this, bios).apply {
                     plan.putInto(this)
                     putExtra(EmulatorActivity.EXTRA_BOOT_BIOS, true)
                     putExtra(EmulatorActivity.EXTRA_ROM_NAME, getString(R.string.multiboot_name))
@@ -1743,6 +1759,8 @@ class MainActivity : AppCompatActivity() {
     private val thumbLoader = Executors.newFixedThreadPool(2)
 
     override fun onDestroy() {
+        libraryPanel?.stop() // 画面が終わるときはパネルも閉じる（出しっぱなしはライブラリの画面が生きている間だけ）
+        libraryPanel = null
         Updater.removeBgListener(updateBgListener) // 項目3：帯の聞き手の登録を外す
         // 裏の処理を片付ける（画面を作り直すたびにスレッドが残っていた）。書きかけの仕事は終わるまで待つ
         // （io は、閉じたあとに届く結果からも使うので止めない）
@@ -1913,7 +1931,11 @@ class MainActivity : AppCompatActivity() {
                 .apply()
         }
         when (action) {
-            CartMenuActivity.ACTION_PLAY -> entry?.let { launch(it) }
+            CartMenuActivity.ACTION_PLAY -> entry?.let { e ->
+                // 棚側の下画面パネルのステート写真からなら、そのステートを読んで起動する
+                val slot = data.getIntExtra(CartMenuActivity.RESULT_STATE, -1)
+                if (slot > 0) launch(e, store.stateFile(e.name, slot)) else launch(e)
+            }
             CartMenuActivity.ACTION_NET -> entry?.let { e -> NetPlan.from(data)?.let { launchNet(e, it) } }
             CartMenuActivity.ACTION_LINK -> entry?.let { first ->
                 val partners = data.getStringArrayListExtra(CartMenuActivity.RESULT_PARTNERS)
@@ -2242,7 +2264,7 @@ class MainActivity : AppCompatActivity() {
                 val failed = uris.size - done.size
                 if (failed > 0) Toast.makeText(this, getString(R.string.import_failed, failed), Toast.LENGTH_LONG).show()
                 refresh()
-                if (launchAfter && done.size == 1) startActivity(EmulatorActivity.intent(this, done[0]))
+                if (launchAfter && done.size == 1) startEmulator(EmulatorActivity.intent(this, done[0]))
             }
         }
     }
@@ -2307,19 +2329,19 @@ class MainActivity : AppCompatActivity() {
                     val data = runCatching { file.readBytes() }.getOrNull()
                     val games = data?.let { GbMemory.find(it) } ?: emptyList()
                     runOnUiThread {
-                        if (games.isEmpty() || data == null) startActivity(EmulatorActivity.intent(this, file))
+                        if (games.isEmpty() || data == null) startEmulator(EmulatorActivity.intent(this, file))
                         else chooseGbMemoryGame(entry, file, data, games)
                     }
                 }
                 return
             }
-            startActivity(withLoadState(EmulatorActivity.intent(this, file), loadState))
+            startEmulator(withLoadState(EmulatorActivity.intent(this, file), loadState))
             return
         }
         // フォルダの ROM：コピーせずに開けるならそのまま（設定で切り替え）
         if (GameConfig.globalPrefs(this).getBoolean("safDirect", false)) {
             store.openDirect(entry)?.let { direct ->
-                startActivity(withLoadState(EmulatorActivity.intent(this, direct).putExtra(EmulatorActivity.EXTRA_ROM_NAME, entry.name), loadState))
+                startEmulator(withLoadState(EmulatorActivity.intent(this, direct).putExtra(EmulatorActivity.EXTRA_ROM_NAME, entry.name), loadState))
                 return
             }
         }
@@ -2328,7 +2350,7 @@ class MainActivity : AppCompatActivity() {
             val f = store.prepareForLaunchVerified(entry)
             runOnUiThread {
                 if (f == null) Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
-                else startActivity(withLoadState(EmulatorActivity.intent(this, f), loadState))
+                else startEmulator(withLoadState(EmulatorActivity.intent(this, f), loadState))
             }
         }
     }
@@ -2340,7 +2362,7 @@ class MainActivity : AppCompatActivity() {
             .setTitle(R.string.gbmem_choose)
             .setItems(names.toTypedArray()) { _, which ->
                 if (which == 0) {
-                    startActivity(EmulatorActivity.intent(this, file))
+                    startEmulator(EmulatorActivity.intent(this, file))
                     return@setItems
                 }
                 val g = games[which - 1]
@@ -2349,7 +2371,7 @@ class MainActivity : AppCompatActivity() {
                 val out = java.io.File(dir, entry.nameWithoutExtension + "_" + safe + ".gbc")
                 runCatching { out.writeBytes(GbMemory.extract(data, g)) }
                 // セーブはゲームごとに分ける
-                startActivity(EmulatorActivity.intent(this, out).putExtra(EmulatorActivity.EXTRA_ROM_NAME, entry.nameWithoutExtension + " - " + safe + ".gbc"))
+                startEmulator(EmulatorActivity.intent(this, out).putExtra(EmulatorActivity.EXTRA_ROM_NAME, entry.nameWithoutExtension + " - " + safe + ".gbc"))
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
@@ -2536,7 +2558,7 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
                     return@runOnUiThread
                 }
-                startActivity(EmulatorActivity.intent(this, f).apply { plan.putInto(this) })
+                startEmulator(EmulatorActivity.intent(this, f).apply { plan.putInto(this) })
             }
         }
     }
@@ -2596,7 +2618,7 @@ class MainActivity : AppCompatActivity() {
             val others = partners.map { store.prepareForLaunchVerified(it) }
             runOnUiThread {
                 if (f1 == null || others.any { it == null }) Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
-                else startActivity(EmulatorActivity.intentLinked(this, f1, others.filterNotNull()))
+                else startEmulator(EmulatorActivity.intentLinked(this, f1, others.filterNotNull()))
             }
         }
     }

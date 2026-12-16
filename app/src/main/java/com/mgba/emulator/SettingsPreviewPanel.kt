@@ -266,6 +266,8 @@ private class SettingsPreviewPresentation(
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // キー入力の受け取り先にはならない（ボタン操作は上の画面の設定へ。この窓は表示だけ）
+        window?.keepKeysOnMainScreen()
         setContentView(content.build())
     }
 }

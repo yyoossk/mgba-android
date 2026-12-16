@@ -196,6 +196,21 @@ class CartMenuPlugin(godot: Godot) : GodotPlugin(godot) {
         games.getOrNull(index)?.let { listener?.onCartChosen(it) }
     }
 
+    /**
+     * Called from GDScript (menu_bridge.gd) whenever the centered cartridge
+     * changes (menu_bridge.sync_current). index is a position in the full
+     * list passed to setGames(); -1 means the shelf has no centered
+     * cartridge (empty list or filter), which clears the focus.
+     */
+    @UsedByGodot
+    fun onCartFocused(index: Int) {
+        if (index < 0) {
+            listener?.onCartFocused(null)
+            return
+        }
+        games.getOrNull(index)?.let { listener?.onCartFocused(it) }
+    }
+
     /** Called from GDScript (menu_bridge.gd) on long-press of the centered cartridge. */
     @UsedByGodot
     fun onCartLongPressed(index: Int) {
