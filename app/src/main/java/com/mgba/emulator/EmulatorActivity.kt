@@ -1135,7 +1135,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         // 取り込まれた古い保存値が残っていても、ここで丸まるため次回起動から回復する
         tiltCenterX = SensorMapping.clampTiltCenter(config.str("tiltCenterX", "0").toFloatOrNull() ?: 0f)
         tiltCenterY = SensorMapping.clampTiltCenter(config.str("tiltCenterY", "0").toFloatOrNull() ?: 0f)
-        gyroCenterZ = config.str("gyroCenterZ", "0").toFloatOrNull() ?: 0f
+        gyroCenterZ = SensorMapping.clampGyroCenter(config.str("gyroCenterZ", "0").toFloatOrNull() ?: 0f)
         socdMode = config.str("socd", if (config.bool("allowOpposingDirections", false)) "allow" else "last")
         // ゲーム専用の割り当てがあればそれを使い、無ければ共通を使う（ゲームを切り替えると onResume→ここで読み直される）
         keyPrefs = KeyMap.effectivePrefs(global, config.game)
@@ -2738,7 +2738,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             // ジャイロの読みの安定だけでは一定速度の回転と区別できないため、加速度による
             // 静止判定も必須にする。取り込む上限も実バイアスの範囲（±0.05 rad/s）に絞る
             if (gyroWindow.isStill(24, 0.02f) && stillDetector.isStill()) {
-                gyroCenterZ = gyroWindow.mean(0).coerceIn(-0.05f, 0.05f)
+                gyroCenterZ = SensorMapping.clampGyroCenter(gyroWindow.mean(0))
                 e.putString("gyroCenterZ", gyroCenterZ.toString())
                 captured = true
             }

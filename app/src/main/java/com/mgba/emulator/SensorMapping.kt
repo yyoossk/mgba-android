@@ -23,16 +23,20 @@ object SensorMapping {
 
     /**
      * 端末座標の傾き (x, y) を画面座標へ付け替える。
-     * SensorManager.remapCoordinateSystem の軸対応（公式ドキュメント）と一致させる:
-     *   回転0:   ( x,  y)     （新しい X = 旧 X、新しい Y = 旧 Y）
-     *   回転90:  ( y, -x)     （新しい X = 旧 Y、新しい Y = 旧 -X）
+     * SensorManager.remapCoordinateSystem の実際の計算（AOSP 実装は outR = inR · r で、
+     * 新しい軸は r の列が決める）に合わせる。回転90 の指定（AXIS_Y, AXIS_MINUS_X）では
+     * 新しい X 軸 = 旧 -Y、新しい Y 軸 = 旧 +X になるため、ベクトルの成分は次のとおり:
+     *   回転0:   ( x,  y)
+     *   回転90:  (-y,  x)
      *   回転180: (-x, -y)
-     *   回転270: (-y,  x)     （新しい X = 旧 -Y、新しい Y = 旧 X）
+     *   回転270: ( y, -x)
+     * 指定の字面（新しい X = 旧 Y）どおりに成分を組み替えると転置になり、90/270 では
+     * 両成分の符号が逆になる（縦・180 では一致するため表れない）。
      */
     fun rotateToScreen(x: Float, y: Float, rotation: Int): Pair<Float, Float> = when (rotation) {
-        ROTATION_90 -> y to -x
+        ROTATION_90 -> -y to x
         ROTATION_180 -> -x to -y
-        ROTATION_270 -> -y to x
+        ROTATION_270 -> y to -x
         else -> x to y
     }
 
@@ -89,6 +93,17 @@ object SensorMapping {
 
     /** 保存済みの傾きの中心を、取り込める範囲へ丸める（読み込み時に使う） */
     fun clampTiltCenter(v: Float): Float = v.coerceIn(-TILT_CENTER_LIMIT, TILT_CENTER_LIMIT)
+
+    /**
+     * ジャイロの中心としてあり得る大きさの上限（rad/s）。手動の中心合わせの取り込みは
+     * この範囲に丸めて保存するため、読み込みでも同じ上限を当てる。追従機能があった版や
+     * 取り込みの上限が緩かった版が保存した大きな値は、そのまま読み込むと定常的な
+     * ずれとして効き続けてしまう。
+     */
+    const val GYRO_CENTER_LIMIT = 0.05f
+
+    /** 保存済みのジャイロの中心を、取り込める範囲へ丸める（読み込み時に使う） */
+    fun clampGyroCenter(v: Float): Float = v.coerceIn(-GYRO_CENTER_LIMIT, GYRO_CENTER_LIMIT)
 
     /**
      * 付け替えに使う表示回転を、実測値から凍結するための判定。
