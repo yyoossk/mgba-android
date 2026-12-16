@@ -530,7 +530,8 @@ class RomStore(private val context: Context) {
     fun romFolder(): Uri? = prefs.getString("romFolder", null)?.let(Uri::parse)
 
     fun setRomFolder(uri: Uri?) {
-        if (uri != null) Folders.keep(context, uri, write = false)
+        // 書き込みも残す：フォルダのゲームのセーブは、その場所のセーブファイルへ書き戻すため
+        if (uri != null) Folders.keep(context, uri, write = true)
         prefs.edit().putString("romFolder", uri?.toString()).apply()
         if (uri == null) prefs.edit().remove("folderScan").apply()
     }
@@ -561,6 +562,10 @@ class RomStore(private val context: Context) {
     /** フォルダの中（4 階層まで）の ROM を調べ直す。時間がかかるので裏で呼ぶ */
     fun scanRomFolder(): Int {
         val tree = romFolder() ?: return 0
+        // 調べ直したら写しの使い回し記録は捨てる（次回は全量で確かめ直す）。
+        // ついでに、既に選んであるフォルダの書き込み許可の残し直しも試す（セーブの書き戻し用）
+        verifiedMemo.clear()
+        Folders.keep(context, tree, write = true)
         val found = ArrayList<Pair<String, Uri>>()
         val patches = ArrayList<Pair<String, Uri>>()
         val saves = ArrayList<OtherSaves.Found>() // ほかのエミュレーターが ROM の隣に作ったセーブ
@@ -597,20 +602,130 @@ class RomStore(private val context: Context) {
     }
 
     /** 起動用のファイルを用意する（フォルダのものは一時コピーを作る。中身が同じなら作り直さない） */
-    fun prepareForLaunch(entry: RomEntry): File? {
+    fun prepareForLaunch(entry: RomEntry): File? = prepareFolderRom(entry, strict = false)
+
+    /**
+     * 起動専用の用意。こちらは毎回、中身全体の印で写しの新しさを確かめる
+     * （表示や調べ物用の [prepareForLaunch] にある「この起動中は確かめ済み」の使い回しをしない）。
+     * ゲームとして起動するバイト列は、常にその場所の現在のファイルと同一であることを保証する
+     */
+    fun prepareForLaunchVerified(entry: RomEntry): File? = prepareFolderRom(entry, strict = true)
+
+    private fun prepareFolderRom(entry: RomEntry, strict: Boolean): File? {
         entry.file?.let { return it }
         val uri = entry.uri ?: return null
         val out = File(folderCache, entry.name)
         val size = Folders.fileSize(context, uri)
-        if (out.exists() && size > 0 && out.length() == size) return out
+        // 大きさが同じでも中身が差し替わっていることがあるため、使い回す前に中身の印で確かめる
+        if (out.exists() && size > 0 && out.length() == size && cacheCopyFresh(uri, out, size, strict)) return out
         return runCatching {
             val copied = context.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
             // 写しが途中で終わっていたら（例外なしに短く終わる提供者もある）、書きかけを渡さない
             if (copied == null || (size > 0 && out.length() != size)) {
                 out.delete()
                 null
-            } else out
+            } else {
+                val fp = RomFingerprint.ofFile(out)
+                writeFingerprint(out, fp, sourceModified(uri).takeIf { it > 0 })
+                if (fp != null && size > 0) {
+                    verifiedMemo[uri.toString()] = VerifiedMemo(size, sourceModified(uri), fp)
+                }
+                out
+            }
         }.getOrNull()
+    }
+
+    /** [prepareForLaunch]（表示・調べ物用）の使い回し記録：この起動中に全量で確かめた写し。
+     *  起動専用の [prepareForLaunchVerified] はこれを見ない（毎回全量で確かめる）。
+     *  フォルダを調べ直したら記録は捨てる（scanRomFolder） */
+    private data class VerifiedMemo(val size: Long, val modified: Long, val fp: String)
+    private val verifiedMemo = java.util.concurrent.ConcurrentHashMap<String, VerifiedMemo>()
+
+    /** 一時コピーの横に置く「中身の印」のファイル（1行目：中身の印、2行目：元ファイルの更新時刻） */
+    private fun fingerprintFile(out: File) = File(out.parentFile, out.name + ".fp")
+
+    private fun readFingerprint(out: File): Pair<String?, Long?> {
+        val lines = runCatching { fingerprintFile(out).readLines() }.getOrNull() ?: return null to null
+        return (lines.getOrNull(0)?.takeIf { it.isNotBlank() }) to lines.getOrNull(1)?.toLongOrNull()
+    }
+
+    private fun writeFingerprint(out: File, fp: String?, modified: Long?) {
+        runCatching {
+            fingerprintFile(out).writeText((fp ?: "") + "\n" + (modified?.toString() ?: "") + "\n")
+        }
+    }
+
+    /** 元ファイル（SAF）の更新時刻。分からなければ -1 */
+    private fun sourceModified(uri: Uri): Long {
+        if (Folders.isFile(uri)) return uri.path?.let { File(it).lastModified() } ?: -1L
+        return runCatching {
+            androidx.documentfile.provider.DocumentFile.fromSingleUri(context, uri)?.lastModified() ?: -1L
+        }.getOrDefault(-1L)
+    }
+
+    /** 元ファイルの中身の印。SAF のファイルを位置読みできなければ null */
+    private fun sourceFingerprint(uri: Uri, size: Long): String? {
+        if (Folders.isFile(uri)) {
+            val path = uri.path ?: return null
+            return RomFingerprint.ofFile(File(path))
+        }
+        return runCatching {
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                java.io.FileInputStream(pfd.fileDescriptor).use { ins ->
+                    RomFingerprint.ofChannel(ins.channel, size)
+                }
+            }
+        }.getOrNull()
+    }
+
+    /**
+     * 一時コピー（[out]、大きさは元ファイルと一致済み）が、今の元ファイルの中身と一致しているか。
+     * 中身全体の印（RomFingerprint）で比べるので、大きさが同じままの書き換えや、
+     * 更新時刻が元のまま保存される差し替えでも見分けられる。
+     * [strict]（起動専用）は毎回全量で確かめる。そうでない呼び出しは、この起動中に
+     * 全量で確かめた記録（大きさ・更新時刻・横の印ファイルが全て一致するときだけ）を使い回せる。
+     * 印が取れない提供者では更新時刻で比べ、どちらも分からなければ従来どおり大きさだけでよいことにする
+     */
+    private fun cacheCopyFresh(uri: Uri, out: File, size: Long, strict: Boolean): Boolean {
+        val (storedFp, storedModified) = readFingerprint(out)
+        if (!strict && storedFp != null) {
+            val memo = verifiedMemo[uri.toString()]
+            if (memo != null && memo.size == size && memo.fp == storedFp && memo.modified == sourceModified(uri)) return true
+        }
+        val srcFp = sourceFingerprint(uri, size)
+        if (srcFp != null) {
+            if (strict) {
+                // 起動用：横の印ではなく、写し自体の中身と元のファイルの中身を直接照合する。
+                // 印ファイルの無い写し（欠陥版が残した写しを含む）も、中身が本当に同じときだけ使い回す
+                val cacheFp = RomFingerprint.ofFile(out)
+                if (cacheFp != null && cacheFp == srcFp) {
+                    if (storedFp != srcFp) writeFingerprint(out, srcFp, sourceModified(uri).takeIf { it > 0 })
+                    verifiedMemo[uri.toString()] = VerifiedMemo(size, sourceModified(uri), srcFp)
+                    return true
+                }
+                return false
+            }
+            if (storedFp != null) {
+                if (storedFp == srcFp) {
+                    verifiedMemo[uri.toString()] = VerifiedMemo(size, sourceModified(uri), srcFp)
+                    return true
+                }
+                return false
+            }
+            // 印ファイルが無い（旧版の写し）：写し自体の印と比べ、合えば印を残して使い回す
+            val cacheFp = RomFingerprint.ofFile(out)
+            if (cacheFp != null && cacheFp == srcFp) {
+                writeFingerprint(out, srcFp, sourceModified(uri).takeIf { it > 0 })
+                verifiedMemo[uri.toString()] = VerifiedMemo(size, sourceModified(uri), srcFp)
+                return true
+            }
+            return false
+        }
+        // 元の中身を読めない提供者：この版で作って更新時刻を記録した写しだけを、時刻の一致で使い回す。
+        // 記録の無い写し（欠陥版が残した写しを含む）は信用せず、必ず作り直す
+        val modified = sourceModified(uri)
+        if (storedModified == null || modified <= 0) return false
+        return storedModified == modified
     }
 
     // ---------- 取り込み ----------

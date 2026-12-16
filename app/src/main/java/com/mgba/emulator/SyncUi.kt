@@ -229,10 +229,13 @@ object SyncUi {
      * 設定画面側の受け口（ActivityResultLauncher）でしか完結しないため、
      * ここでは扱わない（失敗のお知らせには理由として残る）。
      */
-    fun syncNow(activity: Activity, backend: String, onDone: () -> Unit) {
+    fun syncNow(activity: Activity, backend: String, mayPresent: () -> Boolean = { true }, onDone: () -> Unit) {
         val app = activity.applicationContext
         fun notices() {
             if (activity.isFinishing || activity.isDestroyed) return
+            // 呼び出し側が「今は出すときでない」と言っている間は出さない
+            // （ゲームの起動の途中など。記録は未表示のまま残り、次の前面化で出る）
+            if (!mayPresent()) return
             presentConflictsIfAny(activity)
             presentFailureIfAny(activity)
             presentSuccessIfAny(activity)

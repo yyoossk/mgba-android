@@ -66,7 +66,7 @@ object SaveSync {
      * まず別のファイルに書いて読み戻して確かめ、そろってから入れ替える。
      * 入れ替え（名前の戻し）ができない提供者では、相手へ直接書く（そのときは書き戻した予備を残す）。
      */
-    private fun writeVerified(context: Context, dir: DocumentFile, target: DocumentFile, data: ByteArray): Boolean {
+    internal fun writeVerified(context: Context, dir: DocumentFile, target: DocumentFile, data: ByteArray): Boolean {
         val name = target.name ?: return false
         val tmpName = "$name.mgbatmp"
         find(dir, tmpName)?.delete()

@@ -60,6 +60,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private lateinit var store: RomStore
     private lateinit var rom: File
     private var romName = ""
+    /** フォルダのゲームのとき、その項目（セーブはその場所のファイル自体を使う。FolderSave） */
+    private var folderGameEntry: RomStore.RomEntry? = null
     private lateinit var config: GameConfig
     private lateinit var surface: SurfaceView
     private lateinit var pad: GamepadView
@@ -851,6 +853,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         store.lastPatchWarning?.let { showToast(it, Toast.LENGTH_LONG) }
         val patches = patchFiles.map { it.absolutePath }.toTypedArray()
         patchNames = patchFiles.ifEmpty { if (romToLoad != rom) store.patchesFor(romName) else emptyList() }.map { it.name }
+        // フォルダのゲームは、その場所のセーブファイル自体を使う（起動時に読み込み、終了時に書き戻す）
+        val fEntry = store.listRoms().firstOrNull { it.name == romName && it.uri != null }
+        folderGameEntry = fEntry
+        if (fEntry != null && FolderSave.syncAtLaunch(this, store, fEntry)) showToast(getString(R.string.save_sync_in), Toast.LENGTH_SHORT)
         // 第28弾：パソコンの mGBA・RetroArch と共有するフォルダのセーブのほうが新しければ使う
         if (SaveSync.syncIn(this, romName, store.saveFile(romName))) showToast(getString(R.string.save_sync_in), Toast.LENGTH_SHORT)
         // セーブがなければ、ほかのエミュレーター（RetroArch・My Boy! など）のセーブを自動で取り込む
@@ -1415,12 +1421,18 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             NativeLib.setPaused(true)
             runCatching { rememberIdleLoop() }
             runCatching { NativeLib.getInputReadLine().takeIf { it >= 0 }?.let { config.game.edit().putString("inputReadLine", it.toString()).apply() } }
-            // 第28弾：共有するフォルダにセーブを書く（裏で）
-            if (SaveSync.folder(this) != null) {
+            // 第28弾：共有するフォルダにセーブを書く（裏で）。
+            // フォルダのゲームは、その場所のセーブファイル自体へも書き戻す（FolderSave）
+            if (SaveSync.folder(this) != null || folderGameEntry != null) {
                 val data = runCatching { NativeLib.getSaveData() }.getOrNull()
                 val app = applicationContext
                 val name = romName
-                Thread { SaveSync.syncOut(app, name, data) }.apply { isDaemon = true }.start()
+                if (SaveSync.folder(this) != null) {
+                    Thread { SaveSync.syncOut(app, name, data) }.apply { isDaemon = true }.start()
+                }
+                folderGameEntry?.let { fe ->
+                    Thread { FolderSave.writeBack(app, fe, data) }.apply { isDaemon = true }.start()
+                }
             }
             // 一覧に出す画面写真
             NativeLib.getScreenshot()?.let { runCatching { store.writePng(store.thumbFile(romName), it, NativeLib.getVideoWidth(), NativeLib.getVideoHeight()) } }
@@ -3850,7 +3862,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             .setItems(candidates.map { store.displayTitleNoExt(it.name) }.toTypedArray()) { _, which ->
                 val entry = candidates[which]
                 Thread {
-                    val f = store.prepareForLaunch(entry)
+                    val f = store.prepareForLaunchVerified(entry)
+                    // 差し替え先がフォルダのゲームなら、その場所のセーブを先に読み込んでおく
+                    if (f != null && entry.uri != null) FolderSave.syncAtLaunch(applicationContext, store, entry)
                     runOnUiThread {
                         // 用意している間に画面が閉じていたら、差し替えも知らせもしない（閉じた後のネイティブ呼び出しを防ぐ）
                         if (isFinishing || isDestroyed) return@runOnUiThread
@@ -3859,8 +3873,16 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                             return@runOnUiThread
                         }
                         store.backupSave(entry.name)
+                        // 差し替え前のゲーム（フォルダのゲーム）のセーブは、その場所へ書き戻す
+                        val oldEntry = folderGameEntry
+                        val oldData = if (oldEntry != null) runCatching { NativeLib.getSaveData() }.getOrNull() else null
                         val ok = NativeLib.swapCartridge(f.absolutePath, store.saveFile(entry.name).absolutePath)
                         if (ok) {
+                            folderGameEntry = if (entry.uri != null) entry else null
+                            if (oldEntry != null && oldData != null) {
+                                val app = applicationContext
+                                Thread { FolderSave.writeBack(app, oldEntry, oldData) }.apply { isDaemon = true }.start()
+                            }
                             // これからのセーブ・ステート・チートは差し替えたゲームのものにする
                             romName = entry.name
                             runningRomName = romName // コアがメモリに持っているセーブも、新しいゲームのものになった

@@ -827,6 +827,9 @@ class MainActivity : AppCompatActivity() {
             // ホーム画面のショートカットから
             val name = intent.getStringExtra(GameShortcuts.EXTRA_ROM_NAME) ?: return
             setIntent(Intent())
+            // 起動は裏の糸から非同期に呼ばれる。この前面化の onResume で同期の
+            // お知らせを出すと、起動の直前に重なってしまうため、先に印を付ける
+            launchInFlight = true
             io.execute {
                 if (store.romFolder() != null) store.scanRomFolder()
                 val entry = store.listRoms().firstOrNull { it.name == name }
@@ -860,6 +863,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * ゲームの起動が進行中（起動の入口を通って、エミュレーターの画面へ移る途中）か。
+     * 棚からの結果（onActivityResult）やショートカットの受け口は、起動を呼んだ直後に
+     * onResume が続く作りで、その onResume で同期のお知らせ（競合・失敗・成功）を
+     * 出すと、窓が移り変わる途中にダイアログが出て、中央に置かれる前の左上の位置で
+     * 一瞬見えてしまう。起動中はお知らせを出さず、記録は未表示のまま残すので、
+     * 次にライブラリが普通に前面へ出た onResume で出す（落とさない）。
+     * 画面を離れる onPause で印を落とす（起動が移り切った・別画面へ移った、のどちらでも）。
+     */
+    private var launchInFlight = false
+
     override fun onResume() {
         super.onResume()
         syncIntervalHandler.removeCallbacks(syncIntervalTick)
@@ -877,17 +891,18 @@ class MainActivity : AppCompatActivity() {
         findViewById<RecyclerView>(R.id.list)?.viewTreeObserver?.addOnGlobalFocusChangeListener(listFocusListener)
         syncLibraryPanel() // 2 つ目の画面のパネル（再開／同期／更新／セーブ管理／メモ）を、ライブラリに出ている間だけ出す
         // 同期の競合が残っていたら、ライブラリが出たこのタイミングで選んでもらう（項目1）
-        SyncUi.presentConflictsIfAny(this)
+        // 起動の途中では出さない（launchInFlight の説明参照。次の前面化で出す）
+        if (!launchInFlight) SyncUi.presentConflictsIfAny(this)
         // アプリの新しい版：一覧へ戻ったときも確かめる（singleTask なので、起動し直しでは
         // onCreate が回らず、従来は冷たい起動でしか確かめていなかった。間隔と実行中の門番は Updater 側）
         runCatching { Updater.checkIfDue(this) }
         refreshUpdateBar() // 項目3：戻ってきた時点の裏ダウンロードの状態に合わせる
         // 同期の失敗が残っていたら、同期先・日時・理由つきのダイアログで知らせる
-        // （トーストはすぐ消えて理由も載らないため。出すのは 1 回だけ）
-        SyncUi.presentFailureIfAny(this)
+        // （トーストはすぐ消えて理由も載らないため。出すのは 1 回だけ。起動の途中では出さない）
+        if (!launchInFlight) SyncUi.presentFailureIfAny(this)
         // 同期の成功（クラウド・NAS）が残っていたら、結果のダイアログで知らせる
-        // （失敗のお知らせが残っているときは、そちらが先。出すのは 1 回だけ）
-        SyncUi.presentSuccessIfAny(this)
+        // （失敗のお知らせが残っているときは、そちらが先。出すのは 1 回だけ。起動の途中では出さない）
+        if (!launchInFlight) SyncUi.presentSuccessIfAny(this)
         // ほかのエミュレーターのセーブのフォルダも、裏で調べ直す
         if (OtherSaves.folder(this) != null) io.execute { OtherSaves.scan(applicationContext) }
         // ROM フォルダを選んでいれば、裏で調べ直す
@@ -912,6 +927,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        launchInFlight = false // 起動は移り切った（または別画面へ移った）。次の前面化ではお知らせを出してよい
         syncIntervalHandler.removeCallbacks(syncIntervalTick) // 間隔の同期は前面にいる間だけ（項目23）
         Updater.removeCheckListener(panelCheckListener)
         SyncProgress.removeListener(panelSyncListener)
@@ -957,7 +973,7 @@ class MainActivity : AppCompatActivity() {
                     resumeModified = { store.resumeStateFile(it.name).lastModified() },
                     onLaunch = { launch(it) },
                     syncRows = { librarySyncRows(this) },
-                    onSyncNow = { backend -> SyncUi.syncNow(this, backend) { libraryPanel?.refreshContent() } },
+                    onSyncNow = { backend -> SyncUi.syncNow(this, backend, mayPresent = { !launchInFlight }) { libraryPanel?.refreshContent() } },
                     syncProgress = { librarySyncProgressRows() },
                     updateState = {
                         val lc = Updater.lastCheck(this)
@@ -1908,7 +1924,7 @@ class MainActivity : AppCompatActivity() {
             // 棚側の下画面パネルの「いますぐ同期」：同期のエンジンはプロセスをまたいで
             // 同時に走らせないため、棚（別プロセス）からは委譲だけを受けて、こちらで走らせる
             CartMenuActivity.ACTION_SYNC_NOW -> data.getStringExtra(CartMenuActivity.RESULT_BACKEND)
-                ?.let { backend -> SyncUi.syncNow(this, backend) {} }
+                ?.let { backend -> SyncUi.syncNow(this, backend, mayPresent = { !launchInFlight }) {} }
             // 棚側の下画面パネルの「今すぐ確かめる」：結果のダイアログと前面の規則は
             // 本体の画面で出すものなので、委譲を受けてこちらで Updater.checkNow を呼ぶ
             CartMenuActivity.ACTION_UPDATE_CHECK -> Updater.checkNow(this)
@@ -2216,6 +2232,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun importRoms(uris: List<Uri>, launchAfter: Boolean = false) {
+        // 「開く」で渡されて取り込み後にそのまま起動する経路も、起動の途中として扱う
+        // （この前面化の onResume の同期のお知らせが、起動の直前に重ならないように）
+        if (launchAfter) launchInFlight = true
         Toast.makeText(this, R.string.importing, Toast.LENGTH_SHORT).show()
         io.execute {
             val done = uris.mapNotNull { runCatching { store.importRom(it) }.getOrNull() }
@@ -2240,6 +2259,7 @@ class MainActivity : AppCompatActivity() {
      * （EmulatorActivity の EXTRA_LOAD_STATE の既存の経路。パネルのステート写真ページ用）
      */
     private fun launch(entry: RomStore.RomEntry, loadState: java.io.File? = null) {
+        launchInFlight = true // ここから先は起動の途中。同期のお知らせは次の前面化まで出さない
         // 同期が終わっていないゲームは、始める前に知らせる（項目24）。
         // 「遊ぶ」は常に出すので、起動が永久に止まることはない
         if (SyncExtra.launchWarningNeeded(this, store, entry.name)) {
@@ -2303,9 +2323,9 @@ class MainActivity : AppCompatActivity() {
                 return
             }
         }
-        // 開けなければ一時コピーを作ってから起動
+        // 開けなければ一時コピーを作ってから起動（起動用は中身全体を確かめる厳密な用意）
         io.execute {
-            val f = store.prepareForLaunch(entry)
+            val f = store.prepareForLaunchVerified(entry)
             runOnUiThread {
                 if (f == null) Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
                 else startActivity(withLoadState(EmulatorActivity.intent(this, f), loadState))
@@ -2485,6 +2505,7 @@ class MainActivity : AppCompatActivity() {
 
     /** 通信プレイで起動 */
     private fun launchNet(entry: RomStore.RomEntry, plan: NetPlan) {
+        launchInFlight = true // 起動の途中（同期のお知らせは次の前面化まで出さない）
         // 通信ケーブルのロールバック：相手のゲーム（GB・GBC）を選んでから起動
         if (plan.method == NetMethod.ROLLBACK && plan.rbLink && plan.rbLinkRom.isEmpty()) {
             fun isGb(e: RomStore.RomEntry) = e.extension in setOf("gb", "gbc", "sgb", "cgb", "dmg")
@@ -2497,7 +2518,7 @@ class MainActivity : AppCompatActivity() {
                 .setTitle(if (plan.role == 0) R.string.rb_link_choose_host else R.string.rb_link_choose_join)
                 .setItems(candidates.map { store.displayTitleNoExt(it.name) }.toTypedArray()) { _, which ->
                     io.execute {
-                        val partner = store.prepareForLaunch(candidates[which])
+                        val partner = store.prepareForLaunchVerified(candidates[which])
                         runOnUiThread {
                             if (partner == null) Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
                             else launchNet(entry, plan.copy(rbLinkRom = partner.absolutePath))
@@ -2509,7 +2530,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         io.execute {
-            val f = store.prepareForLaunch(entry)
+            val f = store.prepareForLaunchVerified(entry)
             runOnUiThread {
                 if (f == null) {
                     Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
@@ -2569,9 +2590,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startLinked(first: RomStore.RomEntry, partners: List<RomStore.RomEntry>) {
+        launchInFlight = true // 起動の途中（同期のお知らせは次の前面化まで出さない）
         io.execute {
-            val f1 = store.prepareForLaunch(first)
-            val others = partners.map { store.prepareForLaunch(it) }
+            val f1 = store.prepareForLaunchVerified(first)
+            val others = partners.map { store.prepareForLaunchVerified(it) }
             runOnUiThread {
                 if (f1 == null || others.any { it == null }) Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
                 else startActivity(EmulatorActivity.intentLinked(this, f1, others.filterNotNull()))
