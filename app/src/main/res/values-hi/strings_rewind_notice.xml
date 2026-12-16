@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rewind_off_msg">रिवाइंड चालू नहीं है। आप इसे "%1$s" के "%2$s" में "%3$s" से चालू कर सकते हैं।</string>
+</resources>

@@ -5,7 +5,7 @@ import kotlin.math.sqrt
 
 /**
  * センサー値の変換のうち、Android に触らない純粋な計算だけをここに置く
- * （画面の向きへの付け替え・中心合わせの取り込み・ジャイロのゼロ点追従）。
+ * （画面の向きへの付け替え・中心合わせの取り込み）。
  * 実機の値の流れ（EmulatorActivity）から切り離して、ハーネスでそのまま確かめられるようにする。
  * 表示回転の値は android.view.Surface と同じ数（ROTATION_0=0 / 90=1 / 180=2 / 270=3）を使う。
  */
@@ -57,6 +57,145 @@ object SensorMapping {
     }
 
     /**
+     * 表示回転から、それを生む「固定した向き」を求める（EmulatorActivity.currentFixedOrientation の
+     * 対応表そのもの。rotationForLock の逆写像）:
+     *   自然な向きが縦の端末: 回転0=縦 / 90=横 / 180=逆縦 / 270=逆横
+     *   自然な向きが横の端末: 回転0=横 / 90=縦 / 180=逆横 / 270=逆縦
+     */
+    fun lockForRotation(rotation: Int, naturalLandscape: Boolean): Int = if (naturalLandscape) when (rotation) {
+        ROTATION_90 -> LOCK_PORTRAIT
+        ROTATION_180 -> LOCK_REVERSE_LANDSCAPE
+        ROTATION_270 -> LOCK_REVERSE_PORTRAIT
+        else -> LOCK_LANDSCAPE
+    } else when (rotation) {
+        ROTATION_90 -> LOCK_LANDSCAPE
+        ROTATION_180 -> LOCK_REVERSE_PORTRAIT
+        ROTATION_270 -> LOCK_REVERSE_LANDSCAPE
+        else -> LOCK_PORTRAIT
+    }
+
+    /**
+     * 傾きの中心として取り込める／読み込める、画面内成分の大きさの上限（m/s²）。
+     * 実機の中心は水平で固定であり、中心合わせの正当な用途はセンサーの個体差
+     * （1 m/s² 未満の桁）の吸収だけ。傾いた姿勢そのものを中心にすると、その軸の
+     * 片方向の可動域が幾何学的に頭打ちになる（下方向は上限が (g − 中心) になる）。
+     * 画面内成分が両方ともこの上限以下＝水平から約18°以内を「水平に近い」とする。
+     */
+    const val TILT_CENTER_LIMIT = 3.0f
+
+    /** 画面内成分 (x, y) が、傾きの中心として取り込める水平に近い姿勢か */
+    fun isLevelForTiltCenter(x: Float, y: Float): Boolean =
+        abs(x) <= TILT_CENTER_LIMIT && abs(y) <= TILT_CENTER_LIMIT
+
+    /** 保存済みの傾きの中心を、取り込める範囲へ丸める（読み込み時に使う） */
+    fun clampTiltCenter(v: Float): Float = v.coerceIn(-TILT_CENTER_LIMIT, TILT_CENTER_LIMIT)
+
+    /**
+     * 付け替えに使う表示回転を、実測値から凍結するための判定。
+     * 固定した向きから逆算した値は、パネルの取り付け方が前提と違う端末（横向きが自然で
+     * パネルが回して取り付けられている端末など）では、ロック後に OS が実際に適用する
+     * 表示回転と 180° ずれることがある。そこで逆算値は使わず、センサーイベントのたびに
+     * 実測の表示回転を受け取って凍結する。凍結の条件は次の 2 つ:
+     *   採用: 「固定した向きと矛盾しない」同じ実測値が、連続で STABLE_OFFERS 回続くこと。
+     *         最初の 1 回では採用しない。端末によっては、固定ロックが効く瞬間に画面が
+     *         180° 回って反対の横回転に落ち着くことがあり、その反転前に来た実測値は
+     *         （対応表の上では）矛盾しない値である。安定を待てば、反転前の値は
+     *         途中で途切れて採用に届かない。
+     *   やり直し: 採用した後も実測値を渡し続け、凍結値と違う値が連続で
+     *         CONTRADICTION_OFFERS 回続いたら、凍結を解いて採用をやり直す。
+     *         1 回だけの混入では絶対に解けない。
+     * 矛盾する値は、向きの移り変わり途中のものとして候補にしない。
+     * 採用待ちの間に矛盾した回数が上限に達したら、凍結は諦める（fellBack）。
+     * 凍結していない間（採用前・やり直し中・諦めた後）、呼び出し側は毎回の実測値を
+     * 使うため、採用が遅れても軸の正しさには影響しない。
+     */
+    class RotationFreezer(
+        private val lockOrientation: Int,
+        private val naturalLandscape: Boolean,
+        private val maxInconsistent: Int = MAX_INCONSISTENT,
+        private val stableNeeded: Int = STABLE_OFFERS,
+        private val contradictionNeeded: Int = CONTRADICTION_OFFERS
+    ) {
+        /** 凍結した表示回転。未確定の間は -1 */
+        var frozen = -1
+            private set
+
+        /** 凍結を諦めたかどうか（以後は毎回の実測値を使う） */
+        var fellBack = false
+            private set
+        // 採用待ち: 候補の値と、その値が連続した回数
+        private var candidate = -1
+        private var candidateStreak = 0
+        // 採用待ちの間に来た、固定した向きと矛盾する値の累計（諦めるまでの予算）
+        private var inconsistent = 0
+        // 凍結後: 凍結値と違う値が連続した回数
+        private var contradictionStreak = 0
+
+        /** 実測の表示回転が、固定した向きと矛盾しないか */
+        fun isConsistent(measuredRotation: Int): Boolean =
+            lockForRotation(measuredRotation, naturalLandscape) == lockOrientation
+
+        /**
+         * 実測の表示回転を 1 イベント分渡す。
+         * 戻り値: 凍結値が決まっていればその値、未確定（採用待ち・やり直し中・諦めた）なら -1。
+         */
+        fun offer(measuredRotation: Int): Int {
+            if (fellBack) return -1
+            if (frozen >= 0) {
+                if (measuredRotation == frozen) {
+                    contradictionStreak = 0
+                    return frozen
+                }
+                contradictionStreak++
+                if (contradictionStreak < contradictionNeeded) return frozen
+                // 凍結値と違う値が続いた = 採用した値が実態と違う。凍結を解き、採用をやり直す
+                frozen = -1
+                contradictionStreak = 0
+                candidate = -1
+                candidateStreak = 0
+                inconsistent = 0
+                return -1
+            }
+            if (isConsistent(measuredRotation)) {
+                if (measuredRotation == candidate) {
+                    candidateStreak++
+                } else {
+                    candidate = measuredRotation
+                    candidateStreak = 1
+                }
+                if (candidateStreak >= stableNeeded) {
+                    frozen = measuredRotation
+                    candidate = -1
+                    candidateStreak = 0
+                    contradictionStreak = 0
+                    return frozen
+                }
+                return -1
+            }
+            candidate = -1
+            candidateStreak = 0
+            inconsistent++
+            if (inconsistent >= maxInconsistent) fellBack = true
+            return -1
+        }
+
+        companion object {
+            // SENSOR_DELAY_GAME（約 60 回/秒）で約 2 秒分。向きの移り変わりはその前に終わる
+            const val MAX_INCONSISTENT = 120
+            // 採用の安定条件: 同じ「矛盾しない」実測値が連続する回数。
+            // SENSOR_DELAY_GAME（約 60 回/秒）で約 0.5 秒分。画面の回転・反転が
+            // 落ち着くまでの時間は数十〜数百ミリ秒（同レートで最大でも 20 回程度）で、
+            // それより十分に長く、遊び始めて 1 秒以内には収まる。採用前は毎回の
+            // 実測値を使うため、この待ち時間が軸の誤りを生むことはない
+            const val STABLE_OFFERS = 30
+            // 凍結のやり直し条件: 凍結値と違う実測値が連続する回数（同じく約 0.5 秒分）。
+            // 本物の反転なら違う値が続くため、この回数で必ず解ける。逆に、1 回だけの
+            // 混入や散発的なずれでは連続に届かず、凍結は保たれる
+            const val CONTRADICTION_OFFERS = 30
+        }
+    }
+
+    /**
      * 直近のサンプルをためる窓。平均と「平均からの最大のずれ」を出し、
      * 止まっているときだけ中心合わせを取り込むための判定に使う。
      */
@@ -104,7 +243,7 @@ object SensorMapping {
     }
 
     /**
-     * 加速度の窓から「端末が止まっているか」を判定する（ジャイロのゼロ点追従用）。
+     * 加速度の窓から「端末が止まっているか」を判定する（中心合わせの取り込み用）。
      * 止まっている間は、重力の大きさがほぼ 1g で、各軸のばらつきも小さい。
      * ひねる・傾ける動きでは重力の向きが端末の中で回るため、ばらつきが大きくなって外れる。
      */
@@ -128,55 +267,6 @@ object SensorMapping {
 
         companion object {
             const val G = 9.80665f
-        }
-    }
-
-    /**
-     * ジャイロのゼロ点（静止時にも出てしまう値のずれ）を追う。
-     * セッションの初めの静止で掴み、その後も静止が続いたときだけ、1 回に少しずつ寄せ直す。
-     * 動いている間は決して動かさないので、遊んでいる最中に中心が歩くことはない。
-     * センサーを止めて入れ直したあとに端末側のゼロ点が歩いても、次の静止で寄せ直される。
-     * 手動の中心合わせがある場合はそちらが優先で、これは使われない（呼び出し側で切り替える）。
-     */
-    class GyroZeroTracker {
-        var bias = 0f
-            private set
-        var locked = false
-            private set
-        private val run = FloatArray(RUN_SAMPLES)
-        private var runCount = 0
-
-        fun reset() {
-            bias = 0f
-            locked = false
-            runCount = 0
-        }
-
-        /** 静止している間だけ呼ぶ。静止のサンプルが RUN_SAMPLES たまると、1 回だけゼロ点を更新する */
-        fun offerWhileStill(rate: Float) {
-            run[runCount++] = rate
-            if (runCount >= RUN_SAMPLES) {
-                var s = 0f
-                for (v in run) s += v
-                val m = s / RUN_SAMPLES
-                if (!locked) {
-                    bias = m
-                    locked = true
-                } else {
-                    bias += (m - bias).coerceIn(-MAX_STEP, MAX_STEP)
-                }
-                runCount = 0
-            }
-        }
-
-        /** 動き出したら、静止の数え直しをやめる（途中のサンプルはゼロ点に入れない） */
-        fun offerWhileMoving() {
-            runCount = 0
-        }
-
-        companion object {
-            const val RUN_SAMPLES = 45
-            const val MAX_STEP = 0.01f // 1 回の追従で動かす上限（rad/s）。静止が続く間に少しずつ寄せる
         }
     }
 }

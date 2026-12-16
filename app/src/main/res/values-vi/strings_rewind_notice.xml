@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rewind_off_msg">Tua lại chưa được bật. Bạn có thể bật bằng "%3$s" trong "%2$s" của "%1$s".</string>
+</resources>

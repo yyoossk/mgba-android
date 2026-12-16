@@ -54,7 +54,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(undoLoadState)(JNIEnv* env, jclass clazz) {
 			memcpy(undoState, now, undoSize);
 		}
 		free(now);
-		rewindEntries = 0;
+		rewindContextReset(); /* 取り消し前の時点には巻き戻さない（文脈を作り直して空にする） */
 		aheadValid = false;
 	}
 	pthread_mutex_unlock(&coreLock);
@@ -167,7 +167,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(swapCartridge)(JNIEnv* env, jclass clazz, jstr
 					/* 新しいゲームの周辺機器（時計など）を合わせる */
 					GBAOverrideApplyDefaults(core->board, NULL);
 				}
-				rewindEntries = 0;
+				rewindContextReset(); /* 前のゲームの状態・差分は残さない（文脈を作り直して空にする） */
 				aheadStop(); /* 2 つ目の mGBA（先読み）は前のゲームのままなので止める */
 				aheadValid = false;
 				undoValid = false;

@@ -132,29 +132,82 @@ static atomic_int underrunCause[5];
 static atomic_int gcCountNow = 0;      /* Kotlin から：Java のゴミ集め（GC）の回数 */
 static atomic_llong gcChangedAt = 0;   /* GC の回数が増えた時刻 */
 static unsigned ucLastClear = 0;
-static int32_t ucLastXruns = 0;
 
-static void underrunClassify(void) {
-	int cause = 3;
+/* 原因の番号だけを決める（数える・出すのは下の集約側）。
+ * 駆動は端末の枯れそのもの（下の audioDiagUpdate）になったため、「端末の枯れが
+ * 変化したか」は判別材料ではなく残余になる：材料がどれも当てはまらなければ、
+ * 原因は端末側（1）。判定の材料は呼び出し時点のもの：エミュレーション時間、
+ * 画面クリアの変化、直前の GC。材料の「前回値」はここでだけ更新する */
+static int underrunClassifyCause(void) {
+	int cause = 1; /* 音の出力（端末） */
 	unsigned cc = atomic_load(&clearCount);
 	if (atomic_load(&statEmuUs) > 15000) cause = 0;
-	else if (atomic_load(&audioXrunTotal) != ucLastXruns) cause = 1;
 	else if (cc != ucLastClear) cause = 2;
-	if (cause == 3 && nowNs() - atomic_load(&gcChangedAt) < 1500000000LL) cause = 4; /* 直前に GC があった */
-	ucLastXruns = atomic_load(&audioXrunTotal);
+	else if (nowNs() - atomic_load(&gcChangedAt) < 1500000000LL) cause = 4; /* 直前に GC があった */
 	ucLastClear = cc;
-	atomic_fetch_add(&underrunCause[cause], 1);
-	static const char* names[5] = { "計算が間に合わない", "音の出力（端末）", "切り替え（早送り・スローなど）", "そのほか（温度・ほかのアプリ）", "Java のゴミ集め（GC）" };
-	LOGI("音が途切れました（原因：%s）", names[cause]);
+	return cause;
 }
 
-/* 毎フレーム：途切れが増えたら原因を記録し、診断がオンなら 5 秒ごとに 1 行出す */
-static void audioDiagUpdate(void) {
-	unsigned u = raDiagPipeUnderruns();
-	if (u != lastUnderruns) {
-		underrunClassify();
-		lastUnderruns = u;
+/* 「音が途切れました」の集約。
+ * 枯れが続く間はカウンタがほぼフレームごとに増え続けることがあり、増えるたびに
+ * 1 行出すとログが同じ行で埋まる（v1.0.18 の実機ログで 5 秒間に数百行出た）。
+ * 増えた分はためておき、増えなくなって 0.5 秒たったら（＝枯れの区切りが終わったら）
+ * まとめて 1 行だけ出す。増え続けるときも、区切りが始まって 5 秒ごとに 1 行は出す。
+ * 原因は区切りの最初の増加で判定し、underrunCause は区切りごとに 1 回だけ数える
+ * （5 秒診断要約・統計表示の「回数」は、増分ではなく区切りの数になる） */
+#define UNDERRUN_QUIET_NS 500000000LL  /* 増えなくなってから区切りとみなすまでの静けさ */
+#define UNDERRUN_MAX_NS 5000000000LL   /* 増え続けてもこの間隔で 1 行は出す */
+static unsigned urPending = 0;         /* まだ出していない増加分 */
+static int urCause = 3;                /* この区切りの原因 */
+static int64_t urFirstNs = 0;          /* この区切りが始まった時刻 */
+static int64_t urLastNs = 0;           /* 最後に増えた時刻 */
+
+static void underrunEmit(void) {
+	static const char* names[5] = { "計算が間に合わない", "音の出力（端末）", "切り替え（早送り・スローなど）", "そのほか（温度・ほかのアプリ）", "Java のゴミ集め（GC）" };
+	if (urPending <= 1) {
+		LOGI("音が途切れました（原因：%s）", names[urCause]);
+	} else {
+		LOGI("音が途切れました（原因：%s、%u 回分）", names[urCause], urPending);
 	}
+	urPending = 0;
+}
+
+/* カウンタの増加を取り込む。区切りの最初なら原因を判定して 1 回だけ数える。
+ * 駆動カウンタ（端末の枯れ）は端末を開き直すと 0 に戻る。その巻き戻りは
+ * 増加ではないので、基準を合わせ直すだけにして、偽の区切りにしない */
+static void underrunNote(unsigned u, int64_t now) {
+	if (u < lastUnderruns) {
+		lastUnderruns = u;
+		return;
+	}
+	unsigned inc = u - lastUnderruns;
+	lastUnderruns = u;
+	if (inc == 0) return;
+	if (urPending == 0) {
+		urCause = underrunClassifyCause();
+		atomic_fetch_add(&underrunCause[urCause], 1);
+		urFirstNs = now;
+	}
+	urPending += inc;
+	urLastNs = now;
+}
+
+/* 区切りが終わった（または長く続いた）ら、ためた分を 1 行で出す */
+static void underrunFlush(int64_t now) {
+	if (urPending && (now - urLastNs >= UNDERRUN_QUIET_NS || now - urFirstNs >= UNDERRUN_MAX_NS)) {
+		underrunEmit();
+	}
+}
+
+/* 毎フレーム：途切れの増加を取り込んで集約し、診断がオンなら 5 秒ごとに 1 行出す。
+ * 駆動は端末の枯れ（端末のキューが空になった回数）。パイプの不足はこの構成では
+ * 通常動作点に近く（リングの定常たまりがほぼ 0）、本当に音が切れたことには
+ * ならないため、ユーザー向けの判定には使わず、下の 5 秒診断要約
+ * （android.audioDiag のゲート付き）にだけ出す */
+static void audioDiagUpdate(void) {
+	int64_t now = nowNs();
+	underrunNote(raDiagDevUnderruns(), now);
+	underrunFlush(now);
 	/* 診断ログ（android.audioDiag=1 のときだけ。既定オフ）。
 	 * 新しい経路の数で 5 秒ごとに 1 行出す：パイプの不足か、端末の枯れか、レート補正か */
 	if (atomic_load(&audioDiag)) {
@@ -889,10 +942,14 @@ static void extraAfterLoad(const char* romPath, char** patches, int patchCount) 
 		int g = extra.gain < 0 ? 0 : extra.gain > 400 ? 400 : extra.gain;
 		raSetGain((float) g / 100.f); /* 音量（RetroArch の volume gain と同じ掛け算） */
 	}
-	lastUnderruns = atomic_load(&underruns);
+	/* 集約の基準は audioDiagUpdate が読むカウンタ（raDiagDevUnderruns）に
+	 * 合わせる。読む側と揃えておく。前のゲームでためた未発信分もここで捨てる */
+	lastUnderruns = raDiagDevUnderruns();
+	urPending = 0;
+	urFirstNs = 0;
+	urLastNs = 0;
 	for (int i = 0; i < 5; ++i) atomic_store(&underrunCause[i], 0);
 	ucLastClear = atomic_load(&clearCount);
-	ucLastXruns = atomic_load(&audioXrunTotal);
 	if (extra.printer) {
 		printerAttach();
 	}

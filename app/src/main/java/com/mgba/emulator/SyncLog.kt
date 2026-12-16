@@ -81,7 +81,10 @@ object SyncLog {
         /** その実行で送った件数（実行の成功の記録だけ。数えていないときは -1） */
         val up: Int = -1,
         /** その実行で受けた件数（実行の成功の記録だけ。数えていないときは -1） */
-        val down: Int = -1
+        val down: Int = -1,
+        /** 利用者が明示的に始めた実行か（成功のお知らせを出すのは手動のときだけ。
+         *  印の無い古い記録は自動扱いにする） */
+        val manual: Boolean = false
     )
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -99,7 +102,8 @@ object SyncLog {
         detail: String = "",
         reason: String = "",
         upCount: Int = -1,
-        downCount: Int = -1
+        downCount: Int = -1,
+        manual: Boolean = false
     ) {
         val arr = readArray(context, backend)
         val next = JSONArray()
@@ -112,7 +116,8 @@ object SyncLog {
             .put("d", detail)
             .put("e", reason)
             .put("up", upCount)
-            .put("dn", downCount))
+            .put("dn", downCount)
+            .put("m", manual))
         var i = 0
         while (i < arr.length() && next.length() < MAX_ENTRIES) {
             arr.optJSONObject(i)?.let { next.put(it) }
@@ -136,7 +141,8 @@ object SyncLog {
             out += Entry(
                 o.optLong("t"), o.optString("k"), o.optString("f"),
                 o.optString("n"), o.optBoolean("ok", true), o.optString("d"),
-                o.optString("e"), o.optInt("up", -1), o.optInt("dn", -1)
+                o.optString("e"), o.optInt("up", -1), o.optInt("dn", -1),
+                o.optBoolean("m", false)
             )
         }
         return out
@@ -187,14 +193,23 @@ object SyncLog {
 
     /**
      * まだ知らせていない同期の成功（クラウド→NAS の順で最初の 1 つ）。
-     * 対象は件数を数えて記録した実行の成功だけ（フォルダ同期は対象外）。
-     * 最新の実行が成功で、最後に見たと記録した時刻より新しければ知らせる。
+     * 対象は件数を数えて記録した実行の成功のうち、利用者が明示的に始めた
+     * （手動の）実行だけ。自動同期の成功は知らせない（記録には従来どおり残る）。
+     * 新しい順に実行の記録をたどり、自動の成功は読み飛ばす。途中で失敗の
+     * 実行があれば、それより前の成功はその失敗に譲る（知らせない）。
+     * 既に見た印より新しい手動の成功が無ければ null。
      */
     fun pendingSuccess(context: Context): PendingSuccess? {
         val seen = prefs(context).getLong(KEY_SEEN_SUCCESS, 0L)
         for (backend in listOf(SyncState.BACKEND_CLOUD, SyncState.BACKEND_NAS)) {
-            val latest = entries(context, backend).firstOrNull { it.kind == KIND_RUN } ?: continue
-            if (latest.ok && latest.up >= 0 && latest.time > seen) return PendingSuccess(backend, latest)
+            for (entry in entries(context, backend)) {
+                if (entry.kind != KIND_RUN) continue
+                if (!entry.ok) break // 新しい失敗があれば、それより前の成功は出さない
+                if (entry.up < 0) continue // 件数を数えていない実行は対象外（従来どおり）
+                if (!entry.manual) continue // 自動同期の成功は無音（読み飛ばす）
+                if (entry.time > seen) return PendingSuccess(backend, entry)
+                break // 既に見た手動の成功。それより前はもっと古い
+            }
         }
         return null
     }

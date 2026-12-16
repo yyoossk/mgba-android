@@ -9,7 +9,6 @@ import android.content.SharedPreferences
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
@@ -168,20 +167,6 @@ class SecondScreenPanel(
 
     /** いまパネルを出している画面の ID（出していなければ -1） */
     fun activeDisplayId(): Int = presentation?.display?.displayId ?: -1
-
-    /**
-     * パネルの今の表示を、その画面の実寸のまま画像にする（上下2画面を1枚で撮るため）。
-     * 出していない・大きさが取れないときは null（そのときは通常の画面写真になる）
-     */
-    fun captureBitmap(): Bitmap? {
-        val root = presentation?.window?.decorView ?: return null
-        if (root.width <= 0 || root.height <= 0) return null
-        return runCatching {
-            val bmp = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
-            root.draw(Canvas(bmp))
-            bmp
-        }.getOrNull()
-    }
 
     private fun currentPage(): Int {
         if (page < 0) page = initialPage().coerceIn(0, PanelPresentation.PAGE_COUNT - 1)
@@ -449,14 +434,15 @@ private class PanelPresentation(
         val b = Button(context)
         styleSmallButton(b)
         lockBtnBg = b.background
-        // ロックの付け外しは、どちらも長押しだけ（誤って触れただけでは変わらない）
-        b.setOnLongClickListener {
+        // ロックの付け外しは、タップでも長押しでもできる。
+        // 長押しは true を返して消費されるので、1 回の操作で 2 回切り替わることはない
+        val toggleLock = {
             val now = !isLocked()
             setLocked(now)
             applyLock()
-            true
         }
-        b.setOnClickListener { /* 長押し専用。タップでは何もしない */ }
+        b.setOnClickListener { toggleLock() }
+        b.setOnLongClickListener { toggleLock(); true }
         lockBtn = b
         return b
     }
@@ -1080,11 +1066,15 @@ object PanelItems {
     const val KEY = "panelItems"
     const val KEY_LONG = "panelLongPress"
 
-    /** 最初の並び（設定で項目を保存したことがないとき） */
+    /** 最初の並び（設定で項目を保存したことがないとき）。
+     * 「このゲームの設定」は別の画面へ移る操作として「メニュー」の隣に置き、
+     * 末尾の 2 つはゲーム中のメニューの末尾と同じ並び（一覧に戻る→状態を保存して一覧に戻る） */
     val DEFAULT: List<KeyMap.Action> = listOf(
         KeyMap.Action.QUICK_SAVE, KeyMap.Action.QUICK_LOAD, KeyMap.Action.FAST,
         KeyMap.Action.SLOW, KeyMap.Action.REWIND,
         KeyMap.Action.SCREENSHOT, KeyMap.Action.RECORD, KeyMap.Action.PAUSE, KeyMap.Action.MENU,
+        KeyMap.Action.GAME_SETTINGS,
+        KeyMap.Action.QUIT_TO_LIST, KeyMap.Action.SAVE_QUIT_TO_LIST,
     )
 
     /** 保存された文字列を並びにする。保存が無ければ null（呼び出し側が既定や共通の並びに倒す） */

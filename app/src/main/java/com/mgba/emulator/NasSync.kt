@@ -568,14 +568,18 @@ object NasSync {
         enqueue(app, null)
     }
 
-    /** 手動の「いますぐ同期」。終わったら onDone をメインの糸で呼ぶ */
-    fun syncNow(context: Context, onDone: ((TestResult) -> Unit)? = null) {
+    /**
+     * 手動の「いますぐ同期」。終わったら onDone をメインの糸で呼ぶ。
+     * [manual] は成功のお知らせを出すかの印（記録へ残す）。時刻予約のような
+     * 自動の呼び出しは false を渡す。
+     */
+    fun syncNow(context: Context, manual: Boolean = true, onDone: ((TestResult) -> Unit)? = null) {
         val app = context.applicationContext
         executor.execute {
             syncing.set(true)
             // クラウド同期と同じローカルファイルを触るので、共有の鍵で直列化する（SyncLock）
             SyncLock.lock.lock()
-            val r = try { syncWithRetry(app) } finally { SyncLock.lock.unlock() }
+            val r = try { syncWithRetry(app, manual) } finally { SyncLock.lock.unlock() }
             syncing.set(false)
             SyncProgress.finish(SyncState.BACKEND_NAS)
             onDone?.let { cb -> Handler(Looper.getMainLooper()).post { cb(r) } }
@@ -587,7 +591,7 @@ object NasSync {
         executor.execute {
             syncing.set(true)
             SyncLock.lock.lock()
-            try { syncWithRetry(app) } finally { SyncLock.lock.unlock() }
+            try { syncWithRetry(app, manual = false) } finally { SyncLock.lock.unlock() }
             syncing.set(false)
             SyncProgress.finish(SyncState.BACKEND_NAS)
         }
@@ -599,7 +603,7 @@ object NasSync {
      * 変わらないので試し直さない（間違った資格情報を繰り返し送らないため）。
      * 失敗の知らせは、設定の状態欄（前回の失敗の表示）と記録が担う。
      */
-    private fun syncWithRetry(app: Context): TestResult {
+    private fun syncWithRetry(app: Context, manual: Boolean): TestResult {
         // 失敗の理由（分類の符号＋例外の文。お知らせと記録の画面で言葉に直す）
         fun failureReasonOf(res: TestResult): String {
             val code = when {
@@ -624,7 +628,7 @@ object NasSync {
             }
             val detail = if (attempts > 1) "attempts:$attempts" else ""
             if (r.ok) {
-                SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_RUN, "", "", true, detail, "", runUpCount, runDownCount)
+                SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_RUN, "", "", true, detail, "", runUpCount, runDownCount, manual = manual)
                 return r
             }
             val reason = failureReasonOf(r)
@@ -640,7 +644,7 @@ object NasSync {
                         Thread.sleep(SyncState.COLD_SETTLE_MS)
                     } catch (e: InterruptedException) {
                         Thread.currentThread().interrupt()
-                        SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_RUN, "", "", false, detail, reason)
+                        SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_RUN, "", "", false, detail, reason, manual = manual)
                         return r
                     }
                     val r2 = runCatching { syncInternal(app) }.getOrElse { e ->
@@ -649,20 +653,20 @@ object NasSync {
                         TestResult(false, kind, status)
                     }
                     if (r2.ok) {
-                        SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_RUN, "", "", true, detail, "", runUpCount, runDownCount)
+                        SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_RUN, "", "", true, detail, "", runUpCount, runDownCount, manual = manual)
                         return r2
                     }
-                    SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_RUN, "", "", false, detail, failureReasonOf(r2))
+                    SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_RUN, "", "", false, detail, failureReasonOf(r2), manual = manual)
                     return r2
                 }
-                SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_RUN, "", "", false, detail, reason)
+                SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_RUN, "", "", false, detail, reason, manual = manual)
                 return r
             }
             try {
                 Thread.sleep(if (attempts <= 1) 10_000L else 30_000L)
             } catch (e: InterruptedException) {
                 Thread.currentThread().interrupt()
-                SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_RUN, "", "", false, detail, reason)
+                SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_RUN, "", "", false, detail, reason, manual = manual)
                 return r
             }
         }

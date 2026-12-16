@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rewind_off_msg">Zurückspulen ist nicht eingeschaltet. Sie können es unter "%1$s" in "%2$s" mit "%3$s" einschalten.</string>
+</resources>

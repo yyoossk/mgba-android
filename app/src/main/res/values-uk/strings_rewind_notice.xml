@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rewind_off_msg">Перемотування назад не ввімкнено. Його можна ввімкнути пунктом «%3$s» у розділі «%2$s» на екрані «%1$s».</string>
+</resources>

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rewind_off_msg">Geri sarma açık değil. "%1$s" içindeki "%2$s" bölümünde yer alan "%3$s" ile açabilirsiniz.</string>
+</resources>

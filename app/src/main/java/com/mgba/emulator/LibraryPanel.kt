@@ -665,6 +665,17 @@ class LibraryPanelContent(
         b.setMinWidth(0)
     }
 
+    /**
+     * ラベルがボタンの幅に1行で収まるよう、文字サイズを自動で縮小する（最小10spまで）。
+     * maxLines=1 だけでは折り返しを防げないため、長い言語のラベルが2行になって切れるのを防ぐ。
+     * 収まる場合は現在の大きさ（styleSmallButton の 15sp）のまま変わらない。
+     */
+    private fun fitButtonLabel(b: Button) {
+        b.setAutoSizeTextTypeUniformWithConfiguration(
+            10, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP
+        )
+    }
+
     /** タブの見た目（選んでいるタブはブランド色の面＋白文字） */
     private fun styleTab(b: Button, selected: Boolean) {
         if (selected) {
@@ -714,12 +725,13 @@ class LibraryPanelContent(
                 if (i > 0) marginStart = px(8)
             })
         }
-        // タッチロック（タブ行の末尾。ゲーム中のパネルと同じく、長押しだけが付け外しで、
-        // タップでは何も起きない。ロック中はボタンが赤くなり、ページの上に覆いが出る）
+        // タッチロック（タブ行の末尾。タップでも長押しでも付け外しできる。
+        // 長押しは true を返して消費されるので、1 回の操作で 2 回切り替わることはない。
+        // ロック中はボタンが赤くなり、ページの上に覆いが出る）
         val lb = Button(context)
         lb.text = context.getString(R.string.panel_lock_btn)
         styleTab(lb, false)
-        lb.setOnClickListener { } // タップは無効（長押しだけ）
+        lb.setOnClickListener { setLocked(!locked) }
         lb.setOnLongClickListener { setLocked(!locked); true }
         lockBtn = lb
         tabRow.addView(lb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(56)).apply {
@@ -738,7 +750,7 @@ class LibraryPanelContent(
         val holder = FrameLayout(context)
         pageHolder = holder
         // ページの上にロックの覆いを重ねるための入れ物（覆いはページだけを覆い、
-        // タブ行のロックボタンは覆いの外に残るので、長押しでいつでも外せる）
+        // タブ行のロックボタンは覆いの外に残るので、いつでも外せる）
         val wrap = FrameLayout(context)
         wrap.addView(holder, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         val overlay = LinearLayout(context).apply {
@@ -1252,10 +1264,16 @@ class LibraryPanelContent(
                 textSize = 13f
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(2) })
         }
-        val saveBtns = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        val saveBtns = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            // ベースライン整列を切る。有効なままだと、文字のレイアウトが固まる前のベースラインで行が子を置き、
+            // ラベルの長いボタンだけ下にずれて行とカードからはみ出すため（実機報告 2026-12-17）
+            isBaselineAligned = false
+        }
         val backupBtn = Button(context)
         backupBtn.text = context.getString(R.string.libpanel_backup_now)
         styleSmallButton(backupBtn)
+        fitButtonLabel(backupBtn)
         backupBtn.isEnabled = m.saveExists
         backupBtn.alpha = if (m.saveExists) 1f else 0.5f
         backupBtn.setOnClickListener { links.onSaveBackup(entry) }
@@ -1263,6 +1281,7 @@ class LibraryPanelContent(
         val restoreBtn = Button(context)
         restoreBtn.text = context.getString(R.string.pgm_saveBackup_title)
         styleSmallButton(restoreBtn)
+        fitButtonLabel(restoreBtn)
         restoreBtn.isEnabled = m.backupCount > 0
         restoreBtn.alpha = if (m.backupCount > 0) 1f else 0.5f
         restoreBtn.setOnClickListener { links.onSaveRestore(entry) }

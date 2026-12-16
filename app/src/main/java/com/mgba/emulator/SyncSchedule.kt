@@ -44,9 +44,10 @@ object SyncScheduleMath {
  * 毎日、決めた時刻に、設定画面の「いますぐ同期」と同じ入口
  * （CloudSync / NasSync / FolderSync の syncNow）を全同期先ぶん走らせる。
  * お知らせは、起動時の自動同期と同じ扱いにする：その場では何も出さず、
- * 結果は各エンジンが SyncLog に残し、次にライブラリが表に出たときに
- * 失敗ダイアログ／成功ポップアップ（SyncUi.presentFailureIfAny /
- * presentSuccessIfAny）で知らせる。競合も同じく次回のライブラリ表示で出す。
+ * 結果は各エンジンが SyncLog に残す。自動同期なので成功は知らせず、
+ * 次にライブラリが表に出たときに失敗ダイアログ
+ * （SyncUi.presentFailureIfAny）で知らせるだけにする。競合も同じく
+ * 次回のライブラリ表示で出す。
  * 時刻の保持と実行は WorkManager の定期実行に任せる（再起動・アプリ更新を
  * またいで OS 側が保持する。正確な時刻ではなく、OS の都合で前後する）。
  * 保存先は設定画面と同じ prefs_v2（キーは SyncSchedule 側で持つ）。
@@ -116,14 +117,14 @@ object SyncSchedule {
         if (SyncScheduleMath.shouldRun(
                 CloudSync.isSignedIn(app),
                 SyncProgress.state(SyncState.BACKEND_CLOUD).running)) {
-            CloudSync.syncNow(app) { latch.countDown() }
+            CloudSync.syncNow(app, onDone = { latch.countDown() }, manual = false)
         } else {
             latch.countDown()
         }
         if (SyncScheduleMath.shouldRun(
                 NasSync.isConfigured(app),
                 SyncProgress.state(SyncState.BACKEND_NAS).running)) {
-            NasSync.syncNow(app) { latch.countDown() }
+            NasSync.syncNow(app, onDone = { latch.countDown() }, manual = false)
         } else {
             latch.countDown()
         }

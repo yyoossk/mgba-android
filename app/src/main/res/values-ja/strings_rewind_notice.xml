@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rewind_off_msg">巻き戻しはオンになっていません。%1$sの「%2$s」にある「%3$s」でオンにできます。</string>
+</resources>

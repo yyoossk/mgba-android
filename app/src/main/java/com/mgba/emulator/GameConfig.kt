@@ -332,7 +332,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.netDualPath", if (bool("netDualPath", false)) "1" else "0")
         put("android.damageRegion", if (bool("damageRegion", true)) "1" else "0")
         put("android.saveAsync", if (bool("saveAsync", true)) "1" else "0")
-        put("android.rewindThread", if (bool("rewindThread", true)) "1" else "0")
+        put("android.rewindThread", if (bool("rewindThread", false)) "1" else "0")
         put("android.glBinCache", if (bool("glBinCache", true)) "1" else "0")
         // 第29弾（設定画面から外した項目 hintSpike・gfxWarm・timerSlack・audioMlock・hintGpu は渡さない。
         //   ネイティブ側はキーが無ければ静的初期値のままで、その値が従来渡していた既定値と一致する）
@@ -526,7 +526,12 @@ object KeyMap {
         RESET(com.mgba.emulator.R.string.act_reset, 0),
         SCREENSHOT(com.mgba.emulator.R.string.act_screenshot, 0),
         MUTE(com.mgba.emulator.R.string.act_mute, 0),
-        RECORD(com.mgba.emulator.R.string.act_record, 0);
+        RECORD(com.mgba.emulator.R.string.act_record, 0),
+        // このゲームの設定。ラベルはゲーム中のメニューの設定カテゴリと同じ文字列を使う
+        GAME_SETTINGS(com.mgba.emulator.R.string.menu_game_settings, 0),
+        // 一覧へ戻る 2 つ。ラベルはゲーム中のメニューと同じ文字列を使う（言い回しを揃えるため、act_ 系は作らない）
+        QUIT_TO_LIST(com.mgba.emulator.R.string.menu_quit, 0),
+        SAVE_QUIT_TO_LIST(com.mgba.emulator.R.string.menu_save_quit, 0);
 
         fun label(context: Context): String = context.getString(labelRes)
     }
@@ -541,7 +546,7 @@ object KeyMap {
     val functionActions: List<Action> = listOf(
         Action.SCREENSHOT, Action.QUICK_SAVE, Action.QUICK_LOAD, Action.FAST, Action.FAST_HOLD,
         Action.REWIND, Action.PAUSE, Action.MENU, Action.SLOW, Action.RESET, Action.MUTE,
-        Action.RECORD,
+        Action.RECORD, Action.GAME_SETTINGS, Action.QUIT_TO_LIST, Action.SAVE_QUIT_TO_LIST,
     )
 
     /*

@@ -20,7 +20,9 @@
  *   専用スレッド: Threaded Pipeline（既定オン、config.def.h:1514）。
  *                生産側（エミュレーションのスレッド）がリサンプルしてリングへ入れ、
  *                音声スレッドがデバイスへ同期書き込みする。リングは
- *                1 フレーム分（input_rate/fps）×3（audio_driver.c AUDIO_PIPE_RING_FRAMES）。
+ *                1 フレーム分×3（audio_driver.c AUDIO_PIPE_RING_FRAMES）。
+ *                中身がリサンプル後の出力フレームなので、大きさは出力フレームで
+ *                数える（本家のリングは入力のまま流れる前提の input_rate 基準）。
  *                音声スレッドの優先度は Android の thread_elevation と同じ nice -4
  *                （frontend/thread_elevation.c、既定オン config.def.h:1529）。
  *   ドライバ   : OpenSL ES（audio/drivers/opensl.c を写した）。
@@ -85,14 +87,26 @@ static void raSincBuild(void) {
 static float raHistL[RA_HIST_MAX], raHistR[RA_HIST_MAX];
 static unsigned raHistLen = 0;     /* たまっている入力フレーム数 */
 static uint64_t raPosQ = 0;        /* 次に出す位置（入力サンプル単位、固定小数点） */
+/* リサンプラ状態（履歴・長さ・位置）の鍵。状態には、エミュレーションスレッドの
+ * 投入（raSubmit 経由の Push/Process）のほか、別スレッドからのクリア
+ * （raClear → Reset。ステート読み込み・早送り切替など JNI 経由）も触るため、
+ * 状態に触る 3 つの入口は全てこの鍵で直列化する。保持中は他の鍵・条件変数を
+ * 一切取らない葉の鍵で、呼び出し側もこの鍵を取ったまま他の鍵を取ることは
+ * ない（Push/Process は鍵なしの地点から、Reset はパイプ鍵を離した後から
+ * 呼ばれる）ため、デッドロックの輪はできない。入口で長さを 1 回だけ読む
+ * fortify 対策のスナップショットは、第 2 の防衛線として残す */
+static pthread_mutex_t raResamplerLock = PTHREAD_MUTEX_INITIALIZER;
 
 static void raResamplerReset(void) {
+	pthread_mutex_lock(&raResamplerLock);
 	raHistLen = 0;
 	raPosQ = 0;
+	pthread_mutex_unlock(&raResamplerLock);
 }
 
 /* 入力（16bit インターリーブ）を float にして履歴へ足す。convert_s16_to_float と同じ 1/32768 */
 static void raResamplerPush(const int16_t* s, unsigned frames) {
+	pthread_mutex_lock(&raResamplerLock);
 	if (frames >= RA_HIST_MAX) {
 		/* 履歴より多い分は最後の RA_HIST_MAX フレームだけ残す（範囲外書き込み防止。
 		 * 通常の呼び出しは最大 0x2000 フレームなので到達しない） */
@@ -101,26 +115,35 @@ static void raResamplerPush(const int16_t* s, unsigned frames) {
 		raHistLen = 0;
 		raPosQ = 0;
 	}
-	if (frames > RA_HIST_MAX - raHistLen) {
+	/* たまっている量は入口で 1 回だけ読み、以後はこの写しだけで計算する。
+	 * raHistLen は別スレッドの raClear（raResamplerReset）が鍵なしで書き換えるため、
+	 * 判定の後で大域変数を読み直すと捨てる量より少なくなり得て、長さが負に回り
+	 * FORTIFY の memmove 中止（宛先 131072 バイト）になる（2026-12-14 / 2026-12-17 の墜落）。
+	 * 写しは RA_HIST_MAX 以下に丸めるので、長さと書き込み位置は常に対象の中に収まる */
+	unsigned len = raHistLen;
+	if (len > RA_HIST_MAX) len = RA_HIST_MAX;
+	if (frames > RA_HIST_MAX - len) {
 		/* あふれる分は古い方から捨てる（通常の再生では起きない） */
-		unsigned drop = frames - (RA_HIST_MAX - raHistLen);
-		if (drop > raHistLen) drop = raHistLen;
-		memmove(raHistL, raHistL + drop, (raHistLen - drop) * sizeof(float));
-		memmove(raHistR, raHistR + drop, (raHistLen - drop) * sizeof(float));
-		raHistLen -= drop;
+		unsigned drop = frames - (RA_HIST_MAX - len);
+		if (drop > len) drop = len;
+		memmove(raHistL, raHistL + drop, (len - drop) * sizeof(float));
+		memmove(raHistR, raHistR + drop, (len - drop) * sizeof(float));
+		len -= drop;
 		if (raPosQ > (uint64_t) drop * RA_TIME_ONE) raPosQ -= (uint64_t) drop * RA_TIME_ONE;
 		else raPosQ = 0;
 	}
 	for (unsigned i = 0; i < frames; ++i) {
-		raHistL[raHistLen + i] = s[i * 2] * (1.0f / 32768.0f);
-		raHistR[raHistLen + i] = s[i * 2 + 1] * (1.0f / 32768.0f);
+		raHistL[len + i] = s[i * 2] * (1.0f / 32768.0f);
+		raHistR[len + i] = s[i * 2 + 1] * (1.0f / 32768.0f);
 	}
-	raHistLen += frames;
+	raHistLen = len + frames;
+	pthread_mutex_unlock(&raResamplerLock);
 }
 
 /* ratio（出力/入力）で変換し、float インターリーブで out へ。出したフレーム数を返す。
  * process_c と同じ: 位相表を引き、time を ratio から決まる歩幅で進める */
 static unsigned raResamplerProcess(float* out, unsigned outMax, double ratio) {
+	pthread_mutex_lock(&raResamplerLock);
 	uint32_t step = (uint32_t) (RA_TIME_ONE / ratio);
 	if (step == 0) step = 1;
 	unsigned made = 0;
@@ -149,13 +172,18 @@ static unsigned raResamplerProcess(float* out, unsigned outMax, double ratio) {
 	/* 使い終わった履歴を捨てる（左端は少し残す） */
 	uint64_t used = raPosQ >> (RA_PHASE_BITS + RA_SUBPHASE_BITS);
 	if (used > 4096) {
+		/* Push と同じ理由で、たまっている量は 1 回だけ読んだ写しで計算する */
+		unsigned len = raHistLen;
+		if (len > RA_HIST_MAX) len = RA_HIST_MAX;
 		unsigned drop = (unsigned) used - 1024;
-		if (drop > raHistLen) drop = raHistLen;
-		memmove(raHistL, raHistL + drop, (raHistLen - drop) * sizeof(float));
-		memmove(raHistR, raHistR + drop, (raHistLen - drop) * sizeof(float));
-		raHistLen -= drop;
-		raPosQ -= (uint64_t) drop * RA_TIME_ONE;
+		if (drop > len) drop = len;
+		memmove(raHistL, raHistL + drop, (len - drop) * sizeof(float));
+		memmove(raHistR, raHistR + drop, (len - drop) * sizeof(float));
+		raHistLen = len - drop;
+		if (raPosQ > (uint64_t) drop * RA_TIME_ONE) raPosQ -= (uint64_t) drop * RA_TIME_ONE;
+		else raPosQ = 0;
 	}
+	pthread_mutex_unlock(&raResamplerLock);
 	return made;
 }
 
@@ -472,35 +500,52 @@ static atomic_uint raPipeUnderruns = 0;  /* 音声スレッドが音を取りに
 /* 開始直後の猶予：端末は開いた瞬間から無音を再生し始めるが、コアの生産は
  * 最初のフレーム（Vulkan のパイプライン生成などを含む）より後に始まるため、
  * パイプが初めて満ちるまでの空振りは「途切れ」として数えない。
- * 端末側に半分以上たまったら終わり。長くても 3 秒で通常の数え方に戻るので、
- * ゲーム中の本物の途切れの検出は弱まらない */
+ * リングが初めて空でなくなったら終わり。長くても 3 秒で通常の数え方に戻るので、
+ * ゲーム中の本物の途切れの検出は弱まらない。
+ * 以前は端末側のブロック量で終わりを判定していたが、端末は開いた時点で
+ * 全ブロックが無音で先に入っているため、最初の判定で即終了して猶予に
+ * なっていなかった。測る対象はパイプ（リング）側にする */
 static atomic_bool raWarmup = false;
 static atomic_llong raWarmupStart = 0;
 #define RA_WARMUP_MAX_NS 3000000000LL
+
+static unsigned raRingFill(void); /* 後方で定義（猶予の判定がリング側を見るため） */
 
 static void raWarmupBegin(void) {
 	atomic_store(&raWarmupStart, nowNs());
 	atomic_store(&raWarmup, true);
 }
 
-/* パイプの鍵を持った状態で呼ぶ（端末側の原子変数だけで判定する） */
+/* パイプの鍵を持った状態で呼ぶ（リングのたまりで判定する） */
 static bool raInWarmup(void) {
 	if (!atomic_load(&raWarmup)) return false;
-#ifdef __ANDROID__
-	{
-		unsigned devFrames = (unsigned) atomic_load(&raBufferedBlocks) * raBlockFrames +
-		                     (raFrameSize ? (unsigned) atomic_load(&raBlockPtr) / raFrameSize : 0);
-		if (raBlockCount && devFrames * 2 >= raBlockCount * raBlockFrames) {
-			atomic_store(&raWarmup, false);
-			return false;
-		}
+	if (raRingFill() > 0) {
+		atomic_store(&raWarmup, false);
+		return false;
 	}
-#endif
 	if (nowNs() - atomic_load(&raWarmupStart) > RA_WARMUP_MAX_NS) {
 		atomic_store(&raWarmup, false);
 		return false;
 	}
 	return true;
+}
+
+/* 音声スレッドがリングのたまりを観測した地点から呼ぶ：パイプが初めて満ちた
+ * （リングが初めて空でなくなった）ら猶予を終える。raInWarmup は空のときに
+ * しか呼ばれないため、満ちへの移行はこちらで観測する */
+static void raWarmupFilled(void) {
+	if (atomic_load(&raWarmup)) atomic_store(&raWarmup, false);
+}
+
+/* プリロール：開く/再開の直後は、最低たまり（出力 1 フレーム分、
+ * raSetInputRate が決める）に達するまで音声スレッドはリングから取り出さない。
+ * その間、端末は先に入っている無音ブロックを再生しているため聞こえ方は
+ * 変わらず、リングが 0 からではなくクッションを持って始まる */
+static atomic_bool raPreroll = false;
+static unsigned raPrerollTarget = 0;     /* 最低たまり（出力フレーム数） */
+
+static void raPrerollBegin(void) {
+	atomic_store(&raPreroll, true);
 }
 static _Atomic float raGain = 1.0f;      /* 音量（RetroArch の volume gain と同じ掛け算。設定スレッドが書き、音声スレッドが読むため原子変数） */
 
@@ -521,18 +566,32 @@ static void* raAudioMain(void* arg) {
 	int16_t s16buf[2048 * 2];
 	float fbuf[2048 * 2];
 	int lastXrunTotal = 0;
+	/* 枯れの区切りの最中か（この音声スレッドだけが触る）。
+	 * 空のまま起き直すたびに数えると、枯れが続く間は生産側の合図のたび
+	 * （ほぼフレームごと）に増え続け、1 回の枯れが数百回に膨らむ。
+	 * 空への移行で 1 回だけ数え、音が戻るか止まるかしたら区切りを解く */
+	bool pipeEmpty = false;
 	while (atomic_load(&raOpen)) {
 		pthread_mutex_lock(&raPipeLock);
-		while (atomic_load(&raOpen) && (!atomic_load(&raPlaying) || raRingFill() == 0)) {
-			if (atomic_load(&raPlaying) && raRingFill() == 0 && atomic_load(&raSlPlaying)) {
+		while (atomic_load(&raOpen) && (!atomic_load(&raPlaying) || raRingFill() == 0 ||
+		       (atomic_load(&raPreroll) && raRingFill() < raPrerollTarget))) {
+			if (!atomic_load(&raPlaying)) {
+				pipeEmpty = false; /* 止まっている間は区切りを解く（再開後の空は新しい枯れ） */
+			} else if (raRingFill() == 0 && atomic_load(&raSlPlaying)) {
 				/* 端末に空きがあるのに出す音が無い＝パイプの枯れ。
 				 * 開始直後の猶予区間（パイプが初めて満ちるまで）は数えない */
-				if (raSlWriteAvail() > 0 && !raInWarmup()) {
+				if (!pipeEmpty && raSlWriteAvail() > 0 && !raInWarmup()) {
+					pipeEmpty = true;
 					atomic_fetch_add(&raPipeUnderruns, 1);
 					atomic_fetch_add(&underruns, 1); /* 統計の互換 */
 				}
 			}
 			pthread_cond_wait(&raPipeCond, &raPipeLock);
+		}
+		if (raRingFill() > 0) {
+			pipeEmpty = false; /* 音が戻った＝枯れの区切りは終わり */
+			raWarmupFilled(); /* パイプが初めて満ちた＝開始直後の猶予も終わり */
+			if (raRingFill() >= raPrerollTarget) atomic_store(&raPreroll, false); /* 最低たまり到達＝プリロール終わり */
 		}
 		if (!atomic_load(&raOpen)) {
 			pthread_mutex_unlock(&raPipeLock);
@@ -656,9 +715,16 @@ static void raSetInputRate(unsigned rate, double fps) {
 	size_t threshold = (size_t) (raInputRate / fps) * 2;
 	if (threshold < 1024) threshold = 1024; /* AUDIO_DRC_MIN_THRESHOLD_INT16S */
 	raDrcThreshold = threshold;
-	/* リングの大きさ: 1 フレーム分 ×3（audio_driver_pipe_ring_frames） */
-	size_t perFrame = (size_t) (raInputRate / fps);
-	unsigned cap = (unsigned) (perFrame * 3);
+	/* リングの大きさ: 1 フレーム分 ×3（audio_driver_pipe_ring_frames）。
+	 * リングの中身はリサンプル後の出力フレームなので、大きさも出力フレームで
+	 * 数える。入力フレームで数えると、48kHz 出力では実質 2 フレーム分ほど
+	 * （約 34ms）しかなく、定常たまりがほぼ 0 に張り付いて「空」が通常動作点に
+	 * なっていた。出力フレームで 3 フレーム分は、60fps で 50ms の受け皿になる */
+	size_t perFrameOut = (size_t) ((double) outRate / fps);
+	unsigned cap = (unsigned) (perFrameOut * 3);
+	/* プリロールの最低たまりは出力 1 フレーム分（60fps で約 16.7ms）。
+	 * 開く/再開の直後はここまでたまるのを待ってから取り出し始める */
+	raPrerollTarget = (unsigned) perFrameOut;
 	pthread_mutex_lock(&raPipeLock);
 	if (raRingCap != cap) {
 		free(raRing);
@@ -666,7 +732,7 @@ static void raSetInputRate(unsigned rate, double fps) {
 		raRingCap = raRing ? cap : 0;
 		raRingRead = raRingWrite = 0;
 	}
-	size_t pass = perFrame;
+	size_t pass = perFrameOut;
 	if (pass > 1024) pass = 1024; /* AUDIO_PIPE_SLICE_INT16S / 2 */
 	if (pass < 64) pass = 64;
 	raPassFrames = (unsigned) pass;
@@ -690,6 +756,7 @@ static bool raAudioOpen(void) {
 		atomic_store(&raOpen, true);
 		atomic_store(&raPlaying, true);
 		raWarmupBegin(); /* 開いた直後：パイプが満ちるまで途切れとして数えない */
+		raPrerollBegin(); /* 開いた直後：最低たまりまで消費を待つ */
 		if (pthread_create(&raThread, NULL, raAudioMain, NULL) == 0) {
 			raThreadOn = true;
 			ok = true;
@@ -742,6 +809,7 @@ static void raAudioSetRunning(bool run) {
 		pthread_mutex_unlock(&raSlLock);
 		atomic_store(&raPlaying, true);
 		raWarmupBegin(); /* 再開直後も、開いた直後と同じ満ちるまでの猶予を付ける */
+		raPrerollBegin(); /* 再開直後も、開いた直後と同じ最低たまりまで待つ */
 		pthread_mutex_lock(&raPipeLock);
 		pthread_cond_broadcast(&raPipeCond);
 		pthread_mutex_unlock(&raPipeLock);

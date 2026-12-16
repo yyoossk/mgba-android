@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rewind_off_msg">Putar ulang belum aktif. Anda dapat mengaktifkannya melalui "%3$s" di "%2$s" pada "%1$s".</string>
+</resources>

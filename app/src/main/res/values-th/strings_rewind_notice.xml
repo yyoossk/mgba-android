@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rewind_off_msg">การกรอกลับยังไม่ได้เปิด คุณสามารถเปิดได้ด้วย "%3$s" ใน "%2$s" ของ "%1$s"</string>
+</resources>

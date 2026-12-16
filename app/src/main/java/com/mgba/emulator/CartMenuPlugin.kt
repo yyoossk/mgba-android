@@ -33,7 +33,10 @@ class CartMenuPlugin(godot: Godot) : GodotPlugin(godot) {
         SignalInfo("command", String::class.java),
         SignalInfo("cart_arrangement_set", String::class.java),
         SignalInfo("start_set", String::class.java, String::class.java),
-        SignalInfo("display_set", Integer::class.java, Integer::class.java, Float::class.java),
+        // 第3引数は javaObjectType（ラッパー型）で宣言する。Float::class.java は原始型クラス
+        // （float）を返し、Godot 側の検証（Class.isInstance）が常時失敗して
+        // 「Invalid type for argument #2. Should be of type float」で通知が届かなかった
+        SignalInfo("display_set", Integer::class.java, Integer::class.java, Float::class.javaObjectType),
         SignalInfo("tabs_set", String::class.java),
         SignalInfo("top_layout_set", String::class.java),
     )

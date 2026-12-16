@@ -363,7 +363,7 @@
         <PreferenceCategory app:title="@string/pg_cat_25467">
             <ListPreference app:key="turboSpeed" app:title="@string/pg_turboSpeed_title" app:entries="@array/ff_entries" app:entryValues="@array/ff_values" app:defaultValue="99" app:useSimpleSummaryProvider="true" />
             <SwitchPreferenceCompat app:key="rewind" app:title="@string/pg_rewind_title" app:summary="@string/pg_rewind_summary" app:defaultValue="false" />
-            <SwitchPreferenceCompat app:key="rewindThread" app:title="@string/pg_rewindThread_title" app:summary="@string/pg_rewindThread_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="rewindThread" app:title="@string/pg_rewindThread_title" app:summary="@string/pg_rewindThread_summary" app:defaultValue="false" />
             <SwitchPreferenceCompat app:key="trimMemory" app:title="@string/pg_trimMemory_title" app:summary="@string/pg_trimMemory_summary" app:defaultValue="true" />
             <ListPreference app:key="rewindSeconds" app:title="@string/pg_rewindSeconds_title" app:entries="@array/rewind_sec_entries" app:entryValues="@array/rewind_sec_values" app:defaultValue="30" app:useSimpleSummaryProvider="true" />
         </PreferenceCategory>

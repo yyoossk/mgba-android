@@ -156,21 +156,6 @@ object MediaSaver {
         val pad = paint.textSize * 0.5f
         Canvas(bmp).drawText(text, bmp.width - pad, bmp.height - pad, paint)
     }
-
-    /**
-     * 上下2画面を1枚にする（2画面端末で画面写真を撮るとき）。
-     * 下の画像は、上の画像の幅に合わせて縦横比のまま縮め、上の真下につなぐ
-     */
-    fun combineVertical(top: Bitmap, bottom: Bitmap): Bitmap {
-        val w = top.width
-        val bh = (bottom.height * (w.toFloat() / bottom.width)).toInt().coerceAtLeast(1)
-        val scaled = if (bottom.width == w) bottom else Bitmap.createScaledBitmap(bottom, w, bh, true)
-        val out = Bitmap.createBitmap(w, top.height + bh, Bitmap.Config.ARGB_8888)
-        val c = Canvas(out)
-        c.drawBitmap(top, 0f, 0f, null)
-        c.drawBitmap(scaled, 0f, top.height.toFloat(), null)
-        return out
-    }
 }
 
 /**

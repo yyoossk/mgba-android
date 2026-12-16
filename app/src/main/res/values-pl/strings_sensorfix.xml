@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="sensor_center_hold_still">Przytrzymaj urządzenie nieruchomo w pozycji, którą chcesz ustawić jako środek, i spróbuj ponownie.</string>
+    <string name="sensor_center_hold_level">Przytrzymaj urządzenie poziomo i spróbuj ponownie.</string>
 </resources>

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rewind_off_msg">Le retour rapide n\'est pas activé. Vous pouvez l\'activer avec « %3$s » dans « %2$s » de « %1$s ».</string>
+</resources>

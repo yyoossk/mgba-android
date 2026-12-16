@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="sensor_center_hold_still">Удерживайте устройство неподвижно в положении, которое хотите сделать центром, и попробуйте снова.</string>
+    <string name="sensor_center_hold_level">Удерживайте устройство горизонтально и попробуйте снова.</string>
 </resources>

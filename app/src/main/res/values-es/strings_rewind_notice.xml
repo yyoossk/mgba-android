@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rewind_off_msg">El rebobinado no está activado. Puedes activarlo con «%3$s» en «%2$s» de «%1$s».</string>
+</resources>

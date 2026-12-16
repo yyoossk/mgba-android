@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rewind_off_msg">O retrocesso não está ativado. Você pode ativá-lo em "%3$s", em "%2$s", dentro de "%1$s".</string>
+</resources>

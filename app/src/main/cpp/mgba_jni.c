@@ -192,7 +192,7 @@ static char udDir[512] = "";              /* 記録を書き出す場所 */
 static int16_t* udAudio = NULL;           /* 出した音（ステレオ） */
 static char glCacheDir[512] = "";          /* GL のプログラムを覚えておく場所（第28弾） */
 static atomic_bool glBinCache = true;      /* 設定 */
-static atomic_bool rewindThreaded = true;  /* 設定：巻き戻しの差分を別のスレッドで作る（第28弾） */
+static atomic_bool rewindThreaded = false;  /* 設定：巻き戻しの差分を別のスレッドで作る（既定オフ＝同期で作る。別スレッドは差分が合体して段が消えるため任意選択） */
 static atomic_bool stateAsync = true;     /* 設定：ステートのファイルへの書き込みを別のスレッドで（第28弾） */
 static atomic_bool audioDiag = false;     /* v1.16.11：音の診断ログ（android.audioDiag。既定オフ） */
 static FILE* diagFile = NULL;             /* v1.16.13：診断の書き出し先（記録フォルダの audio_diag.txt。設定オンのときだけ開く） */
@@ -2589,9 +2589,19 @@ static void updateAutoFrameskip(void) {
 static struct mCoreRewindContext rewindCtx;
 static bool rewindInited = false;
 static unsigned rewindTick = 0;
-static unsigned rewindEntries = 0; /* 戻れる回数（最初の 1 つには戻らない：壊れた状態を読まないため） */
 static int rewindCapacity = 900; /* 2 フレームごとに 1 回。900 回 ≒ 30 秒 */
 #define REWIND_CAPACITY rewindCapacity
+
+/* 戻れる回数は文脈の実数（rewindCtx.size）を直接見る。ステート読み込みや
+ * カートリッジ差し替えの境界では、境界より前の状態に戻れないよう、文脈
+ * そのものを作り直して空にする（coreLock を持っていること） */
+static void rewindContextReset(void) {
+	if (!rewindInited) {
+		return;
+	}
+	mCoreRewindContextDeinit(&rewindCtx);
+	mCoreRewindContextInit(&rewindCtx, (size_t) REWIND_CAPACITY, atomic_load(&rewindThreaded));
+}
 
 /* ---------- 統計（画面の隅に出す） ---------- */
 static atomic_int statFps10 = 0;     /* fps × 10 */
@@ -2650,20 +2660,18 @@ static void* emuMain(void* arg) {
 		int ff = atomic_load(&fastForward);
 		bool rw = atomic_load(&rewinding) && rewindInited;
 		if (rw) {
-			/* 巻き戻し：保存しておいた状態に 1 つ戻して 1 フレーム描く（等速で逆再生になる） */
-			if (rewindEntries > 1) {
+			/* 巻き戻し：保存しておいた状態に 1 つ戻して 1 フレーム描く（等速で逆再生になる）。
+			 * 戻れる回数は文脈の実数（size）を直接見る（両コアとも、復元できる
+			 * 回数 == size で、size が 0 のときだけ復元が失敗する） */
+			if (rewindCtx.size > 0) {
 				if (REWIND_RESTORE(&rewindCtx, core)) {
-					--rewindEntries;
 					core->setKeys(core, 0);
 					core->runFrame(core);
 					drainAudio(false);
-				} else if (rewindCtx.size + 1 < rewindEntries) {
-					/* 数えている戻れる回数より、実際に残っている状態が少ない
-					 * （重い場面で差分作りが追いつかず飛ばされた、など）。
-					 * そのままでは失敗し続けて画面が固まるので、実数に合わせて
-					 * 数え直す。差分が 1 つ遅れているだけのときは size+1 が
-					 * rewindEntries と一致するので、ここには入らない */
-					rewindEntries = (unsigned) rewindCtx.size + 1;
+				} else {
+					/* 実機で追えるよう、失敗した時点の状態を記録する */
+					LOGI("巻き戻し: 復元に失敗しました（設定=%d 初期化=%d 残り=%zu）",
+					     rewindEnabled ? 1 : 0, rewindInited ? 1 : 0, rewindCtx.size);
 				}
 			}
 		} else if (ff > 1) {
@@ -2706,9 +2714,6 @@ static void* emuMain(void* arg) {
 #endif
 		if (rewindInited && !rw && (++rewindTick & 1) == 0) {
 			mCoreRewindAppend(&rewindCtx, core);
-			if (rewindEntries < REWIND_CAPACITY) {
-				++rewindEntries;
-			}
 		}
 		pthread_mutex_unlock(&coreLock);
 		int64_t workNs = nowNs() - workStart;
@@ -3946,7 +3951,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	damageWanted = true;
 	atomic_store(&slowSoundOn, true);
 	atomic_store(&safeSaveAsync, true);
-	atomic_store(&rewindThreaded, true);
+	atomic_store(&rewindThreaded, false);
 	atomic_store(&udWanted, false);
 	rewindCapacity = 900; /* メモリー不足で短くしていたら戻す */
 	atomic_store(&audioWatchdog, true);
@@ -4374,11 +4379,15 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 		if (!rbActive) latchAttach(); /* ボタンをフレームの途中で差し替えると相手とずれる */
 	}
 	if (rewindEnabled) {
-		/* mGBA は前の状態との差分だけを覚える。第28弾：差分を作るのは別のスレッドで（エミュレーションのスレッドを軽くして音を途切れにくく） */
+		/* mGBA は前の状態との差分だけを覚える。差分作りは既定で同期（このスレッドで）。
+		 * 別のスレッドで作る設定（rewindThread）は、差分が合体して段が消えるため任意選択に残す */
 		mCoreRewindContextInit(&rewindCtx, (size_t) REWIND_CAPACITY, atomic_load(&rewindThreaded));
 		rewindInited = true;
-		rewindEntries = 0;
 	}
+	/* 実機で追えるよう、読み込み完了時点の巻き戻しの状態を記録する */
+	LOGI("巻き戻し: 設定=%d 初期化=%d 残り=%zu 別スレッド=%d",
+	     rewindEnabled ? 1 : 0, rewindInited ? 1 : 0,
+	     rewindInited ? rewindCtx.size : (size_t) 0, atomic_load(&rewindThreaded) ? 1 : 0);
 	autoSkip = 0;
 	autoSkipHold = 0;
 	framesSinceClear = 0;
@@ -4743,7 +4752,6 @@ JNIEXPORT void JNICALL JNI_FN(trimMemory)(JNIEnv* env, jclass clazz, jint level)
 		mCoreRewindContextDeinit(&rewindCtx);
 		rewindCapacity = 225; /* 30 秒 → 7.5 秒 */
 		mCoreRewindContextInit(&rewindCtx, (size_t) REWIND_CAPACITY, atomic_load(&rewindThreaded));
-		rewindEntries = 0;
 		LOGI("メモリーが足りないので、巻き戻せる長さを短くしました");
 	}
 	pthread_mutex_unlock(&coreLock);
@@ -4771,7 +4779,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadState)(JNIEnv* env, jclass clazz, jstring 
 			undoRemember(); /* 読み込む前の状態を覚えておく（取り消し用） */
 			ok = mCoreLoadStateNamed(core, vf, SAVESTATE_RTC);
 			vf->close(vf);
-			rewindEntries = 0; /* ロード前の時点には巻き戻さない */
+			rewindContextReset(); /* ロード前の時点には巻き戻さない（文脈を作り直して空にする） */
 			aheadValid = false;
 			if (ok) raAfterLoadState();
 		}
@@ -5932,7 +5940,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadStateForce)(JNIEnv* env, jclass clazz, jst
 					if (mStateExtdataGet(&ext, EXTDATA_RTC, &item) && core->rtc.d.deserialize) {
 						core->rtc.d.deserialize(&core->rtc.d, &item);
 					}
-					rewindEntries = 0;
+					rewindContextReset(); /* ロード前の時点には巻き戻さない（文脈を作り直して空にする） */
 					aheadValid = false;
 					raAfterLoadState();
 					LOGI("新しい版のステートを読みました（版 %08X）", magic);

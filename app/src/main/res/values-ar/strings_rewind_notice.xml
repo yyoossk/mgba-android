@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rewind_off_msg">الإرجاع غير مفعّل. يمكنك تفعيله من خلال "%3$s" في "%2$s" ضمن "%1$s".</string>
+</resources>

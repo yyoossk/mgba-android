@@ -489,21 +489,25 @@ object CloudSync {
         if (chargingOnly(app) && !SyncMeta.isCharging(app)) return
         if (source != null && !timing(app).allows(source)) return
         if (wifiOnly(app) && !SyncMeta.onWifiOrEthernet(app)) return
-        enqueue(app, null)
+        enqueue(app, null, manual = false)
     }
 
-    /** 手動の「いますぐ同期」。終わったら onDone をメインの糸で呼ぶ */
-    fun syncNow(context: Context, onDone: ((Boolean) -> Unit)? = null) {
-        enqueue(context.applicationContext, onDone)
+    /**
+     * 手動の「いますぐ同期」。終わったら onDone をメインの糸で呼ぶ。
+     * [manual] は成功のお知らせを出すかの印（記録へ残す）。時刻予約のような
+     * 自動の呼び出しは false を渡す。
+     */
+    fun syncNow(context: Context, manual: Boolean = true, onDone: ((Boolean) -> Unit)? = null) {
+        enqueue(context.applicationContext, onDone, manual)
     }
 
-    private fun enqueue(app: Context, onDone: ((Boolean) -> Unit)?) {
+    private fun enqueue(app: Context, onDone: ((Boolean) -> Unit)?, manual: Boolean) {
         if (syncing.get() && onDone == null) return // 自動の重なりは捨てる（手動は列に入れる）
         executor.execute {
             syncing.set(true)
             // NAS 同期と同じローカルファイルを触るので、共有の鍵で直列化する（SyncLock）
             SyncLock.lock.lock()
-            val ok = try { runSyncWithRetry(app) } finally { SyncLock.lock.unlock() }
+            val ok = try { runSyncWithRetry(app, manual) } finally { SyncLock.lock.unlock() }
             syncing.set(false)
             SyncProgress.finish(SyncState.BACKEND_CLOUD)
             onDone?.let { cb -> Handler(Looper.getMainLooper()).post { cb(ok) } }
@@ -516,7 +520,7 @@ object CloudSync {
      * 試し直しても結果は変わらないので、その場で失敗として終える。
      * 失敗の知らせは、設定の状態欄（前回の失敗の表示）と記録が担う。
      */
-    private fun runSyncWithRetry(app: Context): Boolean {
+    private fun runSyncWithRetry(app: Context, manual: Boolean): Boolean {
         var attempts = 0
         var settleRetried = false
         while (true) {
@@ -525,7 +529,7 @@ object CloudSync {
             val ok = runCatching { doSync(app) }.onFailure { thrown = it }.getOrDefault(false)
             val detail = if (attempts > 1) "attempts:$attempts" else ""
             if (ok) {
-                SyncLog.record(app, SyncState.BACKEND_CLOUD, SyncLog.KIND_RUN, "", "", true, detail, "", runUpCount, runDownCount)
+                SyncLog.record(app, SyncState.BACKEND_CLOUD, SyncLog.KIND_RUN, "", "", true, detail, "", runUpCount, runDownCount, manual = manual)
                 return true
             }
             // 失敗の理由も記録へ残す（お知らせのダイアログと記録の画面で言葉に直す）。
@@ -547,29 +551,29 @@ object CloudSync {
                         Thread.sleep(SyncState.COLD_SETTLE_MS)
                     } catch (e: InterruptedException) {
                         Thread.currentThread().interrupt()
-                        SyncLog.record(app, SyncState.BACKEND_CLOUD, SyncLog.KIND_RUN, "", "", false, detail, reason)
+                        SyncLog.record(app, SyncState.BACKEND_CLOUD, SyncLog.KIND_RUN, "", "", false, detail, reason, manual = manual)
                         return false
                     }
                     var thrown2: Throwable? = null
                     val ok2 = runCatching { doSync(app) }.onFailure { thrown2 = it }.getOrDefault(false)
                     if (ok2) {
-                        SyncLog.record(app, SyncState.BACKEND_CLOUD, SyncLog.KIND_RUN, "", "", true, detail, "", runUpCount, runDownCount)
+                        SyncLog.record(app, SyncState.BACKEND_CLOUD, SyncLog.KIND_RUN, "", "", true, detail, "", runUpCount, runDownCount, manual = manual)
                         return true
                     }
                     val reason2 = thrown2?.let {
                         SyncLog.encodeReason(SyncLog.REASON_ERROR, it.message ?: it.javaClass.simpleName)
                     } ?: lastRunReason.ifEmpty { SyncLog.REASON_PARTIAL }
-                    SyncLog.record(app, SyncState.BACKEND_CLOUD, SyncLog.KIND_RUN, "", "", false, detail, reason2)
+                    SyncLog.record(app, SyncState.BACKEND_CLOUD, SyncLog.KIND_RUN, "", "", false, detail, reason2, manual = manual)
                     return false
                 }
-                SyncLog.record(app, SyncState.BACKEND_CLOUD, SyncLog.KIND_RUN, "", "", false, detail, reason)
+                SyncLog.record(app, SyncState.BACKEND_CLOUD, SyncLog.KIND_RUN, "", "", false, detail, reason, manual = manual)
                 return false
             }
             try {
                 Thread.sleep(if (attempts <= 1) 10_000L else 30_000L)
             } catch (e: InterruptedException) {
                 Thread.currentThread().interrupt()
-                SyncLog.record(app, SyncState.BACKEND_CLOUD, SyncLog.KIND_RUN, "", "", false, detail, reason)
+                SyncLog.record(app, SyncState.BACKEND_CLOUD, SyncLog.KIND_RUN, "", "", false, detail, reason, manual = manual)
                 return false
             }
         }

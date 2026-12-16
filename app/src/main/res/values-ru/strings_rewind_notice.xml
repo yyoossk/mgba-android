@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rewind_off_msg">Перемотка назад не включена. Её можно включить пунктом «%3$s» в разделе «%2$s» экрана «%1$s».</string>
+</resources>

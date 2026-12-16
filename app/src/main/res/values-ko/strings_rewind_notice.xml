@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rewind_off_msg">되감기가 켜져 있지 않습니다. "%1$s"의 "%2$s"에 있는 "%3$s"에서 켤 수 있습니다.</string>
+</resources>

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rewind_off_msg">Przewijanie wstecz nie jest włączone. Możesz je włączyć opcją „%3$s” w sekcji „%2$s” ekranu „%1$s”.</string>
+</resources>

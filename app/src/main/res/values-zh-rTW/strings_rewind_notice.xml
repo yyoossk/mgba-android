@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rewind_off_msg">倒帶尚未開啟。您可以在「%1$s」的「%2$s」中透過「%3$s」將其開啟。</string>
+</resources>

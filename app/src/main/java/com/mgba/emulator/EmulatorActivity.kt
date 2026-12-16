@@ -1131,8 +1131,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         tiltInvY = config.bool("tiltInvY", false)
         tiltGain = config.int("tiltGain", 100) / 100f
         gyroGain = config.int("gyroGain", 100) / 100f
-        tiltCenterX = config.str("tiltCenterX", "0").toFloatOrNull() ?: 0f
-        tiltCenterY = config.str("tiltCenterY", "0").toFloatOrNull() ?: 0f
+        // 傾きの中心は、取り込める範囲（水平に近い姿勢）へ丸めてから使う。傾いた姿勢で
+        // 取り込まれた古い保存値が残っていても、ここで丸まるため次回起動から回復する
+        tiltCenterX = SensorMapping.clampTiltCenter(config.str("tiltCenterX", "0").toFloatOrNull() ?: 0f)
+        tiltCenterY = SensorMapping.clampTiltCenter(config.str("tiltCenterY", "0").toFloatOrNull() ?: 0f)
         gyroCenterZ = config.str("gyroCenterZ", "0").toFloatOrNull() ?: 0f
         socdMode = config.str("socd", if (config.bool("allowOpposingDirections", false)) "allow" else "last")
         // ゲーム専用の割り当てがあればそれを使い、無ければ共通を使う（ゲームを切り替えると onResume→ここで読み直される）
@@ -1635,7 +1637,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                         config.global.edit().putString("panelMode", if (pad) "pad" else "panel").apply()
                         panelScreen?.refresh()
                     },
-                    onAction = { a, down, first -> runAction(a, down, first) },
+                    onAction = { a, down, first -> panelAction(a, down, first) },
                     wirePad = { v -> wirePanelPad(v) },
                     padGone = {
                         panelPad?.let { it.releaseAll() }
@@ -1656,6 +1658,50 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         } else {
             panelScreen?.refresh()
         }
+    }
+
+    /** 巻き戻しオフの案内を出した押下の途中か（離すまで、その押下の巻き戻しは渡さない） */
+    private var panelRewindNotice = false
+
+    /**
+     * パネルのボタンの受け先。原則は runAction にそのまま渡すが、巻き戻しだけは
+     * 設定の実効値がオフのときに案内を出す（パネル専用の門番。コントローラーの割り当てや
+     * 上の画面のパッドは従来どおり無言なので、共通の setRewind には入れない）。
+     * 判定はゲーム側と同じ解決順（GameConfig.bool: ゲームごと→共通、既定オフ）で、
+     * コアへ渡す "rewind" と同じ読み方をする
+     */
+    private fun panelAction(a: KeyMap.Action, down: Boolean, first: Boolean) {
+        if (a == KeyMap.Action.REWIND && !config.bool("rewind", false)) {
+            if (down && first && !panelRewindNotice) {
+                panelRewindNotice = true
+                showRewindOffNotice()
+            }
+            if (!down) panelRewindNotice = false
+            return // オフの間は巻き戻しをコアへ渡さない（オンのときは何も変えず runAction へ）
+        }
+        runAction(a, down, first)
+    }
+
+    /**
+     * 巻き戻しがオンになっていないことと、オンにする場所の案内。
+     * 出し方はこのラウンドの確認ポップアップと同じ（上の画面に PadDialog＋showDialog、
+     * メニューと同じ止め方）。分類名・項目名は実物の文字列を差し込むので、
+     * 設定画面の実際の名称と常に一致する
+     */
+    private fun showRewindOffNotice() {
+        if (activeDialog?.isShowing == true) return // 別のダイアログが出ている間は重ねない
+        menuOpen = true
+        NativeLib.setPaused(true)
+        ptSync()
+        showDialog(PadDialog(this)
+            .setTitle(R.string.pgm_rewind_title)
+            .setMessage(getString(
+                R.string.rewind_off_msg,
+                getString(R.string.menu_game_settings),
+                getString(R.string.pgm_cat_6302),
+                getString(R.string.pgm_rewind_title),
+            ))
+            .setPositiveButton(android.R.string.ok, null))
     }
 
     /** このセッション（起動してから）のプレイ時間（ミリ秒）。確定分＋今走っている区間の分 */
@@ -2455,8 +2501,12 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (hardware and (NativeLib.HW_GYRO or NativeLib.HW_TILT) != 0 && sensorLockOrientation < 0) {
             sensorLockOrientation = currentFixedOrientation()
             requestedOrientation = sensorLockOrientation
-            // センサーの付け替えに使う表示回転も、固定した向きから逆算してこの時点で決める（セッション中は変えない）
-            sensorRotation = SensorMapping.rotationForLock(sensorLockOrientation, naturalLandscapeNow())
+            // センサーの付け替えに使う表示回転は、ここでは決めない。固定した向きからの逆算は、
+            // パネルの取り付け方が前提と違う端末では実際に適用される回転と 180° ずれるため、
+            // ロックが効いたあとの実測値が安定したら凍結し、実態と合わなければやり直す
+            // （settleSensorRotation）
+            sensorRotation = -1
+            rotationFreezer = SensorMapping.RotationFreezer(sensorLockOrientation, naturalLandscapeNow())
         }
         if (hardware and NativeLib.HW_TILT != 0) {
             sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
@@ -2578,12 +2628,37 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     // 止まっているときだけ取り込む（動かしながら取り込むと、その動き自体が中心に入ってしまうため）
     private val tiltWindow = SensorMapping.StillWindow(2)
     private val gyroWindow = SensorMapping.StillWindow(1)
-    // 端末が止まっているかの判定（加速度の窓）と、ジャイロのゼロ点の追従（手動の中心合わせが無いときだけ効く）
+    // 端末が止まっているかの判定（加速度の窓）。ジャイロの中心合わせの取り込みでも使う
     private val stillDetector = SensorMapping.StillDetector()
-    private val gyroZero = SensorMapping.GyroZeroTracker()
-    // センサーの付け替えに使う表示回転（Surface の値）。遊び始めたときに、固定した向きから
-    // 逆算して決め、セッション中は変えない（毎回読み直すと、画面の移り変わりの瞬間の値で軸がずれるため）
+    // センサーの付け替えに使う表示回転（Surface の値）。ロックが効いたあとの実測値が
+    // 安定したら凍結する（毎回読み直すと、画面の移り変わりの瞬間の値で軸がずれるため）。
+    // 凍結していない間は -1 で、付け替えは毎回の実測値を使う
     private var sensorRotation = -1
+    // 表示回転の凍結の判定役。凍結した後も手放さず、実測値と矛盾が続く場合は
+    // 凍結を解いて採用をやり直すために残す。手放すのは、凍結を諦めた場合
+    // （自然な向きの前提が合わない端末）と、カートリッジの差し替え時だけ
+    private var rotationFreezer: SensorMapping.RotationFreezer? = null
+
+    /**
+     * 表示回転の凍結を 1 イベント分進める。固定した向きと矛盾しない実測値が
+     * 安定して続いたら、その値をこのセッションの付け替えに使う回転として凍結する。
+     * 凍結した後も毎イベント実測値を渡し続け、凍結値と違う値が続いたら凍結を解く
+     * （sensorRotation は -1 に戻り、付け替えは毎回の実測値になる）。
+     * 上限まで矛盾が続けば凍結を諦め、以後は毎回の実測値を使う
+     * （ロック中は実測値も安定している）
+     */
+    private fun settleSensorRotation() {
+        val freezer = rotationFreezer ?: return
+        @Suppress("DEPRECATION")
+        val measured = if (Build.VERSION.SDK_INT >= 30) display?.rotation ?: 0 else windowManager.defaultDisplay.rotation
+        val frozen = freezer.offer(measured)
+        if (frozen >= 0) {
+            sensorRotation = frozen
+        } else {
+            sensorRotation = -1
+            if (freezer.fellBack) rotationFreezer = null
+        }
+    }
     // 傾きセンサーのゲームが GBA 側かどうか（感度の係数を実機に合わせて切り替える。hardware の読み直しと同じ場所で更新）
     private var tiltForGba = false
 
@@ -2614,13 +2689,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private fun feedGyroZ(radPerSec: Float) {
         // 中心合わせの取り込み用に、最近の値を窓へ入れる（中心を引く前の値）
         gyroWindow.offer(floatArrayOf(radPerSec))
-        // ゼロ点の追従：手動の中心合わせが無いときだけ、止まっている間に掴んだ静止時のずれを使う。
-        // 端末のジャイロは、止まっていても少しずれた値を出すことがあり、そのずれがそのまま
-        // 「中心のずれ」になる。動いている間はゼロ点を動かさないので、遊んでいる最中に中心は歩かない
-        if (gyroCenterZ == 0f) {
-            if (stillDetector.isStill()) gyroZero.offerWhileStill(radPerSec) else gyroZero.offerWhileMoving()
-        }
-        val center = if (gyroCenterZ != 0f) gyroCenterZ else gyroZero.bias
+        // 中心は手動の中心合わせだけ（未設定なら 0）。セッション中に中心を動かす状態は持たない：
+        // 加速度だけの静止判定では画面に垂直な軸まわりのゆっくりした回転を検出できないため、
+        // 静止中の値を自動でゼロ点に取り込むと、遊んでいる最中のひねりが中心に入ってしまう
+        val center = gyroCenterZ
         // 感度は実機に合わせる。コアは入力を 2^21 で割って 0x700 中心の値にする。
         // 実機は約 1 カウント/(°/s)。1 カウントは入力 2^21 にあたり、1 rad/s = 57.2958 °/s なので、
         // 1 rad/s あたりの入力は 2^21×57.2958 ≒ 1.2e8。
@@ -2635,31 +2707,49 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
      * 動かしながら取り込むと、その動き自体が中心に入ってしまい、片方向の効く範囲が
      * 減ったり（傾き）、回転の中心が左右へずれたり（ジャイロ）するため、
      * 止まっていることが窓のばらつきで確かめられたときだけ取り込む。
-     * 止まっていないときは取り込まず、その旨を知らせる（前の中心はそのまま残る）
+     * 止まっていないときは取り込まず、その旨を知らせる（前の中心はそのまま残る）。
+     * 傾きについては、止まっていても傾いた姿勢そのものは中心にしない。傾いた姿勢を
+     * 中心にすると、その軸の片方向の可動域が幾何学的に頭打ちになる（静止ゲートでは
+     * 防げない）ため、水平に近い姿勢のときだけ取り込む。外れた場合も取り込まず、
+     * 水平にするよう知らせる（前の中心はそのまま残る）
      */
     private fun calibrateSensorCenter() {
         var captured = false
+        var tiltRejectedNotLevel = false
         val e = config.game.edit()
         if (hardware and NativeLib.HW_TILT != 0) {
             // 傾き：直近の窓が止まっているときだけ、その平均の姿勢を中心にする（行き過ぎの値は丸める）
             if (tiltWindow.isStill(24, 0.35f)) {
-                tiltCenterX = tiltWindow.mean(0).coerceIn(-8.3f, 8.3f)
-                tiltCenterY = tiltWindow.mean(1).coerceIn(-8.3f, 8.3f)
-                e.putString("tiltCenterX", tiltCenterX.toString())
-                e.putString("tiltCenterY", tiltCenterY.toString())
-                captured = true
+                val mx = tiltWindow.mean(0)
+                val my = tiltWindow.mean(1)
+                if (SensorMapping.isLevelForTiltCenter(mx, my)) {
+                    tiltCenterX = mx.coerceIn(-8.3f, 8.3f)
+                    tiltCenterY = my.coerceIn(-8.3f, 8.3f)
+                    e.putString("tiltCenterX", tiltCenterX.toString())
+                    e.putString("tiltCenterY", tiltCenterY.toString())
+                    captured = true
+                } else {
+                    tiltRejectedNotLevel = true
+                }
             }
         }
         if (hardware and NativeLib.HW_GYRO != 0) {
-            // 回転：止まっているときの値だけがゼロ点として意味を持つ（回している最中の値は入れない）
-            if (gyroWindow.isStill(24, 0.02f)) {
-                gyroCenterZ = gyroWindow.mean(0).coerceIn(-0.35f, 0.35f)
+            // 回転：止まっているときの値だけがゼロ点として意味を持つ（回している最中の値は入れない）。
+            // ジャイロの読みの安定だけでは一定速度の回転と区別できないため、加速度による
+            // 静止判定も必須にする。取り込む上限も実バイアスの範囲（±0.05 rad/s）に絞る
+            if (gyroWindow.isStill(24, 0.02f) && stillDetector.isStill()) {
+                gyroCenterZ = gyroWindow.mean(0).coerceIn(-0.05f, 0.05f)
                 e.putString("gyroCenterZ", gyroCenterZ.toString())
                 captured = true
             }
         }
         if (captured) e.apply()
-        Toast.makeText(this, if (captured) R.string.sensor_center_done else R.string.sensor_center_hold_still, Toast.LENGTH_SHORT).show()
+        val msg = when {
+            captured -> R.string.sensor_center_done
+            tiltRejectedNotLevel -> R.string.sensor_center_hold_level
+            else -> R.string.sensor_center_hold_still
+        }
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
     }
 
     /** センサーの中心合わせを戻す（合わせ直しの保存も消える） */
@@ -2676,6 +2766,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val padMotion = android.os.SystemClock.uptimeMillis() - sw2MotionAt < 500
         when (event.sensor.type) {
             Sensor.TYPE_ACCELEROMETER -> {
+                // 付け替えに使う表示回転の凍結を進める（ロック後の実測値が要るので、イベントのたびに試す）
+                settleSensorRotation()
                 // 止まっているかの判定は、傾きの無いゲーム（回転だけ）でも使うため、常に窓へ入れる
                 stillDetector.offer(event.values[0], event.values[1], event.values[2])
                 // 端末の向き（縦・横）に合わせて軸を入れ替える
@@ -2693,9 +2785,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
     private fun rotateToScreen(x: Float, y: Float): Pair<Float, Float> {
-        // セッション中は、遊び始めに固定した表示回転を使う。毎回読み直すと、画面の
+        // 凍結した表示回転があれば、それだけを使う。毎回読み直すと、画面の
         // 移り変わりの瞬間に別の値になって、遊んでいる最中に軸がずれることがある。
-        // 固定がまだ無いとき（センサーゲームでない経路）だけ、今の表示回転を読む
+        // 凍結前（移り変わり途中）と、凍結を諦めた場合（前提の合わない端末）は、今の表示回転を読む
         val rotation = if (sensorRotation >= 0) sensorRotation else {
             @Suppress("DEPRECATION")
             if (Build.VERSION.SDK_INT >= 30) display?.rotation ?: 0 else windowManager.defaultDisplay.rotation
@@ -3253,6 +3345,13 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private fun runAction(action: KeyMap.Action, down: Boolean, first: Boolean): Boolean {
         when (action) {
             KeyMap.Action.MENU -> if (!down) showMenu(true) // コントローラーの割り当てキー＝キーで開いた
+            // 一覧へ戻る 2 つは、ゲーム中のメニューの項目と全く同じ確認関数へ渡す（保存先・再開の聞き方もそちらと共通）。
+            // パネルからだとゲームが動いたままなので、メニューから出すときと同じ止め方（askLoadResumeState と同じ3行）
+            // をしてから聞く。閉じれば showDialog の後始末（closeMenu）が再開する
+            // このゲームの設定は、ゲーム中のメニューの設定カテゴリの先頭項目と全く同じ開き方
+            KeyMap.Action.GAME_SETTINGS -> if (first) SettingsActivity.open(this, romName, SettingsActivity.ORIGIN_GAME)
+            KeyMap.Action.QUIT_TO_LIST -> if (first) { menuOpen = true; NativeLib.setPaused(true); ptSync(); confirmQuitToList() }
+            KeyMap.Action.SAVE_QUIT_TO_LIST -> if (first) { menuOpen = true; NativeLib.setPaused(true); ptSync(); confirmSaveQuit() }
             KeyMap.Action.FAST -> if (first) toggleFastForward()
             KeyMap.Action.FAST_HOLD -> setFastHold(down)
             KeyMap.Action.PAUSE -> if (first) toggleUserPause()
@@ -3893,7 +3992,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         liveCfg = liveValues(config)
         sensorLockOrientation = -1 // 固定する向きは、新しいゲームで記録し直す
         sensorRotation = -1 // センサーの付け替えに使う表示回転も、新しいゲームで決め直す
-        gyroZero.reset() // ジャイロのゼロ点も、新しいゲームで掴み直す
+        rotationFreezer = null // 表示回転の凍結の判定も、新しいゲームでやり直す
         applySettings()
         startSensors()
         showCompatWhy()
@@ -4012,18 +4111,18 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
         // ファイル名は「ゲーム名（表示名）＋日時」。表示名が無いときは従来どおりファイル名になる
         val name = MediaSaver.fileNamePart(store.displayTitleNoExt(romName)) + "_" + MediaSaver.stamp()
-        // 下画面のパネルが出ているときは上下2画面を1枚にし、設定がオンならゲーム名と日時を隅に焼き込む。
-        // どちらも無いときは、今までどおりの撮り方（savePng に画素をそのまま渡す）を変えない
-        val panelBmp = panelScreen?.captureBitmap()
+        // 画面写真は上の画面（ゲーム画面）だけを撮る（2026-12-17 ユーザー指示。2画面端末でも下画面は入れない。
+        // 上下2画面を1枚にする機能は同日のユーザー指示で完全に廃止し、合成とパネル撮影のヘルパーも削除済み）。
+        // 設定がオンならゲーム名と日時を隅に焼き込む。オフのときは、今までどおりの撮り方
+        // （savePng に画素をそのまま渡す）を変えない
         val stampOn = config.bool("screenshotStamp", false)
-        val where = if (panelBmp == null && !stampOn) {
+        val where = if (!stampOn) {
             MediaSaver.savePng(this, name, px, w, h, scale)
         } else {
             var bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             bmp.setPixels(px.map { it or (0xFF shl 24) }.toIntArray(), 0, w, 0, 0, w, h)
             if (scale > 1) bmp = Bitmap.createScaledBitmap(bmp, w * scale, h * scale, false)
-            if (panelBmp != null) bmp = MediaSaver.combineVertical(bmp, panelBmp)
-            if (stampOn) MediaSaver.drawStamp(bmp, store.displayTitleNoExt(romName), java.util.Date())
+            MediaSaver.drawStamp(bmp, store.displayTitleNoExt(romName), java.util.Date())
             MediaSaver.saveBitmap(this, name, bmp)
         }
         Toast.makeText(this, if (where != null) getString(R.string.screenshot_saved, where) else getString(R.string.screenshot_failed), Toast.LENGTH_LONG).show()

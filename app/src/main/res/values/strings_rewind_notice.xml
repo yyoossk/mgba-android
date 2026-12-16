@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rewind_off_msg">Rewind is not turned on. You can turn it on with "%3$s" in "%2$s" of "%1$s".</string>
+</resources>

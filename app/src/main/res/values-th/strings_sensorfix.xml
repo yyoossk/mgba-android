@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="sensor_center_hold_still">ถืออุปกรณ์ให้นิ่งในตำแหน่งที่ต้องการให้เป็นศูนย์กลาง แล้วลองอีกครั้ง</string>
+    <string name="sensor_center_hold_level">ถืออุปกรณ์ให้อยู่ในแนวระดับ (แนวนอน) แล้วลองอีกครั้ง</string>
 </resources>
