@@ -25,6 +25,19 @@ object CartLabels {
     private const val UPDATE_URL = "https://raw.githubusercontent.com/yyoossk/mgba-android/main/app/src/main/assets/cart_labels.json"
     private const val WEEK = 7L * 24 * 3600 * 1000
 
+    /**
+     * slot. の素材サーバーが「ラベル」として箱の絵を登録しているソフト（ROM の CRC32）。
+     * ポケモンピンボール（日本 13C70DE9・アメリカ 03CE8D9A・ヨーロッパ 39C432A4）：
+     * geon のラベル集にはこのソフトのラベルが日・米・欧とも無い（2026-12-17 に geon の
+     * 実物の索引 index.json で確認。型番 VPB・VPH・箱型番 B07E・タイトルの全てで 0 件）。
+     * 一方 slot. は、取得元1（art.slot-android.app）と取得元2（art.slot-cfw.fyi）の両方で、
+     * 3 地域とも同じアメリカ版の箱の絵（箱の型番 CGB-B07E-USA が写っている）を
+     * support-texture として返してくる（実物をダウンロードして目視で確認済み）。
+     * 箱の絵をラベルとして保存しないよう、このソフトだけラベルの slot. 予備を使わない。
+     * geon にラベルが載れば、索引の CRC の表に載った時点で通常どおり geon から取る。
+     */
+    private val SLOT_LABEL_IS_BOX = setOf("13C70DE9", "03CE8D9A", "39C432A4")
+
     private class Label(val release: String, val region: String, val title: String, val image: String)
 
     private class Index(val base: String, val byRelease: Map<String, List<Label>>, val byTitle: Map<String, List<Label>>, val byCrc: Map<String, Label>)
@@ -262,6 +275,25 @@ object CartLabels {
         p.edit().putBoolean("geonFirst1", true).apply()
     }
 
+    /**
+     * slot. の箱の絵をラベルとして保存してしまった分を 1 回だけ消す（SLOT_LABEL_IS_BOX のソフト）。
+     * 消したあとは geon だけを探し直し、見つからなければラベル無し（名前のラベル）になる。
+     * 自分で選んだラベル（.labeluser.png）は消さない。対象は GB・GBC のソフトだけ（GBA は見ない）
+     */
+    fun resetBoxLabelsOnce(context: Context, store: RomStore, roms: List<RomStore.RomEntry>) {
+        val p = context.getSharedPreferences("cart_labels", Context.MODE_PRIVATE)
+        if (p.getBoolean("slotBoxLabel1", false)) return
+        for (e in roms) {
+            if (Library.platformOf(store, e) == 0) continue
+            val crc = runCatching { crcOf(context, e)?.uppercase() }.getOrNull() ?: continue
+            if (crc in SLOT_LABEL_IS_BOX) {
+                runCatching { BoxArt.labelFile(store, e.name).delete() }
+                runCatching { missFile(store, e.name).delete() }
+            }
+        }
+        p.edit().putBoolean("slotBoxLabel1", true).apply()
+    }
+
     /** 「探して見つからなかった印」を消す（自分で選んだラベルをやめたときなどに、すぐ探し直せるように） */
     fun clearMiss(store: RomStore, romName: String) {
         runCatching { missFile(store, romName).delete() }
@@ -290,7 +322,9 @@ object CartLabels {
             // geon に無いときだけ slot. の素材サーバーから取る（CRC で引く）。
             // slot. 側のデータは、別々のゲーム（ドラゴンクエストモンスターズ2 のルカとイル等）を同じ画像に
             // まとめていることが実物で確認できたので、geon より先には使わない（v1.13.0 で先にしたのを戻す）
-            val slot = runCatching { SlotArt.label(context, e, SlotArt.regionOf(dn ?: e.name)) }.getOrNull()
+            // ただし、slot. が箱の絵をラベルとして登録しているソフト（SLOT_LABEL_IS_BOX）は使わない
+            val slot = if (crcOf(context, e)?.uppercase() in SLOT_LABEL_IS_BOX) null
+                else runCatching { SlotArt.label(context, e, SlotArt.regionOf(dn ?: e.name)) }.getOrNull()
             if (slot != null && SlotArt.savePng(slot, out)) return@runCatching true
             false
         }.getOrDefault(false)

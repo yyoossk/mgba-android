@@ -3798,7 +3798,11 @@ static void applyUserOverrides(void) {
 	if (extra) {
 		/* 今ある周辺機器に足す */
 		ov.hardware = (gba->memory.hw.devices & (HW_RTC | HW_RUMBLE | HW_LIGHT_SENSOR | HW_GYRO | HW_TILT | HW_GB_PLAYER_DETECTION)) | extra;
-		if (gba->memory.ereader.p) {
+		/* ereader.p は GBA では常に入っている（GBAMemoryInit）ので、有無の判定には使えない。
+		 * 本当にカードeリーダー搭載のとき（hw.devices に HW_EREADER）だけ引き継ぐ。
+		 * 誤って付けると GBACartEReaderInit がセーブの 0xD000 以降を触り、
+		 * 小さいセーブのゲームでは起動時に落ち、大きいセーブでは中身を書き換える */
+		if (gba->memory.hw.devices & HW_EREADER) {
 			ov.hardware |= HW_EREADER;
 		}
 	}
@@ -5062,10 +5066,9 @@ JNIEXPORT jint JNICALL JNI_FN(getHardware)(JNIEnv* env, jclass clazz) {
 	pthread_mutex_lock(&coreLock);
 	if (core && core->platform(core) == mPLATFORM_GBA) {
 		struct GBA* gba = core->board;
+		/* HW_EREADER も hw.devices に入っている。ereader.p は常に入っているので足さない
+		 * （足すと全 GBA ゲームでカードeリーダー搭載と判定されてしまう） */
 		hw = gba->memory.hw.devices;
-		if (gba->memory.ereader.p) {
-			hw |= HW_EREADER;
-		}
 	} else if (core) {
 		struct GB* gb = core->board;
 		if (gb->memory.mbcType == GB_MBC5_RUMBLE) {

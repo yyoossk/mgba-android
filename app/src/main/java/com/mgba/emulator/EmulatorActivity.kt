@@ -1131,11 +1131,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         tiltInvY = config.bool("tiltInvY", false)
         tiltGain = config.int("tiltGain", 100) / 100f
         gyroGain = config.int("gyroGain", 100) / 100f
-        // 傾きの中心は、取り込める範囲（水平に近い姿勢）へ丸めてから使う。傾いた姿勢で
-        // 取り込まれた古い保存値が残っていても、ここで丸まるため次回起動から回復する
-        tiltCenterX = SensorMapping.clampTiltCenter(config.str("tiltCenterX", "0").toFloatOrNull() ?: 0f)
-        tiltCenterY = SensorMapping.clampTiltCenter(config.str("tiltCenterY", "0").toFloatOrNull() ?: 0f)
-        gyroCenterZ = SensorMapping.clampGyroCenter(config.str("gyroCenterZ", "0").toFloatOrNull() ?: 0f)
         socdMode = config.str("socd", if (config.bool("allowOpposingDirections", false)) "allow" else "last")
         // ゲーム専用の割り当てがあればそれを使い、無ければ共通を使う（ゲームを切り替えると onResume→ここで読み直される）
         keyPrefs = KeyMap.effectivePrefs(global, config.game)
@@ -2540,7 +2535,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (hardware and NativeLib.HW_TILT != 0) {
             sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
         } else if (hardware and NativeLib.HW_GYRO != 0) {
-            // 回転だけのゲームでも、止まっているかの判定（ジャイロのゼロ点追従）に加速度を使う
+            // 回転だけのゲームでも、センサー診断の記録（生の加速度の控え）に加速度を使う
             sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
         }
         if (hardware and NativeLib.HW_GYRO != 0) {
@@ -2563,10 +2558,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private fun stopSensors() {
         sensorManager?.unregisterListener(this)
         stopSolarCamera()
-        // 中心合わせ・静止判定の窓は、止める前の値が残らないよう空にする（ゼロ点の掴み直しは次に動かしてから）
-        tiltWindow.clear()
-        gyroWindow.clear()
-        stillDetector.clear()
     }
 
     // ---------- 第29弾：光センサーがない端末では、カメラの明るさを太陽センサーの代わりに ----------
@@ -2650,17 +2641,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var tiltInvY = false
     private var tiltGain = 1f
     private var gyroGain = 1f
-    // センサーの中心合わせ（ゲームごと）：合わせた姿勢の値。0 のときは引いても元の値と
-    // ビット単位で同じ（x - 0f == x）なので、合わせていないゲームは従来どおりになる
-    private var tiltCenterX = 0f
-    private var tiltCenterY = 0f
-    private var gyroCenterZ = 0f
-    // 中心合わせの取り込み用：最近の値の窓（画面座標へ直したあと・中心を引く前）。
-    // 止まっているときだけ取り込む（動かしながら取り込むと、その動き自体が中心に入ってしまうため）
-    private val tiltWindow = SensorMapping.StillWindow(2)
-    private val gyroWindow = SensorMapping.StillWindow(1)
-    // 端末が止まっているかの判定（加速度の窓）。ジャイロの中心合わせの取り込みでも使う
-    private val stillDetector = SensorMapping.StillDetector()
     // センサーの付け替えに使う表示回転（Surface の値）。ロックが効いたあとの実測値が
     // 安定したら凍結する（毎回読み直すと、画面の移り変わりの瞬間の値で軸がずれるため）。
     // 凍結していない間は -1 で、付け替えは毎回の実測値を使う
@@ -2747,11 +2727,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         var x = rawX
         var y = rawY
         if (rotate) { val r = rotateToScreen(x, y); x = r.first; y = r.second }
-        // 中心合わせの取り込み用に、最近の値を窓へ入れる（中心を引く前の値）
-        tiltWindow.offer(floatArrayOf(x, y))
-        // 中心合わせ：合わせた姿勢が中心（0）になるよう、強さや実機の係数より前に引く
-        x -= tiltCenterX
-        y -= tiltCenterY
         // 傾きの調整（ゲームごと）：入れ替え・反転・強さ
         if (tiltSwap) { val t = x; x = y; y = t }
         if (tiltInvX) x = -x
@@ -2767,78 +2742,12 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     /** 回転（z 軸、ラジアン/秒）をゲームへ渡す */
     private fun feedGyroZ(radPerSec: Float) {
-        // 中心合わせの取り込み用に、最近の値を窓へ入れる（中心を引く前の値）
-        gyroWindow.offer(floatArrayOf(radPerSec))
-        // 中心は手動の中心合わせだけ（未設定なら 0）。セッション中に中心を動かす状態は持たない：
-        // 加速度だけの静止判定では画面に垂直な軸まわりのゆっくりした回転を検出できないため、
-        // 静止中の値を自動でゼロ点に取り込むと、遊んでいる最中のひねりが中心に入ってしまう
-        val center = gyroCenterZ
         // 感度は実機に合わせる。コアは入力を 2^21 で割って 0x700 中心の値にする。
         // 実機は約 1 カウント/(°/s)。1 カウントは入力 2^21 にあたり、1 rad/s = 57.2958 °/s なので、
         // 1 rad/s あたりの入力は 2^21×57.2958 ≒ 1.2e8。
-        // 中心合わせは、実機の係数より前に引く（静止時のずれが中心になる）。
         // ゲームごとの微調整（gyroGain）は、実機に合わせた値の上に掛ける。100%（未設定）なら
         // 1.0 を掛けるので、実機どおりの値とビット単位で同じになる。
-        NativeLib.setGyro(((radPerSec - center) * -1.2e8f * gyroGain).coerceIn(-2.1e9f, 2.1e9f).toInt())
-    }
-
-    /**
-     * センサーの中心合わせ：今持っている姿勢を、このゲームの中心として覚える。
-     * 動かしながら取り込むと、その動き自体が中心に入ってしまい、片方向の効く範囲が
-     * 減ったり（傾き）、回転の中心が左右へずれたり（ジャイロ）するため、
-     * 止まっていることが窓のばらつきで確かめられたときだけ取り込む。
-     * 止まっていないときは取り込まず、その旨を知らせる（前の中心はそのまま残る）。
-     * 傾きについては、止まっていても傾いた姿勢そのものは中心にしない。傾いた姿勢を
-     * 中心にすると、その軸の片方向の可動域が幾何学的に頭打ちになる（静止ゲートでは
-     * 防げない）ため、水平に近い姿勢のときだけ取り込む。外れた場合も取り込まず、
-     * 水平にするよう知らせる（前の中心はそのまま残る）
-     */
-    private fun calibrateSensorCenter() {
-        var captured = false
-        var tiltRejectedNotLevel = false
-        val e = config.game.edit()
-        if (hardware and NativeLib.HW_TILT != 0) {
-            // 傾き：直近の窓が止まっているときだけ、その平均の姿勢を中心にする（行き過ぎの値は丸める）
-            if (tiltWindow.isStill(24, 0.35f)) {
-                val mx = tiltWindow.mean(0)
-                val my = tiltWindow.mean(1)
-                if (SensorMapping.isLevelForTiltCenter(mx, my)) {
-                    tiltCenterX = mx.coerceIn(-8.3f, 8.3f)
-                    tiltCenterY = my.coerceIn(-8.3f, 8.3f)
-                    e.putString("tiltCenterX", tiltCenterX.toString())
-                    e.putString("tiltCenterY", tiltCenterY.toString())
-                    captured = true
-                } else {
-                    tiltRejectedNotLevel = true
-                }
-            }
-        }
-        if (hardware and NativeLib.HW_GYRO != 0) {
-            // 回転：止まっているときの値だけがゼロ点として意味を持つ（回している最中の値は入れない）。
-            // ジャイロの読みの安定だけでは一定速度の回転と区別できないため、加速度による
-            // 静止判定も必須にする。取り込む上限も実バイアスの範囲（±0.05 rad/s）に絞る
-            if (gyroWindow.isStill(24, 0.02f) && stillDetector.isStill()) {
-                gyroCenterZ = SensorMapping.clampGyroCenter(gyroWindow.mean(0))
-                e.putString("gyroCenterZ", gyroCenterZ.toString())
-                captured = true
-            }
-        }
-        if (captured) e.apply()
-        val msg = when {
-            captured -> R.string.sensor_center_done
-            tiltRejectedNotLevel -> R.string.sensor_center_hold_level
-            else -> R.string.sensor_center_hold_still
-        }
-        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-    }
-
-    /** センサーの中心合わせを戻す（合わせ直しの保存も消える） */
-    private fun resetSensorCenter() {
-        tiltCenterX = 0f
-        tiltCenterY = 0f
-        gyroCenterZ = 0f
-        config.game.edit().remove("tiltCenterX").remove("tiltCenterY").remove("gyroCenterZ").apply()
-        Toast.makeText(this, R.string.sensor_center_reset_done, Toast.LENGTH_SHORT).show()
+        NativeLib.setGyro((radPerSec * -1.2e8f * gyroGain).coerceIn(-2.1e9f, 2.1e9f).toInt())
     }
 
     override fun onSensorChanged(event: SensorEvent) {
@@ -2850,8 +2759,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 diagLastAccel = floatArrayOf(event.values[0], event.values[1], event.values[2])
                 // 付け替えに使う表示回転の凍結を進める（ロック後の実測値が要るので、イベントのたびに試す）
                 settleSensorRotation()
-                // 止まっているかの判定は、傾きの無いゲーム（回転だけ）でも使うため、常に窓へ入れる
-                stillDetector.offer(event.values[0], event.values[1], event.values[2])
                 // 端末の向き（縦・横）に合わせて軸を入れ替える
                 if (!padMotion && hardware and NativeLib.HW_TILT != 0) feedTilt(event.values[0], event.values[1], rotate = true)
                 // センサー診断の定期記録（最大で毎秒1行）
@@ -5699,13 +5606,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             items += getString(R.string.menu_camera_album) to { exportCameraAlbum() }
             items += getString(if (cameraPicture == null) R.string.menu_camera_picture else R.string.menu_camera_live) to {
                 if (cameraPicture == null) pickCameraImage.launch(arrayOf("image/*")) else { cameraPicture = null; cameraFailed = false; checkCamera() }
-            }
-        }
-        if (hardware and (NativeLib.HW_GYRO or NativeLib.HW_TILT) != 0) {
-            // 傾き・回転のゲームだけ：今の姿勢を中心にする（ゲームごとに保存）
-            items += getString(R.string.menu_sensor_center) to { calibrateSensorCenter() }
-            if (tiltCenterX != 0f || tiltCenterY != 0f || gyroCenterZ != 0f) {
-                items += getString(R.string.menu_sensor_center_reset) to { resetSensorCenter() }
             }
         }
         if (platform == 1 && config.bool("barcodeBoy", false)) items += getString(R.string.menu_barcode) to { readBarcode() }

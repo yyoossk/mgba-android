@@ -1,11 +1,8 @@
 package com.mgba.emulator
 
-import kotlin.math.abs
-import kotlin.math.sqrt
-
 /**
  * センサー値の変換のうち、Android に触らない純粋な計算だけをここに置く
- * （画面の向きへの付け替え・中心合わせの取り込み）。
+ * （画面の向きへの付け替え）。
  * 実機の値の流れ（EmulatorActivity）から切り離して、ハーネスでそのまま確かめられるようにする。
  * 表示回転の値は android.view.Surface と同じ数（ROTATION_0=0 / 90=1 / 180=2 / 270=3）を使う。
  */
@@ -77,33 +74,6 @@ object SensorMapping {
         ROTATION_270 -> LOCK_REVERSE_LANDSCAPE
         else -> LOCK_PORTRAIT
     }
-
-    /**
-     * 傾きの中心として取り込める／読み込める、画面内成分の大きさの上限（m/s²）。
-     * 実機の中心は水平で固定であり、中心合わせの正当な用途はセンサーの個体差
-     * （1 m/s² 未満の桁）の吸収だけ。傾いた姿勢そのものを中心にすると、その軸の
-     * 片方向の可動域が幾何学的に頭打ちになる（下方向は上限が (g − 中心) になる）。
-     * 画面内成分が両方ともこの上限以下＝水平から約18°以内を「水平に近い」とする。
-     */
-    const val TILT_CENTER_LIMIT = 3.0f
-
-    /** 画面内成分 (x, y) が、傾きの中心として取り込める水平に近い姿勢か */
-    fun isLevelForTiltCenter(x: Float, y: Float): Boolean =
-        abs(x) <= TILT_CENTER_LIMIT && abs(y) <= TILT_CENTER_LIMIT
-
-    /** 保存済みの傾きの中心を、取り込める範囲へ丸める（読み込み時に使う） */
-    fun clampTiltCenter(v: Float): Float = v.coerceIn(-TILT_CENTER_LIMIT, TILT_CENTER_LIMIT)
-
-    /**
-     * ジャイロの中心としてあり得る大きさの上限（rad/s）。手動の中心合わせの取り込みは
-     * この範囲に丸めて保存するため、読み込みでも同じ上限を当てる。追従機能があった版や
-     * 取り込みの上限が緩かった版が保存した大きな値は、そのまま読み込むと定常的な
-     * ずれとして効き続けてしまう。
-     */
-    const val GYRO_CENTER_LIMIT = 0.05f
-
-    /** 保存済みのジャイロの中心を、取り込める範囲へ丸める（読み込み時に使う） */
-    fun clampGyroCenter(v: Float): Float = v.coerceIn(-GYRO_CENTER_LIMIT, GYRO_CENTER_LIMIT)
 
     /**
      * 付け替えに使う表示回転を、実測値から凍結するための判定。
@@ -207,81 +177,6 @@ object SensorMapping {
             // 本物の反転なら違う値が続くため、この回数で必ず解ける。逆に、1 回だけの
             // 混入や散発的なずれでは連続に届かず、凍結は保たれる
             const val CONTRADICTION_OFFERS = 30
-        }
-    }
-
-    /**
-     * 直近のサンプルをためる窓。平均と「平均からの最大のずれ」を出し、
-     * 止まっているときだけ中心合わせを取り込むための判定に使う。
-     */
-    class StillWindow(private val dims: Int, private val capacity: Int = 30) {
-        private val buf = Array(dims) { FloatArray(capacity) }
-        private var head = 0
-        var count = 0
-            private set
-
-        fun offer(values: FloatArray) {
-            for (d in 0 until dims) buf[d][head] = values[d]
-            head = (head + 1) % capacity
-            if (count < capacity) count++
-        }
-
-        fun clear() {
-            head = 0
-            count = 0
-        }
-
-        fun mean(dim: Int): Float {
-            if (count == 0) return 0f
-            var s = 0f
-            for (i in 0 until count) s += buf[dim][i]
-            return s / count
-        }
-
-        /** 平均からの最大のずれ（全次元・全サンプル） */
-        fun maxDeviation(): Float {
-            if (count == 0) return Float.MAX_VALUE
-            var m = 0f
-            for (d in 0 until dims) {
-                val mu = mean(d)
-                for (i in 0 until count) {
-                    val dev = abs(buf[d][i] - mu)
-                    if (dev > m) m = dev
-                }
-            }
-            return m
-        }
-
-        /** 窓が十分にたまっていて、ばらつきが上限以下（＝その間ずっと止まっていた）か */
-        fun isStill(minSamples: Int, maxDeviation: Float): Boolean =
-            count >= minSamples && maxDeviation() <= maxDeviation
-    }
-
-    /**
-     * 加速度の窓から「端末が止まっているか」を判定する（中心合わせの取り込み用）。
-     * 止まっている間は、重力の大きさがほぼ 1g で、各軸のばらつきも小さい。
-     * ひねる・傾ける動きでは重力の向きが端末の中で回るため、ばらつきが大きくなって外れる。
-     */
-    class StillDetector {
-        private val window = StillWindow(3, 24)
-
-        fun offer(ax: Float, ay: Float, az: Float) {
-            window.offer(floatArrayOf(ax, ay, az))
-        }
-
-        fun clear() = window.clear()
-
-        fun isStill(): Boolean {
-            if (!window.isStill(24, 0.30f)) return false
-            val mx = window.mean(0)
-            val my = window.mean(1)
-            val mz = window.mean(2)
-            val mag = sqrt(mx * mx + my * my + mz * mz)
-            return abs(mag - G) <= 0.6f
-        }
-
-        companion object {
-            const val G = 9.80665f
         }
     }
 }

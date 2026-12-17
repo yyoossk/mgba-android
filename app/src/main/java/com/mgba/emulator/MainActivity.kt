@@ -1793,6 +1793,7 @@ class MainActivity : AppCompatActivity() {
         if (!GameConfig.globalPrefs(this).getBoolean("autoBoxArt", true)) return
         CartLabels.resetMissOnce(this, store)
         CartLabels.resetLabelsOnce(this, store)
+        CartLabels.resetBoxLabelsOnce(this, store, roms)
         RomIdent.resetMissOnce(this, store)
         CartColors.resetAutoOnce(lib)
         // ボックスアートと、カートリッジのラベル（CartLabels）

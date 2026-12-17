@@ -469,7 +469,8 @@ private class PanelPresentation(
         status.addView(titleTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         playTv = statusText()
         status.addView(playTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = px(10) })
-        // バッテリーは他の全メニューと共用の部品（アイコンと % のみ・箱型にしない）で出す
+        // バッテリーは他の全メニューと共用の部品（アイコンと % のみ・箱型にしない）で出す。
+        // 見た目は全画面で統一（ハローなし・線と % は白。2026-12-17 のユーザー指示）
         battView = BatteryView(context)
         status.addView(battView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = px(10) })
         clockTv = statusText()
