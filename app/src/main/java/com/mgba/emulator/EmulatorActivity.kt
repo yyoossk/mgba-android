@@ -1660,7 +1660,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
     }
 
-    /** 巻き戻しオフの案内を出した押下の途中か（離すまで、その押下の巻き戻しは渡さない） */
+    /** 巻き戻しオフの案内を出す押下の途中か（離したときに1回だけ出し、その押下の巻き戻しは渡さない） */
     private var panelRewindNotice = false
 
     /**
@@ -1671,12 +1671,37 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
      * コアへ渡す "rewind" と同じ読み方をする
      */
     private fun panelAction(a: KeyMap.Action, down: Boolean, first: Boolean) {
+        if (a == KeyMap.Action.QUIT_TO_LIST || a == KeyMap.Action.SAVE_QUIT_TO_LIST) {
+            // 終了系の 2 つは、パネルからは指を離したときにだけ確認を出す（MENU が runAction へ
+            // 届く形と同じにする）。押した瞬間（first）に出すと、確認ダイアログが開いた時点で
+            // そのタッチの残り（離す・キャンセル）がパネルのボタンへ届かなくなり、DOWN で立てた
+            // 押下表示（isPressed）を落とす経路が無くなって、青いまま残るため。
+            // 確認の中身・保存先は runAction 側の共用関数（confirmQuitToList / confirmSaveQuit）が
+            // 従来どおり行う。ここで変えるのはパネルからの発火のタイミングだけ
+            if (!down) runAction(a, true, true)
+            return
+        }
+        if (a == KeyMap.Action.GAME_SETTINGS) {
+            // このゲームの設定も、終了系と同じく離したときにだけ開く。押した瞬間に別画面
+            // （設定画面）を開くと、そのタッチの残りがボタンへ届かなくなり、DOWN で立てた
+            // 押下表示（isPressed）が残るため。設定から戻っても、パネルの構成が同じなら
+            // パネルは作り直されないので、残った表示は自然には消えない。開き先は runAction
+            // 側の分岐（SettingsActivity.open）が従来どおり行う。ここで変えるのは発火の
+            // タイミングだけ
+            if (!down) runAction(a, true, true)
+            return
+        }
         if (a == KeyMap.Action.REWIND && !config.bool("rewind", false)) {
-            if (down && first && !panelRewindNotice) {
-                panelRewindNotice = true
+            // 案内は、押した瞬間ではなく離したときに1回だけ出す。押した瞬間にダイアログを
+            // 出すと、終了系と同じ仕組みで押下表示（isPressed）が残ってしまうため。
+            // 印（panelRewindNotice）は「この押下で案内を出す」予約として DOWN で立て、
+            // 離したときに消費する。オンのときはこの分岐自体に入らず、押し続けの巻き戻しは
+            // 従来どおり runAction へそのまま渡る
+            if (down && first) panelRewindNotice = true
+            if (!down && panelRewindNotice) {
+                panelRewindNotice = false
                 showRewindOffNotice()
             }
-            if (!down) panelRewindNotice = false
             return // オフの間は巻き戻しをコアへ渡さない（オンのときは何も変えず runAction へ）
         }
         runAction(a, down, first)
@@ -2497,6 +2522,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private fun startSensors() {
         val sm = getSystemService(SensorManager::class.java) ?: return
         sensorManager = sm
+        // センサー診断の控えは、前セッションの値が混ざらないよう空から始める
+        diagLastAccel = null
+        diagLastGyro = null
+        diagLastTickMs = 0L
         // 傾き・回転で遊ぶゲームは、遊び始めたときの向きに画面を固定する（セッション中は最初の一回だけ記録）
         if (hardware and (NativeLib.HW_GYRO or NativeLib.HW_TILT) != 0 && sensorLockOrientation < 0) {
             sensorLockOrientation = currentFixedOrientation()
@@ -2527,6 +2556,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             vibrator = if (Build.VERSION.SDK_INT >= 31) getSystemService(VibratorManager::class.java)?.defaultVibrator
             else @Suppress("DEPRECATION") getSystemService(Vibrator::class.java)
         }
+        // センサー診断：センサーで遊ぶゲームでは、開始時点の向きの関係を1行だけ記録する
+        if (hardware and (NativeLib.HW_TILT or NativeLib.HW_GYRO) != 0) logSensorDiag("start")
     }
 
     private fun stopSensors() {
@@ -2639,6 +2670,48 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     // （自然な向きの前提が合わない端末）と、カートリッジの差し替え時だけ
     private var rotationFreezer: SensorMapping.RotationFreezer? = null
 
+    // ---------- センサー診断（端末ごとの軸の枠の切り分け用。値を読むだけで、挙動には一切触れない） ----------
+    // 届いたままの生の加速度・ジャイロの控え（イベントのたびに上書きされる。処理には使わない）
+    private var diagLastAccel: FloatArray? = null
+    private var diagLastGyro: FloatArray? = null
+    // 定期記録の間引き用（最大で毎秒1行）
+    private var diagLastTickMs = 0L
+
+    /**
+     * センサー診断を1行だけ出す。回転の実測値、その時点で導出・確定している値、
+     * 届いたままの生のセンサー値を1行に並べる。出すのは、開始時・凍結の確定時・
+     * 遊んでいる間の定期記録（毎秒最大1回）だけ。
+     * frozenState / fellBackState は、確定の瞬間の値をそのまま残すための指定
+     * （凍結を諦めた場合は、この後 rotationFreezer が手放されるため）
+     */
+    private fun logSensorDiag(reason: String, frozenState: Int? = null, fellBackState: Boolean? = null) {
+        @Suppress("DEPRECATION")
+        val rotation = if (Build.VERSION.SDK_INT >= 30) display?.rotation ?: 0 else windowManager.defaultDisplay.rotation
+        val confOri = resources.configuration.orientation
+        val freezer = rotationFreezer
+        val a = diagLastAccel
+        val g = diagLastGyro
+        android.util.Log.i("mGBA", String.format(Locale.US,
+            "sensordiag %s rot=%d confOri=%d naturalLandscape=%b lockOri=%d frozen=%d fellBack=%b effRot=%d accel=%s gyro=%s",
+            reason, rotation, confOri,
+            SensorMapping.isNaturalLandscape(rotation, confOri == android.content.res.Configuration.ORIENTATION_LANDSCAPE),
+            sensorLockOrientation,
+            frozenState ?: freezer?.frozen ?: -1,
+            fellBackState ?: freezer?.fellBack ?: false,
+            sensorRotation,
+            if (a != null) String.format(Locale.US, "%.3f,%.3f,%.3f", a[0], a[1], a[2]) else "n/a",
+            if (g != null) String.format(Locale.US, "%.3f,%.3f,%.3f", g[0], g[1], g[2]) else "n/a"))
+    }
+
+    /** センサー診断の定期記録。センサーで遊ぶゲームの間だけ、最大で毎秒1行 */
+    private fun maybeLogSensorTick() {
+        if (hardware and (NativeLib.HW_TILT or NativeLib.HW_GYRO) == 0) return
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - diagLastTickMs < 1000L) return
+        diagLastTickMs = now
+        logSensorDiag("tick")
+    }
+
     /**
      * 表示回転の凍結を 1 イベント分進める。固定した向きと矛盾しない実測値が
      * 安定して続いたら、その値をこのセッションの付け替えに使う回転として凍結する。
@@ -2651,13 +2724,20 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val freezer = rotationFreezer ?: return
         @Suppress("DEPRECATION")
         val measured = if (Build.VERSION.SDK_INT >= 30) display?.rotation ?: 0 else windowManager.defaultDisplay.rotation
+        val wasFrozen = freezer.frozen
+        val wasFellBack = freezer.fellBack
         val frozen = freezer.offer(measured)
+        val nowFrozen = freezer.frozen
+        val nowFellBack = freezer.fellBack
         if (frozen >= 0) {
             sensorRotation = frozen
         } else {
             sensorRotation = -1
             if (freezer.fellBack) rotationFreezer = null
         }
+        // センサー診断：凍結が確定した瞬間（採用／諦め）だけを1回記録する
+        if (!wasFellBack && nowFellBack) logSensorDiag("settle-fallback", nowFrozen, nowFellBack)
+        else if (wasFrozen < 0 && nowFrozen >= 0) logSensorDiag("settle-adopt", nowFrozen, nowFellBack)
     }
     // 傾きセンサーのゲームが GBA 側かどうか（感度の係数を実機に合わせて切り替える。hardware の読み直しと同じ場所で更新）
     private var tiltForGba = false
@@ -2766,14 +2846,22 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val padMotion = android.os.SystemClock.uptimeMillis() - sw2MotionAt < 500
         when (event.sensor.type) {
             Sensor.TYPE_ACCELEROMETER -> {
+                // センサー診断用に、届いたままの生値を控える（この後の処理には使わない）
+                diagLastAccel = floatArrayOf(event.values[0], event.values[1], event.values[2])
                 // 付け替えに使う表示回転の凍結を進める（ロック後の実測値が要るので、イベントのたびに試す）
                 settleSensorRotation()
                 // 止まっているかの判定は、傾きの無いゲーム（回転だけ）でも使うため、常に窓へ入れる
                 stillDetector.offer(event.values[0], event.values[1], event.values[2])
                 // 端末の向き（縦・横）に合わせて軸を入れ替える
                 if (!padMotion && hardware and NativeLib.HW_TILT != 0) feedTilt(event.values[0], event.values[1], rotate = true)
+                // センサー診断の定期記録（最大で毎秒1行）
+                maybeLogSensorTick()
             }
-            Sensor.TYPE_GYROSCOPE -> if (!padMotion) feedGyroZ(event.values[2])
+            Sensor.TYPE_GYROSCOPE -> {
+                // センサー診断用に、届いたままの生値を控える（この後の処理には使わない）
+                diagLastGyro = floatArrayOf(event.values[0], event.values[1], event.values[2])
+                if (!padMotion) feedGyroZ(event.values[2])
+            }
             Sensor.TYPE_LIGHT -> {
                 // 明るさ（ルクス）を 0〜255 に：室内 300 lx ≒ 130、晴れの屋外 30000 lx ≒ 240
                 val level = (log10(event.values[0] + 1f) / 4.8f * 255f).toInt().coerceIn(0, 255)
