@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ダークモード用。フォーカス時の重ね色だけを標準（0.10）より濃く（0.20）して、
      コントローラー操作でも選択中のボタンがはっきり分かるようにする。
-     それ以外は昼用（res/color/dialog_button_layer.xml）と同じ -->
+     ホバーで重ね色を出さない（alpha 0）理由は昼用と同じ（選択表示はフォーカス 1 つだけ。
+     res/color/dialog_button_layer.xml のコメント参照）。
+     それ以外は昼用と同じ -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:alpha="0.10" android:color="@color/dialog_accent" android:state_pressed="true" />
     <item android:alpha="0.20" android:color="@color/dialog_accent" android:state_focused="true" />
-    <item android:alpha="0.08" android:color="@color/dialog_accent" android:state_hovered="true" />
+    <item android:alpha="0.0" android:color="@color/dialog_accent" android:state_hovered="true" />
     <item android:color="@color/dialog_accent" />
 </selector>
