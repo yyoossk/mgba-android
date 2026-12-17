@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_reset_confirm_title">게임을 리셋하시겠습니까?</string>
+    <string name="game_reset_confirm_msg">게임이 처음부터 다시 시작됩니다.</string>
+</resources>

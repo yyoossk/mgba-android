@@ -68,6 +68,7 @@ mgba_patch_overclock(${MGBA_DIR})
 mgba_patch_sprites(${MGBA_DIR})
 mgba_patch_gba_audio(${MGBA_DIR})
 mgba_patch_pokehack(${MGBA_DIR})
+mgba_patch_sensor_exact(${MGBA_DIR})
 if(NOT MGBA_DEV)
 	mgba_patch_uart(${MGBA_DIR})
 	mgba_patch_celioclock(${MGBA_DIR}) # 安定版だけ：celio 方式の CPU オーバークロック（Thumb 側の 1 行。ほかは backport 側）

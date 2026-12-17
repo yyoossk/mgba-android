@@ -31,17 +31,18 @@ import kotlin.math.min
  *   全てのメニューで「アイコンと % のみ」の形に統一する。ユーザーの指示 2026-12-14）。
  *   色の段階は [BatteryIndicator.levelColor] の 1 か所だけで決める（充電中＝緑、
  *   50% 以上＝白、20〜49%＝橙、20% 未満＝赤）。
- *   輪郭・端子・雷・% の字は全て白の単色で描き（胴の輪郭 2.3dp）、まわりに
- *   ハロー（白い枠）も縁取りも付けない。全画面でこの見た目に統一する
+ *   読みやすさは描画そのもので確保する（帯や箱は足さない。形はアイコンと % のみ）:
+ *   主線は不透明の濃色（INK）で太く描き（胴の輪郭 2.3dp・端子・雷・% の字の塗り）、
+ *   その下に白いハローを敷く（輪郭は 4.6dp の白 stroke、字は 3.0dp の白 stroke、
+ *   雷は白を 4 方向へ 0.8dp ずらした下描き、端子は 1.1dp 広げた白）。
+ *   白い背景では濃色の主線がそのまま読み取れ、暗い背景では白いハローが形を保つ。
+ *   v1.0.12 の「白い線＋細い濃色の縁取り」は実機で中抜けして読めなかったため、
+ *   主従を入れ替えた（2026-12-14 のユーザー報告。実寸レンダーで確認済み）。
+ *   ただし下画面のパネル（[lowerPanel]=true。ゲーム中のパネルだけ）では、
+ *   ハローが白い枠に見えるため付けず、主線・端子・雷・% の字を全て白の単色で描く
  *   （2026-12-17 のユーザー指示「下画面のバッテリーのアイコンと%のまわりに
- *   白い枠はつけるな。%の色は白に変更」→ 同日「全ての画面のバッテリーも
- *   同じにする」）。暗い背景では白い線そのものが形を保つ。白い帯の上では
- *   白い線と白い % は背景に溶けるため、残量は詰め物の溝と残量の色で読む形になる。
- *   経緯：v1.0.12 の「白い線＋細い濃色の縁取り」は実機で中抜けして読めなかった
- *   ため、v1.0.13 で「濃色の主線＋白いハロー」に主従を入れ替えたが、
- *   2026-12-17 にユーザーが全画面でハローなし・白単色を指定したため、その形に
- *   統一した（下画面パネルで先に採用した見た目と同じ。大きさ・配置・詰め物の
- *   色は従来と全く同じ）。
+ *   白い枠はつけるな。%の色は白に変更」）。パネルの面は暗い（#141218）ので、
+ *   白の単線で形は保てる。大きさ・配置・詰め物の色は通常の見た目と全く同じ。
  *   更新は ACTION_BATTERY_CHANGED の放送だけ（定期ポーリングはしない）。
  *   受け手の登録／解除は画面のライフサイクル（RESUME／PAUSE）に結び付けて対にする。
  *
@@ -51,26 +52,42 @@ import kotlin.math.min
  *   [BatteryIndicator.externalShown] / [BatteryIndicator.externalHidden] で数える。
  *   gated でない画面では常に表示で、この出し入れは無効（何も起きない）。
  */
-class BatteryView(context: Context, uiScale: Float = 1f) : View(context) {
+class BatteryView(context: Context, uiScale: Float = 1f, private val lowerPanel: Boolean = false) : View(context) {
     private var level = -1
     private var charging = false
 
     // uiScale は正方形に近い画面でだけ 1 より大きくなる（SquareUi）。既定 1 で従来どおり
     private val d = resources.displayMetrics.density * uiScale
     private val sd = resources.displayMetrics.scaledDensity * uiScale
-    // 線と字の色は全画面で白の単色（ハロー・縁取りは付けない。2026-12-17 の指示で統一）
+    // 主線の濃色（不透明）。胴の輪郭・端子・雷・% の字は全てこの色で描く
+    private val ink = 0xFF26262E.toInt()
+    // 実際に線と字を描く色。下画面のパネルでは白（ハローは付けない）、それ以外は濃色
+    private val lineColor = if (lowerPanel) Color.WHITE else ink
     private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 2.3f * d
+        color = lineColor; style = Paint.Style.STROKE; strokeWidth = 2.3f * d
+    }
+    // 暗い背景で形が消えないための白いハロー（主線の下描き用）
+    private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 4.6f * d
+    }
+    private val haloFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE; style = Paint.Style.FILL
     }
     // 詰め物の溝（未充填の部分）。詰め物（特に 50% 以上の白）との境目が分かる濃さにする
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0x4D26262E; style = Paint.Style.FILL
     }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val tipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.FILL }
-    private val boltPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.FILL }
+    private val tipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = lineColor; style = Paint.Style.FILL }
+    private val boltPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = lineColor; style = Paint.Style.FILL }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
+        color = lineColor
+        textSize = 12.5f * sd
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+    }
+    // 数字のハロー（白の輪郭を描いてから濃色で塗る。暗い背景では白い縁が形を保つ）
+    private val textHaloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 3.0f * d
         textSize = 12.5f * sd
         typeface = android.graphics.Typeface.DEFAULT_BOLD
     }
@@ -134,10 +151,16 @@ class BatteryView(context: Context, uiScale: Float = 1f) : View(context) {
                 canvas.restore()
             }
         }
-        // 輪郭と端子（白の単線だけ。ハロー・縁取りは付けない）
+        // 輪郭と端子（通常は白いハローの上に濃色の主線を描く。下画面のパネルでは
+        // ハローを付けず、白の主線だけを描く）
+        if (!lowerPanel) canvas.drawRoundRect(body, 3f * d, 3f * d, haloPaint)
         canvas.drawRoundRect(body, 3f * d, 3f * d, outlinePaint)
         val tipY = (h - tipH) / 2f
         val tipRect = RectF(body.right + 1f * d, tipY, body.right + 1f * d + tipW, tipY + tipH)
+        if (!lowerPanel) {
+            val tipHalo = RectF(tipRect).apply { inset(-1.1f * d, -1.1f * d) }
+            canvas.drawRoundRect(tipHalo, 1.6f * d, 1.6f * d, haloFillPaint)
+        }
         canvas.drawRoundRect(tipRect, 1f * d, 1f * d, tipPaint)
         var x = body.right + 1f * d + tipW
         // 充電中は雷の印
@@ -155,15 +178,26 @@ class BatteryView(context: Context, uiScale: Float = 1f) : View(context) {
                 lineTo(bx + boltW * 0.58f, by + boltH * 0.40f)
                 close()
             }
-            // 雷は本体だけを白で描く（下描きのハローは付けない）
+            // 雷は白を 4 方向へ少しずらして下に描き（暗い背景用のハロー）、本体は主線の色で描く。
+            // 下画面のパネルでは下描きをせず、本体だけを白で描く
+            if (!lowerPanel) {
+                for ((ox, oy) in listOf(-0.8f to 0f, 0.8f to 0f, 0f to -0.8f, 0f to 0.8f)) {
+                    canvas.save()
+                    canvas.translate(ox * d, oy * d)
+                    canvas.drawPath(bolt, haloFillPaint)
+                    canvas.restore()
+                }
+            }
             canvas.drawPath(bolt, boltPaint)
             x += gapBolt
         } else {
             x += gapText
         }
-        // パーセントの数字（白の字だけ。輪郭は付けない）
+        // パーセントの数字（通常は白の輪郭→濃色の塗りの順。白い背景では濃色の字が
+        // そのまま読める。下画面のパネルでは輪郭を付けず、白の字だけを描く）
         val fm = textPaint.fontMetrics
         val textY = h / 2f - (fm.ascent + fm.descent) / 2f
+        if (!lowerPanel) canvas.drawText(percentText(), x, textY, textHaloPaint)
         canvas.drawText(percentText(), x, textY, textPaint)
     }
 }

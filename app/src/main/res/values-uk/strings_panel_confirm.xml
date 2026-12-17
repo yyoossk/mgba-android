@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="panel_shot_confirm_title">Зробити знімок екрана?</string>
+    <string name="panel_record_start_confirm_title">Почати запис?</string>
+    <string name="panel_record_stop_confirm_title">Зупинити запис?</string>
+</resources>

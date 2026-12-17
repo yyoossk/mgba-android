@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_reset_confirm_title">गेम रीसेट करें?</string>
+    <string name="game_reset_confirm_msg">गेम शुरुआत से फिर से शुरू होगा।</string>
+</resources>

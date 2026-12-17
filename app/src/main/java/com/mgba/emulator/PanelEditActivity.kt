@@ -20,7 +20,7 @@ import androidx.recyclerview.widget.RecyclerView
  *
  *   出す項目・順番・長押しの割り当てはこの画面の中だけで変わり、「保存」を押したときだけ記録する。
  *   「キャンセル」か戻る操作では捨てられる。
- *   項目の元は「機能の割り当て」と同じ KeyMap.functionActions で、追加はその中から選ぶ。
+ *   項目の元は PanelItems.panelActions（「機能の割り当て」から一時停止を除いたもの）で、追加はその中から選ぶ。
  *   並び変えは長押しの引っ張りと、行の「上へ／下へ」の両方でできる。
  *   長押しの割り当ては、行の「長押し：…」をタップして選ぶ（「なし」で消える）。
  *
@@ -172,9 +172,10 @@ class PanelEditActivity : AppCompatActivity() {
         adapter.notifyDataSetChanged()
     }
 
-    /** 追加：機能の割り当ての一覧から、まだパネルに出していないものを 1 つ選ぶ */
+    /** 追加：パネルに出せる操作の一覧から、まだパネルに出していないものを 1 つ選ぶ
+     * （一時停止はパネルには出さないので、候補にも入れない。PanelItems.panelActions を参照） */
     private fun showAddPicker() {
-        val rest = KeyMap.functionActions.filter { it !in items }
+        val rest = PanelItems.panelActions.filter { it !in items }
         if (rest.isEmpty()) {
             android.widget.Toast.makeText(this, R.string.panel_add_none, android.widget.Toast.LENGTH_SHORT).show()
             return
@@ -189,15 +190,15 @@ class PanelEditActivity : AppCompatActivity() {
             .show()
     }
 
-    /** 長押しの割り当てを選ぶ（先頭の「なし」で消える） */
+    /** 長押しの割り当てを選ぶ（先頭の「なし」で消える）。候補はパネルに出せる操作だけ */
     private fun showLongPicker(action: KeyMap.Action) {
         val labels = mutableListOf(getString(R.string.panel_long_unset))
-        labels += KeyMap.functionActions.map { it.label(this) }
+        labels += PanelItems.panelActions.map { it.label(this) }
         PadDialog(this)
             .setTitle(R.string.panel_long_title)
             .setItems(labels.toTypedArray()) { _, which ->
                 if (which == 0) longMap.remove(action)
-                else longMap[action] = KeyMap.functionActions[which - 1]
+                else longMap[action] = PanelItems.panelActions[which - 1]
                 val pos = items.indexOf(action)
                 if (pos >= 0) adapter.notifyItemChanged(pos)
             }

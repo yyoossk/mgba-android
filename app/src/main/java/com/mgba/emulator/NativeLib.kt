@@ -108,6 +108,12 @@ object NativeLib {
     // センサー・周辺機器
     @JvmStatic external fun setTilt(x: Int, y: Int)
     @JvmStatic external fun setGyro(z: Int)
+    /** GBA.emu 方式専用: GBA.emu がコアへ渡す ADC 値そのもの（sensorX / sensorY）を渡す */
+    @JvmStatic external fun setTiltExact(x: Int, y: Int)
+    /** GBA.emu 方式専用: GBA.emu がコアへ渡すジャイロのカウントそのもの（sensorZ）を渡す */
+    @JvmStatic external fun setGyroExact(z: Int)
+    /** true = GBA.emu 方式（コアの消費を vbam と一致させる）、false = 通常の消費 */
+    @JvmStatic external fun setSensorExactMode(gbaEmu: Boolean)
     /** 0（真っ暗）〜 255（直射日光） */
     @JvmStatic external fun setLight(level: Int)
     /** ビット 0 = 今振動中、それより上 = 振動を始めた回数 */

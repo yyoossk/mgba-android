@@ -246,6 +246,9 @@ private class PanelPresentation(
 ) : Presentation(context, display) {
     private val handler = Handler(Looper.getMainLooper())
     private val longMs = ViewConfiguration.getLongPressTimeout().toLong()
+    /** パネルのボタンの最低押し時間（2026-12-18 のユーザー指示：反応が良すぎて誤って触れたときに発火するのを防ぐ）。
+     * この時間より短いタッチは「触れただけ」として何も発火しない */
+    private val pressMinMs = 200L
 
     private var titleTv: TextView? = null
     private var playTv: TextView? = null
@@ -470,8 +473,8 @@ private class PanelPresentation(
         playTv = statusText()
         status.addView(playTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = px(10) })
         // バッテリーは他の全メニューと共用の部品（アイコンと % のみ・箱型にしない）で出す。
-        // 見た目は全画面で統一（ハローなし・線と % は白。2026-12-17 のユーザー指示）
-        battView = BatteryView(context)
+        // 下画面では白い枠（ハロー）を付けず % も白にする（lowerPanel。2026-12-17 のユーザー指示）
+        battView = BatteryView(context, lowerPanel = true)
         status.addView(battView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = px(10) })
         clockTv = statusText()
         status.addView(clockTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = px(10) })
@@ -702,7 +705,10 @@ private class PanelPresentation(
         val btnH = maxOf(baseH, rowTextHeight(cfg.items, cellTextWDp))
         // 間隔は全方向 8dp で統一（各ボタンの余白 4dp ずつで、隣どうし・上下とも 8dp）
         for (rowItems in cfg.items.chunked(cols)) {
-            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            // ベースライン整列は切る：ラベルが 2 行に折り返すボタン（狭い画面での
+            // スローモーション・巻き戻し等）は 1 行のボタンと文字のベースラインが
+            // 違い、横並びの LinearLayout の既定の整列で箱ごと下にずれるため
+            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }
             for (action in rowItems) row.addView(panelButton(action, cfg.longPress[action]), LinearLayout.LayoutParams(0, btnH, 1f).apply {
                 marginStart = px(4); marginEnd = px(4); topMargin = px(4); bottomMargin = px(4)
             })
@@ -747,22 +753,43 @@ private class PanelPresentation(
         b.setAutoSizeTextTypeUniformWithConfiguration(8, 15, 1, TypedValue.COMPLEX_UNIT_SP)
         var longFired = false
         var pending: Runnable? = null
+        // 最低押し時間の有効化待ち。有効化するまでは操作を送らない（押下表示だけ出す）。
+        // 有効化の予約も pendingLongs に入れるので、パネルを閉じたときに onStop で取り消される
+        var pressValid = false
+        var pendingPress: Runnable? = null
+        fun cancelPendingPress() {
+            pendingPress?.let { handler.removeCallbacks(it); pendingLongs.remove(it) }
+            pendingPress = null
+        }
         // 押している間だけ効く操作（巻き戻し・押している間ターボ）もあるので、クリックではなく押す・離すをそのまま渡す。
         // 長押しの操作があるボタンは、押した瞬間にはまだ出さず、長押しと判定されたら長押し側、
-        // それより早く離したらタップ側を押してすぐ離す（長押し側が無いボタンは従来どおり押した瞬間に効く）
+        // それより早く離したらタップ側を押してすぐ離す（長押し側が無いボタンは従来どおり押した瞬間に効く）。
+        // ただし最低押し時間（pressMinMs）より短いタッチは、どちらの側も出さない（誤って触れただけの扱い）。
+        // 長押し側が無いボタンは、有効化した時点で「押した」を送り、押し続け（巻き戻し等）はそのまま効く
         b.setOnTouchListener { v, e ->
             if (isLocked()) return@setOnTouchListener true
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     v.isPressed = true
-                    if (longAction == null) {
-                        pressedActions += action
-                        links.onAction(action, true, true)
-                    } else {
+                    pressValid = false
+                    val pr = Runnable {
+                        pendingPress = null
+                        if (isLocked()) return@Runnable
+                        pressValid = true
+                        if (longAction == null) {
+                            pressedActions += action
+                            links.onAction(action, true, true)
+                        }
+                    }
+                    pendingPress = pr
+                    pendingLongs += pr
+                    handler.postDelayed(pr, pressMinMs)
+                    if (longAction != null) {
                         longFired = false
                         val r = Runnable {
                             if (isLocked()) return@Runnable
                             longFired = true
+                            pressValid = true // 長押しは十分に押し続けた操作なので、押し有効も立てる
                             pressedActions += longAction
                             links.onAction(longAction, true, true)
                         }
@@ -774,20 +801,26 @@ private class PanelPresentation(
                 }
                 MotionEvent.ACTION_UP -> {
                     v.isPressed = false
+                    cancelPendingPress()
                     pending?.let { handler.removeCallbacks(it); pendingLongs.remove(it) }
                     pending = null
-                    if (longAction != null && !longFired) {
-                        links.onAction(action, true, true)
-                        links.onAction(action, false, false)
-                    } else {
-                        val a = if (longFired && longAction != null) longAction else action
-                        if (pressedActions.remove(a)) links.onAction(a, false, false)
+                    if (longFired && longAction != null) {
+                        if (pressedActions.remove(longAction)) links.onAction(longAction, false, false)
+                    } else if (pressValid) {
+                        if (longAction != null) {
+                            links.onAction(action, true, true)
+                            links.onAction(action, false, false)
+                        } else {
+                            if (pressedActions.remove(action)) links.onAction(action, false, false)
+                        }
                     }
+                    // pressValid でない（最低押し時間より短い）タッチは何も送らない
                     v.performClick()
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     v.isPressed = false
+                    cancelPendingPress()
                     pending?.let { handler.removeCallbacks(it); pendingLongs.remove(it) }
                     pending = null
                     val a = if (longFired && longAction != null) longAction else action
@@ -1073,17 +1106,26 @@ object PanelItems {
     val DEFAULT: List<KeyMap.Action> = listOf(
         KeyMap.Action.QUICK_SAVE, KeyMap.Action.QUICK_LOAD, KeyMap.Action.FAST,
         KeyMap.Action.SLOW, KeyMap.Action.REWIND,
-        KeyMap.Action.SCREENSHOT, KeyMap.Action.RECORD, KeyMap.Action.PAUSE, KeyMap.Action.MENU,
+        KeyMap.Action.SCREENSHOT, KeyMap.Action.RECORD, KeyMap.Action.MENU,
         KeyMap.Action.GAME_SETTINGS, KeyMap.Action.RESET,
         KeyMap.Action.QUIT_TO_LIST, KeyMap.Action.SAVE_QUIT_TO_LIST,
     )
+
+    /**
+     * パネルに出せる操作（機能の割り当てから、一時停止を除いたもの）。
+     * 一時停止は下画面のパネルには出さない（2026-12-18 のユーザー指示）。
+     * 上の画面のメニューとキー割り当ての一時停止は従来どおりで、KeyMap.functionActions は変えない。
+     * 保存済みの並び・長押しの読み込みもここで絞るので、過去に保存した並びに
+     * 一時停止が入っていても、読み込んだ時点で落ちる（共通・ゲームごとの両方）
+     */
+    val panelActions: List<KeyMap.Action> = KeyMap.functionActions.filter { it != KeyMap.Action.PAUSE }
 
     /** 保存された文字列を並びにする。保存が無ければ null（呼び出し側が既定や共通の並びに倒す） */
     fun parse(raw: String?): List<KeyMap.Action>? {
         if (raw == null) return null
         return raw.split(',')
             .mapNotNull { name -> runCatching { KeyMap.Action.valueOf(name.trim()) }.getOrNull() }
-            .filter { it in KeyMap.functionActions }
+            .filter { it in panelActions }
             .distinct()
     }
 
@@ -1108,7 +1150,7 @@ object PanelItems {
             if (kv.size != 2) continue
             val tap = runCatching { KeyMap.Action.valueOf(kv[0].trim()) }.getOrNull() ?: continue
             val long = runCatching { KeyMap.Action.valueOf(kv[1].trim()) }.getOrNull() ?: continue
-            if (tap in KeyMap.functionActions && long in KeyMap.functionActions) out[tap] = long
+            if (tap in panelActions && long in panelActions) out[tap] = long
         }
         return out
     }

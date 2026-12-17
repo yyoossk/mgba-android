@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_reset_confirm_title">รีเซ็ตเกมหรือไม่?</string>
+    <string name="game_reset_confirm_msg">เกมจะเริ่มใหม่ตั้งแต่ต้น</string>
+</resources>

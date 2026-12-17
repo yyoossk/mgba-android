@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="media_manage_title">画面写真と録画の管理</string>
+    <string name="media_manage_title">スクリーンショットと録画の管理</string>
     <string name="menu_missing_games">見つからないゲーム</string>
-    <string name="media_section_shots">画面写真</string>
+    <string name="media_section_shots">スクリーンショット</string>
     <string name="media_section_movies">録画</string>
-    <string name="media_empty">画面写真も録画もありません</string>
+    <string name="media_empty">スクリーンショットも録画もありません</string>
     <string name="media_delete_confirm">「%1$s」を消しますか？</string>
     <string name="media_deleted">消しました</string>
     <string name="media_open_failed">開けませんでした</string>
@@ -16,8 +16,8 @@
     <string name="missing_removed">一覧から消しました</string>
     <string name="missing_rescan">探し直す</string>
     <string name="missing_from_folder">フォルダのゲーム</string>
-    <string name="pg_screenshotStamp_title">画面写真にゲーム名を入れる</string>
-    <string name="pg_screenshotStamp_summary">撮った画面写真の隅に、ゲーム名と日時を小さく入れます</string>
+    <string name="pg_screenshotStamp_title">スクリーンショットにゲーム名を入れる</string>
+    <string name="pg_screenshotStamp_summary">撮ったスクリーンショットの隅に、ゲーム名と日時を小さく入れます</string>
     <string name="media_make_gif">GIFを作る</string>
     <string name="media_gif_start">開始（秒）</string>
     <string name="media_gif_length">長さ（秒）</string>

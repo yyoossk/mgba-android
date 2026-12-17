@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="panel_shot_confirm_title">スクリーンショットを撮りますか？</string>
+    <string name="panel_record_start_confirm_title">録画を開始しますか？</string>
+    <string name="panel_record_stop_confirm_title">録画を停止しますか？</string>
+</resources>

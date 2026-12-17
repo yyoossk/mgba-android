@@ -529,6 +529,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     // センサー・振動
     private var sensorManager: SensorManager? = null
+    /** センサーを登録中かどうか（方式が変わったときに登録し直すために持つ） */
+    private var sensorsOn = false
     private var vibrator: Vibrator? = null
     private var useRumble = false
     private var lightAuto = true
@@ -1129,6 +1131,13 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         // 傾き・ジャイロの方式（共通設定）: GBA.emu 方式が既定。ゲームごとの調整
         // （感度・入れ替え・反転）は撤廃したので、ここでは方式だけを読む
         sensorMethod = global.getString("sensorMethod", "gbaemu") ?: "gbaemu"
+        // 方式をネイティブ側へ伝え（GBA.emu 方式ではコアの消費が vbam と同じ形になる）、
+        // センサー稼働中なら新しい方式の登録周期で登録し直す
+        NativeLib.setSensorExactMode(sensorMethod != "retroarch")
+        if (sensorsOn) {
+            sensorManager?.unregisterListener(this)
+            registerSensors()
+        }
         socdMode = config.str("socd", if (config.bool("allowOpposingDirections", false)) "allow" else "last")
         // ゲーム専用の割り当てがあればそれを使い、無ければ共通を使う（ゲームを切り替えると onResume→ここで読み直される）
         keyPrefs = KeyMap.effectivePrefs(global, config.game)
@@ -1682,6 +1691,28 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             // 側の分岐（SettingsActivity.open）が従来どおり行う。ここで変えるのは発火の
             // タイミングだけ
             if (!down) runAction(a, true, true)
+            return
+        }
+        if (a == KeyMap.Action.RESET) {
+            // リセットも確認ダイアログを出すため、終了系と同じく離したときにだけ発火させる。
+            // 押した瞬間にダイアログが開くと、そのタッチの残り（離す・キャンセル）がボタンへ
+            // 届かなくなり、DOWN で立てた押下表示（isPressed）が残ってしまうため。
+            // 確認の中身は runAction 側の分岐（confirmReset）が従来どおり行う。ここで変えるのは
+            // パネルからの発火のタイミングだけ
+            if (!down) runAction(a, true, true)
+            return
+        }
+        if (a == KeyMap.Action.SCREENSHOT) {
+            // スクリーンショットも確認ダイアログを出すため（2026-12-18 のユーザー指示）、
+            // リセットと同じく離したときにだけ確認を出す。押した瞬間にダイアログが開くと
+            // 押下表示（isPressed）が残ってしまうため。撮る処理そのものは takeScreenshot が従来どおり
+            if (!down) confirmPanelScreenshot()
+            return
+        }
+        if (a == KeyMap.Action.RECORD) {
+            // 録画も確認ダイアログを出すため（同日指示）、離したときにだけ確認を出す。
+            // 開始・停止のどちらの確認かは confirmPanelRecord が今の録画状態で決める
+            if (!down) confirmPanelRecord()
             return
         }
         if (a == KeyMap.Action.REWIND && !config.bool("rewind", false)) {
@@ -2504,6 +2535,33 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     // ---------- センサー・振動 ----------
 
+    /**
+     * センサーの登録周期（µs）。方式ごとの参考実装の明示値をそのまま使う:
+     * - GBA.emu 方式: Imagine の Sensor.cc が ASensorEventQueue_setEventRate で渡す 20000
+     * - レトロアーチ方式: ドライバの式 (1000 / 60) * 1000 = 16000
+     *   （android_input.c の ASensorEventQueue_setEventRate）
+     */
+    private fun sensorPeriodUs(): Int = if (sensorMethod == "retroarch") 16000 else 20000
+
+    /** センサーの登録だけを行う（startSensors と、方式変更時の登録し直しで共用） */
+    private fun registerSensors() {
+        val sm = sensorManager ?: return
+        if (hardware and NativeLib.HW_TILT != 0) {
+            sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sm.registerListener(this, it, sensorPeriodUs()) }
+        } else if (hardware and NativeLib.HW_GYRO != 0) {
+            // 回転だけのゲームでも、センサー診断の記録（生の加速度の控え）に加速度を使う
+            sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sm.registerListener(this, it, sensorPeriodUs()) }
+        }
+        if (hardware and NativeLib.HW_GYRO != 0) {
+            sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE)?.let { sm.registerListener(this, it, sensorPeriodUs()) }
+        }
+        if (hardware and NativeLib.HW_LIGHT_SENSOR != 0 && lightAuto) {
+            val light = sm.getDefaultSensor(Sensor.TYPE_LIGHT)
+            if (light != null) sm.registerListener(this, light, SensorManager.SENSOR_DELAY_NORMAL)
+            else if (config.bool("solarCamera", true)) startSolarCamera() // 第29弾：光センサーがない端末はカメラの明るさで
+        }
+    }
+
     private fun startSensors() {
         val sm = getSystemService(SensorManager::class.java) ?: return
         sensorManager = sm
@@ -2518,20 +2576,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             sensorLockOrientation = currentFixedOrientation()
             requestedOrientation = sensorLockOrientation
         }
-        if (hardware and NativeLib.HW_TILT != 0) {
-            sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
-        } else if (hardware and NativeLib.HW_GYRO != 0) {
-            // 回転だけのゲームでも、センサー診断の記録（生の加速度の控え）に加速度を使う
-            sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
-        }
-        if (hardware and NativeLib.HW_GYRO != 0) {
-            sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
-        }
-        if (hardware and NativeLib.HW_LIGHT_SENSOR != 0 && lightAuto) {
-            val light = sm.getDefaultSensor(Sensor.TYPE_LIGHT)
-            if (light != null) sm.registerListener(this, light, SensorManager.SENSOR_DELAY_NORMAL)
-            else if (config.bool("solarCamera", true)) startSolarCamera() // 第29弾：光センサーがない端末はカメラの明るさで
-        }
+        NativeLib.setSensorExactMode(sensorMethod != "retroarch")
+        registerSensors()
+        sensorsOn = true
         useRumble = hardware and NativeLib.HW_RUMBLE != 0 || config.game.getBoolean("gbPlayer", false)
         if (useRumble && vibrator == null) {
             vibrator = if (Build.VERSION.SDK_INT >= 31) getSystemService(VibratorManager::class.java)?.defaultVibrator
@@ -2542,6 +2589,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     }
 
     private fun stopSensors() {
+        sensorsOn = false
         sensorManager?.unregisterListener(this)
         stopSolarCamera()
     }
@@ -2679,18 +2727,30 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     /**
      * 傾きをゲームへ渡す（端末のセンサーと Switch 2 コントローラーで共用。
      * rotate は端末の画面の向きに合わせる場合だけ。当アプリ独自の調整は無い）:
-     * - GBA.emu 方式（既定）: rotate のときだけ、その時点の表示回転で GBA.emu の
-     *   付け替えをし、GBA.emu の写像（GB は MBC7 の確立済みの尺度）で入力を作る
+     * - GBA.emu 方式（既定）・GBA: rotate のときだけ、その時点の表示回転で GBA.emu の
+     *   付け替えをし、GBA.emu がコアへ渡す ADC 値そのものを exact 経路で渡す
+     *   （ゲームに見える値までの消費はネイティブ側が vbam と一致させる）
+     * - GBA.emu 方式・GB: GBA.emu に対応物が無いため、MBC7 の確立済みの尺度で
+     *   従来経路の入力を作る（唯一の例外）
      * - レトロアーチ方式: 付け替えなしで、libretro コアの固定定数で入力を作る
      */
     private fun feedTilt(rawX: Float, rawY: Float, rotate: Boolean) {
+        if (sensorMethod != "retroarch" && tiltForGba) {
+            var x = rawX
+            var y = rawY
+            if (rotate) { val r = SensorMapping.remapGbaEmu(x, y, currentDisplayRotation()); x = r.first; y = r.second }
+            val adc = SensorMapping.gbaEmuTiltAdc(x, y)
+            diagLastFedTilt = adc
+            NativeLib.setTiltExact(adc.first, adc.second)
+            return
+        }
         val out = if (sensorMethod == "retroarch") {
             SensorMapping.retroTiltInput(rawX, rawY)
         } else {
             var x = rawX
             var y = rawY
             if (rotate) { val r = SensorMapping.remapGbaEmu(x, y, currentDisplayRotation()); x = r.first; y = r.second }
-            SensorMapping.gbaEmuTiltInput(x, y, tiltForGba)
+            SensorMapping.gbaEmuGbTiltInput(x, y)
         }
         diagLastFedTilt = out
         NativeLib.setTilt(out.first, out.second)
@@ -2698,10 +2758,16 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     /** 回転（z 軸、ラジアン/秒）をゲームへ渡す。付け替えは両方式ともしない（GBA.emu も Z はそのまま使う） */
     private fun feedGyroZ(radPerSec: Float) {
-        val v = if (sensorMethod == "retroarch") SensorMapping.retroGyroInput(radPerSec)
-            else SensorMapping.gbaEmuGyroInput(radPerSec)
-        diagLastFedGyro = v
-        NativeLib.setGyro(v)
+        if (sensorMethod == "retroarch") {
+            val v = SensorMapping.retroGyroInput(radPerSec)
+            diagLastFedGyro = v
+            NativeLib.setGyro(v)
+        } else {
+            // GBA.emu がコアへ渡すカウントそのものを exact 経路で渡す
+            val c = SensorMapping.gbaEmuGyroCounts(radPerSec)
+            diagLastFedGyro = c
+            NativeLib.setGyroExact(c)
+        }
     }
 
     override fun onSensorChanged(event: SensorEvent) {
@@ -3291,7 +3357,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             KeyMap.Action.FAST -> if (first) toggleFastForward()
             KeyMap.Action.FAST_HOLD -> setFastHold(down)
             KeyMap.Action.PAUSE -> if (first) toggleUserPause()
-            KeyMap.Action.RESET -> if (first) { NativeLib.reset(); NativeLib.guardSetEnabled(true) }
+            KeyMap.Action.RESET -> if (first) { menuOpen = true; NativeLib.setPaused(true); ptSync(); confirmReset(guard = true) }
             KeyMap.Action.SCREENSHOT -> if (first) takeScreenshot()
             KeyMap.Action.MUTE -> if (first) { muted = !muted; applyAudioEnabled() }
             KeyMap.Action.REWIND -> setRewind(down)
@@ -4920,6 +4986,58 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
     }
 
+    /**
+     * リセットの確認（全ての入口で共通）。OK で従来どおりリセットし、キャンセルでは何もしない。
+     * guard は入口ごとの従来動作に合わせる（割り当てキー・パネル経由は見張りの再有効化つき、
+     * ゲーム中のメニュー経由は従来どおり再有効化なし）
+     */
+    private fun confirmReset(guard: Boolean) {
+        showDialog(PadDialog(this)
+            .setTitle(R.string.game_reset_confirm_title)
+            .setMessage(R.string.game_reset_confirm_msg)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.menu_reset) { _, _ ->
+                NativeLib.reset()
+                if (guard) NativeLib.guardSetEnabled(true)
+            })
+    }
+
+    /**
+     * パネルのスクリーンショットの確認（2026-12-18 のユーザー指示：パネルからの
+     * スクリーンショットと録画は、するかどうかのポップアップを出す）。
+     * 出し方はリセットの確認と同じ（止めてから聞き、閉じれば showDialog の後始末が再開する）。
+     * 肯定で従来どおり撮る。パネル専用の門番で、キー割り当て・上の画面のメニューからは従来どおり即時
+     */
+    private fun confirmPanelScreenshot() {
+        if (activeDialog?.isShowing == true) return // 別のダイアログが出ている間は重ねない
+        menuOpen = true
+        NativeLib.setPaused(true)
+        ptSync()
+        showDialog(PadDialog(this)
+            .setTitle(R.string.panel_shot_confirm_title)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.act_screenshot) { _, _ -> takeScreenshot() })
+    }
+
+    /** パネルの録画の確認。録画中でないときは開始の確認、録画中は停止の確認を出す */
+    private fun confirmPanelRecord() {
+        if (activeDialog?.isShowing == true) return // 別のダイアログが出ている間は重ねない
+        menuOpen = true
+        NativeLib.setPaused(true)
+        ptSync()
+        if (recorder != null) {
+            showDialog(PadDialog(this)
+                .setTitle(R.string.panel_record_stop_confirm_title)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.act_record) { _, _ -> stopRecording() })
+        } else {
+            showDialog(PadDialog(this)
+                .setTitle(R.string.panel_record_start_confirm_title)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.act_record) { _, _ -> startRecording() })
+        }
+    }
+
     /** 「終了して一覧に戻る」の確認（本当に戻るか聞く）。対戦中なら「再戦する」も選べる */
     private fun confirmQuitToList() {
         val b = PadDialog(this)
@@ -5158,7 +5276,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (deviceMenuAvailable()) items += sub(R.string.menu_cat_devices) to { showDeviceMenu(fromKey) }
         items += sub(R.string.menu_cat_settings) to { showSettingsMenu(fromKey) }
         items += sub(R.string.menu_cat_help) to { showHelpMenu(fromKey) }
-        items += getString(R.string.menu_reset) to { NativeLib.reset() }
+        items += getString(R.string.menu_reset) to { confirmReset(guard = false) }
         items += getString(R.string.menu_quit) to { confirmQuitToList() } // 確認を出してから一覧に戻る
         items += getString(R.string.menu_save_quit) to { confirmSaveQuit() } // 一番下：「状態を保存して一覧に戻る」（「mGBAを終了」はゲーム中のメニューには出さない）
         showItems("main", NativeLib.getGameTitle().trim().ifEmpty { romName.substringBeforeLast('.') }, items, null, fromKey) { pos, dir ->

@@ -605,6 +605,14 @@ static struct mLogger logger = { .log = logCallback, .filter = NULL };
 
 /* ---------- 周辺機器（スマホのセンサーで代わりをする） ---------- */
 static atomic_int sensorTiltX = 0, sensorTiltY = 0, sensorGyroZ = 0;
+/* GBA.emu 方式の exact 経路：GBA.emu がコアへ渡す ADC 値（傾き）・カウント（ジャイロ）そのもの。
+ * コア側（gpio.c のパッチ）が mgbaAndroidExact* で読み、vbam と同じ形でゲームへ渡す */
+static atomic_int sensorExactX = 0, sensorExactY = 0, sensorExactZ = 0;
+static atomic_int sensorExactMode = 0; /* 1 = GBA.emu 方式 */
+int mgbaAndroidExactMode(void) { return atomic_load(&sensorExactMode); }
+int mgbaAndroidExactTiltX(void) { return atomic_load(&sensorExactX); }
+int mgbaAndroidExactTiltY(void) { return atomic_load(&sensorExactY); }
+int mgbaAndroidExactGyroZ(void) { return atomic_load(&sensorExactZ); }
 static atomic_int sensorLight = 0xE8; /* 0（明るい）〜 255（暗い） ※mGBA の太陽センサーは値が小さいほど明るい */
 static atomic_int rumbleOn = 0;
 static atomic_uint rumbleCount = 0;
@@ -5033,6 +5041,25 @@ JNIEXPORT void JNICALL JNI_FN(setGyro)(JNIEnv* env, jclass clazz, jint z) {
 	(void) env;
 	(void) clazz;
 	atomic_store(&sensorGyroZ, z);
+}
+
+JNIEXPORT void JNICALL JNI_FN(setTiltExact)(JNIEnv* env, jclass clazz, jint x, jint y) {
+	(void) env;
+	(void) clazz;
+	atomic_store(&sensorExactX, x);
+	atomic_store(&sensorExactY, y);
+}
+
+JNIEXPORT void JNICALL JNI_FN(setGyroExact)(JNIEnv* env, jclass clazz, jint z) {
+	(void) env;
+	(void) clazz;
+	atomic_store(&sensorExactZ, z);
+}
+
+JNIEXPORT void JNICALL JNI_FN(setSensorExactMode)(JNIEnv* env, jclass clazz, jboolean gbaEmu) {
+	(void) env;
+	(void) clazz;
+	atomic_store(&sensorExactMode, gbaEmu ? 1 : 0);
 }
 
 /* level: 0（真っ暗）〜 255（直射日光）。mGBA 側の値は逆向きなので変換する */

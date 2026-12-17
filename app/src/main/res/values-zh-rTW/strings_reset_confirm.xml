@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_reset_confirm_title">要重置遊戲嗎？</string>
+    <string name="game_reset_confirm_msg">遊戲將從頭開始。</string>
+</resources>

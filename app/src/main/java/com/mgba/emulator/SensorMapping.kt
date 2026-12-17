@@ -8,11 +8,13 @@ package com.mgba.emulator
  * 傾き・ジャイロの変換は、参考実装の方式をそのまま写した2方式だけを持つ
  * （設定 sensorMethod で切り替える。当アプリ独自の変換・調整は持たない）:
  * - GBA.emu 方式（gbaEmu*）: GBA.emu 本体（emu-ex-plus-alpha の GBA.emu/src/main/Main.cc）と
- *   Imagine フレームワークの付け替え・写像を写したもの。
+ *   Imagine フレームワークの付け替え・写像を写したもの。GBA では、GBA.emu がコアへ渡す
+ *   ADC 値・カウントそのものを返し、ゲームに見える値までの消費はネイティブ側
+ *   （mgba_jni.c の exact 経路と gpio.c のパッチ）が GBA.emu のコア（vbam）と一致させる。
  * - レトロアーチ方式（retro*）: mGBA libretro コア（src/platform/libretro/libretro.c の
- *   _updateRotation）の固定定数を写したもの。
- * コア側の消費式（GB: src/gb/mbc.c、GBA: src/gba/cart/gpio.c）に合わせて、
- * ここでの戻り値は NativeLib.setTilt / setGyro へ渡す入力そのものにする。
+ *   _updateRotation）の固定定数を写したもの。戻り値は NativeLib.setTilt / setGyro へ
+ *   渡す入力そのもので、コア側の消費式（GB: src/gb/mbc.c、GBA: src/gba/cart/gpio.c）は
+ *   libretro コア自身と同じものを使う。
  */
 object SensorMapping {
     const val ROTATION_0 = 0
@@ -47,47 +49,53 @@ object SensorMapping {
     }
 
     /**
-     * GBA.emu 方式の傾き写像。付け替え済みの加速度（m/s²）から、コアへ渡す入力を作る。
-     * GBA.emu 本体（GBA.emu/src/main/Main.cc の setSensorActive）は、加速度を
-     * 実機の ADC 値へ線形に写す（X: -9.807〜+9.807 → 1897〜2197、Y: 同じ範囲で逆向き。
-     * 中心 2047、±1g で ±150 カウント）。その ADC 値を当コア（mGBA）の消費式に合わせて
-     * 入力へ逆算する:
-     *   GBA（gpio.c）: ゲームの値 = 0x3A0 - (入力 >> 22)
-     *   GB（mbc.c）:   ゲームの値 = 0x81D0 - (入力 >> 21)
-     * 中心は当コア側の値（GBA 0x3A0）を使うため、写し取るのは中心からの振れ
-     * （ADC 値 − 2047）と尺度・飽和だけにする。GB は GBA.emu に対応物が無いため、
-     * MBC7 の確立済みの尺度（112 カウント/g、DoubleCherryGB コアと従来の較正で一致）を使い、
-     * 飽和は mGBA フロントエンドのフルスケール（入力 0xE0 << 21 = ±224 カウント）とする。
-     * 範囲の外は端の値で飽和させる（GBA.emu の写像範囲と同じ考え方）。
+     * Imagine フレームワークの remap（imagine/include/imagine/util/algorithm.h）そのまま:
+     *   newMin + (val - origMin) * (newSize) / (origSize)
+     * 無制限の線形写像で、飽和は無い（飽和する remapClamp は光センサー専用で、
+     * 傾き・ジャイロでは使われていない）。float の演算順序まで原文どおりにする。
      */
-    fun gbaEmuTiltInput(rx: Float, ry: Float, gba: Boolean): Pair<Int, Int> {
-        return if (gba) {
-            // GBA.emu の remap(val, -9.807, 9.807, 1897, 2197) と同じ式（float の切り捨てまで含む）
-            val adcX = (1897f + (rx + 9.807f) * 300f / 19.614f).coerceIn(1897f, 2197f).toInt()
-            val adcY = (2197f - (ry + 9.807f) * 300f / 19.614f).coerceIn(1897f, 2197f).toInt()
-            (-(adcX - 2047) shl 22) to (-(adcY - 2047) shl 22)
-        } else {
-            val cx = (112f * rx / 9.807f).toInt().coerceIn(-224, 224)
-            val cy = (-112f * ry / 9.807f).toInt().coerceIn(-224, 224)
-            (-cx shl 21) to (-cy shl 21)
-        }
+    fun remapF(v: Float, origMin: Float, origMax: Float, newMin: Float, newMax: Float): Float =
+        newMin + (v - origMin) * (newMax - newMin) / (origMax - origMin)
+
+    /**
+     * GBA.emu 方式の傾き写像。付け替え済みの加速度（m/s²）から、GBA.emu がコアへ渡す
+     * ADC 値そのもの（sensorX / sensorY）を作る。GBA.emu 本体（GBA.emu/src/main/Main.cc の
+     * setSensorActive）:
+     *   sensorX = remap(vals[0], -9.807, 9.807, 1897, 2197)
+     *   sensorY = remap(vals[1], -9.807, 9.807, 2197, 1897)
+     * remap は無制限で、±1g を超えても端で止めない。戻り値は int への切り捨てまで含めて
+     * Main.cc の代入（int sensorX への代入）と同じ。ゲームに見える値までの消費は
+     * ネイティブ側（gpio.c のパッチ）が vbam（GBA.emu のコア）の読み出しと一致させる。
+     */
+    fun gbaEmuTiltAdc(rx: Float, ry: Float): Pair<Int, Int> {
+        val adcX = remapF(rx, -9.807f, 9.807f, 1897f, 2197f).toInt()
+        val adcY = remapF(ry, -9.807f, 9.807f, 2197f, 1897f).toInt()
+        return adcX to adcY
     }
 
     /**
-     * GBA.emu 方式のジャイロ写像。Z 軸の角速度（rad/s）から、コアへ渡す入力を作る。
-     * GBA.emu 本体は sensorZ = remap(val, -20, 20, 1800, -1800)、つまり
-     * −90 カウント/(rad/s) で ±1800（±20 rad/s）まで。当コアの消費式
-     * （gpio.c: ゲームの値 = (入力 >> 21) + 0x700）に合わせて逆算する。
-     * 中心 0x700 は当コア側の値を使うため、写し取るのは振れだけにする。
-     * ただし入力は int32 で、>> 21 で取り出せる振れは −1024〜+1023 カウントまでしか
-     * 表せない（±1800 をそのまま << 21 すると桁あふれして符号が反転する）。
-     * そのため飽和は表せる端（約 ±11.4 rad/s）で止める。これは従来の ±2.1e9 の
-     * 制限（≒ ±1001 カウント）でも事実上同じ天井だった。
+     * GBA.emu 方式の GB（MBC7）傾き。GBA.emu には GB / MBC7 の対応物が存在しないため、
+     * ここだけは参考実装と同一にできない唯一の例外として、従来の確立済みの尺度
+     * （112 カウント/g、DoubleCherryGB コアと一致。飽和は mGBA フロントエンドの
+     * フルスケール ±224 カウント）を維持し、当コアの消費式
+     * （mbc.c: ゲームの値 = 0x81D0 - (入力 >> 21)）への入力を返す。
      */
-    fun gbaEmuGyroInput(gz: Float): Int {
-        val sz = (-90f * gz).coerceIn(-1024f, 1023f).toInt()
-        return sz shl 21
+    fun gbaEmuGbTiltInput(rx: Float, ry: Float): Pair<Int, Int> {
+        val cx = (112f * rx / 9.807f).toInt().coerceIn(-224, 224)
+        val cy = (-112f * ry / 9.807f).toInt().coerceIn(-224, 224)
+        return (-cx shl 21) to (-cy shl 21)
     }
+
+    /**
+     * GBA.emu 方式のジャイロ写像。Z 軸の角速度（rad/s）から、GBA.emu がコアへ渡す
+     * カウントそのもの（sensorZ）を作る。GBA.emu 本体（Main.cc）:
+     *   sensorZ = remap(vals[2], -20, 20, 1800, -1800)
+     * remap は無制限で、±20 rad/s の範囲の外でも端で止めない（従来の当コア入力域に
+     * 合わせた ±1024 カウントの飽和は撤去）。ゲームに見える値までの消費
+     * （vbam: 0x6C0 + (uint16)sensorZ）はネイティブ側（gpio.c のパッチ）が一致させる。
+     */
+    fun gbaEmuGyroCounts(gz: Float): Int =
+        remapF(gz, -20f, 20f, 1800f, -1800f).toInt()
 
     /**
      * レトロアーチ方式の傾き。mGBA libretro コアの _updateRotation そのまま:

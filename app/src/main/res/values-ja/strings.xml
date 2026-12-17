@@ -569,7 +569,7 @@
     <string name="menu_movie">操作の記録・再生</string>
     <string name="menu_record_start">録画を始める</string>
     <string name="menu_record_stop">録画を止めて保存する</string>
-    <string name="menu_screenshot">画面写真を保存する</string>
+    <string name="menu_screenshot">スクリーンショットを保存する</string>
     <string name="menu_state_export">ステートをファイルに書き出す</string>
     <string name="menu_state_import">ステートをファイルから読み込む</string>
     <string name="menu_viewer">タイル・スプライト・パレット・レジスタを見る</string>
@@ -818,7 +818,7 @@
     <string name="pg_pixelShift_title">有機ELの焼き付き対策（ピクセルシフト）</string>
     <string name="pg_pixelShift_summary">ゲーム中、画面をゆっくり数ピクセルずつずらして、同じ画素が同じ場所で光り続けないようにします。スクリーンショットには影響しません。</string>
     <string name="pg_lightOverlay_summary">画面のボタンを隠しているときや、小さい画面のとき、ゲームの上に重なる層を外して、表示を速く・軽くする</string>
-    <string name="pg_screenshotScale_title">画面写真の大きさ</string>
+    <string name="pg_screenshotScale_title">スクリーンショットの大きさ</string>
     <string name="pg_scr_audio_title">音声</string>
     <string name="pg_scr_audio_summary">出力・音質・遅延・イコライザーなどの効果</string>
     <string name="pg_audio_title">音を出す</string>
@@ -1125,7 +1125,7 @@
     <string name="act_record">録画（切り替え）</string>
     <string name="act_pause">一時停止（切り替え）</string>
     <string name="act_reset">リセット</string>
-    <string name="act_screenshot">画面写真</string>
+    <string name="act_screenshot">スクリーンショット</string>
     <string name="act_mute">音を消す（切り替え）</string>
     <string name="key_none">（なし）</string>
     <string name="list_sep">、</string>
@@ -1317,7 +1317,7 @@
     <string name="storage_cat_states">ステート</string>
     <string name="storage_cat_state_history">ステートの履歴</string>
     <string name="storage_cat_art">ボックスアート・ラベル</string>
-    <string name="storage_cat_thumbs">一覧の画面写真</string>
+    <string name="storage_cat_thumbs">一覧のスクリーンショット</string>
     <string name="storage_cat_movies">操作の録画</string>
     <string name="storage_cat_patches">パッチ</string>
     <string name="storage_cat_cheats">チート</string>
@@ -1620,7 +1620,7 @@
     <string name="slot_copied">スロット%1$dへコピーしました</string>
     <string name="slot_view_image">画像を大きく見る</string>
     <string name="menu_cat_state">ステート（スロット・ファイル）</string>
-    <string name="menu_cat_record">画面写真・録画・記録</string>
+    <string name="menu_cat_record">スクリーンショット・録画・記録</string>
     <string name="menu_cat_tools">チート・ツール</string>
     <string name="menu_cat_devices">周辺機器・カートリッジ</string>
     <string name="menu_cat_settings">設定・ボタンの配置</string>
@@ -1880,7 +1880,7 @@
     <string name="sync_usage_unknown">取得できませんでした</string>
     <string name="sync_cat_cheats">チート</string>
     <string name="sync_cat_plugins">セーブエディタのプラグイン</string>
-    <string name="sync_cat_screenshots">画面写真</string>
+    <string name="sync_cat_screenshots">スクリーンショット</string>
     <string name="sync_log_rename">名前の付け替え</string>
     <string name="sync_log_detail_nameconflict">新しい名前のファイルが既にあるため付け替えませんでした</string>
     <string name="sync_grace_title">消したゲームのデータ</string>

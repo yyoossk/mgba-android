@@ -267,6 +267,25 @@ function(mgba_patch_pokehack MGBA_SRC_DIR)
 		"} else if (GBAOverrideFind(overrides, &override)) {\n			{ extern int mgbaAndroidRomOfficial@SC@ if (!mgbaAndroidRomOfficial) override.idleLoop = 0xFFFFFFFF@SC@ }\n			GBAOverrideApply(gba, &override)@SC@")
 endfunction()
 
+# センサーの GBA.emu 方式：GBA.emu のコア（vbam）がゲームへ渡す値をそのまま再現する。
+# GBA.emu 方式のとき（mgbaAndroidExactMode() が 1）だけ、傾きは vbam の gbaInline.h の
+# バイト読み出し（X: 下位バイトと (上位バイト | 0x80)、Y: 下位バイトと上位バイト）に、
+# ジャイロは vbam の gbaRtc.cpp（0x6C0 + (uint16)sensorZ）に合わせる。
+# 方式が違うときは元の式のまま（1 文字も変えない）
+function(mgba_patch_sensor_exact MGBA_SRC_DIR)
+	mgba_replace_source(${MGBA_SRC_DIR} "src/gba/cart/gpio.c" "gba_gpio_sensor_exact.c"
+		"#include <mgba/internal/gba/cart/gpio.h>"
+		"#include <mgba/internal/gba/cart/gpio.h>\n\nextern int mgbaAndroidExactMode(void)@SC@\nextern int mgbaAndroidExactTiltX(void)@SC@\nextern int mgbaAndroidExactTiltY(void)@SC@\nextern int mgbaAndroidExactGyroZ(void)@SC@"
+		"\t\t\thw->tiltX = 0x3A0 - (x >> 22)@SC@\n\t\t\thw->tiltY = 0x3A0 - (y >> 22)@SC@"
+		"\t\t\tif (mgbaAndroidExactMode()) {\n\t\t\t\thw->tiltX = (uint16_t) mgbaAndroidExactTiltX()@SC@\n\t\t\t\thw->tiltY = (uint16_t) mgbaAndroidExactTiltY()@SC@\n\t\t\t} else {\n\t\t\t\thw->tiltX = 0x3A0 - (x >> 22)@SC@\n\t\t\t\thw->tiltY = 0x3A0 - (y >> 22)@SC@\n\t\t\t}"
+		"\t\thw->gyroSample = (sample >> 21) + 0x700@SC@ // Crop off an extra bit so that we can't go negative"
+		"\t\thw->gyroSample = mgbaAndroidExactMode() ? (uint16_t) (0x6C0 + (uint16_t) mgbaAndroidExactGyroZ()) : (sample >> 21) + 0x700@SC@ // Crop off an extra bit so that we can't go negative"
+		"\t\treturn ((hw->tiltX >> 8) & 0xF) | 0x80@SC@"
+		"\t\treturn ((hw->tiltX >> 8) & (mgbaAndroidExactMode() ? 0xFF : 0xF)) | 0x80@SC@"
+		"\t\treturn (hw->tiltY >> 8) & 0xF@SC@"
+		"\t\treturn (hw->tiltY >> 8) & (mgbaAndroidExactMode() ? 0xFF : 0xF)@SC@")
+endfunction()
+
 # すでに別の書き換えが入った写し（ビルドフォルダ側）を土台にして、さらに書き換える。
 # 土台の写しがなければ元のソースを使う。差し替え先は、元の並びでも写しの名前でも置き換える
 function(mgba_replace_source_chained MGBA_SRC_DIR REL PREV_OUT OUTNAME)

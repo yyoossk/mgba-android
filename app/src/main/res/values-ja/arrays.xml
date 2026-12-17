@@ -107,7 +107,7 @@
     <string-array name="dpad_entries"><item>ふつう</item><item>斜めを入れやすくする</item><item>スライド（指を置いた所が中心）</item></string-array>
     <string-array name="padsize_entries"><item>小さい（70%）</item><item>少し小さい（85%）</item><item>ふつう</item><item>少し大きい（115%）</item><item>大きい（130%）</item><item>とても大きい（150%）</item></string-array>
     <string-array name="slow_entries" formatted="false"><item>75%</item><item>50%（半分）</item><item>25%</item></string-array>
-    <string-array name="listimage_entries"><item>ボックスアート（なければ画面写真）</item><item>最後の画面写真</item></string-array>
+    <string-array name="listimage_entries"><item>ボックスアート（なければスクリーンショット）</item><item>最後のスクリーンショット</item></string-array>
     <string-array name="renderer_entries"><item>自動（最初に Vulkan と OpenGL の遅延を測って、速いほう）</item><item>Vulkan（使えない端末は自動で OpenGL）</item><item>OpenGL ES</item><item>SurfaceControl で直接（いちばん遅延が少ない。Android 10 以上・画面効果なし）</item></string-array>
     <string-array name="socd_entries"><item>後から押したほうを優先（おすすめ）</item><item>両方とも離したことにする</item><item>そのまま両方入れる（ゲームによっては誤動作）</item></string-array>
     <string-array name="g_socd_entries"><item>共通の設定に従う</item><item>後から押したほうを優先</item><item>両方とも離したことにする</item><item>そのまま両方入れる</item></string-array>
