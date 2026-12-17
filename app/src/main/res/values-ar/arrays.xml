@@ -105,6 +105,7 @@
     <string-array name="rompad_entries"><item>كما هو (افتراضي mGBA)</item><item>ملء الباقي بـ 0xFF</item><item>ملء الباقي بـ 0x00</item></string-array>
     <string-array name="g_rompad_entries"><item>استخدام الإعداد العام</item><item>كما هو</item><item>ملء الباقي بـ 0xFF</item><item>ملء الباقي بـ 0x00</item></string-array>
     <string-array name="tiltgain_entries"><item>عام (100%)</item><item>50%</item><item>75%</item><item>125%</item><item>150%</item><item>200%</item></string-array>
+    <string-array name="sensormethod_entries"><item>نمط GBA.emu</item><item>نمط RetroArch</item></string-array>
     <string-array name="core_entries"><item>عام (مستقر)</item><item>مستقر (mGBA 0.10)</item><item>تطوير (أحدث mGBA)</item></string-array>
     <string-array name="overclock_entries"><item>متوقف (مثل الجهاز الحقيقي)</item><item>1.25x</item><item>1.5x</item><item>2x</item><item>3x</item><item>4x</item></string-array>
     <string-array name="orientation_entries"><item>تدوير تلقائي (يتجاهل قفل التدوير في الجهاز)</item><item>اتباع إعداد الجهاز</item><item>أفقي (قلب تلقائي)</item><item>عمودي (قلب تلقائي)</item></string-array>

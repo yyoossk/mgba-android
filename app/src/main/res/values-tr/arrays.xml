@@ -105,6 +105,7 @@
     <string-array name="rompad_entries"><item>Olduğu gibi (mGBA varsayılanı)</item><item>Kalanı 0xFF ile doldur</item><item>Kalanı 0x00 ile doldur</item></string-array>
     <string-array name="g_rompad_entries"><item>Genel ayarı kullan</item><item>Olduğu gibi</item><item>Kalanı 0xFF ile doldur</item><item>Kalanı 0x00 ile doldur</item></string-array>
     <string-array name="tiltgain_entries"><item>Genel (%100)</item><item>%50</item><item>%75</item><item>%125</item><item>%150</item><item>%200</item></string-array>
+    <string-array name="sensormethod_entries"><item>GBA.emu tarzı</item><item>RetroArch tarzı</item></string-array>
     <string-array name="core_entries"><item>Genel (kararlı)</item><item>Kararlı (mGBA 0.10)</item><item>Geliştirme (en son mGBA)</item></string-array>
     <string-array name="overclock_entries"><item>Kapalı (gerçek donanımla aynı)</item><item>1.25x</item><item>1.5x</item><item>2x</item><item>3x</item><item>4x</item></string-array>
     <string-array name="orientation_entries"><item>Otomatik döndür (cihazın döndürme kilidini yok sayar)</item><item>Cihaz ayarını izle</item><item>Yatay (otomatik çevir)</item><item>Dikey (otomatik çevir)</item></string-array>

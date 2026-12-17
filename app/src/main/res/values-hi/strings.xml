@@ -818,6 +818,7 @@
     <string name="pg_cat_29340">कंट्रोलर</string>
     <string name="pg_deadzone_title">स्टिक डेडज़ोन</string>
     <string name="pg_socd_title">जब उल्टी दिशाएँ एक साथ दबें (SOCD)</string>
+    <string name="pg_sensorMethod_title">झुकाव/जायरो विधि</string>
     <string name="pg_btLowLatency_title">Bluetooth गेमपैड का इंटरवल छोटा करें</string>
     <string name="pg_btLowLatency_summary">Bluetooth LE गेमपैड (नए Xbox कंट्रोलर आदि) से इनपुट जल्दी पहुँचता है। पहली बार Bluetooth की अनुमति माँगता है</string>
     <string name="pg_usbDirect_title">USB गेमपैड सीधे पढ़ें</string>

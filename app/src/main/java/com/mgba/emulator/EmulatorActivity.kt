@@ -1126,11 +1126,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         panelPad?.let { applyPanelPadSettings(it) }
         turboRate = config.int("turboRate", 4).coerceAtLeast(2)
         deadzone = config.str("deadzone", "0.35").toFloatOrNull() ?: 0.35f
-        tiltSwap = config.bool("tiltSwap", false)
-        tiltInvX = config.bool("tiltInvX", false)
-        tiltInvY = config.bool("tiltInvY", false)
-        tiltGain = config.int("tiltGain", 100) / 100f
-        gyroGain = config.int("gyroGain", 100) / 100f
+        // 傾き・ジャイロの方式（共通設定）: GBA.emu 方式が既定。ゲームごとの調整
+        // （感度・入れ替え・反転）は撤廃したので、ここでは方式だけを読む
+        sensorMethod = global.getString("sensorMethod", "gbaemu") ?: "gbaemu"
         socdMode = config.str("socd", if (config.bool("allowOpposingDirections", false)) "allow" else "last")
         // ゲーム専用の割り当てがあればそれを使い、無ければ共通を使う（ゲームを切り替えると onResume→ここで読み直される）
         keyPrefs = KeyMap.effectivePrefs(global, config.game)
@@ -2506,31 +2504,19 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     // ---------- センサー・振動 ----------
 
-    /** 端末の自然な向きが横かどうか（今の表示回転と画面の縦横から逆算する） */
-    private fun naturalLandscapeNow(): Boolean {
-        @Suppress("DEPRECATION")
-        val rotation = if (Build.VERSION.SDK_INT >= 30) display?.rotation ?: 0 else windowManager.defaultDisplay.rotation
-        val landscapeNow = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        return SensorMapping.isNaturalLandscape(rotation, landscapeNow)
-    }
-
     private fun startSensors() {
         val sm = getSystemService(SensorManager::class.java) ?: return
         sensorManager = sm
         // センサー診断の控えは、前セッションの値が混ざらないよう空から始める
         diagLastAccel = null
         diagLastGyro = null
+        diagLastFedTilt = null
+        diagLastFedGyro = null
         diagLastTickMs = 0L
         // 傾き・回転で遊ぶゲームは、遊び始めたときの向きに画面を固定する（セッション中は最初の一回だけ記録）
         if (hardware and (NativeLib.HW_GYRO or NativeLib.HW_TILT) != 0 && sensorLockOrientation < 0) {
             sensorLockOrientation = currentFixedOrientation()
             requestedOrientation = sensorLockOrientation
-            // センサーの付け替えに使う表示回転は、ここでは決めない。固定した向きからの逆算は、
-            // パネルの取り付け方が前提と違う端末では実際に適用される回転と 180° ずれるため、
-            // ロックが効いたあとの実測値が安定したら凍結し、実態と合わなければやり直す
-            // （settleSensorRotation）
-            sensorRotation = -1
-            rotationFreezer = SensorMapping.RotationFreezer(sensorLockOrientation, naturalLandscapeNow())
         }
         if (hardware and NativeLib.HW_TILT != 0) {
             sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
@@ -2636,51 +2622,46 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         solarCameraOn = false
     }
 
-    private var tiltSwap = false
-    private var tiltInvX = false
-    private var tiltInvY = false
-    private var tiltGain = 1f
-    private var gyroGain = 1f
-    // センサーの付け替えに使う表示回転（Surface の値）。ロックが効いたあとの実測値が
-    // 安定したら凍結する（毎回読み直すと、画面の移り変わりの瞬間の値で軸がずれるため）。
-    // 凍結していない間は -1 で、付け替えは毎回の実測値を使う
-    private var sensorRotation = -1
-    // 表示回転の凍結の判定役。凍結した後も手放さず、実測値と矛盾が続く場合は
-    // 凍結を解いて採用をやり直すために残す。手放すのは、凍結を諦めた場合
-    // （自然な向きの前提が合わない端末）と、カートリッジの差し替え時だけ
-    private var rotationFreezer: SensorMapping.RotationFreezer? = null
+    // 傾き・ジャイロの方式（共通設定 sensorMethod、applySettings で読み直す）:
+    // "gbaemu" = GBA.emu 方式、"retroarch" = レトロアーチ方式。それ以外の値は gbaemu として扱う
+    private var sensorMethod = "gbaemu"
 
     // ---------- センサー診断（端末ごとの軸の枠の切り分け用。値を読むだけで、挙動には一切触れない） ----------
     // 届いたままの生の加速度・ジャイロの控え（イベントのたびに上書きされる。処理には使わない）
     private var diagLastAccel: FloatArray? = null
     private var diagLastGyro: FloatArray? = null
+    // 最後にコアへ渡した値の控え（診断用）
+    private var diagLastFedTilt: Pair<Int, Int>? = null
+    private var diagLastFedGyro: Int? = null
     // 定期記録の間引き用（最大で毎秒1行）
     private var diagLastTickMs = 0L
 
-    /**
-     * センサー診断を1行だけ出す。回転の実測値、その時点で導出・確定している値、
-     * 届いたままの生のセンサー値を1行に並べる。出すのは、開始時・凍結の確定時・
-     * 遊んでいる間の定期記録（毎秒最大1回）だけ。
-     * frozenState / fellBackState は、確定の瞬間の値をそのまま残すための指定
-     * （凍結を諦めた場合は、この後 rotationFreezer が手放されるため）
-     */
-    private fun logSensorDiag(reason: String, frozenState: Int? = null, fellBackState: Boolean? = null) {
+    /** 今の表示回転（Surface の値） */
+    private fun currentDisplayRotation(): Int {
         @Suppress("DEPRECATION")
-        val rotation = if (Build.VERSION.SDK_INT >= 30) display?.rotation ?: 0 else windowManager.defaultDisplay.rotation
+        return if (Build.VERSION.SDK_INT >= 30) display?.rotation ?: 0 else windowManager.defaultDisplay.rotation
+    }
+
+    /**
+     * センサー診断を1行だけ出す。方式、その時点の表示回転、届いたままの生のセンサー値、
+     * 実際にコアへ渡した値を1行に並べる。出すのは、開始時と、遊んでいる間の
+     * 定期記録（毎秒最大1回）だけ。
+     */
+    private fun logSensorDiag(reason: String) {
+        val rotation = currentDisplayRotation()
         val confOri = resources.configuration.orientation
-        val freezer = rotationFreezer
         val a = diagLastAccel
         val g = diagLastGyro
+        val fed = diagLastFedTilt
         android.util.Log.i("mGBA", String.format(Locale.US,
-            "sensordiag %s rot=%d confOri=%d naturalLandscape=%b lockOri=%d frozen=%d fellBack=%b effRot=%d accel=%s gyro=%s",
-            reason, rotation, confOri,
+            "sensordiag %s mode=%s rot=%d confOri=%d naturalLandscape=%b lockOri=%d accel=%s gyro=%s fedTilt=%s fedGyro=%s",
+            reason, sensorMethod, rotation, confOri,
             SensorMapping.isNaturalLandscape(rotation, confOri == android.content.res.Configuration.ORIENTATION_LANDSCAPE),
             sensorLockOrientation,
-            frozenState ?: freezer?.frozen ?: -1,
-            fellBackState ?: freezer?.fellBack ?: false,
-            sensorRotation,
             if (a != null) String.format(Locale.US, "%.3f,%.3f,%.3f", a[0], a[1], a[2]) else "n/a",
-            if (g != null) String.format(Locale.US, "%.3f,%.3f,%.3f", g[0], g[1], g[2]) else "n/a"))
+            if (g != null) String.format(Locale.US, "%.3f,%.3f,%.3f", g[0], g[1], g[2]) else "n/a",
+            if (fed != null) String.format(Locale.US, "%d,%d", fed.first, fed.second) else "n/a",
+            diagLastFedGyro?.toString() ?: "n/a"))
     }
 
     /** センサー診断の定期記録。センサーで遊ぶゲームの間だけ、最大で毎秒1行 */
@@ -2692,62 +2673,35 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         logSensorDiag("tick")
     }
 
-    /**
-     * 表示回転の凍結を 1 イベント分進める。固定した向きと矛盾しない実測値が
-     * 安定して続いたら、その値をこのセッションの付け替えに使う回転として凍結する。
-     * 凍結した後も毎イベント実測値を渡し続け、凍結値と違う値が続いたら凍結を解く
-     * （sensorRotation は -1 に戻り、付け替えは毎回の実測値になる）。
-     * 上限まで矛盾が続けば凍結を諦め、以後は毎回の実測値を使う
-     * （ロック中は実測値も安定している）
-     */
-    private fun settleSensorRotation() {
-        val freezer = rotationFreezer ?: return
-        @Suppress("DEPRECATION")
-        val measured = if (Build.VERSION.SDK_INT >= 30) display?.rotation ?: 0 else windowManager.defaultDisplay.rotation
-        val wasFrozen = freezer.frozen
-        val wasFellBack = freezer.fellBack
-        val frozen = freezer.offer(measured)
-        val nowFrozen = freezer.frozen
-        val nowFellBack = freezer.fellBack
-        if (frozen >= 0) {
-            sensorRotation = frozen
-        } else {
-            sensorRotation = -1
-            if (freezer.fellBack) rotationFreezer = null
-        }
-        // センサー診断：凍結が確定した瞬間（採用／諦め）だけを1回記録する
-        if (!wasFellBack && nowFellBack) logSensorDiag("settle-fallback", nowFrozen, nowFellBack)
-        else if (wasFrozen < 0 && nowFrozen >= 0) logSensorDiag("settle-adopt", nowFrozen, nowFellBack)
-    }
-    // 傾きセンサーのゲームが GBA 側かどうか（感度の係数を実機に合わせて切り替える。hardware の読み直しと同じ場所で更新）
+    // 傾きセンサーのゲームが GBA 側かどうか（GBA.emu 方式の写像の尺度を切り替える。hardware の読み直しと同じ場所で更新）
     private var tiltForGba = false
 
-    /** 傾きをゲームへ渡す（端末のセンサーと Switch 2 コントローラーで共用。rotate は端末の画面の向きに合わせる場合だけ） */
+    /**
+     * 傾きをゲームへ渡す（端末のセンサーと Switch 2 コントローラーで共用。
+     * rotate は端末の画面の向きに合わせる場合だけ。当アプリ独自の調整は無い）:
+     * - GBA.emu 方式（既定）: rotate のときだけ、その時点の表示回転で GBA.emu の
+     *   付け替えをし、GBA.emu の写像（GB は MBC7 の確立済みの尺度）で入力を作る
+     * - レトロアーチ方式: 付け替えなしで、libretro コアの固定定数で入力を作る
+     */
     private fun feedTilt(rawX: Float, rawY: Float, rotate: Boolean) {
-        var x = rawX
-        var y = rawY
-        if (rotate) { val r = rotateToScreen(x, y); x = r.first; y = r.second }
-        // 傾きの調整（ゲームごと）：入れ替え・反転・強さ
-        if (tiltSwap) { val t = x; x = y; y = t }
-        if (tiltInvX) x = -x
-        if (tiltInvY) y = -y
-        x *= tiltGain
-        y *= tiltGain
-        // 感度は実機に合わせる。コアは入力を GB(MBC7) では 2^21、GBA(傾き) では 2^22 で割って
-        // センサーの値にする。実機は GB が 1g で約 0x70 カウント、GBA が 1g で約 226 カウントなので、
-        // 1 m/s² あたりの入力は GB: 0x70×2^21÷9.80665 ≒ 2.3951e7、GBA: 226×2^22÷9.80665 ≒ 9.666e7。
-        val k = if (tiltForGba) 9.666e7f else 2.3951e7f
-        NativeLib.setTilt((x * -k).coerceIn(-2.1e9f, 2.1e9f).toInt(), (y * k).coerceIn(-2.1e9f, 2.1e9f).toInt())
+        val out = if (sensorMethod == "retroarch") {
+            SensorMapping.retroTiltInput(rawX, rawY)
+        } else {
+            var x = rawX
+            var y = rawY
+            if (rotate) { val r = SensorMapping.remapGbaEmu(x, y, currentDisplayRotation()); x = r.first; y = r.second }
+            SensorMapping.gbaEmuTiltInput(x, y, tiltForGba)
+        }
+        diagLastFedTilt = out
+        NativeLib.setTilt(out.first, out.second)
     }
 
-    /** 回転（z 軸、ラジアン/秒）をゲームへ渡す */
+    /** 回転（z 軸、ラジアン/秒）をゲームへ渡す。付け替えは両方式ともしない（GBA.emu も Z はそのまま使う） */
     private fun feedGyroZ(radPerSec: Float) {
-        // 感度は実機に合わせる。コアは入力を 2^21 で割って 0x700 中心の値にする。
-        // 実機は約 1 カウント/(°/s)。1 カウントは入力 2^21 にあたり、1 rad/s = 57.2958 °/s なので、
-        // 1 rad/s あたりの入力は 2^21×57.2958 ≒ 1.2e8。
-        // ゲームごとの微調整（gyroGain）は、実機に合わせた値の上に掛ける。100%（未設定）なら
-        // 1.0 を掛けるので、実機どおりの値とビット単位で同じになる。
-        NativeLib.setGyro((radPerSec * -1.2e8f * gyroGain).coerceIn(-2.1e9f, 2.1e9f).toInt())
+        val v = if (sensorMethod == "retroarch") SensorMapping.retroGyroInput(radPerSec)
+            else SensorMapping.gbaEmuGyroInput(radPerSec)
+        diagLastFedGyro = v
+        NativeLib.setGyro(v)
     }
 
     override fun onSensorChanged(event: SensorEvent) {
@@ -2757,9 +2711,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             Sensor.TYPE_ACCELEROMETER -> {
                 // センサー診断用に、届いたままの生値を控える（この後の処理には使わない）
                 diagLastAccel = floatArrayOf(event.values[0], event.values[1], event.values[2])
-                // 付け替えに使う表示回転の凍結を進める（ロック後の実測値が要るので、イベントのたびに試す）
-                settleSensorRotation()
-                // 端末の向き（縦・横）に合わせて軸を入れ替える
+                // 端末の向き（縦・横）に合わせて軸を付け替えるのは feedTilt の中（GBA.emu 方式のときだけ）
                 if (!padMotion && hardware and NativeLib.HW_TILT != 0) feedTilt(event.values[0], event.values[1], rotate = true)
                 // センサー診断の定期記録（最大で毎秒1行）
                 maybeLogSensorTick()
@@ -2778,17 +2730,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
-
-    private fun rotateToScreen(x: Float, y: Float): Pair<Float, Float> {
-        // 凍結した表示回転があれば、それだけを使う。毎回読み直すと、画面の
-        // 移り変わりの瞬間に別の値になって、遊んでいる最中に軸がずれることがある。
-        // 凍結前（移り変わり途中）と、凍結を諦めた場合（前提の合わない端末）は、今の表示回転を読む
-        val rotation = if (sensorRotation >= 0) sensorRotation else {
-            @Suppress("DEPRECATION")
-            if (Build.VERSION.SDK_INT >= 30) display?.rotation ?: 0 else windowManager.defaultDisplay.rotation
-        }
-        return SensorMapping.rotateToScreen(x, y, rotation)
-    }
 
     private var rumbleWasOn = false
     private var lastRumbleCount = 0
@@ -3986,8 +3927,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         promptedSig = bootSig
         liveCfg = liveValues(config)
         sensorLockOrientation = -1 // 固定する向きは、新しいゲームで記録し直す
-        sensorRotation = -1 // センサーの付け替えに使う表示回転も、新しいゲームで決め直す
-        rotationFreezer = null // 表示回転の凍結の判定も、新しいゲームでやり直す
         applySettings()
         startSensors()
         showCompatWhy()

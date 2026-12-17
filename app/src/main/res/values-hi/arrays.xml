@@ -105,6 +105,7 @@
     <string-array name="rompad_entries"><item>जैसा है वैसा (mGBA डिफ़ॉल्ट)</item><item>बाकी हिस्सा 0xFF से भरें</item><item>बाकी हिस्सा 0x00 से भरें</item></string-array>
     <string-array name="g_rompad_entries"><item>ग्लोबल सेटिंग इस्तेमाल करें</item><item>जैसा है वैसा</item><item>बाकी हिस्सा 0xFF से भरें</item><item>बाकी हिस्सा 0x00 से भरें</item></string-array>
     <string-array name="tiltgain_entries"><item>ग्लोबल (100%)</item><item>50%</item><item>75%</item><item>125%</item><item>150%</item><item>200%</item></string-array>
+    <string-array name="sensormethod_entries"><item>GBA.emu शैली</item><item>RetroArch शैली</item></string-array>
     <string-array name="core_entries"><item>ग्लोबल (स्टेबल)</item><item>स्टेबल (mGBA 0.10)</item><item>डेवलपमेंट (नया mGBA)</item></string-array>
     <string-array name="overclock_entries"><item>बंद (असली हार्डवेयर जैसा)</item><item>1.25x</item><item>1.5x</item><item>2x</item><item>3x</item><item>4x</item></string-array>
     <string-array name="orientation_entries"><item>ऑटो-रोटेट (डिवाइस का रोटेशन लॉक अनदेखा करता है)</item><item>डिवाइस सेटिंग के अनुसार</item><item>लैंडस्केप (अपने-आप पलटे)</item><item>पोर्ट्रेट (अपने-आप पलटे)</item></string-array>

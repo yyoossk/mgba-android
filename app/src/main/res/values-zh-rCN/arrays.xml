@@ -47,6 +47,7 @@
     <string-array name="rompad_entries"><item>原样（mGBA 的默认）</item><item>剩余部分用 0xFF 填充</item><item>剩余部分用 0x00 填充</item></string-array>
     <string-array name="g_rompad_entries"><item>使用通用设置</item><item>原样</item><item>剩余部分用 0xFF 填充</item><item>剩余部分用 0x00 填充</item></string-array>
     <string-array name="tiltgain_entries"><item>通用（100%）</item><item>50%</item><item>75%</item><item>125%</item><item>150%</item><item>200%</item></string-array>
+    <string-array name="sensormethod_entries"><item>GBA.emu 方式</item><item>RetroArch 方式</item></string-array>
     <string-array name="core_entries"><item>通用（稳定版）</item><item>稳定版（mGBA 0.10）</item><item>开发版（mGBA 最新）</item></string-array>
     <string-array name="overclock_entries"><item>不超频（与真机相同）</item><item>1.25 倍</item><item>1.5 倍</item><item>2 倍</item><item>3 倍</item><item>4 倍</item></string-array>
     <string-array name="orientation_entries"><item>自动旋转（无视设备的旋转锁定）</item><item>跟随设备设置</item><item>横向（左右自动）</item><item>纵向（上下自动）</item></string-array>

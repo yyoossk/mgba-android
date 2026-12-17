@@ -115,6 +115,7 @@
         <PreferenceCategory app:title="@string/pg_cat_29340">
             <ListPreference app:key="deadzone" app:title="@string/pg_deadzone_title" app:entries="@array/deadzone_entries" app:entryValues="@array/deadzone_values" app:defaultValue="0.35" app:useSimpleSummaryProvider="true" />
             <ListPreference app:key="socd" app:title="@string/pg_socd_title" app:entries="@array/socd_entries" app:entryValues="@array/socd_values" app:defaultValue="last" app:useSimpleSummaryProvider="true" />
+            <ListPreference app:key="sensorMethod" app:title="@string/pg_sensorMethod_title" app:entries="@array/sensormethod_entries" app:entryValues="@array/sensormethod_values" app:defaultValue="gbaemu" app:useSimpleSummaryProvider="true" />
             <SwitchPreferenceCompat app:key="btLowLatency" app:title="@string/pg_btLowLatency_title" app:summary="@string/pg_btLowLatency_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="usbDirect" app:title="@string/pg_usbDirect_title" app:summary="@string/pg_usbDirect_summary" app:defaultValue="false" />
             <SwitchPreferenceCompat app:key="mouseCapture" app:title="@string/pg_mouseCapture_title" app:summary="@string/pg_mouseCapture_summary" app:defaultValue="true" />

@@ -818,6 +818,7 @@
     <string name="pg_cat_29340">يد التحكم</string>
     <string name="pg_deadzone_title">المنطقة الميتة لعصا التحكم</string>
     <string name="pg_socd_title">عند ضغط اتجاهين متعاكسين معًا (SOCD)</string>
+    <string name="pg_sensorMethod_title">طريقة الإمالة/الجيروسكوب</string>
     <string name="pg_btLowLatency_title">تقصير فاصل يد تحكم Bluetooth</string>
     <string name="pg_btLowLatency_summary">يصل الإدخال أسرع مع أذرع تحكم Bluetooth LE (أذرع Xbox الأحدث، إلخ). يطلب إذن Bluetooth في المرة الأولى</string>
     <string name="pg_usbDirect_title">قراءة أذرع تحكم USB مباشرة</string>

@@ -105,6 +105,7 @@
     <string-array name="rompad_entries"><item>Unverändert (mGBA-Standard)</item><item>Rest mit 0xFF auffüllen</item><item>Rest mit 0x00 auffüllen</item></string-array>
     <string-array name="g_rompad_entries"><item>Globale Einstellung verwenden</item><item>Unverändert</item><item>Rest mit 0xFF auffüllen</item><item>Rest mit 0x00 auffüllen</item></string-array>
     <string-array name="tiltgain_entries"><item>Global (100%)</item><item>50%</item><item>75%</item><item>125%</item><item>150%</item><item>200%</item></string-array>
+    <string-array name="sensormethod_entries"><item>GBA.emu-Stil</item><item>RetroArch-Stil</item></string-array>
     <string-array name="core_entries"><item>Global (stabil)</item><item>Stabil (mGBA 0.10)</item><item>Entwicklung (neuestes mGBA)</item></string-array>
     <string-array name="overclock_entries"><item>Aus (wie echte Hardware)</item><item>1,25x</item><item>1,5x</item><item>2x</item><item>3x</item><item>4x</item></string-array>
     <string-array name="orientation_entries"><item>Automatisch drehen (ignoriert die Rotationssperre des Geräts)</item><item>Geräteeinstellung folgen</item><item>Querformat (automatisch wenden)</item><item>Hochformat (automatisch wenden)</item></string-array>

@@ -105,6 +105,7 @@
     <string-array name="rompad_entries"><item>Così com\'è (predefinito mGBA)</item><item>Riempi il resto con 0xFF</item><item>Riempi il resto con 0x00</item></string-array>
     <string-array name="g_rompad_entries"><item>Usa impostazione globale</item><item>Così com\'è</item><item>Riempi il resto con 0xFF</item><item>Riempi il resto con 0x00</item></string-array>
     <string-array name="tiltgain_entries"><item>Globale (100%)</item><item>50%</item><item>75%</item><item>125%</item><item>150%</item><item>200%</item></string-array>
+    <string-array name="sensormethod_entries"><item>Stile GBA.emu</item><item>Stile RetroArch</item></string-array>
     <string-array name="core_entries"><item>Globale (stabile)</item><item>Stabile (mGBA 0.10)</item><item>Sviluppo (mGBA più recente)</item></string-array>
     <string-array name="overclock_entries"><item>Disattivato (come l\'hardware reale)</item><item>1,25x</item><item>1,5x</item><item>2x</item><item>3x</item><item>4x</item></string-array>
     <string-array name="orientation_entries"><item>Rotazione automatica (ignora il blocco rotazione del dispositivo)</item><item>Segui l\'impostazione del dispositivo</item><item>Orizzontale (capovolgimento automatico)</item><item>Verticale (capovolgimento automatico)</item></string-array>

@@ -119,6 +119,7 @@
     <string-array name="rompad_entries"><item>そのまま（mGBA の決まり）</item><item>残りを 0xFF で埋める</item><item>残りを 0x00 で埋める</item></string-array>
     <string-array name="g_rompad_entries"><item>共通の設定に従う</item><item>そのまま</item><item>残りを 0xFF で埋める</item><item>残りを 0x00 で埋める</item></string-array>
     <string-array name="tiltgain_entries"><item>共通（100%）</item><item>50%</item><item>75%</item><item>125%</item><item>150%</item><item>200%</item></string-array>
+    <string-array name="sensormethod_entries"><item>GBA.emu方式</item><item>レトロアーチ方式</item></string-array>
 
     <string-array name="core_entries"><item>共通（安定版）</item><item>安定版（mGBA 0.10）</item><item>開発版（mGBA の最新）</item></string-array>
     <string-array name="overclock_entries"><item>しない（実機と同じ）</item><item>1.25 倍</item><item>1.5 倍</item><item>2 倍</item><item>3 倍</item><item>4 倍</item></string-array>

@@ -1069,12 +1069,12 @@ object PanelItems {
 
     /** 最初の並び（設定で項目を保存したことがないとき）。
      * 「このゲームの設定」は別の画面へ移る操作として「メニュー」の隣に置き、
-     * 末尾の 2 つはゲーム中のメニューの末尾と同じ並び（一覧に戻る→状態を保存して一覧に戻る） */
+     * 末尾の 3 つはゲーム中のメニューの末尾と同じ並び（リセット→一覧に戻る→状態を保存して一覧に戻る） */
     val DEFAULT: List<KeyMap.Action> = listOf(
         KeyMap.Action.QUICK_SAVE, KeyMap.Action.QUICK_LOAD, KeyMap.Action.FAST,
         KeyMap.Action.SLOW, KeyMap.Action.REWIND,
         KeyMap.Action.SCREENSHOT, KeyMap.Action.RECORD, KeyMap.Action.PAUSE, KeyMap.Action.MENU,
-        KeyMap.Action.GAME_SETTINGS,
+        KeyMap.Action.GAME_SETTINGS, KeyMap.Action.RESET,
         KeyMap.Action.QUIT_TO_LIST, KeyMap.Action.SAVE_QUIT_TO_LIST,
     )
 

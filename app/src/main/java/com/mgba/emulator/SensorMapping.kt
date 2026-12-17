@@ -1,10 +1,18 @@
 package com.mgba.emulator
 
 /**
- * センサー値の変換のうち、Android に触らない純粋な計算だけをここに置く
- * （画面の向きへの付け替え）。
+ * センサー値の変換のうち、Android に触らない純粋な計算だけをここに置く。
  * 実機の値の流れ（EmulatorActivity）から切り離して、ハーネスでそのまま確かめられるようにする。
  * 表示回転の値は android.view.Surface と同じ数（ROTATION_0=0 / 90=1 / 180=2 / 270=3）を使う。
+ *
+ * 傾き・ジャイロの変換は、参考実装の方式をそのまま写した2方式だけを持つ
+ * （設定 sensorMethod で切り替える。当アプリ独自の変換・調整は持たない）:
+ * - GBA.emu 方式（gbaEmu*）: GBA.emu 本体（emu-ex-plus-alpha の GBA.emu/src/main/Main.cc）と
+ *   Imagine フレームワークの付け替え・写像を写したもの。
+ * - レトロアーチ方式（retro*）: mGBA libretro コア（src/platform/libretro/libretro.c の
+ *   _updateRotation）の固定定数を写したもの。
+ * コア側の消費式（GB: src/gb/mbc.c、GBA: src/gba/cart/gpio.c）に合わせて、
+ * ここでの戻り値は NativeLib.setTilt / setGyro へ渡す入力そのものにする。
  */
 object SensorMapping {
     const val ROTATION_0 = 0
@@ -19,23 +27,86 @@ object SensorMapping {
     const val LOCK_REVERSE_PORTRAIT = 9
 
     /**
-     * 端末座標の傾き (x, y) を画面座標へ付け替える。
-     * SensorManager.remapCoordinateSystem の実際の計算（AOSP 実装は outR = inR · r で、
-     * 新しい軸は r の列が決める）に合わせる。回転90 の指定（AXIS_Y, AXIS_MINUS_X）では
-     * 新しい X 軸 = 旧 -Y、新しい Y 軸 = 旧 +X になるため、ベクトルの成分は次のとおり:
+     * GBA.emu 方式の付け替え: 端末座標の傾き (x, y) を、その時点の表示回転に合わせて付け替える。
+     * Imagine フレームワークの ApplicationContext::remapSensorValuesForDeviceRotation
+     * （imagine/src/base/android/ApplicationContext.cc）の表そのまま。Imagine の Rotation は
+     * Surface の回転と数値が一致する（UP=0 / RIGHT=1 / DOWN=2 / LEFT=3）:
      *   回転0:   ( x,  y)
      *   回転90:  (-y,  x)
-     *   回転180: (-x, -y)
-     *   回転270: ( y, -x)
-     * 指定の字面（新しい X = 旧 Y）どおりに成分を組み替えると転置になり、90/270 では
-     * 両成分の符号が逆になる（縦・180 では一致するため表れない）。
+     *   回転180: ( x, -y)
+     *   回転270: ( y,  x)
+     * 回転180・270 は Android 標準の remapCoordinateSystem と符号が違うが、参考実装の
+     * 表をそのまま採用する（当アプリ側で直さない）。
+     * ジャイロの Z は GBA.emu でも付け替えず、そのまま使う（この関数を通さない）。
      */
-    fun rotateToScreen(x: Float, y: Float, rotation: Int): Pair<Float, Float> = when (rotation) {
+    fun remapGbaEmu(x: Float, y: Float, rotation: Int): Pair<Float, Float> = when (rotation) {
         ROTATION_90 -> -y to x
-        ROTATION_180 -> -x to -y
-        ROTATION_270 -> y to -x
+        ROTATION_180 -> x to -y
+        ROTATION_270 -> y to x
         else -> x to y
     }
+
+    /**
+     * GBA.emu 方式の傾き写像。付け替え済みの加速度（m/s²）から、コアへ渡す入力を作る。
+     * GBA.emu 本体（GBA.emu/src/main/Main.cc の setSensorActive）は、加速度を
+     * 実機の ADC 値へ線形に写す（X: -9.807〜+9.807 → 1897〜2197、Y: 同じ範囲で逆向き。
+     * 中心 2047、±1g で ±150 カウント）。その ADC 値を当コア（mGBA）の消費式に合わせて
+     * 入力へ逆算する:
+     *   GBA（gpio.c）: ゲームの値 = 0x3A0 - (入力 >> 22)
+     *   GB（mbc.c）:   ゲームの値 = 0x81D0 - (入力 >> 21)
+     * 中心は当コア側の値（GBA 0x3A0）を使うため、写し取るのは中心からの振れ
+     * （ADC 値 − 2047）と尺度・飽和だけにする。GB は GBA.emu に対応物が無いため、
+     * MBC7 の確立済みの尺度（112 カウント/g、DoubleCherryGB コアと従来の較正で一致）を使い、
+     * 飽和は mGBA フロントエンドのフルスケール（入力 0xE0 << 21 = ±224 カウント）とする。
+     * 範囲の外は端の値で飽和させる（GBA.emu の写像範囲と同じ考え方）。
+     */
+    fun gbaEmuTiltInput(rx: Float, ry: Float, gba: Boolean): Pair<Int, Int> {
+        return if (gba) {
+            // GBA.emu の remap(val, -9.807, 9.807, 1897, 2197) と同じ式（float の切り捨てまで含む）
+            val adcX = (1897f + (rx + 9.807f) * 300f / 19.614f).coerceIn(1897f, 2197f).toInt()
+            val adcY = (2197f - (ry + 9.807f) * 300f / 19.614f).coerceIn(1897f, 2197f).toInt()
+            (-(adcX - 2047) shl 22) to (-(adcY - 2047) shl 22)
+        } else {
+            val cx = (112f * rx / 9.807f).toInt().coerceIn(-224, 224)
+            val cy = (-112f * ry / 9.807f).toInt().coerceIn(-224, 224)
+            (-cx shl 21) to (-cy shl 21)
+        }
+    }
+
+    /**
+     * GBA.emu 方式のジャイロ写像。Z 軸の角速度（rad/s）から、コアへ渡す入力を作る。
+     * GBA.emu 本体は sensorZ = remap(val, -20, 20, 1800, -1800)、つまり
+     * −90 カウント/(rad/s) で ±1800（±20 rad/s）まで。当コアの消費式
+     * （gpio.c: ゲームの値 = (入力 >> 21) + 0x700）に合わせて逆算する。
+     * 中心 0x700 は当コア側の値を使うため、写し取るのは振れだけにする。
+     * ただし入力は int32 で、>> 21 で取り出せる振れは −1024〜+1023 カウントまでしか
+     * 表せない（±1800 をそのまま << 21 すると桁あふれして符号が反転する）。
+     * そのため飽和は表せる端（約 ±11.4 rad/s）で止める。これは従来の ±2.1e9 の
+     * 制限（≒ ±1001 カウント）でも事実上同じ天井だった。
+     */
+    fun gbaEmuGyroInput(gz: Float): Int {
+        val sz = (-90f * gz).coerceIn(-1024f, 1023f).toInt()
+        return sz shl 21
+    }
+
+    /**
+     * レトロアーチ方式の傾き。mGBA libretro コアの _updateRotation そのまま:
+     * 付け替えはせず、端末座標の加速度（g 単位）を固定定数で換算する。
+     *   tiltX = ACCEL_X × −2e8、tiltY = ACCEL_Y × +2e8
+     * クランプは無い（libretro.c に無い）。float の切り捨てまで含めて同じにする。
+     * 引数は Android の生値（m/s²）で受け、g への換算（÷9.80665）だけを行う。
+     */
+    fun retroTiltInput(ax: Float, ay: Float): Pair<Int, Int> {
+        val gx = ax / 9.80665f
+        val gy = ay / 9.80665f
+        return (gx * -2e8f).toInt() to (gy * 2e8f).toInt()
+    }
+
+    /**
+     * レトロアーチ方式のジャイロ。_updateRotation そのまま:
+     *   gyroZ = GYRO_Z × −5.5e8（rad/s のまま、クランプなし）
+     */
+    fun retroGyroInput(gz: Float): Int = (gz * -5.5e8f).toInt()
 
     /** 端末の自然な向きが横かどうか（今の表示回転と画面の縦横から逆算する） */
     fun isNaturalLandscape(rotation: Int, landscapeNow: Boolean): Boolean = when (rotation) {
@@ -73,110 +144,5 @@ object SensorMapping {
         ROTATION_180 -> LOCK_REVERSE_PORTRAIT
         ROTATION_270 -> LOCK_REVERSE_LANDSCAPE
         else -> LOCK_PORTRAIT
-    }
-
-    /**
-     * 付け替えに使う表示回転を、実測値から凍結するための判定。
-     * 固定した向きから逆算した値は、パネルの取り付け方が前提と違う端末（横向きが自然で
-     * パネルが回して取り付けられている端末など）では、ロック後に OS が実際に適用する
-     * 表示回転と 180° ずれることがある。そこで逆算値は使わず、センサーイベントのたびに
-     * 実測の表示回転を受け取って凍結する。凍結の条件は次の 2 つ:
-     *   採用: 「固定した向きと矛盾しない」同じ実測値が、連続で STABLE_OFFERS 回続くこと。
-     *         最初の 1 回では採用しない。端末によっては、固定ロックが効く瞬間に画面が
-     *         180° 回って反対の横回転に落ち着くことがあり、その反転前に来た実測値は
-     *         （対応表の上では）矛盾しない値である。安定を待てば、反転前の値は
-     *         途中で途切れて採用に届かない。
-     *   やり直し: 採用した後も実測値を渡し続け、凍結値と違う値が連続で
-     *         CONTRADICTION_OFFERS 回続いたら、凍結を解いて採用をやり直す。
-     *         1 回だけの混入では絶対に解けない。
-     * 矛盾する値は、向きの移り変わり途中のものとして候補にしない。
-     * 採用待ちの間に矛盾した回数が上限に達したら、凍結は諦める（fellBack）。
-     * 凍結していない間（採用前・やり直し中・諦めた後）、呼び出し側は毎回の実測値を
-     * 使うため、採用が遅れても軸の正しさには影響しない。
-     */
-    class RotationFreezer(
-        private val lockOrientation: Int,
-        private val naturalLandscape: Boolean,
-        private val maxInconsistent: Int = MAX_INCONSISTENT,
-        private val stableNeeded: Int = STABLE_OFFERS,
-        private val contradictionNeeded: Int = CONTRADICTION_OFFERS
-    ) {
-        /** 凍結した表示回転。未確定の間は -1 */
-        var frozen = -1
-            private set
-
-        /** 凍結を諦めたかどうか（以後は毎回の実測値を使う） */
-        var fellBack = false
-            private set
-        // 採用待ち: 候補の値と、その値が連続した回数
-        private var candidate = -1
-        private var candidateStreak = 0
-        // 採用待ちの間に来た、固定した向きと矛盾する値の累計（諦めるまでの予算）
-        private var inconsistent = 0
-        // 凍結後: 凍結値と違う値が連続した回数
-        private var contradictionStreak = 0
-
-        /** 実測の表示回転が、固定した向きと矛盾しないか */
-        fun isConsistent(measuredRotation: Int): Boolean =
-            lockForRotation(measuredRotation, naturalLandscape) == lockOrientation
-
-        /**
-         * 実測の表示回転を 1 イベント分渡す。
-         * 戻り値: 凍結値が決まっていればその値、未確定（採用待ち・やり直し中・諦めた）なら -1。
-         */
-        fun offer(measuredRotation: Int): Int {
-            if (fellBack) return -1
-            if (frozen >= 0) {
-                if (measuredRotation == frozen) {
-                    contradictionStreak = 0
-                    return frozen
-                }
-                contradictionStreak++
-                if (contradictionStreak < contradictionNeeded) return frozen
-                // 凍結値と違う値が続いた = 採用した値が実態と違う。凍結を解き、採用をやり直す
-                frozen = -1
-                contradictionStreak = 0
-                candidate = -1
-                candidateStreak = 0
-                inconsistent = 0
-                return -1
-            }
-            if (isConsistent(measuredRotation)) {
-                if (measuredRotation == candidate) {
-                    candidateStreak++
-                } else {
-                    candidate = measuredRotation
-                    candidateStreak = 1
-                }
-                if (candidateStreak >= stableNeeded) {
-                    frozen = measuredRotation
-                    candidate = -1
-                    candidateStreak = 0
-                    contradictionStreak = 0
-                    return frozen
-                }
-                return -1
-            }
-            candidate = -1
-            candidateStreak = 0
-            inconsistent++
-            if (inconsistent >= maxInconsistent) fellBack = true
-            return -1
-        }
-
-        companion object {
-            // SENSOR_DELAY_GAME（約 60 回/秒）で約 2 秒分。向きの移り変わりはその前に終わる
-            const val MAX_INCONSISTENT = 120
-            // 採用の安定条件: 同じ「矛盾しない」実測値が連続する回数。
-            // SENSOR_DELAY_GAME（約 60 回/秒）で約 0.5 秒分。画面の回転・反転が
-            // 落ち着くまでの時間は数十〜数百ミリ秒（同レートで最大でも 20 回程度）で、
-            // それより十分に長く、遊び始めて 1 秒以内には収まる。採用前は毎回の
-            // 実測値を使うため、この待ち時間が軸の誤りを生むことはない
-            const val STABLE_OFFERS = 30
-            // 凍結のやり直し条件: 凍結値と違う実測値が連続する回数（同じく約 0.5 秒分）。
-            // 本物の反転なら違う値が続くため、この回数で必ず解ける。逆に、1 回だけの
-            // 混入や散発的なずれでは連続に届かず、凍結は保たれる
-            const val CONTRADICTION_OFFERS = 30
-        }
     }
 }

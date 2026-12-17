@@ -105,6 +105,7 @@
     <string-array name="rompad_entries"><item>Як є (типово для mGBA)</item><item>Заповнити решту 0xFF</item><item>Заповнити решту 0x00</item></string-array>
     <string-array name="g_rompad_entries"><item>Як у загальних налаштуваннях</item><item>Як є</item><item>Заповнити решту 0xFF</item><item>Заповнити решту 0x00</item></string-array>
     <string-array name="tiltgain_entries"><item>Загальне (100%)</item><item>50%</item><item>75%</item><item>125%</item><item>150%</item><item>200%</item></string-array>
+    <string-array name="sensormethod_entries"><item>Стиль GBA.emu</item><item>Стиль RetroArch</item></string-array>
     <string-array name="core_entries"><item>Загальне (стабільна)</item><item>Стабільна (mGBA 0.10)</item><item>Для розробки (найновіша mGBA)</item></string-array>
     <string-array name="overclock_entries"><item>Вимк. (як на справжньому пристрої)</item><item>1.25x</item><item>1.5x</item><item>2x</item><item>3x</item><item>4x</item></string-array>
     <string-array name="orientation_entries"><item>Автоповорот (ігнорує блокування повороту)</item><item>Як у налаштуваннях пристрою</item><item>Альбомна (автопереворот)</item><item>Портретна (автопереворот)</item></string-array>

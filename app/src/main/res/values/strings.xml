@@ -845,6 +845,7 @@
     <string name="pg_cat_29340">Controller</string>
     <string name="pg_deadzone_title">Stick deadzone</string>
     <string name="pg_socd_title">When opposite directions are pressed together (SOCD)</string>
+    <string name="pg_sensorMethod_title">Tilt/gyro method</string>
     <string name="pg_btLowLatency_title">Shorten Bluetooth gamepad interval</string>
     <string name="pg_btLowLatency_summary">Input arrives faster with Bluetooth LE gamepads (newer Xbox controllers, etc.). Asks for Bluetooth permission the first time</string>
     <string name="pg_usbDirect_title">Read USB gamepads directly</string>

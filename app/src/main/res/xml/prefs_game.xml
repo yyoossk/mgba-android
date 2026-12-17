@@ -85,11 +85,6 @@
         <ListPreference app:key="fullChanger" app:title="@string/pgm_fullChanger_title" app:summary="@string/pgm_fullChanger_summary" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" />
         <ListPreference app:key="gbaGpioDevice" app:title="@string/pgm_gbaGpioDevice_title" app:summary="%s" app:entries="@array/gba_gpio_entries" app:entryValues="@array/gba_gpio_values" app:defaultValue="0" />
         <ListPreference app:key="romFlashIntel" app:title="@string/pgm_romFlashIntel_title" app:summary="@string/pgm_romFlashIntel_summary" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" />
-        <ListPreference app:key="tiltSwap" app:title="@string/pgm_tiltSwap_title" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
-        <ListPreference app:key="tiltInvX" app:title="@string/pgm_tiltInvX_title" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
-        <ListPreference app:key="tiltInvY" app:title="@string/pgm_tiltInvY_title" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
-        <ListPreference app:key="tiltGain" app:title="@string/pgm_tiltGain_title" app:entries="@array/tiltgain_entries" app:entryValues="@array/tiltgain_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
-        <ListPreference app:key="gyroGain" app:title="@string/pgm_gyroGain_title" app:entries="@array/tiltgain_entries" app:entryValues="@array/tiltgain_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/pgm_cat_border">
