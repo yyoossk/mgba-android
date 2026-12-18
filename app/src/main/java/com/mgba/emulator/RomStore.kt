@@ -934,7 +934,7 @@ class RomStore(private val context: Context) {
      * ROM とパッチを用意する。progress は大きな ROM の読み込み中の進み具合（段階と割合）を知らせるためのもので、
      * 渡されなければ今までどおり何も知らせない。段階の番号は NativeLib の STAGE_* と共通。
      */
-    fun preparePatched(rom: File, romName: String, autoPatch: Boolean, fixChecksum: Boolean, progress: ((stage: Int, fraction: Float) -> Unit)? = null): Pair<File, List<File>> {
+    fun preparePatched(rom: File, romName: String, autoPatch: Boolean, fixChecksum: Boolean, progress: ((stage: Int, fraction: Float) -> Unit)? = null, forceAppSide: Boolean = false): Pair<File, List<File>> {
         // 当てる順番：先に自動（ROM と同じ名前）、あとに明示の登録（patchesFor）。
         // 明示の登録が優先される：同じ場所を書き換えるときは後に当てた明示側が残り、
         // 明示側に同名のファイルがあれば自動側のそのファイルは使わない
@@ -943,6 +943,8 @@ class RomStore(private val context: Context) {
             sameNamePatches(romName).filter { p -> explicit.none { it.name == p.name } } + explicit
         } else explicit
         lastPatchWarning = null
+        // 通信ケーブル側（forceAppSide）でパッチが無いときは、今までどおり ROM そのものを渡す
+        if (forceAppSide && patches.isEmpty()) return rom to emptyList()
         // UPS・BPS が別の版の ROM 用でないか確かめる（大きさを直せば合うなら、アプリの側で直して当てる）
         var needAppSide = false
         if (patches.any { it.extension.lowercase() in setOf("ups", "bps") }) runCatching {
@@ -975,8 +977,13 @@ class RomStore(private val context: Context) {
             if (notes.isNotEmpty()) lastPatchWarning = notes.joinToString("\n")
         }
         val allNative = patches.all { it.extension.lowercase() in PatchEngine.NATIVE_EXTS }
-        if (allNative && !fixChecksum && !needAppSide) return rom to patches
-        val out = File(context.cacheDir, "patched_" + sanitize(romName))
+        if (allNative && !fixChecksum && !needAppSide && !forceAppSide) return rom to patches
+        // 通信ケーブル側のコピーは通常用と置き名を分ける（1P と同じゲーム名でも上書きし合わないように）
+        val out = if (forceAppSide) {
+            File(context.cacheDir, "patched_link_" + Integer.toHexString(rom.absolutePath.hashCode()) + "_" + sanitize(romName))
+        } else {
+            File(context.cacheDir, "patched_" + sanitize(romName))
+        }
         return runCatching {
             PatchEngine.applyAll(rom, patches, out, fixChecksum) { done, total ->
                 if (progress != null && total > 0) progress(NativeLib.STAGE_APPLY, done.toFloat() / total)

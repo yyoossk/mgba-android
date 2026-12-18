@@ -318,4 +318,29 @@ object NativeLib {
     @JvmStatic external fun getRomCrc(): Int
     /** 電源を入れたままカートリッジを差し替える */
     @JvmStatic external fun swapCartridge(romPath: String, savePath: String): Boolean
+
+    // ---- 下画面コンパニオン（companion.c） ----
+    // GBA DS 型: 裏の第2コアでマップを取り込む
+    @JvmStatic external fun companionMapStart(romPath: String, wire: String): Boolean
+    @JvmStatic external fun companionMapStop()
+    /** [幅, 高さ, フレーム数, 暗転中か(0/1), アニメ間隔フレーム]。動いていなければ null */
+    @JvmStatic external fun companionMapInfo(): IntArray?
+    /** 指定フレームを ARGB で返す */
+    @JvmStatic external fun companionMapFrame(index: Int): IntArray?
+
+    // GBADuo 型: パックの Lua
+    @JvmStatic external fun companionPackLoad(dir: String, script: String, code: String, variant: String?): Boolean
+    @JvmStatic external fun companionPackUnload()
+    @JvmStatic external fun companionPackLastError(): String?
+    /** パックがこの ROM に対応しない理由。対応する（か probe が無い）なら null */
+    @JvmStatic external fun companionPackProbe(): String?
+    @JvmStatic external fun companionPackSetUi(keys: Array<String>, values: Array<Any?>)
+    /** update(ui) の結果を JSON で返す。失敗したら null */
+    @JvmStatic external fun companionPackUpdate(): String?
+    /** actions.<name> を呼ぶ。引数は JSON 配列。書き込み可否は mayWrite で渡す */
+    @JvmStatic external fun companionPackCall(name: String, argsJson: String?, mayWrite: Boolean): String?
+    /** input.confirm() の予約を取り出す */
+    @JvmStatic external fun companionPackTakeConfirm(): Boolean
+    /** "gfx:..." キーの絵を [幅, 高さ, ARGB...] で返す */
+    @JvmStatic external fun companionPackImage(key: String): IntArray?
 }

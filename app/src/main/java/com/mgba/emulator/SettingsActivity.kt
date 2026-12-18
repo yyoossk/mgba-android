@@ -1918,6 +1918,13 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         if (origin != SettingsActivity.ORIGIN_CART) findPreference<Preference>("cartArrangement")?.isVisible = false
         if (origin != SettingsActivity.ORIGIN_LIST) findPreference<Preference>("listImage")?.isVisible = false
         if (origin == SettingsActivity.ORIGIN_CART || origin == SettingsActivity.ORIGIN_GAME) findPreference<Preference>("autoBoxArt")?.isVisible = false
+        // 下画面コンパニオンの自動取得・書き込み許可も同じ出し分けに、2画面端末の条件を足す
+        if (origin == SettingsActivity.ORIGIN_CART || origin == SettingsActivity.ORIGIN_GAME ||
+            !DualScreen.hasSecondScreen(requireContext())
+        ) {
+            findPreference<Preference>("autoCompanion")?.isVisible = false
+            findPreference<Preference>("companionWrite")?.isVisible = false
+        }
         // 設定の一番下の「全てリセット」は、どのメニューから開いても必ず出す。
         // XML の既定表示に頼らずここで明示的に表示する（libraryStyle と同じやり方）。
         // 分類の画面（rootKey あり）では対象が無いので何も起きない。
@@ -2991,8 +2998,47 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
             }
         }
         // 上の出し分けで中身が全部隠れた分類（ラベルの分類など）は、見出しごと隠す
+        setupCompanionItems()
         hideEmptyCategories()
         updateSummaries()
+    }
+
+    /** 下画面コンパニオンの専用項目（2画面端末でのみ出す。ラベルの取得項目と同じ形） */
+    private fun setupCompanionItems() {
+        val ctx = requireContext()
+        if (!DualScreen.hasSecondScreen(ctx)) {
+            findPreference<androidx.preference.PreferenceCategory>("companionCat")?.isVisible = false
+            return
+        }
+        val key = GameConfig.gamePrefsName(store, romName)
+        val mapPref = findPreference<Preference>("companionMapInfo")
+        val packPref = findPreference<Preference>("companionPackInfo")
+        fun refresh() {
+            mapPref?.summary = getString(
+                if (CompanionFiles.hasMap(ctx, key)) R.string.companion_state_have else R.string.companion_state_none
+            )
+            packPref?.summary = getString(
+                if (CompanionFiles.hasPack(ctx, key)) R.string.companion_state_have else R.string.companion_state_none
+            )
+            // このゲームでの書き込み許可は、書き込み権限のあるパックがあるときだけ出す
+            val pack = CompanionFiles.packDir(ctx, key)?.let { CompanionPack.parse(it) }
+            findPreference<SwitchPreferenceCompat>("companionWriteOk")?.isVisible = pack?.canWrite == true
+        }
+        refresh()
+        val fetch = { _: Preference ->
+            Toast.makeText(ctx, R.string.companion_fetching, Toast.LENGTH_SHORT).show()
+            Thread {
+                val entry = store.listRoms().firstOrNull { it.name == romName }
+                if (entry != null) CompanionFiles.resolve(ctx.applicationContext, entry, force = true)
+                activity?.runOnUiThread {
+                    refresh()
+                    Toast.makeText(ctx, R.string.companion_fetched, Toast.LENGTH_SHORT).show()
+                }
+            }.start()
+            true
+        }
+        mapPref?.setOnPreferenceClickListener(fetch)
+        packPref?.setOnPreferenceClickListener(fetch)
     }
 
     /**

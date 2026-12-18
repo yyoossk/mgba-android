@@ -819,14 +819,28 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         var (keys, vals) = config.nativeConfig(bootGameCode, refresh)
         // 通信ケーブル：2P〜4P。同じゲームが前の人と重なったら、別のセーブ（_2P など）を使う
         val usedNames = mutableListOf(romName)
+        // 1P のパッチの知らせはリンク側の用意で消えないよう控えておき、リンク側の分は集めて足し戻す
+        val mainPatchError = store.lastPatchError
+        val mainPatchWarning = store.lastPatchWarning
+        val linkPatchErrors = ArrayList<String>()
+        val linkPatchWarnings = ArrayList<String>()
         linkRoms.forEachIndexed { i, r ->
             val player = i + 2
             store.backupSave(r.name)
             val save = store.linkSaveFile(r.name, player, r.name in usedNames)
             usedNames += r.name
+            // 通信ケーブル側はパスの受け渡ししかできないため、パッチがあるときは当てたコピーを作って渡す
+            store.lastPatchError = null
+            store.lastPatchWarning = null
+            val (linkRomToLoad, _) = store.preparePatched(r, r.name, config.bool("autoPatch", true), config.bool("fixChecksum", false),
+                    null, forceAppSide = true)
+            store.lastPatchError?.let { linkPatchErrors += it }
+            store.lastPatchWarning?.let { linkPatchWarnings += it }
             keys += arrayOf("android.link${player}Rom", "android.link${player}Save")
-            vals += arrayOf(r.absolutePath, save.absolutePath)
+            vals += arrayOf(linkRomToLoad.absolutePath, save.absolutePath)
         }
+        store.lastPatchError = (listOfNotNull(mainPatchError) + linkPatchErrors).joinToString("\n").ifEmpty { null }
+        store.lastPatchWarning = (listOfNotNull(mainPatchWarning) + linkPatchWarnings).joinToString("\n").ifEmpty { null }
         if (intent.getBooleanExtra(EXTRA_BOOT_BIOS, false)) {
             // マルチブートで受け取る：ソフトなしで GBA の BIOS から起動
             keys += arrayOf("android.bootBios")
@@ -1360,6 +1374,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             config = GameConfig(this, store, romName).also { it.overrides = retryOverrides; it.known = knownCompat }
             applySettings()
             syncPanelScreen() // 2 つ目の画面のパネルも、設定の変更（入・切・出す画面・項目）に合わせる
+            companionStartFor(rom, romName) // 下画面コンパニオンの準備（ファイルがあるゲームだけ）
             checkSettingsChanged()
             NativeLib.loadCheats(store.cheatLoadPath(romName))
             if (bgPlaying) { BgPlayService.stop(applicationContext); bgPlaying = false }
@@ -1471,6 +1486,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         pressLayer?.release()
         getSystemService(android.hardware.input.InputManager::class.java)?.unregisterInputDeviceListener(padDeviceListener)
         externalScreen?.stop()
+        companionStop()
+        if (companionExecutorLazy.isInitialized()) runCatching { companionExecutorLazy.value.shutdown() }
         panelScreen?.stop()
         panelScreen = null
         foldWatcher?.stop()
@@ -1648,6 +1665,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                         pushKeys()
                     },
                     padHeld = { panelKeys != 0 || panelTurbo != 0 || panelRewind },
+                    companionMode = { panelScreen?.companionMode },
+                    onCompanionMode = { mode -> panelScreen?.companionMode = mode },
+                    companionTick = { companionTick() },
+                    mapBitmap = { companionMapBitmap() },
+                    packView = { companionPackViewInstance },
                 ),
                 initialPage = { config.global.getInt("panelPage", 0) },
                 onPageChange = { p -> config.global.edit().putInt("panelPage", p).apply() },
@@ -1662,6 +1684,147 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     /** 巻き戻しオフの案内を出す押下の途中か（離したときに1回だけ出し、その押下の巻き戻しは渡さない） */
     private var panelRewindNotice = false
+
+    // ---- 下画面コンパニオン（GBA DS 型マップ / GBADuo 型パック） ----
+    /** コンパニオンの準備をしたゲームの saveKey（同じゲームでは準備し直さない） */
+    private var companionStartedFor: String? = null
+    private var companionPack: CompanionPack? = null
+    private var companionPackViewInstance: CompanionPackView? = null
+    private var companionMapBitmapCache: android.graphics.Bitmap? = null
+    private var companionMapFrameIdx = 0
+    /** パックの input.confirm() で入れるキー（pushKeys の合流に混ぜる） */
+    private var companionKeys = 0
+    private val companionHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val companionExecutorLazy = lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
+    private val companionExecutor by companionExecutorLazy
+
+    /**
+     * このゲーム用のコンパニオンファイルがあれば、2 つ目のコア（マップ）と
+     * パックの Lua を準備する。2画面端末でだけ行う。ファイルの読み込みと
+     * Lua の初期実行は重いので裏で行い、View の作成だけメインへ戻す
+     */
+    private fun companionStartFor(romFile: java.io.File, name: String) {
+        if (!DualScreen.hasSecondScreen(this)) return
+        if (linkRoms.isNotEmpty()) return
+        val key = GameConfig.gamePrefsName(store, name)
+        if (companionStartedFor == key) return
+        companionStop()
+        companionStartedFor = key
+        panelScreen?.companionMode = null
+        // GBA DS 型：プロファイルをエンジンへ渡して第2コアを起こす
+        if (CompanionFiles.hasMap(this, key)) {
+            val wire = CompanionFiles.mapProfileJson(this, key)?.let { CompanionMap.buildWire(it) }
+            if (wire != null) runCatching { NativeLib.companionMapStart(romFile.absolutePath, wire) }
+        }
+        // GBADuo 型：パックを照合して Lua を読み込む
+        if (CompanionFiles.hasPack(this, key)) {
+            val dir = CompanionFiles.packDir(this, key)
+            if (dir != null) {
+                companionExecutor.execute {
+                    val pack = CompanionPack.parse(dir) ?: return@execute
+                    val entry = RomStore.RomEntry(name, romFile, null)
+                    val code = CompanionFiles.gameCode(this, entry)
+                    val crc = CompanionFiles.crcOf(this, entry)
+                    if (!pack.matches(code, crc)) return@execute
+                    if (!pack.load(code, pack.variantFor(code, crc)?.id)) return@execute
+                    if (pack.probe() != null) {
+                        pack.unload()
+                        return@execute
+                    }
+                    runOnUiThread {
+                        if (companionStartedFor != key) return@runOnUiThread
+                        companionPack = pack
+                        val view = CompanionPackView(this)
+                        view.bind(pack)
+                        view.onCallAction = { actionName, argsJson -> companionCallAction(pack, actionName, argsJson) }
+                        companionPackViewInstance = view
+                    }
+                }
+            }
+        }
+    }
+
+    private fun companionStop() {
+        companionStartedFor = null
+        runCatching { NativeLib.companionMapStop() }
+        runCatching { NativeLib.companionPackUnload() }
+        companionPack = null
+        companionPackViewInstance = null
+        companionMapBitmapCache = null
+        companionMapFrameIdx = 0
+        if (companionKeys != 0) {
+            companionKeys = 0
+            pushKeys()
+        }
+    }
+
+    /** パネル側のコンパニオン定期処理（約150msごと、コンパニオン表示中だけ呼ばれる） */
+    private fun companionTick() {
+        // input.confirm() の予約があれば、本体へ A を短く入れる（原本と同じ「確認」の仕組み）
+        if (runCatching { NativeLib.companionPackTakeConfirm() }.getOrDefault(false)) {
+            companionKeys = NativeLib.KEY_A
+            pushKeys()
+            companionHandler.postDelayed({
+                companionKeys = 0
+                pushKeys()
+            }, 90)
+        }
+        if (panelScreen?.companionMode == "pack") {
+            runCatching { companionPackViewInstance?.tick() }
+        }
+    }
+
+    /** マップ表示の今のフレーム（アニメは呼び出しごとに 1 コマ進める） */
+    private fun companionMapBitmap(): android.graphics.Bitmap? {
+        val info = runCatching { NativeLib.companionMapInfo() }.getOrNull() ?: return companionMapBitmapCache
+        if (info.size < 5) return companionMapBitmapCache
+        val w = info[0]
+        val h = info[1]
+        val frames = info[2]
+        val dimmed = info[3] == 1
+        if (w <= 0 || h <= 0 || frames <= 0) return companionMapBitmapCache
+        companionMapFrameIdx = (companionMapFrameIdx + 1) % frames
+        val px = runCatching { NativeLib.companionMapFrame(companionMapFrameIdx) }.getOrNull()
+            ?: return companionMapBitmapCache
+        if (px.size < w * h) return companionMapBitmapCache
+        var bmp = android.graphics.Bitmap.createBitmap(px, w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        if (dimmed) {
+            // マップが古い（今は出せない）間は暗くして出す（原本の dimWhenUnavailable）
+            val dark = bmp.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
+            val canvas = android.graphics.Canvas(dark)
+            canvas.drawColor(0x8C000000.toInt())
+            bmp = dark
+        }
+        companionMapBitmapCache = bmp
+        return bmp
+    }
+
+    /**
+     * パックの call アクション。ゲームへの書き込みは、パックの権限・全体設定・
+     * このゲームの許可が全て揃ったときだけ許可し、最初の書き込みの前に
+     * 今の状態をセーブしておく（原本 GBADuo と同じ門番）
+     */
+    private fun companionCallAction(pack: CompanionPack, name: String, argsJson: String): String? {
+        var mayWrite = false
+        if (pack.canWrite) {
+            val globalOk = config.global.getBoolean("companionWrite", false)
+            val gameOk = config.bool("companionWriteOk", false)
+            mayWrite = globalOk && gameOk
+            if (mayWrite) {
+                val key = GameConfig.gamePrefsName(store, romName)
+                val flag = "companionBackup_$key"
+                if (!config.global.getBoolean(flag, false)) {
+                    val dir = java.io.File(filesDir, "companion/beforewrite").apply { mkdirs() }
+                    if (runCatching { NativeLib.saveState(java.io.File(dir, "$key.ss").absolutePath) }.getOrDefault(false)) {
+                        config.global.edit().putBoolean(flag, true).apply()
+                    } else {
+                        mayWrite = false
+                    }
+                }
+            }
+        }
+        return pack.call(name, argsJson, mayWrite)
+    }
 
     /**
      * パネルのボタンの受け先。原則は runAction にそのまま渡すが、巻き戻しだけは
@@ -1766,6 +1929,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val g = config.global
         val ownItems = PanelItems.parse(store.panelItemsRaw(romName))
         val ownLong = store.panelLongRaw(romName)
+        // 下画面コンパニオン：2画面端末で、このゲーム用のファイルがあるときだけ項目を出す
+        val saveKey = GameConfig.gamePrefsName(store, romName)
+        val dual = DualScreen.hasSecondScreen(this)
+        val hasMap = dual && CompanionFiles.hasMap(this, saveKey)
+        val hasPack = dual && CompanionFiles.hasPack(this, saveKey)
         return PanelConfig(
             items = ownItems ?: PanelItems.load(g),
             longPress = if (ownLong != null) PanelItems.parseLong(ownLong) else PanelItems.loadLong(g),
@@ -1774,6 +1942,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             padMode = g.getString("panelMode", "panel") == "pad",
             dimMinutes = (g.getString("panelDim", "0")?.toIntOrNull() ?: 0).coerceAtLeast(0),
             pos = g.getString("panelPos", "top") ?: "top",
+            companionMap = hasMap,
+            companionPack = hasPack,
+            companionPackName = if (hasPack) CompanionFiles.packManifestJson(this, saveKey)?.optString("name") ?: "" else "",
         )
     }
 
@@ -3131,7 +3302,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             if (held != sentTurbo) { sentTurbo = held; NativeLib.setTurbo(held, turboRate) }
         }
         val turbo = if (!turboNative && held != 0 && turboPhase < turboRate / 2) held else 0
-        val base = resolveOpposing(touchKeys or panelKeys or hwKeys or axisKeys or mouseKeys or turbo)
+        val base = resolveOpposing(touchKeys or panelKeys or companionKeys or hwKeys or axisKeys or mouseKeys or turbo)
         lastUiKeys = base
         val k = base or usbKeys
         if (linked && netMode < 0 && activePlayer > 0) NativeLib.setKeysN(activePlayer, k) else NativeLib.setKeys(k)
@@ -4020,6 +4191,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                             NativeLib.loadCheats(store.cheatLoadPath(romName))
                             // センサー・画面の向き・カメラ・設定を、新しいゲームに合わせて準備し直す
                             reSetupForSwappedGame(f)
+                            // 下画面コンパニオンも差し替えたゲーム用に準備し直す
+                            companionStartedFor = null
+                            companionStartFor(f, entry.name)
                             Toast.makeText(this, getString(R.string.swap_done, store.displayTitleNoExt(entry.name)), Toast.LENGTH_LONG).show()
                         } else {
                             Toast.makeText(this, R.string.swap_failed, Toast.LENGTH_LONG).show()

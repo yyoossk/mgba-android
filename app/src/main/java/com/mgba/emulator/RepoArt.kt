@@ -1,0 +1,437 @@
+package com.mgba.emulator
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import org.json.JSONObject
+import java.io.File
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * 自前の画像置き場（GitHub の yyoossk/mgba-art-labels）から、ボックスアートとカートリッジのラベルを取る。
+ * 既存の取得元（ラベルは geon → slot.、箱は libretro → slot.）に無い画像のための受け皿で、
+ * そちらで見つからなかったときだけ使う（CartLabels.fetch / BoxArt.fetchNow の最後）。
+ *
+ * 置き場の構成：boxart / labels → original / custom / romhack → 地域（JPN・USA・EUR など）。
+ * 索引は置き場の最上位の index_labels.json / index_boxart.json（週に 1 回取り直す）。
+ *   ラベルの項目：r = 型番（AGB-xxxx 等。無ければ空）、g = 地域、t = 名前の照合に使う題名、
+ *                 i = 画像の道（置き場の最上位から）、c = 種類（original / custom / romhack）、
+ *                 a = 作者（分からなければ空。項目自体が無くても同じ）
+ *   箱の項目：n = 名前の照合に使う名前、g = 地域、i = 画像の道、c = 種類、a = 作者
+ *   どちらの索引にも crc の対応表（ROM の CRC32 → 配列の位置）がある。
+ *
+ * 照合の順番：
+ *   1. CRC32（索引に登録があれば、ロムハックでもぴったり見分けられる）
+ *   2. ラベルだけ：型番（ROM のヘッダーのゲームコードから。original の項目）
+ *   3. 名前（ロムハック → original の順。ロムハックはヘッダーでは市販版と判別できないことが多いので名前で引く）
+ * custom の項目：ラベルは CartLabels.fetch の最後（既存の取得元と original / romhack の後ろ）で試す。
+ * 本来のラベル（geon 等）より優先しない（2026-12-19 ユーザー決定：geon のオリジナルを優先）。
+ * 箱の custom は照合の仕組みだけ用意し、自動の取得には入れていない（fetchCustomBox は候補の確認と手動用）。
+ *
+ * 複数候補と選択：custom と romhack は、同じゲームに作者ごとの複数候補がありうる。
+ * 個別設定の項目から候補（小さい画像と作者名）の一覧で選べ、選択はゲームごとに保存する
+ * （SharedPreferences の repo_art、キーは種類と ROM の保存キー、値は画像の道）。
+ * 以降の自動の取得は、その選択を使う。未選択なら索引の先頭の候補を使う。
+ * original は従来どおり最初に当たったものを使う（選択の対象にしない）。
+ *
+ * 表示先の振り分け（確定事項）：選んだカスタムラベルはカートリッジメニューでのみ使う
+ * （専用ファイル .labelrepo.png に保存し、CartMenuActivity.labelFor だけが読む。
+ * ライブラリの行・ウィジェットは読まない）。選んだカスタムボックスアートは
+ * カートリッジメニュー以外（ボックスメニュー・シンプルメニュー等）でのみ使う
+ * （保存先は通常のボックスアートの場所で、カートリッジメニューはボックスアートを読まない）。
+ * ボックスアートの custom は未選択のまま自動で当てない（2026-12-19 ユーザー決定）。自動の取得には入れていない。
+ * 通信はブロッキングなので、必ず裏のスレッドから呼ぶこと。
+ */
+object RepoArt {
+    private const val BASE = "https://raw.githubusercontent.com/yyoossk/mgba-art-labels/main/"
+    private const val WEEK = 7L * 24 * 3600 * 1000
+
+    /** 種類：市販（original）・自作（custom）・ロムハック（romhack）。author は作者（無ければ空） */
+    private class Entry(val category: String, val region: String, val key: String, val name: String, val image: String, val author: String)
+
+    /** 選ぶ画面に出す候補（custom / romhack の項目だけ） */
+    class Candidate(val category: String, val author: String, val name: String, val image: String) {
+        /** 画面に出す名前（作者があれば作者名、無ければ題名・名前） */
+        val caption: String get() = author.ifEmpty { name }
+    }
+
+    private fun entryOf(c: Candidate) = Entry(c.category, "", "", c.name, c.image, c.author)
+
+    private class Index(val entries: List<Entry>, val byCrc: Map<String, Entry>)
+
+    private var labelIndex: Index? = null
+    private var boxIndex: Index? = null
+    private var labelCheckedAt = 0L
+    private var boxCheckedAt = 0L
+
+    // ── 索引 ─────────────────────────────────────────────
+
+    /** 索引ファイルを取り直す（週に 1 回。手元に新しいものがあればそれ、無ければ取り直したもの） */
+    private fun indexText(context: Context, cacheName: String, remoteName: String, checkedAt: Long, setChecked: (Long) -> Unit, invalidate: () -> Unit): String? {
+        val f = File(context.filesDir, cacheName)
+        val now = System.currentTimeMillis()
+        if (now - checkedAt > 3600 * 1000 && (!f.exists() || now - f.lastModified() > WEEK)) {
+            setChecked(now)
+            runCatching { download(BASE + remoteName, 30000) }.getOrNull()?.let { bytes ->
+                if (runCatching { JSONObject(String(bytes)).length() > 0 }.getOrDefault(false)) {
+                    f.writeBytes(bytes)
+                    invalidate()
+                }
+            }
+        }
+        return runCatching { if (f.exists()) f.readText() else null }.getOrNull()
+    }
+
+    @Synchronized
+    private fun labels(context: Context): Index? {
+        labelIndex?.let { return it }
+        val text = indexText(context, "repo_index_labels.json", "index_labels.json", labelCheckedAt, { labelCheckedAt = it }, { labelIndex = null }) ?: return null
+        return runCatching {
+            val o = JSONObject(text)
+            val arr = o.getJSONArray("labels")
+            val entries = ArrayList<Entry>(arr.length())
+            for (i in 0 until arr.length()) {
+                val j = arr.getJSONObject(i)
+                entries += Entry(j.optString("c"), j.optString("g"), j.optString("r"), j.optString("t"), j.optString("i"), j.optString("a"))
+            }
+            Index(entries, crcMap(o, entries))
+        }.getOrNull()?.also { labelIndex = it }
+    }
+
+    @Synchronized
+    private fun boxarts(context: Context): Index? {
+        boxIndex?.let { return it }
+        val text = indexText(context, "repo_index_boxart.json", "index_boxart.json", boxCheckedAt, { boxCheckedAt = it }, { boxIndex = null }) ?: return null
+        return runCatching {
+            val o = JSONObject(text)
+            val arr = o.getJSONArray("boxarts")
+            val entries = ArrayList<Entry>(arr.length())
+            for (i in 0 until arr.length()) {
+                val j = arr.getJSONObject(i)
+                entries += Entry(j.optString("c"), j.optString("g"), "", j.optString("n"), j.optString("i"), j.optString("a"))
+            }
+            Index(entries, crcMap(o, entries))
+        }.getOrNull()?.also { boxIndex = it }
+    }
+
+    private fun crcMap(o: JSONObject, entries: List<Entry>): Map<String, Entry> {
+        val byCrc = HashMap<String, Entry>()
+        o.optJSONObject("crc")?.let { c ->
+            val it = c.keys()
+            while (it.hasNext()) { val k = it.next(); entries.getOrNull(c.optInt(k, -1))?.let { e -> byCrc[k.uppercase()] = e } }
+        }
+        return byCrc
+    }
+
+    // ── 照合 ─────────────────────────────────────────────
+
+    /**
+     * 名前の照合用の形：括弧書きを外し、空白と記号を除き、英字は小文字にする。
+     * geon の索引の norm と違い、日本語の文字は残す（日本語の名前のロムハックを名前で引くため）
+     */
+    private fun norm(s: String): String = s.replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), " ")
+        .replace("&", "and").lowercase()
+        .filter { it.isLetterOrDigit() }
+
+    /** ROM の先頭（ヘッダー）を読む */
+    private fun header(context: Context, e: RomStore.RomEntry): ByteArray? = runCatching {
+        val input: InputStream = e.file?.inputStream() ?: e.uri?.let { context.contentResolver.openInputStream(it) } ?: return null
+        val head = ByteArray(0x150)
+        input.use { var off = 0; while (off < head.size) { val n = it.read(head, off, head.size - off); if (n <= 0) break; off += n } }
+        head
+    }.getOrNull()
+
+    private fun code(head: ByteArray, from: Int): String? {
+        val s = String(head, from, 4, Charsets.US_ASCII)
+        return if (s.all { it in 'A'..'Z' || it in '0'..'9' }) s else null
+    }
+
+    /** 型番の候補（AGB-xxxx / CGB-xxxx / DMG-xxxx）。ヘッダーから決められなければ空 */
+    private fun releaseKeys(context: Context, e: RomStore.RomEntry, head: ByteArray?): List<String> {
+        head ?: return emptyList()
+        return if (Library.platformOf(RomStore(context), e) == 0) {
+            code(head, 0xAC)?.let { listOf("AGB-$it") } ?: emptyList()
+        } else {
+            // 新しい GB・GBC のソフトはヘッダーにゲームコードがある（新しいメーカーコード 0x33 のとき）。
+            // 索引の型番は CGB- と DMG- のどちらで載っているか分からないので両方見る
+            head.takeIf { (it[0x14B].toInt() and 0xFF) == 0x33 }?.let { code(it, 0x13F) }
+                ?.let { listOf("CGB-$it", "DMG-$it") } ?: emptyList()
+        }
+    }
+
+    /** どの地域の項目を先に使うか（ファイル名の地域 → 日本のソフトか → 端末の言語） */
+    private fun preferredRegion(context: Context, e: RomStore.RomEntry, name: String?): String? {
+        when (SlotArt.regionOf(name) ?: SlotArt.regionOf(e.name)) {
+            "jp" -> return "JPN"; "us" -> return "USA"; "eu" -> return "EUR"
+            "de" -> return "NOE"; "fr" -> return "FAH"
+        }
+        if (RomIdent.isJapan(context, e) == true) return "JPN"
+        if (context.resources.configuration.locales[0].language == "ja") return "JPN"
+        return null
+    }
+
+    private fun pick(entries: List<Entry>, region: String?): Entry? =
+        (if (region != null) entries.firstOrNull { it.region == region } else null) ?: entries.firstOrNull()
+
+    /**
+     * 名前で照合する（正規化した名前が一致、またはファイル名のほうが登録名を含む）。
+     * 登録名のほうがファイル名を含む形（短いファイル名への部分一致）は、別物の名前に当たることがあるので見ない。
+     * 短すぎる名前も誤爆するので見ない
+     */
+    private fun byName(entries: List<Entry>, names: List<String>, region: String?): Entry? {
+        for (n in names) {
+            val q = norm(n)
+            if (q.length < 4) continue
+            val hits = entries.filter { e ->
+                val t = norm(e.name)
+                t.length >= 4 && (t == q || q.contains(t))
+            }
+            if (hits.isNotEmpty()) return pick(hits, region)
+        }
+        return null
+    }
+
+    private fun findLabel(context: Context, e: RomStore.RomEntry, categories: List<String>): Entry? {
+        val idx = labels(context) ?: return null
+        val region = preferredRegion(context, e, BoxArt.datName(context, e))
+        // 1. CRC32（登録があれば、その ROM そのもの）
+        RomIdent.crc(context, e)?.uppercase()?.let { c -> idx.byCrc[c]?.takeIf { it.category in categories }?.let { return it } }
+        // 2. 型番（ヘッダーのゲームコードから）
+        val head = header(context, e)
+        for (k in releaseKeys(context, e, head)) {
+            for (cat in categories) pick(idx.entries.filter { it.category == cat && it.key == k }, region)?.let { return it }
+        }
+        // 3. 名前（種類の順に）
+        val names = listOfNotNull(BoxArt.datName(context, e), e.nameWithoutExtension)
+        for (cat in categories) byName(idx.entries.filter { it.category == cat }, names, region)?.let { return it }
+        return null
+    }
+
+    private fun findBox(context: Context, e: RomStore.RomEntry, categories: List<String>): Entry? {
+        val idx = boxarts(context) ?: return null
+        val region = preferredRegion(context, e, BoxArt.datName(context, e))
+        // 1. CRC32
+        RomIdent.crc(context, e)?.uppercase()?.let { c -> idx.byCrc[c]?.takeIf { it.category in categories }?.let { return it } }
+        // 2. 名前（種類の順に）
+        val names = listOfNotNull(BoxArt.datName(context, e), e.nameWithoutExtension)
+        for (cat in categories) byName(idx.entries.filter { it.category == cat }, names, region)?.let { return it }
+        return null
+    }
+
+    // ── 複数候補（custom / romhack）と選択 ──────────────────
+
+    /**
+     * そのゲームに合う項目を全部集める（findLabel と同じ当たりの付け方で、当たったものを全部）。
+     * 並びは、種類の順（引数���並び。自動の取得で試す順）に大分けし、その中では当たりの強さ
+     * （CRC → 型番 → 名前）、最後に索引の並び。
+     * CRC で当たった項目と同じ型番の項目も同じゲームの候補に入れる（作者違い・ダンプ違い）
+     */
+    private fun collectLabels(context: Context, e: RomStore.RomEntry, categories: List<String>): List<Entry> {
+        val idx = labels(context) ?: return emptyList()
+        val out = ArrayList<Entry>()
+        val seen = HashSet<String>()
+        fun add(en: Entry?) {
+            if (en != null && en.category in categories && seen.add(en.image)) out += en
+        }
+        // 1. CRC32
+        val crcHit = RomIdent.crc(context, e)?.uppercase()?.let { idx.byCrc[it] }
+        add(crcHit)
+        // 2. 型番（ヘッダーのゲームコードと、CRC で当たった項目の型番）
+        val keys = releaseKeys(context, e, header(context, e)).toMutableList()
+        crcHit?.key?.takeIf { it.isNotEmpty() && it !in keys }?.let { keys += it }
+        for (k in keys) for (en in idx.entries) if (en.key == k) add(en)
+        // 3. 名前
+        val names = listOfNotNull(BoxArt.datName(context, e), e.nameWithoutExtension)
+        for (n in names) {
+            val q = norm(n)
+            if (q.length < 4) continue
+            for (en in idx.entries) {
+                val t = norm(en.name)
+                if (t.length >= 4 && (t == q || q.contains(t))) add(en)
+            }
+        }
+        // 種類の順（引数の並び）に並べ直す（並べ替えは安定なので、種類の中の順は崩れない）
+        return out.sortedBy { categories.indexOf(it.category) }
+    }
+
+    /** ボックスアート版（CRC → 名前） */
+    private fun collectBox(context: Context, e: RomStore.RomEntry, categories: List<String>): List<Entry> {
+        val idx = boxarts(context) ?: return emptyList()
+        val out = ArrayList<Entry>()
+        val seen = HashSet<String>()
+        fun add(en: Entry?) {
+            if (en != null && en.category in categories && seen.add(en.image)) out += en
+        }
+        RomIdent.crc(context, e)?.uppercase()?.let { add(idx.byCrc[it]) }
+        val names = listOfNotNull(BoxArt.datName(context, e), e.nameWithoutExtension)
+        for (n in names) {
+            val q = norm(n)
+            if (q.length < 4) continue
+            for (en in idx.entries) {
+                val t = norm(en.name)
+                if (t.length >= 4 && (t == q || q.contains(t))) add(en)
+            }
+        }
+        return out.sortedBy { categories.indexOf(it.category) }
+    }
+
+    /** ラベルの候補（romhack → custom の順。選ぶ画面用。裏のスレッドで呼ぶ） */
+    fun labelCandidates(context: Context, e: RomStore.RomEntry): List<Candidate> =
+        collectLabels(context, e, listOf("romhack", "custom")).map { Candidate(it.category, it.author, it.name, it.image) }
+
+    /** ボックスアートの候補（romhack → custom の順。選ぶ画面用。裏のスレッドで呼ぶ） */
+    fun boxCandidates(context: Context, e: RomStore.RomEntry): List<Candidate> =
+        collectBox(context, e, listOf("romhack", "custom")).map { Candidate(it.category, it.author, it.name, it.image) }
+
+    // ── 選択の保存（ゲームごと） ────────────────────────────
+
+    private fun choicePrefs(context: Context) = context.getSharedPreferences("repo_art", Context.MODE_PRIVATE)
+
+    /** 選択のキー（kind は "label" か "box"） */
+    private fun choiceKey(store: RomStore, e: RomStore.RomEntry, kind: String) = kind + ":" + store.saveKey(e.name)
+
+    /** 保存してある選択（画像の道）。無ければ null */
+    private fun chosenImage(context: Context, store: RomStore, e: RomStore.RomEntry, kind: String): String? =
+        choicePrefs(context).getString(choiceKey(store, e, kind), null)
+
+    private fun setChoice(context: Context, store: RomStore, e: RomStore.RomEntry, kind: String, image: String) {
+        choicePrefs(context).edit().putString(choiceKey(store, e, kind), image).apply()
+    }
+
+    /** 候補の中から、保存してある選択があればそれを、無ければ先頭を使う */
+    private fun chosenOrFirst(cands: List<Entry>, chosen: String?): Entry? =
+        (if (chosen != null) cands.firstOrNull { it.image == chosen } else null) ?: cands.firstOrNull()
+
+    /** 候補の画像を、選ぶ画面に出すための PNG ファイルに用意する（裏のスレッドで呼ぶ） */
+    fun candidateThumb(cand: Candidate, out: File): Boolean = fetchImage(entryOf(cand), out)
+
+    /**
+     * 個別設定で選んだ置き場のラベルの保存先（カートリッジメニューだけが使う。
+     * ライブラリの行やウィジェットは読まないので、カスタムラベルはカートリッジ表示にだけ出る）
+     */
+    fun choiceLabelFile(store: RomStore, romName: String): File =
+        File(store.thumbFile(romName).parentFile, store.saveKey(romName) + ".labelrepo.png")
+
+    /** 選んだ置き場のラベルがあるか */
+    fun hasChoiceLabel(store: RomStore, romName: String): Boolean = choiceLabelFile(store, romName).exists()
+
+    /** 保存してある選択を消す（kind は "label" か "box"） */
+    fun clearChoice(context: Context, store: RomStore, e: RomStore.RomEntry, kind: String) {
+        choicePrefs(context).edit().remove(choiceKey(store, e, kind)).apply()
+    }
+
+    /**
+     * ラベルで選んだ候補を付ける（選択を保存し、選んだラベル専用の場所へ保存する。
+     * カートリッジメニューの表示だけがこのファイルを使う）
+     */
+    fun applyLabelCandidate(context: Context, store: RomStore, e: RomStore.RomEntry, cand: Candidate): Boolean {
+        setChoice(context, store, e, "label", cand.image)
+        val ok = fetchImage(entryOf(cand), choiceLabelFile(store, e.name))
+        if (ok) CartLabels.clearMiss(store, e.name)
+        return ok
+    }
+
+    /** ボックスアートで選んだ候補を付ける（選択を保存し、ボックスアートとして保存する） */
+    fun applyBoxCandidate(context: Context, store: RomStore, e: RomStore.RomEntry, cand: Candidate): Boolean {
+        setChoice(context, store, e, "box", cand.image)
+        val bytes = runCatching { download(BASE + cand.image, 20000) }.getOrNull() ?: return false
+        return BoxArt.saveFetched(context, store, e, bytes)
+    }
+
+    // ── 取得 ─────────────────────────────────────────────
+
+    /** ラベルを取ってきて保存する（既存の取得元の予備。裏のスレッドで呼ぶ）。取れたら true */
+    fun fetchLabel(context: Context, store: RomStore, e: RomStore.RomEntry): Boolean {
+        val out = BoxArt.labelFile(store, e.name)
+        if (out.exists()) return true
+        // 保存してある選択（romhack の候補）があれば、それを選んだラベル専用の場所へ入れる
+        // （カートリッジメニューだけが使う。自動のラベルの場所には混ぜない）
+        chosenImage(context, store, e, "label")?.let { img ->
+            collectLabels(context, e, listOf("romhack")).firstOrNull { it.image == img }
+                ?.let { return fetchImage(it, choiceLabelFile(store, e.name)) }
+        }
+        val entry = findLabel(context, e, listOf("romhack", "original")) ?: return false
+        return fetchImage(entry, out)
+    }
+
+    /** ボックスアートを取ってきて保存する（既存の取得元の予備。裏のスレッドで呼ぶ）。取れたら true */
+    fun fetchBox(context: Context, store: RomStore, e: RomStore.RomEntry): Boolean {
+        val out = BoxArt.file(store, e.name)
+        if (out.exists()) return true
+        // 保存してある選択（romhack の候補）があれば、それを先に使う
+        chosenImage(context, store, e, "box")?.let { img ->
+            collectBox(context, e, listOf("romhack")).firstOrNull { it.image == img }
+                ?.let { if (fetchImage(it, out)) return true }
+        }
+        val entry = findBox(context, e, listOf("romhack", "original")) ?: return false
+        return fetchImage(entry, out)
+    }
+
+    /** custom のラベル（CartLabels.fetch の最後で試す。既存の取得元より先には使わない） */
+    fun fetchCustomLabel(context: Context, store: RomStore, e: RomStore.RomEntry): Boolean {
+        val out = BoxArt.labelFile(store, e.name)
+        if (out.exists()) return true
+        val cands = collectLabels(context, e, listOf("custom"))
+        // 保存してある選択があれば、それを選んだラベル専用の場所へ入れる（カートリッジメニューだけが使う）
+        chosenImage(context, store, e, "label")?.let { img ->
+            cands.firstOrNull { it.image == img }?.let { return fetchImage(it, choiceLabelFile(store, e.name)) }
+        }
+        // 未選択のときは従来どおり（先頭の候補を自動のラベルの場所へ）
+        val entry = cands.firstOrNull() ?: return false
+        return fetchImage(entry, out)
+    }
+
+    /** custom のボックスアート（自動の取得の順番には入れていない。候補の確認と手動用） */
+    fun fetchCustomBox(context: Context, store: RomStore, e: RomStore.RomEntry): Boolean {
+        val out = BoxArt.file(store, e.name)
+        if (out.exists()) return true
+        val entry = chosenOrFirst(collectBox(context, e, listOf("custom")), chosenImage(context, store, e, "box")) ?: return false
+        return fetchImage(entry, out)
+    }
+
+    private fun fetchImage(entry: Entry, out: File): Boolean {
+        // 索引（置き場側のデータ）に「../」のような道が入っていても、置き場の外は読まない
+        if (entry.image.isBlank() || entry.image.contains("..")) return false
+        val bytes = runCatching { download(BASE + entry.image, 20000) }.getOrNull() ?: return false
+        return savePng(bytes, out)
+    }
+
+    /** 画像を本物の PNG にして保存する（表示側が拡張子どおりの形式で読むため、JPEG・WebP・AVIF も PNG に直す） */
+    private fun savePng(bytes: ByteArray, out: File): Boolean = runCatching {
+        val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            ?: runCatching { AvifDecode.decode(bytes) }.getOrNull() ?: return false
+        val big = maxOf(src.width, src.height)
+        val bmp = if (big > 1024) Bitmap.createScaledBitmap(src, src.width * 1024 / big, src.height * 1024 / big, true) else src
+        out.parentFile?.mkdirs()
+        val tmp = File(out.path + ".tmp")
+        tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        if (bmp !== src) src.recycle()
+        bmp.recycle()
+        if (!tmp.renameTo(out)) { out.delete(); tmp.renameTo(out) }
+        out.exists()
+    }.getOrDefault(false)
+
+    private fun download(url: String, readTimeout: Int): ByteArray? {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 8000
+        c.readTimeout = readTimeout
+        c.setRequestProperty("User-Agent", "mGBA-for-Android")
+        return try {
+            if (c.responseCode != 200) null else c.inputStream.use { s ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val n = s.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    if (out.size() > 32 * 1024 * 1024) return null
+                }
+                out.toByteArray()
+            }
+        } finally {
+            c.disconnect()
+        }
+    }
+}

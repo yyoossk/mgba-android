@@ -106,4 +106,10 @@
         <Preference app:key="saveProfiles" app:title="@string/pgm_saveProfiles_title" app:summary="@string/pgm_saveProfiles_summary" />
         <Preference app:key="saveEditor" app:title="@string/pgm_saveEditor_title" app:summary="@string/pgm_saveEditor_summary" />
     </PreferenceCategory>
+
+    <PreferenceCategory app:key="companionCat" app:title="@string/companion_cat_title">
+        <Preference app:key="companionMapInfo" app:title="@string/companion_map_title" app:persistent="false" />
+        <Preference app:key="companionPackInfo" app:title="@string/companion_pack_title" app:persistent="false" />
+        <SwitchPreferenceCompat app:key="companionWriteOk" app:title="@string/companion_write_ok_title" app:summary="@string/companion_write_ok_summary" app:defaultValue="false" />
+    </PreferenceCategory>
 </PreferenceScreen>

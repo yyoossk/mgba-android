@@ -1,0 +1,740 @@
+package com.mgba.emulator
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.text.Editable
+import android.text.TextWatcher
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * GBADuo 型パックの layout.json を Android の View で描く。
+ * ウィジェット（column/row/box/text/image/bar/list/tabs/pages/button/spacer/input）、
+ * バインディング（$path、{field}、{@index}、{ui.x}）、visibleIf / classIf / bindStyle、
+ * onClick（set / navigate / back / call / zoom）、style.css の適用に対応する。
+ * 描画は manifest.screen のデザイン座標で行い、全体を fit に合わせて拡大縮小する。
+ */
+class CompanionPackView(context: Context) : FrameLayout(context) {
+
+    /** Lua の actions を呼ぶときに Activity へ渡す（書き込み可否や事前セーブは Activity 側） */
+    var onCallAction: ((name: String, argsJson: String) -> String?)? = null
+
+    /** スクリプトへ渡す UI 状態（ページ選択・入力・ズーム等） */
+    val ui = mutableMapOf<String, Any?>()
+
+    private val stage = FrameLayout(context)
+    private var css: CompanionCss? = null
+    private var pack: CompanionPack? = null
+    private var root: Node? = null
+    private var designW = 538
+    private var designH = 468
+    private var fit = "contain"
+    private val bitmapCache = HashMap<String, Bitmap?>()
+    private var extraData = JSONObject()
+    private var lastData = JSONObject()
+    private val pageHistory = mutableMapOf<String, MutableList<String>>()
+    private var zoomView: ImageView? = null
+
+    init {
+        addView(stage, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+    }
+
+    fun bind(p: CompanionPack) {
+        pack = p
+        designW = p.screenWidth
+        designH = p.screenHeight
+        fit = p.screenFit
+        val landscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val cssText = p.styleFiles.joinToString("\n") { f -> runCatching { File(p.dir, f).readText() }.getOrDefault("") }
+        css = CompanionCss(cssText, landscape)
+        val layoutText = runCatching { File(p.dir, p.layoutFile).readText() }.getOrDefault("")
+        val layoutJson = runCatching { JSONObject(layoutText) }.getOrNull()
+        stage.removeAllViews()
+        bitmapCache.clear()
+        extraData = JSONObject()
+        pageHistory.clear()
+        ui.clear()
+        root = layoutJson?.let { Node(it, null).also { n -> stage.addView(n.view, LayoutParams(designW, designH)) } }
+        requestLayout()
+    }
+
+    /** パックの tick（values 読み取り + update()）を実行して表示へ反映する */
+    fun tick() {
+        val p = pack ?: return
+        val data = runCatching { p.tick(ui) }.getOrNull() ?: return
+        // extraData（call の戻り）を上に重ねる
+        val keys = extraData.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            data.put(k, extraData.get(k))
+        }
+        lastData = data
+        root?.applyData(data)
+        updateZoom()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w == 0 || h == 0) return
+        val sx = w.toFloat() / designW
+        val sy = h.toFloat() / designH
+        val s = if (fit == "cover") maxOf(sx, sy) else minOf(sx, sy)
+        stage.pivotX = 0f
+        stage.pivotY = 0f
+        stage.scaleX = s
+        stage.scaleY = s
+        val lp = stage.layoutParams as LayoutParams
+        lp.width = designW
+        lp.height = designH
+        lp.leftMargin = ((w - designW * s) / 2).toInt()
+        lp.topMargin = ((h - designH * s) / 2).toInt()
+        stage.layoutParams = lp
+    }
+
+    private fun updateZoom() {
+        val key = ui["__zoom"] as? String
+        if (key.isNullOrEmpty()) {
+            zoomView?.let { removeView(it) }
+            zoomView = null
+            return
+        }
+        val bmp = bitmapFor(key) ?: return
+        if (zoomView == null) {
+            zoomView = ImageView(context).apply {
+                setBackgroundColor(0xE6000000.toInt())
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                isClickable = true
+                setOnClickListener { ui["__zoom"] = null; updateZoom() }
+            }
+            addView(zoomView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        }
+        zoomView?.setImageBitmap(bmp)
+    }
+
+    private fun bitmapFor(key: String): Bitmap? {
+        if (bitmapCache.containsKey(key)) return bitmapCache[key]
+        val arr = runCatching { NativeLib.companionPackImage(key) }.getOrNull()
+        val bmp = if (arr != null && arr.size >= 2) {
+            val w = arr[0]
+            val h = arr[1]
+            if (w > 0 && h > 0 && arr.size >= 2 + w * h) {
+                Bitmap.createBitmap(arr, 2, w, w, h, Bitmap.Config.ARGB_8888)
+            } else null
+        } else null
+        bitmapCache[key] = bmp
+        return bmp
+    }
+
+    // ---------------- バインディング解決 ----------------
+
+    private fun resolvePath(path: String, ctx: Any?, data: JSONObject): Any? {
+        if (path.isEmpty()) return null
+        if (path.startsWith("ui.")) return ui[path.substring(3)]
+        if (path == "@index") return null
+        var cur: Any? = ctx
+        val parts = path.split('.')
+        // ctx（リスト項目など）に無ければ data から引き直す
+        fun walk(from: Any?): Any? {
+            var c = from
+            for (part in parts) {
+                c = when (c) {
+                    is JSONObject -> if (c.has(part)) c.get(part) else return null
+                    is JSONArray -> part.toIntOrNull()?.let { if (it in 0 until c.length()) c.get(it) else return null } ?: return null
+                    else -> return null
+                }
+            }
+            return c
+        }
+        return walk(cur) ?: walk(data)
+    }
+
+    private fun template(text: String, ctx: Any?, index: Int, data: JSONObject): String {
+        return Regex("\\{([^{}]+)\\}").replace(text) { m ->
+            val key = m.groupValues[1].trim()
+            when {
+                key == "@index" -> index.toString()
+                key.startsWith("ui.") -> ui[key.substring(3)]?.toString() ?: ""
+                else -> resolvePath(key, ctx, data)?.let { stringify(it) } ?: ""
+            }
+        }
+    }
+
+    private fun stringify(v: Any?): String = when (v) {
+        null, JSONObject.NULL -> ""
+        is Double -> if (v == Math.floor(v) && Math.abs(v) < 1e15) v.toLong().toString() else v.toString()
+        is Float -> if (v == Math.floor(v.toDouble())) v.toLong().toString() else v.toString()
+        else -> v.toString()
+    }
+
+    /** "$path" なら解決した値、"{...}" を含めばテンプレート展開、それ以外はそのまま */
+    private fun boundValue(raw: Any?, ctx: Any?, index: Int, data: JSONObject): Any? = when {
+        raw is String && raw.startsWith("$") -> resolvePath(raw.substring(1), ctx, data)
+        raw is String && raw.contains('{') -> template(raw, ctx, index, data)
+        else -> raw
+    }
+
+    private fun truthy(v: Any?): Boolean = when (v) {
+        null, JSONObject.NULL -> false
+        is Boolean -> v
+        is Number -> v.toDouble() != 0.0
+        is String -> v.isNotEmpty() && v != "false"
+        else -> true
+    }
+
+    private fun condition(cond: Any?, ctx: Any?, index: Int, data: JSONObject): Boolean = when (cond) {
+        is String -> truthy(boundValue(cond, ctx, index, data))
+        is Boolean -> cond
+        is JSONObject -> {
+            when {
+                cond.has("all") -> {
+                    val a = cond.getJSONArray("all")
+                    (0 until a.length()).all { condition(a.get(it), ctx, index, data) }
+                }
+                cond.has("any") -> {
+                    val a = cond.getJSONArray("any")
+                    (0 until a.length()).any { condition(a.get(it), ctx, index, data) }
+                }
+                cond.has("not") -> !condition(cond.get("not"), ctx, index, data)
+                cond.has("path") -> {
+                    val v = resolvePath(cond.getString("path"), ctx, data)
+                    val target = boundValue(cond.opt("value"), ctx, index, data)
+                    when {
+                        cond.has("equals") -> compareEq(v, boundValue(cond.get("equals"), ctx, index, data))
+                        cond.has("notEquals") -> !compareEq(v, boundValue(cond.get("notEquals"), ctx, index, data))
+                        cond.has("gt") -> numOf(v) > numOf(boundValue(cond.get("gt"), ctx, index, data))
+                        cond.has("gte") -> numOf(v) >= numOf(boundValue(cond.get("gte"), ctx, index, data))
+                        cond.has("lt") -> numOf(v) < numOf(boundValue(cond.get("lt"), ctx, index, data))
+                        cond.has("lte") -> numOf(v) <= numOf(boundValue(cond.get("lte"), ctx, index, data))
+                        else -> truthy(v)
+                    }.let { if (target != null && !cond.has("equals") && !cond.has("notEquals") && !cond.has("gt") && !cond.has("gte") && !cond.has("lt") && !cond.has("lte")) compareEq(v, target) else it }
+                }
+                else -> true
+            }
+        }
+        else -> true
+    }
+
+    private fun compareEq(a: Any?, b: Any?): Boolean {
+        if (a is Number && b is Number) return a.toDouble() == b.toDouble()
+        if (a is Number && b is String) return a.toDouble() == (b.toDoubleOrNull() ?: Double.NaN)
+        if (a is String && b is Number) return (a.toDoubleOrNull() ?: Double.NaN) == b.toDouble()
+        return stringify(a) == stringify(b)
+    }
+
+    private fun numOf(v: Any?): Double = when (v) {
+        is Number -> v.toDouble()
+        is String -> v.toDoubleOrNull() ?: 0.0
+        is Boolean -> if (v) 1.0 else 0.0
+        else -> 0.0
+    }
+
+    // ---------------- ノード ----------------
+
+    inner class Node(val spec: JSONObject, val parent: Node?) {
+        val type: String = spec.optString("type", "box")
+        val id: String? = spec.optString("id").ifEmpty { null }
+        val baseClasses: Set<String> = spec.optString("class").split(' ').filter { it.isNotEmpty() }.toSet()
+        var activeClasses: Set<String> = baseClasses
+        var view: View
+        val children = mutableListOf<Node>()
+        var itemCtx: Any? = null
+        var itemIndex: Int = -1
+        private var lastStyle: Map<String, String> = emptyMap()
+        private var barFill: View? = null
+        private var barSpacer: View? = null
+        private var applying = false
+
+        init {
+            view = createView()
+            val kids = spec.optJSONArray("children")
+            if (kids != null && type != "list") {
+                for (i in 0 until kids.length()) {
+                    val childSpec = kids.optJSONObject(i) ?: continue
+                    val child = Node(childSpec, this)
+                    children += child
+                    addChildView(child)
+                }
+            }
+            if (type == "button" || spec.has("onClick")) {
+                view.isClickable = true
+                view.setOnClickListener { handleClick() }
+            }
+            if (type == "input") setupInput()
+        }
+
+        private fun createView(): View {
+            val c = context
+            return when (type) {
+                "column" -> LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+                "row" -> LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
+                "list" -> LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+                "pages", "tabs" -> FrameLayout(c)
+                "text" -> TextView(c).apply { setTextColor(Color.WHITE); setTextSize(TypedValue.COMPLEX_UNIT_PX, 28f) }
+                "button" -> TextView(c).apply {
+                    setTextColor(Color.WHITE)
+                    setTextSize(TypedValue.COMPLEX_UNIT_PX, 28f)
+                    gravity = Gravity.CENTER
+                    isClickable = true
+                }
+                "image" -> ImageView(c).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+                "bar" -> {
+                    val track = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
+                    barFill = View(c)
+                    barSpacer = View(c)
+                    track.addView(barFill, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0f))
+                    track.addView(barSpacer, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+                    track
+                }
+                "input" -> EditText(c).apply {
+                    setTextColor(Color.WHITE)
+                    setTextSize(TypedValue.COMPLEX_UNIT_PX, 28f)
+                    setSingleLine(true)
+                }
+                "spacer" -> View(c)
+                else -> FrameLayout(c) // box など
+            }
+        }
+
+        private fun addChildView(child: Node) {
+            when (val v = view) {
+                is LinearLayout -> v.addView(child.view, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                is FrameLayout -> v.addView(child.view, FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+                else -> Unit
+            }
+        }
+
+        fun ctx(data: JSONObject): Any? = itemCtx ?: parent?.ctx(data) ?: data
+
+        private fun ancestors(): List<Triple<String, String?, Set<String>>> {
+            val out = mutableListOf<Triple<String, String?, Set<String>>>()
+            var p = parent
+            while (p != null) {
+                out += Triple(p.type, p.id, p.activeClasses)
+                p = p.parent
+            }
+            return out
+        }
+
+        fun applyData(data: JSONObject) {
+            if (applying) return
+            applying = true
+            try {
+                val ctx = ctx(data)
+                // visibleIf
+                if (spec.has("visibleIf")) {
+                    view.visibility = if (condition(spec.get("visibleIf"), ctx, itemIndex, data)) View.VISIBLE else View.GONE
+                    if (view.visibility == View.GONE) return
+                }
+                // classIf
+                spec.optJSONObject("classIf")?.let { ci ->
+                    val now = baseClasses.toMutableSet()
+                    val keys = ci.keys()
+                    while (keys.hasNext()) {
+                        val cls = keys.next()
+                        if (condition(ci.get(cls), ctx, itemIndex, data)) now += cls
+                    }
+                    activeClasses = now
+                }
+                applyStyle(data, ctx)
+                when (type) {
+                    "text", "button" -> {
+                        val raw = if (spec.has("text")) spec.get("text") else spec.opt("value")
+                        (view as TextView).text = stringify(boundValue(raw, ctx, itemIndex, data))
+                    }
+                    "image" -> {
+                        val raw = spec.opt("src") ?: spec.opt("value")
+                        val key = stringify(boundValue(raw, ctx, itemIndex, data))
+                        if (key.startsWith("gfx:")) (view as ImageView).setImageBitmap(bitmapFor(key))
+                    }
+                    "bar" -> {
+                        val v = numOf(boundValue(spec.opt("value"), ctx, itemIndex, data))
+                        val max = numOf(boundValue(spec.opt("max"), ctx, itemIndex, data)).takeIf { it > 0 } ?: 100.0
+                        val frac = (v / max).coerceIn(0.0, 1.0).toFloat()
+                        (barFill?.layoutParams as? LinearLayout.LayoutParams)?.weight = frac * 1000f
+                        (barSpacer?.layoutParams as? LinearLayout.LayoutParams)?.weight = (1f - frac) * 1000f
+                        barFill?.requestLayout()
+                    }
+                    "list" -> applyList(data)
+                    "pages", "tabs" -> {
+                        val key = spec.optString("state", "page")
+                        val current = ui[key] as? String ?: children.firstOrNull()?.id
+                        for (child in children) {
+                            child.view.visibility = if (child.id == current || (current == null)) View.VISIBLE else View.GONE
+                        }
+                    }
+                    "input" -> {
+                        val et = view as EditText
+                        if (!et.hasFocus()) {
+                            val key = inputKey()
+                            val now = ui[key]?.toString() ?: ""
+                            if (et.text.toString() != now) et.setText(now)
+                        }
+                    }
+                }
+                for (child in children) {
+                    if (type == "pages" || type == "tabs") {
+                        // 非表示ページも状態は更新する（入力値などが消えないように）
+                        child.applyData(data)
+                    } else {
+                        child.applyData(data)
+                    }
+                }
+            } finally {
+                applying = false
+            }
+        }
+
+        private fun applyList(data: JSONObject) {
+            val container = view as LinearLayout
+            val items = boundValue(spec.opt("items"), ctx(data), itemIndex, data)
+            val arr: List<Any?> = when (items) {
+                is JSONArray -> (0 until items.length()).map { items.get(it) }
+                else -> emptyList()
+            }
+            if (arr.size != children.size) {
+                container.removeAllViews()
+                children.clear()
+                val template = spec.optJSONArray("children") ?: JSONArray()
+                arr.forEachIndexed { index, item ->
+                    for (t in 0 until template.length()) {
+                        val childSpec = template.optJSONObject(t) ?: continue
+                        val child = Node(childSpec, this)
+                        child.itemCtx = item
+                        child.itemIndex = index
+                        children += child
+                        addChildView(child)
+                    }
+                }
+            } else {
+                var ci = 0
+                val perItem = children.size / maxOf(1, arr.size)
+                arr.forEachIndexed { index, item ->
+                    for (k in 0 until perItem) {
+                        if (ci < children.size) {
+                            children[ci].itemCtx = item
+                            children[ci].itemIndex = index
+                            ci++
+                        }
+                    }
+                }
+            }
+            for (child in children) child.applyData(data)
+        }
+
+        private fun inputKey(): String {
+            spec.optString("bind").takeIf { it.isNotEmpty() }?.let { return it }
+            val v = spec.optString("value")
+            if (v.startsWith("{ui.")) return v.removePrefix("{ui.").removeSuffix("}")
+            return "input"
+        }
+
+        private fun setupInput() {
+            val et = view as EditText
+            et.addTextChangedListener(object : TextWatcher {
+                override fun afterTextChanged(s: Editable?) {
+                    if (!applying) ui[inputKey()] = s?.toString() ?: ""
+                }
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            })
+        }
+
+        // ---------------- スタイル ----------------
+
+        private fun applyStyle(data: JSONObject, ctx: Any?) {
+            val engine = css ?: return
+            var style = engine.styleFor(type, id, activeClasses, ancestors())
+            // bindStyle（値で決まるスタイル）を重ねる
+            spec.optJSONObject("bindStyle")?.let { bs ->
+                val merged = style.toMutableMap()
+                val keys = bs.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    merged[k] = stringify(boundValue(bs.get(k), ctx, itemIndex, data))
+                }
+                style = merged
+            }
+            // インライン style（文字列 "a: b; c: d" またはオブジェクト）
+            when (val inline = spec.opt("style")) {
+                is String -> {
+                    val merged = style.toMutableMap()
+                    for (part in inline.split(';')) {
+                        val colon = part.indexOf(':')
+                        if (colon > 0) merged[part.substring(0, colon).trim().lowercase()] = part.substring(colon + 1).trim()
+                    }
+                    style = merged
+                }
+                is JSONObject -> {
+                    val merged = style.toMutableMap()
+                    val keys = inline.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        merged[k] = stringify(boundValue(inline.get(k), ctx, itemIndex, data))
+                    }
+                    style = merged
+                }
+            }
+            if (style == lastStyle && type != "bar") return
+            lastStyle = style
+            val resolved = style.mapValues { (_, v) -> engine.resolveVars(v) }
+            applyBoxStyle(resolved)
+            applyTextStyle(resolved)
+            applyLayoutParams(resolved)
+        }
+
+        private fun backgroundDrawable(style: Map<String, String>): GradientDrawable? {
+            var color: Int? = null
+            var gradient: Pair<Int, Int>? = null
+            val bg = style["background"] ?: style["background-color"]
+            if (bg != null) {
+                val g = Regex("linear-gradient\\(([^)]*)\\)").find(bg)
+                if (g != null) {
+                    val colors = Regex("#[0-9a-fA-F]{3,8}|rgba?\\([^)]*\\)|[a-zA-Z]+")
+                        .findAll(g.groupValues[1]).map { it.value }
+                        .filter { !it.matches(Regex("(to|top|bottom|left|right|deg|[0-9.]+%)")) }
+                        .mapNotNull { CompanionCss.parseColor(it) }.toList()
+                    if (colors.size >= 2) gradient = colors.first() to colors.last()
+                } else {
+                    color = CompanionCss.parseColor(bg)
+                }
+            }
+            var borderColor: Int? = null
+            var borderWidth = 0f
+            style["border"]?.let { b ->
+                if (b.trim() != "none") {
+                    val parts = b.trim().split(Regex("\\s+"))
+                    for (p in parts) {
+                        CompanionCss.parseLength(p)?.let { borderWidth = it.first }
+                        CompanionCss.parseColor(p)?.let { borderColor = it }
+                    }
+                }
+            }
+            style["border-color"]?.let { CompanionCss.parseColor(it)?.let { c -> borderColor = c } }
+            style["border-width"]?.let { CompanionCss.parseLength(it)?.let { w -> borderWidth = w.first } }
+            val radius = style["border-radius"]?.let { CompanionCss.parseLength(it)?.first } ?: 0f
+            if (color == null && gradient == null && borderColor == null && radius == 0f) return null
+            val d = GradientDrawable()
+            if (gradient != null) {
+                d.orientation = GradientDrawable.Orientation.TOP_BOTTOM
+                d.colors = intArrayOf(gradient.first, gradient.second)
+            } else if (color != null) {
+                d.setColor(color)
+            }
+            if (borderColor != null && borderWidth > 0f) d.setStroke(borderWidth.toInt().coerceAtLeast(1), borderColor!!)
+            if (radius > 0f) d.cornerRadius = radius
+            return d
+        }
+
+        private fun applyBoxStyle(style: Map<String, String>) {
+            backgroundDrawable(style)?.let { view.background = it }
+                ?: run { if (style.containsKey("background") || style.containsKey("background-color")) view.background = null }
+            style["opacity"]?.toFloatOrNull()?.let { view.alpha = it }
+            // padding
+            val pad = parseBox(style["padding"])
+            val pl = style["padding-left"]?.let { CompanionCss.parseLength(it)?.first } ?: pad?.get(3)
+            val pt = style["padding-top"]?.let { CompanionCss.parseLength(it)?.first } ?: pad?.get(0)
+            val pr = style["padding-right"]?.let { CompanionCss.parseLength(it)?.first } ?: pad?.get(1)
+            val pb = style["padding-bottom"]?.let { CompanionCss.parseLength(it)?.first } ?: pad?.get(2)
+            if (pl != null && pt != null && pr != null && pb != null) {
+                view.setPadding(pl.toInt(), pt.toInt(), pr.toInt(), pb.toInt())
+            }
+            if (view is LinearLayout) {
+                val lin = view as LinearLayout
+                val dir = style["flex-direction"]
+                if (dir != null) lin.orientation = if (dir == "row") LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+                when (style["justify-content"]) {
+                    "center" -> lin.gravity = if (lin.orientation == LinearLayout.VERTICAL) Gravity.CENTER_VERTICAL else Gravity.CENTER_HORIZONTAL
+                    "end", "flex-end" -> lin.gravity = if (lin.orientation == LinearLayout.VERTICAL) Gravity.BOTTOM else Gravity.END
+                    "start", "flex-start" -> lin.gravity = if (lin.orientation == LinearLayout.VERTICAL) Gravity.TOP else Gravity.START
+                }
+                // gap: 子の間隔（先頭以外の margin）
+                style["gap"]?.let { CompanionCss.parseLength(it)?.first }?.let { gap ->
+                    for (i in 1 until lin.childCount) {
+                        val child = lin.getChildAt(i)
+                        (child.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                            if (lin.orientation == LinearLayout.VERTICAL) lp.topMargin = gap.toInt() else lp.leftMargin = gap.toInt()
+                            child.layoutParams = lp
+                        }
+                    }
+                }
+            }
+            if (type == "bar") {
+                style["background"]?.let { CompanionCss.parseColor(it)?.let { c -> view.setBackgroundColor(c) } }
+                // フィルの色は .fill 向け規則か、bar 自身の color から取る
+                val fillStyle = css?.styleFor("fill", null, setOf("fill"), ancestors() + Triple(type, id, activeClasses))
+                val fillColor = fillStyle?.get("background")?.let { CompanionCss.parseColor(it) }
+                    ?: fillStyle?.get("background-color")?.let { CompanionCss.parseColor(it) }
+                    ?: style["color"]?.let { CompanionCss.parseColor(it) }
+                fillColor?.let { barFill?.setBackgroundColor(it) }
+                style["height"]?.let { CompanionCss.parseLength(it)?.first }?.let { h ->
+                    (view.layoutParams as? ViewGroup.LayoutParams)?.let { it.height = h.toInt() }
+                }
+            }
+        }
+
+        private fun parseBox(raw: String?): List<Float>? {
+            if (raw == null) return null
+            val nums = raw.trim().split(Regex("\\s+")).mapNotNull { CompanionCss.parseLength(it)?.first }
+            return when (nums.size) {
+                1 -> listOf(nums[0], nums[0], nums[0], nums[0])
+                2 -> listOf(nums[0], nums[1], nums[0], nums[1])
+                3 -> listOf(nums[0], nums[1], nums[2], nums[1])
+                4 -> nums
+                else -> null
+            }
+        }
+
+        private fun applyTextStyle(style: Map<String, String>) {
+            val tv = view as? TextView ?: return
+            style["color"]?.let { CompanionCss.parseColor(it)?.let { c -> tv.setTextColor(c) } }
+            style["font-size"]?.let { CompanionCss.parseLength(it)?.first?.let { s -> tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, s) } }
+            style["font-weight"]?.let { w ->
+                tv.typeface = if (w == "bold" || (w.toIntOrNull() ?: 0) >= 600) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            }
+            when (style["text-align"]) {
+                "center" -> tv.gravity = Gravity.CENTER
+                "right", "end" -> tv.gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                "left", "start" -> tv.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            }
+        }
+
+        private fun applyLayoutParams(style: Map<String, String>) {
+            val lp = view.layoutParams ?: return
+            val parentView = parent?.view
+            var changed = false
+            fun setW(w: Int) { if (lp.width != w) { lp.width = w; changed = true } }
+            fun setH(h: Int) { if (lp.height != h) { lp.height = h; changed = true } }
+            style["width"]?.let { raw ->
+                CompanionCss.parseLength(raw)?.let { (num, pct) ->
+                    if (!pct) setW(num.toInt())
+                }
+            }
+            style["height"]?.let { raw ->
+                CompanionCss.parseLength(raw)?.let { (num, pct) ->
+                    if (!pct) setH(num.toInt())
+                }
+            }
+            spec.opt("width")?.let { if (it is Number) setW(it.toInt()) }
+            spec.opt("height")?.let { if (it is Number) setH(it.toInt()) }
+            if (type == "spacer") {
+                spec.optInt("size", 0).takeIf { it > 0 }?.let { s ->
+                    if (parentView is LinearLayout && parentView.orientation == LinearLayout.VERTICAL) setH(s) else setW(s)
+                }
+            }
+            // flex（LinearLayout の主軸方向の weight）
+            val flex = style["flex"]?.toFloatOrNull() ?: spec.optDouble("flex", Double.NaN).takeIf { !it.isNaN() }?.toFloat()
+            if (lp is LinearLayout.LayoutParams && flex != null) {
+                if (lp.weight != flex) { lp.weight = flex; changed = true }
+                if (parentView is LinearLayout) {
+                    if (parentView.orientation == LinearLayout.VERTICAL && lp.height != 0) { lp.height = 0; changed = true }
+                    if (parentView.orientation == LinearLayout.HORIZONTAL && lp.width != 0) { lp.width = 0; changed = true }
+                }
+            }
+            // margin
+            val mar = parseBox(style["margin"])
+            if (mar != null && lp is ViewGroup.MarginLayoutParams) {
+                lp.setMargins(mar[3].toInt(), mar[0].toInt(), mar[1].toInt(), mar[2].toInt())
+                changed = true
+            }
+            if (changed) view.layoutParams = lp
+        }
+
+        // ---------------- onClick ----------------
+
+        private fun handleClick() {
+            val raw = spec.opt("onClick") ?: return
+            val actions: List<JSONObject> = when (raw) {
+                is JSONObject -> listOf(raw)
+                is JSONArray -> (0 until raw.length()).mapNotNull { raw.optJSONObject(it) }
+                else -> emptyList()
+            }
+            val ctx = ctx(lastData)
+            for (action in actions) runAction(action, ctx)
+        }
+
+        private fun runAction(action: JSONObject, ctx: Any?) {
+            val data = lastData
+            when {
+                action.has("set") -> {
+                    val set = action.getJSONObject("set")
+                    val keys = set.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        ui[k] = boundValue(set.get(k), ctx, itemIndex, data)
+                    }
+                }
+                action.has("navigate") -> {
+                    val nav = action.get("navigate")
+                    val (stateKey, to) = when (nav) {
+                        is String -> (findPages()?.spec?.optString("state", "page") ?: "page") to nav
+                        is JSONObject -> (nav.optString("state").ifEmpty { findPages()?.spec?.optString("state", "page") ?: "page" }) to
+                            stringify(boundValue(nav.opt("to") ?: nav.opt("page"), ctx, itemIndex, data))
+                        else -> "page" to ""
+                    }
+                    if (to.isNotEmpty()) {
+                        val cur = ui[stateKey] as? String
+                        if (cur != null && cur != to) {
+                            pageHistory.getOrPut(stateKey) { mutableListOf() }.add(cur)
+                        }
+                        ui[stateKey] = to
+                    }
+                }
+                action.has("back") -> {
+                    val pages = findPages()
+                    val stateKey = pages?.spec?.optString("state", "page") ?: "page"
+                    val hist = pageHistory[stateKey]
+                    if (!hist.isNullOrEmpty()) ui[stateKey] = hist.removeAt(hist.size - 1)
+                    else pages?.children?.firstOrNull()?.id?.let { ui[stateKey] = it }
+                }
+                action.has("call") -> {
+                    val name = action.getString("call")
+                    val args = JSONArray()
+                    action.optJSONArray("args")?.let { a ->
+                        for (i in 0 until a.length()) args.put(boundValue(a.get(i), ctx, itemIndex, data))
+                    }
+                    val result = onCallAction?.invoke(name, args.toString())
+                    if (result != null) {
+                        runCatching { JSONObject(result) }.getOrNull()?.let { r ->
+                            val keys = r.keys()
+                            while (keys.hasNext()) {
+                                val k = keys.next()
+                                extraData.put(k, r.get(k))
+                            }
+                        }
+                    }
+                }
+                action.has("zoom") -> {
+                    val key = stringify(boundValue(action.get("zoom"), ctx, itemIndex, data))
+                    ui["__zoom"] = if (ui["__zoom"] == key) null else key
+                    updateZoom()
+                }
+            }
+            // クリック後は即座に再描画（ページ切替など）
+            root?.applyData(lastData)
+        }
+
+        private fun findPages(): Node? {
+            var n: Node? = this
+            while (n != null) {
+                if (n.type == "pages" || n.type == "tabs") return n
+                n = n.parent
+            }
+            return null
+        }
+    }
+}

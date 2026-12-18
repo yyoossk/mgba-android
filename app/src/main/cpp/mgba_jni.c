@@ -3755,6 +3755,65 @@ static struct VFile* ownedRomVFile(void* mem, size_t size) {
 	return &vf->d;
 }
 
+/* IPS かどうかを先頭のマジックで見る（本家の loadPatchIPS と同じ判定）。
+ * UPS・BPS の適用は読み位置を引き継ぐので、位置は保存して戻す */
+static bool patchIsIps(struct VFile* vf) {
+	off_t pos = vf->seek(vf, 0, SEEK_CUR);
+	char magic[5];
+	bool ok = vf->seek(vf, 0, SEEK_SET) == 0 && vf->read(vf, magic, 5) == 5 &&
+		memcmp(magic, "PATCH", 5) == 0;
+	if (pos >= 0) {
+		vf->seek(vf, pos, SEEK_SET);
+	}
+	return ok;
+}
+
+/* IPS のレコードを走査して、必要な出力の大きさを求める。
+ * 本家コアの IPS 用 outputSize は常に 16MiB 固定なので、そのままでは 16MiB より
+ * 大きい ROM の後ろが切り捨てられる。アプリ側の PatchEngine と同じ規則
+ * （元の大きさと最大レコード終端の大きい方）にそろえる。
+ * 途中で読めなくなったら、そこまでの値で返す（従来の大きさより小さくはならない） */
+static size_t ipsOutputSize(struct VFile* vf, size_t inSize, size_t coreSize) {
+	size_t need = coreSize > inSize ? coreSize : inSize;
+	if (vf->seek(vf, 5, SEEK_SET) != 5) {
+		return need;
+	}
+	while (true) {
+		uint8_t head[3];
+		if (vf->read(vf, head, 3) != 3) {
+			break;
+		}
+		if (head[0] == 'E' && head[1] == 'O' && head[2] == 'F') {
+			break;
+		}
+		uint32_t offset = ((uint32_t) head[0] << 16) | ((uint32_t) head[1] << 8) | (uint32_t) head[2];
+		uint8_t lenBuf[2];
+		if (vf->read(vf, lenBuf, 2) != 2) {
+			break;
+		}
+		uint32_t len = ((uint32_t) lenBuf[0] << 8) | (uint32_t) lenBuf[1];
+		if (len == 0) {
+			/* RLE：回数2バイト＋値1バイト */
+			uint8_t rle[3];
+			if (vf->read(vf, rle, 3) != 3) {
+				break;
+			}
+			len = ((uint32_t) rle[0] << 8) | (uint32_t) rle[1];
+			if (offset + len > need) {
+				need = offset + len;
+			}
+		} else {
+			if (offset + len > need) {
+				need = offset + len;
+			}
+			if (vf->seek(vf, (off_t) len, SEEK_CUR) < 0) {
+				break;
+			}
+		}
+	}
+	return need;
+}
+
 /* パッチを順番に当てた ROM をメモリ上に作る（複数パッチ対応） */
 static struct VFile* buildPatchedRom(const char* romPath, char** patches, int patchCount) {
 	size_t size = 0;
@@ -3775,6 +3834,10 @@ static struct VFile* buildPatchedRom(const char* romPath, char** patches, int pa
 			continue;
 		}
 		size_t outSize = patch.outputSize(&patch, size);
+		if (patchIsIps(pvf)) {
+			/* IPS の出力サイズは本家コアが 16MiB 固定で返すため、大きい ROM 用に直す */
+			outSize = ipsOutputSize(pvf, size, outSize);
+		}
 		void* out = malloc(outSize);
 		if (out && patch.applyPatch(&patch, rom, size, out, outSize)) {
 			free(rom);
@@ -5875,6 +5938,7 @@ JNIEXPORT jobjectArray JNICALL JNI_FN(getGbPaletteNames)(JNIEnv* env, jclass cla
 /* 追加機能 */
 #include "features.c"
 #include "extras.c"
+#include "companion.c"
 #include "perf.c"
 #include "latency.c"
 #include "compat.c"

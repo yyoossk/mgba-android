@@ -273,9 +273,22 @@ class GameMenuActivity : AppCompatActivity() {
             .show()
     }
 
-    /** カートリッジのラベル（取ってくる／画像から選ぶ）。自分で選んだものがあるときは、自動取得に戻すこともできる */
+    /**
+     * カートリッジのラベル（取ってくる／画像から選ぶ）。自分で選んだものがあるときは、自動取得に戻すこともできる。
+     * 自前置き場（mgba-art-labels）の候補が複数あるときは、「置き場から選ぶ」も出す（候補の確認は裏でしてから窓を出す）
+     */
     private fun chooseCartLabel(e: RomStore.RomEntry) {
-        val custom = BoxArt.labelUserFile(store, e.name).exists()
+        io.execute {
+            val repoCands = runCatching { RepoArt.labelCandidates(applicationContext, e) }.getOrDefault(emptyList())
+            runOnUiThread {
+                if (finished || isFinishing) return@runOnUiThread
+                showCartLabelMenu(e, repoCands)
+            }
+        }
+    }
+
+    private fun showCartLabelMenu(e: RomStore.RomEntry, repoCands: List<RepoArt.Candidate>) {
+        val custom = BoxArt.labelUserFile(store, e.name).exists() || RepoArt.hasChoiceLabel(store, e.name)
         val items = ArrayList<Pair<String, () -> Unit>>()
         items += getString(R.string.label_fetch) to { fetchCartLabel(e) }
         items += getString(R.string.label_pick) to {
@@ -285,9 +298,14 @@ class GameMenuActivity : AppCompatActivity() {
         items += getString(R.string.art_url) to {
             ArtPicker.showUrlInput(this) { url -> applyUrlLabel(e, url) }
         }
+        // 候補が複数あるときだけ（1つだけのときは今までと見た目を変えない）
+        if (repoCands.size >= 2) items += getString(R.string.repo_art_choose) to { pickRepoLabel(e, repoCands) }
         if (custom) items += getString(R.string.label_revert) to {
-            // 自分で選んだものを消して、自動で取ってきたものに戻す（無ければ次に探し直す）
+            // 自分で選んだものを消して、自動で取ってきたものに戻す（無ければ次に探し直す）。
+            // 置き場から選んだラベルと、その選択の保存も一緒に消す
             BoxArt.labelUserFile(store, e.name).delete()
+            RepoArt.choiceLabelFile(store, e.name).delete()
+            RepoArt.clearChoice(applicationContext, store, e, "label")
             CartLabels.clearMiss(store, e.name)
             Toast.makeText(this, R.string.label_reverted, Toast.LENGTH_SHORT).show()
             close(result(ACTION_UPDATE).putExtra(RESULT_LABEL, true))
@@ -297,6 +315,54 @@ class GameMenuActivity : AppCompatActivity() {
             .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    /**
+     * 自前置き場の候補（custom / romhack）からラベルを選んでもらう。
+     * 小さい画像と作者名で並べ、選んだものを付ける（選択はゲームごとに保存され、以降の自動の取得でも使われる）
+     */
+    private fun pickRepoLabel(e: RomStore.RomEntry, cands: List<RepoArt.Candidate>) {
+        busy = true
+        Toast.makeText(this, R.string.label_fetching, Toast.LENGTH_SHORT).show()
+        io.execute {
+            val dir = java.io.File(cacheDir, "artpick").apply { mkdirs() }
+            val got = ArrayList<Pair<RepoArt.Candidate, java.io.File>>()
+            for ((i, c) in cands.withIndex()) {
+                val f = java.io.File(dir, "repolabel_" + i + ".png")
+                if (runCatching { RepoArt.candidateThumb(c, f) }.getOrDefault(false)) got += c to f
+            }
+            runOnUiThread {
+                if (finished || isFinishing) return@runOnUiThread
+                if (got.size >= 2) {
+                    ArtPicker.show(this, getString(R.string.artpick_label_title),
+                        got.map { ArtPicker.Item(it.second, it.first.caption) },
+                        onCancel = { close() }) { which ->
+                        applyRepoLabel(e, got[which].first)
+                    }
+                } else {
+                    busy = false
+                    Toast.makeText(this, getString(R.string.label_done, 0, 1), Toast.LENGTH_LONG).show()
+                    close()
+                }
+            }
+        }
+    }
+
+    /** 置き場の候補から選んだラベルを付ける（自分で選んだラベルとして保存し、選択も保存する） */
+    private fun applyRepoLabel(e: RomStore.RomEntry, cand: RepoArt.Candidate) {
+        io.execute {
+            val ok = runCatching { RepoArt.applyLabelCandidate(applicationContext, store, e, cand) }.getOrDefault(false)
+            runOnUiThread {
+                busy = false
+                if (ok) {
+                    Toast.makeText(this, R.string.label_set, Toast.LENGTH_SHORT).show()
+                    close(result(ACTION_UPDATE).putExtra(RESULT_LABEL, true))
+                } else {
+                    Toast.makeText(this, getString(R.string.label_done, 0, 1), Toast.LENGTH_LONG).show()
+                    close()
+                }
+            }
+        }
     }
 
     /**

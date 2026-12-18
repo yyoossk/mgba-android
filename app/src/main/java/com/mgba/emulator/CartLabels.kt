@@ -299,9 +299,11 @@ object CartLabels {
         runCatching { missFile(store, romName).delete() }
     }
 
-    /** 自動で探しに行くか：まだ無くて、最近（7日以内）探して見つからなかったのでもない */
+    /** 自動で探しに行くか：まだ無くて、最近（7日以内）探して見つからなかったのでもない。
+     *  個別設定で選んだ置き場のラベルがあるときも探しに行かない（その選択がカートリッジ表示に出る） */
     fun shouldTry(store: RomStore, romName: String): Boolean {
         if (BoxArt.labelFile(store, romName).exists()) return false
+        if (RepoArt.hasChoiceLabel(store, romName)) return false
         val m = missFile(store, romName)
         return !m.exists() || System.currentTimeMillis() - m.lastModified() > WEEK
     }
@@ -310,6 +312,8 @@ object CartLabels {
     fun fetch(context: Context, store: RomStore, e: RomStore.RomEntry): Boolean {
         val out = BoxArt.labelFile(store, e.name)
         if (out.exists()) return true
+        // 個別設定で選んだ置き場のラベルがあるときは、それがカートリッジ表示に出るので探し直さない
+        if (RepoArt.hasChoiceLabel(store, e.name)) return true
         val ok = runCatching {
             val dn = BoxArt.datName(context, e)
             // まず geon のラベル集から取る（CRC32・型番で引く。索引は libretro-database の型番の表から
@@ -326,6 +330,11 @@ object CartLabels {
             val slot = if (crcOf(context, e)?.uppercase() in SLOT_LABEL_IS_BOX) null
                 else runCatching { SlotArt.label(context, e, SlotArt.regionOf(dn ?: e.name)) }.getOrNull()
             if (slot != null && SlotArt.savePng(slot, out)) return@runCatching true
+            // geon にも slot. にも無いときは、自前の画像置き場（mgba-art-labels）から取る
+            if (runCatching { RepoArt.fetchLabel(context, store, e) }.getOrDefault(false)) return@runCatching true
+            // 最後に、自前の画像置き場のカスタム（型番・CRC で登録されたもの）を試す。
+            // 既存の取得元より先には使わない（カスタムを本来のラベルより優先するかは未決定）
+            if (runCatching { RepoArt.fetchCustomLabel(context, store, e) }.getOrDefault(false)) return@runCatching true
             false
         }.getOrDefault(false)
         val miss = missFile(store, e.name)

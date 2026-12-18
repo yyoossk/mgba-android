@@ -1790,6 +1790,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
     private fun autoBoxArt(roms: List<RomStore.RomEntry>) {
+        autoCompanion(roms)
         if (!GameConfig.globalPrefs(this).getBoolean("autoBoxArt", true)) return
         CartLabels.resetMissOnce(this, store)
         CartLabels.resetLabelsOnce(this, store)
@@ -1813,6 +1814,19 @@ class MainActivity : AppCompatActivity() {
             net.execute {
                 if (isFinishing || isDestroyed) return@execute
                 if (CartLabels.shouldTry(store, e.name) && runCatching { CartLabels.fetch(applicationContext, store, e) }.getOrDefault(false)) artArrived(e.name)
+            }
+        }
+    }
+
+    /** 下画面コンパニオンの自動ダウンロード（2画面端末で、全体設定がオンのときだけ） */
+    private fun autoCompanion(roms: List<RomStore.RomEntry>) {
+        if (!DualScreen.hasSecondScreen(this)) return
+        if (!GameConfig.globalPrefs(this).getBoolean("autoCompanion", true)) return
+        if (net.isShutdown) return
+        for (e in roms) {
+            net.execute {
+                if (isFinishing || isDestroyed) return@execute
+                runCatching { CompanionFiles.resolve(applicationContext, e) }
             }
         }
     }
@@ -2172,8 +2186,9 @@ class MainActivity : AppCompatActivity() {
 
     /**
      * 個別メニューの「ボックスアートを取ってくる」（1本だけ）。
-     * libretro の候補が複数あれば、小さい画像で並べて選んでもらい、1つだけなら今までどおり自動で付ける。
-     * libretro に候補が無ければ、今までどおりの取得（slot. の立体の箱など）に任せる。
+     * libretro の候補と自前置き場の候補（custom / romhack）が合わせて複数あれば、
+     * 小さい画像で並べて選んでもらい、1つだけなら今までどおり自動で付ける。
+     * 候補が無ければ、今までどおりの取得（slot. の立体の箱など）に任せる。
      * カートリッジのラベルは今までどおり自動で取る（この項目は前から一緒に取っていた）
      */
     private fun fetchBoxArtInteractive(entry: RomStore.RomEntry) {
@@ -2190,18 +2205,31 @@ class MainActivity : AppCompatActivity() {
                 val f = java.io.File(dir, "box_" + Math.abs(c.key.hashCode()) + ".img")
                 if (runCatching { f.writeBytes(bytes); true }.getOrDefault(false)) got += c to f
             }
+            // 自前置き場（mgba-art-labels）の候補（custom / romhack）も用意する。
+            // 合わせて複数あるときだけ選ぶ画面に混ぜる（候補が全部で1つだけなら今までと挙動を変えない）
+            val repoGot = ArrayList<Pair<RepoArt.Candidate, java.io.File>>()
+            for ((i, c) in runCatching { RepoArt.boxCandidates(applicationContext, entry) }.getOrDefault(emptyList()).withIndex()) {
+                val f = java.io.File(dir, "repobox_" + i + ".png")
+                if (runCatching { RepoArt.candidateThumb(c, f) }.getOrDefault(false)) repoGot += c to f
+            }
             fun done(ok: Boolean) = runOnUiThread {
                 if (ok) { adapter.notifyDataSetChanged(); boxMenu.refreshArt() }
                 Toast.makeText(this, getString(R.string.boxart_done, if (ok) 1 else 0, 1), Toast.LENGTH_LONG).show()
             }
             when {
-                got.size >= 2 -> runOnUiThread {
+                got.size + repoGot.size >= 2 -> runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
-                    ArtPicker.show(this, getString(R.string.artpick_title),
-                        got.map { ArtPicker.Item(it.second, it.first.caption) }) { which ->
+                    val items = got.map { ArtPicker.Item(it.second, it.first.caption) } +
+                        repoGot.map { ArtPicker.Item(it.second, it.first.caption) }
+                    ArtPicker.show(this, getString(R.string.artpick_title), items) { which ->
                         io.execute {
-                            val bytes = runCatching { got[which].second.readBytes() }.getOrNull()
-                            done(bytes != null && BoxArt.saveFetched(applicationContext, store, entry, bytes))
+                            if (which < got.size) {
+                                val bytes = runCatching { got[which].second.readBytes() }.getOrNull()
+                                done(bytes != null && BoxArt.saveFetched(applicationContext, store, entry, bytes))
+                            } else {
+                                // 置き場の候補：選択を保存して付ける（以降の自動の取得でもその選択を使う）
+                                done(runCatching { RepoArt.applyBoxCandidate(applicationContext, store, entry, repoGot[which - got.size].first) }.getOrDefault(false))
+                            }
                         }
                     }
                 }

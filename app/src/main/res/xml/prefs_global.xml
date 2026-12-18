@@ -419,6 +419,8 @@
     <PreferenceScreen app:key="scr_ui" app:title="@string/pg_scr_ui_title" app:summary="@string/pg_scr_ui_summary">
         <PreferenceCategory app:title="@string/pg_cat_95569">
             <SwitchPreferenceCompat app:key="autoBoxArt" app:title="@string/pg_autoBoxArt_title" app:summary="@string/pg_autoBoxArt_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="autoCompanion" app:title="@string/companion_auto_title" app:summary="@string/companion_auto_summary" app:defaultValue="true" />
+            <SwitchPreferenceCompat app:key="companionWrite" app:title="@string/companion_write_title" app:summary="@string/companion_write_summary" app:defaultValue="false" />
             <Preference app:key="imageCredit" app:title="@string/pg_imageCredit_title" app:summary="@string/pg_imageCredit_summary">
                 <intent android:action="android.intent.action.VIEW" android:data="https://github.com/geon/gameboy-cartridge-labels" />
             </Preference>

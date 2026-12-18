@@ -1050,6 +1050,8 @@ object BoxArt {
                 if (slot != null && SlotArt.savePng(slot, out)) return true
             }
         }
+        // libretro にも slot. にも無いときは、自前の画像置き場（mgba-art-labels）から取る
+        if (runCatching { RepoArt.fetchBox(context, store, e) }.getOrDefault(false)) return true
         return false
     }
 

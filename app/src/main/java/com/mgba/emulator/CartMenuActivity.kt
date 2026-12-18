@@ -1237,10 +1237,19 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
          * ラベル：本物のラベルだけ（無ければ null で、名前のラベル）。v1.11.6
          * 前はボックスアート・前回遊んだ画面も貼っていて、一度遊ぶとラベルの代わりに前回の画面が出ていた。
          * ボックスアートはシンプルなメニューで使う
-         * 自分で選んだラベルがあれば、自動で取ってきたものより先に使う
+         * 自分で選んだラベルがあれば、自動で取ってきたものより先に使う。
+         * 個別設定で選んだ自前置き場のラベル（カスタム等）もここだけが使う（ライブラリの行は読まない）。
+         * 自分で選んだラベルと置き場のラベルの両方があるときは、新しいほうを使う
          */
-        fun labelFor(store: RomStore, name: String): File? =
-            BoxArt.labelUserFile(store, name).takeIf { it.exists() } ?: BoxArt.labelFile(store, name).takeIf { it.exists() }
+        fun labelFor(store: RomStore, name: String): File? {
+            val user = BoxArt.labelUserFile(store, name).takeIf { it.exists() }
+            val repo = RepoArt.choiceLabelFile(store, name).takeIf { it.exists() }
+            val picked = when {
+                user != null && repo != null -> if (user.lastModified() >= repo.lastModified()) user else repo
+                else -> user ?: repo
+            }
+            return picked ?: BoxArt.labelFile(store, name).takeIf { it.exists() }
+        }
 
         /** この端末で Godot の画面を使えるか（Godot は arm64-v8a だけ入れている） */
         fun supported(): Boolean = Build.SUPPORTED_ABIS.firstOrNull() == "arm64-v8a"

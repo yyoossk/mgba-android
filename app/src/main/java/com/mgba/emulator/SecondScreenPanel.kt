@@ -54,6 +54,12 @@ data class PanelConfig(
     val padMode: Boolean,
     val dimMinutes: Int,
     val pos: String, // "top" / "center" / "bottom"
+    /** このゲーム用の GBA DS 型プロファイルがある（下画面にマップ項目を出す） */
+    val companionMap: Boolean = false,
+    /** このゲーム用の GBADuo 型パックがある（下画面にパック項目を出す） */
+    val companionPack: Boolean = false,
+    /** パック項目の表示名（パックの manifest の name） */
+    val companionPackName: String = "",
 )
 
 /** ステートスロット 1 つの情報（パネルのステートページ用。画面側が RomStore から作る） */
@@ -118,6 +124,16 @@ class PanelLinks(
     val padGone: () -> Unit,
     /** タッチコントローラーで何か押され続けているか（自動で暗くするのを待たせるため） */
     val padHeld: () -> Boolean,
+    /** コンパニオン表示の状態："map" / "pack" / null（通常のパネル） */
+    val companionMode: () -> String?,
+    /** コンパニオン表示の切り替え（null で通常のパネルへ戻る） */
+    val onCompanionMode: (String?) -> Unit,
+    /** コンパニオン表示中の定期処理（マップのアニメ進行・パックの tick・確認キーの受け取り） */
+    val companionTick: () -> Unit,
+    /** マップ表示：今出すフレームの画像 */
+    val mapBitmap: () -> android.graphics.Bitmap?,
+    /** パック表示：画面側が持つパックの View（付け替えはパネル側） */
+    val packView: () -> View?,
 )
 
 /**
@@ -151,6 +167,8 @@ class SecondScreenPanel(
     private var page = -1 // -1 = まだ記録を読んでいない
     /** パネルのロック（この起動の間だけ。記録には残さない） */
     var locked = false
+    /** コンパニオン表示の状態："map" / "pack" / null（この起動の間だけ） */
+    var companionMode: String? = null
 
     fun start() {
         dm?.registerDisplayListener(this, Handler(Looper.getMainLooper()))
@@ -206,6 +224,8 @@ class SecondScreenPanel(
                 setPage = { p -> page = p; onPageChange(p) },
                 isLocked = { locked },
                 setLocked = { locked = it },
+                getCompanionMode = { companionMode },
+                setCompanionMode = { m -> companionMode = m },
             )
         }.getOrElse {
             shownDisplayId = -1
@@ -243,12 +263,11 @@ private class PanelPresentation(
     private val setPage: (Int) -> Unit,
     private val isLocked: () -> Boolean,
     private val setLocked: (Boolean) -> Unit,
+    private val getCompanionMode: () -> String?,
+    private val setCompanionMode: (String?) -> Unit,
 ) : Presentation(context, display) {
     private val handler = Handler(Looper.getMainLooper())
     private val longMs = ViewConfiguration.getLongPressTimeout().toLong()
-    /** パネルのボタンの最低押し時間（2026-12-18 のユーザー指示：反応が良すぎて誤って触れたときに発火するのを防ぐ）。
-     * この時間より短いタッチは「触れただけ」として何も発火しない */
-    private val pressMinMs = 200L
 
     private var titleTv: TextView? = null
     private var playTv: TextView? = null
@@ -261,6 +280,19 @@ private class PanelPresentation(
     private var lockBtn: Button? = null
     private var lockBtnBg: android.graphics.drawable.Drawable? = null
     private var pageHolder: FrameLayout? = null
+    /** コンパニオン表示（マップ/パック）の置き場所。ページの上に重ね、ロックの覆いより下 */
+    private var companionHolder: FrameLayout? = null
+    private var companionMapImage: ImageView? = null
+    /** 画面側から受け取って付けているパックの View（閉じるときに外す） */
+    private var attachedPackView: View? = null
+    private val companionTicker = object : Runnable {
+        override fun run() {
+            if (getCompanionMode() == null) return
+            links.companionTick()
+            if (getCompanionMode() == "map") companionMapImage?.setImageBitmap(links.mapBitmap())
+            handler.postDelayed(this, 150)
+        }
+    }
     private var lockOverlay: View? = null
     private var dimOverlay: View? = null
     private var dimmed = false
@@ -383,6 +415,10 @@ private class PanelPresentation(
     override fun onStop() {
         runCatching { context.unregisterReceiver(battReceiver) }
         handler.removeCallbacks(ticker)
+        handler.removeCallbacks(companionTicker)
+        // パックの View は画面側の持ち物なので、閉じる前に外して返す
+        attachedPackView?.let { v -> (v.parent as? ViewGroup)?.removeView(v) }
+        attachedPackView = null
         handler.removeCallbacks(dimRunnable)
         // 長押し判定待ちは取り消す（閉じた後に長押し側の操作が入りっぱなしになるのを防ぐ）
         for (r in pendingLongs.toList()) handler.removeCallbacks(r)
@@ -495,7 +531,16 @@ private class PanelPresentation(
             Button(context).apply {
                 text = context.getString(res)
                 styleTab(this, false)
-                setOnClickListener { if (!isLocked()) showPage(i) }
+                setOnClickListener {
+                    if (!isLocked()) {
+                        // タブでページへ移るときはコンパニオン表示を閉じる
+                        if (getCompanionMode() != null) {
+                            setCompanionMode(null)
+                            applyCompanionMode()
+                        }
+                        showPage(i)
+                    }
+                }
             }
         }
         val tabRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
@@ -518,10 +563,16 @@ private class PanelPresentation(
         // ページの中身（ロック中はこの上に覆いを出す）
         val holder = FrameLayout(context)
         pageHolder = holder
+        val compHolder = FrameLayout(context).apply {
+            setBackgroundColor(colorBg)
+            visibility = View.GONE
+        }
+        companionHolder = compHolder
         val lo = newLockOverlay()
         lockOverlay = lo
         val wrap = FrameLayout(context)
         wrap.addView(holder, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        wrap.addView(compHolder, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         wrap.addView(lo, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         col.addView(wrap, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         rootF.addView(col)
@@ -530,6 +581,7 @@ private class PanelPresentation(
         rootF.addView(dim, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(rootF)
         showPage(getPage())
+        applyCompanionMode()
     }
 
     private fun buildPadMode() {
@@ -715,8 +767,99 @@ private class PanelPresentation(
             repeat(cols - rowItems.size) { row.addView(View(context), LinearLayout.LayoutParams(0, btnH, 1f).apply { marginStart = px(4); marginEnd = px(4) }) }
             root.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
+        // 下画面コンパニオンの項目（このゲーム用のファイルがあるときだけ、クイック操作の横に出す）
+        if (cfg.companionMap || cfg.companionPack) {
+            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }
+            if (cfg.companionMap) {
+                row.addView(companionButton(context.getString(R.string.panel_companion_map)) { openCompanion("map") },
+                    LinearLayout.LayoutParams(0, btnH, 1f).apply { marginStart = px(4); marginEnd = px(4); topMargin = px(4); bottomMargin = px(4) })
+            }
+            if (cfg.companionPack) {
+                val label = cfg.companionPackName.ifEmpty { context.getString(R.string.panel_companion_pack) }
+                row.addView(companionButton(label) { openCompanion("pack") },
+                    LinearLayout.LayoutParams(0, btnH, 1f).apply { marginStart = px(4); marginEnd = px(4); topMargin = px(4); bottomMargin = px(4) })
+            }
+            root.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
         scroll.addView(root)
         return scroll
+    }
+
+    /** コンパニオン項目のボタン（クイック操作のボタンと同じ見た目） */
+    private fun companionButton(label: String, open: () -> Unit): Button {
+        val b = Button(context)
+        b.text = label
+        b.background = stateBg(colorBtn, colorBtnPressed, 16)
+        b.setTextColor(colorText)
+        b.textSize = 15f
+        b.isAllCaps = false
+        b.maxLines = 4
+        b.setPadding(px(8), px(6), px(8), px(6))
+        b.setAutoSizeTextTypeUniformWithConfiguration(8, 15, 1, TypedValue.COMPLEX_UNIT_SP)
+        b.setOnClickListener { if (!isLocked()) open() }
+        return b
+    }
+
+    private fun openCompanion(mode: String) {
+        setCompanionMode(mode)
+        links.onCompanionMode(mode)
+        applyCompanionMode()
+    }
+
+    /** コンパニオン表示の付け替え（モードに応じて中身を作り、定期処理を回す） */
+    private fun applyCompanionMode() {
+        val holderC = companionHolder ?: return
+        handler.removeCallbacks(companionTicker)
+        companionMapImage = null
+        attachedPackView?.let { v -> (v.parent as? ViewGroup)?.removeView(v) }
+        attachedPackView = null
+        holderC.removeAllViews()
+        val mode = getCompanionMode()
+        if (mode == null) {
+            holderC.visibility = View.GONE
+            return
+        }
+        holderC.visibility = View.VISIBLE
+        val col = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(12), px(12), px(12), px(12))
+        }
+        val back = Button(context).apply {
+            text = context.getString(R.string.panel_to_panel)
+            styleSmallButton(this)
+            setOnClickListener {
+                setCompanionMode(null)
+                links.onCompanionMode(null)
+                applyCompanionMode()
+            }
+        }
+        col.addView(back, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(56)).apply { bottomMargin = px(8) })
+        when (mode) {
+            "map" -> {
+                val iv = ImageView(context).apply {
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setBackgroundColor(Color.BLACK)
+                }
+                companionMapImage = iv
+                col.addView(iv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            }
+            "pack" -> {
+                val pv = links.packView()
+                if (pv != null) {
+                    (pv.parent as? ViewGroup)?.removeView(pv)
+                    attachedPackView = pv
+                    col.addView(pv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+                } else {
+                    col.addView(TextView(context).apply {
+                        text = context.getString(R.string.panel_companion_unavailable)
+                        setTextColor(colorSub)
+                        textSize = 15f
+                    })
+                }
+            }
+        }
+        holderC.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        handler.post(companionTicker)
     }
 
     /** 行内のラベルが 15sp で必要とする高さ（最大 3 行ぶん＋上下の余白）。収まる場合は 0（底上げなし） */
@@ -753,52 +896,28 @@ private class PanelPresentation(
         b.setAutoSizeTextTypeUniformWithConfiguration(8, 15, 1, TypedValue.COMPLEX_UNIT_SP)
         var longFired = false
         var pending: Runnable? = null
-        // 最低押し時間の有効化待ち。有効化するまでは操作を送らない（押下表示だけ出す）。
-        // 有効化の予約も pendingLongs に入れるので、パネルを閉じたときに onStop で取り消される
-        var pressValid = false
-        var pendingPress: Runnable? = null
-        // 押した時刻（イベント時刻）。離した時点の判定に使う
-        var downTime = 0L
-        fun cancelPendingPress() {
-            pendingPress?.let { handler.removeCallbacks(it); pendingLongs.remove(it) }
-            pendingPress = null
-        }
         // 押している間だけ効く操作（巻き戻し・押している間ターボ）もあるので、クリックではなく押す・離すをそのまま渡す。
         // 長押しの操作があるボタンは、押した瞬間にはまだ出さず、長押しと判定されたら長押し側、
-        // それより早く離したらタップ側を押してすぐ離す（長押し側が無いボタンは従来どおり押した瞬間に効く）。
-        // ただし最低押し時間（pressMinMs）より短いタッチは、どちらの側も出さない（誤って触れただけの扱い）。
-        // 長押し側が無いボタンは、有効化した時点で「押した」を送り、押し続け（巻き戻し等）はそのまま効く。
-        // 押し時間の判定は、離した時点でもイベント時刻（DOWN と UP の差）で行う。有効化の予約が
-        // まだ実行されていなくても、実際に最低押し時間以上押していた操作は取りこぼさない
+        // それより早く離したらタップ側を押してすぐ離す（長押し側が無いボタンは押した瞬間に効く）。
+        // タップは即反応するのが既定の挙動（v1.0.25 で入れた 200ms の最低押しは、
+        // 2026-12-19 のユーザー指示で撤去した）
         b.setOnTouchListener { v, e ->
             if (isLocked()) return@setOnTouchListener true
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     v.isPressed = true
-                    downTime = e.eventTime
                     // 親（クイック操作ページの ScrollView）にジェスチャを横取りさせない。
-                    // 横取りされると ACTION_CANCEL が届いて有効化の予約が取り消され、
+                    // 横取りされると ACTION_CANCEL が届いて長押し判定が取り消され、
                     // 押し続けているのに発火しなくなるため（離す・キャンセルで自動的に解除される）
                     v.parent?.requestDisallowInterceptTouchEvent(true)
-                    pressValid = false
-                    val pr = Runnable {
-                        pendingPress = null
-                        if (isLocked()) return@Runnable
-                        pressValid = true
-                        if (longAction == null) {
-                            pressedActions += action
-                            links.onAction(action, true, true)
-                        }
-                    }
-                    pendingPress = pr
-                    pendingLongs += pr
-                    handler.postDelayed(pr, pressMinMs)
-                    if (longAction != null) {
+                    if (longAction == null) {
+                        pressedActions += action
+                        links.onAction(action, true, true)
+                    } else {
                         longFired = false
                         val r = Runnable {
                             if (isLocked()) return@Runnable
                             longFired = true
-                            pressValid = true // 長押しは十分に押し続けた操作なので、押し有効も立てる
                             pressedActions += longAction
                             links.onAction(longAction, true, true)
                         }
@@ -810,31 +929,21 @@ private class PanelPresentation(
                 }
                 MotionEvent.ACTION_UP -> {
                     v.isPressed = false
-                    cancelPendingPress()
                     pending?.let { handler.removeCallbacks(it); pendingLongs.remove(it) }
                     pending = null
                     if (longFired && longAction != null) {
                         if (pressedActions.remove(longAction)) links.onAction(longAction, false, false)
-                    } else if (pressValid) {
-                        if (longAction != null) {
-                            links.onAction(action, true, true)
-                            links.onAction(action, false, false)
-                        } else {
-                            if (pressedActions.remove(action)) links.onAction(action, false, false)
-                        }
-                    } else if (e.eventTime - downTime >= pressMinMs) {
-                        // 有効化の予約がまだ実行されていなくても、実際の押し時間が最低押し時間以上なら、
-                        // この離した時点で発火を完結させる（「押した」はまだ送っていないので対で送る）
+                    } else if (longAction != null) {
                         links.onAction(action, true, true)
                         links.onAction(action, false, false)
+                    } else {
+                        if (pressedActions.remove(action)) links.onAction(action, false, false)
                     }
-                    // 最低押し時間より短いタッチは何も送らない
                     v.performClick()
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     v.isPressed = false
-                    cancelPendingPress()
                     pending?.let { handler.removeCallbacks(it); pendingLongs.remove(it) }
                     pending = null
                     val a = if (longFired && longAction != null) longAction else action
