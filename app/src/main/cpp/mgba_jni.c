@@ -355,6 +355,10 @@ static void gdbWake(void);
 static void scriptReset(void);
 static void raFrame(void);
 static bool raHardcoreBlocks(void);
+/* companion.c（PokeDaisy 型の書き込み操作: キー合流とフレーム末の記録） */
+static unsigned compDaisyKeys(unsigned raw);
+static void compDaisyFrameNote(void);
+static void compDaisyReset(void);
 /* gbextra.c（起動時のボタンで色・SGB の色を覚える・液晶の残像・色の種類） */
 static void gbxFrame(unsigned rawKeys);
 static unsigned gbxKeys(unsigned k);
@@ -2393,7 +2397,7 @@ static void runOneFrame(bool keepAudio) {
 			turboNow = 0;
 		}
 	}
-	unsigned k = gbxKeys(inputHookKeys(raw)); /* 起動時に色を選んだボタンは、離すまでゲームに渡さない */
+	unsigned k = gbxKeys(inputHookKeys(compDaisyKeys(raw))); /* 起動時に色を選んだボタンは、離すまでゲームに渡さない */
 	if (!rbActive) {
 		core->setKeys(core, k); /* ロールバック通信では、2 人のボタンを合わせてから入れる */
 	}
@@ -2411,6 +2415,7 @@ static void runOneFrame(bool keepAudio) {
 		}
 		latchFrameEnd();
 	}
+	compDaisyFrameNote(); /* PokeDaisy 型: 呼び出し安全判定のためのメインループ深さ記録 */
 	extrasFrame(true);
 	gbxFrame(raw);
 	drainAudio(keepAudio);
@@ -4423,6 +4428,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	}
 
 	core->reset(core);
+	compDaisyReset(); /* PokeDaisy 型: 呼び出し安全判定の記録を新しいゲーム用に消す */
 	applyUserOverrides();
 	gbxComboStart(); /* GBC の起動時のボタンで色を選ぶ */
 	if (rtcAlign) compat2AlignRtc();
