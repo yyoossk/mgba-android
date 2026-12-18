@@ -1713,6 +1713,7 @@
     <string name="label_set">लेबल बदला गया</string>
     <string name="artpick_title">बॉक्स आर्ट चुनें</string>
     <string name="artpick_label_title">लेबल चुनें</string>
+    <string name="repo_art_choose">रिपॉज़िटरी से चुनें</string>
     <string name="art_url">URL से निर्दिष्ट करें</string>
     <string name="art_url_title">छवि का URL</string>
     <string name="art_url_failed">उस URL से छवि नहीं मिल सकी</string>
@@ -1861,4 +1862,20 @@
     <string name="sync_grace_title">हटाए गए गेम का डेटा</string>
     <string name="sync_grace_summary">इस डिवाइस से हटाए गए गेम के सेव और सेटिंग सिंक गंतव्य कितने समय तक रखता है</string>
     <string name="sync_grace_left">%1$s · %2$d दिन शेष</string>
+    <string name="companion_auto_summary">लाइब्रेरी के गेम के लिए दूसरी स्क्रीन की साथी फ़ाइलें (मानचित्र और पैक) डाउनलोड करता है</string>
+    <string name="companion_auto_title">साथी फ़ाइलें अपने आप डाउनलोड करें</string>
+    <string name="companion_cat_title">दूसरी स्क्रीन का साथी</string>
+    <string name="companion_fetched">पूर्ण</string>
+    <string name="companion_fetching">डाउनलोड हो रहा है…</string>
+    <string name="companion_map_title">मानचित्र प्रदर्शन</string>
+    <string name="companion_pack_title">साथी पैक</string>
+    <string name="companion_state_have">डाउनलोड किया गया</string>
+    <string name="companion_state_none">डाउनलोड नहीं किया गया</string>
+    <string name="companion_write_ok_summary">इस गेम के साथी पैक को दूसरी स्क्रीन से गेम में लिखने देता है. पहला बदलाव करने से पहले वर्तमान स्थिति सहेजी जाती है</string>
+    <string name="companion_write_ok_title">इस पैक को गेम बदलने की अनुमति दें</string>
+    <string name="companion_write_summary">गेम में लिखने वाले साथी पैक कार्यों का मुख्य स्विच. हर गेम को अपनी अनुमति भी चाहिए, और पहला बदलाव करने से पहले वर्तमान स्थिति सहेजी जाती है</string>
+    <string name="companion_write_title">पैक को गेम बदलने की अनुमति दें</string>
+    <string name="panel_companion_map">मानचित्र</string>
+    <string name="panel_companion_pack">साथी</string>
+    <string name="panel_companion_unavailable">साथी दिखाया नहीं जा सका</string>
 </resources>

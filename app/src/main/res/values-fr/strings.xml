@@ -1713,6 +1713,7 @@
     <string name="label_set">Étiquette modifiée</string>
     <string name="artpick_title">Choisir la jaquette</string>
     <string name="artpick_label_title">Choisir l\'étiquette</string>
+    <string name="repo_art_choose">Choisir depuis le dépôt</string>
     <string name="art_url">Indiquer par URL</string>
     <string name="art_url_title">URL de l\'image</string>
     <string name="art_url_failed">Impossible d\'obtenir une image depuis cette URL</string>
@@ -1861,4 +1862,20 @@
     <string name="sync_grace_title">Données des jeux supprimés</string>
     <string name="sync_grace_summary">Durée pendant laquelle la destination conserve les sauvegardes et réglages des jeux supprimés de cet appareil</string>
     <string name="sync_grace_left">%1$s · encore %2$d jours</string>
+    <string name="companion_auto_summary">Télécharge les fichiers compagnons du second écran (cartes et packs) pour les jeux de la bibliothèque</string>
+    <string name="companion_auto_title">Télécharger automatiquement les fichiers compagnons</string>
+    <string name="companion_cat_title">Compagnon du second écran</string>
+    <string name="companion_fetched">Terminé</string>
+    <string name="companion_fetching">Téléchargement…</string>
+    <string name="companion_map_title">Affichage de la carte</string>
+    <string name="companion_pack_title">Pack compagnon</string>
+    <string name="companion_state_have">Téléchargé</string>
+    <string name="companion_state_none">Non téléchargé</string>
+    <string name="companion_write_ok_summary">Permet au pack compagnon de ce jeu d\'écrire dans le jeu depuis le second écran. L\'état actuel est enregistré avant le premier changement</string>
+    <string name="companion_write_ok_title">Autoriser ce pack à modifier le jeu</string>
+    <string name="companion_write_summary">Interrupteur principal pour les actions des packs compagnons qui écrivent dans le jeu. Chaque jeu a aussi besoin de sa propre autorisation, et l\'état actuel est enregistré avant le premier changement</string>
+    <string name="companion_write_title">Autoriser les packs à modifier les jeux</string>
+    <string name="panel_companion_map">Carte</string>
+    <string name="panel_companion_pack">Compagnon</string>
+    <string name="panel_companion_unavailable">Impossible d\'afficher le compagnon</string>
 </resources>

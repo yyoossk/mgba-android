@@ -1742,6 +1742,7 @@
     <string name="label_set">Label changed</string>
     <string name="artpick_title">Choose box art</string>
     <string name="artpick_label_title">Choose a label</string>
+    <string name="repo_art_choose">Choose from the repository</string>
     <string name="art_url">Specify by URL</string>
     <string name="art_url_title">Image URL</string>
     <string name="art_url_failed">Could not get an image from that URL</string>
@@ -1890,4 +1891,20 @@
     <string name="sync_grace_title">Data of removed games</string>
     <string name="sync_grace_summary">How long the sync side keeps saves and settings of games removed from this device</string>
     <string name="sync_grace_left">%1$s · %2$d days left</string>
+    <string name="panel_companion_map">Map</string>
+    <string name="panel_companion_pack">Companion</string>
+    <string name="panel_companion_unavailable">The companion could not be shown</string>
+    <string name="companion_cat_title">Second-screen companion</string>
+    <string name="companion_map_title">Map display</string>
+    <string name="companion_pack_title">Companion pack</string>
+    <string name="companion_state_have">Downloaded</string>
+    <string name="companion_state_none">Not downloaded</string>
+    <string name="companion_fetching">Downloading…</string>
+    <string name="companion_fetched">Done</string>
+    <string name="companion_auto_title">Auto-download companion files</string>
+    <string name="companion_auto_summary">Download second-screen companion files (maps and packs) for games in the library</string>
+    <string name="companion_write_title">Allow packs to change games</string>
+    <string name="companion_write_summary">Master switch for companion pack actions that write to the game. Each game also needs its own permission, and the current state is saved before the first change</string>
+    <string name="companion_write_ok_title">Allow this pack to change the game</string>
+    <string name="companion_write_ok_summary">Lets this game\'s companion pack write to the game from the second screen. The current state is saved before the first change</string>
 </resources>

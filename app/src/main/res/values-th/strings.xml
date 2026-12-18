@@ -1713,6 +1713,7 @@
     <string name="label_set">เปลี่ยนฉลากแล้ว</string>
     <string name="artpick_title">เลือกภาพกล่อง</string>
     <string name="artpick_label_title">เลือกฉลาก</string>
+    <string name="repo_art_choose">เลือกจากที่เก็บรูป</string>
     <string name="art_url">ระบุด้วย URL</string>
     <string name="art_url_title">URL ของรูปภาพ</string>
     <string name="art_url_failed">ไม่สามารถดึงรูปภาพจาก URL นั้นได้</string>
@@ -1861,4 +1862,20 @@
     <string name="sync_grace_title">ข้อมูลของเกมที่ลบ</string>
     <string name="sync_grace_summary">ปลายทางซิงค์จะเก็บเซฟและการตั้งค่าของเกมที่ลบจากอุปกรณ์นี้ไว้นานเท่าใด</string>
     <string name="sync_grace_left">%1$s · เหลือ %2$d วัน</string>
+    <string name="companion_auto_summary">ดาวน์โหลดไฟล์คู่หูสำหรับหน้าจอที่สอง (แผนที่และแพ็ก) สำหรับเกมในไลบรารี</string>
+    <string name="companion_auto_title">ดาวน์โหลดไฟล์คู่หูอัตโนมัติ</string>
+    <string name="companion_cat_title">คู่หูหน้าจอที่สอง</string>
+    <string name="companion_fetched">เสร็จสิ้น</string>
+    <string name="companion_fetching">กำลังดาวน์โหลด…</string>
+    <string name="companion_map_title">การแสดงแผนที่</string>
+    <string name="companion_pack_title">แพ็กคู่หู</string>
+    <string name="companion_state_have">ดาวน์โหลดแล้ว</string>
+    <string name="companion_state_none">ยังไม่ได้ดาวน์โหลด</string>
+    <string name="companion_write_ok_summary">อนุญาตให้แพ็กคู่หูของเกมนี้เขียนลงในเกมจากหน้าจอที่สอง สถานะปัจจุบันจะถูกบันทึกก่อนการเปลี่ยนแปลงครั้งแรก</string>
+    <string name="companion_write_ok_title">อนุญาตให้แพ็กนี้แก้ไขเกม</string>
+    <string name="companion_write_summary">สวิตช์หลักสำหรับการทำงานของแพ็กคู่หูที่เขียนลงในเกม แต่ละเกมต้องได้รับอนุญาตแยกต่างหากด้วย และสถานะปัจจุบันจะถูกบันทึกก่อนการเปลี่ยนแปลงครั้งแรก</string>
+    <string name="companion_write_title">อนุญาตให้แพ็กแก้ไขเกม</string>
+    <string name="panel_companion_map">แผนที่</string>
+    <string name="panel_companion_pack">คู่หู</string>
+    <string name="panel_companion_unavailable">ไม่สามารถแสดงคู่หูได้</string>
 </resources>

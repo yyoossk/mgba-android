@@ -1713,6 +1713,7 @@
     <string name="label_set">Rótulo alterado</string>
     <string name="artpick_title">Escolher a arte da caixa</string>
     <string name="artpick_label_title">Escolher o rótulo</string>
+    <string name="repo_art_choose">Escolher do repositório</string>
     <string name="art_url">Especificar por URL</string>
     <string name="art_url_title">URL da imagem</string>
     <string name="art_url_failed">Não foi possível obter uma imagem dessa URL</string>
@@ -1861,4 +1862,20 @@
     <string name="sync_grace_title">Dados de jogos removidos</string>
     <string name="sync_grace_summary">Por quanto tempo o destino mantém saves e configurações de jogos removidos deste dispositivo</string>
     <string name="sync_grace_left">%1$s · restam %2$d dias</string>
+    <string name="companion_auto_summary">Baixa os arquivos complementares da segunda tela (mapas e pacotes) para os jogos da biblioteca</string>
+    <string name="companion_auto_title">Baixar arquivos complementares automaticamente</string>
+    <string name="companion_cat_title">Complemento da segunda tela</string>
+    <string name="companion_fetched">Concluído</string>
+    <string name="companion_fetching">Baixando…</string>
+    <string name="companion_map_title">Exibição do mapa</string>
+    <string name="companion_pack_title">Pacote complementar</string>
+    <string name="companion_state_have">Baixado</string>
+    <string name="companion_state_none">Não baixado</string>
+    <string name="companion_write_ok_summary">Permite que o pacote complementar deste jogo grave no jogo a partir da segunda tela. O estado atual é salvo antes da primeira alteração</string>
+    <string name="companion_write_ok_title">Permitir que este pacote altere o jogo</string>
+    <string name="companion_write_summary">Interruptor principal das ações de pacotes complementares que gravam no jogo. Cada jogo também precisa da sua própria permissão, e o estado atual é salvo antes da primeira alteração</string>
+    <string name="companion_write_title">Permitir que pacotes alterem os jogos</string>
+    <string name="panel_companion_map">Mapa</string>
+    <string name="panel_companion_pack">Complemento</string>
+    <string name="panel_companion_unavailable">Não foi possível mostrar o complemento</string>
 </resources>

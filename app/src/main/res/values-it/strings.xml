@@ -1713,6 +1713,7 @@
     <string name="label_set">Etichetta modificata</string>
     <string name="artpick_title">Scegli la copertina</string>
     <string name="artpick_label_title">Scegli l\'etichetta</string>
+    <string name="repo_art_choose">Scegli dal repository</string>
     <string name="art_url">Specifica tramite URL</string>
     <string name="art_url_title">URL dell\'immagine</string>
     <string name="art_url_failed">Impossibile ottenere un\'immagine da quell\'URL</string>
@@ -1861,4 +1862,20 @@
     <string name="sync_grace_title">Dati dei giochi rimossi</string>
     <string name="sync_grace_summary">Per quanto tempo la destinazione conserva salvataggi e impostazioni dei giochi rimossi da questo dispositivo</string>
     <string name="sync_grace_left">%1$s · ancora %2$d giorni</string>
+    <string name="companion_auto_summary">Scarica i file companion per la seconda schermata (mappe e pacchetti) per i giochi nella libreria</string>
+    <string name="companion_auto_title">Scarica automaticamente i file companion</string>
+    <string name="companion_cat_title">Companion seconda schermata</string>
+    <string name="companion_fetched">Fatto</string>
+    <string name="companion_fetching">Download in corso…</string>
+    <string name="companion_map_title">Visualizzazione mappa</string>
+    <string name="companion_pack_title">Pacchetto companion</string>
+    <string name="companion_state_have">Scaricato</string>
+    <string name="companion_state_none">Non scaricato</string>
+    <string name="companion_write_ok_summary">Consente al pacchetto companion di questo gioco di scrivere nel gioco dalla seconda schermata. Lo stato attuale viene salvato prima della prima modifica</string>
+    <string name="companion_write_ok_title">Consenti a questo pacchetto di modificare il gioco</string>
+    <string name="companion_write_summary">Interruttore principale per le azioni dei pacchetti companion che scrivono nel gioco. Ogni gioco richiede anche la propria autorizzazione e lo stato attuale viene salvato prima della prima modifica</string>
+    <string name="companion_write_title">Consenti ai pacchetti di modificare i giochi</string>
+    <string name="panel_companion_map">Mappa</string>
+    <string name="panel_companion_pack">Companion</string>
+    <string name="panel_companion_unavailable">Impossibile mostrare il companion</string>
 </resources>

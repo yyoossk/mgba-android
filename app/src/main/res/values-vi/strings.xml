@@ -1713,6 +1713,7 @@
     <string name="label_set">Đã đổi nhãn</string>
     <string name="artpick_title">Chọn ảnh hộp</string>
     <string name="artpick_label_title">Chọn nhãn</string>
+    <string name="repo_art_choose">Chọn từ kho lưu trữ</string>
     <string name="art_url">Chỉ định bằng URL</string>
     <string name="art_url_title">URL hình ảnh</string>
     <string name="art_url_failed">Không thể lấy hình ảnh từ URL đó</string>
@@ -1861,4 +1862,20 @@
     <string name="sync_grace_title">Dữ liệu của game đã xóa</string>
     <string name="sync_grace_summary">Thời gian đích đồng bộ giữ save và cài đặt của game đã xóa khỏi thiết bị này</string>
     <string name="sync_grace_left">%1$s · còn %2$d ngày</string>
+    <string name="companion_auto_summary">Tải các tệp đồng hành cho màn hình thứ hai (bản đồ và gói) cho các trò chơi trong thư viện</string>
+    <string name="companion_auto_title">Tự động tải tệp đồng hành</string>
+    <string name="companion_cat_title">Đồng hành màn hình thứ hai</string>
+    <string name="companion_fetched">Hoàn tất</string>
+    <string name="companion_fetching">Đang tải xuống…</string>
+    <string name="companion_map_title">Hiển thị bản đồ</string>
+    <string name="companion_pack_title">Gói đồng hành</string>
+    <string name="companion_state_have">Đã tải xuống</string>
+    <string name="companion_state_none">Chưa tải xuống</string>
+    <string name="companion_write_ok_summary">Cho phép gói đồng hành của trò chơi này ghi vào trò chơi từ màn hình thứ hai. Trạng thái hiện tại được lưu trước thay đổi đầu tiên</string>
+    <string name="companion_write_ok_title">Cho phép gói này thay đổi trò chơi</string>
+    <string name="companion_write_summary">Công tắc chính cho các hành động của gói đồng hành ghi vào trò chơi. Mỗi trò chơi cũng cần quyền riêng, và trạng thái hiện tại được lưu trước thay đổi đầu tiên</string>
+    <string name="companion_write_title">Cho phép gói thay đổi trò chơi</string>
+    <string name="panel_companion_map">Bản đồ</string>
+    <string name="panel_companion_pack">Đồng hành</string>
+    <string name="panel_companion_unavailable">Không thể hiển thị đồng hành</string>
 </resources>

@@ -1713,6 +1713,7 @@
     <string name="label_set">Etiket değiştirildi</string>
     <string name="artpick_title">Kutu resmini seç</string>
     <string name="artpick_label_title">Etiketi seç</string>
+    <string name="repo_art_choose">Depodan seç</string>
     <string name="art_url">URL ile belirt</string>
     <string name="art_url_title">Resim URL adresi</string>
     <string name="art_url_failed">Bu URL adresinden resim alınamadı</string>
@@ -1861,4 +1862,20 @@
     <string name="sync_grace_title">Kaldırılan oyunların verileri</string>
     <string name="sync_grace_summary">Bu cihazdan kaldırılan oyunların kayıt ve ayarlarının senkron hedefinde tutulma süresi</string>
     <string name="sync_grace_left">%1$s · %2$d gün kaldı</string>
+    <string name="companion_auto_summary">Kitaplıktaki oyunlar için ikinci ekran yardımcı dosyalarını (haritalar ve paketler) indirir</string>
+    <string name="companion_auto_title">Yardımcı dosyaları otomatik indir</string>
+    <string name="companion_cat_title">İkinci ekran yardımcısı</string>
+    <string name="companion_fetched">Tamamlandı</string>
+    <string name="companion_fetching">İndiriliyor…</string>
+    <string name="companion_map_title">Harita görünümü</string>
+    <string name="companion_pack_title">Yardımcı paketi</string>
+    <string name="companion_state_have">İndirildi</string>
+    <string name="companion_state_none">İndirilmedi</string>
+    <string name="companion_write_ok_summary">Bu oyunun yardımcı paketinin ikinci ekrandan oyuna yazmasına izin verir. İlk değişiklikten önce geçerli durum kaydedilir</string>
+    <string name="companion_write_ok_title">Bu paketin oyunu değiştirmesine izin ver</string>
+    <string name="companion_write_summary">Oyuna yazan yardımcı paket eylemlerinin ana anahtarı. Her oyunun ayrıca kendi izni gerekir ve ilk değişiklikten önce geçerli durum kaydedilir</string>
+    <string name="companion_write_title">Paketlerin oyunları değiştirmesine izin ver</string>
+    <string name="panel_companion_map">Harita</string>
+    <string name="panel_companion_pack">Yardımcı</string>
+    <string name="panel_companion_unavailable">Yardımcı gösterilemedi</string>
 </resources>

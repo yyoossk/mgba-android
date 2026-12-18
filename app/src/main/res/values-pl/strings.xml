@@ -1713,6 +1713,7 @@
     <string name="label_set">Zmieniono etykietę</string>
     <string name="artpick_title">Wybierz okładkę</string>
     <string name="artpick_label_title">Wybierz etykietę</string>
+    <string name="repo_art_choose">Wybierz z repozytorium</string>
     <string name="art_url">Określ przez URL</string>
     <string name="art_url_title">URL obrazu</string>
     <string name="art_url_failed">Nie udało się pobrać obrazu z tego adresu URL</string>
@@ -1861,4 +1862,20 @@
     <string name="sync_grace_title">Dane usuniętych gier</string>
     <string name="sync_grace_summary">Jak długo miejsce synchronizacji przechowuje zapisy i ustawienia gier usuniętych z tego urządzenia</string>
     <string name="sync_grace_left">%1$s · pozostało dni: %2$d</string>
+    <string name="companion_auto_summary">Pobiera pliki towarzyszące drugiego ekranu (mapy i pakiety) dla gier w bibliotece</string>
+    <string name="companion_auto_title">Pobieraj pliki towarzyszące automatycznie</string>
+    <string name="companion_cat_title">Towarzysz drugiego ekranu</string>
+    <string name="companion_fetched">Gotowe</string>
+    <string name="companion_fetching">Pobieranie…</string>
+    <string name="companion_map_title">Wyświetlanie mapy</string>
+    <string name="companion_pack_title">Pakiet towarzyszący</string>
+    <string name="companion_state_have">Pobrano</string>
+    <string name="companion_state_none">Nie pobrano</string>
+    <string name="companion_write_ok_summary">Pozwala pakietowi towarzyszącemu tej gry zapisywać do gry z drugiego ekranu. Bieżący stan jest zapisywany przed pierwszą zmianą</string>
+    <string name="companion_write_ok_title">Zezwól temu pakietowi na modyfikowanie gry</string>
+    <string name="companion_write_summary">Główny przełącznik akcji pakietów towarzyszących zapisujących do gry. Każda gra wymaga też własnego zezwolenia, a bieżący stan jest zapisywany przed pierwszą zmianą</string>
+    <string name="companion_write_title">Zezwól pakietom na modyfikowanie gier</string>
+    <string name="panel_companion_map">Mapa</string>
+    <string name="panel_companion_pack">Towarzysz</string>
+    <string name="panel_companion_unavailable">Nie można wyświetlić towarzysza</string>
 </resources>

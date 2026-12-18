@@ -1713,6 +1713,7 @@
     <string name="label_set">Label diubah</string>
     <string name="artpick_title">Pilih gambar kotak</string>
     <string name="artpick_label_title">Pilih label</string>
+    <string name="repo_art_choose">Pilih dari repositori</string>
     <string name="art_url">Tentukan lewat URL</string>
     <string name="art_url_title">URL gambar</string>
     <string name="art_url_failed">Tidak dapat mengambil gambar dari URL tersebut</string>
@@ -1861,4 +1862,20 @@
     <string name="sync_grace_title">Data game yang dihapus</string>
     <string name="sync_grace_summary">Berapa lama tujuan sinkronisasi menyimpan simpanan dan pengaturan game yang dihapus dari perangkat ini</string>
     <string name="sync_grace_left">%1$s · tersisa %2$d hari</string>
+    <string name="companion_auto_summary">Mengunduh file pendamping layar kedua (peta dan paket) untuk game di perpustakaan</string>
+    <string name="companion_auto_title">Unduh file pendamping secara otomatis</string>
+    <string name="companion_cat_title">Pendamping layar kedua</string>
+    <string name="companion_fetched">Selesai</string>
+    <string name="companion_fetching">Mengunduh…</string>
+    <string name="companion_map_title">Tampilan peta</string>
+    <string name="companion_pack_title">Paket pendamping</string>
+    <string name="companion_state_have">Sudah diunduh</string>
+    <string name="companion_state_none">Belum diunduh</string>
+    <string name="companion_write_ok_summary">Mengizinkan paket pendamping game ini menulis ke game dari layar kedua. Status saat ini disimpan sebelum perubahan pertama</string>
+    <string name="companion_write_ok_title">Izinkan paket ini mengubah game</string>
+    <string name="companion_write_summary">Sakelar utama untuk tindakan paket pendamping yang menulis ke game. Setiap game juga memerlukan izinnya sendiri, dan status saat ini disimpan sebelum perubahan pertama</string>
+    <string name="companion_write_title">Izinkan paket mengubah game</string>
+    <string name="panel_companion_map">Peta</string>
+    <string name="panel_companion_pack">Pendamping</string>
+    <string name="panel_companion_unavailable">Pendamping tidak dapat ditampilkan</string>
 </resources>

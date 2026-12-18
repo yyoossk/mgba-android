@@ -1713,6 +1713,7 @@
     <string name="label_set">Наклейка изменена</string>
     <string name="artpick_title">Выбрать обложку</string>
     <string name="artpick_label_title">Выбрать наклейку</string>
+    <string name="repo_art_choose">Выбрать из репозитория</string>
     <string name="art_url">Указать по URL</string>
     <string name="art_url_title">URL изображения</string>
     <string name="art_url_failed">Не удалось получить изображение по этому URL</string>
@@ -1861,4 +1862,20 @@
     <string name="sync_grace_title">Данные удалённых игр</string>
     <string name="sync_grace_summary">Как долго место синхронизации хранит сохранения и настройки игр, удалённых с этого устройства</string>
     <string name="sync_grace_left">%1$s · осталось дней: %2$d</string>
+    <string name="companion_auto_summary">Загружает файлы компаньона второго экрана (карты и пакеты) для игр в библиотеке</string>
+    <string name="companion_auto_title">Автоматически загружать файлы компаньона</string>
+    <string name="companion_cat_title">Компаньон второго экрана</string>
+    <string name="companion_fetched">Готово</string>
+    <string name="companion_fetching">Загрузка…</string>
+    <string name="companion_map_title">Отображение карты</string>
+    <string name="companion_pack_title">Пакет компаньона</string>
+    <string name="companion_state_have">Загружено</string>
+    <string name="companion_state_none">Не загружено</string>
+    <string name="companion_write_ok_summary">Разрешает пакету компаньона этой игры записывать в игру со второго экрана. Текущее состояние сохраняется перед первым изменением</string>
+    <string name="companion_write_ok_title">Разрешить этому пакету изменять игру</string>
+    <string name="companion_write_summary">Главный переключатель действий пакетов компаньона, записывающих в игру. Для каждой игры также нужно отдельное разрешение, а текущее состояние сохраняется перед первым изменением</string>
+    <string name="companion_write_title">Разрешить пакетам изменять игры</string>
+    <string name="panel_companion_map">Карта</string>
+    <string name="panel_companion_pack">Компаньон</string>
+    <string name="panel_companion_unavailable">Не удалось показать компаньона</string>
 </resources>

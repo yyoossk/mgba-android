@@ -1713,6 +1713,7 @@
     <string name="label_set">Label geändert</string>
     <string name="artpick_title">Boxart auswählen</string>
     <string name="artpick_label_title">Label auswählen</string>
+    <string name="repo_art_choose">Aus dem Repository wählen</string>
     <string name="art_url">Per URL angeben</string>
     <string name="art_url_title">Bild-URL</string>
     <string name="art_url_failed">Von dieser URL konnte kein Bild geladen werden</string>
@@ -1861,4 +1862,20 @@
     <string name="sync_grace_title">Daten entfernter Spiele</string>
     <string name="sync_grace_summary">Wie lange das Ziel Spielstände und Einstellungen von Spielen behält, die von diesem Gerät entfernt wurden</string>
     <string name="sync_grace_left">%1$s · noch %2$d Tage</string>
+    <string name="companion_auto_summary">Lädt Companion-Dateien (Karten und Packs) für den zweiten Bildschirm für Spiele in der Bibliothek herunter</string>
+    <string name="companion_auto_title">Companion-Dateien automatisch herunterladen</string>
+    <string name="companion_cat_title">Companion für zweiten Bildschirm</string>
+    <string name="companion_fetched">Fertig</string>
+    <string name="companion_fetching">Wird heruntergeladen…</string>
+    <string name="companion_map_title">Kartenanzeige</string>
+    <string name="companion_pack_title">Companion-Pack</string>
+    <string name="companion_state_have">Heruntergeladen</string>
+    <string name="companion_state_none">Nicht heruntergeladen</string>
+    <string name="companion_write_ok_summary">Erlaubt dem Companion-Pack dieses Spiels, vom zweiten Bildschirm aus ins Spiel zu schreiben. Der aktuelle Stand wird vor der ersten Änderung gespeichert</string>
+    <string name="companion_write_ok_title">Diesem Pack erlauben, das Spiel zu verändern</string>
+    <string name="companion_write_summary">Hauptschalter für Companion-Pack-Aktionen, die ins Spiel schreiben. Jedes Spiel braucht zusätzlich seine eigene Erlaubnis, und der aktuelle Stand wird vor der ersten Änderung gespeichert</string>
+    <string name="companion_write_title">Packs dürfen Spiele verändern</string>
+    <string name="panel_companion_map">Karte</string>
+    <string name="panel_companion_pack">Companion</string>
+    <string name="panel_companion_unavailable">Der Companion konnte nicht angezeigt werden</string>
 </resources>

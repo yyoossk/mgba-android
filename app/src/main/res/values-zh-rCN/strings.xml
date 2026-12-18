@@ -1740,6 +1740,7 @@
     <string name="label_set">标签已更改</string>
     <string name="artpick_title">选择盒图</string>
     <string name="artpick_label_title">选择标签</string>
+    <string name="repo_art_choose">从仓库中选择</string>
     <string name="art_url">用 URL 指定</string>
     <string name="art_url_title">图片 URL</string>
     <string name="art_url_failed">无法从该 URL 获取图片</string>
@@ -1886,4 +1887,20 @@
     <string name="sync_grace_title">已删除游戏的数据</string>
     <string name="sync_grace_summary">从本设备删除的游戏，其存档和设置在同步端保留的时长</string>
     <string name="sync_grace_left">%1$s · 还剩 %2$d 天</string>
+    <string name="companion_auto_summary">为库中的游戏下载第二屏幕伴随文件（地图和包）</string>
+    <string name="companion_auto_title">自动下载伴随文件</string>
+    <string name="companion_cat_title">第二屏幕伴随</string>
+    <string name="companion_fetched">完成</string>
+    <string name="companion_fetching">正在下载…</string>
+    <string name="companion_map_title">地图显示</string>
+    <string name="companion_pack_title">伴随包</string>
+    <string name="companion_state_have">已下载</string>
+    <string name="companion_state_none">未下载</string>
+    <string name="companion_write_ok_summary">允许此游戏的伴随包从第二屏幕向游戏写入。首次更改前会保存当前状态</string>
+    <string name="companion_write_ok_title">允许此包修改游戏</string>
+    <string name="companion_write_summary">向游戏写入的伴随包操作的总开关。每个游戏还需要单独的许可，并且在首次更改前会保存当前状态</string>
+    <string name="companion_write_title">允许包修改游戏</string>
+    <string name="panel_companion_map">地图</string>
+    <string name="panel_companion_pack">伴随</string>
+    <string name="panel_companion_unavailable">无法显示伴随内容</string>
 </resources>

@@ -1713,6 +1713,7 @@
     <string name="label_set">Etiqueta cambiada</string>
     <string name="artpick_title">Elegir carátula</string>
     <string name="artpick_label_title">Elegir etiqueta</string>
+    <string name="repo_art_choose">Elegir del repositorio</string>
     <string name="art_url">Especificar por URL</string>
     <string name="art_url_title">URL de la imagen</string>
     <string name="art_url_failed">No se pudo obtener una imagen de esa URL</string>
@@ -1861,4 +1862,20 @@
     <string name="sync_grace_title">Datos de juegos eliminados</string>
     <string name="sync_grace_summary">Cuánto tiempo conserva el destino las partidas y ajustes de juegos eliminados de este dispositivo</string>
     <string name="sync_grace_left">%1$s · quedan %2$d días</string>
+    <string name="companion_auto_summary">Descarga los archivos complementarios de la segunda pantalla (mapas y paquetes) para los juegos de la biblioteca</string>
+    <string name="companion_auto_title">Descargar archivos complementarios automáticamente</string>
+    <string name="companion_cat_title">Complemento de segunda pantalla</string>
+    <string name="companion_fetched">Listo</string>
+    <string name="companion_fetching">Descargando…</string>
+    <string name="companion_map_title">Visualización del mapa</string>
+    <string name="companion_pack_title">Paquete complementario</string>
+    <string name="companion_state_have">Descargado</string>
+    <string name="companion_state_none">No descargado</string>
+    <string name="companion_write_ok_summary">Permite que el paquete complementario de este juego escriba en el juego desde la segunda pantalla. El estado actual se guarda antes del primer cambio</string>
+    <string name="companion_write_ok_title">Permitir que este paquete modifique el juego</string>
+    <string name="companion_write_summary">Interruptor principal para las acciones de los paquetes complementarios que escriben en el juego. Cada juego también necesita su propio permiso, y el estado actual se guarda antes del primer cambio</string>
+    <string name="companion_write_title">Permitir que los paquetes modifiquen los juegos</string>
+    <string name="panel_companion_map">Mapa</string>
+    <string name="panel_companion_pack">Complemento</string>
+    <string name="panel_companion_unavailable">No se pudo mostrar el complemento</string>
 </resources>
