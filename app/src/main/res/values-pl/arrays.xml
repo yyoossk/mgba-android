@@ -105,7 +105,6 @@
     <string-array name="rompad_entries"><item>Bez zmian (domyślne mGBA)</item><item>Wypełnij resztę 0xFF</item><item>Wypełnij resztę 0x00</item></string-array>
     <string-array name="g_rompad_entries"><item>Użyj ustawienia globalnego</item><item>Bez zmian</item><item>Wypełnij resztę 0xFF</item><item>Wypełnij resztę 0x00</item></string-array>
     <string-array name="tiltgain_entries"><item>Globalne (100%)</item><item>50%</item><item>75%</item><item>125%</item><item>150%</item><item>200%</item></string-array>
-    <string-array name="sensormethod_entries"><item>Styl GBA.emu</item><item>Styl RetroArch</item></string-array>
     <string-array name="core_entries"><item>Globalne (stabilna)</item><item>Stabilna (mGBA 0.10)</item><item>Deweloperska (najnowsze mGBA)</item></string-array>
     <string-array name="overclock_entries"><item>Wył. (jak prawdziwy sprzęt)</item><item>1.25x</item><item>1.5x</item><item>2x</item><item>3x</item><item>4x</item></string-array>
     <string-array name="orientation_entries"><item>Autoobracanie (ignoruje blokadę obrotu urządzenia)</item><item>Zgodnie z ustawieniem urządzenia</item><item>Poziomo (auto odwracanie)</item><item>Pionowo (auto odwracanie)</item></string-array>

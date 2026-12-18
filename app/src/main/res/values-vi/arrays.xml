@@ -105,7 +105,6 @@
     <string-array name="rompad_entries"><item>Giữ nguyên (mặc định của mGBA)</item><item>Điền phần còn lại bằng 0xFF</item><item>Điền phần còn lại bằng 0x00</item></string-array>
     <string-array name="g_rompad_entries"><item>Dùng cài đặt chung</item><item>Giữ nguyên</item><item>Điền phần còn lại bằng 0xFF</item><item>Điền phần còn lại bằng 0x00</item></string-array>
     <string-array name="tiltgain_entries"><item>Cài đặt chung (100%)</item><item>50%</item><item>75%</item><item>125%</item><item>150%</item><item>200%</item></string-array>
-    <string-array name="sensormethod_entries"><item>Kiểu GBA.emu</item><item>Kiểu RetroArch</item></string-array>
     <string-array name="core_entries"><item>Cài đặt chung (ổn định)</item><item>Ổn định (mGBA 0.10)</item><item>Phát triển (mGBA mới nhất)</item></string-array>
     <string-array name="overclock_entries"><item>Tắt (giống máy thật)</item><item>1.25x</item><item>1.5x</item><item>2x</item><item>3x</item><item>4x</item></string-array>
     <string-array name="orientation_entries"><item>Tự động xoay (bỏ qua khóa xoay của thiết bị)</item><item>Theo cài đặt thiết bị</item><item>Ngang (tự động lật)</item><item>Dọc (tự động lật)</item></string-array>

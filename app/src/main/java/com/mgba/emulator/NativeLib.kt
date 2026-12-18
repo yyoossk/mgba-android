@@ -106,14 +106,15 @@ object NativeLib {
     @JvmStatic external fun setCheatSetEnabled(index: Int, enabled: Boolean)
 
     // センサー・周辺機器
+    /** ワリオ（GBA ジャイロ）: GBARecomp の製品経路で作った sample offset を渡す。
+     *  コア側（パッチ後の gpio.c の GbaGyro 移植）が capture の瞬間に最新値を読む */
+    @JvmStatic external fun setGyroOffset(offset: Int)
+    /** カービィ（GB MBC7）: 確立済み尺度で作った傾き入力を渡す。
+     *  消費はコア素の mbc.c（値 = 0x81D0 + ((−入力) >> 21)、ラッチ込み） */
     @JvmStatic external fun setTilt(x: Int, y: Int)
-    @JvmStatic external fun setGyro(z: Int)
-    /** GBA.emu 方式専用: GBA.emu がコアへ渡す ADC 値そのもの（sensorX / sensorY）を渡す */
-    @JvmStatic external fun setTiltExact(x: Int, y: Int)
-    /** GBA.emu 方式専用: GBA.emu がコアへ渡すジャイロのカウントそのもの（sensorZ）を渡す */
-    @JvmStatic external fun setGyroExact(z: Int)
-    /** true = GBA.emu 方式（コアの消費を vbam と一致させる）、false = 通常の消費 */
-    @JvmStatic external fun setSensorExactMode(gbaEmu: Boolean)
+    /** GBA 傾き: GBE+ のモデルで作った sensor_x / sensor_y を渡す。
+     *  コア側（パッチ後の gpio.c）がラッチの瞬間に最新値を読む */
+    @JvmStatic external fun setGbaTiltSensor(x: Int, y: Int)
     /** 0（真っ暗）〜 255（直射日光） */
     @JvmStatic external fun setLight(level: Int)
     /** ビット 0 = 今振動中、それより上 = 振動を始めた回数 */

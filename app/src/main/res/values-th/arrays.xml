@@ -105,7 +105,6 @@
     <string-array name="rompad_entries"><item>ตามเดิม (ค่าเริ่มต้นของ mGBA)</item><item>เติมส่วนที่เหลือด้วย 0xFF</item><item>เติมส่วนที่เหลือด้วย 0x00</item></string-array>
     <string-array name="g_rompad_entries"><item>ใช้การตั้งค่าส่วนกลาง</item><item>ตามเดิม</item><item>เติมส่วนที่เหลือด้วย 0xFF</item><item>เติมส่วนที่เหลือด้วย 0x00</item></string-array>
     <string-array name="tiltgain_entries"><item>ส่วนกลาง (100%)</item><item>50%</item><item>75%</item><item>125%</item><item>150%</item><item>200%</item></string-array>
-    <string-array name="sensormethod_entries"><item>แบบ GBA.emu</item><item>แบบ RetroArch</item></string-array>
     <string-array name="core_entries"><item>ส่วนกลาง (เสถียร)</item><item>เสถียร (mGBA 0.10)</item><item>พัฒนา (mGBA ล่าสุด)</item></string-array>
     <string-array name="overclock_entries"><item>ปิด (เหมือนเครื่องจริง)</item><item>1.25x</item><item>1.5x</item><item>2x</item><item>3x</item><item>4x</item></string-array>
     <string-array name="orientation_entries"><item>หมุนอัตโนมัติ (ไม่สนใจการล็อกการหมุนของอุปกรณ์)</item><item>ตามการตั้งค่าอุปกรณ์</item><item>แนวนอน (กลับด้านอัตโนมัติ)</item><item>แนวตั้ง (กลับด้านอัตโนมัติ)</item></string-array>

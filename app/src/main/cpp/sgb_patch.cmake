@@ -267,23 +267,23 @@ function(mgba_patch_pokehack MGBA_SRC_DIR)
 		"} else if (GBAOverrideFind(overrides, &override)) {\n			{ extern int mgbaAndroidRomOfficial@SC@ if (!mgbaAndroidRomOfficial) override.idleLoop = 0xFFFFFFFF@SC@ }\n			GBAOverrideApply(gba, &override)@SC@")
 endfunction()
 
-# センサーの GBA.emu 方式：GBA.emu のコア（vbam）がゲームへ渡す値をそのまま再現する。
-# GBA.emu 方式のとき（mgbaAndroidExactMode() が 1）だけ、傾きは vbam の gbaInline.h の
-# バイト読み出し（X: 下位バイトと (上位バイト | 0x80)、Y: 下位バイトと上位バイト）に、
-# ジャイロは vbam の gbaRtc.cpp（0x6C0 + (uint16)sensorZ）に合わせる。
-# 方式が違うときは元の式のまま（1 文字も変えない）
-function(mgba_patch_sensor_exact MGBA_SRC_DIR)
-	mgba_replace_source(${MGBA_SRC_DIR} "src/gba/cart/gpio.c" "gba_gpio_sensor_exact.c"
-		"#include <mgba/internal/gba/cart/gpio.h>"
-		"#include <mgba/internal/gba/cart/gpio.h>\n\nextern int mgbaAndroidExactMode(void)@SC@\nextern int mgbaAndroidExactTiltX(void)@SC@\nextern int mgbaAndroidExactTiltY(void)@SC@\nextern int mgbaAndroidExactGyroZ(void)@SC@"
-		"\t\t\thw->tiltX = 0x3A0 - (x >> 22)@SC@\n\t\t\thw->tiltY = 0x3A0 - (y >> 22)@SC@"
-		"\t\t\tif (mgbaAndroidExactMode()) {\n\t\t\t\thw->tiltX = (uint16_t) mgbaAndroidExactTiltX()@SC@\n\t\t\t\thw->tiltY = (uint16_t) mgbaAndroidExactTiltY()@SC@\n\t\t\t} else {\n\t\t\t\thw->tiltX = 0x3A0 - (x >> 22)@SC@\n\t\t\t\thw->tiltY = 0x3A0 - (y >> 22)@SC@\n\t\t\t}"
-		"\t\thw->gyroSample = (sample >> 21) + 0x700@SC@ // Crop off an extra bit so that we can't go negative"
-		"\t\thw->gyroSample = mgbaAndroidExactMode() ? (uint16_t) (0x6C0 + (uint16_t) mgbaAndroidExactGyroZ()) : (sample >> 21) + 0x700@SC@ // Crop off an extra bit so that we can't go negative"
-		"\t\treturn ((hw->tiltX >> 8) & 0xF) | 0x80@SC@"
-		"\t\treturn ((hw->tiltX >> 8) & (mgbaAndroidExactMode() ? 0xFF : 0xF)) | 0x80@SC@"
-		"\t\treturn (hw->tiltY >> 8) & 0xF@SC@"
-		"\t\treturn (hw->tiltY >> 8) & (mgbaAndroidExactMode() ? 0xFF : 0xF)@SC@")
+# モーションセンサー：コア側の消費を、実績のある参照実装のモデルに置き換える
+# （作業指示: ~/workspace/.mgba-sensor-exactport/workorder.md）
+#   ワリオ（GBA ジャイロ）= GBARecomp の GbaGyro（src/gba/gba_gyro.cpp）。
+#     状態は mGBA の gyroSample（= shift_）と gyroEdge（= clock_high_）をそのまま使うので、
+#     セーブステートの並びは変わらない。値の元（sample offset）は mgba_jni.c の
+#     mgbaAndroidGyroOffset() が持ち、capture の瞬間に最新値を読む
+#   GBA 傾き = GBE+ の値モデル（src/gba/gamepad.cpp）。前端がモデルで作った
+#     sensor_x / sensor_y を mgbaAndroidGbaTiltSensorX/Y() 経由で読む
+#   カービィ（GB MBC7）はパッチしない: 消費はコア素の mbc.c がハードウェア
+#     モデルそのもの（中心 0x81D0、ラッチ必須）で、GBE+ のモデル（中心 2047）は
+#     一次資料で誤りとされた系譜のため使わない（第2回調査報告書。作業指示の D10）
+function(mgba_patch_sensors MGBA_SRC_DIR)
+	mgba_replace_source(${MGBA_SRC_DIR} "src/gba/cart/gpio.c" "gba_cart_gpio_sensors.c"
+		"void _gyroReadPins(struct GBACartridgeHardware* hw) {\n\tstruct mRotationSource* gyro = hw->p->rotationSource@SC@\n\tif (!gyro || !gyro->readGyroZ) {\n\t\treturn@SC@\n\t}\n\n\t// Write bit on falling edge\n\tbool doOutput = hw->gyroEdge && !(hw->pinState & 2)@SC@\n\tif (hw->pinState & 1) {\n\t\tif (gyro->sample) {\n\t\t\tgyro->sample(gyro)@SC@\n\t\t}\n\t\tint32_t sample = gyro->readGyroZ(gyro)@SC@\n\n\t\t// Normalize to ~12 bits, focused on 0x700\n\t\thw->gyroSample = (sample >> 21) + 0x700@SC@ // Crop off an extra bit so that we can't go negative\n\t\tdoOutput = true@SC@\n\t}\n\n\tif (doOutput) {\n\t\tunsigned bit = hw->gyroSample >> 15@SC@\n\t\thw->gyroSample <<= 1@SC@\n\t\t_outputPins(hw, bit << 2)@SC@\n\t}\n\n\thw->gyroEdge = !!(hw->pinState & 2)@SC@\n}"
+		"void _gyroReadPins(struct GBACartridgeHardware* hw) {\n\t/* GBARecomp の GbaGyro::gpio_write（src/gba/gba_gyro.cpp）の移植。\n\t   状態の対応: shift_ = hw->gyroSample、clock_high_ = hw->gyroEdge。\n\t   output_level_ / output_valid_ は、ビットが出る瞬間に _outputPins で届ける形に置く\n\t   （mGBA のバスは出す瞬間に届ける方式。GBARecomp は保持して読み出し時に駆動する）。\n\t   ランブル（ピン3）は GBARecomp では rumble_on_ だが、mGBA では別の _rumbleReadPins が\n\t   同じピン書き込みから同じ意味で処理するため、ここには置かない。\n\t   中心だけは GBARecomp の 0x700 ではなく GBATEK 実測の 0x6C0（VBA-Next / VBA-GX も一致。\n\t   第2回調査報告書。作業指示の D9）: ゲームは電源投入時とマイクロゲーム間に自動で\n\t   較正するため、静止値は一貫して 0x6C0 に保つ */\n\tuint8_t pins = hw->pinState & 0x0F@SC@\n\n\t/* The serial converter presents the next bit on a falling clock edge. */\n\tbool output = hw->gyroEdge && !(pins & 0x02)@SC@\n\tif (pins & 0x01) {\n\t\t/* capture_sample(): shift_ = 中心 + sample_offset_。\n\t\t   sample_offset_ はホストが最後に set_sample_offset した値。ここでは前端が原子変数に\n\t\t   置いた最新の offset を capture の瞬間に読む（GBARecomp が使用時点で\n\t\t   SDL_SensorUpdate + GetData するのと同じ意味） */\n\t\textern int32_t mgbaAndroidGyroOffset(void)@SC@\n\t\tint offset = mgbaAndroidGyroOffset()@SC@\n\t\t/* set_sample_offset（gba_gyro.cpp）のクランプは [-中心, 0xFFF-中心] の形。\n\t\t   中心が 0x6C0 のため [-0x6C0, +0x93F] になる */\n\t\tif (offset < -0x6C0) {\n\t\t\toffset = -0x6C0@SC@\n\t\t}\n\t\tif (offset > 0x93F) {\n\t\t\toffset = 0x93F@SC@\n\t\t}\n\t\thw->gyroSample = (uint16_t) (0x6C0 + offset)@SC@\n\t\toutput = true@SC@\n\t}\n\n\tif (output) {\n\t\tunsigned bit = (hw->gyroSample >> 15) != 0@SC@\n\t\thw->gyroSample <<= 1@SC@\n\t\t_outputPins(hw, bit << 2)@SC@\n\t}\n\n\thw->gyroEdge = !!(pins & 0x02)@SC@\n}"
+		"\t\t\tstruct mRotationSource* rotationSource = hw->p->rotationSource@SC@\n\t\t\tif (!rotationSource || !rotationSource->readTiltX || !rotationSource->readTiltY) {\n\t\t\t\treturn@SC@\n\t\t\t}\n\t\t\tif (rotationSource->sample) {\n\t\t\t\trotationSource->sample(rotationSource)@SC@\n\t\t\t}\n\t\t\tint32_t x = rotationSource->readTiltX(rotationSource)@SC@\n\t\t\tint32_t y = rotationSource->readTiltY(rotationSource)@SC@\n\t\t\t// Normalize to ~12 bits, focused on 0x3A0\n\t\t\thw->tiltX = 0x3A0 - (x >> 22)@SC@\n\t\t\thw->tiltY = 0x3A0 - (y >> 22)@SC@"
+		"\t\t\t/* GBE+ の傾きモデル（src/gba/gamepad.cpp の process_gyroscope の傾き側）が\n\t\t\t   前端で作った sensor_x / sensor_y を、そのままラッチする。\n\t\t\t   読み出し（GBAHardwareTiltRead）の形は GBE+ のレジスタ像\n\t\t\t   （src/gba/mmu.cpp の process_motion: X 上位に 0x80 を立てる）と一致する */\n\t\t\textern int32_t mgbaAndroidGbaTiltSensorX(void)@SC@\n\t\t\textern int32_t mgbaAndroidGbaTiltSensorY(void)@SC@\n\t\t\thw->tiltX = (uint16_t) mgbaAndroidGbaTiltSensorX()@SC@\n\t\t\thw->tiltY = (uint16_t) mgbaAndroidGbaTiltSensorY()@SC@")
 endfunction()
 
 # すでに別の書き換えが入った写し（ビルドフォルダ側）を土台にして、さらに書き換える。

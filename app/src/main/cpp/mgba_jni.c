@@ -604,15 +604,15 @@ static void logCallback(struct mLogger* l, int category, enum mLogLevel level, c
 static struct mLogger logger = { .log = logCallback, .filter = NULL };
 
 /* ---------- 周辺機器（スマホのセンサーで代わりをする） ---------- */
-static atomic_int sensorTiltX = 0, sensorTiltY = 0, sensorGyroZ = 0;
-/* GBA.emu 方式の exact 経路：GBA.emu がコアへ渡す ADC 値（傾き）・カウント（ジャイロ）そのもの。
- * コア側（gpio.c のパッチ）が mgbaAndroidExact* で読み、vbam と同じ形でゲームへ渡す */
-static atomic_int sensorExactX = 0, sensorExactY = 0, sensorExactZ = 0;
-static atomic_int sensorExactMode = 0; /* 1 = GBA.emu 方式 */
-int mgbaAndroidExactMode(void) { return atomic_load(&sensorExactMode); }
-int mgbaAndroidExactTiltX(void) { return atomic_load(&sensorExactX); }
-int mgbaAndroidExactTiltY(void) { return atomic_load(&sensorExactY); }
-int mgbaAndroidExactGyroZ(void) { return atomic_load(&sensorExactZ); }
+/* モーションセンサーの前端→コア受け渡し（最新値だけを持つ。GBARecomp が使用時点で
+   SDL_SensorUpdate + GetData するのと等価な意味で、コア側のパッチ
+   （sgb_patch.cmake の mgba_patch_sensors）が消費の瞬間に最新値を読む） */
+/* ワリオ（GBA ジャイロ）: GBARecomp の製品経路が作る sample offset */
+static atomic_int sensorGyroOffset = 0;
+/* カービィ（GB MBC7）: 前端の傾き入力。消費はコア素の mbc.c（rotation 経由） */
+static atomic_int sensorTiltX = 0, sensorTiltY = 0;
+/* GBA 傾き: GBE+ の sensor_x / sensor_y（初期値は GBE+ のゲームパッド初期化どおり X 0x392 / Y 0x3A0） */
+static atomic_int sensorGbaTiltX = 0x392, sensorGbaTiltY = 0x3A0;
 static atomic_int sensorLight = 0xE8; /* 0（明るい）〜 255（暗い） ※mGBA の太陽センサーは値が小さいほど明るい */
 static atomic_int rumbleOn = 0;
 static atomic_uint rumbleCount = 0;
@@ -681,9 +681,26 @@ static int rumbleDutyRead(void) {
 }
 
 static void rotSample(struct mRotationSource* s) { (void) s; }
+/* 傾き（readTiltX / readTiltY）はカービィ（MBC7）が素の消費で使うため実値を返す。
+   ジャイロ（readGyroZ）の消費はパッチ側（mgba_patch_sensors）に移ったため 0 を返す
+   （万一パッチが効いていないビルドでは、素の式で中心 0x700 に固定される） */
 static int32_t rotTiltX(struct mRotationSource* s) { (void) s; return atomic_load(&sensorTiltX); }
 static int32_t rotTiltY(struct mRotationSource* s) { (void) s; return atomic_load(&sensorTiltY); }
-static int32_t rotGyroZ(struct mRotationSource* s) { (void) s; return atomic_load(&sensorGyroZ); }
+static int32_t rotGyroZ(struct mRotationSource* s) { (void) s; return 0; }
+
+/* コア側のパッチ（sgb_patch.cmake の mgba_patch_sensors）が呼ぶモーションセンサーの読み出し。
+   消費の瞬間に最新の値を返す（GBARecomp の使用時点ポーリングと等価） */
+int32_t mgbaAndroidGyroOffset(void) {
+	return atomic_load(&sensorGyroOffset);
+}
+
+int32_t mgbaAndroidGbaTiltSensorX(void) {
+	return atomic_load(&sensorGbaTiltX);
+}
+
+int32_t mgbaAndroidGbaTiltSensorY(void) {
+	return atomic_load(&sensorGbaTiltY);
+}
 static struct mRotationSource rotation = { .sample = rotSample, .readTiltX = rotTiltX, .readTiltY = rotTiltY, .readGyroZ = rotGyroZ };
 
 static void lumSample(struct GBALuminanceSource* s) { (void) s; }
@@ -5030,6 +5047,12 @@ JNIEXPORT jint JNICALL JNI_FN(detectCheatType)(JNIEnv* env, jclass clazz, jstrin
 }
 
 /* ---------- センサー ---------- */
+JNIEXPORT void JNICALL JNI_FN(setGyroOffset)(JNIEnv* env, jclass clazz, jint offset) {
+	(void) env;
+	(void) clazz;
+	atomic_store(&sensorGyroOffset, offset);
+}
+
 JNIEXPORT void JNICALL JNI_FN(setTilt)(JNIEnv* env, jclass clazz, jint x, jint y) {
 	(void) env;
 	(void) clazz;
@@ -5037,29 +5060,11 @@ JNIEXPORT void JNICALL JNI_FN(setTilt)(JNIEnv* env, jclass clazz, jint x, jint y
 	atomic_store(&sensorTiltY, y);
 }
 
-JNIEXPORT void JNICALL JNI_FN(setGyro)(JNIEnv* env, jclass clazz, jint z) {
+JNIEXPORT void JNICALL JNI_FN(setGbaTiltSensor)(JNIEnv* env, jclass clazz, jint x, jint y) {
 	(void) env;
 	(void) clazz;
-	atomic_store(&sensorGyroZ, z);
-}
-
-JNIEXPORT void JNICALL JNI_FN(setTiltExact)(JNIEnv* env, jclass clazz, jint x, jint y) {
-	(void) env;
-	(void) clazz;
-	atomic_store(&sensorExactX, x);
-	atomic_store(&sensorExactY, y);
-}
-
-JNIEXPORT void JNICALL JNI_FN(setGyroExact)(JNIEnv* env, jclass clazz, jint z) {
-	(void) env;
-	(void) clazz;
-	atomic_store(&sensorExactZ, z);
-}
-
-JNIEXPORT void JNICALL JNI_FN(setSensorExactMode)(JNIEnv* env, jclass clazz, jboolean gbaEmu) {
-	(void) env;
-	(void) clazz;
-	atomic_store(&sensorExactMode, gbaEmu ? 1 : 0);
+	atomic_store(&sensorGbaTiltX, x);
+	atomic_store(&sensorGbaTiltY, y);
 }
 
 /* level: 0（真っ暗）〜 255（直射日光）。mGBA 側の値は逆向きなので変換する */

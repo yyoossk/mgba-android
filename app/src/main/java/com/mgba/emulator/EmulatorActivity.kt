@@ -1128,12 +1128,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         panelPad?.let { applyPanelPadSettings(it) }
         turboRate = config.int("turboRate", 4).coerceAtLeast(2)
         deadzone = config.str("deadzone", "0.35").toFloatOrNull() ?: 0.35f
-        // 傾き・ジャイロの方式（共通設定）: GBA.emu 方式が既定。ゲームごとの調整
-        // （感度・入れ替え・反転）は撤廃したので、ここでは方式だけを読む
-        sensorMethod = global.getString("sensorMethod", "gbaemu") ?: "gbaemu"
-        // 方式をネイティブ側へ伝え（GBA.emu 方式ではコアの消費が vbam と同じ形になる）、
-        // センサー稼働中なら新しい方式の登録周期で登録し直す
-        NativeLib.setSensorExactMode(sensorMethod != "retroarch")
+        // ジャイロの感度（共通設定）: 相対倍率 0.25〜4.00、既定 1.0（GBARecomp の launcher 設計）。
+        // 範囲外の値は端へ寄せる
+        gyroSensitivity = (global.getString("gyroSensitivity", "1") ?: "1").toFloatOrNull()?.coerceIn(0.25f, 4f) ?: 1f
+        // センサー稼働中なら登録し直す（再開のたびの再登録。報告書 §6.1）
         if (sensorsOn) {
             sensorManager?.unregisterListener(this)
             registerSensors()
@@ -2536,14 +2534,12 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     // ---------- センサー・振動 ----------
 
     /**
-     * センサーの登録周期（µs）。方式ごとの参考実装の明示値をそのまま使う:
-     * - GBA.emu 方式: Imagine の Sensor.cc が ASensorEventQueue_setEventRate で渡す 20000
-     * - レトロアーチ方式: ドライバの式 (1000 / 60) * 1000 = 16000
-     *   （android_input.c の ASensorEventQueue_setEventRate）
+     * センサーの登録周期（µs）。傾き・ジャイロとも 20000 を明示する
+     * （Imagine の Sensor.cc が全種別で ASensorEventQueue_setEventRate へ渡す値。報告書 §6.1）
      */
-    private fun sensorPeriodUs(): Int = if (sensorMethod == "retroarch") 16000 else 20000
+    private fun sensorPeriodUs(): Int = 20000
 
-    /** センサーの登録だけを行う（startSensors と、方式変更時の登録し直しで共用） */
+    /** センサーの登録だけを行う（startSensors と、設定の読み直し時の登録し直しで共用） */
     private fun registerSensors() {
         val sm = sensorManager ?: return
         if (hardware and NativeLib.HW_TILT != 0) {
@@ -2568,15 +2564,18 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         // センサー診断の控えは、前セッションの値が混ざらないよう空から始める
         diagLastAccel = null
         diagLastGyro = null
-        diagLastFedTilt = null
-        diagLastFedGyro = null
         diagLastTickMs = 0L
+        // 傾きのモデルは、読み込むたびに参照実装の初期値へ戻し、初期値をコアへも渡す
+        // （GBA 傾き 0x392 / 0x3A0、ジャイロ offset 0 = 中心 0x6C0。
+        //  カービィの入力は初期値 0 のままで、素の消費では中心 0x81D0 になる）
+        gbaTilt.reset()
+        NativeLib.setGbaTiltSensor(gbaTilt.sensorX, gbaTilt.sensorY)
+        NativeLib.setGyroOffset(0)
         // 傾き・回転で遊ぶゲームは、遊び始めたときの向きに画面を固定する（セッション中は最初の一回だけ記録）
         if (hardware and (NativeLib.HW_GYRO or NativeLib.HW_TILT) != 0 && sensorLockOrientation < 0) {
             sensorLockOrientation = currentFixedOrientation()
             requestedOrientation = sensorLockOrientation
         }
-        NativeLib.setSensorExactMode(sensorMethod != "retroarch")
         registerSensors()
         sensorsOn = true
         useRumble = hardware and NativeLib.HW_RUMBLE != 0 || config.game.getBoolean("gbPlayer", false)
@@ -2670,17 +2669,19 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         solarCameraOn = false
     }
 
-    // 傾き・ジャイロの方式（共通設定 sensorMethod、applySettings で読み直す）:
-    // "gbaemu" = GBA.emu 方式、"retroarch" = レトロアーチ方式。それ以外の値は gbaemu として扱う
-    private var sensorMethod = "gbaemu"
+    // ジャイロの感度（共通設定 gyroSensitivity の相対倍率。applySettings で読み直す）
+    private var gyroSensitivity = 1f
+
+    // GBA 傾きのモデル（GBE+ の移植。SensorMapping の GbaTilt）。
+    // 状態はここに保持し、センサーイベントのたびに進めて、作った値をコアへ渡す。
+    // カービィは状態を持たない前端の尺度（kirbyCounts）で足りる（消費はコア素の mbc.c）。
+    // 中心の取得・学習・保存は、どの参照実装にも無いため置かない
+    private val gbaTilt = SensorMapping.GbaTilt()
 
     // ---------- センサー診断（端末ごとの軸の枠の切り分け用。値を読むだけで、挙動には一切触れない） ----------
     // 届いたままの生の加速度・ジャイロの控え（イベントのたびに上書きされる。処理には使わない）
     private var diagLastAccel: FloatArray? = null
     private var diagLastGyro: FloatArray? = null
-    // 最後にコアへ渡した値の控え（診断用）
-    private var diagLastFedTilt: Pair<Int, Int>? = null
-    private var diagLastFedGyro: Int? = null
     // 定期記録の間引き用（最大で毎秒1行）
     private var diagLastTickMs = 0L
 
@@ -2691,25 +2692,21 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     }
 
     /**
-     * センサー診断を1行だけ出す。方式、その時点の表示回転、届いたままの生のセンサー値、
-     * 実際にコアへ渡した値を1行に並べる。出すのは、開始時と、遊んでいる間の
-     * 定期記録（毎秒最大1回）だけ。
+     * センサー診断を1行だけ出す。その時点の表示回転と、届いたままの生のセンサー値を
+     * 1行に並べる。出すのは、開始時と、遊んでいる間の定期記録（毎秒最大1回）だけ。
      */
     private fun logSensorDiag(reason: String) {
         val rotation = currentDisplayRotation()
         val confOri = resources.configuration.orientation
         val a = diagLastAccel
         val g = diagLastGyro
-        val fed = diagLastFedTilt
         android.util.Log.i("mGBA", String.format(Locale.US,
-            "sensordiag %s mode=%s rot=%d confOri=%d naturalLandscape=%b lockOri=%d accel=%s gyro=%s fedTilt=%s fedGyro=%s",
-            reason, sensorMethod, rotation, confOri,
+            "sensordiag %s rot=%d confOri=%d naturalLandscape=%b lockOri=%d accel=%s gyro=%s",
+            reason, rotation, confOri,
             SensorMapping.isNaturalLandscape(rotation, confOri == android.content.res.Configuration.ORIENTATION_LANDSCAPE),
             sensorLockOrientation,
             if (a != null) String.format(Locale.US, "%.3f,%.3f,%.3f", a[0], a[1], a[2]) else "n/a",
-            if (g != null) String.format(Locale.US, "%.3f,%.3f,%.3f", g[0], g[1], g[2]) else "n/a",
-            if (fed != null) String.format(Locale.US, "%d,%d", fed.first, fed.second) else "n/a",
-            diagLastFedGyro?.toString() ?: "n/a"))
+            if (g != null) String.format(Locale.US, "%.3f,%.3f,%.3f", g[0], g[1], g[2]) else "n/a"))
     }
 
     /** センサー診断の定期記録。センサーで遊ぶゲームの間だけ、最大で毎秒1行 */
@@ -2721,53 +2718,43 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         logSensorDiag("tick")
     }
 
-    // 傾きセンサーのゲームが GBA 側かどうか（GBA.emu 方式の写像の尺度を切り替える。hardware の読み直しと同じ場所で更新）
+    // 傾きセンサーのゲームが GBA 側かどうか（GBA 傾きと MBC7 で前端の変換を切り替える。
+    // hardware の読み直しと同じ場所で更新）
     private var tiltForGba = false
 
     /**
-     * 傾きをゲームへ渡す（端末のセンサーと Switch 2 コントローラーで共用。
-     * rotate は端末の画面の向きに合わせる場合だけ。当アプリ独自の調整は無い）:
-     * - GBA.emu 方式（既定）・GBA: rotate のときだけ、その時点の表示回転で GBA.emu の
-     *   付け替えをし、GBA.emu がコアへ渡す ADC 値そのものを exact 経路で渡す
-     *   （ゲームに見える値までの消費はネイティブ側が vbam と一致させる）
-     * - GBA.emu 方式・GB: GBA.emu に対応物が無いため、MBC7 の確立済みの尺度で
-     *   従来経路の入力を作る（唯一の例外）
-     * - レトロアーチ方式: 付け替えなしで、libretro コアの固定定数で入力を作る
+     * 傾きをゲームへ渡す（端末のセンサーと Switch 2 コントローラーで共用）。
+     * 入力は加速度（m/s²）の面内2成分（c1, c2。GBA 傾きの軸対応は作業指示の D1）。
+     * - GBA 傾き: GBE+ の process_gyroscope の移植で状態を進め、作った値をコアへ渡す
+     *   （消費はコア側のパッチがラッチの時点で最新値を取る）
+     * - カービィ: 端末のセンサー（rotate=true）のときだけ、その時点の表示回転で
+     *   Imagine の付け替えをし、確立済み尺度（112カウント/g、±224）で入力を作る。
+     *   消費はコア素の mbc.c（中心 0x81D0、ラッチプロトコル込み）
+     * 中心の取得は置かない。
      */
-    private fun feedTilt(rawX: Float, rawY: Float, rotate: Boolean) {
-        if (sensorMethod != "retroarch" && tiltForGba) {
-            var x = rawX
-            var y = rawY
-            if (rotate) { val r = SensorMapping.remapGbaEmu(x, y, currentDisplayRotation()); x = r.first; y = r.second }
-            val adc = SensorMapping.gbaEmuTiltAdc(x, y)
-            diagLastFedTilt = adc
-            NativeLib.setTiltExact(adc.first, adc.second)
-            return
-        }
-        val out = if (sensorMethod == "retroarch") {
-            SensorMapping.retroTiltInput(rawX, rawY)
+    private fun feedTilt(c1: Float, c2: Float, rotate: Boolean) {
+        if (tiltForGba) {
+            gbaTilt.processGyroscope(c1, c2)
+            NativeLib.setGbaTiltSensor(gbaTilt.sensorX, gbaTilt.sensorY)
         } else {
-            var x = rawX
-            var y = rawY
+            var x = c1
+            var y = c2
             if (rotate) { val r = SensorMapping.remapGbaEmu(x, y, currentDisplayRotation()); x = r.first; y = r.second }
-            SensorMapping.gbaEmuGbTiltInput(x, y)
+            val input = SensorMapping.kirbyInputFromCounts(SensorMapping.kirbyCounts(x, y))
+            NativeLib.setTilt(input.first, input.second)
         }
-        diagLastFedTilt = out
-        NativeLib.setTilt(out.first, out.second)
     }
 
-    /** 回転（z 軸、ラジアン/秒）をゲームへ渡す。付け替えは両方式ともしない（GBA.emu も Z はそのまま使う） */
-    private fun feedGyroZ(radPerSec: Float) {
-        if (sensorMethod == "retroarch") {
-            val v = SensorMapping.retroGyroInput(radPerSec)
-            diagLastFedGyro = v
-            NativeLib.setGyro(v)
-        } else {
-            // GBA.emu がコアへ渡すカウントそのものを exact 経路で渡す
-            val c = SensorMapping.gbaEmuGyroCounts(radPerSec)
-            diagLastFedGyro = c
-            NativeLib.setGyroExact(c)
-        }
+    /**
+     * 回転（z 軸、ラジアン/秒）をゲームへ渡す。GBARecomp の製品経路そのまま:
+     * デッドゾーン（端末 0.025 / コントローラ 0.035、host_window.cpp）を通してから
+     * offset（runtime.cpp: −rate × 128 × 感度 × 較正 0.75、±0x600）を作ってコアへ渡す。
+     * 中心はコア側のデバイスモデル（GbaGyro の 0x700）が加える。中心の取得は置かない。
+     */
+    private fun feedGyroZ(radPerSec: Float, controller: Boolean = false) {
+        val rate = if (controller) SensorMapping.gyroControllerRateZ(radPerSec)
+            else SensorMapping.gyroDeviceRateZ(radPerSec)
+        NativeLib.setGyroOffset(SensorMapping.gyroSampleOffset(rate, gyroSensitivity))
     }
 
     override fun onSensorChanged(event: SensorEvent) {
@@ -2777,7 +2764,6 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             Sensor.TYPE_ACCELEROMETER -> {
                 // センサー診断用に、届いたままの生値を控える（この後の処理には使わない）
                 diagLastAccel = floatArrayOf(event.values[0], event.values[1], event.values[2])
-                // 端末の向き（縦・横）に合わせて軸を付け替えるのは feedTilt の中（GBA.emu 方式のときだけ）
                 if (!padMotion && hardware and NativeLib.HW_TILT != 0) feedTilt(event.values[0], event.values[1], rotate = true)
                 // センサー診断の定期記録（最大で毎秒1行）
                 maybeLogSensorTick()
@@ -4228,7 +4214,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             // コントローラーの加速度（g）とジャイロ（°/s）を、端末のセンサーと同じ単位・同じ経路へ
             sw2MotionAt = android.os.SystemClock.uptimeMillis()
             feedTilt(ax * 9.80665f, ay * 9.80665f, rotate = false)
-            feedGyroZ(gz * (Math.PI / 180.0).toFloat())
+            feedGyroZ(gz * (Math.PI / 180.0).toFloat(), controller = true)
         }
         processSw2Frames()
     }

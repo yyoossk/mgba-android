@@ -845,7 +845,7 @@
     <string name="pg_cat_29340">手柄</string>
     <string name="pg_deadzone_title">摇杆死区</string>
     <string name="pg_socd_title">同时按下左右或上下时</string>
-    <string name="pg_sensorMethod_title">倾斜/陀螺仪方式</string>
+    <string name="pg_gyroSensitivity_title">陀螺仪灵敏度</string>
     <string name="pg_btLowLatency_title">缩短蓝牙手柄的通信间隔</string>
     <string name="pg_btLowLatency_summary">蓝牙 LE 手柄（新款 Xbox 手柄等）的输入会更快送达。首次会请求蓝牙权限</string>
     <string name="pg_usbDirect_title">直接读取 USB 手柄</string>

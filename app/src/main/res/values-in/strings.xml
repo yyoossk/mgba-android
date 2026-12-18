@@ -818,7 +818,7 @@
     <string name="pg_cat_29340">Kontroler</string>
     <string name="pg_deadzone_title">Deadzone stik</string>
     <string name="pg_socd_title">Saat arah berlawanan ditekan bersamaan (SOCD)</string>
-    <string name="pg_sensorMethod_title">Metode kemiringan/giroskop</string>
+    <string name="pg_gyroSensitivity_title">Sensitivitas giroskop</string>
     <string name="pg_btLowLatency_title">Perpendek interval gamepad Bluetooth</string>
     <string name="pg_btLowLatency_summary">Input tiba lebih cepat dengan gamepad Bluetooth LE (kontroler Xbox baru, dll.). Meminta izin Bluetooth saat pertama kali</string>
     <string name="pg_usbDirect_title">Baca gamepad USB secara langsung</string>

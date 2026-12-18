@@ -111,7 +111,7 @@
     <string-array name="listimage_entries"><item>Box art (screenshot if none)</item><item>Last screenshot</item></string-array>
     <string-array name="renderer_entries"><item>Auto (measures Vulkan and OpenGL latency first and uses the faster one)</item><item>Vulkan (falls back to OpenGL on unsupported devices)</item><item>OpenGL ES</item><item>SurfaceControl direct (lowest latency, Android 10+, no screen effects)</item></string-array>
     <string-array name="socd_entries"><item>Last pressed wins (recommended)</item><item>Neutral (treat both as released)</item><item>Allow both (may misbehave in some games)</item></string-array>
-    <string-array name="sensormethod_entries"><item>GBA.emu style</item><item>RetroArch style</item></string-array>
+    <string-array name="gyro_sensitivity_entries" formatted="false"><item>×0.25</item><item>×0.5</item><item>×0.75</item><item>×1</item><item>×1.25</item><item>×1.5</item><item>×2</item><item>×2.5</item><item>×3</item><item>×4</item></string-array>
     <string-array name="g_socd_entries"><item>Use global setting</item><item>Last pressed wins</item><item>Neutral (treat both as released)</item><item>Allow both</item></string-array>
     <string-array name="battery_entries" formatted="false"><item>Off</item><item>At 10% or less</item><item>At 20% or less</item><item>At 30% or less</item></string-array>
     <string-array name="battery_state_entries" formatted="false"><item>Off</item><item>At 5% or less</item><item>At 10% or less</item><item>At 15% or less</item><item>At 20% or less</item></string-array>
@@ -171,7 +171,7 @@
     <string-array name="listimage_values"><item>box</item><item>shot</item></string-array>
     <string-array name="renderer_values"><item>auto</item><item>vulkan</item><item>gl</item><item>sc</item></string-array>
     <string-array name="socd_values"><item>last</item><item>cancel</item><item>allow</item></string-array>
-    <string-array name="sensormethod_values"><item>gbaemu</item><item>retroarch</item></string-array>
+    <string-array name="gyro_sensitivity_values" formatted="false"><item>0.25</item><item>0.5</item><item>0.75</item><item>1</item><item>1.25</item><item>1.5</item><item>2</item><item>2.5</item><item>3</item><item>4</item></string-array>
     <string-array name="g_socd_values"><item></item><item>last</item><item>cancel</item><item>allow</item></string-array>
     <string-array name="battery_values"><item>0</item><item>10</item><item>20</item><item>30</item></string-array>
     <string-array name="battery_state_values"><item>0</item><item>5</item><item>10</item><item>15</item><item>20</item></string-array>

@@ -818,7 +818,7 @@
     <string name="pg_cat_29340">Kumanda</string>
     <string name="pg_deadzone_title">Analog çubuk ölü bölgesi</string>
     <string name="pg_socd_title">Zıt yönlere birlikte basıldığında (SOCD)</string>
-    <string name="pg_sensorMethod_title">Eğim/jiroskop yöntemi</string>
+    <string name="pg_gyroSensitivity_title">Jiroskop hassasiyeti</string>
     <string name="pg_btLowLatency_title">Bluetooth oyun kumandası aralığını kısalt</string>
     <string name="pg_btLowLatency_summary">Bluetooth LE oyun kumandalarında (yeni Xbox kumandaları vb.) giriş daha hızlı ulaşır. İlk seferde Bluetooth izni ister</string>
     <string name="pg_usbDirect_title">USB oyun kumandalarını doğrudan oku</string>

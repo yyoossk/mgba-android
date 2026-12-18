@@ -818,7 +818,7 @@
     <string name="pg_cat_29340">Controle</string>
     <string name="pg_deadzone_title">Zona morta do analógico</string>
     <string name="pg_socd_title">Ao apertar direções opostas juntas (SOCD)</string>
-    <string name="pg_sensorMethod_title">Método de inclinação/giroscópio</string>
+    <string name="pg_gyroSensitivity_title">Sensibilidade do giroscópio</string>
     <string name="pg_btLowLatency_title">Reduzir o intervalo do controle Bluetooth</string>
     <string name="pg_btLowLatency_summary">Os comandos chegam mais rápido com controles Bluetooth LE (controles Xbox mais novos etc.). Pede permissão de Bluetooth na primeira vez</string>
     <string name="pg_usbDirect_title">Ler controles USB diretamente</string>

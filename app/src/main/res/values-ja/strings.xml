@@ -845,7 +845,7 @@
     <string name="pg_cat_29340">コントローラー</string>
     <string name="pg_deadzone_title">スティックの遊び</string>
     <string name="pg_socd_title">左右・上下を同時に押したとき</string>
-    <string name="pg_sensorMethod_title">傾き・ジャイロの方式</string>
+    <string name="pg_gyroSensitivity_title">ジャイロの感度</string>
     <string name="pg_btLowLatency_title">Bluetooth のゲームパッドの間隔を短くする</string>
     <string name="pg_btLowLatency_summary">Bluetooth LE のゲームパッド（新しい Xbox のコントローラーなど）で入力が早く届く。初回だけ Bluetooth の許可を求めます</string>
     <string name="pg_usbDirect_title">USB のゲームパッドを直接読む</string>

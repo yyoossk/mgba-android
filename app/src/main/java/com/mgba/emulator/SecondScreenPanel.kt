@@ -757,6 +757,8 @@ private class PanelPresentation(
         // 有効化の予約も pendingLongs に入れるので、パネルを閉じたときに onStop で取り消される
         var pressValid = false
         var pendingPress: Runnable? = null
+        // 押した時刻（イベント時刻）。離した時点の判定に使う
+        var downTime = 0L
         fun cancelPendingPress() {
             pendingPress?.let { handler.removeCallbacks(it); pendingLongs.remove(it) }
             pendingPress = null
@@ -765,12 +767,19 @@ private class PanelPresentation(
         // 長押しの操作があるボタンは、押した瞬間にはまだ出さず、長押しと判定されたら長押し側、
         // それより早く離したらタップ側を押してすぐ離す（長押し側が無いボタンは従来どおり押した瞬間に効く）。
         // ただし最低押し時間（pressMinMs）より短いタッチは、どちらの側も出さない（誤って触れただけの扱い）。
-        // 長押し側が無いボタンは、有効化した時点で「押した」を送り、押し続け（巻き戻し等）はそのまま効く
+        // 長押し側が無いボタンは、有効化した時点で「押した」を送り、押し続け（巻き戻し等）はそのまま効く。
+        // 押し時間の判定は、離した時点でもイベント時刻（DOWN と UP の差）で行う。有効化の予約が
+        // まだ実行されていなくても、実際に最低押し時間以上押していた操作は取りこぼさない
         b.setOnTouchListener { v, e ->
             if (isLocked()) return@setOnTouchListener true
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     v.isPressed = true
+                    downTime = e.eventTime
+                    // 親（クイック操作ページの ScrollView）にジェスチャを横取りさせない。
+                    // 横取りされると ACTION_CANCEL が届いて有効化の予約が取り消され、
+                    // 押し続けているのに発火しなくなるため（離す・キャンセルで自動的に解除される）
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
                     pressValid = false
                     val pr = Runnable {
                         pendingPress = null
@@ -813,8 +822,13 @@ private class PanelPresentation(
                         } else {
                             if (pressedActions.remove(action)) links.onAction(action, false, false)
                         }
+                    } else if (e.eventTime - downTime >= pressMinMs) {
+                        // 有効化の予約がまだ実行されていなくても、実際の押し時間が最低押し時間以上なら、
+                        // この離した時点で発火を完結させる（「押した」はまだ送っていないので対で送る）
+                        links.onAction(action, true, true)
+                        links.onAction(action, false, false)
                     }
-                    // pressValid でない（最低押し時間より短い）タッチは何も送らない
+                    // 最低押し時間より短いタッチは何も送らない
                     v.performClick()
                     true
                 }

@@ -54,15 +54,18 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     private var tabsList: List<Pair<String, String>> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
         // 入口の番人：このプロセスで既にエンジンを初期化していたら（プロセスが生き残って
         // 次の画面が入ってきたら）、フラグメントを作らずにその場でプロセスを終える。
-        // 2 回目の初期化は Godot 側のガードで落下する（v1.0.18 の実機クラッシュ）。
-        // プロセスが終われば、システムが新しいプロセスでこの画面を起動し直す
-        if (engineInitialized) {
+        // 2 回目の初期化は破棄済みの mutex を掴んで落下する（v1.0.18 の実機クラッシュ）。
+        // プロセスが終われば、システムが新しいプロセスでこの画面を起動し直す。
+        // super.onCreate() より前に見ること：FragmentManager のフラグメント復元は
+        // super の中で走り、復元されたフラグメントの初期化が番人より先に進んでしまうため。
+        // 最終防壁は CartMenuFragment.onCreate の番人（setup の通り道そのもの）にある
+        if (CartMenuFragment.engineSetupStarted) {
             Process.killProcess(Process.myPid())
             return
         }
+        super.onCreate(savedInstanceState)
         OledBlack.apply(this) // 有機EL の本当の黒（夜の面だけ・画面を作る前）
         // 没入表示：画面の端まで棚を描き、スマホ標準の下のメニュー（ナビゲーションバー）を出さない。
         // Godot の画面ができると帯が出直すことがあるので、帯が見えたらすぐ隠し直す見張りも付ける
@@ -90,10 +93,10 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             insets
         }
 
-        // ここから先が、このプロセスでエンジンを初期化する確定地点（フラグメントの
-        // 生成・接続が GodotLib の初期化そのもの）。印を立てておき、プロセスが生き残った
-        // まま次の画面が来たら、入口の番人が 2 回目の初期化を起こさせない
-        engineInitialized = true
+        // ここから先でフラグメントを生成・接続すると、その onCreate の番人が
+        // エンジン初期化の印を立ててから GodotLib の初期化を始める。
+        // super.onCreate() の中で復元されたフラグメントが既にいれば、それをそのまま使う
+        // （復元時に印は立っているが、それはこのプロセスでの初回初期化なので正しい）
         val f = (supportFragmentManager.findFragmentById(R.id.cart3d_container) as? CartMenuFragment)
             ?: CartMenuFragment().also {
                 supportFragmentManager.beginTransaction().replace(R.id.cart3d_container, it).commitNowAllowingStateLoss()
@@ -1195,13 +1198,6 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     }
 
     companion object {
-        /**
-         * このプロセスで Godot エンジンの初期化を始めた印（プロセスの中だけの状態で、
-         * プロセスが終われば消える）。生き残ったプロセスへ次の画面が来たとき、
-         * onCreate の番人が 2 回目の初期化を起こさせないために使う
-         */
-        @Volatile private var engineInitialized = false
-
         const val EXTRA_GAMES = "games"
         const val EXTRA_TABS = "tabs" // タブの構成（コレクションモードのときはコレクション名の並び。JSON）
         const val EXTRA_START_FILTER = "start_filter" // 開くときの絞り込み（戻ってきたときの復元用）

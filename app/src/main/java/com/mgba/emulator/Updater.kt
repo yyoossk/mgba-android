@@ -448,12 +448,22 @@ object Updater {
             val r = runCatching {
                 download(activity, rel) { pct ->
                     if (cancelled.get()) throw java.io.InterruptedIOException()
-                    activity.runOnUiThread { bar.progress = pct; dlg.setTitle(activity.getString(R.string.update_downloading, pct)) }
+                    activity.runOnUiThread {
+                        // 閉じた後のダイアログには触らない。「キャンセル」で閉じた直後にも
+                        // 読み取り待ちだった塊の進捗が届くことがあり、その setTitle が
+                        // 「not attached to window manager」で落ちた（v1.0.22 の実機クラッシュ）。
+                        // 閉じる処理もこの進捗処理も同じ画面のスレッドで走るため、
+                        // isShowing の確認で食い止められる
+                        if (!dlg.isShowing || activity.isFinishing) return@runOnUiThread
+                        bar.progress = pct
+                        dlg.setTitle(activity.getString(R.string.update_downloading, pct))
+                    }
                 }
             }
             activity.runOnUiThread {
                 runCatching { dlg.dismiss() }
-                if (cancelled.get() || activity.isFinishing) return@runOnUiThread
+                // 終わっている・破棄済みの画面では続き（入れる・トースト）を出さない
+                if (cancelled.get() || activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                 if (r.isSuccess) install(activity, f)
                 else toast(activity, activity.getString(R.string.update_download_failed, r.exceptionOrNull()?.message ?: ""))
             }

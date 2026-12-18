@@ -845,7 +845,7 @@
     <string name="pg_cat_29340">控制器</string>
     <string name="pg_deadzone_title">搖桿死區</string>
     <string name="pg_socd_title">同時按下左右・上下時</string>
-    <string name="pg_sensorMethod_title">傾斜/陀螺儀方式</string>
+    <string name="pg_gyroSensitivity_title">陀螺儀靈敏度</string>
     <string name="pg_btLowLatency_title">縮短藍牙遊戲手把的間隔</string>
     <string name="pg_btLowLatency_summary">藍牙 LE 遊戲手把（新款 Xbox 控制器等）的輸入會更快送達。僅首次會要求藍牙權限</string>
     <string name="pg_usbDirect_title">直接讀取 USB 遊戲手把</string>

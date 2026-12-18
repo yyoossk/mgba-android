@@ -818,7 +818,7 @@
     <string name="pg_cat_29340">Manette</string>
     <string name="pg_deadzone_title">Zone morte du stick</string>
     <string name="pg_socd_title">Quand des directions opposées sont appuyées ensemble (SOCD)</string>
-    <string name="pg_sensorMethod_title">Méthode inclinaison/gyroscope</string>
+    <string name="pg_gyroSensitivity_title">Sensibilité du gyroscope</string>
     <string name="pg_btLowLatency_title">Réduire l\'intervalle des manettes Bluetooth</string>
     <string name="pg_btLowLatency_summary">Les entrées arrivent plus vite avec les manettes Bluetooth LE (manettes Xbox récentes, etc.). Demande l\'autorisation Bluetooth la première fois</string>
     <string name="pg_usbDirect_title">Lire les manettes USB directement</string>

@@ -105,7 +105,6 @@
     <string-array name="rompad_entries"><item>Apa adanya (default mGBA)</item><item>Isi sisanya dengan 0xFF</item><item>Isi sisanya dengan 0x00</item></string-array>
     <string-array name="g_rompad_entries"><item>Pakai pengaturan global</item><item>Apa adanya</item><item>Isi sisanya dengan 0xFF</item><item>Isi sisanya dengan 0x00</item></string-array>
     <string-array name="tiltgain_entries"><item>Global (100%)</item><item>50%</item><item>75%</item><item>125%</item><item>150%</item><item>200%</item></string-array>
-    <string-array name="sensormethod_entries"><item>Gaya GBA.emu</item><item>Gaya RetroArch</item></string-array>
     <string-array name="core_entries"><item>Global (stabil)</item><item>Stabil (mGBA 0.10)</item><item>Pengembangan (mGBA terbaru)</item></string-array>
     <string-array name="overclock_entries"><item>Mati (sama seperti perangkat asli)</item><item>1.25x</item><item>1.5x</item><item>2x</item><item>3x</item><item>4x</item></string-array>
     <string-array name="orientation_entries"><item>Putar otomatis (abaikan kunci rotasi perangkat)</item><item>Ikuti pengaturan perangkat</item><item>Lanskap (balik otomatis)</item><item>Potret (balik otomatis)</item></string-array>

@@ -818,7 +818,7 @@
     <string name="pg_cat_29340">Controller</string>
     <string name="pg_deadzone_title">Zona morta della levetta</string>
     <string name="pg_socd_title">Quando si premono insieme direzioni opposte (SOCD)</string>
-    <string name="pg_sensorMethod_title">Metodo inclinazione/giroscopio</string>
+    <string name="pg_gyroSensitivity_title">Sensibilità del giroscopio</string>
     <string name="pg_btLowLatency_title">Riduci l\'intervallo dei gamepad Bluetooth</string>
     <string name="pg_btLowLatency_summary">L\'input arriva prima con i gamepad Bluetooth LE (controller Xbox recenti, ecc.). La prima volta chiede l\'autorizzazione Bluetooth</string>
     <string name="pg_usbDirect_title">Leggi direttamente i gamepad USB</string>

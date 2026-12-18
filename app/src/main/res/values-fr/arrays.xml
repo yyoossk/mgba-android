@@ -105,7 +105,6 @@
     <string-array name="rompad_entries"><item>Tel quel (par défaut de mGBA)</item><item>Remplir le reste avec 0xFF</item><item>Remplir le reste avec 0x00</item></string-array>
     <string-array name="g_rompad_entries"><item>Utiliser le réglage global</item><item>Tel quel</item><item>Remplir le reste avec 0xFF</item><item>Remplir le reste avec 0x00</item></string-array>
     <string-array name="tiltgain_entries"><item>Global (100 %)</item><item>50%</item><item>75%</item><item>125%</item><item>150%</item><item>200%</item></string-array>
-    <string-array name="sensormethod_entries"><item>Style GBA.emu</item><item>Style RetroArch</item></string-array>
     <string-array name="core_entries"><item>Global (stable)</item><item>Stable (mGBA 0.10)</item><item>Développement (dernier mGBA)</item></string-array>
     <string-array name="overclock_entries"><item>Désactivé (comme la vraie console)</item><item>1.25x</item><item>1.5x</item><item>2x</item><item>3x</item><item>4x</item></string-array>
     <string-array name="orientation_entries"><item>Rotation auto (ignore le verrouillage de rotation)</item><item>Suivre le réglage de l\'appareil</item><item>Paysage (retournement auto)</item><item>Portrait (retournement auto)</item></string-array>

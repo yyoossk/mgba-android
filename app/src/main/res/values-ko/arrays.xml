@@ -121,7 +121,6 @@
     <string-array name="rompad_entries"><item>그대로(mGBA 기본 동작)</item><item>나머지를 0xFF로 채우기</item><item>나머지를 0x00으로 채우기</item></string-array>
     <string-array name="g_rompad_entries"><item>공통 설정 따르기</item><item>그대로</item><item>나머지를 0xFF로 채우기</item><item>나머지를 0x00으로 채우기</item></string-array>
     <string-array name="tiltgain_entries"><item>공통(100%)</item><item>50%</item><item>75%</item><item>125%</item><item>150%</item><item>200%</item></string-array>
-    <string-array name="sensormethod_entries"><item>GBA.emu 방식</item><item>RetroArch 방식</item></string-array>
 
     <string-array name="core_entries"><item>공통(안정판)</item><item>안정판(mGBA 0.10)</item><item>개발판(mGBA 최신)</item></string-array>
     <string-array name="overclock_entries"><item>안 함(실기와 같음)</item><item>1.25배</item><item>1.5배</item><item>2배</item><item>3배</item><item>4배</item></string-array>

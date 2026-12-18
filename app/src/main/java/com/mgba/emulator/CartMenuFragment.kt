@@ -1,5 +1,7 @@
 package com.mgba.emulator
 
+import android.os.Bundle
+import android.os.Process
 import org.godotengine.godot.Godot
 import org.godotengine.godot.GodotFragment
 import org.godotengine.godot.plugin.GodotPlugin
@@ -18,6 +20,27 @@ import org.godotengine.godot.plugin.GodotPlugin
  * see 説明.md sections 1 and 7.
  */
 class CartMenuFragment : GodotFragment() {
+
+    /**
+     * エンジン初期化の番人（GodotLib.setup の唯一の通り道）。
+     *
+     * GodotFragment.onCreate の中で performEngineInitialization → GodotLib.setup が走る。
+     * Godot は 1 プロセスで 1 回しか初期化できず、終了したエンジンへ 2 回目の setup を
+     * かけると、破棄済みの mutex を掴んでプロセスごと落下する（v1.0.18 の実機クラッシュ：
+     * FORTIFY: pthread_mutex_lock called on a destroyed mutex）。
+     * そのため super.onCreate() を呼ぶ前にプロセス内の印を見て、既に初期化が始まっていたら
+     * super を呼ばずにプロセスを終える。Activity 側の番人や FragmentManager の復元など、
+     * どの順序でこのフラグメントが作られても、setup の直前で必ず止まる。
+     * プロセスが終われば、システムが新しいプロセスで画面を起動し直す。
+     */
+    override fun onCreate(savedInstanceState: Bundle?) {
+        if (engineSetupStarted) {
+            Process.killProcess(Process.myPid())
+            return
+        }
+        engineSetupStarted = true
+        super.onCreate(savedInstanceState)
+    }
 
     /** Receives menu events (play / long-press / filter / settings). */
     var listener: CartMenuListener? = null
@@ -127,5 +150,15 @@ class CartMenuFragment : GodotFragment() {
         } else {
             pendingStart = filter to gameId
         }
+    }
+
+    companion object {
+        /**
+         * このプロセスで Godot エンジンの初期化を始めた印（プロセスの中だけの状態で、
+         * プロセスが終われば消える）。立てるのは CartMenuFragment.onCreate の番人だけ。
+         * CartMenuActivity の入口の番人もこの印を読む（読むだけ）。
+         */
+        @Volatile var engineSetupStarted = false
+            private set
     }
 }

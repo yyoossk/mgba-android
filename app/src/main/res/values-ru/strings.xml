@@ -818,7 +818,7 @@
     <string name="pg_cat_29340">Контроллер</string>
     <string name="pg_deadzone_title">Мёртвая зона стика</string>
     <string name="pg_socd_title">При одновременном нажатии противоположных направлений (SOCD)</string>
-    <string name="pg_sensorMethod_title">Метод наклона/гироскопа</string>
+    <string name="pg_gyroSensitivity_title">Чувствительность гироскопа</string>
     <string name="pg_btLowLatency_title">Сократить интервал Bluetooth-геймпада</string>
     <string name="pg_btLowLatency_summary">Ввод приходит быстрее с геймпадами Bluetooth LE (новые контроллеры Xbox и др.). При первом включении запрашивается разрешение Bluetooth</string>
     <string name="pg_usbDirect_title">Читать USB-геймпады напрямую</string>

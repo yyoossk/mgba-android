@@ -845,7 +845,7 @@
     <string name="pg_cat_29340">컨트롤러</string>
     <string name="pg_deadzone_title">스틱 데드존</string>
     <string name="pg_socd_title">좌우·상하를 동시에 눌렀을 때</string>
-    <string name="pg_sensorMethod_title">기울기/자이로 방식</string>
+    <string name="pg_gyroSensitivity_title">자이로 감도</string>
     <string name="pg_btLowLatency_title">Bluetooth 게임패드 간격 줄이기</string>
     <string name="pg_btLowLatency_summary">Bluetooth LE 게임패드(새 Xbox 컨트롤러 등)에서 입력이 빨리 전달됨. 처음 한 번만 Bluetooth 권한을 요청합니다</string>
     <string name="pg_usbDirect_title">USB 게임패드 직접 읽기</string>

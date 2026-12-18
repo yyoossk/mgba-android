@@ -1,156 +1,188 @@
 package com.mgba.emulator
 
+import kotlin.math.abs
+
 /**
- * センサー値の変換のうち、Android に触らない純粋な計算だけをここに置く。
- * 実機の値の流れ（EmulatorActivity）から切り離して、ハーネスでそのまま確かめられるようにする。
- * 表示回転の値は android.view.Surface と同じ数（ROTATION_0=0 / 90=1 / 180=2 / 270=3）を使う。
+ * センサー値の変換。ここに置くのは、実績のある参照実装の移植だけである
+ * （当アプリ側の設計は持たない。作業指示: ~/workspace/.mgba-sensor-exactport/workorder.md）。
  *
- * 傾き・ジャイロの変換は、参考実装の方式をそのまま写した2方式だけを持つ
- * （設定 sensorMethod で切り替える。当アプリ独自の変換・調整は持たない）:
- * - GBA.emu 方式（gbaEmu*）: GBA.emu 本体（emu-ex-plus-alpha の GBA.emu/src/main/Main.cc）と
- *   Imagine フレームワークの付け替え・写像を写したもの。GBA では、GBA.emu がコアへ渡す
- *   ADC 値・カウントそのものを返し、ゲームに見える値までの消費はネイティブ側
- *   （mgba_jni.c の exact 経路と gpio.c のパッチ）が GBA.emu のコア（vbam）と一致させる。
- * - レトロアーチ方式（retro*）: mGBA libretro コア（src/platform/libretro/libretro.c の
- *   _updateRotation）の固定定数を写したもの。戻り値は NativeLib.setTilt / setGyro へ
- *   渡す入力そのもので、コア側の消費式（GB: src/gb/mbc.c、GBA: src/gba/cart/gpio.c）は
- *   libretro コア自身と同じものを使う。
+ * - ワリオ（GBA ジャイロ）のホスト側: GBARecomp の製品経路
+ *   （~/workspace/.mgba-ref-survey/src/gbarecomp の host_window.cpp / runtime.cpp、
+ *    wwt-recomp の main.cpp、launcher_seam.h）。中心だけは GBATEK 実測の 0x6C0
+ *   （第2回調査 ~/workspace/.mgba-ref-survey2/report.md。作業指示の D9）
+ * - カービィ（GB MBC7 傾き）: 確立済み尺度（112カウント/g。一次資料の実機REと
+ *   SameBoy / coffee-gb が一致。survey2 §3.2）。消費はコア素の mbc.c が
+ *   ハードウェアモデルそのもの（中心 0x81D0、ラッチ必須）なのでパッチしない。
+ *   GBE+ の MBC7 モデル（中心 2047）は一次資料で誤りとされた系譜のため使わない（D10）
+ * - GBA 傾き: GBE+ のモデル（~/workspace/.mgba-ref-survey/src/gbe-plus の
+ *   gba/gamepad.cpp。GBATEK 実測と完全一致）
+ *
+ * コア側の消費は、ジャイロと GBA 傾きだけ参照モデルへのパッチで置き換えてある
+ * （sgb_patch.cmake の mgba_patch_sensors）。
+ * 中心の取得・学習・保存は、どの参照実装にも無いため置かない
+ * （GBARecomp gba_gyro.h: 「ゼロ = 較正済み中心」が前提）。
+ * Android に触らない純粋な計算だけをここに置き、ハーネスでそのまま確かめられるようにする。
+ * 表示回転の値は android.view.Surface と同じ数（ROTATION_0=0 / 90=1 / 180=2 / 270=3）を使う。
  */
 object SensorMapping {
-    const val ROTATION_0 = 0
-    const val ROTATION_90 = 1
-    const val ROTATION_180 = 2
-    const val ROTATION_270 = 3
+    // ---------- ワリオ（GBA ジャイロ）: GBARecomp のホスト側製品経路 ----------
 
-    // 固定する向き（ActivityInfo と同じ数）: LANDSCAPE=0 / PORTRAIT=1 / REVERSE_LANDSCAPE=8 / REVERSE_PORTRAIT=9
-    const val LOCK_LANDSCAPE = 0
-    const val LOCK_PORTRAIT = 1
-    const val LOCK_REVERSE_LANDSCAPE = 8
-    const val LOCK_REVERSE_PORTRAIT = 9
+    /** デバイスジャイロのドリフト用デッドゾーン（rad/s）。
+     *  出典: GBARecomp host_window.cpp の kDeviceDriftDeadzone = 0.025 */
+    const val GYRO_DEVICE_DEADZONE_RAD_S = 0.025f
+
+    /** コントローラジャイロのドリフト用デッドゾーン（rad/s）。
+     *  出典: GBARecomp host_window.cpp の kDriftDeadzone = 0.035 */
+    const val GYRO_CONTROLLER_DEADZONE_RAD_S = 0.035f
+
+    /** 製品較正。出典: wwt-recomp main.cpp の gyro_sensitivity_calibration = 0.75。
+     *  runtime.cpp の −128.0 と合わせて実効ゲインは −96 カウント/(rad/s) になる */
+    const val GYRO_CALIBRATION = 0.75f
+
+    /** offset のクランプ（カウント）。出典: GBARecomp runtime.cpp の ±0x600 */
+    const val GYRO_OFFSET_LIMIT = 0x600
 
     /**
-     * GBA.emu 方式の付け替え: 端末座標の傾き (x, y) を、その時点の表示回転に合わせて付け替える。
-     * Imagine フレームワークの ApplicationContext::remapSensorValuesForDeviceRotation
-     * （imagine/src/base/android/ApplicationContext.cc）の表そのまま。Imagine の Rotation は
-     * Surface の回転と数値が一致する（UP=0 / RIGHT=1 / DOWN=2 / LEFT=3）:
-     *   回転0:   ( x,  y)
-     *   回転90:  (-y,  x)
-     *   回転180: ( x, -y)
-     *   回転270: ( y,  x)
-     * 回転180・270 は Android 標準の remapCoordinateSystem と符号が違うが、参考実装の
-     * 表をそのまま採用する（当アプリ側で直さない）。
-     * ジャイロの Z は GBA.emu でも付け替えず、そのまま使う（この関数を通さない）。
+     * デバイスジャイロの読み取り（GBARecomp host_window.cpp のデバイス側）:
+     * 最新の rate[2] について、|rate[2]| >= 0.025 のときだけその値、それ以外は 0。
+     * GBARecomp は使用時点で SDL_SensorUpdate() してから GetData する。
+     * 当アプリでは前端がイベントのたびに最新値を保持し、コア側が capture の
+     * 瞬間に最新値を読むため、配送の意味は等価（作業指示の D7）。
+     */
+    fun gyroDeviceRateZ(rawZ: Float): Float =
+        if (abs(rawZ) >= GYRO_DEVICE_DEADZONE_RAD_S) rawZ else 0f
+
+    /** コントローラジャイロの読み取り（同 host_window.cpp のコントローラ側。デッドゾーン 0.035） */
+    fun gyroControllerRateZ(rawZ: Float): Float =
+        if (abs(rawZ) >= GYRO_CONTROLLER_DEADZONE_RAD_S) rawZ else 0f
+
+    /**
+     * ジャイロの rate（rad/s）→ カートリッジへの sample offset（GBARecomp runtime.cpp）:
+     *   raw_offset = -gyro_rate_z * 128.0
+     *   offset = clamp((int)(raw_offset * sensitivity * calibration), -0x600, +0x600)
+     * (int) への変換は C++ の static_cast<int> と同じ 0 方向への切り捨て。
+     * sensitivity は launcher の感度（既定 1.00、[0.25, 4.00] にクランプされる。
+     * launcher_seam.h）。コア側のデバイスモデル（GbaGyro）への受け渡しは
+     * mgba_jni.c の atomic 経由で、capture の瞬間に最新値を読む。
+     * コア側の中心は GBARecomp の 0x700 ではなく GBATEK 実測の 0x6C0（survey2。
+     * 作業指示の D9）: ゲームは電源投入時とマイクロゲーム間に自動キャリブレーションを
+     * 行うため、モデルは静止値を一貫して 0x6C0 に保つ（中心の取得は置かない）。
+     */
+    fun gyroSampleOffset(rateZ: Float, sensitivity: Float): Int =
+        (-rateZ * 128f * sensitivity * GYRO_CALIBRATION).toInt()
+            .coerceIn(-GYRO_OFFSET_LIMIT, GYRO_OFFSET_LIMIT)
+
+    // ---------- カービィ（GB / MBC7 傾き）: 確立済み尺度（消費はコア素の mbc.c） ----------
+
+    /** 尺度（カウント/g）。一次資料（endrift の実機RE、Pan Docs の出典）の
+     *  「地球の重力でおよそ 0x70（112）変化」と、SameBoy / coffee-gb の 0x70 が一致する
+     *  確立済みの値（survey2 §3.2） */
+    const val KIRBY_COUNTS_PER_G = 112f
+
+    /** カウントのクランプ（±224） */
+    const val KIRBY_LIMIT = 224
+
+    /** X 軸の符号（+ax → ゲーム値が増加する向きを +1 とする）。
+     *  実機で左右が逆だったら、この定数だけを反転する（実機未確認） */
+    const val KIRBY_SIGN_X = 1
+
+    /** Y 軸の符号（+ay → ゲーム値が減少するため −1）。
+     *  実機で前後が逆だったら、この定数だけを反転する（実機未確認） */
+    const val KIRBY_SIGN_Y = -1
+
+    /** 前端デッドゾーン（m/s²、軸ごと）。この大きさ未満の軸は中心（カウント 0）にする */
+    const val KIRBY_DEADZONE_MS2 = 0.5f
+
+    /**
+     * 付け替え済みの加速度（m/s²）→ 中心からのカウント (cx, cy)。
+     * c = clamp(符号 × 112 ×（g 単位の加速度）, −224, +224)。デッドゾーン未満の軸は 0。
+     * 消費はコア素の mbc.c（値 = 0x81D0 + ((−入力) >> 21)、ラッチプロトコル込みで
+     * ハードウェアモデルそのもの）。
+     */
+    fun kirbyCounts(rx: Float, ry: Float): Pair<Int, Int> {
+        val x = if (abs(rx) < KIRBY_DEADZONE_MS2) 0f else rx
+        val y = if (abs(ry) < KIRBY_DEADZONE_MS2) 0f else ry
+        val cx = (KIRBY_SIGN_X * KIRBY_COUNTS_PER_G * x / 9.807f).toInt().coerceIn(-KIRBY_LIMIT, KIRBY_LIMIT)
+        val cy = (KIRBY_SIGN_Y * KIRBY_COUNTS_PER_G * y / 9.807f).toInt().coerceIn(-KIRBY_LIMIT, KIRBY_LIMIT)
+        return cx to cy
+    }
+
+    /** カウント → コアへ渡す入力（素の mbc.c の消費が 値 = 0x81D0 + カウント になる形） */
+    fun kirbyInputFromCounts(counts: Pair<Int, Int>): Pair<Int, Int> =
+        (-counts.first shl 21) to (-counts.second shl 21)
+
+    /**
+     * カービィ用の付け替え: 端末座標の傾き (x, y) を、その時点の表示回転に合わせて付け替える。
+     * Imagine フレームワークの ApplicationContext::remapSensorValuesForDeviceRotation の
+     * 表そのまま（回転は android.view.Surface と同じ数）:
+     *   回転0: ( x,  y) / 回転90: (-y,  x) / 回転180: ( x, -y) / 回転270: ( y,  x)
+     * 回転180・270 は Android 標準の remapCoordinateSystem と符号が違うが、
+     * 参考実装の表をそのまま使う。
      */
     fun remapGbaEmu(x: Float, y: Float, rotation: Int): Pair<Float, Float> = when (rotation) {
-        ROTATION_90 -> -y to x
-        ROTATION_180 -> x to -y
-        ROTATION_270 -> y to x
+        1 -> -y to x
+        2 -> x to -y
+        3 -> y to x
         else -> x to y
     }
 
-    /**
-     * Imagine フレームワークの remap（imagine/include/imagine/util/algorithm.h）そのまま:
-     *   newMin + (val - origMin) * (newSize) / (origSize)
-     * 無制限の線形写像で、飽和は無い（飽和する remapClamp は光センサー専用で、
-     * 傾き・ジャイロでは使われていない）。float の演算順序まで原文どおりにする。
-     */
-    fun remapF(v: Float, origMin: Float, origMax: Float, newMin: Float, newMax: Float): Float =
-        newMin + (v - origMin) * (newMax - newMin) / (origMax - origMin)
+    // ---------- GBA 傾き（コロコロパズル・ヨッシー等）: GBE+ のモデル ----------
 
     /**
-     * GBA.emu 方式の傾き写像。付け替え済みの加速度（m/s²）から、GBA.emu がコアへ渡す
-     * ADC 値そのもの（sensorX / sensorY）を作る。GBA.emu 本体（GBA.emu/src/main/Main.cc の
-     * setSensorActive）:
-     *   sensorX = remap(vals[0], -9.807, 9.807, 1897, 2197)
-     *   sensorY = remap(vals[1], -9.807, 9.807, 2197, 1897)
-     * remap は無制限で、±1g を超えても端で止めない。戻り値は int への切り捨てまで含めて
-     * Main.cc の代入（int sensorX への代入）と同じ。ゲームに見える値までの消費は
-     * ネイティブ側（gpio.c のパッチ）が vbam（GBA.emu のコア）の読み出しと一致させる。
+     * GBE+ AGB_GamePad::process_gyroscope の傾き側（src/gba/gamepad.cpp）の移植。
+     * sensor_x / sensor_y は u16 で、初期値は X = 0x392 / Y = 0x3A0（同ファイルの初期化）。
+     * scaler と deadzone は MBC7 と同じ config 既定値（10.0 / 1.0）。
+     * 値の消費はコア側のパッチ（gpio.c）が、ゲームのラッチ要求の時点で現在値を写す形で行う
+     * （GBE+ のレジスタ像の形とは作業指示の D8 のとおり）。
      */
-    fun gbaEmuTiltAdc(rx: Float, ry: Float): Pair<Int, Int> {
-        val adcX = remapF(rx, -9.807f, 9.807f, 1897f, 2197f).toInt()
-        val adcY = remapF(ry, -9.807f, 9.807f, 2197f, 1897f).toInt()
-        return adcX to adcY
+    class GbaTilt {
+        var sensorX = 0x392
+            private set
+        var sensorY = 0x3A0
+            private set
+
+        /** ゲーム読み込みのたびに、GBE+ のゲームパッド初期化と同じ初期値へ戻す */
+        fun reset() {
+            sensorX = 0x392
+            sensorY = 0x3A0
+        }
+
+        fun processGyroscope(x: Float, y: Float) {
+            val xAbs = if (x < 0) -x else x
+            val yAbs = if (y < 0) -y else y
+            val scaler = 10.0f
+            val deadzone = 1.0f
+
+            // When not tilting, put the sensors in neutral
+            if (xAbs < deadzone && sensorX > 0x392) { sensorX = 0x392 }
+            else if (xAbs < deadzone && sensorX < 0x392) { sensorX = 0x392 }
+            else if (xAbs >= deadzone) {
+                if (x > 0) { sensorX = (0x392 + xAbs * scaler).toInt() }
+                else { sensorX = (0x392 - xAbs * scaler).toInt() }
+
+                // Limit X min-max
+                if (sensorX < 0x2AF) { sensorX = 0x2AF }
+                if (sensorX > 0x477) { sensorX = 0x477 }
+            }
+
+            // When not tilting, put the sensors in neutral
+            if (yAbs < deadzone && sensorY > 0x3A0) { sensorY = 0x3A0 }
+            else if (yAbs < deadzone && sensorY < 0x3A0) { sensorY = 0x3A0 }
+            else if (yAbs >= deadzone) {
+                if (y > 0) { sensorY = (0x3A0 + yAbs * scaler).toInt() }
+                else { sensorY = (0x3A0 - yAbs * scaler).toInt() }
+
+                // Limit Y min-max
+                if (sensorY < 0x2C3) { sensorY = 0x2C3 }
+                if (sensorY > 0x480) { sensorY = 0x480 }
+            }
+        }
     }
 
-    /**
-     * GBA.emu 方式の GB（MBC7）傾き。GBA.emu には GB / MBC7 の対応物が存在しないため、
-     * ここだけは参考実装と同一にできない唯一の例外として、従来の確立済みの尺度
-     * （112 カウント/g、DoubleCherryGB コアと一致。飽和は mGBA フロントエンドの
-     * フルスケール ±224 カウント）を維持し、当コアの消費式
-     * （mbc.c: ゲームの値 = 0x81D0 - (入力 >> 21)）への入力を返す。
-     */
-    fun gbaEmuGbTiltInput(rx: Float, ry: Float): Pair<Int, Int> {
-        val cx = (112f * rx / 9.807f).toInt().coerceIn(-224, 224)
-        val cy = (-112f * ry / 9.807f).toInt().coerceIn(-224, 224)
-        return (-cx shl 21) to (-cy shl 21)
-    }
-
-    /**
-     * GBA.emu 方式のジャイロ写像。Z 軸の角速度（rad/s）から、GBA.emu がコアへ渡す
-     * カウントそのもの（sensorZ）を作る。GBA.emu 本体（Main.cc）:
-     *   sensorZ = remap(vals[2], -20, 20, 1800, -1800)
-     * remap は無制限で、±20 rad/s の範囲の外でも端で止めない（従来の当コア入力域に
-     * 合わせた ±1024 カウントの飽和は撤去）。ゲームに見える値までの消費
-     * （vbam: 0x6C0 + (uint16)sensorZ）はネイティブ側（gpio.c のパッチ）が一致させる。
-     */
-    fun gbaEmuGyroCounts(gz: Float): Int =
-        remapF(gz, -20f, 20f, 1800f, -1800f).toInt()
-
-    /**
-     * レトロアーチ方式の傾き。mGBA libretro コアの _updateRotation そのまま:
-     * 付け替えはせず、端末座標の加速度（g 単位）を固定定数で換算する。
-     *   tiltX = ACCEL_X × −2e8、tiltY = ACCEL_Y × +2e8
-     * クランプは無い（libretro.c に無い）。float の切り捨てまで含めて同じにする。
-     * 引数は Android の生値（m/s²）で受け、g への換算（÷9.80665）だけを行う。
-     */
-    fun retroTiltInput(ax: Float, ay: Float): Pair<Int, Int> {
-        val gx = ax / 9.80665f
-        val gy = ay / 9.80665f
-        return (gx * -2e8f).toInt() to (gy * 2e8f).toInt()
-    }
-
-    /**
-     * レトロアーチ方式のジャイロ。_updateRotation そのまま:
-     *   gyroZ = GYRO_Z × −5.5e8（rad/s のまま、クランプなし）
-     */
-    fun retroGyroInput(gz: Float): Int = (gz * -5.5e8f).toInt()
-
-    /** 端末の自然な向きが横かどうか（今の表示回転と画面の縦横から逆算する） */
+    /** 端末の自然な向きが横かどうか（今の表示回転と画面の縦横から逆算する。
+     *  センサー診断の記録で使う表示向きの補助で、センサー値の変換ではない） */
     fun isNaturalLandscape(rotation: Int, landscapeNow: Boolean): Boolean = when (rotation) {
-        ROTATION_0, ROTATION_180 -> landscapeNow
+        0, 2 -> landscapeNow
         else -> !landscapeNow
-    }
-
-    /**
-     * 固定した画面の向きから、そのときの表示回転を逆算する。
-     * EmulatorActivity.currentFixedOrientation の対応表（回転→固定）と対になる（固定→回転）:
-     *   自然な向きが縦の端末: 縦=0 / 横=90 / 逆縦=180 / 逆横=270
-     *   自然な向きが横の端末: 横=0 / 縦=90 / 逆横=180 / 逆縦=270
-     */
-    fun rotationForLock(lockOrientation: Int, naturalLandscape: Boolean): Int = when (lockOrientation) {
-        LOCK_LANDSCAPE -> if (naturalLandscape) ROTATION_0 else ROTATION_90
-        LOCK_PORTRAIT -> if (naturalLandscape) ROTATION_90 else ROTATION_0
-        LOCK_REVERSE_LANDSCAPE -> if (naturalLandscape) ROTATION_180 else ROTATION_270
-        LOCK_REVERSE_PORTRAIT -> if (naturalLandscape) ROTATION_270 else ROTATION_180
-        else -> ROTATION_0
-    }
-
-    /**
-     * 表示回転から、それを生む「固定した向き」を求める（EmulatorActivity.currentFixedOrientation の
-     * 対応表そのもの。rotationForLock の逆写像）:
-     *   自然な向きが縦の端末: 回転0=縦 / 90=横 / 180=逆縦 / 270=逆横
-     *   自然な向きが横の端末: 回転0=横 / 90=縦 / 180=逆横 / 270=逆縦
-     */
-    fun lockForRotation(rotation: Int, naturalLandscape: Boolean): Int = if (naturalLandscape) when (rotation) {
-        ROTATION_90 -> LOCK_PORTRAIT
-        ROTATION_180 -> LOCK_REVERSE_LANDSCAPE
-        ROTATION_270 -> LOCK_REVERSE_PORTRAIT
-        else -> LOCK_LANDSCAPE
-    } else when (rotation) {
-        ROTATION_90 -> LOCK_LANDSCAPE
-        ROTATION_180 -> LOCK_REVERSE_PORTRAIT
-        ROTATION_270 -> LOCK_REVERSE_LANDSCAPE
-        else -> LOCK_PORTRAIT
     }
 }
