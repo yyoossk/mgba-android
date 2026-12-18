@@ -4,6 +4,24 @@
 
 This is the Android version of mGBA, with some features added.
 
+## License and use
+
+This app is a free, open-source emulator.
+
+It contains no advertisements.
+
+The mGBA core is licensed under the Mozilla Public License 2.0 (MPL-2.0).
+
+The license text is in `external/mgba/LICENSE`.
+
+The other components are under their own licenses, listed in the Credits section below.
+
+Using this app for commercial purposes is prohibited.
+
+Adding advertisements to this app and distributing it without permission is prohibited.
+
+Distributing this app anywhere other than this repository is prohibited.
+
 ## Blog
 
 [Details](https://yyoossk.blogspot.com/2026/12/mgba-for-android-unofficial.html)
@@ -59,6 +77,22 @@ This app is built with the work of many projects and people.
 **日本語**
 
 mGBA の Android 版に、いくつか機能を追加したものです。
+
+## ライセンスと利用について
+
+このアプリは、広告表示のない、オープンソースの無料のエミュレータです。
+
+mGBA のコアは Mozilla Public License 2.0 (MPL-2.0) です。
+
+ライセンスの本文は `external/mgba/LICENSE` にあります。
+
+そのほかの部品は、それぞれのライセンスで配られています（下のクレジットの節をご覧ください）。
+
+このアプリを商用目的で利用することは禁止です。
+
+無断で広告を入れて配布することは禁止です。
+
+このリポジトリ以外の場所で配布することは禁止です。
 
 ## ブログ記事
 
