@@ -323,10 +323,29 @@ object NativeLib {
     // GBA DS 型: 裏の第2コアでマップを取り込む
     @JvmStatic external fun companionMapStart(romPath: String, wire: String): Boolean
     @JvmStatic external fun companionMapStop()
-    /** [幅, 高さ, フレーム数, 暗転中か(0/1), アニメ間隔フレーム]。動いていなければ null */
+    /** [幅, 高さ, フレーム数, 暗転中か(0/1), アニメ間隔フレーム, トグル可否(0/1), 別表示中か(0/1)]。動いていなければ null */
     @JvmStatic external fun companionMapInfo(): IntArray?
     /** 指定フレームを ARGB で返す */
     @JvmStatic external fun companionMapFrame(index: Int): IntArray?
+    /** GEN-14 トグル: ページ送り、または見え方の切り替え */
+    @JvmStatic external fun companionMapToggle()
+
+    // PokeDaisy 型: 本体コアのメモリの一括読み（読み取り専用。segment は GB のバンク指定、-1 で通常）
+    @JvmStatic external fun companionDaisyRead(addr: Long, len: Int, segment: Int): ByteArray?
+
+    // PokeDaisy 型: 書き込み操作（原本 pk_call の移植）。操作スコープ（ActionBegin/End）の中だけ
+    // ゲームの関数呼び出しと書き込みができる。利用者がボタンを押した処理からのみ使う
+    @JvmStatic external fun companionDaisyActionBegin(): Boolean
+    @JvmStatic external fun companionDaisyActionEnd()
+    /** ゲームの Thumb 関数を呼ぶ。戻り値 r0。-1 = 戻らなかった、-2 = 今は呼べない */
+    @JvmStatic external fun companionDaisyCall(fn: Long, a0: Long, a1: Long, a2: Long, a3: Long): Long
+    @JvmStatic external fun companionDaisyCallSafe(): Boolean
+    /** 操作スコープ内専用の読み取り */
+    @JvmStatic external fun companionDaisyReadAction(addr: Long, len: Int, segment: Int): ByteArray?
+    /** 書き込み（GBA は EWRAM/IWRAM、GBは WRAM のみ。原本 pk_api_write と同じ範囲） */
+    @JvmStatic external fun companionDaisyWrite(addr: Long, data: ByteArray): Boolean
+    /** バトルのターンボタン用のスクリプト入力（exclusive の間は利用者のキーを遮断する） */
+    @JvmStatic external fun companionDaisySetScriptKeys(bits: Int, exclusive: Boolean)
 
     // GBADuo 型: パックの Lua
     @JvmStatic external fun companionPackLoad(dir: String, script: String, code: String, variant: String?): Boolean

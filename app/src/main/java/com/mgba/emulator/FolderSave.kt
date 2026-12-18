@@ -179,4 +179,67 @@ object FolderSave {
             any
         }
     }.getOrDefault(false)
+
+    /** 「セーブデータの場所を開く」「セーブデータを共有する」で使う、そのゲームの実際のセーブの在りか */
+    class SaveSpot(
+        /** 表示と共有に使うファイル名 */
+        val fileName: String,
+        /** アプリ内のセーブファイル（実物が本体の写しのとき）。フォルダ側が実物のときは null */
+        val internalFile: File?,
+        /** フォルダ運用で、フォルダーを開くための文書 URI（開ける形にできなければ null） */
+        val folderUri: Uri?,
+        /** フォルダ運用のフォルダーの場所（表示用。開けなかったときに示す） */
+        val folderLabel: String?,
+        /** 実物を読む（SAF の読み取りを含むので、裏のスレッドで呼ぶこと） */
+        val read: () -> ByteArray?,
+    )
+
+    /**
+     * そのゲームの実際のセーブの在りかを返す。セーブがどこにも無ければ null。
+     * フォルダ運用のゲームでは、その場所のセーブファイル（起動時の突き合わせと同じ選び方＝
+     * .sav / .srm のうち中身のある新しいほう）が実物。その場所にまだファイルが無いときは、
+     * 本体の写し（files/saves）が今の実物なのでそちらを返す。
+     */
+    fun saveSpot(context: Context, store: RomStore, entry: RomStore.RomEntry): SaveSpot? {
+        val internal = store.saveFile(entry.name)
+        fun internalSpot(): SaveSpot? =
+            if (internal.exists()) SaveSpot(internal.name, internal, null, null) { runCatching { internal.readBytes() }.getOrNull() } else null
+        val uri = entry.uri ?: return internalSpot()
+        val base = baseName(entry.name)
+        if (Folders.isFile(uri)) {
+            val parent = File(uri.path ?: return internalSpot()).parentFile ?: return internalSpot()
+            val sav = File(parent, "$base.sav")
+            val srm = File(parent, "$base.srm")
+            val remote = listOf(sav, srm).filter { it.isFile && it.length() > 0 }.maxByOrNull { it.lastModified() }
+            if (remote != null) {
+                return SaveSpot(remote.name, null, folderDocUri(parent), parent.absolutePath) {
+                    runCatching { remote.readBytes() }.getOrNull()
+                }
+            }
+        } else {
+            val dir = parentDir(context, uri)
+            if (dir != null) {
+                val savDoc = find(dir, "$base.sav")
+                val srmDoc = find(dir, "$base.srm")
+                val remote = listOfNotNull(savDoc, srmDoc).filter { it.length() > 0 }.maxByOrNull { it.lastModified() }
+                if (remote != null) {
+                    val docUri = remote.uri
+                    return SaveSpot(remote.name ?: "$base.sav", null, dir.uri, dir.uri.path) {
+                        runCatching { context.contentResolver.openInputStream(docUri)?.use { s -> s.readBytes() } }.getOrNull()
+                    }
+                }
+            }
+        }
+        // その場所にファイルがまだ無い：本体の写しが今の実物
+        return internalSpot()
+    }
+
+    /** 実フォルダーを、端末のファイルの画面で開ける文書 URI にする（CrashLog.openFolder と同じ変換。対象外なら null） */
+    private fun folderDocUri(dir: File): Uri? = runCatching {
+        val root = android.os.Environment.getExternalStorageDirectory().absolutePath
+        val path = dir.absolutePath
+        val rel = if (path.startsWith(root)) path.removePrefix(root).trimStart('/') else ""
+        if (rel.isEmpty()) null
+        else DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:$rel")
+    }.getOrNull()
 }

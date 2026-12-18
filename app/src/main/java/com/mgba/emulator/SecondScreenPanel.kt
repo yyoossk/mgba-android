@@ -60,6 +60,10 @@ data class PanelConfig(
     val companionPack: Boolean = false,
     /** パック項目の表示名（パックの manifest の name） */
     val companionPackName: String = "",
+    /** このゲーム用の PokeDaisy 型データがある（下画面にデイジー項目を出す） */
+    val companionDaisy: Boolean = false,
+    /** デイジー項目の表示名（ゲームの題名） */
+    val companionDaisyName: String = "",
 )
 
 /** ステートスロット 1 つの情報（パネルのステートページ用。画面側が RomStore から作る） */
@@ -132,8 +136,12 @@ class PanelLinks(
     val companionTick: () -> Unit,
     /** マップ表示：今出すフレームの画像 */
     val mapBitmap: () -> android.graphics.Bitmap?,
+    /** マップ表示のタップ：ページ送り／見え方の切り替え（GEN-14 トグル） */
+    val mapToggle: () -> Unit,
     /** パック表示：画面側が持つパックの View（付け替えはパネル側） */
     val packView: () -> View?,
+    /** デイジー表示：画面側が持つ PokeDaisy 型の View（付け替えはパネル側） */
+    val daisyView: () -> View?,
 )
 
 /**
@@ -285,6 +293,8 @@ private class PanelPresentation(
     private var companionMapImage: ImageView? = null
     /** 画面側から受け取って付けているパックの View（閉じるときに外す） */
     private var attachedPackView: View? = null
+    /** 画面側から受け取って付けているデイジーの View（閉じるときに外す） */
+    private var attachedDaisyView: View? = null
     private val companionTicker = object : Runnable {
         override fun run() {
             if (getCompanionMode() == null) return
@@ -419,6 +429,8 @@ private class PanelPresentation(
         // パックの View は画面側の持ち物なので、閉じる前に外して返す
         attachedPackView?.let { v -> (v.parent as? ViewGroup)?.removeView(v) }
         attachedPackView = null
+        attachedDaisyView?.let { v -> (v.parent as? ViewGroup)?.removeView(v) }
+        attachedDaisyView = null
         handler.removeCallbacks(dimRunnable)
         // 長押し判定待ちは取り消す（閉じた後に長押し側の操作が入りっぱなしになるのを防ぐ）
         for (r in pendingLongs.toList()) handler.removeCallbacks(r)
@@ -768,7 +780,7 @@ private class PanelPresentation(
             root.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         // 下画面コンパニオンの項目（このゲーム用のファイルがあるときだけ、クイック操作の横に出す）
-        if (cfg.companionMap || cfg.companionPack) {
+        if (cfg.companionMap || cfg.companionPack || cfg.companionDaisy) {
             val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }
             if (cfg.companionMap) {
                 row.addView(companionButton(context.getString(R.string.panel_companion_map)) { openCompanion("map") },
@@ -777,6 +789,11 @@ private class PanelPresentation(
             if (cfg.companionPack) {
                 val label = cfg.companionPackName.ifEmpty { context.getString(R.string.panel_companion_pack) }
                 row.addView(companionButton(label) { openCompanion("pack") },
+                    LinearLayout.LayoutParams(0, btnH, 1f).apply { marginStart = px(4); marginEnd = px(4); topMargin = px(4); bottomMargin = px(4) })
+            }
+            if (cfg.companionDaisy) {
+                val label = cfg.companionDaisyName.ifEmpty { context.getString(R.string.panel_companion_daisy) }
+                row.addView(companionButton(label) { openCompanion("daisy") },
                     LinearLayout.LayoutParams(0, btnH, 1f).apply { marginStart = px(4); marginEnd = px(4); topMargin = px(4); bottomMargin = px(4) })
             }
             root.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -813,6 +830,8 @@ private class PanelPresentation(
         companionMapImage = null
         attachedPackView?.let { v -> (v.parent as? ViewGroup)?.removeView(v) }
         attachedPackView = null
+        attachedDaisyView?.let { v -> (v.parent as? ViewGroup)?.removeView(v) }
+        attachedDaisyView = null
         holderC.removeAllViews()
         val mode = getCompanionMode()
         if (mode == null) {
@@ -839,6 +858,7 @@ private class PanelPresentation(
                 val iv = ImageView(context).apply {
                     scaleType = ImageView.ScaleType.FIT_CENTER
                     setBackgroundColor(Color.BLACK)
+                    setOnClickListener { links.mapToggle() }
                 }
                 companionMapImage = iv
                 col.addView(iv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -849,6 +869,20 @@ private class PanelPresentation(
                     (pv.parent as? ViewGroup)?.removeView(pv)
                     attachedPackView = pv
                     col.addView(pv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+                } else {
+                    col.addView(TextView(context).apply {
+                        text = context.getString(R.string.panel_companion_unavailable)
+                        setTextColor(colorSub)
+                        textSize = 15f
+                    })
+                }
+            }
+            "daisy" -> {
+                val dv = links.daisyView()
+                if (dv != null) {
+                    (dv.parent as? ViewGroup)?.removeView(dv)
+                    attachedDaisyView = dv
+                    col.addView(dv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
                 } else {
                     col.addView(TextView(context).apply {
                         text = context.getString(R.string.panel_companion_unavailable)

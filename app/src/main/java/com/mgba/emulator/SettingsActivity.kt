@@ -2938,6 +2938,43 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
             Toast.makeText(requireContext(), if (ok) R.string.save_exported else R.string.save_export_failed, Toast.LENGTH_SHORT).show()
         }
     }
+    /** セーブデータを直接取り込む（選択できるセーブとして取り込む。本体のセーブには触らない） */
+    private val pickSaveDirect = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val created = store.importSaveAsProfile(romName, uri)
+            val failText = if (store.lastImportSizeRejected) R.string.save_import_wrong_size else R.string.save_import_failed
+            Toast.makeText(requireContext(), if (created != null) R.string.save_imported_direct else failText, Toast.LENGTH_SHORT).show()
+            if (created != null) {
+                importKindLabel(store.lastImportKind)?.let { Toast.makeText(requireContext(), getString(R.string.save_import_kind, it), Toast.LENGTH_LONG).show() }
+                updateSummaries()
+            }
+        }
+    }
+    /** コンパニオンをファイルから直接取り込む（zip のパック / プロファイルやデイジーの JSON） */
+    private val pickCompanionFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importCompanion { CompanionChoice.importFromFile(it, companionKey(), uri) }
+    }
+    /** コンパニオンをフォルダから直接取り込む（パックのフォルダ） */
+    private val pickCompanionFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) importCompanion { CompanionChoice.importFromTree(it, companionKey(), uri) }
+    }
+
+    private fun companionKey(): String = GameConfig.gamePrefsName(store, romName)
+
+    /** コンパニオンの取り込み（読み込みと展開があるので裏で行い、終わったら項目の表示を直す） */
+    private fun importCompanion(block: (android.content.Context) -> CompanionChoice.Imported?) {
+        val ctx = requireContext()
+        val appCtx = ctx.applicationContext
+        Toast.makeText(ctx, R.string.companion_importing, Toast.LENGTH_SHORT).show()
+        Thread {
+            val imported = runCatching { block(appCtx) }.getOrNull()
+            activity?.runOnUiThread {
+                if (!isAdded) return@runOnUiThread
+                Toast.makeText(ctx, if (imported != null) R.string.companion_imported else R.string.companion_import_failed, Toast.LENGTH_SHORT).show()
+                if (imported != null) setupCompanionItems()
+            }
+        }.start()
+    }
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         store = RomStore(requireContext())
@@ -3013,6 +3050,7 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         val key = GameConfig.gamePrefsName(store, romName)
         val mapPref = findPreference<Preference>("companionMapInfo")
         val packPref = findPreference<Preference>("companionPackInfo")
+        val daisyPref = findPreference<Preference>("companionDaisyInfo")
         fun refresh() {
             mapPref?.summary = getString(
                 if (CompanionFiles.hasMap(ctx, key)) R.string.companion_state_have else R.string.companion_state_none
@@ -3020,9 +3058,17 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
             packPref?.summary = getString(
                 if (CompanionFiles.hasPack(ctx, key)) R.string.companion_state_have else R.string.companion_state_none
             )
-            // このゲームでの書き込み許可は、書き込み権限のあるパックがあるときだけ出す
-            val pack = CompanionFiles.packDir(ctx, key)?.let { CompanionPack.parse(it) }
+            // PokeDaisy 型：データがあるときは状態と帰属表示（GPLv3 §7(b)）を出す
+            if (CompanionFiles.hasDaisy(ctx, key)) {
+                daisyPref?.summary = getString(R.string.companion_state_have) + "\n" +
+                    (CompanionFiles.daisyJson(ctx, key)?.optString("attribution") ?: "")
+            } else {
+                daisyPref?.summary = getString(R.string.companion_state_none)
+            }
+            // このゲームでの書き込み許可は、今使うパックに書き込み権限があるときだけ出す
+            val pack = CompanionChoice.chosenPack(ctx, key)?.let { CompanionPack.parse(it.dir) }
             findPreference<SwitchPreferenceCompat>("companionWriteOk")?.isVisible = pack?.canWrite == true
+            findPreference<Preference>("companionChoose")?.summary = companionChoiceSummary(ctx, key)
         }
         refresh()
         val fetch = { _: Preference ->
@@ -3039,6 +3085,65 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         }
         mapPref?.setOnPreferenceClickListener(fetch)
         packPref?.setOnPreferenceClickListener(fetch)
+        daisyPref?.setOnPreferenceClickListener(fetch)
+        findPreference<Preference>("companionImport")?.setOnPreferenceClickListener {
+            PadDialog(ctx)
+                .setTitle(R.string.companion_import_title)
+                .setItems(arrayOf(getString(R.string.companion_import_file), getString(R.string.companion_import_folder))) { _, which ->
+                    if (which == 0) pickCompanionFile.launch(arrayOf("*/*")) else pickCompanionFolder.launch(null)
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+            true
+        }
+        findPreference<Preference>("companionChoose")?.setOnPreferenceClickListener {
+            showCompanionChoose()
+            true
+        }
+    }
+
+    /** コンパニオンの選択肢1件の表示名（名前＋方式＋出どころ） */
+    private fun companionChoiceLabel(item: CompanionChoice.ChoiceItem): String {
+        val kind = when (item.kind) {
+            CompanionChoice.KIND_MAP -> getString(R.string.companion_map_title)
+            CompanionChoice.KIND_PACK -> getString(R.string.companion_pack_title)
+            else -> getString(R.string.companion_daisy_title)
+        }
+        val src = getString(if (item.imported) R.string.companion_source_imported else R.string.companion_source_auto)
+        return getString(R.string.companion_choice_label, item.name.ifEmpty { kind }, kind, src)
+    }
+
+    /** 今のコンパニオンの選択の要約（未選択なら「自動」） */
+    private fun companionChoiceSummary(ctx: android.content.Context, key: String): String {
+        val c = CompanionChoice.choice(ctx, key)
+        if (c.isEmpty()) return getString(R.string.companion_choice_auto)
+        val item = CompanionChoice.choices(ctx, key).firstOrNull { it.choice == c }
+            ?: return getString(R.string.companion_choice_auto)
+        return companionChoiceLabel(item)
+    }
+
+    /** 使うコンパニオンを選ぶ（未選択＝自動で従来どおり。選ぶと、その1つだけが使われる） */
+    private fun showCompanionChoose() {
+        val ctx = requireContext()
+        val key = companionKey()
+        val items = CompanionChoice.choices(ctx, key)
+        val current = CompanionChoice.choice(ctx, key)
+        val values = ArrayList<String>()
+        values += ""
+        for (item in items) values += item.choice
+        val labels = values.mapIndexed { i, v ->
+            val base = if (i == 0) getString(R.string.companion_choice_auto) else companionChoiceLabel(items[i - 1])
+            if (v == current) getString(R.string.profile_active_row, base) else base
+        }
+        PadDialog(ctx)
+            .setTitle(R.string.companion_choose_title)
+            .setItems(labels.toTypedArray()) { _, which ->
+                CompanionChoice.setChoice(ctx, key, values[which])
+                Toast.makeText(ctx, R.string.companion_choice_done, Toast.LENGTH_SHORT).show()
+                setupCompanionItems()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     /**
@@ -3182,6 +3287,8 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         findPreference<Preference>("cheats")?.summary = getString(R.string.cheat_count, cheats.size, cheats.count { it.enabled })
         findPreference<Preference>("saveProfiles")?.summary =
             store.activeSaveProfile(romName)?.let { getString(R.string.profile_current, it.name) } ?: getString(R.string.profile_default)
+        findPreference<Preference>("saveSelect")?.summary =
+            getString(R.string.profile_current, store.selectedSaveProfile(romName)?.name ?: getString(R.string.save_original_name))
         findPreference<Preference>("saveEditor")?.summary =
             getString(R.string.saveedit_count, store.saveEditPlugins(romName).size)
     }
@@ -3283,7 +3390,11 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
             "panelEditGame" -> PanelEditActivity.openGame(requireContext(), romName)
             "cheats" -> CheatsActivity.open(requireContext(), romName)
             "saveImport" -> pickSave.launch(arrayOf("*/*"))
+            "saveImportDirect" -> pickSaveDirect.launch(arrayOf("*/*"))
+            "saveSelect" -> showSaveSelect()
             "saveExport" -> exportSave.launch(store.saveKey(romName) + ".sav")
+            "saveOpenLocation" -> showSaveLocation()
+            "saveShare" -> shareSaveData()
             "saveBackup" -> showBackups()
             "saveProfiles" -> showSaveProfiles()
             "saveEditor" -> SaveEditActivity.open(requireContext(), romName)
@@ -3365,6 +3476,102 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
             .show()
     }
 
+    /** セーブデータの場所を開く（フォルダ運用は端末のファイル画面で開き、アプリ内は場所をダイアログで示す） */
+    private fun showSaveLocation() {
+        val ctx = requireContext()
+        val entry = store.listRoms().firstOrNull { it.name == romName }
+        val spot = entry?.let { FolderSave.saveSpot(ctx, store, it) }
+        if (spot == null) {
+            Toast.makeText(ctx, R.string.save_none, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (spot.internalFile != null) {
+            // アプリ内の保存領域はファイルマネージャーからは開けないので、場所をそのまま示す
+            PadDialog(ctx)
+                .setTitle(R.string.save_location_title)
+                .setMessage(getString(R.string.save_location_internal, spot.internalFile.absolutePath))
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+            return
+        }
+        // フォルダ運用：ROM の隣のフォルダーを端末のファイル画面で開く。開けなければ場所を示す
+        val folderUri = spot.folderUri
+        if (folderUri == null || !openSaveFolder(folderUri)) {
+            PadDialog(ctx)
+                .setTitle(R.string.save_location_title)
+                .setMessage(getString(R.string.save_location_folder, spot.folderLabel ?: spot.fileName))
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+        }
+    }
+
+    /** フォルダーを端末のファイルの画面で開く（CrashLog.openFolder と同じ試し方）。開けたら true */
+    private fun openSaveFolder(docUri: android.net.Uri): Boolean {
+        val tries = listOf(
+            Intent(Intent.ACTION_VIEW).setDataAndType(docUri, "vnd.android.document/directory"),
+            Intent(Intent.ACTION_VIEW).setDataAndType(docUri, android.provider.DocumentsContract.Document.MIME_TYPE_DIR),
+            Intent(Intent.ACTION_VIEW, docUri),
+        )
+        for (i in tries) {
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (runCatching { startActivity(i) }.isSuccess) return true
+        }
+        return false
+    }
+
+    /**
+     * セーブデータを共有する（実物を共有用の一時置き場へ写して FileProvider で渡す。フレンド QR と同じ作法）。
+     * 共有するのは「今選択中のセーブ」: 別のセーブを選択中は、そのセーブの中身（本体のセーブファイルが
+     * その中身を持っている）を出し、最初のセーブのときは従来どおり実際の在りか（フォルダ側または本体）を出す
+     */
+    private fun shareSaveData() {
+        val ctx = requireContext()
+        val fileName: String
+        val read: () -> ByteArray?
+        if (store.selectedSaveProfile(romName) != null) {
+            val live = store.saveFile(romName)
+            if (!live.exists() || live.length() == 0L) {
+                Toast.makeText(ctx, R.string.save_none, Toast.LENGTH_SHORT).show()
+                return
+            }
+            fileName = live.name
+            read = { runCatching { live.readBytes() }.getOrNull() }
+        } else {
+            val entry = store.listRoms().firstOrNull { it.name == romName }
+            val spot = entry?.let { FolderSave.saveSpot(ctx, store, it) }
+            if (spot == null) {
+                Toast.makeText(ctx, R.string.save_none, Toast.LENGTH_SHORT).show()
+                return
+            }
+            fileName = spot.fileName
+            read = spot.read
+        }
+        val appCtx = ctx.applicationContext
+        Thread {
+            val uri = runCatching {
+                val data = read() ?: return@runCatching null
+                val dir = java.io.File(appCtx.cacheDir, "share").apply { mkdirs() }
+                val out = java.io.File(dir, fileName)
+                out.writeBytes(data)
+                androidx.core.content.FileProvider.getUriForFile(appCtx, "${appCtx.packageName}.files", out)
+            }.getOrNull()
+            activity?.runOnUiThread {
+                if (!isAdded) return@runOnUiThread
+                if (uri == null) {
+                    Toast.makeText(ctx, R.string.save_share_failed, Toast.LENGTH_SHORT).show()
+                } else {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/octet-stream"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    runCatching { startActivity(Intent.createChooser(send, getString(R.string.pgm_saveShare_title))) }
+                        .onFailure { Toast.makeText(ctx, R.string.save_share_failed, Toast.LENGTH_SHORT).show() }
+                }
+            }
+        }.start()
+    }
+
     /**
      * ゲームの実行中か（実行中のゲームは電池セーブをメモリに持ち、終わるときに本体へ書き戻すので、
      * その間は本体のセーブファイルを触らない）。
@@ -3380,6 +3587,119 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         len < 1024 -> "$len B"
         len < 1024 * 1024 -> "${len / 1024} KB"
         else -> String.format(java.util.Locale.US, "%.1f MB", len / 1048576.0)
+    }
+
+    /**
+     * セーブデータを選択する（最初に遊んでいたセーブデータ＋取り込んだセーブ・プロファイル）。
+     * 選んだセーブだけが、そのセーブで遊ぶ間の読み書きの対象になる（切り替えの仕組みはプロファイルと同じ）
+     */
+    private fun showSaveSelect() {
+        val ctx = requireContext()
+        val originalSelected = store.isOriginalSaveSelected(romName)
+        val selected = store.selectedSaveProfile(romName)
+        val profiles = store.saveProfiles(romName).filter { it.id != RomStore.ORIGINAL_SAVE_ID }
+        val dateFmt = java.text.SimpleDateFormat("yyyy/M/d HH:mm", java.util.Locale.getDefault())
+        // 行: null = 最初に遊んでいたセーブデータ、それ以外は選択できるセーブ
+        val rows = ArrayList<RomStore.SaveProfile?>()
+        rows += null
+        rows += profiles
+        fun subText(row: RomStore.SaveProfile?): String {
+            val f = when {
+                row != null -> row.file
+                // 最初のセーブ: 控えがあればその控え、無ければ本体のセーブファイル
+                else -> store.originalSaveProfile(romName)?.file?.takeIf { it.exists() && it.length() > 0 }
+                    ?: store.saveFile(romName)
+            }
+            return if (f.exists() && f.length() > 0) {
+                dateFmt.format(java.util.Date(f.lastModified())) + " ・ " + profileSizeText(f.length())
+            } else getString(R.string.profile_empty)
+        }
+        val listView = android.widget.ListView(ctx)
+        listView.adapter = object : android.widget.BaseAdapter() {
+            override fun getCount() = rows.size
+            override fun getItem(p: Int) = rows[p]
+            override fun getItemId(p: Int) = p.toLong()
+            override fun getView(p: Int, convert: View?, parent: ViewGroup?): View {
+                val d = ctx.resources.displayMetrics.density
+                val row = (convert as? android.widget.LinearLayout) ?: android.widget.LinearLayout(ctx).apply {
+                    orientation = android.widget.LinearLayout.VERTICAL
+                    setPadding((16 * d).toInt(), (8 * d).toInt(), (16 * d).toInt(), (8 * d).toInt())
+                    addView(android.widget.TextView(ctx).apply { textSize = 16f })
+                    addView(android.widget.TextView(ctx).apply { textSize = 13f })
+                }
+                val item = rows[p]
+                val current = if (item == null) originalSelected else item.id == selected?.id
+                val name = item?.name ?: getString(R.string.save_original_name)
+                (row.getChildAt(0) as android.widget.TextView).text =
+                    if (current) getString(R.string.profile_active_row, name) else name
+                (row.getChildAt(1) as android.widget.TextView).text = subText(item)
+                return row
+            }
+        }
+        val currentName = selected?.name ?: getString(R.string.save_original_name)
+        val d = ctx.resources.displayMetrics.density
+        val container = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            addView(android.widget.TextView(ctx).apply {
+                text = getString(R.string.profile_current, currentName)
+                textSize = 15f
+                setPadding((20 * d).toInt(), (10 * d).toInt(), (20 * d).toInt(), (2 * d).toInt())
+            })
+            addView(listView)
+        }
+        val dialog = PadDialog(ctx)
+            .setTitle(R.string.pgm_saveSelect_title)
+            .setView(container)
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+        listView.setOnItemClickListener { _, _, pos, _ ->
+            val item = rows[pos]
+            dialog.dismiss()
+            if (item == null) {
+                if (!originalSelected) confirmSelectOriginalSave()
+            } else if (item.id != selected?.id) {
+                confirmSelectSaveProfile(item)
+            }
+        }
+        dialog.show()
+    }
+
+    /** 選択肢のセーブへ切り替える確認（切り替えると、そのセーブだけが読み書きの対象になる） */
+    private fun confirmSelectSaveProfile(profile: RomStore.SaveProfile) {
+        val ctx = requireContext()
+        if (saveGameRunning()) {
+            Toast.makeText(ctx, R.string.profile_running, Toast.LENGTH_LONG).show()
+            return
+        }
+        val currentName = store.selectedSaveProfile(romName)?.name ?: getString(R.string.save_original_name)
+        PadDialog(ctx)
+            .setMessage(getString(R.string.profile_switch_confirm, profile.name, currentName))
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val ok = store.switchSaveProfile(romName, profile.id, getString(R.string.save_original_name))
+                Toast.makeText(ctx, if (ok) R.string.profile_switched else R.string.profile_switch_failed, Toast.LENGTH_SHORT).show()
+                if (ok) updateSummaries()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** 「最初に遊んでいたセーブデータ」に戻す確認 */
+    private fun confirmSelectOriginalSave() {
+        val ctx = requireContext()
+        if (saveGameRunning()) {
+            Toast.makeText(ctx, R.string.profile_running, Toast.LENGTH_LONG).show()
+            return
+        }
+        val currentName = store.selectedSaveProfile(romName)?.name ?: getString(R.string.save_original_name)
+        PadDialog(ctx)
+            .setMessage(getString(R.string.profile_switch_confirm, getString(R.string.save_original_name), currentName))
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val ok = store.selectOriginalSave(romName, getString(R.string.save_original_name))
+                Toast.makeText(ctx, if (ok) R.string.profile_switched else R.string.profile_switch_failed, Toast.LENGTH_SHORT).show()
+                if (ok) updateSummaries()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     /** セーブのプロファイルの一覧（名前・更新日時・容量。使用中には印を付け、今のものを題名の下に出す） */

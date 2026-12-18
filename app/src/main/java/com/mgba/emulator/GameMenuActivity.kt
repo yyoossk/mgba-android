@@ -85,6 +85,16 @@ class GameMenuActivity : AppCompatActivity() {
     private fun close(result: Intent? = null) {
         if (finished) return
         finished = true
+        // ラベルが変わったときは、ラベルに紐付いたカートリッジの色も棚へ一緒に返す
+        // （色を自分で変えた結果には色が既に入っているので、そちらには付けない）
+        val e = entry
+        if (result != null && e != null && result.hasExtra(RESULT_LABEL) && !result.hasExtra(RESULT_COLOR_ID)) {
+            runCatching {
+                val label = CartMenuActivity.labelFor(store, e.name)
+                val now = CartColors.colorWithLabel(applicationContext, store, lib, e, label)
+                result.putExtra(RESULT_COLOR_ID, now.id).putExtra(RESULT_COLOR_ARGB, now.front)
+            }
+        }
         if (result != null) setResult(Activity.RESULT_OK, result) else setResult(Activity.RESULT_CANCELED)
         finish()
     }

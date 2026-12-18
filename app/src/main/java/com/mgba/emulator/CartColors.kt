@@ -53,7 +53,7 @@ object CartColors {
         Color("gb_white", false, 0xFFEDEDEA.toInt(), words = w(WHITE), exampleJa = "たまごっち・GB メモリカートリッジ", exampleEn = "Tamagotchi, GB Memory"),
         Color("gb_pink", false, 0xFFE98DB1.toInt(), words = w(PINK), exampleJa = "たまごっち など", exampleEn = "Tamagotchi and others"),
         Color("gb_lightblue", false, 0xFF92CBEA.toInt(), words = w(LIGHTBLUE), exampleJa = "たまごっち（音の出るもの）", exampleEn = "Tamagotchi with sound"),
-        Color("gb_green", false, 0xFF3F9B5B.toInt(), words = w(GREEN), exampleJa = "ポケットカメラ など", exampleEn = "Game Boy Camera and others"),
+        Color("gb_green", false, 0xFF02A008.toInt(), words = w(GREEN), exampleJa = "ポケットモンスター緑", exampleEn = "Pokémon Green"),
         Color("gb_clear_pink", false, 0x88F08DC2.toInt(), clear = true, words = w(CLEAR, PINK), exampleJa = "コロコロカービィ", exampleEn = "Kirby Tilt 'n' Tumble"),
         Color("gb_clear_blue", false, 0x885A9BE2.toInt(), clear = true, words = w(CLEAR, BLUE), exampleJa = "モバイルアダプタ GB 対応ソフト", exampleEn = "Mobile Adapter GB games"),
         Color("gb_clear_purple", false, 0x887B50C9.toInt(), clear = true, words = w(CLEAR, PURPLE), exampleJa = "ポケットカメラ（日本）", exampleEn = "Pocket Camera (Japan)"),
@@ -134,7 +134,7 @@ object CartColors {
      * 自動判定の直しが前の版を使っていた人にも届くよう、前に判定した結果（cartAuto:）を 1 回だけ消して、
      * 必要になったときに判定し直させる。自分で選んだ色（cartColor:）は消さない。
      * 直しが増えるたびに番号付きの消去を 1 つ足す（2 回目はポケットカメラの判定追加のため、
-     * 3 回目は特殊カートリッジの判定追加のため）
+     * 3 回目は特殊カートリッジの判定追加のため、4 回目はポケットモンスター緑の判定追加のため）
      */
     fun resetAutoOnce(p: SharedPreferences) {
         if (!p.getBoolean("cartAutoReset1", false)) {
@@ -152,12 +152,29 @@ object CartColors {
             for (k in p.all.keys) if (k.startsWith("cartAuto:")) ed.remove(k)
             ed.putBoolean("cartAutoReset3", true).apply()
         }
+        if (!p.getBoolean("cartAutoReset4", false)) {
+            val ed = p.edit()
+            for (k in p.all.keys) if (k.startsWith("cartAuto:")) ed.remove(k)
+            ed.putBoolean("cartAutoReset4", true).apply()
+        }
     }
 
     /** このゲームのカートリッジの色。自動の色をまだ調べていなければ、型だけで決める */
     fun colorFor(store: RomStore, p: SharedPreferences, e: RomStore.RomEntry): Color {
         byId(p.getString(userKey(e.name), null))?.let { return it }
         return autoColor(store, p, e)
+    }
+
+    /**
+     * カートリッジメニュー用の色：表示されるラベルに紐付いた色（置き場の索引の k）があれば、
+     * ヘッダーからの自動判定より先に使う。自分で選んだ色があるときは、そちらが最優先
+     * （紐付けは自動判定の一種として扱う）。label は CartMenuActivity.labelFor の結果
+     */
+    fun colorWithLabel(context: Context, store: RomStore, p: SharedPreferences, e: RomStore.RomEntry, label: java.io.File?): Color {
+        val base = colorFor(store, p, e)
+        if (userChoice(p, e.name) != null) return base
+        val linked = runCatching { RepoArt.linkedCartColor(context, store, e, label) }.getOrNull() ?: return base
+        return byId(linked) ?: base
     }
 
     /** ROM から決めた色（ゲームごとに選んだ色は見ない） */
@@ -244,7 +261,7 @@ object CartColors {
             title.startsWith("POKEMON RED") -> return if (japan) "gb_gray" else "gb_red"
             title.startsWith("POKEMON BLUE") -> return if (japan) "gb_gray" else "gb_blue"
             title.startsWith("POKEMON YELLOW") -> return if (japan) "gb_gray" else "gb_yellow"
-            title.startsWith("POKEMON GREEN") -> return "gb_gray"
+            title.startsWith("POKEMON GREEN") -> return "gb_green"
             title.startsWith("POKECARD") -> return "gb_black"
             title.startsWith("POKEMONPINB") || title.startsWith("POKEMON PINBALL") || title.startsWith("POKEMONPINBALL") || title.startsWith("POKEPINBALL") -> return if (japan) "gb_rumble_yellow" else "gb_rumble" // ポケモンピンボール（実物の名前は全地域 POKEMONPINB。電池で振動する大きい殻で、日本版は黄色・海外版は黒）
             title.startsWith("KIRBY TNT") || title.startsWith("KORO") -> return "gb_tilt_pink" // コロコロカービィ（種別 0x22 で先に判定される。ここは予備）

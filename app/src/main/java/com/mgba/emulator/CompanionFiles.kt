@@ -11,8 +11,11 @@ import java.util.zip.CRC32
 
 /**
  * 下画面コンパニオンの外部ファイル（GBA DS 型のプロファイル / GBADuo 型のパック）の
- * 索引・ダウンロード・照合・キャッシュ。置き場所は GitHub リポジトリ
- * yyoossk/mgba-companions（種類別 → 国別のフォルダ構成）。
+ * 索引・ダウンロード・照合・キャッシュ。
+ * GBA DS 型の置き場所は GitHub リポジトリ yyoossk/mgba-companions のみ
+ * （原本 GBA DS にはダウンロードできるファイルが無く、データは原本アプリ組み込みのため）。
+ * GBADuo 型は本家 khumam/gba-duo-companions を最優先で取得し、
+ * 無ければ yyoossk/mgba-companions（種類別 → 国別のフォルダ構成）を見る。
  * 取得の流儀はボックスアート/ラベルと同じ: 索引を週1で取り直し、
  * ゲームコード → CRC32 の順に照合し、filesDir にキャッシュする。
  * 解決結果は ROM ごとに filesDir/companion/rom/<saveKey>/ へ置き、
@@ -20,6 +23,10 @@ import java.util.zip.CRC32
  */
 object CompanionFiles {
     const val REPO_RAW = "https://raw.githubusercontent.com/yyoossk/mgba-companions/main/"
+
+    /** GBADuo 型の本家（作者本人の公式リポジトリ）。索引は companions.json、配布は各パックの release zip */
+    private const val DUO_OFFICIAL_RAW = "https://raw.githubusercontent.com/khumam/gba-duo-companions/main/"
+    private const val DUO_OFFICIAL_INDEX = DUO_OFFICIAL_RAW + "companions.json"
     private const val WEEK = 7L * 24 * 3600 * 1000
     private const val DAY = 24L * 3600 * 1000
 
@@ -32,6 +39,14 @@ object CompanionFiles {
 
     fun hasPack(context: Context, saveKey: String): Boolean =
         File(File(romDir(context, saveKey), "pack"), "manifest.json").isFile
+
+    fun hasDaisy(context: Context, saveKey: String): Boolean =
+        File(romDir(context, saveKey), "daisy.json").isFile
+
+    /** PokeDaisy 型の解決済みデータ（ゲーム情報＋設定＋名前表を 1 ファイルにまとめたもの） */
+    fun daisyJson(context: Context, saveKey: String): JSONObject? = runCatching {
+        JSONObject(File(romDir(context, saveKey), "daisy.json").readText())
+    }.getOrNull()
 
     fun mapProfileJson(context: Context, saveKey: String): JSONObject? = runCatching {
         JSONObject(File(romDir(context, saveKey), "map.json").readText())
@@ -126,9 +141,16 @@ object CompanionFiles {
         val code = gameCode(context, e)
         val found = mutableSetOf<String>()
         // --- GBA DS 型 ---
-        if (code != null) resolveMap(context, dir, code)?.let { found += it }
+        if (code != null) resolveMap(context, dir, code)?.let {
+            found += it
+            // ロゴ抽出用の ROM パッチ（原本 logo.patch）: 元 ROM は書き換えず、
+            // 検証付きでパッチした写しを別ファイルに作り、その場所を記録する
+            runCatching { makeLogoRom(context, dir, e) }
+        }
         // --- GBADuo 型 ---
         resolvePack(context, dir, code, crcOf(context, e))?.let { found += it }
+        // --- PokeDaisy 型 ---
+        runCatching { resolveDaisy(context, dir, e) }.getOrNull()?.let { found += it }
         runCatching { stamp.writeText(System.currentTimeMillis().toString()) }
         return found
     }
@@ -137,10 +159,11 @@ object CompanionFiles {
         val out = mutableSetOf<String>()
         if (hasMap(context, saveKey)) out += "map"
         if (hasPack(context, saveKey)) out += "pack"
+        if (hasDaisy(context, saveKey)) out += "daisy"
         return out
     }
 
-    /** GBA DS 型: 索引の codes で引き、地域別のスタブがあればそれを優先する */
+    /** GBA DS 型: 索引の codes で引き、地域別のスタブ（<コード>.json）があればそれを優先する */
     private fun resolveMap(context: Context, dir: File, code: String): String? {
         val idx = index(context, "gbads") ?: return null
         val profiles = idx.optJSONArray("profiles") ?: return null
@@ -152,17 +175,17 @@ object CompanionFiles {
             if (entry != null) break
         }
         val base = entry?.optString("file")?.takeIf { it.isNotEmpty() } ?: return null
-        val baseName = base.substringAfterLast('/')
-        // 地域フォルダのスタブ（variantOf + memShift）を地域順に試す
+        // 地域フォルダのスタブ（コード名ファイル。variantOf + memShift + patch）を地域順に試す
         var memShift: Int? = null
         var basePath = base
+        var stub: JSONObject? = null
         for (region in regionOrder(context)) {
-            val stubPath = "$region/$baseName"
-            if (stubPath == base) continue
-            val bytes = download(REPO_RAW + "gbads/" + stubPath) ?: continue
-            val stub = runCatching { JSONObject(String(bytes)) }.getOrNull() ?: continue
-            memShift = stub.optInt("memShift", 0)
-            stub.optString("variantOf").takeIf { it.isNotEmpty() }?.let { rel ->
+            val bytes = download(REPO_RAW + "gbads/$region/$code.json") ?: continue
+            val s = runCatching { JSONObject(String(bytes)) }.getOrNull() ?: continue
+            if (!s.has("variantOf")) continue
+            stub = s
+            memShift = s.optInt("memShift", 0)
+            s.optString("variantOf").takeIf { it.isNotEmpty() }?.let { rel ->
                 // variantOf はスタブからの相対パス（例 ../US/xxx.json）
                 basePath = normalizeRel("gbads/$region/", rel).removePrefix("gbads/")
             }
@@ -178,14 +201,233 @@ object CompanionFiles {
                 if (v.optString("code") == code) memShift = v.optInt("memShift", 0)
             }
         }
+        val shift = memShift ?: 0
+        // スタブのパッチ（ドットパスの絶対値）をベースへ適用する。
+        // patchNoShift のアドレスは絶対値なので、エンジンへ渡すときに一律で加わる
+        // memShift と相殺するよう、ここで shift を引いておく
+        stub?.optJSONObject("patch")?.let { patch ->
+            val noShift = stub.optJSONArray("patchNoShift")
+            val noShiftSet = mutableSetOf<String>()
+            if (noShift != null) for (i in 0 until noShift.length()) noShiftSet += noShift.optString(i)
+            val keys = patch.keys()
+            while (keys.hasNext()) {
+                val path = keys.next()
+                var value = patch.opt(path)
+                if (path in noShiftSet && shift != 0) {
+                    value = hexLong(value) - shift
+                }
+                deepSet(profile, path, value)
+            }
+        }
+        // ロゴのマスク（名前参照）を実データへ差し替える
+        profile.optJSONObject("logo")?.let { logo ->
+            val maskName = logo.optString("mask")
+            if (maskName.isNotEmpty()) {
+                logoMasks(context)?.optJSONObject(maskName)?.let { logo.put("maskData", it) }
+            }
+        }
         profile.put("__code", code)
-        profile.put("__memShift", memShift ?: 0)
+        profile.put("__memShift", shift)
         File(dir, "map.json").writeText(profile.toString())
         return "map"
     }
 
-    /** GBADuo 型: 索引の codes / crc32 で引き、パックのファイルを一式落とす */
+    /**
+     * ロゴ抽出用のパッチ済み ROM の写しを作る（map.json の logo.patch が対象）。
+     * 元のバイト列が一致する（orig が無い場合は 0xFF の埋め草）ときだけ書き換える。
+     * 作れたら map.json へ "__logoRom" として絶対パスを記録する。
+     */
+    private fun makeLogoRom(context: Context, dir: File, e: RomStore.RomEntry) {
+        val mapFile = File(dir, "map.json")
+        val profile = runCatching { JSONObject(mapFile.readText()) }.getOrNull() ?: return
+        val patch = profile.optJSONObject("logo")?.optJSONArray("patch") ?: return
+        if (patch.length() == 0) return
+        val input = e.file?.inputStream() ?: e.uri?.let { context.contentResolver.openInputStream(it) } ?: return
+        val rom = input.use { it.readBytes() }
+        val out = rom.copyOf()
+        for (i in 0 until patch.length()) {
+            val p = patch.optJSONObject(i) ?: continue
+            val addr = hexLong(p.opt("addr"))
+            if (addr == 0L) continue
+            val off = (addr and 0x1FFFFFF).toInt()
+            val bytes = jsonBytes(p.opt("bytes")) ?: continue
+            if (off < 0 || off + bytes.size > out.size) return
+            val orig = jsonBytes(p.opt("orig"))
+            for (j in bytes.indices) {
+                val want = orig?.getOrNull(j) ?: 0xFF.toByte()
+                if (out[off + j] != want) return // 版が違う ROM には当てない
+            }
+            bytes.copyInto(out, off)
+        }
+        val target = File(dir, "logo-rom.gba")
+        target.writeBytes(out)
+        profile.put("__logoRom", target.absolutePath)
+        mapFile.writeText(profile.toString())
+    }
+
+    /** JSON の数値配列をバイト列にする（無ければ null） */
+    private fun jsonBytes(v: Any?): ByteArray? {
+        val a = v as? JSONArray ?: return null
+        return ByteArray(a.length()) { i -> (a.optInt(i) and 0xFF).toByte() }
+    }
+
+    /** ロゴマスク集（gbads/logo-masks.json）。週1で取り直す */
+    private fun logoMasks(context: Context): JSONObject? {
+        val f = File(indexDir(context), "logo-masks.json")
+        if (!f.exists() || System.currentTimeMillis() - f.lastModified() > WEEK) {
+            download(REPO_RAW + "gbads/logo-masks.json")?.let { bytes ->
+                runCatching { JSONObject(String(bytes)) }.getOrNull()?.let { f.writeBytes(bytes) }
+            }
+        }
+        return runCatching { JSONObject(f.readText()) }.getOrNull()
+    }
+
+    /** 数値でも "0x.." 文字列でもよい */
+    private fun hexLong(v: Any?): Long = when (v) {
+        is Number -> v.toLong()
+        is String -> v.trim().removePrefix("0x").removePrefix("0X").toLongOrNull(16) ?: 0L
+        else -> 0L
+    }
+
+    /** ドットパス（数値の節は配列の添字）で JSON へ値を置く */
+    private fun deepSet(root: JSONObject, dotted: String, value: Any?) {
+        val parts = dotted.split('.')
+        var cur: Any = root
+        for (i in 0 until parts.size - 1) {
+            val seg = parts[i]
+            val nextIsIndex = parts[i + 1].toIntOrNull() != null
+            cur = when (cur) {
+                is JSONObject -> {
+                    val existing = cur.opt(seg)
+                    if (existing is JSONObject || existing is JSONArray) existing
+                    else {
+                        val created: Any = if (nextIsIndex) JSONArray() else JSONObject()
+                        cur.put(seg, created)
+                        created
+                    }
+                }
+                is JSONArray -> {
+                    val idx = seg.toIntOrNull() ?: return
+                    while (cur.length() <= idx) cur.put(JSONObject())
+                    val existing = cur.opt(idx)
+                    if (existing is JSONObject || existing is JSONArray) existing
+                    else {
+                        val created: Any = if (nextIsIndex) JSONArray() else JSONObject()
+                        cur.put(idx, created)
+                        created
+                    }
+                }
+                else -> return
+            }
+        }
+        val last = parts.last()
+        when (cur) {
+            is JSONObject -> cur.put(last, value)
+            is JSONArray -> {
+                val idx = last.toIntOrNull() ?: return
+                while (cur.length() <= idx) cur.put(JSONObject())
+                cur.put(idx, value)
+            }
+        }
+    }
+
+    /** GBADuo 型: 本家（khumam/gba-duo-companions）を最優先し、無ければ当方の置き場を見る */
     private fun resolvePack(context: Context, dir: File, code: String?, crc: String?): String? {
+        resolvePackOfficial(context, dir, code)?.let { return it }
+        return resolvePackRepo(context, dir, code, crc)
+    }
+
+    /**
+     * 本家: 索引（companions.json）の games[].gameCode で引く（本家の索引に CRC は無い）。
+     * 取得は公式の配布 zip（download）を展開するのが第1経路で、
+     * 追加の Lua モジュールや素材も一式そろう。駄目なら raw のパックフォルダから拾う。
+     */
+    private fun resolvePackOfficial(context: Context, dir: File, code: String?): String? {
+        if (code == null) return null
+        val idx = officialDuoIndex(context) ?: return null
+        val list = idx.optJSONArray("companions") ?: return null
+        var hit: JSONObject? = null
+        for (i in 0 until list.length()) {
+            val p = list.optJSONObject(i) ?: continue
+            val games = p.optJSONArray("games") ?: continue
+            var ok = false
+            for (j in 0 until games.length()) {
+                if (games.optJSONObject(j)?.optString("gameCode") == code) ok = true
+            }
+            if (ok) { hit = p; break }
+        }
+        val entry = hit ?: return null
+        val target = File(dir, "pack")
+        val zipUrl = entry.optString("download")
+        if (zipUrl.isNotEmpty()) {
+            val bytes = download(zipUrl)
+            if (bytes != null && unzipPack(bytes, target)) return "pack"
+        }
+        val path = entry.optString("path").takeIf { it.isNotEmpty() && !it.contains("..") && !it.contains("/") } ?: return null
+        return if (fetchPackFiles(target, DUO_OFFICIAL_RAW + path + "/")) "pack" else null
+    }
+
+    /** 本家の索引（companions.json）。週1で取り直す */
+    private fun officialDuoIndex(context: Context): JSONObject? {
+        val f = File(indexDir(context), "gbduo-official.json")
+        if (!f.exists() || System.currentTimeMillis() - f.lastModified() > WEEK) {
+            download(DUO_OFFICIAL_INDEX)?.let { bytes ->
+                runCatching { JSONObject(String(bytes)) }.getOrNull()?.let { f.writeBytes(bytes) }
+            }
+        }
+        return runCatching { JSONObject(f.readText()) }.getOrNull()
+    }
+
+    /** zip を一時フォルダへ展開し、manifest.json のある階層（直下か1階層下）を pack フォルダへ移す */
+    private fun unzipPack(bytes: ByteArray, target: File): Boolean {
+        val tmp = File(target.parentFile, "pack.tmp")
+        var ok = false
+        try {
+            tmp.deleteRecursively()
+            tmp.mkdirs()
+            var total = 0L
+            var tooBig = false
+            java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(bytes)).use { z ->
+                while (true) {
+                    val e = z.nextEntry ?: break
+                    val name = e.name.replace('\\', '/')
+                    if (name.contains("..")) continue
+                    val out = File(tmp, name)
+                    if (e.isDirectory) { out.mkdirs(); continue }
+                    out.parentFile?.mkdirs()
+                    out.outputStream().use { o ->
+                        val buf = ByteArray(1 shl 16)
+                        while (true) {
+                            val n = z.read(buf)
+                            if (n <= 0) break
+                            total += n
+                            if (total > 64L * 1024 * 1024) { tooBig = true; break }
+                            o.write(buf, 0, n)
+                        }
+                    }
+                    if (tooBig) break
+                }
+            }
+            if (!tooBig) {
+                val root = if (File(tmp, "manifest.json").isFile) tmp
+                    else tmp.listFiles()?.firstOrNull { File(it, "manifest.json").isFile }
+                if (root != null) {
+                    target.deleteRecursively()
+                    target.mkdirs()
+                    root.listFiles()?.forEach { it.copyRecursively(File(target, it.name), overwrite = true) }
+                    ok = File(target, "manifest.json").isFile
+                }
+            }
+        } catch (t: Throwable) {
+            ok = false
+        } finally {
+            tmp.deleteRecursively()
+        }
+        return ok
+    }
+
+    /** 当方の置き場: 索引の codes / crc32 で引き、パックのファイルを一式落とす */
+    private fun resolvePackRepo(context: Context, dir: File, code: String?, crc: String?): String? {
         val idx = index(context, "gbduo") ?: return null
         val packs = idx.optJSONArray("packs") ?: return null
         var hit: JSONObject? = null
@@ -201,9 +443,13 @@ object CompanionFiles {
             if (ok) { hit = p; break }
         }
         val rel = hit?.optString("dir")?.takeIf { it.isNotEmpty() } ?: return null
-        val target = File(dir, "pack")
-        val manifestBytes = download(REPO_RAW + "gbduo/" + rel + "/manifest.json") ?: return null
-        val manifest = runCatching { JSONObject(String(manifestBytes)) }.getOrNull() ?: return null
+        return if (fetchPackFiles(File(dir, "pack"), REPO_RAW + "gbduo/" + rel + "/")) "pack" else null
+    }
+
+    /** base（末尾 / 付き）から manifest.json と、その参照ファイル（レイアウト・スタイル・スクリプト）を落とす */
+    private fun fetchPackFiles(target: File, base: String): Boolean {
+        val manifestBytes = download(base + "manifest.json") ?: return false
+        val manifest = runCatching { JSONObject(String(manifestBytes)) }.getOrNull() ?: return false
         target.mkdirs()
         File(target, "manifest.json").writeBytes(manifestBytes)
         // パックの構成ファイル（原本の形式のまま）: レイアウト・スタイル・スクリプト
@@ -214,10 +460,9 @@ object CompanionFiles {
         manifest.optString("gameScript").takeIf { it.isNotEmpty() }?.let { files += it }
         for (name in files) {
             if (name.isEmpty() || name.contains("..") || name.contains("/")) continue
-            download(REPO_RAW + "gbduo/" + rel + "/" + name)?.let { File(target, name).writeBytes(it) }
+            download(base + name)?.let { File(target, name).writeBytes(it) }
         }
-        if (!File(target, files.first()).isFile) return null
-        return "pack"
+        return File(target, files.first()).isFile
     }
 
     /** "gbads/JP/" + "../US/x.json" → "gbads/US/x.json" */
@@ -231,6 +476,196 @@ object CompanionFiles {
             }
         }
         return parts.joinToString("/")
+    }
+
+    // ---------- PokeDaisy 型 ----------
+
+    /** ROM 全体の SHA-1（原本 PokeDaisy の版識別と同じ）。ストリームで読み、メモリには載せない */
+    private fun sha1Of(context: Context, e: RomStore.RomEntry): String? = runCatching {
+        val input = e.file?.inputStream() ?: e.uri?.let { context.contentResolver.openInputStream(it) } ?: return null
+        val md = java.security.MessageDigest.getInstance("SHA-1")
+        input.use { s ->
+            val buf = ByteArray(1 shl 16)
+            while (true) {
+                val n = s.read(buf)
+                if (n <= 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        md.digest().joinToString("") { "%02x".format(it) }
+    }.getOrNull()
+
+    /** ROM 先頭 0x200 バイト（GBA コード 0xAC / 版数 0xBC / GB コード 0x13F を読む） */
+    private fun headerOf(context: Context, e: RomStore.RomEntry): ByteArray? = runCatching {
+        val input = e.file?.inputStream() ?: e.uri?.let { context.contentResolver.openInputStream(it) } ?: return null
+        val head = ByteArray(0x200)
+        var off = 0
+        input.use { s ->
+            while (off < head.size) {
+                val n = s.read(head, off, head.size - off)
+                if (n <= 0) break
+                off += n
+            }
+        }
+        if (off < 0x150) null else head.copyOf(off)
+    }.getOrNull()
+
+    private fun daisyIndex(context: Context): JSONObject? {
+        val f = File(indexDir(context), "daisy.json")
+        if (!f.exists() || System.currentTimeMillis() - f.lastModified() > WEEK) {
+            download(REPO_RAW + "daisy/index.json")?.let { bytes ->
+                runCatching { JSONObject(String(bytes)) }.getOrNull()?.let { f.writeBytes(bytes) }
+            }
+        }
+        return runCatching { JSONObject(f.readText()) }.getOrNull()
+    }
+
+    /** 名前表（daisy/names/<名前>.json）。索引フォルダに共用キャッシュする */
+    private fun daisyNames(context: Context, name: String): JSONObject? {
+        if (name.isEmpty() || name.contains("/") || name.contains("..")) return null
+        val dir = File(indexDir(context), "daisy-names").apply { mkdirs() }
+        val f = File(dir, "$name.json")
+        if (!f.exists() || System.currentTimeMillis() - f.lastModified() > WEEK) {
+            download(REPO_RAW + "daisy/names/$name.json")?.let { bytes ->
+                runCatching { JSONObject(String(bytes)) }.getOrNull()?.let { f.writeBytes(bytes) }
+            }
+        }
+        return runCatching { JSONObject(f.readText()) }.getOrNull()
+    }
+
+    /** Gen 3 の成長率・経験値表（daisy/exp.json）。BOXES のレベル・能力計算に使う */
+    private fun daisyExp(context: Context): JSONObject? {
+        val f = File(indexDir(context), "daisy-exp.json")
+        if (!f.exists() || System.currentTimeMillis() - f.lastModified() > WEEK) {
+            download(REPO_RAW + "daisy/exp.json")?.let { bytes ->
+                runCatching { JSONObject(String(bytes)) }.getOrNull()?.let { f.writeBytes(bytes) }
+            }
+        }
+        return runCatching { JSONObject(f.readText()) }.getOrNull()
+    }
+
+    /** daisy/ 直下の共用ファイル（カード表・ガイド・操作データ。索引フォルダに共用キャッシュする） */
+    private fun daisySharedFile(context: Context, rel: String): JSONObject? {
+        if (rel.isEmpty() || rel.contains("..")) return null
+        val f = File(indexDir(context), "daisy-shared-" + rel.replace('/', '_'))
+        if (!f.exists() || System.currentTimeMillis() - f.lastModified() > WEEK) {
+            download(REPO_RAW + "daisy/" + rel)?.let { bytes ->
+                runCatching { JSONObject(String(bytes)) }.getOrNull()?.let { f.writeBytes(bytes) }
+            }
+        }
+        return runCatching { JSONObject(f.readText()) }.getOrNull()
+    }
+
+    private fun daisyConfigFile(context: Context, rel: String): JSONObject? {
+        if (rel.isEmpty() || rel.contains("..")) return null
+        val f = File(indexDir(context), "daisy-" + rel.replace('/', '_'))
+        if (!f.exists() || System.currentTimeMillis() - f.lastModified() > WEEK) {
+            download(REPO_RAW + "daisy/" + rel)?.let { bytes ->
+                runCatching { JSONObject(String(bytes)) }.getOrNull()?.let { f.writeBytes(bytes) }
+            }
+        }
+        return runCatching { JSONObject(f.readText()) }.getOrNull()
+    }
+
+    /**
+     * PokeDaisy 型: 原本の識別と同じ順で照合する。
+     * (1) SHA-1 の完全一致（GB/GBC・GBA ハック・英語小売）、
+     * (2) GBA のゲームコード＋版数（小売とその翻訳移植）、
+     * (3) 英語小売（FireRed / Emerald）は SHA-1 集合からコードと版数で設定を選ぶ。
+     * 見つかれば、設定と名前表を daisy.json 1 ファイルにまとめて romDir へ置く。
+     */
+    private fun resolveDaisy(context: Context, dir: File, e: RomStore.RomEntry): String? {
+        val idx = daisyIndex(context) ?: return null
+        val games = idx.optJSONArray("games") ?: return null
+        val sha = sha1Of(context, e)
+        val head = headerOf(context, e)
+        val gbaCode = head?.let {
+            if (it.size >= 0xB0) String(it, 0xAC, 4, Charsets.US_ASCII).trim { c -> c <= ' ' || c == '\u0000' } else null
+        }
+        val rev = head?.let { if (it.size > 0xBC) it[0xBC].toInt() and 0xFF else -1 } ?: -1
+        var game: JSONObject? = null
+        var bySha = false
+        if (sha != null) {
+            for (i in 0 until games.length()) {
+                val g = games.optJSONObject(i) ?: continue
+                val shas = g.optJSONArray("sha1s") ?: continue
+                for (j in 0 until shas.length()) if (shas.optString(j) == sha) { game = g; bySha = true; break }
+                if (game != null) break
+            }
+        }
+        if (game == null && gbaCode != null) {
+            for (i in 0 until games.length()) {
+                val g = games.optJSONObject(i) ?: continue
+                val codes = g.optJSONArray("codes") ?: continue
+                for (j in 0 until codes.length()) {
+                    val c = codes.optJSONObject(j) ?: continue
+                    if (c.optString("code") == gbaCode && c.optInt("rev", -1) == rev) { game = g; break }
+                }
+                if (game != null) break
+            }
+        }
+        val g = game ?: return null
+        // 設定ファイルの取得（gen3 は単体ファイル、gen1/gen2 は全設定入りのファイルから切り出す）
+        var configRel = g.optString("config")
+        var configKey: String? = null
+        if (configRel.contains("#")) {
+            configKey = configRel.substringAfter("#")
+            configRel = configRel.substringBefore("#")
+        }
+        // 小売カートでだけ差し替える設定（LeafGreen の小売版）
+        val shinyRetail = idx.optJSONArray("shinyRetailSha1s")
+        val isRetailHash = sha != null && shinyRetail != null &&
+            (0 until shinyRetail.length()).any { shinyRetail.optString(it) == sha }
+        if (isRetailHash) g.optString("retailVariant").takeIf { it.isNotEmpty() }?.let { variant ->
+            configRel = "gen3/$variant.json"; configKey = null
+        }
+        var config = daisyConfigFile(context, configRel) ?: return null
+        if (configKey != null) {
+            config = config.optJSONObject("configs")?.optJSONObject(configKey) ?: return null
+        }
+        if (g.optBoolean("retailEn")) {
+            // 英語小売: コードと版数で設定を選ぶ（原本の retail 判定と同じ）。
+            // BOXES のポインタは原本どおり SaveBlock2 ポインタ + 4 で補う
+            val rel = when {
+                gbaCode == "BPEE" -> "gen3/emerald_retail.json"
+                rev >= 1 -> "gen3/firered_rev1.json"
+                else -> "gen3/firered_rev0_retail.json"
+            }
+            config = daisyConfigFile(context, rel) ?: return null
+            if ((config.optLong("pokemonStoragePtr", 0)) == 0L) {
+                config.put("pokemonStoragePtr", config.optLong("saveBlock2Ptr", 0) + 4)
+            }
+        } else if (!bySha && (config.optLong("pokemonStoragePtr", 0)) != 0L && !isRetailHash) {
+            // コード＋版数だけで一致した非小売 ROM には BOXES を出さない（原本の門番と同じ）
+            config.put("pokemonStoragePtr", 0)
+        }
+        // 名前表をまとめる
+        val names = JSONObject()
+        val want = g.optJSONObject("names")
+        if (want != null) for (kind in listOf("species", "items", "moves", "mapsec")) {
+            val name = want.optString(kind)
+            if (name.isNotEmpty()) daisyNames(context, name)?.let { names.put(kind, it) }
+        }
+        val out = JSONObject()
+        out.put("game", g)
+        out.put("config", config)
+        out.put("names", names)
+        daisyExp(context)?.let { out.put("exp", it) }
+        // カードの地域図鑑表（CARD の全項目計算に使う）
+        daisySharedFile(context, "card-tables.json")?.let { out.put("cardTables", it) }
+        // 書き込み操作のデータ（索引に actions があるゲームだけ）
+        g.optString("actions").takeIf { it.isNotEmpty() }?.let { rel ->
+            daisySharedFile(context, rel)?.let { out.put("actions", it) }
+        }
+        // 手書きガイドのデータ（索引に guide があるゲームだけ）
+        g.optString("guide").takeIf { it.isNotEmpty() }?.let { rel ->
+            daisySharedFile(context, rel)?.let { out.put("guide", it) }
+        }
+        // ガイドの進行読み取り用 RAM アドレス（第1世代の言語別シフト等、ゲームごとに違う分）
+        g.optJSONObject("guideRam")?.let { out.put("guideRam", it) }
+        out.put("attribution", idx.optString("attribution"))
+        File(dir, "daisy.json").writeText(out.toString())
+        return "daisy"
     }
 
     /** 文字列の JSON 配列を List にする小物（索引・manifest 共用） */

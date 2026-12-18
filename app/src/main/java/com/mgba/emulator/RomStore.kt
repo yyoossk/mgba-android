@@ -1654,14 +1654,16 @@ class RomStore(private val context: Context) {
         val live = saveFile(romName)
         return runCatching {
             var activeId = book.active
-            // 使用中が無いのに中身のあるセーブがあるなら、まず自動でプロファイル化して守る
+            // 使用中が無いのに中身のあるセーブがあるなら、まず「最初に遊んでいたセーブデータ」の
+            // 控えとして守る（控えが既にあるときは、今の既定のセーブで控えを新しくし直す）
             if (activeId == null && live.exists() && live.length() > 0) {
-                val id = newProfileId(romName, book)
-                copySaveAtomic(live, saveProfileFile(romName, id))
-                book.entries += SaveProfile(id, cleanProfileName(autoName).ifEmpty { id }, saveProfileFile(romName, id))
-                book.active = id
-                activeId = id
-                writeSaveProfileBook(romName, book) // この時点で「今のセーブ＝自動プロファイル」が確定する
+                copySaveAtomic(live, saveProfileFile(romName, ORIGINAL_SAVE_ID))
+                if (book.entries.none { it.id == ORIGINAL_SAVE_ID }) {
+                    book.entries.add(0, SaveProfile(ORIGINAL_SAVE_ID, cleanProfileName(autoName).ifEmpty { ORIGINAL_SAVE_ID }, saveProfileFile(romName, ORIGINAL_SAVE_ID)))
+                }
+                book.active = ORIGINAL_SAVE_ID
+                activeId = ORIGINAL_SAVE_ID
+                writeSaveProfileBook(romName, book) // この時点で「今のセーブ＝最初のセーブの控え」が確定する
             }
             // 相1: 途中印を立てる（この時点では本体も使用中も元のまま）
             book.pendingPhase = 1
@@ -1677,12 +1679,82 @@ class RomStore(private val context: Context) {
             // 相3: 印を進めてから、本体を相手のセーブに入れ替える（空の相手なら本体を消す＝セーブなしで始める）
             book.pendingPhase = 3
             writeSaveProfileBook(romName, book)
-            if (target.hasSave) copySaveAtomic(target.file, live) else runCatching { live.delete() }
+            if (target.hasSave) {
+                copySaveAtomic(target.file, live)
+                // 本体の時刻を中身の時刻に合わせる（フォルダのセーブとの起動時の突き合わせで、
+                // 写したての本体が「新しい」と誤られて、フォルダ側の新しいセーブを押しつぶさないため）
+                runCatching { live.setLastModified(target.file.lastModified()) }
+            } else runCatching { live.delete() }
             // 完了: 使用中を相手にして、途中印を消す
             book.active = targetId
             book.pendingPhase = 0
             book.pendingTarget = null
             writeSaveProfileBook(romName, book)
+            true
+        }.getOrDefault(false)
+    }
+
+    /** 「最初に遊んでいたセーブデータ」の控え（切り替えるときに自動で作られる。無ければ null） */
+    fun originalSaveProfile(romName: String): SaveProfile? =
+        loadSaveProfileBook(romName).entries.firstOrNull { it.id == ORIGINAL_SAVE_ID }
+
+    /**
+     * 「最初に遊んでいたセーブデータ」が選ばれているか。
+     * プロファイルを使っていないとき（使用中なし）と、最初のセーブの控えが使用中のときが該当し、
+     * どちらのときも読み書きは従来どおり（本体のセーブ＋フォルダ運用ならフォルダ側と突き合わせ）になる
+     */
+    fun isOriginalSaveSelected(romName: String): Boolean {
+        val active = loadSaveProfileBook(romName).active
+        return active == null || active == ORIGINAL_SAVE_ID
+    }
+
+    /** 選択中のセーブ（取り込んだセーブ・プロファイル）。最初のセーブが選ばれているときは null */
+    fun selectedSaveProfile(romName: String): SaveProfile? {
+        val book = loadSaveProfileBook(romName)
+        val active = book.active ?: return null
+        if (active == ORIGINAL_SAVE_ID) return null
+        return book.entries.firstOrNull { it.id == active }
+    }
+
+    /**
+     * 「最初に遊んでいたセーブデータ」に戻す。
+     * 控えがあるときは通常の切り替え（switchSaveProfile）でその中身に戻す。
+     * 控えが無いとき（プロファイルを作っただけで、まだ切り替えていない等）は、今のセーブを
+     * 今のプロファイルへ書き戻してから使用中を外す。今のセーブ自体がそのまま既定のセーブに
+     * 戻るので、どちらのセーブの中身も消えない。
+     * ゲームの実行中に呼んではいけない（switchSaveProfile と同じ）
+     */
+    fun selectOriginalSave(romName: String, autoName: String): Boolean {
+        val book = loadSaveProfileBook(romName)
+        if (book.active == null || book.active == ORIGINAL_SAVE_ID) return true
+        if (book.entries.any { it.id == ORIGINAL_SAVE_ID }) {
+            return switchSaveProfile(romName, ORIGINAL_SAVE_ID, autoName)
+        }
+        val activeId = book.active ?: return true
+        val live = saveFile(romName)
+        return runCatching {
+            // 今のセーブは今のプロファイルのものとして残し、本体は既定のセーブに戻す
+            if (live.exists() && live.length() > 0) copySaveAtomic(live, saveProfileFile(romName, activeId))
+            book.active = null
+            writeSaveProfileBook(romName, book)
+            true
+        }.getOrDefault(false)
+    }
+
+    /**
+     * 終了時の書き戻し先を、選択中のセーブだけへ向ける。
+     * 選択中のプロファイルの控えへ今のセーブの中身を書く（ほかのセーブには一切触らない）。
+     * 最初のセーブが選ばれているときは何もしない（従来どおり、本体とフォルダ側が書き戻し先）
+     */
+    fun writeSelectedSaveData(romName: String, data: ByteArray?): Boolean {
+        if (data == null || data.isEmpty()) return false
+        val profile = selectedSaveProfile(romName) ?: return false
+        return runCatching {
+            val target = profile.file
+            target.parentFile?.mkdirs()
+            val tmp = File(target.path + ".mgbatmp")
+            tmp.writeBytes(data)
+            if (!tmp.renameTo(target)) { tmp.copyTo(target, overwrite = true); tmp.delete() }
             true
         }.getOrDefault(false)
     }
@@ -1694,6 +1766,18 @@ class RomStore(private val context: Context) {
      * GameShark・アクションリプレイのセーブは、ゲームの ROM と合わせて mGBA に読んでもらう。
      */
     fun importSave(romName: String, uri: Uri): Boolean {
+        val data = convertImportedSave(romName, uri) ?: return false
+        backupSave(romName)
+        saveFile(romName).writeBytes(data)
+        return true
+    }
+
+    /**
+     * 選ばれたセーブファイルを読み、mGBA の形にそろえ、大きさまで確かめた中身を返す。
+     * importSave と importSaveAsProfile の共通部分（lastImportKind / lastImportSizeRejected の
+     * 更新もここで行う）。失敗したら null
+     */
+    private fun convertImportedSave(romName: String, uri: Uri): ByteArray? {
         lastImportSizeRejected = false
         val name = displayName(uri)?.lowercase() ?: ""
         // 上限つきで読む（選ばれたファイルが巨大・読めないときに落ちないように。セーブとして十分すぎる上限）
@@ -1712,32 +1796,55 @@ class RomStore(private val context: Context) {
                 }
                 bytes
             }
-        }.getOrNull() ?: return false
+        }.getOrNull() ?: return null
         val isGb = romName.substringAfterLast('.').lowercase() in setOf("gb", "gbc", "sgb", "cgb", "dmg")
         val r = SaveConvert.convert(name, raw, isGb)
         var data = r.data
         if (r.kind == SaveConvert.Kind.SHARKPORT || r.kind == SaveConvert.Kind.GSV) {
-            if (isGb) return false
-            val entry = listRoms().firstOrNull { it.name == romName } ?: return false
-            val rom = prepareForLaunch(entry) ?: return false
+            if (isGb) return null
+            val entry = listRoms().firstOrNull { it.name == romName } ?: return null
+            val rom = prepareForLaunch(entry) ?: return null
             val tmpIn = File(context.cacheDir, "import_shark.bin")
             val tmpOut = File(context.cacheDir, "import_shark.sav")
             tmpIn.writeBytes(data)
             tmpOut.delete()
             val ok = NativeLib.convertSharkSave(rom.absolutePath, tmpIn.absolutePath, tmpOut.absolutePath)
             tmpIn.delete()
-            if (!ok || !tmpOut.exists()) return false
+            if (!ok || !tmpOut.exists()) return null
             data = tmpOut.readBytes()
             tmpOut.delete()
         }
         if (!importSizeOk(romName, isGb, data.size)) {
             lastImportSizeRejected = true
-            return false
+            return null
         }
         lastImportKind = r.kind
-        backupSave(romName)
-        saveFile(romName).writeBytes(data)
-        return true
+        return data
+    }
+
+    /**
+     * セーブファイルを、選択できるセーブ（プロファイル）として取り込む。
+     * 本体のセーブには触らず、使用中の切り替えもしない（使うかどうかは「セーブデータを選択する」で決める）。
+     * 名前は選ばれたファイルの名前（拡張子を除く）を使う。作れたらそのプロファイルを返す
+     */
+    fun importSaveAsProfile(romName: String, uri: Uri): SaveProfile? {
+        val data = convertImportedSave(romName, uri) ?: return null
+        val base = displayName(uri)?.substringBeforeLast('.')?.trim().orEmpty()
+        val book = loadSaveProfileBook(romName)
+        val id = newProfileId(romName, book)
+        val file = saveProfileFile(romName, id)
+        val ok = runCatching {
+            file.parentFile?.mkdirs()
+            val tmp = File(file.path + ".mgbatmp")
+            tmp.writeBytes(data)
+            if (!tmp.renameTo(file)) { tmp.copyTo(file, overwrite = true); tmp.delete() }
+            true
+        }.getOrDefault(false)
+        if (!ok) return null
+        val profile = SaveProfile(id, cleanProfileName(base).ifEmpty { id }, file)
+        book.entries += profile
+        writeSaveProfileBook(romName, book)
+        return profile
     }
 
     /**
@@ -1845,6 +1952,14 @@ class RomStore(private val context: Context) {
         val ROM_EXTS = setOf("gba", "agb", "gb", "gbc", "cgb", "sgb", "dmg", "mb")
         val PATCH_EXTS = PatchEngine.EXTS
         fun isRomName(name: String) = name.substringAfterLast('.', "").lowercase() in ROM_EXTS
+
+        /**
+         * 「最初に遊んでいたセーブデータ」の控えの id（プロファイルの帳簿の中で固定）。
+         * 別のセーブへ切り替えるときに、今の既定のセーブはこの id の控えとして守られる。
+         * 選択の扱いでは、使用中が無い（null）ときと、この id が使用中のときが、どちらも
+         * 「最初のセーブが選ばれている」状態（従来どおりの読み書き）になる
+         */
+        const val ORIGINAL_SAVE_ID = "original"
     }
 }
 

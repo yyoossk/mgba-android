@@ -322,14 +322,15 @@ object CartLabels {
                 val url = findUrl(context, e, dn) ?: return@runCatching false
                 downloadPng(context, url, store.saveKey(e.name) + "_" + Thread.currentThread().id, out)
             }.getOrDefault(false)
-            if (fromGeon) return@runCatching true
+            // 置き場のラベルとの紐付け（カートリッジの色）が、置き場以外のラベルに効かないよう印を残す
+            if (fromGeon) { runCatching { RepoArt.clearAutoLabel(context, store, e) }; return@runCatching true }
             // geon に無いときだけ slot. の素材サーバーから取る（CRC で引く）。
             // slot. 側のデータは、別々のゲーム（ドラゴンクエストモンスターズ2 のルカとイル等）を同じ画像に
             // まとめていることが実物で確認できたので、geon より先には使わない（v1.13.0 で先にしたのを戻す）
             // ただし、slot. が箱の絵をラベルとして登録しているソフト（SLOT_LABEL_IS_BOX）は使わない
             val slot = if (crcOf(context, e)?.uppercase() in SLOT_LABEL_IS_BOX) null
                 else runCatching { SlotArt.label(context, e, SlotArt.regionOf(dn ?: e.name)) }.getOrNull()
-            if (slot != null && SlotArt.savePng(slot, out)) return@runCatching true
+            if (slot != null && SlotArt.savePng(slot, out)) { runCatching { RepoArt.clearAutoLabel(context, store, e) }; return@runCatching true }
             // geon にも slot. にも無いときは、自前の画像置き場（mgba-art-labels）から取る
             if (runCatching { RepoArt.fetchLabel(context, store, e) }.getOrDefault(false)) return@runCatching true
             // 最後に、自前の画像置き場のカスタム（型番・CRC で登録されたもの）を試す。

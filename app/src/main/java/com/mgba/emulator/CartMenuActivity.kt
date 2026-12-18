@@ -836,9 +836,21 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             if (snapshot.isNotEmpty() && !labelExec.isShutdown) labelExec.execute {
                 val store = runCatching { RomStore(applicationContext) }.getOrNull() ?: return@execute
                 var changed = false
+                // ラベルが差し替わった板は、ラベルに紐付いたカートリッジの色も合わせて貼り替える
+                var entries: Map<String, RomStore.RomEntry>? = null
+                var lib: android.content.SharedPreferences? = null
                 val next = snapshot.map { g ->
                     val p = labelFor(store, g.id)?.absolutePath
-                    if (p != g.labelPath) { changed = true; g.copy(labelPath = p) } else g
+                    if (p == g.labelPath) return@map g
+                    changed = true
+                    var ng = g.copy(labelPath = p)
+                    val e = (entries ?: store.listRoms().associateBy { it.name }.also { entries = it })[g.id]
+                    if (e != null) {
+                        val lp = lib ?: Library.prefs(applicationContext).also { lib = it }
+                        val c = CartColors.colorWithLabel(applicationContext, store, lp, e, p?.let { java.io.File(it) })
+                        ng = ng.copy(colorId = c.id, colorArgb = c.front)
+                    }
+                    ng
                 }
                 if (changed) runOnUiThread {
                     if (done || isFinishing || games !== snapshot) return@runOnUiThread
@@ -1271,7 +1283,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             for (e in roms) {
                 val platform = when (Library.platformOf(store, e)) { 0 -> "GBA"; 1 -> "GBC"; else -> "GB" }
                 val label = labelFor(store, e.name)
-                val color = CartColors.colorFor(store, lib, e)
+                val color = CartColors.colorWithLabel(context, store, lib, e, label)
                 val colIds = HashSet<String>()
                 for ((cid, members) in colMembers) if (e.name in members) colIds += cid
                 arr.put(JSONObject()

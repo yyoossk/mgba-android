@@ -872,11 +872,14 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         // フォルダのゲームは、その場所のセーブファイル自体を使う（起動時に読み込み、終了時に書き戻す）
         val fEntry = store.listRoms().firstOrNull { it.name == romName && it.uri != null }
         folderGameEntry = fEntry
-        if (fEntry != null && FolderSave.syncAtLaunch(this, store, fEntry)) showToast(getString(R.string.save_sync_in), Toast.LENGTH_SHORT)
+        // 別のセーブ（取り込んだセーブ等）を選択中は、そのセーブだけを読む。
+        // フォルダ側・共有フォルダ・ほかのエミュレーターのセーブは最初のセーブのものなので触らない
+        val originalSave = store.isOriginalSaveSelected(romName)
+        if (originalSave && fEntry != null && FolderSave.syncAtLaunch(this, store, fEntry)) showToast(getString(R.string.save_sync_in), Toast.LENGTH_SHORT)
         // 第28弾：パソコンの mGBA・RetroArch と共有するフォルダのセーブのほうが新しければ使う
-        if (SaveSync.syncIn(this, romName, store.saveFile(romName))) showToast(getString(R.string.save_sync_in), Toast.LENGTH_SHORT)
+        if (originalSave && SaveSync.syncIn(this, romName, store.saveFile(romName))) showToast(getString(R.string.save_sync_in), Toast.LENGTH_SHORT)
         // セーブがなければ、ほかのエミュレーター（RetroArch・My Boy! など）のセーブを自動で取り込む
-        store.autoImportSave(romName)?.let { showToast(getString(R.string.other_save_imported, it), Toast.LENGTH_LONG) }
+        if (originalSave) store.autoImportSave(romName)?.let { showToast(getString(R.string.other_save_imported, it), Toast.LENGTH_LONG) }
         // セーブのプロファイル切り替えが途中で止まっていたら、セーブを読む前に帳簿を実態へ合わせておく
         store.recoverSaveProfileSwitch(romName)
         if (largeLoad) NativeLib.setLoadProgressEnabled(true)
@@ -1435,17 +1438,22 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             NativeLib.setPaused(true)
             runCatching { rememberIdleLoop() }
             runCatching { NativeLib.getInputReadLine().takeIf { it >= 0 }?.let { config.game.edit().putString("inputReadLine", it.toString()).apply() } }
-            // 第28弾：共有するフォルダにセーブを書く（裏で）。
-            // フォルダのゲームは、その場所のセーブファイル自体へも書き戻す（FolderSave）
-            if (SaveSync.folder(this) != null || folderGameEntry != null) {
-                val data = runCatching { NativeLib.getSaveData() }.getOrNull()
-                val app = applicationContext
-                val name = romName
+            // 書き戻し：別のセーブを選択中は、そのセーブへだけ書く（フォルダ側・共有フォルダには触らない）。
+            // 最初のセーブのときは従来どおり（第28弾：共有するフォルダに書き、フォルダのゲームは
+            // その場所のセーブファイル自体へも書き戻す（FolderSave））
+            val saveData = runCatching { NativeLib.getSaveData() }.getOrNull()
+            val app = applicationContext
+            val name = romName
+            if (!store.isOriginalSaveSelected(name)) {
+                if (saveData != null) {
+                    Thread { store.writeSelectedSaveData(name, saveData) }.apply { isDaemon = true }.start()
+                }
+            } else if (SaveSync.folder(this) != null || folderGameEntry != null) {
                 if (SaveSync.folder(this) != null) {
-                    Thread { SaveSync.syncOut(app, name, data) }.apply { isDaemon = true }.start()
+                    Thread { SaveSync.syncOut(app, name, saveData) }.apply { isDaemon = true }.start()
                 }
                 folderGameEntry?.let { fe ->
-                    Thread { FolderSave.writeBack(app, fe, data) }.apply { isDaemon = true }.start()
+                    Thread { FolderSave.writeBack(app, fe, saveData) }.apply { isDaemon = true }.start()
                 }
             }
             // 一覧に出す画面写真
@@ -1669,7 +1677,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                     onCompanionMode = { mode -> panelScreen?.companionMode = mode },
                     companionTick = { companionTick() },
                     mapBitmap = { companionMapBitmap() },
+                    mapToggle = { runCatching { NativeLib.companionMapToggle() } },
                     packView = { companionPackViewInstance },
+                    daisyView = { companionDaisyViewInstance },
                 ),
                 initialPage = { config.global.getInt("panelPage", 0) },
                 onPageChange = { p -> config.global.edit().putInt("panelPage", p).apply() },
@@ -1690,6 +1700,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var companionStartedFor: String? = null
     private var companionPack: CompanionPack? = null
     private var companionPackViewInstance: CompanionPackView? = null
+    private var companionDaisy: CompanionDaisy? = null
+    private var companionDaisyViewInstance: CompanionDaisyView? = null
+    private var companionDaisyLastRefresh = 0L
     private var companionMapBitmapCache: android.graphics.Bitmap? = null
     private var companionMapFrameIdx = 0
     /** パックの input.confirm() で入れるキー（pushKeys の合流に混ぜる） */
@@ -1711,36 +1724,46 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         companionStop()
         companionStartedFor = key
         panelScreen?.companionMode = null
-        // GBA DS 型：プロファイルをエンジンへ渡して第2コアを起こす
-        if (CompanionFiles.hasMap(this, key)) {
-            val wire = CompanionFiles.mapProfileJson(this, key)?.let { CompanionMap.buildWire(it) }
+        // GBA DS 型：プロファイルをエンジンへ渡して第2コアを起こす（使う分はコンパニオンの選択に従う）
+        val mapJson = CompanionChoice.chosenMapJson(this, key)
+        if (mapJson != null) {
+            val wire = CompanionMap.buildWire(mapJson)
             if (wire != null) runCatching { NativeLib.companionMapStart(romFile.absolutePath, wire) }
         }
-        // GBADuo 型：パックを照合して Lua を読み込む
-        if (CompanionFiles.hasPack(this, key)) {
-            val dir = CompanionFiles.packDir(this, key)
-            if (dir != null) {
-                companionExecutor.execute {
-                    val pack = CompanionPack.parse(dir) ?: return@execute
-                    val entry = RomStore.RomEntry(name, romFile, null)
-                    val code = CompanionFiles.gameCode(this, entry)
-                    val crc = CompanionFiles.crcOf(this, entry)
-                    if (!pack.matches(code, crc)) return@execute
-                    if (!pack.load(code, pack.variantFor(code, crc)?.id)) return@execute
-                    if (pack.probe() != null) {
-                        pack.unload()
-                        return@execute
-                    }
-                    runOnUiThread {
-                        if (companionStartedFor != key) return@runOnUiThread
-                        companionPack = pack
-                        val view = CompanionPackView(this)
-                        view.bind(pack)
-                        view.onCallAction = { actionName, argsJson -> companionCallAction(pack, actionName, argsJson) }
-                        companionPackViewInstance = view
-                    }
+        // GBADuo 型：パックを照合して Lua を読み込む（使う分はコンパニオンの選択に従う）
+        val chosenPack = CompanionChoice.chosenPack(this, key)
+        if (chosenPack != null) {
+            val dir = chosenPack.dir
+            companionExecutor.execute {
+                val pack = CompanionPack.parse(dir) ?: return@execute
+                val entry = RomStore.RomEntry(name, romFile, null)
+                val code = CompanionFiles.gameCode(this, entry)
+                val crc = CompanionFiles.crcOf(this, entry)
+                // 直接取り込んだパックは、このゲーム用にユーザーが入れたものなので、照合はしない
+                if (!chosenPack.imported && !pack.matches(code, crc)) return@execute
+                if (!pack.load(code, pack.variantFor(code, crc)?.id)) return@execute
+                if (pack.probe() != null) {
+                    pack.unload()
+                    return@execute
+                }
+                runOnUiThread {
+                    if (companionStartedFor != key) return@runOnUiThread
+                    companionPack = pack
+                    val view = CompanionPackView(this)
+                    view.bind(pack)
+                    view.onCallAction = { actionName, argsJson -> companionCallAction(pack, actionName, argsJson) }
+                    companionPackViewInstance = view
                 }
             }
+        }
+        // PokeDaisy 型：使うデータ（選択に従う）があればリーダーと View を用意する（読み取り専用）
+        val daisyJson = CompanionChoice.chosenDaisyJson(this, key)
+        if (daisyJson != null) {
+            val daisy = CompanionDaisy(daisyJson)
+            companionDaisy = daisy
+            val view = CompanionDaisyView(this)
+            view.setDaisy(daisy)
+            companionDaisyViewInstance = view
         }
     }
 
@@ -1750,6 +1773,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         runCatching { NativeLib.companionPackUnload() }
         companionPack = null
         companionPackViewInstance = null
+        companionDaisy = null
+        companionDaisyViewInstance = null
+        companionDaisyLastRefresh = 0L
         companionMapBitmapCache = null
         companionMapFrameIdx = 0
         if (companionKeys != 0) {
@@ -1771,6 +1797,14 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
         if (panelScreen?.companionMode == "pack") {
             runCatching { companionPackViewInstance?.tick() }
+        }
+        if (panelScreen?.companionMode == "daisy") {
+            // デイジーの再読み取りは原本のサンプラと同じ約 1 秒間隔
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now - companionDaisyLastRefresh >= 1000) {
+                companionDaisyLastRefresh = now
+                runCatching { companionDaisyViewInstance?.refresh() }
+            }
         }
     }
 
@@ -1932,8 +1966,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         // 下画面コンパニオン：2画面端末で、このゲーム用のファイルがあるときだけ項目を出す
         val saveKey = GameConfig.gamePrefsName(store, romName)
         val dual = DualScreen.hasSecondScreen(this)
-        val hasMap = dual && CompanionFiles.hasMap(this, saveKey)
-        val hasPack = dual && CompanionFiles.hasPack(this, saveKey)
+        val hasMap = dual && CompanionChoice.chosenMapJson(this, saveKey) != null
+        val hasPack = dual && CompanionChoice.chosenPack(this, saveKey) != null
+        val daisyJson = if (dual) CompanionChoice.chosenDaisyJson(this, saveKey) else null
+        val hasDaisy = daisyJson != null
+        val daisyName = daisyJson?.optJSONObject("game")?.let { it.optString("title").ifEmpty { it.optString("name") } } ?: ""
         return PanelConfig(
             items = ownItems ?: PanelItems.load(g),
             longPress = if (ownLong != null) PanelItems.parseLong(ownLong) else PanelItems.loadLong(g),
@@ -1944,7 +1981,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             pos = g.getString("panelPos", "top") ?: "top",
             companionMap = hasMap,
             companionPack = hasPack,
-            companionPackName = if (hasPack) CompanionFiles.packManifestJson(this, saveKey)?.optString("name") ?: "" else "",
+            companionPackName = if (hasPack) CompanionChoice.chosenPackName(this, saveKey) else "",
+            companionDaisy = hasDaisy,
+            companionDaisyName = daisyName,
         )
     }
 
@@ -4166,7 +4205,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 Thread {
                     val f = store.prepareForLaunchVerified(entry)
                     // 差し替え先がフォルダのゲームなら、その場所のセーブを先に読み込んでおく
-                    if (f != null && entry.uri != null) FolderSave.syncAtLaunch(applicationContext, store, entry)
+                    // （別のセーブを選択中のゲームでは、そのセーブだけを使うので読み込まない）
+                    if (f != null && entry.uri != null && store.isOriginalSaveSelected(entry.name)) FolderSave.syncAtLaunch(applicationContext, store, entry)
                     runOnUiThread {
                         // 用意している間に画面が閉じていたら、差し替えも知らせもしない（閉じた後のネイティブ呼び出しを防ぐ）
                         if (isFinishing || isDestroyed) return@runOnUiThread
@@ -4183,7 +4223,12 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                             folderGameEntry = if (entry.uri != null) entry else null
                             if (oldEntry != null && oldData != null) {
                                 val app = applicationContext
-                                Thread { FolderSave.writeBack(app, oldEntry, oldData) }.apply { isDaemon = true }.start()
+                                // 差し替え前のゲームで別のセーブを選択中なら、そのセーブへだけ書き戻す
+                                if (store.isOriginalSaveSelected(oldEntry.name)) {
+                                    Thread { FolderSave.writeBack(app, oldEntry, oldData) }.apply { isDaemon = true }.start()
+                                } else {
+                                    Thread { store.writeSelectedSaveData(oldEntry.name, oldData) }.apply { isDaemon = true }.start()
+                                }
                             }
                             // これからのセーブ・ステート・チートは差し替えたゲームのものにする
                             romName = entry.name

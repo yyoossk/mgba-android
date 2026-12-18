@@ -18,7 +18,8 @@ import java.net.URL
  * 索引は置き場の最上位の index_labels.json / index_boxart.json（週に 1 回取り直す）。
  *   ラベルの項目：r = 型番（AGB-xxxx 等。無ければ空）、g = 地域、t = 名前の照合に使う題名、
  *                 i = 画像の道（置き場の最上位から）、c = 種類（original / custom / romhack）、
- *                 a = 作者（分からなければ空。項目自体が無くても同じ）
+ *                 a = 作者（分からなければ空。項目自体が無くても同じ）、
+ *                 k = そのラベルと対になるカートリッジの色の id（CartColors の id。無ければ空）
  *   箱の項目：n = 名前の照合に使う名前、g = 地域、i = 画像の道、c = 種類、a = 作者
  *   どちらの索引にも crc の対応表（ROM の CRC32 → 配列の位置）がある。
  *
@@ -48,16 +49,17 @@ object RepoArt {
     private const val BASE = "https://raw.githubusercontent.com/yyoossk/mgba-art-labels/main/"
     private const val WEEK = 7L * 24 * 3600 * 1000
 
-    /** 種類：市販（original）・自作（custom）・ロムハック（romhack）。author は作者（無ければ空） */
-    private class Entry(val category: String, val region: String, val key: String, val name: String, val image: String, val author: String)
+    /** 種類：市販（original）・自作（custom）・ロムハック（romhack）。author は作者（無ければ空）、
+     * cart はそのラベルと対になるカートリッジの色の id（無ければ空） */
+    private class Entry(val category: String, val region: String, val key: String, val name: String, val image: String, val author: String, val cart: String)
 
     /** 選ぶ画面に出す候補（custom / romhack の項目だけ） */
-    class Candidate(val category: String, val author: String, val name: String, val image: String) {
+    class Candidate(val category: String, val author: String, val name: String, val image: String, val cart: String = "") {
         /** 画面に出す名前（作者があれば作者名、無ければ題名・名前） */
         val caption: String get() = author.ifEmpty { name }
     }
 
-    private fun entryOf(c: Candidate) = Entry(c.category, "", "", c.name, c.image, c.author)
+    private fun entryOf(c: Candidate) = Entry(c.category, "", "", c.name, c.image, c.author, c.cart)
 
     private class Index(val entries: List<Entry>, val byCrc: Map<String, Entry>)
 
@@ -94,7 +96,7 @@ object RepoArt {
             val entries = ArrayList<Entry>(arr.length())
             for (i in 0 until arr.length()) {
                 val j = arr.getJSONObject(i)
-                entries += Entry(j.optString("c"), j.optString("g"), j.optString("r"), j.optString("t"), j.optString("i"), j.optString("a"))
+                entries += Entry(j.optString("c"), j.optString("g"), j.optString("r"), j.optString("t"), j.optString("i"), j.optString("a"), j.optString("k"))
             }
             Index(entries, crcMap(o, entries))
         }.getOrNull()?.also { labelIndex = it }
@@ -110,7 +112,7 @@ object RepoArt {
             val entries = ArrayList<Entry>(arr.length())
             for (i in 0 until arr.length()) {
                 val j = arr.getJSONObject(i)
-                entries += Entry(j.optString("c"), j.optString("g"), "", j.optString("n"), j.optString("i"), j.optString("a"))
+                entries += Entry(j.optString("c"), j.optString("g"), "", j.optString("n"), j.optString("i"), j.optString("a"), "")
             }
             Index(entries, crcMap(o, entries))
         }.getOrNull()?.also { boxIndex = it }
@@ -279,7 +281,7 @@ object RepoArt {
 
     /** ラベルの候補（romhack → custom の順。選ぶ画面用。裏のスレッドで呼ぶ） */
     fun labelCandidates(context: Context, e: RomStore.RomEntry): List<Candidate> =
-        collectLabels(context, e, listOf("romhack", "custom")).map { Candidate(it.category, it.author, it.name, it.image) }
+        collectLabels(context, e, listOf("romhack", "custom")).map { Candidate(it.category, it.author, it.name, it.image, it.cart) }
 
     /** ボックスアートの候補（romhack → custom の順。選ぶ画面用。裏のスレッドで呼ぶ） */
     fun boxCandidates(context: Context, e: RomStore.RomEntry): List<Candidate> =
@@ -322,6 +324,66 @@ object RepoArt {
         choicePrefs(context).edit().remove(choiceKey(store, e, kind)).apply()
     }
 
+    // ── ラベルとカートリッジの色の紐付け（索引の k） ──────────
+
+    /** 自動のラベルの場所に置き場の項目を入れたときの記録のキー（値は画像の道） */
+    private fun autoLabelKey(store: RomStore, e: RomStore.RomEntry) = "labelcart:" + store.saveKey(e.name)
+
+    /**
+     * 自動のラベルの場所（BoxArt.labelFile）へ置き場の項目を保存したときに、その項目を記録する。
+     * 紐付けの色（k）の無い項目を入れたときは、前の記録が残らないよう消す
+     */
+    private fun recordAutoLabel(context: Context, store: RomStore, e: RomStore.RomEntry, entry: Entry) {
+        val p = choicePrefs(context)
+        if (entry.cart.isEmpty()) p.edit().remove(autoLabelKey(store, e)).apply()
+        else p.edit().putString(autoLabelKey(store, e), entry.image).apply()
+    }
+
+    /**
+     * 自動のラベルが置き場以外のもの（geon・slot.）になったときに、その印を残す（CartLabels.fetch から呼ぶ）。
+     * 記録が「無い」ことと区別するため、消すのではなく空の値を入れる（下の移行用の予備判定が
+     * geon 等のラベルに効いてしまわないように）
+     */
+    fun clearAutoLabel(context: Context, store: RomStore, e: RomStore.RomEntry) {
+        choicePrefs(context).edit().putString(autoLabelKey(store, e), "").apply()
+    }
+
+    /** 画像の道からラベルの項目を引く（索引に無ければ null） */
+    private fun labelEntryByImage(context: Context, image: String): Entry? =
+        labels(context)?.entries?.firstOrNull { it.image == image }
+
+    /**
+     * カートリッジメニューで表示されるラベル（labelFile）に紐付いたカートリッジの色の id。
+     * 紐付けが効くのは、表示中のラベルが置き場の項目そのものであるときだけ：
+     *   ・選んだラベル専用の場所（.labelrepo.png）→ 保存してある選択の項目の色
+     *   ・自動のラベルの場所（.label.png）→ 取得時に記録した項目の色（索引で実在を確認してから）
+     * 自分で用意した画像や、候補から手で選んだ geon のラベルには効かない。無ければ null
+     */
+    fun linkedCartColor(context: Context, store: RomStore, e: RomStore.RomEntry, labelFile: File?): String? {
+        labelFile ?: return null
+        val path = labelFile.absolutePath
+        if (path == choiceLabelFile(store, e.name).absolutePath) {
+            val img = chosenImage(context, store, e, "label") ?: return null
+            return labelEntryByImage(context, img)?.cart?.ifEmpty { null }
+        }
+        if (path == BoxArt.labelFile(store, e.name).absolutePath) {
+            val p = choicePrefs(context)
+            val key = autoLabelKey(store, e)
+            if (p.contains(key)) {
+                // 記録がある（空なら置き場以外のラベルという印）→ 記録の項目の色だけを使う
+                val img = p.getString(key, null)?.ifEmpty { return null } ?: return null
+                return labelEntryByImage(context, img)?.cart?.ifEmpty { null }
+            }
+            // 記録が無いのは、紐付けの仕組みより前に取得したラベル。照合し直して、
+            // 紐付けのある項目に当たるときだけその色を使う。今の登録（フルカラー版）は
+            // ハックの ROM で、CRC もゲームコードも既存の取得元に無いため、その ROM の
+            // 自動のラベルは置き場の項目でしかあり得ない。取得し直したときは上の記録と
+            // geon・slot. の印が優先するので、ここは移行用の予備に限られる
+            return findLabel(context, e, listOf("romhack", "original"))?.cart?.ifEmpty { null }
+        }
+        return null
+    }
+
     /**
      * ラベルで選んだ候補を付ける（選択を保存し、選んだラベル専用の場所へ保存する。
      * カートリッジメニューの表示だけがこのファイルを使う）
@@ -353,7 +415,9 @@ object RepoArt {
                 ?.let { return fetchImage(it, choiceLabelFile(store, e.name)) }
         }
         val entry = findLabel(context, e, listOf("romhack", "original")) ?: return false
-        return fetchImage(entry, out)
+        val ok = fetchImage(entry, out)
+        if (ok) recordAutoLabel(context, store, e, entry)
+        return ok
     }
 
     /** ボックスアートを取ってきて保存する（既存の取得元の予備。裏のスレッドで呼ぶ）。取れたら true */
@@ -380,7 +444,9 @@ object RepoArt {
         }
         // 未選択のときは従来どおり（先頭の候補を自動のラベルの場所へ）
         val entry = cands.firstOrNull() ?: return false
-        return fetchImage(entry, out)
+        val ok = fetchImage(entry, out)
+        if (ok) recordAutoLabel(context, store, e, entry)
+        return ok
     }
 
     /** custom のボックスアート（自動の取得の順番には入れていない。候補の確認と手動用） */
