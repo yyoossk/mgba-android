@@ -81,6 +81,7 @@
     <string name="saveedit_imported">«%1$s» içe aktarıldı</string>
     <string name="saveedit_checksum_ok">Sağlama toplamı: doğru</string>
     <string name="saveedit_checksum_bad">Sağlama toplamı: uyuşmuyor. Değişiklikler uygulanırken düzeltilecek</string>
+    <string name="saveedit_blank_refused">Kayıt verileri boş (silinmiş), bu yüzden hiçbir şey kaydedilmedi</string>
     <string name="saveedit_download">Eklentileri indir</string>
     <string name="saveedit_dl_language">Dil: %1$s</string>
     <string name="saveedit_dl_language_title">Dil</string>
@@ -1078,6 +1079,8 @@
     <string name="save_location_folder">Kayıt, ROM ile aynı klasörde bulunur.\n\n%1$s</string>
     <string name="save_location_internal">Bu oyunun kaydı, uygulamanın dahili depolama alanında olduğundan dosya yöneticisi uygulamaları bunu açamaz.\n\n%1$s</string>
     <string name="save_location_title">Kayıt verilerinin konumu</string>
+    <string name="userdata_moved_title">Veri konumu taşındı</string>
+    <string name="userdata_moved_body">Kayıtlarınız ve diğer verileriniz, bir dosya yöneticisi uygulamasıyla açabileceğiniz bir klasöre taşındı.\n\nYeni konum: %1$s</string>
     <string name="pgm_saveShare_title">Kayıt verilerini paylaş</string>
     <string name="pgm_saveOpenLocation_title">Kayıt verilerinin konumunu aç</string>
     <string name="pgm_saveBackup_title">Pil kaydını yedekten geri yükle</string>
@@ -1577,6 +1580,7 @@
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">Dahili tuşlar (AYN Thor vb.)</string>
     <string name="menu_resume">Oyuna dön</string>
+    <string name="menu_companion_close">Yoldaşı kapat</string>
     <string name="menu_save_slot">Durumu kaydet (yuva %1$d)</string>
     <string name="menu_load_slot">Durumu yükle (yuva %1$d)</string>
     <string name="menu_slot_choose">Durum yuvası: %1$d</string>
@@ -1894,6 +1898,7 @@
     <string name="companion_write_summary">Oyuna yazan yardımcı paket eylemlerinin ana anahtarı. Her oyunun ayrıca kendi izni gerekir ve ilk değişiklikten önce geçerli durum kaydedilir</string>
     <string name="companion_write_title">Paketlerin oyunları değiştirmesine izin ver</string>
     <string name="panel_companion_map">Harita</string>
+    <string name="panel_companion_tab">Yoldaş</string>
     <string name="panel_companion_pack">Yardımcı</string>
     <string name="panel_companion_unavailable">Yardımcı gösterilemedi</string>
     <string name="pgm_cat_savedata">Save data</string>

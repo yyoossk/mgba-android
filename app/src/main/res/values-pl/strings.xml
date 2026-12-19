@@ -81,6 +81,7 @@
     <string name="saveedit_imported">Zaimportowano „%1$s”</string>
     <string name="saveedit_checksum_ok">Suma kontrolna: poprawna</string>
     <string name="saveedit_checksum_bad">Suma kontrolna: nie zgadza się. Zostanie naprawiona po zastosowaniu zmian</string>
+    <string name="saveedit_blank_refused">Dane zapisu są puste (wykasowane), więc nic nie zapisano</string>
     <string name="saveedit_download">Pobierz wtyczki</string>
     <string name="saveedit_dl_language">Język: %1$s</string>
     <string name="saveedit_dl_language_title">Język</string>
@@ -1078,6 +1079,8 @@
     <string name="save_location_folder">Zapis znajduje się w tym samym folderze co ROM.\n\n%1$s</string>
     <string name="save_location_internal">Zapis tej gry znajduje się w pamięci wewnętrznej aplikacji, więc aplikacje do zarządzania plikami nie mogą go otworzyć.\n\n%1$s</string>
     <string name="save_location_title">Lokalizacja danych zapisu</string>
+    <string name="userdata_moved_title">Przeniesiono lokalizację danych</string>
+    <string name="userdata_moved_body">Zapisy i inne dane zostały przeniesione do folderu, który możesz otworzyć w aplikacji menedżera plików.\n\nNowa lokalizacja: %1$s</string>
     <string name="pgm_saveShare_title">Udostępnij dane zapisu</string>
     <string name="pgm_saveOpenLocation_title">Otwórz lokalizację danych zapisu</string>
     <string name="pgm_saveBackup_title">Przywróć zapis baterii z kopii</string>
@@ -1577,6 +1580,7 @@
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">Wbudowane przyciski (AYN Thor itp.)</string>
     <string name="menu_resume">Wróć do gry</string>
+    <string name="menu_companion_close">Zamknij towarzysza</string>
     <string name="menu_save_slot">Zapisz stan (slot %1$d)</string>
     <string name="menu_load_slot">Wczytaj stan (slot %1$d)</string>
     <string name="menu_slot_choose">Slot stanu: %1$d</string>
@@ -1894,6 +1898,7 @@
     <string name="companion_write_summary">Główny przełącznik akcji pakietów towarzyszących zapisujących do gry. Każda gra wymaga też własnego zezwolenia, a bieżący stan jest zapisywany przed pierwszą zmianą</string>
     <string name="companion_write_title">Zezwól pakietom na modyfikowanie gier</string>
     <string name="panel_companion_map">Mapa</string>
+    <string name="panel_companion_tab">Towarzysz</string>
     <string name="panel_companion_pack">Towarzysz</string>
     <string name="panel_companion_unavailable">Nie można wyświetlić towarzysza</string>
     <string name="pgm_cat_savedata">Save data</string>

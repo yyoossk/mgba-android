@@ -93,6 +93,7 @@
     <string name="saveedit_imported">「%1$s」을(를) 가져왔습니다</string>
     <string name="saveedit_checksum_ok">체크섬: 정상</string>
     <string name="saveedit_checksum_bad">체크섬: 맞지 않습니다. 적용하면 수정됩니다</string>
+    <string name="saveedit_blank_refused">세이브 데이터가 비어 있어(지워진 상태) 저장하지 않았습니다</string>
     <string name="saveedit_download">플러그인 다운로드</string>
     <string name="saveedit_dl_language">언어: %1$s</string>
     <string name="saveedit_dl_language_title">언어</string>
@@ -1105,6 +1106,8 @@
     <string name="save_location_folder">세이브는 ROM과 같은 폴더에 있습니다.\n\n%1$s</string>
     <string name="save_location_internal">이 게임의 세이브는 앱 내부 저장소에 있어 파일 관리자 앱으로는 열 수 없습니다.\n\n%1$s</string>
     <string name="save_location_title">세이브 데이터 위치</string>
+    <string name="userdata_moved_title">데이터 위치가 이동되었습니다</string>
+    <string name="userdata_moved_body">세이브 데이터 등이 파일 관리자 앱으로 열 수 있는 폴더로 이동되었습니다.\n\n새 위치: %1$s</string>
     <string name="pgm_saveShare_title">세이브 데이터 공유</string>
     <string name="pgm_saveOpenLocation_title">세이브 데이터 위치 열기</string>
     <string name="pgm_saveBackup_title">배터리 세이브 백업에서 복원</string>
@@ -1604,6 +1607,7 @@
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">본체 버튼(AYN Thor 등)</string>
     <string name="menu_resume">게임으로 돌아가기</string>
+    <string name="menu_companion_close">컴패니언 닫기</string>
     <string name="menu_save_slot">상태 저장(슬롯 %1$d)</string>
     <string name="menu_load_slot">상태 불러오기(슬롯 %1$d)</string>
     <string name="menu_slot_choose">상태 슬롯: %1$d</string>
@@ -1919,6 +1923,7 @@
     <string name="companion_write_summary">게임에 쓰는 컴패니언 팩 동작의 마스터 스위치입니다. 각 게임마다 별도의 허용도 필요하며, 첫 변경 전에 현재 상태가 저장됩니다</string>
     <string name="companion_write_title">팩이 게임을 변경하도록 허용</string>
     <string name="panel_companion_map">지도</string>
+    <string name="panel_companion_tab">컴패니언</string>
     <string name="panel_companion_pack">컴패니언</string>
     <string name="panel_companion_unavailable">컴패니언을 표시할 수 없습니다</string>
     <string name="pgm_cat_savedata">Save data</string>

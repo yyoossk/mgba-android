@@ -93,6 +93,7 @@
     <string name="saveedit_imported">「%1$s」を取り込みました</string>
     <string name="saveedit_checksum_ok">チェックサム：正しい</string>
     <string name="saveedit_checksum_bad">チェックサム：合っていません（保存すると直ります）</string>
+    <string name="saveedit_blank_refused">セーブデータが空（消去された状態）のため、保存しませんでした</string>
     <string name="saveedit_download">プラグインをダウンロード</string>
     <string name="saveedit_dl_language">言語：%1$s</string>
     <string name="saveedit_dl_language_title">言語</string>
@@ -1105,6 +1106,8 @@
     <string name="save_location_folder">セーブは ROM と同じフォルダーにあります。\n\n%1$s</string>
     <string name="save_location_internal">このゲームのセーブはアプリ内の保存領域にあるため、ファイルマネージャーのアプリからは開けません。\n\n%1$s</string>
     <string name="save_location_title">セーブデータの場所</string>
+    <string name="userdata_moved_title">データの保存場所を移動しました</string>
+    <string name="userdata_moved_body">セーブデータなどを、ファイルマネージャーのアプリで開ける場所へ移動しました。\n\n移動先: %1$s</string>
     <string name="pgm_saveShare_title">セーブデータを共有する</string>
     <string name="pgm_saveOpenLocation_title">セーブデータの場所を開く</string>
     <string name="pgm_saveBackup_title">電池セーブのバックアップから戻す</string>
@@ -1604,6 +1607,7 @@
     <string name="update_message">%1$s → %2$s（%3$s MB）\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">本体のボタン（AYN Thor など）</string>
     <string name="menu_resume">ゲームに戻る</string>
+    <string name="menu_companion_close">コンパニオンを閉じる</string>
     <string name="menu_save_slot">ステートセーブ（スロット %1$d）</string>
     <string name="menu_load_slot">ステートロード（スロット %1$d）</string>
     <string name="menu_slot_choose">ステートのスロット：%1$d</string>
@@ -1894,6 +1898,7 @@
     <string name="sync_grace_summary">端末から消したゲームのセーブや設定を、同期先に残しておく期間</string>
     <string name="sync_grace_left">%1$s ・ あと %2$d 日</string>
     <string name="panel_companion_map">マップ</string>
+    <string name="panel_companion_tab">コンパニオン</string>
     <string name="panel_companion_pack">コンパニオン</string>
     <string name="panel_companion_unavailable">コンパニオンを表示できません</string>
     <string name="companion_cat_title">下画面コンパニオン</string>

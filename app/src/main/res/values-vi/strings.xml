@@ -81,6 +81,7 @@
     <string name="saveedit_imported">Đã nhập «%1$s»</string>
     <string name="saveedit_checksum_ok">Checksum: đúng</string>
     <string name="saveedit_checksum_bad">Checksum: không khớp. Sẽ được sửa khi áp dụng thay đổi</string>
+    <string name="saveedit_blank_refused">Dữ liệu lưu trống (đã bị xóa) nên không có gì được lưu</string>
     <string name="saveedit_download">Tải plugin</string>
     <string name="saveedit_dl_language">Ngôn ngữ: %1$s</string>
     <string name="saveedit_dl_language_title">Ngôn ngữ</string>
@@ -1078,6 +1079,8 @@
     <string name="save_location_folder">Dữ liệu lưu nằm trong cùng thư mục với ROM.\n\n%1$s</string>
     <string name="save_location_internal">Dữ liệu lưu của trò chơi này nằm trong bộ nhớ trong của ứng dụng nên các ứng dụng quản lý tệp không thể mở được.\n\n%1$s</string>
     <string name="save_location_title">Vị trí dữ liệu lưu</string>
+    <string name="userdata_moved_title">Đã di chuyển vị trí dữ liệu</string>
+    <string name="userdata_moved_body">Dữ liệu lưu và dữ liệu khác đã được di chuyển đến một thư mục mà bạn có thể mở bằng ứng dụng quản lý tệp.\n\nVị trí mới: %1$s</string>
     <string name="pgm_saveShare_title">Chia sẻ dữ liệu lưu</string>
     <string name="pgm_saveOpenLocation_title">Mở vị trí dữ liệu lưu</string>
     <string name="pgm_saveBackup_title">Khôi phục dữ liệu lưu pin từ bản sao lưu</string>
@@ -1577,6 +1580,7 @@
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">Nút tích hợp (AYN Thor…)</string>
     <string name="menu_resume">Quay lại trò chơi</string>
+    <string name="menu_companion_close">Đóng bạn đồng hành</string>
     <string name="menu_save_slot">Lưu trạng thái (ô %1$d)</string>
     <string name="menu_load_slot">Tải trạng thái (ô %1$d)</string>
     <string name="menu_slot_choose">Ô trạng thái: %1$d</string>
@@ -1894,6 +1898,7 @@
     <string name="companion_write_summary">Công tắc chính cho các hành động của gói đồng hành ghi vào trò chơi. Mỗi trò chơi cũng cần quyền riêng, và trạng thái hiện tại được lưu trước thay đổi đầu tiên</string>
     <string name="companion_write_title">Cho phép gói thay đổi trò chơi</string>
     <string name="panel_companion_map">Bản đồ</string>
+    <string name="panel_companion_tab">Bạn đồng hành</string>
     <string name="panel_companion_pack">Đồng hành</string>
     <string name="panel_companion_unavailable">Không thể hiển thị đồng hành</string>
     <string name="pgm_cat_savedata">Save data</string>

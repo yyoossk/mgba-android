@@ -422,7 +422,7 @@ func _demo_games(args: Array) -> Array:
 		label2 = args[i2 + 1]
 	return [
 		{"name": "ポケットモンスター サファイア", "platform": "GBA", "color_id": "gba_sapphire", "label_path": label1},
-		{"name": "スーパーマリオアドバンス", "platform": "GBA", "color_id": "gba_yellow", "label_path": label2},
+		{"name": "スーパーマリオアドバンス", "platform": "GBA", "color_id": "gba_famicom_disk", "label_path": label2},
 		{"name": "カードヒーロー", "platform": "GB", "color_id": "gb_black", "label_path": ""},
 		{"name": "ポケットモンスター クリスタル", "platform": "GBC", "color_id": "gb_crystal", "label_path": ""},
 		{"name": "まわるメイドインワリオ", "platform": "GBA", "color_id": "gba_gyro_white", "label_path": ""},

@@ -81,6 +81,7 @@
     <string name="saveedit_imported">«%1$s» आयात हो गया</string>
     <string name="saveedit_checksum_ok">चेकसम: सही है</string>
     <string name="saveedit_checksum_bad">चेकसम: मेल नहीं खाता। बदलाव लागू करने पर ठीक हो जाएगा</string>
+    <string name="saveedit_blank_refused">सेव डेटा खाली (मिटाया हुआ) है, इसलिए कुछ भी सेव नहीं किया गया</string>
     <string name="saveedit_download">प्लगइन डाउनलोड करें</string>
     <string name="saveedit_dl_language">भाषा: %1$s</string>
     <string name="saveedit_dl_language_title">भाषा</string>
@@ -1078,6 +1079,8 @@
     <string name="save_location_folder">सेव ROM वाले फ़ोल्डर में ही है.\n\n%1$s</string>
     <string name="save_location_internal">इस गेम का सेव ऐप के आंतरिक संग्रहण में है, इसलिए फ़ाइल प्रबंधक ऐप इसे नहीं खोल सकते.\n\n%1$s</string>
     <string name="save_location_title">सेव डेटा का स्थान</string>
+    <string name="userdata_moved_title">डेटा स्थान बदला गया</string>
+    <string name="userdata_moved_body">आपके सेव और अन्य डेटा को एक फ़ोल्डर में ले जाया गया है जिसे आप फ़ाइल मैनेजर ऐप से खोल सकते हैं।\n\nनया स्थान: %1$s</string>
     <string name="pgm_saveShare_title">सेव डेटा साझा करें</string>
     <string name="pgm_saveOpenLocation_title">सेव डेटा का स्थान खोलें</string>
     <string name="pgm_saveBackup_title">बैकअप से बैटरी सेव वापस लाएँ</string>
@@ -1577,6 +1580,7 @@
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">बिल्ट-इन बटन (AYN Thor आदि)</string>
     <string name="menu_resume">गेम पर लौटें</string>
+    <string name="menu_companion_close">साथी बंद करें</string>
     <string name="menu_save_slot">स्टेट सेव करें (स्लॉट %1$d)</string>
     <string name="menu_load_slot">स्टेट लोड करें (स्लॉट %1$d)</string>
     <string name="menu_slot_choose">स्टेट स्लॉट: %1$d</string>
@@ -1894,6 +1898,7 @@
     <string name="companion_write_summary">गेम में लिखने वाले साथी पैक कार्यों का मुख्य स्विच. हर गेम को अपनी अनुमति भी चाहिए, और पहला बदलाव करने से पहले वर्तमान स्थिति सहेजी जाती है</string>
     <string name="companion_write_title">पैक को गेम बदलने की अनुमति दें</string>
     <string name="panel_companion_map">मानचित्र</string>
+    <string name="panel_companion_tab">साथी</string>
     <string name="panel_companion_pack">साथी</string>
     <string name="panel_companion_unavailable">साथी दिखाया नहीं जा सका</string>
     <string name="pgm_cat_savedata">Save data</string>
