@@ -26,17 +26,13 @@
 
 /* ---------- 共通: 任意のコアからのメモリ読み ---------- */
 /* 仮想アドレス（0xF0000000〜）の解決フック。GBA DS glue 節がプロファイル開始時に設定する */
-static uint16_t (*compVirtHook)(struct mCore* c, uint32_t addr, int seg) = NULL;
+static uint32_t (*compVirtHook)(struct mCore* c, uint32_t addr) = NULL;
 
 static uint32_t compRead(struct mCore* c, uint32_t addr, int size) {
 	if (!c) return 0;
-	if (addr >= 0xF0000000u && compVirtHook) {
-		uint16_t lo = compVirtHook(c, addr & ~1u, -1);
-		if (size == 1) return (addr & 1) ? (uint32_t) (lo >> 8) : (uint32_t) (lo & 0xFF);
-		if (size == 2) return lo;
-		uint16_t hi = compVirtHook(c, (addr & ~1u) + 2, -1);
-		return (uint32_t) lo | ((uint32_t) hi << 16);
-	}
+	/* 仮想アドレスは原本 mapcap.c の memprobe_read と同じ: そのアドレスの
+	 * 値（32bit 全体）を1回で読み、幅の切り出しは呼び出し側の mask で行う */
+	if (addr >= 0xF0000000u && compVirtHook) return compVirtHook(c, addr);
 	switch (size) {
 	case 2: return (uint16_t) c->rawRead16(c, addr, -1);
 	case 4: return c->rawRead32(c, addr, -1);
@@ -2617,7 +2613,7 @@ typedef const char* (*CompComposeFn)(Emu*, const void*, uint32_t*, int, int);
 typedef const char* (*CompPagesFn)(Emu*, const void*, uint32_t* const*, int*, int*, int, int);
 typedef const uint32_t* (*CompLiveFn)(Emu*, const char*);
 typedef int (*CompHoldFn)(Emu*);
-typedef uint16_t (*CompVirtFn)(Emu*, uint32_t, int);
+typedef uint32_t (*CompVirtFn)(Emu*, uint32_t);
 
 /* 現在のプロファイルで解決した関数（compGbadsResolve が設定） */
 static CompComposeFn compFnCompose = NULL;
@@ -2908,33 +2904,27 @@ bool emu_state_load(Emu* e, const void* buf) {
 	return e && e->core && buf && e->core->loadState(e->core, buf);
 }
 
-/* 仮想アドレスの読み（原本 emu.c の emu_read と同じ幅の合成） */
-static uint16_t compVirtRead(Emu* e, uint32_t addr, int seg) {
-	return compFnVirt ? compFnVirt(e, addr, seg) : 0;
+/* 仮想アドレスの読み（原本 mapcap.c の memprobe_read と同じく、
+ * そのアドレスの値を32bit 全体で1回だけ読む） */
+static uint32_t compVirtRead(Emu* e, uint32_t addr) {
+	return compFnVirt ? compFnVirt(e, addr) : 0;
 }
 
 uint8_t emu_read8(Emu* e, uint32_t addr) {
 	if (!e || !e->core) return 0;
-	if (addr >= 0xF0000000u && compFnVirt) {
-		uint16_t v = compVirtRead(e, addr & ~1u, -1);
-		return (uint8_t) ((addr & 1) ? (v >> 8) : v);
-	}
+	if (addr >= 0xF0000000u && compFnVirt) return (uint8_t) compVirtRead(e, addr);
 	return (uint8_t) e->core->rawRead8(e->core, addr, -1);
 }
 
 uint16_t emu_read16(Emu* e, uint32_t addr) {
 	if (!e || !e->core) return 0;
-	if (addr >= 0xF0000000u && compFnVirt) return compVirtRead(e, addr & ~1u, -1);
+	if (addr >= 0xF0000000u && compFnVirt) return (uint16_t) compVirtRead(e, addr);
 	return (uint16_t) e->core->rawRead16(e->core, addr, -1);
 }
 
 uint32_t emu_read32(Emu* e, uint32_t addr) {
 	if (!e || !e->core) return 0;
-	if (addr >= 0xF0000000u && compFnVirt) {
-		uint32_t lo = compVirtRead(e, addr & ~3u, -1);
-		uint32_t hi = compVirtRead(e, (addr & ~3u) + 2, -1);
-		return lo | (hi << 16);
-	}
+	if (addr >= 0xF0000000u && compFnVirt) return compVirtRead(e, addr);
 	return e->core->rawRead32(e->core, addr, -1);
 }
 
@@ -3008,11 +2998,11 @@ static const char* compFnName(const char* key) {
 	return cjStr(cjGet(o, "@fn"), NULL);
 }
 
-static uint16_t compVirtDispatch(struct mCore* c, uint32_t addr, int seg) {
+static uint32_t compVirtDispatch(struct mCore* c, uint32_t addr) {
 	static uint32_t fbScratch[GBA_W * GBA_H];
 	Emu e;
 	compEmuWrap(&e, c, fbScratch, NULL, 0);
-	return compFnVirt ? compFnVirt(&e, addr, seg) : 0;
+	return compFnVirt ? compFnVirt(&e, addr) : 0;
 }
 
 static void compGbadsResolve(void) {
