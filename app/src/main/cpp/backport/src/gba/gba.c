@@ -122,7 +122,6 @@ static void GBAInit(void* cpu, struct mCPUComponent* component) {
 	gba->vbaBugCompat = false;
 	gba->hardCrash = true;
 	gba->allowOpposingDirections = true;
-	gba->overclock = 0;
 
 	gba->performingDMA = false;
 
@@ -249,22 +248,6 @@ void GBAInterruptHandlerInit(struct ARMInterruptHandler* irqh) {
 	irqh->bkpt32 = GBABreakpoint;
 }
 
-void GBASetOverclock(struct GBA* gba, int mul) {
-	// CPU overclock: config "overclock" (1/2/4/8), else 2 (celio).
-	// This port hard-gates it on the loaded ROM size: ROMs of 32MiB or
-	// smaller always run at real speed, whatever the config says.
-	gba->overclock = mul;
-	if (mul <= 0) {
-		mul = 2;
-	}
-	int shift = mul >= 8 ? 3 : mul >= 4 ? 2 : mul >= 2 ? 1 : 0;
-	if (gba->memory.romSize <= SIZE_CART0) {
-		shift = 0;
-	}
-	gba->cpu->overclockShift = shift;
-	gba->cpu->overclockFrac = 0;
-}
-
 void GBAReset(struct ARMCore* cpu) {
 	ARMSetPrivilegeMode(cpu, MODE_IRQ);
 	cpu->gprs[ARM_SP] = GBA_SP_BASE_IRQ;
@@ -290,7 +273,6 @@ void GBAReset(struct ARMCore* cpu) {
 		}
 		gba->yankedRomSize = 0;
 	}
-	GBASetOverclock(gba, gba->overclock);
 	mTimingClear(&gba->timing);
 	GBAMemoryReset(gba);
 	GBAVideoReset(&gba->video);
@@ -553,9 +535,6 @@ bool GBALoadROM(struct GBA* gba, struct VFile* vf) {
 		gba->memory.romSize = SIZE_CART0;
 		gba->memory.romMask = SIZE_CART0 - 1;
 		gba->isPristine = false;
-	}
-	if (gba->cpu) {
-		GBASetOverclock(gba, gba->overclock);
 	}
 	if (gba->cpu && gba->memory.activeRegion >= REGION_CART0) {
 		gba->cpu->memory.setActiveRegion(gba->cpu, gba->cpu->gprs[ARM_PC]);

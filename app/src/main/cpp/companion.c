@@ -4507,48 +4507,98 @@ static int l_comp_print(lua_State* L) {
 }
 
 /* ---------- Lua → JSON ---------- */
-static void compJsonEscape(lua_State* L, const char* s, size_t n, luaL_Buffer* b) {
-	luaL_addchar(b, '"');
+/* JSON 化の受け皿は自前の伸長バッファを使う。luaL_Buffer は成長のたびに
+ * 「バッファの箱が Lua スタックの一番上にある」前提で動くが、表の走査中は
+ * キーと値がスタックに載っているため、その前提が崩れて箱でない値を誤認し
+ * 壊れる (出力が LUAL_BUFFERSIZE を超えた時点で実際に segfault した)。
+ * Lua スタックに一切触れないバッファなら、走査中でも安全に伸ばせる。 */
+typedef struct {
+	char* buf;
+	size_t len;
+	size_t cap;
+	bool oom;
+} CompJsonBuf;
+
+static void compJsonBufInit(CompJsonBuf* b) {
+	b->buf = NULL;
+	b->len = 0;
+	b->cap = 0;
+	b->oom = false;
+}
+
+static void compJsonBufFree(CompJsonBuf* b) {
+	free(b->buf);
+	b->buf = NULL;
+	b->len = 0;
+	b->cap = 0;
+}
+
+static void compJsonBufAdd(CompJsonBuf* b, const char* s, size_t n) {
+	if (b->oom) return;
+	if (b->len + n + 1 > b->cap) {
+		size_t ncap = b->cap ? b->cap : 256;
+		while (ncap < b->len + n + 1) ncap *= 2;
+		char* nb = (char*) realloc(b->buf, ncap);
+		if (!nb) { b->oom = true; return; }
+		b->buf = nb;
+		b->cap = ncap;
+	}
+	memcpy(b->buf + b->len, s, n);
+	b->len += n;
+	b->buf[b->len] = 0;
+}
+
+static void compJsonBufAddStr(CompJsonBuf* b, const char* s) {
+	compJsonBufAdd(b, s, strlen(s));
+}
+
+static void compJsonBufAddChar(CompJsonBuf* b, char c) {
+	compJsonBufAdd(b, &c, 1);
+}
+
+static void compJsonEscape(lua_State* L, const char* s, size_t n, CompJsonBuf* b) {
+	(void) L;
+	compJsonBufAddChar(b, '"');
 	for (size_t i = 0; i < n; ++i) {
 		unsigned char c = (unsigned char) s[i];
 		switch (c) {
-		case '"': luaL_addstring(b, "\\\""); break;
-		case '\\': luaL_addstring(b, "\\\\"); break;
-		case '\n': luaL_addstring(b, "\\n"); break;
-		case '\r': luaL_addstring(b, "\\r"); break;
-		case '\t': luaL_addstring(b, "\\t"); break;
+		case '"': compJsonBufAddStr(b, "\\\""); break;
+		case '\\': compJsonBufAddStr(b, "\\\\"); break;
+		case '\n': compJsonBufAddStr(b, "\\n"); break;
+		case '\r': compJsonBufAddStr(b, "\\r"); break;
+		case '\t': compJsonBufAddStr(b, "\\t"); break;
 		default:
 			if (c < 0x20) {
 				char tmp[8];
 				snprintf(tmp, sizeof(tmp), "\\u%04x", c);
-				luaL_addstring(b, tmp);
+				compJsonBufAddStr(b, tmp);
 			} else {
-				luaL_addchar(b, (char) c);
+				compJsonBufAddChar(b, (char) c);
 			}
 		}
 	}
-	luaL_addchar(b, '"');
+	compJsonBufAddChar(b, '"');
 }
 
-static void compJsonValue(lua_State* L, int idx, luaL_Buffer* b, int depth) {
-	if (depth > 32) { luaL_addstring(b, "null"); return; }
+static void compJsonValue(lua_State* L, int idx, CompJsonBuf* b, int depth) {
+	if (depth > 32) { compJsonBufAddStr(b, "null"); return; }
 	switch (lua_type(L, idx)) {
 	case LUA_TNIL:
-		luaL_addstring(b, "null");
+		compJsonBufAddStr(b, "null");
 		break;
 	case LUA_TBOOLEAN:
-		luaL_addstring(b, lua_toboolean(L, idx) ? "true" : "false");
+		compJsonBufAddStr(b, lua_toboolean(L, idx) ? "true" : "false");
 		break;
 	case LUA_TNUMBER:
 		if (lua_isinteger(L, idx)) {
 			char tmp[32];
 			snprintf(tmp, sizeof(tmp), "%lld", (long long) lua_tointeger(L, idx));
-			luaL_addstring(b, tmp);
+			compJsonBufAddStr(b, tmp);
 		} else {
 			char tmp[40];
 			double d = lua_tonumber(L, idx);
-			if (isnan(d) || isinf(d)) luaL_addstring(b, "null");
-			else { snprintf(tmp, sizeof(tmp), "%.14g", d); luaL_addstring(b, tmp); }
+			if (isnan(d) || isinf(d)) compJsonBufAddStr(b, "null");
+			else { snprintf(tmp, sizeof(tmp), "%.14g", d); compJsonBufAddStr(b, tmp); }
 		}
 		break;
 	case LUA_TSTRING: {
@@ -4573,20 +4623,20 @@ static void compJsonValue(lua_State* L, int idx, luaL_Buffer* b, int depth) {
 			lua_settop(L, scanTop);
 		}
 		if (isArray) {
-			luaL_addchar(b, '[');
+			compJsonBufAddChar(b, '[');
 			for (lua_Integer i = 1; i <= len; ++i) {
-				if (i > 1) luaL_addchar(b, ',');
+				if (i > 1) compJsonBufAddChar(b, ',');
 				lua_rawgeti(L, idx, i);
 				compJsonValue(L, -1, b, depth + 1);
 				lua_pop(L, 1);
 			}
-			luaL_addchar(b, ']');
+			compJsonBufAddChar(b, ']');
 		} else {
-			luaL_addchar(b, '{');
+			compJsonBufAddChar(b, '{');
 			bool first = true;
 			lua_pushnil(L);
 			while (lua_next(L, idx)) {
-				if (!first) luaL_addchar(b, ',');
+				if (!first) compJsonBufAddChar(b, ',');
 				first = false;
 				if (lua_type(L, -2) == LUA_TSTRING) {
 					size_t n = 0;
@@ -4595,20 +4645,20 @@ static void compJsonValue(lua_State* L, int idx, luaL_Buffer* b, int depth) {
 				} else if (lua_isinteger(L, -2)) {
 					char tmp[32];
 					snprintf(tmp, sizeof(tmp), "\"%lld\"", (long long) lua_tointeger(L, -2));
-					luaL_addstring(b, tmp);
+					compJsonBufAddStr(b, tmp);
 				} else {
-					luaL_addstring(b, "\"\"");
+					compJsonBufAddStr(b, "\"\"");
 				}
-				luaL_addchar(b, ':');
+				compJsonBufAddChar(b, ':');
 				compJsonValue(L, -1, b, depth + 1);
 				lua_pop(L, 1);
 			}
-			luaL_addchar(b, '}');
+			compJsonBufAddChar(b, '}');
 		}
 		break;
 	}
 	default:
-		luaL_addstring(b, "null");
+		compJsonBufAddStr(b, "null");
 		break;
 	}
 }
@@ -4947,14 +4997,13 @@ JNIEXPORT jstring JNICALL JNI_FN(companionPackUpdate)(JNIEnv* env, jclass clazz)
 	}
 	compLuaDisarm();
 	if (!lua_istable(L, -1)) { lua_pop(L, 1); compSetError("update did not return a table"); return NULL; }
-	/* luaL_buffinit がスタックへプレースホルダを積むので、結果の位置を先に確定させる */
+	/* 走査中に相対位置がずれないよう、結果の位置を先に確定させる */
 	int resultIdx = lua_gettop(L);
-	luaL_Buffer b;
-	luaL_buffinit(L, &b);
+	CompJsonBuf b;
+	compJsonBufInit(&b);
 	compJsonValue(L, resultIdx, &b, 0);
-	luaL_pushresult(&b);
-	const char* s = lua_tostring(L, -1);
-	jstring out = (*env)->NewStringUTF(env, s ? s : "{}");
+	jstring out = (*env)->NewStringUTF(env, (!b.oom && b.buf) ? b.buf : "{}");
+	compJsonBufFree(&b);
 	lua_settop(L, resultIdx - 1);
 	return out;
 }
@@ -5018,14 +5067,13 @@ JNIEXPORT jstring JNICALL JNI_FN(companionPackCall)(JNIEnv* env, jclass clazz, j
 		return NULL;
 	}
 	if (lua_istable(L, -1)) {
-		/* luaL_buffinit がスタックへプレースホルダを積むので、結果の位置を先に確定させる */
+		/* 走査中に相対位置がずれないよう、結果の位置を先に確定させる */
 		int resultIdx = lua_gettop(L);
-		luaL_Buffer b;
-		luaL_buffinit(L, &b);
+		CompJsonBuf b;
+		compJsonBufInit(&b);
 		compJsonValue(L, resultIdx, &b, 0);
-		luaL_pushresult(&b);
-		const char* s = lua_tostring(L, -1);
-		result = (*env)->NewStringUTF(env, s ? s : "null");
+		result = (*env)->NewStringUTF(env, (!b.oom && b.buf) ? b.buf : "null");
+		compJsonBufFree(&b);
 		lua_settop(L, resultIdx - 1);
 	} else {
 		lua_pop(L, 1);
