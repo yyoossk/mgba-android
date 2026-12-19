@@ -235,7 +235,7 @@ object FolderSave {
     }
 
     /** 実フォルダーを、端末のファイルの画面で開ける文書 URI にする（CrashLog.openFolder と同じ変換。対象外なら null） */
-    private fun folderDocUri(dir: File): Uri? = runCatching {
+    fun folderDocUri(dir: File): Uri? = runCatching {
         val root = android.os.Environment.getExternalStorageDirectory().absolutePath
         val path = dir.absolutePath
         val rel = if (path.startsWith(root)) path.removePrefix(root).trimStart('/') else ""

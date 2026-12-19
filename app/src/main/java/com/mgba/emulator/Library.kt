@@ -1242,7 +1242,7 @@ object SaveBackup {
             ZipOutputStream(os).use { zip ->
                 for (d in DIRS) {
                     if (d == "states" && !withStates) continue
-                    val dir = File(context.filesDir, d)
+                    val dir = UserData.dir(context, d)
                     dir.walkTopDown().filter { it.isFile }.forEach { f ->
                         zip.putNextEntry(ZipEntry(d + "/" + f.relativeTo(dir).path))
                         f.inputStream().use { it.copyTo(zip) }
@@ -1262,7 +1262,7 @@ object SaveBackup {
     fun import(context: Context, uri: Uri): Int {
         var n = 0
         var total = 0L
-        val stash = File(context.filesDir, "backups/before_import_" + System.currentTimeMillis()).apply { mkdirs() }
+        val stash = File(UserData.dir(context, "backups"), "before_import_" + System.currentTimeMillis()).apply { mkdirs() }
         context.contentResolver.openInputStream(uri)?.use { input ->
             ZipInputStream(input).use { zip ->
                 val buf = ByteArray(64 * 1024)
@@ -1270,7 +1270,7 @@ object SaveBackup {
                     val e = zip.nextEntry ?: break
                     val top = e.name.substringBefore('/')
                     if (e.isDirectory || top !in DIRS || e.name.contains("..")) continue
-                    val out = File(context.filesDir, e.name)
+                    val out = File(UserData.root(context), e.name)
                     if (out.isDirectory) continue // フォルダそのものの項目（末尾に / が付いていない形）で落ちないように
                     out.parentFile?.mkdirs()
                     // まず別のファイルに書き出し、最後まで書けたときだけ今のファイルと入れ替える

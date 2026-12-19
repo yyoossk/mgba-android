@@ -1,6 +1,7 @@
 package com.mgba.emulator
 
 import android.content.Context
+import android.os.Build
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -30,7 +31,7 @@ object CompanionFiles {
     private const val WEEK = 7L * 24 * 3600 * 1000
     private const val DAY = 24L * 3600 * 1000
 
-    fun baseDir(context: Context) = File(context.filesDir, "companion")
+    fun baseDir(context: Context) = UserData.dir(context, "companion")
     private fun indexDir(context: Context) = File(baseDir(context), "index").apply { mkdirs() }
     fun romDir(context: Context, saveKey: String) = File(File(baseDir(context), "rom"), saveKey).apply { mkdirs() }
 
@@ -94,6 +95,42 @@ object CompanionFiles {
             }
         }
         return runCatching { JSONObject(f.readText()) }.getOrNull()
+    }
+
+    /** このアプリ自身の versionCode（取れなければ null） */
+    private fun ownVersionCode(context: Context): Long? = runCatching {
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        if (Build.VERSION.SDK_INT >= 28) info.longVersionCode
+        else @Suppress("DEPRECATION") info.versionCode.toLong()
+    }.getOrNull()
+
+    /**
+     * アプリの版が前回起動時から変わっていたら、共用キャッシュを取り直す対象にする。
+     * 索引や名前表は週1でしか取り直さないため、サーバー側のデータを直しても、
+     * 版を上げただけでは端末の写しが古いまま残り、実機で即座に確認できない。
+     * そこで更新後の最初の起動で、index フォルダの共用キャッシュ一式
+     * （各索引・daisy の名前表／共用ファイル／経験値表・logo-masks）を捨て、
+     * あわせてゲームごとの解決の印（24時間の stamp）も消して、
+     * 新しい索引で即座に解決し直すようにする。
+     * 解決済みのデータそのもの（rom 配下の map.json / pack / daisy.json）は消さない
+     * （解決し直しで置き換わる。取り直しが失敗してもコンパニオンが消えたままにならない）。
+     * 1回限りのフラグではなく「前回起動した版」の記録で判定するので、今後の更新でも毎回効く。
+     * 解決が走るより前に、起動の早い段階で呼ぶこと。
+     */
+    fun resetCachesOnVersionChange(context: Context) {
+        val cur = ownVersionCode(context) ?: return
+        val p = context.getSharedPreferences("companion_files", Context.MODE_PRIVATE)
+        val prev = p.getLong("lastVersionCode", -1L)
+        if (prev == cur) return
+        // 先に新しい版を記録する（消去の途中で落ちても、起動のたびに消し直さないため）
+        p.edit().putLong("lastVersionCode", cur).apply()
+        if (prev < 0L) return // 初回起動は記録だけ（消す対象はまだ無い）
+        runCatching { indexDir(context).listFiles()?.forEach { it.deleteRecursively() } }
+        runCatching {
+            File(baseDir(context), "rom").listFiles()?.forEach { dir ->
+                if (dir.isDirectory) File(dir, "resolved.stamp").delete()
+            }
+        }
     }
 
     /** ROM ヘッダーのゲームコード（GBA は 0xAC の4文字） */
@@ -645,6 +682,10 @@ object CompanionFiles {
         if (want != null) for (kind in listOf("species", "items", "moves", "mapsec")) {
             val name = want.optString(kind)
             if (name.isNotEmpty()) daisyNames(context, name)?.let { names.put(kind, it) }
+        }
+        if (g.optBoolean("retailEn") && gbaCode == "BPEE") {
+            // 英語小売エメラルドは索引のファイアレッド用（カントー）ではなくホウエンの地名表を使う
+            daisyNames(context, "mapSecDataEmerald")?.let { names.put("mapsec", it) }
         }
         val out = JSONObject()
         out.put("game", g)

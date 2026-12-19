@@ -118,14 +118,14 @@ object SyncGrace {
     /** 端末にそのゲームのファイルが残っているか（同期対象の分類だけを見る） */
     private fun hasLocalFiles(context: Context, ex: SyncState.Exclusion): Boolean {
         for (folder in listOf(SyncState.FOLDER_SAVES, SyncState.FOLDER_STATES, SyncExtra.FOLDER_CHEATS)) {
-            val dir = File(context.filesDir, folder)
+            val dir = UserData.dir(context, folder)
             for (f in dir.listFiles().orEmpty()) {
                 if (f.isFile && fileOfGame(folder, f.name, ex) &&
                     !f.name.endsWith(".beforesync") && !f.name.endsWith(".mgbatmp")
                 ) return true
             }
         }
-        if (File(File(context.filesDir, "saveedit"), ex.saveKey).isDirectory) return true
+        if (File(UserData.dir(context, "saveedit"), ex.saveKey).isDirectory) return true
         val settings = File(File(context.applicationInfo.dataDir, "shared_prefs"), ex.prefsBase + ".xml")
         return settings.isFile
     }
@@ -152,7 +152,7 @@ object SyncGrace {
 
     private fun romSaveKeys(context: Context): Set<String> {
         val store = RomStore(context)
-        val files = File(context.filesDir, "roms").listFiles().orEmpty()
+        val files = UserData.dir(context, "roms").listFiles().orEmpty()
         val fp = files.size.toString() + ":" + files.sumOf { it.length() } + ":" +
             (files.maxOfOrNull { it.lastModified() } ?: 0L)
         if (fp == romMemoStamp) return romMemoKeys

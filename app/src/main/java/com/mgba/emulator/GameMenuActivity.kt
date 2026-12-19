@@ -117,6 +117,7 @@ class GameMenuActivity : AppCompatActivity() {
             SaveEditActivity.open(this, e.name)
             close()
         }
+        items += getString(R.string.pgm_cat_savedata) to { showSaveDataMenu(e) }
         if (e.extension.lowercase() in setOf("gb", "gbc") && GbCamera.isCameraHeader(store.headerBytes(e))) {
             // ポケットカメラのゲームだけ：セーブの中の写真を見る
             items += getString(R.string.camera_album_title) to {
@@ -235,6 +236,22 @@ class GameMenuActivity : AppCompatActivity() {
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    /**
+     * 個別メニューの「セーブデータ」：「このゲームの設定」を開かず、設定の中の
+     * セーブデータの項目（場所を開く／直接取り込む／共有する／選択する）を直接出す。
+     * 中身は SaveDataUi（一覧・ボックスの個別メニューと共用）。
+     * ファイル選びと共有の間は busy にして、焦点が戻っても閉じない。
+     * 使うセーブを切り替えたら ACTION_UPDATE で閉じ、共有が終わったらそのまま閉じる
+     */
+    private fun showSaveDataMenu(e: RomStore.RomEntry) {
+        val ui = SaveDataUi(this, store, e.name, pickSaveDirectMenu,
+            setBusy = { busy = it },
+            onSelectionChanged = { close(result(ACTION_UPDATE)) },
+            onShareFinished = { close() })
+        saveDataUi = ui
+        ui.showMenu()
     }
 
     /** 「カートリッジの設定」の中身（色／ラベル）。処理は従来の項目と同じ */
@@ -464,6 +481,16 @@ class GameMenuActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    /** 個別メニューの「セーブデータ」の直接取り込み（ファイル選びの結果は SaveDataUi へ渡し、終わったら閉じる） */
+    private var saveDataUi: SaveDataUi? = null
+    private val pickSaveDirectMenu = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val ui = saveDataUi
+        saveDataUi = null
+        busy = false
+        if (uri != null) ui?.onDirectPicked(uri)
+        close()
     }
 
     /** カートリッジのラベルを自分で選んだ画像にする */

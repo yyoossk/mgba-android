@@ -102,7 +102,7 @@ class StorageActivity : AppCompatActivity() {
         val cacheDir = cacheDir
         val prefsDir = File(filesDir.parentFile, "shared_prefs")
         io.execute {
-            val counted = StorageInfo.sizes(filesDir, cacheDir, prefsDir)
+            val counted = StorageInfo.sizes(filesDir, UserData.root(this@StorageActivity), cacheDir, prefsDir)
             val gallery = gallerySize()
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
@@ -135,9 +135,9 @@ class StorageActivity : AppCompatActivity() {
             .setMessage(msgRes)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.storage_clear) { _, _ ->
-                val filesDir = filesDir
+                val userRoot = UserData.root(this@StorageActivity)
                 io.execute {
-                    runCatching { StorageInfo.clear(filesDir, cat) }
+                    runCatching { StorageInfo.clear(userRoot, cat) }
                     runOnUiThread {
                         if (isFinishing || isDestroyed) return@runOnUiThread
                         Toast.makeText(this, R.string.storage_cleared, Toast.LENGTH_SHORT).show()
@@ -183,21 +183,22 @@ class StorageActivity : AppCompatActivity() {
  * 容量の数え方と、消せる種類の掃除（ファイルの置き場所だけに依存する純粋な部分。
  * ホスト側のテストで確かめられるように、Context には触らない）。
  *
- * 分類の元（アプリがゲーム関係のデータを書く場所）:
- *   files/roms        取り込んだ ROM（RomStore.romDir）
- *   files/saves       電池セーブ（RomStore.saveDir）
- *   files/backups     電池セーブの自動バックアップと、まとめて読み込みの退避（RomStore.backupDir、Library.SaveBackup）
- *   files/states      ステート本体・画面写真・名前の書き添え・続きステート（RomStore.stateDir）
- *   files/thumbs      一覧の画面写真とボックスアート・ラベル（RomStore.thumbDir、BoxArt / CartLabels）
- *   files/movies      操作の録画（RomStore.movieDir）
- *   files/patches     パッチ（RomStore.patchDir）
- *   files/cheats      チート（RomStore.cheatDir）
- *   files/scripts     スクリプト（RomStore.scriptDir）
- *   files/bios        BIOS（RomStore.biosDir）
- *   files/skins・files/borders  スキン（Shell.dir）と自作の枠（CustomBorder.dir）
+ * 分類の元（アプリがゲーム関係のデータを書く場所。利用者データは [UserData] の場所
+ * ＝内蔵ストレージ直下の mGBA フォルダー、許可が無い間は files/）:
+ *   <場所>/roms        取り込んだ ROM（RomStore.romDir）
+ *   <場所>/saves       電池セーブ（RomStore.saveDir）
+ *   <場所>/backups     電池セーブの自動バックアップと、まとめて読み込みの退避（RomStore.backupDir、Library.SaveBackup）
+ *   <場所>/states      ステート本体・画面写真・名前の書き添え・続きステート（RomStore.stateDir）
+ *   <場所>/thumbs      一覧の画面写真とボックスアート・ラベル（RomStore.thumbDir、BoxArt / CartLabels）
+ *   <場所>/movies      操作の録画（RomStore.movieDir）
+ *   <場所>/patches     パッチ（RomStore.patchDir）
+ *   <場所>/cheats      チート（RomStore.cheatDir）
+ *   <場所>/scripts     スクリプト（RomStore.scriptDir）
+ *   <場所>/bios        BIOS（RomStore.biosDir）
+ *   <場所>/skins・<場所>/borders  スキン（Shell.dir）と自作の枠（CustomBorder.dir）
  *   shared_prefs/     共通設定・ゲームごとの設定・記録類（GameConfig ほか）
  *   cache/            フォルダ ROM の一時コピー・取り込みの一時ファイルなど（OS が消すこともある）
- *   上記以外の files/ 直下（cart_labels.json・rom_names.json・dat の索引・logs・souldoll など）は「その他のデータ」。
+ *   上記以外の files/ 直下（rom_names.json・dat の索引・logs など、アプリ本体のもの）は「その他のデータ」。
  * 写真・動画（スクリーンショット・録画）は端末のギャラリー（Pictures/mGBA・Movies/mGBA）に出るので、
  * アプリの保存領域には入っていない（Tools.saveToGallery）。ここでは数だけ出して、合計には含めない。
  */
@@ -246,9 +247,14 @@ object StorageInfo {
         return total
     }
 
-    /** 種類ごとの容量。GALLERY はここでは数えない（端末の共有領域のため、画面側で別に数える） */
-    fun sizes(filesDir: File, cacheDir: File, sharedPrefsDir: File): Map<Cat, Long> {
-        fun sub(name: String) = File(filesDir, name)
+    /**
+     * 種類ごとの容量。GALLERY はここでは数えない（端末の共有領域のため、画面側で別に数える）。
+     * 利用者データの種類は [userRoot]（[UserData] の場所）の下で数え、それ以外（OTHER）は
+     * アプリ内の残り（ログや openbios など）を files/ から数える。許可が無く userRoot が
+     * files/ そのもののときは、従来どおり files/ の合計から既知分を引いて OTHER を出す。
+     */
+    fun sizes(filesDir: File, userRoot: File, cacheDir: File, sharedPrefsDir: File): Map<Cat, Long> {
+        fun sub(name: String) = File(userRoot, name)
         val statesDir = sub("states")
         val thumbsDir = sub("thumbs")
         val history = dirSize(statesDir) { isHistoryFile(it.name) }
@@ -268,8 +274,12 @@ object StorageInfo {
         map[Cat.BIOS] = dirSize(sub("bios"))
         map[Cat.SKINS] = dirSize(sub("skins")) + dirSize(sub("borders"))
         map[Cat.SETTINGS] = dirSize(sharedPrefsDir)
-        val known = map.values.sum() - map.getValue(Cat.SETTINGS) // files/ の中だけで比べる（設定は files/ の外）
-        map[Cat.OTHER] = maxOf(0L, dirSize(filesDir) - known)
+        map[Cat.OTHER] = if (userRoot.absolutePath == filesDir.absolutePath) {
+            val known = map.values.sum() - map.getValue(Cat.SETTINGS) // files/ の中だけで比べる（設定は files/ の外）
+            maxOf(0L, dirSize(filesDir) - known)
+        } else {
+            dirSize(filesDir) // 利用者データは files/ の外にあるので、files/ の残りがそのまま「その他」
+        }
         map[Cat.CACHE] = dirSize(cacheDir)
         return map
     }
@@ -280,11 +290,11 @@ object StorageInfo {
      *   STATE_HISTORY: states の中の履歴（.hist- を含むもの）だけ。今のステートには触らない
      *   SAVE_BACKUPS : backups の中身だけ。今のセーブ（saves）には触らない
      */
-    fun clear(filesDir: File, cat: Cat) {
+    fun clear(userRoot: File, cat: Cat) {
         when (cat) {
-            Cat.ART -> File(filesDir, "thumbs").listFiles()?.forEach { f -> if (f.isFile && isArtFile(f.name)) f.delete() }
-            Cat.STATE_HISTORY -> File(filesDir, "states").listFiles()?.forEach { f -> if (f.isFile && isHistoryFile(f.name)) f.delete() }
-            Cat.SAVE_BACKUPS -> File(filesDir, "backups").listFiles()?.forEach { f -> f.deleteRecursively() }
+            Cat.ART -> File(userRoot, "thumbs").listFiles()?.forEach { f -> if (f.isFile && isArtFile(f.name)) f.delete() }
+            Cat.STATE_HISTORY -> File(userRoot, "states").listFiles()?.forEach { f -> if (f.isFile && isHistoryFile(f.name)) f.delete() }
+            Cat.SAVE_BACKUPS -> File(userRoot, "backups").listFiles()?.forEach { f -> f.deleteRecursively() }
             else -> Unit
         }
     }

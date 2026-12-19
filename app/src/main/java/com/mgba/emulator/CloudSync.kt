@@ -658,17 +658,17 @@ object CloudSync {
         // 転送の順番（項目28）：セーブ → ゲームごとの設定 → ステートの順に回す。
         // 途中で切れても、セーブ（と設定）が先にそろっているようにするため
         // 電池セーブ（分類の切替が切のときは触らない）
-        if (syncCategory(context, "saves")) ok = syncDir(context, api, "saves", File(context.filesDir, "saves")) && ok
+        if (syncCategory(context, "saves")) ok = syncDir(context, api, "saves", UserData.dir(context, "saves")) && ok
         // ゲームごとの設定（shared_prefs の game_*.xml）
         if (syncCategory(context, "settings")) {
             val prefsDir = File(context.applicationInfo.dataDir, "shared_prefs")
             ok = syncDir(context, api, "settings", prefsDir) { it.name.startsWith("game_") && it.name.endsWith(".xml") } && ok
         }
         // ステート（.ss* と、その画面写真 .ss*.png）
-        if (syncCategory(context, "states")) ok = syncDir(context, api, "states", File(context.filesDir, "states")) && ok
+        if (syncCategory(context, "states")) ok = syncDir(context, api, "states", UserData.dir(context, "states")) && ok
         // チート（項目26：files/cheats の .cheats）
         if (syncCategory(context, SyncExtra.FOLDER_CHEATS)) {
-            ok = syncDir(context, api, SyncExtra.FOLDER_CHEATS, File(context.filesDir, "cheats")) && ok
+            ok = syncDir(context, api, SyncExtra.FOLDER_CHEATS, UserData.dir(context, "cheats")) && ok
         }
         // セーブエディタのプラグイン（項目26：入れ子を平らな同期名で扱う）
         if (syncCategory(context, SyncExtra.FOLDER_PLUGINS)) ok = syncPlugins(context, api) && ok
@@ -709,12 +709,12 @@ object CloudSync {
         var total = 0L
         // syncDir で扱う分類（フォルダ名 → 端末側の置き場所と絞り込み）
         val dirFolders = ArrayList<Triple<String, File, (File) -> Boolean>>()
-        dirFolders += Triple("saves", File(context.filesDir, "saves")) { f: File -> syncable(f.name) }
+        dirFolders += Triple("saves", UserData.dir(context, "saves")) { f: File -> syncable(f.name) }
         dirFolders += Triple("settings", File(context.applicationInfo.dataDir, "shared_prefs")) { f: File ->
             f.name.startsWith("game_") && f.name.endsWith(".xml")
         }
-        dirFolders += Triple("states", File(context.filesDir, "states")) { f: File -> syncable(f.name) }
-        dirFolders += Triple(SyncExtra.FOLDER_CHEATS, File(context.filesDir, "cheats")) { f: File -> syncable(f.name) }
+        dirFolders += Triple("states", UserData.dir(context, "states")) { f: File -> syncable(f.name) }
+        dirFolders += Triple(SyncExtra.FOLDER_CHEATS, UserData.dir(context, "cheats")) { f: File -> syncable(f.name) }
         for ((folderName, localDir, filter) in dirFolders) {
             if (!syncCategory(context, folderName)) continue
             val fid = api.findFolder(folderName)
@@ -1442,7 +1442,7 @@ object CloudSync {
     /** 端末側のフォルダ（分類名から。doSync と同じ置き場所） */
     private fun localDir(context: Context, folder: String): File = when (folder) {
         "settings" -> File(context.applicationInfo.dataDir, "shared_prefs")
-        else -> File(context.filesDir, folder)
+        else -> UserData.dir(context, folder)
     }
 
     // ---- 競合の解決と、版の履歴（項目1・項目5。裏の糸で走り、結果はメインの糸で返す） ----

@@ -27,6 +27,8 @@ import java.util.concurrent.Executors
  * 取り込んだプラグイン（JSON）の一覧 → 開くと今の .sav の値で項目が出る →
  * 「保存する」を押したときだけ、まとめて .sav へ反映する（書く前に自動バックアップ）。
  * 編集中は何も書かない。ゲームの実行中は編集を開けない（セーブのプロファイルと同じ歯止め）。
+ * 一覧には「バックアップから戻す」もあり、保存前に取った自動バックアップ（ほかの
+ * 自動バックアップと同じ置き場所）から日時を選んで戻せる（戻す前に確認を出す）。
  */
 class SaveEditActivity : AppCompatActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean = super.dispatchKeyEvent(MenuKeys.translated(this, event))
@@ -150,6 +152,10 @@ class SaveEditActivity : AppCompatActivity() {
             text = getString(R.string.saveedit_download)
             setOnClickListener { showDownloads() }
         })
+        root.addView(Button(this).apply {
+            text = getString(R.string.pgm_saveBackup_title)
+            setOnClickListener { showBackups() }
+        })
         val files = store.saveEditPlugins(romName)
         if (files.isEmpty()) {
             root.addView(TextView(this).apply {
@@ -194,6 +200,53 @@ class SaveEditActivity : AppCompatActivity() {
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    /**
+     * バックアップから戻す。対象は自動バックアップの一覧（セーブエディタで保存する前に
+     * 取ったものを含む。置き場所・残す数は RomStore 側で共通）で、日時を選んで確認してから戻す。
+     * 戻す処理そのもの（今のセーブをバックアップに残してから写す）は RomStore.restoreBackup で、
+     * ほかの画面の「バックアップから戻す」と全く同じ。ゲームの実行中は編集と同じく開けない。
+     */
+    private fun showBackups() {
+        if (EmulatorActivity.runningRomName == romName) {
+            toast(R.string.saveedit_running)
+            return
+        }
+        val list = store.backups(romName)
+        if (list.isEmpty()) {
+            toast(R.string.backup_none)
+            return
+        }
+        val names = list.map { backupLabel(it) }.toTypedArray()
+        PadDialog(this)
+            .setTitle(R.string.backup_title)
+            .setItems(names) { _, which ->
+                PadDialog(this)
+                    .setMessage(getString(R.string.backup_confirm, names[which]))
+                    .setPositiveButton(android.R.string.ok) { _, _ ->
+                        io.execute {
+                            // 確認を出してから実際に戻すまでの間に実行が始まっていたら戻さない
+                            val target = list[which]
+                            val ok = EmulatorActivity.runningRomName != romName && target.isFile &&
+                                runCatching { store.restoreBackup(romName, target); true }.getOrDefault(false)
+                            runOnUiThread {
+                                toast(if (ok) R.string.backup_restored else R.string.saveedit_failed)
+                            }
+                        }
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
+            .show()
+    }
+
+    /** バックアップの日時の表示（yyyyMMdd_HHmmss の名前を読み形にする。同秒の連番 _2 等にも対応） */
+    private fun backupLabel(f: File): String {
+        val m = Regex("""^(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})(?:_\d+)?$""")
+            .matchEntire(f.nameWithoutExtension) ?: return f.name
+        val g = m.groupValues
+        return "${g[1]}/${g[2]}/${g[3]} ${g[4]}:${g[5]}:${g[6]}"
     }
 
     // ---------- 取り込み ----------
@@ -610,10 +663,15 @@ class SaveEditActivity : AppCompatActivity() {
                 save.length() != ed.openedLength -> msg = R.string.saveedit_invalid_size
                 else -> {
                     val data = runCatching { save.readBytes() }.getOrNull()
-                    val newBytes = data?.let {
+                    // 空白（消去された状態）のセーブには保存しない。空白のまま書き戻すと
+                    // チェックサムだけが正しく付け直され、ゲームに受理される「正しい空白」に
+                    // なってしまうため（実データは残っていない）。
+                    val blank = data != null && SaveEditCore.isBlankImage(plugin, data)
+                    val newBytes = if (blank) null else data?.let {
                         runCatching { SaveEditCore.applyAll(plugin, it, values) }.getOrNull()
                     }
                     msg = when {
+                        blank -> R.string.saveedit_blank_refused
                         newBytes == null -> R.string.saveedit_failed
                         store.applyEditedSave(romName, newBytes) -> R.string.saveedit_saved
                         else -> R.string.saveedit_failed

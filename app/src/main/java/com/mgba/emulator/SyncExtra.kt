@@ -153,7 +153,7 @@ object SyncExtra {
 
     /** 端末側のプラグインの一覧（同期名 → 実ファイル） */
     fun pluginLocalFiles(context: Context): Map<String, File> {
-        val root = File(context.filesDir, "saveedit")
+        val root = UserData.dir(context, "saveedit")
         val out = LinkedHashMap<String, File>()
         for (gameDir in root.listFiles().orEmpty()) {
             if (!gameDir.isDirectory) continue
@@ -167,7 +167,7 @@ object SyncExtra {
     /** 同期名に対応する端末側の置き先（受け取り用） */
     fun pluginLocalTarget(context: Context, syncName: String): File? {
         val (key, file) = pluginParts(syncName) ?: return null
-        return File(File(context.filesDir, "saveedit"), "$key/$file")
+        return File(UserData.dir(context, "saveedit"), "$key/$file")
     }
 
     /** プラグインが、その同期先との同期から外されたゲームのものか（項目7と連動） */

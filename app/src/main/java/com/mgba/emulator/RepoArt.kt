@@ -72,7 +72,7 @@ object RepoArt {
 
     /** 索引ファイルを取り直す（週に 1 回。手元に新しいものがあればそれ、無ければ取り直したもの） */
     private fun indexText(context: Context, cacheName: String, remoteName: String, checkedAt: Long, setChecked: (Long) -> Unit, invalidate: () -> Unit): String? {
-        val f = File(context.filesDir, cacheName)
+        val f = UserData.file(context, cacheName)
         val now = System.currentTimeMillis()
         if (now - checkedAt > 3600 * 1000 && (!f.exists() || now - f.lastModified() > WEEK)) {
             setChecked(now)
@@ -86,8 +86,24 @@ object RepoArt {
         return runCatching { if (f.exists()) f.readText() else null }.getOrNull()
     }
 
+    /**
+     * 索引の項目に k（ラベルとカートリッジの色の紐付け）が増える前の索引を手元に
+     * 持っていると、週 1 回の取り直しまで紐付けが効かない（k の無い項目は色なしとして
+     * 読まれる）。版の更新では索引は取り直されないため、紐付けの仕組みが入ったあとの
+     * 最初の利用で 1 回だけ、手元の索引を捨てて取り直させる
+     */
+    private fun resetLabelIndexOnce(context: Context) {
+        val p = choicePrefs(context)
+        if (p.getBoolean("indexResetK1", false)) return
+        p.edit().putBoolean("indexResetK1", true).apply()
+        runCatching { UserData.file(context, "repo_index_labels.json").delete() }
+        labelIndex = null
+        labelCheckedAt = 0L
+    }
+
     @Synchronized
     private fun labels(context: Context): Index? {
+        resetLabelIndexOnce(context)
         labelIndex?.let { return it }
         val text = indexText(context, "repo_index_labels.json", "index_labels.json", labelCheckedAt, { labelCheckedAt = it }, { labelIndex = null }) ?: return null
         return runCatching {

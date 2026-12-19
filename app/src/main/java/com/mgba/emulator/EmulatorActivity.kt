@@ -443,7 +443,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         exportMemory.launch("memory_" + start.toString(16).uppercase() + ".bin")
     }
     // 第28弾：ソウルドール（1KB の EEPROM の中身）を取り込む・書き出す
-    private fun soulDollFile() = File(File(filesDir, "souldoll").apply { mkdirs() }, romName.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".bin")
+    private fun soulDollFile() = File(UserData.dir(this, "souldoll"), romName.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".bin")
     /** 選ばれたファイルを上限つきで読む（* / * で選べるため、巨大なファイルや読めないファイルで落ちないように） */
     private fun readPickedCapped(uri: android.net.Uri, maxBytes: Int): ByteArray? = runCatching {
         contentResolver.openInputStream(uri)?.use { input ->
@@ -1491,11 +1491,13 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         lowBatteryReceiver?.let { runCatching { unregisterReceiver(it) } }
         lowBatteryReceiver = null
         super.onDestroy()
+        // コンパニオンの停止は後始末の最初に行う（監視スレッドの合流を先に済ませ、
+        // 残りの後始末＝自動ステート保存・unloadGame と重ならないようにする）
+        companionStop()
+        if (companionExecutorLazy.isInitialized()) runCatching { companionExecutorLazy.value.shutdown() }
         pressLayer?.release()
         getSystemService(android.hardware.input.InputManager::class.java)?.unregisterInputDeviceListener(padDeviceListener)
         externalScreen?.stop()
-        companionStop()
-        if (companionExecutorLazy.isInitialized()) runCatching { companionExecutorLazy.value.shutdown() }
         panelScreen?.stop()
         panelScreen = null
         foldWatcher?.stop()
@@ -1674,7 +1676,14 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                     },
                     padHeld = { panelKeys != 0 || panelTurbo != 0 || panelRewind },
                     companionMode = { panelScreen?.companionMode },
-                    onCompanionMode = { mode -> panelScreen?.companionMode = mode },
+                    onCompanionMode = { mode ->
+                        panelScreen?.companionMode = mode
+                        // 閉じたときはネイティブのコンパニオン機構もその時点で止める
+                        // （閉じても第2コア・監視スレッド・Lua が残り続け、戻り経路の
+                        // 終了処理と重なるのを断つ。再度開くときは選択→準備し直しで復帰する）
+                        if (mode == null) companionStop()
+                    },
+                    onCompanionSelect = { item -> companionSelect(item) },
                     companionTick = { companionTick() },
                     mapBitmap = { companionMapBitmap() },
                     mapToggle = { runCatching { NativeLib.companionMapToggle() } },
@@ -1710,6 +1719,20 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private val companionHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val companionExecutorLazy = lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
     private val companionExecutor by companionExecutorLazy
+
+    /**
+     * パネルでコンパニオンの選択肢を選んだとき：選択をこのゲーム用に保存し
+     * （既存のコンパニオンの選択と同じ choice.txt）、選んだものが準備されるよう
+     * 準備し直してから、そのコンパニオンを開く
+     */
+    private fun companionSelect(item: CompanionChoice.ChoiceItem) {
+        val key = GameConfig.gamePrefsName(store, romName)
+        CompanionChoice.setChoice(this, key, item.choice)
+        companionStartedFor = null
+        companionStartFor(rom, romName)
+        panelScreen?.refresh()
+        panelScreen?.openCompanion(item.kind)
+    }
 
     /**
      * このゲーム用のコンパニオンファイルがあれば、2 つ目のコア（マップ）と
@@ -1753,6 +1776,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                     view.bind(pack)
                     view.onCallAction = { actionName, argsJson -> companionCallAction(pack, actionName, argsJson) }
                     companionPackViewInstance = view
+                    // パック表示を開いたまま読み込みが終わったときは、出来た View で出し直す
+                    if (panelScreen?.companionMode == "pack") panelScreen?.openCompanion("pack")
                 }
             }
         }
@@ -1848,7 +1873,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 val key = GameConfig.gamePrefsName(store, romName)
                 val flag = "companionBackup_$key"
                 if (!config.global.getBoolean(flag, false)) {
-                    val dir = java.io.File(filesDir, "companion/beforewrite").apply { mkdirs() }
+                    val dir = java.io.File(UserData.dir(this@EmulatorActivity, "companion"), "beforewrite").apply { mkdirs() }
                     if (runCatching { NativeLib.saveState(java.io.File(dir, "$key.ss").absolutePath) }.getOrDefault(false)) {
                         config.global.edit().putBoolean(flag, true).apply()
                     } else {
@@ -1963,14 +1988,13 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val g = config.global
         val ownItems = PanelItems.parse(store.panelItemsRaw(romName))
         val ownLong = store.panelLongRaw(romName)
-        // 下画面コンパニオン：2画面端末で、このゲーム用のファイルがあるときだけ項目を出す
+        // 下画面コンパニオン：2画面端末で、このゲームで使えるコンパニオンがあるときだけ
+        // 「コンパニオン」項目を出す。選択肢は、解決済みデータがある種類（GBA DS 型の
+        // プロファイル／GBADuo 型のパック／PokeDaisy 型のデータ）と取り込んだ分だけ
         val saveKey = GameConfig.gamePrefsName(store, romName)
         val dual = DualScreen.hasSecondScreen(this)
-        val hasMap = dual && CompanionChoice.chosenMapJson(this, saveKey) != null
-        val hasPack = dual && CompanionChoice.chosenPack(this, saveKey) != null
-        val daisyJson = if (dual) CompanionChoice.chosenDaisyJson(this, saveKey) else null
-        val hasDaisy = daisyJson != null
-        val daisyName = daisyJson?.optJSONObject("game")?.let { it.optString("title").ifEmpty { it.optString("name") } } ?: ""
+        val companionChoices = if (dual) CompanionChoice.choices(this, saveKey) else emptyList()
+        val companionChoice = if (dual) CompanionChoice.choice(this, saveKey) else ""
         return PanelConfig(
             items = ownItems ?: PanelItems.load(g),
             longPress = if (ownLong != null) PanelItems.parseLong(ownLong) else PanelItems.loadLong(g),
@@ -1979,11 +2003,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             padMode = g.getString("panelMode", "panel") == "pad",
             dimMinutes = (g.getString("panelDim", "0")?.toIntOrNull() ?: 0).coerceAtLeast(0),
             pos = g.getString("panelPos", "top") ?: "top",
-            companionMap = hasMap,
-            companionPack = hasPack,
-            companionPackName = if (hasPack) CompanionChoice.chosenPackName(this, saveKey) else "",
-            companionDaisy = hasDaisy,
-            companionDaisyName = daisyName,
+            companionChoices = companionChoices,
+            companionChoice = companionChoice,
         )
     }
 
@@ -5453,6 +5474,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (NativeLib.canUndoLoadState()) items += getString(R.string.menu_undo_load) to {
             val ok = NativeLib.undoLoadState()
             Toast.makeText(this, if (ok) R.string.undo_load_done else R.string.state_failed, Toast.LENGTH_SHORT).show()
+        }
+        // 下画面にコンパニオンを表示している間だけ出す：全画面のコンパニオンを閉じて、通常のパネル表示へ戻す
+        if (panelScreen?.companionMode != null) items += getString(R.string.menu_companion_close) to {
+            panelScreen?.closeCompanion()
         }
         items += getString(if (fastForward) R.string.menu_ff_stop else R.string.menu_ff_start) to { toggleFastForward() }
         if (!linked) items += getString(R.string.menu_slow) to { chooseSlowMotion() }

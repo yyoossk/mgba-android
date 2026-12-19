@@ -45,7 +45,7 @@ object CartLabels {
     private var index: Index? = null
     private var checkedAt = 0L
 
-    private fun cacheFile(context: Context) = File(context.filesDir, "cart_labels.json")
+    private fun cacheFile(context: Context) = UserData.file(context, "cart_labels.json")
 
     /** 索引を読む（手元に新しいものがあればそれ、無ければアプリに入っているもの） */
     @Synchronized
@@ -276,6 +276,20 @@ object CartLabels {
     }
 
     /**
+     * geon に項目があるのにダウンロードが失敗したとき、予備の取得元（slot. 等）の画像を
+     * 代わりに保存してしまう作りだった時期に、別ゲームのラベルが保存されたまま残っている
+     * 端末があるので、自動で取ってきたラベルを 1 回だけ全部消して取り直させる
+     * （fetch 側は、geon に項目がある場合は予備へ落とさないよう直し済み）。
+     * 自分で選んだラベル（.labeluser.png）は消さない
+     */
+    fun resetLabelsOnce2(context: Context, store: RomStore) {
+        val p = context.getSharedPreferences("cart_labels", Context.MODE_PRIVATE)
+        if (p.getBoolean("geonDlFail1", false)) return
+        store.thumbFile("x").parentFile?.listFiles { f -> f.name.endsWith(".label.png") || f.name.endsWith(".label.none") }?.forEach { it.delete() }
+        p.edit().putBoolean("geonDlFail1", true).apply()
+    }
+
+    /**
      * slot. の箱の絵をラベルとして保存してしまった分を 1 回だけ消す（SLOT_LABEL_IS_BOX のソフト）。
      * 消したあとは geon だけを探し直し、見つからなければラベル無し（名前のラベル）になる。
      * 自分で選んだラベル（.labeluser.png）は消さない。対象は GB・GBC のソフトだけ（GBA は見ない）
@@ -318,12 +332,23 @@ object CartLabels {
             val dn = BoxArt.datName(context, e)
             // まず geon のラベル集から取る（CRC32・型番で引く。索引は libretro-database の型番の表から
             // このアプリ用に作ったもので、別々のゲームが同じラベルになることはないと照合済み）
-            val fromGeon = runCatching {
-                val url = findUrl(context, e, dn) ?: return@runCatching false
-                downloadPng(context, url, store.saveKey(e.name) + "_" + Thread.currentThread().id, out)
-            }.getOrDefault(false)
-            // 置き場のラベルとの紐付け（カートリッジの色）が、置き場以外のラベルに効かないよう印を残す
-            if (fromGeon) { runCatching { RepoArt.clearAutoLabel(context, store, e) }; return@runCatching true }
+            // geon に項目があるのにダウンロードだけ失敗した（通信の混雑・タイムアウト等）場合は、
+            // 予備の取得元へ落とさない。予備（slot.）はサーバー側で別ゲームの画像を返すことが
+            // 実物で確認できており、混雑時に落とすと誤ったラベルがそのまま保存され、二度と
+            // 取り直されない（保存済みのラベルは正しいものとして扱われ続ける）ため。
+            // この場合は「見つからなかった」として印を残し、次回 geon から取り直す
+            // geon の索引自体が読めなかった場合も、予備へは落とさず取り直し対象にする
+            // （索引が読めない＝ geon に項目があるかどうか自体が分からないため）
+            if (runCatching { index(context) }.getOrNull() == null) return@runCatching false
+            val geonUrl = runCatching { findUrl(context, e, dn) }.getOrNull()
+            if (geonUrl != null) {
+                val fromGeon = runCatching {
+                    downloadPng(context, geonUrl, store.saveKey(e.name) + "_" + Thread.currentThread().id, out)
+                }.getOrDefault(false)
+                // 置き場のラベルとの紐付け（カートリッジの色）が、置き場以外のラベルに効かないよう印を残す
+                if (fromGeon) { runCatching { RepoArt.clearAutoLabel(context, store, e) }; return@runCatching true }
+                return@runCatching false
+            }
             // geon に無いときだけ slot. の素材サーバーから取る（CRC で引く）。
             // slot. 側のデータは、別々のゲーム（ドラゴンクエストモンスターズ2 のルカとイル等）を同じ画像に
             // まとめていることが実物で確認できたので、geon より先には使わない（v1.13.0 で先にしたのを戻す）

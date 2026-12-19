@@ -460,7 +460,7 @@ object SyncState {
         if (conflicts(context, backend).any { belongsToGame(it.folder, it.name, ex) }) return GameSync.CONFLICT
         val locals = ArrayList<Pair<String, File>>()
         for (folder in listOf(FOLDER_SAVES, FOLDER_STATES)) {
-            val dir = File(context.filesDir, folder)
+            val dir = UserData.dir(context, folder)
             for (f in dir.listFiles().orEmpty()) {
                 if (f.isFile && belongsToGame(folder, f.name, ex) &&
                     !f.name.endsWith(".beforesync") && !f.name.endsWith(".mgbatmp")

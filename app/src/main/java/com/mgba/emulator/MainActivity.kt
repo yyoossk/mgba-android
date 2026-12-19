@@ -515,6 +515,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** 個別メニューの「セーブデータ」の直接取り込み（ファイル選びの結果は SaveDataUi へ渡す） */
+    private var pendingSaveData: SaveDataUi? = null
+    private val pickSaveDirectMenu = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val ui = pendingSaveData
+        pendingSaveData = null
+        if (uri != null) ui?.onDirectPicked(uri)
+    }
+
     private val pickRoms = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) importRoms(uris)
     }
@@ -635,10 +643,25 @@ class MainActivity : AppCompatActivity() {
      */
     private var squareRowScale = 1f
 
+    /**
+     * 利用者データの保存場所を移動した場合だけ、その知らせを出す（移動していない
+     * ときは何も出さない）。移動そのものは起動時（App）に裏で行われ、移動先の
+     * パスが控えられているときだけここで 1 回出す。
+     */
+    private fun showUserDataMovedNotice() {
+        val path = UserData.takeMovedNotice(this) ?: return
+        PadDialog(this)
+            .setTitle(R.string.userdata_moved_title)
+            .setMessage(getString(R.string.userdata_moved_body, path))
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         OledBlack.apply(this) // 有機EL の本当の黒（夜の面だけ・setContentView より前）
         setContentView(R.layout.activity_main)
+        showUserDataMovedNotice()
         squareUi = SquareUi.isNearSquare(this)
         setSupportActionBar(findViewById(R.id.toolbar))
         if (squareUi) {
@@ -876,6 +899,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        showUserDataMovedNotice() // 起動時の移動が終わった直後にも拾えるように（控えが無ければ何もしない）
         syncIntervalHandler.removeCallbacks(syncIntervalTick)
         syncIntervalHandler.postDelayed(syncIntervalTick, 60_000L)
         // 共通の設定（別の画面）から戻ってきたら印を付ける（閉じるときの B の残りを、この画面の「戻る」にしないため）
@@ -1689,6 +1713,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refresh() {
+        // 自動判定の直しを古い結果へ届けるための 1 回だけの消去は、ここで必ず先に済ませる。
+        // 前は autoBoxArt の中にあり、「ボックスアートを自動で取る」を切っていると消去自体が
+        // 走らず、古い判定（例：ポケットモンスター緑＝グレー）が残り続けていた。さらに、
+        // 消去より前に下の「まだ調べていないゲーム」の一覧を作っていたため、消した回の
+        // refresh では判定し直しが始まらなかった。棚の構築（openCart3d）より前に済ませ、
+        // この回の判定し直しの対象にも入るよう、先頭で呼ぶ
+        CartColors.resetAutoOnce(lib)
+        // アプリの版が変わっていたら、コンパニオンの索引キャッシュを取り直す対象にする
+        // （索引は週 1 でしか取り直さないため、版を上げても端末の写しが古いままでは
+        // サーバー側の修正を実機で即座に確認できない）。下で解決が走るより前に済ませる
+        CompanionFiles.resetCachesOnVersionChange(this)
         // 一覧の中身が変わるので、複数選択はここで必ず終わる（残った選択が別の並びに効かないように）
         if (selecting) exitSelectionMode()
         // 起動直後の最初の refresh は、beginSession と分け合った一覧を使う（1 回だけ）
@@ -1794,9 +1829,11 @@ class MainActivity : AppCompatActivity() {
         if (!GameConfig.globalPrefs(this).getBoolean("autoBoxArt", true)) return
         CartLabels.resetMissOnce(this, store)
         CartLabels.resetLabelsOnce(this, store)
+        CartLabels.resetLabelsOnce2(this, store)
         CartLabels.resetBoxLabelsOnce(this, store, roms)
         RomIdent.resetMissOnce(this, store)
-        CartColors.resetAutoOnce(lib)
+        // CartColors.resetAutoOnce は refresh の先頭へ移した（ここの設定に左右されず、
+        // 判定し直しの一覧を作る前に済ませるため）
         // ボックスアートと、カートリッジのラベル（CartLabels）
         val todo = roms.filter { it.name !in boxQueued && (BoxArt.shouldTry(store, it.name) || CartLabels.shouldTry(store, it.name)) }
         if (todo.isEmpty()) return
@@ -2423,6 +2460,7 @@ class MainActivity : AppCompatActivity() {
         items += getString(R.string.rom_settings) to { openGameSettings(entry, origin) }
         items += getString(R.string.menu_cheats) to { CheatsActivity.open(this, entry.name) }
         items += getString(R.string.pgm_saveEditor_title) to { SaveEditActivity.open(this, entry.name) }
+        items += getString(R.string.pgm_cat_savedata) to { showSaveDataMenu(entry) }
         if (entry.extension.lowercase() in setOf("gb", "gbc") && GbCamera.isCameraHeader(store.headerBytes(entry))) {
             // ポケットカメラのゲームだけ：セーブの中の写真を見る
             items += getString(R.string.camera_album_title) to { CameraAlbumActivity.open(this, entry.name) }
@@ -2469,6 +2507,17 @@ class MainActivity : AppCompatActivity() {
             .show()
         // このメニューを B で閉じた直後は、その B の残りをこの画面の「戻る」にしない
         d.setOnDismissListener { noteChildClosed() }
+    }
+
+    /**
+     * 個別メニューの「セーブデータ」：「このゲームの設定」を開かず、設定の中の
+     * セーブデータの項目（場所を開く／直接取り込む／共有する／選択する）を直接出す。
+     * 中身は SaveDataUi（棚の個別メニューと共用）
+     */
+    private fun showSaveDataMenu(entry: RomStore.RomEntry) {
+        val ui = SaveDataUi(this, store, entry.name, pickSaveDirectMenu)
+        pendingSaveData = ui
+        ui.showMenu()
     }
 
     /** メモの項目の表示。メモがあるときは先頭の行を少しだけ見せる */

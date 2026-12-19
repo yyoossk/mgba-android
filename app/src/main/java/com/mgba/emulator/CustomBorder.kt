@@ -25,7 +25,7 @@ import kotlin.math.max
 object CustomBorder {
     class Border(val bitmap: Bitmap, val hole: RectF) // hole は 0〜1 の割合
 
-    fun dir(context: Context) = File(context.filesDir, "borders").apply { mkdirs() }
+    fun dir(context: Context) = UserData.dir(context, "borders")
 
     /** 取り込んである枠（名前の順） */
     fun list(context: Context): List<String> =

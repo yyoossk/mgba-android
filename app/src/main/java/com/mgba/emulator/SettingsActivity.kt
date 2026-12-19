@@ -3486,10 +3486,15 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
             return
         }
         if (spot.internalFile != null) {
+            // 利用者データの場所（内蔵ストレージ直下の mGBA フォルダー）に移ったあとは、
+            // そのフォルダーを端末のファイル画面で実際に開く。開けなければ場所を示す
+            val f = spot.internalFile
+            val docUri = f.parentFile?.let { FolderSave.folderDocUri(it) }
+            if (docUri != null && openSaveFolder(docUri)) return
             // アプリ内の保存領域はファイルマネージャーからは開けないので、場所をそのまま示す
             PadDialog(ctx)
                 .setTitle(R.string.save_location_title)
-                .setMessage(getString(R.string.save_location_internal, spot.internalFile.absolutePath))
+                .setMessage(getString(R.string.save_location_internal, f.absolutePath))
                 .setPositiveButton(android.R.string.ok, null)
                 .show()
             return

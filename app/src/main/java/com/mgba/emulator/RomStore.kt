@@ -16,16 +16,18 @@ import java.util.zip.ZipInputStream
 
 /**
  * アプリ内に取り込んだ ROM・セーブ・ステート・パッチ・BIOS などの置き場所をまとめて扱う。
- *   files/roms/            ROM 本体（取り込んだもの）
- *   cache/folder_roms/     フォルダから読み込んだ ROM の一時コピー（起動のたびに更新）
- *   files/saves/           電池セーブ（.sav）
- *   files/backups/<名前>/  電池セーブの自動バックアップ
- *   files/profiles/<名前>/ 電池セーブのプロファイル（使い分け。index.txt と <id>.sav）
- *   files/states/          ステートセーブ（.ssN）と画面写真（.ssN.png）。ss0 は終了時の自動セーブ
- *   files/thumbs/          一覧に出す画面写真
- *   files/patches/<ROM>/   ROM ごとのパッチ（番号順に当てる）
- *   files/cheats/          チート（mGBA 形式）
- *   files/bios/            BIOS
+ * 置き場所は利用者データの場所（[UserData]。内蔵ストレージ直下の mGBA フォルダー、
+ * 許可が無い間は files/）で、下の名前の下位フォルダーに分かれる。
+ *   roms/            ROM 本体（取り込んだもの）
+ *   saves/           電池セーブ（.sav）
+ *   backups/<名前>/  電池セーブの自動バックアップ
+ *   profiles/<名前>/ 電池セーブのプロファイル（使い分け。index.txt と <id>.sav）
+ *   states/          ステートセーブ（.ssN）と画面写真（.ssN.png）。ss0 は終了時の自動セーブ
+ *   thumbs/          一覧に出す画面写真
+ *   patches/<ROM>/   ROM ごとのパッチ（番号順に当てる）
+ *   cheats/          チート（mGBA 形式）
+ *   bios/            BIOS
+ * フォルダから読み込んだ ROM の一時コピーだけは cache/folder_roms/（起動のたびに更新）。
  */
 class RomStore(private val context: Context) {
 
@@ -41,7 +43,7 @@ class RomStore(private val context: Context) {
     private val biosDir = dir("bios")
     private val prefs = context.getSharedPreferences("roms", Context.MODE_PRIVATE)
 
-    private fun dir(name: String) = File(context.filesDir, name).apply { mkdirs() }
+    private fun dir(name: String) = UserData.dir(context, name)
 
     /** 一覧の 1 件。フォルダから読み込んだものは uri を持つ */
     data class RomEntry(val name: String, val file: File?, val uri: Uri?) {

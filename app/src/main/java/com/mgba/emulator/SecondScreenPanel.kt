@@ -54,16 +54,11 @@ data class PanelConfig(
     val padMode: Boolean,
     val dimMinutes: Int,
     val pos: String, // "top" / "center" / "bottom"
-    /** このゲーム用の GBA DS 型プロファイルがある（下画面にマップ項目を出す） */
-    val companionMap: Boolean = false,
-    /** このゲーム用の GBADuo 型パックがある（下画面にパック項目を出す） */
-    val companionPack: Boolean = false,
-    /** パック項目の表示名（パックの manifest の name） */
-    val companionPackName: String = "",
-    /** このゲーム用の PokeDaisy 型データがある（下画面にデイジー項目を出す） */
-    val companionDaisy: Boolean = false,
-    /** デイジー項目の表示名（ゲームの題名） */
-    val companionDaisyName: String = "",
+    /** このゲームで使えるコンパニオンの選択肢（データがある種類と取り込んだ分だけ。
+     * 空なら「コンパニオン」項目自体を出さない） */
+    val companionChoices: List<CompanionChoice.ChoiceItem> = emptyList(),
+    /** 今のコンパニオンの選択（choice.txt の値。"" = 未選択で自動） */
+    val companionChoice: String = "",
 )
 
 /** ステートスロット 1 つの情報（パネルのステートページ用。画面側が RomStore から作る） */
@@ -128,10 +123,12 @@ class PanelLinks(
     val padGone: () -> Unit,
     /** タッチコントローラーで何か押され続けているか（自動で暗くするのを待たせるため） */
     val padHeld: () -> Boolean,
-    /** コンパニオン表示の状態："map" / "pack" / null（通常のパネル） */
+    /** コンパニオン表示の状態："map" / "pack" / "daisy" / null（通常のパネル） */
     val companionMode: () -> String?,
     /** コンパニオン表示の切り替え（null で通常のパネルへ戻る） */
     val onCompanionMode: (String?) -> Unit,
+    /** コンパニオンの選択肢を選んだとき（画面側が選択の保存・準備し直し・表示までを行う） */
+    val onCompanionSelect: (CompanionChoice.ChoiceItem) -> Unit,
     /** コンパニオン表示中の定期処理（マップのアニメ進行・パックの tick・確認キーの受け取り） */
     val companionTick: () -> Unit,
     /** マップ表示：今出すフレームの画像 */
@@ -193,6 +190,20 @@ class SecondScreenPanel(
 
     /** いまパネルを出している画面の ID（出していなければ -1） */
     fun activeDisplayId(): Int = presentation?.display?.displayId ?: -1
+
+    /** コンパニオン表示を開く（画面側のコンパニオン選択処理から呼ばれる） */
+    fun openCompanion(kind: String) {
+        companionMode = kind
+        presentation?.refreshCompanion()
+    }
+
+    /** コンパニオン表示を閉じて通常のパネルへ戻す（上の画面のゲーム中のメニューから呼ばれる） */
+    fun closeCompanion() {
+        companionMode = null
+        // 他の閉じる経路と同じく画面側へ通知し、ネイティブのコンパニオン機構も止めてもらう
+        links.onCompanionMode(null)
+        presentation?.refreshCompanion()
+    }
 
     private fun currentPage(): Int {
         if (page < 0) page = initialPage().coerceIn(0, PanelPresentation.PAGE_COUNT - 1)
@@ -282,6 +293,12 @@ private class PanelPresentation(
     private var battView: BatteryView? = null
     private var clockTv: TextView? = null
     private var tabBtns: List<Button> = emptyList()
+    /** 「コンパニオン」項目のボタン（使えるコンパニオンがあるゲームのときだけ、クイック操作の右横に出す） */
+    private var companionBtn: Button? = null
+    /** 状態表示の帯（コンパニオンの全画面表示中は隠す） */
+    private var statusBar: View? = null
+    /** コンパニオンの選択肢のページを出しているか */
+    private var chooserShown = false
     /** いま表示しているページ（同じページの作り直しか、ページの切り替えかを見分けるため） */
     private var shownPage = -1
     private var tabScroll: HorizontalScrollView? = null
@@ -526,6 +543,7 @@ private class PanelPresentation(
         status.addView(battView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = px(10) })
         clockTv = statusText()
         status.addView(clockTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = px(10) })
+        statusBar = status
         col.addView(status)
         // ページの切り替え＋ロックは、全部を 1 段に同じ高さ (56dp)・同じ文字 (15sp)・
         // 同じ間隔 (8dp) で並べ、入り切らない分は横スクロールにする。
@@ -548,6 +566,7 @@ private class PanelPresentation(
                         // タブでページへ移るときはコンパニオン表示を閉じる
                         if (getCompanionMode() != null) {
                             setCompanionMode(null)
+                            links.onCompanionMode(null)
                             applyCompanionMode()
                         }
                         showPage(i)
@@ -555,11 +574,33 @@ private class PanelPresentation(
                 }
             }
         }
+        // 「コンパニオン」項目（このゲームで使えるコンパニオンがあるときだけ、
+        // クイック操作の右横に出す。タップで選択肢のページを開く。無いゲームには出さない）
+        companionBtn = if (cfg.companionChoices.isNotEmpty()) {
+            Button(context).apply {
+                text = context.getString(R.string.panel_companion_tab)
+                styleTab(this, false)
+                setOnClickListener {
+                    if (!isLocked()) {
+                        // 項目で移るときはコンパニオン表示を閉じる（タブと同じ）
+                        if (getCompanionMode() != null) {
+                            setCompanionMode(null)
+                            links.onCompanionMode(null)
+                            applyCompanionMode()
+                        }
+                        showCompanionChooser()
+                    }
+                }
+            }
+        } else null
         val tabRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         for ((i, b) in tabBtns.withIndex()) {
             tabRow.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(56)).apply {
                 if (i > 0) marginStart = px(8)
             })
+            if (i == 0) companionBtn?.let { cb ->
+                tabRow.addView(cb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(56)).apply { marginStart = px(8) })
+            }
         }
         tabRow.addView(newLockButton(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(56)).apply { marginStart = px(8) })
         val scroll = HorizontalScrollView(context).apply {
@@ -638,6 +679,7 @@ private class PanelPresentation(
         }
         val a = if (locked) 0.45f else 1f
         for (b in tabBtns) b.alpha = a
+        companionBtn?.alpha = a
         if (locked) {
             // 押し続けている操作は全部離す（ロック中に効き続けないように）
             for (act in pressedActions.toList()) links.onAction(act, false, false)
@@ -701,7 +743,11 @@ private class PanelPresentation(
 
     private fun showPage(p: Int) {
         setPage(p)
+        chooserShown = false
         tabBtns.forEachIndexed { i, b -> styleTab(b, i == p) }
+        // コンパニオン表示中は「コンパニオン」項目を選んだ表示にする（タブで移るときは
+        // 呼び出し側が先にコンパニオン表示を閉じるので、その場合は通常の表示に戻る）
+        companionBtn?.let { styleTab(it, getCompanionMode() != null) }
         // 選んだタブが横スクロールの外にあるときは、見える位置まで寄せる
         tabBtns.getOrNull(p)?.let { btn ->
             tabScroll?.post {
@@ -779,49 +825,89 @@ private class PanelPresentation(
             repeat(cols - rowItems.size) { row.addView(View(context), LinearLayout.LayoutParams(0, btnH, 1f).apply { marginStart = px(4); marginEnd = px(4) }) }
             root.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        // 下画面コンパニオンの項目（このゲーム用のファイルがあるときだけ、クイック操作の横に出す）
-        if (cfg.companionMap || cfg.companionPack || cfg.companionDaisy) {
-            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }
-            if (cfg.companionMap) {
-                row.addView(companionButton(context.getString(R.string.panel_companion_map)) { openCompanion("map") },
-                    LinearLayout.LayoutParams(0, btnH, 1f).apply { marginStart = px(4); marginEnd = px(4); topMargin = px(4); bottomMargin = px(4) })
-            }
-            if (cfg.companionPack) {
-                val label = cfg.companionPackName.ifEmpty { context.getString(R.string.panel_companion_pack) }
-                row.addView(companionButton(label) { openCompanion("pack") },
-                    LinearLayout.LayoutParams(0, btnH, 1f).apply { marginStart = px(4); marginEnd = px(4); topMargin = px(4); bottomMargin = px(4) })
-            }
-            if (cfg.companionDaisy) {
-                val label = cfg.companionDaisyName.ifEmpty { context.getString(R.string.panel_companion_daisy) }
-                row.addView(companionButton(label) { openCompanion("daisy") },
-                    LinearLayout.LayoutParams(0, btnH, 1f).apply { marginStart = px(4); marginEnd = px(4); topMargin = px(4); bottomMargin = px(4) })
-            }
-            root.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        }
         scroll.addView(root)
         return scroll
     }
 
-    /** コンパニオン項目のボタン（クイック操作のボタンと同じ見た目） */
-    private fun companionButton(label: String, open: () -> Unit): Button {
-        val b = Button(context)
-        b.text = label
-        b.background = stateBg(colorBtn, colorBtnPressed, 16)
-        b.setTextColor(colorText)
-        b.textSize = 15f
-        b.isAllCaps = false
-        b.maxLines = 4
-        b.setPadding(px(8), px(6), px(8), px(6))
-        b.setAutoSizeTextTypeUniformWithConfiguration(8, 15, 1, TypedValue.COMPLEX_UNIT_SP)
-        b.setOnClickListener { if (!isLocked()) open() }
-        return b
+    /**
+     * コンパニオンの選択肢のページを開く（「コンパニオン」項目から）。
+     * ページの記録（タブの番号）は変えない：これはページではなく項目の中身のため
+     */
+    private fun showCompanionChooser() {
+        chooserShown = true
+        tabBtns.forEach { styleTab(it, false) }
+        companionBtn?.let { b ->
+            styleTab(b, true)
+            // 選んだ項目が横スクロールの外にあるときは、見える位置まで寄せる（タブと同じ）
+            tabScroll?.post { b.requestRectangleOnScreen(android.graphics.Rect(0, 0, b.width, b.height), false) }
+        }
+        val holder = pageHolder ?: return
+        holder.removeAllViews()
+        brightBar = null
+        volBar = null
+        val view = companionChooserView()
+        val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        lp.gravity = when (cfg.pos) {
+            "center" -> Gravity.CENTER
+            "bottom" -> Gravity.BOTTOM
+            else -> Gravity.TOP
+        }
+        if (view is ScrollView) lp.height = ViewGroup.LayoutParams.MATCH_PARENT
+        holder.addView(view, lp)
+        shownPage = -2 // どのページでもない（同じページの作り直しと誤認させない）
     }
 
-    private fun openCompanion(mode: String) {
-        setCompanionMode(mode)
-        links.onCompanionMode(mode)
-        applyCompanionMode()
+    /** コンパニオンの選択肢の一覧（データがある種類と取り込んだ分だけ。無い種類は絶対に出さない） */
+    private fun companionChooserView(): View {
+        val scroll = ScrollView(context)
+        val col = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(4), px(2), px(4), px(4))
+        }
+        for (item in cfg.companionChoices) {
+            // 他のページの行と同じ面・丸み・間隔にする
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(px(10), px(8), px(10), px(8))
+                background = stateBg(colorRow, colorRowPressed, 16)
+            }
+            var label = companionChoiceLabel(item)
+            // 今使っているものには「使用中」の印を付ける（設定画面の選択と同じ）
+            if (cfg.companionChoice.isNotEmpty() && cfg.companionChoice == item.choice) {
+                label = context.getString(R.string.profile_active_row, label)
+            }
+            row.addView(TextView(context).apply {
+                text = label
+                setTextColor(colorText)
+                textSize = 15f
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.setOnClickListener {
+                if (isLocked()) return@setOnClickListener
+                // 選択の保存・準備し直し・表示は画面側の既存の経路（コンパニオンの選択）で行う
+                links.onCompanionSelect(item)
+            }
+            col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = px(4); bottomMargin = px(4)
+            })
+        }
+        scroll.addView(col)
+        return scroll
     }
+
+    /** コンパニオンの選択肢1件の表示名（設定画面の選択と同じ：名前＋方式＋出どころ） */
+    private fun companionChoiceLabel(item: CompanionChoice.ChoiceItem): String {
+        val kind = when (item.kind) {
+            CompanionChoice.KIND_MAP -> context.getString(R.string.companion_map_title)
+            CompanionChoice.KIND_PACK -> context.getString(R.string.companion_pack_title)
+            else -> context.getString(R.string.companion_daisy_title)
+        }
+        val src = context.getString(if (item.imported) R.string.companion_source_imported else R.string.companion_source_auto)
+        return context.getString(R.string.companion_choice_label, item.name.ifEmpty { kind }, kind, src)
+    }
+
+    /** コンパニオン表示の付け替えを外から行う（画面側からの開く・閉じる） */
+    fun refreshCompanion() = applyCompanionMode()
 
     /** コンパニオン表示の付け替え（モードに応じて中身を作り、定期処理を回す） */
     private fun applyCompanionMode() {
@@ -834,6 +920,12 @@ private class PanelPresentation(
         attachedDaisyView = null
         holderC.removeAllViews()
         val mode = getCompanionMode()
+        // コンパニオンを開いている間は全画面表示にする：状態表示の帯とタブの段を隠し、
+        // 下画面の全部をコンパニオンに使う。閉じたら帯とタブを戻す
+        val full = mode != null
+        statusBar?.visibility = if (full) View.GONE else View.VISIBLE
+        tabScroll?.visibility = if (full) View.GONE else View.VISIBLE
+        companionBtn?.let { styleTab(it, full || chooserShown) }
         if (mode == null) {
             holderC.visibility = View.GONE
             return

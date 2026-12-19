@@ -370,7 +370,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         // 第28弾：GBA の汎用モードの周辺機器（1 = ソウルドールアダプタ、2 = マルチプラストオン、3 = AGB-006）
         str("gbaGpioDevice", "0").takeIf { it != "0" }?.let { dev ->
             put("android.gbaGpioDevice", dev)
-            put("android.soulDollPath", java.io.File(java.io.File(context.filesDir, "souldoll").apply { mkdirs() }, romName.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".bin").absolutePath)
+            put("android.soulDollPath", java.io.File(UserData.dir(context, "souldoll"), romName.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".bin").absolutePath)
             put("android.mposId", game.getString("mposId", "0") ?: "0")
         }
         // 第28弾：バッテリーレス化した ROM の Intel 式のフラッシュ（AMD 式はいつも受ける）
@@ -386,7 +386,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
             put("android.turboFile", "1")
             put("android.turboFileCard", if (bool("turboFileCard", true)) "1" else "0")
             put("android.turboFileProtect", if (bool("turboFileProtect", false)) "1" else "0")
-            put("android.turboFilePath", java.io.File(context.filesDir, "turbofile").absolutePath)
+            put("android.turboFilePath", UserData.file(context, "turbofile").absolutePath)
         }
         if (bool("rtcTzFix", false)) {
             // 最初に遊んだときのタイムゾーンを、ゲームごとに覚えておく

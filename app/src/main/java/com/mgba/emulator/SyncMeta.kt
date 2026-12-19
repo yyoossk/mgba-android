@@ -284,8 +284,8 @@ object SyncMeta {
     fun hasLocalTargets(context: Context): Boolean {
         fun anyIn(dir: File): Boolean =
             (dir.listFiles() ?: emptyArray()).any { it.isFile && !it.name.endsWith(".beforesync") && !it.name.endsWith(".mgbatmp") }
-        if (anyIn(File(context.filesDir, "saves"))) return true
-        if (anyIn(File(context.filesDir, "states"))) return true
+        if (anyIn(UserData.dir(context, "saves"))) return true
+        if (anyIn(UserData.dir(context, "states"))) return true
         val prefsDir = File(context.applicationInfo.dataDir, "shared_prefs")
         return (prefsDir.listFiles() ?: emptyArray()).any {
             it.isFile && it.name.startsWith("game_") && it.name.endsWith(".xml")

@@ -708,6 +708,31 @@ object SaveEditCore {
     fun checksumsValid(p: Plugin, data: ByteArray): Boolean =
         p.checksums.all { readStoredChecksum(it, data) == computeChecksum(it, data) }
 
+    /**
+     * セーブ全体が「空白」（消去された状態）かどうか。
+     * チェックサムの格納場所を除く全バイトが 0xFF で一様、または 0x00 で一様な場合に true。
+     * 実データのあるセーブは決してこの形にはならない。空白のまま保存すると、
+     * チェックサムだけが正しく付け直されて「正しい空白セーブ」になり、元に戻せなくなるため、
+     * 保存側でこの判定を使って止める。
+     */
+    fun isBlankImage(p: Plugin, data: ByteArray): Boolean {
+        if (data.isEmpty()) return false
+        val stored = BooleanArray(data.size)
+        for (c in p.checksums) {
+            val end = minOf(c.offset + c.width, data.size)
+            for (i in c.offset until end) stored[i] = true
+        }
+        var allFf = true
+        var allZero = true
+        for (i in data.indices) {
+            if (stored[i]) continue
+            if (data[i] != 0xFF.toByte()) allFf = false
+            if (data[i] != 0.toByte()) allZero = false
+            if (!allFf && !allZero) return false
+        }
+        return allFf || allZero
+    }
+
     private fun writeStoredChecksum(out: ByteArray, c: Checksum, v: Long) {
         for (i in 0 until c.width) {
             val shift = if (c.bigEndian) 8 * (c.width - 1 - i) else 8 * i

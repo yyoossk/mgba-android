@@ -18,6 +18,8 @@ class App : Application() {
         super.onCreate()
         CrashLog.install(this)
         runCatching { SettingsReset.cleanupOnce(this) }
+        // 利用者データの保存場所の移動（古い場所→開ける場所。移動したときだけ後で知らせる）
+        UserData.migrateAsync(this)
     }
 }
 

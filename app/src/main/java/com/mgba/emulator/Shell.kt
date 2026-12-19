@@ -111,7 +111,7 @@ object Shell {
     // ---- 一覧・選ぶ ----
     private val cache = HashMap<String, Skin?>()
 
-    fun dir(context: Context) = File(context.filesDir, "skins").apply { mkdirs() }
+    fun dir(context: Context) = UserData.dir(context, "skins")
 
     /** 読み込んだスキンの一覧（id, 名前, GB 用, GBA 用） */
     fun imported(context: Context): List<Triple<String, String, Pair<Boolean, Boolean>>> =

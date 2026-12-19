@@ -44,7 +44,7 @@ class AllBackupActivity : AppCompatActivity() {
             io.execute {
                 val now = System.currentTimeMillis()
                 val result = runCatching {
-                    val snap = AllSaveBackup.snapshot(appCtx.filesDir)
+                    val snap = AllSaveBackup.snapshot(UserData.root(appCtx))
                     appCtx.contentResolver.openOutputStream(uri)?.use { out ->
                         AllSaveBackup.writeZip(snap, out, appCtx.packageName, now)
                     } ?: throw java.io.IOException("no stream")
@@ -168,9 +168,9 @@ class AllBackupActivity : AppCompatActivity() {
                     io.execute {
                         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.JAPAN).format(Date())
                         val ok = runCatching {
-                            val safety = AllSaveBackup.preserve(appCtx.filesDir, stamp)
+                            val safety = AllSaveBackup.preserve(UserData.root(appCtx), stamp)
                                 ?: throw java.io.IOException("preserve failed")
-                            AllSaveBackup.extract(staged, appCtx.filesDir)
+                            AllSaveBackup.extract(staged, UserData.root(appCtx))
                             true
                         }.getOrDefault(false)
                         runOnUiThread {

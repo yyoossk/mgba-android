@@ -81,13 +81,10 @@ object CartColors {
         Color("gba_black", true, 0xFF27272A.toInt(), words = w(BLACK), exampleJa = "bit Generations", exampleEn = "bit Generations"),
         Color("gba_clear", true, 0x66D9DDE2, clear = true, words = w(CLEAR), exampleJa = "ボクらの太陽", exampleEn = "Boktai"),
         Color("gba_mgray", true, 0xFF9C9B9F.toInt(), words = w(MGRAY), exampleJa = "ファミコンミニ（海外版）", exampleEn = "Classic NES Series"),
-        Color("gba_yellow", true, 0xFFEAC33C.toInt(), words = w(YELLOW), exampleJa = "ファミコンミニ（一部）", exampleEn = "Famicom Mini (Japan, some)"),
-        Color("gba_darkred_white", true, 0xFF8F1F24.toInt(), words = w(DARKRED, WHITE), exampleJa = "ファミコンミニ", exampleEn = "Famicom Mini (Japan)"),
         Color("gba_famicom", true, 0xFF8F1F24.toInt(), words = w(DARKRED, WHITE), exampleJa = "ファミコンミニ", exampleEn = "Famicom Mini / Classic NES Series"),
         Color("gba_famicom_disk", true, 0xFFEAC33C.toInt(), words = w(YELLOW), exampleJa = "ファミコンミニ ディスクシステム", exampleEn = "Famicom Mini Disk System selection"),
         Color("gba_drill", true, 0xFFA05B52.toInt(), words = w(BROWN), exampleJa = "スクリューブレイカー 轟振どりるれろ", exampleEn = "Drill Dozer"),
         Color("gba_lgray", true, 0xFFC3C3C6.toInt(), words = w(LGRAY), exampleJa = "", exampleEn = "Game Boy Advance Video"),
-        Color("gba_brown", true, 0xFF6F4C2F.toInt(), words = w(BROWN), exampleJa = "スクリューブレイカー 轟振どりるれろ", exampleEn = "Drill Dozer"),
         Color("gba_emerald", true, 0xAA1F8D4B.toInt(), clear = true, words = w(CLEAR, GREEN), exampleJa = "ポケモン エメラルド", exampleEn = "Pokémon Emerald"),
         Color("gba_firered", true, 0xDDE1412F.toInt(), clear = true, words = w(RED), exampleJa = "ポケモン ファイアレッド", exampleEn = "Pokémon FireRed"),
         Color("gba_leafgreen", true, 0xDD60B141.toInt(), clear = true, words = w(GREEN), exampleJa = "ポケモン リーフグリーン", exampleEn = "Pokémon LeafGreen"),
@@ -134,7 +131,8 @@ object CartColors {
      * 自動判定の直しが前の版を使っていた人にも届くよう、前に判定した結果（cartAuto:）を 1 回だけ消して、
      * 必要になったときに判定し直させる。自分で選んだ色（cartColor:）は消さない。
      * 直しが増えるたびに番号付きの消去を 1 つ足す（2 回目はポケットカメラの判定追加のため、
-     * 3 回目は特殊カートリッジの判定追加のため、4 回目はポケットモンスター緑の判定追加のため）
+     * 3 回目は特殊カートリッジの判定追加のため、4 回目はポケットモンスター緑の判定追加のため、
+     * 5 回目はロックマンエグゼ4の色付きを日本版だけにしたため）
      */
     fun resetAutoOnce(p: SharedPreferences) {
         if (!p.getBoolean("cartAutoReset1", false)) {
@@ -156,6 +154,11 @@ object CartColors {
             val ed = p.edit()
             for (k in p.all.keys) if (k.startsWith("cartAuto:")) ed.remove(k)
             ed.putBoolean("cartAutoReset4", true).apply()
+        }
+        if (!p.getBoolean("cartAutoReset5", false)) {
+            val ed = p.edit()
+            for (k in p.all.keys) if (k.startsWith("cartAuto:")) ed.remove(k)
+            ed.putBoolean("cartAutoReset5", true).apply()
         }
     }
 
@@ -226,8 +229,8 @@ object CartColors {
             "RZW" -> if (code.endsWith("J")) "gba_clear_white" else "gba_clear_gray" // まわるメイドインワリオ
             "KYG" -> "gba_green_white"                   // ヨッシーの万有引力
             "V49" -> "gba_drill"                         // スクリューブレイカー／Drill Dozer（振動する専用の殻）
-            "B4W" -> "gba_red"                           // ロックマンエグゼ4 レッドサン
-            "B4B" -> "gba_blue"                          // ロックマンエグゼ4 ブルームーン
+            "B4W" -> if (code.endsWith("J")) "gba_red" else "gba_gray" // ロックマンエグゼ4 レッドサン（色付きは日本版の初期生産分だけ。海外版は通常のグレー）
+            "B4B" -> if (code.endsWith("J")) "gba_blue" else "gba_gray" // ロックマンエグゼ4 ブルームーン（同上）
             "BRK" -> if (code.endsWith("J")) "gba_teal" else "gba_gray" // ロックマンエグゼ5 チーム オブ カーネル（色付きは日本版だけ。海外版は通常のグレー）
             else -> "gba_gray"
         }
@@ -259,9 +262,12 @@ object CartColors {
             t11.startsWith("POKEMON_SLV") -> return if (japan) "gb_blue_gray" else "gb_silver"
             title.startsWith("PM_CRYSTAL") -> return "gb_crystal"
             title.startsWith("POKEMON RED") -> return if (japan) "gb_gray" else "gb_red"
-            title.startsWith("POKEMON BLUE") -> return if (japan) "gb_gray" else "gb_blue"
-            title.startsWith("POKEMON YELLOW") -> return if (japan) "gb_gray" else "gb_yellow"
-            title.startsWith("POKEMON GREEN") -> return "gb_green"
+            // 名前の欄が 11 文字の形（新しいヘッダー。0x13F からゲームコードが入る）では、
+            // 12 文字以上の名前は途中で切れて 16 文字の照合に当たらない（金・銀は
+            // POKEMON_GLD の形で最初から見ている）。青・黄・緑も先頭 11 文字で見る
+            title.startsWith("POKEMON BLUE") || t11.startsWith("POKEMON BLU") -> return if (japan) "gb_gray" else "gb_blue"
+            title.startsWith("POKEMON YELLOW") || t11.startsWith("POKEMON YEL") -> return if (japan) "gb_gray" else "gb_yellow"
+            title.startsWith("POKEMON GREEN") || t11.startsWith("POKEMON GRE") -> return "gb_green"
             title.startsWith("POKECARD") -> return "gb_black"
             title.startsWith("POKEMONPINB") || title.startsWith("POKEMON PINBALL") || title.startsWith("POKEMONPINBALL") || title.startsWith("POKEPINBALL") -> return if (japan) "gb_rumble_yellow" else "gb_rumble" // ポケモンピンボール（実物の名前は全地域 POKEMONPINB。電池で振動する大きい殻で、日本版は黄色・海外版は黒）
             title.startsWith("KIRBY TNT") || title.startsWith("KORO") -> return "gb_tilt_pink" // コロコロカービィ（種別 0x22 で先に判定される。ここは予備）

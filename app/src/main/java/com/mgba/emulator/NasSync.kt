@@ -743,7 +743,7 @@ object NasSync {
                 var allOk = true
                 // 転送の順番（項目28）：セーブ → ゲームごとの設定 → ステートの順（CloudSync と同じ）
                 // 電池セーブ（分類の切替が切のときは触らない）
-                if (syncCategory(context, "saves")) allOk = syncDir(context, api, "saves", File(context.filesDir, "saves")) && allOk
+                if (syncCategory(context, "saves")) allOk = syncDir(context, api, "saves", UserData.dir(context, "saves")) && allOk
                 // ゲームごとの設定（shared_prefs の game_*.xml。NAS 側も同じ名前だけを見る。CloudSync の検索と同じ）
                 if (syncCategory(context, "settings")) {
                     val prefsDir = File(context.applicationInfo.dataDir, "shared_prefs")
@@ -752,10 +752,10 @@ object NasSync {
                         { it.startsWith("game_") && it.endsWith(".xml") }) && allOk
                 }
                 // ステート（.ss* と、その画面写真 .ss*.png）
-                if (syncCategory(context, "states")) allOk = syncDir(context, api, "states", File(context.filesDir, "states")) && allOk
+                if (syncCategory(context, "states")) allOk = syncDir(context, api, "states", UserData.dir(context, "states")) && allOk
                 // チート（項目26：files/cheats の .cheats）
                 if (syncCategory(context, SyncExtra.FOLDER_CHEATS)) {
-                    allOk = syncDir(context, api, SyncExtra.FOLDER_CHEATS, File(context.filesDir, "cheats")) && allOk
+                    allOk = syncDir(context, api, SyncExtra.FOLDER_CHEATS, UserData.dir(context, "cheats")) && allOk
                 }
                 // セーブエディタのプラグイン（項目26：入れ子を平らな同期名で扱う）
                 if (syncCategory(context, SyncExtra.FOLDER_PLUGINS)) allOk = syncPlugins(context, api) && allOk
@@ -804,12 +804,12 @@ object NasSync {
         var total = 0L
         var anyList = false
         val dirFolders = ArrayList<Triple<String, File, (File) -> Boolean>>()
-        dirFolders += Triple("saves", File(context.filesDir, "saves")) { f: File -> syncable(f.name) }
+        dirFolders += Triple("saves", UserData.dir(context, "saves")) { f: File -> syncable(f.name) }
         dirFolders += Triple("settings", File(context.applicationInfo.dataDir, "shared_prefs")) { f: File ->
             f.name.startsWith("game_") && f.name.endsWith(".xml")
         }
-        dirFolders += Triple("states", File(context.filesDir, "states")) { f: File -> syncable(f.name) }
-        dirFolders += Triple(SyncExtra.FOLDER_CHEATS, File(context.filesDir, "cheats")) { f: File -> syncable(f.name) }
+        dirFolders += Triple("states", UserData.dir(context, "states")) { f: File -> syncable(f.name) }
+        dirFolders += Triple(SyncExtra.FOLDER_CHEATS, UserData.dir(context, "cheats")) { f: File -> syncable(f.name) }
         for ((folderName, localDir, filter) in dirFolders) {
             if (!syncCategory(context, folderName)) continue
             val remote = api.listFiles(folderName)
@@ -1585,7 +1585,7 @@ object NasSync {
     /** 端末側のフォルダ（分類名から。syncInternal と同じ置き場所） */
     private fun localDir(context: Context, folder: String): File = when (folder) {
         "settings" -> File(context.applicationInfo.dataDir, "shared_prefs")
-        else -> File(context.filesDir, folder)
+        else -> UserData.dir(context, folder)
     }
 
     /** 接続を 1 回組み立てて [block] を SmbApi で走らせる（失敗は null。ポップアップは出さない） */

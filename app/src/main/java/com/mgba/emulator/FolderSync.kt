@@ -454,7 +454,7 @@ object FolderSync {
         var ok = true
         // 転送の順番（項目28）：セーブ → ゲームごとの設定 → ステートの順（他と同じ）
         if (syncCategory(context, SyncState.FOLDER_SAVES)) {
-            ok = syncDir(context, api, SyncState.FOLDER_SAVES, File(context.filesDir, "saves")) && ok
+            ok = syncDir(context, api, SyncState.FOLDER_SAVES, UserData.dir(context, "saves")) && ok
         }
         if (syncCategory(context, SyncState.FOLDER_SETTINGS)) {
             val prefsDir = File(context.applicationInfo.dataDir, "shared_prefs")
@@ -463,10 +463,10 @@ object FolderSync {
             } && ok
         }
         if (syncCategory(context, SyncState.FOLDER_STATES)) {
-            ok = syncDir(context, api, SyncState.FOLDER_STATES, File(context.filesDir, "states")) && ok
+            ok = syncDir(context, api, SyncState.FOLDER_STATES, UserData.dir(context, "states")) && ok
         }
         if (syncCategory(context, SyncExtra.FOLDER_CHEATS)) {
-            ok = syncDir(context, api, SyncExtra.FOLDER_CHEATS, File(context.filesDir, "cheats")) && ok
+            ok = syncDir(context, api, SyncExtra.FOLDER_CHEATS, UserData.dir(context, "cheats")) && ok
         }
         if (syncCategory(context, SyncExtra.FOLDER_PLUGINS)) {
             ok = syncPlugins(context, api) && ok
@@ -794,7 +794,7 @@ object FolderSync {
     /** 端末側のフォルダ（分類名から。他の 2 つと同じ置き場所） */
     private fun localDir(context: Context, folder: String): File = when (folder) {
         SyncState.FOLDER_SETTINGS -> File(context.applicationInfo.dataDir, "shared_prefs")
-        else -> File(context.filesDir, folder)
+        else -> UserData.dir(context, folder)
     }
 
     // ---- プラグイン（項目26。入れ子を平らな同期名で扱い、規則は syncDir と同じ） ----

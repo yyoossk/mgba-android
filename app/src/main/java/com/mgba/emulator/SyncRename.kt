@@ -119,7 +119,7 @@ object SyncRename {
         // セーブ・ステート・チート：保存キーの接頭辞で付け替える（サイドカーや
         // .beforesync 等の付属ファイルも、元の名前に続く形なので一緒に付いてくる）
         for (dirName in listOf("saves", "states", "cheats")) {
-            val dir = File(context.filesDir, dirName)
+            val dir = UserData.dir(context, dirName)
             for (f in dir.listFiles().orEmpty()) {
                 if (!f.isFile) continue
                 val n = f.name
@@ -136,8 +136,8 @@ object SyncRename {
         val newPrefs = File(prefsDir, newEx.prefsBase + ".xml")
         if (oldPrefs.isFile && !newPrefs.exists()) runCatching { oldPrefs.renameTo(newPrefs) }
         // セーブエディタのプラグイン（saveedit/<保存キー>/ のフォルダごと）
-        val oldPlugins = File(File(context.filesDir, "saveedit"), oldKey)
-        val newPlugins = File(File(context.filesDir, "saveedit"), newKey)
+        val oldPlugins = File(UserData.dir(context, "saveedit"), oldKey)
+        val newPlugins = File(UserData.dir(context, "saveedit"), newKey)
         if (oldPlugins.isDirectory && !newPlugins.exists()) runCatching { oldPlugins.renameTo(newPlugins) }
         // 指定の付け替え（端末側の記録）
         SyncState.renameExclusionRecord(context, oldEx, newEx)
