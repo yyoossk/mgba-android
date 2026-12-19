@@ -93,6 +93,7 @@
     <string name="saveedit_imported">已导入“%1$s”</string>
     <string name="saveedit_checksum_ok">校验和：正确</string>
     <string name="saveedit_checksum_bad">校验和：不正确。应用更改时会修复</string>
+    <string name="saveedit_blank_refused">存档数据为空白（已擦除），因此未保存任何内容</string>
     <string name="saveedit_download">下载插件</string>
     <string name="saveedit_dl_language">语言：%1$s</string>
     <string name="saveedit_dl_language_title">语言</string>
@@ -1105,6 +1106,8 @@
     <string name="save_location_folder">存档与 ROM 位于同一文件夹中。\n\n%1$s</string>
     <string name="save_location_internal">此游戏的存档位于应用的内部存储中，文件管理器应用无法打开。\n\n%1$s</string>
     <string name="save_location_title">存档数据的位置</string>
+    <string name="userdata_moved_title">数据位置已移动</string>
+    <string name="userdata_moved_body">存档和其他数据已移动到可以用文件管理器打开的文件夹。\n\n新位置：%1$s</string>
     <string name="pgm_saveShare_title">共享存档数据</string>
     <string name="pgm_saveOpenLocation_title">打开存档数据的位置</string>
     <string name="pgm_saveBackup_title">从电池存档备份恢复</string>
@@ -1604,6 +1607,7 @@
     <string name="update_message">%1$s → %2$s（%3$s MB）\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">机身按键（AYN Thor 等）</string>
     <string name="menu_resume">返回游戏</string>
+    <string name="menu_companion_close">关闭伙伴</string>
     <string name="menu_save_slot">即时存档（槽 %1$d）</string>
     <string name="menu_load_slot">读取即时存档（槽 %1$d）</string>
     <string name="menu_slot_choose">存档槽：%1$d</string>
@@ -1919,6 +1923,7 @@
     <string name="companion_write_summary">向游戏写入的伴随包操作的总开关。每个游戏还需要单独的许可，并且在首次更改前会保存当前状态</string>
     <string name="companion_write_title">允许包修改游戏</string>
     <string name="panel_companion_map">地图</string>
+    <string name="panel_companion_tab">伙伴</string>
     <string name="panel_companion_pack">伴随</string>
     <string name="panel_companion_unavailable">无法显示伴随内容</string>
     <string name="pgm_cat_savedata">Save data</string>

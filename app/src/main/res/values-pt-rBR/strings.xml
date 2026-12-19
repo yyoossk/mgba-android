@@ -81,6 +81,7 @@
     <string name="saveedit_imported">“%1$s” importado</string>
     <string name="saveedit_checksum_ok">Checksum: correto</string>
     <string name="saveedit_checksum_bad">Checksum: não confere. Será corrigido ao aplicar as alterações</string>
+    <string name="saveedit_blank_refused">Os dados salvos estão em branco (apagados), nada foi salvo</string>
     <string name="saveedit_download">Baixar plugins</string>
     <string name="saveedit_dl_language">Idioma: %1$s</string>
     <string name="saveedit_dl_language_title">Idioma</string>
@@ -1078,6 +1079,8 @@
     <string name="save_location_folder">O salvamento está na mesma pasta que a ROM.\n\n%1$s</string>
     <string name="save_location_internal">O salvamento deste jogo está no armazenamento interno do aplicativo, portanto, os aplicativos gerenciadores de arquivos não podem abri-lo.\n\n%1$s</string>
     <string name="save_location_title">Local dos dados salvos</string>
+    <string name="userdata_moved_title">Local dos dados movido</string>
+    <string name="userdata_moved_body">Seus salvamentos e outros dados foram movidos para uma pasta que você pode abrir com um gerenciador de arquivos.\n\nNovo local: %1$s</string>
     <string name="pgm_saveShare_title">Compartilhar dados salvos</string>
     <string name="pgm_saveOpenLocation_title">Abrir o local dos dados salvos</string>
     <string name="pgm_saveBackup_title">Restaurar save de bateria de um backup</string>
@@ -1577,6 +1580,7 @@
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">Botões integrados (AYN Thor etc.)</string>
     <string name="menu_resume">Voltar ao jogo</string>
+    <string name="menu_companion_close">Fechar companheiro</string>
     <string name="menu_save_slot">Salvar estado (slot %1$d)</string>
     <string name="menu_load_slot">Carregar estado (slot %1$d)</string>
     <string name="menu_slot_choose">Slot de estado: %1$d</string>
@@ -1894,6 +1898,7 @@
     <string name="companion_write_summary">Interruptor principal das ações de pacotes complementares que gravam no jogo. Cada jogo também precisa da sua própria permissão, e o estado atual é salvo antes da primeira alteração</string>
     <string name="companion_write_title">Permitir que pacotes alterem os jogos</string>
     <string name="panel_companion_map">Mapa</string>
+    <string name="panel_companion_tab">Companheiro</string>
     <string name="panel_companion_pack">Complemento</string>
     <string name="panel_companion_unavailable">Não foi possível mostrar o complemento</string>
     <string name="pgm_cat_savedata">Save data</string>

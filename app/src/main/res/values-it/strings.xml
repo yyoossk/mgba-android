@@ -81,6 +81,7 @@
     <string name="saveedit_imported">«%1$s» importato</string>
     <string name="saveedit_checksum_ok">Checksum: corretto</string>
     <string name="saveedit_checksum_bad">Checksum: non corrisponde. Verrà corretto quando applichi le modifiche</string>
+    <string name="saveedit_blank_refused">I dati di salvataggio sono vuoti (cancellati), non è stato salvato nulla</string>
     <string name="saveedit_download">Scarica plugin</string>
     <string name="saveedit_dl_language">Lingua: %1$s</string>
     <string name="saveedit_dl_language_title">Lingua</string>
@@ -1078,6 +1079,8 @@
     <string name="save_location_folder">Il salvataggio si trova nella stessa cartella della ROM.\n\n%1$s</string>
     <string name="save_location_internal">Il salvataggio di questo gioco si trova nella memoria interna dell\'app, quindi le app di gestione dei file non possono aprirlo.\n\n%1$s</string>
     <string name="save_location_title">Posizione dei dati di salvataggio</string>
+    <string name="userdata_moved_title">Posizione dei dati spostata</string>
+    <string name="userdata_moved_body">I salvataggi e gli altri dati sono stati spostati in una cartella che puoi aprire con un’app di gestione file.\n\nNuova posizione: %1$s</string>
     <string name="pgm_saveShare_title">Condividi i dati di salvataggio</string>
     <string name="pgm_saveOpenLocation_title">Apri la posizione dei dati di salvataggio</string>
     <string name="pgm_saveBackup_title">Ripristina salvataggio in batteria da backup</string>
@@ -1577,6 +1580,7 @@
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">Tasti integrati (AYN Thor ecc.)</string>
     <string name="menu_resume">Riprendi</string>
+    <string name="menu_companion_close">Chiudi compagno</string>
     <string name="menu_save_slot">Salva stato (slot %1$d)</string>
     <string name="menu_load_slot">Carica stato (slot %1$d)</string>
     <string name="menu_slot_choose">Slot stato: %1$d</string>
@@ -1894,6 +1898,7 @@
     <string name="companion_write_summary">Interruttore principale per le azioni dei pacchetti companion che scrivono nel gioco. Ogni gioco richiede anche la propria autorizzazione e lo stato attuale viene salvato prima della prima modifica</string>
     <string name="companion_write_title">Consenti ai pacchetti di modificare i giochi</string>
     <string name="panel_companion_map">Mappa</string>
+    <string name="panel_companion_tab">Compagno</string>
     <string name="panel_companion_pack">Companion</string>
     <string name="panel_companion_unavailable">Impossibile mostrare il companion</string>
     <string name="pgm_cat_savedata">Save data</string>

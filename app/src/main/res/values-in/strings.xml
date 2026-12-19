@@ -81,6 +81,7 @@
     <string name="saveedit_imported">«%1$s» diimpor</string>
     <string name="saveedit_checksum_ok">Checksum: benar</string>
     <string name="saveedit_checksum_bad">Checksum: tidak cocok. Akan diperbaiki saat perubahan diterapkan</string>
+    <string name="saveedit_blank_refused">Data simpanan kosong (terhapus), jadi tidak ada yang disimpan</string>
     <string name="saveedit_download">Unduh plugin</string>
     <string name="saveedit_dl_language">Bahasa: %1$s</string>
     <string name="saveedit_dl_language_title">Bahasa</string>
@@ -1078,6 +1079,8 @@
     <string name="save_location_folder">Simpanan berada di folder yang sama dengan ROM.\n\n%1$s</string>
     <string name="save_location_internal">Simpanan game ini berada di penyimpanan internal aplikasi, sehingga aplikasi pengelola file tidak dapat membukanya.\n\n%1$s</string>
     <string name="save_location_title">Lokasi data simpanan</string>
+    <string name="userdata_moved_title">Lokasi data dipindahkan</string>
+    <string name="userdata_moved_body">Data simpanan dan data lainnya telah dipindahkan ke folder yang dapat Anda buka dengan aplikasi pengelola file.\n\nLokasi baru: %1$s</string>
     <string name="pgm_saveShare_title">Bagikan data simpanan</string>
     <string name="pgm_saveOpenLocation_title">Buka lokasi data simpanan</string>
     <string name="pgm_saveBackup_title">Pulihkan save baterai dari cadangan</string>
@@ -1577,6 +1580,7 @@
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">Tombol bawaan (AYN Thor dll.)</string>
     <string name="menu_resume">Kembali ke game</string>
+    <string name="menu_companion_close">Tutup pendamping</string>
     <string name="menu_save_slot">Simpan state (slot %1$d)</string>
     <string name="menu_load_slot">Muat state (slot %1$d)</string>
     <string name="menu_slot_choose">Slot state: %1$d</string>
@@ -1894,6 +1898,7 @@
     <string name="companion_write_summary">Sakelar utama untuk tindakan paket pendamping yang menulis ke game. Setiap game juga memerlukan izinnya sendiri, dan status saat ini disimpan sebelum perubahan pertama</string>
     <string name="companion_write_title">Izinkan paket mengubah game</string>
     <string name="panel_companion_map">Peta</string>
+    <string name="panel_companion_tab">Pendamping</string>
     <string name="panel_companion_pack">Pendamping</string>
     <string name="panel_companion_unavailable">Pendamping tidak dapat ditampilkan</string>
     <string name="pgm_cat_savedata">Save data</string>

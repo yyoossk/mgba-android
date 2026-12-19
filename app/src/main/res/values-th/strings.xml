@@ -81,6 +81,7 @@
     <string name="saveedit_imported">นำเข้า «%1$s» แล้ว</string>
     <string name="saveedit_checksum_ok">เช็คซัม: ถูกต้อง</string>
     <string name="saveedit_checksum_bad">เช็คซัม: ไม่ตรง จะได้รับการแก้ไขเมื่อใช้การเปลี่ยนแปลง</string>
+    <string name="saveedit_blank_refused">ข้อมูลเซฟว่างเปล่า (ถูกลบแล้ว) จึงไม่ได้บันทึกอะไร</string>
     <string name="saveedit_download">ดาวน์โหลดปลั๊กอิน</string>
     <string name="saveedit_dl_language">ภาษา: %1$s</string>
     <string name="saveedit_dl_language_title">ภาษา</string>
@@ -1078,6 +1079,8 @@
     <string name="save_location_folder">เซฟอยู่ในโฟลเดอร์เดียวกับ ROM\n\n%1$s</string>
     <string name="save_location_internal">เซฟของเกมนี้อยู่ในพื้นที่เก็บข้อมูลภายในของแอป แอปจัดการไฟล์จึงเปิดไม่ได้\n\n%1$s</string>
     <string name="save_location_title">ตำแหน่งของข้อมูลเซฟ</string>
+    <string name="userdata_moved_title">ย้ายตำแหน่งข้อมูลแล้ว</string>
+    <string name="userdata_moved_body">ข้อมูลเซฟและข้อมูลอื่น ๆ ถูกย้ายไปยังโฟลเดอร์ที่คุณเปิดได้ด้วยแอปจัดการไฟล์\n\nตำแหน่งใหม่: %1$s</string>
     <string name="pgm_saveShare_title">แชร์ข้อมูลเซฟ</string>
     <string name="pgm_saveOpenLocation_title">เปิดตำแหน่งของข้อมูลเซฟ</string>
     <string name="pgm_saveBackup_title">กู้คืนเซฟแบตเตอรี่จากข้อมูลสำรอง</string>
@@ -1577,6 +1580,7 @@
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">ปุ่มในตัวเครื่อง (AYN Thor ฯลฯ)</string>
     <string name="menu_resume">กลับไปที่เกม</string>
+    <string name="menu_companion_close">ปิดคู่หู</string>
     <string name="menu_save_slot">บันทึกสถานะ (ช่อง %1$d)</string>
     <string name="menu_load_slot">โหลดสถานะ (ช่อง %1$d)</string>
     <string name="menu_slot_choose">ช่องสถานะ: %1$d</string>
@@ -1894,6 +1898,7 @@
     <string name="companion_write_summary">สวิตช์หลักสำหรับการทำงานของแพ็กคู่หูที่เขียนลงในเกม แต่ละเกมต้องได้รับอนุญาตแยกต่างหากด้วย และสถานะปัจจุบันจะถูกบันทึกก่อนการเปลี่ยนแปลงครั้งแรก</string>
     <string name="companion_write_title">อนุญาตให้แพ็กแก้ไขเกม</string>
     <string name="panel_companion_map">แผนที่</string>
+    <string name="panel_companion_tab">คู่หู</string>
     <string name="panel_companion_pack">คู่หู</string>
     <string name="panel_companion_unavailable">ไม่สามารถแสดงคู่หูได้</string>
     <string name="pgm_cat_savedata">Save data</string>

@@ -81,6 +81,7 @@
     <string name="saveedit_imported">تم استيراد «%1$s»</string>
     <string name="saveedit_checksum_ok">المجموع الاختباري: صحيح</string>
     <string name="saveedit_checksum_bad">المجموع الاختباري: غير مطابق. سيتم إصلاحه عند التطبيق</string>
+    <string name="saveedit_blank_refused">بيانات الحفظ فارغة (ممسوحة)، لذلك لم يتم حفظ أي شيء</string>
     <string name="saveedit_download">تنزيل الإضافات</string>
     <string name="saveedit_dl_language">اللغة: %1$s</string>
     <string name="saveedit_dl_language_title">اللغة</string>
@@ -1078,6 +1079,8 @@
     <string name="save_location_folder">الحفظ موجود في نفس مجلد ROM.\n\n%1$s</string>
     <string name="save_location_internal">حفظ هذه اللعبة موجود في وحدة التخزين الداخلية للتطبيق، لذا لا يمكن لتطبيقات إدارة الملفات فتحه.\n\n%1$s</string>
     <string name="save_location_title">موقع بيانات الحفظ</string>
+    <string name="userdata_moved_title">تم نقل موقع البيانات</string>
+    <string name="userdata_moved_body">تم نقل بيانات الحفظ والبيانات الأخرى إلى مجلد يمكنك فتحه باستخدام تطبيق مدير الملفات.\n\nالموقع الجديد: %1$s</string>
     <string name="pgm_saveShare_title">مشاركة بيانات الحفظ</string>
     <string name="pgm_saveOpenLocation_title">فتح موقع بيانات الحفظ</string>
     <string name="pgm_saveBackup_title">استعادة حفظ البطارية من نسخة احتياطية</string>
@@ -1577,6 +1580,7 @@
     <string name="update_message">%1$s ← %2$s (%3$s ميغابايت)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">الأزرار المدمجة (AYN Thor وغيره)</string>
     <string name="menu_resume">العودة إلى اللعبة</string>
+    <string name="menu_companion_close">إغلاق الرفيق</string>
     <string name="menu_save_slot">حفظ الحالة (الخانة %1$d)</string>
     <string name="menu_load_slot">تحميل الحالة (الخانة %1$d)</string>
     <string name="menu_slot_choose">خانة الحالة: %1$d</string>
@@ -1894,6 +1898,7 @@
     <string name="companion_write_summary">المفتاح الرئيسي لإجراءات حزم المرافق التي تكتب في اللعبة. تحتاج كل لعبة أيضًا إلى إذنها الخاص، ويتم حفظ الحالة الحالية قبل أول تغيير</string>
     <string name="companion_write_title">السماح للحزم بتعديل الألعاب</string>
     <string name="panel_companion_map">الخريطة</string>
+    <string name="panel_companion_tab">الرفيق</string>
     <string name="panel_companion_pack">المرافق</string>
     <string name="panel_companion_unavailable">تعذر عرض المرافق</string>
     <string name="pgm_cat_savedata">Save data</string>

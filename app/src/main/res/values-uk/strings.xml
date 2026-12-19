@@ -81,6 +81,7 @@
     <string name="saveedit_imported">«%1$s» імпортовано</string>
     <string name="saveedit_checksum_ok">Контрольна сума: вірна</string>
     <string name="saveedit_checksum_bad">Контрольна сума: не збігається. Буде виправлена під час застосування</string>
+    <string name="saveedit_blank_refused">Дані збереження порожні (стерті), нічого не збережено</string>
     <string name="saveedit_download">Завантажити плагіни</string>
     <string name="saveedit_dl_language">Мова: %1$s</string>
     <string name="saveedit_dl_language_title">Мова</string>
@@ -1078,6 +1079,8 @@
     <string name="save_location_folder">Збереження знаходиться в тій самій папці, що й ROM.\n\n%1$s</string>
     <string name="save_location_internal">Збереження цієї гри знаходиться у внутрішньому сховищі застосунку, тому файлові менеджери не можуть його відкрити.\n\n%1$s</string>
     <string name="save_location_title">Розташування даних збереження</string>
+    <string name="userdata_moved_title">Місце зберігання даних змінено</string>
+    <string name="userdata_moved_body">Збереження та інші дані переміщено до папки, яку можна відкрити у файловому менеджері.\n\nНове місце: %1$s</string>
     <string name="pgm_saveShare_title">Поділитися даними збереження</string>
     <string name="pgm_saveOpenLocation_title">Відкрити розташування даних збереження</string>
     <string name="pgm_saveBackup_title">Відновити збереження гри з резервної копії</string>
@@ -1577,6 +1580,7 @@
     <string name="update_message">%1$s → %2$s (%3$s МБ)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">Вбудовані кнопки (AYN Thor тощо)</string>
     <string name="menu_resume">Повернутися до гри</string>
+    <string name="menu_companion_close">Закрити компаньйона</string>
     <string name="menu_save_slot">Зберегти стан (слот %1$d)</string>
     <string name="menu_load_slot">Завантажити стан (слот %1$d)</string>
     <string name="menu_slot_choose">Слот стану: %1$d</string>
@@ -1894,6 +1898,7 @@
     <string name="companion_write_summary">Головний перемикач дій пакетів компаньйона, що записують у гру. Для кожної гри також потрібен окремий дозвіл, а поточний стан зберігається перед першою зміною</string>
     <string name="companion_write_title">Дозволити пакетам змінювати ігри</string>
     <string name="panel_companion_map">Карта</string>
+    <string name="panel_companion_tab">Компаньйон</string>
     <string name="panel_companion_pack">Компаньйон</string>
     <string name="panel_companion_unavailable">Не вдалося показати компаньйона</string>
     <string name="pgm_cat_savedata">Save data</string>

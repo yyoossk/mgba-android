@@ -81,6 +81,7 @@
     <string name="saveedit_imported">« %1$s » importé</string>
     <string name="saveedit_checksum_ok">Somme de contrôle : correcte</string>
     <string name="saveedit_checksum_bad">Somme de contrôle : incorrecte. Elle sera corrigée lors de l\'application</string>
+    <string name="saveedit_blank_refused">Les données de sauvegarde sont vierges (effacées), rien n'a été enregistré</string>
     <string name="saveedit_download">Télécharger des plugins</string>
     <string name="saveedit_dl_language">Langue : %1$s</string>
     <string name="saveedit_dl_language_title">Langue</string>
@@ -1078,6 +1079,8 @@
     <string name="save_location_folder">La sauvegarde se trouve dans le même dossier que la ROM.\n\n%1$s</string>
     <string name="save_location_internal">La sauvegarde de ce jeu se trouve dans le stockage interne de l\'application, les applications de gestion de fichiers ne peuvent donc pas l\'ouvrir.\n\n%1$s</string>
     <string name="save_location_title">Emplacement des données de sauvegarde</string>
+    <string name="userdata_moved_title">Emplacement des données déplacé</string>
+    <string name="userdata_moved_body">Vos sauvegardes et autres données ont été déplacées vers un dossier que vous pouvez ouvrir avec un gestionnaire de fichiers.\n\nNouvel emplacement : %1$s</string>
     <string name="pgm_saveShare_title">Partager les données de sauvegarde</string>
     <string name="pgm_saveOpenLocation_title">Ouvrir l\'emplacement des données de sauvegarde</string>
     <string name="pgm_saveBackup_title">Restaurer la sauvegarde depuis une copie</string>
@@ -1577,6 +1580,7 @@
     <string name="update_message">%1$s → %2$s (%3$s Mo)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">Boutons intégrés (AYN Thor, etc.)</string>
     <string name="menu_resume">Reprendre</string>
+    <string name="menu_companion_close">Fermer le compagnon</string>
     <string name="menu_save_slot">Sauvegarder l’état (emplacement %1$d)</string>
     <string name="menu_load_slot">Charger l’état (emplacement %1$d)</string>
     <string name="menu_slot_choose">Emplacement : %1$d</string>
@@ -1894,6 +1898,7 @@
     <string name="companion_write_summary">Interrupteur principal pour les actions des packs compagnons qui écrivent dans le jeu. Chaque jeu a aussi besoin de sa propre autorisation, et l\'état actuel est enregistré avant le premier changement</string>
     <string name="companion_write_title">Autoriser les packs à modifier les jeux</string>
     <string name="panel_companion_map">Carte</string>
+    <string name="panel_companion_tab">Compagnon</string>
     <string name="panel_companion_pack">Compagnon</string>
     <string name="panel_companion_unavailable">Impossible d\'afficher le compagnon</string>
     <string name="pgm_cat_savedata">Save data</string>

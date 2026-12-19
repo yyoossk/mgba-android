@@ -81,6 +81,7 @@
     <string name="saveedit_imported">«%1$s» importado</string>
     <string name="saveedit_checksum_ok">Suma de verificación: correcta</string>
     <string name="saveedit_checksum_bad">Suma de verificación: no coincide. Se corregirá al aplicar los cambios</string>
+    <string name="saveedit_blank_refused">Los datos guardados están en blanco (borrados), no se guardó nada</string>
     <string name="saveedit_download">Descargar plugins</string>
     <string name="saveedit_dl_language">Idioma: %1$s</string>
     <string name="saveedit_dl_language_title">Idioma</string>
@@ -1078,6 +1079,8 @@
     <string name="save_location_folder">La partida guardada está en la misma carpeta que la ROM.\n\n%1$s</string>
     <string name="save_location_internal">La partida guardada de este juego está en el almacenamiento interno de la aplicación, por lo que las aplicaciones de gestión de archivos no pueden abrirla.\n\n%1$s</string>
     <string name="save_location_title">Ubicación de los datos guardados</string>
+    <string name="userdata_moved_title">Ubicación de los datos movida</string>
+    <string name="userdata_moved_body">Tus partidas guardadas y otros datos se movieron a una carpeta que puedes abrir con un administrador de archivos.\n\nNueva ubicación: %1$s</string>
     <string name="pgm_saveShare_title">Compartir datos guardados</string>
     <string name="pgm_saveOpenLocation_title">Abrir ubicación de los datos guardados</string>
     <string name="pgm_saveBackup_title">Restaurar partida guardada desde copia</string>
@@ -1577,6 +1580,7 @@
     <string name="update_message">%1$s → %2$s (%3$s MB)\n\n%4$s</string>
     <string name="pg_builtinPadLayout_title">Botones integrados (AYN Thor, etc.)</string>
     <string name="menu_resume">Volver al juego</string>
+    <string name="menu_companion_close">Cerrar compañero</string>
     <string name="menu_save_slot">Guardar estado (ranura %1$d)</string>
     <string name="menu_load_slot">Cargar estado (ranura %1$d)</string>
     <string name="menu_slot_choose">Ranura de estado: %1$d</string>
@@ -1894,6 +1898,7 @@
     <string name="companion_write_summary">Interruptor principal para las acciones de los paquetes complementarios que escriben en el juego. Cada juego también necesita su propio permiso, y el estado actual se guarda antes del primer cambio</string>
     <string name="companion_write_title">Permitir que los paquetes modifiquen los juegos</string>
     <string name="panel_companion_map">Mapa</string>
+    <string name="panel_companion_tab">Compañero</string>
     <string name="panel_companion_pack">Complemento</string>
     <string name="panel_companion_unavailable">No se pudo mostrar el complemento</string>
     <string name="pgm_cat_savedata">Save data</string>
