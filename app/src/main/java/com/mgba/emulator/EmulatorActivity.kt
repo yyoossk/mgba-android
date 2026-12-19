@@ -1726,6 +1726,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
      * 準備し直してから、そのコンパニオンを開く
      */
     private fun companionSelect(item: CompanionChoice.ChoiceItem) {
+        // 大きな ROM（32MB 超）ではコンパニオンを一切動かさない（利用者の確定指示 2026-12-19）
+        if (rom.length() > CompanionFiles.BIG_ROM_SIZE) return
         val key = GameConfig.gamePrefsName(store, romName)
         CompanionChoice.setChoice(this, key, item.choice)
         companionStartedFor = null
@@ -1745,6 +1747,13 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val key = GameConfig.gamePrefsName(store, name)
         if (companionStartedFor == key) return
         companionStop()
+        // 大きな ROM（32MB 超）ではコンパニオンを一切動かさない: 準備も監視も入力への関与もしない。
+        // 止める処理（companionStop）より後に置くのは、カートリッジ差し替えで大きな ROM へ
+        // 移ったとき、前のゲームのコンパニオンが動き続けないようにするため
+        if (romFile.length() > CompanionFiles.BIG_ROM_SIZE) {
+            panelScreen?.companionMode = null
+            return
+        }
         companionStartedFor = key
         panelScreen?.companionMode = null
         // GBA DS 型：プロファイルをエンジンへ渡して第2コアを起こす（使う分はコンパニオンの選択に従う）
@@ -1993,8 +2002,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         // プロファイル／GBADuo 型のパック／PokeDaisy 型のデータ）と取り込んだ分だけ
         val saveKey = GameConfig.gamePrefsName(store, romName)
         val dual = DualScreen.hasSecondScreen(this)
-        val companionChoices = if (dual) CompanionChoice.choices(this, saveKey) else emptyList()
-        val companionChoice = if (dual) CompanionChoice.choice(this, saveKey) else ""
+        // 大きな ROM（32MB 超）では「コンパニオン」項目自体を出さない
+        val bigRom = rom.length() > CompanionFiles.BIG_ROM_SIZE
+        val companionChoices = if (dual && !bigRom) CompanionChoice.choices(this, saveKey) else emptyList()
+        val companionChoice = if (dual && !bigRom) CompanionChoice.choice(this, saveKey) else ""
         return PanelConfig(
             items = ownItems ?: PanelItems.load(g),
             longPress = if (ownLong != null) PanelItems.parseLong(ownLong) else PanelItems.loadLong(g),

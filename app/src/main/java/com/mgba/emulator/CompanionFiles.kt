@@ -31,6 +31,19 @@ object CompanionFiles {
     private const val WEEK = 7L * 24 * 3600 * 1000
     private const val DAY = 24L * 3600 * 1000
 
+    /** コンパニオンを一切関わらせない ROM の大きさ（これを超えるものが対象） */
+    const val BIG_ROM_SIZE = 32L * 1024 * 1024
+
+    /** ROM の大きさ（バイト）。ファイルはそのまま、フォルダの ROM はプロバイダへ聞く。取れなければ -1 */
+    fun romSize(context: Context, e: RomStore.RomEntry): Long =
+        e.file?.length() ?: e.uri?.let { Folders.fileSize(context, it) } ?: -1L
+
+    /**
+     * 32MB を超える大きな ROM か。この大きさの ROM ではコンパニオンを一切動かさない
+     * （利用者の確定指示 2026-12-19）。大きさが取れないときは小さいものとして扱う
+     */
+    fun isBigRom(context: Context, e: RomStore.RomEntry): Boolean = romSize(context, e) > BIG_ROM_SIZE
+
     fun baseDir(context: Context) = UserData.dir(context, "companion")
     private fun indexDir(context: Context) = File(baseDir(context), "index").apply { mkdirs() }
     fun romDir(context: Context, saveKey: String) = File(File(baseDir(context), "rom"), saveKey).apply { mkdirs() }
@@ -169,6 +182,8 @@ object CompanionFiles {
      */
     @Synchronized
     fun resolve(context: Context, e: RomStore.RomEntry, force: Boolean = false): Set<String> {
+        // 大きな ROM（32MB 超）にはコンパニオンを一切関わらせない: 解決も取得もせず「無し」を返す
+        if (isBigRom(context, e)) return emptySet()
         val key = saveKey(context, e)
         val dir = romDir(context, key)
         val stamp = File(dir, "resolved.stamp")

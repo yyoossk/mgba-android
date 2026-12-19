@@ -20,6 +20,7 @@
 #include <math.h>
 #include <time.h>
 #include <pthread.h>
+#include <sys/stat.h>
 #include "lua.h"
 #include "lauxlib.h"
 #include "lualib.h"
@@ -3152,6 +3153,18 @@ static bool compLivePicture(const void* state) {
 	return true;
 }
 
+/* ---------- 大きな ROM の門番 ----------
+ * 32MiB を超える ROM ではコンパニオンを一切動かさない（利用者の確定指示 2026-12-19）。
+ * アプリ側の門番が将来外れても効くよう、ネイティブの入口でも同じ条件で遮断する。
+ * 判定は本体コアに読み込まれている ROM の大きさで行う */
+#define COMP_BIG_ROM_LIMIT ((size_t) 32 * 1024 * 1024)
+
+/* 本体コアの ROM が 32MiB を超えるか。coreLock を持っているか、
+ * 本体コアが差し替わらない文脈（フレーム実行中）で呼ぶこと */
+static bool compMainRomBig(void) {
+	return core && core->romSize && core->romSize(core) > COMP_BIG_ROM_LIMIT;
+}
+
 /* ---------- 監視スレッド ---------- */
 static bool compShowingLogo = false;
 static bool compLogoLatched = false;
@@ -3160,7 +3173,7 @@ static void* compCopyMainState(size_t* outSize) {
 	void* state = NULL;
 	size_t stateSize = 0;
 	pthread_mutex_lock(&coreLock);
-	if (core && core->platform(core) == mPLATFORM_GBA) {
+	if (core && core->platform(core) == mPLATFORM_GBA && !compMainRomBig()) {
 		stateSize = core->stateSize(core);
 		state = malloc(stateSize);
 		if (state && !core->saveState(core, state)) { free(state); state = NULL; }
@@ -3376,6 +3389,16 @@ JNIEXPORT jboolean JNICALL JNI_FN(companionMapStart)(JNIEnv* env, jclass clazz, 
 	(void) clazz;
 	char* romPath = dupString(env, jRomPath);
 	char* wire = dupString(env, jWire);
+	/* 大きな ROM（32MiB 超）では第2コアも監視スレッドも起こさない */
+	if (romPath) {
+		struct stat compSt;
+		if (stat(romPath, &compSt) == 0 && compSt.st_size > (off_t) COMP_BIG_ROM_LIMIT) {
+			compMapStopLocked();
+			free(romPath);
+			free(wire);
+			return JNI_FALSE;
+		}
+	}
 	compMapStopLocked();
 	bool ok = false;
 	if (romPath && wire) {
@@ -3603,7 +3626,7 @@ JNIEXPORT jbyteArray JNICALL JNI_FN(companionDaisyRead)(JNIEnv* env, jclass claz
 	jbyte* buf = (*env)->GetByteArrayElements(env, arr, NULL);
 	if (!buf) return NULL;
 	pthread_mutex_lock(&coreLock);
-	if (core) {
+	if (core && !compMainRomBig()) {
 		uint32_t addr = (uint32_t) jAddr;
 		for (jint i = 0; i < jLen; ++i) buf[i] = (jbyte) core->rawRead8(core, addr + (uint32_t) i, (int) jSegment);
 	} else {
@@ -3746,6 +3769,8 @@ static atomic_uint compDaisyScriptKeys = 0;
 static atomic_bool compDaisyScriptExclusive = false;
 
 static unsigned compDaisyKeys(unsigned raw) {
+	/* 大きな ROM（32MiB 超）では合流も排他もせず、そのまま通す */
+	if (compMainRomBig()) return raw;
 	unsigned script = atomic_load(&compDaisyScriptKeys);
 	if (atomic_load(&compDaisyScriptExclusive)) return script;
 	return raw | script;
@@ -3768,7 +3793,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(companionDaisyActionBegin)(JNIEnv* env, jclass
 	(void) env; (void) clazz;
 	if (compDaisyActionHeld) return JNI_TRUE;
 	pthread_mutex_lock(&coreLock);
-	if (!core) {
+	if (!core || compMainRomBig()) {
 		pthread_mutex_unlock(&coreLock);
 		return JNI_FALSE;
 	}
@@ -3864,6 +3889,12 @@ JNIEXPORT jboolean JNICALL JNI_FN(companionDaisyWrite)(JNIEnv* env, jclass clazz
 
 JNIEXPORT void JNICALL JNI_FN(companionDaisySetScriptKeys)(JNIEnv* env, jclass clazz, jint bits, jboolean exclusive) {
 	(void) env; (void) clazz;
+	/* 大きな ROM（32MiB 超）ではスクリプト入力を持たない */
+	if (compMainRomBig()) {
+		atomic_store(&compDaisyScriptKeys, 0);
+		atomic_store(&compDaisyScriptExclusive, false);
+		return;
+	}
 	atomic_store(&compDaisyScriptKeys, (unsigned) bits);
 	atomic_store(&compDaisyScriptExclusive, exclusive == JNI_TRUE);
 }
@@ -4799,6 +4830,17 @@ JNIEXPORT jboolean JNICALL JNI_FN(companionPackLoad)(JNIEnv* env, jclass clazz, 
 	char* variant = dupString(env, jVariant);
 	compPackUnloadLocked();
 	compPackError[0] = 0;
+	/* 大きな ROM（32MiB 超）ではパックを読み込まない */
+	pthread_mutex_lock(&coreLock);
+	bool compBigRom = compMainRomBig();
+	pthread_mutex_unlock(&coreLock);
+	if (compBigRom) {
+		free(dir);
+		free(script);
+		free(code);
+		free(variant);
+		return JNI_FALSE;
+	}
 	bool ok = false;
 	if (dir && script) {
 		snprintf(compPackDir, sizeof(compPackDir), "%s", dir);

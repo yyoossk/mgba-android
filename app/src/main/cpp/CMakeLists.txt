@@ -71,6 +71,7 @@ mgba_patch_pokehack(${MGBA_DIR})
 mgba_patch_sensors(${MGBA_DIR}) # モーションセンサー：コア側の消費を参照実装のモデルへ（GBARecomp / GBE+）
 if(NOT MGBA_DEV)
 	mgba_patch_uart(${MGBA_DIR})
+	mgba_patch_celioclock(${MGBA_DIR}) # 安定版だけ：celio 方式の CPU オーバークロック（Thumb 側の 1 行。ほかは backport 側）
 endif()
 if(MGBA_DEV)
 	mgba_patch_rombank(${MGBA_DIR}) # 開発版：64MiB / 128MiB の ROM と Flash のセーブ拡張・追加 RAM（安定版は backport 側）

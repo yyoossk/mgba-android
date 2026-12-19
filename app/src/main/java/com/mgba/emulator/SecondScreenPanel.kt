@@ -307,6 +307,8 @@ private class PanelPresentation(
     private var pageHolder: FrameLayout? = null
     /** コンパニオン表示（マップ/パック）の置き場所。ページの上に重ね、ロックの覆いより下 */
     private var companionHolder: FrameLayout? = null
+    /** パネルの土台の列（コンパニオンの全画面表示中は余白を無くし、下画面いっぱいに使う） */
+    private var panelCol: LinearLayout? = null
     private var companionMapImage: ImageView? = null
     /** 画面側から受け取って付けているパックの View（閉じるときに外す） */
     private var attachedPackView: View? = null
@@ -522,6 +524,7 @@ private class PanelPresentation(
             setPadding(px(12), px(12), px(12), px(12))
             setBackgroundColor(colorBg)
         }
+        panelCol = col
         // 状態表示の帯（全ページ共通で常に出す）
         val status = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -921,30 +924,22 @@ private class PanelPresentation(
         holderC.removeAllViews()
         val mode = getCompanionMode()
         // コンパニオンを開いている間は全画面表示にする：状態表示の帯とタブの段を隠し、
-        // 下画面の全部をコンパニオンに使う。閉じたら帯とタブを戻す
+        // 土台の余白も無くして、下画面の全部をコンパニオンの中身だけで使う。
+        // 閉じたら帯とタブと余白を戻す
         val full = mode != null
         statusBar?.visibility = if (full) View.GONE else View.VISIBLE
         tabScroll?.visibility = if (full) View.GONE else View.VISIBLE
+        val pad = if (full) 0 else px(12)
+        panelCol?.setPadding(pad, pad, pad, pad)
         companionBtn?.let { styleTab(it, full || chooserShown) }
         if (mode == null) {
             holderC.visibility = View.GONE
             return
         }
         holderC.visibility = View.VISIBLE
-        val col = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(px(12), px(12), px(12), px(12))
-        }
-        val back = Button(context).apply {
-            text = context.getString(R.string.panel_to_panel)
-            styleSmallButton(this)
-            setOnClickListener {
-                setCompanionMode(null)
-                links.onCompanionMode(null)
-                applyCompanionMode()
-            }
-        }
-        col.addView(back, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(56)).apply { bottomMargin = px(8) })
+        // 全画面表示の中には閉じる操作を置かない。解除は上の画面のゲーム中の
+        // メニューの項目（コンパニオン表示中だけ出る）だけで行う（2026-12-19 のユーザー指示）
+        val fullParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         when (mode) {
             "map" -> {
                 val iv = ImageView(context).apply {
@@ -953,20 +948,16 @@ private class PanelPresentation(
                     setOnClickListener { links.mapToggle() }
                 }
                 companionMapImage = iv
-                col.addView(iv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+                holderC.addView(iv, fullParams)
             }
             "pack" -> {
                 val pv = links.packView()
                 if (pv != null) {
                     (pv.parent as? ViewGroup)?.removeView(pv)
                     attachedPackView = pv
-                    col.addView(pv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+                    holderC.addView(pv, fullParams)
                 } else {
-                    col.addView(TextView(context).apply {
-                        text = context.getString(R.string.panel_companion_unavailable)
-                        setTextColor(colorSub)
-                        textSize = 15f
-                    })
+                    holderC.addView(unavailableText(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
                 }
             }
             "daisy" -> {
@@ -974,18 +965,20 @@ private class PanelPresentation(
                 if (dv != null) {
                     (dv.parent as? ViewGroup)?.removeView(dv)
                     attachedDaisyView = dv
-                    col.addView(dv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+                    holderC.addView(dv, fullParams)
                 } else {
-                    col.addView(TextView(context).apply {
-                        text = context.getString(R.string.panel_companion_unavailable)
-                        setTextColor(colorSub)
-                        textSize = 15f
-                    })
+                    holderC.addView(unavailableText(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
                 }
             }
         }
-        holderC.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         handler.post(companionTicker)
+    }
+
+    /** コンパニオンの準備がまだ出来ていないときの表示（全画面の中央に出す） */
+    private fun unavailableText(): TextView = TextView(context).apply {
+        text = context.getString(R.string.panel_companion_unavailable)
+        setTextColor(colorSub)
+        textSize = 15f
     }
 
     /** 行内のラベルが 15sp で必要とする高さ（最大 3 行ぶん＋上下の余白）。収まる場合は 0（底上げなし） */

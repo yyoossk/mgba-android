@@ -174,6 +174,19 @@ function(mgba_patch_overclock MGBA_SRC_DIR)
 		"	extern int mgbaAndroidClockPct@SC@\n	if (video->p->cpu->executionState != SM83_CORE_FETCH && mgbaAndroidClockPct <= 100) {\n		mTimingSchedule(timing, &video->frameEvent,")
 endfunction()
 
+# celio 方式の CPU オーバークロック（命令にかかるサイクルを 1/N に数える）を安定版だけに使う。
+#   ARM 側の命令定義マクロと arm.h・gba.h・gba.c・core.c・arm.c は backport/ の写し側で入れてある。
+#   ここでは写しのない Thumb 側（src/arm/isa-thumb.c）の命令定義マクロ 1 か所だけを書き換える
+#   （cpu->cycles += currentCycles; はこのファイルに 1 か所だけ）。
+#   効かせるかどうかは GBASetOverclock（backport の gba.c）が「32MiB を超える ROM のときだけ」に
+#   絞っており、通常の ROM では overclockShift が 0 のままでマクロ自体が何もしない
+function(mgba_patch_celioclock MGBA_SRC_DIR)
+	mgba_replace_source(${MGBA_SRC_DIR} "src/arm/isa-thumb.c" "arm_isa_thumb_celioclock.c"
+		"cpu->cycles += currentCycles@SC@"
+		"ARM_OVERCLOCK_CYCLES(cpu, currentCycles)@SC@ \\
+		cpu->cycles += currentCycles@SC@")
+endfunction()
+
 # スプライトの 1 行あたりの数の上限をなくす（見た目だけ。ゲームの動きのタイミングは変えない）
 #   GB：描く側（ソフトウェア描画）だけ 40 個まで並べる。GBA：1 行の OBJ の処理時間の上限をなくす
 function(mgba_patch_sprites MGBA_SRC_DIR)

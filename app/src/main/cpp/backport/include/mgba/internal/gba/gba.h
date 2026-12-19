@@ -125,6 +125,8 @@ struct GBA {
 	bool debug;
 	char debugString[0x100];
 	GBADebugFlags debugFlags;
+
+	int overclock; // CPU overclock: 1/2/4/8, 0 = default (2, only for ROMs larger than 32MiB)
 };
 
 struct GBACartridge {
@@ -146,6 +148,7 @@ void GBACreate(struct GBA* gba);
 void GBADestroy(struct GBA* gba);
 
 void GBAReset(struct ARMCore* cpu);
+void GBASetOverclock(struct GBA* gba, int mul);
 void GBASkipBIOS(struct GBA* gba);
 
 void GBARaiseIRQ(struct GBA* gba, enum GBAIRQ irq, uint32_t cyclesLate);

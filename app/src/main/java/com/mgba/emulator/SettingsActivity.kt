@@ -3047,6 +3047,12 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
             findPreference<androidx.preference.PreferenceCategory>("companionCat")?.isVisible = false
             return
         }
+        // 大きな ROM（32MB 超）ではコンパニオンを一切関わらせないので、専用項目ごと出さない
+        val romEntry = store.listRoms().firstOrNull { it.name == romName }
+        if (romEntry != null && CompanionFiles.isBigRom(ctx, romEntry)) {
+            findPreference<androidx.preference.PreferenceCategory>("companionCat")?.isVisible = false
+            return
+        }
         val key = GameConfig.gamePrefsName(store, romName)
         val mapPref = findPreference<Preference>("companionMapInfo")
         val packPref = findPreference<Preference>("companionPackInfo")

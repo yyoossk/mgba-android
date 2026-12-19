@@ -132,7 +132,9 @@ object CartColors {
      * 必要になったときに判定し直させる。自分で選んだ色（cartColor:）は消さない。
      * 直しが増えるたびに番号付きの消去を 1 つ足す（2 回目はポケットカメラの判定追加のため、
      * 3 回目は特殊カートリッジの判定追加のため、4 回目はポケットモンスター緑の判定追加のため、
-     * 5 回目はロックマンエグゼ4の色付きを日本版だけにしたため）
+     * 5 回目はロックマンエグゼ4の色付きを日本版だけにしたため、6 回目はポケットモンスター緑の
+     * 判定の取り消しのため。元の緑は赤・青と同じく日本版はグレーで、緑カートリッジになるのは
+     * フルカラーのラベル紐付けだけ）
      */
     fun resetAutoOnce(p: SharedPreferences) {
         if (!p.getBoolean("cartAutoReset1", false)) {
@@ -159,6 +161,11 @@ object CartColors {
             val ed = p.edit()
             for (k in p.all.keys) if (k.startsWith("cartAuto:")) ed.remove(k)
             ed.putBoolean("cartAutoReset5", true).apply()
+        }
+        if (!p.getBoolean("cartAutoReset6", false)) {
+            val ed = p.edit()
+            for (k in p.all.keys) if (k.startsWith("cartAuto:")) ed.remove(k)
+            ed.putBoolean("cartAutoReset6", true).apply()
         }
     }
 
@@ -264,10 +271,12 @@ object CartColors {
             title.startsWith("POKEMON RED") -> return if (japan) "gb_gray" else "gb_red"
             // 名前の欄が 11 文字の形（新しいヘッダー。0x13F からゲームコードが入る）では、
             // 12 文字以上の名前は途中で切れて 16 文字の照合に当たらない（金・銀は
-            // POKEMON_GLD の形で最初から見ている）。青・黄・緑も先頭 11 文字で見る
+            // POKEMON_GLD の形で最初から見ている）。青・黄・緑も先頭 11 文字で見る。
+            // 緑も赤・青・黄と同じ形で、日本版はグレー。元の緑を緑カートリッジにする
+            // 判定は無く、緑になるのはフルカラーのラベル紐付け（colorWithLabel）だけ
             title.startsWith("POKEMON BLUE") || t11.startsWith("POKEMON BLU") -> return if (japan) "gb_gray" else "gb_blue"
             title.startsWith("POKEMON YELLOW") || t11.startsWith("POKEMON YEL") -> return if (japan) "gb_gray" else "gb_yellow"
-            title.startsWith("POKEMON GREEN") || t11.startsWith("POKEMON GRE") -> return "gb_green"
+            title.startsWith("POKEMON GREEN") || t11.startsWith("POKEMON GRE") -> return if (japan) "gb_gray" else "gb_green"
             title.startsWith("POKECARD") -> return "gb_black"
             title.startsWith("POKEMONPINB") || title.startsWith("POKEMON PINBALL") || title.startsWith("POKEMONPINBALL") || title.startsWith("POKEPINBALL") -> return if (japan) "gb_rumble_yellow" else "gb_rumble" // ポケモンピンボール（実物の名前は全地域 POKEMONPINB。電池で振動する大きい殻で、日本版は黄色・海外版は黒）
             title.startsWith("KIRBY TNT") || title.startsWith("KORO") -> return "gb_tilt_pink" // コロコロカービィ（種別 0x22 で先に判定される。ここは予備）
