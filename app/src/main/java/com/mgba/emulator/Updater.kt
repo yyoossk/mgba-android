@@ -27,6 +27,9 @@ import java.security.MessageDigest
  *   門番も失敗記録も残さない。手動の「今すぐ確かめる」はどの回線でも確かめる）
  * - 新しければ裏でダウンロード（設定で Wi-Fi のときだけにできる）→「更新する」で入れる
  * - 裏ダウンロードの進み具合は一覧の細い帯に出し、帯から止められる（項目3）
+ * - ダウンロードの実行は画面から切り離して Updater 側で 1 本だけ走らせる
+ *   （自動・手動で共用）。画面が回転で作り直されても最後まで続き、進捗の表示は
+ *   新しい画面が状態から描き直し、完了の知らせはそのとき前面にある画面へ届ける
  * - チェックの結論（日時・最新／あり／失敗）は記録し、設定の「前回の確認」に出す（項目4）
  * - 確かめるのに失敗したときは「確かめた時刻」を進めない（次に起動・再開したときにやり直す。
  *   前は失敗しても 6 時間あける決まりだったので、失敗が続くと何も出ないままになっていた）
@@ -41,7 +44,9 @@ object Updater {
     private const val INTERVAL_MS = 6L * 3600 * 1000
     private const val ACTION_STATUS = "com.mgba.emulator.UPDATE_STATUS"
 
-    class Release(val number: Int, val apkUrl: String, val size: Long, val notes: String, val version: String)
+    /** [sha256] は GitHub が返すアセットの照合値（16進）。取れない経路では空で、
+     *  その場合は中身の照合はせず長さの照合までになる */
+    class Release(val number: Int, val apkUrl: String, val size: Long, val notes: String, val version: String, val sha256: String = "")
 
     val buildNumber: Int get() = BuildConfig.BUILD_NUMBER
     /** 表示用の版の名前（例：v1.0.0） */
@@ -59,26 +64,246 @@ object Updater {
 
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
-    // ---- 裏ダウンロードの進み具合（項目3：一覧の細い帯に出す） ----
-    /** 裏ダウンロードの状態。active の間だけ帯を出す。pct は 0〜100 */
-    class BgState(val active: Boolean, val number: Int, val pct: Int)
+    // ---- ダウンロードの実行と状態（自動・手動で共用し、画面から切り離す） ----
+    /** ダウンロードの状態。active の間だけ帯を出す。pct は 0〜100。
+     *  manual は手動のダウンロード（進捗ダイアログを出す方）の印で、
+     *  画面が作り直されたときにダイアログを出し直すために使う */
+    class BgState(val active: Boolean, val number: Int, val pct: Int, val manual: Boolean = false)
     @Volatile private var bg = BgState(false, 0, -1)
-    private val bgCancel = java.util.concurrent.atomic.AtomicBoolean(false)
     private val bgListeners = ArrayList<() -> Unit>()
 
     fun bgState(): BgState = bg
     fun addBgListener(l: () -> Unit) { synchronized(bgListeners) { if (l !in bgListeners) bgListeners += l } }
     fun removeBgListener(l: () -> Unit) { synchronized(bgListeners) { bgListeners -= l } }
 
-    private fun setBg(active: Boolean, number: Int, pct: Int) {
-        bg = BgState(active, number, pct)
+    private fun setBg(active: Boolean, number: Int, pct: Int, manual: Boolean = false) {
+        bg = BgState(active, number, pct, manual)
         val ls = synchronized(bgListeners) { bgListeners.toList() }
         if (ls.isNotEmpty()) mainHandler.post { for (l in ls) runCatching { l() } }
     }
 
-    /** 一覧の帯の「キャンセル」：裏ダウンロードを止める。.part は続き用に残り、
-     *  「確かめた時刻」は進めない（取り消しはチェックの結論ではないため） */
-    fun cancelBackgroundDownload() { bgCancel.set(true) }
+    // ダウンロードの実行は Updater 側の直列の糸に寄せ、画面（Activity）には持たせない。
+    // 同時に走るのは 1 本だけ：自動の裏ダウンロードと手動ダウンロードが同じ .part に
+    // 同時に書くとファイルが壊れ、終わったはずの大きさでも中身が別物になって、
+    // 入れる段階で「更新できませんでした」になっていた（完了の判定も、自分の
+    // 数えた量だけで実ファイルを見ていなかった）。
+    // 画面が回転で作り直されても、糸と状態はこのオブジェクト側に残るので、
+    // ダウンロードは最後まで続き、表示は新しい画面が状態から描き直す。
+    private val dlExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "mgba-update-dl").apply { isDaemon = true }
+    }
+    private val dlLock = Any()
+    /** 実行中の世代。新しいダウンロードを始める・差し替えるときに進める。
+     *  古い世代の糸は、次の塊の確認で差し替えられたと知って止まり、
+     *  状態・結果・完成処理には触らない。dlLock で守る */
+    private var dlGen = 0
+    /** いま落としている版（0 = 落としていない）。dlLock で守る */
+    private var dlNumber = 0
+    /** いまのダウンロードの終わり方：true = 手動（終わったらそのまま入れる）、
+     *  false = 自動（終わったら入れるか聞く）。dlLock で守る */
+    private var dlInstallDirectly = false
+    /** 利用者がキャンセルした印（いまの世代に対して）。dlLock で守る */
+    private var dlUserCancel = false
+    /** キャンセルで止まりかけたところへ、同じ版の新しい希望（合流）が来た印。
+     *  既に止まってしまった場合は、完了側で立て直して合流した側の要求を落とさない。
+     *  dlLock で守る */
+    private var dlAttachAfterCancel = false
+    /** いま開いている接続（キャンセルで読み取りを止めるために持つ） */
+    @Volatile private var dlConn: DlCore.Conn? = null
+    /** 終わったダウンロードの結果（出す画面が無い間だけ保持し、次の画面の再開で出す） */
+    private class DlDone(val rel: Release, val installDirectly: Boolean, val error: String?)
+    @Volatile private var dlDone: DlDone? = null
+
+    /** ダウンロードのキャンセル（帯・ダイアログ共通）：いまの世代を止める。
+     *  .part は続き用に残り、「確かめた時刻」は進めない
+     *  （取り消しはチェックの結論ではないため） */
+    fun cancelBackgroundDownload() {
+        synchronized(dlLock) { dlUserCancel = true }
+        dlConn?.close() // 読み取り待ちをほどく（次の塊まで待たない）
+    }
+
+    // ---- 前面の画面の追跡と、終わったダウンロードの届け ----
+    /** いま前面（RESUMED）にある画面。ダウンロードの完了は、始めた画面ではなく
+     *  そのとき前面にある画面へ届ける（始めた画面は回転で消えていることがある） */
+    @Volatile private var frontActivity: java.lang.ref.WeakReference<Activity>? = null
+    @Volatile private var tracking = false
+
+    /** 前面の画面を追う登録（プロセスに 1 回だけ） */
+    private fun ensureTracking(c: Context) {
+        if (tracking) return
+        val app = c.applicationContext as? android.app.Application ?: return
+        synchronized(dlLock) {
+            if (tracking) return
+            tracking = true
+        }
+        app.registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
+            override fun onActivityResumed(a: Activity) {
+                frontActivity = java.lang.ref.WeakReference(a)
+                deliverDoneIfAny() // 保持していた結果があれば、この画面へ出す
+                reshowDlDialogIfNeeded(a) // 手動ダウンロード中ならダイアログを出し直す
+            }
+            override fun onActivityPaused(a: Activity) {
+                if (frontActivity?.get() === a) frontActivity = null
+            }
+            override fun onActivityCreated(a: Activity, b: android.os.Bundle?) = Unit
+            override fun onActivityStarted(a: Activity) = Unit
+            override fun onActivityStopped(a: Activity) = Unit
+            override fun onActivitySaveInstanceState(a: Activity, b: android.os.Bundle) = Unit
+            override fun onActivityDestroyed(a: Activity) = Unit
+        })
+    }
+
+    /** 更新の画面を出してよい画面か（ゲーム中などには出さない） */
+    private fun isUpdateHost(a: Activity) =
+        a is MainActivity || a is SettingsActivity || a is CartMenuActivity
+
+    /** 保持していたダウンロードの結果を、いま前面の画面へ届ける。
+     *  届け先が無い・ふさわしくない画面のときは保持に戻し、次の再開で出す */
+    private fun deliverDoneIfAny() {
+        val done = synchronized(dlLock) { val d = dlDone; if (d != null) dlDone = null; d } ?: return
+        val a = frontActivity?.get()
+        val state = (a as? androidx.lifecycle.LifecycleOwner)?.lifecycle?.currentState
+        val presentable = a != null && !a.isFinishing && !a.isDestroyed && isUpdateHost(a) &&
+            (state == null || state.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
+        if (!presentable) {
+            // 届け先が無い・ふさわしくない画面・まだ前面でないときは保持に戻し、
+            // 次の再開で出す（ここで落とすと、終わった知らせ自体が消えてしまう）
+            synchronized(dlLock) { if (dlDone == null) dlDone = done }
+            return
+        }
+        presentDone(a!!, done)
+    }
+
+    private fun presentDone(a: Activity, done: DlDone) {
+        val rel = done.rel
+        when {
+            // 手動の失敗は理由つきで知らせる。自動の失敗は、従来どおり
+            // 手動で落とす案内（offer）に切り替える
+            done.error != null ->
+                if (done.installDirectly) toast(a, a.getString(R.string.update_download_failed, done.error))
+                else offer(a, rel)
+            // 手動はそのまま入れる。自動は入れるか聞く
+            done.installDirectly -> install(a, apkFile(a, rel.number))
+            else -> { offeredReady = rel.number; offerInstall(a, rel.number, rel.notes) }
+        }
+    }
+
+    /** ダウンロードが終わったとき（ダウンロードの糸から呼ばれる）。
+     *  成功したら「用意できた」記録と「確かめた時刻」をここで確定させる：
+     *  出す画面が無くても結論は残り、保持した結果は次の画面の再開で届くし、
+     *  プロセスが作り直されても一覧へ戻ったときの既存の案内で出せる。
+     *  キャンセルは結論ではないので、記録も時刻も触らない */
+    private fun onDownloadDone(c: Context, rel: Release, installDirectly: Boolean, result: DlCore.Result) {
+        when (result) {
+            is DlCore.Result.Success -> {
+                prefs(c).edit().putInt("updateReady", rel.number)
+                    .putString("updateNotes", rel.notes).putString("updateVersion", rel.version).apply()
+                stampChecked(prefs(c))
+                synchronized(dlLock) { dlDone = DlDone(rel, installDirectly, null) }
+                mainHandler.post { deliverDoneIfAny() }
+            }
+            is DlCore.Result.Failed -> {
+                stampChecked(prefs(c))
+                synchronized(dlLock) { dlDone = DlDone(rel, installDirectly, result.message) }
+                mainHandler.post { deliverDoneIfAny() }
+            }
+            DlCore.Result.Cancelled -> Unit // .part は残る。何も出さない
+        }
+    }
+
+    /** ダウンロードを始める（自動・手動の共通入口）。同時に走るのは 1 本だけ。
+     *  同じ版が走っていれば合流する（手動の希望があれば、終わり方を
+     *  「そのまま入れる」に格上げする）。違う版が走っていれば古い方を差し替える
+     *  （古い世代は止まり、状態も結果も触らない）。
+     *  実行は applicationContext で行うので、始めた画面が回転で消えても最後まで続く */
+    fun startDownload(c: Context, rel: Release, installDirectly: Boolean) {
+        val appCtx = c.applicationContext
+        ensureTracking(appCtx)
+        var myGen = 0
+        synchronized(dlLock) {
+            if (dlNumber == rel.number) {
+                if (installDirectly) dlInstallDirectly = true // 合流：目的だけ格上げ
+                if (dlUserCancel) {
+                    // 止めかけたところへの新しい希望：止める印を戻す。
+                    // 既に止まってしまった場合は、完了側で立て直す
+                    dlUserCancel = false
+                    dlAttachAfterCancel = true
+                }
+                return
+            }
+            myGen = ++dlGen
+            dlNumber = rel.number
+            dlInstallDirectly = installDirectly
+            dlUserCancel = false
+            dlAttachAfterCancel = false
+            dlDone = null // 前の結果の保持は、新しいダウンロードで無効になる
+        }
+        downloading = rel.number // 掃除でこの版の .part を消さないための印（項目4）
+        setBg(true, rel.number, 0, installDirectly)
+        dlExecutor.execute {
+            var result: DlCore.Result
+            while (true) {
+                result = try {
+                    DlCore.transfer(
+                        part = File(apkFile(appCtx, rel.number).path + ".part"),
+                        dest = apkFile(appCtx, rel.number),
+                        expectedSize = rel.size,
+                        expectedSha256 = rel.sha256.ifEmpty { null },
+                        open = { from ->
+                            val cn = httpConn(rel.apkUrl, from)
+                            synchronized(dlLock) { if (dlGen == myGen) dlConn = cn }
+                            cn
+                        },
+                        shouldStop = { synchronized(dlLock) { dlGen != myGen || dlUserCancel } },
+                        progress = { pct ->
+                            // 差し替えられた世代の進捗は状態に出さない
+                            val manual = synchronized(dlLock) { if (dlGen == myGen) dlInstallDirectly else null }
+                            if (manual != null) setBg(true, rel.number, pct, manual)
+                        }
+                    )
+                } catch (e: Exception) {
+                    DlCore.Result.Failed(e.message ?: e.javaClass.simpleName)
+                }
+                // 終わりの判断は1回のロックでまとめて行う。キャンセルで止まった直後に
+                // 合流の希望が来ていたら、終わらせずにそのまま続ける（合流した側の
+                // 要求を落とさないため）。判断と後始末を分けると、その間に来た合流が
+                // 「実行中でも完了済みでもない」状態に落ちて消えてしまうため
+                val decision = synchronized(dlLock) {
+                    when {
+                        dlGen != myGen -> 0 // 差し替えられた側：何も触らない
+                        result is DlCore.Result.Cancelled && dlAttachAfterCancel -> {
+                            dlAttachAfterCancel = false
+                            1 // 合流の希望がある：終わらせずにもう一度回す
+                        }
+                        else -> { dlNumber = 0; dlConn = null; downloading = 0; 2 } // 自分が最後まで持った
+                    }
+                }
+                if (decision == 0) return@execute // 差し替えられた側は何も触らない
+                if (decision == 1) {
+                    setBg(true, rel.number, 0, synchronized(dlLock) { dlInstallDirectly })
+                    continue
+                }
+                break
+            }
+            val direct = synchronized(dlLock) { dlInstallDirectly }
+            setBg(false, 0, -1)
+            onDownloadDone(appCtx, rel, direct, result)
+        }
+    }
+
+    /** HttpURLConnection を DlCore の接続として開く（続きの Range 指定つき） */
+    private fun httpConn(url: String, from: Long): DlCore.Conn {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 15000
+        conn.readTimeout = 30000
+        if (from > 0) conn.setRequestProperty("Range", "bytes=$from-")
+        return object : DlCore.Conn {
+            override val code: Int get() = conn.responseCode
+            override val length: Long get() = conn.contentLengthLong
+            override val input: java.io.InputStream get() = conn.inputStream
+            override fun close() { runCatching { conn.disconnect() } }
+        }
+    }
 
     // ---- 前回のチェックの記録（項目4：設定の「前回の確認」に出す） ----
     const val CHECK_NONE = 0
@@ -184,7 +409,12 @@ object Updater {
                 val a = assets.getJSONObject(i)
                 if (a.optString("name") == assetName) {
                     val notes = body.lines().filter { it.startsWith("- ") }.take(15).joinToString("\n")
-                    return Release(n, a.optString("browser_download_url"), a.optLong("size"), notes, version)
+                    // digest は "sha256:<16進>" の形で返る。付いていない版では空のまま（照合なし）。
+                    // 形（64桁の16進）でない値は照合に使わない：そのまま渡すと照合が必ず
+                    // 失敗し、落とし直しても直らなくなってしまうため（長さの照合までになる）
+                    val digest = a.optString("digest").removePrefix("sha256:")
+                        .takeIf { it.matches(Regex("[0-9a-fA-F]{64}")) } ?: ""
+                    return Release(n, a.optString("browser_download_url"), a.optLong("size"), notes, version, digest)
                 }
             }
             throw java.io.IOException("asset $assetName not found in the latest release")
@@ -278,6 +508,7 @@ object Updater {
 
     /** 起動したとき・一覧へ戻ったとき：設定が入っていて、前に確かめてから 6 時間たっていれば確かめる */
     fun checkIfDue(activity: Activity) {
+        ensureTracking(activity)
         val p = prefs(activity)
         if (buildNumber <= 0 || busy || !p.getBoolean("updateAuto", true)) return
         val now = System.currentTimeMillis()
@@ -291,7 +522,8 @@ object Updater {
                 // ほかの自動の知らせと同じく、画面が前面（RESUMED）のときだけ出す。
                 // 前面でなければ offeredReady も立てないので、次の再開で出し直せる
                 val notes = p.getString("updateNotes", "") ?: ""
-                present(activity) { offeredReady = n; offerInstall(activity, n, notes) }
+                // 完了の届け（deliverDoneIfAny）と同時に出さないよう、出す直前にも確かめる
+                present(activity) { if (offeredReady != n) { offeredReady = n; offerInstall(activity, n, notes) } }
             }
             return
         }
@@ -318,7 +550,7 @@ object Updater {
                 val f = apkFile(activity, rel.number)
                 if (f.exists() && (rel.size <= 0 || f.length() == rel.size)) {
                     // ダウンロード済み：入れるか聞く
-                    present(activity) { stampChecked(p); offeredReady = rel.number; offerInstall(activity, rel.number, rel.notes) }
+                    present(activity) { stampChecked(p); if (offeredReady != rel.number) { offeredReady = rel.number; offerInstall(activity, rel.number, rel.notes) } }
                     return@Thread
                 }
                 val wifiOnly = p.getBoolean("updateWifiOnly", true)
@@ -327,24 +559,12 @@ object Updater {
                     return@Thread
                 }
                 // Wi-Fi のときは裏でダウンロードしてから知らせる。進み具合は一覧の帯に出し、
-                // 帯の「キャンセル」で止められる（項目3）。失敗したら、手動で落とす案内に切り替える
-                // （前は失敗しても黙って終わり、しかも時刻だけ進んでいたので、その後ずっと何も出なかった）
-                bgCancel.set(false)
-                setBg(true, rel.number, 0)
-                val dr = runCatching {
-                    download(activity, rel) { pct ->
-                        if (bgCancel.get()) throw java.io.InterruptedIOException("cancelled")
-                        setBg(true, rel.number, pct)
-                    }
-                }
-                setBg(false, 0, -1)
-                when {
-                    // 取り消しはチェックの結論ではない：時刻は進めず、何も出さない。
-                    // .part は download 側で残るので、次回は続きから落とせる
-                    bgCancel.get() -> Unit
-                    dr.isSuccess -> present(activity) { stampChecked(p); offeredReady = rel.number; offerInstall(activity, rel.number, rel.notes) }
-                    else -> present(activity) { stampChecked(p); offer(activity, rel) }
-                }
+                // 帯の「キャンセル」で止められる（項目3）。ダウンロードの実行と完了の届けは
+                // 共通の管理（startDownload）に寄せたので、この画面が回転で作り直されても
+                // ダウンロードは最後まで続き、結果（入れる確認）はそのとき前面にある画面へ届く。
+                // 失敗したら、手動で落とす案内に切り替える（完了側で offer へ倒す。
+                // 前は失敗しても黙って終わり、しかも時刻だけ進んでいたので、その後ずっと何も出なかった）
+                startDownload(activity, rel, installDirectly = false)
             } finally {
                 busy = false
             }
@@ -354,6 +574,7 @@ object Updater {
     /** 設定の「今すぐ確かめる」。裏の自動ダウンロード中でも確かめられ、必ず結果を出す
      *  （前は自動チェックの実行中フラグと共用だったため、その間は押しても何も起きなかった） */
     fun checkNow(activity: Activity) {
+        ensureTracking(activity)
         if (buildNumber <= 0) { toast(activity, activity.getString(R.string.update_local_build)); return }
         if (checkingNow) { toast(activity, activity.getString(R.string.update_checking)); return }
         checkingNow = true
@@ -428,103 +649,79 @@ object Updater {
             .show()
     }
 
+    /** 手動のダウンロード：進捗ダイアログを出し、終わったらそのまま入れる。
+     *  実行は共通の管理（startDownload）に寄せ、ダイアログは表示だけを担う。
+     *  画面が回転で作り直されても、ダウンロードは管理側で最後まで続き、
+     *  ダイアログは画面の再開時に出し直される（reshowDlDialogIfNeeded）。
+     *  終わった後の「入れる・失敗の知らせ」は、完了の届け（presentDone）が担う */
     private fun downloadWithProgress(activity: Activity, rel: Release) {
         val f = apkFile(activity, rel.number)
         if (f.exists() && (rel.size <= 0 || f.length() == rel.size)) { install(activity, f); return }
+        startDownload(activity, rel, installDirectly = true)
+        showDlDialog(activity)
+    }
+
+    /** 出している進捗ダイアログと、その画面（別の画面へ移ったら閉じて移す） */
+    private var dlDialog: androidx.appcompat.app.AlertDialog? = null
+    private var dlDialogOwner: java.lang.ref.WeakReference<Activity>? = null
+
+    /** 手動ダウンロードの進捗ダイアログ（表示だけ）。
+     *  状態の通知で進み具合を合わせ、終わったら閉じる。閉じた後のダイアログには
+     *  触らない（v1.0.22 の実機クラッシュの教訓：確認は isShowing と同じ
+     *  画面のスレッドで行う）。画面が破棄されていたら聞き手は自分で外れる */
+    private fun showDlDialog(activity: Activity) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        val s = bgState()
+        if (!s.active || !s.manual) return
+        val current = dlDialog
+        if (current != null && current.isShowing) {
+            if (dlDialogOwner?.get() === activity) return // この画面に既に出ている
+            runCatching { current.dismiss() } // 別の画面に出ていたら閉じて移す
+        }
         val bar = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             val pad = (20 * resources.displayMetrics.density).toInt()
             setPadding(pad, pad, pad, 0)
         }
-        // 取り消しは画面のスレッドで立て、ダウンロードのスレッドで読む（ただの変数だと見えないことがある）
-        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        val pct0 = s.pct.coerceIn(0, 100)
+        bar.progress = pct0
         val dlg = PadDialog(activity)
-            .setTitle(activity.getString(R.string.update_downloading, 0))
+            .setTitle(activity.getString(R.string.update_downloading, pct0))
             .setView(bar)
-            .setNegativeButton(android.R.string.cancel) { _, _ -> cancelled.set(true) }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> cancelBackgroundDownload() }
             .setCancelable(false)
             .show()
-        Thread {
-            val r = runCatching {
-                download(activity, rel) { pct ->
-                    if (cancelled.get()) throw java.io.InterruptedIOException()
-                    activity.runOnUiThread {
-                        // 閉じた後のダイアログには触らない。「キャンセル」で閉じた直後にも
-                        // 読み取り待ちだった塊の進捗が届くことがあり、その setTitle が
-                        // 「not attached to window manager」で落ちた（v1.0.22 の実機クラッシュ）。
-                        // 閉じる処理もこの進捗処理も同じ画面のスレッドで走るため、
-                        // isShowing の確認で食い止められる
-                        if (!dlg.isShowing || activity.isFinishing) return@runOnUiThread
-                        bar.progress = pct
-                        dlg.setTitle(activity.getString(R.string.update_downloading, pct))
-                    }
+        dlDialog = dlg
+        dlDialogOwner = java.lang.ref.WeakReference(activity)
+        val listener = object : () -> Unit {
+            override fun invoke() {
+                if (activity.isDestroyed) { removeBgListener(this); return }
+                val st = bgState()
+                if (!st.active) {
+                    removeBgListener(this)
+                    if (dlg.isShowing) runCatching { dlg.dismiss() }
+                    return
                 }
+                if (!dlg.isShowing || activity.isFinishing) return
+                val pct = st.pct.coerceIn(0, 100)
+                bar.progress = pct
+                dlg.setTitle(activity.getString(R.string.update_downloading, pct))
             }
-            activity.runOnUiThread {
-                runCatching { dlg.dismiss() }
-                // 終わっている・破棄済みの画面では続き（入れる・トースト）を出さない
-                if (cancelled.get() || activity.isFinishing || activity.isDestroyed) return@runOnUiThread
-                if (r.isSuccess) install(activity, f)
-                else toast(activity, activity.getString(R.string.update_download_failed, r.exceptionOrNull()?.message ?: ""))
-            }
-        }.apply { isDaemon = true }.start()
+        }
+        addBgListener(listener)
+        dlg.setOnDismissListener {
+            removeBgListener(listener)
+            if (dlDialog === dlg) { dlDialog = null; dlDialogOwner = null }
+        }
     }
 
-    /** ダウンロード（途中のファイルは .part。終わったら名前を変える）。
-     *  途中で終わっても .part は残し、次回は続きから落とす（前は毎回 0 からで、
-     *  アプリを閉じるたびに 190MB を落とし直していた） */
-    private fun download(c: Context, rel: Release, progress: (Int) -> Unit) {
-        val f = apkFile(c, rel.number)
-        if (f.exists() && (rel.size <= 0 || f.length() == rel.size)) return
-        downloading = rel.number // 掃除でこの版の .part を消さないための印（項目4）。終わったら finally で戻す
-        try {
-        val part = File(f.path + ".part")
-        // 古い版のファイルは消す（この版の .part は続きに使うので残す）
-        f.parentFile?.listFiles()?.forEach { if (it != f && it != part) it.delete() }
-        var resumeFrom = if (part.exists()) part.length() else 0L
-        if (rel.size > 0 && resumeFrom >= rel.size) { part.delete(); resumeFrom = 0L } // 大きさが合わない残りは捨てる
-        val conn = URL(rel.apkUrl).openConnection() as HttpURLConnection
-        conn.connectTimeout = 15000
-        conn.readTimeout = 30000
-        if (resumeFrom > 0) conn.setRequestProperty("Range", "bytes=$resumeFrom-")
-        try {
-            val code = conn.responseCode
-            // 続きが返ってきたときだけ足す。200 で全部返ってきたら最初から書く
-            val append = resumeFrom > 0 && code == 206
-            if (code != 200 && code != 206) throw java.io.IOException("HTTP $code")
-            val remaining = conn.contentLengthLong
-            val total = when {
-                append && remaining > 0 -> resumeFrom + remaining
-                remaining > 0 -> remaining
-                else -> rel.size
-            }
-            var done = if (append) resumeFrom else 0L
-            var lastPct = -1
-            conn.inputStream.use { input ->
-                java.io.FileOutputStream(part, append).use { out ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        out.write(buf, 0, n)
-                        done += n
-                        if (total > 0) {
-                            val pct = (done * 100 / total).toInt()
-                            if (pct != lastPct) { lastPct = pct; progress(pct) }
-                        }
-                    }
-                }
-            }
-            if (total > 0 && done != total) throw java.io.IOException("$done / $total")
-            if (!part.renameTo(f)) throw java.io.IOException("rename")
-        } finally {
-            conn.disconnect()
-            // .part は消さない（失敗したときの続きに使う）。成功時は名前を変えた後なので残っていない
-        }
-        prefs(c).edit().putInt("updateReady", rel.number).putString("updateNotes", rel.notes).putString("updateVersion", rel.version).apply()
-        } finally {
-            downloading = 0
-        }
+    /** 画面の再開時：手動ダウンロードの最中なら、進捗ダイアログを出し直す
+     *  （回転で画面が作り直されても、ダウンロード中であることが見え続けるように。
+     *  前面の追跡から呼ばれる） */
+    private fun reshowDlDialogIfNeeded(a: Activity) {
+        if (!isUpdateHost(a)) return
+        val s = bgState()
+        if (s.active && s.manual) showDlDialog(a)
     }
 
     /** 署名の鍵のかたまり（SHA-256）。読めなければ null */

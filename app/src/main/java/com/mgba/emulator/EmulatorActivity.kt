@@ -887,14 +887,14 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         loaded = NativeLib.loadGame(romToLoad.absolutePath, store.saveFile(romName).absolutePath, patches, keys, vals)
         setGameState(loading = false, playing = loaded)
         if (largeLoad) {
-            runOnUiThread { if (!isFinishing && !isDestroyed) finishCreateAfterLoad(romToLoad, brokenBackup) }
+            runOnUiThread { if (!isFinishing && !isDestroyed) finishCreateAfterLoad(romToLoad, brokenBackup, true) }
         } else {
-            finishCreateAfterLoad(romToLoad, brokenBackup)
+            finishCreateAfterLoad(romToLoad, brokenBackup, false)
         }
     }
 
     /** 読み込みのあとの用意（画面・コントローラー・続きの確認など）。必ず画面のスレッドで動く */
-    private fun finishCreateAfterLoad(romToLoad: File, brokenBackup: File?) {
+    private fun finishCreateAfterLoad(romToLoad: File, brokenBackup: File?, largeLoad: Boolean) {
         hideLoadProgressUi()
         if (!loaded) {
             Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
@@ -978,6 +978,19 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = showMenu(true) // 戻るキー＝キーで開いた
         })
+
+        // 大きな ROM は読み込みが別スレッドで、画面の onResume は読み込み完了より先に終わる。
+        // コアは読み込み直後は止まった状態（ネイティブの paused=true）で始まり、通常の ROM は
+        // onCreate の中で読み込みが終わるため onResume の「読み込めていたら再開する」で動き出すが、
+        // 大きな ROM ではその onResume が loaded=false のうちに通り過ぎてしまい、再開する場所が
+        // 無く、コアが止まったままになっていた（画面が出ず、キーもゲームに届かない）。
+        // ここで onResume と同じ条件で再開する。通常の ROM では largeLoad=false で何もしない
+        if (largeLoad && !menuOpen && !userPaused &&
+            lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+            NativeLib.setPaused(false)
+            setGameState(loading = false, playing = true)
+            ptSync() // 再開した他の経路（closeMenu 等）と同じく、プレイ時間の記録も合わせる
+        }
     }
 
     // 大きな ROM の読み込み中の進み具合（通常の ROM では何も用意しない・何も出さない）
