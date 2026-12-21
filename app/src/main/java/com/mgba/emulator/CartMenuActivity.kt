@@ -840,10 +840,14 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                 var entries: Map<String, RomStore.RomEntry>? = null
                 var lib: android.content.SharedPreferences? = null
                 val next = snapshot.map { g ->
-                    val p = labelFor(store, g.id)?.absolutePath
-                    if (p == g.labelPath) return@map g
+                    val lf = labelFor(store, g.id)
+                    val p = lf?.absolutePath
+                    val v = lf?.lastModified() ?: 0L
+                    // パスが同じでも、中身が差し替わっていれば（更新時刻が変われば）貼り替える。
+                    // 前はパスだけを見ていたので、同じ場所への保存し直しが再起動するまで反映されなかった
+                    if (p == g.labelPath && v == g.labelVer) return@map g
                     changed = true
-                    var ng = g.copy(labelPath = p)
+                    var ng = g.copy(labelPath = p, labelVer = v)
                     val e = (entries ?: store.listRoms().associateBy { it.name }.also { entries = it })[g.id]
                     if (e != null) {
                         val lp = lib ?: Library.prefs(applicationContext).also { lib = it }
@@ -891,7 +895,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                 val colsArr = o.optJSONArray("cols")
                 val cols = if (colsArr == null) emptyList() else List(colsArr.length()) { j -> colsArr.getString(j) }
                 CartMenuGame(o.getString("name"), o.getString("platform"), o.getString("color_id"),
-                    o.optString("label_path").ifEmpty { null }, o.getString("id"), o.optBoolean("fav", false),
+                    o.optString("label_path").ifEmpty { null }, o.optLong("label_ver", 0), o.getString("id"), o.optBoolean("fav", false),
                     o.optInt("color_argb", 0), cols)
             }
         }.getOrDefault(emptyList())
@@ -962,7 +966,9 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             }
             if (data.hasExtra(GameMenuActivity.RESULT_LABEL)) {
                 val store = runCatching { RomStore(applicationContext) }.getOrNull()
-                ng = ng.copy(labelPath = store?.let { labelFor(it, g.id) }?.absolutePath)
+                val lf = store?.let { labelFor(it, g.id) }
+                // パスだけでなく更新時刻も渡す（同じパスへ保存し直しただけでも、棚が読み直すように）
+                ng = ng.copy(labelPath = lf?.absolutePath, labelVer = lf?.lastModified() ?: 0L)
                 changed = true
             }
             if (data.hasExtra(GameMenuActivity.RESULT_TITLE)) {
@@ -1293,6 +1299,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                     // 専用メッシュの無い色 (ピンク等) を Godot 側が標準の殻に色掛けして出すための色そのもの
                     .put("color_argb", color.front)
                     .put("label_path", label?.absolutePath ?: "")
+                    .put("label_ver", label?.lastModified() ?: 0)
                     .put("fav", e.name in favs)
                     // コレクションモードの棚の絞り込み用（入っているコレクションの絞り込み id の並び）
                     .put("cols", JSONArray(colIds.map { "col:$it" }))

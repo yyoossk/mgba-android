@@ -313,10 +313,37 @@ object CartLabels {
         runCatching { missFile(store, romName).delete() }
     }
 
+    /** 本物の PNG か（先頭の印だけ見る） */
+    private fun isRealPng(f: File): Boolean = runCatching {
+        if (!f.isFile || f.length() < 8) return@runCatching false
+        val head = ByteArray(8)
+        val read = f.inputStream().use { s ->
+            var off = 0
+            while (off < head.size) { val n = s.read(head, off, head.size - off); if (n <= 0) break; off += n }
+            off
+        }
+        read == head.size && head.contentEquals(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
+    }.getOrDefault(false)
+
+    /**
+     * 自動のラベルとして使えるファイルがあるか。
+     * 3D のメニュー（Godot）は拡張子どおりの形式でないと読めないため、JPEG・WebP の
+     * まま .label.png に保存された古いファイル（PNG への直しを入れる前の版が残したもの）は、
+     * アプリ側（BitmapFactory）では読めてしまうのに棚では永遠に読めず、しかも「ある」扱いで
+     * 取り直しもされなかった。PNG でないものは消して、無いものとして扱う
+     */
+    private fun usableLabelFile(store: RomStore, romName: String): Boolean {
+        val f = BoxArt.labelFile(store, romName)
+        if (!f.exists()) return false
+        if (isRealPng(f)) return true
+        runCatching { f.delete() }
+        return false
+    }
+
     /** 自動で探しに行くか：まだ無くて、最近（7日以内）探して見つからなかったのでもない。
      *  個別設定で選んだ置き場のラベルがあるときも探しに行かない（その選択がカートリッジ表示に出る） */
     fun shouldTry(store: RomStore, romName: String): Boolean {
-        if (BoxArt.labelFile(store, romName).exists()) return false
+        if (usableLabelFile(store, romName)) return false
         if (RepoArt.hasChoiceLabel(store, romName)) return false
         val m = missFile(store, romName)
         return !m.exists() || System.currentTimeMillis() - m.lastModified() > WEEK
@@ -325,7 +352,7 @@ object CartLabels {
     /** ラベルを取ってきて保存する（裏のスレッドで呼ぶ）。取れたら true */
     fun fetch(context: Context, store: RomStore, e: RomStore.RomEntry): Boolean {
         val out = BoxArt.labelFile(store, e.name)
-        if (out.exists()) return true
+        if (usableLabelFile(store, e.name)) return true
         // 個別設定で選んだ置き場のラベルがあるときは、それがカートリッジ表示に出るので探し直さない
         if (RepoArt.hasChoiceLabel(store, e.name)) return true
         val ok = runCatching {

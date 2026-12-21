@@ -510,7 +510,7 @@ class MainActivity : AppCompatActivity() {
             val ok = BoxArt.setFromImage(applicationContext, store, entry.name, uri)
             runOnUiThread {
                 Toast.makeText(this, if (ok) R.string.boxart_set else R.string.border_no_image, Toast.LENGTH_SHORT).show()
-                if (ok) { adapter.notifyDataSetChanged(); boxMenu.refreshArt() }
+                if (ok) { adapter.notifyDataSetChanged(); boxMenu.refreshArt(); RecentGamesWidget.refresh(applicationContext) }
             }
         }
     }
@@ -2217,7 +2217,10 @@ class MainActivity : AppCompatActivity() {
                 if (box) ++got
                 if (box || label) runOnUiThread { adapter.notifyDataSetChanged(); boxMenu.refreshArt() }
             }
-            runOnUiThread { Toast.makeText(this, getString(R.string.boxart_done, got, list.size), Toast.LENGTH_LONG).show() }
+            runOnUiThread {
+                Toast.makeText(this, getString(R.string.boxart_done, got, list.size), Toast.LENGTH_LONG).show()
+                if (got > 0) RecentGamesWidget.refresh(applicationContext)
+            }
         }
     }
 
@@ -2250,7 +2253,7 @@ class MainActivity : AppCompatActivity() {
                 if (runCatching { RepoArt.candidateThumb(c, f) }.getOrDefault(false)) repoGot += c to f
             }
             fun done(ok: Boolean) = runOnUiThread {
-                if (ok) { adapter.notifyDataSetChanged(); boxMenu.refreshArt() }
+                if (ok) { adapter.notifyDataSetChanged(); boxMenu.refreshArt(); RecentGamesWidget.refresh(applicationContext) }
                 Toast.makeText(this, getString(R.string.boxart_done, if (ok) 1 else 0, 1), Toast.LENGTH_LONG).show()
             }
             when {
@@ -2297,7 +2300,7 @@ class MainActivity : AppCompatActivity() {
             val ok = bytes != null && BoxArt.saveFetched(applicationContext, store, entry, bytes)
             runOnUiThread {
                 if (ok) {
-                    adapter.notifyDataSetChanged(); boxMenu.refreshArt()
+                    adapter.notifyDataSetChanged(); boxMenu.refreshArt(); RecentGamesWidget.refresh(applicationContext)
                     Toast.makeText(this, getString(R.string.boxart_done, 1, 1), Toast.LENGTH_LONG).show()
                 } else {
                     Toast.makeText(this, R.string.art_url_failed, Toast.LENGTH_LONG).show()

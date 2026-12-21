@@ -18,6 +18,10 @@ import java.io.InputStream
  *   合わなければ .part ごと消して失敗にする（壊れた残りから続きを落としても直らない）
  * - 大きさが分かっている版では、名前を変えた後の実ファイルも確かめ、
  *   合わなければ完成品を消して失敗にする（壊れた完成品を渡さない）
+ * - 呼び出し側の中身の確かめ（verifyContent）が渡された場合は、既にある完成品と
+ *   落とし終えた物の中身も確かめる。長さが合っていても中身が壊れている完成品を
+ *   完成扱いにすると、使う段階で毎回同じ失敗になるため、確かめを通らない
+ *   完成品は消して落とし直し、落とし終えた物は失敗にする
  * - 止める指示（shouldStop）があれば、.part を残して中断する
  *
  * 同じファイルへ同時に書く者がいないことは、呼び出し側（Updater の
@@ -43,6 +47,8 @@ internal object DlCore {
      * [part] へ受け取り、そろったら [dest] へ名前を変える。
      * [expectedSize] は版の大きさ（0 以下は不明）。
      * [expectedSha256] は版の中身の照合値（16進。小文字）。null は照合なし。
+     * [verifyContent] は呼び出し側の中身の確かめ（任意）。渡された場合は、
+     * 既にある完成品と落とし終えた物の中身をこれでも確かめる。
      * [open] は続きの開始位置を受けて接続を開く。
      * [shouldStop] が true を返したら中断する（塊ごとに確かめる）。
      * [progress] には 0〜100 を渡す（全体が分からないときは呼ばない）。
@@ -52,11 +58,23 @@ internal object DlCore {
         dest: File,
         expectedSize: Long,
         expectedSha256: String? = null,
+        verifyContent: ((File) -> Boolean)? = null,
         open: (from: Long) -> Conn,
         shouldStop: () -> Boolean,
         progress: (Int) -> Unit
     ): Result {
-        if (dest.exists() && (expectedSize <= 0 || dest.length() == expectedSize)) return Result.Success
+        if (dest.exists()) {
+            val sizeOk = expectedSize <= 0 || dest.length() == expectedSize
+            if (verifyContent == null) {
+                if (sizeOk) return Result.Success
+            } else {
+                // 完成品が既にある場合も、中身の確かめを通ったものだけを完成とする。
+                // 長さだけで完成扱いにすると、壊れた完成品（長さは合っている）が
+                // 残り続け、使う段階で毎回同じ失敗になっていた
+                if (sizeOk && verifyContent(dest)) return Result.Success
+                dest.delete() // 確かめを通らない完成品は消して、落とし直す
+            }
+        }
         // この版以外の古いファイルは消す（この版の .part は続きに使うので残す）
         part.parentFile?.listFiles()?.forEach { if (it != dest && it != part) it.delete() }
         var resumeFrom = if (part.exists()) part.length() else 0L
@@ -104,6 +122,13 @@ internal object DlCore {
                     part.delete()
                     return Result.Failed("checksum mismatch")
                 }
+            }
+            // 呼び出し側の中身の確かめ（渡された場合）。落とした物が使う段階で
+            // 弾かれる中身なら、完成にせずここで失敗にする（.part も消す：
+            // 壊れた残りから続きを落としても直らない）
+            if (verifyContent != null && !verifyContent(part)) {
+                part.delete()
+                return Result.Failed("content check failed")
             }
             if (!part.renameTo(dest)) return Result.Failed("rename")
             if (expectedSize > 0) {

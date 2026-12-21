@@ -185,6 +185,7 @@ class CartMenuPlugin(godot: Godot) : GodotPlugin(godot) {
                 put("color_id", g.colorId)
                 put("color_argb", g.colorArgb)
                 put("label_path", g.labelPath ?: "")
+                put("label_ver", g.labelVer)
                 put("fav", g.fav)
                 put("cols", JSONArray(g.cols))
             })

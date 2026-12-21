@@ -249,6 +249,7 @@ object Updater {
                         dest = apkFile(appCtx, rel.number),
                         expectedSize = rel.size,
                         expectedSha256 = rel.sha256.ifEmpty { null },
+                        verifyContent = { f -> downloadedApkOk(f, rel) },
                         open = { from ->
                             val cn = httpConn(rel.apkUrl, from)
                             synchronized(dlLock) { if (dlGen == myGen) dlConn = cn }
@@ -518,6 +519,12 @@ object Updater {
             sweepStale(activity, if (lc.result == CHECK_AVAILABLE) lc.number else 0)
             // ダウンロード済みで、まだ入れていない版があれば知らせる（このプロセスで 1 回だけ）
             val n = p.getInt("updateReady", 0)
+            if (n > buildNumber && apkFile(activity, n).exists() && !hasCertificateMaterial(apkFile(activity, n))) {
+                // 残っていたファイルの中身が壊れている（証明書の材料が無い）：
+                // 知らせずに消し、「用意できた」記録も戻す（次回の確認で落とし直す）
+                runCatching { apkFile(activity, n).delete() }
+                p.edit().remove("updateReady").remove("updateNotes").remove("updateVersion").apply()
+            }
             if (n > buildNumber && n != p.getInt("updateSkip", 0) && n != offeredReady && apkFile(activity, n).exists()) {
                 // ほかの自動の知らせと同じく、画面が前面（RESUMED）のときだけ出す。
                 // 前面でなければ offeredReady も立てないので、次の再開で出し直せる
@@ -655,8 +662,10 @@ object Updater {
      *  ダイアログは画面の再開時に出し直される（reshowDlDialogIfNeeded）。
      *  終わった後の「入れる・失敗の知らせ」は、完了の届け（presentDone）が担う */
     private fun downloadWithProgress(activity: Activity, rel: Release) {
-        val f = apkFile(activity, rel.number)
-        if (f.exists() && (rel.size <= 0 || f.length() == rel.size)) { install(activity, f); return }
+        // 既にあるファイルでも、完成の扱いはダウンロード側（DlCore）の中身の
+        // 確かめに寄せる。長さだけで入れる段階へ進めると、壊れたファイルが
+        // 残っていたときに落とし直し自体が起きず、毎回同じ失敗になっていた。
+        // 確かめを通れば、ダウンロード側が即座に完了を返してそのまま入れる
         startDownload(activity, rel, installDirectly = true)
         showDlDialog(activity)
     }
@@ -747,8 +756,89 @@ object Updater {
         return mine.any { it in theirs }
     }
 
+    /** 落とした（落としてあった）APK の中身の確かめ：照合値が分かる版では
+     *  SHA-256 まで、どの版でも「証明書の材料があること」まで確かめる。
+     *  ダウンロード側（DlCore）の verifyContent として渡す */
+    private fun downloadedApkOk(f: File, rel: Release): Boolean {
+        if (rel.sha256.isNotEmpty() && !sha256Hex(f).equals(rel.sha256, ignoreCase = true)) return false
+        return hasCertificateMaterial(f)
+    }
+
+    /** ファイルの SHA-256（16進・小文字）を流れ読みで計算する */
+    private fun sha256Hex(f: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { input ->
+            val buf = ByteArray(256 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /** APK の中に証明書の材料（署名）があるか。v1（META-INF の中の署名ファイル）
+     *  でも v2 以降（中央目録の直前の署名ブロック）でも、どちらかあればよい。
+     *  どちらも無い物は、入れる段階で必ず「証明書がありません
+     *  （INSTALL_PARSE_FAILED_NO_CERTIFICATES）」と弾かれる。
+     *  読むのは中央目録と末尾だけなので、大きなファイルでも軽い */
+    private fun hasCertificateMaterial(f: File): Boolean {
+        if (!f.isFile || f.length() < 22) return false
+        // v1 署名：META-INF の中の署名ファイル（*.SF 等）
+        val v1 = runCatching {
+            java.util.zip.ZipFile(f).use { z ->
+                z.entries().asSequence().any { e ->
+                    val n = e.name
+                    n.startsWith("META-INF/") &&
+                        (n.endsWith(".SF") || n.endsWith(".RSA") || n.endsWith(".DSA") || n.endsWith(".EC"))
+                }
+            }
+        }.getOrDefault(false)
+        if (v1) return true
+        // v2 以降：中央目録の直前にある署名ブロックの印（APK Sig Block 42）
+        return runCatching {
+            val len = f.length()
+            val tailSize = minOf(len, 22L + 65536L).toInt()
+            val tail = ByteArray(tailSize)
+            java.io.RandomAccessFile(f, "r").use { r ->
+                r.seek(len - tailSize)
+                r.readFully(tail)
+            }
+            // EOCD（PK\x05\x06）を末尾から探す
+            var eocd = -1
+            var i = tailSize - 22
+            while (i >= 0) {
+                if (tail[i] == 0x50.toByte() && tail[i + 1] == 0x4B.toByte() &&
+                    tail[i + 2] == 0x05.toByte() && tail[i + 3] == 0x06.toByte()
+                ) { eocd = i; break }
+                i--
+            }
+            if (eocd < 0) return@runCatching false
+            val cdOff = (tail[eocd + 16].toLong() and 0xFF) or
+                ((tail[eocd + 17].toLong() and 0xFF) shl 8) or
+                ((tail[eocd + 18].toLong() and 0xFF) shl 16) or
+                ((tail[eocd + 19].toLong() and 0xFF) shl 24)
+            if (cdOff < 16 || cdOff > len) return@runCatching false
+            val magic = ByteArray(16)
+            java.io.RandomAccessFile(f, "r").use { r ->
+                r.seek(cdOff - 16)
+                r.readFully(magic)
+            }
+            String(magic, Charsets.US_ASCII) == "APK Sig Block 42"
+        }.getOrDefault(false)
+    }
+
     /** 入れる（不明なアプリのインストールの許可がなければ、許可の画面へ） */
     fun install(activity: Activity, apk: File) {
+        // 証明書の材料が無いファイルは、インストーラへ渡しても必ず
+        // 「証明書がありません」で弾かれる。渡さずに消し、落とし直しになることを
+        // 知らせる（残しておくと、次も同じファイルで同じ失敗になる）
+        if (!hasCertificateMaterial(apk)) {
+            runCatching { apk.delete() }
+            toast(activity, activity.getString(R.string.update_download_failed, "no certificates in the downloaded file"))
+            return
+        }
         val pm = activity.packageManager
         if (!signaturesMatch(activity, apk)) {
             PadDialog(activity)

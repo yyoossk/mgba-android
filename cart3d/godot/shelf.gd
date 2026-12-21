@@ -449,8 +449,13 @@ func apply_games(games: Array) -> void:
 			for i in games.size():
 				var a: Dictionary = _games[i]
 				var np := str((games[i] as Dictionary).get("label_path", ""))
-				if str(a.get("label_path", "")) != np:
+				var nv := int((games[i] as Dictionary).get("label_ver", 0))
+				# パスが同じでも中身が差し替わったとき（label_ver = ファイルの更新時刻が
+				# 変わったとき）も貼り替える。前はパスだけを見ていたので、ラベルの
+				# 取り込み・更新（同じ場所への上書き）が再起動するまで反映されなかった
+				if str(a.get("label_path", "")) != np or int(a.get("label_ver", 0)) != nv:
 					a["label_path"] = np
+					a["label_ver"] = nv
 					_refresh_label(a)
 			_update_fav_tab()
 			return
@@ -943,9 +948,13 @@ func _build_entry(entry: Dictionary):
 func _label_texture(entry: Dictionary, aspect: float) -> Texture2D:
 	var path := str(entry.get("label_path", ""))
 	if path != "":
+		# キャッシュのキーはパスだけでなく更新時刻（label_ver）も含める。
+		# ラベルの取り込み・更新は同じパスへの上書きなので、パスだけだと
+		# 古い絵柄がプロセスを再起動するまで残り続けた
+		var key := path + "@" + str(int(entry.get("label_ver", 0)))
 		# 同じ画像は読み直さない（絞り込みを変えるたびに全部読み直していた）
-		if _label_tex_cache.has(path):
-			return _label_tex_cache[path]
+		if _label_tex_cache.has(key):
+			return _label_tex_cache[key]
 		# v1.13.1：画像の読み込みと縮小は裏のスレッドで（画面の流れの中でしていて、ラベルが届くたびに一瞬かくついていた）
 		var holder := {"img": null}
 		var tid := WorkerThreadPool.add_task(func():
@@ -960,12 +969,12 @@ func _label_texture(entry: Dictionary, aspect: float) -> Texture2D:
 		while not WorkerThreadPool.is_task_completed(tid):
 			await get_tree().process_frame
 		WorkerThreadPool.wait_for_task_completion(tid)
-		if _label_tex_cache.has(path):
-			return _label_tex_cache[path]
+		if _label_tex_cache.has(key):
+			return _label_tex_cache[key]
 		var img = holder["img"]
 		if img != null:
 			var tex := ImageTexture.create_from_image(img)
-			_label_tex_cache[path] = tex
+			_label_tex_cache[key] = tex
 			return tex
 	return await _name_texture(str(entry.get("name", "")), aspect)
 

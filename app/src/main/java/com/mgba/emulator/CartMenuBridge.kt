@@ -21,6 +21,13 @@ data class CartMenuGame(
      * or unreadable, the plate shows the game name in white on navy.
      */
     val labelPath: String? = null,
+    /**
+     * ラベルのファイルの更新時刻（labelPath が無いときは 0）。
+     * パスが同じでも中身が差し替わったことを棚へ伝えるための版数。
+     * パスだけでは、同じ場所へ新しい画像を保存し直したときに
+     * 「変わっていない」と見なされて、再起動するまで反映されなかった
+     */
+    val labelVer: Long = 0,
     /** アプリの中でのゲームの名前（ROM のファイル名）。選ばれたゲームをアプリが見分けるのに使う */
     val id: String = name,
     /** お気に入りかどうか。棚のお気に入りタブの表示判定に使う */

@@ -310,9 +310,15 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         val maxPx = (min(width, height) * 0.8f).roundToInt().coerceIn(256, 1024)
         loader.execute {
             val f = BoxArt.file(store, e.name)
-            val bmp = if (f.exists()) runCatching { BoxArt.thumb(f, maxPx) }.getOrNull() else null
+            // 読み込みを始めた時点の状態を控える。読み込み中に取得が完了してファイルが
+            // 差し替わると、終わった時点の「無い」という結果を確定させてしまい
+            // （到着を知らせる描き直しより後に確定する）、ビューを作り直すまで直らなかった
+            val before = if (f.exists()) f.lastModified() else -1L
+            val bmp = if (before >= 0) runCatching { BoxArt.thumb(f, maxPx) }.getOrNull() else null
             post {
                 loading -= e.name
+                val now = if (f.exists()) f.lastModified() else -1L
+                if (now != before) { invalidate(); return@post }   // 途中で変わった：確定させず、描き直して読み直す
                 if (bmp != null) art.put(e.name, bmp) else missing += e.name
                 invalidate()
             }
