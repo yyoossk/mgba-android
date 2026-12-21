@@ -68,6 +68,13 @@ object RomRename {
                 (f.name[key.length] == '.' || f.name[key.length] == '_')
         }
 
+    /** 「既にある」で止めたときに、どの判定で止めたかを診断ログへ残す（画面の表示は
+     * 11 件とも同じ文になるため、実機ではログが無いと、どの判定で止まったか切り分けられない） */
+    private fun exists(context: Context, newName: String, where: String, detail: String = ""): Result {
+        runCatching { CrashLog.write(context, "rename", "exists: at=$where new=$newName $detail") }
+        return Result(Outcome.EXISTS, newName)
+    }
+
     fun rename(context: Context, store: RomStore, entry: RomStore.RomEntry, newBaseRaw: String): Result {
         val oldName = entry.name
         if (!isValidBase(newBaseRaw)) return Result(Outcome.INVALID)
@@ -79,7 +86,7 @@ object RomRename {
         // 置き場所のファイルの仕組みによっては同じファイルになってしまう）
         val allRoms = store.listRoms()
         if (allRoms.any { it.name != oldName && it.name.equals(newName, ignoreCase = true) }) {
-            return Result(Outcome.EXISTS, newName)
+            return exists(context, newName, "list-name")
         }
 
         val oldKey = store.saveKey(oldName)
@@ -107,20 +114,20 @@ object RomRename {
         // ROM 本体（大文字小文字だけの変更では、自分自身は衝突に数えない）
         if (entry.file != null) {
             val t = File(store.romDir, newName)
-            if (t.exists() && !sameFile(t, entry.file)) return Result(Outcome.EXISTS, newName)
+            if (t.exists() && !sameFile(t, entry.file)) return exists(context, newName, "rom-file", t.path)
         }
-        if (isFolder && newName in parentNames) return Result(Outcome.EXISTS, newName)
+        if (isFolder && newName in parentNames) return exists(context, newName, "folder-parent")
         // パッチの置き場所
         val patchRoot = store.patchRoot()
         val oldPatchFolder = store.patchFolderOf(oldName)
         val newPatchFolder = store.patchFolderOf(newName)
         if (oldPatchFolder.isDirectory && newPatchFolder.exists() && !sameFile(oldPatchFolder, newPatchFolder)) {
-            return Result(Outcome.EXISTS, newName)
+            return exists(context, newName, "patch-folder", newPatchFolder.path)
         }
         val loosePatches = RomStore.PATCH_EXTS.map { File(patchRoot, "$oldName.$it") }.filter { it.isFile }
         for (lp in loosePatches) {
             val t = File(patchRoot, "$newName." + lp.extension)
-            if (t.exists() && !sameFile(t, lp)) return Result(Outcome.EXISTS, newName)
+            if (t.exists() && !sameFile(t, lp)) return exists(context, newName, "loose-patch", t.path)
         }
         // 保存キーで引くファイルとフォルダ
         val keyFileTargets = ArrayList<Pair<File, File>>() // 自分で付け替える分（thumbs / movies）
@@ -132,7 +139,7 @@ object RomRename {
                 val dir = UserData.dir(context, dirName)
                 for (f in keyFiles(dir, oldKey)) {
                     val t = File(dir, newKey + f.name.substring(oldKey.length))
-                    if (t.exists() && !sameFile(t, f)) return Result(Outcome.EXISTS, newName)
+                    if (t.exists() && !sameFile(t, f)) return exists(context, newName, "key-file", t.path)
                     if (dirName == "thumbs" || dirName == "movies") keyFileTargets += f to t
                 }
             }
@@ -148,7 +155,7 @@ object RomRename {
             // 付け替え先の確認は、SyncRename に任せる分（saveedit）も含めて全て行う
             for ((from, to) in keyFolderMoves + (File(UserData.dir(context, "saveedit"), oldKey) to
                 File(UserData.dir(context, "saveedit"), newKey))) {
-                if (from.exists() && to.exists() && !sameFile(from, to)) return Result(Outcome.EXISTS, newName)
+                if (from.exists() && to.exists() && !sameFile(from, to)) return exists(context, newName, "key-folder", to.path)
             }
             // ゲームごとの設定ファイル（付け替えは SyncRename が行う。先があれば止める）
             val prefsDir = File(context.applicationInfo.dataDir, "shared_prefs")
@@ -164,7 +171,7 @@ object RomRename {
                 val ownedByOther = allRoms.any { it.name != oldName && store.saveKey(it.name) == newKey }
                 val removed = !ownedByOther &&
                     runCatching { newPrefsFile.delete() }.getOrDefault(false) && !newPrefsFile.exists()
-                if (!removed) return Result(Outcome.EXISTS, newName)
+                if (!removed) return exists(context, newName, "game-prefs", newPrefsFile.path)
             }
         }
         // ROM の隣の同名パッチ（取り込んだ ROM は roms/ の中、フォルダの ROM はそのフォルダの中）
@@ -174,14 +181,14 @@ object RomRename {
                 val src = File(store.romDir, "$oldBase.$ext")
                 if (src.isFile) {
                     val t = File(store.romDir, "$newBase.$ext")
-                    if (t.exists() && !sameFile(t, src)) return Result(Outcome.EXISTS, newName)
+                    if (t.exists() && !sameFile(t, src)) return exists(context, newName, "rom-side-patch", t.path)
                     romSidePatches += src.name to "$newBase.$ext"
                 }
             }
         }
         // フォルダのゲーム：その場所のセーブと同名パッチの付け替え先
         if (isFolder) {
-            if (FolderSave.sideSaveConflict(context, entry, newBase)) return Result(Outcome.EXISTS, newName)
+            if (FolderSave.sideSaveConflict(context, entry, newBase)) return exists(context, newName, "side-save")
             val romFolder = entry.uri?.let { store.uriFolder(it.toString()) }
             for ((name, uri) in store.folderPatchRecords()) {
                 if (name.substringBeforeLast('.') != oldBase) continue
@@ -195,7 +202,7 @@ object RomRename {
                     if (romFolder != null && pf != null && pf != romFolder) continue
                 }
                 val target = "$newBase." + name.substringAfterLast('.', "")
-                if (target in parentNames) return Result(Outcome.EXISTS, newName)
+                if (target in parentNames) return exists(context, newName, "folder-patch", target)
                 romSidePatches += name to target
             }
         }

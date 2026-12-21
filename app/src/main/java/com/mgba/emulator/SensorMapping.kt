@@ -121,18 +121,27 @@ object SensorMapping {
     const val CENTRE_WINDOW_SAMPLES = 15
 
     /**
-     * セッション中心の取得器。センサー開始直後の窓の平均を中心として固定する。
+     * セッション中心の取得器。定義は従来どおり（遊び始めの短い区間の平均を、その
+     * セッションの中心として固定し、保存はしない）。取り方だけを変えた経緯:
+     * - v1.0.35: 窓をセンサー開始直後に開いた。実機では一切効かなかった
+     *   （開始の瞬間は、机に置いたまま・持ち上げ途中・ダイアログ表示中など、
+     *    遊び姿勢とは限らない）。
+     * - v1.0.36: 窓を「最初のゲーム入力の直後」に開いた。実機では一切効かなかった。
+     *   加えて、続き確認のダイアログをタッチで閉じて傾けだけで遊ぶ流れでは
+     *   キー入力が来ず、中心が永遠に取られない欠けがコードから確定した。
+     * - 併せて、startSensors が onResume のたびに中心を捨てていたため、途中で
+     *   画面を離れて戻るたびに取り直しになっていた（呼び出し側で直した）。
+     * 現在の取り方: サンプルは常時リング（直近 CENTRE_WINDOW_SAMPLES 個）に保持し、
+     * 中心は「遊び始めの合図」（最初のゲーム入力、または続き確認への回答）の時点で、
+     * その直前までのサンプルの平均に固定する。合図の時点では端末は既に遊び姿勢で
+     * 持たれており、合図の動作自体で端末が揺れる前の値が取れる。固定後は再追従
+     * しない。取り直しはゲームの読み込み・差し替えのときだけ（呼び出し側）。
      *
-     * 置く理由（参照実装は平置き＝面内 (0, 0) を中心とするが、それはトレイ姿勢が前提）:
-     * スマホを縦に持つ遊び姿勢では重力がほぼ全て +Y に乗る（実測: Galaxy SC-52F で
-     * コロコロカービィ遊技中の生加速度 ay ≈ +8.0〜+9.6 m/s²、表示回転は常に 0。
-     * 2026-12-17 の実機ログ）。中心なしでは Y の入力が約 −103 カウント
-     * （= −112 × 9.0 / 9.807）に張り付き、後ろ方向へ転がすための残りの幅が
-     * 実質無くなる。AYN Thor は遊び姿勢で面内成分が小さいため、現行のままで
-     * 問題が出ていない（この差が「AYN では問題なく、スマホでは戻らない」の正体）。
-     * 中心はメモリ内だけに置き、保存は一切しない。窓が満ちる前は中心 (0, 0)
-     * （=従来どおりの供給）で、満ちた後は offer しても中心は変わらない
-     * （プレイ中の再追従はしない）。ゲームを読み込むたびに取り直す。
+     * 注意（未確定）: 2026-12-17 の実機ログには、中心なし（v1.0.22 世代）の同じ
+     * スマホで、静止時の供給が約 −103 カウントのまま正常に遊べた記録がある。
+     * したがって「縦持ちのずれ幅そのものが後ろへ転がらない原因」とは断定できない。
+     * 中心合わせはユーザー定義の仕様として置くが、これで実機の症状が直るかは
+     * 実機未確認。発火の有無と中心の値は sensordiag の centre 行で記録する。
      */
     class CentreAverage {
         var centreX = 0f
@@ -142,30 +151,71 @@ object SensorMapping {
         /** 中心が確定したかどうか */
         var fixed = false
             private set
+        /** リングに保持しているサンプル数（最大 CENTRE_WINDOW_SAMPLES） */
+        var sampleCount = 0
+            private set
+        private val ringX = FloatArray(CENTRE_WINDOW_SAMPLES)
+        private val ringY = FloatArray(CENTRE_WINDOW_SAMPLES)
+        private var head = 0
         private var sumX = 0f
         private var sumY = 0f
-        private var count = 0
+        private var freezePending = false
 
         fun reset() {
             centreX = 0f
             centreY = 0f
             fixed = false
+            sampleCount = 0
+            head = 0
             sumX = 0f
             sumY = 0f
-            count = 0
+            freezePending = false
         }
 
-        /** サンプルを1つ渡す。窓が満ちて中心が確定した瞬間だけ true を返す */
-        fun offer(x: Float, y: Float): Boolean {
-            if (fixed) return false
+        /**
+         * サンプルを1つリングへ入れる（固定後もリングは回し続けるが、中心は変わらない）。
+         * freeze がサンプル不足で保留されていた場合に、窓が満ちて中心が確定した
+         * 瞬間だけ true を返す。
+         */
+        fun offerRing(x: Float, y: Float): Boolean {
+            if (sampleCount == CENTRE_WINDOW_SAMPLES) {
+                sumX -= ringX[head]
+                sumY -= ringY[head]
+            } else {
+                sampleCount++
+            }
+            ringX[head] = x
+            ringY[head] = y
             sumX += x
             sumY += y
-            count++
-            if (count < CENTRE_WINDOW_SAMPLES) return false
-            centreX = sumX / count
-            centreY = sumY / count
-            fixed = true
+            head = (head + 1) % CENTRE_WINDOW_SAMPLES
+            if (freezePending && !fixed && sampleCount >= CENTRE_WINDOW_SAMPLES) {
+                doFreeze()
+                return true
+            }
+            return false
+        }
+
+        /**
+         * 中心を、リングにある直近サンプルの平均に固定する。今回の呼び出しで
+         * 固定できた場合だけ true を返す。サンプルがまだ1つも無い場合は保留にし、
+         * 窓が満ちた時点で offerRing が固定する。
+         */
+        fun freeze(): Boolean {
+            if (fixed) return false
+            if (sampleCount == 0) {
+                freezePending = true
+                return false
+            }
+            doFreeze()
             return true
+        }
+
+        private fun doFreeze() {
+            centreX = sumX / sampleCount
+            centreY = sumY / sampleCount
+            fixed = true
+            freezePending = false
         }
     }
 

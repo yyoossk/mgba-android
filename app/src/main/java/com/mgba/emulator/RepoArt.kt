@@ -101,9 +101,40 @@ object RepoArt {
         labelCheckedAt = 0L
     }
 
+    /** アプリ自身の版番号（索引の取り直しの判定用。取れなければ null） */
+    private fun ownVersionCode(context: Context): Long? = runCatching {
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode
+        else @Suppress("DEPRECATION") info.versionCode.toLong()
+    }.getOrNull()
+
+    /**
+     * アプリの版が前回から変わっていたら、索引の写し（ラベル・ボックスとも）を捨てて
+     * 取り直させる。索引は週 1 回しか取り直さないため、版を上げても端末の写しが古いままだと、
+     * 置き場へ後から足した項目（ロムハックのラベル等）が実機でいつまでも当たらなかった
+     * （コンパニオンの索引には同じ仕組みの resetCachesOnVersionChange があるが、
+     * こちらの索引には無かった）。判定は版ごとに 1 回だけ（記録が今の版と一致すれば素通り）。
+     * 初回（記録が無い）は捨てる対象が無いので、記録だけして終わる
+     */
+    private fun resetIndexesOnVersionChange(context: Context) {
+        val cur = ownVersionCode(context) ?: return
+        val p = choicePrefs(context)
+        val prev = p.getLong("indexVersionCode", -1L)
+        if (prev == cur) return
+        p.edit().putLong("indexVersionCode", cur).apply()
+        if (prev < 0L) return
+        runCatching { UserData.file(context, "repo_index_labels.json").delete() }
+        runCatching { UserData.file(context, "repo_index_boxart.json").delete() }
+        labelIndex = null
+        boxIndex = null
+        labelCheckedAt = 0L
+        boxCheckedAt = 0L
+    }
+
     @Synchronized
     private fun labels(context: Context): Index? {
         resetLabelIndexOnce(context)
+        resetIndexesOnVersionChange(context)
         labelIndex?.let { return it }
         val text = indexText(context, "repo_index_labels.json", "index_labels.json", labelCheckedAt, { labelCheckedAt = it }, { labelIndex = null }) ?: return null
         return runCatching {
@@ -120,6 +151,7 @@ object RepoArt {
 
     @Synchronized
     private fun boxarts(context: Context): Index? {
+        resetIndexesOnVersionChange(context)
         boxIndex?.let { return it }
         val text = indexText(context, "repo_index_boxart.json", "index_boxart.json", boxCheckedAt, { boxCheckedAt = it }, { boxIndex = null }) ?: return null
         return runCatching {
@@ -574,7 +606,10 @@ object RepoArt {
         val q = norm(fileName)
         if (q.length < 4) return false
         val idx = labels(context) ?: return false
-        return idx.entries.any { it.category == "romhack" && hackNameHit(norm(it.name), q) }
+        val hit = idx.entries.any { it.category == "romhack" && hackNameHit(norm(it.name), q) }
+        // 発火の記録（当たったときだけ。実機で振り分けが動いたかをログで確かめられるように）
+        if (hit) runCatching { CrashLog.write(context, "romhack", "label triage hit: file=$fileName") }
+        return hit
     }
 
     /** ロムハック項目がファイル名に当たるか（ボックスアート側。romhackLabelNameHit と対） */
@@ -582,7 +617,10 @@ object RepoArt {
         val q = norm(fileName)
         if (q.length < 4) return false
         val idx = boxarts(context) ?: return false
-        return idx.entries.any { it.category == "romhack" && hackNameHit(norm(it.name), q) }
+        val hit = idx.entries.any { it.category == "romhack" && hackNameHit(norm(it.name), q) }
+        // 発火の記録（当たったときだけ。romhackLabelNameHit と対）
+        if (hit) runCatching { CrashLog.write(context, "romhack", "box triage hit: file=$fileName") }
+        return hit
     }
 
     /**

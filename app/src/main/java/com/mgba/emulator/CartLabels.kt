@@ -369,6 +369,8 @@ object CartLabels {
                 val okRh = runCatching { RepoArt.fetchRomhackLabel(context, store, e) }.getOrDefault(false)
                 val missRh = missFile(store, e.name)
                 if (okRh) missRh.delete() else runCatching { missRh.parentFile?.mkdirs(); missRh.writeText(""); missRh.setLastModified(System.currentTimeMillis()) }
+                // 発火の記録（ロムハック優先の分岐が実機で動いたか・取れたかをログで確かめられるように）
+                runCatching { CrashLog.write(context, "romhack", "label branch: game=${e.name} image=$rhImage ok=$okRh") }
                 return okRh
             }
         }

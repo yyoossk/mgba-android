@@ -58,6 +58,16 @@ object Updater {
     @Volatile private var checkingNow = false
     /** ダウンロード済みの版をこのプロセスで既に知らせた番号（再開のたびに出し直さない） */
     @Volatile private var offeredReady = 0
+    /** 記録からの出し直しを、このプロセスでまだ評価していない印。
+     *  本体プロセスでは、プロセスが新しくなって最初の評価のときに、共有の
+     *  記録にある「出した印」を取り消す（offeredReady がプロセスごとに
+     *  0 から始まるのと同じ意味）。このプロセスで既に出した場合は
+     *  stampReadyOffered が先に立てるため、取り消しが効くのは
+     *  「このプロセスではまだ何も出していない」場合だけになる */
+    @Volatile private var readyStampInit = false
+    /** 前面の追跡を登録したときのアプリ本体の Context（届け先の画面が無い
+     *  ときの診断ログ用） */
+    @Volatile private var appCtx: Context? = null
     /** いま落としている版の番号（0 = 落としていない）。古いファイルの掃除で、
      *  落としている最中の .part を消さないための印（項目4：自動掃除） */
     @Volatile private var downloading = 0
@@ -130,6 +140,7 @@ object Updater {
 
     /** 前面の画面を追う登録（プロセスに 1 回だけ） */
     private fun ensureTracking(c: Context) {
+        appCtx = c.applicationContext
         if (tracking) return
         val app = c.applicationContext as? android.app.Application ?: return
         synchronized(dlLock) {
@@ -173,6 +184,10 @@ object Updater {
             // 届け先が無い・ふさわしくない画面・まだ前面でないときは保持に戻し、
             // 次の再開で出す（ここで落とすと、終わった知らせ自体が消えてしまう）
             synchronized(dlLock) { if (dlDone == null) dlDone = done }
+            // 保持した理由を診断ログへ残す（完了したのに出なかったとき、
+            // その時点で前面だった画面が端末の記録から分かるように）
+            val ctx = a ?: appCtx
+            if (ctx != null) updLog(ctx, "done n=${done.rel.number} held front=${a?.javaClass?.simpleName ?: "none"} state=${state?.name ?: "-"}")
             return false
         }
         presentDone(a!!, done)
@@ -188,30 +203,67 @@ object Updater {
      *  完了済みの版があっても画面が出ないままになっていた。
      *  記録（updateReady）とファイルはプロセスをまたいで残るので、ホスト画面の
      *  再開のたびに、門番を通さず記録から出し直す。
-     *  checkIfDue 側の既存の案内と二重に出ないよう offeredReady で締める。
-     *  出すのは本体プロセスの画面（MainActivity / SettingsActivity）だけ：
-     *  記録を作るのは本体の自動確認で、offeredReady はプロセスごとのため、
-     *  別プロセス（:cart3d）の画面からも出すと二重になる。
+     *  出す画面には棚（CartMenuActivity）も含める：棚は別プロセス（:cart3d）で、
+     *  本体プロセスの前面追跡からは見えず、完了の届けもここの出し直しも
+     *  届かなかったため、棚を主に使う使い方では、ダウンロードが終わっても
+     *  一覧や設定を開くまで更新の画面が出なかった。
+     *  二重に出ないよう、プロセスごとの offeredReady に加えて、共有の記録の
+     *  「出した印」（updateReadyOffered）でプロセスをまたいで締める。
+     *  印は本体プロセスの最初の評価で取り消すので、アプリのプロセスが
+     *  作り直されれば従来どおり出し直される（棚のプロセスは開くたびに
+     *  作り直されるため、取り消しは本体プロセスだけが行う）。
      *  ダウンロードの実行中は、完了側の届けに任せてここでは出さない */
     private fun presentReadyIfAny(a: Activity) {
-        if (a !is MainActivity && a !is SettingsActivity) return
+        if (a !is MainActivity && a !is SettingsActivity && a !is CartMenuActivity) return
         if (a.isFinishing || a.isDestroyed) return
         if (bgState().active) return
         val p = prefs(a)
         val n = p.getInt("updateReady", 0)
-        if (n <= buildNumber || n == p.getInt("updateSkip", 0) || n == offeredReady) return
+        if (n <= buildNumber) return
+        if (a !is CartMenuActivity && !readyStampInit) {
+            // 本体プロセスの最初の評価：前回までの「出した印」を取り消す
+            readyStampInit = true
+            if (p.getInt("updateReadyOffered", 0) != 0) p.edit().remove("updateReadyOffered").apply()
+        }
+        val host = a.javaClass.simpleName
+        if (n == p.getInt("updateSkip", 0)) { updLog(a, "ready n=$n host=$host skip=skipped-version"); return }
+        if (n == offeredReady) { updLog(a, "ready n=$n host=$host skip=offered-this-process"); return }
+        if (n == p.getInt("updateReadyOffered", 0)) { updLog(a, "ready n=$n host=$host skip=offered-other-process"); return }
         val f = apkFile(a, n)
-        if (!f.exists()) return
+        if (!f.exists()) { updLog(a, "ready n=$n host=$host skip=file-missing"); return }
         if (!hasCertificateMaterial(f)) {
             // 残っていたファイルの中身が壊れている（証明書の材料が無い）：
             // 知らせずに消し、「用意できた」記録も戻す（checkIfDue 側と同じ扱い）
             runCatching { f.delete() }
             p.edit().remove("updateReady").remove("updateNotes").remove("updateVersion").apply()
+            updLog(a, "ready n=$n host=$host skip=cert-missing-cleared")
             return
         }
-        offeredReady = n
+        stampReadyOffered(a, n)
+        updLog(a, "ready n=$n host=$host result=presented")
         offerInstall(a, n, p.getString("updateNotes", "") ?: "")
     }
+
+    /** 更新の表示の判断をアプリの診断ログへ残す（表示が発火したか、
+     *  しなかったときはその理由が、端末の記録から追えるようにするため。
+     *  出す対象の版があるときだけ書く） */
+    private fun updLog(c: Context, msg: String) {
+        runCatching { CrashLog.write(c, "updatepresent", msg) }
+    }
+
+    /** 記録から更新の画面を出したことを、プロセスをまたいで残す印
+     *  （共有の記録の updateReadyOffered）。棚（:cart3d）と本体で同じ版を
+     *  二重に出さないために使う。このプロセスの offeredReady も同時に立てる */
+    private fun stampReadyOffered(c: Context, n: Int) {
+        offeredReady = n
+        readyStampInit = true
+        prefs(c).edit().putInt("updateReadyOffered", n).apply()
+    }
+
+    /** 棚（CartMenuActivity、別プロセス）が前面に戻ったときの出し直し入口。
+     *  本体の前面追跡は別プロセスの画面の再開を見られないため、棚側の
+     *  onResume から直接呼ばれる（個別メニューの控えの読み直しと同じ並び） */
+    fun presentReadyOnResume(a: Activity) = presentReadyIfAny(a)
 
     private fun presentDone(a: Activity, done: DlDone) {
         val rel = done.rel
@@ -223,7 +275,11 @@ object Updater {
                 else offer(a, rel)
             // 手動はそのまま入れる。自動は入れるか聞く
             done.installDirectly -> install(a, apkFile(a, rel.number))
-            else -> { offeredReady = rel.number; offerInstall(a, rel.number, rel.notes) }
+            else -> {
+                stampReadyOffered(a, rel.number)
+                updLog(a, "done n=${rel.number} host=${a.javaClass.simpleName} result=presented")
+                offerInstall(a, rel.number, rel.notes)
+            }
         }
     }
 
@@ -564,12 +620,13 @@ object Updater {
                 runCatching { apkFile(activity, n).delete() }
                 p.edit().remove("updateReady").remove("updateNotes").remove("updateVersion").apply()
             }
-            if (n > buildNumber && n != p.getInt("updateSkip", 0) && n != offeredReady && apkFile(activity, n).exists()) {
+            if (n > buildNumber && n != p.getInt("updateSkip", 0) && n != offeredReady && n != p.getInt("updateReadyOffered", 0) && apkFile(activity, n).exists()) {
                 // ほかの自動の知らせと同じく、画面が前面（RESUMED）のときだけ出す。
                 // 前面でなければ offeredReady も立てないので、次の再開で出し直せる
                 val notes = p.getString("updateNotes", "") ?: ""
-                // 完了の届け（deliverDoneIfAny）と同時に出さないよう、出す直前にも確かめる
-                present(activity) { if (offeredReady != n) { offeredReady = n; offerInstall(activity, n, notes) } }
+                // 完了の届け（deliverDoneIfAny）と同時に出さないよう、出す直前にも確かめる。
+                // 棚（別プロセス）で既に出した場合も、共有の印で締めて二重に出さない
+                present(activity) { if (offeredReady != n && p.getInt("updateReadyOffered", 0) != n) { stampReadyOffered(activity, n); updLog(activity, "ready n=$n host=MainActivity via=checkIfDue result=presented"); offerInstall(activity, n, notes) } }
             }
             return
         }
@@ -596,7 +653,7 @@ object Updater {
                 val f = apkFile(activity, rel.number)
                 if (f.exists() && (rel.size <= 0 || f.length() == rel.size)) {
                     // ダウンロード済み：入れるか聞く
-                    present(activity) { stampChecked(p); if (offeredReady != rel.number) { offeredReady = rel.number; offerInstall(activity, rel.number, rel.notes) } }
+                    present(activity) { stampChecked(p); if (offeredReady != rel.number && p.getInt("updateReadyOffered", 0) != rel.number) { stampReadyOffered(activity, rel.number); updLog(activity, "ready n=${rel.number} host=MainActivity via=checkIfDue-fresh result=presented"); offerInstall(activity, rel.number, rel.notes) } }
                     return@Thread
                 }
                 val wifiOnly = p.getBoolean("updateWifiOnly", true)

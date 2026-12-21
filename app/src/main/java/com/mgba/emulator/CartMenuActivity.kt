@@ -212,6 +212,10 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         // 個別メニューの変更の控えを読み直す（結果が捨てられた場合の保険。
         // 前面に戻るたびに正本へ寄せる。詳細は applyPendingUpdate）
         if (!done) applyPendingUpdate()
+        // ダウンロード済みの更新があれば、更新の画面を記録から出す。本体の
+        // 完了の届けは別プロセスのこの画面へ届かないため、前面に戻るたびに
+        // 見る（一覧・設定での出し直しと同じ仕組み。二重出しは共有の印で締める）
+        if (!done) Updater.presentReadyOnResume(this)
         refreshTopLayout() // 戻ってきたときに帯の配置（バッテリーの幅など）を測り直す
         fragment?.setCartArrangement(cartArrangement()) // 設定で並び方を変えて戻ってきたら、棚へ送り直す
         // 設定で「シンプルなメニュー」に変えて戻ってきたら、3D の棚を閉じて一覧にする
@@ -926,6 +930,8 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         val game = menuGame
         menuGame = null
         val data = r.data
+        // 発火の記録（結果が届いたか・対象が残っていたかを、実機のログで確かめられるように）
+        runCatching { CrashLog.write(applicationContext, "shelf", "result received: code=${r.resultCode} action=${data?.getStringExtra(GameMenuActivity.RESULT_ACTION)} game=${game?.id} new_name=${data?.getStringExtra(GameMenuActivity.RESULT_NEW_NAME)}") }
         if (r.resultCode != Activity.RESULT_OK || data == null || game == null) return@registerForActivityResult
         when (data.getStringExtra(GameMenuActivity.RESULT_ACTION)) {
             GameMenuActivity.ACTION_PLAY -> finishWith(ACTION_PLAY, game)
@@ -974,7 +980,10 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             val o = JSONObject(text)
             val target = o.optString("target")
             if (target.isEmpty()) return@runCatching
-            val game = games.firstOrNull { it.id == target } ?: return@runCatching
+            val game = games.firstOrNull { it.id == target }
+            // 発火の記録（控えが読めたか・対象が今の一覧にいたかを、実機のログで確かめられるように）
+            runCatching { CrashLog.write(applicationContext, "shelf", "pending apply: target=$target matched=${game != null} action=${o.optString("action")} new_name=${o.optString("new_name")}") }
+            if (game == null) return@runCatching
             when (o.optString("action")) {
                 GameMenuActivity.ACTION_UPDATE -> applyGameUpdate(game, pendingIntent(o))
                 GameMenuActivity.ACTION_DELETED, GameMenuActivity.ACTION_HIDDEN -> removeFromShelf(game)
@@ -1095,6 +1104,8 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             games = next
             pushGames()
         }
+        // 発火の記録（反映が実際に起きたか・新しい名前が届いたかを、実機のログで確かめられるように）
+        runCatching { CrashLog.write(applicationContext, "shelf", "apply update: game=${game.id} changed=$changed new_name=$appliedNewName") }
     }
 
     // ---- 棚から ----

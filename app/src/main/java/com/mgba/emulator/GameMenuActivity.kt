@@ -136,6 +136,8 @@ class GameMenuActivity : AppCompatActivity() {
                 o.put("label_ver", result.getLongExtra(RESULT_LABEL_VER, 0L))
             }
             java.io.File(cacheDir, CartMenuActivity.PENDING_FILE).writeText(o.toString())
+            // 発火の記録（控えが実際に書けたことを、実機のログで確かめられるように）
+            runCatching { CrashLog.write(applicationContext, "shelf", "pending written: target=$targetName action=$action new_name=${o.optString("new_name")}") }
         }
     }
 

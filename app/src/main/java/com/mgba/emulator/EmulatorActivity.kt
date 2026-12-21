@@ -912,6 +912,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         hardware = NativeLib.getHardware()
         pad.isGba = NativeLib.getPlatform() == 0
         tiltForGba = pad.isGba
+        // カービィのセッション中心は、ゲームを読み込むたびに取り直す
+        // （前セッションの中心は残さない。kirbyCentre の宣言の注記）
+        kirbyCentre.reset()
         applyShell()
         linked = NativeLib.isLinked()
         linkCount = NativeLib.getLinkCount()
@@ -2846,10 +2849,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         // （GBA 傾き 0x392 / 0x3A0、ジャイロ offset 0 = 中心 0x6C0。
         //  カービィの入力は初期値 0 のままで、素の消費では中心 0x81D0 になる）
         gbaTilt.reset()
-        // カービィのセッション中心は、読み込むたびに取り直す（前セッションの中心は残さない）。
-        // 窓は閉じた状態から始め、最初のゲーム入力で開く（kirbyCentreArmed の注記）
-        kirbyCentre.reset()
-        kirbyCentreArmed = false
+        // カービィのセッション中心はここでは捨てない。startSensors は onResume の
+        // たびに呼ばれるため、捨てるとセッションの途中で中心が取り直しになり、
+        // 遊び姿勢でない瞬間に固定され得る。取り直しは読み込みと差し替えの
+        // ときだけ（kirbyCentre の宣言の注記）
         NativeLib.setGbaTiltSensor(gbaTilt.sensorX, gbaTilt.sensorY)
         NativeLib.setGyroOffset(0)
         // 傾き・回転で遊ぶゲームは、遊び始めたときの向きに画面を固定する（セッション中は最初の一回だけ記録）
@@ -2961,14 +2964,14 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private val gbaTilt = SensorMapping.GbaTilt()
 
     // カービィのセッション中心（遊び始めの姿勢の平均。端末センサー経路だけに使い、
-    // 保存はしない。理由と証拠は SensorMapping.CentreAverage の注記）
+    // 保存はしない。理由と証拠は SensorMapping.CentreAverage の注記）。
+    // サンプルは feedTilt が常時リングへ入れ、中心は遊び始めの合図（最初のゲーム
+    // 入力＝pushKeys、または続き確認への回答）で、その直前までの平均に固定する。
+    // 取り直しは読み込み（finishCreateAfterLoad）と差し替え
+    // （reSetupForSwappedGame）のときだけ。startSensors は onResume のたびに
+    // 呼ばれるため、ここでは捨てない（捨てると、途中で画面を離れて戻るたびに
+    // 中心が取り直しになり、遊び姿勢でない瞬間に固定され得る）
     private val kirbyCentre = SensorMapping.CentreAverage()
-
-    // 中心の窓を開く合図（センサー開始後の最初のゲーム入力で立つ）。
-    // センサー開始の瞬間は、まだ遊び姿勢になっていないことがある（端末を机に置いたまま
-    // 起動した・持ち上げている途中・続き確認のダイアログを見ている等）ため、その間の
-    // サンプルは窓へ入れない。窓は、遊び姿勢で最初にゲームのキーを押した時点から始める
-    private var kirbyCentreArmed = false
 
     // ---------- センサー診断（端末ごとの軸の枠の切り分け用。値を読むだけで、挙動には一切触れない） ----------
     // 届いたままの生の加速度・ジャイロの控え（イベントのたびに上書きされる。処理には使わない）
@@ -2993,12 +2996,26 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val a = diagLastAccel
         val g = diagLastGyro
         android.util.Log.i("mGBA", String.format(Locale.US,
-            "sensordiag %s rot=%d confOri=%d naturalLandscape=%b lockOri=%d accel=%s gyro=%s",
+            "sensordiag %s rot=%d confOri=%d naturalLandscape=%b lockOri=%d accel=%s gyro=%s centre=%.3f,%.3f fixed=%b",
             reason, rotation, confOri,
             SensorMapping.isNaturalLandscape(rotation, confOri == android.content.res.Configuration.ORIENTATION_LANDSCAPE),
             sensorLockOrientation,
             if (a != null) String.format(Locale.US, "%.3f,%.3f,%.3f", a[0], a[1], a[2]) else "n/a",
-            if (g != null) String.format(Locale.US, "%.3f,%.3f,%.3f", g[0], g[1], g[2]) else "n/a"))
+            if (g != null) String.format(Locale.US, "%.3f,%.3f,%.3f", g[0], g[1], g[2]) else "n/a",
+            kirbyCentre.centreX, kirbyCentre.centreY, kirbyCentre.fixed))
+    }
+
+    /**
+     * センサー診断：カービィのセッション中心が固定された瞬間を1行だけ記録する。
+     * 中心合わせが実際の流れで発火したか（しなかったか）を、端末の記録から
+     * 後で確かめられるようにするための記録で、挙動には触れない。
+     * how は固定の合図（key＝最初のゲーム入力、resume＝続き確認への回答、
+     * window＝保留中の固定が窓の満ちで完了）。
+     */
+    private fun logKirbyCentreFixed(how: String) {
+        android.util.Log.i("mGBA", String.format(Locale.US,
+            "sensordiag centre fixed how=%s x=%.3f y=%.3f n=%d",
+            how, kirbyCentre.centreX, kirbyCentre.centreY, kirbyCentre.sampleCount))
     }
 
     /** センサー診断の定期記録。センサーで遊ぶゲームの間だけ、最大で毎秒1行 */
@@ -3020,9 +3037,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
      * - GBA 傾き: GBE+ の process_gyroscope の移植で状態を進め、作った値をコアへ渡す
      *   （消費はコア側のパッチがラッチの時点で最新値を取る）
      * - カービィ: 端末のセンサー（rotate=true）のときだけ、その時点の表示回転で
-     *   Imagine の付け替えをし、付け替え後の値からセッション中心（センサー開始後の
-     *   最初のゲーム入力から始まる短い区間の平均、保存なし）を引いて、確立済み尺度
-     *   （112カウント/g、±224）で入力を作る。
+     *   Imagine の付け替えをし、付け替え後の値からセッション中心（遊び始めの合図の
+     *   直前までの短い区間の平均、保存なし。SensorMapping.CentreAverage の注記）を
+     *   引いて、確立済み尺度（112カウント/g、±224）で入力を作る。
      *   消費はコア素の mbc.c（中心 0x81D0、ラッチプロトコル込み）
      * ジャイロと GBA 傾きは中心の取得を置かない。
      */
@@ -3035,10 +3052,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             var y = c2
             if (rotate) { val r = SensorMapping.remapGbaEmu(x, y, currentDisplayRotation()); x = r.first; y = r.second }
             // 端末センサー経路（rotate=true）だけ、セッション中心を引く。
-            // 窓へ入れるのは、最初のゲーム入力で窓が開いてからだけ（kirbyCentreArmed）。
+            // サンプルは常時リングへ入れる（中心の固定は pushKeys と続き確認の
+            // 回答の側で行う）。保留中の固定がここで満ちた場合は、その発火を記録する。
             // Sw2 コントローラー経路（rotate=false）は中心を引かず現状維持
             val counts = if (rotate) {
-                if (kirbyCentreArmed) kirbyCentre.offer(x, y)
+                if (kirbyCentre.offerRing(x, y)) logKirbyCentreFixed("window")
                 SensorMapping.kirbyCountsCentred(x, y, kirbyCentre.centreX, kirbyCentre.centreY)
             } else {
                 SensorMapping.kirbyCounts(x, y)
@@ -3438,9 +3456,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         lastUiKeys = base
         val k = base or usbKeys
         if (linked && netMode < 0 && activePlayer > 0) NativeLib.setKeysN(activePlayer, k) else NativeLib.setKeys(k)
-        // カービィのセッション中心の窓は、遊び姿勢で最初にゲームのキーが押された時点で開く
-        // （センサー開始の瞬間の姿勢は中心にしない。kirbyCentreArmed の注記）
-        if (k != 0 && !kirbyCentreArmed) kirbyCentreArmed = true
+        // カービィのセッション中心は、遊び始めの合図である最初のゲーム入力の時点で、
+        // その直前までのサンプルの平均に固定する（SensorMapping.CentreAverage の注記）
+        if (k != 0 && kirbyCentre.freeze()) logKirbyCentreFixed("key")
         // 「押している間だけ効く」チート：setKeys に渡したローカルのキーで、コア側の組の有効・無効を合わせる
         if (!(linked && netMode < 0 && activePlayer > 0) && romName.isNotEmpty()) HeldCheats.onKeys(store.cheatFile(romName), k)
         // 入力表示：コアへ渡したのと同じ合流済みマスクを出す（オフでは View が無く何もしない）
@@ -4140,6 +4158,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 if (NativeLib.loadState(auto.absolutePath)) Toast.makeText(this, R.string.resumed, Toast.LENGTH_SHORT).show()
                 // 続きのほうを選んだ：このあいだは前の設定のまま。次に起動し直すまで聞かない
                 promptedSig = restartSig(config)
+                // ここから遊びが始まる：セッション中心を回答の直前までの平均に固定する
+                if (kirbyCentre.freeze()) logKirbyCentreFixed("resume")
             }
             .setCancelable(false))
     }
@@ -4285,6 +4305,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         promptedSig = bootSig
         liveCfg = liveValues(config)
         sensorLockOrientation = -1 // 固定する向きは、新しいゲームで記録し直す
+        kirbyCentre.reset() // 差し替え＝新しいゲーム：セッション中心は取り直す
         applySettings()
         startSensors()
         showCompatWhy()
@@ -5399,8 +5420,14 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 val ok = NativeLib.loadState(file.absolutePath)
                 deleteResumeState(file)
                 Toast.makeText(this, if (ok) R.string.resumed else R.string.state_failed, Toast.LENGTH_SHORT).show()
+                // ここから遊びが始まる：カービィのセッション中心を、回答の直前までの
+                // サンプルの平均に固定する（タッチで閉じる流れではキー入力が来ないため）
+                if (kirbyCentre.freeze()) logKirbyCentreFixed("resume")
             }
-            .setNegativeButton(R.string.resume_state_skip) { _, _ -> deleteResumeState(file) }
+            .setNegativeButton(R.string.resume_state_skip) { _, _ ->
+                deleteResumeState(file)
+                if (kirbyCentre.freeze()) logKirbyCentreFixed("resume")
+            }
             .setCancelable(false))
     }
 
