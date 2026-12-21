@@ -610,6 +610,8 @@ object RepoArt {
      * 消すのは、ファイル名が置き場のロムハックの項目に当たるゲームの、自動で取ってきた
      * ラベル（.label.png）とボックスアート（.box.png）と見つからなかった印だけ。
      * 自分で選んだラベル（.labeluser.png）と置き場で選んだラベル（.labelrepo.png）は消さない。
+     * 自分で選んだボックスアート（自分の画像・候補から選んだもの）も、自動の場所に
+     * 入っているため記録と選択で見分けて消さない。
      * 索引は手元の控えだけで判定し、控えが無ければ印を付けずに次回へ回す
      */
     fun resetRomhackArtOnce(context: Context, store: RomStore, roms: List<RomStore.RomEntry>) {
@@ -628,8 +630,14 @@ object RepoArt {
                 runCatching { File(dir, store.saveKey(e.name) + ".label.none").delete() }
             }
             if (cachedRomhackHit(context, "repo_index_boxart.json", "boxarts", "n", e.nameWithoutExtension)) {
-                runCatching { BoxArt.file(store, e.name).delete() }
-                runCatching { File(dir, store.saveKey(e.name) + ".box.none").delete() }
+                // 自分で選んだボックスアート（自分の画像＝記録が "user"、候補から選んだもの＝選択の保存あり）は
+                // 自動の場所（.box.png）に入っているため、自動分と区別して消さない
+                val userBox = autoBoxRecord(context, store, e) == "user" ||
+                    chosenImage(context, store, e, "box") != null
+                if (!userBox) {
+                    runCatching { BoxArt.file(store, e.name).delete() }
+                    runCatching { File(dir, store.saveKey(e.name) + ".box.none").delete() }
+                }
             }
         }
         p.edit().putBoolean("romhackFirst2", true).apply()

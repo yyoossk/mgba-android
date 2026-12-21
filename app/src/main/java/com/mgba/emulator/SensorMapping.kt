@@ -21,6 +21,8 @@ import kotlin.math.abs
  * （sgb_patch.cmake の mgba_patch_sensors）。
  * 中心の取得・学習・保存は、どの参照実装にも無いため置かない
  * （GBARecomp gba_gyro.h: 「ゼロ = 較正済み中心」が前提）。
+ * 唯一の例外はカービィの端末センサー経路のセッション中心（保存なし・開始直後の
+ * 平均だけ。理由と証拠は下記カービィ節の CentreAverage の注記）。
  * Android に触らない純粋な計算だけをここに置き、ハーネスでそのまま確かめられるようにする。
  * 表示回転の値は android.view.Surface と同じ数（ROTATION_0=0 / 90=1 / 180=2 / 270=3）を使う。
  */
@@ -110,6 +112,66 @@ object SensorMapping {
     /** カウント → コアへ渡す入力（素の mbc.c の消費が 値 = 0x81D0 + カウント になる形） */
     fun kirbyInputFromCounts(counts: Pair<Int, Int>): Pair<Int, Int> =
         (-counts.first shl 21) to (-counts.second shl 21)
+
+    // ---------- カービィのセッション中心（端末センサー経路だけ。参照実装からの逸脱） ----------
+
+    /** セッション中心の取得窓のサンプル数。登録周期 20000µs（50Hz）で約300ミリ秒。
+     *  ユーザー定義（2026-12-18）「中心は最初の端末の傾き。開始直後の短い区間の平均を
+     *  そのセッションの中心として固定し、保存はしない」に従う */
+    const val CENTRE_WINDOW_SAMPLES = 15
+
+    /**
+     * セッション中心の取得器。センサー開始直後の窓の平均を中心として固定する。
+     *
+     * 置く理由（参照実装は平置き＝面内 (0, 0) を中心とするが、それはトレイ姿勢が前提）:
+     * スマホを縦に持つ遊び姿勢では重力がほぼ全て +Y に乗る（実測: Galaxy SC-52F で
+     * コロコロカービィ遊技中の生加速度 ay ≈ +8.0〜+9.6 m/s²、表示回転は常に 0。
+     * 2026-12-17 の実機ログ）。中心なしでは Y の入力が約 −103 カウント
+     * （= −112 × 9.0 / 9.807）に張り付き、後ろ方向へ転がすための残りの幅が
+     * 実質無くなる。AYN Thor は遊び姿勢で面内成分が小さいため、現行のままで
+     * 問題が出ていない（この差が「AYN では問題なく、スマホでは戻らない」の正体）。
+     * 中心はメモリ内だけに置き、保存は一切しない。窓が満ちる前は中心 (0, 0)
+     * （=従来どおりの供給）で、満ちた後は offer しても中心は変わらない
+     * （プレイ中の再追従はしない）。ゲームを読み込むたびに取り直す。
+     */
+    class CentreAverage {
+        var centreX = 0f
+            private set
+        var centreY = 0f
+            private set
+        /** 中心が確定したかどうか */
+        var fixed = false
+            private set
+        private var sumX = 0f
+        private var sumY = 0f
+        private var count = 0
+
+        fun reset() {
+            centreX = 0f
+            centreY = 0f
+            fixed = false
+            sumX = 0f
+            sumY = 0f
+            count = 0
+        }
+
+        /** サンプルを1つ渡す。窓が満ちて中心が確定した瞬間だけ true を返す */
+        fun offer(x: Float, y: Float): Boolean {
+            if (fixed) return false
+            sumX += x
+            sumY += y
+            count++
+            if (count < CENTRE_WINDOW_SAMPLES) return false
+            centreX = sumX / count
+            centreY = sumY / count
+            fixed = true
+            return true
+        }
+    }
+
+    /** 中心を引いてから確立済み尺度へ渡す（中心は尺度・デッドゾーンより前に引く） */
+    fun kirbyCountsCentred(rx: Float, ry: Float, centreX: Float, centreY: Float): Pair<Int, Int> =
+        kirbyCounts(rx - centreX, ry - centreY)
 
     /**
      * カービィ用の付け替え: 端末座標の傾き (x, y) を、その時点の表示回転に合わせて付け替える。

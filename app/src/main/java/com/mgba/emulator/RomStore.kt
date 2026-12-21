@@ -675,6 +675,9 @@ class RomStore(private val context: Context) {
             if (i <= 0) true else line.substring(0, i) != name
         }
         prefs.edit().putString("folderScan", kept.joinToString("\n")).apply()
+        // 調べ直し以外の経路での書き換えなので、歩行中の調べ直しへ知らせる
+        // （知らせないと、歩き終えた調べ直しが外した行を書き戻してしまう）
+        noteFolderRecordsChanged()
     }
 
     /** フォルダの中（4 階層まで）の ROM を調べ直す。時間がかかるので裏で呼ぶ */

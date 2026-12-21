@@ -2846,6 +2846,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         // （GBA 傾き 0x392 / 0x3A0、ジャイロ offset 0 = 中心 0x6C0。
         //  カービィの入力は初期値 0 のままで、素の消費では中心 0x81D0 になる）
         gbaTilt.reset()
+        // カービィのセッション中心は、読み込むたびに取り直す（前セッションの中心は残さない）
+        kirbyCentre.reset()
         NativeLib.setGbaTiltSensor(gbaTilt.sensorX, gbaTilt.sensorY)
         NativeLib.setGyroOffset(0)
         // 傾き・回転で遊ぶゲームは、遊び始めたときの向きに画面を固定する（セッション中は最初の一回だけ記録）
@@ -2953,7 +2955,12 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     // 状態はここに保持し、センサーイベントのたびに進めて、作った値をコアへ渡す。
     // カービィは状態を持たない前端の尺度（kirbyCounts）で足りる（消費はコア素の mbc.c）。
     // 中心の取得・学習・保存は、どの参照実装にも無いため置かない
+    // （カービィの端末センサー経路のセッション中心だけ例外。次行）
     private val gbaTilt = SensorMapping.GbaTilt()
+
+    // カービィのセッション中心（開始直後の姿勢の平均。端末センサー経路だけに使い、
+    // 保存はしない。理由と証拠は SensorMapping.CentreAverage の注記）
+    private val kirbyCentre = SensorMapping.CentreAverage()
 
     // ---------- センサー診断（端末ごとの軸の枠の切り分け用。値を読むだけで、挙動には一切触れない） ----------
     // 届いたままの生の加速度・ジャイロの控え（イベントのたびに上書きされる。処理には使わない）
@@ -3005,9 +3012,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
      * - GBA 傾き: GBE+ の process_gyroscope の移植で状態を進め、作った値をコアへ渡す
      *   （消費はコア側のパッチがラッチの時点で最新値を取る）
      * - カービィ: 端末のセンサー（rotate=true）のときだけ、その時点の表示回転で
-     *   Imagine の付け替えをし、確立済み尺度（112カウント/g、±224）で入力を作る。
+     *   Imagine の付け替えをし、付け替え後の値からセッション中心（開始直後の平均、
+     *   保存なし）を引いて、確立済み尺度（112カウント/g、±224）で入力を作る。
      *   消費はコア素の mbc.c（中心 0x81D0、ラッチプロトコル込み）
-     * 中心の取得は置かない。
+     * ジャイロと GBA 傾きは中心の取得を置かない。
      */
     private fun feedTilt(c1: Float, c2: Float, rotate: Boolean) {
         if (tiltForGba) {
@@ -3017,7 +3025,15 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             var x = c1
             var y = c2
             if (rotate) { val r = SensorMapping.remapGbaEmu(x, y, currentDisplayRotation()); x = r.first; y = r.second }
-            val input = SensorMapping.kirbyInputFromCounts(SensorMapping.kirbyCounts(x, y))
+            // 端末センサー経路（rotate=true）だけ、セッション中心を引く。
+            // Sw2 コントローラー経路（rotate=false）は中心を引かず現状維持
+            val counts = if (rotate) {
+                kirbyCentre.offer(x, y)
+                SensorMapping.kirbyCountsCentred(x, y, kirbyCentre.centreX, kirbyCentre.centreY)
+            } else {
+                SensorMapping.kirbyCounts(x, y)
+            }
+            val input = SensorMapping.kirbyInputFromCounts(counts)
             NativeLib.setTilt(input.first, input.second)
         }
     }
