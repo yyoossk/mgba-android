@@ -383,6 +383,34 @@ object RepoArt {
         choicePrefs(context).edit().putString(autoLabelKey(store, e), "").apply()
     }
 
+    /** 自動のラベルの場所に記録されている置き場の項目の画像の道（記録が無い・置き場以外の印なら null） */
+    fun autoLabelImage(context: Context, store: RomStore, e: RomStore.RomEntry): String? =
+        choicePrefs(context).getString(autoLabelKey(store, e), null)?.ifEmpty { null }
+
+    // ── ボックスアートの自動取得の記録（ラベルの autoLabelKey と同じ仕組み） ──────────
+
+    /** 自動のボックスアートの場所に置き場の項目を入れたときの記録のキー（値は画像の道。
+     * 自分で選んだ画像のときは "user"、置き場以外のときは "" を入れる） */
+    private fun autoBoxKey(store: RomStore, e: RomStore.RomEntry) = "autobox:" + store.saveKey(e.name)
+
+    private fun recordAutoBox(context: Context, store: RomStore, e: RomStore.RomEntry, entry: Entry) {
+        choicePrefs(context).edit().putString(autoBoxKey(store, e), entry.image).apply()
+    }
+
+    /** 自動のボックスアートが置き場以外のもの（libretro・slot.）になったときに、その印を残す */
+    fun clearAutoBox(context: Context, store: RomStore, e: RomStore.RomEntry) {
+        choicePrefs(context).edit().putString(autoBoxKey(store, e), "").apply()
+    }
+
+    /** 自分で選んだ画像をボックスアートにしたときに、その印を残す（自動の取り直しで消さないため） */
+    fun markUserBox(context: Context, store: RomStore, romName: String) {
+        choicePrefs(context).edit().putString("autobox:" + store.saveKey(romName), "user").apply()
+    }
+
+    /** 自動のボックスアートの記録（画像の道。"user" は自分で選んだ画像、"" は置き場以外、無ければ null） */
+    fun autoBoxRecord(context: Context, store: RomStore, e: RomStore.RomEntry): String? =
+        choicePrefs(context).getString(autoBoxKey(store, e), null)
+
     /** 画像の道からラベルの項目を引く（索引に無ければ null） */
     private fun labelEntryByImage(context: Context, image: String): Entry? =
         labels(context)?.entries?.firstOrNull { it.image == image }
@@ -462,10 +490,12 @@ object RepoArt {
         // 保存してある選択（romhack の候補）があれば、それを先に使う
         chosenImage(context, store, e, "box")?.let { img ->
             collectBox(context, e, listOf("romhack")).firstOrNull { it.image == img }
-                ?.let { if (fetchImage(it, out)) return true }
+                ?.let { en -> if (fetchImage(en, out)) { recordAutoBox(context, store, e, en); return true } }
         }
         val entry = findBox(context, e, listOf("romhack", "original")) ?: return false
-        return fetchImage(entry, out)
+        val ok = fetchImage(entry, out)
+        if (ok) recordAutoBox(context, store, e, entry)
+        return ok
     }
 
     /** custom のラベル（CartLabels.fetch の最後で試す。既存の取得元より先には使わない） */
@@ -489,7 +519,97 @@ object RepoArt {
         val out = BoxArt.file(store, e.name)
         if (out.exists()) return true
         val entry = chosenOrFirst(collectBox(context, e, listOf("custom")), chosenImage(context, store, e, "box")) ?: return false
-        return fetchImage(entry, out)
+        val ok = fetchImage(entry, out)
+        if (ok) recordAutoBox(context, store, e, entry)
+        return ok
+    }
+
+    // ── ロムハックの項目を元のゲームより先に使う経路 ──────────────────
+    //
+    // GBA のハックロムは、ヘッダーのゲームコードが元のゲームのまま残る。そのため通常の順番では
+    // ラベルは geon がゲームコードで、ボックスアートは RomIdent がゲームコードで見分けた
+    // 元のゲームの名前で libretro が、それぞれ元のゲームの画像を返してしまい、後ろにある
+    // 置き場のロムハックの項目には永遠に届かなかった（ポケットモンスター ソウルフレイムで確認）。
+    // CRC で正規のダンプとぴったり合う ROM は従来通り元のゲームとして扱い（geon 優先の決定も不変）、
+    // ぴったり合わない ROM だけ、置き場のロムハックの項目が名前で当たればそちらを先に使う。
+    // 当てる名前は従来の照合と同じ（DAT の名前 → ファイル名）で、当たらなければ呼び出し側が
+    // 従来の順番に進む。
+
+    /** ロムハックのラベルの項目が当たれば、その画像の道（当たらなければ null） */
+    fun romhackLabelImage(context: Context, e: RomStore.RomEntry): String? =
+        findLabel(context, e, listOf("romhack"))?.image
+
+    /** ロムハックのボックスアートの項目が当たれば、その画像の道（当たらなければ null） */
+    fun romhackBoxImage(context: Context, e: RomStore.RomEntry): String? =
+        findBox(context, e, listOf("romhack"))?.image
+
+    /**
+     * ロムハックのラベルを自動のラベルの場所へ保存する（呼び出し側が順番を決める版。
+     * fetchLabel と違い、既にあるファイルでは止まらない）。取れたら true
+     */
+    fun fetchRomhackLabel(context: Context, store: RomStore, e: RomStore.RomEntry): Boolean {
+        val entry = findLabel(context, e, listOf("romhack")) ?: return false
+        val ok = fetchImage(entry, BoxArt.labelFile(store, e.name))
+        if (ok) recordAutoLabel(context, store, e, entry)
+        return ok
+    }
+
+    /** ロムハックのボックスアートを保存する（fetchRomhackLabel のボックス版。選択があればそれを先に使う） */
+    fun fetchRomhackBox(context: Context, store: RomStore, e: RomStore.RomEntry): Boolean {
+        val out = BoxArt.file(store, e.name)
+        chosenImage(context, store, e, "box")?.let { img ->
+            collectBox(context, e, listOf("romhack")).firstOrNull { it.image == img }
+                ?.let { en -> if (fetchImage(en, out)) { recordAutoBox(context, store, e, en); return true } }
+        }
+        val entry = findBox(context, e, listOf("romhack")) ?: return false
+        val ok = fetchImage(entry, out)
+        if (ok) recordAutoBox(context, store, e, entry)
+        return ok
+    }
+
+    /** 手元の索引の控えだけで、ロムハックの項目がファイル名に当たるか（通信はしない） */
+    private fun cachedRomhackHit(context: Context, cacheName: String, arrayName: String, titleKey: String, fileName: String): Boolean {
+        val f = UserData.file(context, cacheName)
+        if (!f.exists()) return false
+        val q = norm(fileName)
+        if (q.length < 4) return false
+        return runCatching {
+            val arr = JSONObject(f.readText()).getJSONArray(arrayName)
+            (0 until arr.length()).any { i ->
+                val j = arr.getJSONObject(i)
+                if (j.optString("c") != "romhack") false
+                else norm(j.optString(titleKey)).let { t -> t.length >= 4 && (t == q || q.contains(t)) }
+            }
+        }.getOrDefault(false)
+    }
+
+    /**
+     * ロムハック優先の順番が入る前に、元のゲームのラベル・ボックスアートが自動で保存されて
+     * しまったゲームについて、その自動分を 1 回だけ消して取り直させる（上の経路の変更だけでは、
+     * 既にあるファイルが「取得済み」として残り続け、端末の表示が直らないため）。
+     * 消すのは、ファイル名が置き場のロムハックの項目に当たるゲームの、自動で取ってきた
+     * ラベル（.label.png）とボックスアート（.box.png）と見つからなかった印だけ。
+     * 自分で選んだラベル（.labeluser.png）と置き場で選んだラベル（.labelrepo.png）は消さない。
+     * 索引は手元の控えだけで判定し、控えが無ければ印を付けずに次回へ回す
+     */
+    fun resetRomhackArtOnce(context: Context, store: RomStore, roms: List<RomStore.RomEntry>) {
+        val p = choicePrefs(context)
+        if (p.getBoolean("romhackFirst1", false)) return
+        val hasCache = UserData.file(context, "repo_index_labels.json").exists() ||
+            UserData.file(context, "repo_index_boxart.json").exists()
+        if (!hasCache) return
+        for (e in roms) {
+            val dir = store.thumbFile(e.name).parentFile
+            if (cachedRomhackHit(context, "repo_index_labels.json", "labels", "t", e.nameWithoutExtension)) {
+                runCatching { BoxArt.labelFile(store, e.name).delete() }
+                runCatching { File(dir, store.saveKey(e.name) + ".label.none").delete() }
+            }
+            if (cachedRomhackHit(context, "repo_index_boxart.json", "boxarts", "n", e.nameWithoutExtension)) {
+                runCatching { BoxArt.file(store, e.name).delete() }
+                runCatching { File(dir, store.saveKey(e.name) + ".box.none").delete() }
+            }
+        }
+        p.edit().putBoolean("romhackFirst1", true).apply()
     }
 
     private fun fetchImage(entry: Entry, out: File): Boolean {

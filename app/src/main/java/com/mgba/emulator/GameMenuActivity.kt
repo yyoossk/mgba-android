@@ -260,13 +260,36 @@ class GameMenuActivity : AppCompatActivity() {
                 val newBase = input.text.toString()
                 io.execute {
                     val r = RomRename.rename(applicationContext, store, e, newBase)
+                    // 棚（別プロセス）へ渡す表示名・色・ラベルは、記録が新しいこちら側で
+                    // 新しい名前で求めて、結果に付けて返す。棚の画面は別プロセスで、
+                    // そちらの SharedPreferences は開いた時点の古い値のままのため、
+                    // 向こうで新しい名前で引き直すと、フォルダのゲームが一覧に
+                    // 見つからず、名前変更が棚へ届かなかった（表示名・色の記録も
+                    // 同じ理由で古い）。求める処理は裏の糸のうちに済ませる
+                    val doneIntent = if (r.outcome == RomRename.Outcome.DONE) {
+                        val intent = result(ACTION_UPDATE).putExtra(RESULT_NEW_NAME, r.newName)
+                        runCatching {
+                            val n = r.newName
+                            val e2 = n?.let { name -> store.listRoms().firstOrNull { it.name == name } }
+                            if (n != null && e2 != null) {
+                                val lf = CartMenuActivity.labelFor(store, n)
+                                val col = CartColors.colorWithLabel(applicationContext, store, lib, e2, lf)
+                                intent.putExtra(RESULT_TITLE, store.displayTitleNoExt(n))
+                                    .putExtra(RESULT_COLOR_ID, col.id)
+                                    .putExtra(RESULT_COLOR_ARGB, col.front)
+                                    .putExtra(RESULT_LABEL_PATH, lf?.absolutePath ?: "")
+                                    .putExtra(RESULT_LABEL_VER, lf?.lastModified() ?: 0L)
+                            }
+                        }
+                        intent
+                    } else null
                     runOnUiThread {
                         busy = false
                         when (r.outcome) {
                             RomRename.Outcome.DONE -> {
                                 RecentGamesWidget.refresh(applicationContext) // ウィジェットの行の名前へ反映
                                 Toast.makeText(this, R.string.rom_rename_done, Toast.LENGTH_SHORT).show()
-                                close(result(ACTION_UPDATE).putExtra(RESULT_NEW_NAME, r.newName))
+                                close(doneIntent ?: result(ACTION_UPDATE).putExtra(RESULT_NEW_NAME, r.newName))
                             }
                             RomRename.Outcome.SHARED -> {
                                 Toast.makeText(this, R.string.rom_rename_shared, Toast.LENGTH_LONG).show()
@@ -693,6 +716,8 @@ class GameMenuActivity : AppCompatActivity() {
         const val RESULT_LABEL = "gm_label"
         const val RESULT_TITLE = "gm_title"
         const val RESULT_NEW_NAME = "gm_new_name"
+        const val RESULT_LABEL_PATH = "gm_label_path"
+        const val RESULT_LABEL_VER = "gm_label_ver"
         const val RESULT_COLS = "gm_cols"
         const val RESULT_PARTNERS = "gm_partners"
         const val ACTION_PLAY = "play"

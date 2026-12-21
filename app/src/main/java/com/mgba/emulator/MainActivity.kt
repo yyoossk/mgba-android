@@ -1832,6 +1832,7 @@ class MainActivity : AppCompatActivity() {
         CartLabels.resetLabelsOnce2(this, store)
         CartLabels.resetBoxLabelsOnce(this, store, roms)
         RomIdent.resetMissOnce(this, store)
+        RepoArt.resetRomhackArtOnce(this, store, roms)
         // CartColors.resetAutoOnce は refresh の先頭へ移した（ここの設定に左右されず、
         // 判定し直しの一覧を作る前に済ませるため）
         // ボックスアートと、カートリッジのラベル（CartLabels）

@@ -1026,6 +1026,8 @@ object BoxArt {
         val bmp = pickedBitmap(context, uri) ?: return false
         if (!writePicked(bmp, file(store, romName))) return false
         missFile(store, romName).delete()
+        // 自分で選んだ画像だという印（ロムハック優先の自動取得で上書きしないため）
+        runCatching { RepoArt.markUserBox(context, store, romName) }
         return true
     }
 
@@ -1098,6 +1100,25 @@ object BoxArt {
     /** 取ってこられたら true（裏のスレッドで呼ぶ） */
     fun fetch(context: Context, store: RomStore, e: RomStore.RomEntry): Boolean {
         val out = file(store, e.name)
+        // ロムハックの項目が名前で当たる ROM は、元のゲームの箱より先に置き場の箱を使う。
+        // GBA のハックロムは RomIdent がヘッダーのゲームコードで元のゲームと見分けるため、
+        // この先の libretro が元のゲームのボックスアートを返してしまい、置き場のロムハックの
+        // 箱が永遠に付かなかった（ポケットモンスター ソウルフレイム）。CRC で正規のダンプと
+        // ぴったり合う ROM は従来通り元のゲームとして扱う。自分で選んだ画像があるときも
+        // 従来通り（自動では上書きしない）。当たった項目の取得に失敗したときは、見つからなかった
+        // 印を残して次回取り直す（元のゲームの箱で代用はしない）
+        if (runCatching { RomIdent.exactName(context, e) }.getOrNull() == null &&
+            runCatching { RepoArt.autoBoxRecord(context, store, e) }.getOrNull() != "user") {
+            val rhImage = runCatching { RepoArt.romhackBoxImage(context, e) }.getOrNull()
+            if (rhImage != null) {
+                // 既にその箱が付いているなら取り直さない
+                if (out.exists() && runCatching { RepoArt.autoBoxRecord(context, store, e) }.getOrNull() == rhImage) return true
+                val okRh = runCatching { RepoArt.fetchRomhackBox(context, store, e) }.getOrDefault(false)
+                val missRh = missFile(store, e.name)
+                if (okRh) missRh.delete() else runCatching { missRh.parentFile?.mkdirs(); missRh.writeText(""); missRh.setLastModified(System.currentTimeMillis()) }
+                return okRh
+            }
+        }
         if (out.exists()) return true
         netFailed.set(false)
         val ok = fetchNow(context, store, e, out)
@@ -1117,7 +1138,10 @@ object BoxArt {
         for (kind in listOf("Named_Boxarts", "Named_Titles")) {
             // 1. 名前がぴったり合うもの
             for (n in names) {
-                if (tryGet(context, store, e, out, system(store, e), kind, libretroName(n))) return true
+                if (tryGet(context, store, e, out, system(store, e), kind, libretroName(n))) {
+                    runCatching { RepoArt.clearAutoBox(context, store, e) }
+                    return true
+                }
             }
             // 2. libretro の画像の一覧から、いちばん近い名前を探す（v1.11.11）。
             //    画像の名前は古い No-Intro の名前のままのことがあり（例：「Fushigi na」と「Fushigina」、「(SGB Enhanced)」の有無）、
@@ -1126,12 +1150,18 @@ object BoxArt {
             for (sys in systems) {
                 val list = runCatching { listing(context, sys, kind) }.getOrNull() ?: continue
                 val best = bestMatch(list, names.toList()) ?: continue
-                if (tryGet(context, store, e, out, sys, kind, best)) return true
+                if (tryGet(context, store, e, out, sys, kind, best)) {
+                    runCatching { RepoArt.clearAutoBox(context, store, e) }
+                    return true
+                }
             }
             // v1.13.0：箱の絵が libretro に無いときは、slot. の素材サーバーの立体の箱の絵（CRC でぴったり）
             if (kind == "Named_Boxarts") {
                 val slot = runCatching { SlotArt.box(context, e) }.getOrNull()
-                if (slot != null && SlotArt.savePng(slot, out)) return true
+                if (slot != null && SlotArt.savePng(slot, out)) {
+                    runCatching { RepoArt.clearAutoBox(context, store, e) }
+                    return true
+                }
             }
         }
         // libretro にも slot. にも無いときは、自前の画像置き場（mgba-art-labels）から取る

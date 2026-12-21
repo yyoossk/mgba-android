@@ -352,6 +352,26 @@ object CartLabels {
     /** ラベルを取ってきて保存する（裏のスレッドで呼ぶ）。取れたら true */
     fun fetch(context: Context, store: RomStore, e: RomStore.RomEntry): Boolean {
         val out = BoxArt.labelFile(store, e.name)
+        // ロムハックの項目が名前で当たる ROM は、元のゲームのラベルより先に置き場のラベルを使う。
+        // GBA のハックロムはヘッダーのゲームコードが元のゲームのままなので、この先の geon が
+        // ゲームコードで元のゲームのラベルを返してしまい、置き場のロムハックのラベルが
+        // 永遠に付かなかった（ポケットモンスター ソウルフレイム）。CRC で正規のダンプと
+        // ぴったり合う ROM は従来通り元のゲームとして扱う（geon 優先の決定は不変）。
+        // 当たった項目の取得に失敗したときは、別ゲームの画像を返しうる予備へは落とさず、
+        // 見つからなかった印を残して次回取り直す（geon に項目があって取得だけ失敗した場合と同じ扱い）
+        if (!RepoArt.hasChoiceLabel(store, e.name) &&
+            runCatching { RomIdent.exactName(context, e) }.getOrNull() == null) {
+            val rhImage = runCatching { RepoArt.romhackLabelImage(context, e) }.getOrNull()
+            if (rhImage != null) {
+                // 既にそのラベルが付いているなら取り直さない
+                if (usableLabelFile(store, e.name) &&
+                    runCatching { RepoArt.autoLabelImage(context, store, e) }.getOrNull() == rhImage) return true
+                val okRh = runCatching { RepoArt.fetchRomhackLabel(context, store, e) }.getOrDefault(false)
+                val missRh = missFile(store, e.name)
+                if (okRh) missRh.delete() else runCatching { missRh.parentFile?.mkdirs(); missRh.writeText(""); missRh.setLastModified(System.currentTimeMillis()) }
+                return okRh
+            }
+        }
         if (usableLabelFile(store, e.name)) return true
         // 個別設定で選んだ置き場のラベルがあるときは、それがカートリッジ表示に出るので探し直さない
         if (RepoArt.hasChoiceLabel(store, e.name)) return true

@@ -986,30 +986,48 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             }
             if (data.hasExtra(GameMenuActivity.RESULT_NEW_NAME)) {
                 // ファイル名の変更：ゲームの見分け（id）が新しい名前になる。
-                // 表示名・ラベル・色は新しい名前で求め直す（色とラベルの記録は
-                // 名前と一緒に付け替わっているので、付け替え前と同じ見た目になる）
+                // 表示名・色・ラベルは、本体プロセス（GameMenuActivity。記録が新しい側）が
+                // 結果に付けてきた値を正とする（表示名は RESULT_TITLE、色は RESULT_COLOR_ID を
+                // 上の分岐で反映済み。ラベルは RESULT_LABEL_PATH / RESULT_LABEL_VER をここで使う）。
+                // このプロセスの SharedPreferences は開いた時点の古い値のままで、
+                // フォルダのゲームの一覧はその記録（folderScan）由来のため、ここで新しい名前で
+                // 引き直すと見つからず、名前変更が棚へ届かなかった（棚の id が旧名のままだと、
+                // 次に個別メニューを開くときも、本体側で旧名が見つからず開けなくなっていた）。
+                // 渡されていない分だけ、従来どおりこちらで求め直す（色は見つからなければ今のまま）
                 val newName = data.getStringExtra(GameMenuActivity.RESULT_NEW_NAME)
-                val store = runCatching { RomStore(applicationContext) }.getOrNull()
-                val e2 = store?.listRoms()?.firstOrNull { it.name == newName }
-                if (store != null && e2 != null && newName != null) {
-                    val lf = labelFor(store, newName)
-                    val col = CartColors.colorWithLabel(applicationContext, store, Library.prefs(this), e2, lf)
-                    ng = ng.copy(
-                        id = newName,
-                        name = (if (g.fav) "★ " else "") + store.displayTitleNoExt(newName),
-                        colorId = col.id,
-                        colorArgb = col.front,
-                        labelPath = lf?.absolutePath,
-                        labelVer = lf?.lastModified() ?: 0L,
-                    )
+                if (newName != null) {
+                    var ng2 = ng.copy(id = newName)
+                    if (!data.hasExtra(GameMenuActivity.RESULT_TITLE)) {
+                        val store = runCatching { RomStore(applicationContext) }.getOrNull()
+                        ng2 = ng2.copy(name = (if (g.fav) "★ " else "") +
+                            (store?.displayTitleNoExt(newName) ?: newName.substringBeforeLast('.')))
+                    }
+                    if (data.hasExtra(GameMenuActivity.RESULT_LABEL_PATH)) {
+                        val p = data.getStringExtra(GameMenuActivity.RESULT_LABEL_PATH)
+                        ng2 = ng2.copy(labelPath = p?.ifEmpty { null },
+                            labelVer = data.getLongExtra(GameMenuActivity.RESULT_LABEL_VER, 0L))
+                    } else {
+                        val store = runCatching { RomStore(applicationContext) }.getOrNull()
+                        val lf = store?.let { labelFor(it, newName) }
+                        ng2 = ng2.copy(labelPath = lf?.absolutePath, labelVer = lf?.lastModified() ?: 0L)
+                    }
+                    if (!data.hasExtra(GameMenuActivity.RESULT_COLOR_ID)) {
+                        val store = runCatching { RomStore(applicationContext) }.getOrNull()
+                        val e2 = store?.listRoms()?.firstOrNull { it.name == newName }
+                        if (store != null && e2 != null) {
+                            val col = CartColors.colorWithLabel(applicationContext, store, Library.prefs(this), e2,
+                                ng2.labelPath?.let { java.io.File(it) })
+                            ng2 = ng2.copy(colorId = col.id, colorArgb = col.front)
+                        }
+                    }
+                    ng = ng2
                     changed = true
                     appliedNewName = newName
                 }
             }
             ng
         }
-        // ファイル名が変わったゲームが真ん中にいたら、下画面パネルの見分けも新しい名前へ寄せる。
-        // 棚の一覧で新しい名前が見つからなかった場合は、棚と食い違うため寄せない
+        // ファイル名が変わったゲームが真ん中にいたら、下画面パネルの見分けも新しい名前へ寄せる
         if (appliedNewName != null && focusedRomName == game.id) {
             focusedRomName = appliedNewName
         }

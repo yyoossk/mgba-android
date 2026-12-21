@@ -139,7 +139,10 @@ object Updater {
         app.registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(a: Activity) {
                 frontActivity = java.lang.ref.WeakReference(a)
-                deliverDoneIfAny() // 保持していた結果があれば、この画面へ出す
+                // 保持していた結果があれば、この画面へ出す。届けられなかった・
+                // 保持自体がプロセスの作り直しで消えていた場合は、記録に残っている
+                // 「用意できた」分をここで出し直す（完了の表示の保険）
+                if (!deliverDoneIfAny()) presentReadyIfAny(a)
                 reshowDlDialogIfNeeded(a) // 手動ダウンロード中ならダイアログを出し直す
             }
             override fun onActivityPaused(a: Activity) {
@@ -158,9 +161,10 @@ object Updater {
         a is MainActivity || a is SettingsActivity || a is CartMenuActivity
 
     /** 保持していたダウンロードの結果を、いま前面の画面へ届ける。
-     *  届け先が無い・ふさわしくない画面のときは保持に戻し、次の再開で出す */
-    private fun deliverDoneIfAny() {
-        val done = synchronized(dlLock) { val d = dlDone; if (d != null) dlDone = null; d } ?: return
+     *  届け先が無い・ふさわしくない画面のときは保持に戻し、次の再開で出す。
+     *  戻り値は「この呼び出しで画面を出したか」（出し直しの保険との二重出しを防ぐ） */
+    private fun deliverDoneIfAny(): Boolean {
+        val done = synchronized(dlLock) { val d = dlDone; if (d != null) dlDone = null; d } ?: return false
         val a = frontActivity?.get()
         val state = (a as? androidx.lifecycle.LifecycleOwner)?.lifecycle?.currentState
         val presentable = a != null && !a.isFinishing && !a.isDestroyed && isUpdateHost(a) &&
@@ -169,9 +173,44 @@ object Updater {
             // 届け先が無い・ふさわしくない画面・まだ前面でないときは保持に戻し、
             // 次の再開で出す（ここで落とすと、終わった知らせ自体が消えてしまう）
             synchronized(dlLock) { if (dlDone == null) dlDone = done }
-            return
+            return false
         }
         presentDone(a!!, done)
+        return true
+    }
+
+    /** 「用意できた」記録からの出し直し（完了の表示の保険）。
+     *  完了の届け（deliverDoneIfAny）はプロセス内の保持（dlDone）で動くため、
+     *  裏でダウンロードが終わったあと、前面のホスト画面に戻る前にプロセスが
+     *  作り直されると保持が消え、ダウンロードが完了しても更新の画面が開かなかった。
+     *  あわせて、記録から出す既存の経路は checkIfDue の中（間隔の門番・
+     *  Wi-Fi の門番・取得の成否に左右される）だけだったため、条件次第では
+     *  完了済みの版があっても画面が出ないままになっていた。
+     *  記録（updateReady）とファイルはプロセスをまたいで残るので、ホスト画面の
+     *  再開のたびに、門番を通さず記録から出し直す。
+     *  checkIfDue 側の既存の案内と二重に出ないよう offeredReady で締める。
+     *  出すのは本体プロセスの画面（MainActivity / SettingsActivity）だけ：
+     *  記録を作るのは本体の自動確認で、offeredReady はプロセスごとのため、
+     *  別プロセス（:cart3d）の画面からも出すと二重になる。
+     *  ダウンロードの実行中は、完了側の届けに任せてここでは出さない */
+    private fun presentReadyIfAny(a: Activity) {
+        if (a !is MainActivity && a !is SettingsActivity) return
+        if (a.isFinishing || a.isDestroyed) return
+        if (bgState().active) return
+        val p = prefs(a)
+        val n = p.getInt("updateReady", 0)
+        if (n <= buildNumber || n == p.getInt("updateSkip", 0) || n == offeredReady) return
+        val f = apkFile(a, n)
+        if (!f.exists()) return
+        if (!hasCertificateMaterial(f)) {
+            // 残っていたファイルの中身が壊れている（証明書の材料が無い）：
+            // 知らせずに消し、「用意できた」記録も戻す（checkIfDue 側と同じ扱い）
+            runCatching { f.delete() }
+            p.edit().remove("updateReady").remove("updateNotes").remove("updateVersion").apply()
+            return
+        }
+        offeredReady = n
+        offerInstall(a, n, p.getString("updateNotes", "") ?: "")
     }
 
     private fun presentDone(a: Activity, done: DlDone) {
