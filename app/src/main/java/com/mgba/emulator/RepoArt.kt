@@ -564,6 +564,28 @@ object RepoArt {
         findBox(context, e, listOf("romhack"))?.image
 
     /**
+     * ロムハック項目がファイル名に当たるか（ラベル側。索引を読み、無ければ取り直してから見る）。
+     * 自動取得の振り分け専用：既にアートがあるゲームでも、ロムハック項目に当たるものは
+     * 取得側（CartLabels.fetch の先頭の分岐）に一度判定させないと、移行で消し損ねた側が
+     * 元のゲームの画像のまま二度と直らないため。ファイル名だけで見る（CRC は読まない）ので軽い。
+     * 索引を取り直すことがあるため、必ず裏のスレッドから呼ぶこと
+     */
+    fun romhackLabelNameHit(context: Context, fileName: String): Boolean {
+        val q = norm(fileName)
+        if (q.length < 4) return false
+        val idx = labels(context) ?: return false
+        return idx.entries.any { it.category == "romhack" && hackNameHit(norm(it.name), q) }
+    }
+
+    /** ロムハック項目がファイル名に当たるか（ボックスアート側。romhackLabelNameHit と対） */
+    fun romhackBoxNameHit(context: Context, fileName: String): Boolean {
+        val q = norm(fileName)
+        if (q.length < 4) return false
+        val idx = boxarts(context) ?: return false
+        return idx.entries.any { it.category == "romhack" && hackNameHit(norm(it.name), q) }
+    }
+
+    /**
      * ロムハックのラベルを自動のラベルの場所へ保存する（呼び出し側が順番を決める版。
      * fetchLabel と違い、既にあるファイルでは止まらない）。取れたら true
      */

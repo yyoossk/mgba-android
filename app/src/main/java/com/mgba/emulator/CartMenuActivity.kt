@@ -209,6 +209,9 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     override fun onResume() {
         super.onResume()
         SystemBars.hide(this)
+        // 個別メニューの変更の控えを読み直す（結果が捨てられた場合の保険。
+        // 前面に戻るたびに正本へ寄せる。詳細は applyPendingUpdate）
+        if (!done) applyPendingUpdate()
         refreshTopLayout() // 戻ってきたときに帯の配置（バッテリーの幅など）を測り直す
         fragment?.setCartArrangement(cartArrangement()) // 設定で並び方を変えて戻ってきたら、棚へ送り直す
         // 設定で「シンプルなメニュー」に変えて戻ってきたら、3D の棚を閉じて一覧にする
@@ -934,16 +937,73 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                     finishWith(ACTION_LINK, game) { putStringArrayListExtra(RESULT_PARTNERS, partners) }
                 }
             GameMenuActivity.ACTION_UPDATE -> applyGameUpdate(game, data)
-            GameMenuActivity.ACTION_DELETED -> {
-                games = games.filter { it.id != game.id }
-                pushGames()
-            }
+            GameMenuActivity.ACTION_DELETED -> removeFromShelf(game)
             GameMenuActivity.ACTION_HIDDEN -> {
                 // 隠すは表示だけ：棚の手持ちの一覧から消すだけで、データには触らない（削除と同じ扱い方）
-                games = games.filter { it.id != game.id }
-                pushGames()
+                removeFromShelf(game)
             }
         }
+    }
+
+    /** ゲームを棚の手持ちの一覧から消す（削除・隠すの反映。結果の受け取りと控えの読み直しで共用） */
+    private fun removeFromShelf(game: CartMenuGame) {
+        games = games.filter { it.id != game.id }
+        pushGames()
+    }
+
+    /**
+     * 個別メニューの変更の控え（cart3d_pending.json）を読み直して反映する。
+     * 個別メニュー（本体プロセス）は、棚に効く変更を閉じるときに結果（Intent）と
+     * 同じ内容をファイルにも残す（GameMenuActivity.writeShelfPending）。結果は
+     * 一発勝負で、この画面が作り直された（:cart3d プロセスの再起動など）ときに
+     * 受け側の覚え（menuGame）が消えていて捨てられることがあるため、前面に
+     * 戻るたびに控えを読み直し、同じ反映（applyGameUpdate / removeFromShelf）を
+     * 行う。これで、結果が届いた場合でも捨てられた場合でも、棚の表示は
+     * 正本（本体プロセスの記録）へ必ず寄る。
+     * 控えは読み終わったら消す（消費は一度だけ）。結果で既に反映済みの変更は、
+     * 対象の見分けが既に新しい名前になっている・値が同じ・対象が一覧に無い、
+     * のいずれかになり、二度目は何も起きない（冪等）。
+     */
+    private fun applyPendingUpdate() {
+        val f = File(cacheDir, PENDING_FILE)
+        if (!f.exists()) return
+        val text = runCatching { f.readText() }.getOrNull()
+        runCatching { f.delete() }
+        if (text.isNullOrEmpty()) return
+        runCatching {
+            val o = JSONObject(text)
+            val target = o.optString("target")
+            if (target.isEmpty()) return@runCatching
+            val game = games.firstOrNull { it.id == target } ?: return@runCatching
+            when (o.optString("action")) {
+                GameMenuActivity.ACTION_UPDATE -> applyGameUpdate(game, pendingIntent(o))
+                GameMenuActivity.ACTION_DELETED, GameMenuActivity.ACTION_HIDDEN -> removeFromShelf(game)
+            }
+        }
+    }
+
+    /** 控え（JSON）から、結果の Intent と同じ形の Intent を組み直す（付いている項目だけ入れる） */
+    private fun pendingIntent(o: JSONObject): Intent {
+        val data = Intent()
+        if (o.has("fav")) data.putExtra(GameMenuActivity.RESULT_FAV, o.optBoolean("fav"))
+        if (o.has("color_id")) {
+            data.putExtra(GameMenuActivity.RESULT_COLOR_ID, o.optString("color_id"))
+            data.putExtra(GameMenuActivity.RESULT_COLOR_ARGB, o.optInt("color_argb"))
+        }
+        if (o.optBoolean("label")) data.putExtra(GameMenuActivity.RESULT_LABEL, true)
+        if (o.has("title")) data.putExtra(GameMenuActivity.RESULT_TITLE, o.optString("title"))
+        if (o.has("cols")) {
+            val arr = o.optJSONArray("cols")
+            val cols = ArrayList<String>()
+            if (arr != null) for (i in 0 until arr.length()) cols += arr.optString(i)
+            data.putStringArrayListExtra(GameMenuActivity.RESULT_COLS, cols)
+        }
+        if (o.has("new_name")) data.putExtra(GameMenuActivity.RESULT_NEW_NAME, o.optString("new_name"))
+        if (o.has("label_path")) {
+            data.putExtra(GameMenuActivity.RESULT_LABEL_PATH, o.optString("label_path"))
+            data.putExtra(GameMenuActivity.RESULT_LABEL_VER, o.optLong("label_ver"))
+        }
+        return data
     }
 
     /** 個別メニューでの変更（お気に入り・色・ラベル）を、棚の表示へその場で反映する */
@@ -1262,6 +1322,8 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     }
 
     companion object {
+        /** 個別メニューの変更の控えのファイル名（cacheDir の中。本体プロセスが書き、棚が前面に戻るたびに読み直す） */
+        const val PENDING_FILE = "cart3d_pending.json"
         const val EXTRA_GAMES = "games"
         const val EXTRA_TABS = "tabs" // タブの構成（コレクションモードのときはコレクション名の並び。JSON）
         const val EXTRA_START_FILTER = "start_filter" // 開くときの絞り込み（戻ってきたときの復元用）

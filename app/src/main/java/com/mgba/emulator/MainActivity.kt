@@ -1835,8 +1835,13 @@ class MainActivity : AppCompatActivity() {
         RepoArt.resetRomhackArtOnce(this, store, roms)
         // CartColors.resetAutoOnce は refresh の先頭へ移した（ここの設定に左右されず、
         // 判定し直しの一覧を作る前に済ませるため）
-        // ボックスアートと、カートリッジのラベル（CartLabels）
-        val todo = roms.filter { it.name !in boxQueued && (BoxArt.shouldTry(store, it.name) || CartLabels.shouldTry(store, it.name)) }
+        // ボックスアートと、カートリッジのラベル（CartLabels）。
+        // 既にアートがあるゲームも 1 回だけ仕事に出す：ロムハック項目に名前が当たるゲームは、
+        // 元のゲームの画像が付いたまま残っていることがあり（取り直し移行が索引の控えの
+        // 有無で片側だけ消し損ねるため）、取得側の先頭の分岐で「今の画像がその項目か」を
+        // 判定させないと直らない。仕事側で振り分けるので、対象でないゲームは
+        // 索引の照合だけで終わり、取得の順番・保存先・選ばれる画像は従来と全く同じ
+        val todo = roms.filter { it.name !in boxQueued }
         if (todo.isEmpty()) return
         boxQueued += todo.map { it.name }
         if (net.isShutdown) return
@@ -1847,11 +1852,11 @@ class MainActivity : AppCompatActivity() {
             // 選ばれる画像は従来と全く同じで、終わった分から artArrived で知らせる）
             net.execute {
                 if (isFinishing || isDestroyed) return@execute
-                if (BoxArt.shouldTry(store, e.name) && runCatching { BoxArt.fetch(applicationContext, store, e) }.getOrDefault(false)) artArrived(e.name)
+                if ((BoxArt.shouldTry(store, e.name) || runCatching { RepoArt.romhackBoxNameHit(applicationContext, e.nameWithoutExtension) }.getOrDefault(false)) && runCatching { BoxArt.fetch(applicationContext, store, e) }.getOrDefault(false)) artArrived(e.name)
             }
             net.execute {
                 if (isFinishing || isDestroyed) return@execute
-                if (CartLabels.shouldTry(store, e.name) && runCatching { CartLabels.fetch(applicationContext, store, e) }.getOrDefault(false)) artArrived(e.name)
+                if ((CartLabels.shouldTry(store, e.name) || runCatching { RepoArt.romhackLabelNameHit(applicationContext, e.nameWithoutExtension) }.getOrDefault(false)) && runCatching { CartLabels.fetch(applicationContext, store, e) }.getOrDefault(false)) artArrived(e.name)
             }
         }
     }

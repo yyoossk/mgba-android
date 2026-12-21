@@ -95,8 +95,48 @@ class GameMenuActivity : AppCompatActivity() {
                 result.putExtra(RESULT_COLOR_ID, now.id).putExtra(RESULT_COLOR_ARGB, now.front)
             }
         }
+        // 棚（別プロセス）への変更の控えをファイルにも残す。結果（Intent）は一発勝負で、
+        // 棚の画面が作り直された（プロセス再起動など）ときに届いても、受け側の
+        // 覚え（対象のゲーム）が消えていて捨てられることがある。棚の画面は前面に
+        // 戻るたびにこの控えを読み直して同じ反映を行うため、結果が捨てられても
+        // 棚の表示が正本と食い違ったままにならない（反映の経路は棚側の
+        // applyGameUpdate に一本化され、控えはその控え書きにすぎない）
+        if (result != null && e != null) writeShelfPending(result, e.name)
         if (result != null) setResult(Activity.RESULT_OK, result) else setResult(Activity.RESULT_CANCELED)
         finish()
+    }
+
+    /**
+     * 棚への変更の控え（cart3d_pending.json）を書く。対象は、棚の表示に効く結果
+     * （更新・削除・隠す）だけ。遊ぶ・通信などの結果は記録を変えないので書かない。
+     * 書き方は結果の Intent の中身そのまま（棚側が同じ形で読み直す）。
+     * 書けなくても結果の受け渡しは従来どおり行われる（控えは保険）。
+     */
+    private fun writeShelfPending(result: Intent, targetName: String) {
+        val action = result.getStringExtra(RESULT_ACTION) ?: return
+        if (action != ACTION_UPDATE && action != ACTION_DELETED && action != ACTION_HIDDEN) return
+        runCatching {
+            val o = org.json.JSONObject()
+            o.put("target", targetName)
+            o.put("action", action)
+            if (result.hasExtra(RESULT_FAV)) o.put("fav", result.getBooleanExtra(RESULT_FAV, false))
+            if (result.hasExtra(RESULT_COLOR_ID)) {
+                o.put("color_id", result.getStringExtra(RESULT_COLOR_ID) ?: "")
+                o.put("color_argb", result.getIntExtra(RESULT_COLOR_ARGB, 0))
+            }
+            if (result.hasExtra(RESULT_LABEL)) o.put("label", true)
+            if (result.hasExtra(RESULT_TITLE)) o.put("title", result.getStringExtra(RESULT_TITLE) ?: "")
+            if (result.hasExtra(RESULT_COLS)) {
+                val cols = result.getStringArrayListExtra(RESULT_COLS) ?: arrayListOf()
+                o.put("cols", org.json.JSONArray(cols))
+            }
+            if (result.hasExtra(RESULT_NEW_NAME)) o.put("new_name", result.getStringExtra(RESULT_NEW_NAME) ?: "")
+            if (result.hasExtra(RESULT_LABEL_PATH)) {
+                o.put("label_path", result.getStringExtra(RESULT_LABEL_PATH) ?: "")
+                o.put("label_ver", result.getLongExtra(RESULT_LABEL_VER, 0L))
+            }
+            java.io.File(cacheDir, CartMenuActivity.PENDING_FILE).writeText(o.toString())
+        }
     }
 
     private fun result(action: String) = Intent().putExtra(RESULT_ACTION, action)

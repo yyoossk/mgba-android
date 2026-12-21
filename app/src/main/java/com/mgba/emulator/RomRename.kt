@@ -155,7 +155,16 @@ object RomRename {
             val oldPrefsFile = File(prefsDir, GameConfig.gamePrefsNameForKey(oldKey) + ".xml")
             val newPrefsFile = File(prefsDir, GameConfig.gamePrefsNameForKey(newKey) + ".xml")
             if (oldPrefsFile.isFile && newPrefsFile.exists() && !sameFile(oldPrefsFile, newPrefsFile)) {
-                return Result(Outcome.EXISTS, newName)
+                // 付け替え先の設定ファイルが、今の一覧のどのゲームのものでもない残骸の
+                // ときは、取り除いて進める。旧名の設定ファイルは、名前変更で付け替えた
+                // はずが端末に残ることがあり（読み込み済みの設定が後から書き戻す等）、
+                // しかも SharedPreferences は Android の自動バックアップの復元対象なので、
+                // アプリを入れ直しても戻ってきて、旧名へ戻す変更だけが永久に止まっていた。
+                // その鍵のゲームが今の一覧にあれば、従来どおり他人のものとして止める
+                val ownedByOther = allRoms.any { it.name != oldName && store.saveKey(it.name) == newKey }
+                val removed = !ownedByOther &&
+                    runCatching { newPrefsFile.delete() }.getOrDefault(false) && !newPrefsFile.exists()
+                if (!removed) return Result(Outcome.EXISTS, newName)
             }
         }
         // ROM の隣の同名パッチ（取り込んだ ROM は roms/ の中、フォルダの ROM はそのフォルダの中）
