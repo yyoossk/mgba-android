@@ -979,6 +979,18 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             override fun handleOnBackPressed() = showMenu(true) // 戻るキー＝キーで開いた
         })
 
+        // 大きな ROM では、読み込み完了前に通り過ぎた onResume の loaded ブロックが丸ごと
+        // 飛ばされたため、設定の反映（applySettings）も実行されていない。特にキー割り当て表
+        // （keyTable）は applySettings でしか作られないため空のままになり、コントローラーの
+        // ボタンが dispatchKeyEvent で割り当てを引けず全て落ちて、ゲームに届かなかった
+        // （スティックとハットは表を通らず、タッチパッドとメニューも別経路のため効いていた）。
+        // 通常の ROM で onResume が読み込みの後に行うのと同じく、ここで反映する
+        if (largeLoad) applySettings()
+        // チートの読み込みも onResume の loaded ブロックの中にしかなく、大きな ROM では
+        // 同じく飛ばされて、画面を離れるまでこのゲームのチートが一切効かなかった。
+        // 通常の ROM で onResume が行うのと同じく、ここで読み込む（監査で発見）
+        if (largeLoad) NativeLib.loadCheats(store.cheatLoadPath(romName))
+
         // 大きな ROM は読み込みが別スレッドで、画面の onResume は読み込み完了より先に終わる。
         // コアは読み込み直後は止まった状態（ネイティブの paused=true）で始まり、通常の ROM は
         // onCreate の中で読み込みが終わるため onResume の「読み込めていたら再開する」で動き出すが、
@@ -990,6 +1002,16 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             NativeLib.setPaused(false)
             setGameState(loading = false, playing = true)
             ptSync() // 再開した他の経路（closeMenu 等）と同じく、プレイ時間の記録も合わせる
+        }
+        // 音の優先権・USB のビットパーフェクト・電池低下の見張りも、onResume の loaded
+        // ブロックの中にしか開始場所がなく、大きな ROM では飛ばされて、画面を離れるまで
+        // 設定した働きが始まらなかった。いずれも onResume が毎回行うのと同じ呼び出しで、
+        // 関数側で前提（設定・登録済みか）を確かめるため、ここで呼んでも二重にはならない
+        // （監査で発見）
+        if (largeLoad) {
+            requestAudioFocus()
+            setupBitPerfect()
+            startLowBatteryWatch()
         }
     }
 
