@@ -70,8 +70,12 @@ internal object DlCore {
             } else {
                 // 完成品が既にある場合も、中身の確かめを通ったものだけを完成とする。
                 // 長さだけで完成扱いにすると、壊れた完成品（長さは合っている）が
-                // 残り続け、使う段階で毎回同じ失敗になっていた
-                if (sizeOk && verifyContent(dest)) return Result.Success
+                // 残り続け、使う段階で毎回同じ失敗になっていた。
+                // 確かめ自体が読み取りエラー等で例外になった場合も「通らなかった」扱いに
+                // する（ここは本体の try の外なので、例外が呼び出し側へ出てしまうと
+                // 壊れた完成品が消されずに残り、落とし直しへ進めなくなる）
+                val contentOk = sizeOk && runCatching { verifyContent(dest) }.getOrDefault(false)
+                if (contentOk) return Result.Success
                 dest.delete() // 確かめを通らない完成品は消して、落とし直す
             }
         }
@@ -125,8 +129,9 @@ internal object DlCore {
             }
             // 呼び出し側の中身の確かめ（渡された場合）。落とした物が使う段階で
             // 弾かれる中身なら、完成にせずここで失敗にする（.part も消す：
-            // 壊れた残りから続きを落としても直らない）
-            if (verifyContent != null && !verifyContent(part)) {
+            // 壊れた残りから続きを落としても直らない）。
+            // 確かめが例外になった場合も、通らなかったものとして同じ扱いにする
+            if (verifyContent != null && !runCatching { verifyContent(part) }.getOrDefault(false)) {
                 part.delete()
                 return Result.Failed("content check failed")
             }

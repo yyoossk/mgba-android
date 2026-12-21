@@ -109,10 +109,66 @@ object SyncRename {
         return found
     }
 
+    /**
+     * アプリの中の名前変更（個別メニューの「ファイル名を変更」。RomRename）から使う付け替え。
+     * 端末側の付け替え（[applyLocal]：セーブ・ステート・チート・設定ファイル・プラグインの
+     * フォルダ・指定の記録・同期先の待ち行列）を行い、同一性の控えの名前も付け替える
+     * （付け替え済みのものを、次回の同期でもう一度「名前変更」と見分けないため）
+     */
+    fun followAppRename(context: Context, store: RomStore, oldRomName: String, newRomName: String) {
+        followAppRename(context, store, oldRomName, newRomName, store.saveKey(oldRomName), store.saveKey(newRomName))
+    }
+
+    /**
+     * [followAppRename] の鍵を渡す形。RomRename はパッチを先に付け替えてから呼ぶため、
+     * その後に名前から鍵を求め直すと、旧名の鍵はパッチ無しの形（基名だけ）になってしまい、
+     * パッチ付きのゲームではセーブ類が付いてこなくなる。付け替え前の状態から求めた
+     * 鍵（旧・新）をそのまま使う。
+     */
+    fun followAppRename(context: Context, store: RomStore, oldRomName: String, newRomName: String, oldKey: String, newKey: String) {
+        runCatching {
+            applyLocal(
+                context, store,
+                SyncState.Exclusion(oldKey, GameConfig.gamePrefsNameForKey(oldKey)),
+                SyncState.Exclusion(newKey, GameConfig.gamePrefsNameForKey(newKey)),
+            )
+        }
+        val ids = loadIds(context)
+        val crc = ids.remove(oldRomName)
+        if (crc != null) {
+            ids[newRomName] = crc
+            saveIds(context, ids)
+        }
+    }
+
+    /** [followAppRename]（鍵を渡す形）の巻き戻し。名前変更の失敗時に、端末側の付け替えを元に戻す */
+    fun reverseAppRename(context: Context, store: RomStore, oldRomName: String, newRomName: String, oldKey: String, newKey: String) {
+        runCatching {
+            applyLocal(
+                context, store,
+                SyncState.Exclusion(newKey, GameConfig.gamePrefsNameForKey(newKey)),
+                SyncState.Exclusion(oldKey, GameConfig.gamePrefsNameForKey(oldKey)),
+            )
+        }
+        val ids = loadIds(context)
+        val crc = ids.remove(newRomName)
+        if (crc != null) {
+            ids[oldRomName] = crc
+            saveIds(context, ids)
+        }
+    }
+
     /** 端末側のファイルと指定の付け替え＋同期先の待ち行列への積み込み */
     private fun applyLocal(context: Context, store: RomStore, r: Rename) {
-        val oldEx = SyncState.Exclusion(store.saveKey(r.oldRomName), GameConfig.gamePrefsName(store, r.oldRomName))
-        val newEx = SyncState.Exclusion(store.saveKey(r.newRomName), GameConfig.gamePrefsName(store, r.newRomName))
+        applyLocal(
+            context, store,
+            SyncState.Exclusion(store.saveKey(r.oldRomName), GameConfig.gamePrefsName(store, r.oldRomName)),
+            SyncState.Exclusion(store.saveKey(r.newRomName), GameConfig.gamePrefsName(store, r.newRomName)),
+        )
+    }
+
+    /** [applyLocal] の本体（付け替えの指定は鍵から組み立てたものを渡す） */
+    private fun applyLocal(context: Context, store: RomStore, oldEx: SyncState.Exclusion, newEx: SyncState.Exclusion) {
         val oldKey = oldEx.saveKey
         val newKey = newEx.saveKey
         if (oldKey == newKey) return

@@ -84,6 +84,20 @@ object OtherSaves {
         return found.size
     }
 
+    /**
+     * 名前変更（RomRename）に合わせて、全体走査の控えから、その基名のセーブの行を捨てる。
+     * 行の中の場所（URI）は文書の名前そのものを含むため、付け替え後の文書を指す形に
+     * 書き換えることができない。控えは次回の走査で作り直されるもので、残しておくと
+     * 旧名の行が実在しない場所を指し続けるため、捨てるのが正しい
+     */
+    fun forgetScanCache(context: Context, base: String) {
+        val p = GameConfig.globalPrefs(context)
+        val kept = decode(p.getString(KEY_SCAN, null)).filter {
+            !it.name.substringBeforeLast('.').equals(base, ignoreCase = true)
+        }
+        p.edit().putString(KEY_SCAN, encode(kept)).apply()
+    }
+
     /** このゲームのセーブを探す（いちばん新しいもの） */
     fun find(context: Context, folderSaves: String?, romName: String): Found? {
         val base = romName.substringBeforeLast('.').lowercase()

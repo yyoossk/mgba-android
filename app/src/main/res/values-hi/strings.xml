@@ -17,6 +17,12 @@
     <string name="rom_memo_preview">नोट: %1$s</string>
     <string name="rom_title">प्रदर्शन नाम</string>
     <string name="rom_title_preview">प्रदर्शन नाम: %1$s</string>
+    <string name="rom_rename">फ़ाइल का नाम बदलें</string>
+    <string name="rom_rename_done">फ़ाइल का नाम बदल दिया गया</string>
+    <string name="rom_rename_exists">\"%1$s\" नाम की फ़ाइल पहले से मौजूद है। कुछ नहीं बदला गया</string>
+    <string name="rom_rename_invalid">यह नाम इस्तेमाल नहीं किया जा सकता</string>
+    <string name="rom_rename_failed">फ़ाइल का नाम नहीं बदला जा सका</string>
+    <string name="rom_rename_shared">नाम नहीं बदला जा सकता: एक अन्य गेम वही सेव डेटा साझा करता है</string>
     <string name="patch_label">पैच: %1$s</string>
     <string name="rom_play">खेलें</string>
     <string name="rom_delete">हटाएँ</string>

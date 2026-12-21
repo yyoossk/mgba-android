@@ -17,6 +17,12 @@
     <string name="rom_memo_preview">Notatka: %1$s</string>
     <string name="rom_title">Nazwa wyświetlana</string>
     <string name="rom_title_preview">Nazwa wyświetlana: %1$s</string>
+    <string name="rom_rename">Zmień nazwę pliku</string>
+    <string name="rom_rename_done">Zmieniono nazwę pliku</string>
+    <string name="rom_rename_exists">Plik o nazwie „%1$s” już istnieje. Nic nie zostało zmienione</string>
+    <string name="rom_rename_invalid">Tej nazwy nie można użyć</string>
+    <string name="rom_rename_failed">Nie udało się zmienić nazwy pliku</string>
+    <string name="rom_rename_shared">Nie można zmienić nazwy: inna gra współdzieli te same dane zapisu</string>
     <string name="patch_label">Łatka: %1$s</string>
     <string name="rom_play">Graj</string>
     <string name="rom_delete">Usuń</string>

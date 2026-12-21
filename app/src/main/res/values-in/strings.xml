@@ -17,6 +17,12 @@
     <string name="rom_memo_preview">Catatan: %1$s</string>
     <string name="rom_title">Nama tampilan</string>
     <string name="rom_title_preview">Nama tampilan: %1$s</string>
+    <string name="rom_rename">Ganti nama file</string>
+    <string name="rom_rename_done">Nama file diubah</string>
+    <string name="rom_rename_exists">File bernama \"%1$s\" sudah ada. Tidak ada yang diubah</string>
+    <string name="rom_rename_invalid">Nama itu tidak dapat digunakan</string>
+    <string name="rom_rename_failed">Tidak dapat mengubah nama file</string>
+    <string name="rom_rename_shared">Tidak dapat mengganti nama: game lain berbagi data simpanan yang sama</string>
     <string name="patch_label">Patch: %1$s</string>
     <string name="rom_play">Main</string>
     <string name="rom_delete">Hapus</string>

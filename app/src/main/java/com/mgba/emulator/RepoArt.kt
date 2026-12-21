@@ -340,6 +340,25 @@ object RepoArt {
         choicePrefs(context).edit().remove(choiceKey(store, e, kind)).apply()
     }
 
+    /**
+     * ファイル名の変更（RomRename）に合わせて、選択の記録のキー（"<kind>:<保存キー>"）を
+     * 旧い保存キーから新しい保存キーへ付け替える（label: / box: / labelcart: の全て）
+     */
+    fun renameChoices(context: Context, oldKey: String, newKey: String) {
+        if (oldKey == newKey) return
+        val p = choicePrefs(context)
+        val e = p.edit()
+        var touched = false
+        for (k in p.all.keys) {
+            if (!k.endsWith(":" + oldKey)) continue
+            val v = p.getString(k, null) ?: continue
+            e.remove(k)
+            e.putString(k.removeSuffix(oldKey) + newKey, v)
+            touched = true
+        }
+        if (touched) e.apply()
+    }
+
     // ── ラベルとカートリッジの色の紐付け（索引の k） ──────────
 
     /** 自動のラベルの場所に置き場の項目を入れたときの記録のキー（値は画像の道） */

@@ -17,6 +17,12 @@
     <string name="rom_memo_preview">Ghi chú: %1$s</string>
     <string name="rom_title">Tên hiển thị</string>
     <string name="rom_title_preview">Tên hiển thị: %1$s</string>
+    <string name="rom_rename">Đổi tên tệp</string>
+    <string name="rom_rename_done">Đã đổi tên tệp</string>
+    <string name="rom_rename_exists">Đã có tệp tên \"%1$s\". Chưa thay đổi gì</string>
+    <string name="rom_rename_invalid">Không thể dùng tên đó</string>
+    <string name="rom_rename_failed">Không thể đổi tên tệp</string>
+    <string name="rom_rename_shared">Không thể đổi tên: một trò chơi khác dùng chung dữ liệu lưu</string>
     <string name="patch_label">Bản vá: %1$s</string>
     <string name="rom_play">Chơi</string>
     <string name="rom_delete">Xóa</string>

@@ -180,6 +180,80 @@ object FolderSave {
         }
     }.getOrDefault(false)
 
+    /** ROM の入っているフォルダ（[parentDir] の公開版。名前変更の付け替えで使う） */
+    fun parentOf(context: Context, entryUri: Uri): DocumentFile? = parentDir(context, entryUri)
+
+    /**
+     * 名前変更（RomRename）の事前確認：フォルダ側のセーブの付け替え先（新しい基名の .sav / .srm）が
+     * 既にあれば true。そのセーブ自体が無い拡張子は数えない
+     */
+    fun sideSaveConflict(context: Context, entry: RomStore.RomEntry, newBase: String): Boolean = runCatching {
+        val uri = entry.uri ?: return false
+        val base = baseName(entry.name)
+        if (newBase == base) return false
+        // 大文字小文字だけの変更では、付け替え先に見えるのはそのゲーム自身のセーブなので衝突にしない
+        if (newBase.equals(base, ignoreCase = true)) return false
+        if (Folders.isFile(uri)) {
+            val parent = File(uri.path ?: return false).parentFile ?: return false
+            (File(parent, "$base.sav").isFile && File(parent, "$newBase.sav").exists()) ||
+                (File(parent, "$base.srm").isFile && File(parent, "$newBase.srm").exists())
+        } else {
+            val dir = parentDir(context, uri) ?: return false
+            (find(dir, "$base.sav") != null && find(dir, "$newBase.sav") != null) ||
+                (find(dir, "$base.srm") != null && find(dir, "$newBase.srm") != null)
+        }
+    }.getOrDefault(false)
+
+    /**
+     * 名前変更（RomRename）に合わせて、フォルダ側のセーブ（ROM の隣の .sav / .srm）を
+     * 新しい基名へ付け替える。戻り値は旧ファイル名 →（新ファイル名、新しい URI）。
+     * 付け替え先が既にあるファイルは付け替えない（上書きしない）
+     */
+    fun renameSideSaves(context: Context, entry: RomStore.RomEntry, newBase: String): Map<String, Pair<String, Uri>> = runCatching {
+        val out = LinkedHashMap<String, Pair<String, Uri>>()
+        val uri = entry.uri ?: return out
+        val base = baseName(entry.name)
+        if (newBase == base) return out
+        if (Folders.isFile(uri)) {
+            val parent = File(uri.path ?: return out).parentFile ?: return out
+            for (ext in listOf("sav", "srm")) {
+                val src = File(parent, "$base.$ext")
+                val dst = File(parent, "$newBase.$ext")
+                if (src.isFile && !dst.exists() && runCatching { src.renameTo(dst) }.getOrDefault(false)) {
+                    out[src.name] = dst.name to Uri.fromFile(dst)
+                }
+            }
+        } else {
+            val dir = parentDir(context, uri) ?: return out
+            for (ext in listOf("sav", "srm")) {
+                val doc = find(dir, "$base.$ext") ?: continue
+                val newDocName = "$newBase.$ext"
+                if (find(dir, newDocName) != null) continue
+                val newUri = runCatching {
+                    DocumentsContract.renameDocument(context.contentResolver, doc.uri, newDocName)
+                }.getOrNull() ?: continue
+                out[doc.name ?: "$base.$ext"] = newDocName to newUri
+            }
+        }
+        out
+    }.getOrDefault(emptyMap())
+
+    /**
+     * 名前変更（RomRename）の付け替え漏れの確認用：今あるフォルダ側のセーブの
+     * ファイル名（.sav / .srm のうち実在するもの。SAF では実際の文書名）
+     */
+    fun existingSideSaveNames(context: Context, entry: RomStore.RomEntry): Set<String> = runCatching {
+        val uri = entry.uri ?: return emptySet()
+        val base = baseName(entry.name)
+        if (Folders.isFile(uri)) {
+            val parent = File(uri.path ?: return emptySet()).parentFile ?: return emptySet()
+            listOf("$base.sav", "$base.srm").filter { File(parent, it).isFile }.toSet()
+        } else {
+            val dir = parentDir(context, uri) ?: return emptySet()
+            listOfNotNull(find(dir, "$base.sav")?.name, find(dir, "$base.srm")?.name).toSet()
+        }
+    }.getOrDefault(emptySet())
+
     /** 「セーブデータの場所を開く」「セーブデータを共有する」で使う、そのゲームの実際のセーブの在りか */
     class SaveSpot(
         /** 表示と共有に使うファイル名 */

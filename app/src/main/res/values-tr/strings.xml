@@ -17,6 +17,12 @@
     <string name="rom_memo_preview">Not: %1$s</string>
     <string name="rom_title">Görünen ad</string>
     <string name="rom_title_preview">Görünen ad: %1$s</string>
+    <string name="rom_rename">Dosyayı yeniden adlandır</string>
+    <string name="rom_rename_done">Dosya adı değiştirildi</string>
+    <string name="rom_rename_exists">\"%1$s\" adlı bir dosya zaten var. Hiçbir şey değiştirilmedi</string>
+    <string name="rom_rename_invalid">Bu ad kullanılamaz</string>
+    <string name="rom_rename_failed">Dosya adı değiştirilemedi</string>
+    <string name="rom_rename_shared">Yeniden adlandırılamıyor: başka bir oyun aynı kayıt verilerini paylaşıyor</string>
     <string name="patch_label">Yama: %1$s</string>
     <string name="rom_play">Oyna</string>
     <string name="rom_delete">Sil</string>

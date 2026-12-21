@@ -1,0 +1,387 @@
+package com.mgba.emulator
+
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import java.io.File
+
+/**
+ * ゲーム個別メニューの「ファイル名を変更」。
+ *
+ * ROM のファイル名（拡張子は変えず、名前の部分だけ）を変え、そのゲームに関連するものを
+ * 全て新しい名前へ付け替える。付け替えるものは次のとおり。
+ *   ・ROM 本体（アプリ内に取り込んだものは roms/ の中、フォルダのものはその場所の実ファイル）
+ *   ・電池セーブ・ステート・チート・サムネイルとボックスアートとラベル・操作の記録
+ *     （保存キーで引くファイル。saves / states / cheats / thumbs / movies の中）
+ *   ・セーブの自動バックアップ・セーブのプロファイル・セーブエディタのプラグイン
+ *     （保存キーで引くフォルダ。backups / profiles / saveedit）
+ *   ・コンパニオンのデータ（companion/rom の中。鍵は保存キーではなく
+ *     ゲームごとの設定ファイル名（GameConfig.gamePrefsName）で、利用側の全てがそれで引いている）
+ *   ・パッチ（ROM ごとのフォルダと、置き場の緩いパッチ、ROM の隣の同名パッチ）
+ *   ・ゲームごとの設定（設定ファイルそのもの。SyncRename の付け替えに任せる）
+ *   ・記録類（遊んだ記録と履歴、メモ、表示名、お気に入り、コレクション、隠した記録、
+ *     カートリッジの色、置き場の選択、CRC の控え、同期の指定と保護と同期先の付け替え待ち行列）
+ *   ・フォルダのゲームでは、その場所のセーブ（.sav / .srm）と、一時写し（cache/folder_roms）
+ *
+ * 進め方：付け替え先が既にあるものが 1 つでもあれば、何も変えずに EXISTS を返す
+ * （上書きはしない）。途中で失敗したら、済んだ付け替えを元に戻して FAILED を返す。
+ * ファイルの付け替えは名前の変更だけで、中身は読み書きしない（64MB・128MB でも同じ）。
+ * 画面写真と録画は端末の写真・動画の置き場所（MediaStore）に出したもので、
+ * 端末側のファイルの形をしていないため、同期側の付け替え（SyncRename）と同じく対象にしない。
+ *
+ * 重い処理（フォルダ側の読み書きを含む）なので、画面のスレッドからは呼ばないこと。
+ */
+object RomRename {
+
+    enum class Outcome { DONE, EXISTS, INVALID, FAILED, SHARED }
+
+    data class Result(val outcome: Outcome, val newName: String? = null)
+
+    /** ファイル名に使えない文字（区切りと、RomStore の sanitize が置き換える文字、制御文字） */
+    private fun isValidBase(base: String): Boolean {
+        val b = base.trim()
+        if (b.isEmpty() || b == "." || b == "..") return false
+        // 末尾のドットは、同期先（Windows 側）で名前が落ちて対応がずれるため使わない
+        if (b.endsWith('.')) return false
+        return b.none { it in "/\\:*?\"<>|" || it.code < 0x20 }
+    }
+
+    /** 同じファイルか（経路の大文字小文字だけの違いは同じものとして見る）。
+     *  大文字小文字だけの付け替えで、自分自身を「付け替え先が既にある」と拾わないため */
+    private fun sameFile(a: File, b: File): Boolean =
+        a.absolutePath.equals(b.absolutePath, ignoreCase = true)
+
+    /** 新しい ROM 名（拡張子は元のまま） */
+    fun renamedName(oldName: String, newBase: String): String {
+        val ext = oldName.substringAfterLast('.', "")
+        val b = newBase.trim()
+        return if (ext.isEmpty()) b else "$b.$ext"
+    }
+
+    /**
+     * 保存キーでそのゲームのファイルを拾う（SyncRename の付け替えと同じ見分け方：
+     * 保存キーで始まり、次が '.' か '_' のもの。次が別の文字のものは別のゲームのファイル）
+     */
+    private fun keyFiles(dir: File, key: String): List<File> =
+        (dir.listFiles() ?: emptyArray()).filter { f ->
+            f.isFile && f.name.length > key.length && f.name.startsWith(key) &&
+                (f.name[key.length] == '.' || f.name[key.length] == '_')
+        }
+
+    fun rename(context: Context, store: RomStore, entry: RomStore.RomEntry, newBaseRaw: String): Result {
+        val oldName = entry.name
+        if (!isValidBase(newBaseRaw)) return Result(Outcome.INVALID)
+        val newBase = newBaseRaw.trim()
+        val oldBase = oldName.substringBeforeLast('.')
+        if (newBase == oldBase) return Result(Outcome.INVALID)
+        val newName = renamedName(oldName, newBase)
+        // 一覧に同じ名前のゲームが既にあれば止める（大文字小文字だけ違う名前も、
+        // 置き場所のファイルの仕組みによっては同じファイルになってしまう）
+        val allRoms = store.listRoms()
+        if (allRoms.any { it.name != oldName && it.name.equals(newName, ignoreCase = true) }) {
+            return Result(Outcome.EXISTS, newName)
+        }
+
+        val oldKey = store.saveKey(oldName)
+        val newKey = store.saveKeyForName(oldName, newName)
+        // 拡張子だけが違う同名のゲーム（例 Game.gba と Game.gb）は保存キーを共有している。
+        // 片方だけ付け替えると、共有しているセーブ類が全部新しい名前へ移り、残った片方が
+        // データの無い状態になる（削除はセーブ類を残すので、それとは性質が違う）。
+        // 共有している間は、どちらの名前変更も行わない
+        if (allRoms.any { it.name != oldName && store.saveKey(it.name) == oldKey }) {
+            return Result(Outcome.SHARED, newName)
+        }
+        val isFolder = entry.uri != null
+        val isFileUri = entry.uri?.let { Folders.isFile(it) } == true
+
+        // ---- フォルダのゲーム：入っているフォルダの顔ぶれを先に取る（事前確認と付け替えに使う） ----
+        val parentFile: File? = if (isFolder && isFileUri) entry.uri?.path?.let { File(it).parentFile } else null
+        val parentDoc = if (isFolder && !isFileUri) FolderSave.parentOf(context, entry.uri!!) else null
+        val parentNames: Set<String> = when {
+            parentFile != null -> (parentFile.list() ?: emptyArray()).toSet()
+            parentDoc != null -> (parentDoc.listFiles().mapNotNull { it.name }).toSet()
+            else -> emptySet()
+        }
+
+        // ---- 事前確認（付け替え先が既にあれば、何も変えずに止める） ----
+        // ROM 本体（大文字小文字だけの変更では、自分自身は衝突に数えない）
+        if (entry.file != null) {
+            val t = File(store.romDir, newName)
+            if (t.exists() && !sameFile(t, entry.file)) return Result(Outcome.EXISTS, newName)
+        }
+        if (isFolder && newName in parentNames) return Result(Outcome.EXISTS, newName)
+        // パッチの置き場所
+        val patchRoot = store.patchRoot()
+        val oldPatchFolder = store.patchFolderOf(oldName)
+        val newPatchFolder = store.patchFolderOf(newName)
+        if (oldPatchFolder.isDirectory && newPatchFolder.exists() && !sameFile(oldPatchFolder, newPatchFolder)) {
+            return Result(Outcome.EXISTS, newName)
+        }
+        val loosePatches = RomStore.PATCH_EXTS.map { File(patchRoot, "$oldName.$it") }.filter { it.isFile }
+        for (lp in loosePatches) {
+            val t = File(patchRoot, "$newName." + lp.extension)
+            if (t.exists() && !sameFile(t, lp)) return Result(Outcome.EXISTS, newName)
+        }
+        // 保存キーで引くファイルとフォルダ
+        val keyFileTargets = ArrayList<Pair<File, File>>() // 自分で付け替える分（thumbs / movies）
+        // 自分で付け替えるフォルダ（backups / profiles / コンパニオン）。
+        // コンパニオンの鍵は保存キーではなく設定ファイル名（gamePrefsName）なので分けて組み立てる
+        val keyFolderMoves = ArrayList<Pair<File, File>>()
+        if (oldKey != newKey) {
+            for (dirName in listOf("saves", "states", "cheats", "thumbs", "movies")) {
+                val dir = UserData.dir(context, dirName)
+                for (f in keyFiles(dir, oldKey)) {
+                    val t = File(dir, newKey + f.name.substring(oldKey.length))
+                    if (t.exists() && !sameFile(t, f)) return Result(Outcome.EXISTS, newName)
+                    if (dirName == "thumbs" || dirName == "movies") keyFileTargets += f to t
+                }
+            }
+            for (dir in listOf(
+                UserData.dir(context, "backups"),
+                UserData.dir(context, "profiles"),
+            )) {
+                keyFolderMoves += File(dir, oldKey) to File(dir, newKey)
+            }
+            val compDir = File(UserData.dir(context, "companion"), "rom")
+            keyFolderMoves += File(compDir, GameConfig.gamePrefsNameForKey(oldKey)) to
+                File(compDir, GameConfig.gamePrefsNameForKey(newKey))
+            // 付け替え先の確認は、SyncRename に任せる分（saveedit）も含めて全て行う
+            for ((from, to) in keyFolderMoves + (File(UserData.dir(context, "saveedit"), oldKey) to
+                File(UserData.dir(context, "saveedit"), newKey))) {
+                if (from.exists() && to.exists() && !sameFile(from, to)) return Result(Outcome.EXISTS, newName)
+            }
+            // ゲームごとの設定ファイル（付け替えは SyncRename が行う。先があれば止める）
+            val prefsDir = File(context.applicationInfo.dataDir, "shared_prefs")
+            val oldPrefsFile = File(prefsDir, GameConfig.gamePrefsNameForKey(oldKey) + ".xml")
+            val newPrefsFile = File(prefsDir, GameConfig.gamePrefsNameForKey(newKey) + ".xml")
+            if (oldPrefsFile.isFile && newPrefsFile.exists() && !sameFile(oldPrefsFile, newPrefsFile)) {
+                return Result(Outcome.EXISTS, newName)
+            }
+        }
+        // ROM の隣の同名パッチ（取り込んだ ROM は roms/ の中、フォルダの ROM はそのフォルダの中）
+        val romSidePatches = ArrayList<Pair<String, String>>() // 旧ファイル名 → 新ファイル名
+        if (entry.file != null) {
+            for (ext in RomStore.PATCH_EXTS) {
+                val src = File(store.romDir, "$oldBase.$ext")
+                if (src.isFile) {
+                    val t = File(store.romDir, "$newBase.$ext")
+                    if (t.exists() && !sameFile(t, src)) return Result(Outcome.EXISTS, newName)
+                    romSidePatches += src.name to "$newBase.$ext"
+                }
+            }
+        }
+        // フォルダのゲーム：その場所のセーブと同名パッチの付け替え先
+        if (isFolder) {
+            if (FolderSave.sideSaveConflict(context, entry, newBase)) return Result(Outcome.EXISTS, newName)
+            val romFolder = entry.uri?.let { store.uriFolder(it.toString()) }
+            for ((name, uri) in store.folderPatchRecords()) {
+                if (name.substringBeforeLast('.') != oldBase) continue
+                if (isFileUri) {
+                    // file:// では uriFolder が常に null で振り分けが効かないため、
+                    // 実フォルダで比べる（別のサブフォルダにあるパッチは対象にしない）
+                    val patchParent = uri.path?.let { File(it).parent }
+                    if (patchParent != parentFile?.path) continue
+                } else {
+                    val pf = store.uriFolder(uri.toString())
+                    if (romFolder != null && pf != null && pf != romFolder) continue
+                }
+                val target = "$newBase." + name.substringAfterLast('.', "")
+                if (target in parentNames) return Result(Outcome.EXISTS, newName)
+                romSidePatches += name to target
+            }
+        }
+
+        // ---- 実行（失敗したら済んだ分を元に戻す） ----
+        val undo = ArrayList<() -> Unit>()
+        fun moveFile(from: File, to: File): Boolean {
+            if (!from.exists()) return true
+            if (runCatching { from.renameTo(to) }.getOrDefault(false)) {
+                undo += { runCatching { to.renameTo(from) } }
+                return true
+            }
+            // 大文字小文字だけが違う付け替えは、置き場所の仕組みによっては
+            // 直接の名前変更が通らないことがあるため、一時名を挟んで付け替える
+            if (from.absolutePath != to.absolutePath &&
+                from.absolutePath.equals(to.absolutePath, ignoreCase = true)
+            ) {
+                val tmp = File(from.parentFile, from.name + ".renamecase")
+                if (!tmp.exists() &&
+                    runCatching { from.renameTo(tmp) }.getOrDefault(false)
+                ) {
+                    if (runCatching { tmp.renameTo(to) }.getOrDefault(false)) {
+                        undo += { runCatching { to.renameTo(from) } }
+                        return true
+                    }
+                    runCatching { tmp.renameTo(from) }
+                }
+            }
+            return false
+        }
+        fun fail(): Result {
+            for (u in undo.asReversed()) runCatching { u() }
+            return Result(Outcome.FAILED, newName)
+        }
+
+        // パッチの置き場所（保存キーはパッチの顔ぶれで決まるので、先に付け替える）
+        if (oldPatchFolder.isDirectory && !moveFile(oldPatchFolder, newPatchFolder)) return fail()
+        for (lp in loosePatches) {
+            if (!moveFile(lp, File(patchRoot, "$newName." + lp.extension))) return fail()
+        }
+        // 緩いパッチの表示名の記録（patchName:）は保存キーの材料なので、検証の前に
+        // 付け替える（記録が旧名のままだと、表示名が新しいファイル名で組み立てられて
+        // 予測と一致せず、記録のあるゲームが必ず失敗になっていた）
+        if (store.renamePatchNameRecord(oldName, newName)) {
+            undo += { store.renamePatchNameRecord(newName, oldName) }
+        }
+        // 付け替え後の保存キーが予測と合うことを確かめる（合わなければ戻す）
+        if (store.saveKey(newName) != newKey) return fail()
+
+        // 保存キーで引くファイル（thumbs / movies）とフォルダ（backups / profiles / コンパニオン）
+        for ((from, to) in keyFileTargets) if (!moveFile(from, to)) return fail()
+        if (oldKey != newKey) {
+            for ((from, to) in keyFolderMoves) if (from.exists() && !moveFile(from, to)) return fail()
+        }
+
+        // ROM の隣の同名パッチ（取り込んだ ROM の分。フォルダの分は後で文書として付け替える）
+        if (entry.file != null) {
+            for ((oldFileName, newFileName) in romSidePatches) {
+                if (!moveFile(File(store.romDir, oldFileName), File(store.romDir, newFileName))) return fail()
+            }
+        }
+
+        // フォルダのゲーム：その場所のセーブ・同名パッチ・一時写し
+        val folderFileRenames = LinkedHashMap<String, Pair<String, Uri>>()
+        var newRomUri: Uri? = null
+        // 一時写しの退避先（成功が確定するまで消さない。失敗時は undo で元の場所へ戻る）
+        val copyTrash = ArrayList<File>()
+        if (isFolder) {
+            val entryUri = entry.uri!!
+            // その場所のセーブ（.sav / .srm）
+            val sideNamesBefore = FolderSave.existingSideSaveNames(context, entry)
+            val sideSaves = FolderSave.renameSideSaves(context, entry, newBase)
+            folderFileRenames.putAll(sideSaves)
+            if (sideSaves.isNotEmpty()) {
+                undo += {
+                    // 付け替えたセーブを旧名へ戻す
+                    for ((oldFileName, renamed) in sideSaves) {
+                        val (newFileName, newUri) = renamed
+                        if (isFileUri) {
+                            parentFile?.let { p -> runCatching { File(p, newFileName).renameTo(File(p, oldFileName)) } }
+                        } else {
+                            runCatching { DocumentsContract.renameDocument(context.contentResolver, newUri, oldFileName) }
+                        }
+                    }
+                }
+            }
+            // 実在したセーブが付け替わっていなければ、部分的な付け替えのまま進めずに戻す
+            // （大文字小文字だけの変更で、実質そのまま新しい名前で届く場合は届いたものとする）
+            for (n in sideNamesBefore) {
+                if (n in sideSaves) continue
+                val newN = newBase + n.substring(oldBase.length)
+                val reached = if (isFileUri) {
+                    parentFile?.let { File(it, newN).exists() } == true
+                } else {
+                    parentDoc?.listFiles()?.any { it.name.equals(newN, ignoreCase = true) } == true
+                }
+                if (!reached) return fail()
+            }
+            // その場所の同名パッチ
+            if (isFileUri) {
+                val p = parentFile
+                if (p != null) {
+                    for ((oldFileName, newFileName) in romSidePatches) {
+                        if (!moveFile(File(p, oldFileName), File(p, newFileName))) return fail()
+                        folderFileRenames[oldFileName] = newFileName to Uri.fromFile(File(p, newFileName))
+                    }
+                }
+            } else {
+                val records = store.folderPatchRecords().toMap()
+                for ((oldFileName, newFileName) in romSidePatches) {
+                    val docUri = records[oldFileName] ?: continue
+                    val renamed = runCatching {
+                        DocumentsContract.renameDocument(context.contentResolver, docUri, newFileName)
+                    }.getOrNull() ?: return fail()
+                    folderFileRenames[oldFileName] = newFileName to renamed
+                    undo += { runCatching { DocumentsContract.renameDocument(context.contentResolver, renamed, oldFileName) } }
+                }
+            }
+            // 一時写し（無ければ次回に作り直される）。付け替え先に古い写しが残っていたら、
+            // 消さずに退避してから付け替える（失敗したときに元へ戻せるように。
+            // 以前はこのゲームの写しを消していたため、失敗すると大きな ROM で
+            // 次回起動時に写し直しが発生していた）。退避分は成功後に消す
+            val cacheDir = store.folderCacheDir()
+            val oldCopy = File(cacheDir, oldName)
+            val oldFp = File(cacheDir, oldName + ".fp")
+            val newCopy = File(cacheDir, newName)
+            val newFp = File(cacheDir, newName + ".fp")
+            if (oldCopy.exists()) {
+                if (newCopy.exists()) {
+                    val trash = File(cacheDir, newName + ".rename-trash")
+                    if (!moveFile(newCopy, trash)) return fail()
+                    copyTrash += trash
+                }
+                if (newFp.exists()) {
+                    val trashFp = File(cacheDir, newName + ".fp.rename-trash")
+                    if (!moveFile(newFp, trashFp)) return fail()
+                    copyTrash += trashFp
+                }
+                if (!moveFile(oldCopy, newCopy)) return fail()
+                if (oldFp.exists() && !moveFile(oldFp, newFp)) return fail()
+            }
+            // ROM 本体（文書の名前変更は中身に触らない）
+            if (isFileUri) {
+                val from = File(entryUri.path ?: return fail())
+                val to = File(from.parentFile, newName)
+                if (!moveFile(from, to)) return fail()
+                newRomUri = Uri.fromFile(to)
+            } else {
+                val renamed = runCatching {
+                    DocumentsContract.renameDocument(context.contentResolver, entryUri, newName)
+                }.getOrNull() ?: return fail()
+                newRomUri = renamed
+                undo += { runCatching { DocumentsContract.renameDocument(context.contentResolver, renamed, oldName) } }
+            }
+        } else if (entry.file != null) {
+            // 取り込んだ ROM 本体
+            if (!moveFile(entry.file, File(store.romDir, newName))) return fail()
+        }
+
+        // セーブ・ステート・チート・設定ファイル・プラグイン・同期の指定と保護と待ち行列
+        // （同期側の付け替えと同じ作り。SyncRename が行う）。
+        // 鍵は付け替え前の状態から求めたものを渡す（パッチは付け替え済みなので、
+        // ここで名前から求め直すと旧名の鍵がパッチ無しの形になり、パッチ付きの
+        // ゲームではセーブ類が付いてこなくなる）
+        SyncRename.followAppRename(context, store, oldName, newName, oldKey, newKey)
+        // 付け替えが部分的にしか効いていない場合は、成功にせず元へ戻す
+        // （applyLocal は付け替え先があるファイルを黙って飛ばす作りのため、
+        // 事前確認の後に先が現れた場合に、残ったまま成功になることがあった）
+        if (oldKey != newKey) {
+            val prefsDir = File(context.applicationInfo.dataDir, "shared_prefs")
+            val remnant = listOf("saves", "states", "cheats").any {
+                keyFiles(UserData.dir(context, it), oldKey).isNotEmpty()
+            } || File(prefsDir, GameConfig.gamePrefsNameForKey(oldKey) + ".xml").isFile ||
+                File(UserData.dir(context, "saveedit"), oldKey).exists()
+            if (remnant) {
+                SyncRename.reverseAppRename(context, store, oldName, newName, oldKey, newKey)
+                return fail()
+            }
+        }
+
+        // 記録類の付け替え
+        store.renameGameRecords(oldName, newName)
+        if (isFolder && newRomUri != null) {
+            store.renameFolderRecords(oldName, newName, newRomUri, folderFileRenames)
+            // 他のエミュレータのセーブの全体走査の控えは、旧名の行を捨てる（作り直される）
+            OtherSaves.forgetScanCache(context, oldBase)
+        }
+        Library.renameGame(Library.prefs(context), oldName, newName)
+        RepoArt.renameChoices(context, oldKey, newKey)
+        RomIdent.renameCache(context, oldName, newName)
+        GameShortcuts.removeDynamic(context, oldName)
+
+        // 一時写しの退避分は、成功が確定してから消す
+        for (t in copyTrash) runCatching { t.delete() }
+
+        return Result(Outcome.DONE, newName)
+    }
+}

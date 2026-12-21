@@ -527,6 +527,118 @@ class RomStore(private val context: Context) {
         prefs.edit().remove("played:" + entry.name).remove("ptime:" + entry.name).remove("pcount:" + entry.name).remove("memo:" + entry.name).remove("title:" + entry.name).remove("cheatmaster:" + entry.name).remove("cheatpins:" + entry.name).remove("cheatmemo:" + entry.name).remove("cheatpresets:" + entry.name).remove("panelitems:" + entry.name).remove("panellong:" + entry.name).apply()
     }
 
+    /**
+     * ファイル名の変更（[RomRename]）に合わせて、この保存（「roms」）の中のゲーム名で引く記録を
+     * 旧名から新名へ付け替える。対象は [deleteRom] が消すのと同じゲームごとの記録と、
+     * 履歴（行の中の名前）と、パッチの表示名（patchName: は置き場の緩いパッチの基名＝ROM 名で引く）。
+     * 値の型はそのまま写す。付け替え先に既に記録がある場合は、そちらを残して旧名の分は消す
+     * （付け替えはファイル側の確認を通ってから呼ばれるので、通常は起きない）
+     */
+    fun renameGameRecords(oldName: String, newName: String) {
+        if (oldName == newName) return
+        val e = prefs.edit()
+        val prefixes = listOf(
+            "played:", "ptime:", "pcount:", "memo:", "title:", "cheatmaster:", "cheatpins:",
+            "cheatmemo:", "cheatpresets:", "panelitems:", "panellong:", "hidden:", "patchName:",
+        )
+        for (prefix in prefixes) {
+            val k = prefix + oldName
+            if (!prefs.contains(k)) continue
+            val nk = prefix + newName
+            if (!prefs.contains(nk)) {
+                when (val v = prefs.all[k]) {
+                    is Long -> e.putLong(nk, v)
+                    is Int -> e.putInt(nk, v)
+                    is Boolean -> e.putBoolean(nk, v)
+                    is Float -> e.putFloat(nk, v)
+                    is String -> e.putString(nk, v)
+                    is Set<*> -> e.putStringSet(nk, v.filterIsInstance<String>().toHashSet())
+                }
+            }
+            e.remove(k)
+        }
+        // CRC の控え（crc:<ファイル名>:<大きさ>:<更新日時>）。ファイル名の部分だけ付け替える
+        for (k in prefs.all.keys.filter { it.startsWith("crc:$oldName:") }) {
+            val nk = "crc:$newName:" + k.removePrefix("crc:$oldName:")
+            if (!prefs.contains(nk)) {
+                (prefs.all[k] as? Long)?.let { e.putLong(nk, it) }
+            }
+            e.remove(k)
+        }
+        // 履歴は「時刻<TAB>名前」の行の集まりなので、名前の部分だけ付け替えて書き直す
+        val hist = playHistory()
+        if (hist.any { it.name == oldName }) {
+            val sb = StringBuilder()
+            for (h in hist) sb.append(h.time).append('\t').append(if (h.name == oldName) newName else h.name).append('\n')
+            e.putString("history", sb.toString())
+        }
+        e.apply()
+    }
+
+    /**
+     * 名前変更の検証用に、patchName: の記録だけを先に付け替える。緩いパッチの表示名は
+     * 保存キーの材料になるため、パッチのファイルを付け替えた後の保存キーの検証が
+     * 通るには、この記録が先に新しい名前へ付いている必要がある。付け替えたら true。
+     * 残りの記録は [renameGameRecords] が付け替える（この記録は付け替え済みなので対象にならない）
+     */
+    fun renamePatchNameRecord(oldName: String, newName: String): Boolean {
+        val k = "patchName:" + oldName
+        if (oldName == newName || !prefs.contains(k)) return false
+        val nk = "patchName:" + newName
+        val e = prefs.edit()
+        if (!prefs.contains(nk)) {
+            when (val v = prefs.all[k]) {
+                is Long -> e.putLong(nk, v)
+                is Int -> e.putInt(nk, v)
+                is Boolean -> e.putBoolean(nk, v)
+                is Float -> e.putFloat(nk, v)
+                is String -> e.putString(nk, v)
+                is Set<*> -> e.putStringSet(nk, v.filterIsInstance<String>().toHashSet())
+            }
+        }
+        e.remove(k)
+        e.apply()
+        return true
+    }
+
+    /** 調べ直しの控え（folderPatches）の一覧（パッチのファイル名と URI） */
+    fun folderPatchRecords(): List<Pair<String, Uri>> {
+        val raw = prefs.getString("folderPatches", "") ?: ""
+        return raw.lines().filter { it.isNotBlank() }.mapNotNull {
+            val i = it.indexOf('\t')
+            if (i <= 0) null else it.substring(0, i) to Uri.parse(it.substring(i + 1))
+        }
+    }
+
+    /**
+     * ファイル名の変更（[RomRename]）に合わせて、フォルダ側の控えを付け替える。
+     * folderScan はそのゲームの行を新名と新しい URI へ書き換える。
+     * folderPatches と folderSaves は、[fileRenames]（旧ファイル名 → 新ファイル名と新しい URI）に
+     * ある行だけ、名前と URI を付け替える（folderSaves の真ん中の時刻はそのまま）
+     */
+    fun renameFolderRecords(oldName: String, newName: String, newRomUri: Uri, fileRenames: Map<String, Pair<String, Uri>>) {
+        val e = prefs.edit()
+        val scan = prefs.getString("folderScan", "") ?: ""
+        if (scan.isNotBlank()) {
+            val lines = scan.lines().filter { it.isNotBlank() }.map { line ->
+                val i = line.indexOf('\t')
+                if (i > 0 && line.substring(0, i) == oldName) newName + "\t" + newRomUri else line
+            }
+            e.putString("folderScan", lines.joinToString("\n"))
+        }
+        for (key in listOf("folderPatches", "folderSaves")) {
+            val raw = prefs.getString(key, "") ?: ""
+            if (raw.isBlank()) continue
+            val lines = raw.lines().filter { it.isNotBlank() }.map { line ->
+                val parts = line.split('\t')
+                val r = fileRenames[parts[0]] ?: return@map line
+                if (parts.size >= 3) r.first + "\t" + parts[1] + "\t" + r.second else r.first + "\t" + r.second
+            }
+            e.putString(key, lines.joinToString("\n"))
+        }
+        e.apply()
+    }
+
     // ---------- フォルダから読み込む（コピーしない） ----------
 
     fun romFolder(): Uri? = prefs.getString("romFolder", null)?.let(Uri::parse)
@@ -1126,6 +1238,33 @@ class RomStore(private val context: Context) {
         if (patches.isEmpty()) return base
         return base + "+" + patches.joinToString("+") { patchDisplayName(it).substringBeforeLast('.') }
     }
+
+    /**
+     * ファイル名を [asName] へ変えたあとに [saveKey] が返すはずの値を、まだ変えていない状態から求める
+     * （名前変更の付け替え先を先に全部確かめるために使う）。
+     * パッチのフォルダの中身はファイル名が変わらないので、表示名はそのまま。
+     * 置き場の緩いパッチ（patches/<ROM名>.<拡張子>）だけはファイル名が ROM 名そのものなので、
+     * 表示名の記録（patchName:）が無ければ、新しい ROM 名がそのまま表示名になる
+     */
+    fun saveKeyForName(romName: String, asName: String): String {
+        val patches = patchesFor(romName)
+        val base = asName.substringBeforeLast('.')
+        if (patches.isEmpty()) return base
+        val parts = patches.map { f ->
+            if (f.parentFile == patchDir && !prefs.contains("patchName:" + f.name.substringBeforeLast('.'))) asName
+            else patchDisplayName(f).substringBeforeLast('.')
+        }
+        return base + "+" + parts.joinToString("+")
+    }
+
+    /** パッチの置き場そのもの（名前変更の付け替え用） */
+    fun patchRoot(): File = patchDir
+
+    /** ROM ごとのパッチのフォルダ（名前変更の付け替え用） */
+    fun patchFolderOf(romName: String): File = patchFolder(romName)
+
+    /** フォルダの ROM の一時写しの置き場所（名前変更の付け替え用） */
+    fun folderCacheDir(): File = folderCache
 
     fun saveFile(romName: String) = File(saveDir, saveKey(romName) + ".sav")
     /** 通信ケーブルの 2P のセーブ（1P と同じ ROM なら別のファイルにする） */

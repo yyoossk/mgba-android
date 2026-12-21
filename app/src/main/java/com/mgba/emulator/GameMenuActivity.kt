@@ -163,6 +163,7 @@ class GameMenuActivity : AppCompatActivity() {
         }
         items += memoLabel(e.name) to { editMemo(e) }
         items += titleLabel(e.name) to { editTitle(e) }
+        items += getString(R.string.rom_rename) to { renameRom(e) }
         items += getString(R.string.cart_settings_group) to { showCartSettings(e) }
         items += getString(R.string.net_title) to { showNetMenu(e) }
         items += getString(R.string.rom_check) to { checkRom(e) }
@@ -233,6 +234,59 @@ class GameMenuActivity : AppCompatActivity() {
                 store.setTitle(e.name, input.text.toString())
                 RecentGamesWidget.refresh(applicationContext) // ウィジェットの行の名前へ反映
                 close(result(ACTION_UPDATE).putExtra(RESULT_TITLE, store.displayTitleNoExt(e.name)))
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /**
+     * ファイル名を変更する（拡張子は変えず、名前の部分だけ）。
+     * 変更すると、セーブ・ステート・設定など、そのゲームに関連するものも全て新しい名前へ
+     * 付け替わる（RomRename。一覧の画面の個別メニューと共用）。
+     * 付け替えは裏の糸で行い、終わったら新しい名前を結果に付けて閉じ、棚へその場で反映させる。
+     * 付け替え先が既にあるときは、何も変えずにその旨を出して閉じる
+     */
+    private fun renameRom(e: RomStore.RomEntry) {
+        val input = EditText(this).apply {
+            setText(e.nameWithoutExtension)
+            inputType = InputType.TYPE_CLASS_TEXT
+            setSelection(text.length)
+        }
+        PadDialog(this)
+            .setTitle(R.string.rom_rename)
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                busy = true
+                val newBase = input.text.toString()
+                io.execute {
+                    val r = RomRename.rename(applicationContext, store, e, newBase)
+                    runOnUiThread {
+                        busy = false
+                        when (r.outcome) {
+                            RomRename.Outcome.DONE -> {
+                                RecentGamesWidget.refresh(applicationContext) // ウィジェットの行の名前へ反映
+                                Toast.makeText(this, R.string.rom_rename_done, Toast.LENGTH_SHORT).show()
+                                close(result(ACTION_UPDATE).putExtra(RESULT_NEW_NAME, r.newName))
+                            }
+                            RomRename.Outcome.SHARED -> {
+                                Toast.makeText(this, R.string.rom_rename_shared, Toast.LENGTH_LONG).show()
+                                close()
+                            }
+                            RomRename.Outcome.EXISTS -> {
+                                Toast.makeText(this, getString(R.string.rom_rename_exists, r.newName ?: ""), Toast.LENGTH_LONG).show()
+                                close()
+                            }
+                            RomRename.Outcome.INVALID -> {
+                                Toast.makeText(this, R.string.rom_rename_invalid, Toast.LENGTH_LONG).show()
+                                close()
+                            }
+                            RomRename.Outcome.FAILED -> {
+                                Toast.makeText(this, R.string.rom_rename_failed, Toast.LENGTH_LONG).show()
+                                close()
+                            }
+                        }
+                    }
+                }
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
@@ -638,6 +692,7 @@ class GameMenuActivity : AppCompatActivity() {
         const val RESULT_COLOR_ARGB = "gm_color_argb"
         const val RESULT_LABEL = "gm_label"
         const val RESULT_TITLE = "gm_title"
+        const val RESULT_NEW_NAME = "gm_new_name"
         const val RESULT_COLS = "gm_cols"
         const val RESULT_PARTNERS = "gm_partners"
         const val ACTION_PLAY = "play"

@@ -82,6 +82,25 @@ object RomIdent {
             .filter { it.isNotEmpty() && it !in setOf("the", "of", "a", "version", "rev", "v") }
             .toSet()
 
+    /**
+     * ファイル名の変更（RomRename）に合わせて、CRC の控えのキー（"<名前>|<大きさと日時の印>"）を
+     * 旧名から新名へ付け替える。付け替えはファイルの更新日時を変えないので、印はそのまま合う
+     */
+    fun renameCache(context: Context, oldName: String, newName: String) {
+        if (oldName == newName) return
+        val p = context.getSharedPreferences("rom_crc", Context.MODE_PRIVATE)
+        val e = p.edit()
+        var touched = false
+        for (k in p.all.keys) {
+            if (!k.startsWith(oldName + "|")) continue
+            val v = p.getString(k, null) ?: continue
+            e.remove(k)
+            e.putString(newName + k.removePrefix(oldName), v)
+            touched = true
+        }
+        if (touched) e.apply()
+    }
+
     /** ROM の CRC32（覚えておく。名前・大きさ・更新日時が同じなら読み直さない） */
     fun crc(context: Context, e: RomStore.RomEntry): String? {
         val p = context.getSharedPreferences("rom_crc", Context.MODE_PRIVATE)

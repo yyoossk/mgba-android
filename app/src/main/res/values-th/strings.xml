@@ -17,6 +17,12 @@
     <string name="rom_memo_preview">บันทึก: %1$s</string>
     <string name="rom_title">ชื่อที่แสดง</string>
     <string name="rom_title_preview">ชื่อที่แสดง: %1$s</string>
+    <string name="rom_rename">เปลี่ยนชื่อไฟล์</string>
+    <string name="rom_rename_done">เปลี่ยนชื่อไฟล์แล้ว</string>
+    <string name="rom_rename_exists">มีไฟล์ชื่อ \"%1$s\" อยู่แล้ว ไม่ได้เปลี่ยนแปลงอะไร</string>
+    <string name="rom_rename_invalid">ไม่สามารถใช้ชื่อนั้นได้</string>
+    <string name="rom_rename_failed">ไม่สามารถเปลี่ยนชื่อไฟล์ได้</string>
+    <string name="rom_rename_shared">เปลี่ยนชื่อไม่ได้: อีกเกมใช้ข้อมูลเซฟเดียวกัน</string>
     <string name="patch_label">แพตช์: %1$s</string>
     <string name="rom_play">เล่น</string>
     <string name="rom_delete">ลบ</string>

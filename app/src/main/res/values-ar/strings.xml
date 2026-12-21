@@ -17,6 +17,12 @@
     <string name="rom_memo_preview">مذكرة: %1$s</string>
     <string name="rom_title">اسم العرض</string>
     <string name="rom_title_preview">اسم العرض: %1$s</string>
+    <string name="rom_rename">إعادة تسمية الملف</string>
+    <string name="rom_rename_done">تم تغيير اسم الملف</string>
+    <string name="rom_rename_exists">يوجد ملف باسم \"%1$s\" بالفعل. لم يتم تغيير أي شيء</string>
+    <string name="rom_rename_invalid">لا يمكن استخدام هذا الاسم</string>
+    <string name="rom_rename_failed">تعذر تغيير اسم الملف</string>
+    <string name="rom_rename_shared">لا يمكن إعادة التسمية: لعبة أخرى تشارك بيانات الحفظ نفسها</string>
     <string name="patch_label">الرقعة: %1$s</string>
     <string name="rom_play">تشغيل</string>
     <string name="rom_delete">حذف</string>

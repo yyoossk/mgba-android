@@ -17,6 +17,12 @@
     <string name="rom_memo_preview">Nota: %1$s</string>
     <string name="rom_title">Nombre visible</string>
     <string name="rom_title_preview">Nombre visible: %1$s</string>
+    <string name="rom_rename">Renombrar archivo</string>
+    <string name="rom_rename_done">Nombre de archivo cambiado</string>
+    <string name="rom_rename_exists">Ya existe un archivo llamado \"%1$s\". No se cambió nada</string>
+    <string name="rom_rename_invalid">Ese nombre no se puede usar</string>
+    <string name="rom_rename_failed">No se pudo cambiar el nombre del archivo</string>
+    <string name="rom_rename_shared">No se puede renombrar: otro juego comparte los mismos datos de guardado</string>
     <string name="patch_label">Parche: %1$s</string>
     <string name="rom_play">Jugar</string>
     <string name="rom_delete">Eliminar</string>

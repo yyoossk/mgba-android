@@ -662,10 +662,25 @@ object Updater {
      *  ダイアログは画面の再開時に出し直される（reshowDlDialogIfNeeded）。
      *  終わった後の「入れる・失敗の知らせ」は、完了の届け（presentDone）が担う */
     private fun downloadWithProgress(activity: Activity, rel: Release) {
-        // 既にあるファイルでも、完成の扱いはダウンロード側（DlCore）の中身の
-        // 確かめに寄せる。長さだけで入れる段階へ進めると、壊れたファイルが
-        // 残っていたときに落とし直し自体が起きず、毎回同じ失敗になっていた。
-        // 確かめを通れば、ダウンロード側が即座に完了を返してそのまま入れる
+        // 既にある完成品が中身の確かめ（照合値と証明書の材料）を通る場合は、
+        // 実行中のダウンロードに触れず、そのまま入れる。長さだけで入れる段階へ
+        // 進めると、壊れたファイルが残っていたときに落とし直し自体が起きず、
+        // 毎回同じ失敗になっていたため、確かめは中身まで行う。
+        // 確かめは裏で行い、通らなければ通常の経路（ダウンロード側の管理）へ進む
+        val f = apkFile(activity.applicationContext, rel.number)
+        if (f.exists() && (rel.size <= 0 || f.length() == rel.size)) {
+            Thread {
+                val ok = runCatching { downloadedApkOk(f, rel) }.getOrDefault(false)
+                activity.runOnUiThread {
+                    if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                    if (ok) install(activity, f) else {
+                        startDownload(activity, rel, installDirectly = true)
+                        showDlDialog(activity)
+                    }
+                }
+            }.start()
+            return
+        }
         startDownload(activity, rel, installDirectly = true)
         showDlDialog(activity)
     }

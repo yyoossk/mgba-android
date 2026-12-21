@@ -18,6 +18,12 @@
     <string name="rom_memo_preview">Memo: %1$s</string>
     <string name="rom_title">Display name</string>
     <string name="rom_title_preview">Display name: %1$s</string>
+    <string name="rom_rename">Rename file</string>
+    <string name="rom_rename_done">File name changed</string>
+    <string name="rom_rename_exists">A file named \"%1$s\" already exists. Nothing was changed</string>
+    <string name="rom_rename_invalid">That name cannot be used</string>
+    <string name="rom_rename_failed">Could not change the file name</string>
+    <string name="rom_rename_shared">Cannot rename: another game shares the same save data</string>
     <string name="patch_label">Patch: %1$s</string>
 
     <string name="rom_play">Play</string>

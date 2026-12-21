@@ -18,6 +18,12 @@
     <string name="rom_memo_preview">备忘: %1$s</string>
     <string name="rom_title">显示名称</string>
     <string name="rom_title_preview">显示名称: %1$s</string>
+    <string name="rom_rename">重命名文件</string>
+    <string name="rom_rename_done">文件名已更改</string>
+    <string name="rom_rename_exists">已存在名为“%1$s”的文件，未做任何更改</string>
+    <string name="rom_rename_invalid">不能使用该名称</string>
+    <string name="rom_rename_failed">无法更改文件名</string>
+    <string name="rom_rename_shared">与另一个游戏共用存档数据，无法重命名</string>
     <string name="patch_label">补丁：%1$s</string>
 
     <string name="rom_play">开始游戏</string>

@@ -949,6 +949,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     /** 個別メニューでの変更（お気に入り・色・ラベル）を、棚の表示へその場で反映する */
     private fun applyGameUpdate(game: CartMenuGame, data: Intent) {
         var changed = false
+        var appliedNewName: String? = null // ファイル名の変更が棚の一覧へ実際に届いた場合だけ入る
         val next = games.map { g ->
             if (g.id != game.id) return@map g
             var ng = g
@@ -983,7 +984,34 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                 ng = ng.copy(cols = data.getStringArrayListExtra(GameMenuActivity.RESULT_COLS) ?: g.cols)
                 changed = true
             }
+            if (data.hasExtra(GameMenuActivity.RESULT_NEW_NAME)) {
+                // ファイル名の変更：ゲームの見分け（id）が新しい名前になる。
+                // 表示名・ラベル・色は新しい名前で求め直す（色とラベルの記録は
+                // 名前と一緒に付け替わっているので、付け替え前と同じ見た目になる）
+                val newName = data.getStringExtra(GameMenuActivity.RESULT_NEW_NAME)
+                val store = runCatching { RomStore(applicationContext) }.getOrNull()
+                val e2 = store?.listRoms()?.firstOrNull { it.name == newName }
+                if (store != null && e2 != null && newName != null) {
+                    val lf = labelFor(store, newName)
+                    val col = CartColors.colorWithLabel(applicationContext, store, Library.prefs(this), e2, lf)
+                    ng = ng.copy(
+                        id = newName,
+                        name = (if (g.fav) "★ " else "") + store.displayTitleNoExt(newName),
+                        colorId = col.id,
+                        colorArgb = col.front,
+                        labelPath = lf?.absolutePath,
+                        labelVer = lf?.lastModified() ?: 0L,
+                    )
+                    changed = true
+                    appliedNewName = newName
+                }
+            }
             ng
+        }
+        // ファイル名が変わったゲームが真ん中にいたら、下画面パネルの見分けも新しい名前へ寄せる。
+        // 棚の一覧で新しい名前が見つからなかった場合は、棚と食い違うため寄せない
+        if (appliedNewName != null && focusedRomName == game.id) {
+            focusedRomName = appliedNewName
         }
         if (changed) {
             games = next

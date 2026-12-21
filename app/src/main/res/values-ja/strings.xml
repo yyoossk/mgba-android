@@ -18,6 +18,12 @@
     <string name="rom_memo_preview">メモ: %1$s</string>
     <string name="rom_title">表示名</string>
     <string name="rom_title_preview">表示名: %1$s</string>
+    <string name="rom_rename">ファイル名を変更</string>
+    <string name="rom_rename_done">ファイル名を変更しました</string>
+    <string name="rom_rename_exists">「%1$s」という名前のファイルが既にあります。何も変更していません</string>
+    <string name="rom_rename_invalid">その名前は使えません</string>
+    <string name="rom_rename_failed">ファイル名を変更できませんでした</string>
+    <string name="rom_rename_shared">別のゲームとセーブデータを共有しているため、変更できません</string>
     <string name="patch_label">パッチ: %1$s</string>
 
     <string name="rom_play">遊ぶ</string>

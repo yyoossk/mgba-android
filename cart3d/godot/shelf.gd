@@ -974,6 +974,12 @@ func _label_texture(entry: Dictionary, aspect: float) -> Texture2D:
 		var img = holder["img"]
 		if img != null:
 			var tex := ImageTexture.create_from_image(img)
+			# 同じパスの古い版のテクスチャは捨てる（ラベルを更新するたびに
+			# 版ごとのキーが増えて、プロセスを終了するまで溜まり続けていた）
+			var prefix := path + "@"
+			for k in _label_tex_cache.keys():
+				if str(k).begins_with(prefix) and str(k) != key:
+					_label_tex_cache.erase(k)
 			_label_tex_cache[key] = tex
 			return tex
 	return await _name_texture(str(entry.get("name", "")), aspect)

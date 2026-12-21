@@ -124,6 +124,76 @@ object Library {
         }
     }
 
+    /**
+     * ファイル名の変更（RomRename）に合わせて、この保存（「library」）の中のゲーム名で引く記録を
+     * 旧名から新名へ付け替える。対象は、お気に入り・隠した集合、手動の並び順（全体・お気に入り・
+     * コレクションの中）の JSON の中の名前、コレクションの所属と表紙、初めて見た時刻、
+     * カートリッジの色の記録（CartColors の cartColor: / cartAuto:）。
+     * 付け替え先に同じ名前の記録が既にある場合は、集合と並びでは新しい名前で 1 件にまとめる
+     */
+    fun renameGame(p: SharedPreferences, oldName: String, newName: String) {
+        if (oldName == newName) return
+        val all = p.all
+        if (all.isEmpty()) return
+        val e = p.edit()
+        var touched = false
+        fun moveKeyed(key: String, value: Any?) {
+            val nk = key.removeSuffix(oldName) + newName
+            if (!all.containsKey(nk)) {
+                when (value) {
+                    is Long -> e.putLong(nk, value)
+                    is Int -> e.putInt(nk, value)
+                    is Boolean -> e.putBoolean(nk, value)
+                    is Float -> e.putFloat(nk, value)
+                    is String -> e.putString(nk, value)
+                    is Set<*> -> e.putStringSet(nk, value.filterIsInstance<String>().toHashSet())
+                }
+            }
+            e.remove(key)
+            touched = true
+        }
+        for ((key, value) in all) {
+            when {
+                key == "favorites" || key == "hidden" || key.startsWith("collectionMembers:") -> {
+                    val set = (value as? Set<*>)?.filterIsInstance<String>() ?: continue
+                    if (oldName in set) {
+                        e.putStringSet(key, set.mapTo(HashSet()) { if (it == oldName) newName else it })
+                        touched = true
+                    }
+                }
+                key == KEY_MANUAL_ORDER || key == KEY_FAVORITES_ORDER || key.startsWith("manualOrderCol:") -> {
+                    val raw = value as? String ?: continue
+                    val arr = runCatching { org.json.JSONArray(raw) }.getOrNull() ?: continue
+                    var hit = false
+                    var newEmitted = false
+                    val out = org.json.JSONArray()
+                    for (i in 0 until arr.length()) {
+                        val n = arr.optString(i)
+                        val nn = if (n == oldName) { hit = true; newName } else n
+                        // 新しい名前が古い記録として既に並びに残っていたら、付け替え分と二重にしない
+                        if (nn == newName) {
+                            if (newEmitted) continue
+                            newEmitted = true
+                        }
+                        out.put(nn)
+                    }
+                    if (hit) {
+                        e.putString(key, out.toString())
+                        touched = true
+                    }
+                }
+                key.startsWith("collectionCover:") -> {
+                    if (value == oldName) {
+                        e.putString(key, newName)
+                        touched = true
+                    }
+                }
+                key == "firstSeen:$oldName" || key == "cartColor:$oldName" || key == "cartAuto:$oldName" -> moveKeyed(key, value)
+            }
+        }
+        if (touched) e.apply()
+    }
+
     /*
      * 0 = GBA、1 = ゲームボーイカラー、2 = ゲームボーイ。
      * GB と GBC は拡張子ではなく、ROM のヘッダー（0x143 の CGB フラグ）で分ける。
@@ -896,6 +966,20 @@ object GameShortcuts {
             val stale = ShortcutManagerCompat.getDynamicShortcuts(context).map { it.id }.filter { isOldId(it) }
             if (stale.isNotEmpty()) ShortcutManagerCompat.removeDynamicShortcuts(context, stale)
             ShortcutManagerCompat.pushDynamicShortcut(context, info(context, store, name))
+        }
+    }
+
+    /**
+     * ファイル名の変更（RomRename）で、旧名の動的ショートカットを取り下げる。
+     * 残すと、アイコンの長押しメニューに、もう無い名前を指す項目が残ってしまう。
+     * ホーム画面に置いたもの（ピン留め）はアプリからは変えられないので触らない（従来どおり）
+     */
+    fun removeDynamic(context: Context, name: String) {
+        runCatching {
+            val id = shortcutId(name)
+            if (ShortcutManagerCompat.getDynamicShortcuts(context).any { it.id == id }) {
+                ShortcutManagerCompat.removeDynamicShortcuts(context, listOf(id))
+            }
         }
     }
 

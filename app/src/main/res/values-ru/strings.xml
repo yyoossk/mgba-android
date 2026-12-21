@@ -17,6 +17,12 @@
     <string name="rom_memo_preview">Заметка: %1$s</string>
     <string name="rom_title">Отображаемое имя</string>
     <string name="rom_title_preview">Отображаемое имя: %1$s</string>
+    <string name="rom_rename">Переименовать файл</string>
+    <string name="rom_rename_done">Имя файла изменено</string>
+    <string name="rom_rename_exists">Файл с именем «%1$s» уже существует. Ничего не изменено</string>
+    <string name="rom_rename_invalid">Это имя нельзя использовать</string>
+    <string name="rom_rename_failed">Не удалось изменить имя файла</string>
+    <string name="rom_rename_shared">Нельзя переименовать: другая игра использует те же данные сохранения</string>
     <string name="patch_label">Патч: %1$s</string>
     <string name="rom_play">Играть</string>
     <string name="rom_delete">Удалить</string>
