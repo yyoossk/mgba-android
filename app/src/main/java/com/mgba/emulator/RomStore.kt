@@ -637,6 +637,10 @@ class RomStore(private val context: Context) {
             e.putString(key, lines.joinToString("\n"))
         }
         e.apply()
+        // 調べ直し（scanRomFolder）が歩いている間にこの付け替えが割り込むと、
+        // 歩いた結果（変更前の名前）で控えが上書きされてしまう。割り込みを
+        // 調べ直し側へ知らせ、古い結果を捨てて歩き直させる
+        noteFolderRecordsChanged()
     }
 
     // ---------- フォルダから読み込む（コピーしない） ----------
@@ -680,22 +684,37 @@ class RomStore(private val context: Context) {
         // ついでに、既に選んであるフォルダの書き込み許可の残し直しも試す（セーブの書き戻し用）
         verifiedMemo.clear()
         Folders.keep(context, tree, write = true)
-        val found = ArrayList<Pair<String, Uri>>()
-        val patches = ArrayList<Pair<String, Uri>>()
-        val saves = ArrayList<OtherSaves.Found>() // ほかのエミュレーターが ROM の隣に作ったセーブ
-        Folders.walk(context, tree, 4) { e ->
-            when {
-                isRomName(e.name) -> found += e.name to e.uri
-                e.name.substringAfterLast('.', "").lowercase() in PATCH_EXTS -> patches += e.name to e.uri
-                OtherSaves.isSaveName(e.name) && e.size > 0 -> saves += OtherSaves.Found(e.name, e.modified, e.uri)
+        // 歩いている間にファイル名の変更（renameFolderRecords）が割り込むと、
+        // 歩いた結果は変更前の名前と場所のままなので、それで控えを書き直すと
+        // 変更が一覧へ反映されず（古い名前へ戻る）、実物と食い違ったままになる
+        // （その状態で名前を付け替え直そうとすると、実物の新しい名前が
+        // 「既にある」になって直せない）。割り込みがあったら結果を捨てて
+        // 歩き直す。変更は滅多に無いので、通常は 1 回で済む。歩き直しは
+        // 最大 3 回まで（それでも割り込みが続くときは、次回の調べ直しに任せる）
+        var tries = 0
+        while (true) {
+            val v0 = folderRecordsVersion
+            val found = ArrayList<Pair<String, Uri>>()
+            val patches = ArrayList<Pair<String, Uri>>()
+            val saves = ArrayList<OtherSaves.Found>() // ほかのエミュレーターが ROM の隣に作ったセーブ
+            Folders.walk(context, tree, 4) { e ->
+                when {
+                    isRomName(e.name) -> found += e.name to e.uri
+                    e.name.substringAfterLast('.', "").lowercase() in PATCH_EXTS -> patches += e.name to e.uri
+                    OtherSaves.isSaveName(e.name) && e.size > 0 -> saves += OtherSaves.Found(e.name, e.modified, e.uri)
+                }
             }
+            if (folderRecordsVersion != v0 && tries < 3) {
+                tries++
+                continue
+            }
+            prefs.edit()
+                .putString("folderScan", found.joinToString("\n") { it.first + "\t" + it.second })
+                .putString("folderPatches", patches.joinToString("\n") { it.first + "\t" + it.second })
+                .putString("folderSaves", OtherSaves.encode(saves))
+                .apply()
+            return found.size
         }
-        prefs.edit()
-            .putString("folderScan", found.joinToString("\n") { it.first + "\t" + it.second })
-            .putString("folderPatches", patches.joinToString("\n") { it.first + "\t" + it.second })
-            .putString("folderSaves", OtherSaves.encode(saves))
-            .apply()
-        return found.size
     }
 
     /**
@@ -2089,6 +2108,20 @@ class RomStore(private val context: Context) {
     companion object {
         /** pday: の掃除を最後に行ったときの境界キー（プロセス内だけの控え） */
         @Volatile private var lastPdayPruneCutoff: String? = null
+
+        /**
+         * フォルダ側の控え（folderScan・folderPatches・folderSaves）を、調べ直し以外の
+         * 経路（ファイル名の変更）が書き換えた回数（プロセス内だけの控え）。
+         * 調べ直し（scanRomFolder）が歩き始める前と歩き終えた後で比べて、
+         * 間に変更が割り込んだかどうかを見分けるために使う
+         */
+        @Volatile var folderRecordsVersion: Int = 0
+            private set
+
+        /** ファイル名の変更でフォルダ側の控えを書き換えたときに呼ぶ（調べ直し側への割り込みの知らせ） */
+        fun noteFolderRecordsChanged() {
+            folderRecordsVersion++
+        }
 
         val ROM_EXTS = setOf("gba", "agb", "gb", "gbc", "cgb", "sgb", "dmg", "mb")
         val PATCH_EXTS = PatchEngine.EXTS

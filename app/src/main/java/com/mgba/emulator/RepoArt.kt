@@ -194,17 +194,37 @@ object RepoArt {
         (if (region != null) entries.firstOrNull { it.region == region } else null) ?: entries.firstOrNull()
 
     /**
+     * ロムハック項目との名前の当たり（正規化済みの登録名 t と、比べる名前 q）。
+     * 登録名は「ポケットモンスター ソウルフレイム」のような正式な題名だが、端末のファイル名は
+     * 「ソウルフレイム」のような、そのハック自体の短い題名になっていることがある。その形でも
+     * 当たるよう、通常の照合（一致、またはファイル名が登録名を含む）に加えて、登録名が
+     * ファイル名を含む逆向きも当たるものとする。逆向きはロムハック項目だけに使う
+     * （市販・カスタムの項目では、短い名前が別のゲームに当たる危険があるため従来どおり見ない）。
+     * 「ポケットモンスター」と「ポケモン」の表記違いも同一視する。
+     * 地域は当たり外れには使わない（当たった項目の中での優先順位だけに使う。pick を見ること）。
+     * ヘッダーが海外版のハックでも、名前が項目に当たれば地域に関係なく当たる
+     */
+    private fun hackNameHit(t: String, q: String): Boolean {
+        if (t.length < 4 || q.length < 4) return false
+        if (t == q || q.contains(t) || t.contains(q)) return true
+        val t2 = t.replace("ポケットモンスター", "ポケモン")
+        val q2 = q.replace("ポケットモンスター", "ポケモン")
+        return t2 == q2 || q2.contains(t2) || t2.contains(q2)
+    }
+
+    /**
      * 名前で照合する（正規化した名前が一致、またはファイル名のほうが登録名を含む）。
      * 登録名のほうがファイル名を含む形（短いファイル名への部分一致）は、別物の名前に当たることがあるので見ない。
-     * 短すぎる名前も誤爆するので見ない
+     * 短すぎる名前も誤爆するので見ない。
+     * loose のとき（ロムハック項目の照合だけ）は hackNameHit の緩い当たりも使う
      */
-    private fun byName(entries: List<Entry>, names: List<String>, region: String?): Entry? {
+    private fun byName(entries: List<Entry>, names: List<String>, region: String?, loose: Boolean = false): Entry? {
         for (n in names) {
             val q = norm(n)
             if (q.length < 4) continue
             val hits = entries.filter { e ->
                 val t = norm(e.name)
-                t.length >= 4 && (t == q || q.contains(t))
+                t.length >= 4 && (if (loose) hackNameHit(t, q) else (t == q || q.contains(t)))
             }
             if (hits.isNotEmpty()) return pick(hits, region)
         }
@@ -221,9 +241,9 @@ object RepoArt {
         for (k in releaseKeys(context, e, head)) {
             for (cat in categories) pick(idx.entries.filter { it.category == cat && it.key == k }, region)?.let { return it }
         }
-        // 3. 名前（種類の順に）
+        // 3. 名前（種類の順に。ロムハック項目だけは、短い題名でも当たる緩い照合も使う）
         val names = listOfNotNull(BoxArt.datName(context, e), e.nameWithoutExtension)
-        for (cat in categories) byName(idx.entries.filter { it.category == cat }, names, region)?.let { return it }
+        for (cat in categories) byName(idx.entries.filter { it.category == cat }, names, region, loose = cat == "romhack")?.let { return it }
         return null
     }
 
@@ -232,9 +252,9 @@ object RepoArt {
         val region = preferredRegion(context, e, BoxArt.datName(context, e))
         // 1. CRC32
         RomIdent.crc(context, e)?.uppercase()?.let { c -> idx.byCrc[c]?.takeIf { it.category in categories }?.let { return it } }
-        // 2. 名前（種類の順に）
+        // 2. 名前（種類の順に。ロムハック項目だけは、短い題名でも当たる緩い照合も使う）
         val names = listOfNotNull(BoxArt.datName(context, e), e.nameWithoutExtension)
-        for (cat in categories) byName(idx.entries.filter { it.category == cat }, names, region)?.let { return it }
+        for (cat in categories) byName(idx.entries.filter { it.category == cat }, names, region, loose = cat == "romhack")?.let { return it }
         return null
     }
 
@@ -260,14 +280,14 @@ object RepoArt {
         val keys = releaseKeys(context, e, header(context, e)).toMutableList()
         crcHit?.key?.takeIf { it.isNotEmpty() && it !in keys }?.let { keys += it }
         for (k in keys) for (en in idx.entries) if (en.key == k) add(en)
-        // 3. 名前
+        // 3. 名前（ロムハック項目だけは、短い題名でも当たる緩い照合も使う。findLabel と同じ当たり方）
         val names = listOfNotNull(BoxArt.datName(context, e), e.nameWithoutExtension)
         for (n in names) {
             val q = norm(n)
             if (q.length < 4) continue
             for (en in idx.entries) {
                 val t = norm(en.name)
-                if (t.length >= 4 && (t == q || q.contains(t))) add(en)
+                if (t.length >= 4 && (if (en.category == "romhack") hackNameHit(t, q) else (t == q || q.contains(t)))) add(en)
             }
         }
         // 種類の順（引数の並び）に並べ直す（並べ替えは安定なので、種類の中の順は崩れない）
@@ -289,7 +309,7 @@ object RepoArt {
             if (q.length < 4) continue
             for (en in idx.entries) {
                 val t = norm(en.name)
-                if (t.length >= 4 && (t == q || q.contains(t))) add(en)
+                if (t.length >= 4 && (if (en.category == "romhack") hackNameHit(t, q) else (t == q || q.contains(t)))) add(en)
             }
         }
         return out.sortedBy { categories.indexOf(it.category) }
@@ -578,7 +598,7 @@ object RepoArt {
             (0 until arr.length()).any { i ->
                 val j = arr.getJSONObject(i)
                 if (j.optString("c") != "romhack") false
-                else norm(j.optString(titleKey)).let { t -> t.length >= 4 && (t == q || q.contains(t)) }
+                else hackNameHit(norm(j.optString(titleKey)), q)
             }
         }.getOrDefault(false)
     }
@@ -594,7 +614,10 @@ object RepoArt {
      */
     fun resetRomhackArtOnce(context: Context, store: RomStore, roms: List<RomStore.RomEntry>) {
         val p = choicePrefs(context)
-        if (p.getBoolean("romhackFirst1", false)) return
+        // 鍵は romhackFirst2：最初の取り直し（romhackFirst1）は、短い題名のファイル名では
+        // 照合が当たらず、消す対象が無いまま実施済みになっていた（ヘッダーが海外版の
+        // ソウルフレイムで確認）。照合を直したので、もう 1 回だけやり直す
+        if (p.getBoolean("romhackFirst2", false)) return
         val hasCache = UserData.file(context, "repo_index_labels.json").exists() ||
             UserData.file(context, "repo_index_boxart.json").exists()
         if (!hasCache) return
@@ -609,7 +632,7 @@ object RepoArt {
                 runCatching { File(dir, store.saveKey(e.name) + ".box.none").delete() }
             }
         }
-        p.edit().putBoolean("romhackFirst1", true).apply()
+        p.edit().putBoolean("romhackFirst2", true).apply()
     }
 
     private fun fetchImage(entry: Entry, out: File): Boolean {
