@@ -82,6 +82,9 @@ class SkinBrowserActivity : AppCompatActivity() {
         web = WebView(this)
         root.addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
+        // 端末の上の表示（時計や電池の帯）がサイト切り替えのボタンに被るため、この画面を開いている間は隠す。
+        // 隠すのはこの画面のウィンドウだけなので、閉じれば前の画面の表示に戻る。端からスライドすると少しだけ出る（共用の隠し方）。
+        window.decorView.post { SystemBars.hide(this) }
 
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true

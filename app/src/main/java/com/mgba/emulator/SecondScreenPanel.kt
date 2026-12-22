@@ -194,6 +194,9 @@ class SecondScreenPanel(
     /** コンパニオン表示を開く（画面側のコンパニオン選択処理から呼ばれる） */
     fun openCompanion(kind: String) {
         companionMode = kind
+        // 開いたことも閉じたときと同じ受け口へ知らせる（ネイティブ側が
+        // 「開いている間だけ取り込む」判定に使う）
+        links.onCompanionMode(kind)
         presentation?.refreshCompanion()
     }
 

@@ -454,14 +454,6 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                 }
             }
         })
-        folderPicker.on("crashLogFolder", onPicked = { uri, _ ->
-            val ctx = requireContext().applicationContext
-            Folders.keep(ctx, uri, true)
-            io.execute {
-                CrashLog.setFolder(ctx, uri)
-                activity?.runOnUiThread { if (isAdded) updateSummaries() }
-            }
-        })
         folderPicker.on("romFolder", onPicked = { uri, _ ->
             store.setRomFolder(uri)
             val ctx = requireContext().applicationContext
@@ -1889,9 +1881,6 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
     /** ほかのエミュレーター（RetroArch など）のセーブのフォルダ：選んでから、取り込むか・そのまま使うかを決める（受け口は onCreate のキー方式） */
     private fun pickOtherSaves() = folderPicker.pickKey("otherSaves", OtherSaves.retroArchUri)
 
-    /** 落ちたときのログの保存先（選んだら、今あるログもそこへ写す。受け口は onCreate のキー方式） */
-    private fun pickCrashLogFolder() = folderPicker.pickKey("crashLogFolder")
-
     /** ゲームのフォルダ（コピーせずにそのまま使う。受け口は onCreate のキー方式） */
     private fun pickFolder() = folderPicker.pickKey("romFolder")
 
@@ -2330,8 +2319,8 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                 getString(if (store.biosFile(b).exists()) R.string.bios_state_set else R.string.bios_state_none)
         }
         findPreference<Preference>("crashLogFolder")?.summary = requireContext().let { c ->
-            (CrashLog.folder(c)?.let { getString(R.string.crashlog_summary, Folders.label(it)) } ?: getString(R.string.crashlog_summary_none)) +
-                "\n" + getString(R.string.crashlog_count, CrashLog.dir(c).listFiles()?.count { it.name.startsWith("mgba_") } ?: 0)
+            getString(R.string.crashlog_summary_fixed, CrashLog.rootDir(c).absolutePath) +
+                "\n" + getString(R.string.crashlog_count, CrashLog.allFiles(c).size)
         }
         findPreference<Preference>("otherSaveFolder")?.summary = OtherSaves.summary(requireContext()) ?: getString(R.string.other_save_folder_none)
         findPreference<Preference>("romFolder")?.summary = store.romFolder()?.let { getString(R.string.folder_set, Folders.label(it)) } ?: getString(R.string.folder_none)
@@ -2744,17 +2733,13 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             }
             key == "crashLogFolder" -> {
                 val ctx = requireContext()
-                val has = CrashLog.folder(ctx) != null
-                val items = arrayListOf(getString(R.string.crashlog_pick), getString(R.string.crashlog_zip))
-                if (has) { items += getString(R.string.crashlog_open); items += getString(R.string.crashlog_clear) }
+                val items = arrayListOf(getString(R.string.crashlog_zip), getString(R.string.crashlog_open))
                 PadDialog(ctx)
                     .setTitle(preference.title)
                     .setItems(items.toTypedArray()) { _, which ->
                         when (which) {
-                            0 -> pickCrashLogFolder()
-                            1 -> exportLogZip.launch(CrashLog.zipName())
-                            2 -> if (!CrashLog.openFolder(ctx)) Toast.makeText(ctx, R.string.crashlog_open_failed, Toast.LENGTH_LONG).show()
-                            else -> { CrashLog.setFolder(ctx, null); updateSummaries() }
+                            0 -> exportLogZip.launch(CrashLog.zipName())
+                            else -> if (!CrashLog.openFolder(ctx)) Toast.makeText(ctx, R.string.crashlog_open_failed, Toast.LENGTH_LONG).show()
                         }
                     }
                     .show()
@@ -3992,7 +3977,9 @@ object LogDialog {
             val p = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "time", "-t", "600"))
             p.inputStream.bufferedReader().use { it.readText() }.also { p.waitFor() }
         }.getOrDefault("")
-        val logText = (native + if (sys.isNotBlank()) "\n\n----- logcat -----\n$sys" else "").ifBlank { context.getString(R.string.log_empty) }
+        val body = (native + if (sys.isNotBlank()) "\n\n----- logcat -----\n$sys" else "").ifBlank { context.getString(R.string.log_empty) }
+        // 保存先（mGBA フォルダーの log フォルダー）を先頭に出す
+        val logText = context.getString(R.string.log_save_dir, CrashLog.rootDir(context).absolutePath) + "\n\n" + body
         val tv = android.widget.TextView(context).apply {
             setTextIsSelectable(true)
             textSize = 11f

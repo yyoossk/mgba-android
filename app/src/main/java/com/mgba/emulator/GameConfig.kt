@@ -343,7 +343,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
                 "rbMesh" to true, "rbSgbMulti" to true, "rbResimSkipDraw" to true, "rbStallSmooth" to true)) {
             put("android.$key29", if (bool(key29, def29)) "1" else "0")
         }
-        put("android.reportDir", java.io.File(context.getExternalFilesDir(null) ?: context.filesDir, "reports").absolutePath)
+        put("android.reportDir", CrashLog.reportDir(context).absolutePath)
         // 第27弾：遅延
         put("android.vsyncTimeline", if (bool("vsyncTimeline", true)) "1" else "0")
         put("android.hintNoPowerEff", if (bool("hintNoPowerEff", true)) "1" else "0")

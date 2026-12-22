@@ -50,6 +50,7 @@ object GearMenu {
         items += context.getString(R.string.menu_backup_import) to 13
         items += context.getString(R.string.menu_boot_test) to 14
         items += context.getString(R.string.menu_save_sync) to 15
+        items += context.getString(R.string.menu_shell) to 26 // スキン（設定のスキン項目を全て出す。処理は各画面側）
         items += context.getString(R.string.settings_title) to 0 // 設定
         items += context.getString(R.string.pg_updateCheck_title) to 23 // 今すぐ新しい版を確かめる（設定の中の項目と同じ動き）
         items += context.getString(R.string.menu_log) to 16

@@ -207,6 +207,7 @@ class GameMenuActivity : AppCompatActivity() {
         items += titleLabel(e.name) to { editTitle(e) }
         items += getString(R.string.rom_rename) to { renameRom(e) }
         items += getString(R.string.cart_settings_group) to { showCartSettings(e) }
+        items += getString(R.string.menu_shell) to { SkinMenu.showForGame(this, store, e) }
         items += getString(R.string.net_title) to { showNetMenu(e) }
         items += getString(R.string.rom_check) to { checkRom(e) }
         items += getString(R.string.rom_shortcut) to {
@@ -300,6 +301,8 @@ class GameMenuActivity : AppCompatActivity() {
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 busy = true
                 val newBase = input.text.toString()
+                // 付け替えの間は処理中の表示を出す（無いと画面が止まって見える）
+                val busyDlg = RomRename.showBusy(this)
                 io.execute {
                     val r = RomRename.rename(applicationContext, store, e, newBase)
                     // 棚（別プロセス）へ渡す表示名・色・ラベルは、記録が新しいこちら側で
@@ -327,6 +330,7 @@ class GameMenuActivity : AppCompatActivity() {
                     } else null
                     runOnUiThread {
                         busy = false
+                        if (busyDlg != null && busyDlg.isShowing) runCatching { busyDlg.dismiss() }
                         when (r.outcome) {
                             RomRename.Outcome.DONE -> {
                                 RecentGamesWidget.refresh(applicationContext) // ウィジェットの行の名前へ反映

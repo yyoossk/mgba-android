@@ -26,6 +26,7 @@ import java.io.File
  *   mGBA/skins      スキン
  *   mGBA/borders    枠（ボーダー）
  *   mGBA/souldoll   そうるどーる（周辺機器）のデータ
+ *   mGBA/log        ログ（種類別の下位フォルダー。置き場所の詳細は [CrashLog]）
  *   直下のファイル: ラベル・ボックスアートの索引の写し（repo_index_*.json、cart_labels.json）、
  *                   ターボファイルのデータ（turbofile）
  *
@@ -33,8 +34,10 @@ import java.io.File
  * 従来どおりアプリ内の保存領域（files/）を使い、許可が得られた後の起動時に
  * [migrate] が古い場所のものを新しい場所へ移す（移動したときだけ知らせる）。
  *
- * アプリ本体のもの（ログ、openbios、互換データベース、ROM 名の索引、設定の控え、
+ * アプリ本体のもの（openbios、互換データベース、ROM 名の索引、設定の控え、
  * 起動印など）は files/ に残す。設定値そのもの（SharedPreferences）も対象外。
+ * ログはこの基点の下の log フォルダーに置く（旧来 files/logs にあったものは
+ * [CrashLog.migrate] が移す）。
  */
 object UserData {
 
@@ -48,7 +51,7 @@ object UserData {
     val DIRS = listOf(
         "roms", "saves", "backups", "profiles", "states", "thumbs",
         "patches", "cheats", "scripts", "movies", "bios",
-        "companion", "saveedit", "skins", "borders", "souldoll",
+        "companion", "saveedit", "skins", "borders", "souldoll", "log",
     )
 
     /** 移す直下のファイル */

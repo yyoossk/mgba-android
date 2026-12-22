@@ -920,6 +920,14 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         if (delayMs > 0) Handler(Looper.getMainLooper()).postDelayed({ finish() }, delayMs) else finish()
     }
 
+    /** 歯車メニューの「スキン」から読み込む（設定画面の shellImport・shellImportFolder と同じ） */
+    private val pickShellFileMenu = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) SkinMenu.import(this, { ShellImport.importFile(it, uri) })
+    }
+    private val pickShellFolderMenu = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) SkinMenu.import(this, { ShellImport.importFolder(it, uri) })
+    }
+
     // ---- 個別メニュー（この画面の上に重ねて出す） ----
     private var menuGame: CartMenuGame? = null
     private var gameMenuOpen = false
@@ -1206,6 +1214,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             // 番号 → 一覧の画面に渡す番号（0 設定・1 並び順・2 お気に入り・3 シンプル・4 追加・5 ボックスアート。
             // 7 ＝ 見た目を選ぶ画面をここで出す。8 ＝ 並び変えの画面。
             // 9 ＝ 一番下の「mGBAを終了」：確認はこの画面で出し、終了そのものは一覧の画面（本体のプロセス）でする。
+            // 26 ＝ スキン：棚を閉じずにその場で出す（0・23 と同じ）。
             // 専門項目は「ラベルをまとめて取ってくる」(18)（「ボックスアートをまとめて取ってくる」は棚では出さない）。
             // 「コレクションで絞り込む」(19) もボックス側と同じく出す。選ぶ画面は一覧の画面側
             // （cart3dSettingsItem の 19）で、棚へ渡す一覧もコレクションで絞る
@@ -1232,6 +1241,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                     }
                     else if (code == 0) { SettingsActivity.open(this, null, SettingsActivity.ORIGIN_CART); overridePendingTransition(0, 0) } // 切り替えのアニメーションで棚の画面と混ざって一瞬乱れるのを防ぐ（v1.16.10）
                     else if (code == 23) { Updater.checkNow(this) } // 今すぐ新しい版を確かめる：棚を閉じずにその場で確かめる（設定と同じく必ず結果を出す）
+                    else if (code == 26) { SkinMenu.showGlobal(this, { pickShellFileMenu.launch(arrayOf("*/*")) }, { pickShellFolderMenu.launch(null) }) } // スキン：棚を閉じずにその場で出す（設定・更新確認と同じ）
                     else if (code == 9) {
                         // 「mGBAを終了」：確認はこの画面で出す。確定したら番号 9 で一覧の画面へ返し、向こうで終了する
                         // （この画面は別のプロセスなので、ここでプロセスを終えても本体は終わらないため）

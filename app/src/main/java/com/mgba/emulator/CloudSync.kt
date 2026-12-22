@@ -645,6 +645,8 @@ object CloudSync {
         // 積まれていた同期先の付け替えを分類の同期より先に済ませる
         runCatching { SyncRename.followRenames(context) }
         runCatching { applyRemoteRenames(context, api) }
+        // 名前変更の記録（項目2：別の端末への伝達）。付け替えの後に読み書きする
+        runCatching { syncRenameNotices(context, api) }
         // 空き容量の事前確認（項目38）：送る予定の合計がドライブの空きを超える
         // ときは、1 件も転送する前に止める。空きが取れないときは確認を省く
         spaceBlockedRun = false
@@ -752,8 +754,10 @@ object CloudSync {
 
     /**
      * 同期先の名前の付け替え（項目43）：待ち行列の分を、分類の同期より先に済ませる。
-     * 新しい名前のファイルが既にあるときは上書きせず、記録へ残して待ち行列から落とす。
-     * 付け替えに失敗した分は待ち行列に残し、次回の同期でやり直す。
+     * 新しい名前のファイルが既にあるときは上書きしない。旧名と新名の中身が
+     * 同一と確認できたときは、旧名側（同一の写し）を消して付け替えを完了させる。
+     * 中身が違う・確かめられないときは、待ち行列から落とさずに残し、競合として
+     * 記録する（次回以降の同期で確かめ直す）。付け替えに失敗した分も次回に回る。
      */
     private fun applyRemoteRenames(context: Context, api: DriveApi) {
         val pending = SyncRename.pendingRemoteRenames(context, SyncState.BACKEND_CLOUD)
@@ -764,9 +768,27 @@ object CloudSync {
             for (item in items) {
                 when {
                     item.newName in remote -> {
-                        SyncLog.record(context, SyncState.BACKEND_CLOUD, SyncLog.KIND_RENAME,
-                            folder, item.oldName, false, "nameconflict")
-                        SyncRename.removeRemoteRename(context, SyncState.BACKEND_CLOUD, item)
+                        val newRf = remote[item.newName]!!
+                        val oldRf = remote[item.oldName]
+                        when {
+                            // 旧名のファイルは同期先に無い：新名は既に届いているので、記録だけ移して完了
+                            oldRf == null -> {
+                                SyncRename.onRemoteRenamed(context, SyncState.BACKEND_CLOUD, item)
+                                SyncLog.record(context, SyncState.BACKEND_CLOUD, SyncLog.KIND_RENAME,
+                                    folder, item.newName, true, "already")
+                            }
+                            // 中身が同一と確認できた：旧名側を消して付け替えを完了させる
+                            sameRemoteContent(context, api, oldRf, newRf) -> {
+                                if (api.deleteFile(oldRf.id)) {
+                                    SyncRename.onRemoteRenamed(context, SyncState.BACKEND_CLOUD, item)
+                                    SyncLog.record(context, SyncState.BACKEND_CLOUD, SyncLog.KIND_RENAME,
+                                        folder, item.newName, true, "merged")
+                                }
+                            }
+                            // 中身が違う・確かめられない：落とさず残し、競合として記録する
+                            else -> SyncRename.recordNameConflict(
+                                context, SyncState.BACKEND_CLOUD, folder, item.oldName)
+                        }
                     }
                     item.oldName in remote -> {
                         val rf = remote[item.oldName]!!
@@ -778,6 +800,72 @@ object CloudSync {
                     }
                     else -> SyncRename.onRemoteRenamed(context, SyncState.BACKEND_CLOUD, item)
                 }
+            }
+        }
+    }
+
+    /** 同期先の 2 ファイルの中身が同一か（MD5 が両方にあればそれで比べ、無ければ受けて比べる） */
+    private fun sameRemoteContent(context: Context, api: DriveApi, a: DriveApi.Remote, b: DriveApi.Remote): Boolean {
+        if (a.size != b.size) return false
+        val am = a.md5
+        val bm = b.md5
+        if (am != null && bm != null) return am.equals(bm, ignoreCase = true)
+        val dir = File(context.cacheDir, "renamecmp").apply { mkdirs() }
+        val fa = File(dir, "cloud-a.bin")
+        val fb = File(dir, "cloud-b.bin")
+        val ok = runCatching {
+            api.download(a.id, fa) && api.download(b.id, fb) && SyncRename.filesIdentical(fa, fb)
+        }.getOrDefault(false)
+        runCatching { fa.delete(); fb.delete() }
+        return ok
+    }
+
+    /**
+     * 名前変更の記録（別の端末への伝達）：同期先の renames フォルダにある
+     * 記録（1 件 1 ファイル）を読み、未適用のものへ追随する。自分の送り待ちは
+     * ファイルとして置き、置けた分だけ送り待ちから落とす。置き場が
+     * [SyncRename.LEDGER_MAX] 件を超えたら、古い記録から消す。
+     */
+    private fun syncRenameNotices(context: Context, api: DriveApi) {
+        val backend = SyncState.BACKEND_CLOUD
+        val readDir = File(context.cacheDir, "renameledger").apply { mkdirs() }
+        var folderId = api.findFolder(SyncRename.LEDGER_FOLDER)
+        // フォルダがあるのに一覧が取れなかったときは、記録の重複を避けるため今回は見送る
+        val remote = if (folderId == null) emptyMap() else api.listFiles(folderId) ?: return
+        val found = ArrayList<SyncRename.Notice>()
+        for ((name, rf) in remote) {
+            if (!name.endsWith(SyncRename.LEDGER_SUFFIX)) continue
+            val tmp = File(readDir, "notice.json")
+            if (api.download(rf.id, tmp)) {
+                SyncRename.noticeFromJson(runCatching { tmp.readText() }.getOrDefault(""))?.let { found += it }
+            }
+        }
+        for (n in found) {
+            if (SyncRename.isNoticeApplied(context, n.id)) continue
+            if (SyncRename.followNotice(context, n)) SyncRename.markNoticeApplied(context, n.id)
+        }
+        val mine = SyncRename.pendingNotices(context, backend)
+        if (mine.isNotEmpty()) {
+            val fid = folderId ?: api.ensureFolder(SyncRename.LEDGER_FOLDER)
+            if (fid != null) {
+                folderId = fid
+                val sent = ArrayList<String>()
+                for (n in mine) {
+                    val fileName = SyncRename.noticeFileName(n)
+                    if (fileName in remote) { sent += n.id; continue }
+                    val f = File(readDir, fileName)
+                    runCatching { f.writeText(SyncRename.noticeToJson(n)) }
+                    if (api.upload(fid, null, f, SyncRename.LEDGER_FOLDER)) sent += n.id
+                }
+                if (sent.isNotEmpty()) SyncRename.clearNotices(context, backend, sent)
+            }
+        }
+        // 古い記録の掃除（読み取れた分を対象に、古いものから落とす）
+        val overflow = SyncRename.ledgerOverflow(found)
+        if (overflow.isNotEmpty() && folderId != null) {
+            val now = api.listFiles(folderId) ?: emptyMap()
+            for (n in overflow) {
+                now[SyncRename.noticeFileName(n)]?.let { runCatching { api.deleteFile(it.id) } }
             }
         }
     }

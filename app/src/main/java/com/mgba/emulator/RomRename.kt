@@ -1,8 +1,11 @@
 package com.mgba.emulator
 
+import android.app.Activity
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.widget.ProgressBar
+import androidx.appcompat.app.AlertDialog
 import java.io.File
 
 /**
@@ -28,8 +31,10 @@ import java.io.File
  * 今の一覧のどのゲームのものでもない残骸のときは、取り除いて進める（実在する
  * ゲームのデータは消さない）。途中で失敗したら、済んだ付け替えを元に戻して FAILED を返す。
  * ファイルの付け替えは名前の変更だけで、中身は読み書きしない（64MB・128MB でも同じ）。
- * 画面写真と録画は端末の写真・動画の置き場所（MediaStore）に出したもので、
- * 端末側のファイルの形をしていないため、同期側の付け替え（SyncRename）と同じく対象にしない。
+ * 画面写真は、同期側の付け替え（SyncRename）が担う（表示名の無いゲームでは
+ * 名前が ROM の基名で始まるため、その接頭辞を付け替える。MediaStore 側の
+ * 表示名の変更で付け替えるので、この中では扱わない）。録画は端末の
+ * 写真・動画の置き場所（MediaStore）に出したもので対象にしない。
  *
  * 重い処理（フォルダ側の読み書きを含む）なので、画面のスレッドからは呼ばないこと。
  */
@@ -38,6 +43,28 @@ object RomRename {
     enum class Outcome { DONE, EXISTS, INVALID, FAILED, SHARED }
 
     data class Result(val outcome: Outcome, val newName: String? = null)
+
+    /**
+     * 名前変更の処理中に出す表示（更新の確かめの処理中ダイアログと同じ形：
+     * PadDialog に割合の無い ProgressBar を付け、キャンセル不可）。
+     * 付け替えは裏の糸で走るが、その間この表示が無いと画面が止まって見えるため、
+     * 呼び出し側（個別メニューを持つ画面）が処理の間だけ出す。
+     * 呼び出しは画面のスレッドで。処理が終わったら戻り値を dismiss すること
+     * （閉じた後のダイアログには触らない。閉じる側も画面のスレッドで isShowing を見る）。
+     * 画面が終わりかけ・破棄済みなら null（何も出さない）。
+     */
+    fun showBusy(activity: Activity): AlertDialog? {
+        if (activity.isFinishing || activity.isDestroyed) return null
+        val bar = ProgressBar(activity).apply {
+            val pad = (24 * activity.resources.displayMetrics.density).toInt()
+            setPadding(pad, pad, pad, 0)
+        }
+        return PadDialog(activity)
+            .setTitle(R.string.rom_rename_working)
+            .setView(bar)
+            .setCancelable(false)
+            .show()
+    }
 
     /** ファイル名に使えない文字（区切りと、RomStore の sanitize が置き換える文字、制御文字） */
     private fun isValidBase(base: String): Boolean {

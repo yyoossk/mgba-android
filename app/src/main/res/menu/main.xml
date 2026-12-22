@@ -21,6 +21,7 @@
     <item android:id="@+id/action_backup_import" android:title="@string/menu_backup_import" />
     <item android:id="@+id/action_boot_test" android:title="@string/menu_boot_test" />
     <item android:id="@+id/action_save_sync" android:title="@string/menu_save_sync" />
+    <item android:id="@+id/action_skin" android:title="@string/menu_shell" />
     <item android:id="@+id/action_settings" android:title="@string/settings_title" />
     <item android:id="@+id/action_update_check" android:title="@string/pg_updateCheck_title" />
     <item android:id="@+id/action_log" android:title="@string/menu_log" />

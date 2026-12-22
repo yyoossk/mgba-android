@@ -2,6 +2,7 @@ package com.mgba.emulator
 
 import android.app.Activity
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.view.Gravity
@@ -14,8 +15,15 @@ import android.widget.TextView
 
 /** 本体の枠を、見本の絵を見ながら選ぶ一覧 */
 object ShellPicker {
-    fun show(context: Context, gba: Boolean, onPicked: (String) -> Unit, onCancel: (() -> Unit)? = null, onDismissed: (() -> Unit)? = null) {
-        val prefs = GameConfig.globalPrefs(context)
+    fun show(context: Context, gba: Boolean, onPicked: (String) -> Unit, onCancel: (() -> Unit)? = null, onDismissed: (() -> Unit)? = null) =
+        show(context, gba, GameConfig.globalPrefs(context), false, onPicked, onCancel, onDismissed)
+
+    /**
+     * 保存先を指定する版。ゲームごとの選択では、そのゲームの設定（prefs）を渡し、
+     * perGame = true にする：先頭の「なし」の行は「全体の設定を使う」になり、
+     * 選ぶと空（＝全体に従う）が保存される
+     */
+    fun show(context: Context, gba: Boolean, prefs: SharedPreferences, perGame: Boolean, onPicked: (String) -> Unit, onCancel: (() -> Unit)? = null, onDismissed: (() -> Unit)? = null) {
         val key = Shell.prefKey(gba)
         val current = prefs.getString(key, "") ?: ""
         val choices = Shell.choices(context, gba)
@@ -36,7 +44,8 @@ object ShellPicker {
                 val (id, name) = choices[p]
                 val img = row.getChildAt(0) as ImageView
                 val tv = row.getChildAt(1) as TextView
-                tv.text = (if (id == current) "✓ " else "") + name
+                // ゲームごとの選択では、先頭（空）の行は「全体の設定を使う」と出す（意味が全体の「なし」と違うため）
+                tv.text = (if (id == current) "✓ " else "") + if (perGame && id.isEmpty()) context.getString(R.string.shell_follow_global) else name
                 if (id.isEmpty()) { img.setImageDrawable(null); img.setBackgroundColor(Color.TRANSPARENT) }
                 else img.setImageBitmap(thumbs.getOrPut(id) { runCatching { Shell.preview(context, id, gba, (54 * d).toInt() * 2, (96 * d).toInt() * 2) }.getOrNull() })
                 return row

@@ -462,6 +462,14 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
     }.getOrNull()
 
+    /** 設定メニューの「スキン」から読み込む（設定画面の shellImport・shellImportFolder と同じ。読み込めたら当て直す） */
+    private val pickShellFileMenu = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) SkinMenu.import(this, { ShellImport.importFile(it, uri) }, { runCatching { applyShell() } })
+    }
+    private val pickShellFolderMenu = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) SkinMenu.import(this, { ShellImport.importFolder(it, uri) }, { runCatching { applyShell() } })
+    }
+
     private val importSoulDoll = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             // 中身は 1KB ちょうどでなければならないので、判定に必要な分だけ読む
@@ -1718,6 +1726,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                     companionMode = { panelScreen?.companionMode },
                     onCompanionMode = { mode ->
                         panelScreen?.companionMode = mode
+                        // コンパニオン表示が開いているかをネイティブへ写す
+                        // （マップ表示が開いていない間は、状態の写しを伴う裏の取り込みが止まる）
+                        runCatching { NativeLib.companionMapSetOpen(mode == "map") }
                         // 閉じたときはネイティブのコンパニオン機構もその時点で止める
                         // （閉じても第2コア・監視スレッド・Lua が残り続け、戻り経路の
                         // 終了処理と重なるのを断つ。再度開くときは選択→準備し直しで復帰する）
@@ -2343,7 +2354,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     /**
      * 音の診断（共通設定「音の診断を記録する」がオンの間）：ネイティブが記録フォルダに書いている
-     *   下書き (reports/audio_diag.txt) を、ファイルアプリで見られる Download/mGBA/audio_diag.txt へ写す。
+     *   下書き (ログフォルダーの diag/audio_diag.txt) を、ファイルアプリで見られる Download/mGBA/audio_diag.txt へ写す。
      *   Android/data はファイルアプリから触れない端末があるため。下書きは行ごとに保存済みなので、
      *   ここでは数秒ごとに全体を写すだけでよい（止めるときも最後の状態が残る）
      */
@@ -2353,7 +2364,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val app = applicationContext
         Thread {
             try {
-                val src = File(app.getExternalFilesDir(null) ?: app.filesDir, "reports/audio_diag.txt")
+                val src = File(CrashLog.reportDir(app), "audio_diag.txt")
                 if (src.exists()) src.readText().takeIf { it.isNotEmpty() }?.let { MediaSaver.publishText(app, "audio_diag.txt", it) }
             } catch (e: Exception) {
                 // 写せなくても遊びは止めない（次の周期にまた試す）
@@ -3851,7 +3862,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         customBorder = CustomBorder.load(this, config.game.getString("customBorder", ""))
         borderView.setImageBitmap(customBorder?.bitmap)
         val gba = NativeLib.getPlatform() == 0
-        val id = global.getString(Shell.prefKey(gba), "") ?: ""
+        // ゲームごとの選択があればそれを、無ければ全体の選択を使う（Shell.effectiveId）
+        val id = Shell.effectiveId(this, config.store, romName, gba)
         pad.shellSkin = if (surface2 != null) null else Shell.load(this, id, gba)
         relayout()
     }
@@ -4902,7 +4914,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private fun saveHangReport(cause: Int, pc: Int) {
         if (!config.bool("hangReport", true)) return
         runCatching {
-            val dir = File(getExternalFilesDir(null) ?: filesDir, "reports").apply { mkdirs() }
+            val dir = CrashLog.reportDir(this)
             val base = store.saveKey(romName) + "_" + MediaSaver.stamp()
             NativeLib.saveState(File(dir, "$base.ss").absolutePath)
             File(dir, "$base.txt").writeText("cause=$cause pc=0x${Integer.toHexString(pc)} core=${if (runsDevCore) "dev" else "stable"}\n" + NativeLib.getLog())
@@ -6086,20 +6098,39 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         items += getString(R.string.menu_game_settings) to { SettingsActivity.open(this, romName, SettingsActivity.ORIGIN_GAME) }
         items += getString(R.string.menu_settings) to { SettingsActivity.open(this, null, SettingsActivity.ORIGIN_GAME) }
         items += getString(R.string.menu_pad_edit) to { startPadEdit() }
-        items += getString(R.string.menu_shell) to {
-            // ShellPicker は showDialog の集約を通らない別ダイアログなので、このまま出すと
-            // メニュー側のダイアログの閉じ処理（closeMenu）でゲームが再開してしまい、
-            // 選び直し中も、キャンセルで戻った設定メニューの裏でもゲームが動き続ける。
-            // Tools のダイアログと同じ流儀で、メニュー側は閉じた扱いにせず、
-            // 選択＝メニューを閉じて再開、キャンセル＝設定メニューへ戻る、を呼び出し側で行う
-            activeDialog = null
-            var handled = false
-            ShellPicker.show(this, NativeLib.getPlatform() == 0,
-                { handled = true; runCatching { applyShell() }; closeMenu() },
-                { handled = true; showSettingsMenu(fromKey) },
-                { if (!handled) closeMenu() }) // 「探す」で別画面へ移ったときなど、どちらでもない閉じ方
-        }
+        items += getString(R.string.menu_shell) to { showShellMenu(fromKey) }
         showItems("settings", getString(R.string.menu_cat_settings), items, { showMainMenu(fromKey) }, fromKey)
+    }
+
+    /** 設定メニューの「本体の枠（スキン）」：設定画面にあるスキンの項目を全て出す（選ぶ／探す／読み込む／消す） */
+    private fun showShellMenu(fromKey: Boolean) {
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        items += getString(R.string.pg_shellGb_title) to { pickShellFromMenu(false, fromKey) }
+        items += getString(R.string.pg_shellGba_title) to { pickShellFromMenu(true, fromKey) }
+        items += getString(R.string.pg_shellBrowse_title) to { SkinBrowserActivity.open(this); closeMenu() }
+        items += getString(R.string.pg_shellImport_title) to { pickShellFileMenu.launch(arrayOf("*/*")) }
+        items += getString(R.string.pg_shellImportFolder_title) to { pickShellFolderMenu.launch(null) }
+        items += getString(R.string.pg_shellDelete_title) to {
+            // 消す画面も showDialog の集約を通らない別ダイアログ（ShellPicker と同じ流儀で扱う）
+            activeDialog = null
+            var picked = false
+            SkinMenu.showDelete(this, { picked = true; runCatching { applyShell() } }, { if (picked) closeMenu() else showShellMenu(fromKey) })
+        }
+        showItems("shell", getString(R.string.menu_shell), items, { showSettingsMenu(fromKey) }, fromKey)
+    }
+
+    private fun pickShellFromMenu(gba: Boolean, fromKey: Boolean) {
+        // ShellPicker は showDialog の集約を通らない別ダイアログなので、このまま出すと
+        // メニュー側のダイアログの閉じ処理（closeMenu）でゲームが再開してしまい、
+        // 選び直し中も、キャンセルで戻ったスキンメニューの裏でもゲームが動き続ける。
+        // Tools のダイアログと同じ流儀で、メニュー側は閉じた扱いにせず、
+        // 選択＝メニューを閉じて再開、キャンセル＝スキンメニューへ戻る、を呼び出し側で行う
+        activeDialog = null
+        var handled = false
+        ShellPicker.show(this, gba,
+            { handled = true; runCatching { applyShell() }; closeMenu() },
+            { handled = true; showShellMenu(fromKey) },
+            { if (!handled) closeMenu() }) // 「探す」で別画面へ移ったときなど、どちらでもない閉じ方
     }
 
     private fun showHelpMenu(fromKey: Boolean) {

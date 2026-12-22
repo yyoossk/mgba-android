@@ -199,6 +199,21 @@ object SyncExtra {
         for ((k, v) in cur) o.put(k, v)
         prefs(context).edit().putString(KEY_SHOTS_PREFIX + backend, o.toString()).apply()
     }
+
+    /**
+     * 同期済みの控えの名前を付け替える（名前変更への追随で、同期先の画面写真を
+     * 付け替えたときに使う）。旧名の控えが無ければ何もしない。新名の控えが
+     * 既にあれば、旧名の控えを落とすだけにする（大きさの記録は新しい方を残す）。
+     */
+    @Synchronized
+    fun renameSyncedShot(context: Context, backend: String, oldName: String, newName: String) {
+        val cur = syncedShots(context, backend).toMutableMap()
+        val size = cur.remove(oldName) ?: return
+        if (newName !in cur) cur[newName] = size
+        val o = JSONObject()
+        for ((k, v) in cur) o.put(k, v)
+        prefs(context).edit().putString(KEY_SHOTS_PREFIX + backend, o.toString()).apply()
+    }
 }
 
 /**

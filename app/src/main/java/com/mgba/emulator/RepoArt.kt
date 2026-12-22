@@ -68,6 +68,15 @@ object RepoArt {
     private var labelCheckedAt = 0L
     private var boxCheckedAt = 0L
 
+    /**
+     * 索引の中身が変わった回数（新しい索引を取り込んだときと、写しを消したときに増える）。
+     * MainActivity が、索引の取り直し後にロムハックの振り分けを判定し直すために使う
+     */
+    @Volatile private var epochCounter = 0L
+
+    /** 索引の中身の世代（[epochCounter] の読み出し） */
+    fun indexEpoch(): Long = epochCounter
+
     // ── 索引 ─────────────────────────────────────────────
 
     /** 索引ファイルを取り直す（週に 1 回。手元に新しいものがあればそれ、無ければ取り直したもの） */
@@ -76,11 +85,18 @@ object RepoArt {
         val now = System.currentTimeMillis()
         if (now - checkedAt > 3600 * 1000 && (!f.exists() || now - f.lastModified() > WEEK)) {
             setChecked(now)
-            runCatching { download(BASE + remoteName, 30000) }.getOrNull()?.let { bytes ->
-                if (runCatching { JSONObject(String(bytes)).length() > 0 }.getOrDefault(false)) {
-                    f.writeBytes(bytes)
-                    invalidate()
-                }
+            val bytes = runCatching { download(BASE + remoteName, 30000) }.getOrNull()
+            if (bytes == null) {
+                // 取り直しに失敗した記録（失敗したまま古い写しや無い状態が続くと、ロムハックの
+                // 振り分けが当たらずに終わるため、実機のログで失敗と分かるようにする）
+                runCatching { CrashLog.write(context, "romhack", "index download failed: remote=$remoteName") }
+            } else if (runCatching { JSONObject(String(bytes)).length() > 0 }.getOrDefault(false)) {
+                f.writeBytes(bytes)
+                epochCounter++
+                invalidate()
+            } else {
+                // 落ちてきた中身が索引として読めなかった記録（失敗と同じ扱い）
+                runCatching { CrashLog.write(context, "romhack", "index download invalid: remote=$remoteName") }
             }
         }
         return runCatching { if (f.exists()) f.readText() else null }.getOrNull()
@@ -99,6 +115,7 @@ object RepoArt {
         runCatching { UserData.file(context, "repo_index_labels.json").delete() }
         labelIndex = null
         labelCheckedAt = 0L
+        epochCounter++
     }
 
     /** アプリ自身の版番号（索引の取り直しの判定用。取れなければ null） */
@@ -114,7 +131,10 @@ object RepoArt {
      * 置き場へ後から足した項目（ロムハックのラベル等）が実機でいつまでも当たらなかった
      * （コンパニオンの索引には同じ仕組みの resetCachesOnVersionChange があるが、
      * こちらの索引には無かった）。判定は版ごとに 1 回だけ（記録が今の版と一致すれば素通り）。
-     * 初回（記録が無い）は捨てる対象が無いので、記録だけして終わる
+     * 初回（記録が無い）でも写しは消す：この仕組みが入る前から端末に残っていた写しが
+     * あると、記録だけして終わる作りでは、その写しが次の版変更まで残り続けてしまう
+     * （v1.0.37 が初回に当たった端末で、ソウルフレイムのラベルが当たらなかった原因）。
+     * 本当の初回（入れた直後）は写し自体が無いので、消す処理は空振りで害は無い
      */
     private fun resetIndexesOnVersionChange(context: Context) {
         val cur = ownVersionCode(context) ?: return
@@ -122,13 +142,13 @@ object RepoArt {
         val prev = p.getLong("indexVersionCode", -1L)
         if (prev == cur) return
         p.edit().putLong("indexVersionCode", cur).apply()
-        if (prev < 0L) return
         runCatching { UserData.file(context, "repo_index_labels.json").delete() }
         runCatching { UserData.file(context, "repo_index_boxart.json").delete() }
         labelIndex = null
         boxIndex = null
         labelCheckedAt = 0L
         boxCheckedAt = 0L
+        epochCounter++
     }
 
     @Synchronized

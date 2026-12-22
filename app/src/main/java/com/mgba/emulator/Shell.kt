@@ -134,6 +134,18 @@ object Shell {
 
     fun prefKey(gba: Boolean) = if (gba) "shellGba" else "shellGb"
 
+    /**
+     * このゲームに使うスキンの id。ゲームごとの選択（そのゲームの設定＝保存キーで引く
+     * SharedPreferences に、全体と同じキーで保存）があればそれを、無ければ全体の選択を使う。
+     * ゲームごとの選択が消されたスキンを指していたときは、全体の選択へ落とす
+     * （選べないものを指し続けて、全体の選択まで効かなくなるのを防ぐ）
+     */
+    fun effectiveId(context: Context, store: RomStore, romName: String, gba: Boolean): String {
+        val own = GameConfig.gamePrefs(context, store, romName).getString(prefKey(gba), "") ?: ""
+        if (own.isNotEmpty() && choices(context, gba).any { it.first == own }) return own
+        return GameConfig.globalPrefs(context).getString(prefKey(gba), "") ?: ""
+    }
+
     fun load(context: Context, id: String?, gba: Boolean): Skin? {
         if (id.isNullOrEmpty()) return null
         val key = "$id|$gba"

@@ -329,6 +329,8 @@ object NativeLib {
     @JvmStatic external fun companionMapFrame(index: Int): IntArray?
     /** GEN-14 トグル: ページ送り、または見え方の切り替え */
     @JvmStatic external fun companionMapToggle()
+    /** 下画面のコンパニオン（マップ）表示が開いているか。開いていない間は、状態の写しを伴う裏の取り込みを止める */
+    @JvmStatic external fun companionMapSetOpen(open: Boolean)
 
     // PokeDaisy 型: 本体コアのメモリの一括読み（読み取り専用。segment は GB のバンク指定、-1 で通常）
     @JvmStatic external fun companionDaisyRead(addr: Long, len: Int, segment: Int): ByteArray?

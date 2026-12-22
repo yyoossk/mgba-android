@@ -121,6 +121,63 @@ object SyncUi {
         }
     }
 
+    // ---- 名前変更の候補の選択ポップアップ（項目3） ----
+
+    private val renameChoicePresenting = AtomicBoolean(false)
+    private val renameChoiceExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    /**
+     * 自動で決められなかった名前変更（以前の名前の候補が複数）があれば、
+     * 1 件ずつ候補を出して選んでもらう（二重表示はしない）。
+     * 候補の組は同期の裏の糸が控えたもので、ここでは現在の ROM 一覧と
+     * 照らして、まだ意味のある組（新しい名前があり、候補が消えたまま）だけ出す。
+     */
+    fun presentRenameChoicesIfAny(activity: Activity) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        if (!renameChoicePresenting.compareAndSet(false, true)) return
+        val current = runCatching { RomStore(activity).listRoms().map { it.name } }
+            .getOrDefault(emptyList())
+        val list = SyncRename.pendingChoices(activity).mapNotNull { choice ->
+            if (choice.newRomName !in current) return@mapNotNull null
+            val alive = choice.candidates.filter { it !in current }
+            if (alive.size < 2) null else choice.copy(candidates = alive)
+        }
+        if (list.isEmpty()) {
+            renameChoicePresenting.set(false)
+            return
+        }
+        showRenameChoice(activity, list, 0)
+    }
+
+    private fun showRenameChoice(activity: Activity, list: List<SyncRename.PendingChoice>, index: Int) {
+        if (index >= list.size || activity.isFinishing || activity.isDestroyed) {
+            renameChoicePresenting.set(false)
+            return
+        }
+        val choice = list[index]
+        val items = choice.candidates + activity.getString(R.string.sync_rename_choice_none)
+        PadDialog(activity)
+            .setTitle(R.string.sync_rename_choice_title)
+            .setMessage(activity.getString(R.string.sync_rename_choice_message, choice.newRomName))
+            .setItems(items.toTypedArray()) { _, which ->
+                val app = activity.applicationContext
+                when {
+                    which < choice.candidates.size -> {
+                        // 付け替えは重い処理なので裏の糸で行う
+                        val chosen = choice.candidates[which]
+                        renameChoiceExecutor.execute {
+                            runCatching { SyncRename.applyChosenRename(app, choice, chosen) }
+                        }
+                    }
+                    else -> SyncRename.declineChoice(app, choice)
+                }
+                showRenameChoice(activity, list, index + 1)
+            }
+            .setNegativeButton(R.string.sync_conflict_later) { _, _ -> showRenameChoice(activity, list, index + 1) }
+            .setOnCancelListener { renameChoicePresenting.set(false) }
+            .show()
+    }
+
     // ---- 同期失敗のお知らせ ----
 
     private val failurePresenting = AtomicBoolean(false)
@@ -237,6 +294,7 @@ object SyncUi {
             // （ゲームの起動の途中など。記録は未表示のまま残り、次の前面化で出る）
             if (!mayPresent()) return
             presentConflictsIfAny(activity)
+            presentRenameChoicesIfAny(activity)
             presentFailureIfAny(activity)
             presentSuccessIfAny(activity)
         }

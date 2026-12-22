@@ -2628,6 +2628,12 @@ static int compPageOffset = 0;        /* ページの手動送り（トグル）
 static long compPageAge = 0;          /* ページ自動送りの経過（フレーム概算） */
 static int compHoldNow = -1;          /* 直近の holdPage 評価結果 */
 static int64_t compLastLiveNs = 0;
+static int64_t compLastSnapNs = 0;    /* snap 経路の前回取り込み */
+/* 下画面のコンパニオン表示が開いているか。判定の正本は画面側の
+ * companionMode（SecondScreenPanel）で、ここは companionMapSetOpen で
+ * 写される値。開いていない間は、状態の丸ごと写し（compCopyMainState）を
+ * 伴う取り込み経路を一切走らせない（本体の生産を止めないため） */
+static bool compUiOpen = false;
 static uint32_t compRomCrcCache = 0;
 static bool compRomCrcDone = false;
 
@@ -3190,6 +3196,7 @@ static void* compMapMain(void* arg) {
 		nanosleep(&ts, NULL);
 		if (compMapQuit) break;
 		if (!compProf || !compMapCore) continue;
+		bool uiOpen = compUiOpen;
 		bool menuHit = false, liveOk = true, roomChanged = false;
 		bool hudOn = false, snapOn = false, logoGate = true;
 		pthread_mutex_lock(&coreLock);
@@ -3234,12 +3241,12 @@ static void* compMapMain(void* arg) {
 		int interval = (int) pjInt("interval", 60);
 		if (interval <= 0) interval = 60;
 		bool hasOpen = !cjBool(pj("logoOnly"), false) && cjArrLen(pj("open")) > 0;
-		bool mapDue = hasOpen && (roomChanged || compLastCaptureNs == 0 ||
+		bool mapDue = uiOpen && hasOpen && (roomChanged || compLastCaptureNs == 0 ||
 			compNowNs() - compLastCaptureNs >= (int64_t) interval * 16666667ll);
 		/* カスタム合成（compose / composePages）: マップ取り込みの代わりに
 		 * プロファイル自身が画面を作る（原本 mapcap の do_capture と同じ優先） */
 		bool hasCompose = compFnCompose != NULL || compFnPages != NULL;
-		bool viewDue = hasCompose && (roomChanged || compLastCaptureNs == 0 ||
+		bool viewDue = uiOpen && hasCompose && (roomChanged || compLastCaptureNs == 0 ||
 			compNowNs() - compLastCaptureNs >= (int64_t) interval * 16666667ll);
 		if (hasCompose && compViewAlt) {
 			/* もう一つの見え方: ライブの絵だけ */
@@ -3274,7 +3281,7 @@ static void* compMapMain(void* arg) {
 			}
 		}
 		/* ライブビュー（liveView）: 合成画面が出ていない間のライブ描画 */
-		if (!compShowingView && compFnLive &&
+		if (uiOpen && !compShowingView && compFnLive &&
 		    compNowNs() - compLastLiveNs >= (int64_t) interval * 16666667ll) {
 			void* state = compCopyMainState(NULL);
 			if (state) {
@@ -3301,10 +3308,12 @@ static void* compMapMain(void* arg) {
 				if (compLastCaptureNs == 0) compLastCaptureNs = compNowNs();
 			}
 		}
-		/* held の取り込み監視（HUD が出ていない間も原本どおり進める） */
+		/* held の取り込み監視（HUD が出ていない間も原本どおり進める。
+		 * ただしコンパニオン表示が開いていない間は写しを伴うので止め、
+		 * 開いた時点で取り込み直す） */
 		{
 			CJ* hudJ = pj("hud");
-			if (hudJ && cjGet(hudJ, "held") && compNowNs() - compLastHudNs >= (int64_t) interval * 16666667ll) {
+			if (uiOpen && hudJ && cjGet(hudJ, "held") && compNowNs() - compLastHudNs >= (int64_t) interval * 16666667ll) {
 				void* hstate = compCopyMainState(NULL);
 				if (hstate) {
 					compHeldWatch(hstate);
@@ -3312,7 +3321,7 @@ static void* compMapMain(void* arg) {
 				}
 			}
 		}
-		if (hudOn && !compShowingView && compNowNs() - compLastHudNs >= (int64_t) interval * 16666667ll) {
+		if (uiOpen && hudOn && !compShowingView && compNowNs() - compLastHudNs >= (int64_t) interval * 16666667ll) {
 			void* state = compCopyMainState(NULL);
 			if (state) {
 				if (compHudCapture(state)) {
@@ -3324,15 +3333,18 @@ static void* compMapMain(void* arg) {
 				free(state);
 			}
 		}
-		if (snapOn) {
+		/* snap: 他の経路と同じ間隔の門番を入れる（以前は門番が無く、
+		 * 探りが合っている間は 100ms の起床のたびに写しが走っていた） */
+		if (snapOn && uiOpen && compNowNs() - compLastSnapNs >= (int64_t) interval * 16666667ll) {
 			void* state = compCopyMainState(NULL);
 			if (state) {
-				if (compSnapCapture(state)) {
+				bool ok = compSnapCapture(state);
+				free(state);
+				compLastSnapNs = compNowNs();
+				if (ok) {
 					compShowingLogo = false;
-					free(state);
 					continue;
 				}
-				free(state);
 			}
 		}
 		if (logoGate && compLogoPx && !compShowingLogo && !compShowingView) {
@@ -3383,6 +3395,8 @@ static void compMapStopLocked(void) {
 	compRoomSeen = false;
 	compLastCaptureNs = 0;
 	compLastHudNs = 0;
+	compLastSnapNs = 0;
+	compUiOpen = false;
 }
 
 JNIEXPORT jboolean JNICALL JNI_FN(companionMapStart)(JNIEnv* env, jclass clazz, jstring jRomPath, jstring jWire) {
@@ -3503,6 +3517,21 @@ JNIEXPORT void JNICALL JNI_FN(companionMapToggle)(JNIEnv* env, jclass clazz) {
 	if (compFnCompose || compFnPages || cjBool(pj("views"), false) || cjBool(pj("onPress"), false)) {
 		compViewAlt = !compViewAlt;
 		compLastCaptureNs = 0; /* 切り替え後の取り込みをすぐに行う */
+	}
+}
+
+/* 下画面のコンパニオン表示が開いた／閉じた（画面側の companionMode の写し）。
+ * 開いた瞬間に各経路の間隔の記録を戻し、開いた時点で取り込みが行われるようにする */
+JNIEXPORT void JNICALL JNI_FN(companionMapSetOpen)(JNIEnv* env, jclass clazz, jboolean open) {
+	(void) env;
+	(void) clazz;
+	bool was = compUiOpen;
+	compUiOpen = open == JNI_TRUE;
+	if (compUiOpen && !was) {
+		compLastCaptureNs = 0;
+		compLastHudNs = 0;
+		compLastLiveNs = 0;
+		compLastSnapNs = 0;
 	}
 }
 

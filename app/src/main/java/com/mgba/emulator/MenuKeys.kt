@@ -102,11 +102,14 @@ object MenuKeys {
      * 何も選択されていない状態（ボタンや十字キーを 1 回押して初めて選択が出る）を直すための共通処理。
      * ・一覧（ListView）があるダイアログ：チェック済みの行（無ければ先頭の行）を選ぶ
      * ・ボタンだけのダイアログ：画面で一番左のボタンを選ぶ（選択肢は左が初期選択）
+     *   ただし呼び出し側が [preferredButton]（AlertDialog.BUTTON_*）を指定した場合は
+     *   そのボタンを選ぶ。中立ボタンが一番左に来るダイアログ（更新の案内など）で、
+     *   左端のボタンを選んだことに見せたくない場合に使う
      * 既にどこかへフォーカスがある場合（呼び出し側が位置を復元した場合・入力欄など）は何もしない。
      * 位置の記憶がある画面では、呼び出し側の復元がこの後（同じレイアウト内）に走って上書きするので壊れない。
      * タッチのみのときは今までどおり何もしない（ハイライトを強制しない）。
      */
-    fun armDialogInitialFocus(d: androidx.appcompat.app.AlertDialog) {
+    fun armDialogInitialFocus(d: androidx.appcompat.app.AlertDialog, preferredButton: Int = 0) {
         val w = d.window ?: return
         val decor = w.decorView
         decor.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
@@ -144,6 +147,15 @@ object MenuKeys {
                 ).filter { it.visibility == android.view.View.VISIBLE && it.isEnabled }
                 if (buttons.isEmpty()) return
                 if (buttons.any { it.hasFocus() }) return
+                // 呼び出し側がボタンを指定していて、それが出ていて使えるならそちらを選ぶ
+                if (preferredButton != 0) {
+                    val preferred = d.getButton(preferredButton)
+                    if (preferred != null && preferred in buttons) {
+                        preferred.requestFocusFromTouch()
+                        preferred.requestFocus()
+                        return
+                    }
+                }
                 val xy = IntArray(2)
                 val leftmost = buttons.minByOrNull { it.getLocationOnScreen(xy); xy[0] } ?: return
                 leftmost.requestFocusFromTouch()
@@ -280,6 +292,11 @@ object MenuKeys {
 open class PadDialog(context: Context) : AlertDialog.Builder(context) {
     private var userKeys = false
 
+    /** 初期の選択を入れるボタン（AlertDialog.BUTTON_*。0 = 従来通り一番左のボタン）。
+     *  中立ボタンが一番左に置かれるダイアログで、左端のボタンを選んだことに
+     *  見せたくない場合に、呼び出し側が主ボタン（肯定）を指定する */
+    var initialFocusButton: Int = 0
+
     override fun setOnKeyListener(onKeyListener: DialogInterface.OnKeyListener?): AlertDialog.Builder {
         userKeys = onKeyListener != null // ボタンの割り当ての画面など、キーをそのまま受け取るダイアログ
         return super.setOnKeyListener(onKeyListener)
@@ -289,7 +306,7 @@ open class PadDialog(context: Context) : AlertDialog.Builder(context) {
         val d = super.create()
         // コントローラー接続時は開いた直後から選択がある状態にする（共通処理）。
         // 呼び出し側が OnShowListener を後から差し替える経路があるため、表示ではなくレイアウトに付ける
-        MenuKeys.armDialogInitialFocus(d)
+        MenuKeys.armDialogInitialFocus(d, initialFocusButton)
         // ダイアログを出しても「戻る・ホーム」の帯を出さない（端からスライドで出る）
         // v1.16.11：帯を隠す設定は、ダイアログが見える前（この時点）にも入れておく。
         // 前は表示されたあと (OnShowListener) でしか入れていなかったので、ダイアログの窓が

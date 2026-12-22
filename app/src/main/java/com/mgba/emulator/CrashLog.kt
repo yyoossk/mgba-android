@@ -4,9 +4,8 @@ import android.app.ActivityManager
 import android.app.Application
 import android.app.ApplicationExitInfo
 import android.content.Context
-import android.net.Uri
 import android.os.Build
-import androidx.documentfile.provider.DocumentFile
+import android.os.Environment
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -20,6 +19,8 @@ class App : Application() {
         runCatching { SettingsReset.cleanupOnce(this) }
         // 利用者データの保存場所の移動（古い場所→開ける場所。移動したときだけ後で知らせる）
         UserData.migrateAsync(this)
+        // ログの保存場所の移動（古い場所→利用者データの基点の下の log フォルダー、種類別）
+        CrashLog.migrateAsync(this)
     }
 }
 
@@ -27,14 +28,31 @@ class App : Application() {
  * 落ちたときの記録（ログファイル）。
  *  - Kotlin・Java で落ちたとき：その場で書く。
  *  - mGBA・Godot の中（ネイティブ）で落ちたときや、応答なし：次に起動したときに Android から理由を受け取って書く（Android 11 以降）。
- *  - アプリの中（files/logs）に最新の [MAX] 個だけ残し、古いものは自動で消す。
- *  - 設定で保存先のフォルダを選んでいれば、そこにも写す（そちらも最新の [MAX] 個まで）。
+ *  - 置き場所は利用者データの基点（[UserData.root]）の下の log フォルダーで、種類別の
+ *    下位フォルダーに分ける。全体で最新の [MAX] 個だけ残し、古いものは自動で消す。
+ *  - 旧来の置き場所（files/logs と reports）に残っているものは、起動時に [migrate] が
+ *    新しい場所へ移す（利用者データの移動と同じ作法：移したら元の場所からは消す）。
  */
 object CrashLog {
     private const val MAX = 20
     private const val PREFS = "crashlog"
 
-    fun dir(context: Context): File = File(context.filesDir, "logs").apply { mkdirs() }
+    /** ログ全体の基点（利用者データの基点の下の log フォルダー） */
+    fun rootDir(context: Context): File = File(UserData.root(context), "log").apply { mkdirs() }
+
+    /** 種類別の下位フォルダー名。落ちたときの記録（crash/native/anr/lowmemory）は crash にまとめる */
+    private fun subfolder(kind: String): String =
+        if (kind == "crash" || kind == "native" || kind == "anr" || kind == "lowmemory") "crash" else kind
+
+    /** 種類ごとの置き場所 */
+    fun dir(context: Context, kind: String): File = File(rootDir(context), subfolder(kind)).apply { mkdirs() }
+
+    /** 診断の記録（音の診断・止まったときの報告）の置き場所 */
+    fun reportDir(context: Context): File = File(rootDir(context), "diag").apply { mkdirs() }
+
+    /** ログフォルダー配下の記録ファイル（mgba_*.txt）全部 */
+    fun allFiles(context: Context): List<File> =
+        rootDir(context).walkTopDown().filter { it.isFile && it.name.startsWith("mgba_") && it.name.endsWith(".txt") }.toList()
 
     fun install(app: Application) {
         val prev = Thread.getDefaultUncaughtExceptionHandler()
@@ -59,21 +77,20 @@ object CrashLog {
     private fun processName(): String =
         if (Build.VERSION.SDK_INT >= 28) Application.getProcessName() else runCatching { File("/proc/self/cmdline").readText().trim('\u0000') }.getOrDefault("?")
 
-    /** 1 つ書いて、古いものを消し、保存先のフォルダにも写す */
+    /** 1 つ書いて、古いものを消す */
     @Synchronized
     fun write(context: Context, kind: String, body: String, time: Long = System.currentTimeMillis()) {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(time))
         val text = header(context) + "時刻: " + SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(time)) + "\n\n" + body
         // 名前は秒までしかないので、同じ秒に 2 件書くと前のを上書きしていた。ぶつかったら番号を付けて別ファイルにする
-        var f = File(dir(context), "mgba_${kind}_$stamp.txt")
+        var f = File(dir(context, kind), "mgba_${kind}_$stamp.txt")
         var k = 2
         while (f.exists()) {
-            f = File(dir(context), "mgba_${kind}_${stamp}_$k.txt")
+            f = File(dir(context, kind), "mgba_${kind}_${stamp}_$k.txt")
             k++
         }
         f.writeText(text)
-        trim(dir(context).listFiles()?.toList() ?: emptyList()) { it.delete() }
-        copyOut(context, f)
+        trim(allFiles(context)) { it.delete() }
     }
 
     private fun trim(files: List<File>, delete: (File) -> Unit) {
@@ -81,33 +98,75 @@ object CrashLog {
             .sortedByDescending { it.lastModified() }.drop(MAX).forEach(delete)
     }
 
-    /** 保存先のフォルダ（設定）。未設定なら null */
-    fun folder(context: Context): Uri? =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("folder", null)?.let(Uri::parse)
+    // ── 旧来の置き場所からの移動 ──────────────────────────────────────────
 
-    fun setFolder(context: Context, uri: Uri?) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("folder", uri?.toString()).apply()
-        if (uri != null) dir(context).listFiles()?.forEach { copyOut(context, it) }
+    private val migrateLock = Any()
+    @Volatile private var migrateRunning = false
+
+    /** 起動時に裏で移動を試す（App から呼ぶ。二重には走らせない） */
+    fun migrateAsync(context: Context) {
+        synchronized(migrateLock) { if (migrateRunning) return; migrateRunning = true }
+        val app = context.applicationContext
+        Thread {
+            try { migrate(app) } catch (t: Throwable) { /* 移動の失敗で起動を止めない */ }
+            synchronized(migrateLock) { migrateRunning = false }
+        }.start()
     }
 
-    private fun copyOut(context: Context, f: File) {
-        val uri = folder(context) ?: return
-        runCatching {
-            if (Folders.isFile(uri)) {
-                val d = File(uri.path ?: return)
-                d.mkdirs()
-                f.copyTo(File(d, f.name), overwrite = true)
-                trim(d.listFiles()?.toList() ?: emptyList()) { it.delete() }
-            } else {
-                val d = DocumentFile.fromTreeUri(context, uri) ?: return
-                if (d.findFile(f.name) == null) {
-                    val out = d.createFile("text/plain", f.name.removeSuffix(".txt")) ?: return
-                    context.contentResolver.openOutputStream(out.uri)?.use { o -> f.inputStream().use { it.copyTo(o) } }
-                }
-                d.listFiles().filter { (it.name ?: "").startsWith("mgba_") }
-                    .sortedByDescending { it.lastModified() }.drop(MAX).forEach { it.delete() }
+    /**
+     * 旧来の置き場所に残っているログを、新しい場所（種類別）へ移す。
+     *  - files/logs の mgba_*.txt：ファイル名の種類ごとに振り分ける。
+     *  - reports フォルダー（音の診断・止まったときの報告）：diag へ。
+     * 作法は利用者データの移動（[UserData.migrate]）と同じ：移動先に同名があれば
+     * 中身のある方・新しい方を残し、元の場所のものは必ず消す。
+     * godot.log は Godot が files/logs へ書き続けるため、対象にしない（読み取りは従来どおり）。
+     */
+    fun migrate(context: Context) {
+        // 保存先を選ぶ設定は無くなったため、残っている値も消す（lastExit の控えは同じ保存先でも別キーで残す）
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("folder").apply()
+        val oldLogs = File(context.filesDir, "logs")
+        if (oldLogs.isDirectory) {
+            for (f in oldLogs.listFiles().orEmpty()) {
+                if (!f.isFile || !f.name.startsWith("mgba_") || !f.name.endsWith(".txt")) continue
+                val kind = f.name.removePrefix("mgba_").substringBefore('_')
+                if (kind.isEmpty()) continue
+                moveOne(f, File(dir(context, kind), f.name))
             }
+            // 空になった旧フォルダーは消す（godot.log が残る場合はそのまま残す）
+            if (oldLogs.listFiles()?.isEmpty() == true) oldLogs.delete()
         }
+        val oldReports = File(context.getExternalFilesDir(null) ?: context.filesDir, "reports")
+        if (oldReports.isDirectory) {
+            for (f in oldReports.listFiles().orEmpty()) {
+                if (f.isFile) moveOne(f, File(reportDir(context), f.name))
+            }
+            if (oldReports.listFiles()?.isEmpty() == true) oldReports.delete()
+        }
+    }
+
+    /** ファイル 1 件を移す（[UserData] の移動と同じ作法）。移せたら true */
+    private fun moveOne(src: File, dst: File): Boolean {
+        if (!src.isFile) return false
+        dst.parentFile?.mkdirs()
+        if (dst.isFile) {
+            val srcWins = src.length() > 0L && (dst.length() == 0L || src.lastModified() >= dst.lastModified())
+            if (!srcWins) {
+                src.delete()
+                return false
+            }
+            dst.delete()
+        }
+        if (src.renameTo(dst)) return true
+        val ok = runCatching {
+            src.inputStream().use { input -> dst.outputStream().use { input.copyTo(it) } }
+            dst.setLastModified(src.lastModified())
+        }.isSuccess
+        if (ok && dst.isFile && dst.length() == src.length()) {
+            src.delete()
+            return true
+        }
+        if (!dst.exists() || dst.length() != src.length()) dst.delete()
+        return false
     }
 
     /** 前回、mGBA・Godot の中で落ちた・応答なしになった記録を Android から受け取って書く（起動時に呼ぶ） */
@@ -162,8 +221,9 @@ object CrashLog {
     fun zipName(): String = "mgba_logs_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".zip"
 
     /** ログ（落ちたときの記録・3D の棚のログ・ふだんのログ）を zip にまとめて書く。入れた数を返す */
-    fun writeZip(context: Context, uri: Uri): Int {
-        val files = (dir(context).listFiles()?.toList() ?: emptyList()).filter { it.isFile && it.length() > 0 }
+    fun writeZip(context: Context, uri: android.net.Uri): Int {
+        // 新しい場所（種類別）の記録と、Godot のログ（files/logs に残る）を集める
+        val files = (allFiles(context) + listOfNotNull(godotFile(context))).filter { it.isFile && it.length() > 0 }.distinct()
         var n = 0
         context.contentResolver.openOutputStream(uri)?.use { os ->
             java.util.zip.ZipOutputStream(os).use { z ->
@@ -189,19 +249,14 @@ object CrashLog {
         return n
     }
 
-    /** 保存先のフォルダをファイルの画面で開く。開けなければ false */
+    /** 保存先のフォルダ（固定の新しい場所）をファイルの画面で開く。開けなければ false */
     fun openFolder(context: Context): Boolean {
-        val uri = folder(context) ?: return false
-        val docUri: Uri = runCatching {
-            if (Folders.isFile(uri)) {
-                // /storage/emulated/0/xxx → 端末のファイルの画面で開ける形にする
-                val path = uri.path ?: return false
-                val root = android.os.Environment.getExternalStorageDirectory().absolutePath
-                val rel = if (path.startsWith(root)) path.removePrefix(root).trimStart('/') else return false
-                android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:$rel")
-            } else {
-                android.provider.DocumentsContract.buildDocumentUriUsingTree(uri, android.provider.DocumentsContract.getTreeDocumentId(uri))
-            }
+        val docUri: android.net.Uri = runCatching {
+            // /storage/emulated/0/xxx → 端末のファイルの画面で開ける形にする（アプリ内にある間は開けない）
+            val path = rootDir(context).absolutePath
+            val root = Environment.getExternalStorageDirectory().absolutePath
+            val rel = if (path.startsWith(root)) path.removePrefix(root).trimStart('/') else return false
+            android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:$rel")
         }.getOrNull() ?: return false
         val tries = listOf(
             android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(docUri, "vnd.android.document/directory"),
@@ -215,10 +270,14 @@ object CrashLog {
         return false
     }
 
+    /** 3D の棚（Godot）が書いたログのファイル（置き場所は Godot 側で決まるため、従来の場所のまま） */
+    private fun godotFile(context: Context): File? =
+        listOf(File(context.filesDir, "logs/godot.log"), File(context.getExternalFilesDir(null), "logs/godot.log"))
+            .firstOrNull { it.exists() }
+
     /** 3D の棚（Godot）が書いたログの最後のほう */
     private fun godotLog(context: Context): String {
-        val f = listOf(File(context.filesDir, "logs/godot.log"), File(context.getExternalFilesDir(null), "logs/godot.log"))
-            .firstOrNull { it.exists() } ?: return ""
+        val f = godotFile(context) ?: return ""
         val t = runCatching { f.readText() }.getOrDefault("")
         return "\n\n--- 3D の棚（Godot）のログの最後 ---\n" + t.takeLast(8000)
     }
