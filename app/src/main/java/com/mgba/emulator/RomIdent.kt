@@ -83,7 +83,7 @@ object RomIdent {
             .toSet()
 
     /**
-     * ファイル名の変更（RomRename）に合わせて、CRC の控えのキー（"<名前>|<大きさと日時の印>"）を
+     * ファイル名の変更（RomRename）に合わせて、CRC の控えのキー（"<名前>|<大きさと日時とヘッダーの印>"）を
      * 旧名から新名へ付け替える。付け替えはファイルの更新日時を変えないので、印はそのまま合う
      */
     fun renameCache(context: Context, oldName: String, newName: String) {
@@ -105,7 +105,14 @@ object RomIdent {
     fun crc(context: Context, e: RomStore.RomEntry): String? {
         val p = context.getSharedPreferences("rom_crc", Context.MODE_PRIVATE)
         val f = e.file
-        val stamp = if (f != null) "${f.length()}_${f.lastModified()}" else e.uri?.let { "u" + Folders.fileSize(context, it) } ?: return null
+        // 印にはヘッダー（先頭 0x150 バイト）の指紋も入れる。大きさと更新日時が同じまま
+        // 中身だけ別のゲームに入れ替わったファイルがあると、古い CRC が返り続けて
+        // その先の照合が全部別のゲームとして当たってしまうため。ヘッダーが読めない
+        // ときは従来の印の形にする
+        val fp = header(context, e)?.let { h ->
+            String.format(Locale.US, "%08X", java.util.zip.CRC32().apply { update(h) }.value)
+        } ?: ""
+        val stamp = if (f != null) "${f.length()}_${f.lastModified()}_$fp" else e.uri?.let { "u" + Folders.fileSize(context, it) + "_" + fp } ?: return null
         val key = e.name + "|" + stamp
         p.getString(key, null)?.let { return it }
         val c = runCatching {
@@ -156,15 +163,25 @@ object RomIdent {
         var bestScore = 0.0
         for ((q, isTitle) in queries) {
             if (q.isEmpty()) continue
+            val qDigits = q.filter { it.all { c -> c.isDigit() } }.toSet()
             for (i in idx.names.indices) {
                 val pl = idx.plat[i]
                 // GB と GBC は行き来がある（両対応のソフト）ので、GBA とだけ分ける
                 if ((platform == 0) != (pl == 0) && pl != -1) continue
                 val w = idx.tokens[i]
                 if (w.isEmpty()) continue
+                // 番号（数字の言葉の組）が違う候補は別のゲームとして外す。
+                // ここで決めた名前は、その先の全ての照合（libretro・置き場・geon の題名引き）で
+                // 「正しい名前」として使われるため、緩く当てると別のゲームの画像が
+                // 完全一致で保存されてしまう（番号違い・部分一致の取り違えがその経路）
+                if (w.filter { it.all { c -> c.isDigit() } }.toSet() != qDigits) continue
                 val inter = q.count { it in w }
                 if (inter == 0) continue
                 val jac = inter.toDouble() / (q.size + w.size - inter)
+                // ファイル名の照合は、箱の緩い照合（BoxArt の bestMatch）と同じ 0.75 まで上げる。
+                // ヘッダーの題名は、題名の言葉が全部そろうときだけ候補にする
+                // （一部の言葉だけでは、別のゲームの名前にも当たってしまうため）
+                if (isTitle) { if (inter < q.size) continue } else if (jac < 0.75) continue
                 var score = if (isTitle) (inter.toDouble() / q.size) * 0.6 + jac * 0.4 else jac
                 val n = idx.names[i]
                 if (japan && n.contains("Japan")) score += 0.05

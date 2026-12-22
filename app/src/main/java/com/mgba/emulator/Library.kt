@@ -1021,6 +1021,24 @@ object BoxArt {
         return !m.exists() || System.currentTimeMillis() - m.lastModified() > 7L * 24 * 3600 * 1000
     }
 
+    /**
+     * slot. の箱の絵を自動取得から外したので（fetchNow のコメント参照）、slot. で保存された
+     * 可能性のある自動分の箱を 1 回だけ消して、名前で照合する取得元から取り直させる。
+     * 消すのは出所の記録が無い自動分（libretro か slot. で取ったもの）だけ。
+     * 自分で選んだ箱と置き場から取った・選んだ箱（出所か選択の記録がある）は消さない。
+     * libretro で取った正しい分も一緒に消えるが、同じ画像が取り直される
+     */
+    fun resetSlotBoxOnce(context: Context, store: RomStore) {
+        val p = context.getSharedPreferences("boxart", Context.MODE_PRIVATE)
+        if (p.getBoolean("slotBoxRemoved1", false)) return
+        val dir = store.thumbFile("x").parentFile
+        dir?.listFiles { f -> f.name.endsWith(".box.png") || f.name.endsWith(".box.none") }?.forEach { f ->
+            val key = f.name.removeSuffix(".box.png").removeSuffix(".box.none")
+            if (!runCatching { RepoArt.hasBoxProvenance(context, key) }.getOrDefault(false)) runCatching { f.delete() }
+        }
+        p.edit().putBoolean("slotBoxRemoved1", true).apply()
+    }
+
     /** 自分で選んだ画像をボックスアートにする（縦横の比はそのまま。大きすぎる画像は 1024 に縮める） */
     fun setFromImage(context: Context, store: RomStore, romName: String, uri: android.net.Uri): Boolean {
         val bmp = pickedBitmap(context, uri) ?: return false
@@ -1157,16 +1175,15 @@ object BoxArt {
                     return true
                 }
             }
-            // v1.13.0：箱の絵が libretro に無いときは、slot. の素材サーバーの立体の箱の絵（CRC でぴったり）
-            if (kind == "Named_Boxarts") {
-                val slot = runCatching { SlotArt.box(context, e) }.getOrNull()
-                if (slot != null && SlotArt.savePng(slot, out)) {
-                    runCatching { RepoArt.clearAutoBox(context, store, e) }
-                    return true
-                }
-            }
+            // slot. の素材サーバーの箱の絵（CRC で引く）は、自動取得から外した。
+            // CRC で引くため名前の照合が一切なく、サーバー側のデータがその CRC に別の
+            // ゲームの画像を結び付けていると、そのまま保存されて二度と取り直されなかった
+            // （ドラゴンクエストモンスターズ2 ルカにダックテイルズ2 の箱が付いた件。
+            // slot. のデータが別のゲームの画像を返すことは、ラベル側で実物確認が済んでいる）。
+            // 名前で照合できる取得元（libretro と下の置き場）だけを使う。
+            // 外す前に slot. で保存された可能性のある分は resetSlotBoxOnce で 1 回だけ消す
         }
-        // libretro にも slot. にも無いときは、自前の画像置き場（mgba-art-labels）から取る
+        // libretro に無いときは、自前の画像置き場（mgba-art-labels）から取る
         if (runCatching { RepoArt.fetchBox(context, store, e) }.getOrDefault(false)) return true
         return false
     }
@@ -1273,7 +1290,12 @@ object BoxArt {
     }
 
     private fun normTitle(n: String) = n.substringBefore(" (").lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "")
-    private fun words(n: String) = n.replace(Regex("\\([^)]*\\)"), " ").lowercase(Locale.ROOT).split(Regex("[^a-z0-9]+")).filter { it.length > 1 }.toSet()
+    // 言葉に分ける。数字だけの言葉（「2」「3」など）は長さが 1 でも数える：
+    // 数えないと、番号だけが違う別のゲーム（Wario Land と Wario Land 3、
+    // DuckTales と DuckTales 2）が「言葉が完全に同じ」になり、緩い照合で取り違える
+    private fun words(n: String) = n.replace(Regex("\\([^)]*\\)"), " ").lowercase(Locale.ROOT).split(Regex("[^a-z0-9]+")).filter { it.length > 1 || (it.isNotEmpty() && it.all { c -> c.isDigit() }) }.toSet()
+    /** 数字だけの言葉の組（ゲームの番号の取り違えを防ぐための照合に使う） */
+    private fun digitTokens(w: Set<String>) = w.filter { it.all { c -> c.isDigit() } }.toSet()
     private fun regions(n: String) = Regex("\\(([^)]*)\\)").findAll(n).map { it.groupValues[1] }.firstOrNull() ?: ""
 
     /**
@@ -1290,12 +1312,16 @@ object BoxArt {
             val ww = words(want)
             val wr = regions(want)
             if (wt.isEmpty()) continue
+            val wd = digitTokens(ww)
             for (n in list) {
+                val nw = words(n)
+                // 番号（数字の言葉の組）が違う候補は、別のゲームとして外す。
+                // 言葉の重なりが高くても、番号が違えば続編・前作の取り違えになるため
+                if (digitTokens(nw) != wd) continue
                 // 当てるかどうかの判定は、言葉の重なりそのもの（raw）で行う。地域の加点は候補の中での
                 // 順位付けだけに使う（加点でしきい値を超えさせると、言葉の重なりが弱い別々のゲーム
                 // ―― 例：ドラゴンクエストモンスターズ2 のルカとイル ―― を取り違えるため）
                 val raw = if (normTitle(n) == wt) 2.0 else {
-                    val nw = words(n)
                     val inter = ww.count { it in nw }
                     if (inter == 0) continue
                     inter.toDouble() / (ww.size + nw.size - inter)

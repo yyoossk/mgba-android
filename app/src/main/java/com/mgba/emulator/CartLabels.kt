@@ -342,9 +342,9 @@ object CartLabels {
 
     /** 自動で探しに行くか：まだ無くて、最近（7日以内）探して見つからなかったのでもない。
      *  個別設定で選んだ置き場のラベルがあるときも探しに行かない（その選択がカートリッジ表示に出る） */
-    fun shouldTry(store: RomStore, romName: String): Boolean {
+    fun shouldTry(context: Context, store: RomStore, romName: String): Boolean {
         if (usableLabelFile(store, romName)) return false
-        if (RepoArt.hasChoiceLabel(store, romName)) return false
+        if (RepoArt.hasChoiceLabel(context, store, romName)) return false
         val m = missFile(store, romName)
         return !m.exists() || System.currentTimeMillis() - m.lastModified() > WEEK
     }
@@ -359,7 +359,7 @@ object CartLabels {
         // ぴったり合う ROM は従来通り元のゲームとして扱う（geon 優先の決定は不変）。
         // 当たった項目の取得に失敗したときは、別ゲームの画像を返しうる予備へは落とさず、
         // 見つからなかった印を残して次回取り直す（geon に項目があって取得だけ失敗した場合と同じ扱い）
-        if (!RepoArt.hasChoiceLabel(store, e.name) &&
+        if (!RepoArt.hasChoiceLabel(context, store, e.name) &&
             runCatching { RomIdent.exactName(context, e) }.getOrNull() == null) {
             val rhImage = runCatching { RepoArt.romhackLabelImage(context, e) }.getOrNull()
             if (rhImage != null) {
@@ -376,7 +376,7 @@ object CartLabels {
         }
         if (usableLabelFile(store, e.name)) return true
         // 個別設定で選んだ置き場のラベルがあるときは、それがカートリッジ表示に出るので探し直さない
-        if (RepoArt.hasChoiceLabel(store, e.name)) return true
+        if (RepoArt.hasChoiceLabel(context, store, e.name)) return true
         val ok = runCatching {
             val dn = BoxArt.datName(context, e)
             // まず geon のラベル集から取る（CRC32・型番で引く。索引は libretro-database の型番の表から

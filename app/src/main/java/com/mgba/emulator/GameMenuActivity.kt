@@ -90,7 +90,7 @@ class GameMenuActivity : AppCompatActivity() {
         val e = entry
         if (result != null && e != null && result.hasExtra(RESULT_LABEL) && !result.hasExtra(RESULT_COLOR_ID)) {
             runCatching {
-                val label = CartMenuActivity.labelFor(store, e.name)
+                val label = CartMenuActivity.labelFor(applicationContext, store, e.name)
                 val now = CartColors.colorWithLabel(applicationContext, store, lib, e, label)
                 result.putExtra(RESULT_COLOR_ID, now.id).putExtra(RESULT_COLOR_ARGB, now.front)
             }
@@ -317,7 +317,7 @@ class GameMenuActivity : AppCompatActivity() {
                             val n = r.newName
                             val e2 = n?.let { name -> store.listRoms().firstOrNull { it.name == name } }
                             if (n != null && e2 != null) {
-                                val lf = CartMenuActivity.labelFor(store, n)
+                                val lf = CartMenuActivity.labelFor(applicationContext, store, n)
                                 val col = CartColors.colorWithLabel(applicationContext, store, lib, e2, lf)
                                 intent.putExtra(RESULT_TITLE, store.displayTitleNoExt(n))
                                     .putExtra(RESULT_COLOR_ID, col.id)
@@ -438,7 +438,7 @@ class GameMenuActivity : AppCompatActivity() {
     }
 
     private fun showCartLabelMenu(e: RomStore.RomEntry, repoCands: List<RepoArt.Candidate>) {
-        val custom = BoxArt.labelUserFile(store, e.name).exists() || RepoArt.hasChoiceLabel(store, e.name)
+        val custom = BoxArt.labelUserFile(store, e.name).exists() || RepoArt.hasChoiceLabel(applicationContext, store, e.name)
         val items = ArrayList<Pair<String, () -> Unit>>()
         items += getString(R.string.label_fetch) to { fetchCartLabel(e) }
         items += getString(R.string.label_pick) to {

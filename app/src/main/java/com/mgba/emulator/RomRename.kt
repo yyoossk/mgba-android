@@ -135,6 +135,13 @@ object RomRename {
             return exists(context, newName, "list-name")
         }
 
+        // パッチ関係の記録のうち、実在しないものを指している行を先に落とす
+        // （フォルダ側で消えたパッチの控えが残っていると、事前確認は素通りするのに
+        // 実行段がその文書の付け替えで必ず失敗していた。落としたことは診断ログへ残す）
+        for (d in store.pruneStalePatchRecords()) {
+            runCatching { CrashLog.write(context, "rename", "stale-patch-record dropped: $d new=$newName") }
+        }
+
         val oldKey = store.saveKey(oldName)
         val newKey = store.saveKeyForName(oldName, newName)
         // 新しい保存キーが、今の一覧の他のどのゲームのものでもないか（付け替え先に残る
@@ -313,15 +320,18 @@ object RomRename {
             }
             return false
         }
-        fun fail(): Result {
+        fun fail(stage: String): Result {
+            // どの段階で失敗したかを診断ログへ残す（以前は FAILED が無記録で、
+            // 実機では段階の切り分け自体ができなかった）
+            runCatching { CrashLog.write(context, "rename", "failed: at=$stage new=$newName") }
             for (u in undo.asReversed()) runCatching { u() }
             return Result(Outcome.FAILED, newName)
         }
 
         // パッチの置き場所（保存キーはパッチの顔ぶれで決まるので、先に付け替える）
-        if (oldPatchFolder.isDirectory && !moveFile(oldPatchFolder, newPatchFolder)) return fail()
+        if (oldPatchFolder.isDirectory && !moveFile(oldPatchFolder, newPatchFolder)) return fail("patch-folder")
         for (lp in loosePatches) {
-            if (!moveFile(lp, File(patchRoot, "$newName." + lp.extension))) return fail()
+            if (!moveFile(lp, File(patchRoot, "$newName." + lp.extension))) return fail("loose-patch")
         }
         // 緩いパッチの表示名の記録（patchName:）は保存キーの材料なので、検証の前に
         // 付け替える（記録が旧名のままだと、表示名が新しいファイル名で組み立てられて
@@ -330,18 +340,18 @@ object RomRename {
             undo += { store.renamePatchNameRecord(newName, oldName) }
         }
         // 付け替え後の保存キーが予測と合うことを確かめる（合わなければ戻す）
-        if (store.saveKey(newName) != newKey) return fail()
+        if (store.saveKey(newName) != newKey) return fail("key-verify")
 
         // 保存キーで引くファイル（thumbs / movies）とフォルダ（backups / profiles / コンパニオン）
-        for ((from, to) in keyFileTargets) if (!moveFile(from, to)) return fail()
+        for ((from, to) in keyFileTargets) if (!moveFile(from, to)) return fail("key-file")
         if (oldKey != newKey) {
-            for ((from, to) in keyFolderMoves) if (from.exists() && !moveFile(from, to)) return fail()
+            for ((from, to) in keyFolderMoves) if (from.exists() && !moveFile(from, to)) return fail("key-folder")
         }
 
         // ROM の隣の同名パッチ（取り込んだ ROM の分。フォルダの分は後で文書として付け替える）
         if (entry.file != null) {
             for ((oldFileName, newFileName) in romSidePatches) {
-                if (!moveFile(File(store.romDir, oldFileName), File(store.romDir, newFileName))) return fail()
+                if (!moveFile(File(store.romDir, oldFileName), File(store.romDir, newFileName))) return fail("rom-side-patch")
             }
         }
 
@@ -379,14 +389,26 @@ object RomRename {
                 } else {
                     parentDoc?.listFiles()?.any { it.name.equals(newN, ignoreCase = true) } == true
                 }
-                if (!reached) return fail()
+                if (!reached) return fail("side-save")
             }
             // その場所の同名パッチ
             if (isFileUri) {
                 val p = parentFile
                 if (p != null) {
+                    val records = store.folderPatchRecords().toMap()
                     for ((oldFileName, newFileName) in romSidePatches) {
-                        if (!moveFile(File(p, oldFileName), File(p, newFileName))) return fail()
+                        // 記録はあるのに実ファイルが無いときは記録の残骸なので、
+                        // その行を捨てて続ける（moveFile は無いものを成功として
+                        // いたため、従来は記録だけが新しい名前へ残り続けていた。
+                        // 事前の照合で落とし切れなかった分）
+                        if (!File(p, oldFileName).exists()) {
+                            records[oldFileName]?.let { store.dropFolderPatchRecord(oldFileName, it) }
+                            runCatching {
+                                CrashLog.write(context, "rename", "stale-patch-record dropped at exec: at=folder-patch name=$oldFileName new=$newName")
+                            }
+                            continue
+                        }
+                        if (!moveFile(File(p, oldFileName), File(p, newFileName))) return fail("folder-patch")
                         folderFileRenames[oldFileName] = newFileName to Uri.fromFile(File(p, newFileName))
                     }
                 }
@@ -396,7 +418,21 @@ object RomRename {
                     val docUri = records[oldFileName] ?: continue
                     val renamed = runCatching {
                         DocumentsContract.renameDocument(context.contentResolver, docUri, newFileName)
-                    }.getOrNull() ?: return fail()
+                    }.getOrNull()
+                    if (renamed == null) {
+                        // 記録はあるのに文書が実在しないときは、付け替えの失敗では
+                        // なく記録の残骸なので、その行を捨てて続ける（事前の照合で
+                        // 落とし切れなかった分）。文書が実在するのに付け替えだけ
+                        // 失敗したときは、従来どおり失敗にする
+                        if (!store.patchRecordTargetExists(docUri)) {
+                            store.dropFolderPatchRecord(oldFileName, docUri)
+                            runCatching {
+                                CrashLog.write(context, "rename", "stale-patch-record dropped at exec: at=folder-patch name=$oldFileName new=$newName")
+                            }
+                            continue
+                        }
+                        return fail("folder-patch")
+                    }
                     folderFileRenames[oldFileName] = newFileName to renamed
                     undo += { runCatching { DocumentsContract.renameDocument(context.contentResolver, renamed, oldFileName) } }
                 }
@@ -413,33 +449,33 @@ object RomRename {
             if (oldCopy.exists()) {
                 if (newCopy.exists()) {
                     val trash = File(cacheDir, newName + ".rename-trash")
-                    if (!moveFile(newCopy, trash)) return fail()
+                    if (!moveFile(newCopy, trash)) return fail("folder-copy")
                     copyTrash += trash
                 }
                 if (newFp.exists()) {
                     val trashFp = File(cacheDir, newName + ".fp.rename-trash")
-                    if (!moveFile(newFp, trashFp)) return fail()
+                    if (!moveFile(newFp, trashFp)) return fail("folder-copy")
                     copyTrash += trashFp
                 }
-                if (!moveFile(oldCopy, newCopy)) return fail()
-                if (oldFp.exists() && !moveFile(oldFp, newFp)) return fail()
+                if (!moveFile(oldCopy, newCopy)) return fail("folder-copy")
+                if (oldFp.exists() && !moveFile(oldFp, newFp)) return fail("folder-copy")
             }
             // ROM 本体（文書の名前変更は中身に触らない）
             if (isFileUri) {
-                val from = File(entryUri.path ?: return fail())
+                val from = File(entryUri.path ?: return fail("folder-rom"))
                 val to = File(from.parentFile, newName)
-                if (!moveFile(from, to)) return fail()
+                if (!moveFile(from, to)) return fail("folder-rom")
                 newRomUri = Uri.fromFile(to)
             } else {
                 val renamed = runCatching {
                     DocumentsContract.renameDocument(context.contentResolver, entryUri, newName)
-                }.getOrNull() ?: return fail()
+                }.getOrNull() ?: return fail("folder-rom")
                 newRomUri = renamed
                 undo += { runCatching { DocumentsContract.renameDocument(context.contentResolver, renamed, oldName) } }
             }
         } else if (entry.file != null) {
             // 取り込んだ ROM 本体
-            if (!moveFile(entry.file, File(store.romDir, newName))) return fail()
+            if (!moveFile(entry.file, File(store.romDir, newName))) return fail("rom-file")
         }
 
         // セーブ・ステート・チート・設定ファイル・プラグイン・同期の指定と保護と待ち行列
@@ -459,7 +495,7 @@ object RomRename {
                 File(UserData.dir(context, "saveedit"), oldKey).exists()
             if (remnant) {
                 SyncRename.reverseAppRename(context, store, oldName, newName, oldKey, newKey)
-                return fail()
+                return fail("remnant")
             }
         }
 

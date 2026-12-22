@@ -258,14 +258,47 @@ object RepoArt {
      */
     private fun hackNameHit(t: String, q: String): Boolean {
         if (t.length < 4 || q.length < 4) return false
-        if (t == q || q.contains(t) || t.contains(q)) return true
+        // 逆向き（登録名がファイル名を含む）は、ファイル名が5文字以上のときだけ使う。
+        // 「ポケモン」のような総称の短いファイル名（4文字）が、複数のロムハック項目に
+        // 当たってしまうのを防ぐため（「ソウルフレイム」6文字は従来どおり当たる）
+        if (t == q || q.contains(t) || (q.length >= 5 && t.contains(q))) return true
         val t2 = t.replace("ポケットモンスター", "ポケモン")
         val q2 = q.replace("ポケットモンスター", "ポケモン")
-        return t2 == q2 || q2.contains(t2) || t2.contains(q2)
+        return t2 == q2 || q2.contains(t2) || (q2.length >= 5 && t2.contains(q2))
+    }
+
+    /** 名前を言葉に分ける（括弧書きを外し、英数字と日本語の連なりを1つの言葉とする） */
+    private fun nameTokens(s: String): List<String> =
+        s.replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), " ").lowercase()
+            .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+
+    /** 登録名の後ろに付いても、同じゲームとみなせる汎用の続き */
+    private val NAME_SUFFIX_OK = setOf("version", "ver", "rev", "special", "edition", "dx", "plus")
+
+    /**
+     * 非ロムハックの名前の当たり（登録名 rawT と、比べる名前 rawQ。どちらも正規化前）。
+     * 当たるのは、潰した形が完全に同じか、登録名の言葉の並びの後ろに汎用の続き
+     * （Version など）だけが付いた形だけ。
+     * 前は「比べる名前に登録名が含まれていれば当たる」という片方向の部分一致で、
+     * 短い題名のゲームが長い題名の別のゲームに当たった（例：Dragon Quest が
+     * Dragon Quest Monsters 2 に、Tetris が Tetris Attack に、DuckTales が
+     * DuckTales 2 に）。部分一致そのものは当たりにしない
+     */
+    private fun nameHit(rawT: String, rawQ: String): Boolean {
+        val t = norm(rawT)
+        val q = norm(rawQ)
+        if (t.length < 4 || q.length < 4) return false
+        if (t == q) return true
+        val tt = nameTokens(rawT)
+        val qt = nameTokens(rawQ)
+        if (tt.isEmpty() || qt.size <= tt.size) return false
+        if (qt.subList(0, tt.size) != tt) return false
+        return qt.drop(tt.size).all { it in NAME_SUFFIX_OK }
     }
 
     /**
-     * 名前で照合する（正規化した名前が一致、またはファイル名のほうが登録名を含む）。
+     * 名前で照合する。
+     * 非ロムハックは nameHit（完全一致か、汎用の続きだけが付いた形）。
      * 登録名のほうがファイル名を含む形（短いファイル名への部分一致）は、別物の名前に当たることがあるので見ない。
      * 短すぎる名前も誤爆するので見ない。
      * loose のとき（ロムハック項目の照合だけ）は hackNameHit の緩い当たりも使う
@@ -276,7 +309,7 @@ object RepoArt {
             if (q.length < 4) continue
             val hits = entries.filter { e ->
                 val t = norm(e.name)
-                t.length >= 4 && (if (loose) hackNameHit(t, q) else (t == q || q.contains(t)))
+                t.length >= 4 && (if (loose) hackNameHit(t, q) else nameHit(e.name, n))
             }
             if (hits.isNotEmpty()) return pick(hits, region)
         }
@@ -354,7 +387,7 @@ object RepoArt {
             if (q.length < 4) continue
             for (en in idx.entries) {
                 val t = norm(en.name)
-                if (t.length >= 4 && (if (en.category == "romhack") hackNameHit(t, q) else (t == q || q.contains(t)))) add(en)
+                if (t.length >= 4 && (if (en.category == "romhack") hackNameHit(t, q) else nameHit(en.name, n))) add(en)
             }
         }
         // 種類の順（引数の並び）に並べ直す（並べ替えは安定なので、種類の中の順は崩れない）
@@ -376,7 +409,7 @@ object RepoArt {
             if (q.length < 4) continue
             for (en in idx.entries) {
                 val t = norm(en.name)
-                if (t.length >= 4 && (if (en.category == "romhack") hackNameHit(t, q) else (t == q || q.contains(t)))) add(en)
+                if (t.length >= 4 && (if (en.category == "romhack") hackNameHit(t, q) else nameHit(en.name, n))) add(en)
             }
         }
         return out.sortedBy { categories.indexOf(it.category) }
@@ -419,8 +452,16 @@ object RepoArt {
     fun choiceLabelFile(store: RomStore, romName: String): File =
         File(store.thumbFile(romName).parentFile, store.saveKey(romName) + ".labelrepo.png")
 
-    /** 選んだ置き場のラベルがあるか */
-    fun hasChoiceLabel(store: RomStore, romName: String): Boolean = choiceLabelFile(store, romName).exists()
+    /**
+     * 選んだ置き場のラベルがあるか。ファイルがあるだけでは足りず、選択の記録
+     * （SharedPreferences の "label:<保存キー>"）も残っているときだけ「選んだラベル」
+     * として扱う。記録は端末側にあって再インストール等で消える一方、ファイルは
+     * 共有の置き場所に残るため、記録の無いファイルだけが残った状態では、実際には
+     * 選ばれていないラベルが自動の取得（ロムハック優先の分岐を含む）を止め続けていた
+     */
+    fun hasChoiceLabel(context: Context, store: RomStore, romName: String): Boolean =
+        choiceLabelFile(store, romName).exists() &&
+            !choicePrefs(context).getString("label:" + store.saveKey(romName), null).isNullOrEmpty()
 
     /** 保存してある選択を消す（kind は "label" か "box"） */
     fun clearChoice(context: Context, store: RomStore, e: RomStore.RomEntry, kind: String) {
@@ -541,6 +582,17 @@ object RepoArt {
     /** 自動のボックスアートの記録（画像の道。"user" は自分で選んだ画像、"" は置き場以外、無ければ null） */
     fun autoBoxRecord(context: Context, store: RomStore, e: RomStore.RomEntry): String? =
         choicePrefs(context).getString(autoBoxKey(store, e), null)
+
+    /**
+     * 保存キーに、自動取得の出所以外の記録があるか（ファイル単位の掃除用。
+     * BoxArt.resetSlotBoxOnce が、消してはいけない箱を見分けるために使う）。
+     * 出所の記録（置き場から取った自動分・自分で選んだ印 "user"）か、
+     * 置き場の候補から選んだ記録があれば true
+     */
+    fun hasBoxProvenance(context: Context, key: String): Boolean {
+        val p = choicePrefs(context)
+        return p.getString("autobox:" + key, null) != null || p.getString("box:" + key, null) != null
+    }
 
     /** 画像の道からラベルの項目を引く（索引に無ければ null） */
     private fun labelEntryByImage(context: Context, image: String): Entry? =

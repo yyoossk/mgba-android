@@ -610,6 +610,73 @@ class RomStore(private val context: Context) {
         }
     }
 
+    /** パッチの記録が指す文書が実在するか（file:// は実ファイル、SAF は文書として引けるか） */
+    fun patchRecordTargetExists(uri: Uri): Boolean =
+        if (Folders.isFile(uri)) uri.path?.let { File(it).exists() } == true
+        else runCatching {
+            androidx.documentfile.provider.DocumentFile.fromSingleUri(context, uri)?.exists() == true
+        }.getOrDefault(false)
+
+    /**
+     * パッチ関係の記録のうち、実在しないものを指している行を落とす（名前変更の前に呼ぶ）。
+     * folderPatches は調べ直しの控えで、フォルダ側で消えたパッチの行が残っていると、
+     * 名前変更の実行段がその文書の付け替えで必ず失敗していた（事前確認は実フォルダの
+     * 一覧で見るため、その行は素通りする）。patchName: は、置き場の緩いパッチの
+     * 実ファイルが無いものを落とす（実ファイルが無い記録は、保存キーの計算でも
+     * 引かれない）。落とした行の説明（診断ログ用）を返す
+     */
+    fun pruneStalePatchRecords(): List<String> {
+        val dropped = ArrayList<String>()
+        val e = prefs.edit()
+        val raw = prefs.getString("folderPatches", "") ?: ""
+        if (raw.isNotBlank()) {
+            val kept = ArrayList<String>()
+            var changed = false
+            for (line in raw.lines()) {
+                if (line.isBlank()) continue
+                val i = line.indexOf('\t')
+                if (i > 0 && patchRecordTargetExists(Uri.parse(line.substring(i + 1)))) {
+                    kept += line
+                } else {
+                    dropped += "folderPatches: " + line.substringBefore('\t')
+                    changed = true
+                }
+            }
+            if (changed) e.putString("folderPatches", kept.joinToString("\n"))
+        }
+        for (k in prefs.all.keys.filter { it.startsWith("patchName:") }) {
+            val romName = k.removePrefix("patchName:")
+            if (PATCH_EXTS.none { File(patchDir, "$romName.$it").isFile }) {
+                e.remove(k)
+                dropped += "patchName: $romName"
+            }
+        }
+        e.apply()
+        // 調べ直しが歩いている間に割り込んだら、落とした行を含む古い結果で
+        // 控えが上書きされないように知らせる（renameFolderRecords と同じ）
+        if (dropped.any { it.startsWith("folderPatches:") }) noteFolderRecordsChanged()
+        return dropped
+    }
+
+    /**
+     * folderPatches の行を 1 行だけ落とす（名前変更の実行段で、記録はあるのに文書が
+     * 実在しないことに当たったとき。付け替えはせず、その行だけを捨てて続ける）
+     */
+    fun dropFolderPatchRecord(name: String, uri: Uri) {
+        val raw = prefs.getString("folderPatches", "") ?: ""
+        if (raw.isBlank()) return
+        val before = raw.lines().count { it.isNotBlank() }
+        val kept = raw.lines().filter { line ->
+            if (line.isBlank()) return@filter false
+            val i = line.indexOf('\t')
+            !(i > 0 && line.substring(0, i) == name && line.substring(i + 1) == uri.toString())
+        }
+        if (kept.size != before) {
+            prefs.edit().putString("folderPatches", kept.joinToString("\n")).apply()
+            noteFolderRecordsChanged()
+        }
+    }
+
     /**
      * ファイル名の変更（[RomRename]）に合わせて、フォルダ側の控えを付け替える。
      * folderScan はそのゲームの行を新名と新しい URI へ書き換える。

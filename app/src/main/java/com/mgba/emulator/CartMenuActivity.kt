@@ -847,7 +847,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                 var entries: Map<String, RomStore.RomEntry>? = null
                 var lib: android.content.SharedPreferences? = null
                 val next = snapshot.map { g ->
-                    val lf = labelFor(store, g.id)
+                    val lf = labelFor(applicationContext, store, g.id)
                     val p = lf?.absolutePath
                     val v = lf?.lastModified() ?: 0L
                     // パスが同じでも、中身が差し替わっていれば（更新時刻が変われば）貼り替える。
@@ -1044,7 +1044,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             }
             if (data.hasExtra(GameMenuActivity.RESULT_LABEL)) {
                 val store = runCatching { RomStore(applicationContext) }.getOrNull()
-                val lf = store?.let { labelFor(it, g.id) }
+                val lf = store?.let { labelFor(applicationContext, it, g.id) }
                 // パスだけでなく更新時刻も渡す（同じパスへ保存し直しただけでも、棚が読み直すように）
                 ng = ng.copy(labelPath = lf?.absolutePath, labelVer = lf?.lastModified() ?: 0L)
                 changed = true
@@ -1085,7 +1085,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                             labelVer = data.getLongExtra(GameMenuActivity.RESULT_LABEL_VER, 0L))
                     } else {
                         val store = runCatching { RomStore(applicationContext) }.getOrNull()
-                        val lf = store?.let { labelFor(it, newName) }
+                        val lf = store?.let { labelFor(applicationContext, it, newName) }
                         ng2 = ng2.copy(labelPath = lf?.absolutePath, labelVer = lf?.lastModified() ?: 0L)
                     }
                     if (!data.hasExtra(GameMenuActivity.RESULT_COLOR_ID)) {
@@ -1387,10 +1387,14 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
          * 自分で選んだラベルがあれば、自動で取ってきたものより先に使う。
          * 個別設定で選んだ自前置き場のラベル（カスタム等）もここだけが使う（ライブラリの行は読まない）。
          * 自分で選んだラベルと置き場のラベルの両方があるときは、新しいほうを使う
+         * 置き場のラベルは、選択の記録も残っているときだけ使う（取得側の
+         * RepoArt.hasChoiceLabel と同じ条件）。記録は端末側にあって再インストール等で
+         * 消える一方、ファイルは共有の置き場所に残るため、記録の無いファイルだけが
+         * 残った状態では、実際には選ばれていないラベルが表示にも残り続けていた
          */
-        fun labelFor(store: RomStore, name: String): File? {
+        fun labelFor(context: Context, store: RomStore, name: String): File? {
             val user = BoxArt.labelUserFile(store, name).takeIf { it.exists() }
-            val repo = RepoArt.choiceLabelFile(store, name).takeIf { it.exists() }
+            val repo = RepoArt.choiceLabelFile(store, name).takeIf { RepoArt.hasChoiceLabel(context, store, name) }
             val picked = when {
                 user != null && repo != null -> if (user.lastModified() >= repo.lastModified()) user else repo
                 else -> user ?: repo
@@ -1417,7 +1421,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             val colMembers = colList.map { it.id to Library.collectionMembers(lib, it.id) }
             for (e in roms) {
                 val platform = when (Library.platformOf(store, e)) { 0 -> "GBA"; 1 -> "GBC"; else -> "GB" }
-                val label = labelFor(store, e.name)
+                val label = labelFor(context, store, e.name)
                 val color = CartColors.colorWithLabel(context, store, lib, e, label)
                 val colIds = HashSet<String>()
                 for ((cid, members) in colMembers) if (e.name in members) colIds += cid

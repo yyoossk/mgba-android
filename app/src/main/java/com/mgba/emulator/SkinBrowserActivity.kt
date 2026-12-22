@@ -85,14 +85,15 @@ class SkinBrowserActivity : AppCompatActivity() {
         root.addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
         // 端末の上の表示（時計や電池の帯）がサイト切り替えのボタンに被るため、この画面を開いている間は隠す。
-        // 隠すのはこの画面のウィンドウだけなので、閉じれば前の画面の表示に戻る。端からスライドすると少しだけ出る（共用の隠し方）。
-        window.decorView.post { SystemBars.hide(this) }
-        // 隠すのは一度きりだと、タップ等がきっかけで端末の表示が戻ったままになってしまうため、
-        // この画面を開いている間は、表示が見える状態になったらその場で隠し直す。
-        // 端から引き出して出た場合もすぐ隠れるので、ボタンに被ったままにはならない。
+        // 隠すのはこの画面のウィンドウだけなので、閉じれば前の画面の表示に戻る。
+        // この画面専用の隠し方（タップでは一切出ず、端からのスワイプでだけ出る方式）を使う。
+        // 一時表示型の共用の隠し方だと、タップのたびに表示が一瞬出てしまうため使わない。
+        window.decorView.post { SystemBars.hideNoTapReveal(this) }
+        // スワイプで出た表示は隠し直されるまで残る方式のため、この画面を開いている間は、
+        // 表示が見える状態になったらその場で隠し直す。すぐ隠れるので、ボタンに被ったままにはならない。
         ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { v, insets ->
             if (insets.isVisible(WindowInsetsCompat.Type.systemBars())) {
-                v.post { if (!isFinishing && !isDestroyed) SystemBars.hide(this) }
+                v.post { if (!isFinishing && !isDestroyed) SystemBars.hideNoTapReveal(this) }
             }
             insets
         }
@@ -129,7 +130,7 @@ class SkinBrowserActivity : AppCompatActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         // ダイアログ等から画面に戻ってきたとき、端末の表示が戻っていることがあるため隠し直す。
-        if (hasFocus) SystemBars.hide(this)
+        if (hasFocus) SystemBars.hideNoTapReveal(this)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

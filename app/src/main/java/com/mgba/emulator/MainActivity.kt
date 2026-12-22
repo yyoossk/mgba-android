@@ -1869,6 +1869,10 @@ class MainActivity : AppCompatActivity() {
         // refresh では判定し直しが始まらなかった。棚の構築（openCart3d）より前に済ませ、
         // この回の判定し直しの対象にも入るよう、先頭で呼ぶ
         CartColors.resetAutoOnce(lib)
+        // slot. の箱（CRC で引くだけの取得元）を自動取得から外したので、slot. で保存された
+        // 可能性のある自動分の箱を 1 回だけ消して取り直させる（出所の記録がある分は消さない）。
+        // autoBoxArt の設定に左右されず、この回の取り直しの対象に入るよう、ここで済ませる
+        BoxArt.resetSlotBoxOnce(this, store)
         // アプリの版が変わっていたら、コンパニオンの索引キャッシュを取り直す対象にする
         // （索引は週 1 でしか取り直さないため、版を上げても端末の写しが古いままでは
         // サーバー側の修正を実機で即座に確認できない）。下で解決が走るより前に済ませる
@@ -2021,7 +2025,7 @@ class MainActivity : AppCompatActivity() {
             }
             net.execute {
                 if (isFinishing || isDestroyed) return@execute
-                if ((CartLabels.shouldTry(store, e.name) || runCatching { RepoArt.romhackLabelNameHit(applicationContext, e.nameWithoutExtension) }.getOrDefault(false) || runCatching { RepoArt.romhackLabelRecordHit(applicationContext, store, e) }.getOrDefault(false)) && runCatching { CartLabels.fetch(applicationContext, store, e) }.getOrDefault(false)) artArrived(e.name)
+                if ((CartLabels.shouldTry(applicationContext, store, e.name) || runCatching { RepoArt.romhackLabelNameHit(applicationContext, e.nameWithoutExtension) }.getOrDefault(false) || runCatching { RepoArt.romhackLabelRecordHit(applicationContext, store, e) }.getOrDefault(false)) && runCatching { CartLabels.fetch(applicationContext, store, e) }.getOrDefault(false)) artArrived(e.name)
             }
         }
     }
