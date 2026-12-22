@@ -3,6 +3,7 @@ package com.mgba.emulator
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.Looper
 import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
@@ -84,6 +85,17 @@ object RepoArt {
         val f = UserData.file(context, cacheName)
         val now = System.currentTimeMillis()
         if (now - checkedAt > 3600 * 1000 && (!f.exists() || now - f.lastModified() > WEEK)) {
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                // メインスレッドでは取り直さない。通信は必ず NetworkOnMainThreadException で
+                // 失敗するうえ、試す前に確認時刻を進めてしまうと、その後 1 時間は裏の
+                // 呼び出しでも取り直せなくなり、索引がそのプロセスでずっと読めなくなる
+                // （v1.0.43 の実機で、色の紐付けを見る表示側の呼び出し
+                // CartColors.colorWithLabel → linkedCartColor がこの経路に入り、
+                // 版変更で消えた写しの取り直しがメインスレッドで失敗して、
+                // 裏の取得側のロムハック分岐まで止まった）。
+                // ここでは手元の写しだけを返し、取り直しは裏の呼び出しに任せる
+                return runCatching { if (f.exists()) f.readText() else null }.getOrNull()
+            }
             setChecked(now)
             val fetched = fetchIndex(BASE + remoteName)
             val bytes = fetched.bytes
@@ -799,15 +811,44 @@ object RepoArt {
         return true
     }
 
+    /** ラベルの索引が今読めるか（取得側が、分岐を見送った理由の切り分けに使う。裏のスレッドで呼ぶ） */
+    fun labelIndexAvailable(context: Context): Boolean = labels(context) != null
+
     /**
      * ロムハックのラベルを自動のラベルの場所へ保存する（呼び出し側が順番を決める版。
      * fetchLabel と違い、既にあるファイルでは止まらない）。取れたら true
      */
     fun fetchRomhackLabel(context: Context, store: RomStore, e: RomStore.RomEntry): Boolean {
         val entry = findLabel(context, e, listOf("romhack")) ?: return false
-        val ok = fetchImage(entry, BoxArt.labelFile(store, e.name))
+        val ok = fetchLabelImage(context, entry, BoxArt.labelFile(store, e.name))
         if (ok) recordAutoLabel(context, store, e, entry)
         return ok
+    }
+
+    /**
+     * ロムハックのラベル画像の取得。索引と同じ取得元で、応答が返るまで長く止まることが
+     * ある（索引で実測 80 秒超）ため、従来の画像取得（読み取り 20 秒・1 回きり）ではなく、
+     * 索引と同じく読み取り 60 秒・間を置いて最大 3 回で取る。保存まで含めて失敗したときは、
+     * その理由を romhack の記録に残す（従来は失敗しても記録が残らず、振り分けの後の
+     * どの段で止まったかが実機で切り分けられなかった）
+     */
+    private fun fetchLabelImage(context: Context, entry: Entry, out: File): Boolean {
+        // 索引（置き場側のデータ）に「../」のような道が入っていても、置き場の外は読まない
+        if (entry.image.isBlank() || entry.image.contains("..")) return false
+        var reason: String? = null
+        for (attempt in 1..3) {
+            val r = fetch(BASE + entry.image, 60000)
+            val bytes = r.bytes
+            if (bytes != null) {
+                if (savePng(bytes, out)) return true
+                reason = "save failed"
+            } else {
+                reason = r.reason
+            }
+            if (attempt < 3) runCatching { Thread.sleep(if (attempt == 1) 3000L else 6000L) }
+        }
+        runCatching { CrashLog.write(context, "romhack", "label image failed: image=${entry.image} reason=${reason ?: "unknown"}") }
+        return false
     }
 
     /** ロムハックのボックスアートを保存する（fetchRomhackLabel のボックス版。選択があればそれを先に使う） */

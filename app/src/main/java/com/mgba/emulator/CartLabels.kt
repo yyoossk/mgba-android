@@ -366,12 +366,21 @@ object CartLabels {
                 // 既にそのラベルが付いているなら取り直さない
                 if (usableLabelFile(store, e.name) &&
                     runCatching { RepoArt.autoLabelImage(context, store, e) }.getOrNull() == rhImage) return true
+                // 取得の開始の記録（取得の途中でプロセスが終わっても、どの段まで
+                // 進んだかが記録に残るように。結果の記録は下にある）
+                runCatching { CrashLog.write(context, "romhack", "label branch fetch: game=${e.name} image=$rhImage") }
                 val okRh = runCatching { RepoArt.fetchRomhackLabel(context, store, e) }.getOrDefault(false)
                 val missRh = missFile(store, e.name)
                 if (okRh) missRh.delete() else runCatching { missRh.parentFile?.mkdirs(); missRh.writeText(""); missRh.setLastModified(System.currentTimeMillis()) }
                 // 発火の記録（ロムハック優先の分岐が実機で動いたか・取れたかをログで確かめられるように）
                 runCatching { CrashLog.write(context, "romhack", "label branch: game=${e.name} image=$rhImage ok=$okRh") }
                 return okRh
+            }
+            // 索引が読めなかったために分岐を見送った場合は、その旨を記録する
+            // （項目が当たらなかった場合と区別するため。v1.0.43 の実機では、索引が
+            // 読めないことが原因で分岐が見送られ続け、記録が何も残らなかった）
+            if (runCatching { !RepoArt.labelIndexAvailable(context) }.getOrDefault(false)) {
+                runCatching { CrashLog.write(context, "romhack", "label branch skipped: game=${e.name} reason=index unavailable") }
             }
         }
         if (usableLabelFile(store, e.name)) return true

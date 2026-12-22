@@ -106,18 +106,7 @@ class SaveDataUi(
     }
 
     /** フォルダーを端末のファイルの画面で開く（設定側の openSaveFolder と同じ試し方）。開けたら true */
-    private fun openSaveFolder(docUri: Uri): Boolean {
-        val tries = listOf(
-            Intent(Intent.ACTION_VIEW).setDataAndType(docUri, "vnd.android.document/directory"),
-            Intent(Intent.ACTION_VIEW).setDataAndType(docUri, android.provider.DocumentsContract.Document.MIME_TYPE_DIR),
-            Intent(Intent.ACTION_VIEW, docUri),
-        )
-        for (i in tries) {
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            if (runCatching { activity.startActivity(i) }.isSuccess) return true
-        }
-        return false
-    }
+    private fun openSaveFolder(docUri: Uri): Boolean = CrashLog.openDocumentDir(activity, docUri)
 
     /**
      * セーブデータを共有する（設定側の shareSaveData と同じ。共有するのは「今選択中のセーブ」）。

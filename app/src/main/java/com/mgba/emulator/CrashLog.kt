@@ -262,20 +262,36 @@ object CrashLog {
         val root = Environment.getExternalStorageDirectory().absolutePath
         val rel = if (path.startsWith(root)) path.removePrefix(root).trimStart('/') else return false
         val authority = "com.android.externalstorage.documents"
+        val docUri = runCatching { android.provider.DocumentsContract.buildDocumentUri(authority, "primary:$rel") }.getOrNull()
+            ?: return false
+        return openDocumentDir(context, docUri)
+    }
+
+    /**
+     * 文書 URI のフォルダを、端末のファイル画面で「中身を見る形」で開く。開けなければ false。
+     * ログのフォルダとセーブデータの場所で共用する（開き方を1か所に揃える）。
+     *
+     * 標準のファイル画面（DocumentsUI の FilesActivity）は、フォルダの文書 URI への
+     * ACTION_VIEW（種類 vnd.android.document/directory）を「そのフォルダを開いて見せる」
+     * 形で受ける。ただし暗黙の解決だけでは端末によって受け口が見つからずに終わるため、
+     * まず画面そのものを明示的に指名して試す。
+     * フォルダを選ぶ画面（ACTION_OPEN_DOCUMENT_TREE）は使わない。あれは選ぶための画面で、
+     * 初期位置の指定も端末によって効かず、対象フォルダで開く形にならないため。
+     */
+    fun openDocumentDir(context: Context, docUri: android.net.Uri): Boolean {
+        val dirType = android.provider.DocumentsContract.Document.MIME_TYPE_DIR
         val tries = ArrayList<android.content.Intent>()
-        runCatching { android.provider.DocumentsContract.buildDocumentUri(authority, "primary:$rel") }.getOrNull()?.let { docUri ->
-            tries += android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(docUri, "vnd.android.document/directory")
-            tries += android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(docUri, android.provider.DocumentsContract.Document.MIME_TYPE_DIR)
-            tries += android.content.Intent(android.content.Intent.ACTION_VIEW, docUri)
-        }
-        // フォルダを見るための受け口が無い端末向けの代替：システムのファイル画面（フォルダを
-        // 選ぶ画面）を、そのフォルダーの場所で開く。表示自体はこの画面でできる
-        runCatching {
-            val treeUri = android.provider.DocumentsContract.buildTreeDocumentUri(authority, "primary:$rel")
-            tries += android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-                putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, treeUri)
-            }
-        }
+        // 標準のファイル画面を明示的に指名する（見る形で開く本命）
+        tries += android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(docUri, dirType)
+            .setComponent(android.content.ComponentName("com.android.documentsui", "com.android.documentsui.files.FilesActivity"))
+        tries += android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(docUri, dirType)
+            .setPackage("com.android.documentsui")
+        tries += android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(docUri, dirType)
+            .setPackage("com.google.android.documentsui")
+        // 暗黙の解決（端末の他のファイル画面が受ける場合）
+        tries += android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(docUri, "vnd.android.document/directory")
+        tries += android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(docUri, dirType)
+        tries += android.content.Intent(android.content.Intent.ACTION_VIEW, docUri)
         for (i in tries) {
             i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
             if (runCatching { context.startActivity(i) }.isSuccess) return true

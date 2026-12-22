@@ -3501,19 +3501,8 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
-    /** フォルダーを端末のファイルの画面で開く（CrashLog.openFolder と同じ試し方）。開けたら true */
-    private fun openSaveFolder(docUri: android.net.Uri): Boolean {
-        val tries = listOf(
-            Intent(Intent.ACTION_VIEW).setDataAndType(docUri, "vnd.android.document/directory"),
-            Intent(Intent.ACTION_VIEW).setDataAndType(docUri, android.provider.DocumentsContract.Document.MIME_TYPE_DIR),
-            Intent(Intent.ACTION_VIEW, docUri),
-        )
-        for (i in tries) {
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            if (runCatching { startActivity(i) }.isSuccess) return true
-        }
-        return false
-    }
+    /** フォルダーを端末のファイルの画面で開く（CrashLog.openDocumentDir と同じ試し方）。開けたら true */
+    private fun openSaveFolder(docUri: android.net.Uri): Boolean = CrashLog.openDocumentDir(requireContext(), docUri)
 
     /**
      * セーブデータを共有する（実物を共有用の一時置き場へ写して FileProvider で渡す。フレンド QR と同じ作法）。
