@@ -223,6 +223,7 @@
     <string name="menu_memory">メモリ検索</string>
     <string name="menu_game_settings">このゲームの設定</string>
     <string name="menu_log">ログ</string>
+    <string name="menu_log_view">ログを見る</string>
     <string name="menu_restart_fresh">最初から（自動ステートを消して電池セーブから）</string>
     <string name="restart_fresh_confirm">終了時の自動ステートセーブを消して、リセットします。電池セーブ（ゲーム内でセーブした内容）は残ります。</string>
     <string name="slot_auto">自動（前回終了したところ）</string>

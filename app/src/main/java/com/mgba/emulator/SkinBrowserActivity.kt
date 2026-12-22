@@ -21,6 +21,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -85,6 +87,15 @@ class SkinBrowserActivity : AppCompatActivity() {
         // 端末の上の表示（時計や電池の帯）がサイト切り替えのボタンに被るため、この画面を開いている間は隠す。
         // 隠すのはこの画面のウィンドウだけなので、閉じれば前の画面の表示に戻る。端からスライドすると少しだけ出る（共用の隠し方）。
         window.decorView.post { SystemBars.hide(this) }
+        // 隠すのは一度きりだと、タップ等がきっかけで端末の表示が戻ったままになってしまうため、
+        // この画面を開いている間は、表示が見える状態になったらその場で隠し直す。
+        // 端から引き出して出た場合もすぐ隠れるので、ボタンに被ったままにはならない。
+        ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { v, insets ->
+            if (insets.isVisible(WindowInsetsCompat.Type.systemBars())) {
+                v.post { if (!isFinishing && !isDestroyed) SystemBars.hide(this) }
+            }
+            insets
+        }
 
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
@@ -113,6 +124,12 @@ class SkinBrowserActivity : AppCompatActivity() {
             }
         })
         web.loadUrl(savedInstanceState?.getString("url") ?: SITES[0].second)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // ダイアログ等から画面に戻ってきたとき、端末の表示が戻っていることがあるため隠し直す。
+        if (hasFocus) SystemBars.hide(this)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

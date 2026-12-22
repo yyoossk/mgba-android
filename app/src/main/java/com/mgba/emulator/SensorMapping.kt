@@ -268,6 +268,29 @@ object SensorMapping {
      *  側）まで上限を開いたままにするための保持で、単発の山だけで閉じないようにする */
     const val KIRBY_PHONE_FLICK_HOLD_SAMPLES = 8
 
+    /** 変化の速さの上限に足す追いつき分の余裕（カウント/サンプル）。
+     *  上限そのものは、そのサンプルで丸め前の値が動いた大きさの半分
+     *  （= 1倍の効きが同じ動きで出す変化。実機センサーと従来経路は
+     *  112 カウント/g の割合で、この経路の 224 の半分）として決める。
+     *  ただし上限だけでは、速い動きの後に目標が止まったとき、供給が目標へ
+     *  二度と届かなくなる（供給が現在の傾きと食い違ったまま静止する状態は
+     *  実機には無い）ため、追いつき用にこの余裕を足す。余裕は丸め前の値の
+     *  変化が小さいとき（≒端末が止まっているとき）だけ効かせ、変化が
+     *  [KIRBY_PHONE_SLEW_FADE] 以上の動きでは 0 にする。動いている間の上限は
+     *  実機側の水準そのものに一致し、追いつきは静止側でのみ起きる。
+     *  追いつきの間も供給の変化はこの余裕の大きさまでに収まる（疑われて
+     *  いる材料である大きな段差を作らない）。値は「大きな変化」と数える
+     *  50 カウントより十分小さい。決め方は
+     *  ~/workspace/.mgba-kirby-jump/report-slew.md（ハーネスで追いつきの
+     *  遅れと、大きな変化の回数を実測して選んだ） */
+    const val KIRBY_PHONE_SLEW_FLOOR = 6f
+
+    /** 追いつき分の余裕が消える、丸め前の値の変化の大きさ（カウント）。
+     *  これ以上の速さで動いている間は、余裕は 0 になる（上限は実機側の
+     *  水準そのもの）。センサーのノイズで丸め前の値が動く大きさ（数カウント）
+     *  より大きく、通常の傾けの変化（1サンプルで数カウント）も範囲に含む */
+    const val KIRBY_PHONE_SLEW_FADE = 16f
+
     /**
      * 表示枠への3軸付け替え（Android 標準の remapCoordinateSystem と等価な回転のみの表）。
      * 入力は端末座標の加速度 (x, y, z)、出力は表示枠（画面右・画面上・画面の外向き）の3成分。
@@ -307,6 +330,17 @@ object SensorMapping {
      * 間（はじき判定、[KIRBY_PHONE_FLICK_DEV_RATIO]）だけ上限を [KIRBY_LIMIT]
      * （224）まで開く。タップ衝撃では |a| の外れがしきい値に届かないため、
      * 判定はタップでは発火しない。
+     * 大きさの上限だけでは症状は止まらなかった（v1.0.39 の実機記録:
+     * 大きさは全て112以下に収まっても、供給値の振れは全面のまま残った。
+     * ~/workspace/.mgba-kirby-jump/report-reinvestigate.md §4・§5 候補E）。
+     * 残った差は「変化の速さ」で、ゲインが実機の2倍のため、同じ動きに対する
+     * 1サンプルの変化も実機の2倍になる。そこで、はじき判定が開いていない間は、
+     * 供給の1サンプルの変化の大きさを「1倍の効きが同じ動きで出す変化」
+     * （丸め前の値の変化の半分）までに抑える。速い動きの後に残った遅れは、
+     * 端末が止まっている間にだけ [KIRBY_PHONE_SLEW_FLOOR] の追いつき分で
+     * 取り戻す。定常の効き（30° で 112）と大きさの上限は変えない。
+     * 抑えた回数と、その間の供給の変化の最大は、診断用に数えて
+     * [drainSlewDiag] で読み出せる（sensordiag phone の行に並ぶ）。
      * AYN Thor では使わない（呼び出し側が端末で分ける。Thor は従来経路のまま）。
      */
     class KirbyPhoneTilt {
@@ -334,6 +368,22 @@ object SensorMapping {
         private var lastCounts: Pair<Int, Int> = 0 to 0
         /** はじき判定の保持の残りサンプル数。0 より大きい間は上限が開いている */
         private var flickHold = 0
+        /** 変化の速さの上限用の、前回サンプルの丸め前の値（浮動小数） */
+        private var prevRawX = 0f
+        private var prevRawY = 0f
+        /** 変化の速さの上限用の、前回サンプルの供給値（浮動小数。切り捨て前） */
+        private var prevOutX = 0f
+        private var prevOutY = 0f
+        /** 中立の固定後に最初の供給をしたかどうか。固定の瞬間は、固定前に
+         *  供給していた (0, 0) から目標へそのまま移る（実機には固定前の状態が
+         *  無く、ここで抑えると遊び始めの傾きが遅れて届くため） */
+        private var slewPrimed = false
+        /** 診断用: 前回の読み出し以降に、変化の速さの上限が実際に効いた回数 */
+        var slewDiagLimited = 0
+            private set
+        /** 診断用: 前回の読み出し以降の、供給の1サンプルの変化の最大（浮動小数） */
+        var slewDiagMaxStep = 0f
+            private set
 
         fun reset() {
             neutralX = 0f
@@ -348,6 +398,22 @@ object SensorMapping {
             freezePending = false
             lastCounts = 0 to 0
             flickHold = 0
+            prevRawX = 0f
+            prevRawY = 0f
+            prevOutX = 0f
+            prevOutY = 0f
+            slewPrimed = false
+            slewDiagLimited = 0
+            slewDiagMaxStep = 0f
+        }
+
+        /** 診断用: 変化の速さの上限が効いた回数と、その間の供給の変化の最大を
+         *  読み出して数え直す。sensordiag phone の行を出すたびに呼び出し側が使う */
+        fun drainSlewDiag(): Pair<Int, Int> {
+            val r = slewDiagLimited to slewDiagMaxStep.toInt()
+            slewDiagLimited = 0
+            slewDiagMaxStep = 0f
+            return r
         }
 
         /** サンプルを1つリングへ入れる。保留中の固定が窓の満ちで完了した瞬間だけ true を返す */
@@ -391,6 +457,8 @@ object SensorMapping {
             neutralZ = sumZ / sampleCount
             fixed = true
             freezePending = false
+            // 固定し直したら、変化の速さの上限の起点も作り直す
+            slewPrimed = false
         }
 
         /**
@@ -433,8 +501,8 @@ object SensorMapping {
             val gain = KIRBY_LIMIT / KIRBY_PHONE_FULL_SCALE_SIN
             val sinLR = gx * rx + gy * ry + gz * rz
             val sinFB = gx * fx + gy * fy + gz * fz
-            var vx = KIRBY_PHONE_SIGN_X * gain * sinLR
-            var vy = KIRBY_PHONE_SIGN_Y * gain * sinFB
+            val rawX = KIRBY_PHONE_SIGN_X * gain * sinLR
+            val rawY = KIRBY_PHONE_SIGN_Y * gain * sinFB
             // はじき判定: |a|（= gLen）が中立の長さ（= nLen、静止時の重力）から
             // 大きく外れたら開き、少しの間開いたままにする。純粋な傾けでは
             // |a| は変わらないため開かず、タップ衝撃（画面法線方向）でも
@@ -445,16 +513,56 @@ object SensorMapping {
                 flickHold--
             }
             // 大きさの丸め: 通常は実機の傾け上限（112）まで。はじきの間だけ
-            // 全範囲（224）まで開く。丸めは方向を保ったまま比例で縮める
+            // 全範囲（224）まで開く。丸めは方向を保ったまま比例で縮める。
+            // ここまでが供給の目標 (tx, ty)
+            var tx = rawX
+            var ty = rawY
             val cap = if (flickHold > 0) KIRBY_LIMIT else KIRBY_PHONE_NORMAL_LIMIT
-            val mag = kotlin.math.sqrt(vx * vx + vy * vy)
+            val mag = kotlin.math.sqrt(tx * tx + ty * ty)
             if (mag > cap) {
                 val scale = cap / mag
-                vx *= scale
-                vy *= scale
+                tx *= scale
+                ty *= scale
             }
-            val cx = vx.toInt().coerceIn(-KIRBY_LIMIT, KIRBY_LIMIT)
-            val cy = vy.toInt().coerceIn(-KIRBY_LIMIT, KIRBY_LIMIT)
+            // 変化の速さの上限: はじき判定が開いている間は抑えない（はじく操作
+            // そのものを鈍らせない）。それ以外は、供給の1サンプルの変化を、
+            // 丸め前の値がそのサンプルで動いた大きさの半分（= 1倍の効きが同じ
+            // 動きで出す変化）に追いつき分を足した値までに抑える。目標だけが
+            // 動く場合（はじき判定が閉じて上限が 224 から 112 へ戻る瞬間など）は、
+            // 丸め前の値が動かないため上限は追いつき分だけになり、供給は
+            // 小さい段差で目標へ戻る
+            var outX = tx
+            var outY = ty
+            if (flickHold > 0 || !slewPrimed) {
+                slewPrimed = true
+            } else {
+                val stepX = tx - prevOutX
+                val stepY = ty - prevOutY
+                val stepMag = kotlin.math.sqrt(stepX * stepX + stepY * stepY)
+                val dRawX = rawX - prevRawX
+                val dRawY = rawY - prevRawY
+                val dRaw = kotlin.math.sqrt(dRawX * dRawX + dRawY * dRawY)
+                // 追いつき分は、丸め前の値の変化が小さいときだけ効かせる
+                val fade = (1f - dRaw / KIRBY_PHONE_SLEW_FADE).coerceIn(0f, 1f)
+                val limit = dRaw / 2f + KIRBY_PHONE_SLEW_FLOOR * fade
+                if (stepMag > limit) {
+                    val scale = limit / stepMag
+                    outX = prevOutX + stepX * scale
+                    outY = prevOutY + stepY * scale
+                    slewDiagLimited++
+                }
+            }
+            // 診断用: このサンプルで実際に供給した変化の大きさを数える
+            val actX = outX - prevOutX
+            val actY = outY - prevOutY
+            val actMag = kotlin.math.sqrt(actX * actX + actY * actY)
+            if (actMag > slewDiagMaxStep) slewDiagMaxStep = actMag
+            prevRawX = rawX
+            prevRawY = rawY
+            prevOutX = outX
+            prevOutY = outY
+            val cx = outX.toInt().coerceIn(-KIRBY_LIMIT, KIRBY_LIMIT)
+            val cy = outY.toInt().coerceIn(-KIRBY_LIMIT, KIRBY_LIMIT)
             lastCounts = cx to cy
             return lastCounts
         }

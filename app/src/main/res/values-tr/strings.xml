@@ -206,6 +206,7 @@
     <string name="menu_memory">Bellek arama</string>
     <string name="menu_game_settings">Oyun ayarları</string>
     <string name="menu_log">Günlük</string>
+    <string name="menu_log_view">Günlüğü görüntüle</string>
     <string name="menu_restart_fresh">Yeniden başlat (otomatik durumu sil, pil kaydından aç)</string>
     <string name="restart_fresh_confirm">Çıkışta oluşturulan otomatik durum kaydı silinecek ve oyun sıfırlanacak. Pil kaydınız (oyun içinde kaydettikleriniz) korunur.</string>
     <string name="slot_auto">Otomatik (son çıktığınız yer)</string>

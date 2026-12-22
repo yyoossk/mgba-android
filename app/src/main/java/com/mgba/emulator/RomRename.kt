@@ -23,7 +23,8 @@ import java.io.File
  *   ・パッチ（ROM ごとのフォルダと、置き場の緩いパッチ、ROM の隣の同名パッチ）
  *   ・ゲームごとの設定（設定ファイルそのもの。SyncRename の付け替えに任せる）
  *   ・記録類（遊んだ記録と履歴、メモ、表示名、お気に入り、コレクション、隠した記録、
- *     カートリッジの色、置き場の選択、CRC の控え、同期の指定と保護と同期先の付け替え待ち行列）
+ *     カートリッジの色、置き場の選択、CRC の控え、同期の指定と保護と同期先の付け替え待ち行列、
+ *     置き場のロムハック項目の同一性）
  *   ・フォルダのゲームでは、その場所のセーブ（.sav / .srm）と、一時写し（cache/folder_roms）
  *
  * 進め方：付け替え先が既にあるものが 1 つでもあれば、何も変えずに EXISTS を返す
@@ -278,6 +279,14 @@ object RomRename {
             }
         }
 
+        // 変更前の名前がロムハックの登録項目に当たっていたかを、付け替えが始まる前に
+        // 引いておく（付け替え後はファイル名もファイルの場所も変わり、同じ引き方が
+        // できない）。成功したときに、新しい保存キー側へ同一性として記録する
+        // （RepoArt.recordRomhackIdentity。取得側の対象判定が、現在のファイル名に
+        // 加えてこの記録でも当たるようにするため）
+        val rhLabelImage = runCatching { RepoArt.romhackLabelImage(context, entry) }.getOrNull()
+        val rhBoxImage = runCatching { RepoArt.romhackBoxImage(context, entry) }.getOrNull()
+
         // ---- 実行（失敗したら済んだ分を元に戻す） ----
         val undo = ArrayList<() -> Unit>()
         fun moveFile(from: File, to: File): Boolean {
@@ -463,6 +472,8 @@ object RomRename {
         }
         Library.renameGame(Library.prefs(context), oldName, newName)
         RepoArt.renameChoices(context, oldKey, newKey)
+        // 変更前の名前が当たっていたロムハック項目の同一性を、新しい保存キー側へ残す
+        RepoArt.recordRomhackIdentity(context, newKey, rhLabelImage, rhBoxImage)
         RomIdent.renameCache(context, oldName, newName)
         GameShortcuts.removeDynamic(context, oldName)
 

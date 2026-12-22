@@ -206,6 +206,7 @@
     <string name="menu_memory">Tìm kiếm bộ nhớ</string>
     <string name="menu_game_settings">Cài đặt game</string>
     <string name="menu_log">Nhật ký</string>
+    <string name="menu_log_view">Xem nhật ký</string>
     <string name="menu_restart_fresh">Khởi động lại (xóa trạng thái tự động, khởi động từ dữ liệu lưu pin)</string>
     <string name="restart_fresh_confirm">Trạng thái lưu tự động tạo khi thoát sẽ bị xóa và game được khởi động lại. Dữ liệu lưu pin (những gì bạn đã lưu trong game) vẫn được giữ lại.</string>
     <string name="slot_auto">Tự động (chỗ bạn thoát lần cuối)</string>

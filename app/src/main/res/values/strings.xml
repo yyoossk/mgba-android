@@ -223,6 +223,7 @@
     <string name="menu_memory">Memory search</string>
     <string name="menu_game_settings">Game settings</string>
     <string name="menu_log">Log</string>
+    <string name="menu_log_view">View log</string>
     <string name="menu_restart_fresh">Restart (delete auto state, boot from battery save)</string>
     <string name="restart_fresh_confirm">The auto save state made on exit will be deleted and the game reset. Your battery save (what you saved in-game) is kept.</string>
     <string name="slot_auto">Auto (where you last quit)</string>

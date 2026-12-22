@@ -206,6 +206,7 @@
     <string name="menu_memory">Speichersuche</string>
     <string name="menu_game_settings">Spieleinstellungen</string>
     <string name="menu_log">Log</string>
+    <string name="menu_log_view">Log anzeigen</string>
     <string name="menu_restart_fresh">Neu starten (Auto-Savestate löschen, vom Spielstand starten)</string>
     <string name="restart_fresh_confirm">Der beim Beenden erstellte Auto-Savestate wird gelöscht und das Spiel zurückgesetzt. Der Spielstand (im Spiel gespeichert) bleibt erhalten.</string>
     <string name="slot_auto">Auto (zuletzt beendet)</string>

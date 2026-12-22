@@ -223,6 +223,7 @@
     <string name="menu_memory">記憶體搜尋</string>
     <string name="menu_game_settings">此遊戲的設定</string>
     <string name="menu_log">記錄</string>
+    <string name="menu_log_view">查看記錄</string>
     <string name="menu_restart_fresh">從頭開始（刪除自動即時存檔，從電池存檔開始）</string>
     <string name="restart_fresh_confirm">將刪除結束時的自動即時存檔並重設。電池存檔（在遊戲內儲存的內容）會保留。</string>
     <string name="slot_auto">自動（上次結束的位置）</string>

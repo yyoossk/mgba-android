@@ -206,6 +206,7 @@
     <string name="menu_memory">मेमोरी खोज</string>
     <string name="menu_game_settings">गेम सेटिंग्स</string>
     <string name="menu_log">लॉग</string>
+    <string name="menu_log_view">लॉग देखें</string>
     <string name="menu_restart_fresh">फिर से शुरू करें (ऑटो स्टेट हटाकर बैटरी सेव से चालू करें)</string>
     <string name="restart_fresh_confirm">बाहर निकलते समय बना ऑटो सेव स्टेट हट जाएगा और गेम रीसेट होगा। आपका बैटरी सेव (गेम में किया गया सेव) रखा जाएगा।</string>
     <string name="slot_auto">ऑटो (जहाँ आखिरी बार छोड़ा था)</string>

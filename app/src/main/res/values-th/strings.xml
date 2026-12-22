@@ -206,6 +206,7 @@
     <string name="menu_memory">ค้นหาหน่วยความจำ</string>
     <string name="menu_game_settings">การตั้งค่าเกม</string>
     <string name="menu_log">บันทึก</string>
+    <string name="menu_log_view">ดูบันทึก</string>
     <string name="menu_restart_fresh">เริ่มใหม่ (ลบสเตตอัตโนมัติ บูตจากเซฟแบตเตอรี่)</string>
     <string name="restart_fresh_confirm">เซฟสเตตอัตโนมัติที่สร้างตอนออกจะถูกลบและเกมจะรีเซ็ต เซฟแบตเตอรี่ (ที่เซฟไว้ในเกม) จะยังอยู่</string>
     <string name="slot_auto">อัตโนมัติ (จุดที่ออกล่าสุด)</string>

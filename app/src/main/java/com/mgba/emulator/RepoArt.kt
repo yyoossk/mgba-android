@@ -296,6 +296,14 @@ object RepoArt {
         // 3. 名前（種類の順に。ロムハック項目だけは、短い題名でも当たる緩い照合も使う）
         val names = listOfNotNull(BoxArt.datName(context, e), e.nameWithoutExtension)
         for (cat in categories) byName(idx.entries.filter { it.category == cat }, names, region, loose = cat == "romhack")?.let { return it }
+        // 4. 記録（名前変更で現在のファイル名が登録名に当たらなくなったゲーム。
+        // 変更前の名前が当たっていた項目の同一性、または自動取得の出所の記録から辿る。
+        // 記録の画像が今の索引のロムハック項目として実在するときだけ使う）
+        if ("romhack" in categories) {
+            identityImage(context, RomStore(context), e, "label")?.let { img ->
+                idx.entries.firstOrNull { it.category == "romhack" && it.image == img }?.let { return it }
+            }
+        }
         return null
     }
 
@@ -307,6 +315,13 @@ object RepoArt {
         // 2. 名前（種類の順に。ロムハック項目だけは、短い題名でも当たる緩い照合も使う）
         val names = listOfNotNull(BoxArt.datName(context, e), e.nameWithoutExtension)
         for (cat in categories) byName(idx.entries.filter { it.category == cat }, names, region, loose = cat == "romhack")?.let { return it }
+        // 3. 記録（findLabel の 4 と対。記録の画像が今の索引のロムハック項目として
+        // 実在するときだけ使う）
+        if ("romhack" in categories) {
+            identityImage(context, RomStore(context), e, "box")?.let { img ->
+                idx.entries.firstOrNull { it.category == "romhack" && it.image == img }?.let { return it }
+            }
+        }
         return null
     }
 
@@ -429,6 +444,50 @@ object RepoArt {
             touched = true
         }
         if (touched) e.apply()
+    }
+
+    // ── ロムハック項目の同一性の記録（名前変更で照合が外れる件への対策） ──────────
+    //
+    // ロムハックのアートの振り分け・取り直しは、対象を「現在のファイル名が登録名に
+    // 当たるか」で決めるため、名前を変更して登録名に当たらなくなったゲームは、
+    // アートのファイルが付け替えられて存在することと合わせて二重に対象から外れ、
+    // 付け替えられた元のゲームのアートが残り続けていた。
+    // 名前変更の時点で、変更前の名前が当たっていた項目の同一性（画像の道）を新しい
+    // 保存キー側に記録しておき、照合（findLabel / findBox の記録の段）と対象判定
+    // （romhackLabelRecordHit / romhackBoxRecordHit）が、現在のファイル名に加えて
+    // この記録でも当たるようにする。記録のキーは "labelid:" / "boxid:" + 保存キーで、
+    // renameChoices が他の記録と同じく付け替えるため、続けて名前を変えても付いてくる
+
+    /** 同一性の記録のキー（kind は "label" か "box"） */
+    private fun identityKey(store: RomStore, e: RomStore.RomEntry, kind: String) =
+        (if (kind == "label") "labelid:" else "boxid:") + store.saveKey(e.name)
+
+    /**
+     * 名前変更の成功後に、変更前の名前が当たっていたロムハック項目の同一性を
+     * 新しい保存キー側へ記録する（RomRename から呼ぶ。当たっていなかった側は書かない）
+     */
+    fun recordRomhackIdentity(context: Context, newKey: String, labelImage: String?, boxImage: String?) {
+        if (labelImage == null && boxImage == null) return
+        val ed = choicePrefs(context).edit()
+        if (labelImage != null) ed.putString("labelid:" + newKey, labelImage)
+        if (boxImage != null) ed.putString("boxid:" + newKey, boxImage)
+        ed.apply()
+    }
+
+    /**
+     * そのゲームが当たるロムハック項目の同一性（画像の道）。
+     * 名前変更のときに記録した同一性があればそれを使い、無ければ自動取得で置き場の
+     * 項目を入れたときの出所の記録（ラベルは labelcart:、ボックスは autobox:）を使う。
+     * 出所の記録は、この仕組みが入る前に名前変更で外れたゲームについても、変更前に
+     * 正しく当たって取得できていた分は同一性として辿れる。
+     * 自分で選んだボックス（autobox: が "user"）は同一性にしない
+     * （ユーザーの選択を自動の対象判定の材料にしないため）
+     */
+    private fun identityImage(context: Context, store: RomStore, e: RomStore.RomEntry, kind: String): String? {
+        choicePrefs(context).getString(identityKey(store, e, kind), null)
+            ?.takeIf { it.isNotEmpty() }?.let { return it }
+        return if (kind == "label") autoLabelImage(context, store, e)
+        else autoBoxRecord(context, store, e)?.takeIf { it.isNotEmpty() && it != "user" }
     }
 
     // ── ラベルとカートリッジの色の紐付け（索引の k） ──────────
@@ -641,6 +700,45 @@ object RepoArt {
         // 発火の記録（当たったときだけ。romhackLabelNameHit と対）
         if (hit) runCatching { CrashLog.write(context, "romhack", "box triage hit: file=$fileName") }
         return hit
+    }
+
+    /**
+     * ロムハック項目に、記録（名前変更で残した同一性、または自動取得の出所）で当たるか
+     * （ラベル側。自動取得の振り分け専用で、romhackLabelNameHit と対）。
+     * 名前が登録名に当たらなくなったゲームを対象に戻すための判定。
+     * 記録はあるのに今の索引にその画像の項目が無い場合は、確実に特定できないため
+     * 当たらないものとし、その旨を診断ログに残す（別のゲームの画像は取らない）。
+     * 索引を読むため、必ず裏のスレッドから呼ぶこと
+     */
+    fun romhackLabelRecordHit(context: Context, store: RomStore, e: RomStore.RomEntry): Boolean {
+        val img = identityImage(context, store, e, "label") ?: return false
+        val idx = labels(context) ?: return false
+        val entry = idx.entries.firstOrNull { it.image == img }
+        if (entry == null) {
+            // 記録の出所が索引から消えている（項目の削除・画像の道の変更）。
+            // 別の項目へは落とさず、取得しないで記録だけ残す
+            runCatching { CrashLog.write(context, "romhack", "label identity unresolved: game=${e.name} image=$img") }
+            return false
+        }
+        if (entry.category != "romhack") return false
+        // 発火の記録（記録で当たったことが分かる印を付ける。romhackLabelNameHit と対）
+        runCatching { CrashLog.write(context, "romhack", "label triage hit (record): game=${e.name} image=$img") }
+        return true
+    }
+
+    /** ロムハック項目に記録で当たるか（ボックスアート側。romhackLabelRecordHit と対） */
+    fun romhackBoxRecordHit(context: Context, store: RomStore, e: RomStore.RomEntry): Boolean {
+        val img = identityImage(context, store, e, "box") ?: return false
+        val idx = boxarts(context) ?: return false
+        val entry = idx.entries.firstOrNull { it.image == img }
+        if (entry == null) {
+            runCatching { CrashLog.write(context, "romhack", "box identity unresolved: game=${e.name} image=$img") }
+            return false
+        }
+        if (entry.category != "romhack") return false
+        // 発火の記録（記録で当たったことが分かる印を付ける。romhackBoxNameHit と対）
+        runCatching { CrashLog.write(context, "romhack", "box triage hit (record): game=${e.name} image=$img") }
+        return true
     }
 
     /**

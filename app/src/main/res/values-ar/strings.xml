@@ -206,6 +206,7 @@
     <string name="menu_memory">البحث في الذاكرة</string>
     <string name="menu_game_settings">إعدادات اللعبة</string>
     <string name="menu_log">السجل</string>
+    <string name="menu_log_view">عرض السجل</string>
     <string name="menu_restart_fresh">إعادة التشغيل (حذف الحالة التلقائية والبدء من حفظ البطارية)</string>
     <string name="restart_fresh_confirm">ستُحذف حالة الحفظ التلقائية التي أُنشئت عند الخروج وستُعاد ضبط اللعبة. يُحتفَظ بحفظ البطارية (ما حفظته داخل اللعبة).</string>
     <string name="slot_auto">تلقائي (حيث خرجت آخر مرة)</string>

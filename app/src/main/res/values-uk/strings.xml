@@ -206,6 +206,7 @@
     <string name="menu_memory">Пошук у пам\'яті</string>
     <string name="menu_game_settings">Налаштування гри</string>
     <string name="menu_log">Журнал</string>
+    <string name="menu_log_view">Переглянути журнал</string>
     <string name="menu_restart_fresh">Перезапуск (видалити автостан, запуск зі збереження гри)</string>
     <string name="restart_fresh_confirm">Автоматичний стан, створений під час виходу, буде видалено, а гру скинуто. Збереження гри (те, що ви зберегли в самій грі) залишиться.</string>
     <string name="slot_auto">Авто (де ви востаннє вийшли)</string>

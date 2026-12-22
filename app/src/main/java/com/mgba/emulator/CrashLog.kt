@@ -250,10 +250,16 @@ object CrashLog {
     }
 
     /** 保存先のフォルダ（固定の新しい場所）をファイルの画面で開く。開けなければ false */
-    fun openFolder(context: Context): Boolean {
+    fun openFolder(context: Context): Boolean = openDir(context, rootDir(context))
+
+    /** 落ちたときのログのフォルダ（log/crash）をファイルの画面で開く。開けなければ false */
+    fun openCrashFolder(context: Context): Boolean = openDir(context, dir(context, "crash"))
+
+    /** 指定のフォルダをファイルの画面で開く。開けなければ false */
+    private fun openDir(context: Context, target: File): Boolean {
         val docUri: android.net.Uri = runCatching {
             // /storage/emulated/0/xxx → 端末のファイルの画面で開ける形にする（アプリ内にある間は開けない）
-            val path = rootDir(context).absolutePath
+            val path = target.absolutePath
             val root = Environment.getExternalStorageDirectory().absolutePath
             val rel = if (path.startsWith(root)) path.removePrefix(root).trimStart('/') else return false
             android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:$rel")

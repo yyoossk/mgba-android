@@ -206,6 +206,7 @@
     <string name="menu_memory">Ricerca in memoria</string>
     <string name="menu_game_settings">Impostazioni del gioco</string>
     <string name="menu_log">Log</string>
+    <string name="menu_log_view">Visualizza log</string>
     <string name="menu_restart_fresh">Riavvia (elimina lo stato automatico, avvia dal salvataggio in batteria)</string>
     <string name="restart_fresh_confirm">Lo stato salvato automaticamente all\'uscita verrà eliminato e il gioco resettato. Il salvataggio in batteria (quello fatto nel gioco) viene conservato.</string>
     <string name="slot_auto">Automatico (dove hai smesso)</string>

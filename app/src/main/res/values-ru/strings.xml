@@ -206,6 +206,7 @@
     <string name="menu_memory">Поиск в памяти</string>
     <string name="menu_game_settings">Настройки игры</string>
     <string name="menu_log">Журнал</string>
+    <string name="menu_log_view">Журнал</string>
     <string name="menu_restart_fresh">Перезапуск (удалить автосостояние, запуск с сохранения)</string>
     <string name="restart_fresh_confirm">Автосостояние, созданное при выходе, будет удалено, а игра сброшена. Внутриигровое сохранение останется.</string>
     <string name="slot_auto">Авто (место последнего выхода)</string>

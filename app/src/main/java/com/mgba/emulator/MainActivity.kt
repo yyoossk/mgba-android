@@ -1773,7 +1773,7 @@ class MainActivity : AppCompatActivity() {
             R.id.action_skin -> SkinMenu.showGlobal(this, { pickShellFileMenu.launch(arrayOf("*/*")) }, { pickShellFolderMenu.launch(null) })
             R.id.action_settings -> openGlobalSettings()
             R.id.action_update_check -> Updater.checkNow(this) // 今すぐ新しい版を確かめる（歯車メニュー。設定の中の項目と同じ）
-            R.id.action_log -> LogDialog.show(this)
+            R.id.action_log -> LogDialog.showMenu(this)
             R.id.action_about -> showAbout()
             R.id.action_exit -> ExitApp.confirm(this) // メニューの一番下：「mGBAを終了」
             else -> return super.onOptionsItemSelected(item)
@@ -1994,6 +1994,9 @@ class MainActivity : AppCompatActivity() {
         // 有無で片側だけ消し損ねるため）、取得側の先頭の分岐で「今の画像がその項目か」を
         // 判定させないと直らない。仕事側で振り分けるので、対象でないゲームは
         // 索引の照合だけで終わり、取得の順番・保存先・選ばれる画像は従来と全く同じ
+        // 名前変更で登録名に当たらなくなったゲームは、名前の代わりに記録（名前変更で
+        // 残した同一性・自動取得の出所）でも当たるようにして対象に戻す
+        // （RepoArt.romhackLabelRecordHit / romhackBoxRecordHit）
         // 索引が取り直されて中身が変わっていたら、前に仕事に出した分も戻して
         // 振り分けから判定し直す（古い索引では当たらなかったロムハック項目が、
         // 新しい索引では当たることがある。この実例の中では 1 回だけという一回性のままでは、
@@ -2014,11 +2017,11 @@ class MainActivity : AppCompatActivity() {
             // 選ばれる画像は従来と全く同じで、終わった分から artArrived で知らせる）
             net.execute {
                 if (isFinishing || isDestroyed) return@execute
-                if ((BoxArt.shouldTry(store, e.name) || runCatching { RepoArt.romhackBoxNameHit(applicationContext, e.nameWithoutExtension) }.getOrDefault(false)) && runCatching { BoxArt.fetch(applicationContext, store, e) }.getOrDefault(false)) artArrived(e.name)
+                if ((BoxArt.shouldTry(store, e.name) || runCatching { RepoArt.romhackBoxNameHit(applicationContext, e.nameWithoutExtension) }.getOrDefault(false) || runCatching { RepoArt.romhackBoxRecordHit(applicationContext, store, e) }.getOrDefault(false)) && runCatching { BoxArt.fetch(applicationContext, store, e) }.getOrDefault(false)) artArrived(e.name)
             }
             net.execute {
                 if (isFinishing || isDestroyed) return@execute
-                if ((CartLabels.shouldTry(store, e.name) || runCatching { RepoArt.romhackLabelNameHit(applicationContext, e.nameWithoutExtension) }.getOrDefault(false)) && runCatching { CartLabels.fetch(applicationContext, store, e) }.getOrDefault(false)) artArrived(e.name)
+                if ((CartLabels.shouldTry(store, e.name) || runCatching { RepoArt.romhackLabelNameHit(applicationContext, e.nameWithoutExtension) }.getOrDefault(false) || runCatching { RepoArt.romhackLabelRecordHit(applicationContext, store, e) }.getOrDefault(false)) && runCatching { CartLabels.fetch(applicationContext, store, e) }.getOrDefault(false)) artArrived(e.name)
             }
         }
     }
@@ -2302,7 +2305,7 @@ class MainActivity : AppCompatActivity() {
             14 -> runBootTest() // 全部のゲームを起動して確かめる
             15 -> showSaveSync() // セーブをパソコンと共有
             26 -> SkinMenu.showGlobal(this, { pickShellFileMenu.launch(arrayOf("*/*")) }, { pickShellFolderMenu.launch(null) }) // スキン（設定のスキン項目を全て出す）
-            16 -> LogDialog.show(this) // ログを見る
+            16 -> LogDialog.showMenu(this) // ログ（ログを見る／落ちたときのログの2項目）
             17 -> showAbout() // このアプリについて
             23 -> Updater.checkNow(this) // 今すぐ新しい版を確かめる（歯車メニュー。設定の中の項目と同じ）
             else -> findViewById<View>(R.id.add)?.performClick()

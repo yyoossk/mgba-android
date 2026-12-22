@@ -206,6 +206,7 @@
     <string name="menu_memory">Búsqueda en memoria</string>
     <string name="menu_game_settings">Ajustes del juego</string>
     <string name="menu_log">Registro</string>
+    <string name="menu_log_view">Ver registro</string>
     <string name="menu_restart_fresh">Reiniciar (borrar estado automático, arrancar desde la partida guardada)</string>
     <string name="restart_fresh_confirm">Se borrará el estado automático creado al salir y se reiniciará el juego. Tu partida guardada (lo que guardaste dentro del juego) se conserva.</string>
     <string name="slot_auto">Automático (donde saliste por última vez)</string>

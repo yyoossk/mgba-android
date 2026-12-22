@@ -206,6 +206,7 @@
     <string name="menu_memory">Recherche mémoire</string>
     <string name="menu_game_settings">Paramètres du jeu</string>
     <string name="menu_log">Journal</string>
+    <string name="menu_log_view">Voir le journal</string>
     <string name="menu_restart_fresh">Redémarrer (supprimer l\'état auto, démarrer depuis la sauvegarde)</string>
     <string name="restart_fresh_confirm">L\'état sauvegardé automatiquement à la fermeture sera supprimé et le jeu réinitialisé. Votre sauvegarde (faite dans le jeu) est conservée.</string>
     <string name="slot_auto">Auto (là où vous avez quitté)</string>

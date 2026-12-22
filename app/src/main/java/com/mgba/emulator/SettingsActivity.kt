@@ -3970,6 +3970,28 @@ object KeyMapDialog {
 
 /** ログを見る・共有する */
 object LogDialog {
+    /**
+     * 歯車の「ログ」をタップしたときの入口：2つの項目（ログを見る／落ちたときのログ）を選べる形にする。
+     * 「ログを見る」は従来のログ画面、「落ちたときのログ」は固定の保存先（log/crash フォルダ）を開く。
+     */
+    fun showMenu(context: Context) {
+        val items = arrayOf(
+            context.getString(R.string.menu_log_view),
+            context.getString(R.string.pg_crashLogFolder_title),
+        )
+        PadDialog(context)
+            .setTitle(R.string.menu_log)
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> show(context)
+                    else -> if (!CrashLog.openCrashFolder(context)) {
+                        android.widget.Toast.makeText(context, R.string.crashlog_open_failed, android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+            .show()
+    }
+
     fun show(context: Context) {
         // エミュの記録に、端末の記録（このアプリの分だけ。開発版のプロセス・Kotlin の例外も入る）を足す
         val native = runCatching { NativeLib.getLog() }.getOrDefault("")

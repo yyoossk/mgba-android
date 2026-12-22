@@ -3028,12 +3028,16 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             if (g != null) String.format(Locale.US, "%.3f,%.3f,%.3f", g[0], g[1], g[2]) else "n/a",
             kirbyCentre.centreX, kirbyCentre.centreY, kirbyCentre.fixed))
         // スマホ用経路の端末では、供給値（カウント）と生値を突き合わせられるよう、
-        // 中立ベクトルと最後の供給カウントも並べる（Thor では出さない）
+        // 中立ベクトルと最後の供給カウントも並べる（Thor では出さない）。
+        // slew は、前回の行以降に変化の速さの上限が効いた回数、maxstep は
+        // その間の供給の1サンプルの変化の最大（上限が端末で発火したかの確認用）
         if (!tiltForGba && !MenuKeys.isAynThor()) {
+            val slew = kirbyPhone.drainSlewDiag()
             android.util.Log.i("mGBA", String.format(Locale.US,
-                "sensordiag phone neutral=%.3f,%.3f,%.3f fixed=%b counts=%d,%d",
+                "sensordiag phone neutral=%.3f,%.3f,%.3f fixed=%b counts=%d,%d slew=%d maxstep=%d",
                 kirbyPhone.neutralX, kirbyPhone.neutralY, kirbyPhone.neutralZ,
-                kirbyPhone.fixed, lastPhoneCounts.first, lastPhoneCounts.second))
+                kirbyPhone.fixed, lastPhoneCounts.first, lastPhoneCounts.second,
+                slew.first, slew.second))
         }
     }
 

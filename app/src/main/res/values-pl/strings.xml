@@ -206,6 +206,7 @@
     <string name="menu_memory">Szukanie w pamięci</string>
     <string name="menu_game_settings">Ustawienia gry</string>
     <string name="menu_log">Log</string>
+    <string name="menu_log_view">Pokaż log</string>
     <string name="menu_restart_fresh">Uruchom od nowa (usuń stan automatyczny, start z zapisu baterii)</string>
     <string name="restart_fresh_confirm">Automatyczny stan zapisany przy wyjściu zostanie usunięty, a gra zresetowana. Zapis baterii (zapisany w grze) zostanie zachowany.</string>
     <string name="slot_auto">Auto (miejsce ostatniego wyjścia)</string>

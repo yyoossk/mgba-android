@@ -223,6 +223,7 @@
     <string name="menu_memory">메모리 검색</string>
     <string name="menu_game_settings">이 게임의 설정</string>
     <string name="menu_log">로그</string>
+    <string name="menu_log_view">로그 보기</string>
     <string name="menu_restart_fresh">처음부터(자동 상태 저장을 지우고 배터리 세이브에서)</string>
     <string name="restart_fresh_confirm">종료 시의 자동 상태 저장을 지우고 리셋합니다. 배터리 세이브(게임 안에서 저장한 내용)는 남습니다.</string>
     <string name="slot_auto">자동(지난번 종료한 곳)</string>

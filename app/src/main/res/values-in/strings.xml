@@ -206,6 +206,7 @@
     <string name="menu_memory">Pencarian memori</string>
     <string name="menu_game_settings">Pengaturan game</string>
     <string name="menu_log">Log</string>
+    <string name="menu_log_view">Lihat log</string>
     <string name="menu_restart_fresh">Mulai ulang (hapus state otomatis, mulai dari save baterai)</string>
     <string name="restart_fresh_confirm">Save state otomatis yang dibuat saat keluar akan dihapus dan game direset. Save baterai (yang disimpan di dalam game) tetap ada.</string>
     <string name="slot_auto">Otomatis (posisi terakhir keluar)</string>
