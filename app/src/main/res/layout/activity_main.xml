@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 土台に fitsSystemWindows は付けない：システムの余白（ステータスバー・
+     ナビゲーションバー・画面の切り欠き）は MainActivity.setupBandInsets が
+     部品ごとに振り分け、上の帯の地だけを画面幅いっぱいに広げる（土台で
+     一括して受けると、横向きで左右の余白の分だけ帯の地が短くなっていた） -->
 <androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:fitsSystemWindows="true">
+    android:layout_height="match_parent">
 
     <com.google.android.material.appbar.AppBarLayout
         android:layout_width="match_parent"

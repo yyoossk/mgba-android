@@ -24,6 +24,7 @@
     <string name="rom_rename_invalid">不能使用该名称</string>
     <string name="rom_rename_failed">无法更改文件名</string>
     <string name="rom_rename_shared">与另一个游戏共用存档数据，无法重命名</string>
+    <string name="rom_rename_working">正在更改文件名…</string>
     <string name="patch_label">补丁：%1$s</string>
 
     <string name="rom_play">开始游戏</string>
@@ -221,7 +222,7 @@
     <string name="battlechip_help">请输入要插入的芯片编号</string>
     <string name="menu_memory">内存搜索</string>
     <string name="menu_game_settings">本游戏的设置</string>
-    <string name="menu_log">查看日志</string>
+    <string name="menu_log">日志</string>
     <string name="menu_restart_fresh">从头开始（删除自动即时存档，从电池存档开始）</string>
     <string name="restart_fresh_confirm">将删除退出时的自动即时存档并重置。电池存档（游戏内保存的内容）会保留。</string>
     <string name="slot_auto">自动（上次退出的位置）</string>
@@ -1539,6 +1540,7 @@
     <string name="pg_updateCheckWifiOnly_summary">使用移动数据时不检查，下次在 Wi-Fi 下启动时再检查。手动检查不受限制</string>
     <string name="update_local_build">这是本地构建的版本，无法自动更新</string>
     <string name="update_checking">正在检查更新…</string>
+    <string name="update_installing">正在安装更新…</string>
     <string name="update_failed">无法检查更新：%1$s</string>
     <string name="update_title">有可用更新</string>
     <string name="update_ready_title">更新已下载</string>
@@ -1652,6 +1654,7 @@
     <string name="other_save_ask_choose">选择文件夹</string>
     <string name="other_save_ask_later">暂不</string>
     <string name="shell_none">无（普通布局）</string>
+    <string name="shell_follow_global">使用全局设置</string>
     <string name="shell_pick_title_gb">机身外框（GB / GBC，竖屏）</string>
     <string name="shell_pick_title_gba">机身外框（GBA，竖屏）</string>
     <string name="menu_shell">机身外框（皮肤）</string>
@@ -1776,6 +1779,8 @@
     <string name="cheat_online_none_for_game">网上没有找到这款游戏的金手指</string>
     <string name="crashlog_clear">停止保存到文件夹</string>
     <string name="crashlog_count">日志：%1$d</string>
+    <string name="crashlog_summary_fixed">保存在 %1$s（最多保留最新 20 个，旧的会删除）</string>
+    <string name="log_save_dir">保存位置：%1$s</string>
     <string name="crashlog_open">打开文件夹</string>
     <string name="crashlog_open_failed">无法打开文件夹。请用文件管理器打开。</string>
     <string name="crashlog_pick">选择文件夹</string>
@@ -1801,7 +1806,7 @@
     <string name="padcheck_wait">请按手柄上的任意按钮或推动摇杆。\n（用“关闭”按钮结束）</string>
     <string name="pg_colorFormula_title">LCD 色彩公式</string>
     <string name="pg_colorTone_title">色彩调校</string>
-    <string name="pg_crashLogFolder_title">崩溃日志的保存位置</string>
+    <string name="pg_crashLogFolder_title">崩溃日志</string>
     <string name="pg_imageCredit_summary">卡带标签：geon 的“Game Boy labels”（github.com/geon/gameboy-cartridge-labels），根据真实卡带照片重新制作。封面：libretro thumbnails（github.com/libretro-thumbnails）。点按以打开标签项目页面</string>
     <string name="pg_imageCredit_title">关于图片</string>
     <string name="pg_libraryStyle_title">游戏列表样式</string>
@@ -1862,6 +1867,9 @@
     <string name="sync_conflict_keep_local">保留此设备的</string>
     <string name="sync_conflict_keep_remote">保留同步目标的</string>
     <string name="sync_conflict_later">稍后决定</string>
+    <string name="sync_rename_choice_title">Which game was renamed?</string>
+    <string name="sync_rename_choice_message">A game named “%1$s” appeared, and more than one previous name has the same contents, so the rename could not be followed automatically. Which was the previous name?</string>
+    <string name="sync_rename_choice_none">None of these</string>
     <string name="sync_resolve_failed">无法解决冲突</string>
     <string name="sync_exclude_game">从同步中排除</string>
     <string name="sync_include_game">包含在同步中</string>

@@ -23,6 +23,7 @@
     <string name="rom_rename_invalid">Bu ad kullanılamaz</string>
     <string name="rom_rename_failed">Dosya adı değiştirilemedi</string>
     <string name="rom_rename_shared">Yeniden adlandırılamıyor: başka bir oyun aynı kayıt verilerini paylaşıyor</string>
+    <string name="rom_rename_working">Dosya adı değiştiriliyor…</string>
     <string name="patch_label">Yama: %1$s</string>
     <string name="rom_play">Oyna</string>
     <string name="rom_delete">Sil</string>
@@ -204,7 +205,7 @@
     <string name="battlechip_help">Takılacak çipin numarasını girin</string>
     <string name="menu_memory">Bellek arama</string>
     <string name="menu_game_settings">Oyun ayarları</string>
-    <string name="menu_log">Günlüğü görüntüle</string>
+    <string name="menu_log">Günlük</string>
     <string name="menu_restart_fresh">Yeniden başlat (otomatik durumu sil, pil kaydından aç)</string>
     <string name="restart_fresh_confirm">Çıkışta oluşturulan otomatik durum kaydı silinecek ve oyun sıfırlanacak. Pil kaydınız (oyun içinde kaydettikleriniz) korunur.</string>
     <string name="slot_auto">Otomatik (son çıktığınız yer)</string>
@@ -1512,6 +1513,7 @@
     <string name="pg_updateCheckWifiOnly_summary">Mobil veride denetlenmez; bir sonraki Wi-Fi açılışında denetlenir. Elle denetim her zaman çalışır</string>
     <string name="update_local_build">Bu kopya yerelde derlendi, kendini güncelleyemez</string>
     <string name="update_checking">Güncellemeler denetleniyor…</string>
+    <string name="update_installing">Güncelleme yükleniyor…</string>
     <string name="update_failed">Güncellemeler denetlenemedi: %1$s</string>
     <string name="update_title">Güncelleme var</string>
     <string name="update_ready_title">Güncelleme indirildi</string>
@@ -1625,6 +1627,7 @@
     <string name="other_save_ask_choose">Klasör seç</string>
     <string name="other_save_ask_later">Şimdi değil</string>
     <string name="shell_none">Yok (normal düzen)</string>
+    <string name="shell_follow_global">Genel ayarı kullan</string>
     <string name="shell_pick_title_gb">Cihaz çerçevesi (GB / GBC, dikey)</string>
     <string name="shell_pick_title_gba">Cihaz çerçevesi (GBA, dikey)</string>
     <string name="menu_shell">Cihaz çerçevesi (kaplama)</string>
@@ -1749,6 +1752,8 @@
     <string name="cheat_online_none_for_game">Bu oyun için çevrimiçi hile bulunamadı</string>
     <string name="crashlog_clear">Klasöre kaydetmeyi durdur</string>
     <string name="crashlog_count">Kayıtlar: %1$d</string>
+    <string name="crashlog_summary_fixed">%1$s konumuna kaydedilir (son 20; eskileri silinir)</string>
+    <string name="log_save_dir">Kayıt yeri: %1$s</string>
     <string name="crashlog_open">Klasörü aç</string>
     <string name="crashlog_open_failed">Klasör açılamadı. Bir dosya yöneticisinden açın.</string>
     <string name="crashlog_pick">Klasör seç</string>
@@ -1774,7 +1779,7 @@
     <string name="padcheck_wait">Denetleyicide herhangi bir düğmeye basın veya bir çubuğu hareket ettirin.\n(Kapat düğmesiyle kapatın)</string>
     <string name="pg_colorFormula_title">LCD renk formülü</string>
     <string name="pg_colorTone_title">Renk ayarı</string>
-    <string name="pg_crashLogFolder_title">Çökme kayıtlarının kaydedileceği yer</string>
+    <string name="pg_crashLogFolder_title">Çökme kayıtları</string>
     <string name="pg_imageCredit_summary">Kartuş etiketleri: geon\'un \"Game Boy labels\" projesi (github.com/geon/gameboy-cartridge-labels), gerçek kartuş fotoğraflarından yeniden oluşturuldu. Kutu resimleri: libretro thumbnails (github.com/libretro-thumbnails). Etiket projesinin sayfasını açmak için dokunun</string>
     <string name="pg_imageCredit_title">Görseller hakkında</string>
     <string name="pg_libraryStyle_title">Oyun listesi görünümü</string>
@@ -1837,6 +1842,9 @@
     <string name="sync_conflict_keep_local">Bu cihazınkini tut</string>
     <string name="sync_conflict_keep_remote">Senkronizasyon hedefindekini tut</string>
     <string name="sync_conflict_later">Daha sonra karar ver</string>
+    <string name="sync_rename_choice_title">Which game was renamed?</string>
+    <string name="sync_rename_choice_message">A game named “%1$s” appeared, and more than one previous name has the same contents, so the rename could not be followed automatically. Which was the previous name?</string>
+    <string name="sync_rename_choice_none">None of these</string>
     <string name="sync_resolve_failed">Çakışma çözülemedi</string>
     <string name="sync_exclude_game">Senkronizasyondan hariç tut</string>
     <string name="sync_include_game">Senkronizasyona dahil et</string>

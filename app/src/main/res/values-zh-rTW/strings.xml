@@ -24,6 +24,7 @@
     <string name="rom_rename_invalid">不能使用該名稱</string>
     <string name="rom_rename_failed">無法更改檔案名稱</string>
     <string name="rom_rename_shared">與另一個遊戲共用存檔資料，無法重新命名</string>
+    <string name="rom_rename_working">正在更改檔案名稱…</string>
     <string name="patch_label">修正檔：%1$s</string>
 
     <string name="rom_play">開始遊玩</string>
@@ -221,7 +222,7 @@
     <string name="battlechip_help">請輸入要插入的晶片編號</string>
     <string name="menu_memory">記憶體搜尋</string>
     <string name="menu_game_settings">此遊戲的設定</string>
-    <string name="menu_log">查看記錄</string>
+    <string name="menu_log">記錄</string>
     <string name="menu_restart_fresh">從頭開始（刪除自動即時存檔，從電池存檔開始）</string>
     <string name="restart_fresh_confirm">將刪除結束時的自動即時存檔並重設。電池存檔（在遊戲內儲存的內容）會保留。</string>
     <string name="slot_auto">自動（上次結束的位置）</string>
@@ -1540,6 +1541,7 @@
     <string name="pg_updateCheckWifiOnly_summary">使用行動數據時不檢查，下次在 Wi-Fi 下啟動時再檢查。手動檢查不受限制</string>
     <string name="update_local_build">這是本機建置的版本，無法自動更新</string>
     <string name="update_checking">正在檢查更新…</string>
+    <string name="update_installing">正在安裝更新…</string>
     <string name="update_failed">無法檢查更新：%1$s</string>
     <string name="update_title">有可用的更新</string>
     <string name="update_ready_title">更新已下載</string>
@@ -1653,6 +1655,7 @@
     <string name="other_save_ask_choose">選擇資料夾</string>
     <string name="other_save_ask_later">暫不</string>
     <string name="shell_none">無（一般版面）</string>
+    <string name="shell_follow_global">使用全域設定</string>
     <string name="shell_pick_title_gb">機身外框（GB / GBC，直向）</string>
     <string name="shell_pick_title_gba">機身外框（GBA，直向）</string>
     <string name="menu_shell">機身外框（外觀）</string>
@@ -1777,6 +1780,8 @@
     <string name="cheat_online_none_for_game">網路上找不到這款遊戲的作弊碼</string>
     <string name="crashlog_clear">停止儲存到資料夾</string>
     <string name="crashlog_count">記錄：%1$d</string>
+    <string name="crashlog_summary_fixed">保存在 %1$s（最多保留最新 20 個，舊的會刪除）</string>
+    <string name="log_save_dir">儲存位置：%1$s</string>
     <string name="crashlog_open">開啟資料夾</string>
     <string name="crashlog_open_failed">無法開啟資料夾。請用檔案管理工具開啟。</string>
     <string name="crashlog_pick">選擇資料夾</string>
@@ -1802,7 +1807,7 @@
     <string name="padcheck_wait">請按控制器上的任意按鈕或推動搖桿。\n（用「關閉」按鈕結束）</string>
     <string name="pg_colorFormula_title">LCD 色彩公式</string>
     <string name="pg_colorTone_title">色彩調校</string>
-    <string name="pg_crashLogFolder_title">當機記錄的儲存位置</string>
+    <string name="pg_crashLogFolder_title">當機記錄</string>
     <string name="pg_imageCredit_summary">卡匣標籤：geon 的「Game Boy labels」（github.com/geon/gameboy-cartridge-labels），依真實卡匣照片重新製作。封面：libretro thumbnails（github.com/libretro-thumbnails）。輕觸以開啟標籤專案頁面</string>
     <string name="pg_imageCredit_title">關於圖片</string>
     <string name="pg_libraryStyle_title">遊戲清單樣式</string>
@@ -1863,6 +1868,9 @@
     <string name="sync_conflict_keep_local">保留此裝置的</string>
     <string name="sync_conflict_keep_remote">保留同步目標的</string>
     <string name="sync_conflict_later">稍後決定</string>
+    <string name="sync_rename_choice_title">Which game was renamed?</string>
+    <string name="sync_rename_choice_message">A game named “%1$s” appeared, and more than one previous name has the same contents, so the rename could not be followed automatically. Which was the previous name?</string>
+    <string name="sync_rename_choice_none">None of these</string>
     <string name="sync_resolve_failed">無法解決衝突</string>
     <string name="sync_exclude_game">從同步中排除</string>
     <string name="sync_include_game">包含在同步中</string>

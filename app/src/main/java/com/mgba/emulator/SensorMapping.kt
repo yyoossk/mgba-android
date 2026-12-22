@@ -244,6 +244,30 @@ object SensorMapping {
      *  ゲインは [KIRBY_LIMIT] / この値 = 224 カウント（sin 1.0 あたり）になる */
     const val KIRBY_PHONE_FULL_SCALE_SIN = 1.0f
 
+    /** スマホ用経路の通常時の上限（供給の大きさ √(cx²+cy²) の丸め先）。
+     *  実機カートリッジの面内2軸センサーは、純粋な傾けでは重力の面内成分しか
+     *  測れないため、大きさは 1g 分（[KIRBY_COUNTS_PER_G] = 112）を決して超えない。
+     *  超えるのは本体をはじいたときの直線加速度が加わる場合だけであり、その形に
+     *  寄せるための上限（調査: ~/workspace/.mgba-kirby-jump/report.md §1.1・§5 案3。
+     *  ユーザー決定 2026-12-22「通常は実機並み（最大112）に抑え、はじいた時だけ
+     *  大きく出す」）。強さの基本（30° で 112）は [KIRBY_PHONE_FULL_SCALE_SIN] の
+     *  側で変えず、上限の扱いだけをここで変える */
+    const val KIRBY_PHONE_NORMAL_LIMIT = 112
+
+    /** はじき判定のしきい値: 加速度の大きさ |a| が中立ベクトルの長さ（静止時の
+     *  重力の大きさ）からこの割合以上外れたら「はじき」とみなす。
+     *  根拠（中立 ≈ (0, 8.9, 3.8) m/s² の実機姿勢で計算）: 純粋な傾けでは |a| は
+     *  重力の大きさのまま（割合 0）で、画面法線方向のタップ衝撃は 3 m/s² で 0.16、
+     *  5 m/s² で 0.29、7 m/s² でも 0.44 に留まる。一方、本体をはじく操作
+     *  （(0, +8, +5) m/s² 級の直線加速度）では 0.68〜0.96 になる。0.5 は
+     *  タップ側の最大（0.44）と はじき側の最小（0.68）の間に置く */
+    const val KIRBY_PHONE_FLICK_DEV_RATIO = 0.5f
+
+    /** はじき判定が開いたままになるサンプル数。登録周期 20000µs（50Hz）で
+     *  約160ミリ秒。はじきの加速度の山が過ぎた直後の回転（カウントが大きくなる
+     *  側）まで上限を開いたままにするための保持で、単発の山だけで閉じないようにする */
+    const val KIRBY_PHONE_FLICK_HOLD_SAMPLES = 8
+
     /**
      * 表示枠への3軸付け替え（Android 標準の remapCoordinateSystem と等価な回転のみの表）。
      * 入力は端末座標の加速度 (x, y, z)、出力は表示枠（画面右・画面上・画面の外向き）の3成分。
@@ -275,6 +299,14 @@ object SensorMapping {
      * 中立の定義はユーザーの指定どおり: 開始時の姿勢（遊び始めの合図の直前までの
      * 平均）をその回の中心として固定し、保存しない。固定の合図と保留の意味は
      * [CentreAverage] と同じ。固定前は中立が無いため (0, 0) を供給する。
+     * 供給の大きさは通常 [KIRBY_PHONE_NORMAL_LIMIT]（112）までに丸める。この経路は
+     * 方向だけを使うため、そのままでは通常の傾けでも実機の傾け上限を超え続け、
+     * 画面法線方向の衝撃まで前後の急変に変えていた（勝手にジャンプする症状。
+     * ~/workspace/.mgba-kirby-jump/report.md）。実機で上限を超えるのは本体を
+     * はじいたときだけなので、加速度の大きさが静止時の重力から大きく外れた
+     * 間（はじき判定、[KIRBY_PHONE_FLICK_DEV_RATIO]）だけ上限を [KIRBY_LIMIT]
+     * （224）まで開く。タップ衝撃では |a| の外れがしきい値に届かないため、
+     * 判定はタップでは発火しない。
      * AYN Thor では使わない（呼び出し側が端末で分ける。Thor は従来経路のまま）。
      */
     class KirbyPhoneTilt {
@@ -300,6 +332,8 @@ object SensorMapping {
         private var sumZ = 0f
         private var freezePending = false
         private var lastCounts: Pair<Int, Int> = 0 to 0
+        /** はじき判定の保持の残りサンプル数。0 より大きい間は上限が開いている */
+        private var flickHold = 0
 
         fun reset() {
             neutralX = 0f
@@ -313,6 +347,7 @@ object SensorMapping {
             sumZ = 0f
             freezePending = false
             lastCounts = 0 to 0
+            flickHold = 0
         }
 
         /** サンプルを1つリングへ入れる。保留中の固定が窓の満ちで完了した瞬間だけ true を返す */
@@ -398,8 +433,28 @@ object SensorMapping {
             val gain = KIRBY_LIMIT / KIRBY_PHONE_FULL_SCALE_SIN
             val sinLR = gx * rx + gy * ry + gz * rz
             val sinFB = gx * fx + gy * fy + gz * fz
-            val cx = (KIRBY_PHONE_SIGN_X * gain * sinLR).toInt().coerceIn(-KIRBY_LIMIT, KIRBY_LIMIT)
-            val cy = (KIRBY_PHONE_SIGN_Y * gain * sinFB).toInt().coerceIn(-KIRBY_LIMIT, KIRBY_LIMIT)
+            var vx = KIRBY_PHONE_SIGN_X * gain * sinLR
+            var vy = KIRBY_PHONE_SIGN_Y * gain * sinFB
+            // はじき判定: |a|（= gLen）が中立の長さ（= nLen、静止時の重力）から
+            // 大きく外れたら開き、少しの間開いたままにする。純粋な傾けでは
+            // |a| は変わらないため開かず、タップ衝撃（画面法線方向）でも
+            // 外れがしきい値に届かない（定数の注記に計算値）
+            if (kotlin.math.abs(gLen - nLen) >= KIRBY_PHONE_FLICK_DEV_RATIO * nLen) {
+                flickHold = KIRBY_PHONE_FLICK_HOLD_SAMPLES
+            } else if (flickHold > 0) {
+                flickHold--
+            }
+            // 大きさの丸め: 通常は実機の傾け上限（112）まで。はじきの間だけ
+            // 全範囲（224）まで開く。丸めは方向を保ったまま比例で縮める
+            val cap = if (flickHold > 0) KIRBY_LIMIT else KIRBY_PHONE_NORMAL_LIMIT
+            val mag = kotlin.math.sqrt(vx * vx + vy * vy)
+            if (mag > cap) {
+                val scale = cap / mag
+                vx *= scale
+                vy *= scale
+            }
+            val cx = vx.toInt().coerceIn(-KIRBY_LIMIT, KIRBY_LIMIT)
+            val cy = vy.toInt().coerceIn(-KIRBY_LIMIT, KIRBY_LIMIT)
             lastCounts = cx to cy
             return lastCounts
         }

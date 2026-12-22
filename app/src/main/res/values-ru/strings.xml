@@ -23,6 +23,7 @@
     <string name="rom_rename_invalid">Это имя нельзя использовать</string>
     <string name="rom_rename_failed">Не удалось изменить имя файла</string>
     <string name="rom_rename_shared">Нельзя переименовать: другая игра использует те же данные сохранения</string>
+    <string name="rom_rename_working">Изменение имени файла…</string>
     <string name="patch_label">Патч: %1$s</string>
     <string name="rom_play">Играть</string>
     <string name="rom_delete">Удалить</string>
@@ -1512,6 +1513,7 @@
     <string name="pg_updateCheckWifiOnly_summary">При мобильном интернете проверка откладывается до следующего запуска по Wi-Fi. Вручную можно проверить всегда</string>
     <string name="update_local_build">Эта копия собрана локально и не может обновляться сама</string>
     <string name="update_checking">Проверка обновлений…</string>
+    <string name="update_installing">Установка обновления…</string>
     <string name="update_failed">Не удалось проверить обновления: %1$s</string>
     <string name="update_title">Доступно обновление</string>
     <string name="update_ready_title">Обновление загружено</string>
@@ -1625,6 +1627,7 @@
     <string name="other_save_ask_choose">Выбрать папку</string>
     <string name="other_save_ask_later">Не сейчас</string>
     <string name="shell_none">Нет (обычный вид)</string>
+    <string name="shell_follow_global">Использовать общую настройку</string>
     <string name="shell_pick_title_gb">Рамка корпуса (GB / GBC, портрет)</string>
     <string name="shell_pick_title_gba">Рамка корпуса (GBA, портрет)</string>
     <string name="menu_shell">Рамка корпуса (скин)</string>
@@ -1749,6 +1752,8 @@
     <string name="cheat_online_none_for_game">Для этой игры читы в сети не найдены</string>
     <string name="crashlog_clear">Больше не сохранять в папку</string>
     <string name="crashlog_count">Журналы: %1$d</string>
+    <string name="crashlog_summary_fixed">Сохраняется в %1$s (последние 20; старые удаляются)</string>
+    <string name="log_save_dir">Место сохранения: %1$s</string>
     <string name="crashlog_open">Открыть папку</string>
     <string name="crashlog_open_failed">Не удалось открыть папку. Откройте её в файловом менеджере.</string>
     <string name="crashlog_pick">Выбрать папку</string>
@@ -1774,7 +1779,7 @@
     <string name="padcheck_wait">Нажмите любую кнопку или отклоните стик контроллера.\n(Закрыть — кнопкой «Закрыть»)</string>
     <string name="pg_colorFormula_title">Формула цвета ЖК</string>
     <string name="pg_colorTone_title">Обработка цвета</string>
-    <string name="pg_crashLogFolder_title">Куда сохранять журналы сбоев</string>
+    <string name="pg_crashLogFolder_title">Журналы сбоев</string>
     <string name="pg_imageCredit_summary">Наклейки картриджей: «Game Boy labels» от geon (github.com/geon/gameboy-cartridge-labels), воссозданы по фотографиям настоящих картриджей. Обложки: libretro thumbnails (github.com/libretro-thumbnails). Нажмите, чтобы открыть страницу проекта наклеек</string>
     <string name="pg_imageCredit_title">Об изображениях</string>
     <string name="pg_libraryStyle_title">Вид списка игр</string>
@@ -1837,6 +1842,9 @@
     <string name="sync_conflict_keep_local">Оставить с этого устройства</string>
     <string name="sync_conflict_keep_remote">Оставить с другой стороны</string>
     <string name="sync_conflict_later">Решить позже</string>
+    <string name="sync_rename_choice_title">Which game was renamed?</string>
+    <string name="sync_rename_choice_message">A game named “%1$s” appeared, and more than one previous name has the same contents, so the rename could not be followed automatically. Which was the previous name?</string>
+    <string name="sync_rename_choice_none">None of these</string>
     <string name="sync_resolve_failed">Не удалось разрешить конфликт</string>
     <string name="sync_exclude_game">Исключить из синхронизации</string>
     <string name="sync_include_game">Включить в синхронизацию</string>

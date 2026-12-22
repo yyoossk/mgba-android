@@ -23,6 +23,7 @@
     <string name="rom_rename_invalid">यह नाम इस्तेमाल नहीं किया जा सकता</string>
     <string name="rom_rename_failed">फ़ाइल का नाम नहीं बदला जा सका</string>
     <string name="rom_rename_shared">नाम नहीं बदला जा सकता: एक अन्य गेम वही सेव डेटा साझा करता है</string>
+    <string name="rom_rename_working">फ़ाइल का नाम बदला जा रहा है…</string>
     <string name="patch_label">पैच: %1$s</string>
     <string name="rom_play">खेलें</string>
     <string name="rom_delete">हटाएँ</string>
@@ -204,7 +205,7 @@
     <string name="battlechip_help">लगाने वाली चिप का नंबर डालें</string>
     <string name="menu_memory">मेमोरी खोज</string>
     <string name="menu_game_settings">गेम सेटिंग्स</string>
-    <string name="menu_log">लॉग देखें</string>
+    <string name="menu_log">लॉग</string>
     <string name="menu_restart_fresh">फिर से शुरू करें (ऑटो स्टेट हटाकर बैटरी सेव से चालू करें)</string>
     <string name="restart_fresh_confirm">बाहर निकलते समय बना ऑटो सेव स्टेट हट जाएगा और गेम रीसेट होगा। आपका बैटरी सेव (गेम में किया गया सेव) रखा जाएगा।</string>
     <string name="slot_auto">ऑटो (जहाँ आखिरी बार छोड़ा था)</string>
@@ -1512,6 +1513,7 @@
     <string name="pg_updateCheckWifiOnly_summary">मोबाइल डेटा पर जाँच अगले Wi-Fi पर शुरू होने तक रुकती है। हाथ से जाँच हमेशा की जा सकती है</string>
     <string name="update_local_build">यह प्रति स्थानीय रूप से बनी है, इसलिए खुद अपडेट नहीं हो सकती</string>
     <string name="update_checking">अपडेट जाँचे जा रहे हैं…</string>
+    <string name="update_installing">अपडेट इंस्टॉल किए जा रहे हैं…</string>
     <string name="update_failed">अपडेट जाँच नहीं सके: %1$s</string>
     <string name="update_title">अपडेट उपलब्ध है</string>
     <string name="update_ready_title">अपडेट डाउनलोड हो गया</string>
@@ -1625,6 +1627,7 @@
     <string name="other_save_ask_choose">फ़ोल्डर चुनें</string>
     <string name="other_save_ask_later">अभी नहीं</string>
     <string name="shell_none">कोई नहीं (सामान्य लेआउट)</string>
+    <string name="shell_follow_global">वैश्विक सेटिंग का उपयोग करें</string>
     <string name="shell_pick_title_gb">डिवाइस फ़्रेम (GB / GBC, पोर्ट्रेट)</string>
     <string name="shell_pick_title_gba">डिवाइस फ़्रेम (GBA, पोर्ट्रेट)</string>
     <string name="menu_shell">डिवाइस फ़्रेम (स्किन)</string>
@@ -1749,6 +1752,8 @@
     <string name="cheat_online_none_for_game">इस गेम के लिए ऑनलाइन कोई चीट नहीं मिली</string>
     <string name="crashlog_clear">फ़ोल्डर में सहेजना बंद करें</string>
     <string name="crashlog_count">लॉग: %1$d</string>
+    <string name="crashlog_summary_fixed">%1$s में सहेजा जाता है (नवीनतम 20; पुराने हटा दिए जाते हैं)</string>
+    <string name="log_save_dir">सहेजने का स्थान: %1$s</string>
     <string name="crashlog_open">फ़ोल्डर खोलें</string>
     <string name="crashlog_open_failed">फ़ोल्डर नहीं खुल सका। इसे फ़ाइल मैनेजर से खोलें।</string>
     <string name="crashlog_pick">फ़ोल्डर चुनें</string>
@@ -1774,7 +1779,7 @@
     <string name="padcheck_wait">कंट्रोलर का कोई बटन दबाएँ या स्टिक हिलाएँ।\n(बंद करें बटन से बंद करें)</string>
     <string name="pg_colorFormula_title">LCD रंग सूत्र</string>
     <string name="pg_colorTone_title">रंग फ़िनिश</string>
-    <string name="pg_crashLogFolder_title">क्रैश लॉग कहाँ सहेजें</string>
+    <string name="pg_crashLogFolder_title">क्रैश लॉग</string>
     <string name="pg_imageCredit_summary">कार्ट्रिज लेबल: geon का \"Game Boy labels\" (github.com/geon/gameboy-cartridge-labels), असली कार्ट्रिज की तस्वीरों से दोबारा बनाए गए। बॉक्स आर्ट: libretro thumbnails (github.com/libretro-thumbnails)। लेबल प्रोजेक्ट पेज खोलने के लिए टैप करें</string>
     <string name="pg_imageCredit_title">छवियों के बारे में</string>
     <string name="pg_libraryStyle_title">गेम सूची की शैली</string>
@@ -1837,6 +1842,9 @@
     <string name="sync_conflict_keep_local">इस डिवाइस वाला रखें</string>
     <string name="sync_conflict_keep_remote">सिंक गंतव्य वाला रखें</string>
     <string name="sync_conflict_later">बाद में तय करें</string>
+    <string name="sync_rename_choice_title">Which game was renamed?</string>
+    <string name="sync_rename_choice_message">A game named “%1$s” appeared, and more than one previous name has the same contents, so the rename could not be followed automatically. Which was the previous name?</string>
+    <string name="sync_rename_choice_none">None of these</string>
     <string name="sync_resolve_failed">विरोध का समाधान नहीं हो सका</string>
     <string name="sync_exclude_game">सिंक से बाहर रखें</string>
     <string name="sync_include_game">सिंक में शामिल करें</string>

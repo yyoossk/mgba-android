@@ -23,6 +23,7 @@
     <string name="rom_rename_invalid">Цю назву не можна використовувати</string>
     <string name="rom_rename_failed">Не вдалося змінити назву файлу</string>
     <string name="rom_rename_shared">Не можна перейменувати: інша гра використовує ті самі дані збереження</string>
+    <string name="rom_rename_working">Зміна імені файлу…</string>
     <string name="patch_label">Патч: %1$s</string>
     <string name="rom_play">Грати</string>
     <string name="rom_delete">Видалити</string>
@@ -204,7 +205,7 @@
     <string name="battlechip_help">Введіть номер чипа, який вставити</string>
     <string name="menu_memory">Пошук у пам\'яті</string>
     <string name="menu_game_settings">Налаштування гри</string>
-    <string name="menu_log">Переглянути журнал</string>
+    <string name="menu_log">Журнал</string>
     <string name="menu_restart_fresh">Перезапуск (видалити автостан, запуск зі збереження гри)</string>
     <string name="restart_fresh_confirm">Автоматичний стан, створений під час виходу, буде видалено, а гру скинуто. Збереження гри (те, що ви зберегли в самій грі) залишиться.</string>
     <string name="slot_auto">Авто (де ви востаннє вийшли)</string>
@@ -1512,6 +1513,7 @@
     <string name="pg_updateCheckWifiOnly_summary">Через мобільний інтернет перевірка відкладається до наступного запуску через Wi-Fi. Вручну можна перевірити завжди</string>
     <string name="update_local_build">Цю копію зібрано локально, вона не може оновлюватися сама</string>
     <string name="update_checking">Перевірка оновлень…</string>
+    <string name="update_installing">Встановлення оновлення…</string>
     <string name="update_failed">Не вдалося перевірити оновлення: %1$s</string>
     <string name="update_title">Доступне оновлення</string>
     <string name="update_ready_title">Оновлення завантажено</string>
@@ -1625,6 +1627,7 @@
     <string name="other_save_ask_choose">Вибрати теку</string>
     <string name="other_save_ask_later">Не зараз</string>
     <string name="shell_none">Немає (звичайний вигляд)</string>
+    <string name="shell_follow_global">Використовувати загальне налаштування</string>
     <string name="shell_pick_title_gb">Рамка корпусу (GB / GBC, портрет)</string>
     <string name="shell_pick_title_gba">Рамка корпусу (GBA, портрет)</string>
     <string name="menu_shell">Рамка корпусу (скін)</string>
@@ -1749,6 +1752,8 @@
     <string name="cheat_online_none_for_game">Для цієї гри чити в мережі не знайдено</string>
     <string name="crashlog_clear">Більше не зберігати в папку</string>
     <string name="crashlog_count">Журнали: %1$d</string>
+    <string name="crashlog_summary_fixed">Зберігається в %1$s (останні 20; старі видаляються)</string>
+    <string name="log_save_dir">Місце збереження: %1$s</string>
     <string name="crashlog_open">Відкрити папку</string>
     <string name="crashlog_open_failed">Не вдалося відкрити папку. Відкрийте її у файловому менеджері.</string>
     <string name="crashlog_pick">Вибрати папку</string>
@@ -1774,7 +1779,7 @@
     <string name="padcheck_wait">Натисніть будь-яку кнопку або відхиліть стік контролера.\n(Закрити — кнопкою «Закрити»)</string>
     <string name="pg_colorFormula_title">Формула кольору РК</string>
     <string name="pg_colorTone_title">Обробка кольору</string>
-    <string name="pg_crashLogFolder_title">Куди зберігати журнали збоїв</string>
+    <string name="pg_crashLogFolder_title">Журнали збоїв</string>
     <string name="pg_imageCredit_summary">Наліпки картриджів: «Game Boy labels» від geon (github.com/geon/gameboy-cartridge-labels), відтворені за фото справжніх картриджів. Обкладинки: libretro thumbnails (github.com/libretro-thumbnails). Торкніться, щоб відкрити сторінку проєкту наліпок</string>
     <string name="pg_imageCredit_title">Про зображення</string>
     <string name="pg_libraryStyle_title">Вигляд списку ігор</string>
@@ -1837,6 +1842,9 @@
     <string name="sync_conflict_keep_local">Залишити з цього пристрою</string>
     <string name="sync_conflict_keep_remote">Залишити з іншого боку</string>
     <string name="sync_conflict_later">Вирішити пізніше</string>
+    <string name="sync_rename_choice_title">Which game was renamed?</string>
+    <string name="sync_rename_choice_message">A game named “%1$s” appeared, and more than one previous name has the same contents, so the rename could not be followed automatically. Which was the previous name?</string>
+    <string name="sync_rename_choice_none">None of these</string>
     <string name="sync_resolve_failed">Не вдалося розв\'язати конфлікт</string>
     <string name="sync_exclude_game">Виключити із синхронізації</string>
     <string name="sync_include_game">Включити в синхронізацію</string>

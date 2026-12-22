@@ -593,6 +593,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** 歯車メニューの「スキン」から読み込む（設定画面の shellImport・shellImportFolder と同じ） */
+    private val pickShellFileMenu = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) SkinMenu.import(this, { ShellImport.importFile(it, uri) })
+    }
+    private val pickShellFolderMenu = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) SkinMenu.import(this, { ShellImport.importFolder(it, uri) })
+    }
+
     /** 個別メニューの「セーブデータ」の直接取り込み（ファイル選びの結果は SaveDataUi へ渡す） */
     private var pendingSaveData: SaveDataUi? = null
     private val pickSaveDirectMenu = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -735,10 +743,68 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    /**
+     * 上の帯の地を画面幅いっぱいに広げ、中身の位置は従来と全く同じに保つ。
+     * 以前は土台（CoordinatorLayout）の fitsSystemWindows が、システムの余白
+     * （上＝ステータスバー、横向きでは左＝画面の切り欠き・右＝ナビゲーション
+     * バー、下＝ナビゲーションバー）を内容全体の余白として効かせていたため、
+     * 横向きでは帯の地（AppBarLayout の背景）が左右の余白の分だけ短くなって
+     * いた。窓を端まで使う形に変え、余白は部品ごとに振り分ける：上は土台の
+     * 余白で受ける（帯の開始位置は従来どおりバーの下で、その上の地の色も
+     * 従来どおり）、帯は左右の余白を内側の余白として受けて地だけ幅いっぱいに
+     * 広げ、一覧・ボックス表示・追加ボタン・空表示は左右と下の余白を自前の
+     * 余白／縁として受け、中身の位置を従来と一致させる。
+     */
+    private fun setupBandInsets() {
+        val root = findViewById<View>(R.id.list).parent as ViewGroup
+        val appBar = findViewById<View>(R.id.toolbar).parent as View
+        val list = findViewById<RecyclerView>(R.id.list)
+        val box = findViewById<View>(R.id.box_menu)
+        val fab = findViewById<View>(R.id.add)
+        val empty = findViewById<View>(R.id.empty)
+        val baseListBottom = list.paddingBottom
+        val fabLp = fab.layoutParams as ViewGroup.MarginLayoutParams
+        val baseFabEnd = fabLp.marginEnd
+        val baseFabBottom = fabLp.bottomMargin
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            val ins = insets.getInsets(
+                androidx.core.view.WindowInsetsCompat.Type.systemBars() or
+                    androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+            root.setPadding(0, ins.top, 0, 0)
+            appBar.setPadding(ins.left, 0, ins.right, 0)
+            list.setPadding(ins.left, list.paddingTop, ins.right, baseListBottom + ins.bottom)
+            // 左右の縁は物理方向で合わせる（余白は画面の端からの量なので、
+            // 右から読む言語でも端と余白の対応が入れ替わらないように）
+            (box.layoutParams as ViewGroup.MarginLayoutParams).let { lp ->
+                lp.leftMargin = ins.left
+                lp.rightMargin = ins.right
+                lp.bottomMargin = ins.bottom
+                box.layoutParams = lp
+            }
+            (empty.layoutParams as ViewGroup.MarginLayoutParams).let { lp ->
+                lp.leftMargin = ins.left
+                lp.rightMargin = ins.right
+                empty.layoutParams = lp
+            }
+            // 追加ボタンは末端（end）寄せ：末端が物理のどちら側かは文字の
+            // 方向で決まるため、その側の余白を足す
+            val fabInset = if (fab.layoutDirection == View.LAYOUT_DIRECTION_RTL) ins.left else ins.right
+            fabLp.marginEnd = baseFabEnd + fabInset
+            fabLp.bottomMargin = baseFabBottom + ins.bottom
+            fab.layoutParams = fabLp
+            insets
+        }
+        androidx.core.view.ViewCompat.requestApplyInsets(root)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         OledBlack.apply(this) // 有機EL の本当の黒（夜の面だけ・setContentView より前）
+        // 窓は端まで使う（帯の地を幅いっぱいに広げるため）。システムの余白の
+        // 振り分けは setupBandInsets が引き取る
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
+        setupBandInsets()
         showUserDataMovedNotice()
         squareUi = SquareUi.isNearSquare(this)
         setSupportActionBar(findViewById(R.id.toolbar))
@@ -996,6 +1062,9 @@ class MainActivity : AppCompatActivity() {
         // 同期の競合が残っていたら、ライブラリが出たこのタイミングで選んでもらう（項目1）
         // 起動の途中では出さない（launchInFlight の説明参照。次の前面化で出す）
         if (!launchInFlight) SyncUi.presentConflictsIfAny(this)
+        // 名前変更の候補（以前の名前が複数あって自動で決められなかった分）が
+        // 残っていたら、ライブラリが出たこのタイミングで選んでもらう（項目3）
+        if (!launchInFlight) SyncUi.presentRenameChoicesIfAny(this)
         // アプリの新しい版：一覧へ戻ったときも確かめる（singleTask なので、起動し直しでは
         // onCreate が回らず、従来は冷たい起動でしか確かめていなかった。間隔と実行中の門番は Updater 側）
         runCatching { Updater.checkIfDue(this) }
@@ -1701,6 +1770,7 @@ class MainActivity : AppCompatActivity() {
             R.id.action_backup_import -> showBackupImport()
             R.id.action_boot_test -> runBootTest()
             R.id.action_save_sync -> showSaveSync()
+            R.id.action_skin -> SkinMenu.showGlobal(this, { pickShellFileMenu.launch(arrayOf("*/*")) }, { pickShellFolderMenu.launch(null) })
             R.id.action_settings -> openGlobalSettings()
             R.id.action_update_check -> Updater.checkNow(this) // 今すぐ新しい版を確かめる（歯車メニュー。設定の中の項目と同じ）
             R.id.action_log -> LogDialog.show(this)
@@ -1884,6 +1954,10 @@ class MainActivity : AppCompatActivity() {
     }
     private val boxQueued = HashSet<String>()
 
+    /** boxQueued を積んだ時点の索引の世代（RepoArt.indexEpoch）。索引が取り直されて
+     * 世代が変わっていたら、積んだ分を戻して振り分けから判定し直す */
+    private var boxQueuedEpoch = -1L
+
     /*
      * v1.13.1：画像が届くたびに一覧全部を描き直していて、画面がちかちかし、一瞬かくついていた。
      * 届いたものを少しためて（0.8 秒）、その行・その棚の絵だけ描き直す
@@ -1920,6 +1994,15 @@ class MainActivity : AppCompatActivity() {
         // 有無で片側だけ消し損ねるため）、取得側の先頭の分岐で「今の画像がその項目か」を
         // 判定させないと直らない。仕事側で振り分けるので、対象でないゲームは
         // 索引の照合だけで終わり、取得の順番・保存先・選ばれる画像は従来と全く同じ
+        // 索引が取り直されて中身が変わっていたら、前に仕事に出した分も戻して
+        // 振り分けから判定し直す（古い索引では当たらなかったロムハック項目が、
+        // 新しい索引では当たることがある。この実例の中では 1 回だけという一回性のままでは、
+        // 索引の写しが古い間に仕事に出たゲームは二度と判定されなかった）
+        val epoch = RepoArt.indexEpoch()
+        if (epoch != boxQueuedEpoch) {
+            boxQueuedEpoch = epoch
+            boxQueued.clear()
+        }
         val todo = roms.filter { it.name !in boxQueued }
         if (todo.isEmpty()) return
         boxQueued += todo.map { it.name }
@@ -2218,6 +2301,7 @@ class MainActivity : AppCompatActivity() {
             13 -> showBackupImport() // バックアップから戻す
             14 -> runBootTest() // 全部のゲームを起動して確かめる
             15 -> showSaveSync() // セーブをパソコンと共有
+            26 -> SkinMenu.showGlobal(this, { pickShellFileMenu.launch(arrayOf("*/*")) }, { pickShellFolderMenu.launch(null) }) // スキン（設定のスキン項目を全て出す）
             16 -> LogDialog.show(this) // ログを見る
             17 -> showAbout() // このアプリについて
             23 -> Updater.checkNow(this) // 今すぐ新しい版を確かめる（歯車メニュー。設定の中の項目と同じ）
@@ -2261,12 +2345,33 @@ class MainActivity : AppCompatActivity() {
         toolbar.addView(v, 0, lp)
     }
 
+    /**
+     * スマホ（AYN Thor 以外）では、ボックスアートメニューを開いている間は常に横向き表示にする
+     * （端末を縦に持っても横向きのまま）。ボックスでなくなったら元の向きの扱い
+     * （未指定＝manifest に指定が無い従来の状態）に戻す。
+     * AYN Thor では向きに一切触らない（2画面表示など現状維持）。
+     * 横向きの左右はセンサーで切り替わる（ゲーム中の「横向き」設定と同じ
+     * SCREEN_ORIENTATION_SENSOR_LANDSCAPE）。設定画面などの別画面やゲーム中の向きには波及しない
+     * （requestedOrientation はこの画面だけの指定）。
+     * 呼び出しは表示切替の唯一の経路 applyViewMode からだけ。起動・作り直し（onCreate）、
+     * 設定で表示を変えて戻ったとき（onResume）、歯車・表示モードの切替、棚からの切替の
+     * 全てがここを通る。ゲームや設定から戻ったときは指定がこの画面に残っているので固定は続き、
+     * 作り直された場合は onCreate の applyViewMode で掛け直される。
+     */
+    private fun applyBoxOrientation(boxShown: Boolean) {
+        if (MenuKeys.isAynThor()) return
+        val want = if (boxShown) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        if (requestedOrientation != want) requestedOrientation = want
+    }
+
     private fun applyViewMode() {
         // 複数選択はシンプルな一覧だけのものなので、ほかの見た目へ切り替わるときは終わる
         if (selecting && (boxMode() || cartMode())) exitSelectionMode()
         // カートリッジ表示は 3D の棚（別の画面）だけ。後ろはいつもシンプルな一覧
         val in3d = cart3dMode()
         val box = boxMode()
+        applyBoxOrientation(box && !in3d)
         if (in3d && !startupPending) openCart3d() // 起動直後の権限・ボタン合わせが終わってから開く
         // 3D の棚のときは、後ろのシンプルな一覧を見せない（設定やゲームの追加のダイアログ、遊び終わったあとも、
         // シンプルな一覧に戻ったように見えていた）。棚と同じ色の無地にする。
@@ -2541,7 +2646,7 @@ class MainActivity : AppCompatActivity() {
      */
     private fun showRomMenu(entry: RomStore.RomEntry, origin: String) {
         // 並び（利用者の指定）: 遊ぶ／このゲームの設定／チート／お気に入り／コレクション／メモ／表示名／
-        // ボックスアート／通信プレイ／ROM を調べる／ホーム画面に追加／削除。
+        // ボックスアート／スキン／通信プレイ／ROM を調べる／ホーム画面に追加／削除。
         // ボックスアートと通信プレイは、中の項目を第2のダイアログにまとめたグループ項目。
         val items = ArrayList<Pair<String, () -> Unit>>()
         items += getString(R.string.rom_play) to { launch(entry) }
@@ -2584,6 +2689,7 @@ class MainActivity : AppCompatActivity() {
         items += titleLabel(entry.name) to { editTitle(entry) }
         items += getString(R.string.rom_rename) to { renameRom(entry) }
         items += getString(R.string.rom_boxart_group) to { showBoxArtMenu(entry) }
+        items += getString(R.string.menu_shell) to { SkinMenu.showForGame(this, store, entry) }
         items += getString(R.string.net_title) to { showNetMenu(entry) }
         items += getString(R.string.rom_check) to { checkRom(entry) }
         items += getString(R.string.rom_shortcut) to {
@@ -2684,9 +2790,13 @@ class MainActivity : AppCompatActivity() {
             .setView(input)
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val newBase = input.text.toString()
+                // 付け替えの間は処理中の表示を出す（無いと画面が止まって見える）
+                val busyDlg = RomRename.showBusy(this)
+                busyDlg?.setOnDismissListener { noteChildClosed() }
                 io.execute {
                     val r = RomRename.rename(applicationContext, store, entry, newBase)
                     runOnUiThread {
+                        if (busyDlg != null && busyDlg.isShowing) runCatching { busyDlg.dismiss() }
                         if (isFinishing || isDestroyed) return@runOnUiThread
                         when (r.outcome) {
                             RomRename.Outcome.DONE -> {

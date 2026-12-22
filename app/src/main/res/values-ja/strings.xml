@@ -24,6 +24,7 @@
     <string name="rom_rename_invalid">その名前は使えません</string>
     <string name="rom_rename_failed">ファイル名を変更できませんでした</string>
     <string name="rom_rename_shared">別のゲームとセーブデータを共有しているため、変更できません</string>
+    <string name="rom_rename_working">ファイル名を変更しています…</string>
     <string name="patch_label">パッチ: %1$s</string>
 
     <string name="rom_play">遊ぶ</string>
@@ -221,7 +222,7 @@
     <string name="battlechip_help">差し込むチップの番号を入れてください</string>
     <string name="menu_memory">メモリ検索</string>
     <string name="menu_game_settings">このゲームの設定</string>
-    <string name="menu_log">ログを見る</string>
+    <string name="menu_log">ログ</string>
     <string name="menu_restart_fresh">最初から（自動ステートを消して電池セーブから）</string>
     <string name="restart_fresh_confirm">終了時の自動ステートセーブを消して、リセットします。電池セーブ（ゲーム内でセーブした内容）は残ります。</string>
     <string name="slot_auto">自動（前回終了したところ）</string>
@@ -1539,6 +1540,7 @@
     <string name="pg_updateCheckWifiOnly_summary">モバイルデータのときは確認せず、次に Wi-Fi で起動したときに確かめる。手動の確認はいつでもできる</string>
     <string name="update_local_build">手元でビルドした版なので、自動更新はできません</string>
     <string name="update_checking">新しい版を確かめています…</string>
+    <string name="update_installing">更新を入れています…</string>
     <string name="update_failed">新しい版を確かめられませんでした：%1$s</string>
     <string name="update_title">新しい版があります</string>
     <string name="update_ready_title">新しい版をダウンロードしました</string>
@@ -1652,6 +1654,7 @@
     <string name="other_save_ask_choose">フォルダを選ぶ</string>
     <string name="other_save_ask_later">今はしない</string>
     <string name="shell_none">なし（いつもの画面）</string>
+    <string name="shell_follow_global">全体の設定を使う</string>
     <string name="shell_pick_title_gb">本体の枠（GB・GBC、縦画面）</string>
     <string name="shell_pick_title_gba">本体の枠（GBA、縦画面）</string>
     <string name="menu_shell">本体の枠（スキン）</string>
@@ -1770,12 +1773,14 @@
     <string-array name="librarystyle_entries"><item>シンプルなメニュー</item><item>3Dカートリッジメニュー</item><item>ボックスアートのメニュー</item></string-array>
     <string name="pg_cartArrangement_title">カートリッジの並び方</string>
     <string-array name="cartarrangement_entries"><item>通常（中央のカートリッジも真正面）</item><item>斜め</item></string-array>
-    <string name="pg_crashLogFolder_title">落ちたときのログの保存先</string>
+    <string name="pg_crashLogFolder_title">落ちたときのログ</string>
     <string name="crashlog_summary">アプリの中に最新の 20 個を残し、%1$s にも保存します</string>
     <string name="crashlog_summary_none">アプリの中に最新の 20 個を残します（古いものは自動で消します）。フォルダを選ぶと、そこにも保存します</string>
     <string name="crashlog_pick">フォルダを選ぶ</string>
     <string name="crashlog_clear">フォルダに保存しない</string>
     <string name="crashlog_count">ログ：%1$d 個</string>
+    <string name="crashlog_summary_fixed">保存先: %1$s（最新の20件まで、古いものは消えます）</string>
+    <string name="log_save_dir">保存先: %1$s</string>
     <string name="crashlog_zip">ログを zip にまとめて書き出す</string>
     <string name="crashlog_open">保存先のフォルダを開く</string>
     <string name="crashlog_open_failed">フォルダを開けませんでした。ファイルのアプリから開いてください</string>
@@ -1862,6 +1867,9 @@
     <string name="sync_conflict_keep_local">この端末を残す</string>
     <string name="sync_conflict_keep_remote">同期先を残す</string>
     <string name="sync_conflict_later">あとで決める</string>
+    <string name="sync_rename_choice_title">名前変更の確認</string>
+    <string name="sync_rename_choice_message">「%1$s」という名前のゲームが現れ、以前の名前の候補が複数あって自動では決められませんでした。以前の名前はどれですか？</string>
+    <string name="sync_rename_choice_none">どれでもない</string>
     <string name="sync_resolve_failed">競合を解決できませんでした</string>
     <string name="sync_exclude_game">同期から外す</string>
     <string name="sync_include_game">同期に含める</string>

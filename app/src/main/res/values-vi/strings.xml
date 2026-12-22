@@ -23,6 +23,7 @@
     <string name="rom_rename_invalid">Không thể dùng tên đó</string>
     <string name="rom_rename_failed">Không thể đổi tên tệp</string>
     <string name="rom_rename_shared">Không thể đổi tên: một trò chơi khác dùng chung dữ liệu lưu</string>
+    <string name="rom_rename_working">Đang đổi tên tệp…</string>
     <string name="patch_label">Bản vá: %1$s</string>
     <string name="rom_play">Chơi</string>
     <string name="rom_delete">Xóa</string>
@@ -204,7 +205,7 @@
     <string name="battlechip_help">Nhập số của chip cần cắm</string>
     <string name="menu_memory">Tìm kiếm bộ nhớ</string>
     <string name="menu_game_settings">Cài đặt game</string>
-    <string name="menu_log">Xem nhật ký</string>
+    <string name="menu_log">Nhật ký</string>
     <string name="menu_restart_fresh">Khởi động lại (xóa trạng thái tự động, khởi động từ dữ liệu lưu pin)</string>
     <string name="restart_fresh_confirm">Trạng thái lưu tự động tạo khi thoát sẽ bị xóa và game được khởi động lại. Dữ liệu lưu pin (những gì bạn đã lưu trong game) vẫn được giữ lại.</string>
     <string name="slot_auto">Tự động (chỗ bạn thoát lần cuối)</string>
@@ -1512,6 +1513,7 @@
     <string name="pg_updateCheckWifiOnly_summary">Khi dùng dữ liệu di động, việc kiểm tra chờ đến lần mở sau qua Wi-Fi. Kiểm tra thủ công luôn thực hiện được</string>
     <string name="update_local_build">Bản này được dựng cục bộ nên không tự cập nhật được</string>
     <string name="update_checking">Đang kiểm tra cập nhật…</string>
+    <string name="update_installing">Đang cài đặt bản cập nhật…</string>
     <string name="update_failed">Không kiểm tra được cập nhật: %1$s</string>
     <string name="update_title">Có bản cập nhật</string>
     <string name="update_ready_title">Đã tải bản cập nhật</string>
@@ -1625,6 +1627,7 @@
     <string name="other_save_ask_choose">Chọn thư mục</string>
     <string name="other_save_ask_later">Để sau</string>
     <string name="shell_none">Không (bố cục thường)</string>
+    <string name="shell_follow_global">Dùng cài đặt chung</string>
     <string name="shell_pick_title_gb">Khung máy (GB / GBC, dọc)</string>
     <string name="shell_pick_title_gba">Khung máy (GBA, dọc)</string>
     <string name="menu_shell">Khung máy (skin)</string>
@@ -1749,6 +1752,8 @@
     <string name="cheat_online_none_for_game">Không tìm thấy mã gian lận trực tuyến cho trò chơi này</string>
     <string name="crashlog_clear">Ngừng lưu vào thư mục</string>
     <string name="crashlog_count">Nhật ký: %1$d</string>
+    <string name="crashlog_summary_fixed">Lưu tại %1$s (20 mục mới nhất; cũ hơn sẽ bị xóa)</string>
+    <string name="log_save_dir">Nơi lưu: %1$s</string>
     <string name="crashlog_open">Mở thư mục</string>
     <string name="crashlog_open_failed">Không thể mở thư mục. Hãy mở từ trình quản lý tệp.</string>
     <string name="crashlog_pick">Chọn thư mục</string>
@@ -1774,7 +1779,7 @@
     <string name="padcheck_wait">Nhấn nút bất kỳ hoặc di chuyển cần trên tay cầm.\n(Đóng bằng nút Đóng)</string>
     <string name="pg_colorFormula_title">Công thức màu LCD</string>
     <string name="pg_colorTone_title">Hoàn thiện màu</string>
-    <string name="pg_crashLogFolder_title">Nơi lưu nhật ký lỗi</string>
+    <string name="pg_crashLogFolder_title">Nhật ký lỗi</string>
     <string name="pg_imageCredit_summary">Nhãn băng: \"Game Boy labels\" của geon (github.com/geon/gameboy-cartridge-labels), tái tạo từ ảnh băng thật. Ảnh bìa: libretro thumbnails (github.com/libretro-thumbnails). Chạm để mở trang dự án nhãn</string>
     <string name="pg_imageCredit_title">Về hình ảnh</string>
     <string name="pg_libraryStyle_title">Kiểu danh sách trò chơi</string>
@@ -1837,6 +1842,9 @@
     <string name="sync_conflict_keep_local">Giữ bản của thiết bị này</string>
     <string name="sync_conflict_keep_remote">Giữ bản của đích đồng bộ</string>
     <string name="sync_conflict_later">Quyết định sau</string>
+    <string name="sync_rename_choice_title">Which game was renamed?</string>
+    <string name="sync_rename_choice_message">A game named “%1$s” appeared, and more than one previous name has the same contents, so the rename could not be followed automatically. Which was the previous name?</string>
+    <string name="sync_rename_choice_none">None of these</string>
     <string name="sync_resolve_failed">Không thể giải quyết xung đột</string>
     <string name="sync_exclude_game">Loại khỏi đồng bộ</string>
     <string name="sync_include_game">Bao gồm trong đồng bộ</string>

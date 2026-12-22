@@ -23,6 +23,7 @@
     <string name="rom_rename_invalid">Nama itu tidak dapat digunakan</string>
     <string name="rom_rename_failed">Tidak dapat mengubah nama file</string>
     <string name="rom_rename_shared">Tidak dapat mengganti nama: game lain berbagi data simpanan yang sama</string>
+    <string name="rom_rename_working">Mengubah nama file…</string>
     <string name="patch_label">Patch: %1$s</string>
     <string name="rom_play">Main</string>
     <string name="rom_delete">Hapus</string>
@@ -204,7 +205,7 @@
     <string name="battlechip_help">Masukkan nomor chip yang akan dimasukkan</string>
     <string name="menu_memory">Pencarian memori</string>
     <string name="menu_game_settings">Pengaturan game</string>
-    <string name="menu_log">Lihat log</string>
+    <string name="menu_log">Log</string>
     <string name="menu_restart_fresh">Mulai ulang (hapus state otomatis, mulai dari save baterai)</string>
     <string name="restart_fresh_confirm">Save state otomatis yang dibuat saat keluar akan dihapus dan game direset. Save baterai (yang disimpan di dalam game) tetap ada.</string>
     <string name="slot_auto">Otomatis (posisi terakhir keluar)</string>
@@ -1512,6 +1513,7 @@
     <string name="pg_updateCheckWifiOnly_summary">Saat memakai data seluler, pemeriksaan menunggu hingga dibuka lagi lewat Wi-Fi. Pemeriksaan manual selalu bisa</string>
     <string name="update_local_build">Salinan ini dibuat secara lokal sehingga tidak bisa memperbarui sendiri</string>
     <string name="update_checking">Memeriksa pembaruan…</string>
+    <string name="update_installing">Memasang pembaruan…</string>
     <string name="update_failed">Gagal memeriksa pembaruan: %1$s</string>
     <string name="update_title">Pembaruan tersedia</string>
     <string name="update_ready_title">Pembaruan sudah diunduh</string>
@@ -1625,6 +1627,7 @@
     <string name="other_save_ask_choose">Pilih folder</string>
     <string name="other_save_ask_later">Nanti saja</string>
     <string name="shell_none">Tidak ada (tata letak biasa)</string>
+    <string name="shell_follow_global">Gunakan pengaturan global</string>
     <string name="shell_pick_title_gb">Bingkai perangkat (GB / GBC, potret)</string>
     <string name="shell_pick_title_gba">Bingkai perangkat (GBA, potret)</string>
     <string name="menu_shell">Bingkai perangkat (skin)</string>
@@ -1749,6 +1752,8 @@
     <string name="cheat_online_none_for_game">Cheat untuk game ini tidak ditemukan secara online</string>
     <string name="crashlog_clear">Berhenti menyimpan ke folder</string>
     <string name="crashlog_count">Log: %1$d</string>
+    <string name="crashlog_summary_fixed">Disimpan di %1$s (20 terbaru; yang lama dihapus)</string>
+    <string name="log_save_dir">Lokasi penyimpanan: %1$s</string>
     <string name="crashlog_open">Buka folder</string>
     <string name="crashlog_open_failed">Folder tidak dapat dibuka. Buka dari pengelola file.</string>
     <string name="crashlog_pick">Pilih folder</string>
@@ -1774,7 +1779,7 @@
     <string name="padcheck_wait">Tekan tombol apa saja atau gerakkan stik pengontrol.\n(Tutup dengan tombol Tutup)</string>
     <string name="pg_colorFormula_title">Rumus warna LCD</string>
     <string name="pg_colorTone_title">Sentuhan warna</string>
-    <string name="pg_crashLogFolder_title">Lokasi penyimpanan log crash</string>
+    <string name="pg_crashLogFolder_title">Log crash</string>
     <string name="pg_imageCredit_summary">Label kartrid: \"Game Boy labels\" oleh geon (github.com/geon/gameboy-cartridge-labels), dibuat ulang dari foto kartrid asli. Box art: libretro thumbnails (github.com/libretro-thumbnails). Ketuk untuk membuka halaman proyek label</string>
     <string name="pg_imageCredit_title">Tentang gambar</string>
     <string name="pg_libraryStyle_title">Gaya daftar game</string>
@@ -1837,6 +1842,9 @@
     <string name="sync_conflict_keep_local">Pertahankan milik perangkat ini</string>
     <string name="sync_conflict_keep_remote">Pertahankan milik tujuan sinkronisasi</string>
     <string name="sync_conflict_later">Putuskan nanti</string>
+    <string name="sync_rename_choice_title">Which game was renamed?</string>
+    <string name="sync_rename_choice_message">A game named “%1$s” appeared, and more than one previous name has the same contents, so the rename could not be followed automatically. Which was the previous name?</string>
+    <string name="sync_rename_choice_none">None of these</string>
     <string name="sync_resolve_failed">Tidak dapat menyelesaikan konflik</string>
     <string name="sync_exclude_game">Kecualikan dari sinkronisasi</string>
     <string name="sync_include_game">Sertakan dalam sinkronisasi</string>

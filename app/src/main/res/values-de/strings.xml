@@ -23,6 +23,7 @@
     <string name="rom_rename_invalid">Dieser Name kann nicht verwendet werden</string>
     <string name="rom_rename_failed">Der Dateiname konnte nicht geändert werden</string>
     <string name="rom_rename_shared">Umbenennen nicht möglich: Ein anderes Spiel nutzt dieselben Speicherdaten</string>
+    <string name="rom_rename_working">Dateiname wird geändert…</string>
     <string name="patch_label">Patch: %1$s</string>
     <string name="rom_play">Spielen</string>
     <string name="rom_delete">Löschen</string>
@@ -204,7 +205,7 @@
     <string name="battlechip_help">Nummer des einzusteckenden Chips eingeben</string>
     <string name="menu_memory">Speichersuche</string>
     <string name="menu_game_settings">Spieleinstellungen</string>
-    <string name="menu_log">Log anzeigen</string>
+    <string name="menu_log">Log</string>
     <string name="menu_restart_fresh">Neu starten (Auto-Savestate löschen, vom Spielstand starten)</string>
     <string name="restart_fresh_confirm">Der beim Beenden erstellte Auto-Savestate wird gelöscht und das Spiel zurückgesetzt. Der Spielstand (im Spiel gespeichert) bleibt erhalten.</string>
     <string name="slot_auto">Auto (zuletzt beendet)</string>
@@ -1512,6 +1513,7 @@
     <string name="pg_updateCheckWifiOnly_summary">Bei mobilen Daten wird nicht geprüft; die Prüfung erfolgt beim nächsten Start über WLAN. Manuell kann jederzeit geprüft werden</string>
     <string name="update_local_build">Diese Kopie wurde lokal gebaut und kann sich nicht selbst aktualisieren</string>
     <string name="update_checking">Suche nach Updates …</string>
+    <string name="update_installing">Update wird installiert …</string>
     <string name="update_failed">Update-Suche fehlgeschlagen: %1$s</string>
     <string name="update_title">Update verfügbar</string>
     <string name="update_ready_title">Update geladen</string>
@@ -1625,6 +1627,7 @@
     <string name="other_save_ask_choose">Ordner wählen</string>
     <string name="other_save_ask_later">Nicht jetzt</string>
     <string name="shell_none">Keiner (normales Layout)</string>
+    <string name="shell_follow_global">Globale Einstellung verwenden</string>
     <string name="shell_pick_title_gb">Gehäuserahmen (GB / GBC, Hochformat)</string>
     <string name="shell_pick_title_gba">Gehäuserahmen (GBA, Hochformat)</string>
     <string name="menu_shell">Gehäuserahmen (Skin)</string>
@@ -1749,6 +1752,8 @@
     <string name="cheat_online_none_for_game">Für dieses Spiel wurden online keine Cheats gefunden</string>
     <string name="crashlog_clear">Nicht mehr im Ordner speichern</string>
     <string name="crashlog_count">Protokolle: %1$d</string>
+    <string name="crashlog_summary_fixed">Gespeichert in %1$s (die letzten 20; ältere werden gelöscht)</string>
+    <string name="log_save_dir">Speicherort: %1$s</string>
     <string name="crashlog_open">Ordner öffnen</string>
     <string name="crashlog_open_failed">Der Ordner konnte nicht geöffnet werden. Öffne ihn mit einem Dateimanager.</string>
     <string name="crashlog_pick">Ordner wählen</string>
@@ -1774,7 +1779,7 @@
     <string name="padcheck_wait">Drücke eine Taste oder bewege einen Stick am Controller.\n(Mit „Schließen“ beenden)</string>
     <string name="pg_colorFormula_title">LCD-Farbformel</string>
     <string name="pg_colorTone_title">Farbabstimmung</string>
-    <string name="pg_crashLogFolder_title">Speicherort der Absturzprotokolle</string>
+    <string name="pg_crashLogFolder_title">Absturzprotokolle</string>
     <string name="pg_imageCredit_summary">Modul-Etiketten: „Game Boy labels“ von geon (github.com/geon/gameboy-cartridge-labels), nach Fotos echter Module nachgebaut. Boxart: libretro thumbnails (github.com/libretro-thumbnails). Tippen, um die Projektseite der Etiketten zu öffnen</string>
     <string name="pg_imageCredit_title">Über die Bilder</string>
     <string name="pg_libraryStyle_title">Darstellung der Spieleliste</string>
@@ -1837,6 +1842,9 @@
     <string name="sync_conflict_keep_local">Die dieses Geräts behalten</string>
     <string name="sync_conflict_keep_remote">Die des Ziels behalten</string>
     <string name="sync_conflict_later">Später entscheiden</string>
+    <string name="sync_rename_choice_title">Which game was renamed?</string>
+    <string name="sync_rename_choice_message">A game named “%1$s” appeared, and more than one previous name has the same contents, so the rename could not be followed automatically. Which was the previous name?</string>
+    <string name="sync_rename_choice_none">None of these</string>
     <string name="sync_resolve_failed">Der Konflikt konnte nicht gelöst werden</string>
     <string name="sync_exclude_game">Von Synchronisierung ausschließen</string>
     <string name="sync_include_game">In Synchronisierung einschließen</string>

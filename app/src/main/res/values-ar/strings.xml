@@ -23,6 +23,7 @@
     <string name="rom_rename_invalid">لا يمكن استخدام هذا الاسم</string>
     <string name="rom_rename_failed">تعذر تغيير اسم الملف</string>
     <string name="rom_rename_shared">لا يمكن إعادة التسمية: لعبة أخرى تشارك بيانات الحفظ نفسها</string>
+    <string name="rom_rename_working">جارٍ تغيير اسم الملف…</string>
     <string name="patch_label">الرقعة: %1$s</string>
     <string name="rom_play">تشغيل</string>
     <string name="rom_delete">حذف</string>
@@ -204,7 +205,7 @@
     <string name="battlechip_help">أدخل رقم الشريحة المراد إدخالها</string>
     <string name="menu_memory">البحث في الذاكرة</string>
     <string name="menu_game_settings">إعدادات اللعبة</string>
-    <string name="menu_log">عرض السجل</string>
+    <string name="menu_log">السجل</string>
     <string name="menu_restart_fresh">إعادة التشغيل (حذف الحالة التلقائية والبدء من حفظ البطارية)</string>
     <string name="restart_fresh_confirm">ستُحذف حالة الحفظ التلقائية التي أُنشئت عند الخروج وستُعاد ضبط اللعبة. يُحتفَظ بحفظ البطارية (ما حفظته داخل اللعبة).</string>
     <string name="slot_auto">تلقائي (حيث خرجت آخر مرة)</string>
@@ -1512,6 +1513,7 @@
     <string name="pg_updateCheckWifiOnly_summary">عند استخدام بيانات الجوّال ينتظر التحقق حتى التشغيل التالي عبر Wi-Fi. التحقق اليدوي يعمل دائمًا</string>
     <string name="update_local_build">هذه النسخة مبنية محليًا ولا يمكنها التحديث تلقائيًا</string>
     <string name="update_checking">جارٍ التحقق من التحديثات…</string>
+    <string name="update_installing">جارٍ تثبيت التحديث…</string>
     <string name="update_failed">تعذّر التحقق من التحديثات: %1$s</string>
     <string name="update_title">يتوفر تحديث</string>
     <string name="update_ready_title">تم تنزيل التحديث</string>
@@ -1625,6 +1627,7 @@
     <string name="other_save_ask_choose">اختيار المجلد</string>
     <string name="other_save_ask_later">ليس الآن</string>
     <string name="shell_none">بدون (التخطيط العادي)</string>
+    <string name="shell_follow_global">استخدام الإعداد العام</string>
     <string name="shell_pick_title_gb">إطار الجهاز (GB / GBC، عمودي)</string>
     <string name="shell_pick_title_gba">إطار الجهاز (GBA، عمودي)</string>
     <string name="menu_shell">إطار الجهاز (السمة)</string>
@@ -1749,6 +1752,8 @@
     <string name="cheat_online_none_for_game">لم يُعثر على أكواد غش لهذه اللعبة عبر الإنترنت</string>
     <string name="crashlog_clear">إيقاف الحفظ في المجلد</string>
     <string name="crashlog_count">السجلات: %1$d</string>
+    <string name="crashlog_summary_fixed">يُحفظ في %1$s (أحدث 20؛ تُحذف الأقدم)</string>
+    <string name="log_save_dir">مكان الحفظ: %1$s</string>
     <string name="crashlog_open">فتح المجلد</string>
     <string name="crashlog_open_failed">تعذّر فتح المجلد. افتحه من مدير الملفات.</string>
     <string name="crashlog_pick">اختيار مجلد</string>
@@ -1774,7 +1779,7 @@
     <string name="padcheck_wait">اضغط أي زر أو حرّك عصا وحدة التحكم.\n(أغلق بزر إغلاق)</string>
     <string name="pg_colorFormula_title">معادلة ألوان الشاشة</string>
     <string name="pg_colorTone_title">لمسة الألوان</string>
-    <string name="pg_crashLogFolder_title">مكان حفظ سجلات الأعطال</string>
+    <string name="pg_crashLogFolder_title">سجلات الأعطال</string>
     <string name="pg_imageCredit_summary">ملصقات الخراطيش: \"Game Boy labels\" من geon (github.com/geon/gameboy-cartridge-labels)، أُعيد إنشاؤها من صور خراطيش حقيقية. صور العلب: libretro thumbnails (github.com/libretro-thumbnails). المس لفتح صفحة مشروع الملصقات</string>
     <string name="pg_imageCredit_title">حول الصور</string>
     <string name="pg_libraryStyle_title">شكل قائمة الألعاب</string>
@@ -1837,6 +1842,9 @@
     <string name="sync_conflict_keep_local">الاحتفاظ بنسخة هذا الجهاز</string>
     <string name="sync_conflict_keep_remote">الاحتفاظ بنسخة وجهة المزامنة</string>
     <string name="sync_conflict_later">القرار لاحقًا</string>
+    <string name="sync_rename_choice_title">Which game was renamed?</string>
+    <string name="sync_rename_choice_message">A game named “%1$s” appeared, and more than one previous name has the same contents, so the rename could not be followed automatically. Which was the previous name?</string>
+    <string name="sync_rename_choice_none">None of these</string>
     <string name="sync_resolve_failed">تعذر حل التعارض</string>
     <string name="sync_exclude_game">الاستبعاد من المزامنة</string>
     <string name="sync_include_game">التضمين في المزامنة</string>

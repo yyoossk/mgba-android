@@ -23,6 +23,7 @@
     <string name="rom_rename_invalid">ไม่สามารถใช้ชื่อนั้นได้</string>
     <string name="rom_rename_failed">ไม่สามารถเปลี่ยนชื่อไฟล์ได้</string>
     <string name="rom_rename_shared">เปลี่ยนชื่อไม่ได้: อีกเกมใช้ข้อมูลเซฟเดียวกัน</string>
+    <string name="rom_rename_working">กำลังเปลี่ยนชื่อไฟล์…</string>
     <string name="patch_label">แพตช์: %1$s</string>
     <string name="rom_play">เล่น</string>
     <string name="rom_delete">ลบ</string>
@@ -204,7 +205,7 @@
     <string name="battlechip_help">ป้อนหมายเลขชิปที่จะเสียบ</string>
     <string name="menu_memory">ค้นหาหน่วยความจำ</string>
     <string name="menu_game_settings">การตั้งค่าเกม</string>
-    <string name="menu_log">ดูบันทึก</string>
+    <string name="menu_log">บันทึก</string>
     <string name="menu_restart_fresh">เริ่มใหม่ (ลบสเตตอัตโนมัติ บูตจากเซฟแบตเตอรี่)</string>
     <string name="restart_fresh_confirm">เซฟสเตตอัตโนมัติที่สร้างตอนออกจะถูกลบและเกมจะรีเซ็ต เซฟแบตเตอรี่ (ที่เซฟไว้ในเกม) จะยังอยู่</string>
     <string name="slot_auto">อัตโนมัติ (จุดที่ออกล่าสุด)</string>
@@ -1512,6 +1513,7 @@
     <string name="pg_updateCheckWifiOnly_summary">เมื่อใช้เน็ตมือถือ จะรอตรวจในครั้งต่อไปที่เปิดผ่าน Wi-Fi การตรวจด้วยตนเองทำได้เสมอ</string>
     <string name="update_local_build">สำเนานี้บิลด์ในเครื่อง จึงอัปเดตเองไม่ได้</string>
     <string name="update_checking">กำลังตรวจหาอัปเดต…</string>
+    <string name="update_installing">กำลังติดตั้งอัปเดต…</string>
     <string name="update_failed">ตรวจหาอัปเดตไม่ได้: %1$s</string>
     <string name="update_title">มีอัปเดต</string>
     <string name="update_ready_title">ดาวน์โหลดอัปเดตแล้ว</string>
@@ -1625,6 +1627,7 @@
     <string name="other_save_ask_choose">เลือกโฟลเดอร์</string>
     <string name="other_save_ask_later">ไว้ก่อน</string>
     <string name="shell_none">ไม่ใช้ (หน้าจอปกติ)</string>
+    <string name="shell_follow_global">ใช้การตั้งค่าส่วนกลาง</string>
     <string name="shell_pick_title_gb">กรอบตัวเครื่อง (GB / GBC แนวตั้ง)</string>
     <string name="shell_pick_title_gba">กรอบตัวเครื่อง (GBA แนวตั้ง)</string>
     <string name="menu_shell">กรอบตัวเครื่อง (สกิน)</string>
@@ -1749,6 +1752,8 @@
     <string name="cheat_online_none_for_game">ไม่พบสูตรโกงของเกมนี้ทางออนไลน์</string>
     <string name="crashlog_clear">หยุดบันทึกลงโฟลเดอร์</string>
     <string name="crashlog_count">บันทึก: %1$d</string>
+    <string name="crashlog_summary_fixed">บันทึกที่ %1$s (ล่าสุด 20 รายการ; เก่ากว่าจะถูกลบ)</string>
+    <string name="log_save_dir">ที่บันทึก: %1$s</string>
     <string name="crashlog_open">เปิดโฟลเดอร์</string>
     <string name="crashlog_open_failed">เปิดโฟลเดอร์ไม่ได้ โปรดเปิดจากตัวจัดการไฟล์</string>
     <string name="crashlog_pick">เลือกโฟลเดอร์</string>
@@ -1774,7 +1779,7 @@
     <string name="padcheck_wait">กดปุ่มใดก็ได้หรือขยับอนาล็อกของจอย\n(ปิดด้วยปุ่มปิด)</string>
     <string name="pg_colorFormula_title">สูตรสี LCD</string>
     <string name="pg_colorTone_title">การปรับแต่งสี</string>
-    <string name="pg_crashLogFolder_title">ที่บันทึกล็อกการค้าง</string>
+    <string name="pg_crashLogFolder_title">ล็อกการค้าง</string>
     <string name="pg_imageCredit_summary">ฉลากตลับเกม: \"Game Boy labels\" โดย geon (github.com/geon/gameboy-cartridge-labels) สร้างใหม่จากภาพถ่ายตลับจริง ภาพกล่อง: libretro thumbnails (github.com/libretro-thumbnails) แตะเพื่อเปิดหน้าโปรเจกต์ฉลาก</string>
     <string name="pg_imageCredit_title">เกี่ยวกับรูปภาพ</string>
     <string name="pg_libraryStyle_title">รูปแบบรายการเกม</string>
@@ -1837,6 +1842,9 @@
     <string name="sync_conflict_keep_local">เก็บของอุปกรณ์นี้</string>
     <string name="sync_conflict_keep_remote">เก็บของปลายทางการซิงค์</string>
     <string name="sync_conflict_later">ตัดสินใจภายหลัง</string>
+    <string name="sync_rename_choice_title">Which game was renamed?</string>
+    <string name="sync_rename_choice_message">A game named “%1$s” appeared, and more than one previous name has the same contents, so the rename could not be followed automatically. Which was the previous name?</string>
+    <string name="sync_rename_choice_none">None of these</string>
     <string name="sync_resolve_failed">แก้ไขความขัดแย้งไม่ได้</string>
     <string name="sync_exclude_game">ไม่รวมในการซิงค์</string>
     <string name="sync_include_game">รวมในการซิงค์</string>

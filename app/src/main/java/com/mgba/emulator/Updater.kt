@@ -155,6 +155,7 @@ object Updater {
                 // 「用意できた」分をここで出し直す（完了の表示の保険）
                 if (!deliverDoneIfAny()) presentReadyIfAny(a)
                 reshowDlDialogIfNeeded(a) // 手動ダウンロード中ならダイアログを出し直す
+                reshowInstallDialogIfNeeded(a) // 入れ替え中ならダイアログを出し直す
             }
             override fun onActivityPaused(a: Activity) {
                 if (frontActivity?.get() === a) frontActivity = null
@@ -241,7 +242,7 @@ object Updater {
         }
         stampReadyOffered(a, n)
         updLog(a, "ready n=$n host=$host result=presented")
-        offerInstall(a, n, p.getString("updateNotes", "") ?: "")
+        offerInstall(a, n)
     }
 
     /** 更新の表示の判断をアプリの診断ログへ残す（表示が発火したか、
@@ -272,13 +273,13 @@ object Updater {
             // 手動で落とす案内（offer）に切り替える
             done.error != null ->
                 if (done.installDirectly) toast(a, a.getString(R.string.update_download_failed, done.error))
-                else offer(a, rel)
+                else offer(a, rel, showNotes = false)
             // 手動はそのまま入れる。自動は入れるか聞く
             done.installDirectly -> install(a, apkFile(a, rel.number))
             else -> {
                 stampReadyOffered(a, rel.number)
                 updLog(a, "done n=${rel.number} host=${a.javaClass.simpleName} result=presented")
-                offerInstall(a, rel.number, rel.notes)
+                offerInstall(a, rel.number)
             }
         }
     }
@@ -637,10 +638,9 @@ object Updater {
             if (n > buildNumber && n != p.getInt("updateSkip", 0) && n != offeredReady && n != p.getInt("updateReadyOffered", 0) && apkFile(activity, n).exists()) {
                 // ほかの自動の知らせと同じく、画面が前面（RESUMED）のときだけ出す。
                 // 前面でなければ offeredReady も立てないので、次の再開で出し直せる
-                val notes = p.getString("updateNotes", "") ?: ""
                 // 完了の届け（deliverDoneIfAny）と同時に出さないよう、出す直前にも確かめる。
                 // 棚（別プロセス）で既に出した場合も、共有の印で締めて二重に出さない
-                present(activity) { if (offeredReady != n && p.getInt("updateReadyOffered", 0) != n) { stampReadyOffered(activity, n); updLog(activity, "ready n=$n host=MainActivity via=checkIfDue result=presented"); offerInstall(activity, n, notes) } }
+                present(activity) { if (offeredReady != n && p.getInt("updateReadyOffered", 0) != n) { stampReadyOffered(activity, n); updLog(activity, "ready n=$n host=MainActivity via=checkIfDue result=presented"); offerInstall(activity, n) } }
             }
             return
         }
@@ -667,12 +667,12 @@ object Updater {
                 val f = apkFile(activity, rel.number)
                 if (f.exists() && (rel.size <= 0 || f.length() == rel.size)) {
                     // ダウンロード済み：入れるか聞く
-                    present(activity) { stampChecked(p); if (offeredReady != rel.number && p.getInt("updateReadyOffered", 0) != rel.number) { stampReadyOffered(activity, rel.number); updLog(activity, "ready n=${rel.number} host=MainActivity via=checkIfDue-fresh result=presented"); offerInstall(activity, rel.number, rel.notes) } }
+                    present(activity) { stampChecked(p); if (offeredReady != rel.number && p.getInt("updateReadyOffered", 0) != rel.number) { stampReadyOffered(activity, rel.number); updLog(activity, "ready n=${rel.number} host=MainActivity via=checkIfDue-fresh result=presented"); offerInstall(activity, rel.number) } }
                     return@Thread
                 }
                 val wifiOnly = p.getBoolean("updateWifiOnly", true)
                 if (wifiOnly && !onUnmeteredNetwork(activity)) {
-                    present(activity) { stampChecked(p); offer(activity, rel) }
+                    present(activity) { stampChecked(p); offer(activity, rel, showNotes = false) }
                     return@Thread
                 }
                 // Wi-Fi のときは裏でダウンロードしてから知らせる。進み具合は一覧の帯に出し、
@@ -742,24 +742,34 @@ object Updater {
         return c.getString(R.string.update_message, versionLabel, "v" + version.removePrefix("v"), mb, notes).trimEnd()
     }
 
-    /** まだダウンロードしていない新しい版：ダウンロードして入れるか聞く */
-    private fun offer(activity: Activity, rel: Release) {
-        PadDialog(activity)
+    /** まだダウンロードしていない新しい版：ダウンロードして入れるか聞く。
+     *  更新内容の文章を出すのは手動の確認（checkNow）から来たときだけ。
+     *  自動の経路（従量回線で落とさない案内、自動ダウンロードの失敗の切り替え）は
+     *  案内だけを出し、文章は出さない（利用者の決定） */
+    private fun offer(activity: Activity, rel: Release, showNotes: Boolean = true) {
+        // 初期の選択は「更新する」に入れる。中立ボタン（この版は飛ばす）が
+        // 一番左に置かれるため、既定の一番左への初期選択だと、押していない
+        // 「飛ばす」が選ばれたように青く見えていた（実機動画の報告）
+        PadDialog(activity).apply { initialFocusButton = androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE }
             .setTitle(R.string.update_title)
-            .setMessage(message(activity, rel.version, rel.size, rel.notes))
+            .setMessage(message(activity, rel.version, rel.size, if (showNotes) rel.notes else ""))
             .setPositiveButton(R.string.update_install) { _, _ -> downloadWithProgress(activity, rel) }
             .setNeutralButton(R.string.update_skip) { _, _ -> prefs(activity).edit().putInt("updateSkip", rel.number).apply() }
             .setNegativeButton(R.string.update_later, null)
             .show()
     }
 
-    /** ダウンロード済みの新しい版：入れるか聞く */
-    private fun offerInstall(activity: Activity, n: Int, notes: String) {
+    /** ダウンロード済みの新しい版：入れるか聞く。
+     *  呼び出しは全て自動ダウンロード由来の経路（完了の届け・記録からの
+     *  出し直し・自動確認）だけなので、更新内容の文章は出さない（利用者の決定）。
+     *  文章を出すのは手動の確認の案内（offer）だけ */
+    private fun offerInstall(activity: Activity, n: Int) {
         val f = apkFile(activity, n)
         val version = prefs(activity).getString("updateVersion", "") ?: ""
-        PadDialog(activity)
+        // 初期の選択は「更新する」に入れる（offer と同じ理由）
+        PadDialog(activity).apply { initialFocusButton = androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE }
             .setTitle(R.string.update_ready_title)
-            .setMessage(message(activity, version, f.length(), notes))
+            .setMessage(message(activity, version, f.length(), ""))
             .setPositiveButton(R.string.update_install) { _, _ -> install(activity, f) }
             .setNeutralButton(R.string.update_skip) { _, _ -> prefs(activity).edit().putInt("updateSkip", n).apply() }
             .setNegativeButton(R.string.update_later, null)
@@ -809,6 +819,17 @@ object Updater {
     private var prepDialog: androidx.appcompat.app.AlertDialog? = null
     private var prepDialogOwner: java.lang.ref.WeakReference<Activity>? = null
 
+    /** 入れ替え中（PackageInstaller へ渡した後、結果が届くまで）の印。
+     *  入れ替えは端末側が裏で行い、終わるとこのアプリは入れ替えで
+     *  閉じられるため、その間は画面に何も出ていなかった。印を戻すのは
+     *  結果の届け（UpdateReceiver）が失敗・中止を受けたときだけ
+     *  （成功したらこのプロセスごと閉じるので、戻す必要がない） */
+    @Volatile private var installing = false
+
+    /** 出している入れ替え中のダイアログと、その画面 */
+    private var installDialog: androidx.appcompat.app.AlertDialog? = null
+    private var installDialogOwner: java.lang.ref.WeakReference<Activity>? = null
+
     /** 処理中の表示：押した直後から出す。進み具合はまだ無いので割合は出さず、
      *  文言は既存の「新しい版を確かめています…」を使う。進捗ダイアログと同じく、
      *  閉じた後のダイアログには触らない（確認は isShowing と同じ画面のスレッドで行う） */
@@ -840,6 +861,48 @@ object Updater {
         val current = prepDialog ?: return
         if (prepDialogOwner?.get() !== activity) return
         if (current.isShowing) runCatching { current.dismiss() }
+    }
+
+    /** 入れ替え中の表示：入れ替えを端末側へ渡した（コミットが済んだ）直後から
+     *  出す。進み具合は端末側の仕事でこちらでは分からないため割合は出さず、
+     *  文言は「更新を入れています…」。処理中の表示と同じく、閉じた後の
+     *  ダイアログには触らない */
+    private fun showInstallDialog(activity: Activity) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        val current = installDialog
+        if (current != null && current.isShowing) {
+            if (installDialogOwner?.get() === activity) return // この画面に既に出ている
+            runCatching { current.dismiss() } // 別の画面に出ていたら閉じて移す
+        }
+        val bar = ProgressBar(activity).apply {
+            val pad = (24 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad, pad, 0)
+        }
+        val dlg = PadDialog(activity)
+            .setTitle(R.string.update_installing)
+            .setView(bar)
+            .setCancelable(false)
+            .show()
+        installDialog = dlg
+        installDialogOwner = java.lang.ref.WeakReference(activity)
+        dlg.setOnDismissListener {
+            if (installDialog === dlg) { installDialog = null; installDialogOwner = null }
+        }
+    }
+
+    /** 入れ替え中の表示を閉じる（結果の届けから呼ぶ。出した画面が回転で
+     *  既に消えていることもあるため、画面ではなくダイアログそのものを閉じる） */
+    private fun dismissInstallDialog() {
+        val current = installDialog ?: return
+        if (current.isShowing) runCatching { current.dismiss() }
+    }
+
+    /** 画面の再開時：入れ替え中なら、ダイアログを出し直す（回転で画面が
+     *  作り直されても、入れ替え中であることが見え続けるように。
+     *  前面の追跡から呼ばれる） */
+    private fun reshowInstallDialogIfNeeded(a: Activity) {
+        if (!isUpdateHost(a)) return
+        if (installing) showInstallDialog(a)
     }
 
     /** 手動ダウンロードの進捗ダイアログ（表示だけ）。
@@ -1060,6 +1123,15 @@ object Updater {
             if (!committed && sessionId >= 0) runCatching { pm.packageInstaller.abandonSession(sessionId) }
             toast(activity, activity.getString(R.string.update_install_failed, it.message ?: ""))
         }
+        if (committed) {
+            // ここから先の入れ替えは端末側が裏で行う。終わるまで画面には
+            // 何も出ず、終わるとこのアプリは入れ替えで閉じられるため、
+            // 入れ替え中であることの表示をここから出し続ける。
+            // 失敗・中止の届けが来たら UpdateReceiver が閉じ、成功したら
+            // このプロセスごと閉じるので表示も一緒に消える
+            installing = true
+            showInstallDialog(activity)
+        }
     }
 
     private fun toast(c: Context, s: String) = Toast.makeText(c, s, Toast.LENGTH_LONG).show()
@@ -1075,8 +1147,15 @@ object Updater {
                     confirm?.let { runCatching { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
                 }
                 PackageInstaller.STATUS_SUCCESS -> sweepStale(context, 0, keepReady = false) // 入れた版のファイルはもう要らない（項目4）
-                PackageInstaller.STATUS_FAILURE_ABORTED -> Unit // 「キャンセル」を押した
+                PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                    // 「キャンセル」を押した：入れ替えは終わったので表示を閉じる
+                    installing = false
+                    dismissInstallDialog()
+                }
                 else -> {
+                    // 失敗：入れ替えは終わったので表示を閉じ、従来どおり理由を知らせる
+                    installing = false
+                    dismissInstallDialog()
                     val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "status $st"
                     toast(context, context.getString(R.string.update_install_failed, msg))
                 }

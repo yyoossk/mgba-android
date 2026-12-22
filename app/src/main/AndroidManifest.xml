@@ -152,6 +152,12 @@
         </provider>
         <!-- 自動更新：PackageInstaller の結果を受け取る -->
         <receiver android:name=".Updater$UpdateReceiver" android:exported="false" />
+        <!-- 自動更新：入れ替わった後にアプリを起動し直す -->
+        <receiver android:name=".UpdateRestartReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <!-- ホーム画面ウィジェット：最近遊んだゲームを並べ、押すとそのゲームが始まる -->
         <receiver android:name=".RecentGamesWidget" android:exported="false" android:label="@string/widget_recent_label">
             <intent-filter>
