@@ -1723,6 +1723,9 @@
     <string name="folder_perm_title">모든 파일 접근 허용</string>
     <string name="folder_perm_message">Android 선택 화면에서는 Download나 저장소 최상위 등 일부 폴더를 고를 수 없습니다. 다음 화면에서 이 앱에 \'모든 파일 접근\'을 허용하면 앱 안의 목록에서 어느 폴더든 고를 수 있습니다. 다음 화면에서 스위치를 켠 뒤 뒤로를 누르세요.</string>
     <string name="folder_perm_open">허용 화면 열기</string>
+    <string name="perm_startup_title">필요한 권한</string>
+    <string name="perm_startup_allfiles">어느 폴더에서든 게임을 추가하고 mGBA 폴더에 데이터를 저장하려면 모든 파일에 대한 접근이 필요합니다. 다음 화면에서 이 앱의 모든 파일 접근을 켠 뒤 뒤로를 누르세요.</string>
+    <string name="perm_startup_install">앱 안에서 업데이트를 설치하려면 앱 설치 권한이 필요합니다. 다음 화면에서 “이 출처 허용”을 켠 뒤 뒤로를 누르세요.</string>
     <string name="folder_perm_denied">허용되지 않아 폴더를 고를 수 없었습니다</string>
     <string name="folder_browse_title">폴더 선택</string>
     <string name="folder_browse_use">이 폴더로</string>

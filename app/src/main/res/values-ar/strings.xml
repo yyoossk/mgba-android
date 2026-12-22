@@ -1696,6 +1696,9 @@
     <string name="folder_perm_title">السماح بالوصول إلى كل الملفات</string>
     <string name="folder_perm_message">لا تستطيع أداة اختيار أندرويد اختيار بعض المجلدات مثل Download أو أعلى وحدة التخزين. إذا سمحت لهذا التطبيق في الشاشة التالية بـ«الوصول إلى كل الملفات» فستختار أي مجلد من قائمة داخل التطبيق. شغّل المفتاح ثم اضغط رجوع.</string>
     <string name="folder_perm_open">فتح شاشة الإذن</string>
+    <string name="perm_startup_title">الأذونات المطلوبة</string>
+    <string name="perm_startup_allfiles">لإضافة ألعاب من أي مجلد وحفظ البيانات في مجلد mGBA، يحتاج هذا التطبيق إلى الوصول إلى كل الملفات. في الشاشة التالية، فعّل الوصول إلى كل الملفات لهذا التطبيق ثم اضغط على رجوع.</string>
+    <string name="perm_startup_install">لتثبيت التحديثات من داخل التطبيق، يحتاج هذا التطبيق إلى إذن تثبيت التطبيقات. في الشاشة التالية، فعّل «السماح من هذا المصدر» ثم اضغط على رجوع.</string>
     <string name="folder_perm_denied">لم يُسمح بالوصول، فتعذّر اختيار المجلد</string>
     <string name="folder_browse_title">اختيار مجلد</string>
     <string name="folder_browse_use">استخدام هذا المجلد</string>

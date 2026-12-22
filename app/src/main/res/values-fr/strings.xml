@@ -1696,6 +1696,9 @@
     <string name="folder_perm_title">Autoriser l’accès à tous les fichiers</string>
     <string name="folder_perm_message">Le sélecteur d’Android ne permet pas de choisir certains dossiers, comme Download ou la racine du stockage. Si vous autorisez « l’accès à tous les fichiers » sur l’écran suivant, vous pourrez choisir n’importe quel dossier dans une liste de l’appli. Activez l’interrupteur puis revenez.</string>
     <string name="folder_perm_open">Ouvrir l’écran d’autorisation</string>
+    <string name="perm_startup_title">Autorisations requises</string>
+    <string name="perm_startup_allfiles">Pour ajouter des jeux depuis n’importe quel dossier et enregistrer les données dans le dossier mGBA, cette application a besoin d’accéder à tous les fichiers. Sur l’écran suivant, activez l’accès à tous les fichiers pour cette application, puis appuyez sur Retour.</string>
+    <string name="perm_startup_install">Pour installer les mises à jour depuis l’application, cette application a besoin de l’autorisation d’installer des applications. Sur l’écran suivant, activez « Autoriser depuis cette source », puis appuyez sur Retour.</string>
     <string name="folder_perm_denied">Accès non autorisé : impossible de choisir le dossier</string>
     <string name="folder_browse_title">Choisir un dossier</string>
     <string name="folder_browse_use">Utiliser ce dossier</string>

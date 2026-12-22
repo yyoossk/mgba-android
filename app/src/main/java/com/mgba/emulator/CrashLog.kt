@@ -257,18 +257,25 @@ object CrashLog {
 
     /** 指定のフォルダをファイルの画面で開く。開けなければ false */
     private fun openDir(context: Context, target: File): Boolean {
-        val docUri: android.net.Uri = runCatching {
-            // /storage/emulated/0/xxx → 端末のファイルの画面で開ける形にする（アプリ内にある間は開けない）
-            val path = target.absolutePath
-            val root = Environment.getExternalStorageDirectory().absolutePath
-            val rel = if (path.startsWith(root)) path.removePrefix(root).trimStart('/') else return false
-            android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:$rel")
-        }.getOrNull() ?: return false
-        val tries = listOf(
-            android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(docUri, "vnd.android.document/directory"),
-            android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(docUri, android.provider.DocumentsContract.Document.MIME_TYPE_DIR),
-            android.content.Intent(android.content.Intent.ACTION_VIEW, docUri),
-        )
+        // /storage/emulated/0/xxx → 端末のファイルの画面で開ける形にする（アプリ内にある間は開けない）
+        val path = target.absolutePath
+        val root = Environment.getExternalStorageDirectory().absolutePath
+        val rel = if (path.startsWith(root)) path.removePrefix(root).trimStart('/') else return false
+        val authority = "com.android.externalstorage.documents"
+        val tries = ArrayList<android.content.Intent>()
+        runCatching { android.provider.DocumentsContract.buildDocumentUri(authority, "primary:$rel") }.getOrNull()?.let { docUri ->
+            tries += android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(docUri, "vnd.android.document/directory")
+            tries += android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(docUri, android.provider.DocumentsContract.Document.MIME_TYPE_DIR)
+            tries += android.content.Intent(android.content.Intent.ACTION_VIEW, docUri)
+        }
+        // フォルダを見るための受け口が無い端末向けの代替：システムのファイル画面（フォルダを
+        // 選ぶ画面）を、そのフォルダーの場所で開く。表示自体はこの画面でできる
+        runCatching {
+            val treeUri = android.provider.DocumentsContract.buildTreeDocumentUri(authority, "primary:$rel")
+            tries += android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, treeUri)
+            }
+        }
         for (i in tries) {
             i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
             if (runCatching { context.startActivity(i) }.isSuccess) return true

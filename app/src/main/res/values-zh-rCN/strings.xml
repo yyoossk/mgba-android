@@ -1723,6 +1723,9 @@
     <string name="folder_perm_title">允许访问所有文件</string>
     <string name="folder_perm_message">Android 的选择界面无法选择 Download 或存储根目录等部分文件夹。在下一个界面允许本应用“访问所有文件”后，即可在应用内的列表中选择任意文件夹。请在下一个界面打开开关，然后按返回。</string>
     <string name="folder_perm_open">打开授权界面</string>
+    <string name="perm_startup_title">需要权限</string>
+    <string name="perm_startup_allfiles">要从任何文件夹添加游戏并将数据保存到 mGBA 文件夹，本应用需要访问所有文件。请在下一个界面为本应用打开所有文件访问权限，然后按返回。</string>
+    <string name="perm_startup_install">要从应用内安装更新，本应用需要安装应用的权限。请在下一个界面打开“允许来自此来源”，然后按返回。</string>
     <string name="folder_perm_denied">未获授权，无法选择文件夹</string>
     <string name="folder_browse_title">选择文件夹</string>
     <string name="folder_browse_use">使用此文件夹</string>

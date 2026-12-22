@@ -1724,6 +1724,9 @@
     <string name="folder_perm_title">允許存取所有檔案</string>
     <string name="folder_perm_message">Android 的選擇畫面無法選擇 Download 或儲存空間最上層等部分資料夾。在下一個畫面允許本應用程式「存取所有檔案」後，即可在應用程式內的清單中選擇任意資料夾。請在下一個畫面開啟開關，然後按返回。</string>
     <string name="folder_perm_open">開啟授權畫面</string>
+    <string name="perm_startup_title">需要權限</string>
+    <string name="perm_startup_allfiles">要從任何資料夾新增遊戲並將資料儲存到 mGBA 資料夾，本應用程式需要存取所有檔案。請在下一個畫面為本應用程式開啟所有檔案存取權，然後按返回。</string>
+    <string name="perm_startup_install">要從應用程式內安裝更新，本應用程式需要安裝應用程式的權限。請在下一個畫面開啟「允許來自此來源」，然後按返回。</string>
     <string name="folder_perm_denied">未獲授權，無法選擇資料夾</string>
     <string name="folder_browse_title">選擇資料夾</string>
     <string name="folder_browse_use">使用此資料夾</string>

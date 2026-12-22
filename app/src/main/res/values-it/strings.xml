@@ -1696,6 +1696,9 @@
     <string name="folder_perm_title">Consenti l’accesso a tutti i file</string>
     <string name="folder_perm_message">Il selettore di Android non permette di scegliere alcune cartelle, come Download o la radice della memoria. Se nella schermata successiva consenti all’app l’«accesso a tutti i file», potrai scegliere qualsiasi cartella da un elenco nell’app. Attiva l’interruttore e premi Indietro.</string>
     <string name="folder_perm_open">Apri la schermata dei permessi</string>
+    <string name="perm_startup_title">Permessi necessari</string>
+    <string name="perm_startup_allfiles">Per aggiungere giochi da qualsiasi cartella e salvare i dati nella cartella mGBA, questa app ha bisogno di accedere a tutti i file. Nella schermata successiva, attiva l’accesso a tutti i file per questa app e premi Indietro.</string>
+    <string name="perm_startup_install">Per installare gli aggiornamenti dall’interno dell’app, questa app ha bisogno del permesso di installare app. Nella schermata successiva, attiva “Consenti da questa fonte” e premi Indietro.</string>
     <string name="folder_perm_denied">Accesso non consentito: impossibile scegliere la cartella</string>
     <string name="folder_browse_title">Scegli cartella</string>
     <string name="folder_browse_use">Usa questa cartella</string>

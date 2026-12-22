@@ -3972,7 +3972,8 @@ object KeyMapDialog {
 object LogDialog {
     /**
      * 歯車の「ログ」をタップしたときの入口：2つの項目（ログを見る／落ちたときのログ）を選べる形にする。
-     * 「ログを見る」は従来のログ画面、「落ちたときのログ」は固定の保存先（log/crash フォルダ）を開く。
+     * 「ログを見る」は従来のログ画面、「落ちたときのログ」は設定の「落ちたときのログ」と同じ2択
+     * （zip にまとめて書き出す／保存先のフォルダを開く）を出す。
      */
     fun showMenu(context: Context) {
         val items = arrayOf(
@@ -3984,12 +3985,43 @@ object LogDialog {
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> show(context)
-                    else -> if (!CrashLog.openCrashFolder(context)) {
-                        android.widget.Toast.makeText(context, R.string.crashlog_open_failed, android.widget.Toast.LENGTH_LONG).show()
+                    else -> showCrashActions(context)
+                }
+            }
+            .show()
+    }
+
+    /** 「落ちたときのログ」の2択（設定の「落ちたときのログ」と同じ項目・同じ動き）。 */
+    private fun showCrashActions(context: Context) {
+        val items = arrayOf(
+            context.getString(R.string.crashlog_zip),
+            context.getString(R.string.crashlog_open),
+        )
+        PadDialog(context)
+            .setTitle(R.string.pg_crashLogFolder_title)
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> exportZip(context)
+                    else -> if (!CrashLog.openFolder(context)) {
+                        Toast.makeText(context, R.string.crashlog_open_failed, Toast.LENGTH_LONG).show()
                     }
                 }
             }
             .show()
+    }
+
+    /**
+     * ログの zip 書き出し（保存先は端末のファイル画面で選ぶ）。
+     * 保存先を選ぶ受け口は画面が作られるときにしか登録できないため、設定画面の
+     * フラグメント専用の受け口には頼らず、書き出し専用の画面（LogExportActivity）を開く。
+     * これで歯車のある全ての画面から同じように動く。
+     */
+    private fun exportZip(context: Context) {
+        val intent = Intent(context, LogExportActivity::class.java)
+        if (context !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(intent) }.isFailure) {
+            Toast.makeText(context, R.string.crashlog_zip_failed, Toast.LENGTH_LONG).show()
+        }
     }
 
     fun show(context: Context) {

@@ -1696,6 +1696,9 @@
     <string name="folder_perm_title">Tüm dosyalara erişime izin ver</string>
     <string name="folder_perm_message">Android seçicisi Download veya depolamanın en üstü gibi bazı klasörleri seçemez. Sonraki ekranda bu uygulamaya \"tüm dosyalara erişim\" izni verirseniz, uygulamadaki listeden herhangi bir klasörü seçebilirsiniz. Anahtarı açıp Geri\'ye basın.</string>
     <string name="folder_perm_open">İzin ekranını aç</string>
+    <string name="perm_startup_title">Gerekli izinler</string>
+    <string name="perm_startup_allfiles">Herhangi bir klasörden oyun eklemek ve verileri mGBA klasörüne kaydetmek için bu uygulamanın tüm dosyalara erişmesi gerekir. Sonraki ekranda bu uygulama için tüm dosyalara erişimi açın ve Geri’ye dokunun.</string>
+    <string name="perm_startup_install">Güncellemeleri uygulama içinden yüklemek için bu uygulamanın uygulama yükleme iznine ihtiyacı var. Sonraki ekranda “Bu kaynağa izin ver” seçeneğini açın ve Geri’ye dokunun.</string>
     <string name="folder_perm_denied">Erişime izin verilmedi, klasör seçilemedi</string>
     <string name="folder_browse_title">Klasör seç</string>
     <string name="folder_browse_use">Bu klasörü kullan</string>

@@ -1696,6 +1696,9 @@
     <string name="folder_perm_title">Cho phép truy cập mọi tệp</string>
     <string name="folder_perm_message">Trình chọn của Android không chọn được một số thư mục như Download hay gốc bộ nhớ. Nếu ở màn hình tiếp theo bạn cho ứng dụng \"quyền truy cập mọi tệp\", bạn có thể chọn bất kỳ thư mục nào từ danh sách trong ứng dụng. Bật công tắc rồi nhấn Quay lại.</string>
     <string name="folder_perm_open">Mở màn hình cấp quyền</string>
+    <string name="perm_startup_title">Quyền cần thiết</string>
+    <string name="perm_startup_allfiles">Để thêm trò chơi từ bất kỳ thư mục nào và lưu dữ liệu vào thư mục mGBA, ứng dụng này cần quyền truy cập mọi tệp. Ở màn hình tiếp theo, hãy bật quyền truy cập mọi tệp cho ứng dụng này rồi nhấn Quay lại.</string>
+    <string name="perm_startup_install">Để cài đặt bản cập nhật từ trong ứng dụng, ứng dụng này cần quyền cài đặt ứng dụng. Ở màn hình tiếp theo, hãy bật “Cho phép từ nguồn này” rồi nhấn Quay lại.</string>
     <string name="folder_perm_denied">Chưa được cấp quyền nên không chọn được thư mục</string>
     <string name="folder_browse_title">Chọn thư mục</string>
     <string name="folder_browse_use">Dùng thư mục này</string>

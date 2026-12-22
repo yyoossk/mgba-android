@@ -1696,6 +1696,9 @@
     <string name="folder_perm_title">Permitir acesso a todos os arquivos</string>
     <string name="folder_perm_message">O seletor do Android não permite escolher algumas pastas, como Download ou a raiz do armazenamento. Se na próxima tela você permitir \"acesso a todos os arquivos\" para este app, poderá escolher qualquer pasta numa lista no app. Ative a chave e toque em Voltar.</string>
     <string name="folder_perm_open">Abrir a tela de permissão</string>
+    <string name="perm_startup_title">Permissões necessárias</string>
+    <string name="perm_startup_allfiles">Para adicionar jogos de qualquer pasta e salvar dados na pasta mGBA, este app precisa de acesso a todos os arquivos. Na próxima tela, ative o acesso a todos os arquivos para este app e toque em Voltar.</string>
+    <string name="perm_startup_install">Para instalar atualizações pelo app, este app precisa de permissão para instalar aplicativos. Na próxima tela, ative “Permitir desta fonte” e toque em Voltar.</string>
     <string name="folder_perm_denied">O acesso não foi permitido; não foi possível escolher a pasta</string>
     <string name="folder_browse_title">Escolher pasta</string>
     <string name="folder_browse_use">Usar esta pasta</string>

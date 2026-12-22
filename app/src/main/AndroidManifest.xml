@@ -192,6 +192,7 @@
         <activity android:name=".CameraAlbumActivity" android:exported="false" />
         <activity android:name=".MissingGamesActivity" android:exported="false" />
         <activity android:name=".SyncLogActivity" android:exported="false" />
+        <activity android:name=".LogExportActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name=".SyncOrphansActivity" android:exported="false" />
         <activity android:name=".AllBackupActivity" android:exported="false" />
         <activity android:name=".SaveEditActivity" android:exported="false" />

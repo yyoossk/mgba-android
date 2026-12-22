@@ -1696,6 +1696,9 @@
     <string name="folder_perm_title">อนุญาตให้เข้าถึงไฟล์ทั้งหมด</string>
     <string name="folder_perm_message">หน้าจอเลือกของ Android เลือกบางโฟลเดอร์ไม่ได้ เช่น Download หรือชั้นบนสุดของที่เก็บข้อมูล ถ้าอนุญาตให้แอปนี้ \"เข้าถึงไฟล์ทั้งหมด\" ในหน้าจอถัดไป จะเลือกโฟลเดอร์ใดก็ได้จากรายการในแอป เปิดสวิตช์แล้วกดย้อนกลับ</string>
     <string name="folder_perm_open">เปิดหน้าจออนุญาต</string>
+    <string name="perm_startup_title">สิทธิ์ที่จำเป็น</string>
+    <string name="perm_startup_allfiles">หากต้องการเพิ่มเกมจากโฟลเดอร์ใดก็ได้และบันทึกข้อมูลลงในโฟลเดอร์ mGBA แอปนี้จำเป็นต้องเข้าถึงไฟล์ทั้งหมด ในหน้าจอถัดไป โปรดเปิดการเข้าถึงไฟล์ทั้งหมดสำหรับแอปนี้ แล้วกดย้อนกลับ</string>
+    <string name="perm_startup_install">หากต้องการติดตั้งการอัปเดตจากภายในแอป แอปนี้จำเป็นต้องได้รับอนุญาตให้ติดตั้งแอป ในหน้าจอถัดไป โปรดเปิด “อนุญาตจากแหล่งนี้” แล้วกดย้อนกลับ</string>
     <string name="folder_perm_denied">ไม่ได้รับอนุญาต จึงเลือกโฟลเดอร์ไม่ได้</string>
     <string name="folder_browse_title">เลือกโฟลเดอร์</string>
     <string name="folder_browse_use">ใช้โฟลเดอร์นี้</string>

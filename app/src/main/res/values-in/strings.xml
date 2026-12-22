@@ -1696,6 +1696,9 @@
     <string name="folder_perm_title">Izinkan akses ke semua file</string>
     <string name="folder_perm_message">Pemilih Android tidak bisa memilih beberapa folder, seperti Download atau bagian teratas penyimpanan. Jika di layar berikutnya Anda mengizinkan aplikasi ini \"akses semua file\", Anda bisa memilih folder apa pun dari daftar di aplikasi. Nyalakan sakelar lalu tekan Kembali.</string>
     <string name="folder_perm_open">Buka layar izin</string>
+    <string name="perm_startup_title">Izin yang diperlukan</string>
+    <string name="perm_startup_allfiles">Untuk menambahkan game dari folder mana pun dan menyimpan data di folder mGBA, aplikasi ini memerlukan akses ke semua file. Di layar berikutnya, aktifkan akses ke semua file untuk aplikasi ini, lalu tekan Kembali.</string>
+    <string name="perm_startup_install">Untuk memasang pembaruan dari dalam aplikasi, aplikasi ini memerlukan izin memasang aplikasi. Di layar berikutnya, aktifkan “Izinkan dari sumber ini”, lalu tekan Kembali.</string>
     <string name="folder_perm_denied">Akses tidak diizinkan, folder tidak bisa dipilih</string>
     <string name="folder_browse_title">Pilih folder</string>
     <string name="folder_browse_use">Pakai folder ini</string>

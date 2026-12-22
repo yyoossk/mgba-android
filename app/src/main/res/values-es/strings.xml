@@ -1696,6 +1696,9 @@
     <string name="folder_perm_title">Permitir acceso a todos los archivos</string>
     <string name="folder_perm_message">El selector de Android no permite elegir algunas carpetas, como Download o la raíz del almacenamiento. Si en la siguiente pantalla permites a esta app el «acceso a todos los archivos», podrás elegir cualquier carpeta desde una lista en la app. Activa el interruptor y pulsa Atrás.</string>
     <string name="folder_perm_open">Abrir la pantalla de permisos</string>
+    <string name="perm_startup_title">Permisos necesarios</string>
+    <string name="perm_startup_allfiles">Para añadir juegos desde cualquier carpeta y guardar datos en la carpeta mGBA, esta app necesita acceso a todos los archivos. En la siguiente pantalla, activa el acceso a todos los archivos para esta app y pulsa Atrás.</string>
+    <string name="perm_startup_install">Para instalar actualizaciones desde la app, esta app necesita permiso para instalar aplicaciones. En la siguiente pantalla, activa «Permitir desde esta fuente» y pulsa Atrás.</string>
     <string name="folder_perm_denied">No se concedió el acceso; no se pudo elegir la carpeta</string>
     <string name="folder_browse_title">Elegir carpeta</string>
     <string name="folder_browse_use">Usar esta carpeta</string>

@@ -1696,6 +1696,9 @@
     <string name="folder_perm_title">Zezwól na dostęp do wszystkich plików</string>
     <string name="folder_perm_message">Wybierak Androida nie pozwala wybrać niektórych folderów, np. Download lub głównego katalogu pamięci. Jeśli na następnym ekranie zezwolisz aplikacji na „dostęp do wszystkich plików”, wybierzesz dowolny folder z listy w aplikacji. Włącz przełącznik i naciśnij Wstecz.</string>
     <string name="folder_perm_open">Otwórz ekran uprawnień</string>
+    <string name="perm_startup_title">Wymagane uprawnienia</string>
+    <string name="perm_startup_allfiles">Aby dodawać gry z dowolnego folderu i zapisywać dane w folderze mGBA, ta aplikacja potrzebuje dostępu do wszystkich plików. Na następnym ekranie włącz dostęp do wszystkich plików dla tej aplikacji i naciśnij Wstecz.</string>
+    <string name="perm_startup_install">Aby instalować aktualizacje z poziomu aplikacji, ta aplikacja potrzebuje uprawnienia do instalowania aplikacji. Na następnym ekranie włącz „Zezwól z tego źródła” i naciśnij Wstecz.</string>
     <string name="folder_perm_denied">Nie zezwolono na dostęp, nie można wybrać folderu</string>
     <string name="folder_browse_title">Wybierz folder</string>
     <string name="folder_browse_use">Użyj tego folderu</string>

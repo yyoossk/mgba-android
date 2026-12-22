@@ -85,18 +85,21 @@ object RepoArt {
         val now = System.currentTimeMillis()
         if (now - checkedAt > 3600 * 1000 && (!f.exists() || now - f.lastModified() > WEEK)) {
             setChecked(now)
-            val bytes = runCatching { download(BASE + remoteName, 30000) }.getOrNull()
+            val fetched = fetchIndex(BASE + remoteName)
+            val bytes = fetched.bytes
             if (bytes == null) {
                 // 取り直しに失敗した記録（失敗したまま古い写しや無い状態が続くと、ロムハックの
-                // 振り分けが当たらずに終わるため、実機のログで失敗と分かるようにする）
-                runCatching { CrashLog.write(context, "romhack", "index download failed: remote=$remoteName") }
+                // 振り分けが当たらずに終わるため、実機のログで失敗と分かるようにする）。
+                // 理由（HTTP の応答コード、または例外の種類と内容）も残す：理由が無いと、
+                // 取得元の問題か端末側の問題かが切り分けられないため
+                runCatching { CrashLog.write(context, "romhack", "index download failed: remote=$remoteName reason=${fetched.reason ?: "unknown"}") }
             } else if (runCatching { JSONObject(String(bytes)).length() > 0 }.getOrDefault(false)) {
                 f.writeBytes(bytes)
                 epochCounter++
                 invalidate()
             } else {
                 // 落ちてきた中身が索引として読めなかった記録（失敗と同じ扱い）
-                runCatching { CrashLog.write(context, "romhack", "index download invalid: remote=$remoteName") }
+                runCatching { CrashLog.write(context, "romhack", "index download invalid: remote=$remoteName bytes=${bytes.size}") }
             }
         }
         return runCatching { if (f.exists()) f.readText() else null }.getOrNull()
@@ -898,25 +901,58 @@ object RepoArt {
         out.exists()
     }.getOrDefault(false)
 
-    private fun download(url: String, readTimeout: Int): ByteArray? {
-        val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 8000
-        c.readTimeout = readTimeout
-        c.setRequestProperty("User-Agent", "mGBA-for-Android")
+    /** 取得の結果（取れた中身か、失敗の理由か。理由は HTTP の応答コードか例外の種類と内容） */
+    private class Fetch(val bytes: ByteArray?, val reason: String?)
+
+    private fun fetch(url: String, readTimeout: Int): Fetch {
+        var c: HttpURLConnection? = null
         return try {
-            if (c.responseCode != 200) null else c.inputStream.use { s ->
-                val out = java.io.ByteArrayOutputStream()
-                val buf = ByteArray(64 * 1024)
-                while (true) {
-                    val n = s.read(buf)
-                    if (n < 0) break
-                    out.write(buf, 0, n)
-                    if (out.size() > 32 * 1024 * 1024) return null
+            val conn = URL(url).openConnection() as HttpURLConnection
+            c = conn
+            conn.connectTimeout = 8000
+            conn.readTimeout = readTimeout
+            conn.setRequestProperty("User-Agent", "mGBA-for-Android")
+            val code = conn.responseCode
+            if (code != 200) {
+                Fetch(null, "HTTP $code")
+            } else {
+                conn.inputStream.use { s ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(64 * 1024)
+                    var tooBig = false
+                    while (true) {
+                        val n = s.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        if (out.size() > 32 * 1024 * 1024) { tooBig = true; break }
+                    }
+                    if (tooBig) Fetch(null, "too large") else Fetch(out.toByteArray(), null)
                 }
-                out.toByteArray()
             }
+        } catch (e: Exception) {
+            Fetch(null, "${e.javaClass.simpleName}: ${e.message ?: ""}".trim())
         } finally {
-            c.disconnect()
+            c?.disconnect()
         }
+    }
+
+    private fun download(url: String, readTimeout: Int): ByteArray? = fetch(url, readTimeout).bytes
+
+    /**
+     * 索引専用の取得。取得元（raw.githubusercontent.com）は応答が返るまで非常に
+     * 長く止まることがある（実測で 80 秒超。同じ取得元の他のファイルは速いこともあり、
+     * ファイルごとのキャッシュの状態で変わる）。従来は制限時間 30 秒・1 回きりだったため、
+     * 止まった回はそのまま失敗になり、索引が無いまま振り分けが当たらずに終わっていた。
+     * 索引は小さい（数 KB）ため、読み取りの制限時間を 60 秒に伸ばし、間を置いて
+     * 最大 3 回まで試す。最後の失敗の理由を呼び出し側へ返す（記録に残すため）
+     */
+    private fun fetchIndex(url: String): Fetch {
+        var last = Fetch(null, "unknown")
+        for (attempt in 1..3) {
+            last = fetch(url, 60000)
+            if (last.bytes != null) return last
+            if (attempt < 3) runCatching { Thread.sleep(if (attempt == 1) 3000L else 6000L) }
+        }
+        return last
     }
 }

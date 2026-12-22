@@ -1723,6 +1723,9 @@
     <string name="folder_perm_title">すべてのファイルへのアクセスの許可</string>
     <string name="folder_perm_message">Android の選択画面では、Download やストレージのいちばん上など、一部のフォルダを選べません。次の画面でこのアプリに「すべてのファイルへのアクセス」を許可すると、アプリの中の一覧からどのフォルダでも選べます。次の画面でスイッチをオンにしてから、戻るを押してください。</string>
     <string name="folder_perm_open">許可の画面を開く</string>
+    <string name="perm_startup_title">権限の確認</string>
+    <string name="perm_startup_allfiles">どのフォルダからでもゲームを追加し、mGBA フォルダにデータを保存するには、すべてのファイルへのアクセスが必要です。次の画面でこのアプリへのアクセスをオンにして、戻るを押してください。</string>
+    <string name="perm_startup_install">アプリの中から更新を入れるには、アプリを入れる許可が必要です。次の画面で「この提供元からのインストールを許可」をオンにして、戻るを押してください。</string>
     <string name="folder_perm_denied">許可されなかったので、フォルダを選べませんでした</string>
     <string name="folder_browse_title">フォルダを選ぶ</string>
     <string name="folder_browse_use">このフォルダにする</string>

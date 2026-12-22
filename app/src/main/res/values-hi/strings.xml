@@ -1696,6 +1696,9 @@
     <string name="folder_perm_title">सभी फ़ाइलों तक पहुँच की अनुमति</string>
     <string name="folder_perm_message">Android के चयन स्क्रीन से कुछ फ़ोल्डर नहीं चुने जा सकते, जैसे Download या स्टोरेज का सबसे ऊपरी फ़ोल्डर। अगली स्क्रीन पर इस ऐप को \"सभी फ़ाइलों तक पहुँच\" देने पर ऐप की सूची से कोई भी फ़ोल्डर चुन सकेंगे। स्विच चालू करके वापस दबाएँ।</string>
     <string name="folder_perm_open">अनुमति स्क्रीन खोलें</string>
+    <string name="perm_startup_title">आवश्यक अनुमतियाँ</string>
+    <string name="perm_startup_allfiles">किसी भी फ़ोल्डर से गेम जोड़ने और mGBA फ़ोल्डर में डेटा सहेजने के लिए, इस ऐप को सभी फ़ाइलों तक पहुँच चाहिए। अगली स्क्रीन पर इस ऐप के लिए सभी फ़ाइलों तक पहुँच चालू करें, फिर वापस दबाएँ।</string>
+    <string name="perm_startup_install">ऐप के अंदर से अपडेट इंस्टॉल करने के लिए, इस ऐप को ऐप इंस्टॉल करने की अनुमति चाहिए। अगली स्क्रीन पर “इस स्रोत से अनुमति दें” चालू करें, फिर वापस दबाएँ।</string>
     <string name="folder_perm_denied">अनुमति नहीं मिली, इसलिए फ़ोल्डर नहीं चुना जा सका</string>
     <string name="folder_browse_title">फ़ोल्डर चुनें</string>
     <string name="folder_browse_use">यही फ़ोल्डर</string>

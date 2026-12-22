@@ -953,30 +953,109 @@ class MainActivity : AppCompatActivity() {
     /*
      * v1.14.1：アプリを起動した直後に、要る権限をまとめて聞く（前はゲームを始めてから出ていた）。
      * 終わってから 3D のメニューを開く。
+     * v1.0.43：聞く範囲を、このアプリに要る権限の全部に広げた。通常の許可はまとめて
+     * ダイアログで聞き、特別な許可（すべてのファイルへのアクセス・アプリのインストール）は
+     * 説明を出してから設定画面へ案内する。許可されていないものは起動のたびに出す
+     * （許可しなくてもアプリは使える。案内が終わってから 3D のメニューを開く）。
      */
     private var startupPending = true
-    private val startupPerms = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { startupDone() }
+    private val startupPerms = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { startupSpecial() }
+    /** 特別な許可の設定画面から戻ってきたとき（どちら用でも、進み具合の続きから再開する） */
+    private val startupSpecialResult = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { startupSpecial() }
+
+    // 特別な許可の案内の進み具合：0=すべてのファイルへのアクセス、1=アプリのインストール、2=終わり
+    private var startupSpecialStep = 0
 
     private fun startupChecks() {
         if (isFinishing) return
         DisplayHz.measure(applicationContext) // 画面の本当の速さを裏で測る（v1.14.4）
-        val g = GameConfig.globalPrefs(this)
+        val denied = android.content.pm.PackageManager.PERMISSION_DENIED
         val need = mutableListOf<String>()
-        // Bluetooth のコントローラー・イヤホンの遅れを減らす（つないだ機器の名前を見るのに要る）
-        if (Build.VERSION.SDK_INT >= 31 && g.getBoolean("btLowLatency", true) && !g.getBoolean("btLatencyAsked", false) &&
-            checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
-            (PadChecker.hasExternalPad() || PadCalibrate.hasAynPad())) {
-            g.edit().putBoolean("btLatencyAsked", true).apply()
-            need += android.Manifest.permission.BLUETOOTH_CONNECT
-        }
-        // 画面を消しても動かし続ける設定のときの通知
-        if (Build.VERSION.SDK_INT >= 33 && g.getBoolean("bgPlay", false) && !g.getBoolean("notifAsked", false) &&
-            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            g.edit().putBoolean("notifAsked", true).apply()
+        // 通知（画面を消しても動かし続ける・同期などの知らせ）
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == denied) {
             need += android.Manifest.permission.POST_NOTIFICATIONS
         }
-        if (need.isNotEmpty()) runCatching { startupPerms.launch(need.toTypedArray()) }.onFailure { startupDone() }
-        else startupDone()
+        // Bluetooth（コントローラーの名前・探す・つなぐ）
+        if (Build.VERSION.SDK_INT >= 31) {
+            if (checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) == denied) {
+                need += android.Manifest.permission.BLUETOOTH_CONNECT
+            }
+            if (checkSelfPermission(android.Manifest.permission.BLUETOOTH_SCAN) == denied) {
+                need += android.Manifest.permission.BLUETOOTH_SCAN
+            }
+        }
+        // 近くの Wi-Fi・位置（Wi-Fi Direct のリンク。Android 13 からは近くの機器の許可）
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (checkSelfPermission(android.Manifest.permission.NEARBY_WIFI_DEVICES) == denied) {
+                need += android.Manifest.permission.NEARBY_WIFI_DEVICES
+            }
+        } else if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == denied) {
+            need += android.Manifest.permission.ACCESS_FINE_LOCATION
+        }
+        // カメラ（太陽センサー・QR の読み取り）
+        if (checkSelfPermission(android.Manifest.permission.CAMERA) == denied) {
+            need += android.Manifest.permission.CAMERA
+        }
+        // ストレージ（Android 10 以下。11 以上は「すべてのファイルへのアクセス」側で聞く）
+        if (Build.VERSION.SDK_INT <= 29) {
+            if (checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == denied) {
+                need += android.Manifest.permission.READ_EXTERNAL_STORAGE
+            }
+            if (checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) == denied) {
+                need += android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+            }
+        }
+        if (need.isNotEmpty()) runCatching { startupPerms.launch(need.toTypedArray()) }.onFailure { startupSpecial() }
+        else startupSpecial()
+    }
+
+    /**
+     * 特別な許可（設定画面で有効にするもの）を、未許可のものから順に 1 つずつ案内する。
+     * 「許可の画面を開く」で設定画面へ行き、戻ってきたら次へ進む。「キャンセル」でも次へ進み、
+     * 起動そのものは妨げない（案内は次の起動でも出る）。
+     */
+    private fun startupSpecial() {
+        if (isFinishing) { startupDone(); return }
+        while (true) {
+            when (startupSpecialStep) {
+                0 -> {
+                    startupSpecialStep = 1
+                    if (Build.VERSION.SDK_INT < 30 || Folders.hasAllFiles(this)) continue
+                    PadDialog(this)
+                        .setTitle(R.string.perm_startup_title)
+                        .setMessage(R.string.perm_startup_allfiles)
+                        .setPositiveButton(R.string.folder_perm_open) { _, _ ->
+                            val intent = Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + packageName))
+                            runCatching { startupSpecialResult.launch(intent) }.onFailure {
+                                runCatching { startupSpecialResult.launch(Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+                                    .onFailure { startupSpecial() }
+                            }
+                        }
+                        .setNegativeButton(android.R.string.cancel) { _, _ -> startupSpecial() }
+                        .setOnCancelListener { startupSpecial() }
+                        .show()
+                    return
+                }
+                1 -> {
+                    startupSpecialStep = 2
+                    if (packageManager.canRequestPackageInstalls()) continue
+                    PadDialog(this)
+                        .setTitle(R.string.perm_startup_title)
+                        .setMessage(R.string.perm_startup_install)
+                        .setPositiveButton(R.string.folder_perm_open) { _, _ ->
+                            runCatching {
+                                startupSpecialResult.launch(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + packageName)))
+                            }.onFailure { startupSpecial() }
+                        }
+                        .setNegativeButton(android.R.string.cancel) { _, _ -> startupSpecial() }
+                        .setOnCancelListener { startupSpecial() }
+                        .show()
+                    return
+                }
+                else -> { startupDone(); return }
+            }
+        }
     }
 
     private fun startupDone() {

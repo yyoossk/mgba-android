@@ -1696,6 +1696,9 @@
     <string name="folder_perm_title">Zugriff auf alle Dateien erlauben</string>
     <string name="folder_perm_message">Die Android-Auswahl kann manche Ordner nicht wählen, z. B. Download oder die oberste Speicherebene. Wenn du der App im nächsten Bildschirm „Zugriff auf alle Dateien“ erlaubst, kannst du jeden Ordner aus einer Liste in der App wählen. Schalter einschalten und dann Zurück drücken.</string>
     <string name="folder_perm_open">Berechtigungsseite öffnen</string>
+    <string name="perm_startup_title">Benötigte Berechtigungen</string>
+    <string name="perm_startup_allfiles">Um Spiele aus jedem Ordner hinzuzufügen und Daten im mGBA-Ordner zu speichern, braucht diese App Zugriff auf alle Dateien. Aktiviere auf dem nächsten Bildschirm den Zugriff auf alle Dateien für diese App und tippe dann auf Zurück.</string>
+    <string name="perm_startup_install">Um Updates aus der App heraus zu installieren, braucht diese App die Berechtigung, Apps zu installieren. Aktiviere auf dem nächsten Bildschirm „Aus dieser Quelle zulassen“ und tippe dann auf Zurück.</string>
     <string name="folder_perm_denied">Zugriff nicht erlaubt – Ordner konnte nicht gewählt werden</string>
     <string name="folder_browse_title">Ordner wählen</string>
     <string name="folder_browse_use">Diesen Ordner nehmen</string>
