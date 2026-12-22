@@ -223,47 +223,64 @@ object ShellImport {
             else -> return Result(null, null, R.string.shell_import_unsupported)
         }
         val reps = j.optJSONObject("representations") ?: return Result(null, null, R.string.shell_import_failed)
+        // 定義の置き場所：ふつうは iphone の edgeToEdge・standard、ipad の standard。
+        // 折りたたみ端末向け（Duo など）のスキンは outer・inner・cover の下にだけ定義があり、
+        // ipad の edgeToEdge にだけあるものもあるので、そちらも予備として見る。
+        // この並びが、向きごとの探索の優先順位になる（orient が向き専用に順に探す）
         val devices = listOfNotNull(
             reps.optJSONObject("iphone")?.optJSONObject("edgeToEdge"),
             reps.optJSONObject("iphone")?.optJSONObject("standard"),
             reps.optJSONObject("ipad")?.optJSONObject("standard"),
+            reps.optJSONObject("iphone")?.optJSONObject("outer"),
+            reps.optJSONObject("iphone")?.optJSONObject("inner"),
+            reps.optJSONObject("iphone")?.optJSONObject("cover"),
+            reps.optJSONObject("ipad")?.optJSONObject("edgeToEdge"),
+            reps.optJSONObject("ipad")?.optJSONObject("outer"),
+            reps.optJSONObject("ipad")?.optJSONObject("inner"),
+            reps.optJSONObject("ipad")?.optJSONObject("cover"),
         )
+        // 向き専用の探索：縦向きは縦向きの定義だけを、横向きは横向きの定義だけを、
+        // 置き場所の優先順位どおりに全か所から探し、レイアウトを作れる最初の定義を使う。
+        // 縦と横が別々の置き場所に書かれているスキンでも、両方を拾える。
         fun orient(key: String, file: String, targetW: Int): Shell.OutLayout? {
-            val o = devices.firstNotNullOfOrNull { it.optJSONObject(key) } ?: return null
-            val ms = o.optJSONObject("mappingSize") ?: return null
-            val mw = ms.optDouble("width").toFloat()
-            val mh = ms.optDouble("height").toFloat()
-            if (mw <= 0 || mh <= 0) return null
-            val assets = o.optJSONObject("assets")
-            val bmp: Bitmap? = assets?.let { a ->
-                val pdf = a.optString("resizable", "")
-                if (pdf.isNotEmpty()) File(dir, pdf).takeIf { it.exists() }?.let { renderPdf(it, targetW) }
-                else listOf("large", "medium", "small").firstNotNullOfOrNull { k -> a.optString(k, "").takeIf { it.isNotEmpty() }?.let { File(dir, it) }?.takeIf { it.exists() } }?.let { decodeLimited(it) }
-            }
-            bmp?.let { savePng(it, File(out, file)) }
-            val defE = o.optJSONObject("extendedEdges")
-            fun edges(e: JSONObject?) = (e ?: defE)?.let { floatArrayOf(it.optDouble("top", 0.0).toFloat(), it.optDouble("bottom", 0.0).toFloat(), it.optDouble("left", 0.0).toFloat(), it.optDouble("right", 0.0).toFloat()) }
-            val items = ArrayList<Shell.OutItem>()
-            val arr = o.optJSONArray("items") ?: JSONArray()
-            for (i in 0 until arr.length()) {
-                val it = arr.getJSONObject(i)
-                val fr = it.optJSONObject("frame") ?: continue
-                val f = RectF(fr.optDouble("x").toFloat(), fr.optDouble("y").toFloat(), (fr.optDouble("x") + fr.optDouble("width")).toFloat(), (fr.optDouble("y") + fr.optDouble("height")).toFloat())
-                val inputs = it.opt("inputs")
-                if (inputs is JSONArray) {
-                    var k = 0
-                    for (n in 0 until inputs.length()) k = k or Shell.keyOf(inputs.getString(n))
-                    if (k != 0) items += Shell.OutItem(k, false, f, edges(it.optJSONObject("extendedEdges")))
-                } else if (inputs is JSONObject && inputs.has("up") && inputs.has("left")) {
-                    items += Shell.OutItem(0, true, f, edges(it.optJSONObject("extendedEdges")))
+            for (dev in devices) {
+                val o = dev.optJSONObject(key) ?: continue
+                val ms = o.optJSONObject("mappingSize") ?: continue
+                val mw = ms.optDouble("width").toFloat()
+                val mh = ms.optDouble("height").toFloat()
+                if (mw <= 0 || mh <= 0) continue
+                val assets = o.optJSONObject("assets")
+                val bmp: Bitmap? = assets?.let { a ->
+                    val pdf = a.optString("resizable", "")
+                    if (pdf.isNotEmpty()) File(dir, pdf).takeIf { it.exists() }?.let { renderPdf(it, targetW) }
+                    else listOf("large", "medium", "small").firstNotNullOfOrNull { k -> a.optString(k, "").takeIf { it.isNotEmpty() }?.let { File(dir, it) }?.takeIf { it.exists() } }?.let { decodeLimited(it) }
                 }
+                bmp?.let { savePng(it, File(out, file)) }
+                val defE = o.optJSONObject("extendedEdges")
+                fun edges(e: JSONObject?) = (e ?: defE)?.let { floatArrayOf(it.optDouble("top", 0.0).toFloat(), it.optDouble("bottom", 0.0).toFloat(), it.optDouble("left", 0.0).toFloat(), it.optDouble("right", 0.0).toFloat()) }
+                val items = ArrayList<Shell.OutItem>()
+                val arr = o.optJSONArray("items") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val it = arr.getJSONObject(i)
+                    val fr = it.optJSONObject("frame") ?: continue
+                    val f = RectF(fr.optDouble("x").toFloat(), fr.optDouble("y").toFloat(), (fr.optDouble("x") + fr.optDouble("width")).toFloat(), (fr.optDouble("y") + fr.optDouble("height")).toFloat())
+                    val inputs = it.opt("inputs")
+                    if (inputs is JSONArray) {
+                        var k = 0
+                        for (n in 0 until inputs.length()) k = k or Shell.keyOf(inputs.getString(n))
+                        if (k != 0) items += Shell.OutItem(k, false, f, edges(it.optJSONObject("extendedEdges")))
+                    } else if (inputs is JSONObject && inputs.has("up") && inputs.has("left")) {
+                        items += Shell.OutItem(0, true, f, edges(it.optJSONObject("extendedEdges")))
+                    }
+                }
+                val sc = o.optJSONArray("screens")?.optJSONObject(0)?.optJSONObject("outputFrame") ?: o.optJSONObject("gameScreenFrame")
+                val screen = sc?.let { RectF(it.optDouble("x").toFloat(), it.optDouble("y").toFloat(), (it.optDouble("x") + it.optDouble("width")).toFloat(), (it.optDouble("y") + it.optDouble("height")).toFloat()) }
+                // 画面の場所が書いていない Delta スキンは「操作だけの台」として扱うのが Delta の決め方で、
+                // ゲームは台の上の空きに出る。絵の透明な所を画面とみなすと、横向きの台（絵のほとんどが透明で
+                // 操作が左右に寄る作り）で大きな透明部分を画面と誤判定するため、定義どおり screens だけを見る
+                return Shell.OutLayout(mw, mh, if (bmp != null) file else null, screen, items, items.isEmpty())
             }
-            val sc = o.optJSONArray("screens")?.optJSONObject(0)?.optJSONObject("outputFrame") ?: o.optJSONObject("gameScreenFrame")
-            val screen = sc?.let { RectF(it.optDouble("x").toFloat(), it.optDouble("y").toFloat(), (it.optDouble("x") + it.optDouble("width")).toFloat(), (it.optDouble("y") + it.optDouble("height")).toFloat()) }
-            // 画面の場所が書いていない Delta スキンは「操作だけの台」として扱うのが Delta の決め方で、
-            // ゲームは台の上の空きに出る。絵の透明な所を画面とみなすと、横向きの台（絵のほとんどが透明で
-            // 操作が左右に寄る作り）で大きな透明部分を画面と誤判定するため、定義どおり screens だけを見る
-            return Shell.OutLayout(mw, mh, if (bmp != null) file else null, screen, items, items.isEmpty())
+            return null
         }
         val p = orient("portrait", "p.png", 1440)
         val l = orient("landscape", "l.png", 2560)

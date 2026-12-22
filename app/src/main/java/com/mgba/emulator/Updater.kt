@@ -315,23 +315,37 @@ object Updater {
         val appCtx = c.applicationContext
         ensureTracking(appCtx)
         var myGen = 0
+        var joined = false
+        var joinedManual = false
         synchronized(dlLock) {
             if (dlNumber == rel.number) {
-                if (installDirectly) dlInstallDirectly = true // 合流：目的だけ格上げ
+                joined = true
+                if (installDirectly && !dlInstallDirectly) { dlInstallDirectly = true; joinedManual = true } // 合流：目的だけ格上げ
                 if (dlUserCancel) {
                     // 止めかけたところへの新しい希望：止める印を戻す。
                     // 既に止まってしまった場合は、完了側で立て直す
                     dlUserCancel = false
                     dlAttachAfterCancel = true
                 }
-                return
+            } else {
+                myGen = ++dlGen
+                dlNumber = rel.number
+                dlInstallDirectly = installDirectly
+                dlUserCancel = false
+                dlAttachAfterCancel = false
+                dlDone = null // 前の結果の保持は、新しいダウンロードで無効になる
             }
-            myGen = ++dlGen
-            dlNumber = rel.number
-            dlInstallDirectly = installDirectly
-            dlUserCancel = false
-            dlAttachAfterCancel = false
-            dlDone = null // 前の結果の保持は、新しいダウンロードで無効になる
+        }
+        if (joined) {
+            // 合流で「そのまま入れる」へ格上げされた場合は、状態の手動の印も
+            // その場で立てる。次の進捗の通知まで待つと、その間に呼ばれる
+            // 進捗ダイアログの表示（showDlDialog）が「手動ではない」と判断して
+            // 何も出さず、押したのに何も表示されない間が残るため
+            if (joinedManual) {
+                val cur = bg
+                if (cur.active && cur.number == rel.number && !cur.manual) setBg(true, rel.number, cur.pct, true)
+            }
+            return
         }
         downloading = rel.number // 掃除でこの版の .part を消さないための印（項目4）
         setBg(true, rel.number, 0, installDirectly)
@@ -765,9 +779,15 @@ object Updater {
         // 確かめは裏で行い、通らなければ通常の経路（ダウンロード側の管理）へ進む
         val f = apkFile(activity.applicationContext, rel.number)
         if (f.exists() && (rel.size <= 0 || f.length() == rel.size)) {
+            // 確かめには数秒かかり得る（約 200MB の照合値の計算など）。その間、
+            // 案内のダイアログは押した時点で閉じており、進捗ダイアログもまだ
+            // 出ないので、画面には何も出ていない状態だった。確かめが終わるまで
+            // 処理中の表示を出し、終わったら次の表示（入れる・進捗）へ渡す
+            showPrepDialog(activity)
             Thread {
                 val ok = runCatching { downloadedApkOk(f, rel) }.getOrDefault(false)
                 activity.runOnUiThread {
+                    dismissPrepDialog(activity)
                     if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                     if (ok) install(activity, f) else {
                         startDownload(activity, rel, installDirectly = true)
@@ -784,6 +804,43 @@ object Updater {
     /** 出している進捗ダイアログと、その画面（別の画面へ移ったら閉じて移す） */
     private var dlDialog: androidx.appcompat.app.AlertDialog? = null
     private var dlDialogOwner: java.lang.ref.WeakReference<Activity>? = null
+
+    /** 出している処理中ダイアログ（「更新する」を押してから進捗が出るまでの間）と、その画面 */
+    private var prepDialog: androidx.appcompat.app.AlertDialog? = null
+    private var prepDialogOwner: java.lang.ref.WeakReference<Activity>? = null
+
+    /** 処理中の表示：押した直後から出す。進み具合はまだ無いので割合は出さず、
+     *  文言は既存の「新しい版を確かめています…」を使う。進捗ダイアログと同じく、
+     *  閉じた後のダイアログには触らない（確認は isShowing と同じ画面のスレッドで行う） */
+    private fun showPrepDialog(activity: Activity) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        val current = prepDialog
+        if (current != null && current.isShowing) {
+            if (prepDialogOwner?.get() === activity) return // この画面に既に出ている
+            runCatching { current.dismiss() } // 別の画面に出ていたら閉じて移す
+        }
+        val bar = ProgressBar(activity).apply {
+            val pad = (24 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad, pad, 0)
+        }
+        val dlg = PadDialog(activity)
+            .setTitle(R.string.update_checking)
+            .setView(bar)
+            .setCancelable(false)
+            .show()
+        prepDialog = dlg
+        prepDialogOwner = java.lang.ref.WeakReference(activity)
+        dlg.setOnDismissListener {
+            if (prepDialog === dlg) { prepDialog = null; prepDialogOwner = null }
+        }
+    }
+
+    /** 処理中の表示を閉じる（出した画面からのみ。ほかの画面に出ている物は触らない） */
+    private fun dismissPrepDialog(activity: Activity) {
+        val current = prepDialog ?: return
+        if (prepDialogOwner?.get() !== activity) return
+        if (current.isShowing) runCatching { current.dismiss() }
+    }
 
     /** 手動ダウンロードの進捗ダイアログ（表示だけ）。
      *  状態の通知で進み具合を合わせ、終わったら閉じる。閉じた後のダイアログには

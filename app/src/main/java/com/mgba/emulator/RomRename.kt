@@ -24,7 +24,9 @@ import java.io.File
  *   ・フォルダのゲームでは、その場所のセーブ（.sav / .srm）と、一時写し（cache/folder_roms）
  *
  * 進め方：付け替え先が既にあるものが 1 つでもあれば、何も変えずに EXISTS を返す
- * （上書きはしない）。途中で失敗したら、済んだ付け替えを元に戻して FAILED を返す。
+ * （上書きはしない）。ただし、キャッシュやアプリ内部の置き場所にある付け替え先が、
+ * 今の一覧のどのゲームのものでもない残骸のときは、取り除いて進める（実在する
+ * ゲームのデータは消さない）。途中で失敗したら、済んだ付け替えを元に戻して FAILED を返す。
  * ファイルの付け替えは名前の変更だけで、中身は読み書きしない（64MB・128MB でも同じ）。
  * 画面写真と録画は端末の写真・動画の置き場所（MediaStore）に出したもので、
  * 端末側のファイルの形をしていないため、同期側の付け替え（SyncRename）と同じく対象にしない。
@@ -75,6 +77,22 @@ object RomRename {
         return Result(Outcome.EXISTS, newName)
     }
 
+    /**
+     * 付け替え先に残っている残骸（キャッシュやアプリ内部の置き場所にある、以前の名前の
+     * 付け替え先）を取り除く。呼び出し側で「新しい保存キーが今の一覧のどのゲームの
+     * ものでもない」ことを確認済みの場合にだけ使うこと。実在するゲームのデータは
+     * 消さない。取り除けたら true。取り除いたことは診断ログへ残す
+     */
+    private fun removeRemnant(context: Context, where: String, target: File): Boolean {
+        val removed = runCatching {
+            if (target.isDirectory) target.deleteRecursively() else target.delete()
+        }.getOrDefault(false) && !target.exists()
+        if (removed) {
+            runCatching { CrashLog.write(context, "rename", "remnant-removed: at=$where path=${target.path}") }
+        }
+        return removed
+    }
+
     fun rename(context: Context, store: RomStore, entry: RomStore.RomEntry, newBaseRaw: String): Result {
         val oldName = entry.name
         if (!isValidBase(newBaseRaw)) return Result(Outcome.INVALID)
@@ -91,6 +109,9 @@ object RomRename {
 
         val oldKey = store.saveKey(oldName)
         val newKey = store.saveKeyForName(oldName, newName)
+        // 新しい保存キーが、今の一覧の他のどのゲームのものでもないか（付け替え先に残る
+        // 残骸を取り除いてよいかの判定。ゲームごとの設定ファイルの残骸と同じ条件）
+        val newKeyOwnedByOther = allRoms.any { it.name != oldName && store.saveKey(it.name) == newKey }
         // 拡張子だけが違う同名のゲーム（例 Game.gba と Game.gb）は保存キーを共有している。
         // 片方だけ付け替えると、共有しているセーブ類が全部新しい名前へ移り、残った片方が
         // データの無い状態になる（削除はセーブ類を残すので、それとは性質が違う）。
@@ -122,12 +143,23 @@ object RomRename {
         val oldPatchFolder = store.patchFolderOf(oldName)
         val newPatchFolder = store.patchFolderOf(newName)
         if (oldPatchFolder.isDirectory && newPatchFolder.exists() && !sameFile(oldPatchFolder, newPatchFolder)) {
-            return exists(context, newName, "patch-folder", newPatchFolder.path)
+            // 付け替え先のフォルダが、今の一覧のどのゲームのものでもない残骸のときは
+            // 取り除いて進める（アプリ内部の置き場所でユーザーは見えず、自動バックアップで
+            // 復元され得るため、旧名へ戻す変更だけが止まり続けていた。ゲームごとの
+            // 設定ファイルの残骸と同じ条件・同じ扱い）
+            if (newKeyOwnedByOther || !removeRemnant(context, "patch-folder", newPatchFolder)) {
+                return exists(context, newName, "patch-folder", newPatchFolder.path)
+            }
         }
         val loosePatches = RomStore.PATCH_EXTS.map { File(patchRoot, "$oldName.$it") }.filter { it.isFile }
         for (lp in loosePatches) {
             val t = File(patchRoot, "$newName." + lp.extension)
-            if (t.exists() && !sameFile(t, lp)) return exists(context, newName, "loose-patch", t.path)
+            // 付け替え先が残骸のときは取り除いて進める（パッチフォルダと同じ）
+            if (t.exists() && !sameFile(t, lp) &&
+                (newKeyOwnedByOther || !removeRemnant(context, "loose-patch", t))
+            ) {
+                return exists(context, newName, "loose-patch", t.path)
+            }
         }
         // 保存キーで引くファイルとフォルダ
         val keyFileTargets = ArrayList<Pair<File, File>>() // 自分で付け替える分（thumbs / movies）
@@ -139,7 +171,15 @@ object RomRename {
                 val dir = UserData.dir(context, dirName)
                 for (f in keyFiles(dir, oldKey)) {
                     val t = File(dir, newKey + f.name.substring(oldKey.length))
-                    if (t.exists() && !sameFile(t, f)) return exists(context, newName, "key-file", t.path)
+                    // 付け替え先が、今の一覧のどのゲームのものでもない残骸のときは
+                    // 取り除いて進める（内部保存の間はユーザーに見えず、旧名へ戻す変更
+                    // だけが止まり続けていた。新しい保存キーを他のゲームが使っている
+                    // ときは、そのゲームの実データなので従来どおり止める）
+                    if (t.exists() && !sameFile(t, f) &&
+                        (newKeyOwnedByOther || !removeRemnant(context, "key-file", t))
+                    ) {
+                        return exists(context, newName, "key-file", t.path)
+                    }
                     if (dirName == "thumbs" || dirName == "movies") keyFileTargets += f to t
                 }
             }
@@ -155,7 +195,12 @@ object RomRename {
             // 付け替え先の確認は、SyncRename に任せる分（saveedit）も含めて全て行う
             for ((from, to) in keyFolderMoves + (File(UserData.dir(context, "saveedit"), oldKey) to
                 File(UserData.dir(context, "saveedit"), newKey))) {
-                if (from.exists() && to.exists() && !sameFile(from, to)) return exists(context, newName, "key-folder", to.path)
+                // 付け替え先が残骸のときは取り除いて進める（保存キーで引くファイルと同じ）
+                if (from.exists() && to.exists() && !sameFile(from, to) &&
+                    (newKeyOwnedByOther || !removeRemnant(context, "key-folder", to))
+                ) {
+                    return exists(context, newName, "key-folder", to.path)
+                }
             }
             // ゲームごとの設定ファイル（付け替えは SyncRename が行う。先があれば止める）
             val prefsDir = File(context.applicationInfo.dataDir, "shared_prefs")
@@ -168,8 +213,7 @@ object RomRename {
                 // しかも SharedPreferences は Android の自動バックアップの復元対象なので、
                 // アプリを入れ直しても戻ってきて、旧名へ戻す変更だけが永久に止まっていた。
                 // その鍵のゲームが今の一覧にあれば、従来どおり他人のものとして止める
-                val ownedByOther = allRoms.any { it.name != oldName && store.saveKey(it.name) == newKey }
-                val removed = !ownedByOther &&
+                val removed = !newKeyOwnedByOther &&
                     runCatching { newPrefsFile.delete() }.getOrDefault(false) && !newPrefsFile.exists()
                 if (!removed) return exists(context, newName, "game-prefs", newPrefsFile.path)
             }

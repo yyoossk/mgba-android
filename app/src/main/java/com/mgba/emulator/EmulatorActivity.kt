@@ -915,6 +915,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         // カービィのセッション中心は、ゲームを読み込むたびに取り直す
         // （前セッションの中心は残さない。kirbyCentre の宣言の注記）
         kirbyCentre.reset()
+        kirbyPhone.reset() // スマホ用経路の中立も同じく取り直す
+        lastPhoneCounts = 0 to 0
         applyShell()
         linked = NativeLib.isLinked()
         linkCount = NativeLib.getLinkCount()
@@ -2973,6 +2975,17 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     // 中心が取り直しになり、遊び姿勢でない瞬間に固定され得る）
     private val kirbyCentre = SensorMapping.CentreAverage()
 
+    // カービィのスマホ用経路（一から作り直し。SensorMapping.KirbyPhoneTilt）。
+    // 端末センサーでカービィを遊ぶとき、AYN Thor 以外はこちらを使う（分岐は
+    // onSensorChanged の1か所。判定は既存の MenuKeys.isAynThor）。
+    // Thor は従来経路（kirbyCentre）のまま一切変えない。中立の取り直しと固定の
+    // 合図は kirbyCentre と同じ場所で行う（両方に呼ぶが、サンプルが入っているのは
+    // 実際に使っている側だけで、もう一方は空のまま固定されない）
+    private val kirbyPhone = SensorMapping.KirbyPhoneTilt()
+
+    // スマホ用経路が最後にコアへ渡したカウント（診断の定期記録で供給値と生値を並べるため）
+    private var lastPhoneCounts: Pair<Int, Int> = 0 to 0
+
     // ---------- センサー診断（端末ごとの軸の枠の切り分け用。値を読むだけで、挙動には一切触れない） ----------
     // 届いたままの生の加速度・ジャイロの控え（イベントのたびに上書きされる。処理には使わない）
     private var diagLastAccel: FloatArray? = null
@@ -3003,6 +3016,25 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             if (a != null) String.format(Locale.US, "%.3f,%.3f,%.3f", a[0], a[1], a[2]) else "n/a",
             if (g != null) String.format(Locale.US, "%.3f,%.3f,%.3f", g[0], g[1], g[2]) else "n/a",
             kirbyCentre.centreX, kirbyCentre.centreY, kirbyCentre.fixed))
+        // スマホ用経路の端末では、供給値（カウント）と生値を突き合わせられるよう、
+        // 中立ベクトルと最後の供給カウントも並べる（Thor では出さない）
+        if (!tiltForGba && !MenuKeys.isAynThor()) {
+            android.util.Log.i("mGBA", String.format(Locale.US,
+                "sensordiag phone neutral=%.3f,%.3f,%.3f fixed=%b counts=%d,%d",
+                kirbyPhone.neutralX, kirbyPhone.neutralY, kirbyPhone.neutralZ,
+                kirbyPhone.fixed, lastPhoneCounts.first, lastPhoneCounts.second))
+        }
+    }
+
+    /**
+     * センサー診断：スマホ用経路の中立が固定された瞬間を1行だけ記録する。
+     * 中立ベクトル（開始姿勢の平均）を記録し、後で生値・供給値と突き合わせられる
+     * ようにするための記録で、挙動には触れない。how の意味は logKirbyCentreFixed と同じ。
+     */
+    private fun logKirbyPhoneCentreFixed(how: String) {
+        android.util.Log.i("mGBA", String.format(Locale.US,
+            "sensordiag phone centre fixed how=%s nx=%.3f ny=%.3f nz=%.3f n=%d",
+            how, kirbyPhone.neutralX, kirbyPhone.neutralY, kirbyPhone.neutralZ, kirbyPhone.sampleCount))
     }
 
     /**
@@ -3067,6 +3099,27 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     }
 
     /**
+     * カービィのスマホ用経路（端末センサー・AYN Thor 以外・GBA 傾きでないとき）。
+     * 重力ベクトルの3成分全体を使い、開始姿勢（中立ベクトル）からの傾きを
+     * 前後・左右として供給する（SensorMapping.KirbyPhoneTilt の注記）。
+     * 付け替えは Android 標準の3軸付け替え（remapStandard3）で表示枠
+     * （画面右・画面上・画面の外向き）へ直してから計算する。セッションの固定は
+     * 開始時の姿勢のままで、縦固定・横固定のどちらもあり得るため
+     * （currentFixedOrientation の実コード）、従来の Imagine 表は使わない
+     * （回転180・270 が反射で、3成分の幾何学では前後が反転するため）。
+     * サンプルは常時リングへ入れ、中立の固定は kirbyCentre と同じ合図
+     * （pushKeys・続き確認の回答）で行う。
+     */
+    private fun feedKirbyPhone(ax: Float, ay: Float, az: Float) {
+        val r = SensorMapping.remapStandard3(ax, ay, az, currentDisplayRotation())
+        if (kirbyPhone.offerRing(r.first, r.second, r.third)) logKirbyPhoneCentreFixed("window")
+        val counts = kirbyPhone.counts(r.first, r.second, r.third)
+        lastPhoneCounts = counts
+        val input = SensorMapping.kirbyInputFromCounts(counts)
+        NativeLib.setTilt(input.first, input.second)
+    }
+
+    /**
      * 回転（z 軸、ラジアン/秒）をゲームへ渡す。GBARecomp の製品経路そのまま:
      * デッドゾーン（端末 0.025 / コントローラ 0.035、host_window.cpp）を通してから
      * offset（runtime.cpp: −rate × 128 × 感度 × 較正 0.75、±0x600）を作ってコアへ渡す。
@@ -3085,7 +3138,13 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             Sensor.TYPE_ACCELEROMETER -> {
                 // センサー診断用に、届いたままの生値を控える（この後の処理には使わない）
                 diagLastAccel = floatArrayOf(event.values[0], event.values[1], event.values[2])
-                if (!padMotion && hardware and NativeLib.HW_TILT != 0) feedTilt(event.values[0], event.values[1], rotate = true)
+                if (!padMotion && hardware and NativeLib.HW_TILT != 0) {
+                    // カービィの端末センサー経路は端末で分ける: AYN Thor は従来経路
+                    // （feedTilt）のまま、それ以外（スマホ）は作り直した経路。
+                    // GBA 傾きは従来どおり feedTilt が処理する
+                    if (!tiltForGba && !MenuKeys.isAynThor()) feedKirbyPhone(event.values[0], event.values[1], event.values[2])
+                    else feedTilt(event.values[0], event.values[1], rotate = true)
+                }
                 // センサー診断の定期記録（最大で毎秒1行）
                 maybeLogSensorTick()
             }
@@ -3459,6 +3518,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         // カービィのセッション中心は、遊び始めの合図である最初のゲーム入力の時点で、
         // その直前までのサンプルの平均に固定する（SensorMapping.CentreAverage の注記）
         if (k != 0 && kirbyCentre.freeze()) logKirbyCentreFixed("key")
+        if (k != 0 && kirbyPhone.freeze()) logKirbyPhoneCentreFixed("key")
         // 「押している間だけ効く」チート：setKeys に渡したローカルのキーで、コア側の組の有効・無効を合わせる
         if (!(linked && netMode < 0 && activePlayer > 0) && romName.isNotEmpty()) HeldCheats.onKeys(store.cheatFile(romName), k)
         // 入力表示：コアへ渡したのと同じ合流済みマスクを出す（オフでは View が無く何もしない）
@@ -4160,6 +4220,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 promptedSig = restartSig(config)
                 // ここから遊びが始まる：セッション中心を回答の直前までの平均に固定する
                 if (kirbyCentre.freeze()) logKirbyCentreFixed("resume")
+                if (kirbyPhone.freeze()) logKirbyPhoneCentreFixed("resume")
             }
             .setCancelable(false))
     }
@@ -4306,6 +4367,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         liveCfg = liveValues(config)
         sensorLockOrientation = -1 // 固定する向きは、新しいゲームで記録し直す
         kirbyCentre.reset() // 差し替え＝新しいゲーム：セッション中心は取り直す
+        kirbyPhone.reset()
+        lastPhoneCounts = 0 to 0
         applySettings()
         startSensors()
         showCompatWhy()
@@ -5423,10 +5486,12 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 // ここから遊びが始まる：カービィのセッション中心を、回答の直前までの
                 // サンプルの平均に固定する（タッチで閉じる流れではキー入力が来ないため）
                 if (kirbyCentre.freeze()) logKirbyCentreFixed("resume")
+                if (kirbyPhone.freeze()) logKirbyPhoneCentreFixed("resume")
             }
             .setNegativeButton(R.string.resume_state_skip) { _, _ ->
                 deleteResumeState(file)
                 if (kirbyCentre.freeze()) logKirbyCentreFixed("resume")
+                if (kirbyPhone.freeze()) logKirbyPhoneCentreFixed("resume")
             }
             .setCancelable(false))
     }

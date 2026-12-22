@@ -223,6 +223,188 @@ object SensorMapping {
     fun kirbyCountsCentred(rx: Float, ry: Float, centreX: Float, centreY: Float): Pair<Int, Int> =
         kirbyCounts(rx - centreX, ry - centreY)
 
+    // ---------- カービィのスマホ用経路（一から作り直し。端末センサー・Thor 以外だけ） ----------
+
+    /** スマホ用経路の前後（Y）の符号。1か所に集約する。
+     *  上端を向こうへ倒すと、重力方向は中立から画面の外向き（手前方向 f'）側へ回り
+     *  sinFB が正になる。その操作でゲーム値が増えるのが現行経路の符号（現行経路では
+     *  同じ操作で ay が減り、KIRBY_SIGN_Y = −1 と合わせて cy が正になる）であり、
+     *  それと一致させるためこちらは +1 とする。
+     *  実機カートリッジとの対照では未確認（facts.md §3.2-7）。実機で前後が逆だったら、
+     *  この定数だけを反転する */
+    const val KIRBY_PHONE_SIGN_Y = 1
+
+    /** スマホ用経路の左右（X）の符号。右へ傾けるとゲーム値が減る（小さいほど右。
+     *  Pan Docs の実機仕様と、現行経路で確認済みの向きに一致） */
+    const val KIRBY_PHONE_SIGN_X = 1
+
+    /** 全範囲（±[KIRBY_LIMIT]）に届く傾きの大きさ（中立からの傾き角の sin）。
+     *  1.0 = 中立から 90° で全範囲。途中の 30° では sin 0.5 で 112 カウントになる。
+     *  実機カートリッジの2倍の強さ（ユーザー決定 2026-12-22「強い方」）。
+     *  ゲインは [KIRBY_LIMIT] / この値 = 224 カウント（sin 1.0 あたり）になる */
+    const val KIRBY_PHONE_FULL_SCALE_SIN = 1.0f
+
+    /**
+     * 表示枠への3軸付け替え（Android 標準の remapCoordinateSystem と等価な回転のみの表）。
+     * 入力は端末座標の加速度 (x, y, z)、出力は表示枠（画面右・画面上・画面の外向き）の3成分。
+     * z は表示回転では変わらない。回転180・270 でも反射にならないため、3成分の幾何学
+     * （外積で作る手前方向）が全ての回転で同じ意味になる。スマホ用経路専用で、
+     * 従来経路の Imagine 表（remapGbaEmu）とは別に置く（あちらは触らない）。
+     */
+    fun remapStandard3(x: Float, y: Float, z: Float, rotation: Int): Triple<Float, Float, Float> = when (rotation) {
+        1 -> Triple(-y, x, z)
+        2 -> Triple(-x, -y, z)
+        3 -> Triple(y, -x, z)
+        else -> Triple(x, y, z)
+    }
+
+    /**
+     * スマホ用カービィ供給（一から作り直し。作業指示: ~/workspace/.mgba-kirby-rebuild/workorder.md）。
+     *
+     * 従来の経路（軸ごとに中心を引いて 112 カウント/g で換算）は、縦持ちのスマホでは
+     * 前後の信号が Y と Z の間の余弦としてしか現れず、後ろ方向の振れ幅が最大でも
+     * 約23カウント（範囲 ±224 に対して）しか取れない（thor-mechanism.md の確定:
+     * スマホの欠陥は「枠」ではなく「範囲」）。この経路は重力ベクトルの3成分全体を使い、
+     * 開始時の姿勢（中立ベクトル）からの傾きそのものを前後・左右として取る:
+     * - 中立ベクトル n̂ と画面右方向から直交枠（右 r'・手前 f'）を作る
+     * - 左右 = 現在の重力方向 ĝ と r' の内積（中立からの横傾きの sin）
+     * - 前後 = ĝ と f' の内積（中立からの前後傾きの sin。縦持ちでは Z 成分が担う）
+     * どちらの信号も、中立から 30° の傾きで 112 カウント、90° で全範囲 ±224 に届く
+     * （実機カートリッジの2倍の強さ。ユーザー決定）。
+     * デッドゾーンは置かない（実機に対応物が無く、小さい信号の下端を削るため）。
+     * 中立の定義はユーザーの指定どおり: 開始時の姿勢（遊び始めの合図の直前までの
+     * 平均）をその回の中心として固定し、保存しない。固定の合図と保留の意味は
+     * [CentreAverage] と同じ。固定前は中立が無いため (0, 0) を供給する。
+     * AYN Thor では使わない（呼び出し側が端末で分ける。Thor は従来経路のまま）。
+     */
+    class KirbyPhoneTilt {
+        /** 中立ベクトルの成分（表示枠の3成分の平均。m/s²） */
+        var neutralX = 0f
+            private set
+        var neutralY = 0f
+            private set
+        var neutralZ = 0f
+            private set
+        /** 中立が確定したかどうか */
+        var fixed = false
+            private set
+        /** リングに保持しているサンプル数（最大 CENTRE_WINDOW_SAMPLES） */
+        var sampleCount = 0
+            private set
+        private val ringX = FloatArray(CENTRE_WINDOW_SAMPLES)
+        private val ringY = FloatArray(CENTRE_WINDOW_SAMPLES)
+        private val ringZ = FloatArray(CENTRE_WINDOW_SAMPLES)
+        private var head = 0
+        private var sumX = 0f
+        private var sumY = 0f
+        private var sumZ = 0f
+        private var freezePending = false
+        private var lastCounts: Pair<Int, Int> = 0 to 0
+
+        fun reset() {
+            neutralX = 0f
+            neutralY = 0f
+            neutralZ = 0f
+            fixed = false
+            sampleCount = 0
+            head = 0
+            sumX = 0f
+            sumY = 0f
+            sumZ = 0f
+            freezePending = false
+            lastCounts = 0 to 0
+        }
+
+        /** サンプルを1つリングへ入れる。保留中の固定が窓の満ちで完了した瞬間だけ true を返す */
+        fun offerRing(x: Float, y: Float, z: Float): Boolean {
+            if (sampleCount == CENTRE_WINDOW_SAMPLES) {
+                sumX -= ringX[head]
+                sumY -= ringY[head]
+                sumZ -= ringZ[head]
+            } else {
+                sampleCount++
+            }
+            ringX[head] = x
+            ringY[head] = y
+            ringZ[head] = z
+            sumX += x
+            sumY += y
+            sumZ += z
+            head = (head + 1) % CENTRE_WINDOW_SAMPLES
+            if (freezePending && !fixed && sampleCount >= CENTRE_WINDOW_SAMPLES) {
+                doFreeze()
+                return true
+            }
+            return false
+        }
+
+        /** 中立を、リングにある直近サンプルの平均ベクトルに固定する。今回の呼び出しで
+         *  固定できた場合だけ true を返す。サンプルが無い場合は保留にする */
+        fun freeze(): Boolean {
+            if (fixed) return false
+            if (sampleCount == 0) {
+                freezePending = true
+                return false
+            }
+            doFreeze()
+            return true
+        }
+
+        private fun doFreeze() {
+            neutralX = sumX / sampleCount
+            neutralY = sumY / sampleCount
+            neutralZ = sumZ / sampleCount
+            fixed = true
+            freezePending = false
+        }
+
+        /**
+         * 現在の加速度（表示枠の3成分、m/s²）から、中立からの傾きの
+         * カウント (cx, cy) を作る。中立が未固定なら (0, 0)。
+         * 入力の枠は remapStandard3 で作る表示枠（画面右・画面上・画面の外向き）で、
+         * 縦固定・横固定どちらのセッションでも、画面を基準にした傾きとして計算する。
+         */
+        fun counts(x: Float, y: Float, z: Float): Pair<Int, Int> {
+            if (!fixed) return 0 to 0
+            val gLen = kotlin.math.sqrt(x * x + y * y + z * z)
+            val nLen = kotlin.math.sqrt(neutralX * neutralX + neutralY * neutralY + neutralZ * neutralZ)
+            if (gLen < 1e-6f || nLen < 1e-6f) return lastCounts // 自由落下等で方向が定まらない間は前回値
+            val gx = x / gLen
+            val gy = y / gLen
+            val gz = z / gLen
+            val nx = neutralX / nLen
+            val ny = neutralY / nLen
+            val nz = neutralZ / nLen
+            // 画面右方向 (1, 0, 0) を中立ベクトルに直交化して r' を作る。
+            // 中立がちょうど ±X 方向で退化する場合は、画面外方向 (0, 0, 1) から作る
+            var rx = 1f - nx * nx
+            var ry = -nx * ny
+            var rz = -nx * nz
+            var rLen = kotlin.math.sqrt(rx * rx + ry * ry + rz * rz)
+            if (rLen < 1e-6f) {
+                rx = -nz * nx
+                ry = -nz * ny
+                rz = 1f - nz * nz
+                rLen = kotlin.math.sqrt(rx * rx + ry * ry + rz * rz)
+                if (rLen < 1e-6f) return lastCounts
+            }
+            rx /= rLen
+            ry /= rLen
+            rz /= rLen
+            // 手前方向 f' = r' × n̂（縦持ちの中立では画面外向き +Z になる）
+            val fx = ry * nz - rz * ny
+            val fy = rz * nx - rx * nz
+            val fz = rx * ny - ry * nx
+            val gain = KIRBY_LIMIT / KIRBY_PHONE_FULL_SCALE_SIN
+            val sinLR = gx * rx + gy * ry + gz * rz
+            val sinFB = gx * fx + gy * fy + gz * fz
+            val cx = (KIRBY_PHONE_SIGN_X * gain * sinLR).toInt().coerceIn(-KIRBY_LIMIT, KIRBY_LIMIT)
+            val cy = (KIRBY_PHONE_SIGN_Y * gain * sinFB).toInt().coerceIn(-KIRBY_LIMIT, KIRBY_LIMIT)
+            lastCounts = cx to cy
+            return lastCounts
+        }
+    }
+
     /**
      * カービィ用の付け替え: 端末座標の傾き (x, y) を、その時点の表示回転に合わせて付け替える。
      * Imagine フレームワークの ApplicationContext::remapSensorValuesForDeviceRotation の

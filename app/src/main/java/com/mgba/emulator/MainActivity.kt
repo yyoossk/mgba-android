@@ -1,6 +1,7 @@
 package com.mgba.emulator
 
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.content.Intent
 import android.text.InputType
 import android.view.Gravity
@@ -498,6 +499,83 @@ class MainActivity : AppCompatActivity() {
     private val panelCheckListener: () -> Unit = { libraryPanel?.refreshContent() }
     private lateinit var adapter: RomAdapter
     private lateinit var empty: TextView
+
+    /**
+     * シンプルな一覧の長押し判定（指）。
+     * 行の標準の長押し（setOnLongClickListener）は使わない。理由は2つ:
+     * (1) 旧接続先は「このゲームの設定」画面で、個別メニュー（showRomMenu）ではなかった。
+     *     ボックスとカートリッジの長押しは個別メニューを開くのに、一覧だけ違っていたため、
+     *     長押ししても個別メニューは決して開かなかった。
+     * (2) 標準の判定は、指の微振れで一覧が送られ始めると ACTION_CANCEL で取り消される。
+     *     BoxMenuView が自前の判定に替えたのと同じ失敗（実機で長押しが成立しない）。
+     * ここでは BoxMenuView と同じ考え方にする: 押した場所から保持半径（32dp）の中で
+     * システムの長押し時間だけ止まったら長押し成立とし、成立後は残りの指の動きを
+     * こちらで受けて、離したときのタップ（起動）にしない。
+     * 複数選択の間は、従来の長押しと同じく選択の切り替えにする。
+     */
+    private val listLongPress = object : RecyclerView.OnItemTouchListener {
+        private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        private var downRv: RecyclerView? = null
+        private var downView: View? = null
+        private var downX = 0f
+        private var downY = 0f
+        private var fired = false
+        private val holdRadiusPx: Float get() = 32f * resources.displayMetrics.density
+        private val fire = Runnable {
+            val v = downView ?: return@Runnable
+            val r = downRv ?: return@Runnable
+            val pos = r.getChildAdapterPosition(v)
+            if (pos == RecyclerView.NO_POSITION) return@Runnable
+            val rom = adapter.itemAt(pos) ?: return@Runnable
+            fired = true
+            if (selecting) toggleRowSelection(rom) else showRomMenu(rom, SettingsActivity.ORIGIN_LIST)
+        }
+
+        private fun cancelTimer() { handler.removeCallbacks(fire) }
+
+        private fun reset() {
+            cancelTimer()
+            fired = false
+            downView = null
+            downRv = null
+        }
+
+        private fun movedFar(e: MotionEvent): Boolean =
+            kotlin.math.hypot(e.x - downX, e.y - downY) > holdRadiusPx
+
+        override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    reset()
+                    downRv = rv
+                    downX = e.x
+                    downY = e.y
+                    downView = rv.findChildViewUnder(e.x, e.y)
+                    if (downView != null) {
+                        handler.postDelayed(fire, android.view.ViewConfiguration.getLongPressTimeout().toLong())
+                    }
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> cancelTimer()
+                MotionEvent.ACTION_MOVE -> if (!fired && downView != null && movedFar(e)) cancelTimer()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val was = fired
+                    reset()
+                    if (was) return true // 長押し成立後の離しは、タップ（起動）にしない
+                }
+            }
+            return fired
+        }
+
+        override fun onTouchEvent(rv: RecyclerView, e: MotionEvent) {
+            // 一覧が送りを受け持った後（スクロール中）も、同じ指の残りを追う
+            when (e.actionMasked) {
+                MotionEvent.ACTION_MOVE -> if (!fired && downView != null && movedFar(e)) cancelTimer()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> reset()
+            }
+        }
+
+        override fun onRequestDisallowInterceptTouchEvent(disallow: Boolean) {}
+    }
     private val io = Executors.newSingleThreadExecutor()
 
     /** ボックスアートを自分で選んだ画像にする */
@@ -773,7 +851,8 @@ class MainActivity : AppCompatActivity() {
         list.layoutManager = LinearLayoutManager(this)
         adapter = RomAdapter()
         list.adapter = adapter
-        // 並べ替えは設定の「並び変え」画面だけにし、一覧の長押しは個別設定を開く（RomAdapter 側）
+        // 並べ替えは設定の「並び変え」画面だけにし、一覧の長押しは個別メニューを開く（listLongPress）
+        list.addOnItemTouchListener(listLongPress)
         // カートリッジ表示（3D のカートリッジから選ぶ）
         boxMenu = findViewById(R.id.box_menu)
         boxMenu.store = store
@@ -3105,12 +3184,8 @@ class MainActivity : AppCompatActivity() {
             h.check.isChecked = rom.name in selection
             // 複数選択の間は、タップ（コントローラーの決定）で選択の切り替え。普段は従来どおり起動
             h.itemView.setOnClickListener { if (selecting) toggleRowSelection(rom) else launch(rom) }
-            // 長押しは、そのゲームの個別設定を開く（どのメニューでも同じ SettingsActivity。
-            // 並べ替えは設定の「並び変え」画面だけにした）。複数選択の間は選択の切り替えにする
-            h.itemView.setOnLongClickListener {
-                if (selecting) toggleRowSelection(rom) else openGameSettings(rom, SettingsActivity.ORIGIN_LIST)
-                true
-            }
+            // 長押し（個別メニュー）は listLongPress が判定する。行の標準の長押しは使わない
+            // （接続先の違いと微振れでの取り消し。理由は listLongPress のコメント側）
         }
     }
 }
