@@ -266,7 +266,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                             .filter { store.lastPlayed(it.name) > 0 && it.name !in hidden && it.name != resumeName }
                             .take(10)
                     },
-                    artFile = { libraryPanelArtFile(store, it.name) },
+                    artFile = { libraryPanelArtFile(this, store, it.name) },
                     title = { store.displayTitleNoExt(it.name) },
                     lastPlayed = { store.lastPlayed(it.name) },
                     resumeModified = { store.resumeStateFile(it.name).lastModified() },
@@ -1391,9 +1391,11 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
          * RepoArt.hasChoiceLabel と同じ条件）。記録は端末側にあって再インストール等で
          * 消える一方、ファイルは共有の置き場所に残るため、記録の無いファイルだけが
          * 残った状態では、実際には選ばれていないラベルが表示にも残り続けていた
+         * 「自分で選んだラベル」のうち、候補が1つだけで確認なしに付いた自動保存分
+         * （出所の記録が "auto"）は、選んだラベルとして扱わない（RepoArt.isAutoPickedLabel）
          */
         fun labelFor(context: Context, store: RomStore, name: String): File? {
-            val user = BoxArt.labelUserFile(store, name).takeIf { it.exists() }
+            val user = BoxArt.labelUserFile(store, name).takeIf { it.exists() && !RepoArt.isAutoPickedLabel(context, store, name) }
             val repo = RepoArt.choiceLabelFile(store, name).takeIf { RepoArt.hasChoiceLabel(context, store, name) }
             val picked = when {
                 user != null && repo != null -> if (user.lastModified() >= repo.lastModified()) user else repo

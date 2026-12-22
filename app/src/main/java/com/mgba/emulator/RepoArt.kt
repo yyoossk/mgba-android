@@ -476,11 +476,88 @@ object RepoArt {
      */
     fun hasChoiceLabel(context: Context, store: RomStore, romName: String): Boolean =
         choiceLabelFile(store, romName).exists() &&
-            !choicePrefs(context).getString("label:" + store.saveKey(romName), null).isNullOrEmpty()
+            !freshChoiceString(context, "label:" + store.saveKey(romName)).isNullOrEmpty()
 
     /** 保存してある選択を消す（kind は "label" か "box"） */
     fun clearChoice(context: Context, store: RomStore, e: RomStore.RomEntry, kind: String) {
         choicePrefs(context).edit().remove(choiceKey(store, e, kind)).apply()
+    }
+
+    // ── 「自分で選んだラベル」（.labeluser.png）の出所の記録 ──────────
+    //
+    // .labeluser.png には、ユーザーが意図して付けた分（候補から選ぶ・URL 指定・
+    // 画像から選ぶ）と、「ラベルを取ってくる」で geon の候補が1つだけのときに
+    // 確認なしでそのまま付けた分（自動保存）が混ざっている。後者では、元のゲームの
+    // ラベル（GBA のハックロムでは geon がゲームコードで元のゲームのものを返す）が
+    // 「自分で選んだラベル」として表示で最優先になり続け、置き場の専用ラベルが
+    // 取れていても表示が切り替わらなかった（ポケットモンスター ソウルフレイム）。
+    // 出所を記録して区別し、自動保存の分は「選んだラベル」として扱わない。
+    // キーは他の記録と同じ形（"<種類>:<保存キー>"）で、renameChoices が付け替える
+
+    /** 出所の記録のキー（値は "auto"＝候補1つの自動保存、"user"＝意図した選択） */
+    private fun labelOriginKey(store: RomStore, romName: String) = "labelorigin:" + store.saveKey(romName)
+
+    /** 「自分で選んだラベル」の出所を記録する（付けた経路から呼ぶ。裏のスレッドで呼ぶ） */
+    fun markLabelOrigin(context: Context, store: RomStore, romName: String, auto: Boolean) {
+        choicePrefs(context).edit().putString(labelOriginKey(store, romName), if (auto) "auto" else "user").apply()
+    }
+
+    /** 「自分で選んだラベル」の出所（"auto" / "user" / 記録が無ければ null） */
+    fun labelOrigin(context: Context, store: RomStore, romName: String): String? =
+        choicePrefs(context).getString(labelOriginKey(store, romName), null)
+
+    /** 候補1つの自動保存で付けた「自分で選んだラベル」か（表示では選んだラベルとして扱わない）。
+     * 表示の判定なので、別プロセスの古さ対策として読み直した値で見る（freshChoiceString） */
+    fun isAutoPickedLabel(context: Context, store: RomStore, romName: String): Boolean =
+        freshChoiceString(context, labelOriginKey(store, romName)) == "auto"
+
+    // ── 記録の読み直し（別プロセスの古さ対策） ──────────────────────
+    //
+    // repo_art は MODE_PRIVATE の通常の SharedPreferences で、プロセスごとに
+    // 読み込んで保持される。カートリッジメニュー（棚）は :cart3d プロセスで動き、
+    // 本体プロセスが書いた新しい記録（labelorigin: / label: / labelcart: 等）を
+    // 保持した古い値のまま判定し続け、ファイルが残る形の変更（出所の記録だけが
+    // 変わる場合）では表示の切替が妨げられる（CartMenuActivity.freshGlobalString
+    // と同じ問題で、あちらは全体設定用）。表示の判定に使う読み取りは、保存
+    // ファイルを直接読んで、ファイルにキーがあればその値を正とする。ファイルに
+    // キーが無い場合だけ保持している値に倒す（本体プロセスで書いた直後は
+    // ファイルへの反映が遅れるため）。消去の判定（clearAutoSavedUserLabel）は
+    // 従来どおり保持している値で見る（書き手のプロセス側の判定のため）
+
+    @Volatile private var freshCacheStamp = ""
+    @Volatile private var freshCache: Map<String, String> = emptyMap()
+
+    /** 保存ファイル（repo_art.xml）の中身を、更新時刻と大きさが変わったときだけ読み直して返す */
+    private fun freshChoiceFile(context: Context): Map<String, String> {
+        val f = File(context.applicationInfo.dataDir, "shared_prefs/repo_art.xml")
+        if (!f.exists()) return emptyMap()
+        val stamp = f.lastModified().toString() + ":" + f.length()
+        if (stamp == freshCacheStamp) return freshCache
+        val map = HashMap<String, String>()
+        val ok = runCatching {
+            val parser = android.util.Xml.newPullParser()
+            f.inputStream().use { input ->
+                parser.setInput(input, "utf-8")
+                var event = parser.eventType
+                while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                    if (event == org.xmlpull.v1.XmlPullParser.START_TAG && parser.name == "string") {
+                        val name = parser.getAttributeValue(null, "name")
+                        val value = parser.nextText()
+                        if (name != null) map[name] = value ?: ""
+                    }
+                    event = parser.next()
+                }
+            }
+        }.isSuccess
+        if (ok) synchronized(this) { freshCache = map; freshCacheStamp = stamp }
+        return map
+    }
+
+    /** 記録を読み直して返す（保存ファイルにキーがあればその値、無ければ保持している値） */
+    private fun freshChoiceString(context: Context, key: String): String? {
+        val fromFile = freshChoiceFile(context)
+        if (fromFile.containsKey(key)) return fromFile[key]
+        return choicePrefs(context).getString(key, null)
     }
 
     /**
@@ -627,15 +704,16 @@ object RepoArt {
         labelFile ?: return null
         val path = labelFile.absolutePath
         if (path == choiceLabelFile(store, e.name).absolutePath) {
-            val img = chosenImage(context, store, e, "label") ?: return null
+            // 記録は読み直して見る（棚の別プロセスでは保持した値が古いことがある）
+            val img = freshChoiceString(context, choiceKey(store, e, "label")) ?: return null
             return labelEntryByImage(context, img)?.cart?.ifEmpty { null }
         }
         if (path == BoxArt.labelFile(store, e.name).absolutePath) {
-            val p = choicePrefs(context)
             val key = autoLabelKey(store, e)
-            if (p.contains(key)) {
+            val rec = freshChoiceString(context, key)
+            if (rec != null) {
                 // 記録がある（空なら置き場以外のラベルという印）→ 記録の項目の色だけを使う
-                val img = p.getString(key, null)?.ifEmpty { return null } ?: return null
+                val img = rec.ifEmpty { return null }
                 return labelEntryByImage(context, img)?.cart?.ifEmpty { null }
             }
             // 記録が無いのは、紐付けの仕組みより前に取得したラベル。照合し直して、

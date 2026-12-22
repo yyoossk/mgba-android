@@ -242,11 +242,90 @@ object CartLabels {
         }
     }.getOrDefault(false)
 
-    /** 候補から選んだラベルを付ける（自分で選んだラベルとして保存し、自動のものより先に使う。裏のスレッドで呼ぶ） */
-    fun savePicked(context: Context, store: RomStore, e: RomStore.RomEntry, url: String): Boolean {
+    /**
+     * 候補から選んだラベルを付ける（自分で選んだラベルとして保存し、自動のものより先に使う。裏のスレッドで呼ぶ）。
+     * auto が true のときは、候補が1つだけで確認なしにそのまま付けた分（自動保存）で、
+     * 出所を "auto" として記録する（表示では「選んだラベル」として扱わない。
+     * RepoArt.markLabelOrigin のコメント参照）。候補から選んだ・URL 指定の分は "user"
+     */
+    fun savePicked(context: Context, store: RomStore, e: RomStore.RomEntry, url: String, auto: Boolean = false): Boolean {
         val ok = downloadPng(context, url, store.saveKey(e.name) + "_" + Thread.currentThread().id, BoxArt.labelUserFile(store, e.name))
-        if (ok) clearMiss(store, e.name)
+        if (ok) {
+            clearMiss(store, e.name)
+            runCatching { RepoArt.markLabelOrigin(context, store, e.name, auto) }
+        }
         return ok
+    }
+
+    /**
+     * ロムハックの専用ラベルが自動の場所に付いた（既に付いている）ときに、「自分で
+     * 選んだラベル」として残っている自動保存分を取り除く（裏のスレッドで呼ぶ）。
+     * - 出所の記録が "auto"（候補1つの自動保存）の分は、そのまま消す。
+     * - 記録の無い従来分は、中身が geon の候補（元のゲームのラベル）のどれかと
+     *   画素単位で一致するときだけ、取得の流れで付いた分とみなして消す。
+     *   画像から選んだ・URL で付けた分は候補と一致しないので残る。候補が取れない
+     *   ときも残す（意図した選択かもしれない分は消さない側に倒す）。
+     * - 意図した選択（記録が "user"）は消さない。
+     * 消したときは romhack の記録に残す（実機で切り分けられるように）
+     */
+    fun clearAutoSavedUserLabel(context: Context, store: RomStore, e: RomStore.RomEntry) {
+        val userFile = BoxArt.labelUserFile(store, e.name)
+        if (!userFile.exists()) return
+        when (RepoArt.labelOrigin(context, store, e.name)) {
+            "user" -> return
+            "auto" -> {
+                runCatching { userFile.delete() }
+                runCatching { CrashLog.write(context, "romhack", "label user auto removed: game=${e.name} origin=recorded") }
+                return
+            }
+        }
+        // 記録の無い従来分: geon の候補と中身が一致するかで見分ける
+        val dn = runCatching { BoxArt.datName(context, e) }.getOrNull()
+        val cands = runCatching { candidates(context, e, dn) }.getOrDefault(emptyList())
+        if (cands.isEmpty()) return
+        val userBmp = runCatching { BitmapFactory.decodeFile(userFile.absolutePath) }.getOrNull() ?: return
+        val dir = File(context.cacheDir, "label_dl").apply { mkdirs() }
+        for ((i, p) in cands.withIndex()) {
+            val f = File(dir, "userlabel_cmp_" + i + ".png")
+            val got = runCatching { savePrintThumb(context, p.url, f) }.getOrDefault(false)
+            val match = got && runCatching {
+                val b = BitmapFactory.decodeFile(f.absolutePath)
+                b != null && sameLabelImage(userBmp, b)
+            }.getOrDefault(false)
+            runCatching { f.delete() }
+            if (match) {
+                runCatching { userFile.delete() }
+                runCatching { CrashLog.write(context, "romhack", "label user auto removed: game=${e.name} origin=legacy-geon") }
+                return
+            }
+        }
+    }
+
+    /**
+     * 2つの画像が同じラベルか（画素で比べる）。寸法が同じで画素が完全一致すれば
+     * そのまま true。取得元で再変換（AVIF の再エンコード等）が入ると画素がわずかに
+     * 変わるため、16x16 に縮めた平均の差が小さい場合も同じ画像とみなす
+     * （全く別のラベル同士はこの差が大きく開く）
+     */
+    private fun sameLabelImage(a: Bitmap, b: Bitmap): Boolean {
+        if (a.width != b.width || a.height != b.height) return false
+        if (a.sameAs(b)) return true
+        return runCatching {
+            val sa = Bitmap.createScaledBitmap(a, 16, 16, true)
+            val sb = Bitmap.createScaledBitmap(b, 16, 16, true)
+            val pa = IntArray(16 * 16)
+            val pb = IntArray(16 * 16)
+            sa.getPixels(pa, 0, 16, 0, 0, 16, 16)
+            sb.getPixels(pb, 0, 16, 0, 0, 16, 16)
+            var diff = 0L
+            for (i in pa.indices) {
+                diff += kotlin.math.abs(android.graphics.Color.red(pa[i]) - android.graphics.Color.red(pb[i]))
+                diff += kotlin.math.abs(android.graphics.Color.green(pa[i]) - android.graphics.Color.green(pb[i]))
+                diff += kotlin.math.abs(android.graphics.Color.blue(pa[i]) - android.graphics.Color.blue(pb[i]))
+            }
+            // 1画素・1色あたりの平均の差が 20 以下なら同じ画像の再変換とみなす
+            diff <= 20L * pa.size * 3
+        }.getOrDefault(false)
     }
 
     /** 候補の画像を、選ぶ画面に出すための PNG ファイルに用意する（裏のスレッドで呼ぶ） */
@@ -359,13 +438,25 @@ object CartLabels {
         // ぴったり合う ROM は従来通り元のゲームとして扱う（geon 優先の決定は不変）。
         // 当たった項目の取得に失敗したときは、別ゲームの画像を返しうる予備へは落とさず、
         // 見つからなかった印を残して次回取り直す（geon に項目があって取得だけ失敗した場合と同じ扱い）
-        if (!RepoArt.hasChoiceLabel(context, store, e.name) &&
-            runCatching { RomIdent.exactName(context, e) }.getOrNull() == null) {
+        val hasChoice = RepoArt.hasChoiceLabel(context, store, e.name)
+        val exact = if (hasChoice) null else runCatching { RomIdent.exactName(context, e) }.getOrNull()
+        if (!hasChoice && exact == null) {
             val rhImage = runCatching { RepoArt.romhackLabelImage(context, e) }.getOrNull()
             if (rhImage != null) {
                 // 既にそのラベルが付いているなら取り直さない
                 if (usableLabelFile(store, e.name) &&
-                    runCatching { RepoArt.autoLabelImage(context, store, e) }.getOrNull() == rhImage) return true
+                    runCatching { RepoArt.autoLabelImage(context, store, e) }.getOrNull() == rhImage) {
+                    // 専用ラベルが付いているのに「自分で選んだラベル」の自動保存分が
+                    // 表示を塞いでいることがあるので、そちらも取り除く
+                    runCatching { clearAutoSavedUserLabel(context, store, e) }
+                    // 「既に付いている」扱いで終わったことも記録に残す（開始の記録が
+                    // 無いことと「分岐が走らなかった」ことの切り分けのため。
+                    // 「自分で選んだラベル」が残っているときだけ書く）
+                    if (BoxArt.labelUserFile(store, e.name).exists()) {
+                        runCatching { CrashLog.write(context, "romhack", "label branch: game=${e.name} image=$rhImage ok=true (already applied)") }
+                    }
+                    return true
+                }
                 // 取得の開始の記録（取得の途中でプロセスが終わっても、どの段まで
                 // 進んだかが記録に残るように。結果の記録は下にある）
                 runCatching { CrashLog.write(context, "romhack", "label branch fetch: game=${e.name} image=$rhImage") }
@@ -374,14 +465,30 @@ object CartLabels {
                 if (okRh) missRh.delete() else runCatching { missRh.parentFile?.mkdirs(); missRh.writeText(""); missRh.setLastModified(System.currentTimeMillis()) }
                 // 発火の記録（ロムハック優先の分岐が実機で動いたか・取れたかをログで確かめられるように）
                 runCatching { CrashLog.write(context, "romhack", "label branch: game=${e.name} image=$rhImage ok=$okRh") }
+                // 専用ラベルが取れたら、「自分で選んだラベル」の自動保存分（元のゲームの
+                // ラベルが確認なしで付いた分）が表示を塞がないよう取り除く
+                if (okRh) runCatching { clearAutoSavedUserLabel(context, store, e) }
                 return okRh
             }
-            // 索引が読めなかったために分岐を見送った場合は、その旨を記録する
-            // （項目が当たらなかった場合と区別するため。v1.0.43 の実機では、索引が
-            // 読めないことが原因で分岐が見送られ続け、記録が何も残らなかった）
+            // 分岐を見送った理由を記録する（項目が当たらなかった場合と区別するため。
+            // v1.0.43 の実機では、索引が読めないことが原因で分岐が見送られ続け、
+            // 記録が何も残らなかった）。対象はロムハック項目に当たるゲームだけ
+            // （振り分けの当たりの判定と同じ関数で見る。通常のゲームでは何も残さない）
             if (runCatching { !RepoArt.labelIndexAvailable(context) }.getOrDefault(false)) {
                 runCatching { CrashLog.write(context, "romhack", "label branch skipped: game=${e.name} reason=index unavailable") }
+            } else if (runCatching { RepoArt.romhackLabelNameHit(context, e.nameWithoutExtension) }.getOrDefault(false) ||
+                runCatching { RepoArt.romhackLabelRecordHit(context, store, e) }.getOrDefault(false)) {
+                // 索引は読めるのに項目が引けなかった（照合の途中で例外が null に
+                // 化けた場合を含む）。振り分けは当たっているのに分岐に入らない形
+                runCatching { CrashLog.write(context, "romhack", "label branch skipped: game=${e.name} reason=no-entry") }
             }
+        } else if (runCatching { RepoArt.romhackLabelNameHit(context, e.nameWithoutExtension) }.getOrDefault(false) ||
+            runCatching { RepoArt.romhackLabelRecordHit(context, store, e) }.getOrDefault(false)) {
+            // 門番（選んだ置き場のラベルがある／CRC が正規のダンプと一致）で分岐に
+            // 入らなかった場合も、ロムハック項目に当たるゲームなら理由を残す
+            // （従来はこの形の見送りには記録が一切無かった）
+            val reason = if (hasChoice) "choice-label" else "exact-name"
+            runCatching { CrashLog.write(context, "romhack", "label branch skipped: game=${e.name} reason=$reason") }
         }
         if (usableLabelFile(store, e.name)) return true
         // 個別設定で選んだ置き場のラベルがあるときは、それがカートリッジ表示に出るので探し直さない

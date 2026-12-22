@@ -334,12 +334,13 @@ class LibrarySearchFilter(
     val selected: Boolean,
 )
 
-/** 行の画像の解決（ライブラリ・ウィジェットと同じ順：ボックスアート → 自分で選んだラベル → ラベル → 画面写真） */
-fun libraryPanelArtFile(store: RomStore, name: String): File? {
+/** 行の画像の解決（ライブラリ・ウィジェットと同じ順：ボックスアート → 自分で選んだラベル → ラベル → 画面写真）。
+ * 候補1つの自動保存で付いた「自分で選んだラベル」は、選んだラベルとして扱わない（カートリッジ表示と同じ） */
+fun libraryPanelArtFile(context: Context, store: RomStore, name: String): File? {
     val box = BoxArt.file(store, name)
     if (box.exists()) return box
     val userLabel = BoxArt.labelUserFile(store, name)
-    if (userLabel.exists()) return userLabel
+    if (userLabel.exists() && !RepoArt.isAutoPickedLabel(context, store, name)) return userLabel
     val label = BoxArt.labelFile(store, name)
     if (label.exists()) return label
     val shot = store.thumbFile(name)

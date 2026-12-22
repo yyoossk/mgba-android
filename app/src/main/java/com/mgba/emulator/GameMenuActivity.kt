@@ -517,7 +517,9 @@ class GameMenuActivity : AppCompatActivity() {
 
     /**
      * カートリッジのラベルをネットから取ってくる。
-     * geon の候補が複数あれば、小さい画像で並べて選んでもらい、1つだけならそのまま付ける。
+     * geon の候補が複数あれば、小さい画像で並べて選んでもらい、1つだけならそのまま付ける
+     * （1つだけの分は確認なしで付けるので、出所は自動保存として記録され、表示では
+     * 「自分で選んだラベル」として扱われない）。
      * geon に候補が無ければ、今までどおりの自動の取得（slot. など）に任せる
      */
     private fun fetchCartLabel(e: RomStore.RomEntry) {
@@ -541,7 +543,7 @@ class GameMenuActivity : AppCompatActivity() {
                         onCancel = { close() }) { which ->
                         applyPickedLabel(e, got[which].first.url)
                     }
-                    got.size == 1 -> applyPickedLabel(e, got[0].first.url)
+                    got.size == 1 -> applyPickedLabel(e, got[0].first.url, auto = true)
                     else -> io.execute {
                         // geon に候補が無い：今までどおりの自動の取得に任せる
                         val ok = runCatching { CartLabels.fetch(applicationContext, store, e) }.getOrDefault(false)
@@ -561,10 +563,14 @@ class GameMenuActivity : AppCompatActivity() {
         }
     }
 
-    /** 候補から選んだラベルを付ける（自分で選んだラベルとして保存する） */
-    private fun applyPickedLabel(e: RomStore.RomEntry, url: String) {
+    /**
+     * 候補から選んだラベルを付ける（自分で選んだラベルとして保存する）。
+     * auto が true のときは候補が1つだけで確認なしにそのまま付ける分で、出所は
+     * 自動保存として記録される（表示では「選んだラベル」として扱われない）
+     */
+    private fun applyPickedLabel(e: RomStore.RomEntry, url: String, auto: Boolean = false) {
         io.execute {
-            val ok = runCatching { CartLabels.savePicked(applicationContext, store, e, url) }.getOrDefault(false)
+            val ok = runCatching { CartLabels.savePicked(applicationContext, store, e, url, auto) }.getOrDefault(false)
             runOnUiThread {
                 busy = false
                 if (ok) {

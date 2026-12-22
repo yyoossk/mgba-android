@@ -125,12 +125,13 @@ private class RecentWidgetFactory(private val context: Context) : RemoteViewsSer
 
     override fun getCount(): Int = entries.size
 
-    /** 行の画像（一覧と同じ順：ボックスアート → 自分で選んだラベル → ラベル → 画面写真） */
+    /** 行の画像（一覧と同じ順：ボックスアート → 自分で選んだラベル → ラベル → 画面写真）。
+     * 候補1つの自動保存で付いた「自分で選んだラベル」は、選んだラベルとして扱わない（カートリッジ表示と同じ） */
     private fun artFile(name: String): java.io.File? {
         val box = BoxArt.file(store, name)
         if (box.exists()) return box
         val userLabel = BoxArt.labelUserFile(store, name)
-        if (userLabel.exists()) return userLabel
+        if (userLabel.exists() && !RepoArt.isAutoPickedLabel(context, store, name)) return userLabel
         val label = BoxArt.labelFile(store, name)
         if (label.exists()) return label
         val shot = store.thumbFile(name)

@@ -1055,7 +1055,10 @@ object BoxArt {
     /** 自分で選んだ画像をカートリッジのラベルにする（ボックスアートと同じ形。自動で取ってきたものより先に使う） */
     fun setLabelFromImage(context: Context, store: RomStore, romName: String, uri: android.net.Uri): Boolean {
         val bmp = pickedBitmap(context, uri) ?: return false
-        return writePicked(bmp, labelUserFile(store, romName))
+        if (!writePicked(bmp, labelUserFile(store, romName))) return false
+        // 意図した選択だという出所の記録（候補1つの自動保存と区別するため）
+        runCatching { RepoArt.markLabelOrigin(context, store, romName, auto = false) }
+        return true
     }
 
     /** 選んだ画像を読む（縦横の比はそのまま。大きすぎる画像は 1024 に縮める） */
@@ -1256,10 +1259,17 @@ object BoxArt {
      */
     fun downloadUrl(url: String): ByteArray? = runCatching { download(url) }.getOrNull()
 
-    /** 取ってきた画像をボックスアートとして保存する（自動の取得が保存するのと同じ場所・同じ形） */
+    /** 取ってきた画像をボックスアートとして保存する（自動の取得が保存するのと同じ場所・同じ形）。
+     * 保存できたら出所の記録も「置き場以外で取れた」に合わせる（fetchNow の保存と同じ）。
+     * 記録を合わせないと、前に画像から選んで付いた「自分で選んだ」印や、置き場の
+     * 画像の道の記録が中身とずれたまま残り、ロムハックの専用ボックスの分岐の門番が
+     * 閉じたままになる・専用ボックスが付いている扱いになる（report-remaining-risks 1-B） */
     fun saveFetched(context: Context, store: RomStore, e: RomStore.RomEntry, bytes: ByteArray): Boolean {
         val ok = runCatching { AvifDecode.saveImage(context, bytes, file(store, e.name), store.saveKey(e.name) + ".box") }.getOrDefault(false)
-        if (ok) missFile(store, e.name).delete()
+        if (ok) {
+            missFile(store, e.name).delete()
+            runCatching { RepoArt.clearAutoBox(context, store, e) }
+        }
         return ok
     }
 

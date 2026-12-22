@@ -1218,7 +1218,7 @@ class MainActivity : AppCompatActivity() {
                             .filter { store.lastPlayed(it.name) > 0 && it.name !in hidden && it.name != resumeName }
                             .take(10)
                     },
-                    artFile = { libraryPanelArtFile(store, it.name) },
+                    artFile = { libraryPanelArtFile(this, store, it.name) },
                     title = { store.displayTitleNoExt(it.name) },
                     lastPlayed = { store.lastPlayed(it.name) },
                     resumeModified = { store.resumeStateFile(it.name).lastModified() },
