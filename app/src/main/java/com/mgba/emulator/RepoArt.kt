@@ -586,12 +586,15 @@ object RepoArt {
     /**
      * 保存キーに、自動取得の出所以外の記録があるか（ファイル単位の掃除用。
      * BoxArt.resetSlotBoxOnce が、消してはいけない箱を見分けるために使う）。
-     * 出所の記録（置き場から取った自動分・自分で選んだ印 "user"）か、
-     * 置き場の候補から選んだ記録があれば true
+     * 出所の記録（置き場から取った自動分の画像の道・自分で選んだ印 "user"）か、
+     * 置き場の候補から選んだ記録があれば true。
+     * autobox: の空文字列は「置き場以外（libretro・slot.）で取れた」という印
+     * （clearAutoBox の定義どおり）で、出所の記録には数えない
      */
     fun hasBoxProvenance(context: Context, key: String): Boolean {
         val p = choicePrefs(context)
-        return p.getString("autobox:" + key, null) != null || p.getString("box:" + key, null) != null
+        val auto = p.getString("autobox:" + key, null)
+        return !auto.isNullOrEmpty() || p.getString("box:" + key, null) != null
     }
 
     /** 画像の道からラベルの項目を引く（索引に無ければ null） */

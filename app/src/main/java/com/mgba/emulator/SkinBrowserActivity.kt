@@ -83,20 +83,17 @@ class SkinBrowserActivity : AppCompatActivity() {
         root.addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (4 * d).toInt()))
         web = WebView(this)
         root.addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        // 端末の上の表示（時計や電池の帯）は出したままにし、内容はその下から始める。
+        // 窓は端まで使い、帯と切り欠きの分の余白を内容側で確保して、内容が帯に被らないようにする。
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(root)
-        // 端末の上の表示（時計や電池の帯）がサイト切り替えのボタンに被るため、この画面を開いている間は隠す。
-        // 隠すのはこの画面のウィンドウだけなので、閉じれば前の画面の表示に戻る。
-        // この画面専用の隠し方（タップでは一切出ず、端からのスワイプでだけ出る方式）を使う。
-        // 一時表示型の共用の隠し方だと、タップのたびに表示が一瞬出てしまうため使わない。
-        window.decorView.post { SystemBars.hideNoTapReveal(this) }
-        // スワイプで出た表示は隠し直されるまで残る方式のため、この画面を開いている間は、
-        // 表示が見える状態になったらその場で隠し直す。すぐ隠れるので、ボタンに被ったままにはならない。
-        ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { v, insets ->
-            if (insets.isVisible(WindowInsetsCompat.Type.systemBars())) {
-                v.post { if (!isFinishing && !isDestroyed) SystemBars.hideNoTapReveal(this) }
-            }
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val ins = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(ins.left, ins.top, ins.right, ins.bottom)
             insets
         }
+        ViewCompat.requestApplyInsets(root)
 
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
@@ -125,12 +122,6 @@ class SkinBrowserActivity : AppCompatActivity() {
             }
         })
         web.loadUrl(savedInstanceState?.getString("url") ?: SITES[0].second)
-    }
-
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        // ダイアログ等から画面に戻ってきたとき、端末の表示が戻っていることがあるため隠し直す。
-        if (hasFocus) SystemBars.hideNoTapReveal(this)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

@@ -1026,17 +1026,20 @@ object BoxArt {
      * 可能性のある自動分の箱を 1 回だけ消して、名前で照合する取得元から取り直させる。
      * 消すのは出所の記録が無い自動分（libretro か slot. で取ったもの）だけ。
      * 自分で選んだ箱と置き場から取った・選んだ箱（出所か選択の記録がある）は消さない。
-     * libretro で取った正しい分も一緒に消えるが、同じ画像が取り直される
+     * libretro で取った正しい分も一緒に消えるが、同じ画像が取り直される。
+     * 印が 2 なのは、初回の印（slotBoxRemoved1）が、出所の判定が空文字列の記録まで
+     * 「記録あり」と数える誤りで消費されてしまったため。判定を直したうえで、
+     * 新しい印でもう一度だけ走らせる
      */
     fun resetSlotBoxOnce(context: Context, store: RomStore) {
         val p = context.getSharedPreferences("boxart", Context.MODE_PRIVATE)
-        if (p.getBoolean("slotBoxRemoved1", false)) return
+        if (p.getBoolean("slotBoxRemoved2", false)) return
         val dir = store.thumbFile("x").parentFile
         dir?.listFiles { f -> f.name.endsWith(".box.png") || f.name.endsWith(".box.none") }?.forEach { f ->
             val key = f.name.removeSuffix(".box.png").removeSuffix(".box.none")
             if (!runCatching { RepoArt.hasBoxProvenance(context, key) }.getOrDefault(false)) runCatching { f.delete() }
         }
-        p.edit().putBoolean("slotBoxRemoved1", true).apply()
+        p.edit().putBoolean("slotBoxRemoved2", true).apply()
     }
 
     /** 自分で選んだ画像をボックスアートにする（縦横の比はそのまま。大きすぎる画像は 1024 に縮める） */
