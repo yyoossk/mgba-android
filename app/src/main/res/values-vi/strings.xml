@@ -953,7 +953,7 @@
     <string name="pg_scr_files_title">Tệp / thư mục</string>
     <string name="pg_scr_files_summary">Thư mục ROM, BIOS, bản vá, DAT</string>
     <string name="pg_scr_cloud_title">Đồng bộ đám mây</string>
-    <string name="pg_scr_cloud_summary">Lưu, trạng thái và cài đặt trên Google Drive</string>
+    <string name="pg_scr_cloud_summary">Bản lưu, trạng thái, cài đặt, cheat và plugin trên Google Drive</string>
     <string name="pg_cat_31591">ROM</string>
     <string name="pg_cat_cloud">Google Drive</string>
     <string name="pg_romFolder_title">Thư mục ROM</string>
@@ -1337,7 +1337,7 @@
     <string name="cloud_not_registered">Ứng dụng này chưa được đăng ký với Google Cloud nên không thể dùng đồng bộ Google Drive. Tên gói và chứng chỉ ký (SHA-1) phải được đăng ký trước trong Google Cloud Console.</string>
     <string name="cloud_not_registered_short">Chưa đăng ký với Google Cloud</string>
     <string name="pg_scr_nas_title">Đồng bộ NAS</string>
-    <string name="pg_scr_nas_summary">Lưu trữ, trạng thái và cài đặt trên NAS (LAN)</string>
+    <string name="pg_scr_nas_summary">Bản lưu, trạng thái, cài đặt, cheat và plugin trên NAS (LAN)</string>
     <string name="pg_cat_nas">NAS (SMB)</string>
     <string name="nas_server_title">Máy chủ</string>
     <string name="nas_path_title">Tên chia sẻ / đường dẫn thư mục</string>
@@ -1872,6 +1872,8 @@
     <string name="sync_log_filter_failed">Thất bại</string>
     <string name="sync_log_no_match">Không có bản ghi nào phù hợp với điều kiện</string>
     <string name="sync_log_run">Đồng bộ</string>
+    <string name="sync_log_op">Thao tác</string>
+    <string name="sync_log_detail_skipped">Đã bỏ qua: %1$s</string>
     <string name="sync_log_upload">Đã tải lên</string>
     <string name="sync_log_download">Đã tải xuống</string>
     <string name="sync_log_verify">Kiểm tra</string>
@@ -1885,6 +1887,8 @@
     <string name="sync_cat_cheats">Mã gian lận</string>
     <string name="sync_cat_plugins">Plugin trình sửa save</string>
     <string name="sync_cat_screenshots">Ảnh chụp màn hình</string>
+    <string name="sync_first_title">Chọn nội dung đồng bộ</string>
+    <string name="sync_first_message">Đây là lần đồng bộ đầu tiên với %1$s. Hãy chọn nội dung đồng bộ, rồi chạm OK để bắt đầu đồng bộ.</string>
     <string name="sync_log_rename">Đã theo đổi tên</string>
     <string name="sync_log_detail_nameconflict">Chưa đổi tên: đã có tệp với tên mới</string>
     <string name="sync_grace_title">Dữ liệu của game đã xóa</string>
@@ -1937,4 +1941,9 @@
     <string name="companion_source_imported">imported</string>
     <string name="companion_source_auto">auto-downloaded</string>
     <string name="companion_choice_done">Companion selection changed</string>
+    <string name="sync_auto_summary_launch">Đồng bộ khi ứng dụng khởi động</string>
+    <string name="sync_auto_summary_game_end">Đồng bộ khi rời khỏi trò chơi</string>
+    <string name="sync_auto_summary_both">Đồng bộ khi ứng dụng khởi động và khi rời khỏi trò chơi</string>
+    <string name="sync_log_clear_all">Xóa tất cả nhật ký đồng bộ</string>
+    <string name="sync_log_clear_confirm">Xóa nhật ký đồng bộ cho mọi đích?</string>
 </resources>

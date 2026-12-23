@@ -980,7 +980,7 @@
     <string name="pg_scr_files_title">檔案・資料夾</string>
     <string name="pg_scr_files_summary">ROM 資料夾・BIOS・修正檔・DAT</string>
     <string name="pg_scr_cloud_title">雲端同步</string>
-    <string name="pg_scr_cloud_summary">將存檔、即時存檔和設定保存到 Google Drive</string>
+    <string name="pg_scr_cloud_summary">在 Google 雲端硬碟中的存檔、狀態、設定、金手指和插件</string>
     <string name="pg_cat_31591">ROM</string>
     <string name="pg_cat_cloud">Google Drive</string>
     <string name="pg_romFolder_title">ROM 資料夾</string>
@@ -1365,7 +1365,7 @@
     <string name="cloud_not_registered">此應用程式尚未在 Google Cloud 註冊，因此無法使用 Google Drive 同步。需要先在 Google Cloud Console 中註冊套件名稱和簽名憑證（SHA-1）。</string>
     <string name="cloud_not_registered_short">尚未在 Google Cloud 註冊</string>
     <string name="pg_scr_nas_title">NAS 同步</string>
-    <string name="pg_scr_nas_summary">將存檔、狀態和設定保存在 NAS（區域網路）上</string>
+    <string name="pg_scr_nas_summary">NAS（區域網路）中的存檔、狀態、設定、金手指和插件</string>
     <string name="pg_cat_nas">NAS (SMB)</string>
     <string name="nas_server_title">伺服器</string>
     <string name="nas_path_title">共用名稱/資料夾路徑</string>
@@ -1898,6 +1898,8 @@
     <string name="sync_log_filter_failed">失敗</string>
     <string name="sync_log_no_match">沒有符合條件的記錄</string>
     <string name="sync_log_run">同步</string>
+    <string name="sync_log_op">操作</string>
+    <string name="sync_log_detail_skipped">已跳過：%1$s</string>
     <string name="sync_log_upload">已上傳</string>
     <string name="sync_log_download">已下載</string>
     <string name="sync_log_verify">驗證</string>
@@ -1911,6 +1913,8 @@
     <string name="sync_cat_cheats">作弊碼</string>
     <string name="sync_cat_plugins">存檔編輯器外掛</string>
     <string name="sync_cat_screenshots">截圖</string>
+    <string name="sync_first_title">選擇要同步的內容</string>
+    <string name="sync_first_message">這是與 %1$s 的首次同步。請選擇要同步的內容，點按「確定」後開始同步。</string>
     <string name="sync_log_rename">已跟隨重新命名</string>
     <string name="sync_log_detail_nameconflict">未重新命名：新名稱的檔案已存在</string>
     <string name="sync_grace_title">已刪除遊戲的資料</string>
@@ -1963,4 +1967,9 @@
     <string name="companion_source_imported">已匯入</string>
     <string name="companion_source_auto">自動取得</string>
     <string name="companion_choice_done">下屏夥伴選擇已變更</string>
+    <string name="sync_auto_summary_launch">應用程式啟動時同步</string>
+    <string name="sync_auto_summary_game_end">離開遊戲時同步</string>
+    <string name="sync_auto_summary_both">應用程式啟動時和離開遊戲時同步</string>
+    <string name="sync_log_clear_all">清除所有同步記錄</string>
+    <string name="sync_log_clear_confirm">要清除所有同步目標的同步記錄嗎？</string>
 </resources>

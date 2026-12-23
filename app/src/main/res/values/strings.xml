@@ -980,7 +980,7 @@
     <string name="pg_scr_files_title">Files / folders</string>
     <string name="pg_scr_files_summary">ROM folder, BIOS, patches, DAT</string>
     <string name="pg_scr_cloud_title">Cloud sync</string>
-    <string name="pg_scr_cloud_summary">Saves, states and settings on Google Drive</string>
+    <string name="pg_scr_cloud_summary">Saves, states, settings, cheats and plugins on Google Drive</string>
     <string name="pg_cat_31591">ROM</string>
     <string name="pg_cat_cloud">Google Drive</string>
     <string name="pg_romFolder_title">ROM folder</string>
@@ -1364,7 +1364,7 @@
     <string name="cloud_not_registered">This app is not registered with Google Cloud yet, so Google Drive sync cannot be used. The package name and signing certificate (SHA-1) must be registered in Google Cloud Console first.</string>
     <string name="cloud_not_registered_short">Not registered with Google Cloud yet</string>
     <string name="pg_scr_nas_title">NAS sync</string>
-    <string name="pg_scr_nas_summary">Saves, states and settings on a NAS (LAN)</string>
+    <string name="pg_scr_nas_summary">Saves, states, settings, cheats and plugins on a NAS (LAN)</string>
     <string name="pg_cat_nas">NAS (SMB)</string>
     <string name="nas_server_title">Server</string>
     <string name="nas_path_title">Share / folder path</string>
@@ -1901,6 +1901,8 @@
     <string name="sync_log_filter_failed">Failed</string>
     <string name="sync_log_no_match">No records match the conditions</string>
     <string name="sync_log_run">Sync</string>
+    <string name="sync_log_op">Operation</string>
+    <string name="sync_log_detail_skipped">Skipped: %1$s</string>
     <string name="sync_log_upload">Uploaded</string>
     <string name="sync_log_download">Downloaded</string>
     <string name="sync_log_verify">Verification</string>
@@ -1914,6 +1916,8 @@
     <string name="sync_cat_cheats">Cheats</string>
     <string name="sync_cat_plugins">Save-editor plugins</string>
     <string name="sync_cat_screenshots">Screenshots</string>
+    <string name="sync_first_title">Choose what to sync</string>
+    <string name="sync_first_message">This is the first sync with %1$s. Choose what to sync, then tap OK to start the sync.</string>
     <string name="sync_log_rename">Rename followed</string>
     <string name="sync_log_detail_nameconflict">Not renamed: a file with the new name already exists</string>
     <string name="sync_grace_title">Data of removed games</string>
@@ -1966,4 +1970,9 @@
     <string name="companion_source_imported">imported</string>
     <string name="companion_source_auto">auto-downloaded</string>
     <string name="companion_choice_done">Companion selection changed</string>
+    <string name="sync_auto_summary_launch">Sync when the app starts</string>
+    <string name="sync_auto_summary_game_end">Sync when you leave a game</string>
+    <string name="sync_auto_summary_both">Sync when the app starts and when you leave a game</string>
+    <string name="sync_log_clear_all">Clear all sync logs</string>
+    <string name="sync_log_clear_confirm">Clear the sync logs for all destinations?</string>
 </resources>

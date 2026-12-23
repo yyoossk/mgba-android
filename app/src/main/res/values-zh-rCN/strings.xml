@@ -980,7 +980,7 @@
     <string name="pg_scr_files_title">文件与文件夹</string>
     <string name="pg_scr_files_summary">ROM 文件夹、BIOS、补丁、DAT</string>
     <string name="pg_scr_cloud_title">云同步</string>
-    <string name="pg_scr_cloud_summary">将存档、即时存档和设置保存到 Google Drive</string>
+    <string name="pg_scr_cloud_summary">在 Google 云端硬盘中的存档、状态、设置、金手指和插件</string>
     <string name="pg_cat_31591">ROM</string>
     <string name="pg_cat_cloud">Google Drive</string>
     <string name="pg_romFolder_title">ROM 文件夹</string>
@@ -1364,7 +1364,7 @@
     <string name="cloud_not_registered">此应用尚未在 Google Cloud 注册，因此无法使用 Google Drive 同步。需要先在 Google Cloud Console 中注册包名和签名证书（SHA-1）。</string>
     <string name="cloud_not_registered_short">尚未在 Google Cloud 注册</string>
     <string name="pg_scr_nas_title">NAS 同步</string>
-    <string name="pg_scr_nas_summary">将存档、状态和设置保存在 NAS（局域网）上</string>
+    <string name="pg_scr_nas_summary">NAS（局域网）中的存档、状态、设置、金手指和插件</string>
     <string name="pg_cat_nas">NAS (SMB)</string>
     <string name="nas_server_title">服务器</string>
     <string name="nas_path_title">共享名/文件夹路径</string>
@@ -1897,6 +1897,8 @@
     <string name="sync_log_filter_failed">失败</string>
     <string name="sync_log_no_match">没有符合条件的记录</string>
     <string name="sync_log_run">同步</string>
+    <string name="sync_log_op">操作</string>
+    <string name="sync_log_detail_skipped">已跳过：%1$s</string>
     <string name="sync_log_upload">已上传</string>
     <string name="sync_log_download">已下载</string>
     <string name="sync_log_verify">校验</string>
@@ -1910,6 +1912,8 @@
     <string name="sync_cat_cheats">作弊码</string>
     <string name="sync_cat_plugins">存档编辑器插件</string>
     <string name="sync_cat_screenshots">截图</string>
+    <string name="sync_first_title">选择要同步的内容</string>
+    <string name="sync_first_message">这是与 %1$s 的首次同步。请选择要同步的内容，点按“确定”后开始同步。</string>
     <string name="sync_log_rename">已跟随重命名</string>
     <string name="sync_log_detail_nameconflict">未重命名：新名称的文件已存在</string>
     <string name="sync_grace_title">已删除游戏的数据</string>
@@ -1962,4 +1966,9 @@
     <string name="companion_source_imported">已导入</string>
     <string name="companion_source_auto">自动获取</string>
     <string name="companion_choice_done">下屏伴侣选择已更改</string>
+    <string name="sync_auto_summary_launch">应用启动时同步</string>
+    <string name="sync_auto_summary_game_end">离开游戏时同步</string>
+    <string name="sync_auto_summary_both">应用启动时和离开游戏时同步</string>
+    <string name="sync_log_clear_all">清除所有同步记录</string>
+    <string name="sync_log_clear_confirm">要清除所有同步目标的同步记录吗？</string>
 </resources>

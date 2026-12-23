@@ -953,7 +953,7 @@
     <string name="pg_scr_files_title">ไฟล์ / โฟลเดอร์</string>
     <string name="pg_scr_files_summary">โฟลเดอร์ ROM, BIOS, แพตช์, DAT</string>
     <string name="pg_scr_cloud_title">ซิงค์คลาวด์</string>
-    <string name="pg_scr_cloud_summary">เซฟ สเตต และการตั้งค่าบน Google Drive</string>
+    <string name="pg_scr_cloud_summary">เซฟ สถานะ การตั้งค่า ชีต และปลั๊กอินใน Google Drive</string>
     <string name="pg_cat_31591">ROM</string>
     <string name="pg_cat_cloud">Google Drive</string>
     <string name="pg_romFolder_title">โฟลเดอร์ ROM</string>
@@ -1337,7 +1337,7 @@
     <string name="cloud_not_registered">แอปนี้ยังไม่ได้ลงทะเบียนกับ Google Cloud จึงใช้การซิงค์ Google Drive ไม่ได้ ต้องลงทะเบียนชื่อแพ็กเกจและใบรับรองการลงนาม (SHA-1) ใน Google Cloud Console ก่อน</string>
     <string name="cloud_not_registered_short">ยังไม่ได้ลงทะเบียนกับ Google Cloud</string>
     <string name="pg_scr_nas_title">การซิงค์ NAS</string>
-    <string name="pg_scr_nas_summary">เซฟ สถานะ และการตั้งค่าบน NAS (LAN)</string>
+    <string name="pg_scr_nas_summary">เซฟ สถานะ การตั้งค่า ชีต และปลั๊กอินบน NAS (LAN)</string>
     <string name="pg_cat_nas">NAS (SMB)</string>
     <string name="nas_server_title">เซิร์ฟเวอร์</string>
     <string name="nas_path_title">ชื่อแชร์ / เส้นทางโฟลเดอร์</string>
@@ -1872,6 +1872,8 @@
     <string name="sync_log_filter_failed">ล้มเหลว</string>
     <string name="sync_log_no_match">ไม่มีบันทึกที่ตรงตามเงื่อนไข</string>
     <string name="sync_log_run">ซิงค์</string>
+    <string name="sync_log_op">การดำเนินการ</string>
+    <string name="sync_log_detail_skipped">ข้าม: %1$s</string>
     <string name="sync_log_upload">อัปโหลดแล้ว</string>
     <string name="sync_log_download">ดาวน์โหลดแล้ว</string>
     <string name="sync_log_verify">การตรวจสอบ</string>
@@ -1885,6 +1887,8 @@
     <string name="sync_cat_cheats">สูตรโกง</string>
     <string name="sync_cat_plugins">ปลั๊กอินตัวแก้ไขเซฟ</string>
     <string name="sync_cat_screenshots">ภาพหน้าจอ</string>
+    <string name="sync_first_title">เลือกสิ่งที่จะซิงค์</string>
+    <string name="sync_first_message">นี่คือการซิงค์ครั้งแรกกับ %1$s โปรดเลือกสิ่งที่จะซิงค์ แล้วแตะตกลงเพื่อเริ่มการซิงค์</string>
     <string name="sync_log_rename">ตามการเปลี่ยนชื่อแล้ว</string>
     <string name="sync_log_detail_nameconflict">ไม่ได้เปลี่ยนชื่อ: มีไฟล์ชื่อใหม่แล้ว</string>
     <string name="sync_grace_title">ข้อมูลของเกมที่ลบ</string>
@@ -1937,4 +1941,9 @@
     <string name="companion_source_imported">imported</string>
     <string name="companion_source_auto">auto-downloaded</string>
     <string name="companion_choice_done">Companion selection changed</string>
+    <string name="sync_auto_summary_launch">ซิงค์เมื่อเปิดแอป</string>
+    <string name="sync_auto_summary_game_end">ซิงค์เมื่อออกจากเกม</string>
+    <string name="sync_auto_summary_both">ซิงค์เมื่อเปิดแอปและเมื่อออกจากเกม</string>
+    <string name="sync_log_clear_all">ล้างบันทึกการซิงค์ทั้งหมด</string>
+    <string name="sync_log_clear_confirm">ล้างบันทึกการซิงค์สำหรับปลายทางทั้งหมดหรือไม่</string>
 </resources>

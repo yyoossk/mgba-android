@@ -953,7 +953,7 @@
     <string name="pg_scr_files_title">Dosyalar / klasörler</string>
     <string name="pg_scr_files_summary">ROM klasörü, BIOS, yamalar, DAT</string>
     <string name="pg_scr_cloud_title">Bulut senkronizasyonu</string>
-    <string name="pg_scr_cloud_summary">Google Drive üzerinde kayıtlar, durumlar ve ayarlar</string>
+    <string name="pg_scr_cloud_summary">Google Drive'da kayıtlar, durumlar, ayarlar, hileler ve eklentiler</string>
     <string name="pg_cat_31591">ROM</string>
     <string name="pg_cat_cloud">Google Drive</string>
     <string name="pg_romFolder_title">ROM klasörü</string>
@@ -1337,7 +1337,7 @@
     <string name="cloud_not_registered">Bu uygulama henüz Google Cloud’a kayıtlı değil, bu yüzden Google Drive senkronizasyonu kullanılamaz. Paket adı ve imza sertifikası (SHA-1) önce Google Cloud Console’da kaydedilmelidir.</string>
     <string name="cloud_not_registered_short">Henüz Google Cloud’a kayıtlı değil</string>
     <string name="pg_scr_nas_title">NAS senkronizasyonu</string>
-    <string name="pg_scr_nas_summary">Kayıtlar, durumlar ve ayarlar NAS (LAN) üzerinde</string>
+    <string name="pg_scr_nas_summary">NAS (LAN) üzerinde kayıtlar, durumlar, ayarlar, hileler ve eklentiler</string>
     <string name="pg_cat_nas">NAS (SMB)</string>
     <string name="nas_server_title">Sunucu</string>
     <string name="nas_path_title">Paylaşım adı / klasör yolu</string>
@@ -1872,6 +1872,8 @@
     <string name="sync_log_filter_failed">Başarısız</string>
     <string name="sync_log_no_match">Koşullara uyan kayıt yok</string>
     <string name="sync_log_run">Senkronizasyon</string>
+    <string name="sync_log_op">İşlem</string>
+    <string name="sync_log_detail_skipped">Atlandı: %1$s</string>
     <string name="sync_log_upload">Yüklendi</string>
     <string name="sync_log_download">İndirildi</string>
     <string name="sync_log_verify">Doğrulama</string>
@@ -1885,6 +1887,8 @@
     <string name="sync_cat_cheats">Hileler</string>
     <string name="sync_cat_plugins">Kayıt düzenleyici eklentileri</string>
     <string name="sync_cat_screenshots">Ekran görüntüleri</string>
+    <string name="sync_first_title">Neyin senkronize edileceğini seçin</string>
+    <string name="sync_first_message">Bu, %1$s ile ilk senkronizasyonunuz. Neyin senkronize edileceğini seçin ve senkronizasyonu başlatmak için Tamam\'a dokunun.</string>
     <string name="sync_log_rename">Yeniden adlandırma izlendi</string>
     <string name="sync_log_detail_nameconflict">Yeniden adlandırılmadı: yeni adlı bir dosya zaten var</string>
     <string name="sync_grace_title">Kaldırılan oyunların verileri</string>
@@ -1937,4 +1941,9 @@
     <string name="companion_source_imported">içe aktarıldı</string>
     <string name="companion_source_auto">otomatik indirildi</string>
     <string name="companion_choice_done">Companion seçimi değiştirildi</string>
+    <string name="sync_auto_summary_launch">Uygulama başlatıldığında senkronize et</string>
+    <string name="sync_auto_summary_game_end">Bir oyundan çıkıldığında senkronize et</string>
+    <string name="sync_auto_summary_both">Uygulama başlatıldığında ve bir oyundan çıkıldığında senkronize et</string>
+    <string name="sync_log_clear_all">Tüm senkronizasyon kayıtlarını temizle</string>
+    <string name="sync_log_clear_confirm">Tüm hedeflerin senkronizasyon kayıtları temizlensin mi?</string>
 </resources>

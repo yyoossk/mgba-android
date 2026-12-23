@@ -953,7 +953,7 @@
     <string name="pg_scr_files_title">Файлы / папки</string>
     <string name="pg_scr_files_summary">Папка с ROM, BIOS, патчи, DAT</string>
     <string name="pg_scr_cloud_title">Облачная синхронизация</string>
-    <string name="pg_scr_cloud_summary">Сохранения, состояния и настройки на Google Диске</string>
+    <string name="pg_scr_cloud_summary">Сохранения, состояния, настройки, читы и плагины в Google Диске</string>
     <string name="pg_cat_31591">ROM</string>
     <string name="pg_cat_cloud">Google Диск</string>
     <string name="pg_romFolder_title">Папка с ROM</string>
@@ -1337,7 +1337,7 @@
     <string name="cloud_not_registered">Это приложение ещё не зарегистрировано в Google Cloud, поэтому синхронизацию Google Диска использовать нельзя. Сначала нужно зарегистрировать имя пакета и сертификат подписи (SHA-1) в Google Cloud Console.</string>
     <string name="cloud_not_registered_short">Ещё не зарегистрировано в Google Cloud</string>
     <string name="pg_scr_nas_title">Синхронизация NAS</string>
-    <string name="pg_scr_nas_summary">Сохранения, состояния и настройки на NAS (LAN)</string>
+    <string name="pg_scr_nas_summary">Сохранения, состояния, настройки, читы и плагины на NAS (LAN)</string>
     <string name="pg_cat_nas">NAS (SMB)</string>
     <string name="nas_server_title">Сервер</string>
     <string name="nas_path_title">Имя общего ресурса / путь к папке</string>
@@ -1872,6 +1872,8 @@
     <string name="sync_log_filter_failed">С ошибкой</string>
     <string name="sync_log_no_match">Нет записей, соответствующих условиям</string>
     <string name="sync_log_run">Синхронизация</string>
+    <string name="sync_log_op">Операция</string>
+    <string name="sync_log_detail_skipped">Пропущено: %1$s</string>
     <string name="sync_log_upload">Отправлено</string>
     <string name="sync_log_download">Загружено</string>
     <string name="sync_log_verify">Проверка</string>
@@ -1885,6 +1887,8 @@
     <string name="sync_cat_cheats">Чит-коды</string>
     <string name="sync_cat_plugins">Плагины редактора сохранений</string>
     <string name="sync_cat_screenshots">Скриншоты</string>
+    <string name="sync_first_title">Выберите, что синхронизировать</string>
+    <string name="sync_first_message">Это первая синхронизация с %1$s. Выберите, что синхронизировать, и нажмите OK, чтобы начать синхронизацию.</string>
     <string name="sync_log_rename">Переименование применено</string>
     <string name="sync_log_detail_nameconflict">Не переименовано: файл с новым именем уже существует</string>
     <string name="sync_grace_title">Данные удалённых игр</string>
@@ -1937,4 +1941,9 @@
     <string name="companion_source_imported">импортировано</string>
     <string name="companion_source_auto">загружено автоматически</string>
     <string name="companion_choice_done">Выбор компаньона изменён</string>
+    <string name="sync_auto_summary_launch">Синхронизация при запуске приложения</string>
+    <string name="sync_auto_summary_game_end">Синхронизация при выходе из игры</string>
+    <string name="sync_auto_summary_both">Синхронизация при запуске приложения и при выходе из игры</string>
+    <string name="sync_log_clear_all">Очистить все журналы синхронизации</string>
+    <string name="sync_log_clear_confirm">Очистить журналы синхронизации для всех мест?</string>
 </resources>
