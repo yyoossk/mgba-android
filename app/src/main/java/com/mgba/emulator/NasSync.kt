@@ -183,6 +183,9 @@ object NasSync {
             SyncLog.clearBackend(context, SyncState.BACKEND_NAS)
             // 接続先の指紋も落とす（次の接続先は初回として記録し直す）
             prefs(context).edit().remove(KEY_BACKEND_FP).apply()
+            // 初回判定の印も、そのサーバーの同期先の分を落とす（同じサーバーを
+            // 登録し直したら初回として扱われるように）
+            SyncFirstSetup.clearDestinationKey(context, "nas|" + destinationKeyFor(context, host))
         }
     }
 
@@ -430,6 +433,21 @@ object NasSync {
     }
 
     fun lastSync(context: Context): Long = prefs(context).getLong(KEY_LAST_SYNC, 0L)
+
+    /**
+     * 同期先の識別子（サーバー＋実効パス）。接続先の指紋（[KEY_BACKEND_FP]）と
+     * 同じ形で、初回判定（SyncFirstSetup）もこの単位で同期先を区別する。
+     */
+    fun destinationKey(context: Context): String =
+        (cleanHost(context) ?: "") + "|" + effectivePath(context)
+
+    /** [host] に対する同期先の識別子（サーバー削除のときに、そのサーバーの印を消す用） */
+    fun destinationKeyFor(context: Context, host: String): String =
+        host + "|" + effectivePath(context)
+
+    /** 記録されている接続先の指紋（無ければ null。初回判定の種まきが参照する） */
+    fun storedBackendFingerprint(context: Context): String? =
+        prefs(context).getString(KEY_BACKEND_FP, null)
 
     fun status(context: Context): Int = prefs(context).getInt(KEY_STATUS, STATUS_NONE)
 
@@ -793,7 +811,7 @@ object NasSync {
      * 冒頭でも呼ぶ（全体同期より先に手動操作が走っても旧記録で判断しない）。
      */
     private fun checkBackendIdentity(context: Context) {
-        val fp = (cleanHost(context) ?: "") + "|" + effectivePath(context)
+        val fp = destinationKey(context)
         val p = prefs(context)
         val old = p.getString(KEY_BACKEND_FP, null)
         if (old == null) {
@@ -931,6 +949,8 @@ object NasSync {
             if (ok) {
                 SyncState.clearSpaceBlock(context, SyncState.BACKEND_NAS)
                 prefs(context).edit().putLong(KEY_LAST_SYNC, System.currentTimeMillis()).putInt(KEY_STATUS, STATUS_OK).apply()
+                // この同期先（サーバー＋場所）の初回同期が終わった印
+                SyncFirstSetup.noteCompleted(context, SyncState.BACKEND_NAS)
                 TestResult(true, null, null)
             } else {
                 setStatus(context, STATUS_FAILED)

@@ -166,6 +166,8 @@ object FolderSync {
             SyncGrace.clearDeparted(context, old.backend)
             SyncRename.clearQueue(context, old.backend)
             SyncMeta.clearProvider(context, old.backend)
+            // フォルダが変われば別の同期先なので、初回扱いに戻す
+            SyncFirstSetup.clearDestination(context, old.backend)
         }
         Folders.keep(context, uri, write = true)
     }
@@ -193,6 +195,8 @@ object FolderSync {
         SyncRename.clearQueue(context, target.backend)
         SyncMeta.clearProvider(context, target.backend)
         SyncLog.clearBackend(context, target.backend)
+        // 初回判定の印も落とす（同じ場所を登録し直したら初回として扱われるように）
+        SyncFirstSetup.clearDestination(context, target.backend)
         // 掴んだままのフォルダ許可は解放する（残すと、消した同期先への
         // アクセス許可が端末に残り続ける。従来の単一の同期先も同じ）
         runCatching {
@@ -226,12 +230,18 @@ object FolderSync {
 
     fun setTree(context: Context, uri: Uri?) {
         val cur = destinations(context)
+        val oldUri = cur.firstOrNull { it.id == LEGACY_ID }?.uri
         when {
             uri == null -> saveDestinations(context, cur.filterNot { it.id == LEGACY_ID })
             cur.any { it.id == LEGACY_ID } -> saveDestinations(context, cur.map {
                 if (it.id == LEGACY_ID) it.copy(uri = uri) else it
             })
             else -> saveDestinations(context, listOf(Destination(LEGACY_ID, uri, true)) + cur)
+        }
+        // フォルダを選び直したら（登録・削除を含む）、バックエンド名が同じ
+        // "folder" でも別の同期先なので、初回扱いに戻す
+        if (oldUri != uri) {
+            SyncFirstSetup.clearDestination(context, SyncState.BACKEND_FOLDER)
         }
         if (uri != null) Folders.keep(context, uri, write = true)
     }

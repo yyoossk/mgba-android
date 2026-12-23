@@ -163,6 +163,12 @@ object CloudAccounts {
             cloudPrefs(context).edit().remove(KEY_PENDING_FROM).remove(KEY_UNRESOLVED).apply()
             return
         }
+        // 切り替え先の予備置き場がある＝そのアカウントで同期したことがある、
+        // という証拠（初回判定の引き継ぎに使う）
+        val hadArchive = STATE_KEYS.any {
+            context.getSharedPreferences(PREFS_STATE, Context.MODE_PRIVATE)
+                .getString(archivePrefix(to) + it, null) != null
+        }
         archive(context, from)
         restore(context, to)
         // 再開可能アップロードのセッションは前のアカウントのものなので消す
@@ -170,6 +176,9 @@ object CloudAccounts {
             context.getSharedPreferences(PREFS_RESUME, Context.MODE_PRIVATE).edit().clear().apply()
         }
         cloudPrefs(context).edit().putString(KEY_OWNER, to).remove(KEY_PENDING_FROM).remove(KEY_UNRESOLVED).apply()
+        // 切り替え先に以前の同期の記録があるなら、そのアカウントの同期先は
+        // 初回扱いにしない（A → B → A で A に画面が再び出ないように）
+        if (hadArchive) SyncFirstSetup.noteCompleted(context, SyncState.BACKEND_CLOUD)
     }
 
     /** アカウントの予備置き場の鍵（アドレスそのものは鍵に残さない） */

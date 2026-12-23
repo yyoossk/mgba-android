@@ -696,6 +696,8 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
      * 同期の記録の初期化（この端末側の記録だけを落とす）。
      * 合意時刻・競合の控え・分かれた合意・名前変更の待ち行列・消したゲームの
      * 猶予・端末名の控え・同期の記録を、そのバックエンド分だけ消す。
+     * 初回判定の印（承認・完了）も消すので、その同期先は初回扱いに戻り、
+     * 次の同期の前に初回設定の画面が出る。
      * 同期先のファイルと端末側の実ファイル、接続設定（アカウント・サーバー・
      * フォルダの登録）は消さない。次回の同期は「合意記録が無い」状態から
      * 始まるため、時刻がほぼ同じで中身が違うファイルは競合として残る。
@@ -714,6 +716,8 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                     SyncGrace.clearDeparted(app, b)
                     SyncExtra.clearSyncedShots(app, b)
                     SyncLog.clearBackend(app, b)
+                    // 初回判定の印も消し、その同期先を初回扱いに戻す
+                    SyncFirstSetup.clearDestination(app, b)
                 }
                 for (p in providers) SyncMeta.clearProvider(app, p)
                 Toast.makeText(app, R.string.sync_reset_done, Toast.LENGTH_SHORT).show()

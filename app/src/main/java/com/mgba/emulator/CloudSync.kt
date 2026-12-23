@@ -819,6 +819,8 @@ object CloudSync {
         if (ok) {
             SyncState.clearSpaceBlock(context, SyncState.BACKEND_CLOUD)
             prefs(context).edit().putLong(KEY_LAST_SYNC, System.currentTimeMillis()).putInt(KEY_STATUS, STATUS_OK).apply()
+            // このアカウントの同期先の初回同期が終わった印（アカウントごとに残す）
+            SyncFirstSetup.noteCompleted(context, SyncState.BACKEND_CLOUD)
         } else setStatus(context, STATUS_FAILED)
         return ok
     }
