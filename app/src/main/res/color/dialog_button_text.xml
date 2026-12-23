@@ -2,8 +2,13 @@
 <!-- ダイアログのボタン（テキストボタン）の文字色。
      標準の Material3 テキストボタンは colorPrimary をそのまま使うため、
      ダークモードでブランド色 #6A4BC4 が暗い面に出て読めなかった。
-     ここでは専用色 dialog_accent（昼＝ブランド色、夜＝同じ色相の明るい色）を使う -->
+     ここでは専用色 dialog_accent（昼＝ブランド色、夜＝同じ色相の明るい色）を使う。
+     選択中（フォーカス中）のボタンは地が濃い青（dialog_focus_fill）でベタ塗りに
+     なるため、その上では白文字にする（dialog_accent のままだと昼は
+     コントラスト比 約1.6 で読めない。白は約8.7）。選択中でないボタンの
+     文字色は従来どおり -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_enabled="false" android:alpha="0.38" android:color="?attr/colorOnSurface" />
+    <item android:state_focused="true" android:color="#FFFFFF" />
     <item android:color="@color/dialog_accent" />
 </selector>

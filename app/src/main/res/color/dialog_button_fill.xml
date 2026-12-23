@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ダイアログのボタンの地の色（backgroundTint）。
+     選択中（フォーカス中）のボタンだけを濃い青（dialog_focus_fill）でベタ塗りにし、
+     それ以外は透明（従来どおり地の塗りなし）にする。
+     以前はフォーカス表示も RippleDrawable の重ね色（dialog_button_layer）で描いており、
+     フォーカスが移るたびにライブラリのフェードアニメーションが再生されて
+     点滅して見えた（実機報告）。地の塗りは状態が変わった瞬間に切り替わり、
+     アニメーションが付かないため、点滅せずに選択中だと分かる。
+     項目を消すと既定（透明でない色）に落ちる場合があるため、既定は透明を明示する -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/dialog_focus_fill" android:state_focused="true" />
+    <item android:color="@android:color/transparent" />
+</selector>

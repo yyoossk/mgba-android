@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ダイアログのボタンの重ね色（押した・選んだときのピル状の背景と波紋）。
-     標準は文字と同じ colorPrimary の薄い重ねで、ダークモードでは文字と背景が
-     同じ色に寄って文字が消えていた。色は dialog_accent に合わせる。
-     濃さは昼は Material3 標準どおり（フォーカス 0.10）。夜は color-night 側で
-     フォーカスだけ 0.20 に濃くする（暗い面では標準の薄さでは選択中だと分かりにくく、
-     0.20 でも文字とのコントラスト比は約5.3以上を保てるため）。
+<!-- ダイアログのボタンの重ね色（押したときの波紋）。
+     選択中（フォーカス中）の表示は、地のベタ塗り（color/dialog_button_fill.xml の
+     濃い青）に移したため、フォーカスでは重ね色を出さない（alpha 0）。
+     重ね色のままだとフォーカスが移るたびにライブラリのフェードアニメーションが
+     再生されて点滅して見えた（実機報告）。項目自体を消すと既定項目（alpha 1.0）に
+     落ちて逆に濃くなるため、項目は残して alpha だけ 0 にする（ホバーと同じ扱い）。
+     色は dialog_accent に合わせる。押したときの波紋は従来どおり 0.10。
      ホバー（ポインタが上に止まっているだけ）では重ね色を出さない（alpha 0）。
      ホバーはフォーカスと独立に立つため、重ね色があると「選択中のピル」が
      フォーカス中のボタンと合わせて 2 つ同時に見えてしまう（AYN Thor 実機報告。
-     選択表示はフォーカス 1 つだけにする）。項目自体を消すと既定項目（alpha 1.0）に
-     落ちて逆に濃くなるため、項目は残して alpha だけ 0 にする -->
+     選択表示はフォーカス 1 つだけにする） -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:alpha="0.10" android:color="@color/dialog_accent" android:state_pressed="true" />
-    <item android:alpha="0.10" android:color="@color/dialog_accent" android:state_focused="true" />
+    <item android:alpha="0.0" android:color="@color/dialog_accent" android:state_focused="true" />
     <item android:alpha="0.0" android:color="@color/dialog_accent" android:state_hovered="true" />
     <item android:color="@color/dialog_accent" />
 </selector>

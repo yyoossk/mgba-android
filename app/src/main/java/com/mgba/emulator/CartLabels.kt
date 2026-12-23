@@ -186,6 +186,35 @@ object CartLabels {
         return pickRegion(pool, regions)?.title?.takeIf { it.isNotEmpty() }
     }
 
+    /**
+     * ヘッダーのゲームコード（GB・GBC）で当たる geon のラベルが持つ、製品版 ROM の
+     * CRC32 の組。型番 → その型番のラベル → 索引の crc の表を逆に引いたもの。
+     * 名前の見分け（RomIdent）の予備で、型番から製品版の名前へ、題名の表記を
+     * 経由せずに渡すために使う（geon の題名が短い英語名のソフトは、題名の言葉の
+     * 重なりでは No-Intro 形式の名前に届かないため。例：クリスタル）。
+     * 並びは ROM に合う地域のラベルを先にする（[regionOrder] と同じ優先）。
+     * 当たらなければ空
+     */
+    fun retailCrcsForHeaderCode(context: Context, e: RomStore.RomEntry): List<String> {
+        val idx = index(context) ?: return emptyList()
+        if (Library.platformOf(RomStore(context), e) == 0) return emptyList()
+        val head = header(context, e) ?: return emptyList()
+        val c = head.takeIf { (it[0x14B].toInt() and 0xFF) == 0x33 }?.let { code(it, 0x13F) } ?: return emptyList()
+        val key = when {
+            idx.byRelease.containsKey("CGB-$c") -> "CGB-$c"
+            idx.byRelease.containsKey("DMG-$c") -> "DMG-$c"
+            else -> return emptyList()
+        }
+        val regions = regionOrder(context, e, null, head, false)
+        val hits = idx.byCrc.entries.filter { it.value.release == key }
+        if (hits.isEmpty()) return emptyList()
+        // 地域の優先順（pickRegion と同じ）に並べる。同順位は CRC の文字列順で決める
+        return hits.sortedWith(
+            compareBy<Map.Entry<String, Label>> { val i = regions.indexOf(it.value.region); if (i < 0) regions.size else i }
+                .thenBy { it.key }
+        ).map { it.key }
+    }
+
     /** ROM の先頭（ヘッダー）を読む */
     private fun header(context: Context, e: RomStore.RomEntry): ByteArray? = runCatching {
         val input: InputStream = e.file?.inputStream() ?: e.uri?.let { context.contentResolver.openInputStream(it) } ?: return null

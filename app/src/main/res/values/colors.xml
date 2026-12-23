@@ -5,5 +5,10 @@
          夜は values-night 側で、ブランド色と同じ色相の明るい色に差し替える
          （ブランド色 #6A4BC4 は暗い面ではコントラスト比 約2.3〜2.8 で読めないため） -->
     <color name="dialog_accent">#6A4BC4</color>
+    <!-- ダイアログで選択中（フォーカス中）のボタンのベタ塗りの色（濃い青）。
+         昼・夜とも同じ色を使う。白文字とのコントラスト比は約8.7で、
+         昼の面（ほぼ白）・夜の面（#141218）どちらに対しても塗りが判別できる。
+         塗りは color/dialog_button_fill.xml から backgroundTint として当てる -->
+    <color name="dialog_focus_fill">#1E40AF</color>
     <color name="ic_bg">#EEECFA</color>
 </resources>

@@ -11,11 +11,18 @@
          対してコントラスト比 約2.3〜2.8 で読めず、フォーカス時の重ね色も同じ色のため
          選んだボタンの文字がさらに見えなくなる。文字色と重ね色だけを専用色
          dialog_accent（昼＝ブランド色のまま、夜＝同じ色相の明るい色）に差し替える。
-         重ね色の濃さは昼は標準どおり、夜だけフォーカスを濃くする（各 selector 側）。
+         選択中（フォーカス中）の表示は重ね色ではなく地のベタ塗り（濃い青）にし、
+         そのときの文字は白にする（backgroundTint と dialog_button_text 側）。
          土台は Material3 のダイアログ用テキストボタンの Flush 版（余白は標準のまま） -->
     <style name="Widget.MGBA.Button.TextButton.Dialog" parent="Widget.Material3.Button.TextButton.Dialog.Flush">
         <item name="android:textColor">@color/dialog_button_text</item>
         <item name="rippleColor">@color/dialog_button_layer</item>
+        <!-- 選択中（フォーカス中）の表示は、波紋の重ね色ではなく地のベタ塗り
+             （濃い青 dialog_focus_fill）で出す。重ね色はフォーカスが移るたびに
+             フェードアニメーションが再生されて点滅して見えたため（実機報告）。
+             地の塗りはアニメーションなしで切り替わる。塗りの色分けは
+             color/dialog_button_fill.xml、選択中の文字色は dialog_button_text 側 -->
+        <item name="backgroundTint">@color/dialog_button_fill</item>
     </style>
 
     <!-- 全てのダイアログ（PadDialog・設定画面の選択ダイアログ等）に効く重ね着せ。

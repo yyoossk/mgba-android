@@ -17,6 +17,8 @@ import java.util.Locale
  *     3. ファイル名を、索引の名前と言葉の重なりで比べる（地域は日本を先に）
  *     4. GB・GBC：ヘッダーのゲームコード → geon の題名（CartLabels の型番引きと同じ鍵）→ 名前。
  *        型番が無い古いソフトは、ヘッダーの題名 → geon の題名 → 名前
+ *        それでも決まらなければ、型番 → geon の CRC 表 → 製品版の CRC → 名前
+ *        （題名の表記に依存しない渡し方。geon の題名が短い英語名のソフト用）
  *     5. GB のヘッダーの題名を、索引の名前と言葉の重なりで比べる
  *   CRC32 は ROM ごとに覚えておく（大きい GBA の ROM を何度も読まない）。
  */
@@ -280,6 +282,27 @@ object RomIdent {
                 val pick = if (gi >= 0) gi else pi
                 if (pick >= 0) return idx.names[pick]
             }
+            // 型番 → geon の CRC 表 → 製品版の CRC → この索引の名前、という橋渡し。
+            // geon の題名が短い英語名のソフト（例：クリスタルの "Pokémon Crystal
+            // Version"）は、題名の言葉の重なりでは索引の名前（No-Intro 形式）に
+            // 届かないが、CRC の表は題名の表記に依存しないので決定的に渡れる。
+            // 上の題名の照合で決まった場合はそちらが従来の結果なので、ここは
+            // 外れたときだけ使う（今まで当たっていた結果は変えない）
+            val bridged = runCatching { CartLabels.retailCrcsForHeaderCode(context, e) }.getOrNull()
+            if (!bridged.isNullOrEmpty()) {
+                val names = LinkedHashSet<String>()
+                for (c in bridged) {
+                    val i = idx.crc[c] ?: continue
+                    val pl = idx.plat[i]
+                    if ((platform == 0) != (pl == 0) && pl != -1) continue
+                    names += idx.names[i]
+                }
+                // 試作版などの名前は、製品版の候補がある限り選ばない（上の照合と同じ扱い）
+                val stable = names.filter { !it.contains("(Beta") && !it.contains("(Proto") && !it.contains("(Demo") && !it.contains("(Sample") }
+                val pool = if (stable.isNotEmpty()) stable else names.toList()
+                val pick = (if (japan) pool.firstOrNull { it.contains("Japan") } else null) ?: pool.firstOrNull()
+                if (pick != null) return pick
+            }
         }
         // ヘッダーの題名は 15〜16 文字で切れているので、題名の言葉がすべて名前に入っていればよい
         if (head != null && platform != 0) {
@@ -295,9 +318,9 @@ object RomIdent {
     /** 見分け方を良くしたので、前に「見つからなかった」として探すのをやめていたボックスアート・ラベルを 1 回だけ探し直す */
     fun resetMissOnce(context: Context, store: RomStore) {
         val p = context.getSharedPreferences("rom_crc", Context.MODE_PRIVATE)
-        if (p.getBoolean("identRetry5", false)) return
+        if (p.getBoolean("identRetry6", false)) return
         store.thumbFile("x").parentFile?.listFiles { f -> f.name.endsWith(".box.none") || f.name.endsWith(".label.none") }?.forEach { it.delete() }
-        p.edit().putBoolean("identRetry5", true).apply()
+        p.edit().putBoolean("identRetry6", true).apply()
     }
 
     /** 日本のソフトか（GB・GBC：ヘッダーの仕向け地が 0、GBA：ゲームのコードの 4 文字目が J）。分からなければ null */
