@@ -953,7 +953,7 @@
     <string name="pg_scr_files_title">Dosyalar / klasörler</string>
     <string name="pg_scr_files_summary">ROM klasörü, BIOS, yamalar, DAT</string>
     <string name="pg_scr_cloud_title">Bulut senkronizasyonu</string>
-    <string name="pg_scr_cloud_summary">Google Drive'da kayıtlar, durumlar, ayarlar, hileler ve eklentiler</string>
+    <string name="pg_scr_cloud_summary">Google Drive\'da kayıtlar, durumlar, ayarlar, hileler ve eklentiler</string>
     <string name="pg_cat_31591">ROM</string>
     <string name="pg_cat_cloud">Google Drive</string>
     <string name="pg_romFolder_title">ROM klasörü</string>
