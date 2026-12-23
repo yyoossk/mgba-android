@@ -356,6 +356,10 @@ object AllSaveBackup {
                 }
                 totalBytes += copied
                 if (!tmp.renameTo(target)) { tmp.copyTo(target, overwrite = true); tmp.delete() }
+                // 復元したファイルの更新時刻は、バックアップ時点の時刻へ戻す。
+                // 「いま」の時刻のままにすると、古い中身が同期で「端末側が新しい」
+                // と判定され、同期先の新しい進行を黙って上書きしてしまう
+                if (e.time > 0) runCatching { target.setLastModified(e.time) }
                 written++
             }
         }

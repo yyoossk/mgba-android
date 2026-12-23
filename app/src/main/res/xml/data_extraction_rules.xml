@@ -8,6 +8,11 @@
         <include domain="file" path="scripts/" />
         <include domain="file" path="overrides.ini" />
         <include domain="sharedpref" path="." />
+        <!-- 同期先に置いたファイルの端末名の対応表は端末ごとの記録なので、自動バックアップへ混ぜない -->
+        <exclude domain="sharedpref" path="sync_metadata.xml" />
+        <!-- 認証・接続情報は自動バックアップへ入れない（バックアップ側と同じ） -->
+        <exclude domain="sharedpref" path="cloud_drive.xml" />
+        <exclude domain="sharedpref" path="nas_credentials_secure.xml" />
     </cloud-backup>
     <device-transfer>
         <include domain="file" path="saves/" />
@@ -18,5 +23,6 @@
         <include domain="file" path="thumbs/" />
         <include domain="file" path="overrides.ini" />
         <include domain="sharedpref" path="." />
+        <exclude domain="sharedpref" path="sync_metadata.xml" />
     </device-transfer>
 </data-extraction-rules>

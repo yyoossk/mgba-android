@@ -111,26 +111,68 @@ object SyncSchedule {
      * 全同期先の完了を待つ（Worker の実行上限に当たらないよう上限つき。
      * 時間切れでも同期自体はエンジン側の糸で続く）。
      */
+    /**
+     * 予約実行でも自動同期の門番（この端末だけの一時停止・バッテリー・
+     * 充電中のみ・Wi-Fi のみ）は効かせる。見送ったときは理由を同期の記録へ
+     * 残す（同じ理由の連続は SyncLog 側で 1 件にまとめられる）。
+     * 場面の絞り（タイミング設定）は予約実行には場面の概念が無いため対象外。
+     */
+    private fun gateSkipCode(
+        paused: Boolean,
+        batteryGuard: Boolean, batteryLow: Boolean,
+        chargingOnly: Boolean, charging: Boolean,
+        wifiOnly: Boolean, onWifi: Boolean
+    ): String? = when {
+        paused -> "paused"
+        batteryGuard && batteryLow -> SyncLog.REASON_BATTERY
+        chargingOnly && !charging -> SyncLog.REASON_CHARGING
+        wifiOnly && !onWifi -> SyncLog.REASON_WIFI
+        else -> null
+    }
+
     fun runAll(context: Context) {
         val app = context.applicationContext
         val latch = CountDownLatch(3)
-        if (SyncScheduleMath.shouldRun(
+        val cloudSkip = gateSkipCode(
+            CloudSync.paused(app),
+            CloudSync.batteryGuard(app), SyncMeta.batteryLow(app, CloudSync.batteryThreshold(app)),
+            CloudSync.chargingOnly(app), SyncMeta.isCharging(app),
+            CloudSync.wifiOnly(app), SyncMeta.onWifiOrEthernet(app)
+        )
+        if (cloudSkip != null) SyncLog.noteGateSkip(app, SyncState.BACKEND_CLOUD, cloudSkip)
+        if (cloudSkip == null && SyncScheduleMath.shouldRun(
                 CloudSync.isSignedIn(app),
                 SyncProgress.state(SyncState.BACKEND_CLOUD).running)) {
             CloudSync.syncNow(app, onDone = { latch.countDown() }, manual = false)
         } else {
             latch.countDown()
         }
-        if (SyncScheduleMath.shouldRun(
+        val nasSkip = gateSkipCode(
+            NasSync.paused(app),
+            NasSync.batteryGuard(app), SyncMeta.batteryLow(app, NasSync.batteryThreshold(app)),
+            NasSync.chargingOnly(app), SyncMeta.isCharging(app),
+            NasSync.wifiOnly(app), SyncMeta.onWifiOrEthernet(app)
+        )
+        if (nasSkip != null) SyncLog.noteGateSkip(app, SyncState.BACKEND_NAS, nasSkip)
+        if (nasSkip == null && SyncScheduleMath.shouldRun(
                 NasSync.isConfigured(app),
                 SyncProgress.state(SyncState.BACKEND_NAS).running)) {
             NasSync.syncNow(app, onDone = { latch.countDown() }, manual = false)
         } else {
             latch.countDown()
         }
+        val folderSkip = gateSkipCode(
+            FolderSync.paused(app),
+            FolderSync.batteryGuard(app), SyncMeta.batteryLow(app, FolderSync.batteryThreshold(app)),
+            FolderSync.chargingOnly(app), SyncMeta.isCharging(app),
+            FolderSync.wifiOnly(app), SyncMeta.onWifiOrEthernet(app)
+        )
+        if (folderSkip != null) {
+            for (b in FolderSync.destinationBackends(app)) SyncLog.noteGateSkip(app, b, folderSkip)
+        }
         val folderRunning = SyncProgress.state(SyncState.BACKEND_FOLDER).running ||
             FolderSync.destinationBackends(app).any { SyncProgress.state(it).running }
-        if (SyncScheduleMath.shouldRun(FolderSync.isConfigured(app), folderRunning)) {
+        if (folderSkip == null && SyncScheduleMath.shouldRun(FolderSync.isConfigured(app), folderRunning)) {
             FolderSync.syncNow(app) { latch.countDown() }
         } else {
             latch.countDown()

@@ -24,8 +24,14 @@ import java.util.concurrent.Executors
  * アカウントを戻せば、記録もそのまま戻る（A → B → A で A の記録が復活する）。
  *
  * 対象の記録：
- *   "sync_state" の agreed_cloud / conflicts_cloud
+ *   "sync_state" の agreed_cloud / conflicts_cloud / diverged_cloud /
+ *     departed_cloud / spaceblock_cloud / remoteRenames_cloud /
+ *     renameNotices_cloud（クラウド向けの記録は全て。1つでも残ると、
+ *     別アカウントのファイルを根拠に削除・付け替えが起きる）
  *   "sync_metadata" の device|cloud| で始まる控えと lastDevice|cloud
+ *   "sync_extra" の shots_cloud（画面写真の控え）
+ *   "cloud_resume"（再開可能アップロードのセッション）はアカウントに
+ *     紐づくため、切り替え時にしまうのではなく消す。
  * 同期の履歴（SyncLog）は端末側の出来事の記録なので、アカウントでは分けない。
  */
 object CloudAccounts {
@@ -33,12 +39,19 @@ object CloudAccounts {
     private const val KEY_ACCOUNT = "account"
     private const val KEY_OWNER = "spaceOwner"
     private const val KEY_PENDING_FROM = "pendingSwitchFrom"
+    private const val KEY_UNRESOLVED = "accountUnresolved"
 
     private const val PREFS_STATE = "sync_state"
     private const val PREFS_META = "sync_metadata"
-    private val STATE_KEYS = listOf("agreed_cloud", "conflicts_cloud")
+    private const val PREFS_EXTRA = "sync_extra"
+    private const val PREFS_RESUME = "cloud_resume"
+    private val STATE_KEYS = listOf(
+        "agreed_cloud", "conflicts_cloud", "diverged_cloud", "departed_cloud",
+        "spaceblock_cloud", "remoteRenames_cloud", "renameNotices_cloud", "deleted_cloud",
+    )
     private const val META_PREFIX = "device|cloud|"
     private const val META_LAST = "lastDevice|cloud"
+    private const val EXTRA_SHOTS = "shots_cloud"
 
     private val executor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "cloud-account-switch").apply { isDaemon = true }
@@ -69,10 +82,54 @@ object CloudAccounts {
         val p = cloudPrefs(context)
         val cur = owner(context)
         when {
-            cur == null -> p.edit().putString(KEY_OWNER, clean).apply()
-            cur == clean -> p.edit().remove(KEY_PENDING_FROM).apply()
-            else -> p.edit().putString(KEY_PENDING_FROM, cur).apply()
+            cur == null -> p.edit().putString(KEY_OWNER, clean).remove(KEY_UNRESOLVED).apply()
+            cur == clean -> p.edit().remove(KEY_PENDING_FROM).remove(KEY_UNRESOLVED).apply()
+            else -> p.edit().putString(KEY_PENDING_FROM, cur).remove(KEY_UNRESOLVED).apply()
         }
+    }
+
+    /**
+     * アカウントのアドレスがどこからも取れなかったサインイン。
+     * 仮の識別子を持ち主に据えることはしない（据えると、後で本物の
+     * アドレスが取れたときに「別アカウントへの切り替え」と誤認され、
+     * 仮の期間に積まれた記録が退避・消去されてしまう）。
+     * 代わりに、持ち主が確定するまで切り替え判定を保留し、その間は
+     * クラウド同期を止める。持ち主が既に居る場合は切り替え待ちも立て、
+     * 設定画面の知らせから利用者が判断できるようにする。
+     */
+    fun noteSignInUnknown(context: Context) {
+        val p = cloudPrefs(context)
+        val cur = owner(context)
+        val e = p.edit().putBoolean(KEY_UNRESOLVED, true)
+        if (cur != null && pendingFrom(context) == null) e.putString(KEY_PENDING_FROM, cur)
+        e.apply()
+    }
+
+    /** アカウントが確定していない（保留中）かどうか */
+    fun unresolved(context: Context): Boolean =
+        cloudPrefs(context).getBoolean(KEY_UNRESOLVED, false)
+
+    /**
+     * クラウド同期を止めるべき状態か。切り替え待ちと、アカウント未確定の
+     * 保留のどちらかであれば止める（記録の持ち主が分からないまま同期すると、
+     * 別アカウントの記録で判断してしまうため）。
+     */
+    fun syncHeld(context: Context): Boolean =
+        pendingFrom(context) != null || unresolved(context)
+
+    /** サインアウト時に保留だけを解く（持ち主の記録は従来どおり残す） */
+    fun clearUnresolved(context: Context) {
+        cloudPrefs(context).edit().remove(KEY_UNRESOLVED).apply()
+    }
+
+    /**
+     * 切り替え待ちだけを解く（F-211）。サインアウトした時点で待ちは意味を
+     * 失う：次にサインインしたときに、持ち主と違えば [noteSignIn] が待ちを
+     * 立て直す。待ちを残したままだと、サインアウト中は承認もできず状態が
+     * 固定されてしまう。持ち主の記録は従来どおり残す。
+     */
+    fun clearPending(context: Context) {
+        cloudPrefs(context).edit().remove(KEY_PENDING_FROM).apply()
     }
 
     /**
@@ -95,14 +152,24 @@ object CloudAccounts {
     /** 記録の入れ替え。前の持ち主の記録をしまい、今のアカウントの記録を取り出す */
     private fun swap(context: Context) {
         val from = pendingFrom(context) ?: return
-        val to = cloudPrefs(context).getString(KEY_ACCOUNT, null)?.takeIf { it.isNotEmpty() } ?: return
+        val to = cloudPrefs(context).getString(KEY_ACCOUNT, null)?.takeIf { it.isNotEmpty() }
+        if (to == null) {
+            // サインアウト中の承認：入れ替える先が無いので、記録は今の持ち主の
+            // ままにして待ちだけを解く（F-211）
+            cloudPrefs(context).edit().remove(KEY_PENDING_FROM).remove(KEY_UNRESOLVED).apply()
+            return
+        }
         if (from == to) {
-            cloudPrefs(context).edit().remove(KEY_PENDING_FROM).apply()
+            cloudPrefs(context).edit().remove(KEY_PENDING_FROM).remove(KEY_UNRESOLVED).apply()
             return
         }
         archive(context, from)
         restore(context, to)
-        cloudPrefs(context).edit().putString(KEY_OWNER, to).remove(KEY_PENDING_FROM).apply()
+        // 再開可能アップロードのセッションは前のアカウントのものなので消す
+        runCatching {
+            context.getSharedPreferences(PREFS_RESUME, Context.MODE_PRIVATE).edit().clear().apply()
+        }
+        cloudPrefs(context).edit().putString(KEY_OWNER, to).remove(KEY_PENDING_FROM).remove(KEY_UNRESOLVED).apply()
     }
 
     /** アカウントの予備置き場の鍵（アドレスそのものは鍵に残さない） */
@@ -132,6 +199,11 @@ object CloudAccounts {
             if ((k.startsWith(META_PREFIX) || k == META_LAST) && v is String) me.putString(prefix + k, v)
         }
         me.apply()
+        val xt = context.getSharedPreferences(PREFS_EXTRA, Context.MODE_PRIVATE)
+        val xv = xt.getString(EXTRA_SHOTS, null)
+        val xe = xt.edit()
+        if (xv != null) xe.putString(prefix + EXTRA_SHOTS, xv) else xe.remove(prefix + EXTRA_SHOTS)
+        xe.apply()
     }
 
     /** [email] 用の予備置き場から記録を取り出す。無ければ有効な記録を空にする */
@@ -152,5 +224,10 @@ object CloudAccounts {
             if (k.startsWith(prefix) && v is String) me.putString(k.removePrefix(prefix), v)
         }
         me.apply()
+        val xt = context.getSharedPreferences(PREFS_EXTRA, Context.MODE_PRIVATE)
+        val xv = xt.getString(prefix + EXTRA_SHOTS, null)
+        val xe = xt.edit()
+        if (xv != null) xe.putString(EXTRA_SHOTS, xv) else xe.remove(EXTRA_SHOTS)
+        xe.apply()
     }
 }

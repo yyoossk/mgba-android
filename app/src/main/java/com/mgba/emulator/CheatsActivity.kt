@@ -644,6 +644,16 @@ class CheatsActivity : AppCompatActivity() {
     /** ピン留めした組の鍵の集合（CheatFile.pinKey）。チートファイルの外（RomStore）にだけ置く */
     private var pins: MutableSet<String> = mutableSetOf()
 
+    /**
+     * 画面を開いた時点のチートファイルの印（更新時刻：長さ）。保存のとき、
+     * 裏で同期が新しい版を受けて印が変わっていたら、画面の内容で丸ごと
+     * 上書きする前に、ディスク側の今の版をバックアップへ残す。
+     */
+    private var cheatFileStamp: String? = null
+
+    private fun stampOf(f: java.io.File): String =
+        if (f.isFile) "${f.lastModified()}:${f.length()}" else "none"
+
     /** 取り込みで受け付けるファイルの上限（チートのテキストとして十分すぎる大きさ） */
     private val maxImportBytes = 16 * 1024 * 1024
 
@@ -768,6 +778,7 @@ class CheatsActivity : AppCompatActivity() {
         romName = intent.getStringExtra(EXTRA_ROM) ?: run { finish(); return }
         title = getString(R.string.cheat_title)
         cheats = CheatFile.load(store.cheatFile(romName))
+        cheatFileStamp = stampOf(store.cheatFile(romName))
         pins = store.cheatPins(romName).toMutableSet()
         // 前回の記録のうち、今の一覧に無い組のピン留めはここで落としておく
         if (cheatPrunePins(cheats, pins)) store.setCheatPins(romName, pins)
@@ -1157,7 +1168,20 @@ class CheatsActivity : AppCompatActivity() {
     }
 
     private fun saveAll(notify: Boolean = true) {
-        CheatFile.save(store.cheatFile(romName), cheats)
+        // 開いた後にディスク側が変わっていたら（裏の同期が新しい版を受けた等）、
+        // 丸ごと上書きする前に今のディスク側をバックアップへ残す
+        val file = store.cheatFile(romName)
+        val stamp = cheatFileStamp
+        if (stamp != null && stampOf(file) != stamp && file.isFile) {
+            runCatching {
+                val dir = java.io.File(UserData.dir(this, "backups"), store.saveKey(romName)).apply { mkdirs() }
+                val ts = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.JAPAN)
+                    .format(java.util.Date())
+                file.copyTo(java.io.File(dir, "${ts}_cheats.cheats"), overwrite = false)
+            }
+        }
+        CheatFile.save(file, cheats)
+        cheatFileStamp = stampOf(file)
         // 消えた組・コードが変わった組のピン留めは、ここで落とす（ピン留めの記録はファイルの外にある）
         if (cheatPrunePins(cheats, pins)) store.setCheatPins(romName, pins)
         // コードの編集・組の削除で孤児になったメモも同じく落とす（メモの記録もファイルの外にある）

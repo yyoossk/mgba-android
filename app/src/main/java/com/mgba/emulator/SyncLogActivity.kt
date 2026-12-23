@@ -29,6 +29,18 @@ data class SyncLogRow(val backend: String, val entry: SyncLog.Entry)
  * 並びは新しい順（時刻の降順。同点は元の並びを保つ）。
  * query は [searchText] が返す文字列に対して大文字小文字を区別せずに部分一致で探す。
  */
+/**
+ * 結果の区分：true＝成功、false＝失敗、null＝成否の対象外。
+ * 時刻のずれ・保護・操作の記録と、自動同期の見送りは、成功にも失敗にも
+ * 数えない（「全て」でのみ出す）。
+ */
+fun syncLogResultOk(entry: SyncLog.Entry): Boolean? {
+    if (entry.kind == SyncLog.KIND_SKEW || entry.kind == SyncLog.KIND_PROTECT ||
+        entry.kind == SyncLog.KIND_OP || entry.detail.startsWith("skipped:")
+    ) return null
+    return entry.ok
+}
+
 fun filterSyncLogRows(
     rows: List<SyncLogRow>,
     dest: String?,
@@ -38,8 +50,15 @@ fun filterSyncLogRows(
 ): List<SyncLogRow> {
     val q = query.trim().lowercase()
     return rows.filter { row ->
-        (dest == null || row.backend == dest) &&
-            (ok == null || row.entry.ok == ok) &&
+        // フォルダ同期先の絞り込みは "folder" と追加分 "folder#番号" の両方を対象にする
+        val destOk = when {
+            dest == null -> true
+            dest == SyncState.BACKEND_FOLDER ->
+                row.backend == SyncState.BACKEND_FOLDER || row.backend.startsWith("folder#")
+            else -> row.backend == dest
+        }
+        destOk &&
+            (ok == null || syncLogResultOk(row.entry) == ok) &&
             (q.isEmpty() || searchText(row).lowercase().contains(q))
     }.sortedByDescending { it.entry.time }
 }
@@ -82,8 +101,7 @@ class SyncLogActivity : AppCompatActivity() {
         toolbar.setNavigationOnClickListener { finish() }
         updateTitle()
 
-        rows = (listOf(SyncState.BACKEND_CLOUD, SyncState.BACKEND_NAS) + FolderSync.destinationBackends(this))
-            .flatMap { b -> SyncLog.entries(this, b).map { SyncLogRow(b, it) } }
+        rows = loadRows()
 
         val d = resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
@@ -128,6 +146,24 @@ class SyncLogActivity : AppCompatActivity() {
             ),
             initial = okFilter
         ) { okFilter = it; refilter() })
+
+        // 記録の全消去（全バックエンド分。確認を取ってから消し、表示も空にする）
+        root.addView(MaterialButton(this, null,
+            com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            setText(R.string.sync_log_clear_all)
+            setPadding(dp(16), dp(4), dp(16), dp(4))
+            setOnClickListener {
+                PadDialog(this@SyncLogActivity)
+                    .setMessage(R.string.sync_log_clear_confirm)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.sync_log_clear_all) { _, _ ->
+                        SyncLog.clearAll(this@SyncLogActivity)
+                        rows = loadRows()
+                        refilter()
+                    }
+                    .show()
+            }
+        })
 
         adapter = EntryAdapter()
         listView = ListView(this).apply {
@@ -191,6 +227,19 @@ class SyncLogActivity : AppCompatActivity() {
         else getString(R.string.sync_log_title) + " — " + backendLabel(dest)
     }
 
+    private fun loadRows(): List<SyncLogRow> =
+        (listOf(SyncState.BACKEND_CLOUD, SyncState.BACKEND_NAS) + FolderSync.destinationBackends(this))
+            .flatMap { b -> SyncLog.entries(this, b).map { SyncLogRow(b, it) } }
+
+    /** 戻ってきたときに記録を読み直す（裏で同期が進んでいても古い一覧のままにしない） */
+    override fun onResume() {
+        super.onResume()
+        if (::adapter.isInitialized) {
+            rows = loadRows()
+            refilter()
+        }
+    }
+
     private fun backendLabelRes(backend: String): Int = when (backend) {
         SyncState.BACKEND_NAS -> R.string.sync_backend_nas
         SyncState.BACKEND_FOLDER -> R.string.sync_backend_folder
@@ -217,6 +266,11 @@ class SyncLogActivity : AppCompatActivity() {
         parts += e.detail
         parts += backendLabel(row.backend)
         parts += kindLabel(e)
+        // 失敗理由の表示文でも探せるようにする
+        if (e.kind == SyncLog.KIND_RUN && e.reason.isNotEmpty()) {
+            parts += SyncUi.failureReasonText(this, e.reason)
+        }
+        detailText(e)?.let { parts += it }
         return parts.joinToString(" ")
     }
 
@@ -231,7 +285,11 @@ class SyncLogActivity : AppCompatActivity() {
             emptyView.visibility = View.VISIBLE
             // 同期先の範囲内に記録自体が無く、検索も結果の絞り込みもしていないときは従来の空文。
             // それ以外（探して当たらなかった・絞って当たらなかった）は「条件に合う記録がない」
-            val destRows = if (destFilter == null) rows else rows.filter { it.backend == destFilter }
+            val destRows = if (destFilter == null) rows else rows.filter {
+                if (destFilter == SyncState.BACKEND_FOLDER) {
+                    it.backend == SyncState.BACKEND_FOLDER || it.backend.startsWith("folder#")
+                } else it.backend == destFilter
+            }
             emptyView.setText(
                 if (destRows.isEmpty() && query.isBlank() && okFilter == null) R.string.sync_log_empty
                 else R.string.sync_log_no_match
@@ -272,6 +330,7 @@ class SyncLogActivity : AppCompatActivity() {
             SyncLog.KIND_RENAME -> R.string.sync_log_rename
             SyncLog.KIND_BOTH -> R.string.sync_log_both
             SyncLog.KIND_SPACE -> R.string.sync_log_detail_space
+            SyncLog.KIND_OP -> R.string.sync_log_op
             else -> R.string.sync_log_run
         })
 
@@ -288,8 +347,9 @@ class SyncLogActivity : AppCompatActivity() {
         parts += DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(e.time))
         // 同期先を混ぜて出しているときは、各行に同期先も出す
         if (destFilter == null) parts += backendLabel(row.backend)
-        if (!e.ok) parts += getString(R.string.sync_status_failed)
-        detailText(e.detail)?.let { parts += it }
+        // 成否の対象外の記録（ずれ・保護・操作・見送り）には「失敗」を付けない
+        if (syncLogResultOk(e) == false) parts += getString(R.string.sync_status_failed)
+        detailText(e)?.let { parts += it }
         // 実行の失敗には理由も出す（お知らせのダイアログと同じ言葉）
         if (!e.ok && e.kind == SyncLog.KIND_RUN) {
             parts += SyncUi.failureReasonText(this, e.reason)
@@ -300,14 +360,32 @@ class SyncLogActivity : AppCompatActivity() {
     }
 
     /** 記録の補足は符号で残してあるので、表示のときに言葉へ直す */
-    private fun detailText(detail: String): String? = when {
-        detail.isEmpty() -> null
-        detail == "resent" -> getString(R.string.sync_log_detail_resent)
-        detail == "nameconflict" -> getString(R.string.sync_log_detail_nameconflict)
-        detail == "mismatch" -> getString(R.string.sync_log_detail_mismatch)
-        detail.startsWith("attempts:") ->
-            detail.removePrefix("attempts:").toIntOrNull()?.let { getString(R.string.sync_log_attempts, it) }
-        else -> detail
+    private fun detailText(e: SyncLog.Entry): String? {
+        val detail = e.detail
+        return when {
+            detail.isEmpty() -> null
+            detail == "resent" -> getString(R.string.sync_log_detail_resent)
+            detail == "nameconflict" -> getString(R.string.sync_log_detail_nameconflict)
+            detail == "mismatch" -> getString(R.string.sync_log_detail_mismatch)
+            detail == "interrupted" -> null // 理由は subtitleFor が理由文で出す
+            detail.startsWith("skipped:") -> getString(
+                R.string.sync_log_detail_skipped,
+                SyncUi.failureReasonText(this, SyncLog.encodeReason(detail.removePrefix("skipped:")))
+            )
+            detail.startsWith("attempts:") ->
+                detail.removePrefix("attempts:").toIntOrNull()?.let { getString(R.string.sync_log_attempts, it) }
+            // 容量の記録は「必要量:空き」の生の数字で残してあるので、大きさの言葉へ直す
+            e.kind == SyncLog.KIND_SPACE && detail.count { it == ':' } == 1 -> {
+                val needed = detail.substringBefore(':').toLongOrNull()
+                val free = detail.substringAfter(':').toLongOrNull()
+                if (needed != null && free != null) getString(
+                    R.string.sync_space_blocked,
+                    android.text.format.Formatter.formatShortFileSize(this, needed),
+                    android.text.format.Formatter.formatShortFileSize(this, free)
+                ) else detail
+            }
+            else -> detail
+        }
     }
 
     companion object {

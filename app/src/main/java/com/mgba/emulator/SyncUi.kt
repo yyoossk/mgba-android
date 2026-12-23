@@ -31,7 +31,6 @@ object SyncUi {
             SyncState.FOLDER_STATES -> R.string.sync_cat_states
             SyncExtra.FOLDER_CHEATS -> R.string.sync_cat_cheats
             SyncExtra.FOLDER_PLUGINS -> R.string.sync_cat_plugins
-            SyncExtra.FOLDER_SHOTS -> R.string.sync_cat_screenshots
             else -> R.string.sync_cat_settings
         })
 
@@ -43,7 +42,17 @@ object SyncUi {
     fun presentConflictsIfAny(activity: Activity) {
         if (activity.isFinishing || activity.isDestroyed) return
         if (!presenting.compareAndSet(false, true)) return
-        val list = SyncState.allConflicts(activity)
+        // その同期先から外されたゲームの控えは出さない（外した後に残った控えを
+        // 選ばせても、その同期先では解決できないため）
+        val list = SyncState.allConflicts(activity).filterNot { c ->
+            if (c.folder == SyncExtra.FOLDER_PLUGINS) {
+                SyncExtra.isExcludedPlugin(activity, c.backend, c.name)
+            } else {
+                SyncState.exclusions(activity).any {
+                    it.blocks(c.backend) && SyncState.belongsToGame(c.folder, c.name, it)
+                }
+            }
+        }
         if (list.isEmpty()) {
             presenting.set(false)
             return
@@ -186,7 +195,9 @@ object SyncUi {
      * まだ知らせていない同期の失敗があれば、理由つきのダイアログで知らせる。
      * トーストはすぐ消えて理由も載らないため使わず、閉じるまで残るダイアログにし、
      * 失敗した同期先・日時・理由（記録に残した符号と生の詳細を言葉に直したもの）を出す。
-     * 出したら見た印を付けるので、同じ失敗は 2 度出ない（二重表示もしない）。
+     * 見た印はダイアログが閉じられたときに、そのバックエンド分だけ・出した
+     * 失敗の時刻で付けるので、同じ失敗は 2 度出ず、他の同期先の失敗や表示中に
+     * 来た新しい失敗が消えることもない。
      */
     fun presentFailureIfAny(activity: Activity) {
         if (activity.isFinishing || activity.isDestroyed) return
@@ -196,7 +207,18 @@ object SyncUi {
             failurePresenting.set(false)
             return
         }
-        SyncLog.markFailuresSeen(activity)
+        // 容量不足は、要る量・空きが同じ間は繰り返し知らせない（直すには
+        // 利用者が容量を空けるしかなく、起動のたびに出すと煩いだけのため）。
+        // 量が変わったら再び知らせる
+        if (SyncLog.reasonCode(pending.entry.reason) == SyncLog.REASON_SPACE) {
+            val block = SyncState.spaceBlock(activity, pending.backend)
+            if (block != null && SyncLog.spaceNoticeAlreadyShown(activity, pending.backend, block.needed, block.free)) {
+                SyncLog.markFailureSeen(activity, pending.backend, pending.entry.time)
+                failurePresenting.set(false)
+                return
+            }
+            if (block != null) SyncLog.noteSpaceNoticeShown(activity, pending.backend, block.needed, block.free)
+        }
         // フォルダの同期先は、どのフォルダで失敗したかまで出す（複数登録に対応）
         val backendLabel = if (FolderSync.isFolderBackend(pending.backend)) {
             activity.getString(R.string.sync_backend_folder) +
@@ -216,7 +238,13 @@ object SyncUi {
             .setMessage(msg)
             .setPositiveButton(android.R.string.ok) { _, _ -> failurePresenting.set(false) }
             .setOnCancelListener { failurePresenting.set(false) }
-            .setOnDismissListener { failurePresenting.set(false) }
+            // 見た印は、出す前ではなく実際に閉じられたときに、そのバックエンド
+            // 分だけ・出した失敗の時刻で付ける（開いている間に来た新しい失敗や、
+            // 他の同期先の失敗まで見たことにしないため）
+            .setOnDismissListener {
+                SyncLog.markFailureSeen(activity, pending.backend, pending.entry.time)
+                failurePresenting.set(false)
+            }
         // 直す場所が設定の中にある失敗は、その分類の設定をそのまま開けるようにする
         if (guidance?.screenKey != null) {
             dialog.setNegativeButton(R.string.sync_fix_open_settings) { _, _ ->
@@ -240,9 +268,7 @@ object SyncUi {
     fun presentSuccessIfAny(activity: Activity) {
         if (activity.isFinishing || activity.isDestroyed) return
         // 失敗のお知らせを出した直後は、そちらが先（重ねて出さない）。
-        // presentFailureIfAny は出す前に見た印を付けるため、同じ onResume の続きで
-        // 呼ばれた時点では pendingFailure が既に消えていて、その判定だけでは
-        // 重なりを防げない。失敗の窓が出ている間は成功を次の機会に回す
+        // 失敗の窓が出ている間は成功を次の機会に回す
         if (failurePresenting.get()) return
         if (SyncLog.pendingFailure(activity) != null) return
         if (!successPresenting.compareAndSet(false, true)) return
@@ -251,8 +277,11 @@ object SyncUi {
             successPresenting.set(false)
             return
         }
-        SyncLog.markSuccessesSeen(activity)
-        val backendLabel = activity.getString(
+        // フォルダの同期先は、どのフォルダかまで出す（失敗のお知らせと同じ）
+        val backendLabel = if (FolderSync.isFolderBackend(pending.backend)) {
+            activity.getString(R.string.sync_backend_folder) +
+                FolderSync.backendDisplayName(activity, pending.backend)?.let { "（$it）" }.orEmpty()
+        } else activity.getString(
             when (pending.backend) {
                 SyncState.BACKEND_NAS -> R.string.sync_backend_nas
                 else -> R.string.sync_backend_cloud
@@ -269,7 +298,88 @@ object SyncUi {
             .setMessage(msg)
             .setPositiveButton(android.R.string.ok) { _, _ -> successPresenting.set(false) }
             .setOnCancelListener { successPresenting.set(false) }
-            .setOnDismissListener { successPresenting.set(false) }
+            // 見た印は失敗と同じく、閉じられたときにそのバックエンド分だけ付ける
+            .setOnDismissListener {
+                SyncLog.markSuccessSeen(activity, pending.backend, pending.entry.time)
+                successPresenting.set(false)
+            }
+            .show()
+    }
+
+    // ---- 初回同期の設定（同期するものを選ぶ画面） ----
+
+    private val firstSetupPresenting = AtomicBoolean(false)
+
+    /**
+     * 初回のままの同期先があれば、設定画面を出す（ライブラリ表示時用）。
+     * 出したら true（他のお知らせは次の機会に回す）。OK のたびにその同期先の
+     * 初回同期を始め、終わったら残りの初回分も続けて出す。やめた場合は
+     * その同期先は初回のまま残り、次の表示でまた出す。
+     */
+    fun presentFirstSetupIfAny(activity: Activity): Boolean {
+        if (activity.isFinishing || activity.isDestroyed) return false
+        val app = activity.applicationContext
+        val backend = when {
+            CloudSync.isSignedIn(app) && SyncFirstSetup.isPending(app, SyncState.BACKEND_CLOUD) ->
+                SyncState.BACKEND_CLOUD
+            NasSync.isConfigured(app) && SyncFirstSetup.isPending(app, SyncState.BACKEND_NAS) ->
+                SyncState.BACKEND_NAS
+            FolderSync.isConfigured(app) && SyncFirstSetup.pendingFolderBackends(app).isNotEmpty() ->
+                SyncState.BACKEND_FOLDER
+            else -> return false
+        }
+        if (!firstSetupPresenting.compareAndSet(false, true)) return true
+        showFirstSetup(activity, backend) {
+            syncNow(activity, backend) { presentFirstSetupIfAny(activity) }
+        }
+        return true
+    }
+
+    /**
+     * 手動同期の前に初回設定が要る場合は画面を出し、OK されたら [onProceed] を
+     * 呼ぶ。画面を出したら true（呼び出し側は同期を始めない）。やめた場合は
+     * 何もしない（次回も初回のまま）。
+     */
+    fun presentFirstSetupIfNeeded(activity: Activity, backend: String, onProceed: () -> Unit): Boolean {
+        if (activity.isFinishing || activity.isDestroyed) return false
+        val app = activity.applicationContext
+        val needed = if (FolderSync.isFolderBackend(backend)) {
+            SyncFirstSetup.pendingFolderBackends(app).isNotEmpty()
+        } else {
+            SyncFirstSetup.isPending(app, backend)
+        }
+        if (!needed) return false
+        if (!firstSetupPresenting.compareAndSet(false, true)) return true
+        showFirstSetup(activity, backend) { onProceed() }
+        return true
+    }
+
+    /**
+     * 選ぶ画面の実体。初期状態はその同期先の現在の分類の入・切（未保存なら
+     * 既定値）。OK で選択を保存し、その同期先（フォルダは初回のままの
+     * 同期先全て）を承認済みにして [onOk] を呼ぶ。
+     */
+    private fun showFirstSetup(activity: Activity, backend: String, onOk: () -> Unit) {
+        val app = activity.applicationContext
+        val folders = SyncFirstSetup.CATEGORIES
+        val labels = folders.map { categoryLabel(activity, it) }.toTypedArray()
+        val checked = BooleanArray(folders.size) { i -> SyncFirstSetup.category(app, backend, folders[i]) }
+        PadDialog(activity)
+            .setTitle(R.string.sync_first_title)
+            .setMessage(activity.getString(R.string.sync_first_message, conflictDestinationLabel(activity, backend)))
+            .setMultiChoiceItems(labels, checked) { _, which, on -> checked[which] = on }
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                for (i in folders.indices) SyncFirstSetup.setCategory(app, backend, folders[i], checked[i])
+                if (FolderSync.isFolderBackend(backend)) {
+                    for (b in SyncFirstSetup.pendingFolderBackends(app)) SyncFirstSetup.approve(app, b)
+                } else {
+                    SyncFirstSetup.approve(app, backend)
+                }
+                firstSetupPresenting.set(false)
+                onOk()
+            }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> firstSetupPresenting.set(false) }
+            .setOnCancelListener { firstSetupPresenting.set(false) }
             .show()
     }
 
@@ -287,6 +397,8 @@ object SyncUi {
      * ここでは扱わない（失敗のお知らせには理由として残る）。
      */
     fun syncNow(activity: Activity, backend: String, mayPresent: () -> Boolean = { true }, onDone: () -> Unit) {
+        // 初回の同期先は、先に同期するものを選んでもらう（OK されたら続けて同期する）
+        if (presentFirstSetupIfNeeded(activity, backend) { syncNow(activity, backend, mayPresent, onDone) }) return
         val app = activity.applicationContext
         fun notices() {
             if (activity.isFinishing || activity.isDestroyed) return
@@ -355,6 +467,7 @@ object SyncUi {
                 SyncLog.REASON_UNREACHABLE -> R.string.sync_fail_reason_unreachable
                 SyncLog.REASON_NOT_FOUND -> R.string.sync_fail_reason_notfound
                 SyncLog.REASON_NOT_SIGNED_IN -> R.string.sync_fail_reason_notsignedin
+                SyncLog.REASON_TOKEN -> R.string.sync_fail_reason_token
                 SyncLog.REASON_ACCOUNT_PENDING -> R.string.sync_fail_reason_accountpending
                 SyncLog.REASON_SPACE -> R.string.sync_fail_reason_space
                 SyncLog.REASON_NOT_CONFIGURED -> R.string.sync_fail_reason_notconfigured
@@ -580,12 +693,22 @@ object SyncUi {
                 lines += activity.getString(R.string.sync_last_device, it)
             }
         }
-        backendLine(R.string.sync_backend_cloud, SyncState.BACKEND_CLOUD, CloudSync.lastSync(activity))
-        lines += ""
-        backendLine(R.string.sync_backend_nas, SyncState.BACKEND_NAS, NasSync.lastSync(activity))
+        // 設定されていない同期先の状態行は出さない（同期していないのに
+        // 「同期済み／なし」と並ぶと、設定したように見えてしまうため）
+        var shownAny = false
+        if (CloudSync.isSignedIn(activity)) {
+            if (shownAny) lines += ""
+            backendLine(R.string.sync_backend_cloud, SyncState.BACKEND_CLOUD, CloudSync.lastSync(activity))
+            shownAny = true
+        }
+        if (NasSync.isConfigured(activity)) {
+            if (shownAny) lines += ""
+            backendLine(R.string.sync_backend_nas, SyncState.BACKEND_NAS, NasSync.lastSync(activity))
+            shownAny = true
+        }
         // フォルダの同期先は登録分すべて（場所つき）出す
         for (dest in FolderSync.destinations(activity)) {
-            lines += ""
+            if (lines.isNotEmpty()) lines += ""
             lines += activity.getString(R.string.sync_backend_folder) + "（${dest.label}）: " +
                 stateWord(activity, SyncState.gameState(activity, dest.backend, store, romName))
             SyncMeta.lastDevice(activity, dest.backend)?.let {
@@ -616,18 +739,27 @@ object SyncUi {
         }
         Toast.makeText(activity, R.string.cloud_syncing, Toast.LENGTH_SHORT).show()
         var total = 0
+        var failedCount = 0
         var ran = 0
         var attempted = 0
         var failed = false
         fun finish() {
             if (activity.isFinishing || activity.isDestroyed) return
-            val msg = when {
-                attempted == 0 || (failed && total == 0) -> R.string.sync_game_sync_failed
-                total == 0 -> R.string.sync_game_sync_none
-                upload -> R.string.sync_game_push_done
-                else -> R.string.sync_game_pull_done
+            when {
+                attempted == 0 || (failed && total == 0) ->
+                    Toast.makeText(activity, R.string.sync_game_sync_failed, Toast.LENGTH_LONG).show()
+                // 一部だけ移ったときは、成功と失敗の件数を分けて知らせる
+                failedCount > 0 && total > 0 ->
+                    Toast.makeText(activity,
+                        activity.getString(R.string.sync_game_partial, total, failedCount),
+                        Toast.LENGTH_LONG).show()
+                failedCount > 0 ->
+                    Toast.makeText(activity, R.string.sync_game_sync_failed, Toast.LENGTH_LONG).show()
+                total == 0 ->
+                    Toast.makeText(activity, R.string.sync_game_sync_none, Toast.LENGTH_LONG).show()
+                upload -> Toast.makeText(activity, R.string.sync_game_push_done, Toast.LENGTH_LONG).show()
+                else -> Toast.makeText(activity, R.string.sync_game_pull_done, Toast.LENGTH_LONG).show()
             }
-            Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
         }
         fun step(done: () -> Unit) {
             // 使える同期先を順に回す（クラウド→NAS→フォルダ）
@@ -637,8 +769,8 @@ object SyncUi {
                     if (CloudSync.isSignedIn(activity) &&
                         !SyncState.isExcludedFrom(activity, SyncState.BACKEND_CLOUD, store, romName)) {
                         attempted++
-                        CloudSync.syncGameNow(activity, store, romName, upload) { n ->
-                            if (n < 0) failed = true else total += n
+                        CloudSync.syncGameNow(activity, store, romName, upload) { n, f ->
+                            if (n < 0) failed = true else { total += n; failedCount += f }
                             step(done)
                         }
                     } else step(done)
@@ -648,8 +780,8 @@ object SyncUi {
                     if (NasSync.isConfigured(activity) &&
                         !SyncState.isExcludedFrom(activity, SyncState.BACKEND_NAS, store, romName)) {
                         attempted++
-                        NasSync.syncGameNow(activity, store, romName, upload) { n ->
-                            if (n < 0) failed = true else total += n
+                        NasSync.syncGameNow(activity, store, romName, upload) { n, f ->
+                            if (n < 0) failed = true else { total += n; failedCount += f }
                             step(done)
                         }
                     } else step(done)
@@ -661,8 +793,8 @@ object SyncUi {
                             it.enabled && !SyncState.isExcludedFrom(activity, it.backend, store, romName)
                         }) {
                         attempted++
-                        FolderSync.syncGameNow(activity, store, romName, upload) { n ->
-                            if (n < 0) failed = true else total += n
+                        FolderSync.syncGameNow(activity, store, romName, upload) { n, f ->
+                            if (n < 0) failed = true else { total += n; failedCount += f }
                             step(done)
                         }
                     } else step(done)
@@ -845,38 +977,61 @@ object SyncUi {
 
     // ---- 同期先を見る（項目30） ----
 
-    /** 同期先のファイル 1 件分（表示用に3つの同期先で共通化した形） */
-    data class BrowseEntry(val folder: String, val name: String, val modified: Long, val size: Long)
+    /** 同期先のファイル 1 件分（表示用に3つの同期先で共通化した形）。
+     * [id] はクラウドの同名重複を見分けるためのファイル ID（他では空） */
+    data class BrowseEntry(val folder: String, val name: String, val modified: Long, val size: Long, val id: String = "")
 
     private interface BrowseSource {
+        /** 削除で版の履歴も一緒に消える同期先か（確認文を替えるため） */
+        val deletesHistoryToo: Boolean
         fun files(cb: (List<BrowseEntry>?) -> Unit)
-        fun delete(folder: String, name: String, cb: (Boolean) -> Unit)
+        fun delete(folder: String, name: String, id: String, cb: (Boolean) -> Unit)
     }
 
     private fun cloudBrowseSource(context: Context): BrowseSource = object : BrowseSource {
+        override val deletesHistoryToo = true
         override fun files(cb: (List<BrowseEntry>?) -> Unit) =
-            CloudSync.browseFiles(context) { l -> cb(l?.map { BrowseEntry(it.folder, it.name, it.modified, it.size) }) }
-        override fun delete(folder: String, name: String, cb: (Boolean) -> Unit) =
-            CloudSync.browseDelete(context, folder, name, cb)
+            CloudSync.browseFiles(context) { l -> cb(l?.map { BrowseEntry(it.folder, it.name, it.modified, it.size, it.id) }) }
+        override fun delete(folder: String, name: String, id: String, cb: (Boolean) -> Unit) =
+            CloudSync.browseDelete(context, folder, name, id, cb)
     }
 
     private fun nasBrowseSource(context: Context): BrowseSource = object : BrowseSource {
+        override val deletesHistoryToo = true
         override fun files(cb: (List<BrowseEntry>?) -> Unit) =
             NasSync.browseFiles(context) { l -> cb(l?.map { BrowseEntry(it.folder, it.name, it.modified, it.size) }) }
-        override fun delete(folder: String, name: String, cb: (Boolean) -> Unit) =
+        override fun delete(folder: String, name: String, id: String, cb: (Boolean) -> Unit) =
             NasSync.browseDelete(context, folder, name, cb)
     }
 
-    private fun folderBrowseSource(context: Context): BrowseSource = object : BrowseSource {
+    private fun folderBrowseSource(context: Context, backend: String?): BrowseSource = object : BrowseSource {
+        override val deletesHistoryToo = true
         override fun files(cb: (List<BrowseEntry>?) -> Unit) =
-            FolderSync.browseFiles(context) { l -> cb(l?.map { BrowseEntry(it.folder, it.name, it.modified, it.size) }) }
-        override fun delete(folder: String, name: String, cb: (Boolean) -> Unit) =
-            FolderSync.browseDelete(context, folder, name, cb)
+            if (backend == null) FolderSync.browseFiles(context) { l -> cb(l?.map { BrowseEntry(it.folder, it.name, it.modified, it.size) }) }
+            else FolderSync.browseFiles(context, backend) { l -> cb(l?.map { BrowseEntry(it.folder, it.name, it.modified, it.size) }) }
+        override fun delete(folder: String, name: String, id: String, cb: (Boolean) -> Unit) =
+            if (backend == null) FolderSync.browseDelete(context, folder, name, cb)
+            else FolderSync.browseDelete(context, backend, folder, name, cb)
     }
 
     fun showCloudBrowse(activity: Activity, store: RomStore) = showBrowse(activity, store, cloudBrowseSource(activity))
     fun showNasBrowse(activity: Activity, store: RomStore) = showBrowse(activity, store, nasBrowseSource(activity))
-    fun showFolderBrowse(activity: Activity, store: RomStore) = showBrowse(activity, store, folderBrowseSource(activity))
+
+    /** フォルダ同期先が複数あるときは、先にどの同期先を見るか選んでもらう */
+    fun showFolderBrowse(activity: Activity, store: RomStore) {
+        val dests = FolderSync.destinations(activity)
+        if (dests.size <= 1) {
+            showBrowse(activity, store, folderBrowseSource(activity, dests.firstOrNull()?.backend))
+            return
+        }
+        PadDialog(activity)
+            .setTitle(R.string.folder_destinations_title)
+            .setItems(dests.map { it.label }.toTypedArray()) { _, which ->
+                showBrowse(activity, store, folderBrowseSource(activity, dests[which].backend))
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
 
     /** ファイルがどのゲームのものか（表示用のゲーム名。どのゲームでもなければ null） */
     private fun gameLabel(context: Context, store: RomStore, folder: String, name: String): String? {
@@ -891,7 +1046,8 @@ object SyncUi {
     }
 
     private fun showBrowse(activity: Activity, store: RomStore, src: BrowseSource) {
-        val folders = SyncState.FOLDERS
+        // 閲覧できる分類は同期できる分類と同じ（セーブ・ステート・設定・チート・プラグイン）
+        val folders = SyncState.FOLDERS + listOf(SyncExtra.FOLDER_CHEATS, SyncExtra.FOLDER_PLUGINS)
         PadDialog(activity)
             .setTitle(R.string.sync_browse_title)
             .setItems(folders.map { categoryLabel(activity, it) }.toTypedArray()) { _, which ->
@@ -923,8 +1079,11 @@ object SyncUi {
                         { it.name }
                     ))
                     val labels = sorted.map { e ->
+                        val shownName = if (folder == SyncExtra.FOLDER_PLUGINS) {
+                            SyncExtra.pluginDisplayName(e.name)
+                        } else e.name
                         val g = gameLabel(activity, store, folder, e.name)
-                        val base = if (g != null) "$g — ${e.name}" else "${activity.getString(R.string.sync_browse_other)} — ${e.name}"
+                        val base = if (g != null) "$g — $shownName" else "${activity.getString(R.string.sync_browse_other)} — $shownName"
                         if (e.size >= 0) base + " (" + android.text.format.Formatter.formatShortFileSize(activity, e.size) + ")"
                         else base
                     }
@@ -932,15 +1091,22 @@ object SyncUi {
                         .setTitle(R.string.sync_browse_title)
                         .setItems(labels.toTypedArray()) { _, which ->
                             val e = sorted[which]
+                            val shownName = if (folder == SyncExtra.FOLDER_PLUGINS) {
+                                SyncExtra.pluginDisplayName(e.name)
+                            } else e.name
                             PadDialog(activity)
                                 .setTitle(R.string.sync_browse_title)
-                                .setMessage(activity.getString(R.string.sync_browse_delete_confirm, e.name))
+                                .setMessage(activity.getString(
+                                    if (src.deletesHistoryToo) R.string.sync_browse_delete_confirm_cloud
+                                    else R.string.sync_browse_delete_confirm, shownName))
                                 .setPositiveButton(R.string.sync_browse_delete) { _, _ ->
-                                    src.delete(e.folder, e.name) { ok ->
+                                    src.delete(e.folder, e.name, e.id) { ok ->
                                         if (!activity.isFinishing) {
                                             Toast.makeText(activity,
                                                 if (ok) R.string.sync_browse_deleted else R.string.sync_browse_delete_failed,
                                                 Toast.LENGTH_LONG).show()
+                                            // 消えたファイルが一覧に残らないよう、取り直して出し直す
+                                            if (ok) pickBrowseFile(activity, store, src, folder)
                                         }
                                     }
                                 }
@@ -971,8 +1137,9 @@ object SyncUi {
     /**
      * 同期したことのある端末の一覧（根拠は SyncMeta の控え）。
      * 選んだ端末について、その端末が関わった版の履歴の整理を聞く。
+     * 整理の結果は（消した件数, 確認できず残した件数）。消した件数が -1 なら失敗。
      */
-    private fun showDevices(activity: Activity, provider: String, cleanup: (String, (Int) -> Unit) -> Unit) {
+    private fun showDevices(activity: Activity, provider: String, cleanup: (String, (Int, Int) -> Unit) -> Unit) {
         val devices = SyncMeta.knownDevices(activity, provider)
         if (devices.isEmpty()) {
             PadDialog(activity)
@@ -994,15 +1161,18 @@ object SyncUi {
                     .setTitle(R.string.sync_devices_title)
                     .setMessage(activity.getString(R.string.sync_devices_cleanup_confirm, device))
                     .setPositiveButton(R.string.sync_browse_delete) { _, _ ->
-                        cleanup(device) { count ->
+                        cleanup(device) { count, skipped ->
                             if (activity.isFinishing || activity.isDestroyed) return@cleanup
-                            val msg = when {
-                                count < 0 -> R.string.sync_devices_failed
-                                count == 0 -> R.string.sync_devices_cleanup_none
-                                else -> null
+                            when {
+                                count < 0 -> Toast.makeText(activity, R.string.sync_devices_failed, Toast.LENGTH_LONG).show()
+                                // 確認できず残した分があるときは、その件数も知らせる
+                                skipped > 0 -> Toast.makeText(activity,
+                                    activity.getString(R.string.sync_devices_history_partial, count, skipped),
+                                    Toast.LENGTH_LONG).show()
+                                count == 0 -> Toast.makeText(activity, R.string.sync_devices_cleanup_none, Toast.LENGTH_LONG).show()
+                                else -> Toast.makeText(activity,
+                                    activity.getString(R.string.sync_devices_cleanup_done, count), Toast.LENGTH_LONG).show()
                             }
-                            if (msg != null) Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
-                            else Toast.makeText(activity, activity.getString(R.string.sync_devices_cleanup_done, count), Toast.LENGTH_LONG).show()
                         }
                     }
                     .setNegativeButton(android.R.string.cancel, null)

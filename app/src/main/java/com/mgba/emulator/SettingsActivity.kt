@@ -515,7 +515,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
     /** 同期する分類の全フォルダ（まとめ行の数え上げ用。配線の対応表と同じ並び） */
     private val syncCategoryFolders = listOf(
         SyncState.FOLDER_SAVES, SyncState.FOLDER_STATES, SyncState.FOLDER_SETTINGS,
-        SyncExtra.FOLDER_CHEATS, SyncExtra.FOLDER_PLUGINS, SyncExtra.FOLDER_SHOTS
+        SyncExtra.FOLDER_CHEATS, SyncExtra.FOLDER_PLUGINS
     )
 
     /** サインインの結果の受け止め方（段1・段2・再許可で共用）。終わったら最初の同期を始める */
@@ -661,6 +661,9 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
 
     /** 手動の同期を始めて、終わったら結果を知らせる（許可の画面が要れば、許可を取り直してから同期をやり直す） */
     private fun startCloudSync() {
+        // 初回の同期先は、先に同期するものを選んでもらう（OK されたら同期を始める）
+        val act = activity
+        if (act != null && SyncUi.presentFirstSetupIfNeeded(act, SyncState.BACKEND_CLOUD) { if (isAdded) startCloudSync() }) return
         val ctx = requireContext().applicationContext
         Toast.makeText(ctx, R.string.cloud_syncing, Toast.LENGTH_SHORT).show()
         CloudSync.syncNow(ctx) { ok ->
@@ -680,9 +683,43 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                 }
             }
             updateSummaries()
-            // 手動同期で見つかった競合は、その場で選んでもらう（項目1。画面がある場合の経路）
-            if (ok) activity?.let { SyncUi.presentConflictsIfAny(it) }
+            // 手動同期の後は、成否によらず競合と失敗を知らせる（成功のときだけ
+            // 競合を出すと、一部失敗の実行で残った競合に気付けない）
+            activity?.let {
+                SyncUi.presentConflictsIfAny(it)
+                SyncUi.presentFailureIfAny(it)
+            }
         }
+    }
+
+    /**
+     * 同期の記録の初期化（この端末側の記録だけを落とす）。
+     * 合意時刻・競合の控え・分かれた合意・名前変更の待ち行列・消したゲームの
+     * 猶予・端末名の控え・同期の記録を、そのバックエンド分だけ消す。
+     * 同期先のファイルと端末側の実ファイル、接続設定（アカウント・サーバー・
+     * フォルダの登録）は消さない。次回の同期は「合意記録が無い」状態から
+     * 始まるため、時刻がほぼ同じで中身が違うファイルは競合として残る。
+     */
+    private fun confirmSyncReset(backends: List<String>, providers: List<String>) {
+        val ctx = requireContext()
+        PadDialog(ctx)
+            .setTitle(R.string.sync_reset_title)
+            .setMessage(R.string.sync_reset_confirm)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.sync_reset_title) { _, _ ->
+                val app = ctx.applicationContext
+                for (b in backends) {
+                    SyncState.clearBackendState(app, b)
+                    SyncRename.clearQueue(app, b)
+                    SyncGrace.clearDeparted(app, b)
+                    SyncExtra.clearSyncedShots(app, b)
+                    SyncLog.clearBackend(app, b)
+                }
+                for (p in providers) SyncMeta.clearProvider(app, p)
+                Toast.makeText(app, R.string.sync_reset_done, Toast.LENGTH_SHORT).show()
+                if (isAdded) updateSummaries()
+            }
+            .show()
     }
 
     /** 初回の復元の案内（項目11。クラウド）：確認してから、進み具合を出しつつ受け切る */
@@ -784,6 +821,14 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
     /** アカウント欄の副題（サインイン中はアドレス、未登録のときはその旨） */
     private fun setCloudStatusSummary() {
         val ctx = requireContext()
+        // 自動同期の副題は、今のタイミング設定に合わせた文にする（固定文では
+        // 「起動時だけ」でも両方動くように読めてしまうため）
+        findPreference<androidx.preference.SwitchPreferenceCompat>("cloudAuto")?.summary = getString(
+            when (CloudSync.timing(ctx)) {
+                SyncMeta.Timing.LAUNCH -> R.string.sync_auto_summary_launch
+                SyncMeta.Timing.GAME_END -> R.string.sync_auto_summary_game_end
+                SyncMeta.Timing.BOTH -> R.string.sync_auto_summary_both
+            })
         findPreference<Preference>("cloudAccount")?.summary =
             if (CloudSync.status(ctx) == CloudSync.STATUS_NOT_REGISTERED) getString(R.string.cloud_not_registered_short)
             else CloudSync.accountEmail(ctx) ?: getString(R.string.cloud_signed_out)
@@ -816,10 +861,13 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                         android.text.format.Formatter.formatShortFileSize(ctx, b.needed),
                         android.text.format.Formatter.formatShortFileSize(ctx, b.free))
                 } ?: ""))
-        // 初回の復元の案内は、端末側に同期の対象が何も無いときだけ出す（項目11）
+        // 復元の入口は、サインイン済みなら常に出す（端末側にファイルがある
+        // 状態でも、同期先から受け直す操作として使えるように。復元自体は
+        // 端末側が新しいファイルを押しつぶさない）
         findPreference<Preference>("cloudRestore")?.isVisible =
-            CloudSync.isSignedIn(ctx) && !SyncMeta.hasLocalTargets(ctx)
+            CloudSync.isSignedIn(ctx)
         // アカウントの切り替え待ちの知らせは、待ちがあるときだけ出す（項目47）
+        // アカウント未確定の保留だけのときは、切り替え先が表示できないため出さない
         findPreference<Preference>("cloudAccountSwitch")?.isVisible =
             CloudAccounts.pendingFrom(ctx) != null
         // 同期先の使用量（項目14）：裏で取って副題へ。取れなければその旨を出す
@@ -1401,6 +1449,9 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
 
     /** NAS の手動同期（クラウドと同じ知らせ方。失敗は種類別に出す） */
     private fun startNasSync() {
+        // 初回の同期先は、先に同期するものを選んでもらう（OK されたら同期を始める）
+        val act = activity
+        if (act != null && SyncUi.presentFirstSetupIfNeeded(act, SyncState.BACKEND_NAS) { if (isAdded) startNasSync() }) return
         val ctx = requireContext().applicationContext
         Toast.makeText(ctx, R.string.cloud_syncing, Toast.LENGTH_SHORT).show()
         NasSync.syncNow(ctx) { r ->
@@ -1408,8 +1459,11 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             if (r.ok) Toast.makeText(ctx, R.string.cloud_done, Toast.LENGTH_SHORT).show()
             else Toast.makeText(ctx, nasFailureText(r), Toast.LENGTH_LONG).show()
             updateSummaries()
-            // 手動同期で見つかった競合は、その場で選んでもらう（項目1。クラウドと同じ）
-            if (r.ok) activity?.let { SyncUi.presentConflictsIfAny(it) }
+            // 手動同期の後は、成否によらず競合と失敗を知らせる（クラウドと同じ）
+            activity?.let {
+                SyncUi.presentConflictsIfAny(it)
+                SyncUi.presentFailureIfAny(it)
+            }
         }
     }
 
@@ -1451,6 +1505,13 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         // 「同期するフォルダ」の副題：いまの同期先パス（フォルダ選び・手入力のどちらで決めても同じ置き場所）
         findPreference<Preference>("nasFolder")?.summary =
             NasSync.remotePath(ctx).takeIf { it.isNotBlank() } ?: getString(R.string.nas_not_set)
+        // 自動同期の副題は、今のタイミング設定に合わせた文にする（クラウドと同じ）
+        findPreference<androidx.preference.SwitchPreferenceCompat>("nasAuto")?.summary = getString(
+            when (NasSync.timing(ctx)) {
+                SyncMeta.Timing.LAUNCH -> R.string.sync_auto_summary_launch
+                SyncMeta.Timing.GAME_END -> R.string.sync_auto_summary_game_end
+                SyncMeta.Timing.BOTH -> R.string.sync_auto_summary_both
+            })
         // 「同期するもの」のまとめ行：入っている分類の数を出す
         findPreference<Preference>("nasSyncItems")?.summary = getString(R.string.sync_items_count,
             syncCategoryFolders.count { NasSync.syncCategory(ctx, it) }, syncCategoryFolders.size)
@@ -1479,9 +1540,9 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                         android.text.format.Formatter.formatShortFileSize(ctx, b.needed),
                         android.text.format.Formatter.formatShortFileSize(ctx, b.free))
                 } ?: ""))
-        // 初回の復元の案内は、端末側に同期の対象が何も無いときだけ出す（項目11）
+        // 復元の入口は、設定済みなら常に出す（クラウドと同じ）
         findPreference<Preference>("nasRestore")?.isVisible =
-            NasSync.isConfigured(ctx) && !SyncMeta.hasLocalTargets(ctx)
+            NasSync.isConfigured(ctx)
         // 同期先の使用量（項目14）：裏で取って副題へ。取れなければその旨を出す
         // （NAS の節が開かれているときだけ取りに行く）
         if (!nasUsageLoaded && findPreference<Preference>("nasUsage") != null) {
@@ -1577,13 +1638,20 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
 
     /** 手動のフォルダ同期を始めて、終わったら結果を知らせる */
     private fun startFolderSync() {
+        // 初回の同期先は、先に同期するものを選んでもらう（OK されたら同期を始める）
+        val act = activity
+        if (act != null && SyncUi.presentFirstSetupIfNeeded(act, SyncState.BACKEND_FOLDER) { if (isAdded) startFolderSync() }) return
         val ctx = requireContext().applicationContext
         Toast.makeText(ctx, R.string.cloud_syncing, Toast.LENGTH_SHORT).show()
         FolderSync.syncNow(ctx) { ok ->
             if (!isAdded) return@syncNow
             Toast.makeText(ctx, if (ok) R.string.cloud_done else R.string.cloud_failed, Toast.LENGTH_LONG).show()
             updateSummaries()
-            if (ok) activity?.let { SyncUi.presentConflictsIfAny(it) }
+            // 手動同期の後は、成否によらず競合と失敗を知らせる（他の 2 つと同じ）
+            activity?.let { a ->
+                SyncUi.presentConflictsIfAny(a)
+                SyncUi.presentFailureIfAny(a)
+            }
         }
     }
 
@@ -1690,6 +1758,8 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         return when (backend) {
             SyncState.BACKEND_CLOUD -> when {
                 outcome.failedStep == 1 && error.contains("not signed in") -> SyncLog.REASON_NOT_SIGNED_IN
+                // トークンが取れなかった失敗は、届かないとは分けて出す（直し方が違うため）
+                outcome.failedStep == 1 && error.contains("access token") -> SyncLog.REASON_TOKEN
                 outcome.failedStep == 1 -> SyncLog.REASON_UNREACHABLE
                 else -> null
             }
@@ -1795,6 +1865,13 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
     /** フォルダ同期の節の副題（選んだフォルダ・最終同期・進み具合・一時停止） */
     private fun setFolderStatusSummary() {
         val ctx = requireContext()
+        // 自動同期の副題は、今のタイミング設定に合わせた文にする（他の 2 つと同じ）
+        findPreference<androidx.preference.SwitchPreferenceCompat>("folderAuto")?.summary = getString(
+            when (FolderSync.timing(ctx)) {
+                SyncMeta.Timing.LAUNCH -> R.string.sync_auto_summary_launch
+                SyncMeta.Timing.GAME_END -> R.string.sync_auto_summary_game_end
+                SyncMeta.Timing.BOTH -> R.string.sync_auto_summary_both
+            })
         findPreference<Preference>("folderSelect")?.summary =
             FolderSync.treeLabel(ctx) ?: getString(R.string.folder_not_set)
         val dests = FolderSync.destinations(ctx)
@@ -1802,16 +1879,24 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             if (dests.isEmpty()) getString(R.string.folder_not_set)
             else dests.joinToString("\n") { d -> d.label + if (d.enabled) "" else getString(R.string.folder_dest_off) }
         findPreference<Preference>("folderSyncNow")?.summary =
-            SyncProgress.summaryLine(ctx, SyncState.BACKEND_FOLDER) ?:
+            // 進み具合は同期先ごとに読む（代表の 1 件だけでは、追加の同期先の
+            // 実行中・待ちが見えない）。走っている同期先があればその行を並べる
+            FolderSync.destinationBackends(ctx)
+                .mapNotNull { b -> SyncProgress.summaryLine(ctx, b) }
+                .takeIf { it.isNotEmpty() }?.joinToString("\n")
+            ?: SyncProgress.summaryLine(ctx, SyncState.BACKEND_FOLDER) ?:
             ((FolderSync.lastSync(ctx).takeIf { it > 0 }?.let {
                 getString(R.string.cloud_last, java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(it)))
             } ?: getString(R.string.cloud_never)) +
                 (if (FolderSync.status(ctx) == FolderSync.STATUS_FAILED) "\n" + getString(R.string.sync_status_failed) else "") +
                 (SyncMeta.lastDevice(ctx, SyncState.BACKEND_FOLDER)?.let { "\n" + getString(R.string.sync_last_device, it) } ?: "") +
+                (FolderSync.skewNoticeMs(ctx).takeIf { it != 0L }?.let {
+                    "\n" + getString(R.string.sync_skew_notice, kotlin.math.abs(it) / 60000L)
+                } ?: "") +
                 (if (FolderSync.paused(ctx)) "\n" + getString(R.string.sync_paused_note) else ""))
-        // 初回の復元の案内は、端末側に同期の対象が何も無いときだけ出す（項目11）
+        // 復元の入口は、同期先が設定済みなら常に出す（他の 2 つと同じ）
         findPreference<Preference>("folderRestore")?.isVisible =
-            FolderSync.isConfigured(ctx) && !SyncMeta.hasLocalTargets(ctx)
+            FolderSync.isConfigured(ctx)
     }
 
     private val pickDat = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -1990,8 +2075,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             "cloudSyncStates" to SyncState.FOLDER_STATES,
             "cloudSyncSettings" to SyncState.FOLDER_SETTINGS,
             "cloudSyncCheats" to SyncExtra.FOLDER_CHEATS,
-            "cloudSyncPlugins" to SyncExtra.FOLDER_PLUGINS,
-            "cloudSyncShots" to SyncExtra.FOLDER_SHOTS
+            "cloudSyncPlugins" to SyncExtra.FOLDER_PLUGINS
         )) {
             findPreference<androidx.preference.SwitchPreferenceCompat>(key)?.apply {
                 isChecked = CloudSync.syncCategory(requireContext(), folder)
@@ -2054,6 +2138,12 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             value = CloudSync.conflictPolicy(requireContext()).prefValue
             setOnPreferenceChangeListener { _, v ->
                 CloudSync.setConflictPolicy(requireContext(), SyncMeta.ConflictPolicy.fromPref(v as? String))
+                // 既に残っている競合は、変えた扱いでは決着しない（次回の同期の
+                // 新しい競合から効く）。黙って効いたように見せないため知らせる
+                val pending = SyncState.conflicts(requireContext(), SyncState.BACKEND_CLOUD).size
+                if (pending > 0) {
+                    Toast.makeText(requireContext(), getString(R.string.sync_policy_pending_conflicts, pending), Toast.LENGTH_LONG).show()
+                }
                 true
             }
         }
@@ -2079,9 +2169,13 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                 true
             }
         }
-        // 同期の間隔（項目23）：前面にいる間の追加の自動同期。3 つの同期先で共通の 1 つの設定
+        // 同期の間隔（項目23）：前面にいる間の追加の自動同期。3 つの同期先で共通の 1 つの設定。
+        // 副題には、3 つの同期先で共通の設定であることも出す（この節だけの設定に見せない）
         findPreference<androidx.preference.ListPreference>("cloudInterval")?.apply {
             value = SyncExtra.intervalMinutes(requireContext()).toString()
+            summaryProvider = androidx.preference.Preference.SummaryProvider<androidx.preference.ListPreference> { p ->
+                (p.entry?.toString() ?: "") + "\n" + getString(R.string.sync_interval_summary)
+            }
             setOnPreferenceChangeListener { _, v ->
                 SyncExtra.setIntervalMinutes(requireContext(), (v as? String)?.toIntOrNull() ?: 0)
                 true
@@ -2109,8 +2203,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             "nasSyncStates" to SyncState.FOLDER_STATES,
             "nasSyncSettings" to SyncState.FOLDER_SETTINGS,
             "nasSyncCheats" to SyncExtra.FOLDER_CHEATS,
-            "nasSyncPlugins" to SyncExtra.FOLDER_PLUGINS,
-            "nasSyncShots" to SyncExtra.FOLDER_SHOTS
+            "nasSyncPlugins" to SyncExtra.FOLDER_PLUGINS
         )) {
             findPreference<androidx.preference.SwitchPreferenceCompat>(key)?.apply {
                 isChecked = NasSync.syncCategory(requireContext(), folder)
@@ -2173,6 +2266,11 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             value = NasSync.conflictPolicy(requireContext()).prefValue
             setOnPreferenceChangeListener { _, v ->
                 NasSync.setConflictPolicy(requireContext(), SyncMeta.ConflictPolicy.fromPref(v as? String))
+                // 既に残っている競合は変えた扱いでは決着しない（クラウドと同じ知らせ）
+                val pending = SyncState.conflicts(requireContext(), SyncState.BACKEND_NAS).size
+                if (pending > 0) {
+                    Toast.makeText(requireContext(), getString(R.string.sync_policy_pending_conflicts, pending), Toast.LENGTH_LONG).show()
+                }
                 true
             }
         }
@@ -2198,9 +2296,13 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                 true
             }
         }
-        // 同期の間隔（項目23）：クラウドの節と同じ共通設定を、こちらからも変えられる
+        // 同期の間隔（項目23）：クラウドの節と同じ共通設定を、こちらからも変えられる。
+        // 副題にも共通の設定であることを出す
         findPreference<androidx.preference.ListPreference>("nasInterval")?.apply {
             value = SyncExtra.intervalMinutes(requireContext()).toString()
+            summaryProvider = androidx.preference.Preference.SummaryProvider<androidx.preference.ListPreference> { p ->
+                (p.entry?.toString() ?: "") + "\n" + getString(R.string.sync_interval_summary)
+            }
             setOnPreferenceChangeListener { _, v ->
                 SyncExtra.setIntervalMinutes(requireContext(), (v as? String)?.toIntOrNull() ?: 0)
                 true
@@ -2219,8 +2321,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             "folderSyncStates" to SyncState.FOLDER_STATES,
             "folderSyncSettings" to SyncState.FOLDER_SETTINGS,
             "folderSyncCheats" to SyncExtra.FOLDER_CHEATS,
-            "folderSyncPlugins" to SyncExtra.FOLDER_PLUGINS,
-            "folderSyncShots" to SyncExtra.FOLDER_SHOTS
+            "folderSyncPlugins" to SyncExtra.FOLDER_PLUGINS
         )) {
             findPreference<androidx.preference.SwitchPreferenceCompat>(key)?.apply {
                 isChecked = FolderSync.syncCategory(requireContext(), folder)
@@ -2279,6 +2380,12 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             value = FolderSync.conflictPolicy(requireContext()).prefValue
             setOnPreferenceChangeListener { _, v ->
                 FolderSync.setConflictPolicy(requireContext(), SyncMeta.ConflictPolicy.fromPref(v as? String))
+                // 既に残っている競合は変えた扱いでは決着しない（他の 2 つと同じ知らせ）
+                val pending = FolderSync.destinationBackends(requireContext())
+                    .sumOf { SyncState.conflicts(requireContext(), it).size }
+                if (pending > 0) {
+                    Toast.makeText(requireContext(), getString(R.string.sync_policy_pending_conflicts, pending), Toast.LENGTH_LONG).show()
+                }
                 true
             }
         }
@@ -2306,6 +2413,9 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         }
         findPreference<androidx.preference.ListPreference>("folderInterval")?.apply {
             value = SyncExtra.intervalMinutes(requireContext()).toString()
+            summaryProvider = androidx.preference.Preference.SummaryProvider<androidx.preference.ListPreference> { p ->
+                (p.entry?.toString() ?: "") + "\n" + getString(R.string.sync_interval_summary)
+            }
             setOnPreferenceChangeListener { _, v ->
                 SyncExtra.setIntervalMinutes(requireContext(), (v as? String)?.toIntOrNull() ?: 0)
                 true
@@ -2608,6 +2718,9 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                 if (!CloudSync.isSignedIn(ctx)) Toast.makeText(ctx, R.string.cloud_need_signin, Toast.LENGTH_SHORT).show()
                 else startCloudRestore()
             }
+            key == "cloudReset" -> {
+                confirmSyncReset(listOf(SyncState.BACKEND_CLOUD), listOf(SyncMeta.PROVIDER_CLOUD))
+            }
             key == "nasServers" -> showNasServerPicker()
             key == "nasRemoveServer" -> showNasRemoveServer()
             key == "nasFolder" -> showNasFolderPicker()
@@ -2647,6 +2760,9 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                 val ctx = requireContext()
                 if (!NasSync.isConfigured(ctx)) Toast.makeText(ctx, R.string.nas_need_config, Toast.LENGTH_SHORT).show()
                 else startNasRestore()
+            }
+            key == "nasReset" -> {
+                confirmSyncReset(listOf(SyncState.BACKEND_NAS), listOf(SyncMeta.PROVIDER_NAS))
             }
             key == "nasSyncNow" -> {
                 val ctx = requireContext()
@@ -2712,6 +2828,12 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                 val ctx = requireContext()
                 if (!FolderSync.isConfigured(ctx)) Toast.makeText(ctx, R.string.folder_not_set, Toast.LENGTH_SHORT).show()
                 else activity?.let { SyncUi.showFolderDevices(it) }
+            }
+            key == "folderReset" -> {
+                val ctx = requireContext()
+                // フォルダ同期は同期先ごとの記録を全部落とす（追加の同期先を含む）
+                val backends = FolderSync.destinationBackends(ctx).ifEmpty { listOf(SyncState.BACKEND_FOLDER) }
+                confirmSyncReset(backends, backends)
             }
             key == "settingsBackupExport" -> exportSettingsBackup.launch(SettingsBackup.FILE_NAME)
             key == "settingsBackupImport" -> importSettingsBackup.launch(arrayOf("application/json", "text/plain", "*/*"))

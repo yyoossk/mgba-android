@@ -37,7 +37,7 @@ object SyncMeta {
     private const val SIDECAR_SUFFIX = ".mgba-meta.json"
 
     /** 自動同期が呼ばれた場面（項目9） */
-    enum class Source { LAUNCH, GAME_END }
+    enum class Source { LAUNCH, GAME_END, INTERVAL }
 
     /** 自動同期のタイミング（項目9）。[prefValue] が設定に残る文字列 */
     enum class Timing(val prefValue: String) {
@@ -48,6 +48,8 @@ object SyncMeta {
         fun allows(source: Source): Boolean = when (this) {
             LAUNCH -> source == Source.LAUNCH
             GAME_END -> source == Source.GAME_END
+            // 間隔での追加同期は「両方」のときだけ（起動時だけ／終了時だけの
+            // 選択を、間隔の実行が素通りして崩さないため）
             BOTH -> true
         }
 
@@ -110,13 +112,20 @@ object SyncMeta {
         val named = runCatching {
             android.provider.Settings.Global.getString(context.contentResolver, "device_name")
         }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
-        if (named != null) return named.take(80)
-        val parts = listOf(Build.MANUFACTURER, Build.MODEL)
-            .map { it?.trim().orEmpty() }
-            .filter { it.isNotEmpty() && !it.equals("unknown", ignoreCase = true) }
-            .distinctBy { it.lowercase() }
-        val name = if (parts.isNotEmpty()) parts.joinToString(" ") else Build.DEVICE?.trim().orEmpty()
-        return name.ifEmpty { "Android" }.take(80)
+        val base = if (named != null) named else {
+            val parts = listOf(Build.MANUFACTURER, Build.MODEL)
+                .map { it?.trim().orEmpty() }
+                .filter { it.isNotEmpty() && !it.equals("unknown", ignoreCase = true) }
+                .distinctBy { it.lowercase() }
+            val name = if (parts.isNotEmpty()) parts.joinToString(" ") else Build.DEVICE?.trim().orEmpty()
+            name.ifEmpty { "Android" }
+        }
+        // 開発版（パッケージ名が .dev で終わる）は通常版と区別する（F-493）。
+        // 同じ端末に両版があると、サイドカーや競合コピーの端末名が同じに
+        // なって「どちらの版が上げた版か」が見分けられなくなるため
+        val suffix = if (context.packageName.endsWith(".dev")) " (dev)" else ""
+        if (suffix.isEmpty()) return base.take(80)
+        return base.take(80 - suffix.length) + suffix
     }
 
     // ---- サイドカー（同期先に置く端末名の記録） ----
@@ -135,9 +144,14 @@ object SyncMeta {
         .put("modified", modified)
         .toString().toByteArray(Charsets.UTF_8)
 
-    /** サイドカーの中身から端末名を読む。壊れている・端末名が無いものは null（不明） */
+    /** サイドカーの中身から端末名を読む。壊れている・端末名が無いものは null（不明）。
+     *  形式の版が数値で 1 以外なら将来の形式として扱い端末名は読まない
+     *  （版の項目が無いものは従来形式としてそのまま読む） */
     fun parseDevice(bytes: ByteArray): String? = runCatching {
-        JSONObject(bytes.toString(Charsets.UTF_8)).optString("device").trim().takeIf { it.isNotEmpty() }
+        val o = JSONObject(bytes.toString(Charsets.UTF_8))
+        val v = o.opt("version")
+        if (v is Number && v.toInt() != 1) return null
+        o.optString("device").trim().takeIf { it.isNotEmpty() }
     }.getOrNull()
 
     /**
@@ -177,11 +191,13 @@ object SyncMeta {
 
     /** [provider] で最後に送受信が分かった更新端末（状態表示用）。無ければ null */
     fun lastDevice(context: Context, provider: String): String? =
-        prefs(context).getString("lastDevice|$provider", null)?.takeIf { it.isNotBlank() }
+        runCatching { prefs(context).getString("lastDevice|$provider", null) }.getOrNull()
+            ?.takeIf { it.isNotBlank() }
 
     /** ファイルの更新端末の控え。競合ポップアップ・版の表示はここを引く */
     fun deviceFor(context: Context, provider: String, category: String, name: String): String? =
-        prefs(context).getString(deviceKey(provider, category, name), null)?.takeIf { it.isNotBlank() }
+        runCatching { prefs(context).getString(deviceKey(provider, category, name), null) }.getOrNull()
+            ?.takeIf { it.isNotBlank() }
 
     fun recordDevice(context: Context, provider: String, category: String, name: String, device: String) {
         val clean = device.trim().takeIf { it.isNotEmpty() } ?: return
@@ -193,6 +209,54 @@ object SyncMeta {
 
     fun clearDevice(context: Context, provider: String, category: String, name: String) {
         prefs(context).edit().remove(deviceKey(provider, category, name)).apply()
+    }
+
+    // ---- サイドカー取得の控え（F-463） ----
+    // サイドカーは同期のたびに全件ダウンロードしていた。最後に取得した
+    // サイドカーの同期先での更新時刻を控えておき、一覧側の時刻と一致する
+    // 間は受け直さない（中身はその時刻の版で取得済みのため）。
+
+    private fun sidecarModKey(provider: String, category: String, name: String): String =
+        "devicemod|" + provider + "|" + category + "|" + URLEncoder.encode(name, "UTF-8")
+
+    /** 最後に取得したサイドカーの同期先での更新時刻。控えが無ければ -1 */
+    fun sidecarModified(context: Context, provider: String, category: String, name: String): Long =
+        runCatching { prefs(context).getLong(sidecarModKey(provider, category, name), -1L) }.getOrDefault(-1L)
+
+    fun recordSidecarModified(context: Context, provider: String, category: String, name: String, modified: Long) {
+        prefs(context).edit().putLong(sidecarModKey(provider, category, name), modified).apply()
+    }
+
+    fun clearSidecarModified(context: Context, provider: String, category: String, name: String) {
+        prefs(context).edit().remove(sidecarModKey(provider, category, name)).apply()
+    }
+
+    /** その同期先・分類の更新端末の控えを全て消す（分類フォルダの作り直し用） */
+    fun clearProviderFolder(context: Context, provider: String, category: String) {
+        val p = prefs(context)
+        val e = p.edit()
+        var touched = false
+        for (k in p.all.keys) {
+            if (k.startsWith("device|$provider|$category|") || k.startsWith("devicemod|$provider|$category|")) {
+                e.remove(k)
+                touched = true
+            }
+        }
+        if (touched) e.apply()
+    }
+
+    /** その同期先（provider）の更新端末の控えを全て消す（同期先の切り替え用） */
+    fun clearProvider(context: Context, provider: String) {
+        val p = prefs(context)
+        val e = p.edit()
+        var touched = false
+        for (k in p.all.keys) {
+            if (k.startsWith("device|$provider|") || k.startsWith("devicemod|$provider|") || k == "lastDevice|$provider") {
+                e.remove(k)
+                touched = true
+            }
+        }
+        if (touched) e.apply()
     }
 
     // ---- 端末の一覧と整理（項目31） ----

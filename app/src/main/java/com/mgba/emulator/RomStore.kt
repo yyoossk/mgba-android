@@ -394,6 +394,31 @@ class RomStore(private val context: Context) {
      * 一覧に残っていないコードの組のメモを落とす（コードの編集・組の削除で孤児になった分）。
      * チートの保存（CheatsActivity の saveAll）から毎回呼ぶ
      */
+    /** 掃除で外れたメモの控え（組が戻れば [pruneCheatMemos] が自動で戻す） */
+    private fun cheatMemoOrphanMap(name: String): LinkedHashMap<String, String> {
+        val out = LinkedHashMap<String, String>()
+        val raw = prefs.getString("cheatmemo_orphan:$name", null) ?: return out
+        for (line in raw.lines()) {
+            val t = line.indexOf('\t')
+            if (t <= 0) continue
+            out[line.substring(0, t)] = unescapeCheatMemo(line.substring(t + 1))
+        }
+        return out
+    }
+
+    private fun saveCheatMemoOrphanMap(name: String, map: Map<String, String>) {
+        if (map.isEmpty()) {
+            prefs.edit().remove("cheatmemo_orphan:$name").apply()
+            return
+        }
+        val sb = StringBuilder()
+        for ((k, v) in map) {
+            if (sb.isNotEmpty()) sb.append('\n')
+            sb.append(k).append('\t').append(escapeCheatMemo(v))
+        }
+        prefs.edit().putString("cheatmemo_orphan:$name", sb.toString()).apply()
+    }
+
     fun pruneCheatMemos(name: String, cheats: List<Cheat>) {
         if (!prefs.contains("cheatmemo:$name")) return
         val live = HashSet<String>()
@@ -401,7 +426,27 @@ class RomStore(private val context: Context) {
             val k = cheatMemoKey(c.codes)
             if (k.isNotEmpty()) live += k
         }
+        // 控えの中で、鍵が今の組に合うようになったものは戻す
+        val orphans = cheatMemoOrphanMap(name)
+        if (orphans.isNotEmpty()) {
+            val back = orphans.filterKeys { it in live }
+            if (back.isNotEmpty()) {
+                val cur = cheatMemoMap(name)
+                var changed = false
+                for ((k, v) in back) if (!cur.containsKey(k)) { cur[k] = v; changed = true }
+                if (changed) saveCheatMemoMap(name, cur)
+                orphans.keys.removeAll(back.keys)
+                saveCheatMemoOrphanMap(name, orphans)
+            }
+        }
+        // 外れるメモは消さず、控えへ移す（組が他端末の版で変わっても失わない）
         val map = cheatMemoMap(name)
+        val dropped = map.filterKeys { it !in live }
+        if (dropped.isNotEmpty()) {
+            val o = cheatMemoOrphanMap(name)
+            o.putAll(dropped)
+            saveCheatMemoOrphanMap(name, o)
+        }
         if (map.keys.retainAll(live)) saveCheatMemoMap(name, map)
     }
 
@@ -485,6 +530,38 @@ class RomStore(private val context: Context) {
      * 一覧に残っていないコードの組の分をプリセットから落とす（メモ・ピン留めと同じ掃除）。
      * 組が1つも残らなくなったプリセット自体も落とす。チートの保存（CheatsActivity の saveAll）から毎回呼ぶ
      */
+    /** 掃除で外れたプリセットの状態の控え（組が戻れば [pruneCheatPresets] が自動で戻す） */
+    private fun cheatPresetOrphans(name: String): List<Pair<String, Map<String, Boolean>>> {
+        val out = ArrayList<Pair<String, Map<String, Boolean>>>()
+        val raw = prefs.getString("cheatpresets_orphan:$name", null) ?: return out
+        for (line in raw.lines()) {
+            val t = line.indexOf('\t')
+            if (t < 0) continue
+            val states = LinkedHashMap<String, Boolean>()
+            for (part in line.substring(t + 1).split(';')) {
+                val eq = part.indexOf('=')
+                if (eq <= 0) continue
+                states[part.substring(0, eq)] = part.substring(eq + 1) == "1"
+            }
+            out += unescapeCheatMemo(line.substring(0, t)) to states
+        }
+        return out
+    }
+
+    private fun saveCheatPresetOrphans(name: String, presets: List<Pair<String, Map<String, Boolean>>>) {
+        if (presets.isEmpty()) {
+            prefs.edit().remove("cheatpresets_orphan:$name").apply()
+            return
+        }
+        val sb = StringBuilder()
+        for ((presetName, states) in presets) {
+            if (sb.isNotEmpty()) sb.append('\n')
+            sb.append(escapeCheatMemo(presetName)).append('\t')
+            sb.append(states.entries.joinToString(";") { (k, v) -> k + "=" + if (v) "1" else "0" })
+        }
+        prefs.edit().putString("cheatpresets_orphan:$name", sb.toString()).apply()
+    }
+
     fun pruneCheatPresets(name: String, cheats: List<Cheat>) {
         if (!prefs.contains("cheatpresets:$name")) return
         val live = HashSet<String>()
@@ -492,16 +569,50 @@ class RomStore(private val context: Context) {
             val k = cheatMemoKey(c.codes)
             if (k.isNotEmpty()) live += k
         }
+        // 控えの中で、鍵が今の組に合うようになった状態は戻す
+        val orphans = cheatPresetOrphans(name)
+        if (orphans.isNotEmpty()) {
+            val cur = cheatPresets(name).map { it.first to LinkedHashMap(it.second) }
+            val curMap = LinkedHashMap<String, LinkedHashMap<String, Boolean>>()
+            for ((n, s) in cur) curMap[n] = s
+            var restored = false
+            val remainOrphans = ArrayList<Pair<String, Map<String, Boolean>>>()
+            for ((presetName, states) in orphans) {
+                val back = states.filterKeys { it in live }
+                val remain = states.filterKeys { it !in live }
+                if (back.isNotEmpty()) {
+                    val target = curMap.getOrPut(presetName) { LinkedHashMap() }
+                    for ((k, v) in back) if (!target.containsKey(k)) { target[k] = v; restored = true }
+                }
+                if (remain.isNotEmpty()) remainOrphans += presetName to remain
+            }
+            if (restored) {
+                saveCheatPresets(name, curMap.map { it.key to it.value })
+            }
+            saveCheatPresetOrphans(name, remainOrphans)
+        }
+        // 外れる状態は消さず、控えへ移す（組が他端末の版で変わっても失わない）
         var changed = false
         val kept = ArrayList<Pair<String, Map<String, Boolean>>>()
+        val newOrphans = ArrayList<Pair<String, Map<String, Boolean>>>()
         for ((presetName, states) in cheatPresets(name)) {
             val aliveStates = states.filterKeys { it in live }
-            if (aliveStates.size != states.size) changed = true
+            val deadStates = states.filterKeys { it !in live }
+            if (deadStates.isNotEmpty()) {
+                changed = true
+                newOrphans += presetName to deadStates
+            }
             if (aliveStates.isEmpty()) {
                 changed = true
                 continue
             }
             kept += presetName to aliveStates
+        }
+        if (newOrphans.isNotEmpty()) {
+            val merged = LinkedHashMap<String, LinkedHashMap<String, Boolean>>()
+            for ((n, s) in cheatPresetOrphans(name)) merged[n] = LinkedHashMap(s)
+            for ((n, s) in newOrphans) merged.getOrPut(n) { LinkedHashMap() }.putAll(s)
+            saveCheatPresetOrphans(name, merged.map { it.key to it.value })
         }
         if (changed) saveCheatPresets(name, kept)
     }
@@ -1471,7 +1582,11 @@ class RomStore(private val context: Context) {
         val cur = stateFile(romName, slot)
         if (!cur.exists() || cur.length() == 0L) return
         runCatching {
-            val base = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.JAPAN).format(Date())
+            // 履歴の名前に端末の区別も入れる（秒まで同じ時刻に 2 台の端末が
+            // 取ると、同期先で同じ名前になって衝突するため）
+            val device = SyncMeta.deviceName(context)
+                .replace(Regex("[^A-Za-z0-9_\\-]"), "-").trim('-').ifEmpty { "device" }
+            val base = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.JAPAN).format(Date()) + "-" + device
             var stamp = base
             var hist = stateHistoryFile(romName, slot, stamp)
             var n = 2
@@ -1522,6 +1637,17 @@ class RomStore(private val context: Context) {
             }
             true
         }.getOrDefault(false)
+        // 戻した世代の時刻を中身の時刻へ合わせる（F-507：写したての時刻の
+        // ままだと、古い世代が同期で「端末側が新しい」と判定され、他端末の
+        // 新しい進行を古い世代で上書きしてしまう）
+        if (ok) {
+            runCatching { target.setLastModified(hist.lastModified()) }
+            for (ext in listOf(".ver", ".cfgsig", ".png")) {
+                val from = File(hist.path + ext)
+                val to = File(target.path + ext)
+                if (from.exists() && to.exists()) runCatching { to.setLastModified(from.lastModified()) }
+            }
+        }
         return ok
     }
 
@@ -1563,6 +1689,15 @@ class RomStore(private val context: Context) {
             }
             true
         }.getOrDefault(false)
+        // 写した世代の時刻をコピー元の時刻へ合わせる（F-507。履歴の復元と同じ）
+        if (ok) {
+            runCatching { target.setLastModified(src.lastModified()) }
+            for (ext in listOf(".ver", ".cfgsig", ".png")) {
+                val from = File(src.path + ext)
+                val to = File(target.path + ext)
+                if (from.exists() && to.exists()) runCatching { to.setLastModified(from.lastModified()) }
+            }
+        }
         // 名前はコピー元のものをそのまま付ける（無ければ消す＝上書きとして扱う）
         if (ok) setStateName(romName, toSlot, stateName(romName, fromSlot))
         return ok
@@ -2100,11 +2235,20 @@ class RomStore(private val context: Context) {
      * 取り込んだらそのファイル名を返す
      */
     fun autoImportSave(romName: String): String? {
-        if (!OtherSaves.enabled(context)) return null
-        val local = saveFile(romName)
-        if (local.exists() && local.length() > 0 && !SaveConvert.looksEmpty(local.readBytes())) return null
-        val found = OtherSaves.find(context, prefs.getString("folderSaves", null), romName) ?: return null
-        return if (runCatching { importSave(romName, found.uri) }.getOrDefault(false)) found.name else null
+        // 同期と同じ鍵の下で取り込む（F-503）：同期の受け取りと同時に走ると、
+        // 受けたばかりの版を取り込み対象と誤ったり、取り込んだ版を同期が
+        // 古い版で戻したりする奪い合いになるため。鍵は再入可能なので、
+        // 呼び出し側が既に取っている場合もそのまま通る
+        SyncLock.lock.lock()
+        try {
+            if (!OtherSaves.enabled(context)) return null
+            val local = saveFile(romName)
+            if (local.exists() && local.length() > 0 && !SaveConvert.looksEmpty(local.readBytes())) return null
+            val found = OtherSaves.find(context, prefs.getString("folderSaves", null), romName) ?: return null
+            return if (runCatching { importSave(romName, found.uri) }.getOrDefault(false)) found.name else null
+        } finally {
+            SyncLock.lock.unlock()
+        }
     }
 
     /** 最後に読み込んだセーブの形（知らせる用） */

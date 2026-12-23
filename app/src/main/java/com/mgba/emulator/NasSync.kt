@@ -156,6 +156,13 @@ object NasSync {
 
     /** 覚えたサーバーを消す。保存済みの資格情報と覚えた判断も一緒に消す（Duo の removeLanServer と同じ） */
     fun removeServer(context: Context, host: String) {
+        // 消すサーバーが今の接続先（指定・接続の記録のどちらか）なら、その
+        // サーバーに対する同期の記録も一緒に落とす（フォルダ同期先の削除と
+        // 同じ水準）。NAS の記録はバックエンド単位でサーバーを区別しないため、
+        // 残すと別のサーバーの同期が旧サーバーの合意・競合で判断してしまう。
+        // 接続先でないサーバーの削除では、今の接続先の記録には触らない
+        val wasTarget = cleanHost(context)?.equals(host, ignoreCase = true) == true ||
+            connectedHost(context)?.equals(host, ignoreCase = true) == true
         val current = prefs(context).getStringSet(KEY_SERVERS, emptySet()).orEmpty()
             .filterNot { it.equals(host, ignoreCase = true) }.toSet()
         prefs(context).edit().putStringSet(KEY_SERVERS, current).apply()
@@ -167,6 +174,16 @@ object NasSync {
         // 接続先だったら、接続先の記録と表示名も一緒に消す（状態欄は「接続していません」に戻る）
         if (connectedHost(context)?.equals(host, ignoreCase = true) == true) setConnectedHost(context, null)
         setDisplayName(context, host, null)
+        if (wasTarget) {
+            SyncState.clearBackendState(context, SyncState.BACKEND_NAS)
+            SyncGrace.clearDeparted(context, SyncState.BACKEND_NAS)
+            SyncRename.clearQueue(context, SyncState.BACKEND_NAS)
+            SyncMeta.clearProvider(context, SyncMeta.PROVIDER_NAS)
+            SyncExtra.clearSyncedShots(context, SyncState.BACKEND_NAS)
+            SyncLog.clearBackend(context, SyncState.BACKEND_NAS)
+            // 接続先の指紋も落とす（次の接続先は初回として記録し直す）
+            prefs(context).edit().remove(KEY_BACKEND_FP).apply()
+        }
     }
 
     // ---- 接続先の記録と表示名 ----
@@ -297,19 +314,18 @@ object NasSync {
     private const val KEY_CAT_SETTINGS = "catSettings"
     private const val KEY_CAT_CHEATS = "catCheats"
     private const val KEY_CAT_PLUGINS = "catPlugins"
-    private const val KEY_CAT_SHOTS = "catShots"
 
     private fun categoryKey(folder: String): String = when (folder) {
         SyncState.FOLDER_SAVES -> KEY_CAT_SAVES
         SyncState.FOLDER_STATES -> KEY_CAT_STATES
         SyncExtra.FOLDER_CHEATS -> KEY_CAT_CHEATS
         SyncExtra.FOLDER_PLUGINS -> KEY_CAT_PLUGINS
-        SyncExtra.FOLDER_SHOTS -> KEY_CAT_SHOTS
         else -> KEY_CAT_SETTINGS
     }
 
+    /** 分類の入・切。既定はセーブだけ有効で、他は無効（保存済みの値があればそちらが優先） */
     fun syncCategory(context: Context, folder: String): Boolean =
-        prefs(context).getBoolean(categoryKey(folder), true)
+        prefs(context).getBoolean(categoryKey(folder), folder == SyncState.FOLDER_SAVES)
 
     fun setSyncCategory(context: Context, folder: String, value: Boolean) =
         prefs(context).edit().putBoolean(categoryKey(folder), value).apply()
@@ -356,6 +372,12 @@ object NasSync {
 
     /** 直近の実行で投げられた例外の文（失敗の理由の生の詳細として記録へ残す） */
     @Volatile private var lastFailureMessage = ""
+
+    /** 直近の実行が失敗した理由の符号（例外ではなく経路で止まったときに syncInternal が残す） */
+    @Volatile private var lastRunReason = ""
+
+    /** 直近の転送の失敗理由（符号化済み。downloadInner が段階ごとに残し、download が消費する） */
+    @Volatile private var lastTransferReason = ""
 
     /** 実行中の転送件数（成功のお知らせに出す。syncInternal の始めに 0 へ戻す） */
     @Volatile private var runUpCount = 0
@@ -558,13 +580,26 @@ object NasSync {
      */
     fun requestSync(context: Context, source: SyncMeta.Source?) {
         val app = context.applicationContext
-        if (!isConfigured(app) || !auto(app)) return
-        if (paused(app)) return // この端末だけの一時停止（項目21）。手動同期は対象外
+        // 見送りは黙って捨てず、理由を同期の記録へ残す（同じ理由の連続は
+        // SyncLog 側で 1 件にまとめられる。失敗の知らせの引き金にはならない）
+        if (!isConfigured(app)) { SyncLog.noteGateSkip(app, SyncState.BACKEND_NAS, SyncLog.REASON_NOT_CONFIGURED); return }
+        if (!auto(app)) { SyncLog.noteGateSkip(app, SyncState.BACKEND_NAS, "autooff"); return }
+        if (paused(app)) { // この端末だけの一時停止（項目21）。手動同期は対象外
+            SyncLog.noteGateSkip(app, SyncState.BACKEND_NAS, "paused"); return
+        }
         // 端末の状態での見送り（項目36。CloudSync と同じ）：手動同期は対象外
-        if (batteryGuard(app) && SyncMeta.batteryLow(app, batteryThreshold(app))) return
-        if (chargingOnly(app) && !SyncMeta.isCharging(app)) return
-        if (source != null && !timing(app).allows(source)) return
-        if (wifiOnly(app) && !SyncMeta.onWifiOrEthernet(app)) return
+        if (batteryGuard(app) && SyncMeta.batteryLow(app, batteryThreshold(app))) {
+            SyncLog.noteGateSkip(app, SyncState.BACKEND_NAS, SyncLog.REASON_BATTERY); return
+        }
+        if (chargingOnly(app) && !SyncMeta.isCharging(app)) {
+            SyncLog.noteGateSkip(app, SyncState.BACKEND_NAS, SyncLog.REASON_CHARGING); return
+        }
+        if (source != null && !timing(app).allows(source)) {
+            SyncLog.noteGateSkip(app, SyncState.BACKEND_NAS, "timing"); return
+        }
+        if (wifiOnly(app) && !SyncMeta.onWifiOrEthernet(app)) {
+            SyncLog.noteGateSkip(app, SyncState.BACKEND_NAS, SyncLog.REASON_WIFI); return
+        }
         enqueue(app, null)
     }
 
@@ -575,25 +610,51 @@ object NasSync {
      */
     fun syncNow(context: Context, manual: Boolean = true, onDone: ((TestResult) -> Unit)? = null) {
         val app = context.applicationContext
+        // 列に入った時点から進捗に出す（開始まで無表示にしない）
+        SyncProgress.noteQueued(SyncState.BACKEND_NAS)
         executor.execute {
             syncing.set(true)
             // クラウド同期と同じローカルファイルを触るので、共有の鍵で直列化する（SyncLock）
             SyncLock.lock.lock()
-            val r = try { syncWithRetry(app, manual) } finally { SyncLock.lock.unlock() }
-            syncing.set(false)
-            SyncProgress.finish(SyncState.BACKEND_NAS)
-            onDone?.let { cb -> Handler(Looper.getMainLooper()).post { cb(r) } }
+            // 実行中マーカー：途中でプロセスが落とされたら、次回起動時に
+            // 「中断された実行」として記録へ残る（結果の無い実行を残さない）
+            SyncLog.noteRunStarted(app, SyncState.BACKEND_NAS)
+            var r = TestResult(false, FailureKind.OTHER, null)
+            try {
+                r = try {
+                    SyncLock.withCrossProcessLock(app) { syncWithRetry(app, manual) }
+                } finally {
+                    SyncLog.noteRunFinished(app, SyncState.BACKEND_NAS)
+                    SyncLock.lock.unlock()
+                }
+            } finally {
+                // プロセス間の鍵まわりで例外が伝播した場合も、実行中印の解除・
+                // 進捗の終了・完了コールバックは必ず行う（CloudSync と同じ）
+                syncing.set(false)
+                SyncProgress.finish(SyncState.BACKEND_NAS)
+                onDone?.let { cb -> Handler(Looper.getMainLooper()).post { cb(r) } }
+            }
         }
     }
 
     private fun enqueue(app: Context, onDone: ((Boolean) -> Unit)?) {
         if (syncing.get() && onDone == null) return // 自動の重なりは捨てる（CloudSync と同じ）
+        SyncProgress.noteQueued(SyncState.BACKEND_NAS)
         executor.execute {
             syncing.set(true)
             SyncLock.lock.lock()
-            try { syncWithRetry(app, manual = false) } finally { SyncLock.lock.unlock() }
-            syncing.set(false)
-            SyncProgress.finish(SyncState.BACKEND_NAS)
+            SyncLog.noteRunStarted(app, SyncState.BACKEND_NAS)
+            try {
+                try {
+                    SyncLock.withCrossProcessLock(app) { syncWithRetry(app, manual = false) }
+                } finally {
+                    SyncLog.noteRunFinished(app, SyncState.BACKEND_NAS)
+                    SyncLock.lock.unlock()
+                }
+            } finally {
+                syncing.set(false)
+                SyncProgress.finish(SyncState.BACKEND_NAS)
+            }
         }
     }
 
@@ -604,8 +665,12 @@ object NasSync {
      * 失敗の知らせは、設定の状態欄（前回の失敗の表示）と記録が担う。
      */
     private fun syncWithRetry(app: Context, manual: Boolean): TestResult {
+        // 初回設定（同期するものを選ぶ画面）が済んでいない間は保留する
+        // （画面はライブラリ表示時と設定の手動同期の前に出る。失敗としては記録しない）
+        if (SyncFirstSetup.isPending(app, SyncState.BACKEND_NAS)) return TestResult(false, FailureKind.OTHER, null)
         // 失敗の理由（分類の符号＋例外の文。お知らせと記録の画面で言葉に直す）
         fun failureReasonOf(res: TestResult): String {
+            if (lastRunReason.isNotEmpty()) return lastRunReason
             val code = when {
                 spaceBlockedRun -> SyncLog.REASON_SPACE
                 res.kind == FailureKind.AUTH -> SyncLog.REASON_AUTH
@@ -621,6 +686,8 @@ object NasSync {
         var settleRetried = false
         while (true) {
             attempts++
+            // 試し直しでは進捗の件数を引き継がず、数え直す
+            if (attempts > 1) SyncProgress.restart(SyncState.BACKEND_NAS)
             val r = runCatching { syncInternal(app) }.getOrElse { e ->
                 lastFailureMessage = e.message ?: e.javaClass.simpleName
                 val (kind, status) = classify(e)
@@ -647,6 +714,7 @@ object NasSync {
                         SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_RUN, "", "", false, detail, reason, manual = manual)
                         return r
                     }
+                    SyncProgress.restart(SyncState.BACKEND_NAS)
                     val r2 = runCatching { syncInternal(app) }.getOrElse { e ->
                         lastFailureMessage = e.message ?: e.javaClass.simpleName
                         val (kind, status) = classify(e)
@@ -673,9 +741,11 @@ object NasSync {
     }
 
     /**
-     * 同期先の使用量（項目14）：同期フォルダの下の 3 分類にあるファイルの件数と
-     * 合計サイズ。フォルダが無い分類は 0 として数え、接続や一覧の取得に失敗
-     * したら null（設定側は「取得できませんでした」）。フォルダは作らない。
+     * 同期先の使用量（項目14）：同期フォルダの下の全分類（セーブ・ステート・
+     * 設定・チート・プラグイン）にあるファイルの件数と合計サイズ。
+     * 1 分類でも一覧が取れない・長さが分からないファイルがあるときは、
+     * 少なめの数字を出すくらいなら null（設定側は「取得できませんでした」）。
+     * フォルダは作らない。
      */
     fun usage(context: Context, onDone: (Pair<Int, Long>?) -> Unit) {
         val app = context.applicationContext
@@ -690,14 +760,19 @@ object NasSync {
                         api.openRoot()
                         var files = 0
                         var bytes = 0L
-                        for (folder in SyncState.FOLDERS) {
-                            val list = api.listFiles(folder) ?: continue
+                        var failed = false
+                        for (folder in SyncState.FOLDERS + listOf(SyncExtra.FOLDER_CHEATS, SyncExtra.FOLDER_PLUGINS)) {
+                            val list = api.listFiles(folder)
+                            if (list == null) { failed = true; break }
                             for ((name, rf) in list) {
                                 if (!syncable(name)) continue
-                                if (rf.size >= 0) { files++; bytes += rf.size }
+                                if (rf.size < 0) { failed = true; break }
+                                files++
+                                bytes += rf.size
                             }
+                            if (failed) break
                         }
-                        files to bytes
+                        if (failed) null else files to bytes
                     }
                 }
             }.getOrNull()
@@ -705,11 +780,45 @@ object NasSync {
         }
     }
 
+    private const val KEY_BACKEND_FP = "backendFingerprint"
+
+    /**
+     * 接続先（サーバー＋実効パス）の指紋と、同期の記録の持ち主を照合する。
+     * 接続先が変わっていたら、旧接続先の記録（合意・競合・刻印・付け替え
+     * 待ち行列・更新端末の控え・画面写真の控え）を空にする：旧サーバーの
+     * 合意で新しいサーバーを判断すると、誤って削除・付け替えが新しい側へ
+     * 実行される。初回（持ち主が未定）なら今の接続先を持ち主として記録するだけ。
+     * 全体同期の冒頭だけでなく、記録を使う手動操作（ゲーム別の上げ下げ・
+     * 閲覧削除・孤児削除・競合の解決・復元・端末の整理・プレビュー）の
+     * 冒頭でも呼ぶ（全体同期より先に手動操作が走っても旧記録で判断しない）。
+     */
+    private fun checkBackendIdentity(context: Context) {
+        val fp = (cleanHost(context) ?: "") + "|" + effectivePath(context)
+        val p = prefs(context)
+        val old = p.getString(KEY_BACKEND_FP, null)
+        if (old == null) {
+            p.edit().putString(KEY_BACKEND_FP, fp).apply()
+            return
+        }
+        if (old == fp) return
+        SyncState.clearBackendState(context, SyncState.BACKEND_NAS)
+        SyncGrace.clearDeparted(context, SyncState.BACKEND_NAS)
+        SyncRename.clearQueue(context, SyncState.BACKEND_NAS)
+        SyncMeta.clearProvider(context, SyncMeta.PROVIDER_NAS)
+        SyncExtra.clearSyncedShots(context, SyncState.BACKEND_NAS)
+        p.edit().putString(KEY_BACKEND_FP, fp).apply()
+    }
+
     /** 同期本体の共通部。成否と（失敗なら）種類を返す。裏の糸でだけ呼ぶ */
     private fun syncInternal(context: Context): TestResult {
         lastFailureMessage = ""
+        lastRunReason = ""
+        lastTransferReason = ""
         runUpCount = 0
         runDownCount = 0
+        checkBackendIdentity(context)
+        // 実行が始まったこと自体を進捗に出す（分類の処理が始まる前でも無表示にしない）
+        SyncProgress.beginRun(SyncState.BACKEND_NAS)
         if (!isConfigured(context)) {
             setStatus(context, STATUS_FAILED)
             return TestResult(false, FailureKind.OTHER, null)
@@ -723,46 +832,100 @@ object NasSync {
             // （保存済み → ゲスト系）だけ。保存済みで入れなければ認証失敗で終わる
             val ok = NasSmb.withSmbAccess(conn, "") { target, ctx ->
                 val api = newApi(context, target, ctx)
+                // データの置き場所の移行が残っていれば先に済ませる
+                // （F-498・F-500。CloudSync と同じ）
+                runCatching { UserData.migrate(context) }
                 // 開発版の階層名（項目48）が差し込まれているときだけ、その階層を用意する
                 if (SyncSpace.segment(context).isNotEmpty()) api.ensureRootPath()
-                api.openRoot() // ここの失敗はそのまま投げる（接続エンジンが組み直し、分類は呼び出し側）
-                // 名前の付け替え（項目43）：ROM の名前変更を見分けて端末側を付け替え、
-                // 積まれていた同期先の付け替えを分類の同期より先に済ませる
-                runCatching { SyncRename.followRenames(context) }
-                runCatching { applyRemoteRenames(context, api) }
-                // 名前変更の記録（別の端末への伝達）。付け替えの後に読み書きする
-                runCatching { syncRenameNotices(context, api) }
-                // 時刻のずれの検出（項目34。探りのファイルにサーバーが付けた時刻と比べる。失敗しても同期は止めない）
-                api.serverTimeProbe()?.let { noteSkew(context, it) }
+                // 同期先ルートが開けないときは、その旨を操作の記録へ 1 回残してから
+                // そのまま投げる（接続エンジンが組み直し、分類は呼び出し側）
+                try {
+                    api.openRoot()
+                } catch (e: Throwable) {
+                    SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_OP, "", "", false,
+                        "root-missing", SyncLog.encodeReason(SyncLog.REASON_ERROR, e.message ?: e.javaClass.simpleName))
+                    throw e
+                }
+                // 残った一時ファイルの掃除（項目13。1 時間以上前のものだけ。転送の邪魔にしない）
+                for (d in listOf(
+                    UserData.dir(context, "saves"), UserData.dir(context, "states"),
+                    UserData.dir(context, "cheats"),
+                    File(context.applicationInfo.dataDir, "shared_prefs")
+                )) SyncState.cleanupStaleTemps(d)
                 // 空き容量の事前確認（項目38）：送る予定の合計が NAS の空きを
                 // 超えるときは、1 件も転送する前に止める。空きが取れない
-                // サーバーでは確認を省く
+                // サーバーでは確認を省く。名前の付け替えより前に置く：容量不足で
+                // 止まる実行では、付け替えも台帳の読み書きも進めない
                 spaceBlockedRun = false
                 if (spacePreflight(context, api)) {
                     spaceBlockedRun = true
                     return@withSmbAccess false
                 }
+                // 名前の付け替え（項目43）：ROM の名前変更を見分けて端末側を付け替え、
+                // 積まれていた同期先の付け替えを分類の同期より先に済ませる。
+                // ここの失敗は握り潰さず、記録へ残して実行の失敗に反映する
+                var renameFailed = false
+                fun renameStage(name: String, block: () -> Unit) {
+                    runCatching(block).onFailure {
+                        renameFailed = true
+                        SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_RENAME, "", name, false, "",
+                            SyncLog.encodeReason(SyncLog.REASON_ERROR, it.message ?: it.javaClass.simpleName))
+                    }
+                }
+                renameStage("follow") { SyncRename.followRenames(context) }
+                renameStage("remote") { applyRemoteRenames(context, api) }
+                // 名前変更の記録（別の端末への伝達）。付け替えの後に読み書きする
+                renameStage("notices") { syncRenameNotices(context, api) }
+                // 時刻のずれの検出（項目34。探りのファイルにサーバーが付けた時刻と比べる。失敗しても同期は止めない）
+                api.serverTimeProbe()?.let { noteSkew(context, it) }
+                // この実行がこの同期先の初回同期か（初回だけの同時刻の扱いに使う）
+                val firstSync = !SyncFirstSetup.hasCompleted(context, SyncState.BACKEND_NAS)
                 var allOk = true
+                // 分類の中で例外が出ても、残りの分類は続ける（1 分類の失敗で後段が
+                // 全て飛ぶと、直せる分類まで止まってしまうため）。失敗した分類名は
+                // 実行の失敗理由に残す
+                val failedCats = ArrayList<String>()
+                fun cat(name: String, block: () -> Boolean): Boolean =
+                    runCatching(block).getOrElse { failedCats += name; false }
+                // 実行の途中で一時停止が入ったら、残りの分類を飛ばして現在の
+                // 結果で終える（失敗にはしない）
+                var stopped = false
+                fun checkStop() { if (paused(context)) stopped = true }
                 // 転送の順番（項目28）：セーブ → ゲームごとの設定 → ステートの順（CloudSync と同じ）
                 // 電池セーブ（分類の切替が切のときは触らない）
-                if (syncCategory(context, "saves")) allOk = syncDir(context, api, "saves", UserData.dir(context, "saves")) && allOk
+                if (syncCategory(context, "saves")) allOk = cat("saves") { syncDir(context, api, "saves", UserData.dir(context, "saves"), firstSync = firstSync) } && allOk
+                checkStop()
                 // ゲームごとの設定（shared_prefs の game_*.xml。NAS 側も同じ名前だけを見る。CloudSync の検索と同じ）
-                if (syncCategory(context, "settings")) {
+                if (!stopped && syncCategory(context, "settings")) {
                     val prefsDir = File(context.applicationInfo.dataDir, "shared_prefs")
-                    allOk = syncDir(context, api, "settings", prefsDir,
-                        { it.name.startsWith("game_") && it.name.endsWith(".xml") },
-                        { it.startsWith("game_") && it.endsWith(".xml") }) && allOk
+                    allOk = cat("settings") {
+                        syncDir(context, api, "settings", prefsDir,
+                            { it.name.startsWith("game_") && it.name.endsWith(".xml") },
+                            { it.startsWith("game_") && it.endsWith(".xml") }, firstSync)
+                    } && allOk
                 }
+                checkStop()
                 // ステート（.ss* と、その画面写真 .ss*.png）
-                if (syncCategory(context, "states")) allOk = syncDir(context, api, "states", UserData.dir(context, "states")) && allOk
+                if (!stopped && syncCategory(context, "states")) allOk = cat("states") { syncDir(context, api, "states", UserData.dir(context, "states"), firstSync = firstSync) } && allOk
+                checkStop()
                 // チート（項目26：files/cheats の .cheats）
-                if (syncCategory(context, SyncExtra.FOLDER_CHEATS)) {
-                    allOk = syncDir(context, api, SyncExtra.FOLDER_CHEATS, UserData.dir(context, "cheats")) && allOk
+                if (!stopped && syncCategory(context, SyncExtra.FOLDER_CHEATS)) {
+                    // チート分類の対象は .cheats の形だけに絞る（F-127）
+                    allOk = cat(SyncExtra.FOLDER_CHEATS) { syncDir(context, api, SyncExtra.FOLDER_CHEATS, UserData.dir(context, "cheats"), firstSync = firstSync, filter = {
+                        it.name.endsWith(".cheats") && syncable(it.name)
+                    }) } && allOk
                 }
+                checkStop()
                 // セーブエディタのプラグイン（項目26：入れ子を平らな同期名で扱う）
-                if (syncCategory(context, SyncExtra.FOLDER_PLUGINS)) allOk = syncPlugins(context, api) && allOk
-                // 画面写真（項目26：名前と大きさで判定する）
-                if (syncCategory(context, SyncExtra.FOLDER_SHOTS)) allOk = syncShots(context, api) && allOk
+                if (!stopped && syncCategory(context, SyncExtra.FOLDER_PLUGINS)) allOk = cat(SyncExtra.FOLDER_PLUGINS) { syncPlugins(context, api, firstSync) } && allOk
+                if (renameFailed) allOk = false
+                // 名前変更の段だけが失敗したときも、実行の記録に理由の文を残す
+                if (renameFailed && lastRunReason.isEmpty()) {
+                    lastRunReason = SyncLog.encodeReason(SyncLog.REASON_PARTIAL, "rename")
+                }
+                if (!allOk && failedCats.isNotEmpty() && lastRunReason.isEmpty()) {
+                    lastRunReason = SyncLog.encodeReason(SyncLog.REASON_PARTIAL, "categories:" + failedCats.joinToString(","))
+                }
                 allOk
             }
             if (ok) {
@@ -804,7 +967,6 @@ object NasSync {
      */
     private fun plannedUploadBytes(context: Context, api: SmbApi): Long? {
         var total = 0L
-        var anyList = false
         val dirFolders = ArrayList<Triple<String, File, (File) -> Boolean>>()
         dirFolders += Triple("saves", UserData.dir(context, "saves")) { f: File -> syncable(f.name) }
         dirFolders += Triple("settings", File(context.applicationInfo.dataDir, "shared_prefs")) { f: File ->
@@ -814,41 +976,59 @@ object NasSync {
         dirFolders += Triple(SyncExtra.FOLDER_CHEATS, UserData.dir(context, "cheats")) { f: File -> syncable(f.name) }
         for ((folderName, localDir, filter) in dirFolders) {
             if (!syncCategory(context, folderName)) continue
-            val remote = api.listFiles(folderName)
-            if (remote != null) anyList = true
+            // 一覧が取れない分類があったら確認そのものを省く（F-477：
+            // 取れた分類だけで数えると、その分類の全件が送る分に数えられて
+            // 過大になり、容量不足で止まり続けていた。CloudSync と同じ扱い。
+            // フォルダ自体が無い場合は空として数える）
+            val remote = api.listFiles(folderName) ?: run {
+                if (api.dirExists(folderName) == false) emptyMap() else return null
+            }
             val locals = (localDir.listFiles() ?: emptyArray()).filter { it.isFile && filter(it) }
             for (lf in locals) {
                 if (SyncState.isExcludedFile(context, SyncState.BACKEND_NAS, folderName, lf.name)) continue
                 if (SyncState.hasConflict(context, SyncState.BACKEND_NAS, folderName, lf.name)) continue
-                val rf = remote?.get(lf.name)
-                if (rf == null || lf.lastModified() > rf.modified + TOLERANCE_MS) total += lf.length()
+                val rf = remote[lf.name]
+                // 計画量は実際に増える量で数える（F-454。CloudSync と同じ）
+                if (rf == null) total += sendSize(context, folderName, lf)
+                else if (lf.lastModified() > rf.modified + TOLERANCE_MS) {
+                    total += (sendSize(context, folderName, lf) - rf.size).coerceAtLeast(0L)
+                }
             }
         }
         if (syncCategory(context, SyncExtra.FOLDER_PLUGINS)) {
-            val remote = api.listFiles(SyncExtra.FOLDER_PLUGINS)
-            if (remote != null) anyList = true
+            val remote = api.listFiles(SyncExtra.FOLDER_PLUGINS) ?: run {
+                if (api.dirExists(SyncExtra.FOLDER_PLUGINS) == false) emptyMap() else return null
+            }
             for ((name, lf) in SyncExtra.pluginLocalFiles(context)) {
                 if (SyncExtra.isExcludedPlugin(context, SyncState.BACKEND_NAS, name)) continue
                 if (SyncState.hasConflict(context, SyncState.BACKEND_NAS, SyncExtra.FOLDER_PLUGINS, name)) continue
-                val rf = remote?.get(name)
-                if (rf == null || lf.lastModified() > rf.modified + TOLERANCE_MS) total += lf.length()
+                val rf = remote[name]
+                if (rf == null) total += lf.length()
+                else if (lf.lastModified() > rf.modified + TOLERANCE_MS) {
+                    total += (lf.length() - rf.size).coerceAtLeast(0L)
+                }
             }
         }
-        if (syncCategory(context, SyncExtra.FOLDER_SHOTS)) {
-            val remote = api.listFiles(SyncExtra.FOLDER_SHOTS)
-            if (remote != null) anyList = true
-            for (lf in ShotStore.localShots(context)) {
-                val rf = remote?.get(lf.name)
-                if (rf == null || rf.size != lf.size) total += lf.size
+        return total
+    }
+
+    /** 実際に送る形の長さ（F-454：ステートは圧縮した後の長さ。他の分類はそのまま） */
+    private fun sendSize(context: Context, folderName: String, lf: File): Long {
+        if (folderName == SyncState.FOLDER_STATES && StateZip.isStateName(lf.name)) {
+            val packed = StateZip.packToTemp(context, lf)
+            if (packed != null) {
+                val len = packed.length()
+                packed.delete()
+                return len
             }
         }
-        return if (anyList) total else null
+        return lf.length()
     }
 
     // ---- 同期本体（CloudSync の syncDir / download と同じ規則） ----
 
     /** 同期から外す名前（予備や一時ファイルと、端末名のサイドカー＝項目8。CloudSync と同じ） */
-    private fun syncable(name: String) = !name.endsWith(".beforesync") && !name.endsWith(".mgbatmp") && !SyncMeta.isSidecar(name) && !SyncMeta.isBlockMap(name)
+    private fun syncable(name: String) = !name.startsWith(".") && !SyncState.isTempName(name) && !name.endsWith(".ssresume") && !SyncMeta.isSidecar(name) && !SyncMeta.isBlockMap(name)
 
     /**
      * 同期先の名前の付け替え（項目43）：待ち行列の分を、分類の同期より先に済ませる。
@@ -932,163 +1112,309 @@ object NasSync {
     private fun syncRenameNotices(context: Context, api: SmbApi) {
         val backend = SyncState.BACKEND_NAS
         val readDir = File(context.cacheDir, "renameledger").apply { mkdirs() }
-        val remote = api.listFiles(SyncRename.LEDGER_FOLDER) ?: emptyMap()
+        // 一覧の失敗と「フォルダが無い」を分ける：フォルダが無い場合だけ空として
+        // 進み、一覧だけが失敗した場合は台帳に触らない（クラウドと同じ）
+        val remote = api.listFiles(SyncRename.LEDGER_FOLDER) ?: run {
+            if (api.dirExists(SyncRename.LEDGER_FOLDER) == false) emptyMap() else return
+        }
         val found = ArrayList<SyncRename.Notice>()
-        for ((name, _) in remote) {
+        val unreadable = ArrayList<String>()
+        val seenIds = HashSet<String>()
+        // 適用済みの記録は読み直さない（F-461。CloudSync と同じ）
+        val stubs = ArrayList<SyncRename.Notice>()
+        val skipped = HashSet<String>()
+        for ((name, rf) in remote) {
             if (!name.endsWith(SyncRename.LEDGER_SUFFIX)) continue
+            val idFromName = name.removeSuffix(SyncRename.LEDGER_SUFFIX)
+            if (idFromName.isNotEmpty() && SyncRename.isNoticeApplied(context, idFromName)) {
+                if (seenIds.add(idFromName)) {
+                    stubs += SyncRename.Notice(idFromName, "", "", "", "", rf.modified)
+                    skipped += idFromName
+                }
+                continue
+            }
             val tmp = File(readDir, "notice.json")
-            if (api.download(SyncRename.LEDGER_FOLDER, name, tmp)) {
-                SyncRename.noticeFromJson(runCatching { tmp.readText() }.getOrDefault(""))?.let { found += it }
+            if (!api.download(SyncRename.LEDGER_FOLDER, name, tmp)) continue
+            val parsed = SyncRename.noticeFromJson(runCatching { tmp.readText() }.getOrDefault(""))
+            if (parsed == null) {
+                unreadable += name
+                SyncRename.recordLedgerIssue(context, backend, name, "ledgerunreadable")
+            } else if (seenIds.add(parsed.id)) {
+                found += parsed
             }
         }
-        for (n in found) {
-            if (SyncRename.isNoticeApplied(context, n.id)) continue
-            if (SyncRename.followNotice(context, n)) SyncRename.markNoticeApplied(context, n.id)
-        }
+        // 適用（時刻順・連鎖の後回し・分かれた名前の記録は共通処理に寄せる）
+        SyncRename.applyNotices(context, backend, found)
         val mine = SyncRename.pendingNotices(context, backend)
         if (mine.isNotEmpty() && api.ensureDir(SyncRename.LEDGER_FOLDER)) {
             val sent = ArrayList<String>()
             for (n in mine) {
                 val fileName = SyncRename.noticeFileName(n)
-                if (fileName in remote) { sent += n.id; continue }
+                if (fileName in remote) {
+                    // 同名のファイルは、中身が一致するときだけ送信済みとする
+                    // （読み直しを省いた適用済み分は送信済みとして扱う）
+                    if (n in found || n.id in skipped) { sent += n.id; continue }
+                    if (fileName in unreadable) continue // 掃除で消えるので送り直しは次回
+                    SyncRename.recordLedgerIssue(context, backend, fileName, "ledgerconflict")
+                    continue
+                }
                 val f = File(readDir, fileName)
                 runCatching { f.writeText(SyncRename.noticeToJson(n)) }
                 if (api.upload(SyncRename.LEDGER_FOLDER, f)) sent += n.id
             }
             if (sent.isNotEmpty()) SyncRename.clearNotices(context, backend, sent)
         }
-        for (n in SyncRename.ledgerOverflow(found)) {
-            runCatching { api.delete(SyncRename.LEDGER_FOLDER, SyncRename.noticeFileName(n)) }
+        // 掃除：読めないファイルは消し、上限を超えた記録は年齢条件つきで落とす
+        // （読み直しを省いた分も件数に含める）
+        val (dropNotices, dropFiles) = SyncRename.ledgerCleanup(found + stubs, unreadable.distinct())
+        for (name in dropFiles) {
+            if (!api.delete(SyncRename.LEDGER_FOLDER, name)) {
+                SyncRename.recordLedgerIssue(context, backend, name, "ledgerdeletefailed")
+            }
+        }
+        for (n in dropNotices) {
+            val name = SyncRename.noticeFileName(n)
+            if (!api.delete(SyncRename.LEDGER_FOLDER, name)) {
+                SyncRename.recordLedgerIssue(context, backend, name, "ledgerdeletefailed")
+            }
         }
     }
 
-    private fun syncDir(context: Context, api: SmbApi, folderName: String, localDir: File, filter: (File) -> Boolean = { syncable(it.name) }, remoteFilter: (String) -> Boolean = { syncable(it) }): Boolean {
+    /** 分類フォルダの同一性マーカーの名前（同期対象の名前の形ではないので、データとしては扱われない） */
+    private val FOLDER_ID_MARKER = ".mgba-folder-id"
+
+    /**
+     * 分類フォルダへ同一性マーカーを置く（フォルダが作り直された検出用）。
+     * 置けたかどうかを返す：置けなかった場合は「マーカーが無い」ことが
+     * フォルダの作り直しを意味しないため、呼び出し側は記録を消さない。
+     */
+    private fun writeFolderMarker(context: Context, api: SmbApi, folderName: String): Boolean {
+        return runCatching {
+            val tmp = File(context.cacheDir, FOLDER_ID_MARKER)
+            tmp.writeText(java.util.UUID.randomUUID().toString())
+            val ok = api.upload(folderName, tmp, null)
+            tmp.delete()
+            ok
+        }.getOrDefault(false)
+    }
+
+    private fun syncDir(context: Context, api: SmbApi, folderName: String, localDir: File, filter: (File) -> Boolean = { syncable(it.name) }, remoteFilter: (String) -> Boolean = { syncable(it) }, firstSync: Boolean = false): Boolean {
         if (!localDir.exists()) localDir.mkdirs()
         if (!api.ensureDir(folderName)) return false
         val remote = api.listFiles(folderName) ?: return false
+        // 分類フォルダが作り直されていたら（マーカーが無く、その分類の記録が
+        // 残っている）、その分類の記録を空にしてから判断する（CloudSync と同じ）。
+        // マーカーを置けなかった場合は作り直しと断定できないため、記録は
+        // 消さずに次回へ持ち越す（置けないたびに記録が消える劣化を防ぐ）
+        if (FOLDER_ID_MARKER !in remote) {
+            val hadRecords = SyncState.hasFolderRecords(context, SyncState.BACKEND_NAS, folderName)
+            val marked = writeFolderMarker(context, api, folderName)
+            if (hadRecords && marked) {
+                SyncState.clearFolderRecords(context, SyncState.BACKEND_NAS, folderName)
+                SyncMeta.clearProviderFolder(context, SyncMeta.PROVIDER_NAS, folderName)
+            }
+        }
         val locals = (localDir.listFiles() ?: emptyArray()).filter { it.isFile && filter(it) }
         val localByName = locals.associateBy { it.name }
+        // 大文字小文字だけが違う名前の組は、区別しないサーバーでは片方が
+        // 潰れるため、どちらも触らない（CloudSync と同じ。記録へ残す）
+        val caseDupes = SyncState.caseDuplicateNames(remote.keys + localByName.keys)
         SyncProgress.begin(SyncState.BACKEND_NAS, folderName, remote.size + localByName.keys.count { it !in remote })
         var ok = true
         for ((name, rf) in remote) {
-            if (!remoteFilter(name)) continue
-            // 同期から外されたゲームのファイルは触らない（項目7）
-            if (SyncState.isExcludedFile(context, SyncState.BACKEND_NAS, folderName, name)) continue
-            val lf = localByName[name]
-            val agreed = SyncState.agreed(context, SyncState.BACKEND_NAS, folderName, name)
-            val div = SyncState.diverged(context, SyncState.BACKEND_NAS, folderName, name)
-            when {
-                lf == null -> {
-                    // 消したゲームの猶予（項目45）：猶予の間は触らず、過ぎていたら消す
-                    val grace = SyncGrace.gate(context, SyncState.BACKEND_NAS, folderName, name)
-                    if (grace == SyncGrace.HOLD) continue
-                    if (grace == SyncGrace.EXPIRED) {
-                        val r = api.delete(folderName, name)
+            runCatching {
+                if (!remoteFilter(name)) return@runCatching
+                // その分類のファイルの形をしていない遠隔名は扱わない（CloudSync と同じ）
+                if (!SyncState.remoteNameFits(folderName, name)) return@runCatching
+                // NAS では「\」がパス区切りに化けるため、その名前は扱わない
+                // （別フォルダの中に作られて見えなくなるより、同期しない側に倒す）
+                if ('\\' in name) return@runCatching
+                if (name in caseDupes) {
+                    val last = SyncLog.entries(context, SyncState.BACKEND_NAS)
+                        .firstOrNull { it.folder == folderName && it.name == name }
+                    if (last == null || last.detail != "caseduplicate") {
+                        SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_OP, folderName, name, false, "caseduplicate")
+                    }
+                    return@runCatching
+                }
+                // 時刻が取れなかった版（0）は最古として扱わず、この実行では
+                // 触らない（F-006。クラウドの F-005 と同じ）
+                if (rf.modified <= 0L) {
+                    val lastBad = SyncLog.entries(context, SyncState.BACKEND_NAS)
+                        .firstOrNull { it.folder == folderName && it.name == name }
+                    if (lastBad == null || lastBad.detail != "badtime") {
+                        SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_OP, folderName, name, false, "badtime")
+                    }
+                    return@runCatching
+                }
+                // 同期から外されたゲームのファイルは触らない（項目7）
+                if (SyncState.isExcludedFile(context, SyncState.BACKEND_NAS, folderName, name)) return@runCatching
+                // いま遊んでいるゲームのセーブ・ステートは触らない（終了後に同期される）
+                if (SyncState.isPlayingFile(context, folderName, name)) return@runCatching
+                val lf = localByName[name]
+                val agreed = SyncState.agreed(context, SyncState.BACKEND_NAS, folderName, name)
+                val div = SyncState.diverged(context, SyncState.BACKEND_NAS, folderName, name)
+                // 「新しい方を残す」のとき競合が時刻比べで片方へ寄る印（F-098。CloudSync と同じ）
+                val newerConflict = lf != null && conflictPolicy(context) == SyncMeta.ConflictPolicy.NEWER &&
+                    ((agreed != null && SyncState.bothChanged(lf.lastModified(), rf.modified, agreed)) ||
+                        (div != null && kotlin.math.abs(lf.lastModified() - div.first) > TOLERANCE_MS &&
+                            kotlin.math.abs(rf.modified - div.second) > TOLERANCE_MS))
+                when {
+                    lf == null -> {
+                        // 消したゲームの猶予（項目45）：猶予の間は触らず、過ぎていたら消す
+                        val grace = SyncGrace.gate(context, SyncState.BACKEND_NAS, folderName, name)
+                        if (grace == SyncGrace.HOLD) return@runCatching
+                        if (grace == SyncGrace.EXPIRED) {
+                            // 競合の控えがある・上書き保護の対象・合意から同期先が
+                            // 変わっている・合意が無い場合は消さない（CloudSync と同じ）
+                            if (SyncState.hasConflict(context, SyncState.BACKEND_NAS, folderName, name)) return@runCatching
+                            if (SyncExtra.isProtectedFile(context, folderName, name)) return@runCatching
+                            if (agreed == null || kotlin.math.abs(rf.modified - agreed) > TOLERANCE_MS) return@runCatching
+                            val r = api.delete(folderName, name)
+                            if (r) {
+                                runCatching { api.delete(folderName, SyncMeta.sidecarName(name)) }
+                                SyncState.clearAgreed(context, SyncState.BACKEND_NAS, folderName, name)
+                                SyncState.clearDiverged(context, SyncState.BACKEND_NAS, folderName, name)
+                                SyncMeta.clearDevice(context, SyncMeta.PROVIDER_NAS, folderName, name)
+                            }
+                            ok = r && ok
+                            return@runCatching
+                        }
+                        // 競合の控えがあるのに端末側が消えている場合も、勝手に決めない（解決で扱う）
+                        if (SyncState.hasConflict(context, SyncState.BACKEND_NAS, folderName, name)) return@runCatching
+                        // 削除の伝播（項目12。CloudSync と同じ規則）：前回一致した版がそのまま
+                        // 残っているだけなら、この端末で消したとみなして NAS 側も消す
+                        if (propagateDeletes(context) && agreed != null &&
+                            kotlin.math.abs(rf.modified - agreed) <= TOLERANCE_MS &&
+                            !SyncExtra.isProtectedFile(context, folderName, name)
+                        ) {
+                            val r = api.delete(folderName, name)
+                            if (r) {
+                                runCatching { api.delete(folderName, SyncMeta.sidecarName(name)) }
+                                SyncState.clearAgreed(context, SyncState.BACKEND_NAS, folderName, name)
+                                SyncState.clearDiverged(context, SyncState.BACKEND_NAS, folderName, name)
+                                SyncMeta.clearDevice(context, SyncMeta.PROVIDER_NAS, folderName, name)
+                            }
+                            ok = r && ok
+                            return@runCatching
+                        }
+                        val r = download(context, api, folderName, name, rf, File(localDir, name))
                         if (r) {
-                            runCatching { api.delete(folderName, SyncMeta.sidecarName(name)) }
-                            SyncState.clearAgreed(context, SyncState.BACKEND_NAS, folderName, name)
-                            SyncMeta.clearDevice(context, SyncMeta.PROVIDER_NAS, folderName, name)
+                            SyncState.setAgreed(context, SyncState.BACKEND_NAS, folderName, name, rf.modified)
+                            SyncState.clearDiverged(context, SyncState.BACKEND_NAS, folderName, name)
+                            fetchDevice(context, api, folderName, name, remote)
                         }
                         ok = r && ok
-                        continue
                     }
-                    // 競合の控えがあるのに端末側が消えている場合も、勝手に決めない（解決で扱う）
-                    if (SyncState.hasConflict(context, SyncState.BACKEND_NAS, folderName, name)) continue
-                    // 削除の伝播（項目12。CloudSync と同じ規則）：前回一致した版がそのまま
-                    // 残っているだけなら、この端末で消したとみなして NAS 側も消す
-                    if (propagateDeletes(context) && agreed != null &&
-                        kotlin.math.abs(rf.modified - agreed) <= TOLERANCE_MS
-                    ) {
-                        val r = api.delete(folderName, name)
-                        if (r) {
-                            runCatching { api.delete(folderName, SyncMeta.sidecarName(name)) }
-                            SyncState.clearAgreed(context, SyncState.BACKEND_NAS, folderName, name)
-                            SyncMeta.clearDevice(context, SyncMeta.PROVIDER_NAS, folderName, name)
-                        }
+                    // 「両方残す」で分かれたまま合意した組み合わせ（項目35。CloudSync と同じ）：
+                    // 両側ともその時刻から動いていなければ、違う版のままでも同期済みとして扱う
+                    div != null && SyncState.divergedUnchanged(lf.lastModified(), rf.modified, div) -> {
+                        SyncState.removeConflict(context, SyncState.BACKEND_NAS, folderName, name)
+                    }
+                    // 分かれた合意から端末だけが動いた：通常の送信
+                    div != null && kotlin.math.abs(lf.lastModified() - div.first) > TOLERANCE_MS && kotlin.math.abs(rf.modified - div.second) <= TOLERANCE_MS -> {
+                        val r = uploadAligned(context, api, folderName, name, lf)
                         ok = r && ok
-                        continue
                     }
-                    val r = download(context, api, folderName, name, rf, File(localDir, name))
-                    if (r) {
-                        SyncState.setAgreed(context, SyncState.BACKEND_NAS, folderName, name, rf.modified)
-                        SyncState.clearDiverged(context, SyncState.BACKEND_NAS, folderName, name)
-                        fetchDevice(context, api, folderName, name, remote)
+                    // 分かれた合意から同期先だけが動いた：通常の受信
+                    div != null && kotlin.math.abs(rf.modified - div.second) > TOLERANCE_MS && kotlin.math.abs(lf.lastModified() - div.first) <= TOLERANCE_MS -> {
+                        // 上書き保護（項目22）：保護されたゲームのセーブは受けない
+                        if (SyncExtra.isProtectedFile(context, folderName, name)) {
+                            SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_PROTECT, folderName, name, true)
+                        } else {
+                            val r = download(context, api, folderName, name, rf, lf)
+                            if (r) {
+                                SyncState.setAgreed(context, SyncState.BACKEND_NAS, folderName, name, rf.modified)
+                                fetchDevice(context, api, folderName, name, remote)
+                                SyncState.removeConflict(context, SyncState.BACKEND_NAS, folderName, name)
+                                SyncState.clearDiverged(context, SyncState.BACKEND_NAS, folderName, name)
+                            }
+                            ok = r && ok
+                        }
                     }
-                    ok = r && ok
-                }
-                // 「両方残す」で分かれたまま合意した組み合わせ（項目35。CloudSync と同じ）：
-                // 両側ともその時刻から動いていなければ、違う版のままでも同期済みとして扱う
-                div != null && SyncState.divergedUnchanged(lf.lastModified(), rf.modified, div) -> {
-                    SyncState.removeConflict(context, SyncState.BACKEND_NAS, folderName, name)
-                }
-                // 分かれた合意から端末だけが動いた：通常の送信
-                div != null && kotlin.math.abs(lf.lastModified() - div.first) > TOLERANCE_MS && kotlin.math.abs(rf.modified - div.second) <= TOLERANCE_MS -> {
-                    val r = uploadAligned(context, api, folderName, name, lf)
-                    ok = r && ok
-                }
-                // 分かれた合意から同期先だけが動いた：通常の受信
-                div != null && kotlin.math.abs(rf.modified - div.second) > TOLERANCE_MS && kotlin.math.abs(lf.lastModified() - div.first) <= TOLERANCE_MS -> {
-                    // 上書き保護（項目22）：保護されたゲームのセーブは受けない
-                    if (SyncExtra.isProtectedFile(context, folderName, name)) {
-                        SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_PROTECT, folderName, name, true)
-                    } else {
+                    // 競合（項目1・項目35）。扱いが「新しい方を残す」のときはこの分岐に
+                    // 入らず、下の時刻比べが新しいほうへ寄せる
+                    ((agreed != null && SyncState.bothChanged(lf.lastModified(), rf.modified, agreed)) || div != null) &&
+                        conflictPolicy(context) != SyncMeta.ConflictPolicy.NEWER -> {
+                        if (!handleConflict(context, api, folderName, name, lf, rf, localDir, remote)) ok = false
+                    }
+                    rf.modified > lf.lastModified() + TOLERANCE_MS -> {
+                        // 上書き保護（項目22）：保護されたゲームのセーブは受けない
+                        if (SyncExtra.isProtectedFile(context, folderName, name)) {
+                            SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_PROTECT, folderName, name, true)
+                            return@runCatching
+                        }
                         val r = download(context, api, folderName, name, rf, lf)
                         if (r) {
                             SyncState.setAgreed(context, SyncState.BACKEND_NAS, folderName, name, rf.modified)
                             fetchDevice(context, api, folderName, name, remote)
                             SyncState.removeConflict(context, SyncState.BACKEND_NAS, folderName, name)
                             SyncState.clearDiverged(context, SyncState.BACKEND_NAS, folderName, name)
+                            if (newerConflict) SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_OP, folderName, name, true, "conflict-newer:remote")
                         }
                         ok = r && ok
                     }
-                }
-                // 競合（項目1・項目35）。扱いが「新しい方を残す」のときはこの分岐に
-                // 入らず、下の時刻比べが新しいほうへ寄せる
-                ((agreed != null && SyncState.bothChanged(lf.lastModified(), rf.modified, agreed)) || div != null) &&
-                    conflictPolicy(context) != SyncMeta.ConflictPolicy.NEWER -> {
-                    if (!handleConflict(context, api, folderName, name, lf, rf, localDir, remote)) ok = false
-                }
-                rf.modified > lf.lastModified() + TOLERANCE_MS -> {
-                    // 上書き保護（項目22）：保護されたゲームのセーブは受けない
-                    if (SyncExtra.isProtectedFile(context, folderName, name)) {
-                        SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_PROTECT, folderName, name, true)
-                        continue
+                    lf.lastModified() > rf.modified + TOLERANCE_MS -> {
+                        val r = uploadAligned(context, api, folderName, name, lf)
+                        if (r && newerConflict) SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_OP, folderName, name, true, "conflict-newer:local")
+                        ok = r && ok
                     }
-                    val r = download(context, api, folderName, name, rf, lf)
-                    if (r) {
-                        SyncState.setAgreed(context, SyncState.BACKEND_NAS, folderName, name, rf.modified)
-                        fetchDevice(context, api, folderName, name, remote)
+                    // 合意記録が無いファイル（初回同期・記録が失われた後の再同期）は、
+                    // 時刻がほぼ同じでも中身が違うものを黙って同期済みにせず、競合と
+                    // して残す（後で選べるように。CloudSync と同じ）
+                    agreed == null &&
+                        conflictPolicy(context) != SyncMeta.ConflictPolicy.NEWER &&
+                        firstSyncContentDiffers(context, api, folderName, name, lf, rf) -> {
+                        if (!handleConflict(context, api, folderName, name, lf, rf, localDir, remote)) ok = false
+                    }
+                    else -> {
+                        // ほぼ同じ時刻：同期済みとみなす。合意時刻が無ければここで記録する
+                        if (newerConflict) SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_OP, folderName, name, true, "conflict-newer:sametime")
+                        if (agreed == null) SyncState.setAgreed(context, SyncState.BACKEND_NAS, folderName, name, lf.lastModified())
+                        // 更新端末の控えが無いときだけ、サイドカーを取りに行く（項目8）
+                        if (SyncMeta.deviceFor(context, SyncMeta.PROVIDER_NAS, folderName, name) == null) {
+                            fetchDevice(context, api, folderName, name, remote)
+                        }
                         SyncState.removeConflict(context, SyncState.BACKEND_NAS, folderName, name)
                         SyncState.clearDiverged(context, SyncState.BACKEND_NAS, folderName, name)
                     }
-                    ok = r && ok
                 }
-                lf.lastModified() > rf.modified + TOLERANCE_MS -> {
-                    val r = uploadAligned(context, api, folderName, name, lf)
-                    ok = r && ok
-                }
-                else -> {
-                    // ほぼ同じ時刻：同期済みとみなす。合意時刻が無ければここで記録する
-                    if (agreed == null) SyncState.setAgreed(context, SyncState.BACKEND_NAS, folderName, name, lf.lastModified())
-                    // 更新端末の控えが無いときだけ、サイドカーを取りに行く（項目8）
-                    if (SyncMeta.deviceFor(context, SyncMeta.PROVIDER_NAS, folderName, name) == null) {
-                        fetchDevice(context, api, folderName, name, remote)
-                    }
-                    SyncState.removeConflict(context, SyncState.BACKEND_NAS, folderName, name)
-                    SyncState.clearDiverged(context, SyncState.BACKEND_NAS, folderName, name)
-                }
+            }.onFailure {
+                ok = false
+                SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_OP, folderName, name, false, "file-error",
+                    SyncLog.encodeReason(SyncLog.REASON_ERROR, it.message ?: it.javaClass.simpleName))
             }
+            // 進捗は「処理した件数」で数える（CloudSync と同じ）
+            SyncProgress.tick(SyncState.BACKEND_NAS, name)
         }
         for ((name, lf) in localByName) {
-            if (name in remote) continue
-            if (SyncState.isExcludedFile(context, SyncState.BACKEND_NAS, folderName, name)) continue
-            if (SyncState.hasConflict(context, SyncState.BACKEND_NAS, folderName, name)) continue
-            val r = uploadOne(context, api, folderName, lf)
-            if (r) {
-                SyncState.setAgreed(context, SyncState.BACKEND_NAS, folderName, name, lf.lastModified())
-                pushDevice(context, api, folderName, lf)
+            runCatching {
+                if (name in remote) return@runCatching
+                // 遠隔側と同じく、「\」を含む端末側の名前も扱わない
+                // （上げると別フォルダへ化けて、端末側の元と対応しなくなるため）
+                if ('\\' in name) return@runCatching
+                if (name in caseDupes) return@runCatching
+                if (SyncState.isExcludedFile(context, SyncState.BACKEND_NAS, folderName, name)) return@runCatching
+                if (SyncState.isPlayingFile(context, folderName, name)) return@runCatching
+                // 同期先で消したファイルは、端末側がそれから変わっていないうちは上げ直さない
+                if (SyncState.remoteDeletedBlocks(context, SyncState.BACKEND_NAS, folderName, name, lf)) return@runCatching
+                if (SyncState.hasConflict(context, SyncState.BACKEND_NAS, folderName, name)) return@runCatching
+                // 1 ファイルの例外で分類の残りを飛ばさない。
+                // 合意時刻は送信前に読んだ時刻を使う（CloudSync と同じ）
+                val sentModified = lf.lastModified()
+                val r = runCatching { uploadOne(context, api, folderName, lf) }
+                    .onFailure {
+                        SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_OP, folderName, name, false, "file-error",
+                            SyncLog.encodeReason(SyncLog.REASON_ERROR, it.message ?: it.javaClass.simpleName))
+                    }
+                    .getOrDefault(false)
+                if (r) {
+                    SyncState.setAgreed(context, SyncState.BACKEND_NAS, folderName, name, placedModified(sentModified))
+                    pushDevice(context, api, folderName, lf)
+                }
+                ok = r && ok
             }
-            ok = r && ok
+            if (name !in remote) SyncProgress.tick(SyncState.BACKEND_NAS, name)
         }
         return ok
     }
@@ -1098,15 +1424,27 @@ object NasSync {
      * 通常の送信が済めば、正本はそろったので分かれた合意（項目35）も消す。
      */
     private fun uploadAligned(context: Context, api: SmbApi, folderName: String, name: String, lf: File): Boolean {
+        // 合意時刻は送信前に読んだ時刻を使う（送信後に読み直すと、送信中に
+        // 変わった分まで合意済みになり、変化が検出されなくなるため）。
+        // ただし同期先が実際に付けた時刻を読み戻せたときはそちらを使う
+        // （F-468：サーバーが時刻を丸める・無視すると、合意時刻と次回の一覧が
+        // 食い違い、変わっていないファイルが変わったように見えるため）
+        val sentModified = lf.lastModified()
         val r = uploadOne(context, api, folderName, lf)
         if (r) {
-            SyncState.setAgreed(context, SyncState.BACKEND_NAS, folderName, name, lf.lastModified())
+            SyncState.setAgreed(context, SyncState.BACKEND_NAS, folderName, name, placedModified(sentModified))
             pushDevice(context, api, folderName, lf)
             SyncState.removeConflict(context, SyncState.BACKEND_NAS, folderName, name)
             SyncState.clearDiverged(context, SyncState.BACKEND_NAS, folderName, name)
         }
         return r
     }
+
+    /** 直近の送信で同期先が実際に付けた更新時刻（uploadOne が控える。読み戻せなければ 0） */
+    @Volatile private var lastPlacedMs = 0L
+
+    /** 合意時刻に使う時刻：読み戻せた同期先の実時刻があればそちら、無ければ [fallback] */
+    private fun placedModified(fallback: Long): Long = lastPlacedMs.takeIf { it > 0L } ?: fallback
 
     /**
      * 競合の処理（項目35。CloudSync と同じ規則）。相手側の端末名は
@@ -1122,6 +1460,13 @@ object NasSync {
             return true
         }
         val dev = fetchDevice(context, api, folderName, name, remote)
+        // 競合の検出自体を記録へ残す（POPUP の競合も記録画面で追える
+        // ように。同じ競合で繰り返し呼ばれるため重複は抑える。F-096）
+        val lastConflictLog = SyncLog.entries(context, SyncState.BACKEND_NAS)
+            .firstOrNull { it.folder == folderName && it.name == name }
+        if (lastConflictLog == null || lastConflictLog.detail != "conflict") {
+            SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_OP, folderName, name, true, "conflict")
+        }
         SyncState.addConflict(context, SyncState.Conflict(
             SyncState.BACKEND_NAS, folderName, name,
             lf.lastModified(), rf.modified, null, rf.size, dev, lf.length()))
@@ -1135,10 +1480,25 @@ object NasSync {
      */
     private fun keepBoth(context: Context, api: SmbApi, folderName: String, name: String, lf: File, rf: SmbApi.Remote, localDir: File, remote: Map<String, SmbApi.Remote>): Boolean {
         val remoteDevice = fetchDevice(context, api, folderName, name, remote)
-        val localCopyName = SyncState.conflictCopyName(name, remoteDevice ?: "remote", rf.modified) { candidate ->
-            File(localDir, candidate).exists() || candidate in remote
+        // 競合コピー自体は「両方残す」の対象にしない（コピーから次の世代の
+        // コピーが生えないように。選択ポップアップ側で解決する。F-091）
+        if (SyncState.conflictBaseName(name) != name) return false
+        // 前回のやり直しでは、既にそろっている側のコピーを作り直さない（F-094）
+        val localBase = SyncState.conflictCopyBaseName(name, remoteDevice ?: "remote", rf.modified)
+        val localBaseFile = File(localDir, localBase)
+        if (!(localBaseFile.isFile && kotlin.math.abs(localBaseFile.lastModified() - rf.modified) <= TOLERANCE_MS)) {
+            val localCopyName = SyncState.conflictCopyName(name, remoteDevice ?: "remote", rf.modified) { candidate ->
+                File(localDir, candidate).exists() || candidate in remote
+            }
+            if (!download(context, api, folderName, name, rf, File(localDir, localCopyName))) return false
         }
-        if (!download(context, api, folderName, name, rf, File(localDir, localCopyName))) return false
+        // 同期先側も同じ（F-094。ステートは圧縮形のため長さでは確かめない）
+        val remoteBase = SyncState.conflictCopyBaseName(name, SyncMeta.deviceName(context), lf.lastModified())
+        val remoteExisting = remote[remoteBase]
+        if (remoteExisting != null && folderName != SyncState.FOLDER_STATES && remoteExisting.size == lf.length()) {
+            SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_BOTH, folderName, name, true)
+            return true
+        }
         val remoteCopyName = SyncState.conflictCopyName(name, SyncMeta.deviceName(context), lf.lastModified()) { candidate ->
             candidate in remote || File(localDir, candidate).exists()
         }
@@ -1171,6 +1531,13 @@ object NasSync {
             SyncState.removeConflict(context, SyncState.BACKEND_NAS, folderName, name)
             return true
         }
+        // 競合の検出自体を記録へ残す（POPUP の競合も記録画面で追える
+        // ように。同じ競合で繰り返し呼ばれるため重複は抑える。F-096）
+        val lastConflictLog = SyncLog.entries(context, SyncState.BACKEND_NAS)
+            .firstOrNull { it.folder == folderName && it.name == name }
+        if (lastConflictLog == null || lastConflictLog.detail != "conflict") {
+            SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_OP, folderName, name, true, "conflict")
+        }
         SyncState.addConflict(context, SyncState.Conflict(
             SyncState.BACKEND_NAS, folderName, name,
             lf.lastModified(), rf.modified, null, rf.size, null, lf.length()))
@@ -1180,12 +1547,25 @@ object NasSync {
     /** プラグイン版の「両方残す」（項目35。CloudSync と同じ作り） */
     private fun keepBothPlugins(context: Context, api: SmbApi, folderName: String, name: String, lf: File, rf: SmbApi.Remote, remote: Map<String, SmbApi.Remote>): Boolean {
         val remoteDevice = SyncMeta.deviceFor(context, SyncMeta.PROVIDER_NAS, folderName, name)
-        val localCopyName = SyncState.conflictCopyName(name, remoteDevice ?: "remote", rf.modified) { candidate ->
-            candidate in remote || (SyncExtra.pluginLocalTarget(context, candidate)?.exists() == true)
+        // 競合コピー自体は「両方残す」の対象にしない（コピーから次の世代の
+        // コピーが生えないように。選択ポップアップ側で解決する。F-091）
+        if (SyncState.conflictBaseName(name) != name) return false
+        val localBase = SyncState.conflictCopyBaseName(name, remoteDevice ?: "remote", rf.modified)
+        val localBaseTarget = SyncExtra.pluginLocalTarget(context, localBase)
+        if (!(localBaseTarget != null && localBaseTarget.isFile && kotlin.math.abs(localBaseTarget.lastModified() - rf.modified) <= TOLERANCE_MS)) {
+            val localCopyName = SyncState.conflictCopyName(name, remoteDevice ?: "remote", rf.modified) { candidate ->
+                candidate in remote || (SyncExtra.pluginLocalTarget(context, candidate)?.exists() == true)
+            }
+            val target = SyncExtra.pluginLocalTarget(context, localCopyName) ?: return false
+            target.parentFile?.mkdirs()
+            if (!download(context, api, folderName, name, rf, target)) return false
         }
-        val target = SyncExtra.pluginLocalTarget(context, localCopyName) ?: return false
-        target.parentFile?.mkdirs()
-        if (!download(context, api, folderName, name, rf, target)) return false
+        val remoteBase = SyncState.conflictCopyBaseName(name, SyncMeta.deviceName(context), lf.lastModified())
+        val remoteExisting = remote[remoteBase]
+        if (remoteExisting != null && remoteExisting.size == lf.length()) {
+            SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_BOTH, folderName, name, true)
+            return true
+        }
         val remoteCopyName = SyncState.conflictCopyName(name, SyncMeta.deviceName(context), lf.lastModified()) { candidate ->
             candidate in remote || (SyncExtra.pluginLocalTarget(context, candidate)?.exists() == true)
         }
@@ -1204,156 +1584,200 @@ object NasSync {
         return true
     }
 
-    // ---- プラグインと画面写真（項目26。syncDir と同じ規則を、平らな名前と名前判定で） ----
+    // ---- プラグイン（項目26。syncDir と同じ規則を、平らな名前で扱う） ----
+
+    /**
+     * 初回同期で、時刻がほぼ同じファイルの中身が違うか。NAS 側にハッシュが
+     * 無いため、大きさが違うときは違い確定、大きさが同じ（または分からない）
+     * ときは同期先ファイルを読んでハッシュで比べる。ステートは同期先が
+     * 圧縮形のため大きさでは比べられず、読んだバイト列を展開してから比べる。
+     * 読み取り・展開・ハッシュのいずれかが失敗したときは、等しいと確認
+     * できないので違うものとして扱う（競合側に倒す）。初回以外からは
+     * 呼ばれないので、通常の同期の判定には影響しない。
+     */
+    private fun firstSyncContentDiffers(context: Context, api: SmbApi, folderName: String, name: String, lf: File, rf: SmbApi.Remote): Boolean {
+        if (folderName != SyncState.FOLDER_STATES && rf.size >= 0 && lf.length() != rf.size) return true
+        val dir = File(context.cacheDir, "firstcmp/nas").apply { mkdirs() }
+        val tmp = File(dir, lf.name + ".cmp")
+        val plain = File(dir, lf.name + ".cmp.plain")
+        tmp.delete(); plain.delete()
+        try {
+            if (!api.download(folderName, name, tmp)) return true
+            var remote = tmp
+            if (folderName == SyncState.FOLDER_STATES && StateZip.isPacked(tmp)) {
+                if (!StateZip.unpack(tmp, plain)) return true
+                remote = plain
+            }
+            if (remote.length() != lf.length()) return true
+            val remoteHash = runCatching { StateDelta.sha256Hex(remote) }.getOrNull() ?: return true
+            val localHash = runCatching { StateDelta.sha256Hex(lf) }.getOrNull() ?: return true
+            return remoteHash != localHash
+        } finally {
+            tmp.delete(); plain.delete()
+        }
+    }
 
     /** プラグインの同期（入れ子を [SyncExtra] の同期名で平らに扱う。判定は syncDir と同じ） */
-    private fun syncPlugins(context: Context, api: SmbApi): Boolean {
+    private fun syncPlugins(context: Context, api: SmbApi, firstSync: Boolean = false): Boolean {
         val folderName = SyncExtra.FOLDER_PLUGINS
         if (!api.ensureDir(folderName)) return false
         val remote = api.listFiles(folderName) ?: return false
+        // 分類フォルダの同一性確認（F-025 の残り：syncDir と同じ。プラグイン
+        // 分類だけ確認が無く、フォルダが作り直されても旧い記録で判断していた）
+        if (FOLDER_ID_MARKER !in remote) {
+            val hadRecords = SyncState.hasFolderRecords(context, SyncState.BACKEND_NAS, folderName)
+            val marked = writeFolderMarker(context, api, folderName)
+            if (hadRecords && marked) {
+                SyncState.clearFolderRecords(context, SyncState.BACKEND_NAS, folderName)
+                SyncMeta.clearProviderFolder(context, SyncMeta.PROVIDER_NAS, folderName)
+            }
+        }
         val locals = SyncExtra.pluginLocalFiles(context)
+        // 大文字小文字だけが違う名前の組は syncDir と同じく触らない（F-243 の残り）
+        val caseDupes = SyncState.caseDuplicateNames(remote.keys + locals.keys)
         SyncProgress.begin(SyncState.BACKEND_NAS, folderName, remote.size + locals.keys.count { it !in remote })
         var ok = true
         for ((name, rf) in remote) {
-            if (!syncable(name)) continue
-            if (SyncExtra.isExcludedPlugin(context, SyncState.BACKEND_NAS, name)) continue
-            val lf = locals[name]
-            val agreed = SyncState.agreed(context, SyncState.BACKEND_NAS, folderName, name)
-            val div = SyncState.diverged(context, SyncState.BACKEND_NAS, folderName, name)
-            when {
-                lf == null -> {
-                    // 消したゲームの猶予（項目45。プラグインも同じ門番を通す）
-                    val grace = SyncGrace.gate(context, SyncState.BACKEND_NAS, folderName, name)
-                    if (grace == SyncGrace.HOLD) continue
-                    if (grace == SyncGrace.EXPIRED) {
-                        val r = api.delete(folderName, name)
-                        if (r) SyncState.clearAgreed(context, SyncState.BACKEND_NAS, folderName, name)
+            runCatching {
+                if (!syncable(name)) return@runCatching
+                // 解釈できない遠隔名は、削除（猶予切れ・伝播）の対象にもしない
+                if (SyncExtra.pluginParts(name) == null) return@runCatching
+                if ('\\' in name) return@runCatching
+                if (SyncExtra.isExcludedPlugin(context, SyncState.BACKEND_NAS, name)) return@runCatching
+                if (name in caseDupes) {
+                    val lastDupe = SyncLog.entries(context, SyncState.BACKEND_NAS)
+                        .firstOrNull { it.folder == folderName && it.name == name }
+                    if (lastDupe == null || lastDupe.detail != "caseduplicate") {
+                        SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_OP, folderName, name, false, "caseduplicate")
+                    }
+                    return@runCatching
+                }
+                // 競合コピーは通常のプラグインとして扱わない（F-089。CloudSync と同じ）
+                if (SyncState.conflictBaseName(name) != name) return@runCatching
+                val lf = locals[name]
+                val agreed = SyncState.agreed(context, SyncState.BACKEND_NAS, folderName, name)
+                val div = SyncState.diverged(context, SyncState.BACKEND_NAS, folderName, name)
+                // 「新しい方を残す」のとき競合が時刻比べで片方へ寄る印（F-098。syncDir と同じ）
+                val newerConflict = lf != null && conflictPolicy(context) == SyncMeta.ConflictPolicy.NEWER &&
+                    ((agreed != null && SyncState.bothChanged(lf.lastModified(), rf.modified, agreed)) ||
+                        (div != null && kotlin.math.abs(lf.lastModified() - div.first) > TOLERANCE_MS &&
+                            kotlin.math.abs(rf.modified - div.second) > TOLERANCE_MS))
+                when {
+                    lf == null -> {
+                        // 消したゲームの猶予（項目45。プラグインも同じ門番を通す）
+                        val grace = SyncGrace.gate(context, SyncState.BACKEND_NAS, folderName, name)
+                        if (grace == SyncGrace.HOLD) return@runCatching
+                        if (grace == SyncGrace.EXPIRED) {
+                            // 競合の控えがある・合意から同期先が変わっている・合意が
+                            // 無い場合は消さない（syncDir と同じ規則）
+                            if (SyncState.hasConflict(context, SyncState.BACKEND_NAS, folderName, name)) return@runCatching
+                            if (agreed == null || kotlin.math.abs(rf.modified - agreed) > TOLERANCE_MS) return@runCatching
+                            val r = api.delete(folderName, name)
+                            if (r) {
+                                SyncState.clearAgreed(context, SyncState.BACKEND_NAS, folderName, name)
+                                SyncState.clearDiverged(context, SyncState.BACKEND_NAS, folderName, name)
+                            }
+                            ok = r && ok
+                            return@runCatching
+                        }
+                        if (SyncState.hasConflict(context, SyncState.BACKEND_NAS, folderName, name)) return@runCatching
+                        if (propagateDeletes(context) && agreed != null &&
+                            kotlin.math.abs(rf.modified - agreed) <= TOLERANCE_MS
+                        ) {
+                            val r = api.delete(folderName, name)
+                            if (r) {
+                                SyncState.clearAgreed(context, SyncState.BACKEND_NAS, folderName, name)
+                                SyncState.clearDiverged(context, SyncState.BACKEND_NAS, folderName, name)
+                            }
+                            ok = r && ok
+                            return@runCatching
+                        }
+                        val target = SyncExtra.pluginLocalTarget(context, name) ?: return@runCatching
+                        val r = download(context, api, folderName, name, rf, target)
+                        if (r) {
+                            SyncState.setAgreed(context, SyncState.BACKEND_NAS, folderName, name, rf.modified)
+                            SyncState.clearDiverged(context, SyncState.BACKEND_NAS, folderName, name)
+                        }
                         ok = r && ok
-                        continue
                     }
-                    if (SyncState.hasConflict(context, SyncState.BACKEND_NAS, folderName, name)) continue
-                    if (propagateDeletes(context) && agreed != null &&
-                        kotlin.math.abs(rf.modified - agreed) <= TOLERANCE_MS
-                    ) {
-                        val r = api.delete(folderName, name)
-                        if (r) SyncState.clearAgreed(context, SyncState.BACKEND_NAS, folderName, name)
+                    // 分かれた合意（項目35。syncDir と同じ3分岐）
+                    div != null && SyncState.divergedUnchanged(lf.lastModified(), rf.modified, div) -> {
+                        SyncState.removeConflict(context, SyncState.BACKEND_NAS, folderName, name)
+                    }
+                    div != null && kotlin.math.abs(lf.lastModified() - div.first) > TOLERANCE_MS && kotlin.math.abs(rf.modified - div.second) <= TOLERANCE_MS -> {
+                        val r = uploadAligned(context, api, folderName, name, lf)
                         ok = r && ok
-                        continue
                     }
-                    val target = SyncExtra.pluginLocalTarget(context, name) ?: continue
-                    val r = download(context, api, folderName, name, rf, target)
-                    if (r) {
-                        SyncState.setAgreed(context, SyncState.BACKEND_NAS, folderName, name, rf.modified)
-                        SyncState.clearDiverged(context, SyncState.BACKEND_NAS, folderName, name)
+                    div != null && kotlin.math.abs(rf.modified - div.second) > TOLERANCE_MS && kotlin.math.abs(lf.lastModified() - div.first) <= TOLERANCE_MS -> {
+                        val r = download(context, api, folderName, name, rf, lf)
+                        if (r) {
+                            SyncState.setAgreed(context, SyncState.BACKEND_NAS, folderName, name, rf.modified)
+                            SyncState.removeConflict(context, SyncState.BACKEND_NAS, folderName, name)
+                            SyncState.clearDiverged(context, SyncState.BACKEND_NAS, folderName, name)
+                        }
+                        ok = r && ok
                     }
-                    ok = r && ok
-                }
-                // 分かれた合意（項目35。syncDir と同じ3分岐）
-                div != null && SyncState.divergedUnchanged(lf.lastModified(), rf.modified, div) -> {
-                    SyncState.removeConflict(context, SyncState.BACKEND_NAS, folderName, name)
-                }
-                div != null && kotlin.math.abs(lf.lastModified() - div.first) > TOLERANCE_MS && kotlin.math.abs(rf.modified - div.second) <= TOLERANCE_MS -> {
-                    val r = uploadAligned(context, api, folderName, name, lf)
-                    ok = r && ok
-                }
-                div != null && kotlin.math.abs(rf.modified - div.second) > TOLERANCE_MS && kotlin.math.abs(lf.lastModified() - div.first) <= TOLERANCE_MS -> {
-                    val r = download(context, api, folderName, name, rf, lf)
-                    if (r) {
-                        SyncState.setAgreed(context, SyncState.BACKEND_NAS, folderName, name, rf.modified)
+                    // 競合（項目1・項目35）。「新しい方を残す」のときは時刻比べへ落とす
+                    ((agreed != null && SyncState.bothChanged(lf.lastModified(), rf.modified, agreed)) || div != null) &&
+                        conflictPolicy(context) != SyncMeta.ConflictPolicy.NEWER -> {
+                        if (!handlePluginConflict(context, api, folderName, name, lf, rf, remote)) ok = false
+                    }
+                    rf.modified > lf.lastModified() + TOLERANCE_MS -> {
+                        val r = download(context, api, folderName, name, rf, lf)
+                        if (r) {
+                            SyncState.setAgreed(context, SyncState.BACKEND_NAS, folderName, name, rf.modified)
+                            SyncState.removeConflict(context, SyncState.BACKEND_NAS, folderName, name)
+                            SyncState.clearDiverged(context, SyncState.BACKEND_NAS, folderName, name)
+                            if (newerConflict) SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_OP, folderName, name, true, "conflict-newer:remote")
+                        }
+                        ok = r && ok
+                    }
+                    lf.lastModified() > rf.modified + TOLERANCE_MS -> {
+                        val r = uploadAligned(context, api, folderName, name, lf)
+                        if (r && newerConflict) SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_OP, folderName, name, true, "conflict-newer:local")
+                        ok = r && ok
+                    }
+                    // 初回同期だけ：合意記録が無いファイルは、中身が違うものを競合として残す
+                    firstSync && agreed == null &&
+                        conflictPolicy(context) != SyncMeta.ConflictPolicy.NEWER &&
+                        firstSyncContentDiffers(context, api, folderName, name, lf, rf) -> {
+                        if (!handlePluginConflict(context, api, folderName, name, lf, rf, remote)) ok = false
+                    }
+                    else -> {
+                        if (newerConflict) SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_OP, folderName, name, true, "conflict-newer:sametime")
+                        if (agreed == null) SyncState.setAgreed(context, SyncState.BACKEND_NAS, folderName, name, lf.lastModified())
                         SyncState.removeConflict(context, SyncState.BACKEND_NAS, folderName, name)
                         SyncState.clearDiverged(context, SyncState.BACKEND_NAS, folderName, name)
                     }
-                    ok = r && ok
                 }
-                // 競合（項目1・項目35）。「新しい方を残す」のときは時刻比べへ落とす
-                ((agreed != null && SyncState.bothChanged(lf.lastModified(), rf.modified, agreed)) || div != null) &&
-                    conflictPolicy(context) != SyncMeta.ConflictPolicy.NEWER -> {
-                    if (!handlePluginConflict(context, api, folderName, name, lf, rf, remote)) ok = false
-                }
-                rf.modified > lf.lastModified() + TOLERANCE_MS -> {
-                    val r = download(context, api, folderName, name, rf, lf)
-                    if (r) {
-                        SyncState.setAgreed(context, SyncState.BACKEND_NAS, folderName, name, rf.modified)
-                        SyncState.removeConflict(context, SyncState.BACKEND_NAS, folderName, name)
-                        SyncState.clearDiverged(context, SyncState.BACKEND_NAS, folderName, name)
-                    }
-                    ok = r && ok
-                }
-                lf.lastModified() > rf.modified + TOLERANCE_MS -> {
-                    val r = uploadAligned(context, api, folderName, name, lf)
-                    ok = r && ok
-                }
-                else -> {
-                    if (agreed == null) SyncState.setAgreed(context, SyncState.BACKEND_NAS, folderName, name, lf.lastModified())
-                    SyncState.removeConflict(context, SyncState.BACKEND_NAS, folderName, name)
-                    SyncState.clearDiverged(context, SyncState.BACKEND_NAS, folderName, name)
-                }
-            }
-        }
-        for ((name, lf) in locals) {
-            if (name in remote) continue
-            if (SyncExtra.isExcludedPlugin(context, SyncState.BACKEND_NAS, name)) continue
-            if (SyncState.hasConflict(context, SyncState.BACKEND_NAS, folderName, name)) continue
-            val r = uploadOne(context, api, folderName, lf)
-            if (r) SyncState.setAgreed(context, SyncState.BACKEND_NAS, folderName, name, lf.lastModified())
-            ok = r && ok
-        }
-        return ok
-    }
-
-    /** 画面写真の同期（名前と大きさで判定する。[ShotStore] が写真置き場を吸収する） */
-    private fun syncShots(context: Context, api: SmbApi): Boolean {
-        val folderName = SyncExtra.FOLDER_SHOTS
-        if (!api.ensureDir(folderName)) return false
-        val remote = api.listFiles(folderName) ?: return false
-        val locals = ShotStore.localShots(context)
-        val localByName = locals.associateBy { it.name }
-        val synced = SyncExtra.syncedShots(context, SyncState.BACKEND_NAS)
-        SyncProgress.begin(SyncState.BACKEND_NAS, folderName, remote.size + locals.size)
-        var ok = true
-        for ((name, rf) in remote) {
-            if (!syncable(name)) continue
-            val lf = localByName[name]
-            when {
-                lf == null -> {
-                    if (propagateDeletes(context) && synced[name] != null && synced[name] == rf.size) {
-                        val r = api.delete(folderName, name)
-                        ok = r && ok
-                        SyncProgress.tick(SyncState.BACKEND_NAS, name)
-                        continue
-                    }
-                    val tmp = File(context.cacheDir, "syncshots-in").apply { mkdirs() }.let { File(it, name) }
-                    val got = api.download(folderName, name, tmp) && (rf.size < 0 || tmp.length() == rf.size)
-                    val written = if (got) ShotStore.writeShot(context, name, tmp) else -1L
-                    tmp.delete()
-                    if (written >= 0) {
-                        SyncExtra.markShotSynced(context, SyncState.BACKEND_NAS, name, rf.size)
-                        runDownCount++
-                        SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_DOWN, folderName, name, true)
-                    } else {
-                        SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_DOWN, folderName, name, false)
-                        ok = false
-                    }
-                }
-                lf.size == rf.size -> {
-                    if (synced[name] != rf.size) SyncExtra.markShotSynced(context, SyncState.BACKEND_NAS, name, rf.size)
-                }
-                else -> {
-                    SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_DOWN, folderName, name, false, "size-differs")
-                    ok = false
-                }
+            }.onFailure {
+                ok = false
+                SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_OP, folderName, name, false, "file-error",
+                    SyncLog.encodeReason(SyncLog.REASON_ERROR, it.message ?: it.javaClass.simpleName))
             }
             SyncProgress.tick(SyncState.BACKEND_NAS, name)
         }
-        for ((name, shot) in localByName) {
-            if (name in remote) continue
-            val tmp = ShotStore.materialize(context, shot)
-            if (tmp == null) { ok = false; continue }
-            val r = uploadOne(context, api, folderName, tmp)
-            tmp.delete()
-            if (r) {
-                SyncExtra.markShotSynced(context, SyncState.BACKEND_NAS, name, shot.size)
-            } else ok = false
+        for ((name, lf) in locals) {
+            runCatching {
+                if (name in remote) return@runCatching
+                if ('\\' in name) return@runCatching
+                if (name in caseDupes) return@runCatching
+                if (SyncExtra.isExcludedPlugin(context, SyncState.BACKEND_NAS, name)) return@runCatching
+                if (SyncState.remoteDeletedBlocks(context, SyncState.BACKEND_NAS, folderName, name, lf)) return@runCatching
+                if (SyncState.hasConflict(context, SyncState.BACKEND_NAS, folderName, name)) return@runCatching
+                // 1 ファイルの例外で分類の残りを飛ばさない。
+                // 合意時刻は送信前に読んだ時刻を使う（syncDir と同じ）
+                val sentModified = lf.lastModified()
+                val r = runCatching { uploadOne(context, api, folderName, lf) }
+                    .onFailure {
+                        SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_OP, folderName, name, false, "file-error",
+                            SyncLog.encodeReason(SyncLog.REASON_ERROR, it.message ?: it.javaClass.simpleName))
+                    }
+                    .getOrDefault(false)
+                if (r) SyncState.setAgreed(context, SyncState.BACKEND_NAS, folderName, name, placedModified(sentModified))
+                ok = r && ok
+            }
+            if (name !in remote) SyncProgress.tick(SyncState.BACKEND_NAS, name)
         }
         return ok
     }
@@ -1364,7 +1788,12 @@ object NasSync {
         val app = context.applicationContext
         executor.execute {
             val out = runCatching {
-                withApi(app) { api ->
+                // 同期の実行中は計算しない（CloudSync と同じ）
+                if (syncing.get()) null
+                // 手動操作でも接続先の照合を先に行う（旧サーバーの記録で判断しない）
+                else {
+                    runCatching { checkBackendIdentity(app) }
+                    withApi(app) { api ->
                     val items = ArrayList<SyncPreview.Item>()
                     var failed = false
                     for (folder in listOf(
@@ -1385,18 +1814,15 @@ object NasSync {
                         val part = previewPlugins(app, api)
                         if (part == null) failed = true else items += part
                     }
-                    if (!failed && syncCategory(app, SyncExtra.FOLDER_SHOTS)) {
-                        val part = previewShots(app, api)
-                        if (part == null) failed = true else items += part
-                    }
                     if (failed) null else items
+                    }
                 }
             }.getOrNull()
             Handler(Looper.getMainLooper()).post { onDone(out) }
         }
     }
 
-    /** 1 分類分のプレビュー（syncDir と同じ判定。フォルダは作らない） */
+    /** 1 分類分のプレビュー（syncDir と同じ判定＝共通の [SyncPreview.judge]。フォルダは作らない） */
     private fun previewDir(
         context: Context,
         api: SmbApi,
@@ -1404,111 +1830,142 @@ object NasSync {
         localDir: File,
         filter: (File) -> Boolean
     ): List<SyncPreview.Item>? {
-        val remote = api.listFiles(folderName) ?: return emptyList()
+        // 一覧が取れないとき：フォルダ自体が無いなら空、あるのに取れないなら
+        // 全体の失敗として返す（「何も無い」と誤って出さない）
+        val remote = api.listFiles(folderName)
+            ?: return if (api.dirExists(folderName) == false) emptyList() else null
         val locals = (localDir.listFiles() ?: emptyArray()).filter { it.isFile && filter(it) }
         val localByName = locals.associateBy { it.name }
+        // 名前の付け替え待ちがある分類は、付け替え後の名前で判定する（実同期は
+        // 付け替えを先に済ませてから判断するため。CloudSync と同じ）
+        val renames = SyncRename.pendingRemoteRenames(context, SyncState.BACKEND_NAS)
+            .filter { it.folder == folderName }
+        val toNew = renames.associate { it.oldName to it.newName }
+        val toOld = renames.associate { it.newName to it.oldName }
         val out = ArrayList<SyncPreview.Item>()
-        for ((name, rf) in remote) {
-            if (!syncable(name)) continue
+        for ((rawName, rf) in remote) {
+            if (!syncable(rawName)) continue
+            val name = toNew[rawName] ?: rawName
+            if (!SyncState.remoteNameFits(folderName, name)) continue
+            if ('\\' in name) continue
+            if (rf.modified <= 0L) continue // 時刻が取れない版は判定しない（F-006）
             if (SyncState.isExcludedFile(context, SyncState.BACKEND_NAS, folderName, name)) continue
+            if (SyncState.isPlayingFile(context, folderName, name)) continue
             val lf = localByName[name]
             val agreed = SyncState.agreed(context, SyncState.BACKEND_NAS, folderName, name)
-            when {
-                SyncState.hasConflict(context, SyncState.BACKEND_NAS, folderName, name) ->
-                    out += SyncPreview.Item(folderName, name, SyncPreview.Action.CONFLICT)
-                lf == null -> {
-                    if (propagateDeletes(context) && agreed != null &&
-                        kotlin.math.abs(rf.modified - agreed) <= TOLERANCE_MS
-                    ) {
-                        out += SyncPreview.Item(folderName, name, SyncPreview.Action.DELETE_REMOTE)
-                    } else {
-                        out += SyncPreview.Item(folderName, name, SyncPreview.Action.DOWNLOAD)
-                    }
-                }
-                agreed != null && SyncState.bothChanged(lf.lastModified(), rf.modified, agreed) ->
-                    out += SyncPreview.Item(folderName, name, SyncPreview.Action.CONFLICT)
-                rf.modified > lf.lastModified() + TOLERANCE_MS -> {
-                    out += if (SyncExtra.isProtectedFile(context, folderName, name)) {
-                        SyncPreview.Item(folderName, name, SyncPreview.Action.PROTECTED)
-                    } else {
-                        SyncPreview.Item(folderName, name, SyncPreview.Action.DOWNLOAD)
-                    }
-                }
-                lf.lastModified() > rf.modified + TOLERANCE_MS ->
-                    out += SyncPreview.Item(folderName, name, SyncPreview.Action.UPLOAD)
-            }
+            val div = SyncState.diverged(context, SyncState.BACKEND_NAS, folderName, name)
+            val action = SyncPreview.judge(
+                hasConflict = SyncState.hasConflict(context, SyncState.BACKEND_NAS, folderName, name),
+                localTime = lf?.lastModified(),
+                remoteTime = rf.modified,
+                agreed = agreed,
+                diverged = div,
+                policy = conflictPolicy(context),
+                propagate = propagateDeletes(context),
+                grace = if (lf == null) SyncGrace.gate(context, SyncState.BACKEND_NAS, folderName, name) else 0,
+                protectedFile = SyncExtra.isProtectedFile(context, folderName, name),
+                contentDiffers = { lf != null && firstSyncContentDiffers(context, api, folderName, name, lf, rf) }
+            )
+            if (action != null) out += SyncPreview.Item(folderName, name, action)
         }
-        for ((name, _) in localByName) {
-            if (name in remote) continue
+        for ((name, lf) in localByName) {
+            if (name in remote || toOld[name] in remote) continue
             if (SyncState.isExcludedFile(context, SyncState.BACKEND_NAS, folderName, name)) continue
-            if (SyncState.hasConflict(context, SyncState.BACKEND_NAS, folderName, name)) continue
-            out += SyncPreview.Item(folderName, name, SyncPreview.Action.UPLOAD)
+            if (SyncState.isPlayingFile(context, folderName, name)) continue
+            val action = SyncPreview.judgeLocalOnly(
+                hasConflict = SyncState.hasConflict(context, SyncState.BACKEND_NAS, folderName, name),
+                remoteDeletedBlocks = SyncState.remoteDeletedBlocks(context, SyncState.BACKEND_NAS, folderName, name, lf)
+            )
+            if (action != null) out += SyncPreview.Item(folderName, name, action)
         }
         return out
     }
 
     private fun previewPlugins(context: Context, api: SmbApi): List<SyncPreview.Item>? {
         val folderName = SyncExtra.FOLDER_PLUGINS
-        val remote = api.listFiles(folderName) ?: return emptyList()
+        val remote = api.listFiles(folderName)
+            ?: return if (api.dirExists(folderName) == false) emptyList() else null
         val locals = SyncExtra.pluginLocalFiles(context)
+        val firstSync = !SyncFirstSetup.hasCompleted(context, SyncState.BACKEND_NAS)
         val out = ArrayList<SyncPreview.Item>()
         for ((name, rf) in remote) {
             if (!syncable(name)) continue
             if (SyncExtra.isExcludedPlugin(context, SyncState.BACKEND_NAS, name)) continue
+            if (rf.modified <= 0L) continue // 時刻が取れない版は判定しない（F-006）
+            if (SyncState.conflictBaseName(name) != name) continue // 競合コピーは対象外（F-089）
             val lf = locals[name]
             val agreed = SyncState.agreed(context, SyncState.BACKEND_NAS, folderName, name)
-            when {
-                SyncState.hasConflict(context, SyncState.BACKEND_NAS, folderName, name) ->
-                    out += SyncPreview.Item(folderName, name, SyncPreview.Action.CONFLICT)
-                lf == null -> {
-                    if (propagateDeletes(context) && agreed != null &&
-                        kotlin.math.abs(rf.modified - agreed) <= TOLERANCE_MS
-                    ) {
-                        out += SyncPreview.Item(folderName, name, SyncPreview.Action.DELETE_REMOTE)
-                    } else {
-                        out += SyncPreview.Item(folderName, name, SyncPreview.Action.DOWNLOAD)
-                    }
-                }
-                agreed != null && SyncState.bothChanged(lf.lastModified(), rf.modified, agreed) ->
-                    out += SyncPreview.Item(folderName, name, SyncPreview.Action.CONFLICT)
-                rf.modified > lf.lastModified() + TOLERANCE_MS ->
-                    out += SyncPreview.Item(folderName, name, SyncPreview.Action.DOWNLOAD)
-                lf.lastModified() > rf.modified + TOLERANCE_MS ->
-                    out += SyncPreview.Item(folderName, name, SyncPreview.Action.UPLOAD)
-            }
+            val div = SyncState.diverged(context, SyncState.BACKEND_NAS, folderName, name)
+            val action = SyncPreview.judge(
+                hasConflict = SyncState.hasConflict(context, SyncState.BACKEND_NAS, folderName, name),
+                localTime = lf?.lastModified(),
+                remoteTime = rf.modified,
+                agreed = agreed,
+                diverged = div,
+                policy = conflictPolicy(context),
+                propagate = propagateDeletes(context),
+                grace = if (lf == null) SyncGrace.gate(context, SyncState.BACKEND_NAS, folderName, name) else 0,
+                protectedFile = false,
+                contentDiffers = { firstSync && lf != null && firstSyncContentDiffers(context, api, folderName, name, lf, rf) }
+            )
+            if (action != null) out += SyncPreview.Item(folderName, name, action)
         }
-        for ((name, _) in locals) {
+        for ((name, lf) in locals) {
             if (name in remote) continue
             if (SyncExtra.isExcludedPlugin(context, SyncState.BACKEND_NAS, name)) continue
-            if (SyncState.hasConflict(context, SyncState.BACKEND_NAS, folderName, name)) continue
-            out += SyncPreview.Item(folderName, name, SyncPreview.Action.UPLOAD)
-        }
-        return out
-    }
-
-    private fun previewShots(context: Context, api: SmbApi): List<SyncPreview.Item>? {
-        val folderName = SyncExtra.FOLDER_SHOTS
-        val remote = api.listFiles(folderName) ?: return emptyList()
-        val locals = ShotStore.localShots(context).associateBy { it.name }
-        val out = ArrayList<SyncPreview.Item>()
-        for ((name, rf) in remote) {
-            if (!syncable(name)) continue
-            val lf = locals[name]
-            if (lf == null) out += SyncPreview.Item(folderName, name, SyncPreview.Action.DOWNLOAD)
-            else if (lf.size != rf.size) out += SyncPreview.Item(folderName, name, SyncPreview.Action.CONFLICT)
-        }
-        for ((name, _) in locals) {
-            if (name !in remote) out += SyncPreview.Item(folderName, name, SyncPreview.Action.UPLOAD)
+            val action = SyncPreview.judgeLocalOnly(
+                hasConflict = SyncState.hasConflict(context, SyncState.BACKEND_NAS, folderName, name),
+                remoteDeletedBlocks = SyncState.remoteDeletedBlocks(context, SyncState.BACKEND_NAS, folderName, name, lf)
+            )
+            if (action != null) out += SyncPreview.Item(folderName, name, action)
         }
         return out
     }
 
     /** NAS から受ける（結果は同期の記録へ残す。項目13） */
-    private fun download(context: Context, api: SmbApi, folderName: String, name: String, rf: SmbApi.Remote, target: File): Boolean {
-        SyncProgress.tick(SyncState.BACKEND_NAS, name)
-        val r = downloadInner(context, api, folderName, name, rf, target)
+    private fun download(context: Context, api: SmbApi, folderName: String, name: String, rf: SmbApi.Remote, target: File, forcePlugin: Boolean = false): Boolean {
+        // 進捗の件数は、呼び出し側の分類ループが「処理したファイル」として数える
+        // プラグインは、受けてから検証・定義比べを行い、採用しないものは戻す（CloudSync と同じ）
+        val isPlugin = folderName == SyncExtra.FOLDER_PLUGINS && !forcePlugin
+        val localFp = if (isPlugin && target.isFile) SyncExtra.pluginFingerprintOf(target) else null
+        val localMtime = if (isPlugin) target.lastModified() else 0L
+        // ゲーム別設定の受け取り：端末固有の値はこの端末のものを残すため、
+        // 上書き前の端末側の内容を控えておく（CloudSync と同じ）
+        val isSettingsXml = folderName == SyncState.FOLDER_SETTINGS &&
+            name.startsWith("game_") && name.endsWith(".xml") && !name.contains(".conflict-")
+        val prevSettingsBytes = if (isSettingsXml && target.isFile) {
+            runCatching { target.readBytes() }.getOrNull()
+        } else null
+        var r = downloadInner(context, api, folderName, name, rf, target)
+        // 失敗の理由（downloadInner が段階ごとに残す。取れなければ段階名で残す）
+        val failReason = if (r) "" else lastTransferReason.ifEmpty {
+            SyncLog.encodeReason(SyncLog.REASON_ERROR, "download")
+        }
+        lastTransferReason = ""
+        if (r && isPlugin) {
+            when (SyncExtra.judgePluginDownload(context, target, localFp, conflictPolicy(context) == SyncMeta.ConflictPolicy.NEWER)) {
+                SyncExtra.PluginAccept.ACCEPT -> {}
+                SyncExtra.PluginAccept.REJECT -> {
+                    SyncExtra.rollbackPluginDownload(target, localMtime)
+                    r = false
+                }
+                SyncExtra.PluginAccept.CONFLICT -> {
+                    SyncExtra.rollbackPluginDownload(target, localMtime)
+                    SyncState.addConflict(context, SyncState.Conflict(
+                        SyncState.BACKEND_NAS, folderName, name,
+                        localMtime, rf.modified, null, rf.size,
+                        SyncMeta.deviceFor(context, SyncMeta.PROVIDER_NAS, folderName, name), target.length()))
+                    r = false
+                }
+            }
+        }
+        if (r && isSettingsXml) {
+            // 端末固有キーを端末側の値へ戻し、時刻は NAS 側に合わせ直す
+            SyncState.mergeSettingsDownload(target, prevSettingsBytes)
+            target.setLastModified(rf.modified)
+        }
         if (r) runDownCount++
-        SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_DOWN, folderName, name, r)
+        SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_DOWN, folderName, name, r, "", failReason)
         return r
     }
 
@@ -1521,6 +1978,17 @@ object NasSync {
      * 受けかけは消さずに次回へ残す。
      */
     private fun downloadInner(context: Context, api: SmbApi, folderName: String, name: String, rf: SmbApi.Remote, target: File): Boolean {
+        // 端末側の空き確認（F-458。CloudSync と同じ）
+        if (rf.size > 0) {
+            val parent = target.parentFile
+            val free = if (parent == null) Long.MAX_VALUE else runCatching {
+                android.os.StatFs(parent.path).availableBytes
+            }.getOrDefault(Long.MAX_VALUE)
+            if (rf.size > free) {
+                lastTransferReason = SyncLog.encodeReason(SyncLog.REASON_ERROR, "space")
+                return false
+            }
+        }
         val tmp = File(target.parentFile, target.name + ".mgbatmp")
         val p = prefs(context)
         val key = "dl|$folderName|$name"
@@ -1534,27 +2002,78 @@ object NasSync {
         if (resumeFrom < rf.size) {
             p.edit().putString(key, want).apply()
             if (!api.download(folderName, name, tmp, resumeFrom)) {
+                lastTransferReason = SyncLog.encodeReason(SyncLog.REASON_ERROR, "download")
                 // 受けかけは次回のために残す（何も受けられなかったときだけ片付ける）
                 if (tmp.length() == 0L) { tmp.delete(); p.edit().remove(key).apply() }
                 return false
             }
         }
-        if (rf.size >= 0 && tmp.length() != rf.size) { tmp.delete(); p.edit().remove(key).apply(); return false }
+        if (rf.size >= 0 && tmp.length() != rf.size) {
+            lastTransferReason = SyncLog.encodeReason(SyncLog.REASON_ERROR, "size")
+            tmp.delete(); p.edit().remove(key).apply(); return false
+        }
         p.edit().remove(key).apply()
+        // 中身の照合（F-467）：長さだけでは黙った化けを見抜けないため、
+        // もう 1 回受けた版とハッシュで照らす。合わなければ最初から
+        // 1 回だけ受け直し、それでも合わなければ置かない
+        if (!verifyDownloaded(context, api, folderName, name, tmp)) {
+            tmp.delete()
+            if (!api.download(folderName, name, tmp)) {
+                lastTransferReason = SyncLog.encodeReason(SyncLog.REASON_ERROR, "download")
+                if (tmp.length() == 0L) tmp.delete()
+                return false
+            }
+            if (rf.size >= 0 && tmp.length() != rf.size) {
+                lastTransferReason = SyncLog.encodeReason(SyncLog.REASON_ERROR, "size")
+                tmp.delete(); return false
+            }
+            if (!verifyDownloaded(context, api, folderName, name, tmp)) {
+                lastTransferReason = SyncLog.encodeReason(SyncLog.REASON_ERROR, "verify")
+                tmp.delete(); return false
+            }
+        }
         var incoming = tmp
-        if (StateZip.isPacked(tmp)) {
+        // 展開はステート分類だけ（圧縮形で送られるのはステートだけ。他の分類で
+        // 目印バイトから始まる正規ファイルを壊れた圧縮形と誤認しないため）
+        if (folderName == SyncState.FOLDER_STATES && StateZip.isPacked(tmp)) {
             val plain = File(target.parentFile, target.name + ".mgbatmp2")
-            if (!StateZip.unpack(tmp, plain)) { tmp.delete(); plain.delete(); return false }
+            if (!StateZip.unpack(tmp, plain)) {
+                // 展開できない版は理由を残す（黙って失敗を繰り返さない）
+                lastTransferReason = SyncLog.encodeReason(SyncLog.REASON_PACKED_BROKEN)
+                tmp.delete(); plain.delete(); return false
+            }
             tmp.delete()
             incoming = plain
         }
-        if (target.exists()) runCatching { target.copyTo(File(target.parentFile, target.name + ".beforesync"), overwrite = true) }
+        // 初期化形のセーブは、実データのある端末側を押しつぶさない（CloudSync と同じ）
+        if (folderName == SyncState.FOLDER_SAVES && target.exists() &&
+            (target.name.endsWith(".sav") || target.name.endsWith(".srm")) &&
+            runCatching { SaveConvert.looksEmpty(incoming.readBytes()) }.getOrDefault(false) &&
+            runCatching { target.length() > 0 && !SaveConvert.looksEmpty(target.readBytes()) }.getOrDefault(false)
+        ) { incoming.delete(); return false }
+        // 予備（.beforesync）が作れない場合は受け取りを進めない（予備なしで
+        // 端末側の唯一の写しを上書きしないため。F-255）
+        if (target.exists() && !runCatching { target.copyTo(File(target.parentFile, target.name + ".beforesync"), overwrite = true); true }.getOrDefault(false)) {
+            lastTransferReason = SyncLog.encodeReason(SyncLog.REASON_ERROR, "backup")
+            incoming.delete(); return false
+        }
         val moved = runCatching {
             if (incoming.renameTo(target)) true
             else { incoming.copyTo(target, overwrite = true); incoming.delete(); true }
         }.getOrDefault(false)
-        if (!moved) { incoming.delete(); return false }
+        if (!moved) {
+            lastTransferReason = SyncLog.encodeReason(SyncLog.REASON_ERROR, "place")
+            incoming.delete(); return false
+        }
         target.setLastModified(rf.modified)
+        // 時刻を合わせられなかった場合は成功として返さない：合意時刻が
+        // 実物の時刻と違うまま記録されると、次回に誤った新旧で判断される
+        // （F-009）。中身は既に同期先の版になっているため、次回は時刻の
+        // 違いで再判定される
+        if (kotlin.math.abs(target.lastModified() - rf.modified) > TOLERANCE_MS) {
+            lastTransferReason = SyncLog.encodeReason(SyncLog.REASON_ERROR, "settime")
+            return false
+        }
         return true
     }
 
@@ -1564,7 +2083,7 @@ object NasSync {
      * （項目8の pushDevice）は対象外で、従来どおり api.upload を直接使う。
      */
     private fun uploadOne(context: Context, api: SmbApi, folderName: String, lf: File): Boolean {
-        SyncProgress.tick(SyncState.BACKEND_NAS, lf.name)
+        lastPlacedMs = 0L
         val packed = if (folderName == SyncState.FOLDER_STATES && StateZip.isStateName(lf.name)) {
             StateZip.packToTemp(context, lf)
         } else null
@@ -1577,6 +2096,28 @@ object NasSync {
         var usedDelta = false
         var r = if (isState) tryDelta(context, api, folderName, stored, replacedDevice) else null
         if (r == true) usedDelta = true else r = api.upload(folderName, stored, replacedDevice)
+        // 同期先が実際に付けた更新時刻の控え（F-468。対応表の送信で上書き
+        // される前に取る。差分の経路は patchBlocks が同じ控えへ入れる）
+        lastPlacedMs = api.lastPlacedModified
+        // 中身の照合（F-467：NAS にはサーバー側のハッシュが無いため、送った
+        // 版を読み戻してハッシュで照らす。CloudSync の verifyUploaded と同じ
+        // 考え方。差分の経路は読み戻し照合済みなので対象外）
+        if (r && !usedDelta) {
+            if (!verifyRemoteCopy(context, api, folderName, stored)) {
+                // 合わない：1 回だけ送り直す
+                val r2 = api.upload(folderName, stored, replacedDevice)
+                if (r2) lastPlacedMs = api.lastPlacedModified
+                if (r2 && verifyRemoteCopy(context, api, folderName, stored)) {
+                    SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_VERIFY, folderName, lf.name, true, "resent")
+                } else {
+                    // それでも合わない：壊れた写しを正本として残さず消し、
+                    // 合意も記録せず失敗にする（次回の同期で送り直す）
+                    runCatching { api.delete(folderName, lf.name) }
+                    SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_VERIFY, folderName, lf.name, false, "mismatch")
+                    r = false
+                }
+            }
+        }
         // 保存形のブロック対応表を最新の状態へそろえる（次の差分の土台。失敗は無視）
         if (r && isState) pushBlockMap(context, api, folderName, stored)
         packed?.delete()
@@ -1585,8 +2126,35 @@ object NasSync {
             api.lastUploadResent = false
         }
         if (r) runUpCount++
-        SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_UP, folderName, lf.name, r, if (usedDelta) "delta" else "")
+        SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_UP, folderName, lf.name, r, if (usedDelta) "delta" else "",
+            if (r) "" else SyncLog.encodeReason(SyncLog.REASON_ERROR, "upload"))
         return r
+    }
+
+    /** 同期先へ送った版を読み戻し、送ったファイルとハッシュで照合する（F-467） */
+    private fun verifyRemoteCopy(context: Context, api: SmbApi, folderName: String, stored: File): Boolean {
+        val dir = File(context.cacheDir, "syncverify/nas").apply { mkdirs() }
+        val back = File(dir, stored.name)
+        val ok = runCatching {
+            api.download(folderName, stored.name, back) &&
+                back.length() == stored.length() &&
+                StateDelta.sha256Hex(back) == StateDelta.sha256Hex(stored)
+        }.getOrDefault(false)
+        back.delete()
+        return ok
+    }
+
+    /** 受けた一時ファイルを、もう 1 回受けた版とハッシュで照合する（F-467） */
+    private fun verifyDownloaded(context: Context, api: SmbApi, folderName: String, name: String, tmp: File): Boolean {
+        val dir = File(context.cacheDir, "syncverify/nas").apply { mkdirs() }
+        val back = File(dir, "back-$name")
+        val ok = runCatching {
+            api.download(folderName, name, back) &&
+                back.length() == tmp.length() &&
+                StateDelta.sha256Hex(back) == StateDelta.sha256Hex(tmp)
+        }.getOrDefault(false)
+        back.delete()
+        return ok
     }
 
     /**
@@ -1640,9 +2208,15 @@ object NasSync {
      * サイドカーが無ければ不明として控えを消す。引けた端末名を返す（無ければ null）
      */
     private fun fetchDevice(context: Context, api: SmbApi, folderName: String, name: String, remote: Map<String, SmbApi.Remote>): String? {
-        if (SyncMeta.sidecarName(name) !in remote) {
+        val sc = remote[SyncMeta.sidecarName(name)]
+        if (sc == null) {
             SyncMeta.clearDevice(context, SyncMeta.PROVIDER_NAS, folderName, name)
+            SyncMeta.clearSidecarModified(context, SyncMeta.PROVIDER_NAS, folderName, name)
             return null
+        }
+        // サイドカーが前回取得した版のままなら、受け直さず控えを使う（F-463）
+        if (SyncMeta.sidecarModified(context, SyncMeta.PROVIDER_NAS, folderName, name) == sc.modified) {
+            SyncMeta.deviceFor(context, SyncMeta.PROVIDER_NAS, folderName, name)?.let { return it }
         }
         val tmp = SyncMeta.sidecarTempTarget(context, SyncMeta.PROVIDER_NAS, folderName, name)
         if (!api.download(folderName, SyncMeta.sidecarName(name), tmp)) {
@@ -1650,6 +2224,7 @@ object NasSync {
             return SyncMeta.deviceFor(context, SyncMeta.PROVIDER_NAS, folderName, name)
         }
         SyncMeta.consumeSidecarTemp(context, SyncMeta.PROVIDER_NAS, folderName, name)
+        SyncMeta.recordSidecarModified(context, SyncMeta.PROVIDER_NAS, folderName, name, sc.modified)
         return SyncMeta.deviceFor(context, SyncMeta.PROVIDER_NAS, folderName, name)
     }
 
@@ -1658,7 +2233,10 @@ object NasSync {
         SyncMeta.recordDevice(context, SyncMeta.PROVIDER_NAS, folderName, lf.name, SyncMeta.deviceName(context))
         runCatching {
             val tmp = SyncMeta.writeSidecarTemp(context, SyncMeta.PROVIDER_NAS, folderName, lf.name, lf.lastModified())
-            api.upload(folderName, tmp)
+            // 自分で上げたサイドカーは、その時刻で取得済みとして控える（F-463）
+            if (api.upload(folderName, tmp)) {
+                SyncMeta.recordSidecarModified(context, SyncMeta.PROVIDER_NAS, folderName, lf.name, lf.lastModified())
+            }
         }
     }
 
@@ -1667,6 +2245,11 @@ object NasSync {
         "settings" -> File(context.applicationInfo.dataDir, "shared_prefs")
         else -> UserData.dir(context, folder)
     }
+
+    /** 同期名から端末側の実ファイルを引く（プラグインは saveedit 側。実在しなければ null） */
+    private fun localSyncFile(context: Context, folder: String, name: String): File? =
+        if (folder == SyncExtra.FOLDER_PLUGINS) SyncExtra.pluginLocalTarget(context, name)?.takeIf { it.isFile }
+        else File(localDir(context, folder), name).takeIf { it.isFile }
 
     /** 接続を 1 回組み立てて [block] を SmbApi で走らせる（失敗は null。ポップアップは出さない） */
     private fun <T> withApi(context: Context, block: (SmbApi) -> T): T? {
@@ -1753,6 +2336,8 @@ object NasSync {
                     }
                 }
             }.getOrElse { SyncMeta.TestOutcome(1, it.message ?: it.javaClass.simpleName) }
+            SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_OP, "", "", outcome.failedStep == 0,
+                "test", if (outcome.failedStep == 0) "" else SyncLog.encodeReason(SyncLog.REASON_ERROR, outcome.error ?: ""))
             Handler(Looper.getMainLooper()).post { onDone(outcome) }
         }
     }
@@ -1760,21 +2345,27 @@ object NasSync {
     /** 同期先に置かれているファイル 1 件分（項目30。CloudSync.BrowseFile と同じ形） */
     data class BrowseFile(val folder: String, val name: String, val modified: Long, val size: Long)
 
-    /** 同期先の全分類のファイル一覧を裏で取って返す（失敗は null） */
+    /**
+     * 同期先の全分類のファイル一覧を裏で取って返す。分類は使用量と同じ
+     * 5 分類（チート・プラグインを含む）。1 分類の一覧が取れなくても、
+     * 取れた分類分は返す（全部失敗のときだけ null）。
+     */
     fun browseFiles(context: Context, onDone: (List<BrowseFile>?) -> Unit) {
         val app = context.applicationContext
         executor.execute {
             val out = runCatching {
                 withApi(app) { api ->
                     val all = ArrayList<BrowseFile>()
-                    for (folder in SyncState.FOLDERS) {
-                        val files = api.listFiles(folder) ?: return@withApi null
+                    var anyOk = false
+                    for (folder in SyncState.FOLDERS + listOf(SyncExtra.FOLDER_CHEATS, SyncExtra.FOLDER_PLUGINS)) {
+                        val files = api.listFiles(folder) ?: continue
+                        anyOk = true
                         for ((name, rf) in files) {
                             if (!syncable(name)) continue
                             all += BrowseFile(folder, name, rf.modified, rf.size)
                         }
                     }
-                    all
+                    if (anyOk) all else null
                 }
             }.getOrNull()
             Handler(Looper.getMainLooper()).post { onDone(out) }
@@ -1789,19 +2380,33 @@ object NasSync {
             SyncLock.lock.lock()
             val ok = try {
                 runCatching {
+                    runCatching { checkBackendIdentity(app) }
                     val r = withApi(app) { api -> api.delete(folder, name) } ?: false
                     if (r) {
                         runCatching {
-                            withApi(app) { api -> api.delete(folder, SyncMeta.sidecarName(name)) }
+                            withApi(app) { api ->
+                                api.delete(folder, SyncMeta.sidecarName(name))
+                                // 履歴の控えも一緒に消す（閲覧からの削除で控えだけが
+                                // 残り、「前の版に戻す」から戻せてしまう食い違いを防ぐ）
+                                val stamps = api.listHistory(folder)?.get(name).orEmpty()
+                                for (stamp in stamps) {
+                                    val dated = "$name@$stamp"
+                                    api.delete("history/$folder", dated)
+                                    runCatching { api.delete("history/$folder", SyncMeta.sidecarName(dated)) }
+                                }
+                            }
                         }
                         SyncState.clearAgreed(app, SyncState.BACKEND_NAS, folder, name)
                         SyncMeta.clearDevice(app, SyncMeta.PROVIDER_NAS, folder, name)
                         SyncState.removeConflict(app, SyncState.BACKEND_NAS, folder, name)
+                        SyncState.clearDiverged(app, SyncState.BACKEND_NAS, folder, name)
+                        SyncState.noteRemoteDeleted(app, SyncState.BACKEND_NAS, folder, name, System.currentTimeMillis(), localSyncFile(app, folder, name))
                     }
                     r
                 }.getOrDefault(false)
             } finally { SyncLock.lock.unlock() }
             syncing.set(false)
+            SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_OP, folder, name, ok, "browse-delete")
             Handler(Looper.getMainLooper()).post { onDone(ok) }
         }
     }
@@ -1810,24 +2415,30 @@ object NasSync {
      * 端末の整理（項目31）：[device] が上げた版の控え（履歴）を消す。
      * 根拠は、控えの横の帰属サイドカー（項目31から付け始めたもの）。
      * 帰属の付いていない古い控えは、どの端末のものか分からないので消さない。
-     * いまの版そのもの（現在の共有セーブ）は対象外。戻り値は消した件数（失敗は -1）。
+     * いまの版そのもの（現在の共有セーブ）は対象外。
+     * 戻り値は (消した件数, 確認できず残した件数)。全体の失敗は (-1, 0)。
+     * 帰属を確認できない控えは「残した件数」に入れて、黙って全部消えた
+     * ように見せない。
      */
-    fun deleteDeviceHistory(context: Context, device: String, onDone: (Int) -> Unit) {
+    fun deleteDeviceHistory(context: Context, device: String, onDone: (Int, Int) -> Unit) {
         val app = context.applicationContext
         executor.execute {
             syncing.set(true)
             SyncLock.lock.lock()
-            val count = try {
+            val result = try {
                 runCatching {
+                    runCatching { checkBackendIdentity(app) }
                     val r = withApi(app) { api ->
                         var deleted = 0
+                        var skipped = 0
                         for (folder in SyncState.FOLDERS) {
-                            val history = api.listHistory(folder) ?: continue
+                            val history = api.listHistory(folder)
+                            if (history == null) { skipped++; continue }
                             for ((name, stamps) in history) {
                                 for (stamp in stamps) {
                                     val dated = "$name@$stamp"
                                     val tmp = SyncMeta.sidecarTempTarget(app, SyncMeta.PROVIDER_NAS, "history/$folder", dated)
-                                    if (!api.download("history/$folder", SyncMeta.sidecarName(dated), tmp)) { tmp.delete(); continue }
+                                    if (!api.download("history/$folder", SyncMeta.sidecarName(dated), tmp)) { tmp.delete(); skipped++; continue }
                                     val owner = SyncMeta.parseDevice(runCatching { tmp.readBytes() }.getOrDefault(ByteArray(0)))
                                     tmp.delete()
                                     if (owner != device) continue
@@ -1838,48 +2449,59 @@ object NasSync {
                                 }
                             }
                         }
-                        deleted
+                        deleted to skipped
                     }
                     if (r != null) SyncMeta.clearDeviceRecords(app, SyncMeta.PROVIDER_NAS, device)
-                    r ?: -1
-                }.getOrDefault(-1)
+                    r ?: (-1 to 0)
+                }.getOrDefault(-1 to 0)
             } finally { SyncLock.lock.unlock() }
             syncing.set(false)
-            Handler(Looper.getMainLooper()).post { onDone(count) }
+            Handler(Looper.getMainLooper()).post { onDone(result.first, result.second) }
         }
     }
 
     /**
      * ゲームごとの手動の上げ下げ（項目32。CloudSync と同じ規則）：
      * そのゲームのファイルだけを対象に、分類の切替（項目4）が切の分類は触らない。
-     * 受けるとき、未解決の競合があるファイルと、上書き保護（項目22）のファイルは
-     * 上書きしない。戻り値は移した件数（失敗は -1、対象が無ければ 0）。
+     * 戻り値は (移した件数, 失敗した件数)。全体の失敗は移した件数 -1。
+     * 上げる：成功したら競合の控えと分かれた合意も片付ける（通常の同期と
+     *   同じ後始末。控えが残ると、次回の同期で競合が再び出てしまう）。
+     * 下げる：競合の控えがあるファイルは、分かれた合意の片側だけが動いた
+     *   分（同期先だけが動いた分）だけを通常の下げで決着させ、それ以外は
+     *   触らない。端末側が同期先より新しいファイルは下げない（古い版で
+     *   上書きしない）。上書き保護（項目22）のファイルも上書きしない。
      */
-    fun syncGameNow(context: Context, store: RomStore, romName: String, upload: Boolean, onDone: (Int) -> Unit) {
+    fun syncGameNow(context: Context, store: RomStore, romName: String, upload: Boolean, onDone: (Int, Int) -> Unit) {
         val app = context.applicationContext
         executor.execute {
             syncing.set(true)
             SyncLock.lock.lock()
-            val count = try {
-                runCatching { syncGameInternal(app, store, romName, upload) }.getOrDefault(-1)
+            val result = try {
+                runCatching { syncGameInternal(app, store, romName, upload) }.getOrDefault(-1 to 0)
             } finally { SyncLock.lock.unlock() }
             syncing.set(false)
-            Handler(Looper.getMainLooper()).post { onDone(count) }
+            Handler(Looper.getMainLooper()).post { onDone(result.first, result.second) }
         }
     }
 
-    private fun syncGameInternal(context: Context, store: RomStore, romName: String, upload: Boolean): Int {
-        if (!isConfigured(context)) return -1
+    private fun syncGameInternal(context: Context, store: RomStore, romName: String, upload: Boolean): Pair<Int, Int> {
+        // いま遊んでいるゲームは触らない（手動の上げ下げでも同じ。終了後に同期される）
+        if (EmulatorActivity.runningRomName == romName) return 0 to 0
+        if (!isConfigured(context)) return -1 to 0
+        // 手動操作でも接続先の照合を先に行う（旧サーバーの記録で判断しない）
+        runCatching { checkBackendIdentity(context) }
         val ex = SyncState.Exclusion(store.saveKey(romName), GameConfig.gamePrefsName(store, romName))
         val result = withApi(context) { api ->
             var count = 0
-            var failed = false
-            // 順番は同期本体と同じ（項目28）：セーブ → 設定 → ステート
-            for (folder in listOf(SyncState.FOLDER_SAVES, SyncState.FOLDER_SETTINGS, SyncState.FOLDER_STATES)) {
+            var failed = 0
+            // 順番は同期本体と同じ（項目28）：セーブ → 設定 → ステート → チート
+            for (folder in listOf(SyncState.FOLDER_SAVES, SyncState.FOLDER_SETTINGS, SyncState.FOLDER_STATES, SyncExtra.FOLDER_CHEATS)) {
                 if (!syncCategory(context, folder)) continue
-                if (!api.ensureDir(folder)) { failed = true; continue }
+                // 同期から外されたゲームは、手動の上げ下げでも触らない（本体と同じ門番）
+                if (SyncState.isExcludedFrom(context, SyncState.BACKEND_NAS, store, romName)) continue
+                if (!api.ensureDir(folder)) { failed++; continue }
                 val remote = api.listFiles(folder)
-                if (remote == null) { failed = true; continue }
+                if (remote == null) { failed++; continue }
                 val dir = localDir(context, folder)
                 if (!dir.exists()) dir.mkdirs()
                 if (upload) {
@@ -1887,31 +2509,51 @@ object NasSync {
                         it.isFile && syncable(it.name) && SyncState.belongsToGame(folder, it.name, ex)
                     }
                     for (lf in locals) {
+                        val sentModified = lf.lastModified()
                         val r = uploadOne(context, api, folder, lf)
                         if (r) {
                             count++
-                            SyncState.setAgreed(context, SyncState.BACKEND_NAS, folder, lf.name, lf.lastModified())
+                            SyncState.setAgreed(context, SyncState.BACKEND_NAS, folder, lf.name, placedModified(sentModified))
                             pushDevice(context, api, folder, lf)
-                        } else failed = true
+                            // 後始末は通常の送信と同じ（控えと分かれた合意を残さない）
+                            SyncState.removeConflict(context, SyncState.BACKEND_NAS, folder, lf.name)
+                            SyncState.clearDiverged(context, SyncState.BACKEND_NAS, folder, lf.name)
+                        } else failed++
                     }
                 } else {
                     for ((name, rf) in remote) {
                         if (!syncable(name) || !SyncState.belongsToGame(folder, name, ex)) continue
-                        if (SyncState.hasConflict(context, SyncState.BACKEND_NAS, folder, name)) continue
                         // 上書き保護（項目22）が付いたファイルは、手動の下げでも上書きしない
                         if (SyncExtra.isProtectedFile(context, folder, name)) continue
-                        val r = download(context, api, folder, name, rf, File(dir, name))
+                        val localFile = File(dir, name)
+                        val div = SyncState.diverged(context, SyncState.BACKEND_NAS, folder, name)
+                        if (SyncState.hasConflict(context, SyncState.BACKEND_NAS, folder, name)) {
+                            // 控えがあるファイルは原則として触らない。ただし分かれた
+                            // 合意があり、同期先だけが動いた分は通常の下げで決着できる
+                            val remoteOnlyMoved = div != null && localFile.isFile &&
+                                kotlin.math.abs(rf.modified - div.second) > TOLERANCE_MS &&
+                                kotlin.math.abs(localFile.lastModified() - div.first) <= TOLERANCE_MS
+                            if (!remoteOnlyMoved) continue
+                        } else if (localFile.isFile && localFile.lastModified() > rf.modified + TOLERANCE_MS) {
+                            // 端末側が新しいファイルは下げない（古い版で上書きしない）
+                            continue
+                        }
+                        val r = download(context, api, folder, name, rf, localFile)
                         if (r) {
                             count++
                             SyncState.setAgreed(context, SyncState.BACKEND_NAS, folder, name, rf.modified)
                             fetchDevice(context, api, folder, name, remote)
-                        } else failed = true
+                            if (div != null) {
+                                SyncState.removeConflict(context, SyncState.BACKEND_NAS, folder, name)
+                                SyncState.clearDiverged(context, SyncState.BACKEND_NAS, folder, name)
+                            }
+                        } else failed++
                     }
                 }
             }
-            if (failed && count == 0) -1 else count
+            if (failed > 0 && count == 0) -1 to failed else count to failed
         }
-        return result ?: -1
+        return result ?: (-1 to 0)
     }
 
     // ---- 競合の解決と、版の履歴（項目1・項目5。CloudSync と同じ形） ----
@@ -1930,37 +2572,52 @@ object NasSync {
     }
 
     private fun resolveConflictInternal(context: Context, conflict: SyncState.Conflict, keepLocal: Boolean): Boolean {
+        runCatching { checkBackendIdentity(context) }
+        // 上書き保護（項目22）が付いたファイルは、「同期先を残す」でも
+        // 上書きしない（保護は通常の同期・手動の下げ・解決の全てで同じ。
+        // 控えは残し、保護を外してから選び直せるようにする）
+        if (!keepLocal && SyncExtra.isProtectedFile(context, conflict.folder, conflict.name)) return false
         val dir = localDir(context, conflict.folder)
-        val lf = File(dir, conflict.name).takeIf { it.isFile }
+        // プラグインの実ファイルは saveedit/<保存キー>/ の中（分類フォルダではない）
+        val localFile = if (conflict.folder == SyncExtra.FOLDER_PLUGINS) {
+            SyncExtra.pluginLocalTarget(context, conflict.name) ?: return false
+        } else File(dir, conflict.name)
+        val lf = localFile.takeIf { it.isFile }
         val result = withApi(context) { api ->
             val remote = api.listFiles(conflict.folder) ?: return@withApi false
             val rf = remote[conflict.name]
             when {
                 keepLocal && lf != null -> {
+                    val sentModified = lf.lastModified()
                     val r = uploadOne(context, api, conflict.folder, lf)
-                    if (r) SyncState.setAgreed(context, SyncState.BACKEND_NAS, conflict.folder, conflict.name, lf.lastModified())
+                    if (r) SyncState.setAgreed(context, SyncState.BACKEND_NAS, conflict.folder, conflict.name, placedModified(sentModified))
                     r
                 }
                 !keepLocal && rf != null -> {
-                    val r = download(context, api, conflict.folder, conflict.name, rf, File(dir, conflict.name))
+                    val r = download(context, api, conflict.folder, conflict.name, rf, localFile, forcePlugin = true)
                     if (r) SyncState.setAgreed(context, SyncState.BACKEND_NAS, conflict.folder, conflict.name, rf.modified)
                     r
                 }
                 // 選んだ側が消えている：残っている側へそろえる（無ければ控えを片付けるだけ）
                 lf == null && rf != null -> {
-                    val r = download(context, api, conflict.folder, conflict.name, rf, File(dir, conflict.name))
+                    val r = download(context, api, conflict.folder, conflict.name, rf, localFile, forcePlugin = true)
                     if (r) SyncState.setAgreed(context, SyncState.BACKEND_NAS, conflict.folder, conflict.name, rf.modified)
                     r
                 }
                 rf == null && lf != null -> {
+                    val sentModified = lf.lastModified()
                     val r = uploadOne(context, api, conflict.folder, lf)
-                    if (r) SyncState.setAgreed(context, SyncState.BACKEND_NAS, conflict.folder, conflict.name, lf.lastModified())
+                    if (r) SyncState.setAgreed(context, SyncState.BACKEND_NAS, conflict.folder, conflict.name, placedModified(sentModified))
                     r
                 }
                 else -> true
             }
         } ?: false
-        if (result) SyncState.removeConflict(context, SyncState.BACKEND_NAS, conflict.folder, conflict.name)
+        if (result) {
+            SyncState.removeConflict(context, SyncState.BACKEND_NAS, conflict.folder, conflict.name)
+            // 解決で正本がそろったので、分かれた合意も片付ける（F-086）
+            SyncState.clearDiverged(context, SyncState.BACKEND_NAS, conflict.folder, conflict.name)
+        }
         return result
     }
 
@@ -2027,6 +2684,7 @@ object NasSync {
                 runCatching {
                     if (!isConfigured(app)) false
                     else {
+                        runCatching { checkBackendIdentity(app) }
                         val conn = connection(app) ?: return@runCatching false
                         NasSmb.withSmbAccess(conn, "") { target, ctx ->
                             val api = newApi(app, target, ctx)
@@ -2038,12 +2696,14 @@ object NasSync {
                                 SyncState.clearDiverged(app, SyncState.BACKEND_NAS, folder, name)
                                 SyncState.removeConflict(app, SyncState.BACKEND_NAS, folder, name)
                                 SyncMeta.clearDevice(app, SyncMeta.PROVIDER_NAS, folder, name)
+                                SyncState.noteRemoteDeleted(app, SyncState.BACKEND_NAS, folder, name, System.currentTimeMillis(), localSyncFile(app, folder, name))
                             }
                             r
                         } ?: false
                     }
                 }.getOrDefault(false)
             } finally { SyncLock.lock.unlock() }
+            SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_OP, folder, name, ok, "orphan-delete")
             Handler(Looper.getMainLooper()).post { onDone(ok) }
         }
     }
@@ -2093,11 +2753,13 @@ object NasSync {
                 runCatching { restoreHistoryInternal(app, folder, name, versionId) }.getOrDefault(false)
             } finally { SyncLock.lock.unlock() }
             syncing.set(false)
+            SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_OP, folder, name, ok, "restore")
             Handler(Looper.getMainLooper()).post { onDone(ok) }
         }
     }
 
     private fun restoreHistoryInternal(context: Context, folder: String, name: String, versionId: String): Boolean {
+        runCatching { checkBackendIdentity(context) }
         val dir = localDir(context, folder)
         if (!dir.exists()) dir.mkdirs()
         val target = File(dir, name)
@@ -2109,7 +2771,7 @@ object NasSync {
             if (size >= 0 && tmp.length() != size) { tmp.delete(); return@withApi false }
             // 控えの中身は同期先の形（ステートは圧縮済みのことがある。項目17）なので、戻す前に元の形へ
             var incoming = tmp
-            if (StateZip.isPacked(tmp)) {
+            if (folder == SyncState.FOLDER_STATES && StateZip.isPacked(tmp)) {
                 val plain = File(dir, name + ".mgbatmp2")
                 if (!StateZip.unpack(tmp, plain)) { tmp.delete(); plain.delete(); return@withApi false }
                 tmp.delete()
@@ -2155,6 +2817,8 @@ object NasSync {
 
     private fun restoreAllInternal(context: Context, onProgress: ((SyncMeta.RestoreProgress) -> Unit)?): SyncMeta.RestoreResult {
         if (!isConfigured(context)) { setStatus(context, STATUS_FAILED); return SyncMeta.RestoreResult(false, 0, 0) }
+        // 手動操作でも接続先の照合を先に行う（旧サーバーの記録で判断しない）
+        runCatching { checkBackendIdentity(context) }
         val conn = connection(context) ?: run { setStatus(context, STATUS_FAILED); return SyncMeta.RestoreResult(false, 0, 0) }
         var files = 0
         var bytes = 0L
@@ -2164,7 +2828,8 @@ object NasSync {
             // 先に全分類の一覧を取り、受ける対象（分類の切替・外す指定・サイドカーを除く）を数える
             val jobs = ArrayList<Triple<String, String, SmbApi.Remote>>()
             val remotes = HashMap<String, Map<String, SmbApi.Remote>>()
-            for (folder in SyncState.FOLDERS) {
+            // 復元はチート分類も対象にする（同期の対象と同じにする。CloudSync と同じ）
+            for (folder in SyncState.FOLDERS + SyncExtra.FOLDER_CHEATS) {
                 if (!syncCategory(context, folder)) continue
                 if (!api.ensureDir(folder)) return@withSmbAccess false
                 val remote = api.listFiles(folder) ?: return@withSmbAccess false
@@ -2181,6 +2846,16 @@ object NasSync {
             for ((folder, name, rf) in jobs) {
                 val dir = localDir(context, folder)
                 if (!dir.exists()) dir.mkdirs()
+                // 端末側のほうが新しいものは、復元で押しつぶさない（CloudSync と同じ）
+                val existing = File(dir, name)
+                if (existing.isFile && existing.lastModified() > rf.modified + TOLERANCE_MS) {
+                    done++
+                    onProgress?.let { cb ->
+                        val p = SyncMeta.RestoreProgress(done, jobs.size)
+                        Handler(Looper.getMainLooper()).post { cb(p) }
+                    }
+                    continue
+                }
                 val r = download(context, api, folder, name, rf, File(dir, name))
                 done++
                 if (r) {
@@ -2196,9 +2871,9 @@ object NasSync {
             }
             allOk
         }
-        if (ok) {
-            prefs(context).edit().putLong(KEY_LAST_SYNC, System.currentTimeMillis()).putInt(KEY_STATUS, STATUS_OK).apply()
-        } else setStatus(context, STATUS_FAILED)
+        // 復元は同期ではないので、成功しても「前回の同期」の時刻と状態は
+        // 動かさない（失敗のときだけ状態へ残す。CloudSync と同じ）
+        if (!ok) setStatus(context, STATUS_FAILED)
         return SyncMeta.RestoreResult(ok, files, bytes)
     }
 
@@ -2213,6 +2888,9 @@ object NasSync {
 
         /** 直近の [upload] で、照合に失敗して送り直しが起きたかどうか（項目15。呼び出し側が記録用に読み、戻す） */
         var lastUploadResent: Boolean = false
+
+        /** 直近の [upload] / [patchBlocks] で、同期先が実際に付けた更新時刻（F-468。読み戻せなければ 0） */
+        var lastPlacedModified: Long = 0L
 
         /** 版の保持数（項目33。NasSync が設定から差し込む。既定は従来の固定値） */
         var historyKeepCount: Int = 10
@@ -2256,13 +2934,20 @@ object NasSync {
             }
         }.getOrNull()
 
-        /** フォルダを作る（あれば何もしない） */
+        /** フォルダを作る（あれば何もしない）。同名のファイルが存在する場合は
+         *  フォルダとして扱わず false（exists() だけで成功扱いにすると、その
+         *  分類が理由もなく失敗し続けるため） */
         fun ensureDir(sub: String): Boolean = runCatching {
             NasSmb.smbFile(target, ctx, childPath(sub), directory = true).use { dir ->
                 if (!dir.exists()) dir.mkdir()
-                true
+                runCatching { dir.isDirectory }.getOrDefault(false)
             }
         }.getOrDefault(false)
+
+        /** フォルダがあるかどうか（取れないときは null。一覧の失敗と「無い」を分けるため） */
+        fun dirExists(sub: String): Boolean? = runCatching {
+            NasSmb.smbFile(target, ctx, childPath(sub), directory = true).use { it.exists() }
+        }.getOrNull()
 
         /** フォルダの中のファイル一覧（名前 → 情報）。フォルダは含めない（CloudSync と同じ） */
         fun listFiles(sub: String): Map<String, Remote>? = runCatching {
@@ -2368,6 +3053,7 @@ object NasSync {
          * [replacedDevice] は、上書きされる版を上げた端末（履歴の帰属用。項目31）。
          */
         fun upload(sub: String, file: File, replacedDevice: String? = null): Boolean {
+            lastPlacedModified = 0L
             // 上書きになる版は、先に履歴へ控えを残す（項目5。新しいファイルでは何もしない。
             // 控えの失敗で同期そのものは止めない）
             val replacing = NasSmb.smbFile(target, ctx, childPath(sub, file.name), directory = false).use {
@@ -2426,6 +3112,8 @@ object NasSync {
                 }
                 val placed = runCatching { dest.exists() && dest.length() == file.length() }.getOrDefault(false)
                 if (!placed) return@runCatching false
+                // 同期先が実際に付けた更新時刻を読み戻す（F-468）
+                lastPlacedModified = runCatching { dest.lastModified() }.getOrDefault(0L)
                 rp?.edit()?.remove(key)?.apply()
                 true
             }.getOrDefault(false)
@@ -2455,6 +3143,7 @@ object NasSync {
             }
             NasSmb.smbFile(target, ctx, childPath(sub, name), directory = false).use { f ->
                 runCatching { f.setLastModified(file.lastModified()) }
+                lastPlacedModified = runCatching { f.lastModified() }.getOrDefault(0L)
             }
             true
         }.getOrDefault(false)

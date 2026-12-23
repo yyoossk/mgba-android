@@ -23,7 +23,9 @@ object SyncProgress {
         val folder: String,
         val done: Int,
         val total: Int,
-        val current: String
+        val current: String,
+        /** 列に入って開始を待っている状態（件数はまだ数えられない） */
+        val queued: Boolean = false
     )
 
     private val states = HashMap<String, State>()
@@ -34,6 +36,36 @@ object SyncProgress {
 
     @Synchronized
     fun state(backend: String): State = states[backend] ?: idle()
+
+    /** 列に入った印（実行が始まる前から「待っている」ことを出すため） */
+    @Synchronized
+    fun noteQueued(backend: String) {
+        val cur = states[backend]
+        if (cur != null && cur.running) return
+        states[backend] = State(true, "", 0, 0, "", queued = true)
+        notifyListeners()
+    }
+
+    /**
+     * 実行そのものの開始（分類の処理が始まる前：名前の付け替えなどの段でも
+     * 「同期しています」と出せるように、件数なしの実行中にする）。
+     */
+    @Synchronized
+    fun beginRun(backend: String) {
+        val cur = states[backend]
+        if (cur != null && cur.running && !cur.queued) return
+        states[backend] = State(true, "", 0, 0, "")
+        notifyListeners()
+    }
+
+    /** 試し直しの開始：前の試行の件数を引き継がず、数え直す */
+    @Synchronized
+    fun restart(backend: String) {
+        val cur = states[backend]
+        if (cur == null || !cur.running) return
+        states[backend] = State(true, "", 0, 0, "")
+        notifyListeners()
+    }
 
     /** 分類の処理の開始（対象 [total] 件）。既に走っている分類があれば件数を足す */
     @Synchronized
@@ -47,7 +79,8 @@ object SyncProgress {
         notifyListeners()
     }
 
-    /** 1 件移した（[name] はいま移した／移しているファイル名） */
+    /** 1 件処理した（[name] はいま処理したファイル名。移した・飛ばしたを問わず、
+     * そのファイルの判断が終わった時点で数える：総数は「判断の対象の件数」） */
     @Synchronized
     fun tick(backend: String, name: String) {
         val cur = states[backend] ?: return
@@ -67,6 +100,9 @@ object SyncProgress {
     fun summaryLine(context: Context, backend: String): String? {
         val s = state(backend)
         if (!s.running) return null
+        if (s.queued) return context.getString(R.string.sync_progress_waiting)
+        // 件数がまだ数えられていない段（名前の付け替えなど）では件数を出さない
+        if (s.total == 0) return context.getString(R.string.sync_progress_working)
         val remain = (s.total - s.done).coerceAtLeast(0)
         return if (s.current.isNotEmpty()) {
             context.getString(R.string.sync_progress_running, remain, s.current)

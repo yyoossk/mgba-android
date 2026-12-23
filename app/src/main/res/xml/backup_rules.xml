@@ -8,4 +8,10 @@
     <include domain="file" path="scripts/" />
     <include domain="file" path="overrides.ini" />
     <include domain="sharedpref" path="." />
+    <!-- 同期先に置いたファイルの端末名の対応表は端末ごとの記録なので、自動バックアップへ混ぜない -->
+    <exclude domain="sharedpref" path="sync_metadata.xml" />
+    <!-- 認証・接続情報は自動バックアップへ入れない（アカウントの控えは引き継いでも
+         サインインにはならず、NAS の暗号化した資格情報は鍵が端末ごとのため復号できない） -->
+    <exclude domain="sharedpref" path="cloud_drive.xml" />
+    <exclude domain="sharedpref" path="nas_credentials_secure.xml" />
 </full-backup-content>

@@ -1,6 +1,7 @@
 package com.mgba.emulator
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -63,6 +64,13 @@ object FolderSync {
 
     /** 直近の実行が失敗した理由の符号（例外ではなく経路で止まったときに doSync が残す） */
     @Volatile private var lastRunReason = ""
+
+    /** 直近の受け取りの失敗理由（符号化済み。downloadInner が段階ごとに残し、download が消費する） */
+    @Volatile private var lastTransferReason = ""
+
+    /** この実行で移した件数（同期の記録の実行行へ載せる。CloudSync・NasSync と同じ） */
+    @Volatile private var runUpCount = 0
+    @Volatile private var runDownCount = 0
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -147,9 +155,18 @@ object FolderSync {
     /** 同期先のフォルダを変える */
     @Synchronized
     fun updateDestination(context: Context, id: String, uri: Uri) {
+        val old = destinations(context).firstOrNull { it.id == id }
         saveDestinations(context, destinations(context).map {
             if (it.id == id) it.copy(uri = uri) else it
         })
+        // 同期先のフォルダが差し替わったら、旧フォルダの記録で新しいフォルダを
+        // 判断しない（合意・競合・刻印・付け替え待ち行列・更新端末の控えを空にする）
+        if (old != null && old.uri != uri) {
+            SyncState.clearBackendState(context, old.backend)
+            SyncGrace.clearDeparted(context, old.backend)
+            SyncRename.clearQueue(context, old.backend)
+            SyncMeta.clearProvider(context, old.backend)
+        }
         Folders.keep(context, uri, write = true)
     }
 
@@ -172,7 +189,16 @@ object FolderSync {
         val target = cur.firstOrNull { it.id == id } ?: return
         saveDestinations(context, cur.filterNot { it.id == id })
         SyncState.clearBackendState(context, target.backend)
+        SyncGrace.clearDeparted(context, target.backend)
+        SyncRename.clearQueue(context, target.backend)
+        SyncMeta.clearProvider(context, target.backend)
         SyncLog.clearBackend(context, target.backend)
+        // 掴んだままのフォルダ許可は解放する（残すと、消した同期先への
+        // アクセス許可が端末に残り続ける。従来の単一の同期先も同じ）
+        runCatching {
+            context.contentResolver.releasePersistableUriPermission(
+                target.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        }
     }
 
     /** 登録のある全同期先のバックエンド名（先頭＝従来の "folder"） */
@@ -307,12 +333,12 @@ object FolderSync {
         SyncState.FOLDER_SETTINGS -> "catSettings"
         SyncExtra.FOLDER_CHEATS -> "catCheats"
         SyncExtra.FOLDER_PLUGINS -> "catPlugins"
-        SyncExtra.FOLDER_SHOTS -> "catShots"
         else -> "catSettings"
     }
 
+    /** 分類の入・切。既定はセーブだけ有効で、他は無効（保存済みの値があればそちらが優先） */
     fun syncCategory(context: Context, folder: String): Boolean =
-        prefs(context).getBoolean(categoryKey(folder), true)
+        prefs(context).getBoolean(categoryKey(folder), folder == SyncState.FOLDER_SAVES)
 
     fun setSyncCategory(context: Context, folder: String, value: Boolean) =
         prefs(context).edit().putBoolean(categoryKey(folder), value).apply()
@@ -330,6 +356,43 @@ object FolderSync {
 
     fun lastSync(context: Context): Long = prefs(context).getLong(KEY_LAST_SYNC, 0L)
 
+    // ---- 時刻のずれ（F-472：フォルダ同期にも検出を持たせる。他の 2 方式と同じ作法） ----
+
+    /** 時刻のずれの判定の境（他の 2 方式と同じ 5 分） */
+    private const val SKEW_THRESHOLD_MS = 5 * 60 * 1000L
+
+    /** [destId] の同期先で最後に検出した時刻のずれ（同期先 − 端末。ミリ秒）。検出していなければ 0 */
+    fun skewMs(context: Context, destId: String): Long =
+        prefs(context).getLong("skewMs|$destId", 0L)
+
+    /** どれかの同期先で検出したずれのうち、絶対値が最大のもの（設定画面の表示用） */
+    fun skewNoticeMs(context: Context): Long {
+        var best = 0L
+        for (d in destinations(context)) {
+            val v = skewMs(context, d.id)
+            if (kotlin.math.abs(v) > kotlin.math.abs(best)) best = v
+        }
+        return best
+    }
+
+    /** 同期先の時計（探りのファイルに提供者が付けた更新時刻）と端末の時計のずれを記録する */
+    private fun noteSkew(context: Context, dest: Destination, serverMs: Long) {
+        if (serverMs <= 0L) return
+        val offset = serverMs - System.currentTimeMillis()
+        val p = prefs(context)
+        val key = "skewMs|${dest.id}"
+        if (kotlin.math.abs(offset) > SKEW_THRESHOLD_MS) {
+            val prev = p.getLong(key, 0L)
+            p.edit().putLong(key, offset).apply()
+            if (prev == 0L || kotlin.math.abs(prev - offset) > SKEW_THRESHOLD_MS) {
+                SyncLog.record(context, dest.backend, SyncLog.KIND_SKEW, "", "", false,
+                    java.util.concurrent.TimeUnit.MILLISECONDS.toMinutes(offset).toString())
+            }
+        } else if (p.getLong(key, 0L) != 0L) {
+            p.edit().remove(key).apply()
+        }
+    }
+
     fun status(context: Context): Int = prefs(context).getInt(KEY_STATUS, STATUS_NONE)
 
     private fun setStatus(context: Context, value: Int) = prefs(context).edit().putInt(KEY_STATUS, value).apply()
@@ -345,12 +408,28 @@ object FolderSync {
      */
     fun requestSync(context: Context, source: SyncMeta.Source?) {
         val app = context.applicationContext
-        if (!isConfigured(app) || !auto(app) || paused(app)) return
-        if (source != null && !timing(app).allows(source)) return
-        if (wifiOnly(app) && !SyncMeta.onWifiOrEthernet(app)) return
+        // 見送りは黙って捨てず、理由を同期の記録へ残す（同じ理由の連続は
+        // SyncLog 側で 1 件にまとめられる。失敗の知らせの引き金にはならない）。
+        // 同期先が複数あるため、記録先は先頭の同期先のバックエンドにする
+        val gateBackend = primaryBackend(app)
+        if (!isConfigured(app)) { SyncLog.noteGateSkip(app, gateBackend, SyncLog.REASON_NOT_CONFIGURED); return }
+        if (!auto(app)) { SyncLog.noteGateSkip(app, gateBackend, "autooff"); return }
+        if (paused(app)) { // この端末だけの一時停止（項目21）。手動同期は対象外
+            SyncLog.noteGateSkip(app, gateBackend, "paused"); return
+        }
         // 端末の状態での見送り（項目36）。手動同期は対象外
-        if (batteryGuard(app) && SyncMeta.batteryLow(app, batteryThreshold(app))) return
-        if (chargingOnly(app) && !SyncMeta.isCharging(app)) return
+        if (batteryGuard(app) && SyncMeta.batteryLow(app, batteryThreshold(app))) {
+            SyncLog.noteGateSkip(app, gateBackend, SyncLog.REASON_BATTERY); return
+        }
+        if (chargingOnly(app) && !SyncMeta.isCharging(app)) {
+            SyncLog.noteGateSkip(app, gateBackend, SyncLog.REASON_CHARGING); return
+        }
+        if (source != null && !timing(app).allows(source)) {
+            SyncLog.noteGateSkip(app, gateBackend, "timing"); return
+        }
+        if (wifiOnly(app) && !SyncMeta.onWifiOrEthernet(app)) {
+            SyncLog.noteGateSkip(app, gateBackend, SyncLog.REASON_WIFI); return
+        }
         enqueue(app, null)
     }
 
@@ -359,19 +438,38 @@ object FolderSync {
      * そのまま実行する（項目21の選択：手動は止めない）。
      */
     fun syncNow(context: Context, onDone: ((Boolean) -> Unit)? = null) {
-        enqueue(context.applicationContext, onDone)
+        enqueue(context.applicationContext, onDone, manual = true)
     }
 
-    private fun enqueue(app: Context, onDone: ((Boolean) -> Unit)?) {
+    private fun enqueue(app: Context, onDone: ((Boolean) -> Unit)?, manual: Boolean = false) {
         if (syncing.get() && onDone == null) return // 自動の重なりは捨てる（手動は列に入れる）
+        // 列に入った時点から進捗に出す（同期先ごと＋全体の印。開始まで無表示にしない）
+        for (b in destinationBackends(app)) SyncProgress.noteQueued(b)
+        SyncProgress.noteQueued(SyncState.BACKEND_FOLDER)
         executor.execute {
             syncing.set(true)
             SyncLock.lock.lock()
-            val ok = try { runAllDestinations(app) } finally { SyncLock.lock.unlock() }
-            syncing.set(false)
-            for (b in destinationBackends(app)) SyncProgress.finish(b)
-            SyncProgress.finish(SyncState.BACKEND_FOLDER)
-            onDone?.let { cb -> Handler(Looper.getMainLooper()).post { cb(ok) } }
+            // 実行中マーカーは同期先ごとに残す：途中でプロセスが落とされたら、
+            // 次回起動時にその同期先の「中断された実行」として記録へ残る。
+            // 開発コアの別プロセスからも同期が走るため、プロセス間の鍵も併用する
+            val runBackends = destinationBackends(app).ifEmpty { listOf(SyncState.BACKEND_FOLDER) }
+            for (b in runBackends) SyncLog.noteRunStarted(app, b)
+            var ok = false
+            try {
+                ok = try {
+                    SyncLock.withCrossProcessLock(app) { runAllDestinations(app, manual) }
+                } finally {
+                    for (b in runBackends) SyncLog.noteRunFinished(app, b)
+                    SyncLock.lock.unlock()
+                }
+            } finally {
+                // プロセス間の鍵まわりで例外が伝播した場合も、実行中印の解除・
+                // 進捗の終了・完了コールバックは必ず行う（CloudSync と同じ）
+                syncing.set(false)
+                for (b in destinationBackends(app)) SyncProgress.finish(b)
+                SyncProgress.finish(SyncState.BACKEND_FOLDER)
+                onDone?.let { cb -> Handler(Looper.getMainLooper()).post { cb(ok) } }
+            }
         }
     }
 
@@ -382,10 +480,33 @@ object FolderSync {
      * ここへ来ないので、記録が残るのは手動のときだけ）。
      * 全体の状態と最終同期時刻は、まとめて最後に更新する。
      */
-    private fun runAllDestinations(app: Context): Boolean {
+    private fun runAllDestinations(app: Context, manual: Boolean = false): Boolean {
+        // データの置き場所の移行が残っていれば先に済ませる
+        // （F-498・F-500。他の 2 方式と同じ）
+        runCatching { UserData.migrate(app) }
+        // 実行の冒頭で、端末側の同期対象フォルダに残った古い一時ファイルを掃除する
+        for (d in listOf(
+            UserData.dir(app, "saves"), UserData.dir(app, "states"),
+            UserData.dir(app, "cheats"),
+            File(app.applicationInfo.dataDir, "shared_prefs")
+        )) SyncState.cleanupStaleTemps(d)
         val registered = destinations(app)
-        val targets = registered.filter { it.enabled }
-            .mapNotNull { d -> rootOf(app, d)?.let { r -> d to r } }
+        // 初回設定（同期するものを選ぶ画面）が済んでいない同期先は保留する
+        // （画面はライブラリ表示時と設定の手動同期の前に出る。失敗としては記録しない）
+        val targets = ArrayList<Pair<Destination, DocumentFile>>()
+        for (d in registered.filter { it.enabled }
+            .filter { !SyncFirstSetup.isPending(app, it.backend) }) {
+            val r = rootOf(app, d)
+            if (r == null) {
+                // 同期先のルートが開けないことを黙って飛ばさず、その同期先の
+                // バックエンドで操作の記録へ残す（案内 UI は作らない）
+                SyncLog.record(app, d.backend, SyncLog.KIND_OP, "", "", false, "root-missing")
+            } else targets += d to r
+        }
+        if (targets.isEmpty() && registered.any { it.enabled && SyncFirstSetup.isPending(app, it.backend) }) {
+            // 開ける同期先が初回保留だけのときは、静かに終わる（最終同期時刻も動かさない）
+            return true
+        }
         if (targets.isEmpty()) {
             // 登録はあるが全部無効なら、利用者の選択どおり何もしない（失敗ではない）
             if (registered.isNotEmpty() && registered.none { it.enabled }) return true
@@ -394,11 +515,17 @@ object FolderSync {
             setStatus(app, STATUS_FAILED)
             return false
         }
-        // 名前の付け替えの検出は端末側の話なので、同期先を回る前に 1 回だけ（従来どおり）
-        runCatching { SyncRename.followRenames(app) }
-        var allOk = true
+        // 名前の付け替えの検出は端末側の話なので、同期先を回る前に 1 回だけ（従来どおり）。
+        // 失敗は握り潰さず記録へ残し、実行全体の結果にも反映する
+        var renameFollowFailed = false
+        runCatching { SyncRename.followRenames(app) }.onFailure {
+            renameFollowFailed = true
+            SyncLog.record(app, primaryBackend(app), SyncLog.KIND_RENAME, "", "follow", false, "",
+                SyncLog.encodeReason(SyncLog.REASON_ERROR, it.message ?: it.javaClass.simpleName))
+        }
+        var allOk = !renameFollowFailed
         for ((dest, rootDoc) in targets) {
-            if (!runDestWithRetry(app, dest, rootDoc)) allOk = false
+            if (!runDestWithRetry(app, dest, rootDoc, manual)) allOk = false
         }
         if (allOk) {
             prefs(app).edit().putLong(KEY_LAST_SYNC, System.currentTimeMillis())
@@ -408,10 +535,12 @@ object FolderSync {
     }
 
     /** 同期先 1 件の実行（項目16：失敗したら間を置いて最大 3 回まで試し直し、結果を記録へ残す） */
-    private fun runDestWithRetry(app: Context, dest: Destination, rootDoc: DocumentFile): Boolean {
+    private fun runDestWithRetry(app: Context, dest: Destination, rootDoc: DocumentFile, manual: Boolean = false): Boolean {
         var attempts = 0
         while (true) {
             attempts++
+            // 試し直しでは進捗の件数を引き継がず、数え直す
+            if (attempts > 1) SyncProgress.restart(dest.backend)
             var thrown: Throwable? = null
             val ok = runCatching { doSyncDest(app, dest, rootDoc) }.onFailure { thrown = it }.getOrDefault(false)
             // 追加の同期先は、記録の補足にフォルダの場所を残して見分けられるようにする
@@ -421,7 +550,10 @@ object FolderSync {
                 else -> dest.label
             }
             if (ok) {
-                SyncLog.record(app, dest.backend, SyncLog.KIND_RUN, "", "", true, detail)
+                // 実行の記録は他の 2 つと同じ形（移した件数と手動かどうかを含む）
+                SyncLog.record(app, dest.backend, SyncLog.KIND_RUN, "", "", true, detail, "", runUpCount, runDownCount, manual = manual)
+                // この同期先の初回同期が終わった印（以後は初回扱いにしない）
+                SyncFirstSetup.noteCompleted(app, dest.backend)
                 return true
             }
             // 失敗の理由も記録へ残す（CloudSync と同じ：例外の文／doSync の符号／一部の失敗）
@@ -429,14 +561,14 @@ object FolderSync {
                 SyncLog.encodeReason(SyncLog.REASON_ERROR, it.message ?: it.javaClass.simpleName)
             } ?: lastRunReason.ifEmpty { SyncLog.REASON_PARTIAL }
             if (attempts >= 3 || rootOf(app, dest) == null) {
-                SyncLog.record(app, dest.backend, SyncLog.KIND_RUN, "", "", false, detail, reason)
+                SyncLog.record(app, dest.backend, SyncLog.KIND_RUN, "", "", false, detail, reason, manual = manual)
                 return false
             }
             try {
                 Thread.sleep(if (attempts <= 1) 10_000L else 30_000L)
             } catch (e: InterruptedException) {
                 Thread.currentThread().interrupt()
-                SyncLog.record(app, dest.backend, SyncLog.KIND_RUN, "", "", false, detail, reason)
+                SyncLog.record(app, dest.backend, SyncLog.KIND_RUN, "", "", false, detail, reason, manual = manual)
                 return false
             }
         }
@@ -447,34 +579,75 @@ object FolderSync {
     /** 同期先 1 件分の同期本体。規則は従来の単一の同期先のときと全く同じ */
     private fun doSyncDest(context: Context, dest: Destination, rootDoc: DocumentFile): Boolean {
         lastRunReason = ""
+        runUpCount = 0
+        runDownCount = 0
+        // 実行が始まったこと自体を進捗に出す（分類の処理が始まる前でも無表示にしない）
+        SyncProgress.beginRun(dest.backend)
         val api = SafApi(context, rootDoc, dest.backend)
+        // 時刻のずれの検出（F-472：フォルダ同期だけ検出が無かった。NAS と
+        // 同じ作法で、同期先ルートへ探りのファイルを作って時刻を読む）
+        runCatching { api.clockProbe()?.let { noteSkew(context, dest, it) } }
+        // 名前の付け替えまわりの段（項目43）：失敗は握り潰さず、記録へ残して
+        // この同期先の実行の失敗に反映する（CloudSync の renameStage と同じ形）
+        var renameFailed = false
+        fun renameStage(name: String, block: () -> Unit) {
+            runCatching(block).onFailure {
+                renameFailed = true
+                SyncLog.record(context, dest.backend, SyncLog.KIND_RENAME, "", name, false, "",
+                    SyncLog.encodeReason(SyncLog.REASON_ERROR, it.message ?: it.javaClass.simpleName))
+            }
+        }
         // 同期先の付け替え（項目43）：積まれていた分を分類の同期より先に済ませる
         // （端末側の付け替え検出は runAllDestinations で 1 回だけ済ませてある）
-        runCatching { applyRemoteRenames(context, api) }
+        renameStage("remote") { applyRemoteRenames(context, api) }
         // 名前変更の記録（別の端末への伝達）。付け替えの後に読み書きする
-        runCatching { syncRenameNotices(context, api) }
+        renameStage("notices") { syncRenameNotices(context, api) }
+        // この実行がこの同期先の初回同期か（初回だけの同時刻の扱いに使う）
+        val firstSync = !SyncFirstSetup.hasCompleted(context, dest.backend)
         var ok = true
+        // 分類の中で例外が出ても、残りの分類は続ける（1 分類の失敗で後段が
+        // 全て飛ぶと、直せる分類まで止まってしまうため）。失敗した分類名は
+        // 実行の失敗理由に残す（CloudSync の cat と同じ形）
+        val failedCats = ArrayList<String>()
+        fun cat(name: String, block: () -> Boolean): Boolean =
+            runCatching(block).getOrElse { failedCats += name; false }
+        // 実行中に一時停止が入ったら、分類の区切りで止める（失敗にはしない。
+        // CloudSync・NasSync の checkStop と同じ。F-300 のフォルダ分）
+        var stopped = false
+        fun checkStop() { if (paused(context)) stopped = true }
         // 転送の順番（項目28）：セーブ → ゲームごとの設定 → ステートの順（他と同じ）
-        if (syncCategory(context, SyncState.FOLDER_SAVES)) {
-            ok = syncDir(context, api, SyncState.FOLDER_SAVES, UserData.dir(context, "saves")) && ok
+        if (!stopped && syncCategory(context, SyncState.FOLDER_SAVES)) {
+            ok = cat(SyncState.FOLDER_SAVES) { syncDir(context, api, SyncState.FOLDER_SAVES, UserData.dir(context, "saves"), firstSync = firstSync) } && ok
         }
-        if (syncCategory(context, SyncState.FOLDER_SETTINGS)) {
+        checkStop()
+        if (!stopped && syncCategory(context, SyncState.FOLDER_SETTINGS)) {
             val prefsDir = File(context.applicationInfo.dataDir, "shared_prefs")
-            ok = syncDir(context, api, SyncState.FOLDER_SETTINGS, prefsDir) {
+            ok = cat(SyncState.FOLDER_SETTINGS) { syncDir(context, api, SyncState.FOLDER_SETTINGS, prefsDir, firstSync = firstSync) {
                 it.name.startsWith("game_") && it.name.endsWith(".xml")
-            } && ok
+            } } && ok
         }
-        if (syncCategory(context, SyncState.FOLDER_STATES)) {
-            ok = syncDir(context, api, SyncState.FOLDER_STATES, UserData.dir(context, "states")) && ok
+        checkStop()
+        if (!stopped && syncCategory(context, SyncState.FOLDER_STATES)) {
+            ok = cat(SyncState.FOLDER_STATES) { syncDir(context, api, SyncState.FOLDER_STATES, UserData.dir(context, "states"), firstSync = firstSync) } && ok
         }
-        if (syncCategory(context, SyncExtra.FOLDER_CHEATS)) {
-            ok = syncDir(context, api, SyncExtra.FOLDER_CHEATS, UserData.dir(context, "cheats")) && ok
+        checkStop()
+        if (!stopped && syncCategory(context, SyncExtra.FOLDER_CHEATS)) {
+            // チート分類の対象は .cheats の形だけに絞る（F-127）
+            ok = cat(SyncExtra.FOLDER_CHEATS) { syncDir(context, api, SyncExtra.FOLDER_CHEATS, UserData.dir(context, "cheats"), firstSync = firstSync) {
+                it.name.endsWith(".cheats") && syncable(it.name)
+            } } && ok
         }
-        if (syncCategory(context, SyncExtra.FOLDER_PLUGINS)) {
-            ok = syncPlugins(context, api) && ok
+        checkStop()
+        if (!stopped && syncCategory(context, SyncExtra.FOLDER_PLUGINS)) {
+            ok = cat(SyncExtra.FOLDER_PLUGINS) { syncPlugins(context, api, firstSync) } && ok
         }
-        if (syncCategory(context, SyncExtra.FOLDER_SHOTS)) {
-            ok = syncShots(context, api) && ok
+        if (renameFailed) ok = false
+        // 名前変更の段だけが失敗したときも、実行の記録に理由の文を残す
+        if (renameFailed && lastRunReason.isEmpty()) {
+            lastRunReason = SyncLog.encodeReason(SyncLog.REASON_PARTIAL, "rename")
+        }
+        if (!ok && failedCats.isNotEmpty() && lastRunReason.isEmpty()) {
+            lastRunReason = SyncLog.encodeReason(SyncLog.REASON_PARTIAL, "categories:" + failedCats.joinToString(","))
         }
         // 状態と最終同期時刻は、全同期先を通した結果として呼び出し側が更新する
         return ok
@@ -564,63 +737,155 @@ object FolderSync {
         val readDir = File(context.cacheDir, "renameledger").apply { mkdirs() }
         val remote = api.listFiles(SyncRename.LEDGER_FOLDER) ?: emptyMap()
         val found = ArrayList<SyncRename.Notice>()
-        for ((name, _) in remote) {
+        val unreadable = ArrayList<String>()
+        val seenIds = HashSet<String>()
+        // 適用済みの記録は読み直さない（F-461。他の 2 方式と同じ）
+        val stubs = ArrayList<SyncRename.Notice>()
+        val skipped = HashSet<String>()
+        for ((name, rf) in remote) {
             if (!name.endsWith(SyncRename.LEDGER_SUFFIX)) continue
+            val idFromName = name.removeSuffix(SyncRename.LEDGER_SUFFIX)
+            if (idFromName.isNotEmpty() && SyncRename.isNoticeApplied(context, idFromName)) {
+                if (seenIds.add(idFromName)) {
+                    stubs += SyncRename.Notice(idFromName, "", "", "", "", rf.modified)
+                    skipped += idFromName
+                }
+                continue
+            }
             val tmp = File(readDir, "notice.json")
-            if (api.download(SyncRename.LEDGER_FOLDER, name, tmp)) {
-                SyncRename.noticeFromJson(runCatching { tmp.readText() }.getOrDefault(""))?.let { found += it }
+            if (!api.download(SyncRename.LEDGER_FOLDER, name, tmp)) continue
+            val parsed = SyncRename.noticeFromJson(runCatching { tmp.readText() }.getOrDefault(""))
+            if (parsed == null) {
+                unreadable += name
+                SyncRename.recordLedgerIssue(context, backend, name, "ledgerunreadable")
+            } else if (seenIds.add(parsed.id)) {
+                found += parsed
             }
         }
-        for (n in found) {
-            if (SyncRename.isNoticeApplied(context, n.id)) continue
-            if (SyncRename.followNotice(context, n)) SyncRename.markNoticeApplied(context, n.id)
-        }
+        // 適用（時刻順・連鎖の後回し・分かれた名前の記録は共通処理に寄せる）
+        SyncRename.applyNotices(context, backend, found)
         val mine = SyncRename.pendingNotices(context, backend)
         if (mine.isNotEmpty() && api.ensureDir(SyncRename.LEDGER_FOLDER)) {
             val sent = ArrayList<String>()
             for (n in mine) {
                 val fileName = SyncRename.noticeFileName(n)
-                if (fileName in remote) { sent += n.id; continue }
+                if (fileName in remote) {
+                    // 同名のファイルは、中身が一致するときだけ送信済みとする
+                    // （読み直しを省いた適用済み分は送信済みとして扱う）
+                    if (n in found || n.id in skipped) { sent += n.id; continue }
+                    if (fileName in unreadable) continue // 掃除で消えるので送り直しは次回
+                    SyncRename.recordLedgerIssue(context, backend, fileName, "ledgerconflict")
+                    continue
+                }
                 val f = File(readDir, fileName)
                 runCatching { f.writeText(SyncRename.noticeToJson(n)) }
                 if (api.upload(SyncRename.LEDGER_FOLDER, f)) sent += n.id
             }
             if (sent.isNotEmpty()) SyncRename.clearNotices(context, backend, sent)
         }
-        for (n in SyncRename.ledgerOverflow(found)) {
-            runCatching { api.delete(SyncRename.LEDGER_FOLDER, SyncRename.noticeFileName(n)) }
+        // 掃除：読めないファイルは消し、上限を超えた記録は年齢条件つきで落とす
+        // （読み直しを省いた分も件数に含める）
+        val (dropNotices, dropFiles) = SyncRename.ledgerCleanup(found + stubs, unreadable.distinct())
+        for (name in dropFiles) {
+            if (!api.delete(SyncRename.LEDGER_FOLDER, name)) {
+                SyncRename.recordLedgerIssue(context, backend, name, "ledgerdeletefailed")
+            }
+        }
+        for (n in dropNotices) {
+            val name = SyncRename.noticeFileName(n)
+            if (!api.delete(SyncRename.LEDGER_FOLDER, name)) {
+                SyncRename.recordLedgerIssue(context, backend, name, "ledgerdeletefailed")
+            }
         }
     }
 
     /** 同期から外す名前（予備や一時ファイルと、端末名のサイドカー） */
-    private fun syncable(name: String) = !name.endsWith(".beforesync") && !name.endsWith(".mgbatmp") && !SyncMeta.isSidecar(name)
+    private fun syncable(name: String) = !name.startsWith(".") && !SyncState.isTempName(name) && !name.endsWith(".ssresume") && !SyncMeta.isSidecar(name)
+
+    /** 分類フォルダの同一性マーカーの名前（NasSync と同じ） */
+    private val FOLDER_ID_MARKER = ".mgba-folder-id"
+
+    /**
+     * 分類フォルダへ同一性マーカーを置く（フォルダが作り直された検出用）。
+     * 置けたかどうかを返す：置けなかった場合は「マーカーが無い」ことが
+     * フォルダの作り直しを意味しないため、呼び出し側は記録を消さない。
+     */
+    private fun writeFolderMarker(context: Context, api: SafApi, folderName: String): Boolean {
+        return runCatching {
+            val tmp = File(context.cacheDir, FOLDER_ID_MARKER)
+            tmp.writeText(java.util.UUID.randomUUID().toString())
+            val ok = api.upload(folderName, tmp)
+            tmp.delete()
+            ok
+        }.getOrDefault(false)
+    }
 
     private fun syncDir(
         context: Context,
         api: SafApi,
         folderName: String,
         localDir: File,
+        firstSync: Boolean = false,
         filter: (File) -> Boolean = { syncable(it.name) }
     ): Boolean {
         if (!localDir.exists()) localDir.mkdirs()
         if (!api.ensureDir(folderName)) return false
         val remote = api.listFiles(folderName) ?: return false
+        // 分類フォルダが作り直されていたら（マーカーが無く、その分類の記録が
+        // 残っている）、その分類の記録を空にしてから判断する（CloudSync と同じ）。
+        // マーカーを置けなかった場合は作り直しと断定できないため、記録は
+        // 消さずに次回へ持ち越す（置けないたびに記録が消える劣化を防ぐ）
+        if (FOLDER_ID_MARKER !in remote) {
+            val hadRecords = SyncState.hasFolderRecords(context, api.backend, folderName)
+            val marked = writeFolderMarker(context, api, folderName)
+            if (hadRecords && marked) {
+                SyncState.clearFolderRecords(context, api.backend, folderName)
+                SyncMeta.clearProviderFolder(context, api.backend, folderName)
+            }
+        }
         val locals = (localDir.listFiles() ?: emptyArray()).filter { it.isFile && filter(it) }
         val localByName = locals.associateBy { it.name }
+        // 大文字小文字だけが違う名前の組は、区別しないファイルシステムでは
+        // 片方が潰れるため、どちらも触らない（CloudSync と同じ。記録へ残す）
+        val caseDupes = SyncState.caseDuplicateNames(remote.keys + localByName.keys)
         SyncProgress.begin(api.backend, folderName, remote.size + localByName.keys.count { it !in remote })
         var ok = true
         for ((name, rf) in remote) {
+            // 1 ファイルの例外で分類の残りが飛ばないように包む（CloudSync の syncDir と同じ形）
+            try {
             if (!syncable(name)) continue
+            // その分類のファイルの形をしていない遠隔名は扱わない（CloudSync と同じ）
+            if (!SyncState.remoteNameFits(folderName, name)) continue
+            if (name in caseDupes) {
+                val last = SyncLog.entries(context, api.backend)
+                    .firstOrNull { it.folder == folderName && it.name == name }
+                if (last == null || last.detail != "caseduplicate") {
+                    SyncLog.record(context, api.backend, SyncLog.KIND_OP, folderName, name, false, "caseduplicate")
+                }
+                continue
+            }
             if (SyncState.isExcludedFile(context, api.backend, folderName, name)) continue
+            // いま遊んでいるゲームのセーブ・ステートは触らない（終了後に同期される）
+            if (SyncState.isPlayingFile(context, folderName, name)) continue
             val lf = localByName[name]
             val agreed = SyncState.agreed(context, api.backend, folderName, name)
             val div = SyncState.diverged(context, api.backend, folderName, name)
+            // 「新しい方を残す」のとき競合が時刻比べで片方へ寄る印（F-098。他と同じ）
+            val newerConflict = lf != null && conflictPolicy(context) == SyncMeta.ConflictPolicy.NEWER &&
+                ((agreed != null && SyncState.bothChanged(lf.lastModified(), rf.modified, agreed)) ||
+                    (div != null && abs(lf.lastModified() - div.first) > TOLERANCE_MS &&
+                        abs(rf.modified - div.second) > TOLERANCE_MS))
             when {
                 lf == null -> {
                     // 消したゲームの猶予（項目45）：猶予の間は触らず、過ぎていたら消す
                     val grace = SyncGrace.gate(context, api.backend, folderName, name)
                     if (grace == SyncGrace.HOLD) continue
                     if (grace == SyncGrace.EXPIRED) {
+                        // 競合の控えがある・上書き保護の対象・合意から同期先が
+                        // 変わっている・合意が無い場合は消さない（CloudSync と同じ）
+                        if (SyncState.hasConflict(context, api.backend, folderName, name)) continue
+                        if (SyncExtra.isProtectedFile(context, folderName, name)) continue
+                        if (agreed == null || abs(rf.modified - agreed) > TOLERANCE_MS) continue
                         val r = api.delete(folderName, name)
                         if (r) {
                             runCatching { api.delete(folderName, SyncMeta.sidecarName(name)) }
@@ -634,7 +899,9 @@ object FolderSync {
                     if (SyncState.hasConflict(context, api.backend, folderName, name)) continue
                     // 削除の伝播（項目12）：合意時刻の版がそのまま残っている場合だけ、
                     // この端末で消したとみなしてフォルダ側も消す
-                    if (propagateDeletes(context) && agreed != null && abs(rf.modified - agreed) <= TOLERANCE_MS) {
+                    if (propagateDeletes(context) && agreed != null && abs(rf.modified - agreed) <= TOLERANCE_MS &&
+                        !SyncExtra.isProtectedFile(context, folderName, name)
+                    ) {
                         val r = api.delete(folderName, name)
                         if (r) {
                             runCatching { api.delete(folderName, SyncMeta.sidecarName(name)) }
@@ -694,27 +961,56 @@ object FolderSync {
                         SyncState.setAgreed(context, api.backend, folderName, name, rf.modified)
                         SyncState.removeConflict(context, api.backend, folderName, name)
                         SyncState.clearDiverged(context, api.backend, folderName, name)
+                        if (newerConflict) SyncLog.record(context, api.backend, SyncLog.KIND_OP, folderName, name, true, "conflict-newer:remote")
                     }
                     ok = r && ok
                 }
                 lf.lastModified() > rf.modified + TOLERANCE_MS -> {
                     val r = uploadAligned(context, api, folderName, name, lf)
+                    if (r && newerConflict) SyncLog.record(context, api.backend, SyncLog.KIND_OP, folderName, name, true, "conflict-newer:local")
                     ok = r && ok
                 }
+                // 合意記録が無いファイル（初回同期・記録が失われた後の再同期）は、
+                // 時刻がほぼ同じでも中身が違うものを黙って同期済みにせず、競合と
+                // して残す（後で選べるように。CloudSync と同じ）
+                agreed == null &&
+                    conflictPolicy(context) != SyncMeta.ConflictPolicy.NEWER &&
+                    firstSyncContentDiffers(context, api, folderName, name, lf, rf) -> {
+                    if (!handleConflict(context, api, folderName, name, lf, rf, localDir, remote)) ok = false
+                }
                 else -> {
+                    if (newerConflict) SyncLog.record(context, api.backend, SyncLog.KIND_OP, folderName, name, true, "conflict-newer:sametime")
                     if (agreed == null) SyncState.setAgreed(context, api.backend, folderName, name, lf.lastModified())
                     fetchDevice(context, api, folderName, name, remote)
                     SyncState.removeConflict(context, api.backend, folderName, name)
                     SyncState.clearDiverged(context, api.backend, folderName, name)
                 }
             }
+            } catch (e: Throwable) {
+                ok = false
+                SyncLog.record(context, api.backend, SyncLog.KIND_OP, folderName, name, false, "file-error",
+                    SyncLog.encodeReason(SyncLog.REASON_ERROR, e.message ?: e.javaClass.simpleName))
+            }
+            // 進捗は「処理した件数」で数える（他の 2 つと同じ）
+            SyncProgress.tick(api.backend, name)
         }
         for ((name, lf) in localByName) {
+            try {
             if (name in remote) continue
+            if (name in caseDupes) continue
             if (SyncState.isExcludedFile(context, api.backend, folderName, name)) continue
+            if (SyncState.isPlayingFile(context, folderName, name)) continue
+            // 同期先で消したファイルは、端末側がそれから変わっていないうちは上げ直さない
+            if (SyncState.remoteDeletedBlocks(context, api.backend, folderName, name, lf)) continue
             if (SyncState.hasConflict(context, api.backend, folderName, name)) continue
             val r = uploadAligned(context, api, folderName, name, lf)
             ok = r && ok
+            } catch (e: Throwable) {
+                ok = false
+                SyncLog.record(context, api.backend, SyncLog.KIND_OP, folderName, name, false, "file-error",
+                    SyncLog.encodeReason(SyncLog.REASON_ERROR, e.message ?: e.javaClass.simpleName))
+            }
+            if (name !in remote) SyncProgress.tick(api.backend, name)
         }
         return ok
     }
@@ -727,7 +1023,9 @@ object FolderSync {
     private fun uploadAligned(context: Context, api: SafApi, folderName: String, name: String, lf: File): Boolean {
         val r = uploadOne(context, api, folderName, lf)
         if (r) {
-            val stored = api.listFiles(folderName)?.get(name)
+            // 同期先の実時刻は単一ファイルの照会で取る（F-464：分類全体の
+            // 一覧し直しは、送信のたびに全件走査になっていた）
+            val stored = api.stat(folderName, name)
             if (stored != null) {
                 lf.setLastModified(stored.modified)
                 SyncState.setAgreed(context, api.backend, folderName, name, stored.modified)
@@ -760,6 +1058,13 @@ object FolderSync {
         }
         // POPUP のときと、両方残すのに失敗したときは、勝手にどちらかを
         // 潰さず、控えを残して利用者の選択を待つ
+        // 競合の検出自体を記録へ残す（POPUP の競合も記録画面で追える
+        // ように。同じ競合で繰り返し呼ばれるため重複は抑える。F-096）
+        val lastConflictLog = SyncLog.entries(context, api.backend)
+            .firstOrNull { it.folder == folderName && it.name == name }
+        if (lastConflictLog == null || lastConflictLog.detail != "conflict") {
+            SyncLog.record(context, api.backend, SyncLog.KIND_OP, folderName, name, true, "conflict")
+        }
         SyncState.addConflict(context, SyncState.Conflict(
             api.backend, folderName, name,
             lf.lastModified(), rf.modified, null, rf.size,
@@ -776,10 +1081,25 @@ object FolderSync {
      */
     private fun keepBoth(context: Context, api: SafApi, folderName: String, name: String, lf: File, rf: SafApi.Remote, localDir: File, remote: Map<String, SafApi.Remote>): Boolean {
         val remoteDevice = SyncMeta.deviceFor(context, api.backend, folderName, name)
-        val localCopyName = SyncState.conflictCopyName(name, remoteDevice ?: "remote", rf.modified) { candidate ->
-            File(localDir, candidate).exists() || candidate in remote
+        // 競合コピー自体は「両方残す」の対象にしない（コピーから次の世代の
+        // コピーが生えないように。選択ポップアップ側で解決する。F-091）
+        if (SyncState.conflictBaseName(name) != name) return false
+        // 前回のやり直しでは、既にそろっている側のコピーを作り直さない（F-094）
+        val localBase = SyncState.conflictCopyBaseName(name, remoteDevice ?: "remote", rf.modified)
+        val localBaseFile = File(localDir, localBase)
+        if (!(localBaseFile.isFile && kotlin.math.abs(localBaseFile.lastModified() - rf.modified) <= TOLERANCE_MS)) {
+            val localCopyName = SyncState.conflictCopyName(name, remoteDevice ?: "remote", rf.modified) { candidate ->
+                File(localDir, candidate).exists() || candidate in remote
+            }
+            if (!downloadInner(api, folderName, name, rf, File(localDir, localCopyName))) return false
         }
-        if (!downloadInner(api, folderName, name, rf, File(localDir, localCopyName))) return false
+        // 同期先側も同じ（F-094。ステートは圧縮形のため長さでは確かめない）
+        val remoteBase = SyncState.conflictCopyBaseName(name, SyncMeta.deviceName(context), lf.lastModified())
+        val remoteExisting = remote[remoteBase]
+        if (remoteExisting != null && folderName != SyncState.FOLDER_STATES && remoteExisting.size == lf.length()) {
+            SyncLog.record(context, api.backend, SyncLog.KIND_BOTH, folderName, name, true)
+            return true
+        }
         val remoteCopyName = SyncState.conflictCopyName(name, SyncMeta.deviceName(context), lf.lastModified()) { candidate ->
             candidate in remote || File(localDir, candidate).exists()
         }
@@ -804,54 +1124,208 @@ object FolderSync {
     }
 
     /** フォルダ側から受ける（結果は同期の記録へ残す。項目13） */
-    private fun download(context: Context, api: SafApi, folderName: String, name: String, rf: SafApi.Remote, target: File, remote: Map<String, SafApi.Remote>): Boolean {
-        SyncProgress.tick(api.backend, name)
-        val r = downloadInner(api, folderName, name, rf, target)
-        if (r) fetchDevice(context, api, folderName, name, remote)
-        SyncLog.record(context, api.backend, SyncLog.KIND_DOWN, folderName, name, r)
+    private fun download(context: Context, api: SafApi, folderName: String, name: String, rf: SafApi.Remote, target: File, remote: Map<String, SafApi.Remote>, forcePlugin: Boolean = false): Boolean {
+        // 進捗の件数は、呼び出し側の分類ループが「処理したファイル」として数える
+        // プラグインは、受けてから検証・定義比べを行い、採用しないものは戻す（CloudSync と同じ）
+        val isPlugin = folderName == SyncExtra.FOLDER_PLUGINS && !forcePlugin
+        val localFp = if (isPlugin && target.isFile) SyncExtra.pluginFingerprintOf(target) else null
+        val localMtime = if (isPlugin) target.lastModified() else 0L
+        // ゲーム別設定の受け取り：端末固有の値はこの端末のものを残すため、
+        // 上書き前の端末側の内容を控えておく（CloudSync と同じ）
+        val isSettingsXml = folderName == SyncState.FOLDER_SETTINGS &&
+            name.startsWith("game_") && name.endsWith(".xml") && !name.contains(".conflict-")
+        val prevSettingsBytes = if (isSettingsXml && target.isFile) {
+            runCatching { target.readBytes() }.getOrNull()
+        } else null
+        var r = downloadInner(api, folderName, name, rf, target)
+        // 失敗の理由（downloadInner が段階ごとに残す。取れなければ段階名で残す）
+        val failReason = if (r) "" else lastTransferReason.ifEmpty {
+            SyncLog.encodeReason(SyncLog.REASON_ERROR, "download")
+        }
+        lastTransferReason = ""
+        if (r && isPlugin) {
+            when (SyncExtra.judgePluginDownload(context, target, localFp, conflictPolicy(context) == SyncMeta.ConflictPolicy.NEWER)) {
+                SyncExtra.PluginAccept.ACCEPT -> {}
+                SyncExtra.PluginAccept.REJECT -> {
+                    SyncExtra.rollbackPluginDownload(target, localMtime)
+                    r = false
+                }
+                SyncExtra.PluginAccept.CONFLICT -> {
+                    SyncExtra.rollbackPluginDownload(target, localMtime)
+                    SyncState.addConflict(context, SyncState.Conflict(
+                        api.backend, folderName, name,
+                        localMtime, rf.modified, null, rf.size,
+                        SyncMeta.deviceFor(context, api.backend, folderName, name), target.length()))
+                    r = false
+                }
+            }
+        }
+        if (r && isSettingsXml) {
+            // 端末固有キーを端末側の値へ戻し、時刻はフォルダ側に合わせ直す
+            // （提供者が時刻を返さない場合は合わせ直さない。downloadInner と同じ）
+            SyncState.mergeSettingsDownload(target, prevSettingsBytes)
+            if (rf.modified > 0L) target.setLastModified(rf.modified)
+        }
+        if (r) {
+            fetchDevice(context, api, folderName, name, remote)
+            runDownCount++
+        }
+        SyncLog.record(context, api.backend, SyncLog.KIND_DOWN, folderName, name, r, "", failReason)
         return r
     }
 
     /** 受け取りの実体（NAS と同じ：長さの照合、圧縮済みステートの展開、.beforesync の予備） */
     private fun downloadInner(api: SafApi, folderName: String, name: String, rf: SafApi.Remote, target: File): Boolean {
         target.parentFile?.mkdirs()
+        // 端末側の空き確認（F-458。他の 2 方式と同じ）
+        if (rf.size > 0) {
+            val parent = target.parentFile
+            val free = if (parent == null) Long.MAX_VALUE else runCatching {
+                android.os.StatFs(parent.path).availableBytes
+            }.getOrDefault(Long.MAX_VALUE)
+            if (rf.size > free) {
+                lastTransferReason = SyncLog.encodeReason(SyncLog.REASON_ERROR, "space")
+                return false
+            }
+        }
         val tmp = File(target.parentFile, target.name + ".mgbatmp")
-        if (!api.download(folderName, name, tmp)) { tmp.delete(); return false }
-        if (rf.size >= 0 && tmp.length() != rf.size) { tmp.delete(); return false }
+        if (!api.download(folderName, name, tmp)) {
+            lastTransferReason = SyncLog.encodeReason(SyncLog.REASON_ERROR, "download")
+            tmp.delete(); return false
+        }
+        if (rf.size >= 0 && tmp.length() != rf.size) {
+            lastTransferReason = SyncLog.encodeReason(SyncLog.REASON_ERROR, "size")
+            tmp.delete(); return false
+        }
+        // 中身の照合（F-467。NAS と同じ：もう 1 回受けた版とハッシュで照らす。
+        // 合わなければ 1 回だけ受け直し、それでも合わなければ置かない）
+        if (!verifyDownloaded(api, folderName, name, tmp)) {
+            tmp.delete()
+            if (!api.download(folderName, name, tmp)) {
+                lastTransferReason = SyncLog.encodeReason(SyncLog.REASON_ERROR, "download")
+                tmp.delete(); return false
+            }
+            if (rf.size >= 0 && tmp.length() != rf.size) {
+                lastTransferReason = SyncLog.encodeReason(SyncLog.REASON_ERROR, "size")
+                tmp.delete(); return false
+            }
+            if (!verifyDownloaded(api, folderName, name, tmp)) {
+                lastTransferReason = SyncLog.encodeReason(SyncLog.REASON_ERROR, "verify")
+                tmp.delete(); return false
+            }
+        }
         var incoming = tmp
-        if (StateZip.isPacked(tmp)) {
+        // 展開はステート分類だけ（圧縮形で送られるのはステートだけ。他の分類で
+        // 目印バイトから始まる正規ファイルを壊れた圧縮形と誤認しないため）
+        if (folderName == SyncState.FOLDER_STATES && StateZip.isPacked(tmp)) {
             val plain = File(target.parentFile, target.name + ".mgbatmp2")
-            if (!StateZip.unpack(tmp, plain)) { tmp.delete(); plain.delete(); return false }
+            if (!StateZip.unpack(tmp, plain)) {
+                // 展開できない版は理由を残す（黙って失敗を繰り返さない）
+                lastTransferReason = SyncLog.encodeReason(SyncLog.REASON_PACKED_BROKEN)
+                tmp.delete(); plain.delete(); return false
+            }
             tmp.delete()
             incoming = plain
         }
-        if (target.exists()) runCatching { target.copyTo(File(target.parentFile, target.name + ".beforesync"), overwrite = true) }
+        // 初期化形のセーブは、実データのある端末側を押しつぶさない（CloudSync と同じ）
+        if (folderName == SyncState.FOLDER_SAVES && target.exists() &&
+            (target.name.endsWith(".sav") || target.name.endsWith(".srm")) &&
+            runCatching { SaveConvert.looksEmpty(incoming.readBytes()) }.getOrDefault(false) &&
+            runCatching { target.length() > 0 && !SaveConvert.looksEmpty(target.readBytes()) }.getOrDefault(false)
+        ) { incoming.delete(); return false }
+        // 予備（.beforesync）が作れない場合は受け取りを進めない（予備なしで
+        // 端末側の唯一の写しを上書きしないため。F-255）
+        if (target.exists() && !runCatching { target.copyTo(File(target.parentFile, target.name + ".beforesync"), overwrite = true); true }.getOrDefault(false)) {
+            lastTransferReason = SyncLog.encodeReason(SyncLog.REASON_ERROR, "backup")
+            incoming.delete(); return false
+        }
         val moved = runCatching {
             if (incoming.renameTo(target)) true
             else { incoming.copyTo(target, overwrite = true); incoming.delete(); true }
         }.getOrDefault(false)
-        if (!moved) { incoming.delete(); return false }
-        target.setLastModified(rf.modified)
+        if (!moved) {
+            lastTransferReason = SyncLog.encodeReason(SyncLog.REASON_ERROR, "place")
+            incoming.delete(); return false
+        }
+        // 提供者が時刻を返さない（rf.modified が 0）場合は、合わせる材料が
+        // 無いため、時刻合わせの成否で転送を失敗にしない（F-009 のフォルダ
+        // 同期への適用。NAS の F-006 門番と同じ考え方）。中身は長さと
+        // ハッシュで照合済みで、端末側の時刻は置いた時点のまま残る
+        if (rf.modified > 0L) {
+            target.setLastModified(rf.modified)
+            // 時刻を合わせられなかった場合は成功として返さない：合意時刻が
+            // 実物の時刻と違うまま記録されると、次回に誤った新旧で判断される
+            // （F-009）。中身は既に同期先の版になっているため、次回は時刻の
+            // 違いで再判定される
+            if (kotlin.math.abs(target.lastModified() - rf.modified) > TOLERANCE_MS) {
+                lastTransferReason = SyncLog.encodeReason(SyncLog.REASON_ERROR, "settime")
+                return false
+            }
+        }
         return true
     }
 
     /** 送信 1 件分（項目13・項目17。ステートは圧縮した一時ファイルを送る） */
     private fun uploadOne(context: Context, api: SafApi, folderName: String, lf: File): Boolean {
-        SyncProgress.tick(api.backend, lf.name)
         val packed = if (folderName == SyncState.FOLDER_STATES && StateZip.isStateName(lf.name)) {
             StateZip.packToTemp(context, lf)
         } else null
-        val r = api.upload(folderName, packed ?: lf)
+        val stored = packed ?: lf
+        var r = api.upload(folderName, stored)
+        // 中身の照合（F-467。NAS と同じ：送った版を読み戻してハッシュで照らす）
+        if (r && !verifyRemoteCopy(context, api, folderName, stored)) {
+            val r2 = api.upload(folderName, stored)
+            if (r2 && verifyRemoteCopy(context, api, folderName, stored)) {
+                SyncLog.record(context, api.backend, SyncLog.KIND_VERIFY, folderName, lf.name, true, "resent")
+            } else {
+                runCatching { api.delete(folderName, lf.name) }
+                SyncLog.record(context, api.backend, SyncLog.KIND_VERIFY, folderName, lf.name, false, "mismatch")
+                r = false
+            }
+        }
         packed?.delete()
-        SyncLog.record(context, api.backend, SyncLog.KIND_UP, folderName, lf.name, r)
+        if (r) runUpCount++
+        SyncLog.record(context, api.backend, SyncLog.KIND_UP, folderName, lf.name, r, "",
+            if (r) "" else SyncLog.encodeReason(SyncLog.REASON_ERROR, "upload"))
         return r
+    }
+
+    /** 同期先へ送った版を読み戻し、送ったファイルとハッシュで照合する（F-467） */
+    private fun verifyRemoteCopy(context: Context, api: SafApi, folderName: String, stored: File): Boolean {
+        val dir = File(context.cacheDir, "syncverify/folder").apply { mkdirs() }
+        val back = File(dir, stored.name)
+        val ok = runCatching {
+            api.download(folderName, stored.name, back) &&
+                back.length() == stored.length() &&
+                StateDelta.sha256Hex(back) == StateDelta.sha256Hex(stored)
+        }.getOrDefault(false)
+        back.delete()
+        return ok
+    }
+
+    /** 受けた一時ファイルを、もう 1 回受けた版とハッシュで照合する（F-467） */
+    private fun verifyDownloaded(api: SafApi, folderName: String, name: String, tmp: File): Boolean {
+        val back = File(tmp.parentFile, tmp.name + ".verify")
+        val ok = runCatching {
+            api.download(folderName, name, back) &&
+                back.length() == tmp.length() &&
+                StateDelta.sha256Hex(back) == StateDelta.sha256Hex(tmp)
+        }.getOrDefault(false)
+        back.delete()
+        return ok
     }
 
     /** 同期先のサイドカーから更新端末を引く（項目8。NAS と同じ） */
     private fun fetchDevice(context: Context, api: SafApi, folderName: String, name: String, remote: Map<String, SafApi.Remote>): String? {
-        if (SyncMeta.sidecarName(name) !in remote) {
+        val sc = remote[SyncMeta.sidecarName(name)]
+        if (sc == null) {
             SyncMeta.clearDevice(context, api.backend, folderName, name)
+            SyncMeta.clearSidecarModified(context, api.backend, folderName, name)
             return null
+        }
+        // サイドカーが前回取得した版のままなら、受け直さず控えを使う（F-463）
+        if (SyncMeta.sidecarModified(context, api.backend, folderName, name) == sc.modified) {
+            SyncMeta.deviceFor(context, api.backend, folderName, name)?.let { return it }
         }
         val tmp = SyncMeta.sidecarTempTarget(context, api.backend, folderName, name)
         if (!api.download(folderName, SyncMeta.sidecarName(name), tmp)) {
@@ -859,6 +1333,7 @@ object FolderSync {
             return SyncMeta.deviceFor(context, api.backend, folderName, name)
         }
         SyncMeta.consumeSidecarTemp(context, api.backend, folderName, name)
+        SyncMeta.recordSidecarModified(context, api.backend, folderName, name, sc.modified)
         return SyncMeta.deviceFor(context, api.backend, folderName, name)
     }
 
@@ -877,27 +1352,97 @@ object FolderSync {
         else -> UserData.dir(context, folder)
     }
 
+    /** 同期名から端末側の実ファイルを引く（プラグインは saveedit 側。実在しなければ null） */
+    private fun localSyncFile(context: Context, folder: String, name: String): File? =
+        if (folder == SyncExtra.FOLDER_PLUGINS) SyncExtra.pluginLocalTarget(context, name)?.takeIf { it.isFile }
+        else File(localDir(context, folder), name).takeIf { it.isFile }
+
     // ---- プラグイン（項目26。入れ子を平らな同期名で扱い、規則は syncDir と同じ） ----
 
-    private fun syncPlugins(context: Context, api: SafApi): Boolean {
+    /**
+     * 初回同期で、時刻がほぼ同じファイルの中身が違うか。同期先にハッシュが
+     * 無いため、大きさが違うときは違い確定、大きさが同じ（または分からない）
+     * ときは同期先ファイルを読んでハッシュで比べる。ステートは同期先が
+     * 圧縮形のため大きさでは比べられず、読んだバイト列を展開してから比べる。
+     * 読み取り・展開・ハッシュのいずれかが失敗したときは、等しいと確認
+     * できないので違うものとして扱う（競合側に倒す）。初回以外からは
+     * 呼ばれないので、通常の同期の判定には影響しない。
+     */
+    private fun firstSyncContentDiffers(context: Context, api: SafApi, folderName: String, name: String, lf: File, rf: SafApi.Remote): Boolean {
+        if (folderName != SyncState.FOLDER_STATES && rf.size >= 0 && lf.length() != rf.size) return true
+        val dir = File(context.cacheDir, "firstcmp/folder").apply { mkdirs() }
+        val tmp = File(dir, lf.name + ".cmp")
+        val plain = File(dir, lf.name + ".cmp.plain")
+        tmp.delete(); plain.delete()
+        try {
+            if (!api.download(folderName, name, tmp)) return true
+            var remote = tmp
+            if (folderName == SyncState.FOLDER_STATES && StateZip.isPacked(tmp)) {
+                if (!StateZip.unpack(tmp, plain)) return true
+                remote = plain
+            }
+            if (remote.length() != lf.length()) return true
+            val remoteHash = runCatching { StateDelta.sha256Hex(remote) }.getOrNull() ?: return true
+            val localHash = runCatching { StateDelta.sha256Hex(lf) }.getOrNull() ?: return true
+            return remoteHash != localHash
+        } finally {
+            tmp.delete(); plain.delete()
+        }
+    }
+
+    private fun syncPlugins(context: Context, api: SafApi, firstSync: Boolean = false): Boolean {
         val folderName = SyncExtra.FOLDER_PLUGINS
         if (!api.ensureDir(folderName)) return false
         val remote = api.listFiles(folderName) ?: return false
+        // 分類フォルダの同一性確認（F-025 の残り：syncDir と同じ。プラグイン
+        // 分類だけ確認が無く、フォルダが作り直されても旧い記録で判断していた）
+        if (FOLDER_ID_MARKER !in remote) {
+            val hadRecords = SyncState.hasFolderRecords(context, api.backend, folderName)
+            val marked = writeFolderMarker(context, api, folderName)
+            if (hadRecords && marked) {
+                SyncState.clearFolderRecords(context, api.backend, folderName)
+                SyncMeta.clearProviderFolder(context, api.backend, folderName)
+            }
+        }
         val locals = SyncExtra.pluginLocalFiles(context)
+        // 大文字小文字だけが違う名前の組は syncDir と同じく触らない（F-243 の残り）
+        val caseDupes = SyncState.caseDuplicateNames(remote.keys + locals.keys)
         SyncProgress.begin(api.backend, folderName, remote.size + locals.keys.count { it !in remote })
         var ok = true
         for ((name, rf) in remote) {
+            try {
             if (!syncable(name)) continue
+            // 解釈できない遠隔名は、削除（猶予切れ・伝播）の対象にもしない
+            if (SyncExtra.pluginParts(name) == null) continue
             if (SyncExtra.isExcludedPlugin(context, api.backend, name)) continue
+            if (name in caseDupes) {
+                val lastDupe = SyncLog.entries(context, api.backend)
+                    .firstOrNull { it.folder == folderName && it.name == name }
+                if (lastDupe == null || lastDupe.detail != "caseduplicate") {
+                    SyncLog.record(context, api.backend, SyncLog.KIND_OP, folderName, name, false, "caseduplicate")
+                }
+                continue
+            }
+            // 競合コピーは通常のプラグインとして扱わない（F-089。他の 2 つと同じ）
+            if (SyncState.conflictBaseName(name) != name) continue
             val lf = locals[name]
             val agreed = SyncState.agreed(context, api.backend, folderName, name)
             val div = SyncState.diverged(context, api.backend, folderName, name)
+            // 「新しい方を残す」のとき競合が時刻比べで片方へ寄る印（F-098。syncDir と同じ）
+            val newerConflict = lf != null && conflictPolicy(context) == SyncMeta.ConflictPolicy.NEWER &&
+                ((agreed != null && SyncState.bothChanged(lf.lastModified(), rf.modified, agreed)) ||
+                    (div != null && abs(lf.lastModified() - div.first) > TOLERANCE_MS &&
+                        abs(rf.modified - div.second) > TOLERANCE_MS))
             when {
                 lf == null -> {
                     // 消したゲームの猶予（項目45。プラグインも同じ門番を通す）
                     val grace = SyncGrace.gate(context, api.backend, folderName, name)
                     if (grace == SyncGrace.HOLD) continue
                     if (grace == SyncGrace.EXPIRED) {
+                        // 競合の控えがある・合意から同期先が変わっている・合意が
+                        // 無い場合は消さない（syncDir と同じ規則）
+                        if (SyncState.hasConflict(context, api.backend, folderName, name)) continue
+                        if (agreed == null || abs(rf.modified - agreed) > TOLERANCE_MS) continue
                         val r = api.delete(folderName, name)
                         if (r) {
                             SyncState.clearAgreed(context, api.backend, folderName, name)
@@ -932,7 +1477,7 @@ object FolderSync {
                 div != null && abs(lf.lastModified() - div.first) > TOLERANCE_MS && abs(rf.modified - div.second) <= TOLERANCE_MS -> {
                     val r = uploadOne(context, api, folderName, lf)
                     if (r) {
-                        val stored = api.listFiles(folderName)?.get(name)
+                        val stored = api.stat(folderName, name)
                         if (stored != null) {
                             lf.setLastModified(stored.modified)
                             SyncState.setAgreed(context, api.backend, folderName, name, stored.modified)
@@ -964,13 +1509,14 @@ object FolderSync {
                         SyncState.setAgreed(context, api.backend, folderName, name, rf.modified)
                         SyncState.removeConflict(context, api.backend, folderName, name)
                         SyncState.clearDiverged(context, api.backend, folderName, name)
+                        if (newerConflict) SyncLog.record(context, api.backend, SyncLog.KIND_OP, folderName, name, true, "conflict-newer:remote")
                     }
                     ok = r && ok
                 }
                 lf.lastModified() > rf.modified + TOLERANCE_MS -> {
                     val r = uploadOne(context, api, folderName, lf)
                     if (r) {
-                        val stored = api.listFiles(folderName)?.get(name)
+                        val stored = api.stat(folderName, name)
                         if (stored != null) {
                             lf.setLastModified(stored.modified)
                             SyncState.setAgreed(context, api.backend, folderName, name, stored.modified)
@@ -979,23 +1525,40 @@ object FolderSync {
                         }
                         SyncState.removeConflict(context, api.backend, folderName, name)
                         SyncState.clearDiverged(context, api.backend, folderName, name)
+                        if (newerConflict) SyncLog.record(context, api.backend, SyncLog.KIND_OP, folderName, name, true, "conflict-newer:local")
                     }
                     ok = r && ok
                 }
+                // 初回同期だけ：合意記録が無いファイルは、中身が違うものを競合として残す
+                firstSync && agreed == null &&
+                    conflictPolicy(context) != SyncMeta.ConflictPolicy.NEWER &&
+                    firstSyncContentDiffers(context, api, folderName, name, lf, rf) -> {
+                    if (!handlePluginConflict(context, api, folderName, name, lf, rf, remote)) ok = false
+                }
                 else -> {
+                    if (newerConflict) SyncLog.record(context, api.backend, SyncLog.KIND_OP, folderName, name, true, "conflict-newer:sametime")
                     if (agreed == null) SyncState.setAgreed(context, api.backend, folderName, name, lf.lastModified())
                     SyncState.removeConflict(context, api.backend, folderName, name)
                     SyncState.clearDiverged(context, api.backend, folderName, name)
                 }
             }
+            } catch (e: Throwable) {
+                ok = false
+                SyncLog.record(context, api.backend, SyncLog.KIND_OP, folderName, name, false, "file-error",
+                    SyncLog.encodeReason(SyncLog.REASON_ERROR, e.message ?: e.javaClass.simpleName))
+            }
+            SyncProgress.tick(api.backend, name)
         }
         for ((name, lf) in locals) {
+            try {
             if (name in remote) continue
+            if (name in caseDupes) continue
             if (SyncExtra.isExcludedPlugin(context, api.backend, name)) continue
+            if (SyncState.remoteDeletedBlocks(context, api.backend, folderName, name, lf)) continue
             if (SyncState.hasConflict(context, api.backend, folderName, name)) continue
             val r = uploadOne(context, api, folderName, lf)
             if (r) {
-                val stored = api.listFiles(folderName)?.get(name)
+                val stored = api.stat(folderName, name)
                 if (stored != null) {
                     lf.setLastModified(stored.modified)
                     SyncState.setAgreed(context, api.backend, folderName, name, stored.modified)
@@ -1005,6 +1568,12 @@ object FolderSync {
                 SyncState.clearDiverged(context, api.backend, folderName, name)
             }
             ok = r && ok
+            } catch (e: Throwable) {
+                ok = false
+                SyncLog.record(context, api.backend, SyncLog.KIND_OP, folderName, name, false, "file-error",
+                    SyncLog.encodeReason(SyncLog.REASON_ERROR, e.message ?: e.javaClass.simpleName))
+            }
+            if (name !in remote) SyncProgress.tick(api.backend, name)
         }
         return ok
     }
@@ -1017,6 +1586,13 @@ object FolderSync {
             SyncState.setDiverged(context, api.backend, folderName, name, lf.lastModified(), rf.modified)
             SyncState.removeConflict(context, api.backend, folderName, name)
             return true
+        }
+        // 競合の検出自体を記録へ残す（POPUP の競合も記録画面で追える
+        // ように。同じ競合で繰り返し呼ばれるため重複は抑える。F-096）
+        val lastConflictLog = SyncLog.entries(context, api.backend)
+            .firstOrNull { it.folder == folderName && it.name == name }
+        if (lastConflictLog == null || lastConflictLog.detail != "conflict") {
+            SyncLog.record(context, api.backend, SyncLog.KIND_OP, folderName, name, true, "conflict")
         }
         SyncState.addConflict(context, SyncState.Conflict(
             api.backend, folderName, name,
@@ -1034,12 +1610,25 @@ object FolderSync {
      */
     private fun keepBothPlugins(context: Context, api: SafApi, folderName: String, name: String, lf: File, rf: SafApi.Remote, remote: Map<String, SafApi.Remote>): Boolean {
         val remoteDevice = SyncMeta.deviceFor(context, api.backend, folderName, name)
-        val localCopyName = SyncState.conflictCopyName(name, remoteDevice ?: "remote", rf.modified) { candidate ->
-            candidate in remote || (SyncExtra.pluginLocalTarget(context, candidate)?.exists() == true)
+        // 競合コピー自体は「両方残す」の対象にしない（コピーから次の世代の
+        // コピーが生えないように。選択ポップアップ側で解決する。F-091）
+        if (SyncState.conflictBaseName(name) != name) return false
+        val localBase = SyncState.conflictCopyBaseName(name, remoteDevice ?: "remote", rf.modified)
+        val localBaseTarget = SyncExtra.pluginLocalTarget(context, localBase)
+        if (!(localBaseTarget != null && localBaseTarget.isFile && kotlin.math.abs(localBaseTarget.lastModified() - rf.modified) <= TOLERANCE_MS)) {
+            val localCopyName = SyncState.conflictCopyName(name, remoteDevice ?: "remote", rf.modified) { candidate ->
+                candidate in remote || (SyncExtra.pluginLocalTarget(context, candidate)?.exists() == true)
+            }
+            val target = SyncExtra.pluginLocalTarget(context, localCopyName) ?: return false
+            target.parentFile?.mkdirs()
+            if (!downloadInner(api, folderName, name, rf, target)) return false
         }
-        val target = SyncExtra.pluginLocalTarget(context, localCopyName) ?: return false
-        target.parentFile?.mkdirs()
-        if (!downloadInner(api, folderName, name, rf, target)) return false
+        val remoteBase = SyncState.conflictCopyBaseName(name, SyncMeta.deviceName(context), lf.lastModified())
+        val remoteExisting = remote[remoteBase]
+        if (remoteExisting != null && remoteExisting.size == lf.length()) {
+            SyncLog.record(context, api.backend, SyncLog.KIND_BOTH, folderName, name, true)
+            return true
+        }
         val remoteCopyName = SyncState.conflictCopyName(name, SyncMeta.deviceName(context), lf.lastModified()) { candidate ->
             candidate in remote || (SyncExtra.pluginLocalTarget(context, candidate)?.exists() == true)
         }
@@ -1058,97 +1647,39 @@ object FolderSync {
         return true
     }
 
-    // ---- 画面写真（項目26。名前と大きさで判定する。SyncExtra の控えを使う） ----
-
-    private fun syncShots(context: Context, api: SafApi): Boolean {
-        val folderName = SyncExtra.FOLDER_SHOTS
-        if (!api.ensureDir(folderName)) return false
-        val remote = api.listFiles(folderName) ?: return false
-        val locals = ShotStore.localShots(context)
-        val localByName = locals.associateBy { it.name }
-        val synced = SyncExtra.syncedShots(context, api.backend)
-        SyncProgress.begin(api.backend, folderName, remote.size + locals.size)
-        var ok = true
-        for ((name, rf) in remote) {
-            if (!syncable(name)) continue
-            val lf = localByName[name]
-            when {
-                lf == null -> {
-                    // 削除の伝播（項目12）：同期済みの控えがあり、大きさがそのままなら、
-                    // この端末で消したとみなしてフォルダ側も消す
-                    if (propagateDeletes(context) && synced[name] != null && synced[name] == rf.size) {
-                        val r = api.delete(folderName, name)
-                        ok = r && ok
-                        continue
-                    }
-                    val tmp = File(context.cacheDir, "syncshots-in").apply { mkdirs() }.let { File(it, name) }
-                    val got = api.download(folderName, name, tmp) && (rf.size < 0 || tmp.length() == rf.size)
-                    val written = if (got) ShotStore.writeShot(context, name, tmp) else -1L
-                    tmp.delete()
-                    if (written >= 0) {
-                        SyncExtra.markShotSynced(context, api.backend, name, rf.size)
-                        SyncLog.record(context, api.backend, SyncLog.KIND_DOWN, folderName, name, true)
-                    } else {
-                        SyncLog.record(context, api.backend, SyncLog.KIND_DOWN, folderName, name, false)
-                        ok = false
-                    }
-                }
-                lf.size == rf.size -> {
-                    if (synced[name] != rf.size) SyncExtra.markShotSynced(context, api.backend, name, rf.size)
-                }
-                else -> {
-                    // 同じ名前で大きさが違う：画面写真は本来変わらないので、衝突として
-                    // どちらも触らず記録だけ残す（利用者の写真を勝手に潰さない）
-                    SyncLog.record(context, api.backend, SyncLog.KIND_DOWN, folderName, name, false, "size-differs")
-                    ok = false
-                }
-            }
-            SyncProgress.tick(api.backend, name)
-        }
-        for ((name, shot) in localByName) {
-            if (name in remote) continue
-            val tmp = ShotStore.materialize(context, shot)
-            if (tmp == null) { ok = false; continue }
-            val r = api.upload(folderName, tmp)
-            if (tmp.parentFile?.name == "syncshots") tmp.delete()
-            if (r) {
-                SyncExtra.markShotSynced(context, api.backend, name, shot.size)
-                SyncLog.record(context, api.backend, SyncLog.KIND_UP, folderName, name, true)
-            } else {
-                SyncLog.record(context, api.backend, SyncLog.KIND_UP, folderName, name, false)
-                ok = false
-            }
-            SyncProgress.tick(api.backend, name)
-        }
-        return ok
-    }
-
     // ---- プレビュー（項目20：何も変えずに、次の同期の内訳を計算する） ----
 
     fun previewSync(context: Context, onDone: (List<SyncPreview.Item>?) -> Unit) {
         val app = context.applicationContext
         executor.execute {
             val out = runCatching {
-                val rootDoc = root(app) ?: return@runCatching null
-                val api = SafApi(app, rootDoc, primaryBackend(app))
+                // 同期の実行中は計算しない（他の 2 つと同じ）
+                if (syncing.get()) return@runCatching null
+                // 有効な同期先を全部計算する（代表の 1 件だけでは、追加の同期先で
+                // 起きることが見えない）。項目には同期先の場所名を付ける
+                val dests = destinations(app).filter { it.enabled }
+                if (dests.isEmpty()) return@runCatching null
                 val items = ArrayList<SyncPreview.Item>()
-                for (folder in listOf(
-                    SyncState.FOLDER_SAVES, SyncState.FOLDER_STATES, SyncState.FOLDER_SETTINGS, SyncExtra.FOLDER_CHEATS
-                )) {
-                    if (!syncCategory(app, folder)) continue
-                    val dir = localDir(app, folder)
-                    val filter: (File) -> Boolean = if (folder == SyncState.FOLDER_SETTINGS) {
-                        { it.name.startsWith("game_") && it.name.endsWith(".xml") && syncable(it.name) }
-                    } else {
-                        { syncable(it.name) }
+                for (dest in dests) {
+                    val rootDoc = rootOf(app, dest) ?: return@runCatching null
+                    val api = SafApi(app, rootDoc, dest.backend)
+                    for (folder in listOf(
+                        SyncState.FOLDER_SAVES, SyncState.FOLDER_STATES, SyncState.FOLDER_SETTINGS, SyncExtra.FOLDER_CHEATS
+                    )) {
+                        if (!syncCategory(app, folder)) continue
+                        val dir = localDir(app, folder)
+                        val filter: (File) -> Boolean = if (folder == SyncState.FOLDER_SETTINGS) {
+                            { it.name.startsWith("game_") && it.name.endsWith(".xml") && syncable(it.name) }
+                        } else {
+                            { syncable(it.name) }
+                        }
+                        val part = previewDir(app, api, folder, dir, filter) ?: return@runCatching null
+                        items += part.map { it.copy(source = dest.label) }
                     }
-                    previewDir(app, api, folder, dir, filter)?.let { items += it } ?: return@runCatching null
-                }
-                if (syncCategory(app, SyncExtra.FOLDER_PLUGINS)) {
-                    previewPlugins(app, api)?.let { items += it } ?: return@runCatching null
-                }
-                if (syncCategory(app, SyncExtra.FOLDER_SHOTS)) {
-                    previewShots(app, api)?.let { items += it } ?: return@runCatching null
+                    if (syncCategory(app, SyncExtra.FOLDER_PLUGINS)) {
+                        val part = previewPlugins(app, api) ?: return@runCatching null
+                        items += part.map { it.copy(source = dest.label) }
+                    }
                 }
                 items
             }.getOrNull()
@@ -1156,7 +1687,7 @@ object FolderSync {
         }
     }
 
-    /** 1 分類分のプレビュー（syncDir と同じ判定。変更はしない） */
+    /** 1 分類分のプレビュー（syncDir と同じ判定＝共通の [SyncPreview.judge]。変更はしない） */
     private fun previewDir(
         context: Context,
         api: SafApi,
@@ -1167,40 +1698,45 @@ object FolderSync {
         val remote = api.listFiles(folderName) ?: return null
         val locals = (localDir.listFiles() ?: emptyArray()).filter { it.isFile && filter(it) }
         val localByName = locals.associateBy { it.name }
+        // 名前の付け替え待ちがある分類は、付け替え後の名前で判定する（実同期は
+        // 付け替えを先に済ませてから判断するため。他の 2 つと同じ）
+        val renames = SyncRename.pendingRemoteRenames(context, api.backend)
+            .filter { it.folder == folderName }
+        val toNew = renames.associate { it.oldName to it.newName }
+        val toOld = renames.associate { it.newName to it.oldName }
         val out = ArrayList<SyncPreview.Item>()
-        for ((name, rf) in remote) {
-            if (!syncable(name)) continue
+        for ((rawName, rf) in remote) {
+            if (!syncable(rawName)) continue
+            val name = toNew[rawName] ?: rawName
+            if (!SyncState.remoteNameFits(folderName, name)) continue
             if (SyncState.isExcludedFile(context, api.backend, folderName, name)) continue
+            if (SyncState.isPlayingFile(context, folderName, name)) continue
             val lf = localByName[name]
             val agreed = SyncState.agreed(context, api.backend, folderName, name)
-            when {
-                SyncState.hasConflict(context, api.backend, folderName, name) ->
-                    out += SyncPreview.Item(folderName, name, SyncPreview.Action.CONFLICT)
-                lf == null -> {
-                    if (propagateDeletes(context) && agreed != null && abs(rf.modified - agreed) <= TOLERANCE_MS) {
-                        out += SyncPreview.Item(folderName, name, SyncPreview.Action.DELETE_REMOTE)
-                    } else {
-                        out += SyncPreview.Item(folderName, name, SyncPreview.Action.DOWNLOAD)
-                    }
-                }
-                agreed != null && SyncState.bothChanged(lf.lastModified(), rf.modified, agreed) ->
-                    out += SyncPreview.Item(folderName, name, SyncPreview.Action.CONFLICT)
-                rf.modified > lf.lastModified() + TOLERANCE_MS -> {
-                    out += if (SyncExtra.isProtectedFile(context, folderName, name)) {
-                        SyncPreview.Item(folderName, name, SyncPreview.Action.PROTECTED)
-                    } else {
-                        SyncPreview.Item(folderName, name, SyncPreview.Action.DOWNLOAD)
-                    }
-                }
-                lf.lastModified() > rf.modified + TOLERANCE_MS ->
-                    out += SyncPreview.Item(folderName, name, SyncPreview.Action.UPLOAD)
-            }
+            val div = SyncState.diverged(context, api.backend, folderName, name)
+            val action = SyncPreview.judge(
+                hasConflict = SyncState.hasConflict(context, api.backend, folderName, name),
+                localTime = lf?.lastModified(),
+                remoteTime = rf.modified,
+                agreed = agreed,
+                diverged = div,
+                policy = conflictPolicy(context),
+                propagate = propagateDeletes(context),
+                grace = if (lf == null) SyncGrace.gate(context, api.backend, folderName, name) else 0,
+                protectedFile = SyncExtra.isProtectedFile(context, folderName, name),
+                contentDiffers = { lf != null && firstSyncContentDiffers(context, api, folderName, name, lf, rf) }
+            )
+            if (action != null) out += SyncPreview.Item(folderName, name, action)
         }
-        for ((name, _) in localByName) {
-            if (name in remote) continue
+        for ((name, lf) in localByName) {
+            if (name in remote || toOld[name] in remote) continue
             if (SyncState.isExcludedFile(context, api.backend, folderName, name)) continue
-            if (SyncState.hasConflict(context, api.backend, folderName, name)) continue
-            out += SyncPreview.Item(folderName, name, SyncPreview.Action.UPLOAD)
+            if (SyncState.isPlayingFile(context, folderName, name)) continue
+            val action = SyncPreview.judgeLocalOnly(
+                hasConflict = SyncState.hasConflict(context, api.backend, folderName, name),
+                remoteDeletedBlocks = SyncState.remoteDeletedBlocks(context, api.backend, folderName, name, lf)
+            )
+            if (action != null) out += SyncPreview.Item(folderName, name, action)
         }
         return out
     }
@@ -1209,52 +1745,37 @@ object FolderSync {
         val folderName = SyncExtra.FOLDER_PLUGINS
         val remote = api.listFiles(folderName) ?: return null
         val locals = SyncExtra.pluginLocalFiles(context)
+        val firstSync = !SyncFirstSetup.hasCompleted(context, api.backend)
         val out = ArrayList<SyncPreview.Item>()
         for ((name, rf) in remote) {
             if (!syncable(name)) continue
             if (SyncExtra.isExcludedPlugin(context, api.backend, name)) continue
+            if (SyncState.conflictBaseName(name) != name) continue // 競合コピーは対象外（F-089）
             val lf = locals[name]
             val agreed = SyncState.agreed(context, api.backend, folderName, name)
-            when {
-                SyncState.hasConflict(context, api.backend, folderName, name) ->
-                    out += SyncPreview.Item(folderName, name, SyncPreview.Action.CONFLICT)
-                lf == null -> {
-                    if (propagateDeletes(context) && agreed != null && abs(rf.modified - agreed) <= TOLERANCE_MS) {
-                        out += SyncPreview.Item(folderName, name, SyncPreview.Action.DELETE_REMOTE)
-                    } else {
-                        out += SyncPreview.Item(folderName, name, SyncPreview.Action.DOWNLOAD)
-                    }
-                }
-                agreed != null && SyncState.bothChanged(lf.lastModified(), rf.modified, agreed) ->
-                    out += SyncPreview.Item(folderName, name, SyncPreview.Action.CONFLICT)
-                rf.modified > lf.lastModified() + TOLERANCE_MS ->
-                    out += SyncPreview.Item(folderName, name, SyncPreview.Action.DOWNLOAD)
-                lf.lastModified() > rf.modified + TOLERANCE_MS ->
-                    out += SyncPreview.Item(folderName, name, SyncPreview.Action.UPLOAD)
-            }
+            val div = SyncState.diverged(context, api.backend, folderName, name)
+            val action = SyncPreview.judge(
+                hasConflict = SyncState.hasConflict(context, api.backend, folderName, name),
+                localTime = lf?.lastModified(),
+                remoteTime = rf.modified,
+                agreed = agreed,
+                diverged = div,
+                policy = conflictPolicy(context),
+                propagate = propagateDeletes(context),
+                grace = if (lf == null) SyncGrace.gate(context, api.backend, folderName, name) else 0,
+                protectedFile = false,
+                contentDiffers = { firstSync && lf != null && firstSyncContentDiffers(context, api, folderName, name, lf, rf) }
+            )
+            if (action != null) out += SyncPreview.Item(folderName, name, action)
         }
-        for ((name, _) in locals) {
+        for ((name, lf) in locals) {
             if (name in remote) continue
             if (SyncExtra.isExcludedPlugin(context, api.backend, name)) continue
-            if (SyncState.hasConflict(context, api.backend, folderName, name)) continue
-            out += SyncPreview.Item(folderName, name, SyncPreview.Action.UPLOAD)
-        }
-        return out
-    }
-
-    private fun previewShots(context: Context, api: SafApi): List<SyncPreview.Item>? {
-        val folderName = SyncExtra.FOLDER_SHOTS
-        val remote = api.listFiles(folderName) ?: return null
-        val locals = ShotStore.localShots(context).associateBy { it.name }
-        val out = ArrayList<SyncPreview.Item>()
-        for ((name, rf) in remote) {
-            if (!syncable(name)) continue
-            val lf = locals[name]
-            if (lf == null) out += SyncPreview.Item(folderName, name, SyncPreview.Action.DOWNLOAD)
-            else if (lf.size != rf.size) out += SyncPreview.Item(folderName, name, SyncPreview.Action.CONFLICT)
-        }
-        for ((name, _) in locals) {
-            if (name !in remote) out += SyncPreview.Item(folderName, name, SyncPreview.Action.UPLOAD)
+            val action = SyncPreview.judgeLocalOnly(
+                hasConflict = SyncState.hasConflict(context, api.backend, folderName, name),
+                remoteDeletedBlocks = SyncState.remoteDeletedBlocks(context, api.backend, folderName, name, lf)
+            )
+            if (action != null) out += SyncPreview.Item(folderName, name, action)
         }
         return out
     }
@@ -1275,6 +1796,9 @@ object FolderSync {
     }
 
     private fun resolveConflictInternal(context: Context, conflict: SyncState.Conflict, keepLocal: Boolean): Boolean {
+        // 上書き保護（項目22）が付いたファイルは、「同期先を残す」でも
+        // 上書きしない（保護は通常の同期・手動の下げ・解決の全てで同じ）
+        if (!keepLocal && SyncExtra.isProtectedFile(context, conflict.folder, conflict.name)) return false
         // 競合のあった同期先そのものを開く（追加の同期先の競合は、そのフォルダで解く）
         val dest = destinationForBackend(context, conflict.backend) ?: return false
         val rootDoc = rootOf(context, dest) ?: return false
@@ -1323,7 +1847,11 @@ object FolderSync {
             }
             else -> true
         }
-        if (done) SyncState.removeConflict(context, api.backend, conflict.folder, conflict.name)
+        if (done) {
+            SyncState.removeConflict(context, api.backend, conflict.folder, conflict.name)
+            // 解決で正本がそろったので、分かれた合意も片付ける（F-086）
+            SyncState.clearDiverged(context, api.backend, conflict.folder, conflict.name)
+        }
         return done
     }
 
@@ -1374,6 +1902,7 @@ object FolderSync {
                 runCatching { restoreHistoryInternal(app, folder, name, versionId) }.getOrDefault(false)
             } finally { SyncLock.lock.unlock() }
             syncing.set(false)
+            SyncLog.record(app, primaryBackend(app), SyncLog.KIND_OP, folder, name, ok, "restore")
             Handler(Looper.getMainLooper()).post { onDone(ok) }
         }
     }
@@ -1390,7 +1919,8 @@ object FolderSync {
         if (!api.download("history/$folder", dated, tmp)) { tmp.delete(); return false }
         if (size >= 0 && tmp.length() != size) { tmp.delete(); return false }
         var incoming = tmp
-        if (StateZip.isPacked(tmp)) {
+        // 展開はステート分類だけ（downloadInner と同じ）
+        if (folder == SyncState.FOLDER_STATES && StateZip.isPacked(tmp)) {
             val plain = File(dir, name + ".mgbatmp2")
             if (!StateZip.unpack(tmp, plain)) { tmp.delete(); plain.delete(); return false }
             tmp.delete()
@@ -1428,7 +1958,8 @@ object FolderSync {
         val api = SafApi(context, rootDoc, primaryBackend(context))
         data class Job(val folder: String, val dir: File, val name: String, val rf: SafApi.Remote, val remote: Map<String, SafApi.Remote>)
         val jobs = ArrayList<Job>()
-        for (folder in SyncState.FOLDERS) {
+        // 復元はチート分類も対象にする（同期の対象と同じにする。他の 2 つと同じ）
+        for (folder in SyncState.FOLDERS + SyncExtra.FOLDER_CHEATS) {
             if (!syncCategory(context, folder)) continue
             val remote = api.listFiles(folder) ?: run { setStatus(context, STATUS_FAILED); return SyncMeta.RestoreResult(false, 0, 0) }
             val dir = localDir(context, folder)
@@ -1445,6 +1976,16 @@ object FolderSync {
         var bytes = 0L
         var ok = true
         for (job in jobs) {
+            // 端末側のほうが新しいものは、復元で押しつぶさない（CloudSync と同じ）
+            val existing = File(job.dir, job.name)
+            if (existing.isFile && existing.lastModified() > job.rf.modified + TOLERANCE_MS) {
+                done++
+                onProgress?.let { cb ->
+                    val p = SyncMeta.RestoreProgress(done, jobs.size)
+                    Handler(Looper.getMainLooper()).post { cb(p) }
+                }
+                continue
+            }
             val r = download(context, api, job.folder, job.name, job.rf, File(job.dir, job.name), job.remote)
             done++
             if (r) {
@@ -1457,9 +1998,9 @@ object FolderSync {
                 Handler(Looper.getMainLooper()).post { cb(p) }
             }
         }
-        if (ok) {
-            prefs(context).edit().putLong(KEY_LAST_SYNC, System.currentTimeMillis()).putInt(KEY_STATUS, STATUS_OK).apply()
-        } else setStatus(context, STATUS_FAILED)
+        // 復元は同期ではないので、成功しても「前回の同期」の時刻と状態は
+        // 動かさない（失敗のときだけ状態へ残す。他の 2 つと同じ）
+        if (!ok) setStatus(context, STATUS_FAILED)
         return SyncMeta.RestoreResult(ok, files, bytes)
     }
 
@@ -1492,6 +2033,8 @@ object FolderSync {
                     back.delete()
                 }
             }.getOrElse { SyncMeta.TestOutcome(1, it.message ?: it.javaClass.simpleName) }
+            SyncLog.record(app, primaryBackend(app), SyncLog.KIND_OP, "", "", outcome.failedStep == 0,
+                "test", if (outcome.failedStep == 0) "" else SyncLog.encodeReason(SyncLog.REASON_ERROR, outcome.error ?: ""))
             Handler(Looper.getMainLooper()).post { onDone(outcome) }
         }
     }
@@ -1501,20 +2044,32 @@ object FolderSync {
 
     /** 同期先の全分類のファイル一覧を裏で取って返す（失敗は null） */
     fun browseFiles(context: Context, onDone: (List<BrowseFile>?) -> Unit) {
+        browseFiles(context, primaryBackend(context), onDone)
+    }
+
+    /**
+     * 指定した同期先（バックエンド）のファイル一覧。分類は使用量と同じ
+     * 5 分類（チート・プラグインを含む）。1 分類の一覧が取れなくても、
+     * 取れた分類分は返す（全部失敗のときだけ null）。
+     */
+    fun browseFiles(context: Context, backend: String, onDone: (List<BrowseFile>?) -> Unit) {
         val app = context.applicationContext
         executor.execute {
             val out = runCatching {
-                val rootDoc = root(app) ?: return@runCatching null
-                val api = SafApi(app, rootDoc, primaryBackend(app))
+                val dest = destinationForBackend(app, backend) ?: return@runCatching null
+                val rootDoc = rootOf(app, dest) ?: return@runCatching null
+                val api = SafApi(app, rootDoc, dest.backend)
                 val all = ArrayList<BrowseFile>()
-                for (folder in SyncState.FOLDERS) {
-                    val files = api.listFiles(folder) ?: return@runCatching null
+                var anyOk = false
+                for (folder in SyncState.FOLDERS + listOf(SyncExtra.FOLDER_CHEATS, SyncExtra.FOLDER_PLUGINS)) {
+                    val files = runCatching { api.listFiles(folder) }.getOrNull() ?: continue
+                    anyOk = true
                     for ((name, rf) in files) {
                         if (!syncable(name)) continue
                         all += BrowseFile(folder, name, rf.modified, rf.size)
                     }
                 }
-                all
+                if (anyOk) all else null
             }.getOrNull()
             Handler(Looper.getMainLooper()).post { onDone(out) }
         }
@@ -1522,23 +2077,42 @@ object FolderSync {
 
     /** 同期先のファイル 1 件を消す（項目30。サイドカーと控えも一緒に片付ける） */
     fun browseDelete(context: Context, folder: String, name: String, onDone: (Boolean) -> Unit) {
+        browseDelete(context, primaryBackend(context), folder, name, onDone)
+    }
+
+    /** 指定した同期先（バックエンド）のファイル 1 件を消す */
+    fun browseDelete(context: Context, backend: String, folder: String, name: String, onDone: (Boolean) -> Unit) {
         val app = context.applicationContext
         executor.execute {
             SyncLock.lock.lock()
             val ok = try {
                 runCatching {
-                    val rootDoc = root(app) ?: return@runCatching false
-                    val api = SafApi(app, rootDoc, primaryBackend(app))
+                    val dest = destinationForBackend(app, backend) ?: return@runCatching false
+                    val rootDoc = rootOf(app, dest) ?: return@runCatching false
+                    val api = SafApi(app, rootDoc, dest.backend)
                     val r = api.delete(folder, name)
                     if (r) {
-                        runCatching { api.delete(folder, SyncMeta.sidecarName(name)) }
+                        runCatching {
+                            api.delete(folder, SyncMeta.sidecarName(name))
+                            // 履歴の控えも一緒に消す（閲覧からの削除で控えだけが
+                            // 残り、「前の版に戻す」から戻せてしまう食い違いを防ぐ）
+                            val stamps = runCatching { api.listHistory(folder)?.get(name) }.getOrNull().orEmpty()
+                            for (stamp in stamps) {
+                                val dated = "$name@$stamp"
+                                api.delete("history/$folder", dated)
+                                runCatching { api.delete("history/$folder", SyncMeta.sidecarName(dated)) }
+                            }
+                        }
                         SyncState.clearAgreed(app, api.backend, folder, name)
                         SyncState.removeConflict(app, api.backend, folder, name)
+                        SyncState.clearDiverged(app, api.backend, folder, name)
                         SyncMeta.clearDevice(app, api.backend, folder, name)
+                        SyncState.noteRemoteDeleted(app, api.backend, folder, name, System.currentTimeMillis(), localSyncFile(app, folder, name))
                     }
                     r
                 }.getOrDefault(false)
             } finally { SyncLock.lock.unlock() }
+            SyncLog.record(app, backend, SyncLog.KIND_OP, folder, name, ok, "browse-delete")
             Handler(Looper.getMainLooper()).post { onDone(ok) }
         }
     }
@@ -1546,24 +2120,28 @@ object FolderSync {
     /**
      * 端末の整理（項目31）：[device] が上げた版の控え（履歴）を消す。
      * 根拠は控えの横の帰属サイドカー（NAS と同じ）。いまの版そのものは消さない。
-     * 戻り値は消した件数（失敗は -1）。
+     * 戻り値は (消した件数, 確認できず残した件数)。全体の失敗は (-1, 0)。
+     * 帰属を確認できない控えは「残した件数」に入れて、黙って全部消えた
+     * ように見せない（他の 2 つと同じ）。
      */
-    fun deleteDeviceHistory(context: Context, device: String, onDone: (Int) -> Unit) {
+    fun deleteDeviceHistory(context: Context, device: String, onDone: (Int, Int) -> Unit) {
         val app = context.applicationContext
         executor.execute {
             SyncLock.lock.lock()
-            val count = try {
+            val result = try {
                 runCatching {
-                    val rootDoc = root(app) ?: return@runCatching -1
+                    val rootDoc = root(app) ?: return@runCatching (-1 to 0)
                     val api = SafApi(app, rootDoc, primaryBackend(app))
                     var deleted = 0
+                    var skipped = 0
                     for (folder in SyncState.FOLDERS) {
-                        val history = api.listHistory(folder) ?: continue
+                        val history = api.listHistory(folder)
+                        if (history == null) { skipped++; continue }
                         for ((name, stamps) in history) {
                             for (stamp in stamps) {
                                 val dated = "$name@$stamp"
                                 val tmp = SyncMeta.sidecarTempTarget(app, api.backend, "history/$folder", dated)
-                                if (!api.download("history/$folder", SyncMeta.sidecarName(dated), tmp)) { tmp.delete(); continue }
+                                if (!api.download("history/$folder", SyncMeta.sidecarName(dated), tmp)) { tmp.delete(); skipped++; continue }
                                 val owner = SyncMeta.parseDevice(runCatching { tmp.readBytes() }.getOrDefault(ByteArray(0)))
                                 tmp.delete()
                                 if (owner != device) continue
@@ -1575,57 +2153,63 @@ object FolderSync {
                         }
                     }
                     SyncMeta.clearDeviceRecords(app, api.backend, device)
-                    deleted
-                }.getOrDefault(-1)
+                    deleted to skipped
+                }.getOrDefault(-1 to 0)
             } finally { SyncLock.lock.unlock() }
-            Handler(Looper.getMainLooper()).post { onDone(count) }
+            Handler(Looper.getMainLooper()).post { onDone(result.first, result.second) }
         }
     }
 
     /**
-     * ゲームごとの手動の上げ下げ（項目32。他の同期先と同じ規則）：
-     * 分類の切替（項目4）が切の分類は触らず、受けるときは未解決の競合と
-     * 上書き保護（項目22）のファイルを上書きしない。
-     * 戻り値は移した件数（失敗は -1、対象が無ければ 0）。
+     * ゲームごとの手動の上げ下げ（項目32。他の同期先と同じ規則）。
+     * 戻り値は (移した件数, 失敗した件数)。全体の失敗は移した件数 -1。
+     * 上げる：成功したら競合の控えと分かれた合意も片付ける（通常の同期と
+     *   同じ後始末）。
+     * 下げる：競合の控えがあるファイルは、分かれた合意の片側だけが動いた
+     *   分（同期先だけが動いた分）だけを通常の下げで決着させ、それ以外は
+     *   触らない。端末側が同期先より新しいファイルは下げない。
+     *   上書き保護（項目22）のファイルも上書きしない。
      */
-    fun syncGameNow(context: Context, store: RomStore, romName: String, upload: Boolean, onDone: (Int) -> Unit) {
+    fun syncGameNow(context: Context, store: RomStore, romName: String, upload: Boolean, onDone: (Int, Int) -> Unit) {
         val app = context.applicationContext
         executor.execute {
             SyncLock.lock.lock()
-            val count = try {
-                runCatching { syncGameInternal(app, store, romName, upload) }.getOrDefault(-1)
+            val result = try {
+                runCatching { syncGameInternal(app, store, romName, upload) }.getOrDefault(-1 to 0)
             } finally { SyncLock.lock.unlock() }
-            Handler(Looper.getMainLooper()).post { onDone(count) }
+            Handler(Looper.getMainLooper()).post { onDone(result.first, result.second) }
         }
     }
 
-    private fun syncGameInternal(context: Context, store: RomStore, romName: String, upload: Boolean): Int {
+    private fun syncGameInternal(context: Context, store: RomStore, romName: String, upload: Boolean): Pair<Int, Int> {
+        // いま遊んでいるゲームは触らない（手動の上げ下げでも同じ。終了後に同期される）
+        if (EmulatorActivity.runningRomName == romName) return 0 to 0
         // ゲームごとに選ばれた同期先だけを回る（外された同期先には触れない）
         var count = 0
-        var failed = false
+        var failed = 0
         var opened = false
         for (dest in destinations(context)) {
             if (!dest.enabled) continue
             if (SyncState.isExcludedFrom(context, dest.backend, store, romName)) continue
             val rootDoc = rootOf(context, dest) ?: continue
             opened = true
-            val n = syncGameWithDest(context, SafApi(context, rootDoc, dest.backend), store, romName, upload)
-            if (n < 0) failed = true else count += n
+            val (n, f) = syncGameWithDest(context, SafApi(context, rootDoc, dest.backend), store, romName, upload)
+            if (n < 0) failed += maxOf(f, 1) else { count += n; failed += f }
         }
-        if (!opened) return -1
-        return if (failed && count == 0) -1 else count
+        if (!opened) return -1 to 0
+        return if (failed > 0 && count == 0) -1 to failed else count to failed
     }
 
-    private fun syncGameWithDest(context: Context, api: SafApi, store: RomStore, romName: String, upload: Boolean): Int {
+    private fun syncGameWithDest(context: Context, api: SafApi, store: RomStore, romName: String, upload: Boolean): Pair<Int, Int> {
         val ex = SyncState.Exclusion(store.saveKey(romName), GameConfig.gamePrefsName(store, romName))
         var count = 0
-        var failed = false
-        // 順番は同期本体と同じ（項目28）：セーブ → 設定 → ステート
-        for (folder in listOf(SyncState.FOLDER_SAVES, SyncState.FOLDER_SETTINGS, SyncState.FOLDER_STATES)) {
+        var failed = 0
+        // 順番は同期本体と同じ（項目28）：セーブ → 設定 → ステート → チート
+        for (folder in listOf(SyncState.FOLDER_SAVES, SyncState.FOLDER_SETTINGS, SyncState.FOLDER_STATES, SyncExtra.FOLDER_CHEATS)) {
             if (!syncCategory(context, folder)) continue
-            if (!api.ensureDir(folder)) { failed = true; continue }
+            if (!api.ensureDir(folder)) { failed++; continue }
             val remote = api.listFiles(folder)
-            if (remote == null) { failed = true; continue }
+            if (remote == null) { failed++; continue }
             val dir = localDir(context, folder)
             if (!dir.exists()) dir.mkdirs()
             if (upload) {
@@ -1636,24 +2220,51 @@ object FolderSync {
                     val r = uploadOne(context, api, folder, lf)
                     if (r) {
                         count++
-                        SyncState.setAgreed(context, api.backend, folder, lf.name, lf.lastModified())
+                        // 手動の上げも通常の送信と同じく、同期先の実時刻へ
+                        // 端末側を寄せてから合意を記録する（F-476）
+                        val stored = api.stat(folder, lf.name)
+                        if (stored != null) {
+                            lf.setLastModified(stored.modified)
+                            SyncState.setAgreed(context, api.backend, folder, lf.name, stored.modified)
+                        } else {
+                            SyncState.setAgreed(context, api.backend, folder, lf.name, lf.lastModified())
+                        }
                         pushDevice(context, api, folder, lf)
-                    } else failed = true
+                        // 後始末は通常の送信と同じ（控えと分かれた合意を残さない）
+                        SyncState.removeConflict(context, api.backend, folder, lf.name)
+                        SyncState.clearDiverged(context, api.backend, folder, lf.name)
+                    } else failed++
                 }
             } else {
                 for ((name, rf) in remote) {
                     if (!syncable(name) || !SyncState.belongsToGame(folder, name, ex)) continue
-                    if (SyncState.hasConflict(context, api.backend, folder, name)) continue
                     if (SyncExtra.isProtectedFile(context, folder, name)) continue
-                    val r = download(context, api, folder, name, rf, File(dir, name), remote)
+                    val localFile = File(dir, name)
+                    val div = SyncState.diverged(context, api.backend, folder, name)
+                    if (SyncState.hasConflict(context, api.backend, folder, name)) {
+                        // 控えがあるファイルは原則として触らない。ただし分かれた
+                        // 合意があり、同期先だけが動いた分は通常の下げで決着できる
+                        val remoteOnlyMoved = div != null && localFile.isFile &&
+                            abs(rf.modified - div.second) > TOLERANCE_MS &&
+                            abs(localFile.lastModified() - div.first) <= TOLERANCE_MS
+                        if (!remoteOnlyMoved) continue
+                    } else if (localFile.isFile && localFile.lastModified() > rf.modified + TOLERANCE_MS) {
+                        // 端末側が新しいファイルは下げない（古い版で上書きしない）
+                        continue
+                    }
+                    val r = download(context, api, folder, name, rf, localFile, remote)
                     if (r) {
                         count++
                         SyncState.setAgreed(context, api.backend, folder, name, rf.modified)
-                    } else failed = true
+                        if (div != null) {
+                            SyncState.removeConflict(context, api.backend, folder, name)
+                            SyncState.clearDiverged(context, api.backend, folder, name)
+                        }
+                    } else failed++
                 }
             }
         }
-        return if (failed && count == 0) -1 else count
+        return if (failed > 0 && count == 0) -1 to failed else count to failed
     }
 
     // ---- 行き場のないセーブ・ステート（項目39） ----
@@ -1707,10 +2318,12 @@ object FolderSync {
                         SyncState.clearDiverged(app, api.backend, folder, name)
                         SyncState.removeConflict(app, api.backend, folder, name)
                         SyncMeta.clearDevice(app, api.backend, folder, name)
+                        SyncState.noteRemoteDeleted(app, api.backend, folder, name, System.currentTimeMillis(), localSyncFile(app, folder, name))
                     }
                     r
                 }.getOrDefault(false)
             } finally { SyncLock.lock.unlock() }
+            SyncLog.record(app, primaryBackend(app), SyncLog.KIND_OP, folder, name, ok, "orphan-delete")
             Handler(Looper.getMainLooper()).post { onDone(ok) }
         }
     }
@@ -1722,12 +2335,23 @@ object FolderSync {
 
         private val resolver get() = context.contentResolver
 
+        /** 同名フォルダの重複を知らせ済みのパス（この Api の間だけ） */
+        private val dupDirNoted = HashSet<String>()
+
         /** [path]（"/" 区切り）のフォルダを辿る。無ければ null */
         private fun findDir(path: String): DocumentFile? {
             var cur: DocumentFile = rootDoc
             for (part in path.split('/')) {
                 if (part.isEmpty()) continue
-                cur = cur.findFile(part)?.takeIf { it.isDirectory } ?: return null
+                // 同名フォルダが複数ある場合は、提供者の返却順で先頭のものが
+                // 使われ、もう一方は見えなくなる（F-270）。検出して記録へ残す
+                val matches = runCatching {
+                    cur.listFiles().filter { it.name == part && it.isDirectory }
+                }.getOrDefault(emptyList())
+                if (matches.size > 1 && dupDirNoted.add(path)) {
+                    SyncLog.record(context, backend, SyncLog.KIND_OP, "", part, false, "dupfolder:${matches.size}")
+                }
+                cur = matches.firstOrNull() ?: cur.findFile(part)?.takeIf { it.isDirectory } ?: return null
             }
             return cur
         }
@@ -1737,8 +2361,15 @@ object FolderSync {
             var cur: DocumentFile = rootDoc
             for (part in path.split('/')) {
                 if (part.isEmpty()) continue
-                val next = cur.findFile(part)?.takeIf { it.isDirectory }
-                cur = next ?: cur.createDirectory(part) ?: return false
+                val existing = cur.findFile(part)
+                if (existing != null) {
+                    // 作ろうとする名前のファイルが既にある場合は失敗にする
+                    // （別名フォルダを作ってそちらへ書くと、同期先が分裂する）
+                    if (!existing.isDirectory) return false
+                    cur = existing
+                } else {
+                    cur = cur.createDirectory(part) ?: return false
+                }
             }
             true
         }.getOrDefault(false)
@@ -1757,6 +2388,35 @@ object FolderSync {
             }
             return out
         }
+
+        /** 1 ファイルだけの情報（F-464：一覧し直さずに同期先の実時刻を取る用） */
+        fun stat(sub: String, name: String): Remote? = runCatching {
+            val dir = findDir(sub) ?: return null
+            val f = dir.findFile(name)?.takeIf { it.isFile } ?: return null
+            Remote(
+                runCatching { f.lastModified() }.getOrDefault(0L),
+                runCatching { f.length() }.getOrDefault(-1L)
+            )
+        }.getOrNull()
+
+        /**
+         * 同期先の時計の探り（F-472）：ルートへ小さなファイルを作り、提供者が
+         * 付けた更新時刻を読んで消す（NAS の serverTimeProbe と同じ）。取れなければ null
+         */
+        fun clockProbe(): Long? = runCatching {
+            val name = ".mgba-clock-probe"
+            runCatching { rootDoc.findFile(name)?.delete() }
+            val f = rootDoc.createFile("application/octet-stream", name) ?: return null
+            val os = resolver.openOutputStream(f.uri, "wt")
+            if (os == null) {
+                runCatching { f.delete() }
+                return null
+            }
+            os.use { it.write(1) }
+            val t = runCatching { f.lastModified() }.getOrDefault(0L)
+            runCatching { f.delete() }
+            t.takeIf { it > 0L }
+        }.getOrNull()
 
         /** フォルダ側から受ける（少しずつ流す） */
         fun download(sub: String, name: String, out: File): Boolean = runCatching {
@@ -1792,16 +2452,24 @@ object FolderSync {
             val tmp = dir.createFile("application/octet-stream", tmpName) ?: return false
             val wrote = writeTo(tmp, file)
             val stored = if (wrote) runCatching { tmp.length() }.getOrDefault(-1L) else -1L
-            if (!wrote || (stored >= 0 && stored != file.length())) {
+            // 長さが取れない場合も照合を通った扱いにしない（F-469：取れない＝
+            // 確かめられていない、として失敗に倒す。次回の同期で送り直す）
+            if (!wrote || stored != file.length()) {
                 tmp.delete()
                 return false
             }
             existing?.delete()
             if (tmp.renameTo(file.name)) return true
-            // 名前を戻せなかった：受け先を作り直して直接書く
+            // 名前を戻せなかった：受け先を作り直して直接書く（こちらも同じ照合）
             val recreated = dir.findFile(file.name) ?: dir.createFile("application/octet-stream", file.name)
-            val direct = recreated != null && writeTo(recreated, file)
-            if (direct) tmp.delete()
+            val direct = recreated != null && writeTo(recreated, file) &&
+                runCatching { recreated.length() }.getOrDefault(-1L) == file.length()
+            if (direct) {
+                tmp.delete()
+            } else {
+                // 照合できない直接書きは、欠けたまま残さず消す
+                runCatching { recreated?.delete() }
+            }
             direct
         }.getOrDefault(false)
 

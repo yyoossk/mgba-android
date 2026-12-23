@@ -40,6 +40,21 @@ object SettingsBackup {
     /** 書き出さず、復元でも今の値を残すキー（資格情報） */
     private val EXCLUDED_KEYS = mapOf("prefs_v2" to setOf("raPassword", "raToken"))
 
+    /**
+     * クラウド同期の保存場所で、書き出さず復元でも今の値を残すキー。
+     * アカウントのアドレスそのものと、アカウント切り替えの控え一式
+     * （持ち主・切り替え元・アカウントごとの保管 "acct|…"）は、設定の
+     * バックアップへ混ぜない（別の端末へ設定を持ち運んだとき、同期の
+     * 持ち主まで移ってしまうため）。
+     */
+    private val CLOUD_EXCLUDED_KEYS = setOf("account", "spaceOwner", "pendingSwitchFrom", "accountUnresolved")
+
+    private fun isExcludedKey(store: String, key: String): Boolean {
+        if (key in (EXCLUDED_KEYS[store] ?: emptySet())) return true
+        if (store == "cloud_drive" && (key in CLOUD_EXCLUDED_KEYS || key.startsWith("acct|"))) return true
+        return false
+    }
+
     /** ゲームごとの設定のストア名として受け付ける形（パスの文字は入れない） */
     private val GAME_STORE = Regex("game_[A-Za-z0-9_.\\-]+")
 
@@ -175,8 +190,7 @@ object SettingsBackup {
     fun collect(context: Context): Map<String, Map<String, Any?>> {
         val out = LinkedHashMap<String, Map<String, Any?>>()
         for (name in FIXED_STORES + gameStoreNames(context)) {
-            val excluded = EXCLUDED_KEYS[name] ?: emptySet()
-            out[name] = prefsFor(context, name).all.filterKeys { it !in excluded }
+            out[name] = prefsFor(context, name).all.filterKeys { !isExcludedKey(name, it) }
         }
         return out
     }
@@ -198,9 +212,12 @@ object SettingsBackup {
         var ok = true
         for ((name, entries) in parsed.stores) {
             val p = prefsFor(context, name)
-            val keep = (EXCLUDED_KEYS[name] ?: emptySet()).associateWith { p.all[it] }
+            // 除外キーは今の値を残す。ファイル側に同じキーが入っていても書かない
+            // （古いバックアップに混ざった資格情報を、復元で持ち込まないため）
+            val keep = p.all.filterKeys { isExcludedKey(name, it) }
             val e = p.edit().clear()
             for ((key, entry) in entries) {
+                if (isExcludedKey(name, key)) continue
                 when (entry.type) {
                     "s" -> e.putString(key, entry.value as String)
                     "i" -> e.putInt(key, entry.value as Int)
@@ -221,6 +238,17 @@ object SettingsBackup {
                 }
             }
             if (!e.commit()) ok = false
+        }
+        // 復元したゲーム別設定のファイルの時刻を、バックアップを作った
+        // 時刻へ戻す（F-508）。「いま」の時刻のままにすると、同期で全ての
+        // ゲーム設定が「端末側が新しい」と判定され、他端末の新しい設定を
+        // 古い中身で上書きしてしまう（AllSaveBackup の復元と同じ考え方）
+        if (parsed.created > 0) {
+            val dir = File(context.applicationInfo.dataDir, "shared_prefs")
+            for (name in parsed.stores.keys) {
+                if (!name.startsWith("game_")) continue
+                runCatching { File(dir, "$name.xml").setLastModified(parsed.created) }
+            }
         }
         return ok
     }

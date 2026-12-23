@@ -17,6 +17,12 @@ class App : Application() {
         super.onCreate()
         CrashLog.install(this)
         runCatching { SettingsReset.cleanupOnce(this) }
+        // 同期の記録の形式の版の控え（移行の入口）
+        runCatching { SyncState.migrateIfNeeded(this) }
+        // 途中で落とされた同期の実行があれば、その旨を実行の記録へ残す
+        runCatching { SyncLog.sweepInterrupted(this) }
+        // 時刻予約は WorkManager 側の保持が失われても戻るよう、起動のたびに張り直す
+        runCatching { SyncSchedule.apply(this) }
         // 利用者データの保存場所の移動（古い場所→開ける場所。移動したときだけ後で知らせる）
         UserData.migrateAsync(this)
         // ログの保存場所の移動（古い場所→利用者データの基点の下の log フォルダー、種類別）
@@ -243,6 +249,18 @@ object CrashLog {
                     f.inputStream().use { it.copyTo(z) }
                     z.closeEntry()
                     n++
+                }
+                // 同期の記録・状態も入れる（同期の不具合は端末内の記録が
+                // 無いと追えないため。記録そのものは端末内にしか無い）
+                val prefsDir = java.io.File(context.applicationInfo.dataDir, "shared_prefs")
+                for (name in listOf("sync_log.xml", "sync_state.xml", "sync_metadata.xml")) {
+                    val f = java.io.File(prefsDir, name)
+                    if (f.isFile && f.length() > 0) {
+                        z.putNextEntry(java.util.zip.ZipEntry(name))
+                        f.inputStream().use { it.copyTo(z) }
+                        z.closeEntry()
+                        n++
+                    }
                 }
             }
         } ?: throw java.io.IOException("open failed")

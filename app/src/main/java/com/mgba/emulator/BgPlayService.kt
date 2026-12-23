@@ -61,6 +61,27 @@ open class BgPlayService : Service() {
         const val ID = 2901
         const val EXTRA_NAME = "name"
 
+        /**
+         * 裏で再生した回の「終了時に書き戻しが必要」という印と、そのゲーム名。
+         * 画面（Activity）の実例変数で持つと、裏再生の間に画面が作り直された
+         * ときに印が消え、書き戻しが走らなくなるため、プロセス側で持つ。
+         */
+        @Volatile
+        private var writeBackPendingName: String? = null
+
+        /** 裏再生の開始時に立てる */
+        fun noteWriteBackPending(name: String) {
+            writeBackPendingName = name
+        }
+
+        /** [name] の回の書き戻しがまだ残っているか */
+        fun writeBackPendingFor(name: String): Boolean = writeBackPendingName == name
+
+        /** 書き戻しが済んだ・不要になったときに落とす */
+        fun clearWriteBackPending(name: String) {
+            if (writeBackPendingName == name) writeBackPendingName = null
+        }
+
         private fun cls(): Class<out Service> = if (CoreSwitch.inDevProcess()) BgPlayDevService::class.java else BgPlayService::class.java
 
         fun start(context: Context, name: String) {

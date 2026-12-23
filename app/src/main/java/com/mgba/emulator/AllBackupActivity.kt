@@ -171,6 +171,23 @@ class AllBackupActivity : AppCompatActivity() {
                             val safety = AllSaveBackup.preserve(UserData.root(appCtx), stamp)
                                 ?: throw java.io.IOException("preserve failed")
                             AllSaveBackup.extract(staged, UserData.root(appCtx))
+                            // 一括復元で消えたファイルを「この端末で消した」と
+                            // 誤認して同期先まで消さないため、実ファイルの無い
+                            // 合意記録を落とす（F-506。合意が無ければ削除の
+                            // 伝播も期限切れ削除も働かず、同期先の版が受け直される）
+                            for (backend in (SyncState.ALL_BACKENDS + FolderSync.destinationBackends(appCtx)).distinct()) {
+                                SyncState.clearAgreedForMissingLocal(appCtx, backend) { folder, name ->
+                                    when (folder) {
+                                        SyncExtra.FOLDER_PLUGINS ->
+                                            SyncExtra.pluginLocalTarget(appCtx, name)?.isFile == true
+                                        SyncState.FOLDER_SETTINGS ->
+                                            File(File(appCtx.applicationInfo.dataDir, "shared_prefs"), name).isFile
+                                        else -> runCatching {
+                                            File(UserData.dir(appCtx, folder), name).isFile
+                                        }.getOrDefault(false)
+                                    }
+                                }
+                            }
                             true
                         }.getOrDefault(false)
                         runOnUiThread {

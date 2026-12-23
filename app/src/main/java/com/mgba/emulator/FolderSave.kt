@@ -74,6 +74,27 @@ object FolderSave {
     private fun find(dir: DocumentFile, name: String): DocumentFile? =
         dir.listFiles().firstOrNull { it.isFile && it.name.equals(name, ignoreCase = true) }
 
+    /**
+     * 起動時に見た、その場所のファイルの指紋（更新時刻：長さ）。終了時の
+     * 書き戻しで、遊んでいる間に他のエミュレーターがそのファイルを
+     * 変えていないか確かめるために使う（変えられていたら、書き戻す前に
+     * 今のその場所の中身をバックアップへ残す）。
+     */
+    private val launchFingerprints = HashMap<String, String>()
+
+    private fun fingerprint(modified: Long, length: Long) = "$modified:$length"
+
+    /** その場所のファイルの中身を、アプリのバックアップ置き場へ残す（上書きで失わないため） */
+    private fun backupRealSave(context: Context, store: RomStore, entry: RomStore.RomEntry, bytes: ByteArray) {
+        if (bytes.isEmpty()) return
+        runCatching {
+            val dir = File(UserData.dir(context, "backups"), store.saveKey(entry.name)).apply { mkdirs() }
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.JAPAN)
+                .format(java.util.Date())
+            File(dir, "${stamp}_folder.sav").writeBytes(bytes)
+        }
+    }
+
     /** ROM の入っているフォルダ（file:// は実フォルダ、SAF は文書 ID の親） */
     private fun parentDir(context: Context, entryUri: Uri): DocumentFile? {
         if (Folders.isFile(entryUri)) return entryUri.path?.let { File(it).parentFile }?.let { DocumentFile.fromFile(it) }
@@ -86,8 +107,21 @@ object FolderSave {
         }.getOrNull()
     }
 
-    /** 起動時：本体の写しとその場所のファイルを突き合わせ、引き継ぐほうへそろえる。読み込んだら true */
-    fun syncAtLaunch(context: Context, store: RomStore, entry: RomStore.RomEntry): Boolean = runCatching {
+    /**
+     * 起動時：本体の写しとその場所のファイルを突き合わせ、引き継ぐほうへそろえる。読み込んだら true。
+     * 同期エンジン・SaveSync と同じ鍵（SyncLock）で直列化する（起動時の
+     * 突き合わせと同期が同時に走ると、互いの書き換えを取り違えるため）
+     */
+    fun syncAtLaunch(context: Context, store: RomStore, entry: RomStore.RomEntry): Boolean {
+        SyncLock.lock.lock()
+        try {
+            return syncAtLaunchLocked(context, store, entry)
+        } finally {
+            SyncLock.lock.unlock()
+        }
+    }
+
+    private fun syncAtLaunchLocked(context: Context, store: RomStore, entry: RomStore.RomEntry): Boolean = runCatching {
         val uri = entry.uri ?: return false
         val local = store.saveFile(entry.name)
         val localBytes = if (local.exists()) runCatching { local.readBytes() }.getOrNull() else null
@@ -101,17 +135,30 @@ object FolderSave {
             if (remote != null && !remote.canRead()) return false
             val remoteBytes = remote?.let { runCatching { it.readBytes() }.getOrNull() }
             if (remote != null && remoteBytes == null) return false
+            if (remote != null) {
+                launchFingerprints[entry.name] = fingerprint(remote.lastModified(), remote.length())
+            }
             when (launchAction(localBytes, remoteBytes, local.lastModified(), remote?.lastModified() ?: 0L)) {
                 LaunchAction.ADOPT -> {
                     remote ?: return false
                     store.backupSave(entry.name) // 読み込む前に、今の写しを自動バックアップへ残す
                     local.parentFile?.mkdirs()
                     remote.copyTo(local, overwrite = true)
-                    local.setLastModified(remote.lastModified())
+                    // 取り込んだ版を「いまの端末の版」として時刻と合意記録へ反映する。
+                    // その場所の時刻のままにすると、他の同期が古い版へ差し戻す
+                    val now = System.currentTimeMillis()
+                    local.setLastModified(now)
+                    remote.setLastModified(now)
+                    launchFingerprints[entry.name] = fingerprint(now, remote.length())
+                    SyncState.noteLocalReplaced(context, SyncState.FOLDER_SAVES, local.name, now)
                     true
                 }
                 LaunchAction.FLUSH -> {
                     val data = localBytes ?: return false
+                    // その場所の今の中身は、書き出す前にバックアップへ残す
+                    if (remoteBytes != null && !remoteBytes.contentEquals(data)) {
+                        backupRealSave(context, store, entry, remoteBytes)
+                    }
                     val targets = listOf(sav, srm).filter { it.isFile }
                     if (targets.isEmpty()) writeVerifiedFile(sav, data)
                     else targets.forEach { writeVerifiedFile(it, data) }
@@ -126,6 +173,9 @@ object FolderSave {
             val remote = listOfNotNull(savDoc, srmDoc).filter { it.length() > 0 }.maxByOrNull { it.lastModified() }
             val remoteBytes = remote?.let { runCatching { context.contentResolver.openInputStream(it.uri)?.use { s -> s.readBytes() } }.getOrNull() }
             if (remote != null && remoteBytes == null) return false
+            if (remote != null) {
+                launchFingerprints[entry.name] = fingerprint(remote.lastModified(), remote.length())
+            }
             when (launchAction(localBytes, remoteBytes, local.lastModified(), remote?.lastModified() ?: 0L)) {
                 LaunchAction.ADOPT -> {
                     remote ?: return false
@@ -133,11 +183,18 @@ object FolderSave {
                     store.backupSave(entry.name)
                     local.parentFile?.mkdirs()
                     local.writeBytes(bytes)
-                    local.setLastModified(remote.lastModified())
+                    // 取り込んだ版を「いまの端末の版」として時刻と合意記録へ反映する
+                    val now = System.currentTimeMillis()
+                    local.setLastModified(now)
+                    SyncState.noteLocalReplaced(context, SyncState.FOLDER_SAVES, local.name, now)
                     true
                 }
                 LaunchAction.FLUSH -> {
                     val data = localBytes ?: return false
+                    // その場所の今の中身は、書き出す前にバックアップへ残す
+                    if (remoteBytes != null && !remoteBytes.contentEquals(data)) {
+                        backupRealSave(context, store, entry, remoteBytes)
+                    }
                     val targets = listOfNotNull(savDoc, srmDoc)
                     if (targets.isEmpty()) {
                         dir.createFile("application/octet-stream", "$base.sav")?.let { SaveSync.writeVerified(context, dir, it, data) }
@@ -151,25 +208,70 @@ object FolderSave {
         }
     }.getOrDefault(false)
 
-    /** 終了時：今のセーブを、その場所のセーブファイルへ検証付きで書き戻す。どれかへ書けたら true */
-    fun writeBack(context: Context, entry: RomStore.RomEntry, data: ByteArray?): Boolean = runCatching {
+    /**
+     * 終了時：今のセーブを、その場所のセーブファイルへ検証付きで書き戻す。どれかへ書けたら true。
+     * 同期エンジン・SaveSync と同じ鍵（SyncLock）で直列化する。
+     * 起動時の指紋と今のその場所のファイルが違う（遊んでいる間に他の
+     * エミュレーターが変えた）ときは、書き戻す前に今の中身をバックアップへ
+     * 残す（どちらの進行も黙って消さない）。
+     */
+    fun writeBack(context: Context, entry: RomStore.RomEntry, data: ByteArray?): Boolean {
+        SyncLock.lock.lock()
+        try {
+            return writeBackLocked(context, entry, data)
+        } finally {
+            SyncLock.lock.unlock()
+        }
+    }
+
+    private fun writeBackLocked(context: Context, entry: RomStore.RomEntry, data: ByteArray?): Boolean = runCatching {
         if (data == null || data.isEmpty()) return false
         val uri = entry.uri ?: return false
         val base = baseName(entry.name)
+        val store = RomStore(context)
         if (Folders.isFile(uri)) {
             val parent = File(uri.path ?: return false).parentFile ?: return false
             val sav = File(parent, "$base.sav")
             val srm = File(parent, "$base.srm")
+            // 起動時からその場所が変わっていたら、今の中身を残してから書き戻す
+            val current = listOf(sav, srm).filter { it.isFile && it.length() > 0 }.maxByOrNull { it.lastModified() }
+            val expected = launchFingerprints[entry.name]
+            if (current != null && expected != null &&
+                fingerprint(current.lastModified(), current.length()) != expected
+            ) {
+                runCatching { current.readBytes() }.getOrNull()?.let { backupRealSave(context, store, entry, it) }
+            }
             var any = false
             // .sav は基本の置き場所（無ければ作る。ただし .srm だけがあるときはそちらだけに合わせる）
             if (sav.exists() || !srm.exists()) { if (writeVerifiedFile(sav, data)) any = true }
             if (srm.exists()) { if (writeVerifiedFile(srm, data)) any = true }
+            if (any) {
+                val written = listOf(sav, srm).filter { it.isFile && it.length() > 0 }.maxByOrNull { it.lastModified() }
+                if (written != null) {
+                    launchFingerprints[entry.name] = fingerprint(written.lastModified(), written.length())
+                }
+            }
             any
         } else {
             val dir = parentDir(context, uri) ?: return false
+            val savDoc = find(dir, "$base.sav")
+            val srmDoc = find(dir, "$base.srm")
+            val current = listOfNotNull(savDoc, srmDoc).filter { it.length() > 0 }.maxByOrNull { it.lastModified() }
+            val expected = launchFingerprints[entry.name]
+            if (current != null && expected != null &&
+                fingerprint(current.lastModified(), current.length()) != expected
+            ) {
+                runCatching {
+                    context.contentResolver.openInputStream(current.uri)?.use { s -> s.readBytes() }
+                }.getOrNull()?.let { backupRealSave(context, store, entry, it) }
+            }
             val targets = ArrayList<DocumentFile>()
-            (find(dir, "$base.sav") ?: dir.createFile("application/octet-stream", "$base.sav"))?.let { targets += it }
-            find(dir, "$base.srm")?.let { targets += it }
+            // .srm だけがあるときは .sav を作らない（file:// 側の分岐と同じ。
+            // 両方ある形になると、次回の読みで時刻勝負になってしまうため）
+            if (savDoc != null || srmDoc == null) {
+                (savDoc ?: dir.createFile("application/octet-stream", "$base.sav"))?.let { targets += it }
+            }
+            srmDoc?.let { targets += it }
             var any = false
             for (t in targets) {
                 val same = runCatching { context.contentResolver.openInputStream(t.uri)?.use { it.readBytes() }?.contentEquals(data) }.getOrNull() == true

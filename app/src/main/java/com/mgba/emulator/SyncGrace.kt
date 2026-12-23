@@ -206,6 +206,11 @@ object SyncGrace {
      * そのファイルのゲームが「消えたゲーム」でなければ NORMAL。
      * 消えたゲームなら、猶予の間は HOLD、過ぎていれば EXPIRED。
      */
+    /** そのバックエンドの「消えたゲーム」の刻印を全て消す（同期先の切り替え用） */
+    fun clearDeparted(context: Context, backend: String) {
+        prefs(context).edit().remove(KEY_DEPARTED_PREFIX + backend).apply()
+    }
+
     fun gate(context: Context, backend: String, folder: String, name: String): Int {
         // 「ずっと」のときは門番をしない（従来の規則がそのまま効く）
         if (graceDays(context, backend) == FOREVER) return NORMAL

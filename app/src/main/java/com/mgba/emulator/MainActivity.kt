@@ -1097,11 +1097,12 @@ class MainActivity : AppCompatActivity() {
         override fun run() {
             val minutes = SyncExtra.intervalMinutes(this@MainActivity)
             if (minutes > 0) {
-                // 場面なしで呼ぶ（タイミング設定の対象外）。Wi-Fi のみと一時停止は
-                // 各エンジンの入り口で守られる
-                CloudSync.requestSync(applicationContext)
-                NasSync.requestSync(applicationContext)
-                FolderSync.requestSync(applicationContext)
+                // 間隔の実行にも場面を持たせる：タイミング設定が「両方」の
+                // 同期先だけが対象（起動時だけ／終了時だけの選択を素通りしない）。
+                // Wi-Fi のみと一時停止は各エンジンの入り口で守られる
+                CloudSync.requestSync(applicationContext, SyncMeta.Source.INTERVAL)
+                NasSync.requestSync(applicationContext, SyncMeta.Source.INTERVAL)
+                FolderSync.requestSync(applicationContext, SyncMeta.Source.INTERVAL)
                 syncIntervalHandler.postDelayed(this, minutes * 60_000L)
             } else {
                 // 切の間は、設定が変わっていないか時々見るだけ
@@ -1138,22 +1139,25 @@ class MainActivity : AppCompatActivity() {
         SyncProgress.addListener(panelSyncListener) // 同期の進み具合ページとボードの進み表示を、SyncProgress の変化で直すため
         findViewById<RecyclerView>(R.id.list)?.viewTreeObserver?.addOnGlobalFocusChangeListener(listFocusListener)
         syncLibraryPanel() // 2 つ目の画面のパネル（再開／同期／更新／セーブ管理／メモ）を、ライブラリに出ている間だけ出す
+        // 初回同期の設定（同期するものを選ぶ画面）が残っていたら、他のお知らせより
+        // 先に出す（出したときは他のお知らせは次の機会に回す。起動の途中では出さない）
+        val firstSetupShown = !launchInFlight && SyncUi.presentFirstSetupIfAny(this)
         // 同期の競合が残っていたら、ライブラリが出たこのタイミングで選んでもらう（項目1）
         // 起動の途中では出さない（launchInFlight の説明参照。次の前面化で出す）
-        if (!launchInFlight) SyncUi.presentConflictsIfAny(this)
+        if (!launchInFlight && !firstSetupShown) SyncUi.presentConflictsIfAny(this)
         // 名前変更の候補（以前の名前が複数あって自動で決められなかった分）が
         // 残っていたら、ライブラリが出たこのタイミングで選んでもらう（項目3）
-        if (!launchInFlight) SyncUi.presentRenameChoicesIfAny(this)
+        if (!launchInFlight && !firstSetupShown) SyncUi.presentRenameChoicesIfAny(this)
         // アプリの新しい版：一覧へ戻ったときも確かめる（singleTask なので、起動し直しでは
         // onCreate が回らず、従来は冷たい起動でしか確かめていなかった。間隔と実行中の門番は Updater 側）
         runCatching { Updater.checkIfDue(this) }
         refreshUpdateBar() // 項目3：戻ってきた時点の裏ダウンロードの状態に合わせる
         // 同期の失敗が残っていたら、同期先・日時・理由つきのダイアログで知らせる
         // （トーストはすぐ消えて理由も載らないため。出すのは 1 回だけ。起動の途中では出さない）
-        if (!launchInFlight) SyncUi.presentFailureIfAny(this)
+        if (!launchInFlight && !firstSetupShown) SyncUi.presentFailureIfAny(this)
         // 同期の成功（クラウド・NAS）が残っていたら、結果のダイアログで知らせる
         // （失敗のお知らせが残っているときは、そちらが先。出すのは 1 回だけ。起動の途中では出さない）
-        if (!launchInFlight) SyncUi.presentSuccessIfAny(this)
+        if (!launchInFlight && !firstSetupShown) SyncUi.presentSuccessIfAny(this)
         // ほかのエミュレーターのセーブのフォルダも、裏で調べ直す
         if (OtherSaves.folder(this) != null) io.execute { OtherSaves.scan(applicationContext) }
         // ROM フォルダを選んでいれば、裏で調べ直す

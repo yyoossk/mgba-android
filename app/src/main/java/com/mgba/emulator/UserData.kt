@@ -88,7 +88,12 @@ object UserData {
         synchronized(lock) { if (running) return; running = true }
         val app = context.applicationContext
         Thread {
-            try { migrate(app) } catch (t: Throwable) { /* 移動の失敗で起動を止めない */ }
+            // プロセスをまたいで直列化する（F-502）：この移行は全プロセスの
+            // 起動で走るため、プロセス内の印だけでは別プロセスの移行や同期と
+            // 同時に走り、同じファイルを奪い合うことがあった
+            try {
+                SyncLock.withCrossProcessLock(app) { migrate(app) }
+            } catch (t: Throwable) { /* 移動の失敗で起動を止めない */ }
             synchronized(lock) { running = false }
         }.start()
     }
@@ -106,11 +111,13 @@ object UserData {
         val newRoot = externalRoot()
         if (oldRoot.absolutePath == newRoot.absolutePath) return null
         var moved = false
+        // 移行で負けた側の中身の控え置き場（F-497）
+        val preserveRoot = File(newRoot, "backups/migration")
         for (name in DIRS) {
             val src = File(oldRoot, name)
             if (!src.isDirectory) continue
             val dst = File(newRoot, name)
-            if (moveTree(src, dst)) moved = true
+            if (moveTree(src, dst, preserveRoot, name)) moved = true
             // 空になった古いフォルダーは消す（中身が残る場合はそのまま残す）
             if (src.exists() && (src.listFiles()?.isEmpty() != false)) src.delete()
         }
@@ -118,7 +125,7 @@ object UserData {
             val src = File(oldRoot, name)
             if (!src.isFile) continue
             val dst = File(newRoot, name)
-            if (moveOne(src, dst)) moved = true
+            if (moveOne(src, dst, preserveRoot, name)) moved = true
         }
         if (!moved) return null
         val path = newRoot.absolutePath
@@ -136,15 +143,15 @@ object UserData {
     }
 
     /** フォルダーの中身を再帰的に移す。1 件でも移したら true */
-    private fun moveTree(src: File, dst: File): Boolean {
+    private fun moveTree(src: File, dst: File, preserveRoot: File, relBase: String): Boolean {
         var moved = false
         for (f in src.listFiles().orEmpty()) {
             val target = File(dst, f.name)
             if (f.isDirectory) {
-                if (moveTree(f, target)) moved = true
+                if (moveTree(f, target, preserveRoot, "$relBase/${f.name}")) moved = true
                 if (f.exists() && (f.listFiles()?.isEmpty() != false)) f.delete()
             } else if (f.isFile) {
-                if (moveOne(f, target)) moved = true
+                if (moveOne(f, target, preserveRoot, "$relBase/${f.name}")) moved = true
             }
         }
         return moved
@@ -153,30 +160,90 @@ object UserData {
     /**
      * ファイル 1 件を移す。移動先が無ければそのまま移す。両方ある場合は
      * 勝った方を移動先に残し、元の場所のものは必ず消す（移せたら true）。
+     * 勝敗は従来どおり「空でない方・新しい方」だが、負けた側の中身が
+     * 勝った側と違う場合は、消す前に控え（backups/migration/ 配下）へ
+     * 残す（F-497：時刻比べだけで別の中身を黙って消さないため）。
      */
-    private fun moveOne(src: File, dst: File): Boolean {
+    private fun moveOne(src: File, dst: File, preserveRoot: File, relPath: String): Boolean {
         if (!src.isFile) return false
         dst.parentFile?.mkdirs()
         if (dst.isFile) {
             val srcWins = src.length() > 0L && (dst.length() == 0L || src.lastModified() >= dst.lastModified())
             if (!srcWins) {
-                // 移動先の方が実物：元の場所のものだけ消す（移動はしていないので false）
+                // 移動先の方が実物：中身が違う場合だけ控えへ残してから、
+                // 元の場所のものを消す（移動はしていないので false）
+                if (src.length() > 0L && !sameContent(src, dst)) preserveCopy(src, preserveRoot, relPath)
                 src.delete()
                 return false
             }
+            if (dst.length() > 0L && !sameContent(src, dst)) preserveCopy(dst, preserveRoot, relPath)
             dst.delete()
         }
         if (src.renameTo(dst)) return true
-        // 別の保存領域をまたぐ移動などで rename できないときは、写してから消す
-        val ok = runCatching {
-            src.inputStream().use { input -> dst.outputStream().use { input.copyTo(it) } }
-            dst.setLastModified(src.lastModified())
-        }.isSuccess
-        if (ok && dst.isFile && dst.length() == src.length()) {
-            src.delete()
-            return true
+        // 別の保存領域をまたぐ移動などで rename できないときは、写してから消す。
+        // 写しは同じフォルダーの一時ファイルへ書き、長さがそろってから
+        // 名前を付け替える（F-499：移動先へ直接書くと、途中で止まったときに
+        // 欠けたファイルが新しい時刻で残り、次回の移行で勝ってしまう）
+        val tmp = File(dst.path + ".mgbatmp")
+        val copied = runCatching {
+            tmp.delete()
+            src.inputStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
+            tmp.setLastModified(src.lastModified())
+            tmp.isFile && tmp.length() == src.length()
+        }.getOrDefault(false)
+        if (copied) {
+            val placed = if (tmp.renameTo(dst)) true else runCatching {
+                tmp.copyTo(dst, overwrite = true)
+                tmp.delete()
+                dst.isFile && dst.length() == src.length()
+            }.getOrDefault(false)
+            if (placed) {
+                src.delete()
+                return true
+            }
         }
-        if (!dst.exists() || dst.length() != src.length()) dst.delete()
+        tmp.delete()
         return false
+    }
+
+    /** 2 つのファイルの中身が同じか（長さが違えば即不同。同じなら MD5 で比べる） */
+    private fun sameContent(a: File, b: File): Boolean {
+        if (a.length() != b.length()) return false
+        val ha = md5Hex(a) ?: return false
+        val hb = md5Hex(b) ?: return false
+        return ha.equals(hb, ignoreCase = true)
+    }
+
+    private fun md5Hex(file: File): String? = runCatching {
+        val digest = java.security.MessageDigest.getInstance("MD5")
+        file.inputStream().use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                digest.update(buf, 0, n)
+            }
+        }
+        digest.digest().joinToString("") { "%02x".format(it) }
+    }.getOrNull()
+
+    /**
+     * 移行で負けた側の中身を控えへ写す（[preserveRoot] の下に、元の相対
+     * パスで置く）。同じ相対パスに違う中身の控えが既にある場合は、
+     * 上書きせず ".2"、".3" と続ける（先の控えも残す）。
+     */
+    private fun preserveCopy(loser: File, preserveRoot: File, relPath: String) {
+        runCatching {
+            var keep = File(preserveRoot, relPath)
+            var n = 2
+            while (keep.isFile && !sameContent(keep, loser)) {
+                keep = File(preserveRoot, "$relPath.$n")
+                n++
+            }
+            if (keep.isFile) return // 同じ中身の控えが既にある
+            keep.parentFile?.mkdirs()
+            loser.copyTo(keep, overwrite = false)
+            keep.setLastModified(loser.lastModified())
+        }
     }
 }

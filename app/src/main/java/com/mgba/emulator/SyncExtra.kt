@@ -49,12 +49,29 @@ object SyncExtra {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /** 型の違う値が入っていても落ちない getString */
+    private fun getStr(context: Context, key: String): String? =
+        runCatching { prefs(context).getString(key, null) }.getOrNull()
+
+    /** 解釈できなかった記録の原文の退避（SyncState と同じ作法） */
+    private fun stashCorrupt(context: Context, key: String, raw: String) {
+        runCatching {
+            val p = prefs(context)
+            val ck = "corrupt_$key"
+            if (runCatching { p.getString(ck, null) }.getOrNull() != raw) {
+                p.edit().putString(ck, raw).apply()
+            }
+        }
+    }
+
     // ---- セーブの上書き保護（項目22） ----
 
     @Synchronized
     fun protections(context: Context): List<SyncState.Exclusion> {
-        val raw = prefs(context).getString(KEY_PROTECTED, null) ?: return emptyList()
-        val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        val raw = getStr(context, KEY_PROTECTED) ?: return emptyList()
+        val arr = runCatching { JSONArray(raw) }.getOrElse {
+            stashCorrupt(context, KEY_PROTECTED, raw); return emptyList()
+        }
         val out = ArrayList<SyncState.Exclusion>()
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
@@ -81,11 +98,15 @@ object SyncExtra {
     }
 
     /**
-     * ファイルが上書き保護の対象か。対象は電池セーブ（saves 分類）だけ
-     * （ステートや設定は保護の対象にしない。項目22の指定どおり）。
+     * ファイルが上書き保護の対象か。対象はそのゲームのセーブ・ステート・
+     * 設定・チート（プラグインは対象外）。ステートや設定まで守らないと、
+     * 保護したゲームのデータが同期先の版で上書きされる経路が残るため、
+     * ファイル単位の判定はゲームの全分類に広げる。
      */
     fun isProtectedFile(context: Context, folder: String, name: String): Boolean {
-        if (folder != SyncState.FOLDER_SAVES) return false
+        if (folder != SyncState.FOLDER_SAVES && folder != SyncState.FOLDER_STATES &&
+            folder != SyncState.FOLDER_SETTINGS && folder != FOLDER_CHEATS
+        ) return false
         val list = protections(context)
         if (list.isEmpty()) return false
         return list.any { SyncState.belongsToGame(folder, name, it) }
@@ -142,7 +163,12 @@ object SyncExtra {
         val at = syncName.indexOf('!')
         if (at <= 0 || at == syncName.length - 1) return null
         val key = runCatching { URLDecoder.decode(syncName.substring(0, at), "UTF-8") }.getOrNull() ?: return null
-        return key to syncName.substring(at + 1)
+        val file = syncName.substring(at + 1)
+        // 同期先から来た名前をそのままフォルダ名・ファイル名に使うため、
+        // 経路を抜ける形（区切り文字・「.」「..」）は受け付けない
+        if (key.isEmpty() || key == "." || key == ".." || '/' in key || '\\' in key) return null
+        if (file.isEmpty() || file == "." || file == ".." || '/' in file || '\\' in file) return null
+        return key to file
     }
 
     /** 表示用の名前（プレビューなどで、符号化のまま出さないため） */
@@ -167,7 +193,15 @@ object SyncExtra {
     /** 同期名に対応する端末側の置き先（受け取り用） */
     fun pluginLocalTarget(context: Context, syncName: String): File? {
         val (key, file) = pluginParts(syncName) ?: return null
-        return File(UserData.dir(context, "saveedit"), "$key/$file")
+        val root = UserData.dir(context, "saveedit")
+        val target = File(File(root, key), file)
+        // 異常なキーで置き場の外（親フォルダ等）を指さないようにする（F-253）。
+        // pluginParts が区切り文字や "." / ".." を既に拒否しているため通常は
+        // 当たらないが、組み立て側でも正規パスで囲いを確かめる
+        val rootPath = runCatching { root.canonicalPath }.getOrNull() ?: return null
+        val targetPath = runCatching { target.canonicalPath }.getOrNull() ?: return null
+        if (!targetPath.startsWith(rootPath + File.separator)) return null
+        return target
     }
 
     /** プラグインが、その同期先との同期から外されたゲームのものか（項目7と連動） */
@@ -176,19 +210,97 @@ object SyncExtra {
         return SyncState.exclusions(context).any { it.saveKey == key && it.blocks(backend) }
     }
 
+    /** プラグイン定義の指紋（名前・対象・項目の並び・チェックサム定義を並べたもの。解釈できなければ null） */
+    fun pluginFingerprint(text: String): String? {
+        val p = runCatching { SaveEditCore.load(text, null) }.getOrNull() ?: return null
+        val sb = StringBuilder()
+        sb.append(p.name).append('|').append(p.game ?: "").append('|').append(p.saveSize ?: -1L)
+        for (e in p.entries) {
+            sb.append('|').append(e.label).append(':').append(e.offset).append(':').append(e.width)
+        }
+        for (c in p.checksums) sb.append("|cs:").append(c.toString())
+        return sb.toString()
+    }
+
+    /** ファイルのプラグイン定義の指紋（読めなければ null） */
+    fun pluginFingerprintOf(file: File): String? =
+        runCatching { pluginFingerprint(file.readText(Charsets.UTF_8)) }.getOrNull()
+
+    /**
+     * 同期で受けるプラグインの検証（手動取り込みと同じ：SaveEditCore.load の
+     * 形・上限の確認＋、端末にそのゲームのセーブがあれば対象ゲーム・大きさの
+     * 照合）。通らなければ false（壊れた・対象外のプラグインで正しい版を
+     * 上書きしないため）。
+     */
+    fun validatePluginDownload(context: Context, target: File): Boolean {
+        val text = runCatching { target.readText(Charsets.UTF_8) }.getOrNull() ?: return false
+        val key = target.parentFile?.name ?: return false
+        val store = RomStore(context)
+        val romName = store.listRoms().firstOrNull { store.saveKey(it.name) == key }?.name
+        val save = romName?.let { store.saveFile(it) }?.takeIf { it.isFile }
+        val plugin = runCatching { SaveEditCore.load(text, save?.length()) }.getOrNull() ?: return false
+        if (romName != null && save != null) {
+            if (SaveEditCore.targetError(plugin, store.gameCodeOf(romName), save.length()) != null) return false
+        }
+        return true
+    }
+
+    /** 同期で受けたプラグインの判定結果 */
+    enum class PluginAccept { ACCEPT, REJECT, CONFLICT }
+
+    /**
+     * 受け取り済みのプラグインを採用してよいか。
+     * ・検証を通らない → REJECT（採用しない）
+     * ・定義が端末側と違い、競合の扱いが「新しい方を残す」でもない → CONFLICT
+     *   （定義の違う版同士は、時刻で勝っても黙って置き換えない）
+     * ・それ以外 → ACCEPT
+     * [localFingerprint] は受け取り前の端末側の指紋（無ければ null）。
+     */
+    fun judgePluginDownload(context: Context, target: File, localFingerprint: String?, policyIsNewer: Boolean): PluginAccept {
+        if (!validatePluginDownload(context, target)) return PluginAccept.REJECT
+        if (localFingerprint != null && !policyIsNewer) {
+            val newFp = pluginFingerprintOf(target)
+            if (newFp != null && newFp != localFingerprint) return PluginAccept.CONFLICT
+        }
+        return PluginAccept.ACCEPT
+    }
+
+    /** 採用しなかった受け取りの巻き戻し（.beforesync から端末側を戻す。無ければ消す） */
+    fun rollbackPluginDownload(target: File, localModified: Long) {
+        val bak = File(target.parentFile, target.name + ".beforesync")
+        if (bak.isFile) {
+            runCatching {
+                bak.copyTo(target, overwrite = true)
+                target.setLastModified(localModified)
+            }
+        } else {
+            runCatching { target.delete() }
+        }
+    }
+
     // ---- 画面写真の同期済みの控え（項目26。名前→大きさ） ----
 
     @Synchronized
     fun syncedShots(context: Context, backend: String): Map<String, Long> {
-        val raw = prefs(context).getString(KEY_SHOTS_PREFIX + backend, null) ?: return emptyMap()
-        val o = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyMap()
+        val raw = getStr(context, KEY_SHOTS_PREFIX + backend) ?: return emptyMap()
+        val o = runCatching { JSONObject(raw) }.getOrElse {
+            stashCorrupt(context, KEY_SHOTS_PREFIX + backend, raw); return emptyMap()
+        }
         val out = HashMap<String, Long>()
         val keys = o.keys()
         while (keys.hasNext()) {
             val k = keys.next()
-            out[k] = o.optLong(k, -1L)
+            // 数値でない値は「記録なし」として読み込む（-1 の記録を作らない）
+            val v = o.opt(k)
+            if (v is Number) out[k] = v.toLong()
         }
         return out
+    }
+
+    /** そのバックエンド分の画面写真の控えを全て落とす（同期先の入れ替え・削除のとき） */
+    @Synchronized
+    fun clearSyncedShots(context: Context, backend: String) {
+        prefs(context).edit().remove(KEY_SHOTS_PREFIX + backend).apply()
     }
 
     @Synchronized

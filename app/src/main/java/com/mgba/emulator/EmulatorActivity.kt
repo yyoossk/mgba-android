@@ -1428,7 +1428,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             companionStartFor(rom, romName) // 下画面コンパニオンの準備（ファイルがあるゲームだけ）
             checkSettingsChanged()
             NativeLib.loadCheats(store.cheatLoadPath(romName))
-            if (bgPlaying) { BgPlayService.stop(applicationContext); bgPlaying = false }
+            if (bgPlaying) {
+                BgPlayService.stop(applicationContext); bgPlaying = false
+                // 前面に戻ったので、以降の書き戻しは通常の onPause の経路が担う
+                BgPlayService.clearWriteBackPending(romName)
+            }
             if (!menuOpen) NativeLib.setPaused(false)
             setGameState(loading = false, playing = true)
             // 第29弾：画面を消しても動かし続ける設定なら、通知を出してよいか聞く（Android 13 以上・1 回だけ）
@@ -1468,6 +1472,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             pad.releaseAll()
             BgPlayService.start(applicationContext, romName)
             bgPlaying = true
+            BgPlayService.noteWriteBackPending(romName)
             setGameState(loading = false, playing = false)
             return
         }
@@ -1561,6 +1566,23 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             }
             NativeLib.setSurface(null)
             NativeLib.unloadGame() // ここで電池セーブが書き出される
+            // 裏で再生した回は onPause の書き戻し（PC共有フォルダ・フォルダの
+            // 実物）を通っていないので、電池セーブが写しへ出たここで書き戻す。
+            // 印はプロセス側（BgPlayService）で持つ：裏再生の間に画面が
+            // 作り直されても、終わる画面の実例が印を引き継げる
+            if (BgPlayService.writeBackPendingFor(romName)) {
+                BgPlayService.clearWriteBackPending(romName)
+                val app = applicationContext
+                val name = romName
+                val fe = folderGameEntry
+                Thread {
+                    if (store.isOriginalSaveSelected(name)) {
+                        val data = runCatching { store.saveFile(name).readBytes() }.getOrNull()
+                        if (SaveSync.folder(app) != null) SaveSync.syncOut(app, name, data)
+                        if (fe != null) FolderSave.writeBack(app, fe, data)
+                    }
+                }.apply { isDaemon = true }.start()
+            }
             // Google ドライブ同期（自動）：セーブ・ステートが書き出された後に、裏で送る（遊んでいる最中は走らない）
             CloudSync.requestSync(applicationContext, SyncMeta.Source.GAME_END)
             // NAS 同期（自動）：同じきっかけで、裏で送る（未設定・自動が切なら何もしない）
@@ -4419,8 +4441,14 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                             folderGameEntry = if (entry.uri != null) entry else null
                             if (oldEntry != null && oldData != null) {
                                 val app = applicationContext
-                                // 差し替え前のゲームで別のセーブを選択中なら、そのセーブへだけ書き戻す
+                                // 差し替え前のゲームで別のセーブを選択中なら、そのセーブへだけ書き戻す。
+                                // 最初のセーブのときは、終了時（onPause）と同じく
+                                // PC 共有フォルダへの書き出しも行う（従来はフォルダ側の
+                                // 書き戻しだけで、共有フォルダへ出ていなかった）
                                 if (store.isOriginalSaveSelected(oldEntry.name)) {
+                                    if (SaveSync.folder(app) != null) {
+                                        Thread { SaveSync.syncOut(app, oldEntry.name, oldData) }.apply { isDaemon = true }.start()
+                                    }
                                     Thread { FolderSave.writeBack(app, oldEntry, oldData) }.apply { isDaemon = true }.start()
                                 } else {
                                     Thread { store.writeSelectedSaveData(oldEntry.name, oldData) }.apply { isDaemon = true }.start()
@@ -5497,7 +5525,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             .setMessage(R.string.resume_state_msg)
             .setPositiveButton(R.string.resume_state_load) { _, _ ->
                 val ok = NativeLib.loadState(file.absolutePath)
-                deleteResumeState(file)
+                // 読み込みに失敗したときは消さない（成功したときだけ消す。
+                // 失敗でも消すと、直せる状態でも続きそのものが失われる）
+                if (ok) deleteResumeState(file)
                 Toast.makeText(this, if (ok) R.string.resumed else R.string.state_failed, Toast.LENGTH_SHORT).show()
                 // ここから遊びが始まる：カービィのセッション中心を、回答の直前までの
                 // サンプルの平均に固定する（タッチで閉じる流れではキー入力が来ないため）

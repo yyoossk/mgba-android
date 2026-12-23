@@ -10,6 +10,10 @@ import java.io.File
  *   ・起動するとき：フォルダの「ROM の名前.sav」（RetroArch は .srm）のほうが新しければ、それを使う
  *   ・止めたとき：今のセーブをフォルダに書く（.srm があれば .srm も）
  *   フォルダは Android のフォルダ選び（OpenDocumentTree）で選び、許可を残しておく。
+ *
+ * 同期エンジン（CloudSync 等）や FolderSave と同じ鍵（SyncLock）で直列化する。
+ * 取り込み・書き出しが同期と同時に走ると、どちらが新しいか決められないまま
+ * 両方が書き換わり、進行が失われるため。
  */
 object SaveSync {
     private const val KEY = "saveSyncTree"
@@ -27,30 +31,134 @@ object SaveSync {
         dir.listFiles().firstOrNull { it.isFile && it.name.equals(name, ignoreCase = true) }
 
     /** 起動する前：フォルダのほうが新しければ取り込む。取り込んだら true */
-    fun syncIn(context: Context, romName: String, local: File): Boolean = runCatching {
+    fun syncIn(context: Context, romName: String, local: File): Boolean {
+        SyncLock.lock.lock()
+        try {
+            return syncInLocked(context, romName, local)
+        } finally {
+            SyncLock.lock.unlock()
+        }
+    }
+
+    private fun syncInLocked(context: Context, romName: String, local: File): Boolean = runCatching {
         val tree = folder(context) ?: return false
         val dir = Folders.docFile(context, tree) ?: return false
         val base = baseName(romName)
-        val remote = listOfNotNull(find(dir, "$base.sav"), find(dir, "$base.srm")).maxByOrNull { it.lastModified() } ?: return false
+        val savDoc = find(dir, "$base.sav")
+        val srmDoc = find(dir, "$base.srm")
+        var remote = listOfNotNull(savDoc, srmDoc).maxByOrNull { it.lastModified() } ?: return false
+        // 書き出しの予備（.mgbatmp）が残っていて、本体が途中で切れた形のときは
+        // 予備のほうを読む（writeVerified が直接書きに失敗したときの回復）
+        val tmpDoc = remote.name?.let { find(dir, "$it.mgbatmp") }
+        if (tmpDoc != null && tmpDoc.length() > remote.length()) remote = tmpDoc
         if (remote.length() <= 0) return false
-        if (local.exists() && remote.lastModified() <= local.lastModified() + 2000) return false
         val bytes = context.contentResolver.openInputStream(remote.uri)?.use { it.readBytes() } ?: return false
+        if (bytes.isEmpty()) return false
+        val localBytes = if (local.exists() && local.length() > 0) runCatching { local.readBytes() }.getOrNull() else null
+        val localReal = localBytes != null && !SaveConvert.looksEmpty(localBytes)
+        val remoteReal = !SaveConvert.looksEmpty(bytes)
+        // .sav と .srm の両方があって中身が違うときは、時刻勝負にせず
+        // 実データのあるほうを取り込む（片方だけが実データの場合）
+        if (savDoc != null && srmDoc != null && remote != tmpDoc) {
+            val other = if (remote == savDoc) srmDoc else savDoc
+            val otherBytes = runCatching {
+                context.contentResolver.openInputStream(other.uri)?.use { it.readBytes() }
+            }.getOrNull()
+            if (otherBytes != null && otherBytes.isNotEmpty() && !otherBytes.contentEquals(bytes)) {
+                val otherReal = !SaveConvert.looksEmpty(otherBytes)
+                if (otherReal && !remoteReal) {
+                    // 時刻で勝ったほうが初期化形で、もう片方に実データがある
+                    return@runCatching importBytes(context, romName, local, convertIfDefinite(other.name ?: "", otherBytes, romName))
+                }
+            }
+        }
+        // 初期化形は実データを押しつぶさない（端末側に実データがあるなら取り込まない）
+        if (!remoteReal && localReal) return false
+        // 端末側に実データがあるとき（と、両方とも初期化形のとき）は、相手が
+        // 新しいときだけ取り込む。ただし大きさが違うときは、時刻がほぼ同じ
+        // 範囲（ゆるみ2秒）なら中身が変わっているとみなして取り込む（時刻を
+        // 保ったまま中身だけ変える共有相手に対応）。大きさが違うだけでは
+        // 「新しい中身」と「古い別版の残り」を見分けられないため、相手が
+        // 端末側より明らかに古い（下限より前）ときは大きさが違っても
+        // 取り込まない。端末側が初期化形・無しで相手に実データがあるときは、
+        // 時刻に関わらず取り込む
+        if (localReal || !remoteReal) {
+            if (local.exists() && remote.lastModified() <= local.lastModified() + 2000) {
+                if (remote.length() == local.length()) return false
+                if (remote.lastModified() + 2000 < local.lastModified()) return false
+            }
+        }
+        importBytes(context, romName, local, convertIfDefinite(remote.name ?: "", bytes, romName))
+    }.getOrDefault(false)
+
+    /**
+     * 形式が見出し等で確実に見分けられるものだけ、mGBA の形へ直してから
+     * 取り込む（DeSmuME のフッタ・NO$GBA の見出し・Gambatte の時計）。
+     * 大きさからの推測で切りそろえる変換は使わない（相手がそのままの形で
+     * 書いたセーブを、推測で壊さないため）。
+     */
+    private fun convertIfDefinite(sourceName: String, bytes: ByteArray, romName: String): ByteArray {
+        val isGb = romName.substringAfterLast('.', "").lowercase() in setOf("gb", "gbc")
+        val r = runCatching { SaveConvert.convert(sourceName, bytes, isGb) }.getOrNull() ?: return bytes
+        return when (r.kind) {
+            SaveConvert.Kind.DESMUME, SaveConvert.Kind.NOCASH, SaveConvert.Kind.GB_RTC_GAMBATTE -> r.data
+            else -> bytes
+        }
+    }
+
+    /** 取り込みの実体（予備を残して書き、時刻と合意記録を「いまの端末の版」へ寄せる） */
+    private fun importBytes(context: Context, romName: String, local: File, bytes: ByteArray): Boolean = runCatching {
         local.parentFile?.mkdirs()
-        if (local.exists()) local.copyTo(File(local.path + ".beforesync"), overwrite = true)
-        local.writeBytes(bytes)
-        local.setLastModified(remote.lastModified())
+        // 予備の写しは保険であり、その失敗で取り込み自体を諦めない
+        if (local.exists()) runCatching { local.copyTo(File(local.path + ".beforesync"), overwrite = true) }
+        // その場書きではなく、一時ファイルへ書いてから入れ替える
+        // （途中で切れた取り込みが「新しいセーブ」として残らないように）
+        val tmp = File(local.path + ".mgbatmp")
+        tmp.writeBytes(bytes)
+        if (!tmp.renameTo(local)) {
+            local.writeBytes(bytes)
+            tmp.delete()
+        }
+        val now = System.currentTimeMillis()
+        local.setLastModified(now)
+        SyncState.noteLocalReplaced(context, SyncState.FOLDER_SAVES, local.name, now)
         true
     }.getOrDefault(false)
 
     /** 止めたとき：今のセーブをフォルダに書く */
-    fun syncOut(context: Context, romName: String, data: ByteArray?): Boolean = runCatching {
+    fun syncOut(context: Context, romName: String, data: ByteArray?): Boolean {
+        SyncLock.lock.lock()
+        try {
+            return syncOutLocked(context, romName, data)
+        } finally {
+            SyncLock.lock.unlock()
+        }
+    }
+
+    /** 共有フォルダで .srm を見たことのある基名の控え（消えた .srm の作り直し用） */
+    private const val KEY_SRM_SEEN = "saveSyncSrmSeen"
+
+    private fun syncOutLocked(context: Context, romName: String, data: ByteArray?): Boolean = runCatching {
         if (data == null || data.isEmpty()) return false
         val tree = folder(context) ?: return false
         val dir = Folders.docFile(context, tree) ?: return false
         val base = baseName(romName)
         val targets = ArrayList<DocumentFile>()
         (find(dir, "$base.sav") ?: dir.createFile("application/octet-stream", "$base.sav"))?.let { targets += it }
-        find(dir, "$base.srm")?.let { targets += it }
+        // .srm は、共有フォルダに在る間だけ書くのが従来の形。ただし一度
+        // 見た基名では、相手が消しても書き出しのたびに作り直す
+        // （RetroArch 側が読み直す先が消えたままにならないように）
+        val srmDoc = find(dir, "$base.srm")
+        val seen = GameConfig.globalPrefs(context).getStringSet(KEY_SRM_SEEN, emptySet()) ?: emptySet()
+        when {
+            srmDoc != null -> {
+                targets += srmDoc
+                if (base !in seen) {
+                    GameConfig.globalPrefs(context).edit().putStringSet(KEY_SRM_SEEN, seen + base).apply()
+                }
+            }
+            base in seen -> dir.createFile("application/octet-stream", "$base.srm")?.let { targets += it }
+        }
         var any = false
         for (t in targets) {
             val same = runCatching { context.contentResolver.openInputStream(t.uri)?.use { it.readBytes() }?.contentEquals(data) }.getOrNull() == true
@@ -82,13 +190,20 @@ object SaveSync {
         }
         target.delete()
         if (tmp.renameTo(name)) return true
-        // 名前を戻せなかった：相手ファイルを作り直して直接書く。失敗したら、そろった予備（.mgbatmp）を残す
+        // 名前を戻せなかった：相手ファイルを作り直して直接書く。直接書きが失敗したら、
+        // そろった予備（.mgbatmp）から写し直して回復を試みる
         val recreated = find(dir, name) ?: dir.createFile("application/octet-stream", name)
         val direct = recreated != null && runCatching {
             val os = context.contentResolver.openOutputStream(recreated.uri, "wt")
             if (os == null) false else { os.use { it.write(data) }; true }
         }.getOrDefault(false)
-        if (direct) tmp.delete()
-        return direct
+        if (direct) { tmp.delete(); return true }
+        // 直接書きも失敗：予備から読み戻して作り直したファイルへ写す
+        val recovered = recreated != null && runCatching {
+            val os = context.contentResolver.openOutputStream(recreated.uri, "wt")
+            if (os == null) false else { os.use { it.write(back) }; true }
+        }.getOrDefault(false)
+        if (recovered) tmp.delete()
+        return recovered
     }
 }
