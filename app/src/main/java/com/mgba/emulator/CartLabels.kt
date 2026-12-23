@@ -18,6 +18,7 @@ import java.net.URL
  *   照らし合わせ方：
  *     GB / GBC … ROM の CRC32 → 型番 → ラベル（索引の crc の表。libretro-database の型番の DAT から作る）
  *                それで無ければヘッダーのゲームコード（新しいソフト）→ ゲーム名（No-Intro の名前・ファイル名）
+ *                それも無ければヘッダーの題名の言葉（型番がヘッダーに無い古いソフト。例：テリーのワンダーランド）
  *     GBA      … ヘッダーのゲームコード（0xAC〜）→ 型番 AGB-xxxx。無ければ CRC32 → ゲーム名
  *   画像は AVIF。Android 12 より前など AVIF を読めない端末では、アプリの中で PNG に変換して使う（元の AVIF とキャッシュは変換後に消す）。
  */
@@ -104,6 +105,87 @@ object CartLabels {
         .replace(Regex("^the\\s+|,\\s*the\\b"), " ")
         .filter { it.isLetterOrDigit() && it.code < 128 }
 
+    /** 題名を言葉に分ける（ヘッダーの題名で引く予備の照合用。RomIdent の words と同じ切り方） */
+    private fun titleWords(s: String): Set<String> =
+        s.replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), " ")
+            .replace("&", " and ").replace("'", "")
+            .lowercase()
+            .split(Regex("[^a-z0-9]+"))
+            .filter { it.isNotEmpty() && it !in setOf("the", "of", "a", "version", "rev", "v") }
+            .toSet()
+
+    /**
+     * ヘッダーの題名（例 "DQ/MONSTERS"）の言葉で geon の索引の題名を引く予備。
+     * 型番がヘッダーに入っていない古い GB・GBC のソフト（テリーのワンダーランド等）用。
+     * 条件：題名の言葉が全て候補の題名に含まれ、番号（数字の言葉の組）が一致し、
+     * 地域の優先で絞ったうえで、いちばん近い項目が1つだけに決まること。
+     * 決まらなければ null（別のゲームの画像を保存しないため）。
+     * DQ は Dragon Quest の略として広げて比べる
+     */
+    private fun headerTitlePool(idx: Index, head: ByteArray, regions: List<String>): List<Label>? {
+        val t = String(head, 0x134, 16, Charsets.ISO_8859_1).takeWhile { it.code in 0x20..0x7E }.trim()
+        if (t.length < 3) return null
+        var q = titleWords(t)
+        if ("dq" in q) q = q - "dq" + setOf("dragon", "quest")
+        if (q.size < 2) return null
+        val qDigits = q.filter { it.all { c -> c.isDigit() } }.toSet()
+        val passed = ArrayList<Pair<String, Double>>()
+        for ((release, labels) in idx.byRelease) {
+            if (release.startsWith("AGB")) continue
+            var bestJac = 0.0
+            for (l in labels) {
+                val cw = titleWords(l.title)
+                if (cw.isEmpty()) continue
+                if (cw.filter { it.all { c -> c.isDigit() } }.toSet() != qDigits) continue
+                if (!cw.containsAll(q)) continue
+                // 題名の言葉が全て含まれているので、近さは言葉の組の比そのもの
+                val jac = q.size.toDouble() / cw.size
+                if (jac > bestJac) bestJac = jac
+            }
+            if (bestJac >= 0.5) passed += release to bestJac
+        }
+        if (passed.isEmpty()) return null
+        // 地域の優先で絞る：題名が短い分だけ近さで勝ってしまう地域違いの項目
+        // （例：ドイツ版だけ題名が "Dragon Quest Monsters"）を、ROM に合う地域の
+        // ラベルを持つ項目より先に選ばないため
+        var pool: List<Pair<String, Double>> = passed
+        for (r in regions) {
+            if (r.isEmpty()) break
+            val withRegion = passed.filter { (rel, _) -> idx.byRelease[rel]?.any { it.region == r } == true }
+            if (withRegion.isNotEmpty()) { pool = withRegion; break }
+        }
+        val top = pool.maxOf { it.second }
+        val winners = pool.filter { it.second == top }
+        if (winners.size != 1) return null
+        return idx.byRelease[winners[0].first]
+    }
+
+    /**
+     * ヘッダーのゲームコード（GB・GBC）で geon の索引を引いたときの題名。
+     * 型番引きと同じ鍵で、名前の見分け（RomIdent）の予備に使う。無ければ null
+     */
+    fun titleForHeaderCode(context: Context, e: RomStore.RomEntry): String? {
+        val idx = index(context) ?: return null
+        if (Library.platformOf(RomStore(context), e) == 0) return null
+        val head = header(context, e) ?: return null
+        val c = head.takeIf { (it[0x14B].toInt() and 0xFF) == 0x33 }?.let { code(it, 0x13F) } ?: return null
+        val list = idx.byRelease["CGB-$c"] ?: idx.byRelease["DMG-$c"] ?: return null
+        return list.firstOrNull { it.title.isNotEmpty() }?.title
+    }
+
+    /**
+     * ヘッダーの題名で geon の索引を引いたときの題名（型番がヘッダーに無い古いソフト用）。
+     * [headerTitlePool] と同じ当たり方で、ROM に合う地域のラベルの題名を返す。無ければ null
+     */
+    fun titleForHeaderTitle(context: Context, e: RomStore.RomEntry): String? {
+        val idx = index(context) ?: return null
+        if (Library.platformOf(RomStore(context), e) == 0) return null
+        val head = header(context, e) ?: return null
+        val regions = regionOrder(context, e, null, head, false)
+        val pool = headerTitlePool(idx, head, regions) ?: return null
+        return pickRegion(pool, regions)?.title?.takeIf { it.isNotEmpty() }
+    }
+
     /** ROM の先頭（ヘッダー）を読む */
     private fun header(context: Context, e: RomStore.RomEntry): ByteArray? = runCatching {
         val input: InputStream = e.file?.inputStream() ?: e.uri?.let { context.contentResolver.openInputStream(it) } ?: return null
@@ -171,7 +253,7 @@ object CartLabels {
                 if (!list.isNullOrEmpty()) return@run pickRegion(list, regions)
             }
             null
-        }
+        } ?: (if (!gba && head != null) headerTitlePool(idx, head, regions)?.let { pickRegion(it, regions) } else null)
         return label?.let { idx.base + it.image }
     }
 
@@ -214,6 +296,8 @@ object CartLabels {
                     ?.filter { gba || !it.release.startsWith("AGB") }
                 if (!list.isNullOrEmpty()) return@run list
             }
+            // 型番がヘッダーに無い古いソフトは、ヘッダーの題名の言葉で引く（findUrl と同じ予備）
+            if (!gba && head != null) headerTitlePool(idx, head, regions)?.let { return@run it }
             null
         }
         if (pool.isNullOrEmpty()) return emptyList()

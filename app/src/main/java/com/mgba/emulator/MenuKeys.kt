@@ -97,6 +97,119 @@ object MenuKeys {
         return false
     }
 
+    // ---- ダイアログを開いた入力の種類（タッチかキーか）の記録と判定 ----
+    // 青い表示（フォーカス中のボタンのピル）はタップでは移らないため、タップで開いた
+    // ダイアログに初期フォーカスを入れると「タップしていない方が青い」見え方になる。
+    // そこで「最後に使われた入力の種類」を記録し、タップで開かれたときは入れない。
+
+    @Volatile private var lastInputTouch: Boolean? = null
+    @Volatile private var lastInputAtMs: Long = 0L
+
+    /** 入力があったことを記録する（タッチ＝true、キー＝false）。窓の受け口の包みから呼ばれる */
+    fun noteDialogInput(touch: Boolean) {
+        lastInputTouch = touch
+        lastInputAtMs = android.os.SystemClock.uptimeMillis()
+    }
+
+    /** 記録した入力が「この入力でダイアログが開かれた」と言える新しさ（ミリ秒） */
+    private const val INPUT_FRESH_MS = 1500L
+
+    /**
+     * ダイアログがタップ（タッチ）で開かれたかどうか。
+     * ・直近（[INPUT_FRESH_MS] 以内）に記録された入力があれば、それが開いた入力なのでその種類で決める
+     * ・記録が古い／無いときは、画面の窓がいまタッチモードかどうかで決める
+     *   （タップで開かれたときは、そのタップで画面の窓がタッチモードになっている。
+     *    コントローラーのキーで開かれたときはタッチモードではない）
+     * ・画面が取れないときは false（従来どおりフォーカスを入れる側に倒す）
+     */
+    fun openedByTouch(context: Context): Boolean =
+        resolveOpenedByTouch(lastInputTouch, lastInputAtMs, android.os.SystemClock.uptimeMillis(),
+            activityOf(context)?.window?.decorView?.isInTouchMode)
+
+    /** [openedByTouch] の判定だけを切り出したもの（ハーネスで両側を確認するため） */
+    fun resolveOpenedByTouch(lastTouch: Boolean?, lastAtMs: Long, nowMs: Long, activityInTouchMode: Boolean?): Boolean {
+        if (lastTouch != null && nowMs - lastAtMs in 0..INPUT_FRESH_MS) return lastTouch
+        return activityInTouchMode ?: false
+    }
+
+    /** 初期フォーカスを入れるのは、コントローラー接続時で、タップで開かれていないときだけ */
+    fun shouldArmInitialFocus(controller: Boolean, openedByTouch: Boolean): Boolean =
+        controller && !openedByTouch
+
+    private fun activityOf(context: Context): Activity? {
+        var c: Context? = context
+        while (c is android.content.ContextWrapper) {
+            if (c is Activity) return c
+            c = c.baseContext
+        }
+        return null
+    }
+
+    private val watchedWindows: MutableSet<android.view.Window> =
+        java.util.Collections.synchronizedSet(
+            java.util.Collections.newSetFromMap(java.util.WeakHashMap<android.view.Window, Boolean>()))
+
+    /**
+     * 窓に届く入力の種類を記録し始める（同じ窓には一度だけ）。
+     * 受け口（Window.Callback）を包むだけで、処理そのものは元の受け口へ全てそのまま渡す。
+     */
+    fun watchWindowInput(window: android.view.Window?) {
+        val w = window ?: return
+        val base = w.callback ?: return
+        if (base is InputKindCallback) return
+        if (!watchedWindows.add(w)) return
+        w.callback = InputKindCallback(base)
+    }
+
+    /** 画面（Activity）の窓の入力を記録し始める */
+    fun watchActivityInput(context: Context) {
+        watchWindowInput(activityOf(context)?.window)
+    }
+
+    /** 入力の種類だけを見て記録する受け口の包み。中身の処理は全て元の受け口に委ねる */
+    private class InputKindCallback(private val base: android.view.Window.Callback) : android.view.Window.Callback {
+        override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+            if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) noteDialogInput(true)
+            return base.dispatchTouchEvent(event)
+        }
+
+        override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+            if (event.action == KeyEvent.ACTION_DOWN) noteDialogInput(false)
+            return base.dispatchKeyEvent(event)
+        }
+
+        override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean {
+            // マウスのボタンはタップと同じ扱いにする（軸の動きだけでは記録しない）
+            if (event.actionMasked == android.view.MotionEvent.ACTION_BUTTON_PRESS) noteDialogInput(true)
+            return base.dispatchGenericMotionEvent(event)
+        }
+
+        override fun dispatchKeyShortcutEvent(event: KeyEvent): Boolean = base.dispatchKeyShortcutEvent(event)
+        override fun dispatchTrackballEvent(event: android.view.MotionEvent): Boolean = base.dispatchTrackballEvent(event)
+        override fun dispatchPopulateAccessibilityEvent(event: android.view.accessibility.AccessibilityEvent): Boolean =
+            base.dispatchPopulateAccessibilityEvent(event)
+        override fun onCreatePanelView(featureId: Int): android.view.View? = base.onCreatePanelView(featureId)
+        override fun onCreatePanelMenu(featureId: Int, menu: android.view.Menu): Boolean = base.onCreatePanelMenu(featureId, menu)
+        override fun onPreparePanel(featureId: Int, view: android.view.View?, menu: android.view.Menu): Boolean =
+            base.onPreparePanel(featureId, view, menu)
+        override fun onMenuOpened(featureId: Int, menu: android.view.Menu): Boolean = base.onMenuOpened(featureId, menu)
+        override fun onMenuItemSelected(featureId: Int, item: android.view.MenuItem): Boolean = base.onMenuItemSelected(featureId, item)
+        override fun onWindowAttributesChanged(attrs: android.view.WindowManager.LayoutParams) = base.onWindowAttributesChanged(attrs)
+        override fun onContentChanged() = base.onContentChanged()
+        override fun onWindowFocusChanged(hasFocus: Boolean) = base.onWindowFocusChanged(hasFocus)
+        override fun onAttachedToWindow() = base.onAttachedToWindow()
+        override fun onDetachedFromWindow() = base.onDetachedFromWindow()
+        override fun onPanelClosed(featureId: Int, menu: android.view.Menu) = base.onPanelClosed(featureId, menu)
+        override fun onSearchRequested(): Boolean = base.onSearchRequested()
+        override fun onSearchRequested(searchEvent: android.view.SearchEvent): Boolean = base.onSearchRequested(searchEvent)
+        override fun onWindowStartingActionMode(callback: android.view.ActionMode.Callback): android.view.ActionMode? =
+            base.onWindowStartingActionMode(callback)
+        override fun onWindowStartingActionMode(callback: android.view.ActionMode.Callback, type: Int): android.view.ActionMode? =
+            base.onWindowStartingActionMode(callback, type)
+        override fun onActionModeStarted(mode: android.view.ActionMode) = base.onActionModeStarted(mode)
+        override fun onActionModeFinished(mode: android.view.ActionMode) = base.onActionModeFinished(mode)
+    }
+
     /**
      * コントローラー接続時だけ、開いた直後のダイアログに最初の選択を入れる。
      * 何も選択されていない状態（ボタンや十字キーを 1 回押して初めて選択が出る）を直すための共通処理。
@@ -108,15 +221,18 @@ object MenuKeys {
      * 既にどこかへフォーカスがある場合（呼び出し側が位置を復元した場合・入力欄など）は何もしない。
      * 位置の記憶がある画面では、呼び出し側の復元がこの後（同じレイアウト内）に走って上書きするので壊れない。
      * タッチのみのときは今までどおり何もしない（ハイライトを強制しない）。
+     * タップで開かれたとき（[openedByTouch]）も何もしない：選択の表示（青いピル）は
+     * タップしたボタンへ移らないため、開いたときに付けると「タップしていない方が青い」
+     * 見え方になる（実機報告）。コントローラーのキーで開かれたときは今までどおり付ける。
      */
-    fun armDialogInitialFocus(d: androidx.appcompat.app.AlertDialog, preferredButton: Int = 0) {
+    fun armDialogInitialFocus(d: androidx.appcompat.app.AlertDialog, preferredButton: Int = 0, openedByTouch: Boolean = false) {
         val w = d.window ?: return
         val decor = w.decorView
         decor.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
             override fun onGlobalLayout() {
                 decor.viewTreeObserver.removeOnGlobalLayoutListener(this)
                 if (!d.isShowing) return
-                if (!controllerConnected(d.context)) return
+                if (!shouldArmInitialFocus(controllerConnected(d.context), openedByTouch)) return
                 val focused = w.currentFocus
                 if (focused != null && focused !== decor) return // 既に選択・入力先がある
                 val lv = findListView(decor)
@@ -304,9 +420,14 @@ open class PadDialog(context: Context) : AlertDialog.Builder(context) {
 
     override fun create(): AlertDialog {
         val d = super.create()
+        // 開いた入力の種類（タッチかキーか）を判定できるよう、このダイアログの窓と
+        // 後ろの画面の窓に届く入力を記録し始める（判定は MenuKeys.openedByTouch）
+        MenuKeys.watchWindowInput(d.window)
+        MenuKeys.watchActivityInput(context)
         // コントローラー接続時は開いた直後から選択がある状態にする（共通処理）。
         // 呼び出し側が OnShowListener を後から差し替える経路があるため、表示ではなくレイアウトに付ける
-        MenuKeys.armDialogInitialFocus(d, initialFocusButton)
+        // タップで開かれたときは選択を入れない（青い表示がタップしていない側に残るため）
+        MenuKeys.armDialogInitialFocus(d, initialFocusButton, MenuKeys.openedByTouch(context))
         // ダイアログを出しても「戻る・ホーム」の帯を出さない（端からスライドで出る）
         // v1.16.11：帯を隠す設定は、ダイアログが見える前（この時点）にも入れておく。
         // 前は表示されたあと (OnShowListener) でしか入れていなかったので、ダイアログの窓が

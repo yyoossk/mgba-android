@@ -14,7 +14,10 @@ import java.util.Locale
  *   見分け方（上から順に）：
  *     1. ROM の CRC32 → No-Intro の正しい名前（ファイル名が日本語・短い名前でも分かる）
  *     2. GBA：ヘッダーのゲームコード（例 BPEJ）→ 名前（改造した ROM でもコードは残っていることが多い）
- *     3. ファイル名・GB のヘッダーの題名を、索引の名前と言葉の重なりで比べる（地域は日本を先に）
+ *     3. ファイル名を、索引の名前と言葉の重なりで比べる（地域は日本を先に）
+ *     4. GB・GBC：ヘッダーのゲームコード → geon の題名（CartLabels の型番引きと同じ鍵）→ 名前。
+ *        型番が無い古いソフトは、ヘッダーの題名 → geon の題名 → 名前
+ *     5. GB のヘッダーの題名を、索引の名前と言葉の重なりで比べる
  *   CRC32 は ROM ごとに覚えておく（大きい GBA の ROM を何度も読まない）。
  */
 object RomIdent {
@@ -207,28 +210,23 @@ object RomIdent {
         val japan = (head != null && platform != 0 && head[0x14A].toInt() == 0) ||
             (head != null && platform == 0 && head[0xAF].toInt().toChar() == 'J') ||
             context.resources.configuration.locales[0].language == "ja"
-        // （言葉, ヘッダーの題名か）。ヘッダーの題名は 15〜16 文字で切れているので、題名の言葉がすべて名前に入っていればよい
-        val queries = ArrayList<Pair<Set<String>, Boolean>>()
-        queries += words(e.nameWithoutExtension) to false
-        if (head != null && platform != 0) {
-            val t = String(head, 0x134, 16, Charsets.ISO_8859_1).takeWhile { it.code in 0x20..0x7E }.trim()
-            if (t.length >= 3) queries += words(t) to true
-        }
-        var best = -1
-        var bestScore = 0.0
-        for ((q, isTitle) in queries) {
-            if (q.isEmpty()) continue
+        // 1つの照会（言葉の組）で索引を走査し、（番号, 点）を返す。点の付け方は従来どおり：
+        // 番号（数字の言葉の組）が違う候補は別のゲームとして外し、ファイル名の照合は
+        // 言葉の重なり（Jaccard）0.75 以上、ヘッダーの題名は題名の言葉が全部そろうときだけ。
+        // ここで決めた名前は、その先の全ての照合（libretro・置き場・geon の題名引き）で
+        // 「正しい名前」として使われるため、緩く当てると別のゲームの画像が
+        // 完全一致で保存されてしまう（番号違い・部分一致の取り違えがその経路）
+        fun scan(q: Set<String>, isTitle: Boolean): Pair<Int, Double> {
+            if (q.isEmpty()) return -1 to 0.0
             val qDigits = q.filter { it.all { c -> c.isDigit() } }.toSet()
+            var b = -1
+            var bs = 0.0
             for (i in idx.names.indices) {
                 val pl = idx.plat[i]
                 // GB と GBC は行き来がある（両対応のソフト）ので、GBA とだけ分ける
                 if ((platform == 0) != (pl == 0) && pl != -1) continue
                 val w = idx.tokens[i]
                 if (w.isEmpty()) continue
-                // 番号（数字の言葉の組）が違う候補は別のゲームとして外す。
-                // ここで決めた名前は、その先の全ての照合（libretro・置き場・geon の題名引き）で
-                // 「正しい名前」として使われるため、緩く当てると別のゲームの画像が
-                // 完全一致で保存されてしまう（番号違い・部分一致の取り違えがその経路）
                 if (w.filter { it.all { c -> c.isDigit() } }.toSet() != qDigits) continue
                 val inter = q.count { it in w }
                 if (inter == 0) continue
@@ -241,7 +239,54 @@ object RomIdent {
                 val n = idx.names[i]
                 if (japan && n.contains("Japan")) score += 0.05
                 if (n.contains("(Beta") || n.contains("(Proto") || n.contains("(Demo") || n.contains("(Sample")) score -= 0.1
-                if (score > bestScore) { bestScore = score; best = i }
+                if (score > bs) { bs = score; b = i }
+            }
+            return b to bs
+        }
+        var (best, bestScore) = scan(words(e.nameWithoutExtension), false)
+        if (best < 0 && platform != 0) {
+            // GB・GBC の予備：ヘッダーのゲームコードは、この索引のコード表（GBA 用）には
+            // 載っていない（ADQJ のように GBA の別ゲームと重なるため、コード表で引くことは
+            // しない）。代わりに、ラベル側（CartLabels）が型番で引いている geon の題名を
+            // 借りて、名前の照合にかける。型番が無い古いソフトは、ヘッダーの題名で
+            // geon を引いた題名で同じことをする。どちらも、ファイル名の照合で
+            // 分からなかったときだけ使う（今まで当たっていた結果は変えない）。
+            // 照合はファイル名の照合と同じ条件（言葉の重なり 0.75 以上・番号の一致）で、
+            // 試作版などの名前は、同点でも製品版の名前を先にする
+            val g = runCatching { CartLabels.titleForHeaderCode(context, e) }.getOrNull()
+                ?: runCatching { CartLabels.titleForHeaderTitle(context, e) }.getOrNull()
+            if (g != null) {
+                val q = words(g)
+                val qDigits = q.filter { it.all { c -> c.isDigit() } }.toSet()
+                var gi = -1
+                var gj = 0.0
+                var pi = -1
+                var pj = 0.0
+                for (i in idx.names.indices) {
+                    val pl = idx.plat[i]
+                    if ((platform == 0) != (pl == 0) && pl != -1) continue
+                    val w = idx.tokens[i]
+                    if (w.isEmpty()) continue
+                    if (w.filter { it.all { c -> c.isDigit() } }.toSet() != qDigits) continue
+                    val inter = q.count { it in w }
+                    if (inter == 0) continue
+                    val jac = inter.toDouble() / (q.size + w.size - inter)
+                    if (jac < 0.75) continue
+                    val n = idx.names[i]
+                    if (n.contains("Proto") || n.contains("(Beta") || n.contains("(Demo") || n.contains("(Sample")) {
+                        if (jac > pj) { pj = jac; pi = i }
+                    } else if (jac > gj) { gj = jac; gi = i }
+                }
+                val pick = if (gi >= 0) gi else pi
+                if (pick >= 0) return idx.names[pick]
+            }
+        }
+        // ヘッダーの題名は 15〜16 文字で切れているので、題名の言葉がすべて名前に入っていればよい
+        if (head != null && platform != 0) {
+            val t = String(head, 0x134, 16, Charsets.ISO_8859_1).takeWhile { it.code in 0x20..0x7E }.trim()
+            if (t.length >= 3) {
+                val (ti, ts) = scan(words(t), true)
+                if (ts > bestScore) { best = ti; bestScore = ts }
             }
         }
         return if (best >= 0 && bestScore >= 0.5) idx.names[best] else null
@@ -250,9 +295,9 @@ object RomIdent {
     /** 見分け方を良くしたので、前に「見つからなかった」として探すのをやめていたボックスアート・ラベルを 1 回だけ探し直す */
     fun resetMissOnce(context: Context, store: RomStore) {
         val p = context.getSharedPreferences("rom_crc", Context.MODE_PRIVATE)
-        if (p.getBoolean("identRetry4", false)) return
+        if (p.getBoolean("identRetry5", false)) return
         store.thumbFile("x").parentFile?.listFiles { f -> f.name.endsWith(".box.none") || f.name.endsWith(".label.none") }?.forEach { it.delete() }
-        p.edit().putBoolean("identRetry4", true).apply()
+        p.edit().putBoolean("identRetry5", true).apply()
     }
 
     /** 日本のソフトか（GB・GBC：ヘッダーの仕向け地が 0、GBA：ゲームのコードの 4 文字目が J）。分からなければ null */
