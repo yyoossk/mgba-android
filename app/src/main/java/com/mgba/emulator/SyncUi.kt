@@ -306,15 +306,18 @@ object SyncUi {
             .show()
     }
 
-    // ---- 初回同期の設定（同期するものを選ぶ画面） ----
+    // ---- 初回同期の設定（同期するものを選ぶページ） ----
 
     private val firstSetupPresenting = AtomicBoolean(false)
 
+    /** 初回設定のページで OK が押されたときに続ける処理（ページを開いた側で持つ） */
+    private var firstSetupContinuation: (() -> Unit)? = null
+
     /**
-     * 初回のままの同期先があれば、設定画面を出す（ライブラリ表示時用）。
-     * 出したら true（他のお知らせは次の機会に回す）。OK のたびにその同期先の
-     * 初回同期を始め、終わったら残りの初回分も続けて出す。やめた場合は
-     * その同期先は初回のまま残り、次の表示でまた出す。
+     * 初回のままの同期先があれば、設定ページを開く（ライブラリ表示時用）。
+     * 開いたら true（他のお知らせは次の機会に回す）。OK のたびにその同期先の
+     * 初回同期を始め、終わったら残りの初回分も続けて開く。やめた場合は
+     * その同期先は初回のまま残り、次の表示でまた開く。
      */
     fun presentFirstSetupIfAny(activity: Activity): Boolean {
         if (activity.isFinishing || activity.isDestroyed) return false
@@ -329,15 +332,15 @@ object SyncUi {
             else -> return false
         }
         if (!firstSetupPresenting.compareAndSet(false, true)) return true
-        showFirstSetup(activity, backend) {
+        openFirstSetupPage(activity, backend) {
             syncNow(activity, backend) { presentFirstSetupIfAny(activity) }
         }
         return true
     }
 
     /**
-     * 手動同期の前に初回設定が要る場合は画面を出し、OK されたら [onProceed] を
-     * 呼ぶ。画面を出したら true（呼び出し側は同期を始めない）。やめた場合は
+     * 手動同期の前に初回設定が要る場合はページを開き、OK されたら [onProceed] を
+     * 呼ぶ。ページを開いたら true（呼び出し側は同期を始めない）。やめた場合は
      * 何もしない（次回も初回のまま）。
      */
     fun presentFirstSetupIfNeeded(activity: Activity, backend: String, onProceed: () -> Unit): Boolean {
@@ -350,37 +353,33 @@ object SyncUi {
         }
         if (!needed) return false
         if (!firstSetupPresenting.compareAndSet(false, true)) return true
-        showFirstSetup(activity, backend) { onProceed() }
+        openFirstSetupPage(activity, backend, onProceed)
         return true
     }
 
+    /** 初回設定のページ（SyncFirstSetupActivity）を開き、OK 時の続きを預かる */
+    private fun openFirstSetupPage(activity: Activity, backend: String, onOk: () -> Unit) {
+        firstSetupContinuation = onOk
+        val launched = runCatching {
+            activity.startActivity(SyncFirstSetupActivity.intent(activity, backend))
+        }.isSuccess
+        if (!launched) {
+            // 開けなかった場合は預かりを解く（その同期先は初回のまま残り、
+            // 次の機会にまた開く。呼び出し側へは開いた扱いで返す）
+            firstSetupContinuation = null
+            firstSetupPresenting.set(false)
+        }
+    }
+
     /**
-     * 選ぶ画面の実体。初期状態はその同期先の現在の分類の入・切（未保存なら
-     * 既定値）。OK で選択を保存し、その同期先（フォルダは初回のままの
-     * 同期先全て）を承認済みにして [onOk] を呼ぶ。
+     * 初回設定のページが閉じたときの受け口（SyncFirstSetupActivity から呼ばれる）。
+     * OK で閉じた場合だけ、預かった続き（最初の同期）を呼ぶ。
      */
-    private fun showFirstSetup(activity: Activity, backend: String, onOk: () -> Unit) {
-        val app = activity.applicationContext
-        val folders = SyncFirstSetup.CATEGORIES
-        val labels = folders.map { categoryLabel(activity, it) }.toTypedArray()
-        val checked = BooleanArray(folders.size) { i -> SyncFirstSetup.category(app, backend, folders[i]) }
-        PadDialog(activity)
-            .setTitle(R.string.sync_first_title)
-            .setMessage(activity.getString(R.string.sync_first_message, conflictDestinationLabel(activity, backend)))
-            .setMultiChoiceItems(labels, checked) { _, which, on -> checked[which] = on }
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                for (i in folders.indices) SyncFirstSetup.setCategory(app, backend, folders[i], checked[i])
-                if (FolderSync.isFolderBackend(backend)) {
-                    for (b in SyncFirstSetup.pendingFolderBackends(app)) SyncFirstSetup.approve(app, b)
-                } else {
-                    SyncFirstSetup.approve(app, backend)
-                }
-                firstSetupPresenting.set(false)
-                onOk()
-            }
-            .setNegativeButton(android.R.string.cancel) { _, _ -> firstSetupPresenting.set(false) }
-            .setOnCancelListener { firstSetupPresenting.set(false) }
-            .show()
+    fun onFirstSetupPageClosed(ok: Boolean) {
+        val cont = firstSetupContinuation
+        firstSetupContinuation = null
+        firstSetupPresenting.set(false)
+        if (ok) cont?.invoke()
     }
 
     // ---- ライブラリの下画面パネルからの手動同期 ----
