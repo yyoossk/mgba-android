@@ -463,6 +463,7 @@
     <string name="menu_label_all">Descargar todas las etiquetas</string>
     <string name="boxart_fetching">Buscando carátulas (de las miniaturas de libretro; se ejecuta en segundo plano)</string>
     <string name="label_fetching">Buscando etiquetas (se ejecuta en segundo plano)</string>
+    <string name="art_downloading">Descargando carátulas y etiquetas…</string>
     <string name="boxart_done">Carátulas: encontradas %1$d / %2$d (se encuentran mejor si los nombres de archivo siguen la nomenclatura No-Intro. Si importaste un DAT para \"Comprobar ROM\", también se buscan esos nombres)</string>
     <string name="label_done">Etiquetas: encontradas %1$d / %2$d</string>
     <string name="backup_export_help">Las partidas guardadas, trucos, parches y scripts (y los estados) se empaquetan en un zip. Elige Google Drive como destino para guardarlo directamente en la nube.\n\nLas partidas guardadas, los trucos y los ajustes también se incluyen siempre en la copia de seguridad automática de Android (Google Drive).</string>

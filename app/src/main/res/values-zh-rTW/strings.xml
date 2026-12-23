@@ -484,6 +484,7 @@
     <string name="menu_label_all">一次取得所有標籤</string>
     <string name="boxart_fetching">正在搜尋封面圖（從 libretro 圖庫。於背景執行）</string>
     <string name="label_fetching">正在搜尋標籤（於背景執行）</string>
+    <string name="art_downloading">正在下載封面圖和標籤…</string>
     <string name="boxart_done">封面圖：找到 %1$d / %2$d 款（檔名為 No-Intro 名稱時較容易找到。若已匯入「檢查 ROM」用的 DAT，也會以該名稱搜尋）</string>
     <string name="label_done">標籤：找到 %1$d / %2$d 個</string>
     <string name="backup_export_help">將電池存檔・金手指・修正檔・腳本（與即時存檔）打包成一個 zip。儲存位置選擇 Google 雲端硬碟，即可直接放到雲端。\n\n平時電池存檔・金手指・設定也會包含在 Android 的自動備份（Google 雲端硬碟）中。</string>

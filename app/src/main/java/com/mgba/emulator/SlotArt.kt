@@ -137,7 +137,7 @@ object SlotArt {
                 instanceFollowRedirects = true
                 setRequestProperty("User-Agent", "mGBA-for-Android")
             }
-            if (c.responseCode != HttpURLConnection.HTTP_OK) return null
+            if (c.responseCode != HttpURLConnection.HTTP_OK) { drainBody(c); return null }
             val out = ByteArrayOutputStream()
             val buf = ByteArray(16 * 1024)
             c.inputStream.use { input ->
@@ -149,6 +149,11 @@ object SlotArt {
                 }
             }
             out.toByteArray()
+        } catch (t: java.io.IOException) {
+            // 通信そのものができなかった（見つからなかったのではない）。ラベル側の
+            // 「見つからなかった印」を付けるかの判定（ArtNet）用に記録する
+            ArtNet.noteFailure()
+            null
         } catch (t: Exception) {
             null
         } finally {
@@ -156,15 +161,57 @@ object SlotArt {
         }
     }
 
+    /** drainBody で読み切る量の上限（1MB）。エラー本文は通常は数百バイトしかない */
+    private const val DRAIN_MAX_BYTES = 1024 * 1024
+
+    /**
+     * 失敗の応答の本文を読み切って捨てる。本文を読み切っていない接続はプールへ
+     * 戻らずソケットごと閉じられるため、404 が続く経路では次の要求のたびに
+     * 接続の確立からやり直しになっていた。読み切れば接続を使い回せる。
+     * 読み切る量には上限を付ける：本文を細切れに送り続ける相手では、読み取りの
+     * 制限時間（1 回の読み取りごと）だけでは際限なく待ちが伸びるため。
+     * 上限を超えた分は読み切らずに切る（その接続は使い回せないが、上限に当たる
+     * 時点で既に異常な応答なので実害は無い）
+     */
+    private fun drainBody(c: HttpURLConnection) {
+        runCatching {
+            val s = c.errorStream ?: return
+            val buf = ByteArray(16 * 1024)
+            var left = DRAIN_MAX_BYTES
+            while (left > 0) {
+                val n = s.read(buf, 0, minOf(buf.size, left))
+                if (n < 0) break
+                left -= n
+            }
+            s.close()
+        }
+    }
+
+    /** 取ってきた中身が PNG で、長い辺が上限以内か（大きさだけ先に読んで確かめる） */
+    private fun isPngWithin(bytes: ByteArray, maxSide: Int): Boolean {
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+        return o.outMimeType == "image/png" && o.outWidth > 0 && maxOf(o.outWidth, o.outHeight) <= maxSide
+    }
+
     /** 本物の PNG にして保存する（3D のメニュー（Godot）は拡張子どおりの形式でないと読めないため、WebP・JPEG も PNG に直す） */
     fun savePng(bytes: ByteArray, out: File): Boolean = runCatching {
+        // 既に PNG で上限内なら、デコードと再圧縮をせずそのまま保存する（保存される中身は全く同じ）
+        if (isPngWithin(bytes, 720)) {
+            out.parentFile?.mkdirs()
+            val tmp = File(out.path + "." + Thread.currentThread().id + ".tmp")
+            tmp.writeBytes(bytes)
+            return@runCatching tmp.renameTo(out) || run { out.delete(); tmp.renameTo(out) }
+        }
         val src = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return false
         // 表示に十分な大きさ（長い辺 720）まで小さくしておく（一覧・棚で読むのが速くなり、表示のたびにかくつかない）
         val big = maxOf(src.width, src.height)
         val bmp = if (big > 720) android.graphics.Bitmap.createScaledBitmap(src, src.width * 720 / big, src.height * 720 / big, true).also { src.recycle() } else src
         out.parentFile?.mkdirs()
         val tmp = File(out.path + "." + Thread.currentThread().id + ".tmp")
-        tmp.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        // バッファを挟む（共有ストレージ（FUSE 経由）では、バッファ無しの
+        // 書き込みは回数分だけ経由の費用が乗る。書かれる中身は同じ）
+        java.io.BufferedOutputStream(tmp.outputStream()).use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         bmp.recycle()
         tmp.renameTo(out) || run { out.delete(); tmp.renameTo(out) }
     }.getOrDefault(false)

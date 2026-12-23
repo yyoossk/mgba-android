@@ -484,6 +484,7 @@
     <string name="menu_label_all">Download all labels</string>
     <string name="boxart_fetching">Searching for box art (from the libretro thumbnails; runs in the background)</string>
     <string name="label_fetching">Searching for labels (runs in the background)</string>
+    <string name="art_downloading">Downloading box art and labels…</string>
     <string name="boxart_done">Box art: found %1$d / %2$d (easier to find if file names follow No-Intro naming. If you imported a DAT for \"Check ROM\", those names are searched too)</string>
     <string name="label_done">Labels: found %1$d / %2$d</string>
     <string name="backup_export_help">Battery saves, cheats, patches and scripts (and save states) are packed into one zip. Choose Google Drive as the destination to store it in the cloud directly.\n\nBattery saves, cheats and settings are also included in Android\'s automatic backup (Google Drive) at all times.</string>

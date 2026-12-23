@@ -2021,7 +2021,7 @@ class MainActivity : AppCompatActivity() {
             for (e in todo) runCatching { CartColors.detect(applicationContext, store, lib, e) }
             runOnUiThread { boxMenu.refreshArt() }
         }
-        autoBoxArt(roms)
+        autoBoxArt(roms, shown)
     }
 
     /** ボックスアートを裏で自動で取ってくる（まだ無いものだけ。見つからなかったものは7日間は探し直さない） */
@@ -2064,8 +2064,14 @@ class MainActivity : AppCompatActivity() {
             window.decorView.postDelayed(artFlush, 800)
         }
     }
-    private fun autoBoxArt(roms: List<RomStore.RomEntry>) {
-        autoCompanion(roms)
+    private fun autoBoxArt(roms: List<RomStore.RomEntry>, shown: List<RomStore.RomEntry>) {
+        queueAutoArt(roms, shown)
+        // コンパニオンはアートの仕事を積み終えてから積む（前は先に全件を積んでいたため、
+        // 最初のアートがコンパニオン全件の後ろに並んでいた）
+        autoCompanion(roms, shown)
+    }
+
+    private fun queueAutoArt(roms: List<RomStore.RomEntry>, shown: List<RomStore.RomEntry>) {
         if (!GameConfig.globalPrefs(this).getBoolean("autoBoxArt", true)) return
         CartLabels.resetMissOnce(this, store)
         CartLabels.resetLabelsOnce(this, store)
@@ -2088,39 +2094,91 @@ class MainActivity : AppCompatActivity() {
         // 振り分けから判定し直す（古い索引では当たらなかったロムハック項目が、
         // 新しい索引では当たることがある。この実例の中では 1 回だけという一回性のままでは、
         // 索引の写しが古い間に仕事に出たゲームは二度と判定されなかった）
+        // プレイ中は自動取得の新しい仕事を始めない（走っている仕事は止めない）。
+        // 積んだ印（boxQueued）も付けないので、ゲームが終わってライブラリに戻った
+        // ときの refresh で改めて積まれる。判定は、同じプロセスで動いている
+        // ゲームの印（EmulatorActivity.runningRomName）を使う（開発コアは別
+        // プロセスのため、プロセス内の取り合いは起きず対象外）
+        if (EmulatorActivity.runningRomName != null) return
         val epoch = RepoArt.indexEpoch()
-        if (epoch != boxQueuedEpoch) {
-            boxQueuedEpoch = epoch
-            boxQueued.clear()
+        // boxQueued は、プレイ中の門番で仕事側の糸からも外すため、触るときは鍵を取る
+        val todo = synchronized(boxQueued) {
+            if (epoch != boxQueuedEpoch) {
+                boxQueuedEpoch = epoch
+                boxQueued.clear()
+            }
+            val t = roms.filter { it.name !in boxQueued }
+            boxQueued += t.map { it.name }
+            t
         }
-        val todo = roms.filter { it.name !in boxQueued }
         if (todo.isEmpty()) return
-        boxQueued += todo.map { it.name }
         if (net.isShutdown) return
-        for (e in todo) {
+        // 表示中のタブのゲームを先に取る（行列は先入れ先出しのため、積む順がそのまま
+        // 始まる順になる。タブに出ていないゲームは従来どおりライブラリの並び順）
+        val shownOrder = shown.withIndex().associate { it.value.name to it.index }
+        val ordered = todo.sortedBy { shownOrder[it.name] ?: Int.MAX_VALUE }
+        for (e in ordered) {
             // ボックスアートとラベルは、別の仕事として分けて出す（前は 1 件の中で直列だったため、
             // ボックスアートの候補を順に試し終わるまで、そのゲームのラベルが始まらなかった。
             // 分ければ、同じ 4 本の糸の中でラベルが並行して進む。取る順番・保存先・
             // 選ばれる画像は従来と全く同じで、終わった分から artArrived で知らせる）
             net.execute {
                 if (isFinishing || isDestroyed) return@execute
-                if ((BoxArt.shouldTry(store, e.name) || runCatching { RepoArt.romhackBoxNameHit(applicationContext, e.nameWithoutExtension) }.getOrDefault(false) || runCatching { RepoArt.romhackBoxRecordHit(applicationContext, store, e) }.getOrDefault(false)) && runCatching { BoxArt.fetch(applicationContext, store, e) }.getOrDefault(false)) artArrived(e.name)
+                // 積んだ後にゲームが始まっていたら、この仕事は始めずに積んだ印を
+                // 戻す（プレイ中は新しい取得を始めない。戻した分は、ゲームが
+                // 終わってライブラリに戻ったときの refresh で積み直される）
+                if (EmulatorActivity.runningRomName != null) { synchronized(boxQueued) { boxQueued.remove(e.name) }; return@execute }
+                if (!(BoxArt.shouldTry(store, e.name) || runCatching { RepoArt.romhackBoxNameHit(applicationContext, e.nameWithoutExtension) }.getOrDefault(false) || runCatching { RepoArt.romhackBoxRecordHit(applicationContext, store, e) }.getOrDefault(false))) return@execute
+                // ダウンロード中はポップアップを出す（ArtDownloadUi。自動・手動共通）
+                ArtDownloadUi.begin(this)
+                try {
+                    if (runCatching { BoxArt.fetch(applicationContext, store, e) }.getOrDefault(false)) artArrived(e.name)
+                } finally {
+                    ArtDownloadUi.end()
+                }
             }
             net.execute {
                 if (isFinishing || isDestroyed) return@execute
-                if ((CartLabels.shouldTry(applicationContext, store, e.name) || runCatching { RepoArt.romhackLabelNameHit(applicationContext, e.nameWithoutExtension) }.getOrDefault(false) || runCatching { RepoArt.romhackLabelRecordHit(applicationContext, store, e) }.getOrDefault(false)) && runCatching { CartLabels.fetch(applicationContext, store, e) }.getOrDefault(false)) artArrived(e.name)
+                if (EmulatorActivity.runningRomName != null) { synchronized(boxQueued) { boxQueued.remove(e.name) }; return@execute }
+                if (!(CartLabels.shouldTry(applicationContext, store, e.name) || runCatching { RepoArt.romhackLabelNameHit(applicationContext, e.nameWithoutExtension) }.getOrDefault(false) || runCatching { RepoArt.romhackLabelRecordHit(applicationContext, store, e) }.getOrDefault(false))) return@execute
+                ArtDownloadUi.begin(this)
+                try {
+                    if (runCatching { CartLabels.fetch(applicationContext, store, e) }.getOrDefault(false)) artArrived(e.name)
+                } finally {
+                    ArtDownloadUi.end()
+                }
             }
         }
     }
 
+    /** コンパニオンの仕事を最後に出した時刻（ゲーム名→時刻）。解決の印（24時間）が
+     * 効いている間は、同じゲームの仕事を積み直さない */
+    private val companionQueuedAt = HashMap<String, Long>()
+
     /** 下画面コンパニオンの自動ダウンロード（2画面端末で、全体設定がオンのときだけ） */
-    private fun autoCompanion(roms: List<RomStore.RomEntry>) {
+    private fun autoCompanion(roms: List<RomStore.RomEntry>, shown: List<RomStore.RomEntry>) {
         if (!DualScreen.hasSecondScreen(this)) return
         if (!GameConfig.globalPrefs(this).getBoolean("autoCompanion", true)) return
+        // プレイ中はコンパニオンの新しい仕事も始めない（アートと同じ門番。
+        // 同じプール・同じプロセスで、プレイ中の取り合いになるため）
+        if (EmulatorActivity.runningRomName != null) return
         if (net.isShutdown) return
-        for (e in roms) {
+        // 投入済みの控え（前は refresh のたびに全件を積み直し、アートの前に割り込み続けていた）。
+        // 解決側の印も24時間のため、その間に出し直しても解決はやり直されない
+        val now = System.currentTimeMillis()
+        // companionQueuedAt は、プレイ中の門番で仕事側の糸からも外すため、触るときは鍵を取る
+        val todo = synchronized(companionQueuedAt) {
+            val t = roms.filter { now - (companionQueuedAt[it.name] ?: 0L) >= 24L * 3600 * 1000 }
+            for (e in t) companionQueuedAt[e.name] = now
+            t
+        }
+        if (todo.isEmpty()) return
+        // アートと同じく、表示中のタブのゲームを先に出す
+        val shownOrder = shown.withIndex().associate { it.value.name to it.index }
+        for (e in todo.sortedBy { shownOrder[it.name] ?: Int.MAX_VALUE }) {
             net.execute {
                 if (isFinishing || isDestroyed) return@execute
+                if (EmulatorActivity.runningRomName != null) { synchronized(companionQueuedAt) { companionQueuedAt.remove(e.name) }; return@execute }
                 runCatching { CompanionFiles.resolve(applicationContext, e) }
             }
         }
@@ -2490,16 +2548,34 @@ class MainActivity : AppCompatActivity() {
     private fun fetchBoxArt(list: List<RomStore.RomEntry>) {
         Toast.makeText(this, R.string.boxart_fetching, Toast.LENGTH_SHORT).show()
         io.execute {
-            var got = 0
-            for (e in list) {
-                val box = runCatching { BoxArt.fetch(this, store, e) }.getOrDefault(false)
-                val label = runCatching { CartLabels.fetch(this, store, e) }.getOrDefault(false)
-                if (box) ++got
-                if (box || label) runOnUiThread { adapter.notifyDataSetChanged(); boxMenu.refreshArt() }
-            }
-            runOnUiThread {
-                Toast.makeText(this, getString(R.string.boxart_done, got, list.size), Toast.LENGTH_LONG).show()
-                if (got > 0) RecentGamesWidget.refresh(applicationContext)
+            // ダウンロード中はポップアップを出す（ArtDownloadUi。自動・手動共通）
+            ArtDownloadUi.begin(this)
+            try {
+                var got = 0
+                for (e in list) {
+                    // 一括取得は「見つからなかった印」を見る：印が新しいゲームは探し直さない
+                    // （従来は印を見ず、無いゲームの全探索を一括のたびに繰り返していた。
+                    // 個別の取得は従来どおり印を迂回する）。自動の振り分けと同じく、
+                    // ロムハック項目に当たるゲームは印があっても取得側に判定させる
+                    val box = if (BoxArt.shouldTry(store, e.name) ||
+                        runCatching { RepoArt.romhackBoxNameHit(applicationContext, e.nameWithoutExtension) }.getOrDefault(false) ||
+                        runCatching { RepoArt.romhackBoxRecordHit(applicationContext, store, e) }.getOrDefault(false)) {
+                        runCatching { BoxArt.fetch(this, store, e) }.getOrDefault(false)
+                    } else BoxArt.file(store, e.name).exists()
+                    val label = if (CartLabels.shouldTry(applicationContext, store, e.name) ||
+                        runCatching { RepoArt.romhackLabelNameHit(applicationContext, e.nameWithoutExtension) }.getOrDefault(false) ||
+                        runCatching { RepoArt.romhackLabelRecordHit(applicationContext, store, e) }.getOrDefault(false)) {
+                        runCatching { CartLabels.fetch(this, store, e) }.getOrDefault(false)
+                    } else CartLabels.hasLabel(applicationContext, store, e.name)
+                    if (box) ++got
+                    if (box || label) runOnUiThread { adapter.notifyDataSetChanged(); boxMenu.refreshArt() }
+                }
+                runOnUiThread {
+                    Toast.makeText(this, getString(R.string.boxart_done, got, list.size), Toast.LENGTH_LONG).show()
+                    if (got > 0) RecentGamesWidget.refresh(applicationContext)
+                }
+            } finally {
+                ArtDownloadUi.end()
             }
         }
     }
@@ -2514,6 +2590,17 @@ class MainActivity : AppCompatActivity() {
     private fun fetchBoxArtInteractive(entry: RomStore.RomEntry) {
         Toast.makeText(this, R.string.boxart_fetching, Toast.LENGTH_SHORT).show()
         io.execute {
+          // 取得中の印（ボックス側。ArtInFlight）。自動取得やほかの取得が同じゲームを
+          // 取っている間は、候補のダウンロードからやり直さない（その取得で届く）。
+          // 印は選ぶ画面の結果まで持ち、done・やめた場合・画面が終わった場合に外す
+          val boxKey = ArtInFlight.key(store, entry.name, "box")
+          if (!ArtInFlight.begin(boxKey)) {
+              runOnUiThread { Toast.makeText(this, getString(R.string.boxart_done, 0, 1), Toast.LENGTH_LONG).show() }
+              return@execute
+          }
+          // ダウンロード中はポップアップを出す（ArtDownloadUi。自動・手動共通）
+          ArtDownloadUi.begin(this)
+          try {
             val labelChanged = runCatching { CartLabels.fetch(applicationContext, store, entry) }.getOrDefault(false)
             if (labelChanged) runOnUiThread { adapter.notifyDataSetChanged(); boxMenu.refreshArt() }
             val cands = runCatching { BoxArt.candidates(applicationContext, store, entry) }.getOrDefault(emptyList())
@@ -2532,23 +2619,35 @@ class MainActivity : AppCompatActivity() {
                 val f = java.io.File(dir, "repobox_" + i + ".png")
                 if (runCatching { RepoArt.candidateThumb(c, f) }.getOrDefault(false)) repoGot += c to f
             }
-            fun done(ok: Boolean) = runOnUiThread {
-                if (ok) { adapter.notifyDataSetChanged(); boxMenu.refreshArt(); RecentGamesWidget.refresh(applicationContext) }
-                Toast.makeText(this, getString(R.string.boxart_done, if (ok) 1 else 0, 1), Toast.LENGTH_LONG).show()
+            fun done(ok: Boolean) {
+                ArtInFlight.end(boxKey) // 取得中の印を外す（この先の経路は全てここを通る）
+                runOnUiThread {
+                    if (ok) { adapter.notifyDataSetChanged(); boxMenu.refreshArt(); RecentGamesWidget.refresh(applicationContext) }
+                    Toast.makeText(this, getString(R.string.boxart_done, if (ok) 1 else 0, 1), Toast.LENGTH_LONG).show()
+                }
             }
             when {
                 got.size + repoGot.size >= 2 -> runOnUiThread {
-                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (isFinishing || isDestroyed) { ArtInFlight.end(boxKey); return@runOnUiThread }
                     val items = got.map { ArtPicker.Item(it.second, it.first.caption) } +
                         repoGot.map { ArtPicker.Item(it.second, it.first.caption) }
-                    ArtPicker.show(this, getString(R.string.artpick_title), items) { which ->
+                    ArtPicker.show(this, getString(R.string.artpick_title), items,
+                        onCancel = { ArtInFlight.end(boxKey) }) { which ->
                         io.execute {
-                            if (which < got.size) {
-                                val bytes = runCatching { got[which].second.readBytes() }.getOrNull()
-                                done(bytes != null && BoxArt.saveFetched(applicationContext, store, entry, bytes))
-                            } else {
-                                // 置き場の候補：選択を保存して付ける（以降の自動の取得でもその選択を使う）
-                                done(runCatching { RepoArt.applyBoxCandidate(applicationContext, store, entry, repoGot[which - got.size].first) }.getOrDefault(false))
+                            // 選んだ候補の画像の取得・保存の間もポップアップを出す
+                            ArtDownloadUi.begin(this)
+                            try {
+                                if (which < got.size) {
+                                    val bytes = runCatching { got[which].second.readBytes() }.getOrNull()
+                                    done(bytes != null && BoxArt.saveFetched(applicationContext, store, entry, bytes))
+                                } else {
+                                    // 置き場の候補：選択を保存して付ける（以降の自動の取得でもその選択を使う）。
+                                    // 選ぶ画面用に取った中身を使い回し、取り直さない
+                                    val picked = repoGot[which - got.size]
+                                    done(runCatching { RepoArt.applyBoxCandidateFile(applicationContext, store, entry, picked.first, picked.second) }.getOrDefault(false))
+                                }
+                            } finally {
+                                ArtDownloadUi.end()
                             }
                         }
                     }
@@ -2558,10 +2657,15 @@ class MainActivity : AppCompatActivity() {
                     done(bytes != null && BoxArt.saveFetched(applicationContext, store, entry, bytes))
                 }
                 else -> {
-                    // libretro に候補が無い：今までどおりの取得に任せる（slot. など）
+                    // libretro に候補が無い：今までどおりの取得に任せる（slot. など）。
+                    // 取得中の印は fetch 側が取り直すので、ここで外しておく
+                    ArtInFlight.end(boxKey)
                     done(runCatching { BoxArt.fetch(applicationContext, store, entry) }.getOrDefault(false))
                 }
             }
+          } finally {
+            ArtDownloadUi.end()
+          }
         }
     }
 
@@ -2576,15 +2680,21 @@ class MainActivity : AppCompatActivity() {
         }
         Toast.makeText(this, R.string.boxart_fetching, Toast.LENGTH_SHORT).show()
         io.execute {
-            val bytes = runCatching { BoxArt.downloadUrl(url) }.getOrNull()
-            val ok = bytes != null && BoxArt.saveFetched(applicationContext, store, entry, bytes)
-            runOnUiThread {
-                if (ok) {
-                    adapter.notifyDataSetChanged(); boxMenu.refreshArt(); RecentGamesWidget.refresh(applicationContext)
-                    Toast.makeText(this, getString(R.string.boxart_done, 1, 1), Toast.LENGTH_LONG).show()
-                } else {
-                    Toast.makeText(this, R.string.art_url_failed, Toast.LENGTH_LONG).show()
+            // ダウンロード中はポップアップを出す（ArtDownloadUi。自動・手動共通）
+            ArtDownloadUi.begin(this)
+            try {
+                val bytes = runCatching { BoxArt.downloadUrl(url) }.getOrNull()
+                val ok = bytes != null && BoxArt.saveFetched(applicationContext, store, entry, bytes)
+                runOnUiThread {
+                    if (ok) {
+                        adapter.notifyDataSetChanged(); boxMenu.refreshArt(); RecentGamesWidget.refresh(applicationContext)
+                        Toast.makeText(this, getString(R.string.boxart_done, 1, 1), Toast.LENGTH_LONG).show()
+                    } else {
+                        Toast.makeText(this, R.string.art_url_failed, Toast.LENGTH_LONG).show()
+                    }
                 }
+            } finally {
+                ArtDownloadUi.end()
             }
         }
     }
@@ -2593,12 +2703,23 @@ class MainActivity : AppCompatActivity() {
     private fun fetchLabels(list: List<RomStore.RomEntry>) {
         Toast.makeText(this, R.string.label_fetching, Toast.LENGTH_SHORT).show()
         io.execute {
-            var got = 0
-            for (e in list) {
-                val label = runCatching { CartLabels.fetch(this, store, e) }.getOrDefault(false)
-                if (label) { ++got; runOnUiThread { adapter.notifyDataSetChanged(); boxMenu.refreshArt() } }
+            // ダウンロード中はポップアップを出す（ArtDownloadUi。自動・手動共通）
+            ArtDownloadUi.begin(this)
+            try {
+                var got = 0
+                for (e in list) {
+                    // 一括取得は「見つからなかった印」を見る（fetchBoxArt と同じ）
+                    val label = if (CartLabels.shouldTry(applicationContext, store, e.name) ||
+                        runCatching { RepoArt.romhackLabelNameHit(applicationContext, e.nameWithoutExtension) }.getOrDefault(false) ||
+                        runCatching { RepoArt.romhackLabelRecordHit(applicationContext, store, e) }.getOrDefault(false)) {
+                        runCatching { CartLabels.fetch(this, store, e) }.getOrDefault(false)
+                    } else CartLabels.hasLabel(applicationContext, store, e.name)
+                    if (label) { ++got; runOnUiThread { adapter.notifyDataSetChanged(); boxMenu.refreshArt() } }
+                }
+                runOnUiThread { Toast.makeText(this, getString(R.string.label_done, got, list.size), Toast.LENGTH_LONG).show() }
+            } finally {
+                ArtDownloadUi.end()
             }
-            runOnUiThread { Toast.makeText(this, getString(R.string.label_done, got, list.size), Toast.LENGTH_LONG).show() }
         }
     }
 

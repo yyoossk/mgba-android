@@ -463,6 +463,7 @@
     <string name="menu_label_all">Baixar todos os rótulos</string>
     <string name="boxart_fetching">Buscando capas (das miniaturas do libretro; roda em segundo plano)</string>
     <string name="label_fetching">Buscando rótulos (roda em segundo plano)</string>
+    <string name="art_downloading">Baixando capas e rótulos…</string>
     <string name="boxart_done">Capas: %1$d / %2$d encontradas (fica mais fácil se os nomes dos arquivos seguirem o padrão No-Intro. Se você importou um DAT para \"Verificar ROM\", esses nomes também são buscados)</string>
     <string name="label_done">Rótulos: encontrados %1$d / %2$d</string>
     <string name="backup_export_help">Saves de bateria, trapaças, patches e scripts (e estados salvos) são reunidos em um único zip. Escolha o Google Drive como destino para guardá-lo direto na nuvem.\n\nSaves de bateria, trapaças e configurações também são sempre incluídos no backup automático do Android (Google Drive).</string>

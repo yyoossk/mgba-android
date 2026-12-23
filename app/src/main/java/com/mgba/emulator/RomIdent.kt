@@ -27,6 +27,28 @@ object RomIdent {
     @Volatile private var index: Index? = null
     private var checkedAt = 0L
 
+    /**
+     * 見分け（identify）の結果の控え（プロセス内）。キーは [stamp] の印、値は名前
+     * （分からなかった場合も null として覚える）。従来は控えが無く、1 回の自動取得で
+     * 同じゲームの見分けが 6〜12 回繰り返されていた（CRC・コードが外れるゲームでは
+     * そのたびに索引の全件走査が走った）
+     */
+    private val identifyMemo = HashMap<String, String?>()
+
+    /** 他の地域の名前（otherRegions）の結果の控え（プロセス内）。キーは見分けた名前 */
+    private val otherRegionsMemo = HashMap<String, List<String>>()
+
+    /** 見分けの控えが対象にしている索引の実体（取り直しで実体が変わったら控えを捨てる） */
+    @Volatile private var memoIndex: Index? = null
+
+    /** 索引の実体が変わっていたら、見分けの控えを捨てる */
+    private fun syncMemoIndex(idx: Index) {
+        if (memoIndex === idx) return
+        memoIndex = idx
+        synchronized(identifyMemo) { identifyMemo.clear() }
+        synchronized(otherRegionsMemo) { otherRegionsMemo.clear() }
+    }
+
     private fun cacheFile(context: Context) = File(context.filesDir, "rom_names.json")
 
     @Synchronized
@@ -37,7 +59,12 @@ object RomIdent {
             checkedAt = now
             runCatching { download(UPDATE_URL) }.getOrNull()?.let { bytes ->
                 if (runCatching { JSONObject(String(bytes)).getJSONArray("names").length() > 0 }.getOrDefault(false)) {
-                    f.writeBytes(bytes)
+                    // 写しは一時ファイル経由で入れ替える（直接上書きだと、書いている
+                    // 途中でプロセスが落ちると写しが欠けたまま残る。RepoArt・CartLabels
+                    // の索引と同じ作り）
+                    val tmp = File(f.path + ".romident.tmp")
+                    tmp.writeBytes(bytes)
+                    if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
                     index = null
                 }
             }
@@ -99,21 +126,38 @@ object RomIdent {
             touched = true
         }
         if (touched) e.apply()
+        // 見分けの控えも同じ付け替えをする（キーの形は CRC の控えと同じ）
+        synchronized(identifyMemo) {
+            val moved = identifyMemo.keys.filter { it.startsWith(oldName + "|") }
+            for (k in moved) {
+                val v = identifyMemo.remove(k)
+                identifyMemo[newName + k.removePrefix(oldName)] = v
+            }
+        }
+    }
+
+    /**
+     * 控えの印（名前＋大きさ・更新日時＋ヘッダーの指紋）。[crc] の控えと同じ印で、
+     * 見分け（identify）の結果の控えのキーにも使う。印が作れなければ null。
+     * 印にはヘッダー（先頭 0x150 バイト）の指紋も入れる。大きさと更新日時が同じまま
+     * 中身だけ別のゲームに入れ替わったファイルがあると、古い結果が返り続けて
+     * その先の照合が全部別のゲームとして当たってしまうため。ヘッダーが読めない
+     * ときは従来の印の形にする
+     */
+    private fun stamp(context: Context, e: RomStore.RomEntry): String? {
+        val f = e.file
+        val fp = header(context, e)?.let { h ->
+            String.format(Locale.US, "%08X", java.util.zip.CRC32().apply { update(h) }.value)
+        } ?: ""
+        val s = if (f != null) "${f.length()}_${f.lastModified()}_$fp" else e.uri?.let { "u" + Folders.fileSize(context, it) + "_" + fp } ?: return null
+        return e.name + "|" + s
     }
 
     /** ROM の CRC32（覚えておく。名前・大きさ・更新日時が同じなら読み直さない） */
     fun crc(context: Context, e: RomStore.RomEntry): String? {
         val p = context.getSharedPreferences("rom_crc", Context.MODE_PRIVATE)
         val f = e.file
-        // 印にはヘッダー（先頭 0x150 バイト）の指紋も入れる。大きさと更新日時が同じまま
-        // 中身だけ別のゲームに入れ替わったファイルがあると、古い CRC が返り続けて
-        // その先の照合が全部別のゲームとして当たってしまうため。ヘッダーが読めない
-        // ときは従来の印の形にする
-        val fp = header(context, e)?.let { h ->
-            String.format(Locale.US, "%08X", java.util.zip.CRC32().apply { update(h) }.value)
-        } ?: ""
-        val stamp = if (f != null) "${f.length()}_${f.lastModified()}_$fp" else e.uri?.let { "u" + Folders.fileSize(context, it) + "_" + fp } ?: return null
-        val key = e.name + "|" + stamp
+        val key = stamp(context, e) ?: return null
         p.getString(key, null)?.let { return it }
         val c = runCatching {
             val input: InputStream = f?.inputStream() ?: e.uri?.let { context.contentResolver.openInputStream(it) } ?: return null
@@ -141,6 +185,17 @@ object RomIdent {
     /** どのソフトか（No-Intro の名前）。分からなければ null（裏のスレッドで呼ぶ） */
     fun identify(context: Context, e: RomStore.RomEntry): String? {
         val idx = index(context) ?: return null
+        syncMemoIndex(idx)
+        // 同じ ROM への見分けは控えで済ませる（印が変われば自動的にやり直す）
+        val key = stamp(context, e)
+        if (key != null) synchronized(identifyMemo) { if (identifyMemo.containsKey(key)) return identifyMemo[key] }
+        val result = identifyNow(context, e, idx)
+        if (key != null) synchronized(identifyMemo) { identifyMemo[key] = result }
+        return result
+    }
+
+    /** 見分けの実体（[identify] が控えを見た後に呼ぶ） */
+    private fun identifyNow(context: Context, e: RomStore.RomEntry, idx: Index): String? {
         crc(context, e)?.let { c -> idx.crc[c]?.let { return idx.names[it] } }
         val head = header(context, e)
         val platform = Library.platformOf(RomStore(context), e) // 0 = GBA、1 = GBC、2 = GB
@@ -217,11 +272,16 @@ object RomIdent {
     /** 同じソフトのほかの地域の名前（画像が無いとき、ほかの地域の画像で代わりにする） */
     fun otherRegions(context: Context, name: String): List<String> {
         val idx = index(context) ?: return emptyList()
+        syncMemoIndex(idx)
+        // 索引が変わらない限り結果は同じなので、控えで済ませる（従来は全件走査が毎回走った）
+        synchronized(otherRegionsMemo) { otherRegionsMemo[name]?.let { return it } }
         val base = name.substringBefore(" (").trim()
         if (base.isEmpty()) return emptyList()
-        return idx.names.filter { it != name && it.substringBefore(" (").trim() == base && !it.contains("(Beta") && !it.contains("(Proto") }
+        val result = idx.names.filter { it != name && it.substringBefore(" (").trim() == base && !it.contains("(Beta") && !it.contains("(Proto") }
             .sortedBy { if (it.contains("Japan")) 0 else if (it.contains("USA")) 1 else 2 }
             .take(4)
+        synchronized(otherRegionsMemo) { otherRegionsMemo[name] = result }
+        return result
     }
 
     private fun download(url: String): ByteArray? {
@@ -231,7 +291,7 @@ object RomIdent {
         c.setRequestProperty("User-Agent", "mGBA-for-Android")
         return try {
             // 索引は大きくても 32MB を超えない。際限なく読み続けて落ちないよう上限を付ける
-            if (c.responseCode != 200) null else c.inputStream.use { s ->
+            if (c.responseCode != 200) { drainBody(c); null } else c.inputStream.use { s ->
                 val out = java.io.ByteArrayOutputStream()
                 val buf = ByteArray(64 * 1024)
                 while (true) {
@@ -244,6 +304,32 @@ object RomIdent {
             }
         } finally {
             c.disconnect()
+        }
+    }
+
+    /** drainBody で読み切る量の上限（1MB）。エラー本文は通常は数百バイトしかない */
+    private const val DRAIN_MAX_BYTES = 1024 * 1024
+
+    /**
+     * 失敗の応答の本文を読み切って捨てる。本文を読み切っていない接続はプールへ
+     * 戻らずソケットごと閉じられるため、404 が続く経路では次の要求のたびに
+     * 接続の確立からやり直しになっていた。読み切れば接続を使い回せる。
+     * 読み切る量には上限を付ける：本文を細切れに送り続ける相手では、読み取りの
+     * 制限時間（1 回の読み取りごと）だけでは際限なく待ちが伸びるため。
+     * 上限を超えた分は読み切らずに切る（その接続は使い回せないが、上限に当たる
+     * 時点で既に異常な応答なので実害は無い）
+     */
+    private fun drainBody(c: HttpURLConnection) {
+        runCatching {
+            val s = c.errorStream ?: return
+            val buf = ByteArray(16 * 1024)
+            var left = DRAIN_MAX_BYTES
+            while (left > 0) {
+                val n = s.read(buf, 0, minOf(buf.size, left))
+                if (n < 0) break
+                left -= n
+            }
+            s.close()
         }
     }
 }

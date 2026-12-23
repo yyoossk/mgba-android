@@ -484,6 +484,7 @@
     <string name="menu_label_all">批量获取标签</string>
     <string name="boxart_fetching">正在搜索封面图（来自 libretro 图库，在后台进行）</string>
     <string name="label_fetching">正在搜索标签（在后台进行）</string>
+    <string name="art_downloading">正在下载封面图和标签…</string>
     <string name="boxart_done">封面图：找到 %1$d / %2$d 个（文件名为 No-Intro 名称时更容易找到。如果已导入“检查 ROM”用的 DAT，也会按其中的名称搜索）</string>
     <string name="label_done">标签：找到 %1$d / %2$d 个</string>
     <string name="backup_export_help">将电池存档、金手指、补丁、脚本（以及即时存档）打包成一个 zip。保存位置选择 Google 云端硬盘即可直接存到云端。\n\n平时电池存档、金手指和设置也会包含在 Android 自动备份（Google 云端硬盘）中。</string>

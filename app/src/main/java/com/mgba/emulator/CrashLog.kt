@@ -96,12 +96,29 @@ object CrashLog {
             k++
         }
         f.writeText(text)
-        trim(allFiles(context)) { it.delete() }
+        trimKeepingCache(context, f)
     }
 
-    private fun trim(files: List<File>, delete: (File) -> Unit) {
-        files.filter { it.name.startsWith("mgba_") && it.name.endsWith(".txt") }
-            .sortedByDescending { it.lastModified() }.drop(MAX).forEach(delete)
+    /**
+     * 記録ファイルの控え（このプロセスが把握している分と、その更新時刻）。
+     * write のたびに置き場所全体を歩いて（walkTopDown）一覧を作り並べ替えると、
+     * 取得の糸の上で同期的に走る診断記録（ロムハック取得の記録など）の費用が、
+     * 置き場所のフォルダ・ファイルの数に比例して乗り続ける。初回だけディスクから
+     * 読み、以後は書いた分を控えに足すだけで済ませる。他のプロセスが書いた分は
+     * 控えに入らないため、その分は上限より少し多く残り得るが、消し過ぎには
+     * ならず、記録される内容も変わらない
+     */
+    private var knownFiles: MutableList<Pair<File, Long>>? = null
+
+    /** 上限（[MAX]）を超えた古い記録を消す（控えを使う。write の鍵の中から呼ぶ） */
+    private fun trimKeepingCache(context: Context, written: File) {
+        val known = knownFiles
+            ?: allFiles(context).map { it to it.lastModified() }.toMutableList().also { knownFiles = it }
+        known.removeAll { it.first.absolutePath == written.absolutePath }
+        known += written to written.lastModified()
+        val sorted = known.sortedByDescending { it.second }
+        sorted.drop(MAX).forEach { it.first.delete() }
+        knownFiles = sorted.take(MAX).toMutableList()
     }
 
     // ── 旧来の置き場所からの移動 ──────────────────────────────────────────

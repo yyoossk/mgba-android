@@ -1075,8 +1075,10 @@ object BoxArt {
     /** 読んだ画像を PNG で保存する（一時ファイルに書いてから入れ替える） */
     private fun writePicked(bmp: android.graphics.Bitmap, out: File): Boolean = runCatching {
         out.parentFile?.mkdirs()
-        val tmp = File(out.path + ".tmp")
-        tmp.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        val tmp = File(out.path + ".boxart.tmp")
+        // バッファを挟む（共有ストレージ（FUSE 経由）では、バッファ無しの
+        // 書き込みは回数分だけ経由の費用が乗る。書かれる中身は同じ）
+        java.io.BufferedOutputStream(tmp.outputStream()).use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         if (!tmp.renameTo(out)) { out.delete(); tmp.renameTo(out) }
         out.exists()
     }.getOrDefault(false)
@@ -1099,7 +1101,7 @@ object BoxArt {
         if (o.outWidth <= 0 || o.outHeight <= 0) {
             // この端末では読めない形式（AVIF など）のまま保存されていたら、アプリの中で読んで PNG に直す（v1.11.12）
             val bmp = runCatching { AvifDecode.decode(f.readBytes()) }.getOrNull() ?: return null
-            runCatching { f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+            runCatching { java.io.BufferedOutputStream(f.outputStream()).use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
             cache.put(key, bmp)
             return bmp
         }
@@ -1123,6 +1125,18 @@ object BoxArt {
 
     /** 取ってこられたら true（裏のスレッドで呼ぶ） */
     fun fetch(context: Context, store: RomStore, e: RomStore.RomEntry): Boolean {
+        // 取得中の印（自動と手動で同じゲームを二重に取りに行かないため。ArtInFlight）
+        val key = ArtInFlight.key(store, e.name, "box")
+        if (!ArtInFlight.begin(key)) return file(store, e.name).exists() // ほかが取得中
+        try {
+            return fetchGuarded(context, store, e)
+        } finally {
+            ArtInFlight.end(key)
+        }
+    }
+
+    /** fetch の中身（取得中の印は fetch 側で取る） */
+    private fun fetchGuarded(context: Context, store: RomStore, e: RomStore.RomEntry): Boolean {
         val out = file(store, e.name)
         // ロムハックの項目が名前で当たる ROM は、元のゲームの箱より先に置き場の箱を使う。
         // GBA のハックロムは RomIdent がヘッダーのゲームコードで元のゲームと見分けるため、
@@ -1194,12 +1208,15 @@ object BoxArt {
         return false
     }
 
-    /** 画像のバイト列を取る（libretro のサーバー、駄目なら GitHub の鏡） */
+    /** 画像のバイト列を取る（GitHub の鏡を先に、libretro のサーバーは予備） */
     private fun downloadImage(sys: String, kind: String, name: String): ByteArray? {
-        val url = BASE + enc(sys) + "/" + kind + "/" + enc(name) + ".png"
-        // v1.11.12：libretro のサーバーに届かない・断られるときは、同じ画像を置いている GitHub（libretro-thumbnails）から取る
-        return runCatching { download(url) }.getOrNull()
-            ?: runCatching { download(GH_RAW + sys.replace(' ', '_') + "/master/" + kind + "/" + enc(name) + ".png") }.getOrNull()
+        // 以前は libretro のサーバー（本家）を先に試していた（v1.11.12 で鏡を予備に追加）。
+        // その後、本家は中身が配信されていない状態になり、実在するファイルでも全て 404 で、
+        // 失敗の応答にも約 1.1 秒かかるため、試行ごとにその分が無駄になっていた
+        // （鏡では同じファイルが取れる）。鏡を先にし、本家は予備にする。
+        // 本家が復旧した場合は、鏡で取れない分は従来どおり本家で取れる
+        return runCatching { download(GH_RAW + sys.replace(' ', '_') + "/master/" + kind + "/" + enc(name) + ".png") }.getOrNull()
+            ?: runCatching { download(BASE + enc(sys) + "/" + kind + "/" + enc(name) + ".png") }.getOrNull()
     }
 
     private fun tryGet(context: Context, store: RomStore, e: RomStore.RomEntry, out: File, sys: String, kind: String, name: String): Boolean {
@@ -1273,11 +1290,23 @@ object BoxArt {
         return ok
     }
 
+    /** 一覧の取得に失敗した時刻（機種と種類ごと。プロセス内だけの控え） */
+    private val listingFailedAt = HashMap<String, Long>()
+
+    /** 一覧の取得失敗の控えの有効期間（1 日）。この間は同じ一覧を取り直さない */
+    private const val LISTING_FAIL_MS = 24L * 3600 * 1000
+
     /** libretro の画像の一覧（名前。.png を除く）。1 週間ごとに取り直す */
     @Synchronized
     private fun listing(context: Context, sys: String, kind: String): List<String> {
         val f = File(context.cacheDir, "thumbs_" + (sys + "_" + kind).replace(Regex("[^A-Za-z0-9]"), "_") + ".txt")
         if (f.exists() && System.currentTimeMillis() - f.lastModified() < 7L * 24 * 3600 * 1000) return f.readLines().filter { it.isNotEmpty() }
+        // 取得に失敗した直後は取り直さない。従来は取れたときだけ控え（ファイル）に書いていたため、
+        // 一覧が取れない状態（本家の一覧が 404、予備の api.github が回数制限で 403）では、
+        // 名前で当たらなかったゲームのたびに同じ失敗が繰り返されていた
+        val failKey = sys + "\n" + kind
+        val failedAt = listingFailedAt[failKey]
+        if (failedAt != null && System.currentTimeMillis() - failedAt < LISTING_FAIL_MS) return emptyList()
         val html = runCatching { download(BASE + enc(sys) + "/" + kind + "/") }.getOrNull()?.let { String(it, Charsets.UTF_8) }
         var names = html?.let { h ->
             Regex("href=\"([^\"]+)\\.png\"").findAll(h)
@@ -1298,7 +1327,13 @@ object BoxArt {
                 }.getOrDefault(emptyList())
             }
         }
-        if (names.isNotEmpty()) f.writeText(names.joinToString("\n"))
+        if (names.isNotEmpty()) {
+            f.writeText(names.joinToString("\n"))
+            listingFailedAt.remove(failKey)
+        } else {
+            // 失敗（空で終わった）も控える。次に取り直すのは 1 日後
+            listingFailedAt[failKey] = System.currentTimeMillis()
+        }
         return names
     }
 
@@ -1363,7 +1398,7 @@ object BoxArt {
         c.setRequestProperty("User-Agent", "mGBA-for-Android")
         return try {
             // 画像でも一覧でも 32MB を超えることはない。際限なく読み続けて落ちないよう上限を付ける
-            if (c.responseCode != 200) null else c.inputStream.use { s ->
+            if (c.responseCode != 200) { drainBody(c); null } else c.inputStream.use { s ->
                 val out = java.io.ByteArrayOutputStream()
                 val buf = ByteArray(64 * 1024)
                 while (true) {
@@ -1379,6 +1414,32 @@ object BoxArt {
             null
         } finally {
             c.disconnect()
+        }
+    }
+
+    /** drainBody で読み切る量の上限（1MB）。エラー本文は通常は数百バイトしかない */
+    private const val DRAIN_MAX_BYTES = 1024 * 1024
+
+    /**
+     * 失敗の応答の本文を読み切って捨てる。本文を読み切っていない接続はプールへ
+     * 戻らずソケットごと閉じられるため、404 が続く経路では次の要求のたびに
+     * 接続の確立からやり直しになっていた。読み切れば接続を使い回せる。
+     * 読み切る量には上限を付ける：本文を細切れに送り続ける相手では、読み取りの
+     * 制限時間（1 回の読み取りごと）だけでは際限なく待ちが伸びるため。
+     * 上限を超えた分は読み切らずに切る（その接続は使い回せないが、上限に当たる
+     * 時点で既に異常な応答なので実害は無い）
+     */
+    private fun drainBody(c: HttpURLConnection) {
+        runCatching {
+            val s = c.errorStream ?: return
+            val buf = ByteArray(16 * 1024)
+            var left = DRAIN_MAX_BYTES
+            while (left > 0) {
+                val n = s.read(buf, 0, minOf(buf.size, left))
+                if (n < 0) break
+                left -= n
+            }
+            s.close()
         }
     }
 }

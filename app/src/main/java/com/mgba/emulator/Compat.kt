@@ -60,9 +60,24 @@ object RomCheck {
         return if (need != null) listOf(need).filter { it !in have } else SYSTEMS.filter { it !in have }
     }
 
+    /** 索引ファイルの印（大きさと更新日時）。DAT の取り込み・消去で変わる */
+    private fun indexStamp(context: Context): String {
+        val f = indexFile(context)
+        return if (f.exists()) "${f.length()}_${f.lastModified()}" else "none"
+    }
+
+    /** datCount の控え（印が同じ間は数え直さない） */
+    @Volatile private var datCountMemo: Pair<String, Int>? = null
+
     /** 取り込んである DAT の本数（ゲームの数） */
-    fun datCount(context: Context): Int =
-        runCatching { indexFile(context).useLines { lines -> lines.count { it.isNotBlank() } } }.getOrDefault(0)
+    fun datCount(context: Context): Int {
+        // 従来は呼ぶたびに索引ファイルの全行を数えていた（見分けのたびに走り、重さの一因だった）
+        val stamp = indexStamp(context)
+        datCountMemo?.let { if (it.first == stamp) return it.second }
+        val n = runCatching { indexFile(context).useLines { lines -> lines.count { it.isNotBlank() } } }.getOrDefault(0)
+        datCountMemo = stamp to n
+        return n
+    }
 
     /** DAT（No-Intro の XML か clrmamepro の形式）を取り込む。戻り値は増えたゲームの数 */
     fun importDat(context: Context, text: String): Int {
@@ -119,13 +134,44 @@ object RomCheck {
 
     private fun unescape(s: String) = s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'")
 
-    private fun lookup(context: Context, crc: String): String? {
+    /** 索引の表（CRC→名前）の控え。印が変わったら作り直す */
+    @Volatile private var datTableMemo: Pair<String, Map<String, String>>? = null
+
+    private fun datTable(context: Context): Map<String, String> {
+        val stamp = indexStamp(context)
+        datTableMemo?.let { if (it.first == stamp) return it.second }
         val f = indexFile(context)
-        if (!f.exists()) return null
-        return f.useLines { lines -> lines.firstOrNull { it.startsWith("$crc\t") }?.substringAfter('\t') }
+        val map = HashMap<String, String>()
+        // 従来の lookup と同じく、同じ CRC の行が複数あれば先に現れた行を使う
+        if (f.exists()) runCatching {
+            f.forEachLine { line ->
+                val parts = line.split('\t', limit = 2)
+                if (parts.size == 2 && parts[0] !in map) map[parts[0]] = parts[1]
+            }
+        }
+        datTableMemo = stamp to map
+        return map
     }
 
+    private fun lookup(context: Context, crc: String): String? = datTable(context)[crc]
+
+    /**
+     * check の結果の控え（プロセス内）。キーは、ファイルの道・大きさ・更新日時と、
+     * 索引の印、表示言語、調べる名前。従来は控えが無く、見分け（datName）のたびに
+     * ROM の全読み＋CRC＋索引の走査が繰り返されていた
+     */
+    private val checkMemo = HashMap<String, Result>()
+
     fun check(context: Context, rom: File, name: String = rom.name): Result {
+        val key = rom.absolutePath + "|" + rom.length() + "_" + rom.lastModified() + "|" + indexStamp(context) +
+            "|" + context.resources.configuration.locales[0].language + "|" + name
+        synchronized(checkMemo) { checkMemo[key]?.let { return it } }
+        val result = checkNow(context, rom, name)
+        synchronized(checkMemo) { checkMemo[key] = result }
+        return result
+    }
+
+    private fun checkNow(context: Context, rom: File, name: String): Result {
         val data = rom.readBytes()
         val crc = CRC32().apply { update(data) }.value
         val crcText = String.format(java.util.Locale.US, "%08X", crc)

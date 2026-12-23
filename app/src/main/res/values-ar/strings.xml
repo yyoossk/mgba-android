@@ -463,6 +463,7 @@
     <string name="menu_label_all">تنزيل كل الملصقات</string>
     <string name="boxart_fetching">جارٍ البحث عن صور الأغلفة (من صور libretro المصغّرة؛ يعمل في الخلفية)</string>
     <string name="label_fetching">جارٍ البحث عن الملصقات (يعمل في الخلفية)</string>
+    <string name="art_downloading">جارٍ تنزيل صور الأغلفة والملصقات…</string>
     <string name="boxart_done">صور الأغلفة: عُثر على %1$d / %2$d (يسهل العثور عليها إذا اتبعت أسماء الملفات تسمية No-Intro. إذا استوردت ملف DAT لـ«فحص ROM» فسيُبحث بتلك الأسماء أيضًا)</string>
     <string name="label_done">الملصقات: تم العثور على %1$d / %2$d</string>
     <string name="backup_export_help">تُجمَع حفظ البطارية والغش والرقع والسكربتات (وحالات الحفظ) في ملف zip واحد. اختر Google Drive كوجهة لتخزينه في السحابة مباشرة.\n\nتُضمَّن حفظ البطارية والغش والإعدادات أيضًا في النسخ الاحتياطي التلقائي لـ Android ‏(Google Drive) دائمًا.</string>

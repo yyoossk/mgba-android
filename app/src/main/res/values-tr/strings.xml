@@ -463,6 +463,7 @@
     <string name="menu_label_all">Tüm etiketleri indir</string>
     <string name="boxart_fetching">Kutu resimleri aranıyor (libretro küçük resimlerinden; arka planda çalışır)</string>
     <string name="label_fetching">Etiketler aranıyor (arka planda çalışır)</string>
+    <string name="art_downloading">Kutu resimleri ve etiketler indiriliyor…</string>
     <string name="boxart_done">Kutu resmi: %1$d / %2$d bulundu (dosya adları No-Intro adlandırmasına uyarsa bulmak kolaylaşır. \"ROM\'u kontrol et\" için DAT içe aktardıysanız o adlar da aranır)</string>
     <string name="label_done">Etiketler: %1$d / %2$d bulundu</string>
     <string name="backup_export_help">Pil kayıtları, hileler, yamalar ve betikler (ve durum kayıtları) tek bir zip\'e paketlenir. Doğrudan buluta kaydetmek için hedef olarak Google Drive\'ı seçin.\n\nPil kayıtları, hileler ve ayarlar ayrıca her zaman Android\'in otomatik yedeklemesine (Google Drive) dahildir.</string>

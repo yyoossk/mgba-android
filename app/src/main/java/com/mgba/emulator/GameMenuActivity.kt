@@ -475,42 +475,55 @@ class GameMenuActivity : AppCompatActivity() {
         busy = true
         Toast.makeText(this, R.string.label_fetching, Toast.LENGTH_SHORT).show()
         io.execute {
-            val dir = java.io.File(cacheDir, "artpick").apply { mkdirs() }
-            val got = ArrayList<Pair<RepoArt.Candidate, java.io.File>>()
-            for ((i, c) in cands.withIndex()) {
-                val f = java.io.File(dir, "repolabel_" + i + ".png")
-                if (runCatching { RepoArt.candidateThumb(c, f) }.getOrDefault(false)) got += c to f
-            }
-            runOnUiThread {
-                if (finished || isFinishing) return@runOnUiThread
-                if (got.size >= 2) {
-                    ArtPicker.show(this, getString(R.string.artpick_label_title),
-                        got.map { ArtPicker.Item(it.second, it.first.caption) },
-                        onCancel = { close() }) { which ->
-                        applyRepoLabel(e, got[which].first)
-                    }
-                } else {
-                    busy = false
-                    Toast.makeText(this, getString(R.string.label_done, 0, 1), Toast.LENGTH_LONG).show()
-                    close()
+            // ダウンロード中はポップアップを出す（ArtDownloadUi。自動・手動共通）
+            ArtDownloadUi.begin(this)
+            try {
+                val dir = java.io.File(cacheDir, "artpick").apply { mkdirs() }
+                val got = ArrayList<Pair<RepoArt.Candidate, java.io.File>>()
+                for ((i, c) in cands.withIndex()) {
+                    val f = java.io.File(dir, "repolabel_" + i + ".png")
+                    if (runCatching { RepoArt.candidateThumb(c, f) }.getOrDefault(false)) got += c to f
                 }
+                runOnUiThread {
+                    if (finished || isFinishing) return@runOnUiThread
+                    if (got.size >= 2) {
+                        ArtPicker.show(this, getString(R.string.artpick_label_title),
+                            got.map { ArtPicker.Item(it.second, it.first.caption) },
+                            onCancel = { close() }) { which ->
+                            applyRepoLabel(e, got[which].first, got[which].second)
+                        }
+                    } else {
+                        busy = false
+                        Toast.makeText(this, getString(R.string.label_done, 0, 1), Toast.LENGTH_LONG).show()
+                        close()
+                    }
+                }
+            } finally {
+                ArtDownloadUi.end()
             }
         }
     }
 
-    /** 置き場の候補から選んだラベルを付ける（自分で選んだラベルとして保存し、選択も保存する） */
-    private fun applyRepoLabel(e: RomStore.RomEntry, cand: RepoArt.Candidate) {
+    /** 置き場の候補から選んだラベルを付ける（自分で選んだラベルとして保存し、選択も保存する）。
+     * 選ぶ画面用に取った中身を使い回し、取り直さない */
+    private fun applyRepoLabel(e: RomStore.RomEntry, cand: RepoArt.Candidate, src: java.io.File) {
         io.execute {
-            val ok = runCatching { RepoArt.applyLabelCandidate(applicationContext, store, e, cand) }.getOrDefault(false)
-            runOnUiThread {
-                busy = false
-                if (ok) {
-                    Toast.makeText(this, R.string.label_set, Toast.LENGTH_SHORT).show()
-                    close(result(ACTION_UPDATE).putExtra(RESULT_LABEL, true))
-                } else {
-                    Toast.makeText(this, getString(R.string.label_done, 0, 1), Toast.LENGTH_LONG).show()
-                    close()
+            // ダウンロード中はポップアップを出す（ArtDownloadUi。自動・手動共通）
+            ArtDownloadUi.begin(this)
+            try {
+                val ok = runCatching { RepoArt.applyLabelCandidateFile(applicationContext, store, e, cand, src) }.getOrDefault(false)
+                runOnUiThread {
+                    busy = false
+                    if (ok) {
+                        Toast.makeText(this, R.string.label_set, Toast.LENGTH_SHORT).show()
+                        close(result(ACTION_UPDATE).putExtra(RESULT_LABEL, true))
+                    } else {
+                        Toast.makeText(this, getString(R.string.label_done, 0, 1), Toast.LENGTH_LONG).show()
+                        close()
+                    }
                 }
+            } finally {
+                ArtDownloadUi.end()
             }
         }
     }
@@ -526,6 +539,21 @@ class GameMenuActivity : AppCompatActivity() {
         busy = true
         Toast.makeText(this, R.string.label_fetching, Toast.LENGTH_SHORT).show()
         io.execute {
+          // 取得中の印（ラベル側。ArtInFlight）。自動取得やほかの取得が同じゲームを
+          // 取っている間は、候補のダウンロードからやり直さない（その取得で届く）。
+          // 印は選んだ分を付けるまで持ち、付け終わり・やめた場合に外す
+          val labelKey = ArtInFlight.key(store, e.name, "label")
+          if (!ArtInFlight.begin(labelKey)) {
+              runOnUiThread {
+                  busy = false
+                  Toast.makeText(this, getString(R.string.label_done, 0, 1), Toast.LENGTH_LONG).show()
+                  close()
+              }
+              return@execute
+          }
+          // ダウンロード中はポップアップを出す（ArtDownloadUi。自動・手動共通）
+          ArtDownloadUi.begin(this)
+          try {
             val dn = BoxArt.datName(applicationContext, e)
             val cands = runCatching { CartLabels.candidates(applicationContext, e, dn) }.getOrDefault(emptyList())
             // 候補の画像を用意できたものだけを候補にする（用意した画像は選ぶ画面の小さい画像にも使う）
@@ -536,50 +564,68 @@ class GameMenuActivity : AppCompatActivity() {
                 if (runCatching { CartLabels.savePrintThumb(applicationContext, p.url, f) }.getOrDefault(false)) got += p to f
             }
             runOnUiThread {
-                if (finished || isFinishing) return@runOnUiThread
+                if (finished || isFinishing) { ArtInFlight.end(labelKey); return@runOnUiThread }
                 when {
                     got.size >= 2 -> ArtPicker.show(this, getString(R.string.artpick_label_title),
                         got.map { ArtPicker.Item(it.second, it.first.caption) },
-                        onCancel = { close() }) { which ->
-                        applyPickedLabel(e, got[which].first.url)
+                        onCancel = { ArtInFlight.end(labelKey); close() }) { which ->
+                        applyPickedLabel(e, got[which].second)
                     }
-                    got.size == 1 -> applyPickedLabel(e, got[0].first.url, auto = true)
+                    got.size == 1 -> applyPickedLabel(e, got[0].second, auto = true)
                     else -> io.execute {
                         // geon に候補が無い：今までどおりの自動の取得に任せる
-                        val ok = runCatching { CartLabels.fetch(applicationContext, store, e) }.getOrDefault(false)
-                        runOnUiThread {
-                            busy = false
-                            if (ok) {
-                                Toast.makeText(this, R.string.label_set, Toast.LENGTH_SHORT).show()
-                                close(result(ACTION_UPDATE).putExtra(RESULT_LABEL, true))
-                            } else {
-                                Toast.makeText(this, getString(R.string.label_done, 0, 1), Toast.LENGTH_LONG).show()
-                                close()
+                        // （取得中の印は fetch 側が取り直すので、ここで外しておく）
+                        ArtInFlight.end(labelKey)
+                        ArtDownloadUi.begin(this)
+                        try {
+                            val ok = runCatching { CartLabels.fetch(applicationContext, store, e) }.getOrDefault(false)
+                            runOnUiThread {
+                                busy = false
+                                if (ok) {
+                                    Toast.makeText(this, R.string.label_set, Toast.LENGTH_SHORT).show()
+                                    close(result(ACTION_UPDATE).putExtra(RESULT_LABEL, true))
+                                } else {
+                                    Toast.makeText(this, getString(R.string.label_done, 0, 1), Toast.LENGTH_LONG).show()
+                                    close()
+                                }
                             }
+                        } finally {
+                            ArtDownloadUi.end()
                         }
                     }
                 }
             }
+          } finally {
+            ArtDownloadUi.end()
+          }
         }
     }
 
     /**
      * 候補から選んだラベルを付ける（自分で選んだラベルとして保存する）。
+     * 選ぶ画面用に取った中身（ファイル）を使い回し、取り直さない。
      * auto が true のときは候補が1つだけで確認なしにそのまま付ける分で、出所は
      * 自動保存として記録される（表示では「選んだラベル」として扱われない）
      */
-    private fun applyPickedLabel(e: RomStore.RomEntry, url: String, auto: Boolean = false) {
+    private fun applyPickedLabel(e: RomStore.RomEntry, src: java.io.File, auto: Boolean = false) {
         io.execute {
-            val ok = runCatching { CartLabels.savePicked(applicationContext, store, e, url, auto) }.getOrDefault(false)
-            runOnUiThread {
-                busy = false
-                if (ok) {
-                    Toast.makeText(this, R.string.label_set, Toast.LENGTH_SHORT).show()
-                    close(result(ACTION_UPDATE).putExtra(RESULT_LABEL, true))
-                } else {
-                    Toast.makeText(this, getString(R.string.label_done, 0, 1), Toast.LENGTH_LONG).show()
-                    close()
+            // ダウンロード中はポップアップを出す（ArtDownloadUi。自動・手動共通）
+            ArtDownloadUi.begin(this)
+            try {
+                val ok = runCatching { CartLabels.savePickedFromFile(applicationContext, store, e, src, auto) }.getOrDefault(false)
+                runOnUiThread {
+                    busy = false
+                    if (ok) {
+                        Toast.makeText(this, R.string.label_set, Toast.LENGTH_SHORT).show()
+                        close(result(ACTION_UPDATE).putExtra(RESULT_LABEL, true))
+                    } else {
+                        Toast.makeText(this, getString(R.string.label_done, 0, 1), Toast.LENGTH_LONG).show()
+                        close()
+                    }
                 }
+            } finally {
+                ArtDownloadUi.end()
+                ArtInFlight.end(ArtInFlight.key(store, e.name, "label")) // fetchCartLabel で取った取得中の印を外す
             }
         }
     }
@@ -598,6 +644,9 @@ class GameMenuActivity : AppCompatActivity() {
         busy = true
         Toast.makeText(this, R.string.label_fetching, Toast.LENGTH_SHORT).show()
         io.execute {
+          // ダウンロード中はポップアップを出す（ArtDownloadUi。自動・手動共通）
+          ArtDownloadUi.begin(this)
+          try {
             val ok = runCatching { CartLabels.savePicked(applicationContext, store, e, url) }.getOrDefault(false)
             runOnUiThread {
                 busy = false
@@ -609,6 +658,9 @@ class GameMenuActivity : AppCompatActivity() {
                     close()
                 }
             }
+          } finally {
+            ArtDownloadUi.end()
+          }
         }
     }
 

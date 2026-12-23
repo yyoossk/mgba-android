@@ -484,6 +484,7 @@
     <string name="menu_label_all">라벨 한꺼번에 가져오기</string>
     <string name="boxart_fetching">박스 아트를 찾는 중(libretro 이미지 모음에서. 백그라운드에서 작동합니다)</string>
     <string name="label_fetching">라벨을 찾는 중(백그라운드에서 작동합니다)</string>
+    <string name="art_downloading">박스 아트와 라벨을 다운로드하는 중…</string>
     <string name="boxart_done">박스 아트: %1$d / %2$d개 찾았습니다(파일 이름이 No-Intro 이름이면 찾기 쉽습니다. \"ROM 검사\"용 DAT를 가져왔다면 그 이름으로도 찾습니다)</string>
     <string name="label_done">라벨: %1$d / %2$d 개 찾았습니다</string>
     <string name="backup_export_help">배터리 세이브·치트·패치·스크립트(와 상태 저장)를 하나의 zip으로 만듭니다. 저장 위치로 Google 드라이브를 선택하면 그대로 클라우드에 둘 수 있습니다.\n\n평소에도 배터리 세이브·치트·설정은 Android 자동 백업(Google 드라이브)에 포함됩니다.</string>

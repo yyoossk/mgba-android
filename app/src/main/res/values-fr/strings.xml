@@ -463,6 +463,7 @@
     <string name="menu_label_all">Télécharger toutes les étiquettes</string>
     <string name="boxart_fetching">Recherche des jaquettes (miniatures libretro ; en arrière-plan)</string>
     <string name="label_fetching">Recherche des étiquettes (en arrière-plan)</string>
+    <string name="art_downloading">Téléchargement des jaquettes et des étiquettes…</string>
     <string name="boxart_done">Jaquettes : %1$d / %2$d trouvée(s) (plus facile si les noms de fichiers suivent la nomenclature No-Intro. Si vous avez importé un DAT pour \"Vérifier la ROM\", ces noms sont aussi recherchés)</string>
     <string name="label_done">Étiquettes : %1$d / %2$d trouvées</string>
     <string name="backup_export_help">Sauvegardes, codes de triche, patchs et scripts (et états) sont regroupés dans un seul zip. Choisissez Google Drive comme destination pour le stocker directement dans le cloud.\n\nLes sauvegardes, codes et paramètres sont aussi inclus en permanence dans la sauvegarde automatique d\'Android (Google Drive).</string>

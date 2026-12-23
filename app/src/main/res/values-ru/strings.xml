@@ -463,6 +463,7 @@
     <string name="menu_label_all">Скачать все наклейки</string>
     <string name="boxart_fetching">Поиск обложек (из libretro thumbnails; идёт в фоне)</string>
     <string name="label_fetching">Поиск наклеек (идёт в фоне)</string>
+    <string name="art_downloading">Загрузка обложек и наклеек…</string>
     <string name="boxart_done">Обложки: найдено %1$d / %2$d (проще найти, если имена файлов по стандарту No-Intro. Если вы импортировали DAT для «Проверить ROM», ищутся и эти названия)</string>
     <string name="label_done">Наклейки: найдено %1$d / %2$d</string>
     <string name="backup_export_help">Сохранения, читы, патчи и скрипты (и сохранённые состояния) упаковываются в один zip. Выберите Google Диск как место сохранения, чтобы сразу хранить в облаке.\n\nСохранения, читы и настройки также всегда входят в автоматическую резервную копию Android (Google Диск).</string>

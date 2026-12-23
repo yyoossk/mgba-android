@@ -9,6 +9,7 @@ import java.io.File
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.CompletableFuture
 
 /**
  * 自前の画像置き場（GitHub の yyoossk/mgba-art-labels）から、ボックスアートとカートリッジのラベルを取る。
@@ -64,10 +65,22 @@ object RepoArt {
 
     private class Index(val entries: List<Entry>, val byCrc: Map<String, Entry>)
 
-    private var labelIndex: Index? = null
-    private var boxIndex: Index? = null
-    private var labelCheckedAt = 0L
-    private var boxCheckedAt = 0L
+    /**
+     * 索引の状態（ラベル側・ボックス側で 1 つずつ）。
+     * 取り直しは裏の糸で走らせ、この箱の鍵の中でだけ状態を触る。照合側（labels / boxarts）は
+     * この鍵を短く取るだけで、索引の取得（読み取り 60 秒・最大 3 回）が終わるのを待たない
+     * （従来は RepoArt 全体の @Synchronized の中で取り直していたため、取り直しの間は
+     * 索引を使う全ての照合が後ろに並んで止まっていた）
+     */
+    private class IndexSlot(val cacheName: String, val remoteName: String, val arrayName: String, val isLabel: Boolean) {
+        var index: Index? = null
+        var checkedAt = 0L
+        /** 取り直し中なら、その結果を待つための控え（手元に索引が無い呼び出しだけが待つ） */
+        var refresh: CompletableFuture<Index?>? = null
+    }
+
+    private val labelSlot = IndexSlot("repo_index_labels.json", "index_labels.json", "labels", true)
+    private val boxSlot = IndexSlot("repo_index_boxart.json", "index_boxart.json", "boxarts", false)
 
     /**
      * 索引の中身が変わった回数（新しい索引を取り込んだときと、写しを消したときに増える）。
@@ -80,41 +93,176 @@ object RepoArt {
 
     // ── 索引 ─────────────────────────────────────────────
 
-    /** 索引ファイルを取り直す（週に 1 回。手元に新しいものがあればそれ、無ければ取り直したもの） */
-    private fun indexText(context: Context, cacheName: String, remoteName: String, checkedAt: Long, setChecked: (Long) -> Unit, invalidate: () -> Unit): String? {
-        val f = UserData.file(context, cacheName)
-        val now = System.currentTimeMillis()
-        if (now - checkedAt > 3600 * 1000 && (!f.exists() || now - f.lastModified() > WEEK)) {
-            if (Looper.myLooper() == Looper.getMainLooper()) {
-                // メインスレッドでは取り直さない。通信は必ず NetworkOnMainThreadException で
-                // 失敗するうえ、試す前に確認時刻を進めてしまうと、その後 1 時間は裏の
-                // 呼び出しでも取り直せなくなり、索引がそのプロセスでずっと読めなくなる
-                // （v1.0.43 の実機で、色の紐付けを見る表示側の呼び出し
-                // CartColors.colorWithLabel → linkedCartColor がこの経路に入り、
-                // 版変更で消えた写しの取り直しがメインスレッドで失敗して、
-                // 裏の取得側のロムハック分岐まで止まった）。
-                // ここでは手元の写しだけを返し、取り直しは裏の呼び出しに任せる
-                return runCatching { if (f.exists()) f.readText() else null }.getOrNull()
+    /** 索引の中身を解釈する（ラベルとボックスで項目のキーが違う） */
+    private fun parseIndex(text: String, slot: IndexSlot): Index? = runCatching {
+        val o = JSONObject(text)
+        val arr = o.getJSONArray(slot.arrayName)
+        val entries = ArrayList<Entry>(arr.length())
+        for (i in 0 until arr.length()) {
+            val j = arr.getJSONObject(i)
+            entries += if (slot.isLabel) Entry(j.optString("c"), j.optString("g"), j.optString("r"), j.optString("t"), j.optString("i"), j.optString("a"), j.optString("k"))
+                else Entry(j.optString("c"), j.optString("g"), "", j.optString("n"), j.optString("i"), j.optString("a"), "")
+        }
+        Index(entries, crcMap(o, entries))
+    }.getOrNull()
+
+    /** 手元の写しを読む（鍵は取らない。解釈できなければ null） */
+    private fun readCache(context: Context, slot: IndexSlot): Index? {
+        val f = UserData.file(context, slot.cacheName)
+        val text = runCatching { if (f.exists()) f.readText() else null }.getOrNull() ?: return null
+        return parseIndex(text, slot)
+    }
+
+    /**
+     * 索引の写しを一時ファイル経由で保存する。従来は写しそのものへ直接書いていたため、
+     * 書いている途中でプロセスが落ちると写しが欠けたまま残り、次に読むときに索引が
+     * 無い扱いになっていた（棚のプロセスが書きかけを読む可能性もあった）
+     */
+    private fun writeCacheAtomic(context: Context, slot: IndexSlot, bytes: ByteArray) {
+        runCatching {
+            val f = UserData.file(context, slot.cacheName)
+            f.parentFile?.mkdirs()
+            val tmp = File(f.path + ".repoart.tmp")
+            tmp.writeBytes(bytes)
+            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+        }
+    }
+
+    /**
+     * 取り直しが必要なら裏の糸で始める。取り直しの条件は従来どおり
+     * （確認から 1 時間より前、かつ写しが無いか 1 週間より古い）。
+     * メインスレッドでは始めない：通信は必ず NetworkOnMainThreadException で失敗するうえ、
+     * 試す前に確認時刻を進めてしまうと、その後 1 時間は裏の呼び出しでも取り直せなくなる
+     * （v1.0.43 の実機で、表示側の呼び出しがこの経路に入り裏の取得側まで止まった）。
+     * ここでは手元の写しに任せ、取り直しは裏の呼び出しに任せる
+     */
+    private fun maybeRefresh(context: Context, slot: IndexSlot) {
+        if (Looper.myLooper() == Looper.getMainLooper()) return
+        synchronized(slot) {
+            if (slot.refresh != null) return
+            val now = System.currentTimeMillis()
+            if (now - slot.checkedAt <= 3600 * 1000) return
+            val f = UserData.file(context, slot.cacheName)
+            if (f.exists() && now - f.lastModified() <= WEEK) return
+            slot.refresh = CompletableFuture()
+        }
+        Thread { refreshIndex(context, slot) }.start()
+    }
+
+    /** 索引の取り直し（裏の糸で 1 回だけ走る）。終わったら、待っている呼び出しへ結果を渡す */
+    private fun refreshIndex(context: Context, slot: IndexSlot) {
+        val fut = synchronized(slot) { slot.refresh } ?: return
+        var result: Index? = null
+        try {
+            // 確認時刻は試す前に進める（失敗しても、そのプロセスでは 1 時間取り直さない。従来どおり）
+            synchronized(slot) { slot.checkedAt = System.currentTimeMillis() }
+            // 相手のプロセス（棚 :cart3d）が先に取り直して写しを新しくしていたら、
+            // それを使って取り直しを省く。索引の状態（checkedAt）はプロセスごとの
+            // メモリにあるため、従来は同じ索引を 2 プロセスが別々にダウンロード
+            // し得た。判断した時点の写しは古かった（または無かった）が、取り直しを
+            // 始めるまでの間に相手が新しい写しを置いていたら、それが最新の索引
+            var adopted: Index? = null
+            val cacheFile = UserData.file(context, slot.cacheName)
+            if (cacheFile.exists() && System.currentTimeMillis() - cacheFile.lastModified() <= WEEK) {
+                adopted = readCache(context, slot)
+                if (adopted != null) {
+                    synchronized(slot) { slot.index = adopted }
+                    epochCounter++
+                }
             }
-            setChecked(now)
-            val fetched = fetchIndex(BASE + remoteName)
-            val bytes = fetched.bytes
-            if (bytes == null) {
+            val fetched = if (adopted != null) null else fetchIndex(BASE + slot.remoteName)
+            val bytes = fetched?.bytes
+            if (adopted != null) {
+                result = adopted
+            } else if (bytes == null) {
                 // 取り直しに失敗した記録（失敗したまま古い写しや無い状態が続くと、ロムハックの
                 // 振り分けが当たらずに終わるため、実機のログで失敗と分かるようにする）。
                 // 理由（HTTP の応答コード、または例外の種類と内容）も残す：理由が無いと、
                 // 取得元の問題か端末側の問題かが切り分けられないため
-                runCatching { CrashLog.write(context, "romhack", "index download failed: remote=$remoteName reason=${fetched.reason ?: "unknown"}") }
-            } else if (runCatching { JSONObject(String(bytes)).length() > 0 }.getOrDefault(false)) {
-                f.writeBytes(bytes)
-                epochCounter++
-                invalidate()
+                runCatching { CrashLog.write(context, "romhack", "index download failed: remote=${slot.remoteName} reason=${fetched?.reason ?: "unknown"}") }
             } else {
-                // 落ちてきた中身が索引として読めなかった記録（失敗と同じ扱い）
-                runCatching { CrashLog.write(context, "romhack", "index download invalid: remote=$remoteName bytes=${bytes.size}") }
+                val text = String(bytes)
+                val parsed = if (runCatching { JSONObject(text).length() > 0 }.getOrDefault(false)) parseIndex(text, slot) else null
+                if (parsed != null) {
+                    writeCacheAtomic(context, slot, bytes)
+                    synchronized(slot) { slot.index = parsed }
+                    epochCounter++
+                    result = parsed
+                } else {
+                    // 落ちてきた中身が索引として読めなかった記録（失敗と同じ扱い）
+                    runCatching { CrashLog.write(context, "romhack", "index download invalid: remote=${slot.remoteName} bytes=${bytes.size}") }
+                }
             }
+            if (result == null) {
+                // 取り直せなかったときは手元の索引・写しで済ませる
+                result = synchronized(slot) { slot.index } ?: readCache(context, slot)?.also { c ->
+                    synchronized(slot) { if (slot.index == null) slot.index = c }
+                }
+            }
+        } catch (t: Throwable) {
+            result = synchronized(slot) { slot.index }
+        } finally {
+            synchronized(slot) { if (slot.refresh === fut) slot.refresh = null }
+            fut.complete(result)
         }
-        return runCatching { if (f.exists()) f.readText() else null }.getOrNull()
+    }
+
+    /**
+     * 索引を返す。解釈済みの索引が手元にあれば即座に返し（取り直しは裏で走らせる）、
+     * 写しが読めればそれで済ませる。手元に何も無いときだけ、取り直しの完了を待って返す
+     * （最初の表示で索引が要るため。メインスレッドでは待たずに null を返す）
+     */
+    private fun indexFor(context: Context, slot: IndexSlot): Index? {
+        synchronized(slot) { slot.index }?.let { current ->
+            maybeRefresh(context, slot)
+            return current
+        }
+        readCache(context, slot)?.let { cached ->
+            synchronized(slot) { if (slot.index == null) slot.index = cached }
+            maybeRefresh(context, slot)
+            return synchronized(slot) { slot.index } ?: cached
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) return null
+        maybeRefresh(context, slot)
+        val fut = synchronized(slot) { slot.refresh } ?: return readCache(context, slot)
+        return runCatching { fut.get() }.getOrNull()
+    }
+
+    /**
+     * 「1 回だけのリセット」をプロセス間でそろえるための共有記録（置き場所の実ファイル）。
+     * リセットの判定に使う SharedPreferences はプロセスごとの写しのため、棚（:cart3d）側が
+     * 古い写しで後からリセットを走らせると、本体が取り直した直後の索引ファイルを
+     * 消してしまうことがあった。リセットの対象（[key]）と時刻を実ファイルに残し、
+     * 最初に記録したプロセスの時刻を全プロセスで共有する。写しの削除は
+     * [deleteCacheIfNotNewer] で、その時刻より新しい写し（＝リセット後に相手が
+     * 取り直した写し）を消さない形にする
+     */
+    private fun claimSharedReset(context: Context, fileName: String, key: String): Long {
+        fun read(): Long? = runCatching {
+            val f = UserData.file(context, fileName)
+            if (!f.exists()) return null
+            val parts = f.readText().trim().split(' ')
+            if (parts.size == 2 && parts[0] == key) parts[1].toLongOrNull() else null
+        }.getOrNull()
+        read()?.let { return it }
+        val now = System.currentTimeMillis()
+        runCatching {
+            val f = UserData.file(context, fileName)
+            f.parentFile?.mkdirs()
+            val tmp = File(f.path + ".repoart.tmp")
+            tmp.writeText("$key $now")
+            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+        }
+        // ほぼ同時に相手も書いていた場合は、先に着いた記録の時刻にそろえる
+        return read() ?: now
+    }
+
+    /** 索引の写しを消す（リセット時刻より新しい写しは、リセット後に取り直されたものなので消さない） */
+    private fun deleteCacheIfNotNewer(context: Context, slot: IndexSlot, resetAt: Long) {
+        runCatching {
+            val f = UserData.file(context, slot.cacheName)
+            if (!f.exists() || f.lastModified() <= resetAt) f.delete()
+        }
     }
 
     /**
@@ -127,9 +275,10 @@ object RepoArt {
         val p = choicePrefs(context)
         if (p.getBoolean("indexResetK1", false)) return
         p.edit().putBoolean("indexResetK1", true).apply()
-        runCatching { UserData.file(context, "repo_index_labels.json").delete() }
-        labelIndex = null
-        labelCheckedAt = 0L
+        // プロセス間でそろえる（共有記録の時刻より新しい写しは消さない）
+        val resetAt = claimSharedReset(context, "repo_index_reset_k1.txt", "k1")
+        deleteCacheIfNotNewer(context, labelSlot, resetAt)
+        synchronized(labelSlot) { labelSlot.index = null; labelSlot.checkedAt = 0L }
         epochCounter++
     }
 
@@ -157,48 +306,25 @@ object RepoArt {
         val prev = p.getLong("indexVersionCode", -1L)
         if (prev == cur) return
         p.edit().putLong("indexVersionCode", cur).apply()
-        runCatching { UserData.file(context, "repo_index_labels.json").delete() }
-        runCatching { UserData.file(context, "repo_index_boxart.json").delete() }
-        labelIndex = null
-        boxIndex = null
-        labelCheckedAt = 0L
-        boxCheckedAt = 0L
+        // プロセス間でそろえる: 版ごとのリセット時刻を共有記録に残し、その時刻より
+        // 新しい写し（相手のプロセスがこの版で取り直した直後の写し）は消さない
+        val resetAt = claimSharedReset(context, "repo_index_reset.txt", cur.toString())
+        deleteCacheIfNotNewer(context, labelSlot, resetAt)
+        deleteCacheIfNotNewer(context, boxSlot, resetAt)
+        synchronized(labelSlot) { labelSlot.index = null; labelSlot.checkedAt = 0L }
+        synchronized(boxSlot) { boxSlot.index = null; boxSlot.checkedAt = 0L }
         epochCounter++
     }
 
-    @Synchronized
     private fun labels(context: Context): Index? {
         resetLabelIndexOnce(context)
         resetIndexesOnVersionChange(context)
-        labelIndex?.let { return it }
-        val text = indexText(context, "repo_index_labels.json", "index_labels.json", labelCheckedAt, { labelCheckedAt = it }, { labelIndex = null }) ?: return null
-        return runCatching {
-            val o = JSONObject(text)
-            val arr = o.getJSONArray("labels")
-            val entries = ArrayList<Entry>(arr.length())
-            for (i in 0 until arr.length()) {
-                val j = arr.getJSONObject(i)
-                entries += Entry(j.optString("c"), j.optString("g"), j.optString("r"), j.optString("t"), j.optString("i"), j.optString("a"), j.optString("k"))
-            }
-            Index(entries, crcMap(o, entries))
-        }.getOrNull()?.also { labelIndex = it }
+        return indexFor(context, labelSlot)
     }
 
-    @Synchronized
     private fun boxarts(context: Context): Index? {
         resetIndexesOnVersionChange(context)
-        boxIndex?.let { return it }
-        val text = indexText(context, "repo_index_boxart.json", "index_boxart.json", boxCheckedAt, { boxCheckedAt = it }, { boxIndex = null }) ?: return null
-        return runCatching {
-            val o = JSONObject(text)
-            val arr = o.getJSONArray("boxarts")
-            val entries = ArrayList<Entry>(arr.length())
-            for (i in 0 until arr.length()) {
-                val j = arr.getJSONObject(i)
-                entries += Entry(j.optString("c"), j.optString("g"), "", j.optString("n"), j.optString("i"), j.optString("a"), "")
-            }
-            Index(entries, crcMap(o, entries))
-        }.getOrNull()?.also { boxIndex = it }
+        return indexFor(context, boxSlot)
     }
 
     private fun crcMap(o: JSONObject, entries: List<Entry>): Map<String, Entry> {
@@ -333,7 +459,10 @@ object RepoArt {
 
     private fun findLabel(context: Context, e: RomStore.RomEntry, categories: List<String>): Entry? {
         val idx = labels(context) ?: return null
-        val region = preferredRegion(context, e, BoxArt.datName(context, e))
+        // 見分け（datName）は 1 回だけ計算して、地域の判定と名前の照合で使い回す
+        // （従来は同じ find の中で 2 回呼んでいた）
+        val dn = BoxArt.datName(context, e)
+        val region = preferredRegion(context, e, dn)
         // 1. CRC32（登録があれば、その ROM そのもの）
         RomIdent.crc(context, e)?.uppercase()?.let { c -> idx.byCrc[c]?.takeIf { it.category in categories }?.let { return it } }
         // 2. 型番（ヘッダーのゲームコードから）
@@ -342,7 +471,7 @@ object RepoArt {
             for (cat in categories) pick(idx.entries.filter { it.category == cat && it.key == k }, region)?.let { return it }
         }
         // 3. 名前（種類の順に。ロムハック項目だけは、短い題名でも当たる緩い照合も使う）
-        val names = listOfNotNull(BoxArt.datName(context, e), e.nameWithoutExtension)
+        val names = listOfNotNull(dn, e.nameWithoutExtension)
         for (cat in categories) byName(idx.entries.filter { it.category == cat }, names, region, loose = cat == "romhack")?.let { return it }
         // 4. 記録（名前変更で現在のファイル名が登録名に当たらなくなったゲーム。
         // 変更前の名前が当たっていた項目の同一性、または自動取得の出所の記録から辿る。
@@ -357,11 +486,13 @@ object RepoArt {
 
     private fun findBox(context: Context, e: RomStore.RomEntry, categories: List<String>): Entry? {
         val idx = boxarts(context) ?: return null
-        val region = preferredRegion(context, e, BoxArt.datName(context, e))
+        // 見分け（datName）は 1 回だけ計算して使い回す（findLabel と対）
+        val dn = BoxArt.datName(context, e)
+        val region = preferredRegion(context, e, dn)
         // 1. CRC32
         RomIdent.crc(context, e)?.uppercase()?.let { c -> idx.byCrc[c]?.takeIf { it.category in categories }?.let { return it } }
         // 2. 名前（種類の順に。ロムハック項目だけは、短い題名でも当たる緩い照合も使う）
-        val names = listOfNotNull(BoxArt.datName(context, e), e.nameWithoutExtension)
+        val names = listOfNotNull(dn, e.nameWithoutExtension)
         for (cat in categories) byName(idx.entries.filter { it.category == cat }, names, region, loose = cat == "romhack")?.let { return it }
         // 3. 記録（findLabel の 4 と対。記録の画像が今の索引のロムハック項目として
         // 実在するときだけ使う）
@@ -744,6 +875,39 @@ object RepoArt {
         return BoxArt.saveFetched(context, store, e, bytes)
     }
 
+    /**
+     * ラベルで選んだ候補を、用意済みのファイル（選ぶ画面用に candidateThumb で取った中身）
+     * から付ける。candidateThumb の中身は fetchImage と同じ保存処理（savePng）を通っているため、
+     * applyLabelCandidate のように取り直す必要は無い。選択の保存・印の消し方は同じ
+     */
+    fun applyLabelCandidateFile(context: Context, store: RomStore, e: RomStore.RomEntry, cand: Candidate, src: File): Boolean {
+        setChoice(context, store, e, "label", cand.image)
+        val out = choiceLabelFile(store, e.name)
+        val ok = runCatching {
+            out.parentFile?.mkdirs()
+            val tmp = File(out.path + ".repoart.tmp")
+            src.inputStream().use { input -> tmp.outputStream().use { output -> input.copyTo(output) } }
+            if (!tmp.renameTo(out)) { out.delete(); tmp.renameTo(out) }
+            out.exists()
+        }.getOrDefault(false)
+        if (ok) CartLabels.clearMiss(store, e.name)
+        return ok
+    }
+
+    /**
+     * ボックスアートで選んだ候補を、用意済みのファイル（選ぶ画面用に candidateThumb で
+     * 取った中身）から付ける。candidateThumb の中身は保存処理（savePng）を通った PNG で、
+     * 保存は applyBoxCandidate と同じ saveFetched に寄せるため、保存先・出所の記録・
+     * 印の消し方は従来と同じ（従来は選んだ後に同じ画像をもう一度ダウンロードしていた）。
+     * 置き場の画像が PNG でない形式だった場合は、従来は元のバイト列のまま保存されていた
+     * のに対し、用意済みの中身（PNG に直したもの）が保存される。画像そのものは同じ
+     */
+    fun applyBoxCandidateFile(context: Context, store: RomStore, e: RomStore.RomEntry, cand: Candidate, src: File): Boolean {
+        setChoice(context, store, e, "box", cand.image)
+        val bytes = runCatching { src.readBytes() }.getOrNull() ?: return false
+        return BoxArt.saveFetched(context, store, e, bytes)
+    }
+
     // ── 取得 ─────────────────────────────────────────────
 
     /** ラベルを取ってきて保存する（既存の取得元の予備。裏のスレッドで呼ぶ）。取れたら true */
@@ -1005,15 +1169,33 @@ object RepoArt {
         return savePng(bytes, out)
     }
 
+    /** 取ってきた中身が PNG で、長い辺が上限以内か（大きさだけ先に読んで確かめる） */
+    private fun isPngWithin(bytes: ByteArray, maxSide: Int): Boolean {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+        return o.outMimeType == "image/png" && o.outWidth > 0 && maxOf(o.outWidth, o.outHeight) <= maxSide
+    }
+
     /** 画像を本物の PNG にして保存する（表示側が拡張子どおりの形式で読むため、JPEG・WebP・AVIF も PNG に直す） */
     private fun savePng(bytes: ByteArray, out: File): Boolean = runCatching {
+        // 既に PNG で上限内なら、デコードと再圧縮をせずそのまま保存する（保存される中身は全く同じ）
+        if (isPngWithin(bytes, 1024)) {
+            out.parentFile?.mkdirs()
+            val tmp = File(out.path + ".repoart.tmp")
+            tmp.writeBytes(bytes)
+            if (!tmp.renameTo(out)) { out.delete(); tmp.renameTo(out) }
+            return@runCatching out.exists()
+        }
         val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
             ?: runCatching { AvifDecode.decode(bytes) }.getOrNull() ?: return false
         val big = maxOf(src.width, src.height)
         val bmp = if (big > 1024) Bitmap.createScaledBitmap(src, src.width * 1024 / big, src.height * 1024 / big, true) else src
         out.parentFile?.mkdirs()
-        val tmp = File(out.path + ".tmp")
-        tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val tmp = File(out.path + ".repoart.tmp")
+        // バッファを挟む（バッファ無しだと圧縮の書き込みがそのまま書き込みの
+        // システムコールになり、共有ストレージ（FUSE 経由）では回数分だけ経由の
+        // 費用が乗る。書かれる中身は同じ）
+        java.io.BufferedOutputStream(tmp.outputStream()).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         if (bmp !== src) src.recycle()
         bmp.recycle()
         if (!tmp.renameTo(out)) { out.delete(); tmp.renameTo(out) }
@@ -1033,6 +1215,7 @@ object RepoArt {
             conn.setRequestProperty("User-Agent", "mGBA-for-Android")
             val code = conn.responseCode
             if (code != 200) {
+                drainBody(conn)
                 Fetch(null, "HTTP $code")
             } else {
                 conn.inputStream.use { s ->
@@ -1049,9 +1232,39 @@ object RepoArt {
                 }
             }
         } catch (e: Exception) {
+            // 通信そのものができなかった場合は、ラベル側の「見つからなかった印」を
+            // 付けるかの判定（ArtNet）用に記録する（HTTP の応答コードで失敗した
+            // 場合は記録しない。ボックス側の netFailed と同じ区別）
+            if (e is java.io.IOException) ArtNet.noteFailure()
             Fetch(null, "${e.javaClass.simpleName}: ${e.message ?: ""}".trim())
         } finally {
             c?.disconnect()
+        }
+    }
+
+    /** drainBody で読み切る量の上限（1MB）。エラー本文は通常は数百バイトしかない */
+    private const val DRAIN_MAX_BYTES = 1024 * 1024
+
+    /**
+     * 失敗の応答の本文を読み切って捨てる。本文を読み切っていない接続はプールへ
+     * 戻らずソケットごと閉じられるため、404 が続く経路では次の要求のたびに
+     * 接続の確立からやり直しになっていた。読み切れば接続を使い回せる。
+     * 読み切る量には上限を付ける：本文を細切れに送り続ける相手では、読み取りの
+     * 制限時間（1 回の読み取りごと）だけでは際限なく待ちが伸びるため。
+     * 上限を超えた分は読み切らずに切る（その接続は使い回せないが、上限に当たる
+     * 時点で既に異常な応答なので実害は無い）
+     */
+    private fun drainBody(c: HttpURLConnection) {
+        runCatching {
+            val s = c.errorStream ?: return
+            val buf = ByteArray(16 * 1024)
+            var left = DRAIN_MAX_BYTES
+            while (left > 0) {
+                val n = s.read(buf, 0, minOf(buf.size, left))
+                if (n < 0) break
+                left -= n
+            }
+            s.close()
         }
     }
 

@@ -484,6 +484,7 @@
     <string name="menu_label_all">ラベルをまとめて取ってくる</string>
     <string name="boxart_fetching">ボックスアートを探しています（libretro の画像集から。裏で動きます）</string>
     <string name="label_fetching">ラベルを探しています（裏で動きます）</string>
+    <string name="art_downloading">ボックスアートとラベルをダウンロードしています…</string>
     <string name="boxart_done">ボックスアート：%1$d / %2$d 本見つかりました（ファイル名が No-Intro の名前だと見つかりやすい。「ROM を調べる」用の DAT を取り込んでいると、その名前でも探します）</string>
     <string name="label_done">ラベル：%1$d / %2$d 本見つかりました</string>
     <string name="backup_export_help">電池セーブ・チート・パッチ・スクリプト（とステート）を 1 つの zip にします。保存先に Google ドライブを選べば、そのままクラウドに置けます。\n\nふだんから、電池セーブ・チート・設定は Android の自動バックアップ（Google ドライブ）にも入ります。</string>

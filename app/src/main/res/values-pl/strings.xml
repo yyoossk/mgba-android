@@ -463,6 +463,7 @@
     <string name="menu_label_all">Pobierz wszystkie etykiety</string>
     <string name="boxart_fetching">Szukanie okładek (z miniatur libretro; działa w tle)</string>
     <string name="label_fetching">Szukanie etykiet (działa w tle)</string>
+    <string name="art_downloading">Pobieranie okładek i etykiet…</string>
     <string name="boxart_done">Okładki: znaleziono %1$d / %2$d (łatwiej je znaleźć, gdy nazwy plików są zgodne z No-Intro. Jeśli zaimportowano DAT do „Sprawdź ROM”, przeszukiwane są też te nazwy)</string>
     <string name="label_done">Etykiety: znaleziono %1$d / %2$d</string>
     <string name="backup_export_help">Zapisy baterii, kody, łatki i skrypty (oraz stany gry) są pakowane do jednego pliku zip. Wybierz Dysk Google jako miejsce docelowe, aby zapisać go bezpośrednio w chmurze.\n\nZapisy baterii, kody i ustawienia są też zawsze objęte automatyczną kopią zapasową Androida (Dysk Google).</string>

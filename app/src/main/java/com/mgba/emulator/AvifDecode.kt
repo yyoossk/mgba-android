@@ -67,7 +67,7 @@ object AvifDecode {
         android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
         val avif = o.outMimeType?.contains("avif") == true || o.outMimeType?.contains("heif") == true || o.outMimeType?.contains("heic") == true
         if (o.outWidth > 0 && !avif) {
-            val tmp = java.io.File(out.path + ".tmp")
+            val tmp = java.io.File(out.path + ".avifdecode.tmp")
             tmp.writeBytes(bytes)
             return tmp.renameTo(out) || run { out.delete(); tmp.renameTo(out) }
         }
@@ -76,8 +76,10 @@ object AvifDecode {
         try {
             src.writeBytes(bytes)
             val bmp = android.graphics.BitmapFactory.decodeFile(src.path) ?: decode(src.readBytes()) ?: return false
-            val tmp = java.io.File(out.path + ".tmp")
-            tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            val tmp = java.io.File(out.path + ".avifdecode.tmp")
+            // バッファを挟む（共有ストレージ（FUSE 経由）では、バッファ無しの
+            // 書き込みは回数分だけ経由の費用が乗る。書かれる中身は同じ）
+            java.io.BufferedOutputStream(tmp.outputStream()).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
             bmp.recycle()
             return tmp.renameTo(out) || run { out.delete(); tmp.renameTo(out) }
         } finally {

@@ -57,7 +57,12 @@ object CartLabels {
             checkedAt = now
             runCatching { download(UPDATE_URL, 30000) }.getOrNull()?.let { bytes ->
                 if (runCatching { JSONObject(String(bytes)).getJSONArray("labels").length() > 0 }.getOrDefault(false)) {
-                    f.writeBytes(bytes)
+                    // 写しは一時ファイル経由で入れ替える（直接上書きだと、書いている
+                    // 途中でプロセスが落ちると写しが欠けたまま残り、棚（:cart3d）の
+                    // プロセスが書きかけを読むこともあった。RepoArt の索引と同じ作り）
+                    val tmp = File(f.path + ".cartlabels.tmp")
+                    tmp.writeBytes(bytes)
+                    if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
                     index = null
                 }
             }
@@ -226,14 +231,29 @@ object CartLabels {
      */
     private fun downloadPng(context: Context, url: String, key: String, out: File): Boolean = runCatching {
         val bytes = download(url, 20000) ?: return@runCatching false
+        // 既に PNG で上限内なら、変換せずそのまま保存する（保存される中身は全く同じ）
+        if (isPngWithin(bytes, 1024)) {
+            out.parentFile?.mkdirs()
+            val tmp = File(out.path + ".cartlabels.tmp")
+            tmp.writeBytes(bytes)
+            if (!tmp.renameTo(out)) { out.delete(); tmp.renameTo(out) }
+            return@runCatching out.exists()
+        }
         val dl = File(context.cacheDir, "label_dl").apply { mkdirs() }
         val src = File(dl, key + ".avif")
         try {
             src.writeBytes(bytes)
-            val bmp = decodeAvif(src) ?: return@runCatching false
+            val decoded = decodeAvif(src) ?: return@runCatching false
+            // 置き場の保存（RepoArt.savePng）と同じく、長い辺 1024 を上限に縮小する
+            // （geon 経由だけ縮小が無く、大きな画像では PNG 圧縮が画素数に比例して重くなっていた）
+            val big = maxOf(decoded.width, decoded.height)
+            val bmp = if (big > 1024) Bitmap.createScaledBitmap(decoded, decoded.width * 1024 / big, decoded.height * 1024 / big, true) else decoded
             out.parentFile?.mkdirs()
-            val tmp = File(out.path + ".tmp")
-            tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            val tmp = File(out.path + ".cartlabels.tmp")
+            // バッファを挟む（共有ストレージ（FUSE 経由）では、バッファ無しの
+            // 書き込みは回数分だけ経由の費用が乗る。書かれる中身は同じ）
+            java.io.BufferedOutputStream(tmp.outputStream()).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            if (bmp !== decoded) decoded.recycle()
             bmp.recycle()
             if (!tmp.renameTo(out)) { out.delete(); tmp.renameTo(out) }
             out.exists()
@@ -241,6 +261,13 @@ object CartLabels {
             src.delete() // 自分のファイルだけ（同時に取っているほかのラベルを消さない。v1.13.0）
         }
     }.getOrDefault(false)
+
+    /** 取ってきた中身が PNG で、長い辺が上限以内か（大きさだけ先に読んで確かめる） */
+    private fun isPngWithin(bytes: ByteArray, maxSide: Int): Boolean {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+        return o.outMimeType == "image/png" && o.outWidth > 0 && maxOf(o.outWidth, o.outHeight) <= maxSide
+    }
 
     /**
      * 候補から選んだラベルを付ける（自分で選んだラベルとして保存し、自動のものより先に使う。裏のスレッドで呼ぶ）。
@@ -256,6 +283,36 @@ object CartLabels {
         }
         return ok
     }
+
+    /**
+     * 候補から選んだラベルを、用意済みのファイル（選ぶ画面用に savePrintThumb で取った中身）
+     * から付ける。savePrintThumb の中身は downloadPng と全く同じ変換を通っているため、
+     * savePicked のように取り直す必要は無い（従来は選んだ後に同じ画像をもう一度
+     * ダウンロードしていた）。保存先・出所の記録・印の消し方は savePicked と同じ
+     */
+    fun savePickedFromFile(context: Context, store: RomStore, e: RomStore.RomEntry, src: File, auto: Boolean = false): Boolean {
+        val out = BoxArt.labelUserFile(store, e.name)
+        val ok = runCatching {
+            out.parentFile?.mkdirs()
+            val tmp = File(out.path + ".cartlabels.tmp")
+            src.inputStream().use { input -> tmp.outputStream().use { output -> input.copyTo(output) } }
+            if (!tmp.renameTo(out)) { out.delete(); tmp.renameTo(out) }
+            out.exists()
+        }.getOrDefault(false)
+        if (ok) {
+            clearMiss(store, e.name)
+            runCatching { RepoArt.markLabelOrigin(context, store, e.name, auto) }
+        }
+        return ok
+    }
+
+    /**
+     * 既にラベルが付いているか（自動の場所にあるか、選んだ置き場のラベルがあるか）。
+     * 手動の一括取得が「見つからなかった印」を見て飛ばすときの、結果の判定に使う
+     * （fetch が取得せずに true を返す条件と揃えてある）
+     */
+    fun hasLabel(context: Context, store: RomStore, romName: String): Boolean =
+        usableLabelFile(store, romName) || RepoArt.hasChoiceLabel(context, store, romName)
 
     /**
      * ロムハックの専用ラベルが自動の場所に付いた（既に付いている）ときに、「自分で
@@ -430,6 +487,19 @@ object CartLabels {
 
     /** ラベルを取ってきて保存する（裏のスレッドで呼ぶ）。取れたら true */
     fun fetch(context: Context, store: RomStore, e: RomStore.RomEntry): Boolean {
+        // 取得中の印（自動と手動で同じゲームを二重に取りに行かないため。ArtInFlight）
+        val key = ArtInFlight.key(store, e.name, "label")
+        if (!ArtInFlight.begin(key)) return hasLabel(context, store, e.name) // ほかが取得中
+        try {
+            return fetchNow(context, store, e)
+        } finally {
+            ArtInFlight.end(key)
+        }
+    }
+
+    /** fetch の中身（取得中の印は fetch 側で取る） */
+    private fun fetchNow(context: Context, store: RomStore, e: RomStore.RomEntry): Boolean {
+        ArtNet.reset() // この取得での通信失敗の記録を消してから始める（印の判定用）
         val out = BoxArt.labelFile(store, e.name)
         // ロムハックの項目が名前で当たる ROM は、元のゲームのラベルより先に置き場のラベルを使う。
         // GBA のハックロムはヘッダーのゲームコードが元のゲームのままなので、この先の geon が
@@ -462,7 +532,9 @@ object CartLabels {
                 runCatching { CrashLog.write(context, "romhack", "label branch fetch: game=${e.name} image=$rhImage") }
                 val okRh = runCatching { RepoArt.fetchRomhackLabel(context, store, e) }.getOrDefault(false)
                 val missRh = missFile(store, e.name)
-                if (okRh) missRh.delete() else runCatching { missRh.parentFile?.mkdirs(); missRh.writeText(""); missRh.setLastModified(System.currentTimeMillis()) }
+                // 通信そのものができなかっただけのときは印を付けない（ボックス側と同じ区別。
+                // 従来はラベル側にこの区別が無く、一時的な通信失敗でも 7 日間探し直さなかった）
+                if (okRh) missRh.delete() else if (!ArtNet.wasFailed()) runCatching { missRh.parentFile?.mkdirs(); missRh.writeText(""); missRh.setLastModified(System.currentTimeMillis()) }
                 // 発火の記録（ロムハック優先の分岐が実機で動いたか・取れたかをログで確かめられるように）
                 runCatching { CrashLog.write(context, "romhack", "label branch: game=${e.name} image=$rhImage ok=$okRh") }
                 // 専用ラベルが取れたら、「自分で選んだラベル」の自動保存分（元のゲームの
@@ -529,7 +601,8 @@ object CartLabels {
             false
         }.getOrDefault(false)
         val miss = missFile(store, e.name)
-        if (ok) miss.delete() else runCatching { miss.parentFile?.mkdirs(); miss.writeText(""); miss.setLastModified(System.currentTimeMillis()) }
+        // 通信そのものができなかっただけのときは印を付けない（ボックス側と同じ区別）
+        if (ok) miss.delete() else if (!ArtNet.wasFailed()) runCatching { miss.parentFile?.mkdirs(); miss.writeText(""); miss.setLastModified(System.currentTimeMillis()) }
         return ok
     }
 
@@ -549,7 +622,7 @@ object CartLabels {
         c.setRequestProperty("User-Agent", "mGBA-for-Android")
         return try {
             // 索引でもラベルでも 32MB を超えることはない。際限なく読み続けて落ちないよう上限を付ける
-            if (c.responseCode != 200) null else c.inputStream.use { s ->
+            if (c.responseCode != 200) { drainBody(c); null } else c.inputStream.use { s ->
                 val out = java.io.ByteArrayOutputStream()
                 val buf = ByteArray(64 * 1024)
                 while (true) {
@@ -560,8 +633,39 @@ object CartLabels {
                 }
                 out.toByteArray()
             }
+        } catch (e: java.io.IOException) {
+            // 通信そのものができなかった（見つからなかったのではない）。ラベル側の
+            // 「見つからなかった印」を付けるかの判定（ArtNet）用に記録してから投げ直す
+            ArtNet.noteFailure()
+            throw e
         } finally {
             c.disconnect()
+        }
+    }
+
+    /** drainBody で読み切る量の上限（1MB）。エラー本文は通常は数百バイトしかない */
+    private const val DRAIN_MAX_BYTES = 1024 * 1024
+
+    /**
+     * 失敗の応答の本文を読み切って捨てる。本文を読み切っていない接続はプールへ
+     * 戻らずソケットごと閉じられるため、404 が続く経路では次の要求のたびに
+     * 接続の確立からやり直しになっていた。読み切れば接続を使い回せる。
+     * 読み切る量には上限を付ける：本文を細切れに送り続ける相手では、読み取りの
+     * 制限時間（1 回の読み取りごと）だけでは際限なく待ちが伸びるため。
+     * 上限を超えた分は読み切らずに切る（その接続は使い回せないが、上限に当たる
+     * 時点で既に異常な応答なので実害は無い）
+     */
+    private fun drainBody(c: HttpURLConnection) {
+        runCatching {
+            val s = c.errorStream ?: return
+            val buf = ByteArray(16 * 1024)
+            var left = DRAIN_MAX_BYTES
+            while (left > 0) {
+                val n = s.read(buf, 0, minOf(buf.size, left))
+                if (n < 0) break
+                left -= n
+            }
+            s.close()
         }
     }
 }

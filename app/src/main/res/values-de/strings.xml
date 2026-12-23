@@ -463,6 +463,7 @@
     <string name="menu_label_all">Alle Label herunterladen</string>
     <string name="boxart_fetching">Cover werden gesucht (aus den libretro-Thumbnails; läuft im Hintergrund)</string>
     <string name="label_fetching">Label werden gesucht (läuft im Hintergrund)</string>
+    <string name="art_downloading">Cover und Label werden heruntergeladen…</string>
     <string name="boxart_done">Cover: %1$d / %2$d gefunden (leichter zu finden, wenn Dateinamen der No-Intro-Benennung folgen. Wurde eine DAT für „ROM prüfen“ importiert, werden auch diese Namen gesucht)</string>
     <string name="label_done">Label: %1$d / %2$d gefunden</string>
     <string name="backup_export_help">Spielstände, Cheats, Patches und Skripte (sowie Savestates) werden in eine zip gepackt. Google Drive als Ziel wählen, um sie direkt in der Cloud zu speichern.\n\nSpielstände, Cheats und Einstellungen sind außerdem jederzeit in der automatischen Android-Sicherung (Google Drive) enthalten.</string>

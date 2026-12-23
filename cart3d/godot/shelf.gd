@@ -43,6 +43,10 @@ const DEPTH := 205.0
 const SCALE := 0.1
 const FILTER_IDS := ["all", "fav", "GB", "GBC", "GBA"]
 const LONG_PRESS_MSEC := 500
+# 棚の組み直しで、作る順の何本先までラベルの読み込みを開始しておくか。
+# 読み込み（裏スレッド）を先行させることで、1 本ずつ待つ直列の待ちを重ねる。
+# 先行させすぎると読み終わった画像がメモリに溜まるため、本数は絞る
+const LABEL_PREFETCH_AHEAD := 8
 # 長押しの保持半径（棚の座標）。押してからこの範囲を超えて動いたら
 # スワイプ（送り）とみなし、範囲内なら指の微振れでも長押しが成立する。
 # 前は 14 を超えた時点で送り扱いになり、実機の指では 500ms のあいだに
@@ -158,6 +162,7 @@ var _anim_dur := 1.2
 var _last_vp := Vector2.ZERO
 var _filter_gen := 0
 var _label_tex_cache := {}
+var _label_inflight := {}      # 読み込み中のラベル（キー -> {tid, holder}）。開始と完了を分けるための受け渡し
 var _last_sa := Rect2i()
 
 # 棚全体の縦位置（_fit_shelf_y が画面サイズに合わせて直す）
@@ -787,7 +792,17 @@ func _rebuild() -> void:
 	var pending: Dictionary = {}   # vi → 作り終えた描画物（まだ画面には出していない）
 	var swapped := false
 	var made := 0
-	for vi in order:
+	# ラベルの読み込み（裏スレッド）は、作る順の少し先まで先行して開始しておく。
+	# 前は 1 本作るたびにそのラベルの読み込みが終わるまで待っていたため、未控えが
+	# 多いほど 1 本ずつの待ちが積み重なって最初の表示が遅れていた。先行して開始
+	# しておけば、前の分を作っている間に次の分の読み込みが進む。
+	# 作る順番・並び・見た目は従来どおりで、変わるのは待ち方だけ
+	var load_started := 0   # order のどこまで読み込みを開始したか
+	for oi in range(order.size()):
+		var vi: int = order[oi]
+		while load_started <= mini(oi + LABEL_PREFETCH_AHEAD, order.size() - 1):
+			_label_load_start(new_view[order[load_started]])
+			load_started += 1
 		var built = await _build_entry(new_view[vi])
 		made += 1
 		if made % 2 == 0 and absi(vi - new_target) > 2:
@@ -943,6 +958,29 @@ func _build_entry(entry: Dictionary):
 		"tint": tint,
 		"side_base": (0.62 if mesh_id in TRANSLUCENT or tint.a < 0.99 else 1.0)}
 
+# ラベルの読み込みを開始だけする（終わるのは待たない）。読み込みと縮小は
+# 裏のスレッドで進む。棚の組み直しが作る順の先の分まで先行して呼ぶことで、
+# 1 本ずつの待ちを重ねる。既に控えにある・開始済みのものは何もしない
+func _label_load_start(entry: Dictionary) -> void:
+	var path := str(entry.get("label_path", ""))
+	if path == "":
+		return
+	var key := path + "@" + str(int(entry.get("label_ver", 0)))
+	if _label_tex_cache.has(key) or _label_inflight.has(key):
+		return
+	# v1.13.1：画像の読み込みと縮小は裏のスレッドで（画面の流れの中でしていて、ラベルが届くたびに一瞬かくついていた）
+	var holder := {"img": null}
+	var tid := WorkerThreadPool.add_task(func():
+		var im := Image.load_from_file(path)
+		if im != null and not im.is_empty():
+			# 大きすぎる画像は小さくしてから使う（メモリを使いすぎて落ちないように）
+			if im.get_width() > 1024 or im.get_height() > 1024:
+				var k := 1024.0 / float(maxi(im.get_width(), im.get_height()))
+				im.resize(maxi(1, int(im.get_width() * k)), maxi(1, int(im.get_height() * k)), Image.INTERPOLATE_BILINEAR)
+			holder["img"] = im
+	)
+	_label_inflight[key] = {"tid": tid, "holder": holder}
+
 # ラベルの板に貼るテクスチャ: label_path の画像。無い・読めない
 # ときは紺地に白字でゲーム名を描いたものを作る。
 func _label_texture(entry: Dictionary, aspect: float) -> Texture2D:
@@ -955,23 +993,20 @@ func _label_texture(entry: Dictionary, aspect: float) -> Texture2D:
 		# 同じ画像は読み直さない（絞り込みを変えるたびに全部読み直していた）
 		if _label_tex_cache.has(key):
 			return _label_tex_cache[key]
-		# v1.13.1：画像の読み込みと縮小は裏のスレッドで（画面の流れの中でしていて、ラベルが届くたびに一瞬かくついていた）
-		var holder := {"img": null}
-		var tid := WorkerThreadPool.add_task(func():
-			var im := Image.load_from_file(path)
-			if im != null and not im.is_empty():
-				# 大きすぎる画像は小さくしてから使う（メモリを使いすぎて落ちないように）
-				if im.get_width() > 1024 or im.get_height() > 1024:
-					var k := 1024.0 / float(maxi(im.get_width(), im.get_height()))
-					im.resize(maxi(1, int(im.get_width() * k)), maxi(1, int(im.get_height() * k)), Image.INTERPOLATE_BILINEAR)
-				holder["img"] = im
-		)
+		# 読み込みを開始する（既に開始済みならその分を使う）
+		_label_load_start(entry)
+		if not _label_inflight.has(key):
+			# 開始できなかった（通常は起きない）。名前入りの板へ落とす
+			return await _name_texture(str(entry.get("name", "")), aspect)
+		var h: Dictionary = _label_inflight[key]
+		var tid := int(h["tid"])
 		while not WorkerThreadPool.is_task_completed(tid):
 			await get_tree().process_frame
 		WorkerThreadPool.wait_for_task_completion(tid)
+		_label_inflight.erase(key)
 		if _label_tex_cache.has(key):
 			return _label_tex_cache[key]
-		var img = holder["img"]
+		var img = h["holder"]["img"]
 		if img != null:
 			var tex := ImageTexture.create_from_image(img)
 			# 同じパスの古い版のテクスチャは捨てる（ラベルを更新するたびに
