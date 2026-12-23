@@ -32,4 +32,5 @@
     <string name="sync_success_message">已与 %1$s 同步（%2$s）</string>
     <string name="sync_success_counts">上传 %1$d 个 · 下载 %2$d 个</string>
     <string name="sync_success_no_changes">没有需要同步的更改</string>
+    <string name="sync_fail_reason_token">无法获取登录令牌</string>
 </resources>

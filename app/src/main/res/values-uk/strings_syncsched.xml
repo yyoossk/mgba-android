@@ -4,6 +4,6 @@
     <string name="sync_sched_summary_off">Не заплановано</string>
     <string name="sync_sched_summary_on">Щодня о %1$s</string>
     <string name="sync_sched_enable_title">Синхронізувати у визначений час</string>
-    <string name="sync_sched_enable_summary">У визначений час синхронізує всі налаштовані місця призначення так само, як «Синхронізувати зараз».</string>
+    <string name="sync_sched_enable_summary">У встановлений час виконує ту саму синхронізацію, що й «Синхронізувати зараз», для кожного налаштованого місця. Синхронізація, що почалася раніше цього часу, триває до кінця, а місце, яке вже синхронізується в цей час, пропускається.</string>
     <string name="sync_sched_time_title">Час</string>
 </resources>

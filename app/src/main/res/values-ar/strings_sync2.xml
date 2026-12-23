@@ -4,11 +4,11 @@
     <string name="sync_wifi_only_title">المزامنة عبر Wi-Fi فقط</string>
     <string name="sync_wifi_only_summary">تنتظر المزامنة التلقائية Wi-Fi أو Ethernet. يمكن للمزامنة اليدوية استخدام بيانات الجوال.</string>
     <string name="sync_delete_title">حذف النسخ المتزامنة أيضًا</string>
-    <string name="sync_delete_summary">عند التفعيل، يؤدي حذف حفظ أو حالة على هذا الجهاز إلى حذف النسخة المتزامنة في المزامنة التالية. عند الإيقاف، تبقى النسخ.</string>
+    <string name="sync_delete_summary">عند التفعيل، يُعامل الملف الذي لم تتغير آخر نسخة متفق عليها منه في جهة المزامنة على أنه محذوف من هذا الجهاز ويُحذف أيضًا من جهة المزامنة (ينطبق على الحفظ والحالات والإعدادات والغش والإضافات). وحتى عند الإيقاف، تُحذف ملفات الألعاب المحذوفة من جهة المزامنة بعد انتهاء فترة السماح.</string>
     <string name="sync_last_device">آخر تحديث من %1$s</string>
     <string name="sync_restore_cloud_title">الاستعادة من Google Drive</string>
     <string name="sync_restore_nas_title">الاستعادة من NAS</string>
-    <string name="sync_restore_summary">تنزيل كل المحفوظات والحالات والإعدادات المتزامنة</string>
+    <string name="sync_restore_summary">تنزيل الحفظ والحالات والإعدادات والغش من جهة المزامنة (تُحفظ الملفات الأحدث على هذا الجهاز كما هي)</string>
     <string name="sync_restore_confirm">تنزيل كل المحفوظات والحالات والإعدادات المتزامنة؟ تُحفظ الملفات ذات الاسم نفسه أولًا باسم .beforesync.</string>
     <string name="sync_restore_running_title">جارٍ الاستعادة…</string>
     <string name="sync_restore_progress">%1$d من %2$d ملفات</string>
@@ -19,4 +19,9 @@
     <string name="sync_account_switch_pending">انقر لتبديل سجلات المزامنة. تبقى المزامنة متوقفة حتى ذلك الحين.</string>
     <string name="sync_account_switch_message">لقد سجّلت الدخول بحساب مختلف (%2$s) عن الحساب المستخدم للمزامنة من قبل (%1$s). مساحة المزامنة منفصلة لكل حساب، لذا تبقى المزامنة متوقفة حتى يتم تبديل السجلات. يتم الاحتفاظ بسجلات الحساب السابق وستُستخدم مجددًا عند الرجوع إليه.</string>
     <string name="sync_account_switch_action">تبديل السجلات</string>
+    <string name="sync_reset_title">إعادة تعيين سجلات المزامنة</string>
+    <string name="sync_reset_summary">يمسح سجلات مثل الأوقات المتفق عليها والتعارضات وإعادة التسمية المعلقة. لا تُحذف الملفات في جهة المزامنة وعلى هذا الجهاز.</string>
+    <string name="sync_reset_confirm">مسح سجلات المزامنة لهذه الوجهة؟ ستُعامل المزامنة التالية كمزامنة أولى.</string>
+    <string name="sync_reset_done">تمت إعادة تعيين سجلات المزامنة</string>
+    <string name="sync_policy_pending_conflicts">يوجد %1$d تعارضات لم تُحل. ينطبق التعامل الجديد على التعارضات التي تُكتشف من الآن فصاعدًا.</string>
 </resources>

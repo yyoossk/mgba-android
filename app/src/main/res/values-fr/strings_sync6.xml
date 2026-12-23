@@ -32,4 +32,5 @@
     <string name="sync_success_message">Synchronisé avec %1$s (%2$s)</string>
     <string name="sync_success_counts">Envoyés : %1$d · Reçus : %2$d</string>
     <string name="sync_success_no_changes">Aucun changement à synchroniser</string>
+    <string name="sync_fail_reason_token">Impossible d’obtenir le jeton de connexion</string>
 </resources>

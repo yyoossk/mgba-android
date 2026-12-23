@@ -4,6 +4,6 @@
     <string name="sync_sched_summary_off">निर्धारित नहीं है</string>
     <string name="sync_sched_summary_on">हर दिन %1$s पर</string>
     <string name="sync_sched_enable_title">तय समय पर सिंक करें</string>
-    <string name="sync_sched_enable_summary">तय समय पर, सेट किए गए सभी गंतव्यों को "अभी सिंक करें" की तरह सिंक करता है।</string>
+    <string name="sync_sched_enable_summary">निर्धारित समय पर, सेट किए गए प्रत्येक गंतव्य के लिए अभी सिंक करें जैसी ही सिंक चलती है। उस समय से पहले शुरू हुई सिंक समाप्त होने तक चलती रहती है, और जो गंतव्य उस समय पहले से सिंक हो रहा हो उसे छोड़ दिया जाता है।</string>
     <string name="sync_sched_time_title">समय</string>
 </resources>

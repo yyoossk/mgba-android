@@ -32,4 +32,5 @@
     <string name="sync_success_message">%1$s के साथ सिंक हुआ (%2$s)</string>
     <string name="sync_success_counts">अपलोड: %1$d · डाउनलोड: %2$d</string>
     <string name="sync_success_no_changes">सिंक करने के लिए कोई बदलाव नहीं है</string>
+    <string name="sync_fail_reason_token">साइन-इन टोकन प्राप्त नहीं हो सका</string>
 </resources>

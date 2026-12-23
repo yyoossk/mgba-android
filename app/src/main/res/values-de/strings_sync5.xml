@@ -32,4 +32,7 @@
     <string name="sync_game_sync_none">Nichts zu übertragen.</string>
     <string name="sync_skew_notice">Uhrzeit-Warnung: Die Uhr dieses Geräts weicht um etwa %1$d Minuten vom Ziel ab. Der Zeitstempelvergleich kann falsch ausfallen.</string>
     <string name="sync_log_skew">Uhrzeitabweichung</string>
+    <string name="sync_browse_delete_confirm_cloud">%1$s auf der Synchronisierungsseite löschen? Auch die früheren Versionen werden gelöscht. Die Kopie auf diesem Gerät wird nicht gelöscht.</string>
+    <string name="sync_game_partial">Nur einige Dateien wurden übertragen (%1$d erfolgreich, %2$d fehlgeschlagen)</string>
+    <string name="sync_devices_history_partial">%1$d Verlaufskopien gelöscht (%2$d konnten nicht geprüft werden und wurden behalten)</string>
 </resources>

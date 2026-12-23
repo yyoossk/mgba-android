@@ -32,4 +32,7 @@
     <string name="sync_game_sync_none">Нема чого передавати.</string>
     <string name="sync_skew_notice">Попередження про час: годинник цього пристрою відрізняється від боку синхронізації приблизно на %1$d хв. Порівняння міток часу може працювати неправильно.</string>
     <string name="sync_log_skew">Розбіжність годинника</string>
+    <string name="sync_browse_delete_confirm_cloud">Видалити %1$s на боці синхронізації? Його попередні версії теж буде видалено. Копія на цьому пристрої не видаляється.</string>
+    <string name="sync_game_partial">Передано лише частину файлів (успішно: %1$d, з помилкою: %2$d)</string>
+    <string name="sync_devices_history_partial">Видалено копій історії: %1$d (не вдалося перевірити й залишено: %2$d)</string>
 </resources>

@@ -32,4 +32,5 @@
     <string name="sync_success_message">%1$sと同期しました（%2$s）</string>
     <string name="sync_success_counts">アップロード %1$d 件 · ダウンロード %2$d 件</string>
     <string name="sync_success_no_changes">変更はありませんでした</string>
+    <string name="sync_fail_reason_token">ログイン情報の取得に失敗しました</string>
 </resources>

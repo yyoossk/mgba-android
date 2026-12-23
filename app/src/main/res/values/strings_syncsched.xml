@@ -4,6 +4,6 @@
     <string name="sync_sched_summary_off">Not scheduled</string>
     <string name="sync_sched_summary_on">Every day at %1$s</string>
     <string name="sync_sched_enable_title">Sync at a set time</string>
-    <string name="sync_sched_enable_summary">At the set time, runs the same sync as Sync now, for every destination that is set up.</string>
+    <string name="sync_sched_enable_summary">At the set time, runs the same sync as Sync now, for every destination that is set up. A sync that started before the time runs until it finishes, and a destination that is already syncing at that time is skipped.</string>
     <string name="sync_sched_time_title">Time</string>
 </resources>

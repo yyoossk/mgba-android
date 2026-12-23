@@ -32,4 +32,7 @@
     <string name="sync_game_sync_none">Rien à transférer.</string>
     <string name="sync_skew_notice">Avertissement d\'horloge : l\'horloge de cet appareil diffère de la destination d\'environ %1$d minutes. La comparaison des horodatages peut être faussée.</string>
     <string name="sync_log_skew">Décalage d\'horloge</string>
+    <string name="sync_browse_delete_confirm_cloud">Supprimer %1$s côté synchronisation ? Ses versions précédentes sont aussi supprimées. La copie sur cet appareil n’est pas supprimée.</string>
+    <string name="sync_game_partial">Seuls certains fichiers ont été transférés (%1$d réussis, %2$d échoués)</string>
+    <string name="sync_devices_history_partial">%1$d copies d’historique supprimées (%2$d n’ont pas pu être vérifiées et ont été conservées)</string>
 </resources>

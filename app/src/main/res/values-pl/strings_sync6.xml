@@ -32,4 +32,5 @@
     <string name="sync_success_message">Zsynchronizowano z %1$s (%2$s)</string>
     <string name="sync_success_counts">Wysłano: %1$d · Pobrano: %2$d</string>
     <string name="sync_success_no_changes">Brak zmian do synchronizacji</string>
+    <string name="sync_fail_reason_token">Nie udało się pobrać tokenu logowania</string>
 </resources>

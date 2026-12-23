@@ -26,7 +26,12 @@
     <string name="sync_log_protect">Conservado (protegido)</string>
     <string name="sync_restore_folder_title">Restaurar desde la carpeta</string>
     <string name="folder_screen_title">Sincronización con carpeta</string>
-    <string name="folder_screen_summary">Sincronizar con una carpeta que elijas</string>
+    <string name="folder_screen_summary">Sincroniza partidas, estados, ajustes, trucos y complementos con una carpeta que elijas</string>
     <string name="folder_select_title">Carpeta de sincronización</string>
     <string name="folder_not_set">Sin elegir</string>
+    <string name="sync_preview_keep_both">Conservar ambos: %1$s</string>
+    <string name="sync_preview_count_time">%1$d cambios (calculado a las %2$s)</string>
+    <string name="sync_progress_working">Sincronizando…</string>
+    <string name="sync_progress_waiting">Esperando a que comience la sincronización…</string>
+    <string name="sync_interval_summary">Es un ajuste compartido por todos los destinos de sincronización. Las sincronizaciones automáticas adicionales solo se realizan mientras la aplicación está en primer plano.</string>
 </resources>

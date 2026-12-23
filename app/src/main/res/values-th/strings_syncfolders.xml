@@ -9,5 +9,5 @@
     <string name="nas_folder_loading">กำลังโหลด…</string>
     <string name="nas_folder_empty">ไม่มีโฟลเดอร์</string>
     <string name="nas_folder_done">โฟลเดอร์ซิงค์: %1$s</string>
-    <string name="sync_connected">เชื่อมต่อแล้ว</string>
+    <string name="sync_connected">เข้าสู่ระบบแล้ว</string>
 </resources>

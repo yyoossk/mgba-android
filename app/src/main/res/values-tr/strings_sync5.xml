@@ -32,4 +32,7 @@
     <string name="sync_game_sync_none">Aktarılacak bir şey yok.</string>
     <string name="sync_skew_notice">Saat uyarısı: bu cihazın saati eşitleme tarafından yaklaşık %1$d dakika farklı. Zaman damgası karşılaştırması hatalı olabilir.</string>
     <string name="sync_log_skew">Saat farkı</string>
+    <string name="sync_browse_delete_confirm_cloud">%1$s senkronizasyon tarafından silinsin mi? Önceki sürümleri de silinir. Bu cihazdaki kopya silinmez.</string>
+    <string name="sync_game_partial">Dosyaların yalnızca bir kısmı aktarıldı (%1$d başarılı, %2$d başarısız)</string>
+    <string name="sync_devices_history_partial">%1$d geçmiş kopyası silindi (%2$d tanesi denetlenemedi ve bırakıldı)</string>
 </resources>

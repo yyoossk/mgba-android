@@ -9,5 +9,5 @@
     <string name="nas_folder_loading">Wczytywanie…</string>
     <string name="nas_folder_empty">Brak folderów</string>
     <string name="nas_folder_done">Folder synchronizacji: %1$s</string>
-    <string name="sync_connected">Połączono</string>
+    <string name="sync_connected">Zalogowano</string>
 </resources>

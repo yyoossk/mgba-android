@@ -9,5 +9,5 @@
     <string name="nas_folder_loading">読み込んでいます…</string>
     <string name="nas_folder_empty">フォルダがありません</string>
     <string name="nas_folder_done">同期先フォルダ：%1$s</string>
-    <string name="sync_connected">接続しています</string>
+    <string name="sync_connected">サインインしています</string>
 </resources>

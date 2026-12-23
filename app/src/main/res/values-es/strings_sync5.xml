@@ -32,4 +32,7 @@
     <string name="sync_game_sync_none">No hay nada que transferir.</string>
     <string name="sync_skew_notice">Aviso de hora: el reloj de este dispositivo difiere del destino en unos %1$d minutos. La comparación de marcas de tiempo puede fallar.</string>
     <string name="sync_log_skew">Desfase horario</string>
+    <string name="sync_browse_delete_confirm_cloud">¿Eliminar %1$s del lado de sincronización? También se eliminan sus versiones anteriores. La copia de este dispositivo no se elimina.</string>
+    <string name="sync_game_partial">Solo se transfirieron algunos archivos (%1$d correctos, %2$d fallidos)</string>
+    <string name="sync_devices_history_partial">Se eliminaron %1$d copias del historial (%2$d no se pudieron comprobar y se conservaron)</string>
 </resources>

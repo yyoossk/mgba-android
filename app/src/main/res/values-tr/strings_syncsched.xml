@@ -4,6 +4,6 @@
     <string name="sync_sched_summary_off">Zamanlanmadı</string>
     <string name="sync_sched_summary_on">Her gün %1$s</string>
     <string name="sync_sched_enable_title">Belirlenen saatte senkronize et</string>
-    <string name="sync_sched_enable_summary">Belirlenen saatte, ayarlanmış tüm hedefleri "Şimdi senkronize et" ile aynı şekilde senkronize eder.</string>
+    <string name="sync_sched_enable_summary">Ayarlanan saatte, kurulan her hedef için Şimdi senkronize et ile aynı senkronizasyonu çalıştırır. O saatten önce başlayan bir senkronizasyon bitene kadar sürer ve o sırada zaten senkronize olan bir hedef atlanır.</string>
     <string name="sync_sched_time_title">Saat</string>
 </resources>

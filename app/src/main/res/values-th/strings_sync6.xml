@@ -32,4 +32,5 @@
     <string name="sync_success_message">ซิงค์กับ %1$s แล้ว (%2$s)</string>
     <string name="sync_success_counts">อัปโหลด %1$d · ดาวน์โหลด %2$d</string>
     <string name="sync_success_no_changes">ไม่มีการเปลี่ยนแปลงที่จะซิงค์</string>
+    <string name="sync_fail_reason_token">ไม่สามารถรับโทเค็นการเข้าสู่ระบบได้</string>
 </resources>

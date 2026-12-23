@@ -32,4 +32,5 @@
     <string name="sync_success_message">تمت المزامنة مع %1$s (%2$s)</string>
     <string name="sync_success_counts">تم الرفع: %1$d · تم التنزيل: %2$d</string>
     <string name="sync_success_no_changes">لا توجد تغييرات للمزامنة</string>
+    <string name="sync_fail_reason_token">تعذر الحصول على رمز تسجيل الدخول</string>
 </resources>

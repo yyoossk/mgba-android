@@ -26,7 +26,12 @@
     <string name="sync_log_protect">Mantido (protegido)</string>
     <string name="sync_restore_folder_title">Restaurar da pasta</string>
     <string name="folder_screen_title">Sincronização com pasta</string>
-    <string name="folder_screen_summary">Sincronizar com uma pasta que você escolher</string>
+    <string name="folder_screen_summary">Sincroniza saves, estados, configurações, cheats e plugins com uma pasta que você escolher</string>
     <string name="folder_select_title">Pasta de sincronização</string>
     <string name="folder_not_set">Não escolhida</string>
+    <string name="sync_preview_keep_both">Manter ambos: %1$s</string>
+    <string name="sync_preview_count_time">%1$d alterações (calculado às %2$s)</string>
+    <string name="sync_progress_working">Sincronizando…</string>
+    <string name="sync_progress_waiting">Aguardando o início da sincronização…</string>
+    <string name="sync_interval_summary">É uma configuração compartilhada por todos os destinos de sincronização. As sincronizações automáticas extras ocorrem apenas enquanto o app está em primeiro plano.</string>
 </resources>

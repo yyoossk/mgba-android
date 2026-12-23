@@ -32,4 +32,5 @@
     <string name="sync_success_message">%1$s ile senkronize edildi (%2$s)</string>
     <string name="sync_success_counts">Yüklenen: %1$d · İndirilen: %2$d</string>
     <string name="sync_success_no_changes">Senkronize edilecek değişiklik yok</string>
+    <string name="sync_fail_reason_token">Oturum açma belirteci alınamadı</string>
 </resources>

@@ -32,4 +32,5 @@
     <string name="sync_success_message">Sincronizado con %1$s (%2$s)</string>
     <string name="sync_success_counts">Subidos: %1$d · Descargados: %2$d</string>
     <string name="sync_success_no_changes">No hay cambios para sincronizar</string>
+    <string name="sync_fail_reason_token">No se pudo obtener el token de inicio de sesión</string>
 </resources>

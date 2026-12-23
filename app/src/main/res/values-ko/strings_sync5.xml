@@ -32,4 +32,7 @@
     <string name="sync_game_sync_none">옮길 것이 없습니다.</string>
     <string name="sync_skew_notice">시각 경고: 이 기기의 시계가 동기화 측과 약 %1$d분 차이가 납니다. 타임스탬프 비교가 잘못될 수 있습니다.</string>
     <string name="sync_log_skew">시계 오차</string>
+    <string name="sync_browse_delete_confirm_cloud">동기화 측에서 %1$s을(를) 삭제할까요? 이전 버전도 함께 삭제됩니다. 이 기기의 복사본은 삭제되지 않습니다.</string>
+    <string name="sync_game_partial">일부 파일만 전송했습니다(성공 %1$d개, 실패 %2$d개)</string>
+    <string name="sync_devices_history_partial">기록 복사본 %1$d개를 삭제했습니다(%2$d개는 확인할 수 없어 남겼습니다)</string>
 </resources>

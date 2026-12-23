@@ -26,7 +26,12 @@
     <string name="sync_log_protect">محفوظ (محمي)</string>
     <string name="sync_restore_folder_title">الاستعادة من المجلد</string>
     <string name="folder_screen_title">مزامنة المجلد</string>
-    <string name="folder_screen_summary">المزامنة مع مجلد تختاره</string>
+    <string name="folder_screen_summary">مزامنة الحفظ والحالات والإعدادات والغش والإضافات مع مجلد تختاره</string>
     <string name="folder_select_title">مجلد المزامنة</string>
     <string name="folder_not_set">غير مختار</string>
+    <string name="sync_preview_keep_both">الاحتفاظ بكليهما: %1$s</string>
+    <string name="sync_preview_count_time">%1$d تغييرات (تم الحساب في %2$s)</string>
+    <string name="sync_progress_working">جارٍ المزامنة…</string>
+    <string name="sync_progress_waiting">في انتظار بدء المزامنة…</string>
+    <string name="sync_interval_summary">هذا الإعداد مشترك بين جميع وجهات المزامنة. تعمل المزامنة التلقائية الإضافية فقط أثناء وجود التطبيق في المقدمة.</string>
 </resources>

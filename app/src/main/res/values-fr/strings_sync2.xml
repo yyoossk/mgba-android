@@ -4,11 +4,11 @@
     <string name="sync_wifi_only_title">Synchroniser en Wi-Fi uniquement</string>
     <string name="sync_wifi_only_summary">La synchronisation automatique attend le Wi-Fi ou Ethernet. La synchronisation manuelle peut utiliser les données mobiles.</string>
     <string name="sync_delete_title">Supprimer aussi les copies synchronisées</string>
-    <string name="sync_delete_summary">Si activé, supprimer une sauvegarde ou un état sur cet appareil supprime aussi la copie synchronisée lors de la prochaine synchronisation. Sinon, les copies sont conservées.</string>
+    <string name="sync_delete_summary">Lorsqu’il est activé, un fichier dont la dernière copie convenue est inchangée côté synchronisation est considéré comme supprimé sur cet appareil et est aussi supprimé côté synchronisation (s’applique aux sauvegardes, états, réglages, triches et extensions). Même désactivé, les fichiers des jeux supprimés sont retirés côté synchronisation une fois leur délai de grâce écoulé.</string>
     <string name="sync_last_device">Dernière mise à jour par %1$s</string>
     <string name="sync_restore_cloud_title">Restaurer depuis Google Drive</string>
     <string name="sync_restore_nas_title">Restaurer depuis le NAS</string>
-    <string name="sync_restore_summary">Télécharger toutes les sauvegardes, états et réglages synchronisés</string>
+    <string name="sync_restore_summary">Télécharge les sauvegardes, états, réglages et triches depuis le côté synchronisation (les fichiers plus récents sur cet appareil sont conservés)</string>
     <string name="sync_restore_confirm">Télécharger toutes les sauvegardes, états et réglages synchronisés ? Les fichiers de même nom sont d’abord copiés en .beforesync.</string>
     <string name="sync_restore_running_title">Restauration…</string>
     <string name="sync_restore_progress">%1$d sur %2$d fichiers</string>
@@ -19,4 +19,9 @@
     <string name="sync_account_switch_pending">Touchez pour basculer les données de synchronisation. La synchronisation reste en pause jusque-là.</string>
     <string name="sync_account_switch_message">Vous êtes connecté avec un compte différent (%2$s) de celui utilisé auparavant pour la synchronisation (%1$s). L’espace de synchronisation est séparé pour chaque compte, la synchronisation reste donc en pause jusqu’au basculement des données. Les données du compte précédent sont conservées et seront réutilisées si vous y revenez.</string>
     <string name="sync_account_switch_action">Basculer les données</string>
+    <string name="sync_reset_title">Réinitialiser les enregistrements de synchronisation</string>
+    <string name="sync_reset_summary">Efface les enregistrements tels que les heures convenues, les conflits et les renommages en attente. Les fichiers côté synchronisation et sur cet appareil ne sont pas supprimés.</string>
+    <string name="sync_reset_confirm">Effacer les enregistrements de synchronisation de cette destination ? La prochaine synchronisation sera traitée comme une première synchronisation.</string>
+    <string name="sync_reset_done">Les enregistrements de synchronisation ont été réinitialisés</string>
+    <string name="sync_policy_pending_conflicts">Il y a %1$d conflits non résolus. Le nouveau traitement s’applique aux conflits trouvés à partir de maintenant.</string>
 </resources>

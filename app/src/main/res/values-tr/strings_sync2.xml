@@ -4,11 +4,11 @@
     <string name="sync_wifi_only_title">Yalnızca Wi-Fi ile senkronize et</string>
     <string name="sync_wifi_only_summary">Otomatik senkronizasyon Wi-Fi veya Ethernet bekler. Manuel senkronizasyon mobil veriyi kullanabilir.</string>
     <string name="sync_delete_title">Senkronize kopyaları da sil</string>
-    <string name="sync_delete_summary">Açıkken, bu cihazda bir kayıt veya durum silinirse sonraki senkronizasyonda senkronize kopya da silinir. Kapalıyken kopyalar korunur.</string>
+    <string name="sync_delete_summary">Açıkken, son üzerinde anlaşılan kopyası senkronizasyon tarafında değişmemiş bir dosya bu cihazda silinmiş sayılır ve senkronizasyon tarafından da kaldırılır (kayıtlar, durumlar, ayarlar, hileler ve eklentiler için geçerlidir). Kapalıyken bile, silinen oyunların dosyaları ek süreleri dolduğunda senkronizasyon tarafından kaldırılır.</string>
     <string name="sync_last_device">Son güncelleyen: %1$s</string>
     <string name="sync_restore_cloud_title">Google Drive’dan geri yükle</string>
     <string name="sync_restore_nas_title">NAS’tan geri yükle</string>
-    <string name="sync_restore_summary">Senkronize tüm kayıtları, durumları ve ayarları indir</string>
+    <string name="sync_restore_summary">Senkronizasyon tarafından kayıtları, durumları, ayarları ve hileleri indirir (bu cihazda daha yeni olan dosyalar olduğu gibi kalır)</string>
     <string name="sync_restore_confirm">Senkronize tüm kayıtlar, durumlar ve ayarlar indirilsin mi? Aynı adlı dosyalar önce .beforesync olarak yedeklenir.</string>
     <string name="sync_restore_running_title">Geri yükleniyor…</string>
     <string name="sync_restore_progress">%2$d dosyadan %1$d tanesi</string>
@@ -19,4 +19,9 @@
     <string name="sync_account_switch_pending">Senkronizasyon kayıtlarını değiştirmek için dokunun. O zamana kadar senkronizasyon duraklatılır.</string>
     <string name="sync_account_switch_message">Daha önce senkronizasyon için kullanılan hesaptan (%1$s) farklı bir hesapla (%2$s) oturum açtınız. Senkronizasyon alanı her hesap için ayrı olduğundan, kayıtlar değiştirilene kadar senkronizasyon duraklatılır. Önceki hesabın kayıtları saklanır ve geri dönerseniz tekrar kullanılır.</string>
     <string name="sync_account_switch_action">Kayıtları değiştir</string>
+    <string name="sync_reset_title">Senkronizasyon kayıtlarını sıfırla</string>
+    <string name="sync_reset_summary">Üzerinde anlaşılan zamanlar, çakışmalar ve bekleyen yeniden adlandırmalar gibi kayıtları temizler. Senkronizasyon tarafındaki ve bu cihazdaki dosyalar silinmez.</string>
+    <string name="sync_reset_confirm">Bu hedefin senkronizasyon kayıtları temizlensin mi? Sonraki senkronizasyon ilk senkronizasyon olarak değerlendirilir.</string>
+    <string name="sync_reset_done">Senkronizasyon kayıtları sıfırlandı</string>
+    <string name="sync_policy_pending_conflicts">%1$d çözülmemiş çakışma var. Yeni işleme, bundan sonra bulunan çakışmalar için geçerlidir.</string>
 </resources>

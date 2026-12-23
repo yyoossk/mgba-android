@@ -26,7 +26,12 @@
     <string name="sync_log_protect">Mantenuto (protetto)</string>
     <string name="sync_restore_folder_title">Ripristina dalla cartella</string>
     <string name="folder_screen_title">Sincronizzazione con cartella</string>
-    <string name="folder_screen_summary">Sincronizza con una cartella a tua scelta</string>
+    <string name="folder_screen_summary">Sincronizza salvataggi, stati, impostazioni, trucchi e plugin con una cartella a scelta</string>
     <string name="folder_select_title">Cartella di sincronizzazione</string>
     <string name="folder_not_set">Non scelta</string>
+    <string name="sync_preview_keep_both">Mantieni entrambi: %1$s</string>
+    <string name="sync_preview_count_time">%1$d modifiche (calcolato alle %2$s)</string>
+    <string name="sync_progress_working">Sincronizzazione…</string>
+    <string name="sync_progress_waiting">In attesa dell’avvio della sincronizzazione…</string>
+    <string name="sync_interval_summary">Questa impostazione è condivisa da tutte le destinazioni di sincronizzazione. Le sincronizzazioni automatiche extra avvengono solo mentre l’app è in primo piano.</string>
 </resources>

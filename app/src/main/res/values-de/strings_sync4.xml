@@ -26,7 +26,12 @@
     <string name="sync_log_protect">Behalten (geschützt)</string>
     <string name="sync_restore_folder_title">Aus Ordner wiederherstellen</string>
     <string name="folder_screen_title">Ordner-Synchronisierung</string>
-    <string name="folder_screen_summary">Mit einem Ordner Ihrer Wahl synchronisieren</string>
+    <string name="folder_screen_summary">Synchronisiert Spielstände, Zustände, Einstellungen, Cheats und Plugins mit einem Ordner Ihrer Wahl</string>
     <string name="folder_select_title">Synchronisierungsordner</string>
     <string name="folder_not_set">Nicht ausgewählt</string>
+    <string name="sync_preview_keep_both">Beide behalten: %1$s</string>
+    <string name="sync_preview_count_time">%1$d Änderungen (berechnet um %2$s)</string>
+    <string name="sync_progress_working">Synchronisierung…</string>
+    <string name="sync_progress_waiting">Warten auf den Start der Synchronisierung…</string>
+    <string name="sync_interval_summary">Diese Einstellung gilt für alle Synchronisierungsziele gemeinsam. Zusätzliche automatische Synchronisierungen laufen nur, solange die App im Vordergrund ist.</string>
 </resources>

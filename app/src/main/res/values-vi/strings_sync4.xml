@@ -26,7 +26,12 @@
     <string name="sync_log_protect">Đã giữ (được bảo vệ)</string>
     <string name="sync_restore_folder_title">Khôi phục từ thư mục</string>
     <string name="folder_screen_title">Đồng bộ thư mục</string>
-    <string name="folder_screen_summary">Đồng bộ với thư mục bạn chọn</string>
+    <string name="folder_screen_summary">Đồng bộ bản lưu, trạng thái, cài đặt, cheat và plugin với thư mục bạn chọn</string>
     <string name="folder_select_title">Thư mục đồng bộ</string>
     <string name="folder_not_set">Chưa chọn</string>
+    <string name="sync_preview_keep_both">Giữ cả hai: %1$s</string>
+    <string name="sync_preview_count_time">%1$d thay đổi (tính lúc %2$s)</string>
+    <string name="sync_progress_working">Đang đồng bộ…</string>
+    <string name="sync_progress_waiting">Đang chờ đồng bộ bắt đầu…</string>
+    <string name="sync_interval_summary">Cài đặt này dùng chung cho mọi đích đồng bộ. Đồng bộ tự động bổ sung chỉ chạy khi ứng dụng ở nền trước.</string>
 </resources>

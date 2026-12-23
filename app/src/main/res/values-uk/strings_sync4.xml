@@ -26,7 +26,12 @@
     <string name="sync_log_protect">Залишено (захищено)</string>
     <string name="sync_restore_folder_title">Відновити з папки</string>
     <string name="folder_screen_title">Синхронізація з папкою</string>
-    <string name="folder_screen_summary">Синхронізація з вибраною вами папкою</string>
+    <string name="folder_screen_summary">Синхронізує збереження, стани, налаштування, чити та плагіни з вибраною папкою</string>
     <string name="folder_select_title">Папка синхронізації</string>
     <string name="folder_not_set">Не вибрано</string>
+    <string name="sync_preview_keep_both">Залишити обидва: %1$s</string>
+    <string name="sync_preview_count_time">Змін: %1$d (розраховано о %2$s)</string>
+    <string name="sync_progress_working">Синхронізація…</string>
+    <string name="sync_progress_waiting">Очікування початку синхронізації…</string>
+    <string name="sync_interval_summary">Цей параметр спільний для всіх місць синхронізації. Додаткова автоматична синхронізація виконується лише поки застосунок на передньому плані.</string>
 </resources>

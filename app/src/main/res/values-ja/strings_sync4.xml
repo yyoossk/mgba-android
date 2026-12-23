@@ -26,7 +26,12 @@
     <string name="sync_log_protect">保護で見送り</string>
     <string name="sync_restore_folder_title">フォルダから復元</string>
     <string name="folder_screen_title">フォルダ同期</string>
-    <string name="folder_screen_summary">選んだフォルダと同期します</string>
+    <string name="folder_screen_summary">選んだフォルダと、セーブ・ステート・設定・チート・プラグインを同期します</string>
     <string name="folder_select_title">同期先のフォルダ</string>
     <string name="folder_not_set">選んでいません</string>
+    <string name="sync_preview_keep_both">両方残す: %1$s</string>
+    <string name="sync_preview_count_time">%1$d 件の変更があります（%2$s 時点の計算）</string>
+    <string name="sync_progress_working">同期しています…</string>
+    <string name="sync_progress_waiting">同期の順番を待っています…</string>
+    <string name="sync_interval_summary">全ての同期先で共通の設定です。アプリが前面に表示されている間だけ、追加で自動同期します</string>
 </resources>

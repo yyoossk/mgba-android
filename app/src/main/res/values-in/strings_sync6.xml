@@ -32,4 +32,5 @@
     <string name="sync_success_message">Disinkronkan dengan %1$s (%2$s)</string>
     <string name="sync_success_counts">Diunggah: %1$d · Diunduh: %2$d</string>
     <string name="sync_success_no_changes">Tidak ada perubahan untuk disinkronkan</string>
+    <string name="sync_fail_reason_token">Tidak dapat memperoleh token masuk</string>
 </resources>

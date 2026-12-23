@@ -9,5 +9,5 @@
     <string name="nas_folder_loading">लोड हो रहा है…</string>
     <string name="nas_folder_empty">कोई फ़ोल्डर नहीं</string>
     <string name="nas_folder_done">सिंक फ़ोल्डर: %1$s</string>
-    <string name="sync_connected">कनेक्ट है</string>
+    <string name="sync_connected">साइन इन है</string>
 </resources>

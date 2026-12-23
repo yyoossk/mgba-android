@@ -26,7 +26,12 @@
     <string name="sync_log_protect">Kept (protected)</string>
     <string name="sync_restore_folder_title">Restore from folder</string>
     <string name="folder_screen_title">Folder sync</string>
-    <string name="folder_screen_summary">Sync with a folder you choose</string>
+    <string name="folder_screen_summary">Sync saves, states, settings, cheats and plugins with a folder you choose</string>
     <string name="folder_select_title">Sync folder</string>
     <string name="folder_not_set">Not chosen</string>
+    <string name="sync_preview_keep_both">Keep both: %1$s</string>
+    <string name="sync_preview_count_time">%1$d changes (calculated at %2$s)</string>
+    <string name="sync_progress_working">Syncing…</string>
+    <string name="sync_progress_waiting">Waiting for sync to start…</string>
+    <string name="sync_interval_summary">Shared by all sync destinations. Extra automatic syncs run only while the app is in the foreground.</string>
 </resources>

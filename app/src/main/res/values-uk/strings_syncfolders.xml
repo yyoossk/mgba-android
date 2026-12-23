@@ -9,5 +9,5 @@
     <string name="nas_folder_loading">Завантаження…</string>
     <string name="nas_folder_empty">Немає папок</string>
     <string name="nas_folder_done">Папка синхронізації: %1$s</string>
-    <string name="sync_connected">Підключено</string>
+    <string name="sync_connected">Вхід виконано</string>
 </resources>

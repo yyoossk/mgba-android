@@ -32,4 +32,7 @@
     <string name="sync_game_sync_none">Нечего передавать.</string>
     <string name="sync_skew_notice">Предупреждение о времени: часы этого устройства отличаются от стороны синхронизации примерно на %1$d мин. Сравнение меток времени может работать неверно.</string>
     <string name="sync_log_skew">Расхождение часов</string>
+    <string name="sync_browse_delete_confirm_cloud">Удалить %1$s на стороне синхронизации? Его предыдущие версии тоже будут удалены. Копия на этом устройстве не удаляется.</string>
+    <string name="sync_game_partial">Передана только часть файлов (успешно: %1$d, с ошибкой: %2$d)</string>
+    <string name="sync_devices_history_partial">Удалено копий истории: %1$d (не удалось проверить и оставлено: %2$d)</string>
 </resources>

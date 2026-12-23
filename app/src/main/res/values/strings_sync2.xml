@@ -4,11 +4,11 @@
     <string name="sync_wifi_only_title">Sync over Wi-Fi only</string>
     <string name="sync_wifi_only_summary">Automatic sync waits for Wi-Fi or Ethernet. Manual sync can still use mobile data.</string>
     <string name="sync_delete_title">Also delete synced copies</string>
-    <string name="sync_delete_summary">When on, deleting a save or state on this device also deletes its synced copy at the next sync. When off, synced copies are kept.</string>
+    <string name="sync_delete_summary">When on, a file whose last agreed copy is unchanged on the sync side is treated as deleted on this device and removed from the sync side too (applies to saves, states, settings, cheats and plugins). Even when off, files of deleted games are removed from the sync side once their grace period has passed.</string>
     <string name="sync_last_device">Last updated by %1$s</string>
     <string name="sync_restore_cloud_title">Restore from Google Drive</string>
     <string name="sync_restore_nas_title">Restore from NAS</string>
-    <string name="sync_restore_summary">Download all synced saves, states and settings</string>
+    <string name="sync_restore_summary">Download saves, states, settings and cheats from the sync side (files that are newer on this device are kept as they are)</string>
     <string name="sync_restore_confirm">Download all synced saves, states and settings? Files with the same name are first backed up as .beforesync.</string>
     <string name="sync_restore_running_title">Restoring…</string>
     <string name="sync_restore_progress">%1$d of %2$d files</string>
@@ -19,4 +19,9 @@
     <string name="sync_account_switch_pending">Tap to switch the sync records. Sync stays paused until then.</string>
     <string name="sync_account_switch_message">You are signed in with a different account (%2$s) than the one used for sync before (%1$s). Sync storage is separate for each account, so sync stays paused until the records are switched. The previous account’s records are kept and will be used again if you switch back.</string>
     <string name="sync_account_switch_action">Switch records</string>
+    <string name="sync_reset_title">Reset sync records</string>
+    <string name="sync_reset_summary">Clears records such as agreed times, conflicts and pending renames. Files on the sync side and on this device are not deleted.</string>
+    <string name="sync_reset_confirm">Clear the sync records for this destination? The next sync will be treated as a first sync.</string>
+    <string name="sync_reset_done">Sync records were reset</string>
+    <string name="sync_policy_pending_conflicts">There are %1$d unresolved conflicts. The new handling applies to conflicts found from now on.</string>
 </resources>

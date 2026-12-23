@@ -32,4 +32,7 @@
     <string name="sync_game_sync_none">沒有可傳輸的內容。</string>
     <string name="sync_skew_notice">時間警告：本裝置的時鐘與同步端相差約 %1$d 分鐘。時間戳比較可能不正確。</string>
     <string name="sync_log_skew">時鐘偏差</string>
+    <string name="sync_browse_delete_confirm_cloud">要從同步端刪除 %1$s 嗎？其以前的版本也會一併刪除。本裝置上的副本不會被刪除。</string>
+    <string name="sync_game_partial">僅傳輸了部分檔案（成功 %1$d 個，失敗 %2$d 個）</string>
+    <string name="sync_devices_history_partial">已刪除 %1$d 個歷史副本（%2$d 個無法確認，已保留）</string>
 </resources>

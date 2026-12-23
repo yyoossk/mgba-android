@@ -32,4 +32,7 @@
     <string name="sync_game_sync_none">Tidak ada yang perlu ditransfer.</string>
     <string name="sync_skew_notice">Peringatan jam: jam perangkat ini berbeda dari sisi sinkronisasi sekitar %1$d menit. Perbandingan stempel waktu mungkin tidak akurat.</string>
     <string name="sync_log_skew">Selisih jam</string>
+    <string name="sync_browse_delete_confirm_cloud">Hapus %1$s dari sisi sinkronisasi? Versi sebelumnya juga dihapus. Salinan di perangkat ini tidak dihapus.</string>
+    <string name="sync_game_partial">Hanya sebagian file yang ditransfer (%1$d berhasil, %2$d gagal)</string>
+    <string name="sync_devices_history_partial">Menghapus %1$d salinan riwayat (%2$d tidak dapat diperiksa dan tetap disimpan)</string>
 </resources>

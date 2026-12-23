@@ -32,4 +32,7 @@
     <string name="sync_game_sync_none">لا يوجد ما يمكن نقله.</string>
     <string name="sync_skew_notice">تحذير الساعة: تختلف ساعة هذا الجهاز عن جانب المزامنة بنحو %1$d دقيقة. قد تعمل مقارنة الطوابع الزمنية بشكل غير صحيح.</string>
     <string name="sync_log_skew">انحراف الساعة</string>
+    <string name="sync_browse_delete_confirm_cloud">حذف %1$s من جهة المزامنة؟ تُحذف أيضًا إصداراته السابقة. لا تُحذف النسخة الموجودة على هذا الجهاز.</string>
+    <string name="sync_game_partial">تم نقل بعض الملفات فقط (نجح %1$d، فشل %2$d)</string>
+    <string name="sync_devices_history_partial">تم حذف %1$d من نسخ السجل (تعذر التحقق من %2$d فبقيت)</string>
 </resources>

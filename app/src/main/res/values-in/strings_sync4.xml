@@ -26,7 +26,12 @@
     <string name="sync_log_protect">Dipertahankan (dilindungi)</string>
     <string name="sync_restore_folder_title">Pulihkan dari folder</string>
     <string name="folder_screen_title">Sinkronisasi folder</string>
-    <string name="folder_screen_summary">Sinkronkan dengan folder pilihan Anda</string>
+    <string name="folder_screen_summary">Menyinkronkan simpanan, status, pengaturan, cheat, dan plugin dengan folder pilihan Anda</string>
     <string name="folder_select_title">Folder sinkronisasi</string>
     <string name="folder_not_set">Belum dipilih</string>
+    <string name="sync_preview_keep_both">Simpan keduanya: %1$s</string>
+    <string name="sync_preview_count_time">%1$d perubahan (dihitung pada %2$s)</string>
+    <string name="sync_progress_working">Menyinkronkan…</string>
+    <string name="sync_progress_waiting">Menunggu sinkronisasi dimulai…</string>
+    <string name="sync_interval_summary">Pengaturan ini berlaku bersama untuk semua tujuan sinkronisasi. Sinkronisasi otomatis tambahan hanya berjalan saat aplikasi berada di latar depan.</string>
 </resources>

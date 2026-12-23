@@ -32,4 +32,5 @@
     <string name="sync_success_message">Mit %1$s synchronisiert (%2$s)</string>
     <string name="sync_success_counts">Hochgeladen: %1$d · Heruntergeladen: %2$d</string>
     <string name="sync_success_no_changes">Keine Änderungen zu synchronisieren</string>
+    <string name="sync_fail_reason_token">Das Anmeldetoken konnte nicht abgerufen werden</string>
 </resources>

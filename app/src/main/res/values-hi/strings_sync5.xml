@@ -32,4 +32,7 @@
     <string name="sync_game_sync_none">स्थानांतरित करने के लिए कुछ नहीं है।</string>
     <string name="sync_skew_notice">घड़ी चेतावनी: इस डिवाइस की घड़ी सिंक पक्ष से लगभग %1$d मिनट अलग है। समय-मुहर तुलना गलत हो सकती है।</string>
     <string name="sync_log_skew">घड़ी अंतर</string>
+    <string name="sync_browse_delete_confirm_cloud">सिंक पक्ष से %1$s हटाएँ? इसके पिछले संस्करण भी हटा दिए जाएँगे। इस डिवाइस की प्रति नहीं हटाई जाएगी।</string>
+    <string name="sync_game_partial">केवल कुछ फ़ाइलें स्थानांतरित हुईं (%1$d सफल, %2$d विफल)</string>
+    <string name="sync_devices_history_partial">इतिहास की %1$d प्रतियाँ हटाई गईं (%2$d की जाँच नहीं हो सकी और वे रखी गईं)</string>
 </resources>

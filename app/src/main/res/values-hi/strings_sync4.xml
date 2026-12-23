@@ -26,7 +26,12 @@
     <string name="sync_log_protect">रखा गया (सुरक्षित)</string>
     <string name="sync_restore_folder_title">फ़ोल्डर से पुनर्स्थापित करें</string>
     <string name="folder_screen_title">फ़ोल्डर सिंक</string>
-    <string name="folder_screen_summary">अपनी पसंद के फ़ोल्डर से सिंक करें</string>
+    <string name="folder_screen_summary">आपकी चुनी हुई फ़ोल्डर के साथ सेव, स्थिति, सेटिंग, चीट और प्लगइन सिंक करता है</string>
     <string name="folder_select_title">सिंक फ़ोल्डर</string>
     <string name="folder_not_set">चुना नहीं गया</string>
+    <string name="sync_preview_keep_both">दोनों रखें: %1$s</string>
+    <string name="sync_preview_count_time">%1$d परिवर्तन (%2$s पर गणना)</string>
+    <string name="sync_progress_working">सिंक हो रहा है…</string>
+    <string name="sync_progress_waiting">सिंक शुरू होने की प्रतीक्षा है…</string>
+    <string name="sync_interval_summary">यह सेटिंग सभी सिंक गंतव्यों के लिए साझा है। अतिरिक्त स्वचालित सिंक केवल तब चलता है जब ऐप अग्रभूमि में हो।</string>
 </resources>

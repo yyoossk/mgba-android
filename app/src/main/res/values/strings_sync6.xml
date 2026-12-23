@@ -32,4 +32,5 @@
     <string name="sync_success_message">Synced with %1$s (%2$s)</string>
     <string name="sync_success_counts">Uploaded %1$d · Downloaded %2$d</string>
     <string name="sync_success_no_changes">No changes to sync</string>
+    <string name="sync_fail_reason_token">Could not get the sign-in token</string>
 </resources>

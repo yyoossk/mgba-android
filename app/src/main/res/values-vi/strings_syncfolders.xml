@@ -9,5 +9,5 @@
     <string name="nas_folder_loading">Đang tải…</string>
     <string name="nas_folder_empty">Không có thư mục</string>
     <string name="nas_folder_done">Thư mục đồng bộ: %1$s</string>
-    <string name="sync_connected">Đã kết nối</string>
+    <string name="sync_connected">Đã đăng nhập</string>
 </resources>

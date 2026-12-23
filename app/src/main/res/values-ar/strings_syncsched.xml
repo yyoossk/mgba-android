@@ -4,6 +4,6 @@
     <string name="sync_sched_summary_off">غير مجدولة</string>
     <string name="sync_sched_summary_on">كل يوم في %1$s</string>
     <string name="sync_sched_enable_title">المزامنة في وقت محدد</string>
-    <string name="sync_sched_enable_summary">في الوقت المحدد، يزامن كل الوجهات المعدّة، تمامًا مثل "المزامنة الآن".</string>
+    <string name="sync_sched_enable_summary">في الوقت المحدد، يشغّل نفس المزامنة مثل "المزامنة الآن" لكل وجهة تم إعدادها. تستمر المزامنة التي بدأت قبل ذلك الوقت حتى تنتهي، وتُتخطى الوجهة التي تتم مزامنتها بالفعل في ذلك الوقت.</string>
     <string name="sync_sched_time_title">الوقت</string>
 </resources>

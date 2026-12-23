@@ -4,6 +4,6 @@
     <string name="sync_sched_summary_off">Nie zaplanowano</string>
     <string name="sync_sched_summary_on">Codziennie o %1$s</string>
     <string name="sync_sched_enable_title">Synchronizuj o ustalonej godzinie</string>
-    <string name="sync_sched_enable_summary">O ustalonej godzinie synchronizuje wszystkie skonfigurowane miejsca docelowe, tak jak „Synchronizuj teraz”.</string>
+    <string name="sync_sched_enable_summary">O ustawionej godzinie wykonuje tę samą synchronizację co Synchronizuj teraz dla każdego skonfigurowanego miejsca. Synchronizacja rozpoczęta przed tą godziną trwa do końca, a miejsce, które w tym czasie już się synchronizuje, jest pomijane.</string>
     <string name="sync_sched_time_title">Godzina</string>
 </resources>

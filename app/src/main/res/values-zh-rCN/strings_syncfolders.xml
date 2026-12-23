@@ -9,5 +9,5 @@
     <string name="nas_folder_loading">正在加载…</string>
     <string name="nas_folder_empty">没有文件夹</string>
     <string name="nas_folder_done">同步文件夹：%1$s</string>
-    <string name="sync_connected">已连接</string>
+    <string name="sync_connected">已登录</string>
 </resources>

@@ -26,7 +26,12 @@
     <string name="sync_log_protect">已保留（受保護）</string>
     <string name="sync_restore_folder_title">從資料夾還原</string>
     <string name="folder_screen_title">資料夾同步</string>
-    <string name="folder_screen_summary">與您選擇的資料夾同步</string>
+    <string name="folder_screen_summary">與所選資料夾同步存檔、狀態、設定、金手指和插件</string>
     <string name="folder_select_title">同步資料夾</string>
     <string name="folder_not_set">未選擇</string>
+    <string name="sync_preview_keep_both">保留雙方: %1$s</string>
+    <string name="sync_preview_count_time">%1$d 項變更（截至 %2$s 的計算）</string>
+    <string name="sync_progress_working">正在同步…</string>
+    <string name="sync_progress_waiting">等待同步開始…</string>
+    <string name="sync_interval_summary">所有同步目標共用此設定。僅當應用程式位於前景時才會額外自動同步。</string>
 </resources>

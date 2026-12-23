@@ -4,11 +4,11 @@
     <string name="sync_wifi_only_title">केवल Wi-Fi पर सिंक करें</string>
     <string name="sync_wifi_only_summary">ऑटो सिंक Wi-Fi या Ethernet की प्रतीक्षा करता है। मैन्युअल सिंक मोबाइल डेटा का उपयोग कर सकता है।</string>
     <string name="sync_delete_title">सिंक की गई प्रतियाँ भी हटाएँ</string>
-    <string name="sync_delete_summary">चालू होने पर, इस डिवाइस पर सेव या स्टेट हटाने से अगले सिंक में सिंक की गई प्रति भी हट जाएगी। बंद होने पर प्रतियाँ बनी रहती हैं।</string>
+    <string name="sync_delete_summary">चालू होने पर, जिस फ़ाइल की अंतिम सहमत प्रति सिंक पक्ष पर अपरिवर्तित है, उसे इस डिवाइस पर हटाया गया माना जाता है और सिंक पक्ष से भी हटा दिया जाता है (सेव, स्थिति, सेटिंग, चीट और प्लगइन पर लागू)। बंद होने पर भी, हटाए गए गेम की फ़ाइलें उनकी छूट अवधि बीत जाने पर सिंक पक्ष से हटा दी जाती हैं।</string>
     <string name="sync_last_device">अंतिम अपडेट: %1$s</string>
     <string name="sync_restore_cloud_title">Google Drive से पुनर्स्थापित करें</string>
     <string name="sync_restore_nas_title">NAS से पुनर्स्थापित करें</string>
-    <string name="sync_restore_summary">सिंक किए गए सभी सेव, स्टेट और सेटिंग डाउनलोड करें</string>
+    <string name="sync_restore_summary">सिंक पक्ष से सेव, स्थिति, सेटिंग और चीट डाउनलोड करें (इस डिवाइस पर नई फ़ाइलें वैसी ही रहती हैं)</string>
     <string name="sync_restore_confirm">सिंक किए गए सभी सेव, स्टेट और सेटिंग डाउनलोड करें? एक ही नाम वाली फ़ाइलें पहले .beforesync के रूप में सहेजी जाएँगी।</string>
     <string name="sync_restore_running_title">पुनर्स्थापित किया जा रहा है…</string>
     <string name="sync_restore_progress">%2$d में से %1$d फ़ाइलें</string>
@@ -19,4 +19,9 @@
     <string name="sync_account_switch_pending">सिंक रिकॉर्ड बदलने के लिए टैप करें। तब तक सिंक रुका रहेगा।</string>
     <string name="sync_account_switch_message">आप उस खाते (%1$s) से अलग खाते (%2$s) से साइन इन हैं जो पहले सिंक के लिए उपयोग होता था। सिंक स्थान हर खाते के लिए अलग होता है, इसलिए रिकॉर्ड बदलने तक सिंक रुका रहेगा। पिछले खाते के रिकॉर्ड रखे जाते हैं और वापस जाने पर फिर से उपयोग होंगे।</string>
     <string name="sync_account_switch_action">रिकॉर्ड बदलें</string>
+    <string name="sync_reset_title">सिंक रिकॉर्ड रीसेट करें</string>
+    <string name="sync_reset_summary">सहमत समय, विरोध और लंबित नाम-परिवर्तन जैसे रिकॉर्ड साफ़ करता है। सिंक पक्ष और इस डिवाइस की फ़ाइलें हटाई नहीं जातीं।</string>
+    <string name="sync_reset_confirm">इस गंतव्य के सिंक रिकॉर्ड साफ़ करें? अगला सिंक पहला सिंक माना जाएगा।</string>
+    <string name="sync_reset_done">सिंक रिकॉर्ड रीसेट हो गए</string>
+    <string name="sync_policy_pending_conflicts">%1$d अनसुलझे विरोध हैं। नई व्यवस्था अब से मिलने वाले विरोधों पर लागू होगी।</string>
 </resources>

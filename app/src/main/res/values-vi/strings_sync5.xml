@@ -32,4 +32,7 @@
     <string name="sync_game_sync_none">Không có gì để truyền.</string>
     <string name="sync_skew_notice">Cảnh báo đồng hồ: đồng hồ của thiết bị này lệch so với phía đồng bộ khoảng %1$d phút. Việc so sánh dấu thời gian có thể không chính xác.</string>
     <string name="sync_log_skew">Lệch đồng hồ</string>
+    <string name="sync_browse_delete_confirm_cloud">Xóa %1$s khỏi phía đồng bộ? Các phiên bản trước của nó cũng bị xóa. Bản sao trên thiết bị này không bị xóa.</string>
+    <string name="sync_game_partial">Chỉ chuyển được một số tệp (%1$d thành công, %2$d thất bại)</string>
+    <string name="sync_devices_history_partial">Đã xóa %1$d bản sao lịch sử (%2$d không kiểm tra được nên đã giữ lại)</string>
 </resources>

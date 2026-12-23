@@ -26,7 +26,12 @@
     <string name="sync_log_protect">Zachowano (chronione)</string>
     <string name="sync_restore_folder_title">Przywróć z folderu</string>
     <string name="folder_screen_title">Synchronizacja z folderem</string>
-    <string name="folder_screen_summary">Synchronizuj z wybranym folderem</string>
+    <string name="folder_screen_summary">Synchronizuje zapisy, stany, ustawienia, kody i wtyczki z wybranym folderem</string>
     <string name="folder_select_title">Folder synchronizacji</string>
     <string name="folder_not_set">Nie wybrano</string>
+    <string name="sync_preview_keep_both">Zachowaj oba: %1$s</string>
+    <string name="sync_preview_count_time">%1$d zmian (obliczono o %2$s)</string>
+    <string name="sync_progress_working">Synchronizacja…</string>
+    <string name="sync_progress_waiting">Oczekiwanie na rozpoczęcie synchronizacji…</string>
+    <string name="sync_interval_summary">To ustawienie jest wspólne dla wszystkich miejsc synchronizacji. Dodatkowe automatyczne synchronizacje działają tylko, gdy aplikacja jest na pierwszym planie.</string>
 </resources>

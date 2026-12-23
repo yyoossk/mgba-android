@@ -26,7 +26,12 @@
     <string name="sync_log_protect">เก็บไว้ (ป้องกัน)</string>
     <string name="sync_restore_folder_title">กู้คืนจากโฟลเดอร์</string>
     <string name="folder_screen_title">การซิงค์โฟลเดอร์</string>
-    <string name="folder_screen_summary">ซิงค์กับโฟลเดอร์ที่คุณเลือก</string>
+    <string name="folder_screen_summary">ซิงค์เซฟ สถานะ การตั้งค่า ชีต และปลั๊กอินกับโฟลเดอร์ที่คุณเลือก</string>
     <string name="folder_select_title">โฟลเดอร์สำหรับซิงค์</string>
     <string name="folder_not_set">ยังไม่ได้เลือก</string>
+    <string name="sync_preview_keep_both">เก็บทั้งสอง: %1$s</string>
+    <string name="sync_preview_count_time">การเปลี่ยนแปลง %1$d รายการ (คำนวณเมื่อ %2$s)</string>
+    <string name="sync_progress_working">กำลังซิงค์…</string>
+    <string name="sync_progress_waiting">กำลังรอการซิงค์เริ่มต้น…</string>
+    <string name="sync_interval_summary">การตั้งค่านี้ใช้ร่วมกันสำหรับปลายทางการซิงค์ทั้งหมด การซิงค์อัตโนมัติเพิ่มเติมจะทำงานเฉพาะเมื่อแอปอยู่เบื้องหน้าเท่านั้น</string>
 </resources>

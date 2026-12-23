@@ -26,7 +26,12 @@
     <string name="sync_log_protect">Korundu (korumalı)</string>
     <string name="sync_restore_folder_title">Klasörden geri yükle</string>
     <string name="folder_screen_title">Klasör senkronizasyonu</string>
-    <string name="folder_screen_summary">Seçtiğiniz bir klasörle senkronize edin</string>
+    <string name="folder_screen_summary">Seçtiğiniz bir klasörle kayıtları, durumları, ayarları, hileleri ve eklentileri senkronize eder</string>
     <string name="folder_select_title">Senkronizasyon klasörü</string>
     <string name="folder_not_set">Seçilmedi</string>
+    <string name="sync_preview_keep_both">İkisini de sakla: %1$s</string>
+    <string name="sync_preview_count_time">%1$d değişiklik (%2$s itibarıyla hesaplandı)</string>
+    <string name="sync_progress_working">Senkronize ediliyor…</string>
+    <string name="sync_progress_waiting">Senkronizasyonun başlaması bekleniyor…</string>
+    <string name="sync_interval_summary">Bu ayar tüm senkronizasyon hedeflerinde ortaktır. Ek otomatik senkronizasyonlar yalnızca uygulama ön plandayken çalışır.</string>
 </resources>

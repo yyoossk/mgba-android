@@ -4,11 +4,11 @@
     <string name="sync_wifi_only_title">Wi-Fi のときだけ同期</string>
     <string name="sync_wifi_only_summary">自動同期は Wi-Fi または有線 LAN を待ちます。手動同期はモバイル通信でもできます。</string>
     <string name="sync_delete_title">同期先の複製も削除</string>
-    <string name="sync_delete_summary">オンのとき、この端末でセーブやステートを消すと、次の同期で同期先の複製も消します。オフのときは同期先に残ります。</string>
+    <string name="sync_delete_summary">オンのとき、前回一致した版が同期先で変わっていないファイルは、この端末で消したとみなして同期先からも消します（セーブ・ステート・設定・チート・プラグインの全てが対象）。オフのときも、消したゲームの猶予が過ぎたファイルは同期先から消えます。</string>
     <string name="sync_last_device">最後の更新端末: %1$s</string>
     <string name="sync_restore_cloud_title">Google ドライブから復元</string>
     <string name="sync_restore_nas_title">NAS から復元</string>
-    <string name="sync_restore_summary">同期済みのセーブ・ステート・設定を全てダウンロード</string>
+    <string name="sync_restore_summary">同期先のセーブ・ステート・設定・チートをこの端末へ受けます（端末側のほうが新しいものはそのまま残します）</string>
     <string name="sync_restore_confirm">同期済みのセーブ・ステート・設定を全てダウンロードしますか？同じ名前のファイルは、先に .beforesync として控えを残します。</string>
     <string name="sync_restore_running_title">復元しています…</string>
     <string name="sync_restore_progress">%2$d 件中 %1$d 件</string>
@@ -19,4 +19,9 @@
     <string name="sync_account_switch_pending">タップして同期の記録を切り替えます。切り替えるまで同期は止まります</string>
     <string name="sync_account_switch_message">同期に使っていたアカウント（%1$s）と違うアカウント（%2$s）でサインインしています。同期先はアカウントごとに分かれているため、記録を切り替えるまで同期は止まります。前のアカウントの記録は取っておき、戻したときにそのまま使えます。</string>
     <string name="sync_account_switch_action">記録を切り替える</string>
+    <string name="sync_reset_title">同期の記録を初期化</string>
+    <string name="sync_reset_summary">合意時刻・競合・名前の付け替え待ちなどの記録を消します。同期先と端末のファイルは消えません</string>
+    <string name="sync_reset_confirm">この同期先の同期の記録を消します。次回の同期は初回として扱われます。よろしいですか？</string>
+    <string name="sync_reset_done">同期の記録を初期化しました</string>
+    <string name="sync_policy_pending_conflicts">まだ解決していない競合が %1$d 件あります。新しい扱いは、次に見つかる競合から適用されます</string>
 </resources>

@@ -26,7 +26,12 @@
     <string name="sync_log_protect">Conservé (protégé)</string>
     <string name="sync_restore_folder_title">Restaurer depuis le dossier</string>
     <string name="folder_screen_title">Synchronisation par dossier</string>
-    <string name="folder_screen_summary">Synchroniser avec un dossier de votre choix</string>
+    <string name="folder_screen_summary">Synchronise les sauvegardes, états, réglages, triches et extensions avec un dossier de votre choix</string>
     <string name="folder_select_title">Dossier de synchronisation</string>
     <string name="folder_not_set">Non choisi</string>
+    <string name="sync_preview_keep_both">Conserver les deux : %1$s</string>
+    <string name="sync_preview_count_time">%1$d modifications (calculé à %2$s)</string>
+    <string name="sync_progress_working">Synchronisation…</string>
+    <string name="sync_progress_waiting">En attente du début de la synchronisation…</string>
+    <string name="sync_interval_summary">Ce réglage est partagé par toutes les destinations de synchronisation. Les synchronisations automatiques supplémentaires n’ont lieu que lorsque l’application est au premier plan.</string>
 </resources>

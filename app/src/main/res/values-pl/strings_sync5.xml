@@ -32,4 +32,7 @@
     <string name="sync_game_sync_none">Nie ma nic do przesłania.</string>
     <string name="sync_skew_notice">Ostrzeżenie o zegarze: zegar tego urządzenia różni się od strony synchronizacji o około %1$d minut. Porównywanie znaczników czasu może działać błędnie.</string>
     <string name="sync_log_skew">Różnica zegara</string>
+    <string name="sync_browse_delete_confirm_cloud">Usunąć %1$s po stronie synchronizacji? Jego poprzednie wersje również zostaną usunięte. Kopia na tym urządzeniu nie jest usuwana.</string>
+    <string name="sync_game_partial">Przeniesiono tylko część plików (%1$d udanych, %2$d nieudanych)</string>
+    <string name="sync_devices_history_partial">Usunięto %1$d kopii historii (%2$d nie udało się sprawdzić i zostały zachowane)</string>
 </resources>

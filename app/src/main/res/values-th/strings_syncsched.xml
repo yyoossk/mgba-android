@@ -4,6 +4,6 @@
     <string name="sync_sched_summary_off">ไม่ได้ตั้งเวลา</string>
     <string name="sync_sched_summary_on">ทุกวันเวลา %1$s</string>
     <string name="sync_sched_enable_title">ซิงค์ตามเวลาที่กำหนด</string>
-    <string name="sync_sched_enable_summary">เมื่อถึงเวลาที่กำหนด จะซิงค์ปลายทางที่ตั้งค่าไว้ทั้งหมด เหมือนกับ "ซิงค์ตอนนี้"</string>
+    <string name="sync_sched_enable_summary">เมื่อถึงเวลาที่ตั้งไว้ จะเรียกใช้การซิงค์แบบเดียวกับซิงค์ทันทีสำหรับปลายทางที่ตั้งค่าไว้ทุกแห่ง การซิงค์ที่เริ่มก่อนเวลานั้นจะทำงานต่อไปจนจบ และปลายทางที่กำลังซิงค์อยู่ในเวลานั้นจะถูกข้ามไป</string>
     <string name="sync_sched_time_title">เวลา</string>
 </resources>

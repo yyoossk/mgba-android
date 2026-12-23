@@ -9,5 +9,5 @@
     <string name="nas_folder_loading">Yükleniyor…</string>
     <string name="nas_folder_empty">Klasör yok</string>
     <string name="nas_folder_done">Senkronizasyon klasörü: %1$s</string>
-    <string name="sync_connected">Bağlandı</string>
+    <string name="sync_connected">Oturum açık</string>
 </resources>

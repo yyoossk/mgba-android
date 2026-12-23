@@ -4,6 +4,6 @@
     <string name="sync_sched_summary_off">未預約</string>
     <string name="sync_sched_summary_on">每天 %1$s</string>
     <string name="sync_sched_enable_title">在設定時間同步</string>
-    <string name="sync_sched_enable_summary">到設定時間後，對所有已設定的目標執行與「立即同步」相同的同步。</string>
+    <string name="sync_sched_enable_summary">在設定的時間，為每個已設定的目標執行與「立即同步」相同的同步。在該時間之前開始的同步會一直執行到結束；在該時間已在同步的目標會被略過。</string>
     <string name="sync_sched_time_title">時間</string>
 </resources>

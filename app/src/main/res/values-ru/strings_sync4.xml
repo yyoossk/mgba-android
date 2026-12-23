@@ -26,7 +26,12 @@
     <string name="sync_log_protect">Оставлено (защищено)</string>
     <string name="sync_restore_folder_title">Восстановить из папки</string>
     <string name="folder_screen_title">Синхронизация с папкой</string>
-    <string name="folder_screen_summary">Синхронизация с выбранной вами папкой</string>
+    <string name="folder_screen_summary">Синхронизирует сохранения, состояния, настройки, читы и плагины с выбранной папкой</string>
     <string name="folder_select_title">Папка синхронизации</string>
     <string name="folder_not_set">Не выбрана</string>
+    <string name="sync_preview_keep_both">Оставить оба: %1$s</string>
+    <string name="sync_preview_count_time">Изменений: %1$d (рассчитано в %2$s)</string>
+    <string name="sync_progress_working">Синхронизация…</string>
+    <string name="sync_progress_waiting">Ожидание начала синхронизации…</string>
+    <string name="sync_interval_summary">Эта настройка общая для всех мест синхронизации. Дополнительная автоматическая синхронизация выполняется только пока приложение на переднем плане.</string>
 </resources>

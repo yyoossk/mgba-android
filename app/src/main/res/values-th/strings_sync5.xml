@@ -32,4 +32,7 @@
     <string name="sync_game_sync_none">ไม่มีอะไรให้โอนย้าย</string>
     <string name="sync_skew_notice">คำเตือนนาฬิกา: นาฬิกาของอุปกรณ์นี้ต่างจากฝั่งซิงค์ประมาณ %1$d นาที การเปรียบเทียบเวลาอาจไม่ถูกต้อง</string>
     <string name="sync_log_skew">นาฬิกาเพี้ยน</string>
+    <string name="sync_browse_delete_confirm_cloud">ลบ %1$s ออกจากฝั่งซิงค์หรือไม่ เวอร์ชันก่อนหน้าจะถูกลบไปด้วย สำเนาในอุปกรณ์นี้จะไม่ถูกลบ</string>
+    <string name="sync_game_partial">โอนย้ายได้เพียงบางไฟล์ (สำเร็จ %1$d รายการ, ล้มเหลว %2$d รายการ)</string>
+    <string name="sync_devices_history_partial">ลบสำเนาประวัติแล้ว %1$d รายการ (ตรวจสอบไม่ได้ %2$d รายการ จึงเก็บไว้)</string>
 </resources>
