@@ -953,7 +953,7 @@
     <string name="pg_scr_files_title">الملفات / المجلدات</string>
     <string name="pg_scr_files_summary">مجلد ROM، BIOS، الرقع، DAT</string>
     <string name="pg_scr_cloud_title">المزامنة السحابية</string>
-    <string name="pg_scr_cloud_summary">حفظ البيانات والحالات والإعدادات على Google Drive</string>
+    <string name="pg_scr_cloud_summary">الحفظ والحالات والإعدادات والغش والإضافات في Google Drive</string>
     <string name="pg_cat_31591">ROM</string>
     <string name="pg_cat_cloud">Google Drive</string>
     <string name="pg_romFolder_title">مجلد ROM</string>
@@ -1337,7 +1337,7 @@
     <string name="cloud_not_registered">هذا التطبيق غير مسجل في Google Cloud بعد، لذا لا يمكن استخدام مزامنة Google Drive. يجب أولا تسجيل اسم الحزمة وشهادة التوقيع (SHA-1) في Google Cloud Console.</string>
     <string name="cloud_not_registered_short">غير مسجل في Google Cloud بعد</string>
     <string name="pg_scr_nas_title">مزامنة NAS</string>
-    <string name="pg_scr_nas_summary">الحفظ والحالات والإعدادات على NAS (الشبكة المحلية)</string>
+    <string name="pg_scr_nas_summary">الحفظ والحالات والإعدادات والغش والإضافات على NAS (شبكة محلية)</string>
     <string name="pg_cat_nas">NAS (SMB)</string>
     <string name="nas_server_title">الخادم</string>
     <string name="nas_path_title">اسم المشاركة / مسار المجلد</string>
@@ -1872,6 +1872,8 @@
     <string name="sync_log_filter_failed">فاشل</string>
     <string name="sync_log_no_match">لا توجد سجلات تطابق الشروط</string>
     <string name="sync_log_run">مزامنة</string>
+    <string name="sync_log_op">عملية</string>
+    <string name="sync_log_detail_skipped">تم التخطي: %1$s</string>
     <string name="sync_log_upload">تم الرفع</string>
     <string name="sync_log_download">تم التنزيل</string>
     <string name="sync_log_verify">تحقق</string>
@@ -1885,6 +1887,8 @@
     <string name="sync_cat_cheats">الغش</string>
     <string name="sync_cat_plugins">إضافات محرر الحفظ</string>
     <string name="sync_cat_screenshots">لقطات الشاشة</string>
+    <string name="sync_first_title">اختر ما تريد مزامنته</string>
+    <string name="sync_first_message">هذه هي المزامنة الأولى مع %1$s. اختر ما تريد مزامنته، ثم اضغط على موافق لبدء المزامنة.</string>
     <string name="sync_log_rename">تم اتباع إعادة التسمية</string>
     <string name="sync_log_detail_nameconflict">لم تتم إعادة التسمية: يوجد ملف بالاسم الجديد بالفعل</string>
     <string name="sync_grace_title">بيانات الألعاب المحذوفة</string>
@@ -1937,4 +1941,9 @@
     <string name="companion_source_imported">imported</string>
     <string name="companion_source_auto">auto-downloaded</string>
     <string name="companion_choice_done">Companion selection changed</string>
+    <string name="sync_auto_summary_launch">المزامنة عند بدء التطبيق</string>
+    <string name="sync_auto_summary_game_end">المزامنة عند مغادرة لعبة</string>
+    <string name="sync_auto_summary_both">المزامنة عند بدء التطبيق وعند مغادرة لعبة</string>
+    <string name="sync_log_clear_all">مسح جميع سجلات المزامنة</string>
+    <string name="sync_log_clear_confirm">مسح سجلات المزامنة لجميع الوجهات؟</string>
 </resources>

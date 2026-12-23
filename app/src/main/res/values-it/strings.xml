@@ -953,7 +953,7 @@
     <string name="pg_scr_files_title">File / cartelle</string>
     <string name="pg_scr_files_summary">Cartella ROM, BIOS, patch, DAT</string>
     <string name="pg_scr_cloud_title">Sincronizzazione cloud</string>
-    <string name="pg_scr_cloud_summary">Salvataggi, stati e impostazioni su Google Drive</string>
+    <string name="pg_scr_cloud_summary">Salvataggi, stati, impostazioni, trucchi e plugin su Google Drive</string>
     <string name="pg_cat_31591">ROM</string>
     <string name="pg_cat_cloud">Google Drive</string>
     <string name="pg_romFolder_title">Cartella ROM</string>
@@ -1337,7 +1337,7 @@
     <string name="cloud_not_registered">Questa app non è ancora registrata su Google Cloud, quindi la sincronizzazione di Google Drive non può essere usata. Il nome del pacchetto e il certificato di firma (SHA-1) devono prima essere registrati in Google Cloud Console.</string>
     <string name="cloud_not_registered_short">Non ancora registrato su Google Cloud</string>
     <string name="pg_scr_nas_title">Sincronizzazione NAS</string>
-    <string name="pg_scr_nas_summary">Salvataggi, stati e impostazioni su un NAS (LAN)</string>
+    <string name="pg_scr_nas_summary">Salvataggi, stati, impostazioni, trucchi e plugin su un NAS (LAN)</string>
     <string name="pg_cat_nas">NAS (SMB)</string>
     <string name="nas_server_title">Server</string>
     <string name="nas_path_title">Nome condivisione / percorso cartella</string>
@@ -1872,6 +1872,8 @@
     <string name="sync_log_filter_failed">Fallito</string>
     <string name="sync_log_no_match">Nessun record corrisponde alle condizioni</string>
     <string name="sync_log_run">Sincronizzazione</string>
+    <string name="sync_log_op">Operazione</string>
+    <string name="sync_log_detail_skipped">Saltato: %1$s</string>
     <string name="sync_log_upload">Caricato</string>
     <string name="sync_log_download">Scaricato</string>
     <string name="sync_log_verify">Verifica</string>
@@ -1885,6 +1887,8 @@
     <string name="sync_cat_cheats">Trucchi</string>
     <string name="sync_cat_plugins">Plugin dell\'editor di salvataggi</string>
     <string name="sync_cat_screenshots">Screenshot</string>
+    <string name="sync_first_title">Scegli cosa sincronizzare</string>
+    <string name="sync_first_message">Questa è la prima sincronizzazione con %1$s. Scegli cosa sincronizzare e tocca OK per avviare la sincronizzazione.</string>
     <string name="sync_log_rename">Ridenominazione seguita</string>
     <string name="sync_log_detail_nameconflict">Non rinominato: esiste già un file con il nuovo nome</string>
     <string name="sync_grace_title">Dati dei giochi rimossi</string>
@@ -1937,4 +1941,9 @@
     <string name="companion_source_imported">importato</string>
     <string name="companion_source_auto">scaricato automaticamente</string>
     <string name="companion_choice_done">Selezione del companion modificata</string>
+    <string name="sync_auto_summary_launch">Sincronizza all’avvio dell’app</string>
+    <string name="sync_auto_summary_game_end">Sincronizza quando esci da un gioco</string>
+    <string name="sync_auto_summary_both">Sincronizza all’avvio dell’app e quando esci da un gioco</string>
+    <string name="sync_log_clear_all">Cancella tutti i registri di sincronizzazione</string>
+    <string name="sync_log_clear_confirm">Cancellare i registri di sincronizzazione di tutte le destinazioni?</string>
 </resources>

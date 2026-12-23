@@ -953,7 +953,7 @@
     <string name="pg_scr_files_title">फ़ाइलें / फ़ोल्डर</string>
     <string name="pg_scr_files_summary">ROM फ़ोल्डर, BIOS, पैच, DAT</string>
     <string name="pg_scr_cloud_title">क्लाउड सिंक</string>
-    <string name="pg_scr_cloud_summary">Google Drive पर सेव, स्टेट और सेटिंग</string>
+    <string name="pg_scr_cloud_summary">Google Drive पर सेव, स्थिति, सेटिंग, चीट और प्लगइन</string>
     <string name="pg_cat_31591">ROM</string>
     <string name="pg_cat_cloud">Google Drive</string>
     <string name="pg_romFolder_title">ROM फ़ोल्डर</string>
@@ -1337,7 +1337,7 @@
     <string name="cloud_not_registered">यह ऐप अभी Google Cloud में पंजीकृत नहीं है, इसलिए Google Drive सिंक का उपयोग नहीं हो सकता। पहले Google Cloud Console में पैकेज नाम और हस्ताक्षर प्रमाणपत्र (SHA-1) पंजीकृत करना होगा।</string>
     <string name="cloud_not_registered_short">अभी Google Cloud में पंजीकृत नहीं है</string>
     <string name="pg_scr_nas_title">NAS सिंक</string>
-    <string name="pg_scr_nas_summary">NAS (LAN) पर सेव, स्टेट और सेटिंग</string>
+    <string name="pg_scr_nas_summary">NAS (LAN) पर सेव, स्थिति, सेटिंग, चीट और प्लगइन</string>
     <string name="pg_cat_nas">NAS (SMB)</string>
     <string name="nas_server_title">सर्वर</string>
     <string name="nas_path_title">शेयर नाम / फ़ोल्डर पथ</string>
@@ -1872,6 +1872,8 @@
     <string name="sync_log_filter_failed">असफल</string>
     <string name="sync_log_no_match">शर्तों से मेल खाने वाला कोई रिकॉर्ड नहीं है</string>
     <string name="sync_log_run">सिंक</string>
+    <string name="sync_log_op">कार्रवाई</string>
+    <string name="sync_log_detail_skipped">छोड़ा गया: %1$s</string>
     <string name="sync_log_upload">अपलोड हुआ</string>
     <string name="sync_log_download">डाउनलोड हुआ</string>
     <string name="sync_log_verify">सत्यापन</string>
@@ -1885,6 +1887,8 @@
     <string name="sync_cat_cheats">चीट</string>
     <string name="sync_cat_plugins">सेव एडिटर प्लगइन</string>
     <string name="sync_cat_screenshots">स्क्रीनशॉट</string>
+    <string name="sync_first_title">चुनें कि क्या सिंक करना है</string>
+    <string name="sync_first_message">यह %1$s के साथ पहला सिंक है। चुनें कि क्या सिंक करना है, फिर सिंक शुरू करने के लिए ठीक है पर टैप करें।</string>
     <string name="sync_log_rename">नाम बदलना लागू</string>
     <string name="sync_log_detail_nameconflict">नाम नहीं बदला: नए नाम की फ़ाइल पहले से है</string>
     <string name="sync_grace_title">हटाए गए गेम का डेटा</string>
@@ -1937,4 +1941,9 @@
     <string name="companion_source_imported">imported</string>
     <string name="companion_source_auto">auto-downloaded</string>
     <string name="companion_choice_done">Companion selection changed</string>
+    <string name="sync_auto_summary_launch">ऐप शुरू होने पर सिंक करें</string>
+    <string name="sync_auto_summary_game_end">गेम छोड़ने पर सिंक करें</string>
+    <string name="sync_auto_summary_both">ऐप शुरू होने पर और गेम छोड़ने पर सिंक करें</string>
+    <string name="sync_log_clear_all">सभी सिंक लॉग साफ़ करें</string>
+    <string name="sync_log_clear_confirm">सभी गंतव्यों के सिंक लॉग साफ़ करें?</string>
 </resources>

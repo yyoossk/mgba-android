@@ -980,7 +980,7 @@
     <string name="pg_scr_files_title">파일·폴더</string>
     <string name="pg_scr_files_summary">ROM 폴더·BIOS·패치·DAT</string>
     <string name="pg_scr_cloud_title">클라우드 동기화</string>
-    <string name="pg_scr_cloud_summary">Google 드라이브에 세이브, 스테이트, 설정 저장</string>
+    <string name="pg_scr_cloud_summary">Google 드라이브의 세이브, 상태, 설정, 치트 및 플러그인</string>
     <string name="pg_cat_31591">ROM</string>
     <string name="pg_cat_cloud">Google 드라이브</string>
     <string name="pg_romFolder_title">ROM 폴더</string>
@@ -1364,7 +1364,7 @@
     <string name="cloud_not_registered">이 앱은 아직 Google Cloud에 등록되어 있지 않아 Google 드라이브 동기화를 사용할 수 없습니다. 먼저 Google Cloud Console에서 패키지 이름과 서명 인증서(SHA-1)를 등록해야 합니다.</string>
     <string name="cloud_not_registered_short">아직 Google Cloud에 등록되어 있지 않습니다</string>
     <string name="pg_scr_nas_title">NAS 동기화</string>
-    <string name="pg_scr_nas_summary">NAS(LAN)에 세이브, 상태 및 설정 저장</string>
+    <string name="pg_scr_nas_summary">NAS(LAN)의 세이브, 상태, 설정, 치트 및 플러그인</string>
     <string name="pg_cat_nas">NAS (SMB)</string>
     <string name="nas_server_title">서버</string>
     <string name="nas_path_title">공유 이름/폴더 경로</string>
@@ -1897,6 +1897,8 @@
     <string name="sync_log_filter_failed">실패</string>
     <string name="sync_log_no_match">조건에 맞는 기록이 없습니다</string>
     <string name="sync_log_run">동기화</string>
+    <string name="sync_log_op">작업</string>
+    <string name="sync_log_detail_skipped">건너뜀: %1$s</string>
     <string name="sync_log_upload">업로드됨</string>
     <string name="sync_log_download">다운로드됨</string>
     <string name="sync_log_verify">검증</string>
@@ -1910,6 +1912,8 @@
     <string name="sync_cat_cheats">치트</string>
     <string name="sync_cat_plugins">세이브 편집기 플러그인</string>
     <string name="sync_cat_screenshots">스크린샷</string>
+    <string name="sync_first_title">동기화할 항목 선택</string>
+    <string name="sync_first_message">%1$s와(과)의 첫 동기화입니다. 동기화할 항목을 선택하고 확인을 누르면 동기화가 시작됩니다.</string>
     <string name="sync_log_rename">이름 변경을 따름</string>
     <string name="sync_log_detail_nameconflict">이름을 바꾸지 않음: 새 이름의 파일이 이미 있습니다</string>
     <string name="sync_grace_title">삭제한 게임의 데이터</string>
@@ -1962,4 +1966,9 @@
     <string name="companion_source_imported">가져옴</string>
     <string name="companion_source_auto">자동으로 받음</string>
     <string name="companion_choice_done">컴패니언 선택이 변경되었습니다</string>
+    <string name="sync_auto_summary_launch">앱 시작 시 동기화</string>
+    <string name="sync_auto_summary_game_end">게임을 종료할 때 동기화</string>
+    <string name="sync_auto_summary_both">앱 시작 시와 게임을 종료할 때 동기화</string>
+    <string name="sync_log_clear_all">모든 동기화 기록 지우기</string>
+    <string name="sync_log_clear_confirm">모든 동기화 대상의 동기화 기록을 지울까요?</string>
 </resources>

@@ -980,7 +980,7 @@
     <string name="pg_scr_files_title">ファイル・フォルダ</string>
     <string name="pg_scr_files_summary">ROM のフォルダ・BIOS・パッチ・DAT</string>
     <string name="pg_scr_cloud_title">クラウド同期</string>
-    <string name="pg_scr_cloud_summary">セーブ・ステート・設定を Google ドライブへ</string>
+    <string name="pg_scr_cloud_summary">セーブ・ステート・設定・チート・プラグインを Google ドライブへ</string>
     <string name="pg_cat_31591">ROM</string>
     <string name="pg_cat_cloud">Google ドライブ</string>
     <string name="pg_romFolder_title">ROM のフォルダ</string>
@@ -1364,7 +1364,7 @@
     <string name="cloud_not_registered">このアプリはまだ Google Cloud に登録されていないため、Google ドライブ同期は使えません。先に Google Cloud Console で、パッケージ名と署名証明書（SHA-1）の登録が必要です。</string>
     <string name="cloud_not_registered_short">Google Cloud への登録がまだです</string>
     <string name="pg_scr_nas_title">NAS 同期</string>
-    <string name="pg_scr_nas_summary">NAS（LAN）にセーブ・ステート・設定</string>
+    <string name="pg_scr_nas_summary">NAS（LAN）にセーブ・ステート・設定・チート・プラグイン</string>
     <string name="pg_cat_nas">NAS（SMB）</string>
     <string name="nas_server_title">サーバー</string>
     <string name="nas_path_title">共有名・フォルダパス</string>
@@ -1897,6 +1897,8 @@
     <string name="sync_log_filter_failed">失敗</string>
     <string name="sync_log_no_match">条件に合う記録がありません</string>
     <string name="sync_log_run">同期</string>
+    <string name="sync_log_op">操作</string>
+    <string name="sync_log_detail_skipped">見送り：%1$s</string>
     <string name="sync_log_upload">送信</string>
     <string name="sync_log_download">受信</string>
     <string name="sync_log_verify">照合</string>
@@ -1910,6 +1912,8 @@
     <string name="sync_cat_cheats">チート</string>
     <string name="sync_cat_plugins">セーブエディタのプラグイン</string>
     <string name="sync_cat_screenshots">スクリーンショット</string>
+    <string name="sync_first_title">同期するものを選んでください</string>
+    <string name="sync_first_message">%1$s との最初の同期です。同期するものを選んでください。OK をタップすると同期を始めます。</string>
     <string name="sync_log_rename">名前の付け替え</string>
     <string name="sync_log_detail_nameconflict">新しい名前のファイルが既にあるため付け替えませんでした</string>
     <string name="sync_grace_title">消したゲームのデータ</string>
@@ -1962,4 +1966,9 @@
     <string name="companion_source_imported">取り込み</string>
     <string name="companion_source_auto">自動取得</string>
     <string name="companion_choice_done">コンパニオンの選択を変えました</string>
+    <string name="sync_auto_summary_launch">アプリの起動時に同期します</string>
+    <string name="sync_auto_summary_game_end">ゲームを離れたときに同期します</string>
+    <string name="sync_auto_summary_both">アプリの起動時と、ゲームを離れたときに同期します</string>
+    <string name="sync_log_clear_all">同期の記録を全て消す</string>
+    <string name="sync_log_clear_confirm">全ての同期先の同期の記録を消します。よろしいですか？</string>
 </resources>

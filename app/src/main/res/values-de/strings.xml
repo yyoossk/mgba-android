@@ -953,7 +953,7 @@
     <string name="pg_scr_files_title">Dateien / Ordner</string>
     <string name="pg_scr_files_summary">ROM-Ordner, BIOS, Patches, DAT</string>
     <string name="pg_scr_cloud_title">Cloud-Synchronisierung</string>
-    <string name="pg_scr_cloud_summary">Spielstände, Zustände und Einstellungen auf Google Drive</string>
+    <string name="pg_scr_cloud_summary">Spielstände, Zustände, Einstellungen, Cheats und Plugins auf Google Drive</string>
     <string name="pg_cat_31591">ROM</string>
     <string name="pg_cat_cloud">Google Drive</string>
     <string name="pg_romFolder_title">ROM-Ordner</string>
@@ -1337,7 +1337,7 @@
     <string name="cloud_not_registered">Diese App ist noch nicht bei Google Cloud registriert, daher kann die Google Drive-Synchronisierung nicht verwendet werden. Paketname und Signaturzertifikat (SHA-1) müssen zuerst in der Google Cloud Console registriert werden.</string>
     <string name="cloud_not_registered_short">Noch nicht bei Google Cloud registriert</string>
     <string name="pg_scr_nas_title">NAS-Synchronisierung</string>
-    <string name="pg_scr_nas_summary">Spielstände, Zustände und Einstellungen auf einem NAS (LAN)</string>
+    <string name="pg_scr_nas_summary">Spielstände, Zustände, Einstellungen, Cheats und Plugins auf einem NAS (LAN)</string>
     <string name="pg_cat_nas">NAS (SMB)</string>
     <string name="nas_server_title">Server</string>
     <string name="nas_path_title">Freigabename / Ordnerpfad</string>
@@ -1872,6 +1872,8 @@
     <string name="sync_log_filter_failed">Fehlgeschlagen</string>
     <string name="sync_log_no_match">Keine Einträge entsprechen den Bedingungen</string>
     <string name="sync_log_run">Synchronisierung</string>
+    <string name="sync_log_op">Vorgang</string>
+    <string name="sync_log_detail_skipped">Übersprungen: %1$s</string>
     <string name="sync_log_upload">Hochgeladen</string>
     <string name="sync_log_download">Heruntergeladen</string>
     <string name="sync_log_verify">Prüfung</string>
@@ -1885,6 +1887,8 @@
     <string name="sync_cat_cheats">Cheats</string>
     <string name="sync_cat_plugins">Plugins des Spielstand-Editors</string>
     <string name="sync_cat_screenshots">Screenshots</string>
+    <string name="sync_first_title">Auswählen, was synchronisiert wird</string>
+    <string name="sync_first_message">Dies ist die erste Synchronisierung mit %1$s. Wählen Sie aus, was synchronisiert werden soll, und tippen Sie auf OK, um die Synchronisierung zu starten.</string>
     <string name="sync_log_rename">Umbenennung übernommen</string>
     <string name="sync_log_detail_nameconflict">Nicht umbenannt: Eine Datei mit dem neuen Namen existiert bereits</string>
     <string name="sync_grace_title">Daten entfernter Spiele</string>
@@ -1937,4 +1941,9 @@
     <string name="companion_source_imported">importiert</string>
     <string name="companion_source_auto">automatisch geladen</string>
     <string name="companion_choice_done">Companion-Auswahl geändert</string>
+    <string name="sync_auto_summary_launch">Beim Start der App synchronisieren</string>
+    <string name="sync_auto_summary_game_end">Synchronisieren, wenn ein Spiel verlassen wird</string>
+    <string name="sync_auto_summary_both">Beim Start der App und beim Verlassen eines Spiels synchronisieren</string>
+    <string name="sync_log_clear_all">Alle Synchronisierungsprotokolle löschen</string>
+    <string name="sync_log_clear_confirm">Die Synchronisierungsprotokolle für alle Ziele löschen?</string>
 </resources>

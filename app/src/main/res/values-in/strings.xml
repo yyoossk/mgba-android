@@ -953,7 +953,7 @@
     <string name="pg_scr_files_title">File / folder</string>
     <string name="pg_scr_files_summary">Folder ROM, BIOS, patch, DAT</string>
     <string name="pg_scr_cloud_title">Sinkronisasi cloud</string>
-    <string name="pg_scr_cloud_summary">Simpanan, state, dan setelan di Google Drive</string>
+    <string name="pg_scr_cloud_summary">Simpanan, status, pengaturan, cheat, dan plugin di Google Drive</string>
     <string name="pg_cat_31591">ROM</string>
     <string name="pg_cat_cloud">Google Drive</string>
     <string name="pg_romFolder_title">Folder ROM</string>
@@ -1337,7 +1337,7 @@
     <string name="cloud_not_registered">Aplikasi ini belum terdaftar di Google Cloud, jadi sinkronisasi Google Drive tidak dapat digunakan. Nama paket dan sertifikat penandatanganan (SHA-1) harus didaftarkan terlebih dahulu di Google Cloud Console.</string>
     <string name="cloud_not_registered_short">Belum terdaftar di Google Cloud</string>
     <string name="pg_scr_nas_title">Sinkronisasi NAS</string>
-    <string name="pg_scr_nas_summary">Simpanan, status, dan pengaturan di NAS (LAN)</string>
+    <string name="pg_scr_nas_summary">Simpanan, status, pengaturan, cheat, dan plugin di NAS (LAN)</string>
     <string name="pg_cat_nas">NAS (SMB)</string>
     <string name="nas_server_title">Server</string>
     <string name="nas_path_title">Nama berbagi / jalur folder</string>
@@ -1872,6 +1872,8 @@
     <string name="sync_log_filter_failed">Gagal</string>
     <string name="sync_log_no_match">Tidak ada catatan yang sesuai dengan kondisi</string>
     <string name="sync_log_run">Sinkronisasi</string>
+    <string name="sync_log_op">Operasi</string>
+    <string name="sync_log_detail_skipped">Dilewati: %1$s</string>
     <string name="sync_log_upload">Diunggah</string>
     <string name="sync_log_download">Diunduh</string>
     <string name="sync_log_verify">Verifikasi</string>
@@ -1885,6 +1887,8 @@
     <string name="sync_cat_cheats">Cheat</string>
     <string name="sync_cat_plugins">Plugin editor simpanan</string>
     <string name="sync_cat_screenshots">Tangkapan layar</string>
+    <string name="sync_first_title">Pilih yang akan disinkronkan</string>
+    <string name="sync_first_message">Ini adalah sinkronisasi pertama dengan %1$s. Pilih yang akan disinkronkan, lalu ketuk OK untuk memulai sinkronisasi.</string>
     <string name="sync_log_rename">Penggantian nama diikuti</string>
     <string name="sync_log_detail_nameconflict">Tidak diganti nama: berkas dengan nama baru sudah ada</string>
     <string name="sync_grace_title">Data game yang dihapus</string>
@@ -1937,4 +1941,9 @@
     <string name="companion_source_imported">imported</string>
     <string name="companion_source_auto">auto-downloaded</string>
     <string name="companion_choice_done">Companion selection changed</string>
+    <string name="sync_auto_summary_launch">Sinkronkan saat aplikasi dimulai</string>
+    <string name="sync_auto_summary_game_end">Sinkronkan saat meninggalkan permainan</string>
+    <string name="sync_auto_summary_both">Sinkronkan saat aplikasi dimulai dan saat meninggalkan permainan</string>
+    <string name="sync_log_clear_all">Hapus semua log sinkronisasi</string>
+    <string name="sync_log_clear_confirm">Hapus log sinkronisasi untuk semua tujuan?</string>
 </resources>

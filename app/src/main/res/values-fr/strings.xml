@@ -953,7 +953,7 @@
     <string name="pg_scr_files_title">Fichiers / dossiers</string>
     <string name="pg_scr_files_summary">Dossier des ROM, BIOS, patchs, DAT</string>
     <string name="pg_scr_cloud_title">Synchronisation cloud</string>
-    <string name="pg_scr_cloud_summary">Sauvegardes, états et réglages sur Google Drive</string>
+    <string name="pg_scr_cloud_summary">Sauvegardes, états, réglages, triches et extensions sur Google Drive</string>
     <string name="pg_cat_31591">ROM</string>
     <string name="pg_cat_cloud">Google Drive</string>
     <string name="pg_romFolder_title">Dossier des ROM</string>
@@ -1337,7 +1337,7 @@
     <string name="cloud_not_registered">Cette application n’est pas encore enregistrée dans Google Cloud, donc la synchronisation Google Drive ne peut pas être utilisée. Le nom du paquet et le certificat de signature (SHA-1) doivent d’abord être enregistrés dans Google Cloud Console.</string>
     <string name="cloud_not_registered_short">Pas encore enregistré dans Google Cloud</string>
     <string name="pg_scr_nas_title">Synchronisation NAS</string>
-    <string name="pg_scr_nas_summary">Sauvegardes, états et paramètres sur un NAS (LAN)</string>
+    <string name="pg_scr_nas_summary">Sauvegardes, états, réglages, triches et extensions sur un NAS (LAN)</string>
     <string name="pg_cat_nas">NAS (SMB)</string>
     <string name="nas_server_title">Serveur</string>
     <string name="nas_path_title">Nom du partage / chemin du dossier</string>
@@ -1872,6 +1872,8 @@
     <string name="sync_log_filter_failed">Échoué</string>
     <string name="sync_log_no_match">Aucun enregistrement ne correspond aux conditions</string>
     <string name="sync_log_run">Synchronisation</string>
+    <string name="sync_log_op">Opération</string>
+    <string name="sync_log_detail_skipped">Ignoré : %1$s</string>
     <string name="sync_log_upload">Envoyé</string>
     <string name="sync_log_download">Téléchargé</string>
     <string name="sync_log_verify">Vérification</string>
@@ -1885,6 +1887,8 @@
     <string name="sync_cat_cheats">Codes de triche</string>
     <string name="sync_cat_plugins">Extensions de l\'éditeur de sauvegardes</string>
     <string name="sync_cat_screenshots">Captures d\'écran</string>
+    <string name="sync_first_title">Choisir quoi synchroniser</string>
+    <string name="sync_first_message">Il s\'agit de la première synchronisation avec %1$s. Choisissez quoi synchroniser, puis touchez OK pour lancer la synchronisation.</string>
     <string name="sync_log_rename">Renommage suivi</string>
     <string name="sync_log_detail_nameconflict">Non renommé : un fichier portant le nouveau nom existe déjà</string>
     <string name="sync_grace_title">Données des jeux supprimés</string>
@@ -1937,4 +1941,9 @@
     <string name="companion_source_imported">importé</string>
     <string name="companion_source_auto">téléchargé automatiquement</string>
     <string name="companion_choice_done">Sélection du compagnon modifiée</string>
+    <string name="sync_auto_summary_launch">Synchroniser au démarrage de l’application</string>
+    <string name="sync_auto_summary_game_end">Synchroniser lorsque vous quittez un jeu</string>
+    <string name="sync_auto_summary_both">Synchroniser au démarrage de l’application et lorsque vous quittez un jeu</string>
+    <string name="sync_log_clear_all">Effacer tous les journaux de synchronisation</string>
+    <string name="sync_log_clear_confirm">Effacer les journaux de synchronisation de toutes les destinations ?</string>
 </resources>
