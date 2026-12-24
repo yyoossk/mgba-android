@@ -947,7 +947,7 @@ class MainActivity : AppCompatActivity() {
 
         // ファイルマネージャーなどから「開く」で渡されたとき
         handleViewIntent(intent)
-        window.decorView.post { startupChecks() }
+        window.decorView.post { consentGate() }
     }
 
     /*
@@ -960,6 +960,33 @@ class MainActivity : AppCompatActivity() {
      */
     private var startupPending = true
     private val startupPerms = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { startupSpecial() }
+
+    /*
+     * v1.0.52：初回起動の承諾ページの門番。承諾の記録が無い間は、権限を
+     * 求める流れ（startupChecks）の前に承諾ページ（ConsentActivity）を出し、
+     * 同意されたときだけ続きへ進む。同意されなければアプリを閉じる
+     * （記録は残らないので、次の起動でもページが出る）。記録がある場合は
+     * 今までどおり startupChecks へ直行する。
+     */
+    private val consentLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) onConsentPassed() else finish()
+    }
+    /** 承諾待ちの間に届いた「開く」インテント（承諾後に処理する） */
+    private var pendingViewIntent: Intent? = null
+
+    private fun consentGate() {
+        if (isFinishing) return
+        if (ConsentStore.isAccepted(this)) { startupChecks(); return }
+        runCatching { consentLauncher.launch(ConsentActivity.intent(this)) }
+    }
+
+    /** 承諾された：留めていたインテントを処理してから、権限を求める流れに入る */
+    private fun onConsentPassed() {
+        val pending = pendingViewIntent
+        pendingViewIntent = null
+        if (pending != null) handleViewIntent(pending)
+        startupChecks()
+    }
     /** 特別な許可の設定画面から戻ってきたとき（どちら用でも、進み具合の続きから再開する） */
     private val startupSpecialResult = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { startupSpecial() }
 
@@ -1070,6 +1097,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleViewIntent(intent: Intent?) {
+        // 承諾の記録が無い間は処理せず留める（承諾されたら onConsentPassed が処理する）
+        if (intent != null && !ConsentStore.isAccepted(this)) { pendingViewIntent = intent; return }
         if (intent?.action == GameShortcuts.ACTION_PLAY) {
             // ホーム画面のショートカットから
             val name = intent.getStringExtra(GameShortcuts.EXTRA_ROM_NAME) ?: return
