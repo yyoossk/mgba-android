@@ -1150,9 +1150,30 @@ class MainActivity : AppCompatActivity() {
      * 画面を離れる onPause で印を落とす（起動が移り切った・別画面へ移った、のどちらでも）。
      */
     private var launchInFlight = false
+        set(value) {
+            field = value
+            // ダウンロード中の表示（ArtDownloadUi）も、起動の途中は出さない
+            // （移る途中でライブラリが一瞬前面に戻り、走っている取得の表示が
+            // 一瞬見えていた。この印と同じ範囲で門番を掛ける）
+            ArtDownloadUi.setLaunchHold(value)
+        }
 
     override fun onResume() {
         super.onResume()
+        // 起動直後のダウンロード表示の門番（ArtDownloadUi）は、最初の画面が
+        // 表示されたら外す。棚のときは、棚を開いて前面が移る onPause で外す
+        // （棚は別プロセスで動くため、そちら側からは検知できない）。
+        // ライブラリ自身が最初の画面のときは、この画面の最初の描画の直前に外す
+        // （描画より前に外すと、無地の地の上に表示だけが一瞬出てしまう）
+        if (!cart3dMode() && ArtDownloadUi.isStartupHeld()) {
+            window.decorView.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    window.decorView.viewTreeObserver.removeOnPreDrawListener(this)
+                    ArtDownloadUi.releaseStartupHold()
+                    return true
+                }
+            })
+        }
         showUserDataMovedNotice() // 起動時の移動が終わった直後にも拾えるように（控えが無ければ何もしない）
         syncIntervalHandler.removeCallbacks(syncIntervalTick)
         syncIntervalHandler.postDelayed(syncIntervalTick, 60_000L)
@@ -1212,6 +1233,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         launchInFlight = false // 起動は移り切った（または別画面へ移った）。次の前面化ではお知らせを出してよい
+        // 棚が前面に移るための離脱（棚を開いた直後の onPause）なら、それが最初の
+        // 画面の表示なので、起動直後のダウンロード表示の門番を外す。棚は別プロセス
+        // （:cart3d）で動くため、ArtDownloadUi の前面の追跡（このプロセスの画面しか
+        // 拾えない）では棚の表示を検知できない。ここで外す
+        if (cart3dOpen) ArtDownloadUi.releaseStartupHold()
         syncIntervalHandler.removeCallbacks(syncIntervalTick) // 間隔の同期は前面にいる間だけ（項目23）
         Updater.removeCheckListener(panelCheckListener)
         SyncProgress.removeListener(panelSyncListener)
@@ -1406,6 +1432,7 @@ class MainActivity : AppCompatActivity() {
 
     /** ゲームの画面（EmulatorActivity）を開く入口。開くときにライブラリのパネルを閉じ、ゲーム中のパネルへ引き継ぐ */
     private fun startEmulator(intent: Intent) {
+        launchInFlight = true // 起動の入口：ここを通る間は、同期のお知らせもダウンロード中の表示も出さない（onPause で落ちる）
         dismissLibraryPanel()
         startActivity(intent)
     }

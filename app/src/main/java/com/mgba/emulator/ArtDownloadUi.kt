@@ -23,6 +23,12 @@ import java.lang.ref.WeakReference
  * 画面の作り直し（回転など）で画面が替わっても、前面の追跡（Updater と同じ形）で
  * 新しい画面へ出し直す。閉じた後のダイアログには触らない（確認と操作は画面の
  * スレッドで行う）。
+ *
+ * ただし2つの場面では出さない（取得自体は止めない）。アプリの起動直後で、
+ * 最初の画面（棚、またはライブラリの画面自身）がまだ表示されていない間と、
+ * ゲームを選んで起動する場面（エミュレーターの画面へ移り切るまで）。
+ * どちらの場面でも、ライブラリの画面が素の地のまま前面に出るため、その上に
+ * 「ダウンロード中」だけが一瞬出て、変なページのように見えていた
  */
 object ArtDownloadUi {
 
@@ -31,6 +37,23 @@ object ArtDownloadUi {
 
     /** 走っている取得の件数（裏のスレッドから begin / end される） */
     private var active = 0
+
+    /**
+     * 起動直後の門番。プロセスが始まったときは掛かっていて、最初の画面
+     * （3D の棚、またはライブラリの画面自身）が表示されたら外れる（戻らない）。
+     * 掛かっている間は、取得が走っていてもポップアップは出さない
+     * （起動直後は、棚が開く前にライブラリの無地の地の上に「ダウンロード中」だけが
+     * 一瞬出て、変なページのように見えていた。取得自体は止めない）
+     */
+    @Volatile private var startupHold = true
+
+    /**
+     * ゲームの起動中の門番。ゲームを選んでから、エミュレーターの画面へ移り切る
+     * までの間は出さない（MainActivity の launchInFlight と連動する。
+     * 移る途中でライブラリが一瞬前面に戻り、そのときに走っている取得の
+     * ポップアップが一瞬見えていた）
+     */
+    @Volatile private var launchHold = false
 
     /** いま前面（RESUMED）にある画面 */
     @Volatile private var front: WeakReference<Activity>? = null
@@ -66,6 +89,36 @@ object ArtDownloadUi {
     /** 走っている取得があるか（確認用） */
     fun isActive(): Boolean = synchronized(lock) { active > 0 }
 
+    /**
+     * 最初の画面が表示されたときに、起動直後の門番を外す（外れたら戻らない）。
+     * 呼ばれるのは MainActivity からで、きっかけは2つ: ライブラリ自身が最初の
+     * 画面のときは最初の描画の直前、棚が最初の画面のときは棚を開いて前面が
+     * 棚へ移る onPause（棚は別プロセスで動くため、前面の追跡では検知できない）。
+     * まだ取得が走っていれば、その時点で従来どおり出す
+     */
+    fun releaseStartupHold() {
+        if (!startupHold) return
+        startupHold = false
+        main.post { refresh() }
+    }
+
+    /** 起動直後の門番が掛かっているか（確認用） */
+    fun isStartupHeld(): Boolean = startupHold
+
+    /**
+     * ゲームの起動中の門番を掛ける・外す（MainActivity の起動の印から呼ばれる）。
+     * 掛けたときは、出ているポップアップも閉じる（移る途中で見えないように）。
+     * 外したときに、まだ取得が走っていて前面が出せる画面なら、従来どおり出し直す
+     */
+    fun setLaunchHold(held: Boolean) {
+        if (launchHold == held) return
+        launchHold = held
+        main.post { refresh() }
+    }
+
+    /** ゲームの起動中の門番が掛かっているか（確認用） */
+    fun isLaunchHeld(): Boolean = launchHold
+
     /** 走っている取得の件数（確認用） */
     fun activeCount(): Int = synchronized(lock) { active }
 
@@ -82,6 +135,9 @@ object ArtDownloadUi {
         }
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(a: Activity) {
+                // 棚（CartMenuActivity）は別プロセス（:cart3d）で動くため、ここには
+                // 現れない。棚が最初の画面のときの門番の解除は、棚を開いた
+                // MainActivity の onPause 側で行う（そちらのコメント参照）
                 front = WeakReference(a)
                 refresh()
             }
@@ -111,6 +167,13 @@ object ArtDownloadUi {
      * 別の画面に出ていたら閉じて移す
      */
     private fun refresh() {
+        // 起動直後（最初の画面が出るまで）と、ゲームの起動中は出さない。
+        // 取得自体は止めず、出ているものも閉じておく（門番が外れたときに、
+        // まだ走っていれば出し直す）
+        if (startupHold || launchHold) {
+            dismiss()
+            return
+        }
         if (!isActive()) {
             dismiss()
             return
