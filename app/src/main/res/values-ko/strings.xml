@@ -494,6 +494,8 @@
     <string name="backup_exported">%1$d개의 파일을 내보냈습니다</string>
     <string name="backup_imported">%1$d개의 파일을 복원했습니다</string>
     <string name="backup_failed">잘 되지 않았습니다</string>
+    <string name="backup_import_partial_limit">용량 제한(512MB)에 도달해 중단했습니다. %1$d개 파일을 복원했지만 나머지는 복원되지 않았습니다. 복원 전의 파일은 backups 폴더에 남아 있습니다.</string>
+    <string name="backup_import_partial_error">중간에 문제가 발생했습니다. %1$d개 파일은 이미 복원되었습니다. 복원 전의 파일은 backups 폴더에 남아 있습니다.</string>
     <string name="menu_cheevos">업적(RetroAchievements)</string>
     <string name="menu_cheevos_hardcore">업적(RetroAchievements·하드코어)</string>
     <string name="ra_not_loaded">이 게임의 업적이 아직 로드되지 않았습니다(로그인되지 않았거나 RetroAchievements에 등록되지 않은 ROM입니다)</string>
@@ -1829,7 +1831,7 @@
     <string name="pg_libraryStyle_title">게임 목록 스타일</string>
     <string name="pg_resetAll_summary">게임, 세이브, 치트, RetroAchievements 로그인은 유지됩니다</string>
     <string name="pg_resetAll_title">모든 설정 초기화</string>
-    <string name="reset_confirm_msg">모든 설정이 기본값으로 돌아갑니다. 게임, 세이브, 상태 저장, 치트, 게임별 설정, RetroAchievements 로그인은 바뀌지 않습니다. 되돌릴 수 없습니다.</string>
+    <string name="reset_confirm_msg">모든 설정이 기본값으로 돌아갑니다. 게임, 세이브, 상태 저장, 치트, 게임별 설정, RetroAchievements 로그인, 동기화 계정 연결은 바뀌지 않습니다. 되돌릴 수 없습니다.</string>
     <string name="reset_confirm_title">모든 설정을 초기화할까요?</string>
     <string name="reset_do">초기화</string>
     <string name="reset_done">설정을 기본값으로 초기화했습니다</string>

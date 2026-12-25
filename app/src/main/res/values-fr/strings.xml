@@ -473,6 +473,8 @@
     <string name="backup_exported">%1$d fichier(s) exporté(s)</string>
     <string name="backup_imported">%1$d fichier(s) restauré(s)</string>
     <string name="backup_failed">Une erreur s\'est produite</string>
+    <string name="backup_import_partial_limit">Arrêt à la limite de taille (512 Mo). %1$d fichier(s) restauré(s) ; le reste ne l’a pas été. Vos fichiers précédents sont conservés dans le dossier backups.</string>
+    <string name="backup_import_partial_error">Une erreur s’est produite en cours de route. %1$d fichier(s) avaient déjà été restaurés. Vos fichiers précédents sont conservés dans le dossier backups.</string>
     <string name="menu_cheevos">Succès (RetroAchievements)</string>
     <string name="menu_cheevos_hardcore">Succès (RetroAchievements, Hardcore)</string>
     <string name="ra_not_loaded">Les succès de ce jeu ne sont pas encore chargés (non connecté, ou ROM non enregistrée sur RetroAchievements)</string>
@@ -1802,7 +1804,7 @@
     <string name="pg_libraryStyle_title">Style de la liste des jeux</string>
     <string name="pg_resetAll_summary">Vos jeux, sauvegardes, codes de triche et votre connexion RetroAchievements sont conservés</string>
     <string name="pg_resetAll_title">Réinitialiser tous les paramètres</string>
-    <string name="reset_confirm_msg">Tous les paramètres reviennent à leurs valeurs par défaut. Les jeux, sauvegardes, états sauvegardés, codes de triche, paramètres par jeu et la connexion RetroAchievements ne sont pas modifiés. Action irréversible.</string>
+    <string name="reset_confirm_msg">Tous les paramètres reviennent à leurs valeurs par défaut. Les jeux, sauvegardes, états sauvegardés, codes de triche, paramètres par jeu, la connexion RetroAchievements et les liaisons de comptes de synchronisation ne sont pas modifiés. Action irréversible.</string>
     <string name="reset_confirm_title">Réinitialiser tous les paramètres ?</string>
     <string name="reset_do">Réinitialiser</string>
     <string name="reset_done">Les paramètres ont été réinitialisés</string>

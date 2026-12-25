@@ -473,6 +473,8 @@
     <string name="backup_exported">Експортовано файлів: %1$d</string>
     <string name="backup_imported">Відновлено файлів: %1$d</string>
     <string name="backup_failed">Щось пішло не так</string>
+    <string name="backup_import_partial_limit">Зупинено на межі розміру (512 МБ). Відновлено файлів: %1$d; решту не відновлено. Попередні файли збережено в папці backups.</string>
+    <string name="backup_import_partial_error">Під час відновлення сталася помилка. Файлів уже було відновлено: %1$d. Попередні файли збережено в папці backups.</string>
     <string name="menu_cheevos">Досягнення (RetroAchievements)</string>
     <string name="menu_cheevos_hardcore">Досягнення (RetroAchievements, Hardcore)</string>
     <string name="ra_not_loaded">Досягнення для цієї гри ще не завантажено (вхід не виконано або ROM не зареєстрований у RetroAchievements)</string>
@@ -1802,7 +1804,7 @@
     <string name="pg_libraryStyle_title">Вигляд списку ігор</string>
     <string name="pg_resetAll_summary">Ваші ігри, збереження, чити й вхід до RetroAchievements зберігаються</string>
     <string name="pg_resetAll_title">Скинути всі налаштування</string>
-    <string name="reset_confirm_msg">Усі налаштування повернуться до типових. Ігри, збереження, збережені стани, чити, налаштування окремих ігор і вхід до RetroAchievements не зміняться. Цю дію не можна скасувати.</string>
+    <string name="reset_confirm_msg">Усі налаштування повернуться до типових. Ігри, збереження, збережені стани, чити, налаштування окремих ігор, вхід до RetroAchievements і прив\'язки облікових записів синхронізації не зміняться. Цю дію не можна скасувати.</string>
     <string name="reset_confirm_title">Скинути всі налаштування?</string>
     <string name="reset_do">Скинути</string>
     <string name="reset_done">Налаштування скинуто</string>

@@ -494,6 +494,8 @@
     <string name="backup_exported">已导出 %1$d 个文件</string>
     <string name="backup_imported">已恢复 %1$d 个文件</string>
     <string name="backup_failed">操作失败</string>
+    <string name="backup_import_partial_limit">已达到大小上限（512 MB）而停止。已还原 %1$d 个文件；其余文件未还原。还原前的文件保留在 backups 文件夹中。</string>
+    <string name="backup_import_partial_error">中途出现问题。已还原 %1$d 个文件。还原前的文件保留在 backups 文件夹中。</string>
     <string name="menu_cheevos">成就（RetroAchievements）</string>
     <string name="menu_cheevos_hardcore">成就（RetroAchievements・硬核）</string>
     <string name="ra_not_loaded">尚未读取此游戏的成就（未登录，或该 ROM 未在 RetroAchievements 登记）</string>
@@ -1829,7 +1831,7 @@
     <string name="pg_libraryStyle_title">游戏列表样式</string>
     <string name="pg_resetAll_summary">会保留你的游戏、存档、金手指和 RetroAchievements 登录</string>
     <string name="pg_resetAll_title">重置所有设置</string>
-    <string name="reset_confirm_msg">所有设置都将恢复为默认值。游戏、存档、即时存档、金手指、单个游戏的设置和 RetroAchievements 登录不会改变。此操作无法撤销。</string>
+    <string name="reset_confirm_msg">所有设置都将恢复为默认值。游戏、存档、即时存档、金手指、单个游戏的设置、RetroAchievements 登录和同步账户关联不会改变。此操作无法撤销。</string>
     <string name="reset_confirm_title">要重置所有设置吗？</string>
     <string name="reset_do">重置</string>
     <string name="reset_done">设置已恢复为默认值</string>

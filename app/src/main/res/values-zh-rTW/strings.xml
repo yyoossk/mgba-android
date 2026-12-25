@@ -494,6 +494,8 @@
     <string name="backup_exported">已匯出 %1$d 個檔案</string>
     <string name="backup_imported">已還原 %1$d 個檔案</string>
     <string name="backup_failed">操作失敗</string>
+    <string name="backup_import_partial_limit">已達到大小上限（512 MB）而停止。已還原 %1$d 個檔案；其餘檔案未還原。還原前的檔案保留在 backups 資料夾中。</string>
+    <string name="backup_import_partial_error">中途出現問題。已還原 %1$d 個檔案。還原前的檔案保留在 backups 資料夾中。</string>
     <string name="menu_cheevos">成就（RetroAchievements）</string>
     <string name="menu_cheevos_hardcore">成就（RetroAchievements・硬核）</string>
     <string name="ra_not_loaded">尚未載入此遊戲的成就（可能未登入，或是未在 RetroAchievements 註冊的 ROM）</string>
@@ -1830,7 +1832,7 @@
     <string name="pg_libraryStyle_title">遊戲清單樣式</string>
     <string name="pg_resetAll_summary">會保留你的遊戲、存檔、作弊碼和 RetroAchievements 登入</string>
     <string name="pg_resetAll_title">重設所有設定</string>
-    <string name="reset_confirm_msg">所有設定都會恢復為預設值。遊戲、存檔、即時存檔、作弊碼、個別遊戲的設定和 RetroAchievements 登入不會改變。此操作無法復原。</string>
+    <string name="reset_confirm_msg">所有設定都會恢復為預設值。遊戲、存檔、即時存檔、作弊碼、個別遊戲的設定、RetroAchievements 登入和同步帳戶連結不會改變。此操作無法復原。</string>
     <string name="reset_confirm_title">要重設所有設定嗎？</string>
     <string name="reset_do">重設</string>
     <string name="reset_done">設定已恢復為預設值</string>

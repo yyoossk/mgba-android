@@ -473,6 +473,8 @@
     <string name="backup_exported">Đã xuất %1$d tệp</string>
     <string name="backup_imported">Đã khôi phục %1$d tệp</string>
     <string name="backup_failed">Đã xảy ra lỗi</string>
+    <string name="backup_import_partial_limit">Đã dừng ở giới hạn dung lượng (512 MB). Đã khôi phục %1$d tệp; phần còn lại chưa được khôi phục. Các tệp trước đó của bạn được giữ trong thư mục backups.</string>
+    <string name="backup_import_partial_error">Đã xảy ra lỗi giữa chừng. %1$d tệp đã được khôi phục. Các tệp trước đó của bạn được giữ trong thư mục backups.</string>
     <string name="menu_cheevos">Thành tích (RetroAchievements)</string>
     <string name="menu_cheevos_hardcore">Thành tích (RetroAchievements, Hardcore)</string>
     <string name="ra_not_loaded">Chưa tải thành tích cho game này (chưa đăng nhập, hoặc ROM chưa được đăng ký trên RetroAchievements)</string>
@@ -1802,7 +1804,7 @@
     <string name="pg_libraryStyle_title">Kiểu danh sách trò chơi</string>
     <string name="pg_resetAll_summary">Trò chơi, dữ liệu lưu, mã gian lận và đăng nhập RetroAchievements của bạn được giữ nguyên</string>
     <string name="pg_resetAll_title">Đặt lại tất cả cài đặt</string>
-    <string name="reset_confirm_msg">Tất cả cài đặt trở về mặc định. Trò chơi, dữ liệu lưu, trạng thái lưu, mã gian lận, cài đặt riêng từng trò chơi và đăng nhập RetroAchievements không thay đổi. Không thể hoàn tác.</string>
+    <string name="reset_confirm_msg">Tất cả cài đặt trở về mặc định. Trò chơi, dữ liệu lưu, trạng thái lưu, mã gian lận, cài đặt riêng từng trò chơi, đăng nhập RetroAchievements và liên kết tài khoản đồng bộ không thay đổi. Không thể hoàn tác.</string>
     <string name="reset_confirm_title">Đặt lại tất cả cài đặt?</string>
     <string name="reset_do">Đặt lại</string>
     <string name="reset_done">Đã đặt lại cài đặt về mặc định</string>
