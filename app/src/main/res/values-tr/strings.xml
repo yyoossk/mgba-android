@@ -473,6 +473,8 @@
     <string name="backup_exported">%1$d dosya dışa aktarıldı</string>
     <string name="backup_imported">%1$d dosya geri yüklendi</string>
     <string name="backup_failed">Bir sorun oluştu</string>
+    <string name="backup_import_partial_limit">Boyut sınırında (512 MB) durdu. %1$d dosya geri yüklendi; geri kalanı yüklenmedi. Önceki dosyalarınız backups klasöründe saklanır.</string>
+    <string name="backup_import_partial_error">İşlem sırasında bir sorun oluştu. %1$d dosya zaten geri yüklenmişti. Önceki dosyalarınız backups klasöründe saklanır.</string>
     <string name="menu_cheevos">Başarımlar (RetroAchievements)</string>
     <string name="menu_cheevos_hardcore">Başarımlar (RetroAchievements, Hardcore)</string>
     <string name="ra_not_loaded">Bu oyunun başarımları henüz yüklenmedi (giriş yapılmadı veya ROM RetroAchievements\'ta kayıtlı değil)</string>
@@ -1802,7 +1804,7 @@
     <string name="pg_libraryStyle_title">Oyun listesi görünümü</string>
     <string name="pg_resetAll_summary">Oyunlarınız, kayıtlarınız, hileleriniz ve RetroAchievements girişiniz korunur</string>
     <string name="pg_resetAll_title">Tüm ayarları sıfırla</string>
-    <string name="reset_confirm_msg">Tüm ayarlar varsayılana döner. Oyunlar, kayıtlar, durum kayıtları, hileler, oyuna özel ayarlar ve RetroAchievements girişi değişmez. Bu işlem geri alınamaz.</string>
+    <string name="reset_confirm_msg">Tüm ayarlar varsayılana döner. Oyunlar, kayıtlar, durum kayıtları, hileler, oyuna özel ayarlar, RetroAchievements girişi ve senkronizasyon hesabı bağlantıları değişmez. Bu işlem geri alınamaz.</string>
     <string name="reset_confirm_title">Tüm ayarlar sıfırlansın mı?</string>
     <string name="reset_do">Sıfırla</string>
     <string name="reset_done">Ayarlar varsayılana sıfırlandı</string>

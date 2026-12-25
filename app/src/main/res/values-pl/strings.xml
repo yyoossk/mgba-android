@@ -473,6 +473,8 @@
     <string name="backup_exported">Wyeksportowano pliki: %1$d</string>
     <string name="backup_imported">Przywrócono pliki: %1$d</string>
     <string name="backup_failed">Coś poszło nie tak</string>
+    <string name="backup_import_partial_limit">Zatrzymano na limicie rozmiaru (512 MB). Przywrócono %1$d plik(i); reszta nie została przywrócona. Poprzednie pliki pozostają w folderze backups.</string>
+    <string name="backup_import_partial_error">Coś poszło nie tak w trakcie. %1$d plik(i) zostało już przywróconych. Poprzednie pliki pozostają w folderze backups.</string>
     <string name="menu_cheevos">Osiągnięcia (RetroAchievements)</string>
     <string name="menu_cheevos_hardcore">Osiągnięcia (RetroAchievements, Hardcore)</string>
     <string name="ra_not_loaded">Osiągnięcia dla tej gry nie są jeszcze wczytane (brak logowania lub ROM nie jest zarejestrowany w RetroAchievements)</string>
@@ -1802,7 +1804,7 @@
     <string name="pg_libraryStyle_title">Wygląd listy gier</string>
     <string name="pg_resetAll_summary">Twoje gry, zapisy, kody i logowanie do RetroAchievements zostaną zachowane</string>
     <string name="pg_resetAll_title">Przywróć wszystkie ustawienia</string>
-    <string name="reset_confirm_msg">Wszystkie ustawienia wrócą do domyślnych. Gry, zapisy, stany zapisu, kody, ustawienia poszczególnych gier i logowanie do RetroAchievements nie zostaną zmienione. Tego nie można cofnąć.</string>
+    <string name="reset_confirm_msg">Wszystkie ustawienia wrócą do domyślnych. Gry, zapisy, stany zapisu, kody, ustawienia poszczególnych gier, logowanie do RetroAchievements i powiązania kont synchronizacji nie zostaną zmienione. Tego nie można cofnąć.</string>
     <string name="reset_confirm_title">Przywrócić wszystkie ustawienia?</string>
     <string name="reset_do">Przywróć</string>
     <string name="reset_done">Przywrócono ustawienia domyślne</string>

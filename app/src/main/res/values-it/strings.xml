@@ -473,6 +473,8 @@
     <string name="backup_exported">Esportati %1$d file</string>
     <string name="backup_imported">Ripristinati %1$d file</string>
     <string name="backup_failed">Si è verificato un errore</string>
+    <string name="backup_import_partial_limit">Interrotto al limite di dimensione (512 MB). %1$d file ripristinati; il resto non è stato ripristinato. I file precedenti sono conservati nella cartella backups.</string>
+    <string name="backup_import_partial_error">Qualcosa è andato storto durante l’operazione. %1$d file erano già stati ripristinati. I file precedenti sono conservati nella cartella backups.</string>
     <string name="menu_cheevos">Obiettivi (RetroAchievements)</string>
     <string name="menu_cheevos_hardcore">Obiettivi (RetroAchievements, Hardcore)</string>
     <string name="ra_not_loaded">Gli obiettivi di questo gioco non sono ancora caricati (accesso non effettuato, o ROM non registrata su RetroAchievements)</string>
@@ -1802,7 +1804,7 @@
     <string name="pg_libraryStyle_title">Stile dell’elenco giochi</string>
     <string name="pg_resetAll_summary">Giochi, salvataggi, trucchi e accesso a RetroAchievements vengono mantenuti</string>
     <string name="pg_resetAll_title">Ripristina tutte le impostazioni</string>
-    <string name="reset_confirm_msg">Tutte le impostazioni tornano ai valori predefiniti. Giochi, salvataggi, stati salvati, trucchi, impostazioni per gioco e accesso a RetroAchievements non cambiano. Non si può annullare.</string>
+    <string name="reset_confirm_msg">Tutte le impostazioni tornano ai valori predefiniti. Giochi, salvataggi, stati salvati, trucchi, impostazioni per gioco, l\'accesso a RetroAchievements e i collegamenti degli account di sincronizzazione non cambiano. Non si può annullare.</string>
     <string name="reset_confirm_title">Ripristinare tutte le impostazioni?</string>
     <string name="reset_do">Ripristina</string>
     <string name="reset_done">Le impostazioni sono state ripristinate</string>

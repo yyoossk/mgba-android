@@ -473,6 +473,8 @@
     <string name="backup_exported">%1$d arquivo(s) exportado(s)</string>
     <string name="backup_imported">%1$d arquivo(s) restaurado(s)</string>
     <string name="backup_failed">Algo deu errado</string>
+    <string name="backup_import_partial_limit">Parou no limite de tamanho (512 MB). %1$d arquivo(s) restaurado(s); o restante não foi restaurado. Seus arquivos anteriores ficam guardados na pasta backups.</string>
+    <string name="backup_import_partial_error">Algo deu errado no meio do processo. %1$d arquivo(s) já tinham sido restaurados. Seus arquivos anteriores ficam guardados na pasta backups.</string>
     <string name="menu_cheevos">Conquistas (RetroAchievements)</string>
     <string name="menu_cheevos_hardcore">Conquistas (RetroAchievements, Hardcore)</string>
     <string name="ra_not_loaded">As conquistas deste jogo ainda não foram carregadas (sem login ou a ROM não está registrada no RetroAchievements)</string>
@@ -1802,7 +1804,7 @@
     <string name="pg_libraryStyle_title">Estilo da lista de jogos</string>
     <string name="pg_resetAll_summary">Seus jogos, saves, trapaças e o login do RetroAchievements são mantidos</string>
     <string name="pg_resetAll_title">Restaurar todas as configurações</string>
-    <string name="reset_confirm_msg">Todas as configurações voltam ao padrão. Jogos, saves, estados salvos, trapaças, configurações por jogo e o login do RetroAchievements não são alterados. Isso não pode ser desfeito.</string>
+    <string name="reset_confirm_msg">Todas as configurações voltam ao padrão. Jogos, saves, estados salvos, trapaças, configurações por jogo, o login do RetroAchievements e os vínculos de contas de sincronização não são alterados. Isso não pode ser desfeito.</string>
     <string name="reset_confirm_title">Restaurar todas as configurações?</string>
     <string name="reset_do">Restaurar</string>
     <string name="reset_done">As configurações foram restauradas</string>

@@ -473,6 +473,8 @@
     <string name="backup_exported">%1$d Datei(en) exportiert</string>
     <string name="backup_imported">%1$d Datei(en) wiederhergestellt</string>
     <string name="backup_failed">Etwas ist schiefgelaufen</string>
+    <string name="backup_import_partial_limit">Wegen des Größenlimits (512 MB) angehalten. %1$d Datei(en) wiederhergestellt; der Rest wurde nicht wiederhergestellt. Ihre vorherigen Dateien bleiben im Ordner backups erhalten.</string>
+    <string name="backup_import_partial_error">Unterwegs ist etwas schiefgelaufen. %1$d Datei(en) waren bereits wiederhergestellt. Ihre vorherigen Dateien bleiben im Ordner backups erhalten.</string>
     <string name="menu_cheevos">Erfolge (RetroAchievements)</string>
     <string name="menu_cheevos_hardcore">Erfolge (RetroAchievements, Hardcore)</string>
     <string name="ra_not_loaded">Erfolge für dieses Spiel sind noch nicht geladen (nicht angemeldet oder ROM nicht bei RetroAchievements registriert)</string>
@@ -1802,7 +1804,7 @@
     <string name="pg_libraryStyle_title">Darstellung der Spieleliste</string>
     <string name="pg_resetAll_summary">Deine Spiele, Spielstände, Cheats und die RetroAchievements-Anmeldung bleiben erhalten</string>
     <string name="pg_resetAll_title">Alle Einstellungen zurücksetzen</string>
-    <string name="reset_confirm_msg">Alle Einstellungen werden auf die Standardwerte zurückgesetzt. Spiele, Spielstände, Savestates, Cheats, Einstellungen pro Spiel und die RetroAchievements-Anmeldung bleiben unverändert. Dies kann nicht rückgängig gemacht werden.</string>
+    <string name="reset_confirm_msg">Alle Einstellungen werden auf die Standardwerte zurückgesetzt. Spiele, Spielstände, Savestates, Cheats, Einstellungen pro Spiel, die RetroAchievements-Anmeldung und die Verknüpfungen der Synchronisierungskonten bleiben unverändert. Dies kann nicht rückgängig gemacht werden.</string>
     <string name="reset_confirm_title">Alle Einstellungen zurücksetzen?</string>
     <string name="reset_do">Zurücksetzen</string>
     <string name="reset_done">Die Einstellungen wurden zurückgesetzt</string>

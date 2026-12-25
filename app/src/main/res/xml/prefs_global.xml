@@ -230,7 +230,7 @@
         <PreferenceCategory app:title="@string/pg_cat_cloud">
             <Preference app:key="cloudSyncNow" app:title="@string/cloud_now_title" />
             <Preference app:key="cloudAccount" app:title="@string/cloud_account_title" />
-            <Preference app:key="cloudStatus" app:title="@string/nas_status_title" />
+            <Preference app:key="cloudStatus" app:title="@string/nas_status_title" app:selectable="false" />
             <Preference app:key="cloudTest" app:title="@string/sync_test_title" />
             <Preference app:key="cloudAccountSwitch" app:title="@string/sync_account_switch_title" app:summary="@string/sync_account_switch_pending" />
             <SwitchPreferenceCompat app:key="cloudAuto" app:title="@string/cloud_auto_title" app:summary="@string/cloud_auto_summary" app:defaultValue="true" app:persistent="false" />
@@ -268,7 +268,7 @@
         <PreferenceCategory app:title="@string/pg_cat_nas">
             <Preference app:key="nasSyncNow" app:title="@string/cloud_now_title" />
             <Preference app:key="nasServers" app:title="@string/nas_servers_title" />
-            <Preference app:key="nasStatus" app:title="@string/nas_status_title" />
+            <Preference app:key="nasStatus" app:title="@string/nas_status_title" app:selectable="false" />
             <Preference app:key="nasTest" app:title="@string/sync_test_title" />
             <Preference app:key="nasRemoveServer" app:title="@string/nas_remove_server_title" />
             <EditTextPreference app:key="nasPath" app:title="@string/nas_path_title" app:dialogTitle="@string/nas_path_title" />

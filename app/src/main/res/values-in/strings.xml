@@ -473,6 +473,8 @@
     <string name="backup_exported">%1$d file diekspor</string>
     <string name="backup_imported">%1$d file dipulihkan</string>
     <string name="backup_failed">Terjadi kesalahan</string>
+    <string name="backup_import_partial_limit">Berhenti pada batas ukuran (512 MB). %1$d berkas dipulihkan; sisanya tidak dipulihkan. Berkas Anda sebelumnya tersimpan di folder backups.</string>
+    <string name="backup_import_partial_error">Terjadi kesalahan di tengah proses. %1$d berkas sudah dipulihkan. Berkas Anda sebelumnya tersimpan di folder backups.</string>
     <string name="menu_cheevos">Pencapaian (RetroAchievements)</string>
     <string name="menu_cheevos_hardcore">Pencapaian (RetroAchievements, Hardcore)</string>
     <string name="ra_not_loaded">Pencapaian untuk game ini belum dimuat (belum login, atau ROM tidak terdaftar di RetroAchievements)</string>
@@ -1802,7 +1804,7 @@
     <string name="pg_libraryStyle_title">Gaya daftar game</string>
     <string name="pg_resetAll_summary">Game, simpanan, cheat, dan login RetroAchievements Anda tetap disimpan</string>
     <string name="pg_resetAll_title">Setel ulang semua pengaturan</string>
-    <string name="reset_confirm_msg">Semua pengaturan kembali ke bawaan. Game, simpanan, save state, cheat, pengaturan per game, dan login RetroAchievements tidak berubah. Ini tidak dapat dibatalkan.</string>
+    <string name="reset_confirm_msg">Semua pengaturan kembali ke bawaan. Game, simpanan, save state, cheat, pengaturan per game, login RetroAchievements, dan tautan akun sinkronisasi tidak berubah. Ini tidak dapat dibatalkan.</string>
     <string name="reset_confirm_title">Setel ulang semua pengaturan?</string>
     <string name="reset_do">Setel ulang</string>
     <string name="reset_done">Pengaturan telah disetel ulang ke bawaan</string>
