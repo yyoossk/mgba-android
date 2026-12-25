@@ -46,7 +46,7 @@ object GbMemory {
             }
             o += 0x20000
         }
-        return if (out.size >= 1 && d.size >= 0x80000) out else emptyList()
+        return if (out.size >= 2 && d.size >= 0x80000) out else emptyList()
     }
 
     fun extract(d: ByteArray, g: Game): ByteArray = d.copyOfRange(g.offset, g.offset + g.size)

@@ -227,6 +227,21 @@ class RomStore(private val context: Context) {
     /** ゲームごとのメモ（自由な文章）。最終プレイ日時と同じ置き場所・同じ鍵の付け方 */
     fun memo(name: String): String = prefs.getString("memo:$name", "") ?: ""
 
+    /**
+     * メモを、保存ファイル（"roms"）から直接読む。棚（:cart3d プロセス）の
+     * 下画面パネルが使う。メモの編集は本体プロセスの個別メニュー
+     * （GameMenuActivity）で行われるため、このプロセスが保持した "roms" の
+     * 写しは編集前のままになり、棚を開き直すまでパネルの表示が古いままに
+     * なる。ファイルから読み直せば、その時点の最新のメモが読める
+     * （FreshPrefs の説明も参照）。ファイルが読めないときだけ通常の読み取りに倒す。
+     * ファイルが読めたのにキーが無いのは「メモが消された」が正しい答えなので、
+     * その場合は空を返す（古い写しへ倒すと、消したメモが蘇ってしまう）
+     */
+    fun freshMemo(name: String): String {
+        val snap = FreshPrefs.snapshot(context, "roms") ?: return memo(name)
+        return snap["memo:$name"] as? String ?: ""
+    }
+
     /** メモを保存する。空（空白だけ）なら消す */
     fun setMemo(name: String, text: String) {
         if (text.isBlank()) prefs.edit().remove("memo:$name").apply()
@@ -2340,6 +2355,16 @@ class RomStore(private val context: Context) {
         val ROM_EXTS = setOf("gba", "agb", "gb", "gbc", "cgb", "sgb", "dmg", "mb")
         val PATCH_EXTS = PatchEngine.EXTS
         fun isRomName(name: String) = name.substringAfterLast('.', "").lowercase() in ROM_EXTS
+
+        /**
+         * ゲームの実体を特定する文字列（アプリ内の ROM はファイルの絶対パス、
+         * フォルダの ROM は uri）。ファイル名（name）は、登録フォルダ内の
+         * 別の場所に同名のファイルがあると別実体と重なるため、対象を
+         * 引き直すときの鍵にはならない。棚から個別メニューへ渡すときなど、
+         * 実体そのものを指す必要がある経路はこちらを使う。
+         * どちらも無い項目（通常は無い）では名前に倒す
+         */
+        fun locatorOf(e: RomEntry): String = e.file?.absolutePath ?: e.uri?.toString() ?: e.name
 
         /**
          * 「最初に遊んでいたセーブデータ」の控えの id（プロファイルの帳簿の中で固定）。

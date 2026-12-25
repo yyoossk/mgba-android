@@ -98,6 +98,8 @@ class PanelLinks(
     val memo: () -> String,
     /** チートページ：全体スイッチ（マスター）がオンか */
     val cheatsMaster: () -> Boolean,
+    /** チートページ：全体スイッチ（マスター）の書き換え（画面側が保存と読み直しまで行う） */
+    val onCheatsMaster: (Boolean) -> Unit,
     /** チートページ：チートの一覧（モデルの順） */
     val cheats: () -> List<PanelCheat>,
     /** チートページ：オン・オフの切り替え（画面側が CheatFile の保存と読み直しまで行う） */
@@ -1170,15 +1172,75 @@ private class PanelPresentation(
         return scroll
     }
 
-    /** チート：今のゲームのチートのオン・オフ（全体がオフなら、その旨だけ出す） */
+    /** チート：今のゲームのチートのオン・オフ。一番上に全体スイッチ（マスター）を出し、
+     *  オフのときはその下に案内だけを出す（ライブラリ側のパネルと同じ作り） */
     private fun cheatsView(): View {
-        if (!links.cheatsMaster()) return messageView(R.string.panel_cheat_master_off)
-        val list = links.cheats()
-        if (list.isEmpty()) return messageView(R.string.panel_cheat_none)
+        val master = links.cheatsMaster()
         val scroll = ScrollView(context)
         val col = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(px(4), px(2), px(4), px(4))
+        }
+        // 全体スイッチの行（個別の行と同じ面・スイッチの色にする）
+        val masterRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(10), px(8), px(10), px(8))
+            background = stateBg(colorRow, colorRowPressed, 16)
+        }
+        val masterSw = Switch(context)
+        masterSw.trackTintList = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(colorBrand, colorBtnPressed),
+        )
+        masterSw.thumbTintList = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(Color.WHITE, colorSub),
+        )
+        masterSw.isChecked = master
+        var masterReverting = false
+        masterSw.setOnCheckedChangeListener { _, on ->
+            if (masterReverting) return@setOnCheckedChangeListener
+            if (isLocked()) {
+                // ロック中は変えない（スイッチの見た目だけ元に戻す。個別の切り替えと同じ）
+                masterReverting = true
+                masterSw.isChecked = !on
+                masterReverting = false
+            } else {
+                links.onCheatsMaster(on)
+                // 全体のオン・オフで出す中身が変わるので、このページを作り直す
+                handler.post { if (getPage() == 2) showPage(2) }
+            }
+        }
+        masterRow.addView(masterSw)
+        masterRow.addView(TextView(context).apply {
+            text = context.getString(R.string.cheat_master)
+            setTextColor(colorText)
+            textSize = 15f
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = px(8) })
+        col.addView(masterRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = px(4); bottomMargin = px(4)
+        })
+        if (!master) {
+            col.addView(TextView(context).apply {
+                text = context.getString(R.string.panel_cheat_master_off)
+                setTextColor(colorText)
+                textSize = 15f
+                setPadding(px(20), px(20), px(20), px(20))
+            })
+            scroll.addView(col)
+            return scroll
+        }
+        val list = links.cheats()
+        if (list.isEmpty()) {
+            col.addView(TextView(context).apply {
+                text = context.getString(R.string.panel_cheat_none)
+                setTextColor(colorText)
+                textSize = 15f
+                setPadding(px(20), px(20), px(20), px(20))
+            })
+            scroll.addView(col)
+            return scroll
         }
         list.forEachIndexed { index, c ->
             // 他のページの行と同じ面・丸み・間隔にする（このページだけ素の行だと浮いて見えるため）

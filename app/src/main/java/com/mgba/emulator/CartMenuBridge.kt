@@ -40,6 +40,15 @@ data class CartMenuGame(
      * 棚はこの所属で絞り込む（コレクションモード。標準モードでは使われない）
      */
     val cols: List<String> = emptyList(),
+    /**
+     * ゲームの実体を特定する場所（アプリ内の ROM はファイルの絶対パス、
+     * フォルダの ROM は uri。RomStore.locatorOf で作る）。
+     * id（ROM のファイル名）は同名の別実体と重なり得るため、棚から
+     * 個別メニューへ渡すときに、対象の引き直しはこちらで行う。
+     * 棚の表示（Godot 側）には渡さない。古い一覧ファイルには無いので、
+     * 無いときは空（その場合の引き直しは従来どおり名前で行う）
+     */
+    val loc: String = "",
 )
 
 /** Events returned from the menu to the app. */

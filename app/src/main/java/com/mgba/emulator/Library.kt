@@ -36,6 +36,59 @@ object Library {
     fun prefs(context: Context): SharedPreferences = context.getSharedPreferences("library", Context.MODE_PRIVATE)
 
     /*
+     * プロセスをまたいで両方が書く項目（並び順 "sort"、お気に入り "favorites" と
+     * その並び "favoritesOrder"、コレクションの所属 "collectionMembers:<id>" と
+     * 表紙 "collectionCover:<id>"）を、保存ファイルからこのプロセスの写しへ読み直す。
+     *
+     * SharedPreferences はプロセスごとに読み込んで保持するため、相手のプロセス
+     * （棚 :cart3d ⇔ 本体）が書いた値は、このプロセスの写しには反映されない。
+     * そのまま読むと古い値で表示がずれ、そのまま書くと写し全体がファイルへ
+     * 書き戻され、相手の変更が黙って巻き戻る。そこで、読み取りと書き込みの
+     * 入口（本体: refresh・openCart3d・棚の結果の受け取り・並び順の選択、
+     * 棚: onResume・パネルの書き込み、個別メニュー: onCreate）でこの読み直しを挟む。
+     * ファイルからの読みは FreshPrefs（ファイルが読めないときは何もしない）。
+     *
+     * 読み直しが自分の書き込みを巻き戻さないよう、対象項目の書き込みは
+     * apply() ではなく commit() でファイルまで同期させる（toggleFavorite 等の
+     * 書き込み側の流儀）。対象外の項目（片方のプロセスだけが書くもの）は触らない。
+     */
+    fun syncCrossKeysFromFile(context: Context, p: SharedPreferences) {
+        val snap = FreshPrefs.snapshot(context, "library") ?: return
+        val cur = p.all
+        val keys = ArrayList<String>()
+        keys += "sort"
+        keys += "favorites"
+        keys += KEY_FAVORITES_ORDER
+        for (k in snap.keys) if (k.startsWith("collectionMembers:") || k.startsWith("collectionCover:")) keys += k
+        for (k in cur.keys) {
+            if ((k.startsWith("collectionMembers:") || k.startsWith("collectionCover:")) && k !in keys) keys += k
+        }
+        val e = p.edit()
+        var touched = false
+        for (k in keys) {
+            if (!snap.containsKey(k)) {
+                // ファイルに無い＝相手が消した（表紙を既定に戻した・コレクションを
+                // 消した等）。写しに残っていたら消す（古い値を蘇らせない）
+                if (cur.containsKey(k)) { e.remove(k); touched = true }
+                continue
+            }
+            val v = snap[k] ?: continue
+            if (v == cur[k]) continue
+            when (v) {
+                is Boolean -> e.putBoolean(k, v)
+                is Int -> e.putInt(k, v)
+                is Long -> e.putLong(k, v)
+                is Float -> e.putFloat(k, v)
+                is String -> e.putString(k, v)
+                is Set<*> -> e.putStringSet(k, v.filterIsInstance<String>().toHashSet())
+                else -> continue
+            }
+            touched = true
+        }
+        if (touched) e.commit()
+    }
+
+    /*
      * 保存値が壊れていても落ちないようにする。getStringSet は、同じ名前で違う型の値が
      * 入っていると ClassCastException を投げる（古い版の書き方や保存の破損）。
      * そのときは「お気に入り無し」として読み、次の toggleFavorite / pruneFavorites の
@@ -48,7 +101,9 @@ object Library {
         val set = HashSet(favorites(p))
         val on = !set.remove(name)
         if (on) set += name
-        p.edit().putStringSet("favorites", set).apply()
+        // プロセスをまたぐ項目は commit() でファイルまで同期させる
+        // （syncCrossKeysFromFile の説明を参照）
+        p.edit().putStringSet("favorites", set).commit()
         // お気に入りを外したら、並び順からも落とす（また入れたときは末尾に付く）
         if (!on) {
             val order = favoritesOrder(p)
@@ -61,7 +116,7 @@ object Library {
     fun setFavorite(p: SharedPreferences, name: String, on: Boolean) {
         val set = HashSet(favorites(p))
         if (on) set += name else set -= name
-        p.edit().putStringSet("favorites", set).apply()
+        p.edit().putStringSet("favorites", set).commit()
         // お気に入りを外したら、並び順からも落とす（また入れたときは末尾に付く）
         if (!on) {
             val order = favoritesOrder(p)
@@ -78,7 +133,7 @@ object Library {
         val cur = favorites(p)
         if (cur.isNotEmpty()) {
             val kept = cur.filterTo(HashSet()) { it in validNames }
-            if (kept.size != cur.size) p.edit().putStringSet("favorites", kept).apply()
+            if (kept.size != cur.size) p.edit().putStringSet("favorites", kept).commit()
         }
         // お気に入りの並び順からも、消えたゲームを落とす
         val order = favoritesOrder(p)
@@ -191,7 +246,8 @@ object Library {
                 key == "firstSeen:$oldName" || key == "cartColor:$oldName" || key == "cartAuto:$oldName" -> moveKeyed(key, value)
             }
         }
-        if (touched) e.apply()
+        // お気に入り・所属・表紙（プロセスをまたぐ項目）を含む書き換えなので commit() で同期させる
+        if (touched) e.commit()
     }
 
     /*
@@ -383,7 +439,8 @@ object Library {
     fun setManualOrder(p: SharedPreferences, names: List<String>) {
         val arr = org.json.JSONArray()
         for (n in names) arr.put(n)
-        p.edit().putString(KEY_MANUAL_ORDER, arr.toString()).putInt("sort", SORT_MANUAL).apply()
+        // "sort" も一緒に書くので、プロセスをまたぐ項目として commit() で同期させる
+        p.edit().putString(KEY_MANUAL_ORDER, arr.toString()).putInt("sort", SORT_MANUAL).commit()
     }
 
     /** お気に入りだけの並び順（ROM 名の並び）。manualOrder と同じく JSON の配列で保存する */
@@ -399,7 +456,7 @@ object Library {
     fun setFavoritesOrder(p: SharedPreferences, names: List<String>) {
         val arr = org.json.JSONArray()
         for (n in names) arr.put(n)
-        p.edit().putString(KEY_FAVORITES_ORDER, arr.toString()).apply()
+        p.edit().putString(KEY_FAVORITES_ORDER, arr.toString()).commit()
     }
 
     // ---- コレクションの中だけの手動の順序（コレクションがあるときだけ意味を持つ） ----
@@ -451,9 +508,13 @@ object Library {
     private fun membersKey(id: String) = "collectionMembers:$id"
 
     /** コレクションの一覧（作った順）。保存値が壊れていても落ちないよう守る（お気に入りと同じ） */
-    fun collections(p: SharedPreferences): List<Collection> = runCatching {
-        val raw = p.getString(KEY_COLLECTIONS, null) ?: return@runCatching emptyList()
-        val arr = org.json.JSONArray(raw)
+    fun collections(p: SharedPreferences): List<Collection> =
+        runCatching { collectionsFromRaw(p.getString(KEY_COLLECTIONS, null)) }.getOrDefault(emptyList())
+
+    /** 保存値そのもの（"collections" の JSON 文字列）からコレクションの一覧を作る。collections の中身 */
+    fun collectionsFromRaw(raw: String?): List<Collection> = runCatching {
+        val r = raw ?: return@runCatching emptyList()
+        val arr = org.json.JSONArray(r)
         (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val id = o.optString("id")
@@ -493,7 +554,8 @@ object Library {
         saveCollections(p, collections(p).filter { it.id != id })
         val e = p.edit().remove(membersKey(id)).remove(collectionOrderKey(id)).remove(collectionCoverKey(id))
         if (p.getString(KEY_COLLECTION_FILTER, null) == id) e.remove(KEY_COLLECTION_FILTER)
-        e.apply()
+        // 所属と表紙（プロセスをまたぐ項目）を消すので commit() で同期させる
+        e.commit()
     }
 
     // ---- コレクションの表紙（そのコレクションの顔になるゲーム。所属と同じく別の記録に持つ） ----
@@ -513,7 +575,7 @@ object Library {
     fun setCollectionCover(p: SharedPreferences, id: String, romName: String?) {
         val e = p.edit()
         if (romName == null) e.remove(collectionCoverKey(id)) else e.putString(collectionCoverKey(id), romName)
-        e.apply()
+        e.commit()
     }
 
     /**
@@ -533,7 +595,7 @@ object Library {
     fun setCollectionMember(p: SharedPreferences, id: String, romName: String, on: Boolean) {
         val set = HashSet(collectionMembers(p, id))
         if (on) set += romName else set -= romName
-        p.edit().putStringSet(membersKey(id), set).apply()
+        p.edit().putStringSet(membersKey(id), set).commit()
     }
 
     /** そのゲームが入っているコレクションの id の集合 */
@@ -541,9 +603,19 @@ object Library {
         collections(p).filter { romName in collectionMembers(p, it.id) }.mapTo(HashSet()) { it.id }
 
     /** 今効いているコレクションの絞り込み（id）。コレクションが消えていたら「なし」として扱う */
-    fun collectionFilter(p: SharedPreferences): String? {
-        val id = runCatching { p.getString(KEY_COLLECTION_FILTER, null) }.getOrNull() ?: return null
-        return if (collection(p, id) != null) id else null
+    fun collectionFilter(p: SharedPreferences): String? = collectionFilterFromRaw(
+        runCatching { p.getString(KEY_COLLECTION_FILTER, null) }.getOrNull(),
+        runCatching { p.getString(KEY_COLLECTIONS, null) }.getOrNull(),
+    )
+
+    /**
+     * 保存値そのもの（"collectionFilter" の値と "collections" の JSON 文字列）から、
+     * 今効いているコレクションの絞り込みを決める。collectionFilter の中身。
+     * 棚（別プロセス）が保存ファイルから読み直した値で同じ判定をするために使う
+     */
+    fun collectionFilterFromRaw(filterRaw: String?, collectionsRaw: String?): String? {
+        val id = filterRaw ?: return null
+        return if (collectionsFromRaw(collectionsRaw).any { it.id == id }) id else null
     }
 
     fun setCollectionFilter(p: SharedPreferences, id: String?) {
@@ -568,7 +640,7 @@ object Library {
             val cur = collectionMembers(p, c.id)
             if (cur.isNotEmpty()) {
                 val kept = cur.filterTo(HashSet()) { it in validNames }
-                if (kept.size != cur.size) p.edit().putStringSet(membersKey(c.id), kept).apply()
+                if (kept.size != cur.size) p.edit().putStringSet(membersKey(c.id), kept).commit()
             }
             // コレクションの中の順序からも、消えたゲームを落とす（全体の pruneManualOrder と同じ役目）
             val order = collectionManualOrder(p, c.id)
@@ -1474,56 +1546,86 @@ object SaveBackup {
     /** 戻すときに書き出す合計の上限（細工した zip で内部の領域を埋め尽くさないように） */
     private const val MAX_IMPORT_BYTES = 512L * 1024 * 1024
 
-    /** zip から戻す（今のファイルは backups に退避してから上書き） */
-    fun import(context: Context, uri: Uri): Int {
+    /**
+     * 戻した結果。途中までしか戻らなかった場合を、呼び出し側が成功と
+     * 取り違えないための内訳（restored は実際に入れ替えた件数）。
+     * complete が false のときは、stoppedByLimit（合計上限で止まった）か
+     * failed（途中で例外が起きた）のどちらかで、restored 件は既に戻っている。
+     * 戻す前のファイルは backups/before_import_* に退避してある
+     */
+    data class ImportResult(val restored: Int, val complete: Boolean, val stoppedByLimit: Boolean, val failed: Boolean)
+
+    /** zip から戻す（今のファイルは backups に退避してから上書き）。
+     *  例外は外へ投げず、途中までの件数と一緒に ImportResult で返す */
+    fun import(context: Context, uri: Uri): ImportResult {
         var n = 0
         var total = 0L
-        val stash = File(UserData.dir(context, "backups"), "before_import_" + System.currentTimeMillis()).apply { mkdirs() }
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            ZipInputStream(input).use { zip ->
-                val buf = ByteArray(64 * 1024)
-                while (true) {
-                    val e = zip.nextEntry ?: break
-                    val top = e.name.substringBefore('/')
-                    if (e.isDirectory || top !in DIRS || e.name.contains("..")) continue
-                    val out = File(UserData.root(context), e.name)
-                    if (out.isDirectory) continue // フォルダそのものの項目（末尾に / が付いていない形）で落ちないように
-                    out.parentFile?.mkdirs()
-                    // まず別のファイルに書き出し、最後まで書けたときだけ今のファイルと入れ替える
-                    // （途中で例外・上限超過があっても、今のセーブなどが書きかけで残らない）
-                    val tmp = File(out.parentFile, out.name + ".mgbaimport")
-                    var exceeded = false
-                    try {
-                        tmp.outputStream().use { os ->
-                            while (true) {
-                                val r = zip.read(buf)
-                                if (r < 0) break
-                                total += r
-                                if (total > MAX_IMPORT_BYTES) { exceeded = true; break }
-                                os.write(buf, 0, r)
+        var stoppedByLimit = false
+        try {
+            val stash = File(UserData.dir(context, "backups"), "before_import_" + System.currentTimeMillis()).apply { mkdirs() }
+            val input = context.contentResolver.openInputStream(uri)
+                ?: return ImportResult(0, complete = false, stoppedByLimit = false, failed = true)
+            input.use {
+                ZipInputStream(it).use { zip ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val e = zip.nextEntry ?: break
+                        val top = e.name.substringBefore('/')
+                        if (e.isDirectory || top !in DIRS || e.name.contains("..")) continue
+                        val out = File(UserData.root(context), e.name)
+                        if (out.isDirectory) continue // フォルダそのものの項目（末尾に / が付いていない形）で落ちないように
+                        out.parentFile?.mkdirs()
+                        // まず別のファイルに書き出し、最後まで書けたときだけ今のファイルと入れ替える
+                        // （途中で例外・上限超過があっても、今のセーブなどが書きかけで残らない）
+                        val tmp = File(out.parentFile, out.name + ".mgbaimport")
+                        var exceeded = false
+                        try {
+                            tmp.outputStream().use { os ->
+                                while (true) {
+                                    val r = zip.read(buf)
+                                    if (r < 0) break
+                                    total += r
+                                    if (total > MAX_IMPORT_BYTES) { exceeded = true; break }
+                                    os.write(buf, 0, r)
+                                }
                             }
+                        } catch (t: Throwable) {
+                            tmp.delete()
+                            throw t
                         }
-                    } catch (t: Throwable) {
-                        tmp.delete()
-                        throw t
+                        if (exceeded) {
+                            // 合計上限で止める。この項目は戻さない（仮ファイルは捨てる）。
+                            // ここまでに戻した分は戻したままなので、呼び出し側は
+                            // 「途中まで」と伝えること（成功表示にしてはいけない）
+                            tmp.delete()
+                            stoppedByLimit = true
+                            break
+                        }
+                        if (out.exists()) {
+                            val keep = File(stash, e.name)
+                            keep.parentFile?.mkdirs()
+                            out.copyTo(keep, overwrite = true)
+                        }
+                        if (!tmp.renameTo(out)) {
+                            tmp.copyTo(out, overwrite = true)
+                            tmp.delete()
+                        }
+                        ++n
                     }
-                    if (exceeded) {
-                        tmp.delete()
-                        break
-                    }
-                    if (out.exists()) {
-                        val keep = File(stash, e.name)
-                        keep.parentFile?.mkdirs()
-                        out.copyTo(keep, overwrite = true)
-                    }
-                    if (!tmp.renameTo(out)) {
-                        tmp.copyTo(out, overwrite = true)
-                        tmp.delete()
-                    }
-                    ++n
                 }
             }
+        } catch (t: Throwable) {
+            // 途中まで戻した状態を呼び出し側へ伝える（「失敗」の一言で終わらせない）
+            return ImportResult(n, complete = false, stoppedByLimit = false, failed = true)
         }
-        return n
+        return ImportResult(n, complete = !stoppedByLimit, stoppedByLimit = stoppedByLimit, failed = false)
+    }
+
+    /** 戻した結果の表示文（最後まで戻ったときだけ成功の文にする。画面側はこれを使う） */
+    fun importMessage(context: Context, r: ImportResult): String = when {
+        r.complete -> context.getString(R.string.backup_imported, r.restored)
+        r.stoppedByLimit -> context.getString(R.string.backup_import_partial_limit, r.restored)
+        r.restored > 0 -> context.getString(R.string.backup_import_partial_error, r.restored)
+        else -> context.getString(R.string.backup_failed)
     }
 }

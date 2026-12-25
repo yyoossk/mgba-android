@@ -218,6 +218,10 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
 
     override fun onResume() {
         super.onResume()
+        // 本体プロセスが書いた並び順・お気に入り・所属・表紙を、このプロセスの
+        // "library" の写しへ読み直す（前面に戻るたび。古い写しのまま読んだり、
+        // 棚側の書き込みで本体の変更を巻き戻したりしないため）
+        Library.syncCrossKeysFromFile(this, Library.prefs(this))
         SystemBars.hide(this)
         // 個別メニューの変更の控えを読み直す（結果が捨てられた場合の保険。
         // 前面に戻るたびに正本へ寄せる。詳細は applyPendingUpdate）
@@ -235,6 +239,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             finish()
         }
         if (!done) syncLibraryPanel() // 2 つ目の画面のパネル。設定などから戻ったときも出し直し・状態合わせをする（閉じるのは onDestroy だけ）
+        startSharedStateWatch()
     }
 
     override fun onPause() {
@@ -242,6 +247,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         // 出しっぱなしにする）。閉じるのは、この画面が終わるとき（onDestroy）だけ。
         // ゲームが始まるときは一覧側（MainActivity）が自分のパネルを閉じてから
         // 起動し、この画面も結果で終わるので、引き継ぎはそちらで完結する
+        stopSharedStateWatch()
         super.onPause()
     }
 
@@ -263,14 +269,18 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                 enabled = { g.getBoolean("secondScreenPanel", true) },
                 links = LibraryPanelLinks(
                     resumeEntry = {
+                        // 隠したゲームは「最近遊んだゲーム」と同じく除く（隠したのに
+                        // ここから出て起動できてしまうため）
+                        val hidden = Library.hidden(Library.prefs(this))
                         store.listRoms()
-                            .filter { store.resumeStateFile(it.name).exists() }
+                            .filter { store.resumeStateFile(it.name).exists() && it.name !in hidden }
                             .maxByOrNull { store.resumeStateFile(it.name).lastModified() }
                     },
                     recentEntries = {
                         val hidden = Library.hidden(Library.prefs(this))
+                        // 「続きから遊ぶ」と同じ対象（隠したゲームを除いた続き）を重複除けに使う
                         val resumeName = store.listRoms()
-                            .filter { store.resumeStateFile(it.name).exists() }
+                            .filter { store.resumeStateFile(it.name).exists() && it.name !in hidden }
                             .maxByOrNull { store.resumeStateFile(it.name).lastModified() }?.name
                         store.listRoms()
                             .filter { store.lastPlayed(it.name) > 0 && it.name !in hidden && it.name != resumeName }
@@ -317,15 +327,23 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                     // 検索：上の「探す」のダイアログが開いている間だけ検索ページになる。
                     // キーの入力は、ダイアログの入力欄と棚の絞り込みへそのまま流す
                     searchActive = { searchDialogOpen },
-                    searchQuery = { searchQuery },
+                    // ダイアログが開いている間は、決定前の下書きを見せる（棚への反映は決定のときだけ）
+                    searchQuery = { searchDraft ?: searchQuery },
                     onSearchQuery = { q ->
-                        searchQuery = q
-                        pushGames()
-                        searchInput?.let { input ->
-                            if (input.text.toString() != q) {
-                                input.setText(q)
-                                input.setSelection(input.text.length)
+                        if (searchDialogOpen) {
+                            // 決定前は下書きだけを変える。棚の絞り込みへは流さない
+                            // （キャンセルで閉じれば、下書きは捨てられ元の文字列のままになる）
+                            searchDraft = q
+                            searchInput?.let { input ->
+                                if (input.text.toString() != q) {
+                                    input.setText(q)
+                                    input.setSelection(input.text.length)
+                                }
                             }
+                            libraryPanel?.refreshContent() // パネルの表示文字列を下書きに合わせる
+                        } else {
+                            searchQuery = q
+                            pushGames()
                         }
                     },
                     // 絞り込みのボタンは棚のタブと同じ並び・同じ鍵。切り替えは
@@ -337,25 +355,43 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                         store.setMemo(e.name, text)
                         libraryPanel?.refreshContent()
                     },
-                    memoText = { store.memo(it.name) },
+                    // メモは保存ファイルから読み直す。編集は本体プロセスの
+                    // 個別メニューで行われるため、このプロセスの写しでは
+                    // 編集前のままになる（RomStore.freshMemo の説明を参照）
+                    memoText = { store.freshMemo(it.name) },
                     // 整理・チート・クイック設定・プラグイン・表示名・ステート写真も、
                     // 真ん中のゲーム（selectedEntry）で一覧側と同じに動く
                     organizeModel = { e ->
+                        // お気に入り・所属は保存ファイルから読み直す（付け外しは
+                        // 本体プロセスの個別メニューで行われるため、このプロセスの
+                        // 写しでは古いままになる。歯車の判定・メモと同じ理由）
                         val lib = Library.prefs(this)
-                        val favs = Library.favorites(lib)
-                        val mine = Library.collectionsOf(lib, e.name)
+                        val snap = FreshPrefs.snapshot(this, "library")
+                        val favs: Set<String> = if (snap != null) {
+                            (snap["favorites"] as? Set<*>)?.filterIsInstance<String>()?.toHashSet() ?: emptySet()
+                        } else Library.favorites(lib)
+                        val cols = if (snap != null) Library.collectionsFromRaw(snap["collections"] as? String)
+                            else Library.collections(lib)
+                        val mine: Set<String> = if (snap != null) {
+                            cols.filter { c -> (snap["collectionMembers:${c.id}"] as? Set<*>)?.contains(e.name) == true }
+                                .mapTo(HashSet()) { it.id }
+                        } else Library.collectionsOf(lib, e.name)
                         LibraryOrganizeModel(
                             isFavorite = e.name in favs,
-                            collections = Library.collections(lib).map { LibraryCollectionState(it.id, it.name, it.id in mine) },
+                            collections = cols.map { LibraryCollectionState(it.id, it.name, it.id in mine) },
                         )
                     },
                     onToggleFavorite = { e ->
-                        Library.toggleFavorite(Library.prefs(this), e.name)
+                        val lib = Library.prefs(this)
+                        Library.syncCrossKeysFromFile(this, lib) // 書く前に相手の変更を読み直す（巻き戻し防止）
+                        Library.toggleFavorite(lib, e.name)
                         pushGamesMembership()
                         libraryPanel?.refreshContent()
                     },
                     onToggleCollection = { e, id, on ->
-                        Library.setCollectionMember(Library.prefs(this), id, e.name, on)
+                        val lib = Library.prefs(this)
+                        Library.syncCrossKeysFromFile(this, lib)
+                        Library.setCollectionMember(lib, id, e.name, on)
                         pushGamesMembership()
                         libraryPanel?.refreshContent()
                     },
@@ -364,7 +400,8 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                     sortValue = { Library.prefs(this).getInt("sort", Library.SORT_RECENT) },
                     onSortChange = { v ->
                         val lib = Library.prefs(this)
-                        lib.edit().putInt("sort", v).apply()
+                        Library.syncCrossKeysFromFile(this, lib)
+                        lib.edit().putInt("sort", v).commit()
                         resortShelf(lib)
                         libraryPanel?.refreshContent()
                     },
@@ -376,7 +413,14 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                         c?.let { LibraryNamedTarget(it.id, it.name) }
                     },
                     onOpenCollectionReorder = { id -> finishReorder(id, false) },
-                    favoritesExist = { Library.favorites(Library.prefs(this)).isNotEmpty() },
+                    favoritesExist = {
+                        // お気に入りの有無は保存ファイルから読み直す（本体プロセスで
+                        // 付け外しされても、このプロセスの写しでは古いままになるため。
+                        // ファイルが読めたのにキーが無い場合は「お気に入り無し」が正）
+                        val snap = FreshPrefs.snapshot(this, "library")
+                        if (snap != null) (snap["favorites"] as? Set<*>)?.isNotEmpty() == true
+                        else Library.favorites(Library.prefs(this)).isNotEmpty()
+                    },
                     onOpenFavoritesReorder = { finishReorder(null, true) },
                     hiddenGames = {
                         val lib = Library.prefs(this)
@@ -509,7 +553,9 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                         }
                     },
                     onSetCover = { id, romName ->
-                        Library.setCollectionCover(Library.prefs(this), id, romName)
+                        val lib = Library.prefs(this)
+                        Library.syncCrossKeysFromFile(this, lib)
+                        Library.setCollectionCover(lib, id, romName)
                         libraryPanel?.refreshContent()
                     },
                     onStateLaunch = { e, slot -> finishStatePlay(e.name, slot) },
@@ -547,12 +593,13 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         // 選択肢の位置と保存値の対応（一覧側と同じ）
         val values = intArrayOf(Library.SORT_RECENT, Library.SORT_NAME, Library.SORT_PLATFORM, Library.SORT_ADDED, Library.SORT_PLAYTIME)
         val lib = Library.prefs(this)
+        Library.syncCrossKeysFromFile(this, lib) // 現在の印も書き込みも、最新の値で行う
         val cur = lib.getInt("sort", Library.SORT_RECENT)
         val checked = values.indexOf(cur)
         PadDialog(this).setTitle(R.string.menu_sort)
             .setMessage(getString(R.string.play_total, PlayTimeFormat.format(this, panelStore.totalPlayTimeMs())) + "\n" + getString(R.string.play_today, PlayTimeFormat.format(this, panelStore.todayPlayTimeMs())))
             .setSingleChoiceItems(labels, checked) { d, which ->
-                lib.edit().putInt("sort", values[which]).apply()
+                lib.edit().putInt("sort", values[which]).commit()
                 resortShelf(lib)
                 libraryPanel?.refreshContent()
                 d.dismiss()
@@ -610,9 +657,10 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     }
     private val shelfImportBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) shelfIo.execute {
-            val n = runCatching { SaveBackup.import(this, uri) }.getOrDefault(-1)
+            val r = SaveBackup.import(this, uri)
             runOnUiThread {
-                android.widget.Toast.makeText(this, if (n >= 0) getString(R.string.backup_imported, n) else getString(R.string.backup_failed), android.widget.Toast.LENGTH_LONG).show()
+                // 途中までしか戻らなかったときは、その旨の文にする（成功と取り違えないように）
+                android.widget.Toast.makeText(this, SaveBackup.importMessage(this, r), android.widget.Toast.LENGTH_LONG).show()
                 libraryPanel?.refreshContent() // 一覧側の refresh に当たる反映（棚の顔ぶれは変わらない）
             }
         }
@@ -1030,6 +1078,46 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     /** 検索の絞り込み（棚の「探す」で決めた文字列。空なら絞らない） */
     private var searchQuery = ""
 
+    // ---- 本体プロセスの進み具合の見張り（同期・裏ダウンロード） ----
+    // 同期と裏ダウンロードは本体プロセスで走るため、このプロセスの状態は
+    // 変わらない。控えファイル（SyncProgress / Updater が書き出す）の更新を
+    // 前面にいる間だけ見張り、変わったらパネルを作り直して進み具合を合わせる
+    private val sharedStateHandler = Handler(Looper.getMainLooper())
+    private var sharedStateWatching = false
+    private var lastSyncSnapshotMtime = -1L
+    private var lastBgSnapshotMtime = -1L
+    private val sharedStateWatcher = object : Runnable {
+        override fun run() {
+            if (!sharedStateWatching) return
+            val syncM = runCatching { SyncProgress.snapshotFile(this@CartMenuActivity).lastModified() }.getOrDefault(-1L)
+            val bgM = runCatching { Updater.bgSnapshotFile(this@CartMenuActivity).lastModified() }.getOrDefault(-1L)
+            if (syncM != lastSyncSnapshotMtime || bgM != lastBgSnapshotMtime) {
+                lastSyncSnapshotMtime = syncM
+                lastBgSnapshotMtime = bgM
+                if (!done) libraryPanel?.refreshContent()
+            }
+            sharedStateHandler.postDelayed(this, SHARED_STATE_POLL_MS)
+        }
+    }
+
+    private fun startSharedStateWatch() {
+        lastSyncSnapshotMtime = runCatching { SyncProgress.snapshotFile(this).lastModified() }.getOrDefault(-1L)
+        lastBgSnapshotMtime = runCatching { Updater.bgSnapshotFile(this).lastModified() }.getOrDefault(-1L)
+        if (sharedStateWatching) return
+        sharedStateWatching = true
+        sharedStateHandler.postDelayed(sharedStateWatcher, SHARED_STATE_POLL_MS)
+    }
+
+    private fun stopSharedStateWatch() {
+        sharedStateWatching = false
+        sharedStateHandler.removeCallbacks(sharedStateWatcher)
+    }
+
+    /** 検索ダイアログを開いている間の決定前の文字列（下書き）。
+     *  パネルのキーボードとダイアログの入力欄はこの下書きを編集し、棚へ
+     *  反映するのは「探す」で決めたときだけ。キャンセルで閉じれば捨てられる */
+    private var searchDraft: String? = null
+
     private fun readGames(): List<CartMenuGame> {
         val path = intent.getStringExtra(EXTRA_GAMES) ?: return emptyList()
         games = runCatching {
@@ -1040,7 +1128,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                 val cols = if (colsArr == null) emptyList() else List(colsArr.length()) { j -> colsArr.getString(j) }
                 CartMenuGame(o.getString("name"), o.getString("platform"), o.getString("color_id"),
                     o.optString("label_path").ifEmpty { null }, o.optLong("label_ver", 0), o.getString("id"), o.optBoolean("fav", false),
-                    o.optInt("color_argb", 0), cols)
+                    o.optInt("color_argb", 0), cols, loc = o.optString("loc"))
             }
         }.getOrDefault(emptyList())
         return games
@@ -1085,7 +1173,13 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             }
             GameMenuActivity.ACTION_LINK -> data.getStringArrayListExtra(GameMenuActivity.RESULT_PARTNERS)
                 ?.takeIf { it.isNotEmpty() }?.let { partners ->
-                    finishWith(ACTION_LINK, game) { putStringArrayListExtra(RESULT_PARTNERS, partners) }
+                    // 相手の実体の場所（loc）も一緒に運ぶ（本体側の引き直しを loc 優先にするため。
+                    // 名前だけでは同名の別実体に効いてしまう）
+                    val locs = data.getStringArrayListExtra(GameMenuActivity.RESULT_PARTNER_LOCS)
+                    finishWith(ACTION_LINK, game) {
+                        putStringArrayListExtra(RESULT_PARTNERS, partners)
+                        if (locs != null) putStringArrayListExtra(RESULT_PARTNER_LOCS, locs)
+                    }
                 }
             GameMenuActivity.ACTION_UPDATE -> applyGameUpdate(game, data)
             GameMenuActivity.ACTION_DELETED -> removeFromShelf(game)
@@ -1275,7 +1369,9 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             if (done || gameMenuOpen) return@runOnUiThread
             gameMenuOpen = true
             menuGame = game
-            gameMenu.launch(GameMenuActivity.intent(this, game.id))
+            // 名前（id）だけでなく実体の場所（loc）も渡す。同名の別実体が
+            // あるとき、名前だけでは個別メニューの対象が別の実体になるため
+            gameMenu.launch(GameMenuActivity.intent(this, game.id, game.loc))
         }
     }
 
@@ -1293,6 +1389,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         runOnUiThread {
             if (done || searchDialogOpen) return@runOnUiThread
             searchDialogOpen = true
+            searchDraft = searchQuery // 下書きは、いま効いている文字列から始める
             val input = android.widget.EditText(this).apply {
                 setText(searchQuery)
                 setSelection(text.length)
@@ -1304,6 +1401,19 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                 setPadding(p, p / 2, p, p / 2)
             }
             searchInput = input
+            // ダイアログ側で打った文字も下書きへ寄せ、パネルの表示と合わせる
+            // （棚への反映は決定のときだけ。パネル側からの setText は同じ値なので二重に走らない）
+            input.addTextChangedListener(object : android.text.TextWatcher {
+                override fun afterTextChanged(e: android.text.Editable?) {
+                    val t = e?.toString() ?: return
+                    if (searchDraft != t) {
+                        searchDraft = t
+                        libraryPanel?.refreshContent()
+                    }
+                }
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            })
             libraryPanel?.refreshContent() // パネルを検索ページにする
             PadDialog(this)
                 .setTitle(R.string.menu_search)
@@ -1313,6 +1423,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                 .setOnDismissListener {
                     searchDialogOpen = false
                     searchInput = null
+                    searchDraft = null // 決めずに閉じた場合は下書きを捨てる（棚の絞り込みは元のまま）
                     libraryPanel?.refreshContent() // パネルを前のページへ戻す
                 }
                 .show()
@@ -1321,6 +1432,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
 
     private fun applySearch(text: String) {
         val q = text.trim()
+        searchDraft = null // 決めたので下書きは終わり（この後 dismiss でも捨て直しは起きない）
         if (q == searchQuery) return
         searchQuery = q
         pushGames()
@@ -1361,17 +1473,31 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             // 「コレクションで絞り込む」(19) もボックス側と同じく出す。選ぶ画面は一覧の画面側
             // （cart3dSettingsItem の 19）で、棚へ渡す一覧もコレクションで絞る
             // （MainActivity.openCart3d）ので、選んだ絞り込みが棚にも効く
+            // お気に入りとコレクションの判定は、保存ファイル（"library"）から
+            // 読み直した値で行う。お気に入りの付け外しは本体プロセスの個別
+            // メニュー（GameMenuActivity）で行われるため、このプロセスが
+            // 保持した "library" の写しは、棚を開いている間の変更に追いつかず、
+            // 灰色化・✓ が古いままになっていた（freshGlobalString と同じ理由。
+            // ファイルが読めないときだけ、通常の読み取りに倒す）
+            val freshLib = FreshPrefs.snapshot(this, "library")
+            val onlyFavoritesNow = if (freshLib != null) freshLib["onlyFavorites"] as? Boolean ?: false
+                else prefs.getBoolean("onlyFavorites", false)
+            val favoritesEmptyNow = if (freshLib != null) (freshLib["favorites"] as? Set<*>)?.isEmpty() ?: true
+                else Library.favorites(prefs).isEmpty()
+            val collectionActiveNow = if (freshLib != null) Library.collectionFilterFromRaw(
+                freshLib["collectionFilter"] as? String, freshLib["collections"] as? String) != null
+                else Library.collectionFilter(prefs) != null
             val items = GearMenu.build(
                 this,
-                onlyFavorites = prefs.getBoolean("onlyFavorites", false),
-                collectionActive = Library.collectionFilter(prefs) != null,
+                onlyFavorites = onlyFavoritesNow,
+                collectionActive = collectionActiveNow,
                 includeCollection = true,
                 specific = getString(R.string.menu_label_all) to 18,
             )
             // お気に入りが無いときは「お気に入りだけ表示」の行を灰色にして選べなくする。
             // 既にオンのときは、外せるよう有効のままにする。行の位置は並びから探す（決め打ちしない）
             val favIdx = items.indexOfFirst { it.second == 2 }
-            val disabled = if (favIdx >= 0 && Library.favorites(prefs).isEmpty() && !prefs.getBoolean("onlyFavorites", false)) setOf(favIdx) else emptySet()
+            val disabled = if (favIdx >= 0 && favoritesEmptyNow && !onlyFavoritesNow) setOf(favIdx) else emptySet()
             PadDialog(this)
                 .setItemsGreyed(items.map { it.first }.toTypedArray(), disabled) { which ->
                     val code = items[which].second
@@ -1500,6 +1626,8 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     }
 
     companion object {
+        /** 本体プロセスの控えの見張りの間隔（ミリ秒） */
+        private const val SHARED_STATE_POLL_MS = 2000L
         /** 個別メニューの変更の控えのファイル名（cacheDir の中。本体プロセスが書き、棚が前面に戻るたびに読み直す） */
         const val PENDING_FILE = "cart3d_pending.json"
         const val EXTRA_GAMES = "games"
@@ -1521,6 +1649,8 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         const val ACTION_NET = "net"
         const val ACTION_LINK = "link"
         const val RESULT_PARTNERS = "partners"
+        /** RESULT_PARTNERS と同じ並びで、相手の実体の場所（RomStore.locatorOf）を運ぶ */
+        const val RESULT_PARTNER_LOCS = "partner_locs"
         const val ACTION_SETTINGS = "settings"
         const val RESULT_ITEM = "item"
         const val ACTION_BACK = "back"
@@ -1595,6 +1725,9 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                     .put("fav", e.name in favs)
                     // コレクションモードの棚の絞り込み用（入っているコレクションの絞り込み id の並び）
                     .put("cols", JSONArray(colIds.map { "col:$it" }))
+                    // 実体を特定する場所（同名の別実体と区別するため。長押しで
+                    // 個別メニューへ渡すときの引き直しに使う。棚の表示には使わない）
+                    .put("loc", RomStore.locatorOf(e))
                     .put("id", e.name))
             }
             val f = File(context.cacheDir, "cart3d_games.json")

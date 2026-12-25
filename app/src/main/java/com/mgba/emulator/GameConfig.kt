@@ -209,8 +209,8 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.noSpriteLimit", if (bool("noSpriteLimit", false)) "1" else "0")
         var hw = ov?.hardware ?: 0
         if (gameBool("hwRumble", false) || known["hwRumble"] == "1") hw = hw or NativeLib.HW_RUMBLE
-        if (gameBool("hwTilt", false)) hw = hw or NativeLib.HW_TILT
-        if (gameBool("hwGyro", false)) hw = hw or NativeLib.HW_GYRO
+        if (gameBool("hwTilt", false) || known["hwTilt"] == "1") hw = hw or NativeLib.HW_TILT
+        if (gameBool("hwGyro", false) || known["hwGyro"] == "1") hw = hw or NativeLib.HW_GYRO
         // 太陽センサー：カートリッジ自体に光センサーが付いているゲーム（ボクらの太陽シリーズ）は、
         // コアの内蔵表まかせにせず、アプリ側でも最初から有効にする（おすすめ設定の了承や、
         // ゲームごとの設定のスイッチに依存しない）。判定はゲームコードの先頭 3 文字

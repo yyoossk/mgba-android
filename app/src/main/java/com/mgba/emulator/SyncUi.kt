@@ -671,8 +671,15 @@ object SyncUi {
         return context.getString(R.string.sync_state_title) + ": " + stateWord(context, worst)
     }
 
-    /** ゲームごとの同期の状態の詳細（バックエンドごと＋最終同期） */
-    fun showGameState(activity: Activity, store: RomStore, romName: String) {
+    /**
+     * ゲームごとの同期の状態の詳細（バックエンドごと＋最終同期）。
+     * [setBusy] は手動同期の間だけ呼び出し側へ知らせる（棚の上のメニューは、窓に
+     * 焦点が戻ると自動で閉じるため、その間は閉じない印が要る。SaveDataUi の
+     * setBusy と同じ受け口）。[onSyncFinished] は結果の通知を出したあとに呼ばれる
+     * （棚の上のメニューが自分を閉じる用。一覧側は渡さない）
+     */
+    fun showGameState(activity: Activity, store: RomStore, romName: String,
+                      setBusy: (Boolean) -> Unit = {}, onSyncFinished: () -> Unit = {}) {
         val lines = ArrayList<String>()
         val exclusion = SyncState.gameExclusion(activity, store, romName)
         if (exclusion != null) {
@@ -719,8 +726,8 @@ object SyncUi {
             .setMessage(lines.joinToString("\n"))
             .setPositiveButton(android.R.string.ok, null)
             // ゲームごとの手動の上げ下げ（項目32）
-            .setNegativeButton(R.string.sync_pull_now) { _, _ -> syncGameNow(activity, store, romName, upload = false) }
-            .setNeutralButton(R.string.sync_push_now) { _, _ -> syncGameNow(activity, store, romName, upload = true) }
+            .setNegativeButton(R.string.sync_pull_now) { _, _ -> syncGameNow(activity, store, romName, upload = false, setBusy, onSyncFinished) }
+            .setNeutralButton(R.string.sync_push_now) { _, _ -> syncGameNow(activity, store, romName, upload = true, setBusy, onSyncFinished) }
             .show()
     }
 
@@ -730,12 +737,16 @@ object SyncUi {
      * ゲームは、残りの同期先だけを回る。結果は件数で知らせる。
      * 上書き保護（項目22）のファイルは、下げでも各同期先の側で守られる。
      */
-    private fun syncGameNow(activity: Activity, store: RomStore, romName: String, upload: Boolean) {
+    private fun syncGameNow(activity: Activity, store: RomStore, romName: String, upload: Boolean,
+                            setBusy: (Boolean) -> Unit = {}, onSyncFinished: () -> Unit = {}) {
         val exclusion = SyncState.gameExclusion(activity, store, romName)
         if (exclusion != null && exclusion.blocked == null) {
             Toast.makeText(activity, R.string.sync_state_excluded, Toast.LENGTH_LONG).show()
             return
         }
+        // 同期が終わって結果を出すまでは、呼び出し側の画面を閉じない
+        // （棚の上のメニューは自動で閉じる作りのため、印が無いと結果の通知が捨てられる）
+        setBusy(true)
         Toast.makeText(activity, R.string.cloud_syncing, Toast.LENGTH_SHORT).show()
         var total = 0
         var failedCount = 0
@@ -743,6 +754,7 @@ object SyncUi {
         var attempted = 0
         var failed = false
         fun finish() {
+            setBusy(false)
             if (activity.isFinishing || activity.isDestroyed) return
             when {
                 attempted == 0 || (failed && total == 0) ->
@@ -759,6 +771,7 @@ object SyncUi {
                 upload -> Toast.makeText(activity, R.string.sync_game_push_done, Toast.LENGTH_LONG).show()
                 else -> Toast.makeText(activity, R.string.sync_game_pull_done, Toast.LENGTH_LONG).show()
             }
+            onSyncFinished()
         }
         fun step(done: () -> Unit) {
             // 使える同期先を順に回す（クラウド→NAS→フォルダ）

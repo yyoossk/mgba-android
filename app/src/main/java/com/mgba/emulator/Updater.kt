@@ -82,12 +82,101 @@ object Updater {
     @Volatile private var bg = BgState(false, 0, -1)
     private val bgListeners = ArrayList<() -> Unit>()
 
-    fun bgState(): BgState = bg
+    // ---- プロセスをまたぐ控え（棚側パネルから進み具合とキャンセルを扱うため） ----
+    // 裏ダウンロードは本体プロセスで走るため、棚（:cart3d プロセス）からは
+    // プロセス内変数の bg が常に「動いていない」に見えた。状態が変わるたびに
+    // 控えファイルへ書き出し、自分のプロセスで動いていない読み手は、控えが
+    // 生きているプロセスのものであればそちらを読む（SyncProgress の控えと同じ作法）。
+    // キャンセルも、ダウンロードしているプロセス以外から押されたときは
+    // 取り消しの頼みファイルで渡し、ダウンロード側が塊の合間に拾って止まる。
+
+    /** 裏ダウンロードの状態の控えのファイル名（cacheDir の中） */
+    const val BG_SNAPSHOT_NAME = "update_bg.json"
+    /** 別プロセスからのキャンセルの頼みのファイル名（cacheDir の中。中身は版の番号） */
+    const val BG_CANCEL_NAME = "update_bg_cancel.txt"
+
+    /** アプリ起動時に控えの置き場所を覚える（App.onCreate から、どのプロセスでも呼ばれる） */
+    fun bindApp(c: Context) {
+        appCtx = c.applicationContext
+    }
+
+    /** 控えファイル（変化の見張りに使う） */
+    fun bgSnapshotFile(c: Context): File = File(c.cacheDir, BG_SNAPSHOT_NAME)
+
+    /**
+     * 裏ダウンロードの状態。自分のプロセスで動いていればそれが正。動いていない
+     * 場合は控えを読む：書いたプロセスが生きていて、ダウンロード中と書かれて
+     * いればそちらを返す（棚側パネルで進み具合とキャンセルが出るようにするため）
+     */
+    fun bgState(): BgState {
+        if (bg.active) return bg
+        return sharedBgState() ?: bg
+    }
+
+    /** 控えから裏ダウンロードの状態を読む（書いたプロセスが終わっていれば null） */
+    private fun sharedBgState(): BgState? {
+        val ctx = appCtx ?: return null
+        val f = File(ctx.cacheDir, BG_SNAPSHOT_NAME)
+        if (!f.exists()) return null
+        return runCatching {
+            val o = JSONObject(f.readText())
+            val pid = o.optInt("pid", -1)
+            if (pid <= 0 || pid == android.os.Process.myPid()) return@runCatching null
+            if (!File("/proc", pid.toString()).exists()) return@runCatching null
+            if (!o.optBoolean("active")) return@runCatching null
+            BgState(true, o.optInt("number"), o.optInt("pct", -1), o.optBoolean("manual"))
+        }.getOrNull()
+    }
+
+    private var lastBgSnapshotAt = 0L
+    private var lastBgSnapshotActive: Boolean? = null
+
+    /** いまの裏ダウンロードの状態を控えへ書き出す（仮ファイル＋rename）。
+     *  進み具合の通知は塊ごとに来るため、書き出しは間引く。ただし
+     *  動いているかどうかの切り替わりは常に即書く（読み手が古い状態を
+     *  出し続けないため） */
+    private fun writeBgSnapshot() {
+        val ctx = appCtx ?: return
+        val s = bg
+        val now = System.currentTimeMillis()
+        if (lastBgSnapshotActive == s.active && now - lastBgSnapshotAt < 500) return
+        lastBgSnapshotAt = now
+        lastBgSnapshotActive = s.active
+        val text = JSONObject()
+            .put("pid", android.os.Process.myPid())
+            .put("at", System.currentTimeMillis())
+            .put("active", s.active).put("number", s.number)
+            .put("pct", s.pct).put("manual", s.manual)
+            .toString()
+        runCatching {
+            val tmp = File(ctx.cacheDir, BG_SNAPSHOT_NAME + ".tmp")
+            tmp.writeText(text)
+            tmp.renameTo(File(ctx.cacheDir, BG_SNAPSHOT_NAME))
+        }
+    }
+
+    /** 別プロセスからのキャンセルの頼みが、この版に対して来ていれば消費して true。
+     *  ダウンロード側の止まる判定から、塊の合間に間引いて呼ばれる */
+    private var lastSharedCancelCheckAt = 0L
+    private fun consumeSharedCancel(number: Int): Boolean {
+        val ctx = appCtx ?: return false
+        val now = System.currentTimeMillis()
+        if (now - lastSharedCancelCheckAt < 500) return false
+        lastSharedCancelCheckAt = now
+        val f = File(ctx.cacheDir, BG_CANCEL_NAME)
+        if (!f.exists()) return false
+        val target = runCatching { f.readText().trim().toIntOrNull() }.getOrNull()
+        if (target != number) return false
+        runCatching { f.delete() }
+        return true
+    }
+
     fun addBgListener(l: () -> Unit) { synchronized(bgListeners) { if (l !in bgListeners) bgListeners += l } }
     fun removeBgListener(l: () -> Unit) { synchronized(bgListeners) { bgListeners -= l } }
 
     private fun setBg(active: Boolean, number: Int, pct: Int, manual: Boolean = false) {
         bg = BgState(active, number, pct, manual)
+        writeBgSnapshot()
         val ls = synchronized(bgListeners) { bgListeners.toList() }
         if (ls.isNotEmpty()) mainHandler.post { for (l in ls) runCatching { l() } }
     }
@@ -130,6 +219,17 @@ object Updater {
     fun cancelBackgroundDownload() {
         synchronized(dlLock) { dlUserCancel = true }
         dlConn?.close() // 読み取り待ちをほどく（次の塊まで待たない）
+        // このプロセスでダウンロードしていない場合は、ダウンロードしている
+        // プロセスへ頼みのファイルで渡す（棚側パネルのキャンセルが本体プロセスの
+        // ダウンロードに届くように。ダウンロード側は consumeSharedCancel で拾う）
+        val mine = synchronized(dlLock) { dlNumber }
+        if (mine == 0) {
+            val remote = bgState()
+            val ctx = appCtx
+            if (remote.active && ctx != null) {
+                runCatching { File(ctx.cacheDir, BG_CANCEL_NAME).writeText(remote.number.toString()) }
+            }
+        }
     }
 
     // ---- 前面の画面の追跡と、終わったダウンロードの届け ----
@@ -349,6 +449,9 @@ object Updater {
             return
         }
         downloading = rel.number // 掃除でこの版の .part を消さないための印（項目4）
+        // 前のダウンロードへのキャンセルの頼みが残っていれば消す（新しい
+        // ダウンロードは、その頼みの対象ではない）
+        appCtx?.let { runCatching { File(it.cacheDir, BG_CANCEL_NAME).delete() } }
         setBg(true, rel.number, 0, installDirectly)
         dlExecutor.execute {
             var result: DlCore.Result
@@ -365,7 +468,7 @@ object Updater {
                             synchronized(dlLock) { if (dlGen == myGen) dlConn = cn }
                             cn
                         },
-                        shouldStop = { synchronized(dlLock) { dlGen != myGen || dlUserCancel } },
+                        shouldStop = { synchronized(dlLock) { dlGen != myGen || dlUserCancel } || consumeSharedCancel(rel.number) },
                         progress = { pct ->
                             // 差し替えられた世代の進捗は状態に出さない
                             val manual = synchronized(dlLock) { if (dlGen == myGen) dlInstallDirectly else null }

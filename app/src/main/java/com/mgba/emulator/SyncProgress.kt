@@ -3,6 +3,9 @@ package com.mgba.emulator
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
+import org.json.JSONObject
+import java.io.File
 
 /**
  * 同期の進み具合（項目19）：同期が走っている間、「あと何件か」と「いま移している
@@ -15,6 +18,13 @@ import android.os.Looper
  *   ・同期全体が終わったら [finish]
  * 報告は裏の糸から来るので、状態は @Volatile に持ち、聞き手への通知は
  * メインの糸へ寄せてから行う。
+ *
+ * プロセスをまたぐ共有：同期のエンジンは本体プロセスでだけ走るため、棚
+ * （:cart3d プロセス）のパネルからはこのプロセス内状態が常に止まって見えた。
+ * 状態が変わるたびに控えファイル（cacheDir の sync_progress.json）へ書き出し、
+ * 自分のプロセスで止まっている読み手は、控えが新しく・書いたプロセスが生きて
+ * いればそちらを読む（個別メニューの控え cart3d_pending.json と同じ作法。
+ * SharedPreferences の写しはプロセスごとに古くなるため使わない）。
  */
 object SyncProgress {
 
@@ -32,10 +42,39 @@ object SyncProgress {
     private val listeners = ArrayList<() -> Unit>()
     private val main = Handler(Looper.getMainLooper())
 
+    // ---- プロセスをまたぐ控え（棚側パネルから進み具合を読むため） ----
+
+    /** 控えのファイル名（cacheDir の中。本体プロセスが書き、棚プロセスが読む） */
+    const val SNAPSHOT_NAME = "sync_progress.json"
+    /** 控えの書き出しの間引き（tick はファイルごとに来るため。終わりの書き出しは常に即） */
+    private const val SNAPSHOT_MIN_INTERVAL_MS = 500L
+
+    @Volatile private var appCtx: Context? = null
+    private var lastSnapshotAt = 0L
+    /** 読み側の控えの控え（ファイルの更新時刻と大きさが同じなら読み直さない） */
+    private var readCache: Pair<String, State>? = null
+
+    /** アプリ起動時に控えの置き場所を覚える（App.onCreate から、どのプロセスでも呼ばれる） */
+    fun bind(c: Context) {
+        appCtx = c.applicationContext
+    }
+
+    /** 控えファイル（変化の見張りに使う） */
+    fun snapshotFile(c: Context): File = File(c.cacheDir, SNAPSHOT_NAME)
+
     private fun idle() = State(false, "", 0, 0, "")
 
+    /**
+     * その同期先の状態。自分のプロセスで走っていればそれが正。止まっている場合は
+     * 控えを読む：書いたプロセスが生きていて、その同期先が走っていると書かれて
+     * いれば、そちらを返す（棚側パネルで進み具合が見えるようにするため）。
+     */
     @Synchronized
-    fun state(backend: String): State = states[backend] ?: idle()
+    fun state(backend: String): State {
+        val local = states[backend]
+        if (local != null && local.running) return local
+        return sharedState(backend) ?: local ?: idle()
+    }
 
     /** 列に入った印（実行が始まる前から「待っている」ことを出すため） */
     @Synchronized
@@ -43,7 +82,7 @@ object SyncProgress {
         val cur = states[backend]
         if (cur != null && cur.running) return
         states[backend] = State(true, "", 0, 0, "", queued = true)
-        notifyListeners()
+        changed(false)
     }
 
     /**
@@ -55,7 +94,7 @@ object SyncProgress {
         val cur = states[backend]
         if (cur != null && cur.running && !cur.queued) return
         states[backend] = State(true, "", 0, 0, "")
-        notifyListeners()
+        changed(false)
     }
 
     /** 試し直しの開始：前の試行の件数を引き継がず、数え直す */
@@ -64,7 +103,7 @@ object SyncProgress {
         val cur = states[backend]
         if (cur == null || !cur.running) return
         states[backend] = State(true, "", 0, 0, "")
-        notifyListeners()
+        changed(false)
     }
 
     /** 分類の処理の開始（対象 [total] 件）。既に走っている分類があれば件数を足す */
@@ -76,7 +115,7 @@ object SyncProgress {
         } else {
             State(true, folder, 0, total, "")
         }
-        notifyListeners()
+        changed(false)
     }
 
     /** 1 件処理した（[name] はいま処理したファイル名。移した・飛ばしたを問わず、
@@ -86,14 +125,14 @@ object SyncProgress {
         val cur = states[backend] ?: return
         if (!cur.running) return
         states[backend] = State(true, cur.folder, cur.done + 1, cur.total, name)
-        notifyListeners()
+        changed(false)
     }
 
     /** 同期全体の終了 */
     @Synchronized
     fun finish(backend: String) {
         states[backend] = idle()
-        notifyListeners()
+        changed(true)
     }
 
     /** 設定画面の副題に出す 1 行（走っていないときは null） */
@@ -109,6 +148,68 @@ object SyncProgress {
         } else {
             context.getString(R.string.sync_progress_running_noname, remain)
         }
+    }
+
+    // ---- 控えの読み書き ----
+
+    /** 状態が変わったときの後始末（聞き手への通知＋控えの書き出し）。状態の変更側から呼ばれる */
+    private fun changed(forceSnapshot: Boolean) {
+        writeSnapshot(forceSnapshot)
+        notifyListeners()
+    }
+
+    /**
+     * いまの全状態を控えへ書き出す（仮ファイル＋rename で、読み手が書きかけを
+     * 読まないようにする）。tick のたびに書くと書き込みが増えるため間引くが、
+     * 終わり（force）の書き出しは常に行う（止まった状態が控えに残らないと、
+     * 読み手が古い「実行中」を出し続けるため）。
+     */
+    private fun writeSnapshot(force: Boolean) {
+        val ctx = appCtx ?: return
+        val now = System.currentTimeMillis()
+        if (!force && now - lastSnapshotAt < SNAPSHOT_MIN_INTERVAL_MS) return
+        lastSnapshotAt = now
+        val snapshot = synchronized(this) {
+            val backends = JSONObject()
+            for ((k, v) in states) {
+                backends.put(k, JSONObject()
+                    .put("r", v.running).put("f", v.folder)
+                    .put("d", v.done).put("t", v.total)
+                    .put("c", v.current).put("q", v.queued))
+            }
+            JSONObject().put("pid", Process.myPid()).put("at", now).put("states", backends).toString()
+        }
+        runCatching {
+            val dir = ctx.cacheDir
+            val tmp = File(dir, SNAPSHOT_NAME + ".tmp")
+            tmp.writeText(snapshot)
+            tmp.renameTo(File(dir, SNAPSHOT_NAME))
+        }
+    }
+
+    /**
+     * 控えから、その同期先の「実行中」の状態を読む。控えが無い・書いたプロセスが
+     * 既に終わっている・その同期先が止まっている、のいずれかなら null。
+     * 書いたプロセスの生存は /proc/<pid> で確かめる（プロセスが落ちたまま
+     * 「実行中」の控えだけが残る場合に、実行中と出し続けないため）。
+     */
+    private fun sharedState(backend: String): State? {
+        val ctx = appCtx ?: return null
+        val f = File(ctx.cacheDir, SNAPSHOT_NAME)
+        if (!f.exists()) return null
+        val key = f.lastModified().toString() + ":" + f.length() + ":" + backend
+        readCache?.let { (k, v) -> if (k == key) return v.takeIf { it.running } }
+        val parsed = runCatching {
+            val o = JSONObject(f.readText())
+            val pid = o.optInt("pid", -1)
+            if (pid <= 0 || pid == Process.myPid()) return@runCatching null
+            if (!File("/proc", pid.toString()).exists()) return@runCatching null
+            val s = o.optJSONObject("states")?.optJSONObject(backend) ?: return@runCatching null
+            if (!s.optBoolean("r")) return@runCatching null
+            State(true, s.optString("f"), s.optInt("d"), s.optInt("t"), s.optString("c"), s.optBoolean("q"))
+        }.getOrNull()
+        readCache = if (parsed != null) key to parsed else null
+        return parsed
     }
 
     // ---- 聞き手（設定画面が開いている間だけ登録する） ----

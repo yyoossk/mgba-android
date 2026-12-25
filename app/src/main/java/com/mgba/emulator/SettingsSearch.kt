@@ -24,6 +24,8 @@ import androidx.preference.PreferenceScreen
  *   実の設定値には一切触らない（読み込みで仮の保存先に初期値が書かれても、作り終わったら消す）。
  *   一致は見出し・説明・分類の名前・選択肢の文言に対して、言葉を空白で分けた全部を含むものとする。
  *   結果を選ぶと SettingsActivity.navigateToSetting が、その項目のある分類を開いて行まで寄せる。
+ *   今の設定画面で表示されていない項目（コントローラー接続時だけの項目、開き元で
+ *   出し分ける項目、機種で出し分ける項目など）は、索引の時点で落とす（hiddenKeys）。
  */
 object SettingsSearch {
 
@@ -40,12 +42,83 @@ object SettingsSearch {
 
     private const val PROBE_PREFS = "mgba_search_probe"
 
-    /** 設定 XML から索引を作る（仮の保存先を使うので、実の設定は変わらない） */
-    fun buildIndex(context: Context, xmlRes: Int): List<Entry> {
+    // ゲームごとの設定で、片方の機種でだけ使う項目（GameSettingsFragment の
+    // GBA_ONLY / GB_ONLY と同じ組。あちらは private で参照できないため写しを持つ。
+    // 項目を増減するときは両方を直すこと）
+    private val GBA_ONLY = setOf("saveType", "rtcForce", "saveConvert", "hwRumble", "hwTilt", "hwGyro", "hwLight", "gbPlayer", "lightMode",
+        "battlechip", "battlechipFlavor", "dolphinHost", "dolphinSearch", "audioHle", "vbaBugCompat", "mirroring", "idleLoop", "flashId",
+        "romPad", "gbaPrefetch", "gbaRamInit", "rtcTzFix", "gbaGpioDevice", "romFlashIntel", "saveTiming", "wirelessAdapter")
+    private val GB_ONLY = setOf("gbModel", "sgbBorders", "gbColors", "gbPalette", "gbMbc", "gbSramMax", "gbRamInit", "noHaltBug", "rtcAlign",
+        "barcodeBoy", "turboFile", "turboFileCard", "turboFileProtect", "dmg07", "fullChanger", "printer", "mobileAdapter")
+
+    /**
+     * 今の設定画面では表示されていない項目のキー。
+     * 設定画面側の出し分け（SettingsFragment / GameSettingsFragment が画面の木に
+     * isVisible で付けている条件）と同じ条件を、索引を作る時点で判定する。
+     * ここに入った項目は結果に出さない（出しても移動先の行が無く、無言で失敗する）。
+     */
+    private fun hiddenKeys(activity: SettingsActivity): Set<String> {
+        val ctx = activity
+        val hidden = HashSet<String>()
+        val romName = activity.intent.getStringExtra(SettingsActivity.EXTRA_ROM)
+        if (romName == null) {
+            // 共通の設定
+            // コントローラー接続時だけ・電池残量が取れる機器があるときだけ出す項目
+            if (!PadChecker.hasExternalPad()) hidden += "padChecker"
+            if (PadBattery.readings().isEmpty()) hidden += "padBattery"
+            // 開き元で出し分ける項目（開き元に応じた索引にする）
+            val origin = activity.settingsOrigin
+            if (origin != SettingsActivity.ORIGIN_CART) hidden += "cartArrangement"
+            if (origin != SettingsActivity.ORIGIN_LIST) hidden += "listImage"
+            if (origin == SettingsActivity.ORIGIN_CART || origin == SettingsActivity.ORIGIN_GAME) hidden += "autoBoxArt"
+            if (origin == SettingsActivity.ORIGIN_CART || origin == SettingsActivity.ORIGIN_GAME ||
+                !DualScreen.hasSecondScreen(ctx)
+            ) {
+                hidden += "autoCompanion"
+                hidden += "companionWrite"
+            }
+            // 同期の状態で出し分ける項目
+            if (!CloudSync.isSignedIn(ctx)) hidden += "cloudRestore"
+            if (CloudAccounts.pendingFrom(ctx) == null) hidden += "cloudAccountSwitch"
+            if (NasSync.savedServers(ctx).isEmpty()) hidden += "nasRemoveServer"
+            if (!NasSync.isConfigured(ctx)) hidden += "nasRestore"
+            if (!FolderSync.isConfigured(ctx)) hidden += "folderRestore"
+        } else {
+            // ゲームごとの設定
+            val store = RomStore(ctx)
+            val entry = store.listRoms().firstOrNull { it.name == romName }
+            // 機種で出し分ける項目（画面側は拡張子で判定している）
+            val ext = romName.substringAfterLast('.', "").lowercase()
+            if (ext in setOf("gba", "agb", "mb")) hidden += GB_ONLY
+            else if (ext in setOf("gb", "gbc", "sgb", "cgb", "dmg")) hidden += GBA_ONLY
+            // スーパーゲームボーイ非対応ソフトでは専用の枠の設定を出さない
+            if (!store.sgbCapable(entry)) hidden += "sgbBorders"
+            // 開発版コアが無いときはコアの選択を出さない
+            if (!CoreSwitch.devCoreAvailable(ctx)) hidden += "core"
+            // 下画面コンパニオンの分類（2画面でない・大きな ROM では分類ごと出さない）
+            if (!DualScreen.hasSecondScreen(ctx) || (entry != null && CompanionFiles.isBigRom(ctx, entry))) {
+                hidden += "companionCat"
+            } else {
+                // 書き込み許可は、今使うパックに書き込み権限があるときだけ出す
+                val saveKey = GameConfig.gamePrefsName(store, romName)
+                val pack = CompanionChoice.chosenPack(ctx, saveKey)?.let { CompanionPack.parse(it.dir) }
+                if (pack?.canWrite != true) hidden += "companionWriteOk"
+            }
+            // 「共通へ戻す」は、このゲーム専用の割り当てがあるときだけ出す
+            val gamePrefs = ctx.getSharedPreferences(GameConfig.gamePrefsName(store, romName), Context.MODE_PRIVATE)
+            if (!KeyMap.hasGameOverride(gamePrefs)) hidden += "keymapGameReset"
+        }
+        return hidden
+    }
+
+    /** 設定 XML から索引を作る（仮の保存先を使うので、実の設定は変わらない）。
+     * [hidden] の項目は、仮の木の側でも非表示にしてから辿る（結果に出さない） */
+    fun buildIndex(context: Context, xmlRes: Int, hidden: Set<String> = emptySet()): List<Entry> {
         val pm = PreferenceManager(context)
         pm.setSharedPreferencesName(PROBE_PREFS)
         pm.setSharedPreferencesMode(Context.MODE_PRIVATE)
         val root = pm.inflateFromResource(context, xmlRes, null) ?: return emptyList()
+        for (key in hidden) root.findPreference<Preference>(key)?.isVisible = false
         val out = ArrayList<Entry>()
         walk(root, null, null, out)
         // 仮の保存先に書かれた初期値を消す（次回も空の状態から作るため）
@@ -56,6 +129,8 @@ object SettingsSearch {
     private fun walk(group: PreferenceGroup, screenKey: String?, screenTitle: String?, out: ArrayList<Entry>) {
         for (i in 0 until group.preferenceCount) {
             val p = group.getPreference(i)
+            // 表示されていない項目は結果に出さない（分類・見出しごと隠れている場合は中身も辿らない）
+            if (!p.isVisible) continue
             if (p is PreferenceScreen) {
                 // 分類そのものも結果に出す（分類の名前で探せるように）。中身はその分類に属するものとして辿る
                 val t = p.title?.toString().orEmpty()
@@ -92,7 +167,7 @@ object SettingsSearch {
     fun show(activity: SettingsActivity) {
         val ctx = activity
         val isGame = activity.intent.getStringExtra(SettingsActivity.EXTRA_ROM) != null
-        val index = buildIndex(ctx, if (isGame) R.xml.prefs_game else R.xml.prefs_global)
+        val index = buildIndex(ctx, if (isGame) R.xml.prefs_game else R.xml.prefs_global, hiddenKeys(activity))
         val density = ctx.resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
         val box = LinearLayout(ctx).apply {

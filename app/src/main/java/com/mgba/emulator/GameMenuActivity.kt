@@ -38,6 +38,10 @@ class GameMenuActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // "library" の写しを保存ファイルから読み直してから組み立てる
+        // （棚のパネルなど別プロセスで変わったお気に入り・所属・表紙・並び順を、
+        // 古い写しのまま読んだり書き戻して巻き戻したりしないため）
+        Library.syncCrossKeysFromFile(this, lib)
         // 有機EL の本当の黒：ダイアログの面だけ黒くする。窓の背景は透けたままにして、後ろの棚が見えるようにする
         // （OledBlack.apply は窓の背景も黒く塗るので、ここでは面の色だけ重ねる）
         if (OledBlack.isActive(this) &&
@@ -45,7 +49,14 @@ class GameMenuActivity : AppCompatActivity() {
         ) {
             runCatching { theme.applyStyle(R.style.ThemeOverlay_MGBA_OledBlack, true) }
         }
-        val e = intent.getStringExtra(EXTRA_GAME)?.let { n -> store.listRoms().firstOrNull { it.name == n } }
+        // 対象の引き直しは、実体の場所（loc）が渡っていればそちらで行う。
+        // 名前（ファイル名）だけでは、登録フォルダ内に同名の別実体があるとき
+        // 別の実体に処理が効いてしまう。loc が無い・合う実体が無いときだけ、
+        // 従来どおり名前で引く
+        val roms = store.listRoms()
+        val loc = intent.getStringExtra(EXTRA_LOC)
+        val e = (if (!loc.isNullOrEmpty()) roms.firstOrNull { RomStore.locatorOf(it) == loc } else null)
+            ?: intent.getStringExtra(EXTRA_GAME)?.let { n -> roms.firstOrNull { it.name == n } }
         if (e == null) {
             finish()
             return
@@ -173,8 +184,11 @@ class GameMenuActivity : AppCompatActivity() {
             close(result(ACTION_UPDATE).putExtra(RESULT_FAV, now))
         }
         items += SyncUi.gameMenuLabel(this, store, e.name) to {
-            // 状態の詳細を出す（閉じたらこの画面も終わる。メモの編集と同じ作り）
-            SyncUi.showGameState(this, store, e.name)
+            // 状態の詳細を出す（閉じたらこの画面も終わる。メモの編集と同じ作り）。
+            // 手動同期の間は busy で閉じないようにし、結果が出たら閉じる
+            SyncUi.showGameState(this, store, e.name,
+                setBusy = { busy = it },
+                onSyncFinished = { close() })
         }
         items += getString(R.string.sync_game_destinations) to {
             // 同期先を選ぶ（項目7＋リスト11の8。一覧の画面の個別メニューと同じ保存）
@@ -428,10 +442,14 @@ class GameMenuActivity : AppCompatActivity() {
      * 自前置き場（mgba-art-labels）の候補が複数あるときは、「置き場から選ぶ」も出す（候補の確認は裏でしてから窓を出す）
      */
     private fun chooseCartLabel(e: RomStore.RomEntry) {
+        // 候補の確認が終わるまでは busy にして、焦点が戻っても閉じない
+        // （確認が長引くと、自動で閉じる仕組みが先に走って選択画面が捨てられる）
+        busy = true
         io.execute {
             val repoCands = runCatching { RepoArt.labelCandidates(applicationContext, e) }.getOrDefault(emptyList())
             runOnUiThread {
                 if (finished || isFinishing) return@runOnUiThread
+                busy = false
                 showCartLabelMenu(e, repoCands)
             }
         }
@@ -710,6 +728,12 @@ class GameMenuActivity : AppCompatActivity() {
         }
     }
 
+    /** 通信の結果（相手の名前と、実体の場所 loc の並び。loc は受け側の引き直し用） */
+    private fun linkResult(partners: List<RomStore.RomEntry>): Intent =
+        result(ACTION_LINK)
+            .putStringArrayListExtra(RESULT_PARTNERS, ArrayList(partners.map { it.name }))
+            .putStringArrayListExtra(RESULT_PARTNER_LOCS, ArrayList(partners.map { RomStore.locatorOf(it) }))
+
     /** 通信ケーブルの相手（2P）のゲームを選ぶ。同じ機種（GBA どうし / GB・GBC どうし）だけ。
      *  選んだら結果で返し、起動は一覧の画面でする */
     private fun chooseLinkPartner(first: RomStore.RomEntry) {
@@ -722,7 +746,7 @@ class GameMenuActivity : AppCompatActivity() {
                 // GBA は 4 人まで：続けて 3P・4P を選べる
                 fun next() {
                     if (!isGba(first) || partners.size >= 3) {
-                        close(result(ACTION_LINK).putStringArrayListExtra(RESULT_PARTNERS, ArrayList(partners.map { it.name })))
+                        close(linkResult(partners))
                         return
                     }
                     PadDialog(this)
@@ -732,7 +756,7 @@ class GameMenuActivity : AppCompatActivity() {
                             next()
                         }
                         .setPositiveButton(getString(R.string.link_start_now, partners.size + 1)) { _, _ ->
-                            close(result(ACTION_LINK).putStringArrayListExtra(RESULT_PARTNERS, ArrayList(partners.map { it.name })))
+                            close(linkResult(partners))
                         }
                         .setNegativeButton(android.R.string.cancel, null)
                         .show()
@@ -813,6 +837,7 @@ class GameMenuActivity : AppCompatActivity() {
 
     companion object {
         private const val EXTRA_GAME = "game"
+        private const val EXTRA_LOC = "game_loc"
         const val RESULT_ACTION = "gm_action"
         const val RESULT_FAV = "gm_fav"
         const val RESULT_COLOR_ID = "gm_color_id"
@@ -824,6 +849,8 @@ class GameMenuActivity : AppCompatActivity() {
         const val RESULT_LABEL_VER = "gm_label_ver"
         const val RESULT_COLS = "gm_cols"
         const val RESULT_PARTNERS = "gm_partners"
+        /** RESULT_PARTNERS と同じ並びで、相手の実体の場所（RomStore.locatorOf）を運ぶ */
+        const val RESULT_PARTNER_LOCS = "gm_partner_locs"
         const val ACTION_PLAY = "play"
         const val ACTION_NET = "net"
         const val ACTION_LINK = "link"
@@ -831,7 +858,13 @@ class GameMenuActivity : AppCompatActivity() {
         const val ACTION_DELETED = "deleted"
         const val ACTION_HIDDEN = "hidden"
 
-        fun intent(context: Context, gameId: String): Intent =
-            Intent(context, GameMenuActivity::class.java).putExtra(EXTRA_GAME, gameId)
+        /**
+         * gameId は ROM のファイル名、loc は実体を特定する場所
+         * （RomStore.locatorOf。アプリ内はファイルの絶対パス、フォルダ側は uri）。
+         * 同名の別実体がある場合に名前だけでは対象を取り違えるため、loc も渡す。
+         * loc が空のときは名前だけで引く（従来の呼び出しとの互換用）
+         */
+        fun intent(context: Context, gameId: String, loc: String = ""): Intent =
+            Intent(context, GameMenuActivity::class.java).putExtra(EXTRA_GAME, gameId).putExtra(EXTRA_LOC, loc)
     }
 }

@@ -21,6 +21,10 @@ class App : Application() {
         runCatching { SyncState.migrateIfNeeded(this) }
         // 途中で落とされた同期の実行があれば、その旨を実行の記録へ残す
         runCatching { SyncLog.sweepInterrupted(this) }
+        // プロセスをまたぐ進み具合の控え（同期・裏ダウンロード）の置き場所。
+        // 棚（:cart3d）側のパネルから本体プロセスの状態を読むために使う
+        runCatching { SyncProgress.bind(this) }
+        runCatching { Updater.bindApp(this) }
         // 時刻予約は WorkManager 側の保持が失われても戻るよう、起動のたびに張り直す
         runCatching { SyncSchedule.apply(this) }
         // 利用者データの保存場所の移動（古い場所→開ける場所。移動したときだけ後で知らせる）

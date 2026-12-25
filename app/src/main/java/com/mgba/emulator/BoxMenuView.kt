@@ -231,7 +231,8 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private val dotColor = mix(bgColor, Color.rgb(158, 173, 209), 0.45f)
     private val captionText = Color.rgb(31, 31, 43)
 
-    private companion object {
+    // KEY_COL_TAB は一覧側（並び替えページの対象の判定）からも読むため公開する
+    companion object {
         const val KEY_LAST = "boxMenuLast"     // 最後に選んでいたゲーム（次に開いたときもそこから）
         const val KEY_TAB_ID = "boxMenuTabId"  // 最後のタブ（TAB_ALL / TAB_FAV / Library.platformOf の値）
         const val KEY_COL_TAB = "boxMenuColTab" // コレクションモードで最後に選んでいたコレクションの id

@@ -18,6 +18,46 @@ object SettingsReset {
         val e = p.edit()
         for (k in p.all.keys) if (k !in KEEP) e.remove(k)
         e.commit()
+        resetSyncStores(context)
+    }
+
+    /**
+     * 同期の設定も初期値に戻す（「全てリセット」の確認文が「すべての設定が初期の
+     * 値に戻ります」と言う以上、別の保存先にある同期の設定も対象にする）。
+     * 同期の設定の保存先は全体設定とは別: CloudSync は "cloud_drive"、NasSync は
+     * "nas_smb"、FolderSync は "folder_sync"、同期の間隔などは SyncExtra の
+     * "sync_extra"。
+     *
+     * ただし、アカウント連携そのものは消さない。消すと、設定の初期化を超えて
+     * 連携のやり直し（パスワードの入れ直し）が必要になるためで、全体設定側で
+     * RetroAchievements のログインを残すのと同じ扱い:
+     *   cloud_drive: 接続中の Google アカウントと、その持ち主の控え
+     *     （SettingsBackup がバックアップ対象から外している組と同じ）。
+     *     トークン自体は端末に保存されていない。
+     *   nas_smb: 覚えたサーバー・前回のユーザー名・サーバーの表示名。
+     *     パスワード本体は別の保存先 "nas_credentials_secure" に暗号化してあり、
+     *     そちらには触らない。サーバー一覧だけ消すと資格情報だけが残るので組で残す。
+     *   sync_extra: アカウントごとの予備置き場（"acct|" で始まる鍵）。
+     * 同期先フォルダの指定（folder_sync）は資格情報ではないので、初期値（無し）に
+     * 戻す。同期の記録（SyncState 等の別の保存先）は設定ではないので対象外。
+     */
+    private val SYNC_KEEP_CLOUD = setOf("account", "spaceOwner", "pendingSwitchFrom", "accountUnresolved")
+    private val SYNC_KEEP_NAS = setOf("servers", "lastUser")
+    private const val SYNC_KEEP_NAS_NAME_PREFIX = "name:"
+    private const val SYNC_KEEP_EXTRA_PREFIX = "acct|"
+
+    private fun resetSyncStores(context: Context) {
+        clearStoreExcept(context, "cloud_drive") { it in SYNC_KEEP_CLOUD }
+        clearStoreExcept(context, "nas_smb") { it in SYNC_KEEP_NAS || it.startsWith(SYNC_KEEP_NAS_NAME_PREFIX) }
+        clearStoreExcept(context, "folder_sync") { false }
+        clearStoreExcept(context, "sync_extra") { it.startsWith(SYNC_KEEP_EXTRA_PREFIX) }
+    }
+
+    private fun clearStoreExcept(context: Context, name: String, keep: (String) -> Boolean) {
+        val p = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+        val e = p.edit()
+        for (k in p.all.keys) if (!keep(k)) e.remove(k)
+        e.commit()
     }
 
     /**

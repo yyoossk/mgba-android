@@ -224,7 +224,9 @@ class ReorderActivity : AppCompatActivity() {
      */
     private fun saveAndFinish() {
         if (allItems.isNotEmpty()) Library.setManualOrder(lib, allItems.map { it.name })
-        else lib.edit().putInt("sort", Library.SORT_MANUAL).apply()
+        // "sort" はプロセスをまたぐ項目なので、ほかの書き込みと同じく commit() で
+        // ファイルまで同期させる（Library.syncCrossKeysFromFile の説明を参照）
+        else lib.edit().putInt("sort", Library.SORT_MANUAL).commit()
         // お気に入りの並びは専用の順序へ（3 つのメニューのお気に入り表示が読む）
         if (favItems.isNotEmpty()) Library.setFavoritesOrder(lib, favItems.map { it.name })
         // コレクションの並びはコレクションごとの専用の順序へ（全体の順序・ほかの

@@ -398,6 +398,8 @@ class LibrarySecondPanel(
     private var presentation: LibraryPanelPresentation? = null
     private var shownDisplayId = -1
     private var page = -1 // -1 = まだ記録を読んでいない
+    /** 入力途中の状態（ロック・下書き類）はここで持つ（パネルを作り直しても引き継がれる） */
+    private val panelState = LibraryPanelState()
 
     fun start() {
         dm?.registerDisplayListener(this, Handler(Looper.getMainLooper()))
@@ -457,6 +459,7 @@ class LibrarySecondPanel(
                 getPage = { currentPage() },
                 setPage = { p -> page = p; onPageChange(p) },
                 dimMinutes = dimMinutes,
+                state = panelState,
             )
         }.getOrElse {
             shownDisplayId = -1
@@ -499,8 +502,9 @@ private class LibraryPanelPresentation(
     getPage: () -> Int,
     setPage: (Int) -> Unit,
     private val dimMinutes: () -> Int,
+    state: LibraryPanelState,
 ) : Presentation(context, display) {
-    private val content = LibraryPanelContent(context, links, getPage, setPage)
+    private val content = LibraryPanelContent(context, links, getPage, setPage, state)
     private val handler = Handler(Looper.getMainLooper())
     private var dimOverlay: View? = null
 
@@ -508,6 +512,10 @@ private class LibraryPanelPresentation(
         // キー入力の受け取り先にはならない（ボタン操作は上の画面へ。タッチはそのまま効く）。
         // 唯一の例外はメモページ：文字入力のために、そのページを開いている間だけ受け取りに戻す
         content.onPageShown = { p -> window?.setPanelKeyFocusable(p == LibraryPanelContent.PAGE_MEMO) }
+        // 閉じられるとき（表示先の変更による作り直し等）は、表示中のメモ入力を
+        // 下書きへ控えてから閉じる（ページ切替のときと同じ控え。控え先は外側の
+        // 保持なので、作り直された先でも下書きが残る）
+        setOnDismissListener { content.snapshotMemoDraft() }
     }
     /** 0 = 通常、1 = 減光（覆い）、2 = 消灯（覆い真っ黒＋窓の明るさ最小） */
     private var dimStage = 0
@@ -610,19 +618,103 @@ private class LibraryPanelPresentation(
 /**
  * パネルの中身（タブの段＋ページ）。見た目はゲーム中のパネルと全く同じ部品・色・
  * 大きさ（面 #141218、ボタン面 #2B2930、ブランド色 #6A4BC4、角の丸み 16dp、
- * 間隔 8dp、タブは高さ 56dp・文字 15sp）。ページは 5 つ（再開／同期／更新／
- * セーブ管理／メモ）＋検索ページで、
+ * 間隔 8dp、タブは高さ 56dp・文字 15sp）。ページは再開／同期／更新／
+ * セーブ管理／メモ／チート／クイック設定／接続テスト＋条件つきの
+ * プラグインとパッチ＋差し込みの検索・同期の進み具合で、
  * 切り替えの作りはゲーム中のパネルと同じ（選んだタブがブランド色になる、
  * 同じページの作り直しでは表示位置を引き継ぐ）。
  */
+/**
+ * パネルの入力途中の状態（タッチロック、メモの下書き、チート追加の入力、
+ * 表示名の入力）。ゲーム中のパネルがページとロックを外側（SecondScreenPanel）
+ * で持つのと同じ流儀で、ここに持ち、パネルを作り直しても引き継がれるように
+ * する（中身のインスタンス変数のままでは、作り直しのたびに消えていた）。
+ * 記録には残さない（この起動の間だけ）。
+ */
+class LibraryPanelState {
+    var locked = false
+    /** メモの下書き（帰属するゲームの名前つき） */
+    var memoDraftFor: String? = null
+    var memoDraft: String? = null
+    /** いまメモ入力を出しているゲーム（下書きの帰属を決める） */
+    var memoShownFor: String? = null
+    /** チート追加の入力（対象のゲームが変わったら作り直す） */
+    var cheatShownFor: String? = null
+    var cheatField = 1
+    var cheatNameDraft = ""
+    var cheatCodesDraft = ""
+    /** クイック設定で選択肢を開いているゲーム（対象が変わったら開いた状態を戻す） */
+    var quickShownFor: String? = null
+}
+
 class LibraryPanelContent(
     private val context: Context,
     private val links: LibraryPanelLinks,
     private val getPage: () -> Int,
     private val setPage: (Int) -> Unit,
+    private val state: LibraryPanelState = LibraryPanelState(),
 ) {
     private var tabBtns: List<Button> = emptyList()
     private var tabScroll: HorizontalScrollView? = null
+    private var tabRowLayout: LinearLayout? = null
+    /** いまタブに出ているページ番号（番号は従来のまま。タブの並びと対応する） */
+    private var currentTabIds: List<Int> = emptyList()
+
+    /** ページ番号 → タブの表示名（残すページだけ） */
+    private val tabLabels = mapOf(
+        0 to R.string.libpanel_tab_resume,
+        1 to R.string.libpanel_tab_sync,
+        2 to R.string.libpanel_tab_update,
+        3 to R.string.libpanel_tab_saves,
+        4 to R.string.rom_memo,
+        8 to R.string.cheat_title,
+        9 to R.string.menu_game_settings,
+        10 to R.string.libpanel_tab_plugins,
+        13 to R.string.libpanel_tab_nettest,
+    )
+
+    /**
+     * タブに出すページ（番号は従来のまま。整理・並び替えと絞り込み・隠した
+     * ゲーム・ショートカット・表示名・表紙・ステート写真はパネルに出さない）。
+     * プラグインとパッチ（10）は、選ばれているゲームに対象のファイルが
+     * あるときだけ出す（ファイルの有無は画面側の窓口＝実際の置き場所の
+     * 読み取りで判定する）
+     */
+    private fun tabPageIds(): List<Int> {
+        val ids = arrayListOf(0, 1, 2, 3, 4, 8, 9)
+        val entry = links.selectedEntry()
+        if (entry != null && (links.plugins(entry).isNotEmpty() || links.patches(entry).isNotEmpty())) {
+            ids += 10
+        }
+        ids += 13
+        return ids
+    }
+
+    /** タブ行を作り直す（顔ぶれが変わったとき。ロックボタンは末尾に付け直す） */
+    private fun refreshTabs() {
+        val row = tabRowLayout ?: return
+        row.removeAllViews()
+        currentTabIds = tabPageIds()
+        tabBtns = currentTabIds.map { page ->
+            Button(context).apply {
+                text = context.getString(tabLabels.getValue(page))
+                styleTab(this, page == shownPage)
+                setOnClickListener { if (!locked) showPage(page) }
+            }
+        }
+        for ((i, b) in tabBtns.withIndex()) {
+            row.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(56)).apply {
+                if (i > 0) marginStart = px(8)
+            })
+        }
+        lockBtn?.let { lb ->
+            row.addView(lb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(56)).apply {
+                marginStart = px(8)
+            })
+        }
+        // ロック中に作り直した場合は、タブの薄さも付け直す
+        if (locked) for (b in tabBtns) { b.alpha = 0.45f; b.isEnabled = false }
+    }
     private var pageHolder: FrameLayout? = null
     private var shownPage = -1
     /** ページが切り替わったときの知らせ（窓のキー受け取りの切り替えに使う。表示側が入れる） */
@@ -694,8 +786,10 @@ class LibraryPanelContent(
         b.setMinWidth(0)
     }
 
-    /** タッチロック中か（このパネルの中だけの状態。ゲーム中へは持ち込まない） */
-    private var locked = false
+    /** タッチロック中か（外側の保持 [state] に置く。ゲーム中へは持ち込まない） */
+    private var locked: Boolean
+        get() = state.locked
+        set(v) { state.locked = v }
     private var lockBtn: Button? = null
     private var lockOverlay: View? = null
 
@@ -705,39 +799,18 @@ class LibraryPanelContent(
             setPadding(px(12), px(12), px(12), px(12))
             setBackgroundColor(colorBg)
         }
-        val labels = listOf(
-            R.string.libpanel_tab_resume, R.string.libpanel_tab_sync, R.string.libpanel_tab_update,
-            R.string.libpanel_tab_saves, R.string.rom_memo, R.string.libpanel_tab_organize,
-            R.string.libpanel_tab_sort, R.string.menu_hidden, R.string.cheat_title,
-            R.string.menu_game_settings, R.string.libpanel_tab_plugins, R.string.libpanel_tab_shortcuts,
-            R.string.libpanel_tab_rename, R.string.libpanel_tab_nettest, R.string.libpanel_tab_covers,
-            R.string.libpanel_tab_states,
-        )
-        tabBtns = labels.mapIndexed { i, res ->
-            Button(context).apply {
-                text = context.getString(res)
-                styleTab(this, false)
-                setOnClickListener { if (!locked) showPage(i) }
-            }
-        }
         val tabRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        for ((i, b) in tabBtns.withIndex()) {
-            tabRow.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(56)).apply {
-                if (i > 0) marginStart = px(8)
-            })
-        }
+        tabRowLayout = tabRow
         // タッチロック（タブ行の末尾。タップでも長押しでも付け外しできる。
         // 長押しは true を返して消費されるので、1 回の操作で 2 回切り替わることはない。
         // ロック中はボタンが赤くなり、ページの上に覆いが出る）
         val lb = Button(context)
         lb.text = context.getString(R.string.panel_lock_btn)
         styleTab(lb, false)
-        lb.setOnClickListener { setLocked(!locked) }
-        lb.setOnLongClickListener { setLocked(!locked); true }
+        lb.setOnClickListener { applyLock(!locked) }
+        lb.setOnLongClickListener { applyLock(!locked); true }
         lockBtn = lb
-        tabRow.addView(lb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(56)).apply {
-            marginStart = px(8)
-        })
+        refreshTabs() // タブの顔ぶれは refreshTabs が組み立てる（ロックボタンも末尾に付く）
         val scroll = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             isHorizontalFadingEdgeEnabled = true
@@ -776,7 +849,7 @@ class LibraryPanelContent(
         lockOverlay = overlay
         wrap.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         col.addView(wrap, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        showPage(getPage())
+        showPage(fallbackPage())
         // 開いた時点で既に検索中・同期中なら、そのまま差し込みページにする
         if (links.syncProgress().isNotEmpty()) {
             insertKind = 2
@@ -787,6 +860,8 @@ class LibraryPanelContent(
             returnPage = getPage()
             showPage(PAGE_SEARCH)
         }
+        // 作り直しの時点でロック中なら、覆いとボタンの見た目も付け直す
+        if (locked) applyLock(true)
         return col
     }
 
@@ -798,9 +873,25 @@ class LibraryPanelContent(
     private var insertKind = 0
     private var returnPage = 0
 
+    /** タブに出すページのうち、記録のページが出ていればそれを、出ていなければ先頭のタブを出す */
+    private fun fallbackPage(): Int {
+        val rec = getPage()
+        return if (rec in currentTabIds) rec else currentTabIds.firstOrNull() ?: 0
+    }
+
     /** いまのページを作り直す（記録の変化を反映する） */
     fun rebuild() {
         if (pageHolder == null) return
+        // タブの顔ぶれ（プラグインとパッチの有無）が変わっていれば、タブを作り直す。
+        // 表示中のページが消えた場合は、記録のページ（出なければ先頭）へ移る
+        val ids = tabPageIds()
+        if (ids != currentTabIds) {
+            refreshTabs()
+            if (shownPage >= 0 && shownPage != PAGE_SEARCH && shownPage != PAGE_SYNC_PROGRESS && shownPage !in currentTabIds) {
+                showPage(fallbackPage())
+                return
+            }
+        }
         val want = when {
             links.syncProgress().isNotEmpty() -> 2
             links.searchActive() -> 1
@@ -822,14 +913,19 @@ class LibraryPanelContent(
                 return
             }
         }
-        showPage(if (shownPage >= 0) shownPage else getPage())
+        showPage(if (shownPage >= 0) shownPage else fallbackPage())
     }
 
-    private fun showPage(p: Int) {
+    private fun showPage(requested: Int) {
         snapshotMemoDraft() // 前のページのメモ入力があれば、消える前に控える
+        // タブに出ていない通常ページ（記録に残っていた削除済みページ等）は、先頭のタブへ倒す
+        val p = if (requested != PAGE_SEARCH && requested != PAGE_SYNC_PROGRESS && requested !in currentTabIds) {
+            fallbackPage()
+        } else requested
         if (p != PAGE_SEARCH && p != PAGE_SYNC_PROGRESS) setPage(p)
-        tabBtns.forEachIndexed { i, b -> styleTab(b, i == p) }
-        tabBtns.getOrNull(p)?.let { btn ->
+        tabBtns.forEachIndexed { i, b -> styleTab(b, currentTabIds.getOrNull(i) == p) }
+        val tabIdx = currentTabIds.indexOf(p)
+        tabBtns.getOrNull(tabIdx)?.let { btn ->
             tabScroll?.post {
                 btn.requestRectangleOnScreen(android.graphics.Rect(0, 0, btn.width, btn.height), false)
             }
@@ -844,17 +940,10 @@ class LibraryPanelContent(
             2 -> updateView()
             3 -> manageView()
             PAGE_MEMO -> memoView()
-            5 -> organizeView()
-            6 -> sortView()
-            7 -> hiddenView()
             8 -> cheatsView()
             9 -> quickSettingsView()
             10 -> pluginsView()
-            11 -> shortcutsView()
-            12 -> renameView()
             13 -> netTestView()
-            14 -> coversView()
-            15 -> statesView()
             PAGE_SEARCH -> searchView()
             PAGE_SYNC_PROGRESS -> syncProgressView()
             else -> resumeView()
@@ -1359,11 +1448,17 @@ class LibraryPanelContent(
 
     // ---------- メモページ ----------
 
-    /** 編集中のメモの下書き（同じゲームのまま作り直されても消えないように） */
-    private var memoDraftFor: String? = null
-    private var memoDraft: String? = null
+    // メモの下書きは外側の保持（state）に置く（作り直されても消えないように）
+    private var memoDraftFor: String?
+        get() = state.memoDraftFor
+        set(v) { state.memoDraftFor = v }
+    private var memoDraft: String?
+        get() = state.memoDraft
+        set(v) { state.memoDraft = v }
     /** いまメモ入力を出しているゲーム（下書きの帰属を決める。選択が変わった後でも前のゲームのものと分かるように） */
-    private var memoShownFor: String? = null
+    private var memoShownFor: String?
+        get() = state.memoShownFor
+        set(v) { state.memoShownFor = v }
 
     private fun memoView(): View {
         val entry = links.selectedEntry() ?: return messageView(R.string.libpanel_no_selection)
@@ -1413,8 +1508,9 @@ class LibraryPanelContent(
         return scroll
     }
 
-    /** 表示中のメモ入力があれば、その内容を下書きとして控える */
-    private fun snapshotMemoDraft() {
+    /** 表示中のメモ入力があれば、その内容を下書きとして控える
+     *  （ページ切替のときと、パネルが閉じられるときに呼ばれる） */
+    fun snapshotMemoDraft() {
         val holder = pageHolder ?: return
         val edit = findMemoEdit(holder) ?: return
         val owner = memoShownFor ?: return
@@ -1532,7 +1628,7 @@ class LibraryPanelContent(
     }
 
     /** タッチロックの付け外し（ゲーム中のパネルと同じ見せ方：ロック中はボタンが赤く、タブは薄く、ページに覆い） */
-    private fun setLocked(on: Boolean) {
+    private fun applyLock(on: Boolean) {
         locked = on
         val lb = lockBtn
         if (lb != null) {
@@ -1667,148 +1763,22 @@ class LibraryPanelContent(
     }
 
     /** 入力中の文字列を見せる面（検索ページと同じ形） */
-    private fun inputDisplayView(text: String, hintRes: Int): View = TextView(context).apply {
-        this.text = if (text.isEmpty()) context.getString(hintRes) else text
-        setTextColor(if (text.isEmpty()) colorSub else Color.WHITE)
-        textSize = 20f
-        maxLines = 2
-        ellipsize = android.text.TextUtils.TruncateAt.END
-        background = stateBg(colorRow, colorRowPressed, 16)
-        setPadding(px(12), px(10), px(12), px(10))
-    }
-
-    // ---------- 整理ページ ----------
-
-    private fun organizeView(): View {
-        val entry = links.selectedEntry() ?: return messageView(R.string.libpanel_no_selection)
-        val m = links.organizeModel(entry)
-        return pageScroll { col ->
-            col.addView(titleView(entry))
-            addFull(col, bigButton(context.getString(if (m.isFavorite) R.string.rom_unfavorite else R.string.rom_favorite), m.isFavorite) {
-                links.onToggleFavorite(entry)
-            }, 56)
-            col.addView(sectionView(R.string.collections_title))
-            if (m.collections.isEmpty()) {
-                col.addView(TextView(context).apply {
-                    text = context.getString(R.string.collection_empty)
-                    setTextColor(colorSub)
-                    textSize = 13f
-                    setPadding(px(6), px(4), px(6), px(4))
-                })
-            }
-            for (c in m.collections) {
-                addFull(col, bigButton((if (c.member) "✓ " else "") + c.name, c.member) {
-                    links.onToggleCollection(entry, c.id, !c.member)
-                }, 56)
-            }
-        }
-    }
-
-    // ---------- 並び替えと絞り込みページ ----------
-
-    private fun sortView(): View {
-        return pageScroll { col ->
-            col.addView(sectionView(R.string.menu_sort))
-            val cur = links.sortValue()
-            if (cur < 0) {
-                col.addView(TextView(context).apply {
-                    text = context.getString(R.string.libpanel_sort_unavailable)
-                    setTextColor(colorSub)
-                    textSize = 13f
-                    setPadding(px(6), px(4), px(6), px(4))
-                })
-            } else {
-                val options = listOf(
-                    Library.SORT_RECENT to R.string.sort_recent,
-                    Library.SORT_NAME to R.string.sort_name,
-                    Library.SORT_PLATFORM to R.string.sort_platform,
-                    Library.SORT_ADDED to R.string.sort_added,
-                    Library.SORT_PLAYTIME to R.string.sort_playtime,
-                )
-                for ((v, res) in options) {
-                    addFull(col, bigButton(context.getString(res), cur == v) { links.onSortChange(v) }, 52)
-                }
-                // 手動の並び替えへの入口（お気に入り／コレクションの中）
-                val target = links.collectionReorderTarget()
-                if (target != null || links.favoritesExist()) {
-                    col.addView(sectionView(R.string.menu_reorder))
-                    if (links.favoritesExist()) {
-                        addFull(col, bigButton(context.getString(R.string.libpanel_fav_reorder), false) {
-                            links.onOpenFavoritesReorder()
-                        }, 52)
-                    }
-                    // コレクションの中の並び替え（コレクションがあるとき・コレクション表示中のときだけ）
-                    if (target != null) {
-                        addFull(col, bigButton(context.getString(R.string.libpanel_col_reorder, target.name), false) {
-                            links.onOpenCollectionReorder(target.id)
-                        }, 52)
-                    }
-                }
-            }
-            // 絞り込み（上のライブラリのタブと同じ並び・同じ鍵）
-            val filters = links.searchFilters()
-            if (filters.isNotEmpty()) {
-                col.addView(sectionView(R.string.libpanel_tab_sort))
-                val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-                for (f in filters) {
-                    val b = Button(context)
-                    b.text = f.label
-                    styleTab(b, f.selected)
-                    b.setOnClickListener { links.onSearchFilter(f.id) }
-                    row.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(48)).apply {
-                        if (row.childCount > 0) marginStart = px(8)
-                    })
-                }
-                val fscroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false }
-                fscroll.addView(row)
-                col.addView(fscroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = px(2); bottomMargin = px(6)
-                })
-            }
-        }
-    }
-
-    // ---------- 隠したゲームページ ----------
-
-    private fun hiddenView(): View {
-        val games = links.hiddenGames()
-        if (games.isEmpty()) return messageView(R.string.hidden_empty)
-        return pageScroll { col ->
-            for (e in games) {
-                val row = LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(px(10), px(8), px(10), px(8))
-                    background = stateBg(colorRow, colorRowPressed, 16)
-                }
-                row.addView(artView(e), LinearLayout.LayoutParams(px(84), px(63)))
-                row.addView(TextView(context).apply {
-                    text = links.title(e)
-                    setTextColor(Color.WHITE)
-                    textSize = 15f
-                    maxLines = 1
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                    setPadding(px(10), 0, 0, 0)
-                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                val btn = Button(context)
-                btn.text = context.getString(R.string.libpanel_unhide)
-                styleSmallButton(btn)
-                btn.setOnClickListener { links.onUnhide(e) }
-                row.addView(btn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(48)))
-                col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = px(4); bottomMargin = px(4)
-                })
-            }
-        }
-    }
-
     // ---------- チートページ ----------
 
-    /** チート追加の入力先（0 = 名前、1 = コード）と入力中の文字（選択が変わったら作り直す） */
-    private var cheatShownFor: String? = null
-    private var cheatField = 1
-    private var cheatNameDraft = ""
-    private var cheatCodesDraft = ""
+    /** チート追加の入力先（0 = 名前、1 = コード）と入力中の文字（選択が変わったら作り直す。
+     *  外側の保持（state）に置く） */
+    private var cheatShownFor: String?
+        get() = state.cheatShownFor
+        set(v) { state.cheatShownFor = v }
+    private var cheatField: Int
+        get() = state.cheatField
+        set(v) { state.cheatField = v }
+    private var cheatNameDraft: String
+        get() = state.cheatNameDraft
+        set(v) { state.cheatNameDraft = v }
+    private var cheatCodesDraft: String
+        get() = state.cheatCodesDraft
+        set(v) { state.cheatCodesDraft = v }
 
     private fun cheatsView(): View {
         val entry = links.selectedEntry() ?: return messageView(R.string.libpanel_no_selection)
@@ -1893,8 +1863,19 @@ class LibraryPanelContent(
     /** 一覧項目の選択肢を開いている鍵 */
     private var expandedSettingKey: String? = null
 
+    /** クイック設定を出しているゲーム（チートページの cheatShownFor と同じ扱い） */
+    private var quickShownFor: String?
+        get() = state.quickShownFor
+        set(v) { state.quickShownFor = v }
+
     private fun quickSettingsView(): View {
         val entry = links.selectedEntry() ?: return messageView(R.string.libpanel_no_selection)
+        // 対象のゲームが変わったら、開いていた選択肢は戻す（前のゲームの項目が
+        // 開いたまま新しいゲームに出てしまうため）
+        if (quickShownFor != entry.name) {
+            quickShownFor = entry.name
+            expandedSettingKey = null
+        }
         val items = links.quickSettings(entry)
         return pageScroll { col ->
             col.addView(titleView(entry))
@@ -1930,14 +1911,9 @@ class LibraryPanelContent(
         val patches = links.patches(entry)
         return pageScroll { col ->
             col.addView(titleView(entry))
-            col.addView(sectionView(R.string.pgm_saveEditor_title))
-            if (plugins.isEmpty()) {
-                col.addView(TextView(context).apply {
-                    text = context.getString(R.string.saveedit_none)
-                    setTextColor(colorSub)
-                    textSize = 13f
-                    setPadding(px(6), px(4), px(6), px(4))
-                })
+            // プラグイン・パッチとも、ファイルがあるときだけ節ごと出す
+            if (plugins.isNotEmpty()) {
+                col.addView(sectionView(R.string.pgm_saveEditor_title))
             }
             for (pl in plugins) {
                 val row = LinearLayout(context).apply {
@@ -1962,14 +1938,8 @@ class LibraryPanelContent(
                     topMargin = px(4); bottomMargin = px(4)
                 })
             }
-            col.addView(sectionView(R.string.patch_title))
-            if (patches.isEmpty()) {
-                col.addView(TextView(context).apply {
-                    text = context.getString(R.string.patch_none)
-                    setTextColor(colorSub)
-                    textSize = 13f
-                    setPadding(px(6), px(4), px(6), px(4))
-                })
+            if (patches.isNotEmpty()) {
+                col.addView(sectionView(R.string.patch_title))
             }
             for (name in patches) {
                 val row = LinearLayout(context).apply {
@@ -1994,52 +1964,6 @@ class LibraryPanelContent(
                     topMargin = px(4); bottomMargin = px(4)
                 })
             }
-        }
-    }
-
-    // ---------- ショートカットページ ----------
-
-    private fun shortcutsView(): View {
-        val list = links.shortcuts()
-        if (list.isEmpty()) return messageView(R.string.empty_list)
-        return pageScroll { col ->
-            for (s in list) {
-                addFull(col, bigButton(s.label, false) { links.onShortcut(s.id) }, 56)
-            }
-        }
-    }
-
-    // ---------- 表示名ページ ----------
-
-    /** 表示名の入力中の文字（選択が変わったら、そのゲームの表示名から作り直す） */
-    private var renameShownFor: String? = null
-    private var renameDraft = ""
-
-    private fun renameView(): View {
-        val entry = links.selectedEntry() ?: return messageView(R.string.libpanel_no_selection)
-        if (renameShownFor != entry.name) {
-            renameShownFor = entry.name
-            renameDraft = links.title(entry)
-        }
-        return pageScroll { col ->
-            col.addView(TextView(context).apply {
-                text = context.getString(R.string.libpanel_rename_now, links.title(entry))
-                setTextColor(colorSub)
-                textSize = 13f
-                setPadding(px(6), px(4), px(6), px(4))
-            })
-            col.addView(inputDisplayView(renameDraft, R.string.libpanel_tab_rename), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = px(4); bottomMargin = px(4)
-            })
-            col.addView(keyboardView(
-                current = { renameDraft },
-                apply = { v -> renameDraft = v; rebuild() },
-            ), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = px(4); bottomMargin = px(4)
-            })
-            addFull(col, bigButton(context.getString(android.R.string.ok), false) {
-                links.onRename(entry, renameDraft)
-            }, 52)
         }
     }
 
@@ -2094,146 +2018,11 @@ class LibraryPanelContent(
         }
     }
 
-    // ---------- 表紙ページ ----------
-
-    /** 表紙の所属一覧を開いているコレクション */
-    private var coverExpandedId: String? = null
-
-    private fun coversView(): View {
-        val rows = links.coverRows()
-        if (rows.isEmpty()) return messageView(R.string.collection_empty)
-        return pageScroll { col ->
-            for (r in rows) {
-                val header = LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(px(10), px(8), px(10), px(8))
-                    background = stateBg(colorRow, colorRowPressed, 16)
-                }
-                if (r.coverEntry != null) header.addView(artView(r.coverEntry), LinearLayout.LayoutParams(px(84), px(63)))
-                val texts = LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(px(10), 0, 0, 0)
-                }
-                texts.addView(TextView(context).apply {
-                    text = r.name
-                    setTextColor(Color.WHITE)
-                    textSize = 15f
-                    maxLines = 1
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                })
-                if (r.coverTitle != null) {
-                    texts.addView(TextView(context).apply {
-                        text = context.getString(R.string.libpanel_cover_now, r.coverTitle)
-                        setTextColor(colorSub)
-                        textSize = 12f
-                        maxLines = 1
-                        ellipsize = android.text.TextUtils.TruncateAt.END
-                    })
-                }
-                header.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                header.setOnClickListener {
-                    coverExpandedId = if (coverExpandedId == r.collectionId) null else r.collectionId
-                    rebuild()
-                }
-                col.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = px(4); bottomMargin = px(4)
-                })
-                if (coverExpandedId == r.collectionId) {
-                    addFull(col, bigButton(context.getString(R.string.libpanel_cover_default), false) {
-                        links.onSetCover(r.collectionId, null)
-                    }, 48)
-                    for (member in r.members) {
-                        val mrow = LinearLayout(context).apply {
-                            orientation = LinearLayout.HORIZONTAL
-                            gravity = Gravity.CENTER_VERTICAL
-                            setPadding(px(10), px(8), px(10), px(8))
-                            background = stateBg(colorRow, colorRowPressed, 16)
-                        }
-                        mrow.addView(artView(member), LinearLayout.LayoutParams(px(84), px(63)))
-                        mrow.addView(TextView(context).apply {
-                            text = links.title(member)
-                            setTextColor(Color.WHITE)
-                            textSize = 14f
-                            maxLines = 1
-                            ellipsize = android.text.TextUtils.TruncateAt.END
-                            setPadding(px(10), 0, 0, 0)
-                        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                        val btn = Button(context)
-                        btn.text = context.getString(R.string.libpanel_cover_set)
-                        styleSmallButton(btn)
-                        btn.setOnClickListener { links.onSetCover(r.collectionId, member.name) }
-                        mrow.addView(btn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(44)))
-                        col.addView(mrow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                            topMargin = px(4); bottomMargin = px(4)
-                        })
-                    }
-                }
-            }
-        }
-    }
-
-    // ---------- ステート写真ページ ----------
-
-    private fun statesView(): View {
-        val entry = links.selectedEntry() ?: return messageView(R.string.libpanel_no_selection)
-        val m = links.manageModel(entry)
-        val states = m.slots.filter { it.exists }
-        if (states.isEmpty()) return messageView(R.string.libpanel_state_none)
-        val fmt = SimpleDateFormat("M/d HH:mm", Locale.JAPAN)
-        return pageScroll { col ->
-            col.addView(titleView(entry))
-            col.addView(TextView(context).apply {
-                text = context.getString(R.string.libpanel_state_note)
-                setTextColor(colorSub)
-                textSize = 13f
-                setPadding(px(6), px(2), px(6), px(4))
-            })
-            for (s in states) {
-                val row = LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(px(10), px(8), px(10), px(8))
-                    background = stateBg(colorRow, colorRowPressed, 16)
-                }
-                if (s.thumbFile != null) {
-                    val bmp = thumbFor(s.thumbFile)
-                    if (bmp != null) {
-                        row.addView(ImageView(context).apply {
-                            setImageBitmap(bmp)
-                            scaleType = ImageView.ScaleType.FIT_CENTER
-                            setBackgroundColor(colorBtn)
-                        }, LinearLayout.LayoutParams(px(168), px(126)))
-                    }
-                }
-                val texts = LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(px(12), 0, 0, 0)
-                }
-                val label = StringBuilder(context.getString(R.string.slot_label, s.slot))
-                s.name?.let { label.append("　").append(it) }
-                label.append("　").append(fmt.format(Date(s.modified)))
-                if (s.locked) label.append(context.getString(R.string.slot_locked_suffix))
-                texts.addView(TextView(context).apply {
-                    text = label.toString()
-                    setTextColor(Color.WHITE)
-                    textSize = 15f
-                    maxLines = 2
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                })
-                row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                row.setOnClickListener { links.onStateLaunch(entry, s.slot) }
-                col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = px(4); bottomMargin = px(4)
-                })
-            }
-        }
-    }
-
     companion object {
         /** メモページ（このパネルで唯一、文字入力のためにキー受け取りが要るページ） */
         const val PAGE_MEMO = 4
-        /** 通常のページの数（タブで切り替える分。検索ページは含まない） */
+        /** ページ番号の範囲（0〜15。番号は従来のまま使われ、タブに出ない番号もある。
+         *  記録のページ番号の意味を変えないための上限。検索ページは含まない） */
         const val PAGE_COUNT = 16
         /** 検索ページ（タブには出さない。検索が開いている間だけ差し込み、閉じたら前のページへ戻す） */
         const val PAGE_SEARCH = 16
