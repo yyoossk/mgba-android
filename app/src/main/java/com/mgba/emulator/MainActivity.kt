@@ -487,6 +487,22 @@ class MainActivity : AppCompatActivity() {
         /** パネルのクイック設定のプラットフォーム出し分け（設定画面 GameSettingsFragment の GB_ONLY と同じ集合） */
         private val PANEL_GB_ONLY = setOf("gbModel", "sgbBorders", "gbColors", "gbPalette", "gbMbc", "gbSramMax", "gbRamInit", "noHaltBug", "rtcAlign",
             "barcodeBoy", "turboFile", "turboFileCard", "turboFileProtect", "dmg07", "fullChanger", "printer", "mobileAdapter")
+
+        /**
+         * ゲーム起動時の下画面の引き継ぎの持ち主（このプロセス内だけ）。
+         * 起動の入口（startEmulator）が登録し、ゲーム画面（EmulatorActivity）が
+         * 自分のパネルを出したら completePanelHandover で閉じてもらう。
+         * 先に閉じると、読み込みが終わるまで下画面が空白になるための作り替え
+         * （作ってから壊す順序）。一覧が前面に戻れば引き継ぎは取り消される
+         */
+        @Volatile var panelHandoverOwner: MainActivity? = null
+
+        /** ゲーム側のパネルが出た：引き継ぎ中のライブラリパネルを閉じる（登録が無ければ何もしない） */
+        fun completePanelHandover() {
+            val owner = panelHandoverOwner ?: return
+            panelHandoverOwner = null
+            owner.dismissLibraryPanel()
+        }
     }
     /** バッテリー残量の表示（全てのメニューで共用。一覧ではツールバー、ボックス表示では右下に置く） */
     private var batteryView: BatteryView? = null
@@ -973,6 +989,12 @@ class MainActivity : AppCompatActivity() {
                 .show()
         }
 
+        // 同期の進み具合の聞き手は、この画面が生きている間ずっと登録しておく
+        // （パネルは onPause でも閉じず出しっぱなしにするため、設定等が前面に
+        // ある間も進み具合が追随するように。登録は生成時に 1 回だけ：
+        // onResume のたびに足すと重なってしまう）
+        SyncProgress.addListener(panelSyncListener)
+
         // ファイルマネージャーなどから「開く」で渡されたとき
         handleViewIntent(intent)
         window.decorView.post { consentGate() }
@@ -1234,8 +1256,19 @@ class MainActivity : AppCompatActivity() {
             }
         }
         Updater.addCheckListener(panelCheckListener) // アップデートボードの表示をチェックの結果で直すため
-        SyncProgress.addListener(panelSyncListener) // 同期の進み具合ページとボードの進み表示を、SyncProgress の変化で直すため
         findViewById<RecyclerView>(R.id.list)?.viewTreeObserver?.addOnGlobalFocusChangeListener(listFocusListener)
+        // 起動の引き継ぎが残っていたら取り消す（ゲーム側のパネルが出ないまま
+        // 戻ってきた：読み込み失敗・起動の中止）。パネルは出しっぱなしのまま、
+        // 止めていた操作の受け付けだけ戻す。ただし起動の途中は取り消さない：
+        // 棚からの結果やショートカットの受け口は、起動を呼んだ直後に onResume が
+        // 続く作りで、その onResume で取り消すと、登録したての引き継ぎが起動の
+        // 始まる前に消えてしまう。起動の印（launchInFlight）は画面を離れる
+        // onPause で落ちるので、パネルが出ないまま戻ってきたときの onResume では
+        // 印は落ちており、取り消しは従来どおり効く
+        if (!launchInFlight) {
+            if (panelHandoverOwner === this) panelHandoverOwner = null
+            libraryPanel?.setInputBlocked(false)
+        }
         syncLibraryPanel() // 2 つ目の画面のパネル（再開／同期／更新／セーブ管理／メモ）を、ライブラリに出ている間だけ出す
         // 初回同期の設定（同期するものを選ぶ画面）が残っていたら、他のお知らせより
         // 先に出す（出したときは他のお知らせは次の機会に回す。起動の途中では出さない）
@@ -1288,7 +1321,8 @@ class MainActivity : AppCompatActivity() {
         if (cart3dOpen) ArtDownloadUi.releaseStartupHold()
         syncIntervalHandler.removeCallbacks(syncIntervalTick) // 間隔の同期は前面にいる間だけ（項目23）
         Updater.removeCheckListener(panelCheckListener)
-        SyncProgress.removeListener(panelSyncListener)
+        // 同期の進み具合の聞き手はここでは外さない（パネルが出しっぱなしの間は、
+        // 前面でなくても追随させる。外すのは onDestroy）
         findViewById<RecyclerView>(R.id.list)?.viewTreeObserver?.removeOnGlobalFocusChangeListener(listFocusListener)
         // ライブラリのパネルはここでは閉じない（設定やほかの画面・別のメニューへ
         // 移っても出しっぱなしにする）。閉じるのは、ゲームが始まるとき
@@ -1402,6 +1436,7 @@ class MainActivity : AppCompatActivity() {
                     favoritesExist = { Library.favorites(lib).isNotEmpty() },
                     onOpenFavoritesReorder = {
                         startActivity(Intent(this, ReorderActivity::class.java).putExtra(ReorderActivity.EXTRA_FAVORITES, true))
+                        overridePendingTransition(0, 0) // 切り替えのアニメーションで前の画面と混ざって一瞬乱れるのを防ぐ
                     },
                     hiddenGames = {
                         val valid = store.listRoms().mapTo(HashSet()) { it.name }
@@ -1482,10 +1517,17 @@ class MainActivity : AppCompatActivity() {
         libraryPanel = null
     }
 
-    /** ゲームの画面（EmulatorActivity）を開く入口。開くときにライブラリのパネルを閉じ、ゲーム中のパネルへ引き継ぐ */
+    /** ゲームの画面（EmulatorActivity）を開く入口。ライブラリのパネルはここでは閉じず、ゲーム中のパネルへ引き継ぐ */
     private fun startEmulator(intent: Intent) {
         launchInFlight = true // 起動の入口：ここを通る間は、同期のお知らせもダウンロード中の表示も出さない（onPause で落ちる）
-        dismissLibraryPanel()
+        // 下画面の引き継ぎ：パネルは閉じずに残し、ゲーム側のパネルが出た時点で閉じる
+        // （completePanelHandover）。先に閉じると、読み込みが終わるまで下画面が
+        // 空白になる。読み込みの間はパネルの操作を受け付けない（ゲーム画面側も
+        // 読み込み中は操作を受け付けないので、状態を合わせる）
+        if (libraryPanel != null) {
+            panelHandoverOwner = this
+            libraryPanel?.setInputBlocked(true)
+        }
         startActivity(intent)
     }
 
@@ -1554,6 +1596,7 @@ class MainActivity : AppCompatActivity() {
     /** コレクションの中の並び替え画面を開く（ReorderActivity のコレクションのタブで開く） */
     private fun openCollectionReorder(id: String) {
         startActivity(Intent(this, ReorderActivity::class.java).putExtra(ReorderActivity.EXTRA_COLLECTION, id))
+        overridePendingTransition(0, 0) // 切り替えのアニメーションで前の画面と混ざって一瞬乱れるのを防ぐ
     }
 
     /**
@@ -2182,8 +2225,10 @@ class MainActivity : AppCompatActivity() {
     private val thumbLoader = Executors.newFixedThreadPool(2)
 
     override fun onDestroy() {
+        if (panelHandoverOwner === this) panelHandoverOwner = null // 起動の引き継ぎの登録も消す（持ち主が終わるため）
         libraryPanel?.stop() // 画面が終わるときはパネルも閉じる（出しっぱなしはライブラリの画面が生きている間だけ）
         libraryPanel = null
+        SyncProgress.removeListener(panelSyncListener) // 同期の進み具合の聞き手（onCreate で登録した分）
         Updater.removeBgListener(updateBgListener) // 項目3：帯の聞き手の登録を外す
         // 裏の処理を片付ける（画面を作り直すたびにスレッドが残っていた）。書きかけの仕事は終わるまで待つ
         // （io は、閉じたあとに届く結果からも使うので止めない）
@@ -2500,6 +2545,7 @@ class MainActivity : AppCompatActivity() {
             CartMenuActivity.ACTION_REORDER -> {
                 if (data.getBooleanExtra(CartMenuActivity.RESULT_FAVORITES, false)) {
                     startActivity(Intent(this, ReorderActivity::class.java).putExtra(ReorderActivity.EXTRA_FAVORITES, true))
+                    overridePendingTransition(0, 0) // 切り替えのアニメーションで前の画面と混ざって一瞬乱れるのを防ぐ
                 } else {
                     data.getStringExtra(CartMenuActivity.RESULT_COLLECTION)?.let { id -> openCollectionReorder(id) }
                 }
@@ -2564,7 +2610,45 @@ class MainActivity : AppCompatActivity() {
         // 3D の棚から戻ってメニューや設定のダイアログを出したときは、そちらが前に来るまで少し待つ。
         // 待ったあとも一覧の画面が前にいる（ダイアログを閉じた・遊び終わった）ときだけ、3D の棚をまた開く
         if (hasFocus) SystemBars.hide(this)
+        if (!hasFocus) hideBarsInOverflowMenu()
         if (hasFocus) window.decorView.postDelayed({ if (hasWindowFocus()) openCart3d() }, 450)
+    }
+
+    /**
+     * 右上の歯車（ツールバーのオーバーフローメニュー）は AppCompat のポップアップ窓で、
+     * この画面の窓とは別の窓なので、画面側の帯隠し（SystemBars.hide）は届かず、
+     * 開いている間だけ端末の下のメニューが出て画面の大きさが変わっていた。
+     * メニューが開いてこちらが焦点を失ったときに、ポップアップ窓の中の一覧へ
+     * 同じ帯隠しをかける（ダイアログが自窓へかける PadDialog と同じ作法）。
+     * ポップアップ窓は開くたびに作り直されるので、焦点を失うたびにかけ直す。
+     * 実物へは AppCompat の内部部品（ActionMenuView の presenter と、その
+     * オーバーフロー用ポップアップ）から辿る。辿れないときは何もしない
+     * （メニュー自体の動きには触らない）。
+     */
+    private fun hideBarsInOverflowMenu() {
+        runCatching {
+            val toolbar = findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar) ?: return
+            if (!toolbar.isOverflowMenuShowing()) return
+            val menuView = (0 until toolbar.childCount).map { toolbar.getChildAt(it) }
+                .firstOrNull { it is androidx.appcompat.widget.ActionMenuView }
+                as? androidx.appcompat.widget.ActionMenuView ?: return
+            val presenter = menuView.javaClass.getDeclaredField("mPresenter")
+                .apply { isAccessible = true }.get(menuView) ?: return
+            val helper = presenter.javaClass.getDeclaredField("mOverflowPopup")
+                .apply { isAccessible = true }.get(presenter)
+                as? androidx.appcompat.view.menu.MenuPopupHelper ?: return
+            val list = helper.listView ?: return
+            // 付いているときはその場で、まだのときは付いた直後にかける
+            // （窓が前面に出る前に帯ありで描かれる隙を作らないため、両方から掛ける）
+            if (list.isAttachedToWindow) SystemBars.hideInWindowOf(list)
+            list.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
+                    SystemBars.hideInWindowOf(v)
+                    v.removeOnAttachStateChangeListener(this)
+                }
+                override fun onViewDetachedFromWindow(v: View) {}
+            })
+        }
     }
 
     /** 並べ替え（シンプルな一覧と 3D の棚で共通）。選択肢は自動の並びだけ（v1.16.31 で「手動」を外した）。
@@ -2578,8 +2662,6 @@ class MainActivity : AppCompatActivity() {
         val cur = lib.getInt("sort", Library.SORT_RECENT)
         val checked = values.indexOf(cur)
         PadDialog(this).setTitle(R.string.menu_sort)
-            // 押せない情報として、全ゲームのプレイ時間の合計と今日のプレイ時間を上に出す
-            .setMessage(getString(R.string.play_total, PlayTimeFormat.format(this, store.totalPlayTimeMs())) + "\n" + getString(R.string.play_today, PlayTimeFormat.format(this, store.todayPlayTimeMs())))
             .setSingleChoiceItems(labels, checked) { d, which ->
                 lib.edit().putInt("sort", values[which]).commit()
                 refresh()
@@ -2590,6 +2672,7 @@ class MainActivity : AppCompatActivity() {
     /** 並び変え専用の画面を開く（3 つのメニュー共通。戻ってきたら onResume の refresh で新しい順序が反映される） */
     private fun openReorder() {
         startActivity(Intent(this, ReorderActivity::class.java))
+        overridePendingTransition(0, 0) // 切り替えのアニメーションで前の画面と混ざって一瞬乱れるのを防ぐ
     }
 
     /** 歯車のメニューの項目（3D の棚から番号で受け取ることもある） */
@@ -2730,10 +2813,11 @@ class MainActivity : AppCompatActivity() {
         if (in3d) window.decorView.setBackgroundColor(0xFFF1F1F6.toInt()) else window.decorView.background = normalBg
         findViewById<View>(R.id.list).visibility = if (in3d || box) View.INVISIBLE else View.VISIBLE
         boxMenu.visibility = if (box && !in3d) View.VISIBLE else View.GONE
-        // 上下の帯・窓の収まりはシンプルな一覧と同じにする（ボックス表示でもツールバーを
-        // そのまま使うため、帯を隠したり窓を端まで広げたりはしない）
-        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
-            .show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        // 上下の帯はシンプルな一覧と同じく隠したままにする（この画面の帯は
+        // SystemBars.hide で隠すのが決まりで、窓の収まりも onCreate で端まで
+        // 使う形に統一済み）。前はここで show を呼んでいたため、表示モードを
+        // 適用するたびに帯が出て、焦点が戻って隠し直されるまで残ることがあった
+        SystemBars.hide(this)
         if (box && !in3d) boxMenu.requestFocus()
         // ツールバーのタブの印を表示中のメニュー（ボックスならボックス側）の絞り込みに合わせる
         setupPlatformTabs()

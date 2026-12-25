@@ -430,6 +430,10 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
     /** 項目ごとのリセットのあと：同じ分類の画面を作り直し、戻した項目の行へ寄せる */
     private fun reloadAfterItemReset(key: String) {
         onCreatePreferences(null, arguments?.getString(androidx.preference.PreferenceFragmentCompat.ARG_PREFERENCE_ROOT))
+        // 作り直しで全ての副題が XML の既定へ戻るため、同期行の副題（同期中を含む）
+        // ごと、現在の状態へ合わせ直す（これが無いと、次の通知か onResume まで
+        // 副題が消えたままになる）
+        updateSummaries()
         scrollToSettingsKey(key)
     }
 
@@ -2984,6 +2988,8 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
     /** 項目ごとのリセットのあと：画面を作り直し、戻した項目の行へ寄せる */
     private fun reloadAfterItemReset(key: String) {
         onCreatePreferences(null, null)
+        // 作り直しで副題が XML の既定へ戻るため、現在の状態へ合わせ直す（共通側と同じ）
+        updateSummaries()
         scrollToSettingsKey(key)
     }
 
