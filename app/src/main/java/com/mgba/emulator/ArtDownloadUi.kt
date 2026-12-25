@@ -91,7 +91,7 @@ object ArtDownloadUi {
 
     /**
      * 最初の画面が表示されたときに、起動直後の門番を外す（外れたら戻らない）。
-     * 呼ばれるのは MainActivity からで、きっかけは2つ: ライブラリ自身が最初の
+     * 本体プロセスでは MainActivity から呼ばれ、きっかけは2つ: ライブラリ自身が最初の
      * 画面のときは最初の描画の直前、棚が最初の画面のときは棚を開いて前面が
      * 棚へ移る onPause（棚は別プロセスで動くため、前面の追跡では検知できない）。
      * まだ取得が走っていれば、その時点で従来どおり出す
@@ -158,8 +158,11 @@ object ArtDownloadUi {
         })
     }
 
-    /** ポップアップを出してよい画面か（取得が始まる画面だけ。ゲーム中などには出さない） */
-    private fun isHost(a: Activity) = a is MainActivity || a is GameMenuActivity
+    /** ポップアップを出してよい画面か（取得が始まる画面だけ。ゲーム中などには出さない）。
+     *  棚（CartMenuActivity）も、ラベル一括取得が棚の上で走るようになったため対象にする。
+     *  棚は別プロセス（:cart3d）でのみ現れるので、本体プロセス側の判定には影響しない
+     *  （棚のプロセスでは、起動直後の門番は CartMenuActivity 自身が外す） */
+    private fun isHost(a: Activity) = a is MainActivity || a is GameMenuActivity || a is CartMenuActivity
 
     /**
      * 状態に合わせてポップアップを出し直す（画面のスレッドで呼ぶこと）。

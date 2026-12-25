@@ -2346,8 +2346,14 @@ class MainActivity : AppCompatActivity() {
         val entry = data.getStringExtra(CartMenuActivity.RESULT_ROM)?.let { n -> store.listRoms().firstOrNull { it.name == n } }
         // 棚は開くたびに作り直されるので、そのままでは絞り込みも位置も「すべて・先頭」に
         // 戻ってしまう。選んだときに効いていた絞り込み（結果に付いてくる）を覚えておき、
-        // 次に棚を開くとき（遊び終わって戻ったとき等）に渡して、元の場所に戻す
-        if ((action == CartMenuActivity.ACTION_PLAY || action == CartMenuActivity.ACTION_NET || action == CartMenuActivity.ACTION_LINK) && entry != null) {
+        // 次に棚を開くとき（遊び終わって戻ったとき等）に渡して、元の場所に戻す。
+        // 歯車の項目と下画面パネルの委譲でも、結果に真ん中のゲームが付いてきたら同じく覚える
+        // （棚を閉じて処理する項目でも、開き直した棚が元の場所に戻るように。スタイル変更と
+        // 終了の結果には真ん中のゲームが付かないので、そちらでは覚えない）
+        if ((action == CartMenuActivity.ACTION_PLAY || action == CartMenuActivity.ACTION_NET || action == CartMenuActivity.ACTION_LINK ||
+                action == CartMenuActivity.ACTION_SETTINGS || action == CartMenuActivity.ACTION_SYNC_NOW ||
+                action == CartMenuActivity.ACTION_UPDATE_CHECK || action == CartMenuActivity.ACTION_UNHIDE ||
+                action == CartMenuActivity.ACTION_REORDER) && entry != null) {
             lib.edit()
                 .putString(KEY_CART_RETURN_FILTER, data.getStringExtra(CartMenuActivity.RESULT_FILTER) ?: "all")
                 .putString(KEY_CART_RETURN_GAME, entry.name)
@@ -2494,7 +2500,18 @@ class MainActivity : AppCompatActivity() {
             // 以下はシンプルメニューと共通の項目（並びを全メニューで統一したときにボックス／カートリッジへ追加）
             10 -> fetchBoxArt(store.listRoms()) // ボックスアートをまとめて取ってくる（カートリッジのラベルも一緒に取る）
             18 -> fetchLabels(store.listRoms()) // ラベルをまとめて取ってくる（カートリッジメニュー専門。ボックスアート一括は棚では出さない）
-            19 -> CollectionsUi.showFilterPicker(this, lib) { invalidateOptionsMenu(); refresh() } // コレクションで絞り込む（シンプル・ボックスの一覧に効く。棚へ渡す一覧も openCart3d で絞る）
+            19 -> CollectionsUi.showFilterPicker(this, lib) {
+                // 棚から委譲されたときに付いてきた復元の印は、選ぶ前の絞り込みのもの。
+                // 選び直した結果と食い違う印のまま棚を開くと、古い絞り込みへ戻って
+                // しまうので、食い違うときは印を消す（選び直した結果が正）。
+                // 同じコレクションを選び直したときは印を残し、元の場所に戻す
+                val recorded = lib.getString(KEY_CART_RETURN_FILTER, null)
+                val newCol = Library.collectionFilter(lib)
+                val consistent = if (newCol != null) recorded == "col:$newCol"
+                    else recorded == null || !recorded.startsWith("col:")
+                if (!consistent) lib.edit().putBoolean(KEY_CART_RETURN_PENDING, false).apply()
+                invalidateOptionsMenu(); refresh()
+            } // コレクションで絞り込む（シンプル・ボックスの一覧に効く。棚へ渡す一覧も openCart3d で絞る）
             20 -> startActivity(Intent(this, HistoryActivity::class.java)) // プレイ履歴（シンプルメニューと共通。v1.0.9 で追加された項目が歯車側に無かった）
             21 -> dupes.launch(Intent(this, DupesActivity::class.java)) // 重複したゲームを探す（同上）
             22 -> showHiddenGames() // 隠したゲーム（同上）

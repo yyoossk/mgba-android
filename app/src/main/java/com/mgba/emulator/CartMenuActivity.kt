@@ -124,8 +124,18 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         val startGame = intent.getStringExtra(EXTRA_START_GAME)
         if (startFilter != null || startGame != null) f.setStart(startFilter ?: "all", startGame ?: "")
         fragment = f
+        // 歯車とパネルの「セーブをパソコンと共有」のフォルダ選びの受け口（一覧側と同じキー・同じ処理）
+        shelfFolderPicker.restorePending(savedInstanceState) // 選んでいる最中に再生成されても、選択が消えないように（一覧側と同じ）
+        shelfFolderPicker.on("syncFolder", onPicked = { uri, _ ->
+            SaveSync.setFolder(this, uri)
+            android.widget.Toast.makeText(this, R.string.save_sync_set, android.widget.Toast.LENGTH_SHORT).show()
+        })
         pushGames()
         refreshTopLayout()
+        // 棚のプロセスでは、最初の画面はこの画面自身。ラベル一括取得（棚の上で処理する
+        // 項目）のダウンロード中ポップアップを棚でも出せるよう、起動直後の門番を外す
+        // （本体プロセス側の門番は MainActivity が外すもので、そちらには影響しない）
+        ArtDownloadUi.releaseStartupHold()
         SystemBars.hide(this)
         window.decorView.post { SystemBars.hide(this) } // Godot の画面ができたあとにも隠す
     }
@@ -285,7 +295,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                         val bg = Updater.bgState()
                         LibraryUpdateState(lc.at, lc.result, lc.number, lc.error, bg.active, bg.number, bg.pct)
                     },
-                    onCheckNow = { finishUpdateCheck() },
+                    onCheckNow = { Updater.checkNow(this) }, // 歯車の 23 と同じく、棚の画面でその場で確かめる（前は一覧側へ委譲していた）
                     onCancelDownload = { Updater.cancelBackgroundDownload() },
                     // 棚の真ん中のゲームは、棚からの通知（onCartFocused）で受ける。
                     // セーブ管理・メモなど「選ばれているゲーム」のページは、
@@ -423,8 +433,10 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                     },
                     onShortcut = { id ->
                         when (id) {
-                            "settings" -> finishSettingsItem(0)
-                            "checknow" -> finishUpdateCheck()
+                            // 「設定」は歯車の「設定」と同じく、棚を閉じずに直接開く（前は一覧側へ委譲していた）
+                            "settings" -> { SettingsActivity.open(this, null, SettingsActivity.ORIGIN_CART); overridePendingTransition(0, 0) }
+                            // 「今すぐ確かめる」も歯車の 23 と同じく、棚の画面でその場で確かめる（前は一覧側へ委譲していた）
+                            "checknow" -> Updater.checkNow(this)
                             "sync_cloud" -> finishSyncNow(SyncState.BACKEND_CLOUD)
                             "sync_nas" -> finishSyncNow(SyncState.BACKEND_NAS)
                             "sync_folder" -> finishSyncNow(SyncState.BACKEND_FOLDER)
@@ -512,12 +524,128 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         }
     }
 
-    /** 歯車の項目番号で一覧側へ返す（棚の歯車メニューの「そのほか」と同じ返し方） */
+    /**
+     * 歯車の項目番号で一覧側へ返す（棚の歯車メニューの「そのほか」と同じ返し方）。
+     * 戻ったときの復元の印（効いている絞り込みと真ん中のゲーム）も付ける
+     * （遊ぶ・通信の結果と同じ。一覧側が印を覚えて、開き直した棚を元の場所に戻す）
+     */
     private fun finishSettingsItem(code: Int) {
         if (done) return
         done = true
-        setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_ACTION, ACTION_SETTINGS).putExtra(RESULT_ITEM, code))
+        val data = Intent().putExtra(RESULT_ACTION, ACTION_SETTINGS).putExtra(RESULT_ITEM, code)
+            .putExtra(RESULT_FILTER, currentFilter)
+        focusedRomName?.let { data.putExtra(RESULT_ROM, it) }
+        setResult(Activity.RESULT_OK, data)
         finish()
+    }
+
+    // ---- 歯車の項目のうち、棚の上で処理するもの（棚を閉じない） ----
+
+    /** 歯車の「並び順」（一覧側の chooseSort と同じ選択肢・同じ保存。棚の上では、並べ直してその場で送り直す） */
+    private fun shelfChooseSort() {
+        val labels = arrayOf(getString(R.string.sort_recent), getString(R.string.sort_name), getString(R.string.sort_platform), getString(R.string.sort_added), getString(R.string.sort_playtime))
+        // 選択肢の位置と保存値の対応（一覧側と同じ）
+        val values = intArrayOf(Library.SORT_RECENT, Library.SORT_NAME, Library.SORT_PLATFORM, Library.SORT_ADDED, Library.SORT_PLAYTIME)
+        val lib = Library.prefs(this)
+        val cur = lib.getInt("sort", Library.SORT_RECENT)
+        val checked = values.indexOf(cur)
+        PadDialog(this).setTitle(R.string.menu_sort)
+            .setMessage(getString(R.string.play_total, PlayTimeFormat.format(this, panelStore.totalPlayTimeMs())) + "\n" + getString(R.string.play_today, PlayTimeFormat.format(this, panelStore.todayPlayTimeMs())))
+            .setSingleChoiceItems(labels, checked) { d, which ->
+                lib.edit().putInt("sort", values[which]).apply()
+                resortShelf(lib)
+                libraryPanel?.refreshContent()
+                d.dismiss()
+            }.show()
+    }
+
+    /** 歯車の「このアプリについて」（一覧側の showAbout と同じ中身） */
+    private fun shelfShowAbout() {
+        PadDialog(this)
+            .setTitle(R.string.app_name)
+            .setMessage(getString(R.string.about_text, BuildConfigInfo.versionName(this)) + "\n\n" + MenuKeys.deviceInfo() +
+                (if (MenuKeys.isAynThor()) "（AYN Thor）" else ""))
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+
+    /**
+     * 歯車の「ラベルをまとめて取ってくる」（棚専門。一覧側の fetchLabels と同じ取得）。
+     * 一覧側の描き直し（アダプター・ボックス）に当たるものは棚には無いが、取れたラベルは
+     * labelWatch がその場で拾って板へ貼り替える
+     */
+    private fun shelfFetchLabels() {
+        val list = panelStore.listRoms()
+        android.widget.Toast.makeText(this, R.string.label_fetching, android.widget.Toast.LENGTH_SHORT).show()
+        shelfIo.execute {
+            // ダウンロード中はポップアップを出す（一覧側と同じ ArtDownloadUi で挟む）
+            ArtDownloadUi.begin(this)
+            try {
+                var got = 0
+                for (e in list) {
+                    // 一括取得は「見つからなかった印」を見る（一覧側と同じ）
+                    val label = if (CartLabels.shouldTry(applicationContext, panelStore, e.name) ||
+                        runCatching { RepoArt.romhackLabelNameHit(applicationContext, e.nameWithoutExtension) }.getOrDefault(false) ||
+                        runCatching { RepoArt.romhackLabelRecordHit(applicationContext, panelStore, e) }.getOrDefault(false)) {
+                        runCatching { CartLabels.fetch(this, panelStore, e) }.getOrDefault(false)
+                    } else CartLabels.hasLabel(applicationContext, panelStore, e.name)
+                    if (label) ++got
+                }
+                runOnUiThread { android.widget.Toast.makeText(this, getString(R.string.label_done, got, list.size), android.widget.Toast.LENGTH_LONG).show() }
+            } finally {
+                ArtDownloadUi.end()
+            }
+        }
+    }
+
+    /** 棚の上で処理する項目の裏仕事（ラベルの一括取得・バックアップの書き出しと戻し） */
+    private val shelfIo = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    private var shelfExportWithStates = true
+    private val shelfExportBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) shelfIo.execute {
+            val n = runCatching { SaveBackup.export(this, uri, shelfExportWithStates) }.getOrDefault(-1)
+            runOnUiThread { android.widget.Toast.makeText(this, if (n >= 0) getString(R.string.backup_exported, n) else getString(R.string.backup_failed), android.widget.Toast.LENGTH_LONG).show() }
+        }
+    }
+    private val shelfImportBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) shelfIo.execute {
+            val n = runCatching { SaveBackup.import(this, uri) }.getOrDefault(-1)
+            runOnUiThread {
+                android.widget.Toast.makeText(this, if (n >= 0) getString(R.string.backup_imported, n) else getString(R.string.backup_failed), android.widget.Toast.LENGTH_LONG).show()
+                libraryPanel?.refreshContent() // 一覧側の refresh に当たる反映（棚の顔ぶれは変わらない）
+            }
+        }
+    }
+
+    /** 歯車の「セーブを一括で書き出す」（一覧側の showBackupExport と同じダイアログ・同じ書き出し） */
+    private fun shelfBackupExport() {
+        PadDialog(this).setTitle(R.string.menu_backup_export)
+            .setMessage(R.string.backup_export_help)
+            .setPositiveButton(R.string.backup_with_states) { _, _ -> shelfExportWithStates = true; shelfExportBackup.launch("mgba_backup_" + MediaSaver.stamp() + ".zip") }
+            .setNeutralButton(R.string.backup_saves_only) { _, _ -> shelfExportWithStates = false; shelfExportBackup.launch("mgba_saves_" + MediaSaver.stamp() + ".zip") }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** 歯車の「バックアップから戻す」（一覧側の showBackupImport と同じダイアログ・同じ戻し） */
+    private fun shelfBackupImport() {
+        PadDialog(this).setTitle(R.string.menu_backup_import)
+            .setMessage(R.string.backup_import_help)
+            .setPositiveButton(android.R.string.ok) { _, _ -> shelfImportBackup.launch(arrayOf("application/zip", "application/octet-stream")) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** 歯車とパネルの「セーブをパソコンと共有」で使うフォルダ選び（受け口は onCreate で登録する） */
+    private val shelfFolderPicker = FolderPicker(this) { this }
+
+    /** 歯車の「セーブをパソコンと共有」（一覧側の showSaveSync と同じダイアログ・同じ保存。同期そのものは走らない） */
+    private fun shelfSaveSync() {
+        PadDialog(this).setTitle(R.string.menu_save_sync).setMessage(R.string.save_sync_help)
+            .setPositiveButton(R.string.save_sync_choose) { _, _ -> shelfFolderPicker.pickKey("syncFolder") }
+            .setNeutralButton(R.string.save_sync_off) { _, _ -> SaveSync.setFolder(this, null) }
+            .setNegativeButton(android.R.string.cancel, null).show()
     }
 
     /** パネルのステート写真から、そのステートを読んで起動する（一覧側が launch へ loadState を渡す） */
@@ -786,45 +914,54 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         finish()
     }
 
-    /** パネルの「いますぐ同期」を一覧側へ委譲する（同期のエンジンは本体のプロセスでだけ走らせる） */
+    /** パネルの「いますぐ同期」を一覧側へ委譲する（同期のエンジンは本体のプロセスでだけ走らせる）。
+     *  復元の印（絞り込みと真ん中のゲーム）も付ける */
     private fun finishSyncNow(backend: String) {
         if (done) return
         done = true
         val data = Intent().putExtra(RESULT_ACTION, ACTION_SYNC_NOW)
             .putExtra(RESULT_BACKEND, backend)
             .putExtra(RESULT_FILTER, currentFilter)
+        focusedRomName?.let { data.putExtra(RESULT_ROM, it) }
         setResult(Activity.RESULT_OK, data)
         finish()
     }
 
-    /** パネルの「今すぐ確かめる」を一覧側へ委譲する（結果のダイアログは本体の画面で出すため） */
+    /** パネルの「今すぐ確かめる」を一覧側へ委譲する（結果のダイアログは本体の画面で出すため）。
+     *  パネル側の呼び出しは歯車の 23 と同じその場の確認へ移したため、今は呼び出しが無い。
+     *  委譲の入口自体は残し、復元の印も他の委譲とそろえて付ける */
     private fun finishUpdateCheck() {
         if (done) return
         done = true
         val data = Intent().putExtra(RESULT_ACTION, ACTION_UPDATE_CHECK)
             .putExtra(RESULT_FILTER, currentFilter)
+        focusedRomName?.let { data.putExtra(RESULT_ROM, it) }
         setResult(Activity.RESULT_OK, data)
         finish()
     }
 
-    /** パネルの「隠したゲームを戻す」を一覧側へ委譲する（隠す記録は本体のライブラリ保存が正のため） */
+    /** パネルの「隠したゲームを戻す」を一覧側へ委譲する（隠す記録は本体のライブラリ保存が正のため）。
+     *  復元の印（絞り込みと真ん中のゲーム）も付ける */
     private fun finishUnhide(romName: String) {
         if (done) return
         done = true
         val data = Intent().putExtra(RESULT_ACTION, ACTION_UNHIDE)
             .putExtra(RESULT_ROM_NAME, romName)
             .putExtra(RESULT_FILTER, currentFilter)
+        focusedRomName?.let { data.putExtra(RESULT_ROM, it) }
         setResult(Activity.RESULT_OK, data)
         finish()
     }
 
-    /** パネルの「並び替える」を一覧側へ委譲する（並び替え画面は本体の画面のため） */
+    /** パネルの「並び替える」を一覧側へ委譲する（並び替え画面は本体の画面のため）。
+     *  復元の印（絞り込みと真ん中のゲーム）も付ける */
     private fun finishReorder(collectionId: String?, favorites: Boolean) {
         if (done) return
         done = true
         val data = Intent().putExtra(RESULT_ACTION, ACTION_REORDER)
             .putExtra(RESULT_FAVORITES, favorites)
             .putExtra(RESULT_FILTER, currentFilter)
+        focusedRomName?.let { data.putExtra(RESULT_ROM, it) }
         if (collectionId != null) data.putExtra(RESULT_COLLECTION, collectionId)
         setResult(Activity.RESULT_OK, data)
         finish()
@@ -1203,7 +1340,11 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     /**
      * 歯車：この画面の上にメニューを出す（前は一覧の画面に戻ってから出していたので、戻るときに 3D の棚を
      * 開き直すまでの変な表示が入っていた）。「設定」はこの画面から直接開くので、閉じるとすぐ棚に戻る。
-     * 並べ替え・お気に入りだけ・一覧で表示・ゲームを追加は、一覧の画面でするので結果で返す。
+     * 棚の上で処理できる項目（設定・並び順・プレイ履歴・スクリーンショットと録画の管理・ログ・
+     * このアプリについて・ラベル一括・書き出し・戻す・共有・更新確認・スキン・見た目）はその場で処理し、
+     * 棚を閉じない。棚の上では処理できない項目（並び変え・お気に入りだけ・コレクションで絞り込む・
+     * 重複を探す・隠したゲーム・見つからないゲームの整理・マルチブート受信・起動テスト・ゲームを追加）は、
+     * 復元の印（絞り込みと真ん中のゲーム）を付けて結果で返し、一覧の画面で処理する。
      */
     override fun onSettingsRequested() {
         runOnUiThread {
@@ -1211,10 +1352,11 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             settingsMenuOpen = true
             val prefs = Library.prefs(this)
             // 項目の組み立ては GearMenu（ボックス側と共用。ここに複製を持たない）。
-            // 番号 → 一覧の画面に渡す番号（0 設定・1 並び順・2 お気に入り・3 シンプル・4 追加・5 ボックスアート。
-            // 7 ＝ 見た目を選ぶ画面をここで出す。8 ＝ 並び変えの画面。
+            // 番号は GearMenu／一覧側の cart3dSettingsItem と共通（0 設定・1 並び順・2 お気に入り・
+            // 3 シンプル・4 追加・5 ボックスアート・7 見た目・8 並び変え・9 終了・26 スキン等）。
+            // 棚の上で処理する番号（0・1・7・12・13・15・16・17・18・20・23・24・26）は
+            // ここで完結し、残りは finishSettingsItem で復元の印を付けて一覧の画面へ返す。
             // 9 ＝ 一番下の「mGBAを終了」：確認はこの画面で出し、終了そのものは一覧の画面（本体のプロセス）でする。
-            // 26 ＝ スキン：棚を閉じずにその場で出す（0・23 と同じ）。
             // 専門項目は「ラベルをまとめて取ってくる」(18)（「ボックスアートをまとめて取ってくる」は棚では出さない）。
             // 「コレクションで絞り込む」(19) もボックス側と同じく出す。選ぶ画面は一覧の画面側
             // （cart3dSettingsItem の 19）で、棚へ渡す一覧もコレクションで絞る
@@ -1251,11 +1393,20 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                             finish()
                         }.show()
                     }
-                    else {
-                        done = true
-                        setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_ACTION, ACTION_SETTINGS).putExtra(RESULT_ITEM, code))
-                        finish()
-                    }
+                    // ここから下は、棚の上で処理する項目（棚を閉じない）
+                    else if (code == 1) shelfChooseSort() // 並び順：棚の上で選んで、その場で並べ直す
+                    else if (code == 20) startActivity(Intent(this, HistoryActivity::class.java)) // プレイ履歴：専用画面を棚の上に開く
+                    else if (code == 24) startActivity(Intent(this, MediaActivity::class.java)) // スクリーンショットと録画の管理：専用画面を棚の上に開く
+                    else if (code == 16) LogDialog.showMenu(this) // ログ：Context を取る形で、歯車のある全画面から同じように動く
+                    else if (code == 17) shelfShowAbout() // このアプリについて
+                    else if (code == 18) shelfFetchLabels() // ラベルをまとめて取ってくる（棚専門）
+                    else if (code == 12) shelfBackupExport() // セーブを一括で書き出す
+                    else if (code == 13) shelfBackupImport() // バックアップから戻す
+                    else if (code == 15) shelfSaveSync() // セーブをパソコンと共有
+                    // 残り（並び変え・お気に入りだけ・コレクション・重複・隠したゲーム・見つからない
+                    // ゲーム・マルチブート・起動テスト・ゲームを追加）は棚の上では処理できないので、
+                    // 復元の印を付けて一覧の画面へ返す
+                    else finishSettingsItem(code)
                 }
                 .setOnDismissListener { settingsMenuOpen = false }
                 .show()
@@ -1328,11 +1479,17 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         return now - lastPadKeyAt < 1500 || now - openedAt < 1000 || now - gameMenuClosedAt < 1500
     }
 
+    override fun onSaveInstanceState(outState: android.os.Bundle) {
+        super.onSaveInstanceState(outState)
+        shelfFolderPicker.savePending(outState) // フォルダを選んでいる最中の再生成で、選択が消えないように（一覧側と同じ）
+    }
+
     override fun onDestroy() {
         libraryPanel?.stop() // 画面が終わるときはパネルも閉じる
         libraryPanel = null
         super.onDestroy()
         labelExec.shutdownNow()
+        shelfIo.shutdownNow()
         // Godot は 1 つのプロセスで 1 回しか初期化できないので、この画面が破棄されたら
         // 理由を問わず、その場でプロセスを終える（アプリ本体は別のプロセス）。
         // 条件付き（finish のときだけ）や遅延実行（Handler.post）にすると、生き残った

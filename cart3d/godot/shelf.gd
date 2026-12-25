@@ -144,8 +144,11 @@ var _collections: Array = []
 var _start_filter := ""
 var _start_game := ""
 var _start_armed := false
+var _start_consumed := false   # 復元を 1 回消費したら、この棚では二度と受け直さない
 var _cart_arrangement := "angled"   # カートリッジの並び方（アプリの設定 cartArrangement）: "angled" = 中央は角度付き（今まで通り）、"normal" = 中央も真正面
 var _view: Array = []          # 絞り込み後の一覧（要素は Dictionary）
+var _view_filter := "all"      # _view がどの絞り込みで組み直されたか（組み直しの終わりに入れ替えたときに記録）
+var _rebuild_filter := "all"   # 進行中の組み直しが使う絞り込み（_rebuild の入口で控える）
 var _carts: Array = []         # _view と同じ並びの描画物
 var _mesh_cache := {}          # color_id -> メッシュ等のキャッシュ
 var _name_tex_cache := {}      # 名前入りラベルテクスチャのキャッシュ
@@ -590,6 +593,11 @@ func apply_display(w: int, h: int, density: float) -> void:
 # （ゲームから一覧に戻ったときの復元）。一覧がまだ届いていない・棚がまだ
 # 組み上がっていないときは、組み直しの終わり（_rebuild）で消費する
 func apply_start(filter_id: String, game_id: String) -> void:
+	# 復元は棚を開いたときに 1 回だけ効かせる。プラグインは一覧の送り直しの
+	# たびに start も送り直すため、消費済みの復元を受け直すと、そのたびに
+	# 選択と位置が復元先へ吸着して「画面が再起動した」ように見えた
+	if _start_consumed:
+		return
 	_start_filter = filter_id
 	_start_game = game_id
 	_start_armed = true
@@ -617,24 +625,35 @@ func _consume_start() -> void:
 			apply_filter(want)
 			return
 		_start_filter = _filter
+	if _view_filter != _filter:
+		# 絞り込みの値は合っているが、一覧はまだ前の絞り込みのもの（絞り込み変更の
+		# 組み直しが終わっていない）。ここで消費すると、前の絞り込みの一覧から
+		# 対象を探すことになり、見つからずに復元を取りこぼす（コレクションモードで
+		# 実測）。組み直しの終わりで改めて消費する
+		return
 	if not _built:
 		return # 初回の組み直しの終わりで消費する
 	_select_start_game()
 
-# 復元のゲームを真ん中に置く。その絞り込みの中に無ければ先頭にする
-# （絞り込み自体は落とさない）
+# 復元のゲームを真ん中に置く。その絞り込みの中に対象が無ければ、
+# 位置は変えない（絞り込み自体も落とさない）
 func _select_start_game() -> void:
 	_start_armed = false
+	_start_consumed = true
 	var gid := _start_game
 	_start_game = ""
 	_start_filter = ""
 	if gid == "" or _view.is_empty():
 		return
-	var vi := 0
+	var vi := -1
 	for i in _view.size():
 		if str((_view[i] as Dictionary).get("id", "")) == gid:
 			vi = i
 			break
+	if vi < 0:
+		# 対象が一覧に無い。前は先頭 (0) へ吸着していたため、照合が外れる
+		# たびに位置が先頭へ戻って見えた。今は位置を変えない
+		return
 	_target = vi
 	_pos = float(vi)
 	_anim_active = false
@@ -781,8 +800,20 @@ func _filtered_games() -> Array:
 func _rebuild() -> void:
 	_rebuild_gen += 1
 	var gen := _rebuild_gen
+	_rebuild_filter = _filter # この組み直しが使う絞り込み（入れ替え時に _view_filter へ記録する）
 	var new_view := _filtered_games()
 	var new_target := clampi(_target, 0, maxi(0, new_view.size() - 1))
+	# 真ん中のゲームは通し番号ではなく id で引き継ぐ。番号のままだと、一覧の
+	# 内容が変わる（絞り込み・増減・並び替え）たびに、同じ番号でも別のゲームが
+	# 真ん中に来ていた。そのゲームが新しい一覧に無いときだけ、番号の丸めに落とす
+	var center_id := ""
+	if _target >= 0 and _target < _view.size():
+		center_id = str((_view[_target] as Dictionary).get("id", ""))
+	if center_id != "":
+		for i in new_view.size():
+			if str((new_view[i] as Dictionary).get("id", "")) == center_id:
+				new_target = i
+				break
 	if _demo and _test_pos > 0.0:
 		new_target = clampi(int(_test_pos), 0, maxi(0, new_view.size() - 1))
 	# 新しい一覧を作り終えるまで、今出ているカートリッジはそのまま残す。
@@ -866,6 +897,7 @@ func _swap_in(new_view: Array, new_target: int, pending: Dictionary) -> void:
 		(c["mi"] as MeshInstance3D).queue_free()
 	_carts.clear()
 	_view = new_view
+	_view_filter = _rebuild_filter
 	_target = new_target
 	_pos = float(_target)
 	_anim_active = false

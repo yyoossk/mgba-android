@@ -180,6 +180,10 @@ class CartMenuPlugin(godot: Godot) : GodotPlugin(godot) {
         val arr = JSONArray()
         for (g in games) {
             arr.put(JSONObject().apply {
+                // "id"（ROM のファイル名）も送る。棚側の復元（_select_start_game）が
+                // 一覧の各要素の "id" と照合するのに使うが、ここで落としていたため
+                // 照合が必ず外れ、復元のたびに先頭へ吸着していた
+                put("id", g.id)
                 put("name", g.name)
                 put("platform", g.platform)
                 put("color_id", g.colorId)
