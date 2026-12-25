@@ -11,7 +11,8 @@ import java.io.File
  *
  * 対象は設定だけ：共通の設定（prefs_v2）・ゲームごとの設定（game_*）・ライブラリ（お気に入り・
  * コレクション）・遊んだ記録（roms）・フレンド（friends）・通信の設定（net）・クラウド同期の
- * 設定（cloud_drive）・ログ／チートのフォルダ設定（crashlog / cheatdb）。
+ * 設定（cloud_drive）・NAS 同期の設定（nas_smb）・フォルダ同期の設定（folder_sync）・同期の
+ * 間隔など（sync_extra）・ログ／チートのフォルダ設定（crashlog / cheatdb）。
  * ROM・セーブデータ・セーブステートのファイル自体は入れない（そちらは別の仕組みとクラウド同期がある）。
  *
  * 対象外の保存場所：
@@ -35,7 +36,7 @@ object SettingsBackup {
     private const val MAX_ENTRIES = 100_000
 
     /** 常に対象にする保存場所（空でも書き出し、復元では空に戻す） */
-    private val FIXED_STORES = listOf("prefs_v2", "library", "roms", "friends", "net", "cloud_drive", "nas_smb", "crashlog", "cheatdb")
+    private val FIXED_STORES = listOf("prefs_v2", "library", "roms", "friends", "net", "cloud_drive", "nas_smb", "folder_sync", "sync_extra", "crashlog", "cheatdb")
 
     /** 書き出さず、復元でも今の値を残すキー（資格情報） */
     private val EXCLUDED_KEYS = mapOf("prefs_v2" to setOf("raPassword", "raToken"))
@@ -49,9 +50,18 @@ object SettingsBackup {
      */
     private val CLOUD_EXCLUDED_KEYS = setOf("account", "spaceOwner", "pendingSwitchFrom", "accountUnresolved")
 
+    /**
+     * sync_extra の中で、書き出さず復元でも今の値を残すキーの接頭辞。
+     * "acct|" で始まるのはアカウントごとの予備置き場（CloudAccounts が
+     * アカウント連携として分けて残す控え）で、cloud_drive 側の同じ接頭辞と
+     * 同じくアカウント連携そのものなので、設定のバックアップへ混ぜない。
+     */
+    private const val EXTRA_ACCOUNT_PREFIX = "acct|"
+
     private fun isExcludedKey(store: String, key: String): Boolean {
         if (key in (EXCLUDED_KEYS[store] ?: emptySet())) return true
         if (store == "cloud_drive" && (key in CLOUD_EXCLUDED_KEYS || key.startsWith("acct|"))) return true
+        if (store == "sync_extra" && key.startsWith(EXTRA_ACCOUNT_PREFIX)) return true
         return false
     }
 

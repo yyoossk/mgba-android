@@ -1404,7 +1404,7 @@
     <string name="sb_category">Settings backup</string>
     <string name="sb_export">Save settings to a file</string>
     <string name="sb_import">Restore settings from a file</string>
-    <string name="sb_summary">Includes the app settings, per-game settings, favorites, collections, friends and play records. Game files, save data and save states are not included.</string>
+    <string name="sb_summary">Includes the app settings, per-game settings, favorites, collections, friends, play records and sync settings. Game files, save data and save states are not included.</string>
     <string name="sb_exported">Settings backup saved</string>
     <string name="sb_export_failed">Could not save the settings backup</string>
     <string name="sb_confirm_title">Restore settings?</string>
@@ -1816,7 +1816,7 @@
     <string name="pg_resetAll_title">Reset all settings to defaults</string>
     <string name="pg_resetAll_summary">Your games, saves, cheats and RetroAchievements sign-in are kept</string>
     <string name="reset_confirm_title">Reset all settings?</string>
-    <string name="reset_confirm_msg">All settings go back to their defaults. Games, saves, save states, cheats, per-game settings, your RetroAchievements sign-in and your sync account links are not changed. This cannot be undone.</string>
+    <string name="reset_confirm_msg">All settings go back to their defaults. Games, saves, save states, cheats, per-game settings, your RetroAchievements sign-in, your sync account links and your language setting are not changed. This cannot be undone.</string>
     <string name="reset_do">Reset</string>
     <string name="reset_done">Settings were reset to defaults</string>
     <string name="cart3d_unsupported_title">About the 3D cartridge menu</string>

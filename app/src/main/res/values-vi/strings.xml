@@ -1377,7 +1377,7 @@
     <string name="sb_category">Sao lưu cài đặt</string>
     <string name="sb_export">Lưu cài đặt vào tệp</string>
     <string name="sb_import">Khôi phục cài đặt từ tệp</string>
-    <string name="sb_summary">Bao gồm cài đặt ứng dụng, cài đặt cho từng trò chơi, mục yêu thích, bộ sưu tập, bạn bè và lịch sử chơi. Tệp trò chơi, dữ liệu lưu và trạng thái lưu không được bao gồm.</string>
+    <string name="sb_summary">Bao gồm cài đặt ứng dụng, cài đặt cho từng trò chơi, mục yêu thích, bộ sưu tập, bạn bè, lịch sử chơi và cài đặt đồng bộ. Tệp trò chơi, dữ liệu lưu và trạng thái lưu không được bao gồm.</string>
     <string name="sb_exported">Đã lưu sao lưu cài đặt</string>
     <string name="sb_export_failed">Không thể lưu bản sao lưu</string>
     <string name="sb_confirm_title">Khôi phục cài đặt?</string>
@@ -1804,7 +1804,7 @@
     <string name="pg_libraryStyle_title">Kiểu danh sách trò chơi</string>
     <string name="pg_resetAll_summary">Trò chơi, dữ liệu lưu, mã gian lận và đăng nhập RetroAchievements của bạn được giữ nguyên</string>
     <string name="pg_resetAll_title">Đặt lại tất cả cài đặt</string>
-    <string name="reset_confirm_msg">Tất cả cài đặt trở về mặc định. Trò chơi, dữ liệu lưu, trạng thái lưu, mã gian lận, cài đặt riêng từng trò chơi, đăng nhập RetroAchievements và liên kết tài khoản đồng bộ không thay đổi. Không thể hoàn tác.</string>
+    <string name="reset_confirm_msg">Tất cả cài đặt trở về mặc định. Trò chơi, dữ liệu lưu, trạng thái lưu, mã gian lận, cài đặt riêng từng trò chơi, đăng nhập RetroAchievements, liên kết tài khoản đồng bộ và ngôn ngữ không thay đổi. Không thể hoàn tác.</string>
     <string name="reset_confirm_title">Đặt lại tất cả cài đặt?</string>
     <string name="reset_do">Đặt lại</string>
     <string name="reset_done">Đã đặt lại cài đặt về mặc định</string>

@@ -1404,7 +1404,7 @@
     <string name="sb_category">設定のバックアップ</string>
     <string name="sb_export">設定をファイルに書き出す</string>
     <string name="sb_import">設定をファイルから復元する</string>
-    <string name="sb_summary">アプリの設定・ゲームごとの設定・お気に入り・コレクション・フレンド・遊んだ記録が入ります。ゲームのファイル・セーブデータ・セーブステートは入りません。</string>
+    <string name="sb_summary">アプリの設定・ゲームごとの設定・お気に入り・コレクション・フレンド・遊んだ記録・同期の設定が入ります。ゲームのファイル・セーブデータ・セーブステートは入りません。</string>
     <string name="sb_exported">設定のバックアップを保存しました</string>
     <string name="sb_export_failed">設定のバックアップを保存できませんでした</string>
     <string name="sb_confirm_title">設定を復元しますか</string>
@@ -1812,7 +1812,7 @@
     <string name="pg_resetAll_title">すべての設定を初期設定に戻す</string>
     <string name="pg_resetAll_summary">ゲーム・セーブ・チート・RetroAchievements のログインはそのまま残ります</string>
     <string name="reset_confirm_title">設定を初期設定に戻しますか？</string>
-    <string name="reset_confirm_msg">すべての設定が初期の値に戻ります。ゲーム・電池セーブ・ステートセーブ・チート・ゲームごとの設定・RetroAchievements のログイン・同期のアカウント連携は変わりません。元には戻せません。</string>
+    <string name="reset_confirm_msg">すべての設定が初期の値に戻ります。ゲーム・電池セーブ・ステートセーブ・チート・ゲームごとの設定・RetroAchievements のログイン・同期のアカウント連携・言語の設定は変わりません。元には戻せません。</string>
     <string name="reset_do">戻す</string>
     <string name="reset_done">設定を初期設定に戻しました</string>
     <string name="cart3d_unsupported_title">3Dカートリッジメニューについて</string>

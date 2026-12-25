@@ -3104,10 +3104,21 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         setPreferencesFromResource(R.xml.prefs_game, rootKey)
         preferenceScreen.allowMultiLineTitles()
         hideOtherPlatform()
-        // 太陽センサー：未設定のとき GameConfig が自動で有効にするゲーム（ボクらの太陽など）では、
-        // スイッチの表示も実際の動作に合わせてオンにする（明示的に保存された値があるときは触らない）
-        if (!hwLightSet && isLightSensorGame()) {
-            findPreference<SwitchPreferenceCompat>("hwLight")?.isChecked = true
+        // 太陽センサー：未設定だったときは、画面を作っただけで保存された既定値（オフ）を
+        // 取り消して未設定に戻す（未設定と明示的な値の区別を、開いただけで消さない）
+        if (!hwLightSet) {
+            val gamePrefs = GameConfig.gamePrefs(requireContext(), store, romName)
+            if (gamePrefs.contains("hwLight")) gamePrefs.edit().remove("hwLight").apply()
+            // 未設定のとき GameConfig が自動で有効にするゲーム（ボクらの太陽など）では、
+            // スイッチの表示も実際の動作に合わせてオンにする。ただし表示合わせでは
+            // 保存しない（保存は利用者がスイッチを切り替えたときだけ）
+            if (isLightSensorGame()) {
+                findPreference<SwitchPreferenceCompat>("hwLight")?.let { sw ->
+                    sw.isPersistent = false
+                    sw.isChecked = true
+                    sw.isPersistent = true
+                }
+            }
         }
         // スーパーゲームボーイに対応していないソフトには専用の枠が無いので、枠の設定は出さない（紛らわしいため）
         if (!sgbCapable()) findPreference<Preference>("sgbBorders")?.isVisible = false

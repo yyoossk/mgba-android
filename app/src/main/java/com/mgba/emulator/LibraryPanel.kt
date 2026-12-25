@@ -219,8 +219,8 @@ class LibraryPanelLinks(
     val onCheatToggle: (RomStore.RomEntry, Int, Boolean) -> Unit,
     /** チートページ：チート全体の有効／無効の切り替え（RomStore.setCheatsMaster へ） */
     val onCheatMaster: (RomStore.RomEntry, Boolean) -> Unit,
-    /** チートページ：チートの追加（画面側が検証して CheatFile へ保存） */
-    val onCheatAdd: (RomStore.RomEntry, String, String) -> Unit,
+    /** チートページ：チートの追加（画面側が検証して CheatFile へ保存。追加できたら true） */
+    val onCheatAdd: (RomStore.RomEntry, String, String) -> Boolean,
     /** クイック設定ページ：ゲームごとの設定の項目（設定画面と同じ項目・同じ値の読み方） */
     val quickSettings: (RomStore.RomEntry) -> List<LibraryQuickSetting>,
     /** クイック設定ページ：スイッチ項目の変更（設定画面と同じ保存へ） */
@@ -906,8 +906,12 @@ class LibraryPanelContent(
         if (ids != currentTabIds) {
             refreshTabs()
             if (shownPage >= 0 && shownPage != PAGE_SEARCH && shownPage != PAGE_SYNC_PROGRESS && shownPage !in currentTabIds) {
+                // 表示ページが消えたので移る。ここで処理を終えると、この回は
+                // 差し込み判定（同期の進み具合・検索）が飛んでしまい、大きな
+                // ファイルの転送中のように次の契機が来ない間は、進み具合
+                // ページがその同期の間ずっと出ないことがあった。そのまま
+                // 下の差し込み判定へ進む
                 showPage(fallbackPage())
-                return
             }
         }
         val want = when {
@@ -1879,9 +1883,17 @@ class LibraryPanelContent(
             })
             // ⏎ は改行として入れる（キーボード部品は文字を足すだけなので、ここで置き換える）
             addFull(col, bigButton(context.getString(R.string.cheat_add), false) {
-                links.onCheatAdd(entry, cheatNameDraft, cheatCodesDraft.replace("⏎", "\n"))
-                cheatNameDraft = ""
-                cheatCodesDraft = ""
+                // 追加できたときだけ入力を消し、作り直して欄を空にする。失敗した
+                // とき（空・検証エラー・重複）は入力を残す。成否によらず消して
+                // しまうと、成功時は画面側の作り直しが先に走って欄に文字が
+                // 残って見えるのに実の下書きは空（もう一度押すと「コードが空」）、
+                // 失敗時は表示が残って見えるのに入力が実質失われる、と表示と
+                // 実態が食い違っていた
+                if (links.onCheatAdd(entry, cheatNameDraft, cheatCodesDraft.replace("⏎", "\n"))) {
+                    cheatNameDraft = ""
+                    cheatCodesDraft = ""
+                    rebuild()
+                }
             }, 52)
         }
     }

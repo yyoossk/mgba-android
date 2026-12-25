@@ -1377,7 +1377,7 @@
     <string name="sb_category">Sauvegarde des réglages</string>
     <string name="sb_export">Enregistrer les réglages dans un fichier</string>
     <string name="sb_import">Restaurer les réglages depuis un fichier</string>
-    <string name="sb_summary">Comprend les réglages de l\'application, les réglages par jeu, les favoris, les collections, les amis et l\'historique de jeu. Les fichiers de jeux, les données de sauvegarde et les états de sauvegarde ne sont pas inclus.</string>
+    <string name="sb_summary">Comprend les réglages de l\'application, les réglages par jeu, les favoris, les collections, les amis, l\'historique de jeu et les réglages de synchronisation. Les fichiers de jeux, les données de sauvegarde et les états de sauvegarde ne sont pas inclus.</string>
     <string name="sb_exported">Sauvegarde des réglages enregistrée</string>
     <string name="sb_export_failed">Impossible d\'enregistrer la sauvegarde</string>
     <string name="sb_confirm_title">Restaurer les réglages ?</string>
@@ -1804,7 +1804,7 @@
     <string name="pg_libraryStyle_title">Style de la liste des jeux</string>
     <string name="pg_resetAll_summary">Vos jeux, sauvegardes, codes de triche et votre connexion RetroAchievements sont conservés</string>
     <string name="pg_resetAll_title">Réinitialiser tous les paramètres</string>
-    <string name="reset_confirm_msg">Tous les paramètres reviennent à leurs valeurs par défaut. Les jeux, sauvegardes, états sauvegardés, codes de triche, paramètres par jeu, la connexion RetroAchievements et les liaisons de comptes de synchronisation ne sont pas modifiés. Action irréversible.</string>
+    <string name="reset_confirm_msg">Tous les paramètres reviennent à leurs valeurs par défaut. Les jeux, sauvegardes, états sauvegardés, codes de triche, paramètres par jeu, la connexion RetroAchievements, les liaisons de comptes de synchronisation et la langue ne sont pas modifiés. Action irréversible.</string>
     <string name="reset_confirm_title">Réinitialiser tous les paramètres ?</string>
     <string name="reset_do">Réinitialiser</string>
     <string name="reset_done">Les paramètres ont été réinitialisés</string>

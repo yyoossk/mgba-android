@@ -1377,7 +1377,7 @@
     <string name="sb_category">सेटिंग बैकअप</string>
     <string name="sb_export">सेटिंग फ़ाइल में सहेजें</string>
     <string name="sb_import">फ़ाइल से सेटिंग पुनर्स्थापित करें</string>
-    <string name="sb_summary">इसमें ऐप सेटिंग, प्रत्येक गेम की सेटिंग, पसंदीदा, संग्रह, मित्र और खेल रिकॉर्ड शामिल हैं। गेम फ़ाइलें, सेव डेटा और सेव स्टेट शामिल नहीं हैं।</string>
+    <string name="sb_summary">इसमें ऐप सेटिंग, प्रत्येक गेम की सेटिंग, पसंदीदा, संग्रह, मित्र, खेल रिकॉर्ड और सिंक सेटिंग शामिल हैं। गेम फ़ाइलें, सेव डेटा और सेव स्टेट शामिल नहीं हैं।</string>
     <string name="sb_exported">सेटिंग बैकअप सहेजा गया</string>
     <string name="sb_export_failed">बैकअप सहेजा नहीं जा सका</string>
     <string name="sb_confirm_title">सेटिंग पुनर्स्थापित करें?</string>
@@ -1804,7 +1804,7 @@
     <string name="pg_libraryStyle_title">गेम सूची की शैली</string>
     <string name="pg_resetAll_summary">आपके गेम, सेव, चीट और RetroAchievements साइन-इन बने रहते हैं</string>
     <string name="pg_resetAll_title">सभी सेटिंग्स रीसेट करें</string>
-    <string name="reset_confirm_msg">सभी सेटिंग्स डिफ़ॉल्ट पर लौट जाएँगी। गेम, सेव, सेव स्टेट, चीट, हर गेम की सेटिंग्स, RetroAchievements साइन-इन और सिंक खाता लिंक नहीं बदलेंगे। इसे पूर्ववत नहीं किया जा सकता।</string>
+    <string name="reset_confirm_msg">सभी सेटिंग्स डिफ़ॉल्ट पर लौट जाएँगी। गेम, सेव, सेव स्टेट, चीट, हर गेम की सेटिंग्स, RetroAchievements साइन-इन, सिंक खाता लिंक और भाषा सेटिंग नहीं बदलेंगे। इसे पूर्ववत नहीं किया जा सकता।</string>
     <string name="reset_confirm_title">सभी सेटिंग्स रीसेट करें?</string>
     <string name="reset_do">रीसेट करें</string>
     <string name="reset_done">सेटिंग्स डिफ़ॉल्ट पर रीसेट की गईं</string>

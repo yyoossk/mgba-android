@@ -1377,7 +1377,7 @@
     <string name="sb_category">Backup delle impostazioni</string>
     <string name="sb_export">Salva le impostazioni in un file</string>
     <string name="sb_import">Ripristina le impostazioni da un file</string>
-    <string name="sb_summary">Include le impostazioni dell\'app, le impostazioni per gioco, i preferiti, le raccolte, gli amici e la cronologia di gioco. I file dei giochi, i dati di salvataggio e gli stati di salvataggio non sono inclusi.</string>
+    <string name="sb_summary">Include le impostazioni dell\'app, le impostazioni per gioco, i preferiti, le raccolte, gli amici, la cronologia di gioco e le impostazioni di sincronizzazione. I file dei giochi, i dati di salvataggio e gli stati di salvataggio non sono inclusi.</string>
     <string name="sb_exported">Backup delle impostazioni salvato</string>
     <string name="sb_export_failed">Impossibile salvare il backup</string>
     <string name="sb_confirm_title">Ripristinare le impostazioni?</string>
@@ -1804,7 +1804,7 @@
     <string name="pg_libraryStyle_title">Stile dell’elenco giochi</string>
     <string name="pg_resetAll_summary">Giochi, salvataggi, trucchi e accesso a RetroAchievements vengono mantenuti</string>
     <string name="pg_resetAll_title">Ripristina tutte le impostazioni</string>
-    <string name="reset_confirm_msg">Tutte le impostazioni tornano ai valori predefiniti. Giochi, salvataggi, stati salvati, trucchi, impostazioni per gioco, l\'accesso a RetroAchievements e i collegamenti degli account di sincronizzazione non cambiano. Non si può annullare.</string>
+    <string name="reset_confirm_msg">Tutte le impostazioni tornano ai valori predefiniti. Giochi, salvataggi, stati salvati, trucchi, impostazioni per gioco, l\'accesso a RetroAchievements, i collegamenti degli account di sincronizzazione e la lingua non cambiano. Non si può annullare.</string>
     <string name="reset_confirm_title">Ripristinare tutte le impostazioni?</string>
     <string name="reset_do">Ripristina</string>
     <string name="reset_done">Le impostazioni sono state ripristinate</string>

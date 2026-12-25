@@ -49,6 +49,10 @@ class ExternalScreen(
     private val activity: AppCompatActivity,
     private val aspect: () -> Float,
     private val onSurface: (Surface?) -> Unit,
+    /** クイック操作のパネルが使用中の画面の ID（避ける）。使っていなければ -1。
+     * パネル側は外部画面の使用中画面を避ける作りになっており、こちらも避けないと
+     * 同じ画面にゲーム画面とパネルが重なる（1 画面 1 役割）。渡さなければ避けない */
+    private val avoidDisplayId: () -> Int = { -1 },
 ) : DisplayManager.DisplayListener {
     /** 本体に付いている 2 つ目の画面か。分からなければ false（外部の画面として扱う） */
     private fun isBuiltIn(d: Display): Boolean = runCatching {
@@ -72,8 +76,11 @@ class ExternalScreen(
     }
 
     private fun update() {
-        // 外部の画面だけに映す（本体の 2 つ目の画面はクイック操作のパネルの担当）
-        val d = dm?.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)?.firstOrNull { !isBuiltIn(it) }
+        // 外部の画面だけに映す（本体の 2 つ目の画面はクイック操作のパネルの担当）。
+        // パネルが使用中の画面も避ける（パネル側の避け方と対にする）
+        val avoid = avoidDisplayId()
+        val d = dm?.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
+            ?.firstOrNull { !isBuiltIn(it) && it.displayId != avoid }
         if (d == null) {
             dismiss()
             return

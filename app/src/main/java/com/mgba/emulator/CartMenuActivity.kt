@@ -39,6 +39,14 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     /** ライブラリ表示中の 2 つ目の画面のパネル（全ページ）。この画面が生きている間ずっと出す */
     private var libraryPanel: LibrarySecondPanel? = null
 
+    /**
+     * 更新の確認が終わったら、パネルの更新ページを合わせ直す聞き手
+     * （一覧側の panelCheckListener と同じ）。確認はこのプロセスでも走る
+     * （歯車の 23・パネルの「今すぐ確かめる」）が、結果の知らせはプロセス内の
+     * 聞き手へだけ届くため、登録が無いと終わっても表示が押す前のままだった
+     */
+    private val panelCheckListener: () -> Unit = { if (!done) libraryPanel?.refreshContent() }
+
     /** パネルの接続テストの状態（RelayPicker の計測結果をここへ戻す） */
     private var netTesting = false
     private var netTestResultText: String? = null
@@ -142,6 +150,8 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         // （パネルは onPause でも閉じず出しっぱなしにするため、設定等が前面に
         // ある間も進み具合が追随するように。止めるのは onDestroy）
         startSharedStateWatch()
+        // 更新の確認の聞き手も、画面が生きている間ずっと登録しておく（解除は onDestroy）
+        Updater.addCheckListener(panelCheckListener)
     }
 
     /** 上の帯の配置（TopBarGeometry の実測値）。バッテリーの重ね位置と棚への通知の両方に使う */
@@ -220,6 +230,83 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         return fromFile ?: GameConfig.globalPrefs(this).getString(key, null)
     }
 
+    /**
+     * 共通設定の真偽値・数値を、保存ファイル（prefs_v2）から直接読む
+     * （freshGlobalString の真偽値・数値版。理由はそちらを参照）。
+     * ファイルが読めなければ通常の読み取りに倒す。ファイルが読めたのに
+     * キーが無ければ「未設定」が正しい答えなので、既定値を返す
+     * （RomStore.freshMemo と同じ倒し方。古い写しへ倒すと、消された
+     * 設定が蘇ってしまう）
+     */
+    private fun freshGlobalBoolean(key: String, def: Boolean): Boolean {
+        val snap = FreshPrefs.snapshot(this, "prefs_v2")
+            ?: return GameConfig.globalPrefs(this).getBoolean(key, def)
+        return snap[key] as? Boolean ?: def
+    }
+
+    private fun freshGlobalInt(key: String, def: Int): Int {
+        val snap = FreshPrefs.snapshot(this, "prefs_v2")
+            ?: return GameConfig.globalPrefs(this).getInt(key, def)
+        return snap[key] as? Int ?: def
+    }
+
+    /**
+     * 隠したゲームの集合を、保存ファイル（"library"）から直接読む。
+     * 隠す・戻すは本体プロセスの個別メニュー（GameMenuActivity）が書くため、
+     * このプロセスの "library" の写しは追いつかない（freshMemo と同じ理由。
+     * ファイルが読めたのにキーが無ければ「隠したゲームは無い」が正しい答え）
+     */
+    private fun freshHidden(): Set<String> {
+        val snap = FreshPrefs.snapshot(this, "library") ?: return Library.hidden(Library.prefs(this))
+        return (snap["hidden"] as? Set<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet()
+    }
+
+    /**
+     * パネルに出す表示名を、保存ファイル（"roms"）から直接読む。
+     * 表示名の変更は本体プロセスの個別メニューが書くため、写し経由では
+     * 前の名前のままになる（freshMemo と同じ理由・同じ倒し方）
+     */
+    private fun freshPanelTitle(name: String): String {
+        val snap = FreshPrefs.snapshot(this, "roms") ?: return panelStore.displayTitleNoExt(name)
+        val t = snap["title:$name"] as? String ?: ""
+        return t.ifEmpty { name.substringBeforeLast('.') }
+    }
+
+    /**
+     * 同期ボードの材料が入っている保存（同期の設定・前回の実行・競合）を、
+     * 保存ファイルからこのプロセスの写しへ読み直す。いずれも書き手は本体
+     * プロセス（設定画面と同期エンジン）だけで、このプロセスでは書かない
+     * ため、写しをファイルへ寄せても自分の書き込みを巻き戻すことはない
+     * （Library.syncCrossKeysFromFile と同じ考え方で、対象は保存ごと）。
+     * ファイルが読めない保存は何もしない
+     */
+    private fun refreshSyncStoresFromFile() {
+        for (name in listOf("cloud_drive", "nas_smb", "folder_sync", "sync_log", "sync_state")) {
+            val snap = FreshPrefs.snapshot(this, name) ?: continue
+            val p = getSharedPreferences(name, Context.MODE_PRIVATE)
+            val cur = p.all
+            val e = p.edit()
+            var touched = false
+            for (k in cur.keys) {
+                if (!snap.containsKey(k)) { e.remove(k); touched = true }
+            }
+            for ((k, v) in snap) {
+                if (v == null || v == cur[k]) continue
+                when (v) {
+                    is Boolean -> e.putBoolean(k, v)
+                    is Int -> e.putInt(k, v)
+                    is Long -> e.putLong(k, v)
+                    is Float -> e.putFloat(k, v)
+                    is String -> e.putString(k, v)
+                    is Set<*> -> e.putStringSet(k, v.filterIsInstance<String>().toHashSet())
+                    else -> continue
+                }
+                touched = true
+            }
+            if (touched) e.commit()
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         // 本体プロセスが書いた並び順・お気に入り・所属・表紙を、このプロセスの
@@ -236,10 +323,15 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         if (!done) Updater.presentReadyOnResume(this)
         refreshTopLayout() // 戻ってきたときに帯の配置（バッテリーの幅など）を測り直す
         fragment?.setCartArrangement(cartArrangement()) // 設定で並び方を変えて戻ってきたら、棚へ送り直す
-        // 設定で「シンプルなメニュー」に変えて戻ってきたら、3D の棚を閉じて一覧にする
-        if (!done && (freshGlobalString("libraryStyle") ?: "list") != "cart") {
+        // 設定で見た目を変えて戻ってきたら、3D の棚を閉じて一覧にする。
+        // 返す番号は選ばれた見た目に合わせる（歯車の「見た目」項目と同じ
+        // 振り分け：ボックスアートは 5、それ以外は 3）。番号を 3 に固定して
+        // いたため、「ボックスアート」に変えても一覧側が "list" を書き戻し、
+        // シンプルな一覧になっていた
+        val styleNow = freshGlobalString("libraryStyle") ?: "list"
+        if (!done && styleNow != "cart") {
             done = true
-            setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_ACTION, ACTION_SETTINGS).putExtra(RESULT_ITEM, 3))
+            setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_ACTION, ACTION_SETTINGS).putExtra(RESULT_ITEM, if (styleNow == "box") 5 else 3))
             finish()
         }
         if (!done) syncLibraryPanel() // 2 つ目の画面のパネル。設定などから戻ったときも出し直し・状態合わせをする（閉じるのは onDestroy だけ）
@@ -260,8 +352,9 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     /**
      * 棚表示中の 2 つ目の画面のパネル（再開／同期／更新）を出す・作り直す。
      * 出す条件と出す画面は、一覧側（MainActivity）と共通（共通設定 secondScreenPanel と
-     * panelDisplay。この画面は別プロセスだが、プロセスが開くたびに作り直されるため、
-     * 設定の読みは開いた時点のものになる）。
+     * panelDisplay）。この画面は別プロセスで、設定画面（本体プロセス）で変えた値が
+     * 写しに届かないため、出否・出す画面・記録ページ・暗転間隔は保存ファイルから
+     * 直接読む（freshGlobalString 等。並び方・見た目と同じ対策）。
      * 起動は棚で選んだときと同じ結果（ACTION_PLAY）で一覧側へ返し、同期は
      * エンジンをプロセスまたぎで走らせないため結果（ACTION_SYNC_NOW）で委譲する。
      */
@@ -271,19 +364,20 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             val store = panelStore
             libraryPanel = LibrarySecondPanel(
                 this,
-                chosenDisplayId = { g.getString("panelDisplay", "auto")?.toIntOrNull() ?: -1 },
-                enabled = { g.getBoolean("secondScreenPanel", true) },
+                chosenDisplayId = { freshGlobalString("panelDisplay")?.toIntOrNull() ?: -1 },
+                enabled = { freshGlobalBoolean("secondScreenPanel", true) },
                 links = LibraryPanelLinks(
                     resumeEntry = {
                         // 隠したゲームは「最近遊んだゲーム」と同じく除く（隠したのに
-                        // ここから出て起動できてしまうため）
-                        val hidden = Library.hidden(Library.prefs(this))
+                        // ここから出て起動できてしまうため）。隠す操作は本体プロセスの
+                        // 個別メニューで行われるため、集合は保存ファイルから直接読む
+                        val hidden = freshHidden()
                         store.listRoms()
                             .filter { store.resumeStateFile(it.name).exists() && it.name !in hidden }
                             .maxByOrNull { store.resumeStateFile(it.name).lastModified() }
                     },
                     recentEntries = {
-                        val hidden = Library.hidden(Library.prefs(this))
+                        val hidden = freshHidden()
                         // 「続きから遊ぶ」と同じ対象（隠したゲームを除いた続き）を重複除けに使う
                         val resumeName = store.listRoms()
                             .filter { store.resumeStateFile(it.name).exists() && it.name !in hidden }
@@ -293,11 +387,14 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                             .take(10)
                     },
                     artFile = { libraryPanelArtFile(this, store, it.name) },
-                    title = { store.displayTitleNoExt(it.name) },
+                    // 表示名の変更は本体プロセスの個別メニューで行われるため、保存ファイルから直接読む
+                    title = { freshPanelTitle(it.name) },
                     lastPlayed = { store.lastPlayed(it.name) },
                     resumeModified = { store.resumeStateFile(it.name).lastModified() },
                     onLaunch = { entry -> finishPlayByName(entry.name) },
-                    syncRows = { librarySyncRows(this) },
+                    // 同期ボードの材料（設定・前回の実行・競合）は本体プロセスが書く保存に
+                    // あるため、ボードを作る前に保存ファイルから写しへ読み直す
+                    syncRows = { refreshSyncStoresFromFile(); librarySyncRows(this) },
                     onSyncNow = { backend -> finishSyncNow(backend) },
                     // 同期のエンジンは本体プロセスで走るため、このプロセスの SyncProgress は
                     // 常に止まっている（進み具合ページは本体の一覧側のパネルで出る）
@@ -566,9 +663,9 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                     },
                     onStateLaunch = { e, slot -> finishStatePlay(e.name, slot) },
                 ),
-                initialPage = { g.getInt("libraryPanelPage", 0) },
+                initialPage = { freshGlobalInt("libraryPanelPage", 0) },
                 onPageChange = { p -> g.edit().putInt("libraryPanelPage", p).apply() },
-                dimMinutes = { g.getString("panelDim", "0")?.toIntOrNull() ?: 0 },
+                dimMinutes = { freshGlobalString("panelDim")?.toIntOrNull() ?: 0 },
             ).also { it.start() }
         } else {
             libraryPanel?.recheck() // 設定で切られた・出す画面が変わっていたら、前面に戻ったここで合わせる
@@ -819,13 +916,13 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             .show()
     }
 
-    /** パネルのチートページ：チートの追加（一覧側の panelCheatAdd と同じ検証・同じ保存） */
-    private fun cartPanelCheatAdd(entry: RomStore.RomEntry, name: String, codes: String) {
+    /** パネルのチートページ：チートの追加（一覧側の panelCheatAdd と同じ検証・同じ保存。戻り値も同じく追加できたかどうか） */
+    private fun cartPanelCheatAdd(entry: RomStore.RomEntry, name: String, codes: String): Boolean {
         val store = panelStore
         val code = codes.trim()
         if (code.isEmpty()) {
             android.widget.Toast.makeText(this, R.string.cheat_empty, android.widget.Toast.LENGTH_SHORT).show()
-            return
+            return false
         }
         val gba = Library.platformOf(store, entry) == 0
         val problem = cheatValidateCodes(code, gba)
@@ -836,16 +933,17 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                 else -> R.string.cheat_valid_reason_length
             }
             android.widget.Toast.makeText(this, getString(R.string.cheat_invalid_line, problem.line, getString(reason)), android.widget.Toast.LENGTH_LONG).show()
-            return
+            return false
         }
         val list = CheatFile.load(store.cheatFile(entry.name))
         if (list.any { it.codes == code }) {
             android.widget.Toast.makeText(this, R.string.cheat_dupe_exists, android.widget.Toast.LENGTH_SHORT).show()
-            return
+            return false
         }
         list += Cheat(name.trim(), code, true)
         CheatFile.save(store.cheatFile(entry.name), list)
         libraryPanel?.refreshContent()
+        return true
     }
 
     /**
@@ -1619,6 +1717,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
 
     override fun onDestroy() {
         stopSharedStateWatch() // 進み具合の見張り（onCreate で始めた分）
+        Updater.removeCheckListener(panelCheckListener) // 更新の確認の聞き手（onCreate で登録した分）
         libraryPanel?.stop() // 画面が終わるときはパネルも閉じる
         libraryPanel = null
         super.onDestroy()

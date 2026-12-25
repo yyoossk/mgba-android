@@ -1377,7 +1377,7 @@
     <string name="sb_category">Резервная копия настроек</string>
     <string name="sb_export">Сохранить настройки в файл</string>
     <string name="sb_import">Восстановить настройки из файла</string>
-    <string name="sb_summary">Включает настройки приложения, настройки для каждой игры, избранное, коллекции, друзей и записи об играх. Файлы игр, данные сохранений и состояния сохранения не включены.</string>
+    <string name="sb_summary">Включает настройки приложения, настройки для каждой игры, избранное, коллекции, друзей, записи об играх и настройки синхронизации. Файлы игр, данные сохранений и состояния сохранения не включены.</string>
     <string name="sb_exported">Резервная копия настроек сохранена</string>
     <string name="sb_export_failed">Не удалось сохранить резервную копию</string>
     <string name="sb_confirm_title">Восстановить настройки?</string>
@@ -1804,7 +1804,7 @@
     <string name="pg_libraryStyle_title">Вид списка игр</string>
     <string name="pg_resetAll_summary">Ваши игры, сохранения, читы и вход в RetroAchievements сохраняются</string>
     <string name="pg_resetAll_title">Сбросить все настройки</string>
-    <string name="reset_confirm_msg">Все настройки вернутся к значениям по умолчанию. Игры, сохранения, сохранённые состояния, читы, настройки для отдельных игр, вход в RetroAchievements и привязки учётных записей синхронизации не изменятся. Это нельзя отменить.</string>
+    <string name="reset_confirm_msg">Все настройки вернутся к значениям по умолчанию. Игры, сохранения, сохранённые состояния, читы, настройки для отдельных игр, вход в RetroAchievements, привязки учётных записей синхронизации и язык не изменятся. Это нельзя отменить.</string>
     <string name="reset_confirm_title">Сбросить все настройки?</string>
     <string name="reset_do">Сбросить</string>
     <string name="reset_done">Настройки сброшены</string>

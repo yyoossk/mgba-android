@@ -1377,7 +1377,7 @@
     <string name="sb_category">Kopia zapasowa ustawień</string>
     <string name="sb_export">Zapisz ustawienia do pliku</string>
     <string name="sb_import">Przywróć ustawienia z pliku</string>
-    <string name="sb_summary">Obejmuje ustawienia aplikacji, ustawienia poszczególnych gier, ulubione, kolekcje, znajomych i zapisy gier. Pliki gier, dane zapisów i stany zapisu nie są objęte.</string>
+    <string name="sb_summary">Obejmuje ustawienia aplikacji, ustawienia poszczególnych gier, ulubione, kolekcje, znajomych, zapisy gier i ustawienia synchronizacji. Pliki gier, dane zapisów i stany zapisu nie są objęte.</string>
     <string name="sb_exported">Zapisano kopię zapasową ustawień</string>
     <string name="sb_export_failed">Nie udało się zapisać kopii zapasowej</string>
     <string name="sb_confirm_title">Przywrócić ustawienia?</string>
@@ -1804,7 +1804,7 @@
     <string name="pg_libraryStyle_title">Wygląd listy gier</string>
     <string name="pg_resetAll_summary">Twoje gry, zapisy, kody i logowanie do RetroAchievements zostaną zachowane</string>
     <string name="pg_resetAll_title">Przywróć wszystkie ustawienia</string>
-    <string name="reset_confirm_msg">Wszystkie ustawienia wrócą do domyślnych. Gry, zapisy, stany zapisu, kody, ustawienia poszczególnych gier, logowanie do RetroAchievements i powiązania kont synchronizacji nie zostaną zmienione. Tego nie można cofnąć.</string>
+    <string name="reset_confirm_msg">Wszystkie ustawienia wrócą do domyślnych. Gry, zapisy, stany zapisu, kody, ustawienia poszczególnych gier, logowanie do RetroAchievements, powiązania kont synchronizacji i język nie zostaną zmienione. Tego nie można cofnąć.</string>
     <string name="reset_confirm_title">Przywrócić wszystkie ustawienia?</string>
     <string name="reset_do">Przywróć</string>
     <string name="reset_done">Przywrócono ustawienia domyślne</string>

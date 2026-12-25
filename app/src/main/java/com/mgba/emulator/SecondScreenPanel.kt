@@ -141,6 +141,13 @@ class PanelLinks(
     val packView: () -> View?,
     /** デイジー表示：画面側が持つ PokeDaisy 型の View（付け替えはパネル側） */
     val daisyView: () -> View?,
+    /** パネルを出す画面が無くなったとき（表示していた画面が消えた・外れた）。
+     * 表示先が無いままではコンパニオン機構（第2コア・Lua・裏スレッド）を止める
+     * 経路が無いため、画面側はこれを受けて止める。渡さなければ何もしない */
+    val onDisplayGone: () -> Unit = {},
+    /** パネルを出す画面が戻ったとき（無くなった後に再び出せた）。
+     * 画面側はコンパニオンの準備し直しができる。渡さなければ何もしない */
+    val onDisplayBack: () -> Unit = {},
 )
 
 /**
@@ -182,6 +189,8 @@ class SecondScreenPanel(
     var chooserShown = false
     /** 表示中のページのスクロール位置（パネルを作り直しても引き継ぐ） */
     var pageScrollY = 0
+    /** 出す画面が無くなっている間か（消失と復帰を 1 回ずつだけ画面側へ知らせるため） */
+    private var displayGone = false
 
     fun start() {
         dm?.registerDisplayListener(this, Handler(Looper.getMainLooper()))
@@ -243,7 +252,14 @@ class SecondScreenPanel(
         // コントローラーモードでは項目が空でも出す。それ以外は、項目が無ければ出さない（従来どおり）
         val d = if (cfg.padMode || cfg.items.isNotEmpty()) pickDisplay() else null
         if (d == null) {
+            // 出していた画面が無くなったときは、画面側へ 1 回だけ知らせる
+            // （表示先が無いままコンパニオン機構が動き続けないように、止めるのは画面側）
+            val wasShown = presentation != null
             dismiss()
+            if (wasShown && !displayGone) {
+                displayGone = true
+                links.onDisplayGone()
+            }
             return
         }
         if (shownDisplayId == d.displayId && shownConfig == cfg) {
@@ -282,6 +298,12 @@ class SecondScreenPanel(
             if (presentation === created) presentation = null
             shownDisplayId = -1
             shownConfig = null
+        }
+        // 画面が無くなっていた間の後に再び出せたら、画面側へ知らせる
+        // （止めてあったコンパニオン機構を準備し直せるように）
+        if (presentation === created && displayGone) {
+            displayGone = false
+            links.onDisplayBack()
         }
     }
 
@@ -377,7 +399,7 @@ private class PanelPresentation(
 
     /** 操作を受け付けない状態か（ロック中、または画面側の門番が閉じている間） */
     private fun opBlocked(): Boolean = isLocked() || isBlocked()
-    /** 表示中のページの材料（スロット・チート・クイック設定の実状態）の指紋。
+    /** 表示中のページの材料（スロット・チート・クイック設定の実状態と、情報ページのメモ）の指紋。
      * ページは作った時点の写しで組み立てるため、上の画面で内容が変わっても
      * 作り直すまでは古いままになる。作った時点の指紋と実状態の指紋が食い違えば
      * 開いたまま作り直して合わせる（作り直しでは見ている位置を引き継ぐ） */
@@ -771,6 +793,13 @@ private class PanelPresentation(
             return true
         }
         resetDimTimer()
+        // コンパニオン表示の中身（パック/デイジーのボタン）は View 側にクリック処理があり、
+        // パネル側の各ハンドラの門番（opBlocked）を通らない。コンパニオン表示中は
+        // 他のパネル操作（タブ・ロック等）は画面に出ておらず、中身のボタンもクリック式で
+        // 押し続けの後始末は無いため、画面側の門番が閉じている間は入口で全て止める。
+        // ロック中は覆いがコンパニオン置き場より上に重なり物理的に届かないので、
+        // ここで止める対象は isBlocked（メニュー表示中・前面でない間）だけ
+        if (getCompanionMode() != null && isBlocked()) return true
         return super.dispatchTouchEvent(ev)
     }
 
@@ -865,8 +894,9 @@ private class PanelPresentation(
 
     /**
      * ページの材料の指紋（ページを組み立てる材料そのものから作る）。
-     * 材料が実状態で変わりうるページ（ステート・チート・クイック設定）だけが対象で、
-     * それ以外（クイック操作は出し方の設定、情報は定期表示で合わせ直す）は null。
+     * 材料が実状態で変わりうるページ（ステート・チート・クイック設定と、情報ページのメモ）
+     * だけが対象で、それ以外（クイック操作は出し方の設定、情報ページのメモ以外の項目は
+     * 定期表示で合わせ直す）は null。
      */
     private fun pageSignature(p: Int): String? = when (p) {
         1 -> links.slots().joinToString("\u0001") { s ->
@@ -877,6 +907,9 @@ private class PanelPresentation(
             for (c in links.cheats()) append('\u0001').append(c.name).append('|').append(c.enabled)
         }
         3 -> links.quickSettings().joinToString("\u0001") { q -> "${q.id}|${q.label}|${q.value}" }
+        // 情報ページは題名・時計・電池・スライダーを定期表示で合わせ直すが、メモだけは
+        // 組み立て時に 1 回入れるだけなので、指紋の対象にして作り直しで合わせる
+        4 -> links.memo()
         else -> null
     }
 
@@ -890,7 +923,7 @@ private class PanelPresentation(
      */
     fun syncPageWithState() {
         val p = shownPage
-        if (p != 1 && p != 2 && p != 3) return
+        if (p != 1 && p != 2 && p != 3 && p != 4) return
         if (chooserShown || getCompanionMode() != null) return
         if (pageSyncQueued) return
         pageSyncQueued = true

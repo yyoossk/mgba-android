@@ -1377,7 +1377,7 @@
     <string name="sb_category">สำรองการตั้งค่า</string>
     <string name="sb_export">บันทึกการตั้งค่าลงไฟล์</string>
     <string name="sb_import">กู้คืนการตั้งค่าจากไฟล์</string>
-    <string name="sb_summary">รวมการตั้งค่าของแอป การตั้งค่าแต่ละเกม รายการโปรด คอลเลกชัน เพื่อน และประวัติการเล่น ไม่รวมไฟล์เกม ข้อมูลเซฟ และเซฟสเตต</string>
+    <string name="sb_summary">รวมการตั้งค่าของแอป การตั้งค่าแต่ละเกม รายการโปรด คอลเลกชัน เพื่อน ประวัติการเล่น และการตั้งค่าการซิงค์ ไม่รวมไฟล์เกม ข้อมูลเซฟ และเซฟสเตต</string>
     <string name="sb_exported">บันทึกข้อมูลสำรองการตั้งค่าแล้ว</string>
     <string name="sb_export_failed">ไม่สามารถบันทึกข้อมูลสำรองได้</string>
     <string name="sb_confirm_title">กู้คืนการตั้งค่า?</string>
@@ -1804,7 +1804,7 @@
     <string name="pg_libraryStyle_title">รูปแบบรายการเกม</string>
     <string name="pg_resetAll_summary">เกม เซฟ สูตรโกง และการเข้าสู่ระบบ RetroAchievements ของคุณจะยังอยู่</string>
     <string name="pg_resetAll_title">รีเซ็ตการตั้งค่าทั้งหมด</string>
-    <string name="reset_confirm_msg">การตั้งค่าทั้งหมดจะกลับเป็นค่าเริ่มต้น เกม เซฟ สเตตเซฟ สูตรโกง การตั้งค่ารายเกม การเข้าสู่ระบบ RetroAchievements และการเชื่อมโยงบัญชีซิงค์จะไม่เปลี่ยน ย้อนกลับไม่ได้</string>
+    <string name="reset_confirm_msg">การตั้งค่าทั้งหมดจะกลับเป็นค่าเริ่มต้น เกม เซฟ สเตตเซฟ สูตรโกง การตั้งค่ารายเกม การเข้าสู่ระบบ RetroAchievements การเชื่อมโยงบัญชีซิงค์ และภาษาจะไม่เปลี่ยน ย้อนกลับไม่ได้</string>
     <string name="reset_confirm_title">รีเซ็ตการตั้งค่าทั้งหมดหรือไม่</string>
     <string name="reset_do">รีเซ็ต</string>
     <string name="reset_done">รีเซ็ตการตั้งค่าเป็นค่าเริ่มต้นแล้ว</string>

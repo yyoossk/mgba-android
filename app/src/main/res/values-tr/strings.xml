@@ -1377,7 +1377,7 @@
     <string name="sb_category">Ayar yedeği</string>
     <string name="sb_export">Ayarları bir dosyaya kaydet</string>
     <string name="sb_import">Ayarları bir dosyadan geri yükle</string>
-    <string name="sb_summary">Uygulama ayarlarını, oyun başına ayarları, favorileri, koleksiyonları, arkadaşları ve oyun kayıtlarını içerir. Oyun dosyaları, kayıt verileri ve kayıt durumları dahil değildir.</string>
+    <string name="sb_summary">Uygulama ayarlarını, oyun başına ayarları, favorileri, koleksiyonları, arkadaşları, oyun kayıtlarını ve senkronizasyon ayarlarını içerir. Oyun dosyaları, kayıt verileri ve kayıt durumları dahil değildir.</string>
     <string name="sb_exported">Ayar yedeği kaydedildi</string>
     <string name="sb_export_failed">Yedek kaydedilemedi</string>
     <string name="sb_confirm_title">Ayarlar geri yüklensin mi?</string>
@@ -1804,7 +1804,7 @@
     <string name="pg_libraryStyle_title">Oyun listesi görünümü</string>
     <string name="pg_resetAll_summary">Oyunlarınız, kayıtlarınız, hileleriniz ve RetroAchievements girişiniz korunur</string>
     <string name="pg_resetAll_title">Tüm ayarları sıfırla</string>
-    <string name="reset_confirm_msg">Tüm ayarlar varsayılana döner. Oyunlar, kayıtlar, durum kayıtları, hileler, oyuna özel ayarlar, RetroAchievements girişi ve senkronizasyon hesabı bağlantıları değişmez. Bu işlem geri alınamaz.</string>
+    <string name="reset_confirm_msg">Tüm ayarlar varsayılana döner. Oyunlar, kayıtlar, durum kayıtları, hileler, oyuna özel ayarlar, RetroAchievements girişi, senkronizasyon hesabı bağlantıları ve dil ayarı değişmez. Bu işlem geri alınamaz.</string>
     <string name="reset_confirm_title">Tüm ayarlar sıfırlansın mı?</string>
     <string name="reset_do">Sıfırla</string>
     <string name="reset_done">Ayarlar varsayılana sıfırlandı</string>

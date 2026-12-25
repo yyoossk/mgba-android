@@ -1377,7 +1377,7 @@
     <string name="sb_category">Backup das configurações</string>
     <string name="sb_export">Salvar as configurações em um arquivo</string>
     <string name="sb_import">Restaurar as configurações de um arquivo</string>
-    <string name="sb_summary">Inclui as configurações do aplicativo, as configurações por jogo, os favoritos, as coleções, os amigos e o histórico de jogo. Arquivos de jogos, dados salvos e estados salvos não estão incluídos.</string>
+    <string name="sb_summary">Inclui as configurações do aplicativo, as configurações por jogo, os favoritos, as coleções, os amigos, o histórico de jogo e as configurações de sincronização. Arquivos de jogos, dados salvos e estados salvos não estão incluídos.</string>
     <string name="sb_exported">Backup das configurações salvo</string>
     <string name="sb_export_failed">Não foi possível salvar o backup</string>
     <string name="sb_confirm_title">Restaurar as configurações?</string>
@@ -1804,7 +1804,7 @@
     <string name="pg_libraryStyle_title">Estilo da lista de jogos</string>
     <string name="pg_resetAll_summary">Seus jogos, saves, trapaças e o login do RetroAchievements são mantidos</string>
     <string name="pg_resetAll_title">Restaurar todas as configurações</string>
-    <string name="reset_confirm_msg">Todas as configurações voltam ao padrão. Jogos, saves, estados salvos, trapaças, configurações por jogo, o login do RetroAchievements e os vínculos de contas de sincronização não são alterados. Isso não pode ser desfeito.</string>
+    <string name="reset_confirm_msg">Todas as configurações voltam ao padrão. Jogos, saves, estados salvos, trapaças, configurações por jogo, o login do RetroAchievements, os vínculos de contas de sincronização e o idioma não são alterados. Isso não pode ser desfeito.</string>
     <string name="reset_confirm_title">Restaurar todas as configurações?</string>
     <string name="reset_do">Restaurar</string>
     <string name="reset_done">As configurações foram restauradas</string>

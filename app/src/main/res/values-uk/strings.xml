@@ -1377,7 +1377,7 @@
     <string name="sb_category">Резервна копія налаштувань</string>
     <string name="sb_export">Зберегти налаштування у файл</string>
     <string name="sb_import">Відновити налаштування з файлу</string>
-    <string name="sb_summary">Включає налаштування застосунку, налаштування для кожної гри, обране, колекції, друзів і записи про ігри. Файли ігор, дані збережень і стани збереження не включено.</string>
+    <string name="sb_summary">Включає налаштування застосунку, налаштування для кожної гри, обране, колекції, друзів, записи про ігри та налаштування синхронізації. Файли ігор, дані збережень і стани збереження не включено.</string>
     <string name="sb_exported">Резервну копію налаштувань збережено</string>
     <string name="sb_export_failed">Не вдалося зберегти резервну копію</string>
     <string name="sb_confirm_title">Відновити налаштування?</string>
@@ -1804,7 +1804,7 @@
     <string name="pg_libraryStyle_title">Вигляд списку ігор</string>
     <string name="pg_resetAll_summary">Ваші ігри, збереження, чити й вхід до RetroAchievements зберігаються</string>
     <string name="pg_resetAll_title">Скинути всі налаштування</string>
-    <string name="reset_confirm_msg">Усі налаштування повернуться до типових. Ігри, збереження, збережені стани, чити, налаштування окремих ігор, вхід до RetroAchievements і прив\'язки облікових записів синхронізації не зміняться. Цю дію не можна скасувати.</string>
+    <string name="reset_confirm_msg">Усі налаштування повернуться до типових. Ігри, збереження, збережені стани, чити, налаштування окремих ігор, вхід до RetroAchievements, прив\'язки облікових записів синхронізації та мова не зміняться. Цю дію не можна скасувати.</string>
     <string name="reset_confirm_title">Скинути всі налаштування?</string>
     <string name="reset_do">Скинути</string>
     <string name="reset_done">Налаштування скинуто</string>

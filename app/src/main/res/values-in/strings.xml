@@ -1377,7 +1377,7 @@
     <string name="sb_category">Cadangan pengaturan</string>
     <string name="sb_export">Simpan pengaturan ke file</string>
     <string name="sb_import">Pulihkan pengaturan dari file</string>
-    <string name="sb_summary">Mencakup pengaturan aplikasi, pengaturan per game, favorit, koleksi, teman, dan catatan bermain. File game, data simpanan, dan save state tidak termasuk.</string>
+    <string name="sb_summary">Mencakup pengaturan aplikasi, pengaturan per game, favorit, koleksi, teman, catatan bermain, dan pengaturan sinkronisasi. File game, data simpanan, dan save state tidak termasuk.</string>
     <string name="sb_exported">Cadangan pengaturan disimpan</string>
     <string name="sb_export_failed">Tidak dapat menyimpan cadangan</string>
     <string name="sb_confirm_title">Pulihkan pengaturan?</string>
@@ -1804,7 +1804,7 @@
     <string name="pg_libraryStyle_title">Gaya daftar game</string>
     <string name="pg_resetAll_summary">Game, simpanan, cheat, dan login RetroAchievements Anda tetap disimpan</string>
     <string name="pg_resetAll_title">Setel ulang semua pengaturan</string>
-    <string name="reset_confirm_msg">Semua pengaturan kembali ke bawaan. Game, simpanan, save state, cheat, pengaturan per game, login RetroAchievements, dan tautan akun sinkronisasi tidak berubah. Ini tidak dapat dibatalkan.</string>
+    <string name="reset_confirm_msg">Semua pengaturan kembali ke bawaan. Game, simpanan, save state, cheat, pengaturan per game, login RetroAchievements, tautan akun sinkronisasi, dan bahasa tidak berubah. Ini tidak dapat dibatalkan.</string>
     <string name="reset_confirm_title">Setel ulang semua pengaturan?</string>
     <string name="reset_do">Setel ulang</string>
     <string name="reset_done">Pengaturan telah disetel ulang ke bawaan</string>

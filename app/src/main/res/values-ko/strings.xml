@@ -1404,7 +1404,7 @@
     <string name="sb_category">설정 백업</string>
     <string name="sb_export">설정을 파일로 저장</string>
     <string name="sb_import">파일에서 설정 복원</string>
-    <string name="sb_summary">앱 설정, 게임별 설정, 즐겨찾기, 컬렉션, 친구, 플레이 기록이 포함됩니다. 게임 파일, 세이브 데이터, 세이브 스테이트는 포함되지 않습니다.</string>
+    <string name="sb_summary">앱 설정, 게임별 설정, 즐겨찾기, 컬렉션, 친구, 플레이 기록, 동기화 설정이 포함됩니다. 게임 파일, 세이브 데이터, 세이브 스테이트는 포함되지 않습니다.</string>
     <string name="sb_exported">설정 백업을 저장했습니다</string>
     <string name="sb_export_failed">설정 백업을 저장할 수 없습니다</string>
     <string name="sb_confirm_title">설정을 복원할까요?</string>
@@ -1831,7 +1831,7 @@
     <string name="pg_libraryStyle_title">게임 목록 스타일</string>
     <string name="pg_resetAll_summary">게임, 세이브, 치트, RetroAchievements 로그인은 유지됩니다</string>
     <string name="pg_resetAll_title">모든 설정 초기화</string>
-    <string name="reset_confirm_msg">모든 설정이 기본값으로 돌아갑니다. 게임, 세이브, 상태 저장, 치트, 게임별 설정, RetroAchievements 로그인, 동기화 계정 연결은 바뀌지 않습니다. 되돌릴 수 없습니다.</string>
+    <string name="reset_confirm_msg">모든 설정이 기본값으로 돌아갑니다. 게임, 세이브, 상태 저장, 치트, 게임별 설정, RetroAchievements 로그인, 동기화 계정 연결, 언어 설정은 바뀌지 않습니다. 되돌릴 수 없습니다.</string>
     <string name="reset_confirm_title">모든 설정을 초기화할까요?</string>
     <string name="reset_do">초기화</string>
     <string name="reset_done">설정을 기본값으로 초기화했습니다</string>

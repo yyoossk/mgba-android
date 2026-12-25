@@ -1377,7 +1377,7 @@
     <string name="sb_category">Sicherung der Einstellungen</string>
     <string name="sb_export">Einstellungen in eine Datei sichern</string>
     <string name="sb_import">Einstellungen aus einer Datei wiederherstellen</string>
-    <string name="sb_summary">Enthält die App-Einstellungen, Einstellungen pro Spiel, Favoriten, Sammlungen, Freunde und Spielverläufe. Spieldateien, Spielstände und Speicherstände sind nicht enthalten.</string>
+    <string name="sb_summary">Enthält die App-Einstellungen, Einstellungen pro Spiel, Favoriten, Sammlungen, Freunde, Spielverläufe und Synchronisierungseinstellungen. Spieldateien, Spielstände und Speicherstände sind nicht enthalten.</string>
     <string name="sb_exported">Sicherung der Einstellungen gespeichert</string>
     <string name="sb_export_failed">Die Sicherung konnte nicht gespeichert werden</string>
     <string name="sb_confirm_title">Einstellungen wiederherstellen?</string>
@@ -1804,7 +1804,7 @@
     <string name="pg_libraryStyle_title">Darstellung der Spieleliste</string>
     <string name="pg_resetAll_summary">Deine Spiele, Spielstände, Cheats und die RetroAchievements-Anmeldung bleiben erhalten</string>
     <string name="pg_resetAll_title">Alle Einstellungen zurücksetzen</string>
-    <string name="reset_confirm_msg">Alle Einstellungen werden auf die Standardwerte zurückgesetzt. Spiele, Spielstände, Savestates, Cheats, Einstellungen pro Spiel, die RetroAchievements-Anmeldung und die Verknüpfungen der Synchronisierungskonten bleiben unverändert. Dies kann nicht rückgängig gemacht werden.</string>
+    <string name="reset_confirm_msg">Alle Einstellungen werden auf die Standardwerte zurückgesetzt. Spiele, Spielstände, Savestates, Cheats, Einstellungen pro Spiel, die RetroAchievements-Anmeldung, die Verknüpfungen der Synchronisierungskonten und die Spracheinstellung bleiben unverändert. Dies kann nicht rückgängig gemacht werden.</string>
     <string name="reset_confirm_title">Alle Einstellungen zurücksetzen?</string>
     <string name="reset_do">Zurücksetzen</string>
     <string name="reset_done">Die Einstellungen wurden zurückgesetzt</string>

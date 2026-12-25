@@ -1377,7 +1377,7 @@
     <string name="sb_category">Copia de seguridad de los ajustes</string>
     <string name="sb_export">Guardar los ajustes en un archivo</string>
     <string name="sb_import">Restaurar los ajustes desde un archivo</string>
-    <string name="sb_summary">Incluye los ajustes de la aplicación, los ajustes por juego, los favoritos, las colecciones, los amigos y el historial de juego. No incluye los archivos de los juegos, los datos guardados ni los estados guardados.</string>
+    <string name="sb_summary">Incluye los ajustes de la aplicación, los ajustes por juego, los favoritos, las colecciones, los amigos, el historial de juego y los ajustes de sincronización. No incluye los archivos de los juegos, los datos guardados ni los estados guardados.</string>
     <string name="sb_exported">Copia de seguridad de los ajustes guardada</string>
     <string name="sb_export_failed">No se pudo guardar la copia de seguridad</string>
     <string name="sb_confirm_title">¿Restaurar los ajustes?</string>
@@ -1804,7 +1804,7 @@
     <string name="pg_libraryStyle_title">Estilo de la lista de juegos</string>
     <string name="pg_resetAll_summary">Se conservan tus juegos, partidas, trucos y el inicio de sesión de RetroAchievements</string>
     <string name="pg_resetAll_title">Restablecer todos los ajustes</string>
-    <string name="reset_confirm_msg">Todos los ajustes vuelven a sus valores predeterminados. No se cambian los juegos, partidas, estados guardados, trucos, ajustes por juego, el inicio de sesión de RetroAchievements ni los vínculos de cuentas de sincronización. No se puede deshacer.</string>
+    <string name="reset_confirm_msg">Todos los ajustes vuelven a sus valores predeterminados. No se cambian los juegos, partidas, estados guardados, trucos, ajustes por juego, el inicio de sesión de RetroAchievements, los vínculos de cuentas de sincronización ni el idioma. No se puede deshacer.</string>
     <string name="reset_confirm_title">¿Restablecer todos los ajustes?</string>
     <string name="reset_do">Restablecer</string>
     <string name="reset_done">Se restablecieron los ajustes</string>

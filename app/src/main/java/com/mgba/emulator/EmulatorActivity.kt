@@ -1724,7 +1724,16 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private fun syncExternalScreen() {
         val want = linkRoms.isEmpty() && config.bool("externalDisplay", true)
         if (want && externalScreen == null) {
-            externalScreen = ExternalScreen(this, { videoW.toFloat() / videoH.coerceAtLeast(1) }) { s -> onExternalSurface(s) }.also { it.start() }
+            // avoidDisplayId にはパネルの使用中画面を生読みで渡す（外部画面がパネルと
+            // 同じ画面へ重ならないように。パネル側の busyDisplayId と対の仕組み）。
+            // avoidDisplayId が末尾の引数になったため、onSurface は括弧の中へ置く
+            // （末尾ラムダのままだと avoidDisplayId へ結び付いてしまう）
+            externalScreen = ExternalScreen(
+                this,
+                { videoW.toFloat() / videoH.coerceAtLeast(1) },
+                { s -> onExternalSurface(s) },
+                avoidDisplayId = { panelScreen?.activeDisplayId() ?: -1 },
+            ).also { it.start() }
         } else if (!want && externalScreen != null) {
             externalScreen?.stop()
             externalScreen = null
@@ -1811,6 +1820,19 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                     mapToggle = { if (!panelInputBlocked()) runCatching { NativeLib.companionMapToggle() } },
                     packView = { companionPackViewInstance },
                     daisyView = { companionDaisyViewInstance },
+                    // パネルを出す画面が無くなったら、コンパニオン機構（第2コア・Lua・
+                    // デイジーの裏スレッド・裏の取り込み）を止める（表示先が無いまま
+                    // 動き続ける経路を断つ）
+                    onDisplayGone = { companionStop() },
+                    // 画面が戻ったら準備し直す。companionStartFor は準備の前に
+                    // closeCompanion() を呼ぶため、そのままでは保持中のコンパニオン表示が
+                    // 閉じられて出し直されない。モードを控えておき、準備し直しで閉じられて
+                    // いたら同じ種類で開き直す（View の付け直しまで行う）
+                    onDisplayBack = {
+                        val mode = panelScreen?.companionMode
+                        companionStartFor(rom, romName)
+                        if (mode != null && panelScreen?.companionMode == null) panelScreen?.openCompanion(mode)
+                    },
                 ),
                 initialPage = { config.global.getInt("panelPage", 0) },
                 onPageChange = { p -> config.global.edit().putInt("panelPage", p).apply() },
@@ -3728,7 +3750,14 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             (applicationContext.getSystemService(android.content.Context.WIFI_SERVICE) as? android.net.wifi.WifiManager)?.connectionInfo?.frequency ?: 0
         }.getOrDefault(0)
         if (freq in 2400..2500) {
+            // 割り込み型のお知らせの作法（btAudioTip と同じ）：別のダイアログ（メニュー等）が
+            // 出ている間は割り込まない（activeDialog を差し替えると、閉じた時点でメニューが
+            // 残ったままゲームが再開する）。出さなかったときは警告済みの印も付けず、次回に回す
+            if (activeDialog?.isShowing == true) return
             btWifiWarned = true
+            menuOpen = true
+            NativeLib.setPaused(true)
+            ptSync()
             showDialog(PadDialog(this).setTitle(R.string.bt_wifi_warn_title).setMessage(R.string.bt_wifi_warn).setPositiveButton(android.R.string.ok, null))
         }
     }
@@ -4639,10 +4668,16 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     }
 
     /** 電源を入れたままカートリッジを差し替える（同じ機種のゲームから選ぶ） */
-    private fun chooseCartridge() {
+    private fun chooseCartridge(fromKey: Boolean) {
         val gba = NativeLib.getPlatform() == 0
         val candidates = store.listRoms().filter { (it.extension in setOf("gba", "agb", "mb")) == gba && it.name != romName }
-        showDialog(PadDialog(this)
+        // 候補が無いときは、題名とキャンセルだけの空のダイアログを出さず、知らせて終わる
+        // （知らせ方はこの画面の作法に合わせ、差し替えの成否と同じ Toast）
+        if (candidates.isEmpty()) {
+            Toast.makeText(this, R.string.swap_failed, Toast.LENGTH_LONG).show()
+            return
+        }
+        val d = showDialog(PadDialog(this)
             .setTitle(R.string.menu_swap_cart)
             .setItems(candidates.map { store.displayTitleNoExt(it.name) }.toTypedArray()) { _, which ->
                 val entry = candidates[which]
@@ -4682,6 +4717,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                             }
                             // これからのセーブ・ステート・チートは差し替えたゲームのものにする
                             romName = entry.name
+                            // rom フィールドも差し替え先のファイルへ合わせる（合わせないと、
+                            // 大きなROM判定・コンパニオンの判定と開始が、前のゲームのファイルで動く）
+                            rom = f
                             runningRomName = romName // コアがメモリに持っているセーブも、新しいゲームのものになった
                             NativeLib.loadCheats(store.cheatLoadPath(romName))
                             // センサー・画面の向き・カメラ・設定を、新しいゲームに合わせて準備し直す
@@ -4701,11 +4739,14 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                     }
                 }.start()
             }
-            .setNegativeButton(android.R.string.cancel, null))
+            // キャンセル・戻るでは機器メニューへ戻る（ほかの機器メニューの子ダイアログと同じ作法。
+            // ボタンのタップでは OnCancelListener が呼ばれないので、ボタンにも同じ戻り先を持たせる）
+            .setNegativeButton(android.R.string.cancel) { _, _ -> showDeviceMenu(fromKey) })
+        d.setOnCancelListener { showDeviceMenu(fromKey) }
     }
 
     /** 動作の記録を見て、うまく動かない理由と直し方を挙げる */
-    private fun showDiagnosis() {
+    private fun showDiagnosis(fromKey: Boolean) {
         val lines = Diagnose.run(this, NativeLib.getLog(), NativeLib.getPlatform() == 0).toMutableList()
         // 電池セーブの大きさと、今のセーブの種類の設定が合っているか
         if (NativeLib.getPlatform() == 0) {
@@ -4718,13 +4759,15 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
         val lag = NativeLib.getLagFrames()
         if (lag >= 30) lines += getString(R.string.diag_lag, lag)
-        showDialog(PadDialog(this)
+        // 表示だけのダイアログ：閉じる（OK・戻るどちらでも）ヘルプメニューへ戻る（実績と同じ作法）
+        val d = showDialog(PadDialog(this)
             .setTitle(R.string.menu_diagnose)
             .setMessage(lines.joinToString("\n\n") { "・$it" })
-            .setPositiveButton(android.R.string.ok, null)
+            .setPositiveButton(android.R.string.ok) { _, _ -> showHelpMenu(fromKey) }
             // ログは別ダイアログ（ヘルプの「ログ」と同じ流儀）：診断のダイアログの閉じ処理で
             // ゲームが再開しないよう、メニュー側は閉じた扱いにせず、閉じたときに closeMenu する
             .setNeutralButton(R.string.diag_open_log) { _, _ -> activeDialog = null; LogDialog.show(this) { closeMenu() } })
+        d.setOnCancelListener { showHelpMenu(fromKey) }
     }
 
     /** はじめて起動したゲームに、おすすめ設定があれば聞く */
@@ -5048,7 +5091,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     }
 
     /** 第28弾：このゲームで動いた設定を、互換性の表（compat.json）の形にして GitHub の Issue に送る */
-    private fun shareCompatEntry() {
+    private fun shareCompatEntry(fromKey: Boolean) {
         // ゲームの設定画面にある項目だけ（ボタンの配置・覚えた値などは入れない）
         val keys = HashSet<String>()
         runCatching {
@@ -5081,43 +5124,54 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val body = getString(R.string.compat_share_body, title, code, device) + "\n\n```json\n" + json + "\n```\n"
         (getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager)?.setPrimaryClip(android.content.ClipData.newPlainText("compat.json", json))
         val url = "https://github.com/yyoossk/mgba-android/issues/new?title=" + java.net.URLEncoder.encode("[compat] $title ($code)", "UTF-8") + "&body=" + java.net.URLEncoder.encode(body, "UTF-8")
-        showDialog(PadDialog(this).setTitle(R.string.menu_compat_share).setMessage(getString(R.string.compat_share_msg) + "\n\n" + json)
+        // 肯定ボタンはブラウザーを開く（画面を離れる）ので戻り先は不要。
+        // キャンセル・戻るではヘルプメニューへ戻る（診断と同じ作法。ボタンのタップでは
+        // OnCancelListener が呼ばれないので、ボタンにも同じ戻り先を持たせる）
+        val d = showDialog(PadDialog(this).setTitle(R.string.menu_compat_share).setMessage(getString(R.string.compat_share_msg) + "\n\n" + json)
             .setPositiveButton(R.string.compat_share_open) { _, _ -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) } }
-            .setNegativeButton(android.R.string.cancel, null))
+            .setNegativeButton(android.R.string.cancel) { _, _ -> showHelpMenu(fromKey) })
+        d.setOnCancelListener { showHelpMenu(fromKey) }
     }
 
     /** マルチプラストオンシステム：プラスターの番号（16 ビット。0x のあとに 16 進でも）を入れる */
-    private fun chooseMpos() {
+    private fun chooseMpos(fromKey: Boolean) {
         val input = EditText(this).apply { setText(config.game.getString("mposId", "0")); setHint(R.string.mpos_hint) }
-        showDialog(PadDialog(this).setTitle(R.string.menu_mpos).setView(input)
+        // キャンセル・戻るでは機器メニューへ戻る（名前入力と同じ作法。ボタンのタップでは
+        // OnCancelListener が呼ばれないので、ボタンにも同じ戻り先を持たせる）
+        val d = showDialog(PadDialog(this).setTitle(R.string.menu_mpos).setView(input)
             .setPositiveButton(android.R.string.ok, null)
-            .setNegativeButton(android.R.string.cancel, null),
+            .setNegativeButton(android.R.string.cancel) { _, _ -> showDeviceMenu(fromKey) },
             onShow = { dlg ->
                 // バトルチップと同じ流儀：無効な入力では閉じず、欄に知らせる
                 dlg.getButton(android.content.DialogInterface.BUTTON_POSITIVE)?.setOnClickListener {
                     val t = input.text.toString().trim()
                     val v = if (t.startsWith("0x", true)) t.drop(2).toIntOrNull(16) else t.toIntOrNull()
-                    if (v == null) {
+                    // 16 ビットの番号なので、範囲外（65536 以上・負数）も無効として知らせる
+                    // （黙って下位 16 ビットに丸めると、入れた数と違う数が保存されてしまう）
+                    if (v == null || v !in 0..0xFFFF) {
                         input.error = getString(R.string.mem_need_value)
                         return@setOnClickListener
                     }
-                    config.game.edit().putString("mposId", (v and 0xFFFF).toString()).apply()
-                    NativeLib.setMposId(v and 0xFFFF)
+                    config.game.edit().putString("mposId", v.toString()).apply()
+                    NativeLib.setMposId(v)
                     closeMenu()
                     dlg.dismiss()
                 }
             })
+        d.setOnCancelListener { showDeviceMenu(fromKey) }
     }
 
     /** フルチェンジャー（ズックズックヒーローズ）：コズミックキャラクターの番号を選んで、光を送る（第28弾） */
-    private fun sendFullChanger() {
+    private fun sendFullChanger(fromKey: Boolean) {
         val names = Array(70) { getString(R.string.full_changer_item, it + 1) }
-        showDialog(PadDialog(this).setTitle(R.string.menu_full_changer)
+        val d = showDialog(PadDialog(this).setTitle(R.string.menu_full_changer)
             .setItems(names) { _, which ->
                 NativeLib.fullChangerSend(which + 1)
                 Toast.makeText(this, getString(R.string.full_changer_sent, which + 1), Toast.LENGTH_SHORT).show()
                 closeMenu()
             })
+        // キャンセル・戻るでは機器メニューへ戻る（ほかの機器メニューの子ダイアログと同じ作法）
+        d.setOnCancelListener { showDeviceMenu(fromKey) }
     }
 
     private fun readBarcode(fromKey: Boolean) {
@@ -5347,7 +5401,15 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (!AudioRoute.isBluetooth(this)) return
         val key = "btTip_" + AudioRoute.routeKey(this)
         if (global.getBoolean(key, false)) return
+        // 割り込み型のお知らせの作法（巻き戻し案内・パネル確認と同じ）：別のダイアログ
+        // （メニュー等）が出ている間は割り込まない。activeDialog を差し替えてしまうと、
+        // お知らせを閉じた時点でメニューが残ったままゲームが再開してしまう。
+        // 出さなかったときは「出した」印も付けず、次回の出力先の変化で改めて出す
+        if (activeDialog?.isShowing == true) return
         global.edit().putBoolean(key, true).apply()
+        menuOpen = true
+        NativeLib.setPaused(true)
+        ptSync()
         showDialog(PadDialog(this).setTitle(R.string.bt_audio_tip_title).setMessage(R.string.bt_audio_tip)
             .setPositiveButton(android.R.string.ok, null))
     }
@@ -6023,14 +6085,16 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             store.setStateLocked(romName, slot, !locked)
             chooseStateSlot(fromKey)
         }
-        showItems("slotact", getString(R.string.slot_label, slot), items, { chooseStateSlot(fromKey) }, fromKey)
+        // 位置記録の ID はスロットごとに分ける（共通 ID だと、項目の顔ぶれが違う別の
+        // スロットの位置が復元されてしまう）
+        showItems("slotact$slot", getString(R.string.slot_label, slot), items, { chooseStateSlot(fromKey) }, fromKey)
     }
 
     /**
      * スロットのサムネイルを大きく見る（表示だけ。ステート本体の読み書きは一切しない）。
      * 拡大はニアレストネイバー（BitmapDrawable の補間を切る）で、ドット絵の輪郭を保つ。
      * 閉じる（ボタン・戻るのどちらでも）スロットの操作一覧へ戻り、選んでいた位置は
-     * showItems の位置記録（"slotact"）でそのまま復元される
+     * showItems の位置記録（スロットごとの "slotact<番号>"）でそのまま復元される
      */
     private fun showSlotThumb(slot: Int, bmp: Bitmap, fromKey: Boolean) {
         val d = resources.displayMetrics.density
@@ -6124,7 +6188,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val labels = hist.map { fmt.format(Date(it.lastModified())) }
         val name = store.stateName(romName, slot)
         val title = getString(R.string.slot_history_title, slot) + (name?.let { ": $it" } ?: "")
-        showItems("slothist", title, labels.mapIndexed { i, l -> l to {
+        // 位置記録の ID はスロットごとに分ける（履歴の件数がスロットごとに違うため、
+        // 共通 ID だと別のスロットの位置が復元されてしまう）
+        showItems("slothist$slot", title, labels.mapIndexed { i, l -> l to {
             val d = showDialog(PadDialog(this)
                 .setTitle(R.string.slot_history)
                 .setMessage(getString(R.string.slot_history_confirm, slot, labels[i]))
@@ -6346,7 +6412,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             items += getString(R.string.menu_ereader_camera) to { eReaderBurst = false; shootEReader() }
             items += getString(R.string.menu_ereader_camera_burst) to { eReaderBurst = true; eReaderBurstCount = 0; shootEReader() }
         }
-        if ((config.game.getString("battlechip", "0")?.toIntOrNull() ?: 0) > 0) items += getString(R.string.menu_battlechip) to { showBattlechip() }
+        if ((config.game.getString("battlechip", "0")?.toIntOrNull() ?: 0) > 0) items += getString(R.string.menu_battlechip) to { showBattlechip(fromKey) }
         if (cameraBound) items += getString(R.string.menu_camera_switch) to {
             useFrontCamera = !useFrontCamera
             cameraBound = false
@@ -6360,15 +6426,15 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             }
         }
         if (platform == 1 && config.bool("barcodeBoy", false)) items += getString(R.string.menu_barcode) to { readBarcode(fromKey) }
-        if (platform == 1 && config.bool("fullChanger", false)) items += getString(R.string.menu_full_changer) to { sendFullChanger() }
+        if (platform == 1 && config.bool("fullChanger", false)) items += getString(R.string.menu_full_changer) to { sendFullChanger(fromKey) }
         if (platform == 0 && config.str("gbaGpioDevice", "0") == "1") {
             items += getString(R.string.menu_soul_doll_import) to { importSoulDoll.launch(arrayOf("*/*")) }
             items += getString(R.string.menu_soul_doll_export) to { exportSoulDoll.launch("souldoll.bin") }
         }
-        if (platform == 0 && config.str("gbaGpioDevice", "0") == "2") items += getString(R.string.menu_mpos) to { chooseMpos() }
+        if (platform == 0 && config.str("gbaGpioDevice", "0") == "2") items += getString(R.string.menu_mpos) to { chooseMpos(fromKey) }
         val numbers = NativeLib.getMobileNumbers()
         if (numbers.isNotEmpty()) items += getString(R.string.menu_mobile) to { showMobileNumbers(numbers, fromKey) }
-        if (!linked) items += getString(R.string.menu_swap_cart) to { chooseCartridge() }
+        if (!linked) items += getString(R.string.menu_swap_cart) to { chooseCartridge(fromKey) }
         if (platform == 0) items += getString(R.string.menu_change_save_type) to { chooseSaveTypeNow(fromKey) }
         if (platform == 1) items += getString(R.string.menu_align_rtc) to {
             Toast.makeText(this, if (NativeLib.alignRtc()) R.string.rtc_aligned else R.string.rtc_not_mbc3, Toast.LENGTH_SHORT).show()
@@ -6420,9 +6486,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     private fun showHelpMenu(fromKey: Boolean) {
         val items = ArrayList<Pair<String, () -> Unit>>()
-        items += getString(R.string.menu_diagnose) to { showDiagnosis() }
+        items += getString(R.string.menu_diagnose) to { showDiagnosis(fromKey) }
         items += getString(if (config.game.getString("compatMode", "") == "1") R.string.menu_compat_off else R.string.menu_compat_on) to { toggleCompatMode() }
-        items += getString(R.string.menu_compat_share) to { shareCompatEntry() }
+        items += getString(R.string.menu_compat_share) to { shareCompatEntry(fromKey) }
         // ログは showDialog の集約を通らない別ダイアログなので、Tools のダイアログと同じ流儀で、
         // メニュー側は閉じた扱いにせず、ログが閉じたときに呼び出し側で closeMenu する
         // （このまま出すと、ヘルプのダイアログの閉じ処理でゲームが再開してしまう）
@@ -6455,17 +6521,19 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             .setNegativeButton(android.R.string.cancel, null))
     }
 
-    private fun showBattlechip() {
+    private fun showBattlechip(fromKey: Boolean) {
         val input = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
             setText(config.game.getString("battlechip", "0"))
         }
-        showDialog(PadDialog(this)
+        // キャンセル・戻るでは機器メニューへ戻る（名前入力と同じ作法。ボタンのタップでは
+        // OnCancelListener が呼ばれないので、ボタンにも同じ戻り先を持たせる）
+        val d = showDialog(PadDialog(this)
             .setTitle(R.string.menu_battlechip)
             .setMessage(R.string.battlechip_help)
             .setView(input)
             .setPositiveButton(android.R.string.ok, null)
-            .setNegativeButton(android.R.string.cancel, null),
+            .setNegativeButton(android.R.string.cancel) { _, _ -> showDeviceMenu(fromKey) },
             onShow = { dlg ->
                 // 無効な入力では閉じない（メモリ検索などの入力と同じ流儀：肯定ボタンの処理を
                 // 付け替えて、通ったときだけ自分で閉じる。ビルダー側の処理では、戻り値に
@@ -6483,6 +6551,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                     dlg.dismiss()
                 }
             })
+        d.setOnCancelListener { showDeviceMenu(fromKey) }
     }
 
     companion object {

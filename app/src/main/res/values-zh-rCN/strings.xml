@@ -1404,7 +1404,7 @@
     <string name="sb_category">设置备份</string>
     <string name="sb_export">将设置保存到文件</string>
     <string name="sb_import">从文件恢复设置</string>
-    <string name="sb_summary">包含应用设置、每个游戏的设置、收藏、合集、好友和游玩记录。不包含游戏文件、存档数据和即时存档。</string>
+    <string name="sb_summary">包含应用设置、每个游戏的设置、收藏、合集、好友、游玩记录和同步设置。不包含游戏文件、存档数据和即时存档。</string>
     <string name="sb_exported">已保存设置备份</string>
     <string name="sb_export_failed">无法保存设置备份</string>
     <string name="sb_confirm_title">恢复设置？</string>
@@ -1831,7 +1831,7 @@
     <string name="pg_libraryStyle_title">游戏列表样式</string>
     <string name="pg_resetAll_summary">会保留你的游戏、存档、金手指和 RetroAchievements 登录</string>
     <string name="pg_resetAll_title">重置所有设置</string>
-    <string name="reset_confirm_msg">所有设置都将恢复为默认值。游戏、存档、即时存档、金手指、单个游戏的设置、RetroAchievements 登录和同步账户关联不会改变。此操作无法撤销。</string>
+    <string name="reset_confirm_msg">所有设置都将恢复为默认值。游戏、存档、即时存档、金手指、单个游戏的设置、RetroAchievements 登录、同步账户关联和语言设置不会改变。此操作无法撤销。</string>
     <string name="reset_confirm_title">要重置所有设置吗？</string>
     <string name="reset_do">重置</string>
     <string name="reset_done">设置已恢复为默认值</string>

@@ -1601,13 +1601,14 @@ class MainActivity : AppCompatActivity() {
 
     /**
      * パネルのチートページ：チートの追加。検証は CheatsActivity と同じ
-     * cheatValidateCodes（機種の判定も同じ）で、通らなければ理由を出して保存しない
+     * cheatValidateCodes（機種の判定も同じ）で、通らなければ理由を出して保存しない。
+     * 戻り値は追加できたかどうか（パネル側が、成功したときだけ入力を消すため）
      */
-    private fun panelCheatAdd(entry: RomStore.RomEntry, name: String, codes: String) {
+    private fun panelCheatAdd(entry: RomStore.RomEntry, name: String, codes: String): Boolean {
         val code = codes.trim()
         if (code.isEmpty()) {
             Toast.makeText(this, R.string.cheat_empty, Toast.LENGTH_SHORT).show()
-            return
+            return false
         }
         val gba = Library.platformOf(store, entry) == 0
         val problem = cheatValidateCodes(code, gba)
@@ -1618,16 +1619,17 @@ class MainActivity : AppCompatActivity() {
                 else -> R.string.cheat_valid_reason_length
             }
             Toast.makeText(this, getString(R.string.cheat_invalid_line, problem.line, getString(reason)), Toast.LENGTH_LONG).show()
-            return
+            return false
         }
         val list = CheatFile.load(store.cheatFile(entry.name))
         if (list.any { it.codes == code }) {
             Toast.makeText(this, R.string.cheat_dupe_exists, Toast.LENGTH_SHORT).show()
-            return
+            return false
         }
         list += Cheat(name.trim(), code, true)
         CheatFile.save(store.cheatFile(entry.name), list)
         libraryPanel?.refreshContent()
+        return true
     }
 
     /**
