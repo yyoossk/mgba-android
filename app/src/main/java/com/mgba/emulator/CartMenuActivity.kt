@@ -3,6 +3,7 @@ package com.mgba.emulator
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -208,26 +209,16 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
      * SharedPreferences はプロセスごとに読み込んで保持するため、設定画面 (本体の
      * プロセス) で変えた値が、こちらの保持した古い値のままになることがある
      * (MODE_MULTI_PROCESS は今の Android では確実には効かない)。棚に戻ったときに
-     * 変えた値が必ず反映されるよう、ファイルから読み直す。読めなければ通常の読み取りに倒す。
+     * 変えた値が必ず反映されるよう、ファイルから読み直す。ファイルが読めなければ
+     * 通常の読み取りに倒す。ファイルが読めたのにキーが無ければ「未設定」が
+     * 正しい答えなので null を返す（古い写しへ倒すと、全てリセット等で消された
+     * 値が蘇ってしまう。freshGlobalBoolean / freshGlobalInt と同じ倒し方で、
+     * 呼び出し側は null を各キーの既定値として扱う）
      */
     private fun freshGlobalString(key: String): String? {
-        val fromFile = runCatching {
-            val f = File(applicationInfo.dataDir, "shared_prefs/prefs_v2.xml")
-            if (!f.exists()) return@runCatching null
-            val parser = android.util.Xml.newPullParser()
-            f.inputStream().use { input ->
-                parser.setInput(input, "utf-8")
-                var event = parser.eventType
-                while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
-                    if (event == org.xmlpull.v1.XmlPullParser.START_TAG && parser.name == "string" &&
-                        parser.getAttributeValue(null, "name") == key
-                    ) return@runCatching parser.nextText()
-                    event = parser.next()
-                }
-            }
-            null
-        }.getOrNull()
-        return fromFile ?: GameConfig.globalPrefs(this).getString(key, null)
+        val snap = FreshPrefs.snapshot(this, "prefs_v2")
+            ?: return GameConfig.globalPrefs(this).getString(key, null)
+        return snap[key] as? String
     }
 
     /**
@@ -273,38 +264,72 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     }
 
     /**
+     * 1つの保存について、保存ファイルの内容をこのプロセスの写しへ寄せる。
+     * SharedPreferences の書き出し（commit）は写し全体をファイルへ書き直す
+     * ため、読み取りから書き戻しまでの間に相手のプロセスが書いた内容を
+     * 古い内容で上書きする窓がある。そこで、差分がある場合だけ、書き戻しの
+     * commit の直前にもう一度ファイルを読んで差分を取り直し、窓を commit の
+     * 直前まで狭める。差分が無ければ何もしない（同期ページを作るたびに
+     * 画面の糸で無駄な書き込みを走らせないため）。
+     * ファイルが読めない保存は何もしない
+     */
+    private fun syncStoreCopyFromFile(name: String, p: SharedPreferences) {
+        var snap = FreshPrefs.snapshot(this, name) ?: return
+        fun differs(): Boolean {
+            val cur = p.all
+            if (cur.keys != snap.keys) return true
+            return snap.any { (k, v) -> v != cur[k] }
+        }
+        if (!differs()) return
+        snap = FreshPrefs.snapshot(this, name) ?: return
+        val cur = p.all
+        val e = p.edit()
+        var touched = false
+        for (k in cur.keys) {
+            if (!snap.containsKey(k)) { e.remove(k); touched = true }
+        }
+        for ((k, v) in snap) {
+            if (v == null || v == cur[k]) continue
+            when (v) {
+                is Boolean -> e.putBoolean(k, v)
+                is Int -> e.putInt(k, v)
+                is Long -> e.putLong(k, v)
+                is Float -> e.putFloat(k, v)
+                is String -> e.putString(k, v)
+                is Set<*> -> e.putStringSet(k, v.filterIsInstance<String>().toHashSet())
+                else -> continue
+            }
+            touched = true
+        }
+        if (touched) e.commit()
+    }
+
+    /**
      * 同期ボードの材料が入っている保存（同期の設定・前回の実行・競合）を、
      * 保存ファイルからこのプロセスの写しへ読み直す。いずれも書き手は本体
      * プロセス（設定画面と同期エンジン）だけで、このプロセスでは書かない
      * ため、写しをファイルへ寄せても自分の書き込みを巻き戻すことはない
-     * （Library.syncCrossKeysFromFile と同じ考え方で、対象は保存ごと）。
-     * ファイルが読めない保存は何もしない
+     * （Library.syncCrossKeysFromFile と同じ考え方で、対象は保存ごと）
      */
     private fun refreshSyncStoresFromFile() {
         for (name in listOf("cloud_drive", "nas_smb", "folder_sync", "sync_log", "sync_state")) {
-            val snap = FreshPrefs.snapshot(this, name) ?: continue
-            val p = getSharedPreferences(name, Context.MODE_PRIVATE)
-            val cur = p.all
-            val e = p.edit()
-            var touched = false
-            for (k in cur.keys) {
-                if (!snap.containsKey(k)) { e.remove(k); touched = true }
-            }
-            for ((k, v) in snap) {
-                if (v == null || v == cur[k]) continue
-                when (v) {
-                    is Boolean -> e.putBoolean(k, v)
-                    is Int -> e.putInt(k, v)
-                    is Long -> e.putLong(k, v)
-                    is Float -> e.putFloat(k, v)
-                    is String -> e.putString(k, v)
-                    is Set<*> -> e.putStringSet(k, v.filterIsInstance<String>().toHashSet())
-                    else -> continue
-                }
-                touched = true
-            }
-            if (touched) e.commit()
+            syncStoreCopyFromFile(name, getSharedPreferences(name, Context.MODE_PRIVATE))
         }
+    }
+
+    /**
+     * ゲームごとの設定（game_… の保存）を、保存ファイルからこのプロセスの
+     * 写しへ読み直す。ゲームごとの設定は設定画面（本体プロセス）も書くため、
+     * 棚側パネルのクイック設定が写しのまま読み書きすると、設定画面での変更が
+     * 表示に届かないだけでなく、棚側の書き込みでファイル上で巻き戻る。
+     * 読む前と書く前にこれを挟む（「library」の syncCrossKeysFromFile と
+     * 同じ考え方で、対象は保存ごと）
+     */
+    private fun refreshGamePrefsFromFile(store: RomStore, romName: String) {
+        syncStoreCopyFromFile(
+            GameConfig.gamePrefsName(store, romName),
+            GameConfig.gamePrefs(this, store, romName)
+        )
     }
 
     override fun onResume() {
@@ -400,11 +425,13 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                     // 常に止まっている（進み具合ページは本体の一覧側のパネルで出る）
                     syncProgress = { librarySyncProgressRows() },
                     updateState = {
-                        // 前回の確認は設定の記録（共有ファイル）から読む。この画面は
-                        // 開くたびにプロセスが作り直されるため、開いた時点の記録になる。
+                        // 前回の確認は設定の記録（prefs_v2）を保存ファイルから
+                        // 直接読む。確認は設定画面（本体プロセス）でも行われる
+                        // ため、このプロセスの写し経由では古いままになる
+                        // （Updater.lastCheckFresh）。
                         // 裏ダウンロードの進み具合は本体プロセスの中の状態で、
                         // このプロセスからは見えないため、ここでは常に「動いていない」になる
-                        val lc = Updater.lastCheck(this)
+                        val lc = Updater.lastCheckFresh(this)
                         val bg = Updater.bgState()
                         LibraryUpdateState(lc.at, lc.result, lc.number, lc.error, bg.active, bg.number, bg.pct)
                     },
@@ -550,11 +577,17 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                     onCheatAdd = { e, name, codes -> cartPanelCheatAdd(e, name, codes) },
                     quickSettings = { e -> cartPanelQuickSettings(e) },
                     onQuickSettingBool = { e, key, value ->
-                        GameConfig.gamePrefs(this, store, e.name).edit().putBoolean(key, value).apply()
+                        // 書く前に保存ファイルから読み直し、設定画面（本体プロセス）の
+                        // 変更を古い写しで巻き戻さない。自分の書き込みは commit() で
+                        // ファイルまで同期させる（次の読み直しで自分の変更を
+                        // 巻き戻さないため。syncCrossKeysFromFile と同じ流儀）
+                        refreshGamePrefsFromFile(store, e.name)
+                        GameConfig.gamePrefs(this, store, e.name).edit().putBoolean(key, value).commit()
                         libraryPanel?.refreshContent()
                     },
                     onQuickSettingList = { e, key, value ->
-                        GameConfig.gamePrefs(this, store, e.name).edit().putString(key, value).apply()
+                        refreshGamePrefsFromFile(store, e.name)
+                        GameConfig.gamePrefs(this, store, e.name).edit().putString(key, value).commit()
                         libraryPanel?.refreshContent()
                     },
                     plugins = { e -> cartPanelPlugins(e) },
@@ -664,7 +697,14 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                     onStateLaunch = { e, slot -> finishStatePlay(e.name, slot) },
                 ),
                 initialPage = { freshGlobalInt("libraryPanelPage", 0) },
-                onPageChange = { p -> g.edit().putInt("libraryPanelPage", p).apply() },
+                onPageChange = { p ->
+                    // ページ記録は prefs_v2 への書き込み。書く前に保存ファイルから
+                    // 読み直し、棚を開いたまま設定画面で変えた全体設定を、棚の
+                    // 古い写し全体の書き出しで巻き戻さない。自分の書き込みは
+                    // commit() でファイルまで同期させる
+                    syncStoreCopyFromFile("prefs_v2", g)
+                    g.edit().putInt("libraryPanelPage", p).commit()
+                },
                 dimMinutes = { freshGlobalString("panelDim")?.toIntOrNull() ?: 0 },
             ).also { it.start() }
         } else {
@@ -952,6 +992,10 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
      */
     private fun cartPanelQuickSettings(entry: RomStore.RomEntry): List<LibraryQuickSetting> {
         val store = panelStore
+        // 読む前に保存ファイルから読み直す（設定画面＝本体プロセスでの変更を
+        // 表示へ届けるため。太陽センサーの読み cartPanelHwLightExplicitlySet も
+        // この後の呼び出しなので、ここで読み直せばそちらにも届く）
+        refreshGamePrefsFromFile(store, entry.name)
         val prefs = GameConfig.gamePrefs(this, store, entry.name)
         val ext = entry.name.substringAfterLast('.', "").lowercase()
         val gba = ext in setOf("gba", "agb", "mb")

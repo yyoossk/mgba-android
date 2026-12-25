@@ -392,14 +392,19 @@ object Updater {
     private fun onDownloadDone(c: Context, rel: Release, installDirectly: Boolean, result: DlCore.Result) {
         when (result) {
             is DlCore.Result.Success -> {
+                // 時刻の記録を先に済ませる：棚プロセスでは stampChecked が
+                // ファイルから寄せ直して commit するため、「用意できた」記録を
+                // 先に apply しておくと、ファイルへ届く前の写し分として
+                // 寄せ直しで消され得る。順序を入れ替えれば、寄せ直し済みの
+                // 写しへ記録が乗り、そのまま書き出される
+                stampChecked(c)
                 prefs(c).edit().putInt("updateReady", rel.number)
                     .putString("updateNotes", rel.notes).putString("updateVersion", rel.version).apply()
-                stampChecked(prefs(c))
                 synchronized(dlLock) { dlDone = DlDone(rel, installDirectly, null) }
                 mainHandler.post { deliverDoneIfAny() }
             }
             is DlCore.Result.Failed -> {
-                stampChecked(prefs(c))
+                stampChecked(c)
                 synchronized(dlLock) { dlDone = DlDone(rel, installDirectly, result.message) }
                 mainHandler.post { deliverDoneIfAny() }
             }
@@ -537,6 +542,70 @@ object Updater {
         )
     }
 
+    /**
+     * 前回のチェックの記録を、保存ファイル（prefs_v2）から直接読んで返す。
+     * lastCheck はこのプロセスの写しを読むため、棚（:cart3d プロセス）の
+     * パネルでは、本体プロセスで確認した結果が写しに届かず古いままになる。
+     * 棚側の表示はこちらを使う。ファイルが読めなければ通常の読み取りに倒す
+     * （FreshPrefs の決まり：読めたのにキーが無ければ「記録なし」が正しい）
+     */
+    fun lastCheckFresh(c: Context): LastCheck {
+        val snap = FreshPrefs.snapshot(c, "prefs_v2") ?: return lastCheck(c)
+        return LastCheck(
+            (snap["updateLastAt"] as? Number)?.toLong() ?: 0L,
+            (snap["updateLastResult"] as? Number)?.toInt() ?: CHECK_NONE,
+            (snap["updateLastNumber"] as? Number)?.toInt() ?: 0,
+            snap["updateLastError"] as? String ?: ""
+        )
+    }
+
+    /** このプロセスが棚（:cart3d）かどうか */
+    private fun inShelfProcess(): Boolean {
+        val n = if (Build.VERSION.SDK_INT >= 28) android.app.Application.getProcessName()
+            else runCatching { File("/proc/self/cmdline").readText().trim('\u0000') }.getOrDefault("")
+        return n.endsWith(":cart3d")
+    }
+
+    /**
+     * 棚プロセスで prefs_v2 へ書く前に、保存ファイルの内容をこのプロセスの
+     * 写しへ寄せる。SharedPreferences の書き出しは写し全体をファイルへ
+     * 書き直すため、棚を開いたまま設定画面（本体プロセス）で変えた全体設定が、
+     * 棚側の古い写しで巻き戻らないようにする（refreshSyncStoresFromFile と
+     * 同じ考え方。書き戻しの commit の直前にもう一度ファイルを読んで
+     * 差分を取り直し、挟まりの窓を狭める）
+     */
+    private fun syncGlobalPrefsFromFile(c: Context) {
+        val p = prefs(c)
+        var snap = FreshPrefs.snapshot(c, "prefs_v2") ?: return
+        fun differs(): Boolean {
+            val cur = p.all
+            if (cur.keys != snap.keys) return true
+            return snap.any { (k, v) -> v != cur[k] }
+        }
+        if (!differs()) return
+        snap = FreshPrefs.snapshot(c, "prefs_v2") ?: return
+        val cur = p.all
+        val e = p.edit()
+        var touched = false
+        for (k in cur.keys) {
+            if (!snap.containsKey(k)) { e.remove(k); touched = true }
+        }
+        for ((k, v) in snap) {
+            if (v == null || v == cur[k]) continue
+            when (v) {
+                is Boolean -> e.putBoolean(k, v)
+                is Int -> e.putInt(k, v)
+                is Long -> e.putLong(k, v)
+                is Float -> e.putFloat(k, v)
+                is String -> e.putString(k, v)
+                is Set<*> -> e.putStringSet(k, v.filterIsInstance<String>().toHashSet())
+                else -> continue
+            }
+            touched = true
+        }
+        if (touched) e.commit()
+    }
+
     private val checkListeners = ArrayList<() -> Unit>()
     fun addCheckListener(l: () -> Unit) { synchronized(checkListeners) { if (l !in checkListeners) checkListeners += l } }
     fun removeCheckListener(l: () -> Unit) { synchronized(checkListeners) { checkListeners -= l } }
@@ -545,12 +614,20 @@ object Updater {
      *  updateCheckedAt（間隔の門番）とは別の置き場で、門番の意味は変えない。
      *  設定画面が開いていれば、その場で副題を直してもらうために知らせる */
     private fun recordCheck(c: Context, result: Int, number: Int, error: String) {
-        prefs(c).edit()
+        val e = prefs(c).edit()
             .putLong("updateLastAt", System.currentTimeMillis())
             .putInt("updateLastResult", result)
             .putInt("updateLastNumber", number)
             .putString("updateLastError", error)
-            .apply()
+        if (inShelfProcess()) {
+            // 棚の中で始めた確認の記録：書く前にファイルから読み直して、
+            // 棚の古い写し全体の書き出しで本体側の全体設定を巻き戻さない。
+            // commit() で同期させ、読み直しから書き出しまでの窓を閉じる
+            syncGlobalPrefsFromFile(c)
+            e.commit()
+        } else {
+            e.apply()
+        }
         val ls = synchronized(checkListeners) { checkListeners.toList() }
         if (ls.isNotEmpty()) mainHandler.post { for (l in ls) runCatching { l() } }
     }
@@ -706,8 +783,18 @@ object Updater {
         return Release(n, apkUrl, headSize(apkUrl), notes, tag.removePrefix("v"))
     }
 
-    private fun stampChecked(p: android.content.SharedPreferences) =
-        p.edit().putLong("updateCheckedAt", System.currentTimeMillis()).apply()
+    /** 「確かめた時刻」を進める。棚プロセスから書くときは recordCheck と
+     *  同じ手当て：書く前にファイルから読み直し、棚の古い写し全体の
+     *  書き出しで本体側の全体設定を巻き戻さない。本体プロセスでは従来どおり */
+    private fun stampChecked(c: Context) {
+        val e = prefs(c).edit().putLong("updateCheckedAt", System.currentTimeMillis())
+        if (inShelfProcess()) {
+            syncGlobalPrefsFromFile(c)
+            e.commit()
+        } else {
+            e.apply()
+        }
+    }
 
     /** 画面が前面にあるときだけ [block] を画面のスレッドで実行する。前面でなければ実行しない
      *  （呼び出し側は「確かめた時刻」を進めていないので、次の起動・再開で知らせ直せる） */
@@ -766,16 +853,16 @@ object Updater {
                 // 飛ばすことにした版も「見つけた」こと自体は記録する
                 if (rel.number > buildNumber) recordCheck(activity, CHECK_AVAILABLE, rel.number, "")
                 else recordCheck(activity, CHECK_LATEST, 0, "")
-                if (rel.number <= buildNumber || rel.number == p.getInt("updateSkip", 0)) { stampChecked(p); return@Thread }
+                if (rel.number <= buildNumber || rel.number == p.getInt("updateSkip", 0)) { stampChecked(activity); return@Thread }
                 val f = apkFile(activity, rel.number)
                 if (f.exists() && (rel.size <= 0 || f.length() == rel.size)) {
                     // ダウンロード済み：入れるか聞く
-                    present(activity) { stampChecked(p); if (offeredReady != rel.number && p.getInt("updateReadyOffered", 0) != rel.number) { stampReadyOffered(activity, rel.number); updLog(activity, "ready n=${rel.number} host=MainActivity via=checkIfDue-fresh result=presented"); offerInstall(activity, rel.number) } }
+                    present(activity) { stampChecked(activity); if (offeredReady != rel.number && p.getInt("updateReadyOffered", 0) != rel.number) { stampReadyOffered(activity, rel.number); updLog(activity, "ready n=${rel.number} host=MainActivity via=checkIfDue-fresh result=presented"); offerInstall(activity, rel.number) } }
                     return@Thread
                 }
                 val wifiOnly = p.getBoolean("updateWifiOnly", true)
                 if (wifiOnly && !onUnmeteredNetwork(activity)) {
-                    present(activity) { stampChecked(p); offer(activity, rel, showNotes = false) }
+                    present(activity) { stampChecked(activity); offer(activity, rel, showNotes = false) }
                     return@Thread
                 }
                 // Wi-Fi のときは裏でダウンロードしてから知らせる。進み具合は一覧の帯に出し、
@@ -803,7 +890,7 @@ object Updater {
             val r = runCatching { fetchLatest() }
             // 確かめられたときだけ時刻を進める（失敗で自動チェックまで止めない）
             if (r.isSuccess) {
-                stampChecked(prefs(activity))
+                stampChecked(activity)
                 r.getOrNull()?.let { sweepStale(activity, it.number) } // 追い越された版のファイルの掃除（項目4）
             }
             // 記録（項目4）は成否どちらでも残す

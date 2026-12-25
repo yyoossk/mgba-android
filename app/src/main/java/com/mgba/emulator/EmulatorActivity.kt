@@ -83,6 +83,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var friendStampDone = false // フレンドの対戦日をこのセッションで記録済みか
     private val rematchTracker = RematchTracker() // 通信がつながったあと切れたら「もう一度」を出す判定
     private var rematchPending = false // 「もう一度」を出すべきだが、メニューが開いているなど今は出せない
+    private var rematchOfferPending = false // 「もう一度」の提案を出すべきだが、ほかのダイアログが出ていて今は出せない（見張りの次の観測で出し直す）
     private var reconnectMachine: ReconnectMachine? = null // 自動再接続の進行（切れた画面・試行中の画面の両方が持つ）
     private var reconnectBackoffPending = false // 再接続のカウントダウンを出すべきだが、メニューが開いているなど今は出せない
     private var reconnectDialog: AlertDialog? = null // 自動再接続のカウントダウン表示
@@ -929,7 +930,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         handler.post(ptFlusher) // プレイ時間の定期保存（30 秒ごと。止めは onDestroy）
         updatePadLag()
         startRendererProbe()
-        brokenBackup?.let { offerSaveRepair(it) }
+        brokenBackup?.let { b -> offerStartupPrompt { offerSaveRepair(b) } }
         hardware = NativeLib.getHardware()
         pad.isGba = NativeLib.getPlatform() == 0
         tiltForGba = pad.isGba
@@ -955,7 +956,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             updateNetLabel()
         }
 
-        if (netMode < 0 && !linked) offerRecommendations(romToLoad)
+        if (netMode < 0 && !linked) offerStartupPrompt { offerRecommendations(romToLoad) }
         if (NativeLib.raState() > 0) cheevos = Cheevos(this)
         startControllers()
         // 外部ディスプレイにゲームの画面だけを映す（設定に合わせて出す・消す）
@@ -988,14 +989,14 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             Toast.makeText(this, if (ok) R.string.state_core_switched else R.string.state_failed, Toast.LENGTH_LONG).show()
         } else if (!linked && store.resumeStateFile(romName).exists()) {
             // 「状態を保存して一覧に戻る」で保存した専用ステートがある：読み込むか聞く（自動ステートより優先）
-            askLoadResumeState(store.resumeStateFile(romName))
+            offerStartupPrompt { askLoadResumeState(store.resumeStateFile(romName)) }
         } else if (!linked && config.bool("autoState", false) && auto.exists()) {
             if (StateVersion.differs(auto, NativeLib.getRomCrc()) != null) {
                 // パッチの版が変わった：続きからのステートは読み込まない（おかしくなることがあるため）
                 Toast.makeText(this, R.string.state_resume_other_version, Toast.LENGTH_LONG).show()
             } else if (autoSig != null && autoSig != bootSig) {
                 // 前回の続きは、変える前の設定（機種・色づけ・枠など）で作ったもの。読むと前の設定に戻ってしまうので、どちらにするか聞く
-                askResumeOldSettings(auto)
+                offerStartupPrompt { askResumeOldSettings(auto) }
             } else if (NativeLib.loadState(auto.absolutePath)) {
                 Toast.makeText(this, R.string.resumed, Toast.LENGTH_SHORT).show()
             }
@@ -1439,8 +1440,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             // 設定画面・チート画面から戻ってきたときのために、毎回読み直す
             config = GameConfig(this, store, romName).also { it.overrides = retryOverrides; it.known = knownCompat }
             applySettings()
+            syncExternalScreen() // 外部ディスプレイ設定の変更も、その場で合わせる（起動時と同じく外部が先：開始・停止が先に決まれば、パネル側の合わせ直しがその結果を見て画面を選べる）
             syncPanelScreen() // 2 つ目の画面のパネルも、設定の変更（入・切・出す画面・項目）に合わせる
-            syncExternalScreen() // 外部ディスプレイ設定の変更も、その場で合わせる
             companionStartFor(rom, romName) // 下画面コンパニオンの準備（ファイルがあるゲームだけ）
             checkSettingsChanged()
             NativeLib.loadCheats(store.cheatLoadPath(romName))
@@ -1737,6 +1738,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         } else if (!want && externalScreen != null) {
             externalScreen?.stop()
             externalScreen = null
+        } else if (want) {
+            // 生成済みでも合わせ直す：相手（パネル）が画面を離して空いたとき等、
+            // 表示イベントが無くても映し直せるように（パネル側の refresh と対の仕組み）
+            externalScreen?.refresh()
         }
     }
 
@@ -1831,7 +1836,27 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                     onDisplayBack = {
                         val mode = panelScreen?.companionMode
                         companionStartFor(rom, romName)
-                        if (mode != null && panelScreen?.companionMode == null) panelScreen?.openCompanion(mode)
+                        if (mode != null && panelScreen?.companionMode == null) {
+                            // 準備し直しの結果、その種類が実際に用意できたときだけ開き直す。
+                            // 消失中にファイルが消えた・選択が別の種類へ変わった場合は
+                            // 用意できていないので、開き直さず通常のパネルに戻す
+                            // （用意できていない種類を開くと、「使えません」の表示や
+                            // 黒画面のまま固まってしまう）
+                            val ready = when (mode) {
+                                // パックは裏で読み込むため、読み込みが始まっていれば
+                                // 用意の途中（出来上がった時点で表示側が開き直す）
+                                "pack" -> companionPackViewInstance != null || companionPackFuture != null
+                                "daisy" -> companionDaisyViewInstance != null
+                                // マップは companionStartFor が開始した条件（選択があり
+                                // 送信用の形にできた）と同じ物差しで確かめる
+                                "map" -> {
+                                    val json = CompanionChoice.chosenMapJson(this, GameConfig.gamePrefsName(store, romName))
+                                    json != null && CompanionMap.buildWire(json) != null
+                                }
+                                else -> false
+                            }
+                            if (ready) panelScreen?.openCompanion(mode)
+                        }
                     },
                 ),
                 initialPage = { config.global.getInt("panelPage", 0) },
@@ -1844,6 +1869,12 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             // パネルを止めたらコンパニオンも止める（パネルが無いと、上画面メニューの
             // 「コンパニオンを閉じる」項目も出なくなり、止める経路が無くなるため）
             companionStop()
+            // パネルが使っていた画面が空いたので、外部画面をもう一度合わせ直す。
+            // onResume の合わせ直しは外部→パネルの順で、先に走った外部側ではパネルが
+            // まだ画面を掴んでいて外部画面が選ばれない（avoidDisplayId）。この回で
+            // パネルを止めたのなら、止めた直後に合わせ直さないと、外部画面は次の
+            // onResume や表示イベントまで出ない
+            syncExternalScreen()
         } else {
             panelScreen?.refresh()
         }
@@ -2936,6 +2967,12 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
      * 最後の試行まで失敗したら、今までの「もう一度」の提案へ戻る。
      */
     private fun superviseReconnect(connected: Boolean) {
+        // ほかのダイアログに割り込まないよう保留した「もう一度」の提案は、その
+        // ダイアログが閉じたあとの観測で出し直す（trackRematch の保留と同じ考え方）
+        if (rematchOfferPending && !isFinishing && relaunchIntent == null && !menuOpen && activeDialog == null) {
+            rematchOfferPending = false
+            offerRematch()
+        }
         val m = reconnectMachine ?: return
         when (m.state) {
             ReconnectMachine.State.ATTEMPTING -> {
@@ -2946,7 +2983,17 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                     }
                     ReconnectMachine.Action.GIVE_UP -> {
                         reconnectMachine = null
-                        offerRematch()
+                        // 割り込み型のお知らせの作法（カウントダウンと同じ）：別の
+                        // ダイアログ（メニュー等）が出ている間は出さない。offerRematch が
+                        // activeDialog を差し替えてしまうと、そのダイアログを閉じたときに
+                        // closeMenu が呼ばれず、メニューが残ったままゲームが再開してしまう。
+                        // 保留にし、上の出し直しで出す（「やめる」経由の cancelReconnect は
+                        // カウントダウンの閉じ処理との並びで安全なため、歯止めはここだけに置く）
+                        if (isFinishing || relaunchIntent != null || menuOpen || activeDialog != null) {
+                            rematchOfferPending = true
+                        } else {
+                            offerRematch()
+                        }
                     }
                     else -> if (m.state == ReconnectMachine.State.BACKOFF) {
                         reconnectBackoffPending = true
@@ -4272,7 +4319,12 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (g[0] == 0) {
             if (hangReported) { hangReported = false; hungNow = false }
             // 設定を変えて起動し直し、しばらく止まらずに動いた：この設定を残すか聞く
-            if (retryStep >= 0 && !retryAsked && !menuOpen && g[3] != 0 && ++retryOkTicks >= 45) {
+            // 割り込み型のお知らせの作法（btAudioTip 等と同じ）：別のダイアログが出ている
+            // 間は重ねて出さない。この確認は showDialog の集約を通らない直接表示なので、
+            // 重ねると相手側の管理（activeDialog と閉じ処理）からも外れてしまう。
+            // 出せなかったときは「聞いた」印（retryAsked）も付けず、数え直しも進めずに
+            // 次の見張りで改めて聞く
+            if (retryStep >= 0 && !retryAsked && !menuOpen && activeDialog?.isShowing != true && g[3] != 0 && ++retryOkTicks >= 45) {
                 retryAsked = true
                 val label = retryLabel(retryStep)
                 PadDialog(this)
@@ -4400,7 +4452,13 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val when_ = backup.nameWithoutExtension.let { n ->
             runCatching { java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.JAPAN).format(java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.JAPAN).parse(n)!!) }.getOrDefault(n)
         }
+        // 起動時のほかの確認（askLoadResumeState 等）と同じ作法：menuOpen を立ててから
+        // 出す。立てないと、直後の onResume や大きな ROM の再開ブロックが
+        // 「メニューは開いていない」と判断して、ダイアログが出たまま裏で再開してしまう。
+        // 閉じれば showDialog の閉じ処理が closeMenu で再開する
+        menuOpen = true
         NativeLib.setPaused(true)
+        ptSync()
         showDialog(PadDialog(this)
             .setTitle(R.string.save_repair_title)
             .setMessage(getString(R.string.save_repair_message, when_))
@@ -4782,7 +4840,13 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         config.game.edit().putBoolean("recommendAsked", true).apply()
         if (items.isEmpty()) return
         val game = romName.substringBeforeLast(".")
-        PadDialog(this)
+        // 起動時のほかの確認（askLoadResumeState 等）と同じ作法：menuOpen を立てて止め、
+        // showDialog の集約を通して出す。直接 .show() すると一時停止も activeDialog への
+        // 登録もなく、直後の onResume が裏で再開してしまう
+        menuOpen = true
+        NativeLib.setPaused(true)
+        ptSync()
+        showDialog(PadDialog(this)
             .setTitle(getString(R.string.rec_title, game))
             .setMessage(getString(R.string.rec_message, game, items.joinToString("\n\n") { "・" + getString(it.label) }))
             .setPositiveButton(R.string.rec_apply) { _, _ ->
@@ -4796,8 +4860,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 e.apply()
                 Toast.makeText(this, R.string.rec_applied, Toast.LENGTH_LONG).show()
             }
-            .setNegativeButton(R.string.rec_skip, null)
-            .show()
+            .setNegativeButton(R.string.rec_skip, null))
     }
 
     // ---------- 写真・録画・操作の記録 ----------
@@ -5632,6 +5695,36 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     private var activeDialog: AlertDialog? = null
 
+    /** 起動時の確認の保留（修復・おすすめ・続きの確認が同じ起動で重ならないようにする列）。
+     * 前の確認が出ている間は後からの確認を出さずにここへ積み、前の確認が閉じたときに
+     * showDialog の閉じ処理から順番に出し直す（rematchOfferPending と同じ考え方）。
+     * 重ねて出してしまうと、上の確認を閉じた時点で closeMenu が走り、下の確認が
+     * 表示されたままゲームが再開してしまう */
+    private val pendingStartupPrompts = java.util.ArrayDeque<() -> Unit>()
+
+    /** 起動時の確認を出す。前の確認が出ている間（または保留が残っている間）は出さずに保留する */
+    private fun offerStartupPrompt(show: () -> Unit) {
+        if (activeDialog?.isShowing == true || pendingStartupPrompts.isNotEmpty()) {
+            pendingStartupPrompts.addLast(show)
+        } else {
+            show()
+        }
+    }
+
+    /** 保留中の起動時の確認を出し直す。ダイアログが出たら true。
+     * 確認側がダイアログを出さずに終わる場合（おすすめの項目が無い等）は、続けて次を試す */
+    private fun showNextStartupPrompt(): Boolean {
+        if (isFinishing || isDestroyed) {
+            pendingStartupPrompts.clear()
+            return false
+        }
+        while (pendingStartupPrompts.isNotEmpty()) {
+            pendingStartupPrompts.removeFirst().invoke()
+            if (activeDialog != null) return true
+        }
+        return false
+    }
+
     /** ダイアログを出す。最後に出したダイアログが閉じたらゲームを再開する。
      * onShow は、表示される直前（show の前）に呼ばれる側へ渡すための任意の引き渡し */
     private fun showDialog(builder: AlertDialog.Builder, onShow: ((AlertDialog) -> Unit)? = null): AlertDialog {
@@ -5640,7 +5733,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         d.setOnDismissListener {
             if (activeDialog === d) {
                 activeDialog = null
-                closeMenu()
+                // 起動時の確認が保留されていたら、再開する前にそちらを出す
+                // （出す側が menuOpen と一時停止を立て直すので、ゲームは止まったまま）
+                if (!showNextStartupPrompt()) closeMenu()
             }
         }
         if (onShow != null) d.setOnShowListener { onShow(d) }
@@ -6139,7 +6234,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             val f = store.stateFile(romName, n)
             getString(R.string.slot_label, n) + "　" + (if (f.exists()) (names[n]?.let { "$it　" } ?: "") + fmt.format(Date(f.lastModified())) else getString(R.string.slot_empty)) + (if (n in locks) getString(R.string.slot_locked_suffix) else "")
         }
-        showItems("slotcopy", getString(R.string.slot_copy_title, slot), labels.mapIndexed { i, l -> l to {
+        showItems("slotcopy$slot", getString(R.string.slot_copy_title, slot), labels.mapIndexed { i, l -> l to {
             doCopyState(slot, dests[i], fromKey)
         } }, { showSlotActions(slot, fromKey) }, fromKey)
     }

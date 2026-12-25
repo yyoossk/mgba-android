@@ -75,12 +75,25 @@ class ExternalScreen(
         dismiss()
     }
 
+    /**
+     * 画面の取り合いを合わせ直す再評価の受け口（パネル側の refresh() と対）。
+     * 相手（クイック操作のパネル）が画面を離した・使い始めたときに、表示イベントが
+     * 起きなくても映し直せるようにするためのもの。start() 済みでなくても安全に呼べる
+     * （映す画面が無ければ何もせず、選んだ画面が同じなら作り直さない）。
+     */
+    fun refresh() = update()
+
     private fun update() {
         // 外部の画面だけに映す（本体の 2 つ目の画面はクイック操作のパネルの担当）。
         // パネルが使用中の画面も避ける（パネル側の避け方と対にする）
         val avoid = avoidDisplayId()
-        val d = dm?.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
-            ?.firstOrNull { !isBuiltIn(it) && it.displayId != avoid }
+        val candidates = dm?.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
+            ?.filter { !isBuiltIn(it) && it.displayId != avoid }
+        // 今映している画面が候補に残っている間はそちらを優先する。候補の先頭は
+        // システムの優先順で決まるため、新しい画面を挿すと並びが変わり、表示先が
+        // パネルと入れ替わる余地がある（パネル側の pickDisplay と対の扱い）
+        val currentId = presentation?.display?.displayId ?: -1
+        val d = candidates?.firstOrNull { it.displayId == currentId } ?: candidates?.firstOrNull()
         if (d == null) {
             dismiss()
             return

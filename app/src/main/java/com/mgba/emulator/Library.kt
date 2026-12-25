@@ -38,7 +38,11 @@ object Library {
     /*
      * プロセスをまたいで両方が書く項目（並び順 "sort"、お気に入り "favorites" と
      * その並び "favoritesOrder"、コレクションの所属 "collectionMembers:<id>" と
-     * 表紙 "collectionCover:<id>"）を、保存ファイルからこのプロセスの写しへ読み直す。
+     * 表紙 "collectionCover:<id>"、隠したゲーム "hidden"、コレクション一覧
+     * "collections"）を、保存ファイルからこのプロセスの写しへ読み直す。
+     * "hidden" と "collections" は書くのは本体プロセス（個別メニュー）だけだが、
+     * 棚側が対象外のまま写し全体を書き戻すと、本体で隠したゲームや作った
+     * コレクションが巻き戻るため、合わせ直しの対象に入れる。
      *
      * SharedPreferences はプロセスごとに読み込んで保持するため、相手のプロセス
      * （棚 :cart3d ⇔ 本体）が書いた値は、このプロセスの写しには反映されない。
@@ -59,6 +63,8 @@ object Library {
         keys += "sort"
         keys += "favorites"
         keys += KEY_FAVORITES_ORDER
+        keys += "hidden"
+        keys += "collections"
         for (k in snap.keys) if (k.startsWith("collectionMembers:") || k.startsWith("collectionCover:")) keys += k
         for (k in cur.keys) {
             if ((k.startsWith("collectionMembers:") || k.startsWith("collectionCover:")) && k !in keys) keys += k
@@ -153,7 +159,9 @@ object Library {
     fun setHidden(p: SharedPreferences, name: String, on: Boolean) {
         val set = HashSet(hidden(p))
         if (on) set += name else set -= name
-        p.edit().putStringSet("hidden", set).apply()
+        // プロセスをまたぐ項目は commit() でファイルまで同期させる
+        // （syncCrossKeysFromFile の説明を参照）
+        p.edit().putStringSet("hidden", set).commit()
     }
 
     /**
@@ -528,7 +536,9 @@ object Library {
     private fun saveCollections(p: SharedPreferences, list: List<Collection>) {
         val arr = org.json.JSONArray()
         for (c in list) arr.put(org.json.JSONObject().put("id", c.id).put("name", c.name))
-        p.edit().putString(KEY_COLLECTIONS, arr.toString()).apply()
+        // プロセスをまたぐ項目は commit() でファイルまで同期させる
+        // （syncCrossKeysFromFile の説明を参照）
+        p.edit().putString(KEY_COLLECTIONS, arr.toString()).commit()
     }
 
     fun collection(p: SharedPreferences, id: String): Collection? = collections(p).firstOrNull { it.id == id }

@@ -2,6 +2,8 @@ package com.mgba.emulator
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -13,6 +15,10 @@ import java.io.File
  * コレクション）・遊んだ記録（roms）・フレンド（friends）・通信の設定（net）・クラウド同期の
  * 設定（cloud_drive）・NAS 同期の設定（nas_smb）・フォルダ同期の設定（folder_sync）・同期の
  * 間隔など（sync_extra）・ログ／チートのフォルダ設定（crashlog / cheatdb）。
+ * アプリの言語も入れる。言語は保存場所ではなく AppCompat 側（setApplicationLocales）に
+ * 保存されるので、JSON の "locales"（言語タグ、空文字は端末の言語に合わせる）に分けて持ち、
+ * 復元では setApplicationLocales で適用する。"locales" が無い旧版のバックアップでは
+ * 言語を変えない。
  * ROM・セーブデータ・セーブステートのファイル自体は入れない（そちらは別の仕組みとクラウド同期がある）。
  *
  * 対象外の保存場所：
@@ -22,7 +28,8 @@ import java.io.File
  * 資格情報なので書き出さず、復元でも今の値を消さない。
  *
  * 形式：{ "format": "mgba-settings-backup", "version": 1, "app": パッケージ名,
- *        "appVersion": 版, "created": ミリ秒, "stores": { ストア名: { キー: {"t": 型, "v": 値} } } }
+ *        "appVersion": 版, "created": ミリ秒, "locales": 言語タグ（任意）,
+ *        "stores": { ストア名: { キー: {"t": 型, "v": 値} } } }
  * 型は s=文字列 i=整数 l=長い整数 f=小数 b=真偽 ss=文字列の組。
  * 読み込みは全体を検証してからでないと何も変えない。形式の版が新しいものは断る。
  */
@@ -71,8 +78,12 @@ object SettingsBackup {
     /** 型つきの値 1 つ */
     class Entry(val type: String, val value: Any)
 
-    /** 検証済みのバックアップ */
-    class Parsed(val appVersion: String, val created: Long, val stores: Map<String, Map<String, Entry>>)
+    /**
+     * 検証済みのバックアップ。
+     * locales は言語タグ（空文字は端末の言語に合わせる）。ファイルに "locales" が
+     * 無い旧版では null で、復元では言語を変えない。
+     */
+    class Parsed(val appVersion: String, val created: Long, val stores: Map<String, Map<String, Entry>>, val locales: String? = null)
 
     sealed class Result {
         class Ok(val parsed: Parsed) : Result()
@@ -82,8 +93,8 @@ object SettingsBackup {
 
     // ---------- 集める・書き出す（純粋な変換） ----------
 
-    /** 保存場所ごとの中身（キー → 値）を JSON 文字列にする */
-    fun encode(stores: Map<String, Map<String, Any?>>, app: String, appVersion: String, created: Long): String {
+    /** 保存場所ごとの中身（キー → 値）を JSON 文字列にする。locales は言語タグ（null なら入れない） */
+    fun encode(stores: Map<String, Map<String, Any?>>, app: String, appVersion: String, created: Long, locales: String? = null): String {
         val storesJson = JSONObject()
         for ((name, entries) in stores) {
             val storeJson = JSONObject()
@@ -109,6 +120,7 @@ object SettingsBackup {
         root.put("app", app)
         root.put("appVersion", appVersion)
         root.put("created", created)
+        if (locales != null) root.put("locales", locales)
         root.put("stores", storesJson)
         return root.toString(2)
     }
@@ -133,6 +145,14 @@ object SettingsBackup {
         if (version.toDouble() != version.toLong().toDouble()) return Result.NotBackup
         if (version.toLong() > FORMAT_VERSION) return Result.NewerVersion
         if (version.toLong() < 1) return Result.NotBackup
+        // 言語タグは任意。文字列でない形が入っていたらバックアップとして扱わない。
+        // キー自体が無い旧版では null（復元で言語を変えない）。
+        val localesRaw = root.opt("locales")
+        val locales: String? = when {
+            localesRaw == null || localesRaw == JSONObject.NULL -> null
+            localesRaw is String -> localesRaw
+            else -> return Result.NotBackup
+        }
         val storesJson = root.optJSONObject("stores") ?: return Result.NotBackup
         val stores = LinkedHashMap<String, Map<String, Entry>>()
         var total = 0
@@ -151,7 +171,7 @@ object SettingsBackup {
             }
             stores[name] = entries
         }
-        return Result.Ok(Parsed(root.optString("appVersion", ""), (root.opt("created") as? Number)?.toLong() ?: 0L, stores))
+        return Result.Ok(Parsed(root.optString("appVersion", ""), (root.opt("created") as? Number)?.toLong() ?: 0L, stores, locales))
     }
 
     private fun parseEntry(raw: Any?): Entry? {
@@ -205,9 +225,12 @@ object SettingsBackup {
         return out
     }
 
-    /** 書き出す文字列を作る */
+    /** 書き出す文字列を作る（今のアプリ言語も含める） */
     fun buildText(context: Context): String =
-        encode(collect(context), context.packageName, appVersion(context), System.currentTimeMillis())
+        encode(
+            collect(context), context.packageName, appVersion(context), System.currentTimeMillis(),
+            AppCompatDelegate.getApplicationLocales().toLanguageTags()
+        )
 
     /** 復元の前に今の設定を残す保険のコピー（アプリの中だけ・画面には出さない） */
     private fun safetyFile(context: Context) = File(context.filesDir, "settings_safety_backup.json")
@@ -259,6 +282,14 @@ object SettingsBackup {
                 if (!name.startsWith("game_")) continue
                 runCatching { File(dir, "$name.xml").setLastModified(parsed.created) }
             }
+        }
+        // 言語は保存場所ではなく AppCompat 側にあるので、最後に適用する
+        // （適用で画面が作り直されても、設定の書き込みは済んでいる）。
+        // "locales" が無い旧版のバックアップでは今の言語のまま。
+        if (parsed.locales != null) {
+            runCatching {
+                AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(parsed.locales))
+            }.onFailure { ok = false }
         }
         return ok
     }

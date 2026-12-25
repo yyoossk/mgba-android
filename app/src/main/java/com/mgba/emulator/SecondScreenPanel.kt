@@ -244,6 +244,11 @@ class SecondScreenPanel(
         val candidates = all.filter { it.displayId != mine && it.displayId != busy }
         val chosen = chosenDisplayId()
         if (chosen >= 0) candidates.firstOrNull { it.displayId == chosen }?.let { return it }
+        // 今出している画面が候補に残っている間はそちらを優先する。候補の先頭は
+        // システムの優先順で決まるため、新しい画面を挿すと並びが変わり、表示先が
+        // 外部画面と入れ替わる余地がある（設定で選んだ画面がある場合は上の分岐で
+        // 既に決まっているので、そちらが優先）
+        if (shownDisplayId >= 0) candidates.firstOrNull { it.displayId == shownDisplayId }?.let { return it }
         return candidates.firstOrNull()
     }
 
