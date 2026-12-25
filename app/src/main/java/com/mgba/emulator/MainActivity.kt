@@ -613,6 +613,13 @@ class MainActivity : AppCompatActivity() {
         if (uris.isNotEmpty()) importRoms(uris)
     }
     private var query = ""
+    /** 作り直しのときに探す言葉を戻すための、保存束の鍵 */
+    private val STATE_QUERY = "mainQuery"
+    /** 作り直しのときに複数選択を戻すための、保存束の鍵 */
+    private val STATE_SELECTING = "mainSelecting"
+    private val STATE_SELECTION = "mainSelection"
+    /** 作り直しで戻ってきた複数選択（最初の onResume で 1 回だけ使い、選択モードへ入り直す） */
+    private var restoreSelection: ArrayList<String>? = null
     /** ツールバーの検索欄（下画面パネルの検索ページと状態を共用するため） */
     private var searchViewRef: androidx.appcompat.widget.SearchView? = null
     /** 一覧のフォーカスの変化をパネルへ伝える聞き手（セーブ管理・メモの対象を合わせる） */
@@ -620,13 +627,27 @@ class MainActivity : AppCompatActivity() {
     private val lib by lazy { Library.prefs(this) }
 
     /**
-     * 複数選択モード（シンプルな一覧だけ）。選択は ROM 名の集合で持つ
-     * （お気に入り・コレクションと同じ鍵の付け方）。
-     * 一覧の中身が変わる操作（refresh）では必ず終わるので、別の並びの一覧に対して
-     * 残った選択が効くことはない
+     * 複数選択モード（シンプルな一覧だけ）。選択はゲームの実体の鍵（selKey。場所を含む）
+     * の集合で持つ。名前だけで持つと、別フォルダにある同名のゲームを取り違える
+     * （片方を選んだつもりで両方に印が付く、削除が最初の 1 件だけに効く、等）。
+     * 選択は refresh では終わらない（再開や作り直しで黙って消えないように）。
+     * 鍵が実体に結びついているので、並びや絞り込みが変わっても別のゲームに効くことはなく、
+     * 消えたゲームの分は refresh の掃除で落とす
      */
     private var selecting = false
     private val selection = LinkedHashSet<String>()
+
+    /** 複数選択でゲームを区別する鍵（場所を含む。同名でも置き場所が違えば別の鍵になる） */
+    private fun selKey(e: RomStore.RomEntry): String =
+        e.file?.let { "f:" + it.absolutePath } ?: e.uri?.let { "u:" + it.toString() } ?: ("n:" + e.name)
+
+    /** 今選んでいるゲームの実体（帯・コントローラー用一覧の写し。消えたゲームは含まない） */
+    private fun selectedEntries(): List<RomStore.RomEntry> {
+        if (selection.isEmpty()) return emptyList()
+        val byKey = HashMap<String, RomStore.RomEntry>()
+        for (e in store.listRoms()) byKey[selKey(e)] = e
+        return selection.mapNotNull { byKey[it] }
+    }
     private var multiActionMode: androidx.appcompat.view.ActionMode? = null
     private var exportWithStates = true
     private val exportBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
@@ -668,9 +689,10 @@ class MainActivity : AppCompatActivity() {
 
     private val importBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) io.execute {
-            val n = runCatching { SaveBackup.import(this, uri) }.getOrDefault(-1)
+            val r = SaveBackup.import(this, uri)
             runOnUiThread {
-                Toast.makeText(this, if (n >= 0) getString(R.string.backup_imported, n) else getString(R.string.backup_failed), Toast.LENGTH_LONG).show()
+                // 途中までしか戻らなかったときは、その旨の文にする（成功と取り違えないように）
+                Toast.makeText(this, SaveBackup.importMessage(this, r), Toast.LENGTH_LONG).show()
                 refresh()
             }
         }
@@ -860,6 +882,12 @@ class MainActivity : AppCompatActivity() {
             // コレクションモードの選択も同じく読み戻す（残っているコレクションのときだけ）
             listColTab = lib.getString(KEY_LIST_COL_TAB, null)
                 ?.takeIf { cid -> Library.collections(lib).any { it.id == cid } }
+            // 探すの言葉も読み戻す（タブだけ戻して言葉が消えると、絞り込みが無言で外れる）
+            query = savedInstanceState.getString(STATE_QUERY) ?: ""
+            // 複数選択の途中だったら、選んだ内容も読み戻す（入り直しは onResume で行う）
+            if (savedInstanceState.getBoolean(STATE_SELECTING, false)) {
+                restoreSelection = savedInstanceState.getStringArrayList(STATE_SELECTION)
+            }
             pendingListScrollRestore = true
         }
         io.execute { CrashLog.collectExitReasons(applicationContext) } // 前回 mGBA などの中で落ちていたら、その記録を書く
@@ -1185,6 +1213,26 @@ class MainActivity : AppCompatActivity() {
         if (lastStyle != null && style != lastStyle) applyViewMode()
         lastStyle = style
         refresh()
+        // 作り直しで戻ってきた複数選択があれば、選択モードへ入り直す（1 回だけ。
+        // その間に消えたゲームの分は落とす）
+        restoreSelection?.let { saved ->
+            restoreSelection = null
+            if (!selecting && !boxMode() && !cartMode() && saved.isNotEmpty()) {
+                val alive = store.listRoms().mapTo(HashSet()) { selKey(it) }
+                selection.clear()
+                selection.addAll(saved.filter { it in alive })
+                if (selection.isNotEmpty()) {
+                    selecting = true
+                    adapter.notifyDataSetChanged()
+                    multiActionMode = startSupportActionMode(multiCallback)
+                    if (multiActionMode == null) { // 帯が出せなかったときは、選択モード自体をやめる
+                        selecting = false
+                        selection.clear()
+                        adapter.notifyDataSetChanged()
+                    }
+                }
+            }
+        }
         Updater.addCheckListener(panelCheckListener) // アップデートボードの表示をチェックの結果で直すため
         SyncProgress.addListener(panelSyncListener) // 同期の進み具合ページとボードの進み表示を、SyncProgress の変化で直すため
         findViewById<RecyclerView>(R.id.list)?.viewTreeObserver?.addOnGlobalFocusChangeListener(listFocusListener)
@@ -1264,14 +1312,15 @@ class MainActivity : AppCompatActivity() {
                 enabled = { g.getBoolean("secondScreenPanel", true) },
                 links = LibraryPanelLinks(
                     resumeEntry = {
+                        val hidden = Library.hidden(lib)
                         store.listRoms()
-                            .filter { store.resumeStateFile(it.name).exists() }
+                            .filter { store.resumeStateFile(it.name).exists() && it.name !in hidden }
                             .maxByOrNull { store.resumeStateFile(it.name).lastModified() }
                     },
                     recentEntries = {
                         val hidden = Library.hidden(lib)
                         val resumeName = store.listRoms()
-                            .filter { store.resumeStateFile(it.name).exists() }
+                            .filter { store.resumeStateFile(it.name).exists() && it.name !in hidden }
                             .maxByOrNull { store.resumeStateFile(it.name).lastModified() }?.name
                         store.listRoms()
                             .filter { store.lastPlayed(it.name) > 0 && it.name !in hidden && it.name != resumeName }
@@ -1329,19 +1378,22 @@ class MainActivity : AppCompatActivity() {
                         )
                     },
                     onToggleFavorite = { e ->
+                        Library.syncCrossKeysFromFile(this, lib) // 書く前に棚の変更を読み直す（巻き戻し防止）
                         Library.toggleFavorite(lib, e.name)
                         RecentGamesWidget.refresh(applicationContext)
                         refresh()
                         libraryPanel?.refreshContent()
                     },
                     onToggleCollection = { e, id, on ->
+                        Library.syncCrossKeysFromFile(this, lib)
                         Library.setCollectionMember(lib, id, e.name, on)
                         refresh()
                         libraryPanel?.refreshContent()
                     },
                     sortValue = { lib.getInt("sort", Library.SORT_RECENT) },
                     onSortChange = { v ->
-                        lib.edit().putInt("sort", v).apply()
+                        Library.syncCrossKeysFromFile(this, lib)
+                        lib.edit().putInt("sort", v).commit()
                         refresh()
                         libraryPanel?.refreshContent()
                     },
@@ -1487,6 +1539,11 @@ class MainActivity : AppCompatActivity() {
         val cols = Library.collections(lib)
         if (cols.isEmpty()) return null
         val id = when {
+            // ボックス表示でコレクションのタブを選んでいるときは、そのコレクションが対象
+            // （ボックスのタブは listColTab とは別に boxMenuColTab へ残される）
+            boxMode() && Library.collectionsTabMode(lib) ->
+                lib.getString(BoxMenuView.KEY_COL_TAB, null)?.takeIf { cid -> cols.any { it.id == cid } }
+                    ?: listColTab?.takeIf { cid -> cols.any { it.id == cid } }
             collectionsMode() -> listColTab?.takeIf { cid -> cols.any { it.id == cid } }
             else -> Library.collectionFilter(lib)
         } ?: return null
@@ -1653,9 +1710,9 @@ class MainActivity : AppCompatActivity() {
         when (id) {
             "settings" -> cart3dSettingsItem(0)
             "checknow" -> cart3dSettingsItem(23)
-            "sync_cloud" -> SyncUi.syncNow(this, SyncState.BACKEND_CLOUD) { libraryPanel?.refreshContent() }
-            "sync_nas" -> SyncUi.syncNow(this, SyncState.BACKEND_NAS) { libraryPanel?.refreshContent() }
-            "sync_folder" -> SyncUi.syncNow(this, SyncState.BACKEND_FOLDER) { libraryPanel?.refreshContent() }
+            "sync_cloud" -> SyncUi.syncNow(this, SyncState.BACKEND_CLOUD, mayPresent = { !launchInFlight }) { libraryPanel?.refreshContent() }
+            "sync_nas" -> SyncUi.syncNow(this, SyncState.BACKEND_NAS, mayPresent = { !launchInFlight }) { libraryPanel?.refreshContent() }
+            "sync_folder" -> SyncUi.syncNow(this, SyncState.BACKEND_FOLDER, mayPresent = { !launchInFlight }) { libraryPanel?.refreshContent() }
             "reorder" -> cart3dSettingsItem(8)
             "collections" -> cart3dSettingsItem(19)
         }
@@ -1794,6 +1851,11 @@ class MainActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: android.os.Bundle) {
         super.onSaveInstanceState(outState)
         folderPicker.savePending(outState) // フォルダを選んでいる最中の再生成で、選択が消えないように
+        outState.putString(STATE_QUERY, query) // 探すの言葉（作り直しで絞り込みが黙って外れないように）
+        if (selecting) { // 複数選択の途中なら、選んだ内容も残す（作り直しで黙って消えないように）
+            outState.putBoolean(STATE_SELECTING, true)
+            outState.putStringArrayList(STATE_SELECTION, ArrayList(selection))
+        }
     }
 
     /** 端末の「戻る」：複数選択の間は、アプリを終わらずに選択を終わる（選択中でないときは従来どおり） */
@@ -1830,10 +1892,30 @@ class MainActivity : AppCompatActivity() {
                     return true
                 }
             })
+            // 作り直しで戻ってきたときは、保存してあった探す言葉を欄にも戻す
+            // （欄に見えている言葉と、実際の絞り込みが食い違わないように）
+            val savedQuery = this@MainActivity.query
+            if (savedQuery.isNotEmpty() && query.toString() != savedQuery) setQuery(savedQuery, false)
         }
         // 正方形に近い画面では「探す」の文字もタブと同じ大きさにする
         // （ボタンの部品は表示のときに作られるため、表示直後にも合わせ直す）
         if (squareUi) findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar)?.post { alignSearchItemTextSize() }
+        updateToolbarMenuItems(menu)
+        // 「メニューの見た目」（シンプル・3D・ボックスアート）はいつも出す（v1.16.7）
+        return true
+    }
+
+    /** メニューが出るたびに、状態で変わる項目を今の実態へ合わせ直す
+     *  （作り直しのときだけ決めると、お気に入りの付け外し等がメニューへ届くまで古いままになる） */
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        updateToolbarMenuItems(menu)
+        return super.onPrepareOptionsMenu(menu)
+    }
+
+    /** ツールバーのメニューのうち、状態で変わる項目（お気に入りだけ表示の有効・無効と印、
+     *  コレクション項目の名前、複数選択の出し入れ）を今の実態へ合わせる。
+     *  作るとき（onCreateOptionsMenu）と、出るたび（onPrepareOptionsMenu）の両方から呼ぶ */
+    private fun updateToolbarMenuItems(menu: Menu) {
         menu.findItem(R.id.action_only_fav)?.let {
             it.isChecked = lib.getBoolean("onlyFavorites", false)
             // お気に入りが 1 件も無いときは選べない（灰色）。既にオンのときは外せるよう有効のまま
@@ -1844,8 +1926,9 @@ class MainActivity : AppCompatActivity() {
             val active = Library.collectionFilter(lib)?.let { id -> Library.collection(lib, id) }
             it.title = if (active != null) getString(R.string.menu_collection_current, active.name) else getString(R.string.menu_collection_filter)
         }
-        // 「メニューの見た目」（シンプル・3D・ボックスアート）はいつも出す（v1.16.7）
-        return true
+        // 複数選択はシンプルな一覧だけ。ボックス表示では項目自体を出さない
+        // （出すと、押しても何も起きない項目が残ってしまう）
+        menu.findItem(R.id.action_multi_select)?.isVisible = !boxMode() && !cartMode()
     }
 
     private fun pickSyncFolder() = folderPicker.pickKey("syncFolder")
@@ -2001,6 +2084,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refresh() {
+        // 棚（別プロセス）が書いた並び順・お気に入り・所属・表紙を、このプロセスの
+        // "library" の写しへ読み直してから組み立てる（古い写しで並べたり、この後の
+        // 書き込みで棚の変更を巻き戻したりしないため）
+        Library.syncCrossKeysFromFile(this, lib)
         // 自動判定の直しを古い結果へ届けるための 1 回だけの消去は、ここで必ず先に済ませる。
         // 前は autoBoxArt の中にあり、「ボックスアートを自動で取る」を切っていると消去自体が
         // 走らず、古い判定（例：ポケットモンスター緑＝グレー）が残り続けていた。さらに、
@@ -2016,10 +2103,19 @@ class MainActivity : AppCompatActivity() {
         // （索引は週 1 でしか取り直さないため、版を上げても端末の写しが古いままでは
         // サーバー側の修正を実機で即座に確認できない）。下で解決が走るより前に済ませる
         CompanionFiles.resetCachesOnVersionChange(this)
-        // 一覧の中身が変わるので、複数選択はここで必ず終わる（残った選択が別の並びに効かないように）
-        if (selecting) exitSelectionMode()
         // 起動直後の最初の refresh は、beginSession と分け合った一覧を使う（1 回だけ）
         val all = startupRoms?.also { startupRoms = null } ?: store.listRoms()
+        // 複数選択は、再読み込みでは終わらない（画面へ戻っただけで、選んだ内容が
+        // 黙って消えないように）。選択は実体の鍵で持つので、並びや絞り込みが
+        // 変わっても別のゲームに効くことはない。消えたゲームの分だけ落とし、
+        // 帯の件数を合わせる
+        if (selecting) {
+            val alive = all.mapTo(HashSet()) { selKey(it) }
+            if (selection.retainAll(alive)) {
+                multiActionMode?.title = getString(R.string.multi_selected, selection.size)
+                multiActionMode?.invalidate()
+            }
+        }
         // 消えたゲームのお気に入りを掃除する（残っていると、お気に入り 0 件でも
         // 一覧とボックスにお気に入りタブが出続け、3D 側と食い違う）
         val validNames = all.mapTo(HashSet()) { it.name }
@@ -2323,6 +2419,9 @@ class MainActivity : AppCompatActivity() {
     private val cart3d = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         cart3dOpen = false
         noteChildClosed() // 棚を閉じたときの B の残りが、この画面の「戻る」にならないように
+        // 棚が書いた "library" の変更（並び順・お気に入り・所属・表紙）を写しへ
+        // 読み直してから処理する（この後で書く復元の印などで巻き戻さないため）
+        Library.syncCrossKeysFromFile(this, lib)
         val data = r.data
         val action = data?.getStringExtra(CartMenuActivity.RESULT_ACTION)
         if (action == null) {
@@ -2368,8 +2467,17 @@ class MainActivity : AppCompatActivity() {
             }
             CartMenuActivity.ACTION_NET -> entry?.let { e -> NetPlan.from(data)?.let { launchNet(e, it) } }
             CartMenuActivity.ACTION_LINK -> entry?.let { first ->
-                val partners = data.getStringArrayListExtra(CartMenuActivity.RESULT_PARTNERS)
-                    ?.mapNotNull { n -> store.listRoms().firstOrNull { it.name == n } }.orEmpty()
+                // 相手の引き直しは、実体の場所（loc）が付いてきたらそちらを優先する。
+                // 名前だけでは、登録フォルダ内に同名の別実体があるとき別の実体で
+                // 通信が始まってしまう（loc が無い・合わないときだけ名前で引く）
+                val names = data.getStringArrayListExtra(CartMenuActivity.RESULT_PARTNERS).orEmpty()
+                val locs = data.getStringArrayListExtra(CartMenuActivity.RESULT_PARTNER_LOCS)
+                val roms = store.listRoms()
+                val partners = names.mapIndexedNotNull { i, n ->
+                    val loc = locs?.getOrNull(i)
+                    (if (!loc.isNullOrEmpty()) roms.firstOrNull { RomStore.locatorOf(it) == loc } else null)
+                        ?: roms.firstOrNull { it.name == n }
+                }
                 if (partners.isNotEmpty()) startLinked(first, partners)
             }
             CartMenuActivity.ACTION_SETTINGS -> data.getIntExtra(CartMenuActivity.RESULT_ITEM, -1).let { if (it >= 0) cart3dSettingsItem(it) else showBoxMenuGear() }
@@ -2416,7 +2524,12 @@ class MainActivity : AppCompatActivity() {
         cart3dOpen = true
         cart3dOpenedAt = android.os.SystemClock.uptimeMillis()
         cart3dOpenedWall = System.currentTimeMillis()
-        val arranged = Library.arrange(store, lib, store.listRoms(), query)
+        // 棚へ渡す一覧も、最新の並び順・お気に入り・所属で作る（棚が書いた変更を読み直す）
+        Library.syncCrossKeysFromFile(this, lib)
+        // 棚へ渡す一覧には、一覧側の探す言葉を混ぜない（棚の検索は棚側の状態で、
+        // 混ぜると理由も解除手段も見えないままゲームが棚から消える）。並び・お気に入り等の
+        // 絞り込みは従来どおり arrange とコレクション絞り込みで効かせる
+        val arranged = Library.arrange(store, lib, store.listRoms(), "")
         // コレクションの絞り込みは棚にも効かせる（一覧・ボックスと同じ。歯車の
         // 「コレクションで絞り込む」で選んだ絞り込みが、棚の一覧にも反映される）
         val colFilter = Library.collectionFilter(lib)
@@ -2435,6 +2548,12 @@ class MainActivity : AppCompatActivity() {
             if (startFilter?.startsWith("col:") == true && !Library.collectionsTabMode(lib)) startFilter = null
             startGame = lib.getString(KEY_CART_RETURN_GAME, null)
             lib.edit().putBoolean(KEY_CART_RETURN_PENDING, false).apply()
+        } else if (collectionsMode()) {
+            // 印が無い開き方でも、コレクションのタブ表示で先頭でないコレクションを
+            // 見ているときは、そのコレクションを棚の絞り込みとして渡す
+            // （渡さないと棚のタブが先頭のコレクションになり、届いた一覧と噛み合わない）
+            val cols = Library.collections(lib)
+            listColTab?.takeIf { cid -> cols.any { it.id == cid } }?.let { startFilter = "col:$it" }
         }
         cart3d.launch(CartMenuActivity.intent(this, store, lib, roms, startFilter, startGame))
         overridePendingTransition(0, 0)
@@ -2455,13 +2574,14 @@ class MainActivity : AppCompatActivity() {
         // 選択肢の位置と保存値の対応（プレイ時間順の値 5 は手動の 4 とずれるので、位置＝値とは限らない）
         val values = intArrayOf(Library.SORT_RECENT, Library.SORT_NAME, Library.SORT_PLATFORM, Library.SORT_ADDED, Library.SORT_PLAYTIME)
         // 現在の方式が「手動」(SORT_MANUAL) のときは選択肢に無いので、印は付けない（-1）
+        Library.syncCrossKeysFromFile(this, lib) // 棚で変えた並び順を、印と書き込みに反映する
         val cur = lib.getInt("sort", Library.SORT_RECENT)
         val checked = values.indexOf(cur)
         PadDialog(this).setTitle(R.string.menu_sort)
             // 押せない情報として、全ゲームのプレイ時間の合計と今日のプレイ時間を上に出す
             .setMessage(getString(R.string.play_total, PlayTimeFormat.format(this, store.totalPlayTimeMs())) + "\n" + getString(R.string.play_today, PlayTimeFormat.format(this, store.todayPlayTimeMs())))
             .setSingleChoiceItems(labels, checked) { d, which ->
-                lib.edit().putInt("sort", values[which]).apply()
+                lib.edit().putInt("sort", values[which]).commit()
                 refresh()
                 d.dismiss()
             }.show()
@@ -2526,7 +2646,10 @@ class MainActivity : AppCompatActivity() {
             16 -> LogDialog.showMenu(this) // ログ（ログを見る／落ちたときのログの2項目）
             17 -> showAbout() // このアプリについて
             23 -> Updater.checkNow(this) // 今すぐ新しい版を確かめる（歯車メニュー。設定の中の項目と同じ）
-            else -> findViewById<View>(R.id.add)?.performClick()
+            4 -> findViewById<View>(R.id.add)?.performClick() // ゲームを追加（+ ボタンのダイアログそのもの）
+            // 未知の番号は何もしない（受け皿で別の項目の動作になる事故を防ぐ。
+            // 番号 4 も以前はこの受け皿で偶然正しく動いていたが、明示分岐へ移した）
+            else -> Unit
         }
     }
 
@@ -2910,11 +3033,22 @@ class MainActivity : AppCompatActivity() {
                 }
                 val g = games[which - 1]
                 val safe = g.title.replace(Regex("[^A-Za-z0-9 _-]"), "_")
+                // 同じ題名のゲームが複数あるときは、まとめ ROM 内の位置も名前に含める
+                // （題名だけでは取り出し先が同じファイルになって上書きされ、セーブも共有されてしまう。
+                //  題名が重ならないときは従来どおりの名前のまま＝今までのセーブの対応もそのまま）
+                val dup = games.count { it.title.replace(Regex("[^A-Za-z0-9 _-]"), "_") == safe } > 1
+                val tag = if (dup) safe + "_" + Integer.toHexString(g.offset) else safe
                 val dir = java.io.File(cacheDir, "gbmemory").apply { mkdirs() }
-                val out = java.io.File(dir, entry.nameWithoutExtension + "_" + safe + ".gbc")
-                runCatching { out.writeBytes(GbMemory.extract(data, g)) }
+                val out = java.io.File(dir, entry.nameWithoutExtension + "_" + tag + ".gbc")
+                // 取り出しの書き込みが失敗したら、起動せずに知らせる
+                // （失敗を捨てて進むと、無い・書きかけのファイルで起動処理に進んでしまう）
+                val written = runCatching { out.writeBytes(GbMemory.extract(data, g)) }.isSuccess
+                if (!written) {
+                    Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
+                    return@setItems
+                }
                 // セーブはゲームごとに分ける
-                startEmulator(EmulatorActivity.intent(this, out).putExtra(EmulatorActivity.EXTRA_ROM_NAME, entry.nameWithoutExtension + " - " + safe + ".gbc"))
+                startEmulator(EmulatorActivity.intent(this, out).putExtra(EmulatorActivity.EXTRA_ROM_NAME, entry.nameWithoutExtension + " - " + tag + ".gbc"))
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
@@ -3019,7 +3153,10 @@ class MainActivity : AppCompatActivity() {
         val d = PadDialog(this)
             .setTitle(R.string.rom_memo)
             .setView(input)
-            .setPositiveButton(android.R.string.ok) { _, _ -> store.setMemo(entry.name, input.text.toString()) }
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                store.setMemo(entry.name, input.text.toString())
+                refresh() // 一覧の行のメモ表示へ反映（表示名の編集と同じ流儀）
+            }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
         d.setOnDismissListener { noteChildClosed() }
@@ -3321,7 +3458,7 @@ class MainActivity : AppCompatActivity() {
 
     /** 1 行の選択を切り替える（タップ・コントローラーの決定・X の共通処理）。帯の件数も合わせる */
     private fun toggleRowSelection(rom: RomStore.RomEntry) {
-        if (!selection.remove(rom.name)) selection += rom.name
+        if (!selection.remove(selKey(rom))) selection += selKey(rom)
         adapter.notifyDataSetChanged()
         multiActionMode?.title = getString(R.string.multi_selected, selection.size)
         multiActionMode?.invalidate()
@@ -3342,12 +3479,12 @@ class MainActivity : AppCompatActivity() {
         }
 
         override fun onActionItemClicked(mode: androidx.appcompat.view.ActionMode, item: MenuItem): Boolean {
-            val names = selection.toList()
+            val entries = selectedEntries()
             when (item.itemId) {
-                R.id.multi_add_collection -> bulkPickCollection(names)
-                R.id.multi_add_favorite -> bulkSetFavorite(names, true)
-                R.id.multi_remove_favorite -> bulkSetFavorite(names, false)
-                R.id.multi_delete -> bulkDelete(names)
+                R.id.multi_add_collection -> bulkPickCollection(entries)
+                R.id.multi_add_favorite -> bulkSetFavorite(entries, true)
+                R.id.multi_remove_favorite -> bulkSetFavorite(entries, false)
+                R.id.multi_delete -> bulkDelete(entries)
                 else -> return false
             }
             return true
@@ -3365,7 +3502,7 @@ class MainActivity : AppCompatActivity() {
 
     /** コントローラー用：START で出す、帯と同じ操作の一覧（帯へ十字キーで届かなくても操作できるように） */
     private fun showMultiActions() {
-        val names = selection.toList()
+        val entries = selectedEntries()
         val items = arrayOf(
             getString(R.string.multi_add_collection),
             getString(R.string.multi_add_favorite),
@@ -3374,13 +3511,13 @@ class MainActivity : AppCompatActivity() {
             getString(R.string.multi_finish),
         )
         val d = PadDialog(this)
-            .setTitle(getString(R.string.multi_selected, names.size))
+            .setTitle(getString(R.string.multi_selected, entries.size))
             .setItems(items) { _, which ->
                 when (which) {
-                    0 -> bulkPickCollection(names)
-                    1 -> bulkSetFavorite(names, true)
-                    2 -> bulkSetFavorite(names, false)
-                    3 -> bulkDelete(names)
+                    0 -> bulkPickCollection(entries)
+                    1 -> bulkSetFavorite(entries, true)
+                    2 -> bulkSetFavorite(entries, false)
+                    3 -> bulkDelete(entries)
                     else -> exitSelectionMode()
                 }
             }
@@ -3389,9 +3526,11 @@ class MainActivity : AppCompatActivity() {
         d.setOnDismissListener { noteChildClosed() }
     }
 
-    /** まとめてコレクションへ入れる。入れる先の選び方と保存は、個別メニューのコレクションと同じ（Library.setCollectionMember） */
-    private fun bulkPickCollection(names: List<String>) {
-        if (names.isEmpty()) { Toast.makeText(this, R.string.multi_none_selected, Toast.LENGTH_SHORT).show(); return }
+    /** まとめてコレクションへ入れる。入れる先の選び方と保存は、個別メニューのコレクションと同じ（Library.setCollectionMember）。
+     *  対象は選んだ実体そのもの（件数も実体の数）。保存自体は名前が鍵（アプリ全体の作り）なので、
+     *  ここでは選んだ実体ごとに、その名前で記録する */
+    private fun bulkPickCollection(entries: List<RomStore.RomEntry>) {
+        if (entries.isEmpty()) { Toast.makeText(this, R.string.multi_none_selected, Toast.LENGTH_SHORT).show(); return }
         val cols = Library.collections(lib)
         val labels = ArrayList<String>()
         for (c in cols) labels += c.name
@@ -3400,15 +3539,15 @@ class MainActivity : AppCompatActivity() {
             .setTitle(R.string.multi_add_collection)
             .setItems(labels.toTypedArray()) { _, which ->
                 if (which < cols.size) {
-                    for (n in names) Library.setCollectionMember(lib, cols[which].id, n, true)
-                    Toast.makeText(this, getString(R.string.multi_added_collection, names.size, cols[which].name), Toast.LENGTH_SHORT).show()
+                    for (e in entries) Library.setCollectionMember(lib, cols[which].id, e.name, true)
+                    Toast.makeText(this, getString(R.string.multi_added_collection, entries.size, cols[which].name), Toast.LENGTH_SHORT).show()
                     exitSelectionMode()
                     refresh()
                 } else {
                     // 新しいコレクションを作って、そのまま選んだ全部を入れる（作る画面は CollectionsUi と共用）
                     CollectionsUi.create(this, lib) { c ->
-                        for (n in names) Library.setCollectionMember(lib, c.id, n, true)
-                        Toast.makeText(this, getString(R.string.multi_added_collection, names.size, c.name), Toast.LENGTH_SHORT).show()
+                        for (e in entries) Library.setCollectionMember(lib, c.id, e.name, true)
+                        Toast.makeText(this, getString(R.string.multi_added_collection, entries.size, c.name), Toast.LENGTH_SHORT).show()
                         exitSelectionMode()
                         refresh()
                     }
@@ -3418,27 +3557,28 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    /** まとめてお気に入りへ入れる／外す（個別メニューのお気に入りと同じ保存に書く） */
-    private fun bulkSetFavorite(names: List<String>, on: Boolean) {
-        if (names.isEmpty()) { Toast.makeText(this, R.string.multi_none_selected, Toast.LENGTH_SHORT).show(); return }
-        for (n in names) Library.setFavorite(lib, n, on)
+    /** まとめてお気に入りへ入れる／外す（個別メニューのお気に入りと同じ保存に書く）。
+     *  対象は選んだ実体そのもの（保存自体は名前が鍵。アプリ全体の作り） */
+    private fun bulkSetFavorite(entries: List<RomStore.RomEntry>, on: Boolean) {
+        if (entries.isEmpty()) { Toast.makeText(this, R.string.multi_none_selected, Toast.LENGTH_SHORT).show(); return }
+        for (e in entries) Library.setFavorite(lib, e.name, on)
         RecentGamesWidget.refresh(applicationContext) // お気に入りモードのウィジェットへ反映
         exitSelectionMode()
         refresh()
     }
 
     /**
-     * まとめて消す。確認は 1 回だけ（件数を出す。扱いは 1 件の削除と全く同じで、
-     * 消す処理も 1 件と同じ store.deleteRom を選んだ全部に使う）
+     * まとめて消す。確認は 1 回だけ（件数は選んだ実体の数。扱いは 1 件の削除と全く同じで、
+     * 消す処理も 1 件と同じ store.deleteRom を、選んだ実体そのものに使う。
+     * 名前で引き直すと、同名の別フォルダのゲームを取り違える・最初の 1 件しか消えないため、引き直さない）
      */
-    private fun bulkDelete(names: List<String>) {
-        if (names.isEmpty()) { Toast.makeText(this, R.string.multi_none_selected, Toast.LENGTH_SHORT).show(); return }
+    private fun bulkDelete(entries: List<RomStore.RomEntry>) {
+        if (entries.isEmpty()) { Toast.makeText(this, R.string.multi_none_selected, Toast.LENGTH_SHORT).show(); return }
         PadDialog(this)
             .setTitle(R.string.rom_delete)
-            .setMessage(getString(R.string.multi_delete_confirm, names.size))
+            .setMessage(getString(R.string.multi_delete_confirm, entries.size))
             .setPositiveButton(R.string.rom_delete) { _, _ ->
-                val all = store.listRoms()
-                for (n in names) all.firstOrNull { it.name == n }?.let { store.deleteRom(it) }
+                for (e in entries) store.deleteRom(e)
                 RecentGamesWidget.refresh(applicationContext) // ウィジェットからも消す
                 exitSelectionMode()
                 refresh()
@@ -3575,7 +3715,7 @@ class MainActivity : AppCompatActivity() {
             h.sub.text = parts.joinToString("　")
             // 複数選択の間だけ、行の頭に印の欄を出す（普段は gone で、行の並びは今までと同じ）
             h.check.visibility = if (selecting) View.VISIBLE else View.GONE
-            h.check.isChecked = rom.name in selection
+            h.check.isChecked = selKey(rom) in selection
             // 複数選択の間は、タップ（コントローラーの決定）で選択の切り替え。普段は従来どおり起動
             h.itemView.setOnClickListener { if (selecting) toggleRowSelection(rom) else launch(rom) }
             // 長押し（個別メニュー）は listLongPress が判定する。行の標準の長押しは使わない

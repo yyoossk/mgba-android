@@ -4139,7 +4139,9 @@ object LogDialog {
         }
     }
 
-    fun show(context: Context) {
+    /** ログを見る。onDismiss は、閉じたときの連絡（ゲーム中メニューから開いたとき、
+     * 閉じたらメニューを閉じて再開するために使う。ほかの画面では渡さない） */
+    fun show(context: Context, onDismiss: (() -> Unit)? = null) {
         // エミュの記録に、端末の記録（このアプリの分だけ。開発版のプロセス・Kotlin の例外も入る）を足す
         val native = runCatching { NativeLib.getLog() }.getOrDefault("")
         val sys = runCatching {
@@ -4180,6 +4182,7 @@ object LogDialog {
                         BatteryIndicator.externalHidden(a)
                         InputDisplay.externalHidden(a)
                         PokeSeedOverlay.externalHidden(a)
+                        onDismiss?.invoke()
                     }
                 }
             }
