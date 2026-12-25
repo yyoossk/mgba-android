@@ -449,6 +449,11 @@ class LibrarySecondPanel(
         val candidates = all.filter { it.displayId != mine }
         val chosen = chosenDisplayId()
         if (chosen >= 0) candidates.firstOrNull { it.displayId == chosen }?.let { return it }
+        // 今出している画面が候補に残っている間はそちらを優先する。候補の先頭は
+        // システムの優先順で決まるため、新しい画面を挿すと並びが変わり、表示先が
+        // 移る余地がある（設定で選んだ画面がある場合は上の分岐で既に決まって
+        // いるので、そちらが優先。ゲーム中のパネルの pickDisplay と同じ形）
+        if (shownDisplayId >= 0) candidates.firstOrNull { it.displayId == shownDisplayId }?.let { return it }
         return candidates.firstOrNull()
     }
 

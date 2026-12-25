@@ -101,6 +101,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var retryStep = -1                       // この起動で試している設定の番号（-1 = ふだんの設定）
     private var retryOverrides: Map<String, String> = emptyMap()
     private var hangReported = false                  // 今の止まり方はもう知らせた
+    private var hangDialogPending = false             // ハングの知らせを保留中（出せる条件が整うまで出さない）
+    private var hangPendingCause = 0                  // 保留中の知らせの材料（止まったときの値のまま出す）
+    private var hangPendingPc = 0
+    private var hangPendingAtBoot = false
     // v1.11.12：起動したときの「起動し直さないと変わらない設定」（機種・色づけ・枠など）と、その場で変えられる設定
     private var bootSig: String? = null
     private var promptedSig: String? = null
@@ -116,6 +120,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var hungNow = false                       // 止まっている（このまま閉じても続きのステートを残さない）
     private var retryOkTicks = 0
     private var retryAsked = false
+    private var retryKeepDialog: AlertDialog? = null  // 「設定を残すか」の確認（直接表示なので、表示中かどうかをここで持つ）
     private var pressLayer: PadPressLayer? = null
     /** 入力表示の重ね表示（設定 inputDisplay がオンのときだけ作る。オフでは null のまま） */
     private var inputDisplayView: InputDisplayView? = null
@@ -2017,6 +2022,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                     return@submit
                 }
                 runOnUiThread {
+                    // 反映の時点で世代が進んでいたら（停止・同じゲームの準備し直しが
+                    // 割り込んでいたら）、古い読み込み結果は差し込まずに捨てる。
+                    // companionStartedFor は準備し直しで同じ key に立て直されるため、
+                    // key の照合だけでは古い反映を止められない（裏スレッド側と同じ世代照合）
+                    if (gen != companionLoadGen) return@runOnUiThread
                     if (companionStartedFor != key) return@runOnUiThread
                     companionPack = pack
                     val view = CompanionPackView(this)
@@ -2968,8 +2978,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
      */
     private fun superviseReconnect(connected: Boolean) {
         // ほかのダイアログに割り込まないよう保留した「もう一度」の提案は、その
-        // ダイアログが閉じたあとの観測で出し直す（trackRematch の保留と同じ考え方）
-        if (rematchOfferPending && !isFinishing && relaunchIntent == null && !menuOpen && activeDialog == null) {
+        // ダイアログが閉じたあとの観測で出し直す（trackRematch の保留と同じ考え方）。
+        // 画面が表に出ていない間（裏再生中・PiP 中）も出さずに保留のままにし、
+        // 前面に戻ったあとの観測で出す（裏で出すと見えないダイアログでゲームが止まる）
+        if (rematchOfferPending && !isFinishing && relaunchIntent == null && !menuOpen && activeDialog == null &&
+            lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
             rematchOfferPending = false
             offerRematch()
         }
@@ -2984,12 +2997,15 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                     ReconnectMachine.Action.GIVE_UP -> {
                         reconnectMachine = null
                         // 割り込み型のお知らせの作法（カウントダウンと同じ）：別の
-                        // ダイアログ（メニュー等）が出ている間は出さない。offerRematch が
+                        // ダイアログ（メニュー等）が出ている間と、画面が表に出ていない
+                        // 間（裏再生中・PiP 中）は出さない。offerRematch が
                         // activeDialog を差し替えてしまうと、そのダイアログを閉じたときに
                         // closeMenu が呼ばれず、メニューが残ったままゲームが再開してしまう。
+                        // 裏で出すと、見えないダイアログのためにゲームが止まってしまう。
                         // 保留にし、上の出し直しで出す（「やめる」経由の cancelReconnect は
                         // カウントダウンの閉じ処理との並びで安全なため、歯止めはここだけに置く）
-                        if (isFinishing || relaunchIntent != null || menuOpen || activeDialog != null) {
+                        if (isFinishing || relaunchIntent != null || menuOpen || activeDialog != null ||
+                            !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
                             rematchOfferPending = true
                         } else {
                             offerRematch()
@@ -4313,11 +4329,21 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         NativeLib.loadCheats("")
     }
 
+    /** ハングの知らせを今出せないかどうか。割り込み型のお知らせの作法（btAudioTip 等と同じ）：
+     * 別のダイアログ・「設定を残すか」の確認が出ている間は重ねて出さない。この確認は直接表示で
+     * activeDialog に入らず menuOpen も立てないため、そちら側の歯止めだけでは重なりを塞げない。
+     * あわせて、画面が表に出ていない間（裏再生中・PiP 中は ticker が回り続ける）は、見えない
+     * ところで出さない（作法E：rematchOfferPending の保留と同じ）。どちらも、出せる条件が
+     * 整うまで保留し、checkHang の見張りで改めて出す */
+    private fun hangDialogBlocked(): Boolean =
+        menuOpen || activeDialog?.isShowing == true || retryKeepDialog?.isShowing == true ||
+            !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+
     private fun checkHang() {
         if (!config.bool("guardHang", true) || linked) return
         val g = NativeLib.guardPoll()
         if (g[0] == 0) {
-            if (hangReported) { hangReported = false; hungNow = false }
+            if (hangReported) { hangReported = false; hungNow = false; hangDialogPending = false }
             // 設定を変えて起動し直し、しばらく止まらずに動いた：この設定を残すか聞く
             // 割り込み型のお知らせの作法（btAudioTip 等と同じ）：別のダイアログが出ている
             // 間は重ねて出さない。この確認は showDialog の集約を通らない直接表示なので、
@@ -4327,7 +4353,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             if (retryStep >= 0 && !retryAsked && !menuOpen && activeDialog?.isShowing != true && g[3] != 0 && ++retryOkTicks >= 45) {
                 retryAsked = true
                 val label = retryLabel(retryStep)
-                PadDialog(this)
+                val d = PadDialog(this)
                     .setMessage(getString(R.string.retry_keep, label))
                     .setPositiveButton(R.string.retry_keep_yes) { _, _ ->
                         val e = config.game.edit()
@@ -4337,6 +4363,19 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                     }
                     .setNegativeButton(R.string.retry_keep_no, null)
                     .show()
+                // 直接表示で activeDialog には入らないため、表示中かどうかはここで持つ
+                // （ハングの知らせ側が、この確認に重ねて出さないための歯止めに使う）
+                retryKeepDialog = d
+                d.setOnDismissListener { if (retryKeepDialog === d) retryKeepDialog = null }
+            }
+            return
+        }
+        // 保留中の知らせの出し直し（ハングは続いている）：出せる条件が整ったら、
+        // 止まったときに控えた材料のまま出す。まだ出せなければ保留のまま次の見張りへ
+        if (hangDialogPending) {
+            if (!hangDialogBlocked()) {
+                hangDialogPending = false
+                showHangDialog(hangPendingCause, hangPendingPc, hangPendingAtBoot)
             }
             return
         }
@@ -4363,7 +4402,17 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             restartWithStep(retryStep + 1)
             return
         }
-        showHangDialog(cause, g[1], atBoot)
+        // 割り込み型のお知らせの作法：別のダイアログ・確認が出ている間と、画面が表に
+        // 出ていない間は出さずに保留する（知らせた印 hangReported は付けたままなので、
+        // 出し直しは上の保留の分岐が担う）。条件が整った見張りで改めて出す
+        if (hangDialogBlocked()) {
+            hangPendingCause = cause
+            hangPendingPc = g[1]
+            hangPendingAtBoot = atBoot
+            hangDialogPending = true
+        } else {
+            showHangDialog(cause, g[1], atBoot)
+        }
     }
 
     private fun hangCauseText(cause: Int): String = getString(when (cause) {

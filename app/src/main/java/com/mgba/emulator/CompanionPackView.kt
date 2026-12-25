@@ -9,6 +9,7 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
@@ -32,6 +33,12 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
     /** Lua の actions を呼ぶときに Activity へ渡す（書き込み可否や事前セーブは Activity 側） */
     var onCallAction: ((name: String, argsJson: String) -> String?)? = null
 
+    /** 入力欄（input 部品）のキー受け取りが要る／要らなくなったときに付け先へ知らせる。
+     * 下画面の窓は通常キー受け取り不可（FLAG_NOT_FOCUSABLE）で、そのままでは入力欄が
+     * フォーカスを持てず文字入力できない。欄に触れたときだけ true、欄を離れたら false を
+     * 知らせるので、付け先（パネル）はその間だけ窓のキー受け取りを戻すこと */
+    var onInputFocusChange: ((Boolean) -> Unit)? = null
+
     /** スクリプトへ渡す UI 状態（ページ選択・入力・ズーム等） */
     val ui = mutableMapOf<String, Any?>()
 
@@ -53,6 +60,8 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
     }
 
     fun bind(p: CompanionPack) {
+        // 中身を作り直すと入力欄も消えるため、キー受け取りを戻したままにしない
+        onInputFocusChange?.invoke(false)
         pack = p
         designW = p.screenWidth
         designH = p.screenHeight
@@ -406,10 +415,15 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
                 is JSONArray -> (0 until items.length()).map { items.get(it) }
                 else -> emptyList()
             }
-            if (arr.size != children.size) {
+            // テンプレート1項目あたりのノード数。作り直し判定は「項目数」と「子ノード総数」
+            // という単位の違う数同士で比べない（項目数が前回の子ノード総数と偶然一致する値へ
+            // 変わると作り直しが素通りし、ノードの組と項目の対応がずれるため）。
+            // 項目数×この数が子ノード総数と合うかどうかで見る
+            val template = spec.optJSONArray("children") ?: JSONArray()
+            val perItem = (0 until template.length()).count { template.optJSONObject(it) != null }
+            if (children.size != arr.size * perItem) {
                 container.removeAllViews()
                 children.clear()
-                val template = spec.optJSONArray("children") ?: JSONArray()
                 arr.forEachIndexed { index, item ->
                     for (t in 0 until template.length()) {
                         val childSpec = template.optJSONObject(t) ?: continue
@@ -420,16 +434,14 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
                         addChildView(child)
                     }
                 }
-            } else {
+            } else if (perItem > 0) {
+                // 作り直さない場合は、ノードの組（perItem 個）ごとに同じ項目を割り当て直す
                 var ci = 0
-                val perItem = children.size / maxOf(1, arr.size)
                 arr.forEachIndexed { index, item ->
                     for (k in 0 until perItem) {
-                        if (ci < children.size) {
-                            children[ci].itemCtx = item
-                            children[ci].itemIndex = index
-                            ci++
-                        }
+                        children[ci].itemCtx = item
+                        children[ci].itemIndex = index
+                        ci++
                     }
                 }
             }
@@ -445,6 +457,21 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
 
         private fun setupInput() {
             val et = view as EditText
+            // 下画面の窓はキー受け取り不可が既定で、欄はフォーカスを持てない。
+            // 欄に触れた時点で付け先へ知らせて受け取りを戻してもらい（タッチ自体は
+            // 受け取りと無関係に届く）、既定のタッチ処理でフォーカス取得へ進ませる。
+            // 離れたときは戻してもらうが、別の入力欄へ移っただけなら戻さない
+            et.setOnTouchListener { _, ev ->
+                if (ev.action == MotionEvent.ACTION_DOWN) onInputFocusChange?.invoke(true)
+                false
+            }
+            et.setOnFocusChangeListener { _, hasFocus ->
+                if (!hasFocus) {
+                    // フォーカスの移り先が確定してから、この View 内にフォーカスが
+                    // 残っているかで判断する（残っていれば受け取りは戻さない）
+                    post { if (findFocus() == null) onInputFocusChange?.invoke(false) }
+                }
+            }
             et.addTextChangedListener(object : TextWatcher {
                 override fun afterTextChanged(s: Editable?) {
                     if (!applying) ui[inputKey()] = s?.toString() ?: ""

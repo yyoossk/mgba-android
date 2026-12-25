@@ -273,6 +273,9 @@ class SecondScreenPanel(
             presentation?.syncPageWithState()
             return
         }
+        // 作り直しで前の表示を閉じる場合は、その有無を控えておく
+        // （生成・表示に失敗した経路でも「表示先が無くなった」を知らせるため）
+        val wasShown = presentation != null
         dismiss()
         shownDisplayId = d.displayId
         shownConfig = cfg
@@ -294,6 +297,13 @@ class SecondScreenPanel(
         }.getOrElse {
             shownDisplayId = -1
             shownConfig = null
+            // 生成に失敗した経路でも、前の表示があった場合は通常経路（出す画面が
+            // 無くなった場合）と同じく「表示先が無くなった」を1回だけ知らせる。
+            // 知らせないと、表示先が無いままコンパニオン機構が動き続ける
+            if (wasShown && !displayGone) {
+                displayGone = true
+                links.onDisplayGone()
+            }
             return
         }
         presentation = created
@@ -303,6 +313,11 @@ class SecondScreenPanel(
             if (presentation === created) presentation = null
             shownDisplayId = -1
             shownConfig = null
+            // 表示に失敗した経路でも、前の表示があった場合は同じく1回だけ知らせる
+            if (wasShown && !displayGone) {
+                displayGone = true
+                links.onDisplayGone()
+            }
         }
         // 画面が無くなっていた間の後に再び出せたら、画面側へ知らせる
         // （止めてあったコンパニオン機構を準備し直せるように）
@@ -527,7 +542,10 @@ private class PanelPresentation(
         handler.removeCallbacks(ticker)
         handler.removeCallbacks(pageSyncRunnable)
         handler.removeCallbacks(companionTicker)
-        // パックの View は画面側の持ち物なので、閉じる前に外して返す
+        // パックの View は画面側の持ち物なので、閉じる前に外して返す。
+        // 入力欄のためにキー受け取りを戻していた場合は、既定（受け取り不可）へ戻す
+        (attachedPackView as? CompanionPackView)?.onInputFocusChange = null
+        window?.setPanelKeyFocusable(false)
         attachedPackView?.let { v -> (v.parent as? ViewGroup)?.removeView(v) }
         attachedPackView = null
         attachedDaisyView?.let { v -> (v.parent as? ViewGroup)?.removeView(v) }
@@ -1086,6 +1104,9 @@ private class PanelPresentation(
         val holderC = companionHolder ?: return
         handler.removeCallbacks(companionTicker)
         companionMapImage = null
+        // 外すパックの入力欄の受け口は解き、キー受け取りを戻していた場合は既定へ戻す
+        (attachedPackView as? CompanionPackView)?.onInputFocusChange = null
+        window?.setPanelKeyFocusable(false)
         attachedPackView?.let { v -> (v.parent as? ViewGroup)?.removeView(v) }
         attachedPackView = null
         attachedDaisyView?.let { v -> (v.parent as? ViewGroup)?.removeView(v) }
@@ -1124,6 +1145,11 @@ private class PanelPresentation(
                 if (pv != null) {
                     (pv.parent as? ViewGroup)?.removeView(pv)
                     attachedPackView = pv
+                    // パックの入力欄（input 部品）に触れた間だけ、この窓のキー受け取りを
+                    // 戻す（一覧側パネルのメモ入力と同じ仕組み）。欄を離れたら既定へ戻す
+                    (pv as? CompanionPackView)?.onInputFocusChange = { focusable ->
+                        window?.setPanelKeyFocusable(focusable)
+                    }
                     holderC.addView(pv, fullParams)
                 } else {
                     holderC.addView(unavailableText(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))

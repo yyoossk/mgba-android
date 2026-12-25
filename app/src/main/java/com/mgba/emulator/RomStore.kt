@@ -288,6 +288,21 @@ class RomStore(private val context: Context) {
     }
 
     /**
+     * チート全体のオン・オフを、保存ファイル（"roms"）から直接読む。棚（:cart3d
+     * プロセス）の下画面パネルが使う。切り替えは本体プロセスのチート画面
+     * （CheatsActivity）でも行われるため、このプロセスが保持した "roms" の
+     * 写しは切り替え前のままになる（freshMemo と同じ理由）。ファイルから
+     * 読み直せば、その時点の最新の値が読める。ファイルが読めないときだけ
+     * 通常の読み取りに倒す。ファイルが読めたのにキーが無いのは「記録なし＝
+     * オン」が正しい答えなので、その場合はオンを返す（古い写しへ倒すと、
+     * オンに戻したのにオフ表示のままになってしまう）
+     */
+    fun freshCheatsMaster(name: String): Boolean {
+        val snap = FreshPrefs.snapshot(context, "roms") ?: return cheatsMaster(name)
+        return snap["cheatmaster:$name"] as? Boolean ?: true
+    }
+
+    /**
      * チートのピン留め（上に固定する組の鍵の集合。鍵は CheatFile.pinKey＝コードから作る）。
      * チートファイルには書かず、ここにだけ置く（書き出し・取り込み直しに影響しない）
      */

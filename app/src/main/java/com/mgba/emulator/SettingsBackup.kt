@@ -238,12 +238,22 @@ object SettingsBackup {
     /**
      * 検証済みのバックアップを適用する。先に今の設定の保険コピーを取る。
      * 資格情報のキーは、ファイルに入っていないので今の値を残す。
+     * 固定ストアは、ファイルに無いものも空に戻す（頭書きの仕様どおり。
+     * 旧版のバックアップには folder_sync / sync_extra が入っていない）。
+     * ゲームごとの保存場所は、ファイルに無いものには触らない。
      * 全ての保存場所へ書けたときだけ true。
      */
     fun apply(context: Context, parsed: Parsed): Boolean {
         runCatching { safetyFile(context).writeText(buildText(context)) }
         var ok = true
-        for ((name, entries) in parsed.stores) {
+        // 適用対象：固定ストアはファイルに無ければ空の対象として加える
+        // （下のループで消して書き直すため、空の対象＝空に戻すになる。
+        // 除外キーはループ内の keep で今の値が残る）。ゲームごとの保存場所は
+        // ファイルにあるものだけが対象で、無いものは従来どおり触らない。
+        val targets = LinkedHashMap<String, Map<String, Entry>>()
+        for (name in FIXED_STORES) targets[name] = parsed.stores[name] ?: emptyMap()
+        for ((name, entries) in parsed.stores) if (name !in targets) targets[name] = entries
+        for ((name, entries) in targets) {
             val p = prefsFor(context, name)
             // 除外キーは今の値を残す。ファイル側に同じキーが入っていても書かない
             // （古いバックアップに混ざった資格情報を、復元で持ち込まないため）

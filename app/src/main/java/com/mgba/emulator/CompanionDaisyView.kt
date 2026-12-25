@@ -42,6 +42,11 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
         Thread(r, "daisy-actions").apply { isDaemon = true }
     }
     @Volatile private var actionBusy = false
+    /** shutdown() 済みか（閉じた executor へ渡さないための門番） */
+    @Volatile private var stopped = false
+    /** そらをとぶの2段目の予約（停止時に取り消すため控えを持つ） */
+    private var pendingFlyFinish: Runnable? = null
+    private var pendingGbFlyFinish: Runnable? = null
     private var statusText: String? = null
     private val uiHandler = Handler(Looper.getMainLooper())
     private val calls = DaisyCalls()
@@ -119,8 +124,21 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
 
     /** この View を破棄するときに呼ぶ（画面側が使い終わったとき）。裏の実行スレッドも止める */
     fun shutdown() {
+        stopped = true
+        // そらをとぶの2段目の予約は取り消す（閉じた executor へ execute すると
+        // RejectedExecutionException がメインスレッドへ投げられて落ちるため）
+        pendingFlyFinish?.let { uiHandler.removeCallbacks(it) }
+        pendingFlyFinish = null
+        pendingGbFlyFinish?.let { uiHandler.removeCallbacks(it) }
+        pendingGbFlyFinish = null
         stopBattleTicker()
         runCatching { actionExecutor.shutdownNow() }
+    }
+
+    /** 専用スレッドへ渡す。停止済み・受け付け終了のときは false を返し、例外は投げない */
+    private fun submitAction(task: () -> Unit): Boolean {
+        if (stopped) return false
+        return runCatching { actionExecutor.execute { task() } }.isSuccess
     }
 
     // ---- アクション実行の土台 ----
@@ -133,7 +151,7 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
     private fun runAction(block: (DaisyCalls) -> String?) {
         if (actionBusy) return
         actionBusy = true
-        actionExecutor.execute {
+        val accepted = submitAction {
             var msg: String? = null
             NativeLib.companionDaisyActionBegin()
             try {
@@ -147,6 +165,8 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
                 refresh()
             }
         }
+        // 停止済みなどで渡せなかったときは、実行中扱いのまま残さない
+        if (!accepted) actionBusy = false
     }
 
     /** アクション候補（原本の候補順そのまま）。 */
@@ -174,7 +194,7 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
         }
         supportComputing = true
         actionBusy = true
-        actionExecutor.execute {
+        val accepted = submitAction {
             var support: DaisyFieldSupport? = null
             NativeLib.companionDaisyActionBegin()
             try {
@@ -192,6 +212,10 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
                 fieldSupportDone = true
                 refresh()
             }
+        }
+        if (!accepted) {
+            actionBusy = false
+            supportComputing = false
         }
     }
 
@@ -445,7 +469,7 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
         ) return
         if (d.gen != 3 && cfg.optLong("topMenuItemY", 0) == 0L && cfg.optLong("menu2D", 0) == 0L) return
         battleTickerOn = true
-        actionExecutor.execute {
+        val accepted = submitAction {
             while (battleTickerOn) {
                 val controller = ensureBattleController() ?: break
                 NativeLib.companionDaisyActionBegin()
@@ -469,6 +493,7 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
                 }
             }
         }
+        if (!accepted) battleTickerOn = false
     }
 
     private fun stopBattleTicker() {
@@ -727,7 +752,7 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
         val support = fieldSupport ?: return
         flyComputing = true
         actionBusy = true
-        actionExecutor.execute {
+        val accepted = submitAction {
             var result: DaisyFlyTargets? = null
             NativeLib.companionDaisyActionBegin()
             try {
@@ -742,6 +767,10 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
                 refresh()
             }
         }
+        if (!accepted) {
+            actionBusy = false
+            flyComputing = false
+        }
     }
 
     private fun startFly(mapsec: Int, targets: DaisyFlyTargets) {
@@ -750,8 +779,11 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
         runAction { g ->
             val r = daisyFlyStart(fns, mapsec, targets, inBattleNow(), g)
             if (r != DaisyFlyResult.OK) return@runAction flyResultText(r)
-            // フェードが進んでから着地側の仕上げを別の範囲で行う（原本の2段構え）
-            uiHandler.postDelayed({
+            // フェードが進んでから着地側の仕上げを別の範囲で行う（原本の2段構え）。
+            // 予約は控えを持ち、停止時に取り消す（発火が停止後になると閉じた
+            // executor への execute で落ちるため。runAction 側でも門番が効く）
+            val finish = Runnable {
+                pendingFlyFinish = null
                 runAction { g2 ->
                     val cfg = daisy?.configForView()
                     val leftField = cfg != null &&
@@ -763,7 +795,9 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
                     flyCache = null
                     null
                 }
-            }, 650)
+            }
+            pendingFlyFinish = finish
+            uiHandler.postDelayed(finish, 650)
             if (ja) "そらをとぶ！" else "Fly!"
         }
     }
@@ -772,7 +806,7 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
         if (flyComputing || actionBusy) return
         flyComputing = true
         actionBusy = true
-        actionExecutor.execute {
+        val accepted = submitAction {
             var result: DaisyFlyTargets? = null
             NativeLib.companionDaisyActionBegin()
             try {
@@ -787,20 +821,28 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
                 refresh()
             }
         }
+        if (!accepted) {
+            actionBusy = false
+            flyComputing = false
+        }
     }
 
     private fun startGbFly(gb: DaisyGbField, mapsec: Int, targets: DaisyFlyTargets) {
         runAction { g ->
             val r = gb.fly(mapsec, targets, g)
             if (r != DaisyFlyResult.OK) return@runAction flyResultText(r)
-            // 書き込みがゲームに届いたかを少し置いてから確認する（原本の2段構え）
-            uiHandler.postDelayed({
+            // 書き込みがゲームに届いたかを少し置いてから確認する（原本の2段構え）。
+            // 予約は控えを持ち、停止時に取り消す（第3世代側と同じ）
+            val finish = Runnable {
+                pendingGbFlyFinish = null
                 runAction { g2 ->
                     val ok = gb.taken(g2)
                     gbFlyCache = null
                     if (ok) null else flyResultText(DaisyFlyResult.FAILED)
                 }
-            }, 450)
+            }
+            pendingGbFlyFinish = finish
+            uiHandler.postDelayed(finish, 450)
             if (ja) "そらをとぶ！" else "Fly!"
         }
     }

@@ -332,6 +332,18 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         )
     }
 
+    /**
+     * 「roms」保存（メモ・表示名・チート全体・ピン留め）を、保存ファイルから
+     * このプロセスの写しへ読み直す。メモと表示名の編集・チート全体の切り替え・
+     * ピン留めの保存は本体プロセスの個別メニューとチート画面でも行われるため、
+     * 棚側パネルが写しのまま書き出すと、本体プロセスでの変更がファイル上で
+     * 巻き戻る。棚側パネルが「roms」へ書く前にこれを挟む（ゲームごとの保存の
+     * refreshGamePrefsFromFile と同じ考え方で、対象は保存ごと）
+     */
+    private fun refreshRomsStoreFromFile() {
+        syncStoreCopyFromFile("roms", getSharedPreferences("roms", Context.MODE_PRIVATE))
+    }
+
     override fun onResume() {
         super.onResume()
         // 本体プロセスが書いた並び順・お気に入り・所属・表紙を、このプロセスの
@@ -482,6 +494,10 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                     searchFilters = { cartPanelSearchFilters() },
                     onSearchFilter = { id -> fragment?.command("filter:$id") },
                     onMemoSave = { e, text ->
+                        // 書く前に保存ファイルから読み直し、本体プロセスの個別
+                        // メニューでの変更（メモ・表示名・チート全体・ピン留め）を
+                        // 古い写しで巻き戻さない
+                        refreshRomsStoreFromFile()
                         store.setMemo(e.name, text)
                         libraryPanel?.refreshContent()
                     },
@@ -561,7 +577,11 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                     },
                     onUnhide = { e -> finishUnhide(e.name) },
                     cheats = { e -> CheatFile.load(store.cheatFile(e.name)) },
-                    cheatsMaster = { e -> store.cheatsMaster(e.name) },
+                    // チート全体の表示は保存ファイルから読み直す。切り替えは
+                    // 本体プロセスのチート画面でも行われるため、このプロセスの
+                    // 写しでは切り替え前のままになる（RomStore.freshCheatsMaster
+                    // の説明を参照）
+                    cheatsMaster = { e -> store.freshCheatsMaster(e.name) },
                     onCheatToggle = { e, index, on ->
                         val list = CheatFile.load(store.cheatFile(e.name))
                         if (index in list.indices) {
@@ -571,6 +591,8 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                         libraryPanel?.refreshContent()
                     },
                     onCheatMaster = { e, on ->
+                        // 書く前に保存ファイルから読み直す（メモ保存と同じ理由）
+                        refreshRomsStoreFromFile()
                         store.setCheatsMaster(e.name, on)
                         libraryPanel?.refreshContent()
                     },
@@ -625,6 +647,8 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                         }
                     },
                     onRename = { e, text ->
+                        // 書く前に保存ファイルから読み直す（メモ保存と同じ理由）
+                        refreshRomsStoreFromFile()
                         store.setTitle(e.name, text)
                         // 棚の表示名もその場で合わせる（お気に入りの ★ は今の状態で付け直す）
                         games = games.map { g ->

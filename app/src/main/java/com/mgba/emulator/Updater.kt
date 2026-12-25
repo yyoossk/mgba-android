@@ -334,9 +334,18 @@ object Updater {
         if (!f.exists()) { updLog(a, "ready n=$n host=$host skip=file-missing"); return }
         if (!hasCertificateMaterial(f)) {
             // 残っていたファイルの中身が壊れている（証明書の材料が無い）：
-            // 知らせずに消し、「用意できた」記録も戻す（checkIfDue 側と同じ扱い）
+            // 知らせずに消し、「用意できた」記録も戻す（checkIfDue 側と同じ扱い）。
+            // 棚プロセスから書くときは stampChecked と同じ手当て：書く前に
+            // ファイルから読み直し、棚の古い写し全体の書き出しで本体側の
+            // 全体設定を巻き戻さない。本体プロセスでは従来どおり
             runCatching { f.delete() }
-            p.edit().remove("updateReady").remove("updateNotes").remove("updateVersion").apply()
+            val e = p.edit().remove("updateReady").remove("updateNotes").remove("updateVersion")
+            if (inShelfProcess()) {
+                syncGlobalPrefsFromFile(a)
+                e.commit()
+            } else {
+                e.apply()
+            }
             updLog(a, "ready n=$n host=$host skip=cert-missing-cleared")
             return
         }
@@ -358,7 +367,16 @@ object Updater {
     private fun stampReadyOffered(c: Context, n: Int) {
         offeredReady = n
         readyStampInit = true
-        prefs(c).edit().putInt("updateReadyOffered", n).apply()
+        // 棚プロセスから書くときは stampChecked と同じ手当て：書く前に
+        // ファイルから読み直し、棚の古い写し全体の書き出しで本体側の
+        // 全体設定を巻き戻さない。本体プロセスでは従来どおり
+        val e = prefs(c).edit().putInt("updateReadyOffered", n)
+        if (inShelfProcess()) {
+            syncGlobalPrefsFromFile(c)
+            e.commit()
+        } else {
+            e.apply()
+        }
     }
 
     /** 棚（CartMenuActivity、別プロセス）が前面に戻ったときの出し直し入口。
@@ -647,7 +665,16 @@ object Updater {
         val p = prefs(c)
         val ready = p.getInt("updateReady", 0)
         if (ready in 1..buildNumber || !keepReady) {
-            p.edit().remove("updateReady").remove("updateNotes").remove("updateVersion").apply()
+            // 棚プロセスから書くときは stampChecked と同じ手当て：書く前に
+            // ファイルから読み直し、棚の古い写し全体の書き出しで本体側の
+            // 全体設定を巻き戻さない。本体プロセスでは従来どおり
+            val e = p.edit().remove("updateReady").remove("updateNotes").remove("updateVersion")
+            if (inShelfProcess()) {
+                syncGlobalPrefsFromFile(c)
+                e.commit()
+            } else {
+                e.apply()
+            }
         }
         val keep = HashSet<Int>()
         if (keepLatest > buildNumber) keep += keepLatest
@@ -788,6 +815,20 @@ object Updater {
      *  書き出しで本体側の全体設定を巻き戻さない。本体プロセスでは従来どおり */
     private fun stampChecked(c: Context) {
         val e = prefs(c).edit().putLong("updateCheckedAt", System.currentTimeMillis())
+        if (inShelfProcess()) {
+            syncGlobalPrefsFromFile(c)
+            e.commit()
+        } else {
+            e.apply()
+        }
+    }
+
+    /** 「この版は飛ばす」の記録（updateSkip）。棚の更新ダイアログから
+     *  書くときは stampChecked と同じ手当て：書く前にファイルから
+     *  読み直し、棚の古い写し全体の書き出しで本体側の全体設定を
+     *  巻き戻さない。本体プロセスでは従来どおり */
+    private fun stampSkipped(c: Context, n: Int) {
+        val e = prefs(c).edit().putInt("updateSkip", n)
         if (inShelfProcess()) {
             syncGlobalPrefsFromFile(c)
             e.commit()
@@ -944,7 +985,7 @@ object Updater {
             .setTitle(R.string.update_title)
             .setMessage(message(activity, rel.version, rel.size, if (showNotes) rel.notes else ""))
             .setPositiveButton(R.string.update_install) { _, _ -> downloadWithProgress(activity, rel) }
-            .setNeutralButton(R.string.update_skip) { _, _ -> prefs(activity).edit().putInt("updateSkip", rel.number).apply() }
+            .setNeutralButton(R.string.update_skip) { _, _ -> stampSkipped(activity, rel.number) }
             .setNegativeButton(R.string.update_later, null)
             .show()
     }
@@ -961,7 +1002,7 @@ object Updater {
             .setTitle(R.string.update_ready_title)
             .setMessage(message(activity, version, f.length(), ""))
             .setPositiveButton(R.string.update_install) { _, _ -> install(activity, f) }
-            .setNeutralButton(R.string.update_skip) { _, _ -> prefs(activity).edit().putInt("updateSkip", n).apply() }
+            .setNeutralButton(R.string.update_skip) { _, _ -> stampSkipped(activity, n) }
             .setNegativeButton(R.string.update_later, null)
             .show()
     }

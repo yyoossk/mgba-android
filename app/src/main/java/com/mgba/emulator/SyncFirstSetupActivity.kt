@@ -22,6 +22,9 @@ import androidx.appcompat.app.AppCompatActivity
  * 閉じ、開いた側（SyncUi）に続き（最初の同期）を任せる。戻る等で
  * OK 以外で閉じた場合は、保存も承認もせず、同期は始まらない
  * （その同期先は初回のまま残り、次の機会にまたこのページが開く）。
+ * 画面の作り直し（回転等）では、保存前のチェックの切り替えを
+ * onSaveInstanceState で引き継ぐ（チェックはコードから作り ID を
+ * 持たないため、自動の状態保存では残らない）。
  * 初回かどうかの判定そのものは SyncFirstSetup が持つ。
  */
 class SyncFirstSetupActivity : AppCompatActivity() {
@@ -63,6 +66,13 @@ class SyncFirstSetupActivity : AppCompatActivity() {
                 topMargin = pad / 2
             })
         }
+        // 作り直しのときは、保存済みの値ではなく作り直す前の切り替えを引き継ぐ
+        val savedChecks = savedInstanceState?.getBooleanArray(STATE_CHECKS)
+        if (savedChecks != null) {
+            for (i in checks.indices) {
+                if (i < savedChecks.size) checks[i].isChecked = savedChecks[i]
+            }
+        }
 
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(ScrollView(this).apply {
@@ -75,6 +85,12 @@ class SyncFirstSetupActivity : AppCompatActivity() {
             setMargins(pad, pad / 2, pad, pad)
         })
         setContentView(root)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // 作り直し（回転等）でも保存前のチェックの切り替えを引き継ぐ
+        outState.putBooleanArray(STATE_CHECKS, BooleanArray(checks.size) { checks[it].isChecked })
     }
 
     /** OK：選択を保存し、承認済みにして、続き（最初の同期）を SyncUi に任せて閉じる */
@@ -108,6 +124,7 @@ class SyncFirstSetupActivity : AppCompatActivity() {
 
     companion object {
         private const val EXTRA_BACKEND = "backend"
+        private const val STATE_CHECKS = "checks"
 
         fun intent(context: Context, backend: String): Intent =
             Intent(context, SyncFirstSetupActivity::class.java).putExtra(EXTRA_BACKEND, backend)
