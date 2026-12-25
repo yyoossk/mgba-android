@@ -479,7 +479,9 @@ object Library {
     fun setCollectionManualOrder(p: SharedPreferences, id: String, names: List<String>) {
         val arr = org.json.JSONArray()
         for (n in names) arr.put(n)
-        p.edit().putString(collectionOrderKey(id), arr.toString()).apply()
+        // ほかの並びの保存（setManualOrder・setFavoritesOrder）と同じく commit() で
+        // ファイルまで同期させる（保存直後にプロセスが終わっても記録が残るように）
+        p.edit().putString(collectionOrderKey(id), arr.toString()).commit()
     }
 
     /**

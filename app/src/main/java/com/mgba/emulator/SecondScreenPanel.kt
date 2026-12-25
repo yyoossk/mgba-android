@@ -166,6 +166,8 @@ class SecondScreenPanel(
     private val initialPage: () -> Int,
     /** ページが変わったときの記録 */
     private val onPageChange: (Int) -> Unit,
+    /** パネルの操作を受け付けない状態か（ゲーム中のメニュー・前面でない間。画面側の門番） */
+    private val panelBlocked: () -> Boolean,
 ) : DisplayManager.DisplayListener {
     private val dm = activity.getSystemService(DisplayManager::class.java)
     private var presentation: PanelPresentation? = null
@@ -176,6 +178,10 @@ class SecondScreenPanel(
     var locked = false
     /** コンパニオン表示の状態："map" / "pack" / null（この起動の間だけ） */
     var companionMode: String? = null
+    /** コンパニオン選択肢のページを出しているか（パネルを作り直しても引き継ぐ。ページ・ロックと同じ） */
+    var chooserShown = false
+    /** 表示中のページのスクロール位置（パネルを作り直しても引き継ぐ） */
+    var pageScrollY = 0
 
     fun start() {
         dm?.registerDisplayListener(this, Handler(Looper.getMainLooper()))
@@ -201,6 +207,9 @@ class SecondScreenPanel(
         links.onCompanionMode(kind)
         presentation?.refreshCompanion()
     }
+
+    /** 押下中のパネル操作を全部離す（画面が前面を離れたときに画面側から呼ばれる） */
+    fun releaseHeldInputs() { presentation?.releaseHeldInputs() }
 
     /** コンパニオン表示を閉じて通常のパネルへ戻す（上の画面のゲーム中のメニューから呼ばれる） */
     fun closeCompanion() {
@@ -237,7 +246,12 @@ class SecondScreenPanel(
             dismiss()
             return
         }
-        if (shownDisplayId == d.displayId && shownConfig == cfg) return
+        if (shownDisplayId == d.displayId && shownConfig == cfg) {
+            // パネル自体は作り直さないが、開いているページの表示は実状態に合わせ直す
+            // （上の画面で変えた内容が、パネルを開いたままでは古いままになるため）
+            presentation?.syncPageWithState()
+            return
+        }
         dismiss()
         shownDisplayId = d.displayId
         shownConfig = cfg
@@ -250,6 +264,11 @@ class SecondScreenPanel(
                 setLocked = { locked = it },
                 getCompanionMode = { companionMode },
                 setCompanionMode = { m -> companionMode = m },
+                isBlocked = panelBlocked,
+                getChooserShown = { chooserShown },
+                setChooserShown = { chooserShown = it },
+                getScrollY = { pageScrollY },
+                setScrollY = { pageScrollY = it },
             )
         }.getOrElse {
             shownDisplayId = -1
@@ -289,6 +308,12 @@ private class PanelPresentation(
     private val setLocked: (Boolean) -> Unit,
     private val getCompanionMode: () -> String?,
     private val setCompanionMode: (String?) -> Unit,
+    /** パネルの操作を受け付けない状態か（ゲーム中のメニュー・前面でない間。画面側の門番） */
+    private val isBlocked: () -> Boolean,
+    private val getChooserShown: () -> Boolean,
+    private val setChooserShown: (Boolean) -> Unit,
+    private val getScrollY: () -> Int,
+    private val setScrollY: (Int) -> Unit,
 ) : Presentation(context, display) {
     private val handler = Handler(Looper.getMainLooper())
     private val longMs = ViewConfiguration.getLongPressTimeout().toLong()
@@ -302,8 +327,10 @@ private class PanelPresentation(
     private var companionBtn: Button? = null
     /** 状態表示の帯（コンパニオンの全画面表示中は隠す） */
     private var statusBar: View? = null
-    /** コンパニオンの選択肢のページを出しているか */
-    private var chooserShown = false
+    /** コンパニオンの選択肢のページを出しているか（実体は外側で持つ。パネルを作り直しても引き継がれる） */
+    private var chooserShown: Boolean
+        get() = getChooserShown()
+        set(v) = setChooserShown(v)
     /** いま表示しているページ（同じページの作り直しか、ページの切り替えかを見分けるため） */
     private var shownPage = -1
     private var tabScroll: HorizontalScrollView? = null
@@ -339,10 +366,31 @@ private class PanelPresentation(
     private var battCharging = false
     /** スロット画像の控え（パス → 更新時刻と読み込み済み画像）。ページを作り直すたびの読み直しを避ける */
     private val thumbCache = HashMap<String, Pair<Long, android.graphics.Bitmap>>()
-    /** いま押し続けている操作（ロックしたときに離すため） */
-    private val pressedActions = HashSet<KeyMap.Action>()
+    /** いま押し続けている操作と、その操作を押しているボタンの数（ロックしたときに離すため）。
+     * 同じ操作が 2 つのボタンに割り当たることがある（タップと長押し、長押しどうし）ため、
+     * 操作単位の有無ではなく数で管理する：最後のボタンが離れたときだけ「離した」を送る */
+    private val pressedActions = HashMap<KeyMap.Action, Int>()
     /** 長押し判定待ちの処理（閉じるときに取り消すため） */
     private val pendingLongs = HashSet<Runnable>()
+    /** ロックが付いた回数（押下の途中でロックが付いたかを見分けるため） */
+    private var lockEpoch = 0
+
+    /** 操作を受け付けない状態か（ロック中、または画面側の門番が閉じている間） */
+    private fun opBlocked(): Boolean = isLocked() || isBlocked()
+    /** 表示中のページの材料（スロット・チート・クイック設定の実状態）の指紋。
+     * ページは作った時点の写しで組み立てるため、上の画面で内容が変わっても
+     * 作り直すまでは古いままになる。作った時点の指紋と実状態の指紋が食い違えば
+     * 開いたまま作り直して合わせる（作り直しでは見ている位置を引き継ぐ） */
+    private var shownPageSig: String? = null
+    /** ページの合わせ直しを予約済みか（重ねて予約しないため） */
+    private var pageSyncQueued = false
+    /** 開いているページの材料を定期的に実状態と照らす処理（対象ページ以外では何もしない） */
+    private val pageSyncRunnable = object : Runnable {
+        override fun run() {
+            syncPageWithState()
+            handler.postDelayed(this, 2_000)
+        }
+    }
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -442,6 +490,7 @@ private class PanelPresentation(
         readBattery(null)
         runCatching { context.registerReceiver(battReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }
         handler.post(ticker)
+        handler.postDelayed(pageSyncRunnable, 2_000)
         applyLock()
         resetDimTimer()
     }
@@ -449,6 +498,7 @@ private class PanelPresentation(
     override fun onStop() {
         runCatching { context.unregisterReceiver(battReceiver) }
         handler.removeCallbacks(ticker)
+        handler.removeCallbacks(pageSyncRunnable)
         handler.removeCallbacks(companionTicker)
         // パックの View は画面側の持ち物なので、閉じる前に外して返す
         attachedPackView?.let { v -> (v.parent as? ViewGroup)?.removeView(v) }
@@ -456,12 +506,13 @@ private class PanelPresentation(
         attachedDaisyView?.let { v -> (v.parent as? ViewGroup)?.removeView(v) }
         attachedDaisyView = null
         handler.removeCallbacks(dimRunnable)
+        // 作り直しに備え、いま見ている位置を外側へ残す（ページ番号・ロック・選択肢ページと同じ扱い）
+        (pageHolder?.getChildAt(0) as? ScrollView)?.let { setScrollY(it.scrollY) }
         // 長押し判定待ちは取り消す（閉じた後に長押し側の操作が入りっぱなしになるのを防ぐ）
         for (r in pendingLongs.toList()) handler.removeCallbacks(r)
         pendingLongs.clear()
         // 押し続けている操作は全部離す（ロック時と同じ。閉じた後に巻き戻し・押している間ターボ等が効き続けないように）
-        for (act in pressedActions.toList()) links.onAction(act, false, false)
-        pressedActions.clear()
+        releaseAllActions()
         padView?.let {
             it.releaseAll()
             links.padGone()
@@ -512,9 +563,11 @@ private class PanelPresentation(
         // ロックの付け外しは、タップでも長押しでもできる。
         // 長押しは true を返して消費されるので、1 回の操作で 2 回切り替わることはない
         val toggleLock = {
-            val now = !isLocked()
-            setLocked(now)
-            applyLock()
+            if (!isBlocked()) {
+                val now = !isLocked()
+                setLocked(now)
+                applyLock()
+            }
         }
         b.setOnClickListener { toggleLock() }
         b.setOnLongClickListener { toggleLock(); true }
@@ -570,7 +623,7 @@ private class PanelPresentation(
                 text = context.getString(res)
                 styleTab(this, false)
                 setOnClickListener {
-                    if (!isLocked()) {
+                    if (!opBlocked()) {
                         // タブでページへ移るときはコンパニオン表示を閉じる
                         if (getCompanionMode() != null) {
                             setCompanionMode(null)
@@ -589,7 +642,7 @@ private class PanelPresentation(
                 text = context.getString(R.string.panel_companion_tab)
                 styleTab(this, false)
                 setOnClickListener {
-                    if (!isLocked()) {
+                    if (!opBlocked()) {
                         // 項目で移るときはコンパニオン表示を閉じる（タブと同じ）
                         if (getCompanionMode() != null) {
                             setCompanionMode(null)
@@ -641,7 +694,8 @@ private class PanelPresentation(
         dimOverlay = dim
         rootF.addView(dim, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(rootF)
-        showPage(getPage())
+        // コンパニオン選択肢のページを開いたまま作り直されたときは、そのページから出す
+        if (chooserShown && cfg.companionChoices.isNotEmpty()) showCompanionChooser() else showPage(getPage())
         applyCompanionMode()
     }
 
@@ -689,9 +743,13 @@ private class PanelPresentation(
         for (b in tabBtns) b.alpha = a
         companionBtn?.alpha = a
         if (locked) {
+            // 長押し判定待ちは取り消し、押下の世代を進める（ロックを挟んだ押下が、
+            // 離したときにタップや長押しとして発火しないように）
+            lockEpoch++
+            for (r in pendingLongs.toList()) handler.removeCallbacks(r)
+            pendingLongs.clear()
             // 押し続けている操作は全部離す（ロック中に効き続けないように）
-            for (act in pressedActions.toList()) links.onAction(act, false, false)
-            pressedActions.clear()
+            releaseAllActions()
             padView?.releaseAll()
         }
     }
@@ -767,7 +825,12 @@ private class PanelPresentation(
         // いま見ている位置を引き継ぐ。新しい ScrollView は常に一番上から始まるため、
         // 引き継がないとタップするたびに表示位置が一番上に戻ってしまう。
         // ページの切り替えでは引き継がない（切り替えた先は一番上から出す）
-        val keepY = if (p == shownPage) (holder.getChildAt(0) as? ScrollView)?.scrollY ?: 0 else 0
+        val keepY = when {
+            p == shownPage -> (holder.getChildAt(0) as? ScrollView)?.scrollY ?: 0
+            // パネル自体の作り直し直後は、外側に残した位置を引き継ぐ
+            shownPage == -1 -> getScrollY()
+            else -> 0
+        }
         holder.removeAllViews()
         brightBar = null
         volBar = null
@@ -787,6 +850,7 @@ private class PanelPresentation(
         if (view is ScrollView) lp.height = ViewGroup.LayoutParams.MATCH_PARENT
         holder.addView(view, lp)
         shownPage = p
+        shownPageSig = pageSignature(p)
         if (keepY > 0 && view is ScrollView) {
             // 配置が済んでからでないと scrollTo が効かない（中身の高さで頭打ちになる）ため、
             // 最初のレイアウトが終わった時点で 1 回だけ戻す
@@ -796,6 +860,45 @@ private class PanelPresentation(
                     view.scrollTo(0, keepY)
                 }
             })
+        }
+    }
+
+    /**
+     * ページの材料の指紋（ページを組み立てる材料そのものから作る）。
+     * 材料が実状態で変わりうるページ（ステート・チート・クイック設定）だけが対象で、
+     * それ以外（クイック操作は出し方の設定、情報は定期表示で合わせ直す）は null。
+     */
+    private fun pageSignature(p: Int): String? = when (p) {
+        1 -> links.slots().joinToString("\u0001") { s ->
+            "${s.slot}|${s.exists}|${s.name}|${s.locked}|${s.modified}|${s.thumbPath}"
+        }
+        2 -> buildString {
+            append(links.cheatsMaster())
+            for (c in links.cheats()) append('\u0001').append(c.name).append('|').append(c.enabled)
+        }
+        3 -> links.quickSettings().joinToString("\u0001") { q -> "${q.id}|${q.label}|${q.value}" }
+        else -> null
+    }
+
+    /**
+     * 開いているページの表示を実状態に合わせ直す。
+     * 上の画面の操作（このゲームの設定・チート画面・ステートのセーブ等）で材料が
+     * 変わっていたら、そのページを作り直す。作り直しは予約してから行う
+     * （スイッチの切り替え処理の最中など、材料を変えた呼び出しの内側で
+     * ページを壊さないため。既存の作り直しと同じ作法）。
+     * 定期処理と、設定から戻ったときの SecondScreenPanel.update() から呼ばれる。
+     */
+    fun syncPageWithState() {
+        val p = shownPage
+        if (p != 1 && p != 2 && p != 3) return
+        if (chooserShown || getCompanionMode() != null) return
+        if (pageSyncQueued) return
+        pageSyncQueued = true
+        handler.post {
+            pageSyncQueued = false
+            if (shownPage != p || chooserShown || getCompanionMode() != null) return@post
+            val sig = pageSignature(p) ?: return@post
+            if (sig != shownPageSig) showPage(p)
         }
     }
 
@@ -850,6 +953,12 @@ private class PanelPresentation(
             tabScroll?.post { b.requestRectangleOnScreen(android.graphics.Rect(0, 0, b.width, b.height), false) }
         }
         val holder = pageHolder ?: return
+        // 作り直しで見ている位置が失われないように引き継ぐ（通常のページと同じ扱い）
+        val keepY = when {
+            shownPage == -2 -> (holder.getChildAt(0) as? ScrollView)?.scrollY ?: 0
+            shownPage == -1 -> getScrollY()
+            else -> 0
+        }
         holder.removeAllViews()
         brightBar = null
         volBar = null
@@ -862,7 +971,16 @@ private class PanelPresentation(
         }
         if (view is ScrollView) lp.height = ViewGroup.LayoutParams.MATCH_PARENT
         holder.addView(view, lp)
+        if (keepY > 0 && view is ScrollView) {
+            view.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+                override fun onGlobalLayout() {
+                    view.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                    view.scrollTo(0, keepY)
+                }
+            })
+        }
         shownPage = -2 // どのページでもない（同じページの作り直しと誤認させない）
+        shownPageSig = null
     }
 
     /** コンパニオンの選択肢の一覧（データがある種類と取り込んだ分だけ。無い種類は絶対に出さない） */
@@ -891,7 +1009,7 @@ private class PanelPresentation(
                 textSize = 15f
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             row.setOnClickListener {
-                if (isLocked()) return@setOnClickListener
+                if (opBlocked()) return@setOnClickListener
                 // 選択の保存・準備し直し・表示は画面側の既存の経路（コンパニオンの選択）で行う
                 links.onCompanionSelect(item)
             }
@@ -912,6 +1030,14 @@ private class PanelPresentation(
         }
         val src = context.getString(if (item.imported) R.string.companion_source_imported else R.string.companion_source_auto)
         return context.getString(R.string.companion_choice_label, item.name.ifEmpty { kind }, kind, src)
+    }
+
+    /** 押下中の操作を全部離す（画面が前面を離れたときに画面側から呼ばれる） */
+    fun releaseHeldInputs() {
+        for (r in pendingLongs.toList()) handler.removeCallbacks(r)
+        pendingLongs.clear()
+        releaseAllActions()
+        padView?.releaseAll()
     }
 
     /** コンパニオン表示の付け替えを外から行う（画面側からの開く・閉じる） */
@@ -950,7 +1076,7 @@ private class PanelPresentation(
                 val iv = ImageView(context).apply {
                     scaleType = ImageView.ScaleType.FIT_CENTER
                     setBackgroundColor(Color.BLACK)
-                    setOnClickListener { links.mapToggle() }
+                    setOnClickListener { if (!isBlocked()) links.mapToggle() }
                 }
                 companionMapImage = iv
                 holderC.addView(iv, fullParams)
@@ -1007,6 +1133,30 @@ private class PanelPresentation(
         return h + px(12)
     }
 
+    /** 操作を押し始める。最初に押したボタンでのみ画面側へ「押した」を送る */
+    private fun pressAction(a: KeyMap.Action) {
+        val n = (pressedActions[a] ?: 0) + 1
+        pressedActions[a] = n
+        if (n == 1) links.onAction(a, true, true)
+    }
+
+    /** 操作を離す。押しているボタンが全部離れたときだけ画面側へ「離した」を送る */
+    private fun releaseAction(a: KeyMap.Action) {
+        val n = pressedActions[a] ?: return
+        if (n > 1) {
+            pressedActions[a] = n - 1
+        } else {
+            pressedActions.remove(a)
+            links.onAction(a, false, false)
+        }
+    }
+
+    /** 押し続けている操作を全部離す（ロックしたとき・閉じるとき） */
+    private fun releaseAllActions() {
+        for (act in pressedActions.keys.toList()) links.onAction(act, false, false)
+        pressedActions.clear()
+    }
+
     private fun panelButton(action: KeyMap.Action, longAction: KeyMap.Action?): Button {
         val b = Button(context)
         b.text = action.label(context)
@@ -1020,6 +1170,8 @@ private class PanelPresentation(
         b.setAutoSizeTextTypeUniformWithConfiguration(8, 15, 1, TypedValue.COMPLEX_UNIT_SP)
         var longFired = false
         var pending: Runnable? = null
+        /** この押下が始まった時点のロックの世代（途中でロックが付いた押下を見分けるため） */
+        var downEpoch = -1
         // 押している間だけ効く操作（巻き戻し・押している間ターボ）もあるので、クリックではなく押す・離すをそのまま渡す。
         // 長押しの操作があるボタンは、押した瞬間にはまだ出さず、長押しと判定されたら長押し側、
         // それより早く離したらタップ側を押してすぐ離す（長押し側が無いボタンは押した瞬間に効く）。
@@ -1029,21 +1181,21 @@ private class PanelPresentation(
             if (isLocked()) return@setOnTouchListener true
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    if (isBlocked()) return@setOnTouchListener true
                     v.isPressed = true
+                    downEpoch = lockEpoch
                     // 親（クイック操作ページの ScrollView）にジェスチャを横取りさせない。
                     // 横取りされると ACTION_CANCEL が届いて長押し判定が取り消され、
                     // 押し続けているのに発火しなくなるため（離す・キャンセルで自動的に解除される）
                     v.parent?.requestDisallowInterceptTouchEvent(true)
                     if (longAction == null) {
-                        pressedActions += action
-                        links.onAction(action, true, true)
+                        pressAction(action)
                     } else {
                         longFired = false
                         val r = Runnable {
                             if (isLocked()) return@Runnable
                             longFired = true
-                            pressedActions += longAction
-                            links.onAction(longAction, true, true)
+                            pressAction(longAction)
                         }
                         pending = r
                         pendingLongs += r
@@ -1055,13 +1207,19 @@ private class PanelPresentation(
                     v.isPressed = false
                     pending?.let { handler.removeCallbacks(it); pendingLongs.remove(it) }
                     pending = null
-                    if (longFired && longAction != null) {
-                        if (pressedActions.remove(longAction)) links.onAction(longAction, false, false)
+                    if (downEpoch != lockEpoch) {
+                        // 押している間にロックが付いた押下は、離しても発火させない
+                        // （押し続けていた操作は applyLock の側で全部離し済み）
+                        longFired = false
+                    } else if (longFired && longAction != null) {
+                        releaseAction(longAction)
                     } else if (longAction != null) {
-                        links.onAction(action, true, true)
-                        links.onAction(action, false, false)
+                        // タップ合成も数管理を通す。直接送ると、別のボタンが同じ操作を
+                        // 押し続けているときに「離した」が届いてその操作が離れてしまう
+                        pressAction(action)
+                        releaseAction(action)
                     } else {
-                        if (pressedActions.remove(action)) links.onAction(action, false, false)
+                        releaseAction(action)
                     }
                     v.performClick()
                     true
@@ -1071,7 +1229,7 @@ private class PanelPresentation(
                     pending?.let { handler.removeCallbacks(it); pendingLongs.remove(it) }
                     pending = null
                     val a = if (longFired && longAction != null) longAction else action
-                    if (pressedActions.remove(a)) links.onAction(a, false, false)
+                    releaseAction(a)
                     true
                 }
                 else -> false
@@ -1154,11 +1312,11 @@ private class PanelPresentation(
             })
             row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             row.setOnClickListener {
-                if (isLocked()) return@setOnClickListener
+                if (opBlocked()) return@setOnClickListener
                 links.onSlotLoad(s.slot)
             }
             row.setOnLongClickListener {
-                if (isLocked()) return@setOnLongClickListener true
+                if (opBlocked()) return@setOnLongClickListener true
                 links.onSlotSave(s.slot)
                 // 保存すると画像と日時が変わるので、このページを作り直す
                 handler.post { if (getPage() == 1) showPage(1) }
@@ -1201,7 +1359,7 @@ private class PanelPresentation(
         var masterReverting = false
         masterSw.setOnCheckedChangeListener { _, on ->
             if (masterReverting) return@setOnCheckedChangeListener
-            if (isLocked()) {
+            if (opBlocked()) {
                 // ロック中は変えない（スイッチの見た目だけ元に戻す。個別の切り替えと同じ）
                 masterReverting = true
                 masterSw.isChecked = !on
@@ -1264,7 +1422,7 @@ private class PanelPresentation(
             var reverting = false
             sw.setOnCheckedChangeListener { _, on ->
                 if (reverting) return@setOnCheckedChangeListener
-                if (isLocked()) {
+                if (opBlocked()) {
                     // ロック中は変えない（スイッチの見た目だけ元に戻す）
                     reverting = true
                     sw.isChecked = !on
@@ -1311,7 +1469,7 @@ private class PanelPresentation(
                 textSize = 13f
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(2) })
             row.setOnClickListener {
-                if (isLocked()) return@setOnClickListener
+                if (opBlocked()) return@setOnClickListener
                 links.onQuickSetting(qs.id)
                 // 値が変わるので、このページを作り直す
                 handler.post { if (getPage() == 3) showPage(3) }
@@ -1339,7 +1497,7 @@ private class PanelPresentation(
         bb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (!fromUser) return
-                if (isLocked()) {
+                if (opBlocked()) {
                     bar?.progress = brightnessProgress()
                 } else links.onBrightness((progress.coerceAtLeast(1)) / 100f)
             }
@@ -1356,7 +1514,7 @@ private class PanelPresentation(
         vb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (!fromUser) return
-                if (isLocked()) {
+                if (opBlocked()) {
                     bar?.let { b -> b.progress = links.volume().coerceIn(0, b.max) }
                 } else links.onVolume(progress)
             }

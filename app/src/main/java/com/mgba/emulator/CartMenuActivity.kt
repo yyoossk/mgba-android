@@ -138,6 +138,10 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         ArtDownloadUi.releaseStartupHold()
         SystemBars.hide(this)
         window.decorView.post { SystemBars.hide(this) } // Godot の画面ができたあとにも隠す
+        // 本体プロセスの進み具合の見張りは、この画面が生きている間ずっと続ける
+        // （パネルは onPause でも閉じず出しっぱなしにするため、設定等が前面に
+        // ある間も進み具合が追随するように。止めるのは onDestroy）
+        startSharedStateWatch()
     }
 
     /** 上の帯の配置（TopBarGeometry の実測値）。バッテリーの重ね位置と棚への通知の両方に使う */
@@ -239,15 +243,17 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             finish()
         }
         if (!done) syncLibraryPanel() // 2 つ目の画面のパネル。設定などから戻ったときも出し直し・状態合わせをする（閉じるのは onDestroy だけ）
-        startSharedStateWatch()
+        // 進み具合の見張りは onCreate で始めて onDestroy まで続ける（ここでは始め直さない）
     }
 
     override fun onPause() {
         // ライブラリのパネルはここでは閉じない（設定や個別メニューが上に開いても
         // 出しっぱなしにする）。閉じるのは、この画面が終わるとき（onDestroy）だけ。
-        // ゲームが始まるときは一覧側（MainActivity）が自分のパネルを閉じてから
-        // 起動し、この画面も結果で終わるので、引き継ぎはそちらで完結する
-        stopSharedStateWatch()
+        // ゲームが始まるときは、一覧側（MainActivity）は自分のパネルを閉じずに
+        // 残し、ゲーム側のパネルが出た時点で閉じる（起動時の引き継ぎ）。この画面は
+        // 結果で終わるので、引き継ぎはそちらで完結する
+        // 進み具合の見張りもここでは止めない（出しっぱなしのパネルが、前面で
+        // なくても進み具合へ追随するように。止めるのは onDestroy）
         super.onPause()
     }
 
@@ -597,7 +603,6 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         val cur = lib.getInt("sort", Library.SORT_RECENT)
         val checked = values.indexOf(cur)
         PadDialog(this).setTitle(R.string.menu_sort)
-            .setMessage(getString(R.string.play_total, PlayTimeFormat.format(this, panelStore.totalPlayTimeMs())) + "\n" + getString(R.string.play_today, PlayTimeFormat.format(this, panelStore.todayPlayTimeMs())))
             .setSingleChoiceItems(labels, checked) { d, which ->
                 lib.edit().putInt("sort", values[which]).commit()
                 resortShelf(lib)
@@ -1081,7 +1086,9 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     // ---- 本体プロセスの進み具合の見張り（同期・裏ダウンロード） ----
     // 同期と裏ダウンロードは本体プロセスで走るため、このプロセスの状態は
     // 変わらない。控えファイル（SyncProgress / Updater が書き出す）の更新を
-    // 前面にいる間だけ見張り、変わったらパネルを作り直して進み具合を合わせる
+    // この画面が生きている間ずっと見張り（設定等が前面にあってこの画面が
+    // 前面でない間も、出しっぱなしのパネルへ追随させるため）、変わったら
+    // パネルを作り直して進み具合を合わせる
     private val sharedStateHandler = Handler(Looper.getMainLooper())
     private var sharedStateWatching = false
     private var lastSyncSnapshotMtime = -1L
@@ -1611,6 +1618,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     }
 
     override fun onDestroy() {
+        stopSharedStateWatch() // 進み具合の見張り（onCreate で始めた分）
         libraryPanel?.stop() // 画面が終わるときはパネルも閉じる
         libraryPanel = null
         super.onDestroy()

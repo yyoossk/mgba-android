@@ -398,6 +398,8 @@ class LibrarySecondPanel(
     private var presentation: LibraryPanelPresentation? = null
     private var shownDisplayId = -1
     private var page = -1 // -1 = まだ記録を読んでいない
+    /** 操作を受け付けない（ゲーム起動の引き継ぎ中。表示はそのまま残す） */
+    private var inputBlocked = false
     /** 入力途中の状態（ロック・下書き類）はここで持つ（パネルを作り直しても引き継がれる） */
     private val panelState = LibraryPanelState()
 
@@ -409,6 +411,12 @@ class LibrarySecondPanel(
     fun stop() {
         dm?.unregisterDisplayListener(this)
         dismiss()
+    }
+
+    /** 操作の受け付けを止める・戻す（表示はそのまま。ゲーム起動の引き継ぎの間だけ止める） */
+    fun setInputBlocked(blocked: Boolean) {
+        inputBlocked = blocked
+        presentation?.inputBlocked = blocked
     }
 
     /** 表示中のページを作り直す（記録が変わったとき：同期が終わった・画面へ戻ってきた等） */
@@ -466,6 +474,7 @@ class LibrarySecondPanel(
             return
         }
         presentation = created
+        created.inputBlocked = inputBlocked // 作り直しのときも、受け付けない状態を引き継ぐ
         runCatching { created.show() }.onFailure {
             runCatching { created.dismiss() }
             if (presentation === created) presentation = null
@@ -519,6 +528,9 @@ private class LibraryPanelPresentation(
     }
     /** 0 = 通常、1 = 減光（覆い）、2 = 消灯（覆い真っ黒＋窓の明るさ最小） */
     private var dimStage = 0
+
+    /** 操作を受け付けない（ゲーム起動の引き継ぎ中）。見た目はそのまま、タッチとキーは全て飲み込む */
+    var inputBlocked = false
 
     private val stage1Runnable = Runnable {
         setDimStage(1)
@@ -595,6 +607,7 @@ private class LibraryPanelPresentation(
     fun noteActivity() = resetIdle()
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (inputBlocked) return true // 引き継ぎ中は操作を受け付けない（下のボタンへは渡さない。暗転の戻しもしない）
         if (dimStage != 0) {
             // 暗くなっている間は、触れても戻すだけ（下のボタンには渡さない。ゲーム中のパネルと同じ）
             if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) resetIdle()
@@ -602,6 +615,11 @@ private class LibraryPanelPresentation(
         }
         resetIdle()
         return super.dispatchTouchEvent(ev)
+    }
+
+    override fun dispatchKeyEvent(ev: android.view.KeyEvent): Boolean {
+        if (inputBlocked) return true // 引き継ぎ中はキーも受け付けない（メモ入力の受け取りに戻っていても渡さない）
+        return super.dispatchKeyEvent(ev)
     }
 
     fun rebuild() {
@@ -919,9 +937,19 @@ class LibraryPanelContent(
     private fun showPage(requested: Int) {
         snapshotMemoDraft() // 前のページのメモ入力があれば、消える前に控える
         // タブに出ていない通常ページ（記録に残っていた削除済みページ等）は、先頭のタブへ倒す
-        val p = if (requested != PAGE_SEARCH && requested != PAGE_SYNC_PROGRESS && requested !in currentTabIds) {
+        var p = if (requested != PAGE_SEARCH && requested != PAGE_SYNC_PROGRESS && requested !in currentTabIds) {
             fallbackPage()
         } else requested
+        // 差し込み中（検索・同期の進み具合）にタブで通常ページが選ばれたら、
+        // 差し込みの最優先はそのままにして、選ばれたページは「差し込みが
+        // 終わったら戻るページ」として記録だけ更新する。こうしないと、同期中に
+        // タブを一度変えただけで、表示ページが通常ページに移ったままになり、
+        // 進み具合ページがその同期の間は二度と差し込まれなくなる
+        if (insertKind != 0 && p != PAGE_SEARCH && p != PAGE_SYNC_PROGRESS) {
+            returnPage = p
+            setPage(p)
+            p = if (insertKind == 2) PAGE_SYNC_PROGRESS else PAGE_SEARCH
+        }
         if (p != PAGE_SEARCH && p != PAGE_SYNC_PROGRESS) setPage(p)
         tabBtns.forEachIndexed { i, b -> styleTab(b, currentTabIds.getOrNull(i) == p) }
         val tabIdx = currentTabIds.indexOf(p)
