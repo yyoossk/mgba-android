@@ -140,7 +140,16 @@ object SyncExtra {
         }
         if (pending(SyncState.BACKEND_CLOUD, CloudSync.isSignedIn(context), CloudSync.auto(context), CloudSync.paused(context))) return true
         if (pending(SyncState.BACKEND_NAS, NasSync.isConfigured(context), NasSync.auto(context), NasSync.paused(context))) return true
-        if (pending(SyncState.BACKEND_FOLDER, FolderSync.isConfigured(context), FolderSync.auto(context), FolderSync.paused(context))) return true
+        // フォルダ同期は同期先ごとに記録が分かれる（追加の同期先は
+        // "folder#…"）。従来の "folder" だけでなく、有効な同期先を全て見る
+        // （無効な同期先は実行側も飛ばすので、判定からも外す）
+        if (FolderSync.isConfigured(context) && FolderSync.auto(context) && !FolderSync.paused(context)) {
+            for (dest in FolderSync.destinations(context)) {
+                if (!dest.enabled) continue
+                val s = SyncState.gameState(context, dest.backend, store, romName)
+                if (s == SyncState.GameSync.PENDING || s == SyncState.GameSync.CONFLICT) return true
+            }
+        }
         return false
     }
 

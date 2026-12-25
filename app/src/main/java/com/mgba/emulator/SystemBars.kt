@@ -2,7 +2,9 @@ package com.mgba.emulator
 
 import android.app.Activity
 import android.os.Build
+import android.view.View
 import android.view.WindowManager
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
@@ -21,6 +23,22 @@ object SystemBars {
                 }
             }
             WindowInsetsControllerCompat(w, w.decorView).apply {
+                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                hide(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+
+    /**
+     * 別の窓の中にあるビューに対して、その窓の帯を隠す（ポップアップ窓のように、
+     * Window そのものが手に入らない表示物向け）。中身は hideWindow と同じ
+     * （端からスライドで一時的に出る＋システムバーを隠す）。
+     * ビューがまだ窓に付いていないときは何も起きないので、付いた直後に
+     * 呼び直すのは呼び出し側の役目。
+     */
+    fun hideInWindowOf(v: View) {
+        runCatching {
+            ViewCompat.getWindowInsetsController(v)?.apply {
                 systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 hide(WindowInsetsCompat.Type.systemBars())
             }

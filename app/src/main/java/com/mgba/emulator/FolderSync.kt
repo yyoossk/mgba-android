@@ -72,6 +72,9 @@ object FolderSync {
     @Volatile private var runUpCount = 0
     @Volatile private var runDownCount = 0
 
+    /** 直近の doSyncDest が一時停止で打ち切ったか（完了の印を書かない判定に使う） */
+    @Volatile private var destPauseStopped = false
+
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     // ---- 同期先フォルダの一覧（複数登録） ----
@@ -472,6 +475,8 @@ object FolderSync {
                     for (b in runBackends) SyncLog.noteRunFinished(app, b)
                     SyncLock.lock.unlock()
                 }
+                // 実行の最後に、合意記録を端末へ確定させる（SyncState.flushRecords）
+                SyncState.flushRecords(app)
             } finally {
                 // プロセス間の鍵まわりで例外が伝播した場合も、実行中印の解除・
                 // 進捗の終了・完了コールバックは必ず行う（CloudSync と同じ）
@@ -525,6 +530,10 @@ object FolderSync {
             setStatus(app, STATUS_FAILED)
             return false
         }
+        // 代表バックエンドにも実行の開始を記録する（他の 2 方式と同じ）。
+        // 同期先ごとの beginRun だけだと、進み具合ページが読む代表（"folder"）の
+        // 状態が実行中ずっと「順番待ち」のままになり、件数も出ない形になる
+        SyncProgress.beginRun(SyncState.BACKEND_FOLDER)
         // 名前の付け替えの検出は端末側の話なので、同期先を回る前に 1 回だけ（従来どおり）。
         // 失敗は握り潰さず記録へ残し、実行全体の結果にも反映する
         var renameFollowFailed = false
@@ -534,13 +543,18 @@ object FolderSync {
                 SyncLog.encodeReason(SyncLog.REASON_ERROR, it.message ?: it.javaClass.simpleName))
         }
         var allOk = !renameFollowFailed
+        var anyPauseStopped = false
         for ((dest, rootDoc) in targets) {
             if (!runDestWithRetry(app, dest, rootDoc, manual)) allOk = false
+            if (destPauseStopped) anyPauseStopped = true
         }
-        if (allOk) {
+        // 一時停止で打ち切った同期先がある実行は、残りの分類が未実行のまま
+        // なので完了の印（最終同期時刻・状態）を書かない。失敗でもないので、
+        // 状態は落とさない
+        if (allOk && !anyPauseStopped) {
             prefs(app).edit().putLong(KEY_LAST_SYNC, System.currentTimeMillis())
                 .putInt(KEY_STATUS, STATUS_OK).apply()
-        } else setStatus(app, STATUS_FAILED)
+        } else if (!allOk) setStatus(app, STATUS_FAILED)
         return allOk
     }
 
@@ -562,8 +576,9 @@ object FolderSync {
             if (ok) {
                 // 実行の記録は他の 2 つと同じ形（移した件数と手動かどうかを含む）
                 SyncLog.record(app, dest.backend, SyncLog.KIND_RUN, "", "", true, detail, "", runUpCount, runDownCount, manual = manual)
-                // この同期先の初回同期が終わった印（以後は初回扱いにしない）
-                SyncFirstSetup.noteCompleted(app, dest.backend)
+                // 一時停止で打ち切った実行は初回同期の完了印を書かない
+                // （残りの分類が未実行のまま「初回が終わった」ことにしない）
+                if (!destPauseStopped) SyncFirstSetup.noteCompleted(app, dest.backend)
                 return true
             }
             // 失敗の理由も記録へ残す（CloudSync と同じ：例外の文／doSync の符号／一部の失敗）
@@ -591,6 +606,7 @@ object FolderSync {
         lastRunReason = ""
         runUpCount = 0
         runDownCount = 0
+        destPauseStopped = false
         // 実行が始まったこと自体を進捗に出す（分類の処理が始まる前でも無表示にしない）
         SyncProgress.beginRun(dest.backend)
         val api = SafApi(context, rootDoc, dest.backend)
@@ -659,6 +675,8 @@ object FolderSync {
         if (!ok && failedCats.isNotEmpty() && lastRunReason.isEmpty()) {
             lastRunReason = SyncLog.encodeReason(SyncLog.REASON_PARTIAL, "categories:" + failedCats.joinToString(","))
         }
+        // 一時停止で打ち切ったか（この同期先では stopped は一時停止でしか立たない）
+        destPauseStopped = stopped
         // 状態と最終同期時刻は、全同期先を通した結果として呼び出し側が更新する
         return ok
     }
@@ -2187,6 +2205,8 @@ object FolderSync {
             val result = try {
                 runCatching { syncGameInternal(app, store, romName, upload) }.getOrDefault(-1 to 0)
             } finally { SyncLock.lock.unlock() }
+            // 実行の最後に、合意記録を端末へ確定させる（SyncState.flushRecords）
+            SyncState.flushRecords(app)
             Handler(Looper.getMainLooper()).post { onDone(result.first, result.second) }
         }
     }

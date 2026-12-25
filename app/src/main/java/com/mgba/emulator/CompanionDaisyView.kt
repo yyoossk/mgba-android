@@ -117,6 +117,12 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
         super.onDetachedFromWindow()
     }
 
+    /** この View を破棄するときに呼ぶ（画面側が使い終わったとき）。裏の実行スレッドも止める */
+    fun shutdown() {
+        stopBattleTicker()
+        runCatching { actionExecutor.shutdownNow() }
+    }
+
     // ---- アクション実行の土台 ----
 
     /**

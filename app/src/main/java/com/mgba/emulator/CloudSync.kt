@@ -555,6 +555,8 @@ object CloudSync {
                     SyncLog.noteRunFinished(app, SyncState.BACKEND_CLOUD)
                     SyncLock.lock.unlock()
                 }
+                // 実行の最後に、合意記録を端末へ確定させる（SyncState.flushRecords）
+                SyncState.flushRecords(app)
             } finally {
                 // プロセス間の鍵まわりで例外が伝播した場合も、実行中印の解除・
                 // 進捗の終了・完了コールバックは必ず行う
@@ -760,9 +762,11 @@ object CloudSync {
         // 切り替え待ちが立ったら、旧い記録で続けないよう失敗で打ち切る
         var stopped = false
         var heldAbort = false
+        // 一時停止で打ち切ったかどうか（完了の印を書かない判定に使う）
+        var pauseStopped = false
         fun checkStop() {
             if (stopped) return
-            if (paused(context)) stopped = true
+            if (paused(context)) { stopped = true; pauseStopped = true }
             else if (CloudAccounts.syncHeld(context)) { stopped = true; heldAbort = true }
             // 容量不足の応答を受けたら、それ以上転送を重ねない（F-275）
             else if (api.quotaExceeded) stopped = true
@@ -816,12 +820,15 @@ object CloudSync {
         }
         // 時刻のずれの検出（項目34。応答の Date ヘッダと端末の時計を比べる）
         noteSkew(context, api.serverDateMs)
-        if (ok) {
+        if (ok && !pauseStopped) {
             SyncState.clearSpaceBlock(context, SyncState.BACKEND_CLOUD)
             prefs(context).edit().putLong(KEY_LAST_SYNC, System.currentTimeMillis()).putInt(KEY_STATUS, STATUS_OK).apply()
             // このアカウントの同期先の初回同期が終わった印（アカウントごとに残す）
             SyncFirstSetup.noteCompleted(context, SyncState.BACKEND_CLOUD)
-        } else setStatus(context, STATUS_FAILED)
+        } else if (!ok) setStatus(context, STATUS_FAILED)
+        // 一時停止で打ち切った実行は、残りの分類が未実行のままなので完了の印
+        // （最終同期時刻・状態・初回同期の完了印）を書かない。失敗でもない
+        // ので、状態は落とさない
         return ok
     }
 
@@ -2585,6 +2592,8 @@ object CloudSync {
             val result = try {
                 runCatching { syncGameInternal(app, store, romName, upload) }.getOrDefault(-1 to 0)
             } finally { SyncLock.lock.unlock() }
+            // 実行の最後に、合意記録を端末へ確定させる（SyncState.flushRecords）
+            SyncState.flushRecords(app)
             Handler(Looper.getMainLooper()).post { onDone(result.first, result.second) }
         }
     }

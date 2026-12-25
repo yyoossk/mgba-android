@@ -68,6 +68,16 @@ class ReorderActivity : AppCompatActivity() {
         const val EXTRA_COLLECTION = "reorderCollection"
         /** お気に入りのタブで開く（お気に入りの並び替え） */
         const val EXTRA_FAVORITES = "reorderFavorites"
+
+        // 作り直しを越えて作業中の状態を残すための鍵（onSaveInstanceState）
+        private const val STATE_TAB = "reorderTab"
+        private const val STATE_ALL = "reorderAll"
+        private const val STATE_FAV = "reorderFav"
+        private const val STATE_COL_PREFIX = "reorderCol:"
+        private const val STATE_SCROLL_POS = "reorderScrollPos"
+        private const val STATE_SCROLL_OFFSET = "reorderScrollOffset"
+        private const val STATE_GRAB_POS = "reorderGrabPos"
+        private const val STATE_GRAB_ORIGIN = "reorderGrabOrigin"
     }
 
     private var hintView: TextView? = null
@@ -129,6 +139,30 @@ class ReorderActivity : AppCompatActivity() {
             intent.getBooleanExtra(EXTRA_FAVORITES, false) && favItems.isNotEmpty() -> "fav"
             else -> "all"
         }
+        // 作り直し（configChanges で防げない変更など）で戻ってきたときは、覚えておいた
+        // 作業中の並び・タブ・掴みを引き継ぐ（記録済みの並びへ黙って戻らないように）
+        if (savedInstanceState != null) {
+            savedInstanceState.getStringArrayList(STATE_ALL)?.let { applySavedOrder(allItems, it) }
+            savedInstanceState.getStringArrayList(STATE_FAV)?.let { applySavedOrder(favItems, it) }
+            for ((id, items) in colItems) {
+                savedInstanceState.getStringArrayList(STATE_COL_PREFIX + id)?.let { applySavedOrder(items, it) }
+            }
+            val savedTab = savedInstanceState.getString(STATE_TAB)
+            currentTab = when {
+                savedTab == "fav" && favItems.isNotEmpty() -> "fav"
+                savedTab != null && savedTab.startsWith("col:") && colItems.containsKey(savedTab.substring(4)) -> savedTab
+                savedTab == "all" -> "all"
+                else -> currentTab
+            }
+            grabPos = savedInstanceState.getInt(STATE_GRAB_POS, -1)
+            grabOrigin = savedInstanceState.getInt(STATE_GRAB_ORIGIN, -1)
+            val tabItems = when {
+                currentTab == "fav" -> favItems
+                currentTab.startsWith("col:") -> colItems[currentTab.substring(4)] ?: allItems
+                else -> allItems
+            }
+            if (grabPos !in tabItems.indices) { grabPos = -1; grabOrigin = -1 }
+        }
         // 「すべて／お気に入り／コレクション」の切り替えを 1 行に出す
         // （お気に入りもコレクションも無ければ従来どおり出さない）
         if (favItems.isNotEmpty() || cols.isNotEmpty()) {
@@ -172,7 +206,25 @@ class ReorderActivity : AppCompatActivity() {
                 setPadding(px(16), px(16), px(16), px(16))
             })
         }
+        // 窓は端まで使い、帯と切り欠きの分の余白は内容側で受ける（MainActivity・
+        // SkinBrowserActivity と同じ切り離し。システムバーの出入りで内容全体の
+        // 大きさが変わらないように）
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(root)
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val ins = insets.getInsets(
+                androidx.core.view.WindowInsetsCompat.Type.systemBars() or
+                    androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(ins.left, ins.top, ins.right, ins.bottom)
+            insets
+        }
+        androidx.core.view.ViewCompat.requestApplyInsets(root)
+        // 作り直しで戻ってきたときは、スクロール位置も元の場所へ戻す
+        if (savedInstanceState != null) {
+            val pos = savedInstanceState.getInt(STATE_SCROLL_POS, -1)
+            if (pos >= 0) (list.layoutManager as? LinearLayoutManager)
+                ?.scrollToPositionWithOffset(pos, savedInstanceState.getInt(STATE_SCROLL_OFFSET, 0))
+        }
 
         // 長押しで掴んで並び変え（タッチ）。離しても保存はしない（保存は「保存」を押したときだけ）
         ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0) {
@@ -210,6 +262,38 @@ class ReorderActivity : AppCompatActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) SystemBars.hide(this)
+    }
+
+    /**
+     * 作り直し（configChanges で防げない変更や、プロセスの作り直し）でも、保存前の
+     * 作業中の並び・タブ・スクロール・掴みが黙って消えないように覚えておく
+     */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_TAB, currentTab)
+        outState.putStringArrayList(STATE_ALL, ArrayList(allItems.map { it.name }))
+        outState.putStringArrayList(STATE_FAV, ArrayList(favItems.map { it.name }))
+        for ((id, items) in colItems) {
+            outState.putStringArrayList(STATE_COL_PREFIX + id, ArrayList(items.map { it.name }))
+        }
+        val lm = list.layoutManager as? LinearLayoutManager
+        val pos = lm?.findFirstVisibleItemPosition() ?: -1
+        outState.putInt(STATE_SCROLL_POS, pos)
+        outState.putInt(STATE_SCROLL_OFFSET, if (pos >= 0) lm?.findViewByPosition(pos)?.top ?: 0 else 0)
+        outState.putInt(STATE_GRAB_POS, grabPos)
+        outState.putInt(STATE_GRAB_ORIGIN, grabOrigin)
+    }
+
+    /**
+     * 作り直しの前に覚えた並び（ROM 名の並び）を、作り直した作業用リストへ当て直す。
+     * 覚えた並びに無いゲームは元の並びのまま後ろに残り、消えたゲームは落ちる
+     * （collectionList の手動順序の当て方と同じ考え方）
+     */
+    private fun applySavedOrder(items: MutableList<RomStore.RomEntry>, names: List<String>) {
+        if (names.isEmpty() || items.isEmpty()) return
+        val idx = HashMap<String, Int>(names.size)
+        names.forEachIndexed { i, n -> idx[n] = i }
+        items.sortWith(compareBy { idx[it.name] ?: Int.MAX_VALUE })
     }
 
     override fun onDestroy() {
@@ -373,6 +457,20 @@ class ReorderActivity : AppCompatActivity() {
             notifyItemMoved(from, to)
         }
 
+        /**
+         * 行の中身（画像・印・文字）だけを拡大／縮小する。行そのもの（枠・背景）は
+         * 元の大きさのままなので、拡大しても中身は行の余白の内側に収まり、
+         * 枠を超えてはみ出さない
+         */
+        private fun setRowContentScale(row: View, scale: Float) {
+            val g = row as? ViewGroup ?: return
+            for (i in 0 until g.childCount) {
+                val c = g.getChildAt(i)
+                c.scaleX = scale
+                c.scaleY = scale
+            }
+        }
+
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
             RomHolder(LayoutInflater.from(parent.context).inflate(R.layout.item_rom, parent, false))
 
@@ -398,12 +496,20 @@ class ReorderActivity : AppCompatActivity() {
             val sameRow = h.thumb.getTag(R.id.title) == rom.name
             if (cached != null) { h.thumb.setImageBitmap(cached); h.thumb.setTag(R.id.thumb, thumb.absolutePath) }
             else if (!thumb.exists()) { if (!sameRow || h.thumb.drawable == null) h.thumb.setImageResource(R.drawable.ic_no_boxart) }
-            else if (!thumbLoader.isShutdown) thumbLoader.execute {
-                val bmp = runCatching { BoxArt.thumb(thumb, px) }.getOrNull()
-                h.thumb.post {
-                    if (h.thumb.tag != thumb.absolutePath) return@post
-                    if (bmp != null) h.thumb.setImageBitmap(bmp) else h.thumb.setImageResource(R.drawable.ic_no_boxart)
-                    h.thumb.setTag(R.id.thumb, thumb.absolutePath)
+            else if (!thumbLoader.isShutdown) {
+                // 読み込みが終わるまで、使い回された行に前のゲームの画像が残らないよう、
+                // 先に「画像なし」の印へ戻す（同じ行の組み直しで、もうこの画像が
+                // 出ているときはそのままにしてちらつかせない）
+                if (!sameRow || h.thumb.getTag(R.id.thumb) != thumb.absolutePath) {
+                    h.thumb.setImageResource(R.drawable.ic_no_boxart)
+                }
+                thumbLoader.execute {
+                    val bmp = runCatching { BoxArt.thumb(thumb, px) }.getOrNull()
+                    h.thumb.post {
+                        if (h.thumb.tag != thumb.absolutePath) return@post
+                        if (bmp != null) h.thumb.setImageBitmap(bmp) else h.thumb.setImageResource(R.drawable.ic_no_boxart)
+                        h.thumb.setTag(R.id.thumb, thumb.absolutePath)
+                    }
                 }
             }
             h.thumb.setTag(R.id.title, rom.name)
@@ -419,16 +525,16 @@ class ReorderActivity : AppCompatActivity() {
             // コントローラーのフォーカスを当てられるようにする。タップでは何も起きない（起動しない）
             h.itemView.isFocusable = true
             h.itemView.isFocusableInTouchMode = false
-            // パッドで掴んでいる行は、色と大きさで分かるようにする
+            // パッドで掴んでいる行は、色と大きさで分かるようにする。
+            // 行そのものを拡大すると枠（行の背景）を超えてはみ出すため、拡大は
+            // 行の余白の内側にある中身だけにかけ、枠は元の大きさのままにする
             if (position == grabPos) {
                 h.itemView.setBackgroundColor(0x3D448AFF.toInt())
-                h.itemView.scaleX = 1.03f
-                h.itemView.scaleY = 1.03f
+                setRowContentScale(h.itemView, 1.03f)
             } else {
                 val tv = TypedValue()
                 if (theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)) h.itemView.setBackgroundResource(tv.resourceId)
-                h.itemView.scaleX = 1f
-                h.itemView.scaleY = 1f
+                setRowContentScale(h.itemView, 1f)
             }
         }
     }

@@ -669,6 +669,8 @@ object NasSync {
                     SyncLog.noteRunFinished(app, SyncState.BACKEND_NAS)
                     SyncLock.lock.unlock()
                 }
+                // 実行の最後に、合意記録を端末へ確定させる（SyncState.flushRecords）
+                SyncState.flushRecords(app)
             } finally {
                 syncing.set(false)
                 SyncProgress.finish(SyncState.BACKEND_NAS)
@@ -845,6 +847,9 @@ object NasSync {
             setStatus(context, STATUS_FAILED)
             return TestResult(false, FailureKind.OTHER, null)
         }
+        // 一時停止で打ち切ったかどうか（完了の印を書かない判定に使う。
+        // withSmbAccess の中から書き換えるため、外側で宣言する）
+        var pauseStopped = false
         return try {
             // 同期は裏の処理なのでポップアップは出さない。本人確認は自動の順序
             // （保存済み → ゲスト系）だけ。保存済みで入れなければ認証失敗で終わる
@@ -908,7 +913,7 @@ object NasSync {
                 // 実行の途中で一時停止が入ったら、残りの分類を飛ばして現在の
                 // 結果で終える（失敗にはしない）
                 var stopped = false
-                fun checkStop() { if (paused(context)) stopped = true }
+                fun checkStop() { if (paused(context)) { stopped = true; pauseStopped = true } }
                 // 転送の順番（項目28）：セーブ → ゲームごとの設定 → ステートの順（CloudSync と同じ）
                 // 電池セーブ（分類の切替が切のときは触らない）
                 if (syncCategory(context, "saves")) allOk = cat("saves") { syncDir(context, api, "saves", UserData.dir(context, "saves"), firstSync = firstSync) } && allOk
@@ -946,11 +951,16 @@ object NasSync {
                 }
                 allOk
             }
-            if (ok) {
+            if (ok && !pauseStopped) {
                 SyncState.clearSpaceBlock(context, SyncState.BACKEND_NAS)
                 prefs(context).edit().putLong(KEY_LAST_SYNC, System.currentTimeMillis()).putInt(KEY_STATUS, STATUS_OK).apply()
                 // この同期先（サーバー＋場所）の初回同期が終わった印
                 SyncFirstSetup.noteCompleted(context, SyncState.BACKEND_NAS)
+                TestResult(true, null, null)
+            } else if (ok) {
+                // 一時停止で打ち切った実行は、残りの分類が未実行のままなので
+                // 完了の印（最終同期時刻・状態・初回同期の完了印）を書かない。
+                // 失敗でもないので、状態も落とさない
                 TestResult(true, null, null)
             } else {
                 setStatus(context, STATUS_FAILED)
@@ -2499,6 +2509,8 @@ object NasSync {
             val result = try {
                 runCatching { syncGameInternal(app, store, romName, upload) }.getOrDefault(-1 to 0)
             } finally { SyncLock.lock.unlock() }
+            // 実行の最後に、合意記録を端末へ確定させる（SyncState.flushRecords）
+            SyncState.flushRecords(app)
             syncing.set(false)
             Handler(Looper.getMainLooper()).post { onDone(result.first, result.second) }
         }

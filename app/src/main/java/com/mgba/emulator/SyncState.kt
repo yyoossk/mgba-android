@@ -164,6 +164,27 @@ object SyncState {
         arrCache[key] = s to arr
     }
 
+    /** 確定書きのたびに増える控えのキー（[flushRecords] 用） */
+    private const val KEY_FLUSH_SEQ = "flush_seq"
+
+    /**
+     * 記録を端末へ確定させる（同期の実行の最後に呼ぶ）。合意時刻などの
+     * 書き込みは apply() で、ディスクへの書き出しは非同期のため、同期の
+     * 直後にプロセスが終わると、最後の合意記録がディスクへ出る前に失われ、
+     * 同期済みのファイルが未同期に戻って見えることがある。値が必ず変わる
+     * 控えを commit() で書くと、その時点の記録全体がその場でディスクへ出る
+     * （失うと困る記録を commit() で書くのは Library 等と同じ作法。実行の
+     * 最後に 1 回だけなので、ファイルごとの書き込みには使わない）。
+     */
+    @Synchronized
+    fun flushRecords(context: Context) {
+        runCatching {
+            val p = prefs(context)
+            val next = runCatching { p.getLong(KEY_FLUSH_SEQ, 0L) }.getOrDefault(0L) + 1
+            p.edit().putLong(KEY_FLUSH_SEQ, next).commit()
+        }
+    }
+
     // ---- 1. 合意時刻 ----
 
     private fun agreedMap(context: Context, backend: String): JSONObject =
@@ -842,12 +863,32 @@ object SyncState {
     enum class GameSync { SYNCED, PENDING, CONFLICT, NONE }
 
     /**
+     * 状態判定で数えるファイルの形（3 エンジンの syncable と同じ線引き）。
+     * エンジンが同期対象にしないファイル（隠しファイル・一時ファイル・
+     * 続きステート .ssresume・端末名サイドカー）は、合意記録が永遠に付かない
+     * ため、状態判定でも数えない。塊対応表（.mgba-blocks.json）は NAS だけが
+     * 対象から外しているので、NAS のときだけ外す。
+     */
+    fun isSyncTarget(backend: String, name: String): Boolean {
+        if (name.startsWith(".") || isTempName(name) || name.endsWith(".ssresume") ||
+            SyncMeta.isSidecar(name)
+        ) return false
+        if (backend == BACKEND_NAS && SyncMeta.isBlockMap(name)) return false
+        return true
+    }
+
+    /**
      * 1 本のゲームについて、そのバックエンドでの同期の状態を、合意時刻の記録と
      * 未解決の競合から判定する。根拠はこの記録だけ（実地の通信はしない）：
      *   ・そのゲームのファイルに未解決の競合がある → CONFLICT
      *   ・端末側にファイルが 1 つも無い、または記録が 1 つも無い → NONE
      *   ・全ファイルの記録が現在の更新時刻と一致（ゆるみ以内） → SYNCED
      *   ・それ以外（変わったファイル・記録の無いファイルが混ざる） → PENDING
+     * 数える範囲はエンジン側の同期範囲とそろえる：そのバックエンドで同期が
+     * 切の分類は数えず（[SyncFirstSetup.category]）、同期対象の形でない
+     * ファイル（[isSyncTarget]）も数えない。「両方残す」で分かれた合意が
+     * あるファイルは、端末側がその時刻から動いていなければ同期済みとして
+     * 扱う（エンジンの divergedUnchanged と同じ見方）。
      */
     fun gameState(context: Context, backend: String, store: RomStore, romName: String): GameSync {
         val key = store.saveKey(romName)
@@ -855,21 +896,36 @@ object SyncState {
         val stored = exclusions(context).firstOrNull { it.saveKey == key }
         if (stored != null && stored.blocks(backend)) return GameSync.NONE
         val ex = Exclusion(key, GameConfig.gamePrefsName(store, romName))
-        if (conflicts(context, backend).any { belongsToGame(it.folder, it.name, ex) }) return GameSync.CONFLICT
+        // 競合の控えも、同期が切の分類のものは数えない（エンジンが触らないため）
+        if (conflicts(context, backend).any {
+                SyncFirstSetup.category(context, backend, it.folder) && belongsToGame(it.folder, it.name, ex)
+            }) return GameSync.CONFLICT
         val locals = ArrayList<Pair<String, File>>()
         for (folder in listOf(FOLDER_SAVES, FOLDER_STATES, "cheats")) {
+            // 同期が切の分類はエンジンが触らず合意記録も付かないため、数えない
+            if (!SyncFirstSetup.category(context, backend, folder)) continue
             val dir = UserData.dir(context, folder)
             for (f in dir.listFiles().orEmpty()) {
-                if (f.isFile && belongsToGame(folder, f.name, ex) && !isTempName(f.name)
+                if (f.isFile && belongsToGame(folder, f.name, ex) && isSyncTarget(backend, f.name)
                 ) locals += folder to f
             }
         }
-        val settingsFile = File(File(context.applicationInfo.dataDir, "shared_prefs"), ex.prefsBase + ".xml")
-        if (settingsFile.isFile) locals += FOLDER_SETTINGS to settingsFile
+        if (SyncFirstSetup.category(context, backend, FOLDER_SETTINGS)) {
+            val settingsFile = File(File(context.applicationInfo.dataDir, "shared_prefs"), ex.prefsBase + ".xml")
+            if (settingsFile.isFile) locals += FOLDER_SETTINGS to settingsFile
+        }
         if (locals.isEmpty()) return GameSync.NONE
         var anyRecord = false
         var allSynced = true
         for ((folder, f) in locals) {
+            // 分かれた合意があるファイルは、端末側が分かれた時刻から動いて
+            // いなければ同期済み（合意時刻は競合前の古い値のままなので、
+            // 合意時刻だけ見ると未同期に倒れてしまう）
+            val div = diverged(context, backend, folder, f.name)
+            if (div != null && abs(f.lastModified() - div.first) <= TOLERANCE_MS) {
+                anyRecord = true
+                continue
+            }
             val a = agreed(context, backend, folder, f.name)
             if (a == null) { allSynced = false } else {
                 anyRecord = true
