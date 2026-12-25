@@ -473,6 +473,8 @@
     <string name="backup_exported">تم تصدير %1$d ملف</string>
     <string name="backup_imported">تمت استعادة %1$d ملف</string>
     <string name="backup_failed">حدث خطأ ما</string>
+    <string name="backup_import_partial_limit">توقف عند حد الحجم (512 ميغابايت). تمت استعادة %1$d ملف؛ ولم تتم استعادة الباقي. تبقى ملفاتك السابقة في مجلد backups.</string>
+    <string name="backup_import_partial_error">حدث خطأ أثناء العملية. كان قد تمت استعادة %1$d ملف بالفعل. تبقى ملفاتك السابقة في مجلد backups.</string>
     <string name="menu_cheevos">الإنجازات (RetroAchievements)</string>
     <string name="menu_cheevos_hardcore">الإنجازات (RetroAchievements، Hardcore)</string>
     <string name="ra_not_loaded">لم تُحمَّل إنجازات هذه اللعبة بعد (لم يتم تسجيل الدخول، أو ROM غير مسجّل في RetroAchievements)</string>
@@ -1802,7 +1804,7 @@
     <string name="pg_libraryStyle_title">شكل قائمة الألعاب</string>
     <string name="pg_resetAll_summary">تبقى ألعابك وحفظاتك وأكواد الغش وتسجيل دخول RetroAchievements</string>
     <string name="pg_resetAll_title">إعادة ضبط كل الإعدادات</string>
-    <string name="reset_confirm_msg">ستعود كل الإعدادات إلى القيم الافتراضية. لن تتغير الألعاب والحفظات وحالات الحفظ وأكواد الغش وإعدادات كل لعبة وتسجيل دخول RetroAchievements. لا يمكن التراجع عن ذلك.</string>
+    <string name="reset_confirm_msg">ستعود كل الإعدادات إلى القيم الافتراضية. لن تتغير الألعاب والحفظات وحالات الحفظ وأكواد الغش وإعدادات كل لعبة وتسجيل دخول RetroAchievements وروابط حسابات المزامنة. لا يمكن التراجع عن ذلك.</string>
     <string name="reset_confirm_title">إعادة ضبط كل الإعدادات؟</string>
     <string name="reset_do">إعادة الضبط</string>
     <string name="reset_done">أُعيد ضبط الإعدادات إلى الافتراضي</string>

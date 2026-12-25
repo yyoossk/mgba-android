@@ -473,6 +473,8 @@
     <string name="backup_exported">%1$d फ़ाइल(ें) एक्सपोर्ट हुईं</string>
     <string name="backup_imported">%1$d फ़ाइल(ें) वापस लाई गईं</string>
     <string name="backup_failed">कुछ गड़बड़ हो गई</string>
+    <string name="backup_import_partial_limit">आकार सीमा (512 MB) पर रुक गया। %1$d फ़ाइल(ें) पुनर्स्थापित हुईं; बाकी पुनर्स्थापित नहीं हुईं। आपकी पिछली फ़ाइलें backups फ़ोल्डर में रखी हैं।</string>
+    <string name="backup_import_partial_error">बीच में कुछ गलत हो गया। %1$d फ़ाइल(ें) पहले ही पुनर्स्थापित हो चुकी थीं। आपकी पिछली फ़ाइलें backups फ़ोल्डर में रखी हैं।</string>
     <string name="menu_cheevos">अचीवमेंट (RetroAchievements)</string>
     <string name="menu_cheevos_hardcore">अचीवमेंट (RetroAchievements, हार्डकोर)</string>
     <string name="ra_not_loaded">इस गेम के अचीवमेंट अभी लोड नहीं हुए (लॉग इन नहीं है, या ROM RetroAchievements पर रजिस्टर नहीं है)</string>
@@ -1802,7 +1804,7 @@
     <string name="pg_libraryStyle_title">गेम सूची की शैली</string>
     <string name="pg_resetAll_summary">आपके गेम, सेव, चीट और RetroAchievements साइन-इन बने रहते हैं</string>
     <string name="pg_resetAll_title">सभी सेटिंग्स रीसेट करें</string>
-    <string name="reset_confirm_msg">सभी सेटिंग्स डिफ़ॉल्ट पर लौट जाएँगी। गेम, सेव, सेव स्टेट, चीट, हर गेम की सेटिंग्स और RetroAchievements साइन-इन नहीं बदलेंगे। इसे पूर्ववत नहीं किया जा सकता।</string>
+    <string name="reset_confirm_msg">सभी सेटिंग्स डिफ़ॉल्ट पर लौट जाएँगी। गेम, सेव, सेव स्टेट, चीट, हर गेम की सेटिंग्स, RetroAchievements साइन-इन और सिंक खाता लिंक नहीं बदलेंगे। इसे पूर्ववत नहीं किया जा सकता।</string>
     <string name="reset_confirm_title">सभी सेटिंग्स रीसेट करें?</string>
     <string name="reset_do">रीसेट करें</string>
     <string name="reset_done">सेटिंग्स डिफ़ॉल्ट पर रीसेट की गईं</string>

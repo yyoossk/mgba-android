@@ -494,6 +494,8 @@
     <string name="backup_exported">%1$d 個のファイルを書き出しました</string>
     <string name="backup_imported">%1$d 個のファイルを戻しました</string>
     <string name="backup_failed">うまくいきませんでした</string>
+    <string name="backup_import_partial_limit">容量の上限（512MB）に達したため、途中で止まりました。%1$d 個のファイルを戻しましたが、残りは戻っていません。戻す前のファイルは backups フォルダーに残してあります。</string>
+    <string name="backup_import_partial_error">途中でうまくいきませんでした。%1$d 個のファイルは既に戻しています。戻す前のファイルは backups フォルダーに残してあります。</string>
     <string name="menu_cheevos">実績（RetroAchievements）</string>
     <string name="menu_cheevos_hardcore">実績（RetroAchievements・ハードコア）</string>
     <string name="ra_not_loaded">このゲームの実績はまだ読み込まれていません（ログインできていないか、RetroAchievements に登録されていない ROM です）</string>
@@ -1810,7 +1812,7 @@
     <string name="pg_resetAll_title">すべての設定を初期設定に戻す</string>
     <string name="pg_resetAll_summary">ゲーム・セーブ・チート・RetroAchievements のログインはそのまま残ります</string>
     <string name="reset_confirm_title">設定を初期設定に戻しますか？</string>
-    <string name="reset_confirm_msg">すべての設定が初期の値に戻ります。ゲーム・電池セーブ・ステートセーブ・チート・ゲームごとの設定・RetroAchievements のログインは変わりません。元には戻せません。</string>
+    <string name="reset_confirm_msg">すべての設定が初期の値に戻ります。ゲーム・電池セーブ・ステートセーブ・チート・ゲームごとの設定・RetroAchievements のログイン・同期のアカウント連携は変わりません。元には戻せません。</string>
     <string name="reset_do">戻す</string>
     <string name="reset_done">設定を初期設定に戻しました</string>
     <string name="cart3d_unsupported_title">3Dカートリッジメニューについて</string>

@@ -494,6 +494,8 @@
     <string name="backup_exported">Exported %1$d file(s)</string>
     <string name="backup_imported">Restored %1$d file(s)</string>
     <string name="backup_failed">Something went wrong</string>
+    <string name="backup_import_partial_limit">Stopped at the size limit (512 MB). Restored %1$d file(s); the rest was not restored. Your previous files are kept in the backups folder.</string>
+    <string name="backup_import_partial_error">Something went wrong partway through. %1$d file(s) had already been restored. Your previous files are kept in the backups folder.</string>
     <string name="menu_cheevos">Achievements (RetroAchievements)</string>
     <string name="menu_cheevos_hardcore">Achievements (RetroAchievements, Hardcore)</string>
     <string name="ra_not_loaded">Achievements for this game are not loaded yet (not logged in, or the ROM is not registered on RetroAchievements)</string>
@@ -1814,7 +1816,7 @@
     <string name="pg_resetAll_title">Reset all settings to defaults</string>
     <string name="pg_resetAll_summary">Your games, saves, cheats and RetroAchievements sign-in are kept</string>
     <string name="reset_confirm_title">Reset all settings?</string>
-    <string name="reset_confirm_msg">All settings go back to their defaults. Games, saves, save states, cheats, per-game settings and your RetroAchievements sign-in are not changed. This cannot be undone.</string>
+    <string name="reset_confirm_msg">All settings go back to their defaults. Games, saves, save states, cheats, per-game settings, your RetroAchievements sign-in and your sync account links are not changed. This cannot be undone.</string>
     <string name="reset_do">Reset</string>
     <string name="reset_done">Settings were reset to defaults</string>
     <string name="cart3d_unsupported_title">About the 3D cartridge menu</string>

@@ -473,6 +473,8 @@
     <string name="backup_exported">ส่งออกแล้ว %1$d ไฟล์</string>
     <string name="backup_imported">กู้คืนแล้ว %1$d ไฟล์</string>
     <string name="backup_failed">เกิดข้อผิดพลาด</string>
+    <string name="backup_import_partial_limit">หยุดที่ขีดจำกัดขนาด (512 MB) กู้คืนแล้ว %1$d ไฟล์ ส่วนที่เหลือยังไม่ได้กู้คืน ไฟล์เดิมของคุณถูกเก็บไว้ในโฟลเดอร์ backups</string>
+    <string name="backup_import_partial_error">เกิดข้อผิดพลาดระหว่างดำเนินการ กู้คืนไปแล้ว %1$d ไฟล์ ไฟล์เดิมของคุณถูกเก็บไว้ในโฟลเดอร์ backups</string>
     <string name="menu_cheevos">ความสำเร็จ (RetroAchievements)</string>
     <string name="menu_cheevos_hardcore">ความสำเร็จ (RetroAchievements, Hardcore)</string>
     <string name="ra_not_loaded">ยังไม่ได้โหลดความสำเร็จของเกมนี้ (ยังไม่ได้เข้าสู่ระบบ หรือ ROM ไม่ได้ลงทะเบียนใน RetroAchievements)</string>
@@ -1802,7 +1804,7 @@
     <string name="pg_libraryStyle_title">รูปแบบรายการเกม</string>
     <string name="pg_resetAll_summary">เกม เซฟ สูตรโกง และการเข้าสู่ระบบ RetroAchievements ของคุณจะยังอยู่</string>
     <string name="pg_resetAll_title">รีเซ็ตการตั้งค่าทั้งหมด</string>
-    <string name="reset_confirm_msg">การตั้งค่าทั้งหมดจะกลับเป็นค่าเริ่มต้น เกม เซฟ สเตตเซฟ สูตรโกง การตั้งค่ารายเกม และการเข้าสู่ระบบ RetroAchievements จะไม่เปลี่ยน ย้อนกลับไม่ได้</string>
+    <string name="reset_confirm_msg">การตั้งค่าทั้งหมดจะกลับเป็นค่าเริ่มต้น เกม เซฟ สเตตเซฟ สูตรโกง การตั้งค่ารายเกม การเข้าสู่ระบบ RetroAchievements และการเชื่อมโยงบัญชีซิงค์จะไม่เปลี่ยน ย้อนกลับไม่ได้</string>
     <string name="reset_confirm_title">รีเซ็ตการตั้งค่าทั้งหมดหรือไม่</string>
     <string name="reset_do">รีเซ็ต</string>
     <string name="reset_done">รีเซ็ตการตั้งค่าเป็นค่าเริ่มต้นแล้ว</string>
