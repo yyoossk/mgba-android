@@ -152,6 +152,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var emuRoot: FrameLayout? = null
     private var patchNames: List<String> = emptyList() // 当てたパッチ（ステートに版を書き添える）
     private var menuOpen = false
+    /** この画面が前面か（下画面パネルの操作の門番用。onResume で立て、onPause で落とす） */
+    private var panelForeground = false
     private var fastForward = false
 
     // ---- プレイ時間の記録 ----
@@ -956,12 +958,14 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (netMode < 0 && !linked) offerRecommendations(romToLoad)
         if (NativeLib.raState() > 0) cheevos = Cheevos(this)
         startControllers()
-        // 外部ディスプレイにゲームの画面だけを映す（1 台で 2 本つないでいるときは使わない）
-        if (linkRoms.isEmpty() && config.bool("externalDisplay", true)) {
-            externalScreen = ExternalScreen(this, { videoW.toFloat() / videoH.coerceAtLeast(1) }) { s -> onExternalSurface(s) }.also { it.start() }
-        }
+        // 外部ディスプレイにゲームの画面だけを映す（設定に合わせて出す・消す）
+        syncExternalScreen()
         // 2 つ目の画面のクイック操作パネル（設定に合わせて出す・消す）
         syncPanelScreen()
+        // 下画面の引き継ぎを終える：ゲーム側の表示（パネル／外部ディスプレイ）が
+        // 出たので、読み込みの間残していたライブラリパネルをここで閉じる
+        // （作ってから壊す順序。登録の無い起動では何もしない）
+        MainActivity.completePanelHandover()
 
         // 前回の続きから（通信ケーブルのときは相手とずれるので使わない）
         val auto = store.stateFile(romName, 0)
@@ -1436,6 +1440,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             config = GameConfig(this, store, romName).also { it.overrides = retryOverrides; it.known = knownCompat }
             applySettings()
             syncPanelScreen() // 2 つ目の画面のパネルも、設定の変更（入・切・出す画面・項目）に合わせる
+            syncExternalScreen() // 外部ディスプレイ設定の変更も、その場で合わせる
             companionStartFor(rom, romName) // 下画面コンパニオンの準備（ファイルがあるゲームだけ）
             checkSettingsChanged()
             NativeLib.loadCheats(store.cheatLoadPath(romName))
@@ -1467,6 +1472,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             checkBtWifiInterference()
         }
         ptForeground = true
+        panelForeground = true // 前面に戻ったので、下画面パネルの操作を再び受け付ける
         ptSync()
         handler.post(ticker)
     }
@@ -1475,6 +1481,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         super.onPause()
         // 小さい画面（ピクチャー・イン・ピクチャー）では止めずに動かし続ける
         if (isInPictureInPictureMode) return
+        // 前面を離れたら、下画面パネルの操作は受け付けない（表示は残す。裏再生の設計は変えない）。
+        // 押下中のパネル操作はこの時点で全部離す
+        panelForeground = false
+        panelScreen?.releaseHeldInputs()
         // 重ね表示の定期読み直しは、画面が見えていない間は止める（戻すのは onResume → applySettings の sync）
         handler.removeCallbacks(pokeSeedPoll)
         handler.removeCallbacks(gen1WatchPoll)
@@ -1530,6 +1540,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         // 小さい画面を閉じたとき（onPause を飛ばしているので、ここで止める）
         if (loaded && !isChangingConfigurations && !bgPlaying) NativeLib.setPaused(true)
         ptForeground = false
+        panelForeground = false
+        panelScreen?.releaseHeldInputs()
         ptSync()
     }
 
@@ -1705,6 +1717,21 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var panelScreen: SecondScreenPanel? = null
 
     /**
+     * 外部ディスプレイへの表示を、設定に合わせて出す・消す（起動時と、設定から戻ったとき）。
+     * 1 台で 2 本つないでいるとき（linkRoms あり）は使わない。設定を変えても
+     * ゲームを起動し直さなくてよいよう、onResume でも毎回合わせ直す。
+     */
+    private fun syncExternalScreen() {
+        val want = linkRoms.isEmpty() && config.bool("externalDisplay", true)
+        if (want && externalScreen == null) {
+            externalScreen = ExternalScreen(this, { videoW.toFloat() / videoH.coerceAtLeast(1) }) { s -> onExternalSurface(s) }.also { it.start() }
+        } else if (!want && externalScreen != null) {
+            externalScreen?.stop()
+            externalScreen = null
+        }
+    }
+
+    /**
      * 2 つ目の画面のクイック操作パネルを、設定に合わせて出す・消す（起動時と、設定から戻ったとき）。
      * 既定はオン。2 つ目の画面が無い端末では、パネル側が何も出さないので挙動は変わらない。
      * ボタンの実行は「機能の割り当て」と同じ runAction にそのまま渡す。
@@ -1725,30 +1752,36 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                     sessionPlayMs = { sessionPlayMs() },
                     memo = { store.memo(romName) },
                     slots = { panelSlots() },
-                    onSlotLoad = { slot -> loadSlot(slot) },
-                    onSlotSave = { slot -> saveSlot(slot) },
+                    onSlotLoad = { slot -> if (!panelInputBlocked()) loadSlot(slot) },
+                    onSlotSave = { slot -> if (!panelInputBlocked()) saveSlot(slot) },
                     cheats = { panelCheats() },
                     cheatsMaster = { store.cheatsMaster(romName) },
                     onCheatsMaster = { on ->
-                        store.setCheatsMaster(romName, on)
-                        // すぐ効くよう読み込み直す（全体オフなら cheatLoadPath が空になり全部外れる）
-                        NativeLib.loadCheats(store.cheatLoadPath(romName))
+                        if (!panelInputBlocked()) {
+                            store.setCheatsMaster(romName, on)
+                            // すぐ効くよう読み込み直す（全体オフなら cheatLoadPath が空になり全部外れる）
+                            NativeLib.loadCheats(store.cheatLoadPath(romName))
+                        }
                     },
-                    onCheatToggle = { index, on -> panelToggleCheat(index, on) },
+                    onCheatToggle = { index, on -> if (!panelInputBlocked()) panelToggleCheat(index, on) },
                     quickSettings = { panelQuickSettings() },
-                    onQuickSetting = { id -> panelQuickSettingTap(id) },
+                    onQuickSetting = { id -> if (!panelInputBlocked()) panelQuickSettingTap(id) },
                     brightness = { window.attributes.screenBrightness },
                     onBrightness = { v ->
-                        val lp = window.attributes
-                        lp.screenBrightness = v.coerceIn(0.01f, 1f)
-                        window.attributes = lp
+                        if (!panelInputBlocked()) {
+                            val lp = window.attributes
+                            lp.screenBrightness = v.coerceIn(0.01f, 1f)
+                            window.attributes = lp
+                        }
                     },
                     volume = { audioManager().getStreamVolume(android.media.AudioManager.STREAM_MUSIC) },
                     volumeMax = { audioManager().getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC) },
-                    onVolume = { v -> audioManager().setStreamVolume(android.media.AudioManager.STREAM_MUSIC, v, 0) },
+                    onVolume = { v -> if (!panelInputBlocked()) audioManager().setStreamVolume(android.media.AudioManager.STREAM_MUSIC, v, 0) },
                     onModeChange = { pad ->
-                        config.global.edit().putString("panelMode", if (pad) "pad" else "panel").apply()
-                        panelScreen?.refresh()
+                        if (!panelInputBlocked()) {
+                            config.global.edit().putString("panelMode", if (pad) "pad" else "panel").apply()
+                            panelScreen?.refresh()
+                        }
                     },
                     onAction = { a, down, first -> panelAction(a, down, first) },
                     wirePad = { v -> wirePanelPad(v) },
@@ -1772,19 +1805,23 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                         // 終了処理と重なるのを断つ。再度開くときは選択→準備し直しで復帰する）
                         if (mode == null) companionStop()
                     },
-                    onCompanionSelect = { item -> companionSelect(item) },
+                    onCompanionSelect = { item -> if (!panelInputBlocked()) companionSelect(item) },
                     companionTick = { companionTick() },
                     mapBitmap = { companionMapBitmap() },
-                    mapToggle = { runCatching { NativeLib.companionMapToggle() } },
+                    mapToggle = { if (!panelInputBlocked()) runCatching { NativeLib.companionMapToggle() } },
                     packView = { companionPackViewInstance },
                     daisyView = { companionDaisyViewInstance },
                 ),
                 initialPage = { config.global.getInt("panelPage", 0) },
                 onPageChange = { p -> config.global.edit().putInt("panelPage", p).apply() },
+                panelBlocked = { panelInputBlocked() },
             ).also { it.start() }
         } else if (!want && panelScreen != null) {
             panelScreen?.stop()
             panelScreen = null
+            // パネルを止めたらコンパニオンも止める（パネルが無いと、上画面メニューの
+            // 「コンパニオンを閉じる」項目も出なくなり、止める経路が無くなるため）
+            companionStop()
         } else {
             panelScreen?.refresh()
         }
@@ -1801,11 +1838,28 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var companionDaisy: CompanionDaisy? = null
     private var companionDaisyViewInstance: CompanionDaisyView? = null
     private var companionDaisyLastRefresh = 0L
+    /** 準備した時点のコンパニオン入力（選択・取得・取り込み）の指紋。変わっていたら準備し直す */
+    private var companionFingerprint: String? = null
+    /** パック読み込みの世代。停止・差し替えのたびに進め、古い読み込みの残りを断つ */
+    @Volatile private var companionLoadGen = 0
+    private var companionPackFuture: java.util.concurrent.Future<*>? = null
+    /** パックの tick を最後に呼んだ時刻（tickHz の間隔調整用） */
+    private var companionPackLastTickMs = 0L
     private var companionMapBitmapCache: android.graphics.Bitmap? = null
     private var companionMapFrameIdx = 0
     /** パックの input.confirm() で入れるキー（pushKeys の合流に混ぜる） */
     private var companionKeys = 0
     private val companionHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    /** パックの tickHz がパネルの定期処理（約150ms）より細かいときに、間隔を補う繰り返し */
+    private val companionPackTicker = object : Runnable {
+        override fun run() {
+            val pack = companionPack ?: return
+            if (panelScreen?.companionMode != "pack") return
+            runCatching { companionPackViewInstance?.tick() }
+            companionPackLastTickMs = android.os.SystemClock.uptimeMillis()
+            companionHandler.postDelayed(this, (1000L / pack.tickHz).coerceIn(16L, 1000L))
+        }
+    }
     private val companionExecutorLazy = lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
     private val companionExecutor by companionExecutorLazy
 
@@ -1826,6 +1880,20 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     }
 
     /**
+     * コンパニオンの入力（選択と、このゲーム用フォルダーの中身）の指紋。
+     * 設定画面での選択は choice.txt を、取得（再ダウンロード）はフォルダーの中身を、
+     * 取り込みは imported の中身と帳簿を変えるので、いずれも指紋に表れる
+     */
+    private fun companionFingerprintFor(key: String): String {
+        val dir = CompanionFiles.romDir(this, key)
+        val sb = StringBuilder(CompanionChoice.choice(this, key))
+        dir.walkTopDown().filter { it.isFile }.sortedBy { it.absolutePath }.forEach { f ->
+            sb.append('|').append(f.name).append(':').append(f.length()).append(':').append(f.lastModified())
+        }
+        return sb.toString()
+    }
+
+    /**
      * このゲーム用のコンパニオンファイルがあれば、2 つ目のコア（マップ）と
      * パックの Lua を準備する。2画面端末でだけ行う。ファイルの読み込みと
      * Lua の初期実行は重いので裏で行い、View の作成だけメインへ戻す
@@ -1833,18 +1901,28 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private fun companionStartFor(romFile: java.io.File, name: String) {
         if (!DualScreen.hasSecondScreen(this)) return
         if (linkRoms.isNotEmpty()) return
+        // 下画面パネルがオフのときは表示先が無いので、準備自体を走らせない
+        // （準備だけ走ると、閉じる項目も出ないまま第2コアと Lua が動き続ける）
+        if (!config.bool("secondScreenPanel", true)) return
         val key = GameConfig.gamePrefsName(store, name)
-        if (companionStartedFor == key) return
+        // 設定画面で選択・取得・取り込みが変わっていたら、同じゲームでも準備し直す
+        val fingerprint = companionFingerprintFor(key)
+        if (companionStartedFor == key && companionFingerprint == fingerprint) return
         companionStop()
         // 大きな ROM（32MB 超）ではコンパニオンを一切動かさない: 準備も監視も入力への関与もしない。
         // 止める処理（companionStop）より後に置くのは、カートリッジ差し替えで大きな ROM へ
         // 移ったとき、前のゲームのコンパニオンが動き続けないようにするため
         if (romFile.length() > CompanionFiles.BIG_ROM_SIZE) {
-            panelScreen?.companionMode = null
+            // フィールドを直接 null にするだけでは表示側へ伝わらないので、
+            // 閉じる経路（表示の付け替えまで行う）を通す
+            panelScreen?.closeCompanion()
             return
         }
+        // 前のゲームのコンパニオン表示が下画面に残らないよう、表示側へも付け替えを伝える。
+        // closeCompanion は受け口経由で companionStop も呼ぶため、準備済みの印はこの後に立てる
+        panelScreen?.closeCompanion()
         companionStartedFor = key
-        panelScreen?.companionMode = null
+        companionFingerprint = fingerprint
         // GBA DS 型：プロファイルをエンジンへ渡して第2コアを起こす（使う分はコンパニオンの選択に従う）
         val mapJson = CompanionChoice.chosenMapJson(this, key)
         if (mapJson != null) {
@@ -1855,17 +1933,35 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val chosenPack = CompanionChoice.chosenPack(this, key)
         if (chosenPack != null) {
             val dir = chosenPack.dir
-            companionExecutor.execute {
-                val pack = CompanionPack.parse(dir) ?: return@execute
+            val gen = companionLoadGen
+            companionPackFuture = companionExecutor.submit {
+                // 停止・差し替えの後に残っていたら、ネイティブへ読み込まずに終わる
+                if (gen != companionLoadGen) return@submit
+                val pack = CompanionPack.parse(dir) ?: return@submit
                 val entry = RomStore.RomEntry(name, romFile, null)
                 val code = CompanionFiles.gameCode(this, entry)
                 val crc = CompanionFiles.crcOf(this, entry)
                 // 直接取り込んだパックは、このゲーム用にユーザーが入れたものなので、照合はしない
-                if (!chosenPack.imported && !pack.matches(code, crc)) return@execute
-                if (!pack.load(code, pack.variantFor(code, crc)?.id)) return@execute
-                if (pack.probe() != null) {
+                if (!chosenPack.imported && !pack.matches(code, crc)) return@submit
+                if (!pack.load(code, pack.variantFor(code, crc)?.id)) {
+                    // 停止・差し替えの後に失敗した分は、記録も表示もしない
+                    // （probe 失敗の側と同じ世代照合）
+                    if (gen != companionLoadGen) return@submit
+                    notePackFailure(pack, key, pack.lastError())
+                    return@submit
+                }
+                // 読み込みの最中に停止・差し替えされていたら、読み込んだ分を降ろして終わる
+                // （降ろす経路が無いと、止めた後に Lua が読み込まれたまま残る）
+                if (gen != companionLoadGen) {
                     pack.unload()
-                    return@execute
+                    return@submit
+                }
+                val probeErr = pack.probe()
+                if (probeErr != null) {
+                    val reason = pack.lastError()?.takeIf { it.isNotEmpty() } ?: probeErr
+                    pack.unload()
+                    notePackFailure(pack, key, reason)
+                    return@submit
                 }
                 runOnUiThread {
                     if (companionStartedFor != key) return@runOnUiThread
@@ -1890,12 +1986,38 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
     }
 
+    /** パックが使えなかった理由を、記録（ログ）と画面（トースト）の両方へ出す */
+    private fun notePackFailure(pack: CompanionPack, key: String, reason: String?) {
+        val why = reason?.takeIf { it.isNotEmpty() } ?: "unknown"
+        runCatching {
+            CrashLog.write(this, "companion", "pack unusable: game=$key pack=${pack.id} reason=$why")
+        }
+        runOnUiThread {
+            // 別のゲームへ移っていたら、その画面には出さない
+            if (companionStartedFor != key) return@runOnUiThread
+            Toast.makeText(
+                this,
+                getString(R.string.panel_companion_unavailable) + ": " + why,
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
     private fun companionStop() {
         companionStartedFor = null
+        companionFingerprint = null
+        // 読み込みの後始末：世代を進めて読み込み中・待ち行列の分を無効にし、待ち行列からも外す
+        companionLoadGen++
+        companionPackFuture?.cancel(false)
+        companionPackFuture = null
+        companionHandler.removeCallbacks(companionPackTicker)
+        companionPackLastTickMs = 0L
         runCatching { NativeLib.companionMapStop() }
         runCatching { NativeLib.companionPackUnload() }
         companionPack = null
         companionPackViewInstance = null
+        // デイジーの View は破棄時に裏の実行スレッドも止める（作り直しのたびに残らないように）
+        companionDaisyViewInstance?.let { runCatching { it.shutdown() } }
         companionDaisy = null
         companionDaisyViewInstance = null
         companionDaisyLastRefresh = 0L
@@ -1919,7 +2041,21 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             }, 90)
         }
         if (panelScreen?.companionMode == "pack") {
-            runCatching { companionPackViewInstance?.tick() }
+            val pack = companionPack
+            if (pack != null) {
+                // パックが宣言した tickHz の間隔でだけ update() を呼ぶ
+                val interval = (1000L / pack.tickHz).coerceIn(16L, 1000L)
+                val now = android.os.SystemClock.uptimeMillis()
+                if (now - companionPackLastTickMs >= interval) {
+                    companionPackLastTickMs = now
+                    runCatching { companionPackViewInstance?.tick() }
+                }
+                // パネルの定期処理（約150ms）より細かい間隔は、専用の繰り返しで補う
+                if (interval < 150L) {
+                    companionHandler.removeCallbacks(companionPackTicker)
+                    companionHandler.postDelayed(companionPackTicker, interval)
+                }
+            }
         }
         if (panelScreen?.companionMode == "daisy") {
             // デイジーの再読み取りは原本のサンプラと同じ約 1 秒間隔
@@ -1990,7 +2126,35 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
      * 判定はゲーム側と同じ解決順（GameConfig.bool: ゲームごと→共通、既定オフ）で、
      * コアへ渡す "rewind" と同じ読み方をする
      */
+    /**
+     * 下画面パネルの操作を受け付けない状態か。ゲーム中のメニューが開いている間と、
+     * この画面が前面に無い間（設定画面などが前面の間）は受け付けない。
+     * 物理コントローラーの dispatchKeyEvent が menuOpen で門番するのと同じ考え方で、
+     * パネル側の受け口（panelAction・wirePanelPad・PanelLinks の実行口）は全部ここを通す。
+     * 表示自体は残し、裏再生（bgPlay）の設計も変えない。変えるのはパネル操作の受け付けだけ
+     */
+    private fun panelInputBlocked(): Boolean = menuOpen || !panelForeground
+
     private fun panelAction(a: KeyMap.Action, down: Boolean, first: Boolean) {
+        if (panelInputBlocked()) {
+            // 門番が閉じている間は新しい操作を受け付けない。離す操作だけは、
+            // 離したときに発火する特殊分岐（終了系・設定・リセット・撮影・録画）を通さず
+            // runAction の解放処理へそのまま渡す（押したままメニューが開いた・
+            // 前面を離れたボタンの後始末が詰まらないように）
+            if (down) return
+            when (a) {
+                KeyMap.Action.MENU, KeyMap.Action.QUIT_TO_LIST, KeyMap.Action.SAVE_QUIT_TO_LIST,
+                KeyMap.Action.GAME_SETTINGS, KeyMap.Action.RESET,
+                KeyMap.Action.SCREENSHOT, KeyMap.Action.RECORD -> return
+                KeyMap.Action.REWIND -> {
+                    panelRewindNotice = false // 巻き戻しオフの案内は出さない（印だけ消す）
+                    if (!config.bool("rewind", false)) return
+                }
+                else -> {}
+            }
+            runAction(a, false, first)
+            return
+        }
         if (a == KeyMap.Action.QUIT_TO_LIST || a == KeyMap.Action.SAVE_QUIT_TO_LIST) {
             // 終了系の 2 つは、パネルからは指を離したときにだけ確認を出す（MENU が runAction へ
             // 届く形と同じにする）。押した瞬間（first）に出すと、確認ダイアログが開いた時点で
@@ -2138,7 +2302,13 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
      * ファイルを読み直してから番号で選ぶので、画面側の古い一覧で別の項目を変えることはない。
      */
     private fun panelToggleCheat(index: Int, on: Boolean) {
-        if (!store.cheatsMaster(romName)) return
+        if (!store.cheatsMaster(romName)) {
+            // 全体がオフの間は切り替えない。パネル側は古い写しのページから呼ばれることが
+            // あるため、そのまま黙って戻るとスイッチの見た目だけ切り替わって残る。
+            // パネルに表示を実状態（全体オフの案内だけの形）へ合わせ直させる
+            panelScreen?.refresh()
+            return
+        }
         val file = store.cheatFile(romName)
         val list = CheatFile.load(file)
         if (index !in list.indices) return
@@ -2226,28 +2396,53 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
      */
     private fun wirePanelPad(v: GamepadView) {
         panelPad = v
-        v.onKeysChanged = { panelKeys = it; pushKeys() }
-        v.onFastForward = { down -> if (down) toggleFastForward() }
+        // 門番（panelInputBlocked）が閉じている間は、パッドからの入力も受け付けない。
+        // キー・連射・巻き戻しは「押していない」扱いにして pushKeys へ渡す
+        v.onKeysChanged = { panelKeys = if (panelInputBlocked()) 0 else it; pushKeys() }
+        v.onFastForward = { down -> if (down && !panelInputBlocked()) toggleFastForward() }
         v.onSpecialChanged = { k ->
-            panelRewind = k and GamepadView.KEY_REWIND != 0
-            setRewind(mainPadRewind || panelRewind)
-            panelTurbo = (if (k and GamepadView.KEY_TURBO_A != 0) NativeLib.KEY_A else 0) or
-                (if (k and GamepadView.KEY_TURBO_B != 0) NativeLib.KEY_B else 0)
+            if (panelInputBlocked()) {
+                panelRewind = false
+                setRewind(mainPadRewind)
+                panelTurbo = 0
+            } else {
+                panelRewind = k and GamepadView.KEY_REWIND != 0
+                setRewind(mainPadRewind || panelRewind)
+                panelTurbo = (if (k and GamepadView.KEY_TURBO_A != 0) NativeLib.KEY_A else 0) or
+                    (if (k and GamepadView.KEY_TURBO_B != 0) NativeLib.KEY_B else 0)
+            }
             pushKeys()
         }
-        v.onMenu = { showMenu(false) }
+        v.onMenu = { if (!panelInputBlocked()) showMenu(false) }
         v.onShellAction = { bits ->
-            if (bits and Shell.KEY_FAST_TOGGLE != 0) toggleFastForward()
-            if (bits and Shell.KEY_QUICK_SAVE != 0) quickState(save = true)
-            if (bits and Shell.KEY_QUICK_LOAD != 0) quickState(save = false)
+            if (!panelInputBlocked()) {
+                if (bits and Shell.KEY_FAST_TOGGLE != 0) toggleFastForward()
+                if (bits and Shell.KEY_QUICK_SAVE != 0) quickState(save = true)
+                if (bits and Shell.KEY_QUICK_LOAD != 0) quickState(save = false)
+            }
         }
         v.onLayoutChanged = { PadLayout.save(global, it) }
         v.onHideToggle = {
-            padManual = !pad.collapsed
-            updatePadCollapsed()
+            if (!panelInputBlocked()) {
+                // 下画面パッド自身の隠す・出す（メイン画面のパッドとは別の状態で持つ。
+                // メイン画面側の受け口の写しだったため、押すと上の画面のパッドが切り替わっていた）
+                panelPadManual = !v.collapsed
+                updatePanelPadCollapsed()
+            }
         }
-        v.onSwap = { swapPlayer() }
+        v.onSwap = { if (!panelInputBlocked()) swapPlayer() }
         applyPanelPadSettings(v)
+        // 作り直されたパッドにも、手で選んだ隠す・出すを引き継ぐ
+        updatePanelPadCollapsed()
+    }
+
+    /** 下画面パッドを手で隠したか（null = まだ触っていない＝出す）。メイン画面の padManual と同じ役割で、下画面側は別に持つ */
+    private var panelPadManual: Boolean? = null
+
+    /** 下画面パッドの隠す・出すを panelPad.collapsed へ書く（メイン画面の updatePadCollapsed の下画面版） */
+    private fun updatePanelPadCollapsed() {
+        val p = panelPad ?: return
+        p.collapsed = panelPadManual ?: false
     }
 
     /** タッチコントローラーの見た目・効き目を、メイン画面側と同じ設定から入れる */
@@ -4494,6 +4689,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                             // 下画面コンパニオンも差し替えたゲーム用に準備し直す
                             companionStartedFor = null
                             companionStartFor(f, entry.name)
+                            // 下画面パネルの構成（項目・長押し・コンパニオン選択肢）も
+                            // 差し替えたゲームに合わせ直す（差し替えは同じ画面の中で
+                            // 完結し onResume が走らないため、ここで同期しないと
+                            // パネルが前のゲームの構成のままになる）
+                            syncPanelScreen()
                             Toast.makeText(this, getString(R.string.swap_done, store.displayTitleNoExt(entry.name)), Toast.LENGTH_LONG).show()
                         } else {
                             Toast.makeText(this, R.string.swap_failed, Toast.LENGTH_LONG).show()
