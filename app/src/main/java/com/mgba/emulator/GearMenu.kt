@@ -32,6 +32,7 @@ object GearMenu {
         specific: Pair<String, Int>,
     ): List<Pair<String, Int>> {
         val items = ArrayList<Pair<String, Int>>()
+        items += context.getString(R.string.settings_title) to 0 // 設定（一番上。2026-12-25 の指示）
         items += context.getString(R.string.pg_libraryStyle_title) to 7 // メニューの見た目（どのメニューでも同じ 1 項目）
         items += context.getString(R.string.menu_reorder) to 8 // 並び変え
         items += context.getString(R.string.menu_sort) to 1 // 並び順
@@ -51,7 +52,6 @@ object GearMenu {
         items += context.getString(R.string.menu_boot_test) to 14
         items += context.getString(R.string.menu_save_sync) to 15
         items += context.getString(R.string.menu_shell) to 26 // スキン（設定のスキン項目を全て出す。処理は各画面側）
-        items += context.getString(R.string.settings_title) to 0 // 設定
         items += context.getString(R.string.pg_updateCheck_title) to 23 // 今すぐ新しい版を確かめる（設定の中の項目と同じ動き）
         items += context.getString(R.string.menu_log) to 16
         items += context.getString(R.string.menu_about) to 17
