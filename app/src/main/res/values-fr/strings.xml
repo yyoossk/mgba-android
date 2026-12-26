@@ -1281,6 +1281,8 @@
     <string name="menu_state_export_ra">Exporter l\'état pour RetroArch (cœur mGBA)</string>
     <string name="boot_test_progress">Vérification %1$d / %2$d\n%3$s\n(chaque jeu tourne 10 secondes en arrière-plan)</string>
     <string name="boot_test_all_ok">Les %1$d jeux ont tous démarré et affiché une image</string>
+    <string name="boot_test_partial_ok">Arrêté en cours de route. %1$d jeux sur %2$d ont été vérifiés, et tous les jeux vérifiés ont démarré et affiché une image. Les %3$d autres jeux n\'ont pas été vérifiés.</string>
+    <string name="boot_test_partial_bad">Arrêté en cours de route. %1$d jeux sur %2$d ont été vérifiés. Ces jeux n\'ont pas démarré correctement :</string>
     <string name="menu_compat_share">Partager les réglages qui marchent (table de compatibilité)</string>
     <string name="compat_share_none">Ce jeu n\'a aucun réglage propre à partager</string>
     <string name="compat_share_why">fonctionne avec ces réglages (rapport d\'utilisateur)</string>

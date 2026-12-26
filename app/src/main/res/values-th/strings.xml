@@ -1281,6 +1281,8 @@
     <string name="menu_state_export_ra">ส่งออกสเตตสำหรับ RetroArch (คอร์ mGBA)</string>
     <string name="boot_test_progress">กำลังตรวจสอบ %1$d / %2$d\n%3$s\n(แต่ละเกมรัน 10 วินาทีโดยไม่แสดงผล)</string>
     <string name="boot_test_all_ok">ทั้ง %1$d เกมเริ่มทำงานและวาดภาพได้</string>
+    <string name="boot_test_partial_ok">หยุดกลางคัน ตรวจสอบแล้ว %1$d จาก %2$d เกม และเกมที่ตรวจสอบทั้งหมดเริ่มทำงานและวาดภาพได้ ส่วนอีก %3$d เกมยังไม่ได้ตรวจสอบ</string>
+    <string name="boot_test_partial_bad">หยุดกลางคัน ตรวจสอบแล้ว %1$d จาก %2$d เกม เกมต่อไปนี้เริ่มทำงานไม่ถูกต้อง:</string>
     <string name="menu_compat_share">แชร์การตั้งค่าที่ใช้งานได้ (ตารางความเข้ากันได้)</string>
     <string name="compat_share_none">เกมนี้ไม่มีการตั้งค่าเฉพาะเกมที่จะแชร์</string>
     <string name="compat_share_why">ใช้งานได้ด้วยการตั้งค่าเหล่านี้ (รายงานจากผู้ใช้)</string>

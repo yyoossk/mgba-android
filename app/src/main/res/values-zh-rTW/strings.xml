@@ -1309,6 +1309,8 @@
     <string name="menu_state_export_ra">匯出 RetroArch 用即時存檔（mGBA 核心）</string>
     <string name="boot_test_progress">正在檢查 %1$d / %2$d\n%3$s\n（在背景每個遊戲執行 10 秒）</string>
     <string name="boot_test_all_ok">%1$d 個遊戲都已啟動並顯示畫面</string>
+    <string name="boot_test_partial_ok">中途停止。已檢查 %2$d 個遊戲中的 %1$d 個，檢查過的遊戲全部都能啟動並顯示畫面。其餘 %3$d 個遊戲未檢查。</string>
+    <string name="boot_test_partial_bad">中途停止。已檢查 %2$d 個遊戲中的 %1$d 個。以下遊戲未能正常啟動：</string>
     <string name="menu_compat_share">分享可用設定（相容性表）</string>
     <string name="compat_share_none">此遊戲沒有可分享的個別設定</string>
     <string name="compat_share_why">使用這些設定可執行（使用者回報）</string>

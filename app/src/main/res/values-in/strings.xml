@@ -1281,6 +1281,8 @@
     <string name="menu_state_export_ra">Ekspor state untuk RetroArch (inti mGBA)</string>
     <string name="boot_test_progress">Memeriksa %1$d / %2$d\n%3$s\n(tiap game dijalankan 10 detik tanpa terlihat)</string>
     <string name="boot_test_all_ok">Semua %1$d game berhasil dimulai dan menampilkan gambar</string>
+    <string name="boot_test_partial_ok">Berhenti di tengah jalan. %1$d dari %2$d game telah diperiksa, dan semua game yang diperiksa berhasil dimulai dan menampilkan gambar. %3$d game lainnya tidak diperiksa.</string>
+    <string name="boot_test_partial_bad">Berhenti di tengah jalan. %1$d dari %2$d game telah diperiksa. Game-game berikut tidak dapat dimulai dengan benar:</string>
     <string name="menu_compat_share">Bagikan pengaturan yang berhasil (tabel kompatibilitas)</string>
     <string name="compat_share_none">Game ini tidak punya pengaturan khusus game untuk dibagikan</string>
     <string name="compat_share_why">berjalan dengan pengaturan ini (laporan pengguna)</string>

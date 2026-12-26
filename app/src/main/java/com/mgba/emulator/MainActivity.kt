@@ -1985,9 +1985,16 @@ class MainActivity : AppCompatActivity() {
         val label = android.widget.TextView(this).apply { setPadding(48, 32, 48, 32); text = getString(R.string.boot_test_progress, 0, roms.size, "") }
         var cancelled = false
         val dlg = PadDialog(this).setTitle(R.string.menu_boot_test).setView(label)
-            .setNegativeButton(android.R.string.cancel) { _, _ -> cancelled = true }.show()
+            .setNegativeButton(android.R.string.cancel) { _, _ -> cancelled = true }
+            // 戻るキーで閉じたときもボタンのキャンセルと同じ印を立てる
+            // （付けないと、ダイアログが閉じても裏で最後まで調べ続けてしまう）
+            .setOnCancelListener { cancelled = true }
+            // 画面が作り直されてダイアログが消えたときも印を立て、裏のスレッドを止める
+            .setOnDismissListener { cancelled = true }
+            .show()
         Thread {
             val bad = ArrayList<Pair<String, Int>>()
+            var checked = 0 // 実際に起動して確かめた本数（途中でやめたときの結果表示に使う）
             for ((i, r) in roms.withIndex()) {
                 if (cancelled) break
                 runOnUiThread { label.text = getString(R.string.boot_test_progress, i + 1, roms.size, r.name) }
@@ -2000,13 +2007,25 @@ class MainActivity : AppCompatActivity() {
                 }.getOrNull() ?: continue
                 val code = runCatching { NativeLib.bootTest(path, 600) }.getOrDefault(2)
                 tmp?.delete()
+                checked++
                 if (code != 0) bad += r.name to code
             }
+            val stopped = cancelled
             runOnUiThread {
+                // 画面が破棄されていたら結果は捨てる（破棄済みの画面へダイアログを出すと落ちる。他の裏仕事と同じ確認）
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 runCatching { dlg.dismiss() }
                 val names = resources.getStringArray(R.array.boot_test_results)
-                val msg = if (bad.isEmpty()) getString(R.string.boot_test_all_ok, roms.size)
-                    else bad.joinToString("\n") { (n, c) -> "・" + n + "：" + (names.getOrNull(c) ?: c.toString()) }
+                val badList = bad.joinToString("\n") { (n, c) -> "・" + n + "：" + (names.getOrNull(c) ?: c.toString()) }
+                val msg = when {
+                    // 全部調べ終えた場合は従来どおり
+                    !stopped && bad.isEmpty() -> getString(R.string.boot_test_all_ok, roms.size)
+                    !stopped -> badList
+                    // 途中でやめた場合は、調べた本数とその範囲での結果だけを出す
+                    // （調べていない分まで「全部正常」とは言わない）
+                    bad.isEmpty() -> getString(R.string.boot_test_partial_ok, checked, roms.size, roms.size - checked)
+                    else -> getString(R.string.boot_test_partial_bad, checked, roms.size) + "\n" + badList
+                }
                 PadDialog(this).setTitle(R.string.menu_boot_test).setMessage(msg).setPositiveButton(android.R.string.ok, null).show()
             }
         }.apply { isDaemon = true }.start()

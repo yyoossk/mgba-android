@@ -1308,6 +1308,8 @@
     <string name="menu_state_export_ra">导出 RetroArch 用即时存档（mGBA 核心）</string>
     <string name="boot_test_progress">正在检查 %1$d / %2$d\n%3$s\n（在后台每个游戏运行 10 秒）</string>
     <string name="boot_test_all_ok">%1$d 个游戏都已启动并显示画面</string>
+    <string name="boot_test_partial_ok">中途停止。已检查 %2$d 个游戏中的 %1$d 个，检查过的游戏全部都能启动并显示画面。其余 %3$d 个游戏未检查。</string>
+    <string name="boot_test_partial_bad">中途停止。已检查 %2$d 个游戏中的 %1$d 个。以下游戏未能正常启动：</string>
     <string name="menu_compat_share">分享可用设置（兼容性表）</string>
     <string name="compat_share_none">此游戏没有可分享的单独设置</string>
     <string name="compat_share_why">使用这些设置可运行（用户报告）</string>

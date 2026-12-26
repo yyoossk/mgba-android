@@ -1281,6 +1281,8 @@
     <string name="menu_state_export_ra">RetroArch (mGBA कोर) के लिए स्टेट एक्सपोर्ट करें</string>
     <string name="boot_test_progress">%1$d / %2$d जाँच रहे हैं\n%3$s\n(हर गेम बिना दिखे 10 सेकंड चलता है)</string>
     <string name="boot_test_all_ok">सभी %1$d गेम शुरू हुए और तस्वीर बनाई</string>
+    <string name="boot_test_partial_ok">बीच में रुक गया। %2$d गेमों में से %1$d की जाँच की गई, और जाँचे गए सभी गेम शुरू हुए और तस्वीर बनाई। बाकी %3$d गेमों की जाँच नहीं की गई।</string>
+    <string name="boot_test_partial_bad">बीच में रुक गया। %2$d गेमों में से %1$d की जाँच की गई। ये गेम ठीक से शुरू नहीं हुए:</string>
     <string name="menu_compat_share">चलने वाली सेटिंग्स शेयर करें (कम्पैटिबिलिटी टेबल)</string>
     <string name="compat_share_none">इस गेम की शेयर करने लायक कोई खास सेटिंग नहीं है</string>
     <string name="compat_share_why">इन सेटिंग्स से चलता है (यूज़र रिपोर्ट)</string>

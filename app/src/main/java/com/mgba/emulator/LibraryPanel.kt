@@ -516,7 +516,7 @@ private class LibraryPanelPresentation(
     getPage: () -> Int,
     setPage: (Int) -> Unit,
     private val dimMinutes: () -> Int,
-    state: LibraryPanelState,
+    private val state: LibraryPanelState,
 ) : Presentation(context, display) {
     private val content = LibraryPanelContent(context, links, getPage, setPage, state)
     private val handler = Handler(Looper.getMainLooper())
@@ -624,6 +624,7 @@ private class LibraryPanelPresentation(
 
     override fun dispatchKeyEvent(ev: android.view.KeyEvent): Boolean {
         if (inputBlocked) return true // 引き継ぎ中はキーも受け付けない（メモ入力の受け取りに戻っていても渡さない）
+        if (state.locked) return true // ロック中もキーを受け付けない（タッチは覆いが塞ぐが、キーはフォーカスを持つメモ入力欄へ届いてしまうため。塞ぎ方は引き継ぎ中と同じ）
         return super.dispatchKeyEvent(ev)
     }
 
@@ -659,6 +660,9 @@ class LibraryPanelState {
     /** メモの下書き（帰属するゲームの名前つき） */
     var memoDraftFor: String? = null
     var memoDraft: String? = null
+    /** メモの下書きのカーソル位置（選択範囲。作り直しで末尾へ戻らないように文字と一緒に控える。-1 = 控えなし） */
+    var memoDraftSelStart = -1
+    var memoDraftSelEnd = -1
     /** いまメモ入力を出しているゲーム（下書きの帰属を決める） */
     var memoShownFor: String? = null
     /** チート追加の入力（対象のゲームが変わったら作り直す） */
@@ -668,6 +672,8 @@ class LibraryPanelState {
     var cheatCodesDraft = ""
     /** クイック設定で選択肢を開いているゲーム（対象が変わったら開いた状態を戻す） */
     var quickShownFor: String? = null
+    /** クイック設定で開いている選択肢の鍵（パネルを作り直しても開いたままにする） */
+    var quickExpandedKey: String? = null
 }
 
 class LibraryPanelContent(
@@ -1492,6 +1498,12 @@ class LibraryPanelContent(
     private var memoDraft: String?
         get() = state.memoDraft
         set(v) { state.memoDraft = v }
+    private var memoDraftSelStart: Int
+        get() = state.memoDraftSelStart
+        set(v) { state.memoDraftSelStart = v }
+    private var memoDraftSelEnd: Int
+        get() = state.memoDraftSelEnd
+        set(v) { state.memoDraftSelEnd = v }
     /** いまメモ入力を出しているゲーム（下書きの帰属を決める。選択が変わった後でも前のゲームのものと分かるように） */
     private var memoShownFor: String?
         get() = state.memoShownFor
@@ -1515,11 +1527,21 @@ class LibraryPanelContent(
             setPadding(px(6), px(4), px(6), px(6))
         })
         val saved = links.memoText(entry)
-        val initial = if (memoDraftFor == entry.name && memoDraft != null) memoDraft else saved
+        val fromDraft = memoDraftFor == entry.name && memoDraft != null
+        val initial = if (fromDraft) memoDraft else saved
         val input = android.widget.EditText(context).apply {
             tag = "libpanel_memo_edit"
             setText(initial)
-            setSelection(text.length)
+            // 下書きからの作り直しでは、控えておいたカーソル位置（選択範囲）へ戻す。
+            // 控えが無い（保存済みのメモを初めて開いた）ときは従来どおり末尾
+            val selStart = if (fromDraft) memoDraftSelStart else -1
+            if (selStart >= 0) {
+                val len = text.length
+                val s = selStart.coerceIn(0, len)
+                setSelection(s, memoDraftSelEnd.coerceIn(s, len))
+            } else {
+                setSelection(text.length)
+            }
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
             gravity = Gravity.TOP
             minLines = 6
@@ -1538,6 +1560,8 @@ class LibraryPanelContent(
         saveBtn.setOnClickListener {
             memoDraftFor = null
             memoDraft = null
+            memoDraftSelStart = -1
+            memoDraftSelEnd = -1
             links.onMemoSave(entry, input.text.toString())
         }
         col.addView(saveBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(48)).apply { topMargin = px(4) })
@@ -1553,6 +1577,11 @@ class LibraryPanelContent(
         val owner = memoShownFor ?: return
         memoDraftFor = owner
         memoDraft = edit.text.toString()
+        // カーソル位置（選択範囲）も一緒に控える（作り直しで末尾へ戻らないように）。
+        // 変換途中の状態そのものは入力接続に結びつくため控えられないが、変換途中の
+        // 文字は text に含まれているので、文字としては残る
+        memoDraftSelStart = edit.selectionStart
+        memoDraftSelEnd = edit.selectionEnd
     }
 
     private fun findMemoEdit(v: View): android.widget.EditText? {
@@ -1667,6 +1696,13 @@ class LibraryPanelContent(
     /** タッチロックの付け外し（ゲーム中のパネルと同じ見せ方：ロック中はボタンが赤く、タブは薄く、ページに覆い） */
     private fun applyLock(on: Boolean) {
         locked = on
+        if (on) {
+            // メモ入力欄のフォーカスも外す。覆いはタッチしか塞がず、フォーカスが
+            // 残ると IME からの文字の届け（入力接続）が生き続けて、ロック中でも
+            // 下書きが変わってしまう。フォーカスを外せば入力接続は終わる。
+            // キー経路そのものは Presentation の dispatchKeyEvent が塞ぐ
+            pageHolder?.let { findMemoEdit(it)?.clearFocus() }
+        }
         val lb = lockBtn
         if (lb != null) {
             if (on) {
@@ -1905,8 +1941,11 @@ class LibraryPanelContent(
 
     // ---------- クイック設定ページ ----------
 
-    /** 一覧項目の選択肢を開いている鍵 */
-    private var expandedSettingKey: String? = null
+    /** 一覧項目の選択肢を開いている鍵（quickShownFor と同じく保持側に置く。
+     * 中身のインスタンス変数のままでは、表示先の作り直しのたびに閉じていた） */
+    private var expandedSettingKey: String?
+        get() = state.quickExpandedKey
+        set(v) { state.quickExpandedKey = v }
 
     /** クイック設定を出しているゲーム（チートページの cheatShownFor と同じ扱い） */
     private var quickShownFor: String?

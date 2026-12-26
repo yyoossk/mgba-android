@@ -1281,6 +1281,8 @@
     <string name="menu_state_export_ra">Xuất trạng thái cho RetroArch (lõi mGBA)</string>
     <string name="boot_test_progress">Đang kiểm tra %1$d / %2$d\n%3$s\n(mỗi game chạy ẩn trong 10 giây)</string>
     <string name="boot_test_all_ok">Cả %1$d game đều đã khởi động và vẽ được hình</string>
+    <string name="boot_test_partial_ok">Đã dừng giữa chừng. Đã kiểm tra %1$d trong %2$d game, và mọi game đã kiểm tra đều khởi động và vẽ được hình. %3$d game còn lại chưa được kiểm tra.</string>
+    <string name="boot_test_partial_bad">Đã dừng giữa chừng. Đã kiểm tra %1$d trong %2$d game. Các game sau không khởi động đúng cách:</string>
     <string name="menu_compat_share">Chia sẻ cài đặt chạy được (bảng tương thích)</string>
     <string name="compat_share_none">Game này không có cài đặt riêng nào để chia sẻ</string>
     <string name="compat_share_why">chạy được với các cài đặt này (người dùng báo cáo)</string>

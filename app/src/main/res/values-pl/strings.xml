@@ -1281,6 +1281,8 @@
     <string name="menu_state_export_ra">Eksportuj stan dla RetroArch (rdzeń mGBA)</string>
     <string name="boot_test_progress">Sprawdzanie %1$d / %2$d\n%3$s\n(każda gra działa 10 sekund w tle)</string>
     <string name="boot_test_all_ok">Wszystkie gry (%1$d) uruchomiły się i wyświetliły obraz</string>
+    <string name="boot_test_partial_ok">Zatrzymano w połowie. Sprawdzono %1$d z %2$d gier i wszystkie sprawdzone gry uruchomiły się i wyświetliły obraz. Pozostałe %3$d gier nie zostały sprawdzone.</string>
+    <string name="boot_test_partial_bad">Zatrzymano w połowie. Sprawdzono %1$d z %2$d gier. Te gry nie uruchomiły się prawidłowo:</string>
     <string name="menu_compat_share">Udostępnij działające ustawienia (tabela zgodności)</string>
     <string name="compat_share_none">Ta gra nie ma własnych ustawień do udostępnienia</string>
     <string name="compat_share_why">działa z tymi ustawieniami (zgłoszenie użytkownika)</string>

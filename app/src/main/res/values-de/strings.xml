@@ -1281,6 +1281,8 @@
     <string name="menu_state_export_ra">Savestate für RetroArch exportieren (mGBA-Core)</string>
     <string name="boot_test_progress">Prüfe %1$d / %2$d\n%3$s\n(jedes Spiel läuft 10 Sekunden unsichtbar)</string>
     <string name="boot_test_all_ok">Alle %1$d Spiele sind gestartet und haben Bilder gezeichnet</string>
+    <string name="boot_test_partial_ok">Auf halbem Weg gestoppt. %1$d von %2$d Spielen wurden geprüft, und jedes geprüfte Spiel ist gestartet und hat Bilder gezeichnet. Die anderen %3$d Spiele wurden nicht geprüft.</string>
+    <string name="boot_test_partial_bad">Auf halbem Weg gestoppt. %1$d von %2$d Spielen wurden geprüft. Diese Spiele sind nicht richtig gestartet:</string>
     <string name="menu_compat_share">Funktionierende Einstellungen teilen (Kompatibilitätstabelle)</string>
     <string name="compat_share_none">Dieses Spiel hat keine spielspezifischen Einstellungen zum Teilen</string>
     <string name="compat_share_why">funktioniert mit diesen Einstellungen (Nutzerbericht)</string>

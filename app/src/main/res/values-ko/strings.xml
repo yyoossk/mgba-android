@@ -1308,6 +1308,8 @@
     <string name="menu_state_export_ra">RetroArch용 상태 내보내기 (mGBA 코어)</string>
     <string name="boot_test_progress">확인 중 %1$d / %2$d\n%3$s\n(보이지 않는 곳에서 게임마다 10초씩 실행)</string>
     <string name="boot_test_all_ok">%1$d개 게임 모두 실행되어 화면이 나왔습니다</string>
+    <string name="boot_test_partial_ok">중간에 중단되었습니다. %2$d개 중 %1$d개의 게임을 확인했으며, 확인한 게임은 모두 실행되어 화면이 나왔습니다. 나머지 %3$d개의 게임은 확인하지 않았습니다.</string>
+    <string name="boot_test_partial_bad">중간에 중단되었습니다. %2$d개 중 %1$d개의 게임을 확인했습니다. 다음 게임이 정상적으로 실행되지 않았습니다:</string>
     <string name="menu_compat_share">동작한 설정 공유 (호환성 표)</string>
     <string name="compat_share_none">이 게임에는 공유할 게임별 설정이 없습니다</string>
     <string name="compat_share_why">이 설정으로 동작 (사용자 보고)</string>

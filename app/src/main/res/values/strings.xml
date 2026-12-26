@@ -1308,6 +1308,8 @@
     <string name="menu_state_export_ra">Export state for RetroArch (mGBA core)</string>
     <string name="boot_test_progress">Checking %1$d / %2$d\n%3$s\n(each game runs for 10 seconds out of sight)</string>
     <string name="boot_test_all_ok">All %1$d games started and drew pictures</string>
+    <string name="boot_test_partial_ok">Stopped partway. %1$d of %2$d games were checked, and every checked game started and drew pictures. The other %3$d games were not checked.</string>
+    <string name="boot_test_partial_bad">Stopped partway. %1$d of %2$d games were checked. These games did not start properly:</string>
     <string name="menu_compat_share">Share working settings (compatibility table)</string>
     <string name="compat_share_none">This game has no game-specific settings to share</string>
     <string name="compat_share_why">works with these settings (user report)</string>

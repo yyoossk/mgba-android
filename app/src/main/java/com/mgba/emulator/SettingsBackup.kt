@@ -285,12 +285,17 @@ object SettingsBackup {
         // 復元したゲーム別設定のファイルの時刻を、バックアップを作った
         // 時刻へ戻す（F-508）。「いま」の時刻のままにすると、同期で全ての
         // ゲーム設定が「端末側が新しい」と判定され、他端末の新しい設定を
-        // 古い中身で上書きしてしまう（AllSaveBackup の復元と同じ考え方）
+        // 古い中身で上書きしてしまう（AllSaveBackup の復元と同じ考え方）。
+        // ただし "created" は検証では範囲を見ていない。未来の時刻（書き出し側の
+        // 時計の狂いや手作りファイル）をそのまま書き戻すと、その未来まで
+        // この端末の設定が同期の新旧判定で勝ち続けてしまうため、書き戻す
+        // 時刻は復元時点の現在時刻までに丸める。過去の正しい値は従来どおり。
         if (parsed.created > 0) {
+            val stamp = minOf(parsed.created, System.currentTimeMillis())
             val dir = File(context.applicationInfo.dataDir, "shared_prefs")
             for (name in parsed.stores.keys) {
                 if (!name.startsWith("game_")) continue
-                runCatching { File(dir, "$name.xml").setLastModified(parsed.created) }
+                runCatching { File(dir, "$name.xml").setLastModified(stamp) }
             }
         }
         // 言語は保存場所ではなく AppCompat 側にあるので、最後に適用する

@@ -121,6 +121,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var retryOkTicks = 0
     private var retryAsked = false
     private var retryKeepDialog: AlertDialog? = null  // 「設定を残すか」の確認（直接表示なので、表示中かどうかをここで持つ）
+    private var hangDialog: AlertDialog? = null       // ハングの知らせ（直接表示なので、表示中かどうかをここで持つ。パネルの門番が見る）
     private var pressLayer: PadPressLayer? = null
     /** 入力表示の重ね表示（設定 inputDisplay がオンのときだけ作る。オフでは null のまま） */
     private var inputDisplayView: InputDisplayView? = null
@@ -1485,8 +1486,14 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     override fun onPause() {
         super.onPause()
-        // 小さい画面（ピクチャー・イン・ピクチャー）では止めずに動かし続ける
-        if (isInPictureInPictureMode) return
+        // 小さい画面（ピクチャー・イン・ピクチャー）では止めずに動かし続ける。
+        // ただし前面ではないので、下画面パネルの門番は裏再生の経路と同じくここで閉じる
+        // （押下中のパネル操作も全部離す）
+        if (isInPictureInPictureMode) {
+            panelForeground = false
+            panelScreen?.releaseHeldInputs()
+            return
+        }
         // 前面を離れたら、下画面パネルの操作は受け付けない（表示は残す。裏再生の設計は変えない）。
         // 押下中のパネル操作はこの時点で全部離す
         panelForeground = false
@@ -1995,17 +2002,19 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             companionPackFuture = companionExecutor.submit {
                 // 停止・差し替えの後に残っていたら、ネイティブへ読み込まずに終わる
                 if (gen != companionLoadGen) return@submit
-                val pack = CompanionPack.parse(dir) ?: return@submit
+                val pack = CompanionPack.parse(dir)
+                if (pack == null) { closePackDisplayOnFailure(gen, key); return@submit }
                 val entry = RomStore.RomEntry(name, romFile, null)
                 val code = CompanionFiles.gameCode(this, entry)
                 val crc = CompanionFiles.crcOf(this, entry)
                 // 直接取り込んだパックは、このゲーム用にユーザーが入れたものなので、照合はしない
-                if (!chosenPack.imported && !pack.matches(code, crc)) return@submit
+                if (!chosenPack.imported && !pack.matches(code, crc)) { closePackDisplayOnFailure(gen, key); return@submit }
                 if (!pack.load(code, pack.variantFor(code, crc)?.id)) {
                     // 停止・差し替えの後に失敗した分は、記録も表示もしない
                     // （probe 失敗の側と同じ世代照合）
                     if (gen != companionLoadGen) return@submit
                     notePackFailure(pack, key, pack.lastError())
+                    closePackDisplayOnFailure(gen, key)
                     return@submit
                 }
                 // 読み込みの最中に停止・差し替えされていたら、読み込んだ分を降ろして終わる
@@ -2019,6 +2028,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                     val reason = pack.lastError()?.takeIf { it.isNotEmpty() } ?: probeErr
                     pack.unload()
                     notePackFailure(pack, key, reason)
+                    closePackDisplayOnFailure(gen, key)
                     return@submit
                 }
                 runOnUiThread {
@@ -2046,6 +2056,24 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             val view = CompanionDaisyView(this)
             view.setDaisy(daisy)
             companionDaisyViewInstance = view
+        }
+    }
+
+    /**
+     * パックの読み込みが失敗したとき、その表示を開いたままにしていたら閉じて通常の
+     * パネルへ戻す。読み込み失敗の経路（parse・照合・load・probe）は表示を閉じないため、
+     * 表示復帰の開き直しや選択で開いたまま失敗すると、「使えません」の全画面表示が
+     * 残り続けてしまう（保持モードの実在確認と同じ考え方：用意できていない種類は
+     * 開いたままにしない）。成功時の画面反映と同じ世代・key 照合を通すので、
+     * 停止・差し替えの後に届いた古い失敗では、新しい表示は閉じない。
+     * 閉じる経路（closeCompanion）は companionStop まで通るため、準備済みの印も下り、
+     * 次の onResume の準備し直しで（ファイルが直っていれば）回復できる
+     */
+    private fun closePackDisplayOnFailure(gen: Int, key: String) {
+        runOnUiThread {
+            if (gen != companionLoadGen) return@runOnUiThread
+            if (companionStartedFor != key) return@runOnUiThread
+            if (panelScreen?.companionMode == "pack") panelScreen?.closeCompanion()
         }
     }
 
@@ -2192,11 +2220,16 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     /**
      * 下画面パネルの操作を受け付けない状態か。ゲーム中のメニューが開いている間と、
      * この画面が前面に無い間（設定画面などが前面の間）は受け付けない。
+     * あわせて、ハングの知らせが出ている間も受け付けない：知らせは直接表示で menuOpen も
+     * 立てず activeDialog にも入らないため、門番が知らせを見ないと、知らせの前提
+     * （止まったゲームへの対処）がパネルの操作（スロット読み込み・リセット等）で
+     * 崩れたまま知らせだけが残ったり、パネルの確認が知らせの上に重なったりする。
      * 物理コントローラーの dispatchKeyEvent が menuOpen で門番するのと同じ考え方で、
      * パネル側の受け口（panelAction・wirePanelPad・PanelLinks の実行口）は全部ここを通す。
      * 表示自体は残し、裏再生（bgPlay）の設計も変えない。変えるのはパネル操作の受け付けだけ
      */
-    private fun panelInputBlocked(): Boolean = menuOpen || !panelForeground
+    private fun panelInputBlocked(): Boolean =
+        menuOpen || !panelForeground || hangDialog?.isShowing == true
 
     private fun panelAction(a: KeyMap.Action, down: Boolean, first: Boolean) {
         if (panelInputBlocked()) {
@@ -2629,6 +2662,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 if (every(30, 10)) checkSleeping()
                 autoStateTick()
                 if (every(60, 40)) checkVolumeZero()
+                if (every(60, 15)) retryPendingBtNotices()
                 if (every(30, 25)) reportGcCount()
                 if (every(10, 3) && tickZoid) showZoidAction()
                 if (every(60, 20)) checkSaveTypeChange()
@@ -3806,6 +3840,30 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
     }
 
+    /** Bluetooth のお知らせ（音のコツ・Wi-Fi 干渉の警告）を出したいが、今は出せない（条件が整った観測で出し直す） */
+    private var btTipPending = false
+    private var btWifiPending = false
+
+    /**
+     * Bluetooth のお知らせを今出せないかどうか。割り込み型のお知らせの作法
+     * （hangDialogBlocked と同じ）：メニューや別のダイアログ・「設定を残すか」の確認が
+     * 出ている間は割り込まない。集約外ダイアログ（メモリ検索・ビューア類、ShellPicker、
+     * スキン削除、ログ）は activeDialog = null の流儀だが menuOpen は立ったままなので、
+     * menuOpen も見る（activeDialog だけでは集約外ダイアログの表示中を塞げない）。
+     * あわせて、画面が表に出ていない間（裏再生中・PiP 中も音の出力先のコールバックは
+     * 届き続ける）は、見えないところで出してゲームを止めない（作法E）。
+     * どちらも、出せる条件が整うまで保留し、ticker の観測で改めて出す
+     */
+    private fun btNoticeBlocked(): Boolean =
+        menuOpen || activeDialog?.isShowing == true || retryKeepDialog?.isShowing == true ||
+            !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+
+    /** 保留中の Bluetooth のお知らせの出し直し（ticker から定期的に呼ばれる） */
+    private fun retryPendingBtNotices() {
+        if (btTipPending) { btTipPending = false; btAudioTip() }
+        if (btWifiPending) { btWifiPending = false; checkBtWifiInterference() }
+    }
+
     private fun checkBtWifiInterference() {
         if (btWifiWarned || netMode < 0 || !config.bool("btWifiWarn", true) || !AudioRoute.isBluetooth(this)) return
         val freq = runCatching {
@@ -3813,10 +3871,13 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             (applicationContext.getSystemService(android.content.Context.WIFI_SERVICE) as? android.net.wifi.WifiManager)?.connectionInfo?.frequency ?: 0
         }.getOrDefault(0)
         if (freq in 2400..2500) {
-            // 割り込み型のお知らせの作法（btAudioTip と同じ）：別のダイアログ（メニュー等）が
-            // 出ている間は割り込まない（activeDialog を差し替えると、閉じた時点でメニューが
-            // 残ったままゲームが再開する）。出さなかったときは警告済みの印も付けず、次回に回す
-            if (activeDialog?.isShowing == true) return
+            // 割り込み型のお知らせの作法（btAudioTip と同じ）：メニューや別のダイアログ・
+            // 確認が出ている間と、画面が表に出ていない間は出さずに保留する
+            // （btNoticeBlocked）。activeDialog を差し替えてしまうと、閉じた時点で
+            // 集約外ダイアログが残ったままゲームが再開してしまうし、裏で出すと
+            // 見えないダイアログのためにゲームが止まってしまう。
+            // 出さなかったときは警告済みの印も付けず、保留の出し直しで改めて出す
+            if (btNoticeBlocked()) { btWifiPending = true; return }
             btWifiWarned = true
             menuOpen = true
             NativeLib.setPaused(true)
@@ -4348,9 +4409,13 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             // 割り込み型のお知らせの作法（btAudioTip 等と同じ）：別のダイアログが出ている
             // 間は重ねて出さない。この確認は showDialog の集約を通らない直接表示なので、
             // 重ねると相手側の管理（activeDialog と閉じ処理）からも外れてしまう。
+            // 画面が表に出ていない間（裏再生中・PiP 中は ticker が回り続ける）も、
+            // ハング側の hangDialogBlocked と同じく見えないところでは出さない（作法E）。
             // 出せなかったときは「聞いた」印（retryAsked）も付けず、数え直しも進めずに
-            // 次の見張りで改めて聞く
-            if (retryStep >= 0 && !retryAsked && !menuOpen && activeDialog?.isShowing != true && g[3] != 0 && ++retryOkTicks >= 45) {
+            // 次の見張りで改めて聞く（前面に戻ったあとの見張りで数え直しが進み、出る）
+            if (retryStep >= 0 && !retryAsked && !menuOpen && activeDialog?.isShowing != true &&
+                lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) &&
+                g[3] != 0 && ++retryOkTicks >= 45) {
                 retryAsked = true
                 val label = retryLabel(retryStep)
                 val d = PadDialog(this)
@@ -4453,7 +4518,12 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (steps.isNotEmpty() && retryStep + 1 < steps.size) {
             b.setNeutralButton(getString(R.string.hang_retry, steps[retryStep + 1].second)) { _, _ -> restartWithStep(retryStep + 1) }
         }
-        b.show()
+        val d = b.show()
+        // 直接表示で activeDialog には入らないため、表示中かどうかはここで持つ
+        // （retryKeepDialog と同じ作り。パネルの門番 panelInputBlocked が、
+        // 知らせが出ている間はパネル入力を止めるために使う）
+        hangDialog = d
+        d.setOnDismissListener { if (hangDialog === d) hangDialog = null }
     }
 
     private fun finishPadEdit() {
@@ -5513,11 +5583,15 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (!AudioRoute.isBluetooth(this)) return
         val key = "btTip_" + AudioRoute.routeKey(this)
         if (global.getBoolean(key, false)) return
-        // 割り込み型のお知らせの作法（巻き戻し案内・パネル確認と同じ）：別のダイアログ
-        // （メニュー等）が出ている間は割り込まない。activeDialog を差し替えてしまうと、
-        // お知らせを閉じた時点でメニューが残ったままゲームが再開してしまう。
-        // 出さなかったときは「出した」印も付けず、次回の出力先の変化で改めて出す
-        if (activeDialog?.isShowing == true) return
+        // 割り込み型のお知らせの作法（hangDialogBlocked と同じ）：メニューや別の
+        // ダイアログ・確認が出ている間は割り込まない。activeDialog を差し替えてしまうと、
+        // お知らせを閉じた時点でメニューが残ったままゲームが再開してしまう。集約外
+        // ダイアログ（メモリ検索・ビューア類など）の表示中は activeDialog が null でも
+        // menuOpen が立っているので、そちらも見る。画面が表に出ていない間（裏再生中・
+        // PiP 中）も、見えないダイアログでゲームを止めないよう出さない（作法E）。
+        // どちらも保留にし、条件が整った観測で改めて出す。
+        // 出さなかったときは「出した」印も付けない
+        if (btNoticeBlocked()) { btTipPending = true; return }
         global.edit().putBoolean(key, true).apply()
         menuOpen = true
         NativeLib.setPaused(true)

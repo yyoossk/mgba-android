@@ -35,8 +35,10 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
 
     /** 入力欄（input 部品）のキー受け取りが要る／要らなくなったときに付け先へ知らせる。
      * 下画面の窓は通常キー受け取り不可（FLAG_NOT_FOCUSABLE）で、そのままでは入力欄が
-     * フォーカスを持てず文字入力できない。欄に触れたときだけ true、欄を離れたら false を
-     * 知らせるので、付け先（パネル）はその間だけ窓のキー受け取りを戻すこと */
+     * フォーカスを持てず文字入力できない。欄に触れたときだけ true、欄のフォーカスが
+     * 外れたら false を知らせるので、付け先（パネル）はその間だけ窓のキー受け取りを
+     * 戻すこと。フォーカス外しは、欄自身の喪失だけでなく、入力欄以外の部品のタップ
+     * （releaseInputFocus）でも起きる */
     var onInputFocusChange: ((Boolean) -> Unit)? = null
 
     /** スクリプトへ渡す UI 状態（ページ選択・入力・ズーム等） */
@@ -78,6 +80,15 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
         ui.clear()
         root = layoutJson?.let { Node(it, null).also { n -> stage.addView(n.view, LayoutParams(designW, designH)) } }
         requestLayout()
+    }
+
+    /** 入力欄のフォーカスを外し、窓のキー受け取りを付け先へ戻させる。
+     * パックのボタン等の部品はフォーカスを持てない作りのため、タップしても入力欄から
+     * フォーカスが移らず、喪失の知らせだけに頼ると受け取りが戻ったままになる。
+     * フォーカスを明示的に外せば、入力欄側のフォーカス喪失の聞き手が既存の経路で
+     * onInputFocusChange(false) を付け先へ届ける */
+    private fun releaseInputFocus() {
+        findFocus()?.clearFocus()
     }
 
     /** パックの tick（values 読み取り + update()）を実行して表示へ反映する */
@@ -126,7 +137,9 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
                 setBackgroundColor(0xE6000000.toInt())
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 isClickable = true
-                setOnClickListener { ui["__zoom"] = null; updateZoom() }
+                // 拡大表示を閉じるタップも入力欄以外の部品のタップなので、
+                // 入力欄のフォーカスを外して窓のキー受け取りを戻す
+                setOnClickListener { releaseInputFocus(); ui["__zoom"] = null; updateZoom() }
             }
             addView(zoomView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         }
@@ -279,7 +292,14 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
             }
             if (type == "button" || spec.has("onClick")) {
                 view.isClickable = true
-                view.setOnClickListener { handleClick() }
+                view.setOnClickListener {
+                    // 入力欄以外の部品のタップでは、先に入力欄のフォーカスを外して
+                    // 窓のキー受け取りを戻す（ボタンはフォーカスを持てないため、
+                    // タップだけでは入力欄のフォーカスは外れない）。入力欄自身の
+                    // タップは従来どおりフォーカス取得へ進ませる
+                    if (type != "input") releaseInputFocus()
+                    handleClick()
+                }
             }
             if (type == "input") setupInput()
         }

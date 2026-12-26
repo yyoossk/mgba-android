@@ -1281,6 +1281,8 @@
     <string name="menu_state_export_ra">Durumu RetroArch için dışa aktar (mGBA çekirdeği)</string>
     <string name="boot_test_progress">Kontrol ediliyor %1$d / %2$d\n%3$s\n(her oyun görünmeden 10 saniye çalışır)</string>
     <string name="boot_test_all_ok">%1$d oyunun tümü başladı ve görüntü çizdi</string>
+    <string name="boot_test_partial_ok">Yarıda durduruldu. %2$d oyundan %1$d tanesi kontrol edildi ve kontrol edilen oyunların tümü başladı ve görüntü çizdi. Diğer %3$d oyun kontrol edilmedi.</string>
+    <string name="boot_test_partial_bad">Yarıda durduruldu. %2$d oyundan %1$d tanesi kontrol edildi. Şu oyunlar düzgün başlamadı:</string>
     <string name="menu_compat_share">Çalışan ayarları paylaş (uyumluluk tablosu)</string>
     <string name="compat_share_none">Bu oyunun paylaşılacak oyuna özel ayarı yok</string>
     <string name="compat_share_why">bu ayarlarla çalışıyor (kullanıcı bildirimi)</string>

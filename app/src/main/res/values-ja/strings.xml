@@ -1308,6 +1308,8 @@
     <string name="menu_state_export_ra">ステートを RetroArch 用に書き出す（mGBA コア）</string>
     <string name="boot_test_progress">確かめています %1$d / %2$d\n%3$s\n（見えないところで 1 本 10 秒ずつ動かします）</string>
     <string name="boot_test_all_ok">%1$d 本とも起動して絵が出ました</string>
+    <string name="boot_test_partial_ok">途中でやめました。%2$d 本のうち %1$d 本を確かめ、確かめた範囲では全部のゲームが起動して絵が出ました。残りの %3$d 本は確かめていません。</string>
+    <string name="boot_test_partial_bad">途中でやめました。%2$d 本のうち %1$d 本を確かめた範囲で、次のゲームが正常に起動しませんでした：</string>
     <string name="menu_compat_share">動いた設定を互換性の表に送る</string>
     <string name="compat_share_none">このゲームには送るゲームごとの設定がありません</string>
     <string name="compat_share_why">この設定で動いた（利用者からの報告）</string>
