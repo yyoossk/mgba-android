@@ -1554,6 +1554,7 @@
     <string name="update_later">あとで</string>
     <string name="update_skip">この版は飛ばす</string>
     <string name="update_downloading">ダウンロードしています… %1$d%%</string>
+    <string name="update_already_downloading">更新をダウンロード中です。終わるまでお待ちください。</string>
     <string name="update_download_failed">ダウンロードできませんでした：%1$s</string>
     <string name="update_allow_install">更新するには、このアプリに「不明なアプリのインストール」を許可してから、もう一度「更新する」を押してください。</string>
     <string name="update_open_settings">設定を開く</string>

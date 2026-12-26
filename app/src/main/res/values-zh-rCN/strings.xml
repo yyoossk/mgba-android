@@ -1554,6 +1554,7 @@
     <string name="update_later">以后</string>
     <string name="update_skip">跳过此版</string>
     <string name="update_downloading">正在下载… %1$d%%</string>
+    <string name="update_already_downloading">The update is already downloading. Please wait until it finishes.</string>
     <string name="update_download_failed">下载失败：%1$s</string>
     <string name="update_allow_install">要更新，请允许此应用“安装未知应用”，然后再次点按“更新”。</string>
     <string name="update_open_settings">打开设置</string>

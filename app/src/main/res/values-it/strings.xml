@@ -1527,6 +1527,7 @@
     <string name="update_later">Più tardi</string>
     <string name="update_skip">Salta</string>
     <string name="update_downloading">Download… %1$d%%</string>
+    <string name="update_already_downloading">The update is already downloading. Please wait until it finishes.</string>
     <string name="update_download_failed">Download non riuscito: %1$s</string>
     <string name="update_allow_install">Per aggiornare, consenti «Installa app sconosciute» per questa app, poi tocca di nuovo Aggiorna.</string>
     <string name="update_open_settings">Apri impostazioni</string>

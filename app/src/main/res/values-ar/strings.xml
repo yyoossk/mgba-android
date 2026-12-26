@@ -1527,6 +1527,7 @@
     <string name="update_later">لاحقًا</string>
     <string name="update_skip">تخطٍّ</string>
     <string name="update_downloading">جارٍ التنزيل… %1$d%%</string>
+    <string name="update_already_downloading">The update is already downloading. Please wait until it finishes.</string>
     <string name="update_download_failed">فشل التنزيل: %1$s</string>
     <string name="update_allow_install">للتحديث، اسمح لهذا التطبيق بـ «تثبيت تطبيقات غير معروفة» ثم اضغط «تحديث» مرة أخرى.</string>
     <string name="update_open_settings">فتح الإعدادات</string>

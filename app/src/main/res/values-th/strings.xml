@@ -1527,6 +1527,7 @@
     <string name="update_later">ภายหลัง</string>
     <string name="update_skip">ข้าม</string>
     <string name="update_downloading">กำลังดาวน์โหลด… %1$d%%</string>
+    <string name="update_already_downloading">The update is already downloading. Please wait until it finishes.</string>
     <string name="update_download_failed">ดาวน์โหลดไม่สำเร็จ: %1$s</string>
     <string name="update_allow_install">หากต้องการอัปเดต ให้อนุญาต “ติดตั้งแอปที่ไม่รู้จัก” สำหรับแอปนี้ แล้วแตะ อัปเดต อีกครั้ง</string>
     <string name="update_open_settings">เปิดการตั้งค่า</string>

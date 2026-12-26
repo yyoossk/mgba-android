@@ -582,9 +582,21 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                     // 写しでは切り替え前のままになる（RomStore.freshCheatsMaster
                     // の説明を参照）
                     cheatsMaster = { e -> store.freshCheatsMaster(e.name) },
-                    onCheatToggle = { e, index, on ->
+                    onCheatToggle = { e, name, codes, on ->
+                        // パネル表示後にチートの追加・削除・並び替えがあると
+                        // 番号は別のチートを指すため、渡された名前とコードで
+                        // 読み直した一覧から引き直す。名前が変わっている場合は
+                        // コードの組で引く（重複判定と同じく、チートの同一性は
+                        // コードで決まる）。どちらでも見つからなければ何もしない
                         val list = CheatFile.load(store.cheatFile(e.name))
-                        if (index in list.indices) {
+                        var index = list.indexOfFirst { it.name == name && it.codes == codes }
+                        if (index < 0) {
+                            val key = CheatFile.codeKey(codes)
+                            if (key.isNotEmpty()) {
+                                index = list.indexOfFirst { CheatFile.codeKey(it.codes) == key }
+                            }
+                        }
+                        if (index >= 0) {
                             list[index].enabled = on
                             CheatFile.save(store.cheatFile(e.name), list)
                         }

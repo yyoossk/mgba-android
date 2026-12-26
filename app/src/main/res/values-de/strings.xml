@@ -1527,6 +1527,7 @@
     <string name="update_later">Später</string>
     <string name="update_skip">Überspringen</string>
     <string name="update_downloading">Wird geladen … %1$d%%</string>
+    <string name="update_already_downloading">The update is already downloading. Please wait until it finishes.</string>
     <string name="update_download_failed">Download fehlgeschlagen: %1$s</string>
     <string name="update_allow_install">Erlaube dieser App „Unbekannte Apps installieren“ und tippe dann erneut auf Aktualisieren.</string>
     <string name="update_open_settings">Einstellungen öffnen</string>

@@ -1554,6 +1554,7 @@
     <string name="update_later">Later</string>
     <string name="update_skip">Skip</string>
     <string name="update_downloading">Downloading… %1$d%%</string>
+    <string name="update_already_downloading">The update is already downloading. Please wait until it finishes.</string>
     <string name="update_download_failed">Download failed: %1$s</string>
     <string name="update_allow_install">To update, allow “Install unknown apps” for this app, then tap Update again.</string>
     <string name="update_open_settings">Open settings</string>

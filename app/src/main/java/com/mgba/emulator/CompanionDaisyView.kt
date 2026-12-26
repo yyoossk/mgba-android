@@ -67,9 +67,11 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
     /** ボックス：預ける手持ちの選択（-1 = 未選択） */
     private var pendingPartySlot = -1
 
-    /** そらをとぶの行き先（計算済みキャッシュ） */
+    /** そらをとぶの行き先（計算済みキャッシュ）と、その計算時点の材料の指紋 */
     private var flyCache: DaisyFlyTargets? = null
     private var gbFlyCache: DaisyFlyTargets? = null
+    private var flyCacheKey: String? = null
+    private var gbFlyCacheKey: String? = null
     private var flyComputing = false
 
     /** バトル入力コントローラとそのティッカー */
@@ -112,6 +114,8 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
         pendingPartySlot = -1
         flyCache = null
         gbFlyCache = null
+        flyCacheKey = null
+        gbFlyCacheKey = null
         revealed.clear()
         statusText = null
         refresh()
@@ -706,17 +710,44 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
         buildFly(snap)
     }
 
+    /**
+     * そらをとぶの行き先計算の材料の指紋。行き先はバッジ・そらをとぶを覚えた
+     * 手持ち・到達済みの街で決まる動的な計算なので、結果を View の寿命の間
+     * 使い回すと古くなる。スナップショットで追える材料（現在地＝到達した街の
+     * 変化、手持ちの顔ぶれと技、バッジ数、バッグの中身）を指紋にし、変わって
+     * いたら計算し直す。到達済みフラグそのものはスナップショットに無いが、
+     * 新しい街への到達は現在地の変化として現れる。
+     */
+    private fun flyMaterialKey(snap: DaisySnapshot): String = buildString {
+        append(snap.gen).append('|')
+        append(snap.badges).append('|')
+        append(snap.mapGroup).append(',').append(snap.mapNum).append(',')
+        append(snap.x).append(',').append(snap.y).append('|')
+        append(snap.mapName).append('|')
+        for (mon in snap.party) {
+            append(mon.species).append(':').append(mon.isEgg).append(':')
+            append(mon.moves.joinToString(",")).append(':')
+            append(mon.heldItem).append(':').append(mon.exp).append(';')
+        }
+        append('|')
+        for (item in snap.items) {
+            append(item.id).append('x').append(item.qty).append(';')
+        }
+    }
+
     /** そらをとぶ（原本 Fly / GbField の移植）。行き先は原本の門番を通ったものだけ出す。 */
     private fun buildFly(snap: DaisySnapshot) {
         val d = daisy ?: return
         if (snap.inBattle) return
+        val key = flyMaterialKey(snap)
         if (d.gen == 3) {
             ensureFieldSupport()
             val support = fieldSupport ?: return
             if (!support.canFly) return
+            if (flyCache != null && flyCacheKey != key) flyCache = null
             val targets = flyCache
             if (targets == null) {
-                computeFlyTargets()
+                computeFlyTargets(key)
                 return
             }
             if (targets.result != DaisyFlyResult.OK || targets.destinations.isEmpty()) return
@@ -730,9 +761,10 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
             content.addView(c)
         } else {
             val gb = daisyGbFieldFor(d.gameId, d.configForView() ?: JSONObject()) ?: return
+            if (gbFlyCache != null && gbFlyCacheKey != key) gbFlyCache = null
             val targets = gbFlyCache
             if (targets == null) {
-                computeGbFlyTargets(gb)
+                computeGbFlyTargets(gb, key)
                 return
             }
             if (targets.result != DaisyFlyResult.OK || targets.destinations.isEmpty()) return
@@ -747,7 +779,7 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
         }
     }
 
-    private fun computeFlyTargets() {
+    private fun computeFlyTargets(key: String) {
         if (flyComputing || actionBusy) return
         val support = fieldSupport ?: return
         flyComputing = true
@@ -764,6 +796,7 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
                 actionBusy = false
                 flyComputing = false
                 flyCache = result
+                flyCacheKey = key
                 refresh()
             }
         }
@@ -793,6 +826,7 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
                         g2.u32(cfg.optLong("wideSceneOff", 0)) != g2.u32(cfg.optLong("gMainCallback", 0))
                     daisyFlyFinish(fns, mapsec, targets, g2, leftField)
                     flyCache = null
+                    flyCacheKey = null
                     null
                 }
             }
@@ -802,7 +836,7 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
         }
     }
 
-    private fun computeGbFlyTargets(gb: DaisyGbField) {
+    private fun computeGbFlyTargets(gb: DaisyGbField, key: String) {
         if (flyComputing || actionBusy) return
         flyComputing = true
         actionBusy = true
@@ -818,6 +852,7 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
                 actionBusy = false
                 flyComputing = false
                 gbFlyCache = result
+                gbFlyCacheKey = key
                 refresh()
             }
         }
@@ -838,6 +873,7 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
                 runAction { g2 ->
                     val ok = gb.taken(g2)
                     gbFlyCache = null
+                    gbFlyCacheKey = null
                     if (ok) null else flyResultText(DaisyFlyResult.FAILED)
                 }
             }

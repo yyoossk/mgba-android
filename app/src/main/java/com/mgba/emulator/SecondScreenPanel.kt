@@ -416,6 +416,77 @@ private class PanelPresentation(
     private val pendingLongs = HashSet<Runnable>()
     /** ロックが付いた回数（押下の途中でロックが付いたかを見分けるため） */
     private var lockEpoch = 0
+    /** 画面側の門番（isBlocked）が閉じた回数（押下が門番を跨いだかを見分けるため）。
+     * ロックの lockEpoch と同じ考え方だが、門番は画面側の状態で、付け外しの知らせは
+     * パネル側へ来ない。そのため押下の間だけ見張り（gateWatch）が状態を読み、
+     * 閉じるたびに世代を進める */
+    private var gateEpoch = 0
+    /** 見張りが直近に観測した門番の状態（閉じている = true） */
+    private var gateClosedSeen = false
+    /** 見張りの対象になっている押下の数（0 になったら見張りは自分で止まる） */
+    private var gateWatchCount = 0
+    /** 見張りの処理が予約済みか */
+    private var gateWatchRunning = false
+    private val gateWatch = object : Runnable {
+        override fun run() {
+            sampleGate()
+            if (gateWatchCount > 0) handler.postDelayed(this, 50)
+            else gateWatchRunning = false
+        }
+    }
+
+    /** 門番の今の状態を読み、開→閉の変わり目で世代を進める */
+    private fun sampleGate() {
+        val closed = isBlocked()
+        if (closed && !gateClosedSeen) gateEpoch++
+        gateClosedSeen = closed
+    }
+
+    /** 押下の開始。門番の見張りを始め、その時点の世代を返す（離したときの照合用） */
+    private fun beginGateWatch(): Int {
+        sampleGate()
+        gateWatchCount++
+        if (!gateWatchRunning) {
+            gateWatchRunning = true
+            handler.postDelayed(gateWatch, 50)
+        }
+        return gateEpoch
+    }
+
+    /** 押下の終了。見張りの対象から外す */
+    private fun endGateWatch() {
+        if (gateWatchCount > 0) gateWatchCount--
+    }
+
+    /**
+     * 行・スイッチ用の押下の門番。クリック・長押し・スイッチの切り替わりは
+     * 「離した時点（長押しは判定時刻）」に届くため、押下開始時点の門番の状態を
+     * ここで控え、発火側が照合できるようにする。戻り値は発火してよいかの判定で、
+     * 押下開始時点で門番が閉じていた押下と、押下の間に門番が閉じた押下は false。
+     * タッチ自体は消費しない（行のクリック・スイッチの既定処理はそのまま通す）
+     */
+    private fun pressGateGuard(view: View): () -> Boolean {
+        var downEpoch = -1
+        var downBlocked = false
+        var watching = false
+        view.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downEpoch = beginGateWatch()
+                    downBlocked = opBlocked()
+                    watching = true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (watching) {
+                        endGateWatch()
+                        watching = false
+                    }
+                }
+            }
+            false
+        }
+        return { !downBlocked && gateEpoch == downEpoch }
+    }
 
     /** 操作を受け付けない状態か（ロック中、または画面側の門番が閉じている間） */
     private fun opBlocked(): Boolean = isLocked() || isBlocked()
@@ -556,6 +627,10 @@ private class PanelPresentation(
         // 長押し判定待ちは取り消す（閉じた後に長押し側の操作が入りっぱなしになるのを防ぐ）
         for (r in pendingLongs.toList()) handler.removeCallbacks(r)
         pendingLongs.clear()
+        // 門番の見張りも止める（押下の途中で閉じた場合の後始末）
+        gateWatchCount = 0
+        gateWatchRunning = false
+        handler.removeCallbacks(gateWatch)
         // 押し続けている操作は全部離す（ロック時と同じ。閉じた後に巻き戻し・押している間ターボ等が効き続けないように）
         releaseAllActions()
         padView?.let {
@@ -1064,8 +1139,11 @@ private class PanelPresentation(
                 setTextColor(colorText)
                 textSize = 15f
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            // クリックは離した時点で届くため、押下開始時点の門番の状態も見る
+            // （門番が閉じている間に始まった押下・門番を跨いだ押下は発火させない）
+            val gateOk = pressGateGuard(row)
             row.setOnClickListener {
-                if (opBlocked()) return@setOnClickListener
+                if (opBlocked() || !gateOk()) return@setOnClickListener
                 // 選択の保存・準備し直し・表示は画面側の既存の経路（コンパニオンの選択）で行う
                 links.onCompanionSelect(item)
             }
@@ -1236,6 +1314,10 @@ private class PanelPresentation(
         var pending: Runnable? = null
         /** この押下が始まった時点のロックの世代（途中でロックが付いた押下を見分けるため） */
         var downEpoch = -1
+        /** この押下が始まった時点の門番の世代（途中で門番が閉じた押下を見分けるため） */
+        var downGateEpoch = -1
+        /** この押下が始まった時点で門番が閉じていたか（閉じていた押下は離しても発火させない） */
+        var downBlocked = false
         // 押している間だけ効く操作（巻き戻し・押している間ターボ）もあるので、クリックではなく押す・離すをそのまま渡す。
         // 長押しの操作があるボタンは、押した瞬間にはまだ出さず、長押しと判定されたら長押し側、
         // それより早く離したらタップ側を押してすぐ離す（長押し側が無いボタンは押した瞬間に効く）。
@@ -1245,9 +1327,16 @@ private class PanelPresentation(
             if (isLocked()) return@setOnTouchListener true
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    if (isBlocked()) return@setOnTouchListener true
-                    v.isPressed = true
+                    // 門番が閉じている間に始まった押下は、離した時点でも発火させない。
+                    // その見分けのため、消費して終わる場合でも開始時点の世代と
+                    // 閉じていたことを先に控える（控えないと、離した側が前の押下の
+                    // 状態を引き継いでタップ合成が通ってしまう）
                     downEpoch = lockEpoch
+                    downGateEpoch = beginGateWatch()
+                    downBlocked = isBlocked()
+                    longFired = false
+                    if (downBlocked) return@setOnTouchListener true
+                    v.isPressed = true
                     // 親（クイック操作ページの ScrollView）にジェスチャを横取りさせない。
                     // 横取りされると ACTION_CANCEL が届いて長押し判定が取り消され、
                     // 押し続けているのに発火しなくなるため（離す・キャンセルで自動的に解除される）
@@ -1255,9 +1344,12 @@ private class PanelPresentation(
                     if (longAction == null) {
                         pressAction(action)
                     } else {
-                        longFired = false
                         val r = Runnable {
                             if (isLocked()) return@Runnable
+                            // 門番が閉じている間・門番を跨いだ押下では長押しを発火させない
+                            // （発火させると画面側で「押した」が飲み込まれ、離した側だけが
+                            // 届いて、離す側で発火する操作が突然出るため）
+                            if (isBlocked() || gateEpoch != downGateEpoch) return@Runnable
                             longFired = true
                             pressAction(longAction)
                         }
@@ -1271,17 +1363,24 @@ private class PanelPresentation(
                     v.isPressed = false
                     pending?.let { handler.removeCallbacks(it); pendingLongs.remove(it) }
                     pending = null
+                    endGateWatch()
                     if (downEpoch != lockEpoch) {
                         // 押している間にロックが付いた押下は、離しても発火させない
                         // （押し続けていた操作は applyLock の側で全部離し済み）
                         longFired = false
                     } else if (longFired && longAction != null) {
+                        // 長押し側の「押した」は門番が開いているときに届いている
+                        // （閉じている間は判定側で発火させない）ので、離す側は必ず送る
                         releaseAction(longAction)
                     } else if (longAction != null) {
-                        // タップ合成も数管理を通す。直接送ると、別のボタンが同じ操作を
-                        // 押し続けているときに「離した」が届いてその操作が離れてしまう
-                        pressAction(action)
-                        releaseAction(action)
+                        // 押下開始時点で門番が閉じていた押下と、押下の間に門番が
+                        // 閉じた押下は、離した時点でタップとして発火させない
+                        if (!downBlocked && gateEpoch == downGateEpoch) {
+                            // タップ合成も数管理を通す。直接送ると、別のボタンが同じ操作を
+                            // 押し続けているときに「離した」が届いてその操作が離れてしまう
+                            pressAction(action)
+                            releaseAction(action)
+                        }
                     } else {
                         releaseAction(action)
                     }
@@ -1292,6 +1391,7 @@ private class PanelPresentation(
                     v.isPressed = false
                     pending?.let { handler.removeCallbacks(it); pendingLongs.remove(it) }
                     pending = null
+                    endGateWatch()
                     val a = if (longFired && longAction != null) longAction else action
                     releaseAction(a)
                     true
@@ -1375,12 +1475,15 @@ private class PanelPresentation(
                 textSize = 12f
             })
             row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            // クリック・長押しは離した時点（長押しは判定時刻）に届くため、押下開始時点の
+            // 門番の状態も見る（門番が閉じている間に始まった押下・門番を跨いだ押下は発火させない）
+            val gateOk = pressGateGuard(row)
             row.setOnClickListener {
-                if (opBlocked()) return@setOnClickListener
+                if (opBlocked() || !gateOk()) return@setOnClickListener
                 links.onSlotLoad(s.slot)
             }
             row.setOnLongClickListener {
-                if (opBlocked()) return@setOnLongClickListener true
+                if (opBlocked() || !gateOk()) return@setOnLongClickListener true
                 links.onSlotSave(s.slot)
                 // 保存すると画像と日時が変わるので、このページを作り直す
                 handler.post { if (getPage() == 1) showPage(1) }
@@ -1421,10 +1524,13 @@ private class PanelPresentation(
         )
         masterSw.isChecked = master
         var masterReverting = false
+        // 切り替わりは離した時点で届くため、押下開始時点の門番の状態も見る
+        // （門番が閉じている間に始まった押下・門番を跨いだ押下は発火させない）
+        val masterGateOk = pressGateGuard(masterSw)
         masterSw.setOnCheckedChangeListener { _, on ->
             if (masterReverting) return@setOnCheckedChangeListener
-            if (opBlocked()) {
-                // ロック中は変えない（スイッチの見た目だけ元に戻す。個別の切り替えと同じ）
+            if (opBlocked() || !masterGateOk()) {
+                // ロック中・門番を跨いだ押下では変えない（スイッチの見た目だけ元に戻す。個別の切り替えと同じ）
                 masterReverting = true
                 masterSw.isChecked = !on
                 masterReverting = false
@@ -1484,10 +1590,13 @@ private class PanelPresentation(
             )
             sw.isChecked = c.enabled
             var reverting = false
+            // 切り替わりは離した時点で届くため、押下開始時点の門番の状態も見る
+            // （門番が閉じている間に始まった押下・門番を跨いだ押下は発火させない）
+            val gateOk = pressGateGuard(sw)
             sw.setOnCheckedChangeListener { _, on ->
                 if (reverting) return@setOnCheckedChangeListener
-                if (opBlocked()) {
-                    // ロック中は変えない（スイッチの見た目だけ元に戻す）
+                if (opBlocked() || !gateOk()) {
+                    // ロック中・門番を跨いだ押下では変えない（スイッチの見た目だけ元に戻す）
                     reverting = true
                     sw.isChecked = !on
                     reverting = false
@@ -1532,8 +1641,11 @@ private class PanelPresentation(
                 setTextColor(colorAccent)
                 textSize = 13f
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(2) })
+            // クリックは離した時点で届くため、押下開始時点の門番の状態も見る
+            // （門番が閉じている間に始まった押下・門番を跨いだ押下は発火させない）
+            val gateOk = pressGateGuard(row)
             row.setOnClickListener {
-                if (opBlocked()) return@setOnClickListener
+                if (opBlocked() || !gateOk()) return@setOnClickListener
                 links.onQuickSetting(qs.id)
                 // 値が変わるので、このページを作り直す
                 handler.post { if (getPage() == 3) showPage(3) }

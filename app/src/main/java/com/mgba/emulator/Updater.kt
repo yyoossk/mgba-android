@@ -430,12 +430,23 @@ object Updater {
         }
     }
 
+    /** startDownload の結果：新しいダウンロードを始めた */
+    const val DL_STARTED = 0
+    /** startDownload の結果：このプロセスで実行中のダウンロードへ合流した */
+    const val DL_JOINED = 1
+    /** startDownload の結果：別のプロセスでダウンロードが実行中のため始めなかった */
+    const val DL_BLOCKED_OTHER_PROCESS = 2
+
     /** ダウンロードを始める（自動・手動の共通入口）。同時に走るのは 1 本だけ。
      *  同じ版が走っていれば合流する（手動の希望があれば、終わり方を
      *  「そのまま入れる」に格上げする）。違う版が走っていれば古い方を差し替える
      *  （古い世代は止まり、状態も結果も触らない）。
+     *  別のプロセス（本体／棚）でダウンロードが実行中のときも始めない
+     *  （DL_BLOCKED_OTHER_PROCESS を返す）：実行管理（dlLock・dlGen）は
+     *  プロセス内だけのものなので、ここで締めないと、棚の歯車から手動で
+     *  始めた分が本体の裏ダウンロードと同じ .part へ同時に書き、両方壊れる。
      *  実行は applicationContext で行うので、始めた画面が回転で消えても最後まで続く */
-    fun startDownload(c: Context, rel: Release, installDirectly: Boolean) {
+    fun startDownload(c: Context, rel: Release, installDirectly: Boolean): Int {
         val appCtx = c.applicationContext
         ensureTracking(appCtx)
         var myGen = 0
@@ -469,8 +480,17 @@ object Updater {
                 val cur = bg
                 if (cur.active && cur.number == rel.number && !cur.manual) setBg(true, rel.number, cur.pct, true)
             }
-            return
+            return DL_JOINED
         }
+        // プロセスをまたぐ相互排除：このプロセスでは落としていなくても、
+        // 別のプロセスが落としている最中なら 2 本目は始めない。相手の
+        // 実行中状態は控え経由で見えるもの（sharedBgState）で判定する：
+        // 書いたプロセスが生きていて、ダウンロード中と書かれている場合
+        // だけ相手が走っているとみなす（相手が終わっていれば控えは
+        // 読めないので、従来どおり始められる）。版の番号が違う場合も
+        // 始めない：ダウンロードは全体で 1 本だけという形を保ち、
+        // 相手の .part がこちらの掃除（sweepStale）の対象にもならない
+        if (sharedBgState() != null) return DL_BLOCKED_OTHER_PROCESS
         downloading = rel.number // 掃除でこの版の .part を消さないための印（項目4）
         // 前のダウンロードへのキャンセルの頼みが残っていれば消す（新しい
         // ダウンロードは、その頼みの対象ではない）
@@ -526,6 +546,7 @@ object Updater {
             setBg(false, 0, -1)
             onDownloadDone(appCtx, rel, direct, result)
         }
+        return DL_STARTED
     }
 
     /** HttpURLConnection を DlCore の接続として開く（続きの Range 指定つき） */
@@ -1031,15 +1052,23 @@ object Updater {
                     dismissPrepDialog(activity)
                     if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                     if (ok) install(activity, f) else {
-                        startDownload(activity, rel, installDirectly = true)
-                        showDlDialog(activity)
+                        if (startDownload(activity, rel, installDirectly = true) == DL_BLOCKED_OTHER_PROCESS) {
+                            // 別のプロセスでダウンロードが実行中：2 本目は始めず、
+                            // 落としている最中であることだけ知らせる。進み具合と
+                            // キャンセルは、控え経由で相手の状態を出す既存の表示
+                            // （棚側パネルの更新ページ等）が担い、終われば
+                            // 「用意できた」記録からの出し直しで入れる案内が出る
+                            toast(activity, activity.getString(R.string.update_already_downloading))
+                        } else showDlDialog(activity)
                     }
                 }
             }.start()
             return
         }
-        startDownload(activity, rel, installDirectly = true)
-        showDlDialog(activity)
+        if (startDownload(activity, rel, installDirectly = true) == DL_BLOCKED_OTHER_PROCESS) {
+            // 別のプロセスでダウンロードが実行中（上の経路と同じ扱い）
+            toast(activity, activity.getString(R.string.update_already_downloading))
+        } else showDlDialog(activity)
     }
 
     /** 出している進捗ダイアログと、その画面（別の画面へ移ったら閉じて移す） */

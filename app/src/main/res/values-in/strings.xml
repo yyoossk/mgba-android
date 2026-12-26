@@ -1527,6 +1527,7 @@
     <string name="update_later">Nanti</string>
     <string name="update_skip">Lewati</string>
     <string name="update_downloading">Mengunduh… %1$d%%</string>
+    <string name="update_already_downloading">The update is already downloading. Please wait until it finishes.</string>
     <string name="update_download_failed">Unduhan gagal: %1$s</string>
     <string name="update_allow_install">Untuk memperbarui, izinkan “Instal aplikasi tidak dikenal” untuk aplikasi ini, lalu ketuk Perbarui lagi.</string>
     <string name="update_open_settings">Buka setelan</string>

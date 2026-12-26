@@ -1527,6 +1527,7 @@
     <string name="update_later">Sonra</string>
     <string name="update_skip">Atla</string>
     <string name="update_downloading">İndiriliyor… %%%1$d</string>
+    <string name="update_already_downloading">The update is already downloading. Please wait until it finishes.</string>
     <string name="update_download_failed">İndirme başarısız: %1$s</string>
     <string name="update_allow_install">Güncellemek için bu uygulamaya “Bilinmeyen uygulamaları yükle” izni verin, sonra yeniden Güncelle\'ye dokunun.</string>
     <string name="update_open_settings">Ayarları aç</string>

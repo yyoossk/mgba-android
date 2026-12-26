@@ -535,7 +535,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             NativeLib.setPaused(true)
             ptSync()
             when (NativeLib.checkState(tmp.absolutePath)) {
-                0 -> load()
+                // 結果 0 はダイアログを出さないため、showDialog の閉じ処理（closeMenu）が
+                // 走らない。ここで同じ後始末をしないと、menuOpen が立ったままになり、
+                // ゲームが止まったまま操作を受け付けなくなる
+                0 -> { load(); closeMenu() }
                 1 -> showDialog(PadDialog(this).setMessage(R.string.state_other_game)
                     .setPositiveButton(R.string.state_load_anyway) { _, _ -> load() }.setNegativeButton(android.R.string.cancel, null))
                 6 -> showDialog(PadDialog(this).setMessage(R.string.state_other_version)
@@ -1456,7 +1459,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 // 前面に戻ったので、以降の書き戻しは通常の onPause の経路が担う
                 BgPlayService.clearWriteBackPending(romName)
             }
-            if (!menuOpen) NativeLib.setPaused(false)
+            // ユーザーが一時停止している間は再開しない（大きな ROM の再開箇所と同じく
+            // !menuOpen && !userPaused の両方を見る作法）
+            if (!menuOpen && !userPaused) NativeLib.setPaused(false)
             setGameState(loading = false, playing = true)
             // 第29弾：画面を消しても動かし続ける設定なら、通知を出してよいか聞く（Android 13 以上・1 回だけ）
             if (Build.VERSION.SDK_INT >= 33 && config.bool("bgPlay", false) && !notifAsked && !global.getBoolean("notifAsked", false) &&
@@ -4405,15 +4410,23 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val g = NativeLib.guardPoll()
         if (g[0] == 0) {
             if (hangReported) { hangReported = false; hungNow = false; hangDialogPending = false }
+            // コアが再び動き出したのにハングの知らせが出たままなら閉じる：知らせの
+            // ボタン（リセット・設定を変えて再試行）は「止まっている」ことが前提で、
+            // 残すと前提の崩れた操作ができてしまう。あわせて、この後に続く
+            // 「設定を残すか」の確認が、まだ出ている知らせの上に重なることも防ぐ
+            if (hangDialog?.isShowing == true) hangDialog?.dismiss()
             // 設定を変えて起動し直し、しばらく止まらずに動いた：この設定を残すか聞く
             // 割り込み型のお知らせの作法（btAudioTip 等と同じ）：別のダイアログが出ている
             // 間は重ねて出さない。この確認は showDialog の集約を通らない直接表示なので、
             // 重ねると相手側の管理（activeDialog と閉じ処理）からも外れてしまう。
+            // ハングの知らせが出ている間も同じ：知らせ側の hangDialogBlocked がこの確認を
+            // 見て重ねないのと対にし、こちらも知らせの上に重ねて出さない。
             // 画面が表に出ていない間（裏再生中・PiP 中は ticker が回り続ける）も、
             // ハング側の hangDialogBlocked と同じく見えないところでは出さない（作法E）。
             // 出せなかったときは「聞いた」印（retryAsked）も付けず、数え直しも進めずに
             // 次の見張りで改めて聞く（前面に戻ったあとの見張りで数え直しが進み、出る）
             if (retryStep >= 0 && !retryAsked && !menuOpen && activeDialog?.isShowing != true &&
+                hangDialog?.isShowing != true &&
                 lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) &&
                 g[3] != 0 && ++retryOkTicks >= 45) {
                 retryAsked = true
@@ -4532,7 +4545,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         padEditBar = null
         PadLayout.save(global, pad.layoutOverrides)
         config = GameConfig(this, store, romName).also { it.overrides = retryOverrides; it.known = knownCompat }
-        if (!menuOpen) NativeLib.setPaused(false)
+        // ユーザーが一時停止している間は再開しない（大きな ROM の再開箇所と同じく
+        // !menuOpen && !userPaused の両方を見る作法）
+        if (!menuOpen && !userPaused) NativeLib.setPaused(false)
     }
 
     private var fastHold = false
@@ -4839,6 +4854,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         kirbyCentre.reset() // 差し替え＝新しいゲーム：セッション中心は取り直す
         kirbyPhone.reset()
         lastPhoneCounts = 0 to 0
+        // メニューの選択位置の記録も消す：記録のキーにゲームの区別が無く、
+        // 差し替え後のゲームでは項目の顔ぶれが違うため、残すと前のゲームで
+        // 覚えた位置からメニューが始まってしまう
+        menuPositions.clear()
+        menuViewTops.clear()
         applySettings()
         startSensors()
         showCompatWhy()
@@ -6724,7 +6744,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (isFinishing) return
         hideSystemBars()
         // 別の画面（設定・チート）に移ったときは、戻ってきた onResume で再開する
-        if (loaded && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) NativeLib.setPaused(false)
+        // ユーザーが一時停止している間は再開しない（大きな ROM の再開箇所と同じく
+        // userPaused も見る作法。menuOpen は上で戻した後なので、ここでは userPaused だけを見る）
+        if (loaded && !userPaused && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) NativeLib.setPaused(false)
         ptSync()
     }
 

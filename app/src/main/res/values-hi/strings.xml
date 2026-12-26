@@ -1527,6 +1527,7 @@
     <string name="update_later">बाद में</string>
     <string name="update_skip">छोड़ें</string>
     <string name="update_downloading">डाउनलोड हो रहा है… %1$d%%</string>
+    <string name="update_already_downloading">The update is already downloading. Please wait until it finishes.</string>
     <string name="update_download_failed">डाउनलोड विफल: %1$s</string>
     <string name="update_allow_install">अपडेट के लिए इस ऐप को “अज्ञात ऐप इंस्टॉल करें” की अनुमति दें, फिर दोबारा अपडेट करें दबाएँ।</string>
     <string name="update_open_settings">सेटिंग खोलें</string>

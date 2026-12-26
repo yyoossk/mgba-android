@@ -1527,6 +1527,7 @@
     <string name="update_later">Plus tard</string>
     <string name="update_skip">Ignorer</string>
     <string name="update_downloading">Téléchargement… %1$d%%</string>
+    <string name="update_already_downloading">The update is already downloading. Please wait until it finishes.</string>
     <string name="update_download_failed">Échec du téléchargement : %1$s</string>
     <string name="update_allow_install">Pour mettre à jour, autorisez « Installer des applis inconnues » pour cette appli, puis touchez à nouveau Mettre à jour.</string>
     <string name="update_open_settings">Ouvrir les paramètres</string>

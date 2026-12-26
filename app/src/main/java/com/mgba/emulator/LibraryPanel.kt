@@ -215,8 +215,11 @@ class LibraryPanelLinks(
     val cheats: (RomStore.RomEntry) -> List<Cheat>,
     /** チートページ：チート全体の有効／無効（RomStore.cheatsMaster） */
     val cheatsMaster: (RomStore.RomEntry) -> Boolean,
-    /** チートページ：チート 1 件の有効／無効の切り替え（CheatFile へ保存） */
-    val onCheatToggle: (RomStore.RomEntry, Int, Boolean) -> Unit,
+    /** チートページ：チート 1 件の有効／無効の切り替え（CheatFile へ保存）。
+     * 渡すのは表示したチートの名前とコードで、番号ではない。パネルを出したまま
+     * 上の画面でチートの追加・削除・並び替えがあると番号は別のチートを指すため、
+     * 画面側は名前とコードで引き直してから切り替える */
+    val onCheatToggle: (RomStore.RomEntry, String, String, Boolean) -> Unit,
     /** チートページ：チート全体の有効／無効の切り替え（RomStore.setCheatsMaster へ） */
     val onCheatMaster: (RomStore.RomEntry, Boolean) -> Unit,
     /** チートページ：チートの追加（画面側が検証して CheatFile へ保存。追加できたら true） */
@@ -1558,10 +1561,15 @@ class LibraryPanelContent(
         saveBtn.text = context.getString(android.R.string.ok)
         styleSmallButton(saveBtn)
         saveBtn.setOnClickListener {
-            memoDraftFor = null
-            memoDraft = null
-            memoDraftSelStart = -1
-            memoDraftSelEnd = -1
+            // 下書きの消去は、今開いているゲームに帰属するものだけ。
+            // 別のゲームの下書きが残っている状態でこのゲームの OK を押しても、
+            // そちらの下書きは消さない
+            if (memoDraftFor == entry.name) {
+                memoDraftFor = null
+                memoDraft = null
+                memoDraftSelStart = -1
+                memoDraftSelEnd = -1
+            }
             links.onMemoSave(entry, input.text.toString())
         }
         col.addView(saveBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(48)).apply { topMargin = px(4) })
@@ -1868,7 +1876,7 @@ class LibraryPanelContent(
             addFull(col, bigButton(context.getString(R.string.cheat_master), master) {
                 links.onCheatMaster(entry, !master)
             }, 52)
-            for ((i, c) in list.withIndex()) {
+            for (c in list) {
                 val row = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -1902,7 +1910,7 @@ class LibraryPanelContent(
                 } else {
                     styleSmallButton(toggle)
                 }
-                toggle.setOnClickListener { links.onCheatToggle(entry, i, !c.enabled) }
+                toggle.setOnClickListener { links.onCheatToggle(entry, c.name, c.codes, !c.enabled) }
                 row.addView(toggle, LinearLayout.LayoutParams(px(64), px(44)))
                 col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     topMargin = px(4); bottomMargin = px(4)
