@@ -3523,7 +3523,14 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
             "customBorder" -> showBorders()
             "panelEditGame" -> PanelEditActivity.openGame(requireContext(), romName)
             "cheats" -> CheatsActivity.open(requireContext(), romName)
-            "saveImport" -> pickSave.launch(arrayOf("*/*"))
+            // 取り込みは本体のセーブファイルへ書き込むので、実行中はファイル選び自体を開かない（知らせはプロファイル切り替えと同じ）
+            "saveImport" -> {
+                if (saveGameRunning()) {
+                    Toast.makeText(requireContext(), R.string.profile_running, Toast.LENGTH_LONG).show()
+                } else {
+                    pickSave.launch(arrayOf("*/*"))
+                }
+            }
             "saveImportDirect" -> pickSaveDirect.launch(arrayOf("*/*"))
             "saveSelect" -> showSaveSelect()
             "saveExport" -> exportSave.launch(store.saveKey(romName) + ".sav")
@@ -3558,6 +3565,11 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
 
     /** Flash 64KB ⇔ 128KB（ほかのエミュレーターのセーブを合わせる） */
     private fun showSaveConvert() {
+        // 本体のセーブファイルを書き換えるので、実行中は止める（知らせはプロファイル切り替えと同じ）
+        if (saveGameRunning()) {
+            Toast.makeText(requireContext(), R.string.profile_running, Toast.LENGTH_LONG).show()
+            return
+        }
         val f = store.saveFile(romName)
         if (!f.exists()) {
             Toast.makeText(requireContext(), R.string.save_none, Toast.LENGTH_SHORT).show()
@@ -3584,6 +3596,11 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
     }
 
     private fun showBackups() {
+        // 戻すと本体のセーブファイルへ上書きするので、実行中は止める（知らせはプロファイル切り替えと同じ）
+        if (saveGameRunning()) {
+            Toast.makeText(requireContext(), R.string.profile_running, Toast.LENGTH_LONG).show()
+            return
+        }
         val list = store.backups(romName)
         if (list.isEmpty()) {
             Toast.makeText(requireContext(), R.string.backup_none, Toast.LENGTH_SHORT).show()

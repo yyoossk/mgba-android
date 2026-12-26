@@ -94,6 +94,12 @@ object Updater {
     const val BG_SNAPSHOT_NAME = "update_bg.json"
     /** 別プロセスからのキャンセルの頼みのファイル名（cacheDir の中。中身は版の番号） */
     const val BG_CANCEL_NAME = "update_bg_cancel.txt"
+    /** 入れ替えの状態と結果の控えのファイル名（cacheDir の中）。
+     *  結果の受け取り（UpdateReceiver）は本体プロセスで動くため、棚プロセス
+     *  から入れた場合は、結果が棚側の印と表示へ届かない。結果を控えへ
+     *  書いておき、入れた側のプロセスが控えを見て自分の印と表示を戻す
+     *  （裏ダウンロードの控えと同じ作法） */
+    const val INSTALL_SNAPSHOT_NAME = "update_install.json"
 
     /** アプリ起動時に控えの置き場所を覚える（App.onCreate から、どのプロセスでも呼ばれる） */
     fun bindApp(c: Context) {
@@ -173,6 +179,66 @@ object Updater {
 
     fun addBgListener(l: () -> Unit) { synchronized(bgListeners) { if (l !in bgListeners) bgListeners += l } }
     fun removeBgListener(l: () -> Unit) { synchronized(bgListeners) { bgListeners -= l } }
+
+    /** 入れ替えの状態・結果を控えへ書き出す（仮ファイル＋rename）。
+     *  status は "installing"（入れた側がコミットの直後に書く）か、
+     *  結果の受け取りが書く "failed" / "aborted"。セッションの番号で、
+     *  どの入れ替えへの結果かを取り違えない */
+    private fun writeInstallSnapshot(c: Context, sessionId: Int, status: String, message: String = "") {
+        val text = JSONObject()
+            .put("pid", android.os.Process.myPid())
+            .put("session", sessionId)
+            .put("at", System.currentTimeMillis())
+            .put("status", status)
+            .put("message", message)
+            .toString()
+        runCatching {
+            val tmp = File(c.cacheDir, INSTALL_SNAPSHOT_NAME + ".tmp")
+            tmp.writeText(text)
+            tmp.renameTo(File(c.cacheDir, INSTALL_SNAPSHOT_NAME))
+        }
+    }
+
+    /** 入れ替えの控えを読む（無ければ null） */
+    private fun readInstallSnapshot(): JSONObject? {
+        val ctx = appCtx ?: return null
+        val f = File(ctx.cacheDir, INSTALL_SNAPSHOT_NAME)
+        if (!f.exists()) return null
+        return runCatching { JSONObject(f.readText()) }.getOrNull()
+    }
+
+    /** 控えに、このプロセスが始めた入れ替えの失敗・中止の結果が届いて
+     *  いれば、印と表示を戻して true。結果の受け取り（UpdateReceiver）は
+     *  本体プロセスで動くため、棚プロセスから入れた場合は受け取りが
+     *  棚側の印を戻せず、「入れ替え中」の表示が残り続けた。入れた側の
+     *  プロセスは控え経由で結果を知り、自分で戻す。
+     *  成功のときは従来どおり何もしない（アプリごと入れ替わって
+     *  プロセスが閉じるため、戻す必要がない） */
+    private fun settleInstallFromSnapshot(): Boolean {
+        if (!installing) return false
+        val o = readInstallSnapshot() ?: return false
+        if (o.optInt("session", -2) != installSession) return false
+        val st = o.optString("status")
+        if (st != "failed" && st != "aborted") return false
+        installing = false
+        dismissInstallDialog()
+        return true
+    }
+
+    /** 入れ替えの結果の見張り（入れたプロセス側で、コミットの直後から）。
+     *  控えに失敗・中止の結果が届くか、受け取りがこのプロセスで印を
+     *  戻すかするまで、間を置いて確かめ続ける。画面の再開時の出し直し
+     *  （reshowInstallDialogIfNeeded）でも同じ後始末をするので、見張りが
+     *  届く前に画面が再開されても表示は戻る */
+    private fun watchInstallResult() {
+        mainHandler.postDelayed(object : Runnable {
+            override fun run() {
+                if (!installing) return // このプロセスで受け取りが戻した（または成功で閉じる途中）
+                if (settleInstallFromSnapshot()) return
+                mainHandler.postDelayed(this, 1000)
+            }
+        }, 1000)
+    }
 
     private fun setBg(active: Boolean, number: Int, pct: Int, manual: Boolean = false) {
         bg = BgState(active, number, pct, manual)
@@ -445,6 +511,8 @@ object Updater {
      *  （DL_BLOCKED_OTHER_PROCESS を返す）：実行管理（dlLock・dlGen）は
      *  プロセス内だけのものなので、ここで締めないと、棚の歯車から手動で
      *  始めた分が本体の裏ダウンロードと同じ .part へ同時に書き、両方壊れる。
+     *  ブロックの判定は状態（世代・番号・結果の保持）を変える前に行い、
+     *  ブロックされた呼び出しは状態を一切変えずに戻る。
      *  実行は applicationContext で行うので、始めた画面が回転で消えても最後まで続く */
     fun startDownload(c: Context, rel: Release, installDirectly: Boolean): Int {
         val appCtx = c.applicationContext
@@ -452,6 +520,7 @@ object Updater {
         var myGen = 0
         var joined = false
         var joinedManual = false
+        var blocked = false
         synchronized(dlLock) {
             if (dlNumber == rel.number) {
                 joined = true
@@ -462,6 +531,15 @@ object Updater {
                     dlUserCancel = false
                     dlAttachAfterCancel = true
                 }
+            } else if (sharedBgState() != null) {
+                // プロセスをまたぐ相互排除（下の説明参照）：別のプロセスで
+                // ダウンロードが実行中なら 2 本目は始めない。判定は状態を
+                // 変える前に行い、ブロックされた呼び出しでは世代・番号・
+                // 保持していた結果を一切触らない。状態を変えてから戻すと、
+                // 実行中でないダウンロードの番号だけが残り、その版をこの
+                // プロセスでは二度と始められなくなる（合流に入り続ける）ほか、
+                // キャンセルの転送の誤判定や、保持していた完了結果の喪失も起きる
+                blocked = true
             } else {
                 myGen = ++dlGen
                 dlNumber = rel.number
@@ -471,6 +549,7 @@ object Updater {
                 dlDone = null // 前の結果の保持は、新しいダウンロードで無効になる
             }
         }
+        if (blocked) return DL_BLOCKED_OTHER_PROCESS
         if (joined) {
             // 合流で「そのまま入れる」へ格上げされた場合は、状態の手動の印も
             // その場で立てる。次の進捗の通知まで待つと、その間に呼ばれる
@@ -482,15 +561,12 @@ object Updater {
             }
             return DL_JOINED
         }
-        // プロセスをまたぐ相互排除：このプロセスでは落としていなくても、
-        // 別のプロセスが落としている最中なら 2 本目は始めない。相手の
-        // 実行中状態は控え経由で見えるもの（sharedBgState）で判定する：
-        // 書いたプロセスが生きていて、ダウンロード中と書かれている場合
-        // だけ相手が走っているとみなす（相手が終わっていれば控えは
-        // 読めないので、従来どおり始められる）。版の番号が違う場合も
-        // 始めない：ダウンロードは全体で 1 本だけという形を保ち、
-        // 相手の .part がこちらの掃除（sweepStale）の対象にもならない
-        if (sharedBgState() != null) return DL_BLOCKED_OTHER_PROCESS
+        // 相手の実行中状態の判定（sharedBgState）について：書いたプロセスが
+        // 生きていて、ダウンロード中と書かれている場合だけ相手が走っている
+        // とみなす（相手が終わっていれば控えは読めないので、従来どおり
+        // 始められる）。版の番号が違う場合も始めない：ダウンロードは全体で
+        // 1 本だけという形を保ち、相手の .part がこちらの掃除（sweepStale）の
+        // 対象にもならない。判定自体は上の dlLock の中で、状態変更より前に済ませた
         downloading = rel.number // 掃除でこの版の .part を消さないための印（項目4）
         // 前のダウンロードへのキャンセルの頼みが残っていれば消す（新しい
         // ダウンロードは、その頼みの対象ではない）
@@ -1083,8 +1159,14 @@ object Updater {
      *  入れ替えは端末側が裏で行い、終わるとこのアプリは入れ替えで
      *  閉じられるため、その間は画面に何も出ていなかった。印を戻すのは
      *  結果の届け（UpdateReceiver）が失敗・中止を受けたときだけ
-     *  （成功したらこのプロセスごと閉じるので、戻す必要がない） */
+     *  （成功したらこのプロセスごと閉じるので、戻す必要がない）。
+     *  受け取りは本体プロセスで動くため、棚プロセスから入れた場合は
+     *  控え経由の後始末（settleInstallFromSnapshot）も印を戻す */
     @Volatile private var installing = false
+
+    /** いま入れ替え中のセッションの番号（-1 = 入れ替えていない）。
+     *  結果の控えと照らし合わせ、どの入れ替えへの結果かを取り違えないために使う */
+    @Volatile private var installSession = -1
 
     /** 出している入れ替え中のダイアログと、その画面 */
     private var installDialog: androidx.appcompat.app.AlertDialog? = null
@@ -1162,7 +1244,9 @@ object Updater {
      *  前面の追跡から呼ばれる） */
     private fun reshowInstallDialogIfNeeded(a: Activity) {
         if (!isUpdateHost(a)) return
-        if (installing) showInstallDialog(a)
+        // 失敗・中止の結果が控えに届いていれば、出し直さずに印と表示を戻す
+        // （棚プロセスから入れた場合、結果の受け取りは本体プロセスで動くため）
+        if (installing && !settleInstallFromSnapshot()) showInstallDialog(a)
     }
 
     /** 手動ダウンロードの進捗ダイアログ（表示だけ）。
@@ -1388,9 +1472,15 @@ object Updater {
             // 何も出ず、終わるとこのアプリは入れ替えで閉じられるため、
             // 入れ替え中であることの表示をここから出し続ける。
             // 失敗・中止の届けが来たら UpdateReceiver が閉じ、成功したら
-            // このプロセスごと閉じるので表示も一緒に消える
+            // このプロセスごと閉じるので表示も一緒に消える。
+            // ただし結果の受け取りは本体プロセスで動くため、棚プロセスから
+            // 入れた場合は受け取りが棚側の印を戻せない。入れ替え中であることを
+            // 控えへ書いておき、結果は控え経由で受け取る（watchInstallResult）
             installing = true
+            installSession = sessionId
+            writeInstallSnapshot(activity, sessionId, "installing")
             showInstallDialog(activity)
+            watchInstallResult()
         }
     }
 
@@ -1408,15 +1498,21 @@ object Updater {
                 }
                 PackageInstaller.STATUS_SUCCESS -> sweepStale(context, 0, keepReady = false) // 入れた版のファイルはもう要らない（項目4）
                 PackageInstaller.STATUS_FAILURE_ABORTED -> {
-                    // 「キャンセル」を押した：入れ替えは終わったので表示を閉じる
+                    // 「キャンセル」を押した：入れ替えは終わったので表示を閉じる。
+                    // 結果は控えにも書く：この受け取りは本体プロセスで動くため、
+                    // 棚プロセスから入れた場合は、棚側が控えを見て自分の印と
+                    // 表示を戻す（settleInstallFromSnapshot）
                     installing = false
                     dismissInstallDialog()
+                    writeInstallSnapshot(context, intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1), "aborted")
                 }
                 else -> {
-                    // 失敗：入れ替えは終わったので表示を閉じ、従来どおり理由を知らせる
+                    // 失敗：入れ替えは終わったので表示を閉じ、従来どおり理由を知らせる。
+                    // 結果は控えにも書く（中止のときと同じ理由）
                     installing = false
                     dismissInstallDialog()
                     val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "status $st"
+                    writeInstallSnapshot(context, intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1), "failed", msg)
                     toast(context, context.getString(R.string.update_install_failed, msg))
                 }
             }

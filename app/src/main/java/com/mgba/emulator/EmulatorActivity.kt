@@ -165,8 +165,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     // ---- プレイ時間の記録 ----
     // 数えるのは「ゲームが読み込まれていて、画面が表に出ていて（PiP・裏で再生のときも含む）、
-    // ユーザーの一時停止でもゲーム中のメニューでもない」ときだけ。アプリ自身の一時停止の
-    // 判定（userPaused || menuOpen）とライフサイクルに合わせている。表示専用の記録なので、
+    // ユーザーの一時停止でもゲーム中のメニューでもパッド配置の編集中でもない」ときだけ。
+    // アプリ自身の一時停止の判定（userPaused || menuOpen || pad.editMode）とライフサイクルに
+    // 合わせている。表示専用の記録なので、
     // エミュレーションの状態には一切触らない（通信プレイでも相手と食い違うことはない）。
     private var ptSegStart = 0L // 今の「動いている区間」の始まり（elapsedRealtime）。0 = 動いていない
     // 区間の始まりに対応する壁時計（currentTimeMillis）。日別集計で日をまたぐ区間を割るために使う。
@@ -177,7 +178,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var ptSessionMs = 0L // このセッションで確定したプレイ時間の合計（ミリ秒）。sessionPlayMs が読む
 
     private fun ptRunning(): Boolean =
-        loaded && !userPaused && !menuOpen && (ptForeground || bgPlaying)
+        loaded && !userPaused && !menuOpen && !pad.editMode && (ptForeground || bgPlaying)
 
     /** 状態が変わったところで呼ぶ。今の状態に合わせて区間を始めたり、確定させて保存したりする */
     private fun ptSync() {
@@ -1459,9 +1460,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 // 前面に戻ったので、以降の書き戻しは通常の onPause の経路が担う
                 BgPlayService.clearWriteBackPending(romName)
             }
-            // ユーザーが一時停止している間は再開しない（大きな ROM の再開箇所と同じく
-            // !menuOpen && !userPaused の両方を見る作法）
-            if (!menuOpen && !userPaused) NativeLib.setPaused(false)
+            // ユーザーが一時停止している間・パッド配置の編集中は再開しない（大きな ROM の
+            // 再開箇所と同じく !menuOpen && !userPaused の両方を見る作法に、編集中も加える）
+            if (!menuOpen && !userPaused && !pad.editMode) NativeLib.setPaused(false)
             setGameState(loading = false, playing = true)
             // 第29弾：画面を消しても動かし続ける設定なら、通知を出してよいか聞く（Android 13 以上・1 回だけ）
             if (Build.VERSION.SDK_INT >= 33 && config.bool("bgPlay", false) && !notifAsked && !global.getBoolean("notifAsked", false) &&
@@ -4271,6 +4272,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     }
 
     private fun startPadEdit() {
+        // 編集中に再び選ばれても始め直さない（始め直すと編集バーが二重に付き、
+        // 控えを上書きされた先のバーは「完了」でも外せなくなる）
+        if (pad.editMode) return
         if (pad.shellActive) {
             Toast.makeText(this, R.string.shell_no_edit, Toast.LENGTH_LONG).show()
             return
@@ -4278,6 +4282,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (pad.collapsed) { padManual = false; updatePadCollapsed() }
         pad.editMode = true
         handler.post { NativeLib.setPaused(true) } // 配置を変えている間は止めておく
+        ptSync() // 編集中はプレイ時間も数えない（ptRunning が編集中を見るようになったため、ここで区間を閉じる）
         val d = resources.displayMetrics.density
         // 縦向きは 2 段（大きさの段・ボタンの段）。長い言語でもボタンが切れないように
         val portrait = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
@@ -4546,8 +4551,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         PadLayout.save(global, pad.layoutOverrides)
         config = GameConfig(this, store, romName).also { it.overrides = retryOverrides; it.known = knownCompat }
         // ユーザーが一時停止している間は再開しない（大きな ROM の再開箇所と同じく
-        // !menuOpen && !userPaused の両方を見る作法）
+        // !menuOpen && !userPaused の両方を見る作法。編集中は上で戻した後なので見ない）
         if (!menuOpen && !userPaused) NativeLib.setPaused(false)
+        ptSync() // 編集が終わったので、状態に合わせてプレイ時間の区間を合わせ直す
     }
 
     private var fastHold = false
@@ -4574,7 +4580,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     /** 一時停止の切り替え（P キーなど。メニューは出さない） */
     private fun toggleUserPause() {
         userPaused = !userPaused
-        NativeLib.setPaused(userPaused || menuOpen)
+        // 共有の一時停止判定（userPaused || menuOpen）にパッド配置の編集中も加える
+        // （編集中に切り替えても、編集が終わるまでは止めたままにする）
+        NativeLib.setPaused(userPaused || menuOpen || pad.editMode)
         ptSync()
     }
 
@@ -4715,6 +4723,15 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             Toast.makeText(this, R.string.state_failed, Toast.LENGTH_SHORT).show()
             return
         }
+        // クイックロード（割り当てキー・パネル）から来たときはメニューが開いておらず、
+        // ゲームが進み続けている。確認ダイアログを出している間は止めておく
+        // （importState と同じ作法。ダイアログが閉じれば、showDialog の閉じ処理が
+        // closeMenu で再開する。メニュー経由では menuOpen が立っているため何もしない）
+        if (!menuOpen) {
+            menuOpen = true
+            NativeLib.setPaused(true)
+            ptSync()
+        }
         showDialog(PadDialog(this)
             .setTitle(R.string.state_core_title)
             .setMessage(getString(R.string.state_core_message, getString(if (made == "dev") R.string.core_dev_name else R.string.core_stable_name)))
@@ -4735,6 +4752,15 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             return
         }
         val none = getString(R.string.state_version_no_patch)
+        // クイックロード（割り当てキー・パネル）から来たときはメニューが開いておらず、
+        // ゲームが進み続けている。確認ダイアログを出している間は止めておく
+        // （importState と同じ作法。ダイアログが閉じれば、showDialog の閉じ処理が
+        // closeMenu で再開する。メニュー経由では menuOpen が立っているため何もしない）
+        if (!menuOpen) {
+            menuOpen = true
+            NativeLib.setPaused(true)
+            ptSync()
+        }
         showDialog(PadDialog(this)
             .setTitle(R.string.state_version_title)
             .setMessage(getString(R.string.state_version_mismatch, StateVersion.describe(old.patches, old.crc, none), StateVersion.describe(patchNames, crc, none)))
@@ -4859,6 +4885,13 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         // 覚えた位置からメニューが始まってしまう
         menuPositions.clear()
         menuViewTops.clear()
+        // パッチ関係の情報も新しいゲームに合わせる：差し替えはパッチを当てていない
+        // 素のファイルで起動する（prepareForLaunchVerified）ため、当てたパッチは無し、
+        // 警告も無しに戻す。残すと、ステートの書き添え（markStateVersion）・版確認
+        // ダイアログの「今のゲーム」側の表示・ハング時の助言に、前のゲームの
+        // パッチの名前や警告が混ざる
+        patchNames = emptyList()
+        store.lastPatchWarning = null
         applySettings()
         startSensors()
         showCompatWhy()
@@ -6744,9 +6777,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (isFinishing) return
         hideSystemBars()
         // 別の画面（設定・チート）に移ったときは、戻ってきた onResume で再開する
-        // ユーザーが一時停止している間は再開しない（大きな ROM の再開箇所と同じく
-        // userPaused も見る作法。menuOpen は上で戻した後なので、ここでは userPaused だけを見る）
-        if (loaded && !userPaused && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) NativeLib.setPaused(false)
+        // ユーザーが一時停止している間・パッド配置の編集中は再開しない（大きな ROM の再開
+        // 箇所と同じく userPaused も見る作法に、編集中も加える。menuOpen は上で戻した後
+        // なので、ここでは userPaused と編集中だけを見る）
+        if (loaded && !userPaused && !pad.editMode && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) NativeLib.setPaused(false)
         ptSync()
     }
 

@@ -628,6 +628,12 @@ private class LibraryPanelPresentation(
     override fun dispatchKeyEvent(ev: android.view.KeyEvent): Boolean {
         if (inputBlocked) return true // 引き継ぎ中はキーも受け付けない（メモ入力の受け取りに戻っていても渡さない）
         if (state.locked) return true // ロック中もキーを受け付けない（タッチは覆いが塞ぐが、キーはフォーカスを持つメモ入力欄へ届いてしまうため。塞ぎ方は引き継ぎ中と同じ）
+        if (dimStage != 0) {
+            // 暗転中はキーもタッチと同じ扱い：暗転を戻すだけで、入力欄へは届けない
+            // （この確認が無いと、見えないままメモ入力欄へ文字が入り続けていた）
+            if (ev.action == android.view.KeyEvent.ACTION_DOWN) resetIdle()
+            return true
+        }
         return super.dispatchKeyEvent(ev)
     }
 
@@ -660,12 +666,12 @@ private class LibraryPanelPresentation(
  */
 class LibraryPanelState {
     var locked = false
-    /** メモの下書き（帰属するゲームの名前つき） */
-    var memoDraftFor: String? = null
-    var memoDraft: String? = null
-    /** メモの下書きのカーソル位置（選択範囲。作り直しで末尾へ戻らないように文字と一緒に控える。-1 = 控えなし） */
-    var memoDraftSelStart = -1
-    var memoDraftSelEnd = -1
+    /** メモの下書き（ゲーム名を鍵に、ゲームごとに持つ。1 件分だけだと、別のゲームの
+     * メモページを開いた後の控えで、前のゲームの未保存の下書きが黙って上書きされて
+     * 消えるため）。カーソル位置（選択範囲）も文字と一緒に持つ（作り直しで末尾へ
+     * 戻らないように） */
+    class MemoDraft(val text: String, val selStart: Int, val selEnd: Int)
+    val memoDrafts = mutableMapOf<String, MemoDraft>()
     /** いまメモ入力を出しているゲーム（下書きの帰属を決める） */
     var memoShownFor: String? = null
     /** チート追加の入力（対象のゲームが変わったら作り直す） */
@@ -1494,19 +1500,7 @@ class LibraryPanelContent(
 
     // ---------- メモページ ----------
 
-    // メモの下書きは外側の保持（state）に置く（作り直されても消えないように）
-    private var memoDraftFor: String?
-        get() = state.memoDraftFor
-        set(v) { state.memoDraftFor = v }
-    private var memoDraft: String?
-        get() = state.memoDraft
-        set(v) { state.memoDraft = v }
-    private var memoDraftSelStart: Int
-        get() = state.memoDraftSelStart
-        set(v) { state.memoDraftSelStart = v }
-    private var memoDraftSelEnd: Int
-        get() = state.memoDraftSelEnd
-        set(v) { state.memoDraftSelEnd = v }
+    // メモの下書きは外側の保持（state）に、ゲームごとに置く（作り直されても消えないように）
     /** いまメモ入力を出しているゲーム（下書きの帰属を決める。選択が変わった後でも前のゲームのものと分かるように） */
     private var memoShownFor: String?
         get() = state.memoShownFor
@@ -1530,18 +1524,19 @@ class LibraryPanelContent(
             setPadding(px(6), px(4), px(6), px(6))
         })
         val saved = links.memoText(entry)
-        val fromDraft = memoDraftFor == entry.name && memoDraft != null
-        val initial = if (fromDraft) memoDraft else saved
+        val draft = state.memoDrafts[entry.name]
+        val fromDraft = draft != null
+        val initial = if (fromDraft) draft!!.text else saved
         val input = android.widget.EditText(context).apply {
             tag = "libpanel_memo_edit"
             setText(initial)
             // 下書きからの作り直しでは、控えておいたカーソル位置（選択範囲）へ戻す。
             // 控えが無い（保存済みのメモを初めて開いた）ときは従来どおり末尾
-            val selStart = if (fromDraft) memoDraftSelStart else -1
+            val selStart = if (fromDraft) draft!!.selStart else -1
             if (selStart >= 0) {
                 val len = text.length
                 val s = selStart.coerceIn(0, len)
-                setSelection(s, memoDraftSelEnd.coerceIn(s, len))
+                setSelection(s, draft!!.selEnd.coerceIn(s, len))
             } else {
                 setSelection(text.length)
             }
@@ -1561,15 +1556,9 @@ class LibraryPanelContent(
         saveBtn.text = context.getString(android.R.string.ok)
         styleSmallButton(saveBtn)
         saveBtn.setOnClickListener {
-            // 下書きの消去は、今開いているゲームに帰属するものだけ。
-            // 別のゲームの下書きが残っている状態でこのゲームの OK を押しても、
-            // そちらの下書きは消さない
-            if (memoDraftFor == entry.name) {
-                memoDraftFor = null
-                memoDraft = null
-                memoDraftSelStart = -1
-                memoDraftSelEnd = -1
-            }
+            // 下書きの消去は、今開いているゲームの分だけ（下書きはゲームごとに
+            // 持っているので、別のゲームの下書きは触らない）
+            state.memoDrafts.remove(entry.name)
             links.onMemoSave(entry, input.text.toString())
         }
         col.addView(saveBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(48)).apply { topMargin = px(4) })
@@ -1583,13 +1572,13 @@ class LibraryPanelContent(
         val holder = pageHolder ?: return
         val edit = findMemoEdit(holder) ?: return
         val owner = memoShownFor ?: return
-        memoDraftFor = owner
-        memoDraft = edit.text.toString()
+        // 帰属するゲームの分として、そのゲームの枠へだけ控える（ゲームごとに持つので、
+        // 別のゲームの入力欄の内容で前のゲームの下書きが上書きされることはない）。
         // カーソル位置（選択範囲）も一緒に控える（作り直しで末尾へ戻らないように）。
         // 変換途中の状態そのものは入力接続に結びつくため控えられないが、変換途中の
         // 文字は text に含まれているので、文字としては残る
-        memoDraftSelStart = edit.selectionStart
-        memoDraftSelEnd = edit.selectionEnd
+        state.memoDrafts[owner] = LibraryPanelState.MemoDraft(
+            edit.text.toString(), edit.selectionStart, edit.selectionEnd)
     }
 
     private fun findMemoEdit(v: View): android.widget.EditText? {
