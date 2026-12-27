@@ -1145,9 +1145,30 @@ object BoxArt {
         return true
     }
 
+    /** 選んだ画像の読み込み上限（他の取り込みと同じ 16MB） */
+    private const val MAX_PICKED_BYTES = 16 * 1024 * 1024
+
+    /** 選ばれたファイルを上限つきで読む（巨大なファイルや読めないファイルで落ちないように。上限を超えたら null） */
+    private fun readPickedCapped(context: Context, uri: android.net.Uri): ByteArray? = runCatching {
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(64 * 1024)
+            var total = 0
+            var bytes: ByteArray? = null
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) { bytes = out.toByteArray(); break }
+                total += n
+                if (total > MAX_PICKED_BYTES) break
+                out.write(buf, 0, n)
+            }
+            bytes
+        }
+    }.getOrNull()
+
     /** 選んだ画像を読む（縦横の比はそのまま。大きすぎる画像は 1024 に縮める） */
     private fun pickedBitmap(context: Context, uri: android.net.Uri): android.graphics.Bitmap? = runCatching {
-        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+        val bytes = readPickedCapped(context, uri) ?: return null
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
         var sample = 1

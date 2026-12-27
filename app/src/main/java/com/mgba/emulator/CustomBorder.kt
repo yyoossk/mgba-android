@@ -73,9 +73,30 @@ object CustomBorder {
         object NoHole : Result()
     }
 
+    /** 取り込みで受け付けるファイルの上限（他の取り込み経路と同じ 16MB） */
+    private const val MAX_IMPORT_BYTES = 16 * 1024 * 1024
+
+    /** 選ばれたファイルを上限つきで読む（巨大なファイルや読めないファイルで落ちないように。他の取り込み経路と同じ作法） */
+    private fun readCapped(context: Context, uri: Uri): ByteArray? = runCatching {
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(64 * 1024)
+            var total = 0
+            var bytes: ByteArray? = null
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) { bytes = out.toByteArray(); break }
+                total += n
+                if (total > MAX_IMPORT_BYTES) break
+                out.write(buf, 0, n)
+            }
+            bytes
+        }
+    }.getOrNull()
+
     /** 画像を取り込む（重いので裏で呼ぶ） */
     fun import(context: Context, uri: Uri): Result {
-        val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull() ?: return Result.NoImage
+        val bytes = readCapped(context, uri) ?: return Result.NoImage
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
         if (o.outWidth <= 0 || o.outHeight <= 0) return Result.NoImage

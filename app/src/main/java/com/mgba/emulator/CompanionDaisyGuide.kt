@@ -25,7 +25,7 @@ class DaisyProgress(
             val i = n - b.firstId
             return (if (i / 8 < bytes.size) bytes[i / 8].toInt() else 0) shr (i % 8) and 1 != 0
         }
-        return (if (n / 8 < flags.size) flags[n / 8].toInt() else 0) shr (n % 8) and 1 != 0
+        return (if (n >= 0 && n / 8 < flags.size) flags[n / 8].toInt() else 0) shr (n % 8) and 1 != 0
     }
 
     fun variable(id: Int): Int {
@@ -48,9 +48,11 @@ private fun daisyWhenMatches(whenObj: JSONObject, p: DaisyProgress): Boolean {
     while (keys.hasNext()) {
         val k = keys.next()
         if (k.startsWith("v")) {
-            if (p.variable(k.substring(1).toInt()) != whenObj.optInt(k, 0)) return false
+            val id = k.substring(1).toIntOrNull() ?: return false
+            if (p.variable(id) != whenObj.optInt(k, 0)) return false
         } else {
-            if ((if (p.flag(k.toInt()) ) 1 else 0) != whenObj.optInt(k, 0)) return false
+            val n = k.toIntOrNull() ?: return false
+            if ((if (p.flag(n)) 1 else 0) != whenObj.optInt(k, 0)) return false
         }
     }
     return true

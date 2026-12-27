@@ -1907,12 +1907,29 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             FolderSync.isConfigured(ctx)
     }
 
+    /** 選ばれたテキストファイルを上限つきで読む（バックアップ取り込みと同じ16MB。読めない・大きすぎる場合は null） */
+    private fun readPickedTextCapped(ctx: Context, uri: android.net.Uri): String? = runCatching {
+        ctx.contentResolver.openInputStream(uri)?.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(64 * 1024)
+            var total = 0
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                total += n
+                if (total > SettingsBackup.MAX_BYTES) throw java.io.IOException("too large")
+                out.write(buf, 0, n)
+            }
+            out.toByteArray().toString(Charsets.UTF_8)
+        }
+    }.getOrNull()
+
     private val pickDat = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
             val ctx = requireContext()
             var added = 0
             for (u in uris) {
-                val text = runCatching { ctx.contentResolver.openInputStream(u)?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull() ?: continue
+                val text = readPickedTextCapped(ctx, u) ?: continue
                 added += RomCheck.importDat(ctx, text)
             }
             Toast.makeText(ctx, getString(R.string.dat_imported, added, RomCheck.datCount(ctx)), Toast.LENGTH_LONG).show()
@@ -1923,7 +1940,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
     private val pickOverrides = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val ctx = requireContext()
-            val text = runCatching { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
+            val text = readPickedTextCapped(ctx, uri)
             val n = text?.let { Overrides.count(it) } ?: 0
             if (text != null && n > 0) {
                 store.overridesFile().writeText(text)

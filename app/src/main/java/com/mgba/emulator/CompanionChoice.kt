@@ -227,13 +227,12 @@ object CompanionChoice {
                 }
                 return true
             }
-            val bytes = runCatching {
-                context.contentResolver.openInputStream(doc.uri)?.use { s ->
-                    val b = s.readBytes()
-                    total += b.size
-                    if (total > 64L * 1024 * 1024) null else b
-                }
-            }.getOrNull() ?: return false
+            // 上限は残り容量とし、読みながら中断する受け口で読む（読み切ってから
+            // 合計を比べると、大きなファイル1つでメモリを使い切るため）
+            val remaining = 64L * 1024 * 1024 - total
+            if (remaining <= 0) return false
+            val bytes = readBytes(context, doc.uri, remaining.toInt()) ?: return false
+            total += bytes.size
             out.parentFile?.mkdirs()
             out.writeBytes(bytes)
             return true

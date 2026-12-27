@@ -1299,11 +1299,15 @@ class LibraryPanelContent(
                     }
                 }
                 card.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(10) })
-                card.addView(TextView(context).apply {
-                    text = context.getString(R.string.libpanel_sync_counts, r.done, r.total)
-                    setTextColor(colorAccent)
-                    textSize = 14f
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(4) })
+                // 件数がまだ数えられていない段 (total == 0) では件数行を出さない
+                // (SyncProgress.summaryLine の作法。バーが不確定に倒れる条件と揃える)
+                if (r.total > 0) {
+                    card.addView(TextView(context).apply {
+                        text = context.getString(R.string.libpanel_sync_counts, r.done, r.total)
+                        setTextColor(colorAccent)
+                        textSize = 14f
+                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(4) })
+                }
                 col.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     topMargin = px(4); bottomMargin = px(4)
                 })
@@ -1329,8 +1333,9 @@ class LibraryPanelContent(
         val st = links.updateState()
         if (!st.bgActive) return false
         if (updateStateKind(st) != updateBuiltKind) return false
-        text.text = context.getString(R.string.update_downloading, st.bgPct)
-        bar.progress = st.bgPct
+        val pct = st.bgPct.coerceIn(0, 100)
+        text.text = context.getString(R.string.update_downloading, pct)
+        bar.progress = pct
         return true
     }
 
@@ -1382,8 +1387,9 @@ class LibraryPanelContent(
         }
         // 裏ダウンロード中は、ツールバーの帯と同じ状態（進み具合＋キャンセル）を出す
         if (st.bgActive) {
+            val pct = st.bgPct.coerceIn(0, 100)
             val pctText = TextView(context).apply {
-                text = context.getString(R.string.update_downloading, st.bgPct)
+                text = context.getString(R.string.update_downloading, pct)
                 setTextColor(colorText)
                 textSize = 13f
             }
@@ -1391,7 +1397,7 @@ class LibraryPanelContent(
             card.addView(pctText, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(8) })
             val bar = android.widget.ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
                 max = 100
-                progress = st.bgPct
+                progress = pct
             }
             updatePctBar = bar
             card.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(4) })

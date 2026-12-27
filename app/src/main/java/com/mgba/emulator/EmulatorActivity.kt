@@ -790,7 +790,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
 
         pad.onKeysChanged = { touchKeys = it; pushKeys() }
-        pad.onFastForward = { down -> if (down) toggleFastForward() }
+        pad.onFastForward = { down -> if (down && !linked) toggleFastForward() }
         pad.onSpecialChanged = { k ->
             mainPadRewind = k and GamepadView.KEY_REWIND != 0
             setRewind(mainPadRewind || panelRewind)
@@ -800,7 +800,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
         pad.onMenu = { showMenu(false) } // 画面のパッドのボタン＝タッチで開いた
         pad.onShellAction = { bits ->
-            if (bits and Shell.KEY_FAST_TOGGLE != 0) toggleFastForward()
+            if (bits and Shell.KEY_FAST_TOGGLE != 0 && !linked) toggleFastForward()
             if (bits and Shell.KEY_QUICK_SAVE != 0) quickState(save = true)
             if (bits and Shell.KEY_QUICK_LOAD != 0) quickState(save = false)
         }
@@ -1928,6 +1928,12 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     /** パックの input.confirm() で入れるキー（pushKeys の合流に混ぜる） */
     private var companionKeys = 0
     private val companionHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    /** input.confirm() で入れたキーを90ms後に離す予約。控えを持ち、新しい確認が来たときと
+     *  止めるとき（companionStop）に取り消す（古い予約が新しい押下を途中で切らないように） */
+    private val companionConfirmRelease = Runnable {
+        companionKeys = 0
+        pushKeys()
+    }
     /** パックの tickHz がパネルの定期処理（約150ms）より細かいときに、間隔を補う繰り返し */
     private val companionPackTicker = object : Runnable {
         override fun run() {
@@ -2142,6 +2148,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         companionPackFuture?.cancel(false)
         companionPackFuture = null
         companionHandler.removeCallbacks(companionPackTicker)
+        // 「離す」予約も取り消す（止めた後の古い予約が、準備し直した側の新しい押下を切らないように）
+        companionHandler.removeCallbacks(companionConfirmRelease)
         companionPackLastTickMs = 0L
         runCatching { NativeLib.companionMapStop() }
         runCatching { NativeLib.companionPackUnload() }
@@ -2167,10 +2175,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (runCatching { NativeLib.companionPackTakeConfirm() }.getOrDefault(false)) {
             companionKeys = NativeLib.KEY_A
             pushKeys()
-            companionHandler.postDelayed({
-                companionKeys = 0
-                pushKeys()
-            }, 90)
+            // 前の「離す」予約は取り消してから予約し直す（押下は最後の確認から90msに揃う）
+            companionHandler.removeCallbacks(companionConfirmRelease)
+            companionHandler.postDelayed(companionConfirmRelease, 90)
         }
         if (panelScreen?.companionMode == "pack") {
             val pack = companionPack
@@ -2552,7 +2559,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         // 門番（panelInputBlocked）が閉じている間は、パッドからの入力も受け付けない。
         // キー・連射・巻き戻しは「押していない」扱いにして pushKeys へ渡す
         v.onKeysChanged = { panelKeys = if (panelInputBlocked()) 0 else it; pushKeys() }
-        v.onFastForward = { down -> if (down && !panelInputBlocked()) toggleFastForward() }
+        v.onFastForward = { down -> if (down && !linked && !panelInputBlocked()) toggleFastForward() }
         v.onSpecialChanged = { k ->
             if (panelInputBlocked()) {
                 panelRewind = false
@@ -2569,7 +2576,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         v.onMenu = { if (!panelInputBlocked()) showMenu(false) }
         v.onShellAction = { bits ->
             if (!panelInputBlocked()) {
-                if (bits and Shell.KEY_FAST_TOGGLE != 0) toggleFastForward()
+                if (bits and Shell.KEY_FAST_TOGGLE != 0 && !linked) toggleFastForward()
                 if (bits and Shell.KEY_QUICK_SAVE != 0) quickState(save = true)
                 if (bits and Shell.KEY_QUICK_LOAD != 0) quickState(save = false)
             }
@@ -4191,7 +4198,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             KeyMap.Action.GAME_SETTINGS -> if (first) SettingsActivity.open(this, romName, SettingsActivity.ORIGIN_GAME)
             KeyMap.Action.QUIT_TO_LIST -> if (first) { menuOpen = true; NativeLib.setPaused(true); ptSync(); confirmQuitToList() }
             KeyMap.Action.SAVE_QUIT_TO_LIST -> if (first) { menuOpen = true; NativeLib.setPaused(true); ptSync(); confirmSaveQuit() }
-            KeyMap.Action.FAST -> if (first) toggleFastForward()
+            KeyMap.Action.FAST -> if (first && !linked) toggleFastForward()
             KeyMap.Action.FAST_HOLD -> setFastHold(down)
             KeyMap.Action.PAUSE -> if (first) toggleUserPause()
             KeyMap.Action.RESET -> if (first) { menuOpen = true; NativeLib.setPaused(true); ptSync(); confirmReset(guard = true) }
@@ -4779,7 +4786,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
         val made = StateVersion.read(file)?.core
         val mine = if (runsDevCore) "dev" else "stable"
-        if (made == null || made == mine || !CoreSwitch.devCoreAvailable(this) || netMode >= 0) {
+        if (made == null || made == mine || !CoreSwitch.devCoreAvailable(this) || linked || netMode >= 0) {
             Toast.makeText(this, R.string.state_failed, Toast.LENGTH_SHORT).show()
             return
         }
@@ -6379,7 +6386,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (panelScreen?.companionMode != null) items += getString(R.string.menu_companion_close) to {
             panelScreen?.closeCompanion()
         }
-        items += getString(if (fastForward) R.string.menu_ff_stop else R.string.menu_ff_start) to { toggleFastForward() }
+        if (!linked) items += getString(if (fastForward) R.string.menu_ff_stop else R.string.menu_ff_start) to { toggleFastForward() }
         if (!linked) items += getString(R.string.menu_slow) to { chooseSlowMotion(fromKey) }
         // ロールバック通信の観戦中：空いた席に入る
         if (netPlan?.method == NetMethod.ROLLBACK && (NativeLib.getRollbackStats()?.let { it.size > 9 && it[0] == 2 && it[9] == 0 } == true)) {
