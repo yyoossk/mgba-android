@@ -459,12 +459,13 @@
     <string-array name="widgetmode_values"><item>recent</item><item>favorites</item></string-array>
     <string name="rom_boxart">Завантажити обкладинку</string>
     <string name="rom_boxart_group">Обкладинка</string>
-    <string name="menu_boxart_all">Завантажити всі обкладинки</string>
+    <string name="menu_boxart_all">Завантажити всі обкладинки та наклейки</string>
     <string name="menu_label_all">Завантажити всі наклейки</string>
     <string name="boxart_fetching">Пошук обкладинок (з libretro thumbnails; працює у фоні)</string>
     <string name="label_fetching">Пошук наклейок (працює у фоні)</string>
     <string name="art_downloading">Завантаження обкладинок і наліпок…</string>
     <string name="boxart_done">Обкладинки: знайдено %1$d / %2$d (легше знайти, якщо назви файлів за No-Intro. Якщо ви імпортували DAT для «Перевірити ROM», пошук іде й за цими назвами)</string>
+    <string name="boxart_label_done">Обкладинки: знайдено %1$d / %2$d; наклейки: знайдено %3$d / %2$d (легше знайти, якщо назви файлів за No-Intro. Якщо ви імпортували DAT для «Перевірити ROM», пошук іде й за цими назвами)</string>
     <string name="label_done">Наклейки: знайдено %1$d / %2$d</string>
     <string name="backup_export_help">Збереження гри, чит-коди, патчі й скрипти (і стани) пакуються в один zip. Виберіть Google Диск як місце призначення, щоб зберегти одразу в хмару.\n\nЗбереження гри, чит-коди й налаштування також завжди входять в автоматичну резервну копію Android (Google Диск).</string>
     <string name="backup_with_states">Включно зі станами</string>
