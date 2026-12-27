@@ -117,14 +117,19 @@ class PokeGen1WriteActivity : AppCompatActivity() {
                     )
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.gen1_write_button) { _, _ ->
+                        // memWrite はセッション中・実績ハードコアでは黙って止まるため、戻り値で
+                        // 全バイト書けたかを確認する（1 バイトでも止められたら失敗として出す）
                         val ok = runCatching {
+                            var all = true
                             for (i in bytes.indices) {
-                                NativeLib.memWrite(
-                                    (start + i).toLong(), 1,
-                                    (bytes[i].toInt() and 0xFF).toLong()
-                                )
+                                if (!NativeLib.memWrite(
+                                        (start + i).toLong(), 1,
+                                        (bytes[i].toInt() and 0xFF).toLong()
+                                    )
+                                ) all = false
                             }
-                        }.isSuccess
+                            all
+                        }.getOrDefault(false)
                         resultView.text = getString(
                             if (ok) R.string.gen1_write_done else R.string.gen1_write_failed
                         )

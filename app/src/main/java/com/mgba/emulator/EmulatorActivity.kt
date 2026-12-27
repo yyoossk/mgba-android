@@ -7142,12 +7142,12 @@ class MemorySearchDialog(private val activity: AppCompatActivity, private val ch
             }
             .setNeutralButton(if (addr in frozen) R.string.mem_unfreeze else R.string.mem_freeze) { _, _ ->
                 val v = input.text.toString().toLongOrNull() ?: cur
+                // 受け口が止めたとき（セッション中など）は画面側の集合も変えない
+                // （固定されていないのに固定の印が付いたままにしないため）
                 if (addr in frozen) {
-                    frozen -= addr
-                    NativeLib.memFreeze(addr, size, v, false)
+                    if (NativeLib.memFreeze(addr, size, v, false)) frozen -= addr
                 } else {
-                    frozen += addr
-                    NativeLib.memFreeze(addr, size, v, true)
+                    if (NativeLib.memFreeze(addr, size, v, true)) frozen += addr
                 }
                 done()
             }

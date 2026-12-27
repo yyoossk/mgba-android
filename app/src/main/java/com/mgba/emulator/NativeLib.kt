@@ -149,8 +149,10 @@ object NativeLib {
     /** mode: 0 = 新規（値が等しい）、1 = 等しい、2 = 増えた、3 = 減った、4 = 変わった、5 = 変わらない */
     @JvmStatic external fun memSearch(mode: Int, size: Int, value: Long): Int
     @JvmStatic external fun memResults(size: Int, max: Int): LongArray
-    @JvmStatic external fun memWrite(address: Long, size: Int, value: Long)
-    @JvmStatic external fun memFreeze(address: Long, size: Int, value: Long, enable: Boolean)
+    /** 書けたかどうか（セッション中・実績ハードコアで止められたときと、コアが無いときは false） */
+    @JvmStatic external fun memWrite(address: Long, size: Int, value: Long): Boolean
+    /** 頼まれた固定の状態になったかどうか（セッション中で止められたときと、固定の枠が満杯のときは false） */
+    @JvmStatic external fun memFreeze(address: Long, size: Int, value: Long, enable: Boolean): Boolean
 
     // 通信ケーブル（Wi-Fi）
     /** 下位 16 ビット：0 = 使っていない、1 = 相手を待っている、2 = つながっている。上位：やりとりの回数 */

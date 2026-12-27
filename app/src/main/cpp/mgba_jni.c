@@ -5758,9 +5758,11 @@ JNIEXPORT jlongArray JNICALL JNI_FN(memResults)(JNIEnv* env, jclass clazz, jint 
 	return arr;
 }
 
-JNIEXPORT void JNICALL JNI_FN(memWrite)(JNIEnv* env, jclass clazz, jlong address, jint size, jlong value) {
+/* 書けたかどうかを返す（歯止めで止めたときは false。呼び出し側が完了表示を出さないため） */
+JNIEXPORT jboolean JNICALL JNI_FN(memWrite)(JNIEnv* env, jclass clazz, jlong address, jint size, jlong value) {
 	(void) env;
 	(void) clazz;
+	jboolean wrote = JNI_FALSE;
 	pthread_mutex_lock(&coreLock);
 	if (core && !rbActive && !netActive && !linkActive && !raHardcoreBlocks()) { /* 通信セッション中は書かない（自分のコアのメモリだけが変わって相手とずれるため） */
 		switch (size) {
@@ -5768,18 +5770,21 @@ JNIEXPORT void JNICALL JNI_FN(memWrite)(JNIEnv* env, jclass clazz, jlong address
 		case 2: core->busWrite16(core, (uint32_t) address, (uint16_t) value); break;
 		default: core->busWrite32(core, (uint32_t) address, (uint32_t) value); break;
 		}
+		wrote = JNI_TRUE;
 	}
 	pthread_mutex_unlock(&coreLock);
+	return wrote;
 }
 
-/* 値を固定する（enable = false で外す） */
-JNIEXPORT void JNICALL JNI_FN(memFreeze)(JNIEnv* env, jclass clazz, jlong address, jint size, jlong value, jboolean enable) {
+/* 値を固定する（enable = false で外す）。頼まれた状態になったかどうかを返す
+ * （歯止めで止めたとき・固定の枠が満杯のときは false。呼び出し側が固定の印を付けないため） */
+JNIEXPORT jboolean JNICALL JNI_FN(memFreeze)(JNIEnv* env, jclass clazz, jlong address, jint size, jlong value, jboolean enable) {
 	(void) env;
 	(void) clazz;
 	pthread_mutex_lock(&coreLock);
 	if (rbActive || netActive || linkActive) {
 		pthread_mutex_unlock(&coreLock);
-		return; /* 通信セッション中は付け外ししない（自分のコアのメモリだけが変わって相手とずれるため） */
+		return JNI_FALSE; /* 通信セッション中は付け外ししない（自分のコアのメモリだけが変わって相手とずれるため） */
 	}
 	for (int i = 0; i < freezeCount; ++i) {
 		if (freezes[i].address == (uint32_t) address) {
@@ -5787,13 +5792,19 @@ JNIEXPORT void JNICALL JNI_FN(memFreeze)(JNIEnv* env, jclass clazz, jlong addres
 			break;
 		}
 	}
-	if (enable && freezeCount < MAX_FREEZE) {
-		freezes[freezeCount].address = (uint32_t) address;
-		freezes[freezeCount].size = size;
-		freezes[freezeCount].value = (uint32_t) value;
-		++freezeCount;
+	jboolean applied = JNI_TRUE;
+	if (enable) {
+		if (freezeCount < MAX_FREEZE) {
+			freezes[freezeCount].address = (uint32_t) address;
+			freezes[freezeCount].size = size;
+			freezes[freezeCount].value = (uint32_t) value;
+			++freezeCount;
+		} else {
+			applied = JNI_FALSE;
+		}
 	}
 	pthread_mutex_unlock(&coreLock);
+	return applied;
 }
 
 /* ---------- 統計・ログ ---------- */

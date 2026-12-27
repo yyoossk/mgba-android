@@ -1385,6 +1385,20 @@ class RomStore(private val context: Context) {
         if (f.parentFile == patchDir) prefs.getString("patchName:" + f.name.substringBeforeLast('.'), f.name) ?: f.name
         else f.name.substringAfter('_')
 
+    /** 写しながら数え、上限を超えたら中断して -1 を返す。戻り値は実際に写した量（ShellImport の copyCapped と同じ作法） */
+    private fun copyCapped(input: java.io.InputStream, out: java.io.OutputStream, limit: Long): Long {
+        var total = 0L
+        val buf = ByteArray(65536)
+        while (true) {
+            val n = input.read(buf)
+            if (n <= 0) break
+            total += n
+            if (total > limit) return -1
+            out.write(buf, 0, n)
+        }
+        return total
+    }
+
     fun addPatch(romName: String, uri: Uri): Boolean {
         val name = displayName(uri) ?: return false
         val ext = name.substringAfterLast('.', "").lowercase()
@@ -1397,10 +1411,13 @@ class RomStore(private val context: Context) {
             next++
             out = File(folder, "%02d_%s".format(next, sanitize(name)))
         }
+        // 上限つきで写す（パッチは起動のたびに丸ごとメモリへ読まれるので、巨大なファイルを
+        // そのまま取り込むと次にそのゲームを始めるときに落ちる。上限は PatchEngine の
+        // MAX_SIZE と同じ 128MB。それを超えるパッチはこのエンジンでは正規の結果を生まない）
         val copied = runCatching {
-            context.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
+            context.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { copyCapped(input, it, MAX_PATCH_BYTES) } }
         }.getOrNull()
-        if (copied == null) {
+        if (copied == null || copied < 0) {
             out.delete() // 書きかけのパッチが残ると、次にそのゲームを始めるとき当たらず（または壊れて）しまう
             return false
         }
@@ -1441,10 +1458,13 @@ class RomStore(private val context: Context) {
         // まず別のファイルに書いて、大きさが合ったときだけ入れ替える（前は直接上書きしていたので、
         // 違うファイルを選ぶ・途中で失敗すると、今まで使えていた BIOS まで消えたり壊れたりした）
         val tmp = File(biosDir, b.fileName + ".tmp")
+        // 正規の大きさは最大でも 16KB と決まっているので、写しながら数え、それを超えたら
+        // 中断する（前は全部写してから大きさを見ていたので、巨大なファイルを選ぶと
+        // 弾かれるまでの間ずっと写し続けていた）。写した後の正確な照合は下で従来どおり行う
         val copied = runCatching {
-            context.contentResolver.openInputStream(uri)?.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+            context.contentResolver.openInputStream(uri)?.use { input -> tmp.outputStream().use { copyCapped(input, it, b.sizes.max()) } }
         }.getOrNull()
-        if (copied == null) {
+        if (copied == null || copied < 0) {
             tmp.delete()
             return false
         }
@@ -2369,6 +2389,9 @@ class RomStore(private val context: Context) {
 
         val ROM_EXTS = setOf("gba", "agb", "gb", "gbc", "cgb", "sgb", "dmg", "mb")
         val PATCH_EXTS = PatchEngine.EXTS
+
+        /** パッチ取り込みの上限（PatchEngine の MAX_SIZE と同じ物差し。正規のパッチは当て先 ROM と同じ程度までの大きさで、それを超えるものは正規の結果を生まない） */
+        private const val MAX_PATCH_BYTES = 128L * 1024 * 1024
         fun isRomName(name: String) = name.substringAfterLast('.', "").lowercase() in ROM_EXTS
 
         /**

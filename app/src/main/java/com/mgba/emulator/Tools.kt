@@ -1026,10 +1026,12 @@ class MemoryViewerDialog(private val activity: androidx.appcompat.app.AppCompatA
                     }
                     if (onceRadio.isChecked) {
                         // 1 回だけ：今すぐ 1 回書き込み、エントリはオフで保存する（チート一覧でオンにすれば固定として効く）
-                        NativeLib.memWrite(a, searchSize, v)
+                        // セッション中・実績ハードコアで書き込みが止められたときは、エントリの保存は従来どおり行い、
+                        // 完了の知らせではなく失敗の知らせを出す（書けていないのに書けた表示にしないため）
+                        val wrote = NativeLib.memWrite(a, searchSize, v)
                         list += Cheat(name, codes.joinToString("\n"), false)
                         CheatFile.save(file, list)
-                        Toast.makeText(ctx, R.string.mv_cheat_once_done, Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, if (wrote) R.string.mv_cheat_once_done else R.string.state_failed, Toast.LENGTH_SHORT).show()
                     } else {
                         // 固定：コードとして保存し、チートエンジンに読み直させて毎フレーム書き続けさせる
                         list += Cheat(name, codes.joinToString("\n"), true)
@@ -1088,8 +1090,9 @@ class MemoryViewerDialog(private val activity: androidx.appcompat.app.AppCompatA
                                 Toast.makeText(ctx, R.string.mv_write_no_game, Toast.LENGTH_LONG).show()
                                 return@setPositiveButton
                             }
-                            NativeLib.memWrite(a, searchSize, v)
-                            Toast.makeText(ctx, R.string.mv_write_done, Toast.LENGTH_SHORT).show()
+                            // セッション中・実績ハードコアで止められたときは、完了ではなく失敗の知らせを出す
+                            val wrote = NativeLib.memWrite(a, searchSize, v)
+                            Toast.makeText(ctx, if (wrote) R.string.mv_write_done else R.string.state_failed, Toast.LENGTH_SHORT).show()
                             lastBytes = null
                             refreshDump(true)
                         }
