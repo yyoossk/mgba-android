@@ -236,9 +236,9 @@ class LibraryPanelLinks(
     val hasPlugins: (RomStore.RomEntry) -> Boolean,
     /** プラグインとパッチページ：プラグインの削除（画面側が既存の確認ダイアログで） */
     val onPluginDelete: (RomStore.RomEntry, String) -> Unit,
-    /** プラグインとパッチページ：当たっているパッチの名前の一覧 */
-    val patches: (RomStore.RomEntry) -> List<String>,
-    /** プラグインとパッチページ：パッチを外す（RomStore.removePatch へ） */
+    /** プラグインとパッチページ：当たっているパッチの一覧 */
+    val patches: (RomStore.RomEntry) -> List<LibraryPatchRow>,
+    /** プラグインとパッチページ：パッチを外す（ファイル名で指定。RomStore.removePatch へ） */
     val onPatchRemove: (RomStore.RomEntry, String) -> Unit,
     /** ショートカットページ：ボタンの一覧（画面側が既存の入口から組み立てる） */
     val shortcuts: () -> List<LibraryShortcut>,
@@ -298,6 +298,14 @@ class LibraryPluginRow(
     val fileName: String,
     /** 表示の 1 行（SaveEditCore の名前と項目数。既存の文字列で組み立てる） */
     val line: String,
+)
+
+/** パッチページのパッチ 1 件（表示名は一意でないため、外す指定はファイル名で行う） */
+class LibraryPatchRow(
+    /** ファイル名（外す指定に使う） */
+    val fileName: String,
+    /** 表示名（番号を取り除いた名前。表示専用） */
+    val displayName: String,
 )
 
 /** ショートカットページのボタン 1 つ */
@@ -2117,7 +2125,7 @@ class LibraryPanelContent(
             if (patches.isNotEmpty()) {
                 col.addView(sectionView(R.string.patch_title))
             }
-            for (name in patches) {
+            for (patch in patches) {
                 val row = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -2125,7 +2133,7 @@ class LibraryPanelContent(
                     background = stateBg(colorRow, colorRowPressed, 16)
                 }
                 row.addView(TextView(context).apply {
-                    text = name
+                    text = patch.displayName
                     setTextColor(Color.WHITE)
                     textSize = 14f
                     maxLines = 1
@@ -2134,7 +2142,7 @@ class LibraryPanelContent(
                 val btn = Button(context)
                 btn.text = context.getString(R.string.libpanel_remove)
                 styleSmallButton(btn)
-                btn.setOnClickListener { links.onPatchRemove(entry, name) }
+                btn.setOnClickListener { links.onPatchRemove(entry, patch.fileName) }
                 row.addView(btn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(44)))
                 col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     topMargin = px(4); bottomMargin = px(4)

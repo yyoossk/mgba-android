@@ -1498,9 +1498,9 @@ class MainActivity : AppCompatActivity() {
                     plugins = { e -> panelPlugins(e) },
                     hasPlugins = { e -> store.saveEditPlugins(e.name).isNotEmpty() },
                     onPluginDelete = { e, fileName -> panelPluginDelete(e, fileName) },
-                    patches = { e -> store.patchesFor(e.name).map { store.patchDisplayName(it) } },
-                    onPatchRemove = { e, displayName ->
-                        val f = store.patchesFor(e.name).firstOrNull { store.patchDisplayName(it) == displayName }
+                    patches = { e -> store.patchesFor(e.name).map { LibraryPatchRow(it.name, store.patchDisplayName(it)) } },
+                    onPatchRemove = { e, fileName ->
+                        val f = store.patchesFor(e.name).firstOrNull { it.name == fileName }
                         if (f != null) store.removePatch(f)
                         libraryPanel?.refreshContent()
                     },

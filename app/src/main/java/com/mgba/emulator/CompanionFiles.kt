@@ -38,6 +38,20 @@ object CompanionFiles {
      */
     private const val MAX_PATCH_INDEX = 1024
 
+    /**
+     * raw 取得で1パックから落とすファイル総数の上限と、pack.require を辿る深さの上限。
+     * 配布分の実測では到達ファイルは最大で宣言分＋モジュール18件・深さ2までで、
+     * どちらもその10倍超の余裕を持たせた歯止め
+     */
+    private const val MAX_PACK_FETCH_FILES = 256
+    private const val MAX_PACK_REQUIRE_DEPTH = 16
+
+    /** スクリプト本文から pack.require("名前") の文字列リテラルを拾うための正規表現 */
+    private val PACK_REQUIRE_RE = Regex("""pack\.require\s*\(\s*["']([^"']+)["']""")
+
+    /** 直近の resolve でパック取得が通信・取得失敗に終わったか（解決済みの印を付けない判定に使う） */
+    private var packFetchFailed = false
+
     /** コンパニオンを一切関わらせない ROM の大きさ（これを超えるものが対象） */
     const val BIG_ROM_SIZE = 32L * 1024 * 1024
 
@@ -207,10 +221,12 @@ object CompanionFiles {
             runCatching { makeLogoRom(context, dir, e) }
         }
         // --- GBADuo 型 ---
+        packFetchFailed = false
         resolvePack(context, dir, code, crcOf(context, e))?.let { found += it }
         // --- PokeDaisy 型 ---
         runCatching { resolveDaisy(context, dir, e) }.getOrNull()?.let { found += it }
-        runCatching { stamp.writeText(System.currentTimeMillis().toString()) }
+        // パック取得が失敗に終わった回は解決済みの印を付けない（一時的な失敗を24時間固定しない）
+        if (!packFetchFailed) runCatching { stamp.writeText(System.currentTimeMillis().toString()) }
         return found
     }
 
@@ -510,11 +526,20 @@ object CompanionFiles {
 
     /**
      * base（末尾 / 付き）から manifest.json と、その参照ファイル（レイアウト・スタイル・スクリプト）を落とす。
-     * unzipPack と同じく一時フォルダへ一式落とし、レイアウトが揃ったときにだけ対象フォルダへ移す。
-     * 途中失敗では一時フォルダを消すだけで、対象フォルダには部分状態が残らない
+     * あわせてスクリプト本文の pack.require が使うモジュール（<名前>.lua）も、再帰的に辿って一式落とす
+     * （実行側はモジュールが1つでも欠けると読み込み自体が失敗するため）。
+     * unzipPack と同じく一時フォルダへ一式落とし、全ファイルが揃ったときにだけ対象フォルダへ移す。
+     * 宣言ファイル・モジュールのどれか1つでも取得に失敗したら全体を失敗にし、対象フォルダへは移さない
      * （manifest だけ残ると壊れたパックが「あり」扱いになるため）。
+     * 失敗したときは packFetchFailed を立て、resolve が解決済みの印を付けないようにする。
      */
     private fun fetchPackFiles(target: File, base: String): Boolean {
+        val ok = fetchPackFilesInner(target, base)
+        if (!ok) packFetchFailed = true
+        return ok
+    }
+
+    private fun fetchPackFilesInner(target: File, base: String): Boolean {
         val manifestBytes = download(base + "manifest.json") ?: return false
         val manifest = runCatching { JSONObject(String(manifestBytes)) }.getOrNull() ?: return false
         // パックの構成ファイル（原本の形式のまま）: レイアウト・スタイル・スクリプト
@@ -523,15 +548,38 @@ object CompanionFiles {
         manifest.optJSONArray("styles")?.let { a -> for (i in 0 until a.length()) files += a.optString(i) }
         files += manifest.optString("script", "main.lua")
         manifest.optString("gameScript").takeIf { it.isNotEmpty() }?.let { files += it }
+        // 宣言された名前が単独ファイル名でないものは取得できないので、その時点で失敗にする
+        if (files.any { it.isEmpty() || it.contains("..") || it.contains("/") || it.contains("\\") }) return false
         val tmp = File(target.parentFile, "pack.tmp")
         var ok = false
         try {
             tmp.deleteRecursively()
             tmp.mkdirs()
             File(tmp, "manifest.json").writeBytes(manifestBytes)
-            for (name in files) {
-                if (name.isEmpty() || name.contains("..") || name.contains("/")) continue
-                download(base + name)?.let { File(tmp, name).writeBytes(it) }
+            // 宣言ファイルから始め、.lua の本文に出てくる pack.require の対象を幅優先で辿る
+            val queue = ArrayDeque<Pair<String, Int>>()
+            val queued = mutableSetOf<String>()
+            for (name in files) if (queued.add(name)) queue.addLast(name to 0)
+            var fetched = 1 // manifest.json 分
+            while (queue.isNotEmpty()) {
+                val (name, depth) = queue.removeFirst()
+                if (fetched >= MAX_PACK_FETCH_FILES) return false
+                val bytes = download(base + name) ?: return false
+                File(tmp, name).writeBytes(bytes)
+                fetched++
+                if (name.endsWith(".lua")) {
+                    for (m in PACK_REQUIRE_RE.findAll(String(bytes))) {
+                        val mod = m.groupValues[1]
+                        // 実行側（companion.c の pack.require）と同じ受理条件: 空・「..」・区切り文字を含む名前は対象外
+                        if (mod.isEmpty() || mod.contains("..") || mod.contains("/") || mod.contains("\\")) continue
+                        val modFile = "$mod.lua"
+                        if (modFile !in queued) {
+                            if (depth + 1 > MAX_PACK_REQUIRE_DEPTH) return false
+                            queued.add(modFile)
+                            queue.addLast(modFile to depth + 1)
+                        }
+                    }
+                }
             }
             if (File(tmp, files.first()).isFile) {
                 target.deleteRecursively()

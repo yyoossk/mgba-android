@@ -153,7 +153,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(swapCartridge)(JNIEnv* env, jclass clazz, jstr
 	char* savePath = dupString(env, jSave);
 	bool ok = false;
 	pthread_mutex_lock(&coreLock);
-	if (core && romPath && !linkActive && !netActive) {
+	if (core && romPath && !linkActive && !netActive && atomic_load(&movieMode) == 0) { /* loadState 等と同じ歯止め（ムービーの記録／再生中は差し替えない。ムービーの状態とキーの列は前のゲームのまま残り、記録が黙って壊れる・再生が脱線するため） */
 		struct VFile* rom = VFileOpen(romPath, O_RDONLY);
 		if (rom && mCoreIsCompatible(rom) == core->platform(core)) {
 			if (core->loadROM(core, rom)) {
@@ -171,6 +171,8 @@ JNIEXPORT jboolean JNICALL JNI_FN(swapCartridge)(JNIEnv* env, jclass clazz, jstr
 				aheadStop(); /* 2 つ目の mGBA（先読み）は前のゲームのままなので止める */
 				aheadValid = false;
 				undoValid = false;
+				raStop(); /* RetroAchievements：前のゲームの実績セットを今のゲームのメモリで判定し続けないよう、いったん終わらせる */
+				raStart(); /* 新しい ROM のハッシュから実績を読み直す（通常の読み込み経路と同じ作法。raWanted でなければ何もしない） */
 				ok = true;
 				LOGI("カートリッジを差し替えました: %s", romPath);
 			} else {

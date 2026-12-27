@@ -435,6 +435,10 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         // 副題が消えたままになる）
         updateSummaries()
         scrollToSettingsKey(key)
+        // ウィジェットの表示モードを戻したときは、普通に変えたときと同じく置いてある
+        // ウィジェットへ反映する（リセットは保存値を消すだけで、反映は行われないため。
+        // 保存値は消し終わっているので、反映は次の描画タイミングにずらす）
+        if (key == "widgetMode") view?.post { RecentGamesWidget.refresh(requireContext()) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -2924,6 +2928,11 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.reset_do) { _, _ ->
                         SettingsReset.resetAll(ctx)
+                        // ウィジェットの表示モードも初期値へ戻るので、普通に変えたときと
+                        // 同じく置いてあるウィジェットへ反映する（リセットは保存値を消す
+                        // だけで、反映は行われないため。消し終わったあとなので、反映は
+                        // 次の描画タイミングにずらす）
+                        view?.post { RecentGamesWidget.refresh(ctx) }
                         Toast.makeText(ctx, R.string.reset_done, Toast.LENGTH_LONG).show()
                         activity?.recreate()
                     }
