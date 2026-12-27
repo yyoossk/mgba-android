@@ -625,6 +625,20 @@ private class LibraryPanelPresentation(
         return super.dispatchTouchEvent(ev)
     }
 
+    /**
+     * 戻る／ESC キーでは閉じない。メモページの間だけ窓がキー受け取りに戻るため、
+     * 入力欄でも IME でも消費されなかった戻る／ESC が Dialog の既定動作
+     * （onBackPressed → 自分を閉じる）に届く経路がある。閉じられると外側
+     * （LibrarySecondPanel）は閉じられた実体を指したままになり、出し直す経路が
+     * 無くパネルが二度と出なくなる。このパネルを閉じるのは外側の判断だけとし、
+     * ここでは何もしない（プログラムからの dismiss には影響しない。入力欄が
+     * 消費したキーはここへ届かないため、メモ入力の動きも変わらない）
+     */
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        // 何もしない（上のコメント参照）
+    }
+
     override fun dispatchKeyEvent(ev: android.view.KeyEvent): Boolean {
         if (inputBlocked) return true // 引き継ぎ中はキーも受け付けない（メモ入力の受け取りに戻っていても渡さない）
         if (state.locked) return true // ロック中もキーを受け付けない（タッチは覆いが塞ぐが、キーはフォーカスを持つメモ入力欄へ届いてしまうため。塞ぎ方は引き継ぎ中と同じ）
@@ -1364,6 +1378,15 @@ class LibraryPanelContent(
 
     // ---------- セーブ管理ページ ----------
 
+    /** 容量の表示（設定側の profileSizeText と同じ作法：1024 バイト未満はバイト単位で出す。
+     * 割り算だけで「 KB」を付けると、EEPROM セーブ（512 バイト）等が「0 KB」になり
+     * 空のセーブと見分けが付かなくなる） */
+    private fun sizeText(len: Long): String = when {
+        len < 1024 -> "$len B"
+        len < 1024 * 1024 -> "${len / 1024} KB"
+        else -> String.format(Locale.US, "%.1f MB", len / 1048576.0)
+    }
+
     private fun manageView(): View {
         val entry = links.selectedEntry() ?: return messageView(R.string.libpanel_no_selection)
         val m = links.manageModel(entry)
@@ -1394,7 +1417,7 @@ class LibraryPanelContent(
             textSize = 15f
         })
         saveCard.addView(TextView(context).apply {
-            text = if (m.saveExists) fmt.format(Date(m.saveModified)) + " · " + (m.saveSize / 1024) + " KB"
+            text = if (m.saveExists) fmt.format(Date(m.saveModified)) + " · " + sizeText(m.saveSize)
             else context.getString(R.string.save_none)
             setTextColor(colorSub)
             textSize = 13f

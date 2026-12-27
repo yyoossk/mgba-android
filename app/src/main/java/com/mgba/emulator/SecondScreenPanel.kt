@@ -523,6 +523,16 @@ private class PanelPresentation(
             handler.postDelayed(this, 60_000L - (now % 60_000L) + 100L)
         }
     }
+    /** 情報ページのスライダーの合わせ直し専用の処理。ticker は分単位の表示に合わせて
+     * 1 分間隔のため、音量キー等で変わった実値へスライダーの表示が追いつくのが
+     * 最大で約 1 分遅れる。合わせ直しだけは情報ページを開いている間は
+     * 短い間隔で別に回す（時計・プレイ時間の間隔は ticker のまま変えない） */
+    private val sliderSyncRunnable = object : Runnable {
+        override fun run() {
+            if (shownPage == 4) syncSliders()
+            handler.postDelayed(this, 2_000)
+        }
+    }
     private val dimRunnable = object : Runnable {
         override fun run() {
             // 何かを押し続けている間は暗くしない（少し待って確かめ直す）
@@ -611,6 +621,7 @@ private class PanelPresentation(
         runCatching { context.registerReceiver(battReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }
         handler.post(ticker)
         handler.postDelayed(pageSyncRunnable, 2_000)
+        handler.postDelayed(sliderSyncRunnable, 2_000)
         applyLock()
         resetDimTimer()
     }
@@ -619,6 +630,7 @@ private class PanelPresentation(
         runCatching { context.unregisterReceiver(battReceiver) }
         handler.removeCallbacks(ticker)
         handler.removeCallbacks(pageSyncRunnable)
+        handler.removeCallbacks(sliderSyncRunnable)
         handler.removeCallbacks(companionTicker)
         // パックの View は画面側の持ち物なので、閉じる前に外して返す。
         // 入力欄のためにキー受け取りを戻していた場合は、既定（受け取り不可）へ戻す
@@ -906,8 +918,13 @@ private class PanelPresentation(
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (dimmed) {
-            // 暗くなっている間は、触れても戻すだけ（下のボタンには渡さない）
-            if (ev.actionMasked == MotionEvent.ACTION_DOWN) setDimmed(false)
+            // 暗くなっている間は、触れても戻すだけ（下のボタンには渡さない）。
+            // 戻したときはタイマーも仕切り直す（この分岐は下の resetDimTimer を
+            // 通らないため、仕切り直さないと戻した後は二度と暗くならない）
+            if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+                setDimmed(false)
+                resetDimTimer()
+            }
             return true
         }
         resetDimTimer()
@@ -939,7 +956,11 @@ private class PanelPresentation(
         playTv?.text = context.getString(R.string.play_time, PlayTimeFormat.format(context, links.sessionPlayMs()))
         clockTv?.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
         battView?.setBattery(battLevel, battCharging)
-        // スライダーは、触っていないときだけ今の値に合わせ直す
+        syncSliders()
+    }
+
+    /** スライダーは、触っていないときだけ今の値に合わせ直す */
+    private fun syncSliders() {
         if (!brightTracking) brightBar?.let { it.progress = brightnessProgress() }
         if (!volTracking) volBar?.let { it.progress = links.volume().coerceIn(0, it.max) }
     }
@@ -1724,10 +1745,14 @@ private class PanelPresentation(
         styleSeekBar(bb)
         bb.max = 100
         bb.progress = brightnessProgress()
+        // ドラッグは変化が連続して届くため、変化のたびの確認だけでは
+        // 「閉じている間に始めたドラッグが、途中で開いた後の変化から効く」
+        // 跨ぎが残る。ボタン・行と同じく押下開始時点の門番の状態も見る
+        val brightGateOk = pressGateGuard(bb)
         bb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (!fromUser) return
-                if (opBlocked()) {
+                if (opBlocked() || !brightGateOk()) {
                     bar?.progress = brightnessProgress()
                 } else links.onBrightness((progress.coerceAtLeast(1)) / 100f)
             }
@@ -1741,10 +1766,12 @@ private class PanelPresentation(
         styleSeekBar(vb)
         vb.max = links.volumeMax().coerceAtLeast(1)
         vb.progress = links.volume().coerceIn(0, vb.max)
+        // 明るさと同じく、押下開始時点の門番の状態も見る（跨いだドラッグは効かせない）
+        val volGateOk = pressGateGuard(vb)
         vb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (!fromUser) return
-                if (opBlocked()) {
+                if (opBlocked() || !volGateOk()) {
                     bar?.let { b -> b.progress = links.volume().coerceIn(0, b.max) }
                 } else links.onVolume(progress)
             }

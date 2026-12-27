@@ -1916,6 +1916,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var companionPackFuture: java.util.concurrent.Future<*>? = null
     /** パックの tick を最後に呼んだ時刻（tickHz の間隔調整用） */
     private var companionPackLastTickMs = 0L
+    /** game.lua の frame() への書き込み許可として、最後にネイティブへ渡した値 */
+    private var companionGameWriteSent: Boolean? = null
     private var companionMapBitmapCache: android.graphics.Bitmap? = null
     private var companionMapFrameIdx = 0
     /** パックの input.confirm() で入れるキー（pushKeys の合流に混ぜる） */
@@ -2037,6 +2039,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                     closePackDisplayOnFailure(gen, key)
                     return@submit
                 }
+                // game.lua の frame() への書き込み許可を、読み込めた時点で渡しておく
+                refreshPackGameWrite(pack)
                 runOnUiThread {
                     // 反映の時点で世代が進んでいたら（停止・同じゲームの準備し直しが
                     // 割り込んでいたら）、古い読み込み結果は差し込まずに捨てる。
@@ -2111,6 +2115,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         companionPackLastTickMs = 0L
         runCatching { NativeLib.companionMapStop() }
         runCatching { NativeLib.companionPackUnload() }
+        companionGameWriteSent = null
         companionPack = null
         companionPackViewInstance = null
         // デイジーの View は破棄時に裏の実行スレッドも止める（作り直しのたびに残らないように）
@@ -2140,6 +2145,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (panelScreen?.companionMode == "pack") {
             val pack = companionPack
             if (pack != null) {
+                // 設定やこのゲームの許可が開いたまま変わっても、frame() の許可へ追随させる
+                refreshPackGameWrite(pack)
                 // パックが宣言した tickHz の間隔でだけ update() を呼ぶ
                 val interval = (1000L / pack.tickHz).coerceIn(16L, 1000L)
                 val now = android.os.SystemClock.uptimeMillis()
@@ -2195,25 +2202,39 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
      * 今の状態をセーブしておく（原本 GBADuo と同じ門番）
      */
     private fun companionCallAction(pack: CompanionPack, name: String, argsJson: String): String? {
-        var mayWrite = false
-        if (pack.canWrite) {
-            val globalOk = config.global.getBoolean("companionWrite", false)
-            val gameOk = config.bool("companionWriteOk", false)
-            mayWrite = globalOk && gameOk
-            if (mayWrite) {
-                val key = GameConfig.gamePrefsName(store, romName)
-                val flag = "companionBackup_$key"
-                if (!config.global.getBoolean(flag, false)) {
-                    val dir = java.io.File(UserData.dir(this@EmulatorActivity, "companion"), "beforewrite").apply { mkdirs() }
-                    if (runCatching { NativeLib.saveState(java.io.File(dir, "$key.ss").absolutePath) }.getOrDefault(false)) {
-                        config.global.edit().putBoolean(flag, true).apply()
-                    } else {
-                        mayWrite = false
-                    }
-                }
+        return pack.call(name, argsJson, packWriteAllowed(pack))
+    }
+
+    /**
+     * パックがゲームへ書き込めるか（call のアクションと game.lua の frame() で共用する門番）。
+     * パックの権限・全体設定・このゲームの許可が全て揃ったときだけ true。
+     * 最初の書き込みの前に今の状態をセーブしておく（原本 GBADuo と同じ）
+     */
+    private fun packWriteAllowed(pack: CompanionPack): Boolean {
+        if (!pack.canWrite) return false
+        val globalOk = config.global.getBoolean("companionWrite", false)
+        val gameOk = config.bool("companionWriteOk", false)
+        if (!globalOk || !gameOk) return false
+        val key = GameConfig.gamePrefsName(store, romName)
+        val flag = "companionBackup_$key"
+        if (!config.global.getBoolean(flag, false)) {
+            val dir = java.io.File(UserData.dir(this@EmulatorActivity, "companion"), "beforewrite").apply { mkdirs() }
+            if (runCatching { NativeLib.saveState(java.io.File(dir, "$key.ss").absolutePath) }.getOrDefault(false)) {
+                config.global.edit().putBoolean(flag, true).apply()
+            } else {
+                return false
             }
         }
-        return pack.call(name, argsJson, mayWrite)
+        return true
+    }
+
+    /** game.lua の frame() への書き込み許可を、変わったときだけネイティブへ渡す */
+    private fun refreshPackGameWrite(pack: CompanionPack) {
+        val allowed = packWriteAllowed(pack)
+        if (companionGameWriteSent != allowed) {
+            companionGameWriteSent = allowed
+            pack.setGameWriteAllowed(allowed)
+        }
     }
 
     /**
@@ -3856,12 +3877,18 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
      * 出ている間は割り込まない。集約外ダイアログ（メモリ検索・ビューア類、ShellPicker、
      * スキン削除、ログ）は activeDialog = null の流儀だが menuOpen は立ったままなので、
      * menuOpen も見る（activeDialog だけでは集約外ダイアログの表示中を塞げない）。
+     * ハングの知らせも同じ：直接表示で menuOpen も activeDialog も立てないため、
+     * hangDialog を明示的に見る。知らせの上に重ねて出すと、こちらを閉じたときの
+     * 閉じ処理（closeMenu）が、知らせが残ったままゲームを再開してしまう
+     * （ハング側が「設定を残すか」の確認を見るのと対の作法。retry-keep 側も
+     * hangDialog を見て重ねない形になっている）。
      * あわせて、画面が表に出ていない間（裏再生中・PiP 中も音の出力先のコールバックは
      * 届き続ける）は、見えないところで出してゲームを止めない（作法E）。
      * どちらも、出せる条件が整うまで保留し、ticker の観測で改めて出す
      */
     private fun btNoticeBlocked(): Boolean =
         menuOpen || activeDialog?.isShowing == true || retryKeepDialog?.isShowing == true ||
+            hangDialog?.isShowing == true ||
             !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
 
     /** 保留中の Bluetooth のお知らせの出し直し（ticker から定期的に呼ばれる） */
@@ -4885,6 +4912,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         // 覚えた位置からメニューが始まってしまう
         menuPositions.clear()
         menuViewTops.clear()
+        menuPositionLabels.clear()
         // パッチ関係の情報も新しいゲームに合わせる：差し替えはパッチを当てていない
         // 素のファイルで起動する（prepareForLaunchVerified）ため、当てたパッチは無し、
         // 警告も無しに戻す。残すと、ステートの書き添え（markStateVersion）・版確認
@@ -5429,8 +5457,23 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                     val input = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER; setHint(R.string.barcode_hint) }
                     // 手入力のキャンセル（ボタン・戻るどちらでも）は、読み取り方法の選択へ戻る
                     val d2 = showDialog(PadDialog(this).setTitle(R.string.barcode_type).setView(input)
-                        .setPositiveButton(android.R.string.ok) { _, _ -> send(input.text.toString()) }
-                        .setNegativeButton(android.R.string.cancel) { _, _ -> readBarcode(fromKey) })
+                        .setPositiveButton(android.R.string.ok, null)
+                        .setNegativeButton(android.R.string.cancel) { _, _ -> readBarcode(fromKey) },
+                        onShow = { dlg ->
+                            // バトルチップ・マルチプラストオンと同じ流儀：送れなかったときは
+                            // 閉じず、欄に理由を出して入れ直せるようにする（ビルダー側の処理では
+                            // 成否に関わらず必ず閉じてしまい、入れた数字も残らない）
+                            dlg.getButton(android.content.DialogInterface.BUTTON_POSITIVE)?.setOnClickListener {
+                                val text = input.text.toString()
+                                if (!NativeLib.barcodeScan(text)) {
+                                    input.error = getString(R.string.barcode_bad)
+                                    return@setOnClickListener
+                                }
+                                Toast.makeText(this, getString(R.string.barcode_sent, text), Toast.LENGTH_SHORT).show()
+                                closeMenu()
+                                dlg.dismiss()
+                            }
+                        })
                     d2.setOnCancelListener { readBarcode(fromKey) }
                 }
             })
@@ -5637,7 +5680,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val key = "btTip_" + AudioRoute.routeKey(this)
         if (global.getBoolean(key, false)) return
         // 割り込み型のお知らせの作法（hangDialogBlocked と同じ）：メニューや別の
-        // ダイアログ・確認が出ている間は割り込まない。activeDialog を差し替えてしまうと、
+        // ダイアログ・確認・ハングの知らせが出ている間は割り込まない（btNoticeBlocked が
+        // hangDialog も見る）。activeDialog を差し替えてしまうと、
         // お知らせを閉じた時点でメニューが残ったままゲームが再開してしまう。集約外
         // ダイアログ（メモリ検索・ビューア類など）の表示中は activeDialog が null でも
         // menuOpen が立っているので、そちらも見る。画面が表に出ていない間（裏再生中・
@@ -6134,6 +6178,14 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
      * 上にあった行が見えなくなる。行の位置と対で覚えて、表示窓ごと元に戻す */
     private val menuViewTops = HashMap<String, Int>()
 
+    /** メニューごとに覚えた、選択行の項目の文言（位置と対で覚える）。
+     * 復元は番号ではなくこの文言で引き直す：メインメニューの「ロードの取り消し」や
+     * スロット操作一覧の「名前を消す」のように、途中に条件で出入りする項目があると
+     * 番号がずれて、記録した番号のままでは別の項目から始まってしまうため。
+     * 文言が今の一覧に見つからないとき（その項目自体が消えた、文言が変わった等）は、
+     * 従来どおり番号で戻す */
+    private val menuPositionLabels = HashMap<String, String>()
+
     /** コントローラーが接続されているか（メニューを出すたびに、その時点の入力機器を調べる）。
      * 接続されているときだけ、メニューの選択位置を前回から始める */
     private fun controllerConnected(): Boolean =
@@ -6166,8 +6218,19 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                           onSide: ((Int, Int) -> Map<Int, String>?)? = null) {
         val labels = items.map { it.first }.toTypedArray()
         // 復元する位置（コントローラーが接続されているときだけ、開き方によらない。
-        // 表示のたびに controllerConnected() で調べる。前回無ければ先頭のまま）
-        val saved = if (controllerConnected() && items.isNotEmpty()) menuPositions[id]?.coerceIn(0, items.size - 1) else null
+        // 表示のたびに controllerConnected() で調べる。前回無ければ先頭のまま）。
+        // 番号はそのまま使わず、記録したときの項目の文言で引き直す：条件で出入りする
+        // 項目が途中に挟まって番号がずれていても、同じ項目から始めるため。
+        // 記録した番号の行が今も同じ文言ならそのまま（顔ぶれが変わっていない場合の
+        // 従来の動き）、文言が見つからなければ番号のまま使う
+        val saved = if (controllerConnected() && items.isNotEmpty()) menuPositions[id]?.let { pos ->
+            val lbl = menuPositionLabels[id]
+            val resolved = if (lbl != null) {
+                val matches = labels.indices.filter { labels[it] == lbl }
+                if (pos in matches) pos else matches.firstOrNull() ?: pos
+            } else pos
+            resolved.coerceIn(0, items.size - 1)
+        } else null
         // 復元する表示位置（選択行がリストの先頭からどれだけ下にあったか）。
         // setSelection は選択行を一番上に置く動きをするため、位置だけ戻すと表示窓がずれる
         val savedTop = if (saved != null) menuViewTops[id] ?: 0 else 0
@@ -6176,6 +6239,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             .setTitle(title)
             .setItems(labels) { _, which ->
                 menuPositions[id] = which // 選んだ位置を覚える
+                if (which in labels.indices) menuPositionLabels[id] = labels[which] // 項目の文言も対で覚える（復元時の引き直し用）
                 // 表示位置も対で覚える（タップで選んだときは選択の変化が来ないため、ここで測る）
                 listRef?.let { lv ->
                     val ci = which - lv.firstVisiblePosition
@@ -6219,6 +6283,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         d.listView?.setOnItemSelectedListener(object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parentView: AdapterView<*>?, view: View?, position: Int, rowId: Long) {
                 menuPositions[id] = position
+                if (position in labels.indices) menuPositionLabels[id] = labels[position] // 項目の文言も対で覚える（復元時の引き直し用）
                 val lv = parentView as? ListView ?: return
                 val ci = position - lv.firstVisiblePosition
                 val row = if (ci in 0 until lv.childCount) lv.getChildAt(ci) else view

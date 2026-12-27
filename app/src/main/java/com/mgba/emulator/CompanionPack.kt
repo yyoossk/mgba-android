@@ -109,9 +109,18 @@ class CompanionPack private constructor(
     fun load(code: String?, variantId: String?): Boolean {
         val script = scriptFile?.let { f -> File(dir, f).takeIf { it.isFile }?.readText() } ?: ""
         if (scriptFile != null && script.isEmpty()) return false
+        // game.lua（ゲーム側スクリプト）も本体と同じ作法で読み、並べて渡す。
+        // 宣言があるのにファイルが無い・空なら、本体と同じく読み込み失敗にする
+        val gameScript = gameScriptFile?.let { f -> File(dir, f).takeIf { it.isFile }?.readText() }
+        if (gameScriptFile != null && gameScript.isNullOrEmpty()) return false
         return runCatching {
-            NativeLib.companionPackLoad(dir.absolutePath, script, code ?: "", variantId)
+            NativeLib.companionPackLoad(dir.absolutePath, script, gameScript, code ?: "", variantId)
         }.getOrDefault(false)
+    }
+
+    /** game.lua の frame() からの書き込みを許可するか（門番の結果をネイティブへ渡す） */
+    fun setGameWriteAllowed(allowed: Boolean) {
+        runCatching { NativeLib.companionPackSetGameWrite(allowed) }
     }
 
     fun unload() = runCatching { NativeLib.companionPackUnload() }

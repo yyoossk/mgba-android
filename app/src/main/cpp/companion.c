@@ -3577,12 +3577,37 @@ static lua_State* compL = NULL;
 static char compPackDir[1024];
 static char compPackError[512];
 static size_t compLuaMemUsed = 0;
-static long compLuaBudget = 0;
-static int64_t compLuaDeadlineNs = 0;
-static bool compInAction = false;   /* actions.<name> の実行中だけ true */
-static bool compMayWrite = false;   /* この呼び出しで書き込みが許可されているか */
-static int compWriteBytes = 0;      /* このタップでの書き込み合計 */
+/* 予算と締め切りは実行スレッドごとに持つ。本体スクリプト（UI／読み込みスレッド）と
+ * game.lua（エミュレーションスレッド）が同時に走っても互いの予算を食い合わない */
+static __thread long compLuaBudget = 0;
+static __thread int64_t compLuaDeadlineNs = 0;
+static __thread bool compInAction = false;   /* actions.<name> の実行中だけ true */
+static __thread bool compMayWrite = false;   /* この呼び出しで書き込みが許可されているか */
+static __thread int compWriteBytes = 0;      /* このタップでの書き込み合計 */
 static bool compConfirmQueued = false;
+
+/* ---------- game.lua（ゲーム側スクリプト。原本 GBADuo の gameScript） ----------
+ * 本体スクリプトとは別の Lua 状態で、エミュレーションスレッドから毎フレーム
+ * frame(view) を呼ぶ。init() とトップレベルは読み取り専用。書き込みは frame()
+ * の中だけ、許可が下りているときだけ、1 フレーム 256 バイトまで。
+ * エラーか予算超過が 5 回続いたら、次の読み込みまで止める（原本と同じ）。 */
+#define COMP_LUA_BUDGET_GAME_FRAME 100000L
+#define COMP_LUA_MS_GAME_FRAME 2
+#define COMP_GAME_ERR_LIMIT 5
+#define COMP_GAME_FRAME_WRITE_MAX 256
+
+static lua_State* compGameL = NULL;
+static pthread_mutex_t compGameLock = PTHREAD_MUTEX_INITIALIZER;
+static size_t compGameLuaMemUsed = 0;
+static atomic_bool compGameMayWrite = false; /* Kotlin 側の許可（権限・全体設定・このゲームの許可） */
+static bool compGameHasFrame = false;
+static bool compGameDisabled = false;
+static int compGameErrStreak = 0;
+static char compGameError[512];
+static __thread bool compInGameHook = false;  /* game.lua のフック実行中 */
+static __thread bool compInFrame = false;     /* そのうち frame() の実行中 */
+static __thread int compFrameWriteBytes = 0;  /* このフレームでの書き込み合計 */
+static __thread bool compFrameWriteLogged = false;
 
 static void* compLuaAlloc(void* ud, void* ptr, size_t osize, size_t nsize) {
 	(void) ud;
@@ -3605,14 +3630,36 @@ static void compLuaHook(lua_State* L, lua_Debug* ar) {
 	}
 }
 
-static void compLuaArm(long budget, int ms) {
+static void compLuaArmFor(lua_State* L, long budget, int ms) {
 	compLuaBudget = budget;
 	compLuaDeadlineNs = compNowNs() + (int64_t) ms * 1000000ll;
-	lua_sethook(compL, compLuaHook, LUA_MASKCOUNT, 1000);
+	lua_sethook(L, compLuaHook, LUA_MASKCOUNT, 1000);
+}
+
+static void compLuaDisarmFor(lua_State* L) {
+	lua_sethook(L, NULL, 0, 0);
+}
+
+static void compLuaArm(long budget, int ms) {
+	compLuaArmFor(compL, budget, ms);
 }
 
 static void compLuaDisarm(void) {
-	lua_sethook(compL, NULL, 0, 0);
+	compLuaDisarmFor(compL);
+}
+
+/* game.lua 専用のアロケータ（本体スクリプトとは別に 16MB まで） */
+static void* compGameLuaAlloc(void* ud, void* ptr, size_t osize, size_t nsize) {
+	(void) ud;
+	if (nsize == 0) {
+		compGameLuaMemUsed -= osize;
+		free(ptr);
+		return NULL;
+	}
+	if (compGameLuaMemUsed - osize + nsize > COMP_LUA_MEM_LIMIT) return NULL;
+	void* np = realloc(ptr, nsize);
+	if (np) compGameLuaMemUsed += nsize - osize;
+	return np;
 }
 
 static void compSetError(const char* fmt, ...) {
@@ -3942,8 +3989,22 @@ static bool compWriteRegion(uint32_t addr, size_t n, bool gba) {
 	return false;
 }
 
-/* 書き込みの門番（原本 memwrite.c と同じ条件）。失敗したら理由を返す */
+/* 書き込みの門番（原本 memwrite.c と同じ条件）。失敗したら理由を返す。
+ * game.lua のフック実行中は原本の gameScript の規則に切り替える:
+ * frame() の中だけ、許可が下りているときだけ、1 フレーム合計 256 バイトまで */
 static const char* compWriteGate(uint32_t addr, size_t n) {
+	if (compInGameHook) {
+		if (!compInFrame) return "game script writes are only allowed from frame()";
+		if (!atomic_load(&compGameMayWrite)) return "game changes are not allowed for this pack";
+		if (n == 0 || n > 64) return "at most 64 bytes per write";
+		if (compFrameWriteBytes + (int) n > COMP_GAME_FRAME_WRITE_MAX) return "at most 256 bytes per frame";
+		bool gba = true;
+		pthread_mutex_lock(&coreLock);
+		if (core) gba = core->platform(core) == mPLATFORM_GBA;
+		pthread_mutex_unlock(&coreLock);
+		if (!compWriteRegion(addr, n, gba)) return "only RAM can be written";
+		return NULL;
+	}
 	if (!compInAction) return "writes are only allowed from a tap action";
 	if (!compMayWrite) return "game changes are not allowed for this pack";
 	if (n == 0 || n > 64) return "at most 64 bytes per write";
@@ -3970,6 +4031,11 @@ static void compLiveWrite(uint32_t addr, const uint8_t* data, size_t n, int size
 		}
 	}
 	pthread_mutex_unlock(&coreLock);
+	/* frame() からの書き込みは毎フレーム起こり得るため、記録はフレームの最初だけ（原本と同じ） */
+	if (compInFrame) {
+		if (compFrameWriteLogged) return;
+		compFrameWriteLogged = true;
+	}
 	LOGI("コンパニオンパックの書き込み: 0x%08X に %u バイト", addr, (unsigned) n);
 }
 
@@ -4007,7 +4073,7 @@ static int l_comp_mem_write8(lua_State* L) {
 	const char* why = compWriteGate(addr, 1);
 	if (why) return compWriteRefused(L, why);
 	compLiveWrite(addr, &v, 1, 1);
-	compWriteBytes += 1;
+	if (compInFrame) compFrameWriteBytes += 1; else compWriteBytes += 1;
 	lua_pushboolean(L, 1);
 	return 1;
 }
@@ -4019,7 +4085,7 @@ static int l_comp_mem_write16(lua_State* L) {
 	if (why) return compWriteRefused(L, why);
 	uint8_t b[2] = { (uint8_t) v, (uint8_t) (v >> 8) };
 	compLiveWrite(addr, b, 2, 2);
-	compWriteBytes += 2;
+	if (compInFrame) compFrameWriteBytes += 2; else compWriteBytes += 2;
 	lua_pushboolean(L, 1);
 	return 1;
 }
@@ -4031,7 +4097,7 @@ static int l_comp_mem_write32(lua_State* L) {
 	if (why) return compWriteRefused(L, why);
 	uint8_t b[4] = { (uint8_t) v, (uint8_t) (v >> 8), (uint8_t) (v >> 16), (uint8_t) (v >> 24) };
 	compLiveWrite(addr, b, 4, 4);
-	compWriteBytes += 4;
+	if (compInFrame) compFrameWriteBytes += 4; else compWriteBytes += 4;
 	lua_pushboolean(L, 1);
 	return 1;
 }
@@ -4043,7 +4109,7 @@ static int l_comp_mem_write(lua_State* L) {
 	const char* why = compWriteGate(addr, n);
 	if (why) return compWriteRefused(L, why);
 	compLiveWrite(addr, (const uint8_t*) s, n, 1);
-	compWriteBytes += (int) n;
+	if (compInFrame) compFrameWriteBytes += (int) n; else compWriteBytes += (int) n;
 	lua_pushboolean(L, 1);
 	return 1;
 }
@@ -4836,7 +4902,99 @@ static bool compJsonParseValue(lua_State* L, CompJsonParser* p, int depth) {
 }
 
 /* ---------- パックの読み込み・実行 ---------- */
+static int compPackPrintShim(lua_State* L) { return l_comp_print(L); }
+
+/* パック用 Lua 状態の生成（本体スクリプトと game.lua で共用するサンドボックス）。
+ * 標準ライブラリは base / table / string / math / utf8 だけ。
+ * os・io・package・debug と、ファイルや文字列からコードを読み込む関数は出さない */
+static lua_State* compLuaNewState(lua_Alloc alloc, const char* code, const char* variant) {
+	lua_State* L = lua_newstate(alloc, NULL);
+	if (!L) return NULL;
+	luaL_requiref(L, "_G", luaopen_base, 1);
+	lua_pop(L, 1);
+	luaL_requiref(L, "table", luaopen_table, 1);
+	lua_pop(L, 1);
+	luaL_requiref(L, "string", luaopen_string, 1);
+	lua_pop(L, 1);
+	luaL_requiref(L, "math", luaopen_math, 1);
+	lua_pop(L, 1);
+	luaL_requiref(L, "utf8", luaopen_utf8, 1);
+	lua_pop(L, 1);
+	lua_pushnil(L); lua_setglobal(L, "dofile");
+	lua_pushnil(L); lua_setglobal(L, "loadfile");
+	lua_pushnil(L); lua_setglobal(L, "load");
+	lua_pushnil(L); lua_setglobal(L, "require");
+	lua_pushcfunction(L, compPackPrintShim);
+	lua_setglobal(L, "print");
+	/* mem */
+	static const luaL_Reg memFuncs[] = {
+		{ "u8", l_comp_mem_u8 }, { "s8", l_comp_mem_s8 },
+		{ "u16", l_comp_mem_u16 }, { "s16", l_comp_mem_s16 },
+		{ "u32", l_comp_mem_u32 }, { "s32", l_comp_mem_s32 },
+		{ "read", l_comp_mem_read },
+		{ "write8", l_comp_mem_write8 }, { "write16", l_comp_mem_write16 },
+		{ "write32", l_comp_mem_write32 }, { "write", l_comp_mem_write },
+		{ NULL, NULL }
+	};
+	luaL_newlib(L, memFuncs);
+	lua_setglobal(L, "mem");
+	/* gfx */
+	static const luaL_Reg gfxFuncs[] = {
+		{ "decode", l_comp_gfx_decode },
+		{ "tilemap", l_comp_gfx_tilemap },
+		{ "sprite", l_comp_gfx_sprite },
+		{ "layers", l_comp_gfx_layers },
+		{ NULL, NULL }
+	};
+	luaL_newlib(L, gfxFuncs);
+	lua_setglobal(L, "gfx");
+	/* pack */
+	static const luaL_Reg packFuncs[] = {
+		{ "require", l_comp_pack_require },
+		{ NULL, NULL }
+	};
+	luaL_newlib(L, packFuncs);
+	lua_setglobal(L, "pack");
+	/* input */
+	static const luaL_Reg inputFuncs[] = {
+		{ "confirm", l_comp_input_confirm },
+		{ NULL, NULL }
+	};
+	luaL_newlib(L, inputFuncs);
+	lua_setglobal(L, "input");
+	/* game */
+	lua_newtable(L);
+	lua_pushstring(L, code ? code : "");
+	lua_setfield(L, -2, "code");
+	if (variant && variant[0]) {
+		lua_pushstring(L, variant);
+		lua_setfield(L, -2, "variant");
+	}
+	lua_setglobal(L, "game");
+	/* ui の受け皿 */
+	lua_newtable(L);
+	lua_setfield(L, LUA_REGISTRYINDEX, "companion.ui");
+	return L;
+}
+
+/* game.lua の後始末。フレーム実行中なら、その回が終わるまで待ってから閉じる */
+static void compGameUnloadLocked(void) {
+	pthread_mutex_lock(&compGameLock);
+	if (compGameL) {
+		lua_close(compGameL);
+		compGameL = NULL;
+	}
+	compGameLuaMemUsed = 0;
+	compGameHasFrame = false;
+	compGameDisabled = false;
+	compGameErrStreak = 0;
+	compGameError[0] = 0;
+	atomic_store(&compGameMayWrite, false);
+	pthread_mutex_unlock(&compGameLock);
+}
+
 static void compPackUnloadLocked(void) {
+	compGameUnloadLocked();
 	if (compL) {
 		lua_close(compL);
 		compL = NULL;
@@ -4849,12 +5007,130 @@ static void compPackUnloadLocked(void) {
 	compConfirmQueued = false;
 }
 
-static int compPackPrintShim(lua_State* L) { return l_comp_print(L); }
+static void compGameSetError(const char* fmt, ...) {
+	char buf[512];
+	va_list ap;
+	va_start(ap, fmt);
+	vsnprintf(buf, sizeof(buf), fmt, ap);
+	va_end(ap);
+	snprintf(compGameError, sizeof(compGameError), "%s", buf);
+	/* game.lua の失敗は本体スクリプトへ伝えない（原本どおり、記録だけに出す） */
+	LOGI("コンパニオンパックの game.lua: %s", compGameError);
+}
 
-JNIEXPORT jboolean JNICALL JNI_FN(companionPackLoad)(JNIEnv* env, jclass clazz, jstring jDir, jstring jScript, jstring jCode, jstring jVariant) {
+/* game.lua を読み込み、トップレベルと init() を実行する（どちらも読み取り専用）。
+ * 失敗しても本体スクリプトは落とさず、game.lua だけを無効にする */
+static void compGameLoad(const char* gameScript, const char* code, const char* variant) {
+	compGameUnloadLocked();
+	compGameLuaMemUsed = 0;
+	lua_State* L = compLuaNewState(compGameLuaAlloc, code, variant);
+	if (!L) {
+		compGameSetError("out of memory");
+		return;
+	}
+	compInGameHook = true;
+	compLuaArmFor(L, COMP_LUA_BUDGET_LOAD, COMP_LUA_MS_LOAD);
+	bool ok = true;
+	if (luaL_loadstring(L, gameScript) != LUA_OK || lua_pcall(L, 0, 0, 0) != LUA_OK) {
+		const char* msg = lua_tostring(L, -1);
+		compGameSetError("script load failed: %s", msg ? msg : "?");
+		lua_pop(L, 1);
+		ok = false;
+	} else {
+		lua_getglobal(L, "init");
+		if (lua_isfunction(L, -1)) {
+			if (lua_pcall(L, 0, 0, 0) != LUA_OK) {
+				const char* msg = lua_tostring(L, -1);
+				compGameSetError("init failed: %s", msg ? msg : "?");
+				lua_pop(L, 1);
+				ok = false;
+			}
+		} else {
+			lua_pop(L, 1);
+		}
+	}
+	compLuaDisarmFor(L);
+	compInGameHook = false;
+	if (!ok) {
+		lua_close(L);
+		compGameLuaMemUsed = 0;
+		return;
+	}
+	lua_getglobal(L, "frame");
+	compGameHasFrame = lua_isfunction(L, -1);
+	lua_pop(L, 1);
+	pthread_mutex_lock(&compGameLock);
+	compGameL = L;
+	compGameDisabled = false;
+	compGameErrStreak = 0;
+	pthread_mutex_unlock(&compGameLock);
+}
+
+/* エミュレーションスレッドから毎フレーム呼ばれる（mgba_jni.c の runOneFrame）。
+ * game.lua の frame(view) を原本の予算（10万命令・2ms）で実行する。
+ * エラーか予算超過が 5 回続いたら、次の読み込みまで止める */
+static void companionGameFrame(void) {
+	if (!compGameL || compGameDisabled || !compGameHasFrame) return;
+	if (pthread_mutex_trylock(&compGameLock) != 0) return;
+	lua_State* L = compGameL;
+	if (!L) {
+		pthread_mutex_unlock(&compGameLock);
+		return;
+	}
+	uint32_t frameCount = 0;
+	unsigned w = 0, h = 0;
+	pthread_mutex_lock(&coreLock);
+	if (core) {
+		frameCount = core->frameCounter(core);
+		CORE_VIDEO_SIZE(core, &w, &h);
+	}
+	pthread_mutex_unlock(&coreLock);
+	lua_getglobal(L, "frame");
+	if (!lua_isfunction(L, -1)) {
+		lua_pop(L, 1);
+		pthread_mutex_unlock(&compGameLock);
+		return;
+	}
+	lua_newtable(L);
+	lua_pushinteger(L, (lua_Integer) frameCount);
+	lua_setfield(L, -2, "frame");
+	lua_pushinteger(L, (lua_Integer) w);
+	lua_setfield(L, -2, "width");
+	lua_pushinteger(L, (lua_Integer) h);
+	lua_setfield(L, -2, "height");
+	/* Wide view はこのアプリには無いため、余白は常に 0 */
+	lua_pushinteger(L, 0);
+	lua_setfield(L, -2, "left");
+	lua_pushinteger(L, 0);
+	lua_setfield(L, -2, "top");
+	compInGameHook = true;
+	compInFrame = true;
+	compFrameWriteBytes = 0;
+	compFrameWriteLogged = false;
+	compLuaArmFor(L, COMP_LUA_BUDGET_GAME_FRAME, COMP_LUA_MS_GAME_FRAME);
+	int rc = lua_pcall(L, 1, 0, 0);
+	compLuaDisarmFor(L);
+	compInFrame = false;
+	compInGameHook = false;
+	if (rc != LUA_OK) {
+		const char* msg = lua_tostring(L, -1);
+		compGameSetError("frame failed: %s", msg ? msg : "?");
+		lua_pop(L, 1);
+		if (++compGameErrStreak >= COMP_GAME_ERR_LIMIT) {
+			compGameDisabled = true;
+			LOGI("コンパニオンパックの game.lua: エラーが続いたため、次の読み込みまで止めます");
+		}
+	} else {
+		compGameErrStreak = 0;
+	}
+	pthread_mutex_unlock(&compGameLock);
+}
+
+JNIEXPORT jboolean JNICALL JNI_FN(companionPackLoad)(JNIEnv* env, jclass clazz, jstring jDir, jstring jScript, jstring jGameScript, jstring jCode, jstring jVariant) {
 	(void) clazz;
 	char* dir = dupString(env, jDir);
 	char* script = dupString(env, jScript);
+	char* gameScript = dupString(env, jGameScript);
 	char* code = dupString(env, jCode);
 	char* variant = dupString(env, jVariant);
 	compPackUnloadLocked();
@@ -4866,6 +5142,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(companionPackLoad)(JNIEnv* env, jclass clazz, 
 	if (compBigRom) {
 		free(dir);
 		free(script);
+		free(gameScript);
 		free(code);
 		free(variant);
 		return JNI_FALSE;
@@ -4874,75 +5151,9 @@ JNIEXPORT jboolean JNICALL JNI_FN(companionPackLoad)(JNIEnv* env, jclass clazz, 
 	if (dir && script) {
 		snprintf(compPackDir, sizeof(compPackDir), "%s", dir);
 		compLuaMemUsed = 0;
-		compL = lua_newstate(compLuaAlloc, NULL);
+		compL = compLuaNewState(compLuaAlloc, code, variant);
 		if (compL) {
 			lua_State* L = compL;
-			/* 標準ライブラリは base / table / string / math / utf8 だけ。
-			 * os・io・package・debug と、ファイルや文字列からコードを読み込む関数は出さない */
-			luaL_requiref(L, "_G", luaopen_base, 1);
-			lua_pop(L, 1);
-			luaL_requiref(L, "table", luaopen_table, 1);
-			lua_pop(L, 1);
-			luaL_requiref(L, "string", luaopen_string, 1);
-			lua_pop(L, 1);
-			luaL_requiref(L, "math", luaopen_math, 1);
-			lua_pop(L, 1);
-			luaL_requiref(L, "utf8", luaopen_utf8, 1);
-			lua_pop(L, 1);
-			lua_pushnil(L); lua_setglobal(L, "dofile");
-			lua_pushnil(L); lua_setglobal(L, "loadfile");
-			lua_pushnil(L); lua_setglobal(L, "load");
-			lua_pushnil(L); lua_setglobal(L, "require");
-			lua_pushcfunction(L, compPackPrintShim);
-			lua_setglobal(L, "print");
-			/* mem */
-			static const luaL_Reg memFuncs[] = {
-				{ "u8", l_comp_mem_u8 }, { "s8", l_comp_mem_s8 },
-				{ "u16", l_comp_mem_u16 }, { "s16", l_comp_mem_s16 },
-				{ "u32", l_comp_mem_u32 }, { "s32", l_comp_mem_s32 },
-				{ "read", l_comp_mem_read },
-				{ "write8", l_comp_mem_write8 }, { "write16", l_comp_mem_write16 },
-				{ "write32", l_comp_mem_write32 }, { "write", l_comp_mem_write },
-				{ NULL, NULL }
-			};
-			luaL_newlib(L, memFuncs);
-			lua_setglobal(L, "mem");
-			/* gfx */
-			static const luaL_Reg gfxFuncs[] = {
-				{ "decode", l_comp_gfx_decode },
-				{ "tilemap", l_comp_gfx_tilemap },
-				{ "sprite", l_comp_gfx_sprite },
-				{ "layers", l_comp_gfx_layers },
-				{ NULL, NULL }
-			};
-			luaL_newlib(L, gfxFuncs);
-			lua_setglobal(L, "gfx");
-			/* pack */
-			static const luaL_Reg packFuncs[] = {
-				{ "require", l_comp_pack_require },
-				{ NULL, NULL }
-			};
-			luaL_newlib(L, packFuncs);
-			lua_setglobal(L, "pack");
-			/* input */
-			static const luaL_Reg inputFuncs[] = {
-				{ "confirm", l_comp_input_confirm },
-				{ NULL, NULL }
-			};
-			luaL_newlib(L, inputFuncs);
-			lua_setglobal(L, "input");
-			/* game */
-			lua_newtable(L);
-			lua_pushstring(L, code ? code : "");
-			lua_setfield(L, -2, "code");
-			if (variant && variant[0]) {
-				lua_pushstring(L, variant);
-				lua_setfield(L, -2, "variant");
-			}
-			lua_setglobal(L, "game");
-			/* ui の受け皿 */
-			lua_newtable(L);
-			lua_setfield(L, LUA_REGISTRYINDEX, "companion.ui");
 			compLuaArm(COMP_LUA_BUDGET_LOAD, COMP_LUA_MS_LOAD);
 			if (luaL_loadstring(L, script) != LUA_OK || lua_pcall(L, 0, 0, 0) != LUA_OK) {
 				const char* msg = lua_tostring(L, -1);
@@ -4964,14 +5175,25 @@ JNIEXPORT jboolean JNICALL JNI_FN(companionPackLoad)(JNIEnv* env, jclass clazz, 
 			compLuaDisarm();
 			if (!ok) {
 				compPackUnloadLocked();
+			} else if (gameScript && gameScript[0]) {
+				/* game.lua は本体が読み込めたときだけ、並べて読み込む */
+				compGameLoad(gameScript, code, variant);
 			}
 		}
 	}
 	free(dir);
 	free(script);
+	free(gameScript);
 	free(code);
 	free(variant);
 	return ok;
+}
+
+/* game.lua の frame() からの書き込み許可（Kotlin 側の門番の結果を受け取る） */
+JNIEXPORT void JNICALL JNI_FN(companionPackSetGameWrite)(JNIEnv* env, jclass clazz, jboolean jAllowed) {
+	(void) env;
+	(void) clazz;
+	atomic_store(&compGameMayWrite, jAllowed == JNI_TRUE);
 }
 
 JNIEXPORT void JNICALL JNI_FN(companionPackUnload)(JNIEnv* env, jclass clazz) {

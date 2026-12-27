@@ -350,7 +350,9 @@ object NativeLib {
     @JvmStatic external fun companionDaisySetScriptKeys(bits: Int, exclusive: Boolean)
 
     // GBADuo 型: パックの Lua
-    @JvmStatic external fun companionPackLoad(dir: String, script: String, code: String, variant: String?): Boolean
+    @JvmStatic external fun companionPackLoad(dir: String, script: String, gameScript: String?, code: String, variant: String?): Boolean
+    /** game.lua の frame() からの書き込み許可（パックの権限・全体設定・このゲームの許可が揃ったときだけ true） */
+    @JvmStatic external fun companionPackSetGameWrite(allowed: Boolean)
     @JvmStatic external fun companionPackUnload()
     @JvmStatic external fun companionPackLastError(): String?
     /** パックがこの ROM に対応しない理由。対応する（か probe が無い）なら null */

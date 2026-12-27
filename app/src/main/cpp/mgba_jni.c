@@ -359,6 +359,7 @@ static bool raHardcoreBlocks(void);
 static unsigned compDaisyKeys(unsigned raw);
 static void compDaisyFrameNote(void);
 static void compDaisyReset(void);
+static void companionGameFrame(void);
 /* gbextra.c（起動時のボタンで色・SGB の色を覚える・液晶の残像・色の種類） */
 static void gbxFrame(unsigned rawKeys);
 static unsigned gbxKeys(unsigned k);
@@ -2416,6 +2417,7 @@ static void runOneFrame(bool keepAudio) {
 		latchFrameEnd();
 	}
 	compDaisyFrameNote(); /* PokeDaisy 型: 呼び出し安全判定のためのメインループ深さ記録 */
+	companionGameFrame(); /* GBADuo 型: game.lua の frame(view) を毎フレーム実行する */
 	extrasFrame(true);
 	gbxFrame(raw);
 	drainAudio(keepAudio);
