@@ -498,23 +498,43 @@ object CompanionFiles {
         return if (fetchPackFiles(File(dir, "pack"), REPO_RAW + "gbduo/" + rel + "/")) "pack" else null
     }
 
-    /** base（末尾 / 付き）から manifest.json と、その参照ファイル（レイアウト・スタイル・スクリプト）を落とす */
+    /**
+     * base（末尾 / 付き）から manifest.json と、その参照ファイル（レイアウト・スタイル・スクリプト）を落とす。
+     * unzipPack と同じく一時フォルダへ一式落とし、レイアウトが揃ったときにだけ対象フォルダへ移す。
+     * 途中失敗では一時フォルダを消すだけで、対象フォルダには部分状態が残らない
+     * （manifest だけ残ると壊れたパックが「あり」扱いになるため）。
+     */
     private fun fetchPackFiles(target: File, base: String): Boolean {
         val manifestBytes = download(base + "manifest.json") ?: return false
         val manifest = runCatching { JSONObject(String(manifestBytes)) }.getOrNull() ?: return false
-        target.mkdirs()
-        File(target, "manifest.json").writeBytes(manifestBytes)
         // パックの構成ファイル（原本の形式のまま）: レイアウト・スタイル・スクリプト
         val files = linkedSetOf<String>()
         files += manifest.optString("layout", "layout.json")
         manifest.optJSONArray("styles")?.let { a -> for (i in 0 until a.length()) files += a.optString(i) }
         files += manifest.optString("script", "main.lua")
         manifest.optString("gameScript").takeIf { it.isNotEmpty() }?.let { files += it }
-        for (name in files) {
-            if (name.isEmpty() || name.contains("..") || name.contains("/")) continue
-            download(base + name)?.let { File(target, name).writeBytes(it) }
+        val tmp = File(target.parentFile, "pack.tmp")
+        var ok = false
+        try {
+            tmp.deleteRecursively()
+            tmp.mkdirs()
+            File(tmp, "manifest.json").writeBytes(manifestBytes)
+            for (name in files) {
+                if (name.isEmpty() || name.contains("..") || name.contains("/")) continue
+                download(base + name)?.let { File(tmp, name).writeBytes(it) }
+            }
+            if (File(tmp, files.first()).isFile) {
+                target.deleteRecursively()
+                target.mkdirs()
+                tmp.listFiles()?.forEach { it.copyRecursively(File(target, it.name), overwrite = true) }
+                ok = File(target, "manifest.json").isFile
+            }
+        } catch (t: Throwable) {
+            ok = false
+        } finally {
+            tmp.deleteRecursively()
         }
-        return File(target, files.first()).isFile
+        return ok
     }
 
     /** "gbads/JP/" + "../US/x.json" → "gbads/US/x.json" */

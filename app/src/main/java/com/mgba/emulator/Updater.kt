@@ -1045,7 +1045,7 @@ object Updater {
                     r.isFailure -> toast(activity, activity.getString(R.string.update_failed, r.exceptionOrNull()?.message ?: ""))
                     rel == null -> toast(activity, activity.getString(R.string.update_failed, "no release data"))
                     rel.number <= buildNumber -> toast(activity, activity.getString(R.string.update_latest, versionLabel))
-                    else -> if (!activity.isFinishing) offer(activity, rel)
+                    else -> if (!activity.isFinishing && !activity.isDestroyed) offer(activity, rel)
                 }
             }
         }.apply { isDaemon = true }.start()

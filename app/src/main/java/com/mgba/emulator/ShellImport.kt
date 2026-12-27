@@ -72,6 +72,20 @@ object ShellImport {
         return any
     }
 
+    /** 写しながら数え、上限を超えたら中断して -1 を返す。戻り値は実際に写した量 */
+    private fun copyCapped(input: java.io.InputStream, out: java.io.OutputStream, limit: Long): Long {
+        var total = 0L
+        val buf = ByteArray(65536)
+        while (true) {
+            val n = input.read(buf)
+            if (n <= 0) break
+            total += n
+            if (total > limit) return -1
+            out.write(buf, 0, n)
+        }
+        return total
+    }
+
     fun importFile(context: Context, uri: Uri): Result {
         val name = displayName(context, uri)
         val tmp = File(context.cacheDir, "skinimp/" + System.currentTimeMillis()).apply { mkdirs() }
@@ -84,7 +98,8 @@ object ShellImport {
             } else {
                 val ext = name.substringAfterLast('.', "").lowercase()
                 if (ext == "cfg") return Result(null, null, R.string.shell_import_cfg_alone)
-                context.contentResolver.openInputStream(uri)?.use { s -> File(tmp, name).outputStream().use { s.copyTo(it) } }
+                val ok = context.contentResolver.openInputStream(uri)?.use { s -> File(tmp, name).outputStream().use { o -> copyCapped(s, o, MAX_TOTAL) >= 0 } } ?: false
+                if (!ok) return Result(null, null, R.string.shell_import_failed)
             }
             return convert(context, tmp, name.substringBeforeLast('.'))
         } catch (e: Throwable) {
@@ -113,11 +128,14 @@ object ShellImport {
                         }
                         val ext = n.substringAfterLast('.', "").lowercase()
                         if (ext !in IMAGE_EXT && ext != "cfg" && ext != "json" && ext != "pdf") continue
-                        total += c.getLong(3)
-                        if (total > MAX_TOTAL) return
-                        context.contentResolver.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, id))?.use { s ->
-                            File(dir, n).outputStream().use { s.copyTo(it) }
-                        }
+                        // 申告サイズで先に確かめ、実際に写した量でも数える（申告が小さくても上限で止まる）
+                        if (total + c.getLong(3) > MAX_TOTAL) return
+                        val dst = File(dir, n)
+                        val written = context.contentResolver.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, id))?.use { s ->
+                            dst.outputStream().use { o -> copyCapped(s, o, MAX_TOTAL - total) }
+                        } ?: 0L
+                        if (written < 0) { dst.delete(); return }
+                        total += written
                     }
                 }
             }
@@ -167,8 +185,11 @@ object ShellImport {
             if (r.pageCount == 0) return null
             val p = r.openPage(0)
             try {
-                val h = (targetW.toLong() * p.height / max(1, p.width)).toInt().coerceAtLeast(1)
-                val b = Bitmap.createBitmap(targetW, h, Bitmap.Config.ARGB_8888)
+                // decodeLimited と同じ最大辺 3200 の物差し：高さが超える場合は縦横比を保って横幅を比例で縮める
+                var w = targetW
+                var h = targetW.toLong() * p.height / max(1, p.width)
+                if (h > 3200) { w = (targetW.toLong() * 3200 / h).toInt().coerceAtLeast(1); h = 3200 }
+                val b = Bitmap.createBitmap(w, h.toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
                 p.render(b, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                 return b
             } finally { p.close() }
