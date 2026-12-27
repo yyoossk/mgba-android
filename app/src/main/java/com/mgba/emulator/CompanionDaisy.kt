@@ -25,6 +25,14 @@ object NativeDaisyMem : DaisyMem {
         runCatching { NativeLib.companionDaisyRead(addr, len, segment) }.getOrNull()
 }
 
+/**
+ * 図鑑件数（daisy.json の nationalCount / speciesCount / dexCount）の上限。
+ * 外部データの巨大な値で、スナップショットの図鑑走査と図鑑ページの組み立てが
+ * UI スレッドで際限なく回らないための歯止め。配布分の実値の最大
+ * （speciesCount 2902、nationalCount 1222、dexCount 252）より十分大きく取る。
+ */
+internal const val DAISY_MAX_DEX_COUNT = 10000
+
 // ---------- バイト読み取り（範囲外は 0） ----------
 internal fun dbU8(b: ByteArray?, off: Int): Int =
     if (b == null || off < 0 || off >= b.size) 0 else b[off].toInt() and 0xFF
@@ -966,7 +974,7 @@ class DaisyGen3Reader(
     // ---- 図鑑 ----
     fun readDex(): Triple<Set<Int>, Set<Int>, Int> {
         val dex = cfg.optJSONObject("pokedex") ?: return Triple(emptySet(), emptySet(), 0)
-        val total = dex.intOr("nationalCount", 0)
+        val total = dex.intOr("nationalCount", 0).coerceIn(0, DAISY_MAX_DEX_COUNT)
         val f = dex.optJSONObject("flags") ?: return Triple(emptySet(), emptySet(), total)
         val sb1 = saveBlock1(); val sb2 = saveBlock2()
         val base = when (f.optString("block")) {
@@ -1124,8 +1132,11 @@ class DaisyGen3Reader(
         val ptr = cfg.longOr("pokemonStoragePtr")
         if (ptr == 0L) return null
         val ps = cfg.optJSONObject("pcStorage") ?: return null
-        val boxes = ps.intOr("boxes", 14)
-        val rec = ps.intOr("recordSize", 80)
+        // daisy.json は外部データなので、件数系の値は実在の範囲へ寄せてから使う
+        // (配布分の実測: boxes は最大25、recordSize は最大80)。
+        // 寄せないと巨大な値で確保とデコードが UI スレッドで際限なく大きくなる。
+        val boxes = ps.intOr("boxes", 14).coerceIn(1, 64)
+        val rec = ps.intOr("recordSize", 80).coerceIn(1, 256)
         val format = ps.optString("format", "ENCRYPTED")
         val cfru = ps.optJSONObject("cfru")
         val at = if (ps.optBoolean("direct", false)) ptr else dbU32(rd(ptr, 4), 0)
@@ -1192,7 +1203,7 @@ class DaisyGen3Reader(
     /** ボックス整理（書き込み側）用: 種族IDから全国図鑑番号（無ければ 0）。 */
     fun nationalOfSpecies(species: Int): Int {
         val dex = cfg.optJSONObject("pokedex") ?: return 0
-        val count = dex.intOr("nationalCount", 0)
+        val count = dex.intOr("nationalCount", 0).coerceIn(0, DAISY_MAX_DEX_COUNT)
         for (n in 1..count) if (speciesForNational(dex, n) == species) return n
         return 0
     }
@@ -1464,7 +1475,7 @@ class DaisyGen3Reader(
                 dbU8(rd(sb2 + s.longOr("nationalMagicOff"), 1), 0) == s.intOr("nationalMagic") &&
                 variable(s.intOr("nationalVar")) == s.intOr("nationalVarValue") && flag(s.intOr("nationalFlag")))
         val stray = if (s.optBoolean("regionalStrayBit", false) && caught(0)) 1 else 0
-        val dexCount = if (national) (1..s.intOr("nationalCount", 386)).count { caught(it) }
+        val dexCount = if (national) (1..s.intOr("nationalCount", 386).coerceIn(0, DAISY_MAX_DEX_COUNT)).count { caught(it) }
             else regional.count { caught(it) } + stray
 
         // GAME_STAT_FIRST_HOF_PLAY_TIME は ENTERED_HOF が立って初めて数える。時キャップは 999:59:59
@@ -1754,7 +1765,7 @@ class DaisyGen1Reader(
         // 図鑑
         var seen = emptySet<Int>(); var caught = emptySet<Int>(); var dexTotal = 0
         cfg.optJSONObject("pokedex")?.let { dex ->
-            dexTotal = dex.intOr("dexCount", 151)
+            dexTotal = dex.intOr("dexCount", 151).coerceIn(0, DAISY_MAX_DEX_COUNT)
             val flagBytes = dex.intOr("flagBytes", 19)
             val ownedRaw = rd(dex.longOr("owned"), flagBytes) ?: ByteArray(0)
             val seenRaw = rd(dex.longOr("seen"), flagBytes) ?: ByteArray(0)
@@ -1795,7 +1806,7 @@ class DaisyGen2Reader(
 ) {
     private val language: Char = cfg.optString("language", "E").let { if (it == "null" || it.isEmpty()) 'E' else it.first() }
     private val charset = DaisyGbText.charset(language)
-    private val speciesCount: Int = cfg.intOr("speciesCount", 251)
+    private val speciesCount: Int = cfg.intOr("speciesCount", 251).coerceIn(0, DAISY_MAX_DEX_COUNT)
     private val polished: Boolean = cfg.optBoolean("polished", false)
     private val genderRatios: List<Int> = cfg.optJSONArray("genderRatios").intList()
     private val landmarks: JSONObject? = cfg.optJSONObject("landmarks")

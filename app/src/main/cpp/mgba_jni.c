@@ -5063,10 +5063,14 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadCheats)(JNIEnv* env, jclass clazz, jstring
 /* チートの組（読み込み順の番号）の有効・無効をコア側で切り替える（「押している間だけ効く」用）。
  * 実際の適用・解除はコアの mCheatRefresh が毎フレーム行う：有効にすると ROM パッチが当たり、
  * 無効にするとパッチが元の値へ戻る。ファイル側の状態は変えない（ファイルは利用者のオン・オフ、
- * こちらは実行時の一時的な状態） */
-JNIEXPORT void JNICALL JNI_FN(setCheatSetEnabled)(JNIEnv* env, jclass clazz, jint index, jboolean enabled) {
+ * こちらは実行時の一時的な状態）。
+ * 戻り値：頼まれた状態に実際に切り替えたかどうか（通信セッション中の歯止めで切り替えなかった
+ * とき・組が無いときは false。呼び出し側は true のときだけ実行時の写しを進める。memWrite /
+ * memFreeze と同じ作法） */
+JNIEXPORT jboolean JNICALL JNI_FN(setCheatSetEnabled)(JNIEnv* env, jclass clazz, jint index, jboolean enabled) {
 	(void) env;
 	(void) clazz;
+	jboolean applied = JNI_FALSE;
 	pthread_mutex_lock(&coreLock);
 	if (core && !rbActive && !netActive && !linkActive) { /* 通信セッション中は切り替えない（自分のコアのメモリだけが変わって相手とずれるため） */
 		struct mCheatDevice* device = core->cheatDevice(core);
@@ -5074,10 +5078,12 @@ JNIEXPORT void JNICALL JNI_FN(setCheatSetEnabled)(JNIEnv* env, jclass clazz, jin
 			struct mCheatSet* set = *mCheatSetsGetPointer(&device->cheats, index);
 			if (set) {
 				set->enabled = enabled;
+				applied = JNI_TRUE;
 			}
 		}
 	}
 	pthread_mutex_unlock(&coreLock);
+	return applied;
 }
 
 /* コードの形式を見分ける（第26弾）

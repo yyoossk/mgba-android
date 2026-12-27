@@ -102,8 +102,9 @@ object NativeLib {
     // チート
     @JvmStatic external fun loadCheats(path: String): Boolean
 
-    /** コア側のチートの組（読み込み順の番号）の有効・無効を切り替える。「押している間だけ効く」用 */
-    @JvmStatic external fun setCheatSetEnabled(index: Int, enabled: Boolean)
+    /** コア側のチートの組（読み込み順の番号）の有効・無効を切り替える。「押している間だけ効く」用。
+     *  戻り値：実際に切り替えたかどうか（セッション中の歯止めで切り替えなかったとき・組が無いときは false） */
+    @JvmStatic external fun setCheatSetEnabled(index: Int, enabled: Boolean): Boolean
 
     // センサー・周辺機器
     /** ワリオ（GBA ジャイロ）: GBARecomp の製品経路で作った sample offset を渡す。
