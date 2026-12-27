@@ -459,12 +459,13 @@
     <string-array name="widgetmode_values"><item>recent</item><item>favorites</item></string-array>
     <string name="rom_boxart">Tải ảnh bìa</string>
     <string name="rom_boxart_group">Ảnh bìa</string>
-    <string name="menu_boxart_all">Tải tất cả ảnh bìa</string>
+    <string name="menu_boxart_all">Tải tất cả ảnh bìa và nhãn</string>
     <string name="menu_label_all">Tải tất cả nhãn</string>
     <string name="boxart_fetching">Đang tìm ảnh bìa (từ libretro thumbnails; chạy ở chế độ nền)</string>
     <string name="label_fetching">Đang tìm nhãn (chạy ở chế độ nền)</string>
     <string name="art_downloading">Đang tải ảnh bìa và nhãn…</string>
     <string name="boxart_done">Ảnh bìa: tìm thấy %1$d / %2$d (dễ tìm hơn nếu tên tệp đặt theo chuẩn No-Intro. Nếu bạn đã nhập DAT cho \"Kiểm tra ROM\", các tên đó cũng được tìm)</string>
+    <string name="boxart_label_done">Ảnh bìa: tìm thấy %1$d / %2$d; nhãn: đã tìm thấy %3$d / %2$d (dễ tìm hơn nếu tên tệp đặt theo chuẩn No-Intro. Nếu bạn đã nhập DAT cho \"Kiểm tra ROM\", các tên đó cũng được tìm)</string>
     <string name="label_done">Nhãn: đã tìm thấy %1$d / %2$d</string>
     <string name="backup_export_help">Dữ liệu lưu pin, mã gian lận, bản vá và script (cùng trạng thái lưu) được gói vào một tệp zip. Chọn Google Drive làm nơi lưu để lưu thẳng lên đám mây.\n\nDữ liệu lưu pin, mã gian lận và cài đặt cũng luôn được đưa vào bản sao lưu tự động của Android (Google Drive).</string>
     <string name="backup_with_states">Bao gồm trạng thái lưu</string>
