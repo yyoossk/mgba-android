@@ -428,7 +428,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                     title = { freshPanelTitle(it.name) },
                     lastPlayed = { store.lastPlayed(it.name) },
                     resumeModified = { store.resumeStateFile(it.name).lastModified() },
-                    onLaunch = { entry -> finishPlayByName(entry.name) },
+                    onLaunch = { entry -> finishPlayByName(entry.name, RomStore.locatorOf(entry)) },
                     // 同期ボードの材料（設定・前回の実行・競合）は本体プロセスが書く保存に
                     // あるため、ボードを作る前に保存ファイルから写しへ読み直す
                     syncRows = { refreshSyncStoresFromFile(); librarySyncRows(this) },
@@ -730,7 +730,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                         Library.setCollectionCover(lib, id, romName)
                         libraryPanel?.refreshContent()
                     },
-                    onStateLaunch = { e, slot -> finishStatePlay(e.name, slot) },
+                    onStateLaunch = { e, slot -> finishStatePlay(e.name, RomStore.locatorOf(e), slot) },
                 ),
                 initialPage = { freshGlobalInt("libraryPanelPage", 0) },
                 onPageChange = { p ->
@@ -834,12 +834,17 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         }
     }
     private val shelfImportBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) shelfIo.execute {
-            val r = SaveBackup.import(this, uri)
-            runOnUiThread {
-                // 途中までしか戻らなかったときは、その旨の文にする（成功と取り違えないように）
-                android.widget.Toast.makeText(this, SaveBackup.importMessage(this, r), android.widget.Toast.LENGTH_LONG).show()
-                libraryPanel?.refreshContent() // 一覧側の refresh に当たる反映（棚の顔ぶれは変わらない）
+        if (uri != null) {
+            // ファイルを選んでいる間にゲームが始まっていたら戻さない（選ぶ前の確認と同じ歯止め）
+            if (EmulatorActivity.anyGameRunning(applicationContext)) {
+                android.widget.Toast.makeText(this, R.string.asb_running, android.widget.Toast.LENGTH_LONG).show()
+            } else shelfIo.execute {
+                val r = SaveBackup.import(this, uri)
+                runOnUiThread {
+                    // 途中までしか戻らなかったときは、その旨の文にする（成功と取り違えないように）
+                    android.widget.Toast.makeText(this, SaveBackup.importMessage(this, r), android.widget.Toast.LENGTH_LONG).show()
+                    libraryPanel?.refreshContent() // 一覧側の refresh に当たる反映（棚の顔ぶれは変わらない）
+                }
             }
         }
     }
@@ -858,7 +863,15 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     private fun shelfBackupImport() {
         PadDialog(this).setTitle(R.string.menu_backup_import)
             .setMessage(R.string.backup_import_help)
-            .setPositiveButton(android.R.string.ok) { _, _ -> shelfImportBackup.launch(arrayOf("application/zip", "application/octet-stream")) }
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                // ゲームの実行中は戻さない（一覧側と同じ歯止め。棚は別プロセスのため、
+                // 実行中の印は EmulatorActivity の控え経由で判定する）
+                if (EmulatorActivity.anyGameRunning(applicationContext)) {
+                    android.widget.Toast.makeText(this, R.string.asb_running, android.widget.Toast.LENGTH_LONG).show()
+                } else {
+                    shelfImportBackup.launch(arrayOf("application/zip", "application/octet-stream"))
+                }
+            }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
@@ -874,14 +887,16 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             .setNegativeButton(android.R.string.cancel, null).show()
     }
 
-    /** パネルのステート写真から、そのステートを読んで起動する（一覧側が launch へ loadState を渡す） */
-    private fun finishStatePlay(romName: String, slot: Int) {
+    /** パネルのステート写真から、そのステートを読んで起動する（一覧側が launch へ loadState を渡す）。
+     *  実体の場所（loc）も一緒に返し、一覧側が同名の別実体と取り違えないようにする */
+    private fun finishStatePlay(romName: String, loc: String, slot: Int) {
         if (done) return
         done = true
         val data = Intent().putExtra(RESULT_ACTION, ACTION_PLAY)
             .putExtra(RESULT_ROM, romName)
             .putExtra(RESULT_FILTER, currentFilter)
             .putExtra(RESULT_STATE, slot)
+        if (loc.isNotEmpty()) data.putExtra(RESULT_LOC, loc)
         setResult(Activity.RESULT_OK, data)
         finish()
     }
@@ -1129,18 +1144,20 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     }
 
     /** パネルから選ばれたゲームを遊ぶ（棚で選んだときと同じ結果で一覧側へ返す） */
-    private fun finishPlayByName(romName: String) {
+    private fun finishPlayByName(romName: String, loc: String) {
         val game = games.firstOrNull { it.id == romName }
         if (game != null) {
             finishWith(ACTION_PLAY, game)
             return
         }
-        // 棚の絞り込みで今は並んでいないゲーム（コレクション外など）は、名前だけで返す
+        // 棚の絞り込みで今は並んでいないゲーム（コレクション外など）は、棚の一覧には
+        // 無いので、パネル側の実体の場所（loc）を一緒に返して一覧側で引き直せるようにする
         if (done) return
         done = true
         val data = Intent().putExtra(RESULT_ACTION, ACTION_PLAY)
             .putExtra(RESULT_ROM, romName)
             .putExtra(RESULT_FILTER, currentFilter)
+        if (loc.isNotEmpty()) data.putExtra(RESULT_LOC, loc)
         setResult(Activity.RESULT_OK, data)
         finish()
     }
@@ -1323,7 +1340,12 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         if (done) return
         done = true
         val data = Intent().putExtra(RESULT_ACTION, action)
-        if (game != null) data.putExtra(RESULT_ROM, game.id)
+        if (game != null) {
+            data.putExtra(RESULT_ROM, game.id)
+            // 実体の場所も一緒に返す（一覧側が loc で引き直せるように。名前だけでは
+            // 同名の別実体でゲームが始まってしまう）
+            if (game.loc.isNotEmpty()) data.putExtra(RESULT_LOC, game.loc)
+        }
         data.putExtra(RESULT_FILTER, currentFilter) // 選んだときの絞り込み（一覧の画面が、戻るときの復元に使う）
         data.extras()
         setResult(Activity.RESULT_OK, data)
@@ -1823,6 +1845,8 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         const val EXTRA_START_GAME = "start_game"     // 開くときに真ん中に置くゲーム（ROM のファイル名）
         const val RESULT_ACTION = "action"
         const val RESULT_ROM = "rom"
+        /** RESULT_ROM の実体の場所（RomStore.locatorOf）。名前だけでは同名の別実体を取り違えるため、一覧側の引き直しはこちらを優先する */
+        const val RESULT_LOC = "rom_loc"
         const val RESULT_FILTER = "filter" // 選んだときに効いていた絞り込み（一覧の画面が復元に使う）
         const val RESULT_STATE = "state_slot" // ステート写真から起動するときのスロット番号（無ければ -1）
         /** パネルのクイック設定のプラットフォーム出し分け（一覧側 MainActivity の PANEL_GBA_ONLY と同じ集合の複製） */

@@ -360,6 +360,8 @@ static unsigned compDaisyKeys(unsigned raw);
 static void compDaisyFrameNote(void);
 static void compDaisyReset(void);
 static void companionGameFrame(void);
+static void compCoreHeldEnter(void);
+static void compCoreHeldLeave(void);
 /* gbextra.c（起動時のボタンで色・SGB の色を覚える・液晶の残像・色の種類） */
 static void gbxFrame(unsigned rawKeys);
 static unsigned gbxKeys(unsigned k);
@@ -2417,7 +2419,13 @@ static void runOneFrame(bool keepAudio) {
 		latchFrameEnd();
 	}
 	compDaisyFrameNote(); /* PokeDaisy 型: 呼び出し安全判定のためのメインループ深さ記録 */
-	companionGameFrame(); /* GBADuo 型: game.lua の frame(view) を毎フレーム実行する */
+	/* 対戦セッション中は game.lua を走らせない。準備側（Kotlin）でもセッション中は
+	 * パックを読み込まないが、読み込み済みのままセッションへ入る経路が将来できても
+	 * 閉じられるよう、発火側でも止める（frame() からの書き込みが対戦中のメモリへ
+	 * 届くと同期ずれの原因になる） */
+	if (!rbActive && !netActive && !linkActive) {
+		companionGameFrame(); /* GBADuo 型: game.lua の frame(view) を毎フレーム実行する */
+	}
 	extrasFrame(true);
 	gbxFrame(raw);
 	drainAudio(keepAudio);
@@ -2688,6 +2696,7 @@ static void* emuMain(void* arg) {
 
 		int64_t workStart = nowNs();
 		pthread_mutex_lock(&coreLock);
+		compCoreHeldEnter(); /* このスレッドが coreLock を握っている印（companion.c の読み書きが取り直さないため） */
 		int64_t period = (int64_t) ((double) core->frameCycles(core) * 1e9 / (double) core->frequency(core));
 		int ff = atomic_load(&fastForward);
 		bool rw = atomic_load(&rewinding) && rewindInited;
@@ -2747,6 +2756,7 @@ static void* emuMain(void* arg) {
 		if (rewindInited && !rw && (++rewindTick & 1) == 0) {
 			mCoreRewindAppend(&rewindCtx, core);
 		}
+		compCoreHeldLeave();
 		pthread_mutex_unlock(&coreLock);
 		int64_t workNs = nowNs() - workStart;
 		perfHintReport(hsFrame(workNs)); /* 重かった場面に入ったら、遅れる前に CPU を上げてもらう */

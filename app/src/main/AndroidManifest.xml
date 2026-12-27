@@ -117,7 +117,7 @@
             android:name=".EmulatorActivity"
             android:exported="false"
             android:theme="@style/Theme.MGBA.Game"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
             android:screenOrientation="fullUser"
             android:resizeableActivity="true"
             android:supportsPictureInPicture="true" />
@@ -127,7 +127,7 @@
             android:process=":devcore"
             android:exported="false"
             android:theme="@style/Theme.MGBA.Game"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
             android:screenOrientation="fullUser"
             android:resizeableActivity="true"
             android:supportsPictureInPicture="true" />

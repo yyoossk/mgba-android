@@ -935,6 +935,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
         store.markPlayed(romName)
         runningRomName = romName // セーブをメモリに持った印（プロファイル切り替えの歯止め）
+        syncRunningRecord(applicationContext) // 棚（別プロセス）の歯止め用に、控えへも反映する
         RecentGamesWidget.refresh(applicationContext) // ホーム画面ウィジェットの「最近遊んだ」を並び直す
         LastGameTileService.requestRefresh(applicationContext) // クイック設定タイルの「最後に遊んだ」も読み直させる
         handler.post(ptFlusher) // プレイ時間の定期保存（30 秒ごと。止めは onDestroy）
@@ -1453,6 +1454,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             syncExternalScreen() // 外部ディスプレイ設定の変更も、その場で合わせる（起動時と同じく外部が先：開始・停止が先に決まれば、パネル側の合わせ直しがその結果を見て画面を選べる）
             syncPanelScreen() // 2 つ目の画面のパネルも、設定の変更（入・切・出す画面・項目）に合わせる
             companionStartFor(rom, romName) // 下画面コンパニオンの準備（ファイルがあるゲームだけ）
+            // 設定から戻ったときは、読み込み済みのパックの書き込み許可もその場で合わせ直す
+            // （コンパニオン表示を開いていないと定期処理が回らず、許可の取り消しが frame() へ届かないため）
+            companionPack?.let { refreshPackGameWrite(it) }
             checkSettingsChanged()
             NativeLib.loadCheats(store.cheatLoadPath(romName))
             if (bgPlaying) {
@@ -1634,6 +1638,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             NativeLib.setActivity(null)
             loaded = false
             if (runningRomName == romName) runningRomName = null
+            syncRunningRecord(applicationContext) // 棚（別プロセス）の歯止め用に、控えへも反映する
         }
         relaunchIntent?.let { next ->
             relaunchIntent = null
@@ -1974,6 +1979,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private fun companionStartFor(romFile: java.io.File, name: String) {
         if (!DualScreen.hasSecondScreen(this)) return
         if (linkRoms.isNotEmpty()) return
+        // 対戦セッション（ロールバック／ネット対戦）でもコンパニオンは準備しない
+        // （複数ROMリンクと同じ作法）。パックの game.lua の frame() からの書き込みが
+        // 対戦中のメモリへ届くと、相手との同期ずれの原因になるため
+        if (netPlan != null) return
         // 下画面パネルがオフのときは表示先が無いので、準備自体を走らせない
         // （準備だけ走ると、閉じる項目も出ないまま第2コアと Lua が動き続ける）
         if (!config.bool("secondScreenPanel", true)) return
@@ -2690,6 +2699,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 autoStateTick()
                 if (every(60, 40)) checkVolumeZero()
                 if (every(60, 15)) retryPendingBtNotices()
+                // パックの書き込み許可の合わせ直しはコンパニオン表示の定期処理だけに頼らない
+                // （表示を閉じたまま許可を取り消しても、frame() の書き込みが止まるように）
+                if (every(60, 55)) companionPack?.let { refreshPackGameWrite(it) }
                 if (every(30, 25)) reportGcCount()
                 if (every(10, 3) && tickZoid) showZoidAction()
                 if (every(60, 20)) checkSaveTypeChange()
@@ -4979,6 +4991,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                             // 大きなROM判定・コンパニオンの判定と開始が、前のゲームのファイルで動く）
                             rom = f
                             runningRomName = romName // コアがメモリに持っているセーブも、新しいゲームのものになった
+                            syncRunningRecord(applicationContext) // 棚（別プロセス）の歯止め用に、控えへも反映する
                             NativeLib.loadCheats(store.cheatLoadPath(romName))
                             // センサー・画面の向き・カメラ・設定を、新しいゲームに合わせて準備し直す
                             reSetupForSwappedGame(f)
@@ -6911,6 +6924,46 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         /** 今このプロセスで動いているゲーム（電池セーブをメモリに持っている間）。
          *  セーブのプロファイル切り替えなど、本体のセーブファイルを触る操作を止めるための印 */
         @Volatile var runningRomName: String? = null
+
+        /** 実行中の印の、プロセスをまたぐ控えのファイル名（cacheDir の中）。
+         *  棚（:cart3d プロセス）からはプロセス内変数の runningRomName が見えないため、
+         *  印が変わるたびに控えへ書き出し、読み手は書いたプロセスの生存で判定する
+         *  （Updater の裏ダウンロード控えと同じ作法） */
+        const val RUNNING_RECORD_NAME = "game_running.json"
+
+        /** 実行中の印の現在値を控えへ反映する（ゲームの開始・差し替え・終了の各箇所から呼ぶ）。
+         *  実行中でなくなったら、自分の書いた控えだけを消す（他プロセスの分は残す） */
+        fun syncRunningRecord(c: Context) {
+            val name = runningRomName
+            runCatching {
+                val f = File(c.cacheDir, RUNNING_RECORD_NAME)
+                if (name != null) {
+                    val text = org.json.JSONObject()
+                        .put("pid", android.os.Process.myPid())
+                        .put("name", name)
+                        .put("at", System.currentTimeMillis())
+                        .toString()
+                    val tmp = File(c.cacheDir, RUNNING_RECORD_NAME + ".tmp")
+                    tmp.writeText(text)
+                    tmp.renameTo(f)
+                } else if (f.exists()) {
+                    val pid = runCatching { org.json.JSONObject(f.readText()).optInt("pid", -1) }.getOrDefault(-1)
+                    if (pid == android.os.Process.myPid()) f.delete()
+                }
+            }
+        }
+
+        /** どのプロセスで動いているかに関わらず、ゲームが実行中か。
+         *  自分のプロセスの印が正で、無ければ控えを読む（書いたプロセスが生きていれば実行中） */
+        fun anyGameRunning(c: Context): Boolean {
+            if (runningRomName != null) return true
+            val f = File(c.cacheDir, RUNNING_RECORD_NAME)
+            if (!f.exists()) return false
+            return runCatching {
+                val pid = org.json.JSONObject(f.readText()).optInt("pid", -1)
+                pid > 0 && pid != android.os.Process.myPid() && File("/proc", pid.toString()).exists()
+            }.getOrDefault(false)
+        }
 
         const val EXTRA_BOOT_BIOS = "bootBios"
         const val EXTRA_FORCE_CORE = "forceCore"   // 第29弾：この版（dev・stable）で起動する

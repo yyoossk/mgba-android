@@ -3672,23 +3672,44 @@ static void compSetError(const char* fmt, ...) {
 	LOGI("コンパニオンパック: %s", compPackError);
 }
 
+/* ---------- coreLock を握っているスレッドの印 ----------
+ * エミュレーションスレッドはフレーム実行の間ずっと coreLock を握っている
+ * （mgba_jni.c のメインループが、握る直後と離す直前に compCoreHeldEnter/Leave を呼ぶ）。
+ * coreLock は再帰不可なので、握っているスレッドが取り直すとその場で止まってしまう。
+ * デイジーの操作スコープ（compDaisyActionHeld）と同じ考え方で、握っている間は
+ * 取り直さないための印と、読み書き・門番が使う付け外しを用意する。
+ * game.lua の frame() はフレーム実行の中（＝握ったまま）で呼ばれるため、
+ * その経路の読み書きは全てこちらを通す */
+static __thread int compCoreHeld = 0;
+
+static void compCoreHeldEnter(void) { compCoreHeld++; }
+static void compCoreHeldLeave(void) { if (compCoreHeld > 0) compCoreHeld--; }
+
+static void compLockCore(void) {
+	if (!compCoreHeld) pthread_mutex_lock(&coreLock);
+}
+
+static void compUnlockCore(void) {
+	if (!compCoreHeld) pthread_mutex_unlock(&coreLock);
+}
+
 /* ---------- 本体コアへの読み書き（coreLock の中だけ） ---------- */
 static uint32_t compLiveRead(uint32_t addr, int size) {
 	uint32_t v = 0;
-	pthread_mutex_lock(&coreLock);
+	compLockCore();
 	if (core) v = compRead(core, addr, size);
-	pthread_mutex_unlock(&coreLock);
+	compUnlockCore();
 	return v;
 }
 
 static void compLiveReadBytes(uint32_t addr, uint8_t* out, size_t n) {
-	pthread_mutex_lock(&coreLock);
+	compLockCore();
 	if (core) {
 		for (size_t i = 0; i < n; ++i) out[i] = (uint8_t) core->rawRead8(core, addr + (uint32_t) i, -1);
 	} else {
 		memset(out, 0, n);
 	}
-	pthread_mutex_unlock(&coreLock);
+	compUnlockCore();
 }
 
 /* ---------- PokeDaisy 型: 本体コアのメモリの一括読み（読み取り専用） ----------
@@ -3999,9 +4020,9 @@ static const char* compWriteGate(uint32_t addr, size_t n) {
 		if (n == 0 || n > 64) return "at most 64 bytes per write";
 		if (compFrameWriteBytes + (int) n > COMP_GAME_FRAME_WRITE_MAX) return "at most 256 bytes per frame";
 		bool gba = true;
-		pthread_mutex_lock(&coreLock);
+		compLockCore();
 		if (core) gba = core->platform(core) == mPLATFORM_GBA;
-		pthread_mutex_unlock(&coreLock);
+		compUnlockCore();
 		if (!compWriteRegion(addr, n, gba)) return "only RAM can be written";
 		return NULL;
 	}
@@ -4010,15 +4031,15 @@ static const char* compWriteGate(uint32_t addr, size_t n) {
 	if (n == 0 || n > 64) return "at most 64 bytes per write";
 	if (compWriteBytes + (int) n > 256) return "at most 256 bytes per tap";
 	bool gba = true;
-	pthread_mutex_lock(&coreLock);
+	compLockCore();
 	if (core) gba = core->platform(core) == mPLATFORM_GBA;
-	pthread_mutex_unlock(&coreLock);
+	compUnlockCore();
 	if (!compWriteRegion(addr, n, gba)) return "only RAM can be written";
 	return NULL;
 }
 
 static void compLiveWrite(uint32_t addr, const uint8_t* data, size_t n, int size) {
-	pthread_mutex_lock(&coreLock);
+	compLockCore();
 	if (core) {
 		if (size == 1 && n == 1) {
 			core->busWrite8(core, addr, data[0]);
@@ -4030,7 +4051,7 @@ static void compLiveWrite(uint32_t addr, const uint8_t* data, size_t n, int size
 			for (size_t i = 0; i < n; ++i) core->busWrite8(core, addr + (uint32_t) i, data[i]);
 		}
 	}
-	pthread_mutex_unlock(&coreLock);
+	compUnlockCore();
 	/* frame() からの書き込みは毎フレーム起こり得るため、記録はフレームの最初だけ（原本と同じ） */
 	if (compInFrame) {
 		if (compFrameWriteLogged) return;
@@ -5079,12 +5100,14 @@ static void companionGameFrame(void) {
 	}
 	uint32_t frameCount = 0;
 	unsigned w = 0, h = 0;
-	pthread_mutex_lock(&coreLock);
+	/* 呼び出し元（runOneFrame）はエミュレーションスレッドが coreLock を握ったままの
+	 * 区間なので、ここで取り直すと止まる。握っている間はそのまま読む */
+	compLockCore();
 	if (core) {
 		frameCount = core->frameCounter(core);
 		CORE_VIDEO_SIZE(core, &w, &h);
 	}
-	pthread_mutex_unlock(&coreLock);
+	compUnlockCore();
 	lua_getglobal(L, "frame");
 	if (!lua_isfunction(L, -1)) {
 		lua_pop(L, 1);

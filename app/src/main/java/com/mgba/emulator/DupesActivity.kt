@@ -321,8 +321,11 @@ class DupesActivity : AppCompatActivity() {
 
     private fun onItemTap(item: Row.Item) {
         // 結果を持ってライブラリへ戻る。個別メニューは MainActivity が今の状態を読み直して開く
-        // （この画面の結果が古くても、消すなどの操作はそちらで今のファイルに対して行われる）
-        setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_ROM, item.entry.name))
+        // （この画面の結果が古くても、消すなどの操作はそちらで今のファイルに対して行われる）。
+        // 名前だけでなく場所（loc）も一緒に返す。名前だけでは、別フォルダにある同名の
+        // 実体を取り違えて、選んだのとは別の実体に起動・削除などの操作が効いてしまう
+        setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_ROM, item.entry.name)
+            .putExtra(RESULT_LOC, RomStore.locatorOf(item.entry)))
         finish()
     }
 
@@ -393,6 +396,8 @@ class DupesActivity : AppCompatActivity() {
 
     companion object {
         const val RESULT_ROM = "dupesRom"
+        /** RESULT_ROM の実体の場所（RomStore.locatorOf）。受け口の引き直しはこちらを優先する */
+        const val RESULT_LOC = "dupesRomLoc"
         private const val PREFS = "dupe_scan"
         private const val KEY_HASHES = "hashes"
     }

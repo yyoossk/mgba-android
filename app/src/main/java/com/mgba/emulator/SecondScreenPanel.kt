@@ -626,6 +626,22 @@ private class PanelPresentation(
         resetDimTimer()
     }
 
+    /**
+     * 戻る／ESC キーでは閉じない。この窓は通常キー受け取り不可だが、パックの
+     * 入力欄にフォーカスがある間だけキー受け取りに戻るため、入力欄でも IME
+     * でも消費されなかった戻る／ESC が Dialog の既定動作（onBackPressed →
+     * 自分を閉じる）に届く経路がある。閉じられると外側（SecondScreenPanel）
+     * は閉じられた実体を指したままになり出し直す経路が無く、表示が無くなった
+     * 印も立たないためコンパニオン機構も表示先なしで動き続ける。このパネルを
+     * 閉じるのは外側の判断だけとし、ここでは何もしない（プログラムからの
+     * dismiss には影響しない。入力欄が消費したキーはここへ届かないため、
+     * パック入力の動きも変わらない。一覧側パネルと同じ手当て）
+     */
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        // 何もしない（上のコメント参照）
+    }
+
     override fun onStop() {
         runCatching { context.unregisterReceiver(battReceiver) }
         handler.removeCallbacks(ticker)

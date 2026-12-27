@@ -704,12 +704,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val importBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) io.execute {
-            val r = SaveBackup.import(this, uri)
-            runOnUiThread {
-                // 途中までしか戻らなかったときは、その旨の文にする（成功と取り違えないように）
-                Toast.makeText(this, SaveBackup.importMessage(this, r), Toast.LENGTH_LONG).show()
-                refresh()
+        if (uri != null) {
+            // ファイルを選んでいる間にゲームが始まっていたら戻さない（選ぶ前の確認と同じ歯止め。
+            // 実行中のゲームは電池セーブをメモリに持ち、終わるときに書き戻すため、
+            // その間に戻すと戻した分が黙って上書きされる）
+            if (EmulatorActivity.anyGameRunning(applicationContext)) {
+                Toast.makeText(this, R.string.asb_running, Toast.LENGTH_LONG).show()
+            } else io.execute {
+                val r = SaveBackup.import(this, uri)
+                runOnUiThread {
+                    // 途中までしか戻らなかったときは、その旨の文にする（成功と取り違えないように）
+                    Toast.makeText(this, SaveBackup.importMessage(this, r), Toast.LENGTH_LONG).show()
+                    refresh()
+                }
             }
         }
     }
@@ -2146,7 +2153,14 @@ class MainActivity : AppCompatActivity() {
     private fun showBackupImport() {
         PadDialog(this).setTitle(R.string.menu_backup_import)
             .setMessage(R.string.backup_import_help)
-            .setPositiveButton(android.R.string.ok) { _, _ -> importBackup.launch(arrayOf("application/zip", "application/octet-stream")) }
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                // ゲームの実行中は戻さない（セーブデータ全体の復元と同じ歯止め）
+                if (EmulatorActivity.anyGameRunning(applicationContext)) {
+                    Toast.makeText(this, R.string.asb_running, Toast.LENGTH_LONG).show()
+                } else {
+                    importBackup.launch(arrayOf("application/zip", "application/octet-stream"))
+                }
+            }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
@@ -2520,7 +2534,16 @@ class MainActivity : AppCompatActivity() {
             return@registerForActivityResult
         }
         cart3dFails = 0
-        val entry = data.getStringExtra(CartMenuActivity.RESULT_ROM)?.let { n -> store.listRoms().firstOrNull { it.name == n } }
+        // 本人の引き直しも相手側（下の ACTION_LINK）と同じく、実体の場所（loc）が
+        // 付いてきたらそちらを優先する。名前だけでは、別フォルダにある同名の実体を
+        // 取り違えて、選んだのとは別の実体でゲームが始まってしまう
+        // （loc が無い・合わないときだけ名前で引く）
+        val entry = data.getStringExtra(CartMenuActivity.RESULT_ROM)?.let { n ->
+            val loc = data.getStringExtra(CartMenuActivity.RESULT_LOC)
+            val roms = store.listRoms()
+            (if (!loc.isNullOrEmpty()) roms.firstOrNull { RomStore.locatorOf(it) == loc } else null)
+                ?: roms.firstOrNull { it.name == n }
+        }
         // 棚は開くたびに作り直されるので、そのままでは絞り込みも位置も「すべて・先頭」に
         // 戻ってしまう。選んだときに効いていた絞り込み（結果に付いてくる）を覚えておき、
         // 次に棚を開くとき（遊び終わって戻ったとき等）に渡して、元の場所に戻す。
@@ -2591,7 +2614,13 @@ class MainActivity : AppCompatActivity() {
      *  （探した時点の結果ではなく、今あるファイルに対して操作するため） */
     private val dupes = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val name = r.data?.getStringExtra(DupesActivity.RESULT_ROM) ?: return@registerForActivityResult
-        val entry = store.listRoms().firstOrNull { it.name == name }
+        // 実体の引き直しは、場所（loc）が付いてきたらそちらを優先する。名前だけでは、
+        // 別フォルダにある同名の実体を取り違えて、選んだのとは別の実体に操作が効いてしまう
+        // （loc が無い・合わないときだけ名前で引く。通信の相手側の引き直しと同じ形）
+        val loc = r.data?.getStringExtra(DupesActivity.RESULT_LOC)
+        val roms = store.listRoms()
+        val entry = (if (!loc.isNullOrEmpty()) roms.firstOrNull { RomStore.locatorOf(it) == loc } else null)
+            ?: roms.firstOrNull { it.name == name }
         if (entry == null) {
             Toast.makeText(this, getString(R.string.shortcut_missing, name), Toast.LENGTH_LONG).show()
         } else showRomMenu(entry, SettingsActivity.ORIGIN_LIST)
