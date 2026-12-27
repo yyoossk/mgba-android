@@ -3574,6 +3574,13 @@ JNIEXPORT jintArray JNICALL JNI_FN(companionMapFrame)(JNIEnv* env, jclass clazz,
 #define COMP_TILEMAP_MAX_DIM 512
 
 static lua_State* compL = NULL;
+/* 本体スクリプトの Lua 状態（compL）の相互排除。読み込みは裏スレッド、降ろしは
+ * メインスレッドから呼ばれ、守りが無いと実行中の状態への lua_close や二重閉じに
+ * なり得るため、compL を触る入口は全てこのロックで直列化する（game.lua 側の
+ * compGameLock と同じ作法）。compPackUnloadLocked は内側で compGameLock を取る
+ * ため、取得順序は「パック用 → game 用」で統一する。逆順の取得は無い
+ * （フレーム側は compGameLock の trylock だけを取り、パック用は取らない） */
+static pthread_mutex_t compPackLock = PTHREAD_MUTEX_INITIALIZER;
 static char compPackDir[1024];
 static char compPackError[512];
 static size_t compLuaMemUsed = 0;
@@ -5014,6 +5021,9 @@ static void compGameUnloadLocked(void) {
 	pthread_mutex_unlock(&compGameLock);
 }
 
+/* 本体スクリプトの後始末。compPackLock を取った側から呼ばれる前提
+ * （game.lua 側の Locked の作法と同じ）。内側で compGameLock を取るため、
+ * 取得順序は「パック用 → game 用」になる */
 static void compPackUnloadLocked(void) {
 	compGameUnloadLocked();
 	if (compL) {
@@ -5156,6 +5166,9 @@ JNIEXPORT jboolean JNICALL JNI_FN(companionPackLoad)(JNIEnv* env, jclass clazz, 
 	char* gameScript = dupString(env, jGameScript);
 	char* code = dupString(env, jCode);
 	char* variant = dupString(env, jVariant);
+	/* 初期実行（最大 250ms）の間もロックを握り、降ろし側はその終了を待ってから
+	 * 閉じる。取得順序は「パック用 → coreLock」で、逆順は無い */
+	pthread_mutex_lock(&compPackLock);
 	compPackUnloadLocked();
 	compPackError[0] = 0;
 	/* 大きな ROM（32MiB 超）ではパックを読み込まない */
@@ -5168,6 +5181,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(companionPackLoad)(JNIEnv* env, jclass clazz, 
 		free(gameScript);
 		free(code);
 		free(variant);
+		pthread_mutex_unlock(&compPackLock);
 		return JNI_FALSE;
 	}
 	bool ok = false;
@@ -5209,6 +5223,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(companionPackLoad)(JNIEnv* env, jclass clazz, 
 	free(gameScript);
 	free(code);
 	free(variant);
+	pthread_mutex_unlock(&compPackLock);
 	return ok;
 }
 
@@ -5222,7 +5237,9 @@ JNIEXPORT void JNICALL JNI_FN(companionPackSetGameWrite)(JNIEnv* env, jclass cla
 JNIEXPORT void JNICALL JNI_FN(companionPackUnload)(JNIEnv* env, jclass clazz) {
 	(void) env;
 	(void) clazz;
+	pthread_mutex_lock(&compPackLock);
 	compPackUnloadLocked();
+	pthread_mutex_unlock(&compPackLock);
 }
 
 JNIEXPORT jstring JNICALL JNI_FN(companionPackLastError)(JNIEnv* env, jclass clazz) {
@@ -5233,30 +5250,35 @@ JNIEXPORT jstring JNICALL JNI_FN(companionPackLastError)(JNIEnv* env, jclass cla
 /* probe(): パックがこの ROM に対応しない理由を返す。対応する（か probe が無い）なら null */
 JNIEXPORT jstring JNICALL JNI_FN(companionPackProbe)(JNIEnv* env, jclass clazz) {
 	(void) clazz;
-	if (!compL) return NULL;
+	pthread_mutex_lock(&compPackLock);
+	if (!compL) { pthread_mutex_unlock(&compPackLock); return NULL; }
 	lua_State* L = compL;
 	lua_getglobal(L, "probe");
-	if (!lua_isfunction(L, -1)) { lua_pop(L, 1); return NULL; }
+	if (!lua_isfunction(L, -1)) { lua_pop(L, 1); pthread_mutex_unlock(&compPackLock); return NULL; }
 	compLuaArm(COMP_LUA_BUDGET_UPDATE, COMP_LUA_MS_UPDATE);
 	if (lua_pcall(L, 0, 1, 0) != LUA_OK) {
 		const char* msg = lua_tostring(L, -1);
 		compSetError("probe failed: %s", msg ? msg : "?");
 		lua_pop(L, 1);
 		compLuaDisarm();
-		return (*env)->NewStringUTF(env, compPackError);
+		jstring err = (*env)->NewStringUTF(env, compPackError);
+		pthread_mutex_unlock(&compPackLock);
+		return err;
 	}
 	compLuaDisarm();
-	if (lua_isnil(L, -1) || lua_isboolean(L, -1)) { lua_pop(L, 1); return NULL; }
+	if (lua_isnil(L, -1) || lua_isboolean(L, -1)) { lua_pop(L, 1); pthread_mutex_unlock(&compPackLock); return NULL; }
 	const char* s = lua_tostring(L, -1);
 	jstring out = (*env)->NewStringUTF(env, s ? s : "");
 	lua_pop(L, 1);
+	pthread_mutex_unlock(&compPackLock);
 	return out;
 }
 
 /* ui の状態をスクリプトへ渡す（原本の setScriptUi と同じ形） */
 JNIEXPORT void JNICALL JNI_FN(companionPackSetUi)(JNIEnv* env, jclass clazz, jobjectArray jKeys, jobjectArray jValues) {
 	(void) clazz;
-	if (!compL || !jKeys || !jValues) return;
+	pthread_mutex_lock(&compPackLock);
+	if (!compL || !jKeys || !jValues) { pthread_mutex_unlock(&compPackLock); return; }
 	lua_State* L = compL;
 	lua_newtable(L);
 	jsize n = (*env)->GetArrayLength(env, jKeys);
@@ -5290,16 +5312,18 @@ JNIEXPORT void JNICALL JNI_FN(companionPackSetUi)(JNIEnv* env, jclass clazz, job
 		if (jk) (*env)->ReleaseStringUTFChars(env, jk, key);
 	}
 	lua_setfield(L, LUA_REGISTRYINDEX, "companion.ui");
+	pthread_mutex_unlock(&compPackLock);
 }
 
 /* update(ui) を呼び、結果を JSON で返す。失敗したら null（理由は companionPackLastError） */
 JNIEXPORT jstring JNICALL JNI_FN(companionPackUpdate)(JNIEnv* env, jclass clazz) {
 	(void) clazz;
-	if (!compL) return NULL;
+	pthread_mutex_lock(&compPackLock);
+	if (!compL) { pthread_mutex_unlock(&compPackLock); return NULL; }
 	lua_State* L = compL;
 	compPackError[0] = 0;
 	lua_getglobal(L, "update");
-	if (!lua_isfunction(L, -1)) { lua_pop(L, 1); compSetError("update is not defined"); return NULL; }
+	if (!lua_isfunction(L, -1)) { lua_pop(L, 1); compSetError("update is not defined"); pthread_mutex_unlock(&compPackLock); return NULL; }
 	lua_getfield(L, LUA_REGISTRYINDEX, "companion.ui");
 	compInAction = false;
 	compMayWrite = false;
@@ -5309,10 +5333,11 @@ JNIEXPORT jstring JNICALL JNI_FN(companionPackUpdate)(JNIEnv* env, jclass clazz)
 		compSetError("update failed: %s", msg ? msg : "?");
 		lua_pop(L, 1);
 		compLuaDisarm();
+		pthread_mutex_unlock(&compPackLock);
 		return NULL;
 	}
 	compLuaDisarm();
-	if (!lua_istable(L, -1)) { lua_pop(L, 1); compSetError("update did not return a table"); return NULL; }
+	if (!lua_istable(L, -1)) { lua_pop(L, 1); compSetError("update did not return a table"); pthread_mutex_unlock(&compPackLock); return NULL; }
 	/* 走査中に相対位置がずれないよう、結果の位置を先に確定させる */
 	int resultIdx = lua_gettop(L);
 	CompJsonBuf b;
@@ -5321,13 +5346,15 @@ JNIEXPORT jstring JNICALL JNI_FN(companionPackUpdate)(JNIEnv* env, jclass clazz)
 	jstring out = (*env)->NewStringUTF(env, (!b.oom && b.buf) ? b.buf : "{}");
 	compJsonBufFree(&b);
 	lua_settop(L, resultIdx - 1);
+	pthread_mutex_unlock(&compPackLock);
 	return out;
 }
 
 /* actions.<name>(args...) を呼ぶ。引数は JSON 配列。結果を JSON で返す */
 JNIEXPORT jstring JNICALL JNI_FN(companionPackCall)(JNIEnv* env, jclass clazz, jstring jName, jstring jArgsJson, jboolean jMayWrite) {
 	(void) clazz;
-	if (!compL) return NULL;
+	pthread_mutex_lock(&compPackLock);
+	if (!compL) { pthread_mutex_unlock(&compPackLock); return NULL; }
 	char* name = dupString(env, jName);
 	char* argsJson = dupString(env, jArgsJson);
 	lua_State* L = compL;
@@ -5339,6 +5366,7 @@ JNIEXPORT jstring JNICALL JNI_FN(companionPackCall)(JNIEnv* env, jclass clazz, j
 		compSetError("actions is not defined");
 		free(name);
 		free(argsJson);
+		pthread_mutex_unlock(&compPackLock);
 		return NULL;
 	}
 	lua_getfield(L, -1, name ? name : "");
@@ -5348,6 +5376,7 @@ JNIEXPORT jstring JNICALL JNI_FN(companionPackCall)(JNIEnv* env, jclass clazz, j
 		compSetError("action not found: %s", name ? name : "?");
 		free(name);
 		free(argsJson);
+		pthread_mutex_unlock(&compPackLock);
 		return NULL;
 	}
 	int nargs = 0;
@@ -5363,6 +5392,7 @@ JNIEXPORT jstring JNICALL JNI_FN(companionPackCall)(JNIEnv* env, jclass clazz, j
 			compSetError("bad action arguments");
 			free(name);
 			free(argsJson);
+			pthread_mutex_unlock(&compPackLock);
 			return NULL;
 		}
 	}
@@ -5380,6 +5410,7 @@ JNIEXPORT jstring JNICALL JNI_FN(companionPackCall)(JNIEnv* env, jclass clazz, j
 		lua_pop(L, 1);
 		free(name);
 		free(argsJson);
+		pthread_mutex_unlock(&compPackLock);
 		return NULL;
 	}
 	if (lua_istable(L, -1)) {
@@ -5396,6 +5427,7 @@ JNIEXPORT jstring JNICALL JNI_FN(companionPackCall)(JNIEnv* env, jclass clazz, j
 	}
 	free(name);
 	free(argsJson);
+	pthread_mutex_unlock(&compPackLock);
 	return result;
 }
 

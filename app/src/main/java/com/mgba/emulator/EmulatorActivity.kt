@@ -5573,6 +5573,12 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     /** 互換性モード（ゲームのメニューから）。入れる・切ると、ゲームを起動し直す */
     private fun toggleCompatMode() {
+        // 切り替えは画面を作り直すため、セッション中は checkSettingsChanged と同じく知らせを出して受け付けない
+        // （このまま起動し直すと自分の側だけが最初からになり、対戦・リンクがその時点で成立しなくなる）
+        if (linked || netMode >= 0) {
+            Toast.makeText(this, R.string.settings_need_restart_link, Toast.LENGTH_LONG).show()
+            return
+        }
         val on = config.game.getString("compatMode", "") != "1"
         config.game.edit().putString("compatMode", if (on) "1" else "").apply()
         Toast.makeText(this, if (on) R.string.compat_mode_on else R.string.compat_mode_off, Toast.LENGTH_LONG).show()

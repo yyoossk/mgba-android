@@ -769,6 +769,11 @@ class LibraryPanelContent(
     }
     private var pageHolder: FrameLayout? = null
     private var shownPage = -1
+    /** 更新ボードの進み具合表示の参照（%だけの変化ではページ全体を作り直さず、その場で書き換えるために保持する） */
+    private var updatePctText: TextView? = null
+    private var updatePctBar: android.widget.ProgressBar? = null
+    /** 更新ボードを作ったときの状態の種類（%を除く全項目の写し。%だけ変わったかの照合に使う） */
+    private var updateBuiltKind: String? = null
     /** ページが切り替わったときの知らせ（窓のキー受け取りの切り替えに使う。表示側が入れる） */
     var onPageShown: ((Int) -> Unit)? = null
     /** 画像の控え（パス → 更新時刻と読み込み済み画像）。作り直すたびの読み直しを避ける */
@@ -998,6 +1003,11 @@ class LibraryPanelContent(
         }
         val holder = pageHolder ?: return
         onPageShown?.invoke(p)
+        // 更新ボード表示中に進み具合（%）だけが変わった場合は、ページ全体を
+        // 作り直さず、%の文言とバーだけをその場で書き換えて終える。全体を
+        // 作り直すと、ボタンを押している間にビューが差し替わってタップが
+        // 落ちる（上の画面の帯 refreshUpdateBar と同じ作法）
+        if (p == 2 && shownPage == 2 && refreshUpdatePctInPlace()) return
         // 同じページの作り直しでは、いま見ている位置を引き継ぐ（ゲーム中のパネルと同じ）
         val keepY = if (p == shownPage) (holder.getChildAt(0) as? ScrollView)?.scrollY ?: 0 else 0
         holder.removeAllViews()
@@ -1303,8 +1313,33 @@ class LibraryPanelContent(
 
     // ---------- アップデートボード ----------
 
+    /** 更新の状態の種類（%を除く全項目）。%だけが変わったかの照合に使う */
+    private fun updateStateKind(st: LibraryUpdateState): String =
+        "${st.lastAt}|${st.lastResult}|${st.lastNumber}|${st.lastError}|${st.bgActive}"
+
+    /**
+     * 表示中の更新ボードの進み具合（%）だけをその場で書き換える。状態の種類
+     * （ダウンロード中かどうか・前回の確認の結果など）が作ったときと同じで、
+     * 変わったのが%だけのときに限り true を返す。それ以外は false を返し、
+     * 呼び出し側（showPage）が従来どおりページ全体を作り直す
+     */
+    private fun refreshUpdatePctInPlace(): Boolean {
+        val text = updatePctText ?: return false
+        val bar = updatePctBar ?: return false
+        val st = links.updateState()
+        if (!st.bgActive) return false
+        if (updateStateKind(st) != updateBuiltKind) return false
+        text.text = context.getString(R.string.update_downloading, st.bgPct)
+        bar.progress = st.bgPct
+        return true
+    }
+
     private fun updateView(): View {
         val st = links.updateState()
+        // %だけの変化でその場書き換えができるよう、作ったときの状態の種類を控える
+        updatePctText = null
+        updatePctBar = null
+        updateBuiltKind = updateStateKind(st)
         val scroll = ScrollView(context)
         val col = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -1347,15 +1382,18 @@ class LibraryPanelContent(
         }
         // 裏ダウンロード中は、ツールバーの帯と同じ状態（進み具合＋キャンセル）を出す
         if (st.bgActive) {
-            card.addView(TextView(context).apply {
+            val pctText = TextView(context).apply {
                 text = context.getString(R.string.update_downloading, st.bgPct)
                 setTextColor(colorText)
                 textSize = 13f
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(8) })
+            }
+            updatePctText = pctText // %だけの変化では、この表示だけをその場で書き換える
+            card.addView(pctText, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(8) })
             val bar = android.widget.ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
                 max = 100
                 progress = st.bgPct
             }
+            updatePctBar = bar
             card.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(4) })
             val cancel = Button(context)
             cancel.text = context.getString(android.R.string.cancel)
