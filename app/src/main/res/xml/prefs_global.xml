@@ -413,7 +413,7 @@
         <PreferenceCategory app:title="@string/pg_cat_41995">
             <SwitchPreferenceCompat app:key="raEnabled" app:title="@string/pg_raEnabled_title" app:summary="@string/pg_raEnabled_summary" app:defaultValue="false" />
             <EditTextPreference app:key="raUser" app:title="@string/pg_raUser_title" app:dependency="raEnabled" app:useSimpleSummaryProvider="true" />
-            <EditTextPreference app:key="raPassword" app:title="@string/pg_raPassword_title" app:dependency="raEnabled" />
+            <EditTextPreference app:key="raPassword" app:title="@string/pg_raPassword_title" app:dependency="raEnabled" app:persistent="false" />
             <SwitchPreferenceCompat app:key="raHardcore" app:title="@string/pg_raHardcore_title" app:dependency="raEnabled" app:summary="@string/pg_raHardcore_summary" app:defaultValue="false" />
             <Preference app:key="raLogout" app:title="@string/pg_raLogout_title" app:dependency="raEnabled" />
         </PreferenceCategory>

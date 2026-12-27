@@ -222,12 +222,12 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
         is JSONObject -> {
             when {
                 cond.has("all") -> {
-                    val a = cond.getJSONArray("all")
-                    (0 until a.length()).all { condition(a.get(it), ctx, index, data) }
+                    val a = cond.optJSONArray("all")
+                    a != null && (0 until a.length()).all { condition(a.get(it), ctx, index, data) }
                 }
                 cond.has("any") -> {
-                    val a = cond.getJSONArray("any")
-                    (0 until a.length()).any { condition(a.get(it), ctx, index, data) }
+                    val a = cond.optJSONArray("any")
+                    a != null && (0 until a.length()).any { condition(a.get(it), ctx, index, data) }
                 }
                 cond.has("not") -> !condition(cond.get("not"), ctx, index, data)
                 cond.has("path") -> {
@@ -718,11 +718,13 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
             val data = lastData
             when {
                 action.has("set") -> {
-                    val set = action.getJSONObject("set")
-                    val keys = set.keys()
-                    while (keys.hasNext()) {
-                        val k = keys.next()
-                        ui[k] = boundValue(set.get(k), ctx, itemIndex, data)
+                    val set = action.optJSONObject("set")
+                    if (set != null) {
+                        val keys = set.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next()
+                            ui[k] = boundValue(set.get(k), ctx, itemIndex, data)
+                        }
                     }
                 }
                 action.has("navigate") -> {

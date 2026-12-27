@@ -13,6 +13,8 @@
         <!-- 認証・接続情報は自動バックアップへ入れない（バックアップ側と同じ） -->
         <exclude domain="sharedpref" path="cloud_drive.xml" />
         <exclude domain="sharedpref" path="nas_credentials_secure.xml" />
+        <!-- RetroAchievements のパスワードとトークンも資格情報なので入れない -->
+        <exclude domain="sharedpref" path="ra_credentials.xml" />
     </cloud-backup>
     <device-transfer>
         <include domain="file" path="saves/" />
@@ -24,5 +26,7 @@
         <include domain="file" path="overrides.ini" />
         <include domain="sharedpref" path="." />
         <exclude domain="sharedpref" path="sync_metadata.xml" />
+        <!-- RetroAchievements のパスワードとトークンは機種変更でも持ち運ばない -->
+        <exclude domain="sharedpref" path="ra_credentials.xml" />
     </device-transfer>
 </data-extraction-rules>

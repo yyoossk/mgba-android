@@ -14,4 +14,7 @@
          サインインにはならず、NAS の暗号化した資格情報は鍵が端末ごとのため復号できない） -->
     <exclude domain="sharedpref" path="cloud_drive.xml" />
     <exclude domain="sharedpref" path="nas_credentials_secure.xml" />
+    <!-- RetroAchievements のパスワードとトークンも資格情報なので入れない
+         （全体設定とは別の保存場所 ra_credentials に分け、ファイル単位で外す） -->
+    <exclude domain="sharedpref" path="ra_credentials.xml" />
 </full-backup-content>

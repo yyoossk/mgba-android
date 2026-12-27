@@ -2056,21 +2056,28 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                 true
             }
         }
-        // RetroAchievements：パスワードは伏せ字。入れ直したら古いトークンは捨てる
+        // RetroAchievements：パスワードは伏せ字。入れ直したら古いトークンは捨てる。
+        // パスワードとトークンは全体設定（prefs_v2）ではなく専用の保存場所
+        // （GameConfig.raPrefs。自動バックアップから外すため）に持つので、
+        // この項目は永続化を切り（prefs_global.xml で persistent="false"）、
+        // 読み書きはこちらで行う。
         findPreference<androidx.preference.EditTextPreference>("raPassword")?.apply {
+            val ra = GameConfig.raPrefs(requireContext())
+            text = ra.getString("raPassword", "")
             setOnBindEditTextListener { it.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
             summaryProvider = androidx.preference.Preference.SummaryProvider<androidx.preference.EditTextPreference> { p ->
-                val prefs = p.sharedPreferences
                 when {
-                    !prefs?.getString("raToken", "").isNullOrEmpty() -> getString(R.string.ra_logged_in)
+                    !ra.getString("raToken", "").isNullOrEmpty() -> getString(R.string.ra_logged_in)
                     !p.text.isNullOrEmpty() -> "••••••"
                     else -> getString(R.string.ra_password_summary)
                 }
             }
-            setOnPreferenceChangeListener { p, _ -> p.sharedPreferences?.edit()?.remove("raToken")?.apply(); true }
+            setOnPreferenceChangeListener { _, v ->
+                ra.edit().putString("raPassword", v as? String ?: "").remove("raToken").apply(); true
+            }
         }
-        findPreference<androidx.preference.EditTextPreference>("raUser")?.setOnPreferenceChangeListener { p, _ ->
-            p.sharedPreferences?.edit()?.remove("raToken")?.apply(); true
+        findPreference<androidx.preference.EditTextPreference>("raUser")?.setOnPreferenceChangeListener { _, _ ->
+            GameConfig.raPrefs(requireContext()).edit().remove("raToken").apply(); true
         }
         // アプリの更新：いまの版を出し、押したらすぐ確かめる
         findPreference<Preference>("updateCheck")?.apply {
@@ -2078,8 +2085,9 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             setOnPreferenceClickListener { activity?.let { Updater.checkNow(it) }; true }
         }
         setUpdateStatusSummary() // 項目4：前回のチェックの日時と結果
-        findPreference<Preference>("raLogout")?.setOnPreferenceClickListener { p ->
-            p.sharedPreferences?.edit()?.remove("raToken")?.remove("raPassword")?.apply()
+        findPreference<Preference>("raLogout")?.setOnPreferenceClickListener {
+            GameConfig.raPrefs(requireContext()).edit().remove("raToken").remove("raPassword").apply()
+            findPreference<androidx.preference.EditTextPreference>("raPassword")?.text = ""
             Toast.makeText(requireContext(), R.string.ra_logged_out, Toast.LENGTH_SHORT).show()
             true
         }

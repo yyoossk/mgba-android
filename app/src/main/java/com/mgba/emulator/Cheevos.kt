@@ -25,7 +25,7 @@ class Cheevos(private val context: Context) {
         }
         NativeLib.raPollEvent()?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
         NativeLib.raTakeToken()?.let { token ->
-            GameConfig.globalPrefs(context).edit().putString("raToken", token).remove("raPassword").apply()
+            GameConfig.raPrefs(context).edit().putString("raToken", token).remove("raPassword").apply()
         }
         // 止まっている間は、届いた返事をここで処理してもらう
         val now = System.currentTimeMillis()

@@ -62,7 +62,7 @@ class CheatTransfer(val cheats: MutableList<Cheat>, val presets: List<Pair<Strin
 object CheatFile {
     fun load(file: File): MutableList<Cheat> {
         if (!file.exists()) return ArrayList()
-        return parse(file.readLines())
+        return runCatching { parse(file.readLines()) }.getOrElse { ArrayList() }
     }
 
     /** 行の集まりをチートの一覧にする（load の中身そのもの） */

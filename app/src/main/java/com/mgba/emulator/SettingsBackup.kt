@@ -24,8 +24,10 @@ import java.io.File
  * 対象外の保存場所：
  *   rom_crc    … ROM の CRC のキャッシュ（名前と大きさから自動で作り直せる）
  *   cart_labels … ラベルの一度きりの移行フラグだけ（設定ではない）
- * prefs_v2 の中でも RetroAchievements のパスワードとトークン（raPassword / raToken）は
- * 資格情報なので書き出さず、復元でも今の値を消さない。
+ * RetroAchievements のパスワードとトークン（raPassword / raToken）は資格情報なので
+ * 書き出さず、復元でも今の値を消さない。保存場所は全体設定（prefs_v2）とは別の
+ * 専用の保存場所（ra_credentials）で、そもそもバックアップの対象に含めない。
+ * 念のため、キー単位の除外も両方の保存場所について残してある。
  *
  * 形式：{ "format": "mgba-settings-backup", "version": 1, "app": パッケージ名,
  *        "appVersion": 版, "created": ミリ秒, "locales": 言語タグ（任意）,
@@ -46,7 +48,10 @@ object SettingsBackup {
     private val FIXED_STORES = listOf("prefs_v2", "library", "roms", "friends", "net", "cloud_drive", "nas_smb", "folder_sync", "sync_extra", "crashlog", "cheatdb")
 
     /** 書き出さず、復元でも今の値を残すキー（資格情報） */
-    private val EXCLUDED_KEYS = mapOf("prefs_v2" to setOf("raPassword", "raToken"))
+    private val EXCLUDED_KEYS = mapOf(
+        "prefs_v2" to setOf("raPassword", "raToken"),
+        GameConfig.RA_PREFS_NAME to setOf("raPassword", "raToken")
+    )
 
     /**
      * クラウド同期の保存場所で、書き出さず復元でも今の値を残すキー。

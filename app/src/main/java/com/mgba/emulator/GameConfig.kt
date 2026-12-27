@@ -435,8 +435,9 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         val raUser = global.getString("raUser", "")?.trim() ?: ""
         if (bool("raEnabled", false) && raUser.isNotEmpty()) {
             put("raUser", raUser)
-            put("raToken", global.getString("raToken", "") ?: "")
-            put("raPassword", global.getString("raPassword", "") ?: "")
+            val ra = raPrefs(context)
+            put("raToken", ra.getString("raToken", "") ?: "")
+            put("raPassword", ra.getString("raPassword", "") ?: "")
             put("raHardcore", if (bool("raHardcore", false)) "1" else "0")
         }
         return k.toTypedArray() to v.toTypedArray()
@@ -483,6 +484,29 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
 
         fun globalPrefs(context: Context): SharedPreferences =
             context.getSharedPreferences("prefs_v2", CoreSwitch.prefsMode())
+
+        /** RetroAchievements の資格情報（raPassword / raToken）の専用保存場所の名前。
+         *  全体設定（prefs_v2）とは分けるのは、Android の自動バックアップの規則が
+         *  キー単位で除外できずファイル単位のため（backup_rules.xml /
+         *  data_extraction_rules.xml でこのファイルを除外する）。 */
+        const val RA_PREFS_NAME = "ra_credentials"
+
+        /**
+         * RA の資格情報の保存場所。初回に、以前 prefs_v2 に入っていた値を移す
+         * （専用側に既にある値があればそちらを残す）。移したら旧側のキーは消す。
+         */
+        fun raPrefs(context: Context): SharedPreferences {
+            val ra = context.getSharedPreferences(RA_PREFS_NAME, CoreSwitch.prefsMode())
+            val global = globalPrefs(context)
+            if (global.contains("raPassword") || global.contains("raToken")) {
+                val e = ra.edit()
+                if (!ra.contains("raPassword")) global.getString("raPassword", null)?.let { e.putString("raPassword", it) }
+                if (!ra.contains("raToken")) global.getString("raToken", null)?.let { e.putString("raToken", it) }
+                e.apply()
+                global.edit().remove("raPassword").remove("raToken").apply()
+            }
+            return ra
+        }
 
         fun gamePrefsName(store: RomStore, romName: String) =
             "game_" + store.saveKey(romName).replace(Regex("[^A-Za-z0-9_\\-.]"), "_").take(80) + "_" +
