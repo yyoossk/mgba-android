@@ -277,11 +277,15 @@ class CompanionCss(cssText: String, private val landscape: Boolean) {
                 }.getOrNull()
             }
             if (s.startsWith("rgb")) {
-                val nums = Regex("[0-9.]+").findAll(s).map { it.value.toDouble() }.toList()
-                if (nums.size >= 3) {
-                    val a = if (nums.size >= 4) (nums[3] * 255).toInt() else 255
-                    return Color.argb(a, nums[0].toInt(), nums[1].toInt(), nums[2].toInt())
-                }
+                // 読めない断片（"1.2.3" や "." 等）で例外を投げず、色指定なしに倒す
+                // （# 分岐と同じ作法）
+                return runCatching {
+                    val nums = Regex("[0-9.]+").findAll(s).map { it.value.toDouble() }.toList()
+                    if (nums.size >= 3) {
+                        val a = if (nums.size >= 4) (nums[3] * 255).toInt() else 255
+                        Color.argb(a, nums[0].toInt(), nums[1].toInt(), nums[2].toInt())
+                    } else null
+                }.getOrNull()
             }
             return null
         }

@@ -956,7 +956,9 @@ static void extraAfterLoad(const char* romPath, char** patches, int patchCount) 
 	if (extra.dolphin[0] && core->platform(core) == mPLATFORM_GBA) {
 		dolphinStart(extra.dolphin);
 	}
-	if (extra.aheadFrames > 0) {
+	if (extra.aheadFrames > 0 && !rbActive && !netActive && !linkActive) {
+		/* 通信中は 2 本目のコアを作らない（自分の入力だけで先読みした絵が表示され、相手とずれるため。
+		 * 呼び出し側は rbActive を見ていないため、ここでも 3 種全てを確認する） */
 		int n = extra.aheadFrames > 4 ? 4 : extra.aheadFrames;
 		if (aheadStart(romPath, patches, patchCount, n)) {
 			runAhead = 0; /* 本体を戻すランアヘッドは使わない */
@@ -978,8 +980,11 @@ JNIEXPORT void JNICALL JNI_FN(setRunAhead)(JNIEnv* env, jclass clazz, jint frame
 	(void) clazz;
 	pthread_mutex_lock(&coreLock);
 	if (aheadCore) {
-		aheadFrames = frames < 1 ? 1 : frames > 4 ? 4 : frames;
-		aheadValid = false;
+		/* 通信中は書き換えない（本体方式の分岐と同じ作法。2 本目方式は rbActive も見る） */
+		if (!rbActive && !netActive && !linkActive) {
+			aheadFrames = frames < 1 ? 1 : frames > 4 ? 4 : frames;
+			aheadValid = false;
+		}
 	} else if (!linkActive && !netActive) {
 		runAhead = frames < 0 ? 0 : frames > 2 ? 2 : frames;
 	}

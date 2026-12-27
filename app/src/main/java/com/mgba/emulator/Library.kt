@@ -1174,7 +1174,7 @@ object BoxArt {
         var sample = 1
         while (o.outWidth > 0 && maxOf(o.outWidth, o.outHeight) / (sample * 2) >= 1024) sample *= 2
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
-            ?: runCatching { AvifDecode.decode(bytes) }.getOrNull() // AVIF・HEIC を読めない端末
+            ?: runCatching { AvifDecode.decodeBounded(bytes, 1024) }.getOrNull() // AVIF・HEIC を読めない端末（本体と同じ 1024 まで縮める）
     }.getOrNull()
 
     /** 読んだ画像を PNG で保存する（一時ファイルに書いてから入れ替える） */
@@ -1205,8 +1205,18 @@ object BoxArt {
         BitmapFactory.decodeFile(f.absolutePath, o)
         if (o.outWidth <= 0 || o.outHeight <= 0) {
             // この端末では読めない形式（AVIF など）のまま保存されていたら、アプリの中で読んで PNG に直す（v1.11.12）
-            val bmp = runCatching { AvifDecode.decode(f.readBytes()) }.getOrNull() ?: return null
-            runCatching { java.io.BufferedOutputStream(f.outputStream()).use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+            // 大きさの上限（他の取り込みと同じ 16MB）。超えるものは読まない
+            if (f.length() > MAX_PICKED_BYTES) return null
+            // 全解像度では読まず、要る大きさ（maxPx）まで縮小して読む
+            val bmp = runCatching { AvifDecode.decodeBounded(f.readBytes(), maxPx) }.getOrNull() ?: return null
+            // 一時ファイルに書いてから入れ替える（書き込みの途中で失敗しても元のファイルを壊さない）
+            runCatching {
+                val tmp = File(f.path + ".thumb.tmp")
+                val written = runCatching {
+                    java.io.BufferedOutputStream(tmp.outputStream()).use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                }.getOrDefault(false)
+                if (written) { if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) } } else tmp.delete()
+            }
             cache.put(key, bmp)
             return bmp
         }
