@@ -310,6 +310,9 @@ object NativeLib {
     /** 第28弾：別のスレッドで書いているセーブ・ステートが書き終わるまで待つ */
     @JvmStatic external fun flushWrites()
 
+    /** 書き終わるまで待ち、書き込み係で失敗があったかどうかまで返す（成功の知らせを出す前に確かめる用） */
+    @JvmStatic external fun flushWritesOk(): Boolean
+
     /** 第28弾：モバイル回線の Network の番号（0 = なし）。通信プレイで両方の回線から送る */
     @JvmStatic external fun setCellNetwork(handle: Long)
 

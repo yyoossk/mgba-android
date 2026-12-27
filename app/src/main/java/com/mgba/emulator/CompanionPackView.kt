@@ -20,6 +20,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -57,6 +58,12 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
     private val bitmapCache = HashMap<String, Bitmap?>()
     private var extraData = JSONObject()
     private var lastData = JSONObject()
+    // actions の失敗の知らせの間引き用（同じ理由の連続表示は1回だけ出す）
+    private var lastActionError: String? = null
+    // update() の連続失敗の数。ネイティブ側の歯止め（COMP_PACK_ERR_LIMIT）と同じ上限で、
+    // 止まった時点で知らせを1回だけ出す。成功したら戻す
+    private var updateErrStreak = 0
+    private var updateErrNotified = false
     private val pageHistory = mutableMapOf<String, MutableList<String>>()
     private var zoomView: ImageView? = null
 
@@ -76,6 +83,9 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
         // 中身を作り直すと入力欄も消えるため、キー受け取りを戻したままにしない
         onInputFocusChange?.invoke(false)
         pack = p
+        lastActionError = null
+        updateErrStreak = 0
+        updateErrNotified = false
         designW = p.screenWidth
         designH = p.screenHeight
         fit = p.screenFit
@@ -153,7 +163,13 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
     /** パックの tick（values 読み取り + update()）を実行して表示へ反映する */
     fun tick() {
         val p = pack ?: return
-        val data = runCatching { p.tick(ui) }.getOrNull() ?: return
+        val data = runCatching { p.tick(ui) }.getOrNull()
+        if (data == null) {
+            noteUpdateFailure(p)
+            return
+        }
+        // 成功したら連続失敗の回数を戻す（一過性のエラーでは自動で回復する）
+        updateErrStreak = 0
         // extraData（call の戻り）を上に重ねる
         val keys = extraData.keys()
         while (keys.hasNext()) {
@@ -163,6 +179,25 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
         lastData = data
         root?.applyData(data)
         updateZoom()
+    }
+
+    /** update() の失敗を数える。ネイティブ側の歯止めと同じ上限（5回）まで続いたら、
+     * 読み込み失敗（notePackFailure）と同じ作法で、理由つきの記録とトーストを1回だけ出す。
+     * 止まった後はネイティブ側が update を呼ばないため、失敗の繰り返し自体も止まる */
+    private fun noteUpdateFailure(p: CompanionPack) {
+        if (updateErrNotified) return
+        updateErrStreak++
+        if (updateErrStreak < 5) return
+        updateErrNotified = true
+        val why = p.lastError()?.takeIf { it.isNotEmpty() } ?: "unknown"
+        runCatching {
+            CrashLog.write(context, "companion", "pack update stopped: pack=${p.id} reason=$why")
+        }
+        Toast.makeText(
+            context,
+            context.getString(R.string.panel_companion_unavailable) + ": " + why,
+            Toast.LENGTH_LONG,
+        ).show()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -1131,14 +1166,35 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
                     action.optJSONArray("args")?.let { a ->
                         for (i in 0 until a.length()) args.put(boundValue(a.get(i), ctx, itemIndex, data))
                     }
-                    val result = onCallAction?.invoke(name, args.toString())
+                    val cb = onCallAction
+                    val result = cb?.invoke(name, args.toString())
                     if (result != null) {
+                        lastActionError = null
                         runCatching { JSONObject(result) }.getOrNull()?.let { r ->
                             val keys = r.keys()
                             while (keys.hasNext()) {
                                 val k = keys.next()
                                 extraData.put(k, r.get(k))
                             }
+                        }
+                    } else if (cb != null) {
+                        // 失敗時はネイティブ側が呼び出しの入口で理由を消してから失敗時に
+                        // 入れ直すため、戻り値が null で理由が残っていれば今回の失敗。
+                        // 結果なしの成功（理由が空）とは区別できる。無言で捨てず、
+                        // 読み込み失敗と同じ文言で知らせる（同じ理由の連続表示は間引く）
+                        val reason = pack?.lastError()?.takeIf { it.isNotEmpty() }
+                        if (reason == null) {
+                            lastActionError = null
+                        } else if (reason != lastActionError) {
+                            lastActionError = reason
+                            runCatching {
+                                CrashLog.write(context, "companion", "pack action failed: pack=${pack?.id} action=$name reason=$reason")
+                            }
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.panel_companion_unavailable) + ": " + reason,
+                                Toast.LENGTH_LONG,
+                            ).show()
                         }
                     }
                 }

@@ -87,6 +87,7 @@ static void* ssData = NULL;
 static size_t ssSize = 0;
 static bool ssBusy = false;   /* 書き込み係が書いている */
 static bool ssStarted = false;
+static bool ssWriteFailed = false; /* 書き込み係で書けなかったことがある（待ち合わせ側が読むと消える） */
 
 static void* ssThread(void* arg) {
 	(void) arg;
@@ -100,10 +101,12 @@ static void* ssThread(void* arg) {
 		ssData = NULL;
 		ssBusy = true;
 		pthread_mutex_unlock(&ssLock);
-		if (!safeSaveWriteFile(path, data, size)) LOGE("セーブを書けませんでした: %s", path);
+		bool wrote = safeSaveWriteFile(path, data, size);
+		if (!wrote) LOGE("セーブを書けませんでした: %s", path);
 		free(path);
 		free(data);
 		pthread_mutex_lock(&ssLock);
+		if (!wrote) ssWriteFailed = true; /* 渡した側は成功と受け取っているので、失敗はここに残して待ち合わせ側へ伝える */
 		ssBusy = false;
 		pthread_cond_broadcast(&ssCond);
 	}
@@ -115,6 +118,18 @@ static void safeSaveFlush(void) {
 	pthread_mutex_lock(&ssLock);
 	while (ssPath || ssBusy) pthread_cond_wait(&ssCond, &ssLock);
 	pthread_mutex_unlock(&ssLock);
+}
+
+/* 書き終わるまで待ち、書き込み係で失敗があったかどうかを返す。
+ * 非同期の保存は「係へ渡せた」時点で成功を返すため、実際の書き込みの成否は
+ * 成功の知らせを出す側がここで待ち合わせて確かめる（失敗の記録は読むと消える） */
+static bool safeSaveFlushOk(void) {
+	safeSaveFlush();
+	pthread_mutex_lock(&ssLock);
+	bool failed = ssWriteFailed;
+	ssWriteFailed = false;
+	pthread_mutex_unlock(&ssLock);
+	return !failed;
 }
 
 static bool safeSaveQueue(const char* path, const void* data, size_t size) {
