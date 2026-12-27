@@ -307,7 +307,7 @@ object Library {
      */
     fun arrange(store: RomStore, p: SharedPreferences, list: List<RomStore.RomEntry>, query: String): List<RomStore.RomEntry> {
         val fav = favorites(p)
-        val onlyFav = p.getBoolean("onlyFavorites", false)
+        val onlyFav = runCatching { p.getBoolean("onlyFavorites", false) }.getOrDefault(false)
         val hidden = hidden(p)
         val rawQ = query.trim()
         if (rawQ.isEmpty()) {
@@ -358,7 +358,7 @@ object Library {
 
     /** 並べ替えだけ（絞り込みなし）。手動の順序が選ばれているときは、その順序が最優先 */
     fun sortedEntries(store: RomStore, p: SharedPreferences, list: List<RomStore.RomEntry>): List<RomStore.RomEntry> =
-        sortedEntries(store, p, list, p.getInt("sort", SORT_RECENT))
+        sortedEntries(store, p, list, runCatching { p.getInt("sort", SORT_RECENT) }.getOrDefault(SORT_RECENT))
 
     /** 並べ替えの方式を呼び出し側が決める版（並び変え画面のプレビュー用。保存値は読まない） */
     fun sortedEntries(store: RomStore, p: SharedPreferences, list: List<RomStore.RomEntry>, mode: Int): List<RomStore.RomEntry> {
@@ -500,7 +500,7 @@ object Library {
      */
     fun applyCollectionOrder(p: SharedPreferences, id: String, list: List<RomStore.RomEntry>): List<RomStore.RomEntry> {
         if (list.size < 2) return list
-        if (p.getInt("sort", SORT_RECENT) != SORT_MANUAL) return list
+        if (runCatching { p.getInt("sort", SORT_RECENT) }.getOrDefault(SORT_RECENT) != SORT_MANUAL) return list
         val order = collectionManualOrder(p, id)
         if (order.isEmpty()) return list
         val idx = HashMap<String, Int>(order.size)
@@ -565,7 +565,7 @@ object Library {
     fun deleteCollection(p: SharedPreferences, id: String) {
         saveCollections(p, collections(p).filter { it.id != id })
         val e = p.edit().remove(membersKey(id)).remove(collectionOrderKey(id)).remove(collectionCoverKey(id))
-        if (p.getString(KEY_COLLECTION_FILTER, null) == id) e.remove(KEY_COLLECTION_FILTER)
+        if (runCatching { p.getString(KEY_COLLECTION_FILTER, null) }.getOrNull() == id) e.remove(KEY_COLLECTION_FILTER)
         // 所属と表紙（プロセスをまたぐ項目）を消すので commit() で同期させる
         e.commit()
     }

@@ -102,7 +102,7 @@ class RomStore(private val context: Context) {
         return h[0x146] == 0x03.toByte() && h[0x14B] == 0x33.toByte()
     }
 
-    fun lastPlayed(name: String): Long = prefs.getLong("played:$name", 0L)
+    fun lastPlayed(name: String): Long = runCatching { prefs.getLong("played:$name", 0L) }.getOrDefault(0L)
 
     /** ライブラリの ROM から CRC32 で探す（大きさが合うものだけ計算する。結果は覚えておく） */
     fun findRomByCrc(crc: Long, size: Long): RomEntry? {
@@ -110,7 +110,7 @@ class RomStore(private val context: Context) {
             val f = r.file ?: continue
             if (size > 0 && f.length() != size) continue
             val key = "crc:" + f.name + ":" + f.length() + ":" + f.lastModified()
-            val c = prefs.getLong(key, -1L).takeIf { it >= 0 } ?: runCatching {
+            val c = runCatching { prefs.getLong(key, -1L) }.getOrDefault(-1L).takeIf { it >= 0 } ?: runCatching {
                 val crc32 = java.util.zip.CRC32()
                 f.inputStream().use { input -> val buf = ByteArray(1 shl 16); while (true) { val n = input.read(buf); if (n <= 0) break; crc32.update(buf, 0, n) } }
                 crc32.value.also { prefs.edit().putLong(key, it).apply() }
@@ -132,7 +132,7 @@ class RomStore(private val context: Context) {
     }
 
     /** 起動した回数。最終プレイ日時と同じ置き場所・同じ鍵の付け方 */
-    fun playCount(name: String): Int = prefs.getInt("pcount:$name", 0)
+    fun playCount(name: String): Int = runCatching { prefs.getInt("pcount:$name", 0) }.getOrDefault(0)
 
     /** プレイ履歴の上限（件数）。書くときに古い方から落とす */
     val HISTORY_MAX = 500
@@ -148,7 +148,7 @@ class RomStore(private val context: Context) {
      * （folderScan と同じ流儀。名前は最初の TAB の後ろ全部なので、名前に TAB があっても壊れない）
      */
     fun playHistory(): List<HistoryEntry> {
-        val raw = prefs.getString("history", "") ?: ""
+        val raw = runCatching { prefs.getString("history", "") }.getOrNull() ?: ""
         return raw.lines().filter { it.isNotBlank() }.mapNotNull {
             val i = it.indexOf('\t')
             if (i <= 0) return@mapNotNull null
@@ -178,7 +178,7 @@ class RomStore(private val context: Context) {
     }
 
     /** 遊んだ時間の合計（ミリ秒）。最終プレイ日時と同じ置き場所・同じ鍵の付け方 */
-    fun playTimeMs(name: String): Long = prefs.getLong("ptime:$name", 0L)
+    fun playTimeMs(name: String): Long = runCatching { prefs.getLong("ptime:$name", 0L) }.getOrDefault(0L)
 
     /** 遊んだ時間を足す（EmulatorActivity が「動いている区間」を確定させるたびに呼ぶ） */
     fun addPlayTime(name: String, deltaMs: Long) {
@@ -203,7 +203,7 @@ class RomStore(private val context: Context) {
         e.putLong("ptime:$name", playTimeMs(name) + deltaMs)
         for ((day, ms) in PlayDay.split(startWallMs, endWallMs)) {
             val key = "pday:$day"
-            e.putLong(key, prefs.getLong(key, 0L) + ms)
+            e.putLong(key, runCatching { prefs.getLong(key, 0L) }.getOrDefault(0L) + ms)
         }
         val cutoff = PlayDay.cutoffKey(endWallMs)
         // 古い pday: の掃除は、境界の日が進んだときだけ行う（毎回の全キー走査はしない）。
@@ -219,13 +219,13 @@ class RomStore(private val context: Context) {
 
     /** 今日（端末のローカル日付）遊んだ時間の合計（ミリ秒、全ゲーム合算）。記録が無ければ 0 */
     fun todayPlayTimeMs(nowMs: Long = System.currentTimeMillis()): Long =
-        prefs.getLong("pday:" + PlayDay.keyFor(nowMs), 0L)
+        runCatching { prefs.getLong("pday:" + PlayDay.keyFor(nowMs), 0L) }.getOrDefault(0L)
 
     /** 全ゲームのプレイ時間の合計（ミリ秒）。各ゲームの記録をそのまま足したもの */
     fun totalPlayTimeMs(): Long = listRoms().sumOf { playTimeMs(it.name) }
 
     /** ゲームごとのメモ（自由な文章）。最終プレイ日時と同じ置き場所・同じ鍵の付け方 */
-    fun memo(name: String): String = prefs.getString("memo:$name", "") ?: ""
+    fun memo(name: String): String = runCatching { prefs.getString("memo:$name", "") }.getOrNull() ?: ""
 
     /**
      * メモを、保存ファイル（"roms"）から直接読む。棚（:cart3d プロセス）の
@@ -249,7 +249,7 @@ class RomStore(private val context: Context) {
     }
 
     /** ゲームごとの 2 つ目の画面パネルの並び（PanelItems の文字列そのもの）。無ければ null＝共通の並びを使う */
-    fun panelItemsRaw(name: String): String? = prefs.getString("panelitems:$name", null)
+    fun panelItemsRaw(name: String): String? = runCatching { prefs.getString("panelitems:$name", null) }.getOrNull()
 
     /** ゲームごとの並びを保存する。null なら消して、共通の並びに戻す */
     fun setPanelItems(name: String, raw: String?) {
@@ -259,7 +259,7 @@ class RomStore(private val context: Context) {
     }
 
     /** ゲームごとのパネルの長押しの割り当て（PanelItems の文字列そのもの）。無ければ null＝共通の割り当てを使う */
-    fun panelLongRaw(name: String): String? = prefs.getString("panellong:$name", null)
+    fun panelLongRaw(name: String): String? = runCatching { prefs.getString("panellong:$name", null) }.getOrNull()
 
     /** ゲームごとの長押しの割り当てを保存する。null なら消して、共通の割り当てに戻す */
     fun setPanelLong(name: String, raw: String?) {
@@ -269,7 +269,7 @@ class RomStore(private val context: Context) {
     }
 
     /** ゲームごとの表示名（自分で付けた名前）。最終プレイ日時と同じ置き場所・同じ鍵の付け方 */
-    fun title(name: String): String = prefs.getString("title:$name", "") ?: ""
+    fun title(name: String): String = runCatching { prefs.getString("title:$name", "") }.getOrNull() ?: ""
 
     /** 表示名を保存する。空（空白だけ）なら消して、ファイル名の表示に戻す。改行は空白にする（1行の名前として出すため） */
     fun setTitle(name: String, text: String) {
@@ -279,7 +279,7 @@ class RomStore(private val context: Context) {
     }
 
     /** チート全体のオン・オフ（マスター）。記録が無ければオン（従来どおり）。個別のオン・オフはチートファイル側にあり、ここでは触らない */
-    fun cheatsMaster(name: String): Boolean = prefs.getBoolean("cheatmaster:$name", true)
+    fun cheatsMaster(name: String): Boolean = runCatching { prefs.getBoolean("cheatmaster:$name", true) }.getOrDefault(true)
 
     /** チート全体のオン・オフを保存する。オンのときは鍵を消す（記録なし＝オンと一致させる） */
     fun setCheatsMaster(name: String, on: Boolean) {
@@ -306,7 +306,7 @@ class RomStore(private val context: Context) {
      * チートのピン留め（上に固定する組の鍵の集合。鍵は CheatFile.pinKey＝コードから作る）。
      * チートファイルには書かず、ここにだけ置く（書き出し・取り込み直しに影響しない）
      */
-    fun cheatPins(name: String): Set<String> = prefs.getStringSet("cheatpins:$name", emptySet()) ?: emptySet()
+    fun cheatPins(name: String): Set<String> = runCatching { prefs.getStringSet("cheatpins:$name", emptySet()) }.getOrNull() ?: emptySet()
 
     /** ピン留めを保存する。空なら鍵を消す。渡された集合は複写してから入れる（呼び出し側の変更が漏れないように） */
     fun setCheatPins(name: String, pins: Set<String>) {
@@ -378,7 +378,7 @@ class RomStore(private val context: Context) {
     /** 保存済みのメモを（鍵→メモ）で読む。保存形式は1行に「鍵<TAB>逃がしたメモ」 */
     private fun cheatMemoMap(name: String): LinkedHashMap<String, String> {
         val out = LinkedHashMap<String, String>()
-        val raw = prefs.getString("cheatmemo:$name", null) ?: return out
+        val raw = runCatching { prefs.getString("cheatmemo:$name", null) }.getOrNull() ?: return out
         for (line in raw.lines()) {
             val t = line.indexOf('\t')
             if (t <= 0) continue
@@ -427,7 +427,7 @@ class RomStore(private val context: Context) {
     /** 掃除で外れたメモの控え（組が戻れば [pruneCheatMemos] が自動で戻す） */
     private fun cheatMemoOrphanMap(name: String): LinkedHashMap<String, String> {
         val out = LinkedHashMap<String, String>()
-        val raw = prefs.getString("cheatmemo_orphan:$name", null) ?: return out
+        val raw = runCatching { prefs.getString("cheatmemo_orphan:$name", null) }.getOrNull() ?: return out
         for (line in raw.lines()) {
             val t = line.indexOf('\t')
             if (t <= 0) continue
@@ -489,7 +489,7 @@ class RomStore(private val context: Context) {
      */
     fun cheatPresets(name: String): List<Pair<String, Map<String, Boolean>>> {
         val out = ArrayList<Pair<String, Map<String, Boolean>>>()
-        val raw = prefs.getString("cheatpresets:$name", null) ?: return out
+        val raw = runCatching { prefs.getString("cheatpresets:$name", null) }.getOrNull() ?: return out
         for (line in raw.lines()) {
             val t = line.indexOf('\t')
             if (t < 0) continue
@@ -563,7 +563,7 @@ class RomStore(private val context: Context) {
     /** 掃除で外れたプリセットの状態の控え（組が戻れば [pruneCheatPresets] が自動で戻す） */
     private fun cheatPresetOrphans(name: String): List<Pair<String, Map<String, Boolean>>> {
         val out = ArrayList<Pair<String, Map<String, Boolean>>>()
-        val raw = prefs.getString("cheatpresets_orphan:$name", null) ?: return out
+        val raw = runCatching { prefs.getString("cheatpresets_orphan:$name", null) }.getOrNull() ?: return out
         for (line in raw.lines()) {
             val t = line.indexOf('\t')
             if (t < 0) continue
@@ -744,7 +744,7 @@ class RomStore(private val context: Context) {
 
     /** 調べ直しの控え（folderPatches）の一覧（パッチのファイル名と URI） */
     fun folderPatchRecords(): List<Pair<String, Uri>> {
-        val raw = prefs.getString("folderPatches", "") ?: ""
+        val raw = runCatching { prefs.getString("folderPatches", "") }.getOrNull() ?: ""
         return raw.lines().filter { it.isNotBlank() }.mapNotNull {
             val i = it.indexOf('\t')
             if (i <= 0) null else it.substring(0, i) to Uri.parse(it.substring(i + 1))
@@ -769,7 +769,7 @@ class RomStore(private val context: Context) {
     fun pruneStalePatchRecords(): List<String> {
         val dropped = ArrayList<String>()
         val e = prefs.edit()
-        val raw = prefs.getString("folderPatches", "") ?: ""
+        val raw = runCatching { prefs.getString("folderPatches", "") }.getOrNull() ?: ""
         if (raw.isNotBlank()) {
             val kept = ArrayList<String>()
             var changed = false
@@ -804,7 +804,7 @@ class RomStore(private val context: Context) {
      * 実在しないことに当たったとき。付け替えはせず、その行だけを捨てて続ける）
      */
     fun dropFolderPatchRecord(name: String, uri: Uri) {
-        val raw = prefs.getString("folderPatches", "") ?: ""
+        val raw = runCatching { prefs.getString("folderPatches", "") }.getOrNull() ?: ""
         if (raw.isBlank()) return
         val before = raw.lines().count { it.isNotBlank() }
         val kept = raw.lines().filter { line ->
@@ -826,7 +826,7 @@ class RomStore(private val context: Context) {
      */
     fun renameFolderRecords(oldName: String, newName: String, newRomUri: Uri, fileRenames: Map<String, Pair<String, Uri>>) {
         val e = prefs.edit()
-        val scan = prefs.getString("folderScan", "") ?: ""
+        val scan = runCatching { prefs.getString("folderScan", "") }.getOrNull() ?: ""
         if (scan.isNotBlank()) {
             val lines = scan.lines().filter { it.isNotBlank() }.map { line ->
                 val i = line.indexOf('\t')
@@ -835,7 +835,7 @@ class RomStore(private val context: Context) {
             e.putString("folderScan", lines.joinToString("\n"))
         }
         for (key in listOf("folderPatches", "folderSaves")) {
-            val raw = prefs.getString(key, "") ?: ""
+            val raw = runCatching { prefs.getString(key, "") }.getOrNull() ?: ""
             if (raw.isBlank()) continue
             val lines = raw.lines().filter { it.isNotBlank() }.map { line ->
                 val parts = line.split('\t')
@@ -853,7 +853,7 @@ class RomStore(private val context: Context) {
 
     // ---------- フォルダから読み込む（コピーしない） ----------
 
-    fun romFolder(): Uri? = prefs.getString("romFolder", null)?.let(Uri::parse)
+    fun romFolder(): Uri? = runCatching { prefs.getString("romFolder", null) }.getOrNull()?.let(Uri::parse)
 
     fun setRomFolder(uri: Uri?) {
         // 書き込みも残す：フォルダのゲームのセーブは、その場所のセーブファイルへ書き戻すため
@@ -864,11 +864,11 @@ class RomStore(private val context: Context) {
 
     /** 前回調べた結果（起動を速くするため保存しておく） */
     private fun folderRoms(): List<RomEntry> {
-        val raw = prefs.getString("folderScan", "") ?: ""
+        val raw = runCatching { prefs.getString("folderScan", "") }.getOrNull() ?: ""
         return raw.lines().filter { it.isNotBlank() }.mapNotNull {
             val i = it.indexOf('\t')
             if (i <= 0) null else RomEntry(it.substring(0, i), null, Uri.parse(it.substring(i + 1)))
-        }.filter { !prefs.getBoolean("hidden:" + it.name, false) }
+        }.filter { !runCatching { prefs.getBoolean("hidden:" + it.name, false) }.getOrDefault(false) }
     }
 
     /**
@@ -877,7 +877,7 @@ class RomStore(private val context: Context) {
      * フォルダを調べ直せば、実在するファイルはまた出てくる（scanRomFolder が全体を書き直すため）
      */
     fun removeFolderEntry(name: String) {
-        val raw = prefs.getString("folderScan", "") ?: ""
+        val raw = runCatching { prefs.getString("folderScan", "") }.getOrNull() ?: ""
         val kept = raw.lines().filter { it.isNotBlank() }.filter { line ->
             val i = line.indexOf('\t')
             if (i <= 0) true else line.substring(0, i) != name
@@ -1212,7 +1212,7 @@ class RomStore(private val context: Context) {
         }
         if (localRom) return list
         val romFolder = folderEntry?.uri?.let { uriFolder(it.toString()) }
-        val raw = prefs.getString("folderPatches", "") ?: ""
+        val raw = runCatching { prefs.getString("folderPatches", "") }.getOrNull() ?: ""
         for (line in raw.lines()) {
             val i = line.indexOf('\t')
             if (i <= 0) continue
@@ -1382,7 +1382,7 @@ class RomStore(private val context: Context) {
 
     /** 表示用の名前（先頭の番号を除く） */
     fun patchDisplayName(f: File): String =
-        if (f.parentFile == patchDir) prefs.getString("patchName:" + f.name.substringBeforeLast('.'), f.name) ?: f.name
+        if (f.parentFile == patchDir) runCatching { prefs.getString("patchName:" + f.name.substringBeforeLast('.'), f.name) }.getOrNull() ?: f.name
         else f.name.substringAfter('_')
 
     /** 写しながら数え、上限を超えたら中断して -1 を返す。戻り値は実際に写した量（ShellImport の copyCapped と同じ作法） */
@@ -2310,7 +2310,7 @@ class RomStore(private val context: Context) {
             if (!OtherSaves.enabled(context)) return null
             val local = saveFile(romName)
             if (local.exists() && local.length() > 0 && !SaveConvert.looksEmpty(local.readBytes())) return null
-            val found = OtherSaves.find(context, prefs.getString("folderSaves", null), romName) ?: return null
+            val found = OtherSaves.find(context, runCatching { prefs.getString("folderSaves", null) }.getOrNull(), romName) ?: return null
             return if (runCatching { importSave(romName, found.uri) }.getOrDefault(false)) found.name else null
         } finally {
             SyncLock.lock.unlock()

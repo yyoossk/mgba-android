@@ -81,7 +81,7 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
         fit = p.screenFit
         val landscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val cssText = p.styleFiles.joinToString("\n") { f -> runCatching { File(p.dir, f).readText() }.getOrDefault("") }
-        css = CompanionCss(cssText, landscape)
+        css = CompanionCss(cssText, landscape, designW, designH)
         val layoutText = runCatching { File(p.dir, p.layoutFile).readText() }.getOrDefault("")
         val layoutJson = runCatching { JSONObject(layoutText) }.getOrNull()
         stage.removeAllViews()

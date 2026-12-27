@@ -634,6 +634,8 @@ class MainActivity : AppCompatActivity() {
     /** 作り直しのときに複数選択を戻すための、保存束の鍵 */
     private val STATE_SELECTING = "mainSelecting"
     private val STATE_SELECTION = "mainSelection"
+    /** 作り直しのときに書き出しの選択（ステートも含めるか）を戻すための、保存束の鍵 */
+    private val STATE_EXPORT_WITH_STATES = "mainExportWithStates"
     /** 作り直しで戻ってきた複数選択（最初の onResume で 1 回だけ使い、選択モードへ入り直す） */
     private var restoreSelection: ArrayList<String>? = null
     /** ツールバーの検索欄（下画面パネルの検索ページと状態を共用するため） */
@@ -907,6 +909,8 @@ class MainActivity : AppCompatActivity() {
                 ?.takeIf { cid -> Library.collections(lib).any { it.id == cid } }
             // 探すの言葉も読み戻す（タブだけ戻して言葉が消えると、絞り込みが無言で外れる）
             query = savedInstanceState.getString(STATE_QUERY) ?: ""
+            // 書き出しの選択も読み戻す（ファイル選択の最中に作り直されると、「セーブだけ」が「ステートも含める」に化ける）
+            exportWithStates = savedInstanceState.getBoolean(STATE_EXPORT_WITH_STATES, true)
             // 複数選択の途中だったら、選んだ内容も読み戻す（入り直しは onResume で行う）
             if (savedInstanceState.getBoolean(STATE_SELECTING, false)) {
                 restoreSelection = savedInstanceState.getStringArrayList(STATE_SELECTION)
@@ -1933,6 +1937,7 @@ class MainActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
         folderPicker.savePending(outState) // フォルダを選んでいる最中の再生成で、選択が消えないように
         outState.putString(STATE_QUERY, query) // 探すの言葉（作り直しで絞り込みが黙って外れないように）
+        outState.putBoolean(STATE_EXPORT_WITH_STATES, exportWithStates) // 書き出しの選択（ファイル選択の最中の再生成で、選択が化けないように）
         if (selecting) { // 複数選択の途中なら、選んだ内容も残す（作り直しで黙って消えないように）
             outState.putBoolean(STATE_SELECTING, true)
             outState.putStringArrayList(STATE_SELECTION, ArrayList(selection))

@@ -117,10 +117,98 @@ object SettingsBackup {
      */
     private fun expectedType(context: Context, store: String, key: String): String? {
         keyTypesFor(context, store)[key]?.let { return it }
+        fixedStoreType(store, key)?.let { return it }
         return when {
             key == "padProfiles" || key == "padSeeded" -> "ss"
             key == "customBorder" || key == "panelDisplay" -> "s"
             key.startsWith("key_") || key.startsWith("kp_") || key.startsWith("kpn_") -> "s"
+            else -> null
+        }
+    }
+
+    /**
+     * prefs_v2／game_* 以外の固定ストアの、キーごとの本来の型。
+     * 各ストアの読み書き側の実コードに合わせて定義する（同期3系統の共通キーは
+     * CloudSync／NasSync／FolderSync で同じ名前・同じ型）。ここに無いキーは
+     * null（型の手当てをしない＝従来どおりそのまま書く）。
+     */
+    private fun fixedStoreType(store: String, key: String): String? = when (store) {
+        "library" -> when {
+            key == "sort" -> "i"
+            key == "onlyFavorites" -> "b"
+            key == "favorites" || key == "hidden" -> "ss"
+            key == "manualOrder" || key == "favoritesOrder" || key == "collections" || key == "collectionFilter" -> "s"
+            key.startsWith("manualOrderCol:") || key.startsWith("collectionCover:") -> "s"
+            key.startsWith("collectionMembers:") -> "ss"
+            key == "lastSessionStart" || key.startsWith("firstSeen:") -> "l"
+            else -> null
+        }
+        "roms" -> when {
+            key.startsWith("played:") || key.startsWith("ptime:") || key.startsWith("pday:") || key.startsWith("crc:") -> "l"
+            key.startsWith("pcount:") -> "i"
+            key.startsWith("cheatmaster:") || key.startsWith("hidden:") -> "b"
+            key.startsWith("cheatpins:") -> "ss"
+            else -> "s"
+        }
+        "friends" -> when (key) {
+            "my_code" -> "l"
+            "my_name", "list" -> "s"
+            "sort" -> "i"
+            else -> null
+        }
+        "net" -> when (key) {
+            "speculate", "multiSpec", "rbSpectate", "ipv6", "rbLink", "rbDelayAuto" -> "b"
+            "rbDelay", "rbShare", "rbPlayers", "port", "method", "role" -> "i"
+            "room" -> "l"
+            "relayHost", "recentRooms" -> "s"
+            else -> null
+        }
+        "cloud_drive", "nas_smb", "folder_sync" -> syncStoreType(store, key)
+        "sync_extra" -> when {
+            key == "protected" -> "s"
+            key == "intervalMinutes" -> "i"
+            key.startsWith("shots_") || key.startsWith("corrupt_") -> "s"
+            else -> null
+        }
+        "crashlog" -> when (key) {
+            "lastExit" -> "l"
+            else -> null
+        }
+        "cheatdb" -> when (key) {
+            "folder" -> "s"
+            else -> null
+        }
+        else -> null
+    }
+
+    /** 同期3系統（cloud_drive／nas_smb／folder_sync）のキーごとの本来の型。共通キーは3系統とも同じ型 */
+    private fun syncStoreType(store: String, key: String): String? {
+        when (key) {
+            "auto", "wifiOnly", "deletePropagate", "paused", "batteryGuard", "chargingOnly",
+            "catSaves", "catStates", "catSettings", "catCheats", "catPlugins" -> return "b"
+            "status", "graceDays", "batteryThreshold", "historyKeep" -> return "i"
+            "lastSync", "skewMs" -> return "l"
+            "timing", "conflictPolicy" -> return "s"
+        }
+        if (key.startsWith("folderId_")) return "s"
+        return when (store) {
+            "cloud_drive" -> when (key) {
+                "lastAuthLog" -> "l"
+                else -> null
+            }
+            "nas_smb" -> when {
+                key == "servers" -> "ss"
+                key == "lastUser" || key == "connectedHost" || key == "backendFingerprint" -> "s"
+                key.startsWith("name:") -> "s"
+                key == "lastFailLog" -> "l"
+                else -> null
+            }
+            "folder_sync" -> when {
+                key == "treeUri" || key == "destinations" -> "s"
+                key == "nextDestId" -> "i"
+                key.startsWith("skewMs|") -> "l"
+                else -> null
+            }
             else -> null
         }
     }
@@ -326,7 +414,7 @@ object SettingsBackup {
                 // 固定ストアとゲームごとの設定では、項目本来の型と違う型の項目は書かない。
                 // 型違いの値が入ると、設定画面（AndroidX の読み）や型確認なしの読みが
                 // ClassCastException で落ち、設定画面からは直せなくなるため。
-                // 型の決まらないキーと、他の保存場所は従来どおりそのまま書く。
+                // 型の決まらないキーは従来どおりそのまま書く。
                 val expected = expectedType(context, name, key)
                 if (expected != null && entry.type != expected) continue
                 when (entry.type) {

@@ -135,6 +135,8 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         fragment = f
         // 歯車とパネルの「セーブをパソコンと共有」のフォルダ選びの受け口（一覧側と同じキー・同じ処理）
         shelfFolderPicker.restorePending(savedInstanceState) // 選んでいる最中に再生成されても、選択が消えないように（一覧側と同じ）
+        // 書き出しの選択も読み戻す（ファイル選択の最中に作り直されると、「セーブだけ」が「ステートも含める」に化ける。一覧側と同じ）
+        if (savedInstanceState != null) shelfExportWithStates = savedInstanceState.getBoolean(STATE_SHELF_EXPORT_WITH_STATES, true)
         shelfFolderPicker.on("syncFolder", onPicked = { uri, _ ->
             SaveSync.setFolder(this, uri)
             android.widget.Toast.makeText(this, R.string.save_sync_set, android.widget.Toast.LENGTH_SHORT).show()
@@ -829,6 +831,8 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     /** 棚の上で処理する項目の裏仕事（ラベルの一括取得・バックアップの書き出しと戻し） */
     private val shelfIo = java.util.concurrent.Executors.newSingleThreadExecutor()
 
+    /** 作り直しのときに書き出しの選択（ステートも含めるか）を戻すための、保存束の鍵 */
+    private val STATE_SHELF_EXPORT_WITH_STATES = "cartExportWithStates"
     private var shelfExportWithStates = true
     private val shelfExportBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) shelfIo.execute {
@@ -1832,6 +1836,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     override fun onSaveInstanceState(outState: android.os.Bundle) {
         super.onSaveInstanceState(outState)
         shelfFolderPicker.savePending(outState) // フォルダを選んでいる最中の再生成で、選択が消えないように（一覧側と同じ）
+        outState.putBoolean(STATE_SHELF_EXPORT_WITH_STATES, shelfExportWithStates) // 書き出しの選択（ファイル選択の最中の再生成で、選択が化けないように）
     }
 
     override fun onDestroy() {

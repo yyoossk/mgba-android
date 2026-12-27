@@ -6,10 +6,11 @@ import android.graphics.Color
  * GBADuo 型パックの style.css のうち、レイアウト表示に使う範囲の CSS 解釈。
  * セレクタ（タグ / .class / #id / 子孫 / カンマ）、カスケードと詳細度、
  * var()（:root と、祖先・自要素のクラスに定義されたカスタムプロパティの継承）、
- * @media (orientation) に対応する。
+ * @media（orientation と、デザイン座標と比べる幅・高さ条件）に対応する。
+ * 理解できない @media 条件は、本家と同じく一致しない側（読み飛ばし）に倒す。
  * 値の単位はパックのデザイン座標（px）のまま扱い、拡大縮小は View 側で行う。
  */
-class CompanionCss(cssText: String, private val landscape: Boolean) {
+class CompanionCss(cssText: String, private val landscape: Boolean, private val screenWidth: Int, private val screenHeight: Int) {
 
     class Simple(val tag: String?, val id: String?, val classes: Set<String>, val root: Boolean = false) {
         val specificity: Int get() = (if (id != null) 100 else 0) + classes.size * 10 + (if (tag != null) 1 else 0)
@@ -100,13 +101,82 @@ class CompanionCss(cssText: String, private val landscape: Boolean) {
         return css.substring(start + 1) to css.length
     }
 
+    /**
+     * @media のクエリ（"@media" から "{" の手前まで全体）への一致判定。
+     * カンマ区切りの選択肢はどれか1つ合えばよい。各選択肢は媒体タイプと
+     * 括弧の条件の全てが合うときに一致する。幅・高さ条件はデザイン座標
+     * （screenWidth／screenHeight、この CSS の px と同じ座標系）と比べる。
+     * 理解できない条件・媒体タイプは本家と同じく一致しない側へ倒す。
+     */
     private fun mediaMatches(query: String): Boolean {
-        val q = query.lowercase()
-        return when {
-            "orientation: portrait" in q || "orientation:portrait" in q -> !landscape
-            "orientation: landscape" in q || "orientation:landscape" in q -> landscape
-            else -> true
+        val body = query.lowercase().removePrefix("@media").trim()
+        if (body.isEmpty()) return true
+        return splitTopLevel(body, ',').any { mediaAlternativeMatches(it) }
+    }
+
+    private fun mediaAlternativeMatches(altRaw: String): Boolean {
+        var alt = altRaw.trim()
+        var negated = false
+        if (alt.startsWith("not ")) {
+            negated = true
+            alt = alt.removePrefix("not ").trim()
+        } else if (alt.startsWith("only ")) {
+            alt = alt.removePrefix("only ").trim()
         }
+        val conds = Regex("\\(([^()]*)\\)").findAll(alt).map { it.groupValues[1].trim() }.toList()
+        val bare = alt.replace(Regex("\\([^()]*\\)"), " ")
+            .split(Regex("\\s+")).filter { it.isNotEmpty() && it != "and" }
+        val typeOk = bare.isEmpty() || bare.all { it == "all" || it == "screen" }
+        val result = typeOk && conds.all { mediaConditionMatches(it) }
+        return if (negated) !result else result
+    }
+
+    private fun mediaConditionMatches(cond: String): Boolean {
+        val c = cond.trim()
+        // 範囲構文（width >= 400px 等）は未対応のため一致しない側へ倒す
+        if (c.contains('<') || c.contains('>') || c.contains('=')) return false
+        val colon = c.indexOf(':')
+        if (colon < 0) {
+            // 値なしの条件は width / height だけ真（本家と同じ）
+            return c == "width" || c == "height"
+        }
+        val name = c.substring(0, colon).trim()
+        val value = c.substring(colon + 1).trim()
+        return when (name) {
+            "orientation" -> when (value) {
+                "portrait" -> !landscape
+                "landscape" -> landscape
+                else -> false
+            }
+            "width", "height", "min-width", "max-width", "min-height", "max-height" -> {
+                val len = parseLength(value) ?: return false
+                if (len.second) return false // % はデザイン座標と比べられないため一致しない側へ
+                val actual = if (name.endsWith("width")) screenWidth.toFloat() else screenHeight.toFloat()
+                when {
+                    name.startsWith("min-") -> actual >= len.first
+                    name.startsWith("max-") -> actual <= len.first
+                    else -> kotlin.math.abs(actual - len.first) < 0.5f
+                }
+            }
+            else -> false // aspect-ratio 等、理解できない条件は一致しない側へ倒す
+        }
+    }
+
+    /** 括弧の深さ0にある区切り文字で割る */
+    private fun splitTopLevel(s: String, sep: Char): List<String> {
+        val out = mutableListOf<String>()
+        var depth = 0
+        val cur = StringBuilder()
+        for (ch in s) {
+            when (ch) {
+                '(' -> { depth++; cur.append(ch) }
+                ')' -> { depth--; cur.append(ch) }
+                sep -> if (depth == 0) { out += cur.toString(); cur.clear() } else cur.append(ch)
+                else -> cur.append(ch)
+            }
+        }
+        out += cur.toString()
+        return out
     }
 
     private fun addRule(selectorText: String, block: String) {
