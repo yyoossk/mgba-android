@@ -263,11 +263,26 @@ class DaisyFieldSupport(
 
 private fun daisyHoldableItems(fns: DaisyFieldFns, items: ByteArray): Set<Int> {
     val p = fns.party ?: return emptySet()
-    return (1 until p.itemCount).filter { id ->
-        val o = id * fns.itemSize
-        o + fns.itemSize <= items.size && items[o + fns.itemImportanceOff].toInt() == 0 &&
-            (items[o + fns.itemPocketOff].toInt() and 0xFF) !in p.unholdablePockets && id !in p.mail
-    }.toSet()
+    // 取り込んだデータの itemSize が極端な値でも Int の巻き戻しで範囲確認を
+    // すり抜けないよう、ずらし量の計算は Long で行う。itemSize が正でなければ
+    // 項目は1つも収まらない
+    val size = fns.itemSize.toLong()
+    if (size <= 0L) return emptySet()
+    val out = HashSet<Int>()
+    var id = 1
+    while (id < p.itemCount) {
+        val o = id.toLong() * size
+        // ずらし量は id とともに増えるだけなので、収まらなくなった時点で打ち切る
+        if (o + size > items.size) break
+        val imp = o + fns.itemImportanceOff
+        val pocket = o + fns.itemPocketOff
+        if (imp >= 0 && imp < items.size && pocket >= 0 && pocket < items.size &&
+            items[imp.toInt()].toInt() == 0 &&
+            (items[pocket.toInt()].toInt() and 0xFF) !in p.unholdablePockets && id !in p.mail
+        ) out += id
+        id++
+    }
+    return out
 }
 
 private fun daisyUsableItems(fns: DaisyFieldFns, items: ByteArray): Set<Int> {

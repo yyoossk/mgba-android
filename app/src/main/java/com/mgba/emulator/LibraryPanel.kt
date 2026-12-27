@@ -1627,6 +1627,16 @@ class LibraryPanelContent(
             // 持っているので、別のゲームの下書きは触らない）
             state.memoDrafts.remove(entry.name)
             links.onMemoSave(entry, input.text.toString())
+            // 保存の窓口は両画面とも、その場でパネルを作り直す。その作り直しの
+            // 冒頭（showPage）が、まだ破棄されていない保存前の入力欄を下書きと
+            // して控え直すため、先の消去だけでは消したはずの下書きが同じ内容で
+            // 残ってしまう（下書きは保存済みメモより優先されるので、その後に
+            // 別の経路でメモが変わってもパネルに反映されず、古い本文で上書き
+            // し得る）。窓口から戻った後にもう一度消し、「保存したら下書きは
+            // 無い」状態を実際に成立させる（チート追加が、窓口から戻った後に
+            // 入力を消して作り直すのと同じ作法）。作り直されたページの本文は
+            // 保存した本文と同じなので、見た目は変わらない
+            state.memoDrafts.remove(entry.name)
         }
         col.addView(saveBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(48)).apply { topMargin = px(4) })
         scroll.addView(col)
@@ -1639,13 +1649,28 @@ class LibraryPanelContent(
         val holder = pageHolder ?: return
         val edit = findMemoEdit(holder) ?: return
         val owner = memoShownFor ?: return
+        val text = edit.text.toString()
+        // 本文が帰属ゲームの保存済みメモと一致する間は、下書きとして控えない
+        // （1 文字も編集していない控えには守るべき未保存の入力が無い。それでも
+        // 下書きが残ると、下書きを優先する memoView が、その後に別の経路で
+        // 変わったメモを覆い隠し続け、OK を押すと古い本文で上書きし得る）。
+        // 既存の下書きがあれば消す（本文が保存済みと一致する以上、その下書き
+        // にも守るべき内容は無い）。保存済みメモの取得口（links.memoText）は
+        // 両画面とも名前しか見ないので、選択中のゲームが帰属と違うときは
+        // 名前だけの項目で引く（SyncRename が名前だけの項目を作るのと同じ形）
+        val savedEntry = links.selectedEntry()?.takeIf { it.name == owner }
+            ?: RomStore.RomEntry(owner, null, null)
+        if (text == links.memoText(savedEntry)) {
+            state.memoDrafts.remove(owner)
+            return
+        }
         // 帰属するゲームの分として、そのゲームの枠へだけ控える（ゲームごとに持つので、
         // 別のゲームの入力欄の内容で前のゲームの下書きが上書きされることはない）。
         // カーソル位置（選択範囲）も一緒に控える（作り直しで末尾へ戻らないように）。
         // 変換途中の状態そのものは入力接続に結びつくため控えられないが、変換途中の
         // 文字は text に含まれているので、文字としては残る
         state.memoDrafts[owner] = LibraryPanelState.MemoDraft(
-            edit.text.toString(), edit.selectionStart, edit.selectionEnd)
+            text, edit.selectionStart, edit.selectionEnd)
     }
 
     private fun findMemoEdit(v: View): android.widget.EditText? {

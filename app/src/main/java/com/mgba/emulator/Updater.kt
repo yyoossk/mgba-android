@@ -752,8 +752,9 @@ object Updater {
 
     /**
      * 古い版のダウンロードファイルの掃除（項目4）。
-     * 残すのは：いま落としている版（downloading）、入れる確認待ちの版（updateReady で
-     * 今の版より新しいもの）、呼び出し側が指定した最新の版（keepLatest）。
+     * 残すのは：いま落としている版（downloading と、控え経由で見える別プロセスの
+     * 実行中＝bgState）、入れる確認待ちの版（updateReady で今の版より新しいもの）、
+     * 呼び出し側が指定した最新の版（keepLatest）。
      * それ以外の apk-N.apk / apk-N.apk.part は消す。入れた済みの版（今の版以下）の
      * 「用意できた」記録も消す（入れた後は知らせる対象ではないため）。
      * 落としている最中の版と、確認待ちの版のファイルには触らない。
@@ -777,6 +778,13 @@ object Updater {
         if (keepLatest > buildNumber) keep += keepLatest
         if (keepReady && ready > buildNumber) keep += ready
         if (downloading > 0) keep += downloading
+        // 別プロセスで落としている最中の版も残す：downloading の印はダウンロードを
+        // 始めたプロセスでしか立たないため、控え経由で他プロセスの実行中も見える
+        // bgState() の番号も加える（棚プロセスからの掃除で、本体プロセスが
+        // 書き込み中の .part を消さないため）。自分のプロセスで動いていれば
+        // bgState() は同じ版を返すので、本体プロセスでの動きは変わらない
+        val shared = bgState()
+        if (shared.active && shared.number > 0) keep += shared.number
         val dir = File(c.cacheDir, "update")
         val re = Regex("""apk-(\d+)\.apk(\.part)?""")
         dir.listFiles()?.forEach { f ->

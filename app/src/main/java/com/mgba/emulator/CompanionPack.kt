@@ -205,6 +205,13 @@ class CompanionPack private constructor(
             val gameScriptFile = if (formatVersion >= 4) m.optString("gameScript").ifEmpty { null } else null
             val tickHz = m.optInt("tickHz", 4).coerceIn(1, 30)
             val screen = m.optJSONObject("screen")
+            // screen の寸法はデザイン座標の土台で、使う側はこれで拡大率を割り算する。
+            // 0以下や極端な値だと割り算が Infinity／NaN になり表示が壊れるため、
+            // 他の項目と同じく歯止めを置く（正でない値は既定値、大きすぎる値は上限へ寄せる）
+            val screenWidth = (screen?.optInt("width", 538) ?: 538)
+                .let { if (it > 0) minOf(it, 4096) else 538 }
+            val screenHeight = (screen?.optInt("height", 468) ?: 468)
+                .let { if (it > 0) minOf(it, 4096) else 468 }
             val values = linkedMapOf<String, ValueSpec>()
             m.optJSONObject("values")?.let { vs ->
                 val keys = vs.keys()
@@ -234,8 +241,8 @@ class CompanionPack private constructor(
                 gameScriptFile = gameScriptFile,
                 permissions = permissions,
                 tickHz = tickHz,
-                screenWidth = screen?.optInt("width", 538) ?: 538,
-                screenHeight = screen?.optInt("height", 468) ?: 468,
+                screenWidth = screenWidth,
+                screenHeight = screenHeight,
                 screenFit = screen?.optString("fit", "contain") ?: "contain",
                 matchCodes = codes,
                 matchCrcs = crcs,

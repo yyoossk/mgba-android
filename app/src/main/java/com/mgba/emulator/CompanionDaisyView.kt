@@ -202,9 +202,13 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
             var support: DaisyFieldSupport? = null
             NativeLib.companionDaisyActionBegin()
             try {
-                for (cand in fns) {
-                    support = daisyFieldItemSupport(cand, calls::read)
-                    if (support != null) break
+                // 対応計算中の想定外の例外でも印戻しの投稿が必ず走るよう、runAction と
+                // 同じ作法で本体を受ける（例外時は support は null のまま＝未対応扱い）
+                runCatching {
+                    for (cand in fns) {
+                        support = daisyFieldItemSupport(cand, calls::read)
+                        if (support != null) break
+                    }
                 }
             } finally {
                 NativeLib.companionDaisyActionEnd()
@@ -1023,7 +1027,8 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
         content.addView(c)
         if (snap.dexTotal <= 0) return
         val listCard = card()
-        for (id in 1..snap.dexTotal) {
+        // 表示側でも件数を上限に寄せる（読み取り側の寄せと二重の歯止め）
+        for (id in 1..snap.dexTotal.coerceAtMost(DAISY_MAX_DEX_COUNT)) {
             val mark = when {
                 snap.dexCaught.contains(id) -> "●"
                 snap.dexSeen.contains(id) -> "○"

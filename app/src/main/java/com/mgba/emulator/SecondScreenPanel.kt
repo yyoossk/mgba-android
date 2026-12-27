@@ -1480,11 +1480,16 @@ private class PanelPresentation(
                         watching = false
                     }
                     val a = if (longFired && longAction != null) longAction else action
-                    // 長押し割り当ての無いボタンで、門番が閉じていて消費された押下は
-                    // 「押した」が数に入っていないため、キャンセルでも「離した」を
-                    // 数から引かない（UP 側と同じ。長押し割り当てのあるボタンの
-                    // 分岐は従来どおり）
-                    if (longAction != null || !downBlocked) releaseAction(a)
+                    // 「離した」を送るのは、この押下で「押した」が数に入った操作だけ。
+                    // 長押し割り当てのあるボタンで長押しがまだ発火していない場合、
+                    // タップ側は数に入っていない（タップ合成は UP の時点で初めて
+                    // 数を通す）ため、キャンセルで「離した」を送ると、対応する
+                    // 「押した」が無いまま別のボタンが押し続けている同じ操作が
+                    // 離れてしまう。門番が閉じていて消費された押下（downBlocked）も
+                    // 同じく数に入っていない。長押し割り当ての無いボタンでも、
+                    // 門番が閉じていて消費された押下は数から引かない（UP 側と同じ）
+                    if (longFired && longAction != null) releaseAction(a)
+                    else if (longAction == null && !downBlocked) releaseAction(a)
                     true
                 }
                 else -> false

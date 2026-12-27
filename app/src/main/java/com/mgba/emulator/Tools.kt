@@ -165,14 +165,26 @@ object MediaSaver {
 class ScreenRecorder(private val out: File, private val srcW: Int, private val srcH: Int) {
     @Volatile private var running = false
     private var worker: Thread? = null
-    var error: String? = null
+    @Volatile var error: String? = null
+        private set
+    // 用意（エンコーダーと muxer の構成）が終わった時点で下りる印。用意が成功したかどうかは prepared で分かる
+    private val preparedLatch = java.util.concurrent.CountDownLatch(1)
+    @Volatile var prepared = false
         private set
 
     fun start(): Boolean {
         if (running) return true
         running = true
-        worker = thread(name = "mgba-record") { runCatching { loop() }.onFailure { error = it.message ?: it.toString() } }
+        worker = thread(name = "mgba-record") {
+            try { loop() } catch (t: Throwable) { error = t.message ?: t.toString() } finally { preparedLatch.countDown() }
+        }
         return true
+    }
+
+    /** 用意が終わるまで待ち、用意が成功したかを返す。用意に失敗した場合は error に理由が入っている */
+    fun awaitPrepared(timeoutMs: Long): Boolean {
+        preparedLatch.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        return prepared && error == null
     }
 
     fun stop() {
@@ -225,6 +237,9 @@ class ScreenRecorder(private val out: File, private val srcW: Int, private val s
         val surface = surfaceNew!!
         val audio = audioNew!!
         val muxer = muxerNew!!
+        // ここまで来たら用意は成功。開始の知らせを待っている呼び出し側へ知らせる
+        prepared = true
+        preparedLatch.countDown()
         var videoTrack = -1
         var audioTrack = -1
         var muxing = false
@@ -1569,7 +1584,12 @@ class MultiPad {
 
     fun reset() {
         keys.fill(0)
-        for (p in 1..3) NativeLib.setSgbKeys(p, 0)
+        // 同じ蓄積の届け先は SGB（setSgbKeys）と通信ケーブル（setKeysN）の 2 つ。
+        // 片方だけ離すと、もう片方のコアに押しっぱなしが残る
+        for (p in 1..3) {
+            NativeLib.setSgbKeys(p, 0)
+            NativeLib.setKeysN(p, 0)
+        }
     }
 }
 

@@ -22,7 +22,7 @@ class CompanionCss(cssText: String, private val landscape: Boolean) {
     val vars = mutableMapOf<String, String>()
 
     init {
-        parse(stripComments(cssText), mediaOk = true)
+        parse(stripComments(cssText), mediaOk = true, depth = 0)
         // :root のカスタムプロパティを集める
         for (r in rules) {
             if (r.chain.size == 1 && r.chain[0].root) {
@@ -45,7 +45,7 @@ class CompanionCss(cssText: String, private val landscape: Boolean) {
         return sb.toString()
     }
 
-    private fun parse(css: String, mediaOk: Boolean) {
+    private fun parse(css: String, mediaOk: Boolean, depth: Int) {
         var i = 0
         val n = css.length
         while (i < n) {
@@ -56,8 +56,11 @@ class CompanionCss(cssText: String, private val landscape: Boolean) {
                 if (brace < 0) break
                 val query = css.substring(i, brace)
                 val (block, after) = readBlock(css, brace)
-                val ok = mediaOk && mediaMatches(query)
-                if (ok) parse(block, true)
+                // 入れ子が深すぎる @media は一致しないものとして読み飛ばす
+                // （細工された CSS で再帰が際限なく深くなるのを防ぐ。ネイティブ側
+                // JSON DOM の深さ歯止めと同じ桁）
+                val ok = mediaOk && depth < MAX_MEDIA_DEPTH && mediaMatches(query)
+                if (ok) parse(block, true, depth + 1)
                 i = after
             } else if (css[i] == '@') {
                 // @font-face 等は読み飛ばす
@@ -223,6 +226,9 @@ class CompanionCss(cssText: String, private val landscape: Boolean) {
     }
 
     companion object {
+        /** @media の入れ子を潜る深さの上限 */
+        private const val MAX_MEDIA_DEPTH = 64
+
         private val NAMED = mapOf(
             "white" to Color.WHITE, "black" to Color.BLACK, "red" to Color.RED,
             "green" to Color.GREEN, "blue" to Color.BLUE, "yellow" to Color.YELLOW,

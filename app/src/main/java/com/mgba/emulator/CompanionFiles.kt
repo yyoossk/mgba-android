@@ -31,6 +31,13 @@ object CompanionFiles {
     private const val WEEK = 7L * 24 * 3600 * 1000
     private const val DAY = 24L * 3600 * 1000
 
+    /**
+     * スタブの patch（ドットパス）で配列の添字として受け付ける最大値。
+     * 配布分の実測では添字は最大16・対象の配列は最大19要素・末尾への追加は最大2個までで、
+     * 1024 はその60倍超の余裕を持たせた歯止め。これを超える節は deepSet が適用を打ち切る
+     */
+    private const val MAX_PATCH_INDEX = 1024
+
     /** コンパニオンを一切関わらせない ROM の大きさ（これを超えるものが対象） */
     const val BIG_ROM_SIZE = 32L * 1024 * 1024
 
@@ -360,6 +367,8 @@ object CompanionFiles {
                 }
                 is JSONArray -> {
                     val idx = seg.toIntOrNull() ?: return
+                    // 巨大な添字で配列を際限なく伸ばさないよう、上限を超える節は適用を打ち切る
+                    if (idx < 0 || idx > MAX_PATCH_INDEX) return
                     while (cur.length() <= idx) cur.put(JSONObject())
                     val existing = cur.opt(idx)
                     if (existing is JSONObject || existing is JSONArray) existing
@@ -377,6 +386,7 @@ object CompanionFiles {
             is JSONObject -> cur.put(last, value)
             is JSONArray -> {
                 val idx = last.toIntOrNull() ?: return
+                if (idx < 0 || idx > MAX_PATCH_INDEX) return
                 while (cur.length() <= idx) cur.put(JSONObject())
                 cur.put(idx, value)
             }

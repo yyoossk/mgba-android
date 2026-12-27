@@ -677,16 +677,24 @@ class CheatsActivity : AppCompatActivity() {
 
     private val importFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val picked = readPickedCapped(uri, maxImportBytes) ?: return@registerForActivityResult
-            val text = CheatFile.decode(picked)
-            val name = store.displayName(uri)?.lowercase() ?: ""
-            val added = if (name.endsWith(".cht")) CheatFile.parseCht(text) else {
-                val tmp = File(cacheDir, "import.cheats").apply { writeText(text) }
-                CheatFile.load(tmp)
-            }
-            val (n, skipped) = CheatFile.mergeNew(cheats, added)
-            if (n > 0) saveAll()
-            toastImportResult(n, skipped)
+            // 読みと解読・解析は裏のスレッド（コールバック＝メインスレッドで上限近いファイルを
+            // 処理すると画面が固まるため。downloadCht と同じ流儀）。一覧への反映と保存・知らせは
+            // UI スレッドで従来どおり
+            Thread {
+                val picked = readPickedCapped(uri, maxImportBytes) ?: return@Thread
+                val text = CheatFile.decode(picked)
+                val name = store.displayName(uri)?.lowercase() ?: ""
+                val added = if (name.endsWith(".cht")) CheatFile.parseCht(text) else {
+                    val tmp = File(cacheDir, "import.cheats").apply { writeText(text) }
+                    CheatFile.load(tmp)
+                }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    val (n, skipped) = CheatFile.mergeNew(cheats, added)
+                    if (n > 0) saveAll()
+                    toastImportResult(n, skipped)
+                }
+            }.apply { isDaemon = true }.start()
         }
     }
 
@@ -696,31 +704,44 @@ class CheatsActivity : AppCompatActivity() {
     /** 書き出し先（SAF）。選んだ形式のテキストで、そのまま取り込み直せる */
     private val exportCheats = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) {
-            val (text, dropped) = if (exportLibretro) CheatFile.toCht(cheats) else cheatsText() to 0
-            val ok = runCatching {
-                contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
-                    ?: throw java.io.IOException("no stream")
-            }.isSuccess
-            Toast.makeText(this, if (ok) R.string.cheat_exported else R.string.cheat_export_failed, Toast.LENGTH_SHORT).show()
-            if (ok && dropped > 0) toastDroppedDirectives(dropped)
-            if (ok) toastDroppedGroups(exportLibretro)
+            val libretro = exportLibretro
+            // 一覧の写しを取ってから、組み立てと書き込みは裏のスレッド（コールバック＝メインスレッドで
+            // 大きな一覧を組み立てて遅い書き出し先へ書くと画面が固まるため）。知らせは UI スレッドで
+            // 従来どおりの順序で出す
+            val snapshot = ArrayList(cheats)
+            Thread {
+                val (text, dropped) = if (libretro) CheatFile.toCht(snapshot) else cheatsText(snapshot) to 0
+                val ok = runCatching {
+                    contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                        ?: throw java.io.IOException("no stream")
+                }.isSuccess
+                runOnUiThread {
+                    Toast.makeText(this, if (ok) R.string.cheat_exported else R.string.cheat_export_failed, Toast.LENGTH_SHORT).show()
+                    if (ok && dropped > 0) toastDroppedDirectives(dropped)
+                    if (ok) toastDroppedGroups(libretro)
+                }
+            }.apply { isDaemon = true }.start()
         }
     }
 
     /** 転送用の書き出し先（SAF）。中身は CheatFile.save の出力＋プリセット（形式は CheatFile の説明が仕様） */
     private val exportTransfer = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) {
-            val ok = runCatching {
-                contentResolver.openOutputStream(uri)?.use { it.write(transferText().toByteArray(Charsets.UTF_8)) }
-                    ?: throw java.io.IOException("no stream")
-            }.isSuccess
-            Toast.makeText(this, if (ok) R.string.cheat_exported else R.string.cheat_export_failed, Toast.LENGTH_SHORT).show()
+            // 一覧の写しを取ってから、組み立てと書き込みは裏のスレッド（exportCheats と同じ流儀）
+            val snapshot = ArrayList(cheats)
+            Thread {
+                val ok = runCatching {
+                    contentResolver.openOutputStream(uri)?.use { it.write(transferText(snapshot).toByteArray(Charsets.UTF_8)) }
+                        ?: throw java.io.IOException("no stream")
+                }.isSuccess
+                runOnUiThread { Toast.makeText(this, if (ok) R.string.cheat_exported else R.string.cheat_export_failed, Toast.LENGTH_SHORT).show() }
+            }.apply { isDaemon = true }.start()
         }
     }
 
     /** 転送用のテキスト（組の一覧＋このゲームのプリセット。プリセットが無ければ組だけ＝従来どおり） */
-    private fun transferText(): String {
-        val sb = StringBuilder(cheatsText())
+    private fun transferText(list: List<Cheat> = cheats): String {
+        val sb = StringBuilder(cheatsText(list))
         for ((presetName, states) in store.cheatPresets(romName)) {
             if (states.isEmpty()) continue
             sb.append("!preset:").append(CheatFile.transferEscape(presetName)).append('\n')
@@ -739,27 +760,33 @@ class CheatsActivity : AppCompatActivity() {
      */
     private val importTransfer = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val picked = readPickedCapped(uri, maxImportBytes) ?: return@registerForActivityResult
-            val parsed = CheatFile.parseTransferData(CheatFile.decode(picked))
-            if (parsed == null) {
-                Toast.makeText(this, R.string.cheat_transfer_bad, Toast.LENGTH_LONG).show()
-                return@registerForActivityResult
-            }
-            if (isFinishing || isDestroyed) return@registerForActivityResult
-            var message = getString(R.string.cheat_transfer_confirm, parsed.cheats.size)
-            if (parsed.presets.isNotEmpty()) message += "\n" + getString(R.string.cheat_transfer_presets, parsed.presets.size)
-            PadDialog(this)
-                .setTitle(R.string.cheat_transfer_import)
-                .setMessage(message)
-                .setPositiveButton(R.string.cheat_transfer_add) { _, _ ->
-                    cheats.addAll(parsed.cheats)
-                    // プリセットは先に保存する（saveAll の prune が、今の一覧にある組の分だけを残すため）
-                    for ((presetName, states) in parsed.presets) store.saveCheatPreset(romName, presetName, states)
-                    saveAll()
-                    Toast.makeText(this, getString(R.string.cheat_transfer_done, parsed.cheats.size), Toast.LENGTH_SHORT).show()
+            // 読みと解読・解析は裏のスレッド（importFile と同じ流儀）。知らせと確認ダイアログは
+            // UI スレッドで従来どおりの順序で出す
+            Thread {
+                val picked = readPickedCapped(uri, maxImportBytes) ?: return@Thread
+                val parsed = CheatFile.parseTransferData(CheatFile.decode(picked))
+                runOnUiThread {
+                    if (parsed == null) {
+                        Toast.makeText(this, R.string.cheat_transfer_bad, Toast.LENGTH_LONG).show()
+                        return@runOnUiThread
+                    }
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    var message = getString(R.string.cheat_transfer_confirm, parsed.cheats.size)
+                    if (parsed.presets.isNotEmpty()) message += "\n" + getString(R.string.cheat_transfer_presets, parsed.presets.size)
+                    PadDialog(this)
+                        .setTitle(R.string.cheat_transfer_import)
+                        .setMessage(message)
+                        .setPositiveButton(R.string.cheat_transfer_add) { _, _ ->
+                            cheats.addAll(parsed.cheats)
+                            // プリセットは先に保存する（saveAll の prune が、今の一覧にある組の分だけを残すため）
+                            for ((presetName, states) in parsed.presets) store.saveCheatPreset(romName, presetName, states)
+                            saveAll()
+                            Toast.makeText(this, getString(R.string.cheat_transfer_done, parsed.cheats.size), Toast.LENGTH_SHORT).show()
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
                 }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
+            }.apply { isDaemon = true }.start()
         }
     }
 
@@ -1354,9 +1381,9 @@ class CheatsActivity : AppCompatActivity() {
     }
 
     /** 一覧全体を mGBA 形式のテキストにする（書き出し・共有用。そのまま取り込み直せる形） */
-    private fun cheatsText(): String {
+    private fun cheatsText(list: List<Cheat> = cheats): String {
         val tmp = File(cacheDir, "export.cheats")
-        CheatFile.save(tmp, cheats)
+        CheatFile.save(tmp, list)
         return tmp.readText()
     }
 
@@ -1880,7 +1907,11 @@ class CheatsActivity : AppCompatActivity() {
  * ファイルの状態から始まったものとして扱う（loadCheats の直後はそうなっている）。
  * 押し続けの組だけを対象に、コア側の有効・無効（NativeLib.setCheatSetEnabled）を
  * 「ファイルでオン かつ ボタンを押している」に合わせる。普通の組には触らない。
- * 対象は cheatHeldCapable の組だけ（パッチ型はコアが無効時に元の値へ戻すので、離せば効果が消える）
+ * 対象は cheatHeldCapable の組だけ（パッチ型はコアが無効時に元の値へ戻すので、離せば効果が消える）。
+ * 写し（applied）は「渡したはず」ではなく「実際に渡った」状態に揃える：受け口が実際に
+ * 切り替えたときだけ進める（通信セッション中の歯止めで切り替わらなかったときは進めず、
+ * 次のキーの変化で渡し直す）。ファイルが変わらない loadCheats の読み直しでコア側が
+ * ファイルの状態へ戻ったときは、resyncToFileState で写しも読み直させる
  */
 object HeldCheats {
     private var path: String = ""
@@ -1905,9 +1936,21 @@ object HeldCheats {
             if (c.held == 0 || !cheatHeldCapable(c.codes, gba)) return@forEachIndexed
             val want = heldDesired(c.enabled, c.held, keys)
             if (applied[i] != want) {
-                NativeLib.setCheatSetEnabled(i, want)
-                applied[i] = want
+                // 実際に切り替わったときだけ写しを進める（歯止めで止められたときは
+                // 写しを進めず、次のキーの変化で改めて渡す）
+                if (NativeLib.setCheatSetEnabled(i, want)) applied[i] = want
             }
         }
+    }
+
+    /**
+     * ファイルを変えずに loadCheats がコア側をファイルの状態へ読み直したときに呼ぶ
+     * （EmulatorActivity の onResume と大きな ROM の読み込み側。実際に読み直しが走った
+     * ときだけ、呼び出し側が loadCheats の戻り値で判定して呼ぶ）。
+     * コア側はファイルの状態へ戻っているので、写しも次の onKeys でファイルから
+     * 読み直させる（ここでは印を戻すだけ）
+     */
+    fun resyncToFileState() {
+        stamp = -1L
     }
 }
