@@ -546,6 +546,7 @@
     <string name="wd_connecting">Підключення. Попросіть іншого гравця підтвердити на своєму екрані</string>
     <string name="net_unsupported">Не вдалося запустити мережеву гру</string>
     <string name="camera_picture_set">Це зображення використовуватиметься замість камери</string>
+    <string name="camera_picture_failed">Не вдалося прочитати це зображення</string>
     <string name="cheat_db">Пошук у базі даних</string>
     <string name="cheat_db_help">Виберіть теку з базою чит-кодів libretro (файли .cht). Буде знайдено й імпортовано файл, найближчий до назви гри.</string>
     <string name="cheat_db_none">Чит-кодів зі схожою назвою не знайдено (файлів у теці: %1$d)</string>

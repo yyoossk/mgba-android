@@ -546,6 +546,7 @@
     <string name="wd_connecting">कनेक्ट हो रहा है। दूसरे खिलाड़ी से उनकी स्क्रीन पर मंज़ूरी देने को कहें</string>
     <string name="net_unsupported">नेटप्ले शुरू नहीं हो सका</string>
     <string name="camera_picture_set">कैमरे की जगह यह इमेज इस्तेमाल होगी</string>
+    <string name="camera_picture_failed">यह इमेज पढ़ी नहीं जा सकी</string>
     <string name="cheat_db">डेटाबेस में खोजें</string>
     <string name="cheat_db_help">libretro चीट डेटाबेस (.cht फ़ाइलें) वाला फ़ोल्डर चुनें। गेम के नाम से सबसे मिलती फ़ाइल ढूँढकर इंपोर्ट की जाएगी।</string>
     <string name="cheat_db_none">मिलते-जुलते नाम के चीट नहीं मिले (फ़ोल्डर में %1$d फ़ाइलें)</string>

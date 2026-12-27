@@ -546,6 +546,7 @@
     <string name="wd_connecting">กำลังเชื่อมต่อ ขอให้ผู้เล่นอีกคนอนุมัติบนหน้าจอของเขา</string>
     <string name="net_unsupported">เริ่มเล่นออนไลน์ไม่ได้</string>
     <string name="camera_picture_set">จะใช้ภาพนี้แทนกล้อง</string>
+    <string name="camera_picture_failed">อ่านภาพนี้ไม่ได้</string>
     <string name="cheat_db">ค้นหาฐานข้อมูล</string>
     <string name="cheat_db_help">เลือกโฟลเดอร์ที่มีฐานข้อมูลสูตรโกงของ libretro (ไฟล์ .cht) ระบบจะหาไฟล์ที่ชื่อใกล้เคียงกับชื่อเกมที่สุดแล้วนำเข้า</string>
     <string name="cheat_db_none">ไม่พบสูตรโกงที่ชื่อใกล้เคียง (มี %1$d ไฟล์ในโฟลเดอร์)</string>

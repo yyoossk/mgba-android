@@ -546,6 +546,7 @@
     <string name="wd_connecting">Подключение. Попросите соперника подтвердить на своём экране</string>
     <string name="net_unsupported">Не удалось начать сетевую игру</string>
     <string name="camera_picture_set">Это изображение будет использоваться вместо камеры</string>
+    <string name="camera_picture_failed">Не удалось прочитать это изображение</string>
     <string name="cheat_db">Поиск в базе</string>
     <string name="cheat_db_help">Выберите папку с базой читов libretro (файлы .cht). Будет найден и импортирован файл, ближе всего подходящий к названию игры.</string>
     <string name="cheat_db_none">Читы с похожим названием не найдены (файлов в папке: %1$d)</string>

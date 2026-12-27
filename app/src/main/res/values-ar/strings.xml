@@ -546,6 +546,7 @@
     <string name="wd_connecting">جارٍ الاتصال. اطلب من اللاعب الآخر الموافقة على شاشته</string>
     <string name="net_unsupported">تعذّر بدء اللعب عبر الشبكة</string>
     <string name="camera_picture_set">ستُستخدم هذه الصورة بدلًا من الكاميرا</string>
+    <string name="camera_picture_failed">تعذّر قراءة هذه الصورة</string>
     <string name="cheat_db">البحث في قاعدة البيانات</string>
     <string name="cheat_db_help">اختر المجلد الذي يحتوي على قاعدة بيانات الغش من libretro (ملفات ‎.cht). سيُعثر على الملف الأقرب لاسم اللعبة ويُستورد.</string>
     <string name="cheat_db_none">لم يُعثر على غش باسم مشابه (%1$d ملف في المجلد)</string>
