@@ -3602,6 +3602,11 @@ static lua_State* compL = NULL;
 static pthread_mutex_t compPackLock = PTHREAD_MUTEX_INITIALIZER;
 static char compPackDir[1024];
 static char compPackError[512];
+/* 本体スクリプトの update() の連続失敗の歯止め（game.lua の COMP_GAME_ERR_LIMIT と
+ * 同じ作法）。上限まで続いたら次の読み込みまで update を止める。成功したら戻す */
+#define COMP_PACK_ERR_LIMIT 5
+static int compPackErrStreak = 0;
+static bool compPackUpdateDisabled = false;
 static size_t compLuaMemUsed = 0;
 /* 予算と締め切りは実行スレッドごとに持つ。本体スクリプト（UI／読み込みスレッド）と
  * game.lua（エミュレーションスレッド）が同時に走っても互いの予算を食い合わない */
@@ -3696,6 +3701,15 @@ static void compSetError(const char* fmt, ...) {
 	va_end(ap);
 	snprintf(compPackError, sizeof(compPackError), "%s", buf);
 	LOGI("コンパニオンパック: %s", compPackError);
+}
+
+/* update() の失敗を数える。上限まで続いたら次の読み込みまで止める
+ * （理由は compPackError に残るので、Kotlin 側は companionPackLastError で読める） */
+static void compPackNoteUpdateError(void) {
+	if (++compPackErrStreak >= COMP_PACK_ERR_LIMIT && !compPackUpdateDisabled) {
+		compPackUpdateDisabled = true;
+		LOGI("コンパニオンパック: update のエラーが続いたため、次の読み込みまで止めます");
+	}
 }
 
 /* ---------- coreLock を握っているスレッドの印 ----------
@@ -5050,6 +5064,8 @@ static void compPackUnloadLocked(void) {
 		compL = NULL;
 	}
 	compLuaMemUsed = 0;
+	compPackErrStreak = 0;
+	compPackUpdateDisabled = false;
 	compImageClear();
 	compPackDir[0] = 0;
 	compInAction = false;
@@ -5338,15 +5354,18 @@ JNIEXPORT void JNICALL JNI_FN(companionPackSetUi)(JNIEnv* env, jclass clazz, job
 	pthread_mutex_unlock(&compPackLock);
 }
 
-/* update(ui) を呼び、結果を JSON で返す。失敗したら null（理由は companionPackLastError） */
+/* update(ui) を呼び、結果を JSON で返す。失敗したら null（理由は companionPackLastError）。
+ * エラーが COMP_PACK_ERR_LIMIT 回続いたら、次の読み込みまで呼ばずに null を返す
+ * （game.lua の frame() の歯止めと同じ作法。理由は compPackError に残したままにする） */
 JNIEXPORT jstring JNICALL JNI_FN(companionPackUpdate)(JNIEnv* env, jclass clazz) {
 	(void) clazz;
 	pthread_mutex_lock(&compPackLock);
 	if (!compL) { pthread_mutex_unlock(&compPackLock); return NULL; }
+	if (compPackUpdateDisabled) { pthread_mutex_unlock(&compPackLock); return NULL; }
 	lua_State* L = compL;
 	compPackError[0] = 0;
 	lua_getglobal(L, "update");
-	if (!lua_isfunction(L, -1)) { lua_pop(L, 1); compSetError("update is not defined"); pthread_mutex_unlock(&compPackLock); return NULL; }
+	if (!lua_isfunction(L, -1)) { lua_pop(L, 1); compSetError("update is not defined"); compPackNoteUpdateError(); pthread_mutex_unlock(&compPackLock); return NULL; }
 	lua_getfield(L, LUA_REGISTRYINDEX, "companion.ui");
 	compInAction = false;
 	compMayWrite = false;
@@ -5354,13 +5373,14 @@ JNIEXPORT jstring JNICALL JNI_FN(companionPackUpdate)(JNIEnv* env, jclass clazz)
 	if (lua_pcall(L, 1, 1, 0) != LUA_OK) {
 		const char* msg = lua_tostring(L, -1);
 		compSetError("update failed: %s", msg ? msg : "?");
+		compPackNoteUpdateError();
 		lua_pop(L, 1);
 		compLuaDisarm();
 		pthread_mutex_unlock(&compPackLock);
 		return NULL;
 	}
 	compLuaDisarm();
-	if (!lua_istable(L, -1)) { lua_pop(L, 1); compSetError("update did not return a table"); pthread_mutex_unlock(&compPackLock); return NULL; }
+	if (!lua_istable(L, -1)) { lua_pop(L, 1); compSetError("update did not return a table"); compPackNoteUpdateError(); pthread_mutex_unlock(&compPackLock); return NULL; }
 	/* 走査中に相対位置がずれないよう、結果の位置を先に確定させる */
 	int resultIdx = lua_gettop(L);
 	CompJsonBuf b;
@@ -5369,6 +5389,8 @@ JNIEXPORT jstring JNICALL JNI_FN(companionPackUpdate)(JNIEnv* env, jclass clazz)
 	jstring out = (*env)->NewStringUTF(env, (!b.oom && b.buf) ? b.buf : "{}");
 	compJsonBufFree(&b);
 	lua_settop(L, resultIdx - 1);
+	/* 成功したら連続失敗の回数を戻す（一過性のエラーでは自動で回復する） */
+	compPackErrStreak = 0;
 	pthread_mutex_unlock(&compPackLock);
 	return out;
 }

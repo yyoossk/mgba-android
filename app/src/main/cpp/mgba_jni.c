@@ -4885,6 +4885,15 @@ JNIEXPORT void JNICALL JNI_FN(flushWrites)(JNIEnv* env, jclass clazz) {
 	safeSaveFlush();
 }
 
+/* 書き終わるまで待ち、書き込み係で失敗があったかどうかまで返す。
+ * 非同期のステート保存は係へ渡せた時点で成功を返すため、成功の知らせを出す側
+ * （手動セーブ、「状態を保存して一覧に戻る」、ステート書き出し）はこちらで確かめる */
+JNIEXPORT jboolean JNICALL JNI_FN(flushWritesOk)(JNIEnv* env, jclass clazz) {
+	(void) env;
+	(void) clazz;
+	return safeSaveFlushOk();
+}
+
 JNIEXPORT jboolean JNICALL JNI_FN(loadState)(JNIEnv* env, jclass clazz, jstring jPath) {
 	(void) clazz;
 	char* path = dupString(env, jPath);
