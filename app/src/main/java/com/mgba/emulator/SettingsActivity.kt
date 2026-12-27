@@ -3104,42 +3104,70 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
     }
     private val pickSave = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val ok = store.importSave(romName, uri)
-            val failText = if (store.lastImportSizeRejected) R.string.save_import_wrong_size else R.string.save_import_failed
-            Toast.makeText(requireContext(), if (ok) R.string.save_imported else failText, Toast.LENGTH_SHORT).show()
-            if (ok) importKindLabel(store.lastImportKind)?.let { Toast.makeText(requireContext(), getString(R.string.save_import_kind, it), Toast.LENGTH_LONG).show() }
-            // 電池セーブの大きさから GBA のセーブの種類が分かれば、合わせるか聞く
-            val size = store.saveFile(romName).length()
-            val guess = Diagnose.saveTypeBySize(size)
-            val current = runCatching { preferenceManager.sharedPreferences?.getString("saveType", "-1") }.getOrNull() ?: "-1"
-            if (ok && guess != null && guess.first != current && romName.substringAfterLast('.').lowercase() in setOf("gba", "agb")) {
-                PadDialog(requireContext())
-                    .setMessage(getString(R.string.save_size_hint, size / 1024.0, getString(guess.second)))
-                    .setPositiveButton(R.string.save_size_apply) { _, _ ->
-                        preferenceManager.sharedPreferences?.edit()?.putString("saveType", guess.first)?.apply()
-                        findPreference<ListPreference>("saveType")?.value = guess.first
+            val ctx = requireContext().applicationContext
+            val act = requireActivity()
+            // 取り込みは最大32MBの読みと変換があるので裏で行い（パッチ取り込みと同じ作法）、結果だけ画面へ返す
+            Thread {
+                val ok = store.importSave(romName, uri)
+                val sizeRejected = store.lastImportSizeRejected
+                val kind = store.lastImportKind
+                // 電池セーブの大きさから GBA のセーブの種類が分かれば、合わせるか聞く
+                val size = store.saveFile(romName).length()
+                act.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    val failText = if (sizeRejected) R.string.save_import_wrong_size else R.string.save_import_failed
+                    Toast.makeText(ctx, if (ok) R.string.save_imported else failText, Toast.LENGTH_SHORT).show()
+                    if (ok) importKindLabel(kind)?.let { Toast.makeText(ctx, getString(R.string.save_import_kind, it), Toast.LENGTH_LONG).show() }
+                    val guess = Diagnose.saveTypeBySize(size)
+                    val current = runCatching { preferenceManager.sharedPreferences?.getString("saveType", "-1") }.getOrNull() ?: "-1"
+                    if (ok && guess != null && guess.first != current && romName.substringAfterLast('.').lowercase() in setOf("gba", "agb")) {
+                        PadDialog(act)
+                            .setMessage(getString(R.string.save_size_hint, size / 1024.0, getString(guess.second)))
+                            .setPositiveButton(R.string.save_size_apply) { _, _ ->
+                                preferenceManager.sharedPreferences?.edit()?.putString("saveType", guess.first)?.apply()
+                                findPreference<ListPreference>("saveType")?.value = guess.first
+                            }
+                            .setNegativeButton(R.string.save_size_keep, null)
+                            .show()
                     }
-                    .setNegativeButton(R.string.save_size_keep, null)
-                    .show()
-            }
+                }
+            }.start()
         }
     }
     private val exportSave = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) {
-            val ok = store.exportSave(romName, uri)
-            Toast.makeText(requireContext(), if (ok) R.string.save_exported else R.string.save_export_failed, Toast.LENGTH_SHORT).show()
+            val ctx = requireContext().applicationContext
+            val act = requireActivity()
+            // 書き出しはセーブ全体の写しなので裏で行い、結果だけ画面へ返す
+            Thread {
+                val ok = store.exportSave(romName, uri)
+                act.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    Toast.makeText(ctx, if (ok) R.string.save_exported else R.string.save_export_failed, Toast.LENGTH_SHORT).show()
+                }
+            }.start()
         }
     }
     /** セーブデータを直接取り込む（選択できるセーブとして取り込む。本体のセーブには触らない） */
     private val pickSaveDirect = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val created = store.importSaveAsProfile(romName, uri)
-            val failText = if (store.lastImportSizeRejected) R.string.save_import_wrong_size else R.string.save_import_failed
-            Toast.makeText(requireContext(), if (created != null) R.string.save_imported_direct else failText, Toast.LENGTH_SHORT).show()
-            if (created != null) {
-                importKindLabel(store.lastImportKind)?.let { Toast.makeText(requireContext(), getString(R.string.save_import_kind, it), Toast.LENGTH_LONG).show() }
-                updateSummaries()
-            }
+            val ctx = requireContext().applicationContext
+            val act = requireActivity()
+            // 取り込みは最大32MBの読みと変換があるので裏で行い、結果だけ画面へ返す
+            Thread {
+                val created = store.importSaveAsProfile(romName, uri)
+                val sizeRejected = store.lastImportSizeRejected
+                val kind = store.lastImportKind
+                act.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    val failText = if (sizeRejected) R.string.save_import_wrong_size else R.string.save_import_failed
+                    Toast.makeText(ctx, if (created != null) R.string.save_imported_direct else failText, Toast.LENGTH_SHORT).show()
+                    if (created != null) {
+                        importKindLabel(kind)?.let { Toast.makeText(ctx, getString(R.string.save_import_kind, it), Toast.LENGTH_LONG).show() }
+                        updateSummaries()
+                    }
+                }
+            }.start()
         }
     }
     /** コンパニオンをファイルから直接取り込む（zip のパック / プロファイルやデイジーの JSON） */

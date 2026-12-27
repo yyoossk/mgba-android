@@ -232,6 +232,8 @@ class LibraryPanelLinks(
     val onQuickSettingList: (RomStore.RomEntry, String, String) -> Unit,
     /** プラグインとパッチページ：セーブエディタプラグインの一覧 */
     val plugins: (RomStore.RomEntry) -> List<LibraryPluginRow>,
+    /** プラグインとパッチページ：プラグインファイルがあるか（ファイル一覧だけの軽い判定。タブの出し分け用で、中身の解析はしない） */
+    val hasPlugins: (RomStore.RomEntry) -> Boolean,
     /** プラグインとパッチページ：プラグインの削除（画面側が既存の確認ダイアログで） */
     val onPluginDelete: (RomStore.RomEntry, String) -> Unit,
     /** プラグインとパッチページ：当たっているパッチの名前の一覧 */
@@ -730,12 +732,13 @@ class LibraryPanelContent(
      * ゲーム・ショートカット・表示名・表紙・ステート写真はパネルに出さない）。
      * プラグインとパッチ（10）は、選ばれているゲームに対象のファイルが
      * あるときだけ出す（ファイルの有無は画面側の窓口＝実際の置き場所の
-     * 読み取りで判定する）
+     * 読み取りで判定する。プラグインはファイル一覧の有無だけで判定し、
+     * 中身の解析はページ構築のときだけにする）
      */
     private fun tabPageIds(): List<Int> {
         val ids = arrayListOf(0, 1, 2, 3, 4, 8, 9)
         val entry = links.selectedEntry()
-        if (entry != null && (links.plugins(entry).isNotEmpty() || links.patches(entry).isNotEmpty())) {
+        if (entry != null && (links.hasPlugins(entry) || links.patches(entry).isNotEmpty())) {
             ids += 10
         }
         ids += 13

@@ -627,6 +627,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                         libraryPanel?.refreshContent()
                     },
                     plugins = { e -> cartPanelPlugins(e) },
+                    hasPlugins = { e -> panelStore.saveEditPlugins(e.name).isNotEmpty() },
                     onPluginDelete = { e, fileName -> cartPanelPluginDelete(e, fileName) },
                     patches = { e -> store.patchesFor(e.name).map { store.patchDisplayName(it) } },
                     onPatchRemove = { e, displayName ->
@@ -1123,13 +1124,27 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         return panelStore.gameCode(file).take(3).uppercase() in setOf("U3I", "U32", "U33")
     }
 
+    /** [cartPanelPlugins] の控え（ゲーム名 → ファイルの印と結果）。パネルの作り直しのたびに呼ばれるため、
+     *  ファイルが変わっていなければ読み・解析を使い回す（RomStore.patchesFor と同じ作法） */
+    private val cartPanelPluginsCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, List<LibraryPluginRow>>>()
+
+    /** プラグインファイルの印（名前・長さ・更新時刻の組。追加・削除・中身の変更のどれでも変わる） */
+    private fun cartPanelPluginsStamp(files: List<java.io.File>): String =
+        files.joinToString("|") { "${it.name}:${it.length()}:${it.lastModified()}" }
+
     /** パネルのプラグインとパッチ：プラグインの一覧（一覧側の panelPlugins と同じ読み・同じ表示の行） */
-    private fun cartPanelPlugins(entry: RomStore.RomEntry): List<LibraryPluginRow> =
-        panelStore.saveEditPlugins(entry.name).map { f ->
+    private fun cartPanelPlugins(entry: RomStore.RomEntry): List<LibraryPluginRow> {
+        val files = panelStore.saveEditPlugins(entry.name)
+        val stamp = cartPanelPluginsStamp(files)
+        cartPanelPluginsCache[entry.name]?.let { (s, rows) -> if (s == stamp) return rows }
+        val rows = files.map { f ->
             val plugin = runCatching { SaveEditCore.load(f.readText(), null) }.getOrNull()
             val line = if (plugin != null) getString(R.string.saveedit_plugin_line, plugin.name, plugin.entries.size) else f.name
             LibraryPluginRow(f.name, line)
         }
+        cartPanelPluginsCache[entry.name] = stamp to rows
+        return rows
+    }
 
     /** パネルのプラグインとパッチ：プラグインの削除（一覧側と同じ確認ダイアログ） */
     private fun cartPanelPluginDelete(entry: RomStore.RomEntry, fileName: String) {

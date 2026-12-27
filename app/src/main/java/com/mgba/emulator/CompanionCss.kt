@@ -5,7 +5,8 @@ import android.graphics.Color
 /**
  * GBADuo 型パックの style.css のうち、レイアウト表示に使う範囲の CSS 解釈。
  * セレクタ（タグ / .class / #id / 子孫 / カンマ）、カスケードと詳細度、
- * :root の var()、@media (orientation) に対応する。
+ * var()（:root と、祖先・自要素のクラスに定義されたカスタムプロパティの継承）、
+ * @media (orientation) に対応する。
  * 値の単位はパックのデザイン座標（px）のまま扱い、拡大縮小は View 側で行う。
  */
 class CompanionCss(cssText: String, private val landscape: Boolean) {
@@ -198,6 +199,29 @@ class CompanionCss(cssText: String, private val landscape: Boolean) {
         matched.sortWith(compareBy<Rule> { it.specificity }.thenBy { it.order })
         val out = linkedMapOf<String, String>()
         for (r in matched) out.putAll(r.decls)
+        return out
+    }
+
+    /**
+     * ノードが継承するカスタムプロパティ（--x）を集める。
+     * 祖先（ルート側から順に）と自要素に合う規則の -- 定義を重ね、
+     * 後に重ねた側（近い要素・自要素）が勝つ（CSS の継承と同じ）。
+     * :root の定義は vars 側にあり、ここで集めた値がそちらより優先される
+     * （resolveVars が local を先に見る）。
+     * ancestors は親→祖先の列で、要素 ancestors[i] の祖先は ancestors[i+1..]。
+     */
+    fun varsFor(tag: String, id: String?, classes: Set<String>, ancestors: List<Triple<String, String?, Set<String>>>): Map<String, String> {
+        val out = linkedMapOf<String, String>()
+        for (i in ancestors.indices.reversed()) {
+            val a = ancestors[i]
+            val above = ancestors.subList(i + 1, ancestors.size)
+            for ((k, v) in styleFor(a.first, a.second, a.third, above)) {
+                if (k.startsWith("--")) out[k] = v
+            }
+        }
+        for ((k, v) in styleFor(tag, id, classes, ancestors)) {
+            if (k.startsWith("--")) out[k] = v
+        }
         return out
     }
 

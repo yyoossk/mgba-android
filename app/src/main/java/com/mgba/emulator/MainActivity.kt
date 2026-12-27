@@ -1496,6 +1496,7 @@ class MainActivity : AppCompatActivity() {
                         libraryPanel?.refreshContent()
                     },
                     plugins = { e -> panelPlugins(e) },
+                    hasPlugins = { e -> store.saveEditPlugins(e.name).isNotEmpty() },
                     onPluginDelete = { e, fileName -> panelPluginDelete(e, fileName) },
                     patches = { e -> store.patchesFor(e.name).map { store.patchDisplayName(it) } },
                     onPatchRemove = { e, displayName ->
@@ -1738,13 +1739,27 @@ class MainActivity : AppCompatActivity() {
         return store.gameCode(file).take(3).uppercase() in setOf("U3I", "U32", "U33")
     }
 
+    /** [panelPlugins] の控え（ゲーム名 → ファイルの印と結果）。パネルの作り直しのたびに呼ばれるため、
+     *  ファイルが変わっていなければ読み・解析を使い回す（RomStore.patchesFor と同じ作法） */
+    private val panelPluginsCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, List<LibraryPluginRow>>>()
+
+    /** プラグインファイルの印（名前・長さ・更新時刻の組。追加・削除・中身の変更のどれでも変わる） */
+    private fun panelPluginsStamp(files: List<java.io.File>): String =
+        files.joinToString("|") { "${it.name}:${it.length()}:${it.lastModified()}" }
+
     /** パネルのプラグインとパッチ：プラグインの一覧（SaveEditActivity と同じ読み・同じ表示の行） */
-    private fun panelPlugins(entry: RomStore.RomEntry): List<LibraryPluginRow> =
-        store.saveEditPlugins(entry.name).map { f ->
+    private fun panelPlugins(entry: RomStore.RomEntry): List<LibraryPluginRow> {
+        val files = store.saveEditPlugins(entry.name)
+        val stamp = panelPluginsStamp(files)
+        panelPluginsCache[entry.name]?.let { (s, rows) -> if (s == stamp) return rows }
+        val rows = files.map { f ->
             val plugin = runCatching { SaveEditCore.load(f.readText(), null) }.getOrNull()
             val line = if (plugin != null) getString(R.string.saveedit_plugin_line, plugin.name, plugin.entries.size) else f.name
             LibraryPluginRow(f.name, line)
         }
+        panelPluginsCache[entry.name] = stamp to rows
+        return rows
+    }
 
     /** パネルのプラグインとパッチ：プラグインの削除（SaveEditActivity.confirmDelete と同じ確認ダイアログ） */
     private fun panelPluginDelete(entry: RomStore.RomEntry, fileName: String) {
@@ -2002,7 +2017,12 @@ class MainActivity : AppCompatActivity() {
     /** 第28弾：ROM 一覧の全部を見えないところで数秒ずつ起動して、止まるものを一覧にする */
     private fun runBootTest() {
         val roms = store.listRoms().filter { it.extension in setOf("gba", "gb", "gbc", "sgb", "agb", "cgb", "bin") }
-        if (roms.isEmpty()) return
+        if (roms.isEmpty()) {
+            // 対象が無いときも無言で戻らず、隠したゲームの空状態と同じ形で知らせる
+            PadDialog(this).setTitle(R.string.menu_boot_test).setMessage(R.string.boot_test_empty)
+                .setPositiveButton(android.R.string.ok, null).show()
+            return
+        }
         val label = android.widget.TextView(this).apply { setPadding(48, 32, 48, 32); text = getString(R.string.boot_test_progress, 0, roms.size, "") }
         var cancelled = false
         val dlg = PadDialog(this).setTitle(R.string.menu_boot_test).setView(label)

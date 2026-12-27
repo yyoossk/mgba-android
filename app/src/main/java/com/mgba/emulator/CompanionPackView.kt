@@ -293,6 +293,9 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
         var itemCtx: Any? = null
         var itemIndex: Int = -1
         private var lastStyle: Map<String, String> = emptyMap()
+        private var lastVars: Map<String, String> = emptyMap()
+        // CSS の display:none で隠した間の印（戻すときに VISIBLE へ戻すため）
+        private var displayGone = false
         private var barFill: View? = null
         private var barSpacer: View? = null
         private var applying = false
@@ -497,7 +500,24 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
                     }
                     activeClasses = now
                 }
-                applyStyle(data, ctx)
+                // スタイルの計算と display の判定（visibleIf と同じ土俵で効かせる）。
+                // display:none の間は visibleIf で GONE のときと同じく子の更新を止める
+                val engine = css
+                val style = if (engine != null) computeStyle(data, ctx) else null
+                val localVars = if (engine != null) engine.varsFor(type, id, activeClasses, ancestors()) else emptyMap()
+                if (engine != null && style != null) {
+                    val disp = style["display"]?.let { engine.resolveVars(it, localVars).trim().lowercase() }
+                    if (disp == "none") {
+                        view.visibility = View.GONE
+                        displayGone = true
+                        return
+                    }
+                    if (displayGone) {
+                        view.visibility = View.VISIBLE
+                        displayGone = false
+                    }
+                    applyStyle(style, localVars)
+                }
                 when (type) {
                     "text", "button" -> {
                         // 子を持つ button は入れ物（LinearLayout）で TextView ではない。
@@ -725,8 +745,9 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
 
         // ---------------- スタイル ----------------
 
-        private fun applyStyle(data: JSONObject, ctx: Any?) {
-            val engine = css ?: return
+        /** CSS・bindStyle・インライン style を重ねた、このノードの生のスタイルを計算する */
+        private fun computeStyle(data: JSONObject, ctx: Any?): Map<String, String>? {
+            val engine = css ?: return null
             var style = engine.styleFor(type, id, activeClasses, ancestors())
             // bindStyle（値で決まるスタイル）を重ねる
             spec.optJSONObject("bindStyle")?.let { bs ->
@@ -758,9 +779,17 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
                     style = merged
                 }
             }
-            if (style == lastStyle && type != "bar") return
+            return style
+        }
+
+        private fun applyStyle(style: Map<String, String>, localVars: Map<String, String>) {
+            val engine = css ?: return
+            // 祖先のクラスのテーマ切り替え等で継承する変数だけが変わった場合も
+            // 解決し直すため、変数の組も前回と比較する
+            if (style == lastStyle && localVars == lastVars && type != "bar") return
             lastStyle = style
-            val resolved = style.mapValues { (_, v) -> engine.resolveVars(v) }
+            lastVars = localVars
+            val resolved = style.mapValues { (_, v) -> engine.resolveVars(v, localVars) }
             applyBoxStyle(resolved)
             applyTextStyle(resolved)
             applyLayoutParams(resolved)
@@ -872,6 +901,23 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
             val tv = view as? TextView ?: return
             style["color"]?.let { CompanionCss.parseColor(it)?.let { c -> tv.setTextColor(c) } }
             style["font-size"]?.let { CompanionCss.parseLength(it)?.first?.let { s -> tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, s) } }
+            // letter-spacing（CSS は px 指定、TextView は文字サイズ比で受けるため割り直す）
+            style["letter-spacing"]?.let { raw ->
+                CompanionCss.parseLength(raw)?.first?.let { px ->
+                    if (tv.textSize > 0f) tv.letterSpacing = px / tv.textSize
+                }
+            }
+            // line-height（px 指定は行の高さそのもの、単位なしは文字サイズへの倍率）
+            style["line-height"]?.let { raw ->
+                val s = raw.trim().lowercase()
+                if (s.endsWith("px")) {
+                    CompanionCss.parseLength(s)?.first?.let { px ->
+                        if (tv.textSize > 0f) tv.setLineSpacing(0f, px / tv.textSize)
+                    }
+                } else {
+                    s.toFloatOrNull()?.let { mult -> tv.setLineSpacing(0f, mult) }
+                }
+            }
             style["font-weight"]?.let { w ->
                 tv.typeface = if (w == "bold" || (w.toIntOrNull() ?: 0) >= 600) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             }
@@ -914,10 +960,14 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
                     if (parentView.orientation == LinearLayout.HORIZONTAL && lp.width != 0) { lp.width = 0; changed = true }
                 }
             }
-            // margin
+            // margin（padding と同じ作法: 個別指定が一括指定の辺より優先）
             val mar = parseBox(style["margin"])
-            if (mar != null && lp is ViewGroup.MarginLayoutParams) {
-                lp.setMargins(mar[3].toInt(), mar[0].toInt(), mar[1].toInt(), mar[2].toInt())
+            val ml = style["margin-left"]?.let { CompanionCss.parseLength(it)?.first } ?: mar?.get(3)
+            val mt = style["margin-top"]?.let { CompanionCss.parseLength(it)?.first } ?: mar?.get(0)
+            val mr = style["margin-right"]?.let { CompanionCss.parseLength(it)?.first } ?: mar?.get(1)
+            val mb = style["margin-bottom"]?.let { CompanionCss.parseLength(it)?.first } ?: mar?.get(2)
+            if (ml != null && mt != null && mr != null && mb != null && lp is ViewGroup.MarginLayoutParams) {
+                lp.setMargins(ml.toInt(), mt.toInt(), mr.toInt(), mb.toInt())
                 changed = true
             }
             if (changed) view.layoutParams = lp
