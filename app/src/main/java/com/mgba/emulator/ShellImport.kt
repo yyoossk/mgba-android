@@ -114,11 +114,14 @@ object ShellImport {
         try {
             val rootId = DocumentsContract.getTreeDocumentId(tree)
             var total = 0L
+            // 上限で打ち切った印：立っていたら欠けたまま成功にせず、失敗に倒す（zip 経路・単体ファイル経路と同じ）
+            var overLimit = false
             fun walk(docId: String, dir: File, depth: Int) {
                 val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
                 context.contentResolver.query(children, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
                     DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE), null, null, null)?.use { c ->
                     while (c.moveToNext()) {
+                        if (overLimit) return
                         val id = c.getString(0)
                         val n = c.getString(1) ?: continue
                         if (n.contains('/') || n.startsWith(".")) continue
@@ -129,17 +132,18 @@ object ShellImport {
                         val ext = n.substringAfterLast('.', "").lowercase()
                         if (ext !in IMAGE_EXT && ext != "cfg" && ext != "json" && ext != "pdf") continue
                         // 申告サイズで先に確かめ、実際に写した量でも数える（申告が小さくても上限で止まる）
-                        if (total + c.getLong(3) > MAX_TOTAL) return
+                        if (total + c.getLong(3) > MAX_TOTAL) { overLimit = true; return }
                         val dst = File(dir, n)
                         val written = context.contentResolver.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, id))?.use { s ->
                             dst.outputStream().use { o -> copyCapped(s, o, MAX_TOTAL - total) }
                         } ?: 0L
-                        if (written < 0) { dst.delete(); return }
+                        if (written < 0) { dst.delete(); overLimit = true; return }
                         total += written
                     }
                 }
             }
             walk(rootId, tmp, 0)
+            if (overLimit) return Result(null, null, R.string.shell_import_failed)
             val name = rootId.substringAfterLast(':').substringAfterLast('/').ifEmpty { "skin" }
             return convert(context, tmp, name)
         } catch (e: Throwable) {

@@ -1926,29 +1926,45 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
 
     private val pickDat = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
-            val ctx = requireContext()
-            var added = 0
-            for (u in uris) {
-                val text = readPickedTextCapped(ctx, u) ?: continue
-                added += RomCheck.importDat(ctx, text)
+            val ctx = requireContext().applicationContext
+            // 読みと取り込みは裏で行い（バックアップ取り込みと同じ作法）、結果だけ画面へ返す
+            io.execute {
+                var added = 0
+                for (u in uris) {
+                    val text = readPickedTextCapped(ctx, u) ?: continue
+                    added += RomCheck.importDat(ctx, text)
+                }
+                val count = RomCheck.datCount(ctx)
+                activity?.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    Toast.makeText(ctx, ctx.getString(R.string.dat_imported, added, count), Toast.LENGTH_LONG).show()
+                    updateSummaries()
+                }
             }
-            Toast.makeText(ctx, getString(R.string.dat_imported, added, RomCheck.datCount(ctx)), Toast.LENGTH_LONG).show()
-            updateSummaries()
         }
     }
 
     private val pickOverrides = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val ctx = requireContext()
-            val text = readPickedTextCapped(ctx, uri)
-            val n = text?.let { Overrides.count(it) } ?: 0
-            if (text != null && n > 0) {
-                store.overridesFile().writeText(text)
-                Toast.makeText(ctx, getString(R.string.overrides_imported, n), Toast.LENGTH_LONG).show()
-            } else {
-                Toast.makeText(ctx, R.string.overrides_failed, Toast.LENGTH_LONG).show()
+            val ctx = requireContext().applicationContext
+            // 読みと書き込みは裏で行い（バックアップ取り込みと同じ作法）、結果だけ画面へ返す
+            io.execute {
+                val text = readPickedTextCapped(ctx, uri)
+                val n = text?.let { Overrides.count(it) } ?: 0
+                val ok = if (text != null && n > 0) {
+                    store.overridesFile().writeText(text)
+                    true
+                } else false
+                activity?.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    if (ok) {
+                        Toast.makeText(ctx, ctx.getString(R.string.overrides_imported, n), Toast.LENGTH_LONG).show()
+                    } else {
+                        Toast.makeText(ctx, R.string.overrides_failed, Toast.LENGTH_LONG).show()
+                    }
+                    updateSummaries()
+                }
             }
-            updateSummaries()
         }
     }
 
