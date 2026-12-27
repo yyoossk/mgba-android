@@ -660,7 +660,14 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                     val ok = runCatching { SettingsBackup.apply(appCtx, parsed) }.getOrDefault(false)
                     activity?.runOnUiThread {
                         Toast.makeText(appCtx, if (ok) R.string.sb_done else R.string.sb_failed, Toast.LENGTH_LONG).show()
-                        if (ok) activity?.recreate()
+                        if (ok) {
+                            // 復元は保存先へ直接書き込むため、項目を普通に変えたときの
+                            // 変更リスナーは走らない。画面を作り直す前に、ウィジェットの
+                            // 表示モードと同期の時刻予約を復元後の値へ合わせ直す
+                            RecentGamesWidget.refresh(appCtx)
+                            runCatching { SyncSchedule.apply(appCtx) }
+                            activity?.recreate()
+                        }
                     }
                 }
             }

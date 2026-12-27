@@ -60,6 +60,14 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
     private val pageHistory = mutableMapOf<String, MutableList<String>>()
     private var zoomView: ImageView? = null
 
+    // レイアウト木の歯止め。実パックの実測は深さ最大18・静的ノード最大724件で、
+    // この上限には一切触れない。取り込んだパックの細工した入れ子で Node 構築の
+    // 再帰が StackOverflowError にならないためのもの（総数10000は list の上限と同じ桁）
+    private val maxLayoutDepth = 64
+    private val maxLayoutNodes = 10000
+    // 条件式の入れ子の歯止め（ネイティブ側の JSON 深さ上限と同じ桁）
+    private val maxConditionDepth = 32
+
     init {
         addView(stage, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
     }
@@ -81,8 +89,56 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
         extraData = JSONObject()
         pageHistory.clear()
         ui.clear()
-        root = layoutJson?.let { Node(it, null).also { n -> stage.addView(n.view, LayoutParams(designW, designH)) } }
+        // 木を作る前に深さと静的総数を数え、上限を超えたら使えないパックとして
+        // 倒す（layoutJson が読めなかった場合と同じく root は null のままにする）。
+        // Node 構築自体も受け止め、構築の失敗で表示側へ例外を漏らさない
+        root = layoutJson?.takeIf { layoutWithinLimits(it) }?.let {
+            runCatching { Node(it, null).also { n -> stage.addView(n.view, LayoutParams(designW, designH)) } }.getOrNull()
+        }
         requestLayout()
+    }
+
+    /** レイアウトの木の深さと静的ノード総数が上限以内かを、Node 構築と同じ
+     * 子の辿り方（pages／tabs の配列形式、children／child、list のテンプレート、
+     * 子を持つ button のラベル子）で数えて確かめる */
+    private fun layoutWithinLimits(spec: JSONObject): Boolean {
+        var count = 0
+        fun walk(s: JSONObject, depth: Int): Boolean {
+            if (depth > maxLayoutDepth) return false
+            count++
+            if (count > maxLayoutNodes) return false
+            val type = s.optString("type", "box")
+            val kids = mutableListOf<JSONObject>()
+            when {
+                type == "list" -> {
+                    s.optJSONObject("template")?.let { kids += it }
+                        ?: s.optJSONArray("children")?.let { a ->
+                            for (i in 0 until a.length()) a.optJSONObject(i)?.let { kids += it }
+                        }
+                }
+                type == "pages" -> s.optJSONArray("pages")?.let { a ->
+                    for (i in 0 until a.length()) a.optJSONObject(i)?.optJSONObject("child")?.let { kids += it }
+                }
+                type == "tabs" -> s.optJSONArray("tabs")?.let { a ->
+                    for (i in 0 until a.length()) a.optJSONObject(i)?.optJSONObject("child")?.let { kids += it }
+                }
+                else -> {
+                    val arr = s.optJSONArray("children")
+                    if (arr != null) {
+                        for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { kids += it }
+                    } else {
+                        s.optJSONObject("child")?.let { kids += it }
+                    }
+                }
+            }
+            // 子を持つ button の text はラベル子としてノードが1つ増える（computeKidSpecs と同じ）
+            if (type == "button" && kids.isNotEmpty() && s.has("text")) {
+                count++
+                if (count > maxLayoutNodes) return false
+            }
+            return kids.all { walk(it, depth + 1) }
+        }
+        return walk(spec, 1)
     }
 
     /** 入力欄のフォーカスを外し、窓のキー受け取りを付け先へ戻させる。
@@ -219,20 +275,24 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
         else -> true
     }
 
-    private fun condition(cond: Any?, ctx: Any?, index: Int, data: JSONObject): Boolean = when (cond) {
+    private fun condition(cond: Any?, ctx: Any?, index: Int, data: JSONObject, depth: Int = 0): Boolean {
+        // 入れ子が上限を超えたら条件は成り立たないものとして打ち切る
+        // （細工した条件式で毎 tick の評価が StackOverflowError にならないため）
+        if (depth > maxConditionDepth) return false
+        return when (cond) {
         is String -> truthy(boundValue(cond, ctx, index, data))
         is Boolean -> cond
         is JSONObject -> {
             when {
                 cond.has("all") -> {
                     val a = cond.optJSONArray("all")
-                    a != null && (0 until a.length()).all { condition(a.get(it), ctx, index, data) }
+                    a != null && (0 until a.length()).all { condition(a.get(it), ctx, index, data, depth + 1) }
                 }
                 cond.has("any") -> {
                     val a = cond.optJSONArray("any")
-                    a != null && (0 until a.length()).any { condition(a.get(it), ctx, index, data) }
+                    a != null && (0 until a.length()).any { condition(a.get(it), ctx, index, data, depth + 1) }
                 }
-                cond.has("not") -> !condition(cond.get("not"), ctx, index, data)
+                cond.has("not") -> !condition(cond.get("not"), ctx, index, data, depth + 1)
                 cond.has("path") -> {
                     val v = resolvePath(cond.getString("path"), ctx, data)
                     val target = boundValue(cond.opt("value"), ctx, index, data)
@@ -250,6 +310,7 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
             }
         }
         else -> true
+        }
     }
 
     private fun compareEq(a: Any?, b: Any?): Boolean {

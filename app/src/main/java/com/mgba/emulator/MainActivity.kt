@@ -2084,7 +2084,7 @@ class MainActivity : AppCompatActivity() {
                 lib.edit().putBoolean("onlyFavorites", on).apply()
                 refresh()
             }
-            R.id.action_collection_filter -> CollectionsUi.showFilterPicker(this, lib) { invalidateOptionsMenu(); refresh() }
+            R.id.action_collection_filter -> CollectionsUi.showFilterPicker(this, lib) { onCollectionFilterPicked() }
             R.id.action_multi_select -> if (!boxMode() && !cartMode()) startSelectionMode() // 複数選択はシンプルな一覧だけ
             R.id.action_history -> startActivity(Intent(this, HistoryActivity::class.java))
             R.id.action_dupes -> dupes.launch(Intent(this, DupesActivity::class.java))
@@ -2759,6 +2759,20 @@ class MainActivity : AppCompatActivity() {
         overridePendingTransition(0, 0) // 切り替えのアニメーションで前の画面と混ざって一瞬乱れるのを防ぐ
     }
 
+    /** コレクション絞り込みを選び直したあとの後処理（ツールバー経由と歯車19番で共通）。
+     *  棚から委譲されたときに付いてきた復元の印は、選ぶ前の絞り込みのもの。
+     *  選び直した結果と食い違う印のまま棚を開くと、古い絞り込みへ戻って
+     *  しまうので、食い違うときは印を消す（選び直した結果が正）。
+     *  同じコレクションを選び直したときは印を残し、元の場所に戻す */
+    private fun onCollectionFilterPicked() {
+        val recorded = lib.getString(KEY_CART_RETURN_FILTER, null)
+        val newCol = Library.collectionFilter(lib)
+        val consistent = if (newCol != null) recorded == "col:$newCol"
+            else recorded == null || !recorded.startsWith("col:")
+        if (!consistent) lib.edit().putBoolean(KEY_CART_RETURN_PENDING, false).apply()
+        invalidateOptionsMenu(); refresh()
+    }
+
     /** 歯車のメニューの項目（3D の棚から番号で受け取ることもある） */
     private fun cart3dSettingsItem(which: Int) {
         when (which) {
@@ -2787,18 +2801,7 @@ class MainActivity : AppCompatActivity() {
             // 以下はシンプルメニューと共通の項目（並びを全メニューで統一したときにボックス／カートリッジへ追加）
             10 -> fetchBoxArt(store.listRoms()) // ボックスアートをまとめて取ってくる（カートリッジのラベルも一緒に取る）
             18 -> fetchLabels(store.listRoms()) // ラベルをまとめて取ってくる（カートリッジメニュー専門。ボックスアート一括は棚では出さない）
-            19 -> CollectionsUi.showFilterPicker(this, lib) {
-                // 棚から委譲されたときに付いてきた復元の印は、選ぶ前の絞り込みのもの。
-                // 選び直した結果と食い違う印のまま棚を開くと、古い絞り込みへ戻って
-                // しまうので、食い違うときは印を消す（選び直した結果が正）。
-                // 同じコレクションを選び直したときは印を残し、元の場所に戻す
-                val recorded = lib.getString(KEY_CART_RETURN_FILTER, null)
-                val newCol = Library.collectionFilter(lib)
-                val consistent = if (newCol != null) recorded == "col:$newCol"
-                    else recorded == null || !recorded.startsWith("col:")
-                if (!consistent) lib.edit().putBoolean(KEY_CART_RETURN_PENDING, false).apply()
-                invalidateOptionsMenu(); refresh()
-            } // コレクションで絞り込む（シンプル・ボックスの一覧に効く。棚へ渡す一覧も openCart3d で絞る）
+            19 -> CollectionsUi.showFilterPicker(this, lib) { onCollectionFilterPicked() } // コレクションで絞り込む（シンプル・ボックスの一覧に効く。棚へ渡す一覧も openCart3d で絞る）
             20 -> startActivity(Intent(this, HistoryActivity::class.java)) // プレイ履歴（シンプルメニューと共通。v1.0.9 で追加された項目が歯車側に無かった）
             21 -> dupes.launch(Intent(this, DupesActivity::class.java)) // 重複したゲームを探す（同上）
             22 -> showHiddenGames() // 隠したゲーム（同上）
