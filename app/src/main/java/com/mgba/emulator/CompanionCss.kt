@@ -5,6 +5,8 @@ import android.graphics.Color
 /**
  * GBADuo 型パックの style.css のうち、レイアウト表示に使う範囲の CSS 解釈。
  * セレクタ（タグ / .class / #id / 子孫 / カンマ）、カスケードと詳細度、
+ * 状態の疑似クラス（:pressed / :active / :disabled は状態条件として保持し、
+ * ノードの状態と合うときだけ規則が合う。それ以外の疑似クラスは読み飛ばす）、
  * var()（:root と、祖先・自要素のクラスに定義されたカスタムプロパティの継承）、
  * @media（orientation と、デザイン座標と比べる幅・高さ条件）に対応する。
  * 理解できない @media 条件は、本家と同じく一致しない側（読み飛ばし）に倒す。
@@ -12,8 +14,9 @@ import android.graphics.Color
  */
 class CompanionCss(cssText: String, private val landscape: Boolean, private val screenWidth: Int, private val screenHeight: Int) {
 
-    class Simple(val tag: String?, val id: String?, val classes: Set<String>, val root: Boolean = false) {
-        val specificity: Int get() = (if (id != null) 100 else 0) + classes.size * 10 + (if (tag != null) 1 else 0)
+    class Simple(val tag: String?, val id: String?, val classes: Set<String>, val root: Boolean = false, val states: Set<String> = emptySet()) {
+        // 疑似クラスは本家と同じくクラスと同じ桁で詳細度へ数える
+        val specificity: Int get() = (if (id != null) 100 else 0) + (classes.size + states.size) * 10 + (if (tag != null) 1 else 0)
     }
 
     class Rule(val chain: List<Simple>, val decls: Map<String, String>, val order: Int) {
@@ -212,6 +215,7 @@ class CompanionCss(cssText: String, private val landscape: Boolean, private val 
             var tag: String? = null
             var id: String? = null
             val classes = mutableSetOf<String>()
+            val states = mutableSetOf<String>()
             var i = 0
             val sb = StringBuilder()
             fun flush() {
@@ -224,43 +228,50 @@ class CompanionCss(cssText: String, private val landscape: Boolean, private val 
                 when (part[i]) {
                     '.' -> { flush(); i++; val s = i; while (i < part.length && (part[i].isLetterOrDigit() || part[i] == '-' || part[i] == '_')) i++; classes += part.substring(s, i) }
                     '#' -> { flush(); i++; val s = i; while (i < part.length && (part[i].isLetterOrDigit() || part[i] == '-' || part[i] == '_')) i++; id = part.substring(s, i) }
-                    ':' -> { // :hover 等の疑似クラスは読み飛ばす
-                        i++; while (i < part.length && (part[i].isLetterOrDigit() || part[i] == '-')) i++
+                    ':' -> { // 疑似クラス: 状態条件になるものだけ保持し、それ以外は読み飛ばす
+                        i++; val s = i; while (i < part.length && (part[i].isLetterOrDigit() || part[i] == '-')) i++
+                        val name = part.substring(s, i)
+                        if (name == "pressed" || name == "active" || name == "disabled") states += name
                     }
                     '*' -> i++
                     else -> { sb.append(part[i]); i++ }
                 }
             }
             flush()
-            out += Simple(tag, id, classes)
+            out += Simple(tag, id, classes, states = states)
         }
         return out
     }
 
-    private fun matchesSimple(s: Simple, tag: String, id: String?, classes: Set<String>): Boolean {
+    private fun matchesSimple(s: Simple, tag: String, id: String?, classes: Set<String>, states: Set<String>): Boolean {
         if (s.root) return false
         if (s.tag != null && s.tag != tag) return false
         if (s.id != null && s.id != id) return false
-        return classes.containsAll(s.classes)
+        return classes.containsAll(s.classes) && states.containsAll(s.states)
     }
 
     /**
      * ノードに合う宣言をカスケード順にまとめる。
      * ancestors は親→祖先の (tag, id, classes) の列。
+     * states は自要素の状態（"pressed" / "active" / "disabled"）、ancestorStates は
+     * ancestors と同じ並びの各祖先の状態。状態条件を持つ規則は、対象の要素が
+     * その状態にあるときだけ合う。省略時は状態なし（状態条件の規則は合わない）。
      */
-    fun styleFor(tag: String, id: String?, classes: Set<String>, ancestors: List<Triple<String, String?, Set<String>>>): Map<String, String> {
+    fun styleFor(tag: String, id: String?, classes: Set<String>, ancestors: List<Triple<String, String?, Set<String>>>, states: Set<String> = emptySet(), ancestorStates: List<Set<String>> = emptyList()): Map<String, String> {
         val matched = mutableListOf<Rule>()
         for (r in rules) {
             val chain = r.chain
             if (chain.isEmpty()) continue
-            if (!matchesSimple(chain.last(), tag, id, classes)) continue
+            if (!matchesSimple(chain.last(), tag, id, classes, states)) continue
             var ai = 0
             var ok = true
             for (ci in chain.size - 2 downTo 0) {
                 var found = false
                 while (ai < ancestors.size) {
-                    val a = ancestors[ai++]
-                    if (matchesSimple(chain[ci], a.first, a.second, a.third)) { found = true; break }
+                    val a = ancestors[ai]
+                    val aStates = ancestorStates.getOrElse(ai) { emptySet() }
+                    ai++
+                    if (matchesSimple(chain[ci], a.first, a.second, a.third, aStates)) { found = true; break }
                 }
                 if (!found) { ok = false; break }
             }
@@ -280,16 +291,17 @@ class CompanionCss(cssText: String, private val landscape: Boolean, private val 
      * （resolveVars が local を先に見る）。
      * ancestors は親→祖先の列で、要素 ancestors[i] の祖先は ancestors[i+1..]。
      */
-    fun varsFor(tag: String, id: String?, classes: Set<String>, ancestors: List<Triple<String, String?, Set<String>>>): Map<String, String> {
+    fun varsFor(tag: String, id: String?, classes: Set<String>, ancestors: List<Triple<String, String?, Set<String>>>, states: Set<String> = emptySet(), ancestorStates: List<Set<String>> = emptyList()): Map<String, String> {
         val out = linkedMapOf<String, String>()
         for (i in ancestors.indices.reversed()) {
             val a = ancestors[i]
             val above = ancestors.subList(i + 1, ancestors.size)
-            for ((k, v) in styleFor(a.first, a.second, a.third, above)) {
+            val aboveStates = ancestorStates.subList(minOf(i + 1, ancestorStates.size), ancestorStates.size)
+            for ((k, v) in styleFor(a.first, a.second, a.third, above, ancestorStates.getOrElse(i) { emptySet() }, aboveStates)) {
                 if (k.startsWith("--")) out[k] = v
             }
         }
-        for ((k, v) in styleFor(tag, id, classes, ancestors)) {
+        for ((k, v) in styleFor(tag, id, classes, ancestors, states, ancestorStates)) {
             if (k.startsWith("--")) out[k] = v
         }
         return out

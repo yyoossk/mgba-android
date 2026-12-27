@@ -409,6 +409,16 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
                     if (type != "input") releaseInputFocus()
                     handleClick()
                 }
+                // :pressed の規則を押下・解除へ追随させる。View 自身が isPressed を
+                // 更新した後の状態で計算し直すため、受け口では post へ委ねる。
+                // 戻り値は false（タッチの通常処理・クリックは従来どおり進ませる）
+                view.setOnTouchListener { _, ev ->
+                    when (ev.action) {
+                        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                            view.post { applyOwnStyle(lastData, ctx(lastData)) }
+                    }
+                    false
+                }
             }
             if (type == "input") setupInput()
             if (spec.has("drag")) setupDrag()
@@ -563,22 +573,7 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
                 }
                 // スタイルの計算と display の判定（visibleIf と同じ土俵で効かせる）。
                 // display:none の間は visibleIf で GONE のときと同じく子の更新を止める
-                val engine = css
-                val style = if (engine != null) computeStyle(data, ctx) else null
-                val localVars = if (engine != null) engine.varsFor(type, id, activeClasses, ancestors()) else emptyMap()
-                if (engine != null && style != null) {
-                    val disp = style["display"]?.let { engine.resolveVars(it, localVars).trim().lowercase() }
-                    if (disp == "none") {
-                        view.visibility = View.GONE
-                        displayGone = true
-                        return
-                    }
-                    if (displayGone) {
-                        view.visibility = View.VISIBLE
-                        displayGone = false
-                    }
-                    applyStyle(style, localVars)
-                }
+                if (!applyOwnStyle(data, ctx)) return
                 when (type) {
                     "text", "button" -> {
                         // 子を持つ button は入れ物（LinearLayout）で TextView ではない。
@@ -806,10 +801,53 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
 
         // ---------------- スタイル ----------------
 
+        /** CSS の状態条件（:pressed / :active / :disabled）と突き合わせる、このノードの今の状態 */
+        private fun ownStates(): Set<String> {
+            val out = mutableSetOf<String>()
+            if (view.isPressed) out += "pressed"
+            if (view.isActivated) out += "active"
+            if (!view.isEnabled) out += "disabled"
+            return out
+        }
+
+        /** ancestors() と同じ並び（親→祖先）の、各祖先の今の状態 */
+        private fun ancestorStates(): List<Set<String>> {
+            val out = mutableListOf<Set<String>>()
+            var p = parent
+            while (p != null) {
+                out += p.ownStates()
+                p = p.parent
+            }
+            return out
+        }
+
+        /**
+         * 自分のスタイルを計算して当てる。状態条件はこの時点の View の状態で判定する。
+         * display:none で隠した場合は false を返す（呼び出し側は子の更新を止める）。
+         * CSS が無い・計算できない場合は何もせず true を返す
+         */
+        private fun applyOwnStyle(data: JSONObject, ctx: Any?): Boolean {
+            val engine = css ?: return true
+            val style = computeStyle(data, ctx) ?: return true
+            val localVars = engine.varsFor(type, id, activeClasses, ancestors(), ownStates(), ancestorStates())
+            val disp = style["display"]?.let { engine.resolveVars(it, localVars).trim().lowercase() }
+            if (disp == "none") {
+                view.visibility = View.GONE
+                displayGone = true
+                return false
+            }
+            if (displayGone) {
+                view.visibility = View.VISIBLE
+                displayGone = false
+            }
+            applyStyle(style, localVars)
+            return true
+        }
+
         /** CSS・bindStyle・インライン style を重ねた、このノードの生のスタイルを計算する */
         private fun computeStyle(data: JSONObject, ctx: Any?): Map<String, String>? {
             val engine = css ?: return null
-            var style = engine.styleFor(type, id, activeClasses, ancestors())
+            var style = engine.styleFor(type, id, activeClasses, ancestors(), ownStates(), ancestorStates())
             // bindStyle（値で決まるスタイル）を重ねる
             spec.optJSONObject("bindStyle")?.let { bs ->
                 val merged = style.toMutableMap()
