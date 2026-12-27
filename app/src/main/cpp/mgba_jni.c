@@ -2404,7 +2404,9 @@ static void runOneFrame(bool keepAudio) {
 	if (!rbActive) {
 		core->setKeys(core, k); /* ロールバック通信では、2 人のボタンを合わせてから入れる */
 	}
-	applyFreezes();
+	if (!rbActive && !netActive && !linkActive) {
+		applyFreezes(); /* 通信セッション中は固定を発火させない（セッション前に付けた固定でも自分のコアのメモリだけが変わって相手とずれるため） */
+	}
 	if (rbActive) {
 		rbRunFrame(k); /* ロールバック通信：相手を待つあいだは動かさない */
 	} else if (linkActive) {
@@ -4589,8 +4591,11 @@ JNIEXPORT jint JNICALL JNI_FN(bootTest)(JNIEnv* env, jclass clazz, jstring jpath
 JNIEXPORT jboolean JNICALL JNI_FN(importVbaState)(JNIEnv* env, jclass clazz, jstring jpath) {
 	(void) clazz;
 	const char* path = (*env)->GetStringUTFChars(env, jpath, NULL);
+	bool ok = false;
 	pthread_mutex_lock(&coreLock);
-	bool ok = vbaImportFile(path);
+	if (!(rbActive && rbSynced) && !netActive && !linkActive && !raHardcoreBlocks()) { /* loadState と同じ歯止め（実質はステートの読み込みそのもののため、通信セッション中・実績のハードコアでは取り込まない） */
+		ok = vbaImportFile(path);
+	}
 	pthread_mutex_unlock(&coreLock);
 	(*env)->ReleaseStringUTFChars(env, jpath, path);
 	return ok ? JNI_TRUE : JNI_FALSE;
@@ -5028,7 +5033,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadCheats)(JNIEnv* env, jclass clazz, jstring
 	char* path = dupString(env, jPath);
 	bool ok = false;
 	pthread_mutex_lock(&coreLock);
-	if (core) {
+	if (core && !rbActive && !netActive && !linkActive) { /* 通信セッション中はチートを読み直さない（外すだけでも自分のコアのメモリだけが変わって相手とずれるため） */
 		struct mCheatDevice* device = core->cheatDevice(core);
 		if (device) {
 			mCheatDeviceClear(device);
@@ -5063,7 +5068,7 @@ JNIEXPORT void JNICALL JNI_FN(setCheatSetEnabled)(JNIEnv* env, jclass clazz, jin
 	(void) env;
 	(void) clazz;
 	pthread_mutex_lock(&coreLock);
-	if (core) {
+	if (core && !rbActive && !netActive && !linkActive) { /* 通信セッション中は切り替えない（自分のコアのメモリだけが変わって相手とずれるため） */
 		struct mCheatDevice* device = core->cheatDevice(core);
 		if (device && index >= 0 && (size_t) index < mCheatSetsSize(&device->cheats)) {
 			struct mCheatSet* set = *mCheatSetsGetPointer(&device->cheats, index);
@@ -5502,7 +5507,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(changeSaveType)(JNIEnv* env, jclass clazz, jin
 	(void) clazz;
 	bool ok = false;
 	pthread_mutex_lock(&coreLock);
-	if (core && core->platform(core) == mPLATFORM_GBA) {
+	if (core && core->platform(core) == mPLATFORM_GBA && !rbActive && !netActive && !linkActive) { /* 通信セッション中は変えない（自分のコアだけセーブ装置の動きが変わって相手とずれるため） */
 		struct GBA* gba = core->board;
 		void* data = NULL;
 		size_t size = core->savedataClone(core, &data);
@@ -5757,7 +5762,7 @@ JNIEXPORT void JNICALL JNI_FN(memWrite)(JNIEnv* env, jclass clazz, jlong address
 	(void) env;
 	(void) clazz;
 	pthread_mutex_lock(&coreLock);
-	if (core && !raHardcoreBlocks()) {
+	if (core && !rbActive && !netActive && !linkActive && !raHardcoreBlocks()) { /* 通信セッション中は書かない（自分のコアのメモリだけが変わって相手とずれるため） */
 		switch (size) {
 		case 1: core->busWrite8(core, (uint32_t) address, (uint8_t) value); break;
 		case 2: core->busWrite16(core, (uint32_t) address, (uint16_t) value); break;
@@ -5772,6 +5777,10 @@ JNIEXPORT void JNICALL JNI_FN(memFreeze)(JNIEnv* env, jclass clazz, jlong addres
 	(void) env;
 	(void) clazz;
 	pthread_mutex_lock(&coreLock);
+	if (rbActive || netActive || linkActive) {
+		pthread_mutex_unlock(&coreLock);
+		return; /* 通信セッション中は付け外ししない（自分のコアのメモリだけが変わって相手とずれるため） */
+	}
 	for (int i = 0; i < freezeCount; ++i) {
 		if (freezes[i].address == (uint32_t) address) {
 			freezes[i] = freezes[--freezeCount];

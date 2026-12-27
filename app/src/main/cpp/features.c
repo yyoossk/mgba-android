@@ -330,7 +330,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(startPlayback)(JNIEnv* env, jclass clazz, jstr
 	bool ok = false;
 	pthread_mutex_lock(&coreLock);
 	FILE* f = keysPath ? fopen(keysPath, "rb") : NULL;
-	if (core && f) {
+	if (core && f && !rbActive && !netActive && !linkActive) { /* 通信中は再生しない（自分のコアだけ記録時点へ飛んで相手とずれるため。loadState 等の歯止めの集約の外にある読み込み経路のため、ここでも確認する） */
 		char magic[8];
 		uint32_t n = 0;
 		if (fread(magic, 1, 8, f) == 8 && !memcmp(magic, "MGBAKEYS", 8) && fread(&n, sizeof(n), 1, f) == 1) {

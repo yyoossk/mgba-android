@@ -1694,7 +1694,7 @@ class LibraryPanelContent(
         bsBtn.textSize = 18f
         bsBtn.setOnClickListener {
             val cur = links.searchQuery()
-            if (cur.isNotEmpty()) links.onSearchQuery(cur.dropLast(1))
+            if (cur.isNotEmpty()) links.onSearchQuery(cur.substring(0, cur.offsetByCodePoints(cur.length, -1)))
         }
         bottom.addView(bsBtn, LinearLayout.LayoutParams(0, px(56), 2f).apply { marginStart = px(6) })
         col.addView(bottom, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {

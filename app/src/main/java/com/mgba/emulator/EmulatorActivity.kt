@@ -1972,6 +1972,23 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     }
 
     /**
+     * パネルが出せる画面があるか（パネル側の pickDisplay と同じ物差し：
+     * プレゼンテーション用の画面のうち、自分の画面と、外部画面がゲームを
+     * 映している画面を除いたものが 1 つでも残るか）。
+     * 外部画面しか無い構成では残らないため、コンパニオンの表示先が無いことが分かる
+     */
+    private fun panelDisplayAvailable(): Boolean {
+        val dm = getSystemService(android.hardware.display.DisplayManager::class.java) ?: return false
+        val mine = (if (Build.VERSION.SDK_INT >= 30) display else @Suppress("DEPRECATION") windowManager.defaultDisplay)?.displayId
+            ?: android.view.Display.DEFAULT_DISPLAY
+        val busy = externalScreen?.activeDisplayId() ?: -1
+        val all = runCatching {
+            dm.getDisplays(android.hardware.display.DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
+        }.getOrNull() ?: return false
+        return all.any { it.displayId != mine && it.displayId != busy }
+    }
+
+    /**
      * このゲーム用のコンパニオンファイルがあれば、2 つ目のコア（マップ）と
      * パックの Lua を準備する。2画面端末でだけ行う。ファイルの読み込みと
      * Lua の初期実行は重いので裏で行い、View の作成だけメインへ戻す
@@ -1986,6 +2003,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         // 下画面パネルがオフのときは表示先が無いので、準備自体を走らせない
         // （準備だけ走ると、閉じる項目も出ないまま第2コアと Lua が動き続ける）
         if (!config.bool("secondScreenPanel", true)) return
+        // パネルを出す設定でも、出せる画面が無い構成（外部画面にゲームを映していて、
+        // 本体に 2 つ目の画面が無い等）では表示先が無いので、同じく準備しない
+        // （一度も出ていないパネルは onDisplayGone も発火しないため、止める経路が無い）
+        if (!panelDisplayAvailable()) return
         val key = GameConfig.gamePrefsName(store, name)
         // 設定画面で選択・取得・取り込みが変わっていたら、同じゲームでも準備し直す
         val fingerprint = companionFingerprintFor(key)
