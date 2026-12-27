@@ -1045,14 +1045,17 @@ class MemoryViewerDialog(private val activity: androidx.appcompat.app.AppCompatA
                         // 完了の知らせではなく失敗の知らせを出す（書けていないのに書けた表示にしないため）
                         val wrote = NativeLib.memWrite(a, searchSize, v)
                         list += Cheat(name, codes.joinToString("\n"), false)
-                        CheatFile.save(file, list)
-                        Toast.makeText(ctx, if (wrote) R.string.mv_cheat_once_done else R.string.state_failed, Toast.LENGTH_SHORT).show()
+                        val saved = CheatFile.save(file, list)
+                        Toast.makeText(ctx, if (wrote && saved) R.string.mv_cheat_once_done else R.string.state_failed, Toast.LENGTH_SHORT).show()
                     } else {
                         // 固定：コードとして保存し、チートエンジンに読み直させて毎フレーム書き続けさせる
                         list += Cheat(name, codes.joinToString("\n"), true)
-                        CheatFile.save(file, list)
-                        NativeLib.loadCheats(cheatLoadPath?.invoke() ?: file.absolutePath)
-                        Toast.makeText(ctx, R.string.mem_cheat_made, Toast.LENGTH_SHORT).show()
+                        if (CheatFile.save(file, list)) {
+                            NativeLib.loadCheats(cheatLoadPath?.invoke() ?: file.absolutePath)
+                            Toast.makeText(ctx, R.string.mem_cheat_made, Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(ctx, R.string.state_failed, Toast.LENGTH_SHORT).show()
+                        }
                     }
                     dialog.dismiss()
                 }

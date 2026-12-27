@@ -1,13 +1,16 @@
 package com.mgba.emulator
 
+import android.content.ClipData
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.Editable
+import android.text.InputFilter
 import android.text.TextWatcher
 import android.util.TypedValue
+import android.view.DragEvent
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -272,6 +275,21 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
         var activeClasses: Set<String> = baseClasses
         var view: View
         val children = mutableListOf<Node>()
+        // 子ノードの材料。children 配列のほか、pages／tabs の配列形式（各要素の child）と
+        // 単体の child 形式もここで同じ並びに直す（実配布パックの形式）
+        private val kidSpecs: List<JSONObject> = computeKidSpecs()
+        // tabs 配列形式の見出し（タブの並びと同順）。children 形式では空
+        private val tabTitles: List<String> = if (type == "tabs") {
+            spec.optJSONArray("tabs")?.let { a ->
+                (0 until a.length()).map { a.optJSONObject(it)?.optString("title") ?: "" }
+            } ?: emptyList()
+        } else emptyList()
+        private var selectedTab = 0
+        private var tabBar: LinearLayout? = null
+        private var tabContent: FrameLayout? = null
+        private val tabLabels = mutableListOf<TextView>()
+        // list の empty 表示専用のノード（children には入れない）
+        private var emptyNode: Node? = null
         var itemCtx: Any? = null
         var itemIndex: Int = -1
         private var lastStyle: Map<String, String> = emptyMap()
@@ -281,14 +299,41 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
 
         init {
             view = createView()
-            val kids = spec.optJSONArray("children")
-            if (kids != null && type != "list") {
-                for (i in 0 until kids.length()) {
-                    val childSpec = kids.optJSONObject(i) ?: continue
-                    val child = Node(childSpec, this)
-                    children += child
-                    addChildView(child)
+            // pages の初期ページは、ui にまだ値が無いときだけ initial（無ければ先頭）で種をまく。
+            // 子を作る前に行うのは、本家の作り（ページ登録時に初期値を入れる）と揃えるため
+            if (type == "pages") {
+                val key = spec.optString("state", "page")
+                if (ui[key] == null) {
+                    val init = spec.optString("initial").ifEmpty { null }
+                        ?: kidSpecs.firstOrNull()?.optString("id")?.ifEmpty { null }
+                    if (!init.isNullOrEmpty()) ui[key] = init
                 }
+            }
+            for (childSpec in kidSpecs) {
+                val child = Node(childSpec, this)
+                children += child
+                addChildView(child)
+            }
+            if (type == "tabs" && tabTitles.isNotEmpty()) {
+                tabTitles.forEachIndexed { i, title ->
+                    val tv = TextView(context).apply {
+                        text = title
+                        setTextColor(Color.WHITE)
+                        setTextSize(TypedValue.COMPLEX_UNIT_PX, 28f)
+                        setPadding(16, 8, 16, 8)
+                        isClickable = true
+                        setOnClickListener {
+                            releaseInputFocus()
+                            selectedTab = i
+                            refreshTabSelection()
+                            root?.applyData(lastData)
+                        }
+                    }
+                    tabLabels += tv
+                    tabBar?.addView(tv, LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                }
+                refreshTabSelection()
             }
             if (type == "button" || spec.has("onClick")) {
                 view.isClickable = true
@@ -302,6 +347,54 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
                 }
             }
             if (type == "input") setupInput()
+            if (spec.has("drag")) setupDrag()
+            if (spec.has("onDrop")) setupDropTarget()
+        }
+
+        private fun computeKidSpecs(): List<JSONObject> {
+            if (type == "list") return emptyList()
+            if (type == "pages") {
+                spec.optJSONArray("pages")?.let { arr ->
+                    return (0 until arr.length()).mapNotNull { i ->
+                        val e = arr.optJSONObject(i) ?: return@mapNotNull null
+                        val child = e.optJSONObject("child") ?: return@mapNotNull null
+                        val name = e.optString("name")
+                        if (name.isEmpty()) return@mapNotNull child
+                        // ページの識別は name を id として扱う（navigate の文字列指定と揃える）。
+                        // 元の spec は書き換えず複製へ入れる
+                        JSONObject(child.toString()).put("id", name)
+                    }
+                }
+            }
+            if (type == "tabs") {
+                spec.optJSONArray("tabs")?.let { arr ->
+                    return (0 until arr.length()).mapNotNull { i ->
+                        arr.optJSONObject(i)?.optJSONObject("child")
+                    }
+                }
+            }
+            val list = mutableListOf<JSONObject>()
+            val kids = spec.optJSONArray("children")
+            if (kids != null) {
+                for (i in 0 until kids.length()) kids.optJSONObject(i)?.let { list += it }
+            } else {
+                spec.optJSONObject("child")?.let { list += it }
+            }
+            // 子を持つ button の text は、本家と同じく先頭のラベル子として表示する
+            if (type == "button" && list.isNotEmpty() && spec.has("text")) {
+                list.add(0, JSONObject().put("type", "text").put("text", spec.opt("text")))
+            }
+            return list
+        }
+
+        private fun refreshTabSelection() {
+            tabLabels.forEachIndexed { i, tv ->
+                tv.typeface = if (i == selectedTab) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                tv.alpha = if (i == selectedTab) 1f else 0.6f
+            }
+            children.forEachIndexed { i, child ->
+                child.view.visibility = if (i == selectedTab) View.VISIBLE else View.GONE
+            }
         }
 
         private fun createView(): View {
@@ -310,9 +403,29 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
                 "column" -> LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
                 "row" -> LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
                 "list" -> LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-                "pages", "tabs" -> FrameLayout(c)
+                "pages" -> FrameLayout(c)
+                "tabs" -> if (tabTitles.isNotEmpty()) {
+                    // 配列形式は見出しの段＋中身の段の縦並びにする（本家の tab-bar／tab-content と同じ分け方）
+                    val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+                    val bar = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
+                    val content = FrameLayout(c)
+                    tabBar = bar
+                    tabContent = content
+                    col.addView(bar, LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                    col.addView(content, LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                    col
+                } else FrameLayout(c)
                 "text" -> TextView(c).apply { setTextColor(Color.WHITE); setTextSize(TypedValue.COMPLEX_UNIT_PX, 28f) }
-                "button" -> TextView(c).apply {
+                "button" -> if (kidSpecs.isNotEmpty()) {
+                    // 子を持つ button は TextView では子を表示できないため、横並びの入れ物にする
+                    LinearLayout(c).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER
+                        isClickable = true
+                    }
+                } else TextView(c).apply {
                     setTextColor(Color.WHITE)
                     setTextSize(TypedValue.COMPLEX_UNIT_PX, 28f)
                     gravity = Gravity.CENTER
@@ -338,6 +451,11 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
         }
 
         private fun addChildView(child: Node) {
+            tabContent?.let { content ->
+                content.addView(child.view, FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+                return
+            }
             when (val v = view) {
                 is LinearLayout -> v.addView(child.view, LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
@@ -382,8 +500,12 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
                 applyStyle(data, ctx)
                 when (type) {
                     "text", "button" -> {
-                        val raw = if (spec.has("text")) spec.get("text") else spec.opt("value")
-                        (view as TextView).text = stringify(boundValue(raw, ctx, itemIndex, data))
+                        // 子を持つ button は入れ物（LinearLayout）で TextView ではない。
+                        // その場合の文字は子ノード側が出すため、ここでは何もしない
+                        (view as? TextView)?.let { tv ->
+                            val raw = if (spec.has("text")) spec.get("text") else spec.opt("value")
+                            tv.text = stringify(boundValue(raw, ctx, itemIndex, data))
+                        }
                     }
                     "image" -> {
                         val raw = spec.opt("src") ?: spec.opt("value")
@@ -400,10 +522,22 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
                     }
                     "list" -> applyList(data)
                     "pages", "tabs" -> {
-                        val key = spec.optString("state", "page")
-                        val current = ui[key] as? String ?: children.firstOrNull()?.id
-                        for (child in children) {
-                            child.view.visibility = if (child.id == current || (current == null)) View.VISIBLE else View.GONE
+                        if (type == "tabs" && tabTitles.isNotEmpty()) {
+                            // 配列形式のタブ選択は ui ではなくノード側で持つ（本家と同じ）
+                            for ((i, child) in children.withIndex()) {
+                                child.view.visibility = if (i == selectedTab) View.VISIBLE else View.GONE
+                            }
+                        } else {
+                            val key = spec.optString("state", "page")
+                            var current = ui[key] as? String ?: children.firstOrNull()?.id
+                            // 配列形式で、指定された名前のページが無いときは initial へ倒す（本家の作り）
+                            if (spec.has("pages") && current != null && children.none { it.id == current }) {
+                                val init = spec.optString("initial")
+                                current = if (children.any { it.id == init }) init else children.firstOrNull()?.id
+                            }
+                            for (child in children) {
+                                child.view.visibility = if (child.id == current || (current == null)) View.VISIBLE else View.GONE
+                            }
                         }
                     }
                     "input" -> {
@@ -438,9 +572,14 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
             // テンプレート1項目あたりのノード数。作り直し判定は「項目数」と「子ノード総数」
             // という単位の違う数同士で比べない（項目数が前回の子ノード総数と偶然一致する値へ
             // 変わると作り直しが素通りし、ノードの組と項目の対応がずれるため）。
-            // 項目数×この数が子ノード総数と合うかどうかで見る
-            val template = spec.optJSONArray("children") ?: JSONArray()
-            val perItem = (0 until template.length()).count { template.optJSONObject(it) != null }
+            // 項目数×この数が子ノード総数と合うかどうかで見る。
+            // テンプレートの形は2通り: 実パックの template 形式（単体のノード）と、
+            // children 配列形式（テンプレート・手製パック）
+            val templateSpecs: List<JSONObject> = spec.optJSONObject("template")?.let { listOf(it) }
+                ?: spec.optJSONArray("children")?.let { a ->
+                    (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+                } ?: emptyList()
+            val perItem = templateSpecs.size
             // 項目数の上限。項目数は Lua の update() 戻りで決まり、そのまま View の生成数に
             // なるため、巨大な項目数で UI スレッドが塞がらないよう先頭から上限件だけを使う。
             // 上限は総ノード数（項目数×perItem）に対して効かせ、perItem が大きい場合も
@@ -448,12 +587,34 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
             // 正規パックの項目数（ゲームデータ由来で数百件程度）より十分大きい
             val maxItems = if (perItem > 0) 10000 / perItem else 10000
             val capped = if (arr.size > maxItems) arr.subList(0, maxItems) else arr
+            // 項目が空のときは empty の表示だけを出す（実パックでは文字列。ノード形式も受ける）
+            if (capped.isEmpty()) {
+                if (children.isNotEmpty()) {
+                    container.removeAllViews()
+                    children.clear()
+                }
+                val emptyRaw = spec.opt("empty")
+                if (emptyRaw != null) {
+                    if (emptyNode == null) {
+                        val es = when (emptyRaw) {
+                            is JSONObject -> emptyRaw
+                            else -> JSONObject().put("type", "text")
+                                .put("text", stringify(boundValue(emptyRaw, ctx(data), itemIndex, data)))
+                        }
+                        emptyNode = Node(es, this)
+                        container.addView(emptyNode!!.view, LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                    }
+                    emptyNode?.applyData(data)
+                }
+                return
+            }
+            emptyNode?.let { container.removeView(it.view); emptyNode = null }
             if (children.size != capped.size * perItem) {
                 container.removeAllViews()
                 children.clear()
                 capped.forEachIndexed { index, item ->
-                    for (t in 0 until template.length()) {
-                        val childSpec = template.optJSONObject(t) ?: continue
+                    for (childSpec in templateSpecs) {
                         val child = Node(childSpec, this)
                         child.itemCtx = item
                         child.itemIndex = index
@@ -476,6 +637,8 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
         }
 
         private fun inputKey(): String {
+            // 実パックの input は state がキーの指定（本家の作り）
+            spec.optString("state").takeIf { it.isNotEmpty() }?.let { return it }
             spec.optString("bind").takeIf { it.isNotEmpty() }?.let { return it }
             val v = spec.optString("value")
             if (v.startsWith("{ui.")) return v.removePrefix("{ui.").removeSuffix("}")
@@ -484,6 +647,13 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
 
         private fun setupInput() {
             val et = view as EditText
+            spec.optString("placeholder").takeIf { it.isNotEmpty() }?.let {
+                et.hint = it
+                et.setHintTextColor(Color.GRAY)
+            }
+            spec.optInt("maxLength", 0).takeIf { it > 0 }?.let {
+                et.filters = arrayOf(InputFilter.LengthFilter(it))
+            }
             // 下画面の窓はキー受け取り不可が既定で、欄はフォーカスを持てない。
             // 欄に触れた時点で付け先へ知らせて受け取りを戻してもらい（タッチ自体は
             // 受け取りと無関係に届く）、既定のタッチ処理でフォーカス取得へ進ませる。
@@ -506,6 +676,51 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
             })
+        }
+
+        // ---------------- ドラッグ＆ドロップ ----------------
+
+        /** 長押しでドラッグを始める。積み荷は drag の値を開始時点の文脈で解決した文字列。
+         * dragIf がある場合は、その束縛が真のときだけ始められる（本家の作り） */
+        private fun setupDrag() {
+            view.setOnLongClickListener {
+                val data = lastData
+                val ctx = ctx(data)
+                spec.opt("dragIf")?.let {
+                    if (!truthy(boundValue(it, ctx, itemIndex, data))) return@setOnLongClickListener false
+                }
+                val payload = stringify(boundValue(spec.opt("drag"), ctx, itemIndex, data))
+                val clip = ClipData.newPlainText("pack-drag", payload)
+                view.startDragAndDrop(clip, View.DragShadowBuilder(view), payload, 0)
+                true
+            }
+        }
+
+        /** 落とし先。落とされたら onDrop のアクションを、{drag} が積み荷へ解決される
+         * 文脈で実行する（本家の作り）。データは lastData の複製に drag を重ねたものを使う */
+        private fun setupDropTarget() {
+            view.setOnDragListener { _, ev ->
+                when (ev.action) {
+                    DragEvent.ACTION_DROP -> {
+                        val payload = (ev.localState as? String)
+                            ?: ev.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+                            ?: ""
+                        val raw = spec.opt("onDrop")
+                        val actions: List<JSONObject> = when (raw) {
+                            is JSONObject -> listOf(raw)
+                            is JSONArray -> (0 until raw.length()).mapNotNull { raw.optJSONObject(it) }
+                            else -> emptyList()
+                        }
+                        if (actions.isNotEmpty()) {
+                            val dropData = JSONObject(lastData.toString()).put("drag", payload)
+                            val ctx = ctx(dropData)
+                            for (action in actions) runAction(action, ctx, dropData)
+                        }
+                        true
+                    }
+                    else -> true
+                }
+            }
         }
 
         // ---------------- スタイル ----------------
@@ -712,6 +927,11 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
 
         private fun handleClick() {
             val raw = spec.opt("onClick") ?: return
+            // 文字列形式は "back" の略記だけ（本家の作り）
+            if (raw is String) {
+                if (raw == "back") runAction(JSONObject().put("back", true), ctx(lastData))
+                return
+            }
             val actions: List<JSONObject> = when (raw) {
                 is JSONObject -> listOf(raw)
                 is JSONArray -> (0 until raw.length()).mapNotNull { raw.optJSONObject(it) }
@@ -721,8 +941,7 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
             for (action in actions) runAction(action, ctx)
         }
 
-        private fun runAction(action: JSONObject, ctx: Any?) {
-            val data = lastData
+        private fun runAction(action: JSONObject, ctx: Any?, data: JSONObject = lastData) {
             when {
                 action.has("set") -> {
                     val set = action.optJSONObject("set")

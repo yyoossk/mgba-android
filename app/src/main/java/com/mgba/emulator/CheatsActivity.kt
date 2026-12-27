@@ -1208,7 +1208,12 @@ class CheatsActivity : AppCompatActivity() {
                 file.copyTo(java.io.File(dir, "${ts}_cheats.cheats"), overwrite = false)
             }
         }
-        CheatFile.save(file, cheats)
+        if (!CheatFile.save(file, cheats)) {
+            // 保存できていないので、印の更新と付随記録の掃除は進めない（ファイル側の旧い一覧と食い違うため）
+            Toast.makeText(this, R.string.state_failed, Toast.LENGTH_SHORT).show()
+            if (notify) refilter()
+            return
+        }
         cheatFileStamp = stampOf(file)
         // 消えた組・コードが変わった組のピン留めは、ここで落とす（ピン留めの記録はファイルの外にある）
         if (cheatPrunePins(cheats, pins)) store.setCheatPins(romName, pins)

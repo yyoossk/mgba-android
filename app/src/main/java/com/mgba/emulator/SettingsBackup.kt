@@ -6,6 +6,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import org.json.JSONArray
 import org.json.JSONObject
+import org.xmlpull.v1.XmlPullParser
 import java.io.File
 
 /**
@@ -69,6 +70,60 @@ object SettingsBackup {
      * 同じくアカウント連携そのものなので、設定のバックアップへ混ぜない。
      */
     private const val EXTRA_ACCOUNT_PREFIX = "acct|"
+
+    /**
+     * 設定項目の定義（prefs_global.xml / prefs_game.xml）から、キーごとの本来の型を取る。
+     * 型タグはバックアップ形式と同じ表記（s=文字列 i=整数 l=長い整数 f=小数 b=真偽 ss=文字列の組）。
+     * スイッチは真偽値、一覧と文字入力は文字列、複数選択は文字列の組。
+     * それ以外の要素（ただの項目・画面・分類）は値を保存しないので対象外。
+     * 定義が読めなかったときは空（型の手当てをしない）に戻す。
+     */
+    private fun xmlKeyTypes(context: Context, xmlRes: Int): Map<String, String> {
+        val out = HashMap<String, String>()
+        runCatching {
+            val parser = context.resources.getXml(xmlRes)
+            var event = parser.eventType
+            while (event != XmlPullParser.END_DOCUMENT) {
+                if (event == XmlPullParser.START_TAG) {
+                    val type = when (parser.name) {
+                        "SwitchPreferenceCompat", "SwitchPreference", "CheckBoxPreference" -> "b"
+                        "ListPreference", "EditTextPreference" -> "s"
+                        "MultiSelectListPreference" -> "ss"
+                        else -> null
+                    }
+                    val key = parser.getAttributeValue("http://schemas.android.com/apk/res-auto", "key")
+                    if (type != null && key != null) out[key] = type
+                }
+                event = parser.next()
+            }
+        }
+        return out
+    }
+
+    @Volatile private var globalKeyTypes: Map<String, String>? = null
+    @Volatile private var gameKeyTypes: Map<String, String>? = null
+
+    private fun keyTypesFor(context: Context, store: String): Map<String, String> = when {
+        store == "prefs_v2" -> globalKeyTypes ?: xmlKeyTypes(context, R.xml.prefs_global).also { globalKeyTypes = it }
+        store.startsWith("game_") -> gameKeyTypes ?: xmlKeyTypes(context, R.xml.prefs_game).also { gameKeyTypes = it }
+        else -> emptyMap()
+    }
+
+    /**
+     * そのキー本来の型（分からなければ null＝手当てしない）。
+     * 定義 XML の項目種別が正本。XML に項目として出てこないがアプリが決まった型で
+     * 読み書きするキー（キーマップの割り当て一式・枠の選択・パネルを出す画面）は、
+     * 読み書き側の実コードに合わせてここで補う。
+     */
+    private fun expectedType(context: Context, store: String, key: String): String? {
+        keyTypesFor(context, store)[key]?.let { return it }
+        return when {
+            key == "padProfiles" || key == "padSeeded" -> "ss"
+            key == "customBorder" || key == "panelDisplay" -> "s"
+            key.startsWith("key_") || key.startsWith("kp_") || key.startsWith("kpn_") -> "s"
+            else -> null
+        }
+    }
 
     private fun isExcludedKey(store: String, key: String): Boolean {
         if (key in (EXCLUDED_KEYS[store] ?: emptySet())) return true
@@ -247,6 +302,8 @@ object SettingsBackup {
      * 旧版のバックアップには folder_sync / sync_extra が入っていない）。
      * ゲームごとの保存場所は、ファイルに無いものには触らない。
      * 全ての保存場所へ書けたときだけ true。
+     * 固定ストアとゲームごとの設定では、項目本来の型（設定項目の定義が正本）と
+     * 違う型の項目は書き込まない（型違いの値で設定画面が開けなくなるのを防ぐため）。
      */
     fun apply(context: Context, parsed: Parsed): Boolean {
         runCatching { safetyFile(context).writeText(buildText(context)) }
@@ -266,6 +323,12 @@ object SettingsBackup {
             val e = p.edit().clear()
             for ((key, entry) in entries) {
                 if (isExcludedKey(name, key)) continue
+                // 固定ストアとゲームごとの設定では、項目本来の型と違う型の項目は書かない。
+                // 型違いの値が入ると、設定画面（AndroidX の読み）や型確認なしの読みが
+                // ClassCastException で落ち、設定画面からは直せなくなるため。
+                // 型の決まらないキーと、他の保存場所は従来どおりそのまま書く。
+                val expected = expectedType(context, name, key)
+                if (expected != null && entry.type != expected) continue
                 when (entry.type) {
                     "s" -> e.putString(key, entry.value as String)
                     "i" -> e.putInt(key, entry.value as Int)

@@ -432,7 +432,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
             put("android.battlechipFlavor", gameValue("battlechipFlavor") ?: "4")
         }
         // RetroAchievements（実績）
-        val raUser = global.getString("raUser", "")?.trim() ?: ""
+        val raUser = runCatching { global.getString("raUser", "")?.trim() }.getOrNull() ?: ""
         if (bool("raEnabled", false) && raUser.isNotEmpty()) {
             put("raUser", raUser)
             val ra = raPrefs(context)
@@ -612,8 +612,16 @@ object KeyMap {
      */
     private fun prefix(profile: String?) = if (profile == null) "key_" else "kp_${profile}_"
 
+    // 保存値の型が違うと SharedPreferences の getter は ClassCastException で落ちるので、
+    // 割り当ての読みは全てここを通す（型違いは「保存が無い」と同じ扱いに倒す）
+    private fun readString(prefs: SharedPreferences, key: String): String? =
+        runCatching { prefs.getString(key, null) }.getOrNull()
+
+    private fun readStringSet(prefs: SharedPreferences, key: String): Set<String> =
+        runCatching { prefs.getStringSet(key, emptySet()) }.getOrNull() ?: emptySet()
+
     fun codesFor(prefs: SharedPreferences, a: Action, profile: String? = null): List<Int> {
-        val s = prefs.getString(prefix(profile) + a.name, null)
+        val s = readString(prefs, prefix(profile) + a.name)
             ?: return if (profile != null) codesFor(prefs, a, null) else defaults[a] ?: emptyList()
         return s.split(',').mapNotNull { it.trim().toIntOrNull() }
     }
@@ -622,7 +630,7 @@ object KeyMap {
         val e = prefs.edit().putString(prefix(profile) + a.name, codes.joinToString(","))
         if (profile != null) {
             // コントローラーの一覧に加える
-            val set = HashSet(prefs.getStringSet("padProfiles", emptySet()) ?: emptySet())
+            val set = HashSet(readStringSet(prefs, "padProfiles"))
             set += profile
             e.putStringSet("padProfiles", set)
             // 手で変えたものは、もう自動の初期割り当て（PadSeed）を入れない
@@ -637,10 +645,10 @@ object KeyMap {
 
     /** 初期割り当ての対象外になっている（入れた・手で触った・消した） */
     fun seedHandled(prefs: SharedPreferences, profile: String): Boolean =
-        prefs.getStringSet("padSeeded", emptySet())?.contains(profile) == true
+        readStringSet(prefs, "padSeeded").contains(profile)
 
     private fun markSeedHandled(e: SharedPreferences.Editor, prefs: SharedPreferences, profile: String) {
-        val set = HashSet(prefs.getStringSet("padSeeded", emptySet()) ?: emptySet())
+        val set = HashSet(readStringSet(prefs, "padSeeded"))
         set += profile
         e.putStringSet("padSeeded", set)
     }
@@ -654,11 +662,11 @@ object KeyMap {
         if (hasProfile(prefs, profile) || seedHandled(prefs, profile)) return false
         val e = prefs.edit()
         for ((a, codes) in seed) e.putString(prefix(profile) + a.name, codes.joinToString(","))
-        val set = HashSet(prefs.getStringSet("padProfiles", emptySet()) ?: emptySet())
+        val set = HashSet(readStringSet(prefs, "padProfiles"))
         set += profile
         e.putStringSet("padProfiles", set)
         markSeedHandled(e, prefs, profile)
-        if (displayName != null && prefs.getString("kpn_$profile", null) == null) e.putString("kpn_$profile", displayName)
+        if (displayName != null && readString(prefs, "kpn_$profile") == null) e.putString("kpn_$profile", displayName)
         e.apply()
         return true
     }
@@ -667,7 +675,7 @@ object KeyMap {
         val e = prefs.edit()
         Action.values().forEach { e.remove(prefix(profile) + it.name) }
         if (profile != null) {
-            val set = HashSet(prefs.getStringSet("padProfiles", emptySet()) ?: emptySet())
+            val set = HashSet(readStringSet(prefs, "padProfiles"))
             set -= profile
             e.putStringSet("padProfiles", set)
             e.remove("kpn_$profile")
@@ -685,7 +693,7 @@ object KeyMap {
             // この編集で消す分はまだ prefs に残っているので、残り（消さない操作）に保存済みのものがあるかで判断する
             val rest = Action.values().filter { it !in actions }
             if (rest.none { prefs.contains(prefix(profile) + it.name) }) {
-                val set = HashSet(prefs.getStringSet("padProfiles", emptySet()) ?: emptySet())
+                val set = HashSet(readStringSet(prefs, "padProfiles"))
                 set -= profile
                 e.putStringSet("padProfiles", set)
                 e.remove("kpn_$profile")
@@ -717,16 +725,16 @@ object KeyMap {
         if (hasGameOverride(game)) return
         val e = game.edit()
         for (a in Action.values()) e.putString("key_" + a.name, codesFor(global, a).joinToString(","))
-        val profiles = global.getStringSet("padProfiles", emptySet()) ?: emptySet()
+        val profiles = readStringSet(global, "padProfiles")
         if (profiles.isNotEmpty()) {
             e.putStringSet("padProfiles", HashSet(profiles))
             for (p in profiles) {
-                for (a in Action.values()) global.getString("kp_${p}_" + a.name, null)?.let { e.putString("kp_${p}_" + a.name, it) }
-                global.getString("kpn_$p", null)?.let { e.putString("kpn_$p", it) }
+                for (a in Action.values()) readString(global, "kp_${p}_" + a.name)?.let { e.putString("kp_${p}_" + a.name, it) }
+                readString(global, "kpn_$p")?.let { e.putString("kpn_$p", it) }
             }
         }
         // 初期割り当ての対象外の記録も写す（ゲーム側で消したときに、入れ直されないように）
-        val seeded = global.getStringSet("padSeeded", emptySet()) ?: emptySet()
+        val seeded = readStringSet(global, "padSeeded")
         if (seeded.isNotEmpty()) e.putStringSet("padSeeded", HashSet(seeded))
         e.apply()
     }
@@ -766,9 +774,9 @@ object KeyMap {
 
     /** このコントローラー用の割り当てがある */
     fun hasProfile(prefs: SharedPreferences, profile: String?) =
-        profile != null && (prefs.getStringSet("padProfiles", emptySet())?.contains(profile) == true)
+        profile != null && (readStringSet(prefs, "padProfiles").contains(profile))
 
-    fun profileName(prefs: SharedPreferences, profile: String) = prefs.getString("kpn_$profile", profile) ?: profile
+    fun profileName(prefs: SharedPreferences, profile: String) = readString(prefs, "kpn_$profile") ?: profile
 
     fun setProfileName(prefs: SharedPreferences, profile: String, name: String) {
         prefs.edit().putString("kpn_$profile", name).apply()

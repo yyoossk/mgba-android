@@ -158,7 +158,7 @@ class SettingsActivity : AppCompatActivity(), androidx.preference.PreferenceFrag
      * 指定が無いときは、今のメニューの見た目から決める
      */
     val settingsOrigin: String by lazy {
-        intent.getStringExtra(EXTRA_ORIGIN) ?: when (GameConfig.globalPrefs(this).getString("libraryStyle", "list")) {
+        intent.getStringExtra(EXTRA_ORIGIN) ?: when (runCatching { GameConfig.globalPrefs(this).getString("libraryStyle", "list") }.getOrNull()) {
             "cart" -> ORIGIN_CART
             "box" -> ORIGIN_BOX
             else -> ORIGIN_LIST
@@ -209,8 +209,8 @@ class SettingsActivity : AppCompatActivity(), androidx.preference.PreferenceFrag
             val g = GameConfig.globalPrefs(this)
             previewPanel = SettingsPreviewPanel(
                 this,
-                chosenDisplayId = { g.getString("panelDisplay", "auto")?.toIntOrNull() ?: -1 },
-                enabled = { g.getBoolean("secondScreenPanel", true) },
+                chosenDisplayId = { runCatching { g.getString("panelDisplay", "auto") }.getOrNull()?.toIntOrNull() ?: -1 },
+                enabled = { runCatching { g.getBoolean("secondScreenPanel", true) }.getOrDefault(true) },
                 spec = { currentPreviewSpec() },
             ).also { it.start() }
         } else {
@@ -496,7 +496,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             // SGB の起動 ROM を入れたら、ゲームボーイのソフトをスーパーゲームボーイで動かすかを聞く（設定 → ゲーム → 「ゲームボーイのソフトを動かす機種」と同じ）
             if (ok && b == RomStore.Bios.SGB) {
                 val g = GameConfig.globalPrefs(requireContext())
-                if (g.getString("gbDefaultModel", "CGB") != "SGB") PadDialog(requireContext())
+                if (runCatching { g.getString("gbDefaultModel", "CGB") }.getOrNull() != "SGB") PadDialog(requireContext())
                     .setTitle(R.string.sgb_use_title)
                     .setMessage(getString(R.string.sgb_use_msg, getString(R.string.pg_scr_core_title) + " → " + getString(R.string.pg_gbDefaultModel_title),
                         getString(R.string.pgm_gbModel_title)))
@@ -2514,7 +2514,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             findPreference<Preference>("overrides")?.summary = getString(R.string.overrides_set)
         }
         for (gba in listOf(false, true)) findPreference<Preference>(Shell.prefKey(gba))?.let { pref ->
-            val id = pref.sharedPreferences?.getString(Shell.prefKey(gba), "") ?: ""
+            val id = runCatching { pref.sharedPreferences?.getString(Shell.prefKey(gba), "") }.getOrNull() ?: ""
             pref.summary = Shell.choices(requireContext(), gba).firstOrNull { it.first == id }?.second ?: getString(R.string.shell_none)
         }
         RomCheck.datCount(requireContext()).takeIf { it > 0 }?.let { n ->
@@ -2595,7 +2595,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
 
     /** パネルを出す画面の要約（自動／選んだ画面の名前。選んだ画面が無くなっていたら自動として出す） */
     private fun panelDisplaySummary(): String {
-        val saved = GameConfig.globalPrefs(requireContext()).getString("panelDisplay", "auto") ?: "auto"
+        val saved = runCatching { GameConfig.globalPrefs(requireContext()).getString("panelDisplay", "auto") }.getOrNull() ?: "auto"
         val id = saved.toIntOrNull() ?: return getString(R.string.panel_display_auto)
         val dm = requireContext().getSystemService(android.hardware.display.DisplayManager::class.java)
         val d = dm?.getDisplays(android.hardware.display.DisplayManager.DISPLAY_CATEGORY_PRESENTATION)?.firstOrNull { it.displayId == id }
@@ -2612,7 +2612,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             return
         }
         val prefs = GameConfig.globalPrefs(ctx)
-        val saved = prefs.getString("panelDisplay", "auto") ?: "auto"
+        val saved = runCatching { prefs.getString("panelDisplay", "auto") }.getOrNull() ?: "auto"
         val labels = mutableListOf(getString(R.string.panel_display_auto))
         val values = mutableListOf("auto")
         for (d in displays) {
@@ -2710,7 +2710,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                         val id = list[which].first
                         Shell.delete(requireContext(), id)
                         val e = GameConfig.globalPrefs(requireContext()).edit()
-                        for (gba in listOf(false, true)) if (GameConfig.globalPrefs(requireContext()).getString(Shell.prefKey(gba), "") == id) e.putString(Shell.prefKey(gba), "")
+                        for (gba in listOf(false, true)) if (runCatching { GameConfig.globalPrefs(requireContext()).getString(Shell.prefKey(gba), "") }.getOrNull() == id) e.putString(Shell.prefKey(gba), "")
                         e.apply()
                         updateSummaries()
                     }.show()
@@ -3111,7 +3111,7 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
             // 電池セーブの大きさから GBA のセーブの種類が分かれば、合わせるか聞く
             val size = store.saveFile(romName).length()
             val guess = Diagnose.saveTypeBySize(size)
-            val current = preferenceManager.sharedPreferences?.getString("saveType", "-1") ?: "-1"
+            val current = runCatching { preferenceManager.sharedPreferences?.getString("saveType", "-1") }.getOrNull() ?: "-1"
             if (ok && guess != null && guess.first != current && romName.substringAfterLast('.').lowercase() in setOf("gba", "agb")) {
                 PadDialog(requireContext())
                     .setMessage(getString(R.string.save_size_hint, size / 1024.0, getString(guess.second)))
@@ -3425,7 +3425,7 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
     private fun showBorders() {
         val ctx = requireContext()
         val names = CustomBorder.list(ctx)
-        val current = preferenceManager.sharedPreferences?.getString("customBorder", "").orEmpty()
+        val current = runCatching { preferenceManager.sharedPreferences?.getString("customBorder", "") }.getOrNull().orEmpty()
         val d = resources.displayMetrics.density
         // 先頭：枠なし、続けて取り込んだ枠、最後：画像から取り込む
         val items = listOf("") + names + listOf("\u0000import")
@@ -3472,7 +3472,7 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
             .setItems(names.toTypedArray()) { _, which ->
                 val n = names[which]
                 CustomBorder.delete(ctx, n)
-                if (preferenceManager.sharedPreferences?.getString("customBorder", "") == n) setBorder("")
+                if (runCatching { preferenceManager.sharedPreferences?.getString("customBorder", "") }.getOrNull() == n) setBorder("")
                 Toast.makeText(ctx, getString(R.string.border_deleted, n), Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton(android.R.string.cancel, null)
@@ -4125,7 +4125,7 @@ object KeyMapDialog {
                 choices += p to context.getString(R.string.keymap_device, dev.name)
             }
         }
-        for (p in prefs.getStringSet("padProfiles", emptySet()) ?: emptySet()) {
+        for (p in runCatching { prefs.getStringSet("padProfiles", emptySet()) }.getOrNull() ?: emptySet()) {
             if (choices.none { it.first == p }) choices += p to context.getString(R.string.keymap_device_saved, KeyMap.profileName(prefs, p))
         }
         if (choices.size == 1) {

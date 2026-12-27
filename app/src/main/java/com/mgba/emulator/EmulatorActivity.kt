@@ -7411,9 +7411,12 @@ class MemorySearchDialog(private val activity: AppCompatActivity, private val ch
             return
         }
         list += Cheat(activity.getString(R.string.mem_cheat_name, String.format(Locale.US, "%08X", addr), value), codesText, true)
-        CheatFile.save(file, list)
-        NativeLib.loadCheats(cheatLoadPath())
-        Toast.makeText(activity, R.string.mem_cheat_made, Toast.LENGTH_SHORT).show()
+        if (CheatFile.save(file, list)) {
+            NativeLib.loadCheats(cheatLoadPath())
+            Toast.makeText(activity, R.string.mem_cheat_made, Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(activity, R.string.state_failed, Toast.LENGTH_SHORT).show()
+        }
     }
 
     companion object {

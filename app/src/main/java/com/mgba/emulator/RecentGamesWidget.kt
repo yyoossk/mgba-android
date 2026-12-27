@@ -33,9 +33,9 @@ class RecentGamesWidget : AppWidgetProvider() {
         /** 表示モードの保存鍵（設定の ListPreference「widgetMode」と同じ。保存先も同じ prefs_v2） */
         const val KEY_MODE = "widgetMode"
 
-        /** 今の表示モード（全ウィジェット共通。未設定なら最近遊んだ順） */
+        /** 今の表示モード（全ウィジェット共通。未設定なら最近遊んだ順。保存値の型が違っても落ちないよう受けて読む） */
         fun mode(context: Context): String =
-            GameConfig.globalPrefs(context).getString(KEY_MODE, MODE_RECENT) ?: MODE_RECENT
+            runCatching { GameConfig.globalPrefs(context).getString(KEY_MODE, MODE_RECENT) }.getOrNull() ?: MODE_RECENT
 
         /** 表示モードを保存する（配置時の設定画面から使う。設定の ListPreference と同じ場所へ書く） */
         fun setMode(context: Context, mode: String) {
