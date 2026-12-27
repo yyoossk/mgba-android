@@ -2091,6 +2091,33 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             Toast.makeText(requireContext(), R.string.ra_logged_out, Toast.LENGTH_SHORT).show()
             true
         }
+        // GBA の音の高解像度・なめらか・GB の電池セーブ最大：読み側（GameConfig）の
+        // 未保存のときの既定値は条件つき（音質・画質の自動が入で余裕のある端末では入、
+        // 電池セーブ最大は改造 ROM では入）で、XML の defaultValue（false）と食い違う。
+        // 画面に任せると、開いただけで false が保存されて実効値が変わってしまうため、
+        // この3項目は永続化を切り（prefs_global.xml で persistent="false"）、
+        // 読み書きはこちらで行う（同期の設定や raPassword と同じやり方）：
+        //   表示は実効値（保存値があればそれ、無ければ条件つきの既定値）に合わせ、
+        //   保存は利用者が切り替えたときだけ全体設定（prefs_v2）へ書く。
+        // 電池セーブ最大の条件つき既定値はゲーム（ROM）ごとに決まるため、この画面では
+        // 一意に決められない。未保存の間は切で表示し（保存はされないので実効値は
+        // 変わらない）、実際の効きは従来どおりゲームごとに自動で決まる。
+        val globalPrefs = GameConfig.globalPrefs(requireContext())
+        val autoHi = runCatching { globalPrefs.getBoolean("autoQuality", true) }.getOrDefault(true) &&
+            AutoQuality.tier(requireContext(), globalPrefs) >= 2
+        for ((key, unsetValue) in listOf("gbaHiRes" to autoHi, "dsSmooth" to autoHi, "gbSramMax" to false)) {
+            findPreference<androidx.preference.SwitchPreferenceCompat>(key)?.apply {
+                isChecked = if (globalPrefs.contains(key)) {
+                    runCatching { globalPrefs.getBoolean(key, unsetValue) }.getOrDefault(unsetValue)
+                } else {
+                    unsetValue
+                }
+                setOnPreferenceChangeListener { _, v ->
+                    globalPrefs.edit().putBoolean(key, v as Boolean).apply()
+                    true
+                }
+            }
+        }
         // 同期の時刻予約：入・切と時刻は SyncSchedule 側（prefs_v2）に持つ
         findPreference<androidx.preference.SwitchPreferenceCompat>("syncScheduleEnabled")?.apply {
             isChecked = SyncSchedule.enabled(requireContext())

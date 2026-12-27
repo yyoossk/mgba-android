@@ -98,8 +98,8 @@
         </PreferenceCategory>
         <PreferenceCategory app:title="@string/pg_cat_69634">
             <SwitchPreferenceCompat app:key="audioHle" app:title="@string/pg_audioHle_title" app:summary="@string/pg_audioHle_summary" app:defaultValue="false" />
-            <SwitchPreferenceCompat app:key="gbaHiRes" app:title="@string/pg_gbaHiRes_title" app:summary="@string/pg_gbaHiRes_summary" app:defaultValue="false" />
-            <SwitchPreferenceCompat app:key="dsSmooth" app:title="@string/pg_dsSmooth_title" app:summary="@string/pg_dsSmooth_summary" app:defaultValue="false" />
+            <SwitchPreferenceCompat app:key="gbaHiRes" app:title="@string/pg_gbaHiRes_title" app:summary="@string/pg_gbaHiRes_summary" app:defaultValue="false" app:persistent="false" />
+            <SwitchPreferenceCompat app:key="dsSmooth" app:title="@string/pg_dsSmooth_title" app:summary="@string/pg_dsSmooth_summary" app:defaultValue="false" app:persistent="false" />
         </PreferenceCategory>
     </PreferenceScreen>
     <PreferenceScreen app:key="scr_input" app:title="@string/pg_scr_input_title" app:summary="@string/pg_scr_input_summary">
@@ -203,7 +203,7 @@
             <ListPreference app:key="gbaPrefetch" app:title="@string/pg_gbaPrefetch_title" app:entries="@array/prefetch_entries" app:entryValues="@array/prefetch_values" app:defaultValue="-1" app:useSimpleSummaryProvider="true" />
             <ListPreference app:key="rtcSpeed" app:title="@string/pg_rtcSpeed_title" app:entries="@array/rtcspeed_entries" app:entryValues="@array/rtcspeed_values" app:defaultValue="100" app:useSimpleSummaryProvider="true" />
             <SwitchPreferenceCompat app:key="noHaltBug" app:title="@string/pg_noHaltBug_title" app:summary="@string/pg_noHaltBug_summary" app:defaultValue="false" />
-            <SwitchPreferenceCompat app:key="gbSramMax" app:title="@string/pg_gbSramMax_title" app:summary="@string/pg_gbSramMax_summary" app:defaultValue="false" />
+            <SwitchPreferenceCompat app:key="gbSramMax" app:title="@string/pg_gbSramMax_title" app:summary="@string/pg_gbSramMax_summary" app:defaultValue="false" app:persistent="false" />
             <SwitchPreferenceCompat app:key="hangReport" app:title="@string/pg_hangReport_title" app:summary="@string/pg_hangReport_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="padRumble" app:title="@string/pg_padRumble_title" app:summary="@string/pg_padRumble_summary" app:defaultValue="true" />
             <SwitchPreferenceCompat app:key="turboNative" app:title="@string/pg_turboNative_title" app:summary="@string/pg_turboNative_summary" app:defaultValue="true" />

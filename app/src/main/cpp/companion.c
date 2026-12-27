@@ -5309,6 +5309,7 @@ JNIEXPORT void JNICALL JNI_FN(companionPackSetUi)(JNIEnv* env, jclass clazz, job
 			jclass vc = (*env)->GetObjectClass(env, jv);
 			jclass boolClass = (*env)->FindClass(env, "java/lang/Boolean");
 			jclass numClass = (*env)->FindClass(env, "java/lang/Number");
+			jclass strClass = (*env)->FindClass(env, "java/lang/String");
 			if ((*env)->IsInstanceOf(env, jv, boolClass)) {
 				jmethodID m = (*env)->GetMethodID(env, boolClass, "booleanValue", "()Z");
 				lua_pushboolean(L, (*env)->CallBooleanMethod(env, jv, m));
@@ -5317,11 +5318,14 @@ JNIEXPORT void JNICALL JNI_FN(companionPackSetUi)(JNIEnv* env, jclass clazz, job
 				double d = (*env)->CallDoubleMethod(env, jv, m);
 				if (d == floor(d) && fabs(d) < 9007199254740992.0) lua_pushinteger(L, (lua_Integer) d);
 				else lua_pushnumber(L, d);
-			} else {
+			} else if ((*env)->IsInstanceOf(env, jv, strClass)) {
 				jstring js = (jstring) jv;
 				const char* sv = (*env)->GetStringUTFChars(env, js, NULL);
 				lua_pushstring(L, sv ? sv : "");
 				if (sv) (*env)->ReleaseStringUTFChars(env, js, sv);
+			} else {
+				/* 文字列でも真偽値でも数値でもない値（オブジェクト／配列等）は nil に倒す */
+				lua_pushnil(L);
 			}
 			(void) vc;
 		} else {
