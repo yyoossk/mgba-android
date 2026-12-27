@@ -314,6 +314,7 @@ static unsigned inputHookKeys(unsigned k);
 static void inputHookPresented(void);
 static void audioDiagUpdate(void);
 static atomic_bool captureOn;    /* 録画用キャプチャが有効か（features.c で定義） */
+static atomic_int movieMode;     /* ムービー（操作の記録・再生）の状態 0 = なし、1 = 記録中、2 = 再生中（features.c で定義） */
 static void audioCapture(const int16_t* s, unsigned frames);
 static void fxLoadCheck(void);
 static void audioWatchdogCheck(void);
@@ -2492,7 +2493,7 @@ static bool preemptiveFrame(bool keepAudio) {
 		preSize = size;
 	}
 	unsigned k = atomic_load(&keys) | turboNow;
-	if (k != preKeys && preCount >= n) {
+	if (k != preKeys && preCount >= n && atomic_load(&movieMode) == 0) { /* ムービーの記録／再生中は再計算しない（再計算でも inputHookKeys を呼ぶと1フレームに2回呼ばれ、キーの列がずれるため） */
 		/* ボタンが変わった：N フレーム前に戻り、新しいボタンで今まで計算し直す（絵と音は使わない） */
 		int64_t ev = atomic_load(&inputEventNs);
 		if (preUseTimestamp && ev > 0) {
@@ -4726,7 +4727,7 @@ JNIEXPORT void JNICALL JNI_FN(setSlowMotion)(JNIEnv* env, jclass clazz, jint per
 JNIEXPORT void JNICALL JNI_FN(setRewinding)(JNIEnv* env, jclass clazz, jboolean on) {
 	(void) env;
 	(void) clazz;
-	bool was = atomic_exchange(&rewinding, on && !rbActive && !netActive && !linkActive && !raHardcoreBlocks() ? true : false); /* 通信中は巻き戻さない（自分のコアだけ過去へ戻って相手とずれるため） */
+	bool was = atomic_exchange(&rewinding, on && !rbActive && !netActive && !linkActive && !raHardcoreBlocks() && atomic_load(&movieMode) == 0 ? true : false); /* 通信中・ムービーの記録／再生中は巻き戻さない（自分のコアだけ過去へ戻って、相手やキーの列の前提とずれるため） */
 	if (on && !was) hintSpike("mgba-rewind"); /* 第29弾：巻き戻しは重いので、先に CPU を上げてもらう */
 	if (!on) {
 		ringClear(); /* 巻き戻しが終わったら、残っている音を捨てる */
@@ -4781,8 +4782,8 @@ JNIEXPORT void JNICALL JNI_FN(setPowerSave)(JNIEnv* env, jclass clazz, jboolean 
 JNIEXPORT void JNICALL JNI_FN(reset)(JNIEnv* env, jclass clazz) {
 	(void) env;
 	(void) clazz;
-	if (rbActive || netActive || linkActive) {
-		return; /* 通信中はリセットしない（自分のコアだけ初期化されて相手とずれるため） */
+	if (rbActive || netActive || linkActive || atomic_load(&movieMode) != 0) {
+		return; /* 通信中・ムービーの記録／再生中はリセットしない（自分のコアだけ初期化されて、相手やキーの列の前提とずれるため） */
 	}
 	pthread_mutex_lock(&coreLock);
 	if (core) {
@@ -4891,7 +4892,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadState)(JNIEnv* env, jclass clazz, jstring 
 	safeSaveFlush(); /* 書きかけのステートを読まないように */
 	hintSpike("mgba-loadstate"); /* 第29弾：読み込んだ直後は重いので、先に CPU を上げてもらう */
 	pthread_mutex_lock(&coreLock);
-	if (core && path && !(rbActive && rbSynced) && !netActive && !linkActive && !raHardcoreBlocks()) { /* 通信セッション中・実績のハードコアでは読み込まない（自分のコアだけ飛んで相手とずれるため） */
+	if (core && path && !(rbActive && rbSynced) && !netActive && !linkActive && !raHardcoreBlocks() && atomic_load(&movieMode) == 0) { /* 通信セッション中・実績のハードコア・ムービーの記録／再生中は読み込まない（自分のコアだけ飛んで、相手やキーの列の前提とずれるため） */
 		struct VFile* vf = VFileOpen(path, O_RDONLY);
 		if (vf) {
 			undoRemember(); /* 読み込む前の状態を覚えておく（取り消し用） */

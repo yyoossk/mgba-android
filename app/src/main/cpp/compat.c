@@ -45,7 +45,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(undoLoadState)(JNIEnv* env, jclass clazz) {
 	(void) clazz;
 	pthread_mutex_lock(&coreLock);
 	bool ok = false;
-	if (core && undoValid && undoSize == core->stateSize(core) && !(rbActive && rbSynced) && !netActive && !linkActive && !raHardcoreBlocks()) { /* loadState と同じ歯止め（通信セッション中・実績のハードコアでは取り消さない。自分のコアだけ飛んで相手とずれるため。同期前の窓では従来どおり取り消せる） */
+	if (core && undoValid && undoSize == core->stateSize(core) && !(rbActive && rbSynced) && !netActive && !linkActive && !raHardcoreBlocks() && atomic_load(&movieMode) == 0) { /* loadState と同じ歯止め（通信セッション中・実績のハードコア・ムービーの記録／再生中は取り消さない。自分のコアだけ飛んで、相手やキーの列の前提とずれるため。同期前の窓では従来どおり取り消せる） */
 		/* 取り消したあとでもう一度取り消せるよう、今の状態と入れ替える */
 		void* now = malloc(undoSize);
 		bool haveNow = now && core->saveState(core, now);

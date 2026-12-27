@@ -284,7 +284,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(startRecording)(JNIEnv* env, jclass clazz, jst
 	char* path = dupString(env, jState);
 	bool ok = false;
 	pthread_mutex_lock(&coreLock);
-	if (core && path) {
+	if (core && path && !rbActive && !netActive && !linkActive && atomic_load(&movieMode) == 0) { /* 通信中・ムービーの記録／再生中は記録を始めない（startPlayback と同じ歯止め。セッション中の実演は相手の入力にも依存し、記録と再生は同時に走らせないため） */
 		struct VFile* vf = VFileOpen(path, O_CREAT | O_TRUNC | O_RDWR);
 		if (vf) {
 			ok = mCoreSaveStateNamed(core, vf, SAVESTATE_RTC | SAVESTATE_SAVEDATA);
@@ -330,22 +330,29 @@ JNIEXPORT jboolean JNICALL JNI_FN(startPlayback)(JNIEnv* env, jclass clazz, jstr
 	bool ok = false;
 	pthread_mutex_lock(&coreLock);
 	FILE* f = keysPath ? fopen(keysPath, "rb") : NULL;
-	if (core && f && !rbActive && !netActive && !linkActive) { /* 通信中は再生しない（自分のコアだけ記録時点へ飛んで相手とずれるため。loadState 等の歯止めの集約の外にある読み込み経路のため、ここでも確認する） */
+	if (core && f && !rbActive && !netActive && !linkActive && atomic_load(&movieMode) == 0) { /* 通信中・ムービーの記録／再生中は再生しない（自分のコアだけ記録時点へ飛んで相手とずれるため。loadState 等の歯止めの集約の外にある読み込み経路のため、ここでも確認する） */
 		char magic[8];
 		uint32_t n = 0;
 		if (fread(magic, 1, 8, f) == 8 && !memcmp(magic, "MGBAKEYS", 8) && fread(&n, sizeof(n), 1, f) == 1) {
-			free(movieKeys);
-			movieKeys = malloc((n ? n : 1) * sizeof(uint16_t));
-			movieCap = n;
-			movieLen = fread(movieKeys, sizeof(uint16_t), n, f);
-			moviePos = 0;
-			struct VFile* vf = VFileOpen(statePath, O_RDONLY);
-			if (vf) {
-				ok = mCoreLoadStateNamed(core, vf, SAVESTATE_RTC | SAVESTATE_SAVEDATA);
-				vf->close(vf);
+			/* キーはまず別のバッファへ読み、再生が実際に始まるときだけ記録バッファと差し替える（ステートの読み込みに失敗しても記録バッファを壊さないため） */
+			uint16_t* newKeys = malloc((n ? n : 1) * sizeof(uint16_t));
+			size_t newLen = newKeys ? fread(newKeys, sizeof(uint16_t), n, f) : 0;
+			if (newKeys) {
+				struct VFile* vf = VFileOpen(statePath, O_RDONLY);
+				if (vf) {
+					ok = mCoreLoadStateNamed(core, vf, SAVESTATE_RTC | SAVESTATE_SAVEDATA);
+					vf->close(vf);
+				}
 			}
 			if (ok) {
+				free(movieKeys);
+				movieKeys = newKeys;
+				movieCap = n;
+				movieLen = newLen;
+				moviePos = 0;
 				atomic_store(&movieMode, 2);
+			} else {
+				free(newKeys);
 			}
 		}
 	}
