@@ -2022,7 +2022,10 @@ class MainActivity : AppCompatActivity() {
 
     /** 第28弾：ROM 一覧の全部を見えないところで数秒ずつ起動して、止まるものを一覧にする */
     private fun runBootTest() {
-        val roms = store.listRoms().filter { it.extension in setOf("gba", "gb", "gbc", "sgb", "agb", "cgb", "bin") }
+        // 対象はライブラリに入り得る拡張子（RomStore.ROM_EXTS）の全ゲーム。
+        // listRoms() はその集合のファイルしか返さないので、ここで更に絞らない
+        // （以前の絞りでは .dmg／.mb が黙って対象から外れていた）
+        val roms = store.listRoms()
         if (roms.isEmpty()) {
             // 対象が無いときも無言で戻らず、隠したゲームの空状態と同じ形で知らせる
             PadDialog(this).setTitle(R.string.menu_boot_test).setMessage(R.string.boot_test_empty)
@@ -2923,7 +2926,7 @@ class MainActivity : AppCompatActivity() {
         invalidateOptionsMenu()
     }
 
-    /** ボックスアートを裏で取ってくる（取れたものから一覧に出る） */
+    /** ボックスアートとカートリッジのラベルを裏で取ってくる（取れたものから一覧に出る） */
     private fun fetchBoxArt(list: List<RomStore.RomEntry>) {
         Toast.makeText(this, R.string.boxart_fetching, Toast.LENGTH_SHORT).show()
         io.execute {
@@ -2931,6 +2934,7 @@ class MainActivity : AppCompatActivity() {
             ArtDownloadUi.begin(this)
             try {
                 var got = 0
+                var gotLabel = 0
                 for (e in list) {
                     // 一括取得は「見つからなかった印」を見る：印が新しいゲームは探し直さない
                     // （従来は印を見ず、無いゲームの全探索を一括のたびに繰り返していた。
@@ -2947,10 +2951,11 @@ class MainActivity : AppCompatActivity() {
                         runCatching { CartLabels.fetch(this, store, e) }.getOrDefault(false)
                     } else CartLabels.hasLabel(applicationContext, store, e.name)
                     if (box) ++got
+                    if (label) ++gotLabel
                     if (box || label) runOnUiThread { adapter.notifyDataSetChanged(); boxMenu.refreshArt() }
                 }
                 runOnUiThread {
-                    Toast.makeText(this, getString(R.string.boxart_done, got, list.size), Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, getString(R.string.boxart_label_done, got, list.size, gotLabel), Toast.LENGTH_LONG).show()
                     if (got > 0) RecentGamesWidget.refresh(applicationContext)
                 }
             } finally {
