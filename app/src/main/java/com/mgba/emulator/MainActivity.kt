@@ -1387,7 +1387,9 @@ class MainActivity : AppCompatActivity() {
                     },
                     manageModel = { libraryManageModel(store, it.name) },
                     onSaveBackup = { e ->
-                        store.backupSave(e.name)
+                        if (!store.backupSave(e.name)) {
+                            Toast.makeText(this, R.string.backup_failed, Toast.LENGTH_SHORT).show()
+                        }
                         libraryPanel?.refreshContent()
                     },
                     onSaveRestore = { e -> panelSaveRestore(e) },
@@ -1646,9 +1648,9 @@ class MainActivity : AppCompatActivity() {
             return false
         }
         list += Cheat(name.trim(), code, true)
-        CheatFile.save(store.cheatFile(entry.name), list)
-        libraryPanel?.refreshContent()
-        return true
+        val saved = CheatFile.save(store.cheatFile(entry.name), list)
+        if (saved) libraryPanel?.refreshContent()
+        return saved
     }
 
     /**
@@ -1869,8 +1871,8 @@ class MainActivity : AppCompatActivity() {
                 PadDialog(this)
                     .setMessage(getString(R.string.backup_confirm, names[which]))
                     .setPositiveButton(android.R.string.ok) { _, _ ->
-                        store.restoreBackup(entry.name, list[which])
-                        Toast.makeText(this, R.string.backup_restored, Toast.LENGTH_SHORT).show()
+                        val ok = store.restoreBackup(entry.name, list[which])
+                        Toast.makeText(this, if (ok) R.string.backup_restored else R.string.backup_failed, Toast.LENGTH_SHORT).show()
                         libraryPanel?.refreshContent()
                     }
                     .setNegativeButton(android.R.string.cancel, null)

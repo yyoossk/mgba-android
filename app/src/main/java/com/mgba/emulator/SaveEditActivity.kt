@@ -229,7 +229,7 @@ class SaveEditActivity : AppCompatActivity() {
                             // 確認を出してから実際に戻すまでの間に実行が始まっていたら戻さない
                             val target = list[which]
                             val ok = EmulatorActivity.runningRomName != romName && target.isFile &&
-                                runCatching { store.restoreBackup(romName, target); true }.getOrDefault(false)
+                                store.restoreBackup(romName, target)
                             runOnUiThread {
                                 toast(if (ok) R.string.backup_restored else R.string.saveedit_failed)
                             }

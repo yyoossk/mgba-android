@@ -47,7 +47,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
     }
 
     /** 互換性モード（ゲームのメニューから 1 タップ）：速さ・見た目より、正しく動くことを優先する設定 */
-    private val compatOn: Boolean get() = game.getString("compatMode", "") == "1"
+    private val compatOn: Boolean get() = gameValue("compatMode") == "1"
 
     /**
      * ゲームの設定を読む。基本は "1" / "0" の文字列で入っているが、項目によってはスイッチ（真偽値）や
@@ -111,7 +111,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         }
         put("useBios", "1")
         // BIOS の起動画面：ゲームごとの設定があればそれ。なければ「BIOS があれば出す」（BIOS がなければ出しようがない）
-        val skip = when (game.getString("skipBios", null)) {
+        val skip = when (gameValue("skipBios")) {
             "1" -> true
             "0" -> false
             else -> when (str("bootScreen", "auto")) {
@@ -176,7 +176,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
             sgbBordersValue = "1"
         }
         // 自分で選んだ枠があるゲームは、スーパーゲームボーイの枠は出さない（枠が二重にならないように）
-        if (game.getString("customBorder", "").orEmpty().isNotEmpty()) {
+        if ((gameValue("customBorder") ?: "").isNotEmpty()) {
             sgbBordersValue = "0"
             sgbBorderAnyValue = "0"
         }
@@ -195,11 +195,11 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         // セーブ・周辺機器・時計
         // overrides.ini（取り込んだもの）の設定。ゲームの設定で決めたものが優先
         val ov = Overrides.find(store.overridesFile(), gameCode)
-        val saveType = (overrides["saveType"] ?: game.getString("saveType", "-1") ?: "-1").let { if (it == "-1") known["saveType"] ?: it else it }
+        val saveType = (overrides["saveType"] ?: gameValue("saveType") ?: "-1").let { if (it == "-1") known["saveType"] ?: it else it }
         put("android.savetype", if (saveType == "-1" && ov?.saveType != null) ov.saveType.toString() else saveType)
         // カートリッジまわりの互換性
-        put("android.gbMbc", game.getString("gbMbc", "-1")?.ifEmpty { "-1" } ?: "-1")
-        game.getString("flashId", "")?.takeIf { it.isNotEmpty() }?.let { put("android.flashId", it) }
+        put("android.gbMbc", (gameValue("gbMbc") ?: "-1").ifEmpty { "-1" })
+        gameValue("flashId")?.takeIf { it.isNotEmpty() }?.let { put("android.flashId", it) }
         put("android.romPad", str("romPad", "").let { if (it == "none") "" else it })
         put("android.repairHeader", if (bool("repairHeader", true)) "1" else "0")
         put("android.rtcAlign", if (bool("rtcAlign", false)) "1" else "0")
@@ -289,11 +289,11 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         if (gameBool("vbaBugCompat", false)) put("android.vbaBugCompat", "1")
         if (gameBool("mirroring", false)) put("android.mirroring", "1")
         // 待機ループ：ゲームの設定 → 取り込んだ overrides.ini → 前に見つけたもの（設定「見つけた待機ループを覚える」）
-        val idle = (game.getString("idleLoop", "") ?: "").trim().removePrefix("0x").ifEmpty { ov?.idleLoop ?: "" }
-            .ifEmpty { if (bool("rememberIdle", true) && str("idleOptimization", "detect") == "detect") game.getString("idleLoopAuto", "") ?: "" else "" }
+        val idle = (gameValue("idleLoop") ?: "").trim().removePrefix("0x").ifEmpty { ov?.idleLoop ?: "" }
+            .ifEmpty { if (bool("rememberIdle", true) && str("idleOptimization", "detect") == "detect") gameValue("idleLoopAuto") ?: "" else "" }
         if (idle.isNotEmpty()) put("android.idleLoop", idle)
         if (gameBool("printer", false)) put("android.printer", "1")
-        val dolphin = (game.getString("dolphinHost", "") ?: "").trim()
+        val dolphin = (gameValue("dolphinHost") ?: "").trim()
         if (dolphin.isNotEmpty()) put("android.dolphin", dolphin)
 
         // ランアヘッド（2 つ目の mGBA で先読みする方式は 1〜4 フレーム）
@@ -351,7 +351,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         put("android.netSmallSndBuf", if (bool("netSmallSndBuf", true)) "1" else "0")
         put("android.vkPresentFence", if (bool("vkPresentFence", true)) "1" else "0")
         put("android.vkCachePath", java.io.File(context.cacheDir, "vk_pipeline.bin").absolutePath)
-        game.getString("inputReadLine", null)?.let { put("android.inputReadLine", it) }
+        gameValue("inputReadLine")?.let { put("android.inputReadLine", it) }
         // 互換性（第25弾）
         put("android.gbaPrefetch", str("gbaPrefetch", "-1"))
         if (bool("noHaltBug", false)) put("android.noHaltBug", "1")
@@ -371,7 +371,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         str("gbaGpioDevice", "0").takeIf { it != "0" }?.let { dev ->
             put("android.gbaGpioDevice", dev)
             put("android.soulDollPath", java.io.File(UserData.dir(context, "souldoll"), romName.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".bin").absolutePath)
-            put("android.mposId", game.getString("mposId", "0") ?: "0")
+            put("android.mposId", gameValue("mposId") ?: "0")
         }
         // 第28弾：バッテリーレス化した ROM の Intel 式のフラッシュ（AMD 式はいつも受ける）
         if (bool("romFlashIntel", false)) put("android.romFlashIntel", "1")
@@ -390,7 +390,7 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         }
         if (bool("rtcTzFix", false)) {
             // 最初に遊んだときのタイムゾーンを、ゲームごとに覚えておく
-            val saved = game.getString("rtcTz", null)?.toLongOrNull()
+            val saved = gameValue("rtcTz")?.toLongOrNull()
             val tz = saved ?: (java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 1000L).also { game.edit().putString("rtcTz", it.toString()).apply() }
             put("android.rtcTzFixed", tz.toString())
         }
@@ -426,10 +426,10 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
         }
 
         // バトルチップゲート
-        val chip = game.getString("battlechip", "0")?.toIntOrNull() ?: 0
+        val chip = gameValue("battlechip")?.toIntOrNull() ?: 0
         if (chip > 0) {
             put("android.battlechip", chip.toString())
-            put("android.battlechipFlavor", game.getString("battlechipFlavor", "4") ?: "4")
+            put("android.battlechipFlavor", gameValue("battlechipFlavor") ?: "4")
         }
         // RetroAchievements（実績）
         val raUser = global.getString("raUser", "")?.trim() ?: ""

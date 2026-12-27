@@ -457,7 +457,9 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                     },
                     manageModel = { libraryManageModel(store, it.name) },
                     onSaveBackup = { e ->
-                        store.backupSave(e.name)
+                        if (!store.backupSave(e.name)) {
+                            android.widget.Toast.makeText(this, R.string.backup_failed, android.widget.Toast.LENGTH_SHORT).show()
+                        }
                         libraryPanel?.refreshContent()
                     },
                     onSaveRestore = { e -> cartPanelSaveRestore(e) },
@@ -967,8 +969,8 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                 PadDialog(this)
                     .setMessage(getString(R.string.backup_confirm, names[which]))
                     .setPositiveButton(android.R.string.ok) { _, _ ->
-                        store.restoreBackup(entry.name, list[which])
-                        android.widget.Toast.makeText(this, R.string.backup_restored, android.widget.Toast.LENGTH_SHORT).show()
+                        val ok = store.restoreBackup(entry.name, list[which])
+                        android.widget.Toast.makeText(this, if (ok) R.string.backup_restored else R.string.backup_failed, android.widget.Toast.LENGTH_SHORT).show()
                         libraryPanel?.refreshContent()
                     }
                     .setNegativeButton(android.R.string.cancel, null)
@@ -1032,9 +1034,9 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             return false
         }
         list += Cheat(name.trim(), code, true)
-        CheatFile.save(store.cheatFile(entry.name), list)
-        libraryPanel?.refreshContent()
-        return true
+        val saved = CheatFile.save(store.cheatFile(entry.name), list)
+        if (saved) libraryPanel?.refreshContent()
+        return saved
     }
 
     /**

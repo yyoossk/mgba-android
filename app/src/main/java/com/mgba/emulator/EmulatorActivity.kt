@@ -4760,8 +4760,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             .setMessage(getString(R.string.save_repair_message, when_))
             .setPositiveButton(R.string.save_repair_yes) { _, _ ->
                 val ok = runCatching { NativeLib.restoreSaveData(backup.readBytes()) }.getOrDefault(false)
-                if (ok) store.restoreBackup(romName, backup)
-                Toast.makeText(this, if (ok) R.string.save_repair_done else R.string.save_import_failed, Toast.LENGTH_LONG).show()
+                val restored = ok && store.restoreBackup(romName, backup)
+                Toast.makeText(this, if (restored) R.string.save_repair_done else R.string.save_import_failed, Toast.LENGTH_LONG).show()
                 if (!menuOpen) NativeLib.setPaused(false)
             }
             .setNegativeButton(R.string.save_repair_no) { _, _ -> if (!menuOpen) NativeLib.setPaused(false) })

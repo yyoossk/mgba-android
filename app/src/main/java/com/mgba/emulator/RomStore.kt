@@ -1830,26 +1830,41 @@ class RomStore(private val context: Context) {
         bmp.recycle()
     }
 
-    /** 起動前に電池セーブのバックアップを取る（新しい順に 10 個残す） */
-    fun backupSave(romName: String) {
-        val save = saveFile(romName)
-        if (!save.exists() || save.length() == 0L) return
-        // 空（全部同じ値）に見えるセーブは、中身のあるバックアップを押し出さないよう残さない
-        if (runCatching { SaveConvert.looksEmpty(save.readBytes()) }.getOrDefault(false) && backups(romName).isNotEmpty()) return
-        val folder = File(backupDir, saveKey(romName)).apply { mkdirs() }
-        val latest = backups(romName).firstOrNull()
-        if (latest != null && latest.length() == save.length() && latest.readBytes().contentEquals(save.readBytes())) return
-        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.JAPAN).format(Date())
-        save.copyTo(File(folder, "$stamp.sav"), overwrite = true)
-        backups(romName).drop(10).forEach { it.delete() }
+    /**
+     * 起動前に電池セーブのバックアップを取る（新しい順に 10 個残す）。
+     * 戻り値: 失敗したら false（呼び出し側が失敗の扱いへ倒せるよう、例外は外へ出さない）。
+     * バックアップが要らない場合（セーブが無い・空に見えて残さない・最新と同じ）は成功扱いの true。
+     */
+    fun backupSave(romName: String): Boolean {
+        return runCatching {
+            val save = saveFile(romName)
+            if (!save.exists() || save.length() == 0L) return@runCatching true
+            // 空（全部同じ値）に見えるセーブは、中身のあるバックアップを押し出さないよう残さない
+            if (runCatching { SaveConvert.looksEmpty(save.readBytes()) }.getOrDefault(false) && backups(romName).isNotEmpty()) return@runCatching true
+            val folder = File(backupDir, saveKey(romName)).apply { mkdirs() }
+            val latest = backups(romName).firstOrNull()
+            if (latest != null && latest.length() == save.length() && latest.readBytes().contentEquals(save.readBytes())) return@runCatching true
+            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.JAPAN).format(Date())
+            save.copyTo(File(folder, "$stamp.sav"), overwrite = true)
+            backups(romName).drop(10).forEach { it.delete() }
+            true
+        }.getOrDefault(false)
     }
 
     fun backups(romName: String): List<File> =
         (File(backupDir, saveKey(romName)).listFiles() ?: emptyArray()).sortedByDescending { it.name }
 
-    fun restoreBackup(romName: String, backup: File) {
-        backupSave(romName)
-        backup.copyTo(saveFile(romName), overwrite = true)
+    /**
+     * バックアップから戻す。今のセーブをバックアップに残してから写す。
+     * 戻り値: 書き込みまで成功したら true、失敗したら false（例外は外へ出さない）。
+     * 今のセーブのバックアップが失敗したら、戻しも行わない。
+     */
+    fun restoreBackup(romName: String, backup: File): Boolean {
+        return runCatching {
+            if (!backupSave(romName)) return@runCatching false
+            backup.copyTo(saveFile(romName), overwrite = true)
+            true
+        }.getOrDefault(false)
     }
 
     // ---------- 電池セーブのプロファイル（使い分け） ----------
@@ -2182,7 +2197,8 @@ class RomStore(private val context: Context) {
      */
     fun importSave(romName: String, uri: Uri): Boolean {
         val data = convertImportedSave(romName, uri) ?: return false
-        backupSave(romName)
+        // 上書き前の控えが作れなかったら、上書きしない（控え無しで今のセーブを失わないため）
+        if (!backupSave(romName)) return false
         saveFile(romName).writeBytes(data)
         return true
     }

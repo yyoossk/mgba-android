@@ -3666,8 +3666,8 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
                 PadDialog(requireContext())
                     .setMessage(getString(R.string.backup_confirm, names[which]))
                     .setPositiveButton(android.R.string.ok) { _, _ ->
-                        store.restoreBackup(romName, list[which])
-                        Toast.makeText(requireContext(), R.string.backup_restored, Toast.LENGTH_SHORT).show()
+                        val ok = store.restoreBackup(romName, list[which])
+                        Toast.makeText(requireContext(), if (ok) R.string.backup_restored else R.string.backup_failed, Toast.LENGTH_SHORT).show()
                     }
                     .setNegativeButton(android.R.string.cancel, null)
                     .show()

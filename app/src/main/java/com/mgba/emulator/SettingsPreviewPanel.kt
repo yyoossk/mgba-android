@@ -166,7 +166,7 @@ object SettingsPreviewSpecBuilder {
             colorFormula = (anyStr(global, "colorFormula") ?: "5").toIntOrNull() ?: 5,
             colorTone = (anyStr(global, "colorTone") ?: "0").toIntOrNull() ?: 0,
             shellId = anyStr(global, if (gba) "shellGba" else "shellGb") ?: "",
-            customBorderName = if (perGame && cfg != null) cfg.game.getString("customBorder", "") ?: "" else "",
+            customBorderName = if (perGame && cfg != null) anyStr(cfg.game, "customBorder") ?: "" else "",
         )
     }
 }

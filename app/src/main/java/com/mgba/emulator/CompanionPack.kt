@@ -203,6 +203,14 @@ class CompanionPack private constructor(
             }
             val scriptFile = m.optString("script").ifEmpty { if (File(dir, "main.lua").isFile) "main.lua" else null }
             val gameScriptFile = if (formatVersion >= 4) m.optString("gameScript").ifEmpty { null } else null
+            // ファイル参照はパックフォルダ内のファイル名だけが仕様で、フォルダ外を指す
+            // 参照（.. / / \ を含むもの）は他の require 違反と同じくパック無効にする
+            // （取得側・取り込み側・Lua の pack.require は全て同じ作法で弾いている）。
+            fun badRef(s: String) = s.contains("..") || s.contains('/') || s.contains('\\')
+            require(!badRef(layoutFile)) { "bad layout" }
+            require(styles.none(::badRef)) { "bad styles" }
+            require(scriptFile == null || !badRef(scriptFile)) { "bad script" }
+            require(gameScriptFile == null || !badRef(gameScriptFile)) { "bad gameScript" }
             val tickHz = m.optInt("tickHz", 4).coerceIn(1, 30)
             val screen = m.optJSONObject("screen")
             // screen の寸法はデザイン座標の土台で、使う側はこれで拡大率を割り算する。

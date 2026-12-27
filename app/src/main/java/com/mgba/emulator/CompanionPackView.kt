@@ -441,10 +441,17 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
             // 項目数×この数が子ノード総数と合うかどうかで見る
             val template = spec.optJSONArray("children") ?: JSONArray()
             val perItem = (0 until template.length()).count { template.optJSONObject(it) != null }
-            if (children.size != arr.size * perItem) {
+            // 項目数の上限。項目数は Lua の update() 戻りで決まり、そのまま View の生成数に
+            // なるため、巨大な項目数で UI スレッドが塞がらないよう先頭から上限件だけを使う。
+            // 上限は総ノード数（項目数×perItem）に対して効かせ、perItem が大きい場合も
+            // 生成数は上限以下に収まる。10000 はデイジー図鑑件数の上限と同じ桁で、
+            // 正規パックの項目数（ゲームデータ由来で数百件程度）より十分大きい
+            val maxItems = if (perItem > 0) 10000 / perItem else 10000
+            val capped = if (arr.size > maxItems) arr.subList(0, maxItems) else arr
+            if (children.size != capped.size * perItem) {
                 container.removeAllViews()
                 children.clear()
-                arr.forEachIndexed { index, item ->
+                capped.forEachIndexed { index, item ->
                     for (t in 0 until template.length()) {
                         val childSpec = template.optJSONObject(t) ?: continue
                         val child = Node(childSpec, this)
@@ -457,7 +464,7 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
             } else if (perItem > 0) {
                 // 作り直さない場合は、ノードの組（perItem 個）ごとに同じ項目を割り当て直す
                 var ci = 0
-                arr.forEachIndexed { index, item ->
+                capped.forEachIndexed { index, item ->
                     for (k in 0 until perItem) {
                         children[ci].itemCtx = item
                         children[ci].itemIndex = index

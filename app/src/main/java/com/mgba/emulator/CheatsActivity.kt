@@ -109,7 +109,8 @@ object CheatFile {
         return list
     }
 
-    fun save(file: File, list: List<Cheat>) {
+    /** 保存できたかどうかを返す。書き込みの失敗は例外にせず false で返す（読み側の load と同じ作法） */
+    fun save(file: File, list: List<Cheat>): Boolean {
         val sb = StringBuilder()
         for (c in list) {
             if (!c.enabled) sb.append("!disabled\n")
@@ -119,7 +120,7 @@ object CheatFile {
             sb.append("# ").append(c.name.replace('\n', ' ')).append('\n')
             c.codes.lines().map { it.trim() }.filter { it.isNotEmpty() }.forEach { sb.append(it).append('\n') }
         }
-        file.writeText(sb.toString())
+        return runCatching { file.writeText(sb.toString()) }.isSuccess
     }
 
     /** グループの付いた組の数（libretro 形式への書き出しで落とす数の数え用） */
