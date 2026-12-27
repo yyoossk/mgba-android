@@ -4698,8 +4698,8 @@ JNIEXPORT void JNICALL JNI_FN(setFastForward)(JNIEnv* env, jclass clazz, jint sp
 	if (speed > 8 && speed != FF_MAX) {
 		speed = 8;
 	}
-	if (rbActive) {
-		speed = 0; /* ロールバック通信中は早送りしない（相手とずれるため） */
+	if (rbActive || netActive || linkActive) {
+		speed = 0; /* 通信中は早送りしない（相手とずれるため） */
 	}
 	if (atomic_exchange(&fastForward, speed) != speed) hintSpike("mgba-fastforward"); /* 第29弾 */
 	if (!speed) {
@@ -4721,7 +4721,7 @@ JNIEXPORT void JNICALL JNI_FN(setSlowMotion)(JNIEnv* env, jclass clazz, jint per
 JNIEXPORT void JNICALL JNI_FN(setRewinding)(JNIEnv* env, jclass clazz, jboolean on) {
 	(void) env;
 	(void) clazz;
-	bool was = atomic_exchange(&rewinding, on && !rbActive && !raHardcoreBlocks() ? true : false);
+	bool was = atomic_exchange(&rewinding, on && !rbActive && !netActive && !linkActive && !raHardcoreBlocks() ? true : false); /* 通信中は巻き戻さない（自分のコアだけ過去へ戻って相手とずれるため） */
 	if (on && !was) hintSpike("mgba-rewind"); /* 第29弾：巻き戻しは重いので、先に CPU を上げてもらう */
 	if (!on) {
 		ringClear(); /* 巻き戻しが終わったら、残っている音を捨てる */
@@ -4776,6 +4776,9 @@ JNIEXPORT void JNICALL JNI_FN(setPowerSave)(JNIEnv* env, jclass clazz, jboolean 
 JNIEXPORT void JNICALL JNI_FN(reset)(JNIEnv* env, jclass clazz) {
 	(void) env;
 	(void) clazz;
+	if (rbActive || netActive || linkActive) {
+		return; /* 通信中はリセットしない（自分のコアだけ初期化されて相手とずれるため） */
+	}
 	pthread_mutex_lock(&coreLock);
 	if (core) {
 		core->reset(core);
@@ -4883,7 +4886,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadState)(JNIEnv* env, jclass clazz, jstring 
 	safeSaveFlush(); /* 書きかけのステートを読まないように */
 	hintSpike("mgba-loadstate"); /* 第29弾：読み込んだ直後は重いので、先に CPU を上げてもらう */
 	pthread_mutex_lock(&coreLock);
-	if (core && path && !(rbActive && rbSynced) && !raHardcoreBlocks()) { /* ロールバック通信中・実績のハードコアでは読み込まない */
+	if (core && path && !(rbActive && rbSynced) && !netActive && !linkActive && !raHardcoreBlocks()) { /* 通信セッション中・実績のハードコアでは読み込まない（自分のコアだけ飛んで相手とずれるため） */
 		struct VFile* vf = VFileOpen(path, O_RDONLY);
 		if (vf) {
 			undoRemember(); /* 読み込む前の状態を覚えておく（取り消し用） */
@@ -6037,7 +6040,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadStateForce)(JNIEnv* env, jclass clazz, jst
 	char* path = dupString(env, jPath);
 	bool ok = false;
 	pthread_mutex_lock(&coreLock);
-	if (core && path && !(rbActive && rbSynced) && !raHardcoreBlocks()) {
+	if (core && path && !(rbActive && rbSynced) && !netActive && !linkActive && !raHardcoreBlocks()) { /* loadState と同じ歯止め（通信セッション中は読み込まない） */
 		struct VFile* vf = VFileOpen(path, O_RDONLY);
 		if (vf) {
 			struct mStateExtdata ext;
