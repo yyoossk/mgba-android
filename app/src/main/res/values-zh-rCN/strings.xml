@@ -568,6 +568,7 @@
     <string name="net_unsupported">无法开始联机游戏</string>
     <!-- 第9弾 -->
     <string name="camera_picture_set">将使用此图片代替相机</string>
+    <string name="camera_picture_failed">无法读取此图片</string>
     <string name="cheat_db">从数据库搜索</string>
     <string name="cheat_db_help">请选择存放 libretro 金手指合集（.cht 文件）的文件夹。会查找与游戏名称相近的文件并导入。</string>
     <string name="cheat_db_none">未找到名称相近的金手指（文件夹中有 %1$d 个文件）</string>

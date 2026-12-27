@@ -546,6 +546,7 @@
     <string name="wd_connecting">Łączenie. Poproś drugiego gracza o zatwierdzenie na jego ekranie</string>
     <string name="net_unsupported">Nie udało się uruchomić gry sieciowej</string>
     <string name="camera_picture_set">Ten obraz będzie używany zamiast aparatu</string>
+    <string name="camera_picture_failed">Nie udało się odczytać tego obrazu</string>
     <string name="cheat_db">Przeszukaj bazę</string>
     <string name="cheat_db_help">Wybierz folder z bazą kodów libretro (pliki .cht). Plik najbliższy nazwie gry zostanie znaleziony i zaimportowany.</string>
     <string name="cheat_db_none">Nie znaleziono kodów o podobnej nazwie (plików w folderze: %1$d)</string>

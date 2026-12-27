@@ -546,6 +546,7 @@
     <string name="wd_connecting">Đang kết nối. Hãy nhờ người chơi kia chấp nhận trên màn hình của họ</string>
     <string name="net_unsupported">Không thể bắt đầu chơi mạng</string>
     <string name="camera_picture_set">Ảnh này sẽ được dùng thay cho camera</string>
+    <string name="camera_picture_failed">Không thể đọc ảnh này</string>
     <string name="cheat_db">Tìm trong cơ sở dữ liệu</string>
     <string name="cheat_db_help">Chọn thư mục chứa cơ sở dữ liệu mã gian lận của libretro (tệp .cht). Tệp có tên gần nhất với tên game sẽ được tìm và nhập.</string>
     <string name="cheat_db_none">Không tìm thấy mã gian lận nào có tên tương tự (%1$d tệp trong thư mục)</string>

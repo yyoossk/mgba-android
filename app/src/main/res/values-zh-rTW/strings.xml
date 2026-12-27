@@ -568,6 +568,7 @@
     <string name="net_unsupported">無法開始連線遊玩</string>
     <!-- 第9弾 -->
     <string name="camera_picture_set">將以此圖片代替相機</string>
+    <string name="camera_picture_failed">無法讀取此圖片</string>
     <string name="cheat_db">從資料庫搜尋</string>
     <string name="cheat_db_help">請選擇放有 libretro 金手指集（.cht 檔案）的資料夾。會搜尋與遊戲名稱相近的檔案並匯入。</string>
     <string name="cheat_db_none">找不到名稱相近的金手指（資料夾中有 %1$d 個檔案）</string>

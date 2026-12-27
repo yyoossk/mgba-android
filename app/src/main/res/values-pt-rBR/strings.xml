@@ -546,6 +546,7 @@
     <string name="wd_connecting">Conectando. Peça ao outro jogador para aprovar na tela dele</string>
     <string name="net_unsupported">Não foi possível iniciar o netplay</string>
     <string name="camera_picture_set">Esta imagem será usada no lugar da câmera</string>
+    <string name="camera_picture_failed">Não foi possível ler esta imagem</string>
     <string name="cheat_db">Buscar no banco de dados</string>
     <string name="cheat_db_help">Escolha a pasta com o banco de dados de trapaças do libretro (arquivos .cht). O arquivo com o nome mais próximo do jogo será encontrado e importado.</string>
     <string name="cheat_db_none">Nenhuma trapaça com nome parecido foi encontrada (%1$d arquivo(s) na pasta)</string>

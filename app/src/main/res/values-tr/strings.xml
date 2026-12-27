@@ -546,6 +546,7 @@
     <string name="wd_connecting">Bağlanılıyor. Diğer oyuncudan ekranında onaylamasını isteyin</string>
     <string name="net_unsupported">Ağ oyunu başlatılamadı</string>
     <string name="camera_picture_set">Kamera yerine bu resim kullanılacak</string>
+    <string name="camera_picture_failed">Bu resim okunamadı</string>
     <string name="cheat_db">Veritabanında ara</string>
     <string name="cheat_db_help">libretro hile veritabanını (.cht dosyaları) içeren klasörü seçin. Oyunun adına en yakın dosya bulunup içe aktarılır.</string>
     <string name="cheat_db_none">Benzer adlı hile bulunamadı (klasörde %1$d dosya)</string>
