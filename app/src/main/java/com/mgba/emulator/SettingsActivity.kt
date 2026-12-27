@@ -3028,27 +3028,34 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
 
     private val pickPatch = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val ok = store.addPatch(romName, uri)
-            Toast.makeText(requireContext(), if (ok) R.string.patch_set else R.string.patch_failed, Toast.LENGTH_SHORT).show()
-            if (ok) {
-                // 元の ROM の版が合っているか・ほかのパッチと同じ場所を書き換えていないかを確かめる（裏で）
-                val act = requireActivity()
-                Thread {
-                    val notes = runCatching {
-                        val entry = store.listRoms().firstOrNull { it.name == romName }
-                        val rom = entry?.let { store.prepareForLaunch(it) }
-                        if (rom != null) store.checkPatches(rom, romName) else emptyList()
-                    }.getOrDefault(emptyList())
-                    if (notes.isNotEmpty()) act.runOnUiThread {
-                        if (!act.isFinishing) PadDialog(act)
-                            .setTitle(R.string.patch_check_title)
-                            .setMessage(notes.joinToString("\n\n"))
-                            .setPositiveButton(android.R.string.ok, null)
-                            .show()
+            val ctx = requireContext().applicationContext
+            val act = requireActivity()
+            // 写しは最大128MBまでありうるので裏で行い（枠・コンパニオンの取り込みと同じ作法）、結果だけ画面へ返す
+            Thread {
+                val ok = store.addPatch(romName, uri)
+                act.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    Toast.makeText(ctx, if (ok) R.string.patch_set else R.string.patch_failed, Toast.LENGTH_SHORT).show()
+                    if (ok) {
+                        // 元の ROM の版が合っているか・ほかのパッチと同じ場所を書き換えていないかを確かめる（裏で）
+                        Thread {
+                            val notes = runCatching {
+                                val entry = store.listRoms().firstOrNull { it.name == romName }
+                                val rom = entry?.let { store.prepareForLaunch(it) }
+                                if (rom != null) store.checkPatches(rom, romName) else emptyList()
+                            }.getOrDefault(emptyList())
+                            if (notes.isNotEmpty()) act.runOnUiThread {
+                                if (!act.isFinishing) PadDialog(act)
+                                    .setTitle(R.string.patch_check_title)
+                                    .setMessage(notes.joinToString("\n\n"))
+                                    .setPositiveButton(android.R.string.ok, null)
+                                    .show()
+                            }
+                        }.start()
                     }
-                }.start()
-            }
-            reopenForNewKey()
+                    reopenForNewKey()
+                }
+            }.start()
         }
     }
     private fun importKindLabel(k: SaveConvert.Kind): String? = when (k) {

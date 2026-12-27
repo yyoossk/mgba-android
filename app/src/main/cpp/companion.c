@@ -613,6 +613,7 @@ static void compPostProcess(uint32_t* px, int w, int h, const uint32_t* under, c
 		if (!from || !to) continue;
 		for (int yy = y; yy < y + rh && yy < h; ++yy) {
 			for (int xx = x; xx < x + rw && xx < w; ++xx) {
+				if (xx < 0 || yy < 0) continue;
 				uint32_t c = px[yy * w + xx];
 				for (int i = 0; i < n; ++i) {
 					if (compColorNear(c, (uint32_t) cjInt(cjArrAt(from, i), 0), 0)) {
@@ -1150,7 +1151,7 @@ static void compLogoExtract(void) {
 				int len = (int) cjInt(r, 0);
 				for (int k = 0; k < len && pos < mw * mh; ++k, ++pos) {
 					int x = mx + pos % (mw ? mw : 1), y = my + pos / (mw ? mw : 1);
-					if ((ri & 1) && x < COMP_GBA_W && y < COMP_GBA_H) inMask[y * COMP_GBA_W + x] = 1;
+					if ((ri & 1) && x >= 0 && y >= 0 && x < COMP_GBA_W && y < COMP_GBA_H) inMask[y * COMP_GBA_W + x] = 1;
 				}
 			}
 			CJ* patchAt = cjGet(maskData, "patchAt");
@@ -1189,6 +1190,7 @@ static void compLogoExtract(void) {
 			int w = x1 - x0 + 1, h = y1 - y0 + 1;
 			int zoom = (int) cjInt(cjGet(logo, "zoom"), 0);
 			if (zoom < 1) zoom = 1;
+			if (zoom > 16) zoom = 16;
 			free(compLogoPx);
 			compLogoW = w * zoom;
 			compLogoH = h * zoom;
@@ -1512,7 +1514,8 @@ static void compHudTakePieces(struct mCore* c, const CJ* hudObj, const uint32_t*
 		}
 		if (hi < 0) {
 			int follow = (int) cjInt(cjGet(mv, "follow"), 0);
-			if (follow && pc->valid && compPieces[follow - 1].valid) pc->valid = false;
+			int fa = follow - 1;
+			if (follow && pc->valid && fa >= 0 && fa < HUD_MOVES && compPieces[fa].valid) pc->valid = false;
 			if (cjInt(cjGet(mv, "settle"), 0)) pc->still = 0;
 			int dropAfter = (int) cjInt(cjGet(mv, "dropAfter"), 0);
 			if (dropAfter && pc->valid && ++pc->gone >= dropAfter) pc->valid = false;
@@ -1673,6 +1676,8 @@ static void compHeldWatch(const void* state) {
 	}
 	if (hit < min) return;
 	int y0 = (int) cjInt(cjGet(held, "y0"), 0), y1 = (int) cjInt(cjGet(held, "y1"), 0);
+	if (y0 < 0) y0 = 0;
+	if (y1 > COMP_HUD_H - 1) y1 = COMP_HUD_H - 1;
 	if (y1 < y0) return;
 	/* hide 規則のスプライトを消してから取る */
 	SpriteRule hide[2];
@@ -1763,6 +1768,10 @@ static void compHudGameBackTake(struct mCore* c, const CJ* hud) {
 	CJ* empty = cjGet(gb, "empty");
 	int ex0 = (int) cjInt(cjGet(empty, "x0"), 0), ey0 = (int) cjInt(cjGet(empty, "y0"), 0);
 	int ex1 = (int) cjInt(cjGet(empty, "x1"), 0), ey1 = (int) cjInt(cjGet(empty, "y1"), 0);
+	if (ex0 < 0) ex0 = 0;
+	if (ey0 < 0) ey0 = 0;
+	if (ex1 > COMP_HUD_W - 1) ex1 = COMP_HUD_W - 1;
+	if (ey1 > COMP_HUD_H - 1) ey1 = COMP_HUD_H - 1;
 	uint32_t clear = compPal0Rgb(c);
 	int drawn = 0, area = (ex1 - ex0 + 1) * (ey1 - ey0 + 1);
 	for (int y = ey0; y <= ey1; ++y) {
@@ -1901,7 +1910,7 @@ static void compHudCardTake(struct mCore* c, const CJ* hud, const uint32_t* hudP
 	/* 中央寄せの判定（原本 card_take）: y0..y1 の暗い画素の左右の寄り */
 	int y0 = (int) cjInt(cjGet(card, "y0"), 0), y1 = (int) cjInt(cjGet(card, "y1"), 0);
 	int lo = COMP_HUD_W, hi = -1;
-	for (int y = y0; y <= y1 && y < COMP_HUD_H; ++y) {
+	for (int y = y0 < 0 ? 0 : y0; y <= y1 && y < COMP_HUD_H; ++y) {
 		for (int x = 0; x < COMP_HUD_W; ++x) {
 			uint32_t p = hudPx[y * COMP_HUD_W + x];
 			if ((p & 0xFFFFFFu) == (clear & 0xFFFFFFu)) continue;
@@ -1926,8 +1935,8 @@ static void compHudCardTake(struct mCore* c, const CJ* hud, const uint32_t* hudP
 		int sx0 = (int) cjInt(cjArrAt(side, 0), 0), sy0 = (int) cjInt(cjArrAt(side, 1), 0);
 		int sx1 = (int) cjInt(cjArrAt(side, 2), 0), sy1 = (int) cjInt(cjArrAt(side, 3), 0);
 		int top = -1, bot = -1;
-		for (int y = sy0; y <= sy1 && y < COMP_HUD_H; ++y) {
-			for (int x = sx0; x <= sx1 && x < COMP_HUD_W; ++x) {
+		for (int y = sy0 < 0 ? 0 : sy0; y <= sy1 && y < COMP_HUD_H; ++y) {
+			for (int x = sx0 < 0 ? 0 : sx0; x <= sx1 && x < COMP_HUD_W; ++x) {
 				uint32_t p = hudPx[y * COMP_HUD_W + x];
 				if ((p & 0xFFFFFFu) == (clear & 0xFFFFFFu)) continue;
 				int luma = (int) (p & 0xFF) + (int) ((p >> 8) & 0xFF) + (int) ((p >> 16) & 0xFF);
@@ -1954,8 +1963,8 @@ static void compHudCardTake(struct mCore* c, const CJ* hud, const uint32_t* hudP
 		if (compCardSide && compCardSideScore >= 0 && side && side->type == CJ_ARR && cjArrLen(side) >= 4) {
 			int sx0 = (int) cjInt(cjArrAt(side, 0), 0), sy0 = (int) cjInt(cjArrAt(side, 1), 0);
 			int sx1 = (int) cjInt(cjArrAt(side, 2), 0), sy1 = (int) cjInt(cjArrAt(side, 3), 0);
-			for (int y = sy0; y <= sy1 && y < COMP_HUD_H; ++y) {
-				for (int x = sx0; x <= sx1 && x < COMP_HUD_W; ++x) {
+			for (int y = sy0 < 0 ? 0 : sy0; y <= sy1 && y < COMP_HUD_H; ++y) {
+				for (int x = sx0 < 0 ? 0 : sx0; x <= sx1 && x < COMP_HUD_W; ++x) {
 					compCardBest[y * COMP_HUD_W + x] = compCardSide[y * COMP_HUD_W + x];
 				}
 			}
@@ -2348,7 +2357,7 @@ static bool compHudCapture(const void* state) {
 		sgy1 = (int) cjInt(cjGet(signJ, "y1"), 0);
 		if (sgx1 > sgx0) {
 			bool inside = false, beside = false;
-			for (int y = sgy0; y <= sgy1 && !beside; ++y) {
+			for (int y = sgy0 < 0 ? 0 : sgy0; y <= sgy1 && y < COMP_HUD_H && !beside; ++y) {
 				for (int x = sgx0 - 40 < 0 ? 0 : sgx0 - 40; x <= sgx1 + 40 && x < COMP_HUD_W; ++x) {
 					if ((hudPx[y * COMP_HUD_W + x] & 0xFFFFFFu) == (clear & 0xFFFFFFu)) continue;
 					if (x >= sgx0 && x <= sgx1) inside = true;
@@ -2365,6 +2374,10 @@ static bool compHudCapture(const void* state) {
 	if (racing && mapJ && mapJ->type == CJ_OBJ) {
 		int mx0 = (int) cjInt(cjGet(mapJ, "x0"), 0), my0 = (int) cjInt(cjGet(mapJ, "y0"), 0);
 		int mx1 = (int) cjInt(cjGet(mapJ, "x1"), 0), my1 = (int) cjInt(cjGet(mapJ, "y1"), 0);
+		if (mx0 < 0) mx0 = 0;
+		if (my0 < 0) my0 = 0;
+		if (mx1 > COMP_HUD_W - 1) mx1 = COMP_HUD_W - 1;
+		if (my1 > COMP_HUD_H - 1) my1 = COMP_HUD_H - 1;
 		CJ* mapAt = cjGet(hud, "mapAt");
 		bool hasAt = mapAt && mapAt->type == CJ_OBJ && cjInt(cjGet(mapAt, "scale"), 0) != 0;
 		/* mapAt.with のスプライトが無い間は地図は出ていない */
@@ -3426,8 +3439,14 @@ JNIEXPORT jboolean JNICALL JNI_FN(companionMapStart)(JNIEnv* env, jclass clazz, 
 			compCropY = (int) cjInt(cjGet(crop, "y"), 0);
 			compCropW = (int) cjInt(cjGet(crop, "w"), 240);
 			compCropH = (int) cjInt(cjGet(crop, "h"), 160);
+			if (compCropX < 0) compCropX = 0;
+			if (compCropX > MAX_W - 1) compCropX = MAX_W - 1;
+			if (compCropY < 0) compCropY = 0;
+			if (compCropY > MAX_H - 1) compCropY = MAX_H - 1;
 			if (compCropW < 1) compCropW = 1;
+			if (compCropW > MAX_W - compCropX) compCropW = MAX_W - compCropX;
 			if (compCropH < 1) compCropH = 1;
+			if (compCropH > MAX_H - compCropY) compCropH = MAX_H - compCropY;
 			struct VFile* rom = VFileOpen(romPath, O_RDONLY);
 			if (rom) {
 				compMapCore = mCoreFindVF(rom);
@@ -4274,8 +4293,8 @@ static int l_comp_gfx_decode(lua_State* L) {
 	lua_getfield(L, 1, "lz77");
 	bool useLz77 = lua_toboolean(L, -1);
 	lua_pop(L, 6);
-	if (paletteStr && paletteLen < 32) return luaL_error(L, "gfx.decode: a palette string needs 32 bytes (16 BGR555 colours)");
 	if (bpp != 4 && bpp != 8) return luaL_error(L, "gfx.decode: only bpp 4 or 8 is supported");
+	if (paletteStr && paletteLen < (size_t) (bpp == 4 ? 32 : 512)) return luaL_error(L, "gfx.decode: a palette string needs %d bytes (%d BGR555 colours)", bpp == 4 ? 32 : 512, bpp == 4 ? 16 : 256);
 	if (tilesStr && useLz77) return luaL_error(L, "gfx.decode: lz77 needs a tiles address, not a string");
 	if (width <= 0 || height <= 0 || width % 8 != 0 || height % 8 != 0) return luaL_error(L, "gfx.decode: width/height must be positive multiples of 8");
 	if (width > COMP_IMG_MAX_DIM || height > COMP_IMG_MAX_DIM) return luaL_error(L, "gfx.decode: width/height must be at most %d", COMP_IMG_MAX_DIM);

@@ -299,6 +299,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     // 録画・多人数・画像
     private var recorder: ScreenRecorder? = null
     private var recordFile: File? = null
+    // 停止の後始末（保存写しと削除）を裏のスレッドで行っている間の一時ファイル。
+    // 次の録画を始めるときの古い一時ファイル掃除で、後始末中のものだけは消さないために覚えておく
+    @Volatile private var recordFinalizingFile: File? = null
     private val multiPad = MultiPad()
     private var cameraPicture: android.graphics.Bitmap? = null
     private var thermalReduced = false
@@ -309,20 +312,27 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (uri != null) scanEReaderUri(uri)
     }
 
-    /** e-カードの写真（画像）からドットコードを読む */
-    private fun scanEReaderUri(uri: android.net.Uri) {
-        // 大きすぎる写真は、長い辺が 4000 くらいまで縮めて読む（メモリーが足りなくならないように）
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        runCatching { contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } }
-        var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 4000) sample *= 2
-        val bmp = runCatching { contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) } }.getOrNull()
-        val ok = bmp != null && run {
-            val px = IntArray(bmp.width * bmp.height)
-            bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
-            NativeLib.scanEReaderImage(px, bmp.width, bmp.height, File(cacheDir, "ereader.raw").absolutePath)
-        }
-        Toast.makeText(this, if (ok) R.string.ereader_ok else R.string.ereader_failed, Toast.LENGTH_SHORT).show()
+    /** e-カードの写真（画像）からドットコードを読む。読みと走査は裏のスレッド
+     * （ファイル選択・撮影のコールバック＝メインスレッドで大きな画像を処理すると画面が固まるため）。
+     * 知らせと続き（onDone）は UI スレッドで、従来どおりの順序で出す */
+    private fun scanEReaderUri(uri: android.net.Uri, onDone: (() -> Unit)? = null) {
+        Thread {
+            // 大きすぎる写真は、長い辺が 4000 くらいまで縮めて読む（メモリーが足りなくならないように）
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            runCatching { contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } }
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 4000) sample *= 2
+            val bmp = runCatching { contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) } }.getOrNull()
+            val ok = bmp != null && run {
+                val px = IntArray(bmp.width * bmp.height)
+                bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+                NativeLib.scanEReaderImage(px, bmp.width, bmp.height, File(cacheDir, "ereader.raw").absolutePath)
+            }
+            runOnUiThread {
+                Toast.makeText(this, if (ok) R.string.ereader_ok else R.string.ereader_failed, Toast.LENGTH_SHORT).show()
+                onDone?.invoke()
+            }
+        }.apply { isDaemon = true }.start()
     }
 
     /** 第29弾：カメラで e-カードを写して読む（端末のカメラのアプリで撮る） */
@@ -330,19 +340,21 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private val takeEReaderPhoto = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val uri = eReaderPhotoUri
         if (ok && uri != null) {
-            scanEReaderUri(uri)
-            // 第29弾：続けて読む：次の 1 枚（裏面・次のカード）を撮るか聞く
-            if (eReaderBurst) {
-                eReaderBurstCount++
-                // 写真の受け取りで戻った時点でゲームは再開している。聞いている間は止めておく
-                // （importState の確認ダイアログと同じ流儀）
-                menuOpen = true
-                NativeLib.setPaused(true)
-                ptSync()
-                showDialog(PadDialog(this)
-                    .setMessage(getString(R.string.ereader_burst_next, eReaderBurstCount))
-                    .setPositiveButton(R.string.ereader_burst_shoot) { _, _ -> shootEReader() }
-                    .setNegativeButton(R.string.ereader_burst_done) { _, _ -> eReaderBurst = false })
+            // 読み終わってから続けて読むか聞く（読みは裏のスレッドになったため、続きは完了時に出す）
+            scanEReaderUri(uri) {
+                // 第29弾：続けて読む：次の 1 枚（裏面・次のカード）を撮るか聞く
+                if (eReaderBurst) {
+                    eReaderBurstCount++
+                    // 写真の受け取りで戻った時点でゲームは再開している。聞いている間は止めておく
+                    // （importState の確認ダイアログと同じ流儀）
+                    menuOpen = true
+                    NativeLib.setPaused(true)
+                    ptSync()
+                    showDialog(PadDialog(this)
+                        .setMessage(getString(R.string.ereader_burst_next, eReaderBurstCount))
+                        .setPositiveButton(R.string.ereader_burst_shoot) { _, _ -> shootEReader() }
+                        .setNegativeButton(R.string.ereader_burst_done) { _, _ -> eReaderBurst = false })
+                }
             }
         } else {
             eReaderBurst = false
@@ -397,35 +409,57 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     }
     private val pickCameraImage = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            cameraPicture = runCatching { contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } }.getOrNull()
-            if (cameraPicture != null) {
-                runCatching { androidx.camera.lifecycle.ProcessCameraProvider.getInstance(this).get().unbindAll() }
-                cameraBound = false
-                Toast.makeText(this, R.string.camera_picture_set, Toast.LENGTH_SHORT).show()
-            }
+            // 読みとデコードは裏のスレッド（ファイル選択のコールバック＝メインスレッドで大きな画像を処理すると画面が固まるため。
+            // e リーダーの scanEReaderUri と同じ流儀）。知らせとカメラの解除・後始末だけ UI スレッドで行う
+            Thread {
+                // 大きすぎる写真は、長い辺が 4000 くらいまで縮めて読む（e リーダーと同じ流儀。メモリーが足りなくならないように）
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                runCatching { contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } }
+                var sample = 1
+                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 4000) sample *= 2
+                val bmp = runCatching { contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) } }.getOrNull()
+                runOnUiThread {
+                    cameraPicture = bmp
+                    if (cameraPicture != null) {
+                        runCatching { androidx.camera.lifecycle.ProcessCameraProvider.getInstance(this).get().unbindAll() }
+                        cameraBound = false
+                        Toast.makeText(this, R.string.camera_picture_set, Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(this, R.string.camera_picture_failed, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }.apply { isDaemon = true }.start()
         }
     }
     private val pickScript = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val name = store.displayName(uri) ?: "script.lua"
             val f = File(store.scriptDir, name.replace(Regex("[\\\\/:*?\"<>|]"), "_"))
-            val copied = runCatching { contentResolver.openInputStream(uri)?.use { input -> f.outputStream().use { input.copyTo(it) } } != null }.getOrDefault(false)
-            val ok = copied && NativeLib.loadScript(f.absolutePath)
-            Toast.makeText(this, if (ok) getString(R.string.script_loaded, name) else getString(R.string.script_failed), Toast.LENGTH_LONG).show()
-            if (ok) {
-                config.game.edit().putString("lastScript", f.absolutePath).apply()
-                scriptOverlay.visibility = View.VISIBLE
-            }
+            // 写しは上限つきで裏のスレッド（コールバック＝メインスレッドで大きなファイルを写すと画面が固まるため）
+            Thread {
+                val copied = copyPickedCapped(uri, f, MAX_SCRIPT_IMPORT_BYTES)
+                runOnUiThread {
+                    val ok = copied && NativeLib.loadScript(f.absolutePath)
+                    Toast.makeText(this, if (ok) getString(R.string.script_loaded, name) else getString(R.string.script_failed), Toast.LENGTH_LONG).show()
+                    if (ok) {
+                        config.game.edit().putString("lastScript", f.absolutePath).apply()
+                        scriptOverlay.visibility = View.VISIBLE
+                    }
+                }
+            }.apply { isDaemon = true }.start()
         }
     }
     private val exportState = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) {
             val tmp = File(cacheDir, "export.ss")
-            val ok = NativeLib.saveState(tmp.absolutePath).also { NativeLib.flushWrites() } && runCatching {
-                contentResolver.openOutputStream(uri)?.use { os -> tmp.inputStream().use { it.copyTo(os) } } != null
-            }.getOrDefault(false)
-            tmp.delete()
-            Toast.makeText(this, if (ok) R.string.state_exported else R.string.state_failed, Toast.LENGTH_SHORT).show()
+            // 保存と写しは裏のスレッド（コールバック＝メインスレッドで遅い書き出し先へ写すと画面が固まるため）
+            Thread {
+                val ok = NativeLib.saveState(tmp.absolutePath).also { NativeLib.flushWrites() } && runCatching {
+                    contentResolver.openOutputStream(uri)?.use { os -> tmp.inputStream().use { it.copyTo(os) } } != null
+                }.getOrDefault(false)
+                tmp.delete()
+                runOnUiThread { Toast.makeText(this, if (ok) R.string.state_exported else R.string.state_failed, Toast.LENGTH_SHORT).show() }
+            }.apply { isDaemon = true }.start()
         }
     }
 
@@ -477,6 +511,30 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
     }.getOrNull()
 
+    /** 選ばれたファイルを上限つきでファイルへ写す（数えながら写し、上限を超えたら中断して書きかけを消し false。
+     * 巨大なファイルで保存容量を圧迫しないため。RomStore の copyCapped と同じ作法） */
+    private fun copyPickedCapped(uri: android.net.Uri, dest: File, limit: Long): Boolean {
+        val ok = runCatching {
+            contentResolver.openInputStream(uri)?.use { input ->
+                dest.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    var total = 0L
+                    var done = false
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) { done = true; break }
+                        total += n
+                        if (total > limit) break
+                        out.write(buf, 0, n)
+                    }
+                    done
+                }
+            } ?: false
+        }.getOrDefault(false)
+        if (!ok) dest.delete()
+        return ok
+    }
+
     /** 設定メニューの「スキン」から読み込む（設定画面の shellImport・shellImportFolder と同じ。読み込めたら当て直す） */
     private val pickShellFileMenu = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) SkinMenu.import(this, { ShellImport.importFile(it, uri) }, { runCatching { applyShell() } })
@@ -508,54 +566,63 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private val importState = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val tmp = File(cacheDir, "import.ss")
-            val copied = runCatching { contentResolver.openInputStream(uri)?.use { input -> tmp.outputStream().use { input.copyTo(it) } } != null }.getOrDefault(false)
-            if (!copied) {
-                Toast.makeText(this, R.string.state_failed, Toast.LENGTH_SHORT).show()
-                return@registerForActivityResult
-            }
-            // VBA-M のステート（.sgm。gzip で縮めてある）なら、中身を mGBA に入れる（第28弾）
-            val head = runCatching { tmp.inputStream().use { val b = ByteArray(2); it.read(b); b } }.getOrNull()
-            if (head != null && head[0] == 0x1F.toByte() && head[1] == 0x8B.toByte()) {
-                val ok = NativeLib.importVbaState(tmp.absolutePath)
-                tmp.delete()
-                Toast.makeText(this, if (ok) R.string.vba_state_imported else R.string.state_failed, Toast.LENGTH_LONG).show()
-                return@registerForActivityResult
-            }
-            // RetroArch の圧縮したステート（RZIP）なら戻す
-            runCatching { StateImport.unwrap(tmp) }
-            // 読み込む前に調べる（別のゲーム・新しい版の mGBA のステートなど）
-            fun load() {
-                val ok = NativeLib.loadState(tmp.absolutePath)
-                tmp.delete()
-                Toast.makeText(this, if (ok) R.string.state_imported else R.string.state_failed, Toast.LENGTH_SHORT).show()
-            }
-            // ファイル選択から戻った時点でゲームは再開している。確認ダイアログを出している間は
-            // 止めておく（askLoadResumeState と同じ流儀。ダイアログが閉じれば、showDialog の
-            // 閉じ処理が closeMenu で再開する）
-            menuOpen = true
-            NativeLib.setPaused(true)
-            ptSync()
-            when (NativeLib.checkState(tmp.absolutePath)) {
-                // 結果 0 はダイアログを出さないため、showDialog の閉じ処理（closeMenu）が
-                // 走らない。ここで同じ後始末をしないと、menuOpen が立ったままになり、
-                // ゲームが止まったまま操作を受け付けなくなる
-                0 -> { load(); closeMenu() }
-                1 -> showDialog(PadDialog(this).setMessage(R.string.state_other_game)
-                    .setPositiveButton(R.string.state_load_anyway) { _, _ -> load() }.setNegativeButton(android.R.string.cancel, null))
-                6 -> showDialog(PadDialog(this).setMessage(R.string.state_other_version)
-                    .setPositiveButton(R.string.state_load_anyway) { _, _ -> load() }.setNegativeButton(android.R.string.cancel, null))
-                3 -> showDialog(PadDialog(this).setMessage(R.string.state_older)
-                    .setPositiveButton(R.string.state_load_anyway) { _, _ -> load() }.setNegativeButton(android.R.string.cancel, null))
-                2 -> showDialog(PadDialog(this).setMessage(R.string.state_newer_try)
-                    .setPositiveButton(R.string.state_try_load) { _, _ ->
-                        // 新しい版のステート：版の印だけ合わせて読んでみる（だめなら「ロードの取り消し」で戻せる）
-                        val ok = NativeLib.loadStateForce(tmp.absolutePath)
+            // 写しと展開は上限つきで裏のスレッド（コールバック＝メインスレッドで大きなファイルを
+            // 写したり全量読みすると画面が固まるため）。入口の写しが上限で絞られるため、
+            // StateImport.unwrap の全量読みも同じ 64MB の範囲に収まる
+            Thread {
+                val copied = copyPickedCapped(uri, tmp, MAX_STATE_IMPORT_BYTES)
+                if (!copied) {
+                    runOnUiThread { Toast.makeText(this, R.string.state_failed, Toast.LENGTH_SHORT).show() }
+                    return@Thread
+                }
+                // VBA-M のステート（.sgm。gzip で縮めてある）かどうかを先頭の2バイトで見る
+                val head = runCatching { tmp.inputStream().use { val b = ByteArray(2); it.read(b); b } }.getOrNull()
+                val isGzip = head != null && head[0] == 0x1F.toByte() && head[1] == 0x8B.toByte()
+                // RetroArch の圧縮したステート（RZIP）なら戻す
+                if (!isGzip) runCatching { StateImport.unwrap(tmp) }
+                runOnUiThread {
+                    // VBA-M のステートなら、中身を mGBA に入れる（第28弾）
+                    if (isGzip) {
+                        val ok = NativeLib.importVbaState(tmp.absolutePath)
+                        tmp.delete()
+                        Toast.makeText(this, if (ok) R.string.vba_state_imported else R.string.state_failed, Toast.LENGTH_LONG).show()
+                        return@runOnUiThread
+                    }
+                    // 読み込む前に調べる（別のゲーム・新しい版の mGBA のステートなど）
+                    fun load() {
+                        val ok = NativeLib.loadState(tmp.absolutePath)
                         tmp.delete()
                         Toast.makeText(this, if (ok) R.string.state_imported else R.string.state_failed, Toast.LENGTH_SHORT).show()
-                    }.setNegativeButton(android.R.string.cancel, null))
-                5 -> showDialog(PadDialog(this).setMessage(R.string.state_other_platform).setPositiveButton(android.R.string.ok, null))
-                else -> showDialog(PadDialog(this).setMessage(R.string.state_not_state).setPositiveButton(android.R.string.ok, null))
-            }
+                    }
+                    // ファイル選択から戻った時点でゲームは再開している。確認ダイアログを出している間は
+                    // 止めておく（askLoadResumeState と同じ流儀。ダイアログが閉じれば、showDialog の
+                    // 閉じ処理が closeMenu で再開する）
+                    menuOpen = true
+                    NativeLib.setPaused(true)
+                    ptSync()
+                    when (NativeLib.checkState(tmp.absolutePath)) {
+                        // 結果 0 はダイアログを出さないため、showDialog の閉じ処理（closeMenu）が
+                        // 走らない。ここで同じ後始末をしないと、menuOpen が立ったままになり、
+                        // ゲームが止まったまま操作を受け付けなくなる
+                        0 -> { load(); closeMenu() }
+                        1 -> showDialog(PadDialog(this).setMessage(R.string.state_other_game)
+                            .setPositiveButton(R.string.state_load_anyway) { _, _ -> load() }.setNegativeButton(android.R.string.cancel, null))
+                        6 -> showDialog(PadDialog(this).setMessage(R.string.state_other_version)
+                            .setPositiveButton(R.string.state_load_anyway) { _, _ -> load() }.setNegativeButton(android.R.string.cancel, null))
+                        3 -> showDialog(PadDialog(this).setMessage(R.string.state_older)
+                            .setPositiveButton(R.string.state_load_anyway) { _, _ -> load() }.setNegativeButton(android.R.string.cancel, null))
+                        2 -> showDialog(PadDialog(this).setMessage(R.string.state_newer_try)
+                            .setPositiveButton(R.string.state_try_load) { _, _ ->
+                                // 新しい版のステート：版の印だけ合わせて読んでみる（だめなら「ロードの取り消し」で戻せる）
+                                val ok = NativeLib.loadStateForce(tmp.absolutePath)
+                                tmp.delete()
+                                Toast.makeText(this, if (ok) R.string.state_imported else R.string.state_failed, Toast.LENGTH_SHORT).show()
+                            }.setNegativeButton(android.R.string.cancel, null))
+                        5 -> showDialog(PadDialog(this).setMessage(R.string.state_other_platform).setPositiveButton(android.R.string.ok, null))
+                        else -> showDialog(PadDialog(this).setMessage(R.string.state_not_state).setPositiveButton(android.R.string.ok, null))
+                    }
+                }
+            }.apply { isDaemon = true }.start()
         }
     }
 
@@ -585,9 +652,12 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     private val pickEReader = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val data = readPickedCapped(uri, 16 * 1024 * 1024)
-            val ok = data != null && NativeLib.scanEReaderCard(data)
-            Toast.makeText(this, if (ok) R.string.ereader_ok else R.string.ereader_failed, Toast.LENGTH_SHORT).show()
+            // 読みと走査は裏のスレッド（コールバック＝メインスレッドで上限近いファイルを処理すると画面が固まるため）
+            Thread {
+                val data = readPickedCapped(uri, 16 * 1024 * 1024)
+                val ok = data != null && NativeLib.scanEReaderCard(data)
+                runOnUiThread { Toast.makeText(this, if (ok) R.string.ereader_ok else R.string.ereader_failed, Toast.LENGTH_SHORT).show() }
+            }.apply { isDaemon = true }.start()
         }
     }
 
@@ -916,6 +986,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         store.recoverSaveProfileSwitch(romName)
         if (largeLoad) NativeLib.setLoadProgressEnabled(true)
         setGameState(loading = true, playing = false)
+        // ネイティブ側の固定一覧は読み込みのたびに消えるため、メモリ検索の固定印の写しも空にする
+        MemorySearchDialog.clearFrozen()
         loaded = NativeLib.loadGame(romToLoad.absolutePath, store.saveFile(romName).absolutePath, patches, keys, vals)
         setGameState(loading = false, playing = loaded)
         if (largeLoad) {
@@ -1028,8 +1100,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (largeLoad) applySettings()
         // チートの読み込みも onResume の loaded ブロックの中にしかなく、大きな ROM では
         // 同じく飛ばされて、画面を離れるまでこのゲームのチートが一切効かなかった。
-        // 通常の ROM で onResume が行うのと同じく、ここで読み込む（監査で発見）
-        if (largeLoad) NativeLib.loadCheats(store.cheatLoadPath(romName))
+        // 通常の ROM で onResume が行うのと同じく、ここで読み込む（監査で発見）。
+        // ファイルは変わっていないが、読み直しでコア側はファイルの状態へ戻るので、
+        // 実際に読み直されたときは「押している間だけ効く」の写しも合わせ直させる
+        if (largeLoad && NativeLib.loadCheats(store.cheatLoadPath(romName))) HeldCheats.resyncToFileState()
 
         // 大きな ROM は読み込みが別スレッドで、画面の onResume は読み込み完了より先に終わる。
         // コアは読み込み直後は止まった状態（ネイティブの paused=true）で始まり、通常の ROM は
@@ -1458,7 +1532,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             // （コンパニオン表示を開いていないと定期処理が回らず、許可の取り消しが frame() へ届かないため）
             companionPack?.let { refreshPackGameWrite(it) }
             checkSettingsChanged()
-            NativeLib.loadCheats(store.cheatLoadPath(romName))
+            // ファイルは変わっていない読み直しでも、コア側はファイルの状態へ戻る。
+            // 実際に読み直されたとき（セッション中で読み直されなかったときは除く）は、
+            // 「押している間だけ効く」の写しもファイルの状態へ合わせ直させる
+            if (NativeLib.loadCheats(store.cheatLoadPath(romName))) HeldCheats.resyncToFileState()
             if (bgPlaying) {
                 BgPlayService.stop(applicationContext); bgPlaying = false
                 // 前面に戻ったので、以降の書き戻しは通常の onPause の経路が担う
@@ -1611,6 +1688,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 runCatching { saveThumb(0) }
             }
             NativeLib.setSurface(null)
+            // ネイティブ側の固定一覧はコアを降ろすと消えるため、メモリ検索の固定印の写しも空にする
+            MemorySearchDialog.clearFrozen()
             NativeLib.unloadGame() // ここで電池セーブが書き出される
             // 裏で再生した回は onPause の書き戻し（PC共有フォルダ・フォルダの
             // 実物）を通っていないので、電池セーブが写しへ出たここで書き戻す。
@@ -4194,14 +4273,15 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             // 一覧へ戻る 2 つは、ゲーム中のメニューの項目と全く同じ確認関数へ渡す（保存先・再開の聞き方もそちらと共通）。
             // パネルからだとゲームが動いたままなので、メニューから出すときと同じ止め方（askLoadResumeState と同じ3行）
             // をしてから聞く。閉じれば showDialog の後始末（closeMenu）が再開する
+            // 押下中の入力の消去（releaseAllInputs）も、showMenu() を通らない分ここでダイアログ前に行う（RESET も同じ）
             // このゲームの設定は、ゲーム中のメニューの設定カテゴリの先頭項目と全く同じ開き方
             KeyMap.Action.GAME_SETTINGS -> if (first) SettingsActivity.open(this, romName, SettingsActivity.ORIGIN_GAME)
-            KeyMap.Action.QUIT_TO_LIST -> if (first) { menuOpen = true; NativeLib.setPaused(true); ptSync(); confirmQuitToList() }
-            KeyMap.Action.SAVE_QUIT_TO_LIST -> if (first) { menuOpen = true; NativeLib.setPaused(true); ptSync(); confirmSaveQuit() }
+            KeyMap.Action.QUIT_TO_LIST -> if (first) { menuOpen = true; releaseAllInputs(); NativeLib.setPaused(true); ptSync(); confirmQuitToList() }
+            KeyMap.Action.SAVE_QUIT_TO_LIST -> if (first) { menuOpen = true; releaseAllInputs(); NativeLib.setPaused(true); ptSync(); confirmSaveQuit() }
             KeyMap.Action.FAST -> if (first && !linked) toggleFastForward()
             KeyMap.Action.FAST_HOLD -> setFastHold(down)
             KeyMap.Action.PAUSE -> if (first) toggleUserPause()
-            KeyMap.Action.RESET -> if (first) { menuOpen = true; NativeLib.setPaused(true); ptSync(); confirmReset(guard = true) }
+            KeyMap.Action.RESET -> if (first) { menuOpen = true; releaseAllInputs(); NativeLib.setPaused(true); ptSync(); confirmReset(guard = true) }
             KeyMap.Action.SCREENSHOT -> if (first) takeScreenshot()
             KeyMap.Action.MUTE -> if (first) { muted = !muted; applyAudioEnabled() }
             KeyMap.Action.REWIND -> setRewind(down)
@@ -4307,6 +4387,13 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var slowPercent = 100
 
     private fun setSlow(percent: Int) {
+        // 実績ハードコア中はネイティブ側が速度を通常へ戻すため、効かないのに
+        // 印と知らせだけが切り替わらないよう、印を変えず失敗の知らせへ倒す
+        // （loadState 系の「止められたら失敗の知らせ」と同じ作法）
+        if (percent < 100 && NativeLib.raState() == 2) {
+            Toast.makeText(this, R.string.state_failed, Toast.LENGTH_SHORT).show()
+            return
+        }
         slowPercent = percent
         NativeLib.setSlowMotion(percent)
         Toast.makeText(this, if (percent >= 100) getString(R.string.slow_off) else getString(R.string.slow_on, percent), Toast.LENGTH_SHORT).show()
@@ -5138,26 +5225,71 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     }
 
     private fun startRecording() {
-        val f = File(cacheDir, "record.mp4")
+        // 一時ファイル名は録画ごとに変える。前の録画の停止の後始末（保存写し）が裏で残っている間に
+        // 次の録画を始めても、同じファイルを掴み合わないようにするため
+        val f = File(cacheDir, "record_" + System.currentTimeMillis() + ".mp4")
+        // 落ちたときなどに残った古い一時ファイルはここで掃除する（後始末中のものは除く）
+        val finalizing = recordFinalizingFile
+        cacheDir.listFiles()?.forEach { old ->
+            if (old.name.startsWith("record") && old.name.endsWith(".mp4") && old != f && old != finalizing) old.delete()
+        }
         val r = ScreenRecorder(f, NativeLib.getVideoWidth(), NativeLib.getVideoHeight())
         NativeLib.setFrameReadback(true)
         if (r.start()) {
             recorder = r
             recordFile = f
-            Toast.makeText(this, R.string.record_started, Toast.LENGTH_SHORT).show()
+            // 用意（エンコーダーと muxer の構成）は裏のスレッドで非同期に行われるため、開始の知らせは用意の成否が
+            // 確定してから出す。用意に失敗した場合は録画中にはせず、既存の失敗の知らせを出す
+            // （前は用意の前に「録画開始」と出て、失敗に気付くのは停止操作の時点だった）
+            Thread {
+                val ok = r.awaitPrepared(5000)
+                runOnUiThread {
+                    if (recorder !== r) return@runOnUiThread // その間に停止されていたら、停止側の処理に任せる
+                    if (ok) {
+                        Toast.makeText(this, R.string.record_started, Toast.LENGTH_SHORT).show()
+                    } else {
+                        recorder = null
+                        recordFile = null
+                        r.stop()
+                        NativeLib.setFrameReadback(false)
+                        f.delete()
+                        Toast.makeText(this, getString(R.string.record_failed, r.error ?: ""), Toast.LENGTH_LONG).show()
+                    }
+                }
+            }.start()
         }
     }
 
     private fun stopRecording() {
         val r = recorder ?: return
         recorder = null
-        r.stop()
         NativeLib.setFrameReadback(false)
-        val f = recordFile ?: return
-        val err = r.error
-        val where = if (err == null && f.length() > 0) MediaSaver.saveFile(this, f, MediaSaver.fileNamePart(store.displayTitleNoExt(romName)) + "_" + MediaSaver.stamp() + ".mp4", "video/mp4", android.os.Environment.DIRECTORY_MOVIES) else null
-        f.delete()
-        Toast.makeText(this, if (where != null) getString(R.string.record_saved, where) else getString(R.string.record_failed, err ?: ""), Toast.LENGTH_LONG).show()
+        val f = recordFile
+        recordFile = null
+        if (f == null) {
+            // 一時ファイルが無い場合は保存するものが無いため、ワーカーを止めるだけ裏で行う
+            Thread { r.stop() }.start()
+            return
+        }
+        // 後始末（ワーカー合流は最大3秒、保存写しは動画ファイル全体）は裏のスレッドへ移す。
+        // UI スレッドで同期実行すると、録画を止めるたびに画面が塞がっていた。
+        // 保存先の名前は従来どおり停止時点のもので組み立てる
+        val name = MediaSaver.fileNamePart(store.displayTitleNoExt(romName)) + "_" + MediaSaver.stamp() + ".mp4"
+        val ctx = applicationContext
+        recordFinalizingFile = f
+        Thread {
+            r.stop()
+            val err = r.error
+            val where = if (err == null && f.length() > 0) MediaSaver.saveFile(ctx, f, name, "video/mp4", android.os.Environment.DIRECTORY_MOVIES) else null
+            f.delete()
+            if (recordFinalizingFile == f) recordFinalizingFile = null
+            // 結果の知らせだけを画面へ戻す。画面が終わりかけているとき（onDestroy 経由など）は出さないが、
+            // 保存自体は applicationContext で行うため画面の寿命に依存せず完了する
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                Toast.makeText(this, if (where != null) getString(R.string.record_saved, where) else getString(R.string.record_failed, err ?: ""), Toast.LENGTH_LONG).show()
+            }
+        }.start()
     }
 
     /** 操作の記録・再生（ステートと押したボタンを保存する） */
@@ -5245,6 +5377,38 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     }
 
     /**
+     * Switch 2 コントローラーの操作を受け付けない状態か。BLE の入力は Android の入力配送を
+     * 通らないため、物理コントローラーの dispatchKeyEvent（menuOpen で門番）と下画面パネルの
+     * panelInputBlocked のどちらの門番にも掛からずに届く。条件は panelInputBlocked と同一
+     * （メニュー表示中・この画面が前面に無い間・ハングの知らせ表示中）で、Sw2 側の受け口
+     * （sw2Key・sw2RunAction・スティック・アナログトリガー・接続の自動判定）は全部ここを通す。
+     * 接続の維持と姿の追跡（sw2PrevCodes の付け替え）は変えず、変えるのは操作の受け付けだけ
+     */
+    private fun sw2InputBlocked(): Boolean =
+        menuOpen || !panelForeground || hangDialog?.isShowing == true
+
+    /**
+     * Sw2 の割り当て操作の受け口。門番が閉じている間は新しい操作を受け付けない。離す操作だけは、
+     * 離したときに発火する特殊分岐（終了系・設定・リセット・撮影・録画。panelAction の門番と
+     * 同じ顔ぶれ）を通さず runAction の解放処理へそのまま渡す（押したままメニューが開いた・
+     * 前面を離れたボタンの後始末が詰まらないように）
+     */
+    private fun sw2RunAction(action: KeyMap.Action, down: Boolean, first: Boolean) {
+        if (sw2InputBlocked()) {
+            if (down) return
+            when (action) {
+                KeyMap.Action.MENU, KeyMap.Action.QUIT_TO_LIST, KeyMap.Action.SAVE_QUIT_TO_LIST,
+                KeyMap.Action.GAME_SETTINGS, KeyMap.Action.RESET,
+                KeyMap.Action.SCREENSHOT, KeyMap.Action.RECORD -> return
+                else -> {}
+            }
+            runAction(action, false, first)
+            return
+        }
+        runAction(action, down, first)
+    }
+
+    /**
      * Switch 2 コントローラーの姿の変化を、通常のパッドと同じ経路へ流す。
      * ボタンは割り当て表（keyTable）→ runAction（ゲームのボタン・機能ボタン・連射は全てここを通る）。
      * 多人数（SGB・通信ケーブル）のときはプレイヤーごとの蓄積 → setKeysN / setSgbKeys（MultiPad と同じ）。
@@ -5253,6 +5417,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
      * BLE のパッドには InputDevice が無いため、機器ごとの割り当て表は使わず全体の表を使う。
      */
     private fun processSw2Frames() {
+        val blocked = sw2InputBlocked()
         val localLink = linked && netMode < 0 && linkCount > 1
         val multi = sgbMultiPad || localLink
         var anyDown = false
@@ -5276,6 +5441,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             if (x > deadzone) k = k or NativeLib.KEY_RIGHT
             if (y < -deadzone) k = k or NativeLib.KEY_UP
             if (y > deadzone) k = k or NativeLib.KEY_DOWN
+            // 門番が閉じている間はスティックも中立として扱う（パネルパッドが門番中は
+            // panelKeys = 0 にするのと同じ。倒したまま前面を離れた方向が残らないように）
+            if (blocked) k = 0
             if (multi && player > 0 && (!localLink || player < linkCount)) {
                 val dir = NativeLib.KEY_UP or NativeLib.KEY_DOWN or NativeLib.KEY_LEFT or NativeLib.KEY_RIGHT
                 val all = (sw2Keys[player] and dir.inv()) or k
@@ -5304,9 +5472,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 }
             }
         }
-        if (trigL != sw2TrigL) { sw2TrigL = trigL; keyTable[KeyEvent.KEYCODE_BUTTON_L2]?.let { runAction(it, trigL, trigL) } }
-        if (trigR != sw2TrigR) { sw2TrigR = trigR; keyTable[KeyEvent.KEYCODE_BUTTON_R2]?.let { runAction(it, trigR, trigR) } }
-        if (anyDown && !controllerAttached) {
+        if (trigL != sw2TrigL) { sw2TrigL = trigL; keyTable[KeyEvent.KEYCODE_BUTTON_L2]?.let { sw2RunAction(it, trigL, trigL) } }
+        if (trigR != sw2TrigR) { sw2TrigR = trigR; keyTable[KeyEvent.KEYCODE_BUTTON_R2]?.let { sw2RunAction(it, trigR, trigR) } }
+        if (anyDown && !blocked && !controllerAttached) {
             controllerAttached = true
             if (padManual == null && config.bool("autoHidePad", true) && !pad.collapsed) updatePadCollapsed()
         }
@@ -5315,11 +5483,13 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private fun sw2Key(player: Int, code: Int, down: Boolean, multi: Boolean, localLink: Boolean) {
         val action = keyTable[code] ?: return
         if (multi && action.bit != 0 && player > 0 && (!localLink || player < linkCount)) {
+            // 門番が閉じている間は新しい押下を受け付けない（離す操作は下の解放処理へ通す）
+            if (down && sw2InputBlocked()) return
             sw2Keys[player] = if (down) sw2Keys[player] or action.bit else sw2Keys[player] and action.bit.inv()
             if (localLink) NativeLib.setKeysN(player, sw2Keys[player]) else NativeLib.setSgbKeys(player, sw2Keys[player])
             return
         }
-        runAction(action, down, down)
+        sw2RunAction(action, down, down)
     }
 
     private fun startControllers() {
@@ -5995,6 +6165,15 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     /** ダイアログを出す。最後に出したダイアログが閉じたらゲームを再開する。
      * onShow は、表示される直前（show の前）に呼ばれる側へ渡すための任意の引き渡し */
     private fun showDialog(builder: AlertDialog.Builder, onShow: ((AlertDialog) -> Unit)? = null): AlertDialog {
+        // menuOpen が立っている（＝止めて聞く）ダイアログでは、出す前に押下中の入力を
+        // 全て離す。表示中は dispatchKeyEvent の menuOpen の門番で離す操作が runAction へ
+        // 届かないため、ここで消さないと、表示中に離したボタンが閉じた後も押しっぱなしで
+        // 残る。showMenu() と runAction の3分岐は自前でも消しているが、再接続の
+        // カウントダウン・再戦の提案・Bluetooth のお知らせ・クイックロードの確認・
+        // パネルの確認・ファイル選択や撮影から戻った後の確認など、menuOpen を立てて
+        // 直接ここへ来る経路が残っていたため、集約側で一律に行う。既に消えている場合は
+        // 各消去が空振りになるだけで無害（releaseAllInputs の頭書きも参照）
+        if (menuOpen) releaseAllInputs()
         val d = builder.create()
         activeDialog = d
         d.setOnDismissListener {
@@ -6015,15 +6194,35 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         return d
     }
 
+    /** 画面を塞ぐ表示（メニュー・確認ダイアログ）を出す前に、押下中の入力を全て離す。
+     * 表示中は dispatchKeyEvent が menuOpen の門番で離す操作を runAction へ届けないため、
+     * ここで消さないと、表示中に離したボタンが閉じた後も押し続けている扱いになる
+     * （swapPlayer の「切り替えた瞬間に押しっぱなしにならないよう離す」と同じ作法）。
+     * showMenu() と、割り当てキーから showMenu() を通らずに確認ダイアログを出す
+     * runAction の QUIT_TO_LIST / SAVE_QUIT_TO_LIST / RESET が自前で呼ぶほか、
+     * showDialog の集約が menuOpen の立っているダイアログ全てで呼ぶ */
+    private fun releaseAllInputs() {
+        pad.releaseAll()
+        panelPad?.releaseAll() // 2 つ目の画面のタッチコントローラーの押しっぱなしも離す（メイン画面と同じ）
+        setRewind(false)
+        // 物理キー・スティック・連射・多人数の蓄積も出す時点で離す
+        hwKeys = 0
+        axisKeys = 0
+        hwTurbo = 0
+        triggerLHeld = false
+        triggerFastHeld = false
+        setFastHold(false) // 押している間だけの早送りも、巻き戻しと同じく落とす
+        multiPad.reset()
+        pushKeys()
+    }
+
     /** メニューを開く。fromKey はキー（コントローラー）で開いたかどうか
      * （子メニューへ引き継ぐが、選択位置の復元には使わない。復元は
      * コントローラーが接続されているかどうかで決まる。showItems を参照） */
     private fun showMenu(fromKey: Boolean) {
         if (menuOpen) return
         menuOpen = true
-        pad.releaseAll()
-        panelPad?.releaseAll() // 2 つ目の画面のタッチコントローラーの押しっぱなしも離す（メイン画面と同じ）
-        setRewind(false)
+        releaseAllInputs()
         NativeLib.setPaused(true)
         ptSync()
         showMainMenu(fromKey)
@@ -6955,6 +7154,14 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
          * ある画面で保存したステートが別の画面で見えなくなる） */
         const val SLOTS = 10
 
+        /** ステート取り込みの写しの上限（StateImport の RZIP 展開先の上限と同じ 64MB。
+         * 正規のステートは大きくても数 MB 程度で、この上限を超えるファイルは正規のステートにはならない） */
+        const val MAX_STATE_IMPORT_BYTES = 64L * 1024 * 1024
+
+        /** スクリプト取り込みの写しの上限（設定の DAT・overrides の文章取り込みと同じ 16MB。
+         * スクリプトは文章ファイルで、正規のものはその範囲に収まる） */
+        const val MAX_SCRIPT_IMPORT_BYTES = 16L * 1024 * 1024
+
         /** 今このプロセスで動いているゲーム（電池セーブをメモリに持っている間）。
          *  セーブのプロファイル切り替えなど、本体のセーブファイルを触る操作を止めるための印 */
         @Volatile var runningRomName: String? = null
@@ -7040,7 +7247,7 @@ object NetUtil {
 /** メモリ検索（値を探す・書き換える・固定する） */
 class MemorySearchDialog(private val activity: AppCompatActivity, private val cheatFile: File? = null, private val cheatLoadPath: () -> String = { cheatFile?.absolutePath ?: "" }, private val onClose: () -> Unit) {
     private var size = 1
-    private val frozen = HashSet<Long>()
+    private var searched = false
 
     fun show() {
         val ctx = activity
@@ -7062,9 +7269,18 @@ class MemorySearchDialog(private val activity: AppCompatActivity, private val ch
                 isChecked = s == size
             }, android.widget.RadioGroup.LayoutParams(0, android.widget.RadioGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
-        sizeGroup.setOnCheckedChangeListener { _, id -> size = id }
         val status = TextView(ctx).apply { setText(R.string.mem_help) }
         val results = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        sizeGroup.setOnCheckedChangeListener { _, id ->
+            if (id != size) {
+                // 大きさを変えたら、前回の検索の写し（ネイティブ側）はその大きさ専用なのでやり直し
+                // （メモリビューアと同じ作法）
+                size = id
+                searched = false
+                results.removeAllViews()
+                status.setText(R.string.mem_help)
+            }
+        }
 
         lateinit var refresh: (Int) -> Unit
         refresh = { count ->
@@ -7092,7 +7308,16 @@ class MemorySearchDialog(private val activity: AppCompatActivity, private val ch
                 value.error = ctx.getString(R.string.mem_need_value)
                 return
             }
-            refresh(NativeLib.memSearch(mode, size, v ?: 0))
+            if (mode != 0 && !searched) {
+                // 絞り込みは、この画面で新規検索をしてから（メモリビューアと同じ門番。
+                // ネイティブ側の検索状態は画面共通で、材料が無いまま・別画面の検索の写しのまま
+                // 相対検索をすると、比較の材料が揃っていない結果が返るため）
+                status.setText(R.string.mem_help)
+                return
+            }
+            val count = NativeLib.memSearch(mode, size, v ?: 0)
+            searched = true
+            refresh(count)
         }
 
         val buttons = listOf(
@@ -7189,5 +7414,17 @@ class MemorySearchDialog(private val activity: AppCompatActivity, private val ch
         CheatFile.save(file, list)
         NativeLib.loadCheats(cheatLoadPath())
         Toast.makeText(activity, R.string.mem_cheat_made, Toast.LENGTH_SHORT).show()
+    }
+
+    companion object {
+        /** 固定中のアドレス（ネイティブ側の固定一覧の画面側の写し）。
+         *  固定は画面を閉じてもネイティブ側に残るため、写しも画面インスタンスの外に置く
+         *  （インスタンス内に置くと、開き直した画面では固定中でも印が出ず、外すこともできない）。
+         *  ただしネイティブ側の一覧はコアを降ろす・読み込むたびに消える（unloadCore）ため、
+         *  写しの寿命もそれに揃え、loadGame / unloadGame の呼び出しに並べて clearFrozen を呼ぶ */
+        val frozen = HashSet<Long>()
+
+        /** コアを降ろす・別のゲームを読み込むときに写しを空にする（ネイティブ側の一覧が消えるのと同時） */
+        fun clearFrozen() { frozen.clear() }
     }
 }

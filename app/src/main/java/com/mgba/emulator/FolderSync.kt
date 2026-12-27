@@ -242,8 +242,14 @@ object FolderSync {
             else -> saveDestinations(context, listOf(Destination(LEGACY_ID, uri, true)) + cur)
         }
         // フォルダを選び直したら（登録・削除を含む）、バックエンド名が同じ
-        // "folder" でも別の同期先なので、初回扱いに戻す
+        // "folder" でも別の同期先なので、初回扱いに戻す。あわせて、旧フォルダの
+        // 記録で新しいフォルダを判断しないよう、updateDestination と同じ一式
+        // （合意・競合・付け替え待ち行列・更新端末の控え）を空にする
         if (oldUri != uri) {
+            SyncState.clearBackendState(context, SyncState.BACKEND_FOLDER)
+            SyncGrace.clearDeparted(context, SyncState.BACKEND_FOLDER)
+            SyncRename.clearQueue(context, SyncState.BACKEND_FOLDER)
+            SyncMeta.clearProvider(context, SyncState.BACKEND_FOLDER)
             SyncFirstSetup.clearDestination(context, SyncState.BACKEND_FOLDER)
         }
         if (uri != null) Folders.keep(context, uri, write = true)
