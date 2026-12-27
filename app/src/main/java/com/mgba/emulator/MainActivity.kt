@@ -2531,9 +2531,10 @@ class MainActivity : AppCompatActivity() {
     /** カートリッジ表示を 3D（Godot）で出すか：カートリッジ表示で、arm64 の端末で、前に開けなかったことがない */
     private fun cart3dMode() = cartMode()
 
-    // 棚に戻るときの復元用（選んだときの絞り込みとゲーム。結果を受け取ったときに書き、棚を開くときに 1 回だけ使う）
+    // 棚に戻るときの復元用（選んだときの絞り込み・ゲーム・検索文字列。結果を受け取ったときに書き、棚を開くときに 1 回だけ使う）
     private val KEY_CART_RETURN_FILTER = "cartReturnFilter"
     private val KEY_CART_RETURN_GAME = "cartReturnGame"
+    private val KEY_CART_RETURN_SEARCH = "cartReturnSearch"
     private val KEY_CART_RETURN_PENDING = "cartReturnPending"
 
     private val cart3d = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -2573,7 +2574,7 @@ class MainActivity : AppCompatActivity() {
                 ?: roms.firstOrNull { it.name == n }
         }
         // 棚は開くたびに作り直されるので、そのままでは絞り込みも位置も「すべて・先頭」に
-        // 戻ってしまう。選んだときに効いていた絞り込み（結果に付いてくる）を覚えておき、
+        // 戻ってしまう。選んだときに効いていた絞り込みと検索文字列（結果に付いてくる）を覚えておき、
         // 次に棚を開くとき（遊び終わって戻ったとき等）に渡して、元の場所に戻す。
         // 歯車の項目と下画面パネルの委譲でも、結果に真ん中のゲームが付いてきたら同じく覚える
         // （棚を閉じて処理する項目でも、開き直した棚が元の場所に戻るように。スタイル変更と
@@ -2585,6 +2586,8 @@ class MainActivity : AppCompatActivity() {
             lib.edit()
                 .putString(KEY_CART_RETURN_FILTER, data.getStringExtra(CartMenuActivity.RESULT_FILTER) ?: "all")
                 .putString(KEY_CART_RETURN_GAME, entry.name)
+                // 検索文字列も一緒に覚える（結果に付いていないときは null で、前の印を消す）
+                .putString(KEY_CART_RETURN_SEARCH, data.getStringExtra(CartMenuActivity.RESULT_SEARCH))
                 .putBoolean(KEY_CART_RETURN_PENDING, true)
                 .apply()
         }
@@ -2676,6 +2679,7 @@ class MainActivity : AppCompatActivity() {
         // ゲームから戻るときは、起動したときの絞り込みとゲームの位置で棚を開く（印は 1 回だけ使う）
         var startFilter: String? = null
         var startGame: String? = null
+        var startSearch: String? = null
         if (lib.getBoolean(KEY_CART_RETURN_PENDING, false)) {
             startFilter = lib.getString(KEY_CART_RETURN_FILTER, null)
             // 復元先がコレクションのタブでも、今はコレクションモードでない（歯車が
@@ -2683,6 +2687,8 @@ class MainActivity : AppCompatActivity() {
             // （棚は標準の先頭タブで開く。一覧・ボックスと同じ正 Library.collectionsTabMode）
             if (startFilter?.startsWith("col:") == true && !Library.collectionsTabMode(lib)) startFilter = null
             startGame = lib.getString(KEY_CART_RETURN_GAME, null)
+            // 検索文字列も印から戻す（棚を開くときに検索の絞り込みも元の状態に戻るように）
+            startSearch = lib.getString(KEY_CART_RETURN_SEARCH, null)
             lib.edit().putBoolean(KEY_CART_RETURN_PENDING, false).apply()
         } else if (collectionsMode()) {
             // 印が無い開き方でも、コレクションのタブ表示で先頭でないコレクションを
@@ -2691,7 +2697,7 @@ class MainActivity : AppCompatActivity() {
             val cols = Library.collections(lib)
             listColTab?.takeIf { cid -> cols.any { it.id == cid } }?.let { startFilter = "col:$it" }
         }
-        cart3d.launch(CartMenuActivity.intent(this, store, lib, roms, startFilter, startGame))
+        cart3d.launch(CartMenuActivity.intent(this, store, lib, roms, startFilter, startGame, startSearch))
         overridePendingTransition(0, 0)
     }
 

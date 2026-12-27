@@ -132,6 +132,10 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         val startFilter = intent.getStringExtra(EXTRA_START_FILTER)
         val startGame = intent.getStringExtra(EXTRA_START_GAME)
         if (startFilter != null || startGame != null) f.setStart(startFilter ?: "all", startGame ?: "")
+        // 検索文字列も復元の印の一つ。pushGames() より前に戻さないと、開き直した
+        // 棚の一覧が検索で絞られていない全件になってしまう（パネルの検索表示も
+        // searchQuery を読むため、ここで戻せばそちらも追随する）
+        intent.getStringExtra(EXTRA_START_SEARCH)?.let { searchQuery = it }
         fragment = f
         // 歯車とパネルの「セーブをパソコンと共有」のフォルダ選びの受け口（一覧側と同じキー・同じ処理）
         shelfFolderPicker.restorePending(savedInstanceState) // 選んでいる最中に再生成されても、選択が消えないように（一覧側と同じ）
@@ -756,7 +760,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
 
     /**
      * 歯車の項目番号で一覧側へ返す（棚の歯車メニューの「そのほか」と同じ返し方）。
-     * 戻ったときの復元の印（効いている絞り込みと真ん中のゲーム）も付ける
+     * 戻ったときの復元の印（効いている絞り込み・真ん中のゲーム・検索文字列）も付ける
      * （遊ぶ・通信の結果と同じ。一覧側が印を覚えて、開き直した棚を元の場所に戻す）
      */
     private fun finishSettingsItem(code: Int) {
@@ -764,6 +768,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         done = true
         val data = Intent().putExtra(RESULT_ACTION, ACTION_SETTINGS).putExtra(RESULT_ITEM, code)
             .putExtra(RESULT_FILTER, currentFilter)
+            .putExtra(RESULT_SEARCH, searchQuery)
         focusedRomName?.let { data.putExtra(RESULT_ROM, it) }
         setResult(Activity.RESULT_OK, data)
         finish()
@@ -902,6 +907,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         val data = Intent().putExtra(RESULT_ACTION, ACTION_PLAY)
             .putExtra(RESULT_ROM, romName)
             .putExtra(RESULT_FILTER, currentFilter)
+            .putExtra(RESULT_SEARCH, searchQuery)
             .putExtra(RESULT_STATE, slot)
         if (loc.isNotEmpty()) data.putExtra(RESULT_LOC, loc)
         setResult(Activity.RESULT_OK, data)
@@ -1179,6 +1185,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         val data = Intent().putExtra(RESULT_ACTION, ACTION_PLAY)
             .putExtra(RESULT_ROM, romName)
             .putExtra(RESULT_FILTER, currentFilter)
+            .putExtra(RESULT_SEARCH, searchQuery)
         if (loc.isNotEmpty()) data.putExtra(RESULT_LOC, loc)
         setResult(Activity.RESULT_OK, data)
         finish()
@@ -1192,6 +1199,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         val data = Intent().putExtra(RESULT_ACTION, ACTION_SYNC_NOW)
             .putExtra(RESULT_BACKEND, backend)
             .putExtra(RESULT_FILTER, currentFilter)
+            .putExtra(RESULT_SEARCH, searchQuery)
         focusedRomName?.let { data.putExtra(RESULT_ROM, it) }
         setResult(Activity.RESULT_OK, data)
         finish()
@@ -1205,6 +1213,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         done = true
         val data = Intent().putExtra(RESULT_ACTION, ACTION_UPDATE_CHECK)
             .putExtra(RESULT_FILTER, currentFilter)
+            .putExtra(RESULT_SEARCH, searchQuery)
         focusedRomName?.let { data.putExtra(RESULT_ROM, it) }
         setResult(Activity.RESULT_OK, data)
         finish()
@@ -1218,6 +1227,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         val data = Intent().putExtra(RESULT_ACTION, ACTION_UNHIDE)
             .putExtra(RESULT_ROM_NAME, romName)
             .putExtra(RESULT_FILTER, currentFilter)
+            .putExtra(RESULT_SEARCH, searchQuery)
         focusedRomName?.let { data.putExtra(RESULT_ROM, it) }
         setResult(Activity.RESULT_OK, data)
         finish()
@@ -1231,6 +1241,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         val data = Intent().putExtra(RESULT_ACTION, ACTION_REORDER)
             .putExtra(RESULT_FAVORITES, favorites)
             .putExtra(RESULT_FILTER, currentFilter)
+            .putExtra(RESULT_SEARCH, searchQuery)
         focusedRomName?.let { data.putExtra(RESULT_ROM, it) }
         if (collectionId != null) data.putExtra(RESULT_COLLECTION, collectionId)
         setResult(Activity.RESULT_OK, data)
@@ -1369,6 +1380,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             if (game.loc.isNotEmpty()) data.putExtra(RESULT_LOC, game.loc)
         }
         data.putExtra(RESULT_FILTER, currentFilter) // 選んだときの絞り込み（一覧の画面が、戻るときの復元に使う）
+        data.putExtra(RESULT_SEARCH, searchQuery) // 選んだときの検索文字列（同じく復元に使う）
         data.extras()
         setResult(Activity.RESULT_OK, data)
         if (delayMs > 0) Handler(Looper.getMainLooper()).postDelayed({ finish() }, delayMs) else finish()
@@ -1866,11 +1878,13 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         const val EXTRA_TABS = "tabs" // タブの構成（コレクションモードのときはコレクション名の並び。JSON）
         const val EXTRA_START_FILTER = "start_filter" // 開くときの絞り込み（戻ってきたときの復元用）
         const val EXTRA_START_GAME = "start_game"     // 開くときに真ん中に置くゲーム（ROM のファイル名）
+        const val EXTRA_START_SEARCH = "start_search" // 開くときの検索文字列（戻ってきたときの復元用）
         const val RESULT_ACTION = "action"
         const val RESULT_ROM = "rom"
         /** RESULT_ROM の実体の場所（RomStore.locatorOf）。名前だけでは同名の別実体を取り違えるため、一覧側の引き直しはこちらを優先する */
         const val RESULT_LOC = "rom_loc"
         const val RESULT_FILTER = "filter" // 選んだときに効いていた絞り込み（一覧の画面が復元に使う）
+        const val RESULT_SEARCH = "search" // 選んだときに効いていた検索文字列（一覧の画面が復元に使う）
         const val RESULT_STATE = "state_slot" // ステート写真から起動するときのスロット番号（無ければ -1）
         /** パネルのクイック設定のプラットフォーム出し分け（一覧側 MainActivity の PANEL_GBA_ONLY と同じ集合の複製） */
         private val PANEL_GBA_ONLY = setOf("saveType", "rtcForce", "saveConvert", "hwRumble", "hwTilt", "hwGyro", "hwLight", "gbPlayer", "lightMode",
@@ -1929,9 +1943,10 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         fun supported(): Boolean = Build.SUPPORTED_ABIS.firstOrNull() == "arm64-v8a"
 
         /** 一覧を JSON のファイルにして、画面を開く Intent を作る。
-         * startFilter / startGame を渡すと、その絞り込みで、そのゲームを真ん中にして開く（戻ってきたときの復元用） */
+         * startFilter / startGame を渡すと、その絞り込みで、そのゲームを真ん中にして開く（戻ってきたときの復元用）。
+         * startSearch を渡すと、その検索文字列で絞って開く（同じく復元用） */
         fun intent(context: Context, store: RomStore, lib: android.content.SharedPreferences, roms: List<RomStore.RomEntry>,
-                   startFilter: String? = null, startGame: String? = null): Intent {
+                   startFilter: String? = null, startGame: String? = null, startSearch: String? = null): Intent {
             val arr = JSONArray()
             // お気に入りとコレクションの所属は、ゲームごとに読み直さない（前は favorites を
             // 1 件につき 2 回、collectionsOf を 1 回呼んでいて、collectionsOf はそのたびに
@@ -1981,6 +1996,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             intent.putExtra(EXTRA_TABS, tabsJson.toString())
             if (startFilter != null) intent.putExtra(EXTRA_START_FILTER, startFilter)
             if (startGame != null) intent.putExtra(EXTRA_START_GAME, startGame)
+            if (startSearch != null) intent.putExtra(EXTRA_START_SEARCH, startSearch)
             return intent
         }
     }
