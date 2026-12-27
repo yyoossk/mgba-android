@@ -546,6 +546,7 @@
     <string name="wd_connecting">Connexion. Demandez à l\'autre joueur d\'accepter sur son écran</string>
     <string name="net_unsupported">Impossible de démarrer le jeu en ligne</string>
     <string name="camera_picture_set">Cette image sera utilisée à la place de la caméra</string>
+    <string name="camera_picture_failed">Impossible de lire cette image</string>
     <string name="cheat_db">Rechercher dans la base</string>
     <string name="cheat_db_help">Choisissez le dossier contenant la base de codes libretro (fichiers .cht). Le fichier le plus proche du nom du jeu sera trouvé et importé.</string>
     <string name="cheat_db_none">Aucun code au nom similaire trouvé (%1$d fichier(s) dans le dossier)</string>

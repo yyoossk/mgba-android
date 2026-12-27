@@ -546,6 +546,7 @@
     <string name="wd_connecting">Menghubungkan. Minta pemain lain menyetujui di layarnya</string>
     <string name="net_unsupported">Tidak dapat memulai netplay</string>
     <string name="camera_picture_set">Gambar ini akan dipakai sebagai pengganti kamera</string>
+    <string name="camera_picture_failed">Tidak dapat membaca gambar ini</string>
     <string name="cheat_db">Cari di database</string>
     <string name="cheat_db_help">Pilih folder berisi database cheat libretro (file .cht). File yang paling mirip dengan nama game akan dicari dan diimpor.</string>
     <string name="cheat_db_none">Tidak ditemukan cheat dengan nama mirip (%1$d file di folder)</string>

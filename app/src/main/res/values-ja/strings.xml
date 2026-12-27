@@ -568,6 +568,7 @@
     <string name="net_unsupported">通信プレイを始められませんでした</string>
     <!-- 第9弾 -->
     <string name="camera_picture_set">カメラの代わりにこの画像を使います</string>
+    <string name="camera_picture_failed">この画像を読み込めませんでした</string>
     <string name="cheat_db">データベースから探す</string>
     <string name="cheat_db_help">libretro のチート集（.cht ファイル）を入れたフォルダを選んでください。ゲームの名前に近いものを探して取り込みます。</string>
     <string name="cheat_db_none">名前の近いチートが見つかりませんでした（フォルダの中のファイル %1$d 個）</string>

@@ -568,6 +568,7 @@
     <string name="net_unsupported">통신 플레이를 시작하지 못했습니다</string>
     <!-- 第9弾 -->
     <string name="camera_picture_set">카메라 대신 이 이미지를 사용합니다</string>
+    <string name="camera_picture_failed">이 이미지를 읽지 못했습니다</string>
     <string name="cheat_db">데이터베이스에서 찾기</string>
     <string name="cheat_db_help">libretro 치트 모음(.cht 파일)이 들어 있는 폴더를 선택하세요. 게임 이름과 비슷한 것을 찾아 가져옵니다.</string>
     <string name="cheat_db_none">이름이 비슷한 치트를 찾지 못했습니다(폴더 안의 파일 %1$d개)</string>

@@ -546,6 +546,7 @@
     <string name="wd_connecting">Connessione in corso. Chiedi all\'altro giocatore di approvare sul suo schermo</string>
     <string name="net_unsupported">Impossibile avviare il gioco online</string>
     <string name="camera_picture_set">Questa immagine verrà usata al posto della fotocamera</string>
+    <string name="camera_picture_failed">Impossibile leggere questa immagine</string>
     <string name="cheat_db">Cerca nel database</string>
     <string name="cheat_db_help">Scegli la cartella con il database di trucchi libretro (file .cht). Verrà trovato e importato il file con il nome più simile a quello del gioco.</string>
     <string name="cheat_db_none">Nessun trucco con un nome simile (%1$d file nella cartella)</string>

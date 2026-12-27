@@ -546,6 +546,7 @@
     <string name="wd_connecting">Conectando. Pide al otro jugador que acepte en su pantalla</string>
     <string name="net_unsupported">No se pudo iniciar el juego en red</string>
     <string name="camera_picture_set">Se usará esta imagen en lugar de la cámara</string>
+    <string name="camera_picture_failed">No se pudo leer esta imagen</string>
     <string name="cheat_db">Buscar en base de datos</string>
     <string name="cheat_db_help">Elige la carpeta que contiene la base de datos de trucos de libretro (archivos .cht). Se buscará e importará el archivo cuyo nombre se parezca más al del juego.</string>
     <string name="cheat_db_none">No se encontraron trucos con un nombre parecido (%1$d archivo(s) en la carpeta)</string>

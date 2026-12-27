@@ -546,6 +546,7 @@
     <string name="wd_connecting">Verbindung wird hergestellt. Der andere Spieler muss auf seinem Bildschirm bestätigen</string>
     <string name="net_unsupported">Netplay konnte nicht gestartet werden</string>
     <string name="camera_picture_set">Dieses Bild wird anstelle der Kamera verwendet</string>
+    <string name="camera_picture_failed">Dieses Bild konnte nicht gelesen werden</string>
     <string name="cheat_db">Datenbank durchsuchen</string>
     <string name="cheat_db_help">Den Ordner mit der libretro-Cheat-Datenbank (.cht-Dateien) wählen. Die Datei, die dem Spielnamen am nächsten kommt, wird gesucht und importiert.</string>
     <string name="cheat_db_none">Keine Cheats mit ähnlichem Namen gefunden (%1$d Datei(en) im Ordner)</string>

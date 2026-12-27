@@ -568,6 +568,7 @@
     <string name="net_unsupported">Could not start netplay</string>
     <!-- Batch 9 -->
     <string name="camera_picture_set">This image will be used instead of the camera</string>
+    <string name="camera_picture_failed">Could not read this image</string>
     <string name="cheat_db">Search database</string>
     <string name="cheat_db_help">Choose the folder containing the libretro cheat database (.cht files). The file closest to the game\'s name will be found and imported.</string>
     <string name="cheat_db_none">No cheats with a similar name were found (%1$d file(s) in the folder)</string>
