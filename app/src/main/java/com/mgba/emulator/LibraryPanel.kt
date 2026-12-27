@@ -91,6 +91,8 @@ class LibraryUpdateState(
     val bgNumber: Int,
     /** 裏ダウンロードの進み具合（%） */
     val bgPct: Int,
+    /** 「今すぐ確かめる」が実行中か（Updater.checkingNow） */
+    val checking: Boolean,
 )
 
 /** 同期ボードの 1 同期先ぶん（表示用にまとめた形。記録の読みは画面側が SyncLog から作る） */
@@ -1330,7 +1332,7 @@ class LibraryPanelContent(
 
     /** 更新の状態の種類（%を除く全項目）。%だけが変わったかの照合に使う */
     private fun updateStateKind(st: LibraryUpdateState): String =
-        "${st.lastAt}|${st.lastResult}|${st.lastNumber}|${st.lastError}|${st.bgActive}"
+        "${st.lastAt}|${st.lastResult}|${st.lastNumber}|${st.lastError}|${st.bgActive}|${st.checking}"
 
     /**
      * 表示中の更新ボードの進み具合（%）だけをその場で書き換える。状態の種類
@@ -1418,10 +1420,21 @@ class LibraryPanelContent(
             cancel.setOnClickListener { links.onCancelDownload() }
             card.addView(cancel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(48)).apply { topMargin = px(8) })
         }
+        // 確認中は、上の画面に出るトーストと同じ文言をパネルにも出す
+        // （前はパネル側に手がかりが無く、押せたかどうかが下画面では分からなかった）
+        if (st.checking) {
+            card.addView(TextView(context).apply {
+                text = context.getString(R.string.update_checking)
+                setTextColor(colorText)
+                textSize = 13f
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(8) })
+        }
         // 「今すぐ確かめる」：設定・歯車メニューと同じ Updater.checkNow を画面側が呼ぶ
         val btn = Button(context)
         btn.text = context.getString(R.string.pg_updateCheck_title)
         styleSmallButton(btn)
+        btn.isEnabled = !st.checking
+        btn.alpha = if (btn.isEnabled) 1f else 0.5f
         btn.setOnClickListener { links.onCheckNow() }
         card.addView(btn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(48)).apply { topMargin = px(8) })
         col.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {

@@ -26,6 +26,8 @@ import androidx.preference.PreferenceScreen
  *   結果を選ぶと SettingsActivity.navigateToSetting が、その項目のある分類を開いて行まで寄せる。
  *   今の設定画面で表示されていない項目（コントローラー接続時だけの項目、開き元で
  *   出し分ける項目、機種で出し分ける項目など）は、索引の時点で落とす（hiddenKeys）。
+ *   逆に、XML 既定では非表示だが画面側の条件で表示に戻る項目（padChecker /
+ *   padBattery）は、表示条件が成立しているときは索引でも表示として扱う（shownKeys）。
  */
 object SettingsSearch {
 
@@ -111,13 +113,32 @@ object SettingsSearch {
         return hidden
     }
 
+    /**
+     * XML 既定では非表示だが、画面側の条件で表示に戻る項目のうち、今表示されているもののキー。
+     * hiddenKeys と対になる集合で、条件は画面側（GlobalSettingsFragment.updatePadChecker /
+     * updatePadBattery）と同じ。ここに入った項目は、索引の仮の木でも表示に戻してから辿る。
+     * （XML 既定が非表示の項目は prefs_global の padChecker / padBattery の2件だけ。
+     * 条件が成立していないときは hiddenKeys 側に入るため、両方に入ることは無い）
+     */
+    private fun shownKeys(activity: SettingsActivity): Set<String> {
+        val shown = HashSet<String>()
+        if (activity.intent.getStringExtra(SettingsActivity.EXTRA_ROM) == null) {
+            // 共通の設定：コントローラー接続時だけ・電池残量が取れる機器があるときだけ出す項目
+            if (PadChecker.hasExternalPad()) shown += "padChecker"
+            if (PadBattery.readings().isNotEmpty()) shown += "padBattery"
+        }
+        return shown
+    }
+
     /** 設定 XML から索引を作る（仮の保存先を使うので、実の設定は変わらない）。
-     * [hidden] の項目は、仮の木の側でも非表示にしてから辿る（結果に出さない） */
-    fun buildIndex(context: Context, xmlRes: Int, hidden: Set<String> = emptySet()): List<Entry> {
+     * [hidden] の項目は、仮の木の側でも非表示にしてから辿る（結果に出さない）。
+     * [shown] の項目は、XML 既定が非表示でも仮の木の側で表示に戻してから辿る */
+    fun buildIndex(context: Context, xmlRes: Int, hidden: Set<String> = emptySet(), shown: Set<String> = emptySet()): List<Entry> {
         val pm = PreferenceManager(context)
         pm.setSharedPreferencesName(PROBE_PREFS)
         pm.setSharedPreferencesMode(Context.MODE_PRIVATE)
         val root = pm.inflateFromResource(context, xmlRes, null) ?: return emptyList()
+        for (key in shown) root.findPreference<Preference>(key)?.isVisible = true
         for (key in hidden) root.findPreference<Preference>(key)?.isVisible = false
         val out = ArrayList<Entry>()
         walk(root, null, null, out)
@@ -167,7 +188,7 @@ object SettingsSearch {
     fun show(activity: SettingsActivity) {
         val ctx = activity
         val isGame = activity.intent.getStringExtra(SettingsActivity.EXTRA_ROM) != null
-        val index = buildIndex(ctx, if (isGame) R.xml.prefs_game else R.xml.prefs_global, hiddenKeys(activity))
+        val index = buildIndex(ctx, if (isGame) R.xml.prefs_game else R.xml.prefs_global, hiddenKeys(activity), shownKeys(activity))
         val density = ctx.resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
         val box = LinearLayout(ctx).apply {

@@ -109,6 +109,10 @@ object Updater {
     /** 控えファイル（変化の見張りに使う） */
     fun bgSnapshotFile(c: Context): File = File(c.cacheDir, BG_SNAPSHOT_NAME)
 
+    /** 「今すぐ確かめる」がこのプロセスで実行中か（パネルの更新ボードが
+     *  処理中表示を出すために読む。裏の自動確認は含まない） */
+    fun isCheckingNow(): Boolean = checkingNow
+
     /**
      * 裏ダウンロードの状態。自分のプロセスで動いていればそれが正。動いていない
      * 場合は控えを読む：書いたプロセスが生きていて、ダウンロード中と書かれて
@@ -743,6 +747,11 @@ object Updater {
         } else {
             e.apply()
         }
+        notifyCheckListeners()
+    }
+
+    /** 確認の状態が変わったことを聞き手へ知らせる（メインスレッドで呼ぶ） */
+    private fun notifyCheckListeners() {
         val ls = synchronized(checkListeners) { checkListeners.toList() }
         if (ls.isNotEmpty()) mainHandler.post { for (l in ls) runCatching { l() } }
     }
@@ -1032,6 +1041,8 @@ object Updater {
         if (checkingNow) { toast(activity, activity.getString(R.string.update_checking)); return }
         checkingNow = true
         toast(activity, activity.getString(R.string.update_checking))
+        // 開始も聞き手へ知らせる（パネルの更新ボードが処理中表示へ切り替わるように）
+        notifyCheckListeners()
         Thread {
             val r = runCatching { fetchLatest() }
             // 確かめられたときだけ時刻を進める（失敗で自動チェックまで止めない）
@@ -1041,12 +1052,14 @@ object Updater {
             }
             // 記録（項目4）は成否どちらでも残す
             val rel0 = r.getOrNull()
+            // 印は記録（＝聞き手への知らせ）より先に落とす。知らせで作り直される
+            // 表示が「確認中」のままにならないようにするため
+            checkingNow = false
             when {
                 r.isFailure || rel0 == null -> recordCheck(activity, CHECK_FAILED, 0, r.exceptionOrNull()?.message ?: "no release data")
                 rel0.number > buildNumber -> recordCheck(activity, CHECK_AVAILABLE, rel0.number, "")
                 else -> recordCheck(activity, CHECK_LATEST, 0, "")
             }
-            checkingNow = false
             activity.runOnUiThread {
                 val rel = r.getOrNull()
                 when {

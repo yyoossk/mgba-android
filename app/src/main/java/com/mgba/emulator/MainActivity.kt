@@ -1382,7 +1382,7 @@ class MainActivity : AppCompatActivity() {
                     updateState = {
                         val lc = Updater.lastCheck(this)
                         val bg = Updater.bgState()
-                        LibraryUpdateState(lc.at, lc.result, lc.number, lc.error, bg.active, bg.number, bg.pct)
+                        LibraryUpdateState(lc.at, lc.result, lc.number, lc.error, bg.active, bg.number, bg.pct, Updater.isCheckingNow())
                     },
                     onCheckNow = { Updater.checkNow(this) },
                     onCancelDownload = { Updater.cancelBackgroundDownload() },
@@ -1655,6 +1655,7 @@ class MainActivity : AppCompatActivity() {
         list += Cheat(name.trim(), code, true)
         val saved = CheatFile.save(store.cheatFile(entry.name), list)
         if (saved) libraryPanel?.refreshContent()
+        else Toast.makeText(this, R.string.state_failed, Toast.LENGTH_SHORT).show()
         return saved
     }
 

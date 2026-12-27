@@ -447,7 +447,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                         // このプロセスからは見えないため、ここでは常に「動いていない」になる
                         val lc = Updater.lastCheckFresh(this)
                         val bg = Updater.bgState()
-                        LibraryUpdateState(lc.at, lc.result, lc.number, lc.error, bg.active, bg.number, bg.pct)
+                        LibraryUpdateState(lc.at, lc.result, lc.number, lc.error, bg.active, bg.number, bg.pct, Updater.isCheckingNow())
                     },
                     onCheckNow = { Updater.checkNow(this) }, // 歯車の 23 と同じく、棚の画面でその場で確かめる（前は一覧側へ委譲していた）
                     onCancelDownload = { Updater.cancelBackgroundDownload() },
@@ -1041,6 +1041,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         list += Cheat(name.trim(), code, true)
         val saved = CheatFile.save(store.cheatFile(entry.name), list)
         if (saved) libraryPanel?.refreshContent()
+        else android.widget.Toast.makeText(this, R.string.state_failed, android.widget.Toast.LENGTH_SHORT).show()
         return saved
     }
 
