@@ -454,7 +454,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             val tmp = File(cacheDir, "export.ss")
             // 保存と写しは裏のスレッド（コールバック＝メインスレッドで遅い書き出し先へ写すと画面が固まるため）
             Thread {
-                val ok = NativeLib.saveState(tmp.absolutePath).also { NativeLib.flushWrites() } && runCatching {
+                // 前に落ちたとき等で古い一時ファイルが残っていると、今回の書き込みに失敗しても古いステートを書き出してしまうため、先に消す
+                tmp.delete()
+                // 非同期保存では saveState は書き込み係へ渡せた時点で成功を返すため、実際の書き込みの成否を待ち合わせてから写す
+                val ok = NativeLib.saveState(tmp.absolutePath) && NativeLib.flushWritesOk() && runCatching {
                     contentResolver.openOutputStream(uri)?.use { os -> tmp.inputStream().use { it.copyTo(os) } } != null
                 }.getOrDefault(false)
                 tmp.delete()
@@ -550,9 +553,14 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             if (bytes == null || bytes.size != 1024) {
                 Toast.makeText(this, R.string.soul_doll_bad, Toast.LENGTH_LONG).show()
             } else {
-                soulDollFile().writeBytes(bytes)
-                NativeLib.soulDollReload()
-                Toast.makeText(this, R.string.soul_doll_loaded, Toast.LENGTH_SHORT).show()
+                // 書き込みに失敗したとき例外が漏れて落ちないよう包む（書き出し側と同じ流儀）
+                val ok = runCatching { soulDollFile().writeBytes(bytes) }.isSuccess
+                if (ok) {
+                    NativeLib.soulDollReload()
+                    Toast.makeText(this, R.string.soul_doll_loaded, Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this, R.string.state_failed, Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }
@@ -5303,9 +5311,18 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (mode == 1) {
             items += getString(R.string.movie_stop_record) to {
                 val stamp = MediaSaver.stamp()
-                File(base.path + ".rec.state").renameTo(File(base.path + "_" + stamp + ".state"))
+                // 先に記録を止めて .keys を刻印名で書き、成功したときだけ開始ステート (.rec.state) を
+                // 同じ刻印名へ名前替えする。逆の順序だと、止めるのに失敗したときに刻印名の .state
+                // だけが残り、止め直すと刻印のずれた組になる
                 val ok = NativeLib.stopRecording(base.path + "_" + stamp + ".keys")
-                Toast.makeText(this, if (ok) R.string.movie_saved else R.string.movie_failed, Toast.LENGTH_SHORT).show()
+                var saved = ok
+                if (ok && !File(base.path + ".rec.state").renameTo(File(base.path + "_" + stamp + ".state"))) {
+                    // 開始ステートを刻印名へ移せなければ再生できない記録になるため、一覧に出ないよう
+                    // .keys を消して失敗として知らせる (.rec.state は次の記録開始で上書きされる)
+                    File(base.path + "_" + stamp + ".keys").delete()
+                    saved = false
+                }
+                Toast.makeText(this, if (saved) R.string.movie_saved else R.string.movie_failed, Toast.LENGTH_SHORT).show()
             }
         } else {
             items += getString(R.string.movie_start_record) to {
@@ -6261,7 +6278,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val file = store.stateFile(romName, slot)
         // 上書きする前に、今あるステートを履歴へ残す（失敗しても保存は止めない）
         store.captureStateHistory(romName, slot)
-        val ok = NativeLib.saveState(file.absolutePath)
+        // 非同期保存では saveState は書き込み係へ渡せた時点で成功を返すため、実際の書き込みの成否を待ち合わせてから知らせる
+        val ok = NativeLib.saveState(file.absolutePath) && NativeLib.flushWritesOk()
         if (ok) { saveThumb(slot); markStateVersion(file) }
         Toast.makeText(this, if (ok) getString(R.string.state_saved, slot) else getString(R.string.state_failed), Toast.LENGTH_SHORT).show()
     }
@@ -6364,7 +6382,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.save_quit_do) { _, _ ->
                 val file = store.resumeStateFile(romName)
-                val ok = NativeLib.saveState(file.absolutePath)
+                // 非同期保存では saveState は書き込み係へ渡せた時点で成功を返すため、実際の書き込みの成否を待ち合わせてから知らせ・終了する
+                val ok = NativeLib.saveState(file.absolutePath) && NativeLib.flushWritesOk()
                 if (ok) markStateVersion(file)
                 Toast.makeText(this, if (ok) R.string.state_saved_resume else R.string.state_failed, Toast.LENGTH_SHORT).show()
                 if (ok) finish() // 保存できなかったときは、続きを失わないようゲームに残る
