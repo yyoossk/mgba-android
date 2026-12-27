@@ -4929,6 +4929,9 @@ JNIEXPORT jbyteArray JNICALL JNI_FN(getSaveData)(JNIEnv* env, jclass clazz) {
 /* 電池セーブを差し替える（読み込んだ .sav などを反映） */
 JNIEXPORT jboolean JNICALL JNI_FN(restoreSaveData)(JNIEnv* env, jclass clazz, jbyteArray data) {
 	(void) clazz;
+	if (rbActive || netActive || linkActive) {
+		return JNI_FALSE; /* 通信中は差し替えない（reset と同じ歯止め：差し替えに続くリセットで自分のコアだけ初期化されて相手とずれるため。呼び出し側は false で失敗の知らせへ倒す） */
+	}
 	bool ok = false;
 	jsize len = (*env)->GetArrayLength(env, data);
 	jbyte* bytes = (*env)->GetByteArrayElements(env, data, NULL);
