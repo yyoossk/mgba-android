@@ -2018,6 +2018,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         override fun run() {
             val pack = companionPack ?: return
             if (panelScreen?.companionMode != "pack") return
+            // パッドモードへの切り替え等で View が窓から外れたら止める（表示先が無いのに
+            // tick() を呼び続けない）。パネルへ戻れば companionTick が張り直す
+            if (companionPackViewInstance?.isAttachedToWindow != true) return
             runCatching { companionPackViewInstance?.tick() }
             companionPackLastTickMs = android.os.SystemClock.uptimeMillis()
             companionHandler.postDelayed(this, (1000L / pack.tickHz).coerceIn(16L, 1000L))

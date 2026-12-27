@@ -3332,6 +3332,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 store.setMemo(entry.name, input.text.toString())
                 refresh() // 一覧の行のメモ表示へ反映（表示名の編集と同じ流儀）
+                libraryPanel?.refreshContent() // パネルのメモ表示も合わせる（フォーカス変化が起きない並び順でも追随させる）
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
@@ -3364,6 +3365,7 @@ class MainActivity : AppCompatActivity() {
                 store.setTitle(entry.name, input.text.toString())
                 RecentGamesWidget.refresh(applicationContext) // ウィジェットの行の名前へ反映
                 refresh()
+                libraryPanel?.refreshContent() // パネルのタイトル表示も合わせる（フォーカス変化が起きない並び順でも追随させる）
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
@@ -3400,6 +3402,7 @@ class MainActivity : AppCompatActivity() {
                                 RecentGamesWidget.refresh(applicationContext) // ウィジェットの行の名前へ反映
                                 Toast.makeText(this, R.string.rom_rename_done, Toast.LENGTH_SHORT).show()
                                 refresh()
+                                libraryPanel?.refreshContent() // パネルは旧名の項目を捕まえたままなので、新名のゲームへ作り直す
                             }
                             RomRename.Outcome.SHARED ->
                                 Toast.makeText(this, R.string.rom_rename_shared, Toast.LENGTH_LONG).show()
