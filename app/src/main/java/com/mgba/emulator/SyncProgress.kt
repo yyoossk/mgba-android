@@ -135,6 +135,18 @@ object SyncProgress {
         changed(true)
     }
 
+    /**
+     * いずれかの同期先が実行中か（列に入って開始を待っている状態を含む）。
+     * 起動の門番（SyncGate）が主スレッドから呼ぶため、判定はこのプロセスの
+     * 状態と控えファイルだけで行い、鍵（SyncLock 等）は一切待たない。
+     * 自分のプロセスで走っていればそれが正。止まっている場合は [state] と
+     * 同じ作法で控えを読む（棚プロセスから本体プロセスの実行中が見える）。
+     */
+    fun anyRunning(): Boolean {
+        synchronized(this) { if (states.values.any { it.running }) return true }
+        return sharedAnyRunning()
+    }
+
     /** 設定画面の副題に出す 1 行（走っていないときは null） */
     fun summaryLine(context: Context, backend: String): String? {
         val s = state(backend)
@@ -210,6 +222,37 @@ object SyncProgress {
         }.getOrNull()
         readCache = if (parsed != null) key to parsed else null
         return parsed
+    }
+
+    /** [anyRunning] 用の控えの控え（ファイルの印が同じなら読み直さない） */
+    private var anyReadCache: Pair<String, Boolean>? = null
+
+    /**
+     * 控えから「いずれかの同期先が実行中か」を読む。控えが無い・書いたプロセスが
+     * 既に終わっている・全ての同期先が止まっている、のいずれかなら false。
+     * 判定の作法は [sharedState] と同じ（書いたプロセスの生存を /proc で確かめる）。
+     */
+    private fun sharedAnyRunning(): Boolean {
+        val ctx = appCtx ?: return false
+        val f = File(ctx.cacheDir, SNAPSHOT_NAME)
+        if (!f.exists()) return false
+        val key = f.lastModified().toString() + ":" + f.length()
+        anyReadCache?.let { (k, v) -> if (k == key) return v }
+        val result = runCatching {
+            val o = JSONObject(f.readText())
+            val pid = o.optInt("pid", -1)
+            if (pid <= 0 || pid == Process.myPid()) return@runCatching false
+            if (!File("/proc", pid.toString()).exists()) return@runCatching false
+            val statesObj = o.optJSONObject("states") ?: return@runCatching false
+            val keys = statesObj.keys()
+            var any = false
+            while (keys.hasNext()) {
+                if (statesObj.optJSONObject(keys.next())?.optBoolean("r") == true) { any = true; break }
+            }
+            any
+        }.getOrDefault(false)
+        anyReadCache = key to result
+        return result
     }
 
     // ---- 聞き手（設定画面が開いている間だけ登録する） ----

@@ -22,6 +22,8 @@
     <string name="sync_launch_warn_title">Synchronizacja nieukończona</string>
     <string name="sync_launch_warn_message">%1$s ma niezsynchronizowane zmiany lub konflikt synchronizacji. Grać mimo to?</string>
     <string name="sync_launch_warn_play">Graj</string>
+    <string name="sync_gate_title">Trwa synchronizacja</string>
+    <string name="sync_gate_message">Podczas synchronizacji nie można uruchomić gry. Poczekaj na zakończenie synchronizacji i spróbuj ponownie.</string>
     <string name="sync_backend_folder">Folder</string>
     <string name="sync_log_protect">Zachowano (chronione)</string>
     <string name="sync_restore_folder_title">Przywróć z folderu</string>

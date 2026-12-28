@@ -22,6 +22,8 @@
     <string name="sync_launch_warn_title">لم تنتهِ المزامنة</string>
     <string name="sync_launch_warn_message">يحتوي %1$s على تغييرات غير متزامنة أو تعارض في المزامنة. اللعب على أي حال؟</string>
     <string name="sync_launch_warn_play">العب</string>
+    <string name="sync_gate_title">المزامنة جارية</string>
+    <string name="sync_gate_message">لا يمكن بدء لعبة أثناء المزامنة. انتظر حتى تنتهي المزامنة ثم حاول مرة أخرى.</string>
     <string name="sync_backend_folder">المجلد</string>
     <string name="sync_log_protect">محفوظ (محمي)</string>
     <string name="sync_restore_folder_title">الاستعادة من المجلد</string>

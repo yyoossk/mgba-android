@@ -22,6 +22,8 @@
     <string name="sync_launch_warn_title">Sync is not finished</string>
     <string name="sync_launch_warn_message">%1$s has changes that are not synced yet, or a sync conflict. Play anyway?</string>
     <string name="sync_launch_warn_play">Play</string>
+    <string name="sync_gate_title">Sync in progress</string>
+    <string name="sync_gate_message">Games cannot start while sync is running. Wait until sync finishes, then try again.</string>
     <string name="sync_backend_folder">Folder</string>
     <string name="sync_log_protect">Kept (protected)</string>
     <string name="sync_restore_folder_title">Restore from folder</string>

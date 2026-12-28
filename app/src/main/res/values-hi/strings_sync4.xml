@@ -22,6 +22,8 @@
     <string name="sync_launch_warn_title">सिंक पूरा नहीं हुआ</string>
     <string name="sync_launch_warn_message">%1$s में ऐसे बदलाव हैं जो अभी सिंक नहीं हुए, या सिंक टकराव है। फिर भी खेलें?</string>
     <string name="sync_launch_warn_play">खेलें</string>
+    <string name="sync_gate_title">सिंक चल रहा है</string>
+    <string name="sync_gate_message">सिंक चलने के दौरान गेम शुरू नहीं किया जा सकता. सिंक पूरा होने तक प्रतीक्षा करें और फिर से प्रयास करें.</string>
     <string name="sync_backend_folder">फ़ोल्डर</string>
     <string name="sync_log_protect">रखा गया (सुरक्षित)</string>
     <string name="sync_restore_folder_title">फ़ोल्डर से पुनर्स्थापित करें</string>

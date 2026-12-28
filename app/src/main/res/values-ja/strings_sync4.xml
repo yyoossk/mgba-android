@@ -22,6 +22,8 @@
     <string name="sync_launch_warn_title">同期が終わっていません</string>
     <string name="sync_launch_warn_message">%1$s には、まだ同期されていない変更か、同期の競合があります。このまま遊びますか？</string>
     <string name="sync_launch_warn_play">遊ぶ</string>
+    <string name="sync_gate_title">同期中です</string>
+    <string name="sync_gate_message">同期が終わるまで、ゲームを始められません。同期が終わってから、もう一度お試しください。</string>
     <string name="sync_backend_folder">フォルダ</string>
     <string name="sync_log_protect">保護で見送り</string>
     <string name="sync_restore_folder_title">フォルダから復元</string>

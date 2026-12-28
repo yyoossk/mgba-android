@@ -36,6 +36,8 @@ import java.io.File
 class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     private var fragment: CartMenuFragment? = null
     private var batteryView: BatteryView? = null
+    /** 同期中の帯（棚の上画面側にも、下画面パネルと同じ同期中の状態を出す。同期中だけ表示） */
+    private var shelfSyncBanner: android.widget.TextView? = null
     private var done = false
     /** ライブラリ表示中の 2 つ目の画面のパネル（全ページ）。この画面が生きている間ずっと出す */
     private var libraryPanel: LibrarySecondPanel? = null
@@ -94,6 +96,25 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             if (right - left != oldRight - oldLeft) refreshTopLayout()
         }
         box.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> refreshTopLayout() }
+        // 同期中の帯（上の帯の下に重ねる。同期中だけ出す。タッチは受けないので
+        // 下の棚へ通る。位置は refreshTopLayout で帯の実測値に合わせる）
+        val syncBanner = android.widget.TextView(this).apply {
+            setTextColor(android.graphics.Color.WHITE)
+            textSize = 14f
+            gravity = android.view.Gravity.CENTER
+            val padH = (12 * resources.displayMetrics.density).toInt()
+            val padV = (6 * resources.displayMetrics.density).toInt()
+            setPadding(padH, padV, padH, padV)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xCC000000.toInt())
+                cornerRadius = 12 * resources.displayMetrics.density
+            }
+            visibility = android.view.View.GONE
+        }
+        shelfSyncBanner = syncBanner
+        (findViewById<ViewGroup>(android.R.id.content) as? FrameLayout)?.addView(syncBanner,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL))
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { v, insets ->
             refreshTopLayout()
             if (insets.isVisible(androidx.core.view.WindowInsetsCompat.Type.navigationBars())) {
@@ -157,6 +178,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         // （パネルは onPause でも閉じず出しっぱなしにするため、設定等が前面に
         // ある間も進み具合が追随するように。止めるのは onDestroy）
         startSharedStateWatch()
+        refreshShelfSyncBanner() // 開いた時点の同期の状態を帯に反映する
         // 更新の確認の聞き手も、画面が生きている間ずっと登録しておく（解除は onDestroy）
         Updater.addCheckListener(panelCheckListener)
     }
@@ -185,6 +207,23 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             }
         }
         fragment?.setTopLayout(TopBarGeometry.toJson(t))
+        // 同期中の帯は、上の帯のすぐ下に置く（帯の実測値に合わせる）
+        shelfSyncBanner?.let { banner ->
+            (banner.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+                lp.topMargin = t.topOffset + t.bandH + (6 * resources.displayMetrics.density).toInt()
+                banner.layoutParams = lp
+            }
+        }
+    }
+
+    /** 同期中の帯を SyncProgress の状態に合わせる（下画面パネルと同じ 1 行表示。
+     *  棚のプロセスでは控えファイル経由で本体プロセスの状態を読む） */
+    private fun refreshShelfSyncBanner() {
+        val banner = shelfSyncBanner ?: return
+        val lines = librarySyncSummaryLines(this)
+        if (lines.isEmpty()) { banner.visibility = android.view.View.GONE; return }
+        banner.visibility = android.view.View.VISIBLE
+        banner.text = lines.joinToString("\n")
     }
 
     /** 棚へ渡す一覧（検索の絞り込みが効いているときは、その分だけにする） */
@@ -902,6 +941,8 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     /** パネルのステート写真から、そのステートを読んで起動する（一覧側が launch へ loadState を渡す）。
      *  実体の場所（loc）も一緒に返し、一覧側が同名の別実体と取り違えないようにする */
     private fun finishStatePlay(romName: String, loc: String, slot: Int) {
+        // 同期中は起動しない（SyncGate。棚は閉じず、同期が終わればそのまま選べる）
+        if (SyncGate.blockIfSyncing(this)) return
         if (done) return
         done = true
         val data = Intent().putExtra(RESULT_ACTION, ACTION_PLAY)
@@ -1173,6 +1214,9 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
 
     /** パネルから選ばれたゲームを遊ぶ（棚で選んだときと同じ結果で一覧側へ返す） */
     private fun finishPlayByName(romName: String, loc: String) {
+        // 同期中は起動しない（SyncGate。棚の一覧に無いゲームの経路は finishWith を
+        // 通らないため、ここでも止める。棚は閉じない）
+        if (SyncGate.blockIfSyncing(this)) return
         val game = games.firstOrNull { it.id == romName }
         if (game != null) {
             finishWith(ACTION_PLAY, game)
@@ -1329,6 +1373,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             if (syncM != lastSyncSnapshotMtime || bgM != lastBgSnapshotMtime) {
                 lastSyncSnapshotMtime = syncM
                 lastBgSnapshotMtime = bgM
+                refreshShelfSyncBanner() // 棚の同期中の帯も、控えの変化に合わせる
                 if (!done) libraryPanel?.refreshContent()
             }
             sharedStateHandler.postDelayed(this, SHARED_STATE_POLL_MS)
@@ -1370,6 +1415,11 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     }
 
     private fun finishWith(action: String, game: CartMenuGame? = null, delayMs: Long = 0, extras: Intent.() -> Unit = {}) {
+        // 同期中は起動しない（SyncGate。遊ぶ・通信プレイ・通信ケーブルの結果を
+        // 返す前に止める。棚は閉じず、同期が終わればそのまま選べる）
+        if (action == ACTION_PLAY || action == ACTION_NET || action == ACTION_LINK) {
+            if (SyncGate.blockIfSyncing(this)) return
+        }
         if (done) return
         done = true
         val data = Intent().putExtra(RESULT_ACTION, action)

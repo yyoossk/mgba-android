@@ -22,6 +22,8 @@
     <string name="sync_launch_warn_title">同步尚未完成</string>
     <string name="sync_launch_warn_message">%1$s 有尚未同步的變更或同步衝突。仍要開始遊戲嗎？</string>
     <string name="sync_launch_warn_play">開始遊戲</string>
+    <string name="sync_gate_title">正在同步</string>
+    <string name="sync_gate_message">同步完成前無法開始遊戲。請等同步結束後重試。</string>
     <string name="sync_backend_folder">資料夾</string>
     <string name="sync_log_protect">已保留（受保護）</string>
     <string name="sync_restore_folder_title">從資料夾還原</string>

@@ -68,6 +68,26 @@
                 android:layout_marginTop="4dp"
                 android:max="100" />
         </LinearLayout>
+
+        <!-- 同期中だけ出す細い帯（下画面パネルと同じ同期中の状態表示。
+             普段は gone。表示の制御は MainActivity.refreshSyncBar -->
+        <LinearLayout
+            android:id="@+id/syncBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="16dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="8dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/syncBarText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textAppearance="?attr/textAppearanceBodyMedium" />
+        </LinearLayout>
     </com.google.android.material.appbar.AppBarLayout>
 
     <androidx.recyclerview.widget.RecyclerView

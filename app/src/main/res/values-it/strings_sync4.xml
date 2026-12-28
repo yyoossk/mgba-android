@@ -22,6 +22,8 @@
     <string name="sync_launch_warn_title">Sincronizzazione non terminata</string>
     <string name="sync_launch_warn_message">%1$s ha modifiche non ancora sincronizzate o un conflitto di sincronizzazione. Giocare comunque?</string>
     <string name="sync_launch_warn_play">Gioca</string>
+    <string name="sync_gate_title">Sincronizzazione in corso</string>
+    <string name="sync_gate_message">Non è possibile avviare un gioco durante la sincronizzazione. Attendi la fine della sincronizzazione e riprova.</string>
     <string name="sync_backend_folder">Cartella</string>
     <string name="sync_log_protect">Mantenuto (protetto)</string>
     <string name="sync_restore_folder_title">Ripristina dalla cartella</string>

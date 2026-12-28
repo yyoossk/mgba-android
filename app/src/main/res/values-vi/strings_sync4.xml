@@ -22,6 +22,8 @@
     <string name="sync_launch_warn_title">Đồng bộ chưa hoàn tất</string>
     <string name="sync_launch_warn_message">%1$s có thay đổi chưa đồng bộ hoặc xung đột đồng bộ. Vẫn chơi?</string>
     <string name="sync_launch_warn_play">Chơi</string>
+    <string name="sync_gate_title">Đang đồng bộ</string>
+    <string name="sync_gate_message">Không thể bắt đầu trò chơi khi đang đồng bộ. Hãy đợi đồng bộ hoàn tất rồi thử lại.</string>
     <string name="sync_backend_folder">Thư mục</string>
     <string name="sync_log_protect">Đã giữ (được bảo vệ)</string>
     <string name="sync_restore_folder_title">Khôi phục từ thư mục</string>

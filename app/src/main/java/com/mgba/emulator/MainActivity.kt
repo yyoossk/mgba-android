@@ -471,8 +471,8 @@ class MainActivity : AppCompatActivity() {
     /** ライブラリ表示中の 2 つ目の画面のパネル（再開／同期／更新）。前面に出ている間だけ出す */
     private var libraryPanel: LibrarySecondPanel? = null
 
-    /** パネルの同期の進み具合の聞き手（SyncProgress の変化でパネルを作り直す） */
-    private val panelSyncListener: () -> Unit = { libraryPanel?.refreshContent() }
+    /** パネルの同期の進み具合の聞き手（SyncProgress の変化でパネルと一覧の同期中の帯を作り直す） */
+    private val panelSyncListener: () -> Unit = { libraryPanel?.refreshContent(); refreshSyncBar() }
 
     /** パネルの接続テストの状態（テストは RelayPicker が裏で測り、結果はここへ戻す） */
     private var netTesting = false
@@ -510,6 +510,9 @@ class MainActivity : AppCompatActivity() {
     private var updateBar: View? = null
     private var updateBarText: TextView? = null
     private var updateBarProgress: android.widget.ProgressBar? = null
+    // 同期中の帯（上画面の一覧側にも、下画面パネルと同じ同期中の状態を出す）
+    private var syncBar: View? = null
+    private var syncBarText: TextView? = null
     private val updateBgListener: () -> Unit = { refreshUpdateBar(); libraryPanel?.refreshContent() }
     // ライブラリのパネル：アップデートボードの「前回の確認」を、チェックのたびにその場で直す（設定の行と同じ聞き手）
     private val panelCheckListener: () -> Unit = { libraryPanel?.refreshContent() }
@@ -885,6 +888,10 @@ class MainActivity : AppCompatActivity() {
         updateBar = findViewById(R.id.updateBar)
         updateBarText = findViewById(R.id.updateBarText)
         updateBarProgress = findViewById(R.id.updateBarProgress)
+        // 同期中の帯：普段は gone で、SyncProgress の状態に合わせて出す
+        syncBar = findViewById(R.id.syncBar)
+        syncBarText = findViewById(R.id.syncBarText)
+        refreshSyncBar()
         findViewById<View>(R.id.updateBarCancel).setOnClickListener { Updater.cancelBackgroundDownload() }
         Updater.addBgListener(updateBgListener)
         refreshUpdateBar()
@@ -1294,6 +1301,7 @@ class MainActivity : AppCompatActivity() {
         // onCreate が回らず、従来は冷たい起動でしか確かめていなかった。間隔と実行中の門番は Updater 側）
         runCatching { Updater.checkIfDue(this) }
         refreshUpdateBar() // 項目3：戻ってきた時点の裏ダウンロードの状態に合わせる
+        refreshSyncBar() // 戻ってきた時点の同期の状態に合わせる
         // 同期の失敗が残っていたら、同期先・日時・理由つきのダイアログで知らせる
         // （トーストはすぐ消えて理由も載らないため。出すのは 1 回だけ。起動の途中では出さない）
         if (!launchInFlight && !firstSetupShown) SyncUi.presentFailureIfAny(this)
@@ -1309,6 +1317,16 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread { refresh() }
             }
         }
+    }
+
+    /** 同期中だけ帯を出し、下画面パネルと同じ同期中の状態（SyncProgress の 1 行）を出す
+     *  （SyncProgress からの通知と、画面に戻ったときに呼ぶ。通知はメインの糸で届く） */
+    private fun refreshSyncBar() {
+        val bar = syncBar ?: return
+        val lines = librarySyncSummaryLines(this)
+        if (lines.isEmpty()) { bar.visibility = View.GONE; return }
+        bar.visibility = View.VISIBLE
+        syncBarText?.text = lines.joinToString("\n")
     }
 
     /** 項目3：裏ダウンロード中だけ帯を出し、進み具合を合わせる
@@ -1545,6 +1563,13 @@ class MainActivity : AppCompatActivity() {
 
     /** ゲームの画面（EmulatorActivity）を開く入口。ライブラリのパネルはここでは閉じず、ゲーム中のパネルへ引き継ぐ */
     private fun startEmulator(intent: Intent) {
+        // 同期中は起動しない（SyncGate。同期の実行と起動が重なると起動側が
+        // 同期の鍵待ちで止まるため。棚からの結果・ショートカット等、一覧側の
+        // 起動は全てここを通る）。止めた場合は起動の途中ではないので印も戻す
+        if (SyncGate.blockIfSyncing(this)) {
+            launchInFlight = false
+            return
+        }
         launchInFlight = true // 起動の入口：ここを通る間は、同期のお知らせもダウンロード中の表示も出さない（onPause で落ちる）
         // 下画面の引き継ぎ：パネルは閉じずに残し、ゲーム側のパネルが出た時点で閉じる
         // （completePanelHandover）。先に閉じると、読み込みが終わるまで下画面が

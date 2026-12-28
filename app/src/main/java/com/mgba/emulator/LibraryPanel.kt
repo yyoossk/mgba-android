@@ -122,6 +122,23 @@ class LibrarySyncProgressRow(
     val current: String,
 )
 
+/**
+ * 同期中の 1 行表示の集まり（MainActivity の一覧の帯と CartMenuActivity の棚の帯で共用）。
+ * 出どころはパネルと同じ SyncProgress.summaryLine で、読み方は設定画面の各節と
+ * そろえる（クラウド・NAS はそのまま、フォルダは同期先ごとに読み、同期先が
+ * 無ければ従来の BACKEND_FOLDER を読む）。走っている同期先が無ければ空。
+ */
+fun librarySyncSummaryLines(context: android.content.Context): List<String> {
+    val lines = ArrayList<String>()
+    SyncProgress.summaryLine(context, SyncState.BACKEND_CLOUD)?.let { lines += it }
+    SyncProgress.summaryLine(context, SyncState.BACKEND_NAS)?.let { lines += it }
+    val folderLines = FolderSync.destinationBackends(context)
+        .mapNotNull { SyncProgress.summaryLine(context, it) }
+    if (folderLines.isNotEmpty()) lines += folderLines
+    else SyncProgress.summaryLine(context, SyncState.BACKEND_FOLDER)?.let { lines += it }
+    return lines
+}
+
 /** 同期の進み具合を SyncProgress から作る（MainActivity / CartMenuActivity 共用。走っている同期先だけ） */
 fun librarySyncProgressRows(): List<LibrarySyncProgressRow> =
     listOf(

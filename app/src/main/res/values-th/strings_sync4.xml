@@ -22,6 +22,8 @@
     <string name="sync_launch_warn_title">การซิงค์ยังไม่เสร็จ</string>
     <string name="sync_launch_warn_message">%1$s มีการเปลี่ยนแปลงที่ยังไม่ได้ซิงค์หรือมีข้อขัดแย้งในการซิงค์ เล่นต่อหรือไม่?</string>
     <string name="sync_launch_warn_play">เล่น</string>
+    <string name="sync_gate_title">กำลังซิงค์</string>
+    <string name="sync_gate_message">ไม่สามารถเริ่มเกมได้ขณะกำลังซิงค์ โปรดรอให้การซิงค์เสร็จสิ้นแล้วลองอีกครั้ง</string>
     <string name="sync_backend_folder">โฟลเดอร์</string>
     <string name="sync_log_protect">เก็บไว้ (ป้องกัน)</string>
     <string name="sync_restore_folder_title">กู้คืนจากโฟลเดอร์</string>

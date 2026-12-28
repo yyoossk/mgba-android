@@ -22,6 +22,8 @@
     <string name="sync_launch_warn_title">Senkronizasyon bitmedi</string>
     <string name="sync_launch_warn_message">%1$s için senkronize edilmemiş değişiklikler veya bir senkronizasyon çakışması var. Yine de oynansın mı?</string>
     <string name="sync_launch_warn_play">Oyna</string>
+    <string name="sync_gate_title">Senkronizasyon sürüyor</string>
+    <string name="sync_gate_message">Senkronizasyon sırasında oyun başlatılamaz. Senkronizasyonun bitmesini bekleyip tekrar deneyin.</string>
     <string name="sync_backend_folder">Klasör</string>
     <string name="sync_log_protect">Korundu (korumalı)</string>
     <string name="sync_restore_folder_title">Klasörden geri yükle</string>
