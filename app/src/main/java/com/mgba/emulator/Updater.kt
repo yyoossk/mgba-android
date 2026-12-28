@@ -100,6 +100,11 @@ object Updater {
      *  書いておき、入れた側のプロセスが控えを見て自分の印と表示を戻す
      *  （裏ダウンロードの控えと同じ作法） */
     const val INSTALL_SNAPSHOT_NAME = "update_install.json"
+    /** システムの更新確認の Intent を起動できなかったときに控えるファイル名
+     *  （cacheDir の中。中身は確認 Intent の URI・セッション番号・時刻）。
+     *  受け取り（UpdateReceiver）は本体プロセスで動き、棚が前面にある間は
+     *  起動が端末側に抑えられることがあるため、控えに残して再試行する */
+    const val PENDING_ACTION_NAME = "update_pending_action.txt"
 
     /** アプリ起動時に控えの置き場所を覚える（App.onCreate から、どのプロセスでも呼ばれる） */
     fun bindApp(c: Context) {
@@ -244,6 +249,98 @@ object Updater {
         }, 1000)
     }
 
+    // ---- システムの更新確認（STATUS_PENDING_USER_ACTION）の起動の再試行 ----
+    /** 起動できなかった確認 Intent（このプロセスでの保持。控えファイルと併用） */
+    @Volatile private var pendingConfirm: Intent? = null
+    /** 保持した確認のセッション番号と時刻（古い確認を出し直さないため） */
+    @Volatile private var pendingConfirmSession = -1
+    @Volatile private var pendingConfirmAt = 0L
+    /** 確認の保持の有効期限（これを過ぎた確認は出し直さない） */
+    private const val PENDING_CONFIRM_TTL_MS = 15L * 60 * 1000
+
+    /** 確認 Intent を開く。開けたら true（例外は握り潰さず成否で返す） */
+    private fun launchConfirm(c: Context, confirm: Intent): Boolean =
+        runCatching { c.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+
+    /** 起動できなかった確認を保持する（メモリと控えファイルの両方）。
+     *  控えには Intent を URI 文字列にして残す：受け取りのプロセスが
+     *  閉じられても、次の画面の再開時に読み直して出し直せるように */
+    private fun holdPendingConfirm(c: Context, sessionId: Int, confirm: Intent) {
+        pendingConfirm = confirm
+        pendingConfirmSession = sessionId
+        pendingConfirmAt = System.currentTimeMillis()
+        runCatching {
+            val uri = confirm.toUri(Intent.URI_INTENT_SCHEME)
+            val tmp = File(c.cacheDir, PENDING_ACTION_NAME + ".tmp")
+            tmp.writeText("$sessionId\n${pendingConfirmAt}\n$uri")
+            tmp.renameTo(File(c.cacheDir, PENDING_ACTION_NAME))
+        }
+    }
+
+    /** 保持した確認を取り消す（開けた・結果が届いた・期限切れのとき） */
+    private fun clearPendingConfirm(c: Context) {
+        pendingConfirm = null
+        pendingConfirmSession = -1
+        pendingConfirmAt = 0L
+        runCatching { File(c.cacheDir, PENDING_ACTION_NAME).delete() }
+    }
+
+    /** 保持中の確認 Intent を返す。メモリに無ければ控えファイルから
+     *  読み直す。期限を過ぎていたら破棄して null */
+    private fun heldPendingConfirm(c: Context): Intent? {
+        pendingConfirm?.let {
+            if (System.currentTimeMillis() - pendingConfirmAt <= PENDING_CONFIRM_TTL_MS) return it
+            clearPendingConfirm(c)
+            return null
+        }
+        val f = File(c.cacheDir, PENDING_ACTION_NAME)
+        if (!f.exists()) return null
+        val lines = runCatching { f.readLines() }.getOrNull() ?: return null
+        if (lines.size < 3) { runCatching { f.delete() }; return null }
+        val at = lines[1].toLongOrNull() ?: 0L
+        if (System.currentTimeMillis() - at > PENDING_CONFIRM_TTL_MS) { runCatching { f.delete() }; return null }
+        val intent = runCatching { Intent.parseUri(lines[2], Intent.URI_INTENT_SCHEME) }.getOrNull()
+        if (intent == null) { runCatching { f.delete() }; return null }
+        pendingConfirm = intent
+        pendingConfirmSession = lines[0].toIntOrNull() ?: -1
+        pendingConfirmAt = at
+        return intent
+    }
+
+    /** 受け取りから呼ばれる入口：確認を開く。開けなければ保持して
+     *  間を置いて出し直し、それでも開けなければ次の画面の再開時の
+     *  届け（deliverPendingConfirmIfAny）に任せる。
+     *  前は runCatching で 1 回試すだけで、失敗しても記録も再試行も
+     *  無かったため、棚が前面にある間（本体プロセス側に前面の画面が
+     *  無い状態）で起動が抑えられると、システムの更新確認がそのまま
+     *  消えていた */
+    private fun presentPendingConfirm(c: Context, sessionId: Int, confirm: Intent) {
+        if (launchConfirm(c, confirm)) { clearPendingConfirm(c); return }
+        holdPendingConfirm(c, sessionId, confirm)
+        updLog(c, "confirm session=$sessionId held=start-failed")
+        for (delayMs in longArrayOf(1000L, 4000L)) {
+            mainHandler.postDelayed({
+                val held = heldPendingConfirm(c) ?: return@postDelayed
+                if (launchConfirm(c, held)) {
+                    updLog(c, "confirm session=$sessionId result=presented-retry")
+                    clearPendingConfirm(c)
+                }
+            }, delayMs)
+        }
+    }
+
+    /** 画面の再開時：保持中の確認があれば、その画面（前面にある画面）
+     *  から出し直す。前面の画面からの起動は端末側に抑えられにくい。
+     *  前面の追跡（ensureTracking）から呼ばれる */
+    private fun deliverPendingConfirmIfAny(a: Activity) {
+        if (!isUpdateHost(a)) return
+        val held = heldPendingConfirm(a) ?: return
+        if (launchConfirm(a, held)) {
+            updLog(a, "confirm session=$pendingConfirmSession result=presented-on-resume")
+            clearPendingConfirm(a)
+        }
+    }
+
     private fun setBg(active: Boolean, number: Int, pct: Int, manual: Boolean = false) {
         bg = BgState(active, number, pct, manual)
         writeBgSnapshot()
@@ -324,6 +421,7 @@ object Updater {
                 // 保持自体がプロセスの作り直しで消えていた場合は、記録に残っている
                 // 「用意できた」分をここで出し直す（完了の表示の保険）
                 if (!deliverDoneIfAny()) presentReadyIfAny(a)
+                deliverPendingConfirmIfAny(a) // 起動できなかったシステムの更新確認があれば、この画面から出し直す
                 reshowDlDialogIfNeeded(a) // 手動ダウンロード中ならダイアログを出し直す
                 reshowInstallDialogIfNeeded(a) // 入れ替え中ならダイアログを出し直す
             }
@@ -452,7 +550,55 @@ object Updater {
     /** 棚（CartMenuActivity、別プロセス）が前面に戻ったときの出し直し入口。
      *  本体の前面追跡は別プロセスの画面の再開を見られないため、棚側の
      *  onResume から直接呼ばれる（個別メニューの控えの読み直しと同じ並び） */
-    fun presentReadyOnResume(a: Activity) = presentReadyIfAny(a)
+    fun presentReadyOnResume(a: Activity) {
+        presentReadyIfAny(a)
+        startReadyWatch(a)
+    }
+
+    /** 棚を開いたままの間の見張りを始めた印（棚プロセスで 1 回だけ） */
+    @Volatile private var readyWatchStarted = false
+
+    /**
+     * 棚（:cart3d プロセス）を開いたままの間も、ダウンロードの完了に
+     * 気づけるようにする見張り。
+     * 本体プロセスで走った裏ダウンロードの完了の届け（deliverDoneIfAny）は
+     * 本体プロセスの前面追跡でしか動かず、別プロセスの棚には届かない。
+     * 棚側の受け口は onResume の出し直し（presentReadyIfAny）だけだったため、
+     * 棚を開いたまま画面の再開が起きなければ、ダウンロードが終わっても
+     * 更新の画面が何も出なかった。
+     * そこで棚プロセスでは、棚が前面にある間だけ間を置いて記録を見直す：
+     * 書かれた側のプロセスが「用意できた」記録（updateReady）を残して
+     * いれば、棚側の写しを保存ファイルから寄せ直してから出し直しの
+     * 評価を行う。出る画面は従来の出し直しと同じ offerInstall で、
+     * 二重出しは共有の印（updateReadyOffered）で従来どおり締める。
+     * ダウンロードの実行中は完了側の届けに任せて出さない
+     * （presentReadyIfAny の門番と同じ）
+     */
+    private fun startReadyWatch(a: Activity) {
+        if (!inShelfProcess()) return
+        ensureTracking(a)
+        synchronized(dlLock) {
+            if (readyWatchStarted) return
+            readyWatchStarted = true
+        }
+        mainHandler.postDelayed(object : Runnable {
+            override fun run() {
+                val front = frontActivity?.get()
+                if (front is CartMenuActivity && !front.isFinishing && !front.isDestroyed &&
+                    !bgState().active
+                ) {
+                    val state = front.lifecycle.currentState
+                    if (state.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                        // 本体プロセスが書いた記録を棚側の写しへ寄せてから評価する
+                        // （写しのままでは、本体側で終わったダウンロードに気づけない）
+                        syncGlobalPrefsFromFile(front)
+                        presentReadyIfAny(front)
+                    }
+                }
+                mainHandler.postDelayed(this, 2000)
+            }
+        }, 2000)
+    }
 
     private fun presentDone(a: Activity, done: DlDone) {
         val rel = done.rel
@@ -462,8 +608,16 @@ object Updater {
             done.error != null ->
                 if (done.installDirectly) toast(a, a.getString(R.string.update_download_failed, done.error))
                 else offer(a, rel, showNotes = false)
-            // 手動はそのまま入れる。自動は入れるか聞く
-            done.installDirectly -> install(a, apkFile(a, rel.number))
+            // 手動はそのまま入れる。自動は入れるか聞く。
+            // 手動の経路でも「出した印」を立ててから入れる：印が無いと、
+            // 入れる処理が進んでいる最中・直後に記録からの出し直し
+            // （presentReadyIfAny）が同じ版の確認をもう一度出してしまい、
+            // そちらで「あとで」を押しても、ここで既に呼んだ install() は
+            // 取り消せず、システムの更新確認が後から出る形になっていた
+            done.installDirectly -> {
+                stampReadyOffered(a, rel.number)
+                install(a, apkFile(a, rel.number))
+            }
             else -> {
                 stampReadyOffered(a, rel.number)
                 updLog(a, "done n=${rel.number} host=${a.javaClass.simpleName} result=presented")
@@ -1066,8 +1220,48 @@ object Updater {
                     r.isFailure -> toast(activity, activity.getString(R.string.update_failed, r.exceptionOrNull()?.message ?: ""))
                     rel == null -> toast(activity, activity.getString(R.string.update_failed, "no release data"))
                     rel.number <= buildNumber -> toast(activity, activity.getString(R.string.update_latest, versionLabel))
-                    else -> if (!activity.isFinishing && !activity.isDestroyed) offer(activity, rel)
+                    else -> if (!activity.isFinishing && !activity.isDestroyed) {
+                        // 棚側の「更新を確認」は、ダウンロード済みの版があれば
+                        // 聞き直し（offer）ではなくインストール確認へ進む。
+                        // 本体画面からの確認は従来どおり offer のまま
+                        if (activity is CartMenuActivity) offerOrReady(activity, rel) else offer(activity, rel)
+                    }
                 }
+            }
+        }.apply { isDaemon = true }.start()
+    }
+
+    /**
+     * 棚側の手動確認で新しい版が見つかったときの出し分け。
+     * その版の完成品ファイルが既にあり、中身の確かめ（照合値と証明書の
+     * 材料。downloadWithProgress と同じ downloadedApkOk）を通れば、
+     * ダウンロードし直す前提の聞き直し（offer）ではなく、ダウンロード
+     * 済みの確認（offerInstall）へ進む。offerInstall が読む「用意できた」
+     * 記録（updateReady / updateVersion / updateNotes）が無い場合は、
+     * 確かめたこの版のもので揃えてから出す。提示の印もここで立てる
+     * （出し直しとの二重出し防止）。
+     * 確かめを通らない・ファイルが無い場合は従来どおり offer へ倒す。
+     * 確かめには数秒かかり得るため、処理中の表示を出して裏で行う
+     * （downloadWithProgress の確かめと同じ作り）
+     */
+    private fun offerOrReady(activity: Activity, rel: Release) {
+        val f = apkFile(activity.applicationContext, rel.number)
+        if (!f.exists() || (rel.size > 0 && f.length() != rel.size)) { offer(activity, rel); return }
+        showPrepDialog(activity)
+        Thread {
+            val ok = runCatching { downloadedApkOk(f, rel) }.getOrDefault(false)
+            activity.runOnUiThread {
+                dismissPrepDialog(activity)
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                if (!ok) { offer(activity, rel); return@runOnUiThread }
+                val p = prefs(activity)
+                if (p.getInt("updateReady", 0) != rel.number) {
+                    p.edit().putInt("updateReady", rel.number)
+                        .putString("updateNotes", rel.notes).putString("updateVersion", rel.version).apply()
+                }
+                stampReadyOffered(activity, rel.number)
+                updLog(activity, "ready n=${rel.number} host=${activity.javaClass.simpleName} via=checkNow-shelf result=presented")
+                offerInstall(activity, rel.number)
             }
         }.apply { isDaemon = true }.start()
     }
@@ -1119,7 +1313,12 @@ object Updater {
         PadDialog(activity).apply { initialFocusButton = androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE }
             .setTitle(R.string.update_ready_title)
             .setMessage(message(activity, version, f.length(), ""))
-            .setPositiveButton(R.string.update_install) { _, _ -> install(activity, f) }
+            .setPositiveButton(R.string.update_install) { _, _ ->
+                // 入れる操作そのものも「提示済み」として印を立てる
+                // （出す側が立てている場合が大半だが、経路によらず二重に出さない）
+                stampReadyOffered(activity, n)
+                install(activity, f)
+            }
             .setNeutralButton(R.string.update_skip) { _, _ -> stampSkipped(activity, n) }
             .setNegativeButton(R.string.update_later, null)
             .show()
@@ -1148,7 +1347,12 @@ object Updater {
                 activity.runOnUiThread {
                     dismissPrepDialog(activity)
                     if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
-                    if (ok) install(activity, f) else {
+                    if (ok) {
+                        // そのまま入れる経路でも「出した印」を立てる
+                        // （presentDone の手動の経路と同じ理由：出し直しとの二重出し防止）
+                        stampReadyOffered(activity, rel.number)
+                        install(activity, f)
+                    } else {
                         if (startDownload(activity, rel, installDirectly = true) == DL_BLOCKED_OTHER_PROCESS) {
                             // 別のプロセスでダウンロードが実行中：2 本目は始めず、
                             // 落としている最中であることだけ知らせる。進み具合と
@@ -1515,14 +1719,20 @@ object Updater {
                     @Suppress("DEPRECATION")
                     val confirm = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                                   else intent.getParcelableExtra(Intent.EXTRA_INTENT)
-                    confirm?.let { runCatching { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+                    // 開けなかった場合は保持して再試行する（presentPendingConfirm）。
+                    // 前は 1 回の試行で失敗を握り潰していたため、確認が消えることがあった
+                    confirm?.let { presentPendingConfirm(context, intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1), it) }
                 }
-                PackageInstaller.STATUS_SUCCESS -> sweepStale(context, 0, keepReady = false) // 入れた版のファイルはもう要らない（項目4）
+                PackageInstaller.STATUS_SUCCESS -> {
+                    clearPendingConfirm(context) // 入れ替えが済んだので、保持中の確認はもう要らない
+                    sweepStale(context, 0, keepReady = false) // 入れた版のファイルはもう要らない（項目4）
+                }
                 PackageInstaller.STATUS_FAILURE_ABORTED -> {
                     // 「キャンセル」を押した：入れ替えは終わったので表示を閉じる。
                     // 結果は控えにも書く：この受け取りは本体プロセスで動くため、
                     // 棚プロセスから入れた場合は、棚側が控えを見て自分の印と
                     // 表示を戻す（settleInstallFromSnapshot）
+                    clearPendingConfirm(context) // 終わった入れ替えへの確認は出し直さない
                     installing = false
                     dismissInstallDialog()
                     writeInstallSnapshot(context, intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1), "aborted")
@@ -1530,6 +1740,7 @@ object Updater {
                 else -> {
                     // 失敗：入れ替えは終わったので表示を閉じ、従来どおり理由を知らせる。
                     // 結果は控えにも書く（中止のときと同じ理由）
+                    clearPendingConfirm(context) // 終わった入れ替えへの確認は出し直さない
                     installing = false
                     dismissInstallDialog()
                     val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "status $st"
