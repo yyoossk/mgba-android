@@ -2160,6 +2160,9 @@ object NasSync {
         // 途中で切れた中身を送らないため。写しは同じ名前・同じ更新時刻で
         // キャッシュ側に作る）
         val snap = SyncLock.withLocalLock {
+            // 設定 XML は生きた SharedPreferences ファイル：未反映の書き込みを
+            // 出し切らせてから写しを取る（CloudSync と同じ。2026-12-29）
+            if (folderName == SyncState.FOLDER_SETTINGS) SyncState.flushSettingsWrites(context)
             runCatching {
                 val dir = File(context.cacheDir, "syncsnap/nas").apply { mkdirs() }
                 val s = File(dir, lf.name)
@@ -2207,8 +2210,15 @@ object NasSync {
         if (r && isState) pushBlockMap(context, api, folderName, stored)
         packed?.delete()
         if (r) {
-            // 合意した内容の指紋は、実際に送った版（写し）の中身で残す
-            if (snap != null) SyncState.noteAgreedContent(context, SyncState.BACKEND_NAS, folderName, fpName, snap)
+            // 合意した内容の指紋は、送り終わった時点で端末側の実ファイルから
+            // 取り直す（CloudSync と同じ。転送の間に実ファイルが変わっていたら、
+            // 実際に送った版（写し）の中身で残す。2026-12-29）
+            val noted = when {
+                snap == null -> lf
+                lf.isFile && lf.lastModified() == snap.lastModified() -> lf
+                else -> snap
+            }
+            SyncState.noteAgreedContent(context, SyncState.BACKEND_NAS, folderName, fpName, noted)
         }
         snap?.delete()
         if (api.lastUploadResent) {

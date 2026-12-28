@@ -2056,6 +2056,10 @@ object CloudSync {
         // 名前・時刻と、続きから送る方式の控えの鍵は、ファイルの名前と
         // 大きさと時刻で決まるため）
         val snap = SyncLock.withLocalLock {
+            // 設定 XML は生きた SharedPreferences ファイル：未反映の書き込みを
+            // 出し切らせてから写しを取る（古いバイト列を送り、記録した指紋が
+            // 実物と食い違うのを防ぐ。2026-12-29）
+            if (folderName == SyncState.FOLDER_SETTINGS) SyncState.flushSettingsWrites(context)
             runCatching {
                 val dir = File(context.cacheDir, "syncsnap/cloud").apply { mkdirs() }
                 val s = File(dir, lf.name)
@@ -2072,9 +2076,17 @@ object CloudSync {
         packed?.delete()
         if (r) {
             runUpCount++
-            // 合意した内容の指紋は、実際に送った版（写し）の中身で残す。
+            // 合意した内容の指紋は、送り終わった時点で端末側の実ファイルから
+            // 取り直す（写しではなく実物で記録する。2026-12-29）。転送の間に
+            // 実ファイルが変わっていたら（更新時刻が写しと違う）、実際に送った
+            // 版（写し）の中身で残す（変わった実物を送ったことにしないため）。
             // ステートは圧縮形で送るため、指紋は圧縮前の端末側の形で取る
-            if (snap != null) SyncState.noteAgreedContent(context, SyncState.BACKEND_CLOUD, folderName, fpName, snap)
+            val noted = when {
+                snap == null -> lf
+                lf.isFile && lf.lastModified() == snap.lastModified() -> lf
+                else -> snap
+            }
+            SyncState.noteAgreedContent(context, SyncState.BACKEND_CLOUD, folderName, fpName, noted)
         }
         snap?.delete()
         // 更新の送信でも版の整理を行う（整理を呼ぶ経路をそろえる。F-132）。

@@ -176,6 +176,26 @@ object SyncState {
      * （失うと困る記録を commit() で書くのは Library 等と同じ作法。実行の
      * 最後に 1 回だけなので、ファイルごとの書き込みには使わない）。
      */
+    /**
+     * このプロセスに残っている SharedPreferences の未反映の書き込み
+     * （apply() の非同期のディスク書き出し）を出し切らせる。設定 XML は
+     * 生きた SharedPreferences ファイルで、プレイ中の書き込みの反映が
+     * 遅れたまま同期が写しを取ると、古いバイト列が送られ、記録した指紋が
+     * 判定時の実物と食い違ったままになる（2026-12-29 の調査で歯止めが
+     * 無いことを確認）。commit() はこのプロセスの未反映の書き出しが
+     * 終わるまで待つため、値の必ず変わる控えを commit() で書くことで
+     * 出し切らせる（[flushRecords] と同じ作法）。同期が設定 XML の写しを
+     * 取る前に呼ぶ。
+     */
+    @Synchronized
+    fun flushSettingsWrites(context: Context) {
+        runCatching {
+            val p = prefs(context)
+            val next = runCatching { p.getLong(KEY_FLUSH_SEQ, 0L) }.getOrDefault(0L) + 1
+            p.edit().putLong(KEY_FLUSH_SEQ, next).commit()
+        }
+    }
+
     @Synchronized
     fun flushRecords(context: Context) {
         runCatching {
@@ -222,9 +242,12 @@ object SyncState {
     // 新しくなる）と「中身の変化」を見分けられず、同期が終わったはずのファイルが
     // 次の起動判定で未完了に倒れ続け、同じ中身を上げ直し続けることがあった
     // （2026-12-28 の実機記録：フォルダのゲームで起動のたびに同じセーブと
-    // 設定を上げ直し、警告が消えなかった）。合意した版の内容の指紋
-    // （"大きさ:MD5"）を合意時刻と並べて持ち、判定では「時刻が合うか、
-    // 内容が合意した版と同一か」のどちらかで同期済みとする。
+    // 設定を上げ直し、警告が消えなかった）。合意した版の内容の指紋を
+    // 合意時刻と並べて持ち、判定では「時刻が合うか、内容が合意した版と
+    // 同一か」のどちらかで同期済みとする。指紋は通常はバイト列の
+    // "大きさ:MD5" だが、設定 XML だけは中身（キーと値の集まり）で取る
+    // （[agreedFingerprint]。生きた SharedPreferences ファイルは書き手や
+    // 整形が違うだけでバイト列が変わるため。2026-12-29）。
 
     private fun agreedContentMap(context: Context, backend: String): JSONObject =
         readObject(context, "agreedfp_$backend")
@@ -235,10 +258,41 @@ object SyncState {
         else -> File(UserData.dir(context, folder), name)
     }
 
+    /** 設定 XML 用の中身の指紋の接頭辞（バイト列の指紋「大きさ:MD5」と見分ける） */
+    private const val SETTINGS_FP_PREFIX = "xml:"
+
+    /**
+     * 合意の指紋として使う値。設定 XML はバイト列ではなく中身（キーと値の
+     * 集まり）で取る。設定ファイルは SharedPreferences の生きたファイルで、
+     * 書き手や整形（字下げ・項目の並び順）が違っても中身が同じなら同じ版
+     * として扱わないと、同期が終わった直後から指紋が外れたままになり、
+     * 起動のたびに未同期の警告が出続ける（2026-12-29 の調査）。設定 XML と
+     * して解釈できないファイルはバイト列の指紋へ落とす。それ以外の分類は
+     * 従来どおりバイト列（大きさ:MD5）。
+     */
+    private fun agreedFingerprint(folder: String, file: File): String? {
+        if (folder == FOLDER_SETTINGS) {
+            settingsContentFingerprint(file)?.let { return it }
+        }
+        return fileFingerprint(file)
+    }
+
+    /** 設定 XML の中身の指紋（項目を名前順にそろえた正規形の MD5。解釈できなければ null） */
+    private fun settingsContentFingerprint(f: File): String? = runCatching {
+        val entries = parseSettingsXml(f.readBytes()) ?: return@runCatching null
+        val sb = StringBuilder()
+        for (e in entries.values.sortedBy { it.name }) {
+            sb.append(e.tag).append('\u0001').append(e.name).append('\u0001').append(e.value).append('\n')
+        }
+        val d = java.security.MessageDigest.getInstance("MD5")
+        SETTINGS_FP_PREFIX + d.digest(sb.toString().toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }.getOrNull()
+
     /** 合意した版の内容の指紋を残す（転送が済んだ端末側ファイルについて呼ぶ） */
     @Synchronized
     fun noteAgreedContent(context: Context, backend: String, folder: String, name: String, file: File) {
-        val fp = fileFingerprint(file) ?: return
+        val fp = agreedFingerprint(folder, file) ?: return
         val m = agreedContentMap(context, backend)
         if (m.optString(id(folder, name), null) == fp) return
         m.put(id(folder, name), fp)
@@ -249,8 +303,22 @@ object SyncState {
     @Synchronized
     fun agreedContentMatches(context: Context, backend: String, folder: String, name: String, file: File): Boolean {
         val stored = agreedContentMap(context, backend).optString(id(folder, name), null) ?: return false
-        val fp = fileFingerprint(file) ?: return false
-        return stored == fp
+        val fp = agreedFingerprint(folder, file) ?: return false
+        if (stored == fp) return true
+        // 移行：設定 XML の旧記録（中身の指紋を導入する前の版が残した記録）は
+        // バイト列の指紋の形をしている。いまのファイルのバイト列がその記録と
+        // 一致するなら、中身も合意した版と同一なので、中身の指紋へ書き換えて
+        // 同期済みとする（版を上げた直後の初回判定で、中身が同じなのに
+        // 警告が出ることを防ぐ）
+        if (folder == FOLDER_SETTINGS && !stored.startsWith(SETTINGS_FP_PREFIX)) {
+            val byteFp = fileFingerprint(file) ?: return false
+            if (stored != byteFp) return false
+            val m = agreedContentMap(context, backend)
+            m.put(id(folder, name), fp)
+            writeObject(context, "agreedfp_$backend", m)
+            return true
+        }
+        return false
     }
 
     /** 合意した内容の指紋を消す（合意時刻を消すときに合わせる） */
