@@ -418,12 +418,14 @@ object FolderSync {
 
     // ---- 同期の入り口 ----
 
-    /** 自動同期（場面の指定なし＝タイミングの制限を受けない） */
+    /** 自動同期（場面の指定なし。起動直後だけに絞ったため、場面なしも実行しない） */
     fun requestSync(context: Context) = requestSync(context, null)
 
     /**
      * 自動同期。設定済みで、自動が入っていて、一時停止（項目21）でなく、
-     * タイミング（項目9）と Wi-Fi のみ（項目10）の条件に合うときだけ。
+     * Wi-Fi のみ（項目10）の条件に合うときだけ。自動同期はアプリ起動直後
+     * （[SyncMeta.Source.LAUNCH]）だけに絞ったため、それ以外の場面
+     * （ゲームを離れたとき・間隔・場面なし）はタイミング設定にかかわらず実行しない。
      */
     fun requestSync(context: Context, source: SyncMeta.Source?) {
         val app = context.applicationContext
@@ -443,7 +445,8 @@ object FolderSync {
         if (chargingOnly(app) && !SyncMeta.isCharging(app)) {
             SyncLog.noteGateSkip(app, gateBackend, SyncLog.REASON_CHARGING); return
         }
-        if (source != null && !timing(app).allows(source)) {
+        // 自動同期はアプリ起動直後だけ（利用者の指示）。起動時以外の場面は実行しない
+        if (source != SyncMeta.Source.LAUNCH) {
             SyncLog.noteGateSkip(app, gateBackend, "timing"); return
         }
         if (wifiOnly(app) && !SyncMeta.onWifiOrEthernet(app)) {

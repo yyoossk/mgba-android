@@ -592,9 +592,11 @@ object NasSync {
     fun requestSync(context: Context) = requestSync(context, null)
 
     /**
-     * 自動同期（起動時・ゲームを離れたとき）。設定済みで、自動が入っているときだけ。
-     * [source] があればタイミング設定（項目9）で場面を絞り、Wi-Fi のみ（項目10）が
-     * 入っていて Wi-Fi／有線 LAN でなければ今回は見送る（手動同期は対象外）。
+     * 自動同期。設定済みで、自動が入っているときだけ。
+     * 自動同期はアプリ起動直後（[SyncMeta.Source.LAUNCH]）だけに絞ったため、
+     * それ以外の場面（ゲームを離れたとき・間隔・場面なし）はタイミング設定に
+     * かかわらず実行しない。Wi-Fi のみ（項目10）が入っていて Wi-Fi／有線 LAN で
+     * なければ今回は見送る（手動同期は対象外）。
      */
     fun requestSync(context: Context, source: SyncMeta.Source?) {
         val app = context.applicationContext
@@ -612,7 +614,8 @@ object NasSync {
         if (chargingOnly(app) && !SyncMeta.isCharging(app)) {
             SyncLog.noteGateSkip(app, SyncState.BACKEND_NAS, SyncLog.REASON_CHARGING); return
         }
-        if (source != null && !timing(app).allows(source)) {
+        // 自動同期はアプリ起動直後だけ（利用者の指示）。起動時以外の場面は実行しない
+        if (source != SyncMeta.Source.LAUNCH) {
             SyncLog.noteGateSkip(app, SyncState.BACKEND_NAS, "timing"); return
         }
         if (wifiOnly(app) && !SyncMeta.onWifiOrEthernet(app)) {

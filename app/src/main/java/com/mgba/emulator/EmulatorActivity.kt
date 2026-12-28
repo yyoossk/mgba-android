@@ -1716,12 +1716,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                     }
                 }.apply { isDaemon = true }.start()
             }
-            // Google ドライブ同期（自動）：セーブ・ステートが書き出された後に、裏で送る（遊んでいる最中は走らない）
-            CloudSync.requestSync(applicationContext, SyncMeta.Source.GAME_END)
-            // NAS 同期（自動）：同じきっかけで、裏で送る（未設定・自動が切なら何もしない）
-            NasSync.requestSync(applicationContext, SyncMeta.Source.GAME_END)
-            // フォルダ同期（自動。項目25）：同じきっかけで、裏で送る（未設定・自動が切なら何もしない）
-            FolderSync.requestSync(applicationContext, SyncMeta.Source.GAME_END)
+            // 自動同期はアプリ起動直後だけになったため、ゲーム終了時には走らせない
+            // （手動の同期は今までどおり使える）
             NativeLib.setActivity(null)
             loaded = false
             if (runningRomName == romName) runningRomName = null

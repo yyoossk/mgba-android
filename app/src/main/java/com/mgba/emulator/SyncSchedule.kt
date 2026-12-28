@@ -1,8 +1,6 @@
 package com.mgba.emulator
 
 import android.content.Context
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
@@ -40,6 +38,10 @@ object SyncScheduleMath {
 
 /**
  * 同期の時刻予約（項目：同期の時刻予約）。
+ *
+ * 【停止中】自動同期はアプリ起動直後だけになった（利用者の指示）ため、
+ * 時刻予約での実行は行わない。[apply] は過去の登録を取り消すだけ、
+ * [SyncScheduleWorker] も何もしない。以下の説明は停止前の仕組みの記録。
  *
  * 毎日、決めた時刻に、設定画面の「いますぐ同期」と同じ入口
  * （CloudSync / NasSync / FolderSync の syncNow）を全同期先ぶん走らせる。
@@ -84,22 +86,14 @@ object SyncSchedule {
     }
 
     /**
-     * 設定の状態に合わせて予約を登録し直す／取り消す。
-     * 定期実行（24 時間周期）の初回を「次のその時刻」に合わせる。
-     * UPDATE なので、時刻を変えたときも古い予約が残らない。
+     * 自動同期はアプリ起動直後だけになった（利用者の指示）ため、時刻予約の
+     * 実行は登録しない。以前の版で登録された予約が残っていれば取り消す
+     * （この関数は起動のたびに呼ばれるので、更新後最初の起動で消える）。
+     * 設定値（有効・時刻）自体は従来どおり保持する。
      */
     fun apply(context: Context) {
         val app = context.applicationContext
-        val wm = WorkManager.getInstance(app)
-        if (!enabled(app)) {
-            wm.cancelUniqueWork(WORK_NAME)
-            return
-        }
-        val delay = SyncScheduleMath.delayMillis(System.currentTimeMillis(), minutesOfDay(app))
-        val request = PeriodicWorkRequestBuilder<SyncScheduleWorker>(1, TimeUnit.DAYS)
-            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
-            .build()
-        wm.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
+        WorkManager.getInstance(app).cancelUniqueWork(WORK_NAME)
     }
 
     /**
@@ -181,13 +175,10 @@ object SyncSchedule {
     }
 }
 
-/** 時刻予約の実行役。予約が切られていたら何もしない（登録の残り対策） */
+/** 時刻予約の実行役。自動同期はアプリ起動直後だけになったため、予約では実行しない（登録の残り対策） */
 class SyncScheduleWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
-        if (!SyncSchedule.enabled(applicationContext)) return Result.success()
-        SyncSchedule.runAll(applicationContext)
-        // 同期の成否は各エンジンが SyncLog に残す。ここで再試行させると
-        // 同じ同期が二重に走るので、結果はいつも success にする
+        // 以前の版で登録された予約が発火しても、ここで止まる
         return Result.success()
     }
 }

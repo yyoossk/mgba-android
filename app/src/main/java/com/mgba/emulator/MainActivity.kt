@@ -1188,26 +1188,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** 同期の間隔（項目23）：前面にいる間だけ、設定した間隔でも自動同期を呼ぶ */
-    private val syncIntervalHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    private val syncIntervalTick = object : Runnable {
-        override fun run() {
-            val minutes = SyncExtra.intervalMinutes(this@MainActivity)
-            if (minutes > 0) {
-                // 間隔の実行にも場面を持たせる：タイミング設定が「両方」の
-                // 同期先だけが対象（起動時だけ／終了時だけの選択を素通りしない）。
-                // Wi-Fi のみと一時停止は各エンジンの入り口で守られる
-                CloudSync.requestSync(applicationContext, SyncMeta.Source.INTERVAL)
-                NasSync.requestSync(applicationContext, SyncMeta.Source.INTERVAL)
-                FolderSync.requestSync(applicationContext, SyncMeta.Source.INTERVAL)
-                syncIntervalHandler.postDelayed(this, minutes * 60_000L)
-            } else {
-                // 切の間は、設定が変わっていないか時々見るだけ
-                syncIntervalHandler.postDelayed(this, 30_000L)
-            }
-        }
-    }
-
     /**
      * ゲームの起動が進行中（起動の入口を通って、エミュレーターの画面へ移る途中）か。
      * 棚からの結果（onActivityResult）やショートカットの受け口は、起動を呼んだ直後に
@@ -1243,8 +1223,6 @@ class MainActivity : AppCompatActivity() {
             })
         }
         showUserDataMovedNotice() // 起動時の移動が終わった直後にも拾えるように（控えが無ければ何もしない）
-        syncIntervalHandler.removeCallbacks(syncIntervalTick)
-        syncIntervalHandler.postDelayed(syncIntervalTick, 60_000L)
         // 共通の設定（別の画面）から戻ってきたら印を付ける（閉じるときの B の残りを、この画面の「戻る」にしないため）
         if (globalSettingsOpen) { globalSettingsOpen = false; noteChildClosed() }
         if (gameSettingsOpen) { gameSettingsOpen = false; noteChildClosed() }
@@ -1348,7 +1326,6 @@ class MainActivity : AppCompatActivity() {
         // （:cart3d）で動くため、ArtDownloadUi の前面の追跡（このプロセスの画面しか
         // 拾えない）では棚の表示を検知できない。ここで外す
         if (cart3dOpen) ArtDownloadUi.releaseStartupHold()
-        syncIntervalHandler.removeCallbacks(syncIntervalTick) // 間隔の同期は前面にいる間だけ（項目23）
         Updater.removeCheckListener(panelCheckListener)
         // 同期の進み具合の聞き手はここでは外さない（パネルが出しっぱなしの間は、
         // 前面でなくても追随させる。外すのは onDestroy）
