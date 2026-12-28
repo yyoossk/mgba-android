@@ -82,8 +82,16 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
     /** GUIDE で開いた項目（タイトル） */
     private val revealed = mutableSetOf<String>()
 
-    private val content = LinearLayout(context).apply { orientation = VERTICAL }
-    private val tabRow = LinearLayout(context).apply { orientation = HORIZONTAL }
+    /** 実際に画面へ付いている器（タブ行と中身） */
+    private val contentBox = LinearLayout(context).apply { orientation = VERTICAL }
+    private val tabRowBox = LinearLayout(context).apply { orientation = HORIZONTAL }
+    /**
+     * 組み立ての書き込み先。通常は実物の器そのものだが、refresh の組み立て中だけ
+     * 別の器へ差し替える。組み立て途中で例外が出ても、表示済みの中身とタブは
+     * そのまま残り、次の refresh で組み立て直せる（差し替えは成功時にだけ行う）
+     */
+    private var content: LinearLayout = contentBox
+    private var tabRow: LinearLayout = tabRowBox
 
     private val ja: Boolean get() = Locale.getDefault().language == "ja"
 
@@ -92,10 +100,10 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
         setBackgroundColor(0xFFF6F1E7.toInt())
         val tabScroll = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
-            addView(tabRow)
+            addView(tabRowBox)
         }
         addView(tabScroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        val scroll = ScrollView(context).apply { addView(content) }
+        val scroll = ScrollView(context).apply { addView(contentBox) }
         addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
     }
 
@@ -309,34 +317,77 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
     /** 定期処理から呼ばれる。再読み取りして表示を作り直す */
     fun refresh() {
         val d = daisy ?: return
-        val snap = d.snapshot()
+        // 読み取り自体が失敗した回は、表示済みの中身をそのまま残す
+        // （例外を呼び出し側へ投げず、次の refresh で再試行する）
+        val snap = runCatching { d.snapshot() }.getOrNull() ?: return
         lastBattleSnap = snap
-        // バトル開始で BATTLE へ自動切り替え（手動で選んだタブは戦闘中は維持する）
-        if (snap.inBattle && !wasInBattle && !manualTab && availableTabs().contains("battle")) {
-            tab = "battle"
-        }
-        if (!snap.inBattle && wasInBattle) manualTab = false
-        wasInBattle = snap.inBattle
-        if (!availableTabs().contains(tab)) tab = firstAvailableTab()
-        // バトルのティッカーは BATTLE タブ表示中かつ戦闘中だけ回す
-        if (tab == "battle" && snap.inBattle) startBattleTicker() else stopBattleTicker()
+        val ready = runCatching {
+            // バトル開始で BATTLE へ自動切り替え（手動で選んだタブは戦闘中は維持する）
+            if (snap.inBattle && !wasInBattle && !manualTab && availableTabs().contains("battle")) {
+                tab = "battle"
+            }
+            if (!snap.inBattle && wasInBattle) manualTab = false
+            wasInBattle = snap.inBattle
+            if (!availableTabs().contains(tab)) tab = firstAvailableTab()
+            // バトルのティッカーは BATTLE タブ表示中かつ戦闘中だけ回す
+            if (tab == "battle" && snap.inBattle) startBattleTicker() else stopBattleTicker()
+        }.isSuccess
+        // 判定の途中で例外が出た回も、表示済みの中身には触らず次の refresh に任せる
+        if (!ready) return
         buildTabs()
-        content.removeAllViews()
-        statusText?.let { content.addView(text(it, 13f, bold = true, color = 0xFF3060A0.toInt())) }
-        when (tab) {
-            "party" -> buildParty(snap)
-            "battle" -> buildBattle(snap)
-            "map" -> buildMap(snap)
-            "guide" -> buildGuide(snap)
-            "dex" -> buildDex(snap)
-            "bag" -> buildBag(snap)
-            "boxes" -> buildBoxes(snap)
-            "card" -> buildCard(snap)
+        buildContent(snap)
+    }
+
+    /**
+     * 中身の組み立て。別の器で組み立て切ってから実物の器へ差し替えるため、
+     * 途中で例外が出ても表示済みの中身は空にならず、そのまま残る。
+     * 失敗した回は次の refresh（約1秒間隔）で組み立て直される
+     */
+    private fun buildContent(snap: DaisySnapshot) {
+        val staging = LinearLayout(context).apply { orientation = VERTICAL }
+        content = staging
+        val built = runCatching {
+            statusText?.let { content.addView(text(it, 13f, bold = true, color = 0xFF3060A0.toInt())) }
+            when (tab) {
+                "party" -> buildParty(snap)
+                "battle" -> buildBattle(snap)
+                "map" -> buildMap(snap)
+                "guide" -> buildGuide(snap)
+                "dex" -> buildDex(snap)
+                "bag" -> buildBag(snap)
+                "boxes" -> buildBoxes(snap)
+                "card" -> buildCard(snap)
+            }
+        }.isSuccess
+        content = contentBox
+        if (!built) return
+        moveChildren(staging, contentBox)
+    }
+
+    /** 組み立て済みの器の中身を、実物の器へ移し替える（移した側は空になる） */
+    private fun moveChildren(from: LinearLayout, to: LinearLayout) {
+        to.removeAllViews()
+        while (from.childCount > 0) {
+            val child = from.getChildAt(0)
+            from.removeViewAt(0)
+            to.addView(child)
         }
     }
 
     private fun buildTabs() {
-        tabRow.removeAllViews()
+        // タブも中身と同じく、別の器で組み立ててから差し替える
+        // （途中で例外が出ても表示済みのタブは残る）
+        val staging = LinearLayout(context).apply { orientation = HORIZONTAL }
+        tabRow = staging
+        val built = runCatching {
+            buildTabsInto()
+        }.isSuccess
+        tabRow = tabRowBox
+        if (!built) return
+        moveChildren(staging, tabRowBox)
+    }
+
+    private fun buildTabsInto() {
         for (t in availableTabs()) {
             val b = Button(context).apply {
                 text = tabLabel(t)

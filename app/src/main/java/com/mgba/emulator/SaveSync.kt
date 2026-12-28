@@ -11,9 +11,12 @@ import java.io.File
  *   ・止めたとき：今のセーブをフォルダに書く（.srm があれば .srm も）
  *   フォルダは Android のフォルダ選び（OpenDocumentTree）で選び、許可を残しておく。
  *
- * 同期エンジン（CloudSync 等）や FolderSave と同じ鍵（SyncLock）で直列化する。
- * 取り込み・書き出しが同期と同時に走ると、どちらが新しいか決められないまま
- * 両方が書き換わり、進行が失われるため。
+ * 同期エンジン（CloudSync 等）や FolderSave と、端末側のファイル操作を
+ * 直列化する（SyncLock.localLock）。取り込み・書き出しが同期の端末側操作と
+ * 同時に走ると、どちらが新しいか決められないまま両方が書き換わり、進行が
+ * 失われるため。同期の実行全体を包む鍵（SyncLock.lock）は取らない
+ * （主スレッドの起動経路からも呼ばれるため、ネットワーク待ちを含む鍵を
+ * 待つと応答なしになる。2026-12-28）。
  */
 object SaveSync {
     private const val KEY = "saveSyncTree"
@@ -32,11 +35,11 @@ object SaveSync {
 
     /** 起動する前：フォルダのほうが新しければ取り込む。取り込んだら true */
     fun syncIn(context: Context, romName: String, local: File): Boolean {
-        SyncLock.lock.lock()
+        SyncLock.localLock.lock()
         try {
             return syncInLocked(context, romName, local)
         } finally {
-            SyncLock.lock.unlock()
+            SyncLock.localLock.unlock()
         }
     }
 
@@ -55,6 +58,9 @@ object SaveSync {
         val bytes = context.contentResolver.openInputStream(remote.uri)?.use { it.readBytes() } ?: return false
         if (bytes.isEmpty()) return false
         val localBytes = if (local.exists() && local.length() > 0) runCatching { local.readBytes() }.getOrNull() else null
+        // 中身が端末側と同一なら取り込まない（取り込むと端末側の更新時刻だけが
+        // 「いま」に進み、同期の判定が「変わった」に倒れ続けるため）
+        if (localBytes != null && localBytes.contentEquals(bytes)) return false
         val localReal = localBytes != null && !SaveConvert.looksEmpty(localBytes)
         val remoteReal = !SaveConvert.looksEmpty(bytes)
         // .sav と .srm の両方があって中身が違うときは、時刻勝負にせず
@@ -127,11 +133,11 @@ object SaveSync {
 
     /** 止めたとき：今のセーブをフォルダに書く */
     fun syncOut(context: Context, romName: String, data: ByteArray?): Boolean {
-        SyncLock.lock.lock()
+        SyncLock.localLock.lock()
         try {
             return syncOutLocked(context, romName, data)
         } finally {
-            SyncLock.lock.unlock()
+            SyncLock.localLock.unlock()
         }
     }
 

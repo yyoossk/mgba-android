@@ -2301,11 +2301,13 @@ class RomStore(private val context: Context) {
      * 取り込んだらそのファイル名を返す
      */
     fun autoImportSave(romName: String): String? {
-        // 同期と同じ鍵の下で取り込む（F-503）：同期の受け取りと同時に走ると、
+        // 端末側の鍵の下で取り込む（F-503）：同期の受け取りと同時に走ると、
         // 受けたばかりの版を取り込み対象と誤ったり、取り込んだ版を同期が
         // 古い版で戻したりする奪い合いになるため。鍵は再入可能なので、
-        // 呼び出し側が既に取っている場合もそのまま通る
-        SyncLock.lock.lock()
+        // 呼び出し側が既に取っている場合もそのまま通る。
+        // 起動時の主スレッドから呼ばれるため、同期の実行全体を包む鍵
+        // （SyncLock.lock、ネットワーク待ちを含む）は取らない（2026-12-28）
+        SyncLock.localLock.lock()
         try {
             if (!OtherSaves.enabled(context)) return null
             val local = saveFile(romName)
@@ -2313,7 +2315,7 @@ class RomStore(private val context: Context) {
             val found = OtherSaves.find(context, runCatching { prefs.getString("folderSaves", null) }.getOrNull(), romName) ?: return null
             return if (runCatching { importSave(romName, found.uri) }.getOrDefault(false)) found.name else null
         } finally {
-            SyncLock.lock.unlock()
+            SyncLock.localLock.unlock()
         }
     }
 

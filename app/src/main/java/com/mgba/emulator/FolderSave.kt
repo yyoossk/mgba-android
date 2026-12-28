@@ -109,15 +109,17 @@ object FolderSave {
 
     /**
      * 起動時：本体の写しとその場所のファイルを突き合わせ、引き継ぐほうへそろえる。読み込んだら true。
-     * 同期エンジン・SaveSync と同じ鍵（SyncLock）で直列化する（起動時の
-     * 突き合わせと同期が同時に走ると、互いの書き換えを取り違えるため）
+     * 端末側の鍵（SyncLock.localLock）で直列化する（起動時の突き合わせと
+     * 同期の端末側ファイル操作が同時に走ると、互いの書き換えを取り違えるため）。
+     * 同期の実行全体を包む鍵（SyncLock.lock）は取らない：その鍵はネットワーク
+     * 待ちを含む実行が握るため、主スレッドが待つと応答なしになる（2026-12-28）。
      */
     fun syncAtLaunch(context: Context, store: RomStore, entry: RomStore.RomEntry): Boolean {
-        SyncLock.lock.lock()
+        SyncLock.localLock.lock()
         try {
             return syncAtLaunchLocked(context, store, entry)
         } finally {
-            SyncLock.lock.unlock()
+            SyncLock.localLock.unlock()
         }
     }
 
@@ -137,6 +139,16 @@ object FolderSave {
             if (remote != null && remoteBytes == null) return false
             if (remote != null) {
                 launchFingerprints[entry.name] = fingerprint(remote.lastModified(), remote.length())
+            }
+            // 中身が同じなら、時刻だけの違いで写し直さない（写し直すたびに
+            // 更新時刻が進み、同期の判定が「変わった」に倒れ続けて、同じ中身を
+            // 上げ直し続けるため）。時刻はその場所のファイルへそろえ、合意記録も
+            // その時刻へ寄せる（取り込んだ版が正本であることは従来どおり記録する）
+            if (remote != null && localBytes != null && remoteBytes != null && localBytes.contentEquals(remoteBytes)) {
+                val t = remote.lastModified()
+                if (local.lastModified() != t) local.setLastModified(t)
+                SyncState.noteLocalReplaced(context, SyncState.FOLDER_SAVES, local.name, t)
+                return false
             }
             when (launchAction(localBytes, remoteBytes, local.lastModified(), remote?.lastModified() ?: 0L)) {
                 LaunchAction.ADOPT -> {
@@ -176,6 +188,14 @@ object FolderSave {
             if (remote != null) {
                 launchFingerprints[entry.name] = fingerprint(remote.lastModified(), remote.length())
             }
+            // 中身が同じなら写し直さない（file:// 側と同じ。時刻だけの違いで
+            // 書き換えると、同期の判定が「変わった」に倒れ続けるため）
+            if (remote != null && localBytes != null && remoteBytes != null && localBytes.contentEquals(remoteBytes)) {
+                val t = remote.lastModified()
+                if (local.lastModified() != t) local.setLastModified(t)
+                SyncState.noteLocalReplaced(context, SyncState.FOLDER_SAVES, local.name, t)
+                return false
+            }
             when (launchAction(localBytes, remoteBytes, local.lastModified(), remote?.lastModified() ?: 0L)) {
                 LaunchAction.ADOPT -> {
                     remote ?: return false
@@ -210,17 +230,18 @@ object FolderSave {
 
     /**
      * 終了時：今のセーブを、その場所のセーブファイルへ検証付きで書き戻す。どれかへ書けたら true。
-     * 同期エンジン・SaveSync と同じ鍵（SyncLock）で直列化する。
+     * 端末側の鍵（SyncLock.localLock）で直列化する（起動時の突き合わせと
+     * 同時に走らないように。同期の実行全体を包む鍵は取らない）。
      * 起動時の指紋と今のその場所のファイルが違う（遊んでいる間に他の
      * エミュレーターが変えた）ときは、書き戻す前に今の中身をバックアップへ
      * 残す（どちらの進行も黙って消さない）。
      */
     fun writeBack(context: Context, entry: RomStore.RomEntry, data: ByteArray?): Boolean {
-        SyncLock.lock.lock()
+        SyncLock.localLock.lock()
         try {
             return writeBackLocked(context, entry, data)
         } finally {
-            SyncLock.lock.unlock()
+            SyncLock.localLock.unlock()
         }
     }
 
@@ -242,9 +263,16 @@ object FolderSave {
                 runCatching { current.readBytes() }.getOrNull()?.let { backupRealSave(context, store, entry, it) }
             }
             var any = false
+            // 中身が今のデータと同じファイルは書き直さない（書き直すたびに
+            // 更新時刻だけが進み、次の起動の突き合わせと同期の判定が
+            // 「変わった」に倒れ続けるため。SAF 側の分岐と同じ扱い）
+            fun writeIfChanged(f: File): Boolean {
+                val same = f.isFile && runCatching { f.readBytes().contentEquals(data) }.getOrDefault(false)
+                return if (same) true else writeVerifiedFile(f, data)
+            }
             // .sav は基本の置き場所（無ければ作る。ただし .srm だけがあるときはそちらだけに合わせる）
-            if (sav.exists() || !srm.exists()) { if (writeVerifiedFile(sav, data)) any = true }
-            if (srm.exists()) { if (writeVerifiedFile(srm, data)) any = true }
+            if (sav.exists() || !srm.exists()) { if (writeIfChanged(sav)) any = true }
+            if (srm.exists()) { if (writeIfChanged(srm)) any = true }
             if (any) {
                 val written = listOf(sav, srm).filter { it.isFile && it.length() > 0 }.maxByOrNull { it.lastModified() }
                 if (written != null) {

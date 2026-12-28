@@ -1187,7 +1187,7 @@ object CloudSync {
                             ok = r && ok
                             return@runCatching
                         }
-                        val r = download(context, api, folderName, rf, File(localDir, name))
+                        val r = download(context, api, folderName, rf, File(localDir, name), expectedLocalModified = 0L)
                         if (r) {
                             SyncState.setAgreed(context, SyncState.BACKEND_CLOUD, folderName, name, rf.modified)
                             SyncState.clearDiverged(context, SyncState.BACKEND_CLOUD, folderName, name)
@@ -1211,7 +1211,7 @@ object CloudSync {
                         if (SyncExtra.isProtectedFile(context, folderName, name)) {
                             SyncLog.record(context, SyncState.BACKEND_CLOUD, SyncLog.KIND_PROTECT, folderName, name, true)
                         } else {
-                            val r = download(context, api, folderName, rf, lf)
+                            val r = download(context, api, folderName, rf, lf, expectedLocalModified = lf.lastModified())
                             if (r) {
                                 SyncState.setAgreed(context, SyncState.BACKEND_CLOUD, folderName, name, rf.modified)
                                 noteDevice(context, folderName, name, rf.device)
@@ -1233,7 +1233,7 @@ object CloudSync {
                             SyncLog.record(context, SyncState.BACKEND_CLOUD, SyncLog.KIND_PROTECT, folderName, name, true)
                             return@runCatching
                         }
-                        val r = download(context, api, folderName, rf, lf)
+                        val r = download(context, api, folderName, rf, lf, expectedLocalModified = lf.lastModified())
                         if (r) {
                             SyncState.setAgreed(context, SyncState.BACKEND_CLOUD, folderName, name, rf.modified)
                             noteDevice(context, folderName, name, rf.device)
@@ -1314,10 +1314,26 @@ object CloudSync {
      * 分かれた合意（項目35）も消す。古い版の整理（項目33）も従来どおり行う。
      */
     private fun uploadAligned(context: Context, api: DriveApi, folderId: String, folderName: String, name: String, lf: File, rf: DriveApi.Remote): Boolean {
+        // 時刻だけが動いたファイル（中身は合意した版と同一で、同期先も合意から
+        // 動いていない）は送り直さない。端末側の時刻を同期先へそろえて合意を
+        // 更新し、落ち着かせる（2026-12-28：同じ中身を起動のたびに上げ直し、
+        // 同期が終わっていない判定が消えなかった問題への対策）
+        val agreedT = SyncState.agreed(context, SyncState.BACKEND_CLOUD, folderName, name)
+        if (agreedT != null && kotlin.math.abs(rf.modified - agreedT) <= TOLERANCE_MS &&
+            SyncState.diverged(context, SyncState.BACKEND_CLOUD, folderName, name) == null &&
+            SyncState.agreedContentMatches(context, SyncState.BACKEND_CLOUD, folderName, name, lf)
+        ) {
+            runCatching { lf.setLastModified(rf.modified) }
+            SyncState.setAgreed(context, SyncState.BACKEND_CLOUD, folderName, name, rf.modified)
+            noteDevice(context, folderName, name, rf.device)
+            SyncState.removeConflict(context, SyncState.BACKEND_CLOUD, folderName, name)
+            SyncState.clearDiverged(context, SyncState.BACKEND_CLOUD, folderName, name)
+            return true
+        }
         // 合意時刻は送信前に読んだ時刻を使う（送信後に読み直すと、送信中に
         // 変わった分まで合意済みになり、変化が検出されなくなるため）
         val sentModified = lf.lastModified()
-        val r = uploadOne(context, api, folderId, rf.id, folderName, lf)
+        val r = uploadOne(context, api, folderId, rf.id, folderName, lf, fpName = name)
         if (r) {
             SyncState.setAgreed(context, SyncState.BACKEND_CLOUD, folderName, name, sentModified)
             noteDevice(context, folderName, name, deviceName(context))
@@ -1615,7 +1631,7 @@ object CloudSync {
                             return@runCatching
                         }
                         val target = SyncExtra.pluginLocalTarget(context, name) ?: return@runCatching
-                        val r = download(context, api, folderName, rf, target)
+                        val r = download(context, api, folderName, rf, target, expectedLocalModified = 0L, fpName = name)
                         if (r) {
                             SyncState.setAgreed(context, SyncState.BACKEND_CLOUD, folderName, name, rf.modified)
                             SyncState.clearDiverged(context, SyncState.BACKEND_CLOUD, folderName, name)
@@ -1632,7 +1648,7 @@ object CloudSync {
                         ok = r && ok
                     }
                     div != null && kotlin.math.abs(rf.modified - div.second) > TOLERANCE_MS && kotlin.math.abs(lf.lastModified() - div.first) <= TOLERANCE_MS -> {
-                        val r = download(context, api, folderName, rf, lf)
+                        val r = download(context, api, folderName, rf, lf, expectedLocalModified = lf.lastModified(), fpName = name)
                         if (r) {
                             SyncState.setAgreed(context, SyncState.BACKEND_CLOUD, folderName, name, rf.modified)
                             noteDevice(context, folderName, name, rf.device)
@@ -1647,7 +1663,7 @@ object CloudSync {
                         if (!handlePluginConflict(context, api, folderId, folderName, name, lf, rf, remote)) ok = false
                     }
                     rf.modified > lf.lastModified() + TOLERANCE_MS -> {
-                        val r = download(context, api, folderName, rf, lf)
+                        val r = download(context, api, folderName, rf, lf, expectedLocalModified = lf.lastModified(), fpName = name)
                         if (r) {
                             SyncState.setAgreed(context, SyncState.BACKEND_CLOUD, folderName, name, rf.modified)
                             noteDevice(context, folderName, name, rf.device)
@@ -1857,8 +1873,12 @@ object CloudSync {
         return out
     }
 
-    /** ドライブから受ける（結果は同期の記録へ残す。項目13） */
-    private fun download(context: Context, api: DriveApi, folderName: String, rf: DriveApi.Remote, target: File, forcePlugin: Boolean = false): Boolean {
+    /** ドライブから受ける（結果は同期の記録へ残す。項目13）。
+     * [expectedLocalModified] は、受け取りを判断した時点の端末側ファイルの
+     * 更新時刻（無ければ 0）。転送の後に端末側が変わっていたら上書きしない
+     * （起動時の取り込み等が置いた版を、古い判断で戻さないため）。
+     * -1 は「確かめない」（復元・競合解決など、意図して上書きする経路） */
+    private fun download(context: Context, api: DriveApi, folderName: String, rf: DriveApi.Remote, target: File, forcePlugin: Boolean = false, expectedLocalModified: Long = -1L, fpName: String = target.name): Boolean {
         // 進捗の件数は、呼び出し側の分類ループが「処理したファイル」として数える
         // プラグインは、受けてから検証・定義比べを行い、採用しないものは戻す
         val isPlugin = folderName == SyncExtra.FOLDER_PLUGINS && !forcePlugin
@@ -1872,36 +1892,49 @@ object CloudSync {
         val prevSettingsBytes = if (isSettingsXml && target.isFile) {
             runCatching { target.readBytes() }.getOrNull()
         } else null
-        var r = downloadInner(api, folderName, rf, target)
+        var r = downloadInner(api, folderName, rf, target, expectedLocalModified)
         // 失敗の理由（downloadInner が段階ごとに残す。取れなければ段階名で残す）
         val failReason = if (r) "" else lastTransferReason.ifEmpty {
             SyncLog.encodeReason(SyncLog.REASON_ERROR, "download")
         }
         lastTransferReason = ""
-        if (r && isPlugin) {
-            when (SyncExtra.judgePluginDownload(context, target, localFp, conflictPolicy(context) == SyncMeta.ConflictPolicy.NEWER)) {
-                SyncExtra.PluginAccept.ACCEPT -> {}
-                SyncExtra.PluginAccept.REJECT -> {
-                    SyncExtra.rollbackPluginDownload(target, localMtime)
-                    r = false
+        if (r) {
+            // 受けた後の端末側ファイルの書き換え（プラグインの採否の戻し・
+            // 設定の統合）は、端末側の鍵の中で行う（起動時の取り込み等と
+            // 同時に走らないように）
+            r = SyncLock.withLocalLock {
+                var ok = true
+                if (isPlugin) {
+                    when (SyncExtra.judgePluginDownload(context, target, localFp, conflictPolicy(context) == SyncMeta.ConflictPolicy.NEWER)) {
+                        SyncExtra.PluginAccept.ACCEPT -> {}
+                        SyncExtra.PluginAccept.REJECT -> {
+                            SyncExtra.rollbackPluginDownload(target, localMtime)
+                            ok = false
+                        }
+                        SyncExtra.PluginAccept.CONFLICT -> {
+                            SyncExtra.rollbackPluginDownload(target, localMtime)
+                            val key = target.parentFile?.name ?: ""
+                            SyncState.addConflict(context, SyncState.Conflict(
+                                SyncState.BACKEND_CLOUD, folderName, SyncExtra.pluginSyncName(key, target.name),
+                                localMtime, rf.modified, rf.id, rf.size, rf.device, target.length()))
+                            ok = false
+                        }
+                    }
                 }
-                SyncExtra.PluginAccept.CONFLICT -> {
-                    SyncExtra.rollbackPluginDownload(target, localMtime)
-                    val key = target.parentFile?.name ?: ""
-                    SyncState.addConflict(context, SyncState.Conflict(
-                        SyncState.BACKEND_CLOUD, folderName, SyncExtra.pluginSyncName(key, target.name),
-                        localMtime, rf.modified, rf.id, rf.size, rf.device, target.length()))
-                    r = false
+                if (ok && isSettingsXml) {
+                    // 端末固有キーを端末側の値へ戻し、時刻は同期先に合わせ直す
+                    // （統合で書き換えると端末側の現在時刻になってしまうため）
+                    SyncState.mergeSettingsDownload(target, prevSettingsBytes)
+                    target.setLastModified(rf.modified)
                 }
+                ok
             }
         }
-        if (r && isSettingsXml) {
-            // 端末固有キーを端末側の値へ戻し、時刻は同期先に合わせ直す
-            // （統合で書き換えると端末側の現在時刻になってしまうため）
-            SyncState.mergeSettingsDownload(target, prevSettingsBytes)
-            target.setLastModified(rf.modified)
+        if (r) {
+            runDownCount++
+            // 合意した内容の指紋を、受けた版の端末側ファイルで残す
+            SyncState.noteAgreedContent(context, SyncState.BACKEND_CLOUD, folderName, fpName, target)
         }
-        if (r) runDownCount++
         SyncLog.record(context, SyncState.BACKEND_CLOUD, SyncLog.KIND_DOWN, folderName, target.name, r, "", failReason)
         return r
     }
@@ -1915,7 +1948,7 @@ object CloudSync {
      * 合わない受け取りは端末側へ書き込まない。圧縮済みで届いたステート（項目17）は、
      * 元の形へ戻してから置く。
      */
-    private fun downloadInner(api: DriveApi, folderName: String, rf: DriveApi.Remote, target: File): Boolean {
+    private fun downloadInner(api: DriveApi, folderName: String, rf: DriveApi.Remote, target: File, expectedLocalModified: Long = -1L): Boolean {
         // 端末側の空き確認（F-458）：受け先の保存領域に収まらない分は、
         // 書き始める前に失敗にする（途中で欠けたファイルを作らないため）
         if (rf.size > 0) {
@@ -1957,39 +1990,54 @@ object CloudSync {
             tmp.delete()
             incoming = plain
         }
-        // 初期化形のセーブは、実データのある端末側を押しつぶさない
-        // （他端末で初期化された版が時刻で勝っても、進行のある版を守る）
-        if (folderName == SyncState.FOLDER_SAVES && target.exists() &&
-            (target.name.endsWith(".sav") || target.name.endsWith(".srm")) &&
-            runCatching { SaveConvert.looksEmpty(incoming.readBytes()) }.getOrDefault(false) &&
-            runCatching { target.length() > 0 && !SaveConvert.looksEmpty(target.readBytes()) }.getOrDefault(false)
-        ) { incoming.delete(); return false }
-        // 予備（.beforesync）が作れない場合は受け取りを進めない（予備なしで
-        // 端末側の唯一の写しを上書きしないため。F-255）
-        if (target.exists() && !runCatching { target.copyTo(File(target.parentFile, target.name + ".beforesync"), overwrite = true); true }.getOrDefault(false)) {
-            lastTransferReason = SyncLog.encodeReason(SyncLog.REASON_ERROR, "backup")
-            incoming.delete(); return false
+        // ここから先は端末側ファイルへの反映だけなので、端末側の鍵
+        // （SyncLock.localLock）の中で行う。転送（一時ファイルへの受け取りと
+        // 照合）は鍵の外で済んでいる。判断した時点から端末側ファイルが
+        // 変わっていたら上書きしない（起動時の取り込み等が置いた版を、
+        // 古い判断で戻さないため）
+        return SyncLock.withLocalLock {
+            if (expectedLocalModified >= 0L) {
+                val cur = if (target.exists()) target.lastModified() else 0L
+                if (cur != expectedLocalModified) {
+                    lastTransferReason = SyncLog.encodeReason(SyncLog.REASON_ERROR, "changed")
+                    incoming.delete()
+                    return@withLocalLock false
+                }
+            }
+            // 初期化形のセーブは、実データのある端末側を押しつぶさない
+            // （他端末で初期化された版が時刻で勝っても、進行のある版を守る）
+            if (folderName == SyncState.FOLDER_SAVES && target.exists() &&
+                (target.name.endsWith(".sav") || target.name.endsWith(".srm")) &&
+                runCatching { SaveConvert.looksEmpty(incoming.readBytes()) }.getOrDefault(false) &&
+                runCatching { target.length() > 0 && !SaveConvert.looksEmpty(target.readBytes()) }.getOrDefault(false)
+            ) { incoming.delete(); return@withLocalLock false }
+            // 予備（.beforesync）が作れない場合は受け取りを進めない（予備なしで
+            // 端末側の唯一の写しを上書きしないため。F-255）
+            if (target.exists() && !runCatching { target.copyTo(File(target.parentFile, target.name + ".beforesync"), overwrite = true); true }.getOrDefault(false)) {
+                lastTransferReason = SyncLog.encodeReason(SyncLog.REASON_ERROR, "backup")
+                incoming.delete(); return@withLocalLock false
+            }
+            // 先に消してから付け替えると、その間に止まったとき受け先が無くなる。
+            // 付け替えは上書きでそのまま行い、できないときだけ写しに切り替える（SaveEditCore.writeAtomic と同じ流儀）
+            val moved = runCatching {
+                if (incoming.renameTo(target)) true
+                else { incoming.copyTo(target, overwrite = true); incoming.delete(); true }
+            }.getOrDefault(false)
+            if (!moved) {
+                lastTransferReason = SyncLog.encodeReason(SyncLog.REASON_ERROR, "place")
+                incoming.delete(); return@withLocalLock false
+            }
+            target.setLastModified(rf.modified)
+            // 時刻を合わせられなかった場合は成功として返さない：合意時刻が
+            // 実物の時刻と違うまま記録されると、次回に誤った新旧で判断される
+            // （F-009）。中身は既に同期先の版になっているため、次回は時刻の
+            // 違いで再判定される
+            if (kotlin.math.abs(target.lastModified() - rf.modified) > TOLERANCE_MS) {
+                lastTransferReason = SyncLog.encodeReason(SyncLog.REASON_ERROR, "settime")
+                return@withLocalLock false
+            }
+            true
         }
-        // 先に消してから付け替えると、その間に止まったとき受け先が無くなる。
-        // 付け替えは上書きでそのまま行い、できないときだけ写しに切り替える（SaveEditCore.writeAtomic と同じ流儀）
-        val moved = runCatching {
-            if (incoming.renameTo(target)) true
-            else { incoming.copyTo(target, overwrite = true); incoming.delete(); true }
-        }.getOrDefault(false)
-        if (!moved) {
-            lastTransferReason = SyncLog.encodeReason(SyncLog.REASON_ERROR, "place")
-            incoming.delete(); return false
-        }
-        target.setLastModified(rf.modified)
-        // 時刻を合わせられなかった場合は成功として返さない：合意時刻が
-        // 実物の時刻と違うまま記録されると、次回に誤った新旧で判断される
-        // （F-009）。中身は既に同期先の版になっているため、次回は時刻の
-        // 違いで再判定される
-        if (kotlin.math.abs(target.lastModified() - rf.modified) > TOLERANCE_MS) {
-            lastTransferReason = SyncLog.encodeReason(SyncLog.REASON_ERROR, "settime")
-            return false
-        }
-        return true
     }
 
     /**
@@ -1997,13 +2045,35 @@ object CloudSync {
      * 結果を同期の記録へ残す。サイドカーの送信（項目8）は対象外で、呼び出し側が
      * 従来どおり api.upload を直接使う。
      */
-    private fun uploadOne(context: Context, api: DriveApi, folderId: String, existingId: String?, folderName: String, lf: File): Boolean {
+    private fun uploadOne(context: Context, api: DriveApi, folderId: String, existingId: String?, folderName: String, lf: File, fpName: String = lf.name): Boolean {
+        // 送る中身は、端末側の鍵（SyncLock.localLock）の中で写しを取ってから
+        // 送る。転送の最中に端末側ファイルが差し替わっても、途中で切れた
+        // 中身や別の中身を送らないため（転送そのものは鍵の外で行う）。
+        // 写しは同じ名前・同じ更新時刻でキャッシュ側に作る（ドライブ側の
+        // 名前・時刻と、続きから送る方式の控えの鍵は、ファイルの名前と
+        // 大きさと時刻で決まるため）
+        val snap = SyncLock.withLocalLock {
+            runCatching {
+                val dir = File(context.cacheDir, "syncsnap/cloud").apply { mkdirs() }
+                val s = File(dir, lf.name)
+                lf.copyTo(s, overwrite = true)
+                s.setLastModified(lf.lastModified())
+                s
+            }.getOrNull()
+        }
+        val src = snap ?: lf
         val packed = if (folderName == SyncState.FOLDER_STATES && StateZip.isStateName(lf.name)) {
-            StateZip.packToTemp(context, lf)
+            StateZip.packToTemp(context, src)
         } else null
-        val r = api.upload(folderId, existingId, packed ?: lf, folderName)
+        val r = api.upload(folderId, existingId, packed ?: src, folderName)
         packed?.delete()
-        if (r) runUpCount++
+        if (r) {
+            runUpCount++
+            // 合意した内容の指紋は、実際に送った版（写し）の中身で残す。
+            // ステートは圧縮形で送るため、指紋は圧縮前の端末側の形で取る
+            if (snap != null) SyncState.noteAgreedContent(context, SyncState.BACKEND_CLOUD, folderName, fpName, snap)
+        }
+        snap?.delete()
         // 更新の送信でも版の整理を行う（整理を呼ぶ経路をそろえる。F-132）。
         // 既に整理を呼ぶ経路（uploadAligned・解決・手動の上げ）から呼ばれた
         // 場合は、2 回目の整理は何も消さずに終わる
@@ -2301,15 +2371,18 @@ object CloudSync {
             tmp.delete()
             incoming = plain
         }
-        if (target.exists()) runCatching { target.copyTo(File(dir, name + ".beforesync"), overwrite = true) }
-        val moved = runCatching {
-            if (incoming.renameTo(target)) true
-            else { incoming.copyTo(target, overwrite = true); incoming.delete(); true }
-        }.getOrDefault(false)
-        if (!moved) { incoming.delete(); return false }
-        target.setLastModified(maxOf(System.currentTimeMillis(), rf.modified + TOLERANCE_MS + 1000L))
-        SyncState.removeConflict(context, SyncState.BACKEND_CLOUD, folder, name)
-        return true
+        // 端末側への反映だけ端末側の鍵の中で行う（版の取得は鍵の外で済んでいる）
+        return SyncLock.withLocalLock {
+            if (target.exists()) runCatching { target.copyTo(File(dir, name + ".beforesync"), overwrite = true) }
+            val moved = runCatching {
+                if (incoming.renameTo(target)) true
+                else { incoming.copyTo(target, overwrite = true); incoming.delete(); true }
+            }.getOrDefault(false)
+            if (!moved) { incoming.delete(); return@withLocalLock false }
+            target.setLastModified(maxOf(System.currentTimeMillis(), rf.modified + TOLERANCE_MS + 1000L))
+            SyncState.removeConflict(context, SyncState.BACKEND_CLOUD, folder, name)
+            true
+        }
     }
 
     // ---- 初回の復元（項目11） ----
@@ -2664,7 +2737,7 @@ object CloudSync {
                     }
                     // 端末側のほうが新しいファイルは、下げで押しつぶさない
                     if (target.isFile && target.lastModified() > rf.modified + TOLERANCE_MS) continue
-                    val r = download(context, api, folder, rf, target)
+                    val r = download(context, api, folder, rf, target, expectedLocalModified = if (target.isFile) target.lastModified() else 0L)
                     if (r) {
                         count++
                         SyncState.setAgreed(context, SyncState.BACKEND_CLOUD, folder, name, rf.modified)

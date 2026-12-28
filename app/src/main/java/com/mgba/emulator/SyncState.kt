@@ -213,6 +213,53 @@ object SyncState {
         if (!m.has(id(folder, name))) return
         m.remove(id(folder, name))
         writeObject(context, "agreed_$backend", m)
+        clearAgreedContent(context, backend, folder, name)
+    }
+
+    // ---- 1b. 合意した内容の指紋 ----
+    //
+    // 合意時刻だけでは「時刻だけが動いた書き換え」（中身は同じなのに更新時刻が
+    // 新しくなる）と「中身の変化」を見分けられず、同期が終わったはずのファイルが
+    // 次の起動判定で未完了に倒れ続け、同じ中身を上げ直し続けることがあった
+    // （2026-12-28 の実機記録：フォルダのゲームで起動のたびに同じセーブと
+    // 設定を上げ直し、警告が消えなかった）。合意した版の内容の指紋
+    // （"大きさ:MD5"）を合意時刻と並べて持ち、判定では「時刻が合うか、
+    // 内容が合意した版と同一か」のどちらかで同期済みとする。
+
+    private fun agreedContentMap(context: Context, backend: String): JSONObject =
+        readObject(context, "agreedfp_$backend")
+
+    /** 分類と名前から端末側の実ファイルを引く（合意の指紋の記録・照合用） */
+    private fun localFileFor(context: Context, folder: String, name: String): File = when (folder) {
+        FOLDER_SETTINGS -> File(File(context.applicationInfo.dataDir, "shared_prefs"), name)
+        else -> File(UserData.dir(context, folder), name)
+    }
+
+    /** 合意した版の内容の指紋を残す（転送が済んだ端末側ファイルについて呼ぶ） */
+    @Synchronized
+    fun noteAgreedContent(context: Context, backend: String, folder: String, name: String, file: File) {
+        val fp = fileFingerprint(file) ?: return
+        val m = agreedContentMap(context, backend)
+        if (m.optString(id(folder, name), null) == fp) return
+        m.put(id(folder, name), fp)
+        writeObject(context, "agreedfp_$backend", m)
+    }
+
+    /** 端末側ファイルの中身が、合意した版と同一か（指紋の記録が無ければ false） */
+    @Synchronized
+    fun agreedContentMatches(context: Context, backend: String, folder: String, name: String, file: File): Boolean {
+        val stored = agreedContentMap(context, backend).optString(id(folder, name), null) ?: return false
+        val fp = fileFingerprint(file) ?: return false
+        return stored == fp
+    }
+
+    /** 合意した内容の指紋を消す（合意時刻を消すときに合わせる） */
+    @Synchronized
+    fun clearAgreedContent(context: Context, backend: String, folder: String, name: String) {
+        val m = agreedContentMap(context, backend)
+        if (!m.has(id(folder, name))) return
+        m.remove(id(folder, name))
+        writeObject(context, "agreedfp_$backend", m)
     }
 
     /**
@@ -347,6 +394,19 @@ object SyncState {
         if (keys.isNotEmpty()) {
             for (k in keys) m.remove(k)
             writeObject(context, "agreed_$backend", m)
+        }
+        run {
+            val fm = agreedContentMap(context, backend)
+            val fkeys = ArrayList<String>()
+            val fit = fm.keys()
+            while (fit.hasNext()) {
+                val k = fit.next()
+                if (k.startsWith("$folder/")) fkeys += k
+            }
+            if (fkeys.isNotEmpty()) {
+                for (k in fkeys) fm.remove(k)
+                writeObject(context, "agreedfp_$backend", fm)
+            }
         }
         val arr = conflictsArray(context, backend)
         val kept = JSONArray()
@@ -601,11 +661,15 @@ object SyncState {
      */
     fun noteLocalReplaced(context: Context, folder: String, name: String, localTime: Long) {
         val backends = (ALL_BACKENDS + FolderSync.destinationBackends(context)).distinct()
+        // 置き換わった端末側ファイルの中身も、合意した内容として控える
+        // （時刻だけを合わせると、同期先の版との時刻比べで上げ直しが起きるため）
+        val localFile = localFileFor(context, folder, name).takeIf { it.isFile }
         for (backend in backends) {
             // 未解決の競合があるファイルは、記録を触らない（取り込んだ版と
             // 競合相手の版の決着は、競合の解決に委ねる）
             if (hasConflict(context, backend, folder, name)) continue
             setAgreed(context, backend, folder, name, localTime)
+            if (localFile != null) noteAgreedContent(context, backend, folder, name, localFile)
             clearDiverged(context, backend, folder, name)
         }
     }
@@ -927,9 +991,17 @@ object SyncState {
                 continue
             }
             val a = agreed(context, backend, folder, f.name)
-            if (a == null) { allSynced = false } else {
+            if (a == null) {
+                // 合意時刻が無くても、内容が合意した版と同一なら同期済み
+                // （時刻の記録が無い経路で取り込まれた版を、未同期と誤らないため）
+                if (agreedContentMatches(context, backend, folder, f.name, f)) anyRecord = true else allSynced = false
+            } else {
                 anyRecord = true
-                if (abs(f.lastModified() - a) > TOLERANCE_MS) allSynced = false
+                // 時刻が合意から動いていても、中身が合意した版と同一なら
+                // 同期済み（時刻だけが動いた書き換えを未完了と誤らないため）
+                if (abs(f.lastModified() - a) > TOLERANCE_MS &&
+                    !agreedContentMatches(context, backend, folder, f.name, f)
+                ) allSynced = false
             }
         }
         if (!anyRecord) return GameSync.NONE

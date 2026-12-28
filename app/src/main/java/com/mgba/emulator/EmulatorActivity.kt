@@ -2015,6 +2015,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     // ---- 下画面コンパニオン（GBA DS 型マップ / GBADuo 型パック） ----
     /** コンパニオンの準備をしたゲームの saveKey（同じゲームでは準備し直さない） */
     private var companionStartedFor: String? = null
+    /** 出せる画面が無くて準備を見送ったときに、画面の変化で準備し直す受け口（張っている間だけ非 null） */
+    private var companionDisplayRetry: android.hardware.display.DisplayManager.DisplayListener? = null
     private var companionPack: CompanionPack? = null
     private var companionPackViewInstance: CompanionPackView? = null
     private var companionDaisy: CompanionDaisy? = null
@@ -2121,7 +2123,15 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         // パネルを出す設定でも、出せる画面が無い構成（外部画面にゲームを映していて、
         // 本体に 2 つ目の画面が無い等）では表示先が無いので、同じく準備しない
         // （一度も出ていないパネルは onDisplayGone も発火しないため、止める経路が無い）
-        if (!panelDisplayAvailable()) return
+        if (!panelDisplayAvailable()) {
+            // 準備しない判断は変えないが、画面の変化で準備し直す受け口だけは残す。
+            // 一度も出ていないパネルは、後から出せるようになっても onDisplayBack が
+            // 発火しない（画面が消えた状態を経ていないため）ので、この受け口が無いと
+            // 準備が二度と始まらないままになる
+            armCompanionDisplayRetry()
+            return
+        }
+        disarmCompanionDisplayRetry()
         val key = GameConfig.gamePrefsName(store, name)
         // 設定画面で選択・取得・取り込みが変わっていたら、同じゲームでも準備し直す
         val fingerprint = companionFingerprintFor(key)
@@ -2249,7 +2259,44 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
     }
 
+    /**
+     * 出せる画面が無くて準備を見送ったときに、画面が変わったら準備し直す受け口を張る。
+     * 既に張ってあれば張り直さない。登録できなかったときは従来どおり
+     * 次の onResume の準備し直しに任せる
+     */
+    private fun armCompanionDisplayRetry() {
+        if (companionDisplayRetry != null) return
+        val dm = getSystemService(android.hardware.display.DisplayManager::class.java) ?: return
+        val listener = object : android.hardware.display.DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = retryCompanionStart()
+            override fun onDisplayRemoved(displayId: Int) = retryCompanionStart()
+            override fun onDisplayChanged(displayId: Int) = retryCompanionStart()
+        }
+        if (runCatching { dm.registerDisplayListener(listener, companionHandler) }.isSuccess) {
+            companionDisplayRetry = listener
+        }
+    }
+
+    /** 画面の変化を受けて準備し直す。受け口は1回で外し、結果は準備し直し側の判定に任せる */
+    private fun retryCompanionStart() {
+        disarmCompanionDisplayRetry()
+        // ゲームが終わっていたら準備し直さない（companionStartFor の呼び出し元と
+        // 同じく、読み込み済みのときだけ進める）
+        if (!loaded) return
+        companionStartFor(rom, romName)
+    }
+
+    /** 準備し直しの受け口を外す（準備が進んだときと、止めるときに呼ぶ） */
+    private fun disarmCompanionDisplayRetry() {
+        val listener = companionDisplayRetry ?: return
+        companionDisplayRetry = null
+        val dm = getSystemService(android.hardware.display.DisplayManager::class.java) ?: return
+        runCatching { dm.unregisterDisplayListener(listener) }
+    }
+
     private fun companionStop() {
+        // 準備し直しの受け口も外す（止めた後に画面の変化で準備が始まらないように）
+        disarmCompanionDisplayRetry()
         companionStartedFor = null
         companionFingerprint = null
         // 読み込みの後始末：世代を進めて読み込み中・待ち行列の分を無効にし、待ち行列からも外す
