@@ -166,6 +166,7 @@ var _last_vp := Vector2.ZERO
 var _filter_gen := 0
 var _label_tex_cache := {}
 var _label_inflight := {}      # 読み込み中のラベル（キー -> {tid, holder}）。開始と完了を分けるための受け渡し
+var _label_io_lock := Mutex.new()  # ラベルのファイル読み取りの直列化（下の _label_read_image のコメント参照）
 var _last_sa := Rect2i()
 
 # 棚全体の縦位置（_fit_shelf_y が画面サイズに合わせて直す）
@@ -990,6 +991,58 @@ func _build_entry(entry: Dictionary):
 		"tint": tint,
 		"side_base": (0.62 if mesh_id in TRANSLUCENT or tint.a < 0.99 else 1.0)}
 
+# ラベル画像をファイルから読む。Image.load_from_file は使わない。
+# 2026-12-28 の異常終了対策：棚の起動直後、本体がラベルファイルを書き換えて
+# いる最中に Image.load_from_file で読むと、Godot の Android ファイル層で
+# 実体の無くなったファイルへの大きさ取得が例外になり、棚ごと落ちた。
+# ここでは (1) 読み取りを Mutex で直列化し、複数の裏スレッドの開く・閉じるが
+# 重ならないようにする、(2) 自分で開いた FileAccess を保持したまま大きさを
+# 取って読み切る、(3) 読めない・途中で消えた・差し替わった場合は null を返し
+# て「ラベル無し」に落とす（呼び出し側は名前入りの板になる）、の3点で守る。
+# 失敗時は少し置いて1回だけ読み直す（書き換えの最中だった場合に備える）。
+func _label_read_image(path: String) -> Image:
+	for attempt in 2:
+		_label_io_lock.lock()
+		var im := _label_read_image_once(path)
+		_label_io_lock.unlock()
+		if im != null:
+			return im
+		if attempt == 0:
+			OS.delay_msec(50)
+	return null
+
+# _label_read_image の1回分。呼び出し側で _label_io_lock を取っておくこと。
+func _label_read_image_once(path: String) -> Image:
+	if not FileAccess.file_exists(path):
+		return null
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return null
+	var len := f.get_length()
+	if len <= 0:
+		f.close()
+		return null
+	var bytes := f.get_buffer(len)
+	f.close()
+	# 読み切る前にファイルが縮んだ・差し替わった場合は壊れた絵になるので捨てる
+	if bytes.size() != len:
+		return null
+	var im := Image.new()
+	var err := ERR_FILE_UNRECOGNIZED
+	# 形式は中身の先頭で見分ける（本体が渡すラベルは全て PNG。念のため
+	# JPEG / WebP / BMP も従来の Image.load_from_file と同じ範囲で受ける）
+	if bytes.size() >= 3 and bytes[0] == 0xFF and bytes[1] == 0xD8 and bytes[2] == 0xFF:
+		err = im.load_jpg_from_buffer(bytes)
+	elif bytes.size() >= 12 and bytes[0] == 0x52 and bytes[1] == 0x49 and bytes[2] == 0x46 and bytes[3] == 0x46 and bytes[8] == 0x57 and bytes[9] == 0x45 and bytes[10] == 0x42 and bytes[11] == 0x50:
+		err = im.load_webp_from_buffer(bytes)
+	elif bytes.size() >= 2 and bytes[0] == 0x42 and bytes[1] == 0x4D:
+		err = im.load_bmp_from_buffer(bytes)
+	else:
+		err = im.load_png_from_buffer(bytes)
+	if err != OK or im.is_empty():
+		return null
+	return im
+
 # ラベルの読み込みを開始だけする（終わるのは待たない）。読み込みと縮小は
 # 裏のスレッドで進む。棚の組み直しが作る順の先の分まで先行して呼ぶことで、
 # 1 本ずつの待ちを重ねる。既に控えにある・開始済みのものは何もしない
@@ -1003,7 +1056,7 @@ func _label_load_start(entry: Dictionary) -> void:
 	# v1.13.1：画像の読み込みと縮小は裏のスレッドで（画面の流れの中でしていて、ラベルが届くたびに一瞬かくついていた）
 	var holder := {"img": null}
 	var tid := WorkerThreadPool.add_task(func():
-		var im := Image.load_from_file(path)
+		var im := _label_read_image(path)
 		if im != null and not im.is_empty():
 			# 大きすぎる画像は小さくしてから使う（メモリを使いすぎて落ちないように）
 			if im.get_width() > 1024 or im.get_height() > 1024:
