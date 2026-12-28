@@ -95,6 +95,16 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private val global by lazy { GameConfig.globalPrefs(this) }
 
     private var loaded = false
+    /** 大きな ROM の裏読み込み中に画面が閉じられた印。読み込み側が、終わった後に
+     * 自分でコアを片付けるかどうかを判断する（onDestroy は loaded=false のため通らない） */
+    @Volatile private var loadAborted = false
+    /** コアの後始末（unloadGame）を、読み込みスレッドと onDestroy の両方から二重に
+     * 行わないための取り合い。取れた側だけが片付ける */
+    private val coreUnloadLock = Any()
+    private var coreUnloadClaimed = false
+    private fun claimCoreUnload(): Boolean = synchronized(coreUnloadLock) {
+        if (coreUnloadClaimed) false else { coreUnloadClaimed = true; true }
+    }
     /** 開発版のコアで動いている画面か（EmulatorDevActivity） */
     open val runsDevCore: Boolean get() = false
     // 止まったときの自動の試し直し（第22弾）
@@ -247,6 +257,42 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         // 失敗しても遊びは止めない（知らせもしない）。次の間隔でまた試す
         val file = store.resumeStateFile(romName)
         if (runCatching { NativeLib.saveState(file.absolutePath) }.getOrDefault(false)) markStateVersion(file)
+    }
+    private var wbAccumMs = 0L    // 前回の書き戻しから数えた「動いている時間」
+    private var wbLastMs = 0L     // 前回 ticker で測った時刻（elapsedRealtime）。0 = まだ測っていない
+
+    /**
+     * ticker から毎回呼ばれる。間隔が来たら、フォルダ／共有フォルダへ書き戻す。
+     * 書き戻しは従来 onPause（と裏再生の終了時）だけで、アプリが落ちたり
+     * 強制終了されたりすると一切走らなかった。遊んでいる間に定期的に
+     * 書き戻しておくことで、異常終了でも失われる進行を間隔分までに抑える。
+     * 数えるのは「動いている時間」だけ（続き用ステートと同じ判定）。
+     * 書き戻し先の条件は onPause の書き戻しと同じ（最初のセーブのときだけ、
+     * 共有フォルダ設定かフォルダのゲームのどちらかがあるとき）。
+     */
+    private fun writeBackTick() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val last = wbLastMs
+        wbLastMs = now
+        if (last == 0L) return
+        if (!ptRunning() || linked || netMode >= 0 || hungNow) return
+        if (!store.isOriginalSaveSelected(romName)) return
+        if (SaveSync.folder(this) == null && folderGameEntry == null) return
+        val d = now - last
+        if (d in 1..5_000) wbAccumMs += d // ticker が止まっていた間の時間は数えない
+        if (wbAccumMs < WRITEBACK_INTERVAL_MS) return
+        wbAccumMs = 0
+        val app = applicationContext
+        val name = romName
+        val fe = folderGameEntry
+        // 書き戻し自体は裏の糸で行う（相手の応答待ちで画面を止めないため）
+        Thread {
+            val data = runCatching { NativeLib.getSaveData() }.getOrNull()
+            if (data != null) {
+                if (SaveSync.folder(app) != null) SaveSync.syncOut(app, name, data)
+                if (fe != null) FolderSave.writeBack(app, fe, data)
+            }
+        }.start()
     }
     private var touchKeys = 0
     /** 2 つ目の画面のタッチコントローラーが今押している鍵。メイン画面のタッチと同じ合流点（pushKeys）で混ぜる */
@@ -996,10 +1042,30 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         setGameState(loading = true, playing = false)
         // ネイティブ側の固定一覧は読み込みのたびに消えるため、メモリ検索の固定印の写しも空にする
         MemorySearchDialog.clearFrozen()
+        // この読み込みのコアの後始末は、まだ誰も取り合っていない状態から始める
+        synchronized(coreUnloadLock) { coreUnloadClaimed = false }
+        // 裏で読み込んでいる間に画面が閉じられていたら、コアは読み込まずに終わる
+        // （閉じた後に読み込んでも、降ろす者がいなくなるため）
+        if (largeLoad && loadAborted) return
         loaded = NativeLib.loadGame(romToLoad.absolutePath, store.saveFile(romName).absolutePath, patches, keys, vals)
         setGameState(loading = false, playing = loaded)
         if (largeLoad) {
-            runOnUiThread { if (!isFinishing && !isDestroyed) finishCreateAfterLoad(romToLoad, brokenBackup, true) }
+            if (loadAborted) {
+                // 読み込みの途中で画面が閉じられた：onDestroy は loaded=false のうちに
+                // 通り過ぎているため後始末を通らない。読み込み側で片付けてから終わる
+                if (claimCoreUnload()) NativeLib.unloadGame()
+                loaded = false
+                setGameState(loading = false, playing = false)
+                return
+            }
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) finishCreateAfterLoad(romToLoad, brokenBackup, true)
+                else if (loaded && claimCoreUnload()) {
+                    // 終了処理が先に通り過ぎていた場合の取りこぼし防止（片付けは取れた側だけ）
+                    NativeLib.unloadGame()
+                    loaded = false
+                }
+            }
         } else {
             finishCreateAfterLoad(romToLoad, brokenBackup, false)
         }
@@ -1009,6 +1075,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private fun finishCreateAfterLoad(romToLoad: File, brokenBackup: File?, largeLoad: Boolean) {
         hideLoadProgressUi()
         if (!loaded) {
+            // コアの読み込みより後で失敗した場合は、ネイティブ側にコアが残ることがある。
+            // loaded=false のため onDestroy の後始末は通らないので、閉じる前にここで片付ける
+            // （コアが残っていない失敗では、片付け側は何もしない作りになっている）
+            if (claimCoreUnload()) runCatching { NativeLib.unloadGame() }
             Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
             finish()
             return
@@ -1661,6 +1731,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     }
 
     override fun onDestroy() {
+        // 裏で読み込み中の場合は印を立てる（読み込み側が終わった後に自分で片付ける）
+        loadAborted = true
         handler.removeCallbacks(ptFlusher)
         stopReconnectTick() // 自動再接続のカウントダウンが残っていたら止める（画面と一緒に終わる）
         reconnectDialog = null
@@ -1690,7 +1762,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (cameraExecutorLazy.isInitialized()) runCatching { cameraExecutorLazy.value.shutdown() }
         stopControllers()
         if (isFinishing) stopRecording()
-        if (loaded && isFinishing) {
+        if (loaded && isFinishing && claimCoreUnload()) {
             if (!linked && !hungNow && config.bool("autoState", false)) {
                 if (NativeLib.saveState(store.stateFile(romName, 0).absolutePath)) markStateVersion(store.stateFile(romName, 0))
                 runCatching { saveThumb(0) }
@@ -1699,22 +1771,34 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             // ネイティブ側の固定一覧はコアを降ろすと消えるため、メモリ検索の固定印の写しも空にする
             MemorySearchDialog.clearFrozen()
             NativeLib.unloadGame() // ここで電池セーブが書き出される
-            // 裏で再生した回は onPause の書き戻し（PC共有フォルダ・フォルダの
-            // 実物）を通っていないので、電池セーブが写しへ出たここで書き戻す。
-            // 印はプロセス側（BgPlayService）で持つ：裏再生の間に画面が
-            // 作り直されても、終わる画面の実例が印を引き継げる
-            if (BgPlayService.writeBackPendingFor(romName)) {
-                BgPlayService.clearWriteBackPending(romName)
+            // 終了時の書き戻し：電池セーブが写しへ出たここで、フォルダ側・
+            // 共有フォルダ側へも書き戻す。従来は裏再生の回（印がある場合）
+            // だけで、通常終了では onPause のデーモンスレッド任せだった
+            // （プロセスが先に終わると、その回の進行が反映されない）。
+            // 裏再生の回は onPause の書き戻しを通っていないので、印
+            // （BgPlayService）があれば書き戻し先の設定が無くても対象にする。
+            // 遅い相手で onDestroy が止まり続けないよう、別の糸で走らせて
+            // 上限まで待つ。終わらなければ印を残し、次の画面の onDestroy が
+            // 引き継ぐ（印はプロセス側で持つ：裏再生の間に画面が作り直され
+            // ても、終わる画面の実例が引き継げる）
+            run {
                 val app = applicationContext
                 val name = romName
                 val fe = folderGameEntry
-                Thread {
-                    if (store.isOriginalSaveSelected(name)) {
-                        val data = runCatching { store.saveFile(name).readBytes() }.getOrNull()
-                        if (SaveSync.folder(app) != null) SaveSync.syncOut(app, name, data)
-                        if (fe != null) FolderSave.writeBack(app, fe, data)
+                val pending = BgPlayService.writeBackPendingFor(name)
+                if (pending) BgPlayService.clearWriteBackPending(name)
+                if (store.isOriginalSaveSelected(name) && (pending || SaveSync.folder(app) != null || fe != null)) {
+                    val data = runCatching { store.saveFile(name).readBytes() }.getOrNull()
+                    if (data != null) {
+                        val t = Thread {
+                            if (SaveSync.folder(app) != null) SaveSync.syncOut(app, name, data)
+                            if (fe != null) FolderSave.writeBack(app, fe, data)
+                        }
+                        t.start()
+                        runCatching { t.join(WRITEBACK_JOIN_MS) }
+                        if (t.isAlive) BgPlayService.noteWriteBackPending(name)
                     }
-                }.apply { isDaemon = true }.start()
+                }
             }
             // 自動同期はアプリ起動直後だけになったため、ゲーム終了時には走らせない
             // （手動の同期は今までどおり使える）
@@ -2071,16 +2155,20 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     }
 
     /**
-     * コンパニオンの入力（選択と、このゲーム用フォルダーの中身）の指紋。
+     * コンパニオンの入力（選択と、このゲーム用フォルダーの中身）と、ROM 本体の指紋。
      * 設定画面での選択は choice.txt を、取得（再ダウンロード）はフォルダーの中身を、
-     * 取り込みは imported の中身と帳簿を変えるので、いずれも指紋に表れる
+     * 取り込みは imported の中身と帳簿を変えるので、いずれも指紋に表れる。
+     * ROM 本体も含める：同名の ROM がアプリ外で差し替わった場合に、前の ROM の
+     * コンパニオンが新しい ROM へ残らないようにするため（フォルダーの中身だけでは
+     * ROM の差し替えが表れない）
      */
-    private fun companionFingerprintFor(key: String): String {
+    private fun companionFingerprintFor(key: String, romFile: java.io.File): String {
         val dir = CompanionFiles.romDir(this, key)
         val sb = StringBuilder(CompanionChoice.choice(this, key))
         dir.walkTopDown().filter { it.isFile }.sortedBy { it.absolutePath }.forEach { f ->
             sb.append('|').append(f.name).append(':').append(f.length()).append(':').append(f.lastModified())
         }
+        sb.append("|rom:").append(romFile.absolutePath).append(':').append(romFile.length()).append(':').append(romFile.lastModified())
         return sb.toString()
     }
 
@@ -2129,19 +2217,21 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
         disarmCompanionDisplayRetry()
         val key = GameConfig.gamePrefsName(store, name)
-        // 設定画面で選択・取得・取り込みが変わっていたら、同じゲームでも準備し直す
-        val fingerprint = companionFingerprintFor(key)
-        if (companionStartedFor == key && companionFingerprint == fingerprint) return
-        companionStop()
-        // 大きな ROM（32MB 超）ではコンパニオンを一切動かさない: 準備も監視も入力への関与もしない。
-        // 止める処理（companionStop）より後に置くのは、カートリッジ差し替えで大きな ROM へ
-        // 移ったとき、前のゲームのコンパニオンが動き続けないようにするため
+        // 大きな ROM（32MB 超）ではコンパニオンを一切動かさない。門番は指紋の近道より
+        // 前に置く：近道が先だと、同名 ROM が大きな ROM へ差し替わった場合に、止める
+        // 処理も照合も走らず、前のゲームのコンパニオンが残ってしまう。止める処理を
+        // 通すのは、カートリッジ差し替えで大きな ROM へ移ったときも同じ
         if (romFile.length() > CompanionFiles.BIG_ROM_SIZE) {
+            companionStop()
             // フィールドを直接 null にするだけでは表示側へ伝わらないので、
             // 閉じる経路（表示の付け替えまで行う）を通す
             panelScreen?.closeCompanion()
             return
         }
+        // 設定画面で選択・取得・取り込みが変わっていたら、同じゲームでも準備し直す
+        val fingerprint = companionFingerprintFor(key, romFile)
+        if (companionStartedFor == key && companionFingerprint == fingerprint) return
+        companionStop()
         // 前のゲームのコンパニオン表示が下画面に残らないよう、表示側へも付け替えを伝える。
         // closeCompanion は受け口経由で companionStop も呼ぶため、準備済みの印はこの後に立てる
         panelScreen?.closeCompanion()
@@ -2285,8 +2375,12 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     /** 準備し直しの受け口を外す（準備が進んだときと、止めるときに呼ぶ） */
     private fun disarmCompanionDisplayRetry() {
         val listener = companionDisplayRetry ?: return
-        companionDisplayRetry = null
+        // DisplayManager が取れないときは、フィールドを残したまま戻る。
+        // 登録済みの受け口が残っているのにフィールドだけ消すと、次に張るとき
+        // 二重登録になり、外したはずの旧い受け口が止めた後も準備し直しを
+        // 呼び続ける。フィールドが残っていれば、次に外す機会に外し直せる
         val dm = getSystemService(android.hardware.display.DisplayManager::class.java) ?: return
+        companionDisplayRetry = null
         runCatching { dm.unregisterDisplayListener(listener) }
     }
 
@@ -2323,6 +2417,13 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     /** パネル側のコンパニオン定期処理（約150msごと、コンパニオン表示中だけ呼ばれる） */
     private fun companionTick() {
+        // game.lua が使えなくなった知らせがあれば、記録と画面の両方へ出す
+        // （本体 update() 側の失敗と同じ作法。従来はネイティブ側の記録だけで、
+        // 利用者には理由なく効かなくなったように見えた）
+        runCatching { NativeLib.companionGameTakeError() }.getOrNull()?.let { why ->
+            runCatching { CrashLog.write(this, "companion", "game.lua stopped: reason=$why") }
+            Toast.makeText(this, getString(R.string.panel_companion_unavailable) + ": " + why, Toast.LENGTH_LONG).show()
+        }
         // input.confirm() の予約があれば、本体へ A を短く入れる（原本と同じ「確認」の仕組み）
         if (runCatching { NativeLib.companionPackTakeConfirm() }.getOrDefault(false)) {
             companionKeys = NativeLib.KEY_A
@@ -2440,12 +2541,14 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
      * 立てず activeDialog にも入らないため、門番が知らせを見ないと、知らせの前提
      * （止まったゲームへの対処）がパネルの操作（スロット読み込み・リセット等）で
      * 崩れたまま知らせだけが残ったり、パネルの確認が知らせの上に重なったりする。
+     * 「設定を残すか」の確認も同じ直接表示で、同じ理由で門番に含める（確認の前提である
+     * 止まっていたゲームへの対処が、裏のパネル操作で崩れないように）。
      * 物理コントローラーの dispatchKeyEvent が menuOpen で門番するのと同じ考え方で、
      * パネル側の受け口（panelAction・wirePanelPad・PanelLinks の実行口）は全部ここを通す。
      * 表示自体は残し、裏再生（bgPlay）の設計も変えない。変えるのはパネル操作の受け付けだけ
      */
     private fun panelInputBlocked(): Boolean =
-        menuOpen || !panelForeground || hangDialog?.isShowing == true
+        menuOpen || !panelForeground || hangDialog?.isShowing == true || retryKeepDialog?.isShowing == true
 
     private fun panelAction(a: KeyMap.Action, down: Boolean, first: Boolean) {
         if (panelInputBlocked()) {
@@ -2877,6 +2980,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 if (every(120, 60)) checkCpuHeadroom()
                 if (every(30, 10)) checkSleeping()
                 autoStateTick()
+                writeBackTick()
                 if (every(60, 40)) checkVolumeZero()
                 if (every(60, 15)) retryPendingBtNotices()
                 // パックの書き込み許可の合わせ直しはコンパニオン表示の定期処理だけに頼らない
@@ -4386,6 +4490,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     /** ゲームパッドのスティック・ハットスイッチ・アナログのトリガー */
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         lastInputEventMs = event.eventTime
+        // キー経路（dispatchKeyEvent）と同じ門番：メニュー表示中は割り当ての処理へ進まない。
+        // ここが無いと、アナログトリガーで届く L2（既定は早送りの入・切）・R2（押している間
+        // 早送り）がメニューの裏で効き、スティック方向もゲーム側へ届いてしまう
+        if (menuOpen) return super.dispatchGenericMotionEvent(event)
         if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE) {
             val x = event.getAxisValue(MotionEvent.AXIS_X) + event.getAxisValue(MotionEvent.AXIS_HAT_X)
             val y = event.getAxisValue(MotionEvent.AXIS_Y) + event.getAxisValue(MotionEvent.AXIS_HAT_Y)
@@ -5107,6 +5215,14 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         kirbyCentre.reset() // 差し替え＝新しいゲーム：セッション中心は取り直す
         kirbyPhone.reset()
         lastPhoneCounts = 0 to 0
+        // 止まった印も戻す：前のゲームで立ったままだと、差し替え先の正常なゲームでも
+        // 終了時・定期の自動ステート保存が止まったままになる
+        hungNow = false
+        // 実績も新しいゲームで作り直す：起動時は raState を見て作るが、差し替えでは
+        // 作り直しが無く、対象外から対象への差し替えで通知もメニュー項目も出なかった。
+        // ネイティブ側は差し替えで実績を読み直しているので、それに合わせる
+        cheevos?.close()
+        cheevos = if (NativeLib.raState() > 0) Cheevos(this) else null
         // メニューの選択位置の記録も消す：記録のキーにゲームの区別が無く、
         // 差し替え後のゲームでは項目の顔ぶれが違うため、残すと前のゲームで
         // 覚えた位置からメニューが始まってしまう
@@ -5125,6 +5241,46 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         showCompatWhy()
     }
 
+    /**
+     * ファイルの見出しが、その機種の ROM として最低限の形をしているか。
+     * ネイティブの差し替えが読み込みを試みるかどうかを Kotlin 側で見分けるために
+     * 使う（GBA は 0xB2 の固定値、GBは見出し範囲の検証値）。これを通らない
+     * ファイルでは、ネイティブ側は読み込みを始めず、前の ROM も残る
+     */
+    private fun romHeaderMatchesPlatform(file: java.io.File, gba: Boolean): Boolean = runCatching {
+        java.io.RandomAccessFile(file, "r").use { raf ->
+            if (gba) {
+                raf.length() > 0xB2 && run { raf.seek(0xB2L); raf.read() == 0x96 }
+            } else {
+                if (raf.length() < 0x150) return@use false
+                raf.seek(0x134L)
+                var chk = 0
+                for (i in 0x134..0x14C) chk = chk - raf.read() - 1
+                (chk and 0xFF) == raf.read()
+            }
+        }
+    }.getOrDefault(false)
+
+    /**
+     * 同期が終わっていないゲームへの差し替えは、ほかの起動経路
+     * （MainActivity の withSyncLaunchWarning）と同じ判定・同じ文言で、
+     * 差し替える前に知らせる。「遊ぶ」で [proceed] を呼び、止めた場合は
+     * 差し替えを行わない。知らせが要らないときはそのまま呼ぶ。
+     */
+    private fun withSyncLaunchWarning(romName: String, proceed: () -> Unit) {
+        val kind = SyncExtra.launchWarningKind(this, store, romName)
+        if (kind != null) {
+            val messageRes = if (kind == SyncState.GameSync.CONFLICT)
+                R.string.sync_launch_warn_conflict_message
+            else R.string.sync_launch_warn_message
+            showDialog(PadDialog(this)
+                .setTitle(R.string.sync_launch_warn_title)
+                .setMessage(getString(messageRes, store.displayTitle(romName)))
+                .setPositiveButton(R.string.sync_launch_warn_play) { _, _ -> proceed() }
+                .setNegativeButton(android.R.string.cancel, null))
+        } else proceed()
+    }
+
     /** 電源を入れたままカートリッジを差し替える（同じ機種のゲームから選ぶ） */
     private fun chooseCartridge(fromKey: Boolean) {
         val gba = NativeLib.getPlatform() == 0
@@ -5135,68 +5291,103 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             Toast.makeText(this, R.string.swap_failed, Toast.LENGTH_LONG).show()
             return
         }
+        // 差し替えの本体（候補が決まった後の用意と差し替え）。クリック処理からは、
+        // ほかの起動経路と同じ同期の起動警告を通してから呼ばれる
+        fun startSwap(entry: RomStore.RomEntry) {
+            Thread {
+                val f = store.prepareForLaunchVerified(entry)
+                // 差し替え先のセーブの取り込みは、起動時（loadGameAndFinish）と
+                // 同じ順序・同じ条件で通す：フォルダのゲームはその場所のセーブを
+                // 先に読み込み、PC 共有フォルダのほうが新しければ取り込み、
+                // ほかのエミュレーターのセーブの自動取り込みと、プロファイル
+                // 切り替えの帳簿合わせも、セーブを読む前に済ませる。
+                // これが無いと、共有側の新しいセーブを取り込まずに遊び始め、
+                // 後の書き出しが共有側の進行を上書きしてしまう。
+                // （別のセーブを選択中のゲームでは、そのセーブだけを使うので触らない）
+                val origSel = f != null && store.isOriginalSaveSelected(entry.name)
+                var swappedSyncIn = false
+                var swappedImport: String? = null
+                if (f != null && origSel) {
+                    if (entry.uri != null) FolderSave.syncAtLaunch(applicationContext, store, entry)
+                    swappedSyncIn = SaveSync.syncIn(applicationContext, entry.name, store.saveFile(entry.name))
+                    swappedImport = store.autoImportSave(entry.name)
+                    store.recoverSaveProfileSwitch(entry.name)
+                }
+                runOnUiThread {
+                    // 用意している間に画面が閉じていたら、差し替えも知らせもしない（閉じた後のネイティブ呼び出しを防ぐ）
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (f == null) {
+                        Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
+                        return@runOnUiThread
+                    }
+                    store.backupSave(entry.name)
+                    // 取り込みが起きたことは、起動時と同じ知らせで出す
+                    if (swappedSyncIn) Toast.makeText(this, R.string.save_sync_in, Toast.LENGTH_SHORT).show()
+                    swappedImport?.let { Toast.makeText(this, getString(R.string.other_save_imported, it), Toast.LENGTH_LONG).show() }
+                    // 差し替え前のゲーム（フォルダのゲーム）のセーブは、その場所へ書き戻す
+                    val oldEntry = folderGameEntry
+                    val oldData = if (oldEntry != null) runCatching { NativeLib.getSaveData() }.getOrNull() else null
+                    val ok = NativeLib.swapCartridge(f.absolutePath, store.saveFile(entry.name).absolutePath)
+                    if (ok) {
+                        folderGameEntry = if (entry.uri != null) entry else null
+                        if (oldEntry != null && oldData != null) {
+                            val app = applicationContext
+                            // 差し替え前のゲームで別のセーブを選択中なら、そのセーブへだけ書き戻す。
+                            // 最初のセーブのときは、終了時（onPause）と同じく
+                            // PC 共有フォルダへの書き出しも行う（従来はフォルダ側の
+                            // 書き戻しだけで、共有フォルダへ出ていなかった）
+                            if (store.isOriginalSaveSelected(oldEntry.name)) {
+                                if (SaveSync.folder(app) != null) {
+                                    Thread { SaveSync.syncOut(app, oldEntry.name, oldData) }.apply { isDaemon = true }.start()
+                                }
+                                Thread { FolderSave.writeBack(app, oldEntry, oldData) }.apply { isDaemon = true }.start()
+                            } else {
+                                Thread { store.writeSelectedSaveData(oldEntry.name, oldData) }.apply { isDaemon = true }.start()
+                            }
+                        }
+                        // これからのセーブ・ステート・チートは差し替えたゲームのものにする
+                        romName = entry.name
+                        // rom フィールドも差し替え先のファイルへ合わせる（合わせないと、
+                        // 大きなROM判定・コンパニオンの判定と開始が、前のゲームのファイルで動く）
+                        rom = f
+                        runningRomName = romName // コアがメモリに持っているセーブも、新しいゲームのものになった
+                        syncRunningRecord(applicationContext) // 棚（別プロセス）の歯止め用に、控えへも反映する
+                        NativeLib.loadCheats(store.cheatLoadPath(romName))
+                        // センサー・画面の向き・カメラ・設定を、新しいゲームに合わせて準備し直す
+                        reSetupForSwappedGame(f)
+                        // 下画面コンパニオンも差し替えたゲーム用に準備し直す
+                        companionStartedFor = null
+                        companionStartFor(f, entry.name)
+                        // 下画面パネルの構成（項目・長押し・コンパニオン選択肢）も
+                        // 差し替えたゲームに合わせ直す（差し替えは同じ画面の中で
+                        // 完結し onResume が走らないため、ここで同期しないと
+                        // パネルが前のゲームの構成のままになる）
+                        syncPanelScreen()
+                        Toast.makeText(this, getString(R.string.swap_done, store.displayTitleNoExt(entry.name)), Toast.LENGTH_LONG).show()
+                    } else {
+                        // 差し替えの読み込みは、失敗でもネイティブ側で前の ROM が
+                        // 降ろされてしまう（loadROM が成否判定の前に前の ROM を
+                        // 降ろす作りのため）。見出しの照合を通るファイルだった
+                        // 場合は読み込みが試みられたはずなので、前のゲームを
+                        // 読み直して戻す（実行途中の状態は戻らないが、前の
+                        // ゲームのセーブから遊べる状態には戻る）。見出しの
+                        // 照合を通らないファイルでは読み込み自体が始まらず
+                        // 前の ROM が残っているため、その場合は触らない
+                        if (romHeaderMatchesPlatform(f, gba)) {
+                            runCatching { NativeLib.swapCartridge(rom.absolutePath, store.saveFile(romName).absolutePath) }
+                        }
+                        Toast.makeText(this, R.string.swap_failed, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }.start()
+        }
         val d = showDialog(PadDialog(this)
             .setTitle(R.string.menu_swap_cart)
             .setItems(candidates.map { store.displayTitleNoExt(it.name) }.toTypedArray()) { _, which ->
                 val entry = candidates[which]
-                Thread {
-                    val f = store.prepareForLaunchVerified(entry)
-                    // 差し替え先がフォルダのゲームなら、その場所のセーブを先に読み込んでおく
-                    // （別のセーブを選択中のゲームでは、そのセーブだけを使うので読み込まない）
-                    if (f != null && entry.uri != null && store.isOriginalSaveSelected(entry.name)) FolderSave.syncAtLaunch(applicationContext, store, entry)
-                    runOnUiThread {
-                        // 用意している間に画面が閉じていたら、差し替えも知らせもしない（閉じた後のネイティブ呼び出しを防ぐ）
-                        if (isFinishing || isDestroyed) return@runOnUiThread
-                        if (f == null) {
-                            Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
-                            return@runOnUiThread
-                        }
-                        store.backupSave(entry.name)
-                        // 差し替え前のゲーム（フォルダのゲーム）のセーブは、その場所へ書き戻す
-                        val oldEntry = folderGameEntry
-                        val oldData = if (oldEntry != null) runCatching { NativeLib.getSaveData() }.getOrNull() else null
-                        val ok = NativeLib.swapCartridge(f.absolutePath, store.saveFile(entry.name).absolutePath)
-                        if (ok) {
-                            folderGameEntry = if (entry.uri != null) entry else null
-                            if (oldEntry != null && oldData != null) {
-                                val app = applicationContext
-                                // 差し替え前のゲームで別のセーブを選択中なら、そのセーブへだけ書き戻す。
-                                // 最初のセーブのときは、終了時（onPause）と同じく
-                                // PC 共有フォルダへの書き出しも行う（従来はフォルダ側の
-                                // 書き戻しだけで、共有フォルダへ出ていなかった）
-                                if (store.isOriginalSaveSelected(oldEntry.name)) {
-                                    if (SaveSync.folder(app) != null) {
-                                        Thread { SaveSync.syncOut(app, oldEntry.name, oldData) }.apply { isDaemon = true }.start()
-                                    }
-                                    Thread { FolderSave.writeBack(app, oldEntry, oldData) }.apply { isDaemon = true }.start()
-                                } else {
-                                    Thread { store.writeSelectedSaveData(oldEntry.name, oldData) }.apply { isDaemon = true }.start()
-                                }
-                            }
-                            // これからのセーブ・ステート・チートは差し替えたゲームのものにする
-                            romName = entry.name
-                            // rom フィールドも差し替え先のファイルへ合わせる（合わせないと、
-                            // 大きなROM判定・コンパニオンの判定と開始が、前のゲームのファイルで動く）
-                            rom = f
-                            runningRomName = romName // コアがメモリに持っているセーブも、新しいゲームのものになった
-                            syncRunningRecord(applicationContext) // 棚（別プロセス）の歯止め用に、控えへも反映する
-                            NativeLib.loadCheats(store.cheatLoadPath(romName))
-                            // センサー・画面の向き・カメラ・設定を、新しいゲームに合わせて準備し直す
-                            reSetupForSwappedGame(f)
-                            // 下画面コンパニオンも差し替えたゲーム用に準備し直す
-                            companionStartedFor = null
-                            companionStartFor(f, entry.name)
-                            // 下画面パネルの構成（項目・長押し・コンパニオン選択肢）も
-                            // 差し替えたゲームに合わせ直す（差し替えは同じ画面の中で
-                            // 完結し onResume が走らないため、ここで同期しないと
-                            // パネルが前のゲームの構成のままになる）
-                            syncPanelScreen()
-                            Toast.makeText(this, getString(R.string.swap_done, store.displayTitleNoExt(entry.name)), Toast.LENGTH_LONG).show()
-                        } else {
-                            Toast.makeText(this, R.string.swap_failed, Toast.LENGTH_LONG).show()
-                        }
-                    }
-                }.start()
+                // 差し替えも、ほかの起動経路と同じく同期の起動警告を通す
+                // （警告で止めた場合は差し替えを行わない）
+                withSyncLaunchWarning(entry.name) { startSwap(entry) }
             }
             // キャンセル・戻るでは機器メニューへ戻る（ほかの機器メニューの子ダイアログと同じ作法。
             // ボタンのタップでは OnCancelListener が呼ばれないので、ボタンにも同じ戻り先を持たせる）
@@ -7102,7 +7293,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (numbers.isNotEmpty()) items += getString(R.string.menu_mobile) to { showMobileNumbers(numbers, fromKey) }
         if (!linked) items += getString(R.string.menu_swap_cart) to { chooseCartridge(fromKey) }
         if (platform == 0) items += getString(R.string.menu_change_save_type) to { chooseSaveTypeNow(fromKey) }
-        if (platform == 1) items += getString(R.string.menu_align_rtc) to {
+        if (platform == 1 && !linked && netMode < 0) items += getString(R.string.menu_align_rtc) to {
             Toast.makeText(this, if (NativeLib.alignRtc()) R.string.rtc_aligned else R.string.rtc_not_mbc3, Toast.LENGTH_SHORT).show()
         }
         return items
@@ -7184,7 +7375,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         showDialog(PadDialog(this)
             .setMessage(R.string.restart_fresh_confirm)
             .setPositiveButton(android.R.string.ok) { _, _ ->
-                store.stateFile(romName, 0).delete()
+                // 通信中はリセット自体がネイティブ側で止まる。そのとき
+                // 続きのステートまで消すと、リセットされていないのに
+                // 続きだけ失うため、セッション中は消さない
+                if (!linked && netMode < 0) store.stateFile(romName, 0).delete()
                 NativeLib.reset()
             }
             .setNegativeButton(android.R.string.cancel, null))
@@ -7224,6 +7418,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     }
 
     companion object {
+        /** プレイ中の定期書き戻しの間隔（動いている時間の累計、ミリ秒） */
+        const val WRITEBACK_INTERVAL_MS = 5 * 60_000L
+        /** 終了時の書き戻しを onDestroy で待つ上限（ミリ秒） */
+        const val WRITEBACK_JOIN_MS = 10_000L
         const val EXTRA_ROM = "rom"
         const val EXTRA_ROM2 = "rom2"
         const val EXTRA_ROM3 = "rom3"

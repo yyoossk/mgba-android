@@ -40,6 +40,9 @@ object PatchEngine {
     fun applyAll(romFile: File, patches: List<File>, out: File, fixChecksum: Boolean, onPatchDone: ((done: Int, total: Int) -> Unit)? = null) {
         var data = romFile.readBytes()
         for ((idx, p) in patches.withIndex()) {
+            // 読み込む前に大きさを確認する（フォルダに直接置かれたパッチには取り込み時の
+            // 上限が効かないため）。上限を超えるものは落とさず読み飛ばす（起動のたびの処理）
+            if (p.length() > MAX_SIZE) { onPatchDone?.invoke(idx + 1, patches.size); continue }
             val bytes = p.readBytes()
             checkSource(data, bytes).fixedRom?.let { data = it } // 大きさを直せば合う ROM
             data = apply(data, bytes, p.name)

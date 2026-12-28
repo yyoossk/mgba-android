@@ -21,6 +21,7 @@
     <string name="sync_interval_title">Intervalo de sincronización</string>
     <string name="sync_launch_warn_title">La sincronización no ha terminado</string>
     <string name="sync_launch_warn_message">%1$s tiene cambios sin sincronizar o un conflicto de sincronización. ¿Jugar de todos modos?</string>
+    <string name="sync_launch_warn_conflict_message">%1$s tiene un conflicto de sincronización. La copia que se conservará debe elegirse en la resolución de conflictos de sincronización. ¿Jugar de todos modos?</string>
     <string name="sync_launch_warn_play">Jugar</string>
     <string name="sync_gate_title">Sincronización en curso</string>
     <string name="sync_gate_message">No se puede iniciar un juego mientras se está sincronizando. Espera a que termine la sincronización e inténtalo de nuevo.</string>

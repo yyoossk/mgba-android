@@ -840,14 +840,9 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
     /** アカウント欄の副題（サインイン中はアドレス、未登録のときはその旨） */
     private fun setCloudStatusSummary() {
         val ctx = requireContext()
-        // 自動同期の副題は、今のタイミング設定に合わせた文にする（固定文では
-        // 「起動時だけ」でも両方動くように読めてしまうため）
-        findPreference<androidx.preference.SwitchPreferenceCompat>("cloudAuto")?.summary = getString(
-            when (CloudSync.timing(ctx)) {
-                SyncMeta.Timing.LAUNCH -> R.string.sync_auto_summary_launch
-                SyncMeta.Timing.GAME_END -> R.string.sync_auto_summary_game_end
-                SyncMeta.Timing.BOTH -> R.string.sync_auto_summary_both
-            })
+        // 自動同期は起動直後だけ（タイミングの選択は効かないため、副題も実際の動きに合わせる）
+        findPreference<androidx.preference.SwitchPreferenceCompat>("cloudAuto")?.summary =
+            getString(R.string.sync_auto_summary_launch)
         findPreference<Preference>("cloudAccount")?.summary =
             if (CloudSync.status(ctx) == CloudSync.STATUS_NOT_REGISTERED) getString(R.string.cloud_not_registered_short)
             else CloudSync.accountEmail(ctx) ?: getString(R.string.cloud_signed_out)
@@ -1524,13 +1519,9 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         // 「同期するフォルダ」の副題：いまの同期先パス（フォルダ選び・手入力のどちらで決めても同じ置き場所）
         findPreference<Preference>("nasFolder")?.summary =
             NasSync.remotePath(ctx).takeIf { it.isNotBlank() } ?: getString(R.string.nas_not_set)
-        // 自動同期の副題は、今のタイミング設定に合わせた文にする（クラウドと同じ）
-        findPreference<androidx.preference.SwitchPreferenceCompat>("nasAuto")?.summary = getString(
-            when (NasSync.timing(ctx)) {
-                SyncMeta.Timing.LAUNCH -> R.string.sync_auto_summary_launch
-                SyncMeta.Timing.GAME_END -> R.string.sync_auto_summary_game_end
-                SyncMeta.Timing.BOTH -> R.string.sync_auto_summary_both
-            })
+        // 自動同期の副題は実際の動き（起動直後だけ）に合わせる（クラウドと同じ）
+        findPreference<androidx.preference.SwitchPreferenceCompat>("nasAuto")?.summary =
+            getString(R.string.sync_auto_summary_launch)
         // 「同期するもの」のまとめ行：入っている分類の数を出す
         findPreference<Preference>("nasSyncItems")?.summary = getString(R.string.sync_items_count,
             syncCategoryFolders.count { NasSync.syncCategory(ctx, it) }, syncCategoryFolders.size)
@@ -1884,13 +1875,9 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
     /** フォルダ同期の節の副題（選んだフォルダ・最終同期・進み具合・一時停止） */
     private fun setFolderStatusSummary() {
         val ctx = requireContext()
-        // 自動同期の副題は、今のタイミング設定に合わせた文にする（他の 2 つと同じ）
-        findPreference<androidx.preference.SwitchPreferenceCompat>("folderAuto")?.summary = getString(
-            when (FolderSync.timing(ctx)) {
-                SyncMeta.Timing.LAUNCH -> R.string.sync_auto_summary_launch
-                SyncMeta.Timing.GAME_END -> R.string.sync_auto_summary_game_end
-                SyncMeta.Timing.BOTH -> R.string.sync_auto_summary_both
-            })
+        // 自動同期の副題は実際の動き（起動直後だけ）に合わせる（他の 2 つと同じ）
+        findPreference<androidx.preference.SwitchPreferenceCompat>("folderAuto")?.summary =
+            getString(R.string.sync_auto_summary_launch)
         findPreference<Preference>("folderSelect")?.summary =
             FolderSync.treeLabel(ctx) ?: getString(R.string.folder_not_set)
         val dests = FolderSync.destinations(ctx)
@@ -2129,19 +2116,6 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                 }
             }
         }
-        // 同期の時刻予約：入・切と時刻は SyncSchedule 側（prefs_v2）に持つ
-        findPreference<androidx.preference.SwitchPreferenceCompat>("syncScheduleEnabled")?.apply {
-            isChecked = SyncSchedule.enabled(requireContext())
-            setOnPreferenceChangeListener { _, v ->
-                SyncSchedule.setEnabled(requireContext(), v as Boolean)
-                updateSummaries()
-                true
-            }
-        }
-        findPreference<Preference>("syncScheduleTime")?.setOnPreferenceClickListener {
-            showSyncScheduleTimePicker()
-            true
-        }
         // ホーム画面ウィジェットの表示モード：保存されたあとで、置いてあるウィジェットへ反映する
         // （変更リスナーの時点ではまだ保存されていないため、反映は次の描画タイミングにずらす）
         findPreference<androidx.preference.ListPreference>("widgetMode")?.setOnPreferenceChangeListener { _, _ ->
@@ -2170,14 +2144,6 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                     CloudSync.setSyncCategory(requireContext(), folder, v as Boolean)
                     true
                 }
-            }
-        }
-        // 自動同期のタイミング（項目9）：起動時だけ／ゲーム終了時だけ／両方。CloudSync 側の設定に持つ
-        findPreference<androidx.preference.ListPreference>("cloudTiming")?.apply {
-            value = CloudSync.timing(requireContext()).prefValue
-            setOnPreferenceChangeListener { _, v ->
-                CloudSync.setTiming(requireContext(), SyncMeta.Timing.fromPref(v as? String))
-                true
             }
         }
         // 版の保持数（項目33）。既定は従来の固定値と同じ 10
@@ -2256,18 +2222,6 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                 true
             }
         }
-        // 同期の間隔（項目23）：前面にいる間の追加の自動同期。3 つの同期先で共通の 1 つの設定。
-        // 副題には、3 つの同期先で共通の設定であることも出す（この節だけの設定に見せない）
-        findPreference<androidx.preference.ListPreference>("cloudInterval")?.apply {
-            value = SyncExtra.intervalMinutes(requireContext()).toString()
-            summaryProvider = androidx.preference.Preference.SummaryProvider<androidx.preference.ListPreference> { p ->
-                (p.entry?.toString() ?: "") + "\n" + getString(R.string.sync_interval_summary)
-            }
-            setOnPreferenceChangeListener { _, v ->
-                SyncExtra.setIntervalMinutes(requireContext(), (v as? String)?.toIntOrNull() ?: 0)
-                true
-            }
-        }
         // NAS（SMB）同期：サーバーは一覧（自動で探した分＋覚えた分）からタップして接続する Duo 方式。
         // 資格情報の入力欄は置かず、認証を求められたときだけポップアップで聞く。
         // ここに残るのは同期先フォルダパスだけ（prefs_v2 に通常の設定として残る）
@@ -2298,14 +2252,6 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                     NasSync.setSyncCategory(requireContext(), folder, v as Boolean)
                     true
                 }
-            }
-        }
-        // 自動同期のタイミング（項目9）：NAS 側も同じ選択肢を NasSync 側の設定に持つ
-        findPreference<androidx.preference.ListPreference>("nasTiming")?.apply {
-            value = NasSync.timing(requireContext()).prefValue
-            setOnPreferenceChangeListener { _, v ->
-                NasSync.setTiming(requireContext(), SyncMeta.Timing.fromPref(v as? String))
-                true
             }
         }
         // 版の保持数（項目33）。既定は従来の固定値と同じ 10
@@ -2383,18 +2329,6 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                 true
             }
         }
-        // 同期の間隔（項目23）：クラウドの節と同じ共通設定を、こちらからも変えられる。
-        // 副題にも共通の設定であることを出す
-        findPreference<androidx.preference.ListPreference>("nasInterval")?.apply {
-            value = SyncExtra.intervalMinutes(requireContext()).toString()
-            summaryProvider = androidx.preference.Preference.SummaryProvider<androidx.preference.ListPreference> { p ->
-                (p.entry?.toString() ?: "") + "\n" + getString(R.string.sync_interval_summary)
-            }
-            setOnPreferenceChangeListener { _, v ->
-                SyncExtra.setIntervalMinutes(requireContext(), (v as? String)?.toIntOrNull() ?: 0)
-                true
-            }
-        }
         // フォルダ同期（項目25）：設定は FolderSync 側に持つ（他の 2 つと同じ作り分け）
         findPreference<androidx.preference.SwitchPreferenceCompat>("folderAuto")?.apply {
             isChecked = FolderSync.auto(requireContext())
@@ -2416,13 +2350,6 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                     FolderSync.setSyncCategory(requireContext(), folder, v as Boolean)
                     true
                 }
-            }
-        }
-        findPreference<androidx.preference.ListPreference>("folderTiming")?.apply {
-            value = FolderSync.timing(requireContext()).prefValue
-            setOnPreferenceChangeListener { _, v ->
-                FolderSync.setTiming(requireContext(), SyncMeta.Timing.fromPref(v as? String))
-                true
             }
         }
         // 版の保持数（項目33）。既定は従来の固定値と同じ 10
@@ -2498,16 +2425,6 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
                 true
             }
         }
-        findPreference<androidx.preference.ListPreference>("folderInterval")?.apply {
-            value = SyncExtra.intervalMinutes(requireContext()).toString()
-            summaryProvider = androidx.preference.Preference.SummaryProvider<androidx.preference.ListPreference> { p ->
-                (p.entry?.toString() ?: "") + "\n" + getString(R.string.sync_interval_summary)
-            }
-            setOnPreferenceChangeListener { _, v ->
-                SyncExtra.setIntervalMinutes(requireContext(), (v as? String)?.toIntOrNull() ?: 0)
-                true
-            }
-        }
     }
 
     private fun updateSummaries() {
@@ -2535,54 +2452,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
         setCloudStatusSummary()
         setNasStatusSummary()
         setFolderStatusSummary()
-        setSyncScheduleSummary()
         setGraceSummaries()
-    }
-
-    /** 同期の時刻予約：予約の画面の要約（入っていれば「毎日 何時」）と、時刻の行の要約を合わせる */
-    private fun setSyncScheduleSummary() {
-        val ctx = requireContext()
-        val timeText = syncScheduleTimeText(ctx)
-        findPreference<Preference>("scr_sync_schedule")?.summary =
-            if (SyncSchedule.enabled(ctx)) getString(R.string.sync_sched_summary_on, timeText)
-            else getString(R.string.sync_sched_summary_off)
-        findPreference<Preference>("syncScheduleTime")?.summary = timeText
-    }
-
-    private fun syncScheduleTimeText(ctx: android.content.Context): String {
-        val m = SyncSchedule.minutesOfDay(ctx)
-        val cal = java.util.Calendar.getInstance().apply {
-            set(java.util.Calendar.HOUR_OF_DAY, m / 60)
-            set(java.util.Calendar.MINUTE, m % 60)
-            set(java.util.Calendar.SECOND, 0)
-        }
-        return android.text.format.DateFormat.getTimeFormat(ctx).format(cal.time)
-    }
-
-    /** 同期の時刻予約の時刻を選ぶ（決めたら保存して、入っていれば予約を組み直す） */
-    private fun showSyncScheduleTimePicker() {
-        val ctx = requireContext()
-        val cur = SyncSchedule.minutesOfDay(ctx)
-        val picker = android.widget.TimePicker(ctx).apply {
-            setIs24HourView(android.text.format.DateFormat.is24HourFormat(ctx))
-            hour = cur / 60
-            minute = cur % 60
-        }
-        val density = ctx.resources.displayMetrics.density
-        val container = android.widget.LinearLayout(ctx).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            setPadding((20 * density).toInt(), (8 * density).toInt(), (20 * density).toInt(), 0)
-            addView(picker)
-        }
-        PadDialog(ctx)
-            .setTitle(R.string.sync_sched_time_title)
-            .setView(container)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                SyncSchedule.setMinutesOfDay(ctx, picker.hour * 60 + picker.minute)
-                if (isAdded) updateSummaries()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
     }
 
     /** 消したゲームの猶予（項目45）：消えたゲームと残り日数を各節の要約へ出す */

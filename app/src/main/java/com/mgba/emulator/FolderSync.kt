@@ -1886,10 +1886,14 @@ object FolderSync {
         val app = context.applicationContext
         executor.execute {
             syncing.set(true)
+            // 副次操作も同期の実行として、その同期先の進捗へ出す（門番が起動との重なりを止められるように）
+            SyncProgress.noteQueued(conflict.backend)
             SyncLock.lock.lock()
+            SyncProgress.beginRun(conflict.backend)
             val ok = try {
                 runCatching { resolveConflictInternal(app, conflict, keepLocal) }.getOrDefault(false)
             } finally { SyncLock.lock.unlock() }
+            SyncProgress.finish(conflict.backend)
             syncing.set(false)
             Handler(Looper.getMainLooper()).post { onDone(ok) }
         }
@@ -1997,10 +2001,13 @@ object FolderSync {
         val app = context.applicationContext
         executor.execute {
             syncing.set(true)
+            SyncProgress.noteQueued(primaryBackend(app))
             SyncLock.lock.lock()
+            SyncProgress.beginRun(primaryBackend(app))
             val ok = try {
                 runCatching { restoreHistoryInternal(app, folder, name, versionId) }.getOrDefault(false)
             } finally { SyncLock.lock.unlock() }
+            SyncProgress.finish(primaryBackend(app))
             syncing.set(false)
             SyncLog.record(app, primaryBackend(app), SyncLog.KIND_OP, folder, name, ok, "restore")
             Handler(Looper.getMainLooper()).post { onDone(ok) }
@@ -2049,10 +2056,13 @@ object FolderSync {
         val app = context.applicationContext
         executor.execute {
             syncing.set(true)
+            SyncProgress.noteQueued(primaryBackend(app))
             SyncLock.lock.lock()
+            SyncProgress.beginRun(primaryBackend(app))
             val result = try {
                 runCatching { restoreAllInternal(app, onProgress) }.getOrDefault(SyncMeta.RestoreResult(false, 0, 0))
             } finally { SyncLock.lock.unlock() }
+            SyncProgress.finish(primaryBackend(app))
             syncing.set(false)
             Handler(Looper.getMainLooper()).post { onDone(result) }
         }
@@ -2189,7 +2199,9 @@ object FolderSync {
     fun browseDelete(context: Context, backend: String, folder: String, name: String, onDone: (Boolean) -> Unit) {
         val app = context.applicationContext
         executor.execute {
+            SyncProgress.noteQueued(backend)
             SyncLock.lock.lock()
+            SyncProgress.beginRun(backend)
             val ok = try {
                 runCatching {
                     val dest = destinationForBackend(app, backend) ?: return@runCatching false
@@ -2217,6 +2229,7 @@ object FolderSync {
                     r
                 }.getOrDefault(false)
             } finally { SyncLock.lock.unlock() }
+            SyncProgress.finish(backend)
             SyncLog.record(app, backend, SyncLog.KIND_OP, folder, name, ok, "browse-delete")
             Handler(Looper.getMainLooper()).post { onDone(ok) }
         }
@@ -2232,7 +2245,9 @@ object FolderSync {
     fun deleteDeviceHistory(context: Context, device: String, onDone: (Int, Int) -> Unit) {
         val app = context.applicationContext
         executor.execute {
+            SyncProgress.noteQueued(primaryBackend(app))
             SyncLock.lock.lock()
+            SyncProgress.beginRun(primaryBackend(app))
             val result = try {
                 runCatching {
                     val rootDoc = root(app) ?: return@runCatching (-1 to 0)
@@ -2261,6 +2276,7 @@ object FolderSync {
                     deleted to skipped
                 }.getOrDefault(-1 to 0)
             } finally { SyncLock.lock.unlock() }
+            SyncProgress.finish(primaryBackend(app))
             Handler(Looper.getMainLooper()).post { onDone(result.first, result.second) }
         }
     }
@@ -2278,10 +2294,16 @@ object FolderSync {
     fun syncGameNow(context: Context, store: RomStore, romName: String, upload: Boolean, onDone: (Int, Int) -> Unit) {
         val app = context.applicationContext
         executor.execute {
+            // 通常の実行と同じく、同期先ごと＋全体の印を出す
+            for (b in destinationBackends(app)) SyncProgress.noteQueued(b)
+            SyncProgress.noteQueued(SyncState.BACKEND_FOLDER)
             SyncLock.lock.lock()
+            SyncProgress.beginRun(SyncState.BACKEND_FOLDER)
             val result = try {
                 runCatching { syncGameInternal(app, store, romName, upload) }.getOrDefault(-1 to 0)
             } finally { SyncLock.lock.unlock() }
+            for (b in destinationBackends(app)) SyncProgress.finish(b)
+            SyncProgress.finish(SyncState.BACKEND_FOLDER)
             // 実行の最後に、合意記録を端末へ確定させる（SyncState.flushRecords）
             SyncState.flushRecords(app)
             Handler(Looper.getMainLooper()).post { onDone(result.first, result.second) }
@@ -2413,7 +2435,9 @@ object FolderSync {
     fun deleteOrphan(context: Context, folder: String, name: String, onDone: (Boolean) -> Unit) {
         val app = context.applicationContext
         executor.execute {
+            SyncProgress.noteQueued(primaryBackend(app))
             SyncLock.lock.lock()
+            SyncProgress.beginRun(primaryBackend(app))
             val ok = try {
                 runCatching {
                     val rootDoc = root(app) ?: return@runCatching false
@@ -2430,6 +2454,7 @@ object FolderSync {
                     r
                 }.getOrDefault(false)
             } finally { SyncLock.lock.unlock() }
+            SyncProgress.finish(primaryBackend(app))
             SyncLog.record(app, primaryBackend(app), SyncLog.KIND_OP, folder, name, ok, "orphan-delete")
             Handler(Looper.getMainLooper()).post { onDone(ok) }
         }

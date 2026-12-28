@@ -16,11 +16,17 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         CrashLog.install(this)
-        runCatching { SettingsReset.cleanupOnce(this) }
-        // 同期の記録の形式の版の控え（移行の入口）
-        runCatching { SyncState.migrateIfNeeded(this) }
-        // 途中で落とされた同期の実行があれば、その旨を実行の記録へ残す
-        runCatching { SyncLog.sweepInterrupted(this) }
+        // 書き込み系の起動処理は本体プロセスだけ（副プロセス :cart3d / :devcore の
+        // 古い写しからの書き込みが、本体プロセスの同時期の書き込みを巻き戻したり、
+        // 他プロセスで実行中の同期の「実行中」の印を消して中断と記録したりする
+        // 窓を開かないように）。読み取りだけの処理は従来どおり全プロセスで走る
+        if (isMainProcess()) {
+            runCatching { SettingsReset.cleanupOnce(this) }
+            // 同期の記録の形式の版の控え（移行の入口）
+            runCatching { SyncState.migrateIfNeeded(this) }
+            // 途中で落とされた同期の実行があれば、その旨を実行の記録へ残す
+            runCatching { SyncLog.sweepInterrupted(this) }
+        }
         // プロセスをまたぐ進み具合の控え（同期・裏ダウンロード）の置き場所。
         // 棚（:cart3d）側のパネルから本体プロセスの状態を読むために使う
         runCatching { SyncProgress.bind(this) }
@@ -31,6 +37,13 @@ class App : Application() {
         UserData.migrateAsync(this)
         // ログの保存場所の移動（古い場所→利用者データの基点の下の log フォルダー、種類別）
         CrashLog.migrateAsync(this)
+    }
+
+    /** このプロセスが本体プロセスか（プロセス名がパッケージ名と一致するか） */
+    private fun isMainProcess(): Boolean {
+        val n = if (Build.VERSION.SDK_INT >= 28) Application.getProcessName()
+            else runCatching { File("/proc/self/cmdline").readText().trim('\u0000') }.getOrDefault("")
+        return n == packageName
     }
 }
 

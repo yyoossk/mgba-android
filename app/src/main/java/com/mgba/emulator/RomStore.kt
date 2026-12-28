@@ -1110,9 +1110,12 @@ class RomStore(private val context: Context) {
             }
             lower.endsWith(".gz") -> {
                 val raw = File(context.cacheDir, "import.bin")
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    GZIPInputStream(input).use { gz -> raw.outputStream().use { gz.copyTo(it) } }
+                // 展開後の量に上限を付ける（上限を超えたら -1。細工された gzip が
+                // 空き容量を使い切るまで膨らむのを防ぐ。物差しは復元と同じ 512MB）
+                val n = context.contentResolver.openInputStream(uri)?.use { input ->
+                    GZIPInputStream(input).use { gz -> raw.outputStream().use { copyCapped(gz, it, MAX_IMPORT_BYTES) } }
                 } ?: return null
+                if (n < 0) { raw.delete(); return null }
                 return finishImport(raw, name.substringBeforeLast('.'))
             }
         }
@@ -1150,22 +1153,25 @@ class RomStore(private val context: Context) {
             ZipInputStream(raw, charset).use { zip ->
                 var entry = zip.nextEntry
                 var result: File? = null
+                var overflow = false
                 while (entry != null) {
                     val entryName = entry.name.substringAfterLast('/')
                     if (!entry.isDirectory && isRomName(entryName)) {
                         val out = uniqueFile(romDir, sanitize(entryName))
-                        try {
-                            out.outputStream().use { zip.copyTo(it) }
+                        // 展開後の量に上限を付ける（上限を超えたら -1。zip 爆弾が
+                        // 空き容量を使い切るまで膨らむのを防ぐ。物差しは復元と同じ 512MB）
+                        val n = try {
+                            out.outputStream().use { copyCapped(zip, it, MAX_IMPORT_BYTES) }
                         } catch (t: Throwable) {
                             out.delete() // 書きかけは残さない（文字コードを変えて読み直すときも邪魔になる）
                             throw t
                         }
-                        result = out
+                        if (n < 0) { out.delete(); overflow = true } else result = out
                         break
                     }
                     entry = zip.nextEntry
                 }
-                result
+                if (overflow) null else result
             }
         }
     } catch (e: IllegalArgumentException) {
@@ -1307,6 +1313,9 @@ class RomStore(private val context: Context) {
             val notes = ArrayList<String>()
             val checkTargets = patches.filter { it.extension.lowercase() in setOf("ups", "bps") }
             for ((idx, p) in checkTargets.withIndex()) {
+                // 読み込む前に大きさを確認し、上限（取り込みと同じ 128MB）を
+                // 超えるものは読み飛ばす（起動のたびの処理のため）
+                if (p.length() > MAX_PATCH_BYTES) continue
                 val c = PatchEngine.checkSourceFile(rom, p.readBytes()) { read, total ->
                     if (progress != null && total > 0) {
                         progress(NativeLib.STAGE_CHECK, (idx + read.toFloat() / total) / checkTargets.size)
@@ -2410,6 +2419,9 @@ class RomStore(private val context: Context) {
 
         /** パッチ取り込みの上限（PatchEngine の MAX_SIZE と同じ物差し。正規のパッチは当て先 ROM と同じ程度までの大きさで、それを超えるものは正規の結果を生まない） */
         private const val MAX_PATCH_BYTES = 128L * 1024 * 1024
+
+        /** ROM 取り込み（zip / gz 展開後）の上限（設定バックアップ復元と同じ 512MB の物差し。128MB の ROM でも収まる） */
+        private const val MAX_IMPORT_BYTES = 512L * 1024 * 1024
         fun isRomName(name: String) = name.substringAfterLast('.', "").lowercase() in ROM_EXTS
 
         /**

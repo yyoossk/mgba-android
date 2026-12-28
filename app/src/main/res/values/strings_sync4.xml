@@ -21,6 +21,7 @@
     <string name="sync_interval_title">Sync interval</string>
     <string name="sync_launch_warn_title">Sync is not finished</string>
     <string name="sync_launch_warn_message">%1$s has changes that are not synced yet, or a sync conflict. Play anyway?</string>
+    <string name="sync_launch_warn_conflict_message">%1$s has a sync conflict. Which copy to keep must be chosen in sync conflict resolution. Play anyway?</string>
     <string name="sync_launch_warn_play">Play</string>
     <string name="sync_gate_title">Sync in progress</string>
     <string name="sync_gate_message">Games cannot start while sync is running. Wait until sync finishes, then try again.</string>

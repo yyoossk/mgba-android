@@ -1186,8 +1186,15 @@ object RepoArt {
             if (!tmp.renameTo(out)) { out.delete(); tmp.renameTo(out) }
             return@runCatching out.exists()
         }
-        val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-            ?: runCatching { AvifDecode.decode(bytes) }.getOrNull() ?: return false
+        // 寸法だけ先に読み、間引いてからデコードする（単色の大寸法画像は小さい
+        // バイト数に圧縮できるため、原寸デコードはメモリ確保で落ち得る。
+        // Library の pickedBitmap と同じ作法。読めない形式は AVIF 用の縮小読みへ）
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+        var sample = 1
+        while (o.outWidth > 0 && maxOf(o.outWidth, o.outHeight) / (sample * 2) >= 1024) sample *= 2
+        val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: runCatching { AvifDecode.decodeBounded(bytes, 1024) }.getOrNull() ?: return false
         val big = maxOf(src.width, src.height)
         val bmp = if (big > 1024) Bitmap.createScaledBitmap(src, src.width * 1024 / big, src.height * 1024 / big, true) else src
         out.parentFile?.mkdirs()

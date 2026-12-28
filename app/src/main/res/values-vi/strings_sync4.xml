@@ -21,6 +21,7 @@
     <string name="sync_interval_title">Khoảng đồng bộ</string>
     <string name="sync_launch_warn_title">Đồng bộ chưa hoàn tất</string>
     <string name="sync_launch_warn_message">%1$s có thay đổi chưa đồng bộ hoặc xung đột đồng bộ. Vẫn chơi?</string>
+    <string name="sync_launch_warn_conflict_message">%1$s có xung đột đồng bộ. Bản sao nào được giữ phải được chọn trong phần giải quyết xung đột đồng bộ. Vẫn chơi?</string>
     <string name="sync_launch_warn_play">Chơi</string>
     <string name="sync_gate_title">Đang đồng bộ</string>
     <string name="sync_gate_message">Không thể bắt đầu trò chơi khi đang đồng bộ. Hãy đợi đồng bộ hoàn tất rồi thử lại.</string>

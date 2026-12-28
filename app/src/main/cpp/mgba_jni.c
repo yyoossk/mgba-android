@@ -3472,6 +3472,7 @@ static void unloadCore(void) {
 	}
 #endif
 	gdbWake(); /* GDB で止まっていても抜けられるようにする */
+	atomic_store(&fastForward, 0); /* 早送りはゲームごとに持ち越さない（loadGame 側の初期化と対） */
 	stopThread();
 	linkStop();
 	netStop();
@@ -4006,6 +4007,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	userRtcMode = 0;
 	userRtcOffsetMs = 0;
 	runAhead = 0;
+	atomic_store(&fastForward, 0); /* 前のゲームの早送りを持ち越さない（setFastForward の歯止めは呼び出し時点だけで、入ったままの値は消えなかった。セッションのゲームでも残り、自分の側だけ倍速で進んで相手とずれるため） */
 	rewindEnabled = false;
 	preferBigCores = true;
 	int gbPalette = -1;
@@ -4461,16 +4463,19 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	if (netMode >= 0) {
 		rewindEnabled = false;
 		runAhead = 0;
+		atomic_store(&fastForward, 0); /* 早送りも止める（自分の側だけ倍速になるため） */
 		netStart(netMode, netHost, netPortCfg);
 	} else if (rbMode >= 0) {
 		/* ロールバック通信：巻き戻し・ランアヘッドは使えない（2 台の計算がずれるため） */
 		rewindEnabled = false;
 		runAhead = 0;
+		atomic_store(&fastForward, 0); /* 早送りも止める（自分の側だけ倍速になるため） */
 		rbStart(rbMode, rbHostCfg, rbPortCfg);
 	} else if (link2Rom && link2Rom[0]) {
 		/* 通信ケーブル：巻き戻し・ランアヘッドは使えない（相手とずれるため） */
 		rewindEnabled = false;
 		runAhead = 0;
+		atomic_store(&fastForward, 0); /* 早送りも止める（自分の側だけ倍速になるため） */
 		linkRoms[0] = link2Rom;
 		linkSaves[0] = link2Save;
 		int extraPlayers = 1;
@@ -4608,7 +4613,7 @@ JNIEXPORT void JNICALL JNI_FN(soulDollReload)(JNIEnv* env, jclass clazz) {
 	(void) clazz;
 #ifndef MGBA_DEV
 	pthread_mutex_lock(&coreLock);
-	if (gpDevice == GP_SOUL_DOLL) { sdaReset(); sdaLoad(); }
+	if (gpDevice == GP_SOUL_DOLL && !rbActive && !netActive && !linkActive) { sdaReset(); sdaLoad(); } /* 通信中は自分の側につながる周辺機器のデータだけ差し替えない（相手とずれるため） */
 	pthread_mutex_unlock(&coreLock);
 #endif
 }
@@ -5582,6 +5587,9 @@ JNIEXPORT jboolean JNICALL JNI_FN(changeSaveType)(JNIEnv* env, jclass clazz, jin
 JNIEXPORT jboolean JNICALL JNI_FN(alignRtc)(JNIEnv* env, jclass clazz) {
 	(void) env;
 	(void) clazz;
+	if (rbActive || netActive || linkActive) {
+		return JNI_FALSE; /* 通信中は自分のコアの時計だけ合わせない（相手とゲーム内時刻がずれるため） */
+	}
 	pthread_mutex_lock(&coreLock);
 	bool ok = compat2AlignRtc();
 	pthread_mutex_unlock(&coreLock);

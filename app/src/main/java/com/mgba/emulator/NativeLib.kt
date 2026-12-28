@@ -373,6 +373,8 @@ object NativeLib {
     @JvmStatic external fun companionPackCall(name: String, argsJson: String?, mayWrite: Boolean): String?
     /** input.confirm() の予約を取り出す */
     @JvmStatic external fun companionPackTakeConfirm(): Boolean
+    /** game.lua が使えなくなったことの知らせを取り出す（読み込み失敗・frame() の連続失敗で停止）。無ければ null */
+    @JvmStatic external fun companionGameTakeError(): String?
     /** "gfx:..." キーの絵を [幅, 高さ, ARGB...] で返す */
     @JvmStatic external fun companionPackImage(key: String): IntArray?
 }

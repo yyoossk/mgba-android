@@ -3635,6 +3635,16 @@ static bool compGameHasFrame = false;
 static bool compGameDisabled = false;
 static int compGameErrStreak = 0;
 static char compGameError[512];
+/* game.lua が使えなくなったことの、Kotlin 側への知らせ待ち。発生した時点で
+ * compGameError を写して立て、Kotlin が companionGameTakeError で受け取る。
+ * 記録（logcat）だけでは利用者に届かないための経路 */
+static char compGameNotice[512];
+static bool compGameNoticePending = false;
+
+static void compGameQueueNotice(void) {
+	snprintf(compGameNotice, sizeof(compGameNotice), "%s", compGameError);
+	compGameNoticePending = true;
+}
 static __thread bool compInGameHook = false;  /* game.lua のフック実行中 */
 static __thread bool compInFrame = false;     /* そのうち frame() の実行中 */
 static __thread int compFrameWriteBytes = 0;  /* このフレームでの書き込み合計 */
@@ -5050,6 +5060,7 @@ static void compGameUnloadLocked(void) {
 	compGameDisabled = false;
 	compGameErrStreak = 0;
 	compGameError[0] = 0;
+	compGameNoticePending = false; /* 前の読み込み分の知らせは持ち越さない */
 	atomic_store(&compGameMayWrite, false);
 	pthread_mutex_unlock(&compGameLock);
 }
@@ -5092,6 +5103,7 @@ static void compGameLoad(const char* gameScript, const char* code, const char* v
 	lua_State* L = compLuaNewState(compGameLuaAlloc, code, variant);
 	if (!L) {
 		compGameSetError("out of memory");
+		compGameQueueNotice();
 		return;
 	}
 	compInGameHook = true;
@@ -5118,6 +5130,9 @@ static void compGameLoad(const char* gameScript, const char* code, const char* v
 	compLuaDisarmFor(L);
 	compInGameHook = false;
 	if (!ok) {
+		/* 読み込み・初期実行の失敗は、この時点で利用者への知らせに回す
+		 * （従来は記録だけに残り、game.lua が黙って効かなかった） */
+		compGameQueueNotice();
 		lua_close(L);
 		compGameLuaMemUsed = 0;
 		return;
@@ -5186,6 +5201,9 @@ static void companionGameFrame(void) {
 		lua_pop(L, 1);
 		if (++compGameErrStreak >= COMP_GAME_ERR_LIMIT) {
 			compGameDisabled = true;
+			/* 止める時点で利用者への知らせに回す（従来は記録だけで、理由なく
+			 * 効かなくなったように見えた） */
+			compGameQueueNotice();
 			LOGI("コンパニオンパックの game.lua: エラーが続いたため、次の読み込みまで止めます");
 		}
 	} else {
@@ -5280,6 +5298,17 @@ JNIEXPORT void JNICALL JNI_FN(companionPackUnload)(JNIEnv* env, jclass clazz) {
 JNIEXPORT jstring JNICALL JNI_FN(companionPackLastError)(JNIEnv* env, jclass clazz) {
 	(void) clazz;
 	return (*env)->NewStringUTF(env, compPackError);
+}
+
+/* game.lua が使えなくなったことの知らせを受け取る（受け取ったら消える）。
+ * 知らせが無ければ null。読み込み失敗と、frame() の連続失敗で止まったときに立つ */
+JNIEXPORT jstring JNICALL JNI_FN(companionGameTakeError)(JNIEnv* env, jclass clazz) {
+	(void) clazz;
+	if (!compGameNoticePending) return NULL;
+	compGameNoticePending = false;
+	char buf[512];
+	snprintf(buf, sizeof(buf), "%s", compGameNotice);
+	return (*env)->NewStringUTF(env, buf);
 }
 
 /* probe(): パックがこの ROM に対応しない理由を返す。対応する（か probe が無い）なら null */

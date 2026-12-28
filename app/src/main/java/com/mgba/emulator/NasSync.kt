@@ -648,6 +648,9 @@ object NasSync {
                     SyncLog.noteRunFinished(app, SyncState.BACKEND_NAS)
                     SyncLock.lock.unlock()
                 }
+                // 実行の最後に、合意記録を端末へ確定させる（SyncState.flushRecords。
+                // 自動経路と他のエンジンの手動経路にはあり、手動のここだけ欠けていた）
+                SyncState.flushRecords(app)
             } finally {
                 // プロセス間の鍵まわりで例外が伝播した場合も、実行中印の解除・
                 // 進捗の終了・完了コールバックは必ず行う（CloudSync と同じ）
@@ -2477,7 +2480,10 @@ object NasSync {
         val app = context.applicationContext
         executor.execute {
             syncing.set(true)
+            // 副次操作も同期の実行として進捗へ出す（門番が起動との重なりを止められるように）
+            SyncProgress.noteQueued(SyncState.BACKEND_NAS)
             SyncLock.lock.lock()
+            SyncProgress.beginRun(SyncState.BACKEND_NAS)
             val ok = try {
                 runCatching {
                     runCatching { checkBackendIdentity(app) }
@@ -2505,6 +2511,7 @@ object NasSync {
                     r
                 }.getOrDefault(false)
             } finally { SyncLock.lock.unlock() }
+            SyncProgress.finish(SyncState.BACKEND_NAS)
             syncing.set(false)
             SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_OP, folder, name, ok, "browse-delete")
             Handler(Looper.getMainLooper()).post { onDone(ok) }
@@ -2524,7 +2531,9 @@ object NasSync {
         val app = context.applicationContext
         executor.execute {
             syncing.set(true)
+            SyncProgress.noteQueued(SyncState.BACKEND_NAS)
             SyncLock.lock.lock()
+            SyncProgress.beginRun(SyncState.BACKEND_NAS)
             val result = try {
                 runCatching {
                     runCatching { checkBackendIdentity(app) }
@@ -2555,6 +2564,7 @@ object NasSync {
                     r ?: (-1 to 0)
                 }.getOrDefault(-1 to 0)
             } finally { SyncLock.lock.unlock() }
+            SyncProgress.finish(SyncState.BACKEND_NAS)
             syncing.set(false)
             Handler(Looper.getMainLooper()).post { onDone(result.first, result.second) }
         }
@@ -2575,10 +2585,13 @@ object NasSync {
         val app = context.applicationContext
         executor.execute {
             syncing.set(true)
+            SyncProgress.noteQueued(SyncState.BACKEND_NAS)
             SyncLock.lock.lock()
+            SyncProgress.beginRun(SyncState.BACKEND_NAS)
             val result = try {
                 runCatching { syncGameInternal(app, store, romName, upload) }.getOrDefault(-1 to 0)
             } finally { SyncLock.lock.unlock() }
+            SyncProgress.finish(SyncState.BACKEND_NAS)
             // 実行の最後に、合意記録を端末へ確定させる（SyncState.flushRecords）
             SyncState.flushRecords(app)
             syncing.set(false)
@@ -2664,10 +2677,13 @@ object NasSync {
         val app = context.applicationContext
         executor.execute {
             syncing.set(true)
+            SyncProgress.noteQueued(SyncState.BACKEND_NAS)
             SyncLock.lock.lock()
+            SyncProgress.beginRun(SyncState.BACKEND_NAS)
             val ok = try {
                 runCatching { resolveConflictInternal(app, conflict, keepLocal) }.getOrDefault(false)
             } finally { SyncLock.lock.unlock() }
+            SyncProgress.finish(SyncState.BACKEND_NAS)
             syncing.set(false)
             Handler(Looper.getMainLooper()).post { onDone(ok) }
         }
@@ -2781,7 +2797,9 @@ object NasSync {
     fun deleteOrphan(context: Context, folder: String, name: String, onDone: (Boolean) -> Unit) {
         val app = context.applicationContext
         executor.execute {
+            SyncProgress.noteQueued(SyncState.BACKEND_NAS)
             SyncLock.lock.lock()
+            SyncProgress.beginRun(SyncState.BACKEND_NAS)
             val ok = try {
                 runCatching {
                     if (!isConfigured(app)) false
@@ -2805,6 +2823,7 @@ object NasSync {
                     }
                 }.getOrDefault(false)
             } finally { SyncLock.lock.unlock() }
+            SyncProgress.finish(SyncState.BACKEND_NAS)
             SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_OP, folder, name, ok, "orphan-delete")
             Handler(Looper.getMainLooper()).post { onDone(ok) }
         }
@@ -2850,10 +2869,13 @@ object NasSync {
         val app = context.applicationContext
         executor.execute {
             syncing.set(true)
+            SyncProgress.noteQueued(SyncState.BACKEND_NAS)
             SyncLock.lock.lock()
+            SyncProgress.beginRun(SyncState.BACKEND_NAS)
             val ok = try {
                 runCatching { restoreHistoryInternal(app, folder, name, versionId) }.getOrDefault(false)
             } finally { SyncLock.lock.unlock() }
+            SyncProgress.finish(SyncState.BACKEND_NAS)
             syncing.set(false)
             SyncLog.record(app, SyncState.BACKEND_NAS, SyncLog.KIND_OP, folder, name, ok, "restore")
             Handler(Looper.getMainLooper()).post { onDone(ok) }
@@ -2908,7 +2930,9 @@ object NasSync {
         val app = context.applicationContext
         executor.execute {
             syncing.set(true)
+            SyncProgress.noteQueued(SyncState.BACKEND_NAS)
             SyncLock.lock.lock()
+            SyncProgress.beginRun(SyncState.BACKEND_NAS)
             val result = try {
                 runCatching { restoreAllInternal(app, onProgress) }.getOrElse { e ->
                     val (kind, status) = classify(e)
@@ -2916,6 +2940,7 @@ object NasSync {
                     SyncMeta.RestoreResult(false, 0, 0)
                 }
             } finally { SyncLock.lock.unlock() }
+            SyncProgress.finish(SyncState.BACKEND_NAS)
             syncing.set(false)
             Handler(Looper.getMainLooper()).post { onDone(result) }
         }

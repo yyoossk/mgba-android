@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
+import java.util.concurrent.locks.ReentrantLock
 
 /**
  * 第28弾：電池セーブを、パソコンの mGBA・RetroArch と同じフォルダで共有する。
@@ -12,14 +13,29 @@ import java.io.File
  *   フォルダは Android のフォルダ選び（OpenDocumentTree）で選び、許可を残しておく。
  *
  * 同期エンジン（CloudSync 等）や FolderSave と、端末側のファイル操作を
- * 直列化する（SyncLock.localLock）。取り込み・書き出しが同期の端末側操作と
+ * 直列化する（SyncLock.localLock）。取り込みが同期の端末側操作と
  * 同時に走ると、どちらが新しいか決められないまま両方が書き換わり、進行が
  * 失われるため。同期の実行全体を包む鍵（SyncLock.lock）は取らない
  * （主スレッドの起動経路からも呼ばれるため、ネットワーク待ちを含む鍵を
  * 待つと応答なしになる。2026-12-28）。
+ *
+ * 書き出し（syncOut）は、渡されたセーブの写しを共有フォルダへ書くだけで
+ * 端末側ファイルを読まないため、SAF の読み書きは鍵の外で行い、鍵の中で
+ * 行うのは「.srm を見た控え」の記録更新だけにする（SyncLock の前提：
+ * 端末側の鍵は同期先の読み書きの間は取らない。遅い SAF 提供者の応答待ちで
+ * 次の起動の主スレッドを待たせないため。2026-12-29）。
  */
 object SaveSync {
     private const val KEY = "saveSyncTree"
+
+    /**
+     * syncOut どうしを直列化する専用の鍵。writeVerified の一時ファイル名
+     * （.mgbatmp）が対象ごとに共通のため、書き出しが重なると互いの一時
+     * ファイルを消し合う。端末側の鍵（localLock）とは別物で、起動経路
+     * （主スレッド）はこの鍵を取らないため、遅い SAF の応答待ちが起動を
+     * 待たせることはない。
+     */
+    private val syncOutLock = ReentrantLock()
 
     fun folder(context: Context): Uri? = GameConfig.globalPrefs(context).getString(KEY, null)?.let(Uri::parse)
 
@@ -131,20 +147,24 @@ object SaveSync {
         true
     }.getOrDefault(false)
 
-    /** 止めたとき：今のセーブをフォルダに書く */
+    /**
+     * 止めたとき：今のセーブをフォルダに書く。
+     * SAF の読み書きは端末側の鍵（localLock）の外で行う（鍵の前提は
+     * SyncLock のコメント参照）。鍵の中で行うのは「.srm を見た控え」の
+     * 記録更新だけ。書く中身は呼び出し側が渡した写しで、端末側ファイルは
+     * 読まないため、鍵の外に出ても取り込み（syncIn）との競合は生じない。
+     * 書き出しどうしの重なりだけは専用の鍵（syncOutLock）で直列化する。
+     */
     fun syncOut(context: Context, romName: String, data: ByteArray?): Boolean {
-        SyncLock.localLock.lock()
+        syncOutLock.lock()
         try {
-            return syncOutLocked(context, romName, data)
+            return syncOutInternal(context, romName, data)
         } finally {
-            SyncLock.localLock.unlock()
+            syncOutLock.unlock()
         }
     }
 
-    /** 共有フォルダで .srm を見たことのある基名の控え（消えた .srm の作り直し用） */
-    private const val KEY_SRM_SEEN = "saveSyncSrmSeen"
-
-    private fun syncOutLocked(context: Context, romName: String, data: ByteArray?): Boolean = runCatching {
+    private fun syncOutInternal(context: Context, romName: String, data: ByteArray?): Boolean = runCatching {
         if (data == null || data.isEmpty()) return false
         val tree = folder(context) ?: return false
         val dir = Folders.docFile(context, tree) ?: return false
@@ -155,15 +175,22 @@ object SaveSync {
         // 見た基名では、相手が消しても書き出しのたびに作り直す
         // （RetroArch 側が読み直す先が消えたままにならないように）
         val srmDoc = find(dir, "$base.srm")
-        val seen = GameConfig.globalPrefs(context).getStringSet(KEY_SRM_SEEN, emptySet()) ?: emptySet()
-        when {
-            srmDoc != null -> {
-                targets += srmDoc
-                if (base !in seen) {
-                    GameConfig.globalPrefs(context).edit().putStringSet(KEY_SRM_SEEN, seen + base).apply()
+        // 控えの読み書き（記録の更新）だけを端末側の鍵の中で行う
+        val recreateSrm = SyncLock.withLocalLock {
+            val seen = GameConfig.globalPrefs(context).getStringSet(KEY_SRM_SEEN, emptySet()) ?: emptySet()
+            when {
+                srmDoc != null -> {
+                    if (base !in seen) {
+                        GameConfig.globalPrefs(context).edit().putStringSet(KEY_SRM_SEEN, seen + base).apply()
+                    }
+                    false
                 }
+                else -> base in seen
             }
-            base in seen -> dir.createFile("application/octet-stream", "$base.srm")?.let { targets += it }
+        }
+        when {
+            srmDoc != null -> targets += srmDoc
+            recreateSrm -> dir.createFile("application/octet-stream", "$base.srm")?.let { targets += it }
         }
         var any = false
         for (t in targets) {
@@ -174,15 +201,20 @@ object SaveSync {
         any
     }.getOrDefault(false)
 
+    /** 共有フォルダで .srm を見たことのある基名の控え（消えた .srm の作り直し用） */
+    private const val KEY_SRM_SEEN = "saveSyncSrmSeen"
+
     /*
      * 相手のファイルへ直接書くと、途中で失敗したときに相手のセーブが途中で切れた状態で残り、
      * 次の起動で syncIn がそれを「新しい」と判断して取り込んでしまう。
      * まず別のファイルに書いて読み戻して確かめ、そろってから入れ替える。
      * 入れ替え（名前の戻し）ができない提供者では、相手へ直接書く（そのときは書き戻した予備を残す）。
+     * 一時ファイルの接尾辞は呼び出し側で分けられる（FolderSave.writeBack は、書き出し先が
+     * 同じフォルダになる場合に syncOut と一時ファイル名が重ならないよう、別の接尾辞を使う）。
      */
-    internal fun writeVerified(context: Context, dir: DocumentFile, target: DocumentFile, data: ByteArray): Boolean {
+    internal fun writeVerified(context: Context, dir: DocumentFile, target: DocumentFile, data: ByteArray, tmpSuffix: String = ".mgbatmp"): Boolean {
         val name = target.name ?: return false
-        val tmpName = "$name.mgbatmp"
+        val tmpName = name + tmpSuffix
         find(dir, tmpName)?.delete()
         val tmp = dir.createFile("application/octet-stream", tmpName) ?: return false
         val wrote = runCatching {

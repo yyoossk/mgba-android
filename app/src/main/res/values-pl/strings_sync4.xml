@@ -21,6 +21,7 @@
     <string name="sync_interval_title">Odstęp synchronizacji</string>
     <string name="sync_launch_warn_title">Synchronizacja nieukończona</string>
     <string name="sync_launch_warn_message">%1$s ma niezsynchronizowane zmiany lub konflikt synchronizacji. Grać mimo to?</string>
+    <string name="sync_launch_warn_conflict_message">%1$s ma konflikt synchronizacji. To, która kopia zostanie zachowana, trzeba wybrać w rozwiązywaniu konfliktów synchronizacji. Grać mimo to?</string>
     <string name="sync_launch_warn_play">Graj</string>
     <string name="sync_gate_title">Trwa synchronizacja</string>
     <string name="sync_gate_message">Podczas synchronizacji nie można uruchomić gry. Poczekaj na zakończenie synchronizacji i spróbuj ponownie.</string>

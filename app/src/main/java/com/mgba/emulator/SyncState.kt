@@ -252,12 +252,6 @@ object SyncState {
     private fun agreedContentMap(context: Context, backend: String): JSONObject =
         readObject(context, "agreedfp_$backend")
 
-    /** 分類と名前から端末側の実ファイルを引く（合意の指紋の記録・照合用） */
-    private fun localFileFor(context: Context, folder: String, name: String): File = when (folder) {
-        FOLDER_SETTINGS -> File(File(context.applicationInfo.dataDir, "shared_prefs"), name)
-        else -> File(UserData.dir(context, folder), name)
-    }
-
     /** 設定 XML 用の中身の指紋の接頭辞（バイト列の指紋「大きさ:MD5」と見分ける） */
     private const val SETTINGS_FP_PREFIX = "xml:"
 
@@ -277,16 +271,55 @@ object SyncState {
         return fileFingerprint(file)
     }
 
-    /** 設定 XML の中身の指紋（項目を名前順にそろえた正規形の MD5。解釈できなければ null） */
+    /** MD5 の16進文字列 */
+    private fun md5Hex(text: String): String =
+        java.security.MessageDigest.getInstance("MD5").digest(text.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    /** 設定 XML の中身の指紋（解釈できなければ null） */
     private fun settingsContentFingerprint(f: File): String? = runCatching {
+        val entries = parseSettingsXml(f.readBytes()) ?: return@runCatching null
+        SETTINGS_FP_PREFIX + md5Hex(canonicalSettings(entries))
+    }.getOrNull()
+
+    /**
+     * 設定項目の正規形（指紋の材料）。指紋の「中身」の定義は、同期が共有する
+     * 中身とそろえる：端末固有キー（受け取り時に相手の値を持ち込まないキー、
+     * [isDeviceLocalSettingKey]）は含めない（端末固有の変更だけで指紋が
+     * 外れ、未同期・警告・上げ直しが起きるため）。set は順序を持たない
+     * 集まりなので要素を並べ替えてから入れ、項目名・値の区切りは長さ付きで
+     * 書く（値に改行や区切り文字が含まれても、違う中身が同じ正規形に
+     * ならないように）。
+     */
+    private fun canonicalSettings(entries: Map<String, SettingEntry>): String {
+        val sb = StringBuilder()
+        for (e in entries.values.filter { !isDeviceLocalSettingKey(it.name) }.sortedBy { it.name }) {
+            sb.append(e.tag).append('\u0001')
+            sb.append(e.name.length).append(':').append(e.name).append('\u0001')
+            if (e.tag == "set") {
+                val items = if (e.value.isEmpty()) emptyList() else e.value.split("\n")
+                val sorted = items.sorted()
+                sb.append(sorted.size)
+                for (item in sorted) sb.append('\u0001').append(item.length).append(':').append(item)
+            } else {
+                sb.append(e.value.length).append(':').append(e.value)
+            }
+            sb.append('\n')
+        }
+        return sb.toString()
+    }
+
+    /**
+     * 直前の版までの設定指紋（全項目を含み、set は文書順のまま改行でつなぐ
+     * 正規形）。記録の移行判定にだけ使う（[agreedContentMatches]）。
+     */
+    private fun legacySettingsContentFingerprint(f: File): String? = runCatching {
         val entries = parseSettingsXml(f.readBytes()) ?: return@runCatching null
         val sb = StringBuilder()
         for (e in entries.values.sortedBy { it.name }) {
             sb.append(e.tag).append('\u0001').append(e.name).append('\u0001').append(e.value).append('\n')
         }
-        val d = java.security.MessageDigest.getInstance("MD5")
-        SETTINGS_FP_PREFIX + d.digest(sb.toString().toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+        SETTINGS_FP_PREFIX + md5Hex(sb.toString())
     }.getOrNull()
 
     /** 合意した版の内容の指紋を残す（転送が済んだ端末側ファイルについて呼ぶ） */
@@ -305,20 +338,32 @@ object SyncState {
         val stored = agreedContentMap(context, backend).optString(id(folder, name), null) ?: return false
         val fp = agreedFingerprint(folder, file) ?: return false
         if (stored == fp) return true
-        // 移行：設定 XML の旧記録（中身の指紋を導入する前の版が残した記録）は
-        // バイト列の指紋の形をしている。いまのファイルのバイト列がその記録と
-        // 一致するなら、中身も合意した版と同一なので、中身の指紋へ書き換えて
-        // 同期済みとする（版を上げた直後の初回判定で、中身が同じなのに
-        // 警告が出ることを防ぐ）
-        if (folder == FOLDER_SETTINGS && !stored.startsWith(SETTINGS_FP_PREFIX)) {
-            val byteFp = fileFingerprint(file) ?: return false
-            if (stored != byteFp) return false
+        if (folder != FOLDER_SETTINGS) return false
+        // 移行（中身の指紋同士）：直前の版までの正規形（端末固有キーを含み、
+        // set の要素順をそろえない形）で記録された指紋が残っている場合、
+        // いまのファイルの旧正規形の指紋と一致すれば、中身は合意した版と
+        // 同一なので、現在の正規形の指紋へ書き換えて同期済みとする
+        if (stored.startsWith(SETTINGS_FP_PREFIX)) {
+            val legacy = legacySettingsContentFingerprint(file) ?: return false
+            if (stored != legacy) return false
             val m = agreedContentMap(context, backend)
             m.put(id(folder, name), fp)
             writeObject(context, "agreedfp_$backend", m)
             return true
         }
-        return false
+        // 移行（旧形式）：設定 XML の旧記録（中身の指紋を導入する前の版が
+        // 残した記録）はバイト列の指紋の形をしている。いまのファイルの
+        // バイト列がその記録と一致するなら、中身も合意した版と同一なので、
+        // 中身の指紋へ書き換えて同期済みとする（版を上げた直後の初回判定で、
+        // 中身が同じなのに警告が出ることを防ぐ）。バイト列が変わった場合は、
+        // 記録がハッシュだけでは合意した版の中身を復元できないため、移行
+        // できない（次の同期で記録し直されるまで判定は従来どおり）
+        val byteFp = fileFingerprint(file) ?: return false
+        if (stored != byteFp) return false
+        val m = agreedContentMap(context, backend)
+        m.put(id(folder, name), fp)
+        writeObject(context, "agreedfp_$backend", m)
+        return true
     }
 
     /** 合意した内容の指紋を消す（合意時刻を消すときに合わせる） */
@@ -418,19 +463,21 @@ object SyncState {
     }
 
     /**
-     * 1 つのバックエンド分の記録（合意時刻・競合・分かれた合意・容量の控え）を
+     * 1 つのバックエンド分の記録（合意時刻・合意指紋・競合・分かれた合意・容量の控え）を
      * まとめて消す。フォルダ同期先を取り除いたときに、その同期先の分だけを落とす。
      */
     @Synchronized
     fun clearBackendState(context: Context, backend: String) {
         prefs(context).edit()
             .remove("agreed_$backend")
+            .remove("agreedfp_$backend")
             .remove("conflicts_$backend")
             .remove("diverged_$backend")
             .remove("spaceblock_$backend")
             .remove("deleted_$backend")
             .apply()
         objCache.remove("agreed_$backend")
+        objCache.remove("agreedfp_$backend")
         objCache.remove("diverged_$backend")
         objCache.remove("deleted_$backend")
         arrCache.remove("conflicts_$backend")
@@ -720,24 +767,29 @@ object SyncState {
     }
 
     /**
-     * 端末側のファイルが同期の外の経路（フォルダの実物・PC共有フォルダ）から
-     * 受けた版で置き換わったことを、全バックエンドの合意記録へ反映する。
-     * 記録が古いままだと、次の同期が「同期先のほうが新しい」と誤認して
-     * 受けたばかりの版を古い版で上書きしてしまう。合意時刻は置き換わった
-     * 端末側ファイルの時刻に合わせ、分かれた合意と競合の控えは片付ける
-     * （正本は端末側の今のファイル）。
+     * 端末側のファイルが同期の外の経路（フォルダの実物・PC共有フォルダ・
+     * 手動の取り込み）で別の版に置き換わったことを、各バックエンドの
+     * 記録へ反映する。合意時刻と合意指紋は書き換えない：この置き換えは
+     * どのバックエンドともやり取りしていないため、合意を書き込むと、
+     * 同期先に旧版しかないバックエンドまで「一致した」ことになり、状態
+     * 表示と警告が実態と食い違う（2026-12-29 の監査）。記録を残したまま
+     * にすれば、判定は「合意時刻から動いた＋指紋が合わない」で未同期に
+     * 倒れ、次の同期は時刻比べで端末側の新しい版を上げる（合意時刻が
+     * ある限り、同期先だけが新しいと誤認して黙って差し戻すこともない）。
+     * 置き換わった版の中身が、あるバックエンドの合意した版とたまたま
+     * 同一なら、そのバックエンドの指紋がそのまま一致して同期済みになる
+     * （それは実態どおり）。ここで片付けるのは、旧い端末側の版を前提に
+     * した「分かれた合意」だけ（組み合わせが前提から外れるため）。
+     * 未解決の競合があるファイルは記録を触らない（決着は競合の解決に
+     * 委ねる）。[localTime] は呼び出し側との形を保つために受けるだけで、
+     * 記録には使わない。
      */
     fun noteLocalReplaced(context: Context, folder: String, name: String, localTime: Long) {
         val backends = (ALL_BACKENDS + FolderSync.destinationBackends(context)).distinct()
-        // 置き換わった端末側ファイルの中身も、合意した内容として控える
-        // （時刻だけを合わせると、同期先の版との時刻比べで上げ直しが起きるため）
-        val localFile = localFileFor(context, folder, name).takeIf { it.isFile }
         for (backend in backends) {
             // 未解決の競合があるファイルは、記録を触らない（取り込んだ版と
             // 競合相手の版の決着は、競合の解決に委ねる）
             if (hasConflict(context, backend, folder, name)) continue
-            setAgreed(context, backend, folder, name, localTime)
-            if (localFile != null) noteAgreedContent(context, backend, folder, name, localFile)
             clearDiverged(context, backend, folder, name)
         }
     }
@@ -1032,6 +1084,12 @@ object SyncState {
         if (conflicts(context, backend).any {
                 SyncFirstSetup.category(context, backend, it.folder) && belongsToGame(it.folder, it.name, ex)
             }) return GameSync.CONFLICT
+        // プラグインは belongsToGame の対象外（名前が同期名の形）なので、別に数える
+        if (SyncFirstSetup.category(context, backend, SyncExtra.FOLDER_PLUGINS) &&
+            conflicts(context, backend).any {
+                it.folder == SyncExtra.FOLDER_PLUGINS && SyncExtra.pluginParts(it.name)?.first == key
+            }
+        ) return GameSync.CONFLICT
         val locals = ArrayList<Pair<String, File>>()
         for (folder in listOf(FOLDER_SAVES, FOLDER_STATES, "cheats")) {
             // 同期が切の分類はエンジンが触らず合意記録も付かないため、数えない
@@ -1045,6 +1103,14 @@ object SyncState {
         if (SyncFirstSetup.category(context, backend, FOLDER_SETTINGS)) {
             val settingsFile = File(File(context.applicationInfo.dataDir, "shared_prefs"), ex.prefsBase + ".xml")
             if (settingsFile.isFile) locals += FOLDER_SETTINGS to settingsFile
+        }
+        // プラグイン（エンジンが独立分類として同期する。置き場所が入れ子で
+        // 名前も同期名の形のため、他の分類とは別に列挙する）
+        if (SyncFirstSetup.category(context, backend, SyncExtra.FOLDER_PLUGINS)) {
+            for ((syncName, f) in SyncExtra.pluginLocalFiles(context)) {
+                if (SyncExtra.pluginParts(syncName)?.first == key && isSyncTarget(backend, syncName)
+                ) locals += SyncExtra.FOLDER_PLUGINS to f
+            }
         }
         if (locals.isEmpty()) return GameSync.NONE
         var anyRecord = false
@@ -1107,21 +1173,34 @@ object SyncState {
     }
 
     /**
-     * 1 ファイル分の記録（合意時刻・未解決の競合）を旧名から新名へ付け替える。
-     * 同期先の付け替えが済んだファイルについて、エンジンが呼ぶ。
-     * 新名の合意時刻が既にあるときは合意時刻は上書きしない（競合として扱えるよう残す）。
+     * 1 ファイル分の記録（合意時刻・合意指紋・分かれた合意・墓標・未解決の
+     * 競合）を旧名から新名へ付け替える。同期先の付け替えが済んだファイルに
+     * ついて、エンジンが呼ぶ。新名の記録が既にあるときは合意時刻・合意指紋・
+     * 分かれた合意・墓標は上書きしない（競合として扱えるよう残す）。
+     * 合意指紋を付け替えないと、新名のファイルは時刻が合意から動いただけで
+     * 指紋照合が常に外れ、次の同期まで未同期に倒れ続ける（2026-12-29 の監査）。
      */
     @Synchronized
     fun renameFileRecord(context: Context, backend: String, folder: String, oldName: String, newName: String) {
-        val m = agreedMap(context, backend)
         val ok = id(folder, oldName)
+        val nk = id(folder, newName)
+        val m = agreedMap(context, backend)
         val v = m.opt(ok)
         if (v is Number) {
-            val nk = id(folder, newName)
             if (!m.has(nk)) m.put(nk, v.toLong())
             m.remove(ok)
             writeObject(context, "agreed_$backend", m)
         }
+        // 合意指紋・分かれた合意・墓標も同じ扱いで付け替える
+        fun moveRecord(map: JSONObject, key: String) {
+            val value = map.opt(ok) ?: return
+            if (!map.has(nk)) map.put(nk, value)
+            map.remove(ok)
+            writeObject(context, key, map)
+        }
+        moveRecord(agreedContentMap(context, backend), "agreedfp_$backend")
+        moveRecord(divergedMap(context, backend), "diverged_$backend")
+        moveRecord(deletedMap(context, backend), "deleted_$backend")
         // 競合は生の要素の名前だけを書き換える（再構成すると localSize が
         // 落ち、解釈できない要素も黙って消えてしまうため）
         val arr = conflictsArray(context, backend)

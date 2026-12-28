@@ -203,7 +203,13 @@ object SlotArt {
             tmp.writeBytes(bytes)
             return@runCatching tmp.renameTo(out) || run { out.delete(); tmp.renameTo(out) }
         }
-        val src = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return false
+        // 寸法だけ先に読み、間引いてからデコードする（原寸デコードは、大寸法の
+        // 画像でメモリ確保に失敗し得るため。ShellImport の decodeLimited と同じ作法）
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+        var sample = 1
+        while (o.outWidth > 0 && maxOf(o.outWidth, o.outHeight) / (sample * 2) >= 720) sample *= 2
+        val src = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) ?: return false
         // 表示に十分な大きさ（長い辺 720）まで小さくしておく（一覧・棚で読むのが速くなり、表示のたびにかくつかない）
         val big = maxOf(src.width, src.height)
         val bmp = if (big > 720) android.graphics.Bitmap.createScaledBitmap(src, src.width * 720 / big, src.height * 720 / big, true).also { src.recycle() } else src

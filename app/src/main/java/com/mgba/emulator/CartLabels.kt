@@ -724,8 +724,17 @@ object CartLabels {
      * アプリに入れた AVIF の部品（avif-coder）で読む
      */
     private fun decodeAvif(f: File): Bitmap? {
-        BitmapFactory.decodeFile(f.absolutePath)?.let { return it }
-        return runCatching { AvifDecode.decode(f.readBytes()) }.getOrNull()
+        // 寸法だけ先に読み、間引いてからデコードする（原寸デコードは、大寸法の
+        // 画像でメモリ確保に失敗し得るため。ShellImport の decodeLimited と同じ作法。
+        // 呼び出し側は長い辺 1024 へ縮小するので、読みもその物差しに合わせる）
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(f.absolutePath, o)
+        if (o.outWidth > 0) {
+            var s = 1
+            while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= 1024) s *= 2
+            BitmapFactory.decodeFile(f.absolutePath, BitmapFactory.Options().apply { inSampleSize = s })?.let { return it }
+        }
+        return runCatching { AvifDecode.decodeBounded(f.readBytes(), 1024) }.getOrNull()
     }
 
     private fun download(url: String, readTimeout: Int): ByteArray? {

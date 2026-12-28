@@ -21,6 +21,7 @@
     <string name="sync_interval_title">同步间隔</string>
     <string name="sync_launch_warn_title">同步尚未完成</string>
     <string name="sync_launch_warn_message">%1$s 有尚未同步的更改或同步冲突。仍要开始游戏吗？</string>
+    <string name="sync_launch_warn_conflict_message">%1$s 有同步冲突。要保留哪一份，需要在同步冲突解决中选择。仍要开始游戏吗？</string>
     <string name="sync_launch_warn_play">开始游戏</string>
     <string name="sync_gate_title">正在同步</string>
     <string name="sync_gate_message">同步完成前无法开始游戏。请等同步结束后重试。</string>

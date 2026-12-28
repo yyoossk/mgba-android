@@ -21,6 +21,7 @@
     <string name="sync_interval_title">同期の間隔</string>
     <string name="sync_launch_warn_title">同期が終わっていません</string>
     <string name="sync_launch_warn_message">%1$s には、まだ同期されていない変更か、同期の競合があります。このまま遊びますか？</string>
+    <string name="sync_launch_warn_conflict_message">%1$s には同期の競合があります。どちらの内容を残すかは、同期の競合解決で選ぶ必要があります。このまま遊びますか？</string>
     <string name="sync_launch_warn_play">遊ぶ</string>
     <string name="sync_gate_title">同期中です</string>
     <string name="sync_gate_message">同期が終わるまで、ゲームを始められません。同期が終わってから、もう一度お試しください。</string>

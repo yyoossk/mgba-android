@@ -153,7 +153,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(swapCartridge)(JNIEnv* env, jclass clazz, jstr
 	char* savePath = dupString(env, jSave);
 	bool ok = false;
 	pthread_mutex_lock(&coreLock);
-	if (core && romPath && !linkActive && !netActive && atomic_load(&movieMode) == 0) { /* loadState 等と同じ歯止め（ムービーの記録／再生中は差し替えない。ムービーの状態とキーの列は前のゲームのまま残り、記録が黙って壊れる・再生が脱線するため） */
+	if (core && romPath && !linkActive && !netActive && !rbActive && atomic_load(&movieMode) == 0) { /* loadState 等と同じ歯止め（通信セッション中は差し替えない。自分のコアだけ別のゲーム・別のセーブになり、セッション側の前提とずれるため。ムービーの記録／再生中も差し替えない。ムービーの状態とキーの列は前のゲームのまま残り、記録が黙って壊れる・再生が脱線するため） */
 		struct VFile* rom = VFileOpen(romPath, O_RDONLY);
 		if (rom && mCoreIsCompatible(rom) == core->platform(core)) {
 			if (core->loadROM(core, rom)) {

@@ -26,6 +26,9 @@ object StateZip {
     private val MAGIC = byteArrayOf('M'.code.toByte(), 'G'.code.toByte(), 'B'.code.toByte(), 'Z'.code.toByte(), '1'.code.toByte())
     private const val HEADER_SIZE = 13 // 目印 5 ＋ 元の長さ 8
 
+    /** 展開後の絶対の上限（宣言された長さ自体が細工されている場合の歯止め） */
+    private const val MAX_UNPACKED = 128L * 1024 * 1024
+
     private val SLOT_PATTERN = Regex("""\.ss[0-9]""")
 
     /** 圧縮の対象にする名前か */
@@ -87,18 +90,24 @@ object StateZip {
                 var expected = 0L
                 for (i in MAGIC.size until HEADER_SIZE) expected = (expected shl 8) or (head[i].toLong() and 0xFF)
                 var written = 0L
+                var overflow = false
                 GZIPInputStream(input).use { gz ->
                     FileOutputStream(dst).use { out ->
                         val buf = ByteArray(64 * 1024)
                         while (true) {
                             val n = gz.read(buf)
                             if (n < 0) break
-                            out.write(buf, 0, n)
                             written += n
+                            // 宣言された長さを超えた分と、絶対の上限（パッチ取り込みと
+                            // 同じ 128MB）を超えた分は、その場で止める。最後まで書き終えて
+                            // から照合するだけでは、細工された gzip が空き容量を
+                            // 使い切るまで膨らんでしまうため
+                            if (written > expected || written > MAX_UNPACKED) { overflow = true; break }
+                            out.write(buf, 0, n)
                         }
                     }
                 }
-                if (written != expected) { dst.delete(); return false }
+                if (overflow || written != expected) { dst.delete(); return false }
                 true
             }
         }.getOrElse { dst.delete(); false }

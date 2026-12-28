@@ -21,6 +21,7 @@
     <string name="sync_interval_title">Інтервал синхронізації</string>
     <string name="sync_launch_warn_title">Синхронізацію не завершено</string>
     <string name="sync_launch_warn_message">У %1$s є несинхронізовані зміни або конфлікт синхронізації. Все одно грати?</string>
+    <string name="sync_launch_warn_conflict_message">У %1$s є конфлікт синхронізації. Яку копію залишити, потрібно вибрати під час вирішення конфліктів синхронізації. Все одно грати?</string>
     <string name="sync_launch_warn_play">Грати</string>
     <string name="sync_gate_title">Триває синхронізація</string>
     <string name="sync_gate_message">Під час синхронізації гру запустити не можна. Дочекайтеся завершення синхронізації та спробуйте ще раз.</string>

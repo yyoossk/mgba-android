@@ -14,6 +14,7 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import org.json.JSONObject
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -78,6 +79,11 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
     private var battleController: DaisyBattleController? = null
     @Volatile private var battleTickerOn = false
     private var lastBattleSnap: DaisySnapshot? = null
+    /** snapshot() の連続失敗回数と、失敗し続けて再試行を止めた印。
+     * 従来は例外を握り潰すだけで、約1秒ごとの再試行が無期限に続き、
+     * 画面が古い表示のまま固まっても何も示されなかった */
+    private var snapshotFailStreak = 0
+    private var snapshotBroken = false
 
     /** GUIDE で開いた項目（タイトル） */
     private val revealed = mutableSetOf<String>()
@@ -110,6 +116,8 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
     fun setDaisy(d: CompanionDaisy?) {
         stopBattleTicker()
         daisy = d
+        snapshotFailStreak = 0
+        snapshotBroken = false
         tab = firstAvailableTab()
         manualTab = false
         boxIndex = 0
@@ -137,6 +145,9 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
     /** この View を破棄するときに呼ぶ（画面側が使い終わったとき）。裏の実行スレッドも止める */
     fun shutdown() {
         stopped = true
+        // 対象も手放す（残っていると、予約済みの完了通知から refresh が
+        // 切り離された旧い View を1回動かしてしまう）
+        daisy = null
         // そらをとぶの2段目の予約は取り消す（閉じた executor へ execute すると
         // RejectedExecutionException がメインスレッドへ投げられて落ちるため）
         pendingFlyFinish?.let { uiHandler.removeCallbacks(it) }
@@ -316,10 +327,27 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
 
     /** 定期処理から呼ばれる。再読み取りして表示を作り直す */
     fun refresh() {
+        // 破棄済み（shutdown 後）は何もしない：予約済みの完了通知が、切り離された
+        // 旧い View の refresh を裏で走らせることがあったため
+        if (stopped) return
         val d = daisy ?: return
+        // snapshot() が失敗し続けて止めた後は、View が作り直されるまで再試行しない
+        // （無期限の再試行で、失敗自体も見えないまま固まるのを防ぐ）
+        if (snapshotBroken) return
         // 読み取り自体が失敗した回は、表示済みの中身をそのまま残す
-        // （例外を呼び出し側へ投げず、次の refresh で再試行する）
-        val snap = runCatching { d.snapshot() }.getOrNull() ?: return
+        // （例外を呼び出し側へ投げず、次の refresh で再試行する）。
+        // ただし失敗が続く場合は数え、本体側の作法と同じ上限（5回）で
+        // 記録と知らせを出して、それ以上は再試行しない
+        val snap = runCatching { d.snapshot() }.getOrElse { e ->
+            if (++snapshotFailStreak >= 5) {
+                snapshotBroken = true
+                val why = e.message?.takeIf { it.isNotEmpty() } ?: e.javaClass.simpleName
+                runCatching { CrashLog.write(context, "companion", "daisy snapshot stopped: reason=$why") }
+                Toast.makeText(context, R.string.panel_companion_unavailable, Toast.LENGTH_LONG).show()
+            }
+            return
+        }
+        snapshotFailStreak = 0
         lastBattleSnap = snap
         val ready = runCatching {
             // バトル開始で BATTLE へ自動切り替え（手動で選んだタブは戦闘中は維持する）

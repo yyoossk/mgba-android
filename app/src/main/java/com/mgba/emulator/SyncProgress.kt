@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
 import org.json.JSONObject
 import java.io.File
 
@@ -39,6 +40,13 @@ object SyncProgress {
     )
 
     private val states = HashMap<String, State>()
+    /**
+     * 「列に入った（noteQueued）まま終わっていない操作」の数（同期先ごと）。
+     * 実行が終わっても、次の実行が列に入っていれば順番待ちの印を残すために
+     * 数える（印を消すと、次の実行が始まるまでの間に門番が開いてしまう）。
+     * noteQueued と finish は常に一対で呼ばれる（エンジンの列と副次操作）。
+     */
+    private val pendingCounts = HashMap<String, Int>()
     private val listeners = ArrayList<() -> Unit>()
     private val main = Handler(Looper.getMainLooper())
 
@@ -48,11 +56,21 @@ object SyncProgress {
     const val SNAPSHOT_NAME = "sync_progress.json"
     /** 控えの書き出しの間引き（tick はファイルごとに来るため。終わりの書き出しは常に即） */
     private const val SNAPSHOT_MIN_INTERVAL_MS = 500L
+    /** 書き手の開始時刻と控えの書き込み時刻の許容差（PID 使い回しの判定用） */
+    private const val PID_START_TOLERANCE_MS = 5000L
 
     @Volatile private var appCtx: Context? = null
     private var lastSnapshotAt = 0L
     /** 読み側の控えの控え（ファイルの更新時刻と大きさが同じなら読み直さない） */
     private var readCache: Pair<String, State>? = null
+    private var readCacheAt = 0L
+    /**
+     * 読み側の控えを信じる長さ。控えのファイルは書き手が死ぬと二度と変わらない
+     * ため、印（更新時刻＋大きさ）だけで信じ続けると、書き手の生存確認が二度と
+     * 走らず、古い「実行中」が残り続ける。この長さを過ぎたら、ファイルが同じでも
+     * 読み直して生存を確かめ直す。
+     */
+    private const val READ_CACHE_TTL_MS = 2000L
 
     /** アプリ起動時に控えの置き場所を覚える（App.onCreate から、どのプロセスでも呼ばれる） */
     fun bind(c: Context) {
@@ -79,10 +97,12 @@ object SyncProgress {
     /** 列に入った印（実行が始まる前から「待っている」ことを出すため） */
     @Synchronized
     fun noteQueued(backend: String) {
+        pendingCounts[backend] = (pendingCounts[backend] ?: 0) + 1
         val cur = states[backend]
         if (cur != null && cur.running) return
         states[backend] = State(true, "", 0, 0, "", queued = true)
-        changed(false)
+        // 実行中への切り替わりは門番の判定に使うため、間引かずに控えへ出す
+        changed(true)
     }
 
     /**
@@ -94,7 +114,8 @@ object SyncProgress {
         val cur = states[backend]
         if (cur != null && cur.running && !cur.queued) return
         states[backend] = State(true, "", 0, 0, "")
-        changed(false)
+        // 実行中への切り替わりは門番の判定に使うため、間引かずに控えへ出す
+        changed(true)
     }
 
     /** 試し直しの開始：前の試行の件数を引き継がず、数え直す */
@@ -110,12 +131,14 @@ object SyncProgress {
     @Synchronized
     fun begin(backend: String, folder: String, total: Int) {
         val cur = states[backend]
-        states[backend] = if (cur != null && cur.running) {
+        val wasRunning = cur != null && cur.running
+        states[backend] = if (wasRunning) {
             State(true, folder, cur.done, cur.total + total, cur.current)
         } else {
             State(true, folder, 0, total, "")
         }
-        changed(false)
+        // 止まった状態から実行中へ切り替わる書き出しは、門番の判定に使うため間引かない
+        changed(!wasRunning)
     }
 
     /** 1 件処理した（[name] はいま処理したファイル名。移した・飛ばしたを問わず、
@@ -128,10 +151,21 @@ object SyncProgress {
         changed(false)
     }
 
-    /** 同期全体の終了 */
+    /**
+     * 同期全体の終了。列に入った次の実行（エンジンの列・副次操作）が残って
+     * いれば、その順番待ちの印を消さない（消すと、次の実行が始まるまでの
+     * 間に anyRunning が false に戻り、門番が開いて帯も消えてしまう）。
+     */
     @Synchronized
     fun finish(backend: String) {
-        states[backend] = idle()
+        val left = (pendingCounts[backend] ?: 1) - 1
+        if (left > 0) {
+            pendingCounts[backend] = left
+            states[backend] = State(true, "", 0, 0, "", queued = true)
+        } else {
+            pendingCounts.remove(backend)
+            states[backend] = idle()
+        }
         changed(true)
     }
 
@@ -200,49 +234,96 @@ object SyncProgress {
     }
 
     /**
+     * 控えを読み、書いたプロセスがまだ同じプロセスとして生きていることを
+     * 確かめてから返す。控えが無い・書いたプロセスが終わっていれば null。
+     * 生存の確かめは /proc の存在だけでは足りない：書き手が死んだ後に同じ
+     * PID が別のプロセスへ使い回されると、古い「実行中」の控えが生きている
+     * ものとして読まれ続け、門番が開かなくなる。そのため、プロセスの開始
+     * 時刻が控えの書き込み時刻（at）より前であることも確かめる（開始時刻が
+     * 書き込みより後なら、それは書き手ではなく使い回された別プロセス）。
+     */
+    private fun readSnapshot(): JSONObject? {
+        val ctx = appCtx ?: return null
+        val f = File(ctx.cacheDir, SNAPSHOT_NAME)
+        if (!f.exists()) return null
+        return runCatching {
+            val o = JSONObject(f.readText())
+            val pid = o.optInt("pid", -1)
+            if (pid <= 0 || pid == Process.myPid()) return@runCatching null
+            if (!writerAlive(pid, o.optLong("at", 0L))) return@runCatching null
+            o
+        }.getOrNull()
+    }
+
+    /** 書いたプロセスの生存確認（存在＋開始時刻。開始時刻が読めないときは存在だけで通す） */
+    private fun writerAlive(pid: Int, writtenAt: Long): Boolean {
+        val statFile = File("/proc/$pid/stat")
+        if (!statFile.exists()) return false
+        if (writtenAt <= 0L) return true
+        val startMs = processStartMillis(statFile) ?: return true
+        return startMs <= writtenAt + PID_START_TOLERANCE_MS
+    }
+
+    /**
+     * /proc/<pid>/stat からプロセスの開始時刻（壁時計のミリ秒）を読む。
+     * 開始時刻はフィールド22（起動からのクロックティック数。利用者空間へは
+     * 100 分の 1 秒単位で出るため、1 ティック＝10 ミリ秒）。プロセス名の
+     * 括弧の中には空白が入り得るため、最後の閉じ括弧の後ろから数える
+     * （括弧の後ろはフィールド3から始まるので、フィールド22は19番目）。
+     */
+    private fun processStartMillis(statFile: File): Long? = runCatching {
+        val text = statFile.readText()
+        val close = text.lastIndexOf(')')
+        if (close < 0) return@runCatching null
+        val fields = text.substring(close + 2).split(' ')
+        val startTicks = fields.getOrNull(19)?.toLongOrNull() ?: return@runCatching null
+        val bootWallMs = System.currentTimeMillis() - SystemClock.elapsedRealtime()
+        bootWallMs + startTicks * 10L
+    }.getOrNull()
+
+    /**
      * 控えから、その同期先の「実行中」の状態を読む。控えが無い・書いたプロセスが
      * 既に終わっている・その同期先が止まっている、のいずれかなら null。
-     * 書いたプロセスの生存は /proc/<pid> で確かめる（プロセスが落ちたまま
-     * 「実行中」の控えだけが残る場合に、実行中と出し続けないため）。
+     * 書いたプロセスの生存確認は [readSnapshot]（PID の使い回しの判定を含む）。
      */
     private fun sharedState(backend: String): State? {
         val ctx = appCtx ?: return null
         val f = File(ctx.cacheDir, SNAPSHOT_NAME)
         if (!f.exists()) return null
         val key = f.lastModified().toString() + ":" + f.length() + ":" + backend
-        readCache?.let { (k, v) -> if (k == key) return v.takeIf { it.running } }
+        readCache?.let { (k, v) ->
+            if (k == key && System.currentTimeMillis() - readCacheAt < READ_CACHE_TTL_MS) return v.takeIf { it.running }
+        }
         val parsed = runCatching {
-            val o = JSONObject(f.readText())
-            val pid = o.optInt("pid", -1)
-            if (pid <= 0 || pid == Process.myPid()) return@runCatching null
-            if (!File("/proc", pid.toString()).exists()) return@runCatching null
+            val o = readSnapshot() ?: return@runCatching null
             val s = o.optJSONObject("states")?.optJSONObject(backend) ?: return@runCatching null
             if (!s.optBoolean("r")) return@runCatching null
             State(true, s.optString("f"), s.optInt("d"), s.optInt("t"), s.optString("c"), s.optBoolean("q"))
         }.getOrNull()
         readCache = if (parsed != null) key to parsed else null
+        if (parsed != null) readCacheAt = System.currentTimeMillis()
         return parsed
     }
 
-    /** [anyRunning] 用の控えの控え（ファイルの印が同じなら読み直さない） */
+    /** [anyRunning] 用の控えの控え（ファイルの印が同じなら読み直さない。[sharedState] と同じく信じる長さに上限がある） */
     private var anyReadCache: Pair<String, Boolean>? = null
+    private var anyReadCacheAt = 0L
 
     /**
      * 控えから「いずれかの同期先が実行中か」を読む。控えが無い・書いたプロセスが
      * 既に終わっている・全ての同期先が止まっている、のいずれかなら false。
-     * 判定の作法は [sharedState] と同じ（書いたプロセスの生存を /proc で確かめる）。
+     * 判定の作法は [sharedState] と同じ（[readSnapshot] で生存を確かめる）。
      */
     private fun sharedAnyRunning(): Boolean {
         val ctx = appCtx ?: return false
         val f = File(ctx.cacheDir, SNAPSHOT_NAME)
         if (!f.exists()) return false
         val key = f.lastModified().toString() + ":" + f.length()
-        anyReadCache?.let { (k, v) -> if (k == key) return v }
+        anyReadCache?.let { (k, v) ->
+            if (k == key && System.currentTimeMillis() - anyReadCacheAt < READ_CACHE_TTL_MS) return v
+        }
         val result = runCatching {
-            val o = JSONObject(f.readText())
-            val pid = o.optInt("pid", -1)
-            if (pid <= 0 || pid == Process.myPid()) return@runCatching false
-            if (!File("/proc", pid.toString()).exists()) return@runCatching false
+            val o = readSnapshot() ?: return@runCatching false
             val statesObj = o.optJSONObject("states") ?: return@runCatching false
             val keys = statesObj.keys()
             var any = false
@@ -252,7 +333,27 @@ object SyncProgress {
             any
         }.getOrDefault(false)
         anyReadCache = key to result
+        anyReadCacheAt = System.currentTimeMillis()
         return result
+    }
+
+    /**
+     * いま実行中（順番待ちを含む）の同期先の一覧。自分のプロセスの状態と
+     * 控えの両方から集める（進み具合ページが、同期先ごとに状態が分かれる
+     * フォルダ同期の行を、帯と同じ読み方で作るために使う）。
+     */
+    fun runningBackends(): List<String> {
+        val out = LinkedHashSet<String>()
+        synchronized(this) { for ((k, v) in states) if (v.running) out += k }
+        val statesObj = readSnapshot()?.optJSONObject("states")
+        if (statesObj != null) {
+            val keys = statesObj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                if (statesObj.optJSONObject(k)?.optBoolean("r") == true) out += k
+            }
+        }
+        return out.toList()
     }
 
     // ---- 聞き手（設定画面が開いている間だけ登録する） ----

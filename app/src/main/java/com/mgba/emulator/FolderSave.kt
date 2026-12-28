@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
+import java.util.concurrent.locks.ReentrantLock
 
 /**
  * フォルダのゲームのセーブは、その場所にあるセーブファイル（ROM の隣の .sav / .srm）自体を使う。
@@ -17,6 +18,8 @@ import java.io.File
  *   ・終了時（writeBack）：今のセーブを、その場所の .sav / .srm の両方（あるもの全て）へ検証付きで書き戻す。
  *     無ければ .sav を作る。書き方は SaveSync.writeVerified と同じ流儀（別ファイルに書いて読み戻してから入れ替える）
  * 突き合わせの決め方（launchAction）：
+ *   ・その場所のセーブは .sav / .srm の両方を見て、実データのあるほうを優先する
+ *     （新しいほう1件だけを見ると、後から置かれた初期化形が実データを押しつぶす）
  *   ・片方が空・初期化形（全部同じ値）でもう片方に実データがあるときは、時刻に関係なく実データのあるほうを引き継ぐ。
  *     初期化形が実データを押しつぶすことは、どちらの向きでも起きない
  *   ・両方に実データがあるとき（または両方初期化形のとき）は、新しいほうを引き継ぐ。引き継ぎ先は常にその場所のファイル
@@ -52,8 +55,8 @@ object FolderSave {
     }
 
     /** 通常ファイルへの検証付き書き込み（一時ファイルに書いて読み戻し、そろってから入れ替える） */
-    fun writeVerifiedFile(target: File, data: ByteArray): Boolean {
-        val tmp = File(target.parentFile, target.name + ".mgbatmp")
+    fun writeVerifiedFile(target: File, data: ByteArray, tmpSuffix: String = ".mgbatmp"): Boolean {
+        val tmp = File(target.parentFile, target.name + tmpSuffix)
         val wrote = runCatching {
             tmp.outputStream().use { it.write(data) }
             tmp.readBytes().contentEquals(data)
@@ -75,14 +78,52 @@ object FolderSave {
         dir.listFiles().firstOrNull { it.isFile && it.name.equals(name, ignoreCase = true) }
 
     /**
-     * 起動時に見た、その場所のファイルの指紋（更新時刻：長さ）。終了時の
-     * 書き戻しで、遊んでいる間に他のエミュレーターがそのファイルを
-     * 変えていないか確かめるために使う（変えられていたら、書き戻す前に
-     * 今のその場所の中身をバックアップへ残す）。
+     * 起動時に見た、その場所のファイル（.sav / .srm の両方）の指紋
+     * （名前：更新時刻：中身の MD5 の並び）。終了時の書き戻しで、遊んでいる
+     * 間に他のエミュレーターがそのファイルを変えていないか確かめるために
+     * 使う（変えられていたら、書き戻す前に今のその場所の中身をバックアップ
+     * へ残す）。時刻と長さだけでは、外部の書き換えが時刻の分解能内で同じ
+     * 時刻に丸められると中身の変化を見逃すため、中身のハッシュも含める。
      */
     private val launchFingerprints = HashMap<String, String>()
 
-    private fun fingerprint(modified: Long, length: Long) = "$modified:$length"
+    private fun md5Hex(bytes: ByteArray): String =
+        java.security.MessageDigest.getInstance("MD5").digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+
+    /** 指紋の材料（名前、更新時刻、中身）から指紋文字列を作る */
+    private fun fingerprintOf(parts: List<Triple<String, Long, ByteArray>>): String =
+        parts.sortedBy { it.first }.joinToString("|") { (name, modified, bytes) ->
+            "$name:$modified:${bytes.size}:${md5Hex(bytes)}"
+        }
+
+    /** 実ファイルの一覧から指紋を作る（読めないファイルがあれば null） */
+    private fun fileFingerprint(files: List<File>): String? {
+        val parts = ArrayList<Triple<String, Long, ByteArray>>()
+        for (f in files) {
+            if (!f.isFile || f.length() <= 0) continue
+            val b = runCatching { f.readBytes() }.getOrNull() ?: return null
+            parts += Triple(f.name, f.lastModified(), b)
+        }
+        return if (parts.isEmpty()) null else fingerprintOf(parts)
+    }
+
+    /**
+     * その場所の候補（ファイルと中身）から、突き合わせの相手を選ぶ。
+     * 実データ（空・初期化形でない中身）があるほうを優先し、同種の中では
+     * 新しいほう。新しいほう1件だけを見ると、実データの .srm より後に
+     * 置かれた初期化形の .sav だけが相手になり、実データが初期化形に
+     * 押しつぶされる（2026-12-29 の監査）。
+     */
+    private fun <T> pickRealFirst(
+        cands: List<Pair<T, ByteArray>>,
+        modified: (T) -> Long
+    ): Pair<T, ByteArray>? {
+        if (cands.isEmpty()) return null
+        val real = cands.filter { !SaveConvert.looksEmpty(it.second) }
+        val pool = if (real.isNotEmpty()) real else cands
+        return pool.maxByOrNull { modified(it.first) }
+    }
 
     /** その場所のファイルの中身を、アプリのバックアップ置き場へ残す（上書きで失わないため） */
     private fun backupRealSave(context: Context, store: RomStore, entry: RomStore.RomEntry, bytes: ByteArray) {
@@ -132,13 +173,21 @@ object FolderSave {
             val parent = File(uri.path ?: return false).parentFile ?: return false
             val sav = File(parent, "$base.sav")
             val srm = File(parent, "$base.srm")
-            val remote = listOf(sav, srm).filter { it.isFile && it.length() > 0 }.maxByOrNull { it.lastModified() }
+            // .sav / .srm の両方を読み、実データのあるほうを相手にする
+            val existing = listOf(sav, srm).filter { it.isFile && it.length() > 0 }
+            val cands = ArrayList<Pair<File, ByteArray>>()
+            var unreadable = false
+            for (f in existing) {
+                val b = runCatching { f.readBytes() }.getOrNull()
+                if (b == null) unreadable = true else cands += f to b
+            }
             // その場所のファイルがあるのに読めなかったときは、判断できないので何もしない
-            if (remote != null && !remote.canRead()) return false
-            val remoteBytes = remote?.let { runCatching { it.readBytes() }.getOrNull() }
-            if (remote != null && remoteBytes == null) return false
-            if (remote != null) {
-                launchFingerprints[entry.name] = fingerprint(remote.lastModified(), remote.length())
+            if (unreadable) return false
+            val picked = pickRealFirst(cands) { it.lastModified() }
+            val remote = picked?.first
+            val remoteBytes = picked?.second
+            if (picked != null) {
+                fileFingerprint(existing)?.let { launchFingerprints[entry.name] = it }
             }
             // 中身が同じなら、時刻だけの違いで写し直さない（写し直すたびに
             // 更新時刻が進み、同期の判定が「変わった」に倒れ続けて、同じ中身を
@@ -161,7 +210,7 @@ object FolderSave {
                     val now = System.currentTimeMillis()
                     local.setLastModified(now)
                     remote.setLastModified(now)
-                    launchFingerprints[entry.name] = fingerprint(now, remote.length())
+                    fileFingerprint(listOf(sav, srm))?.let { launchFingerprints[entry.name] = it }
                     SyncState.noteLocalReplaced(context, SyncState.FOLDER_SAVES, local.name, now)
                     true
                 }
@@ -182,11 +231,24 @@ object FolderSave {
             val dir = parentDir(context, uri) ?: return false
             val savDoc = find(dir, "$base.sav")
             val srmDoc = find(dir, "$base.srm")
-            val remote = listOfNotNull(savDoc, srmDoc).filter { it.length() > 0 }.maxByOrNull { it.lastModified() }
-            val remoteBytes = remote?.let { runCatching { context.contentResolver.openInputStream(it.uri)?.use { s -> s.readBytes() } }.getOrNull() }
-            if (remote != null && remoteBytes == null) return false
-            if (remote != null) {
-                launchFingerprints[entry.name] = fingerprint(remote.lastModified(), remote.length())
+            // .sav / .srm の両方を読み、実データのあるほうを相手にする
+            val docs = listOfNotNull(savDoc, srmDoc).filter { it.length() > 0 }
+            val cands = ArrayList<Pair<DocumentFile, ByteArray>>()
+            var unreadable = false
+            for (d in docs) {
+                val b = runCatching {
+                    context.contentResolver.openInputStream(d.uri)?.use { s -> s.readBytes() }
+                }.getOrNull()
+                if (b == null) unreadable = true else cands += d to b
+            }
+            // その場所のファイルがあるのに読めなかったときは、判断できないので何もしない
+            if (unreadable) return false
+            val picked = pickRealFirst(cands) { it.lastModified() }
+            val remote = picked?.first
+            val remoteBytes = picked?.second
+            if (picked != null) {
+                launchFingerprints[entry.name] =
+                    fingerprintOf(cands.map { (d, b) -> Triple(d.name ?: "", d.lastModified(), b) })
             }
             // 中身が同じなら写し直さない（file:// 側と同じ。時刻だけの違いで
             // 書き換えると、同期の判定が「変わった」に倒れ続けるため）
@@ -229,23 +291,47 @@ object FolderSave {
     }.getOrDefault(false)
 
     /**
+     * writeBack どうしを直列化する専用の鍵。書き戻しは終了時・定期・
+     * 差し替え時など複数の裏の糸から呼ばれ得て、同じ場所への検証付き
+     * 書き込みが重なると互いの一時ファイルを消し合うため。端末側の鍵
+     * （SyncLock.localLock）とは別物で、起動経路（主スレッド）はこの鍵を
+     * 取らないため、遅い相手の応答待ちが起動を待たせることはない
+     * （SaveSync の syncOutLock と同じ作法）。
+     */
+    private val writeBackLock = ReentrantLock()
+
+    /**
+     * writeBack 専用の一時ファイルの接尾辞。共有フォルダ（SaveSync の
+     * 書き出し先）とフォルダゲームの置き場所が同じフォルダの場合、
+     * syncOut の検証付き書き込み（接尾辞 ".mgbatmp"）と一時ファイル名が
+     * 重なり、互いの一時ファイルを消し合うため、書き戻し側は名前を分ける。
+     * ".mgbatmp" を含む形にしてあるので、一時ファイルとしての扱い
+     * （同期の対象外、残った場合の掃除）は従来どおり効く。
+     */
+    private const val WRITEBACK_TMP_SUFFIX = ".mgbatmpwb"
+
+    /**
      * 終了時：今のセーブを、その場所のセーブファイルへ検証付きで書き戻す。どれかへ書けたら true。
-     * 端末側の鍵（SyncLock.localLock）で直列化する（起動時の突き合わせと
-     * 同時に走らないように。同期の実行全体を包む鍵は取らない）。
+     * その場所（ROM の隣、SAF の相手側）の読み書きは端末側の鍵
+     * （SyncLock.localLock）の外で行う（SyncLock の前提：端末側の鍵は
+     * 同期先の読み書きの間は取らない。遅い SAF 提供者の応答待ちで、次の
+     * 起動の主スレッドが localLock で無期限に待つことがないように）。
+     * 鍵の中で行うのは、端末側の記録である起動時の指紋の照合・更新と、
+     * 変わっていたときのバックアップ（端末側への書き込み）だけ。
      * 起動時の指紋と今のその場所のファイルが違う（遊んでいる間に他の
      * エミュレーターが変えた）ときは、書き戻す前に今の中身をバックアップへ
      * 残す（どちらの進行も黙って消さない）。
      */
     fun writeBack(context: Context, entry: RomStore.RomEntry, data: ByteArray?): Boolean {
-        SyncLock.localLock.lock()
+        writeBackLock.lock()
         try {
-            return writeBackLocked(context, entry, data)
+            return writeBackInternal(context, entry, data)
         } finally {
-            SyncLock.localLock.unlock()
+            writeBackLock.unlock()
         }
     }
 
-    private fun writeBackLocked(context: Context, entry: RomStore.RomEntry, data: ByteArray?): Boolean = runCatching {
+    private fun writeBackInternal(context: Context, entry: RomStore.RomEntry, data: ByteArray?): Boolean = runCatching {
         if (data == null || data.isEmpty()) return false
         val uri = entry.uri ?: return false
         val base = baseName(entry.name)
@@ -255,12 +341,23 @@ object FolderSave {
             val sav = File(parent, "$base.sav")
             val srm = File(parent, "$base.srm")
             // 起動時からその場所が変わっていたら、今の中身を残してから書き戻す
-            val current = listOf(sav, srm).filter { it.isFile && it.length() > 0 }.maxByOrNull { it.lastModified() }
-            val expected = launchFingerprints[entry.name]
-            if (current != null && expected != null &&
-                fingerprint(current.lastModified(), current.length()) != expected
-            ) {
-                runCatching { current.readBytes() }.getOrNull()?.let { backupRealSave(context, store, entry, it) }
+            // （指紋は .sav / .srm の両方・中身のハッシュまで見る）。
+            // その場所の読み取りは相手側の読み取りなので、端末側の鍵の外で行う
+            val existing = listOf(sav, srm).filter { it.isFile && it.length() > 0 }
+            val currentFp = fileFingerprint(existing)
+            val backupBytes = if (existing.isNotEmpty()) {
+                val cands = existing.mapNotNull { f ->
+                    runCatching { f.readBytes() }.getOrNull()?.let { f to it }
+                }
+                pickRealFirst(cands) { it.lastModified() }?.second
+            } else null
+            // 指紋の控え（端末側の記録）との照合と、バックアップ（端末側への
+            // 書き込み）だけを端末側の鍵の中で行う
+            SyncLock.withLocalLock {
+                val expected = launchFingerprints[entry.name]
+                if (backupBytes != null && expected != null && currentFp != expected) {
+                    backupRealSave(context, store, entry, backupBytes)
+                }
             }
             var any = false
             // 中身が今のデータと同じファイルは書き直さない（書き直すたびに
@@ -268,30 +365,42 @@ object FolderSave {
             // 「変わった」に倒れ続けるため。SAF 側の分岐と同じ扱い）
             fun writeIfChanged(f: File): Boolean {
                 val same = f.isFile && runCatching { f.readBytes().contentEquals(data) }.getOrDefault(false)
-                return if (same) true else writeVerifiedFile(f, data)
+                return if (same) true else writeVerifiedFile(f, data, WRITEBACK_TMP_SUFFIX)
             }
             // .sav は基本の置き場所（無ければ作る。ただし .srm だけがあるときはそちらだけに合わせる）
             if (sav.exists() || !srm.exists()) { if (writeIfChanged(sav)) any = true }
             if (srm.exists()) { if (writeIfChanged(srm)) any = true }
             if (any) {
-                val written = listOf(sav, srm).filter { it.isFile && it.length() > 0 }.maxByOrNull { it.lastModified() }
-                if (written != null) {
-                    launchFingerprints[entry.name] = fingerprint(written.lastModified(), written.length())
-                }
+                // 書き戻した後の指紋の材料は相手側の読み取りなので鍵の外で
+                // 読み、端末側の記録への反映だけを鍵の中で行う
+                val newFp = fileFingerprint(listOf(sav, srm))
+                if (newFp != null) SyncLock.withLocalLock { launchFingerprints[entry.name] = newFp }
             }
             any
         } else {
             val dir = parentDir(context, uri) ?: return false
             val savDoc = find(dir, "$base.sav")
             val srmDoc = find(dir, "$base.srm")
-            val current = listOfNotNull(savDoc, srmDoc).filter { it.length() > 0 }.maxByOrNull { it.lastModified() }
-            val expected = launchFingerprints[entry.name]
-            if (current != null && expected != null &&
-                fingerprint(current.lastModified(), current.length()) != expected
-            ) {
+            // 起動時からその場所が変わっていたら、今の中身を残してから書き戻す
+            // （指紋は .sav / .srm の両方・中身のハッシュまで見る）。
+            // 相手側の読み取りは端末側の鍵の外で行う
+            val cands = ArrayList<Pair<DocumentFile, ByteArray>>()
+            for (d in listOfNotNull(savDoc, srmDoc)) {
+                if (d.length() <= 0) continue
                 runCatching {
-                    context.contentResolver.openInputStream(current.uri)?.use { s -> s.readBytes() }
-                }.getOrNull()?.let { backupRealSave(context, store, entry, it) }
+                    context.contentResolver.openInputStream(d.uri)?.use { s -> s.readBytes() }
+                }.getOrNull()?.let { cands += d to it }
+            }
+            val currentFp = if (cands.isEmpty()) null
+                else fingerprintOf(cands.map { (d, b) -> Triple(d.name ?: "", d.lastModified(), b) })
+            val backupBytes = pickRealFirst(cands) { it.lastModified() }?.second
+            // 指紋の控え（端末側の記録）との照合と、バックアップ（端末側への
+            // 書き込み）だけを端末側の鍵の中で行う
+            SyncLock.withLocalLock {
+                val expected = launchFingerprints[entry.name]
+                if (backupBytes != null && expected != null && currentFp != expected) {
+                    backupRealSave(context, store, entry, backupBytes)
+                }
             }
             val targets = ArrayList<DocumentFile>()
             // .srm だけがあるときは .sav を作らない（file:// 側の分岐と同じ。
@@ -304,7 +413,7 @@ object FolderSave {
             for (t in targets) {
                 val same = runCatching { context.contentResolver.openInputStream(t.uri)?.use { it.readBytes() }?.contentEquals(data) }.getOrNull() == true
                 if (same) { any = true; continue }
-                if (SaveSync.writeVerified(context, dir, t, data)) any = true
+                if (SaveSync.writeVerified(context, dir, t, data, WRITEBACK_TMP_SUFFIX)) any = true
             }
             any
         }

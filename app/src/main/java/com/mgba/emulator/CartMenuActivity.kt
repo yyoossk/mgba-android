@@ -60,6 +60,10 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     /** 棚で真ん中に選ばれているゲーム（ROM のファイル名。棚からの通知で更新される） */
     @Volatile private var focusedRomName: String? = null
 
+    /** 真ん中のゲームの実体の場所（loc。名前だけでは同名の別実体を取り違えるため、
+     *  パネルの「選ばれているゲーム」の引き直しはこちらを優先する） */
+    @Volatile private var focusedRomLoc: String? = null
+
     /** 棚のタブの構成（開くときに届いた EXTRA_TABS の解釈。パネルの絞り込みボタン用） */
     private var tabsMode = "standard"
     private var tabsList: List<Pair<String, String>> = emptyList()
@@ -220,6 +224,11 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
      *  棚のプロセスでは控えファイル経由で本体プロセスの状態を読む） */
     private fun refreshShelfSyncBanner() {
         val banner = shelfSyncBanner ?: return
+        // フォルダ同期先の一覧は、このプロセスの SharedPreferences の写しでは
+        // 古いままになる（同期先の追加・削除は本体プロセスの設定画面で行われる）。
+        // 帯を作る前に、同期ボードと同じく "folder_sync" の写しを保存ファイルから
+        // 寄せ直してから読む（寄せ直しは差分があるときだけ書き戻す）
+        syncStoreCopyFromFile("folder_sync", getSharedPreferences("folder_sync", Context.MODE_PRIVATE))
         val lines = librarySyncSummaryLines(this)
         if (lines.isEmpty()) { banner.visibility = android.view.View.GONE; return }
         banner.visibility = android.view.View.VISIBLE
@@ -498,7 +507,12 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                     // セーブ管理・メモなど「選ばれているゲーム」のページは、
                     // 一覧側と同じくこれで動く（ボックス側の真ん中のゲームと同じ役）
                     selectedEntry = {
-                        focusedRomName?.let { id -> store.listRoms().firstOrNull { it.name == id } }
+                        // 実体の場所（loc）があればそちらを優先して引く。名前だけでは、
+                        // 別フォルダにある同名の別実体が対象になってしまう
+                        // （loc が無い・合わないときだけ名前で引く。他の引き直しと同じ形）
+                        val roms = store.listRoms()
+                        (focusedRomLoc?.takeIf { it.isNotEmpty() }?.let { l -> roms.firstOrNull { RomStore.locatorOf(it) == l } })
+                            ?: focusedRomName?.let { id -> roms.firstOrNull { it.name == id } }
                     },
                     manageModel = { libraryManageModel(store, it.name) },
                     onSaveBackup = { e ->
@@ -1217,7 +1231,11 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         // 同期中は起動しない（SyncGate。棚の一覧に無いゲームの経路は finishWith を
         // 通らないため、ここでも止める。棚は閉じない）
         if (SyncGate.blockIfSyncing(this)) return
-        val game = games.firstOrNull { it.id == romName }
+        // パネルが指した実体の場所（loc）を優先して棚の一覧から引く。名前だけでは、
+        // 棚の並びで先にある同名の別実体が起動してしまう
+        // （loc が無い・合わないときだけ名前で引く。他の引き直しと同じ形）
+        val game = (if (loc.isNotEmpty()) games.firstOrNull { it.loc == loc } else null)
+            ?: games.firstOrNull { it.id == romName }
         if (game != null) {
             finishWith(ACTION_PLAY, game)
             return
@@ -1400,19 +1418,28 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
 
     private fun readGames(): List<CartMenuGame> {
         val path = intent.getStringExtra(EXTRA_GAMES) ?: return emptyList()
-        games = runCatching {
-            val arr = JSONArray(File(path).readText())
-            List(arr.length()) { i ->
-                val o = arr.getJSONObject(i)
-                val colsArr = o.optJSONArray("cols")
-                val cols = if (colsArr == null) emptyList() else List(colsArr.length()) { j -> colsArr.getString(j) }
-                CartMenuGame(o.getString("name"), o.getString("platform"), o.getString("color_id"),
-                    o.optString("label_path").ifEmpty { null }, o.optLong("label_ver", 0), o.getString("id"), o.optBoolean("fav", false),
-                    o.optInt("color_argb", 0), cols, loc = o.optString("loc"))
-            }
-        }.getOrDefault(emptyList())
+        games = parseGames(File(path)) ?: run {
+            // 読み取りに失敗したら記録を残し、直前の正常な一覧（予備）で開く。
+            // 予備も読めないときだけ空の一覧になる（前は失敗が無言で、壊れた
+            // 一覧のまま「ゲームが無い棚」が開いていた）
+            runCatching { CrashLog.write(applicationContext, "shelf", "games json read failed: path=$path exists=${File(path).exists()} len=${File(path).length()}") }
+            parseGames(File(path + ".bak")) ?: emptyList()
+        }
         return games
     }
+
+    /** ゲーム一覧 JSON の解釈（読めない・壊れているときは null） */
+    private fun parseGames(f: File): List<CartMenuGame>? = runCatching {
+        val arr = JSONArray(f.readText())
+        List(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            val colsArr = o.optJSONArray("cols")
+            val cols = if (colsArr == null) emptyList() else List(colsArr.length()) { j -> colsArr.getString(j) }
+            CartMenuGame(o.getString("name"), o.getString("platform"), o.getString("color_id"),
+                o.optString("label_path").ifEmpty { null }, o.optLong("label_ver", 0), o.getString("id"), o.optBoolean("fav", false),
+                o.optInt("color_argb", 0), cols, loc = o.optString("loc"))
+        }
+    }.getOrNull()
 
     private fun finishWith(action: String, game: CartMenuGame? = null, delayMs: Long = 0, extras: Intent.() -> Unit = {}) {
         // 同期中は起動しない（SyncGate。遊ぶ・通信プレイ・通信ケーブルの結果を
@@ -1629,6 +1656,11 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         // ファイル名が変わったゲームが真ん中にいたら、下画面パネルの見分けも新しい名前へ寄せる
         if (appliedNewName != null && focusedRomName == game.id) {
             focusedRomName = appliedNewName
+            // ファイル名が変わると実体の場所も変わり、棚の一覧の loc は旧名のまま。
+            // 新しい名前で引き直した実体の場所へ寄せる（見つからなければ名前引きへ落とす）
+            focusedRomLoc = runCatching {
+                panelStore.listRoms().firstOrNull { it.name == appliedNewName }?.let { RomStore.locatorOf(it) }
+            }.getOrNull()
         }
         if (changed) {
             games = next
@@ -1642,6 +1674,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     /** 棚の真ん中のゲームが変わった（下画面パネルの「選ばれているゲーム」がこれ） */
     override fun onCartFocused(game: CartMenuGame?) {
         focusedRomName = game?.id
+        focusedRomLoc = game?.loc
         runOnUiThread { libraryPanel?.refreshContent() }
     }
 
@@ -2029,8 +2062,15 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                     .put("loc", RomStore.locatorOf(e))
                     .put("id", e.name))
             }
+            // 原子的な書き込み（前は直接上書きで、書き込みの途中でプロセスが
+            // 落ちると壊れた JSON が残った）。一時ファイルへ書き切ってから
+            // 置き換え、置き換える前の正常な分は予備（.bak）として残す。
+            // 読み取り側は本体が読めないときに予備へ切り替える
             val f = File(context.cacheDir, "cart3d_games.json")
-            f.writeText(arr.toString())
+            val tmp = File(context.cacheDir, "cart3d_games.json.tmp")
+            tmp.writeText(arr.toString())
+            if (f.exists()) f.renameTo(File(context.cacheDir, "cart3d_games.json.bak"))
+            if (!tmp.renameTo(f)) { tmp.copyTo(f, overwrite = true); tmp.delete() }
             val intent = Intent(context, CartMenuActivity::class.java).putExtra(EXTRA_GAMES, f.absolutePath)
             // タブの構成：コレクションモード（Library.collectionsTabMode：コレクションがあり、
             // かつ歯車の絞り込みが特定のコレクションを指している）のときだけ、棚のタブは

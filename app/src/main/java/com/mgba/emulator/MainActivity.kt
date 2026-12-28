@@ -2670,40 +2670,55 @@ class MainActivity : AppCompatActivity() {
         cart3dOpenedWall = System.currentTimeMillis()
         // 棚へ渡す一覧も、最新の並び順・お気に入り・所属で作る（棚が書いた変更を読み直す）
         Library.syncCrossKeysFromFile(this, lib)
-        // 棚へ渡す一覧には、一覧側の探す言葉を混ぜない（棚の検索は棚側の状態で、
-        // 混ぜると理由も解除手段も見えないままゲームが棚から消える）。並び・お気に入り等の
-        // 絞り込みは従来どおり arrange とコレクション絞り込みで効かせる
-        val arranged = Library.arrange(store, lib, store.listRoms(), "")
-        // コレクションの絞り込みは棚にも効かせる（一覧・ボックスと同じ。歯車の
-        // 「コレクションで絞り込む」で選んだ絞り込みが、棚の一覧にも反映される）
-        val colFilter = Library.collectionFilter(lib)
-        val roms = if (colFilter != null) {
-            val members = Library.collectionMembers(lib, colFilter)
-            Library.applyCollectionOrder(lib, colFilter, arranged.filter { it.name in members })
-        } else arranged
-        // ゲームから戻るときは、起動したときの絞り込みとゲームの位置で棚を開く（印は 1 回だけ使う）
-        var startFilter: String? = null
-        var startGame: String? = null
-        var startSearch: String? = null
-        if (lib.getBoolean(KEY_CART_RETURN_PENDING, false)) {
-            startFilter = lib.getString(KEY_CART_RETURN_FILTER, null)
-            // 復元先がコレクションのタブでも、今はコレクションモードでない（歯車が
-            // 「コレクションで絞り込まない」）ときは、そのタブは棚に出ないので落とす
-            // （棚は標準の先頭タブで開く。一覧・ボックスと同じ正 Library.collectionsTabMode）
-            if (startFilter?.startsWith("col:") == true && !Library.collectionsTabMode(lib)) startFilter = null
-            startGame = lib.getString(KEY_CART_RETURN_GAME, null)
-            // 検索文字列も印から戻す（棚を開くときに検索の絞り込みも元の状態に戻るように）
-            startSearch = lib.getString(KEY_CART_RETURN_SEARCH, null)
-            lib.edit().putBoolean(KEY_CART_RETURN_PENDING, false).apply()
-        } else if (collectionsMode()) {
-            // 印が無い開き方でも、コレクションのタブ表示で先頭でないコレクションを
-            // 見ているときは、そのコレクションを棚の絞り込みとして渡す
-            // （渡さないと棚のタブが先頭のコレクションになり、届いた一覧と噛み合わない）
-            val cols = Library.collections(lib)
-            listColTab?.takeIf { cid -> cols.any { it.id == cid } }?.let { startFilter = "col:$it" }
+        val colTabAtOpen = listColTab
+        // 一覧の構築（並び替え・全件分のヘッダー読み・ラベル引き）は件数に比例する
+        // 重さがあるため裏の糸で行い、主スレッドは開く操作だけにする（前は構築が
+        // 終わるまで主スレッドが止まり、件数が多いほど棚が出るのが遅くなっていた）
+        io.execute {
+            // 棚へ渡す一覧には、一覧側の探す言葉を混ぜない（棚の検索は棚側の状態で、
+            // 混ぜると理由も解除手段も見えないままゲームが棚から消える）。並び・お気に入り等の
+            // 絞り込みは従来どおり arrange とコレクション絞り込みで効かせる
+            val arranged = Library.arrange(store, lib, store.listRoms(), "")
+            // コレクションの絞り込みは棚にも効かせる（一覧・ボックスと同じ。歯車の
+            // 「コレクションで絞り込む」で選んだ絞り込みが、棚の一覧にも反映される）
+            val colFilter = Library.collectionFilter(lib)
+            val roms = if (colFilter != null) {
+                val members = Library.collectionMembers(lib, colFilter)
+                Library.applyCollectionOrder(lib, colFilter, arranged.filter { it.name in members })
+            } else arranged
+            // ゲームから戻るときは、起動したときの絞り込みとゲームの位置で棚を開く（印は 1 回だけ使う）
+            var startFilter: String? = null
+            var startGame: String? = null
+            var startSearch: String? = null
+            if (lib.getBoolean(KEY_CART_RETURN_PENDING, false)) {
+                startFilter = lib.getString(KEY_CART_RETURN_FILTER, null)
+                // 復元先がコレクションのタブでも、今はコレクションモードでない（歯車が
+                // 「コレクションで絞り込まない」）ときは、そのタブは棚に出ないので落とす
+                // （棚は標準の先頭タブで開く。一覧・ボックスと同じ正 Library.collectionsTabMode）
+                if (startFilter?.startsWith("col:") == true && !Library.collectionsTabMode(lib)) startFilter = null
+                startGame = lib.getString(KEY_CART_RETURN_GAME, null)
+                // 検索文字列も印から戻す（棚を開くときに検索の絞り込みも元の状態に戻るように）
+                startSearch = lib.getString(KEY_CART_RETURN_SEARCH, null)
+                lib.edit().putBoolean(KEY_CART_RETURN_PENDING, false).apply()
+            } else if (collectionsMode()) {
+                // 印が無い開き方でも、コレクションのタブ表示で先頭でないコレクションを
+                // 見ているときは、そのコレクションを棚の絞り込みとして渡す
+                // （渡さないと棚のタブが先頭のコレクションになり、届いた一覧と噛み合わない）
+                val cols = Library.collections(lib)
+                colTabAtOpen?.takeIf { cid -> cols.any { it.id == cid } }?.let { startFilter = "col:$it" }
+            }
+            val intent = CartMenuActivity.intent(this, store, lib, roms, startFilter, startGame, startSearch)
+            runOnUiThread {
+                // 構築中にこの画面が閉じていたら開かない（結果の受け取りが来ない
+                // ため、開いている印はここで戻す）
+                if (isFinishing || isDestroyed) {
+                    cart3dOpen = false
+                } else {
+                    cart3d.launch(intent)
+                    overridePendingTransition(0, 0)
+                }
+            }
         }
-        cart3d.launch(CartMenuActivity.intent(this, store, lib, roms, startFilter, startGame, startSearch))
-        overridePendingTransition(0, 0)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -3120,7 +3135,11 @@ class MainActivity : AppCompatActivity() {
                 val failed = uris.size - done.size
                 if (failed > 0) Toast.makeText(this, getString(R.string.import_failed, failed), Toast.LENGTH_LONG).show()
                 refresh()
-                if (launchAfter && done.size == 1) startEmulator(EmulatorActivity.intent(this, done[0]))
+                // 取り込み後そのまま起動する経路も、通常の起動と同じ同期の警告判定を通す
+                if (launchAfter && done.size == 1) {
+                    val f = done[0]
+                    withSyncLaunchWarning(f.name) { startEmulator(EmulatorActivity.intent(this, f)) }
+                }
             }
         }
     }
@@ -3138,18 +3157,29 @@ class MainActivity : AppCompatActivity() {
      */
     private fun launch(entry: RomStore.RomEntry, loadState: java.io.File? = null) {
         launchInFlight = true // ここから先は起動の途中。同期のお知らせは次の前面化まで出さない
-        // 同期が終わっていないゲームは、始める前に知らせる（項目24）。
-        // 「遊ぶ」は常に出すので、起動が永久に止まることはない
-        if (SyncExtra.launchWarningNeeded(this, store, entry.name)) {
+        withSyncLaunchWarning(entry.name) { launchChecked(entry, loadState) }
+    }
+
+    /**
+     * 同期が終わっていないゲームは、始める前に知らせる（項目24）。
+     * 「遊ぶ」は常に出すので、起動が永久に止まることはない。
+     * 通常の起動以外の経路（通信プレイ・リンク・取り込み後そのまま起動）も
+     * 同じ判定を通すための共用部品：知らせが要るときはダイアログを出し、
+     * 「遊ぶ」で [proceed] を呼ぶ。要らないときはそのまま呼ぶ。
+     */
+    private fun withSyncLaunchWarning(romName: String, proceed: () -> Unit) {
+        val kind = SyncExtra.launchWarningKind(this, store, romName)
+        if (kind != null) {
+            val messageRes = if (kind == SyncState.GameSync.CONFLICT)
+                R.string.sync_launch_warn_conflict_message
+            else R.string.sync_launch_warn_message
             PadDialog(this)
                 .setTitle(R.string.sync_launch_warn_title)
-                .setMessage(getString(R.string.sync_launch_warn_message, store.displayTitle(entry.name)))
-                .setPositiveButton(R.string.sync_launch_warn_play) { _, _ -> launchChecked(entry, loadState) }
+                .setMessage(getString(messageRes, store.displayTitle(romName)))
+                .setPositiveButton(R.string.sync_launch_warn_play) { _, _ -> proceed() }
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()
-            return
-        }
-        launchChecked(entry, loadState)
+        } else proceed()
     }
 
     private fun launchChecked(entry: RomStore.RomEntry, loadState: java.io.File? = null) {
@@ -3493,7 +3523,10 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
                     return@runOnUiThread
                 }
-                startEmulator(EmulatorActivity.intent(this, f).apply { plan.putInto(this) })
+                // 通信プレイの起動も、通常の起動と同じ同期の警告判定を通す
+                withSyncLaunchWarning(entry.name) {
+                    startEmulator(EmulatorActivity.intent(this, f).apply { plan.putInto(this) })
+                }
             }
         }
     }
@@ -3553,7 +3586,10 @@ class MainActivity : AppCompatActivity() {
             val others = partners.map { store.prepareForLaunchVerified(it) }
             runOnUiThread {
                 if (f1 == null || others.any { it == null }) Toast.makeText(this, R.string.load_failed, Toast.LENGTH_LONG).show()
-                else startEmulator(EmulatorActivity.intentLinked(this, f1, others.filterNotNull()))
+                // リンク起動も、通常の起動と同じ同期の警告判定を通す
+                else withSyncLaunchWarning(first.name) {
+                    startEmulator(EmulatorActivity.intentLinked(this, f1, others.filterNotNull()))
+                }
             }
         }
     }

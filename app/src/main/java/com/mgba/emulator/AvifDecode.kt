@@ -163,7 +163,10 @@ object AvifDecode {
         val src = java.io.File(dl, key.replace(Regex("[\\\\/:*?\"<>|]"), "_") + "_" + Thread.currentThread().id + ".avif")
         try {
             src.writeBytes(bytes)
-            val bmp = android.graphics.BitmapFactory.decodeFile(src.path) ?: decode(src.readBytes()) ?: return false
+            // 寸法だけ先に読み、間引いてからデコードする（原寸デコードは、大寸法の
+            // 画像でメモリ確保に失敗し得るため。ShellImport の decodeLimited と
+            // 同じ最大辺 3200 の物差し。正規のボックスアートはこの範囲に収まる）
+            val bmp = decodeFileBounded(src, 3200) ?: decodeBounded(src.readBytes(), 3200) ?: return false
             val tmp = java.io.File(out.path + ".avifdecode.tmp")
             // バッファを挟む（共有ストレージ（FUSE 経由）では、バッファ無しの
             // 書き込みは回数分だけ経由の費用が乗る。書かれる中身は同じ）
@@ -179,4 +182,14 @@ object AvifDecode {
 
     private fun toArgb(b: Bitmap): Bitmap =
         if (b.config == Bitmap.Config.ARGB_8888) b else b.copy(Bitmap.Config.ARGB_8888, false) ?: b
+
+    /** ファイルの寸法だけ先に読み、長い辺が maxSide の2倍未満に収まるよう間引いてデコードする */
+    private fun decodeFileBounded(f: java.io.File, maxSide: Int): Bitmap? {
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(f.path, o)
+        if (o.outWidth <= 0) return null
+        var s = 1
+        while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= maxSide) s *= 2
+        return android.graphics.BitmapFactory.decodeFile(f.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = s })
+    }
 }

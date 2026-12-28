@@ -246,7 +246,7 @@ static bool scriptLoadLocked(const char* path) {
 }
 
 static void scriptFrame(void) {
-	if (scriptActive) {
+	if (scriptActive && !rbActive && !netActive && !linkActive) { /* 通信中は毎フレームの実行も止める（読み込み側の歯止めと対。companionGameFrame と同じ作法） */
 		SCRIPT_TRIGGER(&scriptCtx, "frame");
 	}
 }
@@ -269,7 +269,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadScript)(JNIEnv* env, jclass clazz, jstring
 	(void) clazz;
 	char* path = dupString(env, jPath);
 	pthread_mutex_lock(&coreLock);
-	bool ok = path && scriptLoadLocked(path);
+	bool ok = path && !rbActive && !netActive && !linkActive && scriptLoadLocked(path); /* 通信中はスクリプトを読み込まない（自分のコアのメモリだけ書き換わり、相手とずれるため） */
 	pthread_mutex_unlock(&coreLock);
 	free(path);
 	return ok;
@@ -399,7 +399,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(startGdb)(JNIEnv* env, jclass clazz, jint port
 	(void) clazz;
 	pthread_mutex_lock(&coreLock);
 	bool ok = false;
-	if (core && core->platform(core) == mPLATFORM_GBA && !gdbActive && !linkActive && !netActive) {
+	if (core && core->platform(core) == mPLATFORM_GBA && !gdbActive && !linkActive && !netActive && !rbActive) { /* ロールバック中も止める（デバッガが自分のコアへ接続できてしまうため。他のセッション歯止めと3種そろえる） */
 		GDBStubCreate(&gdbStub);
 		if (GDBStubListen(&gdbStub, port, NULL, GDB_WATCHPOINT_STANDARD_LOGIC)) {
 			gdbOrigPaused = gdbStub.d.paused;

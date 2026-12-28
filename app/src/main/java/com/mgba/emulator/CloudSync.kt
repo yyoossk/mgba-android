@@ -2152,10 +2152,17 @@ object CloudSync {
     fun resolveConflict(context: Context, conflict: SyncState.Conflict, keepLocal: Boolean, onDone: (Boolean) -> Unit) {
         val app = context.applicationContext
         executor.execute {
+            // 副次操作（競合解決・復元・削除・ゲーム単位の上げ下げ等）も同期の
+            // 実行として進捗へ出す：鍵を握ってネットワーク待ちをし端末側の
+            // ファイルも書き換えるため、出さないと門番（SyncGate）がゲームの
+            // 起動との重なりを止められない
+            SyncProgress.noteQueued(SyncState.BACKEND_CLOUD)
             SyncLock.lock.lock()
+            SyncProgress.beginRun(SyncState.BACKEND_CLOUD)
             val ok = try {
                 runCatching { resolveConflictInternal(app, conflict, keepLocal) }.getOrDefault(false)
             } finally { SyncLock.lock.unlock() }
+            SyncProgress.finish(SyncState.BACKEND_CLOUD)
             Handler(Looper.getMainLooper()).post { onDone(ok) }
         }
     }
@@ -2271,7 +2278,9 @@ object CloudSync {
     fun deleteOrphan(context: Context, folder: String, name: String, onDone: (Boolean) -> Unit) {
         val app = context.applicationContext
         executor.execute {
+            SyncProgress.noteQueued(SyncState.BACKEND_CLOUD)
             SyncLock.lock.lock()
+            SyncProgress.beginRun(SyncState.BACKEND_CLOUD)
             val ok = try {
                 runCatching {
                     if (!isSignedIn(app)) false
@@ -2297,6 +2306,7 @@ object CloudSync {
                     }
                 }.getOrDefault(false)
             } finally { SyncLock.lock.unlock() }
+            SyncProgress.finish(SyncState.BACKEND_CLOUD)
             SyncLog.record(app, SyncState.BACKEND_CLOUD, SyncLog.KIND_OP, folder, name, ok, "orphan-delete")
             Handler(Looper.getMainLooper()).post { onDone(ok) }
         }
@@ -2350,10 +2360,13 @@ object CloudSync {
     fun restoreHistory(context: Context, folder: String, name: String, versionId: String, onDone: (Boolean) -> Unit) {
         val app = context.applicationContext
         executor.execute {
+            SyncProgress.noteQueued(SyncState.BACKEND_CLOUD)
             SyncLock.lock.lock()
+            SyncProgress.beginRun(SyncState.BACKEND_CLOUD)
             val ok = try {
                 runCatching { restoreHistoryInternal(app, folder, name, versionId) }.getOrDefault(false)
             } finally { SyncLock.lock.unlock() }
+            SyncProgress.finish(SyncState.BACKEND_CLOUD)
             SyncLog.record(app, SyncState.BACKEND_CLOUD, SyncLog.KIND_OP, folder, name, ok, "restore")
             Handler(Looper.getMainLooper()).post { onDone(ok) }
         }
@@ -2412,10 +2425,13 @@ object CloudSync {
         val app = context.applicationContext
         executor.execute {
             syncing.set(true)
+            SyncProgress.noteQueued(SyncState.BACKEND_CLOUD)
             SyncLock.lock.lock()
+            SyncProgress.beginRun(SyncState.BACKEND_CLOUD)
             val result = try {
                 runCatching { restoreAllInternal(app, onProgress) }.getOrDefault(SyncMeta.RestoreResult(false, 0, 0))
             } finally { SyncLock.lock.unlock() }
+            SyncProgress.finish(SyncState.BACKEND_CLOUD)
             syncing.set(false)
             Handler(Looper.getMainLooper()).post { onDone(result) }
         }
@@ -2573,7 +2589,9 @@ object CloudSync {
     fun browseDelete(context: Context, folder: String, name: String, id: String, onDone: (Boolean) -> Unit) {
         val app = context.applicationContext
         executor.execute {
+            SyncProgress.noteQueued(SyncState.BACKEND_CLOUD)
             SyncLock.lock.lock()
+            SyncProgress.beginRun(SyncState.BACKEND_CLOUD)
             val ok = try {
                 runCatching {
                     if (!isSignedIn(app)) false
@@ -2606,6 +2624,7 @@ object CloudSync {
                     }
                 }.getOrDefault(false)
             } finally { SyncLock.lock.unlock() }
+            SyncProgress.finish(SyncState.BACKEND_CLOUD)
             SyncLog.record(app, SyncState.BACKEND_CLOUD, SyncLog.KIND_OP, folder, name, ok, "browse-delete")
             Handler(Looper.getMainLooper()).post { onDone(ok) }
         }
@@ -2625,7 +2644,9 @@ object CloudSync {
     fun deleteDeviceHistory(context: Context, device: String, onDone: (Int, Int) -> Unit) {
         val app = context.applicationContext
         executor.execute {
+            SyncProgress.noteQueued(SyncState.BACKEND_CLOUD)
             SyncLock.lock.lock()
+            SyncProgress.beginRun(SyncState.BACKEND_CLOUD)
             val result = try {
                 runCatching {
                     if (!isSignedIn(app)) -1 to 0
@@ -2657,6 +2678,7 @@ object CloudSync {
                     }
                 }.getOrDefault(-1 to 0)
             } finally { SyncLock.lock.unlock() }
+            SyncProgress.finish(SyncState.BACKEND_CLOUD)
             Handler(Looper.getMainLooper()).post { onDone(result.first, result.second) }
         }
     }
@@ -2676,10 +2698,13 @@ object CloudSync {
     fun syncGameNow(context: Context, store: RomStore, romName: String, upload: Boolean, onDone: (Int, Int) -> Unit) {
         val app = context.applicationContext
         executor.execute {
+            SyncProgress.noteQueued(SyncState.BACKEND_CLOUD)
             SyncLock.lock.lock()
+            SyncProgress.beginRun(SyncState.BACKEND_CLOUD)
             val result = try {
                 runCatching { syncGameInternal(app, store, romName, upload) }.getOrDefault(-1 to 0)
             } finally { SyncLock.lock.unlock() }
+            SyncProgress.finish(SyncState.BACKEND_CLOUD)
             // 実行の最後に、合意記録を端末へ確定させる（SyncState.flushRecords）
             SyncState.flushRecords(app)
             Handler(Looper.getMainLooper()).post { onDone(result.first, result.second) }
@@ -2835,7 +2860,9 @@ object CloudSync {
     fun shareSave(context: Context, saveFile: File, onDone: (ShareOutcome, String?) -> Unit) {
         val app = context.applicationContext
         executor.execute {
+            SyncProgress.noteQueued(SyncState.BACKEND_CLOUD)
             SyncLock.lock.lock()
+            SyncProgress.beginRun(SyncState.BACKEND_CLOUD)
             var outcome = ShareOutcome.FAILED
             var link: String? = null
             try {
@@ -2862,6 +2889,7 @@ object CloudSync {
             } finally {
                 SyncLock.lock.unlock()
             }
+            SyncProgress.finish(SyncState.BACKEND_CLOUD)
             val o = outcome
             val l = link
             Handler(Looper.getMainLooper()).post { onDone(o, l) }
@@ -2876,7 +2904,9 @@ object CloudSync {
     fun revokeShare(context: Context, saveName: String, onDone: (ShareOutcome) -> Unit) {
         val app = context.applicationContext
         executor.execute {
+            SyncProgress.noteQueued(SyncState.BACKEND_CLOUD)
             SyncLock.lock.lock()
+            SyncProgress.beginRun(SyncState.BACKEND_CLOUD)
             var outcome = ShareOutcome.FAILED
             try {
                 val api = shareApi(app)
@@ -2893,6 +2923,7 @@ object CloudSync {
             } finally {
                 SyncLock.lock.unlock()
             }
+            SyncProgress.finish(SyncState.BACKEND_CLOUD)
             val o = outcome
             Handler(Looper.getMainLooper()).post { onDone(o) }
         }

@@ -132,25 +132,39 @@ object SyncExtra {
      * （合意時刻と競合の控え）から判定し、未同期（PENDING）か競合
      * （CONFLICT）があれば注意が要る。
      */
-    fun launchWarningNeeded(context: Context, store: RomStore, romName: String): Boolean {
-        fun pending(backend: String, configured: Boolean, autoOn: Boolean, pausedNow: Boolean): Boolean {
-            if (!configured || !autoOn || pausedNow) return false
-            val s = SyncState.gameState(context, backend, store, romName)
-            return s == SyncState.GameSync.PENDING || s == SyncState.GameSync.CONFLICT
+    fun launchWarningNeeded(context: Context, store: RomStore, romName: String): Boolean =
+        launchWarningKind(context, store, romName) != null
+
+    /**
+     * 起動前の注意の内訳：対象バックエンドのうち競合（CONFLICT）が
+     * 1つでもあれば CONFLICT、無ければ未同期（PENDING）があれば
+     * PENDING、どちらも無ければ null。警告の文言を出し分けるために
+     * [launchWarningNeeded] の判定を種類つきで返す受け口。
+     */
+    fun launchWarningKind(context: Context, store: RomStore, romName: String): SyncState.GameSync? {
+        // 判定が設定 XML の実ファイルを読む前に、このプロセスの未反映の
+        // 書き込みを出し切る（同期の送信側が写しを取る前と同じ作法。
+        // 出し切らないと、古い XML の指紋で照合して誤警告・見逃しが起こる）
+        SyncState.flushSettingsWrites(context)
+        val states = ArrayList<SyncState.GameSync>()
+        fun collect(backend: String, configured: Boolean, autoOn: Boolean, pausedNow: Boolean) {
+            if (!configured || !autoOn || pausedNow) return
+            states.add(SyncState.gameState(context, backend, store, romName))
         }
-        if (pending(SyncState.BACKEND_CLOUD, CloudSync.isSignedIn(context), CloudSync.auto(context), CloudSync.paused(context))) return true
-        if (pending(SyncState.BACKEND_NAS, NasSync.isConfigured(context), NasSync.auto(context), NasSync.paused(context))) return true
+        collect(SyncState.BACKEND_CLOUD, CloudSync.isSignedIn(context), CloudSync.auto(context), CloudSync.paused(context))
+        collect(SyncState.BACKEND_NAS, NasSync.isConfigured(context), NasSync.auto(context), NasSync.paused(context))
         // フォルダ同期は同期先ごとに記録が分かれる（追加の同期先は
         // "folder#…"）。従来の "folder" だけでなく、有効な同期先を全て見る
         // （無効な同期先は実行側も飛ばすので、判定からも外す）
         if (FolderSync.isConfigured(context) && FolderSync.auto(context) && !FolderSync.paused(context)) {
             for (dest in FolderSync.destinations(context)) {
                 if (!dest.enabled) continue
-                val s = SyncState.gameState(context, dest.backend, store, romName)
-                if (s == SyncState.GameSync.PENDING || s == SyncState.GameSync.CONFLICT) return true
+                states.add(SyncState.gameState(context, dest.backend, store, romName))
             }
         }
-        return false
+        if (states.any { it == SyncState.GameSync.CONFLICT }) return SyncState.GameSync.CONFLICT
+        if (states.any { it == SyncState.GameSync.PENDING }) return SyncState.GameSync.PENDING
+        return null
     }
 
     // ---- 同期の間隔（項目23） ----

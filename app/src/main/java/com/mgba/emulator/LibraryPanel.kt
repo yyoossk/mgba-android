@@ -140,16 +140,32 @@ fun librarySyncSummaryLines(context: android.content.Context): List<String> {
 }
 
 /** 同期の進み具合を SyncProgress から作る（MainActivity / CartMenuActivity 共用。走っている同期先だけ） */
-fun librarySyncProgressRows(): List<LibrarySyncProgressRow> =
-    listOf(
+fun librarySyncProgressRows(): List<LibrarySyncProgressRow> {
+    val rows = ArrayList<LibrarySyncProgressRow>()
+    for ((backend, labelRes) in listOf(
         SyncState.BACKEND_CLOUD to R.string.sync_backend_cloud,
         SyncState.BACKEND_NAS to R.string.sync_backend_nas,
-        SyncState.BACKEND_FOLDER to R.string.sync_backend_folder,
-    ).mapNotNull { (backend, labelRes) ->
+    )) {
         val s = SyncProgress.state(backend)
-        if (!s.running) null
-        else LibrarySyncProgressRow(backend, labelRes, s.folder, s.done, s.total, s.current)
+        if (s.running) rows += LibrarySyncProgressRow(backend, labelRes, s.folder, s.done, s.total, s.current)
     }
+    // フォルダ同期の件数・現在ファイルは同期先ごとの状態にある（代表の
+    // BACKEND_FOLDER は実行の開始だけを受けて件数を数えないため、代表だけを
+    // 読むとフォルダ行の件数・現在ファイルが空のままになる）。帯と同じく
+    // 同期先ごとに読み、同期先の状態が 1 件も無ければ従来の代表に倒す
+    val folderRows = SyncProgress.runningBackends()
+        .filter { FolderSync.isFolderBackend(it) }
+        .mapNotNull { backend ->
+            val s = SyncProgress.state(backend)
+            if (s.running) LibrarySyncProgressRow(backend, R.string.sync_backend_folder, s.folder, s.done, s.total, s.current) else null
+        }
+    if (folderRows.isNotEmpty()) rows += folderRows
+    else {
+        val s = SyncProgress.state(SyncState.BACKEND_FOLDER)
+        if (s.running) rows += LibrarySyncProgressRow(SyncState.BACKEND_FOLDER, R.string.sync_backend_folder, s.folder, s.done, s.total, s.current)
+    }
+    return rows
+}
 
 /**
  * ライブラリ用パネルが画面側（MainActivity / CartMenuActivity）から受け取る窓口。

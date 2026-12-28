@@ -191,8 +191,8 @@ object Updater {
 
     /** 入れ替えの状態・結果を控えへ書き出す（仮ファイル＋rename）。
      *  status は "installing"（入れた側がコミットの直後に書く）か、
-     *  結果の受け取りが書く "failed" / "aborted"。セッションの番号で、
-     *  どの入れ替えへの結果かを取り違えない */
+     *  結果の受け取りが書く "success" / "failed" / "aborted"。
+     *  セッションの番号で、どの入れ替えへの結果かを取り違えない */
     private fun writeInstallSnapshot(c: Context, sessionId: Int, status: String, message: String = "") {
         val text = JSONObject()
             .put("pid", android.os.Process.myPid())
@@ -221,16 +221,21 @@ object Updater {
      *  本体プロセスで動くため、棚プロセスから入れた場合は受け取りが
      *  棚側の印を戻せず、「入れ替え中」の表示が残り続けた。入れた側の
      *  プロセスは控え経由で結果を知り、自分で戻す。
-     *  成功のときは従来どおり何もしない（アプリごと入れ替わって
-     *  プロセスが閉じるため、戻す必要がない） */
+     *  成功のときは表示を戻す必要はない（アプリごと入れ替わって
+     *  プロセスが閉じるため）が、確認の記録の書き直し
+     *  （noteInstalled）だけは受け取りと同じ扱いにする */
     private fun settleInstallFromSnapshot(): Boolean {
         if (!installing) return false
         val o = readInstallSnapshot() ?: return false
         if (o.optInt("session", -2) != installSession) return false
         val st = o.optString("status")
-        if (st != "failed" && st != "aborted") return false
+        if (st != "failed" && st != "aborted" && st != "success") return false
         installing = false
         dismissInstallDialog()
+        // 成功のときは、受け取り（本体プロセス）と同じく、確認の記録を
+        // 「入れた版が最新」の状態に書き直す。受け取り側の書き直しが
+        // 既に届いていれば同じ内容の上書きになり、実害はない
+        if (st == "success") appCtx?.let { noteInstalled(it) }
         return true
     }
 
@@ -807,10 +812,12 @@ object Updater {
 
     fun lastCheck(c: Context): LastCheck {
         val p = prefs(c)
+        val result = p.getInt("updateLastResult", CHECK_NONE)
+        val number = p.getInt("updateLastNumber", 0)
         return LastCheck(
             p.getLong("updateLastAt", 0L),
-            p.getInt("updateLastResult", CHECK_NONE),
-            p.getInt("updateLastNumber", 0),
+            displayResult(result, number),
+            number,
             p.getString("updateLastError", "") ?: ""
         )
     }
@@ -824,13 +831,24 @@ object Updater {
      */
     fun lastCheckFresh(c: Context): LastCheck {
         val snap = FreshPrefs.snapshot(c, "prefs_v2") ?: return lastCheck(c)
+        val result = (snap["updateLastResult"] as? Number)?.toInt() ?: CHECK_NONE
+        val number = (snap["updateLastNumber"] as? Number)?.toInt() ?: 0
         return LastCheck(
             (snap["updateLastAt"] as? Number)?.toLong() ?: 0L,
-            (snap["updateLastResult"] as? Number)?.toInt() ?: CHECK_NONE,
-            (snap["updateLastNumber"] as? Number)?.toInt() ?: 0,
+            displayResult(result, number),
+            number,
             snap["updateLastError"] as? String ?: ""
         )
     }
+
+    /** 表示に出すときの結果：記録された「新しい版あり」の番号が、今動いて
+     *  いる版以下なら、その版は既に入っている（または追い越した）ため
+     *  「最新です」として出す。記録そのものは書き換えず、読む側で比べる。
+     *  更新が終わっても確認の記録が残る場合に、入っている版について
+     *  「新しい版があります」と出続けないため（記録側の書き直しは
+     *  noteInstalled が担う） */
+    private fun displayResult(result: Int, number: Int): Int =
+        if (result == CHECK_AVAILABLE && number <= buildNumber) CHECK_LATEST else result
 
     /** このプロセスが棚（:cart3d）かどうか */
     private fun inShelfProcess(): Boolean {
@@ -901,6 +919,32 @@ object Updater {
         } else {
             e.apply()
         }
+        notifyCheckListeners()
+    }
+
+    /** インストールが成功したことを「前回の確認」の記録へ反映する。
+     *  入れた版が最新の状態（CHECK_LATEST、番号は入れた版）として
+     *  記録し直す。前は成功の後始末がダウンロードファイルと
+     *  updateReady だけを消し、確認の記録には触らなかったため、
+     *  更新が終わっても「新しい版があります（入れた版の番号）」が
+     *  ボードに出続けていた。入れた版の番号は updateReady（掃除で
+     *  消える前に読む）から取り、無ければ確認の記録の番号で代用する。
+     *  入れ替えでこのプロセスはすぐ閉じられるため、反映は apply()
+     *  ではなく commit() でその場で書き出す（棚プロセスでは
+     *  recordCheck と同じく、書く前にファイルから読み直す） */
+    private fun noteInstalled(c: Context) {
+        val p = prefs(c)
+        var n = p.getInt("updateReady", 0)
+        if (n <= 0 && p.getInt("updateLastResult", CHECK_NONE) == CHECK_AVAILABLE) {
+            n = p.getInt("updateLastNumber", 0)
+        }
+        val e = p.edit()
+            .putLong("updateLastAt", System.currentTimeMillis())
+            .putInt("updateLastResult", CHECK_LATEST)
+            .putInt("updateLastNumber", n)
+            .putString("updateLastError", "")
+        if (inShelfProcess()) syncGlobalPrefsFromFile(c)
+        e.commit()
         notifyCheckListeners()
     }
 
@@ -994,7 +1038,7 @@ object Updater {
             for (i in 0 until assets.length()) {
                 val a = assets.getJSONObject(i)
                 if (a.optString("name") == assetName) {
-                    val notes = body.lines().filter { it.startsWith("- ") }.take(15).joinToString("\n")
+                    val notes = notesFromBodyLines(body.lines())
                     // digest は "sha256:<16進>" の形で返る。付いていない版では空のまま（照合なし）。
                     // 形（64桁の16進）でない値は照合に使わない：そのまま渡すと照合が必ず
                     // 失敗し、落とし直しても直らなくなってしまうため（長さの照合までになる）
@@ -1021,6 +1065,16 @@ object Updater {
     /** HTML のタグを取り除いて文字だけにする（予備経路のメモ用） */
     private fun stripTags(s: String): String = unescapeXml(s.replace(Regex("""<[^>]+>"""), "")).trim()
 
+    /** リリース本文の行から、更新内容として出す文章を取り出す。
+     *  このプロジェクトの本文は1文ごとの行の並びで、末尾に Build と
+     *  Commit の行が付く。空行と末尾の2種の行を取り除き、残りの行を
+     *  そのまま内容とする（「- 」で始まる行は印を取り除いて取り込む） */
+    private fun notesFromBodyLines(lines: List<String>): String = lines
+        .map { it.trim().removePrefix("- ").trim() }
+        .filter { it.isNotEmpty() && !it.startsWith("Build:") && !it.startsWith("Commit:") }
+        .take(15)
+        .joinToString("\n")
+
     /** ダウンロード先の大きさだけを HEAD で確かめる（予備経路用）。
      *  404 のときは素材そのものが無いので失敗として投げる。大きさが取れないときは 0（不明）で、
      *  呼び出し側とダウンロード側は大きさ不明でも動く作りになっている */
@@ -1043,7 +1097,9 @@ object Updater {
     /** 予備経路：REST API を使わず、リリースの Atom フィードから最新のリリースを読む。
      *  フィードの先頭の項目が最新のリリース。タグは項目のリンク（…/releases/tag/タグ）、
      *  番号は本文の「Build: 番号」から取る（API 経路と同じ決まり）。
-     *  本文は整形済み HTML なので、メモは API 経路の「- 」行にあたる <li> の中身から拾う。
+     *  本文は整形済み HTML で、段落（p）の中に文が br 区切りで並び、
+     *  末尾の段落に Build と Commit の行が入る。区切りを行に戻してから、
+     *  API 経路と同じ取り出し方（notesFromBodyLines）でメモを拾う。
      *  apk の URL は API が返す browser_download_url と同じ形を組み立てる */
     private fun fetchLatestViaAtom(): Release {
         val c = URL(ATOM).openConnection() as HttpURLConnection
@@ -1069,11 +1125,14 @@ object Updater {
         val n = Regex("""Build: (\d+)""").find(bodyHtml)?.groupValues?.get(1)?.toIntOrNull()
             ?: tag.removePrefix("apk-").toIntOrNull()
             ?: throw java.io.IOException("no build number in the releases feed")
-        val notes = Regex("""<li>(.*?)</li>""", RegexOption.DOT_MATCHES_ALL).findAll(bodyHtml)
-            .map { stripTags(it.groupValues[1]) }
-            .filter { it.isNotEmpty() }
-            .take(15)
-            .joinToString("\n")
+        val notes = notesFromBodyLines(
+            bodyHtml
+                .replace(Regex("""(?i)<br\s*/?>"""), "\n")
+                .replace(Regex("""(?i)</p>"""), "\n")
+                .replace(Regex("""(?i)</li>"""), "\n")
+                .lines()
+                .map { stripTags(it) }
+        )
         val apkUrl = "https://github.com/$REPO/releases/download/$tag/$assetName"
         return Release(n, apkUrl, headSize(apkUrl), notes, tag.removePrefix("v"))
     }
@@ -1348,6 +1407,17 @@ object Updater {
                     dismissPrepDialog(activity)
                     if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                     if (ok) {
+                        // 直接入れる経路でも、install() の前に「用意できた」
+                        // 記録を書く：記録が無いと、インストール許可の設定
+                        // 画面や署名不一致のダイアログで止まって戻ってきた
+                        // ときに、記録からの出し直し（presentReadyIfAny）が
+                        // 効かず、更新の案内が消えたままになっていた
+                        // （記録の揃え方は offerOrReady と同じ）
+                        val p = prefs(activity)
+                        if (p.getInt("updateReady", 0) != rel.number) {
+                            p.edit().putInt("updateReady", rel.number)
+                                .putString("updateNotes", rel.notes).putString("updateVersion", rel.version).apply()
+                        }
                         // そのまま入れる経路でも「出した印」を立てる
                         // （presentDone の手動の経路と同じ理由：出し直しとの二重出し防止）
                         stampReadyOffered(activity, rel.number)
@@ -1725,6 +1795,13 @@ object Updater {
                 }
                 PackageInstaller.STATUS_SUCCESS -> {
                     clearPendingConfirm(context) // 入れ替えが済んだので、保持中の確認はもう要らない
+                    // 確認の記録を「入れた版が最新」の状態に書き直す
+                    // （sweepStale で updateReady が消える前に呼ぶこと）
+                    noteInstalled(context)
+                    // 結果は控えにも書く：棚プロセスから入れた場合は、
+                    // 棚側が控えを見て同じ書き直しをする
+                    // （settleInstallFromSnapshot）
+                    writeInstallSnapshot(context, intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1), "success")
                     sweepStale(context, 0, keepReady = false) // 入れた版のファイルはもう要らない（項目4）
                 }
                 PackageInstaller.STATUS_FAILURE_ABORTED -> {
