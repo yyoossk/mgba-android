@@ -4981,38 +4981,73 @@ JNIEXPORT jint JNICALL JNI_FN(getVideoHeight)(JNIEnv* env, jclass clazz) {
 	return (jint) vidH;
 }
 
-JNIEXPORT jstring JNICALL JNI_FN(getGameTitle)(JNIEnv* env, jclass clazz) {
-	(void) clazz;
-	char title[32] = { 0 };
-	pthread_mutex_lock(&coreLock);
+/* coreLock を取った状態で題名を読む（ロックは呼び出し側が持つ） */
+static void fillGameTitle(char* title, size_t size) {
 	if (core) {
 		coreGetTitle(core, title);
 	}
-	pthread_mutex_unlock(&coreLock);
-	title[sizeof(title) - 1] = 0;
+	title[size - 1] = 0;
 	/* ROM 内の名前は ASCII 以外が入ることがあるので落とす */
 	for (char* c = title; *c; ++c) {
 		if ((unsigned char) *c < 0x20 || (unsigned char) *c > 0x7E) {
 			*c = ' ';
 		}
 	}
+}
+
+JNIEXPORT jstring JNICALL JNI_FN(getGameTitle)(JNIEnv* env, jclass clazz) {
+	(void) clazz;
+	char title[32] = { 0 };
+	pthread_mutex_lock(&coreLock);
+	fillGameTitle(title, sizeof(title));
+	pthread_mutex_unlock(&coreLock);
 	return (*env)->NewStringUTF(env, title);
+}
+
+/* 待ちなし版: ロックが取れなければ NULL を返す。表示専用の呼び出し側が
+   主スレッドでコアのロックを長く待って固まらないために使う */
+JNIEXPORT jstring JNICALL JNI_FN(tryGetGameTitle)(JNIEnv* env, jclass clazz) {
+	(void) clazz;
+	if (pthread_mutex_trylock(&coreLock) != 0) {
+		return NULL;
+	}
+	char title[32] = { 0 };
+	fillGameTitle(title, sizeof(title));
+	pthread_mutex_unlock(&coreLock);
+	return (*env)->NewStringUTF(env, title);
+}
+
+/* coreLock を取った状態でゲームコードを読む（ロックは呼び出し側が持つ） */
+static void fillGameCode(char* code, size_t size) {
+	if (core) {
+		coreGetCode(core, code);
+	}
+	code[size - 1] = 0;
+	for (char* c = code; *c; ++c) {
+		if ((unsigned char) *c < 0x20 || (unsigned char) *c > 0x7E) {
+			*c = ' ';
+		}
+	}
 }
 
 JNIEXPORT jstring JNICALL JNI_FN(getGameCode)(JNIEnv* env, jclass clazz) {
 	(void) clazz;
 	char code[16] = { 0 };
 	pthread_mutex_lock(&coreLock);
-	if (core) {
-		coreGetCode(core, code);
-	}
+	fillGameCode(code, sizeof(code));
 	pthread_mutex_unlock(&coreLock);
-	code[sizeof(code) - 1] = 0;
-	for (char* c = code; *c; ++c) {
-		if ((unsigned char) *c < 0x20 || (unsigned char) *c > 0x7E) {
-			*c = ' ';
-		}
+	return (*env)->NewStringUTF(env, code);
+}
+
+/* 待ちなし版: ロックが取れなければ NULL を返す（tryGetGameTitle と同じ作り） */
+JNIEXPORT jstring JNICALL JNI_FN(tryGetGameCode)(JNIEnv* env, jclass clazz) {
+	(void) clazz;
+	if (pthread_mutex_trylock(&coreLock) != 0) {
+		return NULL;
 	}
+	char code[16] = { 0 };
+	fillGameCode(code, sizeof(code));
+	pthread_mutex_unlock(&coreLock);
 	return (*env)->NewStringUTF(env, code);
 }
 

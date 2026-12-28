@@ -91,6 +91,9 @@ object NativeLib {
     @JvmStatic external fun getVideoHeight(): Int
     @JvmStatic external fun getGameTitle(): String
     @JvmStatic external fun getGameCode(): String
+    /* 待ちなし版: コアのロックが取れなければ null を返す（表示専用） */
+    @JvmStatic external fun tryGetGameTitle(): String?
+    @JvmStatic external fun tryGetGameCode(): String?
     @JvmStatic external fun getScreenshot(): IntArray?
     @JvmStatic external fun setSurface(surface: Surface?)
     /** 0 = ドット、1 = くっきり、2 = なめらか */

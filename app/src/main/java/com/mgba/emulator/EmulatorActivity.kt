@@ -1855,6 +1855,25 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
     }
 
+    /*
+     * 表示用の題名・コードの控え。主スレッドからの取得は待ちなし版だけを使い、
+     * 取れたときに控えを更新する。コアのロックが長い処理に取られていても、
+     * パネルの状態更新やメニューの題名で主スレッドが止まらないため。
+     * ロックが空いている通常時は毎回その場で取り直すので、表示は従来どおり。
+     */
+    @Volatile private var cachedGameTitle = ""
+    @Volatile private var cachedGameCode = ""
+
+    private fun displayGameTitle(): String {
+        NativeLib.tryGetGameTitle()?.trim()?.let { if (it.isNotEmpty()) cachedGameTitle = it }
+        return cachedGameTitle
+    }
+
+    private fun displayGameCode(): String {
+        NativeLib.tryGetGameCode()?.trim()?.let { if (it.isNotEmpty()) cachedGameCode = it }
+        return cachedGameCode
+    }
+
     /**
      * 2 つ目の画面のクイック操作パネルを、設定に合わせて出す・消す（起動時と、設定から戻ったとき）。
      * 既定はオン。2 つ目の画面が無い端末では、パネル側が何も出さないので挙動は変わらない。
@@ -1870,7 +1889,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 busyDisplayId = { externalScreen?.activeDisplayId() ?: -1 },
                 links = PanelLinks(
                     gameTitle = {
-                        val t = NativeLib.getGameTitle().trim()
+                        val t = displayGameTitle()
                         if (t.isNotEmpty()) t else store.displayTitleNoExt(romName)
                     },
                     sessionPlayMs = { sessionPlayMs() },
@@ -5607,8 +5626,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             Toast.makeText(this, R.string.compat_share_none, Toast.LENGTH_LONG).show()
             return
         }
-        val code = NativeLib.getGameCode().removePrefix("AGB-").removePrefix("CGB-").removePrefix("DMG-").trim()
-        val title = NativeLib.getGameTitle().trim()
+        val code = displayGameCode().removePrefix("AGB-").removePrefix("CGB-").removePrefix("DMG-")
+        val title = displayGameTitle()
         val entry = org.json.JSONObject()
         if (NativeLib.getPlatform() == 0 && code.length == 4) entry.put("gba", code) else entry.put(if (NativeLib.getPlatform() == 0) "gbaTitle" else "gb", title.uppercase())
         entry.put("set", set)
@@ -6637,7 +6656,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         items += getString(R.string.menu_reset) to { confirmReset(guard = false) }
         items += getString(R.string.menu_quit) to { confirmQuitToList() } // 確認を出してから一覧に戻る
         items += getString(R.string.menu_save_quit) to { confirmSaveQuit() } // 一番下：「状態を保存して一覧に戻る」（「mGBAを終了」はゲーム中のメニューには出さない）
-        showItems("main", NativeLib.getGameTitle().trim().ifEmpty { romName.substringBeforeLast('.') }, items, null, fromKey) { pos, dir ->
+        showItems("main", displayGameTitle().ifEmpty { romName.substringBeforeLast('.') }, items, null, fromKey) { pos, dir ->
             // 「ステートのスロット」の行にいるときだけ、十字キー左右で番号をその場で変える（端では反対側へ回る）
             if (pos != slotRow) null else {
                 val next = (stateSlot - 1 + dir + SLOTS) % SLOTS + 1
