@@ -332,7 +332,7 @@ object NativeLib {
     // GBA DS 型: 裏の第2コアでマップを取り込む
     @JvmStatic external fun companionMapStart(romPath: String, wire: String): Boolean
     @JvmStatic external fun companionMapStop()
-    /** [幅, 高さ, フレーム数, 暗転中か(0/1), アニメ間隔フレーム, トグル可否(0/1), 別表示中か(0/1)]。動いていなければ null */
+    /** [幅, 高さ, フレーム数, 暗転中か(0/1), アニメ間隔フレーム, トグル可否(0/1), 別表示中か(0/1), 表示可否(0/1)]。動いていなければ null。表示可否は GBA DS 型で取り込みができていない間に 0 になる */
     @JvmStatic external fun companionMapInfo(): IntArray?
     /** 指定フレームを ARGB で返す */
     @JvmStatic external fun companionMapFrame(index: Int): IntArray?

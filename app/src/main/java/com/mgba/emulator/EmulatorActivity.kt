@@ -2465,6 +2465,13 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private fun companionMapBitmap(): android.graphics.Bitmap? {
         val info = runCatching { NativeLib.companionMapInfo() }.getOrNull() ?: return companionMapBitmapCache
         if (info.size < 5) return companionMapBitmapCache
+        // GBA DS 型は、取り込みができていない間は最後のフレームもロゴの
+        // 仮画面も出さない（ネイティブが [7]=0 で知らせる）。控えも捨て、
+        // 何も表示しない
+        if (info.size >= 8 && info[7] == 0) {
+            companionMapBitmapCache = null
+            return null
+        }
         val w = info[0]
         val h = info[1]
         val frames = info[2]

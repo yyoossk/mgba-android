@@ -2642,6 +2642,34 @@ static long compPageAge = 0;          /* ページ自動送りの経過（フレ
 static int compHoldNow = -1;          /* 直近の holdPage 評価結果 */
 static int64_t compLastLiveNs = 0;
 static int64_t compLastSnapNs = 0;    /* snap 経路の前回取り込み */
+/* GBA DS 型（composePages）の表示可否。取り込みができている間だけ、
+ * 取り込んだ画面を出してよいことを表す。取り込みができていない間は
+ * 最後のフレームもロゴの仮画面も出さないためのもので、判定は表示側が
+ * companionMapInfo の [7] で読む。composePages 以外のプロファイルでは
+ * 使わない（常に表示可） */
+static bool compPkLive = false;
+static bool compPkEverOk = false;     /* この開始・表示の間に一度でも取り込みが成功したか */
+static int64_t compPkFailSinceNs = 0; /* 今の連続した失敗が始まった時刻。0 = 失敗は続いていない */
+/* 取り込みの失敗がこの時間続いたら表示を止める（猶予）。失敗する取り込みは
+ * 短時間で終わるため回数では測れず、時間で測る。通常の遊行では、部屋の
+ * 移動（ワープ）の最中に当たった写しでだけ短く失敗が続く（ハーネス実測で
+ * 1秒強）。それより長く失敗が続くのは、戦闘・イベント等で取り込み自体が
+ * できない状態であり、その場合はこの時間が過ぎた時点で最後のフレームも
+ * 消える */
+#define COMP_PK_HIDE_DELAY_NS 3000000000ll
+
+/* composePages の取り込み1回の成否を表示可否へ写す（監視スレッドから呼ぶ） */
+static void compPkNoteResult(bool ok) {
+	if (ok) {
+		compPkLive = true;
+		compPkEverOk = true;
+		compPkFailSinceNs = 0;
+		return;
+	}
+	int64_t now = compNowNs();
+	if (compPkFailSinceNs == 0) compPkFailSinceNs = now;
+	if (now - compPkFailSinceNs >= COMP_PK_HIDE_DELAY_NS) compPkLive = false;
+}
 /* 下画面のコンパニオン表示が開いているか。判定の正本は画面側の
  * companionMode（SecondScreenPanel）で、ここは companionMapSetOpen で
  * 写される値。開いていない間は、状態の丸ごと写し（compCopyMainState）を
@@ -3265,9 +3293,11 @@ static void* compMapMain(void* arg) {
 			/* もう一つの見え方: ライブの絵だけ */
 			if (viewDue) {
 				void* state = compCopyMainState(NULL);
+				if (compFnPages && !state) compPkNoteResult(false);
 				if (state) {
 					bool ok = compLivePicture(state);
 					free(state);
+					if (compFnPages) compPkNoteResult(ok);
 					if (ok) {
 						compLastCaptureNs = compNowNs();
 						compShowingLogo = false;
@@ -3280,9 +3310,11 @@ static void* compMapMain(void* arg) {
 		} else if (viewDue) {
 			size_t stateSize = 0;
 			void* state = compCopyMainState(&stateSize);
+			if (compFnPages && !state) compPkNoteResult(false);
 			if (state) {
 				bool ok = compComposeCapture(state, stateSize);
 				free(state);
+				if (compFnPages) compPkNoteResult(ok);
 				if (ok) {
 					compLastCaptureNs = compNowNs();
 					compShowingLogo = false;
@@ -3360,7 +3392,11 @@ static void* compMapMain(void* arg) {
 				}
 			}
 		}
-		if (logoGate && compLogoPx && !compShowingLogo && !compShowingView) {
+		/* composePages 型は、一度でも取り込みが成功した後はロゴの仮画面で
+		 * 取り込んだ画面を上書きしない（失敗のたびにロゴへ切り替わって
+		 * 見えるのを防ぐ。仮画面としてのロゴは最初の成功までだけ） */
+		if (logoGate && compLogoPx && !compShowingLogo && !compShowingView &&
+		    !(compFnPages && compPkEverOk)) {
 			if (compPublishLogo()) compShowingLogo = true;
 		}
 	}
@@ -3398,6 +3434,9 @@ static void compMapStopLocked(void) {
 	compLogoW = compLogoH = 0;
 	compLogoTried = false;
 	compShowingLogo = false;
+	compPkLive = false;
+	compPkEverOk = false;
+	compPkFailSinceNs = 0;
 	compLogoLatched = false;
 	if (compProf) {
 		cjFree(&compJson);
@@ -3498,7 +3537,10 @@ JNIEXPORT void JNICALL JNI_FN(companionMapStop)(JNIEnv* env, jclass clazz) {
 	compMapStopLocked();
 }
 
-/* [幅, 高さ, フレーム数, 暗転中か, フレーム間隔]。フレームが無ければ null */
+/* [幅, 高さ, フレーム数, 暗転中か, フレーム間隔, トグル可否, 代替表示中か,
+ * 表示可否]。フレームが無ければ null。表示可否は GBA DS 型（composePages）
+ * でのみ 0 になり得る（取り込みができていない間は 0。最後のフレームも
+ * ロゴの仮画面も出さないための合図で、他のプロファイルでは常に 1） */
 JNIEXPORT jintArray JNICALL JNI_FN(companionMapInfo)(JNIEnv* env, jclass clazz) {
 	(void) clazz;
 	pthread_mutex_lock(&compFrameMutex);
@@ -3515,9 +3557,10 @@ JNIEXPORT jintArray JNICALL JNI_FN(companionMapInfo)(JNIEnv* env, jclass clazz) 
 		    compFnCompose || compFnPages ||
 		    cjBool(pj("views"), false) || cjBool(pj("onPress"), false)) toggleable = 1;
 	}
-	jint out[7] = { w, h, count, dim, step, toggleable, compViewAlt ? 1 : 0 };
-	jintArray arr = (*env)->NewIntArray(env, 7);
-	(*env)->SetIntArrayRegion(env, arr, 0, 7, out);
+	int show = (compFnPages && !compPkLive) ? 0 : 1;
+	jint out[8] = { w, h, count, dim, step, toggleable, compViewAlt ? 1 : 0, show };
+	jintArray arr = (*env)->NewIntArray(env, 8);
+	(*env)->SetIntArrayRegion(env, arr, 0, 8, out);
 	return arr;
 }
 
@@ -3551,6 +3594,10 @@ JNIEXPORT void JNICALL JNI_FN(companionMapSetOpen)(JNIEnv* env, jclass clazz, jb
 		compLastHudNs = 0;
 		compLastLiveNs = 0;
 		compLastSnapNs = 0;
+		/* 開いた直後は、取り込みが成功するまで何も出さない */
+		compPkLive = false;
+		compPkEverOk = false;
+		compPkFailSinceNs = 0;
 	}
 }
 
