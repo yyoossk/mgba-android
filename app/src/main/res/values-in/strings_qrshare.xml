@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qrshare_title">Bagikan lewat kode QR</string>
+    <string name="qrshare_summary">Kirim simpanan, cheat, dan pengaturan ke perangkat lain</string>
+    <string name="qrshare_target_title">Game yang dibagikan</string>
+    <string name="qrshare_target_pick">Pilih game</string>
+    <string name="qrshare_target_all">Semua game</string>
+    <string name="qrshare_game_none">Pilih game</string>
+    <string name="qrshare_no_games">Tidak ada game ditemukan</string>
+    <string name="qrshare_show">Tampilkan kode QR</string>
+    <string name="qrshare_scan">Pindai kode QR</string>
+    <string name="qrshare_building">Menyiapkan…</string>
+    <string name="qrshare_empty">Tidak ada yang dapat dibagikan dengan pilihan saat ini</string>
+    <string name="qrshare_scan_progress">Terpindai %1$d dari %2$d</string>
+    <string name="qrshare_scan_waiting">Arahkan kamera ke kode QR di perangkat lain</string>
+    <string name="qrshare_verify_failed">Data tidak dapat diverifikasi, jadi tidak ada yang diimpor</string>
+    <string name="qrshare_imported">%1$d item diimpor</string>
+    <string name="qrshare_camera_unavailable">Kamera tidak tersedia di perangkat ini</string>
+    <string name="qrshare_show_count">%1$d kode QR akan ditampilkan</string>
+    <string name="qrshare_show_progress">%1$d dari %2$d</string>
+    <string name="qrshare_start">Mulai menampilkan</string>
+    <string name="qrshare_pause">Jeda</string>
+</resources>

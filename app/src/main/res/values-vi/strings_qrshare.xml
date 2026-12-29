@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qrshare_title">Chia sẻ bằng mã QR</string>
+    <string name="qrshare_summary">Gửi dữ liệu lưu, mã cheat và cài đặt sang thiết bị khác</string>
+    <string name="qrshare_target_title">Trò chơi để chia sẻ</string>
+    <string name="qrshare_target_pick">Chọn một trò chơi</string>
+    <string name="qrshare_target_all">Tất cả trò chơi</string>
+    <string name="qrshare_game_none">Chọn một trò chơi</string>
+    <string name="qrshare_no_games">Không tìm thấy trò chơi nào</string>
+    <string name="qrshare_show">Hiển thị mã QR</string>
+    <string name="qrshare_scan">Quét mã QR</string>
+    <string name="qrshare_building">Đang chuẩn bị…</string>
+    <string name="qrshare_empty">Không có gì để chia sẻ với lựa chọn hiện tại</string>
+    <string name="qrshare_scan_progress">Đã quét %1$d trên %2$d</string>
+    <string name="qrshare_scan_waiting">Hướng camera vào các mã QR trên thiết bị kia</string>
+    <string name="qrshare_verify_failed">Không thể xác minh dữ liệu nên không nhập gì cả</string>
+    <string name="qrshare_imported">Đã nhập %1$d mục</string>
+    <string name="qrshare_camera_unavailable">Camera không khả dụng trên thiết bị này</string>
+    <string name="qrshare_show_count">Sẽ hiển thị %1$d mã QR</string>
+    <string name="qrshare_show_progress">%1$d trên %2$d</string>
+    <string name="qrshare_start">Bắt đầu hiển thị</string>
+    <string name="qrshare_pause">Tạm dừng</string>
+</resources>

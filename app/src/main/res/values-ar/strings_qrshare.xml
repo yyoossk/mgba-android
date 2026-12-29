@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qrshare_title">المشاركة برمز QR</string>
+    <string name="qrshare_summary">إرسال الحفظ والغش والإعدادات إلى جهاز آخر</string>
+    <string name="qrshare_target_title">الألعاب المراد مشاركتها</string>
+    <string name="qrshare_target_pick">اختر لعبة</string>
+    <string name="qrshare_target_all">كل الألعاب</string>
+    <string name="qrshare_game_none">اختر لعبة</string>
+    <string name="qrshare_no_games">لم يتم العثور على ألعاب</string>
+    <string name="qrshare_show">إظهار رمز QR</string>
+    <string name="qrshare_scan">مسح رمز QR</string>
+    <string name="qrshare_building">جارٍ التحضير…</string>
+    <string name="qrshare_empty">لا يوجد ما يمكن مشاركته بالتحديد الحالي</string>
+    <string name="qrshare_scan_progress">تم مسح %1$d من %2$d</string>
+    <string name="qrshare_scan_waiting">وجّه الكاميرا نحو رموز QR على الجهاز الآخر</string>
+    <string name="qrshare_verify_failed">تعذر التحقق من البيانات، لذا لم يتم استيراد أي شيء</string>
+    <string name="qrshare_imported">تم استيراد %1$d عنصر</string>
+    <string name="qrshare_camera_unavailable">الكاميرا غير متاحة على هذا الجهاز</string>
+    <string name="qrshare_show_count">سيتم عرض %1$d رمز QR</string>
+    <string name="qrshare_show_progress">%1$d من %2$d</string>
+    <string name="qrshare_start">بدء العرض</string>
+    <string name="qrshare_pause">إيقاف مؤقت</string>
+</resources>

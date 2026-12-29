@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qrshare_title">透過 QR 碼分享</string>
+    <string name="qrshare_summary">將存檔、作弊碼和設定傳送到其他裝置</string>
+    <string name="qrshare_target_title">分享對象</string>
+    <string name="qrshare_target_pick">選擇遊戲</string>
+    <string name="qrshare_target_all">全部遊戲</string>
+    <string name="qrshare_game_none">選擇遊戲</string>
+    <string name="qrshare_no_games">找不到遊戲</string>
+    <string name="qrshare_show">顯示 QR 碼</string>
+    <string name="qrshare_scan">掃描 QR 碼</string>
+    <string name="qrshare_building">正在準備…</string>
+    <string name="qrshare_empty">目前選擇沒有可分享的內容</string>
+    <string name="qrshare_scan_progress">已掃描 %1$d / %2$d</string>
+    <string name="qrshare_scan_waiting">將相機對準另一台裝置上的 QR 碼</string>
+    <string name="qrshare_verify_failed">無法驗證資料，因此未匯入任何內容</string>
+    <string name="qrshare_imported">已匯入 %1$d 項</string>
+    <string name="qrshare_camera_unavailable">此裝置無法使用相機</string>
+    <string name="qrshare_show_count">將顯示 %1$d 個 QR 碼</string>
+    <string name="qrshare_show_progress">%1$d / %2$d</string>
+    <string name="qrshare_start">開始顯示</string>
+    <string name="qrshare_pause">暫停</string>
+</resources>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qrshare_title">Partager par QR code</string>
+    <string name="qrshare_summary">Envoyer sauvegardes, triches et réglages vers un autre appareil</string>
+    <string name="qrshare_target_title">Jeux à partager</string>
+    <string name="qrshare_target_pick">Choisir un jeu</string>
+    <string name="qrshare_target_all">Tous les jeux</string>
+    <string name="qrshare_game_none">Choisir un jeu</string>
+    <string name="qrshare_no_games">Aucun jeu trouvé</string>
+    <string name="qrshare_show">Afficher le QR code</string>
+    <string name="qrshare_scan">Scanner le QR code</string>
+    <string name="qrshare_building">Préparation…</string>
+    <string name="qrshare_empty">Il n\'y a rien à partager avec la sélection actuelle</string>
+    <string name="qrshare_scan_progress">%1$d sur %2$d scannés</string>
+    <string name="qrshare_scan_waiting">Pointez l\'appareil photo vers les QR codes de l\'autre appareil</string>
+    <string name="qrshare_verify_failed">Les données n\'ont pas pu être vérifiées, rien n\'a donc été importé</string>
+    <string name="qrshare_imported">%1$d élément(s) importé(s)</string>
+    <string name="qrshare_camera_unavailable">L\'appareil photo n\'est pas disponible sur cet appareil</string>
+    <string name="qrshare_show_count">%1$d QR code(s) seront affichés</string>
+    <string name="qrshare_show_progress">%1$d sur %2$d</string>
+    <string name="qrshare_start">Commencer l\'affichage</string>
+    <string name="qrshare_pause">Pause</string>
+</resources>

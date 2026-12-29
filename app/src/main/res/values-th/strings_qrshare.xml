@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qrshare_title">แชร์ด้วยรหัส QR</string>
+    <string name="qrshare_summary">ส่งเซฟ ชีท และการตั้งค่าไปยังอุปกรณ์อื่น</string>
+    <string name="qrshare_target_title">เกมที่จะแชร์</string>
+    <string name="qrshare_target_pick">เลือกเกม</string>
+    <string name="qrshare_target_all">เกมทั้งหมด</string>
+    <string name="qrshare_game_none">เลือกเกม</string>
+    <string name="qrshare_no_games">ไม่พบเกม</string>
+    <string name="qrshare_show">แสดงรหัส QR</string>
+    <string name="qrshare_scan">สแกนรหัส QR</string>
+    <string name="qrshare_building">กำลังเตรียม…</string>
+    <string name="qrshare_empty">ไม่มีอะไรให้แชร์ด้วยการเลือกปัจจุบัน</string>
+    <string name="qrshare_scan_progress">สแกนแล้ว %1$d จาก %2$d</string>
+    <string name="qrshare_scan_waiting">หันกล้องไปที่รหัส QR บนอุปกรณ์อีกเครื่อง</string>
+    <string name="qrshare_verify_failed">ไม่สามารถตรวจสอบข้อมูลได้ จึงไม่ได้นำเข้าอะไรเลย</string>
+    <string name="qrshare_imported">นำเข้า %1$d รายการ</string>
+    <string name="qrshare_camera_unavailable">กล้องไม่พร้อมใช้งานบนอุปกรณ์นี้</string>
+    <string name="qrshare_show_count">จะแสดงรหัส QR %1$d รหัส</string>
+    <string name="qrshare_show_progress">%1$d จาก %2$d</string>
+    <string name="qrshare_start">เริ่มแสดง</string>
+    <string name="qrshare_pause">หยุดชั่วคราว</string>
+</resources>

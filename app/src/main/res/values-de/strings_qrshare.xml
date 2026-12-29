@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qrshare_title">Per QR-Code teilen</string>
+    <string name="qrshare_summary">Spielstände, Cheats und Einstellungen an ein anderes Gerät senden</string>
+    <string name="qrshare_target_title">Zu teilende Spiele</string>
+    <string name="qrshare_target_pick">Spiel auswählen</string>
+    <string name="qrshare_target_all">Alle Spiele</string>
+    <string name="qrshare_game_none">Spiel auswählen</string>
+    <string name="qrshare_no_games">Keine Spiele gefunden</string>
+    <string name="qrshare_show">QR-Code anzeigen</string>
+    <string name="qrshare_scan">QR-Code scannen</string>
+    <string name="qrshare_building">Wird vorbereitet…</string>
+    <string name="qrshare_empty">Mit der aktuellen Auswahl gibt es nichts zu teilen</string>
+    <string name="qrshare_scan_progress">%1$d von %2$d gescannt</string>
+    <string name="qrshare_scan_waiting">Richte die Kamera auf die QR-Codes des anderen Geräts</string>
+    <string name="qrshare_verify_failed">Die Daten konnten nicht überprüft werden, daher wurde nichts importiert</string>
+    <string name="qrshare_imported">%1$d Element(e) importiert</string>
+    <string name="qrshare_camera_unavailable">Die Kamera ist auf diesem Gerät nicht verfügbar</string>
+    <string name="qrshare_show_count">%1$d QR-Code(s) werden angezeigt</string>
+    <string name="qrshare_show_progress">%1$d von %2$d</string>
+    <string name="qrshare_start">Anzeige starten</string>
+    <string name="qrshare_pause">Pause</string>
+</resources>

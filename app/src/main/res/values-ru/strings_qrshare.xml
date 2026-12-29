@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qrshare_title">Поделиться по QR-коду</string>
+    <string name="qrshare_summary">Отправить сохранения, читы и настройки на другое устройство</string>
+    <string name="qrshare_target_title">Игры для отправки</string>
+    <string name="qrshare_target_pick">Выбрать игру</string>
+    <string name="qrshare_target_all">Все игры</string>
+    <string name="qrshare_game_none">Выбрать игру</string>
+    <string name="qrshare_no_games">Игры не найдены</string>
+    <string name="qrshare_show">Показать QR-код</string>
+    <string name="qrshare_scan">Сканировать QR-код</string>
+    <string name="qrshare_building">Подготовка…</string>
+    <string name="qrshare_empty">При текущем выборе делиться нечем</string>
+    <string name="qrshare_scan_progress">Отсканировано %1$d из %2$d</string>
+    <string name="qrshare_scan_waiting">Наведите камеру на QR-коды на другом устройстве</string>
+    <string name="qrshare_verify_failed">Не удалось проверить данные, поэтому ничего не импортировано</string>
+    <string name="qrshare_imported">Импортировано элементов: %1$d</string>
+    <string name="qrshare_camera_unavailable">Камера недоступна на этом устройстве</string>
+    <string name="qrshare_show_count">Будет показано QR-кодов: %1$d</string>
+    <string name="qrshare_show_progress">%1$d из %2$d</string>
+    <string name="qrshare_start">Начать показ</string>
+    <string name="qrshare_pause">Пауза</string>
+</resources>

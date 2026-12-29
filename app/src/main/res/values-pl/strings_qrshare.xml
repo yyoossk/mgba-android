@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qrshare_title">Udostępnij kodem QR</string>
+    <string name="qrshare_summary">Wyślij zapisy, kody i ustawienia na inne urządzenie</string>
+    <string name="qrshare_target_title">Gry do udostępnienia</string>
+    <string name="qrshare_target_pick">Wybierz grę</string>
+    <string name="qrshare_target_all">Wszystkie gry</string>
+    <string name="qrshare_game_none">Wybierz grę</string>
+    <string name="qrshare_no_games">Nie znaleziono gier</string>
+    <string name="qrshare_show">Pokaż kod QR</string>
+    <string name="qrshare_scan">Skanuj kod QR</string>
+    <string name="qrshare_building">Przygotowywanie…</string>
+    <string name="qrshare_empty">Przy bieżącym wyborze nie ma nic do udostępnienia</string>
+    <string name="qrshare_scan_progress">Zeskanowano %1$d z %2$d</string>
+    <string name="qrshare_scan_waiting">Skieruj aparat na kody QR na drugim urządzeniu</string>
+    <string name="qrshare_verify_failed">Nie udało się zweryfikować danych, więc nic nie zaimportowano</string>
+    <string name="qrshare_imported">Zaimportowano elementów: %1$d</string>
+    <string name="qrshare_camera_unavailable">Aparat jest niedostępny na tym urządzeniu</string>
+    <string name="qrshare_show_count">Zostanie pokazanych kodów QR: %1$d</string>
+    <string name="qrshare_show_progress">%1$d z %2$d</string>
+    <string name="qrshare_start">Rozpocznij pokazywanie</string>
+    <string name="qrshare_pause">Wstrzymaj</string>
+</resources>

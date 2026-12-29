@@ -2577,6 +2577,7 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
             key == "keymap" -> KeyMapDialog.show(requireContext())
             key == "keymap_func" -> KeyMapDialog.showFunctions(requireContext())
             key == "panelEdit" -> startActivity(android.content.Intent(requireContext(), PanelEditActivity::class.java))
+            key == "qrShare" -> startActivity(android.content.Intent(requireContext(), QrShareActivity::class.java))
             key == "panelDisplay" -> showPanelDisplayPicker()
             key == "shellGb" || key == "shellGba" -> ShellPicker.show(requireContext(), key == "shellGba", { updateSummaries() })
             key == "shellBrowse" -> SkinBrowserActivity.open(requireContext())

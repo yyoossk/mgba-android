@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qrshare_title">QRコードで共有</string>
+    <string name="qrshare_summary">セーブ・チート・設定を他の端末へ渡す</string>
+    <string name="qrshare_target_title">共有する対象</string>
+    <string name="qrshare_target_pick">ゲームを選ぶ</string>
+    <string name="qrshare_target_all">全ゲーム</string>
+    <string name="qrshare_game_none">ゲームを選ぶ</string>
+    <string name="qrshare_no_games">ゲームが見つかりません</string>
+    <string name="qrshare_show">QRコードを表示</string>
+    <string name="qrshare_scan">QRコードを読み取る</string>
+    <string name="qrshare_building">準備しています…</string>
+    <string name="qrshare_empty">現在の選択では共有できるものがありません</string>
+    <string name="qrshare_scan_progress">%1$d / %2$d 枚を読み取りました</string>
+    <string name="qrshare_scan_waiting">相手の端末の QR コードをカメラに向けてください</string>
+    <string name="qrshare_verify_failed">データを検証できなかったため、何も取り込みませんでした</string>
+    <string name="qrshare_imported">%1$d 件を取り込みました</string>
+    <string name="qrshare_camera_unavailable">この端末ではカメラを使えません</string>
+    <string name="qrshare_show_count">QR コードを %1$d 枚表示します</string>
+    <string name="qrshare_show_progress">%1$d / %2$d</string>
+    <string name="qrshare_start">表示を開始</string>
+    <string name="qrshare_pause">一時停止</string>
+</resources>

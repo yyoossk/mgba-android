@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qrshare_title">通过二维码分享</string>
+    <string name="qrshare_summary">将存档、作弊码和设置发送到其他设备</string>
+    <string name="qrshare_target_title">分享对象</string>
+    <string name="qrshare_target_pick">选择游戏</string>
+    <string name="qrshare_target_all">全部游戏</string>
+    <string name="qrshare_game_none">选择游戏</string>
+    <string name="qrshare_no_games">未找到游戏</string>
+    <string name="qrshare_show">显示二维码</string>
+    <string name="qrshare_scan">扫描二维码</string>
+    <string name="qrshare_building">正在准备…</string>
+    <string name="qrshare_empty">当前选择没有可分享的内容</string>
+    <string name="qrshare_scan_progress">已扫描 %1$d / %2$d</string>
+    <string name="qrshare_scan_waiting">将相机对准另一台设备上的二维码</string>
+    <string name="qrshare_verify_failed">无法验证数据，因此未导入任何内容</string>
+    <string name="qrshare_imported">已导入 %1$d 项</string>
+    <string name="qrshare_camera_unavailable">此设备无法使用相机</string>
+    <string name="qrshare_show_count">将显示 %1$d 个二维码</string>
+    <string name="qrshare_show_progress">%1$d / %2$d</string>
+    <string name="qrshare_start">开始显示</string>
+    <string name="qrshare_pause">暂停</string>
+</resources>

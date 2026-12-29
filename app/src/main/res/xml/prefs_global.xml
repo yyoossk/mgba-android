@@ -293,6 +293,7 @@
             <Preference app:key="nasReset" app:title="@string/sync_reset_title" app:summary="@string/sync_reset_summary" />
         </PreferenceCategory>
     </PreferenceScreen>
+    <Preference app:key="qrShare" app:title="@string/qrshare_title" app:summary="@string/qrshare_summary" />
     <PreferenceScreen app:key="scr_folder" app:title="@string/folder_screen_title" app:summary="@string/folder_screen_summary">
         <PreferenceCategory app:title="@string/folder_screen_title">
             <Preference app:key="folderSelect" app:title="@string/folder_select_title" />

@@ -94,6 +94,58 @@ object QrScanCamera {
 }
 
 /**
+ * 複数枚の QR を続けて読む入口（QR 共有の受け取り用）。
+ * 読めたコードは [onCode] へ 1 枚ずつ渡し、true が返ったら（全枚そろったら）
+ * 画面を閉じる。[status] は読み取り画面の下部に出す進み具合の文を返す。
+ * 途中で閉じたときは [onClosed] が呼ばれる。完了したときは呼ばれない。
+ */
+object QrScanMulti {
+    const val EXTRA_MULTI = "qrscan_multi"
+
+    private var pendingCode: ((String) -> Boolean)? = null
+    private var pendingStatus: (() -> String)? = null
+    private var pendingClosed: (() -> Unit)? = null
+
+    @Synchronized
+    fun start(
+        activity: AppCompatActivity,
+        onCode: (String) -> Boolean,
+        status: () -> String,
+        onClosed: () -> Unit
+    ) {
+        pendingCode = onCode
+        pendingStatus = status
+        pendingClosed = onClosed
+        activity.startActivity(Intent(activity, QrScanActivity::class.java).putExtra(EXTRA_MULTI, true))
+    }
+
+    /** 読めたコードを呼び出し側へ渡す。true＝全てそろったので閉じてよい */
+    internal fun handle(text: String): Boolean {
+        val f = synchronized(this) { pendingCode } ?: return true
+        return f(text)
+    }
+
+    internal fun statusText(): String? = synchronized(this) { pendingStatus }?.invoke()
+
+    /** 完了して閉じる（[onClosed] は呼ばない） */
+    internal fun complete() {
+        synchronized(this) { clearLocked() }
+    }
+
+    /** 途中で閉じた・カメラが使えなかった：保留を捨てて [onClosed] を呼ぶ */
+    internal fun abandon() {
+        val f = synchronized(this) { val v = pendingClosed; clearLocked(); v }
+        f?.invoke()
+    }
+
+    private fun clearLocked() {
+        pendingCode = null
+        pendingStatus = null
+        pendingClosed = null
+    }
+}
+
+/**
  * 内蔵カメラの QR 読み取り画面。
  *   プレビュー（TextureView）＋ ImageAnalysis の Y 面を QrDecode で読む。
  *   カメラの許可が無ければこの画面で求める。許可されなければ知らせて閉じる
@@ -107,11 +159,27 @@ class QrScanActivity : AppCompatActivity() {
     private var provider: ProcessCameraProvider? = null
     private lateinit var textureView: TextureView
 
+    /** 複数枚モード（QR 共有の受け取り）か */
+    private val multi: Boolean by lazy { intent.getBooleanExtra(QrScanMulti.EXTRA_MULTI, false) }
+
+    /** 複数枚モードで直前に渡したコード（同じコードを連続で渡さないための控え） */
+    @Volatile private var lastMultiText: String? = null
+
+    /** 複数枚モードの進み具合の表示（単数モードでは出さない） */
+    private var statusView: TextView? = null
+    private val statusHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val statusTick = object : Runnable {
+        override fun run() {
+            statusView?.text = QrScanMulti.statusText().orEmpty()
+            statusHandler.postDelayed(this, 400)
+        }
+    }
+
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) bindWhenReady()
         else {
             Toast.makeText(this, R.string.qrscan_denied, Toast.LENGTH_LONG).show()
-            QrScanCamera.abandon()
+            if (multi) QrScanMulti.abandon() else QrScanCamera.abandon()
             finish()
         }
     }
@@ -138,12 +206,22 @@ class QrScanActivity : AppCompatActivity() {
             setBackgroundColor(Color.BLACK)
             addView(textureView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             addView(TextView(this@QrScanActivity).apply {
-                setText(R.string.qrscan_title)
+                setText(if (multi) R.string.qrshare_scan else R.string.qrscan_title)
                 setTextColor(Color.WHITE)
                 setShadowLayer(3f, 1f, 1f, Color.BLACK)
                 textSize = 17f
                 setPadding((16 * d).toInt(), (16 * d).toInt(), (16 * d).toInt(), 0)
             }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+            if (multi) {
+                val st = TextView(this@QrScanActivity).apply {
+                    setTextColor(Color.WHITE)
+                    setShadowLayer(3f, 1f, 1f, Color.BLACK)
+                    textSize = 15f
+                    setPadding((16 * d).toInt(), 0, (16 * d).toInt(), (52 * d).toInt())
+                }
+                statusView = st
+                addView(st, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+            }
             addView(TextView(this@QrScanActivity).apply {
                 setText(R.string.qrscan_hint)
                 setTextColor(Color.WHITE)
@@ -153,6 +231,7 @@ class QrScanActivity : AppCompatActivity() {
             }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
         }
         setContentView(root)
+        if (multi) statusHandler.post(statusTick)
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             bindWhenReady()
         } else {
@@ -198,11 +277,30 @@ class QrScanActivity : AppCompatActivity() {
         }, ContextCompat.getMainExecutor(this))
     }
 
-    /** 1 枚の画像から QR を読む。読めたら最初の 1 件だけを返して閉じる */
+    /**
+     * 1 枚の画像から QR を読む。
+     * 単数モードは最初の 1 件だけを返して閉じる。複数枚モードは読めるたびに
+     * 呼び出し側へ渡し続け、全てそろったと返ってきたら閉じる
+     * （同じコードが続けて写っても、別のコードを挟むまでは渡し直さない。
+     * 受け側の組み立ても重複には耐える）。
+     */
     private fun analyze(image: ImageProxy) {
         try {
             if (done.get()) return
             val text = QrDecode.fromLuminance(tightY(image), image.width, image.height) ?: return
+            if (multi) {
+                if (text == lastMultiText) return
+                lastMultiText = text
+                runOnUiThread {
+                    if (done.get()) return@runOnUiThread
+                    if (QrScanMulti.handle(text)) {
+                        QrScanMulti.complete()
+                        done.set(true)
+                        finish()
+                    }
+                }
+                return
+            }
             if (!done.compareAndSet(false, true)) return
             runOnUiThread {
                 QrScanCamera.deliver(text)
@@ -237,15 +335,28 @@ class QrScanActivity : AppCompatActivity() {
         return out
     }
 
-    /** カメラが使えない：呼び出し側の切り替え（GMS 読み取り）へ任せる */
+    /**
+     * カメラが使えない。
+     * 単数モードは呼び出し側の切り替え（GMS 読み取り）へ任せる。複数枚モードは
+     * 切り替え先が無いため、知らせて呼び出し側へ戻す。
+     */
     private fun unavailable() {
         if (!done.compareAndSet(false, true)) return
-        QrScanCamera.deliverUnavailable()
+        if (multi) {
+            Toast.makeText(this, R.string.qrshare_camera_unavailable, Toast.LENGTH_LONG).show()
+            QrScanMulti.abandon()
+        } else {
+            QrScanCamera.deliverUnavailable()
+        }
         finish()
     }
 
     override fun onDestroy() {
-        if (!done.getAndSet(true)) QrScanCamera.abandon() // 読み取らずに閉じた（戻る等）
+        statusHandler.removeCallbacks(statusTick)
+        if (!done.getAndSet(true)) {
+            // 読み取らずに閉じた（戻る等）
+            if (multi) QrScanMulti.abandon() else QrScanCamera.abandon()
+        }
         runCatching { provider?.unbindAll() }
         executor.shutdown()
         super.onDestroy()
