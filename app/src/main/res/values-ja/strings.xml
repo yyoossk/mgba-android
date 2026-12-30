@@ -1961,6 +1961,11 @@
     <string name="daisy_not_in_battle">バトル中ではありません</string>
     <string name="companion_state_have">取得済み</string>
     <string name="companion_state_none">未取得</string>
+    <string name="companion_delete_title">ダウンロードしたコンパニオンを削除</string>
+    <string name="companion_delete_confirm">このゲーム用にダウンロードしたコンパニオンを削除しますか？削除すると、自動ではダウンロードされなくなります。ダウンロードし直すときは、上のコンパニオンの項目をタップしてください。</string>
+    <string name="companion_delete_do">削除する</string>
+    <string name="companion_deleted">コンパニオンを削除しました</string>
+    <string name="companion_state_deleted">削除済み（自動でダウンロードしません）</string>
     <string name="companion_fetching">ダウンロードしています…</string>
     <string name="companion_fetched">完了しました</string>
     <string name="companion_auto_title">コンパニオンファイルを自動ダウンロード</string>

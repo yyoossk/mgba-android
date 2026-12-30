@@ -120,6 +120,7 @@
         <Preference app:key="companionDaisyInfo" app:title="@string/companion_daisy_title" app:persistent="false" />
         <Preference app:key="companionImport" app:title="@string/companion_import_title" app:persistent="false" />
         <Preference app:key="companionChoose" app:title="@string/companion_choose_title" app:persistent="false" />
+        <Preference app:key="companionDelete" app:title="@string/companion_delete_title" app:persistent="false" />
         <SwitchPreferenceCompat app:key="companionWriteOk" app:title="@string/companion_write_ok_title" app:summary="@string/companion_write_ok_summary" app:defaultValue="false" />
     </PreferenceCategory>
 </PreferenceScreen>

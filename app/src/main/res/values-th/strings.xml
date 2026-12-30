@@ -1936,6 +1936,11 @@
     <string name="daisy_not_in_battle">Not in battle</string>
     <string name="companion_state_have">ดาวน์โหลดแล้ว</string>
     <string name="companion_state_none">ยังไม่ได้ดาวน์โหลด</string>
+    <string name="companion_delete_title">ลบ companion ที่ดาวน์โหลด</string>
+    <string name="companion_delete_confirm">ลบไฟล์ companion ที่ดาวน์โหลดสำหรับเกมนี้หรือไม่? จะไม่ดาวน์โหลดอัตโนมัติอีก หากต้องการดาวน์โหลดอีกครั้ง ให้แตะรายการ companion รายการใดรายการหนึ่งด้านบน</string>
+    <string name="companion_delete_do">ลบ</string>
+    <string name="companion_deleted">ลบ companion แล้ว</string>
+    <string name="companion_state_deleted">ลบแล้ว (ไม่ดาวน์โหลดอัตโนมัติ)</string>
     <string name="companion_write_ok_summary">อนุญาตให้แพ็กคู่หูของเกมนี้เขียนลงในเกมจากหน้าจอที่สอง สถานะปัจจุบันจะถูกบันทึกก่อนการเปลี่ยนแปลงครั้งแรก</string>
     <string name="companion_write_ok_title">อนุญาตให้แพ็กนี้แก้ไขเกม</string>
     <string name="companion_write_summary">สวิตช์หลักสำหรับการทำงานของแพ็กคู่หูที่เขียนลงในเกม แต่ละเกมต้องได้รับอนุญาตแยกต่างหากด้วย และสถานะปัจจุบันจะถูกบันทึกก่อนการเปลี่ยนแปลงครั้งแรก</string>

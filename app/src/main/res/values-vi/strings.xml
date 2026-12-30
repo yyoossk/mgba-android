@@ -1936,6 +1936,11 @@
     <string name="daisy_not_in_battle">Not in battle</string>
     <string name="companion_state_have">Đã tải xuống</string>
     <string name="companion_state_none">Chưa tải xuống</string>
+    <string name="companion_delete_title">Xóa companion đã tải xuống</string>
+    <string name="companion_delete_confirm">Xóa các tệp companion đã tải xuống cho trò chơi này? Chúng sẽ không được tải xuống tự động nữa. Để tải lại, hãy chạm vào một mục companion ở trên.</string>
+    <string name="companion_delete_do">Xóa</string>
+    <string name="companion_deleted">Đã xóa companion</string>
+    <string name="companion_state_deleted">Đã xóa (không tự động tải xuống)</string>
     <string name="companion_write_ok_summary">Cho phép gói đồng hành của trò chơi này ghi vào trò chơi từ màn hình thứ hai. Trạng thái hiện tại được lưu trước thay đổi đầu tiên</string>
     <string name="companion_write_ok_title">Cho phép gói này thay đổi trò chơi</string>
     <string name="companion_write_summary">Công tắc chính cho các hành động của gói đồng hành ghi vào trò chơi. Mỗi trò chơi cũng cần quyền riêng, và trạng thái hiện tại được lưu trước thay đổi đầu tiên</string>

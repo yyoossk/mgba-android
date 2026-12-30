@@ -1936,6 +1936,11 @@
     <string name="daisy_not_in_battle">Not in battle</string>
     <string name="companion_state_have">Téléchargé</string>
     <string name="companion_state_none">Non téléchargé</string>
+    <string name="companion_delete_title">Supprimer le compagnon téléchargé</string>
+    <string name="companion_delete_confirm">Supprimer les fichiers compagnon téléchargés pour ce jeu ? Ils ne seront pas téléchargés automatiquement à nouveau. Pour les télécharger à nouveau, touchez l\'un des éléments compagnon ci-dessus.</string>
+    <string name="companion_delete_do">Supprimer</string>
+    <string name="companion_deleted">Compagnon supprimé</string>
+    <string name="companion_state_deleted">Supprimé (pas de téléchargement automatique)</string>
     <string name="companion_write_ok_summary">Permet au pack compagnon de ce jeu d\'écrire dans le jeu depuis le second écran. L\'état actuel est enregistré avant le premier changement</string>
     <string name="companion_write_ok_title">Autoriser ce pack à modifier le jeu</string>
     <string name="companion_write_summary">Interrupteur principal pour les actions des packs compagnons qui écrivent dans le jeu. Chaque jeu a aussi besoin de sa propre autorisation, et l\'état actuel est enregistré avant le premier changement</string>

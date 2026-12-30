@@ -1962,6 +1962,11 @@
     <string name="daisy_not_in_battle">Not in battle</string>
     <string name="companion_state_have">已下載</string>
     <string name="companion_state_none">未下載</string>
+    <string name="companion_delete_title">刪除已下載的伴隨資料</string>
+    <string name="companion_delete_confirm">要刪除為此遊戲下載的伴隨檔案嗎？刪除後不會再自動下載。如需重新下載，請點按上方任一伴隨項目。</string>
+    <string name="companion_delete_do">刪除</string>
+    <string name="companion_deleted">已刪除伴隨資料</string>
+    <string name="companion_state_deleted">已刪除（不會自動下載）</string>
     <string name="companion_write_ok_summary">允許此遊戲的伴隨包從第二螢幕向遊戲寫入。首次變更前會儲存目前狀態</string>
     <string name="companion_write_ok_title">允許此包修改遊戲</string>
     <string name="companion_write_summary">向遊戲寫入的伴隨包操作總開關。每個遊戲還需要各自的許可，且首次變更前會儲存目前狀態</string>

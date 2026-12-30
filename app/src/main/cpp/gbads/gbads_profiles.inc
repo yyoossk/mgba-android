@@ -11147,7 +11147,12 @@ static int pk_moved(Emu* s, const uint32_t* before, int bottom) {
 }
 /* The same for a bar of icons along the bottom (Unbound's START menu): RIGHT
  * moves along it, the picture changes only in that strip; 2 when the cursor
- * went from the last icon back to the first (the changes far apart) */
+ * went from the last icon back to the first (the changes far apart).
+ * The bar's width depends on how many entries the game is showing, so a
+ * short bar's wrap can stay under the absolute span: pk_menu_try also
+ * compares each step's span with the steps it has already seen in the same
+ * learning run (pkGapH keeps the last span measured here). */
+static int pkGapH;
 static int pk_moved_h(Emu* s, const uint32_t* before) {
 	int first = -1, gap = 0, run = 0;
 	for (int x = 0; x < GBA_W; ++x) {
@@ -11161,6 +11166,7 @@ static int pk_moved_h(Emu* s, const uint32_t* before) {
 			++run;
 		}
 	}
+	pkGapH = gap;
 	if (first < 0) return 0;
 	return gap >= 100 ? 2 : 1;
 }
@@ -11194,10 +11200,13 @@ static const char* pk_menu_try(Emu* s, const PkFam* f) {
 	pkNext = bar ? K_RIGHT : K_DOWN;
 	if (!up && !bar) return "map button did nothing"; /* a scene, a conversation, a menu, a battle: quick */
 	aw_run(s, 0, 24); /* (the menu takes no input just as it opens) */
+	int stepGap = 0; /* (a bar's widest single step so far in this run) */
 	for (int i = 0; i < 12; ++i) {
 		pk_keep(s, before);
 		pk_tap(s, pkNext);
 		int m = bar ? pk_moved_h(s, before) : pk_moved(s, before, f->menuBottom);
+		if (bar && m == 1 && stepGap > 0 && pkGapH >= 24 && pkGapH >= stepGap * 2 + 8) m = 2; /* (a jump back far wider than every step along the bar: it wrapped, on a bar too short for the absolute span) */
+		if (bar && pkGapH > stepGap) stepGap = pkGapH;
 		if (getenv("GBADS_PKDBG")) fprintf(stderr, "pk: next %d -> %d (io %04X %04X)\n", i, m, emu_io16(s, 0), emu_io16(s, 8));
 		if (m == 2) return NULL;
 		if (m == 0) return "map button did nothing (the menu's cursor didn't move)"; /* (quick to retry: game.c) */

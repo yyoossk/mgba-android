@@ -52,6 +52,9 @@ object CompanionFiles {
     /** 直近の resolve でパック取得が通信・取得失敗に終わったか（解決済みの印を付けない判定に使う） */
     private var packFetchFailed = false
 
+    /** 直近の resolve でデイジーの取得（索引・設定・名前表）が失敗に終わったか（解決済みの印を付けない判定に使う） */
+    private var daisyFetchFailed = false
+
     /** コンパニオンを一切関わらせない ROM の大きさ（これを超えるものが対象） */
     const val BIG_ROM_SIZE = 32L * 1024 * 1024
 
@@ -207,6 +210,13 @@ object CompanionFiles {
         if (isBigRom(context, e)) return emptySet()
         val key = saveKey(context, e)
         val dir = romDir(context, key)
+        if (force) {
+            // 明示的な取り直し（設定画面で項目をタップ）だけが、削除の記録を消して再取得できる
+            if (isDeleted(context, key)) setDeleted(context, key, false)
+        } else if (isDeleted(context, key)) {
+            // 削除済みのゲームは、自動の経路では二度と取得しない
+            return foundKinds(context, key)
+        }
         val stamp = File(dir, "resolved.stamp")
         if (!force && stamp.exists() && System.currentTimeMillis() - stamp.lastModified() < DAY) {
             return foundKinds(context, key)
@@ -214,7 +224,7 @@ object CompanionFiles {
         val code = gameCode(context, e)
         val found = mutableSetOf<String>()
         // --- GBA DS 型 ---
-        if (code != null) resolveMap(context, dir, code)?.let {
+        if (code != null) resolveMap(context, dir, code, e.nameWithoutExtension)?.let {
             found += it
             // ロゴ抽出用の ROM パッチ（原本 logo.patch）: 元 ROM は書き換えず、
             // 検証付きでパッチした写しを別ファイルに作り、その場所を記録する
@@ -224,9 +234,10 @@ object CompanionFiles {
         packFetchFailed = false
         resolvePack(context, dir, code, crcOf(context, e))?.let { found += it }
         // --- PokeDaisy 型 ---
+        daisyFetchFailed = false
         runCatching { resolveDaisy(context, dir, e) }.getOrNull()?.let { found += it }
-        // パック取得が失敗に終わった回は解決済みの印を付けない（一時的な失敗を24時間固定しない）
-        if (!packFetchFailed) runCatching { stamp.writeText(System.currentTimeMillis().toString()) }
+        // パック取得やデイジー取得が失敗に終わった回は解決済みの印を付けない（一時的な失敗を24時間固定しない）
+        if (!packFetchFailed && !daisyFetchFailed) runCatching { stamp.writeText(System.currentTimeMillis().toString()) }
         return found
     }
 
@@ -238,23 +249,78 @@ object CompanionFiles {
         return out
     }
 
-    /** GBA DS 型: 索引の codes で引き、地域別のスタブ（<コード>.json）があればそれを優先する */
-    private fun resolveMap(context: Context, dir: File, code: String): String? {
+    // ---------- ダウンロード済みコンパニオンの削除 ----------
+
+    /**
+     * 削除の記録の置き場所。共用キャッシュの掃除（版上げ時の resetCachesOnVersionChange）でも
+     * 消えないよう、ファイルではなく SharedPreferences に持つ
+     * （記録が消えると、削除したゲームが自動取得に戻ってしまうため）
+     */
+    private fun deletedKeys(context: Context): MutableSet<String> =
+        context.getSharedPreferences("companion_files", Context.MODE_PRIVATE)
+            .getStringSet("deletedSaveKeys", emptySet())?.toMutableSet() ?: mutableSetOf()
+
+    /** このゲームのコンパニオンを削除済みにしたか（自動取得の対象外になっているか） */
+    fun isDeleted(context: Context, saveKey: String): Boolean = saveKey in deletedKeys(context)
+
+    private fun setDeleted(context: Context, saveKey: String, deleted: Boolean) {
+        val set = deletedKeys(context)
+        if (deleted) set += saveKey else set -= saveKey
+        context.getSharedPreferences("companion_files", Context.MODE_PRIVATE)
+            .edit().putStringSet("deletedSaveKeys", set).apply()
+    }
+
+    /**
+     * ダウンロード済みのコンパニオンを、このゲーム分だけ消し、削除の記録を残す。
+     * 消すのは自動取得分（マップのプロファイル・パック・デイジーの解決済みデータと、
+     * ロゴ抽出用の ROM の写し・解決の印）。ユーザーが直接取り込んだ分（imported）と
+     * 使うコンパニオンの選択（choice.txt）はダウンロードではないので消さない。
+     * 他のゲームのフォルダには触れない。
+     */
+    fun deleteDownloaded(context: Context, saveKey: String) {
+        val dir = romDir(context, saveKey)
+        runCatching { File(dir, "map.json").delete() }
+        runCatching { File(dir, "pack").deleteRecursively() }
+        runCatching { File(dir, "daisy.json").delete() }
+        runCatching { File(dir, "logo-rom.gba").delete() }
+        runCatching { File(dir, "resolved.stamp").delete() }
+        setDeleted(context, saveKey, true)
+    }
+
+    /** GBA DS 型: 索引の matchNames（名前）→ codes の順で引き、地域別のスタブ（<コード>.json）があればそれを優先する */
+    private fun resolveMap(context: Context, dir: File, code: String, romName: String): String? {
         val idx = index(context, "gbads") ?: return null
         val profiles = idx.optJSONArray("profiles") ?: return null
         var entry: JSONObject? = null
-        for (i in 0 until profiles.length()) {
-            val p = profiles.optJSONObject(i) ?: continue
-            val codes = p.optJSONArray("codes") ?: continue
-            for (j in 0 until codes.length()) if (codes.optString(j) == code) entry = p
-            if (entry != null) break
+        var byName = false
+        // 名前での照合を先に見る: ヘッダーのコードが基盤ゲームのままのハックロムは、
+        // コードでは基盤ゲームと区別できないため、ファイル名で引く（デイジー型と同じ流儀）
+        val q = daisyNameNorm(romName)
+        if (q.length >= 4) {
+            for (i in 0 until profiles.length()) {
+                val p = profiles.optJSONObject(i) ?: continue
+                val keys = p.optJSONArray("matchNames") ?: continue
+                for (j in 0 until keys.length()) {
+                    if (daisyNameHit(daisyNameNorm(keys.optString(j)), q)) { entry = p; byName = true; break }
+                }
+                if (entry != null) break
+            }
+        }
+        if (entry == null) {
+            for (i in 0 until profiles.length()) {
+                val p = profiles.optJSONObject(i) ?: continue
+                val codes = p.optJSONArray("codes") ?: continue
+                for (j in 0 until codes.length()) if (codes.optString(j) == code) entry = p
+                if (entry != null) break
+            }
         }
         val base = entry?.optString("file")?.takeIf { it.isNotEmpty() } ?: return null
-        // 地域フォルダのスタブ（コード名ファイル。variantOf + memShift + patch）を地域順に試す
+        // 地域フォルダのスタブ（コード名ファイル。variantOf + memShift + patch）を地域順に試す。
+        // 名前で当たった専用プロファイルはコード引きのスタブで上書きしない
         var memShift: Int? = null
         var basePath = base
         var stub: JSONObject? = null
-        for (region in regionOrder(context)) {
+        for (region in if (byName) emptyList() else regionOrder(context)) {
             val bytes = download(REPO_RAW + "gbads/$region/$code.json") ?: continue
             val s = runCatching { JSONObject(String(bytes)) }.getOrNull() ?: continue
             if (!s.has("variantOf")) continue
@@ -725,7 +791,8 @@ object CompanionFiles {
      * 見つかれば、設定と名前表を daisy.json 1 ファイルにまとめて romDir へ置く。
      */
     private fun resolveDaisy(context: Context, dir: File, e: RomStore.RomEntry): String? {
-        val idx = daisyIndex(context) ?: return null
+        val idx = daisyIndex(context)
+        if (idx == null) { daisyFetchFailed = true; return null }
         val games = idx.optJSONArray("games") ?: return null
         val sha = sha1Of(context, e)
         val head = headerOf(context, e)
@@ -785,7 +852,9 @@ object CompanionFiles {
         if (isRetailHash) g.optString("retailVariant").takeIf { it.isNotEmpty() }?.let { variant ->
             configRel = "gen3/$variant.json"; configKey = null
         }
-        var config = daisyConfigFile(context, configRel) ?: return null
+        val fetchedConfig = daisyConfigFile(context, configRel)
+        if (fetchedConfig == null) { daisyFetchFailed = true; return null }
+        var config: JSONObject = fetchedConfig
         if (configKey != null) {
             config = config.optJSONObject("configs")?.optJSONObject(configKey) ?: return null
         }
@@ -797,7 +866,9 @@ object CompanionFiles {
                 rev >= 1 -> "gen3/firered_rev1.json"
                 else -> "gen3/firered_rev0_retail.json"
             }
-            config = daisyConfigFile(context, rel) ?: return null
+            val retailConfig = daisyConfigFile(context, rel)
+            if (retailConfig == null) { daisyFetchFailed = true; return null }
+            config = retailConfig
             if ((config.optLong("pokemonStoragePtr", 0)) == 0L) {
                 config.put("pokemonStoragePtr", config.optLong("saveBlock2Ptr", 0) + 4)
             }
@@ -806,16 +877,23 @@ object CompanionFiles {
             // 名前で当たった項目は、そのハック専用の項目なので SHA-1 一致と同じ扱いにする
             config.put("pokemonStoragePtr", 0)
         }
-        // 名前表をまとめる
+        // 名前表をまとめる。索引に載っている名前表が1つでも取れなければ、欠けたままの
+        // daisy.json は書かず、取得失敗としてやり直しに回す（欠けた表は表示から名前が消えるため）
         val names = JSONObject()
         val want = g.optJSONObject("names")
         if (want != null) for (kind in listOf("species", "items", "moves", "mapsec")) {
             val name = want.optString(kind)
-            if (name.isNotEmpty()) daisyNames(context, name)?.let { names.put(kind, it) }
+            if (name.isNotEmpty()) {
+                val table = daisyNames(context, name)
+                if (table == null) { daisyFetchFailed = true; return null }
+                names.put(kind, table)
+            }
         }
         if (g.optBoolean("retailEn") && gbaCode == "BPEE") {
             // 英語小売エメラルドは索引のファイアレッド用（カントー）ではなくホウエンの地名表を使う
-            daisyNames(context, "mapSecDataEmerald")?.let { names.put("mapsec", it) }
+            val hoenn = daisyNames(context, "mapSecDataEmerald")
+            if (hoenn == null) { daisyFetchFailed = true; return null }
+            names.put("mapsec", hoenn)
         }
         val out = JSONObject()
         out.put("game", g)

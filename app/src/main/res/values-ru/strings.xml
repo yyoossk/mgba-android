@@ -1936,6 +1936,11 @@
     <string name="daisy_not_in_battle">Not in battle</string>
     <string name="companion_state_have">Загружено</string>
     <string name="companion_state_none">Не загружено</string>
+    <string name="companion_delete_title">Удалить загруженный компаньон</string>
+    <string name="companion_delete_confirm">Удалить файлы компаньона, загруженные для этой игры? Они не будут загружены автоматически снова. Чтобы загрузить их снова, нажмите один из пунктов компаньона выше.</string>
+    <string name="companion_delete_do">Удалить</string>
+    <string name="companion_deleted">Компаньон удалён</string>
+    <string name="companion_state_deleted">Удалено (без автоматической загрузки)</string>
     <string name="companion_write_ok_summary">Разрешает пакету компаньона этой игры записывать в игру со второго экрана. Текущее состояние сохраняется перед первым изменением</string>
     <string name="companion_write_ok_title">Разрешить этому пакету изменять игру</string>
     <string name="companion_write_summary">Главный переключатель действий пакетов компаньона, записывающих в игру. Для каждой игры также нужно отдельное разрешение, а текущее состояние сохраняется перед первым изменением</string>

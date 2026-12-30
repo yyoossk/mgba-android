@@ -1965,6 +1965,11 @@
     <string name="daisy_not_in_battle">Not in battle</string>
     <string name="companion_state_have">Downloaded</string>
     <string name="companion_state_none">Not downloaded</string>
+    <string name="companion_delete_title">Delete downloaded companion</string>
+    <string name="companion_delete_confirm">Delete the companion files downloaded for this game? They will not be downloaded automatically again. To download them again, tap one of the companion items above.</string>
+    <string name="companion_delete_do">Delete</string>
+    <string name="companion_deleted">Companion deleted</string>
+    <string name="companion_state_deleted">Deleted (will not be downloaded automatically)</string>
     <string name="companion_fetching">Downloading…</string>
     <string name="companion_fetched">Done</string>
     <string name="companion_auto_title">Auto-download companion files</string>

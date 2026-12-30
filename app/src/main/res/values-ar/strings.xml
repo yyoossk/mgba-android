@@ -1936,6 +1936,11 @@
     <string name="daisy_not_in_battle">Not in battle</string>
     <string name="companion_state_have">تم التنزيل</string>
     <string name="companion_state_none">لم يتم التنزيل</string>
+    <string name="companion_delete_title">حذف المرافق الذي تم تنزيله</string>
+    <string name="companion_delete_confirm">حذف ملفات المرافق التي تم تنزيلها لهذه اللعبة؟ لن يتم تنزيلها تلقائيًا مرة أخرى. لتنزيلها مجددًا، اضغط على أحد عناصر المرافق أعلاه.</string>
+    <string name="companion_delete_do">حذف</string>
+    <string name="companion_deleted">تم حذف المرافق</string>
+    <string name="companion_state_deleted">محذوف (لن يتم التنزيل تلقائيًا)</string>
     <string name="companion_write_ok_summary">يسمح لحزمة مرافق هذه اللعبة بالكتابة في اللعبة من الشاشة الثانية. يتم حفظ الحالة الحالية قبل أول تغيير</string>
     <string name="companion_write_ok_title">السماح لهذه الحزمة بتعديل اللعبة</string>
     <string name="companion_write_summary">المفتاح الرئيسي لإجراءات حزم المرافق التي تكتب في اللعبة. تحتاج كل لعبة أيضًا إلى إذنها الخاص، ويتم حفظ الحالة الحالية قبل أول تغيير</string>

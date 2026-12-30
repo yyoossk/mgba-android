@@ -1936,6 +1936,11 @@
     <string name="daisy_not_in_battle">Not in battle</string>
     <string name="companion_state_have">Sudah diunduh</string>
     <string name="companion_state_none">Belum diunduh</string>
+    <string name="companion_delete_title">Hapus pendamping yang diunduh</string>
+    <string name="companion_delete_confirm">Hapus file pendamping yang diunduh untuk game ini? File tidak akan diunduh otomatis lagi. Untuk mengunduhnya lagi, ketuk salah satu item pendamping di atas.</string>
+    <string name="companion_delete_do">Hapus</string>
+    <string name="companion_deleted">Pendamping dihapus</string>
+    <string name="companion_state_deleted">Dihapus (tidak diunduh otomatis)</string>
     <string name="companion_write_ok_summary">Mengizinkan paket pendamping game ini menulis ke game dari layar kedua. Status saat ini disimpan sebelum perubahan pertama</string>
     <string name="companion_write_ok_title">Izinkan paket ini mengubah game</string>
     <string name="companion_write_summary">Sakelar utama untuk tindakan paket pendamping yang menulis ke game. Setiap game juga memerlukan izinnya sendiri, dan status saat ini disimpan sebelum perubahan pertama</string>

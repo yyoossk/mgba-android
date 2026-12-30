@@ -1936,6 +1936,11 @@
     <string name="daisy_not_in_battle">Not in battle</string>
     <string name="companion_state_have">Pobrano</string>
     <string name="companion_state_none">Nie pobrano</string>
+    <string name="companion_delete_title">Usuń pobranego towarzysza</string>
+    <string name="companion_delete_confirm">Usunąć pliki towarzysza pobrane dla tej gry? Nie zostaną pobrane automatycznie ponownie. Aby pobrać je ponownie, dotknij jednej z pozycji towarzysza powyżej.</string>
+    <string name="companion_delete_do">Usuń</string>
+    <string name="companion_deleted">Usunięto towarzysza</string>
+    <string name="companion_state_deleted">Usunięto (bez automatycznego pobierania)</string>
     <string name="companion_write_ok_summary">Pozwala pakietowi towarzyszącemu tej gry zapisywać do gry z drugiego ekranu. Bieżący stan jest zapisywany przed pierwszą zmianą</string>
     <string name="companion_write_ok_title">Zezwól temu pakietowi na modyfikowanie gry</string>
     <string name="companion_write_summary">Główny przełącznik akcji pakietów towarzyszących zapisujących do gry. Każda gra wymaga też własnego zezwolenia, a bieżący stan jest zapisywany przed pierwszą zmianą</string>

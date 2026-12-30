@@ -1961,6 +1961,11 @@
     <string name="daisy_not_in_battle">Not in battle</string>
     <string name="companion_state_have">다운로드됨</string>
     <string name="companion_state_none">다운로드 안 됨</string>
+    <string name="companion_delete_title">다운로드한 컴패니언 삭제</string>
+    <string name="companion_delete_confirm">이 게임용으로 다운로드한 컴패니언 파일을 삭제할까요? 삭제하면 자동으로 다시 다운로드되지 않습니다. 다시 다운로드하려면 위의 컴패니언 항목 중 하나를 탭하세요.</string>
+    <string name="companion_delete_do">삭제</string>
+    <string name="companion_deleted">컴패니언을 삭제했습니다</string>
+    <string name="companion_state_deleted">삭제됨 (자동으로 다운로드하지 않음)</string>
     <string name="companion_write_ok_summary">이 게임의 컴패니언 팩이 두 번째 화면에서 게임에 쓸 수 있게 합니다. 첫 변경 전에 현재 상태가 저장됩니다</string>
     <string name="companion_write_ok_title">이 팩이 게임을 변경하도록 허용</string>
     <string name="companion_write_summary">게임에 쓰는 컴패니언 팩 동작의 마스터 스위치입니다. 각 게임마다 별도의 허용도 필요하며, 첫 변경 전에 현재 상태가 저장됩니다</string>

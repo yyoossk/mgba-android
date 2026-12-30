@@ -1936,6 +1936,11 @@
     <string name="daisy_not_in_battle">Not in battle</string>
     <string name="companion_state_have">Heruntergeladen</string>
     <string name="companion_state_none">Nicht heruntergeladen</string>
+    <string name="companion_delete_title">Heruntergeladenen Companion löschen</string>
+    <string name="companion_delete_confirm">Die für dieses Spiel heruntergeladenen Companion-Dateien löschen? Sie werden nicht erneut automatisch heruntergeladen. Um sie erneut herunterzuladen, tippen Sie oben auf einen der Companion-Einträge.</string>
+    <string name="companion_delete_do">Löschen</string>
+    <string name="companion_deleted">Companion gelöscht</string>
+    <string name="companion_state_deleted">Gelöscht (wird nicht automatisch heruntergeladen)</string>
     <string name="companion_write_ok_summary">Erlaubt dem Companion-Pack dieses Spiels, vom zweiten Bildschirm aus ins Spiel zu schreiben. Der aktuelle Stand wird vor der ersten Änderung gespeichert</string>
     <string name="companion_write_ok_title">Diesem Pack erlauben, das Spiel zu verändern</string>
     <string name="companion_write_summary">Hauptschalter für Companion-Pack-Aktionen, die ins Spiel schreiben. Jedes Spiel braucht zusätzlich seine eigene Erlaubnis, und der aktuelle Stand wird vor der ersten Änderung gespeichert</string>

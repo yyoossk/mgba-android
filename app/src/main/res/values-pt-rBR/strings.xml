@@ -1936,6 +1936,11 @@
     <string name="daisy_not_in_battle">Not in battle</string>
     <string name="companion_state_have">Baixado</string>
     <string name="companion_state_none">Não baixado</string>
+    <string name="companion_delete_title">Excluir companion baixado</string>
+    <string name="companion_delete_confirm">Excluir os arquivos de companion baixados para este jogo? Eles não serão baixados automaticamente de novo. Para baixá-los novamente, toque em um dos itens de companion acima.</string>
+    <string name="companion_delete_do">Excluir</string>
+    <string name="companion_deleted">Companion excluído</string>
+    <string name="companion_state_deleted">Excluído (sem download automático)</string>
     <string name="companion_write_ok_summary">Permite que o pacote complementar deste jogo grave no jogo a partir da segunda tela. O estado atual é salvo antes da primeira alteração</string>
     <string name="companion_write_ok_title">Permitir que este pacote altere o jogo</string>
     <string name="companion_write_summary">Interruptor principal das ações de pacotes complementares que gravam no jogo. Cada jogo também precisa da sua própria permissão, e o estado atual é salvo antes da primeira alteração</string>

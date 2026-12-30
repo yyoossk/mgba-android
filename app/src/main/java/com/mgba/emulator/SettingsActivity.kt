@@ -3175,20 +3175,36 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         val mapPref = findPreference<Preference>("companionMapInfo")
         val packPref = findPreference<Preference>("companionPackInfo")
         val daisyPref = findPreference<Preference>("companionDaisyInfo")
+        val deletePref = findPreference<Preference>("companionDelete")
         fun refresh() {
+            // 削除済みのゲームは、未取得ではなく「削除済み（自動でダウンロードしない）」と出す
+            val deleted = CompanionFiles.isDeleted(ctx, key)
             mapPref?.summary = getString(
-                if (CompanionFiles.hasMap(ctx, key)) R.string.companion_state_have else R.string.companion_state_none
+                when {
+                    CompanionFiles.hasMap(ctx, key) -> R.string.companion_state_have
+                    deleted -> R.string.companion_state_deleted
+                    else -> R.string.companion_state_none
+                }
             )
             packPref?.summary = getString(
-                if (CompanionFiles.hasPack(ctx, key)) R.string.companion_state_have else R.string.companion_state_none
+                when {
+                    CompanionFiles.hasPack(ctx, key) -> R.string.companion_state_have
+                    deleted -> R.string.companion_state_deleted
+                    else -> R.string.companion_state_none
+                }
             )
             // PokeDaisy 型：データがあるときは状態と帰属表示（GPLv3 §7(b)）を出す
             if (CompanionFiles.hasDaisy(ctx, key)) {
                 daisyPref?.summary = getString(R.string.companion_state_have) + "\n" +
                     (CompanionFiles.daisyJson(ctx, key)?.optString("attribution") ?: "")
             } else {
-                daisyPref?.summary = getString(R.string.companion_state_none)
+                daisyPref?.summary = getString(
+                    if (deleted) R.string.companion_state_deleted else R.string.companion_state_none
+                )
             }
+            // 削除は、ダウンロード済みの分があるときだけ出す
+            deletePref?.isVisible = CompanionFiles.hasMap(ctx, key) ||
+                CompanionFiles.hasPack(ctx, key) || CompanionFiles.hasDaisy(ctx, key)
             // このゲームでの書き込み許可は、今使うパックに書き込み権限があるときだけ出す
             val pack = CompanionChoice.chosenPack(ctx, key)?.let { CompanionPack.parse(it.dir) }
             findPreference<SwitchPreferenceCompat>("companionWriteOk")?.isVisible = pack?.canWrite == true
@@ -3222,6 +3238,23 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         }
         findPreference<Preference>("companionChoose")?.setOnPreferenceClickListener {
             showCompanionChoose()
+            true
+        }
+        deletePref?.setOnPreferenceClickListener {
+            PadDialog(ctx)
+                .setTitle(R.string.companion_delete_title)
+                .setMessage(R.string.companion_delete_confirm)
+                .setPositiveButton(R.string.companion_delete_do) { _, _ ->
+                    Thread {
+                        CompanionFiles.deleteDownloaded(ctx.applicationContext, key)
+                        activity?.runOnUiThread {
+                            refresh()
+                            Toast.makeText(ctx, R.string.companion_deleted, Toast.LENGTH_SHORT).show()
+                        }
+                    }.start()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
             true
         }
     }

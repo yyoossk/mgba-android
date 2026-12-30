@@ -1936,6 +1936,11 @@
     <string name="daisy_not_in_battle">Not in battle</string>
     <string name="companion_state_have">डाउनलोड किया गया</string>
     <string name="companion_state_none">डाउनलोड नहीं किया गया</string>
+    <string name="companion_delete_title">डाउनलोड किया गया companion हटाएं</string>
+    <string name="companion_delete_confirm">इस गेम के लिए डाउनलोड की गई companion फ़ाइलें हटाएं? वे फिर से अपने आप डाउनलोड नहीं होंगी। फिर से डाउनलोड करने के लिए ऊपर दिए गए companion आइटम में से किसी एक को टैप करें।</string>
+    <string name="companion_delete_do">हटाएं</string>
+    <string name="companion_deleted">Companion हटा दिया गया</string>
+    <string name="companion_state_deleted">हटाया गया (अपने आप डाउनलोड नहीं होगा)</string>
     <string name="companion_write_ok_summary">इस गेम के साथी पैक को दूसरी स्क्रीन से गेम में लिखने देता है. पहला बदलाव करने से पहले वर्तमान स्थिति सहेजी जाती है</string>
     <string name="companion_write_ok_title">इस पैक को गेम बदलने की अनुमति दें</string>
     <string name="companion_write_summary">गेम में लिखने वाले साथी पैक कार्यों का मुख्य स्विच. हर गेम को अपनी अनुमति भी चाहिए, और पहला बदलाव करने से पहले वर्तमान स्थिति सहेजी जाती है</string>
