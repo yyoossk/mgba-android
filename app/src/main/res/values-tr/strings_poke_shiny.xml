@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pgm_pokeShinyOverlay_title">Sonraki parlak</string>
+    <string name="pg_shiny_show_label">Katmanı göster</string>
+    <string name="pg_shiny_target_label">Hedef</string>
+    <string name="pg_shiny_target_stationary">Sabit / hediye</string>
+    <string name="pg_shiny_target_wild">Vahşi</string>
+    <string name="pg_shiny_target_egg">Yumurta</string>
+    <string name="pg_shiny_state_off">Kapalı</string>
+    <string name="pg_shiny_state_on">Açık (%1$s)</string>
+    <string name="pg_shiny_overlay_format">Sonraki parlak %1$d kare sonra (yaklaşık %2$d saniye)</string>
+    <string name="hack_rom_note">Değiştirilmiş ROM\'larda (ROM hack) çalışmayabilir.</string>
+    <string name="hack_note_title">Not</string>
+</resources>

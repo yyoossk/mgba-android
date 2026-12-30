@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pgm_pokeShinyOverlay_title">Next shiny display</string>
+    <string name="pg_shiny_show_label">Show the overlay</string>
+    <string name="pg_shiny_target_label">Target</string>
+    <string name="pg_shiny_target_stationary">Stationary / gift Pokémon</string>
+    <string name="pg_shiny_target_wild">Wild</string>
+    <string name="pg_shiny_target_egg">Egg</string>
+    <string name="pg_shiny_state_off">Off</string>
+    <string name="pg_shiny_state_on">On (%1$s)</string>
+    <string name="pg_shiny_overlay_format">Next shiny in %1$d frames (about %2$d seconds)</string>
+    <string name="hack_rom_note">May not work with ROM hacks (modified ROMs).</string>
+    <string name="hack_note_title">Note</string>
+</resources>

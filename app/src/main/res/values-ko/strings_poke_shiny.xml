@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pgm_pokeShinyOverlay_title">다음 이로치까지 표시</string>
+    <string name="pg_shiny_show_label">오버레이 표시</string>
+    <string name="pg_shiny_target_label">목표</string>
+    <string name="pg_shiny_target_stationary">고정 심볼·받는 포켓몬</string>
+    <string name="pg_shiny_target_wild">야생</string>
+    <string name="pg_shiny_target_egg">알</string>
+    <string name="pg_shiny_state_off">끔</string>
+    <string name="pg_shiny_state_on">켬 (%1$s)</string>
+    <string name="pg_shiny_overlay_format">다음 이로치까지 %1$d프레임 (약 %2$d초)</string>
+    <string name="hack_rom_note">롬핵(개조 ROM)에서는 사용할 수 없는 경우가 있습니다.</string>
+    <string name="hack_note_title">주의</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pgm_pokeShinyOverlay_title">اللامع التالي</string>
+    <string name="pg_shiny_show_label">إظهار التراكب</string>
+    <string name="pg_shiny_target_label">الهدف</string>
+    <string name="pg_shiny_target_stationary">ثابت / هدية</string>
+    <string name="pg_shiny_target_wild">بري</string>
+    <string name="pg_shiny_target_egg">بيضة</string>
+    <string name="pg_shiny_state_off">إيقاف</string>
+    <string name="pg_shiny_state_on">تشغيل (%1$s)</string>
+    <string name="pg_shiny_overlay_format">اللامع التالي بعد %1$d إطارًا (حوالي %2$d ثانية)</string>
+    <string name="hack_rom_note">قد لا يعمل مع الرومات المعدّلة (ROM hacks).</string>
+    <string name="hack_note_title">ملاحظة</string>
+</resources>

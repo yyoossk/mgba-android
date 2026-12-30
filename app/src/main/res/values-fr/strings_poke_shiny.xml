@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pgm_pokeShinyOverlay_title">Prochain chromatique</string>
+    <string name="pg_shiny_show_label">Afficher la superposition</string>
+    <string name="pg_shiny_target_label">Cible</string>
+    <string name="pg_shiny_target_stationary">Fixe / offert</string>
+    <string name="pg_shiny_target_wild">Sauvage</string>
+    <string name="pg_shiny_target_egg">Œuf</string>
+    <string name="pg_shiny_state_off">Désactivé</string>
+    <string name="pg_shiny_state_on">Activé (%1$s)</string>
+    <string name="pg_shiny_overlay_format">Prochain chromatique dans %1$d images (environ %2$d secondes)</string>
+    <string name="hack_rom_note">Peut ne pas fonctionner avec les ROM modifiées (ROM hacks).</string>
+    <string name="hack_note_title">Remarque</string>
+</resources>

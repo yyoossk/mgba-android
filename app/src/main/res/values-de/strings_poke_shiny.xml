@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pgm_pokeShinyOverlay_title">Nächstes Schillerndes</string>
+    <string name="pg_shiny_show_label">Overlay anzeigen</string>
+    <string name="pg_shiny_target_label">Ziel</string>
+    <string name="pg_shiny_target_stationary">Stationär / Geschenk</string>
+    <string name="pg_shiny_target_wild">Wild</string>
+    <string name="pg_shiny_target_egg">Ei</string>
+    <string name="pg_shiny_state_off">Aus</string>
+    <string name="pg_shiny_state_on">An (%1$s)</string>
+    <string name="pg_shiny_overlay_format">Nächstes Schillerndes in %1$d Frames (ca. %2$d Sekunden)</string>
+    <string name="hack_rom_note">Funktioniert mit ROM-Hacks (veränderten ROMs) möglicherweise nicht.</string>
+    <string name="hack_note_title">Hinweis</string>
+</resources>

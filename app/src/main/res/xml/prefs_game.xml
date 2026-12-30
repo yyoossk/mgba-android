@@ -52,6 +52,7 @@
         <ListPreference app:key="secondScreenPanel" app:title="@string/pgm_secondScreenPanel_title" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
         <Preference app:key="panelEditGame" app:title="@string/pgm_panelEditGame_title" app:summary="@string/pgm_panelEditGame_summary" />
         <ListPreference app:key="pokeSeedOverlay" app:title="@string/pgm_pokeSeedOverlay_title" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
+        <Preference app:key="pokeShinyOverlay" app:title="@string/pgm_pokeShinyOverlay_title" app:persistent="false" />
         <ListPreference app:key="pokeGen1WatchOverlay" app:title="@string/pgm_pokeGen1WatchOverlay_title" app:entries="@array/g_bool_entries" app:entryValues="@array/g_bool_values" app:defaultValue="" app:useSimpleSummaryProvider="true" />
         <MultiSelectListPreference app:key="muteChannels" app:title="@string/pgm_muteChannels_title" app:entries="@array/channel_entries" app:entryValues="@array/channel_values" app:summary="@string/pgm_muteChannels_summary" />
     </PreferenceCategory>
@@ -115,6 +116,7 @@
     </PreferenceCategory>
 
     <PreferenceCategory app:key="companionCat" app:title="@string/companion_cat_title">
+        <Preference app:key="companionHackNote" app:title="@string/hack_note_title" app:summary="@string/hack_rom_note" app:persistent="false" app:selectable="false" />
         <Preference app:key="companionMapInfo" app:title="@string/companion_map_title" app:persistent="false" />
         <Preference app:key="companionPackInfo" app:title="@string/companion_pack_title" app:persistent="false" />
         <Preference app:key="companionDaisyInfo" app:title="@string/companion_daisy_title" app:persistent="false" />

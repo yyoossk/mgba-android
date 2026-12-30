@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pgm_pokeShinyOverlay_title">下一次闪光显示</string>
+    <string name="pg_shiny_show_label">显示叠加层</string>
+    <string name="pg_shiny_target_label">目标</string>
+    <string name="pg_shiny_target_stationary">定点 / 赠送宝可梦</string>
+    <string name="pg_shiny_target_wild">野生</string>
+    <string name="pg_shiny_target_egg">蛋</string>
+    <string name="pg_shiny_state_off">关</string>
+    <string name="pg_shiny_state_on">开（%1$s）</string>
+    <string name="pg_shiny_overlay_format">距离下一次闪光还有 %1$d 帧（约 %2$d 秒）</string>
+    <string name="hack_rom_note">使用修改版 ROM（改版）时可能无法使用。</string>
+    <string name="hack_note_title">注意</string>
+</resources>

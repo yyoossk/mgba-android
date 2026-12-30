@@ -150,6 +150,29 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             handler.postDelayed(this, 150L)
         }
     }
+    /** 「次の色違いまで」表示の重ね表示（設定 pokeShinyOverlay がオンで、対応 ROM のときだけ作る。それ以外では null のまま） */
+    private var pokeShinyView: PokeSeedView? = null
+    private var pokeShinySeedAddr: Long? = null
+    private var pokeShinySb2: PokeShinyTable.Entry? = null
+    private var pokeShinyTarget: PokeShinyTarget = PokeShinyTarget.STATIONARY
+    /** アンカー（走査の起点にした時点のシードと表ID・裏ID、狙う対象）。張り直すたびに世代を進める */
+    private var pokeShinyAnchorSeed: Int? = null
+    private var pokeShinyAnchorIds: Int = 0
+    private var pokeShinyAnchorTarget: PokeShinyTarget = PokeShinyTarget.STATIONARY
+    /** アンカーから色違いまでの進数。走査が終わるまでは null のまま */
+    private var pokeShinyFound: Long? = null
+    /** 走査が終わったか（見つからなかったときも true。見つからなかった間は数を出さない） */
+    private var pokeShinyScanDone: Boolean = false
+    private var pokeShinyScanGen: Int = 0
+    /** 色違い表示の定期読み直し（約 150ms ごと。シード表示と同じ間隔） */
+    private val pokeShinyPoll = object : Runnable {
+        override fun run() {
+            val view = pokeShinyView ?: return
+            if (isFinishing || isDestroyed) return
+            pollPokeShiny(view)
+            handler.postDelayed(this, 150L)
+        }
+    }
     /** 第 1 世代ウォッチ表示の重ね表示（設定 pokeGen1WatchOverlay がオンで、同定済みの第 1 世代ポケモンのときだけ作る。それ以外では null のまま） */
     private var gen1WatchView: PokeGen1WatchView? = null
     private var gen1WatchPins: List<Gen1WatchPin> = emptyList()
@@ -1399,6 +1422,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         relayout()
         syncInputDisplay()
         syncPokeSeed()
+        syncPokeShiny()
         syncGen1Watch()
     }
 
@@ -1506,6 +1530,128 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         pokeSeedLastSeed = seed
         pokeSeedLastAdv = adv
         view.setDisplay(Lcrng.displayText(seed, adv))
+    }
+
+    /**
+     * 「次の色違いまで」表示の付け外しを設定と ROM に合わせる（シード表示と同じ形）。
+     * オンでも、シードのアドレス（リビジョン対応）とセーブブロック2の対応表の
+     * 両方が引けない ROM では View を作らない（欧州言語版・ほかのソフトでは絶対に出ない。
+     * ほかの版のアドレスへの代替もしない）。
+     * 位置は右上のシード表示の下（シード表示がオフでも同じ位置）。
+     */
+    private fun syncPokeShiny() {
+        val root = emuRoot ?: return
+        val on = config.bool("pokeShinyOverlay", false)
+        val seedAddr = if (on) PokeSeedTable.addressFor(bootGameCode, bootRomRevision) else null
+        val sb2 = if (on) PokeShinyTable.entryFor(bootGameCode, bootRomRevision) else null
+        if (seedAddr != null && sb2 != null) {
+            pokeShinySeedAddr = seedAddr
+            pokeShinySb2 = sb2
+            pokeShinyTarget = PokeShinyTarget.fromPref(config.str("pokeShinyTarget", PokeShinyTarget.STATIONARY.prefValue))
+            if (pokeShinyView == null) {
+                val v = PokeSeedView(this)
+                root.addView(v, FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP or Gravity.END
+                ).apply {
+                    val d = resources.displayMetrics.density
+                    setMargins((8 * d).toInt(), (64 * d).toInt(), (8 * d).toInt(), 0)
+                })
+                PokeShinyOverlay.register(this, v)
+                pokeShinyView = v
+                pokeShinyAnchorSeed = null
+                pokeShinyScanGen++
+                handler.post(pokeShinyPoll)
+            } else {
+                // onPause で止めた定期読み直しを戻す（二重に積まないよう、外してから入れる）
+                handler.removeCallbacks(pokeShinyPoll)
+                handler.post(pokeShinyPoll)
+            }
+        } else if (pokeShinyView != null) {
+            handler.removeCallbacks(pokeShinyPoll)
+            root.removeView(pokeShinyView)
+            PokeShinyOverlay.unregister(this)
+            pokeShinyView = null
+            pokeShinySeedAddr = null
+            pokeShinySb2 = null
+            pokeShinyAnchorSeed = null
+            pokeShinyScanGen++
+        }
+    }
+
+    /** 表ID・裏IDを読む（セーブブロック2の +0xA。読めない・ポインタが正しくないときは null） */
+    private fun readShinyTrainerIds(sb2: PokeShinyTable.Entry): Int? {
+        val base: Long = if (sb2.saveBlock2IsPointer) {
+            val p = Lcrng.seedFromBytes(NativeLib.readMemory(sb2.saveBlock2Address, 4)) ?: return null
+            // セーブが読み込まれる前はポインタがまだ無い（0 のまま）ので、その間は出さない
+            if (p < 0x02000000L || p >= 0x02040000L || p % 4L != 0L) return null
+            p
+        } else {
+            sb2.saveBlock2Address
+        }
+        return Lcrng.seedFromBytes(NativeLib.readMemory(base + 0xAL, 4))?.toInt()
+    }
+
+    /** アンカーを張り直して、色違いまでの進数を裏で走査する（結果は世代が合うときだけ取り込む） */
+    private fun startShinyScan(seed: Int, ids: Int, target: PokeShinyTarget) {
+        pokeShinyAnchorSeed = seed
+        pokeShinyAnchorIds = ids
+        pokeShinyAnchorTarget = target
+        pokeShinyFound = null
+        pokeShinyScanDone = false
+        val gen = ++pokeShinyScanGen
+        val tid = ids and 0xFFFF
+        val sid = (ids ushr 16) and 0xFFFF
+        Thread {
+            val found = runCatching { PokeShinyCalc.nextShinyAdvance(seed, tid, sid, target) }.getOrNull()
+            handler.post {
+                if (gen != pokeShinyScanGen) return@post
+                if (pokeShinyAnchorSeed != seed || pokeShinyAnchorIds != ids || pokeShinyAnchorTarget != target) return@post
+                pokeShinyFound = found
+                pokeShinyScanDone = true
+            }
+        }.start()
+    }
+
+    /** 色違いまでの残りを 1 回読み直して表示へ渡す（読めない・走査中・見つからないときは出さない） */
+    private fun pollPokeShiny(view: PokeSeedView) {
+        val seedAddr = pokeShinySeedAddr ?: return
+        val sb2 = pokeShinySb2 ?: return
+        val seed = Lcrng.seedFromBytes(NativeLib.readMemory(seedAddr, 4))?.toInt() ?: return
+        val ids = readShinyTrainerIds(sb2)
+        if (ids == null) {
+            view.setDisplay("")
+            return
+        }
+        val target = pokeShinyTarget
+        val anchorSeed = pokeShinyAnchorSeed
+        if (anchorSeed == null || pokeShinyAnchorIds != ids || pokeShinyAnchorTarget != target) {
+            startShinyScan(seed, ids, target)
+            view.setDisplay("")
+            return
+        }
+        if (!pokeShinyScanDone) {
+            view.setDisplay("")
+            return
+        }
+        val found = pokeShinyFound
+        if (found == null) {
+            // 走査の上限まで探して見つからなかった。上限ぶん進んだら張り直す
+            val cap = PokeShinyCalc.maxAdvanceFor(target)
+            val elapsed = LcRng.countAdvances(anchorSeed, seed, cap)
+            if (elapsed == null || elapsed >= cap) startShinyScan(seed, ids, target)
+            view.setDisplay("")
+            return
+        }
+        val elapsed = LcRng.countAdvances(anchorSeed, seed, found + 1_000_000L)
+        if (elapsed == null || elapsed > found) {
+            // アンカーを過ぎた（色違いの進数を通過した・リセットされた等）ので張り直す
+            startShinyScan(seed, ids, target)
+            view.setDisplay("")
+            return
+        }
+        val remaining = found - elapsed
+        view.setDisplay(getString(R.string.pg_shiny_overlay_format, remaining, PokeShinyCalc.secondsFor(remaining)))
     }
 
     /**
@@ -1665,6 +1811,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         panelScreen?.releaseHeldInputs()
         // 重ね表示の定期読み直しは、画面が見えていない間は止める（戻すのは onResume → applySettings の sync）
         handler.removeCallbacks(pokeSeedPoll)
+        handler.removeCallbacks(pokeShinyPoll)
         handler.removeCallbacks(gen1WatchPoll)
         // 第29弾：画面を消しても・ほかのアプリに移っても動かし続ける（設定）
         if (bgPlayWanted()) {
@@ -6470,6 +6617,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         PadBatteryIndicator.menuShown(this) // コントローラーの電池も読み直して出す
         InputDisplay.menuShown(this) // メニューが開いたので入力表示を隠す
         PokeSeedOverlay.menuShown(this) // メニューが開いたのでシード表示も隠す
+        PokeShinyOverlay.menuShown(this) // メニューが開いたので色違い表示も隠す
         PokeGen1WatchOverlay.menuShown(this) // メニューが開いたのでウォッチ表示も隠す
         return d
     }
@@ -7366,6 +7514,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         PadBatteryIndicator.menuHidden(this) // コントローラーの電池表示も消す
         InputDisplay.menuHidden(this) // メニューが閉じたので入力表示を戻す
         PokeSeedOverlay.menuHidden(this) // メニューが閉じたのでシード表示も戻す
+        PokeShinyOverlay.menuHidden(this) // メニューが閉じたので色違い表示も戻す
         PokeGen1WatchOverlay.menuHidden(this) // メニューが閉じたのでウォッチ表示も戻す
         if (isFinishing) return
         hideSystemBars()

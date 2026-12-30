@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pgm_pokeShinyOverlay_title">Наступний шайні</string>
+    <string name="pg_shiny_show_label">Показувати поверх екрана</string>
+    <string name="pg_shiny_target_label">Ціль</string>
+    <string name="pg_shiny_target_stationary">Стаціонарний / подарунковий</string>
+    <string name="pg_shiny_target_wild">Дикий</string>
+    <string name="pg_shiny_target_egg">Яйце</string>
+    <string name="pg_shiny_state_off">Вимк.</string>
+    <string name="pg_shiny_state_on">Увімк. (%1$s)</string>
+    <string name="pg_shiny_overlay_format">Наступний шайні через %1$d кадрів (близько %2$d с)</string>
+    <string name="hack_rom_note">Може не працювати зі зміненими ROM (ромхаками).</string>
+    <string name="hack_note_title">Примітка</string>
+</resources>

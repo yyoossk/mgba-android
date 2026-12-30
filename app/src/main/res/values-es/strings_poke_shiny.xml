@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pgm_pokeShinyOverlay_title">Próximo variocolor</string>
+    <string name="pg_shiny_show_label">Mostrar la superposición</string>
+    <string name="pg_shiny_target_label">Objetivo</string>
+    <string name="pg_shiny_target_stationary">Estacionario / de regalo</string>
+    <string name="pg_shiny_target_wild">Salvaje</string>
+    <string name="pg_shiny_target_egg">Huevo</string>
+    <string name="pg_shiny_state_off">Desactivado</string>
+    <string name="pg_shiny_state_on">Activado (%1$s)</string>
+    <string name="pg_shiny_overlay_format">Próximo variocolor en %1$d fotogramas (unos %2$d segundos)</string>
+    <string name="hack_rom_note">Es posible que no funcione con ROM modificadas (ROM hacks).</string>
+    <string name="hack_note_title">Nota</string>
+</resources>

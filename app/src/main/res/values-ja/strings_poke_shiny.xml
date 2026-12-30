@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pgm_pokeShinyOverlay_title">次の色違いまでの表示</string>
+    <string name="pg_shiny_show_label">オーバーレイを表示する</string>
+    <string name="pg_shiny_target_label">狙う対象</string>
+    <string name="pg_shiny_target_stationary">固定シンボル・もらうポケモン</string>
+    <string name="pg_shiny_target_wild">野生</string>
+    <string name="pg_shiny_target_egg">タマゴ</string>
+    <string name="pg_shiny_state_off">オフ</string>
+    <string name="pg_shiny_state_on">オン（%1$s）</string>
+    <string name="pg_shiny_overlay_format">次の色違いまで あと%1$dフレーム（約%2$d秒）</string>
+    <string name="hack_rom_note">ハックロム（改造 ROM）では使用できない場合があります。</string>
+    <string name="hack_note_title">注意</string>
+</resources>

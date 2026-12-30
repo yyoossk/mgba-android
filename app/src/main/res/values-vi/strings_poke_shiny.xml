@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pgm_pokeShinyOverlay_title">Shiny tiếp theo</string>
+    <string name="pg_shiny_show_label">Hiển thị lớp phủ</string>
+    <string name="pg_shiny_target_label">Mục tiêu</string>
+    <string name="pg_shiny_target_stationary">Cố định / quà tặng</string>
+    <string name="pg_shiny_target_wild">Hoang dã</string>
+    <string name="pg_shiny_target_egg">Trứng</string>
+    <string name="pg_shiny_state_off">Tắt</string>
+    <string name="pg_shiny_state_on">Bật (%1$s)</string>
+    <string name="pg_shiny_overlay_format">Shiny tiếp theo sau %1$d khung hình (khoảng %2$d giây)</string>
+    <string name="hack_rom_note">Có thể không hoạt động với ROM đã sửa đổi (ROM hack).</string>
+    <string name="hack_note_title">Lưu ý</string>
+</resources>

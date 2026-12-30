@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pgm_pokeShinyOverlay_title">अगला शाइनी</string>
+    <string name="pg_shiny_show_label">ओवरले दिखाएँ</string>
+    <string name="pg_shiny_target_label">लक्ष्य</string>
+    <string name="pg_shiny_target_stationary">स्थिर / उपहार</string>
+    <string name="pg_shiny_target_wild">जंगली</string>
+    <string name="pg_shiny_target_egg">अंडा</string>
+    <string name="pg_shiny_state_off">बंद</string>
+    <string name="pg_shiny_state_on">चालू (%1$s)</string>
+    <string name="pg_shiny_overlay_format">अगला शाइनी %1$d फ़्रेम में (लगभग %2$d सेकंड)</string>
+    <string name="hack_rom_note">संशोधित ROM (ROM hack) के साथ काम नहीं कर सकता है।</string>
+    <string name="hack_note_title">नोट</string>
+</resources>

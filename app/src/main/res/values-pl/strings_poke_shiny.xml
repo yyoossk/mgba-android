@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pgm_pokeShinyOverlay_title">Następny shiny</string>
+    <string name="pg_shiny_show_label">Pokaż nakładkę</string>
+    <string name="pg_shiny_target_label">Cel</string>
+    <string name="pg_shiny_target_stationary">Stacjonarny / prezent</string>
+    <string name="pg_shiny_target_wild">Dziki</string>
+    <string name="pg_shiny_target_egg">Jajko</string>
+    <string name="pg_shiny_state_off">Wył.</string>
+    <string name="pg_shiny_state_on">Wł. (%1$s)</string>
+    <string name="pg_shiny_overlay_format">Następny shiny za %1$d klatek (ok. %2$d s)</string>
+    <string name="hack_rom_note">Może nie działać ze zmodyfikowanymi ROM-ami (ROM hackami).</string>
+    <string name="hack_note_title">Uwaga</string>
+</resources>

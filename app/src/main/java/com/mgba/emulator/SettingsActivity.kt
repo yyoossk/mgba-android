@@ -3154,6 +3154,7 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         }
         // 上の出し分けで中身が全部隠れた分類（ラベルの分類など）は、見出しごと隠す
         setupCompanionItems()
+        setupShinyItem()
         hideEmptyCategories()
         updateSummaries()
     }
@@ -3257,6 +3258,94 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
                 .show()
             true
         }
+    }
+
+    /**
+     * 「次の色違いまで」表示の項目（対応する第3世代ポケモンのときだけ出す）。
+     * 項目は1つだけ置き、開いた先で表示のオン・オフと狙う対象の両方を切り替える。
+     * 開いた先の形は、この画面の既存の作法（companionImport や companionChoose と同じ
+     * プレーンな Preference ＋ PadDialog）にそろえた：ページ遷移ではなく、
+     * その場のダイアログで切り替えて閉じる形。
+     */
+    private fun setupShinyItem() {
+        val pref = findPreference<Preference>("pokeShinyOverlay") ?: return
+        if (!shinySupported()) {
+            pref.isVisible = false
+            return
+        }
+        pref.setOnPreferenceClickListener {
+            showShinyOverlayDialog()
+            true
+        }
+    }
+
+    /** 色違い表示に対応するゲームか（シード表示の対応表にある日・米版の第3世代ポケモンだけ） */
+    private fun shinySupported(): Boolean {
+        val file = store.listRoms().firstOrNull { it.name == romName }?.let { store.prepareForLaunch(it) } ?: return false
+        return PokeSeedTable.forGameCode(store.gameCode(file)) != null
+    }
+
+    /** 狙う対象の表示名 */
+    private fun shinyTargetLabel(target: PokeShinyTarget): String = getString(
+        when (target) {
+            PokeShinyTarget.STATIONARY -> R.string.pg_shiny_target_stationary
+            PokeShinyTarget.WILD -> R.string.pg_shiny_target_wild
+            PokeShinyTarget.EGG -> R.string.pg_shiny_target_egg
+        }
+    )
+
+    /** 色違い表示の設定ダイアログ（表示のオン・オフ＋狙う対象＋ハックロムの注意書き） */
+    private fun showShinyOverlayDialog() {
+        val ctx = requireContext()
+        val prefs = preferenceManager.sharedPreferences ?: return
+        val d = ctx.resources.displayMetrics.density
+        val pad = (20 * d).toInt()
+        val on = runCatching { prefs.getString("pokeShinyOverlay", "0") }.getOrNull() == "1"
+        val current = PokeShinyTarget.fromPref(runCatching { prefs.getString("pokeShinyTarget", null) }.getOrNull())
+        val targets = PokeShinyTarget.values()
+        val sw = androidx.appcompat.widget.SwitchCompat(ctx).apply {
+            text = getString(R.string.pg_shiny_show_label)
+            textSize = 16f
+            isChecked = on
+        }
+        val group = android.widget.RadioGroup(ctx).apply { orientation = android.widget.RadioGroup.VERTICAL }
+        targets.forEachIndexed { i, t ->
+            group.addView(android.widget.RadioButton(ctx).apply {
+                id = i + 1
+                text = shinyTargetLabel(t)
+                textSize = 16f
+            })
+        }
+        group.check(targets.indexOf(current) + 1)
+        val box = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+            addView(sw)
+            addView(android.widget.TextView(ctx).apply {
+                text = getString(R.string.pg_shiny_target_label)
+                textSize = 14f
+                setPadding(0, pad / 2, 0, 0)
+            })
+            addView(group)
+            addView(android.widget.TextView(ctx).apply {
+                text = getString(R.string.hack_rom_note)
+                textSize = 13f
+                setPadding(0, pad / 2, 0, 0)
+            })
+        }
+        PadDialog(ctx)
+            .setTitle(R.string.pgm_pokeShinyOverlay_title)
+            .setView(box)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val chosen = targets.getOrNull(group.checkedRadioButtonId - 1) ?: current
+                prefs.edit()
+                    .putString("pokeShinyOverlay", if (sw.isChecked) "1" else "0")
+                    .putString("pokeShinyTarget", chosen.prefValue)
+                    .apply()
+                updateSummaries()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     /** コンパニオンの選択肢1件の表示名（名前＋方式＋出どころ） */
@@ -3428,6 +3517,17 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
     }
 
     private fun updateSummaries() {
+        // 色違い表示：オフか、オンなら狙う対象も出す
+        findPreference<Preference>("pokeShinyOverlay")?.let { p ->
+            val prefs = preferenceManager.sharedPreferences
+            val on = runCatching { prefs?.getString("pokeShinyOverlay", "0") }.getOrNull() == "1"
+            p.summary = if (!on) {
+                getString(R.string.pg_shiny_state_off)
+            } else {
+                val t = PokeShinyTarget.fromPref(runCatching { prefs?.getString("pokeShinyTarget", null) }.getOrNull())
+                getString(R.string.pg_shiny_state_on, shinyTargetLabel(t))
+            }
+        }
         // コントローラーの割り当て：このゲーム専用があるか、共通を使っているかを出す。「共通へ戻す」は専用があるときだけ出す
         val gamePrefs = preferenceManager.sharedPreferences
         val ownMap = gamePrefs != null && KeyMap.hasGameOverride(gamePrefs)

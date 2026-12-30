@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pgm_pokeShinyOverlay_title">Próximo shiny</string>
+    <string name="pg_shiny_show_label">Mostrar a sobreposição</string>
+    <string name="pg_shiny_target_label">Alvo</string>
+    <string name="pg_shiny_target_stationary">Estacionário / presente</string>
+    <string name="pg_shiny_target_wild">Selvagem</string>
+    <string name="pg_shiny_target_egg">Ovo</string>
+    <string name="pg_shiny_state_off">Desligado</string>
+    <string name="pg_shiny_state_on">Ligado (%1$s)</string>
+    <string name="pg_shiny_overlay_format">Próximo shiny em %1$d quadros (cerca de %2$d segundos)</string>
+    <string name="hack_rom_note">Pode não funcionar com ROMs modificadas (ROM hacks).</string>
+    <string name="hack_note_title">Nota</string>
+</resources>

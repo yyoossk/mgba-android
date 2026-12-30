@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pgm_pokeShinyOverlay_title">ไชนี่ตัวต่อไป</string>
+    <string name="pg_shiny_show_label">แสดงภาพซ้อน</string>
+    <string name="pg_shiny_target_label">เป้าหมาย</string>
+    <string name="pg_shiny_target_stationary">อยู่กับที่ / ของขวัญ</string>
+    <string name="pg_shiny_target_wild">ป่า</string>
+    <string name="pg_shiny_target_egg">ไข่</string>
+    <string name="pg_shiny_state_off">ปิด</string>
+    <string name="pg_shiny_state_on">เปิด (%1$s)</string>
+    <string name="pg_shiny_overlay_format">ไชนี่ตัวต่อไปในอีก %1$d เฟรม (ประมาณ %2$d วินาที)</string>
+    <string name="hack_rom_note">อาจใช้งานไม่ได้กับ ROM ที่ดัดแปลง (ROM hack)</string>
+    <string name="hack_note_title">หมายเหตุ</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pgm_pokeShinyOverlay_title">Shiny berikutnya</string>
+    <string name="pg_shiny_show_label">Tampilkan overlay</string>
+    <string name="pg_shiny_target_label">Target</string>
+    <string name="pg_shiny_target_stationary">Diam / hadiah</string>
+    <string name="pg_shiny_target_wild">Liar</string>
+    <string name="pg_shiny_target_egg">Telur</string>
+    <string name="pg_shiny_state_off">Mati</string>
+    <string name="pg_shiny_state_on">Nyala (%1$s)</string>
+    <string name="pg_shiny_overlay_format">Shiny berikutnya dalam %1$d frame (sekitar %2$d detik)</string>
+    <string name="hack_rom_note">Mungkin tidak berfungsi pada ROM yang dimodifikasi (ROM hack).</string>
+    <string name="hack_note_title">Catatan</string>
+</resources>
