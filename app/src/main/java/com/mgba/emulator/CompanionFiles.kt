@@ -697,11 +697,31 @@ object CompanionFiles {
         return runCatching { JSONObject(f.readText()) }.getOrNull()
     }
 
+    /** 名前の照合用の形（RepoArt の norm と同じ: 括弧書きを外し、英字は小文字にし、英数字と日本語の文字だけを残す） */
+    private fun daisyNameNorm(s: String): String = s.replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), " ")
+        .replace("&", "and").lowercase()
+        .filter { it.isLetterOrDigit() }
+
+    /**
+     * ロムハック項目との名前の当たり（RepoArt の hackNameHit と同じ判定）。
+     * 正規化済みの登録名 t とファイル名 q: 一致、ファイル名が登録名を含む、
+     * または（ファイル名が5文字以上で）登録名がファイル名を含む、のいずれかで当たる。
+     */
+    private fun daisyNameHit(t: String, q: String): Boolean {
+        if (t.length < 4 || q.length < 4) return false
+        if (t == q || q.contains(t) || (q.length >= 5 && t.contains(q))) return true
+        val t2 = t.replace("ポケットモンスター", "ポケモン")
+        val q2 = q.replace("ポケットモンスター", "ポケモン")
+        return t2 == q2 || q2.contains(t2) || (q2.length >= 5 && t2.contains(q2))
+    }
+
     /**
      * PokeDaisy 型: 原本の識別と同じ順で照合する。
      * (1) SHA-1 の完全一致（GB/GBC・GBA ハック・英語小売）、
-     * (2) GBA のゲームコード＋版数（小売とその翻訳移植）、
-     * (3) 英語小売（FireRed / Emerald）は SHA-1 集合からコードと版数で設定を選ぶ。
+     * (2) 索引の matchNames への名前の当たり（ヘッダーの題名とコードが基盤ゲームのままの
+     *     ハックロム用。基盤ゲームのコード＋版数より先に見る）、
+     * (3) GBA のゲームコード＋版数（小売とその翻訳移植）、
+     * (4) 英語小売（FireRed / Emerald）は SHA-1 集合からコードと版数で設定を選ぶ。
      * 見つかれば、設定と名前表を daisy.json 1 ファイルにまとめて romDir へ置く。
      */
     private fun resolveDaisy(context: Context, dir: File, e: RomStore.RomEntry): String? {
@@ -715,12 +735,28 @@ object CompanionFiles {
         val rev = head?.let { if (it.size > 0xBC) it[0xBC].toInt() and 0xFF else -1 } ?: -1
         var game: JSONObject? = null
         var bySha = false
+        var byName = false
         if (sha != null) {
             for (i in 0 until games.length()) {
                 val g = games.optJSONObject(i) ?: continue
                 val shas = g.optJSONArray("sha1s") ?: continue
                 for (j in 0 until shas.length()) if (shas.optString(j) == sha) { game = g; bySha = true; break }
                 if (game != null) break
+            }
+        }
+        if (game == null) {
+            // 名前での照合: ヘッダーの題名・コードが基盤ゲームのままのハックは、
+            // コード＋版数では基盤ゲームと区別できないため、ファイル名で引く
+            val q = daisyNameNorm(e.nameWithoutExtension)
+            if (q.length >= 4) {
+                for (i in 0 until games.length()) {
+                    val g = games.optJSONObject(i) ?: continue
+                    val keys = g.optJSONArray("matchNames") ?: continue
+                    for (j in 0 until keys.length()) {
+                        if (daisyNameHit(daisyNameNorm(keys.optString(j)), q)) { game = g; byName = true; break }
+                    }
+                    if (game != null) break
+                }
             }
         }
         if (game == null && gbaCode != null) {
@@ -765,8 +801,9 @@ object CompanionFiles {
             if ((config.optLong("pokemonStoragePtr", 0)) == 0L) {
                 config.put("pokemonStoragePtr", config.optLong("saveBlock2Ptr", 0) + 4)
             }
-        } else if (!bySha && (config.optLong("pokemonStoragePtr", 0)) != 0L && !isRetailHash) {
-            // コード＋版数だけで一致した非小売 ROM には BOXES を出さない（原本の門番と同じ）
+        } else if (!bySha && !byName && (config.optLong("pokemonStoragePtr", 0)) != 0L && !isRetailHash) {
+            // コード＋版数だけで一致した非小売 ROM には BOXES を出さない（原本の門番と同じ）。
+            // 名前で当たった項目は、そのハック専用の項目なので SHA-1 一致と同じ扱いにする
             config.put("pokemonStoragePtr", 0)
         }
         // 名前表をまとめる
