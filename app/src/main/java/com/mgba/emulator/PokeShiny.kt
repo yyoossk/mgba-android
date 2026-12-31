@@ -10,7 +10,8 @@ import java.util.WeakHashMap
  *   ゲームごとの設定に置いた1項目（キー `pokeShinyOverlay`、既定オフ）を開き、
  *   その中で表示のオン・オフと「狙う対象」（キー `pokeShinyTarget`）を切り替える。
  *   オンで、動いている ROM が対応する第3世代ポケモン（ルビー／サファイア／
- *   エメラルド／ファイアレッド／リーフグリーンの日・米版だけ）のときだけ、
+ *   エメラルド／ファイアレッド／リーフグリーンの日・米版だけ。加えて
+ *   [PokeShinyHackTable] に登録したハックロムのビルド）のときだけ、
  *   EmulatorActivity が [PokeSeedView] をゲーム画面の右上（シード表示の下）に重ね、
  *   約 150ms ごとにメモリから今のシードと表ID・裏IDを読み直し、
  *   「次の色違いまで あと○フレーム（約○秒）」を出す。
@@ -190,6 +191,156 @@ object PokeShinyCalc {
 
     /** フレーム数の目安を秒数にする（約表示用） */
     fun secondsFor(frames: Long): Long = (frames / FRAMES_PER_SECOND).toLong()
+}
+
+/**
+ * sfc32 乱数生成器（ハックロム3本の大域 Random() の置き換え方式。Android 非依存の純粋計算）。
+ *
+ *   素の第3世代の LCG とは別方式で、状態は RAM 常駐の4ワード (a, b, c, counter)。
+ *   1ステップの出力は t = a + b + counter で、この t がそのまま次の性格値（PID）に
+ *   なる（ハート＆ソウルで、生成済み PID と出力列の直接照合で証明済み。他2本は
+ *   生成コードがバイト単位で同一であることからの判断）。フィールドでは
+ *   1フレームに1回進む。初期化はタイマ由来の種から17回のウォームアップで行われ、
+ *   終了時に counter = 17 が残る。種そのものはアプリ側に不要で、現状態を読むだけでよい。
+ *   色違い判定は第3世代の判定式そのまま（[Gen3Formulas.isShiny]）。
+ *   狙う対象（固定／野生／タマゴ）では性格値の列は変わらない（各ステップの t が
+ *   そのまま性格値のため）ので、対象では分けない。
+ */
+object Sfc32Rng {
+    /** 状態ワード数（a, b, c, counter） */
+    const val STATE_WORDS = 4
+
+    /** 状態 (a, b, c, counter) を1ステップ進め、そのステップの出力 t を返す */
+    fun next(state: IntArray): Int {
+        val t = state[0] + state[1] + state[3]
+        state[3] += 1
+        state[0] = state[1] xor (state[1] ushr 9)
+        state[1] = state[2] * 9
+        state[2] = Integer.rotateRight(state[2], 11) + t
+        return t
+    }
+
+    /**
+     * [state] から数えて、この先に色違いの性格値が出るまでのステップ数を返す。
+     * 0 は「次の生成が色違い」の意味（[PokeShinyCalc.nextShinyAdvance] と同じ数え方）。
+     * [maxAdvance] まで探して見つからなければ null（誤った数は出さない）。
+     * 重いので裏のスレッドで呼ぶこと。
+     */
+    fun nextShinyAdvance(state: IntArray, tid: Int, sid: Int, maxAdvance: Long): Long? {
+        val s = state.copyOf()
+        var a = 0L
+        while (a <= maxAdvance) {
+            if (Gen3Formulas.isShiny(next(s), tid, sid)) return a
+            a++
+        }
+        return null
+    }
+
+    /**
+     * [from] から [to] まで何ステップ進んだかを返す。counter は1ステップで
+     * ちょうど1増えるので、その差を候補にし、実際に [from] をそのぶん進めて
+     * [to] と完全一致するときだけ返す（種が作り直されていた・別物を読んだ場合は
+     * 一致しないので null）。候補が [cap] を超えるときも null。
+     */
+    fun stepsBetween(from: IntArray, to: IntArray, cap: Long): Long? {
+        val d = ((to[3].toLong() and 0xFFFFFFFFL) - (from[3].toLong() and 0xFFFFFFFFL)) and 0xFFFFFFFFL
+        if (d > cap) return null
+        val s = from.copyOf()
+        var i = 0L
+        while (i < d) {
+            next(s)
+            i++
+        }
+        return if (s.contentEquals(to)) d else null
+    }
+}
+
+/**
+ * ハックロムの対応表（名前照合＋CRC32 でビルドまで特定する。Android 非依存の純粋データ）。
+ *
+ *   対象3本はすべてヘッダーが基盤の米国版エメラルド（BPEE）のままなので、
+ *   ゲームコードでは基盤と区別できない。ボックスアートやラベルと同じ流儀で、
+ *   まずファイル名をハック名に照合してハックを特定し、ビルドは ROM の CRC32 で
+ *   見分ける。同じハック名でもビルドが違うとアドレスが違うことが実測されている
+ *   （参照用ソウルフレイム CRC 54F3729C は状態アドレスが今回分と異なる）ため、
+ *   名前が当たっても CRC が登録外のビルドは対応しない（その場合は素の版の
+ *   アドレスへの代替もしない。呼び出し側は [nameMatches] と組み合わせて判断する）。
+ *   アドレスは3本とも実物 ROM を実コアで動かして実測した値：
+ *   状態は sfc32 の (a, b, c, counter) の先頭、表ID・裏IDはセーブブロック2への
+ *   ポインタ変数をたどった先の +0xA。
+ */
+object PokeShinyHackTable {
+    /**
+     * 対応するハックロムの 1 ビルドぶん。
+     * @param matchNames 照合する登録名（正式な題名。照合は [nameHit] の流儀）
+     * @param crc32 そのビルドの ROM 全体の CRC32
+     * @param stateAddress sfc32 状態（a, b, c, counter の16バイト）のアドレス
+     * @param saveBlock2PointerAddress セーブブロック2へのポインタ変数のアドレス
+     */
+    data class Entry(
+        val title: String,
+        val matchNames: List<String>,
+        val crc32: Long,
+        val stateAddress: Long,
+        val saveBlock2PointerAddress: Long
+    )
+
+    val ENTRIES: List<Entry> = listOf(
+        // ソウルフレイム（このビルドは参照用 54F3729C と配置が違う。+0x11C ずれている）
+        Entry(
+            "ソウルフレイム", listOf("ポケットモンスター ソウルフレイム"),
+            0x69C72334L, 0x030061A0L, 0x030042F4L
+        ),
+        // トライ TRI VERSION（ハート＆ソウルと同一基盤・同一配置）
+        Entry(
+            "トライ", listOf("ポケットモンスター トライ"),
+            0x4679E7FEL, 0x03006084L, 0x030041D8L
+        ),
+        // ハート＆ソウル（エメラルド ハート＆ソウル）
+        Entry(
+            "ハート＆ソウル", listOf("ポケットモンスター ハート＆ソウル", "エメラルド ハート＆ソウル"),
+            0x46BC5241L, 0x03006084L, 0x030041D8L
+        )
+    )
+
+    /** 名前の照合用の形（RepoArt の norm と同じ：括弧書きを外し、空白と記号を除き、英字は小文字にする） */
+    private fun nameNorm(s: String): String = s.replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), " ")
+        .replace("&", "and").lowercase()
+        .filter { it.isLetterOrDigit() }
+
+    /**
+     * ロムハック項目との名前の当たり（RepoArt の hackNameHit と同じ判定）。
+     * 正規化済みの登録名 t とファイル名 q：一致、ファイル名が登録名を含む、
+     * または（ファイル名が5文字以上で）登録名がファイル名を含む、のいずれかで当たる。
+     */
+    private fun nameHit(t: String, q: String): Boolean {
+        if (t.length < 4 || q.length < 4) return false
+        if (t == q || q.contains(t) || (q.length >= 5 && t.contains(q))) return true
+        val t2 = t.replace("ポケットモンスター", "ポケモン")
+        val q2 = q.replace("ポケットモンスター", "ポケモン")
+        return t2 == q2 || q2.contains(t2) || (q2.length >= 5 && t2.contains(q2))
+    }
+
+    private fun nameMatchesEntry(e: Entry, q: String): Boolean =
+        e.matchNames.any { nameHit(nameNorm(it), q) }
+
+    /** ファイル名が登録ハックの名前のどれかに当たるか（CRC は見ない） */
+    fun nameMatches(romName: String?): Boolean {
+        val q = nameNorm(romName?.substringBeforeLast('.') ?: return false)
+        if (q.length < 4) return false
+        return ENTRIES.any { nameMatchesEntry(it, q) }
+    }
+
+    /**
+     * 名前＋CRC32 でビルドまで特定する。名前が当たらない・CRC が読めない・
+     * CRC が登録外のビルドなら null。
+     */
+    fun match(romName: String?, crc32: Long?): Entry? {
+        if (crc32 == null) return null
+        val q = nameNorm(romName?.substringBeforeLast('.') ?: return null)
+        if (q.length < 4) return null
+        return ENTRIES.firstOrNull { it.crc32 == crc32 && nameMatchesEntry(it, q) }
+    }
 }
 
 /**

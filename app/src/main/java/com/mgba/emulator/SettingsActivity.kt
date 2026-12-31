@@ -3279,9 +3279,19 @@ class GameSettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
-    /** 色違い表示に対応するゲームか（シード表示の対応表にある日・米版の第3世代ポケモンだけ） */
+    /**
+     * 色違い表示に対応するゲームか（シード表示の対応表にある日・米版の第3世代ポケモンと、
+     * 登録ビルドのハックロムだけ）。
+     * 名前が登録ハックロムに当たる ROM は、CRC が登録ビルドと一致するときだけ対応する
+     * （ビルドが違うものは配置が違うため、素の版のアドレスでは読めないので出さない）
+     */
     private fun shinySupported(): Boolean {
-        val file = store.listRoms().firstOrNull { it.name == romName }?.let { store.prepareForLaunch(it) } ?: return false
+        val entry = store.listRoms().firstOrNull { it.name == romName } ?: return false
+        if (PokeShinyHackTable.nameMatches(entry.name)) {
+            val crc = runCatching { RomIdent.crc(requireContext(), entry)?.toLongOrNull(16) }.getOrNull()
+            return PokeShinyHackTable.match(entry.name, crc) != null
+        }
+        val file = store.prepareForLaunch(entry) ?: return false
         return PokeSeedTable.forGameCode(store.gameCode(file)) != null
     }
 

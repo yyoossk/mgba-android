@@ -122,6 +122,10 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var bootGameCode = ""
     /** 起動した GBA ROM のリビジョン（ヘッダー 0xBC。GB／読めないときは null）。FRLG 日本版のシードアドレス判定に使う */
     private var bootRomRevision: Int? = null
+    /** 起動した ROM が色違い対応ハックロムの登録ビルドなら、その対応（computeBootInfo で名前＋CRC32 で決める） */
+    private var bootShinyHack: PokeShinyHackTable.Entry? = null
+    /** 名前は登録ハックロムに当たるが CRC が登録外のビルド（対応しない。素の版のアドレスへの代替もしない） */
+    private var bootShinyHackBlocked = false
     /** 起動した ROM のポケモン判定（ハブの出し分け用。起動時にヘッダーから 1 回だけ決める） */
     private var bootPokeDetection: PokeDetection = PokeDetection.Unknown
     /** 起動した ROM の第 1 世代ポケモン同定（バグ技支援ハブの出し分け用。起動時にヘッダーから 1 回だけ決める） */
@@ -154,6 +158,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var pokeShinyView: PokeSeedView? = null
     private var pokeShinySeedAddr: Long? = null
     private var pokeShinySb2: PokeShinyTable.Entry? = null
+    /** 表示中のハックロム対応（ハックロムのときだけ。素の版のときは null） */
+    private var pokeShinyHack: PokeShinyHackTable.Entry? = null
+    /** ハックロム用アンカー（走査の起点にした時点の sfc32 状態と表ID・裏ID） */
+    private var pokeShinyHackAnchor: IntArray? = null
+    private var pokeShinyHackAnchorIds: Int = 0
     private var pokeShinyTarget: PokeShinyTarget = PokeShinyTarget.STATIONARY
     /** アンカー（走査の起点にした時点のシードと表ID・裏ID、狙う対象）。張り直すたびに世代を進める */
     private var pokeShinyAnchorSeed: Int? = null
@@ -806,6 +815,20 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
         // 実行時判定（ヘッダーのみ）との食い違い防止に、起動時判定を控えておく
         Gen1Live.rememberBootDetection(bootGen1Detection)
+        // 色違い表示のハックロム判定：ヘッダーは基盤（BPEE）のままなので、
+        // ファイル名が登録ハックに当たる ROM だけ CRC32 を計算してビルドまで特定する
+        // （名前が当たらない ROM では通読しない）。名前が当たって CRC が登録外なら
+        // 「対応しないビルド」として、素の版のアドレスへの代替もしない
+        // （ビルドごとに配置が違うため）。CRC は当てたパッチではなく元の ROM で計算する
+        bootShinyHack = null
+        bootShinyHackBlocked = false
+        if (PokeShinyHackTable.nameMatches(romName)) {
+            bootShinyHackBlocked = true
+            bootShinyHack = runCatching {
+                RomIdent.crc(this, RomStore.RomEntry(romName, rom, null))?.toLongOrNull(16)
+            }.getOrNull()?.let { PokeShinyHackTable.match(romName, it) }
+            if (bootShinyHack != null) bootShinyHackBlocked = false
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1536,15 +1559,27 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
      * 「次の色違いまで」表示の付け外しを設定と ROM に合わせる（シード表示と同じ形）。
      * オンでも、シードのアドレス（リビジョン対応）とセーブブロック2の対応表の
      * 両方が引けない ROM では View を作らない（欧州言語版・ほかのソフトでは絶対に出ない。
-     * ほかの版のアドレスへの代替もしない）。
+     * ほかの版のアドレスへの代替もしない）。ハックロムは登録ビルドのときだけ
+     * 専用の読み方（sfc32）で出し、名前が当たってビルドが登録外なら出さない。
      * 位置は右上のシード表示の下（シード表示がオフでも同じ位置）。
      */
     private fun syncPokeShiny() {
         val root = emuRoot ?: return
         val on = config.bool("pokeShinyOverlay", false)
-        val seedAddr = if (on) PokeSeedTable.addressFor(bootGameCode, bootRomRevision) else null
-        val sb2 = if (on) PokeShinyTable.entryFor(bootGameCode, bootRomRevision) else null
-        if (seedAddr != null && sb2 != null) {
+        // ハックロム（登録ビルド）は専用の読み方（sfc32）で出す。名前が当たって
+        // ビルドが登録外の ROM（bootShinyHackBlocked）は、素の版のアドレスでは
+        // 読めないので何も出さない
+        val hack = if (on) bootShinyHack else null
+        val seedAddr = if (on && hack == null && !bootShinyHackBlocked) PokeSeedTable.addressFor(bootGameCode, bootRomRevision) else null
+        val sb2 = if (on && hack == null && !bootShinyHackBlocked) PokeShinyTable.entryFor(bootGameCode, bootRomRevision) else null
+        // 対応するハックロムが差し替わったら、アンカーは捨てて張り直す
+        if (pokeShinyHack != hack) {
+            pokeShinyHack = hack
+            pokeShinyAnchorSeed = null
+            pokeShinyHackAnchor = null
+            pokeShinyScanGen++
+        }
+        if (hack != null || (seedAddr != null && sb2 != null)) {
             pokeShinySeedAddr = seedAddr
             pokeShinySb2 = sb2
             pokeShinyTarget = PokeShinyTarget.fromPref(config.str("pokeShinyTarget", PokeShinyTarget.STATIONARY.prefValue))
@@ -1560,6 +1595,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                 PokeShinyOverlay.register(this, v)
                 pokeShinyView = v
                 pokeShinyAnchorSeed = null
+                pokeShinyHackAnchor = null
                 pokeShinyScanGen++
                 handler.post(pokeShinyPoll)
             } else {
@@ -1575,6 +1611,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             pokeShinySeedAddr = null
             pokeShinySb2 = null
             pokeShinyAnchorSeed = null
+            pokeShinyHackAnchor = null
             pokeShinyScanGen++
         }
     }
@@ -1582,14 +1619,43 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     /** 表ID・裏IDを読む（セーブブロック2の +0xA。読めない・ポインタが正しくないときは null） */
     private fun readShinyTrainerIds(sb2: PokeShinyTable.Entry): Int? {
         val base: Long = if (sb2.saveBlock2IsPointer) {
-            val p = Lcrng.seedFromBytes(NativeLib.readMemory(sb2.saveBlock2Address, 4)) ?: return null
-            // セーブが読み込まれる前はポインタがまだ無い（0 のまま）ので、その間は出さない
-            if (p < 0x02000000L || p >= 0x02040000L || p % 4L != 0L) return null
-            p
+            readShinySb2Base(sb2.saveBlock2Address) ?: return null
         } else {
             sb2.saveBlock2Address
         }
         return Lcrng.seedFromBytes(NativeLib.readMemory(base + 0xAL, 4))?.toInt()
+    }
+
+    /**
+     * セーブブロック2へのポインタ変数をたどって、その実アドレスを返す。
+     * セーブが読み込まれる前はポインタがまだ無い（0 のまま）ので、その間は null
+     */
+    private fun readShinySb2Base(pointerAddress: Long): Long? {
+        val p = Lcrng.seedFromBytes(NativeLib.readMemory(pointerAddress, 4)) ?: return null
+        if (p < 0x02000000L || p >= 0x02040000L || p % 4L != 0L) return null
+        return p
+    }
+
+    /** ポインタ変数からセーブブロック2をたどり、+0xA の表ID・裏IDを読む（ハックロム用） */
+    private fun readShinyIdsFromPointer(pointerAddress: Long): Int? {
+        val base = readShinySb2Base(pointerAddress) ?: return null
+        return Lcrng.seedFromBytes(NativeLib.readMemory(base + 0xAL, 4))?.toInt()
+    }
+
+    /**
+     * sfc32 の状態（a, b, c, counter の4ワード）を読む。読めないときは null。
+     * 全て 0 の状態は「まだ種が作られていない」状態なので、その間は出さない
+     * （観測した全セッションで、使われていない対の状態はオール 0 のままだった）
+     */
+    private fun readSfc32State(address: Long): IntArray? {
+        val bytes = NativeLib.readMemory(address, 16) ?: return null
+        if (bytes.size < 16) return null
+        val out = IntArray(Sfc32Rng.STATE_WORDS)
+        for (i in out.indices) {
+            out[i] = (Lcrng.seedFromBytes(bytes.copyOfRange(i * 4, i * 4 + 4)) ?: return null).toInt()
+        }
+        if (out.all { it == 0 }) return null
+        return out
     }
 
     /** アンカーを張り直して、色違いまでの進数を裏で走査する（結果は世代が合うときだけ取り込む） */
@@ -1613,8 +1679,78 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }.start()
     }
 
+    /** ハックロム用のアンカーを張り直して、色違いまでのステップ数を裏で走査する */
+    private fun startShinyHackScan(state: IntArray, ids: Int, target: PokeShinyTarget) {
+        pokeShinyHackAnchor = state.copyOf()
+        pokeShinyHackAnchorIds = ids
+        pokeShinyAnchorTarget = target
+        pokeShinyFound = null
+        pokeShinyScanDone = false
+        val gen = ++pokeShinyScanGen
+        val tid = ids and 0xFFFF
+        val sid = (ids ushr 16) and 0xFFFF
+        val anchor = state.copyOf()
+        Thread {
+            val found = runCatching {
+                Sfc32Rng.nextShinyAdvance(anchor, tid, sid, PokeShinyCalc.MAX_ADVANCE_PLAIN)
+            }.getOrNull()
+            handler.post {
+                if (gen != pokeShinyScanGen) return@post
+                val a = pokeShinyHackAnchor ?: return@post
+                if (!a.contentEquals(anchor) || pokeShinyHackAnchorIds != ids || pokeShinyAnchorTarget != target) return@post
+                pokeShinyFound = found
+                pokeShinyScanDone = true
+            }
+        }.start()
+    }
+
+    /**
+     * ハックロム用の読み直し（sfc32 の状態と表ID・裏IDを読む）。
+     * アンカー方式と表示の作法は素の版（[pollPokeShiny]）と同じで、
+     * 経過ぶんの差し引きは [Sfc32Rng.stepsBetween] で数える。
+     * 狙う対象で性格値の列は変わらないため、対象はアンカーの張り直し条件にだけ使う
+     */
+    private fun pollPokeShinyHack(view: PokeSeedView, hack: PokeShinyHackTable.Entry) {
+        val state = readSfc32State(hack.stateAddress)
+        val ids = if (state != null) readShinyIdsFromPointer(hack.saveBlock2PointerAddress) else null
+        if (state == null || ids == null) {
+            view.setDisplay("")
+            return
+        }
+        val target = pokeShinyTarget
+        val anchor = pokeShinyHackAnchor
+        if (anchor == null || pokeShinyHackAnchorIds != ids || pokeShinyAnchorTarget != target) {
+            startShinyHackScan(state, ids, target)
+            view.setDisplay("")
+            return
+        }
+        if (!pokeShinyScanDone) {
+            view.setDisplay("")
+            return
+        }
+        val found = pokeShinyFound
+        if (found == null) {
+            // 走査の上限まで探して見つからなかった。上限ぶん進んだら張り直す
+            val cap = PokeShinyCalc.MAX_ADVANCE_PLAIN
+            val elapsed = Sfc32Rng.stepsBetween(anchor, state, cap)
+            if (elapsed == null || elapsed >= cap) startShinyHackScan(state, ids, target)
+            view.setDisplay("")
+            return
+        }
+        val elapsed = Sfc32Rng.stepsBetween(anchor, state, found + 1_000_000L)
+        if (elapsed == null || elapsed > found) {
+            // アンカーを過ぎた（色違いのステップを通過した・種が作り直された等）ので張り直す
+            startShinyHackScan(state, ids, target)
+            view.setDisplay("")
+            return
+        }
+        val remaining = found - elapsed
+        view.setDisplay(getString(R.string.pg_shiny_overlay_format, remaining, PokeShinyCalc.secondsFor(remaining)))
+    }
+
     /** 色違いまでの残りを 1 回読み直して表示へ渡す（読めない・走査中・見つからないときは出さない） */
     private fun pollPokeShiny(view: PokeSeedView) {
+        pokeShinyHack?.let { pollPokeShinyHack(view, it); return }
         val seedAddr = pokeShinySeedAddr ?: return
         val sb2 = pokeShinySb2 ?: return
         val seed = Lcrng.seedFromBytes(NativeLib.readMemory(seedAddr, 4))?.toInt() ?: return
