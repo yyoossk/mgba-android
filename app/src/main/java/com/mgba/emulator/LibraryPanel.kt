@@ -93,6 +93,9 @@ class LibraryUpdateState(
     val bgPct: Int,
     /** 「今すぐ確かめる」が実行中か（Updater.checkingNow） */
     val checking: Boolean,
+    /** ダウンロード済みで、まだ入れていない版のビルド番号（無ければ 0。
+     *  Updater.pendingReadyNumber） */
+    val readyNumber: Int = 0,
 )
 
 /** 同期ボードの 1 同期先ぶん（表示用にまとめた形。記録の読みは画面側が SyncLog から作る） */
@@ -198,6 +201,9 @@ class LibraryPanelLinks(
     val onCheckNow: () -> Unit,
     /** アップデートボード：裏ダウンロードのキャンセル（Updater.cancelBackgroundDownload へ） */
     val onCancelDownload: () -> Unit,
+    /** アップデートボード：ダウンロード済みの版の「入れる」導線
+     *  （画面側が Updater.presentReadyFromPanel へ渡し、入れる確認を出す） */
+    val onInstallReady: () -> Unit = {},
     /** セーブ管理：上のライブラリで選ばれているゲーム（選ばれていなければ null） */
     val selectedEntry: () -> RomStore.RomEntry?,
     /** セーブ管理：選ばれているゲームのセーブ・ステートの状態 */
@@ -1365,7 +1371,7 @@ class LibraryPanelContent(
 
     /** 更新の状態の種類（%を除く全項目）。%だけが変わったかの照合に使う */
     private fun updateStateKind(st: LibraryUpdateState): String =
-        "${st.lastAt}|${st.lastResult}|${st.lastNumber}|${st.lastError}|${st.bgActive}|${st.checking}"
+        "${st.lastAt}|${st.lastResult}|${st.lastNumber}|${st.lastError}|${st.bgActive}|${st.checking}|${st.readyNumber}"
 
     /**
      * 表示中の更新ボードの進み具合（%）だけをその場で書き換える。状態の種類
@@ -1461,6 +1467,17 @@ class LibraryPanelContent(
                 setTextColor(colorText)
                 textSize = 13f
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(8) })
+        }
+        // ダウンロード済みで未提示の版があれば「入れる」導線を出す：押すと
+        // 画面側経由でホスト画面の提示経路（Updater.presentReadyFromPanel）が
+        // 入れる確認を出す。前は完了で進捗が消えるだけで、下画面からは
+        // 確認を出す手段が無かった
+        if (!st.bgActive && st.readyNumber > 0) {
+            val installBtn = Button(context)
+            installBtn.text = context.getString(R.string.update_install)
+            styleSmallButton(installBtn)
+            installBtn.setOnClickListener { links.onInstallReady() }
+            card.addView(installBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(48)).apply { topMargin = px(8) })
         }
         // 「今すぐ確かめる」：設定・歯車メニューと同じ Updater.checkNow を画面側が呼ぶ
         val btn = Button(context)

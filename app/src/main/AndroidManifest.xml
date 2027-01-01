@@ -69,6 +69,7 @@
 
         <activity
             android:name=".MainActivity"
+            android:theme="@style/Theme.MGBA.Main"
             android:exported="true"
             android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density">

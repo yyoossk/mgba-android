@@ -230,7 +230,16 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         // 寄せ直してから読む（寄せ直しは差分があるときだけ書き戻す）
         syncStoreCopyFromFile("folder_sync", getSharedPreferences("folder_sync", Context.MODE_PRIVATE))
         val lines = librarySyncSummaryLines(this)
-        if (lines.isEmpty()) { banner.visibility = android.view.View.GONE; return }
+        if (lines.isEmpty()) {
+            // 保険：詳細行が読めなくても、控え経由の実行中判定（SyncGate と
+            // 同じ読み方）が真なら「同期しています」の 1 行だけは出す
+            if (SyncProgress.anyRunning()) {
+                banner.visibility = android.view.View.VISIBLE
+                banner.text = getString(R.string.sync_progress_working)
+                return
+            }
+            banner.visibility = android.view.View.GONE; return
+        }
         banner.visibility = android.view.View.VISIBLE
         banner.text = lines.joinToString("\n")
     }
@@ -413,6 +422,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         // 見る（一覧・設定での出し直しと同じ仕組み。二重出しは共有の印で締める）
         if (!done) Updater.presentReadyOnResume(this)
         refreshTopLayout() // 戻ってきたときに帯の配置（バッテリーの幅など）を測り直す
+        refreshShelfSyncBanner() // 戻ってきた時点の同期の状態を帯に合わせる
         fragment?.setCartArrangement(cartArrangement()) // 設定で並び方を変えて戻ってきたら、棚へ送り直す
         // 設定で見た目を変えて戻ってきたら、3D の棚を閉じて一覧にする。
         // 返す番号は選ばれた見た目に合わせる（歯車の「見た目」項目と同じ
@@ -499,10 +509,11 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                         // このプロセスからは見えないため、ここでは常に「動いていない」になる
                         val lc = Updater.lastCheckFresh(this)
                         val bg = Updater.bgState()
-                        LibraryUpdateState(lc.at, lc.result, lc.number, lc.error, bg.active, bg.number, bg.pct, Updater.isCheckingNow())
+                        LibraryUpdateState(lc.at, lc.result, lc.number, lc.error, bg.active, bg.number, bg.pct, Updater.isCheckingNow(), Updater.pendingReadyNumber(this))
                     },
                     onCheckNow = { Updater.checkNow(this) }, // 歯車の 23 と同じく、棚の画面でその場で確かめる（前は一覧側へ委譲していた）
                     onCancelDownload = { Updater.cancelBackgroundDownload() },
+                    onInstallReady = { Updater.presentReadyFromPanel(this) },
                     // 棚の真ん中のゲームは、棚からの通知（onCartFocused）で受ける。
                     // セーブ管理・メモなど「選ばれているゲーム」のページは、
                     // 一覧側と同じくこれで動く（ボックス側の真ん中のゲームと同じ役）
@@ -1386,13 +1397,23 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     private val sharedStateWatcher = object : Runnable {
         override fun run() {
             if (!sharedStateWatching) return
-            val syncM = runCatching { SyncProgress.snapshotFile(this@CartMenuActivity).lastModified() }.getOrDefault(-1L)
-            val bgM = runCatching { Updater.bgSnapshotFile(this@CartMenuActivity).lastModified() }.getOrDefault(-1L)
-            if (syncM != lastSyncSnapshotMtime || bgM != lastBgSnapshotMtime) {
-                lastSyncSnapshotMtime = syncM
-                lastBgSnapshotMtime = bgM
-                refreshShelfSyncBanner() // 棚の同期中の帯も、控えの変化に合わせる
-                if (!done) libraryPanel?.refreshContent()
+            // 本体全体を例外から守る：例外で再予約されずに見張りが死ぬと、
+            // sharedStateWatching が立ったまま戻らず二度と始まらなくなるため、
+            // 例外が出ても必ず次を予約する（Updater の startReadyWatch と同じ形）
+            try {
+                val syncM = runCatching { SyncProgress.snapshotFile(this@CartMenuActivity).lastModified() }.getOrDefault(-1L)
+                val bgM = runCatching { Updater.bgSnapshotFile(this@CartMenuActivity).lastModified() }.getOrDefault(-1L)
+                // 棚の同期中の帯は、控えの更新時刻が変わらなくても毎回合わせ直す
+                // （更新時刻の粒度や 1 回の読み失敗で帯だけ固まり、上画面に何も
+                // 出なくなる経路を断つため。パネルの作り直しは従来どおり変化時のみ）
+                refreshShelfSyncBanner()
+                if (syncM != lastSyncSnapshotMtime || bgM != lastBgSnapshotMtime) {
+                    lastSyncSnapshotMtime = syncM
+                    lastBgSnapshotMtime = bgM
+                    if (!done) libraryPanel?.refreshContent()
+                }
+            } catch (e: Exception) {
+                runCatching { CrashLog.write(applicationContext, "shelf", "sharedStateWatcher error=${e.javaClass.simpleName}") }
             }
             sharedStateHandler.postDelayed(this, SHARED_STATE_POLL_MS)
         }

@@ -785,6 +785,12 @@ class MainActivity : AppCompatActivity() {
      * パスが控えられているときだけここで 1 回出す。
      */
     private fun showUserDataMovedNotice() {
+        // ダイアログ4件（競合・名前変更候補・失敗・成功）と同じ門番：棚が開いて
+        // いる間と起動ゲート完了前は出さない。ここで門番を掛けるのは、控えを
+        // 取り出す前に止めるため（takeMovedNotice は取り出すと消える1回きりの
+        // 控えなので、門番で止めたときは消費せず、棚から戻った後の onResume 等
+        // で改めて出す）
+        if (cart3dOpen || startupPending) return
         val path = UserData.takeMovedNotice(this) ?: return
         PadDialog(this)
             .setTitle(R.string.userdata_moved_title)
@@ -850,6 +856,9 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         OledBlack.apply(this) // 有機EL の本当の黒（夜の面だけ・setContentView より前）
+        // カートモードでは、棚（黒い画面）が開くまでの窓の背景も棚と同じ黒にする
+        // （テーマの開始窓だけでなく、初回フレーム後の無地窓も色をそろえる）
+        if (cartMode()) window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.BLACK))
         // 窓は端まで使う（帯の地を幅いっぱいに広げるため）。システムの余白の
         // 振り分けは setupBandInsets が引き取る
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -944,12 +953,30 @@ class MainActivity : AppCompatActivity() {
         val startupList = store.listRoms()
         if (intent?.action != Intent.ACTION_VIEW) startupRoms = startupList
         Library.beginSession(lib, startupList.mapTo(HashSet()) { it.name })
-        // Google ドライブ同期（自動）：起動時に、新しいほうへそろえる（裏で。サインインしていない・自動が切なら何もしない）
-        CloudSync.requestSync(applicationContext, SyncMeta.Source.LAUNCH)
-        // NAS 同期（自動）：起動時に、新しいほうへそろえる（裏で。未設定・自動が切なら何もしない。クラウドと同じきっかけ）
-        NasSync.requestSync(applicationContext, SyncMeta.Source.LAUNCH)
-        // フォルダ同期（自動。項目25）：起動時に、新しいほうへそろえる（裏で。他の 2 つと同じきっかけ）
-        FolderSync.requestSync(applicationContext, SyncMeta.Source.LAUNCH)
+        // 同期の進み具合の聞き手は、この画面が生きている間ずっと登録しておく
+        // （パネルは onPause でも閉じず出しっぱなしにするため、設定等が前面に
+        // ある間も進み具合が追随するように。登録は生成時に 1 回だけ：
+        // onResume のたびに足すと重なってしまう）。
+        // 登録は起動時の requestSync 群より前に置く：requestSync は
+        // noteQueued（順番待ち）を同期的に発火させるため、登録が後だと
+        // 最初の遷移が聞き手に届かず、帯もパネルも出遅れる。カートモードで
+        // 保留した分は flushDeferredStartupTasks が後から発火させるので、
+        // そちらもこの登録より後になる
+        SyncProgress.addListener(panelSyncListener)
+        // カートモードでは、棚が表示されるまで起動時の処理を開始しない。
+        // ここでは保留の印だけ付け、棚の起動印（cart3d_started）を検出した
+        // flushDeferredStartupTasks がまとめて実行する（棚の起動失敗・棚から
+        // 戻ってきたときも同じ経路で実行し、処理が失われないようにする）
+        if (cartMode()) {
+            startupTasksDeferred = true
+        } else {
+            // Google ドライブ同期（自動）：起動時に、新しいほうへそろえる（裏で。サインインしていない・自動が切なら何もしない）
+            CloudSync.requestSync(applicationContext, SyncMeta.Source.LAUNCH)
+            // NAS 同期（自動）：起動時に、新しいほうへそろえる（裏で。未設定・自動が切なら何もしない。クラウドと同じきっかけ）
+            NasSync.requestSync(applicationContext, SyncMeta.Source.LAUNCH)
+            // フォルダ同期（自動。項目25）：起動時に、新しいほうへそろえる（裏で。他の 2 つと同じきっかけ）
+            FolderSync.requestSync(applicationContext, SyncMeta.Source.LAUNCH)
+        }
         // フォルダ選択の受け口（キー方式）：選んでいる間に画面が作り直されても、選んだフォルダが届くように
         folderPicker.restorePending(savedInstanceState)
         folderPicker.on("importFolder", onPicked = { uri, _ -> importRomFolder(uri) })
@@ -971,8 +998,11 @@ class MainActivity : AppCompatActivity() {
             onCancel = { arg ->
                 arg?.let { n -> store.listRoms().firstOrNull { it.name == n } }?.let { launchNow(it) }
             })
-        runCatching { CompatTable.updateIfOld(this, GameConfig.globalPrefs(this)) } // 互換性の表を週に 1 回新しくする
-        runCatching { Updater.checkIfDue(this) } // アプリの新しい版（6 時間に 1 回まで）
+        // カートモードで保留したときはここでも開始しない（flushDeferredStartupTasks 側で実行する）
+        if (!startupTasksDeferred) {
+            runCatching { CompatTable.updateIfOld(this, GameConfig.globalPrefs(this)) } // 互換性の表を週に 1 回新しくする
+            runCatching { Updater.checkIfDue(this) } // アプリの新しい版（6 時間に 1 回まで）
+        }
 
         empty = findViewById(R.id.empty)
         val list = findViewById<RecyclerView>(R.id.list)
@@ -1006,12 +1036,6 @@ class MainActivity : AppCompatActivity() {
                 }
                 .show()
         }
-
-        // 同期の進み具合の聞き手は、この画面が生きている間ずっと登録しておく
-        // （パネルは onPause でも閉じず出しっぱなしにするため、設定等が前面に
-        // ある間も進み具合が追随するように。登録は生成時に 1 回だけ：
-        // onResume のたびに足すと重なってしまう）
-        SyncProgress.addListener(panelSyncListener)
 
         // ファイルマネージャーなどから「開く」で渡されたとき
         handleViewIntent(intent)
@@ -1157,6 +1181,20 @@ class MainActivity : AppCompatActivity() {
         if (!startupPending) return
         startupPending = false
         if (cart3dMode()) applyViewMode()
+        // 通常モードでは、起動ゲート完了後に onResume が改めて来るとは限らない
+        // （承諾済み・全権限済みの冷起動ではゲートが同期的に終わり、その滞在中は
+        // onResume が来ない）。ダイアログ4件とデータ移動のお知らせは onResume では
+        // startupPending の門番で抑止されているため、ゲートを下ろしたこの時点で
+        // 通常モードだけ onResume と同じ並びで1回提示する。カートモードでは追加しない
+        // （棚表示前に出さず、棚から戻った後の onResume で出す形を維持する）
+        if (!cart3dMode()) {
+            val firstSetupShown = !launchInFlight && SyncUi.presentFirstSetupIfAny(this)
+            if (!launchInFlight && !firstSetupShown && !cart3dOpen) showUserDataMovedNotice()
+            if (!launchInFlight && !firstSetupShown && !cart3dOpen) SyncUi.presentConflictsIfAny(this)
+            if (!launchInFlight && !firstSetupShown && !cart3dOpen) SyncUi.presentRenameChoicesIfAny(this)
+            if (!launchInFlight && !firstSetupShown && !cart3dOpen) SyncUi.presentFailureIfAny(this)
+            if (!launchInFlight && !firstSetupShown && !cart3dOpen) SyncUi.presentSuccessIfAny(this)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -1208,6 +1246,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // 保留した起動時の処理の保険：棚を起動したあと、起動印が付く前に
+        // この画面へ戻ってきていたら（棚が開いていない状態の前面化なら）
+        // ここで実行する。棚を開く前の最初の onResume では起動時刻が
+        // まだ無いので何もしない
+        if (startupTasksDeferred && !startupTasksFlushed && cart3dOpenedWall > 0L && !cart3dOpen) {
+            flushDeferredStartupTasks()
+        }
         // 起動直後のダウンロード表示の門番（ArtDownloadUi）は、最初の画面が
         // 表示されたら外す。棚のときは、棚を開いて前面が移る onPause で外す
         // （棚は別プロセスで動くため、そちら側からは検知できない）。
@@ -1271,25 +1316,34 @@ class MainActivity : AppCompatActivity() {
         val firstSetupShown = !launchInFlight && SyncUi.presentFirstSetupIfAny(this)
         // 同期の競合が残っていたら、ライブラリが出たこのタイミングで選んでもらう（項目1）
         // 起動の途中では出さない（launchInFlight の説明参照。次の前面化で出す）
-        if (!launchInFlight && !firstSetupShown) SyncUi.presentConflictsIfAny(this)
+        // 棚が開いている間も結果ダイアログ群（競合・失敗・成功・名前変更候補）は出さない。
+        // あわせて起動ゲート完了前（startupPending 中）も出さない：門番は4件とも
+        // 「!cart3dOpen && !startupPending」に統一する
+        // （棚の前に一瞬出るのを防ぐ。記録は未表示のまま残るので次の機会に出る。
+        // 初回設定 presentFirstSetupIfAny は起動ゲートの一部なので対象外）
+        if (!launchInFlight && !firstSetupShown && !cart3dOpen && !startupPending) SyncUi.presentConflictsIfAny(this)
         // 名前変更の候補（以前の名前が複数あって自動で決められなかった分）が
         // 残っていたら、ライブラリが出たこのタイミングで選んでもらう（項目3）
-        if (!launchInFlight && !firstSetupShown) SyncUi.presentRenameChoicesIfAny(this)
+        if (!launchInFlight && !firstSetupShown && !cart3dOpen && !startupPending) SyncUi.presentRenameChoicesIfAny(this)
         // アプリの新しい版：一覧へ戻ったときも確かめる（singleTask なので、起動し直しでは
         // onCreate が回らず、従来は冷たい起動でしか確かめていなかった。間隔と実行中の門番は Updater 側）
-        runCatching { Updater.checkIfDue(this) }
+        // カートモードで起動時の処理を保留している間はここでも開始しない
+        // （棚表示前の開始を防ぐ。保留分は flush 側が担い、棚から戻った後の
+        // onResume では保留が解けているので通常どおり走る）
+        if (!startupTasksDeferred || startupTasksFlushed) runCatching { Updater.checkIfDue(this) }
         refreshUpdateBar() // 項目3：戻ってきた時点の裏ダウンロードの状態に合わせる
         refreshSyncBar() // 戻ってきた時点の同期の状態に合わせる
         // 同期の失敗が残っていたら、同期先・日時・理由つきのダイアログで知らせる
         // （トーストはすぐ消えて理由も載らないため。出すのは 1 回だけ。起動の途中では出さない）
-        if (!launchInFlight && !firstSetupShown) SyncUi.presentFailureIfAny(this)
+        if (!launchInFlight && !firstSetupShown && !cart3dOpen && !startupPending) SyncUi.presentFailureIfAny(this)
         // 同期の成功（クラウド・NAS）が残っていたら、結果のダイアログで知らせる
         // （失敗のお知らせが残っているときは、そちらが先。出すのは 1 回だけ。起動の途中では出さない）
-        if (!launchInFlight && !firstSetupShown) SyncUi.presentSuccessIfAny(this)
+        if (!launchInFlight && !firstSetupShown && !cart3dOpen && !startupPending) SyncUi.presentSuccessIfAny(this)
         // ほかのエミュレーターのセーブのフォルダも、裏で調べ直す
-        if (OtherSaves.folder(this) != null) io.execute { OtherSaves.scan(applicationContext) }
-        // ROM フォルダを選んでいれば、裏で調べ直す
-        if (store.romFolder() != null) {
+        // （起動時の処理の保留中は開始しない。更新チェックと同じ扱い）
+        if ((!startupTasksDeferred || startupTasksFlushed) && OtherSaves.folder(this) != null) io.execute { OtherSaves.scan(applicationContext) }
+        // ROM フォルダを選んでいれば、裏で調べ直す（保留中は開始しない）
+        if ((!startupTasksDeferred || startupTasksFlushed) && store.romFolder() != null) {
             io.execute {
                 store.scanRomFolder()
                 runOnUiThread { refresh() }
@@ -1377,10 +1431,11 @@ class MainActivity : AppCompatActivity() {
                     updateState = {
                         val lc = Updater.lastCheck(this)
                         val bg = Updater.bgState()
-                        LibraryUpdateState(lc.at, lc.result, lc.number, lc.error, bg.active, bg.number, bg.pct, Updater.isCheckingNow())
+                        LibraryUpdateState(lc.at, lc.result, lc.number, lc.error, bg.active, bg.number, bg.pct, Updater.isCheckingNow(), Updater.pendingReadyNumber(this))
                     },
                     onCheckNow = { Updater.checkNow(this) },
                     onCancelDownload = { Updater.cancelBackgroundDownload() },
+                    onInstallReady = { Updater.presentReadyFromPanel(this) },
                     selectedEntry = {
                         if (boxMode() && ::boxMenu.isInitialized) boxMenu.centeredEntry() else focusedRom()
                     },
@@ -2310,6 +2365,9 @@ class MainActivity : AppCompatActivity() {
         libraryPanel = null
         SyncProgress.removeListener(panelSyncListener) // 同期の進み具合の聞き手（onCreate で登録した分）
         Updater.removeBgListener(updateBgListener) // 項目3：帯の聞き手の登録を外す
+        // 遅延ポーリングの片付け（破棄済み画面で flush が走らないように）
+        deferredStartupHandler.removeCallbacks(deferredPollRunnable)
+        deferredPolling = false
         // 裏の処理を片付ける（画面を作り直すたびにスレッドが残っていた）。書きかけの仕事は終わるまで待つ
         // （io は、閉じたあとに届く結果からも使うので止めない）
         net.shutdown()
@@ -2529,6 +2587,68 @@ class MainActivity : AppCompatActivity() {
     private var cart3dOpen = false
     private var cart3dOpenedAt = 0L
     private var cart3dOpenedWall = 0L
+
+    // 起動時の処理（同期3種・互換表・更新チェック）の棚表示後への保留。
+    // カートモードの onCreate では開始せず、棚の起動印が出た時点で
+    // flushDeferredStartupTasks が 1 回だけ実行する
+    private var startupTasksDeferred = false
+    private var startupTasksFlushed = false
+    private val deferredStartupHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var deferredPolling = false
+    /** 棚表示成立の印を検出した時刻（uptimeMillis）。0 は未検出。
+     *  印は Godot 主ループ開始時点で書かれ棚の初回フレームより早いため、
+     *  ポーリング経由の flush だけは検出から短い猶予を置いてから行う */
+    private var deferredGraceStartedAt = 0L
+    private val deferredPollRunnable = object : Runnable {
+        override fun run() {
+            if (!startupTasksDeferred || startupTasksFlushed) { deferredPolling = false; return }
+            // 棚側の Godot 起動印（filesDir/cart3d_started）が、棚を起動した
+            // 時刻以降のものになっていたら棚の表示が成立したものとする
+            // （失敗判定で読んでいるのと同じ印・同じ比べ方）
+            val started = runCatching { java.io.File(filesDir, "cart3d_started").readText().trim().toLong() }.getOrDefault(0L)
+            if (cart3dOpenedWall > 0L && started >= cart3dOpenedWall) {
+                // 印の検出直後には flush せず、500ms の猶予を置く
+                // （保険経路＝失敗時・復帰時の flush は従来どおり即時）
+                val now = android.os.SystemClock.uptimeMillis()
+                if (deferredGraceStartedAt == 0L) deferredGraceStartedAt = now
+                val elapsed = now - deferredGraceStartedAt
+                if (elapsed >= 500L) {
+                    deferredPolling = false
+                    flushDeferredStartupTasks()
+                    return
+                }
+                deferredStartupHandler.postDelayed(this, 500L - elapsed)
+                return
+            }
+            deferredStartupHandler.postDelayed(this, 250)
+        }
+    }
+
+    /** 棚を起動したあと、起動印が出るまでポーリングする（二重に回さない） */
+    private fun startDeferredPolling() {
+        if (!startupTasksDeferred || startupTasksFlushed || deferredPolling) return
+        deferredPolling = true
+        deferredStartupHandler.postDelayed(deferredPollRunnable, 250)
+    }
+
+    /**
+     * 保留した起動時の処理を 1 回だけ実行する。実行の契機は、棚の起動印の
+     * 検出（ポーリング）のほか、棚の起動失敗・印が付く前にこの画面へ戻って
+     * きた場合の保険（棚の結果受け取り・onResume・表示モードが棚でなくなった
+     * とき）からも呼ばれる。印で二重実行は防ぐ
+     */
+    private fun flushDeferredStartupTasks() {
+        if (!startupTasksDeferred || startupTasksFlushed) return
+        startupTasksFlushed = true
+        deferredPolling = false
+        deferredStartupHandler.removeCallbacks(deferredPollRunnable)
+        CloudSync.requestSync(applicationContext, SyncMeta.Source.LAUNCH)
+        NasSync.requestSync(applicationContext, SyncMeta.Source.LAUNCH)
+        FolderSync.requestSync(applicationContext, SyncMeta.Source.LAUNCH)
+        runCatching { CompatTable.updateIfOld(this, GameConfig.globalPrefs(this)) }
+        runCatching { Updater.checkIfDue(this) }
+    }
+
     private var normalBg: android.graphics.drawable.Drawable? = null
     private var lastStyle: String? = null
     private var cart3dFails = 0
@@ -2544,6 +2664,10 @@ class MainActivity : AppCompatActivity() {
 
     private val cart3d = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         cart3dOpen = false
+        // 棚から戻ってきた時点で保留が残っていたら実行する（起動印が付く前に
+        // 戻ってきた・棚の起動が失敗したときの保険。通常はポーリング側で
+        // 実行済みで、印により二重にはならない）
+        flushDeferredStartupTasks()
         noteChildClosed() // 棚を閉じたときの B の残りが、この画面の「戻る」にならないように
         // 棚が書いた "library" の変更（並び順・お気に入り・所属・表紙）を写しへ
         // 読み直してから処理する（この後で書く復元の印などで巻き戻さないため）
@@ -2713,9 +2837,11 @@ class MainActivity : AppCompatActivity() {
                 // ため、開いている印はここで戻す）
                 if (isFinishing || isDestroyed) {
                     cart3dOpen = false
+                    flushDeferredStartupTasks() // 棚を開けなかったときの保険：保留した処理を失わない
                 } else {
                     cart3d.launch(intent)
                     overridePendingTransition(0, 0)
+                    startDeferredPolling() // 棚の表示成立（起動印）を待って保留した処理を開始する
                 }
             }
         }
@@ -2929,7 +3055,16 @@ class MainActivity : AppCompatActivity() {
         // ふだんの背景（テーマの色）は残しておいて戻す（前は透明にしてしまい、シンプルな一覧の背景が真っ黒になっていた）
         if (normalBg == null) normalBg = window.decorView.background ?: android.graphics.drawable.ColorDrawable(
             android.util.TypedValue().also { theme.resolveAttribute(android.R.attr.colorBackground, it, true) }.data)
-        if (in3d) window.decorView.setBackgroundColor(0xFFF1F1F6.toInt()) else window.decorView.background = normalBg
+        if (in3d) window.decorView.setBackgroundColor(0xFF000000.toInt()) else window.decorView.background = normalBg
+        // 棚モードの間は同期帯・更新帯も出さない（棚表示中の同期表示は棚側の
+        // 帯が担う。帯そのものの仕組みは通常モード側で従来どおり使う）
+        if (in3d) {
+            syncBar?.visibility = View.GONE
+            updateBar?.visibility = View.GONE
+        }
+        // 表示が棚でなくなったら（棚が開けない端末と判定された・表示切替）、
+        // 保留した起動時の処理を実行する（処理が失われないための保険）
+        if (!in3d) flushDeferredStartupTasks()
         findViewById<View>(R.id.list).visibility = if (in3d || box) View.INVISIBLE else View.VISIBLE
         boxMenu.visibility = if (box && !in3d) View.VISIBLE else View.GONE
         // 上下の帯はシンプルな一覧と同じく隠したままにする（この画面の帯は

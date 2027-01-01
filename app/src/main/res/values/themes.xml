@@ -6,6 +6,14 @@
         <item name="alertDialogTheme">@style/ThemeOverlay.MGBA.Dialog.Alert</item>
     </style>
 
+    <!-- MainActivity 専用：開始窓の背景を棚（Theme.MGBA.Game）と同じ黒にする。
+         カートモード起動で棚の前に色の違う開始窓が一瞬出ないようにするため。
+         windowBackground は初回フレーム前と内容の背後にしか出ないので、
+         通常モードの画面内容の見た目は変わらない -->
+    <style name="Theme.MGBA.Main" parent="Theme.MGBA">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+
     <!-- ダイアログのボタンの見た目。標準の Material3 のままだと、ボタンの文字色が
          colorPrimary（ブランド色 #6A4BC4）になり、ダークモードでは暗いダイアログ面に
          対してコントラスト比 約2.3〜2.8 で読めず、フォーカス時の重ね色も同じ色のため

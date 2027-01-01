@@ -468,6 +468,57 @@ object Updater {
         return true
     }
 
+    /** 本体プロセスの完了の見張りを始めた印（プロセスで 1 回だけ） */
+    @Volatile private var doneWatchStarted = false
+
+    /**
+     * 本体プロセスにも完了の見張りを持つ（棚プロセスの startReadyWatch と対）。
+     * 完了の届け（deliverDoneIfAny）は、完了の瞬間にホスト画面が前面で
+     * なければ保持に戻すだけで、再試行は次のホスト画面の再開まで無かった。
+     * そのため、下画面でダウンロードの完了を見ている間（本体プロセスに
+     * 前面のホスト画面が無い間）は、更新の確認が何も出なかった。
+     * 保持（dlDone）がある間は 2 秒間隔で届けを再試行し、ホスト画面が
+     * 前面になった時点で出す。提示できたら止め、保持が消えたら止める
+     */
+    private fun startDoneWatch() {
+        if (inShelfProcess()) return // 棚プロセスには記録からの見張り（startReadyWatch）がある
+        synchronized(dlLock) {
+            if (doneWatchStarted) return
+            doneWatchStarted = true
+        }
+        mainHandler.postDelayed(object : Runnable {
+            override fun run() {
+                // 本体全体を例外から守る（startReadyWatch と同じ形）：例外で
+                // 再予約されずに見張りが死ぬと、doneWatchStarted が立ったまま
+                // 戻らず、このプロセスでは二度と始まらなくなるため、例外が
+                // 出ても必ず次を予約する。保持が消えたら止まる・提示できたら
+                // 止まる条件は従来どおり
+                try {
+                    val held = synchronized(dlLock) { dlDone != null }
+                    if (!held) {
+                        synchronized(dlLock) { doneWatchStarted = false }
+                        return
+                    }
+                    // 届け先になり得る画面が前面のときだけ届けを試す（届けられない
+                    // 間隔ごとの再試行で診断ログが埋まらないようにするため。
+                    // 判定は deliverDoneIfAny 側でも同じ条件で行われる）
+                    val a = frontActivity?.get()
+                    val state = (a as? androidx.lifecycle.LifecycleOwner)?.lifecycle?.currentState
+                    val presentable = a != null && !a.isFinishing && !a.isDestroyed && isUpdateHost(a) &&
+                        (state == null || state.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
+                    if (presentable && deliverDoneIfAny()) {
+                        synchronized(dlLock) { doneWatchStarted = false }
+                        return
+                    }
+                } catch (e: Exception) {
+                    val ctx = appCtx
+                    if (ctx != null) updLog(ctx, "donewatch error=${e.javaClass.simpleName}")
+                }
+                mainHandler.postDelayed(this, 2000)
+            }
+        }, 2000)
+    }
+
     /** 「用意できた」記録からの出し直し（完了の表示の保険）。
      *  完了の届け（deliverDoneIfAny）はプロセス内の保持（dlDone）で動くため、
      *  裏でダウンロードが終わったあと、前面のホスト画面に戻る前にプロセスが
@@ -522,9 +573,14 @@ object Updater {
             updLog(a, "ready n=$n host=$host skip=cert-missing-cleared")
             return
         }
-        stampReadyOffered(a, n)
-        updLog(a, "ready n=$n host=$host result=presented")
-        offerInstall(a, n)
+        // 「出した印」はダイアログの表示が成功してから立てる：先に立てると、
+        // 表示が失敗したのに印だけ残り、以後ここで出し直せなくなる
+        if (offerInstall(a, n)) {
+            stampReadyOffered(a, n)
+            updLog(a, "ready n=$n host=$host result=presented")
+        } else {
+            updLog(a, "ready n=$n host=$host result=show-failed")
+        }
     }
 
     /** 更新の表示の判断をアプリの診断ログへ残す（表示が発火したか、
@@ -560,6 +616,49 @@ object Updater {
         startReadyWatch(a)
     }
 
+    /**
+     * 下画面パネルの更新ボード用：ダウンロード済みで、まだ提示していない
+     * 版の番号（無ければ 0）。判定は presentReadyIfAny の門番のうち表示の
+     * 可否に関わるもの（今の版より新しい・飛ばしていない・出した印が無い・
+     * 実ファイルがある）だけを使い、二重に出る版は数えない。
+     * 棚プロセスでは写しが古いままになり得るため、保存ファイルから直接読む
+     * （lastCheckFresh と同じ扱い）
+     */
+    fun pendingReadyNumber(c: Context): Int {
+        val n: Int
+        val skip: Int
+        val offeredShared: Int
+        val snap = if (inShelfProcess()) FreshPrefs.snapshot(c, "prefs_v2") else null
+        if (snap != null) {
+            n = (snap["updateReady"] as? Number)?.toInt() ?: 0
+            skip = (snap["updateSkip"] as? Number)?.toInt() ?: 0
+            offeredShared = (snap["updateReadyOffered"] as? Number)?.toInt() ?: 0
+        } else {
+            val p = prefs(c)
+            n = p.getInt("updateReady", 0)
+            skip = p.getInt("updateSkip", 0)
+            offeredShared = p.getInt("updateReadyOffered", 0)
+        }
+        if (n <= buildNumber) return 0
+        if (n == skip) return 0
+        if (n == offeredShared) return 0
+        if (n == offeredReady) return 0
+        if (!apkFile(c, n).exists()) return 0
+        return n
+    }
+
+    /** 下画面パネルの「入れる」導線から呼ばれる入口。
+     *  ホスト画面の再開時と同じ、記録からの出し直し（presentReadyIfAny）を行う。
+     *  棚プロセスでは写しが古いままだと何も出ない窓があるため、提示経路に
+     *  入る前に保存ファイルから写しを寄せ直す（棚の readyWatch と同じ寄せ直し） */
+    fun presentReadyFromPanel(a: Activity) {
+        // 寄せ直しは棚プロセスだけ（他の全呼び出し箇所と同じ守り）。
+        // 本体プロセスでは、ファイル控えは apply() の未書き出し分だけ古くなり
+        // 得るため、寄せ直しの commit が未書き出し分を巻き戻す窓がある
+        if (inShelfProcess()) syncGlobalPrefsFromFile(a)
+        presentReadyIfAny(a)
+    }
+
     /** 棚を開いたままの間の見張りを始めた印（棚プロセスで 1 回だけ） */
     @Volatile private var readyWatchStarted = false
 
@@ -588,17 +687,25 @@ object Updater {
         }
         mainHandler.postDelayed(object : Runnable {
             override fun run() {
-                val front = frontActivity?.get()
-                if (front is CartMenuActivity && !front.isFinishing && !front.isDestroyed &&
-                    !bgState().active
-                ) {
-                    val state = front.lifecycle.currentState
-                    if (state.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
-                        // 本体プロセスが書いた記録を棚側の写しへ寄せてから評価する
-                        // （写しのままでは、本体側で終わったダウンロードに気づけない）
-                        syncGlobalPrefsFromFile(front)
-                        presentReadyIfAny(front)
+                // ループ本体全体を例外から守る：例外で再予約されずに見張りが
+                // 死ぬと、readyWatchStarted が立ったまま戻らず、このプロセス
+                // では二度と始まらなくなるため、例外が出ても必ず次を予約する
+                try {
+                    val front = frontActivity?.get()
+                    if (front is CartMenuActivity && !front.isFinishing && !front.isDestroyed &&
+                        !bgState().active
+                    ) {
+                        val state = front.lifecycle.currentState
+                        if (state.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                            // 本体プロセスが書いた記録を棚側の写しへ寄せてから評価する
+                            // （写しのままでは、本体側で終わったダウンロードに気づけない）
+                            syncGlobalPrefsFromFile(front)
+                            presentReadyIfAny(front)
+                        }
                     }
+                } catch (e: Exception) {
+                    val ctx = appCtx
+                    if (ctx != null) updLog(ctx, "readywatch error=${e.javaClass.simpleName}")
                 }
                 mainHandler.postDelayed(this, 2000)
             }
@@ -624,9 +731,15 @@ object Updater {
                 install(a, apkFile(a, rel.number))
             }
             else -> {
-                stampReadyOffered(a, rel.number)
-                updLog(a, "done n=${rel.number} host=${a.javaClass.simpleName} result=presented")
-                offerInstall(a, rel.number)
+                // 「出した印」はダイアログの表示が成功してから立てる
+                // （presentReadyIfAny と同じ。表示が失敗したら印を残さず、
+                // 記録からの出し直しで後から出し直せるようにする）
+                if (offerInstall(a, rel.number)) {
+                    stampReadyOffered(a, rel.number)
+                    updLog(a, "done n=${rel.number} host=${a.javaClass.simpleName} result=presented")
+                } else {
+                    updLog(a, "done n=${rel.number} host=${a.javaClass.simpleName} result=show-failed")
+                }
             }
         }
     }
@@ -645,15 +758,20 @@ object Updater {
                 // 寄せ直しで消され得る。順序を入れ替えれば、寄せ直し済みの
                 // 写しへ記録が乗り、そのまま書き出される
                 stampChecked(c)
+                // 完了の記録は commit で確実に書き出す：apply のままだと、完了の
+                // 直後に本体プロセスが OS に終了されたとき、保持（dlDone）と
+                // 記録の両方が消え、出し直しの保険が効かなくなる
                 prefs(c).edit().putInt("updateReady", rel.number)
-                    .putString("updateNotes", rel.notes).putString("updateVersion", rel.version).apply()
+                    .putString("updateNotes", rel.notes).putString("updateVersion", rel.version).commit()
                 synchronized(dlLock) { dlDone = DlDone(rel, installDirectly, null) }
                 mainHandler.post { deliverDoneIfAny() }
+                startDoneWatch()
             }
             is DlCore.Result.Failed -> {
                 stampChecked(c)
                 synchronized(dlLock) { dlDone = DlDone(rel, installDirectly, result.message) }
                 mainHandler.post { deliverDoneIfAny() }
+                startDoneWatch()
             }
             DlCore.Result.Cancelled -> Unit // .part は残る。何も出さない
         }
@@ -1198,7 +1316,7 @@ object Updater {
                 // 前面でなければ offeredReady も立てないので、次の再開で出し直せる
                 // 完了の届け（deliverDoneIfAny）と同時に出さないよう、出す直前にも確かめる。
                 // 棚（別プロセス）で既に出した場合も、共有の印で締めて二重に出さない
-                present(activity) { if (offeredReady != n && p.getInt("updateReadyOffered", 0) != n) { stampReadyOffered(activity, n); updLog(activity, "ready n=$n host=MainActivity via=checkIfDue result=presented"); offerInstall(activity, n) } }
+                present(activity) { if (offeredReady != n && p.getInt("updateReadyOffered", 0) != n) { if (offerInstall(activity, n)) { stampReadyOffered(activity, n); updLog(activity, "ready n=$n host=MainActivity via=checkIfDue result=presented") } else { updLog(activity, "ready n=$n host=MainActivity via=checkIfDue result=show-failed") } } }
             }
             return
         }
@@ -1225,7 +1343,7 @@ object Updater {
                 val f = apkFile(activity, rel.number)
                 if (f.exists() && (rel.size <= 0 || f.length() == rel.size)) {
                     // ダウンロード済み：入れるか聞く
-                    present(activity) { stampChecked(activity); if (offeredReady != rel.number && p.getInt("updateReadyOffered", 0) != rel.number) { stampReadyOffered(activity, rel.number); updLog(activity, "ready n=${rel.number} host=MainActivity via=checkIfDue-fresh result=presented"); offerInstall(activity, rel.number) } }
+                    present(activity) { stampChecked(activity); if (offeredReady != rel.number && p.getInt("updateReadyOffered", 0) != rel.number) { if (offerInstall(activity, rel.number)) { stampReadyOffered(activity, rel.number); updLog(activity, "ready n=${rel.number} host=MainActivity via=checkIfDue-fresh result=presented") } else { updLog(activity, "ready n=${rel.number} host=MainActivity via=checkIfDue-fresh result=show-failed") } } }
                     return@Thread
                 }
                 val wifiOnly = p.getBoolean("updateWifiOnly", true)
@@ -1318,9 +1436,12 @@ object Updater {
                     p.edit().putInt("updateReady", rel.number)
                         .putString("updateNotes", rel.notes).putString("updateVersion", rel.version).apply()
                 }
-                stampReadyOffered(activity, rel.number)
-                updLog(activity, "ready n=${rel.number} host=${activity.javaClass.simpleName} via=checkNow-shelf result=presented")
-                offerInstall(activity, rel.number)
+                if (offerInstall(activity, rel.number)) {
+                    stampReadyOffered(activity, rel.number)
+                    updLog(activity, "ready n=${rel.number} host=${activity.javaClass.simpleName} via=checkNow-shelf result=presented")
+                } else {
+                    updLog(activity, "ready n=${rel.number} host=${activity.javaClass.simpleName} via=checkNow-shelf result=show-failed")
+                }
             }
         }.apply { isDaemon = true }.start()
     }
@@ -1365,22 +1486,29 @@ object Updater {
      *  呼び出しは全て自動ダウンロード由来の経路（完了の届け・記録からの
      *  出し直し・自動確認）だけなので、更新内容の文章は出さない（利用者の決定）。
      *  文章を出すのは手動の確認の案内（offer）だけ */
-    private fun offerInstall(activity: Activity, n: Int) {
+    /** 戻り値：ダイアログを表示できたか。表示が例外で失敗した場合は false を
+     *  返し、呼び出し側は「出した印」を立てない（後で出し直せるようにするため） */
+    private fun offerInstall(activity: Activity, n: Int): Boolean {
         val f = apkFile(activity, n)
         val version = prefs(activity).getString("updateVersion", "") ?: ""
         // 初期の選択は「更新する」に入れる（offer と同じ理由）
-        PadDialog(activity).apply { initialFocusButton = androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE }
-            .setTitle(R.string.update_ready_title)
-            .setMessage(message(activity, version, f.length(), ""))
-            .setPositiveButton(R.string.update_install) { _, _ ->
-                // 入れる操作そのものも「提示済み」として印を立てる
-                // （出す側が立てている場合が大半だが、経路によらず二重に出さない）
-                stampReadyOffered(activity, n)
-                install(activity, f)
-            }
-            .setNeutralButton(R.string.update_skip) { _, _ -> stampSkipped(activity, n) }
-            .setNegativeButton(R.string.update_later, null)
-            .show()
+        return try {
+            PadDialog(activity).apply { initialFocusButton = androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE }
+                .setTitle(R.string.update_ready_title)
+                .setMessage(message(activity, version, f.length(), ""))
+                .setPositiveButton(R.string.update_install) { _, _ ->
+                    // 入れる操作そのものも「提示済み」として印を立てる
+                    // （出す側が立てている場合が大半だが、経路によらず二重に出さない）
+                    stampReadyOffered(activity, n)
+                    install(activity, f)
+                }
+                .setNeutralButton(R.string.update_skip) { _, _ -> stampSkipped(activity, n) }
+                .setNegativeButton(R.string.update_later, null)
+                .show()
+            true
+        } catch (e: Exception) {
+            false
+        }
     }
 
     /** 手動のダウンロード：進捗ダイアログを出し、終わったらそのまま入れる。
