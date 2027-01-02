@@ -20,8 +20,8 @@ object OtherSaves {
 
     class Found(val name: String, val modified: Long, val uri: Uri)
 
-    fun enabled(context: Context) = GameConfig.globalPrefs(context).getBoolean("autoImportSaves", true)
-    fun folder(context: Context): Uri? = GameConfig.globalPrefs(context).getString(KEY_TREE, null)?.let(Uri::parse)
+    fun enabled(context: Context) = runCatching { GameConfig.globalPrefs(context).getBoolean("autoImportSaves", true) }.getOrDefault(true)
+    fun folder(context: Context): Uri? = runCatching { GameConfig.globalPrefs(context).getString(KEY_TREE, null) }.getOrNull()?.let(Uri::parse)
 
     fun setFolder(context: Context, uri: Uri?) {
         val p = GameConfig.globalPrefs(context)
@@ -63,7 +63,7 @@ object OtherSaves {
     val retroArchUri: Uri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:RetroArch")
 
     /** まだ一度も聞いていない・フォルダを選んでいない */
-    fun shouldAsk(context: Context) = enabled(context) && folder(context) == null && !GameConfig.globalPrefs(context).getBoolean(KEY_ASKED, false)
+    fun shouldAsk(context: Context) = enabled(context) && folder(context) == null && !(runCatching { GameConfig.globalPrefs(context).getBoolean(KEY_ASKED, false) }.getOrDefault(false))
     fun markAsked(context: Context) = GameConfig.globalPrefs(context).edit().putBoolean(KEY_ASKED, true).apply()
 
     fun isSaveName(name: String) = name.substringAfterLast('.', "").lowercase() in EXTS
@@ -92,7 +92,7 @@ object OtherSaves {
      */
     fun forgetScanCache(context: Context, base: String) {
         val p = GameConfig.globalPrefs(context)
-        val kept = decode(p.getString(KEY_SCAN, null)).filter {
+        val kept = decode(runCatching { p.getString(KEY_SCAN, null) }.getOrNull()).filter {
             !it.name.substringBeforeLast('.').equals(base, ignoreCase = true)
         }
         p.edit().putString(KEY_SCAN, encode(kept)).apply()
@@ -101,7 +101,7 @@ object OtherSaves {
     /** このゲームのセーブを探す（いちばん新しいもの） */
     fun find(context: Context, folderSaves: String?, romName: String): Found? {
         val base = romName.substringBeforeLast('.').lowercase()
-        val all = decode(folderSaves) + decode(GameConfig.globalPrefs(context).getString(KEY_SCAN, null))
+        val all = decode(folderSaves) + decode(runCatching { GameConfig.globalPrefs(context).getString(KEY_SCAN, null) }.getOrNull())
         return all.filter { it.name.substringBeforeLast('.').lowercase() == base }.maxByOrNull { it.modified }
     }
 }

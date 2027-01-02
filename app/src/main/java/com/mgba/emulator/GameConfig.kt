@@ -500,8 +500,8 @@ class GameConfig(private val context: Context, val store: RomStore, val romName:
             val global = globalPrefs(context)
             if (global.contains("raPassword") || global.contains("raToken")) {
                 val e = ra.edit()
-                if (!ra.contains("raPassword")) global.getString("raPassword", null)?.let { e.putString("raPassword", it) }
-                if (!ra.contains("raToken")) global.getString("raToken", null)?.let { e.putString("raToken", it) }
+                if (!ra.contains("raPassword")) runCatching { global.getString("raPassword", null) }.getOrNull()?.let { e.putString("raPassword", it) }
+                if (!ra.contains("raToken")) runCatching { global.getString("raToken", null) }.getOrNull()?.let { e.putString("raToken", it) }
                 e.apply()
                 global.edit().remove("raPassword").remove("raToken").apply()
             }
@@ -617,8 +617,12 @@ object KeyMap {
     private fun readString(prefs: SharedPreferences, key: String): String? =
         runCatching { prefs.getString(key, null) }.getOrNull()
 
+    // getStringSet は、集合そのものの型が違うときだけ例外になり、要素に型違いが混ざっている
+    // 集合はそのまま返ってくる（取り出す側で ClassCastException になる）。要素も文字列だけに
+    // 絞ってから返す（正規の集合＝全要素が文字列なら中身はそのまま）
     private fun readStringSet(prefs: SharedPreferences, key: String): Set<String> =
-        runCatching { prefs.getStringSet(key, emptySet()) }.getOrNull() ?: emptySet()
+        runCatching { prefs.getStringSet(key, emptySet()) }.getOrNull()
+            ?.filterIsInstance<String>()?.toSet() ?: emptySet()
 
     fun codesFor(prefs: SharedPreferences, a: Action, profile: String? = null): List<Int> {
         val s = readString(prefs, prefix(profile) + a.name)

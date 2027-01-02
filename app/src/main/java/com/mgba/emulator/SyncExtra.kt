@@ -143,9 +143,16 @@ object SyncExtra {
      */
     fun launchWarningKind(context: Context, store: RomStore, romName: String): SyncState.GameSync? {
         // 判定が設定 XML の実ファイルを読む前に、このプロセスの未反映の
-        // 書き込みを出し切る（同期の送信側が写しを取る前と同じ作法。
-        // 出し切らないと、古い XML の指紋で照合して誤警告・見逃しが起こる）
-        SyncState.flushSettingsWrites(context)
+        // 書き込みを出し切るのが本来だが、ここは起動経路で UI スレッドから
+        // 呼ばれるため、commit() の同期書き出しで起動を止めないよう、
+        // 出し切りは裏スレッドへ依頼だけして待たない（D3。分類は
+        // SyncState の「確定（commit）の分類」参照）。判定はその時点で
+        // ディスクにある設定 XML で行う：設定の書き込み自体は apply() の
+        // 非同期書き出しで永続化され、sync_state の記録の確定は同期実行
+        // 末尾の flushRecords（実行スレッド）が担うため、ここで待たなくても
+        // 失われる記録はない。未反映だった変更は次の同期・次の起動判定で
+        // 拾われる（助言判定が 1 回分の書き込みだけ古い版で下る余地は残る）
+        SyncState.requestFlushSettingsWrites(context)
         val states = ArrayList<SyncState.GameSync>()
         fun collect(backend: String, configured: Boolean, autoOn: Boolean, pausedNow: Boolean) {
             if (!configured || !autoOn || pausedNow) return

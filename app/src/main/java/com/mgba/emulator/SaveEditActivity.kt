@@ -483,6 +483,30 @@ class SaveEditActivity : AppCompatActivity() {
 
     // ---------- 編集 ----------
 
+    /**
+     * .sav を上限つきで読む（上限を超えたら null＝既存の失敗表示に落ちる）。
+     * 上限は正規のセーブの最大（128KiB。GB/GBA とも SaveConvert の実サイズ表の最大）
+     * ＋GBA の RTC 尾 16B で、第1〜3世代を含む正規のセーブは従来どおり全量読める。
+     * 全量をメモリへ載せる readBytes() と違い、読みながら数えるため、
+     * 異常に大きいファイルでも上限を超えた分は読まない。
+     */
+    private fun readSaveCapped(save: File): ByteArray? = runCatching {
+        save.inputStream().use { input ->
+            val buf = java.io.ByteArrayOutputStream()
+            val chunk = ByteArray(64 * 1024)
+            var total = 0
+            var tooBig = false
+            while (true) {
+                val n = input.read(chunk)
+                if (n <= 0) break
+                total += n
+                if (total > MAX_SAVE_BYTES) { tooBig = true; break }
+                buf.write(chunk, 0, n)
+            }
+            if (tooBig) null else buf.toByteArray()
+        }
+    }.getOrNull()
+
     private fun openEditor(f: File) {
         if (EmulatorActivity.runningRomName == romName) {
             toast(R.string.saveedit_running)
@@ -494,7 +518,7 @@ class SaveEditActivity : AppCompatActivity() {
             return
         }
         io.execute {
-            val data = runCatching { save.readBytes() }.getOrNull()
+            val data = readSaveCapped(save)
             runOnUiThread {
                 if (data == null) {
                     toast(R.string.saveedit_failed)
@@ -662,7 +686,7 @@ class SaveEditActivity : AppCompatActivity() {
                 !save.exists() || save.length() == 0L -> msg = R.string.saveedit_no_save
                 save.length() != ed.openedLength -> msg = R.string.saveedit_invalid_size
                 else -> {
-                    val data = runCatching { save.readBytes() }.getOrNull()
+                    val data = readSaveCapped(save)
                     // 空白（消去された状態）のセーブには保存しない。空白のまま書き戻すと
                     // チェックサムだけが正しく付け直され、ゲームに受理される「正しい空白」に
                     // なってしまうため（実データは残っていない）。
@@ -693,6 +717,7 @@ class SaveEditActivity : AppCompatActivity() {
     companion object {
         private const val EXTRA_ROM = "romName"
         private const val MAX_PLUGIN_BYTES = 1_000_000
+        private const val MAX_SAVE_BYTES = 128 * 1024 + 16
         private const val MAX_LISTING_BYTES = 4_000_000
         private const val LISTING_TIMEOUT_MS = 15_000
         private const val FILE_TIMEOUT_MS = 20_000

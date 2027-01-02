@@ -229,10 +229,10 @@ class PokeLiveViewerActivity : AppCompatActivity() {
 
     /** 1 匹ぶんの表示。チェックサム不一致の記録は値を出さず「読み取り不可」とだけ出す */
     private fun monLine(mon: Gen3Pokemon, jp: Boolean): String {
-        val name = mon.speciesName(jp)
         if (!mon.checksumValid) {
-            return "$name " + getString(R.string.poke_live_unreadable)
+            return getString(R.string.poke_live_unreadable)
         }
+        val name = mon.speciesName(jp)
         val sb = StringBuilder()
         sb.append(name)
         if (mon.nickname.isNotEmpty() && mon.nickname != name) sb.append(" (").append(mon.nickname).append(")")

@@ -125,7 +125,10 @@ object CartColors {
         p.edit().apply { if (id == null) remove(userKey(name)) else putString(userKey(name), id) }.apply()
     }
 
-    fun userChoice(p: SharedPreferences, name: String) = p.getString(userKey(name), null)
+    // 保存に違う型の値が入っていると getString は ClassCastException を投げるため、
+    // library 保存の他の読み（Library.favorites 等）と同じく runCatching で守り、
+    // 型不一致のときは「記録が無い」として読む
+    fun userChoice(p: SharedPreferences, name: String) = runCatching { p.getString(userKey(name), null) }.getOrNull()
 
     /**
      * 自動判定の直しが前の版を使っていた人にも届くよう、前に判定した結果（cartAuto:）を 1 回だけ消して、
@@ -137,32 +140,32 @@ object CartColors {
      * フルカラーのラベル紐付けだけ）
      */
     fun resetAutoOnce(p: SharedPreferences) {
-        if (!p.getBoolean("cartAutoReset1", false)) {
+        if (!runCatching { p.getBoolean("cartAutoReset1", false) }.getOrDefault(false)) {
             val ed = p.edit()
             for (k in p.all.keys) if (k.startsWith("cartAuto:")) ed.remove(k)
             ed.putBoolean("cartAutoReset1", true).apply()
         }
-        if (!p.getBoolean("cartAutoReset2", false)) {
+        if (!runCatching { p.getBoolean("cartAutoReset2", false) }.getOrDefault(false)) {
             val ed = p.edit()
             for (k in p.all.keys) if (k.startsWith("cartAuto:")) ed.remove(k)
             ed.putBoolean("cartAutoReset2", true).apply()
         }
-        if (!p.getBoolean("cartAutoReset3", false)) {
+        if (!runCatching { p.getBoolean("cartAutoReset3", false) }.getOrDefault(false)) {
             val ed = p.edit()
             for (k in p.all.keys) if (k.startsWith("cartAuto:")) ed.remove(k)
             ed.putBoolean("cartAutoReset3", true).apply()
         }
-        if (!p.getBoolean("cartAutoReset4", false)) {
+        if (!runCatching { p.getBoolean("cartAutoReset4", false) }.getOrDefault(false)) {
             val ed = p.edit()
             for (k in p.all.keys) if (k.startsWith("cartAuto:")) ed.remove(k)
             ed.putBoolean("cartAutoReset4", true).apply()
         }
-        if (!p.getBoolean("cartAutoReset5", false)) {
+        if (!runCatching { p.getBoolean("cartAutoReset5", false) }.getOrDefault(false)) {
             val ed = p.edit()
             for (k in p.all.keys) if (k.startsWith("cartAuto:")) ed.remove(k)
             ed.putBoolean("cartAutoReset5", true).apply()
         }
-        if (!p.getBoolean("cartAutoReset6", false)) {
+        if (!runCatching { p.getBoolean("cartAutoReset6", false) }.getOrDefault(false)) {
             val ed = p.edit()
             for (k in p.all.keys) if (k.startsWith("cartAuto:")) ed.remove(k)
             ed.putBoolean("cartAutoReset6", true).apply()
@@ -171,7 +174,7 @@ object CartColors {
 
     /** このゲームのカートリッジの色。自動の色をまだ調べていなければ、型だけで決める */
     fun colorFor(store: RomStore, p: SharedPreferences, e: RomStore.RomEntry): Color {
-        byId(p.getString(userKey(e.name), null))?.let { return it }
+        byId(runCatching { p.getString(userKey(e.name), null) }.getOrNull())?.let { return it }
         return autoColor(store, p, e)
     }
 
@@ -189,14 +192,17 @@ object CartColors {
 
     /** ROM から決めた色（ゲームごとに選んだ色は見ない） */
     fun autoColor(store: RomStore, p: SharedPreferences, e: RomStore.RomEntry): Color =
-        byId(p.getString(autoKey(e.name), null)) ?: byId(if (Library.platformOf(store, e) == 0) "gba_gray" else if (Library.platformOf(store, e) == 1) "gb_clear" else "gb_gray")!!
+        byId(runCatching { p.getString(autoKey(e.name), null) }.getOrNull()) ?: byId(if (Library.platformOf(store, e) == 0) "gba_gray" else if (Library.platformOf(store, e) == 1) "gb_clear" else "gb_gray")!!
 
     fun needsAuto(p: SharedPreferences, e: RomStore.RomEntry) = !p.contains(autoKey(e.name))
 
     /** ROM の中を見て、本物のカートリッジの色を決める（裏のスレッドで呼ぶ） */
     fun detect(context: Context, store: RomStore, p: SharedPreferences, e: RomStore.RomEntry) {
         val head = runCatching { readHead(context, e) }.getOrNull()
-        val id = if (head == null) null else if (Library.platformOf(store, e) == 0 || isGba(head)) gbaColor(head) else gbColor(head)
+        // ヘッダーが読めなかったときは書き込まない。一時的な読み取り失敗で既定色が
+        // 「自動判定済み」として固定されないよう、未判定のままにして次回に再判定させる
+        if (head == null) return
+        val id = if (Library.platformOf(store, e) == 0 || isGba(head)) gbaColor(head) else gbColor(head)
         p.edit().putString(autoKey(e.name), id ?: if (Library.platformOf(store, e) == 0) "gba_gray" else "gb_gray").apply()
     }
 

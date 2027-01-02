@@ -65,6 +65,14 @@ object CheatFile {
         return runCatching { parse(file.readLines()) }.getOrElse { ArrayList() }
     }
 
+    /**
+     * 指紋照合用の安い印（更新時刻：長さ）。中身は一切読まないので、
+     * 巨大なファイルでも定期照合に使える（load の全量読みは照合には使わない）。
+     * 通常の読み込み・適用（load）は従来どおり上限なしのまま変えない
+     */
+    fun stamp(file: File): String =
+        if (file.isFile) "${file.lastModified()}:${file.length()}" else "none"
+
     /** 行の集まりをチートの一覧にする（load の中身そのもの） */
     fun parse(lines: List<String>): MutableList<Cheat> {
         val list = ArrayList<Cheat>()
@@ -980,7 +988,7 @@ class CheatsActivity : AppCompatActivity() {
 
     /** ゲームの名前に近い .cht を探して選ばせる */
     private fun searchDatabase() {
-        val folder = getSharedPreferences("cheatdb", MODE_PRIVATE).getString("folder", null)?.let(android.net.Uri::parse)
+        val folder = runCatching { getSharedPreferences("cheatdb", MODE_PRIVATE).getString("folder", null) }.getOrNull()?.let(android.net.Uri::parse)
         if (folder == null) {
             PadDialog(this)
                 .setTitle(R.string.cheat_db)

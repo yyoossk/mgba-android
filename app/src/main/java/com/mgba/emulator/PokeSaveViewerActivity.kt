@@ -101,8 +101,11 @@ class PokeSaveViewerActivity : AppCompatActivity() {
                         // RTC 尾付き（128KiB+16B = 131088B）も正とする。パーサが先頭 128KiB を読む
                         file.length() < Sav3Parser.FILE_SIZE.toLong() ->
                             getString(R.string.poke_viewer_error_bad_size)
+                        // 上限（128KiB+RTC 尾 16B）を超えるファイルは異常として同じエラーに落とす
+                        file.length() > (Sav3Parser.FILE_SIZE + 16).toLong() ->
+                            getString(R.string.poke_viewer_error_bad_size)
                         else -> {
-                            val bytes = runCatching { file.readBytes() }.getOrNull()
+                            val bytes = readSaveCapped(file, Sav3Parser.FILE_SIZE + 16)
                             val result = bytes?.let { runCatching { Sav3Parser.parse(it) }.getOrNull() }
                             when (result) {
                                 is Sav3Result.Success -> {
@@ -131,6 +134,28 @@ class PokeSaveViewerActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * .sav を上限つきで読む（上限を超えたら null）。
+     * 全量をメモリへ載せる readBytes() と違い、読みながら数えるため、
+     * 確認後にファイルが大きくなっていても上限を超えた分は読まない。
+     */
+    private fun readSaveCapped(file: java.io.File, cap: Int): ByteArray? = runCatching {
+        file.inputStream().use { input ->
+            val buf = java.io.ByteArrayOutputStream()
+            val chunk = ByteArray(64 * 1024)
+            var total = 0
+            var tooBig = false
+            while (true) {
+                val n = input.read(chunk)
+                if (n <= 0) break
+                total += n
+                if (total > cap) { tooBig = true; break }
+                buf.write(chunk, 0, n)
+            }
+            if (tooBig) null else buf.toByteArray()
+        }
+    }.getOrNull()
+
     private fun buildScreen(s: Sav3Save, gameTitle: String) {
         container.removeAllViews()
         boxList = null
@@ -146,24 +171,34 @@ class PokeSaveViewerActivity : AppCompatActivity() {
             })
         }
         // ヘッダー: トレーナー名・TID・SID（SID も伏せずに表示する）・セーブの言語
-        root.addView(TextView(this).apply {
-            text = getString(R.string.poke_viewer_trainer, s.trainer.name)
-            textSize = 15f
-            setPadding(0, pad / 2, 0, 0)
-        })
-        root.addView(TextView(this).apply {
-            text = String.format(
-                Locale.US, getString(R.string.poke_viewer_ids), s.trainer.tid, s.trainer.sid,
-            )
-            textSize = 15f
-        })
-        root.addView(TextView(this).apply {
-            text = getString(
-                if (s.trainer.isJapanese) R.string.poke_viewer_lang_jp
-                else R.string.poke_viewer_lang_overseas
-            )
-            textSize = 13f
-        })
+        // トレーナー情報のあるセクション0のチェックサムが合わない場合は、
+        // 個体側（monText の checksumValid）と同じく値を出さず確認できない旨だけを出す
+        if (!s.trainerChecksumOk) {
+            root.addView(TextView(this).apply {
+                text = getString(R.string.poke_viewer_unverified)
+                textSize = 15f
+                setPadding(0, pad / 2, 0, 0)
+            })
+        } else {
+            root.addView(TextView(this).apply {
+                text = getString(R.string.poke_viewer_trainer, s.trainer.name)
+                textSize = 15f
+                setPadding(0, pad / 2, 0, 0)
+            })
+            root.addView(TextView(this).apply {
+                text = String.format(
+                    Locale.US, getString(R.string.poke_viewer_ids), s.trainer.tid, s.trainer.sid,
+                )
+                textSize = 15f
+            })
+            root.addView(TextView(this).apply {
+                text = getString(
+                    if (s.trainer.isJapanese) R.string.poke_viewer_lang_jp
+                    else R.string.poke_viewer_lang_overseas
+                )
+                textSize = 13f
+            })
+        }
 
         // 手持ち
         root.addView(sectionHeader(getString(R.string.poke_viewer_party)))

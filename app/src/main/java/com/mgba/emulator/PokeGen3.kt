@@ -122,6 +122,14 @@ data class Gen3Pokemon(
     val partyStatus: Long? = null,
     val currentHp: Int? = null,
     val stats: List<Int>? = null, // 最大HP, 攻撃, 防御, 素早さ, 特攻, 特防
+    /**
+     * セーブ由来の個体について、その記録が属するセクションのチェックサムが
+     * 合っていたかどうか。愛称（記録 0x08）と手持ちレベル（0x54）は記録
+     * チェックサム（復号48B のみ対象）の外にあるため、表示側はこの値も
+     * 門番にする。セーブパーサだけが実値を入れ、セクションという概念の
+     * 無いライブ RAM 由来の個体は既定の true（従来どおり門番なし）。
+     */
+    val sectionChecksumOk: Boolean = true,
 ) {
     val tid: Int get() = otId and 0xFFFF
     val sid: Int get() = (otId ushr 16) and 0xFFFF
@@ -247,7 +255,14 @@ data class Sav3Save(
     val boxes: List<List<Gen3Pokemon>>, // 14箱 × 30匹（空きは speciesInternal == 0）
     val currentBox: Int,
     val sectionChecksumOk: Map<Int, Boolean>,
-)
+) {
+    /**
+     * トレーナー情報（名前・TID・SID・言語）はセクション0にだけ入っているため、
+     * そのセクションのチェックサムが合うときだけ本物として扱える。
+     * 個体側の checksumValid と同じ歯止めを ID 側にも効かせるための判定。
+     */
+    val trainerChecksumOk: Boolean get() = sectionChecksumOk[0] == true
+}
 
 sealed class Sav3Result {
     data class Success(val save: Sav3Save) : Sav3Result()
@@ -299,6 +314,21 @@ object Sav3Parser {
             }
         }
         return if (map.size == 14) map else null
+    }
+
+    /**
+     * 連結済みブロック内の [start] から [length] バイトの範囲が属する
+     * セクション（[firstSection] を先頭とする、1セクション = [SECTOR_DATA_SIZE]
+     * バイトの並び）すべてのチェックサムが合っているか。記録がセクション
+     * 境界をまたぐ場合は、またぐ両方のセクションが合うことを要求する。
+     */
+    private fun rangeSectionsOk(
+        slotMap: Map<Int, Sector>, firstSection: Int, start: Int, length: Int,
+    ): Boolean {
+        if (length <= 0) return true
+        val first = start / SECTOR_DATA_SIZE
+        val last = (start + length - 1) / SECTOR_DATA_SIZE
+        return (first..last).all { slotMap.getValue(firstSection + it).checksumOk }
     }
 
     private fun concat(slotMap: Map<Int, Sector>, ids: IntRange, lastSize: Int? = null): ByteArray {
@@ -368,7 +398,13 @@ object Sav3Parser {
         }
         val partyCount = PokeBytes.u32le(block1, countOff).toInt().coerceIn(0, 6)
         val party = (0 until partyCount).map { i ->
-            Gen3PokemonCodec.decode(block1, listOff + i * Gen3PokemonCodec.PARTY_SIZE, partyFormat = true)
+            val offset = listOff + i * Gen3PokemonCodec.PARTY_SIZE
+            Gen3PokemonCodec.decode(block1, offset, partyFormat = true)
+                .copy(
+                    sectionChecksumOk = rangeSectionsOk(
+                        slotMap, 1, offset, Gen3PokemonCodec.PARTY_SIZE,
+                    ),
+                )
         }
 
         val storage = concat(slotMap, 5..13, lastSize = SECTION_SIZES[13])
@@ -376,7 +412,13 @@ object Sav3Parser {
         val boxes = (0 until 14).map { box ->
             (0 until 30).map { slot ->
                 val idx = box * 30 + slot
-                Gen3PokemonCodec.decode(storage, 4 + idx * Gen3PokemonCodec.BOX_SIZE)
+                val offset = 4 + idx * Gen3PokemonCodec.BOX_SIZE
+                Gen3PokemonCodec.decode(storage, offset)
+                    .copy(
+                        sectionChecksumOk = rangeSectionsOk(
+                            slotMap, 5, offset, Gen3PokemonCodec.BOX_SIZE,
+                        ),
+                    )
             }
         }
         return Sav3Result.Success(

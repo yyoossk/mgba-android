@@ -135,7 +135,7 @@ class DupesActivity : AppCompatActivity() {
     private fun loadCache(): HashMap<String, String> {
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val map = HashMap<String, String>()
-        val raw = prefs.getString(KEY_HASHES, "") ?: ""
+        val raw = runCatching { prefs.getString(KEY_HASHES, "") }.getOrNull() ?: ""
         for (line in raw.lines()) {
             val p = line.split('\t', limit = 4)
             if (p.size == 4) map[p[3]] = p[0] + '\t' + p[1] + '\t' + p[2]

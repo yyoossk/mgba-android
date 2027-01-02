@@ -54,22 +54,72 @@ object FolderSave {
         return if (localModified > remoteModified + 2000L) LaunchAction.FLUSH else LaunchAction.ADOPT
     }
 
-    /** 通常ファイルへの検証付き書き込み（一時ファイルに書いて読み戻し、そろってから入れ替える） */
+    /**
+     * 通常ファイルへの検証付き書き込み（一時ファイルに書いて読み戻し、そろってから入れ替える）。
+     * 入れ替えができないときは、対象を消さず控えの名前（対象名＋接尾辞＋".bak"）へ
+     * 退けてから入れ直す。直接書きは対象の名前が空いたところへだけ行い、
+     * 失敗したら中途半端な対象は消して控えを元の名前へ戻すので、失敗・強制終了で
+     * 中途半端なファイルが本物のセーブとして残らない。
+     */
     fun writeVerifiedFile(target: File, data: ByteArray, tmpSuffix: String = ".mgbatmp"): Boolean {
         val tmp = File(target.parentFile, target.name + tmpSuffix)
+        val bak = File(target.parentFile, target.name + tmpSuffix + ".bak")
+        // 前回の入れ替えが途中で止まっていたときの後始末
+        if (bak.exists()) {
+            when {
+                !target.exists() -> {
+                    // 対象が無い：そろった一時があればそれを入れ、無ければ控え（元の実物）を戻す
+                    if (runCatching { tmp.renameTo(target) }.getOrDefault(false)) bak.delete()
+                    else runCatching { bak.renameTo(target) }
+                }
+                tmp.exists() -> {
+                    // 対象・一時・控えが揃っている＝直接書きの途中で止まった疑い。
+                    // 対象は中途半端かもしれないので消し、そろった一時を入れる。
+                    // 入れられなければ控え（元の実物）を戻す
+                    target.delete()
+                    if (runCatching { tmp.renameTo(target) }.getOrDefault(false)) bak.delete()
+                    else runCatching { bak.renameTo(target) }
+                }
+                else -> bak.delete() // 入れ替え完了後の消し残し
+            }
+        }
         val wrote = runCatching {
             tmp.outputStream().use { it.write(data) }
             tmp.readBytes().contentEquals(data)
         }.getOrDefault(false)
-        if (wrote) {
-            if (runCatching { tmp.renameTo(target) }.getOrDefault(false)) return true
+        if (!wrote) {
+            // 一時ファイルへそろえて書けないときは、対象へは触らない
+            tmp.delete()
+            return false
         }
-        tmp.delete()
-        // 入れ替えができないときは直接書く（書いたあと読み戻して確かめる）
-        return runCatching {
+        if (runCatching { tmp.renameTo(target) }.getOrDefault(false)) return true
+        // 入れ替えができない：対象を消さず、控えの名前へ退けてから入れ直す
+        if (target.exists()) {
+            bak.delete()
+            if (!runCatching { target.renameTo(bak) }.getOrDefault(false)) {
+                // 退避もできない：対象はそのまま残し、予備（tmp）は回復用に残す
+                return false
+            }
+        }
+        if (runCatching { tmp.renameTo(target) }.getOrDefault(false)) {
+            bak.delete()
+            return true
+        }
+        // それでも入れ替えできない：対象の名前が空いているところへ直接書き、
+        // 書いたあと読み戻して確かめる（対象の実物は控えの名前で残っている）
+        val direct = runCatching {
             target.outputStream().use { it.write(data) }
             target.readBytes().contentEquals(data)
         }.getOrDefault(false)
+        if (direct) {
+            tmp.delete()
+            bak.delete()
+            return true
+        }
+        // 直接書きも失敗：中途半端な対象は消し、控え（元の実物）を元の名前へ戻す
+        target.delete()
+        if (bak.exists()) runCatching { bak.renameTo(target) }
+        return false
     }
 
     private fun baseName(romName: String) = romName.substringBeforeLast('.')
@@ -202,9 +252,13 @@ object FolderSave {
             when (launchAction(localBytes, remoteBytes, local.lastModified(), remote?.lastModified() ?: 0L)) {
                 LaunchAction.ADOPT -> {
                     remote ?: return false
+                    val bytes = remoteBytes ?: return false
                     store.backupSave(entry.name) // 読み込む前に、今の写しを自動バックアップへ残す
                     local.parentFile?.mkdirs()
-                    remote.copyTo(local, overwrite = true)
+                    // 直接の上書き（切り捨ててから書く）はしない：検証付き書き込みで
+                    // 入れ替える。失敗したら本体の写しは元のまま残るので、取り込んだ
+                    // 扱い（時刻・合意記録の更新）には進まない
+                    if (!writeVerifiedFile(local, bytes)) return false
                     // 取り込んだ版を「いまの端末の版」として時刻と合意記録へ反映する。
                     // その場所の時刻のままにすると、他の同期が古い版へ差し戻す
                     val now = System.currentTimeMillis()
@@ -264,7 +318,10 @@ object FolderSave {
                     val bytes = remoteBytes ?: return false
                     store.backupSave(entry.name)
                     local.parentFile?.mkdirs()
-                    local.writeBytes(bytes)
+                    // 直接の上書き（切り捨ててから書く）はしない：検証付き書き込みで
+                    // 入れ替える。失敗したら本体の写しは元のまま残るので、取り込んだ
+                    // 扱い（時刻・合意記録の更新）には進まない（file:// 側と同じ）
+                    if (!writeVerifiedFile(local, bytes)) return false
                     // 取り込んだ版を「いまの端末の版」として時刻と合意記録へ反映する
                     val now = System.currentTimeMillis()
                     local.setLastModified(now)
@@ -510,7 +567,7 @@ object FolderSave {
     /**
      * そのゲームの実際のセーブの在りかを返す。セーブがどこにも無ければ null。
      * フォルダ運用のゲームでは、その場所のセーブファイル（起動時の突き合わせと同じ選び方＝
-     * .sav / .srm のうち中身のある新しいほう）が実物。その場所にまだファイルが無いときは、
+     * .sav / .srm のうち実データのあるほうを優先し、同種の中では新しいほう）が実物。その場所にまだファイルが無いときは、
      * 本体の写し（files/saves）が今の実物なのでそちらを返す。
      */
     fun saveSpot(context: Context, store: RomStore, entry: RomStore.RomEntry): SaveSpot? {
@@ -523,7 +580,12 @@ object FolderSave {
             val parent = File(uri.path ?: return internalSpot()).parentFile ?: return internalSpot()
             val sav = File(parent, "$base.sav")
             val srm = File(parent, "$base.srm")
-            val remote = listOf(sav, srm).filter { it.isFile && it.length() > 0 }.maxByOrNull { it.lastModified() }
+            // 起動時の突き合わせと同じ選び方（実データ優先、同種の中では新しいほう）
+            val cands = ArrayList<Pair<File, ByteArray>>()
+            for (f in listOf(sav, srm).filter { it.isFile && it.length() > 0 }) {
+                runCatching { f.readBytes() }.getOrNull()?.let { cands += f to it }
+            }
+            val remote = pickRealFirst(cands) { it.lastModified() }?.first
             if (remote != null) {
                 return SaveSpot(remote.name, null, folderDocUri(parent), parent.absolutePath) {
                     runCatching { remote.readBytes() }.getOrNull()
@@ -534,7 +596,14 @@ object FolderSave {
             if (dir != null) {
                 val savDoc = find(dir, "$base.sav")
                 val srmDoc = find(dir, "$base.srm")
-                val remote = listOfNotNull(savDoc, srmDoc).filter { it.length() > 0 }.maxByOrNull { it.lastModified() }
+                // 起動時の突き合わせと同じ選び方（実データ優先、同種の中では新しいほう）
+                val cands = ArrayList<Pair<DocumentFile, ByteArray>>()
+                for (d in listOfNotNull(savDoc, srmDoc).filter { it.length() > 0 }) {
+                    runCatching {
+                        context.contentResolver.openInputStream(d.uri)?.use { s -> s.readBytes() }
+                    }.getOrNull()?.let { cands += d to it }
+                }
+                val remote = pickRealFirst(cands) { it.lastModified() }?.first
                 if (remote != null) {
                     val docUri = remote.uri
                     return SaveSpot(remote.name ?: "$base.sav", null, dir.uri, dir.uri.path) {

@@ -30,7 +30,7 @@ object AutoQuality {
 
     /** 今使う段（端末の段と、重かったときに下げた上限の小さいほう） */
     fun tier(context: Context, global: android.content.SharedPreferences): Int =
-        minOf(deviceTier(context), global.getInt("aqCap", 2))
+        minOf(deviceTier(context), runCatching { global.getInt("aqCap", 2) }.getOrDefault(2))
 
     /** 重かった：次からは 1 段下げる */
     fun lower(global: android.content.SharedPreferences, current: Int) {

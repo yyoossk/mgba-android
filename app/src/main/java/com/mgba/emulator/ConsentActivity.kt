@@ -22,7 +22,7 @@ object ConsentStore {
     private const val KEY_ACCEPTED = "accepted"
 
     fun isAccepted(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ACCEPTED, false)
+        runCatching { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ACCEPTED, false) }.getOrDefault(false)
 
     fun setAccepted(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

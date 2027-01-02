@@ -177,11 +177,17 @@ object PokeShinyCalc {
      * 進数 0 は「今の状態から生成すると色違い」の意味。
      * [maxAdvance] まで探して見つからなければ null（誤った数は出さない）。
      * 1進数ずつ生成器で確かめる素直な走査で、重いので裏のスレッドで呼ぶこと。
+     * [shouldStop] が true を返したら直ちに走査を打ち切って null を返す
+     * （アンカー張り直し等で古くなった走査を残留・多重化させないため。
+     *   打ち切り時の null は「見つからなかった」と区別できないが、呼び出し側は
+     *   世代不一致で結果を取り込まないため、誤った数は表示されない）。
      */
     fun nextShinyAdvance(seed: Int, tid: Int, sid: Int, target: PokeShinyTarget,
-                         maxAdvance: Long = maxAdvanceFor(target)): Long? {
+                         maxAdvance: Long = maxAdvanceFor(target),
+                         shouldStop: () -> Boolean = { false }): Long? {
         var a = 0L
         while (a <= maxAdvance) {
+            if (shouldStop()) return null
             if (isShinyAt(seed, a, tid, sid, target)) return a
             a++
         }

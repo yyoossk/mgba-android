@@ -101,7 +101,8 @@ object Library {
      * 書き込みで正しい形に戻る
      */
     fun favorites(p: SharedPreferences): Set<String> =
-        runCatching { p.getStringSet("favorites", emptySet()) ?: emptySet() }.getOrDefault(emptySet())
+        runCatching { p.getStringSet("favorites", emptySet()) }.getOrNull()
+            ?.filterIsInstance<String>()?.toSet() ?: emptySet()
 
     fun toggleFavorite(p: SharedPreferences, name: String): Boolean {
         val set = HashSet(favorites(p))
@@ -153,7 +154,8 @@ object Library {
 
     /** 隠したゲーム（ROM 名の集合。お気に入りと同じ読み方で、壊れていても落ちない） */
     fun hidden(p: SharedPreferences): Set<String> =
-        runCatching { p.getStringSet("hidden", emptySet()) ?: emptySet() }.getOrDefault(emptySet())
+        runCatching { p.getStringSet("hidden", emptySet()) }.getOrNull()
+            ?.filterIsInstance<String>()?.toSet() ?: emptySet()
 
     /** 隠す／戻すを指定して書く（お気に入りの setFavorite と同じ流儀） */
     fun setHidden(p: SharedPreferences, name: String, on: Boolean) {
@@ -602,7 +604,8 @@ object Library {
 
     /** そのコレクションに入っているゲーム（ROM 名の集合。お気に入りと同じ読み方で、壊れていても落ちない） */
     fun collectionMembers(p: SharedPreferences, id: String): Set<String> =
-        runCatching { p.getStringSet(membersKey(id), emptySet()) ?: emptySet() }.getOrDefault(emptySet())
+        runCatching { p.getStringSet(membersKey(id), emptySet()) }.getOrNull()
+            ?.filterIsInstance<String>()?.toSet() ?: emptySet()
 
     fun setCollectionMember(p: SharedPreferences, id: String, romName: String, on: Boolean) {
         val set = HashSet(collectionMembers(p, id))
@@ -1117,7 +1120,7 @@ object BoxArt {
      */
     fun resetSlotBoxOnce(context: Context, store: RomStore) {
         val p = context.getSharedPreferences("boxart", Context.MODE_PRIVATE)
-        if (p.getBoolean("slotBoxRemoved2", false)) return
+        if (runCatching { p.getBoolean("slotBoxRemoved2", false) }.getOrDefault(false)) return
         val dir = store.thumbFile("x").parentFile
         dir?.listFiles { f -> f.name.endsWith(".box.png") || f.name.endsWith(".box.none") }?.forEach { f ->
             val key = f.name.removeSuffix(".box.png").removeSuffix(".box.none")

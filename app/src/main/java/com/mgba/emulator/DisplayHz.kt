@@ -18,7 +18,7 @@ object DisplayHz {
 
     /** 測った速さ（測っていなければ null） */
     fun measured(context: Context): Float? {
-        val v = GameConfig.globalPrefs(context).getFloat(key(context), 0f)
+        val v = runCatching { GameConfig.globalPrefs(context).getFloat(key(context), 0f) }.getOrDefault(0f)
         return if (v > 20f) v else null
     }
 

@@ -88,6 +88,16 @@ object CloudSync {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    // OS 復元で届いた型違いの保存値でも落ちない読み（型違い時は既定値。正規データでは通常の getter と同じ）
+    private fun android.content.SharedPreferences.safeString(key: String): String? =
+        runCatching { getString(key, null) }.getOrNull()
+    private fun android.content.SharedPreferences.safeBoolean(key: String, def: Boolean): Boolean =
+        runCatching { getBoolean(key, def) }.getOrDefault(def)
+    private fun android.content.SharedPreferences.safeInt(key: String, def: Int): Int =
+        runCatching { getInt(key, def) }.getOrDefault(def)
+    private fun android.content.SharedPreferences.safeLong(key: String, def: Long): Long =
+        runCatching { getLong(key, def) }.getOrDefault(def)
+
     // ---- アカウント（AuthorizationClient の二段構え。DuoFileManager と同じ） ----
 
     sealed class SignInResult {
@@ -100,10 +110,10 @@ object CloudSync {
 
     /** サインイン中かどうか。接続したアカウント（セッション）は端末側に残す（Duo と同じ） */
     fun isSignedIn(context: Context): Boolean =
-        !prefs(context).getString(KEY_ACCOUNT, null).isNullOrEmpty()
+        !prefs(context).safeString(KEY_ACCOUNT).isNullOrEmpty()
 
     fun accountEmail(context: Context): String? =
-        prefs(context).getString(KEY_ACCOUNT, null)?.takeIf { it.isNotEmpty() }
+        prefs(context).safeString(KEY_ACCOUNT)?.takeIf { it.isNotEmpty() }
 
     // 進行中のサインインの状態（設定画面からだけ使うので、メインの糸の上でだけ触る）
     private var pendingAccount: Account? = null
@@ -337,7 +347,7 @@ object CloudSync {
 
     // ---- 設定と状態 ----
 
-    fun auto(context: Context): Boolean = prefs(context).getBoolean(KEY_AUTO, true)
+    fun auto(context: Context): Boolean = prefs(context).safeBoolean(KEY_AUTO, true)
 
     fun setAuto(context: Context, value: Boolean) = prefs(context).edit().putBoolean(KEY_AUTO, value).apply()
 
@@ -349,18 +359,18 @@ object CloudSync {
 
     /** 自動同期のタイミング（項目9。既定は両方） */
     fun timing(context: Context): SyncMeta.Timing =
-        SyncMeta.Timing.fromPref(prefs(context).getString(KEY_TIMING, null))
+        SyncMeta.Timing.fromPref(prefs(context).safeString(KEY_TIMING))
 
     fun setTiming(context: Context, value: SyncMeta.Timing) =
         prefs(context).edit().putString(KEY_TIMING, value.prefValue).apply()
 
     /** Wi-Fi のときだけ自動同期するか（項目10。既定は切） */
-    fun wifiOnly(context: Context): Boolean = prefs(context).getBoolean(KEY_WIFI_ONLY, false)
+    fun wifiOnly(context: Context): Boolean = prefs(context).safeBoolean(KEY_WIFI_ONLY, false)
 
     fun setWifiOnly(context: Context, value: Boolean) = prefs(context).edit().putBoolean(KEY_WIFI_ONLY, value).apply()
 
     /** 端末で消したファイルを同期先でも消すか（項目12。既定は切＝従来どおり伝えない） */
-    fun propagateDeletes(context: Context): Boolean = prefs(context).getBoolean(KEY_DELETE_PROPAGATE, false)
+    fun propagateDeletes(context: Context): Boolean = prefs(context).safeBoolean(KEY_DELETE_PROPAGATE, false)
 
     fun setPropagateDeletes(context: Context, value: Boolean) = prefs(context).edit().putBoolean(KEY_DELETE_PROPAGATE, value).apply()
 
@@ -369,7 +379,7 @@ object CloudSync {
     private const val KEY_GRACE_DAYS = "graceDays"
 
     /** 消したゲームのデータをドライブ側に残す日数（-1＝ずっと残す。既定） */
-    fun graceDays(context: Context): Int = prefs(context).getInt(KEY_GRACE_DAYS, SyncGrace.FOREVER)
+    fun graceDays(context: Context): Int = prefs(context).safeInt(KEY_GRACE_DAYS, SyncGrace.FOREVER)
 
     fun setGraceDays(context: Context, value: Int) = prefs(context).edit().putInt(KEY_GRACE_DAYS, value).apply()
 
@@ -391,7 +401,7 @@ object CloudSync {
 
     /** 分類の入・切。既定はセーブだけ有効で、他は無効（保存済みの値があればそちらが優先） */
     fun syncCategory(context: Context, folder: String): Boolean =
-        prefs(context).getBoolean(categoryKey(folder), folder == SyncState.FOLDER_SAVES)
+        prefs(context).safeBoolean(categoryKey(folder), folder == SyncState.FOLDER_SAVES)
 
     fun setSyncCategory(context: Context, folder: String, value: Boolean) =
         prefs(context).edit().putBoolean(categoryKey(folder), value).apply()
@@ -401,7 +411,7 @@ object CloudSync {
     private const val KEY_PAUSED = "paused"
 
     /** この端末だけ同期を止めているか。サインインと設定はそのまま残る */
-    fun paused(context: Context): Boolean = prefs(context).getBoolean(KEY_PAUSED, false)
+    fun paused(context: Context): Boolean = prefs(context).safeBoolean(KEY_PAUSED, false)
 
     fun setPaused(context: Context, value: Boolean) = prefs(context).edit().putBoolean(KEY_PAUSED, value).apply()
 
@@ -414,23 +424,23 @@ object CloudSync {
 
     /** 競合の扱い（項目35。既定はそのつど選ぶ） */
     fun conflictPolicy(context: Context): SyncMeta.ConflictPolicy =
-        SyncMeta.ConflictPolicy.fromPref(prefs(context).getString(KEY_CONFLICT_POLICY, null))
+        SyncMeta.ConflictPolicy.fromPref(prefs(context).safeString(KEY_CONFLICT_POLICY))
 
     fun setConflictPolicy(context: Context, value: SyncMeta.ConflictPolicy) =
         prefs(context).edit().putString(KEY_CONFLICT_POLICY, value.prefValue).apply()
 
     /** バッテリーが少ないときは自動同期を見送るか（項目36） */
-    fun batteryGuard(context: Context): Boolean = prefs(context).getBoolean(KEY_BATTERY_GUARD, false)
+    fun batteryGuard(context: Context): Boolean = prefs(context).safeBoolean(KEY_BATTERY_GUARD, false)
 
     fun setBatteryGuard(context: Context, value: Boolean) = prefs(context).edit().putBoolean(KEY_BATTERY_GUARD, value).apply()
 
     /** 見送りの境（残量 %。項目36） */
-    fun batteryThreshold(context: Context): Int = prefs(context).getInt(KEY_BATTERY_THRESHOLD, 20)
+    fun batteryThreshold(context: Context): Int = prefs(context).safeInt(KEY_BATTERY_THRESHOLD, 20)
 
     fun setBatteryThreshold(context: Context, value: Int) = prefs(context).edit().putInt(KEY_BATTERY_THRESHOLD, value).apply()
 
     /** 充電中でないときは自動同期を見送るか（項目36） */
-    fun chargingOnly(context: Context): Boolean = prefs(context).getBoolean(KEY_CHARGING_ONLY, false)
+    fun chargingOnly(context: Context): Boolean = prefs(context).safeBoolean(KEY_CHARGING_ONLY, false)
 
     fun setChargingOnly(context: Context, value: Boolean) = prefs(context).edit().putBoolean(KEY_CHARGING_ONLY, value).apply()
 
@@ -451,13 +461,13 @@ object CloudSync {
 
     /** 同期先に残す版の数（項目33。既定は NAS 側の従来の保持数と同じ 10） */
     fun historyKeep(context: Context): Int =
-        prefs(context).getInt(KEY_HISTORY_KEEP, 10).coerceAtLeast(1)
+        prefs(context).safeInt(KEY_HISTORY_KEEP, 10).coerceAtLeast(1)
 
     fun setHistoryKeep(context: Context, value: Int) =
         prefs(context).edit().putInt(KEY_HISTORY_KEEP, value.coerceAtLeast(1)).apply()
 
     /** 最後に検出した時刻のずれ（同期先 − 端末。ミリ秒）。検出していなければ 0 */
-    fun skewMs(context: Context): Long = prefs(context).getLong(KEY_SKEW_MS, 0L)
+    fun skewMs(context: Context): Long = prefs(context).safeLong(KEY_SKEW_MS, 0L)
 
     /** 時刻のずれの判定の境（項目34）。これを超えたら、時刻比べの前提が崩れる大きさとみなす */
     private const val SKEW_THRESHOLD_MS = 5 * 60 * 1000L
@@ -473,20 +483,20 @@ object CloudSync {
         val offset = serverMs - System.currentTimeMillis()
         val p = prefs(context)
         if (kotlin.math.abs(offset) > SKEW_THRESHOLD_MS) {
-            val prev = p.getLong(KEY_SKEW_MS, 0L)
+            val prev = p.safeLong(KEY_SKEW_MS, 0L)
             p.edit().putLong(KEY_SKEW_MS, offset).apply()
             if (prev == 0L || kotlin.math.abs(prev - offset) > SKEW_THRESHOLD_MS) {
                 SyncLog.record(context, SyncState.BACKEND_CLOUD, SyncLog.KIND_SKEW, "", "", false,
                     java.util.concurrent.TimeUnit.MILLISECONDS.toMinutes(offset).toString())
             }
-        } else if (p.getLong(KEY_SKEW_MS, 0L) != 0L) {
+        } else if (p.safeLong(KEY_SKEW_MS, 0L) != 0L) {
             p.edit().remove(KEY_SKEW_MS).apply()
         }
     }
 
-    fun lastSync(context: Context): Long = prefs(context).getLong(KEY_LAST_SYNC, 0L)
+    fun lastSync(context: Context): Long = prefs(context).safeLong(KEY_LAST_SYNC, 0L)
 
-    fun status(context: Context): Int = prefs(context).getInt(KEY_STATUS, STATUS_NONE)
+    fun status(context: Context): Int = prefs(context).safeInt(KEY_STATUS, STATUS_NONE)
 
     private fun setStatus(context: Context, value: Int) = prefs(context).edit().putInt(KEY_STATUS, value).apply()
 
@@ -1097,7 +1107,7 @@ object CloudSync {
         // 判断すると、根拠のない削除・上書きが起きる
         run {
             val key = "folderId_$folderName"
-            val stored = prefs(context).getString(key, null)
+            val stored = prefs(context).safeString(key)
             if (stored != null && stored != folderId) {
                 SyncState.clearFolderRecords(context, SyncState.BACKEND_CLOUD, folderName)
                 SyncMeta.clearProviderFolder(context, SyncMeta.PROVIDER_CLOUD, folderName)
@@ -1555,7 +1565,7 @@ object CloudSync {
         // 分類だけ確認が無く、フォルダが作り直されても旧い記録で判断していた）
         run {
             val key = "folderId_$folderName"
-            val stored = prefs(context).getString(key, null)
+            val stored = prefs(context).safeString(key)
             if (stored != null && stored != folderId) {
                 SyncState.clearFolderRecords(context, SyncState.BACKEND_CLOUD, folderName)
                 SyncMeta.clearProviderFolder(context, SyncMeta.PROVIDER_CLOUD, folderName)
@@ -1928,6 +1938,10 @@ object CloudSync {
                     // 端末固有キーを端末側の値へ戻し、時刻は同期先に合わせ直す
                     // （統合で書き換えると端末側の現在時刻になってしまうため）
                     SyncState.mergeSettingsDownload(target, prevSettingsBytes)
+                    // 型違いの項目は落とす（設定バックアップと同じ歯止め。
+                    // 型違いが shared_prefs に入るとゲーム個別設定画面が
+                    // ClassCastException で落ち続けるため）
+                    QrShare.sanitizeGameSettingsFile(context, target)
                     target.setLastModified(rf.modified)
                 }
                 ok
@@ -2322,7 +2336,10 @@ object CloudSync {
                     val api = DriveApi(app) { token(app, it) }
                     if (api.token() == null) null
                     else api.ensureFolder(folder)?.let { fid ->
+                        // 区切り文字を含む遠隔名は受け先で入れ子のパスになるため、
+                        // 復元の一覧に出さない（本体同期の remoteNameFits と同じ絞り）
                         api.listFiles(fid)?.map { (name, rf) -> HistoryFile(name, rf.modified) }
+                            ?.filter { '/' !in it.name }
                             ?.sortedBy { it.name }
                     }
                 }
@@ -2373,6 +2390,9 @@ object CloudSync {
     }
 
     private fun restoreHistoryInternal(context: Context, folder: String, name: String, versionId: String): Boolean {
+        // 区切り文字を含む遠隔名は、受け先で分類フォルダ外へ出るため戻さない
+        // （本体同期の remoteNameFits と同じ絞り。一覧側の絞りと二重に見る）
+        if ('/' in name) return false
         if (!isSignedIn(context)) return false
         if (CloudAccounts.syncHeld(context)) return false // 切り替え待ち（項目47）
         val api = DriveApi(context) { token(context, it) }
@@ -2407,6 +2427,10 @@ object CloudSync {
                 else { incoming.copyTo(target, overwrite = true); incoming.delete(); true }
             }.getOrDefault(false)
             if (!moved) { incoming.delete(); return@withLocalLock false }
+            // 設定の復元でも型違いの項目は落とす（download と同じ歯止め）
+            if (folder == SyncState.FOLDER_SETTINGS && name.startsWith("game_") && name.endsWith(".xml")) {
+                QrShare.sanitizeGameSettingsFile(context, target)
+            }
             target.setLastModified(maxOf(System.currentTimeMillis(), rf.modified + TOLERANCE_MS + 1000L))
             SyncState.removeConflict(context, SyncState.BACKEND_CLOUD, folder, name)
             true
@@ -2454,6 +2478,9 @@ object CloudSync {
             if (!dir.exists()) dir.mkdirs()
             for ((name, rf) in remote) {
                 if (!syncable(name)) continue
+                // 区切り文字を含む遠隔名は、受け先で分類フォルダ外へ出るため受けない
+                // （本体同期の remoteNameFits と同じ絞り。手動下げ・版復元と同じ歯止め）
+                if ('/' in name) continue
                 if (folder == SyncState.FOLDER_SETTINGS && !(name.startsWith("game_") && name.endsWith(".xml"))) continue
                 if (SyncState.isExcludedFile(context, SyncState.BACKEND_CLOUD, folder, name)) continue
                 // 時刻が解釈できない版は、合意時刻へ -1 が残らないよう受けない（F-005）
@@ -2756,7 +2783,10 @@ object CloudSync {
                 }
             } else {
                 for ((name, rf) in remote) {
-                    if (!syncable(name) || !SyncState.belongsToGame(folder, name, ex)) continue
+                    // 区切り文字を含む遠隔名は、受け先で分類フォルダ外へ出るため下げない
+                    // （本体同期の remoteNameFits と同じ絞り。belongsToGame は
+                    // セーブ・ステートの接尾辞に区切りを許すため、ここで別に見る）
+                    if (!syncable(name) || '/' in name || !SyncState.belongsToGame(folder, name, ex)) continue
                     if (rf.modified < 0L) continue
                     // 上書き保護（項目22）が付いたファイルは、手動の下げでも上書きしない
                     if (SyncExtra.isProtectedFile(context, folder, name)) continue
@@ -2957,7 +2987,7 @@ object CloudSync {
             // 原因を残す（記録ファイルは 1 日に 1 回まで。自動同期のたびに増やさない）
             Log.e("mGBA", "Google のトークンを取れませんでした: ${e.message}", e)
             val p = prefs(context)
-            if (System.currentTimeMillis() - p.getLong(KEY_LAST_AUTH_LOG, 0L) > 24 * 60 * 60 * 1000L) {
+            if (System.currentTimeMillis() - p.safeLong(KEY_LAST_AUTH_LOG, 0L) > 24 * 60 * 60 * 1000L) {
                 p.edit().putLong(KEY_LAST_AUTH_LOG, System.currentTimeMillis()).apply()
                 val apiEx = e as? ApiException ?: e.cause as? ApiException
                 val msg = "Google のトークンを取れませんでした\n" + (e.message ?: e.javaClass.simpleName) +
@@ -3223,7 +3253,7 @@ object CloudSync {
         private fun uploadResumable(folderId: String, existingId: String?, file: File, fresh: Boolean): Pair<Boolean, String?>? {
             val total = file.length()
             val key = "up|" + file.name + "|" + total + "|" + file.lastModified()
-            var session: String? = if (fresh) null else resumePrefs.getString(key, null)
+            var session: String? = if (fresh) null else runCatching { resumePrefs.getString(key, null) }.getOrNull()
             var offset = 0L
             if (session != null) {
                 when (val st = resumableStatus(session, total)) {
@@ -3406,7 +3436,7 @@ object CloudSync {
             val key = "dl|" + out.absolutePath
             val want = "$expectedSize|$expectedModified"
             var from = 0L
-            if (expectedSize > 0L && out.exists() && resumePrefs.getString(key, null) == want) {
+            if (expectedSize > 0L && out.exists() && runCatching { resumePrefs.getString(key, null) }.getOrNull() == want) {
                 val len = out.length()
                 if (len in 1 until expectedSize) from = len
                 else if (len == expectedSize) return true // 受け切り済み

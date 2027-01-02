@@ -232,7 +232,7 @@ object RecentRooms {
 
     /** 履歴と記録時刻（ミリ秒）の組（新しい順）。一覧で「いつ」を出すために時刻も一緒に返す */
     fun entries(context: Context): List<Pair<NetPlan, Long>> {
-        val raw = prefs(context).getString(KEY, null) ?: return emptyList()
+        val raw = runCatching { prefs(context).getString(KEY, null) }.getOrNull() ?: return emptyList()
         return runCatching {
             val arr = JSONArray(raw)
             (0 until arr.length()).map { i ->
@@ -507,12 +507,12 @@ object NetDialog {
         )
         val methodGroup = RadioGroup(activity)
         methods.forEach { (id, res) -> methodGroup.addView(RadioButton(activity).apply { this.id = 1000 + id; setText(res) }) }
-        methodGroup.check(1000 + prefs.getInt("method", NetMethod.AUTO))
+        methodGroup.check(1000 + runCatching { prefs.getInt("method", NetMethod.AUTO) }.getOrDefault(NetMethod.AUTO))
 
         val roleGroup = RadioGroup(activity).apply { orientation = RadioGroup.HORIZONTAL }
         roleGroup.addView(RadioButton(activity).apply { id = 2000; setText(R.string.net_role_host) }, RadioGroup.LayoutParams(0, RadioGroup.LayoutParams.WRAP_CONTENT, 1f)) // 幅を等分（長い言語は折り返す）
         roleGroup.addView(RadioButton(activity).apply { id = 2001; setText(R.string.net_role_join) }, RadioGroup.LayoutParams(0, RadioGroup.LayoutParams.WRAP_CONTENT, 1f))
-        roleGroup.check(2000 + prefs.getInt("role", 0))
+        roleGroup.check(2000 + runCatching { prefs.getInt("role", 0) }.getOrDefault(0))
 
         val hostLabel = label(R.string.net_host_label)
         val host = EditText(activity).apply {
@@ -522,25 +522,25 @@ object NetDialog {
         val portLabel = label(R.string.net_port_label)
         val port = EditText(activity).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
-            setText(prefs.getInt("port", NetPlan.DEFAULT_PORT).toString())
+            setText(runCatching { prefs.getInt("port", NetPlan.DEFAULT_PORT) }.getOrDefault(NetPlan.DEFAULT_PORT).toString())
         }
         val roomLabel = label(R.string.net_room_label)
         val room = EditText(activity).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
             hint = "1234"
-            setText(prefs.getLong("room", 0).takeIf { it > 0 }?.toString() ?: "")
+            setText(runCatching { prefs.getLong("room", 0) }.getOrDefault(0).takeIf { it > 0 }?.toString() ?: "")
         }
         val spec = CheckBox(activity).apply {
             setText(R.string.net_speculate)
-            isChecked = prefs.getBoolean("speculate", true)
+            isChecked = runCatching { prefs.getBoolean("speculate", true) }.getOrDefault(true)
         }
         val mspec = CheckBox(activity).apply {
             setText(R.string.net_multi_speculate)
-            isChecked = prefs.getBoolean("multiSpec", false)
+            isChecked = runCatching { prefs.getBoolean("multiSpec", false) }.getOrDefault(false)
         }
         // ロールバック：入力の遅れ・ボタンの分け方
         val delayLabel = label(R.string.rb_delay_label)
-        val delay = android.widget.SeekBar(activity).apply { max = 4; progress = prefs.getInt("rbDelay", 1) }
+        val delay = android.widget.SeekBar(activity).apply { max = 4; progress = runCatching { prefs.getInt("rbDelay", 1) }.getOrDefault(1) }
         delayLabel.text = activity.getString(R.string.rb_delay_value, delay.progress)
         delay.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: android.widget.SeekBar, p: Int, fromUser: Boolean) { delayLabel.text = activity.getString(R.string.rb_delay_value, p) }
@@ -552,26 +552,26 @@ object NetDialog {
         listOf(R.string.rb_share_all, R.string.rb_share_split, R.string.rb_share_watch).forEachIndexed { i, res ->
             shareGroup.addView(RadioButton(activity).apply { id = 3000 + i; setText(res) })
         }
-        shareGroup.check(3000 + prefs.getInt("rbShare", 0))
+        shareGroup.check(3000 + runCatching { prefs.getInt("rbShare", 0) }.getOrDefault(0))
         val playersLabel = label(R.string.rb_players_label)
         val playersGroup = RadioGroup(activity).apply { orientation = RadioGroup.HORIZONTAL }
         (2..4).forEach { n -> playersGroup.addView(RadioButton(activity).apply { id = 4000 + n; text = activity.getString(R.string.rb_players_n, n) }, RadioGroup.LayoutParams(0, RadioGroup.LayoutParams.WRAP_CONTENT, 1f)) }
-        playersGroup.check(4000 + prefs.getInt("rbPlayers", 2).coerceIn(2, 4))
+        playersGroup.check(4000 + runCatching { prefs.getInt("rbPlayers", 2) }.getOrDefault(2).coerceIn(2, 4))
         val spectate = CheckBox(activity).apply {
             setText(R.string.rb_spectate)
-            isChecked = prefs.getBoolean("rbSpectate", false)
+            isChecked = runCatching { prefs.getBoolean("rbSpectate", false) }.getOrDefault(false)
         }
         val rbLink = CheckBox(activity).apply {
             setText(R.string.rb_link)
-            isChecked = prefs.getBoolean("rbLink", false)
+            isChecked = runCatching { prefs.getBoolean("rbLink", false) }.getOrDefault(false)
         }
         val rbDelayAuto = CheckBox(activity).apply {
             setText(R.string.rb_delay_auto)
-            isChecked = prefs.getBoolean("rbDelayAuto", true)
+            isChecked = runCatching { prefs.getBoolean("rbDelayAuto", true) }.getOrDefault(true)
         }
         val ipv6 = CheckBox(activity).apply {
             setText(R.string.net_ipv6)
-            isChecked = prefs.getBoolean("ipv6", false)
+            isChecked = runCatching { prefs.getBoolean("ipv6", false) }.getOrDefault(false)
         }
         val help = TextView(activity).apply { setPadding(0, pad / 2, 0, 0) }
         // QR コード：部屋を作る側は出す、入る側は読み取る
@@ -595,7 +595,7 @@ object NetDialog {
             val relay = NetMethod.needsRelay(m)
             val ip = NetMethod.needsIp(m) && r == 1
             hostLabel.setText(if (relay) R.string.net_relay_label else R.string.net_host_label)
-            if (lastRelay != relay) host.setText(prefs.getString(if (relay) "relayHost" else "lastHost", ""))
+            if (lastRelay != relay) host.setText(runCatching { prefs.getString(if (relay) "relayHost" else "lastHost", "") }.getOrNull() ?: "")
             lastRelay = relay
             listOf(hostLabel, host).forEach { it.visibility = if (relay || ip) View.VISIBLE else View.GONE }
             listOf(portLabel, port).forEach { it.visibility = if (NetMethod.needsIp(m) || relay) View.VISIBLE else View.GONE }

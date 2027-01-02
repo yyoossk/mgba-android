@@ -59,16 +59,22 @@ object CloudAccounts {
 
     private fun cloudPrefs(context: Context) = context.getSharedPreferences(PREFS_CLOUD, Context.MODE_PRIVATE)
 
+    // OS 復元で届いた型違いの保存値でも落ちない読み（型違い時は既定値。正規データでは通常の getter と同じ）
+    private fun android.content.SharedPreferences.safeString(key: String): String? =
+        runCatching { getString(key, null) }.getOrNull()
+    private fun android.content.SharedPreferences.safeBoolean(key: String, def: Boolean): Boolean =
+        runCatching { getBoolean(key, def) }.getOrDefault(def)
+
     /** 同期の記録の持ち主（アカウント）。まだ決まっていなければ null */
     fun owner(context: Context): String? =
-        cloudPrefs(context).getString(KEY_OWNER, null)?.takeIf { it.isNotEmpty() }
+        cloudPrefs(context).safeString(KEY_OWNER)?.takeIf { it.isNotEmpty() }
 
     /**
      * 切り替え待ちの前の持ち主。null でなければ、アカウントが変わっていて
      * 利用者の確認まではクラウド同期を止める状態。
      */
     fun pendingFrom(context: Context): String? =
-        cloudPrefs(context).getString(KEY_PENDING_FROM, null)?.takeIf { it.isNotEmpty() }
+        cloudPrefs(context).safeString(KEY_PENDING_FROM)?.takeIf { it.isNotEmpty() }
 
     /**
      * サインインが済んだときに CloudSync から呼ぶ。[email] は接続したアカウント。
@@ -107,7 +113,7 @@ object CloudAccounts {
 
     /** アカウントが確定していない（保留中）かどうか */
     fun unresolved(context: Context): Boolean =
-        cloudPrefs(context).getBoolean(KEY_UNRESOLVED, false)
+        cloudPrefs(context).safeBoolean(KEY_UNRESOLVED, false)
 
     /**
      * クラウド同期を止めるべき状態か。切り替え待ちと、アカウント未確定の
@@ -152,7 +158,7 @@ object CloudAccounts {
     /** 記録の入れ替え。前の持ち主の記録をしまい、今のアカウントの記録を取り出す */
     private fun swap(context: Context) {
         val from = pendingFrom(context) ?: return
-        val to = cloudPrefs(context).getString(KEY_ACCOUNT, null)?.takeIf { it.isNotEmpty() }
+        val to = cloudPrefs(context).safeString(KEY_ACCOUNT)?.takeIf { it.isNotEmpty() }
         if (to == null) {
             // サインアウト中の承認：入れ替える先が無いので、記録は今の持ち主の
             // ままにして待ちだけを解く（F-211）
@@ -167,7 +173,7 @@ object CloudAccounts {
         // という証拠（初回判定の引き継ぎに使う）
         val hadArchive = STATE_KEYS.any {
             context.getSharedPreferences(PREFS_STATE, Context.MODE_PRIVATE)
-                .getString(archivePrefix(to) + it, null) != null
+                .safeString(archivePrefix(to) + it) != null
         }
         archive(context, from)
         restore(context, to)
@@ -196,7 +202,7 @@ object CloudAccounts {
         val st = context.getSharedPreferences(PREFS_STATE, Context.MODE_PRIVATE)
         val se = st.edit()
         for (k in STATE_KEYS) {
-            val v = st.getString(k, null)
+            val v = st.safeString(k)
             if (v != null) se.putString(prefix + k, v) else se.remove(prefix + k)
         }
         se.apply()
@@ -209,7 +215,7 @@ object CloudAccounts {
         }
         me.apply()
         val xt = context.getSharedPreferences(PREFS_EXTRA, Context.MODE_PRIVATE)
-        val xv = xt.getString(EXTRA_SHOTS, null)
+        val xv = xt.safeString(EXTRA_SHOTS)
         val xe = xt.edit()
         if (xv != null) xe.putString(prefix + EXTRA_SHOTS, xv) else xe.remove(prefix + EXTRA_SHOTS)
         xe.apply()
@@ -221,7 +227,7 @@ object CloudAccounts {
         val st = context.getSharedPreferences(PREFS_STATE, Context.MODE_PRIVATE)
         val se = st.edit()
         for (k in STATE_KEYS) {
-            val v = st.getString(prefix + k, null)
+            val v = st.safeString(prefix + k)
             if (v != null) se.putString(k, v) else se.remove(k)
         }
         se.apply()
@@ -234,7 +240,7 @@ object CloudAccounts {
         }
         me.apply()
         val xt = context.getSharedPreferences(PREFS_EXTRA, Context.MODE_PRIVATE)
-        val xv = xt.getString(prefix + EXTRA_SHOTS, null)
+        val xv = xt.safeString(prefix + EXTRA_SHOTS)
         val xe = xt.edit()
         if (xv != null) xe.putString(EXTRA_SHOTS, xv) else xe.remove(EXTRA_SHOTS)
         xe.apply()

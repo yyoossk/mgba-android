@@ -60,7 +60,7 @@ class PokeTimerActivity : AppCompatActivity() {
     private val prefs by lazy { getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
     private fun correction(stageIdx: Int): Long =
-        prefs.getLong(if (stageIdx == 0) KEY_CORR1 else KEY_CORR2, 0L)
+        runCatching { prefs.getLong(if (stageIdx == 0) KEY_CORR1 else KEY_CORR2, 0L) }.getOrDefault(0L)
 
     private fun signed(v: Long): String = if (v > 0) "+$v" else v.toString()
     private fun signedMs(ms: Double): String {
@@ -98,17 +98,17 @@ class PokeTimerActivity : AppCompatActivity() {
 
         val twoStageCheck = CheckBox(ctx).apply {
             setText(R.string.poke_timer_two_stage)
-            isChecked = prefs.getBoolean(KEY_TWO_STAGE, false)
+            isChecked = runCatching { prefs.getBoolean(KEY_TWO_STAGE, false) }.getOrDefault(false)
         }
         val preCueCheck = CheckBox(ctx).apply {
             setText(R.string.poke_timer_pre_cue)
-            isChecked = prefs.getBoolean(KEY_PRE_CUE, true)
+            isChecked = runCatching { prefs.getBoolean(KEY_PRE_CUE, true) }.getOrDefault(true)
         }
 
         fun targetInput(key: String): EditText = EditText(ctx).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
             setHint(R.string.poke_timer_target_hint)
-            val saved = prefs.getLong(key, 0L)
+            val saved = runCatching { prefs.getLong(key, 0L) }.getOrDefault(0L)
             if (saved > 0L) setText(saved.toString())
         }
         val target1 = targetInput(KEY_TARGET1)

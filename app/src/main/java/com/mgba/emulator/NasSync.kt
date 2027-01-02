@@ -1,6 +1,7 @@
 package com.mgba.emulator
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -72,14 +73,24 @@ object NasSync {
     data class TestResult(val ok: Boolean, val kind: FailureKind?, val ntStatus: Int?)
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    // OS 復元で届いた型違いの保存値でも落ちない読み（型違い時は既定値。正規データでは通常の getter と同じ）
+    private fun android.content.SharedPreferences.safeString(key: String): String? =
+        runCatching { getString(key, null) }.getOrNull()
+    private fun android.content.SharedPreferences.safeBoolean(key: String, def: Boolean): Boolean =
+        runCatching { getBoolean(key, def) }.getOrDefault(def)
+    private fun android.content.SharedPreferences.safeInt(key: String, def: Int): Int =
+        runCatching { getInt(key, def) }.getOrDefault(def)
+    private fun android.content.SharedPreferences.safeLong(key: String, def: Long): Long =
+        runCatching { getLong(key, def) }.getOrDefault(def)
     private fun settings(context: Context) = GameConfig.globalPrefs(context)
 
     // ---- 設定の読み書き ----
 
-    fun server(context: Context): String = settings(context).getString("nasServer", "")?.trim().orEmpty()
+    fun server(context: Context): String = settings(context).safeString("nasServer")?.trim().orEmpty()
 
     fun remotePath(context: Context): String =
-        settings(context).getString("nasPath", "")?.trim()?.replace('\\', '/')?.trim('/').orEmpty()
+        settings(context).safeString("nasPath")?.trim()?.replace('\\', '/')?.trim('/').orEmpty()
 
     /**
      * 同期先の実効パス（項目48）。開発版は設定パスの末尾に階層名を差し込み、
@@ -112,6 +123,14 @@ object NasSync {
     private const val KEY_SERVERS = "servers"
     private const val KEY_LAST_USER = "lastUser"
 
+    // 保存値の型が違うと SharedPreferences の getter は ClassCastException で落ちるので、
+    // サーバー一覧の読みは全てここを通す（KeyMap.readStringSet と同じ考え方）。
+    // 集合そのものの型違いは runCatching で空集合に倒し、要素の型違いは文字列だけに
+    // 絞る（正規の集合＝全要素が文字列なら中身はそのまま）
+    private fun readServers(p: SharedPreferences): Set<String> =
+        runCatching { p.getStringSet(KEY_SERVERS, emptySet()) }.getOrNull()
+            ?.filterIsInstance<String>()?.toSet() ?: emptySet()
+
     /**
      * 覚えたサーバーの一覧（表示順に並べたもの）。
      * 初回だけ、従来のフォーム形式で残っている値を取り込む：接続先だったサーバーを
@@ -123,14 +142,14 @@ object NasSync {
         if (!p.contains(KEY_SERVERS)) {
             val seed = sortedSetOf<String>(String.CASE_INSENSITIVE_ORDER)
             cleanHost(context)?.let { seed += it }
-            val legacyUser = settings(context).getString("nasUser", "")?.trim().orEmpty()
+            val legacyUser = settings(context).safeString("nasUser")?.trim().orEmpty()
             p.edit()
                 .putStringSet(KEY_SERVERS, seed)
                 .apply { if (legacyUser.isNotBlank()) putString(KEY_LAST_USER, legacyUser) }
                 .apply()
             settings(context).edit().remove("nasUser").remove("nasGuest").apply()
         }
-        return p.getStringSet(KEY_SERVERS, emptySet()).orEmpty()
+        return readServers(p)
             .filter { it.isNotBlank() }
             .sortedWith(String.CASE_INSENSITIVE_ORDER)
     }
@@ -138,7 +157,7 @@ object NasSync {
     /** サーバーを名前・アドレスで追加する。規則に合えばきれいなホスト名、駄目なら null */
     fun addServer(context: Context, raw: String): String? {
         val host = runCatching { NasSmb.resolveHost(raw) }.getOrNull() ?: return null
-        val current = prefs(context).getStringSet(KEY_SERVERS, emptySet()).orEmpty().toMutableSet()
+        val current = readServers(prefs(context)).toMutableSet()
         if (current.none { it.equals(host, ignoreCase = true) }) {
             current += host
             prefs(context).edit().putStringSet(KEY_SERVERS, current).apply()
@@ -163,7 +182,7 @@ object NasSync {
         // 接続先でないサーバーの削除では、今の接続先の記録には触らない
         val wasTarget = cleanHost(context)?.equals(host, ignoreCase = true) == true ||
             connectedHost(context)?.equals(host, ignoreCase = true) == true
-        val current = prefs(context).getStringSet(KEY_SERVERS, emptySet()).orEmpty()
+        val current = readServers(prefs(context))
             .filterNot { it.equals(host, ignoreCase = true) }.toSet()
         prefs(context).edit().putStringSet(KEY_SERVERS, current).apply()
         runCatching { NasCredentialStore(context).remove(host) }
@@ -196,7 +215,7 @@ object NasSync {
 
     /** 接続先として記録されたホスト（タップ接続が成功したサーバー）。無ければ null */
     fun connectedHost(context: Context): String? =
-        prefs(context).getString(KEY_CONNECTED_HOST, null)?.trim()?.takeIf { it.isNotBlank() }
+        prefs(context).safeString(KEY_CONNECTED_HOST)?.trim()?.takeIf { it.isNotBlank() }
 
     private fun setConnectedHost(context: Context, host: String?) {
         val e = prefs(context).edit()
@@ -216,7 +235,7 @@ object NasSync {
 
     /** 発見で分かった表示名（接続先が IP アドレスでも名前で出すため）。無ければ null */
     fun displayName(context: Context, host: String): String? =
-        prefs(context).getString(KEY_NAME_PREFIX + host.trim().lowercase(), null)?.trim()?.takeIf { it.isNotBlank() }
+        prefs(context).safeString(KEY_NAME_PREFIX + host.trim().lowercase())?.trim()?.takeIf { it.isNotBlank() }
 
     /** 表示名を覚える。null・空なら忘れる */
     fun setDisplayName(context: Context, host: String, name: String?) {
@@ -236,7 +255,7 @@ object NasSync {
     fun savedUsernameFor(context: Context, host: String): String {
         val saved = runCatching { NasCredentialStore(context).load(host) }.getOrNull()
         if (saved != null && saved.username.isNotBlank()) return saved.username
-        return prefs(context).getString(KEY_LAST_USER, "")?.trim().orEmpty()
+        return prefs(context).safeString(KEY_LAST_USER)?.trim().orEmpty()
     }
 
     // ---- 接続の組み立て ----
@@ -274,7 +293,7 @@ object NasSync {
 
     // ---- 状態 ----
 
-    fun auto(context: Context): Boolean = prefs(context).getBoolean(KEY_AUTO, true)
+    fun auto(context: Context): Boolean = prefs(context).safeBoolean(KEY_AUTO, true)
 
     fun setAuto(context: Context, value: Boolean) = prefs(context).edit().putBoolean(KEY_AUTO, value).apply()
 
@@ -286,18 +305,18 @@ object NasSync {
 
     /** 自動同期のタイミング（項目9。既定は両方） */
     fun timing(context: Context): SyncMeta.Timing =
-        SyncMeta.Timing.fromPref(prefs(context).getString(KEY_TIMING, null))
+        SyncMeta.Timing.fromPref(prefs(context).safeString(KEY_TIMING))
 
     fun setTiming(context: Context, value: SyncMeta.Timing) =
         prefs(context).edit().putString(KEY_TIMING, value.prefValue).apply()
 
     /** Wi-Fi のときだけ自動同期するか（項目10。既定は切） */
-    fun wifiOnly(context: Context): Boolean = prefs(context).getBoolean(KEY_WIFI_ONLY, false)
+    fun wifiOnly(context: Context): Boolean = prefs(context).safeBoolean(KEY_WIFI_ONLY, false)
 
     fun setWifiOnly(context: Context, value: Boolean) = prefs(context).edit().putBoolean(KEY_WIFI_ONLY, value).apply()
 
     /** 端末で消したファイルを NAS 側でも消すか（項目12。既定は切＝従来どおり伝えない） */
-    fun propagateDeletes(context: Context): Boolean = prefs(context).getBoolean(KEY_DELETE_PROPAGATE, false)
+    fun propagateDeletes(context: Context): Boolean = prefs(context).safeBoolean(KEY_DELETE_PROPAGATE, false)
 
     fun setPropagateDeletes(context: Context, value: Boolean) = prefs(context).edit().putBoolean(KEY_DELETE_PROPAGATE, value).apply()
 
@@ -306,7 +325,7 @@ object NasSync {
     private const val KEY_GRACE_DAYS = "graceDays"
 
     /** 消したゲームのデータを NAS 側に残す日数（-1＝ずっと残す。既定） */
-    fun graceDays(context: Context): Int = prefs(context).getInt(KEY_GRACE_DAYS, SyncGrace.FOREVER)
+    fun graceDays(context: Context): Int = prefs(context).safeInt(KEY_GRACE_DAYS, SyncGrace.FOREVER)
 
     fun setGraceDays(context: Context, value: Int) = prefs(context).edit().putInt(KEY_GRACE_DAYS, value).apply()
 
@@ -328,7 +347,7 @@ object NasSync {
 
     /** 分類の入・切。既定はセーブだけ有効で、他は無効（保存済みの値があればそちらが優先） */
     fun syncCategory(context: Context, folder: String): Boolean =
-        prefs(context).getBoolean(categoryKey(folder), folder == SyncState.FOLDER_SAVES)
+        prefs(context).safeBoolean(categoryKey(folder), folder == SyncState.FOLDER_SAVES)
 
     fun setSyncCategory(context: Context, folder: String, value: Boolean) =
         prefs(context).edit().putBoolean(categoryKey(folder), value).apply()
@@ -337,7 +356,7 @@ object NasSync {
 
     private const val KEY_PAUSED = "paused"
 
-    fun paused(context: Context): Boolean = prefs(context).getBoolean(KEY_PAUSED, false)
+    fun paused(context: Context): Boolean = prefs(context).safeBoolean(KEY_PAUSED, false)
 
     fun setPaused(context: Context, value: Boolean) = prefs(context).edit().putBoolean(KEY_PAUSED, value).apply()
 
@@ -350,23 +369,23 @@ object NasSync {
 
     /** 競合の扱い（項目35。既定はそのつど選ぶ） */
     fun conflictPolicy(context: Context): SyncMeta.ConflictPolicy =
-        SyncMeta.ConflictPolicy.fromPref(prefs(context).getString(KEY_CONFLICT_POLICY, null))
+        SyncMeta.ConflictPolicy.fromPref(prefs(context).safeString(KEY_CONFLICT_POLICY))
 
     fun setConflictPolicy(context: Context, value: SyncMeta.ConflictPolicy) =
         prefs(context).edit().putString(KEY_CONFLICT_POLICY, value.prefValue).apply()
 
     /** バッテリーが少ないときは自動同期を見送るか（項目36） */
-    fun batteryGuard(context: Context): Boolean = prefs(context).getBoolean(KEY_BATTERY_GUARD, false)
+    fun batteryGuard(context: Context): Boolean = prefs(context).safeBoolean(KEY_BATTERY_GUARD, false)
 
     fun setBatteryGuard(context: Context, value: Boolean) = prefs(context).edit().putBoolean(KEY_BATTERY_GUARD, value).apply()
 
     /** 見送りの境（残量 %。項目36） */
-    fun batteryThreshold(context: Context): Int = prefs(context).getInt(KEY_BATTERY_THRESHOLD, 20)
+    fun batteryThreshold(context: Context): Int = prefs(context).safeInt(KEY_BATTERY_THRESHOLD, 20)
 
     fun setBatteryThreshold(context: Context, value: Int) = prefs(context).edit().putInt(KEY_BATTERY_THRESHOLD, value).apply()
 
     /** 充電中でないときは自動同期を見送るか（項目36） */
-    fun chargingOnly(context: Context): Boolean = prefs(context).getBoolean(KEY_CHARGING_ONLY, false)
+    fun chargingOnly(context: Context): Boolean = prefs(context).safeBoolean(KEY_CHARGING_ONLY, false)
 
     fun setChargingOnly(context: Context, value: Boolean) = prefs(context).edit().putBoolean(KEY_CHARGING_ONLY, value).apply()
 
@@ -393,13 +412,13 @@ object NasSync {
 
     /** NAS 側に残す版（控え）の数（項目33。既定は従来の固定値と同じ 10） */
     fun historyKeep(context: Context): Int =
-        prefs(context).getInt(KEY_HISTORY_KEEP, 10).coerceAtLeast(1)
+        prefs(context).safeInt(KEY_HISTORY_KEEP, 10).coerceAtLeast(1)
 
     fun setHistoryKeep(context: Context, value: Int) =
         prefs(context).edit().putInt(KEY_HISTORY_KEEP, value.coerceAtLeast(1)).apply()
 
     /** 最後に検出した時刻のずれ（NAS 側 − 端末。ミリ秒）。検出していなければ 0 */
-    fun skewMs(context: Context): Long = prefs(context).getLong(KEY_SKEW_MS, 0L)
+    fun skewMs(context: Context): Long = prefs(context).safeLong(KEY_SKEW_MS, 0L)
 
     /** 時刻のずれの判定の境（項目34。CloudSync と同じ 5 分） */
     private const val SKEW_THRESHOLD_MS = 5 * 60 * 1000L
@@ -413,13 +432,13 @@ object NasSync {
         val offset = serverMs - System.currentTimeMillis()
         val p = prefs(context)
         if (kotlin.math.abs(offset) > SKEW_THRESHOLD_MS) {
-            val prev = p.getLong(KEY_SKEW_MS, 0L)
+            val prev = p.safeLong(KEY_SKEW_MS, 0L)
             p.edit().putLong(KEY_SKEW_MS, offset).apply()
             if (prev == 0L || kotlin.math.abs(prev - offset) > SKEW_THRESHOLD_MS) {
                 SyncLog.record(context, SyncState.BACKEND_NAS, SyncLog.KIND_SKEW, "", "", false,
                     java.util.concurrent.TimeUnit.MILLISECONDS.toMinutes(offset).toString())
             }
-        } else if (p.getLong(KEY_SKEW_MS, 0L) != 0L) {
+        } else if (p.safeLong(KEY_SKEW_MS, 0L) != 0L) {
             p.edit().remove(KEY_SKEW_MS).apply()
         }
     }
@@ -432,7 +451,7 @@ object NasSync {
         return api
     }
 
-    fun lastSync(context: Context): Long = prefs(context).getLong(KEY_LAST_SYNC, 0L)
+    fun lastSync(context: Context): Long = prefs(context).safeLong(KEY_LAST_SYNC, 0L)
 
     /**
      * 同期先の識別子（サーバー＋実効パス）。接続先の指紋（[KEY_BACKEND_FP]）と
@@ -447,9 +466,9 @@ object NasSync {
 
     /** 記録されている接続先の指紋（無ければ null。初回判定の種まきが参照する） */
     fun storedBackendFingerprint(context: Context): String? =
-        prefs(context).getString(KEY_BACKEND_FP, null)
+        prefs(context).safeString(KEY_BACKEND_FP)
 
-    fun status(context: Context): Int = prefs(context).getInt(KEY_STATUS, STATUS_NONE)
+    fun status(context: Context): Int = prefs(context).safeInt(KEY_STATUS, STATUS_NONE)
 
     private fun setStatus(context: Context, value: Int) = prefs(context).edit().putInt(KEY_STATUS, value).apply()
 
@@ -821,7 +840,7 @@ object NasSync {
     private fun checkBackendIdentity(context: Context) {
         val fp = destinationKey(context)
         val p = prefs(context)
-        val old = p.getString(KEY_BACKEND_FP, null)
+        val old = p.safeString(KEY_BACKEND_FP)
         if (old == null) {
             p.edit().putString(KEY_BACKEND_FP, fp).apply()
             return
@@ -2016,6 +2035,8 @@ object NasSync {
                 if (ok && isSettingsXml) {
                     // 端末固有キーを端末側の値へ戻し、時刻は NAS 側に合わせ直す
                     SyncState.mergeSettingsDownload(target, prevSettingsBytes)
+                    // 型違いの項目は落とす（CloudSync と同じ歯止め）
+                    QrShare.sanitizeGameSettingsFile(context, target)
                     target.setLastModified(rf.modified)
                 }
                 ok
@@ -2055,7 +2076,7 @@ object NasSync {
         val key = "dl|$folderName|$name"
         val want = "${rf.size}|${rf.modified}"
         var resumeFrom = 0L
-        if (rf.size > 0 && tmp.exists() && p.getString(key, null) == want) {
+        if (rf.size > 0 && tmp.exists() && p.safeString(key) == want) {
             val len = tmp.length()
             if (len in 1 until rf.size) resumeFrom = len
             else if (len == rf.size) resumeFrom = len // 受け切り済み（下の照合へ進む）
@@ -2910,6 +2931,10 @@ object NasSync {
                     else { incoming.copyTo(target, overwrite = true); incoming.delete(); true }
                 }.getOrDefault(false)
                 if (!moved) { incoming.delete(); return@withLocalLock false }
+                // 設定の復元でも型違いの項目は落とす（download と同じ歯止め）
+                if (folder == SyncState.FOLDER_SETTINGS && name.startsWith("game_") && name.endsWith(".xml")) {
+                    QrShare.sanitizeGameSettingsFile(context, target)
+                }
                 target.setLastModified(maxOf(System.currentTimeMillis(), remoteModified + TOLERANCE_MS + 1000L))
                 true
             }
@@ -3205,7 +3230,7 @@ object NasSync {
                     if (runCatching { it.exists() }.getOrDefault(false)) runCatching { it.length() }.getOrDefault(0L) else 0L
                 }
                 var offset = 0L
-                if (rp != null && rp.getString(key, null) == want && tmpLen in 1..file.length()) {
+                if (rp != null && runCatching { rp.getString(key, null) }.getOrNull() == want && tmpLen in 1..file.length()) {
                     offset = tmpLen // 同じ版の送りかけ：続きから送る
                 } else if (tmpLen > 0L && tmpLen < file.length()) {
                     lastUploadResent = true // 使えない送りかけがあった：最初から送り直す
@@ -3428,7 +3453,7 @@ object NasSync {
             " / " + (e.message ?: e.javaClass.simpleName)
         Log.e("mGBA", msg)
         val p = prefs(context)
-        if (System.currentTimeMillis() - p.getLong(KEY_LAST_FAIL_LOG, 0L) > 24 * 60 * 60 * 1000L) {
+        if (System.currentTimeMillis() - p.safeLong(KEY_LAST_FAIL_LOG, 0L) > 24 * 60 * 60 * 1000L) {
             p.edit().putLong(KEY_LAST_FAIL_LOG, System.currentTimeMillis()).apply()
             runCatching { CrashLog.write(context, "nassync", msg) }
         }

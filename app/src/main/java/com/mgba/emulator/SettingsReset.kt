@@ -1,6 +1,7 @@
 package com.mgba.emulator
 
 import android.content.Context
+import android.content.SharedPreferences
 
 /**
  * 設定を初期設定に戻す・使わなくなった設定を片付ける。
@@ -72,11 +73,18 @@ object SettingsReset {
         // v1.16.5：前のボタン合わせ（自動で出していたもの・入れ替えだけを覚えていたもの）の印。今は使わない
         "padSwapDevice2", "padSwapDeviceName2", "padSwapOn", "padCalibrated2", "padCal3Done", "padCal4Done")
 
+    /**
+     * 片付けフラグの読み。型違いの値が入っていても落ちず、未実施として扱う
+     * （その後の片付けが putBoolean で正しい型へ書き直す）。
+     */
+    private fun flagDone(p: SharedPreferences, key: String): Boolean =
+        runCatching { p.getBoolean(key, false) }.getOrDefault(false)
+
     fun cleanupOnce(context: Context) {
         turboDefaultsOnce(context)
         cleanupAudio2Once(context)
         val p = GameConfig.globalPrefs(context)
-        if (p.getBoolean("cleanup_1_16_5", false)) return
+        if (flagDone(p, "cleanup_1_16_5")) return
         val e = p.edit()
         for (k in REMOVED) e.remove(k)
         e.putBoolean("cleanup_1_16_5", true).apply()
@@ -99,7 +107,7 @@ object SettingsReset {
 
     private fun cleanupAudio2Once(context: Context) {
         val p = GameConfig.globalPrefs(context)
-        if (p.getBoolean("cleanup_audio2", false)) return
+        if (flagDone(p, "cleanup_audio2")) return
         val e = p.edit()
         for (k in REMOVED_AUDIO2) e.remove(k)
         // 出力先ごとに覚えていた値（音の学習・出力先ごとのイコライザー）
@@ -114,7 +122,7 @@ object SettingsReset {
      */
     private fun turboDefaultsOnce(context: Context) {
         val p = GameConfig.globalPrefs(context)
-        if (p.getBoolean("turboDefaults_1_16_9", false)) return
+        if (flagDone(p, "turboDefaults_1_16_9")) return
         val e = p.edit()
         val x = android.view.KeyEvent.KEYCODE_BUTTON_X
         val y = android.view.KeyEvent.KEYCODE_BUTTON_Y

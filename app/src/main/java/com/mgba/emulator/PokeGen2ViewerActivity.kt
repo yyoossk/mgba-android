@@ -88,8 +88,13 @@ class PokeGen2ViewerActivity : AppCompatActivity() {
             return
         }
 
+        // パーサが使う先頭の本体は最大で JP クリスタルの 64KiB（他変種は 32KiB）＋RTC 尾 48B。
+        // 上限はその最大に合わせるため、上限以下のファイルに対するパーサの判定
+        // （US 変種での 64KiB の日本語版拒否を含む）は従来どおり変わらない。
+        // 上限を超えるファイルは上限つき読みで null にし、既存の「セーブが無い」表示に落とす
+        val maxBytes = Gen2SaveParser.JP_CRYSTAL_SIZE + 48
         io.execute {
-            val bytes = runCatching { saveFile.readBytes() }.getOrNull()
+            val bytes = readSaveCapped(saveFile, maxBytes)
             val result = bytes?.let { PokeGen2ViewLogic.parseForVariant(it, variant) }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
@@ -107,6 +112,28 @@ class PokeGen2ViewerActivity : AppCompatActivity() {
             }
         }
     }
+
+    /**
+     * .sav を上限つきで読む（上限を超えたら null）。
+     * 全量をメモリへ載せる readBytes() と違い、読みながら数えるため、
+     * 異常に大きいファイルでも上限を超えた分は読まない。
+     */
+    private fun readSaveCapped(file: java.io.File, cap: Int): ByteArray? = runCatching {
+        file.inputStream().use { input ->
+            val buf = java.io.ByteArrayOutputStream()
+            val chunk = ByteArray(64 * 1024)
+            var total = 0
+            var tooBig = false
+            while (true) {
+                val n = input.read(chunk)
+                if (n <= 0) break
+                total += n
+                if (total > cap) { tooBig = true; break }
+                buf.write(chunk, 0, n)
+            }
+            if (tooBig) null else buf.toByteArray()
+        }
+    }.getOrNull()
 
     private fun showSave(root: LinearLayout, save: Gen2Save, dp: (Int) -> Int) {
         // 種族名はセーブの言語で出す（JP セーブ→日本語名、US セーブ→英語名）

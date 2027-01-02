@@ -11,6 +11,9 @@ import java.util.Locale
  *
  * チェックサム不一致の記録は復号値を一切出さず、確認できない旨の印だけを返す
  * （壊れた値を本物のデータとして見せないため）。
+ * 愛称と手持ちレベルは記録チェックサム（復号48B のみ対象）の外にあるため、
+ * 所属セクションのチェックサムも門番にする（トレーナー情報側の
+ * trainerChecksumOk と同じ流儀）。
  */
 data class PokeViewLabels(
     /** チェックサム不一致の記録に出す印（例「データを確認できません」） */
@@ -38,11 +41,13 @@ object PokeSaveRows {
     /**
      * 1匹分の表示テキスト（複数行）。空きスロットは null。
      * [level] は手持ち形式にだけある値で、ボックス記録では null（その場合はレベルを出さない）。
-     * チェックサム不一致なら [PokeViewLabels.unverified] だけを返す。
+     * 記録チェックサム不一致、または所属セクションのチェックサム不一致
+     * （愛称・レベルは記録チェックサムの対象外のため）なら
+     * [PokeViewLabels.unverified] だけを返す。
      */
     fun monText(mon: Gen3Pokemon, japanese: Boolean, labels: PokeViewLabels, level: Int?): String? {
         if (mon.isEmpty) return null
-        if (!mon.checksumValid) return labels.unverified
+        if (!mon.checksumValid || !mon.sectionChecksumOk) return labels.unverified
 
         val species = mon.speciesName(japanese)
         val head = StringBuilder(species)

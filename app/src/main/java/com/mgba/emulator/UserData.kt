@@ -137,7 +137,7 @@ object UserData {
     /** 移動したことを知らせる控えを取り出す（取り出したら消す。出ていなければ null） */
     fun takeMovedNotice(context: Context): String? {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val path = p.getString(KEY_MOVED_NOTICE, null) ?: return null
+        val path = runCatching { p.getString(KEY_MOVED_NOTICE, null) }.getOrNull() ?: return null
         p.edit().remove(KEY_MOVED_NOTICE).apply()
         return path
     }
@@ -158,17 +158,52 @@ object UserData {
     }
 
     /**
+     * ファイルの中身が初期化形（全部同じ値）か。判定は
+     * [SaveConvert.looksEmpty] と同じ（空も初期化形側に数える）だが、
+     * 大きなファイルでも丸ごと読み込まないよう、違う値が出た時点で打ち切る。
+     * 読めなかったときは初期化形とはみなさない（実データ側として扱う）。
+     */
+    private fun isInitializedForm(f: File): Boolean {
+        if (f.length() == 0L) return true
+        return runCatching {
+            f.inputStream().use { input ->
+                val first = input.read()
+                if (first < 0) {
+                    true
+                } else {
+                    var allSame = true
+                    val buf = ByteArray(64 * 1024)
+                    while (allSame) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        for (i in 0 until n) {
+                            if (buf[i] != first.toByte()) { allSame = false; break }
+                        }
+                    }
+                    allSame
+                }
+            }
+        }.getOrDefault(false)
+    }
+
+    /**
      * ファイル 1 件を移す。移動先が無ければそのまま移す。両方ある場合は
      * 勝った方を移動先に残し、元の場所のものは必ず消す（移せたら true）。
-     * 勝敗は従来どおり「空でない方・新しい方」だが、負けた側の中身が
-     * 勝った側と違う場合は、消す前に控え（backups/migration/ 配下）へ
-     * 残す（F-497：時刻比べだけで別の中身を黙って消さないため）。
+     * 勝敗は「空でない方・新しい方」だが、片方だけが実データ（空でも
+     * 初期化形でもない中身）の場合は、時刻によらず実データが勝つ
+     * （FolderSave・SaveSync と同じ「実データは初期化形に負けない」仕様）。
+     * 負けた側の中身が勝った側と違う場合は、消す前に控え
+     * （backups/migration/ 配下）へ残す（F-497：時刻比べだけで別の
+     * 中身を黙って消さないため）。
      */
     private fun moveOne(src: File, dst: File, preserveRoot: File, relPath: String): Boolean {
         if (!src.isFile) return false
         dst.parentFile?.mkdirs()
         if (dst.isFile) {
-            val srcWins = src.length() > 0L && (dst.length() == 0L || src.lastModified() >= dst.lastModified())
+            val srcReal = src.length() > 0L && !isInitializedForm(src)
+            val dstReal = dst.length() > 0L && !isInitializedForm(dst)
+            val srcWins = if (srcReal != dstReal) srcReal
+                else src.length() > 0L && (dst.length() == 0L || src.lastModified() >= dst.lastModified())
             if (!srcWins) {
                 // 移動先の方が実物：中身が違う場合だけ控えへ残してから、
                 // 元の場所のものを消す（移動はしていないので false）

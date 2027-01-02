@@ -28,7 +28,7 @@ class NasCredentialStore(context: Context) {
 
     fun load(host: String): NasSavedCredential? {
         val key = storageKey(host)
-        val encoded = prefs.getString(key, null) ?: return null
+        val encoded = runCatching { prefs.getString(key, null) }.getOrNull() ?: return null
         return runCatching {
             val parts = encoded.split(SEPARATOR, limit = 3)
             require(parts.size == 3 && parts[0] == FORMAT_VERSION)

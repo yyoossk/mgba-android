@@ -14,8 +14,8 @@ object PokeGen2ViewLogic {
     /**
      * 試す版の順序。ROM ヘッダーのタイトル（0x134〜、例 "POKEMON CRYS"）で判別できる場合は
      * その版を先にし、判別できない場合は金銀 → クリスタルの順に試す。
-     * 注意: [Gen2SaveParser] はチェックサム検証をしないため、32KiB のセーブは
-     * 最初の候補で必ず Success になる（順序の先頭が実質の判定になる）。
+     * 注意: [Gen2SaveParser] は版ごとにチェックサムとリスト構造を検証するため、
+     * 変種と合わない 32KiB のセーブは最初の候補で Invalid になり、次の候補が試される。
      * 64KiB はどちらの版でも JapaneseRefused になる。
      */
     fun versionsToTry(romTitle: String?): List<Gen2Version> {

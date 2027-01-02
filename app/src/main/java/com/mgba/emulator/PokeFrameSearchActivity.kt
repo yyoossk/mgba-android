@@ -383,10 +383,22 @@ class PokeFrameSearchActivity : AppCompatActivity() {
             handler.post {
                 if (loaded != null) {
                     loadedSave = loaded
-                    loadedMons = (loaded.party + loaded.boxes.flatten()).filter { !it.isEmpty }
-                    if (tidField.text.toString().isEmpty()) tidField.setText(loaded.trainer.tid.toString())
-                    if (sidField.text.toString().isEmpty()) sidField.setText(loaded.trainer.sid.toString())
-                    saveNote.text = getString(R.string.poke_search_save_loaded, loaded.trainer.name)
+                    // 個体側も表示側（PokeSaveView.monText）・ライブ側（PokeLive）と同じく
+                    // 記録チェックサムが合う個体だけを残す。不一致の個体は選択ダイアログに
+                    // 出さず、性格・個体値を逆引きへも流用しない。
+                    // 選択ダイアログは愛称（記録チェックサムの対象外）も出すため、
+                    // 所属セクションのチェックサムが合う個体だけに絞る
+                    loadedMons = (loaded.party + loaded.boxes.flatten())
+                        .filter { !it.isEmpty && it.checksumValid && it.sectionChecksumOk }
+                    // トレーナー情報のあるセクション0のチェックサムが合わない場合は
+                    // TID/SID/名前を本物として流用せず、手入力を促す既存文言に落とす
+                    if (loaded.trainerChecksumOk) {
+                        if (tidField.text.toString().isEmpty()) tidField.setText(loaded.trainer.tid.toString())
+                        if (sidField.text.toString().isEmpty()) sidField.setText(loaded.trainer.sid.toString())
+                        saveNote.text = getString(R.string.poke_search_save_loaded, loaded.trainer.name)
+                    } else {
+                        saveNote.text = getString(R.string.poke_search_save_not_found)
+                    }
                 } else {
                     saveNote.text = getString(R.string.poke_search_save_not_found)
                 }
@@ -418,7 +430,20 @@ class PokeFrameSearchActivity : AppCompatActivity() {
         for (entry in ordered) {
             val f = store.saveFile(entry.name)
             if (!f.exists() || f.length() < Sav3Parser.FILE_SIZE) continue
-            val bytes = runCatching { f.readBytes() }.getOrNull() ?: continue
+            // パーサが使うのは先頭 128KiB（Sav3Parser.FILE_SIZE）だけなので、全量を
+            // メモリへ読まず、その固定長までで読みを止める（RTC 尾など末尾は元々切り捨てられる）
+            val bytes = runCatching {
+                f.inputStream().use { input ->
+                    val buf = ByteArray(Sav3Parser.FILE_SIZE)
+                    var off = 0
+                    while (off < buf.size) {
+                        val n = input.read(buf, off, buf.size - off)
+                        if (n <= 0) break
+                        off += n
+                    }
+                    buf.copyOf(off)
+                }
+            }.getOrNull() ?: continue
             val result = Sav3Parser.parse(bytes)
             if (result is Sav3Result.Success) return result.save
         }

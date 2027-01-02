@@ -80,7 +80,7 @@ object SyncRename {
     // ---- ROM の同一性の控え ----
 
     private fun loadIds(context: Context): LinkedHashMap<String, String> {
-        val raw = prefs(context).getString(KEY_ROM_IDS, null) ?: return LinkedHashMap()
+        val raw = runCatching { prefs(context).getString(KEY_ROM_IDS, null) }.getOrNull() ?: return LinkedHashMap()
         val o = runCatching { JSONObject(raw) }.getOrNull() ?: return LinkedHashMap()
         val out = LinkedHashMap<String, String>()
         val it = o.keys()
@@ -408,7 +408,7 @@ object SyncRename {
 
     @Synchronized
     fun pendingRemoteRenames(context: Context, backend: String): List<RemoteRename> {
-        val raw = prefs(context).getString(KEY_QUEUE_PREFIX + backend, null) ?: return emptyList()
+        val raw = runCatching { prefs(context).getString(KEY_QUEUE_PREFIX + backend, null) }.getOrNull() ?: return emptyList()
         val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
         val out = ArrayList<RemoteRename>()
         for (i in 0 until arr.length()) {
@@ -520,7 +520,7 @@ object SyncRename {
 
     @Synchronized
     fun pendingChoices(context: Context): List<PendingChoice> {
-        val raw = prefs(context).getString(KEY_CHOICES, null) ?: return emptyList()
+        val raw = runCatching { prefs(context).getString(KEY_CHOICES, null) }.getOrNull() ?: return emptyList()
         val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
         val out = ArrayList<PendingChoice>()
         for (i in 0 until arr.length()) {
@@ -577,7 +577,7 @@ object SyncRename {
      * 時刻 0 として読み、書き戻すときに今の時刻を刻む。
      */
     private fun declinedEntries(context: Context): LinkedHashMap<String, Long> {
-        val raw = prefs(context).getString(KEY_DECLINED, null) ?: return LinkedHashMap()
+        val raw = runCatching { prefs(context).getString(KEY_DECLINED, null) }.getOrNull() ?: return LinkedHashMap()
         val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return LinkedHashMap()
         val out = LinkedHashMap<String, Long>()
         for (i in 0 until arr.length()) {
@@ -744,7 +744,7 @@ object SyncRename {
 
     @Synchronized
     fun pendingNotices(context: Context, backend: String): List<Notice> {
-        val raw = prefs(context).getString(KEY_NOTICE_PREFIX + backend, null) ?: return emptyList()
+        val raw = runCatching { prefs(context).getString(KEY_NOTICE_PREFIX + backend, null) }.getOrNull() ?: return emptyList()
         val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
         val out = ArrayList<Notice>()
         for (i in 0 until arr.length()) {
@@ -779,7 +779,7 @@ object SyncRename {
 
     @Synchronized
     fun isNoticeApplied(context: Context, id: String): Boolean {
-        val raw = prefs(context).getString(KEY_APPLIED_NOTICES, null) ?: return false
+        val raw = runCatching { prefs(context).getString(KEY_APPLIED_NOTICES, null) }.getOrNull() ?: return false
         val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return false
         for (i in 0 until arr.length()) if (arr.optString(i) == id) return true
         return false
@@ -788,7 +788,7 @@ object SyncRename {
     @Synchronized
     fun markNoticeApplied(context: Context, id: String) {
         val cur = ArrayList<String>()
-        val raw = prefs(context).getString(KEY_APPLIED_NOTICES, null)
+        val raw = runCatching { prefs(context).getString(KEY_APPLIED_NOTICES, null) }.getOrNull()
         val arr = if (raw == null) JSONArray() else runCatching { JSONArray(raw) }.getOrDefault(JSONArray())
         for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotEmpty() && it != id }?.let { cur += it }
         cur += id

@@ -918,10 +918,10 @@ class MainActivity : AppCompatActivity() {
         // 「すべて」に戻っていた）。普通に起動したとき（savedInstanceState == null）は
         // 従来どおり「すべて」から始める
         if (savedInstanceState != null) {
-            val savedTab = lib.getInt(KEY_LIST_TAB, -1)
+            val savedTab = runCatching { lib.getInt(KEY_LIST_TAB, -1) }.getOrDefault(-1)
             listTab = if (savedTab in LIST_TABS) savedTab else -1
             // コレクションモードの選択も同じく読み戻す（残っているコレクションのときだけ）
-            listColTab = lib.getString(KEY_LIST_COL_TAB, null)
+            listColTab = runCatching { lib.getString(KEY_LIST_COL_TAB, null) }.getOrNull()
                 ?.takeIf { cid -> Library.collections(lib).any { it.id == cid } }
             // 探すの言葉も読み戻す（タブだけ戻して言葉が消えると、絞り込みが無言で外れる）
             query = savedInstanceState.getString(STATE_QUERY) ?: ""
@@ -935,7 +935,7 @@ class MainActivity : AppCompatActivity() {
         }
         io.execute { CrashLog.collectExitReasons(applicationContext) } // 前回 mGBA などの中で落ちていたら、その記録を書く
         // 3D カートリッジメニューを使えない端末：最初に起動したときだけ、理由を知らせる
-        if (!CartMenuActivity.supported() && !lib.getBoolean("cart3dUnsupportedShown", false)) {
+        if (!CartMenuActivity.supported() && !runCatching { lib.getBoolean("cart3dUnsupportedShown", false) }.getOrDefault(false)) {
             lib.edit().putBoolean("cart3dUnsupportedShown", true).apply()
             PadDialog(this)
                 .setTitle(R.string.cart3d_unsupported_title)
@@ -1051,6 +1051,9 @@ class MainActivity : AppCompatActivity() {
      * （許可しなくてもアプリは使える。案内が終わってから 3D のメニューを開く）。
      */
     private var startupPending = true
+    /** 起動ゲート（承諾・権限）がまだ完了していないか（Updater の前面追跡が
+     *  MainActivity 自身の提示群と同じ門番を掛けるために読む。N4-1） */
+    fun isStartupPending(): Boolean = startupPending
     private val startupPerms = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { startupSpecial() }
 
     /*
@@ -1194,6 +1197,12 @@ class MainActivity : AppCompatActivity() {
             if (!launchInFlight && !firstSetupShown && !cart3dOpen) SyncUi.presentRenameChoicesIfAny(this)
             if (!launchInFlight && !firstSetupShown && !cart3dOpen) SyncUi.presentFailureIfAny(this)
             if (!launchInFlight && !firstSetupShown && !cart3dOpen) SyncUi.presentSuccessIfAny(this)
+            // Updater の前面追跡からの提示（用意できた版・システムの更新確認等）も
+            // 同じ門番でゲート完了前は抑えられている（N4-1）ため、ダイアログ4件と
+            // 同じ並び・同じ条件でここから出し直す。抑えた分は保持・記録・控えが
+            // 消費されずに残っているので、ここで初めて提示される。条件に合わず
+            // 出さなかった分は、次の onResume（前面追跡）で従来どおり出る
+            if (!launchInFlight && !firstSetupShown && !cart3dOpen) Updater.presentAfterStartupGate(this)
         }
     }
 
@@ -1222,7 +1231,12 @@ class MainActivity : AppCompatActivity() {
             return
         }
         if (intent?.action == Intent.ACTION_VIEW) {
-            intent.data?.let { importRoms(listOf(it), launchAfter = true) }
+            // 処理したらインテントを消費する（ACTION_PLAY と同じ作法）。消費しないと
+            // 画面の作り直し（言語変更・プロセス終了後の復帰等）のたびに、保持された
+            // インテントで取り込みと自動起動が再実行されてしまう
+            val data = intent.data
+            setIntent(Intent())
+            data?.let { importRoms(listOf(it), launchAfter = true) }
         }
     }
 
@@ -1272,7 +1286,7 @@ class MainActivity : AppCompatActivity() {
         if (globalSettingsOpen) { globalSettingsOpen = false; noteChildClosed() }
         if (gameSettingsOpen) { gameSettingsOpen = false; noteChildClosed() }
         // 設定で一覧の表示（シンプル・3D）を変えたら合わせる
-        val style = GameConfig.globalPrefs(this).getString("libraryStyle", "list")
+        val style = runCatching { GameConfig.globalPrefs(this).getString("libraryStyle", "list") }.getOrNull()
         if (lastStyle != null && style != lastStyle) applyViewMode()
         lastStyle = style
         refresh()
@@ -1402,8 +1416,8 @@ class MainActivity : AppCompatActivity() {
         if (libraryPanel == null) {
             libraryPanel = LibrarySecondPanel(
                 this,
-                chosenDisplayId = { g.getString("panelDisplay", "auto")?.toIntOrNull() ?: -1 },
-                enabled = { g.getBoolean("secondScreenPanel", true) },
+                chosenDisplayId = { runCatching { g.getString("panelDisplay", "auto") }.getOrNull()?.toIntOrNull() ?: -1 },
+                enabled = { runCatching { g.getBoolean("secondScreenPanel", true) }.getOrDefault(true) },
                 links = LibraryPanelLinks(
                     resumeEntry = {
                         val hidden = Library.hidden(lib)
@@ -1487,7 +1501,7 @@ class MainActivity : AppCompatActivity() {
                         refresh()
                         libraryPanel?.refreshContent()
                     },
-                    sortValue = { lib.getInt("sort", Library.SORT_RECENT) },
+                    sortValue = { runCatching { lib.getInt("sort", Library.SORT_RECENT) }.getOrDefault(Library.SORT_RECENT) },
                     onSortChange = { v ->
                         Library.syncCrossKeysFromFile(this, lib)
                         lib.edit().putInt("sort", v).commit()
@@ -1574,9 +1588,9 @@ class MainActivity : AppCompatActivity() {
                     },
                     onStateLaunch = { e, slot -> launch(e, store.stateFile(e.name, slot)) },
                 ),
-                initialPage = { g.getInt("libraryPanelPage", 0) },
+                initialPage = { runCatching { g.getInt("libraryPanelPage", 0) }.getOrDefault(0) },
                 onPageChange = { p -> g.edit().putInt("libraryPanelPage", p).apply() },
-                dimMinutes = { g.getString("panelDim", "0")?.toIntOrNull() ?: 0 },
+                dimMinutes = { runCatching { g.getString("panelDim", "0") }.getOrNull()?.toIntOrNull() ?: 0 },
             ).also { it.start() }
         } else {
             libraryPanel?.recheck() // 設定で切られた・出す画面が変わっていたら、前面に戻ったここで合わせる
@@ -1667,7 +1681,7 @@ class MainActivity : AppCompatActivity() {
             // ボックス表示でコレクションのタブを選んでいるときは、そのコレクションが対象
             // （ボックスのタブは listColTab とは別に boxMenuColTab へ残される）
             boxMode() && Library.collectionsTabMode(lib) ->
-                lib.getString(BoxMenuView.KEY_COL_TAB, null)?.takeIf { cid -> cols.any { it.id == cid } }
+                runCatching { lib.getString(BoxMenuView.KEY_COL_TAB, null) }.getOrNull()?.takeIf { cid -> cols.any { it.id == cid } }
                     ?: listColTab?.takeIf { cid -> cols.any { it.id == cid } }
             collectionsMode() -> listColTab?.takeIf { cid -> cols.any { it.id == cid } }
             else -> Library.collectionFilter(lib)
@@ -1864,8 +1878,8 @@ class MainActivity : AppCompatActivity() {
     /** パネルの接続テスト：中継サーバーの設定とテスト結果（通信の設定「net」の記録を読む） */
     private fun panelNetTestState(): LibraryNetTestState {
         val p = getSharedPreferences("net", MODE_PRIVATE)
-        val relay = p.getString("relayHost", "") ?: ""
-        val method = p.getInt("method", NetMethod.AUTO)
+        val relay = runCatching { p.getString("relayHost", "") }.getOrNull() ?: ""
+        val method = runCatching { p.getInt("method", NetMethod.AUTO) }.getOrDefault(NetMethod.AUTO)
         val label = getString(
             when (method) {
                 NetMethod.TCP -> R.string.net_method_tcp
@@ -1889,7 +1903,7 @@ class MainActivity : AppCompatActivity() {
     private fun panelRunNetTest() {
         if (netTesting) return
         val p = getSharedPreferences("net", MODE_PRIVATE)
-        val cands = RelayPicker.candidates(p.getString("relayHost", "") ?: "", p.getInt("port", NetPlan.DEFAULT_PORT))
+        val cands = RelayPicker.candidates(runCatching { p.getString("relayHost", "") }.getOrNull() ?: "", runCatching { p.getInt("port", NetPlan.DEFAULT_PORT) }.getOrDefault(NetPlan.DEFAULT_PORT))
         if (cands.isEmpty()) return
         netTesting = true
         netTestResultText = null
@@ -2061,7 +2075,7 @@ class MainActivity : AppCompatActivity() {
      *  作るとき（onCreateOptionsMenu）と、出るたび（onPrepareOptionsMenu）の両方から呼ぶ */
     private fun updateToolbarMenuItems(menu: Menu) {
         menu.findItem(R.id.action_only_fav)?.let {
-            it.isChecked = lib.getBoolean("onlyFavorites", false)
+            it.isChecked = runCatching { lib.getBoolean("onlyFavorites", false) }.getOrDefault(false)
             // お気に入りが 1 件も無いときは選べない（灰色）。既にオンのときは外せるよう有効のまま
             it.isEnabled = favToggleEnabled()
         }
@@ -2339,7 +2353,7 @@ class MainActivity : AppCompatActivity() {
         // 一覧がまだ空（裏でフォルダを調べ直している途中）なら、次の refresh でやり直す
         if (pendingListScrollRestore && !boxMode() && !cartMode() && shown.isNotEmpty()) {
             pendingListScrollRestore = false
-            val last = lib.getString("boxMenuLast", null) // 起動したゲーム（BoxMenuView の KEY_LAST と同じ記録）
+            val last = runCatching { lib.getString("boxMenuLast", null) }.getOrNull() // 起動したゲーム（BoxMenuView の KEY_LAST と同じ記録）
             val idx = last?.let { n -> shown.indexOfFirst { it.name == n } } ?: -1
             findViewById<RecyclerView>(R.id.list).scrollToPosition(if (idx >= 0) idx else 0)
         }
@@ -2407,7 +2421,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun queueAutoArt(roms: List<RomStore.RomEntry>, shown: List<RomStore.RomEntry>) {
-        if (!GameConfig.globalPrefs(this).getBoolean("autoBoxArt", true)) return
+        if (!runCatching { GameConfig.globalPrefs(this).getBoolean("autoBoxArt", true) }.getOrDefault(true)) return
         CartLabels.resetMissOnce(this, store)
         CartLabels.resetLabelsOnce(this, store)
         CartLabels.resetLabelsOnce2(this, store)
@@ -2493,7 +2507,7 @@ class MainActivity : AppCompatActivity() {
     /** 下画面コンパニオンの自動ダウンロード（2画面端末で、全体設定がオンのときだけ） */
     private fun autoCompanion(roms: List<RomStore.RomEntry>, shown: List<RomStore.RomEntry>) {
         if (!DualScreen.hasSecondScreen(this)) return
-        if (!GameConfig.globalPrefs(this).getBoolean("autoCompanion", true)) return
+        if (!runCatching { GameConfig.globalPrefs(this).getBoolean("autoCompanion", true) }.getOrDefault(true)) return
         // プレイ中はコンパニオンの新しい仕事も始めない（アートと同じ門番。
         // 同じプール・同じプロセスで、プレイ中の取り合いになるため）
         if (EmulatorActivity.runningRomName != null) return
@@ -2522,16 +2536,16 @@ class MainActivity : AppCompatActivity() {
     private lateinit var boxMenu: BoxMenuView
 
     /** ボックスアートのメニューか（設定 → メニューの見た目） */
-    private fun boxMode() = GameConfig.globalPrefs(this).getString("libraryStyle", "list") == "box"
+    private fun boxMode() = runCatching { GameConfig.globalPrefs(this).getString("libraryStyle", "list") }.getOrNull() == "box"
 
     /** 「お気に入りだけ表示」を切り替えられるか（お気に入りが無いときはオンにできない。既にオンなら外すことはできる） */
-    private fun favToggleEnabled() = Library.favorites(lib).isNotEmpty() || lib.getBoolean("onlyFavorites", false)
+    private fun favToggleEnabled() = Library.favorites(lib).isNotEmpty() || runCatching { lib.getBoolean("onlyFavorites", false) }.getOrDefault(false)
 
     /** ボックスアートのメニューの歯車と、3D の画面から番号なしで戻ってきたときの共通メニュー：項目の組み立ては GearMenu（カートリッジ側と共用。複製を持たない） */
     private fun showBoxMenuGear() {
         val items = GearMenu.build(
             this,
-            onlyFavorites = lib.getBoolean("onlyFavorites", false),
+            onlyFavorites = runCatching { lib.getBoolean("onlyFavorites", false) }.getOrDefault(false),
             collectionActive = Library.collectionFilter(lib) != null,
             includeCollection = true,
             specific = getString(R.string.menu_boxart_all) to 10, // このメニュー専門（シンプルでは画面の＋ボタン）
@@ -2799,6 +2813,11 @@ class MainActivity : AppCompatActivity() {
         // 重さがあるため裏の糸で行い、主スレッドは開く操作だけにする（前は構築が
         // 終わるまで主スレッドが止まり、件数が多いほど棚が出るのが遅くなっていた）
         io.execute {
+            // 構築の全体を受け皿で包む：一覧の並び替え・色やラベルの読み・intent 内の
+            // 一覧 JSON 書き出しのどこで例外が出ても（保存値の型不一致や IOException 等）、
+            // そのまま漏らすと runOnUiThread に届かず cart3dOpen が戻らないため、
+            // 失敗時は主スレッドで印を戻して、次に開く操作で再試行できる形にする
+            runCatching {
             // 棚へ渡す一覧には、一覧側の探す言葉を混ぜない（棚の検索は棚側の状態で、
             // 混ぜると理由も解除手段も見えないままゲームが棚から消える）。並び・お気に入り等の
             // 絞り込みは従来どおり arrange とコレクション絞り込みで効かせる
@@ -2814,15 +2833,15 @@ class MainActivity : AppCompatActivity() {
             var startFilter: String? = null
             var startGame: String? = null
             var startSearch: String? = null
-            if (lib.getBoolean(KEY_CART_RETURN_PENDING, false)) {
-                startFilter = lib.getString(KEY_CART_RETURN_FILTER, null)
+            if (runCatching { lib.getBoolean(KEY_CART_RETURN_PENDING, false) }.getOrDefault(false)) {
+                startFilter = runCatching { lib.getString(KEY_CART_RETURN_FILTER, null) }.getOrNull()
                 // 復元先がコレクションのタブでも、今はコレクションモードでない（歯車が
                 // 「コレクションで絞り込まない」）ときは、そのタブは棚に出ないので落とす
                 // （棚は標準の先頭タブで開く。一覧・ボックスと同じ正 Library.collectionsTabMode）
                 if (startFilter?.startsWith("col:") == true && !Library.collectionsTabMode(lib)) startFilter = null
-                startGame = lib.getString(KEY_CART_RETURN_GAME, null)
+                startGame = runCatching { lib.getString(KEY_CART_RETURN_GAME, null) }.getOrNull()
                 // 検索文字列も印から戻す（棚を開くときに検索の絞り込みも元の状態に戻るように）
-                startSearch = lib.getString(KEY_CART_RETURN_SEARCH, null)
+                startSearch = runCatching { lib.getString(KEY_CART_RETURN_SEARCH, null) }.getOrNull()
                 lib.edit().putBoolean(KEY_CART_RETURN_PENDING, false).apply()
             } else if (collectionsMode()) {
                 // 印が無い開き方でも、コレクションのタブ表示で先頭でないコレクションを
@@ -2842,6 +2861,14 @@ class MainActivity : AppCompatActivity() {
                     cart3d.launch(intent)
                     overridePendingTransition(0, 0)
                     startDeferredPolling() // 棚の表示成立（起動印）を待って保留した処理を開始する
+                }
+            }
+            }.onFailure {
+                // 棚を開けなかったときは、構築中に閉じたときと同じく開いている印を
+                // 戻し、保留した起動時の処理も失わないように実行する
+                runOnUiThread {
+                    cart3dOpen = false
+                    flushDeferredStartupTasks()
                 }
             }
         }
@@ -2901,7 +2928,7 @@ class MainActivity : AppCompatActivity() {
         val values = intArrayOf(Library.SORT_RECENT, Library.SORT_NAME, Library.SORT_PLATFORM, Library.SORT_ADDED, Library.SORT_PLAYTIME)
         // 現在の方式が「手動」(SORT_MANUAL) のときは選択肢に無いので、印は付けない（-1）
         Library.syncCrossKeysFromFile(this, lib) // 棚で変えた並び順を、印と書き込みに反映する
-        val cur = lib.getInt("sort", Library.SORT_RECENT)
+        val cur = runCatching { lib.getInt("sort", Library.SORT_RECENT) }.getOrDefault(Library.SORT_RECENT)
         val checked = values.indexOf(cur)
         PadDialog(this).setTitle(R.string.menu_sort)
             .setSingleChoiceItems(labels, checked) { d, which ->
@@ -2923,7 +2950,7 @@ class MainActivity : AppCompatActivity() {
      *  しまうので、食い違うときは印を消す（選び直した結果が正）。
      *  同じコレクションを選び直したときは印を残し、元の場所に戻す */
     private fun onCollectionFilterPicked() {
-        val recorded = lib.getString(KEY_CART_RETURN_FILTER, null)
+        val recorded = runCatching { lib.getString(KEY_CART_RETURN_FILTER, null) }.getOrNull()
         val newCol = Library.collectionFilter(lib)
         val consistent = if (newCol != null) recorded == "col:$newCol"
             else recorded == null || !recorded.startsWith("col:")
@@ -2938,7 +2965,7 @@ class MainActivity : AppCompatActivity() {
             0 -> { openGlobalSettings(); overridePendingTransition(0, 0) }
             1 -> chooseSort()
             2 -> {
-                val now = lib.getBoolean("onlyFavorites", false)
+                val now = runCatching { lib.getBoolean("onlyFavorites", false) }.getOrDefault(false)
                 // お気に入りが無いときはオンにしない（入口も灰色にしているが、設定値が残っている場合の保険）
                 if (!now && Library.favorites(lib).isEmpty()) return
                 lib.edit().putBoolean("onlyFavorites", !now).apply()
@@ -2982,10 +3009,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** ゲーム一覧の表示：一覧（いつもの）かカートリッジか */
-    private fun cartMode() = GameConfig.globalPrefs(this).getString("libraryStyle", "list") == "cart" && cartAvailable()
+    private fun cartMode() = runCatching { GameConfig.globalPrefs(this).getString("libraryStyle", "list") }.getOrNull() == "cart" && cartAvailable()
 
     /** カートリッジ表示（3D の棚）を使える端末か：Godot を入れている arm64 の端末で、この版で開けなかったことがない */
-    private fun cartAvailable() = CartMenuActivity.supported() && lib.getLong("cart3dBrokenVer", -1L) != appVersion()
+    private fun cartAvailable() = CartMenuActivity.supported() && runCatching { lib.getLong("cart3dBrokenVer", -1L) }.getOrDefault(-1L) != appVersion()
 
     /** アプリの版（開けなかった印は、アプリを更新したら消えて、もう一度試す） */
     private fun appVersion(): Long = runCatching {
@@ -3360,7 +3387,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         // フォルダの ROM：コピーせずに開けるならそのまま（設定で切り替え）
-        if (GameConfig.globalPrefs(this).getBoolean("safDirect", false)) {
+        if (runCatching { GameConfig.globalPrefs(this).getBoolean("safDirect", false) }.getOrDefault(false)) {
             store.openDirect(entry)?.let { direct ->
                 startEmulator(withLoadState(EmulatorActivity.intent(this, direct).putExtra(EmulatorActivity.EXTRA_ROM_NAME, entry.name), loadState))
                 return
@@ -4042,7 +4069,7 @@ class MainActivity : AppCompatActivity() {
             }
             // 一覧の画像：ボックスアートがあればそれ（設定で画面写真を優先にもできる）
             val box = BoxArt.file(store, rom.name)
-            val preferShot = GameConfig.globalPrefs(this@MainActivity).getString("listImage", "box") == "shot"
+            val preferShot = runCatching { GameConfig.globalPrefs(this@MainActivity).getString("listImage", "box") }.getOrNull() == "shot"
             val shot = store.thumbFile(rom.name)
             // シンプルなメニューはボックスアート（無ければ「無い」アイコン）。前回の画面は、設定で「画面写真」を選んだときだけ（v1.11.6）
             val thumb = if (preferShot && shot.exists()) shot else box

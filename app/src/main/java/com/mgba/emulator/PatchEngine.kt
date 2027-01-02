@@ -208,7 +208,11 @@ object PatchEngine {
         val out = rom.copyOf(maxOf(newSize, 0))
         var i = 12
         while (i + 8 + 0x10000 <= p.size) {
-            val off = le32(p, i).toInt()
+            // オフセットは符号なし 32 ビット。Long のまま範囲を確かめ、出力の範囲外なら
+            // 「壊れている」として扱う（前は toInt() で負数に化けて範囲外読みで落ちた）
+            val offL = le32(p, i)
+            if (offL >= out.size.toLong()) throw PatchException("APS が壊れています")
+            val off = offL.toInt()
             i += 8 // オフセット・CRC16 ×2
             for (k in 0 until 0x10000) {
                 val at = off + k
@@ -385,7 +389,13 @@ object PatchEngine {
         val hdr = byteAt(i++)
         if (hdr and 0x01 != 0) throw PatchException("二次圧縮した xdelta には対応していません（xdelta3 -S none で作り直してください）")
         if (hdr and 0x02 != 0) throw PatchException("独自の命令表を使う xdelta には対応していません")
-        if (hdr and 0x04 != 0) i += int().toInt()
+        if (hdr and 0x04 != 0) {
+            // 飛ばす長さも符号なしのまま範囲を確かめてから変換する（segPos と同じ。
+            // 前は toInt() の切り詰めで別の位置から読み直すことがあった）
+            val appLenL = int()
+            if (appLenL < 0 || i + appLenL > p.size) throw PatchException("xdelta が壊れています")
+            i += appLenL.toInt()
+        }
         val target = java.io.ByteArrayOutputStream(src.size)
         var targetSoFar = ByteArray(0)
         while (i < p.size) {
@@ -410,7 +420,8 @@ object PatchEngine {
             val dataLenL = int()
             val instLenL = int()
             val addrLenL = int()
-            if (dataLenL > p.size || instLenL > p.size || addrLenL > p.size) throw PatchException("xdelta が壊れています")
+            // 負（int() の Long 溢れで化けたもの）も含めて範囲を確かめてから変換する（segPos と同じ）
+            if (dataLenL < 0 || instLenL < 0 || addrLenL < 0 || dataLenL > p.size || instLenL > p.size || addrLenL > p.size) throw PatchException("xdelta が壊れています")
             val dataLen = dataLenL.toInt()
             val instLen = instLenL.toInt()
             val addrLen = addrLenL.toInt()
@@ -424,6 +435,9 @@ object PatchEngine {
 
             if (segFromTarget && targetSoFar.size != target.size()) targetSoFar = target.toByteArray()
             val segment = if (segFromTarget) targetSoFar else src
+            // segPos は符号なしのまま範囲を確かめてから変換する（APS と同じ。前は toInt() の
+            // 切り詰めで負や別の位置に化け、黙って違う位置のバイトを読むことがあった）
+            if (segPos < 0 || segPos > segment.size.toLong()) throw PatchException("xdelta が壊れています")
             val seg = segPos.toInt()
             val out = ByteArray(winLen)
             var o = 0

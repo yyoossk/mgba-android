@@ -382,8 +382,16 @@ JNIEXPORT jbyteArray JNICALL JNI_FN(readMemory)(JNIEnv* env, jclass clazz, jlong
 		return NULL;
 	}
 	uint8_t* buf = malloc((size_t) size);
+	if (!buf) {
+		return NULL;
+	}
 	pthread_mutex_lock(&coreLock);
-	if (core) {
+	if (!core) {
+		pthread_mutex_unlock(&coreLock);
+		free(buf);
+		return NULL;
+	}
+	{
 		if (core->platform(core) == mPLATFORM_GBA && (address & 1) == 0 && (size & 1) == 0) {
 			/* VRAM などは 16 ビット単位で読む */
 			for (jint i = 0; i < size; i += 2) {

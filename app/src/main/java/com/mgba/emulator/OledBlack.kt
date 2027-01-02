@@ -35,7 +35,7 @@ object OledBlack {
     @Volatile private var mqmStarted = false
 
     fun mode(context: Context): String =
-        GameConfig.globalPrefs(context).getString(KEY_MODE, "auto") ?: "auto"
+        runCatching { GameConfig.globalPrefs(context).getString(KEY_MODE, "auto") }.getOrNull() ?: "auto"
 
     /** 今この端末・設定で本当の黒を効かせるか */
     fun isActive(context: Context): Boolean = when (mode(context)) {
@@ -46,7 +46,7 @@ object OledBlack {
 
     fun isOled(context: Context): Boolean {
         if (mqmOled) return true
-        if (GameConfig.globalPrefs(context).getBoolean(KEY_MQM, false)) {
+        if (runCatching { GameConfig.globalPrefs(context).getBoolean(KEY_MQM, false) }.getOrDefault(false)) {
             mqmOled = true
             return true
         }

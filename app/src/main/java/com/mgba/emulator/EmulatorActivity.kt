@@ -163,7 +163,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private var pokeShinyFound: Long? = null
     /** 走査が終わったか（見つからなかったときも true。見つからなかった間は数を出さない） */
     private var pokeShinyScanDone: Boolean = false
+    /** 走査スレッドからも読むため @Volatile（世代が進んだら旧走査はループ内で打ち切る） */
+    @Volatile
     private var pokeShinyScanGen: Int = 0
+    /** 実行中の色違い走査スレッド。新しい走査の開始時と表示の取り外し時に interrupt で中断を伝える */
+    private var pokeShinyScanThread: Thread? = null
     /** 色違い表示の定期読み直し（約 150ms ごと。シード表示と同じ間隔） */
     private val pokeShinyPoll = object : Runnable {
         override fun run() {
@@ -1397,7 +1401,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         deadzone = config.str("deadzone", "0.35").toFloatOrNull() ?: 0.35f
         // ジャイロの感度（共通設定）: 相対倍率 0.25〜4.00、既定 1.0（GBARecomp の launcher 設計）。
         // 範囲外の値は端へ寄せる
-        gyroSensitivity = (global.getString("gyroSensitivity", "1") ?: "1").toFloatOrNull()?.coerceIn(0.25f, 4f) ?: 1f
+        gyroSensitivity = (runCatching { global.getString("gyroSensitivity", "1") }.getOrNull() ?: "1").toFloatOrNull()?.coerceIn(0.25f, 4f) ?: 1f
         // センサー稼働中なら登録し直す（再開のたびの再登録。報告書 §6.1）
         if (sensorsOn) {
             sensorManager?.unregisterListener(this)
@@ -1412,7 +1416,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (sgbMultiPad && !multi) multiPad.reset()
         sgbMultiPad = multi
         stats.visibility = if (config.bool("showStats", false)) View.VISIBLE else View.GONE
-        val lightMode = config.game.getString("lightMode", "auto") ?: "auto"
+        val lightMode = runCatching { config.game.getString("lightMode", "auto") }.getOrNull() ?: "auto"
         lightAuto = lightMode == "auto"
         if (!lightAuto) NativeLib.setLight(lightMode.toIntOrNull() ?: 180)
         if (Build.VERSION.SDK_INT >= 24) {
@@ -1576,6 +1580,8 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             pokeShinySb2 = null
             pokeShinyAnchorSeed = null
             pokeShinyScanGen++
+            pokeShinyScanThread?.interrupt()
+            pokeShinyScanThread = null
         }
     }
 
@@ -1592,8 +1598,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         return Lcrng.seedFromBytes(NativeLib.readMemory(base + 0xAL, 4))?.toInt()
     }
 
-    /** アンカーを張り直して、色違いまでの進数を裏で走査する（結果は世代が合うときだけ取り込む） */
+    /** アンカーを張り直して、色違いまでの進数を裏で走査する（結果は世代が合うときだけ取り込む）。
+     *  新しい走査を始めるときは、前の走査へ interrupt と世代の前進で中断を伝え、
+     *  旧走査はループ内の確認で速やかに止まる（残留・多重化させない） */
     private fun startShinyScan(seed: Int, ids: Int, target: PokeShinyTarget) {
+        pokeShinyScanThread?.interrupt()
         pokeShinyAnchorSeed = seed
         pokeShinyAnchorIds = ids
         pokeShinyAnchorTarget = target
@@ -1602,15 +1611,22 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val gen = ++pokeShinyScanGen
         val tid = ids and 0xFFFF
         val sid = (ids ushr 16) and 0xFFFF
-        Thread {
-            val found = runCatching { PokeShinyCalc.nextShinyAdvance(seed, tid, sid, target) }.getOrNull()
+        val thread = Thread {
+            val found = runCatching {
+                PokeShinyCalc.nextShinyAdvance(seed, tid, sid, target) {
+                    gen != pokeShinyScanGen || Thread.currentThread().isInterrupted
+                }
+            }.getOrNull()
             handler.post {
                 if (gen != pokeShinyScanGen) return@post
                 if (pokeShinyAnchorSeed != seed || pokeShinyAnchorIds != ids || pokeShinyAnchorTarget != target) return@post
+                pokeShinyScanThread = null
                 pokeShinyFound = found
                 pokeShinyScanDone = true
             }
-        }.start()
+        }
+        pokeShinyScanThread = thread
+        thread.start()
     }
 
     /** 色違いまでの残りを 1 回読み直して表示へ渡す（読めない・走査中・見つからないときは出さない） */
@@ -1770,7 +1786,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             if (!menuOpen && !userPaused && !pad.editMode) NativeLib.setPaused(false)
             setGameState(loading = false, playing = true)
             // 第29弾：画面を消しても動かし続ける設定なら、通知を出してよいか聞く（Android 13 以上・1 回だけ）
-            if (Build.VERSION.SDK_INT >= 33 && config.bool("bgPlay", false) && !notifAsked && !global.getBoolean("notifAsked", false) &&
+            if (Build.VERSION.SDK_INT >= 33 && config.bool("bgPlay", false) && !notifAsked && !runCatching { global.getBoolean("notifAsked", false) }.getOrDefault(false) &&
                 checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 notifAsked = true
                 runCatching { requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 2901) }
@@ -2111,7 +2127,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (want && panelScreen == null) {
             panelScreen = SecondScreenPanel(
                 this,
-                chosenDisplayId = { config.global.getString("panelDisplay", "auto")?.toIntOrNull() ?: -1 },
+                chosenDisplayId = { runCatching { config.global.getString("panelDisplay", "auto") }.getOrNull()?.toIntOrNull() ?: -1 },
                 panelConfig = { panelConfigNow() },
                 busyDisplayId = { externalScreen?.activeDisplayId() ?: -1 },
                 links = PanelLinks(
@@ -2125,6 +2141,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                     onSlotLoad = { slot -> if (!panelInputBlocked()) loadSlot(slot) },
                     onSlotSave = { slot -> if (!panelInputBlocked()) saveSlot(slot) },
                     cheats = { panelCheats() },
+                    cheatsStamp = { panelCheatsStamp() },
                     cheatsMaster = { store.cheatsMaster(romName) },
                     onCheatsMaster = { on ->
                         if (!panelInputBlocked()) {
@@ -2215,7 +2232,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
                         }
                     },
                 ),
-                initialPage = { config.global.getInt("panelPage", 0) },
+                initialPage = { runCatching { config.global.getInt("panelPage", 0) }.getOrDefault(0) },
                 onPageChange = { p -> config.global.edit().putInt("panelPage", p).apply() },
                 panelBlocked = { panelInputBlocked() },
             ).also { it.start() }
@@ -2656,12 +2673,12 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
      */
     private fun packWriteAllowed(pack: CompanionPack): Boolean {
         if (!pack.canWrite) return false
-        val globalOk = config.global.getBoolean("companionWrite", false)
+        val globalOk = runCatching { config.global.getBoolean("companionWrite", false) }.getOrDefault(false)
         val gameOk = config.bool("companionWriteOk", false)
         if (!globalOk || !gameOk) return false
         val key = GameConfig.gamePrefsName(store, romName)
         val flag = "companionBackup_$key"
-        if (!config.global.getBoolean(flag, false)) {
+        if (!runCatching { config.global.getBoolean(flag, false) }.getOrDefault(false)) {
             val dir = java.io.File(UserData.dir(this@EmulatorActivity, "companion"), "beforewrite").apply { mkdirs() }
             if (runCatching { NativeLib.saveState(java.io.File(dir, "$key.ss").absolutePath) }.getOrDefault(false)) {
                 config.global.edit().putBoolean(flag, true).apply()
@@ -2831,11 +2848,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         return PanelConfig(
             items = ownItems ?: PanelItems.load(g),
             longPress = if (ownLong != null) PanelItems.parseLong(ownLong) else PanelItems.loadLong(g),
-            cols = (g.getString("panelCols", "3")?.toIntOrNull() ?: 3).coerceIn(2, 4),
-            btnScale = (g.getString("panelBtnSize", "100")?.toIntOrNull() ?: 100) / 100f,
-            padMode = g.getString("panelMode", "panel") == "pad",
-            dimMinutes = (g.getString("panelDim", "0")?.toIntOrNull() ?: 0).coerceAtLeast(0),
-            pos = g.getString("panelPos", "top") ?: "top",
+            cols = (runCatching { g.getString("panelCols", "3") }.getOrNull()?.toIntOrNull() ?: 3).coerceIn(2, 4),
+            btnScale = (runCatching { g.getString("panelBtnSize", "100") }.getOrNull()?.toIntOrNull() ?: 100) / 100f,
+            padMode = (runCatching { g.getString("panelMode", "panel") }.getOrNull() ?: "panel") == "pad",
+            dimMinutes = (runCatching { g.getString("panelDim", "0") }.getOrNull()?.toIntOrNull() ?: 0).coerceAtLeast(0),
+            pos = runCatching { g.getString("panelPos", "top") }.getOrNull() ?: "top",
             companionChoices = companionChoices,
             companionChoice = companionChoice,
         )
@@ -2864,6 +2881,9 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     /** パネルのチートページに出すチート（チート画面と同じファイルの並びのまま） */
     private fun panelCheats(): List<PanelCheat> =
         CheatFile.load(store.cheatFile(romName)).map { PanelCheat(it.name, it.enabled) }
+
+    /** パネルの指紋照合用の安い印。中身は読まず、ファイルの更新時刻・長さだけを見る */
+    private fun panelCheatsStamp(): String = CheatFile.stamp(store.cheatFile(romName))
 
     /**
      * パネルからのチートの切り替え。チート画面の個別切り替えと同じ保存の道
@@ -2910,7 +2930,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         out += PanelQuickSetting("blend", getString(R.string.pgm_frameBlend_title), flipText(config.bool("frameBlend", false)))
         out += PanelQuickSetting("shift", getString(R.string.pgm_pixelShift_title), flipText(config.bool("pixelShift", false)))
         out += PanelQuickSetting("indisp", getString(R.string.pgm_inputDisplay_title), flipText(config.bool("inputDisplay", false)))
-        out += PanelQuickSetting("audio", getString(R.string.pg_audio_title), flipText(config.global.getBoolean("audio", true)))
+        out += PanelQuickSetting("audio", getString(R.string.pg_audio_title), flipText(runCatching { config.global.getBoolean("audio", true) }.getOrDefault(true)))
         return out
     }
 
@@ -2931,7 +2951,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             "blend" -> qsFlipGame("frameBlend", false)
             "shift" -> qsFlipGame("pixelShift", false)
             "indisp" -> qsFlipGame("inputDisplay", false)
-            "audio" -> config.global.edit().putBoolean("audio", !config.global.getBoolean("audio", true)).apply()
+            "audio" -> config.global.edit().putBoolean("audio", !runCatching { config.global.getBoolean("audio", true) }.getOrDefault(true)).apply()
         }
         applySettings()
     }
@@ -3098,7 +3118,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         turboNative = config.bool("turboNative", true)
         sentTurbo = -1
         tickAdaptive = true // 旧設定 tickerAdaptive は v1.11.0 で画面から外し、保存値も消去済み（常にオンだった）
-        tickPrinter = config.game.getBoolean("printer", false)
+        tickPrinter = runCatching { config.game.getBoolean("printer", false) }.getOrDefault(false)
         tickZoid = config.str("gbaGpioDevice", "0") == "3"
         asIntervalMin = config.int("autoStateInterval", 0)
     }
@@ -3166,7 +3186,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
      *   ここでは数秒ごとに全体を写すだけでよい（止めるときも最後の状態が残る）
      */
     private fun publishAudioDiag() {
-        if (diagPublishing || !global.getBoolean("audioDiagLog", false)) return
+        if (diagPublishing || !runCatching { global.getBoolean("audioDiagLog", false) }.getOrDefault(false)) return
         diagPublishing = true
         val app = applicationContext
         Thread {
@@ -3704,7 +3724,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         }
         registerSensors()
         sensorsOn = true
-        useRumble = hardware and NativeLib.HW_RUMBLE != 0 || config.game.getBoolean("gbPlayer", false)
+        useRumble = hardware and NativeLib.HW_RUMBLE != 0 || runCatching { config.game.getBoolean("gbPlayer", false) }.getOrDefault(false)
         if (useRumble && vibrator == null) {
             vibrator = if (Build.VERSION.SDK_INT >= 31) getSystemService(VibratorManager::class.java)?.defaultVibrator
             else @Suppress("DEPRECATION") getSystemService(Vibrator::class.java)
@@ -4493,7 +4513,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
      * 外れたままの間は [padDisconnectHandled] で一度だけにし、知らせや停止が重ならない */
     private fun onControllerDisconnected() {
         if (padDisconnectHandled) return
-        if (!global.getBoolean("padDisconnectPause", true)) return
+        if (!runCatching { global.getBoolean("padDisconnectPause", true) }.getOrDefault(true)) return
         if (!loaded || userPaused || menuOpen) return
         padDisconnectHandled = true
         if (linked || netMode >= 0 || btBridge != null) {
@@ -4751,7 +4771,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     /** 本体の枠（スキン）を当てはめる。通信ケーブルで 2 画面のときは使わない */
     private fun applyShell() {
-        customBorder = CustomBorder.load(this, config.game.getString("customBorder", ""))
+        customBorder = CustomBorder.load(this, runCatching { config.game.getString("customBorder", "") }.getOrNull() ?: "")
         borderView.setImageBitmap(customBorder?.bitmap)
         val gba = NativeLib.getPlatform() == 0
         // ゲームごとの選択があればそれを、無ければ全体の選択を使う（Shell.effectiveId）
@@ -4838,7 +4858,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (!haveBios && !base.bool("openBios", false)) out += mapOf("openBios" to "1") to getString(R.string.retry_open_bios)
         if (base.str("idleOptimization", "detect") != "ignore") out += mapOf("idleOptimization" to "ignore") to getString(R.string.retry_idle)
         if (gba) {
-            val cur = base.game.getString("saveType", "-1") ?: "-1"
+            val cur = runCatching { base.game.getString("saveType", "-1") }.getOrNull() ?: "-1"
             for ((v, label) in listOf("3" to R.string.retry_save_flash, "4" to R.string.retry_save_eeprom, "1" to R.string.retry_save_sram)) {
                 if (cur != v) out += mapOf("saveType" to v) to getString(label)
             }
@@ -5266,7 +5286,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private fun showScriptMenu(fromKey: Boolean) {
         val items = ArrayList<Pair<String, () -> Unit>>()
         items += getString(R.string.script_load) to { pickScript.launch(arrayOf("*/*")) }
-        val last = config.game.getString("lastScript", null)?.let(::File)
+        val last = runCatching { config.game.getString("lastScript", null) }.getOrNull()?.let(::File)
         if (last != null && last.exists()) items += getString(R.string.script_reload, last.name) to {
             val ok = NativeLib.loadScript(last.absolutePath)
             Toast.makeText(this, if (ok) getString(R.string.script_loaded, last.name) else getString(R.string.script_failed), Toast.LENGTH_LONG).show()
@@ -5556,7 +5576,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         if (NativeLib.getPlatform() == 0) {
             val save = store.saveFile(romName)
             val guess = if (save.exists()) Diagnose.saveTypeBySize(save.length()) else null
-            val set = config.game.getString("saveType", "-1") ?: "-1"
+            val set = runCatching { config.game.getString("saveType", "-1") }.getOrNull() ?: "-1"
             if (guess != null && set != "-1" && set != guess.first) {
                 lines.add(0, getString(R.string.diag_save_mismatch, getString(guess.second)))
             }
@@ -5576,11 +5596,11 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     /** はじめて起動したゲームに、おすすめ設定があれば聞く */
     private fun offerRecommendations(romFile: File) {
-        if (config.game.getBoolean("recommendAsked", false)) return
+        if (runCatching { config.game.getBoolean("recommendAsked", false) }.getOrDefault(false)) return
         val items = Recommend.find(romFile).filter { item ->
             when (val v = item.value) {
-                is Boolean -> config.game.getBoolean(item.key, false) != v
-                else -> config.game.getString(item.key, null) != v.toString()
+                is Boolean -> runCatching { config.game.getBoolean(item.key, false) }.getOrDefault(false) != v
+                else -> runCatching { config.game.getString(item.key, null) }.getOrNull() != v.toString()
             }
         }
         config.game.edit().putBoolean("recommendAsked", true).apply()
@@ -5953,7 +5973,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val bl = btLatency ?: BtLatency(this).also { btLatency = it }
         if (!bl.hasPermission()) {
             // 1 回だけ許可を求める（断られたら、もう聞かない）
-            if (Build.VERSION.SDK_INT >= 31 && !global.getBoolean("btLatencyAsked", false) && controllerAttached) {
+            if (Build.VERSION.SDK_INT >= 31 && !runCatching { global.getBoolean("btLatencyAsked", false) }.getOrDefault(false) && controllerAttached) {
                 global.edit().putBoolean("btLatencyAsked", true).apply()
                 btPermission.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
             }
@@ -6036,7 +6056,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     /** マルチプラストオンシステム：プラスターの番号（16 ビット。0x のあとに 16 進でも）を入れる */
     private fun chooseMpos(fromKey: Boolean) {
-        val input = EditText(this).apply { setText(config.game.getString("mposId", "0")); setHint(R.string.mpos_hint) }
+        val input = EditText(this).apply { setText(runCatching { config.game.getString("mposId", "0") }.getOrNull() ?: "0"); setHint(R.string.mpos_hint) }
         // キャンセル・戻るでは機器メニューへ戻る（名前入力と同じ作法。ボタンのタップでは
         // OnCancelListener が呼ばれないので、ボタンにも同じ戻り先を持たせる）
         val d = showDialog(PadDialog(this).setTitle(R.string.menu_mpos).setView(input)
@@ -6147,7 +6167,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val why = knownCompat[CompatTable.WHY] ?: return
         // 旧設定 compatWhyToast は v1.11.0 で画面から外し、保存値も消去済み（常にオンだった）
         val key = "compatWhy_$romName"
-        if (global.getString(key, null) == why) return
+        if (runCatching { global.getString(key, null) }.getOrNull() == why) return
         global.edit().putString(key, why).apply()
         handler.postDelayed({ Toast.makeText(this, getString(R.string.compat_why_toast, why), Toast.LENGTH_LONG).show() }, 1200)
     }
@@ -6158,7 +6178,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val a = NativeLib.getIdleLoop()
         if (a == 0) return
         val hex = Integer.toHexString(a)
-        if (config.game.getString("idleLoopAuto", "") != hex) config.game.edit().putString("idleLoopAuto", hex).apply()
+        if ((runCatching { config.game.getString("idleLoopAuto", "") }.getOrNull() ?: "") != hex) config.game.edit().putString("idleLoopAuto", hex).apply()
     }
 
     /** 起動してすぐ止まったとき：その場のステートとログを残す（不具合の報告に使える） */
@@ -6183,7 +6203,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             Toast.makeText(this, R.string.settings_need_restart_link, Toast.LENGTH_LONG).show()
             return
         }
-        val on = config.game.getString("compatMode", "") != "1"
+        val on = (runCatching { config.game.getString("compatMode", "") }.getOrNull() ?: "") != "1"
         config.game.edit().putString("compatMode", if (on) "1" else "").apply()
         Toast.makeText(this, if (on) R.string.compat_mode_on else R.string.compat_mode_off, Toast.LENGTH_LONG).show()
         if (loaded && !hungNow && config.bool("autoState", false) && NativeLib.saveState(store.stateFile(romName, 0).absolutePath)) markStateVersion(store.stateFile(romName, 0))
@@ -6322,7 +6342,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private fun btAudioTip() {
         if (!AudioRoute.isBluetooth(this)) return
         val key = "btTip_" + AudioRoute.routeKey(this)
-        if (global.getBoolean(key, false)) return
+        if (runCatching { global.getBoolean(key, false) }.getOrDefault(false)) return
         // 割り込み型のお知らせの作法（hangDialogBlocked と同じ）：メニューや別の
         // ダイアログ・確認・ハングの知らせが出ている間は割り込まない（btNoticeBlocked が
         // hangDialog も見る）。activeDialog を差し替えてしまうと、
@@ -6658,7 +6678,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
 
     /** 今のステートのスロット（RetroArch のように、メニューの上から選んだスロットへすぐセーブ・ロード） */
     private var stateSlot: Int
-        get() = config.game.getInt("stateSlot", 1).coerceIn(1, SLOTS)
+        get() = runCatching { config.game.getInt("stateSlot", 1) }.getOrDefault(1).coerceIn(1, SLOTS)
         set(v) { config.game.edit().putInt("stateSlot", v).apply() }
 
     /** メニューのスロット行の文字（スロットに名前が付いていれば後ろに足し、ロック中ならその印も足して出す） */
@@ -7083,7 +7103,30 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
         val items = ArrayList<Pair<String, () -> Unit>>()
         items += getString(R.string.slot_use) to { stateSlot = slot; showMainMenu(fromKey) }
         // サムネイルが読めるスロットだけ「画像を大きく見る」を出す（無い・壊れている画像は無いものとして扱い、項目自体を出さない）
-        val thumb = runCatching { BitmapFactory.decodeFile(store.stateThumb(romName, slot).absolutePath) }.getOrNull()
+        // サムネイルは bounds 先読み＋inSampleSize で間引いて読む（パネル側 thumbFor と同じ作法）。
+        // 間引きの目標は表示先 showSlotThumb の最大寸法で、全量デコード時の寸法そのままの
+        // 割り当てとデコードが UI スレッドで起きないようにする（通常の 240×160 等は sample=1 で不変）
+        val thumbPath = store.stateThumb(romName, slot).absolutePath
+        val thumb = runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(thumbPath, bounds)
+            val d = resources.displayMetrics.density
+            val targetW = (resources.displayMetrics.widthPixels - (56 * d).toInt()).coerceAtLeast(1)
+            val targetH = (resources.displayMetrics.heightPixels * 0.6f).toInt().coerceAtLeast(1)
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= targetW && bounds.outHeight / (sample * 2) >= targetH) sample *= 2
+            // 片辺だけが極端に大きい画像は上の「幅・高さ両方」条件では間引けない
+            // （短い辺が目標の2倍未満だとループが回らず、全量デコードになる）ため、
+            // 画素数の上限でも止める。上限は目標の長い辺の2倍四方×1.25で、通常の
+            // サムネイルや正方形に近い大きな画像は従来の間引き結果のまま上限以下に
+            // 収まるため、この追加で結果は変わらない
+            if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+                val maxSide = maxOf(targetW, targetH).toLong()
+                val maxPixels = 5L * maxSide * maxSide
+                while ((bounds.outWidth / sample).toLong() * (bounds.outHeight / sample) > maxPixels) sample *= 2
+            }
+            BitmapFactory.decodeFile(thumbPath, BitmapFactory.Options().apply { inSampleSize = sample })
+        }.getOrNull()
         if (thumb != null) items += getString(R.string.slot_view_image) to { showSlotThumb(slot, thumb, fromKey) }
         if (store.stateHistory(romName, slot).isNotEmpty()) items += getString(R.string.slot_history) to { showStateHistory(slot, fromKey) }
         items += getString(R.string.slot_copy_to) to { chooseCopyDest(slot, fromKey) }
@@ -7399,7 +7442,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
      */
     private fun deviceMenuAvailable(): Boolean {
         if (hardware and NativeLib.HW_EREADER != 0) return true
-        if ((config.game.getString("battlechip", "0")?.toIntOrNull() ?: 0) > 0) return true
+        if ((runCatching { config.game.getString("battlechip", "0") }.getOrNull()?.toIntOrNull() ?: 0) > 0) return true
         if (cameraBound) return true
         if (hardware and NativeLib.HW_POCKETCAM != 0) return true
         if (!linked) return true // カートリッジの差し替え
@@ -7424,7 +7467,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
             items += getString(R.string.menu_ereader_camera) to { eReaderBurst = false; shootEReader() }
             items += getString(R.string.menu_ereader_camera_burst) to { eReaderBurst = true; eReaderBurstCount = 0; shootEReader() }
         }
-        if ((config.game.getString("battlechip", "0")?.toIntOrNull() ?: 0) > 0) items += getString(R.string.menu_battlechip) to { showBattlechip(fromKey) }
+        if ((runCatching { config.game.getString("battlechip", "0") }.getOrNull()?.toIntOrNull() ?: 0) > 0) items += getString(R.string.menu_battlechip) to { showBattlechip(fromKey) }
         if (cameraBound) items += getString(R.string.menu_camera_switch) to {
             useFrontCamera = !useFrontCamera
             cameraBound = false
@@ -7499,7 +7542,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private fun showHelpMenu(fromKey: Boolean) {
         val items = ArrayList<Pair<String, () -> Unit>>()
         items += getString(R.string.menu_diagnose) to { showDiagnosis(fromKey) }
-        items += getString(if (config.game.getString("compatMode", "") == "1") R.string.menu_compat_off else R.string.menu_compat_on) to { toggleCompatMode() }
+        items += getString(if ((runCatching { config.game.getString("compatMode", "") }.getOrNull() ?: "") == "1") R.string.menu_compat_off else R.string.menu_compat_on) to { toggleCompatMode() }
         items += getString(R.string.menu_compat_share) to { shareCompatEntry(fromKey) }
         // ログは showDialog の集約を通らない別ダイアログなので、Tools のダイアログと同じ流儀で、
         // メニュー側は閉じた扱いにせず、ログが閉じたときに呼び出し側で closeMenu する
@@ -7543,7 +7586,7 @@ open class EmulatorActivity : AppCompatActivity(), SurfaceHolder.Callback, Senso
     private fun showBattlechip(fromKey: Boolean) {
         val input = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
-            setText(config.game.getString("battlechip", "0"))
+            setText(runCatching { config.game.getString("battlechip", "0") }.getOrNull() ?: "0")
         }
         // キャンセル・戻るでは機器メニューへ戻る（名前入力と同じ作法。ボタンのタップでは
         // OnCancelListener が呼ばれないので、ボタンにも同じ戻り先を持たせる）

@@ -70,8 +70,13 @@ object CartLabels {
         }
         index?.let { return it }
         // 前の形（crc の表が無い）の索引を持っていたら、アプリに入っているほうを使う
-        val text = runCatching { if (f.exists()) f.readText().takeIf { it.contains("\"crc\"") } else null }.getOrNull()
-            ?: runCatching { context.assets.open("cart_labels.json").use { String(it.readBytes()) } }.getOrNull()
+        val cacheText = runCatching { if (f.exists()) f.readText().takeIf { it.contains("\"crc\"") } else null }.getOrNull()
+        if (cacheText != null) {
+            runCatching { parse(cacheText) }.getOrNull()?.let { return it.also { parsed -> index = parsed } }
+            // 壊れた写しが選ばれた場合は、同梱アセットへ倒れる（写しの解釈失敗で
+            // 索引全体を null にしてラベルが全件付かなくなるのを防ぐ）
+        }
+        val text = runCatching { context.assets.open("cart_labels.json").use { String(it.readBytes()) } }.getOrNull()
             ?: return null
         return runCatching { parse(text) }.getOrNull()?.also { index = it }
     }
@@ -82,10 +87,16 @@ object CartLabels {
         val byRelease = HashMap<String, MutableList<Label>>()
         val byTitle = HashMap<String, MutableList<Label>>()
         val all = ArrayList<Label>(arr.length())
+        // crc の表は元の配列の位置で引くため、壊れた要素を落としても位置がずれないよう元の位置も残す
+        val byIndex = HashMap<Int, Label>()
         for (i in 0 until arr.length()) {
-            val j = arr.getJSONObject(i)
-            val l = Label(j.optString("r"), j.optString("g"), j.optString("t"), j.optString("i"))
+            // 要素ごとに守る：オブジェクトでない等の型違いの1件だけを落とし、索引全体は生かす
+            val l = runCatching {
+                val j = arr.getJSONObject(i)
+                Label(j.optString("r"), j.optString("g"), j.optString("t"), j.optString("i"))
+            }.getOrNull() ?: continue
             all += l
+            byIndex[i] = l
             byRelease.getOrPut(l.release) { ArrayList() } += l
             val key = norm(l.title)
             if (key.isNotEmpty()) byTitle.getOrPut(key) { ArrayList() } += l
@@ -94,7 +105,7 @@ object CartLabels {
         val byCrc = HashMap<String, Label>()
         o.optJSONObject("crc")?.let { c ->
             val it = c.keys()
-            while (it.hasNext()) { val k = it.next(); all.getOrNull(c.optInt(k, -1))?.let { l -> byCrc[k] = l } }
+            while (it.hasNext()) { val k = it.next(); byIndex[c.optInt(k, -1)]?.let { l -> byCrc[k] = l } }
         }
         return Index(o.optString("base", "https://geon.github.io/gameboy-cartridge-labels/"), byRelease, byTitle, byCrc)
     }
@@ -507,7 +518,7 @@ object CartLabels {
     /** AVIF をアプリの中で変換できるようになったので、前に「読めなかった」として探すのをやめていたものを 1 回だけ探し直す */
     fun resetMissOnce(context: Context, store: RomStore) {
         val p = context.getSharedPreferences("cart_labels", Context.MODE_PRIVATE)
-        if (p.getBoolean("avifRetry", false)) return
+        if (runCatching { p.getBoolean("avifRetry", false) }.getOrDefault(false)) return
         store.thumbFile("x").parentFile?.listFiles { f -> f.name.endsWith(".label.none") }?.forEach { it.delete() }
         p.edit().putBoolean("avifRetry", true).apply()
     }
@@ -519,7 +530,7 @@ object CartLabels {
      */
     fun resetLabelsOnce(context: Context, store: RomStore) {
         val p = context.getSharedPreferences("cart_labels", Context.MODE_PRIVATE)
-        if (p.getBoolean("geonFirst1", false)) return
+        if (runCatching { p.getBoolean("geonFirst1", false) }.getOrDefault(false)) return
         store.thumbFile("x").parentFile?.listFiles { f -> f.name.endsWith(".label.png") || f.name.endsWith(".label.none") }?.forEach { it.delete() }
         p.edit().putBoolean("geonFirst1", true).apply()
     }
@@ -533,7 +544,7 @@ object CartLabels {
      */
     fun resetLabelsOnce2(context: Context, store: RomStore) {
         val p = context.getSharedPreferences("cart_labels", Context.MODE_PRIVATE)
-        if (p.getBoolean("geonDlFail1", false)) return
+        if (runCatching { p.getBoolean("geonDlFail1", false) }.getOrDefault(false)) return
         store.thumbFile("x").parentFile?.listFiles { f -> f.name.endsWith(".label.png") || f.name.endsWith(".label.none") }?.forEach { it.delete() }
         p.edit().putBoolean("geonDlFail1", true).apply()
     }
@@ -545,7 +556,7 @@ object CartLabels {
      */
     fun resetBoxLabelsOnce(context: Context, store: RomStore, roms: List<RomStore.RomEntry>) {
         val p = context.getSharedPreferences("cart_labels", Context.MODE_PRIVATE)
-        if (p.getBoolean("slotBoxLabel1", false)) return
+        if (runCatching { p.getBoolean("slotBoxLabel1", false) }.getOrDefault(false)) return
         for (e in roms) {
             if (Library.platformOf(store, e) == 0) continue
             val crc = runCatching { crcOf(context, e)?.uppercase() }.getOrNull() ?: continue

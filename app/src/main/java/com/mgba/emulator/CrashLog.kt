@@ -148,7 +148,12 @@ object CrashLog {
         synchronized(migrateLock) { if (migrateRunning) return; migrateRunning = true }
         val app = context.applicationContext
         Thread {
-            try { migrate(app) } catch (t: Throwable) { /* 移動の失敗で起動を止めない */ }
+            // プロセスをまたいで直列化する：この移行は全プロセスの起動で
+            // 走るため、プロセス内の印だけでは別プロセスの移行と同時に走り、
+            // 片方が移行済みの宛先ファイルを消すことがあった
+            try {
+                SyncLock.withCrossProcessLock(app) { migrate(app) }
+            } catch (t: Throwable) { /* 移動の失敗で起動を止めない */ }
             synchronized(migrateLock) { migrateRunning = false }
         }.start()
     }
@@ -213,7 +218,7 @@ object CrashLog {
     fun collectExitReasons(context: Context) {
         if (Build.VERSION.SDK_INT < 30) return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val last = prefs.getLong("lastExit", 0L)
+        val last = runCatching { prefs.getLong("lastExit", 0L) }.getOrDefault(0L)
         var newest = last
         val am = context.getSystemService(ActivityManager::class.java) ?: return
         val list = runCatching { am.getHistoricalProcessExitReasons(context.packageName, 0, 20) }.getOrNull() ?: return

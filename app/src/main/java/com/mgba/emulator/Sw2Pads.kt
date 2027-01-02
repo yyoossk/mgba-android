@@ -102,13 +102,13 @@ object Sw2Pads {
     private fun prefs() = appContext?.getSharedPreferences(PREFS, CoreSwitch.prefsMode())
 
     private fun storedPlayer(address: String): Int? =
-        prefs()?.let { if (it.contains("player_$address")) it.getInt("player_$address", 0) else null }
+        prefs()?.let { if (it.contains("player_$address")) runCatching { it.getInt("player_$address", 0) }.getOrNull() else null }
 
     private fun storedPair(address: String): Boolean? =
-        prefs()?.let { if (it.contains("pair_$address")) it.getBoolean("pair_$address", false) else null }
+        prefs()?.let { if (it.contains("pair_$address")) runCatching { it.getBoolean("pair_$address", false) }.getOrNull() else null }
 
     private fun storedGrip(address: String): Sw2Grip =
-        if (prefs()?.getString("grip_$address", null) == "vertical") Sw2Grip.VERTICAL else Sw2Grip.SIDEWAYS
+        if (runCatching { prefs()?.getString("grip_$address", null) }.getOrNull() == "vertical") Sw2Grip.VERTICAL else Sw2Grip.SIDEWAYS
 
     private fun store(address: String, player: Int, pair: Boolean, grip: Sw2Grip) {
         prefs()?.edit()

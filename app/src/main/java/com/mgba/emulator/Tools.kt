@@ -1271,7 +1271,7 @@ class MemoryViewerDialog(private val activity: androidx.appcompat.app.AppCompatA
         val bookmarkPrefs = ctx.getSharedPreferences("mv_bookmarks", android.content.Context.MODE_PRIVATE)
         val bookmarkKey = "mvb:" + (cheatFile?.absolutePath ?: "global")
         fun loadBookmarks(): MutableList<MvBookmark> =
-            decodeBookmarks(bookmarkPrefs.getString(bookmarkKey, "") ?: "").toMutableList()
+            decodeBookmarks(runCatching { bookmarkPrefs.getString(bookmarkKey, "") }.getOrNull() ?: "").toMutableList()
         fun saveBookmarks(list: List<MvBookmark>) {
             bookmarkPrefs.edit().putString(bookmarkKey, encodeBookmarks(list)).apply()
         }
@@ -1347,7 +1347,7 @@ class MemoryViewerDialog(private val activity: androidx.appcompat.app.AppCompatA
         // 値の読み直しは 500 ミリ秒の更新に相乗りし、件数に上限があるので、読み直しの足しにはならない ----
         val watchKey = "mvw:" + (cheatFile?.absolutePath ?: "global")
         fun loadWatches(): MutableList<MvBookmark> =
-            decodeBookmarks(bookmarkPrefs.getString(watchKey, "") ?: "").toMutableList()
+            decodeBookmarks(runCatching { bookmarkPrefs.getString(watchKey, "") }.getOrNull() ?: "").toMutableList()
         fun saveWatches(list: List<MvBookmark>) {
             bookmarkPrefs.edit().putString(watchKey, encodeBookmarks(list)).apply()
         }

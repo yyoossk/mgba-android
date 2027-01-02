@@ -95,7 +95,7 @@ class LastGameTileService : TileService() {
 
     /** 画面に出す名前（RomStore.displayTitleNoExt と同じ：表示名があればそれ、無ければ拡張子を落としたファイル名） */
     private fun displayTitle(name: String): String {
-        val t = romPrefs().getString("title:$name", "") ?: ""
+        val t = runCatching { romPrefs().getString("title:$name", "") }.getOrNull() ?: ""
         return t.ifEmpty { name.substringBeforeLast('.') }
     }
 

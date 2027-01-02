@@ -68,7 +68,7 @@ object Friends {
     @Synchronized
     fun myCode(context: Context): Long {
         val p = prefs(context)
-        val saved = p.getLong(KEY_MY_CODE, 0)
+        val saved = runCatching { p.getLong(KEY_MY_CODE, 0) }.getOrDefault(0)
         if (saved > 0) return saved
         val code = newCode()
         p.edit().putLong(KEY_MY_CODE, code).apply()
@@ -84,7 +84,7 @@ object Friends {
     @Synchronized
     fun reissueCode(context: Context): Long {
         val p = prefs(context)
-        val old = p.getLong(KEY_MY_CODE, 0)
+        val old = runCatching { p.getLong(KEY_MY_CODE, 0) }.getOrDefault(0)
         var code = newCode()
         while (code == old) code = newCode()
         p.edit().putLong(KEY_MY_CODE, code).apply()
@@ -92,7 +92,7 @@ object Friends {
     }
 
     /** 自分の名前（フレンド画面で設定する。自分の QR に入れて相手へ渡す）。未設定なら空 */
-    fun myName(context: Context): String = prefs(context).getString(KEY_MY_NAME, "") ?: ""
+    fun myName(context: Context): String = runCatching { prefs(context).getString(KEY_MY_NAME, "") }.getOrNull() ?: ""
 
     /** 自分の名前を保存する。空で保存すると消える（未設定に戻る） */
     fun setMyName(context: Context, name: String) {
@@ -172,7 +172,7 @@ object Friends {
     }
 
     fun list(context: Context): List<Friend> {
-        val raw = prefs(context).getString(KEY_LIST, null) ?: return emptyList()
+        val raw = runCatching { prefs(context).getString(KEY_LIST, null) }.getOrNull() ?: return emptyList()
         return runCatching {
             val arr = JSONArray(raw)
             (0 until arr.length()).map { i ->
@@ -188,7 +188,7 @@ object Friends {
 
     /** フレンド一覧の並び（"friends" の sort に保存。既定は登録順） */
     fun sortMode(context: Context): Int {
-        val v = prefs(context).getInt(KEY_SORT, SORT_REGISTERED)
+        val v = runCatching { prefs(context).getInt(KEY_SORT, SORT_REGISTERED) }.getOrDefault(SORT_REGISTERED)
         return if (v in SORT_REGISTERED..SORT_LAST_PLAYED) v else SORT_REGISTERED
     }
 
@@ -304,10 +304,10 @@ object FriendsDialog {
         val p = activity.getSharedPreferences("net", Context.MODE_PRIVATE)
         return NetPlan(
             method, role, host, port, room,
-            p.getBoolean("speculate", true), null,
-            p.getBoolean("multiSpec", false), p.getInt("rbDelay", 1), p.getInt("rbShare", 0),
-            p.getInt("rbPlayers", 2).coerceIn(2, 4), p.getBoolean("rbSpectate", false), p.getBoolean("ipv6", false),
-            p.getBoolean("rbLink", false), "", p.getBoolean("rbDelayAuto", true),
+            runCatching { p.getBoolean("speculate", true) }.getOrDefault(true), null,
+            runCatching { p.getBoolean("multiSpec", false) }.getOrDefault(false), runCatching { p.getInt("rbDelay", 1) }.getOrDefault(1), runCatching { p.getInt("rbShare", 0) }.getOrDefault(0),
+            runCatching { p.getInt("rbPlayers", 2) }.getOrDefault(2).coerceIn(2, 4), runCatching { p.getBoolean("rbSpectate", false) }.getOrDefault(false), runCatching { p.getBoolean("ipv6", false) }.getOrDefault(false),
+            runCatching { p.getBoolean("rbLink", false) }.getOrDefault(false), "", runCatching { p.getBoolean("rbDelayAuto", true) }.getOrDefault(true),
         )
     }
 
@@ -362,7 +362,7 @@ object FriendsDialog {
     /** 自分の部屋用の中継サーバー（通信プレイの画面に書いてあるもの）。未設定なら null */
     private fun myRelay(activity: AppCompatActivity): RelayPicker.Candidate? {
         val p = activity.getSharedPreferences("net", Context.MODE_PRIVATE)
-        return RelayPicker.candidates(p.getString("relayHost", "") ?: "", p.getInt("port", NetPlan.DEFAULT_PORT)).firstOrNull()
+        return RelayPicker.candidates(runCatching { p.getString("relayHost", "") }.getOrNull() ?: "", runCatching { p.getInt("port", NetPlan.DEFAULT_PORT) }.getOrDefault(NetPlan.DEFAULT_PORT)).firstOrNull()
     }
 
     /**
@@ -507,12 +507,12 @@ object FriendsDialog {
         }
         openBtn.setOnClickListener {
             val p = activity.getSharedPreferences("net", Context.MODE_PRIVATE)
-            val relayText = p.getString("relayHost", "") ?: ""
+            val relayText = runCatching { p.getString("relayHost", "") }.getOrNull() ?: ""
             if (relayText.isBlank()) {
                 Toast.makeText(activity, R.string.friend_need_relay, Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
-            startViaRelay(activity, NetMethod.RELAY, 0, relayText, p.getInt("port", NetPlan.DEFAULT_PORT), code, includeHistory = true) { plan -> start(plan) }
+            startViaRelay(activity, NetMethod.RELAY, 0, relayText, runCatching { p.getInt("port", NetPlan.DEFAULT_PORT) }.getOrDefault(NetPlan.DEFAULT_PORT), code, includeHistory = true) { plan -> start(plan) }
         }
 
         fun refresh() {
@@ -673,7 +673,7 @@ object FriendsDialog {
         val codeInput = EditText(activity).apply { inputType = InputType.TYPE_CLASS_NUMBER }
         val relay = EditText(activity).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            setText(netPrefs.getString("relayHost", ""))
+            setText(runCatching { netPrefs.getString("relayHost", "") }.getOrNull() ?: "")
             hint = activity.getString(R.string.net_relay_hint)
         }
         // QR で読み取ったときのポート（手入力の保存値より優先。読み取らなければ null）
@@ -717,7 +717,7 @@ object FriendsDialog {
                     return@setPositiveButton
                 }
                 val friendName = name.text.toString().trim().ifEmpty { code.toString() }
-                Friends.add(activity, Friends.Friend(friendName, code, relayText, scannedPort ?: netPrefs.getInt("port", NetPlan.DEFAULT_PORT), NetMethod.RELAY))
+                Friends.add(activity, Friends.Friend(friendName, code, relayText, scannedPort ?: runCatching { netPrefs.getInt("port", NetPlan.DEFAULT_PORT) }.getOrDefault(NetPlan.DEFAULT_PORT), NetMethod.RELAY))
                 Toast.makeText(activity, activity.getString(R.string.friend_added, friendName), Toast.LENGTH_SHORT).show()
                 refresh()
             }

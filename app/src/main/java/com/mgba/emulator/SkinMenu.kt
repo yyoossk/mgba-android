@@ -88,7 +88,7 @@ object SkinMenu {
                 Shell.delete(activity, id)
                 val prefs = GameConfig.globalPrefs(activity)
                 val e = prefs.edit()
-                for (gba in listOf(false, true)) if (prefs.getString(Shell.prefKey(gba), "") == id) e.putString(Shell.prefKey(gba), "")
+                for (gba in listOf(false, true)) if (runCatching { prefs.getString(Shell.prefKey(gba), "") }.getOrDefault("") == id) e.putString(Shell.prefKey(gba), "")
                 e.apply()
                 onChanged()
             }

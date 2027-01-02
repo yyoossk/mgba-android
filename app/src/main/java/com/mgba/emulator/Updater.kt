@@ -422,13 +422,18 @@ object Updater {
         app.registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(a: Activity) {
                 frontActivity = java.lang.ref.WeakReference(a)
-                // 保持していた結果があれば、この画面へ出す。届けられなかった・
-                // 保持自体がプロセスの作り直しで消えていた場合は、記録に残っている
-                // 「用意できた」分をここで出し直す（完了の表示の保険）
-                if (!deliverDoneIfAny()) presentReadyIfAny(a)
-                deliverPendingConfirmIfAny(a) // 起動できなかったシステムの更新確認があれば、この画面から出し直す
-                reshowDlDialogIfNeeded(a) // 手動ダウンロード中ならダイアログを出し直す
-                reshowInstallDialogIfNeeded(a) // 入れ替え中ならダイアログを出し直す
+                // MainActivity の起動ゲート（承諾・権限）完了前は提示しない
+                // （N4-1）：通常モードの生成では、初回のこのコールバックの時点で
+                // ゲートはまだ始まっておらず（入口は onCreate 末尾の post）、
+                // MainActivity 自身の提示群は startupPending の門番で抑えられて
+                // startupDone で出し直されるのに対し、ここの提示だけが門番の
+                // 外にあった。ここで抑えても、保持（dlDone）・「用意できた」
+                // 記録・確認の控えファイルはいずれも消費されずに残り、ゲート
+                // 完了時に startupDone から presentAfterStartupGate で出される
+                // （条件により startupDone で出なかった分は、ゲート完了後の
+                // 次の再開でここから従来どおり出る）
+                if (startupGatePending(a)) return
+                presentOnFront(a)
             }
             override fun onActivityPaused(a: Activity) {
                 if (frontActivity?.get() === a) frontActivity = null
@@ -439,6 +444,40 @@ object Updater {
             override fun onActivitySaveInstanceState(a: Activity, b: android.os.Bundle) = Unit
             override fun onActivityDestroyed(a: Activity) = Unit
         })
+    }
+
+    /** MainActivity の起動ゲート（承諾・権限）がまだ完了していないか。
+     *  門番の対象は MainActivity だけ：SettingsActivity・CartMenuActivity は
+     *  ゲートを持つ画面ではなく（棚はゲート完了後にしか開かない）、
+     *  それらの再開時の提示は従来どおり出す */
+    private fun startupGatePending(a: Activity): Boolean =
+        (a as? MainActivity)?.isStartupPending() == true
+
+    /** 前面の画面へ出す提示一式（前面追跡の onActivityResumed と、
+     *  MainActivity の起動ゲート完了時の出し直しで共用する） */
+    private fun presentOnFront(a: Activity) {
+        // 保持していた結果があれば、この画面へ出す。届けられなかった・
+        // 保持自体がプロセスの作り直しで消えていた場合は、記録に残っている
+        // 「用意できた」分をここで出し直す（完了の表示の保険）
+        if (!deliverDoneIfAny()) presentReadyIfAny(a)
+        deliverPendingConfirmIfAny(a) // 起動できなかったシステムの更新確認があれば、この画面から出し直す
+        reshowDlDialogIfNeeded(a) // 手動ダウンロード中ならダイアログを出し直す
+        reshowInstallDialogIfNeeded(a) // 入れ替え中ならダイアログを出し直す
+    }
+
+    /** MainActivity の起動ゲート完了（startupDone）からの出し直し入口（N4-1）。
+     *  前面追跡でゲート完了前に抑えた提示は、ゲート完了後に改めて onResume が
+     *  来るとは限らない（承諾済み・全権限済みの冷起動ではゲートが同期的に
+     *  終わる）ため、MainActivity 自身の提示群の出し直し（startupDone）と同じ
+     *  場所からここが呼ばれ、抑えた分をその時点で出す。ゲートがまだ完了して
+     *  いない呼び出しでは何もしない（安全側の二重の門番） */
+    fun presentAfterStartupGate(a: Activity) {
+        if (startupGatePending(a)) return
+        if (a.isFinishing || a.isDestroyed) return
+        // 完了の届け（deliverDoneIfAny）は前面の画面を届け先に判定するため、
+        // 届け先をこの画面に合わせてから提示一式を出す
+        frontActivity = java.lang.ref.WeakReference(a)
+        presentOnFront(a)
     }
 
     /** 更新の画面を出してよい画面か（ゲーム中などには出さない） */
@@ -543,17 +582,41 @@ object Updater {
         if (a.isFinishing || a.isDestroyed) return
         if (bgState().active) return
         val p = prefs(a)
-        val n = p.getInt("updateReady", 0)
+        // 本体プロセスの最初の評価かどうかを先に確定させる（取り消しの対象）
+        val firstMainEval = a !is CartMenuActivity && !readyStampInit
+        // 判定に使う共有の記録は、保存ファイルから寄せ直して読む：棚プロセスが
+        // commit() で書き出した「出した印」・「飛ばす」記録・「用意できた」
+        // 記録は、このプロセスの写しには届かないため、写しだけで判定すると、
+        // 棚で提示済みの版を本体でも出してしまう（棚側の読み手が全て
+        // 寄せ直しを持つのと対称にする）。写し自体は書き換えない：
+        // syncGlobalPrefsFromFile の commit は、本体側の apply() の
+        // 未書き出し分を巻き戻す窓があるため本体では使えず、項目だけを
+        // ファイルから直接読む（pendingReadyNumber の棚側・lastCheckFresh と
+        // 同じ扱い）。ファイルが読めなければ写しへ倒し、読めたのにキーが
+        // 無ければ「記録なし」が正しい（FreshPrefs の決まり）
+        val snap = FreshPrefs.snapshot(a, "prefs_v2")
+        fun sharedInt(key: String): Int =
+            if (snap != null) (snap[key] as? Number)?.toInt() ?: 0 else runCatching { p.getInt(key, 0) }.getOrDefault(0)
+        val n = sharedInt("updateReady")
         if (n <= buildNumber) return
-        if (a !is CartMenuActivity && !readyStampInit) {
+        // 最初の評価での取り消しが対象にするのは、このプロセスが読み込んだ
+        // 時点で既に写しにあった印（copyOffered）だけ：写しに無いのに
+        // ファイルにある印は、このプロセスが動き始めた後に別プロセスが
+        // commit() で書き出した新しい印であり、取り消しの対象ではない
+        val copyOffered = runCatching { p.getInt("updateReadyOffered", 0) }.getOrDefault(0)
+        var clearedPreexisting = false
+        if (firstMainEval) {
             // 本体プロセスの最初の評価：前回までの「出した印」を取り消す
             readyStampInit = true
-            if (p.getInt("updateReadyOffered", 0) != 0) p.edit().remove("updateReadyOffered").apply()
+            if (copyOffered != 0) { p.edit().remove("updateReadyOffered").apply(); clearedPreexisting = true }
         }
         val host = a.javaClass.simpleName
-        if (n == p.getInt("updateSkip", 0)) { updLog(a, "ready n=$n host=$host skip=skipped-version"); return }
+        // 「飛ばす」は写し・ファイルのどちらにあっても効かせる（本体自身の
+        // apply() の未書き出し分と、棚の commit() の新しい分の両方を見る）
+        if (n == sharedInt("updateSkip") || n == runCatching { p.getInt("updateSkip", 0) }.getOrDefault(0)) { updLog(a, "ready n=$n host=$host skip=skipped-version"); return }
         if (n == offeredReady) { updLog(a, "ready n=$n host=$host skip=offered-this-process"); return }
-        if (n == p.getInt("updateReadyOffered", 0)) { updLog(a, "ready n=$n host=$host skip=offered-other-process"); return }
+        // 取り消した直後は、ファイル側にまだ残る古い印で出し直しを止めない
+        if (!clearedPreexisting && (n == sharedInt("updateReadyOffered") || n == copyOffered)) { updLog(a, "ready n=$n host=$host skip=offered-other-process"); return }
         val f = apkFile(a, n)
         if (!f.exists()) { updLog(a, "ready n=$n host=$host skip=file-missing"); return }
         if (!hasCertificateMaterial(f)) {
@@ -590,6 +653,26 @@ object Updater {
         runCatching { CrashLog.write(c, "updatepresent", msg) }
     }
 
+    /** 共有の記録の1項目を、保存ファイルから直接読んで返す（判定専用）。
+     *  別のプロセスが commit() で書き出した値は、このプロセスの写しには
+     *  届かないため、出す直前の判定はファイルから寄せ直して読む。
+     *  写しは書き換えないので、本体プロセスでも apply() の未書き出し分を
+     *  巻き戻す窓は生まれない（syncGlobalPrefsFromFile を本体で使えない
+     *  理由）。ファイルが読めなければ写しの値へ倒し、読めたのにキーが
+     *  無ければ「今は保存されていない」（0）が正しい（FreshPrefs の決まり） */
+    private fun freshSharedInt(c: Context, key: String, copyValue: Int): Int {
+        val snap = FreshPrefs.snapshot(c, "prefs_v2") ?: return copyValue
+        return (snap[key] as? Number)?.toInt() ?: 0
+    }
+
+    /** [freshSharedInt] の Long 版（間隔の門番 updateCheckedAt 用）。
+     *  決まりは同じ：ファイルが読めなければ写しの値へ倒し、読めたのに
+     *  キーが無ければ「今は保存されていない」（0）が正しい */
+    private fun freshSharedLong(c: Context, key: String, copyValue: Long): Long {
+        val snap = FreshPrefs.snapshot(c, "prefs_v2") ?: return copyValue
+        return (snap[key] as? Number)?.toLong() ?: 0L
+    }
+
     /** 記録から更新の画面を出したことを、プロセスをまたいで残す印
      *  （共有の記録の updateReadyOffered）。棚（:cart3d）と本体で同じ版を
      *  二重に出さないために使う。このプロセスの offeredReady も同時に立てる */
@@ -598,13 +681,17 @@ object Updater {
         readyStampInit = true
         // 棚プロセスから書くときは stampChecked と同じ手当て：書く前に
         // ファイルから読み直し、棚の古い写し全体の書き出しで本体側の
-        // 全体設定を巻き戻さない。本体プロセスでは従来どおり
+        // 全体設定を巻き戻さない。
+        // 書き出しはどちらのプロセスでも commit() で同期させる：本体側が
+        // apply() のままだとファイルへ出る時刻が保証されず、提示直後に
+        // 未回答のまま棚へ移ったとき、棚側がファイルから読み直しても
+        // 印がまだ無く、同じ版を棚でも出してしまう窓が残るため
         val e = prefs(c).edit().putInt("updateReadyOffered", n)
         if (inShelfProcess()) {
             syncGlobalPrefsFromFile(c)
             e.commit()
         } else {
-            e.apply()
+            e.commit()
         }
     }
 
@@ -612,6 +699,13 @@ object Updater {
      *  本体の前面追跡は別プロセスの画面の再開を見られないため、棚側の
      *  onResume から直接呼ばれる（個別メニューの控えの読み直しと同じ並び） */
     fun presentReadyOnResume(a: Activity) {
+        // 棚側の判定前に保存ファイルから写しを寄せ直す（棚の見張り・
+        // パネル経路と同じ寄せ直し）。写しのままだと、本体プロセスが
+        // commit() で書き出した「出した印」が棚側の判定に届かず、
+        // 本体で提示済みの版を棚でも出してしまう。寄せ直しは棚
+        // プロセスだけ（presentReadyFromPanel と同じ守り：本体では
+        // ファイル控えが未書き出し分だけ古くなり得るため）
+        if (inShelfProcess()) syncGlobalPrefsFromFile(a)
         presentReadyIfAny(a)
         startReadyWatch(a)
     }
@@ -621,23 +715,27 @@ object Updater {
      * 版の番号（無ければ 0）。判定は presentReadyIfAny の門番のうち表示の
      * 可否に関わるもの（今の版より新しい・飛ばしていない・出した印が無い・
      * 実ファイルがある）だけを使い、二重に出る版は数えない。
-     * 棚プロセスでは写しが古いままになり得るため、保存ファイルから直接読む
-     * （lastCheckFresh と同じ扱い）
+     * どちらのプロセスでも写しが古いままになり得るため、保存ファイルから
+     * 直接読む（lastCheckFresh と同じ扱い）。本体プロセスでも同じにする：
+     * 棚が先に提示して commit() で書き出した「出した印」が本体の写しには
+     * 届かず、棚で提示済みの版を本体のパネルが「まだ提示していない」と
+     * 数えてしまう窓が残っていたため。読むだけであり写しは書き換えない
+     * ので、本体側の apply() の未書き出し分を巻き戻す窓は生まれない
      */
     fun pendingReadyNumber(c: Context): Int {
         val n: Int
         val skip: Int
         val offeredShared: Int
-        val snap = if (inShelfProcess()) FreshPrefs.snapshot(c, "prefs_v2") else null
+        val snap = FreshPrefs.snapshot(c, "prefs_v2")
         if (snap != null) {
             n = (snap["updateReady"] as? Number)?.toInt() ?: 0
             skip = (snap["updateSkip"] as? Number)?.toInt() ?: 0
             offeredShared = (snap["updateReadyOffered"] as? Number)?.toInt() ?: 0
         } else {
             val p = prefs(c)
-            n = p.getInt("updateReady", 0)
-            skip = p.getInt("updateSkip", 0)
-            offeredShared = p.getInt("updateReadyOffered", 0)
+            n = runCatching { p.getInt("updateReady", 0) }.getOrDefault(0)
+            skip = runCatching { p.getInt("updateSkip", 0) }.getOrDefault(0)
+            offeredShared = runCatching { p.getInt("updateReadyOffered", 0) }.getOrDefault(0)
         }
         if (n <= buildNumber) return 0
         if (n == skip) return 0
@@ -652,9 +750,12 @@ object Updater {
      *  棚プロセスでは写しが古いままだと何も出ない窓があるため、提示経路に
      *  入る前に保存ファイルから写しを寄せ直す（棚の readyWatch と同じ寄せ直し） */
     fun presentReadyFromPanel(a: Activity) {
-        // 寄せ直しは棚プロセスだけ（他の全呼び出し箇所と同じ守り）。
+        // 写しの寄せ直しは棚プロセスだけ（他の全呼び出し箇所と同じ守り）。
         // 本体プロセスでは、ファイル控えは apply() の未書き出し分だけ古くなり
-        // 得るため、寄せ直しの commit が未書き出し分を巻き戻す窓がある
+        // 得るため、寄せ直しの commit が未書き出し分を巻き戻す窓がある。
+        // 本体プロセスでは代わりに、判定そのもの（presentReadyIfAny）が
+        // 共有の記録を保存ファイルから直接読むため、棚で提示済みの版が
+        // パネル経由で本体でも二重に出ることはない
         if (inShelfProcess()) syncGlobalPrefsFromFile(a)
         presentReadyIfAny(a)
     }
@@ -714,6 +815,20 @@ object Updater {
 
     private fun presentDone(a: Activity, done: DlDone) {
         val rel = done.rel
+        // 自動の届けだけ、出す直前に「飛ばす」記録を確認する：自動確認の
+        // 取得時点では飛ばされていなくても、ダウンロードの実行中に棚で
+        // 「この版は飛ばす」が commit() される窓があり、その場合は完了の
+        // 届けでも出さない。判定は presentReadyIfAny と同じく、ファイルから
+        // 直接読んだ値と写しの値のどちらにあっても効かせる（棚の commit() は
+        // 本体の写しに届かず、本体自身の apply() の未書き出し分はファイルに
+        // まだ無いため）。手動の届け（installDirectly）は明示操作なので対象外
+        if (!done.installDirectly) {
+            val copySkip = runCatching { prefs(a).getInt("updateSkip", 0) }.getOrDefault(0)
+            if (rel.number == freshSharedInt(a, "updateSkip", copySkip) || rel.number == copySkip) {
+                updLog(a, "done n=${rel.number} host=${a.javaClass.simpleName} skip=skipped-version")
+                return
+            }
+        }
         when {
             // 手動の失敗は理由つきで知らせる。自動の失敗は、従来どおり
             // 手動で落とす案内（offer）に切り替える
@@ -930,13 +1045,13 @@ object Updater {
 
     fun lastCheck(c: Context): LastCheck {
         val p = prefs(c)
-        val result = p.getInt("updateLastResult", CHECK_NONE)
-        val number = p.getInt("updateLastNumber", 0)
+        val result = runCatching { p.getInt("updateLastResult", CHECK_NONE) }.getOrDefault(CHECK_NONE)
+        val number = runCatching { p.getInt("updateLastNumber", 0) }.getOrDefault(0)
         return LastCheck(
-            p.getLong("updateLastAt", 0L),
+            runCatching { p.getLong("updateLastAt", 0L) }.getOrDefault(0L),
             displayResult(result, number),
             number,
-            p.getString("updateLastError", "") ?: ""
+            runCatching { p.getString("updateLastError", "") }.getOrNull() ?: ""
         )
     }
 
@@ -1052,9 +1167,9 @@ object Updater {
      *  recordCheck と同じく、書く前にファイルから読み直す） */
     private fun noteInstalled(c: Context) {
         val p = prefs(c)
-        var n = p.getInt("updateReady", 0)
-        if (n <= 0 && p.getInt("updateLastResult", CHECK_NONE) == CHECK_AVAILABLE) {
-            n = p.getInt("updateLastNumber", 0)
+        var n = runCatching { p.getInt("updateReady", 0) }.getOrDefault(0)
+        if (n <= 0 && runCatching { p.getInt("updateLastResult", CHECK_NONE) }.getOrDefault(CHECK_NONE) == CHECK_AVAILABLE) {
+            n = runCatching { p.getInt("updateLastNumber", 0) }.getOrDefault(0)
         }
         val e = p.edit()
             .putLong("updateLastAt", System.currentTimeMillis())
@@ -1086,8 +1201,20 @@ object Updater {
      */
     private fun sweepStale(c: Context, keepLatest: Int, keepReady: Boolean = true) {
         val p = prefs(c)
-        val ready = p.getInt("updateReady", 0)
-        if (ready in 1..buildNumber || !keepReady) {
+        // 「用意できた」記録は写しと保存ファイルの両方を見る：別プロセス
+        // （棚）でダウンロードが終わって commit() された記録は、この
+        // プロセスの写しには届かないため、写しだけで保持判定をすると、
+        // ダウンロード済みの完成品まで掃除で消してしまう。逆に、この
+        // プロセス自身の apply() の未書き出し分はファイルにまだ無いため、
+        // ファイルだけでも足りない（freshSharedInt を使う他の判定と同じ
+        // 両方見）。版番号は単調なので、両方にあれば新しい方が現在の記録
+        val readyCopy = runCatching { p.getInt("updateReady", 0) }.getOrDefault(0)
+        val readyFresh = freshSharedInt(c, "updateReady", readyCopy)
+        val ready = maxOf(readyCopy, readyFresh)
+        // 入れた済み・追い越された版の記録の消去は、どちらの読みでも
+        // 今の版より新しい「用意できた」が無いときだけ：ファイル側に
+        // 新しい記録があるのに写しの古さで消すと、記録ごと更新が失われる
+        if ((ready in 1..buildNumber && readyCopy <= buildNumber && readyFresh <= buildNumber) || !keepReady) {
             // 棚プロセスから書くときは stampChecked と同じ手当て：書く前に
             // ファイルから読み直し、棚の古い写し全体の書き出しで本体側の
             // 全体設定を巻き戻さない。本体プロセスでは従来どおり
@@ -1283,12 +1410,23 @@ object Updater {
     }
 
     /** 画面が前面にあるときだけ [block] を画面のスレッドで実行する。前面でなければ実行しない
-     *  （呼び出し側は「確かめた時刻」を進めていないので、次の起動・再開で知らせ直せる） */
+     *  （呼び出し側は「確かめた時刻」を進めていないので、次の起動・再開で知らせ直せる）。
+     *  あわせて、MainActivity の起動ゲート（承諾・権限）完了前も実行しない（D6-1／R6-1）：
+     *  fix-U の門番は前面追跡コールバックにだけ付いており、checkIfDue 自身の提示
+     *  （間隔内の offerInstall、間隔外の取得後の offerInstall／offer は全てここを通る）は
+     *  門番の外に残っていたため、初回 onResume でゲート完了前に「入れる」確認が出た。
+     *  ここで抑えても [block] 内の記録（出した印・確かめた時刻）は一切消費されず、
+     *  「用意できた」記録と APK も残るため、ゲート完了時は startupDone からの
+     *  presentAfterStartupGate（記録からの出し直し presentReadyIfAny）で出て、
+     *  記録に無い分（取得後の提示）は確かめた時刻が進んでいないので次の再開の
+     *  checkIfDue で出し直せる。門番の対象は MainActivity だけ（startupGatePending と
+     *  同じ）：棚（CartMenuActivity）・設定画面では従来どおり出す */
     private fun present(activity: Activity, block: () -> Unit) {
         activity.runOnUiThread {
             if (activity.isFinishing) return@runOnUiThread
             val state = (activity as? androidx.lifecycle.LifecycleOwner)?.lifecycle?.currentState
             if (state != null && !state.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return@runOnUiThread
+            if (startupGatePending(activity)) return@runOnUiThread
             block()
         }
     }
@@ -1297,26 +1435,52 @@ object Updater {
     fun checkIfDue(activity: Activity) {
         ensureTracking(activity)
         val p = prefs(activity)
-        if (buildNumber <= 0 || busy || !p.getBoolean("updateAuto", true)) return
+        if (buildNumber <= 0 || busy || !(runCatching { p.getBoolean("updateAuto", true) }.getOrDefault(true))) return
         val now = System.currentTimeMillis()
-        if (now - p.getLong("updateCheckedAt", 0L) < INTERVAL_MS) {
-            // 古い版のファイルの掃除（項目4。入れた済み・追い越された版の残り）
-            val lc = lastCheck(activity)
-            sweepStale(activity, if (lc.result == CHECK_AVAILABLE) lc.number else 0)
-            // ダウンロード済みで、まだ入れていない版があれば知らせる（このプロセスで 1 回だけ）
-            val n = p.getInt("updateReady", 0)
+        // 間隔の門番は写しと保存ファイルの両方を見る：棚プロセスが手動確認・
+        // ダウンロード完了で stampChecked を commit() しても、本体の写しには
+        // 届かないため、写しだけで判定すると、棚側で進んだ時刻・記録を
+        // 知らないまま間隔内経路の掃除が走り、棚で用意した完成品を消す窓が
+        // あった。時刻は両方のうち新しい方（＝最後に確かめた時刻）が正しい
+        val checkedAt = maxOf(
+            runCatching { p.getLong("updateCheckedAt", 0L) }.getOrDefault(0L),
+            freshSharedLong(activity, "updateCheckedAt", runCatching { p.getLong("updateCheckedAt", 0L) }.getOrDefault(0L))
+        )
+        if (now - checkedAt < INTERVAL_MS) {
+            // 古い版のファイルの掃除（項目4。入れた済み・追い越された版の残り）。
+            // 保持指定の番号は、前回の確認の記録をファイルから直接読む
+            // （lastCheckFresh）ものと写しのものの両方から取る：写しだけだと
+            // 棚で記録された新しい版が保持指定に入らず、掃除で消える。
+            // 掃除側（sweepStale）も「用意できた」を両方見て保持する
+            val lc = lastCheckFresh(activity)
+            val lcCopy = lastCheck(activity)
+            val keepFromCheck = maxOf(
+                if (lc.result == CHECK_AVAILABLE) lc.number else 0,
+                if (lcCopy.result == CHECK_AVAILABLE) lcCopy.number else 0
+            )
+            sweepStale(activity, keepFromCheck)
+            // ダウンロード済みで、まだ入れていない版があれば知らせる（このプロセスで 1 回だけ）。
+            // 「用意できた」も両方を見る（版番号は単調なので新しい方が現在の記録）
+            val n = maxOf(
+                runCatching { p.getInt("updateReady", 0) }.getOrDefault(0),
+                freshSharedInt(activity, "updateReady", runCatching { p.getInt("updateReady", 0) }.getOrDefault(0))
+            )
             if (n > buildNumber && apkFile(activity, n).exists() && !hasCertificateMaterial(apkFile(activity, n))) {
                 // 残っていたファイルの中身が壊れている（証明書の材料が無い）：
                 // 知らせずに消し、「用意できた」記録も戻す（次回の確認で落とし直す）
                 runCatching { apkFile(activity, n).delete() }
                 p.edit().remove("updateReady").remove("updateNotes").remove("updateVersion").apply()
             }
-            if (n > buildNumber && n != p.getInt("updateSkip", 0) && n != offeredReady && n != p.getInt("updateReadyOffered", 0) && apkFile(activity, n).exists()) {
+            if (n > buildNumber && n != runCatching { p.getInt("updateSkip", 0) }.getOrDefault(0) && n != offeredReady && n != freshSharedInt(activity, "updateReadyOffered", runCatching { p.getInt("updateReadyOffered", 0) }.getOrDefault(0)) && apkFile(activity, n).exists()) {
                 // ほかの自動の知らせと同じく、画面が前面（RESUMED）のときだけ出す。
                 // 前面でなければ offeredReady も立てないので、次の再開で出し直せる
                 // 完了の届け（deliverDoneIfAny）と同時に出さないよう、出す直前にも確かめる。
-                // 棚（別プロセス）で既に出した場合も、共有の印で締めて二重に出さない
-                present(activity) { if (offeredReady != n && p.getInt("updateReadyOffered", 0) != n) { if (offerInstall(activity, n)) { stampReadyOffered(activity, n); updLog(activity, "ready n=$n host=MainActivity via=checkIfDue result=presented") } else { updLog(activity, "ready n=$n host=MainActivity via=checkIfDue result=show-failed") } } }
+                // 棚（別プロセス）で既に出した場合も、共有の印で締めて二重に出さない。
+                // 印の判定は写しではなく保存ファイルから直接読む：棚が提示して
+                // commit() で書き出した印は本体の写しに届かないため、写しの
+                // ままだと棚で提示済みの版をここでも出してしまう。出す直前の
+                // 確認（present の中）でも同じくファイルから読み直す
+                present(activity) { if (offeredReady != n && freshSharedInt(activity, "updateReadyOffered", runCatching { p.getInt("updateReadyOffered", 0) }.getOrDefault(0)) != n) { if (offerInstall(activity, n)) { stampReadyOffered(activity, n); updLog(activity, "ready n=$n host=MainActivity via=checkIfDue result=presented") } else { updLog(activity, "ready n=$n host=MainActivity via=checkIfDue result=show-failed") } } }
             }
             return
         }
@@ -1324,7 +1488,7 @@ object Updater {
         // 確かめずに先送りする：門番（updateCheckedAt）も失敗の記録も残さないので、
         // 次に Wi-Fi で起動・再開したときにそのまま確かめ直せる。
         // 手動の「今すぐ確かめる」（checkNow）は対象外で、どの回線でも今までどおり確かめる
-        if (p.getBoolean("updateCheckWifiOnly", true) && !onWifi(activity)) return
+        if (runCatching { p.getBoolean("updateCheckWifiOnly", true) }.getOrDefault(true) && !onWifi(activity)) return
         busy = true
         Thread {
             try {
@@ -1339,14 +1503,19 @@ object Updater {
                 // 飛ばすことにした版も「見つけた」こと自体は記録する
                 if (rel.number > buildNumber) recordCheck(activity, CHECK_AVAILABLE, rel.number, "")
                 else recordCheck(activity, CHECK_LATEST, 0, "")
-                if (rel.number <= buildNumber || rel.number == p.getInt("updateSkip", 0)) { stampChecked(activity); return@Thread }
+                // 「飛ばす」記録の判定は写しだけでは不十分：棚で未ダウンロード版を
+                // 飛ばして commit() しても本体の写しには届かず、同じ版を取得して
+                // 自動ダウンロードまで進んでしまう。presentReadyIfAny と同じく、
+                // ファイルから直接読んだ値と写しの値のどちらにあっても効かせる
+                // （出す直前の「出した印」判定で使う freshSharedInt と同じ流儀）
+                if (rel.number <= buildNumber || rel.number == freshSharedInt(activity, "updateSkip", runCatching { p.getInt("updateSkip", 0) }.getOrDefault(0)) || rel.number == runCatching { p.getInt("updateSkip", 0) }.getOrDefault(0)) { stampChecked(activity); return@Thread }
                 val f = apkFile(activity, rel.number)
                 if (f.exists() && (rel.size <= 0 || f.length() == rel.size)) {
                     // ダウンロード済み：入れるか聞く
-                    present(activity) { stampChecked(activity); if (offeredReady != rel.number && p.getInt("updateReadyOffered", 0) != rel.number) { if (offerInstall(activity, rel.number)) { stampReadyOffered(activity, rel.number); updLog(activity, "ready n=${rel.number} host=MainActivity via=checkIfDue-fresh result=presented") } else { updLog(activity, "ready n=${rel.number} host=MainActivity via=checkIfDue-fresh result=show-failed") } } }
+                    present(activity) { stampChecked(activity); if (offeredReady != rel.number && freshSharedInt(activity, "updateReadyOffered", runCatching { p.getInt("updateReadyOffered", 0) }.getOrDefault(0)) != rel.number) { if (offerInstall(activity, rel.number)) { stampReadyOffered(activity, rel.number); updLog(activity, "ready n=${rel.number} host=MainActivity via=checkIfDue-fresh result=presented") } else { updLog(activity, "ready n=${rel.number} host=MainActivity via=checkIfDue-fresh result=show-failed") } } }
                     return@Thread
                 }
-                val wifiOnly = p.getBoolean("updateWifiOnly", true)
+                val wifiOnly = runCatching { p.getBoolean("updateWifiOnly", true) }.getOrDefault(true)
                 if (wifiOnly && !onUnmeteredNetwork(activity)) {
                     present(activity) { stampChecked(activity); offer(activity, rel, showNotes = false) }
                     return@Thread
@@ -1432,7 +1601,7 @@ object Updater {
                 if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                 if (!ok) { offer(activity, rel); return@runOnUiThread }
                 val p = prefs(activity)
-                if (p.getInt("updateReady", 0) != rel.number) {
+                if (runCatching { p.getInt("updateReady", 0) }.getOrDefault(0) != rel.number) {
                     p.edit().putInt("updateReady", rel.number)
                         .putString("updateNotes", rel.notes).putString("updateVersion", rel.version).apply()
                 }
@@ -1490,7 +1659,7 @@ object Updater {
      *  返し、呼び出し側は「出した印」を立てない（後で出し直せるようにするため） */
     private fun offerInstall(activity: Activity, n: Int): Boolean {
         val f = apkFile(activity, n)
-        val version = prefs(activity).getString("updateVersion", "") ?: ""
+        val version = runCatching { prefs(activity).getString("updateVersion", "") }.getOrNull() ?: ""
         // 初期の選択は「更新する」に入れる（offer と同じ理由）
         return try {
             PadDialog(activity).apply { initialFocusButton = androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE }
@@ -1542,7 +1711,7 @@ object Updater {
                         // 効かず、更新の案内が消えたままになっていた
                         // （記録の揃え方は offerOrReady と同じ）
                         val p = prefs(activity)
-                        if (p.getInt("updateReady", 0) != rel.number) {
+                        if (runCatching { p.getInt("updateReady", 0) }.getOrDefault(0) != rel.number) {
                             p.edit().putInt("updateReady", rel.number)
                                 .putString("updateNotes", rel.notes).putString("updateVersion", rel.version).apply()
                         }

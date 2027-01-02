@@ -280,7 +280,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
      */
     private fun freshGlobalString(key: String): String? {
         val snap = FreshPrefs.snapshot(this, "prefs_v2")
-            ?: return GameConfig.globalPrefs(this).getString(key, null)
+            ?: return runCatching { GameConfig.globalPrefs(this).getString(key, null) }.getOrNull()
         return snap[key] as? String
     }
 
@@ -294,13 +294,13 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
      */
     private fun freshGlobalBoolean(key: String, def: Boolean): Boolean {
         val snap = FreshPrefs.snapshot(this, "prefs_v2")
-            ?: return GameConfig.globalPrefs(this).getBoolean(key, def)
+            ?: return runCatching { GameConfig.globalPrefs(this).getBoolean(key, def) }.getOrDefault(def)
         return snap[key] as? Boolean ?: def
     }
 
     private fun freshGlobalInt(key: String, def: Int): Int {
         val snap = FreshPrefs.snapshot(this, "prefs_v2")
-            ?: return GameConfig.globalPrefs(this).getInt(key, def)
+            ?: return runCatching { GameConfig.globalPrefs(this).getInt(key, def) }.getOrDefault(def)
         return snap[key] as? Int ?: def
     }
 
@@ -615,7 +615,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                     },
                     // 並び替え方式は一覧側と共通の保存（Library の sort）。変えたら
                     // 棚の一覧もその場で並べ直して送り直す
-                    sortValue = { Library.prefs(this).getInt("sort", Library.SORT_RECENT) },
+                    sortValue = { runCatching { Library.prefs(this).getInt("sort", Library.SORT_RECENT) }.getOrDefault(Library.SORT_RECENT) },
                     onSortChange = { v ->
                         val lib = Library.prefs(this)
                         Library.syncCrossKeysFromFile(this, lib)
@@ -747,8 +747,8 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                     // 棚のプロセスでも同じものをそのまま使う（部屋は作らない・入らない）
                     netTestState = {
                         val p = getSharedPreferences("net", MODE_PRIVATE)
-                        val relay = p.getString("relayHost", "") ?: ""
-                        val method = p.getInt("method", NetMethod.AUTO)
+                        val relay = runCatching { p.getString("relayHost", "") }.getOrNull() ?: ""
+                        val method = runCatching { p.getInt("method", NetMethod.AUTO) }.getOrDefault(NetMethod.AUTO)
                         LibraryNetTestState(relay, getString(when (method) {
                             NetMethod.TCP -> R.string.net_method_tcp
                             NetMethod.UDP -> R.string.net_method_udp
@@ -764,7 +764,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                     onNetTest = {
                         if (!netTesting) {
                             val p = getSharedPreferences("net", MODE_PRIVATE)
-                            val cands = RelayPicker.candidates(p.getString("relayHost", "") ?: "", p.getInt("port", NetPlan.DEFAULT_PORT))
+                            val cands = RelayPicker.candidates(runCatching { p.getString("relayHost", "") }.getOrNull() ?: "", runCatching { p.getInt("port", NetPlan.DEFAULT_PORT) }.getOrDefault(NetPlan.DEFAULT_PORT))
                             if (cands.isNotEmpty()) {
                                 netTesting = true
                                 netTestResultText = null
@@ -847,7 +847,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         val values = intArrayOf(Library.SORT_RECENT, Library.SORT_NAME, Library.SORT_PLATFORM, Library.SORT_ADDED, Library.SORT_PLAYTIME)
         val lib = Library.prefs(this)
         Library.syncCrossKeysFromFile(this, lib) // 現在の印も書き込みも、最新の値で行う
-        val cur = lib.getInt("sort", Library.SORT_RECENT)
+        val cur = runCatching { lib.getInt("sort", Library.SORT_RECENT) }.getOrDefault(Library.SORT_RECENT)
         val checked = values.indexOf(cur)
         PadDialog(this).setTitle(R.string.menu_sort)
             .setSingleChoiceItems(labels, checked) { d, which ->
@@ -1003,10 +1003,19 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     /** 並び替え方式が変わったら、棚の一覧を新しい並びで送り直す（顔ぶれは今の棚のままにする） */
     private fun resortShelf(lib: android.content.SharedPreferences) {
         val arranged = Library.arrange(panelStore, lib, panelStore.listRoms(), "")
-        val byId = games.associateBy { it.id }
-        val ordered = arranged.mapNotNull { byId[it.name] }
-        val rest = games.filter { g -> arranged.none { it.name == g.id } }
-        val next = ordered + rest
+        // 同名の別実体は loc で区別する。id（ファイル名）だけで引くと重複が潰れて
+        // 片方の実体が棚から消え、残った方の loc で別の実体が起動し得る。
+        // loc が合う実体を優先し、合うものが無いときだけ名前で引く（他の引き直しと同じ形）。
+        // 引き当てた実体は残りから外すので、同じ実体が2件並ぶこともない
+        val remaining = games.toMutableList()
+        val ordered = arranged.mapNotNull { e ->
+            val loc = RomStore.locatorOf(e)
+            val g = remaining.firstOrNull { it.id == e.name && it.loc == loc }
+                ?: remaining.firstOrNull { it.id == e.name }
+            if (g != null) remaining.remove(g)
+            g
+        }
+        val next = ordered + remaining
         if (next != games) {
             games = next
             pushGames()
@@ -1335,7 +1344,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                 val store = runCatching { RomStore(applicationContext) }.getOrNull() ?: return@execute
                 var changed = false
                 // ラベルが差し替わった板は、ラベルに紐付いたカートリッジの色も合わせて貼り替える
-                var entries: Map<String, RomStore.RomEntry>? = null
+                var entries: Map<Pair<String, String>, RomStore.RomEntry>? = null
                 var lib: android.content.SharedPreferences? = null
                 val next = snapshot.map { g ->
                     val lf = labelFor(applicationContext, store, g.id)
@@ -1346,7 +1355,10 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
                     if (p == g.labelPath && v == g.labelVer) return@map g
                     changed = true
                     var ng = g.copy(labelPath = p, labelVer = v)
-                    val e = (entries ?: store.listRoms().associateBy { it.name }.also { entries = it })[g.id]
+                    // 同名の別実体は loc で区別する（名前だけだと別実体の色が付くことがある。
+                    // loc が合う実体が無いときだけ名前で引く。他の引き直しと同じ形）
+                    val em = entries ?: store.listRoms().associateBy { it.name to RomStore.locatorOf(it) }.also { entries = it }
+                    val e = em[g.id to g.loc] ?: em.values.firstOrNull { it.name == g.id }
                     if (e != null) {
                         val lp = lib ?: Library.prefs(applicationContext).also { lib = it }
                         val c = CartColors.colorWithLabel(applicationContext, store, lp, e, p?.let { java.io.File(it) })
@@ -1449,17 +1461,27 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
         return games
     }
 
-    /** ゲーム一覧 JSON の解釈（読めない・壊れているときは null） */
+    /**
+     * ゲーム一覧 JSON の解釈（ファイル自体が読めない・配列として壊れているときは null）。
+     * 1件ごとの解釈は件ごとに倒す：必須キーの欠落などで壊れている1件はその1件だけを
+     * 落とし、残りの件はそのまま棚に出す（前は全体を1つの runCatching で包んでいたため、
+     * 1件の欠落で全件が null になり、.bak の古い一覧か空棚に落ちていた）。
+     * ただし要素が1件以上あるのに全件が壊れているときは、ファイル全体の破損として
+     * 従来どおり null を返し、読み手に .bak へ切り替えさせる
+     */
     private fun parseGames(f: File): List<CartMenuGame>? = runCatching {
         val arr = JSONArray(f.readText())
-        List(arr.length()) { i ->
-            val o = arr.getJSONObject(i)
-            val colsArr = o.optJSONArray("cols")
-            val cols = if (colsArr == null) emptyList() else List(colsArr.length()) { j -> colsArr.getString(j) }
-            CartMenuGame(o.getString("name"), o.getString("platform"), o.getString("color_id"),
-                o.optString("label_path").ifEmpty { null }, o.optLong("label_ver", 0), o.getString("id"), o.optBoolean("fav", false),
-                o.optInt("color_argb", 0), cols, loc = o.optString("loc"))
-        }
+        val parsed = List(arr.length()) { i ->
+            runCatching {
+                val o = arr.getJSONObject(i)
+                val colsArr = o.optJSONArray("cols")
+                val cols = if (colsArr == null) emptyList() else List(colsArr.length()) { j -> colsArr.getString(j) }
+                CartMenuGame(o.getString("name"), o.getString("platform"), o.getString("color_id"),
+                    o.optString("label_path").ifEmpty { null }, o.optLong("label_ver", 0), o.getString("id"), o.optBoolean("fav", false),
+                    o.optInt("color_argb", 0), cols, loc = o.optString("loc"))
+            }.getOrNull()
+        }.filterNotNull()
+        if (arr.length() > 0 && parsed.isEmpty()) null else parsed
     }.getOrNull()
 
     private fun finishWith(action: String, game: CartMenuGame? = null, delayMs: Long = 0, extras: Intent.() -> Unit = {}) {
@@ -1531,7 +1553,10 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
 
     /** ゲームを棚の手持ちの一覧から消す（削除・隠すの反映。結果の受け取りと控えの読み直しで共用） */
     private fun removeFromShelf(game: CartMenuGame) {
-        games = games.filter { it.id != game.id }
+        // 同名の別実体まで消さないよう、loc が合う実体があるときは id+loc で消す
+        // （loc が無い・合わないときは従来どおり id だけ。他の引き直しと同じ形）
+        val byLoc = game.loc.isNotEmpty() && games.any { it.id == game.id && it.loc == game.loc }
+        games = games.filter { g -> g.id != game.id || (byLoc && g.loc != game.loc) }
         pushGames()
     }
 
@@ -1558,9 +1583,22 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             val o = JSONObject(text)
             val target = o.optString("target")
             if (target.isEmpty()) return@runCatching
-            val game = games.firstOrNull { it.id == target }
+            // 控えの対象は、書き手が付けた実体の場所（loc）があるときは id+loc で選ぶ。
+            // 名前だけでは、同名の別実体（先頭のもの）が選ばれて、削除・隠す・
+            // 名前変更が別の実体に効いてしまうため。loc が付いているのに合う実体が
+            // 無いときは、名前へは倒さない（結果で既に反映済みで対象が消えている
+            // 場合に、残った同名の別実体へ誤って効かせないため。その場合は
+            // 反映するものが無いのが正しい）。
+            // loc が無いのは、この対応より前に書かれた古い形式の控えだけなので、
+            // その場合に限って従来どおり名前で1件を選ぶ
+            val pendingLoc = o.optString("loc")
+            val game = if (pendingLoc.isNotEmpty()) {
+                games.firstOrNull { it.id == target && it.loc == pendingLoc }
+            } else {
+                games.firstOrNull { it.id == target }
+            }
             // 発火の記録（控えが読めたか・対象が今の一覧にいたかを、実機のログで確かめられるように）
-            runCatching { CrashLog.write(applicationContext, "shelf", "pending apply: target=$target matched=${game != null} action=${o.optString("action")} new_name=${o.optString("new_name")}") }
+            runCatching { CrashLog.write(applicationContext, "shelf", "pending apply: target=$target has_loc=${pendingLoc.isNotEmpty()} matched=${game != null} action=${o.optString("action")} new_name=${o.optString("new_name")}") }
             if (game == null) return@runCatching
             when (o.optString("action")) {
                 GameMenuActivity.ACTION_UPDATE -> applyGameUpdate(game, pendingIntent(o))
@@ -1597,8 +1635,11 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
     private fun applyGameUpdate(game: CartMenuGame, data: Intent) {
         var changed = false
         var appliedNewName: String? = null // ファイル名の変更が棚の一覧へ実際に届いた場合だけ入る
+        // 同名の別実体へ変更が波及しないよう、loc が合う実体があるときは id+loc で照合する
+        // （loc が無い・合わないときは従来どおり id だけ。他の引き直しと同じ形）
+        val byLoc = game.loc.isNotEmpty() && games.any { it.id == game.id && it.loc == game.loc }
         val next = games.map { g ->
-            if (g.id != game.id) return@map g
+            if (g.id != game.id || (byLoc && g.loc != game.loc)) return@map g
             var ng = g
             if (data.hasExtra(GameMenuActivity.RESULT_FAV)) {
                 val fav = data.getBooleanExtra(GameMenuActivity.RESULT_FAV, g.fav)
@@ -1826,7 +1867,7 @@ class CartMenuActivity : AppCompatActivity(), CartMenuListener, GodotHost {
             // ファイルが読めないときだけ、通常の読み取りに倒す）
             val freshLib = FreshPrefs.snapshot(this, "library")
             val onlyFavoritesNow = if (freshLib != null) freshLib["onlyFavorites"] as? Boolean ?: false
-                else prefs.getBoolean("onlyFavorites", false)
+                else runCatching { prefs.getBoolean("onlyFavorites", false) }.getOrDefault(false)
             val favoritesEmptyNow = if (freshLib != null) (freshLib["favorites"] as? Set<*>)?.isEmpty() ?: true
                 else Library.favorites(prefs).isEmpty()
             val collectionActiveNow = if (freshLib != null) Library.collectionFilterFromRaw(

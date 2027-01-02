@@ -25,7 +25,7 @@ object ShellPicker {
      */
     fun show(context: Context, gba: Boolean, prefs: SharedPreferences, perGame: Boolean, onPicked: (String) -> Unit, onCancel: (() -> Unit)? = null, onDismissed: (() -> Unit)? = null) {
         val key = Shell.prefKey(gba)
-        val current = prefs.getString(key, "") ?: ""
+        val current = runCatching { prefs.getString(key, "") }.getOrNull() ?: ""
         val choices = Shell.choices(context, gba)
         val d = context.resources.displayMetrics.density
         val thumbs = HashMap<String, Bitmap?>()

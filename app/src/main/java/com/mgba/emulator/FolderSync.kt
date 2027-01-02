@@ -77,6 +77,16 @@ object FolderSync {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    // OS 復元で届いた型違いの保存値でも落ちない読み（型違い時は既定値。正規データでは通常の getter と同じ）
+    private fun android.content.SharedPreferences.safeString(key: String): String? =
+        runCatching { getString(key, null) }.getOrNull()
+    private fun android.content.SharedPreferences.safeBoolean(key: String, def: Boolean): Boolean =
+        runCatching { getBoolean(key, def) }.getOrDefault(def)
+    private fun android.content.SharedPreferences.safeInt(key: String, def: Int): Int =
+        runCatching { getInt(key, def) }.getOrDefault(def)
+    private fun android.content.SharedPreferences.safeLong(key: String, def: Long): Long =
+        runCatching { getLong(key, def) }.getOrDefault(def)
+
     // ---- 同期先フォルダの一覧（複数登録） ----
 
     /**
@@ -108,7 +118,7 @@ object FolderSync {
     @Synchronized
     fun destinations(context: Context): List<Destination> {
         val p = prefs(context)
-        val raw = p.getString(KEY_DESTINATIONS, null)
+        val raw = p.safeString(KEY_DESTINATIONS)
         if (raw != null) {
             val arr = runCatching { org.json.JSONArray(raw) }.getOrNull() ?: return emptyList()
             val out = ArrayList<Destination>()
@@ -121,7 +131,7 @@ object FolderSync {
             }
             return out
         }
-        val legacy = p.getString(KEY_TREE, null)?.takeIf { it.isNotEmpty() }
+        val legacy = p.safeString(KEY_TREE)?.takeIf { it.isNotEmpty() }
             ?.let { Destination(LEGACY_ID, Uri.parse(it), true) }
         val list = listOfNotNull(legacy)
         saveDestinations(context, list)
@@ -147,7 +157,7 @@ object FolderSync {
     @Synchronized
     fun addDestination(context: Context, uri: Uri): Destination {
         val p = prefs(context)
-        val next = p.getInt(KEY_NEXT_DEST_ID, 2)
+        val next = p.safeInt(KEY_NEXT_DEST_ID, 2)
         p.edit().putInt(KEY_NEXT_DEST_ID, next + 1).apply()
         val dest = Destination(next.toString(), uri, true)
         saveDestinations(context, destinations(context) + dest)
@@ -283,21 +293,21 @@ object FolderSync {
 
     // ---- 設定と状態（他の 2 つと同じキー分け） ----
 
-    fun auto(context: Context): Boolean = prefs(context).getBoolean(KEY_AUTO, true)
+    fun auto(context: Context): Boolean = prefs(context).safeBoolean(KEY_AUTO, true)
 
     fun setAuto(context: Context, value: Boolean) = prefs(context).edit().putBoolean(KEY_AUTO, value).apply()
 
     fun timing(context: Context): SyncMeta.Timing =
-        SyncMeta.Timing.fromPref(prefs(context).getString(KEY_TIMING, null))
+        SyncMeta.Timing.fromPref(prefs(context).safeString(KEY_TIMING))
 
     fun setTiming(context: Context, value: SyncMeta.Timing) =
         prefs(context).edit().putString(KEY_TIMING, value.prefValue).apply()
 
-    fun wifiOnly(context: Context): Boolean = prefs(context).getBoolean(KEY_WIFI_ONLY, false)
+    fun wifiOnly(context: Context): Boolean = prefs(context).safeBoolean(KEY_WIFI_ONLY, false)
 
     fun setWifiOnly(context: Context, value: Boolean) = prefs(context).edit().putBoolean(KEY_WIFI_ONLY, value).apply()
 
-    fun propagateDeletes(context: Context): Boolean = prefs(context).getBoolean(KEY_DELETE_PROPAGATE, false)
+    fun propagateDeletes(context: Context): Boolean = prefs(context).safeBoolean(KEY_DELETE_PROPAGATE, false)
 
     fun setPropagateDeletes(context: Context, value: Boolean) = prefs(context).edit().putBoolean(KEY_DELETE_PROPAGATE, value).apply()
 
@@ -306,12 +316,12 @@ object FolderSync {
     private const val KEY_GRACE_DAYS = "graceDays"
 
     /** 消したゲームのデータをフォルダ側に残す日数（-1＝ずっと残す。既定） */
-    fun graceDays(context: Context): Int = prefs(context).getInt(KEY_GRACE_DAYS, SyncGrace.FOREVER)
+    fun graceDays(context: Context): Int = prefs(context).safeInt(KEY_GRACE_DAYS, SyncGrace.FOREVER)
 
     fun setGraceDays(context: Context, value: Int) = prefs(context).edit().putInt(KEY_GRACE_DAYS, value).apply()
 
     /** この端末だけ同期を止める（項目21）。サインアウトも設定の消去もしない */
-    fun paused(context: Context): Boolean = prefs(context).getBoolean(KEY_PAUSED, false)
+    fun paused(context: Context): Boolean = prefs(context).safeBoolean(KEY_PAUSED, false)
 
     fun setPaused(context: Context, value: Boolean) = prefs(context).edit().putBoolean(KEY_PAUSED, value).apply()
 
@@ -324,23 +334,23 @@ object FolderSync {
 
     /** 競合の扱い（項目35。既定はポップアップで選ぶ） */
     fun conflictPolicy(context: Context): SyncMeta.ConflictPolicy =
-        SyncMeta.ConflictPolicy.fromPref(prefs(context).getString(KEY_CONFLICT_POLICY, null))
+        SyncMeta.ConflictPolicy.fromPref(prefs(context).safeString(KEY_CONFLICT_POLICY))
 
     fun setConflictPolicy(context: Context, value: SyncMeta.ConflictPolicy) =
         prefs(context).edit().putString(KEY_CONFLICT_POLICY, value.prefValue).apply()
 
     /** バッテリーが少ないときは自動同期しないか（項目36。既定は切） */
-    fun batteryGuard(context: Context): Boolean = prefs(context).getBoolean(KEY_BATTERY_GUARD, false)
+    fun batteryGuard(context: Context): Boolean = prefs(context).safeBoolean(KEY_BATTERY_GUARD, false)
 
     fun setBatteryGuard(context: Context, value: Boolean) = prefs(context).edit().putBoolean(KEY_BATTERY_GUARD, value).apply()
 
     /** バッテリーの境（百分率。項目36。既定は 20） */
-    fun batteryThreshold(context: Context): Int = prefs(context).getInt(KEY_BATTERY_THRESHOLD, 20)
+    fun batteryThreshold(context: Context): Int = prefs(context).safeInt(KEY_BATTERY_THRESHOLD, 20)
 
     fun setBatteryThreshold(context: Context, value: Int) = prefs(context).edit().putInt(KEY_BATTERY_THRESHOLD, value).apply()
 
     /** 充電中だけ自動同期するか（項目36。既定は切） */
-    fun chargingOnly(context: Context): Boolean = prefs(context).getBoolean(KEY_CHARGING_ONLY, false)
+    fun chargingOnly(context: Context): Boolean = prefs(context).safeBoolean(KEY_CHARGING_ONLY, false)
 
     fun setChargingOnly(context: Context, value: Boolean) = prefs(context).edit().putBoolean(KEY_CHARGING_ONLY, value).apply()
 
@@ -357,7 +367,7 @@ object FolderSync {
 
     /** 分類の入・切。既定はセーブだけ有効で、他は無効（保存済みの値があればそちらが優先） */
     fun syncCategory(context: Context, folder: String): Boolean =
-        prefs(context).getBoolean(categoryKey(folder), folder == SyncState.FOLDER_SAVES)
+        prefs(context).safeBoolean(categoryKey(folder), folder == SyncState.FOLDER_SAVES)
 
     fun setSyncCategory(context: Context, folder: String, value: Boolean) =
         prefs(context).edit().putBoolean(categoryKey(folder), value).apply()
@@ -368,12 +378,12 @@ object FolderSync {
 
     /** フォルダ側に残す版（控え）の数（項目33。既定は従来の固定値と同じ 10） */
     fun historyKeep(context: Context): Int =
-        prefs(context).getInt(KEY_HISTORY_KEEP, 10).coerceAtLeast(1)
+        prefs(context).safeInt(KEY_HISTORY_KEEP, 10).coerceAtLeast(1)
 
     fun setHistoryKeep(context: Context, value: Int) =
         prefs(context).edit().putInt(KEY_HISTORY_KEEP, value.coerceAtLeast(1)).apply()
 
-    fun lastSync(context: Context): Long = prefs(context).getLong(KEY_LAST_SYNC, 0L)
+    fun lastSync(context: Context): Long = prefs(context).safeLong(KEY_LAST_SYNC, 0L)
 
     // ---- 時刻のずれ（F-472：フォルダ同期にも検出を持たせる。他の 2 方式と同じ作法） ----
 
@@ -382,7 +392,7 @@ object FolderSync {
 
     /** [destId] の同期先で最後に検出した時刻のずれ（同期先 − 端末。ミリ秒）。検出していなければ 0 */
     fun skewMs(context: Context, destId: String): Long =
-        prefs(context).getLong("skewMs|$destId", 0L)
+        prefs(context).safeLong("skewMs|$destId", 0L)
 
     /** どれかの同期先で検出したずれのうち、絶対値が最大のもの（設定画面の表示用） */
     fun skewNoticeMs(context: Context): Long {
@@ -401,18 +411,18 @@ object FolderSync {
         val p = prefs(context)
         val key = "skewMs|${dest.id}"
         if (kotlin.math.abs(offset) > SKEW_THRESHOLD_MS) {
-            val prev = p.getLong(key, 0L)
+            val prev = p.safeLong(key, 0L)
             p.edit().putLong(key, offset).apply()
             if (prev == 0L || kotlin.math.abs(prev - offset) > SKEW_THRESHOLD_MS) {
                 SyncLog.record(context, dest.backend, SyncLog.KIND_SKEW, "", "", false,
                     java.util.concurrent.TimeUnit.MILLISECONDS.toMinutes(offset).toString())
             }
-        } else if (p.getLong(key, 0L) != 0L) {
+        } else if (p.safeLong(key, 0L) != 0L) {
             p.edit().remove(key).apply()
         }
     }
 
-    fun status(context: Context): Int = prefs(context).getInt(KEY_STATUS, STATUS_NONE)
+    fun status(context: Context): Int = prefs(context).safeInt(KEY_STATUS, STATUS_NONE)
 
     private fun setStatus(context: Context, value: Int) = prefs(context).edit().putInt(KEY_STATUS, value).apply()
 
@@ -1219,6 +1229,8 @@ object FolderSync {
                     // 端末固有キーを端末側の値へ戻し、時刻はフォルダ側に合わせ直す
                     // （提供者が時刻を返さない場合は合わせ直さない。downloadInner と同じ）
                     SyncState.mergeSettingsDownload(target, prevSettingsBytes)
+                    // 型違いの項目は落とす（CloudSync と同じ歯止め）
+                    QrShare.sanitizeGameSettingsFile(context, target)
                     if (rf.modified > 0L) target.setLastModified(rf.modified)
                 }
                 ok
@@ -1951,6 +1963,15 @@ object FolderSync {
             }
             else -> true
         }
+        // この経路は download を通らず downloadInner で直接受けるため、
+        // 設定の型検証もここで行う（download と同じ歯止め）。
+        // 端末側ファイルが無く同期先版を受けた分岐（keepLocal でも届く）も
+        // 受けたことに変わりはないため、検証の対象に含める
+        if (done && (!keepLocal || (lf == null && rf != null)) && conflict.folder == SyncState.FOLDER_SETTINGS &&
+            conflict.name.startsWith("game_") && conflict.name.endsWith(".xml")
+        ) {
+            QrShare.sanitizeGameSettingsFile(context, target)
+        }
         if (done) {
             SyncState.removeConflict(context, api.backend, conflict.folder, conflict.name)
             // 解決で正本がそろったので、分かれた合意も片付ける（F-086）
@@ -2042,6 +2063,10 @@ object FolderSync {
                 else { incoming.copyTo(target, overwrite = true); incoming.delete(); true }
             }.getOrDefault(false)
             if (!moved) { incoming.delete(); return@withLocalLock false }
+            // 設定の復元でも型違いの項目は落とす（download と同じ歯止め）
+            if (folder == SyncState.FOLDER_SETTINGS && name.startsWith("game_") && name.endsWith(".xml")) {
+                QrShare.sanitizeGameSettingsFile(context, target)
+            }
             target.setLastModified(maxOf(System.currentTimeMillis(), remoteModified + TOLERANCE_MS + 1000L))
             true
         }

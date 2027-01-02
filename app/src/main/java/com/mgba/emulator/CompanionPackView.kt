@@ -72,6 +72,11 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
     // 再帰が StackOverflowError にならないためのもの（総数10000は list の上限と同じ桁）
     private val maxLayoutDepth = 64
     private val maxLayoutNodes = 10000
+    // list 展開と empty 表示で動的に生成されたノードの、木全体での実在数。
+    // 段ごとの上限ではなく、この総数が maxLayoutNodes を超えないことを
+    // 全ての list が共有して守る（入れ子 list の掛け算を閉じるため）。
+    // 生成時に加算し、部分木を取り除くときにその実在数ぶん減算する
+    private var dynamicNodeCount = 0
     // 条件式の入れ子の歯止め（ネイティブ側の JSON 深さ上限と同じ桁）
     private val maxConditionDepth = 32
 
@@ -95,6 +100,8 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
         val layoutText = runCatching { File(p.dir, p.layoutFile).readText() }.getOrDefault("")
         val layoutJson = runCatching { JSONObject(layoutText) }.getOrNull()
         stage.removeAllViews()
+        // 前の木の動的ノードは stage ごと破棄されるため、総数の数えも戻す
+        dynamicNodeCount = 0
         bitmapCache.clear()
         extraData = JSONObject()
         pageHistory.clear()
@@ -108,47 +115,111 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
         requestLayout()
     }
 
+    /** レイアウトの木の子の辿り方（layoutWithinLimits と list 展開時の
+     * 部分木数えで共用する。Node 構築の computeKidSpecs と同じ辿り方：
+     * pages／tabs の配列形式、children／child、list のテンプレートと empty） */
+    private fun layoutKidSpecs(s: JSONObject): List<JSONObject> {
+        val type = s.optString("type", "box")
+        val kids = mutableListOf<JSONObject>()
+        when {
+            type == "list" -> {
+                s.optJSONObject("template")?.let { kids += it }
+                    ?: s.optJSONArray("children")?.let { a ->
+                        for (i in 0 until a.length()) a.optJSONObject(i)?.let { kids += it }
+                    }
+                // empty も項目0件時にそのまま Node 化される部分木なので、他の
+                // 部分木と同じく深さ・総数の数えに含める（文字列形式の empty は
+                // オブジェクトではないため対象外で、Node 化も単体の text 止まり）
+                s.optJSONObject("empty")?.let { kids += it }
+            }
+            type == "pages" -> s.optJSONArray("pages")?.let { a ->
+                for (i in 0 until a.length()) a.optJSONObject(i)?.optJSONObject("child")?.let { kids += it }
+            }
+            type == "tabs" -> s.optJSONArray("tabs")?.let { a ->
+                for (i in 0 until a.length()) a.optJSONObject(i)?.optJSONObject("child")?.let { kids += it }
+            }
+            else -> {
+                val arr = s.optJSONArray("children")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { kids += it }
+                } else {
+                    s.optJSONObject("child")?.let { kids += it }
+                }
+            }
+        }
+        return kids
+    }
+
+    /** 子を持つ button の text はラベル子としてノードが1つ増える（computeKidSpecs と同じ） */
+    private fun layoutHasButtonLabel(s: JSONObject, kids: List<JSONObject>): Boolean =
+        s.optString("type", "box") == "button" && kids.isNotEmpty() && s.has("text")
+
     /** レイアウトの木の深さと静的ノード総数が上限以内かを、Node 構築と同じ
-     * 子の辿り方（pages／tabs の配列形式、children／child、list のテンプレート、
-     * 子を持つ button のラベル子）で数えて確かめる */
+     * 子の辿り方（pages／tabs の配列形式、children／child、list のテンプレートと
+     * empty、子を持つ button のラベル子）で数えて確かめる */
     private fun layoutWithinLimits(spec: JSONObject): Boolean {
         var count = 0
         fun walk(s: JSONObject, depth: Int): Boolean {
             if (depth > maxLayoutDepth) return false
             count++
             if (count > maxLayoutNodes) return false
-            val type = s.optString("type", "box")
-            val kids = mutableListOf<JSONObject>()
-            when {
-                type == "list" -> {
-                    s.optJSONObject("template")?.let { kids += it }
-                        ?: s.optJSONArray("children")?.let { a ->
-                            for (i in 0 until a.length()) a.optJSONObject(i)?.let { kids += it }
-                        }
-                }
-                type == "pages" -> s.optJSONArray("pages")?.let { a ->
-                    for (i in 0 until a.length()) a.optJSONObject(i)?.optJSONObject("child")?.let { kids += it }
-                }
-                type == "tabs" -> s.optJSONArray("tabs")?.let { a ->
-                    for (i in 0 until a.length()) a.optJSONObject(i)?.optJSONObject("child")?.let { kids += it }
-                }
-                else -> {
-                    val arr = s.optJSONArray("children")
-                    if (arr != null) {
-                        for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { kids += it }
-                    } else {
-                        s.optJSONObject("child")?.let { kids += it }
-                    }
-                }
-            }
-            // 子を持つ button の text はラベル子としてノードが1つ増える（computeKidSpecs と同じ）
-            if (type == "button" && kids.isNotEmpty() && s.has("text")) {
+            val kids = layoutKidSpecs(s)
+            if (layoutHasButtonLabel(s, kids)) {
                 count++
                 if (count > maxLayoutNodes) return false
             }
             return kids.all { walk(it, depth + 1) }
         }
         return walk(spec, 1)
+    }
+
+    /** 部分木の実ノード数を、layoutWithinLimits と同じ辿り方で数える。
+     * 上限（maxLayoutNodes）を超えた時点で数えを止め、上限+1 を返す
+     * （呼び出し側は上限との比だけを使うため、それ以上の正確な数は要らない。
+     * 数え止めにより、細工した部分木でも数え自体が際限なく回ることはない）。
+     * 深さも同じ上限で止める（bind 時に layoutWithinLimits を通過した木では
+     * 深さ64以内が保証済みで、この止めには触れない） */
+    private fun layoutSubtreeNodeCount(spec: JSONObject): Int {
+        var count = 0
+        fun walk(s: JSONObject, depth: Int): Boolean {
+            if (depth > maxLayoutDepth) { count = maxLayoutNodes + 1; return false }
+            count++
+            if (count > maxLayoutNodes) return false
+            val kids = layoutKidSpecs(s)
+            if (layoutHasButtonLabel(s, kids)) {
+                count++
+                if (count > maxLayoutNodes) return false
+            }
+            return kids.all { walk(it, depth + 1) }
+        }
+        walk(spec, 1)
+        return count
+    }
+
+    /** Node(spec) の構築で実際に生成されるノード数を数える。
+     * layoutSubtreeNodeCount との違いは list の扱い: list の Node 構築は
+     * テンプレートを子にしない（computeKidSpecs が空を返す）ため、list は
+     * それ自身の1個止まりで、テンプレートと empty は数えない。それらが
+     * 実際に生成されるのは内側の list 自身の applyList のときであり、
+     * その時点で別途数える（だから入れ子でも二重数えにならない）。
+     * 上限を超えた時点で数えを止め、上限+1 を返す（layoutSubtreeNodeCount と同じ作法） */
+    private fun layoutCreateNodeCount(spec: JSONObject): Int {
+        var count = 0
+        fun walk(s: JSONObject, depth: Int): Boolean {
+            if (depth > maxLayoutDepth) { count = maxLayoutNodes + 1; return false }
+            count++
+            if (count > maxLayoutNodes) return false
+            // list の中身は Node 構築では作られないため、ここで止める
+            if (s.optString("type", "box") == "list") return true
+            val kids = layoutKidSpecs(s)
+            if (layoutHasButtonLabel(s, kids)) {
+                count++
+                if (count > maxLayoutNodes) return false
+            }
+            return kids.all { walk(it, depth + 1) }
+        }
+        walk(spec, 1)
+        return count
     }
 
     /** 入力欄のフォーカスを外し、窓のキー受け取りを付け先へ戻させる。
@@ -168,8 +239,6 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
             noteUpdateFailure(p)
             return
         }
-        // 成功したら連続失敗の回数を戻す（一過性のエラーでは自動で回復する）
-        updateErrStreak = 0
         // extraData（call の戻り）を上に重ねる
         val keys = extraData.keys()
         while (keys.hasNext()) {
@@ -177,7 +246,15 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
             data.put(k, extraData.get(k))
         }
         lastData = data
-        root?.applyData(data)
+        // applyData 内の Node 生成（list の empty／テンプレート等）で例外が出ても
+        // 表示側へ漏らさない。失敗は tick の失敗と同じ作法で数える
+        if (!runCatching { root?.applyData(data) }.isSuccess) {
+            noteUpdateFailure(p)
+            return
+        }
+        // tick と反映の両方が成功したら連続失敗の回数を戻す
+        // （一過性のエラーでは自動で回復する）
+        updateErrStreak = 0
         updateZoom()
     }
 
@@ -386,6 +463,9 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
         private val tabLabels = mutableListOf<TextView>()
         // list の empty 表示専用のノード（children には入れない）
         private var emptyNode: Node? = null
+        // list 展開／empty 表示で動的に生成されたノードかどうか。
+        // 木全体の動的ノード総数（dynamicNodeCount）の数えに使う
+        private var isDynamicNode = false
         var itemCtx: Any? = null
         var itemIndex: Int = -1
         private var lastStyle: Map<String, String> = emptyMap()
@@ -425,7 +505,8 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
                             releaseInputFocus()
                             selectedTab = i
                             refreshTabSelection()
-                            root?.applyData(lastData)
+                            // tick／handleClick と同じく、反映中の例外を表示側へ漏らさない
+                            runCatching { root?.applyData(lastData) }
                         }
                     }
                     tabLabels += tv
@@ -673,6 +754,27 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
             }
         }
 
+        /** このノード以下を全て動的ノードとして印を付け、付けた数を返す。
+         * list 項目や empty の Node を作った直後に、その部分木に対して呼ぶ。
+         * 入れ子の list の項目など、まだ存在しない中身は含まれない
+         * （それらは生成される時点で別途印が付く） */
+        private fun markDynamicSubtree(): Int {
+            var n = 1
+            isDynamicNode = true
+            for (c in children) n += c.markDynamicSubtree()
+            emptyNode?.let { n += it.markDynamicSubtree() }
+            return n
+        }
+
+        /** このノード以下にある動的ノードの実在数を数える。
+         * 部分木を取り除くときの減算と、作り直しで解放される数の算出に使う */
+        private fun countDynamicSubtree(): Int {
+            var n = if (isDynamicNode) 1 else 0
+            for (c in children) n += c.countDynamicSubtree()
+            emptyNode?.let { n += it.countDynamicSubtree() }
+            return n
+        }
+
         private fun applyList(data: JSONObject) {
             val container = view as LinearLayout
             val items = boundValue(spec.opt("items"), ctx(data), itemIndex, data)
@@ -691,16 +793,55 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
                     (0 until a.length()).mapNotNull { a.optJSONObject(it) }
                 } ?: emptyList()
             val perItem = templateSpecs.size
+            // 項目1件あたりの実ノード数。perItem（最上位スペック数）ではなく、
+            // テンプレート部分木の実ノード数（layoutWithinLimits と同じ辿り方で
+            // 数えた、子孫と button ラベル子を含む総数）を使う。最上位スペック数
+            // だけで割ると、子を大量に持つテンプレートで生成ノード数が
+            // 項目数×部分木ノード数となり、静的総数上限を項目数倍に突破できる
+            val perItemNodes = templateSpecs.sumOf { layoutSubtreeNodeCount(it) }
             // 項目数の上限。項目数は Lua の update() 戻りで決まり、そのまま View の生成数に
             // なるため、巨大な項目数で UI スレッドが塞がらないよう先頭から上限件だけを使う。
-            // 上限は総ノード数（項目数×perItem）に対して効かせ、perItem が大きい場合も
-            // 生成数は上限以下に収まる。10000 はデイジー図鑑件数の上限と同じ桁で、
-            // 正規パックの項目数（ゲームデータ由来で数百件程度）より十分大きい
-            val maxItems = if (perItem > 0) 10000 / perItem else 10000
-            val capped = if (arr.size > maxItems) arr.subList(0, maxItems) else arr
+            // 上限は総ノード数（項目数×perItemNodes）に対して効かせ、テンプレート
+            // 部分木が大きい場合も生成総数は maxLayoutNodes（静的総数上限と同じ
+            // 10000）以下に収まる。正規パックの項目数（ゲームデータ由来で
+            // 数百件程度）とその部分木の大きさでは、この上限には触れない
+            val maxItems = if (perItemNodes > 0) maxLayoutNodes / perItemNodes else maxLayoutNodes
+            // 木全体で共有する総数上限（入れ子 list の掛け算を閉じる）。
+            // この list が作り直す場合、今ある項目部分木と empty は解放されるため、
+            // その実在数ぶんは使える数に戻る。残りを使い切っている場合は項目を
+            // 作らない。項目1件の生成数は layoutCreateNodeCount（Node 構築で
+            // 実際にできる数）で数える: 入れ子の list の中身はこの時点では
+            // まだできておらず、内側の list が自身の applyList で同じ総数から
+            // 別途引くため、段が増えても合計は上限を超えない
+            val perItemCreateNodes = templateSpecs.sumOf { layoutCreateNodeCount(it) }
+            val freedNodes = children.sumOf { it.countDynamicSubtree() } +
+                (emptyNode?.countDynamicSubtree() ?: 0)
+            val sharedMaxItems = if (perItemCreateNodes > 0) {
+                ((maxLayoutNodes - (dynamicNodeCount - freedNodes)).coerceAtLeast(0)) / perItemCreateNodes
+            } else maxLayoutNodes
+            val capped = if (arr.size > minOf(maxItems, sharedMaxItems)) {
+                arr.subList(0, minOf(maxItems, sharedMaxItems))
+            } else arr
+            // 項目があるのに上限で0件になった場合は、項目が本当に空のときと
+            // 違い、empty 表示は出さない（空と誤認させる上に、その生成でも
+            // 総数を超え得るため）。今ある項目と empty は取り除いて終わる
+            if (capped.isEmpty() && arr.isNotEmpty()) {
+                if (children.isNotEmpty()) {
+                    dynamicNodeCount -= children.sumOf { it.countDynamicSubtree() }
+                    container.removeAllViews()
+                    children.clear()
+                }
+                emptyNode?.let {
+                    dynamicNodeCount -= it.countDynamicSubtree()
+                    container.removeView(it.view)
+                    emptyNode = null
+                }
+                return
+            }
             // 項目が空のときは empty の表示だけを出す（実パックでは文字列。ノード形式も受ける）
             if (capped.isEmpty()) {
                 if (children.isNotEmpty()) {
+                    dynamicNodeCount -= children.sumOf { it.countDynamicSubtree() }
                     container.removeAllViews()
                     children.clear()
                 }
@@ -712,21 +853,31 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
                             else -> JSONObject().put("type", "text")
                                 .put("text", stringify(boundValue(emptyRaw, ctx(data), itemIndex, data)))
                         }
-                        emptyNode = Node(es, this)
-                        container.addView(emptyNode!!.view, LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                        // empty の生成も木全体の総数に数える。残りが無ければ作らない
+                        if (layoutCreateNodeCount(es) <= maxLayoutNodes - dynamicNodeCount) {
+                            emptyNode = Node(es, this)
+                            dynamicNodeCount += emptyNode!!.markDynamicSubtree()
+                            container.addView(emptyNode!!.view, LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                        }
                     }
                     emptyNode?.applyData(data)
                 }
                 return
             }
-            emptyNode?.let { container.removeView(it.view); emptyNode = null }
+            emptyNode?.let {
+                dynamicNodeCount -= it.countDynamicSubtree()
+                container.removeView(it.view)
+                emptyNode = null
+            }
             if (children.size != capped.size * perItem) {
+                dynamicNodeCount -= children.sumOf { it.countDynamicSubtree() }
                 container.removeAllViews()
                 children.clear()
                 capped.forEachIndexed { index, item ->
                     for (childSpec in templateSpecs) {
                         val child = Node(childSpec, this)
+                        dynamicNodeCount += child.markDynamicSubtree()
                         child.itemCtx = item
                         child.itemIndex = index
                         children += child
@@ -1204,8 +1355,9 @@ class CompanionPackView(context: Context) : FrameLayout(context) {
                     updateZoom()
                 }
             }
-            // クリック後は即座に再描画（ページ切替など）
-            root?.applyData(lastData)
+            // クリック後は即座に再描画（ページ切替など）。
+            // tick と同じく、反映中の Node 生成の例外を表示側へ漏らさない
+            runCatching { root?.applyData(lastData) }
         }
 
         private fun findPages(): Node? {

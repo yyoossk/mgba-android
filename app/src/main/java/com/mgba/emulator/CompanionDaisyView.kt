@@ -869,11 +869,20 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
         actionBusy = true
         val accepted = submitAction {
             var result: DaisyFlyTargets? = null
-            NativeLib.companionDaisyActionBegin()
-            try {
-                result = daisyFlyTargets(support.fns, inBattleNow(), calls)
-            } finally {
-                NativeLib.companionDaisyActionEnd()
+            // 開始に失敗した（スコープ未保持・コア無し）ときは対象計算へ進まない。
+            // 読み取りが空配列を返して [0] 等で例外になる経路をここで断つ。
+            // 計算中の例外も受け止め、失敗として印戻しの投稿を必ず実行させる
+            // （例外が漏れると投稿自体が走らず actionBusy／flyComputing が戻らない）。
+            // 失敗は FAILED としてキャッシュし、refresh からの再計算の繰り返しも防ぐ
+            if (NativeLib.companionDaisyActionBegin()) {
+                try {
+                    result = runCatching { daisyFlyTargets(support.fns, inBattleNow(), calls) }
+                        .getOrElse { DaisyFlyTargets(DaisyFlyResult.FAILED) }
+                } finally {
+                    NativeLib.companionDaisyActionEnd()
+                }
+            } else {
+                result = DaisyFlyTargets(DaisyFlyResult.FAILED)
             }
             uiHandler.post {
                 actionBusy = false
@@ -925,11 +934,19 @@ class CompanionDaisyView(context: Context) : LinearLayout(context) {
         actionBusy = true
         val accepted = submitAction {
             var result: DaisyFlyTargets? = null
-            NativeLib.companionDaisyActionBegin()
-            try {
-                result = gb.flyTargets(calls)
-            } finally {
-                NativeLib.companionDaisyActionEnd()
+            // 第3世代側（computeFlyTargets）と同じ作法: 開始の失敗では対象計算へ
+            // 進まず、計算中の例外（空読み [0] 等）も受け止めて、失敗として
+            // 印戻しの投稿を必ず実行させる。失敗は FAILED としてキャッシュし、
+            // refresh からの再計算の繰り返しも防ぐ
+            if (NativeLib.companionDaisyActionBegin()) {
+                try {
+                    result = runCatching { gb.flyTargets(calls) }
+                        .getOrElse { DaisyFlyTargets(DaisyFlyResult.FAILED) }
+                } finally {
+                    NativeLib.companionDaisyActionEnd()
+                }
+            } else {
+                result = DaisyFlyTargets(DaisyFlyResult.FAILED)
             }
             uiHandler.post {
                 actionBusy = false

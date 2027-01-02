@@ -254,14 +254,17 @@ object RomRename {
             }
         }
         // ROM の隣の同名パッチ（取り込んだ ROM は roms/ の中、フォルダの ROM はそのフォルダの中）
-        val romSidePatches = ArrayList<Pair<String, String>>() // 旧ファイル名 → 新ファイル名
+        // 旧ファイル名 → 新ファイル名 → 事前確認で確定した実体の URI
+        // （フォルダのゲームのパッチだけ。取り込んだ ROM の隣のパッチは URI を
+        // 持たず null で、実行段は roms/ 内の実ファイルを名前で付け替える）
+        val romSidePatches = ArrayList<Triple<String, String, Uri?>>()
         if (entry.file != null) {
             for (ext in RomStore.PATCH_EXTS) {
                 val src = File(store.romDir, "$oldBase.$ext")
                 if (src.isFile) {
                     val t = File(store.romDir, "$newBase.$ext")
                     if (t.exists() && !sameFile(t, src)) return exists(context, newName, "rom-side-patch", t.path)
-                    romSidePatches += src.name to "$newBase.$ext"
+                    romSidePatches += Triple(src.name, "$newBase.$ext", null)
                 }
             }
         }
@@ -282,7 +285,10 @@ object RomRename {
                 }
                 val target = "$newBase." + name.substringAfterLast('.', "")
                 if (target in parentNames) return exists(context, newName, "folder-patch", target)
-                romSidePatches += name to target
+                // 対象フォルダ分と振り分けたこの行の URI を実行段へそのまま渡す
+                // （実行段で名前だけで引き直すと、別サブフォルダの同名パッチの
+                // 行が後にあるときに別実体を付け替えてしまうため）
+                romSidePatches += Triple(name, target, uri)
             }
         }
 
@@ -350,7 +356,7 @@ object RomRename {
 
         // ROM の隣の同名パッチ（取り込んだ ROM の分。フォルダの分は後で文書として付け替える）
         if (entry.file != null) {
-            for ((oldFileName, newFileName) in romSidePatches) {
+            for ((oldFileName, newFileName, _) in romSidePatches) {
                 if (!moveFile(File(store.romDir, oldFileName), File(store.romDir, newFileName))) return fail("rom-side-patch")
             }
         }
@@ -395,14 +401,15 @@ object RomRename {
             if (isFileUri) {
                 val p = parentFile
                 if (p != null) {
-                    val records = store.folderPatchRecords().toMap()
-                    for ((oldFileName, newFileName) in romSidePatches) {
+                    for ((oldFileName, newFileName, patchUri) in romSidePatches) {
                         // 記録はあるのに実ファイルが無いときは記録の残骸なので、
                         // その行を捨てて続ける（moveFile は無いものを成功として
                         // いたため、従来は記録だけが新しい名前へ残り続けていた。
-                        // 事前の照合で落とし切れなかった分）
+                        // 事前の照合で落とし切れなかった分）。捨てる行は事前確認で
+                        // 確定した URI の行だけにする（名前だけで引くと、別サブ
+                        // フォルダの同名パッチの行を落とし得るため）
                         if (!File(p, oldFileName).exists()) {
-                            records[oldFileName]?.let { store.dropFolderPatchRecord(oldFileName, it) }
+                            patchUri?.let { store.dropFolderPatchRecord(oldFileName, it) }
                             runCatching {
                                 CrashLog.write(context, "rename", "stale-patch-record dropped at exec: at=folder-patch name=$oldFileName new=$newName")
                             }
@@ -413,9 +420,17 @@ object RomRename {
                     }
                 }
             } else {
-                val records = store.folderPatchRecords().toMap()
-                for ((oldFileName, newFileName) in romSidePatches) {
-                    val docUri = records[oldFileName] ?: continue
+                // 事前確認で対象フォルダ分と確定した URI をそのまま使う。名前だけで
+                // 引き直すと（toMap は同名の行を最後の行で潰す）、別サブフォルダの
+                // 同名パッチの実ファイルを付け替えてしまう。同名の組が複数残って
+                // 対象を 1 つに特定できない場合（フォルダが導けず振り分けられ
+                // なかった場合）は、付け替えずに調べ直しへ委ねる
+                val patchNameCounts = romSidePatches.groupingBy { it.first }.eachCount()
+                val patchHandled = HashSet<String>()
+                for ((oldFileName, newFileName, patchUri) in romSidePatches) {
+                    if (!patchHandled.add(oldFileName)) continue
+                    if ((patchNameCounts[oldFileName] ?: 0) > 1) continue
+                    val docUri = patchUri ?: continue
                     val renamed = runCatching {
                         DocumentsContract.renameDocument(context.contentResolver, docUri, newFileName)
                     }.getOrNull()

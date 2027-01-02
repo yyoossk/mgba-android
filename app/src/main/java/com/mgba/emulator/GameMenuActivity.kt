@@ -112,7 +112,7 @@ class GameMenuActivity : AppCompatActivity() {
         // 戻るたびにこの控えを読み直して同じ反映を行うため、結果が捨てられても
         // 棚の表示が正本と食い違ったままにならない（反映の経路は棚側の
         // applyGameUpdate に一本化され、控えはその控え書きにすぎない）
-        if (result != null && e != null) writeShelfPending(result, e.name)
+        if (result != null && e != null) writeShelfPending(result, e.name, RomStore.locatorOf(e))
         if (result != null) setResult(Activity.RESULT_OK, result) else setResult(Activity.RESULT_CANCELED)
         finish()
     }
@@ -123,12 +123,17 @@ class GameMenuActivity : AppCompatActivity() {
      * 書き方は結果の Intent の中身そのまま（棚側が同じ形で読み直す）。
      * 書けなくても結果の受け渡しは従来どおり行われる（控えは保険）。
      */
-    private fun writeShelfPending(result: Intent, targetName: String) {
+    private fun writeShelfPending(result: Intent, targetName: String, targetLoc: String) {
         val action = result.getStringExtra(RESULT_ACTION) ?: return
         if (action != ACTION_UPDATE && action != ACTION_DELETED && action != ACTION_HIDDEN) return
         runCatching {
             val o = org.json.JSONObject()
             o.put("target", targetName)
+            // 対象の実体の場所も一緒に書く。同名の別実体があるとき、読み手が
+            // 名前だけで選ぶと削除・隠す・名前変更が別の実体に効いてしまうため、
+            // 読み手は target と loc の両方で照合する（loc が無い古い控えの
+            // 読み方については棚側の applyPendingUpdate のコメント参照）
+            if (targetLoc.isNotEmpty()) o.put("loc", targetLoc)
             o.put("action", action)
             if (result.hasExtra(RESULT_FAV)) o.put("fav", result.getBooleanExtra(RESULT_FAV, false))
             if (result.hasExtra(RESULT_COLOR_ID)) {

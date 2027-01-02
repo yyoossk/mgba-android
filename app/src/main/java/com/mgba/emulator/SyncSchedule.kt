@@ -66,10 +66,10 @@ object SyncSchedule {
         context.getSharedPreferences("prefs_v2", CoreSwitch.prefsMode())
 
     fun enabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_ENABLED, false)
+        runCatching { prefs(context).getBoolean(KEY_ENABLED, false) }.getOrDefault(false)
 
     fun minutesOfDay(context: Context): Int =
-        prefs(context).getInt(KEY_MINUTES, DEFAULT_MINUTES)
+        runCatching { prefs(context).getInt(KEY_MINUTES, DEFAULT_MINUTES) }.getOrDefault(DEFAULT_MINUTES)
 
     fun setEnabled(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean(KEY_ENABLED, on).apply()

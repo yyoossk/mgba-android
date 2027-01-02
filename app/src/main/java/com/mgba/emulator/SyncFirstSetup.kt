@@ -52,6 +52,10 @@ object SyncFirstSetup {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    // OS 復元で届いた型違いの保存値でも落ちない読み（型違い時は既定値。正規データでは通常の getter と同じ）
+    private fun android.content.SharedPreferences.safeBoolean(key: String, def: Boolean): Boolean =
+        runCatching { getBoolean(key, def) }.getOrDefault(def)
+
     /**
      * 初回判定で使う同期先の識別子。完了・承認の印はこの単位で残す。
      * クラウドでアカウントがまだ分からない間は null（印の付けようがない）。
@@ -75,7 +79,7 @@ object SyncFirstSetup {
             seedCloud(context)
             val key = destKey(context, backend)
             if (key != null) {
-                prefs(context).getBoolean(KEY_COMPLETED_PREFIX + key, false)
+                prefs(context).safeBoolean(KEY_COMPLETED_PREFIX + key, false)
             } else {
                 // アカウントが分からない間は、従来どおり最終同期時刻で判定する
                 // （サインアウトで最終同期時刻も消えるため、実質は未完了になる）
@@ -85,11 +89,11 @@ object SyncFirstSetup {
         backend == SyncState.BACKEND_NAS -> {
             seedNas(context)
             val key = destKey(context, backend) ?: backend
-            prefs(context).getBoolean(KEY_COMPLETED_PREFIX + key, false)
+            prefs(context).safeBoolean(KEY_COMPLETED_PREFIX + key, false)
         }
         FolderSync.isFolderBackend(backend) -> {
             seedFolderCompletions(context)
-            prefs(context).getBoolean(KEY_COMPLETED_PREFIX + backend, false) ||
+            prefs(context).safeBoolean(KEY_COMPLETED_PREFIX + backend, false) ||
                 SyncLog.entries(context, backend).any { it.kind == SyncLog.KIND_RUN && it.ok }
         }
         else -> true
@@ -104,11 +108,11 @@ object SyncFirstSetup {
     @Synchronized
     private fun seedCloud(context: Context) {
         val p = prefs(context)
-        if (p.getBoolean(KEY_CLOUD_SEEDED, false)) return
+        if (p.safeBoolean(KEY_CLOUD_SEEDED, false)) return
         val identity = cloudIdentity(context) ?: return
         val key = "cloud|$identity"
         val e = p.edit().putBoolean(KEY_CLOUD_SEEDED, true)
-        if (p.getBoolean(KEY_APPROVED_PREFIX + SyncState.BACKEND_CLOUD, false)) {
+        if (p.safeBoolean(KEY_APPROVED_PREFIX + SyncState.BACKEND_CLOUD, false)) {
             e.putBoolean(KEY_APPROVED_PREFIX + key, true)
             e.remove(KEY_APPROVED_PREFIX + SyncState.BACKEND_CLOUD)
         }
@@ -127,11 +131,11 @@ object SyncFirstSetup {
     @Synchronized
     private fun seedNas(context: Context) {
         val p = prefs(context)
-        if (p.getBoolean(KEY_NAS_SEEDED, false)) return
+        if (p.safeBoolean(KEY_NAS_SEEDED, false)) return
         val dest = NasSync.destinationKey(context)
         val key = "nas|$dest"
         val e = p.edit().putBoolean(KEY_NAS_SEEDED, true)
-        if (p.getBoolean(KEY_APPROVED_PREFIX + SyncState.BACKEND_NAS, false)) {
+        if (p.safeBoolean(KEY_APPROVED_PREFIX + SyncState.BACKEND_NAS, false)) {
             e.putBoolean(KEY_APPROVED_PREFIX + key, true)
             e.remove(KEY_APPROVED_PREFIX + SyncState.BACKEND_NAS)
         }
@@ -158,8 +162,8 @@ object SyncFirstSetup {
     @Synchronized
     private fun seedFolderCompletions(context: Context) {
         val p = prefs(context)
-        if (p.getBoolean(KEY_FOLDER_SEEDED, false)) return
-        val oldSeedRan = p.getBoolean(KEY_FOLDER_SEEDED_LEGACY, false)
+        if (p.safeBoolean(KEY_FOLDER_SEEDED, false)) return
+        val oldSeedRan = p.safeBoolean(KEY_FOLDER_SEEDED_LEGACY, false)
         val e = p.edit().putBoolean(KEY_FOLDER_SEEDED, true)
         val backends = FolderSync.destinationBackends(context)
         val sole = backends.singleOrNull()
@@ -223,10 +227,10 @@ object SyncFirstSetup {
         val p = prefs(context)
         val key = destKey(context, backend)
         val approved = if (key != null) {
-            p.getBoolean(KEY_APPROVED_PREFIX + key, false)
+            p.safeBoolean(KEY_APPROVED_PREFIX + key, false)
         } else {
             // アカウントが分からない間は、v1.0.46 の方式単位の印で判定する
-            p.getBoolean(KEY_APPROVED_PREFIX + backend, false)
+            p.safeBoolean(KEY_APPROVED_PREFIX + backend, false)
         }
         return !approved
     }

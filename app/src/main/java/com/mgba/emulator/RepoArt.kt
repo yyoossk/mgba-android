@@ -98,12 +98,19 @@ object RepoArt {
         val o = JSONObject(text)
         val arr = o.getJSONArray(slot.arrayName)
         val entries = ArrayList<Entry>(arr.length())
+        // crc の表は元の配列の位置で引くため、壊れた要素を落としても位置がずれないよう元の位置に合わせた表も残す
+        val aligned = ArrayList<Entry?>(arr.length())
         for (i in 0 until arr.length()) {
-            val j = arr.getJSONObject(i)
-            entries += if (slot.isLabel) Entry(j.optString("c"), j.optString("g"), j.optString("r"), j.optString("t"), j.optString("i"), j.optString("a"), j.optString("k"))
-                else Entry(j.optString("c"), j.optString("g"), "", j.optString("n"), j.optString("i"), j.optString("a"), "")
+            // 要素ごとに守る：オブジェクトでない等の型違いの1件だけを落とし、索引全体は生かす
+            val entry = runCatching {
+                val j = arr.getJSONObject(i)
+                if (slot.isLabel) Entry(j.optString("c"), j.optString("g"), j.optString("r"), j.optString("t"), j.optString("i"), j.optString("a"), j.optString("k"))
+                    else Entry(j.optString("c"), j.optString("g"), "", j.optString("n"), j.optString("i"), j.optString("a"), "")
+            }.getOrNull()
+            aligned += entry
+            if (entry != null) entries += entry
         }
-        Index(entries, crcMap(o, entries))
+        Index(entries, crcMap(o, aligned))
     }.getOrNull()
 
     /** 手元の写しを読む（鍵は取らない。解釈できなければ null） */
@@ -273,7 +280,7 @@ object RepoArt {
      */
     private fun resetLabelIndexOnce(context: Context) {
         val p = choicePrefs(context)
-        if (p.getBoolean("indexResetK1", false)) return
+        if (runCatching { p.getBoolean("indexResetK1", false) }.getOrDefault(false)) return
         p.edit().putBoolean("indexResetK1", true).apply()
         // プロセス間でそろえる（共有記録の時刻より新しい写しは消さない）
         val resetAt = claimSharedReset(context, "repo_index_reset_k1.txt", "k1")
@@ -303,7 +310,7 @@ object RepoArt {
     private fun resetIndexesOnVersionChange(context: Context) {
         val cur = ownVersionCode(context) ?: return
         val p = choicePrefs(context)
-        val prev = p.getLong("indexVersionCode", -1L)
+        val prev = runCatching { p.getLong("indexVersionCode", -1L) }.getOrDefault(-1L)
         if (prev == cur) return
         p.edit().putLong("indexVersionCode", cur).apply()
         // プロセス間でそろえる: 版ごとのリセット時刻を共有記録に残し、その時刻より
@@ -327,7 +334,7 @@ object RepoArt {
         return indexFor(context, boxSlot)
     }
 
-    private fun crcMap(o: JSONObject, entries: List<Entry>): Map<String, Entry> {
+    private fun crcMap(o: JSONObject, entries: List<Entry?>): Map<String, Entry> {
         val byCrc = HashMap<String, Entry>()
         o.optJSONObject("crc")?.let { c ->
             val it = c.keys()
@@ -578,7 +585,7 @@ object RepoArt {
 
     /** 保存してある選択（画像の道）。無ければ null */
     private fun chosenImage(context: Context, store: RomStore, e: RomStore.RomEntry, kind: String): String? =
-        choicePrefs(context).getString(choiceKey(store, e, kind), null)
+        runCatching { choicePrefs(context).getString(choiceKey(store, e, kind), null) }.getOrNull()
 
     private fun setChoice(context: Context, store: RomStore, e: RomStore.RomEntry, kind: String, image: String) {
         choicePrefs(context).edit().putString(choiceKey(store, e, kind), image).apply()
@@ -635,7 +642,7 @@ object RepoArt {
 
     /** 「自分で選んだラベル」の出所（"auto" / "user" / 記録が無ければ null） */
     fun labelOrigin(context: Context, store: RomStore, romName: String): String? =
-        choicePrefs(context).getString(labelOriginKey(store, romName), null)
+        runCatching { choicePrefs(context).getString(labelOriginKey(store, romName), null) }.getOrNull()
 
     /** 候補1つの自動保存で付けた「自分で選んだラベル」か（表示では選んだラベルとして扱わない）。
      * 表示の判定なので、別プロセスの古さ対策として読み直した値で見る（freshChoiceString） */
@@ -688,7 +695,8 @@ object RepoArt {
     private fun freshChoiceString(context: Context, key: String): String? {
         val fromFile = freshChoiceFile(context)
         if (fromFile.containsKey(key)) return fromFile[key]
-        return choicePrefs(context).getString(key, null)
+        // 保持している値の型が違うと getString が投げるため、labelOrigin と同じく守る
+        return runCatching { choicePrefs(context).getString(key, null) }.getOrNull()
     }
 
     /**
@@ -702,7 +710,7 @@ object RepoArt {
         var touched = false
         for (k in p.all.keys) {
             if (!k.endsWith(":" + oldKey)) continue
-            val v = p.getString(k, null) ?: continue
+            val v = runCatching { p.getString(k, null) }.getOrNull() ?: continue
             e.remove(k)
             e.putString(k.removeSuffix(oldKey) + newKey, v)
             touched = true
@@ -748,7 +756,7 @@ object RepoArt {
      * （ユーザーの選択を自動の対象判定の材料にしないため）
      */
     private fun identityImage(context: Context, store: RomStore, e: RomStore.RomEntry, kind: String): String? {
-        choicePrefs(context).getString(identityKey(store, e, kind), null)
+        runCatching { choicePrefs(context).getString(identityKey(store, e, kind), null) }.getOrNull()
             ?.takeIf { it.isNotEmpty() }?.let { return it }
         return if (kind == "label") autoLabelImage(context, store, e)
         else autoBoxRecord(context, store, e)?.takeIf { it.isNotEmpty() && it != "user" }
@@ -780,7 +788,7 @@ object RepoArt {
 
     /** 自動のラベルの場所に記録されている置き場の項目の画像の道（記録が無い・置き場以外の印なら null） */
     fun autoLabelImage(context: Context, store: RomStore, e: RomStore.RomEntry): String? =
-        choicePrefs(context).getString(autoLabelKey(store, e), null)?.ifEmpty { null }
+        runCatching { choicePrefs(context).getString(autoLabelKey(store, e), null) }.getOrNull()?.ifEmpty { null }
 
     // ── ボックスアートの自動取得の記録（ラベルの autoLabelKey と同じ仕組み） ──────────
 
@@ -804,7 +812,7 @@ object RepoArt {
 
     /** 自動のボックスアートの記録（画像の道。"user" は自分で選んだ画像、"" は置き場以外、無ければ null） */
     fun autoBoxRecord(context: Context, store: RomStore, e: RomStore.RomEntry): String? =
-        choicePrefs(context).getString(autoBoxKey(store, e), null)
+        runCatching { choicePrefs(context).getString(autoBoxKey(store, e), null) }.getOrNull()
 
     /**
      * 保存キーに、自動取得の出所以外の記録があるか（ファイル単位の掃除用。
@@ -816,8 +824,8 @@ object RepoArt {
      */
     fun hasBoxProvenance(context: Context, key: String): Boolean {
         val p = choicePrefs(context)
-        val auto = p.getString("autobox:" + key, null)
-        return !auto.isNullOrEmpty() || p.getString("box:" + key, null) != null
+        val auto = runCatching { p.getString("autobox:" + key, null) }.getOrNull()
+        return !auto.isNullOrEmpty() || runCatching { p.getString("box:" + key, null) }.getOrNull() != null
     }
 
     /** 画像の道からラベルの項目を引く（索引に無ければ null） */
@@ -1115,9 +1123,12 @@ object RepoArt {
         return runCatching {
             val arr = JSONObject(f.readText()).getJSONArray(arrayName)
             (0 until arr.length()).any { i ->
-                val j = arr.getJSONObject(i)
-                if (j.optString("c") != "romhack") false
-                else hackNameHit(norm(j.optString(titleKey)), q)
+                // 要素ごとに守る：オブジェクトでない等の型違いの1件だけを落とし、残りの要素で照合する（parseIndex と同じ倒し方）
+                runCatching {
+                    val j = arr.getJSONObject(i)
+                    if (j.optString("c") != "romhack") false
+                    else hackNameHit(norm(j.optString(titleKey)), q)
+                }.getOrDefault(false)
             }
         }.getOrDefault(false)
     }
@@ -1138,7 +1149,7 @@ object RepoArt {
         // 鍵は romhackFirst2：最初の取り直し（romhackFirst1）は、短い題名のファイル名では
         // 照合が当たらず、消す対象が無いまま実施済みになっていた（ヘッダーが海外版の
         // ソウルフレイムで確認）。照合を直したので、もう 1 回だけやり直す
-        if (p.getBoolean("romhackFirst2", false)) return
+        if (runCatching { p.getBoolean("romhackFirst2", false) }.getOrDefault(false)) return
         val hasCache = UserData.file(context, "repo_index_labels.json").exists() ||
             UserData.file(context, "repo_index_boxart.json").exists()
         if (!hasCache) return

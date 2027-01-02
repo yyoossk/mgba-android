@@ -5929,14 +5929,35 @@ JNIEXPORT jboolean JNICALL JNI_FN(extractRom)(JNIEnv* env, jclass clazz, jstring
 			if (mCoreIsCompatible(vf) != mPLATFORM_NONE) {
 				struct VFile* out = VFileOpen(outPath, O_CREAT | O_TRUNC | O_WRONLY);
 				if (out) {
+					/* 展開後の合計量にも取り込み側と同じ上限（512MB）を付ける。
+					   小さく圧縮された細工アーカイブが空き容量を使い切るまで膨らむのを防ぐ。
+					   書き込み結果も照合し、上限超過・書き込み失敗は失敗として書きかけを消す */
+					static const uint64_t MAX_EXTRACT_BYTES = 512ULL * 1024 * 1024;
 					char buf[65536];
 					ssize_t n;
+					uint64_t total = 0;
+					bool bad = false;
 					vf->seek(vf, 0, SEEK_SET);
 					while ((n = vf->read(vf, buf, sizeof(buf))) > 0) {
-						out->write(out, buf, (size_t) n);
+						total += (uint64_t) n;
+						if (total > MAX_EXTRACT_BYTES) {
+							bad = true;
+							break;
+						}
+						if (out->write(out, buf, (size_t) n) != n) {
+							bad = true;
+							break;
+						}
+					}
+					if (n < 0) {
+						bad = true;
 					}
 					out->close(out);
-					ok = true;
+					if (bad) {
+						remove(outPath);
+					} else {
+						ok = true;
+					}
 				}
 			}
 			vf->close(vf);

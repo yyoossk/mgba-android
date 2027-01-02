@@ -46,6 +46,15 @@ object CompanionFiles {
     private const val MAX_PACK_FETCH_FILES = 256
     private const val MAX_PACK_REQUIRE_DEPTH = 16
 
+    /**
+     * zip パック（unzipPack／CompanionChoice.importPackZip）で受け付けるエントリ総数の上限。
+     * 本家パックの実態: 宣言ファイル＋モジュールは最大で二十数件だが、画像アセット入りの
+     * パックは大きく、本家公式 zip（FireRed 用）の実測でエントリ総数1170件あったため、
+     * その約3.5倍の余裕を持たせた歯止め。空エントリを大量に詰めた zip（百万件規模）で
+     * 展開と後始末が塞がるのを防ぐ
+     */
+    const val MAX_PACK_ZIP_ENTRIES = 4096
+
     /** スクリプト本文から pack.require("名前") の文字列リテラルを拾うための正規表現 */
     private val PACK_REQUIRE_RE = Regex("""pack\.require\s*\(\s*["']([^"']+)["']""")
 
@@ -157,7 +166,7 @@ object CompanionFiles {
     fun resetCachesOnVersionChange(context: Context) {
         val cur = ownVersionCode(context) ?: return
         val p = context.getSharedPreferences("companion_files", Context.MODE_PRIVATE)
-        val prev = p.getLong("lastVersionCode", -1L)
+        val prev = runCatching { p.getLong("lastVersionCode", -1L) }.getOrDefault(-1L)
         if (prev == cur) return
         // 先に新しい版を記録する（消去の途中で落ちても、起動のたびに消し直さないため）
         p.edit().putLong("lastVersionCode", cur).apply()
@@ -257,8 +266,13 @@ object CompanionFiles {
      * （記録が消えると、削除したゲームが自動取得に戻ってしまうため）
      */
     private fun deletedKeys(context: Context): MutableSet<String> =
-        context.getSharedPreferences("companion_files", Context.MODE_PRIVATE)
-            .getStringSet("deletedSaveKeys", emptySet())?.toMutableSet() ?: mutableSetOf()
+        // 保存値そのものの型が違うと getStringSet の呼び出し自体が ClassCastException で
+        // 落ちるので、runCatching で包み、型違いは「記録が無い」と同じ扱いに倒す
+        // （正規の集合なら中身はそのまま複写される。要素の型違いは今回の対象外）
+        runCatching {
+            context.getSharedPreferences("companion_files", Context.MODE_PRIVATE)
+                .getStringSet("deletedSaveKeys", emptySet())
+        }.getOrNull()?.toMutableSet() ?: mutableSetOf()
 
     /** このゲームのコンパニオンを削除済みにしたか（自動取得の対象外になっているか） */
     fun isDeleted(context: Context, saveKey: String): Boolean = saveKey in deletedKeys(context)
@@ -531,12 +545,17 @@ object CompanionFiles {
             tmp.mkdirs()
             var total = 0L
             var tooBig = false
+            var entries = 0
             java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(bytes)).use { z ->
                 while (true) {
                     val e = z.nextEntry ?: break
+                    // エントリ数の歯止め（読み飛ばす分も含め全件を数える。超えたら容量超過と同じく失敗にする）
+                    entries++
+                    if (entries > MAX_PACK_ZIP_ENTRIES) { tooBig = true; break }
                     val name = e.name.replace('\\', '/')
                     if (name.contains("..")) continue
-                    val out = File(tmp, name)
+                    val out = File(tmp, name).canonicalFile
+                    if (!out.path.startsWith(tmp.canonicalPath + File.separator)) continue
                     if (e.isDirectory) { out.mkdirs(); continue }
                     out.parentFile?.mkdirs()
                     out.outputStream().use { o ->
@@ -899,16 +918,29 @@ object CompanionFiles {
         out.put("game", g)
         out.put("config", config)
         out.put("names", names)
-        daisyExp(context)?.let { out.put("exp", it) }
+        // 共用ファイルは、設定・名前表と同じく、1つでも取れなければ欠けたままの
+        // daisy.json は書かず取得失敗としてやり直しに回す（欠けた状態が解決済みの
+        // 印で24時間固定され、操作・ガイドが黙って欠けるのを防ぐため）
+        val exp = daisyExp(context)
+        if (exp == null) { daisyFetchFailed = true; return null }
+        out.put("exp", exp)
         // カードの地域図鑑表（CARD の全項目計算に使う）
-        daisySharedFile(context, "card-tables.json")?.let { out.put("cardTables", it) }
+        val cardTables = daisySharedFile(context, "card-tables.json")
+        if (cardTables == null) { daisyFetchFailed = true; return null }
+        out.put("cardTables", cardTables)
         // 書き込み操作のデータ（索引に actions があるゲームだけ）
-        g.optString("actions").takeIf { it.isNotEmpty() }?.let { rel ->
-            daisySharedFile(context, rel)?.let { out.put("actions", it) }
+        val actionsRel = g.optString("actions")
+        if (actionsRel.isNotEmpty()) {
+            val actions = daisySharedFile(context, actionsRel)
+            if (actions == null) { daisyFetchFailed = true; return null }
+            out.put("actions", actions)
         }
         // 手書きガイドのデータ（索引に guide があるゲームだけ）
-        g.optString("guide").takeIf { it.isNotEmpty() }?.let { rel ->
-            daisySharedFile(context, rel)?.let { out.put("guide", it) }
+        val guideRel = g.optString("guide")
+        if (guideRel.isNotEmpty()) {
+            val guide = daisySharedFile(context, guideRel)
+            if (guide == null) { daisyFetchFailed = true; return null }
+            out.put("guide", guide)
         }
         // ガイドの進行読み取り用 RAM アドレス（第1世代の言語別シフト等、ゲームごとに違う分）
         g.optJSONObject("guideRam")?.let { out.put("guideRam", it) }

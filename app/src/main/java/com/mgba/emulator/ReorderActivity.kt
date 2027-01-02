@@ -487,7 +487,7 @@ class ReorderActivity : AppCompatActivity() {
             }
             // 画像はシンプルなメニューと同じ選び方（設定で画面写真を優先にもできる）
             val box = BoxArt.file(store, rom.name)
-            val preferShot = GameConfig.globalPrefs(this@ReorderActivity).getString("listImage", "box") == "shot"
+            val preferShot = runCatching { GameConfig.globalPrefs(this@ReorderActivity).getString("listImage", "box") }.getOrNull() == "shot"
             val shot = store.thumbFile(rom.name)
             val thumb = if (preferShot && shot.exists()) shot else box
             val px = (88 * resources.displayMetrics.density).toInt()

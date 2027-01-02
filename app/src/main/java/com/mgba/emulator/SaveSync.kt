@@ -37,7 +37,7 @@ object SaveSync {
      */
     private val syncOutLock = ReentrantLock()
 
-    fun folder(context: Context): Uri? = GameConfig.globalPrefs(context).getString(KEY, null)?.let(Uri::parse)
+    fun folder(context: Context): Uri? = runCatching { GameConfig.globalPrefs(context).getString(KEY, null) }.getOrNull()?.let(Uri::parse)
 
     fun setFolder(context: Context, uri: Uri?) {
         GameConfig.globalPrefs(context).edit().apply { if (uri == null) remove(KEY) else putString(KEY, uri.toString()) }.apply()
@@ -48,6 +48,22 @@ object SaveSync {
 
     private fun find(dir: DocumentFile, name: String): DocumentFile? =
         dir.listFiles().firstOrNull { it.isFile && it.name.equals(name, ignoreCase = true) }
+
+    /**
+     * 長さが電池セーブとしてあり得る大きさか（予備の採用前の妥当性確認）。
+     * writeVerified が予備へ書くのは完成したセーブだけなので、その大きさは
+     * GB・GBA のセーブの大きさの候補（GB の時計付きの形を含む）のどれか、
+     * または既存のセーブ（端末側・本体側）と同じ大きさになる。書き込み
+     * 途中で切れた予備はそのどちらにも合わないため、採用しない。
+     * anchors：既存セーブの長さ（0 は無し。改造 ROM など候補外の大きさで
+     * 動く場合の証拠として受ける、SaveSizeCheck と同じ考え方）
+     */
+    private fun plausibleSaveLength(len: Long, vararg anchors: Long): Boolean {
+        if (len <= 0 || len > Int.MAX_VALUE) return false
+        if (anchors.any { it == len }) return true
+        val s = len.toInt()
+        return s in SaveSizeCheck.GBA_SIZES || s in SaveSizeCheck.GB_FALLBACK_SIZES
+    }
 
     /** 起動する前：フォルダのほうが新しければ取り込む。取り込んだら true */
     fun syncIn(context: Context, romName: String, local: File): Boolean {
@@ -65,14 +81,52 @@ object SaveSync {
         val base = baseName(romName)
         val savDoc = find(dir, "$base.sav")
         val srmDoc = find(dir, "$base.srm")
-        var remote = listOfNotNull(savDoc, srmDoc).maxByOrNull { it.lastModified() } ?: return false
+        var remote = listOfNotNull(savDoc, srmDoc).maxByOrNull { it.lastModified() }
+        var adoptedTmp = false
+        if (remote == null) {
+            // 本体（.sav / .srm）が消えた状態で予備・控えだけが残っているときは、
+            // 起点になる本体が無くても回復経路に入る（writeVerified の入れ替えが
+            // 途中で止まった場合。予備＝新しい版を優先し、無ければ控え＝元の版）
+            // 予備は書き込み途中で落ちると欠けたまま残るため、長さが電池セーブ
+            // としてあり得る大きさ（または端末側の既存セーブと同じ大きさ）の
+            // ときだけ候補にする。控えは元の本体を改名したもので欠けては
+            // いないため、従来どおり長さだけで候補にする
+            val tmpNames = listOf("$base.sav.mgbatmp", "$base.srm.mgbatmp", "$base.sav.mgbatmpwb", "$base.srm.mgbatmpwb")
+            val tmpPick = tmpNames.mapNotNull { find(dir, it) }
+                .filter { plausibleSaveLength(it.length(), local.length()) }
+                .maxByOrNull { it.lastModified() }
+            adoptedTmp = tmpPick != null
+            remote = tmpPick
+                ?: tmpNames.mapNotNull { find(dir, "$it.bak") }.filter { it.length() > 0 }.maxByOrNull { it.lastModified() }
+                ?: return false
+        }
         // 書き出しの予備（.mgbatmp）が残っていて、本体が途中で切れた形のときは
-        // 予備のほうを読む（writeVerified が直接書きに失敗したときの回復）
-        val tmpDoc = remote.name?.let { find(dir, "$it.mgbatmp") }
-        if (tmpDoc != null && tmpDoc.length() > remote.length()) remote = tmpDoc
+        // 予備のほうを読む（writeVerified が直接書きに失敗したときの回復）。
+        // 予備は .sav / .srm どちらの名前のものも探す（片方の入れ替えが途中で
+        // 止まって本体が消え、もう片方だけが残っている場合にも拾うため）。
+        // 「本体より長い」だけでは、大きいサイズへ変わる途中の欠けた予備を
+        // 拾ってしまうため、あり得る大きさの予備だけを採用する
+        val tmpDoc = listOf("$base.sav", "$base.srm")
+            .flatMap { listOf("$it.mgbatmp", "$it.mgbatmpwb") }
+            .mapNotNull { find(dir, it) }
+            .filter { it.length() > remote.length() && plausibleSaveLength(it.length(), local.length(), savDoc?.length() ?: 0L, srmDoc?.length() ?: 0L) }
+            .maxByOrNull { it.length() }
+        if (tmpDoc != null) {
+            remote = tmpDoc
+            adoptedTmp = true
+        }
         if (remote.length() <= 0) return false
         val bytes = context.contentResolver.openInputStream(remote.uri)?.use { it.readBytes() } ?: return false
         if (bytes.isEmpty()) return false
+        if (adoptedTmp) {
+            // 予備の読み戻し確認（writeVerified が書き込み後に読み戻して照合
+            // するのと同じ流儀）：表示された長さと実際に読めた長さが一致し、
+            // もう一度読んでも同じ中身のときだけ採用する。書き込みがまだ
+            // 続いている予備や、途中で切れた予備はここで落ちる
+            if (bytes.size.toLong() != remote.length()) return false
+            val back = runCatching { context.contentResolver.openInputStream(remote.uri)?.use { it.readBytes() } }.getOrNull() ?: return false
+            if (!back.contentEquals(bytes)) return false
+        }
         val localBytes = if (local.exists() && local.length() > 0) runCatching { local.readBytes() }.getOrNull() else null
         // 中身が端末側と同一なら取り込まない（取り込むと端末側の更新時刻だけが
         // 「いま」に進み、同期の判定が「変わった」に倒れ続けるため）
@@ -208,13 +262,21 @@ object SaveSync {
      * 相手のファイルへ直接書くと、途中で失敗したときに相手のセーブが途中で切れた状態で残り、
      * 次の起動で syncIn がそれを「新しい」と判断して取り込んでしまう。
      * まず別のファイルに書いて読み戻して確かめ、そろってから入れ替える。
-     * 入れ替え（名前の戻し）ができない提供者では、相手へ直接書く（そのときは書き戻した予備を残す）。
+     * 入れ替えは「対象を残したまま名前を戻す → 駄目なら対象を控えの名前へ
+     * 退けてから戻す → それも駄目なら、名前が空いたところへ直接書く」の順で、
+     * 対象の実物は、新しい版が所定の名前でそろうまで消さない。直接書きが
+     * 失敗したら中途半端な作り直しは消して控えを元の名前へ戻す。
      * 一時ファイルの接尾辞は呼び出し側で分けられる（FolderSave.writeBack は、書き出し先が
      * 同じフォルダになる場合に syncOut と一時ファイル名が重ならないよう、別の接尾辞を使う）。
      */
     internal fun writeVerified(context: Context, dir: DocumentFile, target: DocumentFile, data: ByteArray, tmpSuffix: String = ".mgbatmp"): Boolean {
         val name = target.name ?: return false
         val tmpName = name + tmpSuffix
+        val bakName = name + tmpSuffix + ".bak"
+        // 前回の入れ替え完了後に消し残した控えは片づける（対象があるときの
+        // 控えは完了後の残り。対象が無いときの控えは入れ替え途中の実物なので
+        // 残し、syncIn の回復と、この後の退避の対象にする）
+        if (find(dir, name) != null) find(dir, bakName)?.delete()
         find(dir, tmpName)?.delete()
         val tmp = dir.createFile("application/octet-stream", tmpName) ?: return false
         val wrote = runCatching {
@@ -226,22 +288,44 @@ object SaveSync {
             tmp.delete()
             return false
         }
-        target.delete()
-        if (tmp.renameTo(name)) return true
-        // 名前を戻せなかった：相手ファイルを作り直して直接書く。直接書きが失敗したら、
-        // そろった予備（.mgbatmp）から写し直して回復を試みる
+        // 対象を残したまま名前を戻す（提供者によっては上書きで戻せる）
+        if (tmp.renameTo(name)) {
+            find(dir, bakName)?.delete()
+            return true
+        }
+        // 戻せなかった：対象は消さず、控えの名前へ退けてから戻す
+        val cur = find(dir, name)
+        if (cur != null) {
+            find(dir, bakName)?.delete()
+            if (!cur.renameTo(bakName)) {
+                // 退避もできない：対象はそのまま残し、そろった予備も回復用に残す
+                return false
+            }
+        }
+        val tmpNow = find(dir, tmpName) ?: tmp
+        if (tmpNow.renameTo(name)) {
+            find(dir, bakName)?.delete()
+            return true
+        }
+        // それでも戻せない：対象の名前が空いているところへ作り直して直接書き、
+        // 読み戻して確かめる（対象の実物は控えの名前で残っている）
         val recreated = find(dir, name) ?: dir.createFile("application/octet-stream", name)
         val direct = recreated != null && runCatching {
             val os = context.contentResolver.openOutputStream(recreated.uri, "wt")
             if (os == null) false else { os.use { it.write(data) }; true }
+        }.getOrDefault(false) && runCatching {
+            context.contentResolver.openInputStream(recreated!!.uri)?.use { it.readBytes() }?.contentEquals(data) == true
         }.getOrDefault(false)
-        if (direct) { tmp.delete(); return true }
-        // 直接書きも失敗：予備から読み戻して作り直したファイルへ写す
-        val recovered = recreated != null && runCatching {
-            val os = context.contentResolver.openOutputStream(recreated.uri, "wt")
-            if (os == null) false else { os.use { it.write(back) }; true }
-        }.getOrDefault(false)
-        if (recovered) tmp.delete()
-        return recovered
+        if (direct) {
+            tmp.delete()
+            find(dir, bakName)?.delete()
+            return true
+        }
+        // 直接書きも失敗：中途半端な作り直しは残さず消し、控え（元の実物）を
+        // 元の名前へ戻す。戻せなければ控えの名前のまま残し、syncIn が拾う
+        recreated?.delete()
+        val bakDoc = find(dir, bakName)
+        if (bakDoc != null) bakDoc.renameTo(name)
+        return false
     }
 }

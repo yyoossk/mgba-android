@@ -4173,7 +4173,7 @@ object KeyMapDialog {
                 choices += p to context.getString(R.string.keymap_device, dev.name)
             }
         }
-        for (p in runCatching { prefs.getStringSet("padProfiles", emptySet()) }.getOrNull() ?: emptySet()) {
+        for (p in runCatching { prefs.getStringSet("padProfiles", emptySet()) }.getOrNull()?.filterIsInstance<String>() ?: emptySet()) {
             if (choices.none { it.first == p }) choices += p to context.getString(R.string.keymap_device_saved, KeyMap.profileName(prefs, p))
         }
         if (choices.size == 1) {

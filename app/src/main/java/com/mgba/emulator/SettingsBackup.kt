@@ -118,6 +118,55 @@ object SettingsBackup {
     private fun expectedType(context: Context, store: String, key: String): String? {
         keyTypesFor(context, store)[key]?.let { return it }
         fixedStoreType(store, key)?.let { return it }
+        // 片付けフラグ3件は定義 XML に項目として出てこないが、SettingsReset が
+        // prefs_v2 へ真偽値で書くキーなので、ここで真偽値として補う
+        // （文字列など型違いの項目は apply で書き込まない）。
+        if (store == "prefs_v2" && (key == "cleanup_1_16_5" || key == "cleanup_audio2" || key == "turboDefaults_1_16_9")) return "b"
+        // ラウンド4 D1: 定義 XML に項目として出てこないが、アプリが決まった型で
+        // 無防備な型付き getter で読むプログラムキー（全体設定）。読み書き側の
+        // 実コード（OledBlack／AutoQuality／DisplayHz／Updater／NasSync／
+        // SyncSchedule／Shell と、各画面のパネルページ記録）に合わせて補う。
+        if (store == "prefs_v2") {
+            // DisplayHz の動的キー measuredHz_<幅>x<高さ>_<速度> は小数で保存される
+            if (key.startsWith("measuredHz_")) return "f"
+            // ラウンド5 D1: 動的キー（接頭辞で決まる型。measuredHz_ と同じ流儀）
+            // compatWhy_<ROM名> は EmulatorActivity が getString／putString、
+            // btTip_<経路キー> と companionBackup_<保存キー> は getBoolean／
+            // putBoolean で読み書きする
+            if (key.startsWith("compatWhy_")) return "s"
+            if (key.startsWith("btTip_") || key.startsWith("companionBackup_")) return "b"
+            when (key) {
+                "oledPanelMqm", "notifAsked", "btLatencyAsked", "syncScheduleEnabled" -> return "b"
+                "aqCap", "libraryPanelPage", "panelPage",
+                "updateLastResult", "updateLastNumber",
+                "updateReady", "updateSkip", "updateReadyOffered",
+                "syncScheduleMinutes" -> return "i"
+                "updateLastAt", "updateCheckedAt" -> return "l"
+                "updateLastError", "updateVersion", "updateNotes",
+                "nasServer", "nasUser", "shellGba", "shellGb" -> return "s"
+                // ラウンド5 D1: OtherSaves／SaveSync／PadCalibrate／GamepadView／
+                // SecondScreenPanel（PanelItems）が無防備な型付き getter で読む
+                // プログラムキー（各ファイルの get／put の型に合わせる）
+                "otherSaveAsked" -> return "b"
+                "padCal3A", "padCal3B", "padCal3X", "padCal3Y" -> return "i"
+                "otherSaveTree", "otherSaveScan", "saveSyncTree",
+                "padCal3Device", "padLayout",
+                "panelItems", "panelLongPress" -> return "s"
+            }
+        }
+        // ラウンド4 D1: ゲームごとの設定のプログラムキー。読み書き側の実コード
+        // （EmulatorActivity の stateSlot／compatMode／lastScript／mposId と
+        // Shell の shellGba／shellGb）に合わせて補う。shellGba／shellGb は
+        // 定義 XML では値を持たない Preference 項目のため型が決まらない。
+        if (store.startsWith("game_")) {
+            when (key) {
+                "stateSlot" -> return "i"
+                "compatMode", "lastScript", "mposId", "shellGba", "shellGb" -> return "s"
+                // ラウンド5 D1: EmulatorActivity が getBoolean／putBoolean で
+                // 読み書きするプログラムキー
+                "recommendAsked" -> return "b"
+            }
+        }
         return when {
             key == "padProfiles" || key == "padSeeded" -> "ss"
             key == "customBorder" || key == "panelDisplay" -> "s"
@@ -141,6 +190,18 @@ object SettingsBackup {
             key.startsWith("manualOrderCol:") || key.startsWith("collectionCover:") -> "s"
             key.startsWith("collectionMembers:") -> "ss"
             key == "lastSessionStart" || key.startsWith("firstSeen:") -> "l"
+            // ラウンド4 D1: BoxMenuView／MainActivity が無防備な型付き getter で
+            // 読むプログラムキー（実コードの put/get の型に合わせる）
+            key == "boxMenuTabId" -> "i"
+            key == "boxMenuColTab" || key == "boxMenuLast" -> "s"
+            // ラウンド5 D1: MainActivity が無防備な型付き getter で読む
+            // プログラムキー（書き込み側の putInt／putString／putBoolean と一致）
+            key == "listTab" -> "i"
+            key == "listColTab" || key == "cartReturnFilter" ||
+                key == "cartReturnGame" || key == "cartReturnSearch" -> "s"
+            key == "cartReturnPending" -> "b"
+            key == "cart3dBrokenVer" -> "l"
+            key == "cart3dUnsupportedShown" -> "b"
             else -> null
         }
         "roms" -> when {
@@ -160,7 +221,9 @@ object SettingsBackup {
             "speculate", "multiSpec", "rbSpectate", "ipv6", "rbLink", "rbDelayAuto" -> "b"
             "rbDelay", "rbShare", "rbPlayers", "port", "method", "role" -> "i"
             "room" -> "l"
-            "relayHost", "recentRooms" -> "s"
+            // ラウンド5 D-R5-1: lastHost は NetLink が getString／putString で
+            // 読み書きする正規のプログラムキー（従来この表から漏れていた）
+            "relayHost", "recentRooms", "lastHost" -> "s"
             else -> null
         }
         "cloud_drive", "nas_smb", "folder_sync" -> syncStoreType(store, key)

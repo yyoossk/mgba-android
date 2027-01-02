@@ -286,8 +286,10 @@ object Gen2SaveParser {
             mon.otName = decodeName(bytes, otNamesOff + i * nameLength, nameLength, japanese)
             mon.nickname = decodeName(bytes, nickOff + i * nameLength, nameLength, japanese)
             // 種族はリスト側の種族列を正とする（卵は 0xFD）
+            // 0xFD は種族番号ではなく卵の標識（Gen2Pokemon.species は 1..251）なので、
+            // 卵のときだけ記録側の実種族を保持し、それ以外は種族列の値を結果へ反映する。
             val listedSpecies = PokeBytes.u8(bytes, speciesOff + i)
-            out.add(if (listedSpecies == 0xFD) mon.copy(species = mon.species) else mon)
+            out.add(if (listedSpecies == 0xFD) mon else mon.copy(species = listedSpecies))
         }
         return out
     }
@@ -296,7 +298,8 @@ object Gen2SaveParser {
         if (japanese) Gen2TextJp.decode(bytes, offset, length) else Gen2Text.decode(bytes, offset, length)
 
     /**
-     * 手持ちリストの構造検証（種族列の終端 0xFF と各種族の範囲）。
+     * ポケモンリストの構造検証（種族列の終端 0xFF と各種族の範囲）。
+     * 手持ち・ボックス共通の形式に使う。
      * 変種を取り違えたセーブを黙って誤読しないための明示失敗に使う。
      */
     private fun partyListLooksValid(bytes: ByteArray, base: Int, capacity: Int): Boolean {
@@ -314,6 +317,24 @@ object Gen2SaveParser {
         var sum = 0
         for (i in 0x2009..0x2D0C) sum += bytes[i].toInt() and 0xFF
         return (sum and 0xFFFF) == PokeBytes.u16le(bytes, 0x2D0D)
+    }
+
+    /**
+     * 英語版（US）主チェックサム（Bulbapedia "Save data structure (Generation II)" の
+     * Checksums 節・Checksum 1 の位置表）: いずれも u16LE の単純合計。
+     * 金銀: sum(0x2009..0x2D68) を 0x2D69 に格納。クリスタル: sum(0x2009..0x2B82) を 0x2D0D に格納。
+     * 日本語版と同じく主コピーのみを検証する（副コピーは検証しない）。
+     */
+    private fun usChecksumOk(bytes: ByteArray, version: Gen2Version): Boolean {
+        val end: Int
+        val storedOff: Int
+        when (version) {
+            Gen2Version.GOLD_SILVER -> { end = 0x2D68; storedOff = 0x2D69 }
+            Gen2Version.CRYSTAL -> { end = 0x2B82; storedOff = 0x2D0D }
+        }
+        var sum = 0
+        for (i in 0x2009..end) sum += bytes[i].toInt() and 0xFF
+        return (sum and 0xFFFF) == PokeBytes.u16le(bytes, storedOff)
     }
 
     /**
@@ -372,8 +393,17 @@ object Gen2SaveParser {
             Gen2Version.GOLD_SILVER -> { partyBase = 0x288A; currentBoxBase = 0x2D6C; boxNumberOff = 0x2724 }
             Gen2Version.CRYSTAL -> { partyBase = 0x2865; currentBoxBase = 0x2D10; boxNumberOff = 0x2700 }
         }
+        if (!usChecksumOk(bytes, variant.version)) {
+            return Gen2SaveResult.Invalid("チェックサムが ${variant.name} レイアウトと一致しません（${variant.name} として読めません）")
+        }
         if (!partyListLooksValid(bytes, partyBase, 6)) {
             return Gen2SaveResult.Invalid("手持ちリストの構造が ${variant.name} レイアウトと一致しません")
+        }
+        // ボックス側も最低限の構造検証を行う（個数を丸めるだけでは壊れたセーブを Success にするため）
+        for (off in BOX_OFFSETS + currentBoxBase) {
+            if (!partyListLooksValid(bytes, off, 20)) {
+                return Gen2SaveResult.Invalid("ボックスリストの構造が ${variant.name} レイアウトと一致しません")
+            }
         }
         val party = parsePokemonList(bytes, partyBase, 6, Gen2PokemonCodec.PARTY_SIZE, partyFormat = true)
         val boxes = BOX_OFFSETS.map { off ->

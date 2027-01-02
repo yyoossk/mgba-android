@@ -125,7 +125,7 @@ object RomIdent {
         var touched = false
         for (k in p.all.keys) {
             if (!k.startsWith(oldName + "|")) continue
-            val v = p.getString(k, null) ?: continue
+            val v = runCatching { p.getString(k, null) }.getOrNull() ?: continue
             e.remove(k)
             e.putString(newName + k.removePrefix(oldName), v)
             touched = true
@@ -163,7 +163,7 @@ object RomIdent {
         val p = context.getSharedPreferences("rom_crc", Context.MODE_PRIVATE)
         val f = e.file
         val key = stamp(context, e) ?: return null
-        p.getString(key, null)?.let { return it }
+        runCatching { p.getString(key, null) }.getOrNull()?.let { return it }
         val c = runCatching {
             val input: InputStream = f?.inputStream() ?: e.uri?.let { context.contentResolver.openInputStream(it) } ?: return null
             val crc = java.util.zip.CRC32()
@@ -318,7 +318,7 @@ object RomIdent {
     /** 見分け方を良くしたので、前に「見つからなかった」として探すのをやめていたボックスアート・ラベルを 1 回だけ探し直す */
     fun resetMissOnce(context: Context, store: RomStore) {
         val p = context.getSharedPreferences("rom_crc", Context.MODE_PRIVATE)
-        if (p.getBoolean("identRetry6", false)) return
+        if (runCatching { p.getBoolean("identRetry6", false) }.getOrDefault(false)) return
         store.thumbFile("x").parentFile?.listFiles { f -> f.name.endsWith(".box.none") || f.name.endsWith(".label.none") }?.forEach { it.delete() }
         p.edit().putBoolean("identRetry6", true).apply()
     }

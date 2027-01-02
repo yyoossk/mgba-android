@@ -239,7 +239,9 @@ class QrShareActivity : AppCompatActivity() {
         if (!QrShare.isShareCode(text)) return false
         if (!assembler.add(text)) return false
         if (!assembler.isComplete()) return false
-        val entries = assembler.assemble()
+        // assemble 内のメモリ不足（OutOfMemoryError）も検証失敗として扱い、
+        // この読み取りスレッドで未捕捉のままプロセスを落とさない
+        val entries = runCatching { assembler.assemble() }.getOrNull()
         assembler.reset()
         if (entries == null) {
             PadDialog(this)

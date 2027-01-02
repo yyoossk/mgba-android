@@ -386,20 +386,47 @@ static uint16_t compKeyBits(const CJ* keysArr) {
 	return bits;
 }
 
-static void compRunSteps(struct mCore* c, const CJ* steps) {
-	if (!steps || steps->type != CJ_ARR) return;
+/* プロファイル JSON のフレーム数の上限。組み込みプロファイル
+ * （gbads_profiles.inc）での実値は steps の frames が最大 1500、
+ * ロゴの wait が最大 1440 なので、その2倍強を単発の上限とし、
+ * steps 配列全体の合計は組み込みの最大段数 24 × 1500 を上限とする。
+ * 正規プロファイルの範囲では動作は変わらない */
+#define COMP_RUN_FRAME_MAX 3600
+#define COMP_RUN_STEPS_MAX 36000
+
+/* limit を総予算として steps を実行し、実際に回したフレーム数を返す。
+ * 呼び出し側が複数回呼ぶ場合に、呼び出し側で残り予算を受け渡すことで
+ * 全体の合計にも COMP_RUN_STEPS_MAX の締めを効かせるための形 */
+static int compRunStepsBudget(struct mCore* c, const CJ* steps, int limit) {
+	if (!steps || steps->type != CJ_ARR) return 0;
+	int budget = limit;
+	if (budget < 0) budget = 0;
+	if (budget > COMP_RUN_STEPS_MAX) budget = COMP_RUN_STEPS_MAX;
+	int used = 0;
 	for (CJ* st = steps->child; st; st = st->next) {
 		uint16_t keys = compKeyBits(cjGet(st, "keys"));
 		int frames = (int) cjInt(cjGet(st, "frames"), 0);
+		if (frames < 0) frames = 0;
+		if (frames > COMP_RUN_FRAME_MAX) frames = COMP_RUN_FRAME_MAX;
+		if (frames > budget) frames = budget;
+		budget -= frames;
+		used += frames;
 		for (int f = 0; f < frames; ++f) {
 			c->setKeys(c, keys);
 			c->runFrame(c);
 		}
 	}
 	c->setKeys(c, 0);
+	return used;
+}
+
+static void compRunSteps(struct mCore* c, const CJ* steps) {
+	compRunStepsBudget(c, steps, COMP_RUN_STEPS_MAX);
 }
 
 static void compRunFrames(struct mCore* c, int n) {
+	if (n < 0) n = 0;
+	if (n > COMP_RUN_FRAME_MAX) n = COMP_RUN_FRAME_MAX;
 	c->setKeys(c, 0);
 	for (int i = 0; i < n; ++i) c->runFrame(c);
 }
@@ -557,6 +584,7 @@ static bool compGlyphAt(const uint32_t* px, int w, int h, const CJ* g) {
 	int n = (int) cjInt(cjGet(g, "n"), 0);
 	CJ* rgbs = cjGet(g, "rgb");
 	if (!rgbs || rgbs->type != CJ_ARR || n <= 0) return false;
+	if (n > cjArrLen(rgbs)) n = cjArrLen(rgbs);
 	if (x < 0 || y < 0 || x + gw > w || y + gh > h) return false;
 	for (int i = 0; i < n; ++i) {
 		uint32_t rgb = (uint32_t) cjInt(cjArrAt(rgbs, i), 0);
@@ -611,8 +639,10 @@ static void compPostProcess(uint32_t* px, int w, int h, const uint32_t* under, c
 		CJ* from = cjGet(r, "from");
 		CJ* to = cjGet(r, "to");
 		if (!from || !to) continue;
-		for (int yy = y; yy < y + rh && yy < h; ++yy) {
-			for (int xx = x; xx < x + rw && xx < w; ++xx) {
+		if (n > cjArrLen(from)) n = cjArrLen(from);
+		if (n > cjArrLen(to)) n = cjArrLen(to);
+		for (int yy = y < 0 ? 0 : y; yy < y + rh && yy < h; ++yy) {
+			for (int xx = x < 0 ? 0 : x; xx < x + rw && xx < w; ++xx) {
 				if (xx < 0 || yy < 0) continue;
 				uint32_t c = px[yy * w + xx];
 				for (int i = 0; i < n; ++i) {
@@ -632,6 +662,19 @@ static void compPostProcess(uint32_t* px, int w, int h, const uint32_t* under, c
 		int x = (int) cjInt(cjGet(tab, "x"), 0), y = (int) cjInt(cjGet(tab, "y"), 0);
 		int tw = (int) cjInt(cjGet(tab, "w"), 0), th = (int) cjInt(cjGet(tab, "h"), 0);
 		int n = (int) cjInt(cjGet(tab, "n"), 0);
+		/* tab には対応する配列が無いので、画面 [0, w) と重なる帯だけに
+		 * 絞る（重ならない帯は元々何も描かないので絵は変わらない）。
+		 * tw <= 0 ではどの帯も xx ループが回らず何も描けない */
+		int iFirst = 0, iLast = n - 1;
+		if (tw > 0) {
+			long need = 1L - (long) x; /* x + (i+1)*tw > 0 となる最初の i */
+			if (need > tw) iFirst = (int) ((need + tw - 1) / tw - 1);
+			long lastStart = (long) w - 1 - x; /* x + i*tw < w となる最後の i */
+			if (lastStart < 0) iLast = -1;
+			else if (lastStart / tw < iLast) iLast = (int) (lastStart / tw);
+		} else {
+			iLast = n > 0 ? 0 : -1;
+		}
 		uint16_t dispcnt = (uint16_t) compMapCore->rawRead16(compMapCore, 0x04000000 + (uint32_t) bg * 4 + 0x08, -1);
 		(void) dispcnt;
 		uint32_t rgb = 0;
@@ -640,9 +683,9 @@ static void compPostProcess(uint32_t* px, int w, int h, const uint32_t* under, c
 			int rr = (pal & 31) * 255 / 31, gg = ((pal >> 5) & 31) * 255 / 31, bb = ((pal >> 10) & 31) * 255 / 31;
 			rgb = (uint32_t) (rr | (gg << 8) | (bb << 16));
 		}
-		for (int i = 0; i < n; ++i) {
-			for (int yy = y; yy < y + th && yy < h; ++yy) {
-				for (int xx = x + i * tw; xx < x + (i + 1) * tw && xx < w; ++xx) {
+		for (int i = iFirst; i <= iLast; ++i) {
+			for (int yy = y < 0 ? 0 : y; yy < y + th && yy < h; ++yy) {
+				for (int xx = x + i * tw < 0 ? 0 : x + i * tw; xx < x + (i + 1) * tw && xx < w; ++xx) {
 					if (xx >= 0 && yy >= 0) px[yy * w + xx] = rgb;
 				}
 			}
@@ -653,8 +696,8 @@ static void compPostProcess(uint32_t* px, int w, int h, const uint32_t* under, c
 	if (under && underRect && underRect->type == CJ_OBJ) {
 		int x0 = (int) cjInt(cjGet(underRect, "x0"), 0), y0 = (int) cjInt(cjGet(underRect, "y0"), 0);
 		int x1 = (int) cjInt(cjGet(underRect, "x1"), 0), y1 = (int) cjInt(cjGet(underRect, "y1"), 0);
-		for (int yy = y0; yy <= y1 && yy < h; ++yy) {
-			for (int xx = x0; xx <= x1 && xx < w; ++xx) {
+		for (int yy = y0 < 0 ? 0 : y0; yy <= y1 && yy < h; ++yy) {
+			for (int xx = x0 < 0 ? 0 : x0; xx <= x1 && xx < w; ++xx) {
 				if (xx >= 0 && yy >= 0) px[yy * w + xx] = under[yy * w + xx];
 			}
 		}
@@ -686,6 +729,7 @@ static void compDrawRateText(uint32_t* px, int w, int h) {
 	int x = (int) cjInt(cjGet(rate, "x"), 0), y = (int) cjInt(cjGet(rate, "y"), 0);
 	int scale = (int) cjInt(cjGet(rate, "scale"), 1);
 	if (scale < 1) scale = 1;
+	if (scale > 16) scale = 16;
 	uint32_t rgb = (uint32_t) cjInt(cjGet(rate, "textRgb"), 0xFFFFFF);
 	uint32_t ink = ((rgb & 0xFF) << 16) | (rgb & 0xFF00) | ((rgb >> 16) & 0xFF);
 	char text[24];
@@ -737,6 +781,8 @@ static int compCapturePage(const void* state, uint32_t** frames, int maxFrames, 
 		if (open2 && cjArrLen(open2) > 0) {
 			int settleMax = (int) pjInt("settleMax", 150);
 			int limit = (int) pjInt("openWithin", 0) ? (int) pjInt("openWithin", 0) : settleMax;
+			if (limit < 0) limit = 0;
+			if (limit > COMP_RUN_FRAME_MAX) limit = COMP_RUN_FRAME_MAX;
 			int g = 0;
 			while (g < limit && !compProbesMatch(compMapCore, pj("mem"))) {
 				compRunFrames(compMapCore, 1);
@@ -774,6 +820,8 @@ static int compCapturePage(const void* state, uint32_t** frames, int maxFrames, 
 	uint32_t* prev = malloc(sizeof(uint32_t) * (size_t) n);
 	if (!work || !prev) { free(work); free(prev); free(under); return 0; }
 	int settleMax = (int) pjInt("settleMax", 150);
+	if (settleMax < 0) settleMax = 0;
+	if (settleMax > COMP_RUN_FRAME_MAX) settleMax = COMP_RUN_FRAME_MAX;
 	int stableFrames = (int) pjInt("stableFrames", 3);
 	int maxDiff = (int) pjInt("maxDiff", 0);
 	int openWithin = (int) pjInt("openWithin", 0);
@@ -781,12 +829,17 @@ static int compCapturePage(const void* state, uint32_t** frames, int maxFrames, 
 	int stable = 0;
 	bool havePrev = false, everUp = false, settled = false;
 	int presses = 1, base = 0;
+	/* settle ループ内の compRunSteps 呼び出し全体の合計予算。
+	 * 呼び出し毎の締めだけでは settleMax 回の呼び出しで
+	 * COMP_RUN_STEPS_MAX × settleMax まで膨らむため、animStep と
+	 * 同じ流儀で繰り返し全体にも COMP_RUN_STEPS_MAX を上限とする */
+	int settleStepsBudget = COMP_RUN_STEPS_MAX;
 	for (int f = 0; f < settleMax; ++f) {
 		compMapPatchLayers();
 		compRunFrames(compMapCore, 1);
 		if (!everUp && openWithin && f - base >= openWithin) {
 			if (presses < openTries) {
-				compRunSteps(compMapCore, open);
+				settleStepsBudget -= compRunStepsBudget(compMapCore, open, settleStepsBudget);
 				++presses;
 				base = f;
 				continue;
@@ -815,6 +868,13 @@ static int compCapturePage(const void* state, uint32_t** frames, int maxFrames, 
 	if (animFrames < 1) animFrames = 1;
 	if (animFrames > maxFrames) animFrames = maxFrames;
 	if (animStep < 1) animStep = 1;
+	if (animStep > COMP_RUN_FRAME_MAX) animStep = COMP_RUN_FRAME_MAX;
+	/* 繰り返し全体の合計もラウンド1の steps 合計上限に合わせる:
+	 * (animFrames - 1) 回の繰り返しで COMP_RUN_STEPS_MAX を超えない */
+	if (animFrames > 1) {
+		int stepMax = COMP_RUN_STEPS_MAX / (animFrames - 1);
+		if (animStep > stepMax) animStep = stepMax;
+	}
 	int got = 0;
 	frames[got] = malloc(sizeof(uint32_t) * (size_t) n);
 	if (!frames[got]) { free(work); free(prev); free(under); return 0; }
@@ -1133,8 +1193,8 @@ static void compLogoExtract(void) {
 		for (CJ* r = holes ? holes->child : NULL; r; r = r->next) {
 			int x0 = (int) cjInt(cjGet(r, "x0"), 0), y0 = (int) cjInt(cjGet(r, "y0"), 0);
 			int x1 = (int) cjInt(cjGet(r, "x1"), 0), y1 = (int) cjInt(cjGet(r, "y1"), 0);
-			for (int yy = y0; yy <= y1 && yy < COMP_GBA_H; ++yy) {
-				for (int xx = x0; xx <= x1 && xx < COMP_GBA_W; ++xx) {
+			for (int yy = y0 < 0 ? 0 : y0; yy <= y1 && yy < COMP_GBA_H; ++yy) {
+				for (int xx = x0 < 0 ? 0 : x0; xx <= x1 && xx < COMP_GBA_W; ++xx) {
 					if (xx >= 0 && yy >= 0) clear[yy * COMP_GBA_W + xx] = 1;
 				}
 			}
@@ -1145,6 +1205,10 @@ static void compLogoExtract(void) {
 			uint8_t* inMask = calloc((size_t) COMP_GBA_W * COMP_GBA_H, 1);
 			int mx = (int) cjInt(cjGet(maskData, "x"), 0), my = (int) cjInt(cjGet(maskData, "y"), 0);
 			int mw = (int) cjInt(cjGet(maskData, "w"), 0), mh = (int) cjInt(cjGet(maskData, "h"), 0);
+			if (mw < 0) mw = 0;
+			if (mw > COMP_GBA_W) mw = COMP_GBA_W;
+			if (mh < 0) mh = 0;
+			if (mh > COMP_GBA_H) mh = COMP_GBA_H;
 			CJ* runs = cjGet(maskData, "runs");
 			int pos = 0, ri = 0;
 			for (CJ* r = runs ? runs->child : NULL; r; r = r->next, ++ri) {
@@ -1629,9 +1693,15 @@ static void compHudOverMap(uint32_t* px, int w, int h) {
 		int pad = (int) cjInt(cjGet(mv, "pad"), 0);
 		if (box) {
 			uint32_t bc = compRgbToFb((uint32_t) box);
-			for (int y = y0 - pad; y < y0 + pc->h + pad; ++y) {
-				for (int x = x0 - pad; x < x0 + pc->w + pad; ++x) {
-					if (x < 0 || y < 0 || x >= w || y >= h) continue;
+			/* 走査範囲は画面内へ締める（pad が大きくても画面外は元々 continue で素通り） */
+			long yLo = (long) y0 - pad, yHi = (long) y0 + pc->h + pad;
+			long xLo = (long) x0 - pad, xHi = (long) x0 + pc->w + pad;
+			int ys = yLo < 0 ? 0 : yLo > h ? h : (int) yLo;
+			int ye = yHi < 0 ? 0 : yHi > h ? h : (int) yHi;
+			int xs = xLo < 0 ? 0 : xLo > w ? w : (int) xLo;
+			int xe = xHi < 0 ? 0 : xHi > w ? w : (int) xHi;
+			for (int y = ys; y < ye; ++y) {
+				for (int x = xs; x < xe; ++x) {
 					if ((px[y * w + x] & 0xFFFFFFu) == mapClr) px[y * w + x] = 0xFF000000u | bc;
 				}
 			}
@@ -1821,6 +1891,7 @@ static void compHudGameBackLift(struct mCore* c, const CJ* hud, const uint32_t* 
 		if (compHudRuleEmpty(&rule)) break;
 		int scale = (int) cjInt(cjGet(lf, "scale"), 1);
 		if (scale < 1) scale = 1;
+		if (scale > 16) scale = 16;
 		/* 規則に合うスプライトの和集合（原本 oam_rule_box） */
 		int bx0 = COMP_HUD_W, by0 = COMP_HUD_H, bx1 = -1, by1 = -1;
 		for (int i = 0; i < 128; ++i) {
@@ -2164,13 +2235,22 @@ static bool compHudCapture(const void* state) {
 				num = (int) cjInt(cjArrAt(ls, 0), 1);
 				den = (int) cjInt(cjArrAt(ls, 1), 1);
 			}
+			if (num < 1) num = 1;
+			if (num > 16) num = 16;
+			if (den < 1) den = 1;
+			if (den > 16) den = 16;
 			if (num == 1 && den == 1) {
 				compHudDrawLogo(canvas, (COMP_HUD_W - compLogoW) / 2, COMP_HUD_H - compLogoH - 4);
 			} else {
 				int lw = compLogoW * num / (den ? den : 1), lh = compLogoH * num / (den ? den : 1);
 				int ox = (COMP_HUD_W - lw) / 2, oy = COMP_HUD_H - lh - 4;
-				for (int y = 0; y < lh; ++y) {
-					for (int x = 0; x < lw; ++x) {
+				/* 走査範囲は画面内へ締める（画面外は元々書かないだけで、ループだけが回っていた） */
+				int xs = ox < 0 ? -ox : 0;
+				int xe = lw < COMP_HUD_W - ox ? lw : COMP_HUD_W - ox;
+				int ys = oy < 0 ? -oy : 0;
+				int ye = lh < COMP_HUD_H - oy ? lh : COMP_HUD_H - oy;
+				for (int y = ys; y < ye; ++y) {
+					for (int x = xs; x < xe; ++x) {
 						uint32_t px = compLogoPx[(y * den / (num ? num : 1)) * compLogoW + x * den / (num ? num : 1)];
 						int xx = ox + x, yy = oy + y;
 						if (px && xx >= 0 && xx < COMP_HUD_W && yy >= 0 && yy < COMP_HUD_H) {
@@ -2187,7 +2267,10 @@ static bool compHudCapture(const void* state) {
 			CJ* held = cjGet(hud, "held");
 			int at = (int) cjInt(cjGet(held, "at"), 0);
 			int hy0 = (int) cjInt(cjGet(held, "y0"), 0);
-			for (int y = 0; y < compHeldPicN && at + y < COMP_HUD_H; ++y) {
+			/* 貼り付け範囲は画面内へ事前に締める（下限は保持絵の行数まで、上限は画面下端まで） */
+			if (at < -compHeldPicN) at = -compHeldPicN;
+			if (at > COMP_HUD_H) at = COMP_HUD_H;
+			for (int y = at < 0 ? -at : 0; y < compHeldPicN && at + y < COMP_HUD_H; ++y) {
 				for (int x = 0; x < COMP_HUD_W; ++x) {
 					canvas[(at + y) * COMP_HUD_W + x] = compHeldPic[y * COMP_HUD_W + x] | 0xFF000000u;
 				}
@@ -2197,6 +2280,10 @@ static bool compHudCapture(const void* state) {
 			if (over && over->type == CJ_OBJ && compLastMapPx) {
 				int ox0 = (int) cjInt(cjGet(over, "x0"), 0), oy0 = (int) cjInt(cjGet(over, "y0"), 0);
 				int ox1 = (int) cjInt(cjGet(over, "x1"), 0), oy1 = (int) cjInt(cjGet(over, "y1"), 0);
+				if (ox0 < 0) ox0 = 0;
+				if (oy0 < 0) oy0 = 0;
+				if (ox1 > COMP_HUD_W - 1) ox1 = COMP_HUD_W - 1;
+				if (oy1 > COMP_HUD_H - 1) oy1 = COMP_HUD_H - 1;
 				uint32_t fill = compRgbToFb((uint32_t) cjInt(cjGet(over, "fill"), 0));
 				uint32_t key = compRgbToFb((uint32_t) cjInt(cjGet(over, "key"), 0));
 				for (int y = oy0; y <= oy1 && y < COMP_HUD_H; ++y) {
@@ -2512,6 +2599,7 @@ static bool compHudCapture(const void* state) {
 					dx = mdx[m]; dy = mdy[m];
 					toGame = cjBool(cjGet(mvArr[m], "toGame"), false);
 					int s = (int) cjInt(cjGet(mvArr[m], "scale"), 0);
+					if (s > 16) s = 16;
 					if (s > 1 && !toGame) { sc = s; slo = mlo[m]; stop = mtop[m]; }
 					break;
 				}
@@ -3120,7 +3208,11 @@ static bool compComposeCapture(const void* state, size_t stateSize) {
 	int w = compCropW, h = compCropH;
 	if (w < 1 || h < 1) { free(fb); return false; }
 	if (compFnCompose) {
-		uint32_t* out = malloc(sizeof(uint32_t) * (size_t) w * (size_t) h);
+		/* 公開バッファは calloc でゼロ初期化する: 書き手の土台コピーは
+		 * GBA 寸法（240×160）で頭打ちになる形があり、crop がそれを超えると
+		 * 書き手が書かなかった領域が未初期化のまま公開されるため。
+		 * 書き手が全域を書く場合は従来とバイト単位で同一 */
+		uint32_t* out = calloc((size_t) w * (size_t) h, sizeof(uint32_t));
 		if (!out) { free(fb); return false; }
 		const char* err = compFnCompose(&e, state, out, w, h);
 		free(fb);
@@ -3131,7 +3223,7 @@ static bool compComposeCapture(const void* state, size_t stateSize) {
 	}
 	uint32_t* outs[COMP_MAX_FRAMES];
 	int nf = COMP_MAX_FRAMES, step = 1;
-	for (int i = 0; i < COMP_MAX_FRAMES; ++i) outs[i] = malloc(sizeof(uint32_t) * (size_t) w * (size_t) h);
+	for (int i = 0; i < COMP_MAX_FRAMES; ++i) outs[i] = calloc((size_t) w * (size_t) h, sizeof(uint32_t));
 	const char* err = compFnPages(&e, state, outs, &nf, &step, w, h);
 	free(fb);
 	if (err || nf < 1) {
@@ -3179,7 +3271,19 @@ static bool compLiveCapture(const void* state) {
 	int w = compCropW, h = compCropH;
 	uint32_t* out = malloc(sizeof(uint32_t) * (size_t) w * (size_t) h);
 	if (!out) { free(fb); return false; }
-	memcpy(out, px, sizeof(uint32_t) * (size_t) w * (size_t) h);
+	/* px（live 関数の戻り）は GBA_W×GBA_H（240×160）固定確保であり、crop は
+	 * MAX_W／MAX_H（256／224）まで届くため、コピー量は源の実寸で締める。
+	 * 行単位ではなく一括コピーなので、締めるのは総画素数（行き先は w*h 確保済みで
+	 * 締め後の量以下にはならない） */
+	size_t ncopy = (size_t) w * (size_t) h;
+	if (ncopy > (size_t) GBA_W * GBA_H) ncopy = (size_t) GBA_W * GBA_H;
+	memcpy(out, px, sizeof(uint32_t) * ncopy);
+	/* 締め発火時（w*h > GBA_W*GBA_H）は out の残りが未コピーのまま公開され
+	 * 未初期化読みになるため、その領域だけをゼロで埋める。締め不発火時は
+	 * ncopy == w*h でこの memset は実行されず、従来とバイト単位で同一 */
+	if (ncopy < (size_t) w * (size_t) h) {
+		memset(out + ncopy, 0, sizeof(uint32_t) * ((size_t) w * (size_t) h - ncopy));
+	}
 	free(fb);
 	uint32_t* frames[1] = { out };
 	compPublish(frames, 1, w, h);

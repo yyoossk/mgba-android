@@ -90,6 +90,10 @@ class PanelLinks(
     val sessionPlayMs: () -> Long,
     /** ステートページ：スロットの一覧 */
     val slots: () -> List<PanelSlot>,
+    /** ステートページ：指紋照合用の安い印（.ssnames／.sslocks の更新時刻・長さ。中身は読まない。
+     * チートページの cheatsStamp と同じ流儀）。渡されなければ空文字で、その場合も画面側の
+     * slots() は RomStore の印控えにより、印が変わらない間は書き添えの中身を読まない */
+    val slotsStamp: () -> String = { "" },
     /** ステートページ：タップ＝ロード（画面側の loadSlot） */
     val onSlotLoad: (Int) -> Unit,
     /** ステートページ：長押し＝セーブ（画面側の saveSlot。ロックの拒否・履歴の取り込みもそちら） */
@@ -102,6 +106,8 @@ class PanelLinks(
     val onCheatsMaster: (Boolean) -> Unit,
     /** チートページ：チートの一覧（モデルの順） */
     val cheats: () -> List<PanelCheat>,
+    /** チートページ：指紋照合用の安い印（ファイルの更新時刻・長さ。中身は読まない） */
+    val cheatsStamp: () -> String,
     /** チートページ：オン・オフの切り替え（画面側が CheatFile の保存と読み直しまで行う） */
     val onCheatToggle: (Int, Boolean) -> Unit,
     /** クイック設定ページ：行の一覧 */
@@ -1054,12 +1060,19 @@ private class PanelPresentation(
      * 定期表示で合わせ直す）は null。
      */
     private fun pageSignature(p: Int): String? = when (p) {
-        1 -> links.slots().joinToString("\u0001") { s ->
+        // ステートの指紋は、書き添え（.ssnames／.sslocks）の安い印（更新時刻・長さ）を先頭に置く。
+        // slots() 経由の名前・ロックも RomStore 側で印が変わらない間は控えから返るため、
+        // 2 秒周期の照合では書き添えの中身（readLines の全量読み）は読まない。
+        // 中身を読むのは印が変わったとき（＝ページの作り直しが必要なとき）の組み立て時だけ
+        1 -> links.slotsStamp() + "\u0001" + links.slots().joinToString("\u0001") { s ->
             "${s.slot}|${s.exists}|${s.name}|${s.locked}|${s.modified}|${s.thumbPath}"
         }
+        // チートの指紋はファイルの安い印（更新時刻・長さ）だけで作る。
+        // 一覧の全量読み（CheatFile.load）はページの組み立て時だけにし、
+        // 2 秒周期の照合では中身を読まない（巨大な .cheats でもメインスレッドを塞がない）
         2 -> buildString {
             append(links.cheatsMaster())
-            for (c in links.cheats()) append('\u0001').append(c.name).append('|').append(c.enabled)
+            append('\u0001').append(links.cheatsStamp())
         }
         3 -> links.quickSettings().joinToString("\u0001") { q -> "${q.id}|${q.label}|${q.value}" }
         // 情報ページは題名・時計・電池・スライダーを定期表示で合わせ直すが、メモだけは
@@ -1507,6 +1520,16 @@ private class PanelPresentation(
             BitmapFactory.decodeFile(path, bounds)
             var sample = 1
             while (bounds.outWidth / (sample * 2) >= px(84) && bounds.outHeight / (sample * 2) >= px(63)) sample *= 2
+            // 片辺だけが極端に大きい画像は上の「幅・高さ両方」条件では間引けない
+            // （短い辺が目標の2倍未満だとループが回らず、全量デコードになる）ため、
+            // 画素数の上限でも止める。上限は目標の長い辺（px(84)）の2倍四方×1.25で、
+            // 通常のサムネイルや正方形に近い大きな画像は従来の間引き結果のまま
+            // 上限以下に収まるため、この追加で結果は変わらない
+            if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+                val maxSide = maxOf(px(84), px(63)).toLong()
+                val maxPixels = 5L * maxSide * maxSide
+                while ((bounds.outWidth / sample).toLong() * (bounds.outHeight / sample) > maxPixels) sample *= 2
+            }
             BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
         }.getOrNull()
         if (bmp != null) thumbCache[path] = mtime to bmp else thumbCache.remove(path)
@@ -1878,7 +1901,7 @@ object PanelItems {
      * 共通の並びを読む。保存が無ければ DEFAULT。
      * 壊れた名前・機能ではない操作は捨てる。全部外した状態（空）もそのまま尊重する。
      */
-    fun load(prefs: SharedPreferences): List<KeyMap.Action> = parse(prefs.getString(KEY, null)) ?: DEFAULT
+    fun load(prefs: SharedPreferences): List<KeyMap.Action> = parse(runCatching { prefs.getString(KEY, null) }.getOrNull()) ?: DEFAULT
 
     fun save(prefs: SharedPreferences, items: List<KeyMap.Action>) {
         prefs.edit().putString(KEY, serialize(items)).apply()
@@ -1902,7 +1925,7 @@ object PanelItems {
         map.entries.joinToString(",") { (tap, long) -> "${tap.name}=${long.name}" }
 
     fun loadLong(prefs: SharedPreferences): Map<KeyMap.Action, KeyMap.Action> =
-        parseLong(prefs.getString(KEY_LONG, null))
+        parseLong(runCatching { prefs.getString(KEY_LONG, null) }.getOrNull())
 
     fun saveLong(prefs: SharedPreferences, map: Map<KeyMap.Action, KeyMap.Action>) {
         prefs.edit().putString(KEY_LONG, serializeLong(map)).apply()

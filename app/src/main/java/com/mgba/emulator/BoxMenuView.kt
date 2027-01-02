@@ -174,12 +174,12 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         // 「すべて」のまま絞り込んでしまい、一覧に戻ると「すべて」に戻っていた。
         // onAttachedToWindow 側の読み直しは絞り込みをやり直さないので、ここでも読み直す
         if (::lib.isInitialized) {
-            tabId = lib.getInt(KEY_TAB_ID, tabId)
-            colTab = lib.getString(KEY_COL_TAB, colTab)
+            tabId = runCatching { lib.getInt(KEY_TAB_ID, tabId) }.getOrDefault(tabId)
+            colTab = runCatching { lib.getString(KEY_COL_TAB, colTab) }.getOrDefault(colTab)
         }
         all = list
         buildTabs()
-        applyFilter(keep = view.getOrNull(target)?.name ?: lib.getString(KEY_LAST, null))
+        applyFilter(keep = view.getOrNull(target)?.name ?: runCatching { lib.getString(KEY_LAST, null) }.getOrNull())
         // buildTabs が決めたタブ（保存値の読み直し・消えたコレクションの先頭への
         // 寄せを含む）を、ツールバーの選択表示にも合わせる
         notifyTabIfChanged()
@@ -272,8 +272,8 @@ class BoxMenuView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (::lib.isInitialized) {
-            tabId = lib.getInt(KEY_TAB_ID, TAB_ALL)
-            colTab = lib.getString(KEY_COL_TAB, colTab)
+            tabId = runCatching { lib.getInt(KEY_TAB_ID, TAB_ALL) }.getOrDefault(TAB_ALL)
+            colTab = runCatching { lib.getString(KEY_COL_TAB, colTab) }.getOrDefault(colTab)
             buildTabs()
             notifyTabIfChanged()
         }

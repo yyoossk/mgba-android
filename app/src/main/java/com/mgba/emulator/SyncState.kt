@@ -167,15 +167,32 @@ object SyncState {
     /** 確定書きのたびに増える控えのキー（[flushRecords] 用） */
     private const val KEY_FLUSH_SEQ = "flush_seq"
 
-    /**
-     * 記録を端末へ確定させる（同期の実行の最後に呼ぶ）。合意時刻などの
-     * 書き込みは apply() で、ディスクへの書き出しは非同期のため、同期の
-     * 直後にプロセスが終わると、最後の合意記録がディスクへ出る前に失われ、
-     * 同期済みのファイルが未同期に戻って見えることがある。値が必ず変わる
-     * 控えを commit() で書くと、その時点の記録全体がその場でディスクへ出る
-     * （失うと困る記録を commit() で書くのは Library 等と同じ作法。実行の
-     * 最後に 1 回だけなので、ファイルごとの書き込みには使わない）。
-     */
+    // ---- 確定（commit）の分類（D3） ----
+    // 記録の種類ごとに「プロセス終了で失われてはいけないか」と「同期書き出しが
+    // 要るか」を分ける：
+    // ・sync_state 自身の記録（合意時刻・合意指紋・競合・除外・墓標・分かれた
+    //   合意）は、失うと同期済みが未同期に戻る／競合の控えが消えるため、
+    //   同期の実行の最後に [flushRecords] の commit() で確定させるのが
+    //   真に同期が必要な分。呼び出しは同期エンジンの実行スレッドから
+    //   実行ごとに 1 回だけで、そちらは変えない。
+    // ・設定 XML（game_*.xml）は生きた SharedPreferences ファイルで、その
+    //   書き込み自体の永続化は書き手の apply()（Android の非同期書き出し）が
+    //   担う。[flushSettingsWrites] の役割は永続化ではなく「判定・写しが
+    //   最新のバイト列を読む」ための出し切りで、バイト列そのものを送る
+    //   経路（同期エンジン・QR の写し取り。いずれも裏スレッド）では同期版が
+    //   要るが、起動前の注意のような UI スレッド上の助言判定では待つ必要が
+    //   無いため、[requestFlushSettingsWrites] の非同期版を使う。判定は
+    //   その時点でディスクにある版で行い、未反映だった変更は次の同期・
+    //   次の起動判定で拾われる（ここで待たなくても失われる記録はない）。
+
+    /** [requestFlushSettingsWrites] 用の裏スレッド（UI スレッドで commit() を待たないため） */
+    private val settingsFlushExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "sync-settings-flush").apply { isDaemon = true }
+    }
+
+    /** 非同期の出し切りが既に積まれているか（依頼の積み重ね防止） */
+    private val settingsFlushQueued = java.util.concurrent.atomic.AtomicBoolean(false)
+
     /**
      * このプロセスに残っている SharedPreferences の未反映の書き込み
      * （apply() の非同期のディスク書き出し）を出し切らせる。設定 XML は
@@ -185,7 +202,8 @@ object SyncState {
      * 無いことを確認）。commit() はこのプロセスの未反映の書き出しが
      * 終わるまで待つため、値の必ず変わる控えを commit() で書くことで
      * 出し切らせる（[flushRecords] と同じ作法）。同期が設定 XML の写しを
-     * 取る前に呼ぶ。
+     * 取る前に呼ぶ。同期版は裏スレッド専用（UI スレッドからは
+     * [requestFlushSettingsWrites] を使う）。
      */
     @Synchronized
     fun flushSettingsWrites(context: Context) {
@@ -196,6 +214,36 @@ object SyncState {
         }
     }
 
+    /**
+     * 未反映の書き込みの出し切りを裏スレッドへ依頼する（待たない）。
+     * UI スレッドからの助言判定（起動前の注意）用：出し切り自体は
+     * [flushSettingsWrites] と同じだが、呼び出し側は完了を待たないため
+     * UI スレッドでディスク書き込みが走らない。既に積まれている依頼が
+     * あれば重ねない（その依頼の commit() が、それまでに積まれた
+     * 書き込みを出し切る）。
+     */
+    fun requestFlushSettingsWrites(context: Context) {
+        if (!settingsFlushQueued.compareAndSet(false, true)) return
+        val app = context.applicationContext
+        runCatching {
+            settingsFlushExecutor.execute {
+                // 実行開始で印を落とす：出し切りの最中に来た新しい書き込みは、
+                // 次の依頼で改めて出し切らせる
+                settingsFlushQueued.set(false)
+                flushSettingsWrites(app)
+            }
+        }.onFailure { settingsFlushQueued.set(false) }
+    }
+
+    /**
+     * 記録を端末へ確定させる（同期の実行の最後に呼ぶ）。合意時刻などの
+     * 書き込みは apply() で、ディスクへの書き出しは非同期のため、同期の
+     * 直後にプロセスが終わると、最後の合意記録がディスクへ出る前に失われ、
+     * 同期済みのファイルが未同期に戻って見えることがある。値が必ず変わる
+     * 控えを commit() で書くと、その時点の記録全体がその場でディスクへ出る
+     * （失うと困る記録を commit() で書くのは Library 等と同じ作法。実行の
+     * 最後に 1 回だけなので、ファイルごとの書き込みには使わない）。
+     */
     @Synchronized
     fun flushRecords(context: Context) {
         runCatching {
@@ -278,7 +326,7 @@ object SyncState {
 
     /** 設定 XML の中身の指紋（解釈できなければ null） */
     private fun settingsContentFingerprint(f: File): String? = runCatching {
-        val entries = parseSettingsXml(f.readBytes()) ?: return@runCatching null
+        val entries = (parseSettingsXml(f.readBytes()) ?: return@runCatching null).entries
         SETTINGS_FP_PREFIX + md5Hex(canonicalSettings(entries))
     }.getOrNull()
 
@@ -314,7 +362,7 @@ object SyncState {
      * 正規形）。記録の移行判定にだけ使う（[agreedContentMatches]）。
      */
     private fun legacySettingsContentFingerprint(f: File): String? = runCatching {
-        val entries = parseSettingsXml(f.readBytes()) ?: return@runCatching null
+        val entries = (parseSettingsXml(f.readBytes()) ?: return@runCatching null).entries
         val sb = StringBuilder()
         for (e in entries.values.sortedBy { it.name }) {
             sb.append(e.tag).append('\u0001').append(e.name).append('\u0001').append(e.value).append('\n')
@@ -1011,7 +1059,7 @@ object SyncState {
     }
 
     fun spaceBlock(context: Context, backend: String): SpaceBlock? {
-        val raw = prefs(context).getString("spaceblock_$backend", null) ?: return null
+        val raw = getStr(context, "spaceblock_$backend") ?: return null
         val parts = raw.split(":")
         if (parts.size != 3) return null
         val needed = parts[0].toLongOrNull() ?: return null
@@ -1265,15 +1313,50 @@ object SyncState {
     private data class SettingEntry(val tag: String, val name: String, val value: String)
 
     /**
+     * [parseSettingsXml] の結果。entries は検証を通った項目だけ。
+     * droppedInvalid は、検証を通らず落とした項目（値の形が悪い・value 属性が
+     * 無い・未知タグ・名前の無い項目）が元の文書にあったかどうかで、呼び出し側が
+     * 「落とした分を消した形へ書き直す必要がある」ことを知るために持つ。
+     */
+    private data class ParsedSettings(
+        val entries: LinkedHashMap<String, SettingEntry>,
+        val droppedInvalid: Boolean
+    )
+
+    /**
+     * プリミティブ項目の value 属性が、そのタグの値として妥当か
+     * （Android 側の読み＝XmlUtils.readThisPrimitiveValueXml の契約に合わせる：
+     * 数値タグは Java の数値化が通る形だけ＝数値化できない値と桁あふれは不可、
+     * 真偽値はアプリが書き出す "true"／"false" の形だけ）。
+     * 設定バックアップの SettingsBackup.parseEntry が数値の整数性と範囲を
+     * 検証しているのと同じ歯止めを、XML の文字列値に対して行う。
+     */
+    private fun primitiveValueValid(tag: String, value: String): Boolean = when (tag) {
+        "int" -> runCatching { Integer.parseInt(value) }.isSuccess
+        "long" -> runCatching { java.lang.Long.parseLong(value) }.isSuccess
+        "float" -> runCatching { java.lang.Float.parseFloat(value) }.isSuccess
+        "double" -> runCatching { java.lang.Double.parseDouble(value) }.isSuccess
+        "boolean" -> value == "true" || value == "false"
+        else -> false
+    }
+
+    /**
      * SharedPreferences 形式の XML を項目の一覧として読む（android.util.XmlUtils は
      * 開発キット側に無いため、他の画面と同じく XmlPullParser で読む）。
      * <map> が無ければ null（設定ファイルの形をしていない）。
+     * 値の妥当性まで見る：数値化できない／桁あふれのプリミティブ値、value 属性の
+     * 無いプリミティブ項目、未知タグ、名前の無い項目は項目として数えず、
+     * 落としたことがあれば [ParsedSettings.droppedInvalid] で知らせる。
+     * これらが残ると Android 側の読み（XmlUtils）が例外になり、そのファイル全体が
+     * 空として扱われて正しい項目まで失われるため、タグの型だけでなく値も検証する
+     * （QrShare 側の複製パーサと挙動をそろえる）。
      */
-    private fun parseSettingsXml(bytes: ByteArray): LinkedHashMap<String, SettingEntry>? = runCatching {
+    private fun parseSettingsXml(bytes: ByteArray): ParsedSettings? = runCatching {
         val parser = android.util.Xml.newPullParser()
         parser.setInput(bytes.inputStream(), "utf-8")
         val out = LinkedHashMap<String, SettingEntry>()
         var mapSeen = false
+        var dropped = false
         var event = parser.eventType
         while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
             if (event == org.xmlpull.v1.XmlPullParser.START_TAG) {
@@ -1282,31 +1365,100 @@ object SyncState {
                     "string" -> {
                         val n = parser.getAttributeValue(null, "name")
                         val v = parser.nextText()
-                        if (n != null) out[n] = SettingEntry("string", n, v)
+                        if (n != null) out[n] = SettingEntry("string", n, v) else dropped = true
                     }
                     "set" -> {
                         val n = parser.getAttributeValue(null, "name")
                         val items = ArrayList<String>()
+                        var docEnded = false
                         var e2 = parser.next()
                         while (!(e2 == org.xmlpull.v1.XmlPullParser.END_TAG && parser.name == "set")) {
-                            if (e2 == org.xmlpull.v1.XmlPullParser.START_TAG && parser.name == "string") {
-                                items += parser.nextText()
+                            if (e2 == org.xmlpull.v1.XmlPullParser.START_TAG) {
+                                when (parser.name) {
+                                    "string" -> items += parser.nextText()
+                                    // ラウンド5 D3／ラウンド6 D1: set の子は
+                                    // <string> のみを妥当とする。Android 側の
+                                    // 読み（XmlUtils.readThisSetXml）は子の型を
+                                    // 問わず各子を readThisValueXml で読み、その
+                                    // 戻り値を要素として加えるため、値が妥当な
+                                    // プリミティブ子でも Integer 等の非文字列
+                                    // 要素が集合に入り、要素を String として
+                                    // 反復する読み（padProfiles 等）で
+                                    // ClassCastException になる。数値化できない
+                                    // 子はファイル全体が読めなくなる形でもある。
+                                    // よって非文字列の子は値の妥当性によらず
+                                    // 不正として落とし、落としたことを
+                                    // droppedInvalid で知らせる。
+                                    "int", "long", "float", "double", "boolean" -> dropped = true
+                                    // 入れ子の set も非文字列の子として不正で
+                                    // あり、中身ごと読み飛ばす（中の string が
+                                    // 外側の要素として取り込まれないようにし、
+                                    // 入れ子の終了タグで外側の set が閉じたと
+                                    // 誤認しないようにする）
+                                    "set" -> {
+                                        dropped = true
+                                        var depth = 1
+                                        var e3 = parser.next()
+                                        while (e3 != org.xmlpull.v1.XmlPullParser.END_DOCUMENT && depth > 0) {
+                                            if (e3 == org.xmlpull.v1.XmlPullParser.START_TAG) depth++
+                                            else if (e3 == org.xmlpull.v1.XmlPullParser.END_TAG) depth--
+                                            if (depth == 0) break
+                                            e3 = parser.next()
+                                        }
+                                        if (e3 == org.xmlpull.v1.XmlPullParser.END_DOCUMENT) docEnded = true
+                                    }
+                                    else -> {
+                                        // 未知タグの子も全体が読めなくなる形の
+                                        // ため落とす。中身ごと読み飛ばし、中の
+                                        // string が外側の要素として取り込まれ
+                                        // ないようにする
+                                        dropped = true
+                                        var depth = 1
+                                        var e3 = parser.next()
+                                        while (e3 != org.xmlpull.v1.XmlPullParser.END_DOCUMENT && depth > 0) {
+                                            if (e3 == org.xmlpull.v1.XmlPullParser.START_TAG) depth++
+                                            else if (e3 == org.xmlpull.v1.XmlPullParser.END_TAG) depth--
+                                            if (depth == 0) break
+                                            e3 = parser.next()
+                                        }
+                                        if (e3 == org.xmlpull.v1.XmlPullParser.END_DOCUMENT) docEnded = true
+                                    }
+                                }
                             }
-                            if (e2 == org.xmlpull.v1.XmlPullParser.END_DOCUMENT) break
+                            if (e2 == org.xmlpull.v1.XmlPullParser.END_DOCUMENT || docEnded) break
                             e2 = parser.next()
                         }
-                        if (n != null) out[n] = SettingEntry("set", n, items.joinToString("\n"))
+                        // 子が全て落ちても集合の項目自体は空の集合として残す
+                        // （項目ごと消すのではなく、不正な子だけを落とす）
+                        if (n != null) out[n] = SettingEntry("set", n, items.joinToString("\n")) else dropped = true
                     }
                     "int", "long", "float", "double", "boolean" -> {
                         val n = parser.getAttributeValue(null, "name")
                         val v = parser.getAttributeValue(null, "value")
-                        if (n != null && v != null) out[n] = SettingEntry(parser.name, n, v)
+                        if (n != null && v != null && primitiveValueValid(parser.name, v)) {
+                            out[n] = SettingEntry(parser.name, n, v)
+                        } else {
+                            dropped = true
+                        }
+                    }
+                    else -> {
+                        // 未知タグは Android 側では「Unknown tag」で全体が読めなく
+                        // なるため、項目として数えず、中身ごと読み飛ばして落とす
+                        dropped = true
+                        var depth = 1
+                        var e2 = parser.next()
+                        while (e2 != org.xmlpull.v1.XmlPullParser.END_DOCUMENT && depth > 0) {
+                            if (e2 == org.xmlpull.v1.XmlPullParser.START_TAG) depth++
+                            else if (e2 == org.xmlpull.v1.XmlPullParser.END_TAG) depth--
+                            if (depth == 0) break
+                            e2 = parser.next()
+                        }
                     }
                 }
             }
             event = parser.next()
         }
-        if (mapSeen) out else null
+        if (mapSeen) ParsedSettings(out, dropped) else null
     }.getOrNull()
 
     private fun escapeXmlText(s: String): String = buildString {
@@ -1355,12 +1507,18 @@ object SyncState {
      * （[previous]、無ければ null）の値で置き換える。端末側に無かった
      * 端末固有キーは落とす（相手端末の値を持ち込まない）。解釈できない
      * ファイルはそのままにする（従来の丸ごと受け取りと同じ）。
+     * 値の妥当性を通らない項目（[parseSettingsXml] が落とした分）も、この
+     * 書き直しでファイルから消える。
      */
     fun mergeSettingsDownload(target: File, previous: ByteArray?) {
         runCatching {
-            val newEntries = parseSettingsXml(target.readBytes()) ?: return@runCatching
-            val prevEntries = previous?.let { parseSettingsXml(it) }
-            var changed = false
+            val parsed = parseSettingsXml(target.readBytes()) ?: return@runCatching
+            val newEntries = parsed.entries
+            val prevEntries = previous?.let { parseSettingsXml(it)?.entries }
+            // 値の妥当性で落とした項目があれば、端末固有キーの置き換えが無くても
+            // 落とした形へ書き直す（落とした項目がファイルに残ると Android 側で
+            // 全体が読めなくなるため）
+            var changed = parsed.droppedInvalid
             val it = newEntries.keys.iterator()
             while (it.hasNext()) {
                 val k = it.next()

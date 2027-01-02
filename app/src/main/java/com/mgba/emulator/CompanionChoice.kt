@@ -163,12 +163,17 @@ object CompanionChoice {
             tmp.mkdirs()
             var total = 0L
             var tooBig = false
+            var entries = 0
             java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(bytes)).use { z ->
                 while (true) {
                     val e = z.nextEntry ?: break
+                    // エントリ数の歯止め（CompanionFiles.unzipPack と同じ上限・同じ数え方）
+                    entries++
+                    if (entries > CompanionFiles.MAX_PACK_ZIP_ENTRIES) { tooBig = true; break }
                     val name = e.name.replace('\\', '/')
                     if (name.contains("..")) continue
-                    val out = File(tmp, name)
+                    val out = File(tmp, name).canonicalFile
+                    if (!out.path.startsWith(tmp.canonicalPath + File.separator)) continue
                     if (e.isDirectory) { out.mkdirs(); continue }
                     out.parentFile?.mkdirs()
                     out.outputStream().use { o ->

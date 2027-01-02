@@ -141,9 +141,9 @@ object Shell {
      * （選べないものを指し続けて、全体の選択まで効かなくなるのを防ぐ）
      */
     fun effectiveId(context: Context, store: RomStore, romName: String, gba: Boolean): String {
-        val own = GameConfig.gamePrefs(context, store, romName).getString(prefKey(gba), "") ?: ""
+        val own = runCatching { GameConfig.gamePrefs(context, store, romName).getString(prefKey(gba), "") }.getOrNull() ?: ""
         if (own.isNotEmpty() && choices(context, gba).any { it.first == own }) return own
-        return GameConfig.globalPrefs(context).getString(prefKey(gba), "") ?: ""
+        return runCatching { GameConfig.globalPrefs(context).getString(prefKey(gba), "") }.getOrNull() ?: ""
     }
 
     fun load(context: Context, id: String?, gba: Boolean): Skin? {

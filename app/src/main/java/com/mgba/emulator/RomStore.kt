@@ -819,27 +819,84 @@ class RomStore(private val context: Context) {
     }
 
     /**
+     * 控えの行の URI が入っているフォルダを表す鍵（実体の振り分け用）。
+     * SAF の文書 URI は文書 ID の親部分（[uriFolder]）で、file:// などはパスの親で比べる。
+     * どちらの形でもフォルダが分からなければ null（その行はフォルダでは振り分けられない）
+     */
+    private fun recordParentKey(uriText: String): String? {
+        uriFolder(uriText)?.let { return "doc:$it" }
+        // パスの親をフォルダと見てよいのは file:// だけ（content:// のパスは
+        // 「/document/<ID>」の形で、親の部分は全行共通になり振り分けにならない）
+        val uri = runCatching { Uri.parse(uriText) }.getOrNull() ?: return null
+        if (uri.scheme != "file") return null
+        val path = uri.path ?: return null
+        val parent = path.substringBeforeLast('/', "")
+        return if (parent.isEmpty()) null else "path:$parent"
+    }
+
+    /**
      * ファイル名の変更（[RomRename]）に合わせて、フォルダ側の控えを付け替える。
      * folderScan はそのゲームの行を新名と新しい URI へ書き換える。
      * folderPatches と folderSaves は、[fileRenames]（旧ファイル名 → 新ファイル名と新しい URI）に
-     * ある行だけ、名前と URI を付け替える（folderSaves の真ん中の時刻はそのまま）
+     * ある行だけ、名前と URI を付け替える（folderSaves の真ん中の時刻はそのまま）。
+     *
+     * 書き換えは名前だけでは行わない。別サブフォルダに同名の別実体があると、名前だけの
+     * 照合ではその行まで付け替えた側の URI へ置き換わり、別実体が一覧から消えてしまうため、
+     * 対象実体の行だけを次の順で特定する：
+     *   1. [oldRomUri] が渡されていれば、名前＋旧 URI の完全一致（folderPatches／folderSaves は
+     *      対象外。こちらは 2 のフォルダ照合で振り分ける）
+     *   2. 付け替え後の URI と同じフォルダに入っている行（付け替えは同じフォルダの中で
+     *      名前だけが変わるので、対象実体は必ず新しい URI と同じフォルダにあり、同名の
+     *      別実体は別のフォルダにある）
+     *   3. その名前の行が 1 行しか無い場合だけ、その行（同名別実体が無い通常の経路で、
+     *      従来の挙動と一致する）
+     * どれでも特定できない行は書き換えずに残す（別実体を巻き込むより、付け替え側の
+     * 古い行が次の調べ直しで作り直される方が安全なため）。
+     * [oldRomUri] は省略可能で、既存の呼び出し（RomRename）は従来どおり呼べる。
+     * RomRename 側で entry.uri を渡すようになれば 1 の照合が効く（範囲外のため未実施）。
      */
-    fun renameFolderRecords(oldName: String, newName: String, newRomUri: Uri, fileRenames: Map<String, Pair<String, Uri>>) {
+    fun renameFolderRecords(oldName: String, newName: String, newRomUri: Uri, fileRenames: Map<String, Pair<String, Uri>>, oldRomUri: Uri? = null) {
         val e = prefs.edit()
+        val newParent = recordParentKey(newRomUri.toString())
         val scan = runCatching { prefs.getString("folderScan", "") }.getOrNull() ?: ""
         if (scan.isNotBlank()) {
-            val lines = scan.lines().filter { it.isNotBlank() }.map { line ->
+            val rows = scan.lines().filter { it.isNotBlank() }
+            val nameCount = rows.count { line ->
                 val i = line.indexOf('\t')
-                if (i > 0 && line.substring(0, i) == oldName) newName + "\t" + newRomUri else line
+                i > 0 && line.substring(0, i) == oldName
+            }
+            val lines = rows.map { line ->
+                val i = line.indexOf('\t')
+                if (i <= 0 || line.substring(0, i) != oldName) return@map line
+                val lineUri = line.substring(i + 1)
+                val hit = when {
+                    oldRomUri != null && lineUri == oldRomUri.toString() -> true
+                    newParent != null && recordParentKey(lineUri) == newParent -> true
+                    oldRomUri == null && newParent == null && nameCount == 1 -> true
+                    else -> false
+                }
+                if (hit) newName + "\t" + newRomUri else line
             }
             e.putString("folderScan", lines.joinToString("\n"))
         }
         for (key in listOf("folderPatches", "folderSaves")) {
             val raw = runCatching { prefs.getString(key, "") }.getOrNull() ?: ""
             if (raw.isBlank()) continue
-            val lines = raw.lines().filter { it.isNotBlank() }.map { line ->
+            val rows = raw.lines().filter { it.isNotBlank() }
+            val lines = rows.map { line ->
                 val parts = line.split('\t')
                 val r = fileRenames[parts[0]] ?: return@map line
+                // 行自身の URI（末尾の欄）と付け替え後の URI のフォルダが一致する行だけを
+                // 付け替える。同名のパッチ／セーブが別サブフォルダにある行は対象外。
+                // フォルダがどちらかで分からないときは、その名前の行が 1 行だけの
+                // ときに限って付け替える（同名別実体が無い場合の従来の挙動）
+                val lineParent = recordParentKey(parts.last())
+                val newFileParent = recordParentKey(r.second.toString())
+                val hit = when {
+                    lineParent != null && newFileParent != null -> lineParent == newFileParent
+                    else -> rows.count { it.substringBefore('\t') == parts[0] } == 1
+                }
+                if (!hit) return@map line
                 if (parts.size >= 3) r.first + "\t" + parts[1] + "\t" + r.second else r.first + "\t" + r.second
             }
             e.putString(key, lines.joinToString("\n"))
@@ -962,19 +1019,67 @@ class RomStore(private val context: Context) {
         val size = Folders.fileSize(context, uri)
         // 大きさが同じでも中身が差し替わっていることがあるため、使い回す前に中身の印で確かめる
         if (out.exists() && size > 0 && out.length() == size && cacheCopyFresh(uri, out, size, strict)) return out
-        return runCatching {
-            val copied = context.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
-            // 写しが途中で終わっていたら（例外なしに短く終わる提供者もある）、書きかけを渡さない
-            if (copied == null || (size > 0 && out.length() != size)) {
-                out.delete()
-                null
+        // 写しは本体へ直接書かず、一時側へ書いてから差し替える。途中で失敗しても
+        // 前回の正常な写しが切り捨てで失われないようにするため
+        val tmp = File(folderCache, entry.name + ".mgbatmp")
+        val result = runCatching {
+            val copied = context.contentResolver.openInputStream(uri)?.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+            if (copied == null) {
+                tmp.delete()
+                return@runCatching null
+            }
+            // 大きさの照合：問い合わせで分からなければ、開いた記述子側の大きさでも確かめる
+            val knownSize = if (size > 0) size else sourceStatSize(uri)
+            val complete = if (knownSize > 0) {
+                tmp.length() == knownSize
             } else {
+                // どちらでも大きさが確認できないときは、写しの中身の印が元の先頭から
+                // 写しの長さまでの印と一致し、元の写しの位置に続きが無いこと（＝最後まで
+                // 写せていること）を確認できたときだけ完全とする
+                val fpTmp = RomFingerprint.ofFile(tmp)
+                fpTmp != null && sourceFingerprint(uri, tmp.length()) == fpTmp && sourceBeyond(uri, tmp.length()) == false
+            }
+            if (!complete) {
+                // 写しが途中で終わっていたら（例外なしに短く終わる提供者もある）、
+                // 書きかけは渡さず、前回の写しが残っていればそちらを使う
+                tmp.delete()
+                if (out.exists()) out else null
+            } else {
+                if (!tmp.renameTo(out)) { tmp.copyTo(out, overwrite = true); tmp.delete() }
                 val fp = RomFingerprint.ofFile(out)
                 writeFingerprint(out, fp, sourceModified(uri).takeIf { it > 0 })
                 if (fp != null && size > 0) {
                     verifiedMemo[uri.toString()] = VerifiedMemo(size, sourceModified(uri), fp)
                 }
                 out
+            }
+        }
+        if (result.isFailure) tmp.delete()
+        return result.getOrNull()
+    }
+
+    /** 開いた記述子側で分かる元の大きさ。分からなければ -1（[Folders.fileSize] の問い合わせが
+     *  大きさを返さない提供者でも、こちらで取れることがあるための予備） */
+    private fun sourceStatSize(uri: Uri): Long {
+        if (Folders.isFile(uri)) return uri.path?.let { File(it).length() } ?: -1L
+        return runCatching {
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1L
+        }.getOrDefault(-1L)
+    }
+
+    /** 元ファイルに位置 [pos] 以降の続きがあるか。確かめられなければ null */
+    private fun sourceBeyond(uri: Uri, pos: Long): Boolean? {
+        if (Folders.isFile(uri)) {
+            val path = uri.path ?: return null
+            val f = File(path)
+            return if (f.exists()) f.length() > pos else null
+        }
+        return runCatching {
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                java.io.FileInputStream(pfd.fileDescriptor).use { ins ->
+                    val n = ins.channel.read(java.nio.ByteBuffer.allocate(1), pos)
+                    if (n > 0) true else if (n < 0) false else null
+                }
             }
         }.getOrNull()
     }
@@ -1083,29 +1188,46 @@ class RomStore(private val context: Context) {
                 return extractRomFromZip(uri, Charsets.UTF_8) ?: extractRomFromZip(uri, Charset.forName("MS932"))
             lower.endsWith(".7z") -> {
                 val tmp = File(context.cacheDir, "import.7z")
-                context.contentResolver.openInputStream(uri)?.use { input -> tmp.outputStream().use { input.copyTo(it) } } ?: return null
+                // 一時コピーにも zip / gz と同じ上限を付ける（上限を超えたら -1）
+                val copied = context.contentResolver.openInputStream(uri)?.use { input -> tmp.outputStream().use { copyCapped(input, it, MAX_IMPORT_BYTES) } } ?: return null
+                if (copied < 0) { tmp.delete(); return null }
                 val raw = File(context.cacheDir, "import.bin")
                 val ok = NativeLib.extractRom(tmp.absolutePath, raw.absolutePath)
                 tmp.delete()
-                if (!ok) return null
+                if (!ok) { raw.delete(); return null }
                 return finishImport(raw, name.substringBeforeLast('.'))
             }
             lower.endsWith(".rar") -> {
                 // RAR（RAR4 まで。RAR5 は読めない）の中の ROM を取り出す
                 val tmp = File(context.cacheDir, "import.rar")
-                context.contentResolver.openInputStream(uri)?.use { input -> tmp.outputStream().use { input.copyTo(it) } } ?: return null
+                // 一時コピーにも zip / gz と同じ上限を付ける（上限を超えたら -1）
+                val copied = context.contentResolver.openInputStream(uri)?.use { input -> tmp.outputStream().use { copyCapped(input, it, MAX_IMPORT_BYTES) } } ?: return null
+                if (copied < 0) { tmp.delete(); return null }
                 val raw = File(context.cacheDir, "import.bin")
                 var inner: String? = null
                 val ok = runCatching {
                     com.github.junrar.Archive(tmp).use { ar ->
                         val h = ar.fileHeaders.firstOrNull { !it.isDirectory && isRomName(it.fileName) } ?: return@use false
                         inner = h.fileName.substringAfterLast('\\').substringAfterLast('/')
-                        raw.outputStream().use { ar.extractFile(h, it) }
+                        // 展開後の量にも zip / gz と同じ上限を付ける（数えながら書き、
+                        // 上限を超えたら例外で止める。小さな rar が大きく膨らむ形で
+                        // 空き容量を使い切るのを防ぐ）
+                        val capped = object : java.io.FilterOutputStream(raw.outputStream()) {
+                            var total = 0L
+                            private fun add(n: Int) {
+                                total += n
+                                if (total > MAX_IMPORT_BYTES) throw java.io.IOException("rar extract too large")
+                            }
+                            override fun write(b: Int) { add(1); out.write(b) }
+                            override fun write(b: ByteArray) { write(b, 0, b.size) }
+                            override fun write(b: ByteArray, off: Int, len: Int) { add(len); out.write(b, off, len) }
+                        }
+                        capped.use { ar.extractFile(h, it) }
                         true
                     }
                 }.getOrDefault(false)
                 tmp.delete()
-                if (!ok) return null
+                if (!ok) { raw.delete(); return null }
                 return finishImport(raw, (inner ?: name).substringBeforeLast('.'))
             }
             lower.endsWith(".gz") -> {
@@ -1120,10 +1242,11 @@ class RomStore(private val context: Context) {
             }
         }
         val out = uniqueFile(romDir, sanitize(name))
+        // 直接コピーにも zip / gz と同じ上限を付ける（上限を超えたら -1）
         val copied = runCatching {
-            context.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
+            context.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { copyCapped(input, it, MAX_IMPORT_BYTES) } }
         }.getOrNull()
-        if (copied == null) {
+        if (copied == null || copied < 0) {
             out.delete() // 書きかけのファイルが一覧に残らないように
             return null
         }
@@ -1231,9 +1354,21 @@ class RomStore(private val context: Context) {
                 if (patchFolder != null && patchFolder != romFolder) continue
             }
             val out = File(folderCache, "patch_" + sanitize(name))
-            val ok = runCatching {
-                context.contentResolver.openInputStream(Uri.parse(uriText))?.use { input -> out.outputStream().use { input.copyTo(it) } }
-            }.getOrNull() != null
+            // 取り込み側（addPatch）と揃える：上限（128MB）つきで、一時ファイルへ書いてから
+            // 差し替える。無制限に写すと大きな（または終わらない）SAF 文書で空き容量を
+            // 使い切るまで書き続け、本体へ直接上書きすると途中の失敗で前回の正常な写しが
+            // 切り捨て済みになり、欠けた写しがキャッシュに残るため
+            val tmp = File(folderCache, out.name + ".mgbatmp")
+            val copied = runCatching {
+                context.contentResolver.openInputStream(Uri.parse(uriText))?.use { input -> tmp.outputStream().use { copyCapped(input, it, MAX_PATCH_BYTES) } }
+            }.getOrNull()
+            val ok = if (copied == null || copied < 0) {
+                tmp.delete() // 書きかけは残さない（前回の写しはそのまま残る）
+                false
+            } else {
+                if (!tmp.renameTo(out)) { tmp.copyTo(out, overwrite = true); tmp.delete() }
+                true
+            }
             if (ok) list += out
         }
         return list
@@ -1540,10 +1675,42 @@ class RomStore(private val context: Context) {
      *  このファイルがステートと間違われることはない） */
     fun stateNamesFile(romName: String) = File(stateDir, saveKey(romName) + ".ssnames")
 
-    /** スロットの名前（スロット番号→名前）。書き添えが無ければ空 */
+    /** 書き添えファイルの指紋照合用の安い印（更新時刻：長さ。CheatFile.stamp と同じ流儀）。
+     *  中身は一切読まないので、巨大な書き添えでも定期照合に使える */
+    private fun sidecarStamp(f: File): String =
+        if (f.isFile) "${f.lastModified()}:${f.length()}" else "none"
+
+    /** [stateNamesFile] の安い印（中身は読まない） */
+    fun stateNamesStamp(romName: String): String = sidecarStamp(stateNamesFile(romName))
+
+    /** [stateLocksFile] の安い印（中身は読まない） */
+    fun stateLocksStamp(romName: String): String = sidecarStamp(stateLocksFile(romName))
+
+    /** ステートの書き添え 2 つ（名前・ロック）を合わせた安い印。パネルのページ指紋用 */
+    fun stateSidecarsStamp(romName: String): String =
+        stateNamesStamp(romName) + "/" + stateLocksStamp(romName)
+
+    /** [stateNames] の控え（ゲーム名 → 印と結果）。印が変わっていなければ中身を読み直さない */
+    private val stateNamesCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Map<Int, String>>>()
+
+    /** [stateLocks] の控え（ゲーム名 → 印と結果）。印が変わっていなければ中身を読み直さない */
+    private val stateLocksCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Set<Int>>>()
+
+    /** スロットの名前（スロット番号→名前）。書き添えが無ければ空。
+     *  印（更新時刻・長さ）が前回と同じなら控えを返し、全量読みは印が変わったときだけにする
+     *  （パネルの 2 秒周期の指紋照合から呼ばれても、メインスレッドで中身を読み続けないため）。
+     *  戻り値は読み取り専用：控えをそのまま包んで返す（全件複写はしない）ので、呼び出し側は
+     *  変更してはならない。変更が必要な側は [setStateName] のように toMutableMap() で写しを作る
+     *  （全呼び出しを確認済み：EmulatorActivity の各表示箇所は読み取りのみ、
+     *  RomStore 内の変更側は toMutableMap() 経由） */
     fun stateNames(romName: String): Map<Int, String> {
+        val stamp = stateNamesStamp(romName)
+        if (stamp == "none") {
+            stateNamesCache.remove(romName)
+            return emptyMap()
+        }
+        stateNamesCache[romName]?.let { (s, cached) -> if (s == stamp) return java.util.Collections.unmodifiableMap(cached) }
         val f = stateNamesFile(romName)
-        if (!f.exists()) return emptyMap()
         val map = LinkedHashMap<Int, String>()
         runCatching {
             f.readLines().forEach { line ->
@@ -1555,7 +1722,8 @@ class RomStore(private val context: Context) {
                 }
             }
         }
-        return map
+        stateNamesCache[romName] = stamp to map
+        return java.util.Collections.unmodifiableMap(map)
     }
 
     fun stateName(romName: String, slot: Int): String? = stateNames(romName)[slot]
@@ -1576,17 +1744,28 @@ class RomStore(private val context: Context) {
      *  クラウド同期とセーブのまとめて書き出しにもそのまま載る。中身はロック中のスロット番号を1行に1つ書く） */
     fun stateLocksFile(romName: String) = File(stateDir, saveKey(romName) + ".sslocks")
 
-    /** ロック中のスロット番号の集合。書き添えが無ければ空 */
+    /** ロック中のスロット番号の集合。書き添えが無ければ空。
+     *  [stateNames] と同じく、印が変わったときだけ全量読みし、それ以外は控えを返す。
+     *  戻り値は読み取り専用：控えをそのまま包んで返す（全件複写はしない）ので、呼び出し側は
+     *  変更してはならない。変更が必要な側は [setStateLocked] のように toMutableSet() で写しを作る
+     *  （全呼び出しを確認済み：EmulatorActivity の各表示箇所は読み取りのみ、
+     *  RomStore 内の変更側は toMutableSet() 経由） */
     fun stateLocks(romName: String): Set<Int> {
+        val stamp = stateLocksStamp(romName)
+        if (stamp == "none") {
+            stateLocksCache.remove(romName)
+            return emptySet()
+        }
+        stateLocksCache[romName]?.let { (s, cached) -> if (s == stamp) return java.util.Collections.unmodifiableSet(cached) }
         val f = stateLocksFile(romName)
-        if (!f.exists()) return emptySet()
         val set = LinkedHashSet<Int>()
         runCatching {
             f.readLines().forEach { line ->
                 line.trim().toIntOrNull()?.let { set += it }
             }
         }
-        return set
+        stateLocksCache[romName] = stamp to set
+        return java.util.Collections.unmodifiableSet(set)
     }
 
     fun stateLocked(romName: String, slot: Int): Boolean = stateLocks(romName).contains(slot)
@@ -1871,8 +2050,14 @@ class RomStore(private val context: Context) {
     fun restoreBackup(romName: String, backup: File): Boolean {
         return runCatching {
             if (!backupSave(romName)) return@runCatching false
-            backup.copyTo(saveFile(romName), overwrite = true)
-            true
+            // 本体へ直接上書きせず、一時ファイルへ写してから差し替える
+            // （途中で失敗・強制終了しても、中途半端なファイルが本物として残らない）
+            val target = saveFile(romName)
+            copySaveAtomic(backup, target)
+            // 差し替え後の本体が控えと一致しているか確かめる
+            val a = saveDigest(target)
+            val b = saveDigest(backup)
+            a != null && b != null && a.contentEquals(b)
         }.getOrDefault(false)
     }
 
@@ -2026,6 +2211,8 @@ class RomStore(private val context: Context) {
         to.parentFile?.mkdirs()
         val tmp = File(to.path + ".mgbatmp")
         from.copyTo(tmp, overwrite = true)
+        // 写しが元の長さと違う（書き込み途中で止まった等）ときは差し替えず、呼び出し側の失敗にする
+        if (tmp.length() != from.length()) { tmp.delete(); throw java.io.IOException("copySaveAtomic: length mismatch") }
         if (!tmp.renameTo(to)) { tmp.copyTo(to, overwrite = true); tmp.delete() }
     }
 
@@ -2208,8 +2395,17 @@ class RomStore(private val context: Context) {
         val data = convertImportedSave(romName, uri) ?: return false
         // 上書き前の控えが作れなかったら、上書きしない（控え無しで今のセーブを失わないため）
         if (!backupSave(romName)) return false
-        saveFile(romName).writeBytes(data)
-        return true
+        // 本体へ直接上書きせず、一時ファイルへ書いて長さを確かめてから差し替える
+        // （途中で失敗・強制終了しても、中途半端なファイルが本物として残らない）
+        return runCatching {
+            val target = saveFile(romName)
+            target.parentFile?.mkdirs()
+            val tmp = File(target.path + ".mgbatmp")
+            tmp.writeBytes(data)
+            if (tmp.length() != data.size.toLong()) { tmp.delete(); return@runCatching false }
+            if (!tmp.renameTo(target)) { tmp.copyTo(target, overwrite = true); tmp.delete() }
+            target.length() == data.size.toLong()
+        }.getOrDefault(false)
     }
 
     /**

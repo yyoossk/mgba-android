@@ -782,7 +782,7 @@ class GamepadView @JvmOverloads constructor(
 object PadLayout {
     fun load(prefs: android.content.SharedPreferences): MutableMap<String, FloatArray> {
         val m = HashMap<String, FloatArray>()
-        for (item in (prefs.getString("padLayout", "") ?: "").split(';')) {
+        for (item in (runCatching { prefs.getString("padLayout", "") }.getOrNull() ?: "").split(';')) {
             val kv = item.split('=')
             if (kv.size != 2) continue
             val v = kv[1].split(',').mapNotNull { it.toFloatOrNull() }

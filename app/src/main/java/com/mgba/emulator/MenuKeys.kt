@@ -16,7 +16,7 @@ import java.util.Locale
 object MenuKeys {
     /** ◯（右のボタン）で決定するか */
     fun circleConfirms(context: Context): Boolean =
-        when (GameConfig.globalPrefs(context).getString("menuConfirm", "auto")) {
+        when (runCatching { GameConfig.globalPrefs(context).getString("menuConfirm", "auto") }.getOrDefault("auto")) {
             "circle" -> true
             "cross" -> false
             else -> Locale.getDefault().language == "ja" // 外付けのコントローラーと同じ（端末で変えない）
@@ -65,7 +65,7 @@ object MenuKeys {
         }
         if (PadCalibrate.calibrated(context, dev)) return code
         val prefs = GameConfig.globalPrefs(context)
-        val mode = prefs.getString("builtinPadLayout", "auto") ?: "auto"
+        val mode = runCatching { prefs.getString("builtinPadLayout", "auto") }.getOrNull() ?: "auto"
         if (mode == "swap") return if (face) swapFace(code) else code
         if (mode == "off") return code
         // v1.16.0：RetroArch の機器別の自動設定（215 機種）にある機器なら、それに従う

@@ -38,20 +38,20 @@ object PadCalibrate {
     fun which(context: Context, event: KeyEvent): Int {
         val dev = event.device ?: return 0
         val p = GameConfig.globalPrefs(context)
-        val d = p.getString(KEY_DEV, null) ?: return 0
+        val d = runCatching { p.getString(KEY_DEV, null) }.getOrNull() ?: return 0
         if (d.isEmpty() || d != dev.descriptor) return 0
         return when (event.keyCode) {
-            p.getInt(KEY_A, -1) -> 1
-            p.getInt(KEY_B, -1) -> 2
-            p.getInt(KEY_X, -1) -> 3
-            p.getInt(KEY_Y, -1) -> 4
+            runCatching { p.getInt(KEY_A, -1) }.getOrDefault(-1) -> 1
+            runCatching { p.getInt(KEY_B, -1) }.getOrDefault(-1) -> 2
+            runCatching { p.getInt(KEY_X, -1) }.getOrDefault(-1) -> 3
+            runCatching { p.getInt(KEY_Y, -1) }.getOrDefault(-1) -> 4
             else -> 0
         }
     }
 
     /** このコントローラーは合わせてある（覚えた番号を使う） */
     fun calibrated(context: Context, dev: android.view.InputDevice?): Boolean {
-        val d = GameConfig.globalPrefs(context).getString(KEY_DEV, null) ?: return false
+        val d = runCatching { GameConfig.globalPrefs(context).getString(KEY_DEV, null) }.getOrNull() ?: return false
         return dev != null && d.isNotEmpty() && d == dev.descriptor
     }
 

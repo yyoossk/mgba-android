@@ -58,7 +58,7 @@ object SyncGrace {
 
     @Synchronized
     private fun stamps(context: Context, backend: String): LinkedHashMap<String, Stamp> {
-        val raw = prefs(context).getString(KEY_DEPARTED_PREFIX + backend, null) ?: return LinkedHashMap()
+        val raw = runCatching { prefs(context).getString(KEY_DEPARTED_PREFIX + backend, null) }.getOrNull() ?: return LinkedHashMap()
         val o = runCatching { JSONObject(raw) }.getOrNull() ?: return LinkedHashMap()
         val out = LinkedHashMap<String, Stamp>()
         val it = o.keys()

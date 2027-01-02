@@ -21,10 +21,23 @@ import java.security.MessageDigest
 object RomFingerprint {
     private const val CHUNK = 64 * 1024
 
-    /** 大きさ [size] のファイルについて、読む範囲（開始位置と長さ）の一覧。今は常に全体が1範囲 */
+    /**
+     * 大きさ [size] のファイルについて、読む範囲（開始位置と長さ）の一覧。全体を覆う。
+     * 長さは Int の範囲ごとに区切る（2GB 超を size.toInt() で切り詰めると負や小さい値に
+     * 化けて中身を読まない印になってしまうため、Long のまま範囲を進める）
+     */
     fun sampleRanges(size: Long): List<Pair<Long, Int>> {
         if (size <= 0) return emptyList()
-        return listOf(0L to size.toInt())
+        val ranges = ArrayList<Pair<Long, Int>>()
+        var start = 0L
+        var remaining = size
+        while (remaining > 0) {
+            val len = minOf(remaining, Int.MAX_VALUE.toLong())
+            ranges.add(start to len.toInt())
+            start += len
+            remaining -= len
+        }
+        return ranges
     }
 
     /** チャンネルから印を作る。途中で読めなくなったら null */

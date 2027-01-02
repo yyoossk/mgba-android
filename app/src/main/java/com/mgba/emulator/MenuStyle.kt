@@ -14,7 +14,7 @@ object MenuStyle {
         return values.indices.map { values[it] to names[it] }.filter { it.first != "cart" || CartMenuActivity.supported() }
     }
 
-    fun current(activity: Activity): String = GameConfig.globalPrefs(activity).getString("libraryStyle", "list") ?: "list"
+    fun current(activity: Activity): String = runCatching { GameConfig.globalPrefs(activity).getString("libraryStyle", "list") }.getOrNull() ?: "list"
 
     /** 選ぶ画面を出す。選んだら保存して onChosen（今と同じものを選んだときは何もしない） */
     fun choose(activity: Activity, onChosen: (String) -> Unit) {
