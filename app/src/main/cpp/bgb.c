@@ -35,16 +35,48 @@ static void bgbClose(void) {
 	bgbGreeted = false;
 }
 
+/* 送信の詰まり対策：bgbFd はブロッキングのままなので、読まない相手が送信
+ * バッファを満たすと単発 send が戻らず、エミュレーションスレッドが無期限に
+ * 止まる。受信側（bgbRecv）と同じ流儀で、poll で送信可能を待ってから
+ * MSG_DONTWAIT で送り、進みが BGB_SEND_STALL_MS の間まったく無ければ
+ * 未送信として戻る（切断はしない。bgbRecv がストール時に未受信として返す
+ * 扱いと同じ）。1 包み 8 バイト固定で進みは最大 7 回しか起きないため、
+ * 少しずつ読む相手でも全体の待ちはストール上限×8 回分で bounded になる。
+ * 途中まで送れた後に止まった場合は、包みの途中までが相手に届いているため
+ * 未送信にはできず、従来どおり切断扱いにする。fd 自体はブロッキングのまま
+ * 変えない。少しずつでも送れている間は待ち続けるので、正規の相手の挙動は
+ * 変わらない。 */
+#define BGB_SEND_STALL_MS 1000
+
 static bool bgbSend(uint8_t b1, uint8_t b2, uint8_t b3, uint8_t b4, uint32_t i1) {
 	if (bgbFd < 0) return false;
 	uint8_t p[8] = { b1, b2, b3, b4, (uint8_t) i1, (uint8_t) (i1 >> 8), (uint8_t) (i1 >> 16), (uint8_t) (i1 >> 24) };
-	ssize_t n = send(bgbFd, p, 8, MSG_NOSIGNAL);
-	if (n != 8) {
+	struct pollfd pf = { .fd = bgbFd, .events = POLLOUT };
+	int64_t lastProgress = nowNs();
+	size_t sent = 0;
+	while (sent < 8) {
+		int64_t leftMs = BGB_SEND_STALL_MS - (nowNs() - lastProgress) / 1000000;
+		if (leftMs <= 0) break;
+		int r = poll(&pf, 1, (int) leftMs);
+		if (r < 0 && errno == EINTR) continue;
+		if (r <= 0) break;
+		ssize_t n = send(bgbFd, p + sent, 8 - sent, MSG_NOSIGNAL | MSG_DONTWAIT);
+		if (n <= 0) {
+			if (n < 0 && (errno == EAGAIN || errno == EINTR)) continue;
+			LOGI("BGB の通信が切れました");
+			bgbClose();
+			return false;
+		}
+		sent += (size_t) n;
+		lastProgress = nowNs();
+	}
+	if (sent == 8) return true;
+	if (sent > 0) {
+		/* 途中まで届いている：包みの境界がずれるため切断扱い */
 		LOGI("BGB の通信が切れました");
 		bgbClose();
-		return false;
 	}
-	return true;
+	return false;
 }
 
 static void bgbHello(void) {
@@ -54,24 +86,46 @@ static void bgbHello(void) {
 	bgbSend(108, 1, 0, 0, 0);        /* 状態：動いている */
 }
 
-/* 1 つ受け取る。timeoutMs のあいだ待つ（0 = 待たない）。届いたら true */
+/* 1 つ受け取る。timeoutMs のあいだ待つ（0 = 待たない）。届いたら true。
+ * データ側ソケットはブロッキングのままなので、相手が 8 バイトの一部だけ送って
+ * 無言で接続を保つと recv で無期限に止まってしまう。SO_RCVTIMEO の前例は
+ * コードベース内に無いため poll の流儀に合わせ、進みが BGB_RECV_STALL_MS の間
+ * まったく無ければ、切断はせず未受信として返す（従来の EAGAIN 抜けと同じ扱い）。
+ * 少しずつでも届いている間は待ち続けるので、正規の相手の挙動は変わらない。
+ * さらに、timeoutMs が正のときは 1 回の呼び出し全体が timeoutMs を超えない
+ * （呼び出し側の期限が総量の上限）。ストール判定だけだと、相手が 1 バイト
+ * 送って以降 1000ms 未満の間隔で少しずつ送れば、bgbDrvWriteSC の設計期限
+ * 150ms に対して 1 回の bgbRecv が最大約 7.15 秒戻らなかった。timeoutMs = 0
+ * （bgbPoll の「待たない」呼び出し）には呼び出し側の期限が無いため、従来どおり
+ * ストール判定だけが上限になる。 */
+#define BGB_RECV_STALL_MS 1000
+
 static bool bgbRecv(uint8_t p[8], int timeoutMs) {
 	if (bgbFd < 0) return false;
 	struct pollfd pf = { .fd = bgbFd, .events = POLLIN };
+	int64_t startNs = nowNs();
 	if (poll(&pf, 1, timeoutMs) <= 0) return false;
+	int64_t lastProgress = nowNs();
 	size_t got = 0;
 	while (got < 8) {
+		int64_t leftMs = BGB_RECV_STALL_MS - (nowNs() - lastProgress) / 1000000;
+		if (timeoutMs > 0) {
+			int64_t totalLeftMs = timeoutMs - (nowNs() - startNs) / 1000000;
+			if (totalLeftMs < leftMs) leftMs = totalLeftMs;
+		}
+		if (leftMs <= 0) break;
+		int r = poll(&pf, 1, (int) leftMs);
+		if (r < 0 && errno == EINTR) continue;
+		if (r <= 0) break;
 		ssize_t n = recv(bgbFd, p + got, 8 - got, 0);
 		if (n <= 0) {
-			if (n < 0 && (errno == EAGAIN || errno == EINTR)) {
-				if (poll(&pf, 1, 200) <= 0) break;
-				continue;
-			}
+			if (n < 0 && (errno == EAGAIN || errno == EINTR)) continue;
 			LOGI("BGB の通信が切れました");
 			bgbClose();
 			return false;
 		}
 		got += (size_t) n;
+		lastProgress = nowNs();
 	}
 	return got == 8;
 }

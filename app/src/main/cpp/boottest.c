@@ -31,6 +31,11 @@ static int bootTestRun(const char* path, int frames) {
 		return 2;
 	}
 	color_t* buf = calloc(256 * 224, sizeof(color_t));
+	if (!buf) {
+		mCoreConfigDeinit(&c->config);
+		c->deinit(c);
+		return 2;
+	}
 	c->setVideoBuffer(c, buf, 256);
 	c->reset(c);
 	uint32_t first = 0, last = 0;

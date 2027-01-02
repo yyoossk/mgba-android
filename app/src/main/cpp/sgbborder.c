@@ -307,7 +307,7 @@ static void sgbbStart(const char* romPath, char** patches, int patchCount) {
 	j->romPath = strdup(romPath);
 	if (patchCount > 0) {
 		j->patches = calloc((size_t) patchCount, sizeof(char*));
-		for (int i = 0; j->patches && i < patchCount; ++i) j->patches[i] = strdup(patches[i]);
+		for (int i = 0; j->patches && i < patchCount; ++i) j->patches[i] = patches[i] ? strdup(patches[i]) : NULL;
 		j->patchCount = j->patches ? patchCount : 0;
 	}
 	if (pthread_create(&sgbbThread, NULL, sgbbRun, j) == 0) sgbbThreadOn = true;

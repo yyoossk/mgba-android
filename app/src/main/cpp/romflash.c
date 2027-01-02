@@ -33,6 +33,10 @@ static void rfLoad(const char* savePath) {
 		uint32_t off = hdr[0] | (hdr[1] << 8) | (hdr[2] << 16) | ((uint32_t) hdr[3] << 24);
 		uint32_t len = hdr[4] | (hdr[5] << 8) | (hdr[6] << 16) | ((uint32_t) hdr[7] << 24);
 		if (len == 0 || len > sizeof(buf) || fread(buf, 1, len, f) != len) break;
+		/* 番地は無検査で渡さない：off + len は回り込みうるので、len（<= sizeof(buf) <= SIZE_CART0 確定済み）を使い
+		 * SIZE_CART0 - len と比べる。範囲外のエントリは中身を読み終えた後なので読み飛ばして次へ進む。
+		 * 適用側（memory.c）にも同じ歯止めがある（二重防御）。 */
+		if (off > (uint32_t) SIZE_CART0 - len) continue;
 		mgbaAndroidRomFlashApply(core->board, off, buf, len);
 		++n;
 	}

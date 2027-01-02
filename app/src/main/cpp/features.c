@@ -95,6 +95,9 @@ JNIEXPORT jint JNICALL JNI_FN(readAudioCapture)(JNIEnv* env, jclass clazz, jshor
 		n = (unsigned) len;
 	}
 	jshort* dst = (*env)->GetShortArrayElements(env, out, NULL);
+	if (!dst) {
+		return 0; /* 取得失敗時は読み進めない（captureTail も進めない） */
+	}
 	for (unsigned i = 0; i < n; ++i) {
 		unsigned p = (tail + i) % CAPTURE_FRAMES;
 		dst[i * 2] = captureBuf[p * 2];
@@ -251,8 +254,13 @@ static unsigned inputHookKeys(unsigned k) {
 	int mode = atomic_load(&movieMode);
 	if (mode == 1) {
 		if (movieLen == movieCap) {
-			movieCap = movieCap ? movieCap * 2 : 4096;
-			movieKeys = realloc(movieKeys, movieCap * sizeof(uint16_t));
+			size_t newCap = movieCap ? movieCap * 2 : 4096;
+			uint16_t* newKeys = realloc(movieKeys, newCap * sizeof(uint16_t));
+			if (!newKeys) {
+				return k; /* 確保失敗：元のバッファを残し、このフレームのキーは記録しない */
+			}
+			movieKeys = newKeys;
+			movieCap = newCap;
 		}
 		movieKeys[movieLen++] = (uint16_t) k;
 	} else if (mode == 2) {
@@ -407,7 +415,7 @@ JNIEXPORT jbyteArray JNICALL JNI_FN(readMemory)(JNIEnv* env, jclass clazz, jlong
 	}
 	pthread_mutex_unlock(&coreLock);
 	jbyteArray arr = (*env)->NewByteArray(env, size);
-	(*env)->SetByteArrayRegion(env, arr, 0, size, (const jbyte*) buf);
+	if (arr) (*env)->SetByteArrayRegion(env, arr, 0, size, (const jbyte*) buf);
 	free(buf);
 	return arr;
 }
@@ -432,7 +440,7 @@ JNIEXPORT jintArray JNICALL JNI_FN(getPalettes)(JNIEnv* env, jclass clazz) {
 	}
 	pthread_mutex_unlock(&coreLock);
 	jintArray arr = (*env)->NewIntArray(env, n);
-	(*env)->SetIntArrayRegion(env, arr, 0, n, out);
+	if (arr) (*env)->SetIntArrayRegion(env, arr, 0, n, out);
 	return arr;
 }
 
@@ -456,7 +464,7 @@ JNIEXPORT jintArray JNICALL JNI_FN(getIoRegisters)(JNIEnv* env, jclass clazz) {
 	}
 	pthread_mutex_unlock(&coreLock);
 	jintArray arr = (*env)->NewIntArray(env, n);
-	(*env)->SetIntArrayRegion(env, arr, 0, n, out);
+	if (arr) (*env)->SetIntArrayRegion(env, arr, 0, n, out);
 	return arr;
 }
 
@@ -469,6 +477,10 @@ static struct GBPrinter printer;
 static bool printerAttached = false;
 static jint* printedPixels = NULL;
 static int printedHeight = 0;
+/* 印刷蓄積の上限（行数）。アプリが takePrintedImage で受け取るまでの蓄積であり、
+ * 1 回の印刷は高々数百行のため、4096 行（160×4096×4バイト＝2.5MB）あれば
+ * 受け取り前に何十回分も印刷できる。これを超える分は捨てて蓄積を守る */
+#define PRINTED_MAX_HEIGHT 4096
 static bool printDonePending = false;
 static pthread_mutex_t printLock = PTHREAD_MUTEX_INITIALIZER;
 
@@ -477,7 +489,22 @@ static void printerPrint(struct GBPrinter* p, int height, const uint8_t* data) {
 	static const uint32_t shades[4] = { 0xFFF8F8F8u, 0xFFA8A8A8u, 0xFF505050u, 0xFF000000u };
 	pthread_mutex_lock(&printLock);
 	int oldH = printedHeight;
-	printedPixels = realloc(printedPixels, sizeof(jint) * 160 * (size_t) (oldH + height));
+	if (height < 0 || height > PRINTED_MAX_HEIGHT || oldH + height > PRINTED_MAX_HEIGHT) {
+		/* 上限を超える印刷は捨てる（蓄積済みの分はそのまま受け取れるようにする） */
+		LOGE("ポケットプリンター：蓄積の上限（%d 行）に達したため、この印刷を捨てます", PRINTED_MAX_HEIGHT);
+		printDonePending = true;
+		pthread_mutex_unlock(&printLock);
+		return;
+	}
+	jint* newPixels = realloc(printedPixels, sizeof(jint) * 160 * (size_t) (oldH + height));
+	if (!newPixels) {
+		/* 確保失敗：元のバッファと蓄積済みの絵を残し、この印刷だけ捨てる */
+		LOGE("ポケットプリンター：印刷バッファを確保できませんでした");
+		printDonePending = true;
+		pthread_mutex_unlock(&printLock);
+		return;
+	}
+	printedPixels = newPixels;
 	for (int y = 0; y < height; ++y) {
 		for (int x = 0; x < 160; x += 4) {
 			uint8_t b = data[(x + y * 160) / 4];
@@ -535,7 +562,7 @@ JNIEXPORT jintArray JNICALL JNI_FN(takePrintedImage)(JNIEnv* env, jclass clazz) 
 	pthread_mutex_lock(&printLock);
 	if (printedPixels && printedHeight > 0) {
 		arr = (*env)->NewIntArray(env, 160 * printedHeight);
-		(*env)->SetIntArrayRegion(env, arr, 0, 160 * printedHeight, printedPixels);
+		if (arr) (*env)->SetIntArrayRegion(env, arr, 0, 160 * printedHeight, printedPixels);
 		free(printedPixels);
 		printedPixels = NULL;
 		printedHeight = 0;
@@ -611,8 +638,11 @@ JNIEXPORT jboolean JNICALL JNI_FN(scanEReaderImage)(JNIEnv* env, jclass clazz, j
 	bool ok = false;
 	jint* px = (*env)->GetIntArrayElements(env, argb, NULL);
 	/* EReaderScanLoadImageA は 1 画素 4 バイトの 3 番目（Android の ARGB を little endian で並べたときの R）を明るさに使う */
-	struct EReaderScan* scan = EReaderScanLoadImageA(px, (unsigned) w, (unsigned) h, (unsigned) w * 4);
-	(*env)->ReleaseIntArrayElements(env, argb, px, JNI_ABORT);
+	struct EReaderScan* scan = NULL;
+	if (px) {
+		scan = EReaderScanLoadImageA(px, (unsigned) w, (unsigned) h, (unsigned) w * 4);
+		(*env)->ReleaseIntArrayElements(env, argb, px, JNI_ABORT);
+	}
 	if (scan) {
 		if (EReaderScanCard(scan) && EReaderScanSaveRaw(scan, tmp, false)) {
 			size_t size = 0;
@@ -678,6 +708,13 @@ static bool aheadStart(const char* romPath, char** patches, int patchCount, int 
 	mCoreConfigLoadDefaults(&aheadCore->config, &opts);
 	mCoreLoadForeignConfig(aheadCore, &core->config);
 	aheadVideo = calloc(MAX_W * MAX_H, sizeof(color_t));
+	if (!aheadVideo) {
+		/* 確保失敗：NULL バッファをコアへ渡さず、loadROM 失敗時と同じ片付けで倒れる */
+		mCoreConfigDeinit(&aheadCore->config);
+		aheadCore->deinit(aheadCore);
+		aheadCore = NULL;
+		return false;
+	}
 	aheadCore->setVideoBuffer(aheadCore, aheadVideo, MAX_W);
 	aheadCore->setAudioBufferSize(aheadCore, 0x4000);
 	if (!aheadCore->loadROM(aheadCore, rom)) {

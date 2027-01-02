@@ -241,6 +241,47 @@ static void netCellUpdate(void) {
 }
 
 /* ---------- 送る ---------- */
+/* 送信の詰まり対策：TCP の相手が受信を止めると送信バッファが満ち、ブロッキング
+ * send のままでは netSendLock を握ったまま無期限に止まり、通信スレッドと
+ * netSend を呼ぶエミュレーションスレッドの双方が止まる。受信側（netReadMsg）と
+ * 同じ流儀で、poll で送信可能を待ってから send し、進みが NET_SEND_STALL_MS の間
+ * まったく無ければ諦める（戻り値は従来どおり呼び出し側で見ない）。send 自体にも
+ * MSG_DONTWAIT を付ける：poll で送信可能を見た後でも、大きなブロッキング send は
+ * 全量がバッファに入るまで戻らないことがあるため。fd 自体はブロッキングのまま
+ * 変えない。少しずつでも送れている間は待ち続けるので、正規の相手の挙動は
+ * 変わらない（ただし下記の 1 通全体の期限が上限になる）。 */
+#define NET_SEND_STALL_MS 10000
+
+/* 1 通全体の期限：進み基準のストール判定だけだと、相手がストール上限未満の
+ * 間隔で少しずつ読み続ければ進み判定が延び続ける。受信側（NET_RECV_TOTAL_MS
+ * 30000）と対称に、送信も 1 通全体に同じ 30 秒の上限を置く。netSendAllTcp の
+ * 呼び出しは 1 通（固定 12 バイト）単位なので、期限は呼び出しごとに作る
+ * （受信側 netReadMsg が 1 通ごとに startNs を取る形と同じ）。 */
+#define NET_SEND_TOTAL_MS 30000
+
+static void netSendAllTcp(int fd, const uint8_t* p, size_t len) {
+	int64_t lastProgress = nowNs();
+	int64_t startNs = lastProgress;
+	while (len) {
+		int64_t leftMs = NET_SEND_STALL_MS - (nowNs() - lastProgress) / 1000000;
+		int64_t totalLeftMs = NET_SEND_TOTAL_MS - (nowNs() - startNs) / 1000000;
+		if (totalLeftMs < leftMs) leftMs = totalLeftMs;
+		if (leftMs <= 0) return;
+		struct pollfd pf = { .fd = fd, .events = POLLOUT };
+		int r = poll(&pf, 1, (int) leftMs);
+		if (r < 0 && errno == EINTR) continue;
+		if (r <= 0) return;
+		ssize_t n = send(fd, p, len, MSG_NOSIGNAL | MSG_DONTWAIT);
+		if (n <= 0) {
+			if (n < 0 && (errno == EINTR || errno == EAGAIN)) continue;
+			return;
+		}
+		p += n;
+		len -= (size_t) n;
+		lastProgress = nowNs();
+	}
+}
+
 static void netRawSend(int to, const struct NetMsg* m) {
 	uint8_t b[NET_MSG_SIZE];
 	netEncode(m, b);
@@ -252,12 +293,10 @@ static void netRawSend(int to, const struct NetMsg* m) {
 		}
 	} else if (netTransport == 2 || netRole == 1) {
 		if (netMainFd >= 0) {
-			ssize_t n = send(netMainFd, b, sizeof(b), MSG_NOSIGNAL);
-			(void) n;
+			netSendAllTcp(netMainFd, b, sizeof(b));
 		}
 	} else if (to >= 0 && to < NET_MAX_PEERS && netPeers[to].used && netPeers[to].fd >= 0) {
-		ssize_t n = send(netPeers[to].fd, b, sizeof(b), MSG_NOSIGNAL);
-		(void) n;
+		netSendAllTcp(netPeers[to].fd, b, sizeof(b));
 	}
 	pthread_mutex_unlock(&netSendLock);
 }
@@ -627,16 +666,41 @@ static void netReceived(const struct NetMsg* m, const NetAddr* fromAddr) {
 	pthread_mutex_unlock(&netLock);
 }
 
+/* 受信の止まり対策：相手が一部だけ送って無言で接続を保つと、ブロッキング recv の
+ * ままでは通信スレッド全体が無期限に止まる。SO_RCVTIMEO の前例はコードベース内に
+ * 無いため、既存の流儀（poll で可読を待ってから recv）に合わせ、進みが
+ * NET_RECV_STALL_MS の間まったく無い場合だけ切断扱いにする。 */
+#define NET_RECV_STALL_MS 10000
+
+/* 1 通全体の期限：進み基準のストール判定だけだと、相手がストール上限未満の間隔で
+ * 少しずつ送れば 1 通（固定 12 バイト）でも最大約 110 秒かかり、反復すれば netMain
+ * ループで他の相手が無期限に飢餓する。メッセージは正規の相手が 1 回の send で
+ * 送る 12 バイト固定なので、全体の上限はストール上限の 3 倍で十分に余裕がある。
+ * 期限切れは受信失敗となり、呼び出し側の既存処理でその相手は切断される。 */
+#define NET_RECV_TOTAL_MS 30000
+
 /* TCP から 1 メッセージ分読む。切れたら false */
 static bool netReadMsg(int fd, struct NetMsg* m) {
 	uint8_t b[NET_MSG_SIZE];
 	size_t got = 0;
+	int64_t lastProgress = nowNs();
+	int64_t startNs = lastProgress;
 	while (got < sizeof(b)) {
+		int64_t leftMs = NET_RECV_STALL_MS - (nowNs() - lastProgress) / 1000000;
+		int64_t totalLeftMs = NET_RECV_TOTAL_MS - (nowNs() - startNs) / 1000000;
+		if (totalLeftMs < leftMs) leftMs = totalLeftMs;
+		if (leftMs <= 0) return false;
+		struct pollfd pf = { .fd = fd, .events = POLLIN };
+		int r = poll(&pf, 1, (int) leftMs);
+		if (r < 0 && errno == EINTR) continue;
+		if (r <= 0) return false;
 		ssize_t n = recv(fd, b + got, sizeof(b) - got, 0);
 		if (n <= 0) {
+			if (n < 0 && errno == EINTR) continue;
 			return false;
 		}
 		got += (size_t) n;
+		lastProgress = nowNs();
 	}
 	netQuickAck(fd); /* 第31弾 */
 	netDecode(b, m);

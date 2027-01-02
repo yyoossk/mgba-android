@@ -3266,6 +3266,14 @@ static bool linkLoadPlayer(int idx, const char* romPath, const char* savePath) {
 	mCoreConfigLoadDefaults(&p->core->config, &opts);
 	mCoreLoadForeignConfig(p->core, &p->core->config);
 	p->video = calloc(MAX_W * MAX_H, sizeof(color_t));
+	if (!p->video) {
+		LOGE("%dP の映像バッファを確保できません", idx + 1);
+		mCoreConfigDeinit(&p->core->config);
+		p->core->deinit(p->core);
+		p->core = NULL;
+		rom->close(rom);
+		return false;
+	}
 	p->core->setVideoBuffer(p->core, p->video, MAX_W);
 	p->core->setAudioBufferSize(p->core, 0x4000);
 	if (!p->core->loadROM(p->core, rom)) {
@@ -3517,6 +3525,9 @@ static char* dupString(JNIEnv* env, jstring s) {
 		return NULL;
 	}
 	const char* c = (*env)->GetStringUTFChars(env, s, NULL);
+	if (!c) {
+		return NULL; /* 確保失敗時は NULL を返す（呼び出し側は NULL 前提で防御済み）。Release にも NULL を渡さない */
+	}
 	char* r = strdup(c);
 	(*env)->ReleaseStringUTFChars(env, s, c);
 	return r;
@@ -3843,6 +3854,9 @@ static struct VFile* buildPatchedRom(const char* romPath, char** patches, int pa
 		return NULL;
 	}
 	for (int i = 0; i < patchCount; ++i) {
+		if (!patches[i]) {
+			continue; /* dupString の確保失敗で NULL の要素は当てずに読み飛ばす（applyLive と同じ防御） */
+		}
 		struct VFile* pvf = VFileOpen(patches[i], O_RDONLY);
 		if (!pvf) {
 			LOGE("パッチを開けません: %s", patches[i]);
@@ -3953,6 +3967,9 @@ static char** stringArray(JNIEnv* env, jobjectArray arr, int* countOut) {
 	}
 	int n = (*env)->GetArrayLength(env, arr);
 	char** out = calloc((size_t) n + 1, sizeof(char*));
+	if (!out) {
+		return NULL; /* 件数は 0 のまま。呼び出し側は件数で回し、freeStringArray も NULL 安全 */
+	}
 	for (int i = 0; i < n; ++i) {
 		jstring s = (jstring) (*env)->GetObjectArrayElement(env, arr, i);
 		out[i] = dupString(env, s);
@@ -4086,7 +4103,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	for (int i = 0; i < keyCount; ++i) {
 		const char* k = cfgKeys[i];
 		const char* v = cfgVals[i] ? cfgVals[i] : "";
-		if (strncmp(k, "android.", 8) != 0) {
+		if (!k || strncmp(k, "android.", 8) != 0) {
 			continue;
 		}
 		k += 8;
@@ -4334,7 +4351,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	mCoreConfigLoadDefaults(&core->config, &opts);
 	mCoreConfigSetDefaultValue(&core->config, "idleOptimization", "detect");
 	for (int i = 0; i < keyCount; ++i) {
-		if (strncmp(cfgKeys[i], "android.", 8) != 0 && cfgVals[i]) {
+		if (cfgKeys[i] && strncmp(cfgKeys[i], "android.", 8) != 0 && cfgVals[i]) {
 			mCoreConfigSetValue(&core->config, cfgKeys[i], cfgVals[i]);
 		}
 	}
@@ -4399,6 +4416,16 @@ JNIEXPORT jboolean JNICALL JNI_FN(loadGame)(JNIEnv* env, jclass clazz, jstring j
 	mCoreLoadForeignConfig(core, &core->config);
 
 	videoBuffer = calloc(MAX_W * MAX_H, sizeof(color_t));
+	if (!videoBuffer) {
+		LOGE("映像バッファを確保できません: %s", romPath);
+		loadProgressOn = 0;
+		loadProgressEnv = NULL;
+		rom->close(rom);
+		mCoreConfigDeinit(&core->config);
+		core->deinit(core);
+		core = NULL;
+		goto done;
+	}
 	core->setVideoBuffer(core, videoBuffer, MAX_W);
 	core->setAudioBufferSize(core, 0x4000);
 
@@ -4587,7 +4614,10 @@ JNIEXPORT void JNICALL JNI_FN(setMposId)(JNIEnv* env, jclass clazz, jint id) {
 /* 第28弾：見えないところで ROM を数秒動かして、止まらないか確かめる（結果の番号は boottest.c） */
 JNIEXPORT jint JNICALL JNI_FN(bootTest)(JNIEnv* env, jclass clazz, jstring jpath, jint frames) {
 	(void) clazz;
-	const char* path = (*env)->GetStringUTFChars(env, jpath, NULL);
+	const char* path = jpath ? (*env)->GetStringUTFChars(env, jpath, NULL) : NULL;
+	if (!path) {
+		return 2; /* 読み込めない（結果コード 2。呼び出し側の例外時の既定値と同じ） */
+	}
 	int r = bootTestRun(path, frames);
 	(*env)->ReleaseStringUTFChars(env, jpath, path);
 	return r;
@@ -4596,7 +4626,10 @@ JNIEXPORT jint JNICALL JNI_FN(bootTest)(JNIEnv* env, jclass clazz, jstring jpath
 /* 第28弾：VBA-M のステート（.sgm）を取り込む */
 JNIEXPORT jboolean JNICALL JNI_FN(importVbaState)(JNIEnv* env, jclass clazz, jstring jpath) {
 	(void) clazz;
-	const char* path = (*env)->GetStringUTFChars(env, jpath, NULL);
+	const char* path = jpath ? (*env)->GetStringUTFChars(env, jpath, NULL) : NULL;
+	if (!path) {
+		return JNI_FALSE; /* パスが取れなければ取り込まない。Release にも NULL を渡さない */
+	}
 	bool ok = false;
 	pthread_mutex_lock(&coreLock);
 	if (!(rbActive && rbSynced) && !netActive && !linkActive && !raHardcoreBlocks()) { /* loadState と同じ歯止め（実質はステートの読み込みそのもののため、通信セッション中・実績のハードコアでは取り込まない） */
@@ -4933,7 +4966,7 @@ JNIEXPORT jbyteArray JNICALL JNI_FN(getSaveData)(JNIEnv* env, jclass clazz) {
 		size_t size = core->savedataClone(core, &sram);
 		if (sram && size) {
 			arr = (*env)->NewByteArray(env, (jsize) size);
-			(*env)->SetByteArrayRegion(env, arr, 0, (jsize) size, sram);
+			if (arr) (*env)->SetByteArrayRegion(env, arr, 0, (jsize) size, sram);
 		}
 		free(sram);
 	}
@@ -4950,6 +4983,9 @@ JNIEXPORT jboolean JNICALL JNI_FN(restoreSaveData)(JNIEnv* env, jclass clazz, jb
 	bool ok = false;
 	jsize len = (*env)->GetArrayLength(env, data);
 	jbyte* bytes = (*env)->GetByteArrayElements(env, data, NULL);
+	if (!bytes) {
+		return JNI_FALSE; /* 確保失敗時はコアへ NULL を渡さない（GB 側の復元経路が NULL をそのまま読み、異常終了する）。取得していないので Release もしない */
+	}
 	pthread_mutex_lock(&coreLock);
 	if (core) {
 		ok = core->savedataRestore(core, bytes, (size_t) len, true);
@@ -5065,6 +5101,10 @@ JNIEXPORT jintArray JNICALL JNI_FN(getScreenshot)(JNIEnv* env, jclass clazz) {
 	pthread_mutex_lock(&coreLock);
 	unsigned w = vidW, h = vidH;
 	jint* px = malloc(sizeof(jint) * w * h);
+	if (!px) {
+		pthread_mutex_unlock(&coreLock);
+		return NULL; /* 呼び出し側は null 前提（?.let / ?: return） */
+	}
 	for (unsigned y = 0; y < h; ++y) {
 		for (unsigned x = 0; x < w; ++x) {
 			uint32_t c = videoBuffer[y * MAX_W + x];
@@ -5074,7 +5114,9 @@ JNIEXPORT jintArray JNICALL JNI_FN(getScreenshot)(JNIEnv* env, jclass clazz) {
 	}
 	pthread_mutex_unlock(&coreLock);
 	jintArray arr = (*env)->NewIntArray(env, (jsize) (w * h));
-	(*env)->SetIntArrayRegion(env, arr, 0, (jsize) (w * h), px);
+	if (arr) {
+		(*env)->SetIntArrayRegion(env, arr, 0, (jsize) (w * h), px);
+	}
 	free(px);
 	return arr;
 }
@@ -5271,6 +5313,9 @@ JNIEXPORT jboolean JNICALL JNI_FN(scanEReaderCard)(JNIEnv* env, jclass clazz, jb
 	bool ok = false;
 	jsize len = (*env)->GetArrayLength(env, data);
 	jbyte* bytes = (*env)->GetByteArrayElements(env, data, NULL);
+	if (!bytes) {
+		return JNI_FALSE;
+	}
 	pthread_mutex_lock(&coreLock);
 	if (core && core->platform(core) == mPLATFORM_GBA) {
 		GBACartEReaderQueueCard(core->board, bytes, (size_t) len);
@@ -5382,9 +5427,22 @@ JNIEXPORT jobjectArray JNICALL JNI_FN(raPollRequest)(JNIEnv* env, jclass clazz) 
 	if (!url) return NULL;
 	jclass str = (*env)->FindClass(env, "java/lang/String");
 	jobjectArray arr = (*env)->NewObjectArray(env, 4, str, NULL);
+	if (!arr) {
+		free(url);
+		free(post);
+		free(type);
+		return NULL;
+	}
 	const char* parts[4] = { id, url, post, type };
 	for (int i = 0; i < 4; ++i) {
 		jstring js = (*env)->NewStringUTF(env, parts[i] ? parts[i] : "");
+		if (!js) {
+			/* 生成失敗（例外保留中）はそのまま戻る。後続の JNI 呼び出しはしない */
+			free(url);
+			free(post);
+			free(type);
+			return NULL;
+		}
 		(*env)->SetObjectArrayElement(env, arr, i, js);
 		(*env)->DeleteLocalRef(env, js);
 	}
@@ -5698,6 +5756,9 @@ JNIEXPORT void JNICALL JNI_FN(setCameraImage)(JNIEnv* env, jclass clazz, jbyteAr
 		return;
 	}
 	jbyte* px = (*env)->GetByteArrayElements(env, data, NULL);
+	if (!px) {
+		return;
+	}
 	pthread_mutex_lock(&camLock);
 	for (int y = 0; y < ch; ++y) {
 		for (int x = 0; x < cw; ++x) {
@@ -5766,6 +5827,15 @@ JNIEXPORT jint JNICALL JNI_FN(memSearch)(JNIEnv* env, jclass clazz, jint mode, j
 		}
 		searchResults = malloc(cap * sizeof(uint32_t));
 		searchPrev = malloc(cap * sizeof(uint32_t));
+		if (cap > 0 && (!searchResults || !searchPrev)) {
+			free(searchResults);
+			free(searchPrev);
+			searchResults = NULL;
+			searchPrev = NULL;
+			searchCount = 0;
+			pthread_mutex_unlock(&coreLock);
+			return 0; /* 確保失敗は「見つからなかった」として返す */
+		}
 		searchCount = 0;
 		for (int r = 0; r < nr; ++r) {
 			for (uint32_t a = starts[r]; a + (unsigned) size <= ends[r]; a += (unsigned) size) {
@@ -5809,13 +5879,19 @@ JNIEXPORT jlongArray JNICALL JNI_FN(memResults)(JNIEnv* env, jclass clazz, jint 
 	pthread_mutex_lock(&coreLock);
 	size_t n = searchCount < (size_t) max ? searchCount : (size_t) max;
 	jlong* buf = malloc(sizeof(jlong) * (n * 2 + 1));
+	if (!buf) {
+		pthread_mutex_unlock(&coreLock);
+		return (*env)->NewLongArray(env, 0); /* 確保失敗は空の結果として返す（呼び出し側は件数で回す） */
+	}
 	for (size_t i = 0; i < n && core; ++i) {
 		buf[i * 2] = searchResults[i];
 		buf[i * 2 + 1] = readMem(searchResults[i], size);
 	}
 	pthread_mutex_unlock(&coreLock);
 	jlongArray arr = (*env)->NewLongArray(env, (jsize) (n * 2));
-	(*env)->SetLongArrayRegion(env, arr, 0, (jsize) (n * 2), buf);
+	if (arr) {
+		(*env)->SetLongArrayRegion(env, arr, 0, (jsize) (n * 2), buf);
+	}
 	free(buf);
 	return arr;
 }
@@ -5886,6 +5962,10 @@ JNIEXPORT jstring JNICALL JNI_FN(getLog)(JNIEnv* env, jclass clazz) {
 	pthread_mutex_lock(&logLock);
 	size_t cap = (size_t) logCount * 202 + 1;
 	char* out = malloc(cap);
+	if (!out) {
+		pthread_mutex_unlock(&logLock);
+		return (*env)->NewStringUTF(env, ""); /* 確保失敗は空のログとして返す */
+	}
 	out[0] = 0;
 	size_t len = 0;
 	unsigned start = (logHead + LOG_LINES - logCount) % LOG_LINES;
@@ -6051,8 +6131,10 @@ JNIEXPORT jobjectArray JNICALL JNI_FN(getGbPaletteNames)(JNIEnv* env, jclass cla
 	size_t count = GBColorPresetList(&presets);
 	jclass strClass = (*env)->FindClass(env, "java/lang/String");
 	jobjectArray arr = (*env)->NewObjectArray(env, (jsize) count, strClass, NULL);
+	if (!arr) return NULL;
 	for (size_t i = 0; i < count; ++i) {
 		jstring s = (*env)->NewStringUTF(env, presets[i].name);
+		if (!s) return NULL; /* 生成失敗（例外保留中）はそのまま戻る */
 		(*env)->SetObjectArrayElement(env, arr, (jsize) i, s);
 		(*env)->DeleteLocalRef(env, s);
 	}
@@ -6216,7 +6298,7 @@ JNIEXPORT jintArray JNICALL JNI_FN(getUnderrunCauses)(JNIEnv* env, jclass clazz)
 	jint v[5];
 	for (int i = 0; i < 5; ++i) v[i] = atomic_load(&underrunCause[i]);
 	jintArray arr = (*env)->NewIntArray(env, 5);
-	(*env)->SetIntArrayRegion(env, arr, 0, 5, v);
+	if (arr) (*env)->SetIntArrayRegion(env, arr, 0, 5, v);
 	return arr;
 }
 

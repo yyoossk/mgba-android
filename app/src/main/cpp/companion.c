@@ -1141,6 +1141,7 @@ static void compLogoExtract(void) {
 			bs.edgeFb[bs.nEdge++] = compRgbToFb((uint32_t) cjInt(e, 0));
 		}
 		int* stack = malloc(sizeof(int) * (size_t) COMP_GBA_W * COMP_GBA_H);
+		if (!clear || !stack) { free(clear); free(stack); free(fb); goto restore; }
 		int sp = 0;
 		for (int x = 0; x < COMP_GBA_W; ++x) {
 			int a = x, b = (COMP_GBA_H - 1) * COMP_GBA_W + x;
@@ -1203,6 +1204,7 @@ static void compLogoExtract(void) {
 		CJ* maskData = cjGet(logo, "maskData");
 		if (maskData) {
 			uint8_t* inMask = calloc((size_t) COMP_GBA_W * COMP_GBA_H, 1);
+			if (!inMask) { free(clear); free(fb); goto restore; }
 			int mx = (int) cjInt(cjGet(maskData, "x"), 0), my = (int) cjInt(cjGet(maskData, "y"), 0);
 			int mw = (int) cjInt(cjGet(maskData, "w"), 0), mh = (int) cjInt(cjGet(maskData, "h"), 0);
 			if (mw < 0) mw = 0;
@@ -3604,6 +3606,11 @@ JNIEXPORT jboolean JNICALL JNI_FN(companionMapStart)(JNIEnv* env, jclass clazz, 
 					}
 					pthread_mutex_unlock(&coreLock);
 					compMapVideo = calloc(MAX_W * MAX_H, sizeof(color_t));
+					if (!compMapVideo) {
+						mCoreConfigDeinit(&compMapCore->config);
+						compMapCore->deinit(compMapCore);
+						compMapCore = NULL;
+					} else {
 					compMapCore->setVideoBuffer(compMapCore, compMapVideo, MAX_W);
 					compMapCore->setAudioBufferSize(compMapCore, 0x4000);
 					if (compMapCore->loadROM(compMapCore, rom)) {
@@ -3617,6 +3624,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(companionMapStart)(JNIEnv* env, jclass clazz, 
 						compMapCore = NULL;
 						free(compMapVideo);
 						compMapVideo = NULL;
+					}
 					}
 				} else {
 					compMapCore = NULL;
@@ -3664,7 +3672,7 @@ JNIEXPORT jintArray JNICALL JNI_FN(companionMapInfo)(JNIEnv* env, jclass clazz) 
 	int show = (compFnPages && !compPkLive) ? 0 : 1;
 	jint out[8] = { w, h, count, dim, step, toggleable, compViewAlt ? 1 : 0, show };
 	jintArray arr = (*env)->NewIntArray(env, 8);
-	(*env)->SetIntArrayRegion(env, arr, 0, 8, out);
+	if (arr) (*env)->SetIntArrayRegion(env, arr, 0, 8, out);
 	return arr;
 }
 
@@ -3721,13 +3729,17 @@ JNIEXPORT jintArray JNICALL JNI_FN(companionMapFrame)(JNIEnv* env, jclass clazz,
 		return NULL;
 	}
 	jint* px = malloc(sizeof(jint) * (size_t) w * (size_t) h);
+	if (!px) {
+		pthread_mutex_unlock(&compFrameMutex);
+		return NULL;
+	}
 	for (int i = 0; i < w * h; ++i) {
 		uint32_t c = src[i];
 		px[i] = (jint) (0xFF000000u | ((c & 0xFF) << 16) | (c & 0xFF00) | ((c >> 16) & 0xFF));
 	}
 	pthread_mutex_unlock(&compFrameMutex);
 	jintArray arr = (*env)->NewIntArray(env, (jsize) (w * h));
-	(*env)->SetIntArrayRegion(env, arr, 0, (jsize) (w * h), px);
+	if (arr) (*env)->SetIntArrayRegion(env, arr, 0, (jsize) (w * h), px);
 	free(px);
 	return arr;
 }
@@ -4269,6 +4281,24 @@ static int l_comp_mem_s16(lua_State* L) { lua_pushinteger(L, (int16_t) compLiveR
 static int l_comp_mem_u32(lua_State* L) { lua_pushinteger(L, (lua_Integer) compLiveRead((uint32_t) luaL_checkinteger(L, 1), 4)); return 1; }
 static int l_comp_mem_s32(lua_State* L) { lua_pushinteger(L, (lua_Integer) (int32_t) compLiveRead((uint32_t) luaL_checkinteger(L, 1), 4)); return 1; }
 
+/* mem.read の文字列 push 専用サンク。lua_pushlstring は Lua アロケータの上限で
+ * メモリエラーを longjmp し得るため、確保済み buf を抱えたまま直接呼ぶと
+ * free に届かずリークする。そこで push は lua_pcall の内側でだけ行い、
+ * 失敗したら呼び出し側が buf を free してから同じエラーオブジェクトを投げ直す。
+ * サンク自体は状態生成時（compLuaNewState）にレジストリへ登録しておくため、
+ * 呼び出し時の取得（レジストリはメタテーブル無し＝raw 相当、キーは登録時に
+ * インターン済み）も lightuserdata の push も Lua ヒープを確保しない */
+typedef struct {
+	const uint8_t* buf;
+	size_t n;
+} CompMemReadPush;
+
+static int compMemReadPushThunk(lua_State* L) {
+	CompMemReadPush* ctx = (CompMemReadPush*) lua_touserdata(L, 1);
+	lua_pushlstring(L, (const char*) ctx->buf, ctx->n);
+	return 1;
+}
+
 static int l_comp_mem_read(lua_State* L) {
 	uint32_t addr = (uint32_t) luaL_checkinteger(L, 1);
 	lua_Integer n = luaL_checkinteger(L, 2);
@@ -4278,8 +4308,25 @@ static int l_comp_mem_read(lua_State* L) {
 	uint8_t* buf = malloc((size_t) n);
 	if (!buf) return luaL_error(L, "mem.read: out of memory");
 	compLiveReadBytes(addr, buf, (size_t) n);
-	lua_pushlstring(L, (const char*) buf, (size_t) n);
+	lua_getfield(L, LUA_REGISTRYINDEX, "companion.memread.push");
+	if (!lua_iscfunction(L, -1)) {
+		/* compLuaNewState 経由でない状態向けの予備経路（通常は通らない）:
+		 * C ヒープを持たない luaL_Buffer へ移してから push する */
+		lua_pop(L, 1);
+		luaL_Buffer b;
+		luaL_buffinit(L, &b);
+		char* p = luaL_prepbuffsize(&b, (size_t) n);
+		memcpy(p, buf, (size_t) n);
+		luaL_addsize(&b, (size_t) n);
+		free(buf);
+		luaL_pushresult(&b);
+		return 1;
+	}
+	CompMemReadPush ctx = { buf, (size_t) n };
+	lua_pushlightuserdata(L, &ctx);
+	int rc = lua_pcall(L, 1, 1, 0);
 	free(buf);
+	if (rc != LUA_OK) return lua_error(L);
 	return 1;
 }
 
@@ -4421,6 +4468,77 @@ static const char* compBytesArg(lua_State* L, int idx, size_t* len, uint32_t* ad
 	return NULL;
 }
 
+/* luaL_error（longjmp）を投げない整数読み取り。整数として読めれば true。
+ * luaL_checkinteger と同じ変換（lua_tointegerx）を使うため、正規の引数の解釈は変わらない */
+static bool compValueInt(lua_State* L, int idx, int* out) {
+	int ok = 0;
+	lua_Integer v = lua_tointegerx(L, idx, &ok);
+	if (ok) *out = (int) v;
+	return ok != 0;
+}
+
+/* compBytesArg の throw しない版。文字列かアドレス（整数）でなければ false を返す */
+static bool compBytesArgSafe(lua_State* L, int idx, const char** str, size_t* len, uint32_t* addr) {
+	*str = NULL;
+	*len = 0;
+	*addr = 0;
+	if (lua_type(L, idx) == LUA_TSTRING) { *str = lua_tolstring(L, idx, len); return true; }
+	int v = 0;
+	if (!compValueInt(L, idx, &v)) return false;
+	*addr = (uint32_t) v;
+	return true;
+}
+
+/* compDrawTilemapLayer のエラーメッセージ用静的バッファ（呼び出し側が即座に使うこと） */
+static char compDrawErr[160];
+
+/* テーブルのフィールドを raw に読む（値をスタックへ push し、その型を返す）。
+ * compField* の呼び出しは全て呼び出し側が px を確保した後に限られるため、
+ * ここで lua_getfield を使うと、フィールドが無いときに __index メタメソッド
+ * （スクリプト側の関数）が呼ばれ、それがエラーを投げると確保後に longjmp して
+ * px がリークする。そのためメタメソッドを一切呼ばず、Lua ヒープも確保しない
+ * lua_next 走査で生のキーだけを探す（キー文字列の比較は確保しない）。
+ * 代償として、__index 経由で供給されるフィールドは「無い」として扱う
+ * （通常のテーブル＝フィールドを直接持つか、メタテーブル無しで欠けている
+ * 場合は従来と完全に同じ結果になる）。テーブルでない値も「無い」として扱う
+ * （従来は添字エラーを投げる場合があったが、呼び出し側のフィールド別
+ * エラーになるだけで、エラーになる点は同じ） */
+static int compRawGetField(lua_State* L, int idx, const char* name) {
+	int absIdx = lua_absindex(L, idx);
+	if (lua_type(L, absIdx) != LUA_TTABLE) { lua_pushnil(L); return LUA_TNIL; }
+	size_t nameLen = strlen(name);
+	lua_pushnil(L);
+	while (lua_next(L, absIdx) != 0) {
+		if (lua_type(L, -2) == LUA_TSTRING) {
+			size_t keyLen = 0;
+			const char* key = lua_tolstring(L, -2, &keyLen);
+			if (key && keyLen == nameLen && memcmp(key, name, nameLen) == 0) {
+				lua_remove(L, -2);
+				return lua_type(L, -1);
+			}
+		}
+		lua_pop(L, 1);
+	}
+	lua_pushnil(L);
+	return LUA_TNIL;
+}
+
+/* テーブルのフィールドを throw せずに読む。nil のときは nilDefault なら def、でなければ失敗 */
+static bool compFieldBytes(lua_State* L, int idx, const char* name, const char** str, size_t* len, uint32_t* addr) {
+	compRawGetField(L, idx, name);
+	bool ok = compBytesArgSafe(L, -1, str, len, addr);
+	lua_pop(L, 1);
+	return ok;
+}
+static bool compFieldInt(lua_State* L, int idx, const char* name, bool nilDefault, int def, int* out) {
+	compRawGetField(L, idx, name);
+	bool ok;
+	if (lua_isnil(L, -1)) { ok = nilDefault; *out = def; }
+	else ok = compValueInt(L, -1, out);
+	lua_pop(L, 1);
+	return ok;
+}
+
 /* GBA の LZ77（BIOS 形式 0x10）をアドレスから展開する。呼び出し側が free する */
 static uint8_t* compLz77(uint32_t addr, size_t* outSize) {
 	uint8_t head[4];
@@ -4528,43 +4646,42 @@ static int l_comp_gfx_decode(lua_State* L) {
 	return 1;
 }
 
-/* タイルマップ 1 層ぶんを px（w×h）へ描く。原本 gfx.tilemap と同じ引数 */
-static bool compDrawTilemapLayer(lua_State* L, int tableIdx, uint32_t* px, int w, int h, int scale, uint32_t sharedPalAddr, const char* sharedPalStr, size_t sharedPalLen) {
+/* タイルマップ 1 層ぶんを px（w×h）へ描く。原本 gfx.tilemap と同じ引数。
+ * 戻り値: 成功なら NULL、失敗ならエラーメッセージ。この関数は luaL_error を一切投げない
+ * （引数読み取りは throw しない版のみ）。呼び出し側は px を確保済みのため、ここで longjmp すると
+ * px がリークする。エラー時は呼び出し側が px を free してから luaL_error を投げる */
+static const char* compDrawTilemapLayer(lua_State* L, int tableIdx, uint32_t* px, int w, int h, int scale, uint32_t sharedPalAddr, const char* sharedPalStr, size_t sharedPalLen) {
 	size_t tilesLen = 0, paletteLen = 0, mapLen = 0;
 	uint32_t tilesAddr = 0, paletteAddr = 0, mapAddr = 0;
-	lua_getfield(L, tableIdx, "tiles");
-	const char* tilesStr = compBytesArg(L, -1, &tilesLen, &tilesAddr);
-	lua_getfield(L, tableIdx, "palette");
-	const char* paletteStr = compBytesArg(L, -1, &paletteLen, &paletteAddr);
-	lua_getfield(L, tableIdx, "map");
-	const char* mapStr = compBytesArg(L, -1, &mapLen, &mapAddr);
-	lua_getfield(L, tableIdx, "stride");
-	int stride = lua_isnil(L, -1) ? 32 : (int) luaL_checkinteger(L, -1);
-	lua_getfield(L, tableIdx, "x");
-	int x0 = lua_isnil(L, -1) ? 0 : (int) luaL_checkinteger(L, -1);
-	lua_getfield(L, tableIdx, "y");
-	int y0 = lua_isnil(L, -1) ? 0 : (int) luaL_checkinteger(L, -1);
-	lua_getfield(L, tableIdx, "width");
-	int width = (int) luaL_checkinteger(L, -1);
-	lua_getfield(L, tableIdx, "height");
-	int height = (int) luaL_checkinteger(L, -1);
-	lua_getfield(L, tableIdx, "opaque");
+	const char* tilesStr = NULL;
+	const char* paletteStr = NULL;
+	const char* mapStr = NULL;
+	if (!compFieldBytes(L, tableIdx, "tiles", &tilesStr, &tilesLen, &tilesAddr)) return "gfx.tilemap: tiles must be a string or an address";
+	if (!compFieldBytes(L, tableIdx, "palette", &paletteStr, &paletteLen, &paletteAddr)) return "gfx.tilemap: palette must be a string or an address";
+	if (!compFieldBytes(L, tableIdx, "map", &mapStr, &mapLen, &mapAddr)) return "gfx.tilemap: map must be a string or an address";
+	int stride = 32, x0 = 0, y0 = 0, width = 0, height = 0, bpp = 4;
+	if (!compFieldInt(L, tableIdx, "stride", true, 32, &stride)) return "gfx.tilemap: stride must be a number";
+	if (!compFieldInt(L, tableIdx, "x", true, 0, &x0)) return "gfx.tilemap: x must be a number";
+	if (!compFieldInt(L, tableIdx, "y", true, 0, &y0)) return "gfx.tilemap: y must be a number";
+	if (!compFieldInt(L, tableIdx, "width", false, 0, &width)) return "gfx.tilemap: width must be a number";
+	if (!compFieldInt(L, tableIdx, "height", false, 0, &height)) return "gfx.tilemap: height must be a number";
+	compRawGetField(L, tableIdx, "opaque");
 	bool opaque = lua_toboolean(L, -1);
-	lua_getfield(L, tableIdx, "lz77");
+	lua_pop(L, 1);
+	compRawGetField(L, tableIdx, "lz77");
 	bool useLz77 = lua_toboolean(L, -1);
-	lua_getfield(L, tableIdx, "bpp");
-	int bpp = lua_isnil(L, -1) ? 4 : (int) luaL_checkinteger(L, -1);
-	lua_pop(L, 11);
+	lua_pop(L, 1);
+	if (!compFieldInt(L, tableIdx, "bpp", true, 4, &bpp)) return "gfx.tilemap: bpp must be a number";
 	if (!paletteStr && paletteLen == 0 && paletteAddr == 0) {
 		paletteStr = sharedPalStr;
 		paletteLen = sharedPalLen;
 		paletteAddr = sharedPalAddr;
 	}
-	if (useLz77 && (tilesStr || mapStr)) { luaL_error(L, "gfx.tilemap: lz77 needs tiles and map addresses, not strings"); return false; }
-	if (width <= 0 || height <= 0 || width % 8 != 0 || height % 8 != 0) { luaL_error(L, "gfx.tilemap: width/height must be positive multiples of 8"); return false; }
-	if (width > COMP_TILEMAP_MAX_DIM || height > COMP_TILEMAP_MAX_DIM) { luaL_error(L, "gfx.tilemap: width/height must be at most %d", COMP_TILEMAP_MAX_DIM); return false; }
-	if (stride < 1 || stride > 128) { luaL_error(L, "gfx.tilemap: stride must be 1 to 128"); return false; }
-	if (bpp != 4 && bpp != 8) { luaL_error(L, "gfx.tilemap: only bpp 4 or 8 is supported"); return false; }
+	if (useLz77 && (tilesStr || mapStr)) return "gfx.tilemap: lz77 needs tiles and map addresses, not strings";
+	if (width <= 0 || height <= 0 || width % 8 != 0 || height % 8 != 0) return "gfx.tilemap: width/height must be positive multiples of 8";
+	if (width > COMP_TILEMAP_MAX_DIM || height > COMP_TILEMAP_MAX_DIM) { snprintf(compDrawErr, sizeof(compDrawErr), "gfx.tilemap: width/height must be at most %d", COMP_TILEMAP_MAX_DIM); return compDrawErr; }
+	if (stride < 1 || stride > 128) return "gfx.tilemap: stride must be 1 to 128";
+	if (bpp != 4 && bpp != 8) return "gfx.tilemap: only bpp 4 or 8 is supported";
 
 	uint8_t* tileData = NULL;
 	uint8_t* mapData = NULL;
@@ -4572,7 +4689,7 @@ static bool compDrawTilemapLayer(lua_State* L, int tableIdx, uint32_t* px, int w
 	if (useLz77) {
 		tileData = compLz77(tilesAddr, &tileSize);
 		mapData = compLz77(mapAddr, &mapSize);
-		if (!tileData || !mapData) { free(tileData); free(mapData); luaL_error(L, "gfx.tilemap: no valid LZ77 data at tiles or map"); return false; }
+		if (!tileData || !mapData) { free(tileData); free(mapData); return "gfx.tilemap: no valid LZ77 data at tiles or map"; }
 	}
 	if (tilesStr) { tileData = (uint8_t*) tilesStr; tileSize = tilesLen; }
 	if (mapStr) { mapData = (uint8_t*) mapStr; mapSize = mapLen; }
@@ -4628,7 +4745,7 @@ static bool compDrawTilemapLayer(lua_State* L, int tableIdx, uint32_t* px, int w
 		}
 	}
 	if (useLz77) { free(tileData); free(mapData); }
-	return true;
+	return NULL;
 }
 
 static int l_comp_gfx_tilemap(lua_State* L) {
@@ -4651,15 +4768,22 @@ static int l_comp_gfx_tilemap(lua_State* L) {
 			return luaL_error(L, "gfx.tilemap: width/height must be at most %d", COMP_TILEMAP_MAX_DIM);
 		}
 		int outW = width / (scale < 1 ? 1 : scale), outH = height / (scale < 1 ? 1 : scale);
-		uint32_t* px = calloc((size_t) outW * outH, sizeof(uint32_t));
-		if (!px) return luaL_error(L, "gfx.tilemap: out of memory");
+		/* "layers" の2回目の取得は px 確保の前に行う。確保後の lua_getfield は、
+		 * 状態を持つ __index（1回目はテーブルを返し2回目だけエラーを投げる形）
+		 * で longjmp すると free(px) に届かず px がリークする（gfx.layers の
+		 * 「layers」読み切りと同じ手当て）。この時点では C ヒープを何も保持
+		 * していない（palStr は Lua 文字列への借りポインタ）ため、longjmp
+		 * してもリークは無い。読んだ値はスタックに残したままループで使う */
 		lua_getfield(L, 1, "layers");
+		uint32_t* px = calloc((size_t) outW * outH, sizeof(uint32_t));
+		if (!px) { lua_pop(L, 1); return luaL_error(L, "gfx.tilemap: out of memory"); }
 		lua_Integer n = lua_rawlen(L, -1);
 		for (lua_Integer i = 1; i <= n; ++i) {
 			lua_rawgeti(L, -1, i);
-			if (!compDrawTilemapLayer(L, lua_gettop(L), px, outW, outH, scale, palAddr, palStr, palLen)) {
+			const char* drawErr = compDrawTilemapLayer(L, lua_gettop(L), px, outW, outH, scale, palAddr, palStr, palLen);
+			if (drawErr) {
 				free(px);
-				return 0; /* エラーは compDrawTilemapLayer が投げている */
+				return luaL_error(L, "%s", drawErr);
 			}
 			lua_pop(L, 1);
 		}
@@ -4677,11 +4801,18 @@ static int l_comp_gfx_tilemap(lua_State* L) {
 	lua_getfield(L, 1, "height");
 	int height = (int) luaL_checkinteger(L, -1);
 	lua_pop(L, 2);
+	if (width <= 0 || height <= 0 || width % 8 != 0 || height % 8 != 0) {
+		return luaL_error(L, "gfx.tilemap: width/height must be positive multiples of 8");
+	}
+	if (width > COMP_TILEMAP_MAX_DIM || height > COMP_TILEMAP_MAX_DIM) {
+		return luaL_error(L, "gfx.tilemap: width/height must be at most %d", COMP_TILEMAP_MAX_DIM);
+	}
 	uint32_t* px = calloc((size_t) width * height, sizeof(uint32_t));
 	if (!px) return luaL_error(L, "gfx.tilemap: out of memory");
-	if (!compDrawTilemapLayer(L, 1, px, width, height, 1, 0, NULL, 0)) {
+	const char* drawErr = compDrawTilemapLayer(L, 1, px, width, height, 1, 0, NULL, 0);
+	if (drawErr) {
 		free(px);
-		return 0;
+		return luaL_error(L, "%s", drawErr);
 	}
 	uint32_t key = compFnv(px, (size_t) width * height * sizeof(uint32_t), 0) ^ 0x7417u;
 	if (compImageFind(key)) { free(px); compPushImageKey(L, key); return 1; }
@@ -4709,8 +4840,10 @@ static int l_comp_gfx_sprite(lua_State* L) {
 	if (lua_getfield(L, 1, "parts") != LUA_TTABLE) return luaL_error(L, "gfx.sprite: parts must be a list");
 	lua_Integer n = lua_rawlen(L, -1);
 	if (n < 1 || n > 64) return luaL_error(L, "gfx.sprite: 1 to 64 parts");
-	uint32_t* px = calloc((size_t) width * height, sizeof(uint32_t));
-	if (!px) return luaL_error(L, "gfx.sprite: out of memory");
+	/* 部品は px の確保前に全て読み取り・検証する。確保後に luaL_checkinteger 等の
+	 * longjmp で抜けると px がリークするため、確保後の描画では Lua を一切読まない */
+	struct CompSpritePart { int x, y, w, h, tile, bank; bool hflip, vflip; };
+	struct CompSpritePart parts[64];
 	for (lua_Integer i = 1; i <= n; ++i) {
 		lua_rawgeti(L, -1, i);
 		int part = lua_gettop(L);
@@ -4718,8 +4851,11 @@ static int l_comp_gfx_sprite(lua_State* L) {
 		const char* fields[6] = { "x", "y", "w", "h", "tile", "bank" };
 		for (int f = 0; f < 6; ++f) {
 			lua_getfield(L, part, fields[f]);
-			vals[f] = (f < 2 && lua_isnil(L, -1)) ? 0 : (int) luaL_checkinteger(L, -1);
+			bool ok;
+			if (f < 2 && lua_isnil(L, -1)) { vals[f] = 0; ok = true; }
+			else ok = compValueInt(L, -1, &vals[f]);
 			lua_pop(L, 1);
+			if (!ok) return luaL_error(L, "gfx.sprite: part %d field '%s' must be a number", (int) i, fields[f]);
 		}
 		lua_getfield(L, part, "hflip");
 		bool hflip = lua_toboolean(L, -1);
@@ -4729,9 +4865,24 @@ static int l_comp_gfx_sprite(lua_State* L) {
 		int pw = vals[2], ph = vals[3], tile = vals[4], bank = vals[5];
 		bool sizeOk = (pw == 8 || pw == 16 || pw == 32 || pw == 64) && (ph == 8 || ph == 16 || ph == 32 || ph == 64);
 		if (!sizeOk || tile < 0 || tile > 0xFFFF || bank < 0 || bank > 15) {
-			free(px);
 			return luaL_error(L, "gfx.sprite: part %d is invalid (w/h 8-64, tile 0-65535, bank 0-15)", (int) i);
 		}
+		parts[i - 1].x = vals[0];
+		parts[i - 1].y = vals[1];
+		parts[i - 1].w = pw;
+		parts[i - 1].h = ph;
+		parts[i - 1].tile = tile;
+		parts[i - 1].bank = bank;
+		parts[i - 1].hflip = hflip;
+		parts[i - 1].vflip = vflip;
+	}
+	lua_pop(L, 1);
+	uint32_t* px = calloc((size_t) width * height, sizeof(uint32_t));
+	if (!px) return luaL_error(L, "gfx.sprite: out of memory");
+	for (lua_Integer i = 1; i <= n; ++i) {
+		const struct CompSpritePart* P = &parts[i - 1];
+		int pw = P->w, ph = P->h, tile = P->tile, bank = P->bank;
+		bool hflip = P->hflip, vflip = P->vflip;
 		uint16_t palette[16];
 		for (int k = 0; k < 16; ++k) {
 			size_t at = (size_t) bank * 32 + (size_t) k * 2;
@@ -4742,8 +4893,8 @@ static int l_comp_gfx_sprite(lua_State* L) {
 		int tilesWide = pw / 8;
 		for (int py = 0; py < ph; ++py) {
 			for (int pxx = 0; pxx < pw; ++pxx) {
-				int dx = vals[0] + (hflip ? pw - 1 - pxx : pxx);
-				int dy = vals[1] + (vflip ? ph - 1 - py : py);
+				int dx = P->x + (hflip ? pw - 1 - pxx : pxx);
+				int dy = P->y + (vflip ? ph - 1 - py : py);
 				if (dx < 0 || dy < 0 || dx >= width || dy >= height) continue;
 				uint32_t* out = &px[(size_t) dy * width + dx];
 				if (*out >> 24) continue;
@@ -4755,7 +4906,6 @@ static int l_comp_gfx_sprite(lua_State* L) {
 			}
 		}
 	}
-	lua_pop(L, 1);
 	uint32_t key = compFnv(px, (size_t) width * height * sizeof(uint32_t), 0) ^ 0x5b17u;
 	if (compImageFind(key)) { free(px); compPushImageKey(L, key); return 1; }
 	compImageStore(key, width, height, px);
@@ -4787,24 +4937,31 @@ static int l_comp_gfx_layers(lua_State* L) {
 	}
 	if (scale < 1 || scale > 8) return luaL_error(L, "gfx.layers: scale must be 1 to 8");
 	int outW = width / scale, outH = height / scale;
+	/* "layers" は px 確保の前に読む。確保後の lua_getfield は、フィールドが
+	 * 無いときに __index メタメソッドがエラーを投げると longjmp して px が
+	 * リークするため。型の判定は確保の後に回し、エラー文面の優先順位
+	 * （メモリ不足が先）は従来どおりに保つ。読んだテーブルはスタックに
+	 * 残したままループで使う */
+	lua_getfield(L, 1, "layers");
+	int layersType = lua_type(L, -1);
 	uint32_t* px = calloc((size_t) outW * outH, sizeof(uint32_t));
-	if (!px) return luaL_error(L, "gfx.layers: out of memory");
-	if (lua_getfield(L, 1, "layers") != LUA_TTABLE) { free(px); return luaL_error(L, "gfx.layers: layers must be a list"); }
+	if (!px) { lua_pop(L, 1); return luaL_error(L, "gfx.layers: out of memory"); }
+	if (layersType != LUA_TTABLE) { lua_pop(L, 1); free(px); return luaL_error(L, "gfx.layers: layers must be a list"); }
 	lua_Integer n = lua_rawlen(L, -1);
 	for (lua_Integer i = 1; i <= n; ++i) {
 		lua_rawgeti(L, -1, i);
 		int layerIdx = lua_gettop(L);
 		/* 層のタイル単位のずれを、描画先のオフセットとして width/height の窓に変換する:
 		 * 層は全体のグリッドとして描き、窓 (x0, y0) からの切り出しとして扱う */
-		lua_getfield(L, layerIdx, "x");
-		int lx = lua_isnil(L, -1) ? 0 : (int) luaL_checkinteger(L, -1);
-		lua_getfield(L, layerIdx, "y");
-		int ly = lua_isnil(L, -1) ? 0 : (int) luaL_checkinteger(L, -1);
-		lua_pop(L, 2);
+		int lx = 0, ly = 0;
+		bool lxOk = compFieldInt(L, layerIdx, "x", true, 0, &lx);
+		bool lyOk = compFieldInt(L, layerIdx, "y", true, 0, &ly);
+		if (!lxOk || !lyOk) { free(px); return luaL_error(L, "gfx.layers: layer x/y must be a number"); }
 		(void) lx; (void) ly; (void) x0; (void) y0;
-		if (!compDrawTilemapLayer(L, layerIdx, px, outW, outH, scale, palAddr, palStr, palLen)) {
+		const char* drawErr = compDrawTilemapLayer(L, layerIdx, px, outW, outH, scale, palAddr, palStr, palLen);
+		if (drawErr) {
 			free(px);
-			return 0;
+			return luaL_error(L, "%s", drawErr);
 		}
 		lua_pop(L, 1);
 	}
@@ -5123,6 +5280,289 @@ static bool compJsonParseValue(lua_State* L, CompJsonParser* p, int depth) {
 	}
 }
 
+/* ---------- JNI 入口の保護外 Lua 操作用サンク ----------
+ * companionPackCall / companionPackSetUi は JNI 関数であり、その実行中は
+ * どの lua_pcall の保護下にも無い。そこで確保系の Lua API（lua_newtable /
+ * luaL_Buffer / lua_settable / lua_pushstring 等）がメモリエラーを投げると
+ * 受け手が無く、panic 未設定のため abort() になる（lua_getfield が
+ * __index のエラーを投げる場合も同じで、その場合はロックを握ったまま
+ * 巻き戻る）。そこで両入口の Lua 操作は全て、状態生成時にレジストリへ
+ * 登録したサンクを lua_pcall で呼ぶ内側へ移す（mem.read の push サンクと
+ * 同じ形。レジストリはメタテーブル無し＝raw 相当で、キーは登録時に
+ * インターン済みのため、取得も lightuserdata の push も確保しない）。
+ * lua_atpanic による手当ては採らない：panic 関数は戻ると結局 abort() に
+ * なる仕様で、JNI 側へエラーとして返すには呼び出し側ごとの setjmp が
+ * 別途必要になり、pcall サンクより構造が大きくなるため */
+
+/* companionPackCall の前段：actions の解決・引数 JSON の解析・引数の展開。
+ * 戻り値の先頭は結果コード（0=成功、1=actions 未定義、2=アクション未定義、
+ * 3=引数 JSON 不正）。成功時は続けて 関数, 引数1..N を返す。
+ * Lua エラー（メモリ不足・__index のエラー等）は呼び出し側の pcall が受ける */
+typedef struct {
+	const char* name;
+	const char* argsJson;
+} CompPackCallSetup;
+
+static int compPackCallSetupThunk(lua_State* L) {
+	CompPackCallSetup* s = (CompPackCallSetup*) lua_touserdata(L, 1);
+	lua_pop(L, 1);
+	lua_getglobal(L, "actions");
+	if (!lua_istable(L, -1)) {
+		lua_pop(L, 1);
+		lua_pushinteger(L, 1);
+		return 1;
+	}
+	lua_getfield(L, -1, s->name ? s->name : "");
+	lua_remove(L, -2);
+	if (!lua_isfunction(L, -1)) {
+		lua_pop(L, 1);
+		lua_pushinteger(L, 2);
+		return 1;
+	}
+	int nargs = 0;
+	if (s->argsJson && s->argsJson[0]) {
+		CompJsonParser p = { s->argsJson };
+		if (!compJsonParseValue(L, &p, 0) || !lua_istable(L, -1)) {
+			/* 解析の途中経過がスタックに残っていても全部捨て、コードだけ返す
+			 * （従来は途中経過を残したまま入口を抜けていた） */
+			lua_settop(L, 0);
+			lua_pushinteger(L, 3);
+			return 1;
+		}
+		int argsIdx = lua_gettop(L);
+		lua_Integer len = lua_rawlen(L, argsIdx);
+		for (lua_Integer i = 1; i <= len; ++i) lua_rawgeti(L, argsIdx, i);
+		lua_remove(L, argsIdx);
+		nargs = (int) len;
+	}
+	/* スタックは [関数, 引数...] の形。先頭へ結果コード 0 を差し込む */
+	lua_pushinteger(L, 0);
+	lua_insert(L, 1);
+	return 2 + nargs;
+}
+
+/* companionPackSetUi の本体：キー／値を C 側へ写した配列から ui テーブルを
+ * 組み、レジストリへ入れる。組み立て途中で Lua エラーが起きても、レジストリ
+ * への代入は最後の1回だけなので、前回の ui がそのまま残る */
+typedef struct {
+	char* key;
+	int kind;	/* 0=nil、1=真偽、2=数値、3=文字列 */
+	int b;
+	double d;
+	char* str;
+} CompUiEntry;
+
+typedef struct {
+	CompUiEntry* entries;
+	jsize count;
+} CompPackSetUiArgs;
+
+static int compPackSetUiThunk(lua_State* L) {
+	CompPackSetUiArgs* a = (CompPackSetUiArgs*) lua_touserdata(L, 1);
+	lua_newtable(L);
+	for (jsize i = 0; i < a->count; ++i) {
+		CompUiEntry* e = &a->entries[i];
+		switch (e->kind) {
+		case 1:
+			lua_pushboolean(L, e->b);
+			break;
+		case 2:
+			if (e->d == floor(e->d) && fabs(e->d) < 9007199254740992.0) lua_pushinteger(L, (lua_Integer) e->d);
+			else lua_pushnumber(L, e->d);
+			break;
+		case 3:
+			lua_pushstring(L, e->str ? e->str : "");
+			break;
+		default:
+			lua_pushnil(L);
+			break;
+		}
+		lua_setfield(L, -2, e->key ? e->key : "");
+	}
+	lua_setfield(L, LUA_REGISTRYINDEX, "companion.ui");
+	return 0;
+}
+
+/* ---------- ラウンド7（R7-D1/D2/D3）用サンク ----------
+ * lua_getglobal は、対象グローバルが未定義のとき名前文字列を新規生成する
+ * ため、ヒープ上限近くでは保護外で投げて abort() し得る（未定義は想定内の
+ * 通常ケース）。lua_tostring の数値→文字列変換も同じく確保して投げ得る。
+ * そこで取得と変換は全て、状態生成時に登録したサンクを lua_pcall で呼ぶ
+ * 内側でのみ行い、C 側へはコピーして持ち出す。getglobal は raw 取得では
+ * なく pcall 内の通常取得にする：raw 化すると __index を持つグローバル
+ * テーブルの意味論が変わるため（判断の記録は fix-Q.md） */
+typedef struct {
+	const char* name;
+} CompGetGlobalArgs;
+
+static int compGetGlobalThunk(lua_State* L) {
+	CompGetGlobalArgs* a = (CompGetGlobalArgs*) lua_touserdata(L, 1);
+	lua_pop(L, 1);
+	lua_getglobal(L, a->name ? a->name : "");
+	return 1;
+}
+
+/* 値の文字列化を保護の中で行い、C 側バッファ（buf/cap）または malloc した
+ * コピー（dyn）へ写すサンク。引数は (値, lightuserdata) */
+typedef struct {
+	char* buf;
+	size_t cap;
+	const char* fallback;
+	char** dyn;
+} CompStrCopyArgs;
+
+static int compStrCopyThunk(lua_State* L) {
+	CompStrCopyArgs* a = (CompStrCopyArgs*) lua_touserdata(L, 2);
+	/* lua_tolstring は文字列ならそのまま、数値なら変換して長さも返す
+	 * （同梱 Lua lapi.c の実装で確認）。lua_tostring との二段呼びは不要 */
+	size_t len = 0;
+	const char* s = lua_tolstring(L, 1, &len);
+	if (a->dyn) {
+		const char* srcStr = s ? s : (a->fallback ? a->fallback : "");
+		size_t n = s ? len : strlen(srcStr);
+		char* d = (char*) malloc(n + 1);
+		if (d) {
+			memcpy(d, srcStr, n);
+			d[n] = 0;
+			*a->dyn = d;
+		}
+	} else if (a->buf && a->cap) {
+		if (s) {
+			size_t n = len < a->cap - 1 ? len : a->cap - 1;
+			memcpy(a->buf, s, n);
+			a->buf[n] = 0;
+		}
+		else if (a->fallback) snprintf(a->buf, a->cap, "%s", a->fallback);
+	}
+	return 0;
+}
+
+/* idx の値を文字列化して固定バッファへ写す（保護外で変換しない）。
+ * 変換自体が投げた場合は、エラーオブジェクトが文字列ならそれを写し、
+ * それ以外は fallback を残す */
+static void compCopyValueString(lua_State* L, int idx, char* buf, size_t cap, const char* fallback) {
+	if (!buf || !cap) return;
+	snprintf(buf, cap, "%s", fallback ? fallback : "?");
+	int absIdx = lua_absindex(L, idx);
+	int base = lua_gettop(L);
+	lua_getfield(L, LUA_REGISTRYINDEX, "companion.tostring.copy");
+	if (!lua_iscfunction(L, -1)) {
+		lua_pop(L, 1);
+		if (lua_type(L, absIdx) == LUA_TSTRING) {
+			const char* s = lua_tostring(L, absIdx);
+			if (s) snprintf(buf, cap, "%s", s);
+		}
+		lua_settop(L, base);
+		return;
+	}
+	CompStrCopyArgs a = { buf, cap, fallback, NULL };
+	lua_pushvalue(L, absIdx);
+	lua_pushlightuserdata(L, &a);
+	if (lua_pcall(L, 2, 0, 0) != LUA_OK) {
+		if (lua_type(L, -1) == LUA_TSTRING) {
+			const char* s = lua_tostring(L, -1);
+			if (s) snprintf(buf, cap, "%s", s);
+		}
+	}
+	lua_settop(L, base);
+}
+
+/* idx の値を文字列化して malloc したコピーを返す（呼び出し側が free）。
+ * 取得できない場合は fallback のコピーを返す */
+static char* compCopyValueAlloc(lua_State* L, int idx, const char* fallback) {
+	int absIdx = lua_absindex(L, idx);
+	int base = lua_gettop(L);
+	char* out = NULL;
+	lua_getfield(L, LUA_REGISTRYINDEX, "companion.tostring.copy");
+	if (!lua_iscfunction(L, -1)) {
+		lua_pop(L, 1);
+		const char* s = lua_type(L, absIdx) == LUA_TSTRING ? lua_tostring(L, absIdx) : NULL;
+		out = strdup(s ? s : (fallback ? fallback : ""));
+		lua_settop(L, base);
+		return out;
+	}
+	CompStrCopyArgs a = { NULL, 0, fallback, &out };
+	lua_pushvalue(L, absIdx);
+	lua_pushlightuserdata(L, &a);
+	if (lua_pcall(L, 2, 0, 0) != LUA_OK) {
+		if (!out && lua_type(L, -1) == LUA_TSTRING) {
+			const char* s = lua_tostring(L, -1);
+			if (s) out = strdup(s);
+		}
+	}
+	lua_settop(L, base);
+	if (!out) out = strdup(fallback ? fallback : "");
+	return out;
+}
+
+/* lua_getglobal を保護の中で行う。成功したら値をスタックに残して 1、
+ * 失敗したらスタックを元に戻し、err に文面（文字列化できない場合は
+ * "?"）を写して 0 を返す。未登録状態では保護無しに取得せず 0 を返す */
+static int compGetGlobalSafe(lua_State* L, const char* name, char* err, size_t errcap) {
+	if (err && errcap) snprintf(err, errcap, "%s", "?");
+	int base = lua_gettop(L);
+	lua_getfield(L, LUA_REGISTRYINDEX, "companion.getglobal");
+	if (!lua_iscfunction(L, -1)) {
+		lua_pop(L, 1);
+		return 0;
+	}
+	CompGetGlobalArgs a = { name };
+	lua_pushlightuserdata(L, &a);
+	if (lua_pcall(L, 1, 1, 0) != LUA_OK) {
+		if (err && errcap) compCopyValueString(L, -1, err, errcap, "?");
+		lua_settop(L, base);
+		return 0;
+	}
+	return 1;
+}
+
+/* companionGameFrame の本体：frame の取得・view テーブルの組み立て・
+ * frame(view) の実行・エラー文面の C 側への写しを全て保護の中で行う。
+ * view 組み立て（lua_newtable / lua_setfield）は確保系であり、pcall の
+ * 外で行うと上限近くで受け手の無い throw になる（R7-D3） */
+typedef struct {
+	uint32_t frame;
+	unsigned w;
+	unsigned h;
+	int hasFunc;
+	int rc;
+	char err[512];
+} CompGameFrameArgs;
+
+static int compGameFrameThunk(lua_State* L) {
+	CompGameFrameArgs* a = (CompGameFrameArgs*) lua_touserdata(L, 1);
+	lua_pop(L, 1);
+	a->hasFunc = 0;
+	a->rc = LUA_OK;
+	a->err[0] = 0;
+	lua_getglobal(L, "frame");
+	if (!lua_isfunction(L, -1)) {
+		lua_pop(L, 1);
+		return 0;
+	}
+	a->hasFunc = 1;
+	lua_newtable(L);
+	lua_pushinteger(L, (lua_Integer) a->frame);
+	lua_setfield(L, -2, "frame");
+	lua_pushinteger(L, (lua_Integer) a->w);
+	lua_setfield(L, -2, "width");
+	lua_pushinteger(L, (lua_Integer) a->h);
+	lua_setfield(L, -2, "height");
+	/* Wide view はこのアプリには無いため、余白は常に 0 */
+	lua_pushinteger(L, 0);
+	lua_setfield(L, -2, "left");
+	lua_pushinteger(L, 0);
+	lua_setfield(L, -2, "top");
+	int rc = lua_pcall(L, 1, 0, 0);
+	a->rc = rc;
+	if (rc != LUA_OK) {
+		const char* s = lua_tostring(L, -1);
+		snprintf(a->err, sizeof(a->err), "%s", s ? s : "?");
+		lua_pop(L, 1);
+	}
+	return 0;
+}
+
 /* ---------- パックの読み込み・実行 ---------- */
 static int compPackPrintShim(lua_State* L) { return l_comp_print(L); }
 
@@ -5148,6 +5588,23 @@ static lua_State* compLuaNewState(lua_Alloc alloc, const char* code, const char*
 	lua_pushnil(L); lua_setglobal(L, "require");
 	lua_pushcfunction(L, compPackPrintShim);
 	lua_setglobal(L, "print");
+	/* mem.read の保護 push 用サンク（l_comp_mem_read のコメント参照）。
+	 * ヒープが空の状態生成時に登録するので、ここでの確保は上限に触れない */
+	lua_pushcfunction(L, compMemReadPushThunk);
+	lua_setfield(L, LUA_REGISTRYINDEX, "companion.memread.push");
+	/* JNI 入口（companionPackCall / companionPackSetUi）の保護呼び出し用
+	 * サンク。同じく状態生成時に登録する */
+	lua_pushcfunction(L, compPackCallSetupThunk);
+	lua_setfield(L, LUA_REGISTRYINDEX, "companion.packcall.setup");
+	lua_pushcfunction(L, compPackSetUiThunk);
+	lua_setfield(L, LUA_REGISTRYINDEX, "companion.pack.setui");
+	/* ラウンド7用：getglobal／文字列化コピー／game frame 本体のサンク */
+	lua_pushcfunction(L, compGetGlobalThunk);
+	lua_setfield(L, LUA_REGISTRYINDEX, "companion.getglobal");
+	lua_pushcfunction(L, compStrCopyThunk);
+	lua_setfield(L, LUA_REGISTRYINDEX, "companion.tostring.copy");
+	lua_pushcfunction(L, compGameFrameThunk);
+	lua_setfield(L, LUA_REGISTRYINDEX, "companion.gameframe");
 	/* mem */
 	static const luaL_Reg memFuncs[] = {
 		{ "u8", l_comp_mem_u8 }, { "s8", l_comp_mem_s8 },
@@ -5261,16 +5718,21 @@ static void compGameLoad(const char* gameScript, const char* code, const char* v
 	compLuaArmFor(L, COMP_LUA_BUDGET_LOAD, COMP_LUA_MS_LOAD);
 	bool ok = true;
 	if (luaL_loadstring(L, gameScript) != LUA_OK || lua_pcall(L, 0, 0, 0) != LUA_OK) {
-		const char* msg = lua_tostring(L, -1);
-		compGameSetError("script load failed: %s", msg ? msg : "?");
+		char msg[512];
+		compCopyValueString(L, -1, msg, sizeof(msg), "?");
+		compGameSetError("script load failed: %s", msg);
 		lua_pop(L, 1);
 		ok = false;
 	} else {
-		lua_getglobal(L, "init");
-		if (lua_isfunction(L, -1)) {
+		char gerr[512];
+		if (!compGetGlobalSafe(L, "init", gerr, sizeof(gerr))) {
+			compGameSetError("init failed: %s", gerr);
+			ok = false;
+		} else if (lua_isfunction(L, -1)) {
 			if (lua_pcall(L, 0, 0, 0) != LUA_OK) {
-				const char* msg = lua_tostring(L, -1);
-				compGameSetError("init failed: %s", msg ? msg : "?");
+				char msg[512];
+				compCopyValueString(L, -1, msg, sizeof(msg), "?");
+				compGameSetError("init failed: %s", msg);
 				lua_pop(L, 1);
 				ok = false;
 			}
@@ -5288,9 +5750,17 @@ static void compGameLoad(const char* gameScript, const char* code, const char* v
 		compGameLuaMemUsed = 0;
 		return;
 	}
-	lua_getglobal(L, "frame");
-	compGameHasFrame = lua_isfunction(L, -1);
-	lua_pop(L, 1);
+	char ferr[512];
+	if (compGetGlobalSafe(L, "frame", ferr, sizeof(ferr))) {
+		compGameHasFrame = lua_isfunction(L, -1);
+		lua_pop(L, 1);
+	} else {
+		compGameHasFrame = false;
+		compGameSetError("frame check failed: %s", ferr);
+		/* 読み込み・初期実行の失敗と同じく、利用者への知らせに回す
+		 * （frame が黙って効かなくなる形にしない） */
+		compGameQueueNotice();
+	}
 	pthread_mutex_lock(&compGameLock);
 	compGameL = L;
 	compGameDisabled = false;
@@ -5319,37 +5789,51 @@ static void companionGameFrame(void) {
 		CORE_VIDEO_SIZE(core, &w, &h);
 	}
 	compUnlockCore();
-	lua_getglobal(L, "frame");
-	if (!lua_isfunction(L, -1)) {
+	/* frame の取得・view の組み立て・実行は compGameFrameThunk を
+	 * lua_pcall で呼ぶ内側でのみ行う（R7-D1/D3。サンクのコメント参照）。
+	 * 予算フックは組み立てを含む全体に掛かる（従来は実行部のみ） */
+	CompGameFrameArgs fa;
+	fa.frame = frameCount;
+	fa.w = w;
+	fa.h = h;
+	fa.hasFunc = 0;
+	fa.rc = LUA_OK;
+	fa.err[0] = 0;
+	int stackBase = lua_gettop(L);
+	lua_getfield(L, LUA_REGISTRYINDEX, "companion.gameframe");
+	if (!lua_iscfunction(L, -1)) {
+		/* サンク未登録の状態（通常は存在しない）では保護無しに実行しない */
 		lua_pop(L, 1);
 		pthread_mutex_unlock(&compGameLock);
 		return;
 	}
-	lua_newtable(L);
-	lua_pushinteger(L, (lua_Integer) frameCount);
-	lua_setfield(L, -2, "frame");
-	lua_pushinteger(L, (lua_Integer) w);
-	lua_setfield(L, -2, "width");
-	lua_pushinteger(L, (lua_Integer) h);
-	lua_setfield(L, -2, "height");
-	/* Wide view はこのアプリには無いため、余白は常に 0 */
-	lua_pushinteger(L, 0);
-	lua_setfield(L, -2, "left");
-	lua_pushinteger(L, 0);
-	lua_setfield(L, -2, "top");
 	compInGameHook = true;
 	compInFrame = true;
 	compFrameWriteBytes = 0;
 	compFrameWriteLogged = false;
 	compLuaArmFor(L, COMP_LUA_BUDGET_GAME_FRAME, COMP_LUA_MS_GAME_FRAME);
-	int rc = lua_pcall(L, 1, 0, 0);
+	lua_pushlightuserdata(L, &fa);
+	int orc = lua_pcall(L, 1, 0, 0);
 	compLuaDisarmFor(L);
 	compInFrame = false;
 	compInGameHook = false;
+	char errbuf[512];
+	errbuf[0] = 0;
+	int rc = LUA_OK;
+	if (orc != LUA_OK) {
+		compCopyValueString(L, -1, errbuf, sizeof(errbuf), "?");
+		rc = orc;
+	} else if (!fa.hasFunc) {
+		lua_settop(L, stackBase);
+		pthread_mutex_unlock(&compGameLock);
+		return;
+	} else if (fa.rc != LUA_OK) {
+		snprintf(errbuf, sizeof(errbuf), "%s", fa.err[0] ? fa.err : "?");
+		rc = fa.rc;
+	}
+	lua_settop(L, stackBase);
 	if (rc != LUA_OK) {
-		const char* msg = lua_tostring(L, -1);
-		compGameSetError("frame failed: %s", msg ? msg : "?");
-		lua_pop(L, 1);
+		compGameSetError("frame failed: %s", errbuf);
 		if (++compGameErrStreak >= COMP_GAME_ERR_LIMIT) {
 			compGameDisabled = true;
 			/* 止める時点で利用者への知らせに回す（従来は記録だけで、理由なく
@@ -5397,15 +5881,19 @@ JNIEXPORT jboolean JNICALL JNI_FN(companionPackLoad)(JNIEnv* env, jclass clazz, 
 			lua_State* L = compL;
 			compLuaArm(COMP_LUA_BUDGET_LOAD, COMP_LUA_MS_LOAD);
 			if (luaL_loadstring(L, script) != LUA_OK || lua_pcall(L, 0, 0, 0) != LUA_OK) {
-				const char* msg = lua_tostring(L, -1);
-				compSetError("script load failed: %s", msg ? msg : "?");
+				char msg[512];
+				compCopyValueString(L, -1, msg, sizeof(msg), "?");
+				compSetError("script load failed: %s", msg);
 				lua_pop(L, 1);
 			} else {
-				lua_getglobal(L, "init");
-				if (lua_isfunction(L, -1)) {
+				char gerr[512];
+				if (!compGetGlobalSafe(L, "init", gerr, sizeof(gerr))) {
+					compSetError("init failed: %s", gerr);
+				} else if (lua_isfunction(L, -1)) {
 					if (lua_pcall(L, 0, 0, 0) != LUA_OK) {
-						const char* msg = lua_tostring(L, -1);
-						compSetError("init failed: %s", msg ? msg : "?");
+						char msg[512];
+						compCopyValueString(L, -1, msg, sizeof(msg), "?");
+						compSetError("init failed: %s", msg);
 						lua_pop(L, 1);
 					}
 				} else {
@@ -5468,12 +5956,19 @@ JNIEXPORT jstring JNICALL JNI_FN(companionPackProbe)(JNIEnv* env, jclass clazz) 
 	pthread_mutex_lock(&compPackLock);
 	if (!compL) { pthread_mutex_unlock(&compPackLock); return NULL; }
 	lua_State* L = compL;
-	lua_getglobal(L, "probe");
+	char gerr[512];
+	if (!compGetGlobalSafe(L, "probe", gerr, sizeof(gerr))) {
+		compSetError("probe failed: %s", gerr);
+		jstring gerrOut = (*env)->NewStringUTF(env, compPackError);
+		pthread_mutex_unlock(&compPackLock);
+		return gerrOut;
+	}
 	if (!lua_isfunction(L, -1)) { lua_pop(L, 1); pthread_mutex_unlock(&compPackLock); return NULL; }
 	compLuaArm(COMP_LUA_BUDGET_UPDATE, COMP_LUA_MS_UPDATE);
 	if (lua_pcall(L, 0, 1, 0) != LUA_OK) {
-		const char* msg = lua_tostring(L, -1);
-		compSetError("probe failed: %s", msg ? msg : "?");
+		char msg[512];
+		compCopyValueString(L, -1, msg, sizeof(msg), "?");
+		compSetError("probe failed: %s", msg);
 		lua_pop(L, 1);
 		compLuaDisarm();
 		jstring err = (*env)->NewStringUTF(env, compPackError);
@@ -5482,55 +5977,83 @@ JNIEXPORT jstring JNICALL JNI_FN(companionPackProbe)(JNIEnv* env, jclass clazz) 
 	}
 	compLuaDisarm();
 	if (lua_isnil(L, -1) || lua_isboolean(L, -1)) { lua_pop(L, 1); pthread_mutex_unlock(&compPackLock); return NULL; }
-	const char* s = lua_tostring(L, -1);
+	char* s = compCopyValueAlloc(L, -1, "");
 	jstring out = (*env)->NewStringUTF(env, s ? s : "");
+	free(s);
 	lua_pop(L, 1);
 	pthread_mutex_unlock(&compPackLock);
 	return out;
 }
 
-/* ui の状態をスクリプトへ渡す（原本の setScriptUi と同じ形） */
+/* ui の状態をスクリプトへ渡す（原本の setScriptUi と同じ形）。
+ * tick のたびに呼ばれる。キー／値はまず JNI だけで C 側の配列へ写し、
+ * Lua へ触れる組み立ては compPackSetUiThunk を lua_pcall で呼ぶ内側でだけ
+ * 行う（保護外で確保系 API がメモリエラーを投げると abort() になるため。
+ * サンクのコメント参照）。Lua 側の失敗時は前回の ui が残る。この入口は
+ * 戻り値もエラー通知の経路も無いため、失敗は compPackError へは残さず
+ * 黙って捨てる（従来はプロセスが異常終了していた） */
 JNIEXPORT void JNICALL JNI_FN(companionPackSetUi)(JNIEnv* env, jclass clazz, jobjectArray jKeys, jobjectArray jValues) {
 	(void) clazz;
 	pthread_mutex_lock(&compPackLock);
 	if (!compL || !jKeys || !jValues) { pthread_mutex_unlock(&compPackLock); return; }
 	lua_State* L = compL;
-	lua_newtable(L);
 	jsize n = (*env)->GetArrayLength(env, jKeys);
-	for (jsize i = 0; i < n; ++i) {
+	CompUiEntry* entries = NULL;
+	if (n > 0) {
+		entries = (CompUiEntry*) calloc((size_t) n, sizeof(CompUiEntry));
+		if (!entries) { pthread_mutex_unlock(&compPackLock); return; }
+	}
+	jclass boolClass = (*env)->FindClass(env, "java/lang/Boolean");
+	jclass numClass = (*env)->FindClass(env, "java/lang/Number");
+	jclass strClass = (*env)->FindClass(env, "java/lang/String");
+	bool oom = false;
+	for (jsize i = 0; i < n && !oom; ++i) {
+		CompUiEntry* e = &entries[i];
 		jstring jk = (jstring) (*env)->GetObjectArrayElement(env, jKeys, (jsize) i);
 		jobject jv = (*env)->GetObjectArrayElement(env, jValues, (jsize) i);
-		const char* key = jk ? (*env)->GetStringUTFChars(env, jk, NULL) : "";
-		if (jv) {
-			jclass vc = (*env)->GetObjectClass(env, jv);
-			jclass boolClass = (*env)->FindClass(env, "java/lang/Boolean");
-			jclass numClass = (*env)->FindClass(env, "java/lang/Number");
-			jclass strClass = (*env)->FindClass(env, "java/lang/String");
-			if ((*env)->IsInstanceOf(env, jv, boolClass)) {
-				jmethodID m = (*env)->GetMethodID(env, boolClass, "booleanValue", "()Z");
-				lua_pushboolean(L, (*env)->CallBooleanMethod(env, jv, m));
-			} else if ((*env)->IsInstanceOf(env, jv, numClass)) {
-				jmethodID m = (*env)->GetMethodID(env, numClass, "doubleValue", "()D");
-				double d = (*env)->CallDoubleMethod(env, jv, m);
-				if (d == floor(d) && fabs(d) < 9007199254740992.0) lua_pushinteger(L, (lua_Integer) d);
-				else lua_pushnumber(L, d);
-			} else if ((*env)->IsInstanceOf(env, jv, strClass)) {
-				jstring js = (jstring) jv;
-				const char* sv = (*env)->GetStringUTFChars(env, js, NULL);
-				lua_pushstring(L, sv ? sv : "");
-				if (sv) (*env)->ReleaseStringUTFChars(env, js, sv);
-			} else {
-				/* 文字列でも真偽値でも数値でもない値（オブジェクト／配列等）は nil に倒す */
-				lua_pushnil(L);
-			}
-			(void) vc;
-		} else {
-			lua_pushnil(L);
+		const char* keyRaw = jk ? (*env)->GetStringUTFChars(env, jk, NULL) : NULL;
+		e->key = strdup(keyRaw ? keyRaw : "");
+		if (keyRaw) (*env)->ReleaseStringUTFChars(env, jk, keyRaw);
+		if (!e->key) { oom = true; break; }
+		if (!jv) continue;	/* kind 0 = nil */
+		if ((*env)->IsInstanceOf(env, jv, boolClass)) {
+			jmethodID m = (*env)->GetMethodID(env, boolClass, "booleanValue", "()Z");
+			e->b = (*env)->CallBooleanMethod(env, jv, m) ? 1 : 0;
+			e->kind = 1;
+		} else if ((*env)->IsInstanceOf(env, jv, numClass)) {
+			jmethodID m = (*env)->GetMethodID(env, numClass, "doubleValue", "()D");
+			e->d = (*env)->CallDoubleMethod(env, jv, m);
+			e->kind = 2;
+		} else if ((*env)->IsInstanceOf(env, jv, strClass)) {
+			jstring js = (jstring) jv;
+			const char* sv = (*env)->GetStringUTFChars(env, js, NULL);
+			e->str = strdup(sv ? sv : "");
+			if (sv) (*env)->ReleaseStringUTFChars(env, js, sv);
+			if (!e->str) { oom = true; break; }
+			e->kind = 3;
 		}
-		lua_setfield(L, -2, key);
-		if (jk) (*env)->ReleaseStringUTFChars(env, jk, key);
+		/* 文字列でも真偽値でも数値でもない値（オブジェクト／配列等）は nil に倒す */
 	}
-	lua_setfield(L, LUA_REGISTRYINDEX, "companion.ui");
+	if (!oom) {
+		CompPackSetUiArgs args;
+		args.entries = entries;
+		args.count = n;
+		int stackBase = lua_gettop(L);
+		lua_getfield(L, LUA_REGISTRYINDEX, "companion.pack.setui");
+		if (lua_iscfunction(L, -1)) {
+			lua_pushlightuserdata(L, &args);
+			if (lua_pcall(L, 1, 0, 0) != LUA_OK) lua_pop(L, 1);
+		} else {
+			/* サンク未登録の状態（compLuaNewState 経由でない状態。通常は
+			 * 存在しない）では、保護無しに組み立てず何もしない */
+			lua_pop(L, 1);
+		}
+		lua_settop(L, stackBase);
+	}
+	if (entries) {
+		for (jsize i = 0; i < n; ++i) { free(entries[i].key); free(entries[i].str); }
+		free(entries);
+	}
 	pthread_mutex_unlock(&compPackLock);
 }
 
@@ -5544,15 +6067,17 @@ JNIEXPORT jstring JNICALL JNI_FN(companionPackUpdate)(JNIEnv* env, jclass clazz)
 	if (compPackUpdateDisabled) { pthread_mutex_unlock(&compPackLock); return NULL; }
 	lua_State* L = compL;
 	compPackError[0] = 0;
-	lua_getglobal(L, "update");
+	char gerr[512];
+	if (!compGetGlobalSafe(L, "update", gerr, sizeof(gerr))) { compSetError("update failed: %s", gerr); compPackNoteUpdateError(); pthread_mutex_unlock(&compPackLock); return NULL; }
 	if (!lua_isfunction(L, -1)) { lua_pop(L, 1); compSetError("update is not defined"); compPackNoteUpdateError(); pthread_mutex_unlock(&compPackLock); return NULL; }
 	lua_getfield(L, LUA_REGISTRYINDEX, "companion.ui");
 	compInAction = false;
 	compMayWrite = false;
 	compLuaArm(COMP_LUA_BUDGET_UPDATE, COMP_LUA_MS_UPDATE);
 	if (lua_pcall(L, 1, 1, 0) != LUA_OK) {
-		const char* msg = lua_tostring(L, -1);
-		compSetError("update failed: %s", msg ? msg : "?");
+		char msg[512];
+		compCopyValueString(L, -1, msg, sizeof(msg), "?");
+		compSetError("update failed: %s", msg);
 		compPackNoteUpdateError();
 		lua_pop(L, 1);
 		compLuaDisarm();
@@ -5585,42 +6110,52 @@ JNIEXPORT jstring JNICALL JNI_FN(companionPackCall)(JNIEnv* env, jclass clazz, j
 	lua_State* L = compL;
 	compPackError[0] = 0;
 	jstring result = NULL;
-	lua_getglobal(L, "actions");
-	if (!lua_istable(L, -1)) {
+	/* 前段（actions の解決・引数 JSON の解析・引数の展開）は
+	 * compPackCallSetupThunk を lua_pcall で呼ぶ内側で行う。保護外のまま
+	 * 解析すると、メモリエラー（上限近くまで到達可能なオブジェクトを
+	 * 保持した状態では最小の入力でも起きる）や actions の __index の
+	 * エラーで longjmp の受け手が無く abort() になり、ロックと
+	 * name/argsJson も抱えたまま巻き戻る（サンクのコメント参照） */
+	int stackBase = lua_gettop(L);
+	CompPackCallSetup setup;
+	setup.name = name;
+	setup.argsJson = argsJson;
+	lua_getfield(L, LUA_REGISTRYINDEX, "companion.packcall.setup");
+	if (!lua_iscfunction(L, -1)) {
+		/* サンク未登録の状態（compLuaNewState 経由でない状態。通常は存在しない） */
 		lua_pop(L, 1);
-		compSetError("actions is not defined");
+		compSetError("action failed: %s", "?");
 		free(name);
 		free(argsJson);
 		pthread_mutex_unlock(&compPackLock);
 		return NULL;
 	}
-	lua_getfield(L, -1, name ? name : "");
-	lua_remove(L, -2);
-	if (!lua_isfunction(L, -1)) {
-		lua_pop(L, 1);
-		compSetError("action not found: %s", name ? name : "?");
+	lua_pushlightuserdata(L, &setup);
+	if (lua_pcall(L, 1, LUA_MULTRET, 0) != LUA_OK) {
+		/* Lua エラーは文字列のときだけ文面へ写す（数値等のエラー
+		 * オブジェクトを lua_tostring で変換すると、その変換の確保が
+		 * 保護外で再び投げ得るため） */
+		const char* msg = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : NULL;
+		compSetError("action failed: %s", msg ? msg : "?");
+		lua_settop(L, stackBase);
 		free(name);
 		free(argsJson);
 		pthread_mutex_unlock(&compPackLock);
 		return NULL;
 	}
-	int nargs = 0;
-	if (argsJson && argsJson[0]) {
-		CompJsonParser p = { argsJson };
-		if (compJsonParseValue(L, &p, 0) && lua_istable(L, -1)) {
-			int argsIdx = lua_gettop(L);
-			lua_Integer len = lua_rawlen(L, argsIdx);
-			for (lua_Integer i = 1; i <= len; ++i) lua_rawgeti(L, argsIdx, i);
-			lua_remove(L, argsIdx);
-			nargs = (int) len;
-		} else {
-			compSetError("bad action arguments");
-			free(name);
-			free(argsJson);
-			pthread_mutex_unlock(&compPackLock);
-			return NULL;
-		}
+	int setupCode = (int) lua_tointeger(L, stackBase + 1);
+	if (setupCode != 0) {
+		if (setupCode == 1) compSetError("actions is not defined");
+		else if (setupCode == 2) compSetError("action not found: %s", name ? name : "?");
+		else compSetError("bad action arguments");
+		lua_settop(L, stackBase);
+		free(name);
+		free(argsJson);
+		pthread_mutex_unlock(&compPackLock);
+		return NULL;
 	}
+	lua_remove(L, stackBase + 1);
+	int nargs = lua_gettop(L) - stackBase - 1;
 	compInAction = true;
 	compMayWrite = jMayWrite;
 	compWriteBytes = 0;
@@ -5630,8 +6165,9 @@ JNIEXPORT jstring JNICALL JNI_FN(companionPackCall)(JNIEnv* env, jclass clazz, j
 	compInAction = false;
 	compMayWrite = false;
 	if (rc != LUA_OK) {
-		const char* msg = lua_tostring(L, -1);
-		compSetError("action failed: %s", msg ? msg : "?");
+		char msg[512];
+		compCopyValueString(L, -1, msg, sizeof(msg), "?");
+		compSetError("action failed: %s", msg);
 		lua_pop(L, 1);
 		free(name);
 		free(argsJson);
@@ -5677,11 +6213,15 @@ JNIEXPORT jintArray JNICALL JNI_FN(companionPackImage)(JNIEnv* env, jclass clazz
 			jsize n = 2 + (jsize) img->w * img->h;
 			out = (*env)->NewIntArray(env, n);
 			jint* buf = malloc(sizeof(jint) * (size_t) n);
-			buf[0] = img->w;
-			buf[1] = img->h;
-			memcpy(buf + 2, img->px, sizeof(jint) * (size_t) img->w * img->h);
-			(*env)->SetIntArrayRegion(env, out, 0, n, buf);
-			free(buf);
+			if (!buf) {
+				out = NULL;
+			} else {
+				buf[0] = img->w;
+				buf[1] = img->h;
+				memcpy(buf + 2, img->px, sizeof(jint) * (size_t) img->w * img->h);
+				if (out) (*env)->SetIntArrayRegion(env, out, 0, n, buf);
+				free(buf);
+			}
 		}
 	}
 	free(key);

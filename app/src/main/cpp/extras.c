@@ -299,6 +299,9 @@ JNIEXPORT jstring JNICALL JNI_FN(getScriptOutput)(JNIEnv* env, jclass clazz, jbo
 #if defined(ENABLE_SCRIPTING) && defined(APP_LUA)
 	size_t cap = SCRIPT_CONSOLE_SIZE + SCRIPT_BUFFERS * (SCRIPT_BUFFER_TEXT + 80) + 1;
 	char* out = malloc(cap);
+	if (!out) {
+		return (*env)->NewStringUTF(env, ""); /* 確保失敗：出力なしとして空文字を返す（スクリプト無効時の戻りと同じ形） */
+	}
 	size_t n = 0;
 	pthread_mutex_lock(&scriptTextLock);
 	for (int i = 0; i < SCRIPT_BUFFERS; ++i) {

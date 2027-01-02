@@ -165,23 +165,77 @@ static void rbAfterSave(void) {
 }
 
 /* ---------- 小物 ---------- */
-static bool rbSendAll(int fd, const void* data, size_t len) {
+/* 送信の詰まり対策：TCP の相手が受信を止めると送信バッファが満ち、ブロッキング
+ * send のままでは rbTcpSendLock を握ったまま無期限に止まり、他の全クライアントへの
+ * 送信と accept まで止まる。受信側（rbRecvAll）と同じ流儀で、poll で送信可能を
+ * 待ってから send し、進みが RB_SEND_STALL_MS の間まったく無ければ失敗として抜ける。
+ * send 自体にも MSG_DONTWAIT を付ける：poll で送信可能を見た後でも、大きな
+ * ブロッキング send は全量がバッファに入るまで戻らないことがあるため（受信側の
+ * recv と違い、部分送信で戻る保証が無い）。fd 自体はブロッキングのまま変えない。
+ * 少しずつでも送れている間は待ち続けるので、正規の相手の挙動は変わらない
+ * （ただし下記の 1 通全体の期限が上限になる）。 */
+#define RB_SEND_STALL_MS 10000
+
+/* 1 通全体の期限：進み基準のストール判定だけだと、相手がストール上限未満の
+ * 間隔で少しずつ読み続ければ進み判定が延び続け、rbTcpSendLock を握ったまま
+ * 大きな転送が実質無期限になる。受信側（RB_RECV_TOTAL_MS 120000）と対称に、
+ * 送信も 1 通（ヘッダ＋本体）全体に同じ 120 秒の上限を置く。期限は
+ * rbTcpSendTo が 1 つ作り、ヘッダと本体の rbSendAll で共有する（受信側が
+ * rbRecvMessage の期限をヘッダと本体で共有する形と同じ）。期限切れは送信
+ * 失敗となり、呼び出し側の既存処理でその接続は切断される。 */
+#define RB_SEND_TOTAL_MS 120000
+
+static bool rbSendAll(int fd, const void* data, size_t len, int64_t deadlineNs) {
 	const uint8_t* p = data;
+	int64_t lastProgress = nowNs();
 	while (len) {
-		ssize_t n = send(fd, p, len, MSG_NOSIGNAL);
+		int64_t leftMs = RB_SEND_STALL_MS - (nowNs() - lastProgress) / 1000000;
+		int64_t totalLeftMs = (deadlineNs - nowNs()) / 1000000;
+		if (totalLeftMs < leftMs) leftMs = totalLeftMs;
+		if (leftMs <= 0) return false;
+		struct pollfd pf = { .fd = fd, .events = POLLOUT };
+		int r = poll(&pf, 1, (int) leftMs);
+		if (r < 0 && errno == EINTR) continue;
+		if (r <= 0) return false;
+		ssize_t n = send(fd, p, len, MSG_NOSIGNAL | MSG_DONTWAIT);
 		if (n <= 0) {
-			if (n < 0 && errno == EINTR) continue;
+			if (n < 0 && (errno == EINTR || errno == EAGAIN)) continue;
 			return false;
 		}
 		p += n;
 		len -= (size_t) n;
+		lastProgress = nowNs();
 	}
 	return true;
 }
 
-static bool rbRecvAll(int fd, void* data, size_t len) {
+/* 受信の止まり対策：相手が一部だけ送って無言で接続を保つと、ブロッキング recv の
+ * ままではこのスレッドが無期限に止まる。SO_RCVTIMEO の前例はコードベース内に無いため、
+ * 既存の流儀（poll で可読を待ってから recv）に合わせ、進みが RB_RECV_STALL_MS の間
+ * まったく無い場合だけ切断扱いにする。少しずつでも届いている間は待ち続けるので、
+ * 大きな状態転送や遅い回線の正規の相手の挙動は変わらない。 */
+#define RB_RECV_STALL_MS 10000
+
+/* 1 通全体の期限：進み基準のストール判定だけだと、相手がストール上限未満の間隔で
+ * 1 バイトずつ送り続ければ宣言長 64MiB でも実質無期限に rbMain ループを占有できる。
+ * そのため 1 通（ヘッダ＋本体）全体にも上限を置く。RB_RECV_TOTAL_MS はストール上限の
+ * 12 倍で、正規の状態転送（セーブステート実体は数 MiB 以下）が遅い回線でも収まる
+ * 余裕を持たせた値。期限切れは受信失敗となり、呼び出し側の既存処理でその接続は
+ * 切断される（rbMain の rbDropClient、入る側も接続を閉じる）。 */
+#define RB_RECV_TOTAL_MS 120000
+
+static bool rbRecvAll(int fd, void* data, size_t len, int64_t deadlineNs) {
 	uint8_t* p = data;
+	int64_t lastProgress = nowNs();
 	while (len) {
+		int64_t leftMs = RB_RECV_STALL_MS - (nowNs() - lastProgress) / 1000000;
+		int64_t totalLeftMs = (deadlineNs - nowNs()) / 1000000;
+		if (totalLeftMs < leftMs) leftMs = totalLeftMs;
+		if (leftMs <= 0) return false;
+		struct pollfd pf = { .fd = fd, .events = POLLIN };
+		int r = poll(&pf, 1, (int) leftMs);
+		if (r < 0 && errno == EINTR) continue;
+		if (r <= 0) return false;
 		ssize_t n = recv(fd, p, len, 0);
 		if (n <= 0) {
 			if (n < 0 && errno == EINTR) continue;
@@ -189,6 +243,7 @@ static bool rbRecvAll(int fd, void* data, size_t len) {
 		}
 		p += n;
 		len -= (size_t) n;
+		lastProgress = nowNs();
 	}
 	return true;
 }
@@ -198,7 +253,8 @@ static bool rbTcpSendTo(int ci, uint8_t type, const void* a, size_t alen, const 
 	uint8_t h[5] = { type, (uint8_t) (alen + blen), (uint8_t) ((alen + blen) >> 8), (uint8_t) ((alen + blen) >> 16), (uint8_t) ((alen + blen) >> 24) };
 	pthread_mutex_lock(&rbTcpSendLock);
 	int fd = ci < 0 ? rbTcpFd : rbCli[ci].fd;
-	bool ok = fd >= 0 && rbSendAll(fd, h, sizeof(h)) && (!alen || rbSendAll(fd, a, alen)) && (!blen || rbSendAll(fd, b, blen));
+	int64_t deadlineNs = nowNs() + (int64_t) RB_SEND_TOTAL_MS * 1000000LL;
+	bool ok = fd >= 0 && rbSendAll(fd, h, sizeof(h), deadlineNs) && (!alen || rbSendAll(fd, a, alen, deadlineNs)) && (!blen || rbSendAll(fd, b, blen, deadlineNs));
 	pthread_mutex_unlock(&rbTcpSendLock);
 	return ok;
 }
@@ -662,6 +718,13 @@ static void rbGuestTcpMessage(uint8_t type, uint8_t* data, uint32_t len) {
 		break;
 	case 'P': /* 1P → 入る人：何人目か [何人目（0xFF = 観戦）][合言葉 4] */
 		if (len >= 5) {
+			/* 何人目は相手由来の値。正規の範囲は観戦（0xFF）か 1〜RB_MAXP-1 のみ
+			 * （0 は 1P 自身、RB_MAXP 以上は席が無い）。範囲外は rbIn/rbNext の
+			 * 範囲外読み書きに到達するため、メッセージ自体を無視する。 */
+			if (data[0] != RB_SPECTATOR && !(data[0] > 0 && data[0] < RB_MAXP)) {
+				LOGE("ロールバック通信：おかしい何人目（%u）が届いたので無視します", data[0]);
+				break;
+			}
 			pthread_mutex_lock(&rbLock);
 			if (rbMe < 0 && rbSynced && data[0] != RB_SPECTATOR) {
 				/* 観戦中に席をもらった：状態が届いて切り替えるまでは観戦のまま */
@@ -773,7 +836,8 @@ static void rbTestDeliver(void) {
 /* TCP の 1 つのメッセージを受け取る */
 static bool rbRecvMessage(int fd, uint8_t* type, uint8_t** buf, size_t* bufCap, uint32_t* outLen) {
 	uint8_t h[5];
-	if (!rbRecvAll(fd, h, 5)) return false;
+	int64_t deadlineNs = nowNs() + (int64_t) RB_RECV_TOTAL_MS * 1000000;
+	if (!rbRecvAll(fd, h, 5, deadlineNs)) return false;
 	uint32_t len = rbGet32(h + 1);
 	if (len > 64u * 1024 * 1024) return false;
 	if (len > *bufCap) {
@@ -782,7 +846,7 @@ static bool rbRecvMessage(int fd, uint8_t* type, uint8_t** buf, size_t* bufCap, 
 		*buf = nb;
 		*bufCap = len;
 	}
-	if (len && !rbRecvAll(fd, *buf, len)) return false;
+	if (len && !rbRecvAll(fd, *buf, len, deadlineNs)) return false;
 	netQuickAck(fd); /* 第31弾 */
 	*type = h[0];
 	*outLen = len;
@@ -1408,7 +1472,8 @@ static bool rbGuestApplyIncoming(void) {
 		ok = vf && mCoreLoadStateNamed(core, vf, SAVESTATE_RTC);
 		if (vf) vf->close(vf);
 		pthread_mutex_lock(&rbLock);
-		if (rbPendingMe > 0) rbMe = rbPendingMe;
+		/* 'P' 側で範囲検査済みだが、rbMe への代入箇所でも正規の範囲だけ通す */
+		if (rbPendingMe > 0 && rbPendingMe < RB_MAXP) rbMe = rbPendingMe;
 		rbPendingMe = -1;
 		pthread_mutex_unlock(&rbLock);
 		if (ok && rbEnsureStates() && rbMe > 0) {

@@ -2170,7 +2170,10 @@ void mgbaAndroidRomFlashReset(void) {
 
 /* アプリから：残しておいた中身を ROM に戻す */
 void mgbaAndroidRomFlashApply(struct GBA* gba, uint32_t off, const void* data, uint32_t len) {
-	if (off + len > SIZE_CART0) return;
+	/* off + len は uint32_t で回り込む（例 off=0xFFFFF000, len=0x10000 → 0x0000F000）ため、
+	 * 加算で判定しない。len が上限以下であることを先に確定させてから SIZE_CART0 - len と比べる。 */
+	if (!gba || !data || len == 0) return;
+	if (len > (uint32_t) SIZE_CART0 || off > (uint32_t) SIZE_CART0 - len) return;
 	_pristineCow(gba);
 	if (off + len > gba->memory.romSize) {
 		gba->memory.romSize = off + len;
