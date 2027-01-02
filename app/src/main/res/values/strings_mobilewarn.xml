@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_mobile_warn_message">You are currently connected via mobile data. Syncing will use mobile data. Sync anyway?</string>
+    <string name="sync_mobile_warn_continue">Sync anyway</string>
+    <string name="sync_mobile_warn_stop">Cancel</string>
+</resources>

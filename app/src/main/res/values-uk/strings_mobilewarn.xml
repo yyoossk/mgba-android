@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_mobile_warn_message">Поточне підключення — мобільна мережа. Синхронізація використовуватиме мобільні дані. Все одно синхронізувати?</string>
+    <string name="sync_mobile_warn_continue">Синхронізувати</string>
+    <string name="sync_mobile_warn_stop">Скасувати</string>
+</resources>

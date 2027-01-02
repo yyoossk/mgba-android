@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_mobile_warn_message">การเชื่อมต่อปัจจุบันเป็นข้อมูลมือถือ การซิงค์จะใช้ข้อมูลมือถือ ต้องการซิงค์ต่อไหม</string>
+    <string name="sync_mobile_warn_continue">ซิงค์ต่อไป</string>
+    <string name="sync_mobile_warn_stop">ยกเลิก</string>
+</resources>

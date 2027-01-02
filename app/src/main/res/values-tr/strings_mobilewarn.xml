@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_mobile_warn_message">Geçerli bağlantı mobil veridir. Senkronizasyon mobil veri kullanır. Yine de senkronize edilsin mi?</string>
+    <string name="sync_mobile_warn_continue">Yine de senkronize et</string>
+    <string name="sync_mobile_warn_stop">Vazgeç</string>
+</resources>

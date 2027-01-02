@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_mobile_warn_message">현재 연결은 모바일 데이터(휴대폰 회선)입니다. 동기화하면 모바일 데이터를 사용합니다. 그래도 동기화할까요?</string>
+    <string name="sync_mobile_warn_continue">그래도 동기화</string>
+    <string name="sync_mobile_warn_stop">취소</string>
+</resources>

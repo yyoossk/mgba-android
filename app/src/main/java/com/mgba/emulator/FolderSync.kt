@@ -462,6 +462,13 @@ object FolderSync {
         if (wifiOnly(app) && !SyncMeta.onWifiOrEthernet(app)) {
             SyncLog.noteGateSkip(app, gateBackend, SyncLog.REASON_WIFI); return
         }
+        // モバイル通信（携帯回線）のときは警告の確認が要るため、ここでは始めず
+        // 確認待ちの印だけ立てる（CloudSync と同じ。判定できないときも安全側。
+        // 印のキーは同期先が複数でも全体で 1 つの "folder" とする）
+        if (SyncMeta.cellularState(app) != false) {
+            SyncMeta.markMobilePending(app, SyncState.BACKEND_FOLDER)
+            SyncLog.noteGateSkip(app, gateBackend, SyncLog.REASON_MOBILE); return
+        }
         enqueue(app, null)
     }
 
@@ -469,8 +476,8 @@ object FolderSync {
      * 手動の「いますぐ同期」。一時停止中でも、利用者が明示的に押した操作なので
      * そのまま実行する（項目21の選択：手動は止めない）。
      */
-    fun syncNow(context: Context, onDone: ((Boolean) -> Unit)? = null) {
-        enqueue(context.applicationContext, onDone, manual = true)
+    fun syncNow(context: Context, manual: Boolean = true, onDone: ((Boolean) -> Unit)? = null) {
+        enqueue(context.applicationContext, onDone, manual = manual)
     }
 
     private fun enqueue(app: Context, onDone: ((Boolean) -> Unit)?, manual: Boolean = false) {

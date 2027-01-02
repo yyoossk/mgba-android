@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_mobile_warn_message">Текущее подключение — мобильная сеть. Синхронизация будет использовать мобильные данные. Всё равно синхронизировать?</string>
+    <string name="sync_mobile_warn_continue">Синхронизировать</string>
+    <string name="sync_mobile_warn_stop">Отмена</string>
+</resources>

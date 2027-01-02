@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_mobile_warn_message">いまの接続はモバイル通信（携帯回線）です。同期するとモバイル通信のデータ量を使います。このまま同期しますか？</string>
+    <string name="sync_mobile_warn_continue">このまま同期する</string>
+    <string name="sync_mobile_warn_stop">やめる</string>
+</resources>

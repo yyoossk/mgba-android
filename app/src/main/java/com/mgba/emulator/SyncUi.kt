@@ -382,6 +382,108 @@ object SyncUi {
         if (ok) cont?.invoke()
     }
 
+    // ---- モバイル通信（携帯回線）の警告 ----
+
+    /**
+     * モバイル通信のときだけ警告ダイアログを出し、「このまま同期する」が
+     * 選ばれたときだけ [onProceed] を呼ぶ。モバイル通信でなければ即座に呼ぶ。
+     * 判定できないときも安全側として警告を出す。画面が終わりかけている、
+     * またはダイアログ表示に失敗したときは [onProceed] を呼ばない
+     * （その回の同期は行わず、同期済みの印や状態も付けない）。
+     */
+    fun confirmMobileIfNeeded(activity: Activity, onProceed: () -> Unit) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        if (SyncMeta.cellularState(activity) == false) {
+            onProceed()
+            return
+        }
+        val shown = runCatching {
+            PadDialog(activity)
+                .setMessage(R.string.sync_mobile_warn_message)
+                .setPositiveButton(R.string.sync_mobile_warn_continue) { _, _ -> onProceed() }
+                .setNegativeButton(R.string.sync_mobile_warn_stop, null)
+                .show()
+        }.isSuccess
+        if (!shown) {
+            // 安全側：警告を出せなかったときは同期を始めない
+            return
+        }
+    }
+
+    private val mobilePendingPresenting = AtomicBoolean(false)
+
+    /**
+     * 自動同期がモバイル通信のため確認待ちにしている同期先があれば、
+     * 1 件ずつ警告ダイアログを出す。「このまま同期する」でその同期先の
+     * 自動同期を始め、「やめる」では印を消すだけにする（同期済みの印や
+     * 状態は付けないので、次回起動時にまた聞く）。呼び出し側は、棚表示中
+     * など前面に出してよいタイミングでないときは呼ばないこと。
+     */
+    fun presentPendingMobileWarnings(activity: Activity) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        if (!mobilePendingPresenting.compareAndSet(false, true)) return
+        val list = SyncMeta.mobilePendingBackends(activity)
+        if (list.isEmpty()) {
+            mobilePendingPresenting.set(false)
+            return
+        }
+        // 印が立った時点ではモバイル通信でも、提示の時点では Wi-Fi 等に
+        // 切り替わっていることがある。その場合は警告を出さず（Wi-Fi のときは
+        // 警告を出さない決まり）、印を消して見送った自動同期をそのまま始める
+        if (SyncMeta.cellularState(activity) == false) {
+            for (backend in list) {
+                SyncMeta.clearMobilePending(activity, backend)
+                startPendingMobileSync(activity, backend)
+            }
+            mobilePendingPresenting.set(false)
+            return
+        }
+        showPendingMobileWarning(activity, list, 0)
+    }
+
+    private fun showPendingMobileWarning(activity: Activity, list: List<String>, index: Int) {
+        if (index >= list.size || activity.isFinishing || activity.isDestroyed) {
+            mobilePendingPresenting.set(false)
+            return
+        }
+        val backend = list[index]
+        val shown = runCatching {
+            PadDialog(activity)
+                .setMessage(R.string.sync_mobile_warn_message)
+                .setPositiveButton(R.string.sync_mobile_warn_continue) { _, _ ->
+                    SyncMeta.clearMobilePending(activity, backend)
+                    startPendingMobileSync(activity, backend)
+                    showPendingMobileWarning(activity, list, index + 1)
+                }
+                .setNegativeButton(R.string.sync_mobile_warn_stop) { _, _ ->
+                    SyncMeta.clearMobilePending(activity, backend)
+                    showPendingMobileWarning(activity, list, index + 1)
+                }
+                .setOnCancelListener {
+                    SyncMeta.clearMobilePending(activity, backend)
+                    showPendingMobileWarning(activity, list, index + 1)
+                }
+                .show()
+        }.isSuccess
+        if (!shown) {
+            // 安全側：警告を出せなかったときは印を残したまま同期しない
+            // （次の前面化の機会にまた出す）
+            mobilePendingPresenting.set(false)
+        }
+    }
+
+    /** 確認待ちで承認された自動同期を、自動扱い（manual = false）で始める */
+    private fun startPendingMobileSync(activity: Activity, backend: String) {
+        val app = activity.applicationContext
+        runCatching {
+            when (backend) {
+                SyncState.BACKEND_CLOUD -> CloudSync.syncNow(app, manual = false)
+                SyncState.BACKEND_NAS -> NasSync.syncNow(app, manual = false)
+                else -> FolderSync.syncNow(app, manual = false)
+            }
+        }
+    }
+
     // ---- ライブラリの下画面パネルからの手動同期 ----
 
     /**
@@ -396,8 +498,13 @@ object SyncUi {
      * ここでは扱わない（失敗のお知らせには理由として残る）。
      */
     fun syncNow(activity: Activity, backend: String, mayPresent: () -> Boolean = { true }, onDone: () -> Unit) {
+        // モバイル通信（携帯回線）のときは、警告で確認してから始める
+        confirmMobileIfNeeded(activity) { syncNowAfterMobileCheck(activity, backend, mayPresent, onDone) }
+    }
+
+    private fun syncNowAfterMobileCheck(activity: Activity, backend: String, mayPresent: () -> Boolean = { true }, onDone: () -> Unit) {
         // 初回の同期先は、先に同期するものを選んでもらう（OK されたら続けて同期する）
-        if (presentFirstSetupIfNeeded(activity, backend) { syncNow(activity, backend, mayPresent, onDone) }) return
+        if (presentFirstSetupIfNeeded(activity, backend) { syncNowAfterMobileCheck(activity, backend, mayPresent, onDone) }) return
         val app = activity.applicationContext
         fun notices() {
             if (activity.isFinishing || activity.isDestroyed) return

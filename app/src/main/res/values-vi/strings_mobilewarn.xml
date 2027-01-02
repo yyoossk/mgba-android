@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_mobile_warn_message">Kết nối hiện tại là dữ liệu di động. Đồng bộ sẽ dùng dữ liệu di động. Vẫn đồng bộ chứ?</string>
+    <string name="sync_mobile_warn_continue">Vẫn đồng bộ</string>
+    <string name="sync_mobile_warn_stop">Hủy</string>
+</resources>

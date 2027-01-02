@@ -92,6 +92,8 @@ object SyncLog {
     const val REASON_CHARGING = "charging"
     /** 自動同期の見送りの理由：Wi-Fi のみ */
     const val REASON_WIFI = "wifi"
+    /** モバイル通信の警告で確認待ちのため見送った */
+    const val REASON_MOBILE = "mobile"
 
     /** 理由の符号と生の詳細（例外の文など）を、記録に残す 1 本の形にまとめる */
     fun encodeReason(code: String, raw: String = ""): String {

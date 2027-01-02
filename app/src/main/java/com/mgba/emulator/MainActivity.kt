@@ -1193,6 +1193,7 @@ class MainActivity : AppCompatActivity() {
         if (!cart3dMode()) {
             val firstSetupShown = !launchInFlight && SyncUi.presentFirstSetupIfAny(this)
             if (!launchInFlight && !firstSetupShown && !cart3dOpen) showUserDataMovedNotice()
+            if (!launchInFlight && !firstSetupShown && !cart3dOpen) SyncUi.presentPendingMobileWarnings(this)
             if (!launchInFlight && !firstSetupShown && !cart3dOpen) SyncUi.presentConflictsIfAny(this)
             if (!launchInFlight && !firstSetupShown && !cart3dOpen) SyncUi.presentRenameChoicesIfAny(this)
             if (!launchInFlight && !firstSetupShown && !cart3dOpen) SyncUi.presentFailureIfAny(this)
@@ -1335,6 +1336,7 @@ class MainActivity : AppCompatActivity() {
         // 「!cart3dOpen && !startupPending」に統一する
         // （棚の前に一瞬出るのを防ぐ。記録は未表示のまま残るので次の機会に出る。
         // 初回設定 presentFirstSetupIfAny は起動ゲートの一部なので対象外）
+        if (!launchInFlight && !firstSetupShown && !cart3dOpen && !startupPending) SyncUi.presentPendingMobileWarnings(this)
         if (!launchInFlight && !firstSetupShown && !cart3dOpen && !startupPending) SyncUi.presentConflictsIfAny(this)
         // 名前変更の候補（以前の名前が複数あって自動で決められなかった分）が
         // 残っていたら、ライブラリが出たこのタイミングで選んでもらう（項目3）

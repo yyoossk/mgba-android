@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_mobile_warn_message">वर्तमान कनेक्शन मोबाइल डेटा है। सिंक करने से मोबाइल डेटा का उपयोग होगा। फिर भी सिंक करें?</string>
+    <string name="sync_mobile_warn_continue">फिर भी सिंक करें</string>
+    <string name="sync_mobile_warn_stop">रद्द करें</string>
+</resources>

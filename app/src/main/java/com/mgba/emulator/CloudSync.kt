@@ -536,6 +536,14 @@ object CloudSync {
         if (wifiOnly(app) && !SyncMeta.onWifiOrEthernet(app)) {
             SyncLog.noteGateSkip(app, SyncState.BACKEND_CLOUD, SyncLog.REASON_WIFI); return
         }
+        // モバイル通信（携帯回線）のときは警告の確認が要るため、ここでは始めず
+        // 確認待ちの印だけ立てる。印は MainActivity が前面に出てよいタイミングで
+        // SyncUi.presentPendingMobileWarnings が拾い、承認されたら同期を始める。
+        // 判定できないときも安全側として同じ扱いにする
+        if (SyncMeta.cellularState(app) != false) {
+            SyncMeta.markMobilePending(app, SyncState.BACKEND_CLOUD)
+            SyncLog.noteGateSkip(app, SyncState.BACKEND_CLOUD, SyncLog.REASON_MOBILE); return
+        }
         enqueue(app, null, manual = false)
     }
 

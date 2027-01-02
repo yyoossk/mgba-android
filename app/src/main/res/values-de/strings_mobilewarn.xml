@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_mobile_warn_message">Die aktuelle Verbindung ist ein Mobilfunknetz. Die Synchronisierung verbraucht mobile Daten. Trotzdem synchronisieren?</string>
+    <string name="sync_mobile_warn_continue">Trotzdem synchronisieren</string>
+    <string name="sync_mobile_warn_stop">Abbrechen</string>
+</resources>

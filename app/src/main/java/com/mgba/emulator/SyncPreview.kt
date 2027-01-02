@@ -103,9 +103,12 @@ object SyncPreview {
     fun cloudSource(activity: Activity): Source = object : Source {
         override fun preview(cb: (List<Item>?) -> Unit) = CloudSync.previewSync(activity) { cb(it) }
         override fun runSync() {
-            // 初回の同期先は、先に同期するものを選んでもらう（OK されたら続けて同期する）
-            if (!SyncUi.presentFirstSetupIfNeeded(activity, SyncState.BACKEND_CLOUD) { CloudSync.syncNow(activity) }) {
-                CloudSync.syncNow(activity)
+            // モバイル通信（携帯回線）のときは、警告で確認してから始める
+            SyncUi.confirmMobileIfNeeded(activity) {
+                // 初回の同期先は、先に同期するものを選んでもらう（OK されたら続けて同期する）
+                if (!SyncUi.presentFirstSetupIfNeeded(activity, SyncState.BACKEND_CLOUD) { CloudSync.syncNow(activity) }) {
+                    CloudSync.syncNow(activity)
+                }
             }
         }
     }
@@ -113,9 +116,12 @@ object SyncPreview {
     fun nasSource(activity: Activity): Source = object : Source {
         override fun preview(cb: (List<Item>?) -> Unit) = NasSync.previewSync(activity) { cb(it) }
         override fun runSync() {
-            // 初回の同期先は、先に同期するものを選んでもらう（OK されたら続けて同期する）
-            if (!SyncUi.presentFirstSetupIfNeeded(activity, SyncState.BACKEND_NAS) { NasSync.syncNow(activity) }) {
-                NasSync.syncNow(activity)
+            // モバイル通信（携帯回線）のときは、警告で確認してから始める
+            SyncUi.confirmMobileIfNeeded(activity) {
+                // 初回の同期先は、先に同期するものを選んでもらう（OK されたら続けて同期する）
+                if (!SyncUi.presentFirstSetupIfNeeded(activity, SyncState.BACKEND_NAS) { NasSync.syncNow(activity) }) {
+                    NasSync.syncNow(activity)
+                }
             }
         }
     }
@@ -123,9 +129,12 @@ object SyncPreview {
     fun folderSource(activity: Activity): Source = object : Source {
         override fun preview(cb: (List<Item>?) -> Unit) = FolderSync.previewSync(activity) { cb(it) }
         override fun runSync() {
-            // 初回の同期先は、先に同期するものを選んでもらう（OK されたら続けて同期する）
-            if (!SyncUi.presentFirstSetupIfNeeded(activity, SyncState.BACKEND_FOLDER) { FolderSync.syncNow(activity) }) {
-                FolderSync.syncNow(activity)
+            // モバイル通信（携帯回線）のときは、警告で確認してから始める
+            SyncUi.confirmMobileIfNeeded(activity) {
+                // 初回の同期先は、先に同期するものを選んでもらう（OK されたら続けて同期する）
+                if (!SyncUi.presentFirstSetupIfNeeded(activity, SyncState.BACKEND_FOLDER) { FolderSync.syncNow(activity) }) {
+                    FolderSync.syncNow(activity)
+                }
             }
         }
     }

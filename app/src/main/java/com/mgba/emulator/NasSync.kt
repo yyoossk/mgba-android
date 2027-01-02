@@ -640,6 +640,12 @@ object NasSync {
         if (wifiOnly(app) && !SyncMeta.onWifiOrEthernet(app)) {
             SyncLog.noteGateSkip(app, SyncState.BACKEND_NAS, SyncLog.REASON_WIFI); return
         }
+        // モバイル通信（携帯回線）のときは警告の確認が要るため、ここでは始めず
+        // 確認待ちの印だけ立てる（CloudSync と同じ。判定できないときも安全側）
+        if (SyncMeta.cellularState(app) != false) {
+            SyncMeta.markMobilePending(app, SyncState.BACKEND_NAS)
+            SyncLog.noteGateSkip(app, SyncState.BACKEND_NAS, SyncLog.REASON_MOBILE); return
+        }
         enqueue(app, null)
     }
 

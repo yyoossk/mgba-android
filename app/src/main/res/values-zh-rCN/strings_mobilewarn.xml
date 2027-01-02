@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_mobile_warn_message">当前连接是移动数据（蜂窝网络）。同步将使用移动数据流量。仍要继续同步吗？</string>
+    <string name="sync_mobile_warn_continue">继续同步</string>
+    <string name="sync_mobile_warn_stop">取消</string>
+</resources>

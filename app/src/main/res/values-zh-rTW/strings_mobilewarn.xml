@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_mobile_warn_message">目前連線是行動數據（行動網路）。同步將使用行動數據流量。仍要繼續同步嗎？</string>
+    <string name="sync_mobile_warn_continue">繼續同步</string>
+    <string name="sync_mobile_warn_stop">取消</string>
+</resources>

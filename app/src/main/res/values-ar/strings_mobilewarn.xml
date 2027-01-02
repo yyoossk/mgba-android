@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_mobile_warn_message">الاتصال الحالي عبر بيانات الجوال. ستستخدم المزامنة بيانات الجوال. هل تريد المتابعة بالمزامنة؟</string>
+    <string name="sync_mobile_warn_continue">المزامنة على أي حال</string>
+    <string name="sync_mobile_warn_stop">إلغاء</string>
+</resources>

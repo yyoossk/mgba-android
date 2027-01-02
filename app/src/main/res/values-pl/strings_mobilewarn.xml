@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_mobile_warn_message">Bieżące połączenie to sieć komórkowa. Synchronizacja zużyje dane mobilne. Czy mimo to synchronizować?</string>
+    <string name="sync_mobile_warn_continue">Synchronizuj mimo to</string>
+    <string name="sync_mobile_warn_stop">Anuluj</string>
+</resources>

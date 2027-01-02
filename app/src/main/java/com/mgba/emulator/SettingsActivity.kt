@@ -676,9 +676,22 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
 
     /** 手動の同期を始めて、終わったら結果を知らせる（許可の画面が要れば、許可を取り直してから同期をやり直す） */
     private fun startCloudSync() {
+        // モバイル通信（携帯回線）のときは、警告で確認してから始める。
+        // 画面が無いときは、モバイル通信でないと判定できた場合だけ進める（安全側）
+        val act = activity
+        if (act == null) {
+            val ctx0 = context ?: return
+            if (SyncMeta.cellularState(ctx0) != false) return
+            startCloudSyncAfterMobileCheck()
+            return
+        }
+        SyncUi.confirmMobileIfNeeded(act) { if (isAdded) startCloudSyncAfterMobileCheck() }
+    }
+
+    private fun startCloudSyncAfterMobileCheck() {
         // 初回の同期先は、先に同期するものを選んでもらう（OK されたら同期を始める）
         val act = activity
-        if (act != null && SyncUi.presentFirstSetupIfNeeded(act, SyncState.BACKEND_CLOUD) { if (isAdded) startCloudSync() }) return
+        if (act != null && SyncUi.presentFirstSetupIfNeeded(act, SyncState.BACKEND_CLOUD) { if (isAdded) startCloudSyncAfterMobileCheck() }) return
         val ctx = requireContext().applicationContext
         Toast.makeText(ctx, R.string.cloud_syncing, Toast.LENGTH_SHORT).show()
         CloudSync.syncNow(ctx) { ok ->
@@ -1463,9 +1476,22 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
 
     /** NAS の手動同期（クラウドと同じ知らせ方。失敗は種類別に出す） */
     private fun startNasSync() {
+        // モバイル通信（携帯回線）のときは、警告で確認してから始める。
+        // 画面が無いときは、モバイル通信でないと判定できた場合だけ進める（安全側）
+        val act = activity
+        if (act == null) {
+            val ctx0 = context ?: return
+            if (SyncMeta.cellularState(ctx0) != false) return
+            startNasSyncAfterMobileCheck()
+            return
+        }
+        SyncUi.confirmMobileIfNeeded(act) { if (isAdded) startNasSyncAfterMobileCheck() }
+    }
+
+    private fun startNasSyncAfterMobileCheck() {
         // 初回の同期先は、先に同期するものを選んでもらう（OK されたら同期を始める）
         val act = activity
-        if (act != null && SyncUi.presentFirstSetupIfNeeded(act, SyncState.BACKEND_NAS) { if (isAdded) startNasSync() }) return
+        if (act != null && SyncUi.presentFirstSetupIfNeeded(act, SyncState.BACKEND_NAS) { if (isAdded) startNasSyncAfterMobileCheck() }) return
         val ctx = requireContext().applicationContext
         Toast.makeText(ctx, R.string.cloud_syncing, Toast.LENGTH_SHORT).show()
         NasSync.syncNow(ctx) { r ->
@@ -1648,9 +1674,22 @@ class GlobalSettingsFragment : PreferenceFragmentCompat() {
 
     /** 手動のフォルダ同期を始めて、終わったら結果を知らせる */
     private fun startFolderSync() {
+        // モバイル通信（携帯回線）のときは、警告で確認してから始める。
+        // 画面が無いときは、モバイル通信でないと判定できた場合だけ進める（安全側）
+        val act = activity
+        if (act == null) {
+            val ctx0 = context ?: return
+            if (SyncMeta.cellularState(ctx0) != false) return
+            startFolderSyncAfterMobileCheck()
+            return
+        }
+        SyncUi.confirmMobileIfNeeded(act) { if (isAdded) startFolderSyncAfterMobileCheck() }
+    }
+
+    private fun startFolderSyncAfterMobileCheck() {
         // 初回の同期先は、先に同期するものを選んでもらう（OK されたら同期を始める）
         val act = activity
-        if (act != null && SyncUi.presentFirstSetupIfNeeded(act, SyncState.BACKEND_FOLDER) { if (isAdded) startFolderSync() }) return
+        if (act != null && SyncUi.presentFirstSetupIfNeeded(act, SyncState.BACKEND_FOLDER) { if (isAdded) startFolderSyncAfterMobileCheck() }) return
         val ctx = requireContext().applicationContext
         Toast.makeText(ctx, R.string.cloud_syncing, Toast.LENGTH_SHORT).show()
         FolderSync.syncNow(ctx) { ok ->

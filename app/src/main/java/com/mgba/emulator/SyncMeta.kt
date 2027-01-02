@@ -310,6 +310,62 @@ object SyncMeta {
         return info.isConnected && (info.type == ConnectivityManager.TYPE_WIFI || info.type == ConnectivityManager.TYPE_ETHERNET)
     }
 
+    /**
+     * いまの接続がモバイル通信（携帯回線）かどうか。
+     * true = モバイル通信、false = モバイル通信ではない（接続が無い場合を含む）、
+     * null = 判定できない。呼び出し側は null を安全側（モバイル通信の可能性あり）
+     * として扱うこと。
+     */
+    fun cellularState(context: Context): Boolean? {
+        val cm = runCatching { context.getSystemService(ConnectivityManager::class.java) }.getOrNull() ?: return null
+        // 取得そのものが例外で失敗したときは「接続が無い（false）」ではなく判定不能（null）。
+        // false に倒すと、呼び出し側が警告なしで同期を始めてしまうため
+        val networkResult = runCatching { cm.activeNetwork }
+        if (networkResult.isFailure) return null
+        val network = networkResult.getOrNull() ?: return false
+        val caps = runCatching { cm.getNetworkCapabilities(network) }.getOrNull()
+        if (caps != null) {
+            return caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+        }
+        @Suppress("DEPRECATION")
+        val info = runCatching { cm.activeNetworkInfo }.getOrNull() ?: return null
+        @Suppress("DEPRECATION")
+        if (!info.isConnected) return false
+        @Suppress("DEPRECATION")
+        return when (info.type) {
+            ConnectivityManager.TYPE_MOBILE,
+            ConnectivityManager.TYPE_MOBILE_DUN,
+            ConnectivityManager.TYPE_MOBILE_HIPRI -> true
+            ConnectivityManager.TYPE_WIFI,
+            ConnectivityManager.TYPE_ETHERNET,
+            ConnectivityManager.TYPE_WIMAX -> false
+            else -> null
+        }
+    }
+
+    /** いまの接続がモバイル通信（携帯回線）か（判定できなければ false） */
+    fun isCellular(context: Context): Boolean = cellularState(context) == true
+
+    // ---- モバイル通信の確認待ち（自動同期の見送り記録） ----
+
+    private fun mobilePendingKey(backend: String) = "mobilePending|" + backend
+
+    /** 自動同期がモバイル通信のため確認待ちである印を立てる */
+    fun markMobilePending(context: Context, backend: String) {
+        prefs(context).edit().putBoolean(mobilePendingKey(backend), true).apply()
+    }
+
+    /** モバイル通信の確認待ちの印を消す（承認・拒否のどちらでも呼ぶ） */
+    fun clearMobilePending(context: Context, backend: String) {
+        prefs(context).edit().remove(mobilePendingKey(backend)).apply()
+    }
+
+    /** 確認待ちの同期先の一覧（クラウド・NAS・フォルダの順） */
+    fun mobilePendingBackends(context: Context): List<String> {
+        val p = prefs(context)
+        return SyncState.ALL_BACKENDS.filter { runCatching { p.getBoolean(mobilePendingKey(it), false) }.getOrDefault(false) }
+    }
+
     // ---- 端末の状態（項目36：自動同期の見送り判定） ----
 
     /**

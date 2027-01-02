@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_mobile_warn_message">Koneksi saat ini adalah data seluler. Sinkronisasi akan menggunakan data seluler. Tetap sinkronkan?</string>
+    <string name="sync_mobile_warn_continue">Tetap sinkronkan</string>
+    <string name="sync_mobile_warn_stop">Batal</string>
+</resources>
